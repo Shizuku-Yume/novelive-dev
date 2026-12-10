@@ -8,7 +8,7 @@ import {
 import { Modal } from '../../components/Modal'
 import { EmptyState, Page, PageAction } from '../../components/Page'
 import { scoped } from '../../i18n'
-import { workRoute } from '../../routes/production'
+import { crewRoute, workRoute } from '../../routes/production'
 import { CompareModal } from './CompareModal'
 import { EditorMain } from './EditorMain'
 import { EditorModals } from './EditorModals'
@@ -184,7 +184,10 @@ export function EditorPage() {
 						text={t('本章尚未制作完成')}
 						title={t('还没有可以编辑的内容')}
 						actions={
-							<PageAction icon={Hammer} to={`/work/${id}/production`}>
+							<PageAction
+								icon={Hammer}
+								to={crewRoute(id, { role: 'producer' })}
+							>
 								{t('前往制作状态页')}
 							</PageAction>
 						}
@@ -224,7 +227,10 @@ export function EditorPage() {
 								title={t('本章还没有剧本')}
 								text={t('剧本在制作面板里生成后再回到这里编辑。')}
 								actions={
-									<PageAction icon={Hammer} to={`/work/${id}/production`}>
+									<PageAction
+										icon={Hammer}
+										to={crewRoute(id, { role: 'producer' })}
+									>
 										{t('前往制作面板')}
 									</PageAction>
 								}

@@ -35,7 +35,7 @@ import {
 } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { playerEditorRoute } from '../../routes/player'
-import { workRoute } from '../../routes/production'
+import { crewRoute } from '../../routes/production'
 import type { PlayerControlsController } from './controls/controller'
 import type { LegacySaveActions } from './controls/legacy-saves/LegacySavePanel'
 import {
@@ -992,7 +992,7 @@ export function PlayerPage({
 												unplayable === 'chapter' ? 'secondary' : 'primary'
 											}
 											icon={Clapperboard}
-											to={workRoute('production', id)}
+											to={crewRoute(id, { role: 'producer' })}
 										>
 											{t('查看制作进度')}
 										</ButtonLink>

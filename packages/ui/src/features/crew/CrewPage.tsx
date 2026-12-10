@@ -1,6 +1,7 @@
 import {
 	type AnchorKindDto,
 	type BibleAssetsListOutput,
+	type CanvasKindDto,
 	type CrewOverviewDto,
 	type CrewProposalDto,
 	type CrewRoleDto,
@@ -29,11 +30,13 @@ import type { ShellOutletContext } from '../../shell/AppShell'
 import { CrewComposer } from './CrewComposer'
 import styles from './CrewPage.module.css'
 import { CrewTopBar } from './CrewTopBar'
+import { CrewCanvasDrawer } from './canvases/CrewCanvasDrawer'
 import {
 	buildFocusCandidates,
 	formatAnchorLabel,
 	getDefaultAnchorForRole,
 	humanizeCrewActionError,
+	isCanvasKind,
 	resolveVolumeLabelForWork,
 } from './crew-helpers'
 import { MemberDrawer } from './drawers/MemberDrawer'
@@ -117,6 +120,9 @@ export function CrewPage() {
 	const overviewReqRef = useRef(0)
 	const sessionsReqRef = useRef(0)
 	const detailReqRef = useRef(0)
+	const bibleAssetsReqRef = useRef(0)
+	const skipNextDetailReloadRef = useRef<string | null>(null)
+	const sentEntryIdsRef = useRef<Set<string>>(new Set())
 	const [activeSession, setActiveSession] = useState<SessionSummaryDto | null>(
 		null,
 	)
@@ -132,10 +138,29 @@ export function CrewPage() {
 
 	const [railOpen, setRailOpen] = useState(false)
 	const [memberDrawerOpen, setMemberDrawerOpen] = useState(false)
+	const [activeCanvas, setActiveCanvas] = useState<CanvasKindDto | null>(() => {
+		const raw = searchParams.get('canvas')
+		return isCanvasKind(raw) ? raw : null
+	})
 	const [fallbackSettingsOpen, setFallbackSettingsOpen] = useState(false)
 	const [focus, setFocus] = useState<MessageFocusDto | null>(() =>
 		parseFocusFromParams(searchParams),
 	)
+
+	// Sync ?canvas= query param if changed externally (deep links)
+	const canvasQueryParam = searchParams.get('canvas')
+	const lastCanvasParamRef = useRef(canvasQueryParam)
+	useEffect(() => {
+		if (canvasQueryParam !== lastCanvasParamRef.current) {
+			lastCanvasParamRef.current = canvasQueryParam
+			if (isCanvasKind(canvasQueryParam)) {
+				setActiveCanvas(canvasQueryParam)
+				setMemberDrawerOpen(false)
+			} else if (canvasQueryParam === null) {
+				setActiveCanvas(null)
+			}
+		}
+	}, [canvasQueryParam])
 
 	// Sync focus if URL query param changes externally (deep links)
 	const focusQueryKey = `${searchParams.get('focus') ?? ''}|${searchParams.get('focusLabel') ?? ''}`
@@ -161,7 +186,6 @@ export function CrewPage() {
 		},
 		[setSearchParams],
 	)
-
 	const refreshOverview = useCallback(async () => {
 		const reqId = ++overviewReqRef.current
 		if (!workId) return
@@ -203,11 +227,13 @@ export function CrewPage() {
 	}, [workId, activeRole])
 
 	const refreshBibleAssets = useCallback(async () => {
+		const reqId = ++bibleAssetsReqRef.current
 		if (!workId) return
 		try {
 			const data = await window.novelive.call('bibleAssets.list', {
 				workId,
 			}).promise
+			if (reqId !== bibleAssetsReqRef.current) return
 			setBibleAssets(data)
 		} catch {
 			// Best-effort for @ focus picker and asset thumbnails
@@ -263,7 +289,21 @@ export function CrewPage() {
 				}).promise
 				if (reqId !== detailReqRef.current) return
 				setActiveSession(detail.session)
-				setEntries(detail.entries)
+				setEntries((prev) => {
+					const fetchedIds = new Set(detail.entries.map((e) => e.entryId))
+					for (const id of fetchedIds) {
+						sentEntryIdsRef.current.delete(id)
+					}
+					const missingSent = prev.filter(
+						(e) =>
+							e.sessionId === sessionId &&
+							sentEntryIdsRef.current.has(e.entryId) &&
+							!fetchedIds.has(e.entryId),
+					)
+					return missingSent.length > 0
+						? [...detail.entries, ...missingSent]
+						: detail.entries
+				})
 				setProposals(detail.proposals)
 				if (options?.clearStream) {
 					setStreamState(EMPTY_STREAM)
@@ -292,9 +332,12 @@ export function CrewPage() {
 			return
 		}
 
-		setStreamState(EMPTY_STREAM)
-		void loadSessionDetail(resolvedSessionId)
-
+		if (skipNextDetailReloadRef.current === resolvedSessionId) {
+			skipNextDetailReloadRef.current = null
+		} else {
+			setStreamState(EMPTY_STREAM)
+			void loadSessionDetail(resolvedSessionId)
+		}
 		const sub = window.novelive.call('session.subscribe', {
 			workId,
 			sessionId: resolvedSessionId,
@@ -504,6 +547,8 @@ export function CrewPage() {
 			abortFirst?: boolean
 		}) => {
 			if (!workId) return
+			const isNewSession = !resolvedSessionId
+			let openedSession: SessionSummaryDto | null = null
 			let targetSessionId = resolvedSessionId
 			if (!targetSessionId) {
 				const defaultAnchor = getDefaultAnchorForRole(
@@ -519,28 +564,8 @@ export function CrewPage() {
 					title: defaultAnchor.title,
 					origin: 'user',
 				}).promise
-				const createdSessionId = opened.session.sessionId
-				targetSessionId = createdSessionId
-				setSessionsState((prev) =>
-					prev.workId === workId && prev.role === activeRole
-						? {
-								workId,
-								role: activeRole,
-								items: prev.items.some(
-									(s) => s.sessionId === opened.session.sessionId,
-								)
-									? prev.items
-									: [opened.session, ...prev.items],
-							}
-						: {
-								workId,
-								role: activeRole,
-								items: [opened.session],
-							},
-				)
-				updateSearch((next) => {
-					next.set('session', createdSessionId)
-				}, true)
+				openedSession = opened.session
+				targetSessionId = opened.session.sessionId
 			}
 
 			if (payload.abortFirst) {
@@ -562,11 +587,42 @@ export function CrewPage() {
 				mode: payload.mode,
 			}).promise
 
-			setEntries((prev) =>
-				prev.some((e) => e.entryId === sent.entry.entryId)
-					? prev
-					: [...prev, sent.entry],
-			)
+			sentEntryIdsRef.current.add(sent.entry.entryId)
+			if (isNewSession && openedSession) {
+				const created = openedSession
+				skipNextDetailReloadRef.current = created.sessionId
+				setActiveSession(created)
+				setEntries((prev) =>
+					prev.some((e) => e.entryId === sent.entry.entryId)
+						? prev
+						: [...prev, sent.entry],
+				)
+				setProposals([])
+				setSessionsState((prev) =>
+					prev.workId === workId && prev.role === activeRole
+						? {
+								workId,
+								role: activeRole,
+								items: prev.items.some((s) => s.sessionId === created.sessionId)
+									? prev.items
+									: [created, ...prev.items],
+							}
+						: {
+								workId,
+								role: activeRole,
+								items: [created],
+							},
+				)
+				updateSearch((next) => {
+					next.set('session', created.sessionId)
+				}, true)
+			} else {
+				setEntries((prev) =>
+					prev.some((e) => e.entryId === sent.entry.entryId)
+						? prev
+						: [...prev, sent.entry],
+				)
+			}
 			void refreshSessions()
 		},
 		[
@@ -729,6 +785,111 @@ export function CrewPage() {
 		}
 	}, [outlet, workId])
 
+	const handleOpenCanvas = useCallback(
+		(kind: CanvasKindDto) => {
+			setMemberDrawerOpen(false)
+			setActiveCanvas(kind)
+			lastCanvasParamRef.current = kind
+			updateSearch((next) => {
+				next.set('canvas', kind)
+			}, true)
+		},
+		[updateSearch],
+	)
+
+	const handleCloseCanvas = useCallback(() => {
+		setActiveCanvas(null)
+		lastCanvasParamRef.current = null
+		updateSearch((next) => {
+			next.delete('canvas')
+		}, true)
+	}, [updateSearch])
+
+	const handleToggleMemberDrawer = useCallback(() => {
+		setMemberDrawerOpen((prev) => {
+			const nextOpen = !prev
+			if (nextOpen) {
+				setActiveCanvas(null)
+				lastCanvasParamRef.current = null
+				updateSearch((next) => {
+					next.delete('canvas')
+				}, true)
+			}
+			return nextOpen
+		})
+	}, [updateSearch])
+
+	const handleOpenMemberDrawer = useCallback(() => {
+		setActiveCanvas(null)
+		lastCanvasParamRef.current = null
+		updateSearch((next) => {
+			next.delete('canvas')
+		}, true)
+		setMemberDrawerOpen(true)
+	}, [updateSearch])
+
+	const handleAdoptCandidate = useCallback(
+		async (assetId: string, versionId: string) => {
+			if (!workId) return
+			try {
+				await window.novelive.call('bibleAssets.adoptCandidate', {
+					workId,
+					assetId,
+					versionId,
+				}).promise
+				toast(t('已定稿采用该候选图'), CheckCircle2)
+				await refreshBibleAssets()
+				await refreshOverview()
+				if (resolvedSessionId) {
+					await loadSessionDetail(resolvedSessionId)
+				}
+			} catch (cause) {
+				toast(humanizeCrewActionError(cause), CircleAlert)
+			}
+		},
+		[
+			workId,
+			toast,
+			refreshBibleAssets,
+			refreshOverview,
+			resolvedSessionId,
+			loadSessionDetail,
+		],
+	)
+
+	const handleQuickReply = useCallback(
+		async (text: string) => {
+			try {
+				await handleSend({
+					text,
+					focus,
+					attachmentPaths: [],
+					mode: 'auto',
+				})
+			} catch (cause) {
+				toast(humanizeCrewActionError(cause), CircleAlert)
+			}
+		},
+		[handleSend, focus, toast],
+	)
+
+	const handleCanvasConfirmed = useCallback(async () => {
+		await Promise.all([
+			refreshOverview(),
+			refreshBibleAssets(),
+			refreshSessions(),
+		])
+		if (resolvedSessionId) {
+			await loadSessionDetail(resolvedSessionId)
+		}
+	}, [
+		refreshOverview,
+		refreshBibleAssets,
+		refreshSessions,
+		resolvedSessionId,
+		loadSessionDetail,
+	])
+
 	const sessionTitle = activeSession
 		? formatAnchorLabel(activeSession, overview?.chapters, bibleAssets)
 		: getDefaultAnchorForRole(activeRole, workId, overview).title
@@ -749,7 +910,7 @@ export function CrewPage() {
 				totalChapters={totalChapters}
 				activeSessionsCount={overview?.activeSessionsCount ?? 0}
 				memberDrawerOpen={memberDrawerOpen}
-				onToggleMemberDrawer={() => setMemberDrawerOpen((v) => !v)}
+				onToggleMemberDrawer={handleToggleMemberDrawer}
 				onOpenWorkSettings={handleOpenWorkSettings}
 				onStartWork={() => void handleStartWork()}
 				onStopWork={() => void handleStopWork()}
@@ -792,6 +953,8 @@ export function CrewPage() {
 						session={activeSession}
 						chapters={overview?.chapters}
 						bibleAssets={bibleAssets}
+						activeCanvas={activeCanvas}
+						onOpenCanvas={handleOpenCanvas}
 						onJumpToSession={(jump) => void handleJumpToSession(jump)}
 					/>
 
@@ -807,10 +970,13 @@ export function CrewPage() {
 						onResolveProposal={handleResolveProposal}
 						onUndoProposal={handleUndoProposal}
 						onRetrySession={handleRetrySession}
-						onOpenMemberDrawer={() => setMemberDrawerOpen(true)}
+						onOpenMemberDrawer={handleOpenMemberDrawer}
 						onOpenSettings={() => navigate('/settings/models')}
 						onNavigateSession={handleNavigateFromCard}
 						onDesensitizeConfirm={handleDesensitizeConfirm}
+						onOpenCanvas={handleOpenCanvas}
+						onAdoptCandidate={handleAdoptCandidate}
+						onQuickReply={handleQuickReply}
 					/>
 
 					<CrewComposer
@@ -825,6 +991,18 @@ export function CrewPage() {
 					/>
 				</div>
 
+				<CrewCanvasDrawer
+					open={activeCanvas !== null}
+					workId={workId}
+					kind={activeCanvas}
+					overview={overview}
+					bibleAssets={bibleAssets}
+					onClose={handleCloseCanvas}
+					onConfirmed={handleCanvasConfirmed}
+					onAssetsChanged={refreshBibleAssets}
+					onJumpToSession={handleJumpToSession}
+				/>
+
 				<MemberDrawer
 					open={memberDrawerOpen}
 					workId={workId}
@@ -834,7 +1012,6 @@ export function CrewPage() {
 					onUpdated={() => void refreshOverview()}
 				/>
 			</div>
-
 			{!outlet?.openWorkSettings && (
 				<WorkSettingsDrawer
 					open={fallbackSettingsOpen}

@@ -5,14 +5,23 @@ import { afterEach, expect, test } from 'vitest'
 import type { CommandOutput } from '../../packages/creator/src/contract'
 import { importTxtProject } from '../../packages/creator/src/import/wizard'
 import { createCreatorRuntime } from '../../packages/creator/src/runtime'
-import { mergeVolume } from '../../packages/ui/src/pages/import/layout'
 import { model } from '../fixtures/cassettes/m2-chat/fixture'
 import { createTestCipher } from '../fixtures/test-cipher'
+
+type WizardLayout = Extract<
+	CommandOutput<'import.file'>,
+	{ status: 'ready' }
+>['layout']
+
+function mergeVolume(layout: WizardLayout, index: number): WizardLayout {
+	if (index === 0) return layout
+	return { ...layout, volumes: layout.volumes.filter((_, i) => i !== index) }
+}
 
 /**
  * CON-2：卷合并丢弃的作品被释放后，runtime 必须关掉挂在该 workId 上的
  * 聊天／编辑器会话。验证路径是真实的释放链：
- * `import.revise`（mergeVolume 丢卷）→ `service.forget` + `releaseWorkSessions`
+ * `import.revise`（丢卷）→ `service.forget` + `releaseWorkSessions`
  * → 之后该 workId 不再命中释放前的缓存会话，而是以 not_found 失败。
  */
 

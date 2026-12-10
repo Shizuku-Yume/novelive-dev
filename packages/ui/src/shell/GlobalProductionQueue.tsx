@@ -32,11 +32,11 @@ import {
 	humanizeError,
 	localizedMessage,
 } from '../format/errors'
+import { formatActivePreparationStage } from '../format/preparation'
 import { scoped } from '../i18n'
-import { formatActivePreparationStage } from '../pages/production/preparationStageSummary'
-import { ProductionQueuePanel } from '../pages/production/queue/ProductionQueuePanel'
 import { crewRoute } from '../routes/production'
 import styles from './GlobalProductionQueue.module.css'
+import { ProductionQueuePanel } from './ProductionQueuePanel'
 import { runNavigationWithViewTransition } from './route-transition'
 
 const t = scoped('shell')

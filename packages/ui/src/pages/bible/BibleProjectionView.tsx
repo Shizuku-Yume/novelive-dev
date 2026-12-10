@@ -33,7 +33,7 @@ import {
 import { Dropdown } from '../../components/Dropdown'
 import { SlidingIndicator } from '../../components/SlidingIndicator'
 import { scoped } from '../../i18n'
-import { workRoute } from '../../routes/production'
+import { crewRoute } from '../../routes/production'
 import styles from './BiblePage.module.css'
 import {
 	assetResourceUrl,
@@ -559,7 +559,7 @@ export function BibleProjectionView({
 									<ButtonLink
 										size="sm"
 										icon={Hammer}
-										to={`/work/${projection.workId}/production`}
+										to={crewRoute(projection.workId, { role: 'producer' })}
 									>
 										{t('前往制作状态页')}
 									</ButtonLink>
@@ -818,7 +818,7 @@ export function BibleProjectionView({
 							<ButtonLink
 								size="sm"
 								variant="ghost"
-								to={workRoute('visual', projection.workId)}
+								to={crewRoute(projection.workId, { role: 'painter' })}
 							>
 								{t('在视觉设定中管理')}
 							</ButtonLink>

@@ -17,7 +17,6 @@ import {
 	Play,
 	PlayCircle,
 	Plus,
-	Sparkles,
 	Upload,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -65,13 +64,15 @@ const flows: Record<
 				Plus,
 				msg('新建工程'),
 				msg(
-					'在书库点“新建工程”，导入 TXT、EPUB、Markdown、DOCX 或 PDF 原文，核对作品信息和章节划分后开始制作。',
+					'在书库点“新建工程”，选好本地原文（TXT、EPUB、Markdown、DOCX 或 PDF）即可直接进入制作界面，与制片对话完成目录核对、插图筛选与改编方向。',
 				),
 			],
 			[
 				Palette,
 				msg('确认角色设定'),
-				msg('制作先停在角色设定，选好主视觉和主要角色的造型。'),
+				msg(
+					'与制片和画师对话选定画风与第一章主要角色造型，口头确认与点击定稿等效。',
+				),
 			],
 			[
 				Play,
@@ -82,18 +83,16 @@ const flows: Record<
 				NotebookPen,
 				msg('边玩边改'),
 				msg(
-					'已发布的章节随时能玩；哪里不满意，在编辑器里直接改，或者让 Novelive Agent 重做。',
+					'已发布的章节随时能玩；哪里不满意，在编辑器或设定集里直接改，或随时找制作组对应角色局部调整。',
 				),
 			],
 		],
 		sidebar: msg('建好第一部工程后，侧边栏会多出这部作品的入口：'),
 		items: [
-			[BookOpen, msg('概览')],
 			[PlayCircle, msg('游玩')],
-			[Clapperboard, msg('制作')],
 			[NotebookPen, msg('编辑')],
 			[BookOpenText, msg('设定集')],
-			[Sparkles, 'Novelive Agent'],
+			[Clapperboard, msg('制作')],
 		],
 	},
 	play: {
@@ -149,7 +148,8 @@ function Steps({
 
 // WLC-1：创作路径走完时没有任何可用文本模型，制作会在开始时失败——
 // 「完成，新建工程」不能装作一切就绪。有可用模型 = 任一文本角色已分配
-// 供应商模型（assignments），或旧版 models 槽位填了模型与密钥。
+// 供应商模型（assignments）、任一制作组角色直接绑了供应商模型
+// （production.roleModels 的对象形绑定），或旧版 models 槽位填了模型与密钥。
 // 只数文本槽位（fast/main/writing/visual）：image 是出图模型，
 // 旧版迁移会自动填上它——只配过出图的人拿着它通过检查，
 // 制作却在第一个文本任务上失败，正是 WLC-1 要消除的死胡同。
@@ -164,6 +164,15 @@ export function hasWorkingTextModel(
 		},
 	)
 	if (assigned) return true
+	// 制作组角色的直接绑定：槽位名（'main' 等字符串）由上面的 assignments
+	// 检查覆盖，这里只认 {providerId, modelId} 的对象形绑定。
+	const roleBound = Object.values(value.production?.roleModels ?? {}).some(
+		(binding) =>
+			typeof binding === 'object' &&
+			binding !== null &&
+			Boolean(binding.providerId && binding.modelId),
+	)
+	if (roleBound) return true
 	return (['main', 'fast', 'writing', 'visual'] as const).some((slot) => {
 		const entry = value.models?.[slot]
 		return Boolean(entry?.model && entry?.apiKeyMasked)
@@ -395,7 +404,7 @@ export function WelcomePage() {
 								{flow.items.map(([Icon, name]) => (
 									<li key={name}>
 										<Icon size={14} strokeWidth={1.8} aria-hidden="true" />
-										{name === 'Novelive Agent' ? name : t(name)}
+										{t(name)}
 									</li>
 								))}
 							</ul>

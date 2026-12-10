@@ -1,15 +1,9 @@
-import {
-	type CommandInput,
-	type CommandOutput,
-	commandError,
-	type VisualIdea,
-} from '@novelive/creator/contract'
+import type { CommandInput, CommandOutput } from '@novelive/creator/contract'
 import {
 	ArrowLeft,
-	ArrowRight,
 	FileText,
 	FolderOpen,
-	TriangleAlert,
+	Settings2,
 	Upload,
 	X,
 } from 'lucide-react'
@@ -23,19 +17,20 @@ import {
 import { Button } from '../../components/Button'
 import { Card, ProgressBar } from '../../components/Card'
 import { Checkbox, RadioGroup } from '../../components/Extended'
-import { ErrorNotice } from '../../components/Feedback'
+import { ButtonLink, ErrorNotice } from '../../components/Feedback'
 import { Field, TextInput } from '../../components/Form'
 import { InfoTooltip } from '../../components/InfoTooltip'
-import { ModelPreflightNotice } from '../../components/ModelPreflightNotice'
+import {
+	formatPreflightSummary,
+	usePreflight,
+} from '../../components/ModelPreflightNotice'
 import { Page } from '../../components/Page'
-import { useToast } from '../../components/Toast'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import { i18n, msg, scoped } from '../../i18n'
-import { workRoute } from '../../routes/production'
+import { crewRoute } from '../../routes/production'
 import type { ShellOutletContext } from '../../shell/AppShell'
+import { hasWorkingTextModel } from '../welcome/WelcomePage'
 import styles from './ImportPage.module.css'
-import { chapterRanges, type ImportLayout } from './layout'
-import { Review } from './Review'
 import { SortableSourceList } from './SortableSourceList'
 import {
 	DropZone,
@@ -44,13 +39,11 @@ import {
 	extIcon,
 	fileName,
 	PickerField,
-	WizardStepper,
 } from './wizard'
 
 const t = scoped('import')
 
 type Result = CommandOutput<'import.file'>
-type Wizard = Extract<Result, { status: 'ready' }>
 type Candidates = Extract<Result, { status: 'encoding' }>['candidates']
 type Encoding = NonNullable<CommandInput<'import.file'>['encoding']>
 type Joined = Extract<Result, { status: 'joined' }>
@@ -72,46 +65,16 @@ const stageLabels: Record<ImportStage, string> = {
 	copy: msg('正在复制参考素材'),
 }
 
-/** 布局是否与后端建议完全一致（IMP-6）：包含章节范围与删章对比，防止改动被误判为未修改。 */
-function sameLayout(a: ImportLayout, b: ImportLayout, paragraphs: number) {
-	if (
-		a.title.trim() !== b.title.trim() ||
-		a.language !== b.language ||
-		a.autoFinalize !== b.autoFinalize ||
-		a.confirmFirstChapter !== b.confirmFirstChapter ||
-		a.chapters.length !== b.chapters.length ||
-		a.volumes.length !== b.volumes.length
-	)
-		return false
-	for (let i = 0; i < a.volumes.length; i++) {
-		if (
-			a.volumes[i].title !== b.volumes[i].title ||
-			a.volumes[i].start !== b.volumes[i].start
-		)
-			return false
-	}
-	for (let i = 0; i < a.chapters.length; i++) {
-		if (a.chapters[i].title !== b.chapters[i].title) return false
-		const ra = chapterRanges(a, i, paragraphs)
-		const rb = chapterRanges(b, i, paragraphs)
-		if (ra.length !== rb.length) return false
-		for (let j = 0; j < ra.length; j++) {
-			if (ra[j].start !== rb[j].start || ra[j].end !== rb[j].end) return false
-		}
-	}
-	return true
-}
-
 function formatTagFor(path: string) {
 	const ext = extensionOf(path)
 	if (ext === 'markdown' || ext === 'md') return 'MD'
 	return ext ? ext.toUpperCase() : t('原文')
 }
 export function ImportPage() {
-	const { config, library } = useOutletContext<ShellOutletContext>()
+	const { config, library, refreshLibrary } =
+		useOutletContext<ShellOutletContext>()
 	const navigate = useNavigate()
 	const [searchParams] = useSearchParams()
-	const toast = useToast()
 	const [sources, setSources] = useState<string[]>([])
 	const [title, setTitleState] = useState('')
 	// 创作者一旦亲手碰过作品名（哪怕清空），自动填名就永久让位——
@@ -122,25 +85,14 @@ export function ImportPage() {
 		setTitleState(value)
 	}
 	const [folder, setFolder] = useState<string>()
-	const [visualIdea, setVisualIdea] = useState<VisualIdea>({ references: [] })
-	const [selectedIllustrations, setSelectedIllustrations] = useState<string[]>(
-		[],
-	)
 	const [candidates, setCandidates] = useState<Candidates>()
 	const [encoding, setEncoding] = useState<Encoding>()
-	const [wizard, setWizard] = useState<Wizard>()
-	// 记住当前草稿工程对应的第一步输入签名，回退第一步未改文件时可直接切回核对/插图步，
-	// 修改后再点「下一步」会自动清理未核对草稿并重新导入。
-	const [importedSignature, setImportedSignature] = useState<string>()
-	const [activeStep, setActiveStep] = useState<0 | 1 | 2>(0)
-	const [maxStep, setMaxStep] = useState<0 | 1 | 2>(0)
 	const [joining, setJoining] = useState(false)
 	const [joinTarget, setJoinTarget] = useState<CommandOutput<'import.target'>>()
 	const [joinTargetError, setJoinTargetError] = useState<string>()
 	const [joinPreview, setJoinPreview] = useState<JoinPreview>()
 	const [joinConfirmed, setJoinConfirmed] = useState(false)
 	const [joined, setJoined] = useState<Joined>()
-	const [layout, setLayout] = useState<ImportLayout>()
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<HumanizedError>()
 	const [progress, setProgress] = useState<ImportStage>()
@@ -155,21 +107,30 @@ export function ImportPage() {
 		(config && 'language' in config && config.language) ||
 		i18n.language ||
 		'zh-CN'
-	const currentSignature = JSON.stringify({
-		sources,
-		location,
-		title: title.trim(),
-		encoding: encoding ?? '',
-		joining,
-		joinTarget: joinTarget?.projectDir ?? '',
-	})
+	// 模型守门（WLC-1 延伸到导入入口）：预检表任一角色带问题、或预检尚未
+	// 给出 ok 结论时配置里没有任何可用文本模型，都视为「未配置模型」——
+	// 此时直接进入制作只会撞进死胡同，先把人指到模型设置。
+	const { preflight } = usePreflight()
+	const modelsUnconfigured =
+		(preflight !== undefined && !preflight.ok) ||
+		(!preflight?.ok &&
+			config !== undefined &&
+			!('configError' in config) &&
+			!hasWorkingTextModel(config))
+	const preflightSummary =
+		preflight !== undefined && !preflight.ok
+			? formatPreflightSummary(preflight)
+			: ''
 	// IMP-1 / IPC-11：从书库或作品页带着 ?resume=<projectDir> 进来时，
-	// 后端重建向导视图，直接从核对步骤继续——不重新开始、不重复创建工程。
+	// 工程已经建好——不再重进核对向导，直接送进制作组界面。
 	const resumeDir = searchParams.get('resume') ?? ''
 	useEffect(() => {
 		if (!resumeDir) return
 		setResuming('loading')
 		let active = true
+		const land = (workId: string) => {
+			navigate(crewRoute(workId, { role: 'producer' }), { replace: true })
+		}
 		window.novelive
 			.call('import.resume', { projectDir: resumeDir })
 			.promise.then(
@@ -177,7 +138,7 @@ export function ImportPage() {
 					if (!active) return
 					if (result.status === 'error') {
 						// 核对已完成的工程不再回到向导：这个入口只会来自陈旧的
-						// 标签页/书签，界面把原因说清楚并指路到作品页，而不是
+						// 标签页/书签，界面把原因说清楚并指路到制作组界面，而不是
 						// 让创作者对着一次会重写全部章节的操作点「开始制作」。
 						if (result.code === 'import_reviewed') {
 							setResuming('reviewed')
@@ -187,13 +148,7 @@ export function ImportPage() {
 						setResuming('failed')
 						return
 					}
-					setWizard(result)
-					setSelectedIllustrations(result.selectedIllustrations)
-					setVisualIdea(result.visualIdea)
-					setLayout(result.layout)
-					setActiveStep(1)
-					setMaxStep(2)
-					setResuming(undefined)
+					land(result.workId)
 				},
 				(failure) => {
 					if (!active) return
@@ -213,7 +168,7 @@ export function ImportPage() {
 		return () => {
 			active = false
 		}
-	}, [resumeDir])
+	}, [resumeDir, navigate])
 	// IMP-3：import.progress 事件按目标目录匹配当前这次导入，推进阶段行。
 	const progressKey = joining ? (joinTarget?.projectDir ?? '') : location
 	useEffect(() => {
@@ -383,26 +338,6 @@ export function ImportPage() {
 	const start = () =>
 		run(async () => {
 			if (!sources.length) return
-			// 回退第一步但未修改任何文件或位置：直接回到既有核对状态，不重复创建工程。
-			if (
-				!joining &&
-				wizard &&
-				layout &&
-				importedSignature === currentSignature
-			) {
-				setActiveStep(1)
-				return
-			}
-			// 回退第一步并修改了文件/名称/目录：先清理上次未核对的草稿工程，避免同名目录报错。
-			if (!joining && wizard && !resumeDir) {
-				await window.novelive.call('import.discard', {
-					projectDir: wizard.projectDir,
-				}).promise
-				setWizard(undefined)
-				setLayout(undefined)
-				setImportedSignature(undefined)
-				setMaxStep(0)
-			}
 			// IMP-4：提交前重新校验 join 目标——选择后目标工程可能被移动或删除。
 			if (joining && joinTarget) {
 				try {
@@ -447,6 +382,12 @@ export function ImportPage() {
 				return
 			}
 			if (result.status === 'joined') {
+				refreshLibrary()
+				// 单卷加入与新建一样直接进制作组；多卷加入则留下各卷入口的汇总页。
+				if (result.volumes.length === 1) {
+					navigate(crewRoute(result.workId, { role: 'producer' }))
+					return
+				}
 				setJoined(result)
 				return
 			}
@@ -467,88 +408,10 @@ export function ImportPage() {
 				setError(humanizeError(result))
 				return
 			}
-			setWizard(result)
-			setSelectedIllustrations(result.selectedIllustrations)
-			setVisualIdea(result.visualIdea)
-			setLayout(result.layout)
-			setImportedSignature(currentSignature)
-			setActiveStep(1)
-			setMaxStep(2)
-		})
-	const finish = () =>
-		run(async () => {
-			if (!wizard || !layout) return
-			const editedIllustrations =
-				selectedIllustrations.length !== wizard.selectedIllustrations.length ||
-				selectedIllustrations.some(
-					(id) => !wizard.selectedIllustrations.includes(id),
-				)
-			// IMP-6：布局与后端建议一致、插图与开关都没动过时不再付一次完整重写。
-			// 第 2 步的开关（自动定稿/第一章做完后停下）与分卷编辑只在 revise 里
-			// 落盘——只要布局与后端最后一次写入的建议不同（哪怕只是翻了一个开关），
-			// 就必须重写一次把设置写进 work.json，否则开关在界面上翻了、作品文件里
-			// 还是旧值。视觉想法同理：只改了画风/补充要求/参考图也触发一次 revise。
-			// 补充要求按落盘形状比较——后端只持久化非空白(trim 后)的文本，用户
-			// 敲入又清空、或只敲了空白都不该白白付一次整卷重写。
-			const layoutUnchanged = sameLayout(
-				layout,
-				wizard.layout,
-				wizard.paragraphs,
-			)
-			const visualIdeaChanged =
-				visualIdea.styleId !== wizard.visualIdea.styleId ||
-				(visualIdea.extraStyleText?.trim() || undefined) !==
-					wizard.visualIdea.extraStyleText ||
-				visualIdea.references.length !== wizard.visualIdea.references.length ||
-				visualIdea.references.some(
-					(path) => !wizard.visualIdea.references.includes(path),
-				)
-			const needsRevise =
-				!layoutUnchanged || editedIllustrations || visualIdeaChanged
-			if (needsRevise) {
-				const call = window.novelive.call('import.revise', {
-					projectDir: wizard.projectDir,
-					layout: { ...layout, title: layout.title.trim() },
-					selectedIllustrations,
-					visualIdea,
-				})
-				activeCall.current = call
-				const revised = await call.promise
-				if (revised.status === 'error') {
-					setError(humanizeError(revised))
-					return
-				}
-			}
-			// 制作不再随打开页面自动开始（D2）：向导的「开始制作」是显式起点。
-			// 失败不挡导航（作品页的制作面板给出同一个开始入口），但绝不静默：
-			// toast 告诉创作者开始没成功。配置无效的失败指到「请到制作面板手动
-			// 开始」是死路——手动开始会以同样的错误再失败一次，真正的修复在
-			// 设置里：此时 toast 换成持久的「前往模型设置」动作（与预检横幅
-			// 同一深链），创作者修复后回到制作面板开始即可。
-			const started = window.novelive.call('production.start', {
-				workId: wizard.workId,
-			})
-			started.promise.catch((failure: unknown) => {
-				const humanized = humanizeError(failure)
-				if (commandError.check(failure) && failure.code === 'invalid_config') {
-					toast(
-						t('开始制作失败：{{detail}}', { detail: humanized.message }),
-						TriangleAlert,
-						{
-							label: t('前往模型设置'),
-							run: () => navigate('/settings/models?tab=roles'),
-						},
-					)
-					return
-				}
-				toast(
-					t('开始制作失败，请到制作面板手动开始。{{detail}}', {
-						detail: humanized.message,
-					}),
-					TriangleAlert,
-				)
-			})
-			navigate(workRoute('work', wizard.workId))
+			// 工程就绪：书库立刻反映新作品，然后直接落到制作组界面——
+			// 目录核对、插图筛选与改编方向都在与制片的对话里完成。
+			refreshLibrary()
+			navigate(crewRoute(result.workId, { role: 'producer' }))
 		})
 
 	const backToLibrary = (
@@ -562,13 +425,13 @@ export function ImportPage() {
 		return (
 			<Page eyebrow={backToLibrary} title={t('新建工程')} width="form">
 				<Card className={styles.cardBody}>
-					<span className={styles.progressLine}>{t('正在恢复导入向导…')}</span>
+					<span className={styles.progressLine}>{t('正在打开制作组…')}</span>
 				</Card>
 			</Page>
 		)
 
 	if (resuming === 'reviewed') {
-		// 核对已完成的作品直接指路到作品页：书库按工程目录反查 workId，
+		// 核对已完成的作品直接指路到制作组界面：书库按工程目录反查 workId，
 		// 找不到（绑定被移除等）才退回书库列表。
 		const work = library.works.find(
 			(entry) => entry.project?.directory === resumeDir,
@@ -581,10 +444,12 @@ export function ImportPage() {
 						<Button
 							variant="primary"
 							onClick={() =>
-								navigate(work ? workRoute('work', work.workId) : '/')
+								navigate(
+									work ? crewRoute(work.workId, { role: 'producer' }) : '/',
+								)
 							}
 						>
-							{work ? t('打开作品') : t('回到书库打开作品')}
+							{work ? t('打开制作组') : t('回到书库打开作品')}
 						</Button>
 					</div>
 				</Card>
@@ -601,9 +466,11 @@ export function ImportPage() {
 				actions={
 					<Button
 						variant="primary"
-						onClick={() => navigate(workRoute('work', joined.workId))}
+						onClick={() =>
+							navigate(crewRoute(joined.workId, { role: 'producer' }))
+						}
 					>
-						{t('进入作品')}
+						{t('进入制作')}
 					</Button>
 				}
 			>
@@ -628,7 +495,7 @@ export function ImportPage() {
 								{/* IMP-7：多卷加入时每一卷的作品都能直接到达，不再只有第一卷有入口 */}
 								<Link
 									className={styles.joinedWorkLink}
-									to={workRoute('work', volume.workId)}
+									to={crewRoute(volume.workId, { role: 'producer' })}
 								>
 									{t('打开')}
 								</Link>
@@ -637,36 +504,6 @@ export function ImportPage() {
 					</Card>
 				</div>
 			</Page>
-		)
-
-	if (wizard && layout && activeStep > 0)
-		return (
-			<Review
-				wizard={wizard}
-				step={activeStep === 2 ? 2 : 1}
-				canReturnToFiles={!resumeDir}
-				onStepChange={(nextStep) => {
-					if (nextStep === 0 && !resumeDir) {
-						setActiveStep(0)
-						return
-					}
-					if (nextStep === 1 || nextStep === 2) {
-						setActiveStep(nextStep)
-						setMaxStep((prev) => Math.max(nextStep, prev) as 0 | 1 | 2)
-					}
-				}}
-				selectedIllustrations={selectedIllustrations}
-				onSelectIllustrations={setSelectedIllustrations}
-				visualIdea={visualIdea}
-				onChangeVisualIdea={setVisualIdea}
-				layout={layout}
-				busy={busy}
-				error={error}
-				progress={progress ? stageLabels[progress] : undefined}
-				onCancel={busy ? cancelActive : undefined}
-				onChange={setLayout}
-				onFinish={finish}
-			/>
 		)
 
 	// IMP-2：缺工程文件夹时把真正的阻碍说出来——不是「先选文件」，
@@ -681,55 +518,50 @@ export function ImportPage() {
 		!missingJoinTarget &&
 		(!candidates || encoding) &&
 		(!joining || (joinPreview !== undefined && joinConfirmed)) &&
+		!modelsUnconfigured &&
 		!busy
-	const blocker = !hasSources
-		? t('先选至少一份原文文件')
-		: missingLocation
-			? t('先选择工程文件夹')
-			: missingJoinTarget
-				? t('先选择要加入的已有工程')
-				: joining && !joinPreview
-					? t('先预览新卷的划分')
-					: joining && !joinConfirmed
-						? t('先确认按预览的划分加入')
-						: joining || title.trim()
-							? undefined
-							: t('先填写作品名')
-	const step0Reachable =
-		!joining && wizard && layout && importedSignature === currentSignature
-			? maxStep
-			: 0
-	const next = (
-		<Button
-			variant="primary"
-			disabled={!ready}
-			loading={busy}
-			onClick={() => void start()}
-		>
-			{t('下一步')}
-			<ArrowRight aria-hidden="true" size={16} strokeWidth={1.8} />
-		</Button>
-	)
+	const blocker = modelsUnconfigured
+		? t('请先完成模型配置')
+		: !hasSources
+			? t('先选至少一份原文文件')
+			: missingLocation
+				? t('先选择工程文件夹')
+				: missingJoinTarget
+					? t('先选择要加入的已有工程')
+					: joining && !joinPreview
+						? t('先预览新卷的划分')
+						: joining && !joinConfirmed
+							? t('先确认按预览的划分加入')
+							: joining || title.trim()
+								? undefined
+								: t('先填写作品名')
 	return (
 		<Page eyebrow={backToLibrary} title={t('新建工程')} width="form">
 			<div className={styles.flow}>
-				<WizardStepper
-					current={0}
-					maxReachable={step0Reachable}
-					disabled={busy}
-					onSelectStep={(target) => {
-						if (
-							(target === 1 || target === 2) &&
-							!joining &&
-							wizard &&
-							layout &&
-							importedSignature === currentSignature
-						) {
-							setActiveStep(target)
-						}
-					}}
-				/>
-				<ModelPreflightNotice />
+				{modelsUnconfigured && (
+					<Card className={styles.guardCard} data-testid="import-model-guard">
+						<div className={styles.guardHead}>
+							<Settings2 size={20} strokeWidth={1.8} aria-hidden="true" />
+							<h2 className={styles.guardTitle}>{t('开始前请先配置模型')}</h2>
+						</div>
+						<p className={styles.guardText}>
+							{t(
+								'新建工程需要可用的模型：制片、编剧、画师等制作组角色都要靠已配置的模型才能开始工作。',
+							)}
+						</p>
+						{preflightSummary && (
+							<p className={styles.guardSummary}>{preflightSummary}</p>
+						)}
+						<ButtonLink
+							variant="primary"
+							to="/settings/models"
+							icon={Settings2}
+							data-testid="import-model-guard-cta"
+						>
+							{t('前往设置 → 模型')}
+						</ButtonLink>
+					</Card>
+				)}
 				{error && <ErrorNotice error={error} />}
 				<Card className={styles.cardBody}>
 					<div className={`${styles.drops} ${styles.dropsSingle}`}>
@@ -950,7 +782,15 @@ export function ImportPage() {
 				</Card>
 				<footer className={styles.footer}>
 					{blocker && !busy && <span className={styles.hint}>{blocker}</span>}
-					{next}
+					<Button
+						variant="primary"
+						data-testid="import-create-btn"
+						disabled={!ready}
+						loading={busy}
+						onClick={() => void start()}
+					>
+						{joining ? t('加入系列并进入制作') : t('新建并进入制作')}
+					</Button>
 				</footer>
 			</div>
 		</Page>

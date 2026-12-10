@@ -103,6 +103,11 @@ function installBridge({
 					promise: Promise.resolve({ works: currentWorks, unreadable: [] }),
 					cancel() {},
 				}
+			if (command === 'crew.overview')
+				return {
+					promise: Promise.resolve({ workId: payload.workId ?? '', roles: [] }),
+					cancel() {},
+				}
 			if (command === 'production.get' && productionGet)
 				return {
 					promise: Promise.resolve(productionGet(payload.workId ?? '')),

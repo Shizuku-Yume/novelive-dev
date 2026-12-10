@@ -1,6 +1,7 @@
 import type {
 	BibleAssetDto,
 	BibleAssetsListOutput,
+	CanvasKindDto,
 	CrewProposalDto,
 	CrewRoleDto,
 	SessionEntryDto,
@@ -8,7 +9,18 @@ import type {
 	UiCardActionDto,
 	UiCardDto,
 } from '@novelive/creator/contract'
-import { ChevronRight, Sparkles } from 'lucide-react'
+import {
+	BookOpen,
+	Check,
+	ChevronRight,
+	Images,
+	Maximize2,
+	Palette,
+	Sparkles,
+	Table,
+	TriangleAlert,
+	Undo2,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from 'streamdown'
 import {
@@ -32,12 +44,16 @@ import {
 import { scoped } from '../../i18n'
 import {
 	formatEntryTimestamp,
+	getCanvasCardMeta,
 	getFocusCategoryLabel,
 	getRoleLabel,
+	inferCanvasKind,
+	isCanvasKind,
 	mapUiCardKind,
 	mapUiCardStatus,
 	resolveRuntimeErrorCopy,
 	sanitizeCrewText,
+	sanitizeStreamText,
 	toAssetResourceUrl,
 	toAttachmentUrl,
 } from './crew-helpers'
@@ -70,6 +86,46 @@ export interface SessionTimelineProps {
 	onOpenSettings: () => void
 	onNavigateSession: (payload?: Record<string, string>) => void
 	onDesensitizeConfirm: (payload?: Record<string, string>) => Promise<void>
+	onOpenCanvas?: (kind: CanvasKindDto) => void
+	onAdoptCandidate?: (
+		assetId: string,
+		versionId: string,
+	) => Promise<void> | void
+	onQuickReply?: (text: string) => Promise<void> | void
+}
+
+function getCanvasIcon(kind: CanvasKindDto) {
+	switch (kind) {
+		case 'outline':
+			return Table
+		case 'illustrations':
+			return Images
+		case 'bible':
+			return BookOpen
+		case 'visual_finalize':
+			return Palette
+	}
+}
+
+function findLinkedProposal(
+	card: UiCardDto,
+	entryId: string | undefined,
+	proposals: readonly CrewProposalDto[],
+): CrewProposalDto | undefined {
+	const actionProposalId = card.actions
+		?.map((a) => a.payload?.proposalId)
+		.find(Boolean)
+	if (actionProposalId) {
+		return proposals.find((p) => p.proposalId === actionProposalId)
+	}
+	if (entryId) {
+		const byEntry = proposals.find((p) => p.entryId === entryId)
+		if (byEntry) return byEntry
+	}
+	if (card.cardId) {
+		return proposals.find((p) => p.proposalId === card.cardId)
+	}
+	return undefined
 }
 
 function ThinkingAccordion({
@@ -80,7 +136,8 @@ function ThinkingAccordion({
 	defaultOpen?: boolean
 }) {
 	const [open, setOpen] = useState(defaultOpen)
-	if (!text.trim()) return null
+	const safeText = sanitizeStreamText(text)
+	if (!safeText.trim()) return null
 	return (
 		<div className={styles.thinkingBox}>
 			<button
@@ -98,7 +155,7 @@ function ThinkingAccordion({
 				/>
 				<span>{t('思考过程')}</span>
 			</button>
-			{open && <div className={styles.thinkingBody}>{text}</div>}
+			{open && <div className={styles.thinkingBody}>{safeText}</div>}
 		</div>
 	)
 }
@@ -106,16 +163,16 @@ function ThinkingAccordion({
 function synthesizeErrorActions(card: UiCardDto): readonly UiCardActionDto[] {
 	if (card.actions && card.actions.length > 0) return card.actions
 	if (!card.error?.actions?.length) return []
+	const hasDesensitize = card.error.actions.includes('desensitize_confirm')
 	const synthesized: UiCardActionDto[] = []
 	for (const actionType of card.error.actions) {
 		if (actionType === 'retry') {
 			synthesized.push({
 				id: 'retry',
 				label: t('重试'),
-				kind: 'primary',
+				kind: hasDesensitize ? 'secondary' : 'primary',
 				actionType: 'retry',
 			})
-		} else if (actionType === 'switch_model') {
 			synthesized.push({
 				id: 'switch_model',
 				label: t('更换模型'),
@@ -164,6 +221,229 @@ function localizeActionLabel(action: UiCardActionDto): string {
 	}
 }
 
+function UndoableProposalRow({
+	proposal,
+	onUndoProposal,
+}: {
+	proposal: CrewProposalDto
+	onUndoProposal: SessionTimelineProps['onUndoProposal']
+}) {
+	const [busy, setBusy] = useState(false)
+	const isUndone = proposal.status === 'undone'
+	const canUndo =
+		proposal.status === 'executed' || proposal.status === 'approved'
+	const summaryText = sanitizeCrewText(
+		proposal.title || proposal.summary,
+		t('已执行可撤销改动'),
+	)
+
+	return (
+		<div
+			data-testid={`crew-undo-row-${proposal.proposalId}`}
+			className={[styles.didRow, isUndone && styles.didUndone]
+				.filter(Boolean)
+				.join(' ')}
+		>
+			{isUndone ? (
+				<Undo2 size={14} strokeWidth={1.8} className={styles.didIcon} />
+			) : (
+				<Check size={14} strokeWidth={1.8} className={styles.didIcon} />
+			)}
+			<span className={styles.didText}>{summaryText}</span>
+			{isUndone && (
+				<StatusTag size="sm" tone="neutral">
+					{t('已撤销')}
+				</StatusTag>
+			)}
+			{canUndo && (
+				<button
+					type="button"
+					disabled={busy}
+					data-testid={`crew-undo-btn-${proposal.proposalId}`}
+					className={styles.didUndoBtn}
+					onClick={() => {
+						setBusy(true)
+						void onUndoProposal(proposal.proposalId).finally(() =>
+							setBusy(false),
+						)
+					}}
+				>
+					<Undo2 size={12} strokeWidth={1.8} aria-hidden="true" />
+					<span>{busy ? t('撤销中…') : t('撤销')}</span>
+				</button>
+			)}
+		</div>
+	)
+}
+
+function AssetThumbsSection({
+	assetIds,
+	assetsMap,
+	assetInfo,
+	onPreviewImage,
+	onNavigateSession,
+	onAdoptCandidate,
+}: {
+	assetIds: readonly string[]
+	assetsMap: ReadonlyMap<string, BibleAssetDto>
+	assetInfo?: AssetLabelInfo
+	onPreviewImage: (src: string, title: string) => void
+	onNavigateSession: SessionTimelineProps['onNavigateSession']
+	onAdoptCandidate?: SessionTimelineProps['onAdoptCandidate']
+}) {
+	const [adoptingKey, setAdoptingKey] = useState<string | null>(null)
+
+	const versionAssets = assetIds
+		.map((id) => ({ id, asset: assetsMap.get(id) }))
+		.filter((item) => item.asset && item.asset.versions.length > 0)
+	const plainAssetIds = assetIds.filter((id) => {
+		const a = assetsMap.get(id)
+		return !a || a.versions.length === 0
+	})
+
+	return (
+		<>
+			{versionAssets.length > 0 && (
+				<div className={styles.thumbsGrid}>
+					{versionAssets.flatMap(({ id, asset }) => {
+						if (!asset) return []
+						const label = formatAssetLabel(id, assetInfo)
+						const isWide =
+							asset.kind === 'location' ||
+							asset.kind === 'variant' ||
+							asset.kind === 'cg'
+						const fallbackUrl = toAssetResourceUrl(
+							asset.cachePath,
+							asset.revision,
+						)
+						return asset.versions.map((ver, index) => {
+							const isAdopted =
+								ver.status === 'adopted' ||
+								asset.activeVersionId === ver.versionId
+							const isCandidate = !isAdopted && ver.status === 'candidate'
+							const thumbUrl =
+								toAssetResourceUrl(ver.cachePath, asset.revision) ??
+								(isAdopted ? fallbackUrl : undefined)
+							const shortBadge =
+								asset.versions.length > 1
+									? `${label} · ${String.fromCharCode(65 + index)}`
+									: label
+							const key = `${asset.assetId}:${ver.versionId}`
+
+							const handleClick = () => {
+								if (isCandidate && onAdoptCandidate) {
+									setAdoptingKey(key)
+									void Promise.resolve(
+										onAdoptCandidate(asset.assetId, ver.versionId),
+									).finally(() => setAdoptingKey(null))
+									return
+								}
+								if (thumbUrl) {
+									onPreviewImage(thumbUrl, shortBadge)
+								} else {
+									onNavigateSession({
+										role: 'painter',
+										anchorId: asset.assetId,
+										title: label,
+									})
+								}
+							}
+
+							return (
+								<div key={key} className={styles.thumbWrap}>
+									<button
+										type="button"
+										disabled={adoptingKey !== null}
+										data-testid={`crew-candidate-thumb-${asset.assetId}-${ver.versionId}`}
+										aria-pressed={isAdopted}
+										title={
+											isCandidate && onAdoptCandidate
+												? t('点击定稿采用 {{name}}', { name: shortBadge })
+												: shortBadge
+										}
+										className={[
+											styles.thumbBtn,
+											isWide && styles.thumbBtnWide,
+											isAdopted && styles.thumbBtnPicked,
+										]
+											.filter(Boolean)
+											.join(' ')}
+										onClick={handleClick}
+									>
+										{thumbUrl && (
+											<img
+												src={thumbUrl}
+												alt={shortBadge}
+												className={styles.thumbBtnImg}
+											/>
+										)}
+										{isAdopted && (
+											<span className={styles.thumbPickedBadge}>
+												{t('已选')}
+											</span>
+										)}
+										<span className={styles.thumbLab}>{shortBadge}</span>
+									</button>
+									{thumbUrl && (
+										<button
+											type="button"
+											className={styles.thumbZoomBtn}
+											aria-label={t('查看大图')}
+											onClick={() => onPreviewImage(thumbUrl, shortBadge)}
+										>
+											<Maximize2 size={10} strokeWidth={1.8} />
+										</button>
+									)}
+								</div>
+							)
+						})
+					})}
+				</div>
+			)}
+
+			{plainAssetIds.length > 0 && (
+				<div className={styles.assetGrid}>
+					{plainAssetIds.map((assetId) => {
+						const asset = assetsMap.get(assetId)
+						const label = formatAssetLabel(assetId, assetInfo)
+						const thumbUrl = toAssetResourceUrl(
+							asset?.cachePath,
+							asset?.revision,
+						)
+						return (
+							<button
+								key={assetId}
+								type="button"
+								className={styles.assetPreviewBtn}
+								onClick={() => {
+									if (thumbUrl) {
+										onPreviewImage(thumbUrl, label)
+									} else {
+										onNavigateSession({
+											role: 'painter',
+											anchorId: assetId,
+											title: label,
+										})
+									}
+								}}
+							>
+								{thumbUrl && (
+									<img
+										src={thumbUrl}
+										alt={label}
+										className={styles.assetThumb}
+									/>
+								)}
+								<span>{label}</span>
+							</button>
+						)
+					})}
+				</div>
+			)}
+		</>
+	)
+}
+
 function CrewUiCard({
 	card,
 	entryId,
@@ -178,6 +458,9 @@ function CrewUiCard({
 	onOpenSettings,
 	onNavigateSession,
 	onDesensitizeConfirm,
+	onOpenCanvas,
+	onAdoptCandidate,
+	onQuickReply,
 }: {
 	card: UiCardDto
 	entryId?: string
@@ -192,25 +475,17 @@ function CrewUiCard({
 	onOpenSettings: SessionTimelineProps['onOpenSettings']
 	onNavigateSession: SessionTimelineProps['onNavigateSession']
 	onDesensitizeConfirm: SessionTimelineProps['onDesensitizeConfirm']
+	onOpenCanvas?: SessionTimelineProps['onOpenCanvas']
+	onAdoptCandidate?: SessionTimelineProps['onAdoptCandidate']
+	onQuickReply?: SessionTimelineProps['onQuickReply']
 }) {
 	const [busyActionId, setBusyActionId] = useState<string | null>(null)
+	const [selectedReply, setSelectedReply] = useState<string | null>(null)
 
-	const linkedProposal = useMemo(() => {
-		const actionProposalId = card.actions
-			?.map((a) => a.payload?.proposalId)
-			.find(Boolean)
-		if (actionProposalId) {
-			return proposals.find((p) => p.proposalId === actionProposalId)
-		}
-		if (entryId) {
-			const byEntry = proposals.find((p) => p.entryId === entryId)
-			if (byEntry) return byEntry
-		}
-		if (card.cardId) {
-			return proposals.find((p) => p.proposalId === card.cardId)
-		}
-		return undefined
-	}, [card.actions, card.cardId, entryId, proposals])
+	const linkedProposal = useMemo(
+		() => findLinkedProposal(card, entryId, proposals),
+		[card, entryId, proposals],
+	)
 
 	const effectiveStatus: UiCardDto['status'] = linkedProposal
 		? linkedProposal.status === 'pending'
@@ -257,6 +532,15 @@ function CrewUiCard({
 		return true
 	})
 
+	const quickChoiceActions = visibleActions.filter(
+		(a) =>
+			a.actionType === 'navigate_session' &&
+			Boolean(a.payload?.replyText ?? a.payload?.quickReply),
+	)
+	const standardActions = visibleActions.filter(
+		(a) => !quickChoiceActions.includes(a),
+	)
+
 	const showFallbackUndo =
 		linkedProposal &&
 		linkedProposal.tier === 'undoable' &&
@@ -265,6 +549,24 @@ function CrewUiCard({
 		!visibleActions.some((a) => a.actionType === 'undo_proposal')
 
 	const handleAction = async (action: UiCardActionDto) => {
+		const replyText = action.payload?.replyText ?? action.payload?.quickReply
+		if (replyText && onQuickReply) {
+			setSelectedReply(replyText)
+			setBusyActionId(action.id)
+			try {
+				await onQuickReply(replyText)
+			} finally {
+				setBusyActionId(null)
+			}
+			return
+		}
+
+		const explicitCanvas = action.payload?.canvasKind ?? action.payload?.canvas
+		if (isCanvasKind(explicitCanvas) && onOpenCanvas) {
+			onOpenCanvas(explicitCanvas)
+			return
+		}
+
 		const proposalId =
 			action.payload?.proposalId ?? linkedProposal?.proposalId ?? card.cardId
 		setBusyActionId(action.id)
@@ -291,13 +593,16 @@ function CrewUiCard({
 				case 'navigate_session':
 					onNavigateSession(action.payload)
 					break
-				case 'desensitize_confirm':
-					if (proposalId) {
-						await onResolveProposal(proposalId, 'approve')
+				case 'desensitize_confirm': {
+					const explicitProposalId =
+						action.payload?.proposalId ?? linkedProposal?.proposalId
+					if (explicitProposalId) {
+						await onResolveProposal(explicitProposalId, 'approve')
 					} else {
 						await onDesensitizeConfirm(action.payload)
 					}
 					break
+				}
 			}
 		} finally {
 			setBusyActionId(null)
@@ -316,11 +621,129 @@ function CrewUiCard({
 		.filter(Boolean)
 
 	const assetIds = card.assetIds ?? []
+	const canvasKind = inferCanvasKind(card)
+
+	// Compact undoable strip for executed/undone undoable proposals without extra visual weight
+	if (
+		linkedProposal?.tier === 'undoable' &&
+		!canvasKind &&
+		assetIds.length === 0 &&
+		quickChoiceActions.length === 0
+	) {
+		return (
+			<UndoableProposalRow
+				proposal={linkedProposal}
+				onUndoProposal={onUndoProposal}
+			/>
+		)
+	}
+
+	// Clickable canvas entry card (prototype v3 .card.clickable)
+	if (canvasKind && onOpenCanvas) {
+		const canvasMeta = getCanvasCardMeta(canvasKind)
+		const CanvasIcon = getCanvasIcon(canvasKind)
+		return (
+			<div className={styles.cardWrap}>
+				<button
+					type="button"
+					data-testid={`crew-canvas-card-${canvasKind}`}
+					className={styles.canvasCard}
+					onClick={() => onOpenCanvas(canvasKind)}
+				>
+					<span className={styles.canvasIconBadge}>
+						<CanvasIcon size={16} strokeWidth={1.8} aria-hidden="true" />
+					</span>
+					<span className={styles.canvasInfo}>
+						<span className={styles.canvasTitle}>
+							{title || canvasMeta.title}
+						</span>
+						<span className={styles.canvasMeta}>
+							{summary || canvasMeta.subtitle}
+						</span>
+					</span>
+					<span className={styles.canvasOpenHint}>
+						<span>{t('打开画布')}</span>
+						<ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+					</span>
+				</button>
+			</div>
+		)
+	}
+
+	// Distinct warm-warning decision card for pending high-cost confirmations (prototype v3 .decision)
+	const isPendingDecision =
+		(linkedProposal?.tier === 'confirm' &&
+			linkedProposal.status === 'pending') ||
+		(card.kind === 'proposal' && effectiveStatus === 'pending_confirm')
+
+	if (isPendingDecision) {
+		const decisionId = linkedProposal?.proposalId ?? card.cardId ?? 'pending'
+		return (
+			<div className={styles.cardWrap}>
+				<div
+					className={styles.decisionCard}
+					data-testid={`crew-decision-card-${decisionId}`}
+				>
+					<span className={styles.decisionTag}>
+						<TriangleAlert size={14} strokeWidth={1.8} aria-hidden="true" />
+						<span>{t('会改动已完成成果或产生高花费，需要你确认')}</span>
+					</span>
+					<p className={styles.decisionTitle}>{title}</p>
+					{summary && <p className={styles.cardSummary}>{summary}</p>}
+					{fields.length > 0 && (
+						<div className={styles.fieldsGrid}>
+							{fields.map((field) => (
+								<div
+									key={`${field.label}:${field.value}`}
+									className={styles.fieldItem}
+								>
+									<span className={styles.fieldLabel}>{field.label}</span>
+									<span className={styles.fieldValue}>{field.value}</span>
+								</div>
+							))}
+						</div>
+					)}
+					{assetIds.length > 0 && (
+						<AssetThumbsSection
+							assetIds={assetIds}
+							assetsMap={assetsMap}
+							assetInfo={assetInfo}
+							onPreviewImage={onPreviewImage}
+							onNavigateSession={onNavigateSession}
+							onAdoptCandidate={onAdoptCandidate}
+						/>
+					)}
+					{standardActions.length > 0 && (
+						<div className={styles.decisionActions}>
+							{standardActions.map((action) => (
+								<Button
+									key={action.id}
+									size="sm"
+									variant={
+										action.kind === 'primary'
+											? 'primary'
+											: action.kind === 'danger'
+												? 'danger'
+												: 'secondary'
+									}
+									loading={busyActionId === action.id}
+									disabled={busyActionId !== null}
+									onClick={() => void handleAction(action)}
+								>
+									{localizeActionLabel(action)}
+								</Button>
+							))}
+						</div>
+					)}
+				</div>
+			</div>
+		)
+	}
 
 	const actionsNode =
-		visibleActions.length > 0 || showFallbackUndo ? (
+		standardActions.length > 0 || showFallbackUndo ? (
 			<>
-				{visibleActions.map((action) => (
+				{standardActions.map((action) => (
 					<Button
 						key={action.id}
 						size="sm"
@@ -365,10 +788,17 @@ function CrewUiCard({
 		Boolean(resolvedError?.suggestion) ||
 		fields.length > 0 ||
 		badges.length > 0 ||
-		assetIds.length > 0
+		assetIds.length > 0 ||
+		quickChoiceActions.length > 0
 
 	return (
 		<div className={styles.cardWrap}>
+			{linkedProposal?.tier === 'undoable' && (
+				<UndoableProposalRow
+					proposal={linkedProposal}
+					onUndoProposal={onUndoProposal}
+				/>
+			)}
 			<CrewCard
 				kind={mapUiCardKind(card.kind)}
 				title={title}
@@ -412,44 +842,40 @@ function CrewUiCard({
 								))}
 							</div>
 						)}
-						{assetIds.length > 0 && (
-							<div className={styles.assetGrid}>
-								{assetIds.map((assetId) => {
-									const asset = assetsMap.get(assetId)
-									const label = formatAssetLabel(assetId, assetInfo)
-									const thumbUrl = toAssetResourceUrl(
-										asset?.cachePath,
-										asset?.revision,
-									)
-									return (
-										<button
-											key={assetId}
-											type="button"
-											className={styles.assetPreviewBtn}
-											onClick={() => {
-												if (thumbUrl) {
-													onPreviewImage(thumbUrl, label)
-												} else {
-													onNavigateSession({
-														role: 'painter',
-														anchorId: assetId,
-														title: label,
-													})
-												}
-											}}
-										>
-											{thumbUrl && (
-												<img
-													src={thumbUrl}
-													alt={label}
-													className={styles.assetThumb}
-												/>
-											)}
-											<span>{label}</span>
-										</button>
-									)
-								})}
+						{quickChoiceActions.length > 0 && (
+							<div className={styles.asksBox}>
+								<div className={styles.asksOpts}>
+									{quickChoiceActions.map((action) => {
+										const replyText =
+											action.payload?.replyText ??
+											action.payload?.quickReply ??
+											''
+										const pressed = selectedReply === replyText
+										return (
+											<button
+												key={action.id}
+												type="button"
+												aria-pressed={pressed}
+												disabled={busyActionId !== null}
+												className={styles.optBtn}
+												onClick={() => void handleAction(action)}
+											>
+												{localizeActionLabel(action)}
+											</button>
+										)
+									})}
+								</div>
 							</div>
+						)}
+						{assetIds.length > 0 && (
+							<AssetThumbsSection
+								assetIds={assetIds}
+								assetsMap={assetsMap}
+								assetInfo={assetInfo}
+								onPreviewImage={onPreviewImage}
+								onNavigateSession={onNavigateSession}
+								onAdoptCandidate={onAdoptCandidate}
+							/>
 						)}
 					</>
 				)}
@@ -474,17 +900,31 @@ export function SessionTimeline({
 	onOpenSettings,
 	onNavigateSession,
 	onDesensitizeConfirm,
+	onOpenCanvas,
+	onAdoptCandidate,
+	onQuickReply,
 }: SessionTimelineProps) {
 	const viewportRef = useRef<HTMLDivElement | null>(null)
 	const [preview, setPreview] = useState<{ src: string; title: string } | null>(
 		null,
 	)
 	const [retrying, setRetrying] = useState(false)
+	const [busyStandaloneId, setBusyStandaloneId] = useState<string | null>(null)
 
 	const sortedEntries = useMemo(
 		() => [...entries].sort((a, b) => a.seq - b.seq),
 		[entries],
 	)
+
+	const standaloneProposals = useMemo(() => {
+		const covered = new Set<string>()
+		for (const entry of sortedEntries) {
+			if (!entry.card) continue
+			const linked = findLinkedProposal(entry.card, entry.entryId, proposals)
+			if (linked) covered.add(linked.proposalId)
+		}
+		return proposals.filter((p) => !covered.has(p.proposalId))
+	}, [sortedEntries, proposals])
 
 	const assetsMap = useMemo(() => {
 		const map = new Map<string, BibleAssetDto>()
@@ -521,6 +961,7 @@ export function SessionTimeline({
 	}, [lastSeq, streamLen])
 
 	const roleLabel = getRoleLabel(role)
+	const safeStreamText = sanitizeStreamText(streamState.text)
 
 	return (
 		<>
@@ -556,7 +997,9 @@ export function SessionTimeline({
 								<Skeleton height={110} delay={150} />
 								<Skeleton height={80} delay={150} />
 							</div>
-						) : sortedEntries.length === 0 && !isStreaming ? (
+						) : sortedEntries.length === 0 &&
+							standaloneProposals.length === 0 &&
+							!isStreaming ? (
 							<EmptyState
 								icon={Sparkles}
 								title={t('{{role}}已就绪', { role: roleLabel })}
@@ -597,6 +1040,9 @@ export function SessionTimeline({
 										? entry.focus.label ||
 											getFocusCategoryLabel(entry.focus.kind)
 										: null
+									const safeUserText = entry.text
+										? sanitizeCrewText(entry.text, entry.text)
+										: ''
 									return (
 										<div key={entry.entryId} className={styles.userRow}>
 											<div className={styles.userBubble}>
@@ -637,8 +1083,8 @@ export function SessionTimeline({
 														})}
 													</div>
 												)}
-												{entry.text && (
-													<div className={styles.userText}>{entry.text}</div>
+												{safeUserText && (
+													<div className={styles.userText}>{safeUserText}</div>
 												)}
 											</div>
 										</div>
@@ -667,6 +1113,9 @@ export function SessionTimeline({
 														onOpenSettings={onOpenSettings}
 														onNavigateSession={onNavigateSession}
 														onDesensitizeConfirm={onDesensitizeConfirm}
+														onOpenCanvas={onOpenCanvas}
+														onAdoptCandidate={onAdoptCandidate}
+														onQuickReply={onQuickReply}
 													/>
 												</div>
 											</div>
@@ -753,6 +1202,9 @@ export function SessionTimeline({
 													onOpenSettings={onOpenSettings}
 													onNavigateSession={onNavigateSession}
 													onDesensitizeConfirm={onDesensitizeConfirm}
+													onOpenCanvas={onOpenCanvas}
+													onAdoptCandidate={onAdoptCandidate}
+													onQuickReply={onQuickReply}
 												/>
 											)}
 										</div>
@@ -760,6 +1212,129 @@ export function SessionTimeline({
 								)
 							})
 						)}
+
+						{standaloneProposals.map((proposal) => {
+							if (proposal.tier === 'undoable') {
+								return (
+									<div
+										key={proposal.proposalId}
+										className={styles.assistantRow}
+									>
+										<RoleBadge role={role} size="md" active />
+										<div className={styles.assistantBody}>
+											<UndoableProposalRow
+												proposal={proposal}
+												onUndoProposal={onUndoProposal}
+											/>
+										</div>
+									</div>
+								)
+							}
+							if (
+								proposal.tier === 'confirm' &&
+								proposal.status === 'pending'
+							) {
+								const cleanFields = (proposal.fields ?? [])
+									.map((f) => ({
+										label: sanitizeCrewText(f.label, ''),
+										value: sanitizeCrewText(f.value, ''),
+									}))
+									.filter((f) => f.label && f.value)
+								return (
+									<div
+										key={proposal.proposalId}
+										className={styles.assistantRow}
+									>
+										<RoleBadge role={role} size="md" active />
+										<div className={styles.assistantBody}>
+											<div
+												className={styles.decisionCard}
+												data-testid={`crew-decision-card-${proposal.proposalId}`}
+											>
+												<span className={styles.decisionTag}>
+													<TriangleAlert
+														size={14}
+														strokeWidth={1.8}
+														aria-hidden="true"
+													/>
+													<span>
+														{t('会改动已完成成果或产生高花费，需要你确认')}
+													</span>
+												</span>
+												<p className={styles.decisionTitle}>
+													{sanitizeCrewText(proposal.title, t('待确认操作'))}
+												</p>
+												{proposal.summary && (
+													<p className={styles.cardSummary}>
+														{sanitizeCrewText(proposal.summary, '')}
+													</p>
+												)}
+												{cleanFields.length > 0 && (
+													<div className={styles.fieldsGrid}>
+														{cleanFields.map((field) => (
+															<div
+																key={`${field.label}:${field.value}`}
+																className={styles.fieldItem}
+															>
+																<span className={styles.fieldLabel}>
+																	{field.label}
+																</span>
+																<span className={styles.fieldValue}>
+																	{field.value}
+																</span>
+															</div>
+														))}
+													</div>
+												)}
+												<div className={styles.decisionActions}>
+													<Button
+														size="sm"
+														variant="primary"
+														loading={
+															busyStandaloneId ===
+															`${proposal.proposalId}:approve`
+														}
+														disabled={busyStandaloneId !== null}
+														onClick={() => {
+															setBusyStandaloneId(
+																`${proposal.proposalId}:approve`,
+															)
+															void onResolveProposal(
+																proposal.proposalId,
+																'approve',
+															).finally(() => setBusyStandaloneId(null))
+														}}
+													>
+														{t('确认执行')}
+													</Button>
+													<Button
+														size="sm"
+														variant="secondary"
+														loading={
+															busyStandaloneId ===
+															`${proposal.proposalId}:reject`
+														}
+														disabled={busyStandaloneId !== null}
+														onClick={() => {
+															setBusyStandaloneId(
+																`${proposal.proposalId}:reject`,
+															)
+															void onResolveProposal(
+																proposal.proposalId,
+																'reject',
+															).finally(() => setBusyStandaloneId(null))
+														}}
+													>
+														{t('暂不执行')}
+													</Button>
+												</div>
+											</div>
+										</div>
+									</div>
+								)
+							}
+							return null
+						})}
 
 						{isStreaming && (
 							<div className={styles.assistantRow}>
@@ -774,13 +1349,13 @@ export function SessionTimeline({
 											defaultOpen
 										/>
 									)}
-									{streamState.text && (
+									{safeStreamText && (
 										<div className={`prose ${styles.proseText}`}>
 											<Streamdown
 												codeBlockMaxHeight={0}
 												parseIncompleteMarkdown
 											>
-												{streamState.text}
+												{safeStreamText}
 											</Streamdown>
 											<span className="typing-caret" aria-hidden="true" />
 										</div>
@@ -802,6 +1377,9 @@ export function SessionTimeline({
 											onOpenSettings={onOpenSettings}
 											onNavigateSession={onNavigateSession}
 											onDesensitizeConfirm={onDesensitizeConfirm}
+											onOpenCanvas={onOpenCanvas}
+											onAdoptCandidate={onAdoptCandidate}
+											onQuickReply={onQuickReply}
 										/>
 									))}
 									<div className={styles.workingBar}>

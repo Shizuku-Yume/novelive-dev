@@ -60,6 +60,7 @@ import { WorkCover } from '../../components/WorkCover'
 import { formatVolumeLabel } from '../../format/chapter'
 import { humanizeError } from '../../format/errors'
 import { formatPath, useHomeDir } from '../../format/path'
+import { formatActivePreparationStage } from '../../format/preparation'
 import { scoped } from '../../i18n'
 import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
 import type { ShellOutletContext } from '../../shell/AppShell'
@@ -68,7 +69,6 @@ import type {
 	LibraryUnreadable,
 	LibraryWork,
 } from '../../shell/library-store'
-import { formatActivePreparationStage } from '../production/preparationStageSummary'
 import styles from './LibraryPage.module.css'
 import { ImportPackage } from './share/ImportPackage'
 

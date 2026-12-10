@@ -6,14 +6,33 @@ import {
 } from '@novelive/creator/contract'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useOutletContext, useParams } from 'react-router-dom'
+import { Skeleton } from '../../components'
 import { ErrorNotice } from '../../components/Feedback'
 import { Page } from '../../components/Page'
 import { formatChapterLabel } from '../../format/chapter'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
 import type { LibraryStore } from '../../shell/library-store'
-import { pendingBegin, pendingEnd } from '../production/actions'
-import { ProductionSkeleton } from '../production/ProductionSkeleton'
+
+function pendingBegin<A extends string>(
+	set: ReadonlySet<A>,
+	action: A,
+): { set: ReadonlySet<A>; started: boolean } {
+	if (set.has(action)) return { set, started: false }
+	const next = new Set(set)
+	next.add(action)
+	return { set: next, started: true }
+}
+
+function pendingEnd<A extends string>(
+	set: ReadonlySet<A>,
+	action: A,
+): ReadonlySet<A> {
+	if (!set.has(action)) return set
+	const next = new Set(set)
+	next.delete(action)
+	return next
+}
 
 const t = scoped('work')
 
@@ -409,7 +428,19 @@ function Projection({ workId, retry }: { workId: string; retry(): void }) {
 					<Page title={t('作品')}>
 						{/* 冷启动不闪菊花：骨架摆出页头与章节列表的真实版面，
 						    快照到达时不发生布局跳动。 */}
-						<ProductionSkeleton />
+						<div
+							role="status"
+							aria-label={t('正在读取制作状态…')}
+							style={{
+								display: 'flex',
+								flexDirection: 'column',
+								gap: 'var(--space-4)',
+							}}
+						>
+							<Skeleton height={120} radius="var(--radius-panel)" delay={150} />
+							<Skeleton width={96} height={11} delay={150} />
+							<Skeleton height={220} radius="var(--radius-panel)" delay={150} />
+						</div>
 					</Page>
 				)
 			)}

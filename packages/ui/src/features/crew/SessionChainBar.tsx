@@ -1,15 +1,16 @@
 import type {
 	AnchorKindDto,
 	BibleAssetsListOutput,
+	CanvasKindDto,
 	CommandOutput,
 	CrewRoleDto,
 	SessionSummaryDto,
 } from '@novelive/creator/contract'
-import { ChevronRight } from 'lucide-react'
+import { BookOpen, ChevronRight, Images, Palette, Table } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { RoleBadge } from '../../components'
 import { assetLabelInfoFromBible, formatAssetLabel } from '../../format/asset'
-import { scoped } from '../../i18n'
+import { msg, scoped } from '../../i18n'
 import {
 	assetAnchorKindFromAssetKind,
 	type CrewChapterSummary,
@@ -23,12 +24,25 @@ const t = scoped('crew')
 
 type ChapterChainOutput = CommandOutput<'workflow.chapter.chain'>
 
+const QUICK_CANVASES: readonly {
+	kind: CanvasKindDto
+	label: string
+	Icon: typeof Table
+}[] = [
+	{ kind: 'outline', label: msg('分卷目录'), Icon: Table },
+	{ kind: 'illustrations', label: msg('插图筛选'), Icon: Images },
+	{ kind: 'bible', label: msg('设定集'), Icon: BookOpen },
+	{ kind: 'visual_finalize', label: msg('首章视觉定稿'), Icon: Palette },
+]
+
 export interface SessionChainBarProps {
 	workId: string
 	role: CrewRoleDto
 	session: SessionSummaryDto | null
 	chapters?: readonly CrewChapterSummary[]
 	bibleAssets?: BibleAssetsListOutput | null
+	activeCanvas?: CanvasKindDto | null
+	onOpenCanvas?: (kind: CanvasKindDto) => void
 	onJumpToSession: (params: {
 		role: CrewRoleDto
 		sessionId?: string
@@ -44,6 +58,8 @@ export function SessionChainBar({
 	session,
 	chapters,
 	bibleAssets,
+	activeCanvas,
+	onOpenCanvas,
 	onJumpToSession,
 }: SessionChainBarProps) {
 	const [chain, setChain] = useState<ChapterChainOutput | null>(null)
@@ -108,6 +124,24 @@ export function SessionChainBar({
 					<span className={styles.anchorHint}>· {anchorLabel}</span>
 				)}
 			</div>
+
+			{role === 'producer' && onOpenCanvas && (
+				<nav className={styles.chain} aria-label={t('互动核对画布')}>
+					{QUICK_CANVASES.map(({ kind, label, Icon }) => (
+						<button
+							key={kind}
+							type="button"
+							className={styles.chainNode}
+							aria-current={activeCanvas === kind ? 'true' : undefined}
+							data-testid={`crew-quick-canvas-${kind}`}
+							onClick={() => onOpenCanvas(kind)}
+						>
+							<Icon size={13} strokeWidth={1.8} aria-hidden="true" />
+							<span>{t(label)}</span>
+						</button>
+					))}
+				</nav>
+			)}
 
 			{isChapterAnchored && chapterId && (
 				<nav className={styles.chain} aria-label={t('章节协作链路')}>

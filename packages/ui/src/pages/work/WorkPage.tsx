@@ -29,8 +29,7 @@ import { WorkCover } from '../../components/WorkCover'
 import { formatChapterNumeral, formatVolumeLabel } from '../../format/chapter'
 import { formatErrorText, humanizeError } from '../../format/errors'
 import { msg, scoped } from '../../i18n'
-import { productionRoutes, workRoute } from '../../routes/production'
-import { PreparationPanel } from '../production/PreparationPanel'
+import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
 import { queuePosition, useProductionQueue } from './queue'
 import { ExportPackage } from './share/ExportPackage'
 import local from './WorkPage.module.css'
@@ -99,7 +98,7 @@ function PhaseCard({ position }: { position?: number }) {
 				</div>
 				<ButtonLink
 					variant="primary"
-					to={workRoute(visual ? 'visual' : 'confirmFirst', workId)}
+					to={crewRoute(workId, { role: visual ? 'painter' : 'producer' })}
 				>
 					{visual ? t('视觉设定') : t('确认第一章')}
 				</ButtonLink>
@@ -162,7 +161,7 @@ function PhaseCard({ position }: { position?: number }) {
 				<ButtonLink
 					variant="secondary"
 					icon={Clapperboard}
-					to={workRoute('production', workId)}
+					to={crewRoute(workId, { role: 'producer' })}
 				>
 					{t('打开制作面板')}
 				</ButtonLink>
@@ -217,7 +216,7 @@ function PhaseCard({ position }: { position?: number }) {
 				<ButtonLink
 					variant="secondary"
 					icon={Clapperboard}
-					to={workRoute('production', workId)}
+					to={crewRoute(workId, { role: 'producer' })}
 				>
 					{t('打开制作面板')}
 				</ButtonLink>
@@ -314,7 +313,7 @@ function HeroCard({
 					<ButtonLink
 						variant="primary"
 						icon={Clapperboard}
-						to={workRoute('production', workId)}
+						to={crewRoute(workId, { role: 'producer' })}
 					>
 						{t('去制作')}
 					</ButtonLink>
@@ -509,7 +508,6 @@ export function WorkPage() {
 						{t('导入尚未核对：章节划分还是导入时的默认结果。')}
 					</Banner>
 				)}
-				<PreparationPanel compact />
 				<PhaseCard position={queuePosition(queue, workId)} />
 				<div className={local.sectionLabel} id="work-chapters">
 					<SectionLabel>
