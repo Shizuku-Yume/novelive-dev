@@ -73,5 +73,11 @@
 	"重新启动": "Restart",
 	"重新启动创作端": "Restart creator",
 	"重新读取": "Reload",
-	"页面不存在，已返回书库": "Page not found; returned to the library"
+	"页面不存在，已返回书库": "Page not found; returned to the library",
+	"关闭 Novelive": "Close Novelive",
+	"关闭窗口时，要最小化到系统托盘还是直接退出程序？": "When closing the window, should Novelive minimize to the system tray or quit directly?",
+	"取消": "Cancel",
+	"最小化到托盘": "Minimize to tray",
+	"直接退出": "Quit directly",
+	"记住我的选择（之后可在设置中更改）": "Remember my choice (you can change this later in settings)"
 }

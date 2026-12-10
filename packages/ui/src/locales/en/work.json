@@ -128,5 +128,6 @@
 	"逐字": "Per character",
 	"重新读取": "Reload",
 	"重新载入": "Reload",
-	"（{{value}}）": " ({{value}})"
+	"（{{value}}）": " ({{value}})",
+	"概览": "Overview"
 }
