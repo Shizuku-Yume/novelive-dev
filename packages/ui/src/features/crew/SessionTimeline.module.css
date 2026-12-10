@@ -288,3 +288,296 @@
 	flex-direction: column;
 	gap: var(--space-3);
 }
+
+.canvasCard {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	width: 100%;
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-card);
+	background: var(--surface-raised);
+	border: 1px solid var(--hairline-strong);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		box-shadow var(--dur-exit) var(--ease-out),
+		border-color var(--dur-exit) var(--ease-out);
+}
+
+.canvasCard:hover {
+	box-shadow: var(--shadow-raised);
+	border-color: var(--color-outline-variant);
+}
+
+.canvasIconBadge {
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-control);
+	background: var(--surface-sunken);
+	border: 1px solid var(--hairline);
+	color: var(--color-on-surface-variant);
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+
+.canvasInfo {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.canvasTitle {
+	font-size: var(--text-13);
+	font-weight: 500;
+	color: var(--color-on-surface);
+}
+
+.canvasMeta {
+	font-size: var(--text-12);
+	color: var(--color-outline);
+}
+
+.canvasOpenHint {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-12);
+	color: var(--color-outline);
+	flex: none;
+}
+
+.didRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-px-6) var(--space-3);
+	border-radius: var(--radius-control);
+	background: var(--surface-sunken);
+	border: 1px solid var(--hairline);
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+}
+
+.didIcon {
+	color: var(--color-success);
+	flex: none;
+}
+
+.didText {
+	flex: 1;
+	min-width: 0;
+	word-break: break-word;
+}
+
+.didUndone .didIcon {
+	color: var(--color-outline);
+}
+
+.didUndone .didText {
+	text-decoration: line-through;
+	color: var(--color-outline);
+}
+
+.didUndoBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-12);
+	color: var(--color-outline);
+	padding: 2px var(--space-2);
+	border-radius: var(--radius-tag);
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	opacity: 0;
+	transition:
+		opacity var(--dur-exit) var(--ease-out),
+		color var(--dur-exit) var(--ease-out),
+		background var(--dur-exit) var(--ease-out);
+}
+
+.didRow:hover .didUndoBtn,
+.didRow:focus-within .didUndoBtn,
+.didUndoBtn:focus-visible {
+	opacity: 1;
+}
+
+.didUndoBtn:hover {
+	color: var(--color-on-surface);
+	background: var(--accent-wash);
+}
+
+.decisionCard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-3);
+	border-radius: var(--radius-inset);
+	background: color-mix(
+		in srgb,
+		var(--color-warning-container) 50%,
+		transparent
+	);
+	box-shadow: inset 0 0 0 1px
+		color-mix(in srgb, var(--color-warning) 40%, transparent);
+}
+
+.decisionTag {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-12);
+	font-weight: 500;
+	color: var(--color-warning);
+}
+
+.decisionTitle {
+	margin: 0;
+	font-size: var(--text-13);
+	font-weight: 600;
+	color: var(--color-on-surface);
+}
+
+.decisionActions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+.thumbsGrid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.thumbWrap {
+	position: relative;
+}
+
+.thumbBtn {
+	width: 84px;
+	aspect-ratio: 3 / 4;
+	border-radius: var(--radius-inset);
+	position: relative;
+	overflow: hidden;
+	border: 1px solid var(--hairline);
+	background: var(--surface-sunken);
+	padding: 0;
+	cursor: pointer;
+	display: block;
+	transition:
+		border-color var(--dur-fast) var(--ease-out),
+		box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.thumbBtnWide {
+	width: 136px;
+	aspect-ratio: 16 / 9;
+}
+
+.thumbBtn:hover {
+	border-color: var(--hairline-strong);
+	box-shadow: var(--shadow-raised);
+}
+
+.thumbBtnPicked {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.thumbBtnImg {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.thumbPickedBadge {
+	position: absolute;
+	right: 5px;
+	top: 5px;
+	font-size: var(--text-10);
+	padding: 1px 5px;
+	border-radius: var(--radius-tag);
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+	font-weight: 500;
+}
+
+.thumbLab {
+	position: absolute;
+	left: 5px;
+	bottom: 5px;
+	font-size: var(--text-10);
+	padding: 1px 5px;
+	border-radius: var(--radius-tag);
+	background: var(--surface-overlay);
+	color: var(--color-on-surface);
+	border: 1px solid var(--hairline);
+}
+
+.thumbZoomBtn {
+	position: absolute;
+	left: 5px;
+	top: 5px;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--radius-tag);
+	background: var(--surface-overlay);
+	color: var(--color-on-surface);
+	border: 1px solid var(--hairline-strong);
+	display: grid;
+	place-items: center;
+	opacity: 0;
+	cursor: pointer;
+	transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.thumbWrap:hover .thumbZoomBtn,
+.thumbZoomBtn:focus-visible {
+	opacity: 1;
+}
+
+.asksBox {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border-radius: var(--radius-inset);
+	background: var(--surface-sunken);
+	border: 1px solid var(--hairline);
+}
+
+.asksOpts {
+	display: flex;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+.optBtn {
+	padding: 5px var(--space-3);
+	border-radius: var(--radius-control);
+	border: 1px solid var(--hairline-strong);
+	font-size: var(--text-12);
+	background: var(--surface-raised);
+	color: var(--color-on-surface);
+	cursor: pointer;
+	transition:
+		background var(--dur-fast) var(--ease-out),
+		border-color var(--dur-fast) var(--ease-out);
+}
+
+.optBtn:hover {
+	background: var(--accent-wash);
+}
+
+.optBtn[aria-pressed="true"] {
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+	border-color: var(--color-primary);
+}

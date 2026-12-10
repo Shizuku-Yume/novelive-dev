@@ -9,12 +9,12 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { formatErrorText, humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
-import { ElapsedTime } from '../../pages/production/ElapsedTime'
 import { Button, Spinner } from '../Button'
 import type { DropdownItem } from '../Dropdown'
 import { Field, TextInput } from '../Form'
 import { Modal } from '../Modal'
 import { useToast } from '../Toast'
+import { ElapsedTime } from './ElapsedTime'
 
 const t = scoped('components')
 

@@ -52,7 +52,6 @@ import { Collapse } from '../components/Collapse'
 import { Dropdown } from '../components/Dropdown'
 import { Banner, Tooltip } from '../components/Extended'
 import { ErrorNotice } from '../components/Feedback'
-import { usePresence } from '../components/Motion'
 import {
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
@@ -68,8 +67,6 @@ import { formatVolumeLabel } from '../format/chapter'
 import type { HumanizedError } from '../format/errors'
 import { formatWorkTitle, workTitlesFromList } from '../format/work'
 import { msg, scoped } from '../i18n'
-import { findAssignedModel } from '../pages/settings/models/presets'
-import { AgentPanel } from '../panels/agent/AgentPanel'
 import { crewRoute, productionRoutes, workRoute } from '../routes/production'
 import styles from './AppShell.module.css'
 import { type ThemeMode, useAppearance } from './appearance'
@@ -224,7 +221,6 @@ function NavItem({
 	end,
 	icon: Icon,
 	disabledReason,
-	activeWhen,
 	testId,
 	children,
 }: {
@@ -233,13 +229,10 @@ function NavItem({
 	icon: LucideIcon
 	/** 给原因即禁用：不渲染链接，tooltip 说清为什么点不了（NAV-1）。 */
 	disabledReason?: string
-	/** 额外的激活路径（/work/:id/runs 深链也点亮「制作」）。 */
-	activeWhen?: string
 	testId?: string
 	children: ReactNode
 }) {
 	// 钩子必须无条件先于一切提前返回：禁用态下不渲染链接，代价是一次无命中匹配。
-	const extraActive = useMatch(activeWhen ?? '/never-match-0000')
 	const vtNavigate = useViewTransitionNavigate()
 	const { pathname, search } = useLocation()
 	if (disabledReason)
@@ -275,7 +268,7 @@ function NavItem({
 			{({ isActive }) => (
 				<span
 					className={`nl-nav-item ${styles.navBody}`}
-					data-active={isActive || extraActive ? 'true' : 'false'}
+					data-active={isActive ? 'true' : 'false'}
 				>
 					<Icon aria-hidden="true" size={18} strokeWidth={1.8} />
 					<span>{children}</span>
@@ -525,7 +518,7 @@ function SidebarCrewSection({
 							>
 								<RoleBadge
 									role={role}
-									size="md"
+									size="sm"
 									active={isBusy || isSelected}
 									muted={!isBusy && !isSelected && !isAlert}
 								/>
@@ -716,14 +709,6 @@ export function AppShell() {
 		},
 		[workId],
 	)
-	const [agentOpen, setAgentOpen] = useState(false)
-	const [agentFull, setAgentFull] = useState(false)
-	// 待切到的会话：运行记录页「打开对话」等深链入口请求一次，
-	// 面板消费后清空（不是常驻状态——同一会话重复打开也要能再触发）。
-	const [agentSessionRequest, setAgentSessionRequest] = useState<string>()
-
-	const [agentPosition, setAgentPosition] =
-		useState<CommandInput<'chat.send'>['position']>()
 	const [pendingTheme, setPendingTheme] = useState<ThemeMode>()
 	const themeWriteRef = useRef<{ running: boolean; next?: ThemeMode }>({
 		running: false,
@@ -915,36 +900,28 @@ export function AppShell() {
 			offEvent()
 		}
 	}, [installed])
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 换作品时清空 Agent 的位置；同作品内的页面切换保留
-	useEffect(() => {
-		setAgentPosition(undefined)
-	}, [workId])
-	const showAgent = isProject
-	const agentVisible = agentOpen && showAgent
-	// 退场时长对齐 --dur-exit（140ms）：overlay 的 drawer-out 动画同值，
-	// 超时卸载发生在动画完成之后，不会截尾。
-	const agentPresence = usePresence(agentVisible, 140)
-	const lastAgentWorkId = useRef<string | undefined>(undefined)
-	if (workId && showAgent) lastAgentWorkId.current = workId
-	// 作品消失（例如回到书库）时退出动画仍需要有效的 workId
-	const panelWorkId = showAgent ? workId : lastAgentWorkId.current
 	const mainScrollRef = useRef<HTMLDivElement>(null)
 	// 所有页面共用一个滚动容器，换页时回到顶部
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset scroll on navigation only
 	useEffect(() => {
 		mainScrollRef.current?.scrollTo({ top: 0 })
 	}, [pathname])
-	const closeAgent = useCallback(() => {
-		setAgentOpen(false)
-		setAgentFull(false)
-	}, [])
+	const closeAgent = useCallback(() => {}, [])
+	const setAgentPosition = useCallback(
+		(_position: CommandInput<'chat.send'>['position']) => {},
+		[],
+	)
 	const openAgent = useCallback(
 		(sessionId?: string) => {
-			if (!showAgent) return
-			if (sessionId) setAgentSessionRequest(sessionId)
-			setAgentOpen(true)
+			if (!isProject || !workId) return
+			navigate(
+				crewRoute(workId, {
+					role: 'producer',
+					...(sessionId ? { session: sessionId } : {}),
+				}),
+			)
 		},
-		[showAgent],
+		[isProject, workId, navigate],
 	)
 	// 全局拖放守卫（IMP-5）：浏览器/Electron 默认把窗口内松开的文件当导航
 	// 处理——整个会话被替换掉，向导状态全丢。除了显式声明拖放目标的组件
@@ -967,33 +944,6 @@ export function AppShell() {
 		setPendingTheme(undefined)
 		persistTheme(value)
 	}, [pendingTheme, ready, config, persistTheme])
-
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if (
-				(event.ctrlKey || event.metaKey) &&
-				!event.altKey &&
-				!event.shiftKey &&
-				event.key.toLowerCase() === 'j'
-			) {
-				if (!showAgent) return
-				event.preventDefault()
-				setAgentOpen((open) => !open)
-				return
-			}
-			if (event.key === 'Escape') {
-				if (
-					event.defaultPrevented ||
-					document.querySelector('[role="dialog"], dialog[open]')
-				)
-					return
-				if (agentFull) setAgentFull(false)
-				else if (agentVisible) closeAgent()
-			}
-		}
-		window.addEventListener('keydown', onKey)
-		return () => window.removeEventListener('keydown', onKey)
-	}, [showAgent, agentFull, agentVisible, closeAgent])
 
 	// useLibraryStore 每轮渲染返回新对象字面量；上下文的稳定性取决于
 	// 真实数据原语（works/unreadable/status/error 是 state 值，refresh 是
@@ -1026,7 +976,7 @@ export function AppShell() {
 				updateConfig,
 				resetConfig,
 				migrateLegacyProviders,
-				agentOpen: agentVisible,
+				agentOpen: false,
 				openAgent,
 				closeAgent,
 				setAgentPosition,
@@ -1039,9 +989,9 @@ export function AppShell() {
 			updateConfig,
 			resetConfig,
 			migrateLegacyProviders,
-			agentVisible,
 			openAgent,
 			closeAgent,
+			setAgentPosition,
 			refreshLibrary,
 			stableLibrary,
 			openWorkSettings,
@@ -1127,25 +1077,25 @@ export function AppShell() {
 	return (
 		<div className={styles.shell}>
 			<aside className={styles.sidebar}>
+				<div className={styles.brand}>
+					<img
+						className="brand-mark-light"
+						src={markLight}
+						alt=""
+						width={24}
+						height={24}
+					/>
+					<img
+						className="brand-mark-dark"
+						src={markDark}
+						alt=""
+						width={24}
+						height={24}
+					/>
+					<span>NOVELIVE</span>
+				</div>
 				<ScrollArea className={styles.sideScroll}>
 					<div className={styles.sideContent}>
-						<div className={styles.brand}>
-							<img
-								className="brand-mark-light"
-								src={markLight}
-								alt=""
-								width={24}
-								height={24}
-							/>
-							<img
-								className="brand-mark-dark"
-								src={markDark}
-								alt=""
-								width={24}
-								height={24}
-							/>
-							<span>NOVELIVE</span>
-						</div>
 						<nav
 							ref={globalNavRef}
 							aria-label={t('全局导航')}
@@ -1336,36 +1286,36 @@ export function AppShell() {
 									</NavLink>
 								</>
 							)}
-						<div className={styles.footer}>
-							<GlobalProductionQueue workTitles={workTitles} />
-							<fieldset className={styles.themes} aria-label={t('主题')}>
-								{themes.map(({ value, icon: Icon, name }) => (
-									<button
-										key={value}
-										type="button"
-										aria-label={t(name)}
-										title={t(name)}
-										aria-pressed={theme === value}
-										onClick={() => {
-											setTheme(value)
-											if (ready && config && !('configError' in config)) {
-												setPendingTheme(undefined)
-												persistTheme(value)
-											} else {
-												setPendingTheme(value)
-											}
-										}}
-									>
-										<Icon aria-hidden="true" size={16} strokeWidth={1.8} />
-									</button>
-								))}
-							</fieldset>
-						</div>
-						<p role="status" className={styles.announcer}>
-							{ready ? t('创作端已就绪') : t('创作端未就绪')}
-						</p>
 					</div>
 				</ScrollArea>
+				<div className={styles.footer}>
+					<GlobalProductionQueue workTitles={workTitles} />
+					<fieldset className={styles.themes} aria-label={t('主题')}>
+						{themes.map(({ value, icon: Icon, name }) => (
+							<button
+								key={value}
+								type="button"
+								aria-label={t(name)}
+								title={t(name)}
+								aria-pressed={theme === value}
+								onClick={() => {
+									setTheme(value)
+									if (ready && config && !('configError' in config)) {
+										setPendingTheme(undefined)
+										persistTheme(value)
+									} else {
+										setPendingTheme(value)
+									}
+								}}
+							>
+								<Icon aria-hidden="true" size={16} strokeWidth={1.8} />
+							</button>
+						))}
+					</fieldset>
+				</div>
+				<p role="status" className={styles.announcer}>
+					{ready ? t('创作端已就绪') : t('创作端未就绪')}
+				</p>
 			</aside>
 			<main className={styles.main}>
 				{interruption && (
@@ -1412,41 +1362,6 @@ export function AppShell() {
 				<ScrollArea viewportRef={mainScrollRef} className={styles.mainScroll}>
 					<Outlet key={i18n.language} context={outletContext} />
 				</ScrollArea>
-				{agentPresence.mounted && panelWorkId && (
-					<div className={styles.agentOverlay} data-state={agentPresence.state}>
-						<div
-							aria-hidden="true"
-							className={styles.agentScrim}
-							data-state={agentPresence.state}
-						/>
-						<AgentPanel
-							key={panelWorkId}
-							workId={panelWorkId}
-							sessionRequest={agentSessionRequest}
-							onSessionRequestConsumed={() => setAgentSessionRequest(undefined)}
-							position={agentPosition}
-							positionLive={
-								agentPosition === undefined
-									? true
-									: agentPosition.kind === 'editor'
-										? pathname.includes('/edit')
-										: agentPosition.kind === 'visual'
-											? pathname.includes('/visual')
-											: pathname.includes('/bible')
-							}
-							modelMissing={
-								config !== undefined &&
-								!('configError' in config) &&
-								!findAssignedModel(config, 'main') &&
-								!config.models.main.model.trim()
-							}
-							full={agentFull}
-							library={library}
-							onToggleFull={() => setAgentFull((value) => !value)}
-							onClose={closeAgent}
-						/>
-					</div>
-				)}
 				{drawerWorkId && (
 					<WorkSettingsDrawer
 						open={Boolean(workSettingsWorkId)}

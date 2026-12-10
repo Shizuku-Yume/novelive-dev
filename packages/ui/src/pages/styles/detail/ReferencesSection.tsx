@@ -15,9 +15,9 @@ import {
 	SectionLabel,
 	useToast,
 } from '../../../components'
+import { base64Encode } from '../../../format/base64'
 import { humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
-import { base64Encode } from '../../../panels/agent/session'
 import { useStyleImage } from '../api'
 import { assetTypeOrder, groupReferencesByAssetType } from './grouping'
 import styles from './StyleDetailPage.module.css'

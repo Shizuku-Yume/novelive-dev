@@ -168,7 +168,10 @@ ${locales
 			`\t${/^[\w$]+$/.test(locale) ? locale : `'${locale}'`}: {\n${Object.keys(
 				messages,
 			)
-				.map((ns) => `\t\t${ns}: ${id(locale, ns)},`)
+				.map(
+					(ns) =>
+						`\t\t${/^[\w$]+$/.test(ns) ? ns : `'${ns}'`}: ${id(locale, ns)},`,
+				)
 				.join('\n')}\n\t},`,
 	)
 	.join('\n')}

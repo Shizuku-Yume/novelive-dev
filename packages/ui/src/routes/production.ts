@@ -6,10 +6,6 @@ export const productionRoutes = {
 	editor: '/work/:id/edit',
 	bible: '/work/:id/bible',
 	play: '/work/:id/play',
-	production: '/work/:id/production',
-	runs: '/work/:id/runs',
-	visual: '/work/:id/visual',
-	confirmFirst: '/work/:id/confirm/first',
 	crew: '/work/:id/crew',
 } as const
 

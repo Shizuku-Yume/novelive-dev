@@ -10,8 +10,10 @@
 	flex: 0 0 248px;
 	width: 248px;
 	min-width: 0;
+	min-height: 0;
 	display: flex;
 	flex-direction: column;
+	overflow: hidden;
 	margin: var(--space-3) 0 var(--space-3) var(--space-3);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-shell);
@@ -75,15 +77,15 @@
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	min-height: 100%;
-	padding: var(--space-px-18) var(--space-3) var(--space-px-14);
+	padding: 0 var(--space-3) var(--space-1);
 }
 
 .brand {
+	flex: none;
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-1) var(--space-3) var(--space-4);
+	padding: var(--space-px-10) var(--space-5) var(--space-2);
 	font-family: var(--font-display);
 	font-size: var(--text-16);
 	font-weight: 700;
@@ -116,7 +118,8 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-px-9) var(--space-3);
+	min-height: 30px;
+	padding: var(--space-px-5) var(--space-3);
 	border-radius: var(--radius-inset);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-14);
@@ -133,7 +136,7 @@
 }
 
 .sectionTitle {
-	padding: var(--space-5) var(--space-3) var(--space-2);
+	padding: var(--space-2) var(--space-3) var(--space-1);
 	color: var(--color-outline);
 	font-size: var(--text-11);
 }
@@ -142,7 +145,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-1) var(--space-1) var(--space-3) var(--space-3);
+	padding: var(--space-px-2) var(--space-1) var(--space-2) var(--space-3);
 }
 
 .workCover {
@@ -226,9 +229,10 @@
 	display: flex;
 	flex: 1;
 	min-width: 0;
+	min-height: 30px;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-px-9) var(--space-2) var(--space-px-9) var(--space-3);
+	padding: var(--space-px-5) var(--space-2) var(--space-px-5) var(--space-3);
 	border-radius: var(--radius-inset);
 	color: inherit;
 	font-size: var(--text-14);
@@ -277,18 +281,17 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-px-2);
-	padding: var(--space-1) 0 var(--space-1) var(--space-3);
+	padding: var(--space-px-2) 0 0 var(--space-3);
 }
 
 .crewRoleBtn {
 	display: flex;
 	width: 100%;
-	min-height: 40px;
+	min-height: 28px;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-px-5) var(--space-2);
+	padding: var(--space-px-2) var(--space-2);
 	border-radius: var(--radius-control);
-	color: var(--color-on-surface-variant);
 	text-align: left;
 	cursor: pointer;
 	transition:
@@ -313,14 +316,14 @@
 	flex: 1;
 	min-width: 0;
 	flex-direction: column;
-	gap: var(--space-px-2);
+	gap: 0;
 }
 
 .crewRoleName {
 	overflow: hidden;
-	font-size: var(--text-13);
+	font-size: var(--text-12);
 	font-weight: 500;
-	line-height: 1.25;
+	line-height: 1.2;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -333,54 +336,27 @@
 	overflow: hidden;
 	color: var(--color-outline);
 	font-size: var(--text-11);
-	line-height: 1.25;
+	line-height: 1.15;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.agent {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	margin-top: var(--space-3);
-	padding: var(--space-px-9) var(--space-3);
-	border-radius: var(--radius-inset);
-	color: var(--color-primary);
-	font-size: var(--text-14);
-	font-weight: 600;
-	text-align: left;
-}
-
-.agent[aria-pressed="true"] {
-	background: var(--white-90);
-}
-
-.agent span {
-	flex: 1;
-}
-
-.agent kbd {
-	color: var(--color-outline);
-	font-family: var(--font-body);
-	font-size: var(--text-11);
-	font-weight: 500;
-}
-
 .footer {
+	flex: none;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
-	margin-top: auto;
-	padding-top: var(--space-5);
+	gap: var(--space-px-6);
+	padding: var(--space-2) var(--space-3);
+	border-top: 1px solid var(--hairline);
 }
 
 .themes {
 	display: flex;
 	align-items: center;
-	height: 36px;
+	height: 34px;
 	gap: var(--space-1);
 	margin: 0;
-	padding: 2px;
+	padding: var(--space-px-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-sunken);
@@ -430,56 +406,6 @@
 	clip-path: inset(50%);
 }
 
-/* Novelive Agent 侧窗与制作队列 Drawer、Modal 统一遮罩暗度与层叠关系（z-index: 90，低于 Modal 的 100） */
-.agentOverlay {
-	position: fixed;
-	inset: var(--titlebar-height) 0 0;
-	z-index: 90;
-}
-
-.agentScrim {
-	position: absolute;
-	inset: 0;
-	background: var(--overlay-scrim);
-}
-
-.agentScrim[data-state="enter"] {
-	animation: scrim-in var(--dur-fast) var(--ease-enter) forwards;
-}
-
-.agentScrim[data-state="exit"] {
-	animation: scrim-out var(--dur-exit) var(--ease-exit) forwards;
-}
-
-.agentOverlay[data-state="exit"] {
-	pointer-events: none;
-}
-
-.agentOverlay[data-state="enter"] > aside {
-	animation: agent-edge-in var(--dur-sheet) var(--ease-enter) forwards;
-}
-
-.agentOverlay[data-state="exit"] > aside {
-	animation: agent-edge-out var(--dur-exit) var(--ease-exit) forwards;
-}
-
-@keyframes agent-edge-in {
-	from {
-		transform: translateX(100%);
-	}
-	to {
-		transform: translateX(0);
-	}
-}
-
-@keyframes agent-edge-out {
-	from {
-		transform: translateX(0);
-	}
-	to {
-		transform: translateX(100%);
-	}
-}
 /* 切换菜单的分组标题（禁用菜单项）不参与悬停高亮，呈现为安静的分组标签。
    `.nl-dropdown-item` 是全局工具类，这条规则语义上适用于所有禁用菜单项。 */
 :global(.nl-dropdown-item):disabled:hover {

@@ -13,19 +13,15 @@ import { ToastProvider, useToast } from './components/Toast'
 import { CrewPage } from './features/crew'
 import { scoped } from './i18n'
 import { BiblePage } from './pages/bible/BiblePage'
-import { ConfirmFirstPage } from './pages/confirm/ConfirmFirstPage'
 import { EditorPage } from './pages/editor/EditorPage'
 import { ImportPage } from './pages/import/ImportPage'
 import { LibraryPage } from './pages/library/LibraryPage'
 import { PlayerPage } from './pages/player/PlayerPage'
-import { ProductionPage } from './pages/production/ProductionPage'
-import { RunsPage } from './pages/runs/RunsPage'
 import { ModelSettingsPage } from './pages/settings/models/ModelSettingsPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { StyleDetailPage } from './pages/styles/detail/StyleDetailPage'
 import { StylesPage } from './pages/styles/StylesPage'
 import { UsagePage } from './pages/usage/UsagePage'
-import { VisualPage } from './pages/visual/VisualPage'
 import { WelcomePage } from './pages/welcome/WelcomePage'
 import { WorkPage } from './pages/work/WorkPage'
 import { WorkProduction } from './pages/work/WorkProduction'
@@ -111,22 +107,6 @@ if (root)
 										<Route
 											path={productionRoutes.work}
 											element={<WorkPage />}
-										/>
-										<Route
-											path={productionRoutes.runs}
-											element={<RunsPage />}
-										/>
-										<Route
-											path={productionRoutes.production}
-											element={<ProductionPage />}
-										/>
-										<Route
-											path={productionRoutes.visual}
-											element={<VisualPage />}
-										/>
-										<Route
-											path={productionRoutes.confirmFirst}
-											element={<ConfirmFirstPage />}
 										/>
 									</Route>
 									<Route path="*" element={<UnknownRouteRedirect />} />

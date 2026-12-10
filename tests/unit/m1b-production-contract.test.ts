@@ -326,13 +326,7 @@ test('resource lookup uses a work-scoped asset ID and returns a host cache path'
 })
 
 test('each work route yields the same work ID when mounted', () => {
-	for (const route of [
-		'work',
-		'play',
-		'production',
-		'visual',
-		'confirmFirst',
-	] as const) {
+	for (const route of ['work', 'play', 'editor', 'bible', 'crew'] as const) {
 		expect(
 			matchPath(productionRoutes[route], workRoute(route, workId))?.params.id,
 		).toBe(workId)

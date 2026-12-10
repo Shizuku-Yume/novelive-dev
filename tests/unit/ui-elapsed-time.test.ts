@@ -7,7 +7,7 @@ import '../fixtures/mini-dom'
 const { act, createElement, useState } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { ElapsedTime } = await import(
-	'../../packages/ui/src/pages/production/ElapsedTime'
+	'../../packages/ui/src/components/regenerate/ElapsedTime'
 )
 
 const mountedViews: { unmount(): Promise<void> }[] = []

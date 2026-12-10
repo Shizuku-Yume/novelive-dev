@@ -1,0 +1,206 @@
+.assetList {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.assetBlock {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border-radius: var(--radius-inset);
+	background: var(--surface-sunken);
+	border: 1px solid var(--hairline);
+}
+
+.assetHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+.assetTitleRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	flex-wrap: wrap;
+}
+
+.assetTitle {
+	font-size: var(--text-13);
+	font-weight: 500;
+	color: var(--color-on-surface);
+}
+
+.revBadge {
+	font-size: var(--text-11);
+	color: var(--color-outline);
+}
+
+.assetActions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	flex-wrap: wrap;
+}
+
+.hiddenFileInput {
+	display: none;
+}
+
+.versionGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	gap: var(--space-2);
+}
+
+.versionGridCompact {
+	grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+
+.versionCard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.thumbButton {
+	position: relative;
+	width: 100%;
+	aspect-ratio: 3 / 4;
+	border-radius: var(--radius-inset);
+	overflow: hidden;
+	background: var(--surface-raised);
+	border: 1px solid var(--hairline);
+	padding: 0;
+	cursor: pointer;
+	transition:
+		border-color var(--dur-fast) var(--ease-out),
+		box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.thumbButtonWide {
+	aspect-ratio: 16 / 9;
+}
+
+.thumbButton:hover {
+	border-color: var(--hairline-strong);
+	box-shadow: var(--shadow-raised);
+}
+
+.thumbAdopted {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.thumbImg {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.thumbEmpty {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-outline);
+	font-size: var(--text-11);
+	background: var(--surface-sunken);
+}
+
+.thumbTopBadge {
+	position: absolute;
+	top: var(--space-1);
+	right: var(--space-1);
+	padding: 1px 5px;
+	border-radius: var(--radius-tag);
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+	font-size: var(--text-10);
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.thumbTopMuted {
+	position: absolute;
+	top: var(--space-1);
+	right: var(--space-1);
+	padding: 1px 5px;
+	border-radius: var(--radius-tag);
+	background: var(--surface-overlay);
+	color: var(--color-on-surface-variant);
+	border: 1px solid var(--hairline);
+	font-size: var(--text-10);
+	line-height: 1.4;
+}
+
+.thumbBottomLab {
+	position: absolute;
+	left: var(--space-1);
+	bottom: var(--space-1);
+	padding: 1px 5px;
+	border-radius: var(--radius-tag);
+	background: var(--surface-overlay);
+	color: var(--color-on-surface);
+	border: 1px solid var(--hairline);
+	font-size: var(--text-10);
+	line-height: 1.4;
+}
+
+.zoomBtn {
+	position: absolute;
+	left: var(--space-1);
+	top: var(--space-1);
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-tag);
+	background: var(--surface-overlay);
+	color: var(--color-on-surface);
+	border: 1px solid var(--hairline-strong);
+	display: grid;
+	place-items: center;
+	opacity: 0;
+	cursor: pointer;
+	transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.versionCard:hover .zoomBtn,
+.zoomBtn:focus-visible {
+	opacity: 1;
+}
+
+.versionActions {
+	display: flex;
+	min-height: 28px;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-1);
+}
+
+.versionStatusLabel {
+	font-size: var(--text-11);
+	color: var(--color-outline);
+	line-height: 1.2;
+}
+
+.versionNote {
+	font-size: var(--text-11);
+	color: var(--color-outline);
+	line-height: 1.4;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.emptyAssetHint {
+	font-size: var(--text-12);
+	color: var(--color-outline);
+	padding: var(--space-2) 0;
+}

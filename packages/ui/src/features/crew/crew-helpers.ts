@@ -2,6 +2,7 @@ import {
 	type AnchorKindDto,
 	type BibleAssetDto,
 	type BibleAssetsListOutput,
+	type CanvasKindDto,
 	type CrewOverviewDto,
 	type CrewRoleDto,
 	formatAttachmentUrl,
@@ -352,11 +353,34 @@ export function mapUiCardStatus(status: UiCardDto['status']): {
 }
 
 const RAW_JSON_RE = /^\s*[[{][\s\S]*[\]}]\s*$/
-const RAW_STACK_OR_CODE_RE =
-	/(?:\b(?:tool_loop_stall|model_stream_idle|model_repetition_stall|context_overflow|auth_failed|insufficient_balance|content_policy|model_unsupported|network_error|invalid_state|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ERR_[A-Z_]+|TypeError|SyntaxError)\b|^\s*at\s+\S+\s+\()/
+const INLINE_JSON_KV_RE = /\{[^{}]*"[a-zA-Z0-9_]+"[^{}]*:[^{}]*\}/
+const INLINE_JSON_ARRAY_RE =
+	/\[[^[\]]*\{[^{}]*"[a-zA-Z0-9_]+"[^{}]*:[^[\]]*\][^[\]]*\]/
+const INTERNAL_ERROR_CODE_RE =
+	/\b(?:tool_loop_stall|model_stream_idle|model_repetition_stall|context_overflow|auth_failed|insufficient_balance|content_policy|model_unsupported|network_error|invalid_config|invalid_state|image_generation_failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET|SQLITE_[A-Z_]+|ERR_[A-Z0-9_]+|TypeError|SyntaxError|ReferenceError|RangeError|UnhandledPromiseRejection)\b/
+const STACK_TRACE_RE =
+	/(?:^\s*at\s+\S+\s+\(|^\s*(?:Error|TypeError|SyntaxError):\s+)/m
 
-function containsCjk(value: string): boolean {
-	return /[\u4e00-\u9fff\u3040-\u30ff]/.test(value)
+const INLINE_CODE_TRANSLATIONS: Readonly<Record<string, string>> = {
+	tool_loop_stall: msg('操作循环卡住'),
+	model_stream_idle: msg('模型响应超时'),
+	model_repetition_stall: msg('模型输出重复'),
+	context_overflow: msg('上下文长度超限'),
+	auth_failed: msg('模型鉴权失败'),
+	insufficient_balance: msg('模型额度不足'),
+	content_policy: msg('内容安全审核拦截'),
+	model_unsupported: msg('模型不支持当前能力'),
+	network_error: msg('网络连接异常'),
+	invalid_config: msg('模型配置无效'),
+	invalid_state: msg('当前状态暂不支持此操作'),
+	image_generation_failed: msg('图像生成失败'),
+}
+
+function replaceInlineErrorCodes(text: string): string {
+	return text.replace(INTERNAL_ERROR_CODE_RE, (token) => {
+		const mapped = INLINE_CODE_TRANSLATIONS[token]
+		return mapped ? t(mapped) : t('系统异常')
+	})
 }
 
 export function isRawOrUntranslated(value: string | undefined): boolean {
@@ -364,8 +388,13 @@ export function isRawOrUntranslated(value: string | undefined): boolean {
 	const trimmed = value.trim()
 	if (!trimmed) return true
 	if (RAW_JSON_RE.test(trimmed)) return true
-	if (RAW_STACK_OR_CODE_RE.test(trimmed) && !containsCjk(trimmed)) return true
-	// Pure ASCII snake_case token like "unknown" or "aborted"
+	if (INLINE_JSON_KV_RE.test(trimmed) || INLINE_JSON_ARRAY_RE.test(trimmed)) {
+		return true
+	}
+	if (INTERNAL_ERROR_CODE_RE.test(trimmed) || STACK_TRACE_RE.test(trimmed)) {
+		return true
+	}
+	// Pure ASCII snake_case or technical identifier token
 	if (/^[a-z0-9_.:-]+$/i.test(trimmed)) return true
 	return false
 }
@@ -382,11 +411,24 @@ export function sanitizeCrewText(
 			JSON.parse(trimmed)
 			return fallback
 		} catch {
-			// Not valid JSON, continue checking
+			if (INLINE_JSON_KV_RE.test(trimmed)) return fallback
 		}
 	}
-	if (RAW_STACK_OR_CODE_RE.test(trimmed) && !containsCjk(trimmed)) {
+	if (INLINE_JSON_KV_RE.test(trimmed) || INLINE_JSON_ARRAY_RE.test(trimmed)) {
+		const stripped = trimmed
+			.replace(INLINE_JSON_ARRAY_RE, '')
+			.replace(INLINE_JSON_KV_RE, '')
+			.replace(/[:：]\s*$/, '')
+			.trim()
+		if (!stripped || /^[a-z0-9_.:-]+$/i.test(stripped)) return fallback
+		return replaceInlineErrorCodes(stripped)
+	}
+	if (STACK_TRACE_RE.test(trimmed)) {
 		return fallback
+	}
+	if (INTERNAL_ERROR_CODE_RE.test(trimmed)) {
+		if (/^[a-z0-9_.:-\s]+$/i.test(trimmed)) return fallback
+		return replaceInlineErrorCodes(trimmed)
 	}
 	if (/^[a-z]+_[a-z0-9_]+$/i.test(trimmed)) {
 		return fallback
@@ -394,6 +436,27 @@ export function sanitizeCrewText(
 	return trimmed
 }
 
+export function sanitizeStreamText(value: string): string {
+	if (!value) return ''
+	const trimmed = value.trim()
+	if (!trimmed) return ''
+	if (RAW_JSON_RE.test(trimmed)) {
+		try {
+			JSON.parse(trimmed)
+			return ''
+		} catch {
+			// streaming partial JSON object check
+			if (INLINE_JSON_KV_RE.test(trimmed)) return ''
+		}
+	}
+	const withoutInlineJson = value
+		.replace(INLINE_JSON_ARRAY_RE, '')
+		.replace(INLINE_JSON_KV_RE, '')
+	if (STACK_TRACE_RE.test(withoutInlineJson)) {
+		return t('执行过程中出现异常，正在整理结果…')
+	}
+	return replaceInlineErrorCodes(withoutInlineJson)
+}
 type RuntimeErrorCode = StructuredRuntimeErrorDto['code']
 
 function getRuntimeErrorDefaults(code: RuntimeErrorCode): {
@@ -783,7 +846,95 @@ export async function fileToBase64(file: File): Promise<string> {
 }
 
 export function humanizeCrewActionError(cause: unknown): string {
-	return formatErrorText(humanizeError(cause))
+	const formatted = formatErrorText(humanizeError(cause))
+	return sanitizeCrewText(formatted, t('操作未能完成，请稍后重试。'))
+}
+
+export function isCanvasKind(
+	value: string | null | undefined,
+): value is CanvasKindDto {
+	return (
+		value === 'outline' ||
+		value === 'illustrations' ||
+		value === 'bible' ||
+		value === 'visual_finalize'
+	)
+}
+
+export function inferCanvasKind(card: UiCardDto): CanvasKindDto | null {
+	for (const action of card.actions ?? []) {
+		const explicit = action.payload?.canvasKind ?? action.payload?.canvas
+		if (isCanvasKind(explicit)) return explicit
+		const gateKey = action.payload?.gateKey
+		if (gateKey === 'first_chapter_visual') return 'visual_finalize'
+		if (isCanvasKind(gateKey)) return gateKey
+	}
+
+	const cardId = card.cardId ?? ''
+	if (isCanvasKind(cardId)) return cardId
+	const prefixMatch =
+		/^(?:canvas[:_])?(outline|illustrations|bible|visual_finalize)(?:[:_].*)?$/.exec(
+			cardId,
+		)
+	if (prefixMatch && isCanvasKind(prefixMatch[1])) {
+		return prefixMatch[1]
+	}
+
+	if (card.kind !== 'error' && card.kind !== 'tool_progress') {
+		const title = card.title ?? ''
+		if (
+			title.includes(msg('分卷与章节')) ||
+			title.includes(msg('章节目录')) ||
+			title.includes(msg('目录核对'))
+		) {
+			return 'outline'
+		}
+		if (title.includes(msg('原作插图')) || title.includes(msg('插图筛选'))) {
+			return 'illustrations'
+		}
+		if (
+			title.includes(msg('设定集核对')) ||
+			title.includes(msg('作品设定集'))
+		) {
+			return 'bible'
+		}
+		if (
+			title.includes(msg('首章视觉')) ||
+			title.includes(msg('画风定稿')) ||
+			title.includes(msg('首章角色定稿'))
+		) {
+			return 'visual_finalize'
+		}
+	}
+	return null
+}
+
+export function getCanvasCardMeta(kind: CanvasKindDto): {
+	title: string
+	subtitle: string
+} {
+	switch (kind) {
+		case 'outline':
+			return {
+				title: t('分卷与章节目录'),
+				subtitle: t('在右侧画布核对分卷与章节标题，确认后开始读取'),
+			}
+		case 'illustrations':
+			return {
+				title: t('原作插图筛选'),
+				subtitle: t('在右侧画布挑选要纳入参考的原作插图'),
+			}
+		case 'bible':
+			return {
+				title: t('作品设定集'),
+				subtitle: t('在右侧画布检查角色、地点、画风与术语'),
+			}
+		case 'visual_finalize':
+			return {
+				title: t('首章视觉与画风定稿'),
+				subtitle: t('在右侧画布选定画风样张与第一章角色立绘'),
+			}
+	}
 }
 
 export function formatEntryTimestamp(ms: number): string {
