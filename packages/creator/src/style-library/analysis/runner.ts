@@ -1,5 +1,5 @@
 import type { EventEnvelope } from '../../contract'
-import type { TextConnection } from '../../models/text'
+import type { TextConnection } from '../../models'
 import type { RenderImage } from '../../pipeline/art/production'
 import { deriveStyleStatus } from '../status'
 import type { StyleLibraryStore } from '../store'

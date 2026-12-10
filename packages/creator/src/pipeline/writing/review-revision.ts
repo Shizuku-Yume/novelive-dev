@@ -3,7 +3,7 @@ import type { CompileOptions } from '@novelive/format/script'
 import { compileScript } from '@novelive/format/script'
 import type { AgentSpec, Verdict } from '../../agent/index.js'
 import { loadPrompt } from '../../agent/prompts.js'
-import type { WriterReplacement } from '../../config/schema.js'
+import type { WriterReplacement } from '../../config'
 import { applyReplacements, formatDiagnostics } from './nvs.js'
 
 /**

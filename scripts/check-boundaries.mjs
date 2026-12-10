@@ -59,14 +59,17 @@ const CREATOR_LAYER_RANK = new Map([
 
 const CREATOR_LAYERS = new Set(CREATOR_LAYER_RANK.keys())
 
-// Pre-existing non-layer targets imported by untouched files under
-// packages/creator/src/contract/** during Stage 0 migration.
-const LEGACY_CONTRACT_IMPORT_ALLOWLIST = new Set([
-	'config/preflight',
-	'config/replacements',
-	'config/schema',
-	'import/txt/encoding',
-	'usage/contract',
+// Pre-existing non-layer targets imported by packages/creator/src/contract/**
+// via their top-level barrel facades.
+const LEGACY_CONTRACT_IMPORT_ALLOWLIST = new Set(['config', 'usage'])
+
+const CREATOR_TOP_SUBDOMAINS = new Set([
+	'config',
+	'models',
+	'usage',
+	'replay',
+	'source-index',
+	'share',
 ])
 
 const FORBIDDEN_RAW_CONTRACT_FIELDS = new Set([
@@ -113,6 +116,18 @@ function isBarrelRest(rest) {
 	return false
 }
 
+function isAllowedSubdomainTarget(subdomain, rest) {
+	if (isBarrelRest(rest)) return true
+	if (
+		subdomain === 'infra/import' &&
+		rest[0] === 'parsers' &&
+		isBarrelRest(rest.slice(1))
+	) {
+		return true
+	}
+	return false
+}
+
 function getCreatorTopFolder(relFromCreatorSrc) {
 	const parts = relFromCreatorSrc.split('/').filter(Boolean)
 	if (parts.length === 0) return null
@@ -138,6 +153,12 @@ function getCreatorSubdomain(relFromCreatorSrc) {
 		return {
 			subdomain: `${layer}/${subd}`,
 			rest: parts.slice(2),
+		}
+	}
+	if (CREATOR_TOP_SUBDOMAINS.has(layer)) {
+		return {
+			subdomain: layer,
+			rest: parts.slice(1),
 		}
 	}
 	return null
@@ -497,7 +518,7 @@ export function checkBoundaries(options = {}) {
 						if (
 							targetSub &&
 							creatorSourceSubdomain?.subdomain !== targetSub.subdomain &&
-							!isBarrelRest(targetSub.rest)
+							!isAllowedSubdomainTarget(targetSub.subdomain, targetSub.rest)
 						) {
 							violations.push({
 								rule: 'creator-subdomain-index',

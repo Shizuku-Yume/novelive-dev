@@ -49,8 +49,8 @@ export type PreflightProblem = Static<typeof preflightProblemSchema>
 
 export const preflightRoleSchema = obj({
 	// Production roles come from `roleModelDefaults`; chat roles carry a
-	// `chat-` prefix ('chat-main'|'chat-fast'|'chat-organizer'|'chat-director'|
-	// 'chat-reviewer-script'); the image model is the literal role 'image'.
+	// `chat-` prefix ('chat-main'|'chat-fast'|'chat-archivist'|'chat-director'|
+	// 'chat-reviewer'); the image model is the literal role 'image'.
 	role: str(),
 	slot: oneOf(preflightSlots),
 	// 'provider': assignments[slot] resolved to a provider model.
@@ -81,13 +81,9 @@ export type PreflightResult = Static<typeof preflightResultSchema>
 export const chatRoleResolutions = [
 	{ role: 'chat-main', kind: 'slot', slot: 'main' },
 	{ role: 'chat-fast', kind: 'slot', slot: 'fast' },
-	{ role: 'chat-organizer', kind: 'role', productionRole: 'organizer' },
+	{ role: 'chat-archivist', kind: 'role', productionRole: 'archivist' },
 	{ role: 'chat-director', kind: 'role', productionRole: 'director' },
-	{
-		role: 'chat-reviewer-script',
-		kind: 'role',
-		productionRole: 'reviewer-script',
-	},
+	{ role: 'chat-reviewer', kind: 'role', productionRole: 'reviewer' },
 ] as const
 
 // Structured invalid-config problem thrown by buildTextModel and role

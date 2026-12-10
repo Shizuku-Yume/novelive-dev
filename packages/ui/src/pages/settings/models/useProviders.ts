@@ -17,16 +17,14 @@ import { hasLegacyModels, toUpdateProvider, toUpdateProviders } from './presets'
 
 /** 迁移报告里的生产角色名（与 RolesTab 的细分角色表同源）。 */
 const migrationRoleNames: Record<string, string> = {
-	organizer: msg('整理'),
-	director: msg('主控'),
-	writer: msg('写手'),
-	'reviewer-script': msg('审稿'),
-	artist: msg('美术导演'),
-	'painter-portrait': msg('立绘画师'),
-	'painter-scene': msg('场景画师'),
-	'painter-variant': msg('差分画师'),
-	'reviewer-visual': msg('视觉审核'),
-	'illustration-screening': msg('EPUB 插图筛选'),
+	producer: msg('制片'),
+	archivist: msg('资料员'),
+	writer: msg('编剧'),
+	reviewer: msg('审稿'),
+	director: msg('导演'),
+	painter: msg('画师'),
+	painterVariant: msg('画师（差分快速模型）'),
+	art_supervisor: msg('美术监修'),
 }
 
 const t = scoped('settings')

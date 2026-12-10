@@ -2,14 +2,14 @@ import { type ContinuityLedger, projectFiles } from '@novelive/format/model'
 import type { CompiledScene } from '@novelive/format/script'
 import { formatScript } from '@novelive/format/script'
 import { AgentRunError } from '../../agent/index.js'
-import { TextModelError } from '../../models/text'
+import { TextModelError } from '../../models'
 import {
 	prepareLedger,
 	publishedScriptDigest,
 	readLedger,
 } from '../../pipeline/writing/ledger'
 import { ProductionTaskError } from '../../scheduler/chapter'
-import { SpendBudgetError } from '../../usage/spend'
+import { SpendBudgetError } from '../../usage'
 import { type ChapterInput, writingAgent } from './input'
 import type { WorkerState } from './state'
 
@@ -48,7 +48,7 @@ async function runLedgerUpdate(
 				.map(({ id, text }) => `${id}: ${text}`)
 				.join('\n'),
 		},
-		writingAgent(state, state.models.organizer, 'write', signal),
+		writingAgent(state, state.models.archivist, 'write', signal),
 	)
 }
 

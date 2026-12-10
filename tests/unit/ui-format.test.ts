@@ -509,7 +509,7 @@ describe('humanizeError', () => {
 			message: 'invalid_config:problem=missing_model:role=writer:slot=writing',
 		})
 		expect(missing.message).toBe(
-			'「写手」角色的模型配置不完整：没有填写模型名称。',
+			'「编剧」角色的模型配置不完整：没有填写模型名称。',
 		)
 		expect(missing.hint).toBe('请到「设置 → 模型角色」中修复后重试。')
 		// 机器串被完全消费，不落入 detail 的英文技术细节。
@@ -522,10 +522,10 @@ describe('humanizeError', () => {
 		const issue = humanizeError({
 			kind: 'invalid_config',
 			detail:
-				'invalid_config:problem=missing_url:role=illustration-screening:slot=visual',
+				'invalid_config:problem=missing_url:role=art_supervisor:slot=visual',
 		})
 		expect(issue.message).toBe(
-			'「EPUB 插图筛选」角色的模型配置不完整：接口地址无效。',
+			'「美术监修」角色的模型配置不完整：接口地址无效。',
 		)
 		expect(issue.detail).toBeUndefined()
 	})
@@ -534,10 +534,10 @@ describe('humanizeError', () => {
 		const vision = humanizeError({
 			code: 'vision_unsupported',
 			message:
-				'vision_unsupported:problem=vision_required:role=reviewer-visual:slot=visual',
+				'vision_unsupported:problem=vision_required:role=art_supervisor:slot=visual',
 		})
 		expect(vision.message).toBe(
-			'「视觉审核」角色的模型配置不完整：所选模型不支持图片输入。',
+			'「美术监修」角色的模型配置不完整：所选模型不支持图片输入。',
 		)
 	})
 

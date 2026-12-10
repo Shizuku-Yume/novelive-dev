@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isFsError } from '../../fs-error'
-import { type LlmImageMimeType, prepareLlmImage } from '../../models/text'
+import { type LlmImageMimeType, prepareLlmImage } from '../../models'
 import type { Project } from '../../project'
 
 /**

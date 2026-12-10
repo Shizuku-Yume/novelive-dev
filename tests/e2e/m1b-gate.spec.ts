@@ -781,7 +781,7 @@ test('M1b creation surfaces a writing budget pause and resumes without repeat di
 						// synthesis and digest share the main slot and are served from
 						// the combined cassette by hash — remap only the reviewer role
 						// onto the writing slot so the loopback answers both stages.
-						production: { roleModels: { 'reviewer-script': 'writing' } },
+						production: { roleModels: { reviewer: 'writing' } },
 					}).promise,
 				{
 					models: {

@@ -3,6 +3,7 @@ import {
 	bool,
 	int,
 	nullable,
+	num,
 	Optional,
 	obj,
 	oneOf,
@@ -12,7 +13,6 @@ import {
 	str,
 	union,
 } from '@earendil-works/pi-schema'
-import { entityId } from '@novelive/format/model'
 
 export const apiKeyMasked = '••••'
 
@@ -69,16 +69,14 @@ const appFields = {
 
 const textSlots = ['fast', 'main', 'writing', 'visual'] as const
 export const roleModelDefaults = {
-	organizer: 'fast',
-	director: 'main',
+	producer: 'main',
+	archivist: 'fast',
 	writer: 'writing',
-	'reviewer-script': 'main',
-	artist: 'main',
-	'painter-portrait': 'main',
-	'painter-scene': 'main',
-	'painter-variant': 'fast',
-	'reviewer-visual': 'visual',
-	'illustration-screening': 'visual',
+	reviewer: 'main',
+	director: 'main',
+	painter: 'main',
+	painterVariant: 'fast',
+	art_supervisor: 'visual',
 } as const satisfies Record<string, (typeof textSlots)[number]>
 export type ProductionRole = keyof typeof roleModelDefaults
 
@@ -91,16 +89,14 @@ export const roleModelBindingSchema = union([oneOf(textSlots), modelRefSchema])
 export type RoleModelBinding = Static<typeof roleModelBindingSchema>
 
 const roleModels = obj({
-	organizer: opt(roleModelBindingSchema),
-	director: opt(roleModelBindingSchema),
+	producer: opt(roleModelBindingSchema),
+	archivist: opt(roleModelBindingSchema),
 	writer: opt(roleModelBindingSchema),
-	'reviewer-script': opt(roleModelBindingSchema),
-	artist: opt(roleModelBindingSchema),
-	'painter-portrait': opt(roleModelBindingSchema),
-	'painter-scene': opt(roleModelBindingSchema),
-	'painter-variant': opt(roleModelBindingSchema),
-	'reviewer-visual': opt(roleModelBindingSchema),
-	'illustration-screening': opt(roleModelBindingSchema),
+	reviewer: opt(roleModelBindingSchema),
+	director: opt(roleModelBindingSchema),
+	painter: opt(roleModelBindingSchema),
+	painterVariant: opt(roleModelBindingSchema),
+	art_supervisor: opt(roleModelBindingSchema),
 })
 const writerReplacement = obj({
 	name: opt(str()),
@@ -109,16 +105,18 @@ const writerReplacement = obj({
 	replace: str(),
 	enabled: opt(bool()),
 })
-const writerPreset = obj({
-	id: entityId,
-	name: str({ minLength: 1 }),
-	style: str(),
-	constraints: str(),
-	replacements: arr(writerReplacement),
+const writerSampling = obj({
+	temperature: opt(nullable(num({ minimum: 0, maximum: 2 }))),
+	topP: opt(nullable(num({ minimum: 0, maximum: 1 }))),
+	maxOutputTokens: opt(
+		nullable(int({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
+	),
 })
 const writerSettings = obj({
-	defaultPresetId: entityId,
-	presets: arr(writerPreset, { minItems: 1 }),
+	style: str(),
+	constraints: str(),
+	sampling: opt(writerSampling),
+	replacements: arr(writerReplacement),
 })
 const productionFields = {
 	roleModels,
@@ -128,10 +126,9 @@ const productionFields = {
 const productionSettings = obj(productionFields)
 
 export type WriterReplacement = Static<typeof writerReplacement>
-export type WriterPreset = Static<typeof writerPreset>
+export type WriterSampling = Static<typeof writerSampling>
 export type WriterSettings = Static<typeof writerSettings>
 export type ProductionSettings = Static<typeof productionSettings>
-
 function modelFields<K extends Record<string, Schema>>(key: K) {
 	const fast = { ...textFields, ...key }
 	const inherited = { ...fast, inheritFast: bool() }

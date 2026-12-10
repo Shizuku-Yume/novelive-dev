@@ -1,7 +1,7 @@
 import { compileScript, formatScript } from '@novelive/format/script'
 import { AgentRunError } from '../../agent/index.js'
 import { contentRevision } from '../../editor/history/storage'
-import { TextModelError } from '../../models/text'
+import { TextModelError } from '../../models'
 import {
 	type ReviewOutcome,
 	reviewChapter,

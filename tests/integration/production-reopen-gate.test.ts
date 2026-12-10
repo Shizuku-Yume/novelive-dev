@@ -268,7 +268,7 @@ vi.mock('../../packages/creator/src/pipeline/art/visual-workbench', () => ({
 
 vi.mock('../../packages/creator/src/project/production-worker', () => ({
 	productionModels: async () => ({
-		organizer: connection,
+		archivist: connection,
 		director: connection,
 		image: { ...mockImageModel },
 	}),

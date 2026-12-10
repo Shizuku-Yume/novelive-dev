@@ -125,8 +125,8 @@ test('production.start with legacy-only slots resolves the organizer role and st
 	expect(stored.production.roleModels).toEqual({})
 	// The organizer role has no explicit assignment anywhere in this config;
 	// resolution must fall back to the legacy fast slot exactly as baseline did.
-	const organizer = await config.resolveRoleModel('organizer')
-	expect(organizer.model).toBe(configuration.models.fast.model)
+	const archivist = await config.resolveRoleModel('archivist')
+	expect(archivist.model).toBe(configuration.models.fast.model)
 
 	const sourcePath = join(root, 'book.txt')
 	await writeFile(sourcePath, '第一章 门\n她推开了门。\n')

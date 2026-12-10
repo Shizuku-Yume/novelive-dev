@@ -2,7 +2,7 @@ import { projectFiles, type VolumeDigest } from '@novelive/format/model'
 import { withAgentWorkflow } from '../../agent/trace-context.js'
 import { readIllustrationCropIndex } from '../../import/wizard/illustration-crops'
 import { projectOmittedSections } from '../../import/wizard/omitted-source'
-import { buildTextModel } from '../../models/text'
+import { buildTextModel } from '../../models'
 import type { Project } from '../../project'
 import { optionalFile } from '../../project/series/resolve'
 import {

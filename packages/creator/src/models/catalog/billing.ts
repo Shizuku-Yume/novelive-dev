@@ -1,4 +1,4 @@
-import type { SpendModelBilling } from '../../usage/spend'
+import type { SpendModelBilling } from '../../usage'
 
 /**
  * Explicit billing declarations for the models this repository is operated

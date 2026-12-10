@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { compile, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
-import sharp from 'sharp'
 import {
 	type AgentContext,
 	AgentRunError,
@@ -16,17 +15,18 @@ import {
 	stableInputHash,
 } from '../../agent/index.js'
 import { loadPrompt } from '../../agent/prompts.js'
-import { ImportFailureError } from '../../contract/errors'
+import type { EpubBook, ScreeningImage } from '../../infra/import'
 import {
 	buildTextModel,
 	createTextStream,
 	prepareLlmImage,
 	type TextConnection,
-} from '../../models/text'
+} from '../../models'
 import type { ModelOptions } from '../../pipeline/art/models'
 import { createReplayFetch } from '../../replay'
-import { SpendBudgetError } from '../../usage/spend'
-import type { EpubBook, EpubExtraction } from './index'
+import { SpendBudgetError } from '../../usage'
+
+export { decodeScreeningImages, type ScreeningImage } from '../../infra/import'
 
 const classification = obj({
 	label: oneOf(['character', 'scene', 'irrelevant']),
@@ -137,45 +137,6 @@ function screeningSpec(
 		budget: { turns: 2, softAt: 1 },
 		onExhausted: 'escalate',
 	}
-}
-
-/** Per-illustration input for screening: the location plus its PNG bytes. */
-export interface ScreeningImage {
-	location: EpubBook['illustrations'][number]
-	png: Uint8Array
-	chapter: string | null
-	nearby: string
-}
-
-export async function decodeScreeningImages(
-	extraction: EpubExtraction,
-): Promise<ScreeningImage[]> {
-	const images: ScreeningImage[] = []
-	for (const location of extraction.book.illustrations) {
-		const chapter =
-			extraction.book.volumes[location.volume].chapters[location.chapter]
-		const paragraph = location.paragraph ?? 0
-		const nearby =
-			location.paragraph === undefined
-				? ''
-				: chapter.paragraphs
-						.slice(Math.max(0, paragraph - 1), paragraph + 2)
-						.join('\n')
-		const bytes = extraction.images.get(location.archivePath)
-		if (!bytes)
-			throw new ImportFailureError(
-				'invalid_epub',
-				`Missing EPUB image: ${location.archivePath}`,
-			)
-		const png = await sharp(bytes).png().toBuffer()
-		images.push({
-			location,
-			png,
-			chapter: location.paragraph === undefined ? null : chapter.title,
-			nearby,
-		})
-	}
-	return images
 }
 
 /**

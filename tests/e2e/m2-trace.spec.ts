@@ -445,16 +445,9 @@ async function installTraceProjection(app: ElectronApplication) {
 				production: {
 					roleModels: {},
 					writer: {
-						defaultPresetId: 'default',
-						presets: [
-							{
-								id: 'default',
-								name: '默认',
-								style: '',
-								constraints: '',
-								replacements: [],
-							},
-						],
+						style: '',
+						constraints: '',
+						replacements: [],
 					},
 				},
 				secretStorage: { protected: true },

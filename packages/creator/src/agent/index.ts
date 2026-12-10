@@ -1,4 +1,4 @@
-export type { RetryOwner } from '../models/text/index.js'
+export type { RetryOwner } from '../models'
 export type {
 	ModelIdentity,
 	ModelIdentityInput,

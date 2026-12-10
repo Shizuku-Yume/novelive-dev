@@ -27,7 +27,7 @@ import {
 	buildTextModel,
 	createTextStream,
 	type TextConnection,
-} from '../models/text'
+} from '../models'
 import type { Project } from '../project'
 import { usagePhase } from '../usage'
 import { chunkDigestItems } from './digest.js'

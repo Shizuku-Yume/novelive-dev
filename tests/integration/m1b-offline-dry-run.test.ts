@@ -265,7 +265,7 @@ test.each(scenarios)(
 						}),
 					},
 				},
-				production: { roleModels: { artist: 'fast' } },
+				production: { roleModels: { director: 'fast' } },
 			})
 			const result = await importTxtProject({
 				sourcePath,

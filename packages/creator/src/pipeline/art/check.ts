@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import { hasTransparency } from '../../models/image'
+import { hasTransparency } from '../../models'
 
 export type Dimensions = { width: number; height: number }
 export const spriteFrameIssue = '立绘主体缺失，或头部、侧面超出画布。'

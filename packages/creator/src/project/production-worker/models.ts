@@ -8,66 +8,54 @@ import type { ProductionStage } from '../production/types'
 import { resolveBible } from '../series/resolve'
 
 /**
- * Role model resolution for one production work: every pipeline role's
- * connection plus the writer preset and text concurrency.
+ * Role model resolution for one production work: every crew role's
+ * connection plus the global writer defaults and text concurrency.
  */
 export async function productionModels(
 	config: ReturnType<typeof createConfigStore>,
-	presetId?: string,
 	stages?: readonly ProductionStage[],
 ) {
-	// reviewer-visual is the one production role whose resolution validates a
+	// art_supervisor is the one production role whose resolution validates a
 	// capability (vision); a run without the art stage never reviews images.
-	// illustration-screening is deliberately NOT resolved here: it is the
-	// vision role crop-bearing entity cards run on, but resolving it eagerly
-	// would block every production whose visual slot is text-only — including
-	// writing-only runs that never import an illustration. Preparation and
-	// resynthesis resolve it themselves, tolerating the vision-required
-	// rejection exactly like the crop pass does.
+	// Preparation and resynthesis resolve art_supervisor themselves with
+	// tolerance for writing-only runs that never import illustrations.
 	const art = !stages || stages.includes('art')
 	const [
-		organizer,
+		archivist,
 		director,
-		artist,
 		writer,
 		reviewer,
-		main,
-		portrait,
-		fast,
-		visual,
+		painter,
+		painterVariant,
+		artSupervisor,
 		image,
-		preset,
+		writerDefaults,
 		textConcurrency,
 	] = await Promise.all([
-		config.resolveRoleModel('organizer'),
+		config.resolveRoleModel('archivist'),
 		config.resolveRoleModel('director'),
-		config.resolveRoleModel('artist'),
 		config.resolveRoleModel('writer'),
-		config.resolveRoleModel('reviewer-script'),
-		config.resolveRoleModel('painter-scene'),
-		config.resolveRoleModel('painter-portrait'),
-		config.resolveRoleModel('painter-variant'),
-		art ? config.resolveRoleModel('reviewer-visual') : undefined,
+		config.resolveRoleModel('reviewer'),
+		config.resolveRoleModel('painter'),
+		config.resolveRoleModel('painterVariant'),
+		art ? config.resolveRoleModel('art_supervisor') : undefined,
 		config.resolveImageModel(),
-		config.resolveWriterPreset(presetId),
+		config.resolveWriterDefaults(),
 		config.resolveTextConcurrency(),
 	])
 	return {
-		organizer,
+		archivist,
 		director,
-		artist,
 		writer,
 		reviewer,
-		main,
-		portrait,
-		fast,
-		visual,
+		painter,
+		painterVariant,
+		artSupervisor,
 		image,
-		preset,
+		writerDefaults,
 		textConcurrency,
 	}
 }
-
 export type ProductionModels = Awaited<ReturnType<typeof productionModels>>
 
 /**

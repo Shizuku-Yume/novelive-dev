@@ -18,11 +18,8 @@ import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import type { CoercingValidator } from '@earendil-works/pi-schema'
 import { compile } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
-import {
-	supportsLongCacheRetention,
-	textResultError,
-} from '../models/text/index.js'
-import { SpendBudgetError } from '../usage/spend.js'
+import { supportsLongCacheRetention, textResultError } from '../models'
+import { SpendBudgetError } from '../usage'
 import { FinishState, finishVerdict } from './finish-verdict.js'
 import { fitAgentInput, remainingInputTokens } from './input-budget.js'
 import {

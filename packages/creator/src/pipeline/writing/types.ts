@@ -10,9 +10,9 @@ import type {
 	Diagnostic,
 } from '@novelive/format/script'
 import type { AgentEvent, RunExecution } from '../../agent/index.js'
-import type { WriterReplacement } from '../../config/schema.js'
+import type { WriterReplacement, WriterSampling } from '../../config'
 import type { ContextPack } from '../../context/index.js'
-import type { TextConnection } from '../../models/text'
+import type { TextConnection } from '../../models'
 import type { ProposedMark } from './marks'
 
 /**
@@ -52,12 +52,14 @@ export type PlanFailure =
 	| { kind: 'policy_blocked' }
 	| { kind: 'escalated'; reason: string }
 
-/** Writer preset: every field is live configuration consumed by scene.write. */
+/** Writer defaults: live configuration consumed by scene.write and review. */
 export interface WriterPresetConfig {
 	/** Free-form style guidance, rendered into the system prompt. */
 	style: string
 	/** Hard constraints, rendered into the system prompt. */
 	constraints: string
+	/** Optional sampling parameters for the writer model. */
+	sampling?: WriterSampling
 	/** Output post-processing regex rules applied to model output before compile. */
 	replacements: readonly WriterReplacement[]
 }

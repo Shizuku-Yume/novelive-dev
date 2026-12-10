@@ -11,7 +11,7 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
-import type { TextConnection } from '../models/text'
+import type { TextConnection } from '../models'
 import type { RenderImage } from '../pipeline/art/production'
 import type { StyleLibraryStore } from './store'
 

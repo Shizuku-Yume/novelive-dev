@@ -1,9 +1,9 @@
 import { AgentRunError } from '../../agent/index.js'
 import type { IssueKind } from '../../contract/errors'
 import { issueKinds } from '../../contract/errors'
-import { TextModelError } from '../../models/text'
+import { TextModelError } from '../../models'
 import { ChapterImageBudgetError } from '../../pipeline/art/plan'
-import { SpendBudgetError } from '../../usage/spend'
+import { SpendBudgetError } from '../../usage'
 import { ProductionTaskError } from './types'
 
 // ChapterImageBudgetError 同样判为预算暂停：章节暂存排不下的本质是

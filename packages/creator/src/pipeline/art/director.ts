@@ -20,7 +20,7 @@ import {
 	buildTextModel,
 	createTextStream,
 	type TextConnection,
-} from '../../models/text'
+} from '../../models'
 import { usagePhase } from '../../usage'
 import {
 	applyDirectives,

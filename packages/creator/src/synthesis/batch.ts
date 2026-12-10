@@ -1,5 +1,5 @@
 import { AgentRunError, pool } from '../agent/index.js'
-import { SpendBudgetError } from '../usage/spend'
+import { SpendBudgetError } from '../usage'
 
 /**
  * Per-unit outcome callback shared by every synthesis stage. The error

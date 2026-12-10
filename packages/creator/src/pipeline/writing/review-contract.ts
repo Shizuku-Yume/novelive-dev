@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { WorkSettings } from '@novelive/format/model'
 import type { CompiledScene, CompileOptions } from '@novelive/format/script'
 import type { AgentEvent, RunExecution } from '../../agent/index.js'
-import type { TextConnection } from '../../models/text'
+import type { TextConnection } from '../../models'
 import type { WriterPresetConfig } from './types.js'
 
 /**

@@ -548,8 +548,28 @@ span.rowSelect {
 	font-size: var(--text-11);
 	font-weight: 400;
 }
+.writerSummaryMeta {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
 
-/* ---- 写手预设编辑弹窗 ---- */
+.writerSummaryDetail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-12);
+}
+
+.samplingGrid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--space-3);
+}
+
+/* ---- 全局编剧默认配置编辑弹窗 ---- */
 
 .presetForm {
 	display: flex;

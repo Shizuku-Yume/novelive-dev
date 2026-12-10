@@ -67,7 +67,9 @@ function installNovelive() {
 			if (command === 'config.get') {
 				return {
 					promise: Promise.resolve({
-						production: { writer: { presets: [] } },
+						production: {
+							writer: { style: '', constraints: '', replacements: [] },
+						},
 					}),
 					cancel() {},
 				}

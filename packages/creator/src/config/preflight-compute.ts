@@ -1,4 +1,4 @@
-import { catalogCapabilities } from '../models/text/index.js'
+import { catalogCapabilities } from '../models'
 import {
 	chatRoleResolutions,
 	connectionProblems,
@@ -10,10 +10,11 @@ import {
 } from './preflight'
 import {
 	findProviderModel,
+	hasVision,
 	imageModel,
 	type ResolvedTextModel,
 	resolveRoleBinding,
-	textModel,
+	resolveSlotBinding,
 	visionRoles,
 } from './resolve'
 import {
@@ -94,13 +95,13 @@ function buildTextRoleRow(
 	// Vision the wire reports is the connection capability: explicit
 	// declaration wins; absent one, the catalog entry is the only honest
 	// source (legacy visual slot implies vision by construction of textModel).
-	const vision = resolved.vision === true || catalog?.vision === true
+	const vision = hasVision(resolved)
 	const problems = textProblems(role, slot, resolved, effectiveContext)
 	// vision_required 只在连接本身可用时才有意义：连模型/密钥都没有的角色，
 	// 「不支持识图」是噪音；真正的阻塞是缺失的连接字段。
 	if (
 		visionRoles[role] &&
-		resolved.vision !== true &&
+		!vision &&
 		!problems.some(
 			(problem) =>
 				problem.problem === 'missing_model' ||
@@ -133,14 +134,13 @@ function textRoleRow(
 	role: string,
 	slot: TextSlot,
 ): PreflightRole {
-	return buildTextRoleRow(
-		role,
-		slot,
-		textModel(config, slot),
-		sourceOf(config, slot),
-	)
+	const bound = resolveSlotBinding(config, slot)
+	return buildTextRoleRow(role, bound.slot, bound.resolved, {
+		source: bound.source,
+		provider: bound.provider,
+		modelLabel: bound.modelLabel,
+	})
 }
-
 function productionRoleRow(
 	config: Config,
 	role: string,
@@ -184,9 +184,10 @@ function imageRoleRow(config: Config): PreflightRole {
 }
 
 /**
- * The full preflight table: one row per production role (10), one per chat
- * connection (5, `chat-`-prefixed), plus the image model. Rows are computed
- * independently even when roles share a slot — consumers group as needed.
+ * The full preflight table: one row per production role (7 crew roles +
+ * painterVariant), one per chat connection (5, `chat-`-prefixed), plus the
+ * image model. Rows are computed independently even when roles share a slot —
+ * consumers group as needed.
  */
 export function computePreflight(config: Config): PreflightResult {
 	const roles: PreflightRole[] = []

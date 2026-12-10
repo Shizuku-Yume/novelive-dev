@@ -486,10 +486,9 @@ test('chapterWorker and its ArtProduction attribute asynchronous model usage wit
 				withUsage(project, workId, 'draw', () =>
 					drawCostumeBatch(
 						createArtContext(project, {
-							main: models.main,
-							portrait: models.portrait,
-							fast: models.fast,
-							visual: models.visual,
+							main: models.painter,
+							fast: models.painterVariant,
+							visual: models.artSupervisor,
 							image: models.image,
 							replay: {
 								mode: 'record',

@@ -37,7 +37,7 @@ import {
 	knownCharacterRoster,
 	readIllustrationCropIndex,
 } from '../../import/wizard/illustration-crops'
-import { resolveImageCapabilities } from '../../models/image'
+import { resolveImageCapabilities } from '../../models'
 import type { ArtBible } from '../../pipeline/art'
 import { installBase } from '../../pipeline/art/install'
 import { createArtContext, writeRegistry } from '../../pipeline/art/production'
@@ -61,8 +61,7 @@ import {
 import { readQueueWork } from '../../scheduler/work-queue'
 import { createStyleLibraryStore } from '../../style-library'
 import { existing } from '../../synthesis/patch'
-import { withUsage } from '../../usage'
-import { chapterImageBudget, SpendBudgetError } from '../../usage/spend'
+import { chapterImageBudget, SpendBudgetError, withUsage } from '../../usage'
 import { encodeProjectDocument, Project } from '../index'
 import {
 	chapterWorker,
@@ -156,16 +155,7 @@ export async function open(
 		// 写回（editor.saveSettings、Agent 提案）共用同一把 settings:
 		// 资源锁，与 input.ts 的步骤输入组装同一粒度——刷新观测到的
 		// 文档永远不会与一次进行中的写回交错。
-		const settings = async () =>
-			productionModels(
-				host.config,
-				(
-					await withResourceLock(project, `settings:${workId}`, () =>
-						project.read(projectFiles.work(volumeId, workId)),
-					)
-				).settings.writerPresetId,
-				host.stages,
-			)
+		const settings = async () => productionModels(host.config, host.stages)
 		const models = await settings()
 		let currentImageModel = imageModelIdentity(models.image)
 		const projectReplay = host.productionReplay(project)
@@ -693,10 +683,9 @@ export async function open(
 			const next = await settings()
 			host.checkOpen()
 			setModels(next)
-			artOptions.main = next.main
-			artOptions.portrait = next.portrait
-			artOptions.fast = next.fast
-			artOptions.visual = next.visual
+			artOptions.main = next.painter
+			artOptions.fast = next.painterVariant
+			artOptions.visual = next.artSupervisor
 			artOptions.image = next.image
 			currentImageModel = imageModelIdentity(next.image)
 			// 图片模型变更时清掉旧模型留下的「已放弃自动重试」标记与陈旧失败计数；
@@ -1510,10 +1499,9 @@ export async function open(
 		 * 并联自己的停止控制器）。
 		 */
 		const artOptions = {
-			main: models.main,
-			portrait: models.portrait,
-			fast: models.fast,
-			visual: models.visual,
+			main: models.painter,
+			fast: models.painterVariant,
+			visual: models.artSupervisor,
 			image: models.image,
 			replay: projectReplay,
 			imageGenerationReplay: projectReplay,
@@ -1708,7 +1696,7 @@ export async function open(
 							project,
 							JSON.stringify(bible),
 							roster,
-							() => host.config.resolveRoleModel('illustration-screening'),
+							() => host.config.resolveRoleModel('art_supervisor'),
 							{
 								replay: projectReplay,
 								signal,

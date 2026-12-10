@@ -1,6 +1,6 @@
 import { characterEntities } from 'character-entities'
 import { SaxesParser } from 'saxes'
-import { ImportFailureError } from '../../contract/errors'
+import { EpubImportError } from '../errors'
 
 export interface Element {
 	name: string
@@ -23,11 +23,11 @@ export function xml(source: string): Element {
 	parser.ENTITIES = ENTITIES
 	parser.on('doctype', (doctype) => {
 		if (doctype.includes('['))
-			throw new ImportFailureError('epub_doctype', 'EPUB DTD is not supported')
+			throw new EpubImportError('epub_doctype', 'EPUB DTD is not supported')
 	})
 	parser.on('opentag', (tag) => {
 		if (stack.length > 128)
-			throw new ImportFailureError(
+			throw new EpubImportError(
 				'epub_limit_exceeded',
 				'EPUB XML depth limit exceeded',
 			)
@@ -47,7 +47,7 @@ export function xml(source: string): Element {
 	try {
 		parser.write(source).close()
 	} catch (cause) {
-		throw new ImportFailureError(
+		throw new EpubImportError(
 			'invalid_epub',
 			`EPUB contains invalid XML: ${cause instanceof Error ? cause.message : String(cause)}`,
 			{ cause },

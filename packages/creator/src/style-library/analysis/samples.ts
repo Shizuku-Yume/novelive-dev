@@ -16,9 +16,9 @@ import {
 	runStructured,
 } from '../../agent/index.js'
 import { loadPrompt } from '../../agent/prompts.js'
-import type { TextConnection } from '../../models/text/index.js'
+import type { TextConnection } from '../../models'
 import { spriteMargins } from '../../pipeline/art/prompt'
-import { SpendBudgetError } from '../../usage/spend.js'
+import { SpendBudgetError } from '../../usage'
 import { effectiveDescription } from '../store'
 import {
 	type StepContext,

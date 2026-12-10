@@ -1,10 +1,7 @@
 import sharp from 'sharp'
 import { runStructured } from '../../agent/index.js'
 import { recordTraceImage } from '../../agent/workflows.js'
-import {
-	imageReferenceLimit,
-	resolveImageCapabilities,
-} from '../../models/image'
+import { imageReferenceLimit, resolveImageCapabilities } from '../../models'
 import { MattingUnavailableError, removeBackground } from './background'
 import { checkImage, type Dimensions, spriteFrameIssue } from './check'
 import { imageRenderer } from './models'

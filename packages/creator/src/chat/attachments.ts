@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ImageContent } from '@earendil-works/pi-ai'
 import type { CommandInput } from '../contract'
-import { prepareLlmImage } from '../models/text'
+import { prepareLlmImage } from '../models'
 import { type Attachment, chatError } from './store'
 
 const maxBytes = 10 * 1024 * 1024

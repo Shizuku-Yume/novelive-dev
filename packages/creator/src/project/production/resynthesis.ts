@@ -82,17 +82,12 @@ export function startResynthesis(
 					)
 					try {
 						signal.throwIfAborted()
-						const [volume, work, organizer, director, screening, concurrency] =
+						const [volume, work, archivist, director, screening, concurrency] =
 							await Promise.all([
 								project.read(projectFiles.volume(volumeId)),
 								project.read(projectFiles.work(volumeId, workId)),
-								host.config.resolveRoleModel('organizer'),
+								host.config.resolveRoleModel('archivist'),
 								host.config.resolveRoleModel('director'),
-								// Crop-bearing entity cards re-author on the same
-								// vision-validated role the crop pass uses (spec
-								// 「插图人物参考」), resolved with the same tolerance as
-								// preparation: a vision-less visual slot degrades the
-								// crop-bearing units instead of failing the resynthesis.
 								resolveScreeningTolerant(host),
 								host.config.resolveTextConcurrency(),
 							])
@@ -106,7 +101,7 @@ export function startResynthesis(
 							: transport
 						const result = await withUsage(project, workId, 'synthesize', () =>
 							prepareVolume(project, volumeId, {
-								previewConnection: organizer,
+								previewConnection: archivist,
 								synthesisConnection: director,
 								visionConnection: screening,
 								language: work.language,

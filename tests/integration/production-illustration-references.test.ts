@@ -59,7 +59,7 @@ vi.mock('../../packages/creator/src/project/production-worker', () => ({
 		// visual slot resolves vision-capable as `offline-art-visual`, so the
 		// crop-bearing re-authored cards carry their image blocks exactly like
 		// production.
-		organizer: connection,
+		archivist: connection,
 		director: connection,
 		image: { concurrency: 1 },
 	}),

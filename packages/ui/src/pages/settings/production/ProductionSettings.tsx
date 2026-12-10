@@ -1,14 +1,12 @@
 import type {
 	ConfigUpdate,
 	MaskedConfig,
-	WriterPreset,
 	WriterSettings,
 } from '@novelive/creator/contract'
-import { Check, ChevronDown, Copy, PenLine, Plus, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, PenLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/Button'
 import { Collapse } from '../../../components/Collapse'
-import { ConfirmDialog } from '../../../components/Extended'
 import { ErrorNotice } from '../../../components/Feedback'
 import { TextInput } from '../../../components/Form'
 import { useToast } from '../../../components/Toast'
@@ -16,7 +14,7 @@ import { scoped } from '../../../i18n'
 import styles from '../SettingsPage.module.css'
 import { type TestError, testError } from '../test-error'
 import { ImageParamsCard } from './ImageParamsCard'
-import { WriterPresetEditor } from './WriterPresetEditor'
+import { WriterDefaultsEditor } from './WriterDefaultsEditor'
 
 const t = scoped('settings')
 
@@ -34,8 +32,7 @@ export function ProductionSettings({
 	const [busy, setBusy] = useState(false)
 	const [notice, setNotice] = useState<'saved' | 'failed'>()
 	const [failureError, setFailureError] = useState<TestError>()
-	const [editing, setEditing] = useState<WriterPreset>()
-	const [deleting, setDeleting] = useState<WriterPreset>()
+	const [editingWriter, setEditingWriter] = useState(false)
 	const [textConcurrency, setTextConcurrency] = useState(
 		String(config.textConcurrency ?? 6),
 	)
@@ -59,8 +56,8 @@ export function ProductionSettings({
 		}
 	}
 
-	function saveWriter(patch: Partial<WriterSettings>) {
-		return save({ writer: { ...writer, ...patch } })
+	function saveWriter(nextWriter: WriterSettings) {
+		return save({ writer: nextWriter })
 	}
 
 	return (
@@ -126,121 +123,28 @@ export function ProductionSettings({
 							<ImageParamsCard image={image} update={update} />
 							<section
 								className={`glass-panel ${styles.card} ${styles.presets}`}
-								aria-label={t('写手预设')}
+								aria-label={t('全局编剧默认配置')}
 							>
 								<div className={styles.presetsHead}>
-									<strong>{t('写手预设')}</strong>
+									<div className={styles.writerSummaryMeta}>
+										<strong>{t('全局编剧默认配置')}</strong>
+										<small className={styles.writerSummaryDetail}>
+											{writer.style.trim() || t('未设置默认文风模板')}
+										</small>
+										<small className={styles.writerSummaryDetail}>
+											{t('输出替换规则 {{count}} 条', {
+												count: writer.replacements.length,
+											})}
+										</small>
+									</div>
 									<Button
 										size="sm"
-										icon={Plus}
-										disabled={busy || Boolean(editing)}
-										onClick={() =>
-											setEditing({
-												id: crypto.randomUUID(),
-												name: '',
-												style: '',
-												constraints: '',
-												replacements: [],
-											})
-										}
+										icon={PenLine}
+										disabled={busy || editingWriter}
+										onClick={() => setEditingWriter(true)}
 									>
-										{t('新建预设')}
+										{t('编辑')}
 									</Button>
-								</div>
-								<div className={styles.presetList}>
-									{writer.presets.map((preset) => {
-										const isDefault = writer.defaultPresetId === preset.id
-										return (
-											<div
-												className={`hover-row ${styles.presetRow}`}
-												key={preset.id}
-											>
-												<strong className={styles.presetName}>
-													{preset.name}
-												</strong>
-												{isDefault ? (
-													<span className={styles.presetDefault}>
-														{t('全局默认')}
-													</span>
-												) : null}
-												<span className="row-actions">
-													{!isDefault ? (
-														<Button
-															size="sm"
-															variant="ghost"
-															icon={Check}
-															disabled={busy || Boolean(editing)}
-															onClick={() => {
-																void saveWriter({
-																	defaultPresetId: preset.id,
-																}).then((saved) => {
-																	if (saved)
-																		toast(
-																			t('已将「{{name}}」设为全局默认', {
-																				name: preset.name,
-																			}),
-																			Check,
-																		)
-																})
-															}}
-														>
-															{t('设为默认')}
-														</Button>
-													) : null}
-													<Button
-														size="sm"
-														variant="ghost"
-														icon={PenLine}
-														disabled={busy || Boolean(editing)}
-														onClick={() => setEditing(preset)}
-													>
-														{t('编辑')}
-													</Button>
-													<Button
-														size="sm"
-														variant="ghost"
-														icon={Copy}
-														disabled={busy || Boolean(editing)}
-														onClick={() => {
-															void saveWriter({
-																presets: [
-																	...writer.presets,
-																	{
-																		...preset,
-																		id: crypto.randomUUID(),
-																		name: t('{{name}} 副本', {
-																			name: preset.name,
-																		}),
-																	},
-																],
-															}).then((saved) => {
-																if (saved)
-																	toast(
-																		t('已复制预设「{{name}}」', {
-																			name: preset.name,
-																		}),
-																		Copy,
-																	)
-															})
-														}}
-													>
-														{t('复制')}
-													</Button>
-													{!isDefault ? (
-														<Button
-															size="sm"
-															variant="ghost"
-															icon={Trash2}
-															disabled={busy || Boolean(editing)}
-															onClick={() => setDeleting(preset)}
-														>
-															{t('删除')}
-														</Button>
-													) : null}
-												</span>
-											</div>
-										)
-									})}
 								</div>
 							</section>
 							{notice === 'saved' && (
@@ -261,49 +165,19 @@ export function ProductionSettings({
 					</div>
 				</Collapse>
 			</div>
-			{editing && (
-				<WriterPresetEditor
-					preset={editing}
+			{editingWriter && (
+				<WriterDefaultsEditor
+					writer={writer}
 					busy={busy}
-					cancel={() => setEditing(undefined)}
-					save={async (preset) => {
-						const presets = writer.presets.some(({ id }) => id === preset.id)
-							? writer.presets.map((entry) =>
-									entry.id === preset.id ? preset : entry,
-								)
-							: [...writer.presets, preset]
-						if (await saveWriter({ presets })) {
-							setEditing(undefined)
-							toast(t('写手预设已保存'), Check)
+					cancel={() => setEditingWriter(false)}
+					save={async (nextWriter) => {
+						if (await saveWriter(nextWriter)) {
+							setEditingWriter(false)
+							toast(t('全局编剧默认配置已保存'), Check)
 						}
 					}}
 				/>
 			)}
-			<ConfirmDialog
-				open={deleting !== undefined}
-				danger
-				busy={busy}
-				title={t('删除写手预设')}
-				message={
-					deleting
-						? t('确定删除写手预设「{{name}}」吗？删除后无法恢复。', {
-								name: deleting.name,
-							})
-						: ''
-				}
-				confirmLabel={t('删除')}
-				onCancel={() => setDeleting(undefined)}
-				onConfirm={() => {
-					if (!deleting) return
-					void saveWriter({
-						presets: writer.presets.filter(({ id }) => id !== deleting.id),
-					}).then((saved) => {
-						if (saved)
-							toast(t('已删除「{{name}}」', { name: deleting.name }), Trash2)
-					})
-					setDeleting(undefined)
-				}}
-			/>
 		</section>
 	)
 }

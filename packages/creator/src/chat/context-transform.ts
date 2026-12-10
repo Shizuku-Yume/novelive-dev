@@ -5,7 +5,7 @@ import {
 	estimateMessagesTokens,
 	stubOldToolResults,
 } from '../agent/index.js'
-import type { TextConnection } from '../models/text'
+import type { TextConnection } from '../models'
 import { type CompactionSummary, renderSummarySection } from './compaction'
 import type { Active } from './service-deps'
 import { mainBudget } from './service-deps'

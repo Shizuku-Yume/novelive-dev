@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@novelive/format/script'
 
-export { applyReplacements } from '../../config/replacements.js'
+export { applyReplacements } from '../../config'
 
 /**
  * Shared NVS helpers of the writer pipeline: deterministic output cleanup,

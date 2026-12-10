@@ -21,7 +21,7 @@ export function registerModelCommands(
 		apiKey: (await config.resolveProvider(providerId)).apiKey,
 	}))
 	registry.register('model.suggestCatalogCapabilities', async (model) => {
-		const { catalogCapabilities } = await import('./models/text')
+		const { catalogCapabilities } = await import('./models')
 		return catalogCapabilities(model)
 	})
 	registry.register(
@@ -102,7 +102,7 @@ export function registerModelCommands(
 	registry.register(
 		'model.enrichModels',
 		async ({ providerId, models }, signal) => {
-			const { enrichModels } = await import('./models/catalog/enrich')
+			const { enrichModels } = await import('./models')
 			const provider = await config.resolveProvider(providerId)
 			return enrichModels(models, {
 				providerBaseUrl: provider.baseUrl,
@@ -117,7 +117,7 @@ export function registerModelCommands(
 			signal,
 		) => {
 			const { testTextConnection, textConnectionImage, TextModelError } =
-				await import('./models/text')
+				await import('./models')
 			const resolved =
 				providerId && modelId
 					? await config.resolveProviderModel(providerId, modelId)
@@ -157,7 +157,7 @@ export function registerModelCommands(
 		},
 	)
 	registry.register('model.testImage', async (payload, signal) => {
-		const { testImage } = await import('./models/image')
+		const { testImage } = await import('./models')
 		const resolved =
 			payload.providerId && payload.modelId
 				? await config.resolveProviderModel(payload.providerId, payload.modelId)

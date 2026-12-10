@@ -10,18 +10,17 @@ import type { CommandError } from '../../contract'
 import {
 	type ImageCapability,
 	type ImageConfig,
+	imageDownloadUpstream,
 	imageError,
 	resolveImageCapabilities,
-} from '../../models/image'
-import { imageDownloadUpstream } from '../../models/image/download'
+} from '../../models'
 import {
 	createReplayFetch,
 	inheritSpendGuard,
 	isSpendGuardedFetch,
 	type ReplayOptions,
 } from '../../replay'
-import { recordImageUsage } from '../../usage'
-import { SpendBudgetError } from '../../usage/spend'
+import { recordImageUsage, SpendBudgetError } from '../../usage'
 import type { Dimensions } from './check'
 
 export type ModelOptions = { signal?: AbortSignal; replay?: ReplayOptions }

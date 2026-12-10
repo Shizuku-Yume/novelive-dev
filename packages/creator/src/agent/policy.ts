@@ -1,4 +1,4 @@
-import type { RetryOwner, TextModelErrorCode } from '../models/text/index.js'
+import type { RetryOwner, TextModelErrorCode } from '../models'
 
 /** Capabilities a model connection can be probed for and a role can require. */
 export type ModelCapability =
@@ -280,16 +280,14 @@ export type PolicyRole =
 	| 'main'
 	| 'writing'
 	| 'visual'
-	| 'organizer'
-	| 'director'
+	| 'producer'
+	| 'archivist'
 	| 'writer'
-	| 'reviewer-script'
-	| 'artist'
-	| 'painter-portrait'
-	| 'painter-scene'
-	| 'painter-variant'
-	| 'reviewer-visual'
-	| 'illustration-screening'
+	| 'reviewer'
+	| 'director'
+	| 'painter'
+	| 'painterVariant'
+	| 'art_supervisor'
 	| 'chat.main'
 	| 'investigator'
 	| 'continuity_checker'
@@ -309,16 +307,14 @@ const rolePolicies: Record<PolicyRole, Omit<RunPolicy, 'signal'>> = {
 	main: defaultPolicy,
 	writing: defaultPolicy,
 	visual: defaultPolicy,
-	organizer: defaultPolicy,
-	director: defaultPolicy,
+	producer: defaultPolicy,
+	archivist: defaultPolicy,
 	writer: defaultPolicy,
-	'reviewer-script': defaultPolicy,
-	artist: defaultPolicy,
-	'painter-portrait': defaultPolicy,
-	'painter-scene': defaultPolicy,
-	'painter-variant': defaultPolicy,
-	'reviewer-visual': defaultPolicy,
-	'illustration-screening': defaultPolicy,
+	reviewer: defaultPolicy,
+	director: defaultPolicy,
+	painter: defaultPolicy,
+	painterVariant: defaultPolicy,
+	art_supervisor: defaultPolicy,
 	'chat.main': { ...defaultPolicy, maxTurns: 40 },
 	investigator: { ...defaultPolicy, maxTurns: 15 },
 	continuity_checker: { ...defaultPolicy, maxTurns: 15 },

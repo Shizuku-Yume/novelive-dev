@@ -450,20 +450,12 @@ describe('M0 configuration store', () => {
 			},
 			production: {
 				roleModels: {
-					'reviewer-visual': 'fast',
-					'illustration-screening': 'visual',
+					art_supervisor: 'fast',
 				},
 				writer: {
-					defaultPresetId: 'default',
-					presets: [
-						{
-							id: 'default',
-							name: '默认',
-							style: '简洁',
-							constraints: '',
-							replacements: [],
-						},
-					],
+					style: '简洁',
+					constraints: '',
+					replacements: [],
 				},
 			},
 		})
@@ -478,59 +470,109 @@ describe('M0 configuration store', () => {
 				'vision_unsupported:problem=vision_required:role=visual:slot=visual',
 		})
 		await expect(
-			store.resolveRoleModel('reviewer-visual'),
+			store.resolveRoleModel('art_supervisor'),
 		).rejects.toMatchObject({
 			code: 'vision_unsupported',
 			problem: 'vision_required',
-			role: 'reviewer-visual',
+			role: 'art_supervisor',
 			slot: 'fast',
 			message:
-				'vision_unsupported:problem=vision_required:role=reviewer-visual:slot=fast',
-		})
-		await expect(
-			store.resolveRoleModel('illustration-screening'),
-		).rejects.toMatchObject({
-			code: 'vision_unsupported',
-			problem: 'vision_required',
-			role: 'illustration-screening',
-			slot: 'visual',
-			message:
-				'vision_unsupported:problem=vision_required:role=illustration-screening:slot=visual',
+				'vision_unsupported:problem=vision_required:role=art_supervisor:slot=fast',
 		})
 		// Production without the art stage never reviews images, so the
-		// non-vision reviewer-visual connection only blocks runs that draw.
+		// non-vision art_supervisor connection only blocks runs that draw.
 		expect(
-			(await productionModels(store, undefined, ['writing', 'review'])).visual,
+			(await productionModels(store, ['writing', 'review'])).artSupervisor,
 		).toBeUndefined()
 		await expect(
-			productionModels(store, undefined, ['writing', 'art']),
+			productionModels(store, ['writing', 'art']),
 		).rejects.toMatchObject({ code: 'vision_unsupported' })
 		// Non-vision roles on the same connection resolve cleanly.
-		expect((await store.resolveRoleModel('organizer')).vision).toBe(false)
-		// Assigning the vision-enabled model satisfies all three vision roles.
+		expect((await store.resolveRoleModel('archivist')).vision).toBe(false)
+		// Assigning the vision-enabled model satisfies both visual and art_supervisor.
 		await store.update({
 			assignments: { visual: { providerId: 'p1', modelId: 'm-vision' } },
 			production: {
-				roleModels: { 'reviewer-visual': 'visual' },
+				roleModels: { art_supervisor: 'visual' },
 				writer: {
-					defaultPresetId: 'default',
-					presets: [
-						{
-							id: 'default',
-							name: '默认',
-							style: '简洁',
-							constraints: '',
-							replacements: [],
-						},
-					],
+					style: '简洁',
+					constraints: '',
+					replacements: [],
 				},
 			},
 		})
 		expect((await store.resolveTextModel('visual')).vision).toBe(true)
-		expect((await store.resolveRoleModel('reviewer-visual')).vision).toBe(true)
+		expect((await store.resolveRoleModel('art_supervisor')).vision).toBe(true)
+	})
+
+	test('resolves deterministic slot fallbacks for fast/writing -> main and art_supervisor -> visual -> vision main', async () => {
+		const store = createConfigStore(userData, createTestCipher(), true)
+		await store.update({
+			providers: [
+				{
+					id: 'p1',
+					name: 'Relay',
+					format: 'openai-completions',
+					compat: 'auto',
+					baseUrl: 'https://relay.example.test/v1',
+					apiKey: 'offline-key',
+					models: [
+						{
+							id: 'm-plain',
+							name: 'deepseek-v4.1-flash',
+							kind: 'text',
+							vision: false,
+							contextWindow: 128000,
+						},
+						{
+							id: 'm-vision',
+							name: 'gemini-3.8-flash',
+							kind: 'text',
+							vision: true,
+							contextWindow: 128000,
+						},
+					],
+				},
+			],
+			assignments: {
+				main: { providerId: 'p1', modelId: 'm-plain' },
+			},
+		})
+		// fast and writing unconfigured -> fall back deterministically to main.
+		expect(await store.resolveRoleModel('archivist')).toMatchObject({
+			model: 'deepseek-v4.1-flash',
+		})
+		expect(await store.resolveRoleModel('writer')).toMatchObject({
+			model: 'deepseek-v4.1-flash',
+		})
+		expect(await store.resolveRoleModel('painterVariant')).toMatchObject({
+			model: 'deepseek-v4.1-flash',
+		})
+		// main is non-vision and visual is unconfigured -> art_supervisor stays unassigned on visual.
+		const preflightPlain = await store.preflight()
 		expect(
-			(await store.resolveRoleModel('illustration-screening')).vision,
-		).toBe(true)
+			preflightPlain.roles.find((r) => r.role === 'art_supervisor'),
+		).toMatchObject({
+			slot: 'visual',
+			source: 'unassigned',
+		})
+		// main becomes vision-capable while visual remains unconfigured -> art_supervisor falls back to main.
+		await store.update({
+			assignments: { main: { providerId: 'p1', modelId: 'm-vision' } },
+		})
+		expect(await store.resolveRoleModel('art_supervisor')).toMatchObject({
+			model: 'gemini-3.8-flash',
+			vision: true,
+		})
+		const preflightVisionMain = await store.preflight()
+		expect(
+			preflightVisionMain.roles.find((r) => r.role === 'art_supervisor'),
+		).toMatchObject({
+			slot: 'main',
+			source: 'provider',
+			vision: true,
+			problems: [],
+		})
 	})
 
 	describe('IMP-2 first-run projectDir seeding', () => {

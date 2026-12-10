@@ -15,14 +15,52 @@ import {
 	union,
 } from '@earendil-works/pi-schema'
 import { workSettingsSchema } from '@novelive/format/model'
-import { preflightResultSchema } from '../config/preflight'
 import {
+	type ConfigError,
+	type ConfigErrorReason,
+	type ConfigUpdate,
+	chatRoleResolutions,
+	configErrorReasons,
 	configErrorSchema,
 	configUpdateSchema,
+	formatInvalidConfigMessage,
+	type ImportRegexError,
+	type ImportRegexResult,
+	InvalidConfigError,
+	type InvalidConfigProblem,
+	type MaskedConfig,
+	type MaskedModelProvider,
+	type ModelAssignments,
+	type ModelProvider,
+	type ModelRef,
+	type ModelSlot,
 	maskedConfigSchema,
+	type PreflightProblem,
+	type PreflightProblemKind,
+	type PreflightResult,
+	type PreflightRole,
+	type PreflightSlot,
+	type ProductionRole,
+	type ProductionSettings,
+	type ProviderModel,
+	parseImportedRegexRules,
+	parseInvalidConfigMessage,
+	preflightProblemKinds,
+	preflightResultSchema,
+	type RoleModelBinding,
+	roleModelDefaults,
+	type TextSlot,
 	textCatalogSchema,
-} from '../config/schema'
-import { usageCommands } from '../usage/contract'
+	validateReplacementRegex,
+	type WriterReplacement,
+	type WriterSampling,
+	type WriterSettings,
+} from '../config'
+import {
+	type UnreadableProjectReason,
+	unreadableProjectReasons,
+	usageCommands,
+} from '../usage'
 import { agentTraceCommands } from './agent-trace'
 import { chatCommands } from './chat'
 import { editorCommands } from './editor'
@@ -54,50 +92,6 @@ import {
 	styleLibraryProgressEventSchema,
 } from './style-library'
 
-export {
-	chatRoleResolutions,
-	formatInvalidConfigMessage,
-	InvalidConfigError,
-	type InvalidConfigProblem,
-	type PreflightProblem,
-	type PreflightProblemKind,
-	type PreflightResult,
-	type PreflightRole,
-	type PreflightSlot,
-	parseInvalidConfigMessage,
-	preflightProblemKinds,
-} from '../config/preflight'
-export {
-	type ImportRegexError,
-	type ImportRegexResult,
-	parseImportedRegexRules,
-	validateReplacementRegex,
-} from '../config/replacements'
-export {
-	type ConfigError,
-	type ConfigErrorReason,
-	type ConfigUpdate,
-	configErrorReasons,
-	type MaskedConfig,
-	type MaskedModelProvider,
-	type ModelAssignments,
-	type ModelProvider,
-	type ModelRef,
-	type ModelSlot,
-	type ProductionRole,
-	type ProductionSettings,
-	type ProviderModel,
-	type RoleModelBinding,
-	roleModelDefaults,
-	type TextSlot,
-	type WriterPreset,
-	type WriterReplacement,
-	type WriterSettings,
-} from '../config/schema'
-export {
-	type UnreadableProjectReason,
-	unreadableProjectReasons,
-} from '../usage/contract'
 export * from './agent-trace'
 export * from './chat'
 export * from './editor'
@@ -117,6 +111,44 @@ export * from './queue'
 export * from './share'
 export * from './slow'
 export * from './style-library'
+export {
+	type ConfigError,
+	type ConfigErrorReason,
+	type ConfigUpdate,
+	chatRoleResolutions,
+	configErrorReasons,
+	formatInvalidConfigMessage,
+	type ImportRegexError,
+	type ImportRegexResult,
+	InvalidConfigError,
+	type InvalidConfigProblem,
+	type MaskedConfig,
+	type MaskedModelProvider,
+	type ModelAssignments,
+	type ModelProvider,
+	type ModelRef,
+	type ModelSlot,
+	type PreflightProblem,
+	type PreflightProblemKind,
+	type PreflightResult,
+	type PreflightRole,
+	type PreflightSlot,
+	type ProductionRole,
+	type ProductionSettings,
+	type ProviderModel,
+	parseImportedRegexRules,
+	parseInvalidConfigMessage,
+	preflightProblemKinds,
+	type RoleModelBinding,
+	roleModelDefaults,
+	type TextSlot,
+	type UnreadableProjectReason,
+	unreadableProjectReasons,
+	validateReplacementRegex,
+	type WriterReplacement,
+	type WriterSampling,
+	type WriterSettings,
+}
 
 const generation = int({ minimum: 1 })
 const scope = oneOf(['app', 'work'])

@@ -6,11 +6,7 @@ import { playerUnboundMessage } from '../../contract/errors'
 import type { ReplayOptions } from '../../replay'
 import type { QueueMove } from '../../scheduler/work-queue'
 import { WorkQueue } from '../../scheduler/work-queue'
-import {
-	noteReplayedImage,
-	projectSpend,
-	type RunBudget,
-} from '../../usage/spend'
+import { noteReplayedImage, projectSpend, type RunBudget } from '../../usage'
 import type { Project } from '../index'
 import { loadPlayerChapter, loadPlayerStatus } from '../player'
 import { forget, readBinding, remember } from './bindings'

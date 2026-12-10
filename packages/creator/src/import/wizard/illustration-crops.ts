@@ -16,11 +16,11 @@ import {
 	createTextStream,
 	prepareLlmImage,
 	type TextConnection,
-} from '../../models/text'
+} from '../../models'
 import type { ModelOptions } from '../../pipeline/art/models'
 import type { Project } from '../../project'
 import { createReplayFetch } from '../../replay'
-import { SpendBudgetError } from '../../usage/spend'
+import { SpendBudgetError } from '../../usage'
 
 /**
  * 插图裁切（规格「插图人物参考」）：筛选之后，视觉模型给每张入选插图里的

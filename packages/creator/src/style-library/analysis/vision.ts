@@ -11,7 +11,7 @@ import {
 	type PrepareLlmImageOptions,
 	prepareLlmImage,
 	type TextConnection,
-} from '../../models/text/index.js'
+} from '../../models'
 /**
  * classify/describe 共用的视觉模型调用基建。
  *

@@ -7,32 +7,31 @@ import {
 	type WorkSettings,
 } from '@novelive/format/model'
 import { ImportFailureError } from '../../contract/errors'
-import type { Project } from '../../project'
-import { SourceIndex } from '../../source-index'
-import { decodeTxt, type TxtEncoding } from './encoding'
 import {
+	decodeTxt,
 	type HeadingRule,
 	parseTxt,
+	type TxtEncoding,
 	type TxtStructure,
 	type TxtVolume,
-} from './structure'
+} from '../../infra/import'
+import type { Project } from '../../project'
+import { SourceIndex } from '../../source-index'
 
 export {
 	decodeTxt,
 	detectTxtEncoding,
 	encodings,
-	isDecodeError,
-	type TxtEncoding,
-	TxtEncodingError,
-} from './encoding'
-export {
 	type HeadingRule,
 	headingRules,
+	isDecodeError,
 	MAX_CHAPTER_CHARS,
 	parseTxt,
+	type TxtEncoding,
+	TxtEncodingError,
 	type TxtStructure,
 	type TxtVolume,
-} from './structure'
+} from '../../infra/import'
 
 export interface TxtImportOptions {
 	title: string

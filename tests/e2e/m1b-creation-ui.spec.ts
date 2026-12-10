@@ -300,11 +300,11 @@ test('M1b creation surfaces persist role models and writer presets through the c
 			await page.getByRole('tab', { name: '模型角色' }).click()
 			await page.getByRole('button', { name: '细分生产角色' }).click()
 			const roles = page.getByRole('region', { name: '角色模型配置' })
-			await expect(roles.getByRole('combobox')).toHaveCount(10)
+			await expect(roles.getByRole('combobox')).toHaveCount(8)
 			await expect(
-				roles.getByRole('combobox', { name: 'EPUB 插图筛选' }),
+				roles.getByRole('combobox', { name: '美术监修模型' }),
 			).toHaveValue('')
-			const writer = roles.getByRole('combobox', { name: '写手模型' })
+			const writer = roles.getByRole('combobox', { name: '编剧模型' })
 			await expect(writer).toHaveValue('')
 			await writer.selectOption('p-test::m-writer')
 			await expect(writer).toHaveValue('p-test::m-writer')
@@ -314,14 +314,17 @@ test('M1b creation surfaces persist role models and writer presets through the c
 				.click()
 			const advanced = page.getByRole('button', { name: '高级设置' })
 			await advanced.click()
-			const presets = page.getByRole('region', { name: '写手预设' })
-			await presets.getByRole('button', { name: '新建预设' }).click()
-			const editor = page.getByRole('form', { name: '编辑写手预设' })
-			await editor.getByLabel('预设名称').fill('灯塔文风')
-			await editor.getByLabel('文风说明').fill('短句，克制留白。')
-			await expect(editor.getByLabel('温度')).toHaveCount(0)
-			await expect(editor.getByLabel('Top-P')).toHaveCount(0)
-			await expect(editor.getByLabel('最大输出')).toHaveCount(0)
+			const writerDefaults = page.getByRole('region', {
+				name: '全局编剧默认配置',
+			})
+			await writerDefaults.getByRole('button', { name: '编辑' }).click()
+			const editor = page.getByRole('form', {
+				name: '编辑全局编剧默认配置',
+			})
+			await editor.getByLabel('默认文风模板').fill('短句，克制留白。')
+			await editor.getByLabel('温度').fill('0.7')
+			await editor.getByLabel('Top-P').fill('0.9')
+			await editor.getByLabel('最大输出 Token').fill('2048')
 			await editor.getByRole('button', { name: '添加替换规则' }).click()
 			await editor.getByLabel('查找 1').fill('……')
 			await editor.getByLabel('替换为 1').fill('…')
@@ -356,28 +359,26 @@ test('M1b creation surfaces persist role models and writer presets through the c
 				'<think>[\\s\\S]*?<\\/think>',
 			)
 			await expect(editor.getByLabel('正则标志 2')).toHaveValue('gi')
-			await editor.getByRole('button', { name: '保存预设' }).click()
-			await presets.getByRole('button', { name: '设为默认' }).click()
-			await expect(presets).toContainText('灯塔文风全局默认')
+			await editor.getByRole('button', { name: '保存' }).click()
+			await expect(writerDefaults).toContainText('短句，克制留白。')
 
 			await page.reload()
 			await advanced.click()
-			await expect(presets).toContainText('灯塔文风全局默认')
-			await presets
-				.getByText('灯塔文风', { exact: true })
-				.locator('..')
-				.getByRole('button', { name: '编辑' })
-				.click()
-			await expect(editor.getByLabel('文风说明')).toHaveValue(
+			await expect(writerDefaults).toContainText('短句，克制留白。')
+			await writerDefaults.getByRole('button', { name: '编辑' }).click()
+			await expect(editor.getByLabel('默认文风模板')).toHaveValue(
 				'短句，克制留白。',
 			)
+			await expect(editor.getByLabel('温度')).toHaveValue('0.7')
+			await expect(editor.getByLabel('Top-P')).toHaveValue('0.9')
+			await expect(editor.getByLabel('最大输出 Token')).toHaveValue('2048')
 			await expect(editor.getByLabel('替换为 1')).toHaveValue('…')
 			await expect(editor.getByLabel('查找 1')).toHaveValue('……')
 			await expect(editor.getByLabel('规则名称 2')).toHaveValue('清理思考标签')
 			await expect(editor.getByLabel('正则标志 2')).toHaveValue('gi')
 			await editor.getByRole('button', { name: '取消' }).click()
-			await presets
-				.getByText('写手预设', { exact: true })
+			await writerDefaults
+				.getByText('全局编剧默认配置', { exact: true })
 				.scrollIntoViewIfNeeded()
 			await capture(page, 'advanced-settings')
 
@@ -387,7 +388,7 @@ test('M1b creation surfaces persist role models and writer presets through the c
 			await expect(
 				page
 					.getByRole('region', { name: '角色模型配置' })
-					.getByRole('combobox', { name: '写手模型' }),
+					.getByRole('combobox', { name: '编剧模型' }),
 			).toHaveValue('p-test::m-writer')
 		} finally {
 			await app.close()

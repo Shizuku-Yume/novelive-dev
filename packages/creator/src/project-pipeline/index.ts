@@ -9,7 +9,7 @@ import {
 	indexOmittedSource,
 	projectOmittedSections,
 } from '../import/wizard/omitted-source'
-import type { TextConnection } from '../models/text'
+import type { TextConnection } from '../models'
 import {
 	type PreviewChapter,
 	type PreviewDigest,

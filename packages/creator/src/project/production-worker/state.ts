@@ -2,7 +2,7 @@ import type { Work } from '@novelive/format/model'
 import type { CapturedChapterRules } from '../../editor/rules'
 import type { ArtProduction } from '../../pipeline/art'
 import type { createReplayFetch, ReplayOptions } from '../../replay'
-import type { RunBudget } from '../../usage/spend'
+import type { RunBudget } from '../../usage'
 import type { Project } from '../index'
 import type { ProductionModels } from './models'
 

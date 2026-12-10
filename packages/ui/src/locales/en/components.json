@@ -42,6 +42,7 @@
 	"未分配模型": "no model assigned",
 	"未命名角色": "unnamed role",
 	"未填写 API Key": "API key missing",
+	"未找到对应的原文段落。": "Original paragraph not found.",
 	"查看明细": "View details",
 	"正在加载": "Loading",
 	"正在重绘，可以随时停止。": "Redrawing; you can stop anytime.",
@@ -63,6 +64,5 @@
 	"隐藏": "Hide",
 	"需要处理": "Needs attention",
 	"需要支持识图的模型": "needs a vision-capable model",
-	"；": "; ",
-	"未找到对应的原文段落。": "Original paragraph not found."
+	"；": "; "
 }

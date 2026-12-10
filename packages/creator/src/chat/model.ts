@@ -21,7 +21,7 @@ import {
 	type TextConnection,
 	TextModelError,
 	textResultError,
-} from '../models/text'
+} from '../models'
 import { createReplayFetch, type ReplayOptions } from '../replay'
 import { usagePhase } from '../usage/index.js'
 import {

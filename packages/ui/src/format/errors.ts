@@ -236,23 +236,21 @@ const commandOverrides: Partial<Record<AnyCode, Entry>> = {
 // 定段编码，位置不携带含义），这里按 problem+role 拼出指明角色的本地化文案；
 // role/slot 缺失时退回通用句。角色名键与预检横幅一致。
 const invalidConfigRoleNames: Record<string, string> = {
-	organizer: msg('整理'),
-	director: msg('主控'),
-	writer: msg('写手'),
-	'reviewer-script': msg('审稿'),
-	artist: msg('美术导演'),
-	'painter-portrait': msg('立绘画师'),
-	'painter-scene': msg('场景画师'),
-	'painter-variant': msg('差分画师'),
-	'reviewer-visual': msg('视觉审核'),
-	'illustration-screening': msg('EPUB 插图筛选'),
+	producer: msg('制片'),
+	archivist: msg('资料员'),
+	writer: msg('编剧'),
+	reviewer: msg('审稿'),
+	director: msg('导演'),
+	painter: msg('画师'),
+	painterVariant: msg('画师（差分快速模型）'),
+	art_supervisor: msg('美术监修'),
 	image: msg('图片模型'),
 	// 聊天管线的连接角色：预检表里的 chat-* 标识。
 	'chat-main': msg('Agent 主模型'),
 	'chat-fast': msg('Agent 快速模型'),
-	'chat-organizer': msg('Agent 整理'),
-	'chat-director': msg('Agent 主控'),
-	'chat-reviewer-script': msg('Agent 审稿'),
+	'chat-archivist': msg('Agent 资料员'),
+	'chat-director': msg('Agent 导演'),
+	'chat-reviewer': msg('Agent 审稿'),
 }
 
 const invalidConfigProblemCopy: Record<PreflightProblemKind, string> = {

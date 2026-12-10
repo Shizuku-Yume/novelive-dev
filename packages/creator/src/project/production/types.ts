@@ -9,7 +9,7 @@ import type { ProductionQueue } from '../../contract/queue'
 import type { ReplayOptions } from '../../replay'
 import type { ChapterScheduler } from '../../scheduler/chapter'
 import type { WorkQueue } from '../../scheduler/work-queue'
-import type { RunBudget } from '../../usage/spend'
+import type { RunBudget } from '../../usage'
 import type { Project } from '../index'
 import type { PreparationProgress } from './progress'
 

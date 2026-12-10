@@ -608,9 +608,9 @@ describe('RolesTab 顶部告警（CFG-3）', () => {
 			'[data-testid="broken-roles-warning"]',
 		)
 		expect(warning).toBeTruthy()
-		// 10 个生产角色 + 图片模型，全部未分配。
-		expect(warning?.textContent).toContain('11')
-		expect(warning?.textContent).toContain('写手')
+		// 7 个制作组角色 + 差分快速模型 + 图片模型，全部未分配。
+		expect(warning?.textContent).toContain('9')
+		expect(warning?.textContent).toContain('编剧')
 		expect(warning?.textContent).toContain('图片模型')
 		// 每个角色附带卡在哪一步的问题短语，与预检横幅措辞同源。
 		expect(warning?.textContent).toContain('未分配模型')
@@ -637,10 +637,10 @@ describe('RolesTab 顶部告警（CFG-3）', () => {
 			'[data-testid="broken-roles-warning"]',
 		)
 		expect(warning).toBeTruthy()
-		// 8 个生产角色（organizer 走 fast 槽已就绪）+ 图片模型。
-		expect(warning?.textContent).toContain('9')
-		expect(warning?.textContent).toContain('写手')
-		expect(warning?.textContent).not.toContain('整理')
+		// 6 个角色（资料员与差分快速模型走 fast 槽已就绪）+ 图片模型。
+		expect(warning?.textContent).toContain('7')
+		expect(warning?.textContent).toContain('编剧')
+		expect(warning?.textContent).not.toContain('资料员')
 		await view.unmount()
 	})
 

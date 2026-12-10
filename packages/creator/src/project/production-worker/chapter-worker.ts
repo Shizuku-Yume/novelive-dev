@@ -3,8 +3,7 @@ import type { AgentEvent } from '../../agent/index.js'
 import { ArtProduction } from '../../pipeline/art'
 import { createReplayFetch, type ReplayOptions } from '../../replay'
 import type { ProductionWorker } from '../../scheduler/chapter'
-import { usageMethods } from '../../usage'
-import type { RunBudget } from '../../usage/spend'
+import { type RunBudget, usageMethods } from '../../usage'
 import type { Project } from '../index'
 import { drawStep, isDrawn, pickAssetCandidate, placeholder } from './draw'
 import { adoptImage, redraw, rewriteScene } from './editor'
@@ -49,10 +48,9 @@ export function chapterWorker(
 		) =>
 			usageMethods(
 				new ArtProduction(project, {
-					main: state.models.main,
-					portrait: state.models.portrait,
-					fast: state.models.fast,
-					visual: state.models.visual,
+					main: state.models.painter,
+					fast: state.models.painterVariant,
+					visual: state.models.artSupervisor,
 					image: state.models.image,
 					replay: drawingReplay,
 					imageGenerationReplay,

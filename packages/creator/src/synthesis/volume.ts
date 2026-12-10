@@ -8,7 +8,7 @@ import {
 } from '@novelive/format/model'
 import type { AgentContext } from '../agent/index.js'
 import { readIllustrationCropIndex } from '../import/wizard/illustration-crops'
-import { buildTextModel, createTextStream } from '../models/text'
+import { buildTextModel, createTextStream } from '../models'
 import { encodeProjectDocument, type Project } from '../project'
 import { SourceIndex } from '../source-index'
 import { usagePhase } from '../usage'

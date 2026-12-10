@@ -20,8 +20,8 @@ import {
 	version,
 } from '@novelive/format/model'
 import { type ModelIdentityInput, modelIdentity } from '../agent/index.js'
-import { InvalidConfigError } from '../config/preflight'
-import { buildTextModel, type TextConnection } from '../models/text'
+import { InvalidConfigError } from '../config'
+import { buildTextModel, type TextConnection } from '../models'
 import type { Project } from '../project'
 import { existing } from './patch/read'
 

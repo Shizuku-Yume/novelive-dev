@@ -51,14 +51,13 @@ const workers = new Map<string, ScriptedWorker>()
 let bibleCharacters: unknown[] = []
 vi.mock('../../packages/creator/src/project/production-worker', () => ({
 	productionModels: async () => ({
-		organizer: connection,
+		archivist: connection,
 		director: connection,
 		// 造型候选与主视觉的画师/审核走真实管线：画slots 用 main，审核用
 		// visual——都指到同一个离线连接，由合成 fetch 按 finish tool 应答。
-		main: connection,
-		portrait: connection,
-		fast: connection,
-		visual: connection,
+		painter: connection,
+		painterVariant: connection,
+		artSupervisor: connection,
 		image: {
 			baseUrl: 'https://relay.invalid/v1',
 			apiKey: 'offline',

@@ -12,7 +12,7 @@ import {
 	buildTextModel,
 	createTextStream,
 	type TextConnection,
-} from '../models/text/index.js'
+} from '../models'
 import { usagePhase } from '../usage/index.js'
 
 /**

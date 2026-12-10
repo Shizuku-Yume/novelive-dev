@@ -546,14 +546,14 @@ export async function projectChat(
 			cacheDir,
 			mainModel: () => config.resolveTextModel('main'),
 			summaryModel: () => config.resolveTextModel('fast'),
-			titleModel: () => config.resolveRoleModel('organizer'),
+			titleModel: () => config.resolveRoleModel('archivist'),
 			language,
 			organizerTools: ({ fetch }) => [
 				draftRulesTool({
 					workId,
 					db: project.database,
 					fetch,
-					model: () => config.resolveRoleModel('organizer'),
+					model: () => config.resolveRoleModel('archivist'),
 					source: async ({ chapterId }) => {
 						const work = await project.read(
 							projectFiles.work(ownVolumeId, workId),
@@ -630,7 +630,7 @@ export async function projectChat(
 			// the continuity checker on the script-reviewer's slot.
 			children: {
 				investigator: () => config.resolveRoleModel('director'),
-				continuity_checker: () => config.resolveRoleModel('reviewer-script'),
+				continuity_checker: () => config.resolveRoleModel('reviewer'),
 				bible_auditor: () => config.resolveRoleModel('director'),
 			},
 			...(options?.limiter ? { limiter: options.limiter } : {}),

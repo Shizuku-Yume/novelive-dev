@@ -75,23 +75,19 @@ const problemCopy: Record<string, string> = {
 }
 
 const productionRoles = [
-	['organizer', msg('整理')],
-	['director', msg('主控')],
-	['writer', msg('写手')],
-	['reviewer-script', msg('审稿')],
-	['artist', msg('美术导演')],
-	['painter-portrait', msg('立绘画师')],
-	['painter-scene', msg('场景画师')],
-	['painter-variant', msg('差分画师')],
-	['reviewer-visual', msg('视觉审核')],
-	['illustration-screening', msg('EPUB 插图筛选')],
+	['producer', msg('制片')],
+	['archivist', msg('资料员')],
+	['writer', msg('编剧')],
+	['reviewer', msg('审稿')],
+	['director', msg('导演')],
+	['painter', msg('画师')],
+	['painterVariant', msg('差分快速模型')],
+	['art_supervisor', msg('美术监修')],
 ] as const
 
 const visionProductionRoles: Partial<Record<ProductionRole, true>> = {
-	'reviewer-visual': true,
-	'illustration-screening': true,
+	art_supervisor: true,
 }
-
 function encodeRef(ref: ModelRef | null | undefined): string {
 	return ref ? `${ref.providerId}::${ref.modelId}` : ''
 }
@@ -268,6 +264,22 @@ export function RolesTab({
 		const assigned = findAssignedModel(config, slot)
 		if (assigned) return modelDisplayName(assigned.model)
 		return config.models[slot].model.trim()
+	}
+
+	function defaultRoleBoundName(role: ProductionRole): string {
+		const defaultSlot = roleModelDefaults[role]
+		const direct = slotBoundName(defaultSlot)
+		if (direct) return direct
+		if (defaultSlot === 'fast' || defaultSlot === 'writing') {
+			return slotBoundName('main')
+		}
+		if (role === 'art_supervisor') {
+			const mainAssigned = findAssignedModel(config, 'main')
+			if (mainAssigned?.model.vision) {
+				return modelDisplayName(mainAssigned.model)
+			}
+		}
+		return ''
 	}
 
 	// 生产角色里带问题的行：未分配、缺 Key、缺上下文、不识图……
@@ -481,7 +493,7 @@ export function RolesTab({
 									: currentBinding && currentBinding !== defaultSlot
 										? encodeRef(config.assignments[currentBinding])
 										: ''
-							const defaultBound = slotBoundName(defaultSlot)
+							const defaultBound = defaultRoleBoundName(role)
 							const effective = preflightByRole.get(role)
 							const needsVision = Boolean(visionProductionRoles[role])
 							const modelOptions = (
@@ -543,7 +555,11 @@ export function RolesTab({
 										)}
 									</div>
 									<CompactSelect
-										aria-label={t('{{name}}模型', { name: t(name) })}
+										aria-label={
+											role === 'painterVariant'
+												? t('画师差分快速模型')
+												: t('{{name}}模型', { name: t(name) })
+										}
 										className={styles.subRoleSelect}
 										value={currentValue}
 										options={options}

@@ -10,7 +10,7 @@ import {
 	buildTextModel,
 	createTextStream,
 	type TextConnection,
-} from '../../models/text'
+} from '../../models'
 import { usagePhase } from '../../usage/index.js'
 import type {
 	ReviewCategory,

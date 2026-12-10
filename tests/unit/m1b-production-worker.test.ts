@@ -173,7 +173,7 @@ test('staging and portrait painting dispatch to their configured role models', a
 	await config.update({
 		...configuration,
 		production: {
-			roleModels: { artist: 'fast', 'painter-portrait': 'visual' },
+			roleModels: { director: 'fast', painter: 'visual' },
 		},
 	})
 	const requests: string[] = []
@@ -1038,7 +1038,7 @@ test('a settings save changes the next step of an active production session', as
 		await writerStarted.promise
 		expect(session.snapshot().status).toBe('producing')
 		await config.update({
-			production: { roleModels: { 'reviewer-script': 'visual' } },
+			production: { roleModels: { reviewer: 'visual' } },
 		})
 		await production.refreshSettings()
 		releaseWriter.resolve()
@@ -1164,7 +1164,7 @@ test.each([
 						const { model } = await request.clone().json()
 						if (
 							(model === visualModel && !allowReview) ||
-							(model === models.main.model && blockRewrite)
+							(model === models.painter.model && blockRewrite)
 						)
 							throw new SpendBudgetError('超出工程预算')
 					}
@@ -1174,7 +1174,7 @@ test.each([
 					const request = new Request(input, init)
 					const body = await request.json()
 					requests.push(body.model)
-					if (body.model === models.main.model)
+					if (body.model === models.painter.model)
 						painterPrompts.push(JSON.stringify(body.messages))
 					if (request.url.endsWith('/images/generations')) {
 						imagePrompts.push(body.prompt)
@@ -1267,7 +1267,7 @@ test.each([
 					detail: expect.stringContaining('超出工程预算'),
 				})
 				expect(requests).toEqual([
-					models.main.model,
+					models.painter.model,
 					...(firstImage ? [] : [models.image.model]),
 					// The undecodable first candidate retries inside the same paint
 					// session before the audit spend refusal pauses the chapter.
@@ -1298,11 +1298,11 @@ test.each([
 					detail: expect.stringContaining('超出工程预算'),
 				})
 				expect(requests).toEqual([
-					models.main.model,
+					models.painter.model,
 					models.image.model,
 					models.image.model,
 					visualModel,
-					models.main.model,
+					models.painter.model,
 				])
 				expect(painterPrompts.at(-1)).toContain(
 					'Move the window to the center.',
@@ -1322,21 +1322,21 @@ test.each([
 			// location bible description); the image generation itself is not
 			// journaled and always re-dispatches against the provider.
 			expect(requests).toEqual([
-				models.main.model,
+				models.painter.model,
 				// Window 1 generates once unless the first image is budget-blocked.
 				...(firstImage ? [] : [models.image.model]),
 				// The local-rejection retry adds its technical round inside window 1.
 				...(localRejection ? [models.image.model] : []),
 				// Redrawn bible descriptions change the slots input, so the refill
 				// is a real request instead of a journal reuse.
-				...(redraw ? [models.main.model] : []),
+				...(redraw ? [models.painter.model] : []),
 				// Every resume regenerates the image: generation is not journaled.
 				models.image.model,
 				// The review-rejection scenario reslots after the rejected audit…
 				...(reject
 					? [
 							visualModel,
-							models.main.model,
+							models.painter.model,
 							models.image.model,
 							models.image.model,
 						]

@@ -8,8 +8,8 @@ import {
 	runStructured,
 } from '../../agent/index.js'
 import { loadPrompt } from '../../agent/prompts.js'
-import type { TextConnection } from '../../models/text/index.js'
-import { SpendBudgetError } from '../../usage/spend.js'
+import type { TextConnection } from '../../models'
+import { SpendBudgetError } from '../../usage'
 import {
 	type StepContext,
 	type StyleFigure,

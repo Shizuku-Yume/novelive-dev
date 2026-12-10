@@ -23,9 +23,12 @@ import {
 	buildTextModel,
 	createTextStream,
 	type TextConnection,
-} from '../models/text/index.js'
-import { type TaskBudget, usagePhase } from '../usage/index.js'
-import { SpendBudgetError } from '../usage/spend.js'
+} from '../models'
+import {
+	SpendBudgetError,
+	type TaskBudget,
+	usagePhase,
+} from '../usage/index.js'
 
 /**
  * Typed specialist sub-agents of the chat controller (spec §4.7): investigator,

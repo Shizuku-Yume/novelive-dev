@@ -12,15 +12,13 @@ import {
 } from '../../editor/history/storage'
 import { isFsError } from '../../fs-error'
 import {
+	buildTextModel,
+	createTextStream,
 	type ImageConfig,
 	imageSize,
 	resolveImageCapabilities,
-} from '../../models/image'
-import {
-	buildTextModel,
-	createTextStream,
 	type TextConnection,
-} from '../../models/text'
+} from '../../models'
 import { encodeProjectDocument, type Project } from '../../project'
 import { persistOwnedEntries } from '../../project/series/ownership'
 import { resolveRegistry } from '../../project/series/resolve'

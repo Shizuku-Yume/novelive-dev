@@ -1,8 +1,9 @@
 import {
 	parseImportedRegexRules,
 	validateReplacementRegex,
-	type WriterPreset,
 	type WriterReplacement,
+	type WriterSampling,
+	type WriterSettings,
 } from '@novelive/creator/contract'
 import { ArrowRight, Plus, Upload, X } from 'lucide-react'
 import { type ChangeEvent, useRef, useState } from 'react'
@@ -15,7 +16,7 @@ import styles from '../SettingsPage.module.css'
 
 const t = scoped('settings')
 
-function PresetTextArea({
+function WriterTextArea({
 	label,
 	rows = 3,
 	...props
@@ -56,23 +57,58 @@ type ImportFeedback =
 	| { kind: 'info'; text: string }
 	| { kind: 'error'; text: string }
 
-export function WriterPresetEditor({
-	preset,
+function parseOptionalFloat(
+	raw: string,
+	min: number,
+	max: number,
+): { valid: boolean; value?: number } {
+	const trimmed = raw.trim()
+	if (!trimmed) return { valid: true }
+	const num = Number(trimmed)
+	if (!Number.isFinite(num) || num < min || num > max) return { valid: false }
+	return { valid: true, value: num }
+}
+
+function parseOptionalInt(raw: string): { valid: boolean; value?: number } {
+	const trimmed = raw.trim()
+	if (!trimmed) return { valid: true }
+	const num = Number(trimmed)
+	if (!Number.isSafeInteger(num) || num < 1) return { valid: false }
+	return { valid: true, value: num }
+}
+
+export function WriterDefaultsEditor({
+	writer,
 	busy,
 	cancel,
 	save,
 }: {
-	preset: WriterPreset
+	writer: WriterSettings
 	busy: boolean
 	cancel(): void
-	save(preset: WriterPreset): Promise<void>
+	save(writer: WriterSettings): Promise<void>
 }) {
-	const isNew = !preset.name
-	const [name, setName] = useState(preset.name)
-	const [style, setStyle] = useState(preset.style)
-	const [constraints, setConstraints] = useState(preset.constraints)
+	const [style, setStyle] = useState(writer.style)
+	const [constraints, setConstraints] = useState(writer.constraints)
+	const [temperature, setTemperature] = useState(
+		writer.sampling?.temperature !== undefined &&
+			writer.sampling?.temperature !== null
+			? String(writer.sampling.temperature)
+			: '',
+	)
+	const [topP, setTopP] = useState(
+		writer.sampling?.topP !== undefined && writer.sampling?.topP !== null
+			? String(writer.sampling.topP)
+			: '',
+	)
+	const [maxOutputTokens, setMaxOutputTokens] = useState(
+		writer.sampling?.maxOutputTokens !== undefined &&
+			writer.sampling?.maxOutputTokens !== null
+			? String(writer.sampling.maxOutputTokens)
+			: '',
+	)
 	const [rows, setRows] = useState<ReplacementRow[]>(() =>
-		preset.replacements.map((rule, id) => ({
+		writer.replacements.map((rule, id) => ({
 			id,
 			name: rule.name ?? '',
 			find: rule.find,
@@ -82,8 +118,14 @@ export function WriterPresetEditor({
 		})),
 	)
 	const [importFeedback, setImportFeedback] = useState<ImportFeedback>()
-	const nextRow = useRef(preset.replacements.length)
+	const nextRow = useRef(writer.replacements.length)
 	const fileInputRef = useRef<HTMLInputElement>(null)
+
+	const parsedTemp = parseOptionalFloat(temperature, 0, 2)
+	const parsedTopP = parseOptionalFloat(topP, 0, 1)
+	const parsedMaxTokens = parseOptionalInt(maxOutputTokens)
+	const samplingValid =
+		parsedTemp.valid && parsedTopP.valid && parsedMaxTokens.valid
 
 	const rowErrors = rows.map((row) =>
 		row.find.length > 0 ? validateReplacementRegex(row.find, row.flags) : null,
@@ -157,12 +199,20 @@ export function WriterPresetEditor({
 	}
 
 	function submit() {
-		if (!name.trim() || hasInvalidRow) return
+		if (!samplingValid || hasInvalidRow) return
+		const sampling: WriterSampling = {
+			...(parsedTemp.value !== undefined
+				? { temperature: parsedTemp.value }
+				: {}),
+			...(parsedTopP.value !== undefined ? { topP: parsedTopP.value } : {}),
+			...(parsedMaxTokens.value !== undefined
+				? { maxOutputTokens: parsedMaxTokens.value }
+				: {}),
+		}
 		void save({
-			id: preset.id,
-			name: name.trim(),
 			style,
 			constraints,
+			...(Object.keys(sampling).length > 0 ? { sampling } : {}),
 			replacements: rows.map(
 				({ name: ruleName, find, flags, replace, enabled }) => ({
 					...(ruleName.trim() ? { name: ruleName.trim() } : {}),
@@ -176,37 +226,74 @@ export function WriterPresetEditor({
 	}
 
 	return (
-		<Modal
-			open
-			title={
-				isNew
-					? t('新建写手预设')
-					: t('写手预设 · {{name}}', { name: preset.name })
-			}
-			onClose={cancel}
-			width={600}
-		>
+		<Modal open title={t('全局编剧默认配置')} onClose={cancel} width={600}>
 			<form
-				aria-label={t('编辑写手预设')}
+				aria-label={t('编辑全局编剧默认配置')}
 				className={styles.presetForm}
 				onSubmit={(event) => {
 					event.preventDefault()
 					submit()
 				}}
 			>
-				<Field label={t('预设名称')}>
-					<TextInput value={name} onChange={setName} required />
-				</Field>
-				<PresetTextArea
-					label={t('文风说明')}
+				<WriterTextArea
+					label={t('默认文风模板')}
 					value={style}
 					onChange={setStyle}
 				/>
-				<PresetTextArea
-					label={t('输出约束')}
+				<WriterTextArea
+					label={t('默认规则约束')}
 					value={constraints}
 					onChange={setConstraints}
 				/>
+				<div className={styles.samplingGrid}>
+					<Field label={t('温度')}>
+						<TextInput
+							type="number"
+							min={0}
+							max={2}
+							step="any"
+							value={temperature}
+							placeholder={t('默认')}
+							onChange={setTemperature}
+						/>
+						{!parsedTemp.valid && (
+							<span role="alert" className={styles.regexError}>
+								{t('请输入 0 到 2 之间的数值。')}
+							</span>
+						)}
+					</Field>
+					<Field label="Top-P">
+						<TextInput
+							type="number"
+							min={0}
+							max={1}
+							step="any"
+							value={topP}
+							placeholder={t('默认')}
+							onChange={setTopP}
+						/>
+						{!parsedTopP.valid && (
+							<span role="alert" className={styles.regexError}>
+								{t('请输入 0 到 1 之间的数值。')}
+							</span>
+						)}
+					</Field>
+					<Field label={t('最大输出 Token')}>
+						<TextInput
+							type="number"
+							min={1}
+							step={1}
+							value={maxOutputTokens}
+							placeholder={t('默认')}
+							onChange={setMaxOutputTokens}
+						/>
+						{!parsedMaxTokens.valid && (
+							<span role="alert" className={styles.regexError}>
+								{t('请输入不小于 {{minimum}} 的整数。', { minimum: 1 })}
+							</span>
+						)}
+					</Field>
+				</div>
 				<section aria-label={t('输出替换规则')} className={styles.replacements}>
 					<div className={styles.replacementsHead}>
 						<span className="label-caps label-caps-zh">
@@ -388,9 +475,9 @@ export function WriterPresetEditor({
 						variant="primary"
 						type="submit"
 						loading={busy}
-						disabled={!name.trim() || hasInvalidRow}
+						disabled={!samplingValid || hasInvalidRow}
 					>
-						{t('保存预设')}
+						{t('保存')}
 					</Button>
 				</div>
 			</form>

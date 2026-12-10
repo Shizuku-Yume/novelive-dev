@@ -484,6 +484,51 @@ describe('creator-subdomain-index', () => {
 			file: 'packages/creator/src/app/runtime.ts',
 			specifier: '../domain/project/database',
 		},
+		{
+			name: 'runtime importing config internals',
+			file: 'packages/creator/src/runtime.ts',
+			specifier: './config/preflight',
+		},
+		{
+			name: 'runtime importing models internals',
+			file: 'packages/creator/src/runtime.ts',
+			specifier: './models/text',
+		},
+		{
+			name: 'runtime importing usage internals',
+			file: 'packages/creator/src/runtime.ts',
+			specifier: './usage/spend',
+		},
+		{
+			name: 'runtime importing replay internals',
+			file: 'packages/creator/src/runtime.ts',
+			specifier: './replay/fetch',
+		},
+		{
+			name: 'runtime importing source-index internals',
+			file: 'packages/creator/src/runtime.ts',
+			specifier: './source-index/store',
+		},
+		{
+			name: 'runtime importing share internals',
+			file: 'packages/creator/src/runtime.ts',
+			specifier: './share/installed',
+		},
+		{
+			name: 'domain importing infra/import parser docx internals',
+			file: 'packages/creator/src/domain/project/index.ts',
+			specifier: '../../infra/import/parsers/docx',
+		},
+		{
+			name: 'domain importing infra/import parser epub internals',
+			file: 'packages/creator/src/domain/project/index.ts',
+			specifier: '../../infra/import/parsers/epub',
+		},
+		{
+			name: 'domain importing infra/import parser txt encoding internals',
+			file: 'packages/creator/src/domain/project/index.ts',
+			specifier: '../../infra/import/parsers/txt/encoding',
+		},
 	]
 
 	for (const testCase of deepImportCases) {
@@ -515,6 +560,39 @@ import { helper } from './helpers'
 			'packages/creator/src/crew/tools/source.ts': importFrom(
 				'../../agent-runtime',
 			),
+		})
+
+		expectClean(checkBoundaries({ rootDir }))
+	})
+
+	it('allows barrel imports for organized infra modules and infra/import/parsers', () => {
+		const rootDir = createFixture({
+			...creatorSkeleton,
+			'packages/creator/src/config/index.ts': '',
+			'packages/creator/src/config/resolve.ts': importFrom('./schema'),
+			'packages/creator/src/models/index.ts': '',
+			'packages/creator/src/usage/index.ts': '',
+			'packages/creator/src/replay/index.ts': '',
+			'packages/creator/src/source-index/index.ts': '',
+			'packages/creator/src/share/index.ts': '',
+			'packages/creator/src/infra/import/index.ts': '',
+			'packages/creator/src/infra/import/parsers/index.ts': '',
+			'packages/creator/src/infra/import/parsers/epub/index.ts':
+				importFrom('./xml'),
+			'packages/creator/src/infra/import/parsers/epub/xml.ts': '',
+			'packages/creator/src/runtime.ts': `import { config } from './config'
+import { models } from './models'
+import { usage } from './usage'
+import { replay } from './replay'
+import { sourceIndex } from './source-index'
+import { share } from './share'
+import { imp } from './infra/import'
+import { parsers } from './infra/import/parsers'
+`,
+			'packages/creator/src/contract/index.ts': `import { cfg } from '../config'
+import { usg } from '../usage'
+import { imp } from '../infra/import'
+`,
 		})
 
 		expectClean(checkBoundaries({ rootDir }))

@@ -1,6 +1,6 @@
 import { formatVersion } from '@novelive/format/model'
 import { AgentRunError } from '../../agent/index.js'
-import { TextModelError } from '../../models/text'
+import { TextModelError } from '../../models'
 import { type ArtBible, type ArtJob, planArt } from '../../pipeline/art'
 import type { CgReferences } from '../../pipeline/art/director'
 import {

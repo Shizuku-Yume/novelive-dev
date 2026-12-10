@@ -35,7 +35,7 @@ import {
 	publishChapterChanged,
 } from './events/work-events'
 import { isFsError } from './fs-error'
-import { catalogBilling } from './models/catalog/billing'
+import { catalogBilling } from './models'
 import { parseBinding } from './project/binding'
 import type { ProductionStage } from './project/production'
 import { slotOf as referenceSlotOf } from './project/visual-workbench/references'
@@ -48,10 +48,11 @@ import {
 	assetUsage,
 	clearUsageRecordedListener,
 	listUsage,
+	projectSpend,
+	type RunBudget,
 	setUsageRecordedListener,
 	workSpend,
 } from './usage'
-import { projectSpend, type RunBudget } from './usage/spend'
 
 export type CreatorRuntimeOptions = {
 	/** Creator data directory (config store, project bindings, cache). */

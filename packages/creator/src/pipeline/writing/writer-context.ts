@@ -1,5 +1,5 @@
 import type { AgentContext } from '../../agent/index.js'
-import { buildTextModel, createTextStream } from '../../models/text'
+import { buildTextModel, createTextStream } from '../../models'
 import { usagePhase } from '../../usage'
 import type { WriteOptions } from './types.js'
 

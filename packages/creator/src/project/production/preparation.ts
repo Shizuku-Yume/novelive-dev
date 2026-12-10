@@ -1,5 +1,5 @@
 import { projectFiles } from '@novelive/format/model'
-import { InvalidConfigError } from '../../config/preflight'
+import { InvalidConfigError } from '../../config'
 import { withResourceLock } from '../../editor/history/storage'
 import { cropSelectedIllustrations } from '../../import/wizard'
 import {
@@ -9,8 +9,7 @@ import {
 import { createReplayFetch } from '../../replay'
 import { prepareSeries } from '../../synthesis/incremental'
 import { existing, readCommittedBible } from '../../synthesis/patch'
-import { withUsage } from '../../usage'
-import { SpendBudgetError } from '../../usage/spend'
+import { SpendBudgetError, withUsage } from '../../usage'
 import { Project } from '../index'
 import { remember } from './bindings'
 import { crashPaused, fail } from './fail'
@@ -18,7 +17,7 @@ import { createPreparationProgress } from './progress'
 import type { Preparation, ProductionHost } from './types'
 
 export type PreparationModels = {
-	organizer: Parameters<typeof prepareSeries>[1]['previewConnection']
+	archivist: Parameters<typeof prepareSeries>[1]['previewConnection']
 	director: Parameters<typeof prepareSeries>[1]['synthesisConnection']
 	// NOTE: the vision-validated `illustration-screening` connection that
 	// crop-bearing entity cards run on is deliberately absent here.
@@ -46,7 +45,7 @@ export async function resolveScreeningTolerant(
 	host: ProductionHost,
 ): Promise<Parameters<typeof prepareSeries>[1]['visionConnection']> {
 	try {
-		return await host.config.resolveRoleModel('illustration-screening')
+		return await host.config.resolveRoleModel('art_supervisor')
 	} catch (error) {
 		if (
 			error instanceof InvalidConfigError &&
@@ -175,7 +174,7 @@ export function startPreparation(
 		}
 		initialized.resolve()
 		await prepareSeries(project, {
-			previewConnection: models.organizer,
+			previewConnection: models.archivist,
 			synthesisConnection: models.director,
 			// The vision-validated `illustration-screening` connection crop-bearing
 			// entity cards run on — the same role the crop pass itself resolves.
@@ -226,8 +225,7 @@ export function startPreparation(
 										project,
 										JSON.stringify(bible),
 										roster,
-										() =>
-											host.config.resolveRoleModel('illustration-screening'),
+										() => host.config.resolveRoleModel('art_supervisor'),
 										{
 											replay: host.productionReplay(project),
 											signal: controller.signal,

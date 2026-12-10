@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { projectFiles } from '@novelive/format/model'
 import { pool } from '../../agent/index.js'
 import { entryOwner } from '../../project/series/ownership'
-import { SpendBudgetError } from '../../usage/spend'
+import { SpendBudgetError } from '../../usage'
 import { recordProfile } from '../postprocess'
 import {
 	characterBriefFallback,

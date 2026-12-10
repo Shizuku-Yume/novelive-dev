@@ -12,7 +12,7 @@ import {
 	buildTextModel,
 	createTextStream,
 	type TextConnection,
-} from '../../models/text'
+} from '../../models'
 import type { WriteChapterInput } from '../../pipeline/writing'
 import {
 	assemblePublishedScript,
@@ -232,9 +232,12 @@ export async function input(
 	// reach the system prompt; replacements post-process model output before
 	// compile without touching context.
 	const preset: WriteChapterInput['preset'] = {
-		style: models.preset.style,
-		constraints: models.preset.constraints,
-		replacements: [...(models.preset.replacements ?? [])],
+		style: models.writerDefaults.style,
+		constraints: models.writerDefaults.constraints,
+		...(models.writerDefaults.sampling
+			? { sampling: models.writerDefaults.sampling }
+			: {}),
+		replacements: [...(models.writerDefaults.replacements ?? [])],
 	}
 	const writeInput: WriteChapterInput = {
 		workId: work.workId,

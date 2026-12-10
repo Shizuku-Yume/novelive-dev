@@ -1,16 +1,8 @@
-import { randomUUID } from 'node:crypto'
-import {
-	mkdir,
-	readdir,
-	readFile,
-	rename,
-	rm,
-	writeFile,
-} from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { compile } from '@earendil-works/pi-schema'
 import { isFsError } from '../fs-error'
-import { usageRoles } from '../usage/text-slots'
+import { usageRoles } from '../usage'
 import { type ConfigCipher, isDecryptError } from './cipher'
 import { computePreflight } from './preflight-compute'
 import { migrateLegacyProviders as migrateLegacyProvidersBody } from './providers'
@@ -23,7 +15,7 @@ import {
 	pruneRoleModels,
 	requireVisionForRole,
 	resolveRoleBinding,
-	textModel,
+	resolveSlotBinding,
 	validProviders,
 	validWriter,
 } from './resolve'
@@ -39,7 +31,13 @@ import {
 	privateConfigSchema,
 	type TextSlot,
 } from './schema'
-import { fileContainsLegacySecrets, mapKeys, migrateKeys } from './secrets'
+import { mapKeys, migrateKeys } from './secrets'
+import {
+	backUpBrokenConfig,
+	backupsContainLegacySecrets,
+	migrateBackups,
+	writeConfigFile,
+} from './storage'
 import {
 	mask,
 	type SecretStorageState,
@@ -50,49 +48,12 @@ import {
 const configValidator = compile(privateConfigSchema)
 const updateValidator = compile(configUpdateSchema)
 
-/**
- * Strip retired writer-preset sampling keys (`temperature`, `topP`, `maxTokens`)
- * from legacy `config.json` payloads before strict schema validation so existing
- * user configs remain readable across upgrades.
- */
-function stripRetiredPresetFields(input: unknown): unknown {
-	if (typeof input !== 'object' || input === null || Array.isArray(input))
-		return input
-	const root = input as {
-		production?: { writer?: { presets?: unknown[] } }
-	}
-	const presets = root.production?.writer?.presets
-	if (!Array.isArray(presets)) return input
-	let changed = false
-	const cleaned = presets.map((entry) => {
-		if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
-			return entry
-		if (
-			!('temperature' in entry) &&
-			!('topP' in entry) &&
-			!('maxTokens' in entry)
-		)
-			return entry
-		changed = true
-		const {
-			temperature: _temperature,
-			topP: _topP,
-			maxTokens: _maxTokens,
-			...rest
-		} = entry as Record<string, unknown>
-		return rest
-	})
-	if (!changed) return input
-	return {
-		...root,
-		production: {
-			...root.production,
-			writer: {
-				...root.production?.writer,
-				presets: cleaned,
-			},
-		},
-	}
+function isValidStoredConfig(input: unknown): input is Config {
+	return (
+		configValidator.check(input) &&
+		(!input.production || validWriter(input.production)) &&
+		(!input.providers || validProviders(input.providers))
+	)
 }
 
 /**
@@ -125,15 +86,7 @@ export function createConfigStore(
 		try {
 			content = await readFile(path, 'utf8')
 		} catch (error) {
-			// A missing file is a fresh install — fall through to the defaults.
-			// Every other read failure is a user-visible config problem, not a
-			// missing file: the settings page surfaces `unreadable` instead of
-			// silently re-entering defaults over a healthy config.
 			if (isFsError(error, 'ENOENT')) {
-				// IMP-2：首次运行把工程文件夹默认种到 <文档>/Novelive，
-				// 与 docs/ux.md 一致；桌面主进程经 NL_DOCUMENTS_DIR 传入，
-				// 非桌面宿主（测试、eval）没有该变量就保持空字符串，由
-				// 导入向导在界面上指出真正的 blocker。
 				const seeded = defaultConfig()
 				const documents = process.env.NL_DOCUMENTS_DIR
 				if (documents) seeded.projectDir = join(documents, 'Novelive')
@@ -145,28 +98,14 @@ export function createConfigStore(
 		try {
 			input = JSON.parse(content)
 		} catch (error) {
-			// Narrowed to the one failure JSON.parse can produce here.
 			if (error instanceof SyntaxError) return configError('invalid_json')
 			throw error
 		}
-		const normalized = stripRetiredPresetFields(input)
-		if (
-			!configValidator.check(normalized) ||
-			(normalized.production && !validWriter(normalized.production)) ||
-			(normalized.providers && !validProviders(normalized.providers))
-		)
-			return configError('invalid_fields')
-		// Only genuine decrypt failures — a wrong data key, tampered ciphertext,
-		// legacy values the retired key cannot open — may become `decrypt_failed`;
-		// the cipher stamps them with a domain code so nothing else is swallowed.
-		// IO errors in the migration write-back or backup rewrite below must
-		// propagate as-is: misreporting a full disk or a permission failure as
-		// `decrypt_failed` would tell the creator to re-enter API keys and, worse,
-		// let reset() treat the healthy config as broken and overwrite it.
+		if (!isValidStoredConfig(input)) return configError('invalid_fields')
 		let migrated: Config
 		let decrypted: Config
 		try {
-			migrated = migrateKeys(normalized, cipher)
+			migrated = migrateKeys(input, cipher)
 			decrypted = mapKeys(migrated, (apiKey) =>
 				apiKey ? cipher.open(apiKey) : '',
 			)
@@ -174,115 +113,14 @@ export function createConfigStore(
 			if (isDecryptError(error)) return configError('decrypt_failed')
 			throw error
 		}
-		// One-time migration: legacy ciphertext in the config is re-sealed
-		// and written back atomically; every backup file is rewritten too
-		// (undecryptable legacy secrets redacted — see migrateBackups), so
-		// no legacy `v1:` ciphertext survives anywhere in the data directory.
-		// A crashed migration is retried on the next read.
-		if (migrated !== normalized) await write(decrypted)
-		if (migrated !== normalized || (await backupsContainLegacySecrets()))
-			await migrateBackups()
+		if (migrated !== input) await write(decrypted)
+		if (migrated !== input || (await backupsContainLegacySecrets(userData)))
+			await migrateBackups(userData, cipher, isValidStoredConfig)
 		return decrypted
 	}
 
 	function read(): Promise<Config | ConfigError> {
 		return serialize(readUnlocked)
-	}
-
-	async function backupEntries(): Promise<string[]> {
-		try {
-			return (await readdir(userData)).filter((entry) =>
-				entry.startsWith('config.json.bak-'),
-			)
-		} catch (error) {
-			if (isFsError(error, 'ENOENT')) return []
-			throw error
-		}
-	}
-
-	async function backupsContainLegacySecrets(): Promise<boolean> {
-		for (const entry of await backupEntries()) {
-			try {
-				if (
-					fileContainsLegacySecrets(
-						await readFile(join(userData, entry), 'utf8'),
-					)
-				)
-					return true
-			} catch (error) {
-				if (!isFsError(error, 'ENOENT')) throw error
-			}
-		}
-		return false
-	}
-
-	async function migrateBackups() {
-		for (const entry of await backupEntries()) {
-			const backupPath = join(userData, entry)
-			let content: string
-			try {
-				content = await readFile(backupPath, 'utf8')
-			} catch (error) {
-				if (isFsError(error, 'ENOENT')) continue
-				throw error
-			}
-			if (!fileContainsLegacySecrets(content)) continue
-			let backup: unknown
-			try {
-				backup = JSON.parse(content)
-			} catch (error) {
-				// Narrowed to the one failure JSON.parse can produce: an
-				// unparseable backup is not a valid config object, so it falls
-				// through to the neutralization placeholder below.
-				if (!(error instanceof SyntaxError)) throw error
-				backup = undefined
-			}
-			// Decision (spec §7 — after migration no legacy ciphertext remains):
-			// backups are never silently deleted. A backup is the creator's only
-			// recovery copy of a broken config, so undecryptable legacy ciphertext
-			// (bit rot — the retired key can no longer open it) is blanked in
-			// place and everything else in the file is kept; wiping a secret
-			// that is already cryptographically unrecoverable loses nothing.
-			// Files too corrupted to rewrite safely — unparseable JSON, failing
-			// the config schema, or holding `v2:` ciphertext a wrong data key
-			// cannot open — are neutralized instead: rewritten to a redaction
-			// placeholder rather than deleted, so no legacy ciphertext survives
-			// anywhere in the data directory while the incident still leaves a
-			// visible trace instead of silent data loss.
-			let migrated: string | undefined
-			const normalizedBackup = stripRetiredPresetFields(backup)
-			if (configValidator.check(normalizedBackup)) {
-				try {
-					// Reuse the config migration: legacy values are opened with the
-					// retired key and re-sealed; already-`v2:` values are verified
-					// against the current cipher and kept, so a backup written
-					// mid-migration (crash window) still migrates instead of being
-					// dropped. Legacy ciphertext the retired key cannot open is
-					// redacted rather than fatal.
-					migrated = `${JSON.stringify(migrateKeys(normalizedBackup, cipher, ''), null, 2)}\n`
-				} catch (error) {
-					// A `v2:` secret the data key cannot open neutralizes the backup
-					// (documented below) — anything unexpected propagates.
-					if (!isDecryptError(error)) throw error
-					migrated = undefined
-				}
-			}
-			migrated ??= `${JSON.stringify({
-				redacted:
-					'unrecoverable legacy config backup redacted during secret migration',
-			})}\n`
-			const temporary = `${backupPath}.tmp-${randomUUID()}`
-			try {
-				await writeFile(temporary, migrated, {
-					flag: 'wx',
-					mode: 0o600,
-					flush: true,
-				})
-				await rename(temporary, backupPath)
-			} finally {
-				await rm(temporary, { force: true })
-			}
-		}
 	}
 
 	function requireConfig(result: Config | ConfigError): Config {
@@ -302,24 +140,8 @@ export function createConfigStore(
 		return result
 	}
 
-	async function write(config: Config) {
-		const temporary = `${path}.tmp-${randomUUID()}`
-		await mkdir(userData, { recursive: true })
-		try {
-			const json = JSON.stringify(
-				mapKeys(config, (apiKey) => (apiKey ? cipher.seal(apiKey) : '')),
-				null,
-				2,
-			)
-			await writeFile(temporary, `${json}\n`, {
-				flag: 'wx',
-				mode: 0o600,
-				flush: true,
-			})
-			await rename(temporary, path)
-		} finally {
-			await rm(temporary, { force: true })
-		}
+	function write(config: Config) {
+		return writeConfigFile(userData, path, config, cipher)
 	}
 
 	function serialize<T>(operation: () => Promise<T>): Promise<T> {
@@ -333,28 +155,6 @@ export function createConfigStore(
 			console.error('config store operation failed', error)
 		})
 		return result
-	}
-
-	/**
-	 * Preserves the exact bytes of the broken config next to it before reset
-	 * overwrites the file. Written from the captured buffer rather than
-	 * copied off disk so the backup is the byte-for-byte original even when
-	 * the live file has already been rewritten by the legacy migration.
-	 */
-	async function backUpBrokenConfig(original: Buffer) {
-		for (let timestamp = Date.now(); ; timestamp++) {
-			const backupPath = `${path}.bak-${timestamp}`
-			try {
-				await writeFile(backupPath, original, {
-					flag: 'wx',
-					mode: 0o600,
-					flush: true,
-				})
-				return
-			} catch (error) {
-				if (!isFsError(error, 'EEXIST')) throw error
-			}
-		}
 	}
 
 	return {
@@ -464,7 +264,8 @@ export function createConfigStore(
 					)
 					broken = false
 				}
-				if (broken && original !== undefined) await backUpBrokenConfig(original)
+				if (broken && original !== undefined)
+					await backUpBrokenConfig(path, original)
 				const config = defaultConfig()
 				await write(config)
 				return mask(config, secretStorage)
@@ -472,17 +273,10 @@ export function createConfigStore(
 		},
 		async resolveTextModel(slot: TextSlot) {
 			const config = requireConfig(await read())
-			// 连接完整性（缺模型/密钥/地址/上下文）不在解析期抛出：解析可能
-			// 早于实际使用，一个从不被调用的角色不该阻塞流程（空卷重新综合
-			// 就不构建任何模型）。结构化 invalid_config 在使用点
-			// （buildTextModel）抛出，角色身份随连接对象携带（usageRoles）。
-			// 解析期仍校验的是识图能力——它是按角色声明的解析约束。
-			const resolved = requireVisionForRole(slot, slot, textModel(config, slot))
-			// 裸槽解析是聊天管线的连接（chat/project.ts 的 main/fast）与
-			// 设置页的连接测试；角色名与预检表的 chat-* 行一致，
-			// 错误文案才能指到创作者在预检横幅里看到的同一个名字。
-			usageRoles.set(resolved, { role: `chat-${slot}`, slot })
-			return resolved
+			const { slot: resolvedSlot, resolved } = resolveSlotBinding(config, slot)
+			const checked = requireVisionForRole(slot, resolvedSlot, resolved)
+			usageRoles.set(checked, { role: `chat-${slot}`, slot: resolvedSlot })
+			return checked
 		},
 		async resolveRoleModel(role: ProductionRole) {
 			const config = requireConfig(await read())
@@ -491,14 +285,10 @@ export function createConfigStore(
 			usageRoles.set(checked, { role, slot })
 			return checked
 		},
-		async resolveWriterPreset(presetId?: string) {
+		async resolveWriterDefaults() {
 			const { writer } =
 				requireConfig(await read()).production ?? defaultProduction
-			return (
-				writer.presets.find(({ id }) => id === presetId) ??
-				writer.presets.find(({ id }) => id === writer.defaultPresetId) ??
-				defaultProduction.writer.presets[0]
-			)
+			return writer
 		},
 		async resolveTextConcurrency(): Promise<number> {
 			const { production } = requireConfig(await read())

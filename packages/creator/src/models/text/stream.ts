@@ -12,14 +12,13 @@ import {
 	isRetryableAssistantError,
 	retryDelayMs,
 } from '@earendil-works/pi-ai/utils/retry'
-import { isDeadlineAbortReason, type RunExecution } from '../../agent/policy.js'
+import type { RunExecution } from '../../agent/policy.js'
 import {
 	type ModelAttemptTrace,
 	modelAttemptTrace,
 } from '../../agent/trace-context.js'
 import { createReplayFetch } from '../../replay/index.js'
-import { recordTextUsage } from '../../usage'
-import { SpendBudgetError } from '../../usage/spend'
+import { recordTextUsage, SpendBudgetError } from '../../usage'
 import {
 	classify,
 	descriptions,
@@ -31,6 +30,7 @@ import {
 	type TextModelErrorCode,
 } from './errors.js'
 import { supportsLongCacheRetention } from './model.js'
+import { createStreamBudget } from './stream-budget.js'
 import { sumUsage } from './usage.js'
 import { compactContextImages } from './vision-image.js'
 
@@ -105,65 +105,21 @@ export function createTextStream(
 			policy.retryOwner ?? execution?.retryOwner ?? 'transport'
 		const streamStarted = Date.now()
 		const effectiveSignal = options?.signal ?? execution?.signal
-		const remainingDeadlineMs = (): number | undefined => {
-			const execRemaining = execution?.remainingMs()
-			const localRemaining =
-				policy.deadlineMs !== undefined
-					? Math.max(0, policy.deadlineMs - (Date.now() - streamStarted))
-					: undefined
-			if (execRemaining !== undefined && localRemaining !== undefined)
-				return Math.min(execRemaining, localRemaining)
-			return execRemaining ?? localRemaining
-		}
-		const isDeadlineExceeded = () => {
-			if (execution?.timedOut()) return true
-			if (isDeadlineAbortReason(effectiveSignal?.reason)) return true
-			const rem = remainingDeadlineMs()
-			return rem !== undefined && rem <= 0
-		}
-		const canDebitTransportRetry = () =>
-			execution
-				? execution.canRetry('transport', true) ||
-					(execution.retryOwner === 'scheduler' &&
-						execution.remainingRetries() > 0 &&
-						!execution.timedOut() &&
-						!execution.cancelled())
-				: true
-		const debitTransportRetry = (reason: string, errorCode?: string) => {
-			if (!execution) return true
-			if (execution.retryOwner === 'transport') {
-				return (
-					execution.consumeRetry('transport', {
-						...(errorCode ? { errorCode } : {}),
-						reason,
-					}) !== null
-				)
-			}
-			if (
-				execution.retryOwner === 'scheduler' &&
-				execution.remainingRetries() > 0 &&
-				!execution.timedOut() &&
-				!execution.cancelled()
-			) {
-				execution.absorbRetries(1, 'transport', reason)
-				return true
-			}
-			return false
-		}
-		const headerRetryAllowance = () => {
-			if (retryOwner !== 'transport') return 0
-			if (!execution) return 2
-			if (
-				execution.retryOwner !== 'transport' &&
-				execution.retryOwner !== 'scheduler'
-			) {
-				return 0
-			}
-			return Math.min(2, execution.remainingRetries())
-		}
+		const {
+			remainingDeadlineMs,
+			isDeadlineExceeded,
+			isCallerCancelled,
+			canDebitTransportRetry,
+			debitTransportRetry,
+			headerRetryAllowance,
+		} = createStreamBudget({
+			policy,
+			execution,
+			effectiveSignal,
+			retryOwner,
+			streamStarted,
+		})
 		let headerRetries = 0
-		const isCallerCancelled = () =>
-			Boolean(effectiveSignal?.aborted && !isDeadlineExceeded())
 		const fail = (
 			code: Code,
 			detail?: string,

@@ -4,8 +4,8 @@ import type { ExtractedBook, ImportJoined } from '../../contract/import'
 import { isFsError } from '../../fs-error'
 import { Project, ProjectError } from '../../project'
 import { joinSeriesVolumes } from '../../project/series'
+import type { ImportProjectOptions, ImportWizardView } from '../bootstrap/types'
 import { decodeTxt, parseTxt, TxtEncodingError } from '../txt'
-import type { ImportWizardView, importTxtProject } from './index'
 
 const invalid = (code: ImportErrorCode, message: string) =>
 	new ImportFailureError(code, message)
@@ -64,7 +64,7 @@ export async function readImportTarget(projectDir: string) {
 }
 
 export async function joinImportedVolumes(
-	options: Parameters<typeof importTxtProject>[0],
+	options: ImportProjectOptions,
 	bytes: Uint8Array,
 	format: ImportWizardView['format'],
 	book?: ExtractedBook,

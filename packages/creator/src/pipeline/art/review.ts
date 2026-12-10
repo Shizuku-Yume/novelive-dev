@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { arr, bool, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { type AgentContext, runStructured } from '../../agent/index.js'
 import { loadPrompt } from '../../agent/prompts.js'
-import { prepareLlmImage } from '../../models/text/index.js'
+import { prepareLlmImage } from '../../models'
 
 /**
  * Visual review of one candidate image on the agent kernel (spec §4.6): the

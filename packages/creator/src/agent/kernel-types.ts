@@ -12,8 +12,8 @@ import type {
 	Usage,
 } from '@earendil-works/pi-ai'
 import type { Schema } from '@earendil-works/pi-schema'
-import { type RetryOwner, textResultError } from '../models/text/index.js'
-import { SpendBudgetError } from '../usage/spend.js'
+import { type RetryOwner, textResultError } from '../models'
+import { SpendBudgetError } from '../usage'
 import type { RunPolicy } from './policy.js'
 
 export type PromptRef = { id: string; version: number }

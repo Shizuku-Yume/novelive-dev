@@ -11,7 +11,7 @@ import {
 	union,
 } from '@earendil-works/pi-schema'
 import { entityId, workId } from '@novelive/format/model'
-import { encodings } from '../import/txt/encoding'
+import { encodings } from '../infra/import'
 import { importErrorCodes } from './errors'
 
 // Import failures reach the UI as command output with a machine-readable code;

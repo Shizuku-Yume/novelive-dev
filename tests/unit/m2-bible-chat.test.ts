@@ -48,7 +48,7 @@ test('production chat includes the current editor position in model instructions
 	await config.update({
 		models: { main: { ...model, maxOutputTokens: 128, inheritFast: false } },
 	})
-	let request = ''
+	const requests: string[] = []
 	let finish!: () => void
 	const completed = new Promise<void>((resolve) => {
 		finish = resolve
@@ -62,7 +62,7 @@ test('production chat includes the current editor position in model instructions
 			mode: 'replay',
 			directory: join(directory, 'empty-cassette'),
 			fetch: async (input, init) => {
-				request = await new Request(input, init).text()
+				requests.push(await new Request(input, init).text())
 				return new Response(
 					'data: {"choices":[{"index":0,"delta":{"content":"好"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
 					{ headers: { 'content-type': 'text/event-stream' } },
@@ -92,7 +92,7 @@ test('production chat includes the current editor position in model instructions
 			new AbortController().signal,
 		)
 		await completed
-		const { messages } = JSON.parse(request)
+		const { messages } = JSON.parse(requests[0])
 		expect(messages[0].content).toContain('aabbccdd')
 		expect(messages[0].content).toContain(ref.chapterId)
 		expect(messages[0].content).toContain('p0001')
@@ -996,7 +996,7 @@ test.each([
 		const models = vi
 			.spyOn(runtime.config, 'resolveRoleModel')
 			.mockImplementation(async (role) => {
-				if (role === 'organizer') {
+				if (role === 'archivist') {
 					await release.promise
 					if (expected === 'failed') throw new Error('model unavailable')
 				}
@@ -1019,7 +1019,7 @@ test.each([
 			})
 			if (initial === 'queued') {
 				await runtime.registry.run('production.getQueue', {}, signal)
-				await vi.waitFor(() => expect(models).toHaveBeenCalledWith('organizer'))
+				await vi.waitFor(() => expect(models).toHaveBeenCalledWith('archivist'))
 			}
 			await runtime.registry.run('chat.get', { workId, sessionId }, signal)
 			if (initial === 'queued') expect(results()).toEqual([])

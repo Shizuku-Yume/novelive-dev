@@ -1,4 +1,5 @@
-import { type UsageConnection, withTextSlot } from '../usage/text-slots'
+import { catalogCapabilities } from '../models'
+import { type UsageConnection, withTextSlot } from '../usage'
 import { InvalidConfigError } from './preflight'
 import { validateReplacementRegex } from './replacements'
 import {
@@ -16,27 +17,30 @@ import {
 export const defaultProduction: ProductionSettings = {
 	roleModels: {},
 	writer: {
-		defaultPresetId: 'default',
-		presets: [
-			{
-				id: 'default',
-				name: '默认',
-				style: '叙述简洁，对白贴合角色口吻。',
-				constraints: '',
-				replacements: [],
-			},
-		],
+		style: '叙述简洁，对白贴合角色口吻。',
+		constraints: '',
+		replacements: [],
 	},
 }
 
 export function validWriter({ writer }: ProductionSettings) {
-	const ids = new Set(writer.presets.map(({ id }) => id))
-	if (ids.size !== writer.presets.length || !ids.has(writer.defaultPresetId))
-		return false
-	for (const preset of writer.presets) {
-		for (const rule of preset.replacements) {
-			if (validateReplacementRegex(rule.find, rule.flags) !== null) return false
-		}
+	const { sampling } = writer
+	if (sampling) {
+		if (
+			sampling.temperature !== undefined &&
+			sampling.temperature !== null &&
+			!Number.isFinite(sampling.temperature)
+		)
+			return false
+		if (
+			sampling.topP !== undefined &&
+			sampling.topP !== null &&
+			!Number.isFinite(sampling.topP)
+		)
+			return false
+	}
+	for (const rule of writer.replacements) {
+		if (validateReplacementRegex(rule.find, rule.flags) !== null) return false
 	}
 	return true
 }
@@ -127,7 +131,7 @@ function textModelFromProviderHit(
 			...(hit.model.maxOutputTokens !== undefined
 				? { maxOutputTokens: hit.model.maxOutputTokens }
 				: {}),
-			...(hit.model.vision !== undefined ? { vision: hit.model.vision } : {}),
+			vision: Boolean(hit.model.vision),
 		},
 		slot,
 		{
@@ -183,6 +187,66 @@ export type ResolvedRoleBinding = {
 	source: 'provider' | 'legacy' | 'unassigned'
 }
 
+function providerTextHit(
+	config: Config,
+	slot: TextSlot,
+): { provider: ModelProvider; model: ProviderModel } | undefined {
+	const hit = findProviderModel(config.providers, config.assignments?.[slot])
+	return hit && hit.model.kind === 'text' ? hit : undefined
+}
+
+function isSlotConfigured(config: Config, slot: TextSlot): boolean {
+	if (providerTextHit(config, slot)) return true
+	return Boolean(config.models[slot].model.trim())
+}
+
+export function hasVision(resolved: ResolvedTextModel): boolean {
+	if (resolved.vision !== undefined) return resolved.vision === true
+	return catalogCapabilities(resolved)?.vision === true
+}
+
+function resolveArtSupervisorSlot(config: Config): TextSlot {
+	if (isSlotConfigured(config, 'visual')) return 'visual'
+	if (isSlotConfigured(config, 'main')) {
+		const mainResolved = textModel(config, 'main')
+		if (hasVision(mainResolved)) return 'main'
+	}
+	return 'visual'
+}
+
+function buildSlotBinding(config: Config, slot: TextSlot): ResolvedRoleBinding {
+	const hit = providerTextHit(config, slot)
+	const resolved = textModel(config, slot)
+	if (hit) {
+		return {
+			slot,
+			resolved,
+			provider: { id: hit.provider.id, name: hit.provider.name },
+			modelLabel: hit.model.label?.trim() || undefined,
+			source: 'provider',
+		}
+	}
+	const legacy = config.models[slot]
+	return {
+		slot,
+		resolved,
+		source: legacy.model.trim() ? 'legacy' : 'unassigned',
+	}
+}
+
+export function resolveSlotBinding(
+	config: Config,
+	requestedSlot: TextSlot,
+): ResolvedRoleBinding {
+	const effectiveSlot =
+		!isSlotConfigured(config, requestedSlot) &&
+		(requestedSlot === 'fast' || requestedSlot === 'writing') &&
+		isSlotConfigured(config, 'main')
+			? 'main'
+			: requestedSlot
+	return buildSlotBinding(config, effectiveSlot)
+}
+
 export function resolveRoleBinding(
 	config: Config,
 	role: ProductionRole,
@@ -202,24 +266,22 @@ export function resolveRoleBinding(
 			}
 		}
 	}
-	const slot = isModelRef(binding) ? defaultSlot : (binding ?? defaultSlot)
-	const hit = findProviderModel(config.providers, config.assignments?.[slot])
-	const resolved = textModel(config, slot)
-	if (hit && hit.model.kind === 'text') {
-		return {
-			slot,
-			resolved,
-			provider: { id: hit.provider.id, name: hit.provider.name },
-			modelLabel: hit.model.label?.trim() || undefined,
-			source: 'provider',
+	if (typeof binding === 'string' && binding !== defaultSlot) {
+		return resolveSlotBinding(config, binding)
+	}
+	if (role === 'art_supervisor') {
+		const effectiveSlot = resolveArtSupervisorSlot(config)
+		const bound = buildSlotBinding(config, effectiveSlot)
+		if (
+			effectiveSlot === 'main' &&
+			bound.resolved.vision === undefined &&
+			hasVision(bound.resolved)
+		) {
+			bound.resolved.vision = true
 		}
+		return bound
 	}
-	const legacy = config.models[slot]
-	return {
-		slot,
-		resolved,
-		source: legacy.model.trim() ? 'legacy' : 'unassigned',
-	}
+	return resolveSlotBinding(config, defaultSlot)
 }
 
 // Roles whose duties require image input; resolution validates the
@@ -227,8 +289,7 @@ export function resolveRoleBinding(
 // reports the same violation as data instead of throwing.
 export const visionRoles: Record<string, true> = {
 	visual: true,
-	'reviewer-visual': true,
-	'illustration-screening': true,
+	art_supervisor: true,
 }
 
 export function requireVisionForRole(
@@ -236,7 +297,7 @@ export function requireVisionForRole(
 	slot: TextSlot,
 	resolved: ResolvedTextModel,
 ): ResolvedTextModel {
-	if (visionRoles[role] && resolved.vision !== true)
+	if (visionRoles[role] && !hasVision(resolved))
 		// Structured problem (CFG-5): the UI localizes and names the role with
 		// a settings deep link; no sentence crosses the wire here. The wire
 		// code stays `vision_unsupported` so existing UI mappings keep their
@@ -247,7 +308,6 @@ export function requireVisionForRole(
 		)
 	return resolved
 }
-
 export function imageModel(config: Config): Config['models']['image'] {
 	const hit = findProviderModel(config.providers, config.assignments?.image)
 	if (hit && hit.model.kind === 'image') {

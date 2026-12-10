@@ -9,7 +9,7 @@ import {
 } from '../../pipeline/writing/ledger'
 import type { StepContext } from '../../scheduler/chapter'
 import { existing } from '../../synthesis/patch'
-import { settledChapterImageBudget } from '../../usage/spend'
+import { settledChapterImageBudget } from '../../usage'
 import { encodeProjectDocument } from '../index'
 import {
 	commitProductionCheckpoint,
@@ -67,7 +67,7 @@ export function stageStep(state: WorkerState, ctx: StepContext) {
 				previousBases.set(entry.id, metadata.job.baseAssetId)
 		}
 		const staged = await directChapterArt(script, bible, registry, {
-			main: models.artist,
+			main: models.director,
 			fetch,
 			customMarks: scriptOptions.customMarks,
 			signal: ctx.signal,

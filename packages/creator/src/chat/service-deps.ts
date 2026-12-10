@@ -6,7 +6,7 @@ import {
 	type RunPolicy,
 } from '../agent/index.js'
 import type { ChatJobEvent, CommandOutput } from '../contract'
-import type { TextConnection } from '../models/text'
+import type { TextConnection } from '../models'
 import type { ReplayOptions } from '../replay'
 import type { TaskBudgetLimits } from '../usage'
 import type { ChatMessage, Part, Turn } from './store'

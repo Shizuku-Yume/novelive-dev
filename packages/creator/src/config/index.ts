@@ -1,3 +1,64 @@
 export { type ConfigCipher, createAesGcmCipher } from './cipher'
-export { apiKeyMasked, type MaskedConfig } from './schema'
+export {
+	chatRoleResolutions,
+	connectionProblems,
+	formatInvalidConfigMessage,
+	InvalidConfigError,
+	type InvalidConfigProblem,
+	type PreflightProblem,
+	type PreflightProblemKind,
+	type PreflightResult,
+	type PreflightRole,
+	type PreflightSlot,
+	parseInvalidConfigMessage,
+	preflightProblemKinds,
+	preflightProblemSchema,
+	preflightResultSchema,
+	preflightRoleSchema,
+} from './preflight'
+export { computePreflight } from './preflight-compute'
+export {
+	applyReplacements,
+	type ImportRegexError,
+	type ImportRegexResult,
+	parseImportedRegexRules,
+	validateReplacementRegex,
+} from './replacements'
+export {
+	imageModel,
+	type ResolvedRoleBinding,
+	type ResolvedTextModel,
+	resolveRoleBinding,
+	textModel,
+} from './resolve'
+export {
+	apiKeyMasked,
+	type ConfigError,
+	type ConfigErrorReason,
+	type ConfigUpdate,
+	configErrorReasons,
+	configErrorSchema,
+	configUpdateSchema,
+	type MaskedConfig,
+	type MaskedModelProvider,
+	type ModelAssignments,
+	type ModelProvider,
+	type ModelRef,
+	type ModelSlot,
+	maskedConfigSchema,
+	modelRefSchema,
+	type ProductionRole,
+	type ProductionSettings,
+	type ProviderModel,
+	providerModelSchema,
+	type RoleModelBinding,
+	roleModelBindingSchema,
+	roleModelDefaults,
+	secretStorageSchema,
+	type TextSlot,
+	textCatalogSchema,
+	type WriterReplacement,
+	type WriterSampling,
+	type WriterSettings,
+} from './schema'
 export { type ConfigStore, createConfigStore } from './store'

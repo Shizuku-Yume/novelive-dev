@@ -413,7 +413,6 @@ function useSettingsSaver({
 function SettingsPanels({
 	draft,
 	edit,
-	presets,
 	disabled,
 	hasMainVisual,
 	restoringAccent,
@@ -421,7 +420,6 @@ function SettingsPanels({
 }: {
 	draft: WorkSettings
 	edit: SettingsEdit
-	presets: { id: string; name: string }[]
 	disabled?: boolean
 	hasMainVisual: boolean
 	restoringAccent: boolean
@@ -549,23 +547,6 @@ function SettingsPanels({
 						aria-label={t('改编要求')}
 					/>
 				</div>
-				<SettingRow label={t('写手预设')}>
-					<CompactSelect
-						value={draft.writerPresetId ?? ''}
-						onChange={(value) =>
-							edit((settings) => {
-								if (value) settings.writerPresetId = value
-								else delete settings.writerPresetId
-							})
-						}
-						options={[
-							{ value: '', label: t('默认预设') },
-							...presets.map(({ id, name }) => ({ value: id, label: name })),
-						]}
-						disabled={disabled}
-						aria-label={t('写手预设')}
-					/>
-				</SettingRow>
 				<SettingRow label={t('忠实度检查')}>
 					<Toggle
 						on={draft.fidelityReview}
@@ -940,7 +921,6 @@ export function WorkSettingsDrawer({
 		conflicted: boolean
 		hasPendingEdits: boolean
 	}>({ conflicted: false, hasPendingEdits: false })
-	const [presets, setPresets] = useState<{ id: string; name: string }[]>([])
 	const [reload, setReload] = useState(0)
 
 	useEffect(() => {
@@ -971,20 +951,6 @@ export function WorkSettingsDrawer({
 			request.cancel()
 		}
 	}, [open, workId, chapterId, reload])
-
-	useEffect(() => {
-		if (!open) return
-		let active = true
-		void window.novelive.call('config.get', {}).promise.then((config) => {
-			if (!active || 'configError' in config) return
-			setPresets(
-				config.production.writer.presets.map(({ id, name }) => ({ id, name })),
-			)
-		})
-		return () => {
-			active = false
-		}
-	}, [open])
 
 	const saver = useSettingsSaver({
 		workId,
@@ -1070,7 +1036,6 @@ export function WorkSettingsDrawer({
 					<SettingsPanels
 						draft={saver.draft}
 						edit={saver.edit}
-						presets={presets}
 						disabled={conflict.conflicted}
 						hasMainVisual={Boolean(snapshot.visual?.mainVisual)}
 						restoringAccent={saver.restoringAccent}

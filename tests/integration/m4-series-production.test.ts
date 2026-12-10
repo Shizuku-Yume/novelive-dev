@@ -87,12 +87,17 @@ vi.mock('../../packages/creator/src/project/production-worker', () => ({
 		// The painter/visual connections are the offline fixture's own: the
 		// style finalize's main visual paints for real through the synthetic
 		// image endpoint (seedream wire — JSON in both directions).
-		organizer: connection,
+		archivist: connection,
 		director: connection,
-		main: { ...configuration.models.main, apiKey: 'offline-placeholder' },
-		portrait: { ...configuration.models.main, apiKey: 'offline-placeholder' },
-		fast: { ...configuration.models.fast, apiKey: 'offline-placeholder' },
-		visual: { ...configuration.models.visual, apiKey: 'offline-placeholder' },
+		painter: { ...configuration.models.main, apiKey: 'offline-placeholder' },
+		painterVariant: {
+			...configuration.models.fast,
+			apiKey: 'offline-placeholder',
+		},
+		artSupervisor: {
+			...configuration.models.visual,
+			apiKey: 'offline-placeholder',
+		},
 		image: { ...configuration.models.image, family: 'seedream' as const },
 	}),
 	productionBible: async (project: Project) => {

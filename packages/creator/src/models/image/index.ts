@@ -9,6 +9,7 @@ import { createReplayFetch, type ReplayOptions } from '../../replay'
 import { imageDownloadUpstream } from './download'
 import { imageSize, resolveImageCapabilities } from './size'
 
+export { imageDownloadUpstream } from './download'
 export type { ImageCapabilities, ImageFamily } from './size'
 export {
 	imageCapabilities,

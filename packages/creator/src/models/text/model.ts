@@ -4,14 +4,17 @@ import {
 	getBuiltinModels,
 	getBuiltinProviders,
 } from '@earendil-works/pi-ai/providers/all'
-import type { MaskedConfig } from '../../config/index.js'
-import { connectionProblems, InvalidConfigError } from '../../config/preflight'
+import {
+	connectionProblems,
+	InvalidConfigError,
+	type MaskedConfig,
+} from '../../config/index.js'
 import {
 	inheritUsageIdentity,
 	textUsageSlots,
 	usagePricing,
 	usageRoles,
-} from '../../usage/text-slots'
+} from '../../usage'
 import { zeroCost } from './usage.js'
 
 type Settings = MaskedConfig['models']['fast']
