@@ -1,4 +1,4 @@
-import type { SentenceRef } from '../../../../../player/src/contract/playback'
+import type { SentenceRef } from '@novelive/player/contract'
 import type { PlayerControlsController } from './controller'
 import type { ProgressControlsProps } from './ProgressPanel'
 

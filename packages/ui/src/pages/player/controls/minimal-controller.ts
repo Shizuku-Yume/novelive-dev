@@ -1,10 +1,10 @@
 import type { Beat, CompiledScene } from '@novelive/format/script'
 import type {
+	PlaybackMode,
 	PlayerSettings,
 	SentenceRef,
-} from '../../../../../player/src/contract/playback'
-import type { PlaybackMode } from '../../../../../player/src/contract/progress'
-import type { PlaybackProgress } from '../../../../../player/src/progress'
+} from '@novelive/player/contract'
+import type { PlaybackProgress } from '@novelive/player/progress'
 import type { ControlFrame, PlayerControlsController } from './controller'
 import { textPage } from './text-page'
 

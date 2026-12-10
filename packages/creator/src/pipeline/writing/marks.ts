@@ -1,7 +1,4 @@
-import {
-	builtInMarks,
-	namePattern,
-} from '../../../../format/src/script/grammar'
+import { builtInMarks, namePattern } from '@novelive/format/script'
 
 export type ProposedMark = { name: string; css: string; perChar: boolean }
 

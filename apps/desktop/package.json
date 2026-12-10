@@ -34,6 +34,8 @@
 	},
 	"devDependencies": {
 		"@novelive/creator": "workspace:*",
+		"@novelive/format": "workspace:*",
+		"@novelive/player": "workspace:*",
 		"@novelive/ui": "workspace:*",
 		"@vitejs/plugin-react": "5.1.1",
 		"electron": "45.4.1",

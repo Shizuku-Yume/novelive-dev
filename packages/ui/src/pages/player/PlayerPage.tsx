@@ -6,6 +6,14 @@ import {
 import type { WorkSettings } from '@novelive/format/model'
 import { type CompiledScene, compileScript } from '@novelive/format/script'
 import { mountPlayerStage } from '@novelive/player'
+import type {
+	PlaybackMode,
+	SaveSlot,
+	SentenceRef,
+	StageSnapshot,
+} from '@novelive/player/contract'
+import { PlaybackProgress, slotKey } from '@novelive/player/progress'
+import type { PlayerStage } from '@novelive/player/stage'
 import {
 	ArrowLeft,
 	BookOpen,
@@ -26,16 +34,6 @@ import {
 	useState,
 } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import type {
-	SentenceRef,
-	StageSnapshot,
-} from '../../../../player/src/contract'
-import type {
-	PlaybackMode,
-	SaveSlot,
-} from '../../../../player/src/contract/progress'
-import { PlaybackProgress, slotKey } from '../../../../player/src/progress'
-import type { PlayerStage } from '../../../../player/src/stage'
 import { playerEditorRoute } from '../../routes/player'
 import { workRoute } from '../../routes/production'
 import type { PlayerControlsController } from './controls/controller'

@@ -1,4 +1,12 @@
 import {
+	manualSaveSlots,
+	type PlaybackHistory,
+	type SaveEntry,
+	type SaveSlot,
+	type WorkProgress,
+} from '@novelive/player/contract'
+import { slotKey } from '@novelive/player/progress'
+import {
 	BookmarkPlus,
 	ChevronLeft,
 	ChevronRight,
@@ -9,14 +17,6 @@ import {
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type {
-	PlaybackHistory,
-	SaveEntry,
-	SaveSlot,
-	WorkProgress,
-} from '../../../../../player/src/contract'
-import { manualSaveSlots } from '../../../../../player/src/contract'
-import { slotKey } from '../../../../../player/src/progress'
 import { ConfirmDialog } from '../../../components/Extended'
 import { ErrorNotice } from '../../../components/Feedback'
 import { EmptyState } from '../../../components/Page'

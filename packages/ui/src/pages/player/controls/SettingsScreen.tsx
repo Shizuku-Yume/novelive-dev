@@ -1,4 +1,4 @@
-import type { PlayerSettings } from '../../../../../player/src/contract/playback'
+import type { PlayerSettings } from '@novelive/player/contract'
 import { Slider } from '../../../components/Extended'
 import { Toggle } from '../../../components/Form'
 import { scoped } from '../../../i18n'

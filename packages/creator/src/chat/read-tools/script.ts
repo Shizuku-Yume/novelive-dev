@@ -1,8 +1,10 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import { obj, opt, str } from '@earendil-works/pi-schema'
 import { projectFiles } from '@novelive/format/model'
-import type { CompiledScene } from '../../../../format/src/script/compile'
-import { compileEditorScript } from '../../../../format/src/script/editing'
+import {
+	type CompiledScene,
+	compileEditorScript,
+} from '@novelive/format/script'
 import { evidencePage } from '../evidence-page'
 import { requireChapter } from './lookup'
 import type { ReadToolsOptions } from './options'

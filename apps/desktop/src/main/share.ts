@@ -1,20 +1,17 @@
-import { app, type BrowserWindow, ipcMain, shell } from 'electron'
 import {
 	type ShareProgress,
 	type ShareRequest,
 	type ShareResponse,
 	shareRequest,
-} from '../../../../packages/creator/src/contract'
-import { InstalledPackages } from '../../../../packages/creator/src/share/installed'
+} from '@novelive/creator/contract'
+import { InstalledPackages } from '@novelive/creator/share/installed'
 import {
 	exportProject,
 	importProject,
 	previewExport,
-} from '../../../../packages/creator/src/share/project'
-import {
-	openPackage,
-	PackageCodecError,
-} from '../../../../packages/format/src/package/codec'
+} from '@novelive/creator/share/project'
+import { openPackage, PackageCodecError } from '@novelive/format/package/codec'
+import { app, type BrowserWindow, ipcMain, shell } from 'electron'
 import type { FileProgressStore } from '../save-data'
 import {
 	type PackageWrites,

@@ -1,6 +1,6 @@
 import { productionSnapshotEvent } from '@novelive/creator/contract'
+import type { PlaybackMode } from '@novelive/player/contract'
 import { useEffect } from 'react'
-import type { PlaybackMode } from '../../../../../player/src/contract/progress'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
 import type { ControlChapter } from './PlayerControls'

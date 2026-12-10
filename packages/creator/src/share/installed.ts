@@ -14,11 +14,12 @@ import { pipeline } from 'node:stream/promises'
 import { projectFiles } from '@novelive/format/model'
 import { packageUpdate } from '@novelive/format/package'
 import { openPackage, PackageCodecError } from '@novelive/format/package/codec'
+import { toPlaybackBeats } from '@novelive/format/playback'
 import { compileScript } from '@novelive/format/script'
-import { toPlaybackBeats } from '../../../player/src/contract/playback'
 import { type CacheCopyMemo, contentCopy } from '../cache-copy'
 import { assertRealpathContained, isProjectRelativePath } from '../containment'
 import type { ShareRequest } from '../contract/share'
+import { existing } from '../fs-error'
 import { Project } from '../project'
 import {
 	loadPlayerChapter,
@@ -27,7 +28,6 @@ import {
 } from '../project/player'
 import { resolveWorkMainVisualPath } from '../project/series/main-visual'
 import { optionalFile } from '../project/series/resolve'
-import { existing } from '../synthesis/patch/read'
 import { extractPackageContained } from './extract'
 import { initializeExtractedProject } from './project'
 

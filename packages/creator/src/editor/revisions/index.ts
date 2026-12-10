@@ -4,8 +4,12 @@ import {
 	type ImageJobResult,
 	projectFiles,
 } from '@novelive/format/model'
-import { formatScene, parseScript, type Scene } from '@novelive/format/script'
-import { actionNames } from '../../../../format/src/script/grammar'
+import {
+	actionNames,
+	formatScene,
+	parseScript,
+	type Scene,
+} from '@novelive/format/script'
 import type { AgentEvent } from '../../agent/index.js'
 import { pool } from '../../agent/index.js'
 import { withAgentWorkflow } from '../../agent/trace-context.js'

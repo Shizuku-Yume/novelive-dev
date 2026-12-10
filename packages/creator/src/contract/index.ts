@@ -104,7 +104,13 @@ export * from './editor'
 export * from './errors'
 export * from './events'
 export * from './import'
-export { installedProgressKey } from './player-progress'
+export {
+	type DesktopProgressApi,
+	installedProgressKey,
+	playerProgressRequest,
+	workProgress,
+	workProgressSchema,
+} from './player-progress'
 export * from './production'
 export { type ProjectErrorCode, projectErrorCodes } from './project'
 export * from './queue'

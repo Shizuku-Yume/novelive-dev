@@ -10,12 +10,12 @@ import {
 } from '@earendil-works/pi-schema'
 import { type AssetRegistry, assetId } from '@novelive/format/model'
 import {
+	actionSpec,
 	parseScript,
 	type Scene,
 	type ScriptLine,
 	type StageAction,
 } from '@novelive/format/script'
-import { actionSpec } from '../../../../format/src/script/grammar'
 import type { InputLike } from '../../agent/index.js'
 import type { ArtBible, ManifestItem } from './plan'
 

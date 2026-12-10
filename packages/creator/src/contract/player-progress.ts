@@ -12,14 +12,14 @@ import {
 	str,
 	union,
 } from '@earendil-works/pi-schema'
-import { actionNames } from '../../../format/src/script/grammar'
 import type {
 	LegacySaveGroup,
 	SaveEntry,
 	SaveSlot,
 	StageSnapshot,
 	WorkProgress,
-} from '../../../player/src/contract'
+} from '@novelive/format/playback'
+import { actionNames } from '@novelive/format/script'
 
 const id = str({ minLength: 1, maxLength: 256 })
 const position = obj({ chapterId: id, sceneId: id, sentenceId: id })

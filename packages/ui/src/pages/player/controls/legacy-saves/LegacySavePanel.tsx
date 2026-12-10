@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type {
 	LegacySaveGroup,
 	SaveEntry,
 	SaveSlot,
-} from '../../../../../../player/src/contract'
-import { slotKey } from '../../../../../../player/src/progress'
+} from '@novelive/player/contract'
+import { slotKey } from '@novelive/player/progress'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '../../../../components/Button'
 import { ConfirmDialog } from '../../../../components/Extended'
 import { ErrorNotice } from '../../../../components/Feedback'

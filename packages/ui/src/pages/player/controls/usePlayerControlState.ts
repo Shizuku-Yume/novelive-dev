@@ -1,7 +1,6 @@
+import type { PlayerSettings, SaveSlot } from '@novelive/player/contract'
 import { CircleAlert } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PlayerSettings } from '../../../../../player/src/contract/playback'
-import type { SaveSlot } from '../../../../../player/src/contract/progress'
 import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'

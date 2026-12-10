@@ -3,7 +3,7 @@ import type {
 	PlaybackMode,
 	SentenceRef,
 	WorkProgress,
-} from '../../../../../player/src/contract'
+} from '@novelive/player/contract'
 
 export function restoredChapterMode(
 	progress: WorkProgress,

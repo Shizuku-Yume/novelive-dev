@@ -1,9 +1,9 @@
 import {
+	type PlaybackMode,
 	type PlayerSettings,
 	playerPlaybackDefaults,
 	type SentenceRef,
-} from '../../../../../player/src/contract/playback'
-import type { PlaybackMode } from '../../../../../player/src/contract/progress'
+} from '@novelive/player/contract'
 
 export const defaultPlayerSettings: PlayerSettings = {
 	textMillisecondsPerCharacter:

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { lstat, mkdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { CloseAction, HostState } from '@novelive/creator/contract'
+import { cacheResponse } from '@novelive/creator/host-runtime/cache'
 import {
 	app,
 	BrowserWindow,
@@ -15,7 +16,6 @@ import {
 	shell,
 	utilityProcess,
 } from 'electron'
-import { cacheResponse } from '../../../../packages/creator/src/host-runtime/cache'
 import { updateRepository } from '../../package.json'
 import { installProgressIpc } from '../progress-ipc'
 import { createDesktopProgressStore } from '../save-data'

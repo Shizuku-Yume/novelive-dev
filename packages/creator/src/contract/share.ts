@@ -19,7 +19,7 @@ export type {
 	LegacySaveGroup,
 	ProgressMigrationInput,
 	ProgressMigrationResult,
-} from '../../../player/src/contract'
+} from '@novelive/format/playback'
 
 const path = str({ minLength: 1, pattern: '^[^\\u0000]+$' })
 const title = str({ minLength: 1 })

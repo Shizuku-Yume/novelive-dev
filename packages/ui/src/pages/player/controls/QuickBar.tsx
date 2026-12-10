@@ -1,3 +1,4 @@
+import type { SaveSlot } from '@novelive/player/contract'
 import {
 	BookmarkCheck,
 	BookmarkPlus,
@@ -13,7 +14,6 @@ import {
 	Settings2,
 	Undo2,
 } from 'lucide-react'
-import type { SaveSlot } from '../../../../../player/src/contract/progress'
 import { scoped } from '../../../i18n'
 import type { PlayerControlState } from './usePlayerControlState'
 

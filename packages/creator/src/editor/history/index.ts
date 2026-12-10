@@ -12,7 +12,7 @@ import {
 	editScriptLine,
 	ScriptEditError,
 	type ScriptLinePatch,
-} from '../../../../format/src/script/editing'
+} from '@novelive/format/script'
 import type {
 	ChapterChangedEvent,
 	CommandInput,
