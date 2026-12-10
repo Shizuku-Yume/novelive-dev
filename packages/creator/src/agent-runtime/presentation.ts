@@ -1,0 +1,260 @@
+import type {
+	AgentTool,
+	AgentToolResult,
+	AgentToolUpdateCallback,
+	ToolExecutionMode,
+} from '@earendil-works/pi-agent-core'
+import type { Schema, Static } from '@earendil-works/pi-schema'
+import {
+	classifyRuntimeError,
+	type RuntimeErrorAction,
+	type StructuredRuntimeError,
+} from './errors'
+
+export type UiCardStatus =
+	| 'running'
+	| 'success'
+	| 'warning'
+	| 'error'
+	| 'pending_confirm'
+	| 'approved'
+	| 'rejected'
+	| 'undone'
+
+export type UiCardKind =
+	| 'tool_progress'
+	| 'tool_result'
+	| 'proposal'
+	| 'review'
+	| 'asset_preview'
+	| 'sync_notice'
+	| 'error'
+	| 'compaction'
+
+export interface UiCardField {
+	label: string
+	value: string
+}
+
+export interface UiCardAction {
+	id: string
+	label: string
+	kind: 'primary' | 'secondary' | 'danger'
+	actionType:
+		| 'approve_proposal'
+		| 'reject_proposal'
+		| 'undo_proposal'
+		| 'retry'
+		| 'switch_model'
+		| 'open_settings'
+		| 'navigate_session'
+		| 'desensitize_confirm'
+	payload?: Record<string, string>
+}
+
+export interface UiCard {
+	cardId?: string
+	kind: UiCardKind
+	status: UiCardStatus
+	title: string
+	summary: string
+	fields?: UiCardField[]
+	badges?: string[]
+	assetIds?: string[]
+	actions?: UiCardAction[]
+	error?: StructuredRuntimeError
+}
+
+export interface CrewToolPresentationContext {
+	toolName: string
+	toolCallId: string
+	status: 'running' | 'success' | 'error'
+	durationMs?: number
+}
+
+export interface CrewTool<
+	TParameters extends Schema<unknown> = Schema<unknown>,
+	TDetails = unknown,
+> {
+	readonly name: string
+	readonly label: string
+	readonly description: string
+	readonly parameters: TParameters
+	readonly executionMode?: ToolExecutionMode
+	readonly replay?: 'never' | 'safe'
+	execute(
+		toolCallId: string,
+		params: Static<TParameters>,
+		signal?: AbortSignal,
+		onUpdate?: AgentToolUpdateCallback<TDetails>,
+	): Promise<AgentToolResult<TDetails>>
+	present(
+		args: Static<TParameters>,
+		result: AgentToolResult<TDetails> | undefined,
+		context: CrewToolPresentationContext,
+	): UiCard
+}
+
+export function defineCrewTool<
+	TParameters extends Schema<unknown>,
+	TDetails = unknown,
+>(tool: CrewTool<TParameters, TDetails>): CrewTool<TParameters, TDetails> {
+	return tool
+}
+
+export function toPiAgentTool<
+	TParameters extends Schema<unknown>,
+	TDetails = unknown,
+>(tool: CrewTool<TParameters, TDetails>): AgentTool<TParameters, TDetails> {
+	return {
+		name: tool.name,
+		label: tool.label,
+		description: tool.description,
+		parameters: tool.parameters,
+		executionMode: tool.executionMode,
+		replay: tool.replay,
+		execute: (toolCallId, params, signal, onUpdate) =>
+			tool.execute(
+				toolCallId,
+				params as unknown as Static<TParameters>,
+				signal,
+				onUpdate,
+			),
+	}
+}
+
+const SANITIZED_PLACEHOLDER = '操作已完成，详情已整理。'
+
+function looksLikeRawJson(text: string): boolean {
+	const first = text[0]
+	const last = text[text.length - 1]
+	if (!((first === '{' && last === '}') || (first === '[' && last === ']'))) {
+		return false
+	}
+	try {
+		JSON.parse(text)
+		return true
+	} catch {
+		return false
+	}
+}
+
+const STACK_FRAME_RE = /^\s+at\s+\S+/m
+const ERROR_HEADER_RE = /^(?:\w+)?(?:Error|Exception)\b/
+
+function looksLikeStackTrace(text: string): boolean {
+	if (!STACK_FRAME_RE.test(text)) {
+		return false
+	}
+	const firstLine = text.split('\n', 1)[0] ?? ''
+	return ERROR_HEADER_RE.test(firstLine) || text.includes('\n')
+}
+
+export function sanitizeCardText(text: string): string {
+	const trimmed = text.trim()
+	if (trimmed.length === 0) {
+		return trimmed
+	}
+	if (looksLikeRawJson(trimmed) || looksLikeStackTrace(trimmed)) {
+		return SANITIZED_PLACEHOLDER
+	}
+	return trimmed
+}
+
+const ERROR_ACTION_PRESENTATION: Record<
+	Exclude<RuntimeErrorAction, 'none'>,
+	{ label: string; kind: UiCardAction['kind'] }
+> = {
+	retry: { label: '重试', kind: 'primary' },
+	switch_model: { label: '更换模型', kind: 'secondary' },
+	open_settings: { label: '前往设置', kind: 'secondary' },
+	desensitize_confirm: { label: '确认降敏调整', kind: 'danger' },
+}
+
+function toErrorCardActions(actions: RuntimeErrorAction[]): UiCardAction[] {
+	const result: UiCardAction[] = []
+	for (const action of actions) {
+		if (action === 'none') {
+			continue
+		}
+		const presentation = ERROR_ACTION_PRESENTATION[action]
+		result.push({
+			id: `error_${action}`,
+			label: presentation.label,
+			kind: presentation.kind,
+			actionType: action,
+		})
+	}
+	return result
+}
+
+export function presentRuntimeErrorCard(
+	error: unknown,
+	title?: string,
+): UiCard {
+	const structured = classifyRuntimeError(error)
+	const actions = toErrorCardActions(structured.actions)
+	return {
+		kind: 'error',
+		status: 'error',
+		title: title ?? structured.title,
+		summary: structured.message,
+		fields:
+			structured.suggestion.length > 0
+				? [{ label: '建议', value: structured.suggestion }]
+				: undefined,
+		actions: actions.length > 0 ? actions : undefined,
+		error: structured,
+	}
+}
+
+function extractResultErrorText<TDetails>(
+	result: AgentToolResult<TDetails> | undefined,
+): unknown {
+	if (!result) {
+		return undefined
+	}
+	const texts: string[] = []
+	for (const block of result.content) {
+		if (block.type === 'text') {
+			texts.push(block.text)
+		}
+	}
+	return texts.length > 0 ? texts.join('\n') : undefined
+}
+
+export function presentCrewToolCall<
+	TParameters extends Schema<unknown>,
+	TDetails,
+>(
+	tool: CrewTool<TParameters, TDetails>,
+	args: unknown,
+	result: AgentToolResult<TDetails> | undefined,
+	context: CrewToolPresentationContext,
+): UiCard {
+	let card: UiCard
+	try {
+		card = tool.present(args as Static<TParameters>, result, context)
+	} catch (err) {
+		return presentRuntimeErrorCard(err, `${tool.label}展示异常`)
+	}
+	const isError = context.status === 'error' || result?.isError === true
+	const sanitized: UiCard = {
+		...card,
+		title: sanitizeCardText(card.title),
+		summary: sanitizeCardText(card.summary),
+		fields: card.fields?.map((field) => ({
+			label: field.label,
+			value: sanitizeCardText(field.value),
+		})),
+	}
+	if (isError) {
+		sanitized.status = 'error'
+		if (!sanitized.error) {
+			sanitized.error = classifyRuntimeError(
+				extractResultErrorText(result) ?? new Error(`${tool.label}执行失败`),
+			)
+		}
+	}
+	return sanitized
+}

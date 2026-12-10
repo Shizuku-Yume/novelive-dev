@@ -1,6 +1,8 @@
-import type { TextConnection } from '../../../../packages/creator/src/models/text'
-import type { Dimensions } from '../../../../packages/creator/src/pipeline/art/check'
-import type { RenderImage } from '../../../../packages/creator/src/pipeline/art/production'
+import type {
+	ImageDimensions,
+	RenderImage,
+	TextConnection,
+} from '../../../../packages/creator/src/models'
 import { createReplayFetch } from '../../../../packages/creator/src/replay'
 import { scriptedDescription } from './provider'
 
@@ -39,7 +41,7 @@ export const imageModel = 'offline-style-image'
 export type RenderCall = {
 	prompt: string
 	refs: Buffer[]
-	size: Dimensions
+	size: ImageDimensions
 	transparent: boolean
 }
 

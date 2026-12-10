@@ -1,9 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { obj, str } from '@earendil-works/pi-schema'
 import sharp from 'sharp'
-import { AgentRunError, runStructured } from '../agent/index.js'
-import { loadPrompt } from '../agent/prompts.js'
+import { AgentRuntimeError } from '../agent-runtime'
 import { styleStepNameValues } from '../contract/style-library'
 import { compileImagePrompt, type Drawing } from '../pipeline/art/prompt'
 import type { Registry } from '../registry'
@@ -12,6 +11,7 @@ import {
 	styleReferenceSelectionLimit,
 } from '../style-reference-ranking'
 import { SpendBudgetError } from '../usage'
+import { loadPrompt } from './analysis/prompts'
 import { isAnalysisBusy } from './analysis/runner'
 import {
 	readReferencePngBuffers,
@@ -20,12 +20,7 @@ import {
 	toLosslessWebp,
 	usableOriginals,
 } from './analysis/steps'
-import {
-	prepareVisionImage,
-	totalsToUsage,
-	usageCapture,
-	visionAgentContext,
-} from './analysis/vision'
+import { prepareVisionImage, runVisionStructured } from './analysis/vision'
 import {
 	imageExtension,
 	notFound,
@@ -280,12 +275,6 @@ export function registerTrialCommands(
 					return prepareVisionImage(raw, reference.file)
 				}),
 			)
-			const imageHashes = preparedOriginals.map((img) =>
-				createHash('sha256').update(img.bytes).digest('hex'),
-			)
-
-			const capture = usageCapture()
-			const agentCtx = visionAgentContext(connection, signal, capture.events)
 			const recordUsage = bindUsage(input.styleId)
 			const contextText = [
 				`模式：${input.mode}；素材类型：${input.assetType}`,
@@ -305,59 +294,34 @@ export function registerTrialCommands(
 				.filter(Boolean)
 				.join('\n\n')
 
-			const result = await runStructured(
-				{
-					prompt: composeTrialPromptAsset.ref,
-					role: 'visual',
-					cache: 'long',
-					finishTool: {
-						name: 'submit_trial_prompt',
-						description:
-							'Submit the composed visible-content trial prompt in Chinese. Submit exactly once.',
-					},
-					system: () => [
-						{
-							title: 'role',
-							body: composeTrialPromptAsset.render({
-								mode: input.mode,
-								assetType: input.assetType,
-							}),
-						},
-					],
-					context: () => [
-						{ type: 'text' as const, text: contextText },
-						...preparedOriginals.flatMap((img, index) => [
-							{ type: 'text' as const, text: `原图 ${index + 1}：` },
-							{
-								type: 'image' as const,
-								mimeType: img.mimeType,
-								data: img.bytes.toString('base64'),
-							},
-						]),
-					],
-					task: () =>
-						'Compose the concrete visible-content prompt in Chinese and submit it via submit_trial_prompt.',
-					tools: [],
-					output: composeTrialOutput,
-					verifierVersion: '1',
-					budget: { turns: 2, softAt: 1 },
-					onExhausted: 'escalate',
-					scope: {
-						stage: 'style-library-compose-trial',
-						key: `style-library-compose-trial:${input.styleId}:${input.mode}:${input.assetType}`,
-					},
-				},
-				{
+			const result = await runVisionStructured({
+				connection,
+				signal,
+				systemPrompt: composeTrialPromptAsset.render({
 					mode: input.mode,
 					assetType: input.assetType,
-					prompt: input.prompt ?? '',
-					characterDescription: input.characterDescription ?? '',
-					styleText,
-					imageHashes,
-				},
-				agentCtx,
-			).catch((error) => {
-				if (error instanceof AgentRunError && error.kind === 'cancelled')
+				}),
+				userMessage: [
+					{
+						type: 'text',
+						text: `${contextText}\n\nCompose the concrete visible-content prompt in Chinese and submit it via submit_trial_prompt.`,
+					},
+					...preparedOriginals.flatMap((img, index) => [
+						{ type: 'text' as const, text: `原图 ${index + 1}：` },
+						{
+							type: 'image' as const,
+							mimeType: img.mimeType,
+							data: img.bytes.toString('base64'),
+						},
+					]),
+				],
+				toolName: 'submit_trial_prompt',
+				toolDescription:
+					'Submit the composed visible-content trial prompt in Chinese. Submit exactly once.',
+				outputSchema: composeTrialOutput,
+				recordUsage,
+			}).catch((error) => {
+				if (error instanceof AgentRuntimeError && error.code === 'aborted')
 					throw error
 				for (
 					let current: unknown = error;
@@ -369,16 +333,9 @@ export function registerTrialCommands(
 				throw error
 			})
 
-			if (result.status === 'escalated')
-				throw new Error(`试画提示词模型没有给出结果：${result.reason}`)
 			if (result.status === 'policy_blocked')
 				throw new Error('试画提示词被内容策略拦截')
 
-			recordUsage.text(
-				connection.model,
-				totalsToUsage(capture.totals, agentCtx.model),
-				agentCtx.model,
-			)
 			return { prompt: result.value.prompt.trim() }
 		},
 	)

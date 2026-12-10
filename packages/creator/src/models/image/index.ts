@@ -10,6 +10,13 @@ import { imageDownloadUpstream } from './download'
 import { imageSize, resolveImageCapabilities } from './size'
 
 export { imageDownloadUpstream } from './download'
+export {
+	type ImageDimensions,
+	imageBatchCost,
+	imageRenderer,
+	type ModelOptions,
+	type RenderImage,
+} from './render'
 export type { ImageCapabilities, ImageFamily } from './size'
 export {
 	imageCapabilities,

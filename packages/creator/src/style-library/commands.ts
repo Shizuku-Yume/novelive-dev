@@ -8,12 +8,12 @@ import {
 } from '../contract/style-library'
 import {
 	type ImageConfig,
+	imageRenderer,
 	imageSize,
+	type RenderImage,
 	resolveImageCapabilities,
 	type TextConnection,
 } from '../models'
-import { imageRenderer } from '../pipeline/art/models'
-import type { RenderImage } from '../pipeline/art/production'
 import type { Registry } from '../registry'
 import { usageConnections, usagePricing } from '../usage'
 import {
