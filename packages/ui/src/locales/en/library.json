@@ -113,5 +113,6 @@
 	"批量移除 ({{count}})": "Batch remove ({{count}})",
 	"更新作品": "Update work",
 	"确定卸载 {{list}}？安装内容与作品包文件会移入回收站，存档和已读记录都会保留。": "Uninstall {{list}}? The installed content and package files will be moved to the trash; saves and reading progress are kept.",
-	"退出多选": "Exit multi-select"
+	"退出多选": "Exit multi-select",
+	"、": ", "
 }

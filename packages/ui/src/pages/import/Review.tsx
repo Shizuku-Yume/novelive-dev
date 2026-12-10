@@ -1354,8 +1354,10 @@ export function Review({
 					const sorted = [...checkedChapters].sort((a, b) => a - b)
 					const sample = sorted
 						.slice(0, 5)
-						.map((idx) => `《${layout.chapters[idx]?.title ?? ''}》`)
-						.join('、')
+						.map((idx) =>
+							t('《{{title}}》', { title: layout.chapters[idx]?.title ?? '' }),
+						)
+						.join(t('、'))
 					const listText =
 						sorted.length > 5
 							? t('{{sample}} 等 {{count}} 章', {

@@ -1201,8 +1201,8 @@ export function LibraryPage() {
 		if (removal.kind === 'packages-batch') {
 			const sample = removal.packages
 				.slice(0, 5)
-				.map((item) => `《${item.title}》`)
-				.join('、')
+				.map((item) => t('《{{title}}》', { title: item.title }))
+				.join(t('、'))
 			const listText =
 				removal.packages.length > 5
 					? t('{{sample}} 等 {{count}} 部作品', {
@@ -1224,8 +1224,8 @@ export function LibraryPage() {
 		if (removal.kind === 'works-batch') {
 			const sample = removal.works
 				.slice(0, 5)
-				.map((item) => `《${item.title}》`)
-				.join('、')
+				.map((item) => t('《{{title}}》', { title: item.title }))
+				.join(t('、'))
 			const listText =
 				removal.works.length > 5
 					? t('{{sample}} 等 {{count}} 部作品', {
