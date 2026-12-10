@@ -187,7 +187,7 @@ function StyleRowSkeletons() {
 						<Skeleton
 							width={72}
 							height={72}
-							radius="var(--radius-md)"
+							radius="var(--radius-control)"
 							delay={150}
 						/>
 						<span className={styles.rowBody}>

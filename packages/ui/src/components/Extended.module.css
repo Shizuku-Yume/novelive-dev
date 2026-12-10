@@ -17,8 +17,8 @@
 }
 
 .bannerWarning {
-	background: color-mix(in srgb, var(--color-error-container) 55%, transparent);
-	color: var(--color-on-error-container);
+	background: var(--color-warning-container);
+	color: var(--color-on-warning-container);
 }
 
 .bannerError {

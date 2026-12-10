@@ -529,7 +529,7 @@ div.stepRow:hover {
 	justify-content: center;
 	width: var(--space-5);
 	height: var(--space-5);
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	background: var(--veil-90);
 	backdrop-filter: blur(8px);
 }
@@ -750,7 +750,7 @@ div.stepRow:hover {
 	justify-content: center;
 	width: 30px;
 	height: 30px;
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	color: var(--color-on-surface-variant);
 }
 

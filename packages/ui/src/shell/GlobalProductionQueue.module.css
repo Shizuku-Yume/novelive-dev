@@ -4,7 +4,7 @@
 	gap: var(--space-px-10);
 	width: 100%;
 	padding: var(--space-px-10) var(--space-3);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	color: var(--color-on-surface);
 	text-align: left;
 }
@@ -49,7 +49,7 @@
 	min-width: 18px;
 	height: 18px;
 	padding: 0 var(--space-px-5);
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--color-error-container);
 	color: var(--color-on-error-container);
 	font-size: var(--text-11);

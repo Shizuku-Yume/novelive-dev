@@ -109,7 +109,7 @@
 	gap: var(--space-3);
 	min-width: 0;
 	padding: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	color: inherit;
 	text-align: start;
 }
@@ -256,7 +256,7 @@
 	min-width: 0;
 	padding: var(--space-3);
 	border: 1px solid var(--white-60);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--white-40);
 }
 
@@ -271,7 +271,7 @@
 .result img {
 	width: 100%;
 	aspect-ratio: 16 / 9;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--color-surface-container);
 	object-fit: contain;
 }
@@ -279,7 +279,7 @@
 .errorBadge {
 	display: block;
 	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-error-container);
 	color: var(--color-on-error-container);
 	font-size: var(--text-12);
@@ -527,7 +527,7 @@ span.rowSelect {
 	gap: var(--space-3);
 	min-height: 44px;
 	padding: 0 var(--space-2);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 }
 
 .presetRow :global(.row-actions) {
@@ -599,7 +599,7 @@ span.rowSelect {
 	min-height: 72px;
 	padding: var(--space-px-10);
 	border: 1px solid var(--white-80);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--white-60);
 	box-shadow: var(--shadow-glass);
 	color: var(--color-on-surface);
@@ -652,7 +652,7 @@ span.rowSelect {
 	gap: var(--space-2);
 	padding: var(--space-3);
 	border: 1px solid var(--white-60);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--white-40);
 }
 

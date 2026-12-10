@@ -24,6 +24,11 @@ export {
 	statusMeta,
 } from './Card'
 export { Collapse } from './Collapse'
+export {
+	CrewCard,
+	type CrewCardKind,
+	type CrewCardProps,
+} from './CrewCard'
 export { Dropdown, type DropdownItem } from './Dropdown'
 export {
 	Banner,
@@ -38,6 +43,7 @@ export {
 	Tooltip,
 } from './Extended'
 export { ButtonLink, Details, ErrorNotice, LoadingState } from './Feedback'
+export { FocusChip, type FocusChipProps } from './FocusChip'
 export {
 	CompactSelect,
 	Field,
@@ -61,7 +67,26 @@ export {
 } from './ModelPreflightNotice'
 export { useDelayedVisible, usePresence, useRetained } from './Motion'
 export { EmptyState, Page, PageAction } from './Page'
+export {
+	CREW_ROLE_IDS,
+	CREW_ROLE_META,
+	type CrewRoleId,
+	type CrewRoleMeta,
+	RoleBadge,
+	type RoleBadgeProps,
+	type RoleBadgeSize,
+} from './RoleBadge'
 export { OverlayScrollbar, ScrollArea } from './ScrollArea'
+export {
+	SessionListItem,
+	type SessionListItemProps,
+	type SessionListItemTone,
+} from './SessionListItem'
+export {
+	SideDrawer,
+	type SideDrawerMode,
+	type SideDrawerProps,
+} from './SideDrawer'
 export {
 	findActiveItem,
 	measureIndicatorTarget,
@@ -70,6 +95,12 @@ export {
 	type SlidingIndicatorRect,
 } from './SlidingIndicator'
 export { SourceParagraphPopover } from './SourceParagraphPopover'
+export {
+	StatusTag,
+	type StatusTagProps,
+	type StatusTagSize,
+	type StatusTagTone,
+} from './StatusTag'
 export { type ToastFn, ToastProvider, useToast } from './Toast'
 export {
 	coverImageUrl,

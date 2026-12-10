@@ -179,7 +179,7 @@ export const LocationCard = memo(function LocationCard({
 
 	return (
 		<article
-			className={`${styles.card} ${beforeFirst ? styles.dimmed : ''}`}
+			className={`nl-card ${styles.card} ${beforeFirst ? styles.dimmed : ''}`}
 			id={`bible-entry-${location.id}`}
 			data-focused={focused || undefined}
 		>

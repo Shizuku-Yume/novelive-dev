@@ -181,6 +181,63 @@ button.glass-panel:active:not(:disabled) {
 	box-shadow: var(--shadow-inset);
 }
 
+/* 通用实底卡片、安静轮廓标签、缩略图角标（页面模块 CSS 共用，不再各自重抄） */
+.nl-card {
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-card);
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-glass);
+}
+
+.nl-tag-quiet {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 1px var(--space-1);
+	border: 1px solid var(--hairline-strong);
+	border-radius: var(--radius-tag);
+	color: var(--color-outline);
+	font-size: var(--text-10);
+	font-weight: 500;
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+}
+
+.nl-zoom-btn,
+.nl-icon-btn.nl-zoom-btn {
+	position: absolute;
+	z-index: 2;
+	top: var(--space-2);
+	left: var(--space-2);
+	width: 26px;
+	height: 26px;
+	border: 1px solid var(--divider);
+	border-radius: 50%;
+	background: var(--veil-90);
+	box-shadow: var(--shadow-chip);
+	opacity: 0;
+	transition: opacity var(--dur-fast) var(--ease-out);
+}
+.nl-icon-btn.nl-zoom-btn:hover:not(:disabled) {
+	background: var(--veil-90);
+}
+
+.nl-check-badge {
+	position: absolute;
+	z-index: 2;
+	top: var(--space-px-6);
+	right: var(--space-px-6);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+	pointer-events: none;
+}
+
 /* ---- 按钮、导航、卡片与行交互 ---- */
 .nl-btn {
 	transition:
@@ -267,7 +324,7 @@ button.glass-panel:active:not(:disabled) {
 	position: relative;
 	display: block;
 	padding: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	overflow: hidden;
 	border: 1px solid var(--white-80);
 	box-shadow: var(--shadow-glass);
@@ -300,7 +357,7 @@ button.glass-panel:active:not(:disabled) {
 	right: -6px;
 	width: 18px;
 	height: 18px;
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	background: var(--veil-95);
 	color: var(--color-on-surface-variant);
 	border: 1px solid var(--divider);
@@ -600,7 +657,7 @@ a {
 	height: 1em;
 	vertical-align: -0.15em;
 	margin-left: var(--space-px-2);
-	border-radius: var(--radius-full);
+	border-radius: var(--radius-tag);
 	background: var(--color-primary);
 	animation: caret-blink var(--dur-blink) var(--ease-in-out) infinite;
 }

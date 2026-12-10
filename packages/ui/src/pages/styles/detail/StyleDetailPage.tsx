@@ -53,9 +53,9 @@ function DetailSkeleton() {
 			role="status"
 			aria-label={t('正在读取画风')}
 		>
-			<Skeleton width="72%" height={34} radius="var(--radius-md)" />
-			<Skeleton width="100%" height={180} radius="var(--radius-lg)" />
-			<Skeleton width="100%" height={180} radius="var(--radius-lg)" />
+			<Skeleton width="72%" height={34} radius="var(--radius-control)" />
+			<Skeleton width="100%" height={180} radius="var(--radius-inset)" />
+			<Skeleton width="100%" height={180} radius="var(--radius-inset)" />
 		</div>
 	)
 }

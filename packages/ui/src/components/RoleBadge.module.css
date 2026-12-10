@@ -1,0 +1,79 @@
+/* 制作组角色徽章：单字几何铭牌，使用 --role-* 角色色 Tokens 与同心圆角，无圆点指示 */
+
+.root {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-px-6);
+	flex: none;
+}
+
+.badge {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: none;
+	font-family: var(--font-display);
+	font-weight: 700;
+	line-height: 1;
+	color: var(--role-tone);
+	background: color-mix(in srgb, var(--role-tone) 14%, transparent);
+	box-shadow: inset 0 0 0 1px
+		color-mix(in srgb, var(--role-tone) 26%, transparent);
+	transition:
+		opacity var(--dur-fast) var(--ease-out),
+		filter var(--dur-fast) var(--ease-out);
+}
+
+.badge[data-muted="true"] {
+	filter: saturate(0.35);
+	opacity: 0.78;
+}
+
+.badge[data-active="true"]::after {
+	content: "";
+	position: absolute;
+	inset: -2.5px;
+	border: 1.5px solid color-mix(in srgb, var(--role-tone) 55%, transparent);
+	pointer-events: none;
+}
+
+.sizeSm {
+	width: 22px;
+	height: 22px;
+	font-size: var(--text-11);
+	border-radius: var(--radius-tag);
+}
+
+.sizeSm[data-active="true"]::after {
+	border-radius: calc(var(--radius-tag) + 2px);
+}
+
+.sizeMd {
+	width: 26px;
+	height: 26px;
+	font-size: var(--text-12);
+	border-radius: calc(var(--radius-control) - 2px);
+}
+
+.sizeMd[data-active="true"]::after {
+	border-radius: var(--radius-control);
+}
+
+.sizeLg {
+	width: 36px;
+	height: 36px;
+	font-size: var(--text-14);
+	border-radius: var(--radius-inset);
+}
+
+.sizeLg[data-active="true"]::after {
+	border-radius: calc(var(--radius-inset) + 2px);
+}
+
+.label {
+	font-size: var(--text-12);
+	font-weight: 500;
+	line-height: 1.35;
+	color: var(--color-on-surface);
+	white-space: nowrap;
+}

@@ -38,7 +38,7 @@ function segStyle(
 						? 'color-mix(in srgb, var(--stage-accent) 28%, transparent)'
 						: 'var(--accent-wash)',
 				padding: '0 3px',
-				borderRadius: 'var(--radius-sm)',
+				borderRadius: 'var(--radius-tag)',
 			}
 		default: {
 			if (mark in customMarks) {
@@ -48,7 +48,7 @@ function segStyle(
 							? 'color-mix(in srgb, var(--stage-text) 14%, transparent)'
 							: 'var(--accent-wash)',
 					padding: '0 4px',
-					borderRadius: 'var(--radius-sm)',
+					borderRadius: 'var(--radius-tag)',
 				}
 			}
 			return { textDecoration: 'underline dotted', textUnderlineOffset: 3 }

@@ -9,7 +9,7 @@
 	height: 30px;
 	padding: 0;
 	border: 1px solid transparent;
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	background: transparent;
 	color: var(--color-on-surface-variant);
 	cursor: pointer;
@@ -30,7 +30,7 @@
 	z-index: 150;
 	min-width: 200px;
 	padding: var(--space-px-6);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--veil-95);
 }
 
@@ -48,7 +48,7 @@
 	gap: var(--space-px-10);
 	width: 100%;
 	padding: var(--space-px-9) var(--space-3);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	color: var(--color-on-surface);
 	font-size: var(--text-13);
 	text-align: left;

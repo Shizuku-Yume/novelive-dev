@@ -1,0 +1,158 @@
+import { ChevronRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useId, useState } from 'react'
+import { scoped } from '../i18n'
+import { ProgressBar } from './Card'
+import { Collapse } from './Collapse'
+import styles from './SessionListItem.module.css'
+import { StatusTag, type StatusTagTone } from './StatusTag'
+
+const t = scoped('components')
+
+export type SessionListItemTone = 'default' | 'warning' | 'error'
+
+export interface SessionListItemProps {
+	title: string
+	subtitle?: string
+	statusLabel?: string
+	statusTone?: StatusTagTone
+	status?: ReactNode
+	currentAction?: string
+	progress?: number
+	progressActive?: boolean
+	leading?: ReactNode
+	active?: boolean
+	tone?: SessionListItemTone
+	collapsible?: boolean
+	defaultExpanded?: boolean
+	expanded?: boolean
+	onExpandedChange?: (expanded: boolean) => void
+	details?: ReactNode
+	onClick?: () => void
+	className?: string
+	testId?: string
+}
+
+export function SessionListItem({
+	title,
+	subtitle,
+	statusLabel,
+	statusTone = 'neutral',
+	status,
+	currentAction,
+	progress,
+	progressActive,
+	leading,
+	active = false,
+	tone = 'default',
+	collapsible = false,
+	defaultExpanded = false,
+	expanded,
+	onExpandedChange,
+	details,
+	onClick,
+	className,
+	testId,
+}: SessionListItemProps) {
+	const [internalExpanded, setInternalExpanded] = useState(defaultExpanded)
+	const isExpanded = expanded ?? internalExpanded
+	const detailsId = useId()
+	const hasDetails = collapsible && details !== undefined && details !== null
+
+	const toggleExpanded = () => {
+		const next = !isExpanded
+		if (expanded === undefined) setInternalExpanded(next)
+		onExpandedChange?.(next)
+	}
+
+	const toneClass = {
+		default: styles.toneDefault,
+		warning: styles.toneWarning,
+		error: styles.toneError,
+	}[tone]
+
+	const statusNode =
+		status ??
+		(statusLabel ? (
+			<StatusTag size="sm" tone={statusTone}>
+				{statusLabel}
+			</StatusTag>
+		) : null)
+
+	const mainContent = (
+		<>
+			<div className={styles.head}>
+				{leading && <span className={styles.leading}>{leading}</span>}
+				<span className={styles.title}>{title}</span>
+				{statusNode && <span className={styles.status}>{statusNode}</span>}
+			</div>
+			{currentAction && <div className={styles.action}>{currentAction}</div>}
+			{subtitle && <div className={styles.subtitle}>{subtitle}</div>}
+			{progress !== undefined && (
+				<div className={styles.progress}>
+					<ProgressBar
+						value={progress}
+						height={3}
+						active={progressActive}
+						label={title}
+					/>
+				</div>
+			)}
+		</>
+	)
+
+	return (
+		<div
+			className={[styles.item, toneClass, className].filter(Boolean).join(' ')}
+			data-active={active ? 'true' : 'false'}
+			data-tone={tone}
+			data-interactive={onClick ? 'true' : 'false'}
+			data-testid={testId}
+		>
+			<div className={styles.row}>
+				{onClick ? (
+					<button
+						type="button"
+						className={styles.main}
+						onClick={onClick}
+						aria-current={active ? 'true' : undefined}
+					>
+						{mainContent}
+					</button>
+				) : (
+					<div
+						className={styles.main}
+						aria-current={active ? 'true' : undefined}
+					>
+						{mainContent}
+					</div>
+				)}
+				{hasDetails && (
+					<button
+						type="button"
+						className={styles.toggle}
+						aria-expanded={isExpanded}
+						aria-controls={detailsId}
+						aria-label={isExpanded ? t('收起详情') : t('展开详情')}
+						onClick={toggleExpanded}
+					>
+						<ChevronRight
+							size={14}
+							strokeWidth={1.8}
+							className={styles.chevron}
+							data-open={isExpanded ? 'true' : 'false'}
+							aria-hidden="true"
+						/>
+					</button>
+				)}
+			</div>
+			{hasDetails && (
+				<Collapse open={isExpanded}>
+					<div id={detailsId} className={styles.details}>
+						{details}
+					</div>
+				</Collapse>
+			)}
+		</div>
+	)
+}

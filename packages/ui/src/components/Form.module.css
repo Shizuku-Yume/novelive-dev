@@ -194,8 +194,6 @@
 	background: var(--surface-overlay);
 	box-shadow: var(--shadow-pop);
 	color: var(--color-on-surface);
-	scrollbar-width: thin;
-	scrollbar-color: var(--scrollbar-thumb) transparent;
 	opacity: 0;
 	translate: 0 -4px;
 	transition:

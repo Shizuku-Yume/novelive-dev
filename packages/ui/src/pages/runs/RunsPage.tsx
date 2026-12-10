@@ -38,7 +38,7 @@ function WorkflowDetailSkeleton() {
 		<div aria-busy="true">
 			<div className={styles.detailSplit}>
 				<div className={styles.skeletonMeta}>
-					<Skeleton width={64} height={22} radius="var(--radius-md)" />
+					<Skeleton width={64} height={22} radius="var(--radius-control)" />
 					<Skeleton width={140} height={14} />
 					<Skeleton width={80} height={14} />
 				</div>
@@ -47,7 +47,7 @@ function WorkflowDetailSkeleton() {
 						{[0, 1, 2, 3].map((index) => (
 							<li key={index}>
 								<div className={styles.skeletonStepRow}>
-									<Skeleton width={16} height={16} radius="var(--radius-sm)" />
+									<Skeleton width={16} height={16} radius="var(--radius-tag)" />
 									<Skeleton width={96} height={14} style={{ flex: 1 }} />
 									<Skeleton width={56} height={13} />
 								</div>

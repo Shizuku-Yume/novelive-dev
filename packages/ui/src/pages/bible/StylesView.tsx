@@ -113,7 +113,7 @@ const StyleCard = memo(function StyleCard({
 			: t('风格设定')
 	return (
 		<article
-			className={styles.card}
+			className={`nl-card ${styles.card}`}
 			id={`bible-entry-${style.id}`}
 			data-focused={focused || undefined}
 		>

@@ -15,7 +15,7 @@
 	width: 100%;
 	height: auto;
 	aspect-ratio: 16 / 9;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 }
 
 .nl-save-empty {
@@ -63,7 +63,7 @@
 	padding: var(--space-6);
 	gap: var(--space-3);
 	border: var(--glass-border);
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-card);
 	background: var(--veil-95);
 	box-shadow: var(--shadow-glass);
 	color: var(--color-on-surface);
@@ -96,7 +96,7 @@
 	padding: var(--space-3);
 	gap: var(--space-3);
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: transparent;
 	color: inherit;
 	font: inherit;
@@ -127,7 +127,7 @@
 	color: inherit;
 	font: inherit;
 	border: none;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	padding: var(--space-2);
 }
 
@@ -151,7 +151,7 @@
 	width: min(100%, 460px);
 	padding: var(--space-6);
 	border: var(--glass-border);
-	border-radius: var(--radius-2xl);
+	border-radius: var(--radius-shell);
 	background: var(--veil-95);
 	/* 不用投影：卡片悬在舞台上方，shadow 的模糊外延会渗进舞台画布像素，
 	   破坏章末舞台纯净度的像素级断言。层次由面纱底色和玻璃描边承担。 */
@@ -205,7 +205,7 @@
 	height: 48px;
 	margin: 0 auto var(--space-4);
 	border: var(--glass-border);
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-card);
 	background: var(--white-40);
 	box-shadow: var(--shadow-glass);
 	color: var(--color-on-surface-variant);
@@ -331,7 +331,7 @@
 	min-height: 124px;
 	padding: 28px 44px 46px 48px;
 	border: var(--glass-border);
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-card);
 	background:
 		linear-gradient(
 			172deg,
@@ -383,7 +383,7 @@
 	left: 26px;
 	padding: 7px 22px 6px;
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-primary);
 	color: var(--color-on-primary);
 	font-size: 0.5em;
@@ -431,7 +431,7 @@
 	height: 34px;
 	padding: 0;
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: transparent;
 	color: color-mix(in srgb, white 62%, transparent);
 	cursor: pointer;
@@ -480,7 +480,7 @@
 	bottom: calc(100% + 6px);
 	left: 50%;
 	padding: var(--space-1) var(--space-2);
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: color-mix(in srgb, black 88%, transparent);
 	color: color-mix(in srgb, white 96%, transparent);
 	font-family: var(--font-body);
@@ -543,7 +543,7 @@
 	width: 340px;
 	padding: var(--space-6) var(--space-5) var(--space-5);
 	gap: var(--space-1);
-	border-radius: var(--radius-2xl);
+	border-radius: var(--radius-shell);
 	box-shadow: var(--shadow-pop);
 }
 
@@ -666,7 +666,7 @@
 	min-height: 40px;
 	justify-content: center;
 	padding: 0;
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 }
 
 .nl-controls-screen .nl-save-grid button {
@@ -674,7 +674,7 @@
 	padding: var(--space-2);
 	gap: var(--space-1);
 	border: var(--glass-border);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--white-90);
 	font-size: var(--text-14);
 }
@@ -690,7 +690,7 @@
 }
 
 .nl-save-empty {
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	color: var(--color-outline);
 }
 
@@ -717,7 +717,7 @@
 
 .nl-chapter-chip {
 	padding: var(--space-px-3) var(--space-2);
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--color-tertiary-fixed);
 	color: var(--color-on-secondary-container);
 	font-size: var(--text-11);
@@ -736,7 +736,7 @@ img.nl-chapter-thumb {
 	width: 112px;
 	height: 63px;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	object-fit: cover;
 }
 
@@ -747,7 +747,7 @@ span.nl-chapter-thumb {
 	height: 63px;
 	overflow: hidden;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 }
 
 span.nl-chapter-thumb[data-dim] {
@@ -815,7 +815,7 @@ span.nl-chapter-thumb[data-dim] {
 	right: var(--space-px-6);
 	bottom: var(--space-px-5);
 	padding: var(--space-px-2) var(--space-px-6);
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--white-80);
 	box-shadow: var(--shadow-chip);
 	color: var(--color-on-surface-variant);
@@ -828,7 +828,7 @@ span.nl-chapter-thumb[data-dim] {
 	width: auto;
 	min-height: 36px;
 	border: var(--glass-border);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 }
 
 @keyframes nl-screen-in {
@@ -845,7 +845,7 @@ span.nl-chapter-thumb[data-dim] {
 .nl-controls-screen .nl-controls-panel .nl-settings-card {
 	overflow: hidden;
 	border: var(--glass-border);
-	border-radius: var(--radius-2xl);
+	border-radius: var(--radius-shell);
 	background: var(--panel-70);
 	box-shadow: var(--shadow-glass);
 }
@@ -876,7 +876,7 @@ span.nl-chapter-thumb[data-dim] {
 }
 
 .nl-controls-screen .nl-controls-panel .nl-history-list {
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-card);
 }
 
 .nl-controls-screen .nl-controls-panel .nl-history-row {
@@ -985,7 +985,7 @@ span.nl-chapter-thumb[data-dim] {
 .nl-controls-screen .nl-settings-card .nl-control-row select {
 	padding: var(--space-px-6) var(--space-4);
 	border: var(--glass-border);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--color-surface-container-lowest);
 	font-size: var(--text-13);
 	font-weight: 500;
@@ -996,7 +996,7 @@ span.nl-chapter-thumb[data-dim] {
 	padding: 0;
 	gap: 0;
 	overflow: hidden;
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-card);
 	background: var(--panel-70);
 	box-shadow: var(--shadow-glass);
 	text-align: left;
@@ -1061,7 +1061,7 @@ span.nl-chapter-thumb[data-dim] {
 	min-height: 32px;
 	padding: var(--space-px-6) var(--space-px-10);
 	border: var(--glass-border);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-surface-container-lowest);
 	font-size: var(--text-12);
 	font-weight: 600;
@@ -1096,7 +1096,7 @@ span.nl-chapter-thumb[data-dim] {
 	gap: var(--space-1);
 	padding: var(--space-1);
 	border: 1px solid var(--white-60);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--white-40);
 	box-shadow: var(--shadow-glass);
 }
@@ -1106,7 +1106,7 @@ span.nl-chapter-thumb[data-dim] {
 	min-height: 0;
 	padding: var(--space-px-6) var(--space-px-14);
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: transparent;
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
@@ -1138,7 +1138,7 @@ span.nl-chapter-thumb[data-dim] {
 	padding: var(--space-2);
 	overflow: hidden;
 	border: var(--glass-border);
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-card);
 	background: var(--panel-70);
 	box-shadow: var(--shadow-glass);
 	text-align: left;
@@ -1159,7 +1159,7 @@ span.nl-chapter-thumb[data-dim] {
 	height: auto;
 	aspect-ratio: 16 / 9;
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 }
 
 .nl-controls-screen .nl-controls-panel .nl-quicksave-strip .nl-save-empty {
@@ -1177,7 +1177,7 @@ span.nl-chapter-thumb[data-dim] {
 	align-items: center;
 	gap: var(--space-1);
 	padding: var(--space-px-2) var(--space-px-7);
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--color-primary);
 	color: var(--color-on-primary);
 	font-size: var(--text-11);
@@ -1245,7 +1245,7 @@ span.nl-chapter-thumb[data-dim] {
 	height: 24px;
 	padding: 0;
 	border: var(--glass-border);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--white-90);
 	color: var(--color-on-surface);
 	cursor: pointer;
@@ -1266,7 +1266,7 @@ span.nl-chapter-thumb[data-dim] {
 	width: 100%;
 	padding: var(--space-1) var(--space-2);
 	border: none;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--white-90);
 	color: var(--color-on-surface);
 	font-size: var(--text-12);
