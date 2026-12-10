@@ -1,8 +1,9 @@
-import type { BibleAssetDto } from '@novelive/creator/contract'
-import { Check, MapPin, MessageSquare, Pencil, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
+import { Check, MapPin, MessageSquare, Pencil, Sparkles, X } from 'lucide-react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Field, StatusTag, Textarea, TextInput } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
+import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { DossierAssetSection } from './DossierAssetSection'
 import styles from './DossierDetail.module.css'
@@ -38,6 +39,9 @@ export interface LocationDossierDetailProps {
 	onPreviewImage?: (src: string, title: string) => void
 	onJumpToRole?: (role: DossierJumpRole, assetId: string, label: string) => void
 	onJumpToArchivist?: (entryId: string, label: string) => void
+	onJumpToProducer?: (focus: MessageFocusDto) => void
+	conflictSlot?: ReactNode
+	formatChapterLabel?: (chapterId: string) => string
 }
 
 export function LocationDossierDetail({
@@ -53,12 +57,26 @@ export function LocationDossierDetail({
 	onPreviewImage,
 	onJumpToRole,
 	onJumpToArchivist,
+	onJumpToProducer,
+	conflictSlot,
+	formatChapterLabel,
 }: LocationDossierDetailProps) {
 	const [editing, setEditing] = useState(false)
 	const [saving, setSaving] = useState(false)
 	const [saveError, setSaveError] = useState('')
 	const [nameDraft, setNameDraft] = useState(location.name)
 	const [descDraft, setDescDraft] = useState(location.description)
+
+	const prevIdRef = useRef(location.id)
+	useEffect(() => {
+		if (prevIdRef.current === location.id) return
+		prevIdRef.current = location.id
+		setEditing(false)
+		setSaving(false)
+		setSaveError('')
+		setNameDraft(location.name)
+		setDescDraft(location.description)
+	}, [location])
 
 	const relatedAssets = useMemo(
 		() =>
@@ -104,11 +122,9 @@ export function LocationDossierDetail({
 			})
 			setEditing(false)
 		} catch (cause) {
-			setSaveError(
-				cause instanceof Error
-					? sanitizeDossierText(cause.message, t('保存失败，请重试。'))
-					: t('保存失败，请重试。'),
-			)
+			const localized = localizedMessage(cause)
+			const resolved = localized ?? humanizeError(cause).message
+			setSaveError(sanitizeDossierText(resolved, t('保存失败，请重试。')))
 		} finally {
 			setSaving(false)
 		}
@@ -173,9 +189,28 @@ export function LocationDossierDetail({
 							size="sm"
 							variant="ghost"
 							icon={MessageSquare}
+							data-testid={`bible-jump-archivist-${location.id}`}
 							onClick={() => onJumpToArchivist(location.id, location.name)}
 						>
 							{t('找资料员')}
+						</Button>
+					)}
+					{onJumpToProducer && (
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={Sparkles}
+							data-testid={`bible-jump-producer-${location.id}`}
+							onClick={() =>
+								onJumpToProducer({
+									kind: 'location',
+									id: location.id,
+									label: location.name,
+									...(baseAssets[0] ? { assetId: baseAssets[0].assetId } : {}),
+								})
+							}
+						>
+							{t('找制片统筹')}
 						</Button>
 					)}
 					{onSaveEntry && !editing && (
@@ -190,6 +225,8 @@ export function LocationDossierDetail({
 					)}
 				</div>
 			</header>
+
+			{conflictSlot}
 
 			{editing ? (
 				<div className={styles.editForm}>
@@ -233,7 +270,7 @@ export function LocationDossierDetail({
 								{location.variants.map((variant) => (
 									<div key={variant.id} className={styles.listRow}>
 										<span>
-											{sanitizeDossierText(variant.description, variant.id)}
+											{sanitizeDossierText(variant.description, t('场景变体'))}
 										</span>
 									</div>
 								))}
@@ -245,14 +282,28 @@ export function LocationDossierDetail({
 						<div className={styles.section}>
 							<span className={styles.sectionTitle}>{t('场景变化')}</span>
 							<div className={styles.listBlock}>
-								{location.changes.map((chg) => (
-									<div
-										key={`${chg.chapterId}:${chg.field}:${chg.value}`}
-										className={styles.listRow}
-									>
-										<span>{sanitizeDossierText(chg.value, '')}</span>
-									</div>
-								))}
+								{location.changes.map((chg) => {
+									const chapterLabel =
+										chg.chapterId && formatChapterLabel
+											? sanitizeDossierText(
+													formatChapterLabel(chg.chapterId),
+													'',
+												)
+											: ''
+									return (
+										<div
+											key={`${chg.chapterId}:${chg.field}:${chg.value}`}
+											className={styles.listRow}
+										>
+											<span>{sanitizeDossierText(chg.value, '')}</span>
+											{chapterLabel && (
+												<span className={styles.listRowMeta}>
+													{chapterLabel}
+												</span>
+											)}
+										</div>
+									)
+								})}
 							</div>
 						</div>
 					)}
@@ -275,6 +326,7 @@ export function LocationDossierDetail({
 						onReplaceUpload={onReplaceUpload}
 						onPreviewImage={onPreviewImage}
 						onJumpToRole={onJumpToRole}
+						onJumpToProducer={onJumpToProducer}
 					/>
 				</div>
 			)}
@@ -292,6 +344,7 @@ export function LocationDossierDetail({
 						onReplaceUpload={onReplaceUpload}
 						onPreviewImage={onPreviewImage}
 						onJumpToRole={onJumpToRole}
+						onJumpToProducer={onJumpToProducer}
 					/>
 				</div>
 			)}

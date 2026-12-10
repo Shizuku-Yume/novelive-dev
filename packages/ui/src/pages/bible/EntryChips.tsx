@@ -40,16 +40,21 @@ export function StatusChip({
 export function AskAgentButton({
 	onAskAgent,
 	entryId,
+	label,
+	testId,
 }: {
 	onAskAgent: ((entryId: string) => void) | undefined
 	entryId: string
+	label?: string
+	testId?: string
 }) {
 	if (!onAskAgent) return null
 	return (
 		<IconButton
 			icon={Sparkles}
-			label={t('问 Agent 修改')}
+			label={label ?? t('找资料员改')}
 			size={28}
+			data-testid={testId ?? `bible-jump-archivist-${entryId}`}
 			onClick={() => onAskAgent(entryId)}
 		/>
 	)

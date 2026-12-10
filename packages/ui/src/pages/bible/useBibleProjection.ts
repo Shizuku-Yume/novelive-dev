@@ -1,7 +1,11 @@
 import {
+	type BibleAssetDto,
+	type BibleAssetsListOutput,
+	type CanvasSnapshotDto,
 	type CommandInput,
 	type CommandOutput,
 	commandError,
+	type MessageFocusDto,
 	type Proposal,
 } from '@novelive/creator/contract'
 import { Check } from 'lucide-react'
@@ -19,6 +23,13 @@ import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../../components'
 import type { DropdownItem } from '../../components/Dropdown'
 import { useRegenerate } from '../../components/regenerate/useRegenerate'
+import {
+	assetMatchesEntity,
+	type DossierJumpRole,
+	type DossierScopeLevel,
+	type OutlineRowDraft,
+} from '../../features/shared-dossier'
+import type { AssetLabelInfo } from '../../format/asset'
 import { formatVolumeLabel } from '../../format/chapter'
 import type { HumanizedError } from '../../format/errors'
 import { useCachedQuery } from '../../hooks/useCachedQuery'
@@ -41,8 +52,22 @@ import {
 	parseChapterNumber,
 } from './bibleHelpers'
 import { candidateTitle } from './candidate-title'
-import { type CategoryKey, categories } from './categories'
+import {
+	type BibleEntryCategoryKey,
+	bibleEntryCategories,
+	type CategoryKey,
+	categories,
+	isBibleEntryCategory,
+} from './categories'
 import type { EditableSaveResult } from './EditableText'
+import {
+	assetMatchesStatusFilter,
+	type BibleCollectionKey,
+	type BibleStatusFilter,
+	type JumpToAgentParams,
+	type StaleAssetNotice,
+	useBibleAssetsHub,
+} from './useBibleAssetsHub'
 import { formatConflictValue, labelFor } from './valueFormat'
 
 const t = scoped('bible')
@@ -200,6 +225,55 @@ export interface BibleProjectionData {
 	confirmBatchPending: boolean
 	/** Agent 面板打开中：侧栏断点按覆盖宽度收敛（面板浮在档案上，不改变容器宽度） */
 	agentOpen: boolean
+
+	/* —— Crew v2 资产总台：筛选、维护、画布、跨角色跳转与侧栏制片 —— */
+	assets: readonly BibleAssetDto[]
+	assetInfo: AssetLabelInfo
+	provenanceFor: (
+		collection: BibleCollectionKey,
+		entryId: string,
+	) => DossierScopeLevel | undefined
+	statusFilter: BibleStatusFilter
+	setStatusFilter: (filter: BibleStatusFilter) => void
+	filterCounts: Record<BibleStatusFilter, number>
+	staleNotice: StaleAssetNotice | null
+	dismissStaleNotice: () => void
+	outlineCanvas: CanvasSnapshotDto | null
+	illustrationsCanvas: CanvasSnapshotDto | null
+	canvasConfirmBusy: boolean
+	confirmOutline: (
+		note: string,
+		rows: readonly OutlineRowDraft[],
+	) => Promise<void>
+	confirmIllustrations: (selectedIds: string[], note: string) => Promise<void>
+	replaceUpload: (assetId: string, file: File) => Promise<void>
+	restoreVersion: (assetId: string, versionId: string) => Promise<void>
+	adoptCandidate: (assetId: string, versionId: string) => Promise<void>
+	saveEntry: <K extends BibleCollectionKey>(
+		collection: K,
+		entry: BibleAssetsListOutput['bible'][K][number],
+	) => Promise<void>
+	jumpToAgent: (params: JumpToAgentParams) => Promise<void>
+	jumpToAssetRole: (
+		role: DossierJumpRole,
+		assetId: string,
+		label: string,
+	) => void
+	jumpToEntryArchivist: (
+		entryCategory: CategoryKey,
+		entryId: string,
+		label: string,
+	) => void
+	producerOpen: boolean
+	producerFocus: MessageFocusDto | null
+	openProducerWithFocus: (focus?: MessageFocusDto | null) => void
+	closeProducer: () => void
+	openFullCrewFromProducer: (
+		sessionId?: string,
+		focus?: MessageFocusDto | null,
+	) => void
+	chapterSelectOptions: { value: string; label: string }[]
+	setSourceChaptersCount: (count: number) => void
 }
 
 /* 内部：条目主章节字段（截止过滤与索引副标题共用） */
@@ -413,44 +487,182 @@ export function useBibleProjection({
 		},
 	})
 
-	/* —— 数据加载：SWR 缓存（任务 02 useCachedQuery）——
-	 * 重访立即以陈旧数据渲染、后台重验；冷加载由 loading 区分出骨架屏。 */
+	/* —— 数据加载：SWR 缓存（bible.get 兼容 Crew v2：若 bible.get 失败或为空，
+	 * 自动回退到 bibleAssets.list 的条目投影，保证新工程也可直接查看与编辑）。 —— */
 	const queryKey = workId ? `bible:${workId}:${volumeId}` : null
 	const fetchBible = useCallback(async () => {
 		if (!workId) throw new Error('missing workId')
-		return window.novelive.call('bible.get', { workId, volumeId }).promise
+		const [bibleRes, assetsRes] = await Promise.allSettled([
+			window.novelive.call('bible.get', { workId, volumeId }).promise,
+			window.novelive.call('bibleAssets.list', { workId }).promise,
+		])
+		if (bibleRes.status === 'fulfilled') {
+			return bibleRes.value
+		}
+		if (assetsRes.status === 'fulfilled') {
+			const a = assetsRes.value
+			const allEntries = [
+				...a.bible.character,
+				...a.bible.location,
+				...a.bible.relation,
+				...a.bible.timeline,
+				...a.bible.foreshadowing,
+				...a.bible.style,
+				...a.bible.glossary,
+			]
+			return {
+				revision: '',
+				characters: a.bible.character,
+				locations: a.bible.location,
+				relations: a.bible.relation,
+				timeline: a.bible.timeline,
+				foreshadowing: a.bible.foreshadowing,
+				styles: a.bible.style,
+				glossary: a.bible.glossary,
+				proposalIds: [],
+				proposals: [],
+				conflictCount: 0,
+				unreviewedCount: allEntries.filter((e) => e.status === 'candidate')
+					.length,
+				proposalActions: {},
+				defaultVolumeId: a.volumeId,
+			} as unknown as Bible
+		}
+		throw bibleRes.reason
 	}, [workId, volumeId])
 	const {
-		data: bible,
+		data: rawBible,
 		error: queryError,
 		isLoading,
 		isValidating,
 		mutate,
 	} = useCachedQuery<Bible>(queryKey, fetchBible)
 
-	// 查询错误上屏（bibleError 人性化）；事件错误（素材解引等）共用同一通道
+	const [sourceChaptersCount, setSourceChaptersCount] = useState(0)
+
+	const onAssetUpdated = useCallback(
+		(assetId: string, cachePath: string | null) => {
+			setResolvedAssets((previous) => ({
+				...previous,
+				[assetId]: cachePath,
+			}))
+			setAssetVersions((previous) => ({
+				...previous,
+				[assetId]: (previous[assetId] ?? 0) + 1,
+			}))
+		},
+		[],
+	)
+
+	const mutateRef = useRef(mutate)
+	mutateRef.current = mutate
+	const reload = useCallback(() => {
+		startTransition(() => {
+			void mutateRef.current()
+		})
+	}, [])
+
+	const hub = useBibleAssetsHub({
+		workId,
+		volumeId,
+		category,
+		bible: rawBible,
+		onBibleMutate: reload,
+		onError: setError,
+		onAssetUpdated,
+	})
+
+	// 合并 bible.get（带 occurrences/proposals）与 bibleAssets.list（带最新修改与跨层条目）
+	const bible = useMemo<Bible | undefined>(() => {
+		if (!rawBible && !hub.assetsOutput) return undefined
+		const assetsBible = hub.assetsOutput?.bible
+		if (!rawBible && assetsBible) {
+			const allEntries = [
+				...assetsBible.character,
+				...assetsBible.location,
+				...assetsBible.relation,
+				...assetsBible.timeline,
+				...assetsBible.foreshadowing,
+				...assetsBible.style,
+				...assetsBible.glossary,
+			]
+			return {
+				revision: '',
+				characters: assetsBible.character,
+				locations: assetsBible.location,
+				relations: assetsBible.relation,
+				timeline: assetsBible.timeline,
+				foreshadowing: assetsBible.foreshadowing,
+				styles: assetsBible.style,
+				glossary: assetsBible.glossary,
+				proposalIds: [],
+				proposals: [],
+				conflictCount: 0,
+				unreviewedCount: allEntries.filter((e) => e.status === 'candidate')
+					.length,
+				proposalActions: {},
+				defaultVolumeId: hub.assetsOutput?.volumeId ?? volumeId,
+			} as unknown as Bible
+		}
+		if (!rawBible || !assetsBible) return rawBible
+		const mergeCol = <T extends { id: string }>(
+			fromBible: readonly T[],
+			fromAssets: readonly T[],
+		): T[] => {
+			if (!fromAssets.length) return [...fromBible]
+			const byId = new Map(fromBible.map((item) => [item.id, item]))
+			const merged: T[] = []
+			const seen = new Set<string>()
+			for (const assetEntry of fromAssets) {
+				seen.add(assetEntry.id)
+				const legacy = byId.get(assetEntry.id) as
+					| (T & { occurrences?: unknown })
+					| undefined
+				merged.push(
+					legacy && 'occurrences' in legacy && legacy.occurrences !== undefined
+						? { ...legacy, ...assetEntry, occurrences: legacy.occurrences }
+						: assetEntry,
+				)
+			}
+			for (const legacy of fromBible) {
+				if (!seen.has(legacy.id)) merged.push(legacy)
+			}
+			return merged
+		}
+		return {
+			...rawBible,
+			characters: mergeCol(rawBible.characters, assetsBible.character),
+			locations: mergeCol(rawBible.locations, assetsBible.location),
+			relations: mergeCol(rawBible.relations, assetsBible.relation),
+			timeline: mergeCol(rawBible.timeline, assetsBible.timeline),
+			foreshadowing: mergeCol(
+				rawBible.foreshadowing,
+				assetsBible.foreshadowing,
+			),
+			styles: mergeCol(rawBible.styles, assetsBible.style),
+			glossary: mergeCol(rawBible.glossary, assetsBible.glossary),
+		}
+	}, [rawBible, hub.assetsOutput, volumeId])
 	useEffect(() => {
 		if (queryError) setError(bibleError(queryError))
 	}, [queryError])
 
-	const mutateRef = useRef(mutate)
-	mutateRef.current = mutate
 	useEffect(() => {
 		if (!workId) return
 		// 实时失效（BI-1/BI-2）：写入与准备状态迁移触发后台重验，
 		// startTransition 包装——重验合并进渲染管线，不再硬切 spinner；
 		// 处置/编辑后不再手动二次拉取，bible.changed 事件是唯一事实源。
-		const reload = () => {
+		const triggerReload = () => {
 			startTransition(() => {
 				void mutateRef.current()
 			})
 		}
-		const off = window.novelive.on('creator.ready', reload)
+		const off = window.novelive.on('creator.ready', triggerReload)
 		const offEvent = window.novelive.on('event', (envelope) => {
 			if (envelope.scope !== 'work' || envelope.scopeId !== workId) return
 			const event = envelope.event
 			if (event.type === 'bible.changed') {
-				reload()
+				triggerReload()
 				return
 			}
 			if (event.type === 'production.snapshot') {
@@ -458,7 +670,7 @@ export function useBibleProjection({
 				const running = preparation?.status === 'running'
 				if (preparationRunning.current !== running) {
 					preparationRunning.current = running
-					reload()
+					triggerReload()
 				}
 			}
 		})
@@ -467,12 +679,6 @@ export function useBibleProjection({
 			offEvent()
 		}
 	}, [workId])
-
-	const reload = useCallback(() => {
-		startTransition(() => {
-			void mutateRef.current()
-		})
-	}, [])
 
 	/* —— 乐观候选投影：useOptimistic + 处置意图注册表 ——
 	 * useOptimistic 的语义是纯粹转换期的：转换一结束投影立即回弹到基线，
@@ -846,8 +1052,8 @@ export function useBibleProjection({
 
 	/* —— 章节截止过滤 + 派生集合（全部 memoize）—— */
 	const filteredCache = useMemo(() => {
-		const result = {} as Record<CategoryKey, readonly BibleEntry[]>
-		for (const [key] of categories) {
+		const result = {} as Record<BibleEntryCategoryKey, readonly BibleEntry[]>
+		for (const key of bibleEntryCategories) {
 			if (!bible) {
 				result[key] = []
 				continue
@@ -859,16 +1065,60 @@ export function useBibleProjection({
 		return result
 	}, [bible, chapterCutoff, chapterOrder])
 
+	const entryMatchesStatus = useCallback(
+		(entry: BibleEntry, cat: BibleEntryCategoryKey): boolean => {
+			if (
+				unreviewedOnly &&
+				entry.status !== 'candidate' &&
+				!conflictEntryKeys.has(`${cat}/${entry.id}`)
+			) {
+				return false
+			}
+			const filter = hub.statusFilter
+			if (filter === 'all') return true
+			if (filter === 'conflict') {
+				return conflictEntryKeys.has(`${cat}/${entry.id}`)
+			}
+			const matchesLinkedAsset = (
+				f: Exclude<BibleStatusFilter, 'all' | 'conflict'>,
+			) => {
+				if (cat === 'characters') {
+					return hub.assets.some(
+						(asset) =>
+							assetMatchesEntity(asset, entry.id, [
+								'character',
+								'expression',
+								'variant',
+							]) && assetMatchesStatusFilter(asset, f),
+					)
+				}
+				if (cat === 'locations') {
+					return hub.assets.some(
+						(asset) =>
+							assetMatchesEntity(asset, entry.id, ['location', 'variant']) &&
+							assetMatchesStatusFilter(asset, f),
+					)
+				}
+				if (cat === 'styles') {
+					return hub.assets.some(
+						(asset) =>
+							asset.kind === 'style' && assetMatchesStatusFilter(asset, f),
+					)
+				}
+				return false
+			}
+			if (filter === 'stale' || filter === 'placeholder') {
+				return matchesLinkedAsset(filter)
+			}
+			return entry.status === 'candidate' || matchesLinkedAsset('pending')
+		},
+		[unreviewedOnly, conflictEntryKeys, hub.statusFilter, hub.assets],
+	)
+
 	const entries = useMemo(() => {
+		if (!isBibleEntryCategory(category)) return []
 		const list = filteredCache[category] ?? []
-		// 未核对过滤：只留候选与带冲突条目（冲突需要处理，不属于「已核对」噪音）
-		const visible = unreviewedOnly
-			? list.filter(
-					(entry) =>
-						entry.status === 'candidate' ||
-						conflictEntryKeys.has(`${category}/${entry.id}`),
-				)
-			: list
+		const visible = list.filter((entry) => entryMatchesStatus(entry, category))
 		return visible as
 			| Bible['characters']
 			| Bible['relations']
@@ -877,7 +1127,7 @@ export function useBibleProjection({
 			| Bible['foreshadowing']
 			| Bible['styles']
 			| Bible['glossary']
-	}, [filteredCache, category, unreviewedOnly, conflictEntryKeys])
+	}, [filteredCache, category, entryMatchesStatus])
 	const selected = entries.find((entry) => entry.id === focused) ?? entries[0]
 	const selectedCharacter =
 		category === 'characters' && selected
@@ -886,11 +1136,29 @@ export function useBibleProjection({
 
 	const categoryCounts = useMemo(() => {
 		const counts = {} as Record<CategoryKey, number>
-		for (const [key] of categories)
+		for (const key of bibleEntryCategories) {
 			counts[key] = filteredCache[key]?.length ?? 0
+		}
+		const assetIds = new Set(
+			hub.assets
+				.filter((asset) => asset.kind === 'cg' || asset.kind === 'illustration')
+				.map((asset) => asset.assetId),
+		)
+		for (const item of hub.illustrationsCanvas?.items ?? []) {
+			assetIds.add(item.assetId ?? item.itemId)
+		}
+		counts.cgs = assetIds.size
+		counts.outline = hub.outlineCanvas?.items.length ?? 0
+		counts.sources = sourceChaptersCount || currentWork?.chapters || 0
 		return counts
-	}, [filteredCache])
-
+	}, [
+		filteredCache,
+		hub.assets,
+		hub.illustrationsCanvas,
+		hub.outlineCanvas,
+		sourceChaptersCount,
+		currentWork?.chapters,
+	])
 	/* —— 索引分组：搜索（标题/副标题/别名）+ 截止已应用；
 	 * 冲突在最上，主要角色居中，其余垫底。
 	 * 关系分类特殊：索引列出的是「角色」（头像 + 名字 + N 条关系），
@@ -898,10 +1166,13 @@ export function useBibleProjection({
 	 * 未核对过滤开启时只留候选与带冲突条目。 —— */
 	const indexGroups = useMemo<IndexGroups>(() => {
 		const groups: IndexGroups = { conflicts: [], primary: [], other: [] }
+		if (!isBibleEntryCategory(category)) return groups
 		const query = searchQuery.trim().toLowerCase()
 
 		if (category === 'relations' && bible) {
-			const relations = filteredCache.relations as Bible['relations']
+			const relations = (filteredCache.relations as Bible['relations']).filter(
+				(rel) => entryMatchesStatus(rel, 'relations'),
+			)
 			const countByCharacter = new Map<string, number>()
 			for (const relation of relations) {
 				for (const endpoint of [relation.from, relation.to]) {
@@ -941,7 +1212,6 @@ export function useBibleProjection({
 							: 'confirmed',
 					avatarEntryId: character.id,
 				}
-				if (unreviewedOnly && row.status === 'confirmed') continue
 				if (hasConflict) groups.conflicts.push(row)
 				else if (character.major === true) groups.primary.push(row)
 				else groups.other.push(row)
@@ -950,6 +1220,7 @@ export function useBibleProjection({
 		}
 
 		for (const entry of filteredCache[category] ?? []) {
+			if (!entryMatchesStatus(entry, category)) continue
 			const title = entryDisplayTitle(entry, category)
 			const aliases =
 				'aliases' in entry && Array.isArray(entry.aliases)
@@ -985,7 +1256,6 @@ export function useBibleProjection({
 						? 'candidate'
 						: 'confirmed',
 			}
-			if (unreviewedOnly && row.status === 'confirmed') continue
 			if (hasConflict) groups.conflicts.push(row)
 			else if (
 				category === 'characters' &&
@@ -1002,10 +1272,9 @@ export function useBibleProjection({
 		category,
 		searchQuery,
 		conflictEntryKeys,
-		unreviewedOnly,
+		entryMatchesStatus,
 		chapterOrder,
 	])
-
 	// 懒解引素材：当前选中角色的造型表情 + 地点视图里的地点基准图
 	useEffect(() => {
 		if (!workId || !bible) return
@@ -1077,17 +1346,16 @@ export function useBibleProjection({
 			setAgentPosition(undefined)
 		}
 	}, [setAgentPosition, selectedCharacterId])
-
-	const openAgentPanel = useCallback(() => {
-		outlet?.openAgent?.()
-	}, [outlet])
-
 	const handleAskAgent = useCallback(
 		(entryId: string) => {
-			outlet?.setAgentPosition?.({ kind: 'bible', entryId })
-			openAgentPanel()
+			const list = isBibleEntryCategory(category)
+				? (bible?.[category] as readonly BibleEntry[] | undefined)
+				: undefined
+			const found = list?.find((entry) => entry.id === entryId)
+			const label = found ? entryDisplayTitle(found, category) : t('设定集')
+			hub.jumpToEntryArchivist(category, entryId, label)
 		},
-		[outlet, openAgentPanel],
+		[bible, category, hub],
 	)
 
 	// 设定集重绘统一走共享流程（BI-6/ED-9）：卡片/灯箱的重绘入口是同一个
@@ -1362,7 +1630,9 @@ export function useBibleProjection({
 					workId,
 					volumeId,
 					expectedRevision: bible.revision,
-					...(scope === 'category' ? { category } : {}),
+					...(scope === 'category' && isBibleEntryCategory(category)
+						? { category }
+						: {}),
 				})
 				.promise.then(
 					(result) => {
@@ -1388,28 +1658,119 @@ export function useBibleProjection({
 		[workId, bible, volumeId, category, confirmBatchPending, toast],
 	)
 
+	const effectiveResolvedAssets = useMemo<ResolvedAssetMap>(() => {
+		if (!hub.assets.length) return resolvedAssets
+		const next: Record<string, string | null> = {}
+		for (const asset of hub.assets) {
+			if (asset.cachePath !== undefined) next[asset.assetId] = asset.cachePath
+		}
+		return { ...next, ...resolvedAssets }
+	}, [hub.assets, resolvedAssets])
+
 	// 灯箱数据派生：重绘中标记来自共享流程的运行目标（regenKeys 兼容
 	// 卡片/灯箱的逐资产 spinner 接口，全部由同一个 running 派生）。
 	const runningAssetId = regenFlow.running?.target.assetId
 	const derivedRegenKeys: Record<string, boolean> = runningAssetId
 		? { [runningAssetId]: true }
 		: {}
-	const previewRegen =
-		preview && preview.kind !== 'styleRef' && preview.kind !== 'reference'
-			? Boolean(derivedRegenKeys[preview.assetId])
-			: false
-	const previewVersion =
-		preview && preview.kind !== 'styleRef' && preview.kind !== 'reference'
-			? (assetVersions[preview.assetId] ?? 0)
-			: 0
+	const previewAssetId =
+		preview &&
+		preview.kind !== 'styleRef' &&
+		preview.kind !== 'reference' &&
+		preview.kind !== 'imageUrl'
+			? preview.assetId
+			: undefined
+	const previewRegen = previewAssetId
+		? Boolean(derivedRegenKeys[previewAssetId])
+		: false
+	const previewVersion = previewAssetId
+		? (assetVersions[previewAssetId] ?? 0)
+		: 0
 	const previewUrl = (() => {
 		if (!preview) return undefined
+		if (preview.kind === 'imageUrl') return preview.url
 		if (preview.kind === 'styleRef' || preview.kind === 'reference')
 			return assetResourceUrl(preview.path)
-		const cachePath = resolvedAssets[preview.assetId]
+		const cachePath = effectiveResolvedAssets[preview.assetId]
 		return assetResourceUrl(cachePath, previewVersion)
 	})()
 
+	const conflictCount = useMemo(
+		() =>
+			new Set(conflicts.map((item) => `${item.category}/${item.entryId}`)).size,
+		[conflicts],
+	)
+
+	const filterCounts = useMemo<Record<BibleStatusFilter, number>>(() => {
+		let totalEntries = 0
+		let candidateEntries = 0
+		for (const key of bibleEntryCategories) {
+			const list = filteredCache[key] ?? []
+			totalEntries += list.length
+			for (const entry of list) {
+				if (entry.status === 'candidate') candidateEntries += 1
+			}
+		}
+		const cgAndIllustCount = hub.assets.filter(
+			(asset) => asset.kind === 'cg' || asset.kind === 'illustration',
+		).length
+		const outlineCount = hub.outlineCanvas?.items.length ?? 0
+		const staleCount = hub.assets.filter((asset) =>
+			assetMatchesStatusFilter(asset, 'stale'),
+		).length
+		const placeholderCount = hub.assets.filter((asset) =>
+			assetMatchesStatusFilter(asset, 'placeholder'),
+		).length
+		const pendingAssetsCount = hub.assets.filter((asset) =>
+			assetMatchesStatusFilter(asset, 'pending'),
+		).length
+		const pendingCanvasesCount =
+			(hub.outlineCanvas &&
+			!hub.outlineCanvas.confirmed &&
+			hub.outlineCanvas.items.length > 0
+				? 1
+				: 0) +
+			(hub.illustrationsCanvas &&
+			!hub.illustrationsCanvas.confirmed &&
+			hub.illustrationsCanvas.items.length > 0
+				? 1
+				: 0)
+		return {
+			all: totalEntries + cgAndIllustCount + outlineCount,
+			stale: staleCount,
+			placeholder: placeholderCount,
+			pending: candidateEntries + pendingAssetsCount + pendingCanvasesCount,
+			conflict: conflictCount,
+		}
+	}, [
+		filteredCache,
+		hub.assets,
+		hub.outlineCanvas,
+		hub.illustrationsCanvas,
+		conflictCount,
+	])
+
+	const chapterSelectOptions = useMemo(() => {
+		const options: { value: string; label: string }[] = []
+		if (chapterOrder?.size) {
+			for (const [id, ord] of [...chapterOrder.entries()].sort(
+				(a, b) => a[1] - b[1],
+			)) {
+				options.push({
+					value: id,
+					label: t('第 {{chapter}} 章', { chapter: ord }),
+				})
+			}
+		} else {
+			for (let idx = 1; idx <= totalChapters; idx += 1) {
+				options.push({
+					value: `ch${String(idx).padStart(2, '0')}`,
+					label: t('第 {{chapter}} 章', { chapter: idx }),
+				})
+			}
+		}
+		return options
+	}, [chapterOrder, totalChapters])
 	// 截止章重置（BI-7）：手动调过之后提供回到「跟随总章数」的出口
 	function resetCutoff() {
 		manualCutoff.current = false
@@ -1424,7 +1785,7 @@ export function useBibleProjection({
 		entryId: string,
 		changes: Record<string, string>,
 	): Promise<EditableSaveResult> {
-		if (!workId || !bible) return false
+		if (!workId || !bible || !isBibleEntryCategory(category)) return false
 		try {
 			await window.novelive.call('bible.patch', {
 				workId,
@@ -1456,7 +1817,13 @@ export function useBibleProjection({
 					? `bible/locations/${entryId}.json`
 					: category === 'glossary'
 						? 'bible/glossary.json'
-						: `bible/${category}.json`
+						: category === 'cgs'
+							? 'assets/cg'
+							: category === 'outline'
+								? 'plan/outline.json'
+								: category === 'sources'
+									? 'chapters'
+									: `bible/${category}.json`
 		void window.novelive.host.revealPath?.({ root: projectRoot, path: file })
 	}
 
@@ -1487,7 +1854,7 @@ export function useBibleProjection({
 		entries,
 		selected,
 		selectedCharacter,
-		resolvedAssets,
+		resolvedAssets: effectiveResolvedAssets,
 		assetVersions,
 		regenKeys: derivedRegenKeys,
 		handleAskAgent,
@@ -1497,12 +1864,7 @@ export function useBibleProjection({
 		previewRegen,
 		previewVersion,
 		previewUrl,
-		// 冲突计数跟随乐观投影：处置点击即减（与 conflicts 清单同一份真相），
-		// 按条目计数与后端 conflictCount 口径一致；服务端追平后自然收敛。
-		// 未核对数只读服务端统计（批量确认不经乐观投影）。
-		conflictCount: new Set(
-			conflicts.map((item) => `${item.category}/${item.entryId}`),
-		).size,
+		conflictCount,
 		unreviewedCount: bible?.unreviewedCount ?? 0,
 		categoryCounts,
 		conflictCountFor,
@@ -1528,5 +1890,32 @@ export function useBibleProjection({
 		agentOpen: outlet?.agentOpen ?? false,
 		unreviewedOnly,
 		setUnreviewedOnly,
+		assets: hub.assets,
+		assetInfo: hub.assetInfo,
+		provenanceFor: hub.provenanceFor,
+		statusFilter: hub.statusFilter,
+		setStatusFilter: hub.setStatusFilter,
+		filterCounts,
+		staleNotice: hub.staleNotice,
+		dismissStaleNotice: hub.dismissStaleNotice,
+		outlineCanvas: hub.outlineCanvas,
+		illustrationsCanvas: hub.illustrationsCanvas,
+		canvasConfirmBusy: hub.canvasConfirmBusy,
+		confirmOutline: hub.confirmOutline,
+		confirmIllustrations: hub.confirmIllustrations,
+		replaceUpload: hub.replaceUpload,
+		restoreVersion: hub.restoreVersion,
+		adoptCandidate: hub.adoptCandidate,
+		saveEntry: hub.saveEntry,
+		jumpToAgent: hub.jumpToAgent,
+		jumpToAssetRole: hub.jumpToAssetRole,
+		jumpToEntryArchivist: hub.jumpToEntryArchivist,
+		producerOpen: hub.producerOpen,
+		producerFocus: hub.producerFocus,
+		openProducerWithFocus: hub.openProducerWithFocus,
+		closeProducer: hub.closeProducer,
+		openFullCrewFromProducer: hub.openFullCrewFromProducer,
+		chapterSelectOptions,
+		setSourceChaptersCount,
 	}
 }
