@@ -8,6 +8,7 @@ import {
 	MessageSquareDashed,
 	MessageSquareText,
 	MoreHorizontal,
+	Pencil,
 	Sparkles,
 	Subtitles,
 	Trash2,
@@ -181,7 +182,12 @@ export const SentenceRow = memo(function SentenceRow({
 					</span>
 					{edited && !lineDirty && (
 						<Tooltip text={t('这句改过了')}>
-							<span className="editor-edited-dot" />
+							<Pencil
+								aria-hidden="true"
+								size={11}
+								strokeWidth={1.8}
+								className="editor-edited-mark"
+							/>
 						</Tooltip>
 					)}
 					{lineDirty && <Chip>{t('未保存')}</Chip>}

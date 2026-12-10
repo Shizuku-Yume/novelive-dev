@@ -87,12 +87,12 @@ function CodexSkeleton() {
 	return (
 		<div className={styles.skeletonWrap} data-testid="bible-skeleton">
 			<div className={styles.skeletonIndex}>
-				<Skeleton height={30} radius="var(--radius-md)" delay={150} />
+				<Skeleton height={30} radius="var(--radius-control)" delay={150} />
 				{[0, 1, 2, 3, 4].map((row) => (
 					<Skeleton
 						key={row}
 						height={52}
-						radius="var(--radius-md)"
+						radius="var(--radius-control)"
 						delay={150}
 					/>
 				))}
@@ -101,13 +101,13 @@ function CodexSkeleton() {
 				<Skeleton
 					height={28}
 					width="38%"
-					radius="var(--radius-md)"
+					radius="var(--radius-control)"
 					delay={150}
 				/>
 				<Skeleton height={16} width="72%" delay={150} />
 				<Skeleton height={16} width="64%" delay={150} />
 				<Skeleton height={16} width="80%" delay={150} />
-				<Skeleton height={120} radius="var(--radius-lg)" delay={150} />
+				<Skeleton height={120} radius="var(--radius-inset)" delay={150} />
 			</div>
 		</div>
 	)
@@ -471,7 +471,7 @@ export function BibleProjectionView({
 					<h1 className={styles.headerTitle}>{t('设定集')}</h1>
 				</div>
 				<div className={styles.headerTabs}>
-					<div className={styles.headerTabsScroll}>
+					<div className={`nl-scroll-hidden ${styles.headerTabsScroll}`}>
 						<CategoryTabs
 							category={category}
 							setCategory={(key) => {

@@ -116,10 +116,7 @@ export function CardHeader({
 						{t('已定稿')}
 					</span>
 				) : (
-					<span
-						className={`label-caps label-caps-zh ${styles.statusDraft}`}
-						data-testid="card-status"
-					>
+					<span className="nl-tag-quiet" data-testid="card-status">
 						<PenLine size={13} strokeWidth={1.8} aria-hidden="true" />
 						{t('草稿')}
 					</span>

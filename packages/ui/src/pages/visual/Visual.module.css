@@ -77,7 +77,7 @@
 .countLink {
 	padding: var(--space-px-2) var(--space-1);
 	border: 0;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: transparent;
 	color: var(--color-primary);
 	font: inherit;
@@ -174,7 +174,7 @@
 	min-height: 52px;
 	padding: var(--space-1) var(--space-2);
 	border: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: transparent;
 	color: var(--color-on-surface);
 	font: inherit;

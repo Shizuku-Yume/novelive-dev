@@ -176,7 +176,7 @@
 	justify-content: center;
 	width: 38px;
 	height: 38px;
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	color: var(--color-primary);
 }
 
@@ -241,7 +241,7 @@
 	margin-top: var(--space-5);
 	padding: var(--space-4);
 	border: 1px solid var(--white-60);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--white-40);
 }
 
@@ -264,7 +264,7 @@
 	align-items: center;
 	gap: var(--space-px-6);
 	padding: var(--space-px-5) var(--space-px-10);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--white-70);
 	box-shadow: var(--shadow-glass);
 	color: var(--color-on-surface);
@@ -302,7 +302,7 @@
 .modelWarning {
 	margin-top: var(--space-3);
 	padding: var(--space-3) var(--space-4);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--white-70);
 	box-shadow: var(--shadow-glass);
 }

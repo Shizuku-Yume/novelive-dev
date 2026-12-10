@@ -21,7 +21,7 @@ export function StatusChip({
 }) {
 	if (conflict)
 		return (
-			<span className={`${styles.statusTag} ${styles.statusTagConflict}`}>
+			<span className={`nl-tag-quiet ${styles.statusTagConflict}`}>
 				{t('冲突')}
 			</span>
 		)

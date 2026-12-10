@@ -305,7 +305,7 @@ export function Slider({
 export function Skeleton({
 	width = '100%',
 	height = 14,
-	radius = 'var(--radius-md)',
+	radius = 'var(--radius-control)',
 	delay = 0,
 	className,
 	style,

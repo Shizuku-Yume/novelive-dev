@@ -482,7 +482,7 @@ const WorkCard = memo(function WorkCard({
 			<div className={styles.cardWrap}>
 				<button
 					type="button"
-					className={`${styles.card} ${styles.cardSelectable} ${selected ? styles.cardSelected : ''}`}
+					className={`glass-panel ${styles.card} ${styles.cardSelectable} ${selected ? styles.cardSelected : ''}`}
 					aria-pressed={Boolean(selected)}
 					aria-labelledby={`work-title-${id}`}
 					aria-describedby={`work-progress-${id}`}
@@ -736,7 +736,7 @@ function LibraryCardSkeletons() {
 							className={styles.cover}
 							width={88}
 							height={117}
-							radius="var(--radius-md)"
+							radius="var(--radius-control)"
 						/>
 						<span className={styles.cardBody}>
 							<span className={styles.cardHead}>

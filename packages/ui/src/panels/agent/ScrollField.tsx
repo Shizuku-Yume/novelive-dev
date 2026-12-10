@@ -6,7 +6,11 @@ export function ScrollField(props: ComponentProps<'textarea'>) {
 	const field = useRef<HTMLTextAreaElement>(null)
 	return (
 		<div className={styles.fieldWrap}>
-			<textarea ref={field} className={styles.field} {...props} />
+			<textarea
+				ref={field}
+				className={`nl-scroll-hidden ${styles.field}`}
+				{...props}
+			/>
 			<OverlayScrollbar targetRef={field} />
 		</div>
 	)

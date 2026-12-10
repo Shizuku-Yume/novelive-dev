@@ -471,7 +471,7 @@ function ReferenceThumb({
 						label={t('放大预览 {{label}}', { label })}
 						size={26}
 						iconSize={13}
-						className={local.refZoom}
+						className={`nl-zoom-btn ${local.refZoom}`}
 						onClick={() => onPreview({ path, label })}
 					/>
 				</>
@@ -700,13 +700,13 @@ function StyleSampleGroup({
 									label={t('放大预览 {{label}}', { label })}
 									size={26}
 									iconSize={13}
-									className={local.zoom}
+									className={`nl-zoom-btn ${local.zoom}`}
 									onClick={() =>
 										setPreview({ cachePath: candidate.cachePath, label })
 									}
 								/>
 								{current && (
-									<span className={local.badge} aria-hidden="true">
+									<span className="nl-check-badge" aria-hidden="true">
 										<Check size={13} strokeWidth={1.8} />
 									</span>
 								)}

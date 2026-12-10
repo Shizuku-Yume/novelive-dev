@@ -4,10 +4,6 @@
 	display: grid;
 	gap: var(--space-4);
 	padding: var(--space-5);
-	border: 1px solid var(--glass-border);
-	border-radius: var(--radius-card);
-	background: var(--surface-raised);
-	box-shadow: var(--shadow-glass);
 	container-type: inline-size;
 	overflow-wrap: anywhere;
 }

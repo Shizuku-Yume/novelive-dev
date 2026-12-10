@@ -273,7 +273,7 @@ export function CostumeSection({
 								</span>
 							</label>
 							{current ? (
-								<span className={styles.candidateBadge} aria-hidden="true">
+								<span className="nl-check-badge" aria-hidden="true">
 									<Check size={13} strokeWidth={1.8} />
 								</span>
 							) : (

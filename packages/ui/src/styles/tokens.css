@@ -34,6 +34,18 @@
 
 	--color-success: #3e6b4c;
 	--color-success-container: #e3efe6;
+	--color-warning: #8a6a2a;
+	--color-warning-container: #f5eedf;
+	--color-on-warning-container: #6a501d;
+
+	/* 制作组角色强调色（与原型 v3 一致） */
+	--role-producer: #4d5f86;
+	--role-archivist: #7b6a4c;
+	--role-writer: #3f6c86;
+	--role-reviewer: #8b4f58;
+	--role-director: #56764c;
+	--role-painter: #9a6b35;
+	--role-art-supervisor: #6b5a8c;
 
 	/* 表面透明度阶梯 */
 	--white-90: rgba(255, 255, 255, 0.94);
@@ -123,6 +135,18 @@
 
 	--color-success: #a4c7ad;
 	--color-success-container: #2b3d30;
+	--color-warning: #d9bc82;
+	--color-warning-container: #3a3123;
+	--color-on-warning-container: #e6ce9c;
+
+	/* 制作组角色强调色（与原型 v3 一致） */
+	--role-producer: #9aaad0;
+	--role-archivist: #c9b48c;
+	--role-writer: #8fbbd4;
+	--role-reviewer: #d39aa2;
+	--role-director: #a5c79a;
+	--role-painter: #e0b27c;
+	--role-art-supervisor: #b3a3d6;
 
 	--white-90: rgba(255, 255, 255, 0.1);
 	--white-80: rgba(255, 255, 255, 0.08);

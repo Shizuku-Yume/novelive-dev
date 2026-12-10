@@ -185,7 +185,7 @@
 	bottom: calc(-1 * var(--space-px-3));
 	left: 0;
 	height: var(--space-px-2);
-	border-radius: var(--radius-full);
+	border-radius: var(--radius-tag);
 	background: var(--color-primary);
 	content: "";
 }
@@ -503,7 +503,7 @@
 	justify-content: center;
 	width: 22px;
 	height: 22px;
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	color: var(--color-primary);
 	font-size: var(--text-11);
 	font-weight: 700;

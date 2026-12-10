@@ -55,11 +55,6 @@
 	max-width: 100%;
 	overflow-x: auto;
 	overflow-y: hidden;
-	scrollbar-width: none;
-}
-
-.headerTabsScroll::-webkit-scrollbar {
-	display: none;
 }
 
 .headerControls {
@@ -309,13 +304,6 @@
 }
 .indexTag {
 	flex-shrink: 0;
-	padding: 1px var(--space-1);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-tag);
-	color: var(--color-outline);
-	font-size: var(--text-10);
-	font-weight: 500;
-	letter-spacing: 0.02em;
 }
 
 .indexTagConflict {
@@ -338,19 +326,6 @@
 
 /* 冲突状态标签：警示用唯一的显眼状态；已确认降级为安静对勾，
    未核对是默认底色不再渲染（DESIGN.md 状态降噪） */
-
-.statusTag {
-	display: inline-flex;
-	align-items: center;
-	padding: 1px var(--space-1);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-tag);
-	color: var(--color-outline);
-	font-size: var(--text-10);
-	font-weight: 500;
-	letter-spacing: 0.02em;
-	white-space: nowrap;
-}
 
 .statusTagConflict {
 	border-color: color-mix(
@@ -848,15 +823,6 @@
 		color var(--dur-press) var(--ease-enter);
 }
 
-/* 小圆点：用 error-container 墨色提醒「有待核对」 */
-.filterChip::before {
-	content: "";
-	width: 6px;
-	height: 6px;
-	border-radius: var(--radius-full);
-	background: var(--color-on-error-container);
-}
-
 .filterChip:hover {
 	background: var(--white-60);
 	color: var(--color-on-surface);
@@ -1195,7 +1161,7 @@
 	height: 20px;
 	padding: 0;
 	border: 1px solid var(--white-80);
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	background: var(--panel-75);
 	color: var(--color-on-surface);
 	cursor: pointer;
@@ -1603,7 +1569,7 @@
 	position: absolute;
 	top: 50%;
 	z-index: 4;
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	background: var(--panel-75);
 	box-shadow: var(--shadow-glass);
 	transform: translateY(-50%);

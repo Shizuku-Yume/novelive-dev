@@ -20,7 +20,7 @@
 	align-items: center;
 	gap: var(--space-2);
 	padding: var(--space-px-10) var(--space-4);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--veil-95);
 	box-shadow: var(--shadow-pop);
 	font-size: var(--text-13);
@@ -39,7 +39,7 @@
 .action {
 	padding: var(--space-px-3) var(--space-3);
 	border: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--accent-wash);
 	color: var(--color-on-surface);
 	font: inherit;
@@ -66,7 +66,7 @@
 .actionGhost {
 	padding: var(--space-px-3) var(--space-3);
 	border: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: transparent;
 	color: var(--color-on-surface-variant);
 	font: inherit;

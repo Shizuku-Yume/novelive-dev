@@ -66,7 +66,9 @@ const IndexRowButton = memo(function IndexRowButton({
 				)}
 			</span>
 			{row.status === 'conflict' ? (
-				<span className={`${styles.indexTag} ${styles.indexTagConflict}`}>
+				<span
+					className={`nl-tag-quiet ${styles.indexTag} ${styles.indexTagConflict}`}
+				>
 					{t('冲突')}
 				</span>
 			) : row.status === 'confirmed' ? (

@@ -161,8 +161,8 @@ export function WorkflowListSkeleton() {
 	return (
 		<div className={styles.flow} aria-busy="true">
 			<div className={styles.filterBar}>
-				<Skeleton width={112} height={32} radius="var(--radius-md)" />
-				<Skeleton width={112} height={32} radius="var(--radius-md)" />
+				<Skeleton width={112} height={32} radius="var(--radius-control)" />
+				<Skeleton width={112} height={32} radius="var(--radius-control)" />
 			</div>
 			<section>
 				<h2 className={`label-caps label-caps-zh ${styles.sectionLabel}`}>
@@ -173,12 +173,16 @@ export function WorkflowListSkeleton() {
 						{[0, 1, 2, 3].map((index) => (
 							<li key={index}>
 								<div className={styles.skeletonRow}>
-									<Skeleton width={16} height={16} radius="var(--radius-sm)" />
+									<Skeleton width={16} height={16} radius="var(--radius-tag)" />
 									<span className={styles.skeletonRowLabel}>
 										<Skeleton width="42%" height={14} />
 										<Skeleton width="30%" height={12} />
 									</span>
-									<Skeleton width={56} height={22} radius="var(--radius-md)" />
+									<Skeleton
+										width={56}
+										height={22}
+										radius="var(--radius-control)"
+									/>
 								</div>
 							</li>
 						))}

@@ -22,7 +22,7 @@
 	place-items: center;
 	width: 36px;
 	height: 26px;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	color: var(--color-on-surface-variant);
 	transition:
 		background var(--dur-fast) var(--ease-out),
@@ -67,7 +67,7 @@
 .bar[data-player] .controls {
 	padding: var(--space-px-2);
 	border: 1px solid var(--glass-border);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-inset);
 	background: var(--veil-95);
 	box-shadow: var(--shadow-glass);
 }

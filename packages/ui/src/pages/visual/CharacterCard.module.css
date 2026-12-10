@@ -57,7 +57,7 @@
 	display: block;
 	width: 100%;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-surface-container-high);
 	overflow: hidden;
 	transition:
@@ -98,7 +98,7 @@
 	gap: var(--space-2);
 	padding: var(--space-3);
 	border: 1.5px dashed var(--color-outline);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--surface-sunken);
 	color: var(--color-outline);
 	cursor: pointer;
@@ -145,7 +145,7 @@
 	gap: var(--space-px-2);
 	padding: 2px var(--space-1);
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-tag);
 	background: var(--veil-90);
 	box-shadow: var(--shadow-chip);
 	color: var(--color-on-surface-variant);
@@ -229,7 +229,7 @@
 	width: 100%;
 	height: 108px;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-surface-container-high);
 	object-fit: contain;
 	transition:
@@ -409,7 +409,7 @@
 	width: 100%;
 	height: 180px;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-surface-container-high);
 	object-fit: contain;
 	transition:
@@ -426,22 +426,6 @@
 	font-size: var(--text-12);
 }
 
-.candidateBadge {
-	position: absolute;
-	z-index: 2;
-	top: var(--space-px-6);
-	right: var(--space-px-6);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 20px;
-	height: 20px;
-	border-radius: var(--radius-full);
-	background: var(--color-primary);
-	color: var(--color-on-primary);
-	pointer-events: none;
-}
-
 /* 未选中候选的空圈（视觉门禁 D-03）：与选中对勾徽章同一位置同一
    尺寸的细线圆环——「这是单选、点我选用」的静态可供性不再只靠
    悬停浮起。玻璃 veil 底让圆环在任何候选图上都看得出来。 */
@@ -453,7 +437,7 @@
 	width: 20px;
 	height: 20px;
 	border: 1.5px solid var(--color-outline);
-	border-radius: var(--radius-full);
+	border-radius: 50%;
 	background: var(--veil-90);
 	box-shadow: var(--shadow-chip);
 	pointer-events: none;
@@ -480,7 +464,7 @@
 	justify-content: center;
 	gap: var(--space-px-6);
 	padding: var(--space-px-6);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: linear-gradient(
 		110deg,
 		var(--panel-75) 30%,
@@ -516,7 +500,7 @@
 	width: 48px;
 	height: 48px;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-surface-container-high);
 	overflow: hidden;
 }
@@ -572,7 +556,7 @@
 	width: 100%;
 	height: 88px;
 	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-control);
 	background: var(--color-surface-container-high);
 	object-fit: contain;
 }
