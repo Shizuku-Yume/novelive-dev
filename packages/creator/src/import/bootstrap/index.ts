@@ -12,6 +12,14 @@ export {
 	resumeImportWizard,
 } from './create-project'
 export {
+	type BootstrapCrewProjectInput,
+	type BootstrapCrewProjectResult,
+	type BootstrapModelCheckResult,
+	type BootstrapModelIssue,
+	bootstrapCrewProject,
+	checkBootstrapModelReadiness,
+} from './crew-bootstrap'
+export {
 	applyLayout,
 	readImportParagraphs,
 	readImportWizard,
