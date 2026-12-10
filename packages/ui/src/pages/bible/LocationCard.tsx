@@ -422,7 +422,11 @@ export const LocationRail = memo(function LocationRail({
 	if (!references.length && !occurrences) return null
 	return (
 		<aside
-			className={`${styles.rail} ${variant === 'strip' ? styles.railStrip : ''}`}
+			className={
+				variant === 'strip'
+					? `nl-scroll-hidden ${styles.rail} ${styles.railStrip}`
+					: styles.rail
+			}
 			data-variant={variant}
 			aria-label={t('情境侧栏')}
 		>

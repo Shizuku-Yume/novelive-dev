@@ -1186,6 +1186,35 @@ export const crewCommands = {
 			version: assetVersionSchema,
 		}),
 	},
+	'bibleAssets.sourcePage': {
+		input: obj({
+			workId,
+			chapterId: opt(entityId),
+			query: opt(str()),
+			cursor: opt(str()),
+			limit: opt(int({ minimum: 1, maximum: 50 })),
+		}),
+		output: obj({
+			workId,
+			chapters: arr(
+				obj({
+					chapterId: entityId,
+					title: str(),
+					seq: int({ minimum: 1 }),
+				}),
+			),
+			items: arr(
+				obj({
+					chapterId: entityId,
+					chapterTitle: str(),
+					paragraphId: nonEmptyId,
+					text: str(),
+					snippet: str(),
+				}),
+			),
+			nextCursor: nullable(str()),
+		}),
+	},
 	'bibleAssets.updateEntry': {
 		input: obj({
 			workId,

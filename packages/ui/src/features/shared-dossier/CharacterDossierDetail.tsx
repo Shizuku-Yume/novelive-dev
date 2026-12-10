@@ -1,8 +1,9 @@
-import type { BibleAssetDto } from '@novelive/creator/contract'
-import { Check, MessageSquare, Pencil, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
+import { Check, MessageSquare, Pencil, Sparkles, X } from 'lucide-react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Field, StatusTag, Textarea, TextInput } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
+import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { DossierAssetSection } from './DossierAssetSection'
 import styles from './DossierDetail.module.css'
@@ -38,6 +39,9 @@ export interface CharacterDossierDetailProps {
 	onPreviewImage?: (src: string, title: string) => void
 	onJumpToRole?: (role: DossierJumpRole, assetId: string, label: string) => void
 	onJumpToArchivist?: (entryId: string, label: string) => void
+	onJumpToProducer?: (focus: MessageFocusDto) => void
+	conflictSlot?: ReactNode
+	formatChapterLabel?: (chapterId: string) => string
 }
 
 export function CharacterDossierDetail({
@@ -53,6 +57,9 @@ export function CharacterDossierDetail({
 	onPreviewImage,
 	onJumpToRole,
 	onJumpToArchivist,
+	onJumpToProducer,
+	conflictSlot,
+	formatChapterLabel,
 }: CharacterDossierDetailProps) {
 	const [editing, setEditing] = useState(false)
 	const [saving, setSaving] = useState(false)
@@ -82,6 +89,25 @@ export function CharacterDossierDetail({
 	const [clothingDraft, setClothingDraft] = useState(
 		character.appearance?.keyColors?.clothing ?? '',
 	)
+
+	const prevIdRef = useRef(character.id)
+	useEffect(() => {
+		if (prevIdRef.current === character.id) return
+		prevIdRef.current = character.id
+		setEditing(false)
+		setSaving(false)
+		setSaveError('')
+		setNameDraft(character.name)
+		setAliasesDraft(character.aliases.join(t('、')))
+		setIdentityDraft(character.identity ?? '')
+		setPersonalityDraft(character.personality ?? '')
+		setSpeechDraft(character.speech ?? '')
+		setAppearanceDraft(character.appearance?.description ?? '')
+		setAnchorsDraft((character.appearance?.anchorFeatures ?? []).join(t('、')))
+		setHairDraft(character.appearance?.keyColors?.hair ?? '')
+		setEyesDraft(character.appearance?.keyColors?.eyes ?? '')
+		setClothingDraft(character.appearance?.keyColors?.clothing ?? '')
+	}, [character])
 
 	const relatedAssets = useMemo(
 		() =>
@@ -133,14 +159,18 @@ export function CharacterDossierDetail({
 
 	const handleSave = async () => {
 		if (!onSaveEntry || !nameDraft.trim()) return
+		const nextAnchors = anchorsDraft
+			.split(/[、,，]/)
+			.map((s) => s.trim())
+			.filter(Boolean)
+		if (nextAnchors.length === 1) {
+			setSaveError(t('视觉锚点请填写 2 至 3 项，或留空。'))
+			return
+		}
 		setSaving(true)
 		setSaveError('')
 		try {
 			const nextAliases = aliasesDraft
-				.split(/[、,，]/)
-				.map((s) => s.trim())
-				.filter(Boolean)
-			const nextAnchors = anchorsDraft
 				.split(/[、,，]/)
 				.map((s) => s.trim())
 				.filter(Boolean)
@@ -198,11 +228,9 @@ export function CharacterDossierDetail({
 			await onSaveEntry(updated)
 			setEditing(false)
 		} catch (cause) {
-			setSaveError(
-				cause instanceof Error
-					? sanitizeDossierText(cause.message, t('保存失败，请重试。'))
-					: t('保存失败，请重试。'),
-			)
+			const localized = localizedMessage(cause)
+			const resolved = localized ?? humanizeError(cause).message
+			setSaveError(sanitizeDossierText(resolved, t('保存失败，请重试。')))
 		} finally {
 			setSaving(false)
 		}
@@ -294,9 +322,28 @@ export function CharacterDossierDetail({
 							size="sm"
 							variant="ghost"
 							icon={MessageSquare}
+							data-testid={`bible-jump-archivist-${character.id}`}
 							onClick={() => onJumpToArchivist(character.id, character.name)}
 						>
 							{t('找资料员')}
+						</Button>
+					)}
+					{onJumpToProducer && (
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={Sparkles}
+							data-testid={`bible-jump-producer-${character.id}`}
+							onClick={() =>
+								onJumpToProducer({
+									kind: 'character',
+									id: character.id,
+									label: character.name,
+									...(baseAssets[0] ? { assetId: baseAssets[0].assetId } : {}),
+								})
+							}
+						>
+							{t('找制片统筹')}
 						</Button>
 					)}
 					{onSaveEntry && !editing && (
@@ -311,6 +358,8 @@ export function CharacterDossierDetail({
 					)}
 				</div>
 			</header>
+
+			{conflictSlot}
 
 			{editing ? (
 				<div className={styles.editForm}>
@@ -455,17 +504,88 @@ export function CharacterDossierDetail({
 						</div>
 					)}
 
+					{(() => {
+						const visualRefs = (
+							character.appearance as
+								| {
+										visualRefs?: Array<{
+											path?: string
+											description?: string
+											label?: string
+										}>
+								  }
+								| undefined
+						)?.visualRefs
+						const refs =
+							visualRefs && visualRefs.length > 0
+								? visualRefs
+								: character.references
+						if (!refs || refs.length === 0) return null
+						return (
+							<div className={styles.section}>
+								<span className={styles.sectionTitle}>{t('视觉参考')}</span>
+								<div className={styles.refGrid}>
+									{refs.map((ref, idx) => {
+										const url = ref.path ? toAssetImageUrl(ref.path) : undefined
+										const desc = sanitizeDossierText(
+											'label' in ref && ref.label ? ref.label : ref.description,
+											t('参考图'),
+										)
+										return (
+											<div
+												key={ref.path ?? `${desc}-${idx}`}
+												className={styles.refCard}
+											>
+												{url && (
+													<button
+														type="button"
+														className={styles.refThumbBtn}
+														onClick={() => onPreviewImage?.(url, desc)}
+													>
+														<img
+															src={url}
+															alt={desc}
+															className={styles.refImg}
+														/>
+													</button>
+												)}
+												<span className={styles.refDesc}>{desc}</span>
+											</div>
+										)
+									})}
+								</div>
+							</div>
+						)
+					})()}
+
 					{character.costumes && character.costumes.length > 0 && (
 						<div className={styles.section}>
 							<span className={styles.sectionTitle}>{t('造型记录')}</span>
 							<div className={styles.listBlock}>
-								{character.costumes.map((costume) => (
-									<div key={costume.id} className={styles.listRow}>
-										<span>
-											{sanitizeDossierText(costume.description, costume.id)}
-										</span>
-									</div>
-								))}
+								{character.costumes.map((costume) => {
+									const chapterLabel =
+										costume.fromChapter && formatChapterLabel
+											? sanitizeDossierText(
+													formatChapterLabel(costume.fromChapter),
+													'',
+												)
+											: ''
+									return (
+										<div key={costume.id} className={styles.listRow}>
+											<span>
+												{sanitizeDossierText(
+													costume.description,
+													t('造型设定'),
+												)}
+											</span>
+											{chapterLabel && (
+												<span className={styles.listRowMeta}>
+													{t('自 {{chapter}} 起', { chapter: chapterLabel })}
+												</span>
+											)}
+										</div>
+									)
+								})}
 							</div>
 						</div>
 					)}
@@ -491,14 +611,28 @@ export function CharacterDossierDetail({
 						<div className={styles.section}>
 							<span className={styles.sectionTitle}>{t('人物变化')}</span>
 							<div className={styles.listBlock}>
-								{character.changes.map((chg) => (
-									<div
-										key={`${chg.chapterId}:${chg.field}:${chg.value}`}
-										className={styles.listRow}
-									>
-										<span>{sanitizeDossierText(chg.value, '')}</span>
-									</div>
-								))}
+								{character.changes.map((chg) => {
+									const chapterLabel =
+										chg.chapterId && formatChapterLabel
+											? sanitizeDossierText(
+													formatChapterLabel(chg.chapterId),
+													'',
+												)
+											: ''
+									return (
+										<div
+											key={`${chg.chapterId}:${chg.field}:${chg.value}`}
+											className={styles.listRow}
+										>
+											<span>{sanitizeDossierText(chg.value, '')}</span>
+											{chapterLabel && (
+												<span className={styles.listRowMeta}>
+													{chapterLabel}
+												</span>
+											)}
+										</div>
+									)
+								})}
 							</div>
 						</div>
 					)}
@@ -520,6 +654,7 @@ export function CharacterDossierDetail({
 						onReplaceUpload={onReplaceUpload}
 						onPreviewImage={onPreviewImage}
 						onJumpToRole={onJumpToRole}
+						onJumpToProducer={onJumpToProducer}
 					/>
 				</div>
 			)}
@@ -536,6 +671,7 @@ export function CharacterDossierDetail({
 						onReplaceUpload={onReplaceUpload}
 						onPreviewImage={onPreviewImage}
 						onJumpToRole={onJumpToRole}
+						onJumpToProducer={onJumpToProducer}
 					/>
 				</div>
 			)}

@@ -62,6 +62,11 @@ export type PreviewTarget =
 			count?: number
 			onStep?: (delta: 1 | -1) => void
 	  }
+	| {
+			kind: 'imageUrl'
+			title: string
+			url: string
+	  }
 
 /** 确定性 FNV-1a 风格散列，返回 0..modulo-1，用于封面渐变取色 */
 export function hashIndex(seed: string, modulo = 6): number {

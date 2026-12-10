@@ -1,8 +1,16 @@
-import type { BibleAssetDto } from '@novelive/creator/contract'
-import { Check, Palette, Pencil, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
+import {
+	Check,
+	MessageSquare,
+	Palette,
+	Pencil,
+	Sparkles,
+	X,
+} from 'lucide-react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Banner, Button, Field, StatusTag, Textarea } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
+import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { DossierAssetSection } from './DossierAssetSection'
 import styles from './DossierDetail.module.css'
@@ -36,6 +44,10 @@ export interface StyleDossierDetailProps {
 	onReplaceUpload?: (assetId: string, file: File) => Promise<void> | void
 	onPreviewImage?: (src: string, title: string) => void
 	onJumpToRole?: (role: DossierJumpRole, assetId: string, label: string) => void
+	onJumpToArchivist?: (entryId: string, label: string) => void
+	onJumpToProducer?: (focus: MessageFocusDto) => void
+	conflictSlot?: ReactNode
+	formatChapterLabel?: (chapterId: string) => string
 }
 
 function resolveStyleSourceLabel(
@@ -66,6 +78,9 @@ export function StyleDossierDetail({
 	onReplaceUpload,
 	onPreviewImage,
 	onJumpToRole,
+	onJumpToArchivist,
+	onJumpToProducer,
+	conflictSlot,
 }: StyleDossierDetailProps) {
 	const [editing, setEditing] = useState(false)
 	const [saving, setSaving] = useState(false)
@@ -77,6 +92,18 @@ export function StyleDossierDetail({
 	const [supplementDraft, setSupplementDraft] = useState(
 		styleEntry.supplement ?? '',
 	)
+
+	const prevIdRef = useRef(styleEntry.id)
+	useEffect(() => {
+		if (prevIdRef.current === styleEntry.id) return
+		prevIdRef.current = styleEntry.id
+		setEditing(false)
+		setSaving(false)
+		setSaveError('')
+		setDescDraft(styleEntry.description)
+		setNarrationDraft(styleEntry.narration ?? '')
+		setSupplementDraft(styleEntry.supplement ?? '')
+	}, [styleEntry])
 
 	const styleAssets = useMemo(
 		() => assets.filter((asset) => asset.kind === 'style'),
@@ -115,11 +142,9 @@ export function StyleDossierDetail({
 			})
 			setEditing(false)
 		} catch (cause) {
-			setSaveError(
-				cause instanceof Error
-					? sanitizeDossierText(cause.message, t('保存失败，请重试。'))
-					: t('保存失败，请重试。'),
-			)
+			const localized = localizedMessage(cause)
+			const resolved = localized ?? humanizeError(cause).message
+			setSaveError(sanitizeDossierText(resolved, t('保存失败，请重试。')))
 		} finally {
 			setSaving(false)
 		}
@@ -172,6 +197,39 @@ export function StyleDossierDetail({
 				</div>
 
 				<div className={styles.headerActions}>
+					{onJumpToArchivist && (
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={MessageSquare}
+							data-testid={`bible-jump-archivist-${styleEntry.id}`}
+							onClick={() =>
+								onJumpToArchivist(styleEntry.id, t('画风与视觉基准'))
+							}
+						>
+							{t('找资料员')}
+						</Button>
+					)}
+					{onJumpToProducer && (
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={Sparkles}
+							data-testid={`bible-jump-producer-${styleEntry.id}`}
+							onClick={() =>
+								onJumpToProducer({
+									kind: 'style',
+									id: styleEntry.id,
+									label: t('画风与视觉基准'),
+									...(styleAssets[0]
+										? { assetId: styleAssets[0].assetId }
+										: {}),
+								})
+							}
+						>
+							{t('找制片统筹')}
+						</Button>
+					)}
 					{onSaveEntry && !editing && (
 						<Button
 							size="sm"
@@ -184,6 +242,8 @@ export function StyleDossierDetail({
 					)}
 				</div>
 			</header>
+
+			{conflictSlot}
 
 			{styleEntry.noReferenceImage && (
 				<Banner kind="warning">
@@ -298,6 +358,7 @@ export function StyleDossierDetail({
 					onReplaceUpload={onReplaceUpload}
 					onPreviewImage={onPreviewImage}
 					onJumpToRole={onJumpToRole}
+					onJumpToProducer={onJumpToProducer}
 				/>
 			</div>
 		</article>

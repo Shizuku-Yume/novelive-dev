@@ -21,7 +21,9 @@ export type DossierJumpRole = 'painter' | 'art_supervisor'
 const RAW_JSON_OBJECT_RE = /^\s*[[{][\s\S]*[\]}]\s*$/
 const INLINE_JSON_KV_RE = /\{[^{}]*"[a-zA-Z0-9_]+"[^{}]*:[^{}]*\}/
 const INTERNAL_CODE_OR_STACK_RE =
-	/(?:\b(?:tool_loop_stall|model_stream_idle|model_repetition_stall|context_overflow|auth_failed|insufficient_balance|content_policy|model_unsupported|network_error|invalid_config|invalid_state|image_generation_failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|SQLITE_[A-Z_]+|ERR_[A-Z0-9_]+|TypeError|SyntaxError|ReferenceError|RangeError)\b|^\s*at\s+\S+\s+\()/m
+	/(?:\b(?:tool_loop_stall|model_stream_idle|model_repetition_stall|context_overflow|auth_failed|insufficient_balance|content_policy|model_unsupported|network_error|invalid_config|invalid_state|invalid_document|image_generation_failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|SQLITE_[A-Z_]+|ERR_[A-Z0-9_]+|TypeError|SyntaxError|ReferenceError|RangeError)\b|^\s*at\s+\S+\s+\()/m
+const ENGLISH_SCHEMA_OR_ERROR_RE =
+	/^(?:Invalid|Error|Failed|Cannot|Unexpected)(?:\s+|:\s*)|(?:^|[\s:])\/[a-zA-Z_][a-zA-Z0-9_]*(?:\/[a-zA-Z0-9_]+)+/m
 
 export function sanitizeDossierText(
 	value: string | null | undefined,
@@ -40,6 +42,7 @@ export function sanitizeDossierText(
 	}
 	if (INLINE_JSON_KV_RE.test(trimmed)) return fallback
 	if (INTERNAL_CODE_OR_STACK_RE.test(trimmed)) return fallback
+	if (ENGLISH_SCHEMA_OR_ERROR_RE.test(trimmed)) return fallback
 	if (/^[a-z]+_[a-z0-9_]+$/i.test(trimmed)) return fallback
 	return trimmed
 }

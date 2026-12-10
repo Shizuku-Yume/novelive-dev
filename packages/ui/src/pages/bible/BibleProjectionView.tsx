@@ -1,16 +1,22 @@
+import type { MessageFocusDto } from '@novelive/creator/contract'
 import {
 	ChevronLeft,
 	ChevronRight,
 	FolderOpen,
 	Hammer,
 	Image as ImageIcon,
+	MessageSquare,
+	Palette,
+	Plus,
 	RefreshCw,
 	RotateCcw,
+	Sparkles,
 } from 'lucide-react'
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	useCallback,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from 'react'
@@ -32,28 +38,55 @@ import {
 } from '../../components'
 import { Dropdown } from '../../components/Dropdown'
 import { SlidingIndicator } from '../../components/SlidingIndicator'
+import {
+	assetMatchesEntity,
+	CgIllustrationGallery,
+	CharacterDossierDetail,
+	type DossierCharacter,
+	type DossierLocation,
+	type DossierStyle,
+	LocationDossierDetail,
+	OutlineEditor,
+	SideProducerDrawer,
+	StyleDossierDetail,
+} from '../../features/shared-dossier'
+import { formatAssetLabel } from '../../format/asset'
 import { scoped } from '../../i18n'
 import { crewRoute } from '../../routes/production'
+import { AddBibleEntryModal } from './AddBibleEntryModal'
 import styles from './BiblePage.module.css'
 import {
 	assetResourceUrl,
 	type Bible,
 	type BibleEntry,
 	type BibleLocation,
+	chapterText,
 	nameOrSlug,
 } from './bibleHelpers'
-import { CharacterDetail, CharacterRail } from './CharacterDetail'
-import { type CategoryKey, categories, icons } from './categories'
+import { CharacterRail } from './CharacterDetail'
+import { ConflictCompare } from './ConflictCompare'
+import {
+	type CategoryKey,
+	categories,
+	icons,
+	isBibleEntryCategory,
+} from './categories'
 import { ForeshadowingView } from './ForeshadowingView'
 import { GlossaryTable } from './GlossaryTable'
 import { IndexPane } from './IndexPane'
-import { LocationCard, LocationRail } from './LocationCard'
+import { LocationRail } from './LocationCard'
 import { OverflowMenu } from './OverflowMenu'
 import { Occurrences } from './occurrences'
 import { RelationList } from './RelationCard'
-import { StylesView } from './StylesView'
+import { SourceReferencesView } from './SourceReferencesView'
 import { TimelineView } from './TimelineView'
 import { UndoToastStack } from './UndoToast'
+import {
+	assetAnchorFor,
+	assetMatchesStatusFilter,
+	type BibleStatusFilter,
+	canvasItemMatchesStatusFilter,
+} from './useBibleAssetsHub'
 import type {
 	BibleProjectionData,
 	ConflictItem,
@@ -71,15 +104,18 @@ export interface ConflictRenderProps {
 	onKeepOriginal: (item: ConflictItem) => void
 }
 
-/** 三种工作台布局：三栏（角色/地点）、两栏（关系/风格）、满幅（时间线/伏笔/术语） */
+/** 三种工作台布局：三栏（角色/地点）、两栏（关系）、满幅（CG/画风/时间线/伏笔/骨架/术语/原文） */
 const layoutOf: Record<CategoryKey, 'three' | 'two' | 'full'> = {
 	characters: 'three',
 	locations: 'three',
+	cgs: 'full',
+	styles: 'full',
 	relations: 'two',
-	styles: 'two',
 	timeline: 'full',
 	foreshadowing: 'full',
+	outline: 'full',
 	glossary: 'full',
+	sources: 'full',
 }
 
 /** 冷载骨架：索引列 + 档案列的结构占位（Skeleton 自带 150ms 延迟，快 IPC 不闪） */
@@ -200,6 +236,7 @@ export function BibleProjectionView({
 		error,
 		loading,
 		revalidating,
+		reload,
 		focused,
 		setFocused,
 		preview,
@@ -215,7 +252,6 @@ export function BibleProjectionView({
 		selectedCharacter,
 		resolvedAssets,
 		assetVersions,
-		regenKeys,
 		handleAskAgent,
 		regenMenuItems,
 		regenModals,
@@ -232,9 +268,9 @@ export function BibleProjectionView({
 		conflicts,
 		conflictFocusKey,
 		focusConflict,
-		focusFirstConflict,
 		focusNextConflict,
 		focusPrevConflict,
+		focusFirstConflict,
 		conflictsForEntry,
 		pendingIds,
 		adoptConflict,
@@ -246,10 +282,36 @@ export function BibleProjectionView({
 		confirmBatchPending,
 		unreviewedOnly,
 		setUnreviewedOnly,
-		reload,
+		assets,
+		assetInfo,
+		provenanceFor,
+		statusFilter,
+		setStatusFilter,
+		filterCounts,
+		staleNotice,
+		dismissStaleNotice,
+		outlineCanvas,
+		illustrationsCanvas,
+		canvasConfirmBusy,
+		confirmOutline,
+		confirmIllustrations,
+		replaceUpload,
+		restoreVersion,
+		adoptCandidate,
+		saveEntry,
+		jumpToAgent,
+		jumpToAssetRole,
+		jumpToEntryArchivist,
+		producerOpen,
+		producerFocus,
+		openProducerWithFocus,
+		closeProducer,
+		openFullCrewFromProducer,
+		chapterSelectOptions,
+		setSourceChaptersCount,
 	} = projection
 
-	// 灯箱图片加载失败：有缓存路径却加载不出是真实错误，上屏展示而非静默当成「还没画」。
+	const [addModalOpen, setAddModalOpen] = useState(false)
 	// url 变化（重绘出新版本）时在渲染期间复位失败标记，重新尝试加载。
 	const [previewLoadFailed, setPreviewLoadFailed] = useState(false)
 	const previewUrl = projection.previewUrl
@@ -453,13 +515,230 @@ export function BibleProjectionView({
 		return relation ? `char:${relation.from}` : focused
 	})()
 
-	// 灯箱主图：styleRef/reference 走文件路径直读，其余走已解引素材缓存
+	// 过滤后的视觉资产集合（随统一状态筛选条联动）
+	const filteredAssetsForEntity = useCallback(
+		(
+			entityId: string,
+			kinds: readonly ('character' | 'expression' | 'variant' | 'location')[],
+		) => {
+			const base = assets.filter((asset) =>
+				assetMatchesEntity(asset, entityId, kinds),
+			)
+			if (
+				statusFilter === 'stale' ||
+				statusFilter === 'placeholder' ||
+				statusFilter === 'pending'
+			) {
+				return base.filter((asset) =>
+					assetMatchesStatusFilter(asset, statusFilter),
+				)
+			}
+			return base
+		},
+		[assets, statusFilter],
+	)
+
+	const filteredStyleAssets = useMemo(() => {
+		const base = assets.filter((asset) => asset.kind === 'style')
+		if (
+			statusFilter === 'stale' ||
+			statusFilter === 'placeholder' ||
+			statusFilter === 'pending'
+		) {
+			return base.filter((asset) =>
+				assetMatchesStatusFilter(asset, statusFilter),
+			)
+		}
+		return base
+	}, [assets, statusFilter])
+
+	const filteredCgAssets = useMemo(
+		() =>
+			assets.filter(
+				(asset) =>
+					asset.kind === 'cg' && assetMatchesStatusFilter(asset, statusFilter),
+			),
+		[assets, statusFilter],
+	)
+
+	const filteredIllustrationAssets = useMemo(
+		() =>
+			assets.filter(
+				(asset) =>
+					asset.kind === 'illustration' &&
+					assetMatchesStatusFilter(asset, statusFilter),
+			),
+		[assets, statusFilter],
+	)
+
+	const filteredIllustrationCanvasItems = useMemo(
+		() =>
+			(illustrationsCanvas?.items ?? []).filter((item) =>
+				canvasItemMatchesStatusFilter(item, statusFilter),
+			),
+		[illustrationsCanvas?.items, statusFilter],
+	)
+
+	const filteredOutlineCanvasItems = useMemo(
+		() =>
+			(outlineCanvas?.items ?? []).filter((item) =>
+				canvasItemMatchesStatusFilter(item, statusFilter),
+			),
+		[outlineCanvas?.items, statusFilter],
+	)
+
+	const currentDefaultFocus = useMemo<MessageFocusDto | null>(() => {
+		if (category === 'characters' && selectedCharacter) {
+			return {
+				kind: 'character',
+				id: selectedCharacter.id,
+				label: selectedCharacter.name,
+			}
+		}
+		if (category === 'locations' && selectedLocation) {
+			return {
+				kind: 'location',
+				id: selectedLocation.id,
+				label: selectedLocation.name,
+			}
+		}
+		if (category === 'styles' && entries[0]) {
+			return {
+				kind: 'style',
+				id: entries[0].id,
+				label: t('画风与视觉基准'),
+			}
+		}
+		if (category === 'cgs' && filteredCgAssets[0]) {
+			return {
+				kind: 'cg',
+				id: filteredCgAssets[0].assetId,
+				label: formatAssetLabel(filteredCgAssets[0].assetId, assetInfo),
+				assetId: filteredCgAssets[0].assetId,
+			}
+		}
+		if (category === 'outline') {
+			return { kind: 'custom', id: 'outline', label: t('剧情骨架') }
+		}
+		if (category === 'sources') {
+			return { kind: 'custom', id: 'sources', label: t('原文参考') }
+		}
+		if (selected && isBibleEntryCategory(category)) {
+			const focusMap = {
+				characters: 'character',
+				locations: 'location',
+				styles: 'style',
+				relations: 'relation',
+				timeline: 'timeline',
+				foreshadowing: 'foreshadowing',
+				glossary: 'glossary',
+			} as const
+			const label =
+				'name' in selected && typeof selected.name === 'string'
+					? selected.name
+					: 'written' in selected && typeof selected.written === 'string'
+						? selected.written
+						: 'event' in selected && typeof selected.event === 'string'
+							? selected.event
+							: t('设定集')
+			return {
+				kind: focusMap[category],
+				id: selected.id,
+				label,
+			}
+		}
+		return null
+	}, [
+		category,
+		selectedCharacter,
+		selectedLocation,
+		entries,
+		filteredCgAssets,
+		assetInfo,
+		selected,
+	])
+
+	// Ctrl+J / ⌘+J 快捷键：唤出侧栏制片并带入当前选中条目/资产焦点
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+			if (event.key.toLowerCase() !== 'j') return
+			event.preventDefault()
+			event.stopPropagation()
+			if (producerOpen) closeProducer()
+			else openProducerWithFocus(currentDefaultFocus)
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [producerOpen, closeProducer, openProducerWithFocus, currentDefaultFocus])
+
+	const openImagePreview = useCallback(
+		(url: string, title: string) => {
+			setPreview({ kind: 'imageUrl', title, url })
+		},
+		[setPreview],
+	)
+
+	const formatChapterById = useCallback(
+		(chapterId: string) => chapterText(chapterId, chapterOrder) || chapterId,
+		[chapterOrder],
+	)
+
+	const renderConflictSlot = useCallback(
+		(cat: CategoryKey, entryId: string) => {
+			const items = conflictsForEntry(cat, entryId)
+			if (!items.length) return undefined
+			return (
+				<div className={styles.dossierConflicts}>
+					{items.map((item) => (
+						<ConflictCompare
+							key={item.key}
+							item={item}
+							pending={pendingIds.has(item.proposalId)}
+							focused={conflictFocusKey === item.key}
+							onAdopt={adoptConflict}
+							onKeepOriginal={keepOriginal}
+						/>
+					))}
+				</div>
+			)
+		},
+		[
+			conflictsForEntry,
+			pendingIds,
+			conflictFocusKey,
+			adoptConflict,
+			keepOriginal,
+		],
+	)
+
+	const filterButtons: { key: BibleStatusFilter; label: string }[] = [
+		{ key: 'all', label: t('全部') },
+		{ key: 'stale', label: t('过期') },
+		{ key: 'placeholder', label: t('占位') },
+		{ key: 'pending', label: t('待确认') },
+		{ key: 'conflict', label: t('冲突') },
+	]
+
+	// 灯箱主图：styleRef/reference 走文件路径直读，imageUrl 直读 URL，其余走已解引素材缓存
 	const previewIsFileRef =
-		preview?.kind === 'styleRef' || preview?.kind === 'reference'
+		preview?.kind === 'styleRef' ||
+		preview?.kind === 'reference' ||
+		preview?.kind === 'imageUrl'
 	const previewStep =
 		preview?.kind === 'reference' && preview.onStep && (preview.count ?? 0) > 1
 			? preview
 			: undefined
+
+	const showGlobalEmpty =
+		entries.length === 0 &&
+		category !== 'timeline' &&
+		category !== 'foreshadowing' &&
+		category !== 'styles' &&
+		category !== 'glossary' &&
+		category !== 'cgs' &&
+		category !== 'outline' &&
+		category !== 'sources'
 
 	return (
 		<div
@@ -484,68 +763,80 @@ export function BibleProjectionView({
 					</div>
 				</div>
 				<div className={styles.headerControls}>
-					<CompactSelect
-						aria-label={t('切换卷')}
-						value={volumeId}
-						onChange={changeVolume}
-						options={volumeOptions}
-					/>
-					<Tooltip
-						text={t(
-							'只显示截至所选章节的设定；模型写第 N 章时也只会拿到这些设定',
-						)}
+					<Button
+						size="sm"
+						variant="secondary"
+						icon={Plus}
+						data-testid="bible-add-entry-btn"
+						onClick={() => setAddModalOpen(true)}
 					>
-						<CompactSelect
-							aria-label={t('显示到的章节')}
-							value={String(chapterCutoff)}
-							onChange={(value) => {
-								manualCutoff.current = true
-								setChapterCutoff(Number(value))
-							}}
-							options={cutoffOptions}
-						/>
-					</Tooltip>
-					{manualCutoff.current && (
-						<button
-							type="button"
-							className={styles.cutoffReset}
-							aria-label={t('重置为最新章')}
-							title={t('重置为最新章')}
-							onClick={resetCutoff}
-						>
-							<RotateCcw aria-hidden="true" size={12} strokeWidth={1.8} />
-						</button>
-					)}
-					{unreviewedCount > 0 && (
-						<button
-							type="button"
-							className={styles.filterChip}
-							data-active={unreviewedOnly ? 'true' : undefined}
-							data-testid="bible-unreviewed-filter"
-							aria-pressed={unreviewedOnly}
-							onClick={() => setUnreviewedOnly((value) => !value)}
-						>
-							{t('{{count}} 条未核对', { count: unreviewedCount })}
-						</button>
-					)}
-					{conflictCount > 0 && (
-						<button
-							type="button"
-							className={styles.conflictCta}
-							data-testid="bible-conflict-cta"
-							onClick={() => focusFirstConflict()}
-						>
-							{t('{{count}} 处冲突待处理', { count: conflictCount })}
-						</button>
-					)}
-					{revalidating && (
-						<span className={styles.quietStatus}>{t('正在刷新…')}</span>
-					)}
+						{t('新增条目')}
+					</Button>
+					<Button
+						size="sm"
+						variant="secondary"
+						icon={MessageSquare}
+						data-testid="bible-summon-producer-btn"
+						onClick={() => openProducerWithFocus(currentDefaultFocus)}
+					>
+						{t('唤出制片')}
+					</Button>
 					<OverflowMenu items={overflowItems} testId="bible-overflow-menu" />
 				</div>
 			</header>
 			<div className={styles.root}>
 				{error && <ErrorNotice error={error} />}
+				{staleNotice && (
+					<div data-testid="bible-stale-notice">
+						<Banner
+							kind="warning"
+							action={
+								<div className={styles.staleActions}>
+									<Button
+										size="sm"
+										variant="primary"
+										data-testid="bible-stale-jump-painter"
+										onClick={() => {
+											const firstId =
+												staleNotice.staleAssetIds[0] ??
+												staleNotice.sourceAssetId
+											const { anchorKind, anchorId } = assetAnchorFor(firstId)
+											void jumpToAgent({
+												role: 'painter',
+												anchorKind,
+												anchorId,
+												title:
+													staleNotice.staleLabels[0] ?? staleNotice.sourceLabel,
+												focusKind: 'asset',
+												focusId: firstId,
+												focusLabel:
+													staleNotice.staleLabels[0] ?? staleNotice.sourceLabel,
+											})
+										}}
+									>
+										{t('找画师重绘过期差分')}
+									</Button>
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={dismissStaleNotice}
+									>
+										{t('忽略')}
+									</Button>
+								</div>
+							}
+						>
+							{t(
+								'{{source}} 已更新，{{count}} 项关联视觉资产已标记为过期：{{items}}',
+								{
+									source: staleNotice.sourceLabel,
+									count: staleNotice.staleAssetIds.length,
+									items: staleNotice.staleLabels.join(t('、')),
+								},
+							)}
+						</Banner>
+					</div>
+				)}
 				{bible?.preparation?.running && (
 					<Banner kind="info">{t('正在整理设定，条目会陆续出现')}</Banner>
 				)}
@@ -571,8 +862,104 @@ export function BibleProjectionView({
 							})}
 						</Banner>
 					)}
+
+				<div className={styles.filterBar}>
+					<div
+						className={styles.filterGroup}
+						role="toolbar"
+						aria-label={t('状态筛选')}
+					>
+						{filterButtons.map((item) => {
+							const active = statusFilter === item.key
+							return (
+								<button
+									key={item.key}
+									type="button"
+									className={styles.filterBtn}
+									data-testid={`bible-filter-${item.key}`}
+									data-active={active ? 'true' : undefined}
+									aria-pressed={active}
+									onClick={() => setStatusFilter(item.key)}
+								>
+									<span>{item.label}</span>
+									<span
+										className={`tabular-nums ${styles.filterCount}`}
+										data-empty={
+											filterCounts[item.key] === 0 ? 'true' : undefined
+										}
+									>
+										{filterCounts[item.key]}
+									</span>
+								</button>
+							)
+						})}
+					</div>
+					<div className={styles.filterScopeControls}>
+						<CompactSelect
+							aria-label={t('切换卷')}
+							value={volumeId}
+							onChange={changeVolume}
+							options={volumeOptions}
+						/>
+						<Tooltip
+							text={t(
+								'只显示截至所选章节的设定；模型写第 N 章时也只会拿到这些设定',
+							)}
+						>
+							<CompactSelect
+								aria-label={t('显示到的章节')}
+								value={String(chapterCutoff)}
+								onChange={(value) => {
+									manualCutoff.current = true
+									setChapterCutoff(Number(value))
+								}}
+								options={cutoffOptions}
+							/>
+						</Tooltip>
+						{manualCutoff.current && (
+							<button
+								type="button"
+								className={styles.cutoffReset}
+								aria-label={t('重置为最新章')}
+								title={t('重置为最新章')}
+								onClick={resetCutoff}
+							>
+								<RotateCcw aria-hidden="true" size={12} strokeWidth={1.8} />
+							</button>
+						)}
+						{unreviewedCount > 0 && (
+							<button
+								type="button"
+								className={styles.filterChip}
+								data-active={unreviewedOnly ? 'true' : undefined}
+								data-testid="bible-unreviewed-filter"
+								aria-pressed={unreviewedOnly}
+								onClick={() => setUnreviewedOnly((value) => !value)}
+							>
+								{t('{{count}} 条未核对', { count: unreviewedCount })}
+							</button>
+						)}
+						{conflictCount > 0 && (
+							<button
+								type="button"
+								className={styles.conflictCta}
+								data-testid="bible-conflict-cta"
+								onClick={() => focusFirstConflict()}
+							>
+								{t('{{count}} 处冲突待处理', { count: conflictCount })}
+							</button>
+						)}
+						{revalidating && (
+							<span className={styles.quietStatus}>{t('正在刷新…')}</span>
+						)}
+					</div>
+				</div>
+
 				{loading && !bible && <CodexSkeleton />}
-				{bible && (
+				{(bible ||
+					category === 'cgs' ||
+					category === 'outline' ||
+					category === 'sources') && (
 					<div className={styles.workbench} data-layout={layout}>
 						{layout !== 'full' && (
 							<IndexPane
@@ -605,36 +992,49 @@ export function BibleProjectionView({
 										</div>
 									)}
 									<section aria-label={t('已登记内容')}>
-										{entries.length === 0 &&
-											category !== 'timeline' &&
-											category !== 'foreshadowing' &&
-											category !== 'styles' &&
-											category !== 'glossary' && (
-												<EmptyState
-													card
-													icon={icons[category]}
-													text={t('暂无条目')}
-												/>
-											)}
-										{category === 'characters' && selectedCharacter ? (
+										{showGlobalEmpty && (
+											<EmptyState
+												card
+												icon={icons[category]}
+												text={t('暂无条目')}
+											/>
+										)}
+										{category === 'characters' && selectedCharacter && bible ? (
 											<>
-												<CharacterDetail
-													key={selectedCharacter.id}
-													character={selectedCharacter}
-													characters={bible.characters}
-													focused={focused === selectedCharacter.id}
-													chapterCutoff={chapterCutoff}
-													chapterOrder={chapterOrder}
-													resolvedAssets={resolvedAssets}
-													assetVersions={assetVersions}
-													onPreview={setPreview}
-													onAskAgent={handleAskAgent}
-													onPatch={patchEntry}
-													onReload={reload}
-													onOpenFolder={openInFolder}
-													conflict={conflictFor(selectedCharacter.id)}
-													workId={projection.workId}
-												/>
+												<div id={`bible-entry-${selectedCharacter.id}`}>
+													<CharacterDossierDetail
+														key={selectedCharacter.id}
+														character={selectedCharacter as DossierCharacter}
+														assets={filteredAssetsForEntity(
+															selectedCharacter.id,
+															['character', 'expression', 'variant'],
+														)}
+														provenance={provenanceFor(
+															'character',
+															selectedCharacter.id,
+														)}
+														assetInfo={assetInfo}
+														onSaveEntry={(updated) =>
+															saveEntry('character', updated)
+														}
+														onAdoptCandidate={adoptCandidate}
+														onRestoreVersion={restoreVersion}
+														onReplaceUpload={replaceUpload}
+														onPreviewImage={openImagePreview}
+														onJumpToRole={jumpToAssetRole}
+														onJumpToArchivist={(entryId, label) =>
+															jumpToEntryArchivist('characters', entryId, label)
+														}
+														onJumpToProducer={(focus) =>
+															openProducerWithFocus(focus)
+														}
+														conflictSlot={renderConflictSlot(
+															'characters',
+															selectedCharacter.id,
+														)}
+														formatChapterLabel={formatChapterById}
+													/>
+												</div>
 												<div className={styles.railStrip}>
 													<CharacterRail
 														character={selectedCharacter}
@@ -654,7 +1054,7 @@ export function BibleProjectionView({
 												</div>
 											</>
 										) : null}
-										{category === 'relations' && (
+										{category === 'relations' && bible && (
 											<RelationList
 												relations={entries as Bible['relations']}
 												characters={bible.characters}
@@ -671,23 +1071,40 @@ export function BibleProjectionView({
 										)}
 										{category === 'locations' && selectedLocation && (
 											<>
-												<LocationCard
-													key={selectedLocation.id}
-													location={selectedLocation}
-													focused={focused === selectedLocation.id}
-													chapterCutoff={chapterCutoff}
-													chapterOrder={chapterOrder}
-													resolvedAssets={resolvedAssets}
-													assetVersions={assetVersions}
-													regenKeys={regenKeys}
-													onPreview={setPreview}
-													regenMenuItems={regenMenuItems}
-													onAskAgent={handleAskAgent}
-													onPatch={patchEntry}
-													onReload={reload}
-													conflict={conflictFor(selectedLocation.id)}
-													workId={projection.workId}
-												/>
+												<div id={`bible-entry-${selectedLocation.id}`}>
+													<LocationDossierDetail
+														key={selectedLocation.id}
+														location={selectedLocation as DossierLocation}
+														assets={filteredAssetsForEntity(
+															selectedLocation.id,
+															['location', 'variant'],
+														)}
+														provenance={provenanceFor(
+															'location',
+															selectedLocation.id,
+														)}
+														assetInfo={assetInfo}
+														onSaveEntry={(updated) =>
+															saveEntry('location', updated)
+														}
+														onAdoptCandidate={adoptCandidate}
+														onRestoreVersion={restoreVersion}
+														onReplaceUpload={replaceUpload}
+														onPreviewImage={openImagePreview}
+														onJumpToRole={jumpToAssetRole}
+														onJumpToArchivist={(entryId, label) =>
+															jumpToEntryArchivist('locations', entryId, label)
+														}
+														onJumpToProducer={(focus) =>
+															openProducerWithFocus(focus)
+														}
+														conflictSlot={renderConflictSlot(
+															'locations',
+															selectedLocation.id,
+														)}
+														formatChapterLabel={formatChapterById}
+													/>
+												</div>
 												<div className={styles.railStrip}>
 													<LocationRail
 														location={selectedLocation}
@@ -704,9 +1121,83 @@ export function BibleProjectionView({
 												</div>
 											</>
 										)}
+										{category === 'cgs' && (
+											<CgIllustrationGallery
+												cgAssets={filteredCgAssets}
+												illustrationAssets={filteredIllustrationAssets}
+												illustrationCanvasItems={
+													filteredIllustrationCanvasItems
+												}
+												illustrationConfirmed={illustrationsCanvas?.confirmed}
+												assetInfo={assetInfo}
+												busy={canvasConfirmBusy}
+												onConfirmIllustrations={confirmIllustrations}
+												onAdoptCandidate={adoptCandidate}
+												onRestoreVersion={restoreVersion}
+												onReplaceUpload={replaceUpload}
+												onPreviewImage={openImagePreview}
+												onJumpToRole={jumpToAssetRole}
+												onJumpToProducer={(focus) =>
+													openProducerWithFocus(focus)
+												}
+											/>
+										)}
+										{category === 'styles' &&
+											(entries.length === 0 ? (
+												<EmptyState
+													card
+													icon={Palette}
+													title={t('暂无画风设定')}
+													text={
+														statusFilter !== 'all'
+															? t('当前筛选条件下没有画风条目。')
+															: t(
+																	'确定画风基准或从画风库导入后，画风档案会列在这里。',
+																)
+													}
+												/>
+											) : (
+												<div className={styles.stylesStack}>
+													{(entries as Bible['styles']).map((styleEntry) => (
+														<div
+															key={styleEntry.id}
+															id={`bible-entry-${styleEntry.id}`}
+														>
+															<StyleDossierDetail
+																styleEntry={styleEntry as DossierStyle}
+																assets={filteredStyleAssets}
+																provenance={provenanceFor(
+																	'style',
+																	styleEntry.id,
+																)}
+																assetInfo={assetInfo}
+																onSaveEntry={(updated) =>
+																	saveEntry('style', updated)
+																}
+																onAdoptCandidate={adoptCandidate}
+																onRestoreVersion={restoreVersion}
+																onReplaceUpload={replaceUpload}
+																onPreviewImage={openImagePreview}
+																onJumpToRole={jumpToAssetRole}
+																onJumpToArchivist={(entryId, label) =>
+																	jumpToEntryArchivist('styles', entryId, label)
+																}
+																onJumpToProducer={(focus) =>
+																	openProducerWithFocus(focus)
+																}
+																conflictSlot={renderConflictSlot(
+																	'styles',
+																	styleEntry.id,
+																)}
+																formatChapterLabel={formatChapterById}
+															/>
+														</div>
+													))}
+												</div>
+											))}
 										{category === 'timeline' && (
 											<TimelineView
-												entries={bible.timeline}
+												entries={entries as Bible['timeline']}
 												focused={focused}
 												chapterCutoff={chapterCutoff}
 												chapterOrder={chapterOrder}
@@ -720,7 +1211,7 @@ export function BibleProjectionView({
 										)}
 										{category === 'foreshadowing' && (
 											<ForeshadowingView
-												entries={bible.foreshadowing}
+												entries={entries as Bible['foreshadowing']}
 												focused={focused}
 												chapterCutoff={chapterCutoff}
 												chapterOrder={chapterOrder}
@@ -732,23 +1223,55 @@ export function BibleProjectionView({
 												conflictFor={conflictFor}
 											/>
 										)}
-										{category === 'styles' && (
-											<StylesView
-												entries={bible.styles}
-												focused={focused}
-												chapterOrder={chapterOrder}
-												renderOccurrences={occurrencesOf}
-												workId={projection.workId}
-												onPreview={setPreview}
-												onAskAgent={handleAskAgent}
-												onPatch={patchEntry}
-												onReload={reload}
-												conflictFor={conflictFor}
-											/>
+										{category === 'outline' && (
+											<div className={styles.outlineWrap}>
+												<div className={styles.sectionTopBar}>
+													<SectionLabel>{t('分卷与章节骨架')}</SectionLabel>
+													<div className={styles.sectionTopActions}>
+														<Button
+															size="sm"
+															variant="ghost"
+															icon={Sparkles}
+															data-testid="bible-jump-archivist-outline"
+															onClick={() =>
+																jumpToEntryArchivist(
+																	'outline',
+																	'outline',
+																	t('剧情骨架'),
+																)
+															}
+														>
+															{t('找资料员改')}
+														</Button>
+														<Button
+															size="sm"
+															variant="ghost"
+															icon={MessageSquare}
+															onClick={() =>
+																openProducerWithFocus({
+																	kind: 'custom',
+																	id: 'outline',
+																	label: t('剧情骨架'),
+																})
+															}
+														>
+															{t('问制片')}
+														</Button>
+													</div>
+												</div>
+												<OutlineEditor
+													title={outlineCanvas?.title}
+													summary={outlineCanvas?.summary}
+													confirmed={outlineCanvas?.confirmed}
+													items={filteredOutlineCanvasItems}
+													busy={canvasConfirmBusy}
+													onConfirm={confirmOutline}
+												/>
+											</div>
 										)}
 										{category === 'glossary' && (
 											<GlossaryTable
-												entries={bible.glossary}
+												entries={entries as Bible['glossary']}
 												focused={focused}
 												chapterOrder={chapterOrder}
 												workId={projection.workId}
@@ -759,11 +1282,27 @@ export function BibleProjectionView({
 												conflictFor={conflictFor}
 											/>
 										)}
+										{category === 'sources' && (
+											<SourceReferencesView
+												workId={projection.workId}
+												onJumpToArchivist={(chapterId, paragraphId, label) =>
+													jumpToEntryArchivist(
+														'sources',
+														`${chapterId}:${paragraphId}`,
+														label,
+													)
+												}
+												onJumpToProducer={(focus) =>
+													openProducerWithFocus(focus)
+												}
+												onChaptersLoaded={setSourceChaptersCount}
+											/>
+										)}
 									</section>
 								</div>
 							</ScrollArea>
 						</div>
-						{layout === 'three' && (
+						{layout === 'three' && bible && (
 							<aside className={styles.railPane} aria-label={t('情境侧栏')}>
 								<ScrollArea className={styles.railScroll}>
 									{category === 'characters' && selectedCharacter && (
@@ -824,10 +1363,8 @@ export function BibleProjectionView({
 							</ButtonLink>
 						)}
 						{preview &&
-						preview.kind !== 'styleRef' &&
-						preview.kind !== 'reference' &&
-						previewUrl &&
-						(preview.kind === 'expression' || preview.kind === 'location') ? (
+						(preview.kind === 'expression' || preview.kind === 'location') &&
+						previewUrl ? (
 							<Dropdown
 								label={t('重新生成')}
 								trigger={
@@ -926,6 +1463,31 @@ export function BibleProjectionView({
 					</div>
 				) : null}
 			</Modal>
+
+			<AddBibleEntryModal
+				open={addModalOpen}
+				activeCategory={category}
+				characters={bible?.characters ?? []}
+				chapterOptions={chapterSelectOptions}
+				onClose={() => setAddModalOpen(false)}
+				onSaveEntry={saveEntry}
+				onCreated={(targetCategory, entryId) => {
+					setStatusFilter('all')
+					setCategory(targetCategory)
+					setFocused(entryId)
+				}}
+			/>
+
+			{projection.workId && (
+				<SideProducerDrawer
+					open={producerOpen}
+					workId={projection.workId}
+					initialFocus={producerFocus}
+					onClose={closeProducer}
+					onOpenFullCrew={openFullCrewFromProducer}
+				/>
+			)}
+
 			{regenModals}
 			<UndoToastStack
 				items={undoableRejects}
