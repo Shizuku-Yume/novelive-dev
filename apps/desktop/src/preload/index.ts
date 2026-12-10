@@ -4,6 +4,7 @@ import {
 	checkShareResponse,
 	creatorFrame,
 	type EventEnvelope,
+	formatAttachmentUrl,
 	type HostState,
 	isSoftTimeoutCommand,
 	type Novelive,
@@ -85,6 +86,8 @@ ipcRenderer.on('novelive:port', (event, current: number) => {
 		if (data.type === 'event') {
 			if (data.envelope.event.type === 'production.snapshot')
 				ipcRenderer.send('novelive:production-event', data.envelope.event)
+			if (data.envelope.event.type === 'crew.alert')
+				ipcRenderer.send('novelive:crew-alert', data.envelope.event)
 			emit('event', data.envelope)
 			return
 		}
@@ -188,6 +191,7 @@ const api: Novelive = {
 	},
 	resourceUrl: (path) =>
 		`novelive://cache/${path.split('/').map(encodeURIComponent).join('/')}`,
+	attachmentUrl: (workId, path) => formatAttachmentUrl(workId, path),
 	// 拖放文件的系统路径：webUtils 是 Electron 唯一支持的方式；
 	// 解不出来（非本地文件）返回空串，调用方忽略。
 	filePathForFile: (file) => {

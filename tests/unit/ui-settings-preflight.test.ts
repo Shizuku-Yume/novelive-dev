@@ -103,24 +103,24 @@ describe('formatPreflightSummary', () => {
 					],
 				}),
 				preflightRow({
-					role: 'chat-organizer',
+					role: 'chat-archivist',
 					slot: 'fast',
 					problems: [
-						{ problem: 'missing_key', role: 'chat-organizer', slot: 'fast' },
+						{ problem: 'missing_key', role: 'chat-archivist', slot: 'fast' },
 					],
 				}),
-				preflightRow({ role: 'organizer', slot: 'fast' }),
+				preflightRow({ role: 'producer', slot: 'main' }),
 			],
 		}
 		const summary = formatPreflightSummary(result)
 		expect(summary).toContain('Agent')
-		expect(summary).toContain('写手')
+		expect(summary).toContain('编剧')
 		expect(summary).toContain('未分配模型')
 		expect(summary).toContain('未填写 API Key')
 		// chat 角色不单独列名
-		expect(summary).not.toContain('chat-organizer')
+		expect(summary).not.toContain('chat-archivist')
 		// 无问题角色不出现
-		expect(summary).not.toContain('整理')
+		expect(summary).not.toContain('制片')
 	})
 
 	test('全部正常时输出为空串', async () => {
@@ -157,12 +157,12 @@ describe('ModelPreflightNotice', () => {
 			ok: false,
 			roles: [
 				preflightRow({
-					role: 'reviewer-visual',
+					role: 'art_supervisor',
 					slot: 'visual',
 					problems: [
 						{
 							problem: 'vision_required',
-							role: 'reviewer-visual',
+							role: 'art_supervisor',
 							slot: 'visual',
 						},
 					],
@@ -176,7 +176,7 @@ describe('ModelPreflightNotice', () => {
 		await act(async () => {
 			await Promise.resolve()
 		})
-		expect(view.host.textContent).toContain('视觉审核')
+		expect(view.host.textContent).toContain('美术监修')
 		expect(view.host.textContent).toContain('需要支持识图的模型')
 		const link = [...view.host.querySelectorAll('a')].find((node) =>
 			(node.getAttribute('href') ?? '').includes('/settings/models'),
@@ -569,35 +569,35 @@ async function realConfigStore(update?: ConfigUpdate) {
 	}
 }
 
-describe('RolesTab 顶部告警（CFG-3）', () => {
-	async function mountRolesTab(config: MaskedConfig) {
-		const { RolesTab } = await import(
-			'../../packages/ui/src/pages/settings/models/RolesTab'
-		)
-		const { ToastProvider } = await import(
-			'../../packages/ui/src/components/Toast'
-		)
-		const view = await mount(
-			h(
-				MemoryRouter,
-				null,
-				h(ToastProvider, null, [
-					h(RolesTab, {
-						key: 'tab',
-						config,
-						update: () => Promise.resolve(config),
-						onGoProviders: () => {},
-					}),
-				]),
-			),
-		)
-		// usePreflight 在 effect 里经桥接异步取表
-		await act(async () => {
-			await Promise.resolve()
-		})
-		return view
-	}
+async function mountRolesTab(config: MaskedConfig) {
+	const { RolesTab } = await import(
+		'../../packages/ui/src/pages/settings/models/RolesTab'
+	)
+	const { ToastProvider } = await import(
+		'../../packages/ui/src/components/Toast'
+	)
+	const view = await mount(
+		h(
+			MemoryRouter,
+			null,
+			h(ToastProvider, null, [
+				h(RolesTab, {
+					key: 'tab',
+					config,
+					update: () => Promise.resolve(config),
+					onGoProviders: () => {},
+				}),
+			]),
+		),
+	)
+	// usePreflight 在 effect 里经桥接异步取表
+	await act(async () => {
+		await Promise.resolve()
+	})
+	return view
+}
 
+describe('RolesTab 顶部告警（CFG-3）', () => {
 	test('全新配置（零供应商模型）也展示无法运行告警，不只展示中性提示', async () => {
 		// 回归：旧实现把告警门控在 hasAnyModel 上，半配置的旧用户永远看不到它。
 		const { config, preflight } = await realConfigStore()
@@ -681,8 +681,64 @@ describe('RolesTab 顶部告警（CFG-3）', () => {
 		expect(warning?.textContent).toContain('1')
 		expect(warning?.textContent).toContain('图片模型')
 		expect(warning?.textContent).toContain('未填写 API Key')
-		// 无问题的写手不出现。
-		expect(warning?.textContent).not.toContain('写手')
+		// 无问题的编剧不出现。
+		expect(warning?.textContent).not.toContain('编剧')
+		await view.unmount()
+	})
+})
+
+describe('RolesTab 制作组角色', () => {
+	test('默认展开，依序列出 7 个制作组角色与画师差分快速模型子项', async () => {
+		const { config, preflight } = await realConfigStore()
+		installBridge(preflight)
+		const view = await mountRolesTab(config)
+		const toggle = [...view.host.querySelectorAll('button')].find((node) =>
+			node.textContent?.includes('制作组角色'),
+		)
+		expect(toggle).toBeTruthy()
+		// 默认展开：进设置页即可看到并编辑全部角色，无需先点开关。
+		expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+		const panel = view.host.querySelector('#crew-role-models-panel')
+		expect(panel).toBeTruthy()
+		if (!panel) throw new Error('crew role panel missing')
+		// 7 个制作组角色依序渲染，差分快速模型作为画师的嵌套子项紧随其后。
+		const names = [...panel.querySelectorAll('strong')].map(
+			(node) => node.textContent,
+		)
+		expect(names).toEqual([
+			'制片',
+			'资料员',
+			'编剧',
+			'审稿',
+			'导演',
+			'画师',
+			'差分快速模型（可选）',
+			'美术监修',
+		])
+		// 职责提示说明每个角色在流水线里的分工。
+		const text = panel.textContent ?? ''
+		expect(text).toContain('剧本编写')
+		expect(text).toContain('画面审核（需识图）')
+		expect(text).toContain('表情与局部变体可选覆盖')
+		await view.unmount()
+	})
+
+	test('折叠开关可收起并重新展开制作组角色面板', async () => {
+		const { config, preflight } = await realConfigStore()
+		installBridge(preflight)
+		const view = await mountRolesTab(config)
+		const toggle = [...view.host.querySelectorAll('button')].find((node) =>
+			node.textContent?.includes('制作组角色'),
+		)
+		if (!toggle) throw new Error('crew toggle missing')
+		await act(async () => {
+			;(toggle as HTMLElement).click()
+		})
+		expect(toggle.getAttribute('aria-expanded')).toBe('false')
+		await act(async () => {
+			;(toggle as HTMLElement).click()
+		})
+		expect(toggle.getAttribute('aria-expanded')).toBe('true')
 		await view.unmount()
 	})
 })

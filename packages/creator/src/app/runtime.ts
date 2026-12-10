@@ -1,0 +1,3194 @@
+import { createHash } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, extname, join } from 'node:path'
+import type { ImageContent } from '@earendil-works/pi-ai'
+import {
+	defaultWorkSettings,
+	migrateWorkSettings,
+	projectFiles,
+	type Work,
+	type WorkSettings,
+} from '@novelive/format/model'
+import {
+	AgentRuntimeError,
+	CrewStreamBus,
+	createEmptyRoleSummaries,
+	type GlobalCrewSummaryEvent,
+	loadSessionTimeline,
+	RoleSessionRuntime,
+	recoverInterruptedSession,
+	type SessionDeltaPayload,
+	type UiCard,
+} from '../agent-runtime'
+import {
+	type CommandInput,
+	type CommandOutput,
+	type CrewAlertEvent,
+	type CrewQueueSnapshotDto,
+	type CrewSummaryEvent,
+	type EventEnvelope,
+	formatAttachmentUrl,
+	type ProposalDto,
+	type RoleModelBinding,
+	type RoleRuleDto,
+	type RoleSummaryDto,
+	type SessionDeltaEvent,
+	type SessionEntryDto,
+	type SessionSummaryDto,
+	type StructuredRuntimeErrorDto,
+	toCrewCommandError,
+	type WriterSettings,
+} from '../contract'
+import {
+	applyWorkflowPreset,
+	assembleRoleSession,
+	CREW_ROLE_MODEL_DEFAULTS,
+	type CrewConfigLike,
+	type CrewProductionRoleKey,
+	type CrewRoleModelBinding,
+	CrewWorkflowScheduler,
+	type CrewWorkflowSchedulerOptions,
+	createPresetWorkflowSteps,
+	type EffectiveWorkflowPlan,
+	evaluateWorkflowPlan,
+	findOrCreateAnchoredSession,
+	getRoleDefinition,
+	isAnchorAllowedForRole,
+	listClearedGates,
+	PAINTER_VARIANT_DEFAULT_SLOT,
+	type ProductionQueueSnapshot,
+	RoleBoundaryError,
+	type SchedulerEvent,
+	type WorkRoleModelOverrides,
+} from '../crew'
+import {
+	type AnchorKind,
+	type AssetKind,
+	type AssetRecord,
+	type AssetVersionRecord,
+	applyManualBibleEdit,
+	type BibleCollectionName,
+	CREW_ROLES,
+	type CrewRole,
+	DomainProject,
+	DomainProjectError,
+	listAssetVersionHistory,
+	type MessageFocus,
+	type ProposalRecord,
+	type RoleRuleRecord,
+	readAttachment,
+	replaceAssetWithLocalUpload,
+	resolveInheritedAssetRegistry,
+	resolveInheritedBible,
+	restoreAssetVersion,
+	type SessionEntryRecord,
+	type SessionRecord,
+	saveAttachment,
+	saveSceneScript,
+	type WorkflowScopeKind,
+	type WorkflowStep,
+	type WorkStatus,
+} from '../domain'
+
+export interface CrewResolvedModelTarget {
+	model: Parameters<RoleSessionRuntime['runSession']>[0]['model']
+	apiKey?: string
+}
+
+export interface CrewAppDependencies {
+	cacheDir: string
+	resolveProjectDir: (workId: string) => Promise<string | null>
+	publishEvent: (envelope: EventEnvelope) => void
+	readCrewConfig?: () => Promise<CrewConfigLike>
+	resolveModel?: (
+		role: CrewRole,
+		context: {
+			workId: string
+			sessionId: string
+			isPainterVariant?: boolean
+			workOverrides?: WorkRoleModelOverrides
+		},
+	) => Promise<CrewResolvedModelTarget>
+	toolContextFactory?: CrewWorkflowSchedulerOptions['toolContextFactory']
+	streamFn?: CrewWorkflowSchedulerOptions['streamFn']
+	fetch?: CrewWorkflowSchedulerOptions['fetch']
+	paintAsset?: CrewWorkflowSchedulerOptions['paintAsset']
+	inspectAsset?: CrewWorkflowSchedulerOptions['inspectAsset']
+	readWriterConfig?: () => Promise<WriterSettings>
+	onActiveChange?: (workId: string, active: boolean) => void
+	onSettingsSaved?: (workId: string) => void
+}
+
+export type CrewCommandRegistryLike = {
+	register<K extends keyof CrewCommandHandlers>(
+		name: K,
+		handler: CrewCommandHandlers[K],
+	): void
+}
+
+type CrewCommandName =
+	| 'crew.overview'
+	| 'crew.start'
+	| 'crew.stop'
+	| 'crew.resume'
+	| 'crew.queue'
+	| 'crew.prioritize'
+	| 'crew.rules.list'
+	| 'crew.rules.add'
+	| 'crew.rules.update'
+	| 'crew.rules.remove'
+	| 'crew.memberModel.list'
+	| 'crew.memberModel.set'
+	| 'session.list'
+	| 'session.get'
+	| 'session.open'
+	| 'session.send'
+	| 'session.retry'
+	| 'session.abort'
+	| 'session.subscribe'
+	| 'session.unsubscribe'
+	| 'session.proposal.resolve'
+	| 'session.proposal.undo'
+	| 'session.attachment.upload'
+	| 'workflow.get'
+	| 'workflow.update'
+	| 'workflow.applyPreset'
+	| 'workflow.chapter.retry'
+	| 'workflow.chapter.chain'
+	| 'canvas.get'
+	| 'canvas.confirm'
+	| 'workSettings.get'
+	| 'workSettings.save'
+	| 'bibleAssets.list'
+	| 'bibleAssets.get'
+	| 'bibleAssets.replaceUpload'
+	| 'bibleAssets.restoreVersion'
+	| 'bibleAssets.adoptCandidate'
+	| 'bibleAssets.updateEntry'
+
+export type CrewCommandHandlers = {
+	[K in CrewCommandName]: (
+		input: CommandInput<K>,
+		signal: AbortSignal,
+	) => Promise<CommandOutput<K>>
+}
+
+const IMAGE_EXT_TO_MIME: Record<string, ImageContent['mimeType']> = {
+	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.webp': 'image/webp',
+	'.gif': 'image/gif',
+}
+
+const ALL_MEMBER_MODEL_ROLES: readonly CrewProductionRoleKey[] = [
+	...CREW_ROLES,
+	'painterVariant',
+]
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function defaultBindingForMemberRole(
+	role: CrewProductionRoleKey,
+): RoleModelBinding {
+	if (role === 'painterVariant') {
+		return PAINTER_VARIANT_DEFAULT_SLOT
+	}
+	return CREW_ROLE_MODEL_DEFAULTS[role]
+}
+
+function readWorkMemberOverrides(
+	metadata: Record<string, unknown> | undefined,
+): WorkRoleModelOverrides {
+	if (!metadata || !isPlainRecord(metadata.memberModelOverrides)) {
+		return {}
+	}
+	const raw = metadata.memberModelOverrides
+	const out: WorkRoleModelOverrides = {}
+	for (const role of ALL_MEMBER_MODEL_ROLES) {
+		const val = raw[role]
+		if (
+			val === 'fast' ||
+			val === 'main' ||
+			val === 'writing' ||
+			val === 'visual'
+		) {
+			out[role] = val
+		} else if (
+			isPlainRecord(val) &&
+			typeof val.providerId === 'string' &&
+			val.providerId.length > 0 &&
+			typeof val.modelId === 'string' &&
+			val.modelId.length > 0
+		) {
+			out[role] = { providerId: val.providerId, modelId: val.modelId }
+		}
+	}
+	return out
+}
+
+function toMemberModelBindingDto(
+	role: CrewProductionRoleKey,
+	workOverrides: WorkRoleModelOverrides,
+	globalRoleModels?: Partial<
+		Record<CrewProductionRoleKey, CrewRoleModelBinding>
+	>,
+) {
+	const workOverride = workOverrides[role] ?? null
+	const globalBinding = globalRoleModels?.[role]
+	const effectiveBinding =
+		workOverride ?? globalBinding ?? defaultBindingForMemberRole(role)
+	return {
+		role,
+		binding: workOverride as RoleModelBinding | null,
+		effectiveBinding: effectiveBinding as RoleModelBinding,
+		overridden: workOverride !== null,
+	}
+}
+
+function stripRawErrorFromCard(card: UiCard): UiCard {
+	const sanitizedError: StructuredRuntimeErrorDto | undefined = card.error
+		? {
+				code: card.error.code,
+				title: card.error.title,
+				message: card.error.message,
+				suggestion: card.error.suggestion,
+				actions: [...card.error.actions],
+				retryable: card.error.retryable,
+			}
+		: undefined
+	return {
+		...(card.cardId !== undefined ? { cardId: card.cardId } : {}),
+		kind: card.kind,
+		status: card.status,
+		title: card.title,
+		summary: card.summary,
+		...(card.fields ? { fields: card.fields } : {}),
+		...(card.badges ? { badges: card.badges } : {}),
+		...(card.assetIds ? { assetIds: card.assetIds } : {}),
+		...(card.actions ? { actions: card.actions } : {}),
+		...(sanitizedError ? { error: sanitizedError } : {}),
+	}
+}
+
+function sanitizeFocus(focus: MessageFocus | null): SessionEntryDto['focus'] {
+	if (!focus) return null
+	return {
+		kind: focus.kind,
+		id: focus.id,
+		...(focus.label !== undefined ? { label: focus.label } : {}),
+		...(focus.chapterId !== undefined ? { chapterId: focus.chapterId } : {}),
+		...(focus.sceneId !== undefined ? { sceneId: focus.sceneId } : {}),
+		...(focus.sentenceId !== undefined ? { sentenceId: focus.sentenceId } : {}),
+		...(focus.assetId !== undefined ? { assetId: focus.assetId } : {}),
+		...(focus.versionId !== undefined ? { versionId: focus.versionId } : {}),
+		...(focus.field !== undefined ? { field: focus.field } : {}),
+	}
+}
+
+function extractTextAndThinkingFromPiMessage(
+	workId: string,
+	rawMessage: Record<string, unknown>,
+): {
+	messageRole?: 'user' | 'assistant' | 'toolResult' | 'system'
+	text?: string
+	thinking?: string
+	attachments?: SessionEntryDto['attachments']
+	toolName?: string
+	toolCallId?: string
+	isError?: boolean
+} {
+	const role =
+		rawMessage.role === 'user' ||
+		rawMessage.role === 'assistant' ||
+		rawMessage.role === 'toolResult' ||
+		rawMessage.role === 'system'
+			? rawMessage.role
+			: undefined
+
+	const textParts: string[] = []
+	const thinkingParts: string[] = []
+	const attachments: NonNullable<SessionEntryDto['attachments']> = []
+
+	if (typeof rawMessage.content === 'string') {
+		textParts.push(rawMessage.content)
+	} else if (isPlainRecord(rawMessage.content)) {
+		if (
+			rawMessage.content.type === 'text_ref' &&
+			typeof rawMessage.content.preview === 'string'
+		) {
+			textParts.push(rawMessage.content.preview)
+		} else if (
+			rawMessage.content.type === 'text' &&
+			typeof rawMessage.content.text === 'string'
+		) {
+			textParts.push(rawMessage.content.text)
+		}
+	} else if (Array.isArray(rawMessage.content)) {
+		for (const block of rawMessage.content) {
+			if (!isPlainRecord(block)) continue
+			if (block.type === 'text' && typeof block.text === 'string') {
+				textParts.push(block.text)
+			} else if (
+				block.type === 'text_ref' &&
+				typeof block.preview === 'string'
+			) {
+				textParts.push(block.preview)
+			} else if (
+				block.type === 'thinking' &&
+				typeof block.thinking === 'string'
+			) {
+				thinkingParts.push(block.thinking)
+			} else if (
+				block.type === 'attachment_ref' &&
+				typeof (block.attachmentPath ?? block.relativePath) === 'string'
+			) {
+				const relPath =
+					typeof block.attachmentPath === 'string'
+						? block.attachmentPath
+						: (block.relativePath as string)
+				attachments.push({
+					relativePath: relPath,
+					url: formatAttachmentUrl(workId, relPath),
+					mimeType:
+						typeof block.mimeType === 'string' ? block.mimeType : 'image/png',
+				})
+			}
+		}
+	}
+
+	return {
+		...(role ? { messageRole: role } : {}),
+		...(textParts.length > 0 ? { text: textParts.join('\n') } : {}),
+		...(thinkingParts.length > 0 ? { thinking: thinkingParts.join('\n') } : {}),
+		...(attachments.length > 0 ? { attachments } : {}),
+		...(typeof rawMessage.toolName === 'string'
+			? { toolName: rawMessage.toolName }
+			: {}),
+		...(typeof rawMessage.toolCallId === 'string'
+			? { toolCallId: rawMessage.toolCallId }
+			: {}),
+		...(typeof rawMessage.isError === 'boolean'
+			? { isError: rawMessage.isError }
+			: {}),
+	}
+}
+
+function toSessionEntryDto(
+	workId: string,
+	entry: SessionEntryRecord,
+): SessionEntryDto {
+	const focus = sanitizeFocus(entry.focus)
+	const base: SessionEntryDto = {
+		entryId: entry.entryId,
+		sessionId: entry.sessionId,
+		seq: entry.seq,
+		kind: entry.kind,
+		actor: entry.actor,
+		focus,
+		createdAt: entry.createdAt,
+	}
+
+	if (entry.kind === 'card' && isPlainRecord(entry.content.card)) {
+		return {
+			...base,
+			card: stripRawErrorFromCard(entry.content.card as unknown as UiCard),
+		}
+	}
+
+	if (entry.kind === 'compaction') {
+		return {
+			...base,
+			compactionSummary:
+				typeof entry.content.summary === 'string' ? entry.content.summary : '',
+			...(typeof entry.content.droppedCount === 'number'
+				? { droppedCount: entry.content.droppedCount }
+				: {}),
+		}
+	}
+
+	if (entry.kind === 'sync') {
+		const syncKind =
+			typeof entry.content.kind === 'string' ? entry.content.kind : 'sync'
+		const syncTitle =
+			typeof entry.content.title === 'string' ? entry.content.title : undefined
+		const syncSummary =
+			typeof entry.content.summary === 'string'
+				? entry.content.summary
+				: typeof entry.content.reason === 'string'
+					? entry.content.reason
+					: typeof entry.content.message === 'string'
+						? entry.content.message
+						: '同步更新'
+		return {
+			...base,
+			syncKind,
+			...(syncTitle ? { syncTitle } : {}),
+			syncSummary,
+		}
+	}
+
+	if (
+		(entry.kind === 'message' || entry.kind === 'tool') &&
+		isPlainRecord(entry.content.message)
+	) {
+		return {
+			...base,
+			...extractTextAndThinkingFromPiMessage(workId, entry.content.message),
+		}
+	}
+
+	return base
+}
+
+function toProposalDto(proposal: ProposalRecord): ProposalDto {
+	const title =
+		typeof proposal.summary.title === 'string'
+			? proposal.summary.title
+			: proposal.actionKind
+	const summary =
+		typeof proposal.summary.summary === 'string'
+			? proposal.summary.summary
+			: title
+	const fields = Array.isArray(proposal.summary.fields)
+		? proposal.summary.fields.filter(
+				(f): f is { label: string; value: string } =>
+					isPlainRecord(f) &&
+					typeof f.label === 'string' &&
+					typeof f.value === 'string',
+			)
+		: undefined
+	return {
+		proposalId: proposal.proposalId,
+		workId: proposal.workId,
+		sessionId: proposal.sessionId,
+		entryId: proposal.entryId,
+		actionKind: proposal.actionKind,
+		tier: proposal.tier,
+		status: proposal.status,
+		targetKind: proposal.targetKind,
+		targetId: proposal.targetId,
+		targetRevision: proposal.targetRevision,
+		title,
+		summary,
+		...(fields && fields.length > 0 ? { fields } : {}),
+		createdAt: proposal.createdAt,
+		resolvedAt: proposal.resolvedAt,
+	}
+}
+
+function toRoleRuleDto(rule: RoleRuleRecord): RoleRuleDto {
+	return {
+		ruleId: rule.ruleId,
+		workId: rule.workId,
+		role: rule.role,
+		scopeChapterId: rule.scopeChapterId,
+		text: rule.text,
+		enabled: rule.enabled,
+		sourceSessionId: rule.sourceSessionId,
+		createdAt: rule.createdAt,
+	}
+}
+
+function toSessionSummaryDto(
+	project: DomainProject,
+	session: SessionRecord,
+	pendingBySession?: Map<string, number>,
+): SessionSummaryDto {
+	const pendingCount =
+		pendingBySession?.get(session.sessionId) ??
+		project.store.listProposals(session.workId, {
+			sessionId: session.sessionId,
+			status: 'pending',
+		}).length
+	const entries = project.store.listSessionEntries(session.sessionId)
+	let lastTextPreview: string | undefined
+	for (let i = entries.length - 1; i >= 0; i -= 1) {
+		const dto = toSessionEntryDto(session.workId, entries[i])
+		const candidate =
+			dto.text ?? dto.card?.summary ?? dto.syncSummary ?? dto.compactionSummary
+		if (candidate && candidate.trim().length > 0) {
+			lastTextPreview = candidate.trim().slice(0, 140)
+			break
+		}
+	}
+	return {
+		sessionId: session.sessionId,
+		workId: session.workId,
+		role: session.role,
+		anchorKind: session.anchorKind,
+		anchorId: session.anchorId,
+		linkedSessionId: session.linkedSessionId,
+		title: session.title,
+		status: session.status,
+		origin: session.origin,
+		steered: session.steered,
+		createdAt: session.createdAt,
+		updatedAt: session.updatedAt,
+		...(lastTextPreview ? { lastTextPreview } : {}),
+		pendingConfirmCount: pendingCount,
+	}
+}
+
+function toCrewQueueSnapshotDto(
+	snapshot: ProductionQueueSnapshot,
+): CrewQueueSnapshotDto {
+	return {
+		slotState: snapshot.slotState,
+		activeWorkId: snapshot.activeWorkId,
+		entries: snapshot.entries.map((entry) => ({
+			workId: entry.workId,
+			...(entry.title !== undefined ? { title: entry.title } : {}),
+			priority: entry.priority,
+			enqueuedAt: entry.enqueuedAt,
+			state: entry.state,
+			...(entry.reason !== undefined ? { reason: entry.reason } : {}),
+		})),
+	}
+}
+
+function toWorkflowPlanDto(
+	project: DomainProject,
+	workId: string,
+	volumeId: string,
+	plan: EffectiveWorkflowPlan,
+	chapterId?: string,
+) {
+	return {
+		workId,
+		volumeId,
+		...(chapterId ? { chapterId } : {}),
+		preset: plan.preset,
+		batchingMode: plan.batchingMode,
+		steps: plan.steps.map((step) => ({
+			stepId: step.stepId,
+			role: step.role,
+			enabled: step.enabled,
+			gate: step.gate,
+			maxRetries: step.maxRetries,
+			maxReviewRounds: step.maxReviewRounds,
+			batchingMode: step.batchingMode,
+			sourceScope: step.sourceScope,
+		})),
+		clearedGates: [...listClearedGates(project, workId)],
+	}
+}
+
+function computeSettingsRevision(
+	workDoc: Work,
+	plan: EffectiveWorkflowPlan,
+): string {
+	return createHash('sha256')
+		.update(
+			JSON.stringify({
+				language: workDoc.language,
+				settings: workDoc.settings,
+				preset: plan.preset,
+				batchingMode: plan.batchingMode,
+				steps: plan.steps,
+			}),
+		)
+		.digest('hex')
+		.slice(0, 16)
+}
+
+function buildWorkSettingsV2(workDoc: Work, plan: EffectiveWorkflowPlan) {
+	const migrated = migrateWorkSettings(workDoc.settings)
+	return {
+		adaptation: migrated.adaptation,
+		stagingDensity: migrated.stagingDensity,
+		requirements: migrated.requirements,
+		language: workDoc.language,
+		outputResolution: migrated.outputResolution,
+		...(migrated.accent ? { accent: migrated.accent } : {}),
+		...(migrated.accentSource ? { accentSource: migrated.accentSource } : {}),
+		customMarks: migrated.customMarks,
+		workflowPreset: plan.preset,
+		batchingMode: plan.batchingMode,
+		fidelityReview: migrated.fidelityReview,
+		styleReview: migrated.styleReview,
+	}
+}
+
+function defaultSessionTitle(
+	role: CrewRole,
+	anchorKind: AnchorKind,
+	anchorId: string,
+): string {
+	const title = getRoleDefinition(role).title
+	switch (anchorKind) {
+		case 'work':
+			return title
+		case 'import':
+			return `${title} · 资料整理`
+		case 'volume':
+			return `${title} · 卷「${anchorId}」`
+		case 'chapter':
+			return `${title} · 章节「${anchorId}」`
+		case 'style':
+			return `${title} · 美术定调`
+		case 'character':
+			return `${title} · 角色「${anchorId}」`
+		case 'location':
+			return `${title} · 场景「${anchorId}」`
+		case 'cg':
+			return `${title} · CG「${anchorId}」`
+		default:
+			return `${title} · ${anchorId}`
+	}
+}
+
+function inferAssetKindFromId(assetId: string): AssetKind {
+	if (assetId.startsWith('cg-')) return 'cg'
+	if (assetId === 'style' || assetId === 'main-visual') return 'style'
+	const parts = assetId.split('/').filter(Boolean)
+	if (parts.length >= 3) return 'expression'
+	if (parts.length === 2) return 'character'
+	return 'location'
+}
+
+export class CrewAppRuntime {
+	private readonly deps: CrewAppDependencies
+	private readonly streamBus: CrewStreamBus
+	private readonly projects = new Map<string, Promise<DomainProject>>()
+	private readonly openProjects = new Set<DomainProject>()
+	private readonly openProjectsByWork = new Map<string, DomainProject>()
+	private readonly runtimes = new Map<string, RoleSessionRuntime>()
+	private readonly subscribedSessions = new Map<
+		string,
+		{ workId: string; unsubscribe: () => void }
+	>()
+	private readonly activeSessionTurns = new Map<string, AbortController>()
+	private readonly cacheCopyMemo = new Map<string, string>()
+	private scheduler: CrewWorkflowScheduler | null = null
+	private unsubSummary: (() => void) | null = null
+	private closed = false
+
+	constructor(deps: CrewAppDependencies) {
+		this.deps = deps
+		this.streamBus = new CrewStreamBus({
+			summaryIntervalMs: 200,
+			deltaIntervalMs: 50,
+		})
+		this.unsubSummary = this.streamBus.subscribeSummary((event) => {
+			this.publishSummaryEvent(event)
+		})
+	}
+
+	private publishWorkEvent(
+		workId: string,
+		event: EventEnvelope['event'],
+	): void {
+		this.deps.publishEvent({
+			scope: 'work',
+			scopeId: workId,
+			seq: 0,
+			at: new Date().toISOString(),
+			event,
+		})
+	}
+
+	private publishSummaryEvent(event: GlobalCrewSummaryEvent): void {
+		const roles: RoleSummaryDto[] = CREW_ROLES.map((role) => event.roles[role])
+		const payload: CrewSummaryEvent = {
+			type: 'crew.summary',
+			payload: {
+				workId: event.workId,
+				roles,
+				updatedAt: event.updatedAt,
+			},
+		}
+		this.publishWorkEvent(event.workId, payload)
+	}
+
+	private publishSessionDeltaEvent(delta: SessionDeltaPayload): void {
+		const cards = delta.cards?.map(stripRawErrorFromCard)
+		const payload: SessionDeltaEvent = {
+			type: 'session.delta',
+			payload: {
+				sessionId: delta.sessionId,
+				workId: delta.workId,
+				role: delta.role,
+				...(delta.textDelta !== undefined
+					? { textDelta: delta.textDelta }
+					: {}),
+				...(delta.thinkingDelta !== undefined
+					? { thinkingDelta: delta.thinkingDelta }
+					: {}),
+				...(cards && cards.length > 0 ? { cards } : {}),
+				...(delta.status !== undefined ? { status: delta.status } : {}),
+				...(delta.entrySeq !== undefined ? { entrySeq: delta.entrySeq } : {}),
+				...(delta.done !== undefined ? { done: delta.done } : {}),
+				updatedAt: delta.updatedAt,
+			},
+		}
+		this.publishWorkEvent(delta.workId, payload)
+	}
+
+	private publishAlert(
+		workId: string,
+		payload: Omit<CrewAlertEvent['payload'], 'workId'>,
+	): void {
+		const event: CrewAlertEvent = {
+			type: 'crew.alert',
+			payload: {
+				...payload,
+				workId,
+			},
+		}
+		this.publishWorkEvent(workId, event)
+	}
+
+	private async openProjectForWork(workId: string): Promise<DomainProject> {
+		if (this.closed) {
+			throw new AgentRuntimeError({
+				code: 'aborted',
+				title: '服务正在关闭',
+				message: '创作端正在关闭，无法打开工程。',
+				suggestion: '请稍后重试。',
+				actions: ['none'],
+				retryable: false,
+			})
+		}
+		const existing = this.projects.get(workId)
+		if (existing) {
+			return existing
+		}
+		const opening = (async () => {
+			const dir = await this.deps.resolveProjectDir(workId)
+			if (!dir) {
+				throw new DomainProjectError(
+					'not_found',
+					`找不到作品对应的本地工程目录：${workId}`,
+					workId,
+				)
+			}
+			const project = await DomainProject.open(dir)
+			this.openProjects.add(project)
+			this.openProjectsByWork.set(workId, project)
+			// Ensure the work row exists if format metadata exists on disk
+			if (!project.store.getWork(workId)) {
+				try {
+					const series = await project.readOptional(projectFiles.series)
+					if (series) {
+						for (const volumeId of series.volumeIds) {
+							const volume = await project.readOptional(
+								projectFiles.volume(volumeId),
+							)
+							if (!volume?.workIds.includes(workId)) continue
+							const workDoc = await project.readOptional(
+								projectFiles.work(volumeId, workId),
+							)
+							if (workDoc) {
+								project.store.upsertWork({
+									workId,
+									volumeId,
+									title: workDoc.title,
+									status: 'idle',
+								})
+								for (let idx = 0; idx < workDoc.chapterIds.length; idx += 1) {
+									const chapterId = workDoc.chapterIds[idx]
+									const chapterDoc = await project.readOptional(
+										projectFiles.chapter({ workId, volumeId, chapterId }),
+									)
+									if (
+										chapterDoc &&
+										!project.store.getChapter(workId, chapterId)
+									) {
+										project.store.upsertChapter({
+											workId,
+											chapterId,
+											volumeId,
+											title: chapterDoc.title,
+											seq: idx + 1,
+											status: chapterDoc.published ? 'published' : 'pending',
+											published: Boolean(chapterDoc.published),
+										})
+									}
+								}
+								break
+							}
+						}
+					}
+				} catch {
+					// If format metadata is partial, let caller handle missing work record explicitly
+				}
+			}
+			return project
+		})().catch((error) => {
+			this.projects.delete(workId)
+			throw error
+		})
+		this.projects.set(workId, opening)
+		return opening
+	}
+
+	private getRoleRuntime(
+		workId: string,
+		project: DomainProject,
+	): RoleSessionRuntime {
+		let runtime = this.runtimes.get(workId)
+		if (!runtime) {
+			runtime = new RoleSessionRuntime({
+				project,
+				streamBus: this.streamBus,
+			})
+			this.runtimes.set(workId, runtime)
+		}
+		return runtime
+	}
+
+	private resolveProject(targetWorkId: string): DomainProject {
+		const project =
+			this.openProjectsByWork.get(targetWorkId) ??
+			this.runtimes.get(targetWorkId)?.project
+		if (!project) {
+			throw new DomainProjectError(
+				'not_found',
+				'未找到对应的作品工程',
+				targetWorkId,
+			)
+		}
+		return project
+	}
+
+	private ensureScheduler(
+		workId: string,
+		project: DomainProject,
+	): CrewWorkflowScheduler {
+		this.openProjectsByWork.set(workId, project)
+		this.getRoleRuntime(workId, project)
+		if (this.scheduler) {
+			const snapshot = this.scheduler.getQueueSnapshot()
+			if (
+				!this.openProjects.has(this.scheduler.project) &&
+				snapshot.entries.length === 0 &&
+				snapshot.activeWorkId === null
+			) {
+				this.scheduler = null
+			} else {
+				return this.scheduler
+			}
+		}
+		this.scheduler = new CrewWorkflowScheduler({
+			project,
+			resolveProject: (targetWorkId) => this.resolveProject(targetWorkId),
+			resolveRuntime: (targetWorkId, targetProject) =>
+				this.getRoleRuntime(targetWorkId, targetProject),
+			resolveModel: async (role, context) => {
+				if (!this.deps.resolveModel) {
+					throw new AgentRuntimeError({
+						code: 'invalid_state',
+						title: '模型解析未就绪',
+						message: '当前运行时尚未配置模型解析器，请在设置中完成模型配置。',
+						suggestion: '前往设置页配置文本与图像模型。',
+						actions: ['open_settings'],
+						retryable: false,
+					})
+				}
+				const proj = this.resolveProject(context.workId)
+				const work = proj.store.getWork(context.workId)
+				const overrides = readWorkMemberOverrides(work?.metadata)
+				const resolved = await this.deps.resolveModel(role, {
+					...context,
+					workOverrides: overrides,
+				})
+				return resolved.model
+			},
+			resolveApiKey: async (role, context) => {
+				if (!this.deps.resolveModel) return undefined
+				const proj = this.resolveProject(context.workId)
+				const work = proj.store.getWork(context.workId)
+				const overrides = readWorkMemberOverrides(work?.metadata)
+				const resolved = await this.deps.resolveModel(role, {
+					workId: context.workId,
+					sessionId: context.sessionId,
+					isPainterVariant: context.isPainterVariant,
+					workOverrides: overrides,
+				})
+				return resolved.apiKey
+			},
+			toolContextFactory: this.deps.toolContextFactory,
+			streamFn: this.deps.streamFn,
+			fetch: this.deps.fetch,
+			paintAsset: this.deps.paintAsset,
+			inspectAsset: this.deps.inspectAsset,
+			onEvent: (event) => this.handleSchedulerEvent(event),
+		})
+		return this.scheduler
+	}
+
+	private handleSchedulerEvent(event: SchedulerEvent): void {
+		const runtime = this.runtimes.get(event.workId)
+		runtime?.publishWorkRoleSummary(event.workId)
+		switch (event.type) {
+			case 'gate_paused':
+				this.publishAlert(event.workId, {
+					kind: 'confirm',
+					title: event.card.title,
+					role: 'producer',
+					anchorKind: 'work',
+					anchorId: event.workId,
+					cardId: event.card.cardId,
+					...(event.chapterId ? { chapterId: event.chapterId } : {}),
+					summary: event.card.summary,
+				})
+				break
+			case 'chapter_published': {
+				const proj = runtime?.project
+				const chapter = proj?.store.getChapter(event.workId, event.chapterId)
+				this.publishWorkEvent(event.workId, {
+					type: 'chapter.changed',
+					payload: {
+						workId: event.workId,
+						chapterId: event.chapterId,
+						...(chapter ? { chapterRevision: chapter.revision } : {}),
+						reason: 'republish',
+					},
+				})
+				this.publishAlert(event.workId, {
+					kind: 'chapter_ready',
+					chapterId: event.chapterId,
+					...(chapter ? { chapterTitle: chapter.title } : {}),
+					summary: chapter
+						? `第 ${chapter.seq} 章「${chapter.title}」已发布，可以前往游玩。`
+						: '新章节已发布，可以前往游玩。',
+				})
+				break
+			}
+			case 'work_needs_attention':
+				this.publishAlert(event.workId, {
+					kind: 'attention',
+					role: 'producer',
+					summary: event.detail,
+				})
+				break
+			case 'work_completed':
+				this.publishAlert(event.workId, {
+					kind: event.needsAttention ? 'attention' : 'work_done',
+					summary: event.needsAttention
+						? '制作已完成，部分内容需要人工确认或处理。'
+						: '全部章节制作完成。',
+				})
+				break
+			default:
+				break
+		}
+	}
+
+	private async copyProjectImageToCache(
+		project: DomainProject,
+		relativePath: string,
+	): Promise<string | undefined> {
+		if (!relativePath) return undefined
+		const cacheKey = `${project.root}:${relativePath}`
+		const cached = this.cacheCopyMemo.get(cacheKey)
+		if (cached) return cached
+		try {
+			if (!(await project.exists(relativePath))) return undefined
+			const bytes = await project.readFile(relativePath)
+			const ext = extname(relativePath) || '.webp'
+			const cachePath = `crew/${createHash('sha256').update(bytes).digest('hex')}${ext}`
+			const destination = join(this.deps.cacheDir, cachePath)
+			await mkdir(dirname(destination), { recursive: true })
+			await writeFile(destination, bytes)
+			this.cacheCopyMemo.set(cacheKey, cachePath)
+			return cachePath
+		} catch {
+			return undefined
+		}
+	}
+
+	private async toAssetVersionDto(
+		project: DomainProject,
+		version: AssetVersionRecord,
+	) {
+		const cachePath = await this.copyProjectImageToCache(
+			project,
+			version.filePath,
+		)
+		return {
+			versionId: version.versionId,
+			workId: version.workId,
+			assetId: version.assetId,
+			origin: version.origin,
+			sessionId: version.sessionId,
+			entryId: version.entryId,
+			filePath: version.filePath,
+			...(cachePath ? { cachePath } : {}),
+			status: version.status,
+			promptSummary: version.promptSummary,
+			inspectionSummary: version.inspectionSummary,
+			createdAt: version.createdAt,
+		}
+	}
+
+	private async toBibleAssetDto(
+		project: DomainProject,
+		asset: AssetRecord,
+		provenance?: 'series' | 'volume' | 'work',
+	) {
+		const versions = listAssetVersionHistory(
+			project,
+			asset.workId,
+			asset.assetId,
+		)
+		const versionDtos = await Promise.all(
+			versions.map((v) => this.toAssetVersionDto(project, v)),
+		)
+		const cachePath = await this.copyProjectImageToCache(
+			project,
+			asset.filePath,
+		)
+		return {
+			assetId: asset.assetId,
+			workId: asset.workId,
+			kind: asset.kind,
+			scopeLevel: asset.scopeLevel,
+			scopeId: asset.scopeId,
+			baseAssetId: asset.baseAssetId,
+			filePath: asset.filePath,
+			...(cachePath ? { cachePath } : {}),
+			status: asset.status,
+			activeVersionId: asset.activeVersionId,
+			revision: asset.revision,
+			...(provenance ? { provenance } : {}),
+			...(asset.depicts !== undefined ? { depicts: asset.depicts } : {}),
+			versions: versionDtos,
+			updatedAt: asset.updatedAt,
+		}
+	}
+
+	private computeRoleSummaries(
+		project: DomainProject,
+		workId: string,
+	): RoleSummaryDto[] {
+		const runtime = this.getRoleRuntime(workId, project)
+		const sessions = project.store.listSessions(workId)
+		const pendingProposals = project.store.listProposals(workId, {
+			status: 'pending',
+		})
+		const liveActive = runtime.registry.listActive(workId)
+		const sessionById = new Map<string, SessionRecord>()
+		for (const s of sessions) sessionById.set(s.sessionId, s)
+		const pendingByRole = new Map<CrewRole, number>()
+		for (const p of pendingProposals) {
+			const owner = sessionById.get(p.sessionId)
+			if (!owner) continue
+			pendingByRole.set(owner.role, (pendingByRole.get(owner.role) ?? 0) + 1)
+		}
+		const empty = createEmptyRoleSummaries()
+		return CREW_ROLES.map((role) => {
+			const roleSessions = sessions.filter((s) => s.role === role)
+			const liveForRole = liveActive.filter((e) => e.role === role)
+			const runningDb = roleSessions.filter((s) => s.status === 'running')
+			const waitingDb = roleSessions.filter(
+				(s) => s.status === 'waiting_confirm',
+			)
+			const errorDb = roleSessions.filter((s) => s.status === 'error')
+			const interruptedDb = roleSessions.filter(
+				(s) => s.status === 'interrupted',
+			)
+			const pendingConfirmCount = pendingByRole.get(role) ?? 0
+			let status = empty[role].status
+			let activeSessionId: string | null = null
+			let activeCount = 0
+			if (liveForRole.length > 0 || runningDb.length > 0) {
+				status = 'running'
+				activeSessionId =
+					liveForRole[0]?.sessionId ?? runningDb.at(-1)?.sessionId ?? null
+				activeCount = Math.max(liveForRole.length, runningDb.length)
+			} else if (pendingConfirmCount > 0 || waitingDb.length > 0) {
+				status = 'waiting_confirm'
+				activeSessionId = waitingDb.at(-1)?.sessionId ?? null
+				activeCount = waitingDb.length
+			} else if (errorDb.length > 0) {
+				status = 'error'
+				activeSessionId = errorDb.at(-1)?.sessionId ?? null
+			} else if (interruptedDb.length > 0) {
+				status = 'interrupted'
+				activeSessionId = interruptedDb.at(-1)?.sessionId ?? null
+			}
+			return {
+				role,
+				status,
+				activeSessionId,
+				activeCount,
+				pendingConfirmCount,
+			}
+		})
+	}
+
+	private async loadAttachmentImages(
+		project: DomainProject,
+		attachmentPaths: readonly string[] | undefined,
+	): Promise<ImageContent[]> {
+		if (!attachmentPaths || attachmentPaths.length === 0) return []
+		const images: ImageContent[] = []
+		for (const relPath of attachmentPaths) {
+			const ext = extname(relPath).toLowerCase()
+			const mimeType = IMAGE_EXT_TO_MIME[ext]
+			if (!mimeType) {
+				throw new DomainProjectError(
+					'invalid_attachment',
+					`不支持的附件图片格式：${relPath}`,
+					relPath,
+				)
+			}
+			const buf = await readAttachment(project, relPath)
+			images.push({
+				type: 'image',
+				mimeType,
+				data: buf.toString('base64'),
+			})
+		}
+		return images
+	}
+
+	private async executeProposalAction(
+		project: DomainProject,
+		proposal: ProposalRecord,
+	): Promise<string> {
+		const scheduler = this.ensureScheduler(proposal.workId, project)
+		if (proposal.actionKind === 'redo_chapter') {
+			const chapter = project.store.getChapter(
+				proposal.workId,
+				proposal.targetId,
+			)
+			if (!chapter) {
+				throw new DomainProjectError(
+					'not_found',
+					`找不到待重做章节：${proposal.targetId}`,
+					proposal.targetId,
+				)
+			}
+			project.store.updateChapterStatus(
+				proposal.workId,
+				chapter.chapterId,
+				'pending',
+				{ published: false, bumpRevision: true },
+			)
+			scheduler.enqueueWork(proposal.workId, { autoStart: true })
+			return `已重置章节「${chapter.title}」状态并重新加入制作队列。`
+		}
+		if (proposal.actionKind === 'resynthesize_volume') {
+			project.store.bumpWorkRevision(proposal.workId)
+			scheduler.enqueueWork(proposal.workId, { autoStart: true })
+			return '已重新触发卷级设定整理与制作队列调度。'
+		}
+		if (proposal.actionKind === 'batch_redraw') {
+			const asset = project.store.getAsset(proposal.workId, proposal.targetId)
+			if (asset) {
+				project.store.updateAssetStatus(
+					proposal.workId,
+					asset.assetId,
+					'stale',
+					{ bumpRevision: true },
+				)
+			}
+			scheduler.enqueueWork(proposal.workId, { autoStart: true })
+			return `已将「${proposal.targetId}」标记待重绘并入队调度。`
+		}
+		if (proposal.actionKind === 'art.desensitize') {
+			const asset = project.store.getAsset(proposal.workId, proposal.targetId)
+			if (asset) {
+				project.store.updateAssetStatus(
+					proposal.workId,
+					asset.assetId,
+					'pending',
+					{ bumpRevision: true },
+				)
+			}
+			return `已确认降敏调整方案，资产「${proposal.targetId}」等待按新方案重绘。`
+		}
+		// Downstream proposal or generic confirm proposal: enqueue work if needed
+		if (proposal.targetKind === 'chapter') {
+			project.store.updateChapterStatus(
+				proposal.workId,
+				proposal.targetId,
+				'pending',
+				{ bumpRevision: true },
+			)
+		}
+		return `已确认执行提案「${proposal.actionKind}」。`
+	}
+
+	private async undoProposalAction(
+		project: DomainProject,
+		proposal: ProposalRecord,
+		snapshot: unknown,
+	): Promise<string> {
+		if (!isPlainRecord(snapshot)) {
+			throw new DomainProjectError(
+				'conflict',
+				'提案缺少可撤销的快照数据。',
+				proposal.proposalId,
+			)
+		}
+		if (
+			proposal.actionKind === 'workflow.update_plan' &&
+			typeof snapshot.scopeKind === 'string' &&
+			typeof snapshot.scopeId === 'string' &&
+			'previousSteps' in snapshot
+		) {
+			const scopeKind = snapshot.scopeKind as WorkflowScopeKind
+			const scopeId = snapshot.scopeId
+			const previousSteps = snapshot.previousSteps as WorkflowStep[] | null
+			if (previousSteps) {
+				project.store.upsertWorkflowPlan({
+					workId: proposal.workId,
+					scopeKind,
+					scopeId,
+					steps: previousSteps,
+					updatedBy: 'user',
+				})
+				return '已恢复修改前的工作流计划。'
+			}
+			project.store.deleteWorkflowPlan(proposal.workId, scopeKind, scopeId)
+			return '已删除新建的工作流计划并恢复初始状态。'
+		}
+		if (
+			proposal.actionKind === 'workflow.update_work_settings' &&
+			isPlainRecord(snapshot.previousDoc) &&
+			typeof snapshot.volumeId === 'string' &&
+			typeof snapshot.workId === 'string'
+		) {
+			await project.write(
+				projectFiles.work(snapshot.volumeId, snapshot.workId),
+				snapshot.previousDoc as Work,
+			)
+			project.store.bumpWorkRevision(snapshot.workId)
+			return '已恢复修改前的作品设置。'
+		}
+		if (
+			proposal.actionKind === 'workflow.finalize_canvas' &&
+			typeof snapshot.previousStatus === 'string'
+		) {
+			project.store.updateWorkStatus(
+				proposal.workId,
+				snapshot.previousStatus as WorkStatus,
+			)
+			return '已恢复封版前的作品状态。'
+		}
+		if (
+			proposal.actionKind === 'rules.write' &&
+			typeof snapshot.op === 'string'
+		) {
+			if (snapshot.op === 'add' && typeof snapshot.createdRuleId === 'string') {
+				project.store.deleteRoleRule(snapshot.createdRuleId)
+				return '已删除新增的角色规则。'
+			}
+			if (
+				snapshot.op === 'toggle' &&
+				typeof snapshot.ruleId === 'string' &&
+				typeof snapshot.previousEnabled === 'boolean'
+			) {
+				project.store.toggleRoleRule(snapshot.ruleId, snapshot.previousEnabled)
+				return '已恢复切换前的角色规则状态。'
+			}
+			if (
+				(snapshot.op === 'update' || snapshot.op === 'remove') &&
+				isPlainRecord(snapshot.previous)
+			) {
+				const prev = snapshot.previous as unknown as RoleRuleRecord
+				if (snapshot.op === 'update') {
+					project.store.deleteRoleRule(prev.ruleId)
+				}
+				project.store.addRoleRule({
+					ruleId: prev.ruleId,
+					workId: prev.workId,
+					role: prev.role,
+					scopeChapterId: prev.scopeChapterId ?? undefined,
+					text: prev.text,
+					enabled: prev.enabled,
+					sourceSessionId: prev.sourceSessionId ?? undefined,
+					now: prev.createdAt,
+				})
+				return snapshot.op === 'update'
+					? '已恢复更新前的角色规则内容。'
+					: '已恢复被删除的角色规则。'
+			}
+		}
+		if (
+			proposal.actionKind.startsWith('edit_scene:') &&
+			typeof snapshot.chapterId === 'string' &&
+			typeof snapshot.volumeId === 'string' &&
+			typeof snapshot.sceneId === 'string' &&
+			typeof snapshot.previousSource === 'string'
+		) {
+			const workDoc = await project.readOptional(
+				projectFiles.work(snapshot.volumeId, proposal.workId),
+			)
+			const customMarks = workDoc?.settings.customMarks
+				? Object.keys(workDoc.settings.customMarks)
+				: undefined
+			await saveSceneScript(project, {
+				ref: {
+					workId: proposal.workId,
+					volumeId: snapshot.volumeId,
+					chapterId: snapshot.chapterId,
+				},
+				sceneId: snapshot.sceneId,
+				source: snapshot.previousSource,
+				actor: 'user',
+				customMarks,
+			})
+			return '已恢复修改前的剧本场景内容。'
+		}
+		throw new DomainProjectError(
+			'conflict',
+			`当前提案类型不支持自动撤销：${proposal.actionKind}`,
+			proposal.proposalId,
+		)
+	}
+
+	private async buildCanvasSnapshot(
+		project: DomainProject,
+		workId: string,
+		kind: CommandInput<'canvas.get'>['kind'],
+	): Promise<CommandOutput<'canvas.get'>> {
+		const work = project.store.getWork(workId)
+		if (!work) {
+			throw new DomainProjectError('not_found', `找不到作品：${workId}`, workId)
+		}
+		const clearedGates = listClearedGates(project, workId)
+		if (kind === 'outline') {
+			const chapters = project.store.listChapters(workId)
+			return {
+				workId,
+				kind,
+				confirmed: clearedGates.has('outline'),
+				title: '分卷与章节大纲',
+				summary: `共 ${chapters.length} 章，请核对章节顺序与范围。`,
+				items: chapters.map((ch) => ({
+					itemId: ch.chapterId,
+					kind: 'chapter',
+					title: ch.title,
+					subtitle: `第 ${ch.seq} 章`,
+					status: ch.published ? 'approved' : 'ready',
+					chapterId: ch.chapterId,
+					seq: ch.seq,
+					revision: ch.revision,
+				})),
+			}
+		}
+		if (kind === 'illustrations') {
+			const assets = project.store.listAssets(workId, {
+				kind: 'illustration',
+			})
+			const items = await Promise.all(
+				assets.map(async (asset) => {
+					const cachePath = await this.copyProjectImageToCache(
+						project,
+						asset.filePath,
+					)
+					return {
+						itemId: asset.assetId,
+						kind: 'illustration',
+						title:
+							typeof asset.metadata.label === 'string'
+								? asset.metadata.label
+								: asset.assetId,
+						status:
+							asset.status === 'drawn'
+								? ('approved' as const)
+								: asset.status === 'needs_attention'
+									? ('needs_attention' as const)
+									: ('ready' as const),
+						selected: asset.metadata.selected !== false,
+						...(cachePath ? { cachePath } : {}),
+						assetId: asset.assetId,
+						revision: asset.revision,
+					}
+				}),
+			)
+			return {
+				workId,
+				kind,
+				confirmed: clearedGates.has('illustrations'),
+				title: '原作插图筛选',
+				summary:
+					items.length > 0
+						? `共发现 ${items.length} 张原作插图。`
+						: '当前工程无待筛选的原作插图。',
+				items,
+			}
+		}
+		if (kind === 'bible') {
+			const bible = await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId: work.volumeId,
+				workId,
+			})
+			const items: CommandOutput<'canvas.get'>['items'] = [
+				...bible.character.map((c) => ({
+					itemId: `character:${c.id}`,
+					kind: 'character',
+					title: c.name,
+					subtitle: '角色设定',
+					status: 'ready' as const,
+				})),
+				...bible.location.map((l) => ({
+					itemId: `location:${l.id}`,
+					kind: 'location',
+					title: l.name,
+					subtitle: '场景设定',
+					status: 'ready' as const,
+				})),
+				...bible.style.map((s) => ({
+					itemId: `style:${s.id}`,
+					kind: 'style',
+					title: s.id,
+					subtitle: '画风设定',
+					status: 'ready' as const,
+				})),
+			]
+			return {
+				workId,
+				kind,
+				confirmed: clearedGates.has('bible'),
+				title: '作品设定集核对',
+				summary: `共 ${items.length} 项核心设定条目。`,
+				items,
+			}
+		}
+		// visual_finalize
+		const assets = project.store
+			.listAssets(workId)
+			.filter(
+				(a) =>
+					a.kind === 'style' || a.kind === 'character' || a.kind === 'location',
+			)
+		const items = await Promise.all(
+			assets.map(async (asset) => {
+				const cachePath = await this.copyProjectImageToCache(
+					project,
+					asset.filePath,
+				)
+				return {
+					itemId: asset.assetId,
+					kind: asset.kind,
+					title: asset.assetId,
+					status:
+						asset.status === 'drawn'
+							? ('approved' as const)
+							: asset.status === 'stale'
+								? ('stale' as const)
+								: asset.status === 'needs_attention'
+									? ('needs_attention' as const)
+									: ('draft' as const),
+					...(cachePath ? { cachePath } : {}),
+					assetId: asset.assetId,
+					revision: asset.revision,
+				}
+			}),
+		)
+		return {
+			workId,
+			kind,
+			confirmed: clearedGates.has('first_chapter_visual'),
+			title: '首章视觉与画风定稿',
+			summary: '确认画风基准与首章主要角色立绘定稿后即可推进后续章节制作。',
+			items,
+		}
+	}
+
+	private async startSessionTurn(
+		project: DomainProject,
+		workId: string,
+		session: SessionRecord,
+		promptInput?: {
+			text: string
+			focus?: MessageFocus | null
+			images?: ImageContent[]
+		},
+		options?: { skipUserPersist?: boolean },
+	): Promise<void> {
+		if (!this.deps.resolveModel) {
+			throw new AgentRuntimeError({
+				code: 'invalid_state',
+				title: '模型配置未就绪',
+				message: '当前尚未配置可用的对话模型，请前往设置页完成模型配置。',
+				suggestion: '打开设置配置对应角色模型后重试。',
+				actions: ['open_settings'],
+				retryable: false,
+			})
+		}
+		const work = project.store.getWork(workId)
+		const volumeId = work?.volumeId ?? 'vol-1'
+		const overrides = readWorkMemberOverrides(work?.metadata)
+		const runtime = this.getRoleRuntime(workId, project)
+		const scheduler = this.ensureScheduler(workId, project)
+
+		const resolvedModel = await this.deps.resolveModel(session.role, {
+			workId,
+			sessionId: session.sessionId,
+			workOverrides: overrides,
+		})
+		const baseToolCtx = this.deps.toolContextFactory
+			? await this.deps.toolContextFactory({
+					project,
+					workId,
+					volumeId,
+					role: session.role,
+					sessionId: session.sessionId,
+				})
+			: { project, workId, volumeId }
+		const workDoc = await project.readOptional(
+			projectFiles.work(volumeId, workId),
+		)
+		const assembled = assembleRoleSession({
+			role: session.role,
+			anchorKind: session.anchorKind,
+			anchorId: session.anchorId,
+			context: {
+				...baseToolCtx,
+				project,
+				workId,
+				volumeId,
+				sessionId: session.sessionId,
+				controlHooks: {
+					onPause: async (w) => {
+						await scheduler.hardStopWork(w)
+					},
+					onResume: async (w) => {
+						await scheduler.resumeWork(w)
+					},
+					onPriorityChange: async (w, priority) => {
+						scheduler.queue.setPriority(w, priority)
+					},
+				},
+			},
+			promptVars: {
+				targetLanguage: workDoc?.language ?? 'zh-CN',
+			},
+			focus: promptInput?.focus,
+		})
+
+		const abortController = new AbortController()
+		this.activeSessionTurns.set(session.sessionId, abortController)
+		this.deps.onActiveChange?.(workId, true)
+
+		void runtime
+			.runSession({
+				sessionId: session.sessionId,
+				model: resolvedModel.model,
+				apiKey: resolvedModel.apiKey,
+				systemPrompt: assembled.systemPrompt,
+				tools: assembled.tools,
+				...(options?.skipUserPersist
+					? { continueExisting: true }
+					: promptInput
+						? { prompt: promptInput }
+						: { continueExisting: true }),
+				streamFn: this.deps.streamFn,
+				fetch: this.deps.fetch,
+				chapterId:
+					promptInput?.focus?.chapterId ??
+					(session.anchorKind === 'chapter' ? session.anchorId : undefined),
+				signal: abortController.signal,
+			})
+			.catch(() => {
+				// Error card + status already persisted & streamed by RoleSessionRuntime
+			})
+			.finally(() => {
+				this.activeSessionTurns.delete(session.sessionId)
+				const anyRunning = runtime.registry.listActive(workId).length > 0
+				if (!anyRunning) {
+					this.deps.onActiveChange?.(workId, false)
+				}
+			})
+	}
+
+	private async runWrapped<T>(fn: () => Promise<T>): Promise<T> {
+		try {
+			return await fn()
+		} catch (error) {
+			throw toCrewCommandError(error)
+		}
+	}
+
+	getHandlers(): CrewCommandHandlers {
+		return {
+			'crew.overview': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const scheduler = this.ensureScheduler(input.workId, project)
+					const roles = this.computeRoleSummaries(project, input.workId)
+					const chapters = project.store.listChapters(input.workId)
+					const pendingProposals = project.store
+						.listProposals(input.workId, { status: 'pending' })
+						.map(toProposalDto)
+					const runtime = this.getRoleRuntime(input.workId, project)
+					return {
+						workId: work.workId,
+						volumeId: work.volumeId,
+						title: work.title,
+						status: work.status,
+						revision: work.revision,
+						roles,
+						chapters: chapters.map((c) => ({
+							chapterId: c.chapterId,
+							title: c.title,
+							seq: c.seq,
+							status: c.status,
+							published: c.published,
+							revision: c.revision,
+						})),
+						pendingProposals,
+						activeSessionsCount: runtime.registry.listActive(input.workId)
+							.length,
+						queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+						updatedAt: work.updatedAt,
+					}
+				}),
+
+			'crew.start': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const scheduler = this.ensureScheduler(input.workId, project)
+					scheduler.enqueueWork(input.workId, {
+						title: work.title,
+						...(input.priority !== undefined
+							? { priority: input.priority }
+							: {}),
+						...(input.autoStart !== undefined
+							? { autoStart: input.autoStart }
+							: {}),
+					})
+					const updated = project.store.getWork(input.workId) ?? work
+					this.getRoleRuntime(input.workId, project).publishWorkRoleSummary(
+						input.workId,
+					)
+					return {
+						queued: true,
+						workStatus: updated.status,
+						queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+					}
+				}),
+
+			'crew.stop': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const scheduler = this.ensureScheduler(input.workId, project)
+					const runtime = this.getRoleRuntime(input.workId, project)
+					// Abort all direct active session turns on hard stop
+					for (const [sessionId, controller] of this.activeSessionTurns) {
+						const sess = project.store.getSession(sessionId)
+						if (sess?.workId === input.workId) {
+							controller.abort()
+						}
+					}
+					const stoppedQueue = await scheduler.hardStopWork(
+						input.workId,
+						input.reason,
+					)
+					const abortedIds = runtime.abortWork(input.workId)
+					if (project.store.getWork(input.workId)) {
+						project.store.updateWorkStatus(input.workId, 'paused')
+					}
+					runtime.publishWorkRoleSummary(input.workId)
+					const updated = project.store.getWork(input.workId)
+					return {
+						stopped: stoppedQueue || abortedIds.length > 0,
+						workStatus: updated?.status ?? 'paused',
+						queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+					}
+				}),
+
+			'crew.resume': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const scheduler = this.ensureScheduler(input.workId, project)
+					const snapshotBefore = scheduler.getQueueSnapshot()
+					const inQueue = snapshotBefore.entries.some(
+						(e) => e.workId === input.workId,
+					)
+					if (inQueue) {
+						await scheduler.resumeWork(input.workId)
+					} else {
+						scheduler.enqueueWork(input.workId, {
+							title: work.title,
+							autoStart: true,
+						})
+					}
+					const updated = project.store.getWork(input.workId) ?? work
+					this.getRoleRuntime(input.workId, project).publishWorkRoleSummary(
+						input.workId,
+					)
+					return {
+						resumed: true,
+						workStatus: updated.status,
+						queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+					}
+				}),
+
+			'crew.queue': async () =>
+				this.runWrapped(async () => {
+					if (!this.scheduler) {
+						return {
+							slotState: 'idle' as const,
+							activeWorkId: null,
+							entries: [],
+						}
+					}
+					return toCrewQueueSnapshotDto(this.scheduler.getQueueSnapshot())
+				}),
+
+			'crew.prioritize': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					const scheduler = this.ensureScheduler(input.workId, project)
+					await scheduler.switchPriorityWork(input.workId, {
+						...(work ? { title: work.title } : {}),
+						...(input.preemptActive !== undefined
+							? { preemptActive: input.preemptActive }
+							: {}),
+					})
+					return toCrewQueueSnapshotDto(scheduler.getQueueSnapshot())
+				}),
+
+			'crew.rules.list': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const rules = project.store
+						.listRoleRules(input.workId, {
+							...(input.role ? { role: input.role } : {}),
+							...(input.chapterId ? { chapterId: input.chapterId } : {}),
+							...(input.enabledOnly ? { enabledOnly: input.enabledOnly } : {}),
+						})
+						.map(toRoleRuleDto)
+					const writerConfig = this.deps.readWriterConfig
+						? await this.deps.readWriterConfig()
+						: undefined
+					return {
+						rules,
+						...(writerConfig ? { writerConfig } : {}),
+					}
+				}),
+
+			'crew.rules.add': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const rule = project.store.addRoleRule({
+						workId: input.workId,
+						role: input.role,
+						...(input.scopeChapterId
+							? { scopeChapterId: input.scopeChapterId }
+							: {}),
+						text: input.text,
+						...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+					})
+					return { rule: toRoleRuleDto(rule) }
+				}),
+
+			'crew.rules.update': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const allRules = project.store.listRoleRules(input.workId)
+					const existing = allRules.find((r) => r.ruleId === input.ruleId)
+					if (!existing) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到规则：${input.ruleId}`,
+							input.ruleId,
+						)
+					}
+					if (
+						input.role === undefined &&
+						input.scopeChapterId === undefined &&
+						input.text === undefined &&
+						input.enabled !== undefined
+					) {
+						const toggled = project.store.toggleRoleRule(
+							input.ruleId,
+							input.enabled,
+						)
+						return { rule: toRoleRuleDto(toggled) }
+					}
+					project.store.deleteRoleRule(existing.ruleId)
+					const next = project.store.addRoleRule({
+						ruleId: existing.ruleId,
+						workId: existing.workId,
+						role: input.role ?? existing.role,
+						scopeChapterId:
+							input.scopeChapterId !== undefined
+								? (input.scopeChapterId ?? undefined)
+								: (existing.scopeChapterId ?? undefined),
+						text: input.text ?? existing.text,
+						enabled: input.enabled ?? existing.enabled,
+						sourceSessionId: existing.sourceSessionId ?? undefined,
+						now: existing.createdAt,
+					})
+					return { rule: toRoleRuleDto(next) }
+				}),
+
+			'crew.rules.remove': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const removed = project.store.deleteRoleRule(input.ruleId)
+					return { removed }
+				}),
+
+			'crew.memberModel.list': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const workOverrides = readWorkMemberOverrides(work.metadata)
+					const config = this.deps.readCrewConfig
+						? await this.deps.readCrewConfig()
+						: undefined
+					const bindings = ALL_MEMBER_MODEL_ROLES.map((role) =>
+						toMemberModelBindingDto(
+							role,
+							workOverrides,
+							config?.production?.roleModels,
+						),
+					)
+					return { bindings }
+				}),
+
+			'crew.memberModel.set': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const currentOverrides = readWorkMemberOverrides(work.metadata)
+					const nextOverrides: Record<string, unknown> = { ...currentOverrides }
+					if (input.binding === null) {
+						delete nextOverrides[input.role]
+					} else {
+						nextOverrides[input.role] = input.binding
+					}
+					project.store.upsertWork({
+						workId: work.workId,
+						volumeId: work.volumeId,
+						title: work.title,
+						status: work.status,
+						revision: work.revision,
+						metadata: {
+							...work.metadata,
+							memberModelOverrides: nextOverrides,
+						},
+					})
+
+					// Hot-swap model for any active live session of this role
+					const runtime = this.getRoleRuntime(input.workId, project)
+					const targetRole: CrewRole =
+						input.role === 'painterVariant' ? 'painter' : input.role
+					const parsedOverrides = readWorkMemberOverrides({
+						memberModelOverrides: nextOverrides,
+					})
+					if (this.deps.resolveModel) {
+						const liveSessions = runtime.registry
+							.listActive(input.workId)
+							.filter((entry) => entry.role === targetRole)
+						for (const entry of liveSessions) {
+							try {
+								const resolved = await this.deps.resolveModel(targetRole, {
+									workId: input.workId,
+									sessionId: entry.sessionId,
+									isPainterVariant: input.role === 'painterVariant',
+									workOverrides: parsedOverrides,
+								})
+								runtime.swapModel(entry.sessionId, {
+									model: resolved.model,
+									apiKey: resolved.apiKey,
+								})
+							} catch {
+								// Hot swap is best-effort for active turns; new turns always resolve fresh
+							}
+						}
+					}
+
+					const config = this.deps.readCrewConfig
+						? await this.deps.readCrewConfig()
+						: undefined
+					const bindings = ALL_MEMBER_MODEL_ROLES.map((role) =>
+						toMemberModelBindingDto(
+							role,
+							parsedOverrides,
+							config?.production?.roleModels,
+						),
+					)
+					const updatedBinding = bindings.find((b) => b.role === input.role)
+					if (!updatedBinding) {
+						throw new DomainProjectError('not_found', '找不到指定角色模型配置')
+					}
+					return { binding: updatedBinding, bindings }
+				}),
+
+			'session.list': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const sessions = project.store.listSessions(input.workId, {
+						...(input.role ? { role: input.role } : {}),
+						...(input.status ? { status: input.status } : {}),
+						...(input.anchorKind ? { anchorKind: input.anchorKind } : {}),
+						...(input.anchorId ? { anchorId: input.anchorId } : {}),
+					})
+					const pendingProposals = project.store.listProposals(input.workId, {
+						status: 'pending',
+					})
+					const pendingBySession = new Map<string, number>()
+					for (const p of pendingProposals) {
+						pendingBySession.set(
+							p.sessionId,
+							(pendingBySession.get(p.sessionId) ?? 0) + 1,
+						)
+					}
+					return {
+						sessions: sessions.map((s) =>
+							toSessionSummaryDto(project, s, pendingBySession),
+						),
+					}
+				}),
+
+			'session.get': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const session = project.store.getSession(input.sessionId)
+					if (!session || session.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到会话：${input.sessionId}`,
+							input.sessionId,
+						)
+					}
+					const entries = loadSessionTimeline(project, input.sessionId).map(
+						(entry) => toSessionEntryDto(input.workId, entry),
+					)
+					const proposals = project.store
+						.listProposals(input.workId, { sessionId: input.sessionId })
+						.map(toProposalDto)
+					return {
+						session: toSessionSummaryDto(project, session),
+						entries,
+						proposals,
+					}
+				}),
+
+			'session.open': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					if (!isAnchorAllowedForRole(input.role, input.anchorKind)) {
+						const def = getRoleDefinition(input.role)
+						const err = new RoleBoundaryError(
+							input.role,
+							'write_domain',
+							`anchor:${input.anchorKind}`,
+						)
+						err.message = `角色「${def.title}」不支持锚点类型「${input.anchorKind}」（允许：${def.anchors.join('、')}）`
+						throw err
+					}
+					const existing = project.store.findSessionByAnchor(
+						input.workId,
+						input.role,
+						input.anchorKind,
+						input.anchorId,
+					)
+					if (existing) {
+						return {
+							session: toSessionSummaryDto(project, existing),
+							created: false,
+						}
+					}
+					const created = findOrCreateAnchoredSession(project, {
+						workId: input.workId,
+						role: input.role,
+						anchorKind: input.anchorKind,
+						anchorId: input.anchorId,
+						origin: input.origin ?? 'user',
+						title:
+							input.title ??
+							defaultSessionTitle(input.role, input.anchorKind, input.anchorId),
+						...(input.linkedSessionId !== undefined
+							? { linkedSessionId: input.linkedSessionId }
+							: {}),
+					})
+					return {
+						session: toSessionSummaryDto(project, created),
+						created: true,
+					}
+				}),
+
+			'session.send': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const session = project.store.getSession(input.sessionId)
+					if (!session || session.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到会话：${input.sessionId}`,
+							input.sessionId,
+						)
+					}
+					const runtime = this.getRoleRuntime(input.workId, project)
+					const images = await this.loadAttachmentImages(
+						project,
+						input.attachmentPaths,
+					)
+					const promptPayload = {
+						text: input.text,
+						focus: (input.focus ?? null) as MessageFocus | null,
+						...(images.length > 0 ? { images } : {}),
+					}
+
+					if (runtime.registry.isRunning(input.sessionId)) {
+						const requestedMode = input.mode ?? 'auto'
+						if (requestedMode === 'follow_up') {
+							await runtime.followUp(input.sessionId, promptPayload)
+							const entries = project.store.listSessionEntries(input.sessionId)
+							const latest = entries.at(-1)
+							if (!latest) {
+								throw new DomainProjectError('not_found', '无法写入追问消息')
+							}
+							return {
+								sessionId: input.sessionId,
+								mode: 'follow_up' as const,
+								entry: toSessionEntryDto(input.workId, latest),
+							}
+						}
+						await runtime.steer(input.sessionId, promptPayload)
+						const entries = project.store.listSessionEntries(input.sessionId)
+						const latest = entries.at(-1)
+						if (!latest) {
+							throw new DomainProjectError('not_found', '无法写入插话消息')
+						}
+						return {
+							sessionId: input.sessionId,
+							mode: 'steered' as const,
+							entry: toSessionEntryDto(input.workId, latest),
+						}
+					}
+
+					if (this.deps.resolveModel) {
+						const preEntry = project.store.appendSessionEntry({
+							sessionId: input.sessionId,
+							kind: 'message',
+							actor: 'user',
+							focus: promptPayload.focus,
+							content: {
+								format: 'pi-message-v1',
+								message: {
+									role: 'user',
+									content: [
+										{ type: 'text', text: input.text },
+										...(input.attachmentPaths ?? []).map((attachmentPath) => ({
+											type: 'attachment_ref',
+											attachmentPath,
+											mimeType:
+												IMAGE_EXT_TO_MIME[
+													extname(attachmentPath).toLowerCase()
+												] ?? 'image/png',
+										})),
+									],
+									timestamp: Date.now(),
+								},
+							},
+						})
+						await this.startSessionTurn(
+							project,
+							input.workId,
+							session,
+							promptPayload,
+							{ skipUserPersist: true },
+						)
+						return {
+							sessionId: input.sessionId,
+							mode: 'started' as const,
+							entry: toSessionEntryDto(input.workId, preEntry),
+						}
+					}
+
+					// Persist message cleanly when no live model runner is attached (offline/queued)
+					const entry = project.store.appendSessionEntry({
+						sessionId: input.sessionId,
+						kind: 'message',
+						actor: 'user',
+						focus: promptPayload.focus,
+						content: {
+							format: 'pi-message-v1',
+							message: {
+								role: 'user',
+								content: [
+									{ type: 'text', text: input.text },
+									...(input.attachmentPaths ?? []).map((attachmentPath) => ({
+										type: 'attachment_ref',
+										attachmentPath,
+										mimeType:
+											IMAGE_EXT_TO_MIME[
+												extname(attachmentPath).toLowerCase()
+											] ?? 'image/png',
+									})),
+								],
+								timestamp: Date.now(),
+							},
+						},
+					})
+					return {
+						sessionId: input.sessionId,
+						mode: 'queued' as const,
+						entry: toSessionEntryDto(input.workId, entry),
+					}
+				}),
+
+			'session.retry': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const session = project.store.getSession(input.sessionId)
+					if (!session || session.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到会话：${input.sessionId}`,
+							input.sessionId,
+						)
+					}
+					const recovered = await recoverInterruptedSession(
+						project,
+						input.sessionId,
+					)
+					const runtime = this.getRoleRuntime(input.workId, project)
+					if (
+						this.deps.resolveModel &&
+						!runtime.registry.isRunning(input.sessionId)
+					) {
+						await this.startSessionTurn(project, input.workId, session, {
+							text: '请从上次中断处继续执行未完成的任务。',
+						})
+						const updated = project.store.getSession(input.sessionId) ?? session
+						runtime.publishWorkRoleSummary(input.workId)
+						return {
+							session: toSessionSummaryDto(project, updated),
+							recovered: recovered !== null,
+							mode: 'restarted' as const,
+						}
+					}
+					const updated = project.store.getSession(input.sessionId) ?? session
+					runtime.publishWorkRoleSummary(input.workId)
+					return {
+						session: toSessionSummaryDto(project, updated),
+						recovered: recovered !== null,
+						mode: 'recovered' as const,
+					}
+				}),
+
+			'session.abort': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const session = project.store.getSession(input.sessionId)
+					if (!session || session.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到会话：${input.sessionId}`,
+							input.sessionId,
+						)
+					}
+					const turnController = this.activeSessionTurns.get(input.sessionId)
+					turnController?.abort()
+					const runtime = this.getRoleRuntime(input.workId, project)
+					const aborted = runtime.abort(input.sessionId)
+					if (!aborted && session.status === 'running') {
+						project.store.updateSessionStatus(input.sessionId, 'interrupted')
+					}
+					runtime.publishWorkRoleSummary(input.workId)
+					const updated = project.store.getSession(input.sessionId) ?? session
+					return {
+						aborted: aborted || turnController !== undefined,
+						session: toSessionSummaryDto(project, updated),
+					}
+				}),
+
+			'session.subscribe': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const session = project.store.getSession(input.sessionId)
+					if (!session || session.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到会话：${input.sessionId}`,
+							input.sessionId,
+						)
+					}
+					// Only one active stream subscription per sessionId; unsubscribe previous if re-subscribing
+					const existing = this.subscribedSessions.get(input.sessionId)
+					if (existing) {
+						existing.unsubscribe()
+					}
+					const unsubscribe = this.streamBus.subscribeSession(
+						input.sessionId,
+						(delta) => this.publishSessionDeltaEvent(delta),
+					)
+					this.subscribedSessions.set(input.sessionId, {
+						workId: input.workId,
+						unsubscribe,
+					})
+					return {
+						subscribed: true as const,
+						sessionId: input.sessionId,
+					}
+				}),
+
+			'session.unsubscribe': async (input) =>
+				this.runWrapped(async () => {
+					const existing = this.subscribedSessions.get(input.sessionId)
+					if (existing) {
+						existing.unsubscribe()
+						this.subscribedSessions.delete(input.sessionId)
+					}
+					return {
+						unsubscribed: true as const,
+						sessionId: input.sessionId,
+					}
+				}),
+
+			'session.proposal.resolve': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const runtime = this.getRoleRuntime(input.workId, project)
+					const target = project.store.getProposal(input.proposalId)
+					if (!target || target.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到提案：${input.proposalId}`,
+							input.proposalId,
+						)
+					}
+					if (input.decision === 'approve') {
+						const res = await runtime.approveProposal(input.proposalId, {
+							execute: (proposal) =>
+								this.executeProposalAction(project, proposal),
+						})
+						if (!res.ok) {
+							throw new DomainProjectError(
+								res.reason === 'not_found' ? 'not_found' : 'conflict',
+								res.reason === 'not_found'
+									? `找不到提案：${input.proposalId}`
+									: '该提案已被处理，无法重复批准。',
+								input.proposalId,
+							)
+						}
+						return { proposal: toProposalDto(res.proposal) }
+					}
+					const res = runtime.rejectProposal(input.proposalId, input.reason)
+					if (!res.ok) {
+						throw new DomainProjectError(
+							res.reason === 'not_found' ? 'not_found' : 'conflict',
+							res.reason === 'not_found'
+								? `找不到提案：${input.proposalId}`
+								: '该提案已被处理，无法重复拒绝。',
+							input.proposalId,
+						)
+					}
+					return { proposal: toProposalDto(res.proposal) }
+				}),
+
+			'session.proposal.undo': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const runtime = this.getRoleRuntime(input.workId, project)
+					const target = project.store.getProposal(input.proposalId)
+					if (!target || target.workId !== input.workId) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到提案：${input.proposalId}`,
+							input.proposalId,
+						)
+					}
+					const res = await runtime.undoProposal(input.proposalId, {
+						getCurrentRevision: (proposal) => {
+							if (
+								proposal.targetKind === 'workflow' ||
+								proposal.targetKind === 'rule'
+							) {
+								return proposal.targetRevision
+							}
+							return project.store.getTargetRevision(
+								proposal.workId,
+								proposal.targetKind,
+								proposal.targetId,
+							)
+						},
+						applyRollback: (snapshot, proposal) =>
+							this.undoProposalAction(project, proposal, snapshot),
+					})
+					if (!res.ok) {
+						const msg =
+							res.reason === 'revision_conflict'
+								? '目标内容之后已有新修改，无法直接撤销，请手动调整。'
+								: res.reason === 'not_undoable'
+									? '该提案属于不可直接撤销类型。'
+									: res.reason === 'missing_snapshot'
+										? '该提案缺少撤销快照，无法回滚。'
+										: res.reason === 'target_not_found'
+											? '找不到提案对应的目标记录，无法撤销。'
+											: '当前提案状态不支持撤销。'
+						throw new DomainProjectError(
+							res.reason === 'not_found' ? 'not_found' : 'conflict',
+							msg,
+							input.proposalId,
+						)
+					}
+					return {
+						proposal: toProposalDto(res.proposal),
+						summary: res.result,
+					}
+				}),
+
+			'session.attachment.upload': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const bytes = Buffer.from(input.dataBase64, 'base64')
+					const saved = await saveAttachment(project, {
+						data: bytes,
+						filename: input.filename,
+						...(input.mimeType ? { mimeType: input.mimeType } : {}),
+					})
+					return {
+						attachmentId: saved.attachmentId,
+						relativePath: saved.relativePath,
+						url: formatAttachmentUrl(input.workId, saved.relativePath),
+						bytes: saved.bytes,
+						mimeType: saved.mimeType,
+					}
+				}),
+
+			'workflow.get': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const volumeId = input.volumeId ?? work.volumeId
+					const chapter = input.chapterId
+						? project.store.getChapter(input.workId, input.chapterId)
+						: undefined
+					const plan = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId,
+						...(input.chapterId ? { chapterId: input.chapterId } : {}),
+						...(chapter ? { chapterSeq: chapter.seq } : {}),
+					})
+					return toWorkflowPlanDto(
+						project,
+						input.workId,
+						volumeId,
+						plan,
+						input.chapterId,
+					)
+				}),
+
+			'workflow.update': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const scopeId =
+						input.scopeId ??
+						(input.scopeKind === 'volume' ? work.volumeId : input.workId)
+					const normalizedSteps: WorkflowStep[] = input.steps.map((s) => ({
+						stepId: s.stepId,
+						role: s.role,
+						enabled: s.enabled,
+						gate: s.gate,
+						...(s.maxRetries !== undefined ? { maxRetries: s.maxRetries } : {}),
+						options: {
+							...(s.maxReviewRounds !== undefined
+								? { maxReviewRounds: s.maxReviewRounds }
+								: {}),
+							...(s.batchingMode !== undefined
+								? { batchingMode: s.batchingMode }
+								: {}),
+						},
+					}))
+					project.store.upsertWorkflowPlan({
+						workId: input.workId,
+						scopeKind: input.scopeKind,
+						scopeId,
+						steps: normalizedSteps,
+						updatedBy: 'user',
+					})
+					const chapterId = input.scopeKind === 'chapter' ? scopeId : undefined
+					const chapter = chapterId
+						? project.store.getChapter(input.workId, chapterId)
+						: undefined
+					const plan = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId: work.volumeId,
+						...(chapterId ? { chapterId } : {}),
+						...(chapter ? { chapterSeq: chapter.seq } : {}),
+					})
+					return toWorkflowPlanDto(
+						project,
+						input.workId,
+						work.volumeId,
+						plan,
+						chapterId,
+					)
+				}),
+
+			'workflow.applyPreset': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const scopeKind = input.scopeKind ?? 'work'
+					const scopeId =
+						input.scopeId ??
+						(scopeKind === 'volume' ? work.volumeId : input.workId)
+					applyWorkflowPreset(project, input.workId, input.preset, {
+						scopeKind,
+						scopeId,
+						updatedBy: 'user',
+						...(input.batchingMode ? { batchingMode: input.batchingMode } : {}),
+					})
+					const chapterId = scopeKind === 'chapter' ? scopeId : undefined
+					const plan = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId: work.volumeId,
+						...(chapterId ? { chapterId } : {}),
+					})
+					return toWorkflowPlanDto(
+						project,
+						input.workId,
+						work.volumeId,
+						plan,
+						chapterId,
+					)
+				}),
+
+			'workflow.chapter.retry': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const chapter = project.store.getChapter(
+						input.workId,
+						input.chapterId,
+					)
+					if (!chapter) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到章节：${input.chapterId}`,
+							input.chapterId,
+						)
+					}
+					const updated = project.store.updateChapterStatus(
+						input.workId,
+						input.chapterId,
+						'pending',
+						{ published: false, bumpRevision: true },
+					)
+					let queued = false
+					if (input.startProduction !== false) {
+						const scheduler = this.ensureScheduler(input.workId, project)
+						scheduler.enqueueWork(input.workId, { autoStart: true })
+						queued = true
+					}
+					return {
+						workId: input.workId,
+						chapterId: input.chapterId,
+						status: updated.status,
+						queued,
+					}
+				}),
+
+			'workflow.chapter.chain': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const chapter = project.store.getChapter(
+						input.workId,
+						input.chapterId,
+					)
+					if (!chapter) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到章节：${input.chapterId}`,
+							input.chapterId,
+						)
+					}
+					const writerSession = project.store.findSessionByAnchor(
+						input.workId,
+						'writer',
+						'chapter',
+						input.chapterId,
+					)
+					const reviewerSession = project.store.findSessionByAnchor(
+						input.workId,
+						'reviewer',
+						'chapter',
+						input.chapterId,
+					)
+					const directorSession = project.store.findSessionByAnchor(
+						input.workId,
+						'director',
+						'chapter',
+						input.chapterId,
+					)
+					const chapterAssets = project.store
+						.listAssets(input.workId)
+						.filter((asset) => {
+							const meta = asset.metadata
+							if (meta.chapterId === input.chapterId) return true
+							return asset.assetId.includes(input.chapterId)
+						})
+					const assetEntries = chapterAssets.map((asset) => {
+						const anchorKind: AnchorKind =
+							asset.kind === 'character' || asset.kind === 'expression'
+								? 'character'
+								: asset.kind === 'location' || asset.kind === 'variant'
+									? 'location'
+									: asset.kind === 'cg'
+										? 'cg'
+										: 'style'
+						const anchorId =
+							anchorKind === 'character' || anchorKind === 'location'
+								? (asset.assetId.split('/')[0] ?? asset.assetId)
+								: asset.assetId
+						const painter = project.store.findSessionByAnchor(
+							input.workId,
+							'painter',
+							anchorKind,
+							anchorId,
+						)
+						const supervisor = project.store.findSessionByAnchor(
+							input.workId,
+							'art_supervisor',
+							anchorKind,
+							anchorId,
+						)
+						return {
+							assetId: asset.assetId,
+							kind: asset.kind,
+							status: asset.status,
+							painter: painter ? toSessionSummaryDto(project, painter) : null,
+							artSupervisor: supervisor
+								? toSessionSummaryDto(project, supervisor)
+								: null,
+						}
+					})
+					return {
+						workId: input.workId,
+						chapterId: input.chapterId,
+						writer: writerSession
+							? toSessionSummaryDto(project, writerSession)
+							: null,
+						reviewer: reviewerSession
+							? toSessionSummaryDto(project, reviewerSession)
+							: null,
+						director: directorSession
+							? toSessionSummaryDto(project, directorSession)
+							: null,
+						assets: assetEntries,
+					}
+				}),
+
+			'canvas.get': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					return this.buildCanvasSnapshot(project, input.workId, input.kind)
+				}),
+
+			'canvas.confirm': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const scheduler = this.ensureScheduler(input.workId, project)
+					const gateKey =
+						input.kind === 'visual_finalize'
+							? 'first_chapter_visual'
+							: input.kind
+					scheduler.approveGate(input.workId, gateKey)
+					if (input.kind === 'illustrations' && input.selectedIds) {
+						const selectedSet = new Set(input.selectedIds)
+						for (const asset of project.store.listAssets(input.workId, {
+							kind: 'illustration',
+						})) {
+							project.store.upsertAsset({
+								workId: asset.workId,
+								assetId: asset.assetId,
+								kind: asset.kind,
+								scopeLevel: asset.scopeLevel,
+								scopeId: asset.scopeId,
+								baseAssetId: asset.baseAssetId,
+								filePath: asset.filePath,
+								status: asset.status,
+								activeVersionId: asset.activeVersionId,
+								depicts: asset.depicts,
+								metadata: {
+									...asset.metadata,
+									selected: selectedSet.has(asset.assetId),
+								},
+							})
+						}
+					}
+					return this.buildCanvasSnapshot(project, input.workId, input.kind)
+				}),
+
+			'workSettings.get': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const workDoc = await project.read(
+						projectFiles.work(work.volumeId, input.workId),
+					)
+					const plan = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId: work.volumeId,
+					})
+					return {
+						revision: computeSettingsRevision(workDoc, plan),
+						settings: buildWorkSettingsV2(workDoc, plan),
+					}
+				}),
+
+			'workSettings.save': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					return project.locks.withLock(
+						`settings:${input.workId}`,
+						async () => {
+							const workFile = projectFiles.work(work.volumeId, input.workId)
+							const currentDoc = await project.read(workFile)
+							const currentPlan = evaluateWorkflowPlan(project, {
+								workId: input.workId,
+								volumeId: work.volumeId,
+							})
+							const currentRevision = computeSettingsRevision(
+								currentDoc,
+								currentPlan,
+							)
+							if (input.revision !== currentRevision) {
+								throw {
+									code: 'stale_revision',
+									message: '作品设置刚在别处更新过，请刷新后重试。',
+								}
+							}
+
+							const migrated = migrateWorkSettings(currentDoc.settings)
+							const nextSettings: WorkSettings = {
+								...defaultWorkSettings(),
+								...migrated,
+							}
+							if (input.patch.adaptation !== undefined) {
+								nextSettings.adaptation = input.patch.adaptation
+							}
+							if (input.patch.stagingDensity !== undefined) {
+								nextSettings.stagingDensity = input.patch.stagingDensity
+							}
+							if (input.patch.requirements !== undefined) {
+								nextSettings.requirements = input.patch.requirements
+							}
+							if (input.patch.outputResolution !== undefined) {
+								nextSettings.outputResolution = input.patch.outputResolution
+							}
+							if (input.patch.customMarks !== undefined) {
+								nextSettings.customMarks = input.patch.customMarks
+							}
+							if (input.patch.fidelityReview !== undefined) {
+								nextSettings.fidelityReview = input.patch.fidelityReview
+							}
+							if (input.patch.styleReview !== undefined) {
+								nextSettings.styleReview = input.patch.styleReview
+							}
+							if (input.patch.accent !== undefined) {
+								if (input.patch.accent === null) {
+									delete nextSettings.accent
+									delete nextSettings.accentSource
+								} else {
+									nextSettings.accent = input.patch.accent
+									nextSettings.accentSource = 'manual'
+								}
+							}
+
+							const nextDoc: Work = {
+								...currentDoc,
+								language: input.patch.language ?? currentDoc.language,
+								settings: nextSettings,
+							}
+							await project.write(workFile, nextDoc)
+							project.store.bumpWorkRevision(input.workId)
+
+							if (
+								input.patch.workflowPreset !== undefined ||
+								input.patch.batchingMode !== undefined
+							) {
+								const targetPreset =
+									input.patch.workflowPreset ??
+									(currentPlan.preset === 'custom'
+										? 'default'
+										: currentPlan.preset)
+								const targetBatching =
+									input.patch.batchingMode ?? currentPlan.batchingMode
+								const existingWorkPlan = project.store.getWorkflowPlan(
+									input.workId,
+									'work',
+									input.workId,
+								)
+								const steps =
+									input.patch.workflowPreset !== undefined || !existingWorkPlan
+										? createPresetWorkflowSteps(targetPreset, {
+												batchingMode: targetBatching,
+											})
+										: existingWorkPlan.steps.map((step) => ({
+												...step,
+												options: {
+													...step.options,
+													batchingMode: targetBatching,
+												},
+											}))
+								project.store.upsertWorkflowPlan({
+									workId: input.workId,
+									scopeKind: 'work',
+									scopeId: input.workId,
+									steps,
+									updatedBy: 'user',
+								})
+							}
+
+							const nextPlan = evaluateWorkflowPlan(project, {
+								workId: input.workId,
+								volumeId: work.volumeId,
+							})
+							this.deps.onSettingsSaved?.(input.workId)
+							return {
+								revision: computeSettingsRevision(nextDoc, nextPlan),
+								settings: buildWorkSettingsV2(nextDoc, nextPlan),
+							}
+						},
+					)
+				}),
+
+			'bibleAssets.list': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const resolvedBible = await resolveInheritedBible(project, {
+						level: 'work',
+						volumeId: work.volumeId,
+						workId: input.workId,
+					})
+					const resolvedRegistry = await resolveInheritedAssetRegistry(
+						project,
+						{
+							level: 'work',
+							volumeId: work.volumeId,
+							workId: input.workId,
+						},
+					)
+					const allAssets = project.store.listAssets(input.workId)
+					const filteredAssets =
+						input.filter && input.filter !== 'all'
+							? allAssets.filter((a) => a.status === input.filter)
+							: allAssets
+					const assetDtos = await Promise.all(
+						filteredAssets.map((a) =>
+							this.toBibleAssetDto(
+								project,
+								a,
+								resolvedRegistry.provenance[a.assetId] ?? a.scopeLevel,
+							),
+						),
+					)
+					return {
+						workId: input.workId,
+						volumeId: work.volumeId,
+						bible: {
+							character: resolvedBible.character,
+							location: resolvedBible.location,
+							relation: resolvedBible.relation,
+							timeline: resolvedBible.timeline,
+							foreshadowing: resolvedBible.foreshadowing,
+							style: resolvedBible.style,
+							glossary: resolvedBible.glossary,
+						},
+						provenance: resolvedBible.provenance,
+						assets: assetDtos,
+						registry: resolvedRegistry.registry,
+						registryProvenance: resolvedRegistry.provenance,
+					}
+				}),
+
+			'bibleAssets.get': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const asset = project.store.getAsset(input.workId, input.assetId)
+					if (!asset) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到美术资产：${input.assetId}`,
+							input.assetId,
+						)
+					}
+					return {
+						asset: await this.toBibleAssetDto(project, asset),
+					}
+				}),
+
+			'bibleAssets.replaceUpload': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const existing = project.store.getAsset(input.workId, input.assetId)
+					const kind =
+						existing?.kind ?? input.kind ?? inferAssetKindFromId(input.assetId)
+					const imageData = Buffer.from(input.dataBase64, 'base64')
+					const result = await replaceAssetWithLocalUpload(project, {
+						workId: input.workId,
+						volumeId: work.volumeId,
+						assetId: input.assetId,
+						kind,
+						imageData,
+						actor: 'user',
+						...(input.note ? { note: input.note } : {}),
+					})
+					const assetDto = await this.toBibleAssetDto(project, result.asset)
+					const versionDto = await this.toAssetVersionDto(
+						project,
+						result.version,
+					)
+					this.publishWorkEvent(input.workId, {
+						type: 'asset.changed',
+						payload: {
+							workId: input.workId,
+							assetId: result.asset.assetId,
+							revision: result.revision,
+							kind: result.asset.kind,
+							reason: 'uploaded',
+							...(assetDto.cachePath ? { cachePath: assetDto.cachePath } : {}),
+						},
+					})
+					return {
+						asset: assetDto,
+						version: versionDto,
+						staleDependentAssetIds: result.staleDependentAssetIds,
+					}
+				}),
+
+			'bibleAssets.restoreVersion': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const result = await restoreAssetVersion(project, {
+						workId: input.workId,
+						volumeId: work.volumeId,
+						assetId: input.assetId,
+						versionId: input.versionId,
+						actor: 'user',
+					})
+					const assetDto = await this.toBibleAssetDto(project, result.asset)
+					const versionDto = await this.toAssetVersionDto(
+						project,
+						result.version,
+					)
+					this.publishWorkEvent(input.workId, {
+						type: 'asset.changed',
+						payload: {
+							workId: input.workId,
+							assetId: result.asset.assetId,
+							revision: result.revision,
+							kind: result.asset.kind,
+							reason: 'restored',
+							...(assetDto.cachePath ? { cachePath: assetDto.cachePath } : {}),
+						},
+					})
+					return {
+						asset: assetDto,
+						version: versionDto,
+						staleDependentAssetIds: result.staleDependentAssetIds,
+					}
+				}),
+
+			'bibleAssets.adoptCandidate': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const adopted = project.store.adoptAssetVersion(
+						input.workId,
+						input.assetId,
+						input.versionId,
+					)
+					const assetDto = await this.toBibleAssetDto(project, adopted.asset)
+					const versionDto = await this.toAssetVersionDto(
+						project,
+						adopted.version,
+					)
+					this.publishWorkEvent(input.workId, {
+						type: 'asset.changed',
+						payload: {
+							workId: input.workId,
+							assetId: adopted.asset.assetId,
+							revision: adopted.asset.revision,
+							kind: adopted.asset.kind,
+							reason: 'adopted',
+							...(assetDto.cachePath ? { cachePath: assetDto.cachePath } : {}),
+						},
+					})
+					return {
+						asset: assetDto,
+						version: versionDto,
+					}
+				}),
+
+			'bibleAssets.updateEntry': async (input) =>
+				this.runWrapped(async () => {
+					const project = await this.openProjectForWork(input.workId)
+					const work = project.store.getWork(input.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`找不到作品：${input.workId}`,
+							input.workId,
+						)
+					}
+					const targetScope =
+						input.targetScope === 'series'
+							? ({ level: 'series' } as const)
+							: input.targetScope === 'volume'
+								? ({ level: 'volume', volumeId: work.volumeId } as const)
+								: ({
+										level: 'work',
+										volumeId: work.volumeId,
+										workId: input.workId,
+									} as const)
+					const editResult = await applyManualBibleEdit(project, {
+						collection: input.collection as BibleCollectionName,
+						target: { volumeId: work.volumeId, workId: input.workId },
+						entry: input.entry,
+						targetScope,
+						actor: 'user',
+					} as Parameters<typeof applyManualBibleEdit>[1])
+					this.publishWorkEvent(input.workId, {
+						type: 'bible.changed',
+						payload: {
+							workId: input.workId,
+							volumeId: work.volumeId,
+							reason: 'patch',
+						},
+					})
+					return {
+						collection: input.collection,
+						entry:
+							editResult.entry as CommandOutput<'bibleAssets.updateEntry'>['entry'],
+						scopeLevel: editResult.scope.level,
+						workRevision: editResult.workRevision,
+						staleAssetIds: editResult.staleAssetIds,
+					}
+				}),
+		}
+	}
+
+	register(registry: CrewCommandRegistryLike): void {
+		const handlers = this.getHandlers()
+		for (const [name, handler] of Object.entries(handlers)) {
+			registry.register(
+				name as CrewCommandName,
+				handler as CrewCommandHandlers[CrewCommandName],
+			)
+		}
+	}
+
+	async evictWork(workId: string): Promise<void> {
+		for (const [sessionId, sub] of this.subscribedSessions) {
+			if (sub.workId === workId) {
+				sub.unsubscribe()
+				this.subscribedSessions.delete(sessionId)
+			}
+		}
+		for (const [sessionId, controller] of this.activeSessionTurns) {
+			const runtime = this.runtimes.get(workId)
+			if (runtime?.registry.get(sessionId)) {
+				controller.abort()
+			}
+		}
+		if (this.scheduler) {
+			if (this.openProjectsByWork.has(workId) || this.runtimes.has(workId)) {
+				await this.scheduler.hardStopWork(workId, '作品工程已释放')
+			}
+			await this.scheduler.queue.remove(workId)
+		}
+		const runtime = this.runtimes.get(workId)
+		if (runtime) {
+			runtime.abortWork(workId)
+			this.runtimes.delete(workId)
+		}
+		const opening = this.projects.get(workId)
+		this.projects.delete(workId)
+		const opened = this.openProjectsByWork.get(workId)
+		this.openProjectsByWork.delete(workId)
+		if (opening) {
+			try {
+				const project = await opening
+				this.openProjects.delete(project)
+				if (this.openProjectsByWork.get(workId) === project) {
+					this.openProjectsByWork.delete(workId)
+				}
+				project.close()
+			} catch {
+				// Ignore open errors during eviction
+			}
+		} else if (opened) {
+			this.openProjects.delete(opened)
+			opened.close()
+		}
+		if (this.scheduler) {
+			const snapshot = this.scheduler.getQueueSnapshot()
+			if (
+				!this.openProjects.has(this.scheduler.project) &&
+				snapshot.entries.length === 0 &&
+				snapshot.activeWorkId === null
+			) {
+				this.scheduler = null
+			}
+		}
+	}
+
+	async shutdown(): Promise<void> {
+		if (this.closed) return
+		this.closed = true
+		for (const sub of this.subscribedSessions.values()) {
+			sub.unsubscribe()
+		}
+		this.subscribedSessions.clear()
+		for (const controller of this.activeSessionTurns.values()) {
+			controller.abort()
+		}
+		this.activeSessionTurns.clear()
+		for (const [workId, runtime] of this.runtimes) {
+			runtime.abortWork(workId)
+		}
+		this.streamBus.flushNow()
+		this.unsubSummary?.()
+		this.unsubSummary = null
+		this.streamBus.dispose()
+
+		if (this.scheduler) {
+			const snapshot = this.scheduler.getQueueSnapshot()
+			await Promise.allSettled(
+				snapshot.entries.map((entry) =>
+					this.scheduler?.hardStopWork(entry.workId, '创作端正在关闭'),
+				),
+			)
+			this.scheduler = null
+		}
+
+		const pendingProjects = [...this.projects.values()]
+		this.projects.clear()
+		this.runtimes.clear()
+		this.openProjectsByWork.clear()
+		const settled = await Promise.allSettled(pendingProjects)
+		for (const res of settled) {
+			if (res.status === 'fulfilled') {
+				this.openProjects.delete(res.value)
+				res.value.close()
+			}
+		}
+		for (const project of this.openProjects) {
+			project.close()
+		}
+		this.openProjects.clear()
+	}
+}
+
+export function createCrewAppRuntime(
+	deps: CrewAppDependencies,
+): CrewAppRuntime {
+	return new CrewAppRuntime(deps)
+}

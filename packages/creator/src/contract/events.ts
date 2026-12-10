@@ -16,6 +16,17 @@ import { chatJobEventSchema, chatMessageSchema } from './chat'
 export { chatJobEventSchema } from './chat'
 
 import {
+	assetChangedEvent,
+	assetChangedEventSchema,
+	crewAlertEvent,
+	crewAlertEventSchema,
+	crewSummaryEvent,
+	crewSummaryEventSchema,
+	sessionDeltaEvent,
+	sessionDeltaEventSchema,
+} from './crew'
+
+import {
 	productionChapterRecordEvent,
 	productionChapterRecordEventSchema,
 	productionQueueEvent,
@@ -64,6 +75,7 @@ export const chapterChangedEventSchema = obj({
 		workId: entityId,
 		chapterId: entityId,
 		revision: opt(str()),
+		chapterRevision: opt(int({ minimum: 0 })),
 		reason: oneOf([
 			'edit',
 			'undo',
@@ -184,6 +196,10 @@ export const eventSchemas = {
 	'library.changed': libraryChangedEventSchema,
 	'config.changed': configChangedEventSchema,
 	'usage.recorded': usageRecordedEventSchema,
+	'crew.summary': crewSummaryEventSchema,
+	'session.delta': sessionDeltaEventSchema,
+	'asset.changed': assetChangedEventSchema,
+	'crew.alert': crewAlertEventSchema,
 } as const satisfies Record<string, Schema>
 
 export type EventKind = keyof typeof eventSchemas
@@ -201,6 +217,10 @@ const validators = {
 	'library.changed': libraryChangedEvent,
 	'config.changed': configChangedEvent,
 	'usage.recorded': usageRecordedEvent,
+	'crew.summary': crewSummaryEvent,
+	'session.delta': sessionDeltaEvent,
+	'asset.changed': assetChangedEvent,
+	'crew.alert': crewAlertEvent,
 } as const
 
 /**

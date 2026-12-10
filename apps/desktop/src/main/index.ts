@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { CloseAction, HostState } from '@novelive/creator/contract'
-import { cacheResponse } from '@novelive/creator/host-runtime/cache'
+import { noveliveResourceResponse } from '@novelive/creator/host-runtime/cache'
 import {
 	app,
 	BrowserWindow,
@@ -491,8 +491,33 @@ app.whenReady().then(async () => {
 	installWindowControls()
 	const rendererOrigin = rendererUrl ? new URL(rendererUrl).origin : 'null'
 	protocol.handle('novelive', async (request) => {
-		const response = await cacheResponse(
-			join(app.getPath('userData'), 'cache'),
+		const response = await noveliveResourceResponse(
+			{
+				cacheRoot: join(app.getPath('userData'), 'cache'),
+				resolveProjectDir: async (workId) => {
+					if (
+						!workId ||
+						workId === '.' ||
+						workId === '..' ||
+						workId.includes('/') ||
+						workId.includes('\\') ||
+						workId.includes('\0')
+					) {
+						return null
+					}
+					try {
+						const raw = await readFile(
+							join(app.getPath('userData'), 'projects', workId),
+							'utf8',
+						)
+						const firstLine = raw.split('\n')[0]?.trim()
+						return firstLine || null
+					} catch (error) {
+						if (isFsError(error, 'ENOENT', 'ENOTDIR')) return null
+						throw error
+					}
+				},
+			},
 			request.url,
 		)
 		if (request.headers.get('origin') === rendererOrigin) {

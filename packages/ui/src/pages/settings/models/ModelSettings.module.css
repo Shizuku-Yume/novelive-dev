@@ -409,7 +409,7 @@ span.roleSelect {
 	max-width: 100%;
 }
 
-/* ---- 细分生产角色 ---- */
+/* ---- 制作组角色 ---- */
 
 .subRoleRow {
 	display: flex;
@@ -420,8 +420,20 @@ span.roleSelect {
 	padding: var(--space-3) var(--space-5);
 }
 
+/* 画师差分快速模型：作为画师的嵌套子项缩进，左侧留出引导线 */
+.subRoleChild {
+	margin-inline-start: var(--space-5);
+	padding-inline-start: var(--space-4);
+	border-inline-start: 1px solid var(--divider);
+}
+
 .subRoleRow + .subRoleRow {
 	border-top: 1px solid var(--divider);
+}
+
+/* 嵌套子项与画师同属一组，之间不再画分隔线 */
+.subRoleRow + .subRoleChild {
+	border-top: 0;
 }
 
 .subRoleRow strong {
@@ -650,6 +662,15 @@ span.subRoleSelect {
 	white-space: nowrap;
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
+	font-weight: 400;
+}
+
+.subRoleHint {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-outline);
+	font-size: var(--text-11);
 	font-weight: 400;
 }
 

@@ -96,6 +96,7 @@
 	"标记样式（CSS）": "Mark style (CSS)",
 	"检查完成，没有使用占位图的章节。": "Check complete. No chapters use placeholder images.",
 	"检查导出内容": "Check export content",
+	"概览": "Overview",
 	"正在保存…": "Saving…",
 	"正在处理": "Processing",
 	"正在导出…": "Exporting…",
@@ -128,6 +129,5 @@
 	"逐字": "Per character",
 	"重新读取": "Reload",
 	"重新载入": "Reload",
-	"（{{value}}）": " ({{value}})",
-	"概览": "Overview"
+	"（{{value}}）": " ({{value}})"
 }

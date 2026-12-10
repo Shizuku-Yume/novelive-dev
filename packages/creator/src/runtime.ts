@@ -10,6 +10,7 @@ import {
 	readItemCommand,
 	readWorkflowCommand,
 } from './agent/workflows'
+import { type CrewAppDependencies, createCrewAppRuntime } from './app'
 import {
 	getBible,
 	openBibleProject,
@@ -30,12 +31,13 @@ import {
 import type { CommandInput, CreatorFrame, EventEnvelope } from './contract'
 import { validatedEvent } from './contract/events'
 import { validatedStyleLibraryEvent } from './contract/style-library'
+import { resolveCrewRoleModel } from './crew'
 import {
 	publishBibleChanged,
 	publishChapterChanged,
 } from './events/work-events'
 import { isFsError } from './fs-error'
-import { catalogBilling } from './models'
+import { buildTextModel, catalogBilling, catalogCapabilities } from './models'
 import { parseBinding } from './project/binding'
 import type { ProductionStage } from './project/production'
 import { slotOf as referenceSlotOf } from './project/visual-workbench/references'
@@ -123,6 +125,87 @@ export type CreatorRuntime = {
 	shutdown(): Promise<void>
 }
 
+export function createCrewModelResolver(
+	config: ConfigStore,
+): NonNullable<CrewAppDependencies['resolveModel']> {
+	return async (role, context) => {
+		const current = await config.get()
+		if ('configError' in current) {
+			throw { code: 'invalid_config', message: '配置文件损坏，无法解析模型' }
+		}
+		const targetKey =
+			context.isPainterVariant && role === 'painter' ? 'painterVariant' : role
+		const override = context.workOverrides?.[targetKey]
+		const resolveDirectProvider = async (ref: {
+			providerId: string
+			modelId: string
+		}) => {
+			const resolvedProvider = await config.resolveProviderModel(
+				ref.providerId,
+				ref.modelId,
+			)
+			if (resolvedProvider.kind !== 'text') {
+				return undefined
+			}
+			const rawProviderModel = current.providers
+				?.find((p) => p.id === ref.providerId)
+				?.models.find((m) => m.id === ref.modelId)
+			const modelSupportsVision =
+				rawProviderModel?.vision !== undefined
+					? Boolean(rawProviderModel.vision)
+					: resolvedProvider.vision ||
+						Boolean(catalogCapabilities(resolvedProvider.connection)?.vision)
+			if (role === 'art_supervisor' && !modelSupportsVision) {
+				throw {
+					code: 'vision_unsupported',
+					message:
+						'美术监修需要支持识图的模型，请更换支持识图的模型或调整设置。',
+				}
+			}
+			return {
+				model: buildTextModel({
+					...resolvedProvider.connection,
+					vision: modelSupportsVision,
+				}),
+				apiKey: resolvedProvider.connection.apiKey,
+			}
+		}
+		if (override && typeof override === 'object') {
+			const direct = await resolveDirectProvider(override)
+			if (direct) {
+				return direct
+			}
+		}
+		const slotCheck = resolveCrewRoleModel(current, role, {
+			workOverrides: context.workOverrides,
+			isPainterVariant: context.isPainterVariant,
+		})
+		if (!slotCheck.ok) {
+			throw {
+				code:
+					slotCheck.reason === 'vision_required'
+						? 'vision_unsupported'
+						: 'invalid_config',
+				message: slotCheck.userMessage,
+			}
+		}
+		if (slotCheck.directRef) {
+			const direct = await resolveDirectProvider(slotCheck.directRef)
+			if (direct) {
+				return direct
+			}
+		}
+		const connection = await config.resolveTextModel(slotCheck.slot)
+		if (slotCheck.resolved.vision && connection.vision === undefined) {
+			connection.vision = true
+		}
+		return {
+			model: buildTextModel(connection),
+			apiKey: connection.apiKey,
+		}
+	}
+}
+
 /**
  * In-process creator runtime: the same command registry the desktop utility
  * process serves over its message port, without the transport. `entry.ts`
@@ -152,6 +235,34 @@ export function createCreatorRuntime(
 	let sendEvent: ((frame: CreatorFrame) => void) | undefined = options.onEvent
 	let production: ReturnType<typeof loadProduction> | undefined
 	const editorWorks = new Map<string, ReturnType<typeof openEditorWork>>()
+	const crewApp = createCrewAppRuntime({
+		cacheDir,
+		resolveProjectDir: async (workId) => {
+			const raw = await existing(() =>
+				readFile(join(dataDir, 'projects', workId), 'utf8'),
+			)
+			if (!raw) return null
+			const dir = parseBinding(raw).directory
+			return dir || null
+		},
+		publishEvent: (envelope) => publish(envelope),
+		readCrewConfig: async () => {
+			const current = await config.get()
+			if ('configError' in current) {
+				return { models: {} }
+			}
+			return current
+		},
+		readWriterConfig: () => config.resolveWriterDefaults(),
+		resolveModel: createCrewModelResolver(config),
+		onActiveChange: (workId, active) => {
+			if (active) chatBusyWorks.set(workId, 1)
+			else chatBusyWorks.delete(workId)
+			updateActive()
+		},
+		onSettingsSaved: () => refreshProductionSettings(),
+	})
+	crewApp.register(registry)
 
 	// Power-save accounting has two independent sources of long model work:
 	// production/preparation (signalled through loadProduction's busy chain)
@@ -791,6 +902,7 @@ export function createCreatorRuntime(
 	async function evictWorkSessions(workId: string) {
 		if (production) await (await production).release(workId)
 		await releaseWorkSessions(workId)
+		await crewApp.evictWork(workId)
 	}
 	/**
 	 * 书库成员变化（PLY-1/SHR-2 的跨路由实时性）：library.relocate/remove 与
@@ -1363,6 +1475,7 @@ export function createCreatorRuntime(
 				project.close()
 			}),
 		)
+		await crewApp.shutdown()
 		editorWorks.clear()
 	}
 

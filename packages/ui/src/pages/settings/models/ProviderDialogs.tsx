@@ -393,7 +393,7 @@ export function EditModelModal({
 								<Checkbox
 									checked={vision}
 									onChange={setVision}
-									label={t('支持识图（视觉审核与插图筛选）')}
+									label={t('支持识图（美术监修审图需要）')}
 								/>
 							</div>
 						</>

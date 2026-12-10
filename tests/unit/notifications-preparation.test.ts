@@ -3,7 +3,8 @@ import type { ProductionSnapshot } from '../../packages/creator/src/contract'
 
 const state = vi.hoisted(() => ({
 	listeners: new Map<string, ((event: unknown, input: unknown) => void)[]>(),
-	shown: [] as { title: string; body: string }[],
+	shown: [] as { title: string; body: string; click(): void }[],
+	locations: [] as string[],
 }))
 
 vi.mock('electron', () => ({
@@ -16,6 +17,16 @@ vi.mock('electron', () => ({
 			list.push(listener)
 			state.listeners.set(channel, list)
 		},
+		removeListener: (
+			channel: string,
+			listener: (event: unknown, input: unknown) => void,
+		) => {
+			const list = state.listeners.get(channel) ?? []
+			state.listeners.set(
+				channel,
+				list.filter((item) => item !== listener),
+			)
+		},
 	},
 	Notification: class {
 		static isSupported() {
@@ -23,13 +34,20 @@ vi.mock('electron', () => ({
 		}
 		readonly title: string
 		readonly body: string
+		private handlers = new Map<string, () => void>()
 		constructor(options: { title: string; body: string }) {
 			this.title = options.title
 			this.body = options.body
 		}
-		once() {}
+		once(event: string, handler: () => void) {
+			this.handlers.set(event, handler)
+		}
 		show() {
-			state.shown.push({ title: this.title, body: this.body })
+			state.shown.push({
+				title: this.title,
+				body: this.body,
+				click: () => this.handlers.get('click')?.(),
+			})
 		}
 		close() {}
 	},
@@ -37,9 +55,12 @@ vi.mock('electron', () => ({
 
 import { installNotifications } from '../../apps/desktop/src/main/notifications'
 
+const workId = '1b4833c0-f854-4ca4-aec8-eea2752f030a'
+const chapterId = '2c5944d1-f965-5db5-bfd9-ffb3863g141b'
+
 function snapshot(partial: Partial<ProductionSnapshot>): ProductionSnapshot {
 	return {
-		workId: '1b4833c0-f854-4ca4-aec8-eea2752f030a',
+		workId,
 		phase: 'preview',
 		status: 'stopped',
 		chapters: [],
@@ -54,33 +75,45 @@ function snapshot(partial: Partial<ProductionSnapshot>): ProductionSnapshot {
 	} as ProductionSnapshot
 }
 
-const webContents = { send: () => {} }
+const webContents = {
+	send: (channel: string, path: string) => {
+		if (channel === 'novelive:locate') state.locations.push(path)
+	},
+}
 
 function emit(input: unknown) {
 	for (const listener of state.listeners.get('novelive:production-event') ?? [])
 		listener({ sender: webContents }, input)
 }
 
-describe('preparation-failure notification', () => {
-	beforeEach(() => {
-		state.listeners.clear()
-		state.shown.length = 0
+function emitCrewAlert(input: unknown) {
+	for (const listener of state.listeners.get('novelive:crew-alert') ?? [])
+		listener({ sender: webContents }, input)
+}
+
+function reset() {
+	state.listeners.clear()
+	state.shown.length = 0
+	state.locations.length = 0
+}
+
+function install() {
+	const win = { webContents, isFocused: () => true }
+	return installNotifications(
+		() => win as never,
+		() => {},
+	)
+}
+
+function fire(partial: Partial<ProductionSnapshot>) {
+	emit({
+		type: 'production.snapshot',
+		payload: snapshot(partial),
 	})
+}
 
-	function install() {
-		const win = { webContents, isFocused: () => true }
-		return installNotifications(
-			() => win as never,
-			() => {},
-		)
-	}
-
-	function fire(partial: Partial<ProductionSnapshot>) {
-		emit({
-			type: 'production.snapshot',
-			payload: snapshot(partial),
-		})
-	}
+describe('preparation-failure notification', () => {
+	beforeEach(reset)
 
 	it('does not fire on the first snapshot ever seen for a work, even when it is failed', () => {
 		install()
@@ -156,18 +189,7 @@ describe('preparation-failure notification', () => {
 })
 
 describe('invalid snapshot rejection', () => {
-	beforeEach(() => {
-		state.listeners.clear()
-		state.shown.length = 0
-	})
-
-	function install() {
-		const win = { webContents, isFocused: () => true }
-		return installNotifications(
-			() => win as never,
-			() => {},
-		)
-	}
+	beforeEach(reset)
 
 	it('drops invalid snapshots without notifying but logs the validation failure', () => {
 		install()
@@ -184,7 +206,7 @@ describe('invalid snapshot rejection', () => {
 			emit({
 				type: 'production.snapshot',
 				payload: {
-					workId: '1b4833c0-f854-4ca4-aec8-eea2752f030a',
+					workId,
 					phase: 'done',
 					status: 'idle',
 					chapters: [],
@@ -217,5 +239,170 @@ describe('invalid snapshot rejection', () => {
 		} finally {
 			console.error = original
 		}
+	})
+})
+
+describe('notification click deep links', () => {
+	beforeEach(reset)
+
+	it('routes a preparation-failure click to the archivist import anchor, never /production', () => {
+		install()
+		fire({
+			preparation: { status: 'running', stages: [], updatedAt: 1 },
+		})
+		fire({
+			preparation: {
+				status: 'failed',
+				stages: [],
+				error: { code: 'network', message: 'offline' },
+				updatedAt: 2,
+			},
+		})
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([
+			`/work/${workId}/crew?role=archivist&anchor=import:${workId}`,
+		])
+		expect(state.locations[0]).not.toContain('/production')
+	})
+
+	it('routes a confirm click to the producer confirm card, never /confirm/first', () => {
+		install()
+		fire({ status: 'confirm' })
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([
+			`/work/${workId}/crew?role=producer&card=confirm`,
+		])
+	})
+
+	it('routes a done click to the player, never a bare /work/:id', () => {
+		install()
+		fire({ phase: 'done' })
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([`/work/${workId}/play`])
+	})
+
+	it('routes a chapter issue click to the owning role anchored on the chapter, never /production', () => {
+		install()
+		fire({
+			chapters: [
+				{
+					chapterId,
+					status: 'waiting',
+					priority: false,
+					issue: { kind: 'image_needs_pick' },
+				},
+			],
+		})
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([
+			`/work/${workId}/crew?role=painter&anchor=chapter:${chapterId}`,
+		])
+		expect(state.locations[0]).not.toContain('/production')
+	})
+
+	it('routes a write-step chapter issue click to the writer', () => {
+		install()
+		fire({
+			chapters: [
+				{
+					chapterId,
+					status: 'producing',
+					step: 'write',
+					priority: false,
+					issue: { kind: 'network' },
+				},
+			],
+		})
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([
+			`/work/${workId}/crew?role=writer&anchor=chapter:${chapterId}`,
+		])
+	})
+})
+
+describe('crew alert notifications', () => {
+	beforeEach(reset)
+
+	it('delivers a confirm alert routed to the producer confirm card by default', () => {
+		install()
+		emitCrewAlert({
+			type: 'crew.alert',
+			payload: { workId, kind: 'confirm' },
+		})
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([
+			`/work/${workId}/crew?role=producer&card=confirm`,
+		])
+	})
+
+	it('delivers an attention alert routed to the payload role, session and anchor', () => {
+		install()
+		emitCrewAlert({
+			type: 'crew.alert',
+			payload: {
+				workId,
+				kind: 'attention',
+				role: 'writer',
+				sessionId: 'session-1',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+			},
+		})
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([
+			`/work/${workId}/crew?role=writer&session=session-1&anchor=chapter:${chapterId}`,
+		])
+	})
+
+	it('delivers a work_done alert routed to the player', () => {
+		install()
+		emitCrewAlert({
+			type: 'crew.alert',
+			payload: { workId, kind: 'work_done' },
+		})
+		expect(state.shown).toHaveLength(1)
+		state.shown[0].click()
+		expect(state.locations).toEqual([`/work/${workId}/play`])
+	})
+
+	it('drops invalid crew alerts without notifying but logs the validation failure', () => {
+		install()
+		const errors: unknown[][] = []
+		const original = console.error
+		console.error = (...args: unknown[]) => {
+			errors.push(args)
+		}
+		try {
+			emitCrewAlert({
+				type: 'crew.alert',
+				payload: { workId, kind: 'not-a-kind' },
+			})
+			expect(state.shown).toEqual([])
+			expect(errors).toHaveLength(1)
+			expect(errors[0][0]).toBe('Novelive dropped an invalid crew alert event')
+		} finally {
+			console.error = original
+		}
+	})
+})
+
+describe('notification cleanup', () => {
+	beforeEach(reset)
+
+	it('removes its ipcMain listeners on uninstall', () => {
+		const uninstall = install()
+		expect(state.listeners.get('novelive:production-event')).toHaveLength(1)
+		expect(state.listeners.get('novelive:crew-alert')).toHaveLength(1)
+		uninstall()
+		expect(state.listeners.get('novelive:production-event')).toEqual([])
+		expect(state.listeners.get('novelive:crew-alert')).toEqual([])
+		expect(state.listeners.get('novelive:player-waiting')).toEqual([])
 	})
 })

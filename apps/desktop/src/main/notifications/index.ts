@@ -1,14 +1,29 @@
 import {
+	crewAlertEvent,
 	type ProductionSnapshot,
 	productionSnapshotEvent,
 } from '@novelive/creator/contract'
 import {
 	type BrowserWindow,
+	type IpcMainEvent,
 	ipcMain,
 	type NativeImage,
 	Notification,
 } from 'electron'
 import { msg, t } from '../i18n'
+import {
+	inferAttentionRoleFromSnapshot,
+	remapLegacyNotificationPath,
+	resolveCrewAlertDeepLink,
+	resolveSnapshotDeepLink,
+} from './deep-links'
+
+export {
+	inferAttentionRoleFromSnapshot,
+	remapLegacyNotificationPath,
+	resolveCrewAlertDeepLink,
+	resolveSnapshotDeepLink,
+} from './deep-links'
 
 const titles = {
 	confirm: msg('等待确认'),
@@ -32,7 +47,7 @@ export function installNotifications(
 	const previous = new Map<string, ProductionSnapshot>()
 	const notifications = new Set<Notification>()
 	let waiting: string | undefined
-	ipcMain.on('novelive:player-waiting', (event, workId: unknown) => {
+	const onPlayerWaiting = (event: IpcMainEvent, workId: unknown) => {
 		if (event.sender !== window()?.webContents) return
 		if (workId === null) waiting = undefined
 		else if (
@@ -41,13 +56,9 @@ export function installNotifications(
 			workId.length <= 1000
 		)
 			waiting = workId
-	})
-	function notify(
-		kind: keyof typeof titles,
-		body: string,
-		workId: string,
-		suffix: string,
-	) {
+	}
+	ipcMain.on('novelive:player-waiting', onPlayerWaiting)
+	function notify(kind: keyof typeof titles, body: string, path: string) {
 		if (!Notification.isSupported()) return
 		const notification = new Notification({
 			title: t(titles[kind]),
@@ -59,15 +70,18 @@ export function installNotifications(
 		notification.once('failed', () => notifications.delete(notification))
 		notification.once('click', () => {
 			show()
+			// The builders below already produce current shell routes; the remap
+			// is the safety net for clicks on notifications raised by an older
+			// build that still targeted `/confirm`, `/production` or `/visual`.
 			window()?.webContents.send(
 				'novelive:locate',
-				`/work/${encodeURIComponent(workId)}${suffix}`,
+				remapLegacyNotificationPath(path),
 			)
 			notifications.delete(notification)
 		})
 		notification.show()
 	}
-	ipcMain.on('novelive:production-event', (event, input: unknown) => {
+	const onProductionEvent = (event: IpcMainEvent, input: unknown) => {
 		if (event.sender !== window()?.webContents) return
 		// Reject — never tolerate — invalid snapshots: delivering a corrupt
 		// state as a desktop notification would mislead the creator into the
@@ -103,11 +117,14 @@ export function installNotifications(
 			notify(
 				'confirm',
 				`${title} · ${t('第一章试玩')}`,
-				snapshot.workId,
-				'/confirm/first',
+				resolveSnapshotDeepLink('confirm', snapshot.workId),
 			)
 		if (snapshot.phase === 'done' && before?.phase !== 'done')
-			notify('done', `${title} · ${t('全部章节')}`, snapshot.workId, '')
+			notify(
+				'done',
+				`${title} · ${t('全部章节')}`,
+				resolveSnapshotDeepLink('done', snapshot.workId),
+			)
 		const issue = snapshot.chapters.find(
 			(chapter) =>
 				chapter.issue &&
@@ -124,8 +141,11 @@ export function installNotifications(
 			notify(
 				'attention',
 				`${title} · ${t('制作')}`,
-				snapshot.workId,
-				'/production',
+				resolveSnapshotDeepLink(
+					'attention',
+					snapshot.workId,
+					inferAttentionRoleFromSnapshot(snapshot, issue),
+				),
 			)
 		// A failed preparation is exactly the 有任务需要处理 case: hours of
 		// model calls silently stall unless the creator hears about it (PRD-3).
@@ -141,8 +161,11 @@ export function installNotifications(
 			notify(
 				'attention',
 				`${title} · ${t('准备制作')}`,
-				snapshot.workId,
-				'/production',
+				resolveSnapshotDeepLink('attention', snapshot.workId, {
+					role: 'archivist',
+					anchorKind: 'import',
+					anchorId: snapshot.workId,
+				}),
 			)
 		if (waiting === snapshot.workId && !window()?.isFocused()) {
 			const chapter = snapshot.chapters.find(
@@ -157,15 +180,71 @@ export function installNotifications(
 				notify(
 					'chapter',
 					`${title} · ${snapshot.chapterTitles?.[chapter.chapterId] ?? t('新章')}`,
-					snapshot.workId,
-					'/play',
+					resolveSnapshotDeepLink('chapter', snapshot.workId, {
+						chapterId: chapter.chapterId,
+					}),
 				)
 				waiting = undefined
 			}
 		}
-	})
+	}
+	ipcMain.on('novelive:production-event', onProductionEvent)
+	// Explicit crew alerts differ from the snapshot diff above: the crew
+	// runtime raises them the moment a role needs the creator, so the payload
+	// already names the owning role, session and anchor — the deep link is a
+	// direct function of the payload rather than an inference from state.
+	const onCrewAlert = (event: IpcMainEvent, input: unknown) => {
+		if (event.sender !== window()?.webContents) return
+		// Same discipline as production snapshots: an invalid alert is logged
+		// with its validation errors and dropped, never delivered — a corrupt
+		// deep link would route the creator into the wrong work or role.
+		if (!crewAlertEvent.check(input)) {
+			console.error(
+				'Novelive dropped an invalid crew alert event',
+				crewAlertEvent.errors(input),
+			)
+			return
+		}
+		const payload = input.payload
+		if (payload.workId.length > 1000 || (payload.title?.length ?? 0) > 1000)
+			return
+		const title = payload.title ?? t('作品')
+		const path = resolveCrewAlertDeepLink(payload)
+		switch (payload.kind) {
+			case 'confirm':
+				notify(
+					'confirm',
+					`${title} · ${payload.summary ?? t('第一章试玩')}`,
+					path,
+				)
+				break
+			case 'attention':
+				notify('attention', `${title} · ${payload.summary ?? t('制作')}`, path)
+				break
+			case 'chapter_ready':
+				// The player-waiting case mirrors the snapshot diff: a creator
+				// sitting in the player with the work open is actively waiting for
+				// the next chapter, so the notification matters even focused.
+				if (waiting === payload.workId || !window()?.isFocused()) {
+					notify(
+						'chapter',
+						`${title} · ${payload.chapterTitle ?? payload.summary ?? t('新章')}`,
+						path,
+					)
+					if (waiting === payload.workId) waiting = undefined
+				}
+				break
+			case 'work_done':
+				notify('done', `${title} · ${payload.summary ?? t('全部章节')}`, path)
+				break
+		}
+	}
+	ipcMain.on('novelive:crew-alert', onCrewAlert)
 	return () => {
 		for (const notification of notifications) notification.close()
 		notifications.clear()
+		ipcMain.removeListener('novelive:player-waiting', onPlayerWaiting)
+		ipcMain.removeListener('novelive:production-event', onProductionEvent)
+		ipcMain.removeListener('novelive:crew-alert', onCrewAlert)
 	}
 }

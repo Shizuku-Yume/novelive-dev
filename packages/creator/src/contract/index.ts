@@ -63,8 +63,21 @@ import {
 } from '../usage'
 import { agentTraceCommands } from './agent-trace'
 import { chatCommands } from './chat'
+import {
+	assetChangedEventSchema,
+	crewAlertEventSchema,
+	crewCommands,
+	crewSummaryEventSchema,
+	sessionDeltaEventSchema,
+} from './crew'
 import { editorCommands } from './editor'
-import { importErrorCodes, stateErrorCodes } from './errors'
+import {
+	crewErrorCodes,
+	importErrorCodes,
+	isStructuredCrewSourceError,
+	stateErrorCodes,
+	toCrewCommandError,
+} from './errors'
 import {
 	actionProgressEventSchema,
 	bibleChangedEventSchema,
@@ -94,6 +107,7 @@ import {
 
 export * from './agent-trace'
 export * from './chat'
+export * from './crew'
 export * from './editor'
 export * from './errors'
 export * from './events'
@@ -178,6 +192,10 @@ const envelope = obj({
 		// 发布侧校验由 runtime.ts 的注册行补充——见 styleLibraryEventValidators）。
 		styleLibraryChangedEventSchema,
 		styleLibraryProgressEventSchema,
+		crewSummaryEventSchema,
+		sessionDeltaEventSchema,
+		assetChangedEventSchema,
+		crewAlertEventSchema,
 	]),
 })
 const error = obj({
@@ -205,6 +223,7 @@ const error = obj({
 		...importErrorCodes,
 		...projectErrorCodes,
 		...stateErrorCodes,
+		...crewErrorCodes,
 	]),
 	message: str(),
 })
@@ -215,6 +234,7 @@ const imageCapability = union([
 
 export const commands = {
 	...agentTraceCommands,
+	...crewCommands,
 	...usageCommands,
 	...chatCommands,
 	...editorCommands,
@@ -471,6 +491,9 @@ export const clientFrame = compile(clientSchema)
 export const creatorFrame = compile(creatorSchema)
 export const commandError = compile(error)
 export function creatorCommandError(error: unknown): CommandError {
+	if (isStructuredCrewSourceError(error)) {
+		return toCrewCommandError(error)
+	}
 	const failure =
 		error instanceof Error && 'code' in error
 			? { code: error.code, message: error.message }
@@ -541,6 +564,7 @@ export interface Novelive {
 		handler: (payload: NoveliveEvents[K]) => void,
 	): () => void
 	resourceUrl(path: string): string
+	attachmentUrl?(workId: string, path: string): string
 	/**
 	 * 把拖放事件的 File 对象解回文件系统路径（Electron webUtils；
 	 * IMP-5 拖放导入的唯一正确途径——`File.path` 早已从 Electron 移除）。

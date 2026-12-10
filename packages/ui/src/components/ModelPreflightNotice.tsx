@@ -10,18 +10,16 @@ import { ButtonLink, Details } from './Feedback'
 
 const t = scoped('components')
 
-/** 生产角色 + 图片模型 + Agent 角色的本地化名称（键即 preflight 的 role id）。 */
+/** 制作组角色 + 画师差分快速模型 + 图片模型的本地化名称（键即 preflight 的 role id）。 */
 const roleNames: Record<string, string> = {
-	organizer: msg('整理'),
-	director: msg('主控'),
-	writer: msg('写手'),
-	'reviewer-script': msg('审稿'),
-	artist: msg('美术导演'),
-	'painter-portrait': msg('立绘画师'),
-	'painter-scene': msg('场景画师'),
-	'painter-variant': msg('差分画师'),
-	'reviewer-visual': msg('视觉审核'),
-	'illustration-screening': msg('EPUB 插图筛选'),
+	producer: msg('制片'),
+	archivist: msg('资料员'),
+	writer: msg('编剧'),
+	reviewer: msg('审稿'),
+	director: msg('导演'),
+	painter: msg('画师'),
+	painterVariant: msg('画师差分快速模型'),
+	art_supervisor: msg('美术监修'),
 	image: msg('图片模型'),
 }
 
@@ -34,7 +32,7 @@ const problemCopy: Record<PreflightProblemKind, string> = {
 }
 
 /**
- * 有问题的角色按**问题种类**分组 → 「未分配模型：整理、主控…（11）」。
+ * 有问题的角色按**问题种类**分组 → 「未分配模型：制片、编剧…（9）」。
  * 同类问题一次说完，不再 12× 重复角色（问题）清单。chat-* 角色并入「Agent」。
  */
 export function formatPreflightSummary(result: PreflightResult): string {

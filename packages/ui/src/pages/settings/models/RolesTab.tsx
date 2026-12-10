@@ -74,16 +74,32 @@ const problemCopy: Record<string, string> = {
 	vision_required: msg('需要支持识图的模型'),
 }
 
-const productionRoles = [
-	['producer', msg('制片')],
-	['archivist', msg('资料员')],
-	['writer', msg('编剧')],
-	['reviewer', msg('审稿')],
-	['director', msg('导演')],
-	['painter', msg('画师')],
-	['painterVariant', msg('差分快速模型')],
-	['art_supervisor', msg('美术监修')],
-] as const
+/** 7 个制作组角色 + 画师下的差分快速模型子项（与作品内成员抽屉同一套概念）。
+ *  `nested` 标记的子项在画师行下缩进渲染。 */
+const productionRoles: ReadonlyArray<{
+	role: ProductionRole
+	name: string
+	hint: string
+	nested?: boolean
+}> = [
+	{ role: 'producer', name: msg('制片'), hint: msg('全局统筹') },
+	{ role: 'archivist', name: msg('资料员'), hint: msg('原文与设定集') },
+	{ role: 'writer', name: msg('编剧'), hint: msg('剧本编写') },
+	{ role: 'reviewer', name: msg('审稿'), hint: msg('忠实度审查') },
+	{ role: 'director', name: msg('导演'), hint: msg('演出与素材清单') },
+	{ role: 'painter', name: msg('画师'), hint: msg('生图与派生') },
+	{
+		role: 'painterVariant',
+		name: msg('差分快速模型（可选）'),
+		hint: msg('表情与局部变体可选覆盖'),
+		nested: true,
+	},
+	{
+		role: 'art_supervisor',
+		name: msg('美术监修'),
+		hint: msg('画面审核（需识图）'),
+	},
+]
 
 const visionProductionRoles: Partial<Record<ProductionRole, true>> = {
 	art_supervisor: true,
@@ -110,9 +126,9 @@ export function RolesTab({
 }) {
 	const toast = useToast()
 	const [busy, setBusy] = useState(false)
-	const [subRolesOpen, setSubRolesOpen] = useState(false)
+	const [crewRolesOpen, setCrewRolesOpen] = useState(true)
 	// 预检表是「各角色实际用什么」的唯一权威来源（CFG-2）：
-	// 分配变化后重取，细分角色行直接渲染它的 source/provider/model/problems。
+	// 分配变化后重取，制作组角色行直接渲染它的 source/provider/model/problems。
 	const { preflight, refresh: refreshPreflight } = usePreflight()
 	const preflightByRole = useMemo(() => {
 		const map = new Map<string, PreflightRole>()
@@ -122,7 +138,7 @@ export function RolesTab({
 		return map
 	}, [preflight])
 	// 槽位级问题 = 落到该槽的所有生产角色的问题并集（直接绑具体供应商模型的
-	// 细分角色不挂回核心槽，避免把细分角色的问题误报到核心槽位）。
+	// 制作组角色不挂回核心槽，避免把制作组角色的问题误报到核心槽位）。
 	const slotProblems = useMemo(() => {
 		const map = new Map<ModelSlot, Set<string>>()
 		for (const row of preflight?.roles ?? []) {
@@ -294,9 +310,15 @@ export function RolesTab({
 	// 横幅要写出每个角色卡在哪一步：问题短语去重后接在角色名后面。
 	const brokenSummary = brokenRows
 		.map((row) => {
-			const entry = productionRoles.find(([role]) => role === row.role)
+			const entry = productionRoles.find((item) => item.role === row.role)
 			const name =
-				row.role === 'image' ? t('图片模型') : entry ? t(entry[1]) : row.role
+				row.role === 'image'
+					? t('图片模型')
+					: row.role === 'painterVariant'
+						? t('画师差分快速模型')
+						: entry
+							? t(entry.name)
+							: row.role
 			const detail = [...new Set(row.problems.map(({ problem }) => problem))]
 				.map((problem) => t(problemCopy[problem] ?? problem))
 				.join(t('、'))
@@ -322,7 +344,7 @@ export function RolesTab({
 				<div data-testid="broken-roles-warning">
 					<Banner kind="warning">
 						{t(
-							'{{count}} 个模型角色无法运行：{{roles}}。展开下方「细分生产角色」可查看每个角色的生效绑定。',
+							'{{count}} 个模型角色无法运行：{{roles}}。下方「制作组角色」中可查看每个角色的生效绑定。',
 							{
 								count: brokenRows.length,
 								roles: brokenSummary,
@@ -463,28 +485,29 @@ export function RolesTab({
 				</div>
 			</section>
 
-			<section aria-labelledby="granular-role-models">
+			<section aria-labelledby="crew-role-models">
 				<button
 					type="button"
 					className={styles.collapseToggle}
-					aria-expanded={subRolesOpen}
-					aria-controls="granular-role-models-panel"
-					onClick={() => setSubRolesOpen((value) => !value)}
+					aria-expanded={crewRolesOpen}
+					aria-controls="crew-role-models-panel"
+					onClick={() => setCrewRolesOpen((value) => !value)}
 				>
-					<span id="granular-role-models" className="label-caps label-caps-zh">
-						{t('细分生产角色')}
+					<span id="crew-role-models" className="label-caps label-caps-zh">
+						{t('制作组角色')}
 					</span>
-					<span className="nl-chevron" data-open={subRolesOpen}>
+					<span className="nl-chevron" data-open={crewRolesOpen}>
 						<ChevronDown size={15} strokeWidth={1.8} aria-hidden="true" />
 					</span>
 				</button>
-				<Collapse open={subRolesOpen}>
+				<Collapse open={crewRolesOpen}>
 					<section
-						id="granular-role-models-panel"
+						id="crew-role-models-panel"
 						className={`glass-panel ${styles.card}`}
 						aria-label={t('角色模型配置')}
 					>
-						{productionRoles.map(([role, name]) => {
+						{productionRoles.map((entry) => {
+							const { role } = entry
 							const defaultSlot = roleModelDefaults[role]
 							const currentBinding = config.production.roleModels[role]
 							const currentValue =
@@ -509,9 +532,19 @@ export function RolesTab({
 								...modelOptions,
 							]
 							return (
-								<div className={styles.subRoleRow} key={role}>
+								<div
+									className={
+										entry.nested
+											? `${styles.subRoleRow} ${styles.subRoleChild}`
+											: styles.subRoleRow
+									}
+									key={role}
+								>
 									<div className={styles.subRoleMeta}>
-										<strong>{t(name)}</strong>
+										<strong>{t(entry.name)}</strong>
+										<small className={styles.subRoleHint}>
+											{t(entry.hint)}
+										</small>
 										{effective && (
 											<small className={styles.subRoleBinding}>
 												{effective.source === 'provider' &&
@@ -558,7 +591,7 @@ export function RolesTab({
 										aria-label={
 											role === 'painterVariant'
 												? t('画师差分快速模型')
-												: t('{{name}}模型', { name: t(name) })
+												: t('{{name}}模型', { name: t(entry.name) })
 										}
 										className={styles.subRoleSelect}
 										value={currentValue}

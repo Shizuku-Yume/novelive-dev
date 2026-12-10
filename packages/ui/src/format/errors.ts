@@ -221,6 +221,34 @@ const table: Record<AnyCode, Entry> = {
 		message: msg('创作端响应异常缓慢。'),
 		hint: msg('重新启动创作端通常可以恢复。'),
 	},
+	// 制作组与模型运行时错误（crewErrorCodes）
+	tool_loop_stall: {
+		message: msg('角色多次调用工具未取得进展，已自动中止。'),
+		hint: msg('请补充更具体的指令后重试，或换用更强模型。'),
+	},
+	model_stream_idle: {
+		message: msg('模型响应长时间空闲，已中止本次请求。'),
+		hint: msg('请重试或检查模型服务状态。'),
+	},
+	model_repetition_stall: {
+		message: msg('模型输出陷入重复循环，已自动中止。'),
+		hint: msg('请重试或更换模型后继续。'),
+	},
+	insufficient_balance: {
+		message: msg('模型服务余额或额度不足，无法继续执行。'),
+		hint: msg('请充值或前往设置更换模型。'),
+	},
+	role_boundary: {
+		message: msg('当前角色无权执行此操作或访问该范围。'),
+	},
+	proposal_conflict: {
+		message: msg('该提案已被处理或目标内容已更新，无法继续。'),
+		hint: msg('请刷新当前会话状态后重试。'),
+	},
+	attachment_invalid: {
+		message: msg('附件无效或路径不合法，无法读取。'),
+		hint: msg('请重新选择有效的图片文件。'),
+	},
 }
 
 // 命令错误（`{ code, message }` 形状）里与模型错误同码但含义不同的条目：
