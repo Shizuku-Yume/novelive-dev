@@ -4,6 +4,8 @@ import type { Project } from '../project'
 import type {
 	IndexedParagraph,
 	SourceIndexParagraph,
+	SourceParagraphPage,
+	SourceParagraphPageOptions,
 	SourceParagraphRow,
 	SourceSearchOptions,
 	SourceSearchPage,
@@ -187,6 +189,101 @@ export class SourceIndex {
 			text: row.text,
 			rank: 0,
 		}))
+	}
+
+	/**
+	 * Paginated paragraph read for one chapter in document order.
+	 * When `anchorParagraphId` is given, returns that paragraph plus up to
+	 * `before` preceding and `after` following paragraphs via bounded SQL queries.
+	 * Otherwise paginates from `cursor` with `limit`.
+	 */
+	readParagraphPage(
+		workId: string,
+		chapterId: string,
+		options: SourceParagraphPageOptions = {},
+	): SourceParagraphPage {
+		if (options.anchorParagraphId !== undefined) {
+			const anchor = this.database
+				.prepare(
+					`SELECT rowid, chapter_id AS chapterId, paragraph_id AS paragraphId, text
+					FROM source_paragraph
+					WHERE work_id = ? AND chapter_id = ? AND paragraph_id = ?
+					LIMIT 1`,
+				)
+				.get(workId, chapterId, options.anchorParagraphId) as
+				| IndexedParagraph
+				| undefined
+			if (!anchor) {
+				return { paragraphs: [], hasBefore: false, hasAfter: false }
+			}
+			const beforeCount = Math.max(0, Math.floor(options.before ?? 1))
+			const afterCount = Math.max(0, Math.floor(options.after ?? 1))
+			const beforePlus = this.database
+				.prepare(
+					`SELECT rowid, chapter_id AS chapterId, paragraph_id AS paragraphId, text
+					FROM source_paragraph
+					WHERE work_id = ? AND chapter_id = ? AND rowid < ?
+					ORDER BY rowid DESC LIMIT ?`,
+				)
+				.all(
+					workId,
+					chapterId,
+					anchor.rowid,
+					beforeCount + 1,
+				) as unknown as IndexedParagraph[]
+			const hasBefore = beforePlus.length > beforeCount
+			const beforeRows = beforePlus.slice(0, beforeCount).reverse()
+
+			const afterPlus = this.database
+				.prepare(
+					`SELECT rowid, chapter_id AS chapterId, paragraph_id AS paragraphId, text
+					FROM source_paragraph
+					WHERE work_id = ? AND chapter_id = ? AND rowid > ?
+					ORDER BY rowid ASC LIMIT ?`,
+				)
+				.all(
+					workId,
+					chapterId,
+					anchor.rowid,
+					afterCount + 1,
+				) as unknown as IndexedParagraph[]
+			const hasAfter = afterPlus.length > afterCount
+			const afterRows = afterPlus.slice(0, afterCount)
+
+			return {
+				paragraphs: [...beforeRows, anchor, ...afterRows],
+				anchorIndex: beforeRows.length,
+				hasBefore,
+				hasAfter,
+			}
+		}
+
+		const limit = Math.min(
+			Math.max(1, Math.floor(options.limit ?? defaultLimit)),
+			maximumLimit,
+		)
+		const offset = decodeCursor(options.cursor)
+		const rows = this.database
+			.prepare(
+				`SELECT rowid, chapter_id AS chapterId, paragraph_id AS paragraphId, text
+				FROM source_paragraph
+				WHERE work_id = ? AND chapter_id = ?
+				ORDER BY rowid ASC LIMIT ? OFFSET ?`,
+			)
+			.all(
+				workId,
+				chapterId,
+				limit + 1,
+				offset,
+			) as unknown as IndexedParagraph[]
+		const hasAfter = rows.length > limit
+		const paragraphs = rows.slice(0, limit)
+		return {
+			paragraphs,
+			hasBefore: offset > 0,
+			hasAfter,
+			...(hasAfter ? { cursor: encodeCursor(offset + paragraphs.length) } : {}),
+		}
 	}
 
 	/**

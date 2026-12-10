@@ -1,5 +1,6 @@
 import {
 	type AnchorKindDto,
+	anchorKinds,
 	type BibleAssetsListOutput,
 	type CanvasKindDto,
 	type CrewOverviewDto,
@@ -53,6 +54,22 @@ type CrewOutletContext = Partial<ShellOutletContext> & {
 
 function isCrewRole(value: string | null): value is CrewRoleDto {
 	return value !== null && (CREW_ROLE_IDS as readonly string[]).includes(value)
+}
+
+function isAnchorKind(value: string): value is AnchorKindDto {
+	return (anchorKinds as readonly string[]).includes(value)
+}
+
+function parseAnchorParam(
+	raw: string | null,
+): { anchorKind: AnchorKindDto; anchorId: string } | null {
+	if (!raw) return null
+	const colonIdx = raw.indexOf(':')
+	if (colonIdx <= 0) return null
+	const maybeKind = raw.slice(0, colonIdx)
+	const anchorId = raw.slice(colonIdx + 1)
+	if (!anchorId || !isAnchorKind(maybeKind)) return null
+	return { anchorKind: maybeKind, anchorId }
 }
 
 function isMessageFocusKind(value: string): value is MessageFocusKindDto {
@@ -123,6 +140,7 @@ export function CrewPage() {
 	const bibleAssetsReqRef = useRef(0)
 	const skipNextDetailReloadRef = useRef<string | null>(null)
 	const sentEntryIdsRef = useRef<Set<string>>(new Set())
+	const autoOpenedAnchorKeyRef = useRef<string | null>(null)
 	const [activeSession, setActiveSession] = useState<SessionSummaryDto | null>(
 		null,
 	)
@@ -249,6 +267,16 @@ export function CrewPage() {
 		void refreshSessions()
 	}, [refreshSessions])
 
+	const parsedAnchor = useMemo(
+		() => parseAnchorParam(requestedAnchor),
+		[requestedAnchor],
+	)
+	const sessionsReady =
+		Boolean(workId) &&
+		!sessionsLoading &&
+		sessionsState.workId === workId &&
+		sessionsState.role === activeRole
+
 	// Determine resolved active sessionId for current role
 	const resolvedSessionId = useMemo(() => {
 		if (
@@ -258,11 +286,15 @@ export function CrewPage() {
 			return requestedSessionId
 		}
 		if (requestedAnchor) {
-			const colonIdx = requestedAnchor.indexOf(':')
-			const anchorId =
-				colonIdx > 0 ? requestedAnchor.slice(colonIdx + 1) : requestedAnchor
-			const matched = sessions.find((s) => s.anchorId === anchorId)
+			const matched = parsedAnchor
+				? sessions.find(
+						(s) =>
+							s.anchorKind === parsedAnchor.anchorKind &&
+							s.anchorId === parsedAnchor.anchorId,
+					)
+				: sessions.find((s) => s.anchorId === requestedAnchor)
 			if (matched) return matched.sessionId
+			return null
 		}
 		const roleSummary = overview?.roles.find((r) => r.role === activeRole)
 		if (
@@ -272,7 +304,89 @@ export function CrewPage() {
 			return roleSummary.activeSessionId
 		}
 		return sessions[0]?.sessionId ?? null
-	}, [requestedSessionId, requestedAnchor, sessions, overview, activeRole])
+	}, [
+		requestedSessionId,
+		requestedAnchor,
+		parsedAnchor,
+		sessions,
+		overview,
+		activeRole,
+	])
+
+	// Auto-open anchored session when ?anchor=<kind>:<id> has no existing session yet
+	useEffect(() => {
+		if (!parsedAnchor) {
+			autoOpenedAnchorKeyRef.current = null
+			return
+		}
+		if (!workId || !sessionsReady || resolvedSessionId) return
+		const autoOpenKey = `${workId}|${activeRole}|${parsedAnchor.anchorKind}|${parsedAnchor.anchorId}`
+		if (autoOpenedAnchorKeyRef.current === autoOpenKey) return
+		autoOpenedAnchorKeyRef.current = autoOpenKey
+
+		let cancelled = false
+		let completed = false
+		const title = overview?.chapters?.length
+			? formatAnchorLabel(
+					{
+						anchorKind: parsedAnchor.anchorKind,
+						anchorId: parsedAnchor.anchorId,
+						title: '',
+					},
+					overview.chapters,
+					bibleAssets,
+				)
+			: undefined
+
+		void window.novelive
+			.call('session.open', {
+				workId,
+				role: activeRole,
+				anchorKind: parsedAnchor.anchorKind,
+				anchorId: parsedAnchor.anchorId,
+				...(title ? { title } : {}),
+				origin: 'user',
+			})
+			.promise.then((opened) => {
+				completed = true
+				if (cancelled) return
+				setSessionsState((prev) =>
+					prev.workId === workId && prev.role === activeRole
+						? {
+								workId,
+								role: activeRole,
+								items: prev.items.some(
+									(s) => s.sessionId === opened.session.sessionId,
+								)
+									? prev.items
+									: [opened.session, ...prev.items],
+							}
+						: {
+								workId,
+								role: activeRole,
+								items: [opened.session],
+							},
+				)
+			})
+			.catch(() => {
+				completed = true
+			})
+
+		return () => {
+			cancelled = true
+			if (!completed && autoOpenedAnchorKeyRef.current === autoOpenKey) {
+				autoOpenedAnchorKeyRef.current = null
+			}
+		}
+	}, [
+		workId,
+		activeRole,
+		parsedAnchor,
+		sessionsReady,
+		resolvedSessionId,
+		overview?.chapters,
+		bibleAssets,
+	])
 
 	const loadSessionDetail = useCallback(
 		async (sessionId: string, options?: { clearStream?: boolean }) => {
@@ -551,17 +665,29 @@ export function CrewPage() {
 			let openedSession: SessionSummaryDto | null = null
 			let targetSessionId = resolvedSessionId
 			if (!targetSessionId) {
-				const defaultAnchor = getDefaultAnchorForRole(
-					activeRole,
-					workId,
-					overview,
-				)
+				const targetAnchor = parsedAnchor
+					? {
+							anchorKind: parsedAnchor.anchorKind,
+							anchorId: parsedAnchor.anchorId,
+							title: overview?.chapters?.length
+								? formatAnchorLabel(
+										{
+											anchorKind: parsedAnchor.anchorKind,
+											anchorId: parsedAnchor.anchorId,
+											title: '',
+										},
+										overview.chapters,
+										bibleAssets,
+									)
+								: undefined,
+						}
+					: getDefaultAnchorForRole(activeRole, workId, overview)
 				const opened = await window.novelive.call('session.open', {
 					workId,
 					role: activeRole,
-					anchorKind: defaultAnchor.anchorKind,
-					anchorId: defaultAnchor.anchorId,
-					title: defaultAnchor.title,
+					anchorKind: targetAnchor.anchorKind,
+					anchorId: targetAnchor.anchorId,
+					...(targetAnchor.title ? { title: targetAnchor.title } : {}),
 					origin: 'user',
 				}).promise
 				openedSession = opened.session
@@ -628,8 +754,10 @@ export function CrewPage() {
 		[
 			workId,
 			resolvedSessionId,
+			parsedAnchor,
 			activeRole,
 			overview,
+			bibleAssets,
 			updateSearch,
 			refreshSessions,
 		],
@@ -892,7 +1020,17 @@ export function CrewPage() {
 
 	const sessionTitle = activeSession
 		? formatAnchorLabel(activeSession, overview?.chapters, bibleAssets)
-		: getDefaultAnchorForRole(activeRole, workId, overview).title
+		: parsedAnchor
+			? formatAnchorLabel(
+					{
+						anchorKind: parsedAnchor.anchorKind,
+						anchorId: parsedAnchor.anchorId,
+						title: '',
+					},
+					overview?.chapters,
+					bibleAssets,
+				)
+			: getDefaultAnchorForRole(activeRole, workId, overview).title
 
 	return (
 		<div className={styles.page}>

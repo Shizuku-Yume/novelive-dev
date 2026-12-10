@@ -2,6 +2,7 @@ import {
 	BookmarkCheck,
 	BookmarkPlus,
 	BookOpen,
+	Clapperboard,
 	EyeOff,
 	FastForward,
 	FolderOpen,
@@ -25,6 +26,7 @@ export function MenuScreen({
 	canSave,
 	hasQuickSave,
 	editorButton,
+	onProducer,
 	onWorkPage,
 	onLibrary,
 	onRelocate,
@@ -34,6 +36,7 @@ export function MenuScreen({
 	canSave: boolean
 	hasQuickSave: boolean
 	editorButton: React.ReactNode
+	onProducer?: () => void
 	onWorkPage?: () => void
 	onLibrary?: () => void
 	onRelocate?: () => void
@@ -83,6 +86,19 @@ export function MenuScreen({
 				{t('设置')}
 			</button>
 			{editorButton}
+			{onProducer && (
+				<button
+					type="button"
+					data-testid="player-menu-producer"
+					onClick={() => {
+						state.setScreen(null)
+						onProducer()
+					}}
+				>
+					{icon(Clapperboard, 17)}
+					{t('边玩边改（唤出制片）')}
+				</button>
+			)}
 			{onRelocate && (
 				<button type="button" disabled={relocating} onClick={onRelocate}>
 					{icon(FolderSearch, 17)}

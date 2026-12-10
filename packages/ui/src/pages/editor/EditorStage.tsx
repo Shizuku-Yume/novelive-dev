@@ -13,6 +13,7 @@ import { Tooltip } from '../../components/Extended'
 import { scoped } from '../../i18n'
 import {
 	type AssetLabelInfo,
+	editorResourceUrl,
 	expressionLabel,
 	speakerDisplayName,
 } from './display'
@@ -31,6 +32,7 @@ export interface EditorStageProps {
 	speakerNames: Readonly<Record<string, string>>
 	assetInfo: AssetLabelInfo
 	customMarks: WorkSettings['customMarks']
+	assetRevisions?: Readonly<Record<string, number>>
 	playing: boolean
 	paused: boolean
 	regenerating: 'bg' | 'portrait' | null
@@ -49,6 +51,7 @@ export function EditorStage({
 	speakerNames,
 	assetInfo,
 	customMarks,
+	assetRevisions,
 	playing,
 	paused,
 	regenerating,
@@ -70,6 +73,9 @@ export function EditorStage({
 		: -1
 
 	const backdrop = snapshot.cg ?? snapshot.background
+	const backdropUrl = backdrop?.path
+		? editorResourceUrl(backdrop.path, assetRevisions?.[backdrop.id])
+		: undefined
 	const isSpeakerLine =
 		activeSentence?.kind === 'dialogue' || activeSentence?.kind === 'inner'
 	const shownSpeaker =
@@ -95,16 +101,16 @@ export function EditorStage({
 			{(!playing || paused) && (
 				<>
 					<div className="editor-stage-bg-fallback" />
-					{backdrop?.path && !brokenUrls.has(backdrop.path) && (
+					{backdropUrl && !brokenUrls.has(backdropUrl) && (
 						<img
 							className="editor-stage-bg-img"
-							src={window.novelive.resourceUrl(backdrop.path)}
+							src={backdropUrl}
 							alt=""
 							decoding="async"
-							onError={() => markBroken(backdrop.path ?? '')}
+							onError={() => markBroken(backdropUrl)}
 						/>
 					)}
-					{!backdrop?.path && <div className="editor-stage-horizon" />}
+					{!backdropUrl && <div className="editor-stage-horizon" />}
 					{snapshot.cast.map((member, index) => {
 						const speaking =
 							isSpeakerLine && activeSentence?.speaker === member.charId
@@ -124,22 +130,30 @@ export function EditorStage({
 								aria-label={badgeText}
 								onClick={() => onCastClick?.(member.charId)}
 							>
-								{member.path && !brokenUrls.has(member.path) ? (
-									<img
-										className="editor-stage-portrait"
-										src={window.novelive.resourceUrl(member.path)}
-										alt=""
-										decoding="async"
-										onError={() => markBroken(member.path ?? '')}
-									/>
-								) : (
-									<span
-										className="editor-stage-silhouette"
-										data-tint={index % 3}
-									>
-										<User aria-hidden="true" size={30} strokeWidth={1.8} />
-									</span>
-								)}
+								{(() => {
+									const memberUrl = member.path
+										? editorResourceUrl(
+												member.path,
+												assetRevisions?.[member.assetId],
+											)
+										: undefined
+									return memberUrl && !brokenUrls.has(memberUrl) ? (
+										<img
+											className="editor-stage-portrait"
+											src={memberUrl}
+											alt=""
+											decoding="async"
+											onError={() => markBroken(memberUrl)}
+										/>
+									) : (
+										<span
+											className="editor-stage-silhouette"
+											data-tint={index % 3}
+										>
+											<User aria-hidden="true" size={30} strokeWidth={1.8} />
+										</span>
+									)
+								})()}
 							</button>
 						)
 					})}

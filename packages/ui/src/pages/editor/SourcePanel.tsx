@@ -1,7 +1,8 @@
-import { WandSparkles, X } from 'lucide-react'
-import { type RefObject, useEffect, useRef } from 'react'
+import { BookOpenText, MessageSquare, WandSparkles, X } from 'lucide-react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { IconButton } from '../../components/Button'
 import { ScrollArea } from '../../components/ScrollArea'
+import { SourceParagraphPopover } from '../../components/SourceParagraphPopover'
 import {
 	formatParagraphLabel,
 	formatParagraphRange,
@@ -12,6 +13,9 @@ const t = scoped('editor')
 
 export interface SourcePanelProps {
 	paragraphs: readonly { id: string; text: string }[]
+	workId?: string
+	chapterId?: string
+	chapterLabel?: string
 	activeSourceIds: readonly string[]
 	/** 当前句所属段：左强调条只亮这一段（undefined 时不亮）。 */
 	activeParagraphId?: string | undefined
@@ -22,6 +26,7 @@ export interface SourcePanelProps {
 	onClose(): void
 	onJumpParagraph(paragraphId: string): void
 	onAskParagraph(paragraph: { id: string; text: string }): void
+	onAskProducerParagraph?(paragraph: { id: string; text: string }): void
 }
 
 export function SourcePanel({
@@ -29,11 +34,15 @@ export function SourcePanel({
 	activeParagraphId,
 	activeSourceIds,
 	focusParagraphId,
+	workId,
+	chapterId,
+	chapterLabel,
 	disabled,
 	viewportRef,
 	onClose,
 	onJumpParagraph,
 	onAskParagraph,
+	onAskProducerParagraph,
 }: SourcePanelProps) {
 	const range =
 		activeSourceIds.length === 1
@@ -45,6 +54,16 @@ export function SourcePanel({
 					)
 				: ''
 
+	const [popoverState, setPopoverState] = useState<{
+		paragraph: { id: string; text: string }
+		anchorEl: HTMLElement
+	} | null>(null)
+	const firstActiveParagraph = activeSourceIds[0]
+		? (paragraphs.find((p) => p.id === activeSourceIds[0]) ?? {
+				id: activeSourceIds[0],
+				text: '',
+			})
+		: undefined
 	// 深链/跳段时把目标段滚进视口；无目标时滚到第一条已关联段。
 	const listRef = useRef<HTMLDivElement>(null)
 	const internalViewportRef = useRef<HTMLDivElement | null>(null)
@@ -74,7 +93,25 @@ export function SourcePanel({
 				<span className="editor-source-title">
 					{t('原文')}
 					{range ? (
-						<span className="editor-source-range"> · {range}</span>
+						workId && chapterId && firstActiveParagraph ? (
+							<button
+								type="button"
+								className="editor-source-range editor-source-range-btn"
+								aria-label={t('查看原文上下文')}
+								data-testid="editor-source-range-popover"
+								onClick={(event) =>
+									setPopoverState({
+										paragraph: firstActiveParagraph,
+										anchorEl: event.currentTarget,
+									})
+								}
+							>
+								{' '}
+								· {range}
+							</button>
+						) : (
+							<span className="editor-source-range"> · {range}</span>
+						)
 					) : null}
 				</span>
 				<IconButton
@@ -107,6 +144,44 @@ export function SourcePanel({
 									{paragraph.text}
 								</button>
 								<div className="row-actions editor-source-actions">
+									{workId && chapterId ? (
+										<button
+											type="button"
+											className="editor-source-ask label-caps label-caps-zh"
+											aria-label={t('查看原文上下文')}
+											data-testid={`editor-source-popover-${paragraph.id}`}
+											disabled={disabled}
+											onClick={(event) =>
+												setPopoverState({
+													paragraph,
+													anchorEl: event.currentTarget,
+												})
+											}
+										>
+											<BookOpenText
+												aria-hidden="true"
+												size={12}
+												strokeWidth={1.8}
+											/>
+											{t('上下文')}
+										</button>
+									) : null}
+									{onAskProducerParagraph ? (
+										<button
+											type="button"
+											className="editor-source-ask label-caps label-caps-zh"
+											data-testid={`editor-source-ask-producer-${paragraph.id}`}
+											disabled={disabled}
+											onClick={() => onAskProducerParagraph(paragraph)}
+										>
+											<MessageSquare
+												aria-hidden="true"
+												size={12}
+												strokeWidth={1.8}
+											/>
+											{t('问制片')}
+										</button>
+									) : null}
 									<button
 										type="button"
 										className="editor-source-ask label-caps label-caps-zh"
@@ -126,6 +201,18 @@ export function SourcePanel({
 					})}
 				</div>
 			</ScrollArea>
+			{workId && chapterId && popoverState ? (
+				<SourceParagraphPopover
+					workId={workId}
+					chapterId={chapterId}
+					paragraphId={popoverState.paragraph.id}
+					chapterLabel={chapterLabel}
+					fallbackQuote={popoverState.paragraph.text}
+					open
+					onClose={() => setPopoverState(null)}
+					anchorEl={popoverState.anchorEl}
+				/>
+			) : null}
 		</>
 	)
 }

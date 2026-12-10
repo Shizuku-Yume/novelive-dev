@@ -1,5 +1,12 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { Check, Copy, ExternalLink, X } from 'lucide-react'
+import {
+	Check,
+	ChevronDown,
+	ChevronUp,
+	Copy,
+	ExternalLink,
+	X,
+} from 'lucide-react'
 import {
 	type CSSProperties,
 	type ReactNode,
@@ -11,7 +18,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { formatChapterLabel, formatParagraphLabel } from '../format/chapter'
 import { scoped } from '../i18n'
-import { IconButton } from './Button'
+import { Button, IconButton } from './Button'
 import { usePresence } from './Motion'
 import { ScrollArea } from './ScrollArea'
 import styles from './SourceParagraphPopover.module.css'
@@ -59,6 +66,17 @@ function HighlightedText({
 	return <>{parts}</>
 }
 
+function parseParagraphNumber(paragraphId: string): number | null {
+	const match = /^p(\d+)$/.exec(paragraphId)
+	if (!match) return null
+	const value = Number.parseInt(match[1], 10)
+	return Number.isSafeInteger(value) && value >= 1 ? value : null
+}
+
+function formatParagraphId(num: number): string {
+	return `p${String(num).padStart(4, '0')}`
+}
+
 /**
  * 原文段落查看浮层：设定集 / 运行详情的引用来源弹出原文上下文。
  * 锚定触发元素弹出；Esc 关闭并归还焦点。
@@ -89,6 +107,18 @@ export function SourceParagraphPopover({
 }) {
 	const { mounted, state } = usePresence(open, 140)
 	const [data, setData] = useState<SourceParagraph | null>(null)
+	const [extraBefore, setExtraBefore] = useState<
+		{ id: number; text: string }[]
+	>([])
+	const [extraAfter, setExtraAfter] = useState<{ id: number; text: string }[]>(
+		[],
+	)
+	const [beforeCursor, setBeforeCursor] = useState<number | null>(null)
+	const [afterCursor, setAfterCursor] = useState<number | null>(null)
+	const [hasMoreBefore, setHasMoreBefore] = useState(false)
+	const [hasMoreAfter, setHasMoreAfter] = useState(false)
+	const [loadingBefore, setLoadingBefore] = useState(false)
+	const [loadingAfter, setLoadingAfter] = useState(false)
 	const toast = useToast()
 
 	// 打开时拉取原文段落：IPC 空/错都静默退回 fallbackQuote，
@@ -97,6 +127,15 @@ export function SourceParagraphPopover({
 		if (!open) return
 		let active = true
 		setData(null)
+		setExtraBefore([])
+		setExtraAfter([])
+		const baseNum = parseParagraphNumber(paragraphId)
+		setBeforeCursor(baseNum !== null && baseNum > 1 ? baseNum - 1 : null)
+		setAfterCursor(baseNum !== null ? baseNum + 1 : null)
+		setHasMoreBefore(false)
+		setHasMoreAfter(false)
+		setLoadingBefore(false)
+		setLoadingAfter(false)
 		window.novelive
 			.call('bible.sourceParagraphs', {
 				workId,
@@ -104,7 +143,12 @@ export function SourceParagraphPopover({
 			})
 			.promise.then((result) => {
 				if (!active) return
-				setData(result.paragraphs[0] ?? null)
+				const first = result.paragraphs[0] ?? null
+				setData(first)
+				setHasMoreBefore(
+					Boolean(first?.before) && baseNum !== null && baseNum > 2,
+				)
+				setHasMoreAfter(Boolean(first?.after) && baseNum !== null)
 			})
 			.catch(() => {
 				if (active) setData(null)
@@ -113,6 +157,58 @@ export function SourceParagraphPopover({
 			active = false
 		}
 	}, [open, workId, chapterId, paragraphId])
+
+	const loadMoreBefore = async () => {
+		if (loadingBefore || beforeCursor === null || beforeCursor <= 1) return
+		setLoadingBefore(true)
+		try {
+			const result = await window.novelive.call('bible.sourceParagraphs', {
+				workId,
+				refs: [{ chapterId, paragraphId: formatParagraphId(beforeCursor) }],
+			}).promise
+			const item = result.paragraphs[0]
+			if (!item?.before) {
+				setHasMoreBefore(false)
+				return
+			}
+			setExtraBefore((prev) => [
+				{ id: beforeCursor - 1, text: item.before as string },
+				...prev,
+			])
+			const nextCursor = beforeCursor - 1
+			setBeforeCursor(nextCursor)
+			setHasMoreBefore(nextCursor > 1)
+		} catch {
+			setHasMoreBefore(false)
+		} finally {
+			setLoadingBefore(false)
+		}
+	}
+
+	const loadMoreAfter = async () => {
+		if (loadingAfter || afterCursor === null) return
+		setLoadingAfter(true)
+		try {
+			const result = await window.novelive.call('bible.sourceParagraphs', {
+				workId,
+				refs: [{ chapterId, paragraphId: formatParagraphId(afterCursor) }],
+			}).promise
+			const item = result.paragraphs[0]
+			if (!item?.after) {
+				setHasMoreAfter(false)
+				return
+			}
+			setExtraAfter((prev) => [
+				...prev,
+				{ id: afterCursor + 1, text: item.after as string },
+			])
+			setAfterCursor(afterCursor + 1)
+		} catch {
+			setHasMoreAfter(false)
+		} finally {
+			setLoadingAfter(false)
+		}
+	}
 
 	// Esc 关闭并归还焦点到锚元素。
 	useEffect(() => {
@@ -208,6 +304,22 @@ export function SourceParagraphPopover({
 				</div>
 			</div>
 			<ScrollArea className={styles.body}>
+				{hasMoreBefore ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={ChevronUp}
+						loading={loadingBefore}
+						onClick={() => void loadMoreBefore()}
+					>
+						{t('展开上一段')}
+					</Button>
+				) : null}
+				{extraBefore.map((seg) => (
+					<p key={`before-${seg.id}`} className={styles.context}>
+						{seg.text}
+					</p>
+				))}
 				{data?.before ? <p className={styles.context}>{data.before}</p> : null}
 				{text ? (
 					<p className={styles.target}>
@@ -217,6 +329,22 @@ export function SourceParagraphPopover({
 					<p className={styles.context}>{t('未找到对应的原文段落。')}</p>
 				)}
 				{data?.after ? <p className={styles.context}>{data.after}</p> : null}
+				{extraAfter.map((seg) => (
+					<p key={`after-${seg.id}`} className={styles.context}>
+						{seg.text}
+					</p>
+				))}
+				{hasMoreAfter ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={ChevronDown}
+						loading={loadingAfter}
+						onClick={() => void loadMoreAfter()}
+					>
+						{t('展开下一段')}
+					</Button>
+				) : null}
 			</ScrollArea>
 			{/* 没有「在编辑器中打开」时整条 footer 不渲染，不留半截空栏。 */}
 			{canOpenInEditor ? (

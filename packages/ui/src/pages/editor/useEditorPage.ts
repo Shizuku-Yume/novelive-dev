@@ -1,10 +1,27 @@
-import type { PendingResult, RewriteProposal } from '@novelive/creator/contract'
+import type {
+	MessageFocusDto,
+	PendingResult,
+	RewriteProposal,
+} from '@novelive/creator/contract'
 import { commandError } from '@novelive/creator/contract'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import {
+	useNavigate,
+	useOutletContext,
+	useParams,
+	useSearchParams,
+} from 'react-router-dom'
 import { useToast } from '../../components/Toast'
-import { formatSceneLabel } from '../../format/chapter'
+import type { ProducerQuickPrompt } from '../../features/crew'
+import { formatAssetLabel } from '../../format/asset'
+import {
+	formatChapterLabel,
+	formatParagraphLabel,
+	formatSceneLabel,
+} from '../../format/chapter'
 import { scoped } from '../../i18n'
+import { crewRoute } from '../../routes/production'
+import { expressionLabel, speakerDisplayName } from './display'
 import { type EditorPageError, toPageError } from './page-error'
 import { lineExpression, stageSnapshotAtLine } from './scene-assets'
 import {
@@ -29,6 +46,7 @@ const t = scoped('editor')
 export function useEditorPage() {
 	const { id = '' } = useParams()
 	const outlet = useOutletContext<EditorPageOutlet>()
+	const navigate = useNavigate()
 	const [params, setParams] = useSearchParams()
 	const chapterIdParam = params.get('chapterId')
 	const sceneIdParam = params.get('sceneId')
@@ -98,6 +116,12 @@ export function useEditorPage() {
 	// 窄容器（<1100px）下右轨收入抽屉的开关；深链段落定位的一次性焦点。
 	const [railDrawerOpen, setRailDrawerOpen] = useState(false)
 	const [focusParagraphId, setFocusParagraphId] = useState<string | undefined>()
+	const [producerOpen, setProducerOpen] = useState(false)
+	const [producerFocusOverride, setProducerFocusOverride] =
+		useState<MessageFocusDto | null>(null)
+	const [assetRevisions, setAssetRevisions] = useState<
+		Readonly<Record<string, number>>
+	>({})
 
 	const { workEyebrow, workVolumeId, workChapters } = useEditorWorkInfo({
 		id,
@@ -219,6 +243,7 @@ export function useEditorPage() {
 		setError(null)
 		setLine(nextLine)
 		setPosition((value) => ({ line: nextLine, key: value.key + 1 }))
+		setProducerFocusOverride(null)
 	}, [])
 
 	// 状态探针镜像：回调本身用 useCallback 固定引用（memo 行的
@@ -228,7 +253,6 @@ export function useEditorPage() {
 		line,
 		scene,
 		chapterId,
-		outlet,
 		currentChapterIndex,
 		sceneDisplay,
 		sentences,
@@ -238,7 +262,6 @@ export function useEditorPage() {
 		line,
 		scene,
 		chapterId,
-		outlet,
 		currentChapterIndex,
 		sceneDisplay,
 		sentences,
@@ -252,37 +275,40 @@ export function useEditorPage() {
 				return
 			}
 			selectSentenceLine(sentence.lineNumber)
+			let nextFocus: MessageFocusDto | null = null
 			if (probe.scene && probe.chapterId) {
-				probe.outlet?.setAgentPosition?.({
-					kind: 'editor',
-					chapterId: probe.chapterId,
-					sceneId: probe.scene.sceneId,
-					sourceIds: probe.scene.sourceIds,
-				})
-				probe.outlet?.setAgentContext?.(
-					t('第 {{chapter}} 章 · {{scene}} · 第 {{sentence}} 句', {
-						chapter: probe.currentChapterIndex || 1,
-						scene: probe.sceneDisplay,
-						sentence:
-							probe.sentences.findIndex(
-								(s) => s.lineNumber === sentence.lineNumber,
-							) + 1,
-					}),
-				)
+				const sentenceNumber =
+					probe.sentences.findIndex(
+						(s) => s.lineNumber === sentence.lineNumber,
+					) + 1
+				if (sentence.lineId) {
+					nextFocus = {
+						kind: 'sentence',
+						id: `${probe.chapterId}:${probe.scene.sceneId}:${sentence.lineId}`,
+						label: t('第 {{chapter}} 章 · {{scene}} · 第 {{sentence}} 句', {
+							chapter: probe.currentChapterIndex || 1,
+							scene: probe.sceneDisplay,
+							sentence: sentenceNumber,
+						}),
+						chapterId: probe.chapterId,
+						sceneId: probe.scene.sceneId,
+						sentenceId: sentence.lineId,
+					}
+				} else {
+					nextFocus = {
+						kind: 'scene',
+						id: `${probe.chapterId}:${probe.scene.sceneId}`,
+						label: t('第 {{chapter}} 章 · {{scene}}', {
+							chapter: probe.currentChapterIndex || 1,
+							scene: probe.sceneDisplay,
+						}),
+						chapterId: probe.chapterId,
+						sceneId: probe.scene.sceneId,
+					}
+				}
 			}
-			if (probe.outlet?.openAgent) {
-				probe.outlet.openAgent()
-			} else if (
-				!document.querySelector('[role="complementary"][aria-label="Agent"]')
-			) {
-				window.dispatchEvent(
-					new KeyboardEvent('keydown', {
-						key: 'j',
-						ctrlKey: true,
-						bubbles: true,
-					}),
-				)
-			}
+			setProducerFocusOverride(nextFocus)
+			setProducerOpen(true)
 		},
 		[selectSentenceLine],
 	)
@@ -301,6 +327,8 @@ export function useEditorPage() {
 		setProposal,
 		setPreview,
 		selfRevisionsRef,
+		setSceneIndex,
+		setAssetRevisions,
 	})
 
 	const stage = useRef<HTMLDivElement>(null)
@@ -450,6 +478,7 @@ export function useEditorPage() {
 			return
 		}
 		stopPreview()
+		setProducerFocusOverride(null)
 		setSceneIndex(index)
 		setDraft(chapter?.scenes[index]?.nvs ?? '')
 		const foundIndex =
@@ -572,6 +601,7 @@ export function useEditorPage() {
 		previewStartLineRef,
 		liveBeatLineRef,
 		assetInfoRef,
+		assetRevisions,
 		setError,
 	})
 
@@ -596,6 +626,7 @@ export function useEditorPage() {
 		historyOpen,
 		rulesOpen,
 		sourceAskOpen: !!sourceAskParagraph,
+		producerOpen,
 		advancedMode,
 		// 制作中锁定（ED-2）与写入在途同等对待：键盘是最后一条写路径，
 		// Ctrl/⌘+S 与撤销/重做在制作期间都必须沉默。
@@ -703,7 +734,8 @@ export function useEditorPage() {
 				)
 			: [...listed, { chapterId, index: 0, title: chapter?.title }]
 
-	const chooseChapter = (value: string) =>
+	const chooseChapter = (value: string) => {
+		setProducerFocusOverride(null)
 		setParams((current) => {
 			const next = new URLSearchParams(current)
 			next.set('chapterId', value)
@@ -712,6 +744,7 @@ export function useEditorPage() {
 			next.delete('paragraph')
 			return next
 		})
+	}
 
 	const rewriting = rewriteOpen || !!proposal
 
@@ -780,6 +813,300 @@ export function useEditorPage() {
 		setPendingPicker(null)
 	}
 
+	const chapterLabel = useMemo(
+		() =>
+			chapterId
+				? formatChapterLabel({
+						index: currentChapterIndex || 1,
+						title: chapter?.title,
+					})
+				: '',
+		[chapterId, currentChapterIndex, chapter?.title],
+	)
+
+	const handleAskProducerParagraph = useCallback(
+		(paragraph: { id: string; text: string }) => {
+			if (!chapterId) return
+			const paragraphLabel = formatParagraphLabel(paragraph.id)
+			setProducerFocusOverride({
+				kind: 'paragraph',
+				id: `${chapterId}:${paragraph.id}`,
+				chapterId,
+				label: paragraphLabel
+					? `${chapterLabel} · ${paragraphLabel}`
+					: chapterLabel,
+			})
+			setProducerOpen(true)
+		},
+		[chapterId, chapterLabel],
+	)
+
+	const toggleProducer = useCallback(() => {
+		setProducerOpen((prev) => {
+			if (prev) setProducerFocusOverride(null)
+			return !prev
+		})
+	}, [])
+
+	const closeProducer = useCallback(() => {
+		setProducerOpen(false)
+		setProducerFocusOverride(null)
+	}, [])
+
+	const {
+		autoContextFocus,
+		contextSummary,
+		quickPrompts,
+		extraFocusCandidates,
+	} = useMemo(() => {
+		const chapterFocus: MessageFocusDto | null = chapterId
+			? {
+					kind: 'chapter',
+					id: chapterId,
+					label: chapterLabel,
+					chapterId,
+				}
+			: null
+
+		const sceneFocus: MessageFocusDto | null =
+			chapterId && scene
+				? {
+						kind: 'scene',
+						id: `${chapterId}:${scene.sceneId}`,
+						label: t('第 {{chapter}} 章 · {{scene}}', {
+							chapter: currentChapterIndex || 1,
+							scene: sceneDisplay,
+						}),
+						chapterId,
+						sceneId: scene.sceneId,
+					}
+				: null
+
+		const sentenceFocus: MessageFocusDto | null =
+			chapterId && scene && activeSentence?.lineId
+				? {
+						kind: 'sentence',
+						id: `${chapterId}:${scene.sceneId}:${activeSentence.lineId}`,
+						label: t('第 {{chapter}} 章 · {{scene}} · 第 {{sentence}} 句', {
+							chapter: currentChapterIndex || 1,
+							scene: sceneDisplay,
+							sentence: activeSentenceIdx + 1,
+						}),
+						chapterId,
+						sceneId: scene.sceneId,
+						sentenceId: activeSentence.lineId,
+					}
+				: null
+
+		const computedFocus = sentenceFocus ?? sceneFocus ?? chapterFocus
+		const summary =
+			scene && activeSentence
+				? t('第 {{chapter}} 章 · {{scene}} · 第 {{sentence}} 句', {
+						chapter: currentChapterIndex || 1,
+						scene: sceneDisplay,
+						sentence: activeSentenceIdx + 1,
+					})
+				: scene
+					? t('第 {{chapter}} 章 · {{scene}}', {
+							chapter: currentChapterIndex || 1,
+							scene: sceneDisplay,
+						})
+					: chapterId
+						? chapterLabel
+						: undefined
+
+		const prompts: ProducerQuickPrompt[] = []
+		if (sentenceFocus) {
+			prompts.push({
+				id: 'polish-sentence',
+				label: t('润色当前句'),
+				prompt: t(
+					'请帮我润色当前句的台词或叙述语气，保留原有信息与角色性格，使表达更自然有画面感。',
+				),
+				focus: sentenceFocus,
+			})
+		}
+		if (sceneFocus) {
+			prompts.push(
+				{
+					id: 'adjust-pacing',
+					label: t('调整本场演出节奏'),
+					prompt: t(
+						'请评估并调整本场的台词切分、停顿与镜头演出节奏，指出可以精简或强化情绪的地方。',
+					),
+					focus: sceneFocus,
+				},
+				{
+					id: 'check-stage-assets',
+					label: t('检查本场舞台画面'),
+					prompt: t(
+						'请检查本场当前的背景、站位与角色表情调度是否贴合剧情氛围，给出调整建议。',
+					),
+					focus: sceneFocus,
+				},
+			)
+		} else if (chapterFocus) {
+			prompts.push({
+				id: 'review-chapter',
+				label: t('梳理本章改编'),
+				prompt: t('请梳理本章目前的改编进度与场次拆分，给出下一步完善建议。'),
+				focus: chapterFocus,
+			})
+		}
+
+		const candidates: {
+			focus: MessageFocusDto
+			category: string
+			label: string
+			searchText: string
+		}[] = []
+		if (chapterFocus) {
+			candidates.push({
+				focus: chapterFocus,
+				category: t('章节'),
+				label: chapterLabel,
+				searchText: `${chapterLabel} ${chapterId ?? ''}`,
+			})
+		}
+		if (sceneFocus && scene) {
+			const label = sceneFocus.label ?? sceneDisplay
+			candidates.push({
+				focus: sceneFocus,
+				category: t('场景'),
+				label,
+				searchText: `${label} ${sceneDisplay} ${scene.sceneId}`,
+			})
+		}
+		if (sentenceFocus && activeSentence) {
+			const label = sentenceFocus.label ?? activeSentence.text
+			candidates.push({
+				focus: sentenceFocus,
+				category: t('句子'),
+				label,
+				searchText: `${label} ${activeSentence.text} ${activeSentence.lineId ?? ''}`,
+			})
+		}
+		if (snapshot.cg?.id) {
+			const label = formatAssetLabel(snapshot.cg.id, assetInfo)
+			candidates.push({
+				focus: {
+					kind: 'cg',
+					id: snapshot.cg.id,
+					label,
+					assetId: snapshot.cg.id,
+					...(chapterId ? { chapterId } : {}),
+					...(scene ? { sceneId: scene.sceneId } : {}),
+				},
+				category: t('剧情 CG'),
+				label,
+				searchText: `${label} ${snapshot.cg.id}`,
+			})
+		}
+		if (snapshot.background?.id) {
+			const label = formatAssetLabel(snapshot.background.id, assetInfo)
+			candidates.push({
+				focus: {
+					kind: 'asset',
+					id: snapshot.background.id,
+					label,
+					assetId: snapshot.background.id,
+					...(chapterId ? { chapterId } : {}),
+					...(scene ? { sceneId: scene.sceneId } : {}),
+				},
+				category: t('背景'),
+				label,
+				searchText: `${label} ${snapshot.background.id}`,
+			})
+		}
+		const seenCastAssets = new Set<string>()
+		for (const member of snapshot.cast) {
+			if (seenCastAssets.has(member.assetId)) continue
+			seenCastAssets.add(member.assetId)
+			const charName = opening
+				? speakerDisplayName(opening.speakerNames, member.charId)
+				: member.charId
+			const expr = expressionLabel(member.assetId, assetInfo)
+			const label = expr
+				? `${charName} · ${expr}`
+				: formatAssetLabel(member.assetId, assetInfo)
+			candidates.push({
+				focus: {
+					kind: 'asset',
+					id: member.assetId,
+					label,
+					assetId: member.assetId,
+					...(chapterId ? { chapterId } : {}),
+					...(scene ? { sceneId: scene.sceneId } : {}),
+				},
+				category: t('立绘'),
+				label,
+				searchText: `${label} ${charName} ${member.charId} ${member.assetId}`,
+			})
+		}
+
+		return {
+			autoContextFocus: computedFocus,
+			contextSummary: summary,
+			quickPrompts: prompts,
+			extraFocusCandidates: candidates,
+		}
+	}, [
+		chapterId,
+		chapterLabel,
+		scene,
+		currentChapterIndex,
+		sceneDisplay,
+		activeSentence,
+		activeSentenceIdx,
+		snapshot,
+		assetInfo,
+		opening,
+	])
+
+	const contextFocus = producerFocusOverride ?? autoContextFocus
+
+	const jumpToRole = useCallback(
+		(role: 'writer' | 'director') => {
+			if (!id || !chapterId || !scene) return
+			const hasSentenceId = !!activeSentence?.lineId
+			const focusKind = hasSentenceId ? 'sentence' : 'scene'
+			const focusId = hasSentenceId
+				? `${chapterId}:${scene.sceneId}:${activeSentence.lineId}`
+				: `${chapterId}:${scene.sceneId}`
+			const focusLabel = hasSentenceId
+				? t('第 {{chapter}} 章 · {{scene}} · 第 {{sentence}} 句', {
+						chapter: currentChapterIndex || 1,
+						scene: sceneDisplay,
+						sentence: activeSentenceIdx + 1,
+					})
+				: t('第 {{chapter}} 章 · {{scene}}', {
+						chapter: currentChapterIndex || 1,
+						scene: sceneDisplay,
+					})
+			navigate(
+				crewRoute(id, {
+					role,
+					anchorKind: 'chapter',
+					anchorId: chapterId,
+					focusKind,
+					focusId,
+					focusLabel,
+				}),
+			)
+		},
+		[
+			id,
+			chapterId,
+			scene,
+			activeSentence,
+			activeSentenceIdx,
+			currentChapterIndex,
+			sceneDisplay,
+			navigate,
+		],
+	)
+	const jumpToWriter = useCallback(() => jumpToRole('writer'), [jumpToRole])
+	const jumpToDirector = useCallback(() => jumpToRole('director'), [jumpToRole])
 	return {
 		id,
 		workEyebrow,
@@ -859,6 +1186,8 @@ export function useEditorPage() {
 		activeSentence,
 		currentChapterIndex,
 		sceneDisplay,
+		chapterLabel,
+		assetRevisions,
 		assetInfo,
 		stage,
 		stageBox,
@@ -888,6 +1217,16 @@ export function useEditorPage() {
 		compare,
 		setCompare,
 		handleAskAgent,
+		handleAskProducerParagraph,
+		producerOpen,
+		toggleProducer,
+		closeProducer,
+		contextFocus,
+		contextSummary,
+		quickPrompts,
+		extraFocusCandidates,
+		jumpToWriter,
+		jumpToDirector,
 		rewriting,
 		toast,
 	}

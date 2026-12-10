@@ -13,7 +13,7 @@ import {
 import { ScrollArea } from '../../components/ScrollArea'
 import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
 import { scoped } from '../../i18n'
-import { speakerDisplayName } from './display'
+import { editorResourceUrl, speakerDisplayName } from './display'
 import type { StageCastMember } from './scene-assets'
 
 const t = scoped('editor')
@@ -31,8 +31,8 @@ const isPortraitLike = (asset: AssetEntry) =>
 const hasImage = (status: string) =>
 	status === 'drawn' || status === 'placeholder'
 
-function assetUrl(path: string | undefined) {
-	return path ? window.novelive.resourceUrl(path) : undefined
+function assetUrl(path: string | undefined, revision?: number) {
+	return path ? editorResourceUrl(path, revision) : undefined
 }
 
 interface TileDef {
@@ -56,6 +56,7 @@ export interface CastStripProps {
 	activeBackgroundId: string | undefined
 	activeSpeakerId: string | undefined
 	assetInfo: AssetLabelInfo
+	assetRevisions?: Readonly<Record<string, number>>
 	disabled: boolean
 	run(action: () => Promise<void>): Promise<void>
 	onApplied(assetId: string): Promise<void>
@@ -77,6 +78,7 @@ export function CastStrip({
 	activeBackgroundId,
 	activeSpeakerId,
 	assetInfo,
+	assetRevisions,
 	disabled,
 	onApplied,
 	onRegeneratingChange,
@@ -276,7 +278,11 @@ export function CastStrip({
 										setOpenKey(null)
 									}}
 								>
-									<img src={assetUrl(asset.path)} alt="" decoding="async" />
+									<img
+										src={assetUrl(asset.path, assetRevisions?.[asset.id])}
+										alt=""
+										decoding="async"
+									/>
 									<span>{shortLabel}</span>
 								</button>
 							)
@@ -341,7 +347,10 @@ export function CastStrip({
 							<span className="editor-cast-thumb" data-kind={tile.kind}>
 								{tile.asset?.path ? (
 									<img
-										src={assetUrl(tile.asset.path)}
+										src={assetUrl(
+											tile.asset.path,
+											assetRevisions?.[tile.asset.id],
+										)}
 										alt=""
 										decoding="async"
 									/>

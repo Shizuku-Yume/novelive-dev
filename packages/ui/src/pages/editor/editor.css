@@ -28,6 +28,12 @@
 	gap: var(--space-2);
 }
 
+.editor-crew-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
 .editor-subtitle {
 	display: flex;
 	align-items: center;
@@ -1564,6 +1570,22 @@
 	color: var(--color-outline);
 	font-size: var(--text-11);
 	font-weight: 400;
+}
+
+.editor-source-range-btn {
+	padding: 0 2px;
+	border: 0;
+	border-radius: var(--radius-tag);
+	background: transparent;
+	cursor: pointer;
+	transition:
+		color var(--dur-fast) var(--ease-out),
+		background var(--dur-fast) var(--ease-out);
+}
+
+.editor-source-range-btn:hover {
+	background: var(--accent-wash);
+	color: var(--color-primary);
 }
 
 .editor-source-card {

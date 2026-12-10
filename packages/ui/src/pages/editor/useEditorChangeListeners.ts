@@ -1,3 +1,4 @@
+import { assetChangedEvent } from '@novelive/creator/contract'
 import { useEffect } from 'react'
 import { useWorkEvent } from '../../hooks/useWorkEvents'
 import { scoped } from '../../i18n'
@@ -21,6 +22,8 @@ export function useEditorChangeListeners({
 	setProposal,
 	setPreview,
 	selfRevisionsRef,
+	setSceneIndex,
+	setAssetRevisions,
 }: {
 	id: string
 	chapterId: string | undefined
@@ -40,6 +43,12 @@ export function useEditorChangeListeners({
 	setProposal(value: undefined): void
 	setPreview(update: (value: number) => number): void
 	selfRevisionsRef?: { current: Set<string> }
+	setSceneIndex(index: number): void
+	setAssetRevisions(
+		update: (
+			prev: Readonly<Record<string, number>>,
+		) => Readonly<Record<string, number>>,
+	): void
 }) {
 	// 创作端 chapter.changed 事件驱动刷新：编辑/撤销/重写应用/重做发布/提议确认
 	// 任一写入路径提交后事件都会到达，替代原先只有同窗口确认卡才发出的
@@ -86,16 +95,93 @@ export function useEditorChangeListeners({
 							}
 						: value,
 				)
-				setDraft(fresh.chapter.scenes[sceneIndex]?.nvs ?? '')
+				const nextSceneIndex =
+					fresh.chapter.scenes[sceneIndex] !== undefined
+						? sceneIndex
+						: Math.max(0, fresh.chapter.scenes.length - 1)
+				if (nextSceneIndex !== sceneIndex) setSceneIndex(nextSceneIndex)
+				setDraft(fresh.chapter.scenes[nextSceneIndex]?.nvs ?? '')
 				setUndoLines(fresh.undoLines)
 				setProposal(undefined)
+				setPendingRefresh(false)
 			})
 			.catch((cause) => setError(toPageError(cause)))
 	})
 
-	// 素材替换仍沿渲染进程内部通道（重绘确认卡与编辑器同窗口）；
-	// 后端 bible.changed(reason 'asset') 订阅在 bible 页，此处维持资产解引刷新。
+	// 素材替换：既监听创作端广播的 asset.changed（画师/制片在后台重绘、上传、
+	// 恢复版本），也兼容渲染进程内部通道（重绘确认卡）；更新注册表与版本号
+	// 不动草稿文本，确保未保存的台词编辑绝不丢失。
 	useEffect(() => {
+		if (!id) return
+		let active = true
+
+		const applyAssetUpdate = (
+			assetId: string,
+			cachePath: string,
+			nextStatus?: EditorOpening['registry']['entries'][number]['status'],
+			revision?: number,
+		) => {
+			if (!active) return
+			setAssetRevisions((prev) => ({
+				...prev,
+				[assetId]:
+					revision && revision > 0 ? revision : (prev[assetId] ?? 0) + 1,
+			}))
+			setOpening((value) =>
+				value
+					? {
+							...value,
+							registry: {
+								...value.registry,
+								entries: value.registry.entries.map((entry) =>
+									entry.id === assetId
+										? {
+												...entry,
+												path: cachePath,
+												...(nextStatus ? { status: nextStatus } : {}),
+											}
+										: entry,
+								),
+							},
+						}
+					: value,
+			)
+			setPreview((value) => (value ? value + 1 : value))
+		}
+
+		const resolveAndApply = (
+			assetId: string,
+			nextStatus?: EditorOpening['registry']['entries'][number]['status'],
+			revision?: number,
+		) => {
+			void window.novelive
+				.call('production.resolveAsset', { workId: id, assetId })
+				.promise.then((asset) => {
+					if (!asset) return
+					applyAssetUpdate(assetId, asset.cachePath, nextStatus, revision)
+				})
+				.catch((cause) => {
+					if (active) setError(toPageError(cause))
+				})
+		}
+
+		const offEvent = window.novelive.on('event', (envelope) => {
+			if (envelope.scope !== 'work' || envelope.scopeId !== id) return
+			if (!assetChangedEvent.check(envelope.event)) return
+			const { assetId, revision, reason, cachePath } = envelope.event.payload
+			const nextStatus =
+				reason === 'placeholder'
+					? 'placeholder'
+					: reason === 'stale'
+						? undefined
+						: 'drawn'
+			if (cachePath) {
+				applyAssetUpdate(assetId, cachePath, nextStatus, revision)
+			} else {
+				resolveAndApply(assetId, nextStatus, revision)
+			}
+		})
+
 		const assetChanged = (event: Event) => {
 			const detail = (event as CustomEvent).detail
 			if (
@@ -106,33 +192,13 @@ export function useEditorChangeListeners({
 			)
 				return
 			if (detail.workId !== id) return
-			const assetId = String(detail.assetId)
-			void window.novelive
-				.call('production.resolveAsset', { workId: id, assetId })
-				.promise.then((asset) => {
-					if (!asset) return
-					setOpening((value) =>
-						value
-							? {
-									...value,
-									registry: {
-										...value.registry,
-										entries: value.registry.entries.map((entry) =>
-											entry.id === assetId
-												? { ...entry, path: asset.cachePath }
-												: entry,
-										),
-									},
-								}
-							: value,
-					)
-					setPreview((value) => (value ? value + 1 : value))
-				})
-				.catch((cause) => setError(toPageError(cause)))
+			resolveAndApply(String(detail.assetId))
 		}
 		window.addEventListener('novelive:asset-changed', assetChanged)
 		return () => {
+			active = false
+			offEvent()
 			window.removeEventListener('novelive:asset-changed', assetChanged)
 		}
-	}, [id, setError, setOpening, setPreview])
+	}, [id, setAssetRevisions, setError, setOpening, setPreview])
 }

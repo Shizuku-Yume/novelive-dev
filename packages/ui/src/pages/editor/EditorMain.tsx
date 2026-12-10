@@ -45,6 +45,7 @@ export interface EditorMainProps {
 	workId: string
 	opening: Opening
 	chapter: Chapter
+	chapterLabel?: string
 	scene: Chapter['scenes'][number]
 	sceneIndex: number
 	source: boolean
@@ -53,6 +54,7 @@ export interface EditorMainProps {
 	sentences: SentenceLine[]
 	activeSentence: SentenceLine | undefined
 	assetInfo: AssetLabelInfo
+	assetRevisions?: Readonly<Record<string, number>>
 	stageRef: RefObject<HTMLDivElement | null>
 	stageBoxRef: RefObject<HTMLElement | null>
 	sourceViewportRef: RefObject<HTMLDivElement | null>
@@ -85,6 +87,7 @@ export interface EditorMainProps {
 	chooseScene(index: number, targetLine?: number): void
 	onCloseSource(): void
 	onAskParagraph(paragraph: { id: string; text: string }): void
+	onAskProducerParagraph?(paragraph: { id: string; text: string }): void
 	onToggleAdvanced(): void
 	onInsert(value: { before: string; after: string; key: number }): void
 	changeExpression(next: string): void
@@ -119,6 +122,7 @@ export function EditorMain(props: EditorMainProps) {
 		workId,
 		opening,
 		chapter,
+		chapterLabel,
 		scene,
 		sceneIndex,
 		source,
@@ -127,6 +131,7 @@ export function EditorMain(props: EditorMainProps) {
 		sentences,
 		activeSentence,
 		assetInfo,
+		assetRevisions,
 		stageRef,
 		stageBoxRef,
 		sourceViewportRef,
@@ -154,6 +159,7 @@ export function EditorMain(props: EditorMainProps) {
 		chooseScene,
 		onCloseSource,
 		onAskParagraph,
+		onAskProducerParagraph,
 		onToggleAdvanced,
 		onInsert,
 		changeExpression,
@@ -276,6 +282,9 @@ export function EditorMain(props: EditorMainProps) {
 
 	const sourcePanel = (
 		<SourcePanel
+			workId={workId}
+			chapterId={chapter.chapterId}
+			chapterLabel={chapterLabel}
 			paragraphs={chapter.paragraphs}
 			activeSourceIds={scene.sourceIds}
 			activeParagraphId={activeParagraphId}
@@ -305,6 +314,7 @@ export function EditorMain(props: EditorMainProps) {
 				}
 			}}
 			onAskParagraph={onAskParagraph}
+			onAskProducerParagraph={onAskProducerParagraph}
 		/>
 	)
 
@@ -377,6 +387,7 @@ export function EditorMain(props: EditorMainProps) {
 					: undefined
 			}
 			assetInfo={assetInfo}
+			assetRevisions={assetRevisions}
 			disabled={busy || dirty}
 			run={run}
 			onApplied={applyAssetPath}
@@ -403,6 +414,7 @@ export function EditorMain(props: EditorMainProps) {
 					speakerNames={opening.speakerNames}
 					assetInfo={assetInfo}
 					customMarks={opening.settings.customMarks}
+					assetRevisions={assetRevisions}
 					playing={playing}
 					paused={paused}
 					regenerating={regenerating}

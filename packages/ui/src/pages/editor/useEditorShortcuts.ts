@@ -7,6 +7,7 @@ export interface EditorShortcutsParams {
 	historyOpen: boolean
 	rulesOpen: boolean
 	sourceAskOpen: boolean
+	producerOpen?: boolean
 	advancedMode: boolean
 	busy: boolean
 	sentences: SentenceLine[]
@@ -25,6 +26,7 @@ export function useEditorShortcuts({
 	historyOpen,
 	rulesOpen,
 	sourceAskOpen,
+	producerOpen = false,
 	advancedMode,
 	busy,
 	sentences,
@@ -49,7 +51,12 @@ export function useEditorShortcuts({
 					target.isContentEditable,
 				overlayOpen: !!document.querySelector('[role="menu"], [role="dialog"]'),
 				previewing: preview > 0,
-				modalOpen: rewriteOpen || historyOpen || rulesOpen || sourceAskOpen,
+				modalOpen:
+					rewriteOpen ||
+					historyOpen ||
+					rulesOpen ||
+					sourceAskOpen ||
+					producerOpen,
 				advancedMode,
 				busy,
 				sentences,

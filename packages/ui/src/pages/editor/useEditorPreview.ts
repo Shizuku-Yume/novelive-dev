@@ -7,6 +7,7 @@ import type { AssetLabelInfo } from '../../format/asset'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { humanizeDiagnostics, rawDiagnosticsText } from './diagnostics'
+import { editorResourceUrl } from './display'
 import { LocalizedError } from './page-error'
 
 const t = scoped('editor')
@@ -25,6 +26,7 @@ export interface EditorPreviewParams {
 	liveBeatLineRef: RefObject<number>
 	assetInfoRef: RefObject<AssetLabelInfo>
 	setError(error: { text: string; detail?: string } | null): void
+	assetRevisions?: Readonly<Record<string, number>>
 }
 
 // --- Preview ---
@@ -40,6 +42,7 @@ export function useEditorPreview({
 	liveBeatLineRef,
 	assetInfoRef,
 	setError,
+	assetRevisions,
 }: EditorPreviewParams) {
 	// 预览舞台（WebGL＋纹理缓存）对每个宿主元素只创建一次；
 	// 草稿重编译触发的新一轮预览在同一舞台上重启播放。
@@ -101,7 +104,10 @@ export function useEditorPreview({
 			...current.beats.slice(0, index).flatMap((beat) => beat.actions),
 		]
 		const paths = new Map(
-			opening.registry.entries.map((entry) => [entry.id, entry.path]),
+			opening.registry.entries.map((entry) => [
+				entry.id,
+				editorResourceUrl(entry.path, assetRevisions?.[entry.id]),
+			]),
 		)
 		const fail = (cause?: unknown) => {
 			if (abort.signal.aborted) return
@@ -117,9 +123,9 @@ export function useEditorPreview({
 				host: stage,
 				stage: mountPlayerStage(stage, {
 					resolveAsset: (asset) => {
-						const path = assetPaths.current.get(asset)
-						if (!path) throw new LocalizedError(t('找不到素材'))
-						return window.novelive.resourceUrl(path)
+						const resolved = assetPaths.current.get(asset)
+						if (!resolved) throw new LocalizedError(t('找不到素材'))
+						return resolved
 					},
 				}),
 			}
@@ -172,5 +178,6 @@ export function useEditorPreview({
 		liveBeatLineRef,
 		assetInfoRef,
 		setError,
+		assetRevisions,
 	])
 }

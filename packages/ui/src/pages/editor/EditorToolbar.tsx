@@ -2,9 +2,12 @@ import {
 	BookmarkPlus,
 	BookOpen,
 	Check,
+	Clapperboard,
 	History,
+	MessageSquare,
 	MoreHorizontal,
 	Pause,
+	PenLine,
 	Play,
 	Redo2,
 	RotateCcw,
@@ -22,6 +25,8 @@ const t = scoped('editor')
 
 export interface EditorToolbarProps {
 	hasScene: boolean
+	hasChapter: boolean
+	producerOpen: boolean
 	source: boolean
 	preview: boolean
 	paused: boolean
@@ -43,10 +48,15 @@ export interface EditorToolbarProps {
 	onSave(): void
 	/** 窄容器（<1100px）下剧本轨收成右侧抽屉：按钮只在该档显示（CSS 控制）。 */
 	onOpenRailDrawer(): void
+	onToggleProducer(): void
+	onJumpWriter(): void
+	onJumpDirector(): void
 }
 
 export function EditorToolbar({
 	hasScene,
+	hasChapter,
+	producerOpen,
 	source,
 	preview,
 	paused,
@@ -67,6 +77,9 @@ export function EditorToolbar({
 	onDiscard,
 	onSave,
 	onOpenRailDrawer,
+	onToggleProducer,
+	onJumpWriter,
+	onJumpDirector,
 }: EditorToolbarProps) {
 	return (
 		<div className="editor-actions">
@@ -126,6 +139,38 @@ export function EditorToolbar({
 			>
 				{t('重写本场景')}
 			</Button>
+			<div className="editor-crew-actions">
+				<Button
+					icon={MessageSquare}
+					aria-label={t('制片')}
+					aria-pressed={producerOpen}
+					data-active={producerOpen || undefined}
+					data-testid="editor-producer-toggle"
+					onClick={onToggleProducer}
+				>
+					{t('制片')}
+				</Button>
+				{hasScene && hasChapter ? (
+					<>
+						<Button
+							variant="ghost"
+							icon={PenLine}
+							data-testid="editor-jump-writer"
+							onClick={onJumpWriter}
+						>
+							{t('找编剧改')}
+						</Button>
+						<Button
+							variant="ghost"
+							icon={Clapperboard}
+							data-testid="editor-jump-director"
+							onClick={onJumpDirector}
+						>
+							{t('找导演改')}
+						</Button>
+					</>
+				) : null}
+			</div>
 			<Dropdown
 				label={t('更多')}
 				className="editor-toolbar-dropdown nl-btn"

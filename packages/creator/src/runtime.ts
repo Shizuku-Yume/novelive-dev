@@ -14,6 +14,7 @@ import { type CrewAppDependencies, createCrewAppRuntime } from './app'
 import {
 	getBible,
 	openBibleProject,
+	openProjectCompat,
 	readSourceParagraphs,
 } from './bible/editing'
 import { confirmBibleBatch } from './bible/editing/patch'
@@ -235,6 +236,36 @@ export function createCreatorRuntime(
 	let sendEvent: ((frame: CreatorFrame) => void) | undefined = options.onEvent
 	let production: ReturnType<typeof loadProduction> | undefined
 	const editorWorks = new Map<string, ReturnType<typeof openEditorWork>>()
+	const pendingChapterSyncs = new Map<string, Promise<void>>()
+	const pendingAssetSyncs = new Map<string, Promise<void>>()
+	function queueChapterSync(key: string, run: () => Promise<void>) {
+		const prev = pendingChapterSyncs.get(key) ?? Promise.resolve()
+		const next = prev.catch(() => {}).then(run)
+		pendingChapterSyncs.set(key, next)
+		void next.finally(() => {
+			if (pendingChapterSyncs.get(key) === next) {
+				pendingChapterSyncs.delete(key)
+			}
+		})
+	}
+	async function flushChapterSync(workId: string, chapterId: string) {
+		const pending = pendingChapterSyncs.get(`${workId}:${chapterId}`)
+		if (pending) await pending
+	}
+	function queueAssetSync(key: string, run: () => Promise<void>) {
+		const prev = pendingAssetSyncs.get(key) ?? Promise.resolve()
+		const next = prev.catch(() => {}).then(run)
+		pendingAssetSyncs.set(key, next)
+		void next.finally(() => {
+			if (pendingAssetSyncs.get(key) === next) {
+				pendingAssetSyncs.delete(key)
+			}
+		})
+	}
+	async function flushAssetSync(workId: string, assetId: string) {
+		const pending = pendingAssetSyncs.get(`${workId}:${assetId}`)
+		if (pending) await pending
+	}
 	const crewApp = createCrewAppRuntime({
 		cacheDir,
 		resolveProjectDir: async (workId) => {
@@ -335,10 +366,7 @@ export function createCreatorRuntime(
 		// the sweep already deleted must be re-copied here rather than served
 		// as a broken reference.
 		await sweepDone
-		const [{ Project }, { ProjectEditor }] = await Promise.all([
-			import('./project'),
-			import('./editor/history'),
-		])
+		const [{ ProjectEditor }] = await Promise.all([import('./editor/history')])
 		let directory: string
 		try {
 			// 绑定文件的第二行是作品名（project/binding.ts 的格式注释）：
@@ -350,7 +378,7 @@ export function createCreatorRuntime(
 			if (!isFsError(error, 'ENOENT')) throw error
 			throw { code: 'not_found', message: '工程中找不到这部作品' }
 		}
-		const project = await Project.open(directory)
+		const project = await openProjectCompat(directory)
 		try {
 			const series = await project.read(projectFiles.series)
 			for (const volumeId of series.volumeIds) {
@@ -370,13 +398,38 @@ export function createCreatorRuntime(
 						project,
 						volumeId,
 						workId,
-						(chapterId, revision, reason) =>
-							publishChapterChanged(publish, {
-								workId,
-								chapterId,
-								revision,
-								reason,
-							}),
+						(chapterId, revision, reason) => {
+							if (
+								reason === 'edit' ||
+								reason === 'undo' ||
+								reason === 'rewrite' ||
+								reason === 'history'
+							) {
+								queueChapterSync(`${workId}:${chapterId}`, async () => {
+									const syncResult = await crewApp.recordManualChapterSave({
+										workId,
+										chapterId,
+										reason,
+									})
+									publishChapterChanged(publish, {
+										workId,
+										chapterId,
+										revision,
+										...(syncResult.chapterRevision !== undefined
+											? { chapterRevision: syncResult.chapterRevision }
+											: {}),
+										reason,
+									})
+								})
+							} else {
+								publishChapterChanged(publish, {
+									workId,
+									chapterId,
+									revision,
+									reason,
+								})
+							}
+						},
 					),
 				}
 			}
@@ -418,12 +471,16 @@ export function createCreatorRuntime(
 							payload: { workId, ...update },
 						},
 					}),
-				assetReplaced: () =>
-					publishBibleChanged(publish, {
-						workId,
-						volumeId: session.volumeId,
-						reason: 'asset',
-					}),
+				assetReplaced: (assetId) => {
+					queueAssetSync(`${workId}:${assetId}`, async () => {
+						await crewApp.recordExternalAssetReplaced(workId, assetId)
+						publishBibleChanged(publish, {
+							workId,
+							volumeId: session.volumeId,
+							reason: 'asset',
+						})
+					})
+				},
 			},
 		)
 	}
@@ -435,12 +492,18 @@ export function createCreatorRuntime(
 	registry.register('editor.rewriteScene', async (input, signal) =>
 		(await revisionsFor(input.workId)).rewriteScene(input, signal),
 	)
-	registry.register('editor.applyRewrite', async (input) =>
-		(await revisionsFor(input.workId)).applyRewrite(input),
-	)
-	registry.register('editor.selectImage', async (input) =>
-		(await revisionsFor(input.workId)).selectImage(input),
-	)
+	registry.register('editor.applyRewrite', async (input) => {
+		const snapshot = await (await revisionsFor(input.workId)).applyRewrite(
+			input,
+		)
+		await flushChapterSync(input.workId, input.chapterId)
+		return snapshot
+	})
+	registry.register('editor.selectImage', async (input) => {
+		const result = await (await revisionsFor(input.workId)).selectImage(input)
+		await flushAssetSync(input.workId, input.assetId)
+		return result
+	})
 	registry.register('editor.imageRevision', async (input) => ({
 		revision: await (await revisionsFor(input.workId)).imageRevision(
 			input.assetId,
@@ -546,15 +609,25 @@ export function createCreatorRuntime(
 	registry.register('editor.close', async (input) =>
 		(await editorWork(input.workId)).editor.close(input),
 	)
-	registry.register('editor.editLine', async (input) =>
-		(await editorWork(input.workId)).editor.editLine(input),
-	)
-	registry.register('editor.editLines', async (input) =>
-		(await editorWork(input.workId)).editor.editLines(input),
-	)
-	registry.register('editor.undo', async (input) =>
-		(await editorWork(input.workId)).editor.undo(input),
-	)
+	registry.register('editor.editLine', async (input) => {
+		const snapshot = await (await editorWork(input.workId)).editor.editLine(
+			input,
+		)
+		await flushChapterSync(input.workId, input.chapterId)
+		return snapshot
+	})
+	registry.register('editor.editLines', async (input) => {
+		const snapshot = await (await editorWork(input.workId)).editor.editLines(
+			input,
+		)
+		await flushChapterSync(input.workId, input.chapterId)
+		return snapshot
+	})
+	registry.register('editor.undo', async (input) => {
+		const result = await (await editorWork(input.workId)).editor.undo(input)
+		await flushChapterSync(input.workId, input.chapterId)
+		return result
+	})
 	registry.register('editor.snapshot', async (input) =>
 		(await editorWork(input.workId)).editor.snapshotDetails(input),
 	)
@@ -1475,6 +1548,10 @@ export function createCreatorRuntime(
 				project.close()
 			}),
 		)
+		await Promise.allSettled([
+			...pendingChapterSyncs.values(),
+			...pendingAssetSyncs.values(),
+		])
 		await crewApp.shutdown()
 		editorWorks.clear()
 	}

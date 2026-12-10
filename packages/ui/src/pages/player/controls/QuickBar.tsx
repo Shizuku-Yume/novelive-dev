@@ -3,6 +3,7 @@ import {
 	BookmarkCheck,
 	BookmarkPlus,
 	BookOpen,
+	Clapperboard,
 	EyeOff,
 	FastForward,
 	FolderOpen,
@@ -30,6 +31,8 @@ export function QuickBar({
 	hasQuickSave,
 	onHistoryStep,
 	historyCursor,
+	onProducer,
+	producerOpen,
 }: {
 	state: PlayerControlState
 	settings: PlayerControlState['settings']
@@ -37,18 +40,26 @@ export function QuickBar({
 	hasQuickSave: boolean
 	onHistoryStep(direction: 'back' | 'forward'): void
 	historyCursor: number | null
+	onProducer?: () => void
+	producerOpen?: boolean
 }) {
 	const quick = (
 		Icon: LucideIcon,
 		label: string,
 		action: () => void,
-		options: { pressed?: boolean; disabled?: boolean; end?: boolean } = {},
+		options: {
+			pressed?: boolean
+			disabled?: boolean
+			end?: boolean
+			testId?: string
+		} = {},
 	) => (
 		<button
 			type="button"
 			className="nl-qbtn"
 			data-tip={label}
 			data-end={options.end || undefined}
+			data-testid={options.testId}
 			aria-label={label}
 			aria-pressed={options.pressed}
 			disabled={options.disabled}
@@ -107,6 +118,11 @@ export function QuickBar({
 			{quick(ScrollText, t('记录'), () => state.setScreen('history'))}
 			{quick(BookOpen, t('章节'), () => state.setScreen('chapters'))}
 			{quick(Settings2, t('设置'), () => state.setScreen('settings'))}
+			{onProducer &&
+				quick(Clapperboard, t('制片'), onProducer, {
+					pressed: producerOpen,
+					testId: 'player-producer-toggle',
+				})}
 			<span className="nl-qsep" />
 			{quick(EyeOff, t('隐藏'), () => state.setHidden(true))}
 			{quick(Menu, t('菜单'), () => state.setScreen('menu'), { end: true })}

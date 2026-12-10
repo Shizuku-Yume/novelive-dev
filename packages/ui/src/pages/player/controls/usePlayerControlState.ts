@@ -29,6 +29,7 @@ export function usePlayerControlState({
 	chapters,
 	awaitingClick,
 	onOverlayChange,
+	producerOpen,
 }: PlayerControlsProps) {
 	const [screen, setScreen] = useState<ControlScreen>(null)
 	const [hidden, setHidden] = useState(false)
@@ -80,9 +81,18 @@ export function usePlayerControlState({
 			controller,
 			settings,
 			auto,
-			!!screen || hidden || awaitingClick,
+			!!screen || hidden || awaitingClick || Boolean(producerOpen),
 		)
-	}, [controller, settings, auto, screen, hidden, revision, awaitingClick])
+	}, [
+		controller,
+		settings,
+		auto,
+		screen,
+		hidden,
+		revision,
+		awaitingClick,
+		producerOpen,
+	])
 	useEffect(() => {
 		if (surface) surface.dataset.uiHidden = String(hidden)
 	}, [hidden, surface])
@@ -95,6 +105,7 @@ export function usePlayerControlState({
 				return
 			}
 			if (event.key === 'Escape') {
+				if (producerOpen) return
 				event.preventDefault()
 				if (confirmExit) setConfirmExit(false)
 				else setScreen((value) => (value ? null : 'menu'))
@@ -119,7 +130,7 @@ export function usePlayerControlState({
 			surface?.removeEventListener('contextmenu', context)
 			window.removeEventListener('click', click, true)
 		}
-	}, [hidden, surface, confirmExit])
+	}, [hidden, surface, confirmExit, producerOpen])
 	useEffect(() => {
 		const sync = () =>
 			setSettings((value) => ({
