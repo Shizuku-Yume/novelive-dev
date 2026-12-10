@@ -18,7 +18,7 @@ export function namespaceOf(file: string) {
 	const parts = relative(root, file).split(sep)
 	if (parts[0] === 'apps') return 'main'
 	const [area, name] = parts.slice(3)
-	if (area === 'pages' || area === 'panels') return name
+	if (area === 'pages' || area === 'panels' || area === 'features') return name
 	return name === undefined ? 'shell' : area
 }
 

@@ -209,6 +209,7 @@ export function useLibraryStore(): LibraryStore {
 			if (
 				envelope.event.type === 'production.snapshot' ||
 				envelope.event.type === 'production.queue' ||
+				envelope.event.type === 'crew.alert' ||
 				// library.relocate/remove 与导入注册路径在创作端广播
 				// library.changed——绑定层的变化不经过 production 事件，
 				// 播放器（AppShell 之外）里的重新定位也靠它保持新鲜。

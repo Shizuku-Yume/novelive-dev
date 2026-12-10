@@ -2,6 +2,7 @@ import en_agent from './en/agent.json'
 import en_bible from './en/bible.json'
 import en_components from './en/components.json'
 import en_confirm from './en/confirm.json'
+import en_crew from './en/crew.json'
 import en_editor from './en/editor.json'
 import en_format from './en/format.json'
 import en_import from './en/import.json'
@@ -21,6 +22,7 @@ import ja_agent from './ja/agent.json'
 import ja_bible from './ja/bible.json'
 import ja_components from './ja/components.json'
 import ja_confirm from './ja/confirm.json'
+import ja_crew from './ja/crew.json'
 import ja_editor from './ja/editor.json'
 import ja_format from './ja/format.json'
 import ja_import from './ja/import.json'
@@ -40,6 +42,7 @@ import zhCN_agent from './zh-CN/agent.json'
 import zhCN_bible from './zh-CN/bible.json'
 import zhCN_components from './zh-CN/components.json'
 import zhCN_confirm from './zh-CN/confirm.json'
+import zhCN_crew from './zh-CN/crew.json'
 import zhCN_editor from './zh-CN/editor.json'
 import zhCN_format from './zh-CN/format.json'
 import zhCN_import from './zh-CN/import.json'
@@ -59,6 +62,7 @@ import zhTW_agent from './zh-TW/agent.json'
 import zhTW_bible from './zh-TW/bible.json'
 import zhTW_components from './zh-TW/components.json'
 import zhTW_confirm from './zh-TW/confirm.json'
+import zhTW_crew from './zh-TW/crew.json'
 import zhTW_editor from './zh-TW/editor.json'
 import zhTW_format from './zh-TW/format.json'
 import zhTW_import from './zh-TW/import.json'
@@ -82,6 +86,7 @@ export const namespaces = [
 	'bible',
 	'components',
 	'confirm',
+	'crew',
 	'editor',
 	'format',
 	'import',
@@ -105,6 +110,7 @@ export const resources = {
 		bible: zhCN_bible,
 		components: zhCN_components,
 		confirm: zhCN_confirm,
+		crew: zhCN_crew,
 		editor: zhCN_editor,
 		format: zhCN_format,
 		import: zhCN_import,
@@ -126,6 +132,7 @@ export const resources = {
 		bible: zhTW_bible,
 		components: zhTW_components,
 		confirm: zhTW_confirm,
+		crew: zhTW_crew,
 		editor: zhTW_editor,
 		format: zhTW_format,
 		import: zhTW_import,
@@ -147,6 +154,7 @@ export const resources = {
 		bible: en_bible,
 		components: en_components,
 		confirm: en_confirm,
+		crew: en_crew,
 		editor: en_editor,
 		format: en_format,
 		import: en_import,
@@ -168,6 +176,7 @@ export const resources = {
 		bible: ja_bible,
 		components: ja_components,
 		confirm: ja_confirm,
+		crew: ja_crew,
 		editor: ja_editor,
 		format: ja_format,
 		import: ja_import,

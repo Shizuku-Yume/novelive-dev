@@ -1,0 +1,853 @@
+import {
+	type AnchorKindDto,
+	type BibleAssetsListOutput,
+	type CrewOverviewDto,
+	type CrewProposalDto,
+	type CrewRoleDto,
+	type MessageFocusDto,
+	type MessageFocusKindDto,
+	messageFocusKinds,
+	type SessionEntryDto,
+	type SessionSummaryDto,
+} from '@novelive/creator/contract'
+import {
+	CheckCircle2,
+	CircleAlert,
+	PauseCircle,
+	PlayCircle,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+	useNavigate,
+	useOutletContext,
+	useParams,
+	useSearchParams,
+} from 'react-router-dom'
+import { CREW_ROLE_IDS, ErrorNotice, useToast } from '../../components'
+import { scoped } from '../../i18n'
+import type { ShellOutletContext } from '../../shell/AppShell'
+import { CrewComposer } from './CrewComposer'
+import styles from './CrewPage.module.css'
+import { CrewTopBar } from './CrewTopBar'
+import {
+	buildFocusCandidates,
+	formatAnchorLabel,
+	getDefaultAnchorForRole,
+	humanizeCrewActionError,
+	resolveVolumeLabelForWork,
+} from './crew-helpers'
+import { MemberDrawer } from './drawers/MemberDrawer'
+import { WorkSettingsDrawer } from './drawers/WorkSettingsDrawer'
+import { SessionChainBar } from './SessionChainBar'
+import { SessionRail } from './SessionRail'
+import { SessionTimeline, type StreamState } from './SessionTimeline'
+
+const t = scoped('crew')
+
+type CrewOutletContext = Partial<ShellOutletContext> & {
+	openWorkSettings?: (workId?: string) => void
+}
+
+function isCrewRole(value: string | null): value is CrewRoleDto {
+	return value !== null && (CREW_ROLE_IDS as readonly string[]).includes(value)
+}
+
+function isMessageFocusKind(value: string): value is MessageFocusKindDto {
+	return (messageFocusKinds as readonly string[]).includes(value)
+}
+
+function parseFocusFromParams(
+	searchParams: URLSearchParams,
+): MessageFocusDto | null {
+	const rawFocus = searchParams.get('focus')
+	if (!rawFocus) return null
+	const rawLabel = searchParams.get('focusLabel') ?? undefined
+	const colonIndex = rawFocus.indexOf(':')
+	if (colonIndex > 0) {
+		const maybeKind = rawFocus.slice(0, colonIndex)
+		const id = rawFocus.slice(colonIndex + 1)
+		if (id && isMessageFocusKind(maybeKind)) {
+			return {
+				kind: maybeKind,
+				id,
+				...(rawLabel ? { label: rawLabel } : {}),
+			}
+		}
+	}
+	return {
+		kind: 'custom',
+		id: rawFocus,
+		...(rawLabel ? { label: rawLabel } : {}),
+	}
+}
+
+const EMPTY_STREAM: StreamState = { text: '', thinking: '', cards: [] }
+
+export function CrewPage() {
+	const params = useParams<{ id?: string; workId?: string }>()
+	const workId = params.workId ?? params.id ?? ''
+	const [searchParams, setSearchParams] = useSearchParams()
+	const navigate = useNavigate()
+	const toast = useToast()
+	const outlet = useOutletContext<CrewOutletContext | undefined>()
+
+	const roleParam = searchParams.get('role')
+	const activeRole: CrewRoleDto = isCrewRole(roleParam) ? roleParam : 'producer'
+	const requestedSessionId = searchParams.get('session')
+	const requestedAnchor = searchParams.get('anchor')
+
+	const [overview, setOverview] = useState<CrewOverviewDto | null>(null)
+	const [sessionsState, setSessionsState] = useState<{
+		workId: string
+		role: CrewRoleDto
+		items: SessionSummaryDto[]
+	}>({
+		workId: '',
+		role: 'producer',
+		items: [],
+	})
+	const sessions = useMemo(
+		() =>
+			sessionsState.workId === workId && sessionsState.role === activeRole
+				? sessionsState.items
+				: [],
+		[sessionsState, workId, activeRole],
+	)
+	const [sessionsLoading, setSessionsLoading] = useState(false)
+	const overviewReqRef = useRef(0)
+	const sessionsReqRef = useRef(0)
+	const detailReqRef = useRef(0)
+	const [activeSession, setActiveSession] = useState<SessionSummaryDto | null>(
+		null,
+	)
+	const [entries, setEntries] = useState<SessionEntryDto[]>([])
+	const [proposals, setProposals] = useState<CrewProposalDto[]>([])
+	const [timelineLoading, setTimelineLoading] = useState(false)
+	const [bibleAssets, setBibleAssets] = useState<BibleAssetsListOutput | null>(
+		null,
+	)
+	const [streamState, setStreamState] = useState<StreamState>(EMPTY_STREAM)
+	const [pageError, setPageError] = useState<string>('')
+	const [controlBusy, setControlBusy] = useState(false)
+
+	const [railOpen, setRailOpen] = useState(false)
+	const [memberDrawerOpen, setMemberDrawerOpen] = useState(false)
+	const [fallbackSettingsOpen, setFallbackSettingsOpen] = useState(false)
+	const [focus, setFocus] = useState<MessageFocusDto | null>(() =>
+		parseFocusFromParams(searchParams),
+	)
+
+	// Sync focus if URL query param changes externally (deep links)
+	const focusQueryKey = `${searchParams.get('focus') ?? ''}|${searchParams.get('focusLabel') ?? ''}`
+	const lastFocusQueryKey = useRef(focusQueryKey)
+	useEffect(() => {
+		if (focusQueryKey !== lastFocusQueryKey.current) {
+			lastFocusQueryKey.current = focusQueryKey
+			const parsed = parseFocusFromParams(searchParams)
+			if (parsed) setFocus(parsed)
+		}
+	}, [focusQueryKey, searchParams])
+
+	const updateSearch = useCallback(
+		(mutator: (next: URLSearchParams) => void, replace = false) => {
+			setSearchParams(
+				(prev) => {
+					const next = new URLSearchParams(prev)
+					mutator(next)
+					return next
+				},
+				{ replace },
+			)
+		},
+		[setSearchParams],
+	)
+
+	const refreshOverview = useCallback(async () => {
+		const reqId = ++overviewReqRef.current
+		if (!workId) return
+		try {
+			const data = await window.novelive.call('crew.overview', { workId })
+				.promise
+			if (reqId !== overviewReqRef.current) return
+			setOverview(data)
+			setPageError('')
+		} catch (cause) {
+			if (reqId !== overviewReqRef.current) return
+			setPageError(humanizeCrewActionError(cause))
+		}
+	}, [workId])
+
+	const refreshSessions = useCallback(async () => {
+		const reqId = ++sessionsReqRef.current
+		if (!workId) {
+			setSessionsState({ workId: '', role: activeRole, items: [] })
+			setSessionsLoading(false)
+			return
+		}
+		setSessionsLoading(true)
+		try {
+			const data = await window.novelive.call('session.list', {
+				workId,
+				role: activeRole,
+			}).promise
+			if (reqId !== sessionsReqRef.current) return
+			setSessionsState({ workId, role: activeRole, items: data.sessions })
+		} catch (cause) {
+			if (reqId !== sessionsReqRef.current) return
+			setPageError(humanizeCrewActionError(cause))
+		} finally {
+			if (reqId === sessionsReqRef.current) {
+				setSessionsLoading(false)
+			}
+		}
+	}, [workId, activeRole])
+
+	const refreshBibleAssets = useCallback(async () => {
+		if (!workId) return
+		try {
+			const data = await window.novelive.call('bibleAssets.list', {
+				workId,
+			}).promise
+			setBibleAssets(data)
+		} catch {
+			// Best-effort for @ focus picker and asset thumbnails
+		}
+	}, [workId])
+
+	useEffect(() => {
+		void refreshOverview()
+		void refreshBibleAssets()
+	}, [refreshOverview, refreshBibleAssets])
+
+	useEffect(() => {
+		void refreshSessions()
+	}, [refreshSessions])
+
+	// Determine resolved active sessionId for current role
+	const resolvedSessionId = useMemo(() => {
+		if (
+			requestedSessionId &&
+			sessions.some((s) => s.sessionId === requestedSessionId)
+		) {
+			return requestedSessionId
+		}
+		if (requestedAnchor) {
+			const colonIdx = requestedAnchor.indexOf(':')
+			const anchorId =
+				colonIdx > 0 ? requestedAnchor.slice(colonIdx + 1) : requestedAnchor
+			const matched = sessions.find((s) => s.anchorId === anchorId)
+			if (matched) return matched.sessionId
+		}
+		const roleSummary = overview?.roles.find((r) => r.role === activeRole)
+		if (
+			roleSummary?.activeSessionId &&
+			sessions.some((s) => s.sessionId === roleSummary.activeSessionId)
+		) {
+			return roleSummary.activeSessionId
+		}
+		return sessions[0]?.sessionId ?? null
+	}, [requestedSessionId, requestedAnchor, sessions, overview, activeRole])
+
+	const loadSessionDetail = useCallback(
+		async (sessionId: string, options?: { clearStream?: boolean }) => {
+			const reqId = ++detailReqRef.current
+			if (!workId) {
+				setTimelineLoading(false)
+				return
+			}
+			setTimelineLoading(true)
+			try {
+				const detail = await window.novelive.call('session.get', {
+					workId,
+					sessionId,
+				}).promise
+				if (reqId !== detailReqRef.current) return
+				setActiveSession(detail.session)
+				setEntries(detail.entries)
+				setProposals(detail.proposals)
+				if (options?.clearStream) {
+					setStreamState(EMPTY_STREAM)
+				}
+			} catch (cause) {
+				if (reqId !== detailReqRef.current) return
+				setPageError(humanizeCrewActionError(cause))
+			} finally {
+				if (reqId === detailReqRef.current) {
+					setTimelineLoading(false)
+				}
+			}
+		},
+		[workId],
+	)
+
+	// Load & subscribe to active session
+	useEffect(() => {
+		if (!workId || !resolvedSessionId) {
+			detailReqRef.current += 1
+			setActiveSession(null)
+			setEntries([])
+			setProposals([])
+			setTimelineLoading(false)
+			setStreamState(EMPTY_STREAM)
+			return
+		}
+
+		setStreamState(EMPTY_STREAM)
+		void loadSessionDetail(resolvedSessionId)
+
+		const sub = window.novelive.call('session.subscribe', {
+			workId,
+			sessionId: resolvedSessionId,
+		})
+		void sub.promise.catch(() => {})
+
+		return () => {
+			sub.cancel()
+			void window.novelive
+				.call('session.unsubscribe', {
+					workId,
+					sessionId: resolvedSessionId,
+				})
+				.promise.catch(() => {})
+		}
+	}, [workId, resolvedSessionId, loadSessionDetail])
+
+	// Subscribe to real-time IPC events
+	useEffect(() => {
+		if (!workId) return
+		return window.novelive.on('event', (envelope) => {
+			const evt = envelope.event
+			if (evt.type === 'crew.summary') {
+				if (evt.payload.workId !== workId) return
+				setOverview((prev) =>
+					prev
+						? {
+								...prev,
+								roles: evt.payload.roles,
+								updatedAt: evt.payload.updatedAt,
+							}
+						: prev,
+				)
+				return
+			}
+
+			if (evt.type === 'session.delta') {
+				if (evt.payload.workId !== workId) return
+				if (evt.payload.sessionId !== resolvedSessionId) return
+
+				const { textDelta, thinkingDelta, cards, status, done } = evt.payload
+				if (textDelta || thinkingDelta || (cards && cards.length > 0)) {
+					setStreamState((prev) => ({
+						text: textDelta ? `${prev.text}${textDelta}` : prev.text,
+						thinking: thinkingDelta
+							? `${prev.thinking}${thinkingDelta}`
+							: prev.thinking,
+						cards: cards?.length ? [...prev.cards, ...cards] : prev.cards,
+					}))
+				}
+				if (status) {
+					setActiveSession((prev) => (prev ? { ...prev, status } : prev))
+				}
+				if (done) {
+					void loadSessionDetail(evt.payload.sessionId, { clearStream: true })
+					void refreshSessions()
+					void refreshOverview()
+				}
+				return
+			}
+
+			if (evt.type === 'asset.changed') {
+				if (evt.payload.workId !== workId) return
+				void refreshBibleAssets()
+				return
+			}
+
+			if (evt.type === 'crew.alert') {
+				if (evt.payload.workId !== workId) return
+				void refreshOverview()
+				void refreshSessions()
+			}
+		})
+	}, [
+		workId,
+		resolvedSessionId,
+		loadSessionDetail,
+		refreshSessions,
+		refreshOverview,
+		refreshBibleAssets,
+	])
+
+	const libraryWork = useMemo(
+		() => outlet?.library?.works.find((w) => w.workId === workId),
+		[outlet?.library?.works, workId],
+	)
+
+	const volumeLabel = useMemo(
+		() =>
+			resolveVolumeLabelForWork(
+				libraryWork?.project?.volumeIndex,
+				libraryWork?.project?.volumeTitle,
+			),
+		[libraryWork?.project?.volumeIndex, libraryWork?.project?.volumeTitle],
+	)
+
+	const focusCandidates = useMemo(
+		() => buildFocusCandidates(overview, bibleAssets),
+		[overview, bibleAssets],
+	)
+
+	const publishedChapters = useMemo(
+		() => overview?.chapters.filter((c) => c.published).length ?? 0,
+		[overview?.chapters],
+	)
+
+	const totalChapters = overview?.chapters.length ?? 0
+
+	const pendingConfirmCount = useMemo(() => {
+		const rolePending =
+			overview?.roles.reduce((sum, r) => sum + r.pendingConfirmCount, 0) ?? 0
+		return Math.max(rolePending, overview?.pendingProposals.length ?? 0)
+	}, [overview?.roles, overview?.pendingProposals.length])
+
+	const activeRunningCount = useMemo(
+		() =>
+			overview?.roles.reduce((sum, r) => sum + r.activeCount, 0) ??
+			overview?.activeSessionsCount ??
+			0,
+		[overview?.roles, overview?.activeSessionsCount],
+	)
+
+	const handleSelectSession = useCallback(
+		(sessionId: string) => {
+			updateSearch((next) => {
+				next.set('session', sessionId)
+				next.delete('anchor')
+			})
+		},
+		[updateSearch],
+	)
+
+	const handleBackToProducer = useCallback(() => {
+		updateSearch((next) => {
+			next.set('role', 'producer')
+			next.delete('session')
+			next.delete('anchor')
+		})
+	}, [updateSearch])
+
+	const handleJumpToSession = useCallback(
+		async (jump: {
+			role: CrewRoleDto
+			sessionId?: string
+			anchorKind: AnchorKindDto
+			anchorId: string
+			title: string
+		}) => {
+			if (!workId) return
+			let targetSessionId = jump.sessionId
+			if (!targetSessionId) {
+				try {
+					const opened = await window.novelive.call('session.open', {
+						workId,
+						role: jump.role,
+						anchorKind: jump.anchorKind,
+						anchorId: jump.anchorId,
+						title: jump.title,
+						origin: 'user',
+					}).promise
+					targetSessionId = opened.session.sessionId
+				} catch (cause) {
+					toast(humanizeCrewActionError(cause), CircleAlert)
+					return
+				}
+			}
+			updateSearch((next) => {
+				next.set('role', jump.role)
+				if (targetSessionId) next.set('session', targetSessionId)
+				next.delete('anchor')
+			})
+		},
+		[workId, toast, updateSearch],
+	)
+
+	const handleCreateTopic = useCallback(
+		async (scopeTag: string, scopeLabel: string, title: string) => {
+			if (!workId) return
+			try {
+				const opened = await window.novelive.call('session.open', {
+					workId,
+					role: activeRole,
+					anchorKind: 'rule_topic',
+					anchorId: `${scopeTag}:${Date.now()}`,
+					title: `[${scopeLabel}] ${title}`,
+					origin: 'user',
+				}).promise
+				await refreshSessions()
+				updateSearch((next) => {
+					next.set('session', opened.session.sessionId)
+					next.delete('anchor')
+				})
+				toast(t('已发起专项讨论'), CheckCircle2)
+			} catch (cause) {
+				toast(humanizeCrewActionError(cause), CircleAlert)
+			}
+		},
+		[workId, activeRole, refreshSessions, updateSearch, toast],
+	)
+
+	const handleSend = useCallback(
+		async (payload: {
+			text: string
+			focus: MessageFocusDto | null
+			attachmentPaths: string[]
+			mode: 'auto' | 'steer' | 'follow_up'
+			abortFirst?: boolean
+		}) => {
+			if (!workId) return
+			let targetSessionId = resolvedSessionId
+			if (!targetSessionId) {
+				const defaultAnchor = getDefaultAnchorForRole(
+					activeRole,
+					workId,
+					overview,
+				)
+				const opened = await window.novelive.call('session.open', {
+					workId,
+					role: activeRole,
+					anchorKind: defaultAnchor.anchorKind,
+					anchorId: defaultAnchor.anchorId,
+					title: defaultAnchor.title,
+					origin: 'user',
+				}).promise
+				const createdSessionId = opened.session.sessionId
+				targetSessionId = createdSessionId
+				setSessionsState((prev) =>
+					prev.workId === workId && prev.role === activeRole
+						? {
+								workId,
+								role: activeRole,
+								items: prev.items.some(
+									(s) => s.sessionId === opened.session.sessionId,
+								)
+									? prev.items
+									: [opened.session, ...prev.items],
+							}
+						: {
+								workId,
+								role: activeRole,
+								items: [opened.session],
+							},
+				)
+				updateSearch((next) => {
+					next.set('session', createdSessionId)
+				}, true)
+			}
+
+			if (payload.abortFirst) {
+				await window.novelive.call('session.abort', {
+					workId,
+					sessionId: targetSessionId,
+				}).promise
+			}
+
+			const sent = await window.novelive.call('session.send', {
+				workId,
+				sessionId: targetSessionId,
+				text: payload.text,
+				focus: payload.focus,
+				attachmentPaths:
+					payload.attachmentPaths.length > 0
+						? payload.attachmentPaths
+						: undefined,
+				mode: payload.mode,
+			}).promise
+
+			setEntries((prev) =>
+				prev.some((e) => e.entryId === sent.entry.entryId)
+					? prev
+					: [...prev, sent.entry],
+			)
+			void refreshSessions()
+		},
+		[
+			workId,
+			resolvedSessionId,
+			activeRole,
+			overview,
+			updateSearch,
+			refreshSessions,
+		],
+	)
+
+	const handleStartWork = useCallback(async () => {
+		if (!workId) return
+		setControlBusy(true)
+		try {
+			await window.novelive.call('crew.start', { workId, autoStart: true })
+				.promise
+			toast(t('已开始制作'), PlayCircle)
+			await refreshOverview()
+			await refreshSessions()
+		} catch (cause) {
+			toast(humanizeCrewActionError(cause), CircleAlert)
+		} finally {
+			setControlBusy(false)
+		}
+	}, [workId, toast, refreshOverview, refreshSessions])
+
+	const handleStopWork = useCallback(async () => {
+		if (!workId) return
+		setControlBusy(true)
+		try {
+			await window.novelive.call('crew.stop', { workId }).promise
+			toast(t('已停止制作'), PauseCircle)
+			await refreshOverview()
+			await refreshSessions()
+		} catch (cause) {
+			toast(humanizeCrewActionError(cause), CircleAlert)
+		} finally {
+			setControlBusy(false)
+		}
+	}, [workId, toast, refreshOverview, refreshSessions])
+
+	const handleResumeWork = useCallback(async () => {
+		if (!workId) return
+		setControlBusy(true)
+		try {
+			await window.novelive.call('crew.resume', { workId }).promise
+			toast(t('已继续制作'), PlayCircle)
+			await refreshOverview()
+			await refreshSessions()
+		} catch (cause) {
+			toast(humanizeCrewActionError(cause), CircleAlert)
+		} finally {
+			setControlBusy(false)
+		}
+	}, [workId, toast, refreshOverview, refreshSessions])
+
+	const handleResolveProposal = useCallback(
+		async (proposalId: string, decision: 'approve' | 'reject') => {
+			if (!workId) return
+			try {
+				await window.novelive.call('session.proposal.resolve', {
+					workId,
+					proposalId,
+					decision,
+				}).promise
+				toast(
+					decision === 'approve' ? t('已确认执行') : t('已拒绝该提案'),
+					CheckCircle2,
+				)
+				if (resolvedSessionId) await loadSessionDetail(resolvedSessionId)
+				await refreshOverview()
+			} catch (cause) {
+				toast(humanizeCrewActionError(cause), CircleAlert)
+			}
+		},
+		[workId, resolvedSessionId, loadSessionDetail, refreshOverview, toast],
+	)
+
+	const handleUndoProposal = useCallback(
+		async (proposalId: string) => {
+			if (!workId) return
+			try {
+				const res = await window.novelive.call('session.proposal.undo', {
+					workId,
+					proposalId,
+				}).promise
+				toast(res.summary || t('已撤销操作'), CheckCircle2)
+				if (resolvedSessionId) await loadSessionDetail(resolvedSessionId)
+				await refreshOverview()
+			} catch (cause) {
+				toast(humanizeCrewActionError(cause), CircleAlert)
+			}
+		},
+		[workId, resolvedSessionId, loadSessionDetail, refreshOverview, toast],
+	)
+
+	const handleRetrySession = useCallback(async () => {
+		if (!workId || !resolvedSessionId) return
+		try {
+			await window.novelive.call('session.retry', {
+				workId,
+				sessionId: resolvedSessionId,
+			}).promise
+			toast(t('已恢复并重试当前会话'), PlayCircle)
+			await loadSessionDetail(resolvedSessionId)
+			await refreshSessions()
+			await refreshOverview()
+		} catch (cause) {
+			toast(humanizeCrewActionError(cause), CircleAlert)
+		}
+	}, [
+		workId,
+		resolvedSessionId,
+		loadSessionDetail,
+		refreshSessions,
+		refreshOverview,
+		toast,
+	])
+
+	const handleNavigateFromCard = useCallback(
+		(payload?: Record<string, string>) => {
+			if (!payload) return
+			const targetRole = isCrewRole(payload.role ?? null)
+				? (payload.role as CrewRoleDto)
+				: activeRole
+			updateSearch((next) => {
+				next.set('role', targetRole)
+				if (payload.sessionId) next.set('session', payload.sessionId)
+				else next.delete('session')
+				if (payload.anchorId) next.set('anchor', payload.anchorId)
+				else next.delete('anchor')
+			})
+		},
+		[activeRole, updateSearch],
+	)
+
+	const handleDesensitizeConfirm = useCallback(
+		async (payload?: Record<string, string>) => {
+			if (payload?.proposalId) {
+				await handleResolveProposal(payload.proposalId, 'approve')
+				return
+			}
+			await handleSend({
+				text: t('同意采用降敏后的描述方案，请继续处理。'),
+				focus,
+				attachmentPaths: [],
+				mode: 'auto',
+			})
+		},
+		[handleResolveProposal, handleSend, focus],
+	)
+
+	const handleOpenWorkSettings = useCallback(() => {
+		if (outlet?.openWorkSettings) {
+			outlet.openWorkSettings(workId)
+		} else {
+			setFallbackSettingsOpen(true)
+		}
+	}, [outlet, workId])
+
+	const sessionTitle = activeSession
+		? formatAnchorLabel(activeSession, overview?.chapters, bibleAssets)
+		: getDefaultAnchorForRole(activeRole, workId, overview).title
+
+	return (
+		<div className={styles.page}>
+			<CrewTopBar
+				role={activeRole}
+				sessionTitle={sessionTitle}
+				railOpen={railOpen}
+				onToggleRail={() => setRailOpen((v) => !v)}
+				pendingConfirmCount={pendingConfirmCount}
+				activeRunningCount={activeRunningCount}
+				totalSessionsCount={sessions.length}
+				onBackToProducer={handleBackToProducer}
+				workStatus={overview?.status ?? 'idle'}
+				publishedChapters={publishedChapters}
+				totalChapters={totalChapters}
+				activeSessionsCount={overview?.activeSessionsCount ?? 0}
+				memberDrawerOpen={memberDrawerOpen}
+				onToggleMemberDrawer={() => setMemberDrawerOpen((v) => !v)}
+				onOpenWorkSettings={handleOpenWorkSettings}
+				onStartWork={() => void handleStartWork()}
+				onStopWork={() => void handleStopWork()}
+				onResumeWork={() => void handleResumeWork()}
+				controlBusy={controlBusy}
+			/>
+
+			{pageError && (
+				<div className={styles.errorBannerWrap}>
+					<ErrorNotice
+						message={pageError}
+						onDismiss={() => setPageError('')}
+						onRetry={() => {
+							void refreshOverview()
+							void refreshSessions()
+						}}
+					/>
+				</div>
+			)}
+
+			<div className={styles.workspace}>
+				<SessionRail
+					open={railOpen}
+					role={activeRole}
+					sessions={sessions}
+					activeSessionId={resolvedSessionId}
+					chapters={overview?.chapters}
+					bibleAssets={bibleAssets}
+					volumeLabel={volumeLabel}
+					loading={sessionsLoading}
+					onSelectSession={handleSelectSession}
+					onCreateTopic={handleCreateTopic}
+					onClose={() => setRailOpen(false)}
+				/>
+
+				<div className={styles.center}>
+					<SessionChainBar
+						workId={workId}
+						role={activeRole}
+						session={activeSession}
+						chapters={overview?.chapters}
+						bibleAssets={bibleAssets}
+						onJumpToSession={(jump) => void handleJumpToSession(jump)}
+					/>
+
+					<SessionTimeline
+						workId={workId}
+						role={activeRole}
+						session={activeSession}
+						entries={entries}
+						proposals={proposals}
+						bibleAssets={bibleAssets}
+						streamState={streamState}
+						loading={timelineLoading}
+						onResolveProposal={handleResolveProposal}
+						onUndoProposal={handleUndoProposal}
+						onRetrySession={handleRetrySession}
+						onOpenMemberDrawer={() => setMemberDrawerOpen(true)}
+						onOpenSettings={() => navigate('/settings/models')}
+						onNavigateSession={handleNavigateFromCard}
+						onDesensitizeConfirm={handleDesensitizeConfirm}
+					/>
+
+					<CrewComposer
+						workId={workId}
+						role={activeRole}
+						sessionId={resolvedSessionId}
+						sessionStatus={activeSession?.status ?? null}
+						focus={focus}
+						onFocusChange={setFocus}
+						focusCandidates={focusCandidates}
+						onSend={handleSend}
+					/>
+				</div>
+
+				<MemberDrawer
+					open={memberDrawerOpen}
+					workId={workId}
+					role={activeRole}
+					chapters={overview?.chapters}
+					onClose={() => setMemberDrawerOpen(false)}
+					onUpdated={() => void refreshOverview()}
+				/>
+			</div>
+
+			{!outlet?.openWorkSettings && (
+				<WorkSettingsDrawer
+					open={fallbackSettingsOpen}
+					workId={workId}
+					workTitle={overview?.title ?? libraryWork?.title}
+					projectRoot={libraryWork?.project?.directory}
+					volumeId={overview?.volumeId ?? libraryWork?.project?.volumeId}
+					volumeTitle={libraryWork?.project?.volumeTitle}
+					seriesTitle={libraryWork?.project?.seriesTitle}
+					onClose={() => setFallbackSettingsOpen(false)}
+					onSaved={() => void refreshOverview()}
+				/>
+			)}
+		</div>
+	)
+}

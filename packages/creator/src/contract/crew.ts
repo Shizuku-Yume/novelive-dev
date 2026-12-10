@@ -27,7 +27,7 @@ import {
 	timelineEntrySchema,
 	workId,
 } from '@novelive/format/model'
-import { roleModelBindingSchema } from '../config'
+import { roleModelBindingSchema } from './config-schema'
 
 const writerReplacementDtoSchema = obj({
 	name: opt(str()),

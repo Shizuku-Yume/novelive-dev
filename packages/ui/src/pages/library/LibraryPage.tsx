@@ -1,12 +1,16 @@
 import {
 	type CommandOutput,
+	type CrewQueueSnapshotDto,
 	commandError,
+	crewAlertEvent,
+	crewSummaryEvent,
 	installedProgressKey,
 	productionQueueEvent,
 } from '@novelive/creator/contract'
 import {
 	BookMarked,
 	BookOpen,
+	BookOpenText,
 	Check,
 	CheckSquare,
 	CircleAlert,
@@ -23,6 +27,7 @@ import {
 	Play,
 	PlayCircle,
 	Plus,
+	SlidersHorizontal,
 	Trash2,
 	Upload,
 } from 'lucide-react'
@@ -48,6 +53,7 @@ import { Dropdown } from '../../components/Dropdown'
 import { Checkbox, ConfirmDialog } from '../../components/Extended'
 import { TextInput } from '../../components/Form'
 import { EmptyState, Page, PageAction } from '../../components/Page'
+import { StatusTag, type StatusTagTone } from '../../components/StatusTag'
 import { Tabs, tabPanel } from '../../components/Tabs'
 import { useToast } from '../../components/Toast'
 import { WorkCover } from '../../components/WorkCover'
@@ -55,7 +61,7 @@ import { formatVolumeLabel } from '../../format/chapter'
 import { humanizeError } from '../../format/errors'
 import { formatPath, useHomeDir } from '../../format/path'
 import { scoped } from '../../i18n'
-import { productionRoutes, workRoute } from '../../routes/production'
+import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
 import type { ShellOutletContext } from '../../shell/AppShell'
 import type {
 	LibraryStore,
@@ -219,13 +225,28 @@ interface ReadingProgress {
 	total: number
 }
 
+type CrewWorkState = CrewQueueSnapshotDto['entries'][number]['state']
+
+function resolveCrewWorkState(
+	crewQueue: CrewQueueSnapshotDto | undefined,
+	workId: string,
+): CrewWorkState | null {
+	if (!crewQueue) return null
+	if (crewQueue.activeWorkId === workId) return 'running'
+	return (
+		crewQueue.entries.find((entry) => entry.workId === workId)?.state ?? null
+	)
+}
+
 function statusLine({
 	state,
+	crewState,
 	published,
 	chapters,
 	imported,
 }: {
 	state: QueueState | null
+	crewState?: CrewWorkState | null
 	published: number
 	chapters: number
 	imported?: boolean
@@ -243,6 +264,132 @@ function statusLine({
 					icon: PackageOpen,
 					tone: 'quiet' as const,
 				}
+	if (crewState === 'running') {
+		if (state?.kind === 'preparing' && !state.stopped) {
+			return {
+				text: state.activeStage
+					? t('准备中 · {{detail}}', {
+							detail: formatActivePreparationStage(state.activeStage),
+						})
+					: t('准备中'),
+				icon: Clapperboard,
+				tone: 'quiet' as const,
+			}
+		}
+		return chapters > 0
+			? {
+					text: t('已发布 {{published}} / {{chapters}} 章', counts),
+					icon: Clapperboard,
+					tone: 'quiet' as const,
+				}
+			: {
+					text: t('制作中'),
+					icon: Clapperboard,
+					tone: 'quiet' as const,
+				}
+	}
+	if (crewState === 'queued') {
+		if (state?.kind === 'preparing' && !state.stopped) {
+			return {
+				text: state.activeStage
+					? t('准备中 · {{detail}}', {
+							detail: formatActivePreparationStage(state.activeStage),
+						})
+					: t('准备中'),
+				icon: Clapperboard,
+				tone: 'quiet' as const,
+			}
+		}
+		return chapters > 0
+			? {
+					text: t('已发布 {{published}} / {{chapters}} 章', counts),
+					icon: Clapperboard,
+					tone: 'quiet' as const,
+				}
+			: {
+					text: t('排队中'),
+					icon: Clapperboard,
+					tone: 'quiet' as const,
+				}
+	}
+	if (crewState === 'waiting_confirm') {
+		if (state?.kind === 'visual-pending')
+			return {
+				text: t('视觉设定等你定稿'),
+				icon: Palette,
+				tone: 'attention' as const,
+			}
+		if (state?.kind === 'confirm-first')
+			return {
+				text: t('第一章等你过目'),
+				icon: Play,
+				tone: 'attention' as const,
+			}
+		return chapters > 0
+			? {
+					text: t('已发布 {{published}} / {{chapters}} 章 · 待确认', counts),
+					icon: CircleAlert,
+					tone: 'attention' as const,
+				}
+			: {
+					text: t('待确认'),
+					icon: CircleAlert,
+					tone: 'attention' as const,
+				}
+	}
+	if (crewState === 'needs_attention') {
+		return chapters > 0
+			? {
+					text: t('已发布 {{published}} / {{chapters}} 章 · 需要处理', counts),
+					icon: CircleAlert,
+					tone: 'attention' as const,
+				}
+			: {
+					text: t('需要处理'),
+					icon: CircleAlert,
+					tone: 'attention' as const,
+				}
+	}
+	if (crewState === 'paused') {
+		if (state?.kind === 'preparing' && state.stopped) {
+			return {
+				text: t('已停止 · 准备未完成'),
+				icon: CircleAlert,
+				tone: 'attention' as const,
+			}
+		}
+		if (state?.kind === 'stopped' && state.crashed) {
+			return {
+				text: t('异常退出，点继续制作恢复'),
+				icon: CircleAlert,
+				tone: 'attention' as const,
+			}
+		}
+		return chapters > 0 && published > 0
+			? {
+					text: t('已发布 {{published}} / {{chapters}} 章 · 已停止', counts),
+					icon: CircleAlert,
+					tone: 'attention' as const,
+				}
+			: {
+					text: t('已停止'),
+					icon: CircleAlert,
+					tone: 'attention' as const,
+				}
+	}
+	if (crewState === 'done') {
+		return chapters > 0
+			? {
+					text: t('全部 {{chapters}} 章已发布', { chapters }),
+					icon: CircleCheck,
+					tone: 'done' as const,
+				}
+			: {
+					text: t('已完成'),
+					icon: CircleCheck,
+					tone: 'done' as const,
+				}
+	}
 	if (state?.kind === 'visual-pending')
 		return {
 			text: t('视觉设定等你定稿'),
@@ -306,6 +453,75 @@ function statusLine({
 	}
 }
 
+function resolveWorkCardStatus({
+	work,
+	state,
+	queue,
+	crewState,
+}: {
+	work: LibraryWork
+	state: QueueState | null
+	queue: Queue | undefined
+	crewState: CrewWorkState | null
+}): { label: string; tone: StatusTagTone } {
+	if (crewState === 'running') {
+		return { label: t('制作中'), tone: 'active' }
+	}
+	if (crewState === 'waiting_confirm') {
+		return { label: t('待确认'), tone: 'warning' }
+	}
+	if (crewState === 'queued') {
+		return { label: t('排队中'), tone: 'neutral' }
+	}
+	if (crewState === 'needs_attention') {
+		return { label: t('需要处理'), tone: 'error' }
+	}
+	if (crewState === 'paused') {
+		return { label: t('已暂停'), tone: 'neutral' }
+	}
+	if (crewState === 'done') {
+		return { label: t('已完成'), tone: 'success' }
+	}
+
+	if (queue?.active?.link.workId === work.workId) {
+		return { label: t('制作中'), tone: 'active' }
+	}
+	if (queue?.queued.some((item) => item.link.workId === work.workId)) {
+		return { label: t('排队中'), tone: 'neutral' }
+	}
+	if (
+		state?.kind === 'visual-pending' ||
+		state?.kind === 'confirm-first' ||
+		work.reviewPending
+	) {
+		return { label: t('待确认'), tone: 'warning' }
+	}
+	if (
+		state?.kind === 'attention' ||
+		(state?.kind === 'stopped' && state.crashed)
+	) {
+		return { label: t('需要处理'), tone: 'error' }
+	}
+	if (state?.kind === 'preparing') {
+		return state.stopped
+			? { label: t('已暂停'), tone: 'neutral' }
+			: { label: t('制作中'), tone: 'active' }
+	}
+	if (state?.kind === 'stopped') {
+		return { label: t('已暂停'), tone: 'neutral' }
+	}
+	if (state?.kind === 'producing') {
+		return { label: t('制作中'), tone: 'active' }
+	}
+	if (
+		state?.kind === 'done' ||
+		(work.chapters > 0 && work.published === work.chapters)
+	) {
+		return { label: t('已完成'), tone: 'success' }
+	}
+	return { label: t('已暂停'), tone: 'neutral' }
+}
+
 type WorkCardProps = {
 	id: string
 	title: string
@@ -315,6 +531,9 @@ type WorkCardProps = {
 	published: number
 	chapters: number
 	state?: QueueState | null
+	crewState?: CrewWorkState | null
+	statusLabel?: string
+	statusTone?: StatusTagTone
 	reading?: ReadingProgress
 	mainVisual?: LibraryWork['mainVisual']
 	badge?: ReactNode
@@ -343,6 +562,9 @@ function shallowWorkCardProps(
 		a.published === b.published &&
 		a.chapters === b.chapters &&
 		a.state === b.state &&
+		a.crewState === b.crewState &&
+		a.statusLabel === b.statusLabel &&
+		a.statusTone === b.statusTone &&
 		a.reading === b.reading &&
 		a.mainVisual?.src === b.mainVisual?.src &&
 		a.mainVisual?.version === b.mainVisual?.version &&
@@ -368,6 +590,9 @@ const WorkCard = memo(function WorkCard({
 	published,
 	chapters,
 	state,
+	crewState,
+	statusLabel,
+	statusTone,
 	reading,
 	mainVisual,
 	badge,
@@ -379,12 +604,17 @@ const WorkCard = memo(function WorkCard({
 }: WorkCardProps) {
 	const line = statusLine({
 		state: state ?? null,
+		crewState,
 		published,
 		chapters,
 		imported,
 	})
 	const Icon = line.icon
-	const producing = state?.kind === 'producing' || state?.kind === 'preparing'
+	const producing =
+		state?.kind === 'producing' ||
+		state?.kind === 'preparing' ||
+		crewState === 'running' ||
+		crewState === 'queued'
 	const showProduction =
 		!imported &&
 		chapters > 0 &&
@@ -420,18 +650,30 @@ const WorkCard = memo(function WorkCard({
 				</span>
 				<div className={styles.cardFoot}>
 					<div className={styles.statusRow}>
-						<span
-							className={`${styles.status} ${
-								line.tone === 'attention'
-									? styles.statusAttention
-									: line.tone === 'done'
-										? styles.statusDone
-										: styles.statusQuiet
-							}`}
-							id={`work-progress-${id}`}
-						>
-							<Icon aria-hidden="true" size={14} strokeWidth={1.8} />
-							{line.text}
+						<span className={styles.statusGroup}>
+							{statusLabel && statusTone ? (
+								<StatusTag
+									size="sm"
+									tone={statusTone}
+									busy={statusTone === 'active'}
+									testId={`library-work-status-${id}`}
+								>
+									{statusLabel}
+								</StatusTag>
+							) : null}
+							<span
+								className={`${styles.status} ${
+									line.tone === 'attention'
+										? styles.statusAttention
+										: line.tone === 'done'
+											? styles.statusDone
+											: styles.statusQuiet
+								}`}
+								id={`work-progress-${id}`}
+							>
+								<Icon aria-hidden="true" size={14} strokeWidth={1.8} />
+								{line.text}
+							</span>
 						</span>
 						{badge ? <span className={styles.cardBadge}>{badge}</span> : null}
 					</div>
@@ -531,21 +773,29 @@ const WorkCard = memo(function WorkCard({
 const ProjectWorkCard = memo(function ProjectWorkCard({
 	work,
 	state,
+	crewState,
+	statusLabel,
+	statusTone,
 	reading,
 	selectable,
 	selected,
 	onToggleSelect,
 	onRequestRemoval,
 	onRelocate,
+	onOpenSettings,
 }: {
 	work: LibraryWork
 	state: QueueState | null
+	crewState: CrewWorkState | null
+	statusLabel: string
+	statusTone: StatusTagTone
 	reading?: ReadingProgress
 	selectable?: boolean
 	selected?: boolean
 	onToggleSelect?(workId: string): void
 	onRequestRemoval(target: RemoveTarget): void
 	onRelocate(entry: UnreadableEntry): void
+	onOpenSettings(workId: string): void
 }) {
 	const navigate = useNavigate()
 	const { workId, title, published, chapters, mainVisual, project } = work
@@ -568,27 +818,40 @@ const ProjectWorkCard = memo(function ProjectWorkCard({
 			title={title}
 			volume={volume}
 			to={
-				state?.kind === 'visual-pending'
-					? workRoute('visual', workId)
-					: workRoute('work', workId)
+				published > 0
+					? workRoute('play', workId)
+					: crewRoute(workId, { role: 'producer' })
 			}
 			published={published}
 			chapters={chapters}
 			state={state}
+			crewState={crewState}
+			statusLabel={statusLabel}
+			statusTone={statusTone}
 			reading={reading}
 			mainVisual={mainVisual}
 			badge={
-				<>
-					{work.reviewPending && <Chip active>{t('导入尚未核对')}</Chip>}
-					{state?.kind === 'confirm-first' ? (
-						<Chip active>{t('确认点 2')}</Chip>
-					) : undefined}
-				</>
+				work.reviewPending ? <Chip active>{t('导入尚未核对')}</Chip> : undefined
 			}
 			actions={
 				<CardMenu
 					label={t('更多操作')}
 					items={[
+						{
+							label: t('制作'),
+							icon: Clapperboard,
+							onSelect: () => navigate(crewRoute(workId, { role: 'producer' })),
+						},
+						{
+							label: t('设定集'),
+							icon: BookOpenText,
+							onSelect: () => navigate(workRoute('bible', workId)),
+						},
+						{
+							label: t('作品设置与导出'),
+							icon: SlidersHorizontal,
+							onSelect: () => onOpenSettings(workId),
+						},
 						...(work.reviewPending
 							? [
 									{
@@ -757,7 +1020,8 @@ function LibraryCardSkeletons() {
 }
 
 export function LibraryPage() {
-	const { library, refreshLibrary } = useOutletContext<ShellOutletContext>()
+	const { library, refreshLibrary, openWorkSettings } =
+		useOutletContext<ShellOutletContext>()
 	const [searchParams] = useSearchParams()
 	const [tab, setTab] = useState<Tab>(
 		searchParams.get('tab') === 'imported' ? 'imported' : 'projects',
@@ -773,6 +1037,7 @@ export function LibraryPage() {
 		Awaited<ReturnType<NonNullable<typeof installed>['list']>>
 	>([])
 	const [queue, setQueue] = useState<Queue>()
+	const [crewQueue, setCrewQueue] = useState<CrewQueueSnapshotDto>()
 	const [reading, setReading] = useState<Record<string, ReadingProgress>>({})
 	const importInspect = useRef<(() => void) | null>(null)
 	const [removal, setRemoval] = useState<RemoveTarget>()
@@ -829,6 +1094,23 @@ export function LibraryPage() {
 	useEffect(() => {
 		let active = true
 		let revisionNow = 0
+		let crewRevisionNow = 0
+		const loadCrewQueue = () => {
+			const currentCrew = ++crewRevisionNow
+			void window.novelive.call('crew.queue', {}).promise.then(
+				(next) => {
+					if (active && currentCrew === crewRevisionNow) setCrewQueue(next)
+				},
+				(error) => {
+					if (
+						commandError.check(error) &&
+						(error.code === 'cancelled' || error.code === 'creator_down')
+					)
+						return
+					// Keep legacy production.getQueue status when crew.queue is unavailable.
+				},
+			)
+		}
 		const load = () => {
 			const current = ++revisionNow
 			void window.novelive.call('production.getQueue', {}).promise.then(
@@ -847,20 +1129,31 @@ export function LibraryPage() {
 					throw error
 				},
 			)
+			loadCrewQueue()
 		}
 		const offEvent = window.novelive.on('event', (envelope) => {
 			if (
-				envelope.scope !== 'app' ||
-				!productionQueueEvent.check(envelope.event)
-			)
+				envelope.scope === 'app' &&
+				productionQueueEvent.check(envelope.event)
+			) {
+				revisionNow++
+				setQueue(envelope.event.payload)
+				loadCrewQueue()
 				return
-			revisionNow++
-			setQueue(envelope.event.payload)
+			}
+			if (
+				crewSummaryEvent.check(envelope.event) ||
+				crewAlertEvent.check(envelope.event)
+			) {
+				loadCrewQueue()
+			}
 		})
 		const offReady = window.novelive.on('creator.ready', load)
 		const offDown = window.novelive.on('creator.down', () => {
 			revisionNow++
+			crewRevisionNow++
 			setQueue(undefined)
+			setCrewQueue(undefined)
 		})
 		void window.novelive.host.appState().then((state) => {
 			if (active && revisionNow === 0 && state.creator === 'ready') load()
@@ -1563,20 +1856,36 @@ export function LibraryPage() {
 											</h2>
 										)}
 										<ul className={styles.grid}>
-											{group.works.map((work) => (
-												<li key={work.workId}>
-													<ProjectWorkCard
-														work={work}
-														state={queueStateMemoized(queue, work.workId)}
-														reading={reading[work.workId]}
-														selectable={selectMode}
-														selected={selectedWorkIds.has(work.workId)}
-														onToggleSelect={toggleSelectWork}
-														onRequestRemoval={requestRemoval}
-														onRelocate={relocateEntry}
-													/>
-												</li>
-											))}
+											{group.works.map((work) => {
+												const state = queueStateMemoized(queue, work.workId)
+												const crewState = resolveCrewWorkState(
+													crewQueue,
+													work.workId,
+												)
+												const workStatus = resolveWorkCardStatus({
+													work,
+													state,
+													queue,
+													crewState,
+												})
+												return (
+													<li key={work.workId}>
+														<ProjectWorkCard
+															work={work}
+															state={state}
+															crewState={crewState}
+															statusLabel={workStatus.label}
+															statusTone={workStatus.tone}
+															reading={reading[work.workId]}
+															selected={selectedWorkIds.has(work.workId)}
+															onToggleSelect={toggleSelectWork}
+															onRequestRemoval={requestRemoval}
+															onRelocate={relocateEntry}
+															onOpenSettings={openWorkSettings}
+														/>
+													</li>
+												)
+											})}
 										</ul>
 									</div>
 								))
