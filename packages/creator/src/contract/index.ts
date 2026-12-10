@@ -15,19 +15,35 @@ import {
 	union,
 } from '@earendil-works/pi-schema'
 import { workSettingsSchema } from '@novelive/format/model'
+import { agentTraceCommands } from './agent-trace'
+import { chatCommands } from './chat'
+import {
+	chatRoleResolutions,
+	formatInvalidConfigMessage,
+	InvalidConfigError,
+	type InvalidConfigProblem,
+	type PreflightProblem,
+	type PreflightProblemKind,
+	type PreflightResult,
+	type PreflightRole,
+	type PreflightSlot,
+	parseInvalidConfigMessage,
+	preflightProblemKinds,
+	preflightResultSchema,
+} from './config-preflight'
+import {
+	type ImportRegexError,
+	type ImportRegexResult,
+	parseImportedRegexRules,
+	validateReplacementRegex,
+} from './config-replacements'
 import {
 	type ConfigError,
 	type ConfigErrorReason,
 	type ConfigUpdate,
-	chatRoleResolutions,
 	configErrorReasons,
 	configErrorSchema,
 	configUpdateSchema,
-	formatInvalidConfigMessage,
-	type ImportRegexError,
-	type ImportRegexResult,
-	InvalidConfigError,
-	type InvalidConfigProblem,
 	type MaskedConfig,
 	type MaskedModelProvider,
 	type ModelAssignments,
@@ -35,34 +51,17 @@ import {
 	type ModelRef,
 	type ModelSlot,
 	maskedConfigSchema,
-	type PreflightProblem,
-	type PreflightProblemKind,
-	type PreflightResult,
-	type PreflightRole,
-	type PreflightSlot,
 	type ProductionRole,
 	type ProductionSettings,
 	type ProviderModel,
-	parseImportedRegexRules,
-	parseInvalidConfigMessage,
-	preflightProblemKinds,
-	preflightResultSchema,
 	type RoleModelBinding,
 	roleModelDefaults,
 	type TextSlot,
 	textCatalogSchema,
-	validateReplacementRegex,
 	type WriterReplacement,
 	type WriterSampling,
 	type WriterSettings,
-} from '../config'
-import {
-	type UnreadableProjectReason,
-	unreadableProjectReasons,
-	usageCommands,
-} from '../usage'
-import { agentTraceCommands } from './agent-trace'
-import { chatCommands } from './chat'
+} from './config-schema'
 import {
 	assetChangedEventSchema,
 	crewAlertEventSchema,
@@ -104,6 +103,11 @@ import {
 	styleLibraryCommands,
 	styleLibraryProgressEventSchema,
 } from './style-library'
+import {
+	type UnreadableProjectReason,
+	unreadableProjectReasons,
+	usageCommands,
+} from './usage'
 
 export * from './agent-trace'
 export * from './chat'

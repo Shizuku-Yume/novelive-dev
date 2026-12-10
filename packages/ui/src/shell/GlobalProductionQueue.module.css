@@ -1,8 +1,21 @@
+.slotRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	width: 100%;
+}
+
+.drawerBtn {
+	flex-shrink: 0;
+	border-radius: var(--radius-inset);
+}
+
 .status {
 	display: flex;
 	align-items: center;
 	gap: var(--space-px-10);
-	width: 100%;
+	flex: 1;
+	min-width: 0;
 	padding: var(--space-px-10) var(--space-3);
 	border-radius: var(--radius-inset);
 	color: var(--color-on-surface);

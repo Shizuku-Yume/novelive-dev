@@ -1,14 +1,18 @@
-import type {
-	CommandInput,
-	CommandOutput,
-	ConfigUpdate,
-	MaskedConfig,
+import {
+	type CommandInput,
+	type CommandOutput,
+	type ConfigUpdate,
+	commandError,
+	crewSummaryEvent,
+	type MaskedConfig,
+	type RoleSummaryDto,
 } from '@novelive/creator/contract'
 import {
 	BarChart3,
 	BookOpen,
 	BookOpenText,
 	Check,
+	ChevronRight,
 	ChevronsUpDown,
 	Clapperboard,
 	Contrast,
@@ -20,7 +24,7 @@ import {
 	PlayCircle,
 	Plus,
 	Settings,
-	Sparkles,
+	SlidersHorizontal,
 	Sun,
 } from 'lucide-react'
 import {
@@ -41,22 +45,32 @@ import {
 	useLocation,
 	useMatch,
 	useNavigate,
+	useSearchParams,
 } from 'react-router-dom'
-import { Button } from '../components/Button'
+import { Button, IconButton } from '../components/Button'
+import { Collapse } from '../components/Collapse'
 import { Dropdown } from '../components/Dropdown'
 import { Banner, Tooltip } from '../components/Extended'
 import { ErrorNotice } from '../components/Feedback'
 import { usePresence } from '../components/Motion'
+import {
+	CREW_ROLE_IDS,
+	CREW_ROLE_META,
+	type CrewRoleId,
+	RoleBadge,
+} from '../components/RoleBadge'
 import { ScrollArea } from '../components/ScrollArea'
 import { SlidingIndicator } from '../components/SlidingIndicator'
+import { StatusTag } from '../components/StatusTag'
 import { WorkCover } from '../components/WorkCover'
+import { WorkSettingsDrawer } from '../features/crew'
 import { formatVolumeLabel } from '../format/chapter'
 import type { HumanizedError } from '../format/errors'
 import { formatWorkTitle, workTitlesFromList } from '../format/work'
 import { msg, scoped } from '../i18n'
 import { findAssignedModel } from '../pages/settings/models/presets'
 import { AgentPanel } from '../panels/agent/AgentPanel'
-import { productionRoutes, workRoute } from '../routes/production'
+import { crewRoute, productionRoutes, workRoute } from '../routes/production'
 import styles from './AppShell.module.css'
 import { type ThemeMode, useAppearance } from './appearance'
 import markLight from './brand/novelive-mark.svg'
@@ -107,16 +121,86 @@ const themes: { value: ThemeMode; icon: LucideIcon; name: string }[] = [
 	{ value: 'system', icon: Contrast, name: msg('跟随系统') },
 ]
 const workNavigation: {
-	route: WorkNavRoute
+	route: Exclude<WorkNavRoute, 'crew'>
 	icon: LucideIcon
 	name: string
 }[] = [
-	{ route: 'work', icon: BookOpen, name: msg('概览') },
 	{ route: 'play', icon: PlayCircle, name: msg('游玩') },
-	{ route: 'production', icon: Clapperboard, name: msg('制作') },
 	{ route: 'editor', icon: NotebookPen, name: msg('编辑') },
 	{ route: 'bible', icon: BookOpenText, name: msg('设定集') },
 ]
+
+const DEFAULT_ROLE_SUMMARIES: Record<CrewRoleId, RoleSummaryDto> = {
+	producer: {
+		role: 'producer',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+	archivist: {
+		role: 'archivist',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+	writer: {
+		role: 'writer',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+	reviewer: {
+		role: 'reviewer',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+	director: {
+		role: 'director',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+	painter: {
+		role: 'painter',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+	art_supervisor: {
+		role: 'art_supervisor',
+		status: 'idle',
+		activeSessionId: null,
+		activeCount: 0,
+		pendingConfirmCount: 0,
+	},
+}
+
+function isCrewRoleId(value: string | null): value is CrewRoleId {
+	return value !== null && (CREW_ROLE_IDS as readonly string[]).includes(value)
+}
+
+function formatRoleStatus(summary: RoleSummaryDto): string {
+	if (summary.detail && summary.detail.trim().length > 0) return summary.detail
+	switch (summary.status) {
+		case 'running':
+			return t('进行中')
+		case 'waiting_confirm':
+			return t('待确认')
+		case 'error':
+			return t('需要处理')
+		case 'interrupted':
+			return t('已中断')
+		default:
+			return t('空闲')
+	}
+}
 
 const recentWorkKey = 'novelive.recentWork'
 
@@ -133,15 +217,6 @@ function readRecentWork() {
 /** 记忆最近打开的作品；写入抛错不在预期之内，不做防御。 */
 function writeRecentWork(ref: string) {
 	localStorage.setItem(recentWorkKey, ref)
-}
-
-/** 平台快捷键提示：macOS 用 ⌘，其余用 Ctrl（navigator.platform 在新浏览器上
-   可能为空，故同时看 userAgent）。 */
-function isMacPlatform(): boolean {
-	if (typeof navigator === 'undefined') return false
-	const platform = navigator.platform ?? ''
-	const ua = navigator.userAgent ?? ''
-	return /mac/i.test(platform) || /mac os x/i.test(ua)
 }
 
 function NavItem({
@@ -254,7 +329,6 @@ function WorkNavItems({
 					end
 					to={workRoute(route, workId)}
 					icon={icon}
-					activeWhen={route === 'production' ? '/work/:id/runs' : undefined}
 					disabledReason={workNavDisabledReason(
 						route,
 						work,
@@ -266,6 +340,215 @@ function WorkNavItems({
 					{t(name)}
 				</NavItem>
 			))}
+		</>
+	)
+}
+
+/**
+ * 侧边栏「制作」可展开区：独立订阅 crew.overview 与 crew.summary 事件，
+ * 避免 7 角色状态推送触发 AppShell 与 <Outlet> 页面子树重渲染。
+ */
+function SidebarCrewSection({
+	workId,
+	isOnCrewPage,
+	currentRoleParam,
+	activeCrewRole,
+	expanded,
+	onToggleExpand,
+	onSelectRole,
+}: {
+	workId: string
+	isOnCrewPage: boolean
+	currentRoleParam: CrewRoleId | undefined
+	activeCrewRole: CrewRoleId | undefined
+	expanded: boolean
+	onToggleExpand: () => void
+	onSelectRole: (role: CrewRoleId) => void
+}) {
+	const vtNavigate = useViewTransitionNavigate()
+	const { pathname, search } = useLocation()
+	const [roleMap, setRoleMap] = useState<
+		Partial<Record<CrewRoleId, RoleSummaryDto>>
+	>({})
+
+	useEffect(() => {
+		setRoleMap({})
+		let active = true
+		let revision = 0
+		const applyRoles = (roles: readonly RoleSummaryDto[]) => {
+			const next: Partial<Record<CrewRoleId, RoleSummaryDto>> = {}
+			for (const item of roles) {
+				next[item.role] = item
+			}
+			setRoleMap(next)
+		}
+		const loadOverview = () => {
+			const current = ++revision
+			void window.novelive.call('crew.overview', { workId }).promise.then(
+				(overview) => {
+					if (!active || current !== revision) return
+					applyRoles(overview.roles)
+				},
+				(error) => {
+					if (
+						commandError.check(error) &&
+						(error.code === 'creator_down' || error.code === 'cancelled')
+					)
+						return
+					// Sidebar falls back to idle role rows when overview is unavailable.
+				},
+			)
+		}
+		const offEvent = window.novelive.on('event', (envelope) => {
+			if (!crewSummaryEvent.check(envelope.event)) return
+			if (envelope.event.payload.workId !== workId) return
+			revision++
+			applyRoles(envelope.event.payload.roles)
+		})
+		const offReady = window.novelive.on('creator.ready', loadOverview)
+		const offDown = window.novelive.on('creator.down', () => {
+			revision++
+			setRoleMap({})
+		})
+		void window.novelive.host.appState().then((state) => {
+			if (active && revision === 0 && state.creator === 'ready') loadOverview()
+		})
+		return () => {
+			active = false
+			offEvent()
+			offReady()
+			offDown()
+		}
+	}, [workId])
+
+	const summaries = CREW_ROLE_IDS.map(
+		(role) => roleMap[role] ?? DEFAULT_ROLE_SUMMARIES[role],
+	)
+	const totalPending = summaries.reduce(
+		(sum, item) => sum + item.pendingConfirmCount,
+		0,
+	)
+	const anyWaiting =
+		totalPending > 0 ||
+		summaries.some((item) => item.status === 'waiting_confirm')
+	const anyError = summaries.some(
+		(item) => item.status === 'error' || item.status === 'interrupted',
+	)
+	const runningCount = summaries.filter(
+		(item) => item.status === 'running',
+	).length
+
+	const headerStatusTag = anyWaiting ? (
+		<StatusTag size="sm" tone="warning">
+			{t('待确认')}
+		</StatusTag>
+	) : anyError ? (
+		<StatusTag size="sm" tone="error">
+			{t('需要处理')}
+		</StatusTag>
+	) : runningCount > 0 ? (
+		<StatusTag size="sm" tone="active" busy>
+			{t('{{count}} 人在忙', { count: runningCount })}
+		</StatusTag>
+	) : null
+
+	const mainTarget = crewRoute(workId, {
+		role: activeCrewRole ?? 'producer',
+	})
+
+	return (
+		<>
+			<div
+				className={styles.crewRow}
+				data-testid="sidebar-crew-row"
+				data-active={isOnCrewPage ? 'true' : 'false'}
+			>
+				<button
+					type="button"
+					className={styles.crewLink}
+					data-testid="sidebar-crew-link"
+					onClick={() =>
+						vtNavigate(mainTarget, {
+							replace: `${pathname}${search}` === mainTarget,
+						})
+					}
+				>
+					<Clapperboard aria-hidden="true" size={18} strokeWidth={1.8} />
+					<span className={styles.crewLinkLabel}>{t('制作')}</span>
+					{headerStatusTag}
+				</button>
+				<button
+					type="button"
+					className={styles.crewToggle}
+					data-testid="sidebar-crew-toggle"
+					aria-expanded={expanded}
+					aria-label={expanded ? t('收起制作组') : t('展开制作组')}
+					onClick={onToggleExpand}
+				>
+					<ChevronRight
+						aria-hidden="true"
+						size={15}
+						strokeWidth={1.8}
+						className={styles.crewChevron}
+					/>
+				</button>
+			</div>
+			<Collapse open={expanded}>
+				<div className={styles.crewList}>
+					{summaries.map((summary) => {
+						const role = summary.role
+						const meta = CREW_ROLE_META[role]
+						const isSelected = isOnCrewPage && currentRoleParam === role
+						const isBusy = summary.status === 'running'
+						const isWaiting =
+							summary.status === 'waiting_confirm' ||
+							summary.pendingConfirmCount > 0
+						const isAlert =
+							summary.status === 'error' ||
+							summary.status === 'interrupted' ||
+							isWaiting
+						const target = crewRoute(workId, { role })
+						return (
+							<button
+								key={role}
+								type="button"
+								className={styles.crewRoleBtn}
+								data-testid={`sidebar-crew-role-${role}`}
+								data-selected={isSelected ? 'true' : 'false'}
+								aria-current={isSelected ? 'page' : undefined}
+								onClick={() => {
+									onSelectRole(role)
+									vtNavigate(target, {
+										replace: `${pathname}${search}` === target,
+									})
+								}}
+							>
+								<RoleBadge
+									role={role}
+									size="md"
+									active={isBusy || isSelected}
+									muted={!isBusy && !isSelected && !isAlert}
+								/>
+								<span className={styles.crewRoleText}>
+									<span className={styles.crewRoleName}>{meta.label}</span>
+									<span className={styles.crewRoleStatus}>
+										{formatRoleStatus(summary)}
+									</span>
+								</span>
+								{summary.pendingConfirmCount > 0 ? (
+									<StatusTag size="sm" tone="warning">
+										{summary.pendingConfirmCount}
+									</StatusTag>
+								) : summary.activeCount > 0 ? (
+									<StatusTag size="sm" tone="active">
+										{summary.activeCount}
+									</StatusTag>
+								) : null}
+							</button>
+						)
+					})}
+				</div>
+			</Collapse>
 		</>
 	)
 }
@@ -285,6 +568,8 @@ export interface ShellOutletContext extends SettingsHost {
 	library: LibraryStore
 	/** 兼容别名：改动书库后让共享 store 立即重读。 */
 	refreshLibrary(): void
+	/** 打开「作品设置与导出」抽屉（默认当前作品，也可指定作品 ID）。 */
+	openWorkSettings(targetWorkId?: string): void
 }
 export function AppShell() {
 	const [config, setConfig] = useState<SettingsHost['config']>()
@@ -303,8 +588,9 @@ export function AppShell() {
 	useUnhandledRejectionNotice(notifyUnhandled)
 	useShellNavigation()
 	const { pathname } = useLocation()
+	const [searchParams] = useSearchParams()
 	const routeWorkId = useMatch('/work/:id/*')?.params.id
-	// 壳内编程式导航统一过 View Transitions 包裹：支持且未要求减弱动效时
+	const isOnCrewPage = Boolean(useMatch('/work/:id/crew'))
 	// 包进视图过渡，否则直接同步导航；快速连续导航由浏览器跳过旧过渡。
 	const navigate = useViewTransitionNavigate()
 	const library = useLibraryStore()
@@ -395,6 +681,41 @@ export function AppShell() {
 	const isImportedPackage =
 		Boolean(recentPackage) || Boolean(routePackage && !work)
 	const isProject = Boolean(workId && showWork && !isImportedPackage)
+	const [crewExpandedPref, setCrewExpandedPref] = useState<boolean | null>(null)
+	const crewExpanded = crewExpandedPref ?? isOnCrewPage
+	const [activeRoleByWork, setActiveRoleByWork] = useState<
+		Partial<Record<string, CrewRoleId>>
+	>({})
+	const rawRoleParam = searchParams.get('role')
+	const currentRoleParam: CrewRoleId | undefined = isOnCrewPage
+		? isCrewRoleId(rawRoleParam)
+			? rawRoleParam
+			: 'producer'
+		: undefined
+	useEffect(() => {
+		if (!isOnCrewPage || !workId || !currentRoleParam) return
+		setActiveRoleByWork((prev) =>
+			prev[workId] === currentRoleParam
+				? prev
+				: { ...prev, [workId]: currentRoleParam },
+		)
+	}, [isOnCrewPage, workId, currentRoleParam])
+	const [workSettingsWorkId, setWorkSettingsWorkId] = useState<string | null>(
+		null,
+	)
+	const lastSettingsWorkId = useRef<string | null>(null)
+	if (workSettingsWorkId) lastSettingsWorkId.current = workSettingsWorkId
+	const drawerWorkId = workSettingsWorkId ?? lastSettingsWorkId.current
+	const drawerWork = drawerWorkId
+		? works.find((item) => item.workId === drawerWorkId)
+		: undefined
+	const openWorkSettings = useCallback(
+		(targetWorkId?: string) => {
+			const target = targetWorkId ?? workId
+			if (target) setWorkSettingsWorkId(target)
+		},
+		[workId],
+	)
 	const [agentOpen, setAgentOpen] = useState(false)
 	const [agentFull, setAgentFull] = useState(false)
 	// 待切到的会话：运行记录页「打开对话」等深链入口请求一次，
@@ -698,9 +1019,6 @@ export function AppShell() {
 		() => void stableLibrary.refresh(),
 		[stableLibrary],
 	)
-	// 上下文身份只随真实输入变化：构建器是纯净透传（snapshot-store.ts，
-	// 可单测），useMemo 保证无关 shell 状态（快照流已被隔离在存储外，
-	// 未处理通知、主题切换等）不再重建上下文、级联重渲染消费页面。
 	const outletContext: ShellOutletContext = useMemo(
 		() =>
 			buildShellOutletContext({
@@ -714,6 +1032,7 @@ export function AppShell() {
 				setAgentPosition,
 				library: stableLibrary,
 				refreshLibrary,
+				openWorkSettings,
 			}),
 		[
 			config,
@@ -725,6 +1044,7 @@ export function AppShell() {
 			closeAgent,
 			refreshLibrary,
 			stableLibrary,
+			openWorkSettings,
 		],
 	)
 
@@ -737,7 +1057,12 @@ export function AppShell() {
 	const projectItems = works.map((item) => ({
 		label: workTitles.get(item.workId) ?? item.title,
 		icon: item.workId === workId ? Check : NotebookPen,
-		onSelect: () => navigate(workRoute('work', item.workId)),
+		onSelect: () =>
+			navigate(
+				item.published > 0
+					? workRoute('play', item.workId)
+					: crewRoute(item.workId, { role: 'producer' }),
+			),
 	}))
 	const packageItems = packages.map((item) => {
 		const ref = `package:${item.workId}:${item.version}`
@@ -936,7 +1261,17 @@ export function AppShell() {
 											</div>
 										)}
 									</div>
-									{switcher}
+									<div className={styles.workHeaderActions}>
+										<IconButton
+											icon={SlidersHorizontal}
+											label={t('作品设置与导出')}
+											size={26}
+											iconSize={15}
+											data-testid="sidebar-work-settings-btn"
+											onClick={() => openWorkSettings(workId)}
+										/>
+										{switcher}
+									</div>
 								</div>
 								<nav
 									ref={workNavRef}
@@ -949,19 +1284,25 @@ export function AppShell() {
 										work={work}
 										worksLoaded={worksLoaded}
 									/>
+									<SidebarCrewSection
+										workId={workId}
+										isOnCrewPage={isOnCrewPage}
+										currentRoleParam={currentRoleParam}
+										activeCrewRole={
+											currentRoleParam ?? activeRoleByWork[workId]
+										}
+										expanded={crewExpanded}
+										onToggleExpand={() =>
+											setCrewExpandedPref((prev) => !(prev ?? isOnCrewPage))
+										}
+										onSelectRole={(role) =>
+											setActiveRoleByWork((prev) => ({
+												...prev,
+												[workId]: role,
+											}))
+										}
+									/>
 								</nav>
-								{showAgent && (
-									<button
-										type="button"
-										className={`glass-panel ${styles.agent}`}
-										aria-pressed={agentVisible}
-										onClick={() => setAgentOpen((open) => !open)}
-									>
-										<Sparkles aria-hidden="true" size={17} strokeWidth={1.8} />
-										<span>Novelive Agent</span>
-										<kbd>{isMacPlatform() ? '⌘J' : 'Ctrl+J'}</kbd>
-									</button>
-								)}
 							</>
 						)}
 						{/* 还没有工程时预告作品分区的位置，免得不知道制作、编辑从哪里进 */}
@@ -996,7 +1337,7 @@ export function AppShell() {
 								</>
 							)}
 						<div className={styles.footer}>
-							<GlobalProductionQueue />
+							<GlobalProductionQueue workTitles={workTitles} />
 							<fieldset className={styles.themes} aria-label={t('主题')}>
 								{themes.map(({ value, icon: Icon, name }) => (
 									<button
@@ -1105,6 +1446,21 @@ export function AppShell() {
 							onClose={closeAgent}
 						/>
 					</div>
+				)}
+				{drawerWorkId && (
+					<WorkSettingsDrawer
+						open={Boolean(workSettingsWorkId)}
+						workId={drawerWorkId}
+						workTitle={
+							drawerWork?.title ?? formatWorkTitle(workTitles, drawerWorkId)
+						}
+						projectRoot={drawerWork?.project?.directory}
+						volumeId={drawerWork?.project?.volumeId}
+						volumeTitle={drawerWork?.project?.volumeTitle}
+						seriesTitle={drawerWork?.project?.seriesTitle}
+						onClose={() => setWorkSettingsWorkId(null)}
+						onSaved={refreshLibrary}
+					/>
 				)}
 			</main>
 		</div>

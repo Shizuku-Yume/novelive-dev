@@ -1,6 +1,9 @@
 import {
 	type CommandOutput,
+	type CrewQueueSnapshotDto,
 	commandError,
+	crewAlertEvent,
+	crewSummaryEvent,
 	type ProductionSnapshot,
 	productionQueueEvent,
 	productionSnapshotEvent,
@@ -10,15 +13,17 @@ import {
 	CircleStop,
 	Clapperboard,
 	ListChecks,
+	ListOrdered,
 	Moon,
 	Play,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
 	ConfirmDialog,
 	Drawer,
 	ErrorNotice,
+	IconButton,
 	LoadingState,
 	useToast,
 } from '../components'
@@ -30,7 +35,9 @@ import {
 import { scoped } from '../i18n'
 import { formatActivePreparationStage } from '../pages/production/preparationStageSummary'
 import { ProductionQueuePanel } from '../pages/production/queue/ProductionQueuePanel'
+import { crewRoute } from '../routes/production'
 import styles from './GlobalProductionQueue.module.css'
+import { runNavigationWithViewTransition } from './route-transition'
 
 const t = scoped('shell')
 
@@ -41,8 +48,13 @@ const toneIcon = {
 	idle: Moon,
 } as const
 
-export function GlobalProductionQueue() {
+export function GlobalProductionQueue({
+	workTitles,
+}: {
+	workTitles?: ReadonlyMap<string, string>
+} = {}) {
 	const [queue, setQueue] = useState<CommandOutput<'production.getQueue'>>()
+	const [crewQueue, setCrewQueue] = useState<CrewQueueSnapshotDto>()
 	const [loadError, setLoadError] = useState<HumanizedError>()
 	const [opError, setOpError] = useState<HumanizedError>()
 	const [busy, setBusy] = useState(false)
@@ -51,6 +63,7 @@ export function GlobalProductionQueue() {
 	const [pendingStop, setPendingStop] = useState<string | null>(null)
 	const [activeSnapshot, setActiveSnapshot] = useState<ProductionSnapshot>()
 	const toast = useToast()
+	const navigate = useNavigate()
 	const { pathname } = useLocation()
 	useEffect(() => {
 		void pathname
@@ -61,6 +74,23 @@ export function GlobalProductionQueue() {
 		void reload
 		let active = true
 		let revision = 0
+		let crewRevision = 0
+		const loadCrewQueue = () => {
+			const currentCrew = ++crewRevision
+			void window.novelive.call('crew.queue', {}).promise.then(
+				(next) => {
+					if (active && currentCrew === crewRevision) setCrewQueue(next)
+				},
+				(failure) => {
+					if (
+						commandError.check(failure) &&
+						(failure.code === 'cancelled' || failure.code === 'creator_down')
+					)
+						return
+					// Keep legacy production.getQueue view if crew.queue is unavailable.
+				},
+			)
+		}
 		const load = () => {
 			const current = ++revision
 			void window.novelive.call('production.getQueue', {}).promise.then(
@@ -76,22 +106,29 @@ export function GlobalProductionQueue() {
 						setLoadError(humanizeError(failure))
 				},
 			)
+			loadCrewQueue()
 		}
 		const offEvent = window.novelive.on('event', (event) => {
-			if (event.scope !== 'app' || !productionQueueEvent.check(event.event))
+			if (event.scope === 'app' && productionQueueEvent.check(event.event)) {
+				revision++
+				setQueue(event.event.payload)
+				setLoadError(undefined)
+				loadCrewQueue()
 				return
-			revision++
-			setQueue(event.event.payload)
-			setLoadError(undefined)
-			// A passive queue refresh must not wipe the operation error: the
-			// continue that just failed is exactly what re-emits the queue (the
-			// preparation state changed underneath), so clearing opError here
-			// races the rejection and the alert never surfaces (IPC-17).
+			}
+			if (
+				crewSummaryEvent.check(event.event) ||
+				crewAlertEvent.check(event.event)
+			) {
+				loadCrewQueue()
+			}
 		})
 		const offReady = window.novelive.on('creator.ready', load)
 		const offDown = window.novelive.on('creator.down', () => {
 			revision++
+			crewRevision++
 			setQueue(undefined)
+			setCrewQueue(undefined)
 			setLoadError(humanizeError('creator_down'))
 		})
 		// An explicit reload (drawer open, 重新读取, creator.ready) must always
@@ -107,7 +144,8 @@ export function GlobalProductionQueue() {
 			offDown()
 		}
 	}, [reload])
-	const activeWorkId = queue?.active?.link.workId
+	const activeWorkId =
+		crewQueue?.activeWorkId ?? queue?.active?.link.workId ?? undefined
 	useEffect(() => {
 		if (!activeWorkId) {
 			setActiveSnapshot(undefined)
@@ -198,7 +236,23 @@ export function GlobalProductionQueue() {
 	// 等你确认/定稿的作品数：确认点行、非主动暂停的待处理行，以及等待
 	// 视觉定稿（visualPending 投影）的行——后者哪怕准备状态是 stopped
 	// 也在等创作者的动作，不是「已停止」。
-	const waiting =
+	const crewEntries = crewQueue?.entries ?? []
+	const crewRunningEntry =
+		crewEntries.find((entry) => entry.state === 'running') ??
+		(crewQueue?.activeWorkId
+			? crewEntries.find((entry) => entry.workId === crewQueue.activeWorkId)
+			: undefined)
+	const crewWaitingEntries = crewEntries.filter(
+		(entry) =>
+			entry.state === 'waiting_confirm' || entry.state === 'needs_attention',
+	)
+	const crewQueuedEntries = crewEntries.filter(
+		(entry) => entry.state === 'queued',
+	)
+	const crewPausedEntries = crewEntries.filter(
+		(entry) => entry.state === 'paused',
+	)
+	const waitingRows =
 		queue?.inactive.filter(
 			(work) =>
 				work.status === 'awaiting_confirm' ||
@@ -207,7 +261,13 @@ export function GlobalProductionQueue() {
 				(work.status === 'paused' &&
 					work.reason !== 'stopped' &&
 					work.reason !== 'crashed'),
-		).length ?? 0
+		) ?? []
+	const waitingIds = new Set<string>()
+	for (const entry of crewWaitingEntries) waitingIds.add(entry.workId)
+	for (const work of waitingRows) {
+		if (work.status !== 'unavailable') waitingIds.add(work.link.workId)
+	}
+	const waiting = waitingIds.size
 	// 准备中（预读 / 综合 / 筛选 / 候选）同样在烧模型调用：只要存在
 	// running 状态的准备，全局状态就是「制作中」，绝不落回「空闲」（D4）。
 	const preparingRows = queue?.inactive ?? []
@@ -222,19 +282,32 @@ export function GlobalProductionQueue() {
 	const preparingRunning = preparing.filter(
 		(work) => work.preparation.status === 'running',
 	)
-	const tone =
-		queue?.active || queue?.queued.length || preparingRunning.length
-			? 'producing'
-			: waiting
-				? 'confirm'
-				: queue?.inactive.some(
-							(work) =>
-								work.status === 'paused' ||
-								(work.status === 'preparing' &&
-									work.preparation.status !== 'running'),
-						)
-					? 'stopped'
-					: 'idle'
+	const hasProducing =
+		crewQueue?.slotState === 'running' ||
+		Boolean(crewQueue?.activeWorkId) ||
+		crewQueuedEntries.length > 0 ||
+		Boolean(queue?.active) ||
+		Boolean(queue?.queued.length) ||
+		preparingRunning.length > 0
+	const hasConfirm = crewQueue?.slotState === 'waiting_confirm' || waiting > 0
+	const hasStopped =
+		crewQueue?.slotState === 'stopped' ||
+		crewPausedEntries.length > 0 ||
+		Boolean(
+			queue?.inactive.some(
+				(work) =>
+					work.status === 'paused' ||
+					(work.status === 'preparing' &&
+						work.preparation.status !== 'running'),
+			),
+		)
+	const tone = hasProducing
+		? 'producing'
+		: hasConfirm
+			? 'confirm'
+			: hasStopped
+				? 'stopped'
+				: 'idle'
 	const status = {
 		producing: t('制作中'),
 		confirm: t('待确认'),
@@ -242,7 +315,41 @@ export function GlobalProductionQueue() {
 		idle: t('空闲'),
 	}[tone]
 	const StatusIcon = toneIcon[tone]
+	const titleForWork = (id: string, entryTitle?: string) =>
+		entryTitle ??
+		workTitles?.get(id) ??
+		(queue?.active?.link.workId === id ? queue.active.title : undefined) ??
+		queue?.queued.find((w) => w.link.workId === id)?.title ??
+		queue?.inactive.find(
+			(w) => w.status !== 'unavailable' && w.link.workId === id,
+		)?.title
+	const activeTargetWorkId =
+		crewQueue?.activeWorkId ??
+		crewRunningEntry?.workId ??
+		queue?.active?.link.workId ??
+		preparingRunning[0]?.link.workId
+	const legacyWaitingWorkId = waitingRows.find(
+		(work) => work.status !== 'unavailable',
+	)?.link.workId
+	const waitingTargetWorkId =
+		crewWaitingEntries[0]?.workId ?? legacyWaitingWorkId
+	const targetWorkId = activeTargetWorkId ?? waitingTargetWorkId
 	const detail = (() => {
+		const crewActiveId = crewQueue?.activeWorkId ?? crewRunningEntry?.workId
+		if (crewActiveId) {
+			const crewTitle = titleForWork(crewActiveId, crewRunningEntry?.title)
+			if (activeSnapshot && activeSnapshot.workId === crewActiveId) {
+				const producingIndex = activeSnapshot.chapters.findIndex(
+					(c) => c.status === 'producing',
+				)
+				if (producingIndex >= 0 && crewTitle)
+					return t('{{title}} · 第 {{index}} 章', {
+						title: crewTitle,
+						index: producingIndex + 1,
+					})
+			}
+			if (crewTitle) return crewTitle
+		}
 		if (queue?.active) {
 			if (
 				activeSnapshot &&
@@ -275,16 +382,22 @@ export function GlobalProductionQueue() {
 		}
 		if (tone === 'confirm')
 			return t('{{count}} 部作品等你确认', { count: waiting })
-		if (queue?.queued.length)
-			return t('{{count}} 部作品在排队', { count: queue.queued.length })
+		const queuedCount = Math.max(
+			crewQueuedEntries.length,
+			queue?.queued.length ?? 0,
+		)
+		if (queuedCount > 0)
+			return t('{{count}} 部作品在排队', { count: queuedCount })
 		if (tone === 'stopped') {
-			const pausedCount =
+			const pausedCount = Math.max(
+				crewPausedEntries.length,
 				queue?.inactive.filter(
 					(work) =>
 						work.status === 'paused' ||
 						(work.status === 'preparing' &&
 							work.preparation.status !== 'running'),
-				).length ?? 0
+				).length ?? 0,
+			)
 			return t('{{count}} 部作品已暂停', { count: pausedCount })
 		}
 		return t('没有排队的作品')
@@ -295,37 +408,59 @@ export function GlobalProductionQueue() {
 			queue?.inactive.find(
 				(work) =>
 					work.status !== 'unavailable' && work.link.workId === pendingStop,
-			)?.title
+			)?.title ||
+			titleForWork(pendingStop)
 		: undefined
 	return (
 		<>
-			<button
-				type="button"
-				className={`glass-panel ${styles.status}`}
-				data-tone={tone}
-				aria-label={t('全局制作状态：{{status}}', { status })}
-				aria-expanded={open}
-				onClick={() => {
-					setReload((value) => value + 1)
-					setOpen(true)
-				}}
-			>
-				<StatusIcon
-					aria-hidden="true"
-					size={18}
-					strokeWidth={1.8}
-					className={styles.statusIcon}
-				/>
-				<span className={styles.statusText}>
-					<span className={styles.statusLabel}>{status}</span>
-					<span className={styles.statusDetail}>{detail}</span>
-				</span>
-				{tone !== 'confirm' && waiting > 0 && (
-					<span className={styles.badge} title={t('待确认')}>
-						{waiting}
+			<div className={styles.slotRow}>
+				<button
+					type="button"
+					className={`glass-panel ${styles.status}`}
+					data-tone={tone}
+					data-testid="global-slot-footer"
+					aria-label={t('全局制作状态：{{status}}', { status })}
+					aria-expanded={targetWorkId ? undefined : open}
+					onClick={() => {
+						if (targetWorkId) {
+							const target = crewRoute(targetWorkId, { role: 'producer' })
+							runNavigationWithViewTransition(() => navigate(target))
+							return
+						}
+						setReload((value) => value + 1)
+						setOpen(true)
+					}}
+				>
+					<StatusIcon
+						aria-hidden="true"
+						size={18}
+						strokeWidth={1.8}
+						className={styles.statusIcon}
+					/>
+					<span className={styles.statusText}>
+						<span className={styles.statusLabel}>{status}</span>
+						<span className={styles.statusDetail}>{detail}</span>
 					</span>
-				)}
-			</button>
+					{tone !== 'confirm' && waiting > 0 && (
+						<span className={styles.badge} title={t('待确认')}>
+							{waiting}
+						</span>
+					)}
+				</button>
+				<IconButton
+					icon={ListOrdered}
+					label={t('制作队列')}
+					size={36}
+					iconSize={16}
+					className={`glass-panel ${styles.drawerBtn}`}
+					data-testid="global-slot-drawer-btn"
+					aria-expanded={open}
+					onClick={() => {
+						setReload((value) => value + 1)
+						setOpen(true)
+					}}
+				/>
+			</div>
 			<Drawer
 				open={open}
 				title={t('制作队列')}

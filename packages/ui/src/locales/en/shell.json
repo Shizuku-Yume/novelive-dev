@@ -1,5 +1,6 @@
 {
 	"v{{version}} · 已发布 {{published}} / {{chapters}} 章": "v{{version}} · {{published}} / {{chapters}} chapters published",
+	"{{count}} 人在忙": "{{count}} active",
 	"{{count}} 部作品在准备": "{{count}} works preparing",
 	"{{count}} 部作品在排队": "{{count}} works queued",
 	"{{count}} 部作品已暂停": "{{count}} works paused",
@@ -14,6 +15,7 @@
 	"亮色": "Light",
 	"作品包": "Packages",
 	"作品导航": "Work navigation",
+	"作品设置与导出": "Work settings & export",
 	"停止制作": "Stop production",
 	"全局制作状态：{{status}}": "Global production status: {{status}}",
 	"全局导航": "Global navigation",
@@ -33,7 +35,9 @@
 	"前往查看": "Go to it",
 	"取消": "Cancel",
 	"将停止制作《{{title}}》。正在进行的请求会中断，下次继续时重做被中断的部分。": "Production of \"{{title}}\" will stop. In-flight requests will be interrupted and redone when you continue.",
+	"展开制作组": "Expand crew",
 	"工程": "Projects",
+	"已中断": "Interrupted",
 	"已停止": "Stopped",
 	"已停止制作": "Production stopped",
 	"已发布 {{published}} / {{chapters}} 章": "{{published}} / {{chapters}} chapters published",
@@ -45,6 +49,7 @@
 	"待确认": "Pending confirmation",
 	"换一部作品": "Switch work",
 	"收到待导入的作品包": "A work package is waiting to be imported",
+	"收起制作组": "Collapse crew",
 	"无法保存主题": "Unable to save theme",
 	"无法打开诊断信息": "Couldn't open diagnostics",
 	"无法读取创作端状态，请重新启动应用。": "Unable to read the creator state. Restart the app.",
@@ -76,8 +81,10 @@
 	"还原窗口": "Restore window",
 	"这部作品还没有已发布的章节": "This work has no published chapters yet",
 	"这部作品还没有章节，开始制作后这里才能用": "This work has no chapters yet; available once production starts",
+	"进行中": "In progress",
 	"重新启动": "Restart",
 	"重新启动创作端": "Restart creator",
 	"重新读取": "Reload",
+	"需要处理": "Needs attention",
 	"页面不存在，已返回书库": "Page not found; returned to the library"
 }

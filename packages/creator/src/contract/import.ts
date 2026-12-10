@@ -11,8 +11,16 @@ import {
 	union,
 } from '@earendil-works/pi-schema'
 import { entityId, workId } from '@novelive/format/model'
-import { encodings } from '../infra/import'
 import { importErrorCodes } from './errors'
+
+const encodings = [
+	'utf-8',
+	'gb18030',
+	'big5',
+	'shift_jis',
+	'utf-16le',
+	'utf-16be',
+] as const
 
 // Import failures reach the UI as command output with a machine-readable code;
 // `detail` is the raw backend text for the details disclosure only.

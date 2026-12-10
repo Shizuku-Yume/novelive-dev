@@ -66,7 +66,7 @@ export function packageMemoryStale(
 	return !packages.some((item) => item.workId === ref.workId)
 }
 
-export type WorkNavRoute = 'work' | 'play' | 'production' | 'editor' | 'bible'
+export type WorkNavRoute = 'play' | 'editor' | 'bible' | 'crew'
 
 /**
  * 作品分区导航按作品能力收口（NAV-1）：作品做不到的事不给死胡同链接，

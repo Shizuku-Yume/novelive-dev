@@ -10,6 +10,7 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Route, useNavigate } from 'react-router-dom'
 import { ToastProvider, useToast } from './components/Toast'
+import { CrewPage } from './features/crew'
 import { scoped } from './i18n'
 import { BiblePage } from './pages/bible/BiblePage'
 import { ConfirmFirstPage } from './pages/confirm/ConfirmFirstPage'
@@ -105,6 +106,7 @@ if (root)
 										path={productionRoutes.bible}
 										element={<BiblePage />}
 									/>
+									<Route path={productionRoutes.crew} element={<CrewPage />} />
 									<Route element={<WorkProduction />}>
 										<Route
 											path={productionRoutes.work}

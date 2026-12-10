@@ -1,0 +1,129 @@
+.bar {
+	height: 50px;
+	flex: none;
+	padding: 0 var(--space-4);
+	border-bottom: 1px solid var(--hairline);
+	background: var(--surface-canvas);
+	display: flex;
+	align-items: center;
+	gap: var(--space-px-10);
+	min-width: 0;
+}
+
+.left {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	flex: 1;
+}
+
+.railToggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-px-6);
+	height: 30px;
+	padding: 0 var(--space-px-10);
+	border-radius: var(--radius-control);
+	border: 1px solid var(--hairline-strong);
+	background: var(--surface-raised);
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-12);
+	font-weight: 500;
+	white-space: nowrap;
+	flex: none;
+	transition:
+		background var(--dur-fast) var(--ease-out),
+		color var(--dur-fast) var(--ease-out),
+		border-color var(--dur-fast) var(--ease-out);
+}
+
+.railToggle:hover {
+	background: var(--accent-wash);
+	color: var(--color-on-surface);
+}
+
+.railToggle[aria-expanded="true"] {
+	background: var(--accent-wash);
+	color: var(--color-on-surface);
+	border-color: var(--accent-border-20);
+}
+
+.crumb {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	height: 28px;
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-tag);
+	background: var(--accent-wash);
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-12);
+	font-weight: 500;
+	white-space: nowrap;
+	flex: none;
+	transition:
+		background var(--dur-fast) var(--ease-out),
+		color var(--dur-fast) var(--ease-out);
+}
+
+.crumb:hover {
+	background: var(--surface-sunken);
+	color: var(--color-on-surface);
+}
+
+.who {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.roleName {
+	font-size: var(--text-13);
+	font-weight: 700;
+	color: var(--color-on-surface);
+	white-space: nowrap;
+	flex: none;
+}
+
+.sessionTitle {
+	font-size: var(--text-12);
+	color: var(--color-outline);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+
+.right {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	flex: none;
+}
+
+.workProgress {
+	display: flex;
+	align-items: center;
+	gap: var(--space-px-10);
+	padding-right: var(--space-1);
+}
+
+.progressTrack {
+	width: 120px;
+	flex: none;
+}
+
+.chapterCount {
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+	white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+	.progressTrack {
+		display: none;
+	}
+}
