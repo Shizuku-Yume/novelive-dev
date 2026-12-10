@@ -1,0 +1,95 @@
+import type { CrewTool } from '../../agent-runtime'
+import type { AnchorKind, CrewRole, MessageFocus } from '../../domain'
+import { type CrewToolsetContext, createAllCrewTools } from '../tools'
+import { filterToolsForRole, RoleBoundaryError } from './boundaries'
+import {
+	type CrewConfigLike,
+	type ResolvedCrewModelSlot,
+	resolveCrewRoleModel,
+	type WorkRoleModelOverrides,
+} from './model-resolver'
+import {
+	buildRoleSystemPrompt,
+	formatMessageFocusContext,
+	getRoleDefinition,
+	isAnchorAllowedForRole,
+	type RoleDefinition,
+} from './registry'
+
+export * from './boundaries'
+export * from './model-resolver'
+export * from './prompts'
+export * from './registry'
+export * from './writer-flow'
+
+export interface AssembleRoleSessionInput {
+	role: CrewRole
+	anchorKind: AnchorKind
+	anchorId: string
+	context: Omit<CrewToolsetContext, 'role'>
+	promptVars?: Record<string, string | undefined>
+	focus?: MessageFocus | null
+	config?: CrewConfigLike
+	workModelOverrides?: WorkRoleModelOverrides
+	isPainterVariant?: boolean
+}
+
+export interface AssembledRoleSession {
+	definition: RoleDefinition
+	systemPrompt: string
+	tools: CrewTool[]
+	modelResolution?: ResolvedCrewModelSlot
+	focusContext?: string
+}
+
+export function assembleRoleTools(
+	role: CrewRole,
+	ctx: Omit<CrewToolsetContext, 'role'>,
+): CrewTool[] {
+	const allTools = createAllCrewTools({ ...ctx, role })
+	return filterToolsForRole(role, allTools)
+}
+
+export function assembleRoleSession(
+	input: AssembleRoleSessionInput,
+): AssembledRoleSession {
+	const definition = getRoleDefinition(input.role)
+	if (!isAnchorAllowedForRole(input.role, input.anchorKind)) {
+		const error = new RoleBoundaryError(
+			input.role,
+			'write_domain',
+			`anchor:${input.anchorKind}`,
+		)
+		error.message = `角色「${definition.title}」不支持锚点类型「${input.anchorKind}」（允许：${definition.anchors.join('、')}）`
+		throw error
+	}
+	if (input.anchorId.trim().length === 0) {
+		const error = new RoleBoundaryError(
+			input.role,
+			'write_domain',
+			`anchor:${input.anchorKind}`,
+		)
+		error.message = `角色「${definition.title}」的会话锚点标识不能为空`
+		throw error
+	}
+
+	const systemPrompt = buildRoleSystemPrompt(input.role, input.promptVars)
+	const tools = assembleRoleTools(input.role, input.context)
+	const modelResolution = input.config
+		? resolveCrewRoleModel(input.config, input.role, {
+				workOverrides: input.workModelOverrides,
+				isPainterVariant: input.isPainterVariant,
+			})
+		: undefined
+	const focusContext = input.focus
+		? formatMessageFocusContext(input.focus)
+		: undefined
+
+	return {
+		definition,
+		systemPrompt,
+		tools,
+		modelResolution,
+		focusContext,
+	}
+}

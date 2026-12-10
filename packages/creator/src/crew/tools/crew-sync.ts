@@ -1,0 +1,469 @@
+import { randomUUID } from 'node:crypto'
+import {
+	arr,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+} from '@earendil-works/pi-schema'
+import {
+	type CrewTool,
+	defineCrewTool,
+	persistUiCard,
+	sanitizeCardText,
+	type UiCard,
+	type UiCardField,
+} from '../../agent-runtime'
+import {
+	CREW_ROLES,
+	type CrewRole,
+	type DomainProject,
+	type MessageFocus,
+	type MessageFocusKind,
+	PROPOSAL_TARGET_KINDS,
+	type ProposalRecord,
+	type SessionRecord,
+} from '../../domain/project'
+
+export interface CrewSyncToolsContext {
+	project: DomainProject
+	workId: string
+	volumeId: string
+	role: CrewRole
+	sessionId: string
+}
+
+const ROLE_LABELS: Record<CrewRole, string> = {
+	producer: '总控制片',
+	archivist: '资料整理员',
+	writer: '总编剧',
+	reviewer: '审校编辑',
+	director: '分镜导演',
+	painter: '原画师',
+	art_supervisor: '美术总监',
+}
+
+const DOWNSTREAM_ACTION_LABELS: Record<string, string> = {
+	restage_chapter: '重排章节舞台调度',
+	redraw_chapter_assets: '重绘章节关联美术资产',
+	redraw_character_sprites: '重绘角色立绘及差分',
+	re_review_chapter: '重新审校章节剧本',
+}
+
+const TARGET_KIND_LABELS: Record<
+	(typeof PROPOSAL_TARGET_KINDS)[number],
+	string
+> = {
+	work: '作品',
+	chapter: '章节',
+	asset: '美术资产',
+	bible: '设定集',
+	workflow: '工作流',
+	rule: '规则配置',
+}
+
+const FOCUS_KINDS = [
+	'chapter',
+	'scene',
+	'sentence',
+	'paragraph',
+	'asset',
+	'asset_version',
+	'character',
+	'location',
+	'cg',
+	'style',
+	'glossary',
+	'timeline',
+	'relation',
+	'foreshadowing',
+	'rule',
+	'custom',
+] as const satisfies readonly MessageFocusKind[]
+
+export function roleDisplayName(role: CrewRole): string {
+	return ROLE_LABELS[role]
+}
+
+export function findOrCreateProducerSession(
+	project: DomainProject,
+	workId: string,
+	now?: number,
+): SessionRecord {
+	const existing =
+		project.store.findSessionByAnchor(workId, 'producer', 'work', workId) ??
+		project.store.listSessions(workId, { role: 'producer' }).at(-1)
+	if (existing) {
+		return existing
+	}
+	return project.store.createSession({
+		workId,
+		role: 'producer',
+		anchorKind: 'work',
+		anchorId: workId,
+		title: '总控制片',
+		status: 'idle',
+		origin: 'producer',
+		...(now !== undefined ? { now } : {}),
+	})
+}
+
+const syncReportSchema = obj({
+	summary: str({ minLength: 1 }),
+	focusKind: opt(oneOf(FOCUS_KINDS)),
+	focusId: opt(str({ minLength: 1 })),
+	focusLabel: opt(str()),
+	chapterId: opt(str({ minLength: 1 })),
+	assetId: opt(str({ minLength: 1 })),
+	changedTargets: opt(arr(str({ minLength: 1 }))),
+})
+
+type SyncReportArgs = Static<typeof syncReportSchema>
+
+interface SyncReportDetails {
+	producerSessionId: string
+	entryIds: string[]
+	actorRole: CrewRole
+	summary: string
+	changedTargets: string[]
+	focusLabel?: string
+}
+
+const proposeDownstreamSchema = obj({
+	actionKind: str({ minLength: 1 }),
+	targetKind: oneOf(PROPOSAL_TARGET_KINDS),
+	targetId: str({ minLength: 1 }),
+	title: opt(str({ minLength: 1 })),
+	reason: str({ minLength: 1 }),
+	affectedTargets: opt(arr(str({ minLength: 1 }))),
+	targetRole: opt(oneOf(CREW_ROLES)),
+})
+
+type ProposeDownstreamArgs = Static<typeof proposeDownstreamSchema>
+
+interface ProposeDownstreamDetails {
+	proposal: ProposalRecord
+	producerSessionId: string
+	title: string
+	summary: string
+	fields: UiCardField[]
+}
+
+function buildPendingProposalCard(
+	proposalId: string,
+	title: string,
+	summary: string,
+	fields: UiCardField[],
+): UiCard {
+	return {
+		cardId: proposalId,
+		kind: 'proposal',
+		status: 'pending_confirm',
+		title: sanitizeCardText(title),
+		summary: sanitizeCardText(summary),
+		fields: fields.map((field) => ({
+			label: field.label,
+			value: sanitizeCardText(field.value),
+		})),
+		actions: [
+			{
+				id: 'approve',
+				label: '确认执行',
+				kind: 'primary',
+				actionType: 'approve_proposal',
+				payload: { proposalId },
+			},
+			{
+				id: 'reject',
+				label: '拒绝',
+				kind: 'secondary',
+				actionType: 'reject_proposal',
+				payload: { proposalId },
+			},
+		],
+	}
+}
+
+export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
+	const crewSyncReport = defineCrewTool<
+		typeof syncReportSchema,
+		SyncReportDetails
+	>({
+		name: 'crew_sync_report',
+		label: '同步进展汇报',
+		description:
+			'向总控制片汇报当前角色已完成的局部修改或检查结论，不直接改动其他角色的产物。',
+		parameters: syncReportSchema,
+		executionMode: 'sequential',
+		replay: 'never',
+		async execute(_toolCallId, params: SyncReportArgs) {
+			const cleanSummary = sanitizeCardText(params.summary)
+			const producerSession = findOrCreateProducerSession(
+				ctx.project,
+				ctx.workId,
+			)
+			const focus: MessageFocus | undefined =
+				params.focusKind && params.focusId
+					? {
+							kind: params.focusKind,
+							id: params.focusId,
+							...(params.focusLabel ? { label: params.focusLabel } : {}),
+							...(params.chapterId ? { chapterId: params.chapterId } : {}),
+							...(params.assetId ? { assetId: params.assetId } : {}),
+						}
+					: params.chapterId
+						? {
+								kind: 'chapter',
+								id: params.chapterId,
+								chapterId: params.chapterId,
+								...(params.focusLabel ? { label: params.focusLabel } : {}),
+							}
+						: params.assetId
+							? {
+									kind: 'asset',
+									id: params.assetId,
+									assetId: params.assetId,
+									...(params.focusLabel ? { label: params.focusLabel } : {}),
+								}
+							: undefined
+
+			const changedTargets = params.changedTargets ?? []
+			const entries = ctx.project.store.emitSyncEntry({
+				workId: ctx.workId,
+				sessionId: producerSession.sessionId,
+				actor: ctx.role,
+				focus,
+				summary: {
+					kind: 'crew_sync_report',
+					actorRole: ctx.role,
+					sourceSessionId: ctx.sessionId,
+					summary: cleanSummary,
+					changedTargets,
+				},
+			})
+
+			return {
+				content: [
+					{
+						type: 'text',
+						text: `已向总控制片同步「${roleDisplayName(ctx.role)}」的变更摘要：${cleanSummary}`,
+					},
+				],
+				details: {
+					producerSessionId: producerSession.sessionId,
+					entryIds: entries.map((entry) => entry.entryId),
+					actorRole: ctx.role,
+					summary: cleanSummary,
+					changedTargets,
+					...(params.focusLabel ? { focusLabel: params.focusLabel } : {}),
+				},
+			}
+		},
+		present(args, result, context) {
+			if (context.status === 'error' || result?.isError) {
+				return {
+					kind: 'sync_notice',
+					status: 'error',
+					title: '同步汇报失败',
+					summary: sanitizeCardText(
+						result?.content[0]?.type === 'text'
+							? result.content[0].text
+							: '向总控制片发送同步通知时发生异常。',
+					),
+				}
+			}
+			if (!result?.details) {
+				return {
+					kind: 'sync_notice',
+					status: 'running',
+					title: '正在同步角色进展',
+					summary: sanitizeCardText(args.summary || '正在向总控制片汇报进展…'),
+				}
+			}
+			const { details } = result
+			const fields: UiCardField[] = [
+				{ label: '汇报角色', value: roleDisplayName(details.actorRole) },
+				{ label: '变更摘要', value: sanitizeCardText(details.summary) },
+			]
+			if (details.focusLabel) {
+				fields.push({
+					label: '关联定位',
+					value: sanitizeCardText(details.focusLabel),
+				})
+			}
+			if (details.changedTargets.length > 0) {
+				fields.push({
+					label: '涉及对象',
+					value: sanitizeCardText(details.changedTargets.join('、')),
+				})
+			}
+			return {
+				kind: 'sync_notice',
+				status: 'success',
+				title: `${roleDisplayName(details.actorRole)}已同步进展`,
+				summary: sanitizeCardText(details.summary),
+				fields,
+				badges: [roleDisplayName(details.actorRole), '已同步'],
+			}
+		},
+	})
+
+	const crewProposeDownstream = defineCrewTool<
+		typeof proposeDownstreamSchema,
+		ProposeDownstreamDetails
+	>({
+		name: 'crew_propose_downstream',
+		label: '提请下游重跑确认',
+		description:
+			'当当前修改影响其他角色负责的下游内容时，向总控制片提交持久化确认提案卡片，由创作者确认后再调度执行。',
+		parameters: proposeDownstreamSchema,
+		executionMode: 'sequential',
+		replay: 'never',
+		async execute(_toolCallId, params: ProposeDownstreamArgs) {
+			const cleanReason = sanitizeCardText(params.reason)
+			const actionLabel =
+				DOWNSTREAM_ACTION_LABELS[params.actionKind] ??
+				sanitizeCardText(params.actionKind)
+			const title = params.title
+				? sanitizeCardText(params.title)
+				: `提请${actionLabel}`
+			const targetKindLabel = TARGET_KIND_LABELS[params.targetKind]
+			const affectedTargets = params.affectedTargets ?? []
+
+			const fields: UiCardField[] = [
+				{ label: '发起角色', value: roleDisplayName(ctx.role) },
+				{ label: '下游动作', value: actionLabel },
+				{
+					label: '目标对象',
+					value: `${targetKindLabel}：${sanitizeCardText(params.targetId)}`,
+				},
+				{ label: '提请原因', value: cleanReason },
+			]
+			if (params.targetRole) {
+				fields.push({
+					label: '目标角色',
+					value: roleDisplayName(params.targetRole),
+				})
+			}
+			if (affectedTargets.length > 0) {
+				fields.push({
+					label: '影响范围',
+					value: sanitizeCardText(affectedTargets.join('、')),
+				})
+			}
+
+			const producerSession = findOrCreateProducerSession(
+				ctx.project,
+				ctx.workId,
+			)
+			const targetRevision =
+				ctx.project.store.getTargetRevision(
+					ctx.workId,
+					params.targetKind,
+					params.targetId,
+				) ?? 1
+
+			const proposalId = randomUUID()
+			const card = buildPendingProposalCard(
+				proposalId,
+				title,
+				cleanReason,
+				fields,
+			)
+			const cardEntry = persistUiCard(
+				ctx.project,
+				producerSession.sessionId,
+				card,
+				{ actor: 'assistant' },
+			)
+			const proposal = ctx.project.store.createProposal({
+				proposalId,
+				workId: ctx.workId,
+				sessionId: producerSession.sessionId,
+				entryId: cardEntry.entryId,
+				actionKind: params.actionKind,
+				tier: 'confirm',
+				status: 'pending',
+				targetKind: params.targetKind,
+				targetId: params.targetId,
+				targetRevision,
+				summary: {
+					title,
+					summary: cleanReason,
+					fields,
+					payload: {
+						requestedByRole: ctx.role,
+						sourceSessionId: ctx.sessionId,
+						...(params.targetRole ? { targetRole: params.targetRole } : {}),
+						affectedTargets,
+					},
+				},
+			})
+
+			ctx.project.store.updateSessionStatus(
+				producerSession.sessionId,
+				'waiting_confirm',
+			)
+			ctx.project.store.emitSyncEntry({
+				workId: ctx.workId,
+				sessionId: producerSession.sessionId,
+				actor: ctx.role,
+				summary: {
+					kind: 'downstream_proposal',
+					proposalId: proposal.proposalId,
+					actionKind: params.actionKind,
+					targetKind: params.targetKind,
+					targetId: params.targetId,
+					reason: cleanReason,
+				},
+			})
+
+			return {
+				content: [
+					{
+						type: 'text',
+						text: `已向总控制片提交确认提案「${title}」（编号 ${proposal.proposalId}），等待创作者确认后调度下游。`,
+					},
+				],
+				details: {
+					proposal,
+					producerSessionId: producerSession.sessionId,
+					title,
+					summary: cleanReason,
+					fields,
+				},
+			}
+		},
+		present(_args, result, context) {
+			if (context.status === 'error' || result?.isError) {
+				return {
+					kind: 'proposal',
+					status: 'error',
+					title: '提请下游重跑失败',
+					summary: sanitizeCardText(
+						result?.content[0]?.type === 'text'
+							? result.content[0].text
+							: '创建下游确认提案时发生异常。',
+					),
+				}
+			}
+			if (!result?.details) {
+				return {
+					kind: 'proposal',
+					status: 'running',
+					title: '正在提交下游调度提案',
+					summary: '正在整理影响范围并生成确认卡…',
+				}
+			}
+			return buildPendingProposalCard(
+				result.details.proposal.proposalId,
+				result.details.title,
+				result.details.summary,
+				result.details.fields,
+			)
+		},
+	})
+
+	return [crewSyncReport, crewProposeDownstream] as CrewTool[]
+}

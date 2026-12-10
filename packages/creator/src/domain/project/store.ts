@@ -1837,6 +1837,18 @@ export class ProjectStore {
 			.get(workId, scopeKind, scopeId) as WorkflowPlanRow | undefined
 		return row ? mapWorkflowPlan(row) : undefined
 	}
+	deleteWorkflowPlan(
+		workId: string,
+		scopeKind: WorkflowScopeKind,
+		scopeId: string,
+	): boolean {
+		const result = this.db
+			.prepare(
+				'DELETE FROM workflow_plan WHERE work_id = ? AND scope_kind = ? AND scope_id = ?',
+			)
+			.run(workId, scopeKind, scopeId)
+		return Number(result.changes) > 0
+	}
 
 	resolveWorkflowPlan(
 		workId: string,

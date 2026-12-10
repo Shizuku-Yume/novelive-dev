@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs'
+import { CREW_ROLES, type CrewRole } from '../../domain/project'
+
+const promptTemplateCache = new Map<CrewRole, string>()
+const PLACEHOLDER_RE = /\{\{([a-zA-Z0-9_.-]+)\}\}/g
+
+function assertValidCrewRole(role: CrewRole): void {
+	if (!CREW_ROLES.includes(role)) {
+		throw new Error(`未知制作组角色：${String(role)}`)
+	}
+}
+
+export function loadRolePromptTemplate(role: CrewRole): string {
+	assertValidCrewRole(role)
+	const cached = promptTemplateCache.get(role)
+	if (cached !== undefined) {
+		return cached
+	}
+	const fileUrl = new URL(`./prompts/${role}.md`, import.meta.url)
+	const content = readFileSync(fileUrl, 'utf8')
+	promptTemplateCache.set(role, content)
+	return content
+}
+
+export function renderRolePrompt(
+	role: CrewRole,
+	vars?: Record<string, string | undefined>,
+): string {
+	const template = loadRolePromptTemplate(role)
+	if (!vars) {
+		return template
+	}
+	return template.replace(PLACEHOLDER_RE, (match, key: string) => {
+		if (!Object.hasOwn(vars, key)) {
+			return match
+		}
+		const replacement = vars[key]
+		return replacement !== undefined ? replacement : match
+	})
+}
+
+export function listRolePromptTemplates(): Record<CrewRole, string> {
+	const entries = CREW_ROLES.map(
+		(role) => [role, loadRolePromptTemplate(role)] as const,
+	)
+	return Object.fromEntries(entries) as Record<CrewRole, string>
+}
