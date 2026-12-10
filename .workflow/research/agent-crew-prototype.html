@@ -1,0 +1,1144 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Novelive · 制作组原型 v3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root,:root[data-theme="light"]{
+	color-scheme:light;
+	--surface-canvas:#ffffff;--surface-sunken:#f4f5f7;--surface-raised:#ffffff;--surface-overlay:#ffffff;
+	--hairline:rgba(20,22,26,.08);--hairline-strong:rgba(20,22,26,.14);
+	--fg:#14161a;--fg-2:#4a4e57;--muted:#6e737f;
+	--primary:#16181d;--on-primary:#ffffff;
+	--wash:rgba(22,24,29,.05);--wash-2:rgba(22,24,29,.09);
+	--error:#a94432;--error-c:#f7e6e3;--success:#3e6b4c;--success-c:#e3efe6;
+	--warn:#8a6a2a;--warn-c:#f5eedf;
+	--shadow-raised:0 2px 8px rgba(15,18,28,.1);
+	--shadow-focus:0 0 0 2px rgba(22,24,29,.06);
+	--scroll:rgba(22,24,29,.18);
+	--t-producer:#4d5f86;--t-archivist:#7b6a4c;--t-writer:#3f6c86;--t-reviewer:#8b4f58;
+	--t-director:#56764c;--t-painter:#9a6b35;--t-supervisor:#6b5a8c;
+}
+:root[data-theme="dark"]{
+	color-scheme:dark;
+	--surface-canvas:#0f0f12;--surface-sunken:#131316;--surface-raised:#18181c;--surface-overlay:#1f1f24;
+	--hairline:rgba(255,255,255,.07);--hairline-strong:rgba(255,255,255,.11);
+	--fg:#e4e3e0;--fg-2:#b3b2ab;--muted:#8c8b84;
+	--primary:#e3e1dc;--on-primary:#1c1c19;
+	--wash:rgba(255,255,255,.05);--wash-2:rgba(255,255,255,.09);
+	--error:#dba08c;--error-c:#45291f;--success:#a4c7ad;--success-c:#2b3d30;
+	--warn:#d9bc82;--warn-c:#3a3123;
+	--shadow-raised:0 2px 8px rgba(0,0,0,.45);
+	--shadow-focus:0 0 0 2px rgba(227,225,220,.08);
+	--scroll:rgba(227,225,220,.18);
+	--t-producer:#9aaad0;--t-archivist:#c9b48c;--t-writer:#8fbbd4;--t-reviewer:#d39aa2;
+	--t-director:#a5c79a;--t-painter:#e0b27c;--t-supervisor:#b3a3d6;
+}
+:root{
+	--text-11:11px;--text-12:12px;--text-13:13px;--text-14:14px;--text-16:16px;--text-18:18px;
+	--font-body:"Hanken Grotesk","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+	--font-display:"Manrope","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+	--radius-shell:20px;--radius-card:16px;--radius-inset:12px;--radius-control:10px;--radius-tag:6px;
+	--ease-enter:cubic-bezier(.2,0,0,1);--dur-sheet:260ms;--dur-exit:140ms;--dur-move:220ms;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font-body);font-size:var(--text-14);color:var(--fg);background:var(--surface-sunken);font-synthesis-weight:none;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+*{scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}
+::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+.ic{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.num{font-variant-numeric:tabular-nums}
+
+/* demo bar — not part of product */
+.demo{display:flex;align-items:center;gap:10px;padding:7px 16px;background:repeating-linear-gradient(135deg,var(--wash) 0 8px,transparent 8px 16px);border-bottom:1px dashed var(--hairline-strong);font-size:var(--text-12);color:var(--fg-2)}
+.demo b{color:var(--fg);font-weight:500}
+.demo .scenes{display:flex;gap:4px;flex-wrap:wrap}
+.demo .scenes button{padding:3px 9px;border-radius:var(--radius-tag);border:1px solid var(--hairline-strong)}
+.demo .scenes button[aria-current="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.demo .note{flex:1;min-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.demo .tb{padding:3px 9px;border-radius:var(--radius-tag);border:1px solid var(--hairline-strong);white-space:nowrap}
+
+.app{flex:1;min-height:0;display:flex}
+
+/* original clean left sidebar + expandable 制作 at bottom of work nav */
+.side{width:232px;flex:none;padding:16px 12px;display:flex;flex-direction:column;gap:3px;background:var(--surface-sunken);overflow-y:auto}
+.brand{font-family:var(--font-display);font-weight:700;font-size:var(--text-16);padding:4px 10px 14px}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--radius-inset);color:var(--fg-2);font-size:var(--text-13);cursor:pointer;width:100%;text-align:left}
+.nav:hover{background:var(--wash)}
+.nav[aria-current="page"]{background:var(--surface-raised);color:var(--fg);box-shadow:0 0 0 1px var(--hairline)}
+.side h6{margin:18px 10px 6px;font-size:var(--text-11);font-weight:500;color:var(--muted)}
+.work{display:flex;align-items:center;gap:10px;padding:6px 10px 10px}
+.cover{width:28px;height:38px;border-radius:4px;background:linear-gradient(160deg,#3d5470,#1f2a38);flex:none}
+
+/* expandable 制作 row */
+.prod-row{display:flex;align-items:center;border-radius:var(--radius-inset);padding-right:4px}
+.prod-row:hover{background:var(--wash)}
+.prod-row.active{background:var(--surface-raised);box-shadow:0 0 0 1px var(--hairline)}
+.prod-main{flex:1;display:flex;align-items:center;gap:10px;padding:8px 6px 8px 10px;font-size:var(--text-13);color:var(--fg-2);text-align:left}
+.prod-row.active .prod-main{color:var(--fg);font-weight:500}
+.prod-badge{font-size:var(--text-11);padding:1px 6px;border-radius:var(--radius-tag);background:var(--wash-2);color:var(--fg-2);margin-left:auto}
+.prod-badge.busy{background:var(--success-c);color:var(--success)}
+.prod-toggle{width:26px;height:26px;border-radius:var(--radius-tag);display:grid;place-items:center;color:var(--muted);flex:none}
+.prod-toggle:hover{background:var(--wash-2);color:var(--fg)}
+.prod-toggle .ic{transition:transform var(--dur-move) var(--ease-enter)}
+.prod-toggle[aria-expanded="true"] .ic{transform:rotate(90deg)}
+
+/* nested crew status list under 制作 */
+.crew-wrap{margin:4px 0 4px 16px;padding-left:8px;border-left:1px solid var(--hairline-strong);display:flex;flex-direction:column;gap:2px}
+.crew-wrap.closed{display:none}
+.cm{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--radius-control);text-align:left;width:100%;border:1px solid transparent}
+.cm:hover{background:var(--wash)}
+.cm[aria-current="page"]{background:var(--surface-raised);border-color:var(--hairline-strong)}
+.cm .ci{flex:1;min-width:0}
+.cm .cn{font-size:var(--text-12);font-weight:500;display:flex;align-items:baseline;gap:4px}
+.cm .cn small{font-weight:400;font-size:var(--text-11);color:var(--muted)}
+.cm .cs{font-size:var(--text-11);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.cm.active .cs{color:var(--fg-2)}
+.cm.alert .cs{color:var(--warn)}
+.cm .cnt{font-size:var(--text-11);padding:1px 5px;border-radius:var(--radius-tag);background:var(--wash-2);color:var(--fg-2)}
+.cm.alert .cnt{background:var(--warn-c);color:var(--warn)}
+
+.ava{--t:var(--muted);width:26px;height:26px;flex:none;border-radius:8px;display:grid;place-items:center;font-size:var(--text-12);font-weight:700;color:var(--t);background:color-mix(in srgb,var(--t) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t) 26%,transparent);font-family:var(--font-display);position:relative}
+.cm:not(.active):not([aria-current="page"]) .ava{filter:saturate(.35);opacity:.78}
+.cm.active .ava::after{content:"";position:absolute;inset:-2.5px;border-radius:10px;border:1.5px solid color-mix(in srgb,var(--t) 55%,transparent)}
+.ava.sm{width:22px;height:22px;font-size:var(--text-11);border-radius:6px}
+.ava.md{width:30px;height:30px;font-size:var(--text-13);border-radius:9px}
+.ava.lg{width:44px;height:44px;font-size:var(--text-18);border-radius:var(--radius-inset)}
+.ava.you{--t:var(--fg-2)}
+
+/* main shell */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--surface-canvas);border-radius:var(--radius-shell) 0 0 0;box-shadow:0 0 0 1px var(--hairline)}
+
+/* slim 50px single-row header */
+.top{height:50px;flex:none;padding:0 16px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;gap:10px}
+.sbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:var(--radius-control);font-size:var(--text-12);color:var(--fg-2);border:1px solid var(--hairline-strong);background:var(--surface-raised);white-space:nowrap}
+.sbtn:hover{background:var(--wash);color:var(--fg)}
+.sbtn[aria-expanded="true"]{background:var(--wash-2);color:var(--fg)}
+.sbtn .scnt{font-size:var(--text-11);padding:0 5px;border-radius:var(--radius-tag);background:var(--wash-2);color:var(--fg)}
+.sbtn .scnt.warn{background:var(--warn-c);color:var(--warn)}
+.sbtn .scnt.run{background:var(--success-c);color:var(--success)}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;border-radius:var(--radius-tag);font-size:var(--text-12);color:var(--fg-2);background:var(--wash);white-space:nowrap}
+.crumb:hover{background:var(--wash-2);color:var(--fg)}
+.top-who{display:flex;align-items:center;gap:8px;min-width:0}
+.top-who b{font-size:var(--text-14);font-weight:600;white-space:nowrap}
+.top-who small{font-size:var(--text-12);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{flex:1;min-width:100px;display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:var(--text-12);color:var(--fg-2)}
+.bar{width:120px;height:4px;border-radius:9999px;background:var(--wash-2);overflow:hidden;flex:none}
+.bar>i{display:block;height:100%;background:var(--primary);border-radius:9999px;transition:transform var(--dur-move) var(--ease-enter);transform-origin:left}
+.prog .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.state{font-size:var(--text-11);padding:2px 7px;border-radius:var(--radius-tag);background:var(--wash-2);color:var(--fg-2);white-space:nowrap}
+.state.busy{background:var(--success-c);color:var(--success)}
+.state.wait{background:var(--warn-c);color:var(--warn)}
+.btn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:var(--radius-control);font-size:var(--text-12);border:1px solid var(--hairline-strong);background:var(--surface-raised);white-space:nowrap}
+.btn:hover{background:var(--wash)}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.btn.primary:hover{opacity:.9}
+.btn.sm{height:27px;padding:0 9px;font-size:var(--text-12)}
+.btn[disabled]{opacity:.45;cursor:default}
+.iconbtn{width:28px;height:28px;border-radius:var(--radius-control);display:grid;place-items:center;color:var(--fg-2);flex:none}
+.iconbtn:hover{background:var(--wash)}
+
+/* workspace: collapsible session rail + center + on-demand right drawer */
+.workarea{flex:1;min-height:0;display:flex}
+
+.rail{width:276px;flex:none;border-right:1px solid var(--hairline);display:flex;flex-direction:column;background:var(--surface-canvas);transition:width var(--dur-sheet) var(--ease-enter);overflow:hidden}
+.rail.collapsed{width:0;border-right-color:transparent}
+.rail-in{width:276px;flex:none;display:flex;flex-direction:column;height:100%}
+.rail-head{padding:10px 10px 8px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--hairline)}
+.rail-head b{font-size:var(--text-13);font-weight:500;flex:1}
+.rail-top{padding:10px 10px 4px}
+.newbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border-radius:var(--radius-control);border:1px solid var(--hairline-strong);font-size:var(--text-12);background:var(--surface-raised)}
+.newbtn:hover{background:var(--wash)}
+.rail-list{flex:1;overflow-y:auto;padding:4px 8px 12px;display:flex;flex-direction:column;gap:4px}
+.rail-sec{font-size:var(--text-11);color:var(--muted);padding:10px 6px 2px}
+.sitem{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border-radius:var(--radius-inset);text-align:left;width:100%;border:1px solid transparent}
+.sitem:hover{background:var(--wash)}
+.sitem[aria-current="true"]{background:var(--surface-sunken);border-color:var(--hairline-strong)}
+.sitem .sh{display:flex;align-items:center;gap:6px}
+.sitem .st{font-size:var(--text-13);font-weight:500;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sitem .doing{font-size:var(--text-12);color:var(--fg-2);display:flex;align-items:center;gap:6px}
+.sitem .sm{font-size:var(--text-11);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sitem .sprog{height:3px;border-radius:9999px;background:var(--wash-2);overflow:hidden}
+.sitem .sprog>i{display:block;height:100%;background:var(--primary)}
+.sitem.warn .doing{color:var(--warn)}
+.chip{font-size:var(--text-11);padding:1px 6px;border-radius:var(--radius-tag);background:var(--wash-2);color:var(--fg-2);white-space:nowrap}
+.chip.ok{background:var(--success-c);color:var(--success)}
+.chip.run{background:var(--wash-2);color:var(--fg)}
+.chip.warn{background:var(--warn-c);color:var(--warn)}
+
+/* center column */
+.center{flex:1;min-width:0;display:flex;flex-direction:column}
+.sbar{padding:9px 24px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface-sunken)}
+.sbar .origin{font-size:var(--text-12);color:var(--fg-2);flex:1;min-width:160px}
+.chain{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.chain button{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:var(--radius-tag);font-size:var(--text-12);color:var(--fg-2);border:1px solid transparent}
+.chain button:hover{background:var(--wash)}
+.chain button[aria-current="true"]{background:var(--surface-raised);color:var(--fg);border-color:var(--hairline-strong)}
+.chain .arr{color:var(--muted);font-size:var(--text-11)}
+
+.scroll{flex:1;overflow-y:auto;padding:20px 24px 12px}
+.col{max-width:740px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.divider{display:flex;align-items:center;gap:12px;font-size:var(--text-11);color:var(--muted);margin:6px 0}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--hairline)}
+
+/* messages */
+.msg{display:flex;gap:12px;align-items:flex-start}
+.msg .bodyc{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.msg .name{font-size:var(--text-12);color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.msg .name b{font-weight:500;color:var(--fg-2)}
+.msg .text{line-height:1.7}
+.msg .text p{margin:0 0 6px}
+.msg .text p:last-child{margin-bottom:0}
+.msg.user{justify-content:flex-end}
+.msg.user .bubble{max-width:74%;padding:9px 14px;border-radius:var(--radius-card);background:var(--wash-2);line-height:1.6}
+.file{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border-radius:var(--radius-inset);background:var(--surface-raised);box-shadow:0 0 0 1px var(--hairline-strong);font-size:var(--text-13)}
+
+.box2{padding:11px 13px;border-radius:var(--radius-inset);background:var(--surface-sunken);font-size:var(--text-13);line-height:1.65}
+.box2 ol,.box2 ul{margin:4px 0 0;padding-left:18px}
+.msg.ret .box2{background:color-mix(in srgb,var(--warn-c) 70%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 30%,transparent)}
+.script{font-size:var(--text-13);line-height:1.8}
+.script .sp{color:var(--muted);margin-right:6px}
+.del{color:var(--error);text-decoration:line-through}
+.ins{color:var(--success)}
+.jump{font-size:var(--text-12);color:var(--fg-2);display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:var(--radius-tag);background:var(--wash)}
+.jump:hover{background:var(--wash-2);color:var(--fg)}
+.working{font-size:var(--text-12);color:var(--fg-2);display:flex;gap:8px;align-items:center;padding:8px 12px;border-radius:var(--radius-inset);background:var(--surface-sunken)}
+.spin{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--hairline-strong);border-top-color:var(--fg);animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:520px}
+.grid .thumb{width:auto;aspect-ratio:1}
+.sync-note{font-size:var(--text-11);color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+
+/* producer thread widgets */
+.done{display:flex;flex-direction:column;gap:4px}
+.did{display:flex;align-items:center;gap:8px;font-size:var(--text-12);color:var(--fg-2);padding:6px 10px;border-radius:var(--radius-control);background:var(--surface-sunken)}
+.did .ic{width:14px;height:14px;color:var(--success)}
+.did span{flex:1}
+.did .undo{font-size:var(--text-12);color:var(--muted);display:inline-flex;gap:4px;align-items:center;opacity:0;transition:opacity var(--dur-exit)}
+.did:hover .undo,.did .undo:focus-visible{opacity:1}
+.did .undo:hover{color:var(--fg)}
+.did.undone span{text-decoration:line-through;color:var(--muted)}
+.did.undone .ic{color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.asks{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--radius-inset);background:var(--surface-sunken)}
+.ask .q{margin-bottom:6px;font-size:var(--text-13)}
+.ask .opts{display:flex;gap:6px;flex-wrap:wrap}
+.opt{padding:5px 10px;border-radius:var(--radius-control);border:1px solid var(--hairline-strong);font-size:var(--text-13);background:var(--surface-raised)}
+.opt:hover{background:var(--wash)}
+.opt[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.checks{display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:var(--radius-inset);background:var(--surface-sunken)}
+.checks label{display:flex;gap:10px;align-items:flex-start;padding:6px 8px;border-radius:8px;cursor:pointer;line-height:1.5}
+.checks label:hover{background:var(--wash)}
+.checks input{accent-color:var(--primary);margin-top:4px}
+.checks small{display:block;color:var(--muted);font-size:var(--text-12)}
+.decision{border-radius:var(--radius-inset);padding:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 40%,transparent);background:color-mix(in srgb,var(--warn-c) 50%,transparent);display:flex;flex-direction:column;gap:10px}
+.decision .tag{font-size:var(--text-12);color:var(--warn);display:flex;align-items:center;gap:6px}
+.decision .tag .ic{width:14px;height:14px}
+
+/* cards */
+.card{border-radius:var(--radius-card);background:var(--surface-raised);box-shadow:0 0 0 1px var(--hairline-strong);overflow:hidden}
+.card.clickable{cursor:pointer;transition:box-shadow var(--dur-exit)}
+.card.clickable:hover{box-shadow:0 0 0 1px var(--hairline-strong),var(--shadow-raised)}
+.task{display:flex;align-items:center;gap:12px;padding:11px 14px}
+.task .info{flex:1;min-width:0}
+.task .title{font-size:var(--text-13);font-weight:500}
+.task .meta{font-size:var(--text-12);color:var(--muted);margin-top:2px}
+.task .right{display:flex;align-items:center;gap:8px;font-size:var(--text-12);color:var(--muted)}
+.card .mini{height:3px;background:var(--wash-2)}
+.card .mini>i{display:block;height:100%;background:var(--primary)}
+.thumbs{display:flex;gap:8px;padding:0 14px 12px;flex-wrap:wrap}
+.thumb{width:84px;flex:none;aspect-ratio:3/4;border-radius:var(--radius-inset);position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px var(--hairline)}
+.thumb.wide{width:136px;aspect-ratio:16/9}
+.thumb .lab{position:absolute;left:5px;bottom:5px;font-size:var(--text-11);padding:1px 5px;border-radius:var(--radius-tag);background:rgba(0,0,0,.48);color:#fff}
+.thumb.pick{cursor:pointer}
+.thumb.picked{box-shadow:0 0 0 2px var(--primary)}
+.thumb.picked::after{content:"已选";position:absolute;right:5px;top:5px;font-size:var(--text-11);padding:1px 5px;border-radius:var(--radius-tag);background:var(--primary);color:var(--on-primary)}
+.thumb svg{position:absolute;inset:0;width:100%;height:100%}
+
+.chap-head{display:flex;align-items:center;gap:12px;padding:13px 14px 9px}
+.chap-head .title{font-size:var(--text-14);font-weight:500;flex:1}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px 13px}
+.step{display:flex;gap:7px;align-items:center;padding:8px;border-radius:var(--radius-inset);background:var(--surface-sunken);min-width:0;text-align:left;border:1px solid transparent}
+.step:hover{background:var(--wash-2);border-color:var(--hairline-strong)}
+.step .s1{font-size:var(--text-12);font-weight:500;display:flex;align-items:center;gap:4px}
+.step .s2{font-size:var(--text-11);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step.now{border-color:var(--hairline-strong);background:var(--surface-raised)}
+.step .ic{width:13px;height:13px;color:var(--success)}
+.chap-foot{display:flex;gap:8px;padding:0 14px 13px}
+.batch-list{display:flex;flex-direction:column;padding:0 6px 8px}
+.brow{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:var(--radius-control);font-size:var(--text-13);width:100%;text-align:left}
+.brow:hover{background:var(--wash)}
+.brow .n{width:54px;color:var(--muted)}
+.brow .t{flex:1}
+.brow .ws{display:flex;gap:3px}
+
+/* composer */
+.composer{padding:8px 24px 18px}
+.composer .to{max-width:740px;margin:0 auto 6px;font-size:var(--text-12);color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mode{display:flex;gap:2px;padding:2px;border-radius:var(--radius-control);background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--hairline)}
+.mode button{padding:3px 8px;border-radius:8px;font-size:var(--text-11);color:var(--fg-2)}
+.mode button[aria-pressed="true"]{background:var(--surface-raised);color:var(--fg);box-shadow:var(--shadow-raised)}
+.composer .box{max-width:740px;margin:0 auto;display:flex;align-items:flex-end;gap:8px;padding:8px 8px 8px 14px;border-radius:var(--radius-card);background:var(--surface-sunken);box-shadow:0 0 0 1px var(--hairline)}
+.composer textarea{flex:1;border:0;background:none;resize:none;font:inherit;color:inherit;outline:none;height:22px;max-height:160px;line-height:22px;padding:5px 0}
+.composer .box:focus-within{background:var(--surface-raised);box-shadow:0 0 0 1px var(--hairline-strong),var(--shadow-focus)}
+.send{width:32px;height:32px;border-radius:var(--radius-control);display:grid;place-items:center;background:var(--primary);color:var(--on-primary)}
+
+/* right drawer: canvases & assistant rules/model */
+.drawer{width:0;flex:none;overflow:hidden;border-left:1px solid transparent;transition:width var(--dur-sheet) var(--ease-enter);display:flex}
+.drawer.open{width:410px;border-left-color:var(--hairline)}
+.drawer-in{width:410px;flex:none;display:flex;flex-direction:column;background:var(--surface-canvas)}
+.dhead{display:flex;align-items:center;gap:10px;padding:14px 14px 12px 18px;border-bottom:1px solid var(--hairline)}
+.dhead .t{flex:1;min-width:0}
+.dhead .t b{display:block;font-size:var(--text-14);font-weight:500}
+.dhead .t small{font-size:var(--text-12);color:var(--muted)}
+.dbody{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+
+.tbl{width:100%;border-collapse:collapse;font-size:var(--text-13)}
+.tbl td{padding:7px 6px;border-bottom:1px solid var(--hairline)}
+.tbl tr.vol td{font-weight:500;background:var(--surface-sunken)}
+.tbl tr.changed td{background:color-mix(in srgb,var(--warn-c) 55%,transparent)}
+.tbl input{font:inherit;color:inherit;border:0;background:none;width:100%;padding:3px 5px;border-radius:6px}
+.tbl input:focus{outline:none;background:var(--surface-raised);box-shadow:var(--shadow-focus),0 0 0 1px var(--hairline-strong)}
+.by{font-size:var(--text-11);color:var(--warn);white-space:nowrap}
+.sec{font-size:var(--text-12);color:var(--muted);margin-top:4px}
+.ent{display:flex;gap:10px;align-items:center;padding:9px;border-radius:var(--radius-inset);background:var(--surface-sunken)}
+.ent .face{width:38px;height:38px;border-radius:var(--radius-control);flex:none;overflow:hidden;position:relative}
+.ent .face .thumb{width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+.ent .i{flex:1;min-width:0}
+.ent .i b{font-weight:500;font-size:var(--text-13)}
+.ent .i small{display:block;color:var(--muted);font-size:var(--text-12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:var(--text-12);color:var(--muted)}
+.select{height:34px;border-radius:var(--radius-control);border:1px solid var(--hairline-strong);background:var(--surface-raised);font:inherit;color:inherit;padding:0 10px}
+.rule{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--radius-inset);background:var(--surface-sunken);font-size:var(--text-13);line-height:1.6}
+.rule small{display:block;color:var(--muted);font-size:var(--text-12)}
+.rule .x{margin-left:auto}
+.empty{padding:48px 16px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
+.empty b{color:var(--fg);font-weight:500;font-size:var(--text-14)}
+.fade-in{animation:fin .22s var(--ease-enter)}
+@keyframes fin{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="demo" role="region" aria-label="原型演示控制（不属于产品界面）">
+	<b>原型 v3</b>
+	<div class="scenes" id="scenes"></div>
+	<span class="note" id="note"></span>
+	<button class="tb" id="prev">上一幕</button>
+	<button class="tb" id="next">下一幕</button>
+	<button class="tb" id="theme">暗色</button>
+</div>
+<div class="app">
+	<aside class="side">
+		<div class="brand">Novelive</div>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2Z"/><path d="M8 7h6"/></svg>书库</a>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1 0 1.7-.8 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.8-1.7 1.7-1.7H16a6 6 0 0 0 6-6c0-4.4-4.5-8.4-10-8.4Z"/></svg>画风库</a>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>用量</a>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>设置</a>
+
+		<h6>当前作品</h6>
+		<div class="work"><div class="cover"></div><div><div style="font-weight:500;font-size:var(--text-13)">雾港</div><div style="font-size:var(--text-11);color:var(--muted)">第一卷</div></div></div>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8Z"/></svg>游玩</a>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>编辑</a>
+		<a class="nav"><svg class="ic" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2Z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7Z"/></svg>设定集</a>
+
+		<div class="prod-row" id="prod-row">
+			<button class="prod-main" id="prod-main">
+				<svg class="ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+				<span>制作</span>
+				<span class="prod-badge num" id="busy-badge"></span>
+			</button>
+			<button class="prod-toggle" id="prod-toggle" aria-expanded="true" aria-label="展开/收起制作角色"><svg class="ic" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+		</div>
+		<nav class="crew-wrap" id="crew-nav" aria-label="制作角色"></nav>
+	</aside>
+
+	<main class="main">
+		<header class="top">
+			<button class="sbtn" id="toggle-rail" aria-expanded="false"></button>
+			<span id="crumb-slot"></span>
+			<div class="top-who" id="top-who"></div>
+			<div class="prog">
+				<span class="state" id="state"></span>
+				<div class="bar"><i id="barfill"></i></div>
+				<span class="txt num" id="progtxt"></span>
+			</div>
+			<button class="btn" id="open-profile"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>规则与模型</button>
+			<button class="btn" id="hard"></button>
+		</header>
+		<div class="workarea">
+			<aside class="rail collapsed" id="rail" aria-label="会话列表">
+				<div class="rail-in">
+					<div class="rail-head"><b id="rail-title">会话</b><button class="iconbtn" id="close-rail" aria-label="收起会话列表"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+					<div class="rail-top"><button class="newbtn" id="new-chat"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="new-label">新建对话</span></button></div>
+					<div class="rail-list" id="rail-list"></div>
+				</div>
+			</aside>
+			<section class="center" aria-label="会话内容">
+				<div class="sbar" id="sbar" style="display:none"></div>
+				<div class="scroll" id="scroll"><div class="col" id="col"></div></div>
+				<div class="composer" id="composer"></div>
+			</section>
+			<aside class="drawer" id="drawer" aria-label="画布与设置"><div class="drawer-in" id="drawer-in"></div></aside>
+		</div>
+	</main>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const I = {
+	check: '<path d="M20 6 9 17l-5-5"/>',
+	x: '<path d="M18 6 6 18M6 6l12 12"/>',
+	undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+	stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+	play: '<path d="M6 4l14 8-14 8Z"/>',
+	chev: '<path d="m9 18 6-6-6-6"/>',
+	back: '<path d="m15 18-6-6 6-6"/>',
+	file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
+	table: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+	book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2Z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7Z"/>',
+	user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+	alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+	send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+	link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+	panel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
+}
+const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24">${I[n]}</svg>`
+
+const crew = {
+	producer: { name: '小诺', role: '制片', glyph: '诺', slot: '主模型', does: '统筹主线、派活、汇报、需要你决定时来问你', hint: '对小诺说…' },
+	archivist: { name: '阿卷', role: '资料员', glyph: '卷', slot: '快速模型 + 主模型', does: '读书、整理设定集和术语、裁原书插图', hint: '直接对阿卷说…（例如：「查一下旧港在原文里出现过几次」）' },
+	writer: { name: '墨白', role: '编剧', glyph: '墨', slot: '写作模型', does: '列场景计划、写剧本、按审稿意见改', hint: '直接对墨白说…（例如：「第 5 场把沈默的独白补回来」）' },
+	reviewer: { name: '严老师', role: '审稿', glyph: '严', slot: '主模型', does: '查忠实度和文风，退回给编剧', hint: '直接对严老师说…（例如：「战斗场面压缩不算丢信息」）' },
+	director: { name: '阿镜', role: '导演', glyph: '镜', slot: '主模型', does: '设计演出、列每张图的清单', hint: '直接对阿镜说…（例如：「雨夜场景多给特写镜头」）' },
+	painter: { name: '小彩', role: '画师', glyph: '彩', slot: '主模型 + 图片模型', does: '写画面描述、出图', hint: '直接对小彩说…（例如：「码头夜景雾淡一点，露出栈桥」）' },
+	supervisor: { name: '老周', role: '美术监修', glyph: '周', slot: '视觉模型', does: '检查出好的图，不合格退回重画', hint: '直接对老周说…（例如：「立绘背景杂色从严把关」）' },
+}
+const crewOrder = Object.keys(crew)
+const ava = (id, size = '') => id === 'you'
+	? `<span class="ava you ${size}">你</span>`
+	: `<span class="ava ${size}" style="--t:var(--t-${id})">${crew[id].glyph}</span>`
+
+const hues = [205, 28, 340, 160, 260, 45, 190, 15]
+function art(kind, i, label) {
+	const h = hues[i % hues.length]
+	const bg = kind === 'scene'
+		? `linear-gradient(180deg,hsl(${h} 30% 72%),hsl(${h} 25% 42%))`
+		: `linear-gradient(160deg,hsl(${h} 35% 90%),hsl(${h} 25% 78%))`
+	const fig = kind === 'scene'
+		? `<svg viewBox="0 0 160 90" preserveAspectRatio="none"><path d="M0 70 L40 52 L70 60 L110 40 L160 58 L160 90 L0 90Z" fill="hsl(${h} 25% 30%)" opacity=".7"/><rect x="118" y="20" width="3" height="40" fill="hsl(${h} 30% 90%)" opacity=".7"/></svg>`
+		: `<svg viewBox="0 0 60 80"><circle cx="30" cy="24" r="11" fill="hsl(${h} 20% 40%)" opacity=".75"/><path d="M12 80 Q14 42 30 40 Q46 42 48 80Z" fill="hsl(${h} 25% 35%)" opacity=".7"/></svg>`
+	return `<div class="thumb ${kind === 'scene' ? 'wide' : ''}" style="background:${bg}">${fig}${label ? `<span class="lab">${label}</span>` : ''}</div>`
+}
+
+const scenes = [
+	{
+		key: '导入', note: '左侧恢复原本侧边栏；「制作」放最后可展开看 7 个角色状态。点任意角色进会话，点会话左上角展开/收起 session 列表。',
+		state: ['待确认', 'wait'], prog: [0, '导入 · 等你确认分卷'], hard: null,
+		roster: { producer: '在跟你说话', archivist: '目录扫完了' },
+		msgs: [
+			{ t: 'div', text: '12 月 10 日 14:02' },
+			{ t: 'user', raw: `<span class="file">${ic('file')}雾港.txt <span style="color:var(--muted)">1.2 MB</span></span>` },
+			{ t: 'task', m: 'archivist', sid: 'scan', title: '扫描目录', meta: '312 章 · 8 秒', chip: ['完成', 'ok'] },
+			{ t: 'agent', text: '<p>识别出 312 章。我改了两处：前 3 章是楔子和人物表，合成了「序章」；第 88 章开头写着「第二部」，从那里分成两卷。</p><p>你想怎么改编？完全照原文，还是压缩一些？</p>',
+				done: [{ text: '分卷：2 卷，309 章（合并 3 章）' }],
+				cards: [{ id: 'import', icon: 'table', title: '分卷与章节', meta: '2 卷 · 309 章 · 小诺改了 2 处' }] },
+			{ t: 'user', text: '战斗戏压缩，感情戏保留。' },
+			{ t: 'agent', text: '<p>记下了，之后每一章都按这个写。分卷没问题的话就开始读书，第一卷大概半小时。</p>',
+				done: [{ text: '改编要求：战斗压缩、感情戏保留' }], actions: [{ label: '开始读书', primary: true, goto: 1 }] },
+		],
+	},
+	{
+		key: '读书', note: '点左侧「制作 → 阿卷」进入阿卷会话，点左上角「会话」可直观看到阿卷正在读第二卷的进度条和历史任务。',
+		state: ['待确认', 'wait'], prog: [0.1, '第一卷读完 · 第二卷后台 40/222'], hard: 'stop',
+		roster: { producer: '在跟你说话', archivist: '读第二卷 40/222' },
+		msgs: [
+			{ t: 'div', text: '14:05 · 读书' },
+			{ t: 'task', m: 'archivist', sid: 'read1', title: '读第一卷', meta: '87 章 · 9 角色 · 14 地点 · 32 术语 · 31 分钟', chip: ['完成', 'ok'] },
+			{ t: 'task', m: 'archivist', sid: 'read2', title: '读第二卷', meta: '后台进行中', chip: ['40/222', 'run'], prog: 40 / 222 },
+			{ t: 'agent', text: '<p>第一卷读完了。主要角色 9 个，第一章出场的是<b>沈默</b>和<b>阿雾</b>。有两处我拿不准：</p>',
+				asks: [
+					{ q: '「灯婆」是人名还是称号？', opts: ['人名', '称号'] },
+					{ q: '第 12 章的「旧港」和「雾港」是同一个地方吗？', opts: ['同一个', '不是，旧港是老城区'] },
+				],
+				cards: [{ id: 'bible', icon: 'book', title: '设定集 · 第一卷', meta: '9 角色 · 14 地点 · 32 术语' }] },
+			{ t: 'user', text: '灯婆是称号，指陈婆。旧港是雾港的老城区，不是一个地方。' },
+			{ t: 'agent', text: '<p>改好了。接下来定画风：你导入时选了画风库的「淡彩赛璐璐」，我让小彩先画 4 张样张。</p>',
+				done: [{ text: '设定集：「灯婆」改为称号，挂到角色「陈婆」' }, { text: '设定集：新增地点「旧港」，属于雾港老城区' }] },
+		],
+	},
+	{
+		key: '定画风', note: '点样张卡直接进入小彩该轮会话；点会话左上角可随时切换历史轮次或新开对话试画。',
+		state: ['待确认', 'wait'], prog: [0.12, '定画风'], hard: 'stop',
+		roster: { producer: '在跟你说话', archivist: '读第二卷 96/222', painter: '画风样张 第 2 轮' },
+		msgs: [
+			{ t: 'div', text: '14:38 · 定画风' },
+			{ t: 'task', m: 'painter', sid: 'style1', title: '画风样张 · 第 1 轮', meta: '4 张 · 1 分 40 秒', chip: ['完成', 'ok'], thumbs: [0, 1, 2, 3].map((i) => art('char', i, `${i + 1}`)) },
+			{ t: 'user', text: '太萌了，眼睛小一点，线条硬一点。' },
+			{ t: 'agent', text: '<p>改了画风描述，让小彩重画一轮。</p>', done: [{ text: '画风描述：眼睛缩小，线条改为硬朗、收尾利落' }] },
+			{ t: 'task', m: 'painter', sid: 'style2', title: '画风样张 · 第 2 轮', meta: '4 张 · 1 分 52 秒', chip: ['完成', 'ok'], thumbs: [4, 5, 6, 7].map((i, k) => art('char', i, `${k + 1}`)) },
+			{ t: 'user', text: '第 3 张对了。' },
+			{ t: 'agent', text: '<p>画风定稿，用第 3 张当样张。接下来是第一章的两位：沈默和阿雾。</p>', done: [{ text: '画风定稿（第 2 轮 · 第 3 张）' }] },
+		],
+	},
+	{
+		key: '定角色', note: '主线里可直接点图选定稿，也可以点左侧「制作 → 小彩」进会话和画师细聊。',
+		state: ['待确认', 'wait'], prog: [0.14, '定角色 · 第一章 2 位'], hard: 'stop',
+		roster: { producer: '在跟你说话', archivist: '读第二卷 131/222', painter: '阿雾 候选 第 2 轮' },
+		msgs: [
+			{ t: 'div', text: '14:46 · 定角色' },
+			{ t: 'task', m: 'painter', sid: 'cast1', title: '第一章角色候选', meta: '沈默 3 张 · 阿雾 3 张', chip: ['完成', 'ok'], thumbs: [art('char', 0, '沈默 A'), art('char', 2, '沈默 B'), art('char', 4, '阿雾 A'), art('char', 6, '阿雾 B')] },
+			{ t: 'agent', text: '<p>沈默照原书插图 1 的裁图画的，我先定成 A。阿雾原书没有正面插图，照文字画的，你看看。</p>',
+				done: [{ text: '沈默定稿（候选 A）' }], cards: [{ id: 'cast', icon: 'user', title: '第一章角色', meta: '沈默 已定稿 · 阿雾 待定' }] },
+			{ t: 'user', text: '阿雾的头发是灰蓝色不是黑色，衣服照插图第 3 张那件。' },
+			{ t: 'agent', text: '<p>换了参考、改了外形，重画 3 个候选，点一张定稿：</p>',
+				done: [{ text: '阿雾参考图：换成插图 3 的裁图' }, { text: '阿雾外形：发色 黑 → 灰蓝' }] },
+			{ t: 'task', m: 'painter', sid: 'cast2', title: '阿雾 · 候选第 2 轮', meta: '3 张 · 点图片即可选', chip: ['完成', 'ok'], pick: true, thumbs: [art('char', 1, 'A'), art('char', 3, 'B'), art('char', 5, 'C')] },
+			{ t: 'agent', text: '<p>阿雾定稿。第一章的画风和角色齐了，开工。</p>', done: [{ text: '阿雾定稿（候选 B）' }] },
+		],
+	},
+	{
+		key: '制作中', note: '左侧「制作」可收起；点任意角色或章节步骤进会话，点会话左上角「会话」按钮展开 session 列表看该角色全部工作。',
+		state: ['制作中', 'busy'], prog: [0.16, '第 1 章 · 出图 18/26'], hard: 'stop',
+		roster: { producer: '看着第 1 章', archivist: '读第二卷 190/222', painter: '第 1 章出图 18/26', supervisor: '审第 1 章 · 退回 1' },
+		msgs: [
+			{ t: 'div', text: '14:51 · 第 1 章开工' },
+			{ t: 'chapter', id: 'ch1' },
+			{ t: 'agent', text: '<p>严老师退回了第 5 场：沈默在码头的独白砍得太多，丢了「旧港」这条线索。墨白已经改好，复查通过了。</p>' },
+		],
+		updates: { ch1: 'drawing' },
+	},
+	{
+		key: '第一章验收', note: '第一章发布后，主线里可勾选修改；要细调某一步，点左侧「制作」下对应角色进原 session 直接聊。',
+		state: ['待确认', 'wait'], prog: [0.18, '第 1 章已发布 · 等你看'], hard: null,
+		roster: { producer: '等你看第 1 章', archivist: '第二卷读完了' },
+		msgs: [
+			{ t: 'div', text: '15:32 · 第 1 章做完' },
+			{ t: 'agent', text: '<p>第 1 章做完了：14 场、380 句、26 张图，用时 41 分钟。我自己过了一遍，有三处你可能在意：</p>',
+				checks: [
+					{ t: '第 5 场沈默的语气比原文冷', s: '原文这里他在开玩笑，剧本里成了冷淡的回答' },
+					{ t: '「码头夜景」和原书插图不像', s: '原书路灯是两盏，栈桥更长' },
+					{ t: '第 9 场删掉了一段回忆', s: '为了压缩战斗前的铺垫；后面第 14 章会再提到' },
+				],
+				actions: [{ label: '试玩第 1 章' }, { label: '改勾选的几处' }, { label: '继续制作', primary: true, goto: 6 }] },
+		],
+		updates: { ch1: 'published' },
+	},
+	{
+		key: '后台与问题', note: '点左侧「制作 → 小彩」再点左上角「会话」，能一眼看到小彩手上同时在跑的工作（第 7 章被拦截 + 历史 5 个会话）。',
+		state: ['制作中', 'busy'], prog: [6 / 87, '第一卷 已发布 6 / 87 章'], hard: 'stop',
+		roster: { producer: '有 2 件事问你', writer: '写第 9 章 · 第 4 场', reviewer: '审第 8 章', director: '第 8 章演出', painter: '出图 · 第 6–7 章', supervisor: '审第 7 章' },
+		alert: ['producer', 'painter'],
+		msgs: [
+			{ t: 'user', text: '第 2 处改一下，其余没问题，继续。' },
+			{ t: 'agent', text: '<p>好，「码头夜景」交给小彩重画，其余章节开工。</p>', done: [{ text: '重画「码头夜景」：两盏路灯、栈桥加长' }] },
+			{ t: 'batch', id: 'b1' },
+			{ t: 'div', text: '16:40' },
+			{ t: 'agent', text: '<p>第 7 章有 1 张图被图片接口的审核拦了：「栈桥 · 尸体特写」，降敏重画一次还是不行。我建议改成暗场，只画倒在栈桥上的影子，台词不动。</p>',
+				decision: { tag: '会改变画面内容', actions: [{ label: '同意', primary: true }, { label: '换个说法' }, { label: '先用占位图' }] } },
+			{ t: 'agent', text: '<p>另外，你已经第三次把沈默的「喂喂」改成「诶」了。要不要定成墨白的规则，以后都这样写？</p>',
+				actions: [{ label: '定成墨白的规则', primary: true, rule: true }, { label: '不用' }] },
+		],
+	},
+]
+
+const chapterStates = {
+	drawing: {
+		chip: ['制作中', 'run'], steps: [
+			{ m: 'writer', sid: 'ch1-write', s1: '写剧本', s2: '14 场', st: 'ok' },
+			{ m: 'reviewer', sid: 'ch1-review', s1: '审稿', s2: '退回 1 场', st: 'ok' },
+			{ m: 'director', sid: 'ch1-stage', s1: '演出', s2: '26 张图', st: 'ok' },
+			{ m: 'painter', sid: 'ch1-draw', s1: '出图', s2: '18/26', st: 'now' },
+		], prog: 18 / 26,
+	},
+	published: {
+		chip: ['已发布', 'ok'], steps: [
+			{ m: 'writer', sid: 'ch1-write', s1: '写剧本', s2: '14 场', st: 'ok' },
+			{ m: 'reviewer', sid: 'ch1-review', s1: '审稿', s2: '退回 1 场', st: 'ok' },
+			{ m: 'director', sid: 'ch1-stage', s1: '演出', s2: '26 张图', st: 'ok' },
+			{ m: 'painter', sid: 'ch1-draw', s1: '出图', s2: '26/26', st: 'ok' },
+		], foot: true,
+	},
+}
+
+const ch1Chain = [
+	['writer', 'ch1-write', '写剧本'],
+	['reviewer', 'ch1-review', '审稿'],
+	['director', 'ch1-stage', '演出'],
+	['painter', 'ch1-draw', '出图'],
+	['supervisor', 'ch1-sup', '监修'],
+]
+
+const sessionDefs = {
+	producer: [
+		{ id: 'main', title: '主线 · 雾港', sub: '导入到制作全过程', doing: (sc) => scenes[sc].roster.producer || '等待指示', minScene: 0, kind: 'main' },
+		{ id: 'side-awu', title: '支线 · 讨论阿雾性格', sub: '昨日 · 6 条消息', minScene: 2, status: () => 'done', origin: '你开的支线 · 不显示进度卡', entries: () => [
+			{ from: 'you', text: '阿雾在前期是不是太冷漠了？我想让她在第 3 章就露出一点善意。' },
+			{ from: 'producer', text: '<p>原书里阿雾到第 6 章才真正信任沈默。如果你希望提前，我可以给墨白加一条第 3 章的局部提示：在对话里加一处递伞的细节，不改主线。</p>' },
+		] },
+	],
+	archivist: [
+		{ id: 'read2', title: '读第二卷 · 222 章', sub: (sc) => sc >= 5 ? '222 章 · 新增 6 角色 11 地点' : '40 / 222 章 · 后台预览',
+			doing: (sc) => sc >= 5 ? null : '正在读第 128 章「潮声」', prog: (sc) => sc >= 5 ? null : 40 / 222,
+			minScene: 1, status: (sc) => sc >= 5 ? 'done' : 'running', mode: 'loop', origin: '由小诺派发 · 第二卷准备',
+			entries: (sc) => [
+				{ from: 'producer', to: 'archivist', kind: '交代', body: '第二卷（222 章）在后台读，不急，随时可插话调整关注点。' },
+				...(sc >= 5
+					? [{ from: 'archivist', kind: '交出', body: '222 章预览与设定集综合完成：新增主要角色 6 位、地点 11 处。' }]
+					: [{ from: 'archivist', kind: '进行中', working: '逐章预览 40/222 · 正在读第 128 章「潮声」…' }]),
+			] },
+		{ id: 'read1', title: '读第一卷 · 87 章', sub: '9 角色 · 14 地点 · 32 术语', minScene: 1, status: () => 'done', origin: '由小诺派发 · 第一卷准备',
+			entries: () => [
+				{ from: 'producer', to: 'archivist', kind: '交代', body: '读第一卷（87 章），产出设定集、术语表和剧情骨架。改编要求：战斗压缩、感情戏保留。' },
+				{ from: 'archivist', kind: '交出', body: '<b>逐章预览 87/87</b><br>第 1 章 雾中来信：沈默在码头收到无名信……<br>第 2 章 灯婆：……' },
+				{ from: 'archivist', kind: '交出', body: '<b>设定集</b>：9 个主要角色、14 个地点、32 个术语；剧情骨架 6 段。' },
+				{ from: 'archivist', to: 'producer', kind: '拿不准', ret: true, body: '<ol><li>「灯婆」有时像人名有时像称号</li><li>第 12 章「旧港」与「雾港」混用</li></ol>' },
+			] },
+		{ id: 'scan', title: '扫描目录', sub: '312 章 · 8 秒', minScene: 0, status: () => 'done', origin: '由小诺派发 · 导入',
+			entries: () => [
+				{ from: 'producer', to: 'archivist', kind: '交代', body: '扫描《雾港.txt》目录，识别分卷、楔子和附录。' },
+				{ from: 'archivist', kind: '交出', body: '<ul><li>312 个章标题，1,184,220 字</li><li>第 1–3 章：楔子、人物表、地图说明</li><li>第 88 章首行：「第二部 · 旧港」</li></ul>' },
+			] },
+	],
+	writer: [
+		{ id: 'ch9-write', title: '第 9 章 · 写剧本', sub: '已写 3/11 场', doing: () => '正在写第 4 场「钟室对峙」', prog: () => 4 / 11,
+			minScene: 6, status: () => 'running', mode: 'single', origin: '由小诺派发 · 第 9 章「雾钟」',
+			entries: () => [
+				{ from: 'producer', to: 'writer', kind: '交代', body: '第 9 章，原文第 1–72 段。规则：战斗压缩、感情戏保留；旁白不用第二人称。' },
+				{ from: 'writer', kind: '交出', body: '<b>场景计划 · 11 场</b><ol><li>钟楼外 · 雾起</li><li>楼梯间 · 沈默听见钟声</li><li>钟室 · 遇见守灯人</li><li>……</li></ol>' },
+				{ from: 'writer', kind: '交出', body: '<div class="script"><span class="sp">旁白</span>钟声从雾里压下来，码头的灯一盏接一盏暗了。<br><span class="sp">沈默</span>这口钟十年没响过了。</div>' },
+				{ from: 'writer', kind: '进行中', working: '正在写第 4 场「钟室对峙」…' },
+			] },
+		{ id: 'ch1-write', title: '第 1 章 · 写剧本', sub: '14 场 · 修订 1 场 · 已过审', minScene: 4, status: () => 'done', origin: '由小诺派发 · 第 1 章「雾中来信」', chain: ch1Chain,
+			entries: () => [
+				{ from: 'producer', to: 'writer', kind: '交代', body: '第 1 章，原文第 1–86 段。改编要求：战斗压缩、感情戏保留。' },
+				{ from: 'writer', kind: '交出', body: '<b>场景计划 · 14 场</b><ol><li>码头 · 夜 · 沈默收信</li><li>沈默家 · 拆信</li><li>灯塔下 · 遇见阿雾</li><li>……</li></ol>' },
+				{ from: 'writer', kind: '交出', body: '<div class="script"><span class="sp">沈默</span>喂喂，这年头还有人写信？<br><span class="sp">旁白</span>信封是湿的，像在雾里放了一整夜。<br><span class="sp">阿雾</span>……那封信，是我放的。</div>' },
+				{ from: 'reviewer', to: 'writer', kind: '退回', ret: true, jump: ['reviewer', 'ch1-review', '看严老师审稿会话'], body: '第 5 场：沈默在码头的独白压成 5 句，丢了「旧港」这条线索（原文第 41–44 段）。' },
+				{ from: 'writer', kind: '修改', body: '<div class="script"><span class="del">我不记得那里。</span><br><span class="ins">旧港……父亲最后一次出海，就是从那里。</span></div>' },
+				{ from: 'reviewer', kind: '复查', body: '第 5 场通过，转交阿镜做演出。' },
+			] },
+	],
+	reviewer: [
+		{ id: 'ch8-review', title: '第 8 章 · 审稿', sub: '已审 5/12 场', doing: () => '核对第 6 场原文第 30–55 段', prog: () => 5 / 12,
+			minScene: 6, status: () => 'running', mode: 'loop', origin: '由小诺派发 · 第 8 章「第二封信」',
+			entries: () => [
+				{ from: 'producer', to: 'reviewer', kind: '交代', body: '检查第 8 章剧本忠实度（12 场）。注意：战斗压缩不算丢信息。' },
+				{ from: 'reviewer', kind: '检查', body: '第 1–5 场：无关键信息遗漏。' },
+				{ from: 'reviewer', kind: '进行中', working: '正在对照原文第 30–55 段检查第 6 场…' },
+			] },
+		{ id: 'ch1-review', title: '第 1 章 · 审稿', sub: '退回 1 场 · 复查通过', minScene: 4, status: () => 'done', origin: '由小诺派发 · 第 1 章「雾中来信」', chain: ch1Chain,
+			entries: () => [
+				{ from: 'producer', to: 'reviewer', kind: '交代', body: '对照原文第 1–86 段检查第 1 章剧本。' },
+				{ from: 'reviewer', to: 'writer', kind: '退回', ret: true, jump: ['writer', 'ch1-write', '看墨白修订'], body: '第 5 场缺少「旧港」线索，后续第 12 章要用到。其余 13 场通过。' },
+				{ from: 'reviewer', kind: '复查', body: '墨白补回旧港线索，复查通过。' },
+			] },
+	],
+	director: [
+		{ id: 'ch8-stage', title: '第 8 章 · 演出与清单', sub: '已排 5/12 场', doing: () => '编排第 6 场镜头与表情切换', prog: () => 6 / 12,
+			minScene: 6, status: () => 'running', mode: 'loop', origin: '由小诺派发 · 第 8 章「第二封信」',
+			entries: () => [
+				{ from: 'producer', to: 'director', kind: '交代', body: '给第 8 章写舞台演出指令，复用已有背景「码头夜景」「沈默家」。' },
+				{ from: 'director', kind: '进行中', working: '正在编排第 6 场镜头与表情切换…' },
+			] },
+		{ id: 'ch1-stage', title: '第 1 章 · 演出与清单', sub: '26 张图（背景 6 · 立绘 9 · 表情 8 · CG 3）', minScene: 4, status: () => 'done', origin: '由小诺派发 · 第 1 章「雾中来信」', chain: ch1Chain,
+			entries: () => [
+				{ from: 'producer', to: 'director', kind: '交代', body: '给第 1 章 14 场剧本补演出指令，列图片清单。' },
+				{ from: 'director', kind: '交出', body: '<b>图片清单 · 26 张</b><ul><li>背景 6：码头夜景、沈默家、灯塔下……</li><li>立绘 9：沈默常服、阿雾雨衣……</li><li>表情差分 8、CG 3</li></ul>' },
+			] },
+	],
+	painter: [
+		{ id: 'ch7-draw', title: '第 7 章 · 出图', sub: '11 / 14 张', doing: () => '「栈桥 · 尸体特写」被审核拦截', prog: () => 11 / 14,
+			minScene: 6, status: () => 'warn', mode: 'single', origin: '由小诺派发 · 第 7 章「栈桥」',
+			entries: () => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '按第 7 章清单画 14 张图。' },
+				{ from: 'painter', kind: '交出', body: '已完成 11 张，其余 2 张排队中。', grid: [0, 1, 2, 3], scene: true },
+				{ from: 'painter', to: 'producer', kind: '被拦截', ret: true, body: '「栈桥 · 尸体特写」被图片接口审核拦截，降敏改写一次仍未通过。已报给小诺等你定方案；你也可以直接在这里告诉我怎么改画面。' },
+			] },
+		{ id: 'ch6-redraw', title: '第 1 章 · 重画码头夜景', sub: '1 张 · 两盏路灯、加长栈桥', doing: () => '生成第 1 轮…', prog: () => 0.4,
+			minScene: 6, status: () => 'running', mode: 'single', origin: '由小诺派发 · 按第 1 章验收意见',
+			entries: () => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '重画「码头夜景」：原书路灯是两盏，栈桥拉长。' },
+				{ from: 'painter', kind: '进行中', working: '正在重画「码头夜景」…' },
+			] },
+		{ id: 'ch1-draw', title: '第 1 章 · 出图', sub: (sc) => sc >= 5 ? '26/26 · 全部通过' : '18 / 26 张',
+			doing: (sc) => sc >= 5 ? null : '重画「码头夜景」第 2 轮（老周退回）', prog: (sc) => sc >= 5 ? null : 18 / 26,
+			minScene: 4, status: (sc) => sc >= 5 ? 'done' : 'running', mode: 'single', origin: '由小诺派发 · 第 1 章「雾中来信」', chain: ch1Chain,
+			entries: (sc) => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '按阿镜清单出 26 张图（沿用已定稿画风与角色）。' },
+				{ from: 'painter', kind: '交出', body: '已出 18 张。', grid: [0, 1, 2, 3, 4, 5, 6, 7], scene: true },
+				{ from: 'supervisor', to: 'painter', kind: '退回', ret: true, jump: ['supervisor', 'ch1-sup', '看老周监修会话'], body: '「码头夜景」：雾太浓，看不清栈桥结构。' },
+				...(sc >= 5
+					? [{ from: 'painter', kind: '交出', body: '「码头夜景」第 2 轮完成，全章 26/26 齐了。', grid: [3], scene: true }]
+					: [{ from: 'painter', kind: '进行中', working: '重画「码头夜景」第 2 轮…' }]),
+			] },
+		{ id: 'cast2', title: '阿雾 · 候选第 2 轮', sub: '3 张 · 已选 B', minScene: 3, status: () => 'done', origin: '由小诺派发 · 定角色',
+			entries: () => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '参考换成插图 3 裁图；发色灰蓝；衣服照插图 3。' },
+				{ from: 'painter', kind: '交出', grid: [1, 3, 5] },
+				{ from: 'supervisor', kind: '检查', body: '3 张都通过，B 的衣服和插图最一致。' },
+			] },
+		{ id: 'cast1', title: '第一章角色候选', sub: '沈默 3 张 · 阿雾 3 张', minScene: 3, status: () => 'done', origin: '由小诺派发 · 定角色',
+			entries: () => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '沈默用插图 1 裁图；阿雾照文字描述。各画 3 张。' },
+				{ from: 'painter', kind: '交出', grid: [0, 2, 4, 6, 1, 3] },
+			] },
+		{ id: 'style2', title: '画风样张 · 第 2 轮', sub: '4 张 · 定稿第 3 张', minScene: 2, status: () => 'done', origin: '由小诺派发 · 定画风',
+			entries: () => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '眼睛缩小，线条硬朗、收尾利落。' },
+				{ from: 'painter', kind: '交出', grid: [4, 5, 6, 7] },
+				{ from: 'supervisor', to: 'painter', kind: '退回', ret: true, body: '第 2 张眼睛没缩小。' },
+				{ from: 'painter', kind: '交出', body: '重画第 2 张。', grid: [5] },
+			] },
+		{ id: 'style1', title: '画风样张 · 第 1 轮', sub: '4 张', minScene: 2, status: () => 'done', origin: '由小诺派发 · 定画风',
+			entries: () => [
+				{ from: 'producer', to: 'painter', kind: '交代', body: '按画风库「淡彩赛璐璐」画 4 张样张。' },
+				{ from: 'painter', kind: '交出', grid: [0, 1, 2, 3] },
+			] },
+	],
+	supervisor: [
+		{ id: 'ch7-sup', title: '第 7 章 · 美术监修', sub: '已过 11/14 张', doing: () => '等待小彩补交剩余 3 张', prog: () => 11 / 14,
+			minScene: 6, status: () => 'running', mode: 'loop', origin: '由小诺派发 · 第 7 章「栈桥」',
+			entries: () => [
+				{ from: 'supervisor', kind: '检查', body: '已过 11 张，均与第一卷画风一致。' },
+				{ from: 'supervisor', kind: '进行中', working: '等待小彩补交剩余 3 张…' },
+			] },
+		{ id: 'ch1-sup', title: '第 1 章 · 美术监修', sub: (sc) => sc >= 5 ? '26/26 全部通过' : '已审 18 张 · 退回 1 张',
+			doing: (sc) => sc >= 5 ? null : '等「码头夜景」第 2 轮重审', prog: (sc) => sc >= 5 ? null : 18 / 26,
+			minScene: 4, status: (sc) => sc >= 5 ? 'done' : 'running', mode: 'loop', origin: '由小诺派发 · 第 1 章「雾中来信」', chain: ch1Chain,
+			entries: (sc) => [
+				{ from: 'supervisor', kind: '检查', body: '第 1–17 张通过（画风一致、透明底干净、人物不越界）。' },
+				{ from: 'supervisor', to: 'painter', kind: '退回', ret: true, jump: ['painter', 'ch1-draw', '看小彩重画'], body: '「码头夜景」雾太浓，栈桥轮廓几乎看不见，建议减淡前景雾层。' },
+				...(sc >= 5
+					? [{ from: 'supervisor', kind: '检查', body: '重画版通过，第 1 章 26/26 全部合格。' }]
+					: [{ from: 'supervisor', kind: '进行中', working: '等待小彩交「码头夜景」第 2 轮…' }]),
+			] },
+	],
+}
+
+const batchRows = [
+	[2, '灯婆', '已发布', 'ok', []], [3, '旧港', '已发布', 'ok', []], [4, '无名信', '已发布', 'ok', []], [5, '潮汐表', '已发布', 'ok', []], [6, '夜渡', '已发布', 'ok', []],
+	[7, '栈桥', '出图 · 审核拦截', 'warn', ['painter', 'supervisor'], ['painter', 'ch7-draw']],
+	[8, '第二封信', '演出', 'run', ['director'], ['director', 'ch8-stage']],
+	[9, '雾钟', '写剧本 · 第 4 场', 'run', ['writer'], ['writer', 'ch9-write']],
+	[10, '守灯人', '等待', '', []],
+]
+
+/* ------- state ------- */
+let scene = 4
+let member = 'producer'
+let sessionId = 'main'
+let backTo = null
+let crewOpen = true
+let railOpen = false // starts collapsed; click top-left "会话" to show/collapse
+let drawer = null
+let stopped = false
+let ruleAdded = false
+let sendMode = null
+const picked = { cast2: 1 }
+const undone = new Set()
+const answered = {}
+const mainExtra = []
+const sessionExtra = {}
+const customSessions = {}
+let customSeq = 1
+
+const q = new URLSearchParams(location.search)
+if (q.has('scene')) scene = Math.max(0, Math.min(scenes.length - 1, +q.get('scene') || 0))
+if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark'
+if (q.get('member') && crew[q.get('member')]) {
+	member = q.get('member')
+	sessionId = q.get('sid') || visibleSessions(member)[0]?.id || ''
+}
+if (q.get('rail') === '1') railOpen = true
+if (q.get('drawer')) { const [type, id] = q.get('drawer').split(':'); drawer = { type, id } }
+
+function visibleSessions(m) {
+	const base = (sessionDefs[m] || []).filter((s) => s.minScene <= scene)
+	return [...(customSessions[m] || []), ...base]
+}
+function getSession(m, sid) {
+	return visibleSessions(m).find((s) => s.id === sid) || visibleSessions(m)[0] || null
+}
+function sessionStatus(s) {
+	if (!s) return 'done'
+	if (s.kind === 'main') return 'main'
+	if (s.custom) return 'direct'
+	return s.status ? s.status(scene) : 'done'
+}
+function chapterState(id) {
+	let st = null
+	for (let i = 0; i <= scene; i++) if (scenes[i].updates?.[id]) st = scenes[i].updates[id]
+	return chapterStates[st]
+}
+
+function renderScenes() {
+	$('#scenes').innerHTML = scenes.map((s, i) => `<button aria-current="${i === scene}" data-scene="${i}">${i + 1} ${s.key}</button>`).join('')
+	$('#note').textContent = scenes[scene].note
+	$('#prev').disabled = scene === 0
+	$('#next').disabled = scene === scenes.length - 1
+	$('#theme').textContent = document.documentElement.dataset.theme === 'dark' ? '亮色' : '暗色'
+}
+
+function renderSidebar() {
+	const s = scenes[scene]
+	let busy = 0
+	$('#crew-nav').innerHTML = crewOrder.map((id) => {
+		const list = visibleSessions(id)
+		const live = list.filter((x) => ['running', 'warn'].includes(sessionStatus(x))).length
+		const statusText = stopped && s.roster[id] && id !== 'producer' ? '已停下' : s.roster[id]
+		const active = !!statusText || live > 0
+		if (active && id !== 'producer') busy++
+		const alert = (s.alert || []).includes(id) || list.some((x) => sessionStatus(x) === 'warn')
+		const cur = id === member
+		return `<button class="cm ${active ? 'active' : ''} ${alert ? 'alert' : ''}" aria-current="${cur ? 'page' : 'false'}" data-member="${id}">
+			${ava(id)}
+			<div class="ci">
+				<div class="cn">${crew[id].name}<small>${crew[id].role}</small></div>
+				<div class="cs">${esc(statusText || '空闲')}</div>
+			</div>
+			${live ? `<span class="cnt num">${live}</span>` : ''}
+		</button>`
+	}).join('')
+	$('#crew-nav').classList.toggle('closed', !crewOpen)
+	$('#prod-toggle').setAttribute('aria-expanded', String(crewOpen))
+	$('#prod-row').classList.toggle('active', !crewOpen)
+	const b = $('#busy-badge')
+	b.textContent = stopped ? '已停止' : busy ? `${busy} 人在忙` : '空闲'
+	b.className = `prod-badge num ${!stopped && busy ? 'busy' : ''}`
+}
+
+function renderTop() {
+	const s = scenes[scene]
+	const list = visibleSessions(member)
+	const running = list.filter((x) => sessionStatus(x) === 'running').length
+	const warns = list.filter((x) => sessionStatus(x) === 'warn').length
+	const badge = warns ? `<span class="scnt warn num">待决定 ${warns}</span>`
+		: running ? `<span class="scnt run num">进行中 ${running}</span>`
+		: `<span class="scnt num">${list.length}</span>`
+	const tb = $('#toggle-rail')
+	tb.setAttribute('aria-expanded', String(railOpen))
+	tb.innerHTML = `${ic('panel')}<span>会话</span>${badge}`
+
+	$('#crumb-slot').innerHTML = backTo ? `<button class="crumb" id="goback">${ic('back')}${esc(backTo.label)}</button>` : ''
+	const c = crew[member]
+	const cur = getSession(member, sessionId)
+	$('#top-who').innerHTML = `${ava(member, 'sm')}<b>${c.name}</b><small>${c.role}${cur && cur.kind !== 'main' ? ` · ${esc(cur.title)}` : ''}</small>`
+
+	const [word, cls] = stopped ? ['已停止', ''] : s.state
+	const st = $('#state'); st.textContent = word; st.className = `state ${cls}`
+	$('#barfill').style.transform = `scaleX(${s.prog[0]})`
+	$('#progtxt').textContent = s.prog[1]
+	const hb = $('#hard')
+	if (!s.hard) { hb.style.display = 'none' } else {
+		hb.style.display = ''
+		hb.innerHTML = stopped ? `${ic('play')}继续` : `${ic('stop')}停止`
+	}
+}
+
+function renderRail() {
+	$('#rail').classList.toggle('collapsed', !railOpen)
+	$('#rail-title').textContent = `${crew[member].name} · 全部会话`
+	$('#new-label').textContent = member === 'producer' ? '新建支线' : `和${crew[member].name}新建对话`
+	const list = visibleSessions(member)
+	const live = list.filter((s) => ['running', 'warn', 'main'].includes(sessionStatus(s)))
+	const past = list.filter((s) => !['running', 'warn', 'main'].includes(sessionStatus(s)))
+
+	const itemHtml = (s) => {
+		const st = sessionStatus(s)
+		const sub = typeof s.sub === 'function' ? s.sub(scene) : s.sub
+		const doing = typeof s.doing === 'function' ? s.doing(scene) : s.doing
+		const p = typeof s.prog === 'function' ? s.prog(scene) : s.prog
+		const badge = st === 'running' ? '<span class="chip run">进行中</span>'
+			: st === 'warn' ? '<span class="chip warn">待决定</span>'
+			: st === 'direct' ? '<span class="chip">直接对话</span>'
+			: st === 'done' ? '<span class="chip ok">完成</span>'
+			: ''
+		const doingHtml = doing
+			? `<div class="doing">${st === 'running' ? '<span class="spin"></span>' : st === 'warn' ? ic('alert') : ''}<span>${esc(doing)}</span></div>`
+			: ''
+		const progHtml = p != null ? `<div class="sprog"><i style="width:${Math.round(p * 100)}%"></i></div>` : ''
+		return `<button class="sitem ${st === 'warn' ? 'warn' : ''}" aria-current="${s.id === sessionId}" data-sid="${s.id}">
+			<div class="sh"><span class="st">${esc(s.title)}</span>${badge}</div>
+			${doingHtml}${progHtml}
+			<div class="sm num">${esc(sub || '')}</div>
+		</button>`
+	}
+
+	let html = ''
+	if (member === 'producer') {
+		html += `<div class="rail-sec">主线</div>${live.map(itemHtml).join('')}`
+		if (past.length) html += `<div class="rail-sec">支线 (${past.length})</div>${past.map(itemHtml).join('')}`
+	} else {
+		if (live.length) html += `<div class="rail-sec">正在做 (${live.length})</div>${live.map(itemHtml).join('')}`
+		if (past.length) html += `<div class="rail-sec">已完成与对话 (${past.length})</div>${past.map(itemHtml).join('')}`
+		if (!list.length) html = `<div style="padding:18px 8px;font-size:var(--text-12);color:var(--muted)">${crew[member].name} 还没有接活，点上方可直接对话。</div>`
+	}
+	$('#rail-list').innerHTML = html
+}
+
+function renderDone(list, key) {
+	return `<div class="done">${list.map((d, i) => {
+		const k = `${key}:${i}`, u = undone.has(k)
+		return `<div class="did ${u ? 'undone' : ''}">${ic(u ? 'undo' : 'check')}<span>${esc(d.text)}</span><button class="undo" data-undo="${k}">${u ? '恢复' : `${ic('undo')}撤销`}</button></div>`
+	}).join('')}</div>`
+}
+function renderTask(m) {
+	const thumbs = m.thumbs ? `<div class="thumbs">${m.thumbs.map((html, i) => m.pick ? html.replace('class="thumb', `data-pick="${m.sid}:${i}" class="thumb pick ${picked[m.sid] === i ? 'picked' : ''}`) : html).join('')}</div>` : ''
+	return `<div class="card clickable" data-jump="${m.m}:${m.sid}">
+		<div class="task">${ava(m.m, 'md')}<div class="info"><div class="title">${crew[m.m].name} · ${esc(m.title)}</div><div class="meta num">${esc(m.meta)}</div></div>
+		<div class="right"><span class="chip ${m.chip[1]} num">${m.chip[0]}</span><span>看会话</span>${ic('chev')}</div></div>
+		${m.prog != null ? `<div class="mini"><i style="width:${m.prog * 100}%"></i></div>` : ''}${thumbs}</div>`
+}
+function renderChapter(m) {
+	const c = chapterState(m.id)
+	return `<div class="card">
+		<div class="chap-head clickable" data-jump="painter:ch1-draw" style="cursor:pointer"><div class="title">第 1 章 · 雾中来信</div><span class="chip ${c.chip[1]}">${c.chip[0]}</span><span style="font-size:var(--text-12);color:var(--muted)">点任一步进对应会话</span></div>
+		<div class="steps">${c.steps.map((s) => `<button class="step ${s.st}" data-jump="${s.m}:${s.sid}">${ava(s.m, 'sm')}<div style="min-width:0"><div class="s1">${s.s1}${s.st === 'ok' ? ic('check') : ''}</div><div class="s2 num">${crew[s.m].name} · ${s.s2}</div></div></button>`).join('')}</div>
+		${c.prog != null ? `<div class="mini"><i style="width:${c.prog * 100}%"></i></div>` : ''}
+		${c.foot ? `<div class="chap-foot"><button class="btn sm">${ic('play')}试玩</button><button class="btn sm">编辑</button></div>` : ''}</div>`
+}
+function renderBatch() {
+	return `<div class="card">
+		<div class="chap-head"><div class="title">第 2–20 章 · 后台制作</div><span class="chip num">已发布 5 · 制作中 3 · 等待 11</span></div>
+		<div class="mini"><i style="width:${5 / 19 * 100}%"></i></div>
+		<div class="batch-list">${batchRows.filter((r) => r[3] && r[3] !== 'ok').map((r) => `<button class="brow" ${r[5] ? `data-jump="${r[5][0]}:${r[5][1]}"` : ''}><span class="n num">第 ${r[0]} 章</span><span class="t">${r[1]}</span><span class="ws">${r[4].map((w) => ava(w, 'sm')).join('')}</span><span class="chip ${r[3]}">${r[2]}</span>${ic('chev')}</button>`).join('')}</div></div>`
+}
+function renderCanvasCard(c) {
+	return `<div class="card clickable" data-canvas="${c.id}"><div class="task"><span class="ava md" style="--t:var(--fg-2)">${ic(c.icon)}</span><div class="info"><div class="title">${esc(c.title)}</div><div class="meta">${esc(c.meta)}</div></div><div class="right">打开画布${ic('chev')}</div></div></div>`
+}
+function renderAgent(m, key) {
+	let html = `<div class="msg fade-in">${ava('producer', 'md')}<div class="bodyc"><div class="name"><b>小诺</b> · 制片</div><div class="text">${m.text}</div>`
+	if (m.asks) html += `<div class="asks">${m.asks.map((a, qi) => `<div class="ask"><div class="q">${esc(a.q)}</div><div class="opts">${a.opts.map((o, oi) => `<button class="opt" aria-pressed="${answered[`${key}:${qi}`] === oi}" data-ans="${key}:${qi}:${oi}">${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>`
+	if (m.checks) html += `<div class="checks">${m.checks.map((c, i) => `<label><input type="checkbox" ${i === 1 ? 'checked' : ''}><span>${esc(c.t)}<small>${esc(c.s)}</small></span></label>`).join('')}</div>`
+	if (m.done) html += renderDone(m.done, key)
+	if (m.cards) html += m.cards.map(renderCanvasCard).join('')
+	if (m.decision) html += `<div class="decision"><span class="tag">${ic('alert')} ${m.decision.tag}，需要你同意</span><div class="actions">${m.decision.actions.map((a) => `<button class="btn sm ${a.primary ? 'primary' : ''}">${a.label}</button>`).join('')}</div></div>`
+	if (m.actions) html += `<div class="actions">${m.actions.map((a) => `<button class="btn sm ${a.primary ? 'primary' : ''}" ${a.goto != null ? `data-goto="${a.goto}"` : ''} ${a.rule ? 'data-rule="1"' : ''} ${a.rule && ruleAdded ? 'disabled' : ''}>${a.rule && ruleAdded ? '已定成规则' : a.label}</button>`).join('')}</div>`
+	return html + '</div></div>'
+}
+function renderMainMsg(m, key) {
+	switch (m.t) {
+		case 'div': return `<div class="divider">${esc(m.text)}</div>`
+		case 'user': return `<div class="msg user fade-in">${m.raw || `<div class="bubble">${esc(m.text)}</div>`}</div>`
+		case 'agent': return renderAgent(m, key)
+		case 'task': return `<div class="fade-in">${renderTask(m)}</div>`
+		case 'chapter': return `<div class="fade-in">${renderChapter(m)}</div>`
+		case 'batch': return `<div class="fade-in">${renderBatch(m)}</div>`
+	}
+	return ''
+}
+
+function renderEntry(e) {
+	if (e.from === 'you') return `<div class="msg user fade-in"><div class="bubble">${esc(e.text || e.body)}</div></div>`
+	const who = crew[e.from]
+	const to = e.to ? ` → ${crew[e.to].name}` : ''
+	let body = ''
+	if (e.text) body += `<div class="text">${e.text}</div>`
+	if (e.body) body += `<div class="box2">${e.body}</div>`
+	if (e.grid) body += `<div class="grid">${e.grid.map((i) => art(e.scene ? 'scene' : 'char', i)).join('')}</div>`
+	if (e.working) body += `<div class="working"><span class="spin"></span>${esc(e.working)}</div>`
+	if (e.jump) body += `<div><button class="jump" data-jump="${e.jump[0]}:${e.jump[1]}">${ic('link')}${esc(e.jump[2])}${ic('chev')}</button></div>`
+	if (e.sync) body += `<div class="sync-note">${ic('check')}${esc(e.sync)}</div>`
+	return `<div class="msg ${e.ret ? 'ret' : ''} fade-in">${ava(e.from, 'md')}<div class="bodyc"><div class="name"><b>${who.name}</b>${esc(to)}${e.kind ? `<span>· ${esc(e.kind)}</span>` : ''}</div>${body}</div></div>`
+}
+
+const modeLabels = {
+	single: [['interrupt', '打断重做当前项'], ['next', '从下一项起']],
+	loop: [['next', '下一轮就看到']],
+}
+
+function renderCenter(scrollEnd) {
+	const cur = getSession(member, sessionId)
+	const sbar = $('#sbar')
+	if (!cur) {
+		sbar.style.display = 'none'
+		$('#col').innerHTML = `<div class="empty">${ava(member, 'lg')}<b>${crew[member].name} · ${crew[member].role}</b><div>${crew[member].does}</div><button class="btn primary" id="empty-new">开始直接对话</button></div>`
+		renderComposer(null)
+		return
+	}
+	if (cur.kind === 'main') {
+		sbar.style.display = 'none'
+		let html = ''
+		for (let i = 0; i <= scene; i++) scenes[i].msgs.forEach((m, j) => { html += renderMainMsg(m, `${i}.${j}`) })
+		mainExtra.forEach((m, j) => { html += renderMainMsg(m, `x.${j}`) })
+		$('#col').innerHTML = html
+		renderComposer(cur)
+	} else {
+		sbar.style.display = ''
+		const chainHtml = cur.chain ? `<div class="chain">${cur.chain.map(([m, sid, lbl], idx) =>
+			`${idx ? '<span class="arr">›</span>' : ''}<button aria-current="${m === member && sid === cur.id}" data-jump="${m}:${sid}">${ava(m, 'sm')}${lbl}</button>`
+		).join('')}</div>` : ''
+		sbar.innerHTML = `<span class="origin">${esc(cur.origin || `与${crew[member].name}的直接对话`)}</span>${chainHtml}`
+		const base = cur.custom ? cur.entries : cur.entries(scene)
+		const all = base.concat(sessionExtra[`${member}:${cur.id}`] || [])
+		$('#col').innerHTML = all.length
+			? all.map(renderEntry).join('')
+			: `<div class="empty">${ava(member, 'lg')}<b>直接和${crew[member].name}对话</b><div>不用经过小诺；商量好的要求和规则会同步回主线。</div></div>`
+		renderComposer(cur)
+	}
+	if (scrollEnd) {
+		const toEnd = () => { const sc = $('#scroll'); if (sc) sc.scrollTop = sc.scrollHeight }
+		toEnd(); requestAnimationFrame(() => requestAnimationFrame(toEnd))
+	}
+}
+
+function renderComposer(cur) {
+	const comp = $('#composer')
+	if (!cur) { comp.innerHTML = ''; return }
+	const st = sessionStatus(cur)
+	let topBar = ''
+	if (cur.kind !== 'main' && st === 'running' && modeLabels[cur.mode]) {
+		const labels = modeLabels[cur.mode]
+		if (!sendMode || !labels.some((l) => l[0] === sendMode)) sendMode = labels[0][0]
+		topBar = `<div class="to">正在进行中 · 直接插话给 ${ava(member, 'sm')} ${crew[member].name}<span style="flex:1"></span><div class="mode" role="radiogroup">${labels.map(([k, l]) => `<button role="radio" aria-pressed="${sendMode === k}" data-mode="${k}">${l}</button>`).join('')}</div></div>`
+	} else if (cur.kind !== 'main') {
+		topBar = `<div class="to">直接对 ${ava(member, 'sm')} ${crew[member].name} 说${st === 'done' ? '（继续追问、修改或定规则）' : ''}</div>`
+	}
+	comp.innerHTML = `${topBar}<div class="box"><textarea id="input" rows="1" placeholder="${esc(crew[member].hint)}"></textarea><button class="send" id="send" aria-label="发送">${ic('send')}</button></div>`
+}
+
+function renderDrawer() {
+	const el = $('#drawer'), inn = $('#drawer-in')
+	if (!drawer) { el.classList.remove('open'); return }
+	el.classList.add('open')
+	let head = '', body = ''
+	if (drawer.type === 'profile') {
+		const id = drawer.id, c = crew[id]
+		const rules = {
+			writer: [['沈默的口头禅「喂喂」写作「诶」', '第 7 章起 · 来自你 3 次修改', ruleAdded], ['旁白不用第二人称', '整部作品 · 你在第 1 章说的', true]],
+			reviewer: [['战斗场面可以压缩，不算丢信息', '整部作品 · 来自改编要求', true]],
+			painter: [['立绘一律到膝盖上方', '整部作品 · 默认', true]],
+			producer: [['花钱超过 5 元的返工先问我', '整部作品 · 你设的', true]],
+		}[id] || []
+		head = `${ava(id, 'md')}<div class="t"><b>${c.name} · 规则与模型</b><small>${c.role} · ${c.does}</small></div>`
+		body = `<div class="field"><label>用的模型</label><select class="select"><option>${c.slot}（默认）</option><option>自定义…</option></select></div>
+			<div class="field"><label>长期规则（对所有新会话生效）</label>${rules.filter((r) => r[2]).map(([t, sub]) => `<div class="rule"><span>${esc(t)}<small>${esc(sub)}</small></span><button class="iconbtn x" aria-label="删除">${ic('x')}</button></div>`).join('') || '<div style="font-size:var(--text-12);color:var(--muted)">还没有</div>'}</div>`
+	} else {
+		;[head, body] = canvasHtml(drawer.id)
+	}
+	inn.innerHTML = `<div class="dhead">${head}<button class="iconbtn" id="dclose" aria-label="关闭">${ic('x')}</button></div><div class="dbody">${body}</div>`
+}
+
+function canvasHtml(id) {
+	if (id === 'import') {
+		const rows = [
+			['vol', '第一卷 · 雾港', '第 1–87 章', ''],
+			['changed', '序章', '原第 1–3 章合并', '小诺合并'],
+			['', '第 1 章 雾中来信', '1.4 万字', ''],
+			['', '第 2 章 灯婆', '1.1 万字', ''],
+			['vol changed', '第二卷 · 旧港', '第 88–312 章', '小诺分卷'],
+			['', '第 88 章 第二部 · 旧港', '0.9 万字', ''],
+		]
+		return [`<span class="ava md" style="--t:var(--fg-2)">${ic('table')}</span><div class="t"><b>分卷与章节</b><small>你和小诺都能改 · 改动标黄</small></div>`,
+			`<table class="tbl">${rows.map(([c, a, b, by]) => `<tr class="${c}"><td><input value="${esc(a)}"></td><td style="color:var(--muted);white-space:nowrap">${b}</td><td>${by ? `<span class="by">${by}</span>` : ''}</td></tr>`).join('')}</table>`]
+	}
+	if (id === 'bible') {
+		const ch = [['沈默', '主角 · 码头搬运工，收到无名信', 0], ['阿雾', '灯塔下的少女，信是她放的', 1], ['陈婆（灯婆）', '守灯的老妇人 · 称号由你确认', 2], ['周掌柜', '码头货栈老板', 3]]
+		return [`<span class="ava md" style="--t:var(--fg-2)">${ic('book')}</span><div class="t"><b>设定集 · 第一卷</b><small>9 角色 · 14 地点 · 32 术语</small></div>`,
+			`<div class="sec">角色</div>${ch.map(([n, d, i]) => `<div class="ent"><div class="face">${art('char', i)}</div><div class="i"><b>${n}</b><small>${d}</small></div></div>`).join('')}
+			<div class="sec">地点</div><div class="ent"><div class="i"><b>雾港</b><small>沿海港城，终年有雾</small></div></div><div class="ent" style="box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 40%,transparent)"><div class="i"><b>旧港</b><small>雾港老城区 · 刚由小诺新增</small></div><span class="by">新增</span></div>`]
+	}
+	return [`<span class="ava md" style="--t:var(--fg-2)">${ic('user')}</span><div class="t"><b>第一章角色</b><small>点候选定稿 · 也可直接对小彩说</small></div>`,
+		`<div class="sec">沈默 · 已定稿</div><div class="thumbs" style="padding:0">${[0, 2, 4].map((i, k) => art('char', i, ['A', 'B', 'C'][k]).replace('class="thumb', `class="thumb ${k === 0 ? 'picked' : ''}`)).join('')}</div>
+		<div class="field"><label>外形</label><div class="box2">二十出头，短黑发，眉骨高，旧呢子外套，左手缠着绷带。</div></div>
+		<div class="sec">阿雾 · 待定</div><div class="thumbs" style="padding:0">${[4, 6, 0].map((i, k) => art('char', i, ['A', 'B', 'C'][k])).join('')}</div>`]
+}
+
+function render(scrollEnd = false) {
+	if (!getSession(member, sessionId)) sessionId = visibleSessions(member)[0]?.id || ''
+	renderScenes(); renderSidebar(); renderTop(); renderRail(); renderDrawer(); renderCenter(scrollEnd)
+}
+function goScene(i) { scene = Math.max(0, Math.min(scenes.length - 1, i)); stopped = false; render(true) }
+function selectMember(m, sid = null, keepBack = false) {
+	if (!keepBack) backTo = null
+	member = m
+	sessionId = sid || visibleSessions(m)[0]?.id || ''
+	if (drawer?.type === 'profile') drawer = { type: 'profile', id: m }
+	render(true)
+}
+function jumpTo(m, sid) {
+	if (member === 'producer' && sessionId === 'main' && !(m === 'producer' && sid === 'main')) {
+		backTo = { member: 'producer', sessionId: 'main', label: '回到小诺' }
+	}
+	selectMember(m, sid, true)
+}
+function createDirect() {
+	const id = `direct-${customSeq++}`
+	const title = member === 'producer' ? `新支线 ${customSeq - 1}` : `直接对话 · ${crew[member].name}`
+	;(customSessions[member] ||= []).unshift({ id, title, sub: '刚刚 · 你发起', custom: true, entries: [] })
+	sessionId = id
+	render(true)
+	requestAnimationFrame(() => $('#input')?.focus())
+}
+function send() {
+	const inp = $('#input'); if (!inp) return
+	const v = inp.value.trim(); if (!v) return
+	const cur = getSession(member, sessionId); if (!cur) return
+	if (cur.kind === 'main') {
+		mainExtra.push({ t: 'user', text: v })
+		mainExtra.push({ t: 'agent', text: '<p>（原型）收到。实际产品里我会直接改能撤销的东西，或把活派给对应成员的新会话。</p>' })
+	} else {
+		const st = sessionStatus(cur)
+		const reply = st === 'running'
+			? ({
+				interrupt: `好，我停下手上这项，按「${esc(v)}」重做。`,
+				next: `收到，这项做完不动，从下一项开始按「${esc(v)}」来。`,
+			}[sendMode] || `下一轮我就按「${esc(v)}」调整。`)
+			: `明白。我直接按「${esc(v)}」处理——需要的话也可以把这条记成我的长期规则。`
+		const sync = member === 'producer' ? null : '摘要已同步给小诺'
+		const push = [{ from: 'you', text: v }, { from: member, kind: st === 'running' ? '已收到插话' : '回复', body: reply, sync }]
+		if (cur.custom) cur.entries.push(...push)
+		else (sessionExtra[`${member}:${cur.id}`] ||= []).push(...push)
+	}
+	inp.value = ''
+	renderCenter(true)
+}
+
+document.addEventListener('click', (e) => {
+	const t = e.target.closest('button,[data-jump],[data-canvas],[data-pick]')
+	if (!t) return
+	if (t.dataset.scene) return goScene(+t.dataset.scene)
+	if (t.id === 'prev') return goScene(scene - 1)
+	if (t.id === 'next') return goScene(scene + 1)
+	if (t.id === 'theme') {
+		const d = document.documentElement.dataset.theme === 'dark'
+		document.documentElement.dataset.theme = d ? 'light' : 'dark'; renderScenes(); return
+	}
+	if (t.id === 'prod-toggle') { crewOpen = !crewOpen; return renderSidebar() }
+	if (t.id === 'prod-main') { crewOpen = true; return selectMember('producer', 'main') }
+	if (t.id === 'toggle-rail') { railOpen = !railOpen; renderTop(); renderRail(); return }
+	if (t.id === 'close-rail') { railOpen = false; renderTop(); renderRail(); return }
+	if (t.id === 'goback' && backTo) { const b = backTo; backTo = null; return selectMember(b.member, b.sessionId) }
+	if (t.id === 'hard') { stopped = !stopped; renderSidebar(); renderTop(); return }
+	if (t.id === 'open-profile') {
+		drawer = drawer?.type === 'profile' && drawer.id === member ? null : { type: 'profile', id: member }
+		return renderDrawer()
+	}
+	if (t.id === 'dclose') { drawer = null; return renderDrawer() }
+	if (t.id === 'new-chat' || t.id === 'empty-new') return createDirect()
+	if (t.dataset.member) return selectMember(t.dataset.member)
+	if (t.dataset.sid) { sessionId = t.dataset.sid; return render(true) }
+	if (t.dataset.pick) { e.stopPropagation(); const [id, i] = t.dataset.pick.split(':'); picked[id] = +i; return renderCenter() }
+	if (t.dataset.jump) { e.stopPropagation(); const [m, sid] = t.dataset.jump.split(':'); return jumpTo(m, sid) }
+	if (t.dataset.canvas) { const id = t.dataset.canvas; drawer = drawer?.type === 'canvas' && drawer.id === id ? null : { type: 'canvas', id }; return renderDrawer() }
+	if (t.dataset.undo) { const k = t.dataset.undo; undone.has(k) ? undone.delete(k) : undone.add(k); return renderCenter() }
+	if (t.dataset.ans) { const [k, qi, oi] = t.dataset.ans.split(':'); answered[`${k}:${qi}`] = +oi; return renderCenter() }
+	if (t.dataset.goto) return goScene(+t.dataset.goto)
+	if (t.dataset.rule) { ruleAdded = true; drawer = { type: 'profile', id: 'writer' }; return render() }
+	if (t.dataset.mode) { sendMode = t.dataset.mode; return renderComposer(getSession(member, sessionId)) }
+	if (t.id === 'send') return send()
+})
+document.addEventListener('keydown', (e) => {
+	if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'input') { e.preventDefault(); send() }
+	if (e.key === 'Escape' && drawer) { drawer = null; renderDrawer() }
+})
+
+render(true)
+</script>
+</body>
+</html>
