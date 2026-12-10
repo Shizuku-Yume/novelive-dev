@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { type BigIntStats, renameSync } from 'node:fs'
+import { type BigIntStats, existsSync, renameSync } from 'node:fs'
 import {
 	access,
 	mkdir,
@@ -11,7 +11,7 @@ import {
 	writeFile,
 } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { compile } from '@earendil-works/pi-schema'
 import {
 	formatVersion,
@@ -140,6 +140,28 @@ export function encodeProjectDocument<T>(
 	decode(file, JSON.parse(json))
 	return `${json}\n`
 }
+export function isDomainProjectDatabase(dbPath: string): boolean {
+	if (!existsSync(dbPath)) return false
+	try {
+		const probe = new DatabaseSync(dbPath, { readOnly: true })
+		try {
+			const row = probe.prepare('PRAGMA user_version').get() as
+				| { user_version?: number }
+				| undefined
+			if (row?.user_version !== 1) return false
+			const hasSessionEntry = probe
+				.prepare(
+					"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_entry' LIMIT 1",
+				)
+				.get()
+			return hasSessionEntry !== undefined
+		} finally {
+			probe.close()
+		}
+	} catch {
+		return false
+	}
+}
 
 export class Project {
 	readonly tasks: ProjectTasks
@@ -182,16 +204,28 @@ export class Project {
 		await readDocument(root, projectFiles.series)
 		const path = join(root, projectFiles.database)
 		await access(path)
-		const project = new Project(root, openProjectDatabase(path, false))
-		// Materialize audited file writes whose database half committed but whose
-		// file half never landed before the last close — the database is the
-		// source of truth and the intent rows carry the full content.
-		await reconcileAuditedWrites(project)
-		if (needsSourceIndexBackfill(project.database)) {
-			await backfillSourceIndex(project)
-			markSourceIndexBackfilled(project.database)
+		let database: DatabaseSync
+		if (isDomainProjectDatabase(path)) {
+			const auxPath = join(root, 'editor.db')
+			database = openProjectDatabase(auxPath, !existsSync(auxPath))
+		} else {
+			database = openProjectDatabase(path, false)
 		}
-		return project
+		const project = new Project(root, database)
+		try {
+			// Materialize audited file writes whose database half committed but whose
+			// file half never landed before the last close — the database is the
+			// source of truth and the intent rows carry the full content.
+			await reconcileAuditedWrites(project)
+			if (needsSourceIndexBackfill(project.database)) {
+				await backfillSourceIndex(project)
+				markSourceIndexBackfilled(project.database)
+			}
+			return project
+		} catch (error) {
+			project.close()
+			throw error
+		}
 	}
 
 	read<T>(file: ProjectDocument<T>): Promise<T> {

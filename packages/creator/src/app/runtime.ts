@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ImageContent } from '@earendil-works/pi-ai'
@@ -16,9 +16,11 @@ import {
 	createEmptyRoleSummaries,
 	type GlobalCrewSummaryEvent,
 	loadSessionTimeline,
+	persistUiCard,
 	RoleSessionRuntime,
 	recoverInterruptedSession,
 	type SessionDeltaPayload,
+	sanitizeCardText,
 	type UiCard,
 } from '../agent-runtime'
 import {
@@ -73,6 +75,7 @@ import {
 	type CrewRole,
 	DomainProject,
 	DomainProjectError,
+	detectActiveDownstream,
 	listAssetVersionHistory,
 	type MessageFocus,
 	type ProposalRecord,
@@ -720,6 +723,33 @@ function inferAssetKindFromId(assetId: string): AssetKind {
 	return 'location'
 }
 
+function collectChapterRelatedAssetIds(
+	project: DomainProject,
+	workId: string,
+	chapterId: string,
+): string[] {
+	const ids = new Set<string>()
+	for (const asset of project.store.listAssets(workId)) {
+		if (
+			asset.metadata.chapterId !== chapterId &&
+			!asset.assetId.includes(chapterId)
+		) {
+			continue
+		}
+		ids.add(asset.assetId)
+		if (
+			asset.kind === 'character' ||
+			asset.kind === 'expression' ||
+			asset.kind === 'location' ||
+			asset.kind === 'variant'
+		) {
+			const entityPrefix = asset.assetId.split('/')[0]
+			if (entityPrefix) ids.add(entityPrefix)
+		}
+	}
+	return Array.from(ids)
+}
+
 export class CrewAppRuntime {
 	private readonly deps: CrewAppDependencies
 	private readonly streamBus: CrewStreamBus
@@ -734,6 +764,18 @@ export class CrewAppRuntime {
 	private readonly activeSessionTurns = new Map<string, AbortController>()
 	private readonly cacheCopyMemo = new Map<string, string>()
 	private scheduler: CrewWorkflowScheduler | null = null
+	private readonly schedulerAssetSnapshots = new Map<
+		string,
+		Map<
+			string,
+			{
+				revision: number
+				status: string
+				activeVersionId: string | null
+				filePath: string
+			}
+		>
+	>()
 	private unsubSummary: (() => void) | null = null
 	private closed = false
 
@@ -943,6 +985,7 @@ export class CrewAppRuntime {
 				return this.scheduler
 			}
 		}
+		const customPaintAsset = this.deps.paintAsset
 		this.scheduler = new CrewWorkflowScheduler({
 			project,
 			resolveProject: (targetWorkId) => this.resolveProject(targetWorkId),
@@ -984,17 +1027,132 @@ export class CrewAppRuntime {
 			toolContextFactory: this.deps.toolContextFactory,
 			streamFn: this.deps.streamFn,
 			fetch: this.deps.fetch,
-			paintAsset: this.deps.paintAsset,
+			paintAsset: customPaintAsset
+				? async (paintInput) => {
+						const outcome = await customPaintAsset(paintInput)
+						if (outcome.ok) {
+							const proj = this.openProjectsByWork.get(
+								paintInput.painterSession.workId,
+							)
+							if (proj) {
+								const asset = proj.store.getAsset(
+									paintInput.painterSession.workId,
+									paintInput.task.assetId,
+								)
+								const cachePath = await this.copyProjectImageToCache(
+									proj,
+									outcome.filePath || asset?.filePath || '',
+								)
+								this.publishWorkEvent(paintInput.painterSession.workId, {
+									type: 'asset.changed',
+									payload: {
+										workId: paintInput.painterSession.workId,
+										assetId: paintInput.task.assetId,
+										revision: asset?.revision ?? 1,
+										kind:
+											asset?.kind ??
+											inferAssetKindFromId(paintInput.task.assetId),
+										reason: 'painted',
+										...(cachePath ? { cachePath } : {}),
+									},
+								})
+							}
+						}
+						return outcome
+					}
+				: undefined,
 			inspectAsset: this.deps.inspectAsset,
 			onEvent: (event) => this.handleSchedulerEvent(event),
 		})
 		return this.scheduler
 	}
 
+	private captureSchedulerAssetSnapshot(
+		project: DomainProject,
+		workId: string,
+	): void {
+		const map = new Map<
+			string,
+			{
+				revision: number
+				status: string
+				activeVersionId: string | null
+				filePath: string
+			}
+		>()
+		for (const asset of project.store.listAssets(workId)) {
+			map.set(asset.assetId, {
+				revision: asset.revision,
+				status: asset.status,
+				activeVersionId: asset.activeVersionId,
+				filePath: asset.filePath,
+			})
+		}
+		this.schedulerAssetSnapshots.set(workId, map)
+	}
+
+	private async flushSchedulerAssetChanges(
+		project: DomainProject,
+		workId: string,
+	): Promise<void> {
+		const previous = this.schedulerAssetSnapshots.get(workId)
+		const currentAssets = project.store.listAssets(workId)
+		for (const asset of currentAssets) {
+			const prev = previous?.get(asset.assetId)
+			const changed =
+				!prev ||
+				prev.revision !== asset.revision ||
+				prev.activeVersionId !== asset.activeVersionId ||
+				(prev.status !== asset.status &&
+					(asset.status === 'drawn' ||
+						asset.status === 'needs_attention' ||
+						asset.status === 'stale'))
+			if (!changed) continue
+			const reason =
+				asset.status === 'needs_attention'
+					? 'placeholder'
+					: asset.status === 'stale'
+						? 'stale'
+						: asset.activeVersionId
+							? 'adopted'
+							: 'painted'
+			const cachePath = await this.copyProjectImageToCache(
+				project,
+				asset.filePath,
+			)
+			this.publishWorkEvent(workId, {
+				type: 'asset.changed',
+				payload: {
+					workId,
+					assetId: asset.assetId,
+					revision: asset.revision,
+					kind: asset.kind,
+					reason,
+					...(cachePath ? { cachePath } : {}),
+				},
+			})
+		}
+		this.captureSchedulerAssetSnapshot(project, workId)
+	}
+
 	private handleSchedulerEvent(event: SchedulerEvent): void {
 		const runtime = this.runtimes.get(event.workId)
 		runtime?.publishWorkRoleSummary(event.workId)
+		const proj = runtime?.project ?? this.openProjectsByWork.get(event.workId)
 		switch (event.type) {
+			case 'step_started':
+				if (proj && !this.schedulerAssetSnapshots.has(event.workId)) {
+					this.captureSchedulerAssetSnapshot(proj, event.workId)
+				}
+				break
+			case 'step_completed':
+				if (
+					proj &&
+					(event.role === 'painter' || event.role === 'art_supervisor')
+				) {
+					void this.flushSchedulerAssetChanges(proj, event.workId)
+				}
+				break
 			case 'gate_paused':
 				this.publishAlert(event.workId, {
 					kind: 'confirm',
@@ -1008,7 +1166,6 @@ export class CrewAppRuntime {
 				})
 				break
 			case 'chapter_published': {
-				const proj = runtime?.project
 				const chapter = proj?.store.getChapter(event.workId, event.chapterId)
 				this.publishWorkEvent(event.workId, {
 					type: 'chapter.changed',
@@ -1037,6 +1194,9 @@ export class CrewAppRuntime {
 				})
 				break
 			case 'work_completed':
+				if (proj) {
+					void this.flushSchedulerAssetChanges(proj, event.workId)
+				}
 				this.publishAlert(event.workId, {
 					kind: event.needsAttention ? 'attention' : 'work_done',
 					summary: event.needsAttention
@@ -1054,11 +1214,12 @@ export class CrewAppRuntime {
 		relativePath: string,
 	): Promise<string | undefined> {
 		if (!relativePath) return undefined
-		const cacheKey = `${project.root}:${relativePath}`
-		const cached = this.cacheCopyMemo.get(cacheKey)
-		if (cached) return cached
 		try {
 			if (!(await project.exists(relativePath))) return undefined
+			const stats = await stat(join(project.root, relativePath))
+			const cacheKey = `${project.root}:${relativePath}:${stats.mtimeMs}:${stats.size}`
+			const cached = this.cacheCopyMemo.get(cacheKey)
+			if (cached) return cached
 			const bytes = await project.readFile(relativePath)
 			const ext = extname(relativePath) || '.webp'
 			const cachePath = `crew/${createHash('sha256').update(bytes).digest('hex')}${ext}`
@@ -1273,6 +1434,69 @@ export class CrewAppRuntime {
 				)
 			}
 			return `已确认降敏调整方案，资产「${proposal.targetId}」等待按新方案重绘。`
+		}
+		if (proposal.actionKind === 'downstream_chapter_rework') {
+			const runtime = this.getRoleRuntime(proposal.workId, project)
+			const payload = isPlainRecord(proposal.summary.payload)
+				? proposal.summary.payload
+				: undefined
+			const targetIds = new Set<string>()
+			if (Array.isArray(payload?.activeSessionIds)) {
+				for (const sid of payload.activeSessionIds) {
+					if (typeof sid === 'string' && sid.length > 0) {
+						targetIds.add(sid)
+					}
+				}
+			}
+			const relatedAssetIds = collectChapterRelatedAssetIds(
+				project,
+				proposal.workId,
+				proposal.targetId,
+			)
+			const currentConflict = detectActiveDownstream(
+				project,
+				proposal.workId,
+				proposal.targetId,
+				{ relatedAssetIds },
+			)
+			for (const active of currentConflict.activeSessions) {
+				targetIds.add(active.sessionId)
+			}
+			let abortedCount = 0
+			for (const sessionId of targetIds) {
+				const controller = this.activeSessionTurns.get(sessionId)
+				controller?.abort()
+				const aborted = runtime.abort(sessionId)
+				const currentSession = project.store.getSession(sessionId)
+				if (!aborted && currentSession?.status === 'running') {
+					project.store.updateSessionStatus(sessionId, 'interrupted')
+					abortedCount += 1
+				} else if (aborted || controller) {
+					abortedCount += 1
+				}
+			}
+			const chapter = project.store.getChapter(
+				proposal.workId,
+				proposal.targetId,
+			)
+			let nextRevision = proposal.targetRevision
+			if (chapter) {
+				const updated = project.store.updateChapterStatus(
+					proposal.workId,
+					chapter.chapterId,
+					'pending',
+					{ published: false, bumpRevision: true },
+				)
+				nextRevision = updated.revision
+			}
+			scheduler.enqueueWork(proposal.workId, {
+				autoStart: Boolean(this.deps.resolveModel),
+			})
+			runtime.publishWorkRoleSummary(proposal.workId)
+			const chapterLabel = chapter
+				? `第 ${chapter.seq} 章「${chapter.title}」`
+				: proposal.targetId
+			return `已中止旧版下游任务（${abortedCount} 个会话），并按第 ${nextRevision} 版将${chapterLabel}重新加入制作队列。`
 		}
 		// Downstream proposal or generic confirm proposal: enqueue work if needed
 		if (proposal.targetKind === 'chapter') {
@@ -1638,6 +1862,95 @@ export class CrewAppRuntime {
 			focus: promptInput?.focus,
 		})
 
+		const wrappedTools = assembled.tools.map((tool) => {
+			if (tool.name !== 'art_paint' && tool.name !== 'art_inspect') {
+				return tool
+			}
+			return {
+				...tool,
+				execute: async (
+					toolCallId: string,
+					params: unknown,
+					signal?: AbortSignal,
+					onUpdate?: Parameters<typeof tool.execute>[3],
+				) => {
+					const result = await tool.execute(
+						toolCallId,
+						params,
+						signal,
+						onUpdate,
+					)
+					const details = isPlainRecord(result?.details)
+						? result.details
+						: undefined
+					const assetId =
+						typeof details?.assetId === 'string'
+							? details.assetId
+							: isPlainRecord(params) && typeof params.assetId === 'string'
+								? params.assetId
+								: undefined
+					if (assetId) {
+						const asset = project.store.getAsset(workId, assetId)
+						if (
+							tool.name === 'art_paint' &&
+							result?.isError !== true &&
+							details?.checkPassed === true
+						) {
+							const versionId =
+								typeof details.versionId === 'string'
+									? details.versionId
+									: undefined
+							const version = versionId
+								? project.store.getAssetVersion(versionId)
+								: undefined
+							const filePath = version?.filePath ?? asset?.filePath ?? ''
+							const cachePath = await this.copyProjectImageToCache(
+								project,
+								filePath,
+							)
+							this.publishWorkEvent(workId, {
+								type: 'asset.changed',
+								payload: {
+									workId,
+									assetId,
+									revision: asset?.revision ?? 1,
+									kind: asset?.kind ?? inferAssetKindFromId(assetId),
+									reason: 'painted',
+									...(cachePath ? { cachePath } : {}),
+								},
+							})
+						} else if (tool.name === 'art_inspect' && asset) {
+							const verdict =
+								typeof details?.verdict === 'string'
+									? details.verdict
+									: undefined
+							if (
+								verdict === 'pass' ||
+								(verdict === 'reject' && asset.status === 'needs_attention')
+							) {
+								const cachePath = await this.copyProjectImageToCache(
+									project,
+									asset.filePath,
+								)
+								this.publishWorkEvent(workId, {
+									type: 'asset.changed',
+									payload: {
+										workId,
+										assetId,
+										revision: asset.revision,
+										kind: asset.kind,
+										reason: verdict === 'pass' ? 'adopted' : 'placeholder',
+										...(cachePath ? { cachePath } : {}),
+									},
+								})
+							}
+						}
+					}
+					return result
+				},
+			}
+		})
+
 		const abortController = new AbortController()
 		this.activeSessionTurns.set(session.sessionId, abortController)
 		this.deps.onActiveChange?.(workId, true)
@@ -1648,7 +1961,7 @@ export class CrewAppRuntime {
 				model: resolvedModel.model,
 				apiKey: resolvedModel.apiKey,
 				systemPrompt: assembled.systemPrompt,
-				tools: assembled.tools,
+				tools: wrappedTools,
 				...(options?.skipUserPersist
 					? { continueExisting: true }
 					: promptInput
@@ -2379,9 +2692,27 @@ export class CrewAppRuntime {
 								input.proposalId,
 							)
 						}
+						runtime.publishWorkRoleSummary(input.workId)
+						if (this.subscribedSessions.has(res.proposal.sessionId)) {
+							this.streamBus.publishSessionDelta({
+								sessionId: res.proposal.sessionId,
+								workId: input.workId,
+								role:
+									project.store.getSession(res.proposal.sessionId)?.role ??
+									'producer',
+								done: true,
+								updatedAt: Date.now(),
+							})
+							this.streamBus.flushNow()
+						}
 						return { proposal: toProposalDto(res.proposal) }
 					}
-					const res = runtime.rejectProposal(input.proposalId, input.reason)
+					const rejectReason =
+						input.reason ??
+						(target.actionKind === 'downstream_chapter_rework'
+							? '先让当前批次跑完，暂不中止运行中的下游任务。'
+							: undefined)
+					const res = runtime.rejectProposal(input.proposalId, rejectReason)
 					if (!res.ok) {
 						throw new DomainProjectError(
 							res.reason === 'not_found' ? 'not_found' : 'conflict',
@@ -2390,6 +2721,19 @@ export class CrewAppRuntime {
 								: '该提案已被处理，无法重复拒绝。',
 							input.proposalId,
 						)
+					}
+					runtime.publishWorkRoleSummary(input.workId)
+					if (this.subscribedSessions.has(res.proposal.sessionId)) {
+						this.streamBus.publishSessionDelta({
+							sessionId: res.proposal.sessionId,
+							workId: input.workId,
+							role:
+								project.store.getSession(res.proposal.sessionId)?.role ??
+								'producer',
+							done: true,
+							updatedAt: Date.now(),
+						})
+						this.streamBus.flushNow()
 					}
 					return { proposal: toProposalDto(res.proposal) }
 				}),
@@ -3270,6 +3614,387 @@ export class CrewAppRuntime {
 		}
 	}
 
+	async recordManualChapterSave(input: {
+		workId: string
+		chapterId: string
+		reason: 'edit' | 'undo' | 'rewrite' | 'history'
+		sceneId?: string
+		summaryText?: string
+	}): Promise<{
+		chapterRevision?: number
+		syncEntryIds: string[]
+		conflictProposalId?: string
+	}> {
+		if (this.closed) {
+			return { syncEntryIds: [] }
+		}
+		const dir = await this.deps.resolveProjectDir(input.workId)
+		if (!dir) {
+			return { syncEntryIds: [] }
+		}
+		let project: DomainProject
+		try {
+			project = await this.openProjectForWork(input.workId)
+		} catch (error) {
+			if (
+				error instanceof DomainProjectError &&
+				(error.code === 'unsupported_database' || error.code === 'not_found')
+			) {
+				return { syncEntryIds: [] }
+			}
+			throw error
+		}
+
+		let work = project.store.getWork(input.workId)
+		if (!work) {
+			const series = await project.readOptional(projectFiles.series)
+			for (const volumeId of series?.volumeIds ?? []) {
+				const volume = await project.readOptional(projectFiles.volume(volumeId))
+				if (!volume?.workIds.includes(input.workId)) continue
+				const workDoc = await project.readOptional(
+					projectFiles.work(volumeId, input.workId),
+				)
+				if (workDoc) {
+					work = project.store.upsertWork({
+						workId: input.workId,
+						volumeId,
+						title: workDoc.title,
+						status: 'idle',
+					})
+				}
+				break
+			}
+		}
+		if (!work) {
+			return { syncEntryIds: [] }
+		}
+
+		if (!project.store.getChapter(input.workId, input.chapterId)) {
+			const workDoc = await project.readOptional(
+				projectFiles.work(work.volumeId, input.workId),
+			)
+			const chapterDoc = await project.readOptional(
+				projectFiles.chapter({
+					workId: input.workId,
+					volumeId: work.volumeId,
+					chapterId: input.chapterId,
+				}),
+			)
+			const seq = (workDoc?.chapterIds.indexOf(input.chapterId) ?? -1) + 1
+			project.store.upsertChapter({
+				workId: input.workId,
+				chapterId: input.chapterId,
+				volumeId: work.volumeId,
+				title: chapterDoc?.title ?? input.chapterId,
+				seq: seq > 0 ? seq : 1,
+				status: chapterDoc?.published ? 'published' : 'pending',
+				published: Boolean(chapterDoc?.published),
+				revision: 1,
+			})
+		}
+
+		const chapterRevision = project.store.bumpChapterRevision(
+			input.workId,
+			input.chapterId,
+		)
+		const chapter = project.store.getChapter(input.workId, input.chapterId)
+		const chapterLabel = chapter
+			? chapter.seq > 0
+				? `第 ${chapter.seq} 章「${chapter.title}」`
+				: chapter.title
+			: input.chapterId
+
+		const writerSession = findOrCreateAnchoredSession(project, {
+			workId: input.workId,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: input.chapterId,
+			origin: 'pipeline',
+			title: defaultSessionTitle('writer', 'chapter', input.chapterId),
+		})
+		const producerSession = findOrCreateAnchoredSession(project, {
+			workId: input.workId,
+			role: 'producer',
+			anchorKind: 'work',
+			anchorId: input.workId,
+			origin: 'user',
+			title: defaultSessionTitle('producer', 'work', input.workId),
+		})
+
+		const reasonLabels: Record<
+			'edit' | 'undo' | 'rewrite' | 'history',
+			string
+		> = {
+			edit: '手动编辑剧本',
+			undo: '撤销剧本编辑',
+			rewrite: '应用局部改写',
+			history: '恢复历史版本',
+		}
+		const summaryText =
+			input.summaryText ??
+			`${chapterLabel}（第 ${chapterRevision} 版）：${reasonLabels[input.reason]}`
+
+		const syncEntries = project.store.emitSyncEntry({
+			workId: input.workId,
+			targetRole: 'writer',
+			anchorKind: 'chapter',
+			anchorId: input.chapterId,
+			actor: 'user',
+			focus: {
+				kind: 'chapter',
+				id: input.chapterId,
+				label: chapterLabel,
+				chapterId: input.chapterId,
+				...(input.sceneId ? { sceneId: input.sceneId } : {}),
+			},
+			summary: {
+				kind: 'editor_manual_save',
+				title: '编辑器手动保存',
+				summary: summaryText,
+				chapterId: input.chapterId,
+				...(input.sceneId ? { sceneId: input.sceneId } : {}),
+				reason: input.reason,
+				revision: chapterRevision,
+				message: summaryText,
+			},
+			alsoNotifyProducer: true,
+		})
+
+		const runtime = this.getRoleRuntime(input.workId, project)
+		const relatedAssetIds = collectChapterRelatedAssetIds(
+			project,
+			input.workId,
+			input.chapterId,
+		)
+		const downstreamConflict = detectActiveDownstream(
+			project,
+			input.workId,
+			input.chapterId,
+			{ relatedAssetIds },
+		)
+
+		if (downstreamConflict.requiresProducerDecision) {
+			const roleNames = Array.from(
+				new Set(
+					downstreamConflict.activeSessions.map(
+						(s) => getRoleDefinition(s.role).title,
+					),
+				),
+			).join('、')
+			const proposalId = randomUUID()
+			const card: UiCard = {
+				cardId: proposalId,
+				kind: 'proposal',
+				status: 'pending_confirm',
+				title: '章节剧本已手动修改，是否按新版重做下游任务',
+				summary: sanitizeCardText(
+					`${chapterLabel}（第 ${chapterRevision} 版）已保存，当前仍有${roleNames}在基于旧版剧本执行。`,
+				),
+				fields: [
+					{ label: '目标章节', value: sanitizeCardText(chapterLabel) },
+					{ label: '新版本号', value: `第 ${chapterRevision} 版` },
+					{ label: '运行中下游', value: sanitizeCardText(roleNames) },
+				],
+				actions: [
+					{
+						id: 'approve',
+						label: '中止旧出图按新版重来',
+						kind: 'primary',
+						actionType: 'approve_proposal',
+						payload: { proposalId },
+					},
+					{
+						id: 'reject',
+						label: '先让当前批次跑完',
+						kind: 'secondary',
+						actionType: 'reject_proposal',
+						payload: { proposalId },
+					},
+				],
+			}
+			const cardEntry = persistUiCard(
+				project,
+				producerSession.sessionId,
+				card,
+				{
+					actor: 'system',
+					focus: {
+						kind: 'chapter',
+						id: input.chapterId,
+						label: chapterLabel,
+						chapterId: input.chapterId,
+					},
+				},
+			)
+			project.store.createProposal({
+				proposalId,
+				workId: input.workId,
+				sessionId: producerSession.sessionId,
+				entryId: cardEntry.entryId,
+				actionKind: 'downstream_chapter_rework',
+				tier: 'confirm',
+				status: 'pending',
+				targetKind: 'chapter',
+				targetId: input.chapterId,
+				targetRevision: chapterRevision,
+				summary: {
+					title: card.title,
+					summary: card.summary,
+					fields: card.fields,
+					payload: {
+						chapterId: input.chapterId,
+						chapterRevision,
+						activeSessionIds: downstreamConflict.activeSessions.map(
+							(s) => s.sessionId,
+						),
+					},
+				},
+			})
+			if (producerSession.status === 'idle') {
+				project.store.updateSessionStatus(
+					producerSession.sessionId,
+					'waiting_confirm',
+				)
+			}
+			if (this.subscribedSessions.has(producerSession.sessionId)) {
+				this.streamBus.publishSessionDelta({
+					sessionId: producerSession.sessionId,
+					workId: input.workId,
+					role: 'producer',
+					status: 'waiting_confirm',
+					entrySeq: cardEntry.seq,
+					done: true,
+					updatedAt: Date.now(),
+				})
+				this.streamBus.flushNow()
+			}
+			runtime.publishWorkRoleSummary(input.workId)
+			this.publishAlert(input.workId, {
+				kind: 'confirm',
+				title: card.title,
+				role: 'producer',
+				sessionId: producerSession.sessionId,
+				anchorKind: 'work',
+				anchorId: input.workId,
+				cardId: card.cardId,
+				proposalId,
+				chapterId: input.chapterId,
+				...(chapter ? { chapterTitle: chapter.title } : {}),
+				summary: card.summary,
+			})
+			return {
+				chapterRevision,
+				syncEntryIds: syncEntries.map((e) => e.entryId),
+				conflictProposalId: proposalId,
+			}
+		}
+
+		const producerSyncEntry = syncEntries.find(
+			(e) => e.sessionId === producerSession.sessionId,
+		)
+		const writerSyncEntry = syncEntries.find(
+			(e) => e.sessionId === writerSession.sessionId,
+		)
+		if (this.subscribedSessions.has(producerSession.sessionId)) {
+			this.streamBus.publishSessionDelta({
+				sessionId: producerSession.sessionId,
+				workId: input.workId,
+				role: 'producer',
+				...(producerSyncEntry ? { entrySeq: producerSyncEntry.seq } : {}),
+				done: true,
+				updatedAt: Date.now(),
+			})
+			this.streamBus.flushNow()
+		}
+		if (this.subscribedSessions.has(writerSession.sessionId)) {
+			this.streamBus.publishSessionDelta({
+				sessionId: writerSession.sessionId,
+				workId: input.workId,
+				role: 'writer',
+				...(writerSyncEntry ? { entrySeq: writerSyncEntry.seq } : {}),
+				done: true,
+				updatedAt: Date.now(),
+			})
+			this.streamBus.flushNow()
+		}
+		runtime.publishWorkRoleSummary(input.workId)
+		return {
+			chapterRevision,
+			syncEntryIds: syncEntries.map((e) => e.entryId),
+		}
+	}
+
+	async recordExternalAssetReplaced(
+		workId: string,
+		assetId: string,
+	): Promise<{ revision?: number; cachePath?: string }> {
+		if (this.closed) {
+			return {}
+		}
+		const dir = await this.deps.resolveProjectDir(workId)
+		if (!dir) {
+			return {}
+		}
+		let project: DomainProject
+		try {
+			project = await this.openProjectForWork(workId)
+		} catch (error) {
+			if (
+				error instanceof DomainProjectError &&
+				(error.code === 'unsupported_database' || error.code === 'not_found')
+			) {
+				return {}
+			}
+			throw error
+		}
+		let asset = project.store.getAsset(workId, assetId)
+		let revision: number
+		if (asset) {
+			revision = project.store.bumpAssetRevision(workId, assetId)
+			asset = project.store.getAsset(workId, assetId) ?? asset
+		} else {
+			const work = project.store.getWork(workId)
+			const volumeId = work?.volumeId ?? 'vol-1'
+			const resolved = await resolveInheritedAssetRegistry(project, {
+				level: 'work',
+				volumeId,
+				workId,
+			})
+			const regEntry = resolved.registry.entries.find((e) => e.id === assetId)
+			const kind =
+				(regEntry?.type as AssetKind | undefined) ??
+				inferAssetKindFromId(assetId)
+			const filePath =
+				regEntry?.path ?? `assets/${volumeId}/${workId}/${assetId}.webp`
+			asset = project.store.upsertAsset({
+				workId,
+				assetId,
+				kind,
+				scopeLevel: 'work',
+				scopeId: workId,
+				filePath,
+				status: 'drawn',
+				revision: 1,
+			})
+			revision = asset.revision
+		}
+		const cachePath = await this.copyProjectImageToCache(
+			project,
+			asset.filePath,
+		)
+		this.publishWorkEvent(workId, {
+			type: 'asset.changed',
+			payload: {
+				workId,
+				assetId,
+				revision,
+				kind: asset.kind,
+				reason: 'adopted',
+				...(cachePath ? { cachePath } : {}),
+			},
+		})
+		return { revision, ...(cachePath ? { cachePath } : {}) }
+	}
 	async evictWork(workId: string): Promise<void> {
 		for (const [sessionId, sub] of this.subscribedSessions) {
 			if (sub.workId === workId) {

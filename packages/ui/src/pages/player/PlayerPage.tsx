@@ -1,6 +1,9 @@
 import {
+	assetChangedEvent,
+	chapterChangedEvent,
 	commandError,
 	installedProgressKey,
+	type MessageFocusDto,
 	playerUnboundMessage,
 } from '@novelive/creator/contract'
 import type { WorkSettings } from '@novelive/format/model'
@@ -51,6 +54,10 @@ import { Button } from '../../components/Button'
 import { ButtonLink, ErrorNotice } from '../../components/Feedback'
 import { EmptyState } from '../../components/Page'
 import { useToast } from '../../components/Toast'
+import {
+	type ProducerQuickPrompt,
+	ProducerSideDrawer,
+} from '../../features/crew'
 import {
 	formatErrorText,
 	type HumanizedError,
@@ -125,6 +132,7 @@ export function PlayerPage({
 	const chapterOrder = useRef<string[]>([])
 	const sentenceOrder = useRef(new Map<string, number>())
 	const assetPaths = useRef(new Map<string, string>())
+	const assetRevisions = useRef(new Map<string, number>())
 	const playerStage = useRef<{
 		key: string
 		stage: Promise<PlayerStage>
@@ -158,6 +166,9 @@ export function PlayerPage({
 		customMarks: WorkSettings['customMarks']
 	}>()
 	const [workTitle, setWorkTitle] = useState<string>()
+	const [producerOpen, setProducerOpen] = useState(false)
+	const loadedRef = useRef(loaded)
+	loadedRef.current = loaded
 	const [overlayActive, setOverlayActive] = useState(false)
 	const [veiled, setVeiled] = useState(true)
 	const [textFinished, setTextFinished] = useState(false)
@@ -200,6 +211,8 @@ export function PlayerPage({
 		chapterOrder.current = []
 		sentenceOrder.current.clear()
 		assetPaths.current.clear()
+		assetRevisions.current.clear()
+		setProducerOpen(false)
 		setLoaded(undefined)
 		setUnplayable(false)
 		setNotFound(undefined)
@@ -292,6 +305,10 @@ export function PlayerPage({
 			onValidated?: () => PlaybackMode,
 			fromStart = false,
 			report: 'block' | 'none' = 'block',
+			resolveStart?: (
+				scenes: readonly CompiledScene[],
+				chapterId: string,
+			) => SentenceRef | undefined,
 		) => {
 			if (!id || !progressId) return
 			// 播放中途的失败（report: 'none'）不弹全屏错误层——播放器仍在运行，
@@ -312,12 +329,15 @@ export function PlayerPage({
 								onValidated,
 								fromStart,
 								report,
+								resolveStart,
 							),
 					})
 			}
-			setLoadError(undefined)
-			setUnplayable(false)
-			setNotFound(undefined)
+			if (report === 'block') {
+				setLoadError(undefined)
+				setUnplayable(false)
+				setNotFound(undefined)
+			}
 			transientFailure.current = undefined
 			setLoading(true)
 			// 手动挑过的目录从装载一开始就钉进会话，而不是等成功才记住：
@@ -443,13 +463,15 @@ export function PlayerPage({
 					'novelive.recentWork',
 					version ? `package:${id}:${version}` : id,
 				)
+				const anchor = resolveStart?.(result.scenes, chapter.chapterId)
 				setLoaded({
 					workId: id,
 					restore,
 					start:
-						resume && containsSentence(result.scenes, resume)
+						anchor ??
+						(resume && containsSentence(result.scenes, resume)
 							? resume
-							: undefined,
+							: undefined),
 					linked,
 					chapterId: chapter.chapterId,
 					mode: validatedMode,
@@ -614,7 +636,10 @@ export function PlayerPage({
 					resolveAsset: (asset) => {
 						const path = assetPaths.current.get(asset)
 						if (!path) throw new Error(t('找不到素材'))
-						return window.novelive.resourceUrl(path)
+						const base = window.novelive.resourceUrl(path)
+						const revision = assetRevisions.current.get(asset)
+						if (revision === undefined) return base
+						return `${base}${base.includes('?') ? '&' : '?'}v=${revision}`
 					},
 				}),
 			}
@@ -781,6 +806,94 @@ export function PlayerPage({
 		onError: toastError,
 		offline: Boolean(version),
 	})
+	useEffect(() => {
+		if (version || !id) return
+		return window.novelive.on('event', (envelope) => {
+			if (envelope.scope !== 'work' || envelope.scopeId !== id) return
+			if (chapterChangedEvent.check(envelope.event)) {
+				const payload = envelope.event.payload
+				const activeLoaded = loadedRef.current
+				if (
+					!activeLoaded ||
+					payload.workId !== id ||
+					payload.chapterId !== activeLoaded.chapterId
+				)
+					return
+				const currentPosition = latest.current?.position
+				void loadProject(
+					undefined,
+					activeLoaded.chapterId,
+					activeLoaded.mode,
+					false,
+					undefined,
+					undefined,
+					false,
+					'none',
+					(scenes, chapterId) => {
+						if (!currentPosition) return undefined
+						if (containsSentence(scenes, currentPosition))
+							return {
+								chapterId,
+								sceneId: currentPosition.sceneId,
+								sentenceId: currentPosition.sentenceId,
+							}
+						for (const { scene, beats } of scenes) {
+							if (
+								scene.id &&
+								beats.some(
+									(beat) => beat.line?.id === currentPosition.sentenceId,
+								)
+							)
+								return {
+									chapterId,
+									sceneId: scene.id,
+									sentenceId: currentPosition.sentenceId,
+								}
+						}
+						return undefined
+					},
+				).then((ok) => {
+					if (!ok && transientFailure.current)
+						toastError(formatErrorText(transientFailure.current))
+				})
+				return
+			}
+			if (assetChangedEvent.check(envelope.event)) {
+				const payload = envelope.event.payload
+				if (payload.workId !== id) return
+				const { assetId, revision, cachePath } = payload
+				assetRevisions.current.set(assetId, revision)
+				void (async () => {
+					if (cachePath) {
+						assetPaths.current.set(assetId, cachePath)
+					} else {
+						try {
+							const resolved = await window.novelive.call(
+								'production.resolveAsset',
+								{ workId: id, assetId },
+							).promise
+							if (resolved?.cachePath)
+								assetPaths.current.set(assetId, resolved.cachePath)
+						} catch {
+							// 素材尚未落盘或不在当前缓存中时忽略
+						}
+					}
+					const entry = playerStage.current
+					if (!entry) {
+						redraw((value) => value + 1)
+						return
+					}
+					try {
+						const stage = await entry.stage
+						await stage.reloadAssets([assetId])
+						redraw((value) => value + 1)
+					} catch {
+						// 舞台已销毁或被新播放周期替代
+					}
+				})()
+			}
+		})
+	}, [id, version, loadProject, toastError])
 	const replayChapter = useCallback(() => {
 		if (!loaded) return
 		setEnded(false)
@@ -798,7 +911,8 @@ export function PlayerPage({
 	useEffect(() => {
 		const key = (event: KeyboardEvent) => {
 			if (event.key !== 'PageUp' && event.key !== 'PageDown') return
-			if (!loaded || overlayActive || awaitingClick || ended) return
+			if (!loaded || overlayActive || producerOpen || awaitingClick || ended)
+				return
 			const target = event.target
 			if (
 				target instanceof HTMLElement &&
@@ -816,7 +930,7 @@ export function PlayerPage({
 		}
 		window.addEventListener('keydown', key)
 		return () => window.removeEventListener('keydown', key)
-	}, [loaded, overlayActive, awaitingClick, ended, control])
+	}, [loaded, overlayActive, producerOpen, awaitingClick, ended, control])
 	const listLegacy = progressApi?.listLegacy
 	const deleteLegacy = progressApi?.deleteLegacy
 	const packageLegacySaves = useMemo(
@@ -826,14 +940,141 @@ export function PlayerPage({
 				: undefined,
 		[version, listLegacy, deleteLegacy],
 	)
+	const isProject = !version && Boolean(id)
+	const currentSnapshot = latest.current
+	const currentPosition = currentSnapshot?.position
+	const currentChapterTitle = loaded
+		? chapters.find((chapter) => chapter.chapterId === loaded.chapterId)
+				?.title || loaded.chapterId
+		: undefined
+	const rawSentenceText = currentSnapshot?.stage.text?.content
+		.map((part) => (part.type === 'text' ? part.text : ''))
+		.join('')
+		.trim()
+	const sentenceSnippet = rawSentenceText
+		? rawSentenceText.length > 24
+			? `${rawSentenceText.slice(0, 24)}…`
+			: rawSentenceText
+		: undefined
+	const producerContextFocus: MessageFocusDto | null = currentPosition
+		? {
+				kind: 'sentence',
+				id: currentPosition.sentenceId,
+				chapterId: currentPosition.chapterId,
+				sceneId: currentPosition.sceneId,
+				sentenceId: currentPosition.sentenceId,
+				...(sentenceSnippet ? { label: sentenceSnippet } : {}),
+			}
+		: loaded
+			? {
+					kind: 'chapter',
+					id: loaded.chapterId,
+					chapterId: loaded.chapterId,
+					...(currentChapterTitle ? { label: currentChapterTitle } : {}),
+				}
+			: null
+	const producerContextSummary = currentChapterTitle
+		? sentenceSnippet
+			? `${currentChapterTitle} · ${sentenceSnippet}`
+			: currentPosition
+				? `${currentChapterTitle} · #${currentPosition.sentenceId}`
+				: currentChapterTitle
+		: undefined
+	type FocusCandidate = {
+		focus: MessageFocusDto
+		category: string
+		label: string
+		searchText: string
+	}
+	const extraFocusCandidates: FocusCandidate[] = []
+	if (currentPosition && producerContextFocus) {
+		extraFocusCandidates.push({
+			focus: producerContextFocus,
+			category: t('当前句'),
+			label: sentenceSnippet ?? `#${currentPosition.sentenceId}`,
+			searchText: `${currentPosition.sentenceId} ${sentenceSnippet ?? ''}`,
+		})
+	}
+	const stageVisuals: FocusCandidate[] = []
+	if (currentSnapshot?.stage) {
+		const seenAssets = new Set<string>()
+		const pushAsset = (
+			assetId: string | null | undefined,
+			category: string,
+			extraSearch: string,
+		) => {
+			if (!assetId || seenAssets.has(assetId)) return
+			seenAssets.add(assetId)
+			const candidate: FocusCandidate = {
+				focus: {
+					kind: 'asset',
+					id: assetId,
+					assetId,
+					...(currentPosition
+						? {
+								chapterId: currentPosition.chapterId,
+								sceneId: currentPosition.sceneId,
+								sentenceId: currentPosition.sentenceId,
+							}
+						: loaded
+							? { chapterId: loaded.chapterId }
+							: {}),
+					label: assetId,
+				},
+				category,
+				label: assetId,
+				searchText: `${extraSearch} ${assetId}`,
+			}
+			stageVisuals.push(candidate)
+			extraFocusCandidates.push(candidate)
+		}
+		pushAsset(currentSnapshot.stage.cg, t('CG'), 'cg')
+		pushAsset(
+			currentSnapshot.stage.background?.assetId,
+			t('背景'),
+			'bg background',
+		)
+		for (const [slot, sprite] of Object.entries(
+			currentSnapshot.stage.sprites,
+		)) {
+			if (sprite) pushAsset(sprite.assetId, t('立绘'), `sprite ${slot}`)
+		}
+		pushAsset(currentSnapshot.stage.foreground, t('前景'), 'fg foreground')
+	}
+	const producerQuickPrompts: ProducerQuickPrompt[] = []
+	if (currentPosition && producerContextFocus) {
+		producerQuickPrompts.push({
+			id: 'rewrite-sentence',
+			label: t('修改当前这句台词'),
+			prompt: t('请帮我修改当前这句台词，保持上下文衔接自然。'),
+			focus: producerContextFocus,
+		})
+	}
+	if (stageVisuals[0]) {
+		producerQuickPrompts.push({
+			id: 'repaint-stage',
+			label: t('重画当前画面'),
+			prompt: t('请帮我重画当前舞台画面，提升构图与表现力。'),
+			focus: stageVisuals[0].focus,
+		})
+	}
 	return (
 		<main
 			className="nl-player"
 			aria-label={t('播放器')}
 			data-mode={loaded?.mode}
 			data-mainline={JSON.stringify(progress.current.data.mainline)}
+			data-chapter-id={loaded?.chapterId}
+			data-scene-id={currentPosition?.sceneId}
+			data-sentence-id={currentPosition?.sentenceId}
+			data-asset-revisions={
+				assetRevisions.current.size
+					? JSON.stringify(Object.fromEntries(assetRevisions.current))
+					: undefined
+			}
 			onWheel={(event) => {
-				if (!loaded || overlayActive || awaitingClick || ended) return
+				if (!loaded || overlayActive || producerOpen || awaitingClick || ended)
+					return
 				const now = Date.now()
 				if (now - wheelAt.current < 140) return
 				wheelAt.current = now
@@ -848,6 +1089,10 @@ export function PlayerPage({
 				hidden={!loaded}
 				ref={host}
 				onClickCapture={(event) => {
+					if (producerOpen) {
+						event.stopPropagation()
+						return
+					}
 					if (awaitingClick) {
 						event.stopPropagation()
 						setAwaitingClick(false)
@@ -874,7 +1119,7 @@ export function PlayerPage({
 					controller={control}
 					surface={host.current}
 					chapters={chapters}
-					editorLinked={loaded.linked}
+					editorLinked={!version && loaded.linked}
 					onLibrary={() => navigate('/')}
 					onRelocate={
 						!version && manualDirectory.current && id
@@ -929,6 +1174,10 @@ export function PlayerPage({
 					nextChapter={nextChapter}
 					onReplayChapter={replayChapter}
 					onOverlayChange={setOverlayActive}
+					onProducer={
+						isProject ? () => setProducerOpen((value) => !value) : undefined
+					}
+					producerOpen={isProject ? producerOpen : false}
 				/>
 			)}
 			{!loaded && !version && !loadError && !unplayable && (
@@ -1027,6 +1276,18 @@ export function PlayerPage({
 						</div>
 					</div>
 				</div>
+			)}
+			{isProject && id && (
+				<ProducerSideDrawer
+					workId={id}
+					open={producerOpen}
+					onClose={() => setProducerOpen(false)}
+					contextFocus={producerContextFocus}
+					contextSummary={producerContextSummary}
+					quickPrompts={producerQuickPrompts}
+					extraFocusCandidates={extraFocusCandidates}
+					testId="player-producer-drawer"
+				/>
 			)}
 		</main>
 	)

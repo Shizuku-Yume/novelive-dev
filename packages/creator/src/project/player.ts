@@ -1,14 +1,50 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import { isFsError } from '../fs-error'
-import { Project } from './index'
+import { isDomainProjectDatabase, Project } from './index'
 import { chapterStates, isChapterPublished } from './publication'
 import { resolveBible, resolveRegistry } from './series/resolve'
 
 const chapterPhaseStatement =
 	"SELECT phase FROM task WHERE work_id = ? AND ref_id = ? AND kind IN ('chapter', 'redo_chapter') ORDER BY seq DESC LIMIT 1"
+type DomainChapterRow = {
+	chapter_id: string
+	status: string
+	published: number
+}
+
+const domainChapterProgress: Record<string, string> = {
+	pending: '等待',
+	writing: '制作中 · 写作',
+	reviewing: '制作中 · 审稿',
+	directing: '制作中 · 演出',
+	illustrating: '制作中 · 出图',
+	ready: '制作中 · 完成',
+	published: '已发布',
+	needs_attention: '等待',
+}
+
+function readDomainChapters(
+	projectRoot: string,
+	workId: string,
+): Map<string, DomainChapterRow> | undefined {
+	const dbPath = join(projectRoot, projectFiles.database)
+	if (!isDomainProjectDatabase(dbPath)) return undefined
+	const db = new DatabaseSync(dbPath, { readOnly: true })
+	try {
+		const rows = db
+			.prepare(
+				'SELECT chapter_id, status, published FROM chapter WHERE work_id = ?',
+			)
+			.all(workId) as unknown as DomainChapterRow[]
+		return new Map(rows.map((row) => [String(row.chapter_id), row]))
+	} finally {
+		db.close()
+	}
+}
 
 async function playerChapters(
 	project: Project,
@@ -16,12 +52,34 @@ async function playerChapters(
 	workId: string,
 	chapterIds: readonly string[],
 ) {
-	const states = chapterStates(project, workId)
+	const domainChapters = readDomainChapters(project.root, workId)
+	const states = domainChapters ? new Map() : chapterStates(project, workId)
 	return Promise.all(
 		chapterIds.map(async (chapterId) => {
 			const document = await project.read(
 				projectFiles.chapter({ volumeId, workId, chapterId }),
 			)
+			if (domainChapters) {
+				const row = domainChapters.get(chapterId)
+				if (row) {
+					const published = row.published === 1 || row.status === 'published'
+					return {
+						chapterId,
+						title: document.title,
+						published,
+						progress: published
+							? '已发布'
+							: (domainChapterProgress[row.status] ?? '等待'),
+					}
+				}
+				const published = document.published ?? document.sceneIds.length > 0
+				return {
+					chapterId,
+					title: document.title,
+					published,
+					progress: published ? '已发布' : '等待',
+				}
+			}
 			const state = states.get(chapterId)
 			const task = project.database
 				.prepare(chapterPhaseStatement)

@@ -9,13 +9,14 @@ import {
 	writeFile,
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { projectFiles } from '@novelive/format/model'
 import { type CacheCopyMemo, contentCopy } from '../cache-copy'
 import { isFsError } from '../fs-error'
 import { isImportReviewPending } from '../import/wizard'
 import { existing } from '../synthesis/patch'
 import { formatBinding, parseBinding } from './binding'
-import { Project } from './index'
+import { isDomainProjectDatabase, Project } from './index'
 import { chapterStates, isChapterPublished } from './publication'
 import { resolveWorkMainVisualPath } from './series/main-visual'
 
@@ -94,7 +95,52 @@ async function readBindingTarget(dataDir: string, workId: string) {
  * timestamp in project.db. Falls back to the binding-independent epoch 0 for
  * works production never touched (fresh import).
  */
+type DomainChapterRow = {
+	chapter_id: string
+	status: string
+	published: number
+}
+
+function readDomainChapters(
+	projectRoot: string,
+	workId: string,
+): Map<string, DomainChapterRow> | undefined {
+	const dbPath = join(projectRoot, projectFiles.database)
+	if (!isDomainProjectDatabase(dbPath)) return undefined
+	const db = new DatabaseSync(dbPath, { readOnly: true })
+	try {
+		const rows = db
+			.prepare(
+				'SELECT chapter_id, status, published FROM chapter WHERE work_id = ?',
+			)
+			.all(workId) as unknown as DomainChapterRow[]
+		return new Map(rows.map((row) => [String(row.chapter_id), row]))
+	} finally {
+		db.close()
+	}
+}
+
 function lastActivity(project: Project, workId: string): number {
+	const dbPath = join(project.root, projectFiles.database)
+	if (isDomainProjectDatabase(dbPath)) {
+		const db = new DatabaseSync(dbPath, { readOnly: true })
+		try {
+			const row = db
+				.prepare(
+					`SELECT MAX(value) AS activity FROM (
+						SELECT MAX(updated_at) AS value FROM work WHERE work_id = ?
+						UNION ALL
+						SELECT MAX(updated_at) AS value FROM chapter WHERE work_id = ?
+						UNION ALL
+						SELECT MAX(updated_at) AS value FROM session WHERE work_id = ?
+					)`,
+				)
+				.get(workId, workId, workId) as { activity: number | null } | undefined
+			return row?.activity ?? 0
+		} finally {
+			db.close()
+		}
+	}
 	const row = project.database
 		.prepare(
 			`SELECT MAX(value) AS activity FROM (
@@ -115,6 +161,22 @@ async function readWorkEntry(project: Project, workId: string) {
 		const volume = await project.read(projectFiles.volume(volumeId))
 		if (!volume.workIds.includes(workId)) continue
 		const work = await project.read(projectFiles.work(volumeId, workId))
+		const domainChapters = readDomainChapters(project.root, workId)
+		if (domainChapters) {
+			let published = 0
+			for (const chapterId of work.chapterIds) {
+				const row = domainChapters.get(chapterId)
+				if (row) {
+					if (row.published === 1 || row.status === 'published') published++
+				} else {
+					const chapter = await project.read(
+						projectFiles.chapter({ volumeId, workId, chapterId }),
+					)
+					if (chapter.published ?? chapter.sceneIds.length > 0) published++
+				}
+			}
+			return { series, volume, volumeId, work, published }
+		}
 		const states = chapterStates(project, workId)
 		let published = 0
 		for (const chapterId of work.chapterIds) {

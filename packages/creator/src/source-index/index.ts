@@ -7,6 +7,8 @@ export { readChapterParagraphs, SourceIndex } from './store'
 export type {
 	IndexedParagraph,
 	SourceIndexParagraph,
+	SourceParagraphPage,
+	SourceParagraphPageOptions,
 	SourceParagraphRow,
 	SourceSearchHit,
 	SourceSearchOptions,

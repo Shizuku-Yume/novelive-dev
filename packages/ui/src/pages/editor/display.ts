@@ -36,3 +36,13 @@ export function expressionLabel(assetId: string, info: AssetLabelInfo): string {
 		''
 	)
 }
+
+/**
+ * 解析编辑器素材资源 URL，并在传入修订号时附加 `?v=<revision>` 破坏缓存，
+ * 确保画师/制片在后台重绘或替换图片后舞台、资产条与预览立即拿到最新像素。
+ */
+export function editorResourceUrl(path: string, revision?: number): string {
+	const base = window.novelive.resourceUrl(path)
+	if (!revision || revision <= 0) return base
+	return `${base}${base.includes('?') ? '&' : '?'}v=${revision}`
+}

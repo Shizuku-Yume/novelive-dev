@@ -48,4 +48,20 @@ export interface IndexedParagraph {
 	text: string
 }
 
+export interface SourceParagraphPageOptions {
+	anchorParagraphId?: string
+	before?: number
+	after?: number
+	limit?: number
+	cursor?: string
+}
+
+export interface SourceParagraphPage {
+	paragraphs: IndexedParagraph[]
+	anchorIndex?: number
+	hasBefore: boolean
+	hasAfter: boolean
+	cursor?: string
+}
+
 export type SourceIndexParagraph = { id: string; text: string }

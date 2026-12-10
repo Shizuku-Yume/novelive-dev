@@ -34,6 +34,10 @@ export function bibleRevision(bible: Bible): string {
 	return sourceRevision(bible)
 }
 
+export async function openProjectCompat(directory: string): Promise<Project> {
+	return Project.open(directory)
+}
+
 export async function openBibleProject(dataDir: string, workId: string) {
 	let binding: Binding
 	try {
@@ -47,7 +51,7 @@ export async function openBibleProject(dataDir: string, workId: string) {
 		if (!isFsError(error, 'ENOENT')) throw error
 		throw { code: 'not_found', message: '工程中找不到这部作品' }
 	}
-	return Project.open(binding.directory)
+	return openProjectCompat(binding.directory)
 }
 
 async function workContext(
@@ -307,11 +311,10 @@ export async function readSourceParagraphs(
 		}
 	}
 	type ChapterInfo = {
-		paragraphs: IndexedParagraph[]
+		workId: string
 		title: string
 		hasScript: boolean
 		position: number
-		sameWork: boolean
 	}
 	const chapterCache = new Map<string, Promise<ChapterInfo | undefined>>()
 	const chapterInfo = (chapterId: string) => {
@@ -331,11 +334,10 @@ export async function readSourceParagraphs(
 				)
 				if (!chapter) return undefined
 				return {
-					paragraphs: index.paragraphs(loc.workId, [chapterId]),
+					workId: loc.workId,
 					title: chapter.title,
 					hasScript: loc.workId === input.workId && chapter.sceneIds.length > 0,
 					position: loc.position,
-					sameWork: loc.workId === input.workId,
 				}
 			})()
 			chapterCache.set(chapterId, pending)
@@ -346,21 +348,29 @@ export async function readSourceParagraphs(
 	for (const ref of input.refs) {
 		const info = await chapterInfo(ref.chapterId)
 		if (!info) continue
-		const at = info.paragraphs.findIndex(
-			(row) => row.paragraphId === ref.paragraphId,
-		)
-		if (at === -1) continue
-		const row = info.paragraphs[at]
+		const page = index.readParagraphPage(info.workId, ref.chapterId, {
+			anchorParagraphId: ref.paragraphId,
+			before: 1,
+			after: 1,
+		})
+		if (page.anchorIndex === undefined) continue
+		const row = page.paragraphs[page.anchorIndex]
+		const before =
+			page.anchorIndex > 0
+				? page.paragraphs[page.anchorIndex - 1]?.text
+				: undefined
+		const after =
+			page.anchorIndex < page.paragraphs.length - 1
+				? page.paragraphs[page.anchorIndex + 1]?.text
+				: undefined
 		paragraphs.push({
 			chapterId: ref.chapterId,
 			paragraphId: ref.paragraphId,
 			chapterIndex: info.position,
 			chapterTitle: info.title,
 			text: row.text,
-			...(at > 0 ? { before: info.paragraphs[at - 1].text } : {}),
-			...(at < info.paragraphs.length - 1
-				? { after: info.paragraphs[at + 1].text }
-				: {}),
+			...(before !== undefined ? { before } : {}),
+			...(after !== undefined ? { after } : {}),
 			hasScript: info.hasScript,
 		})
 	}

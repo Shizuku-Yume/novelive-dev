@@ -9,7 +9,6 @@ import {
 } from '@novelive/creator/contract'
 import {
 	BarChart3,
-	BookOpen,
 	BookOpenText,
 	Check,
 	ChevronRight,
@@ -238,7 +237,11 @@ function NavItem({
 	if (disabledReason)
 		return (
 			<Tooltip text={disabledReason}>
-				<span className={styles.navDisabled} aria-disabled="true">
+				<span
+					className={styles.navDisabled}
+					aria-disabled="true"
+					data-testid={testId}
+				>
 					<span
 						className={`nl-nav-item ${styles.navBody}`}
 						data-active="false"
@@ -1151,23 +1154,27 @@ export function AppShell() {
 									</div>
 									{switcher}
 								</div>
+								{/* 纯玩家模式：导入作品包没有创作侧入口，侧边栏只有「游玩」，
+								    隐藏概览与制作/编辑/设定集（后者本就不为包渲染）。 */}
 								<nav
 									ref={packageNavRef}
 									aria-label={t('作品导航')}
 									className={styles.navigation}
+									data-testid="sidebar-package-nav"
 								>
 									<SlidingIndicator containerRef={packageNavRef} axis="y" />
-									<NavItem to="/?tab=imported" end icon={BookOpen}>
-										{t('概览')}
+									<NavItem
+										to={`/package/${packageSection.workId}/${packageSection.version}`}
+										icon={PlayCircle}
+										disabledReason={
+											packageSection.published > 0
+												? undefined
+												: t('这部作品还没有已发布的章节')
+										}
+										testId="sidebar-package-play"
+									>
+										{t('游玩')}
 									</NavItem>
-									{packageSection.published > 0 && (
-										<NavItem
-											to={`/package/${packageSection.workId}/${packageSection.version}`}
-											icon={PlayCircle}
-										>
-											{t('游玩')}
-										</NavItem>
-									)}
 								</nav>
 							</>
 						)}

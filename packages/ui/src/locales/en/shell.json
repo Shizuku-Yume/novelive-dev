@@ -83,7 +83,6 @@
 	"最近打开": "Recently opened",
 	"未在排队": "Not queued",
 	"查看诊断信息": "View diagnostics",
-	"概览": "Overview",
 	"模型配置无效，请在设置中检查接口地址、API Key、模型名和上下文长度。": "Invalid model configuration. Check the API endpoint, API Key, model name, and context length in Settings.",
 	"正在准备": "Preparing",
 	"正在制作": "Producing",

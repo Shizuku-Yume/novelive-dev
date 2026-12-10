@@ -7,6 +7,7 @@ import {
 } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { EmptyState, Page, PageAction } from '../../components/Page'
+import { ProducerSideDrawer } from '../../features/crew'
 import { scoped } from '../../i18n'
 import { crewRoute, workRoute } from '../../routes/production'
 import { CompareModal } from './CompareModal'
@@ -131,6 +132,8 @@ export function EditorPage() {
 					)}
 					<EditorToolbar
 						hasScene={!!scene}
+						hasChapter={!!chapterId}
+						producerOpen={editor.producerOpen}
 						source={editor.source}
 						preview={editor.preview > 0}
 						paused={editor.paused}
@@ -172,6 +175,9 @@ export function EditorPage() {
 						onDiscard={editor.discard}
 						onSave={editor.saveAndRun}
 						onOpenRailDrawer={() => editor.setRailDrawerOpen(true)}
+						onToggleProducer={editor.toggleProducer}
+						onJumpWriter={editor.jumpToWriter}
+						onJumpDirector={editor.jumpToDirector}
 					/>
 				</>
 			}
@@ -242,6 +248,7 @@ export function EditorPage() {
 									opening={opening}
 									chapter={chapter}
 									scene={scene}
+									chapterLabel={editor.chapterLabel}
 									sceneIndex={editor.sceneIndex}
 									source={editor.source}
 									snapshot={editor.snapshot}
@@ -249,6 +256,7 @@ export function EditorPage() {
 									sentences={editor.sentences}
 									activeSentence={editor.activeSentence}
 									assetInfo={editor.assetInfo}
+									assetRevisions={editor.assetRevisions}
 									stageRef={editor.stage}
 									stageBoxRef={editor.stageBox}
 									sourceViewportRef={editor.sourceViewport}
@@ -294,6 +302,7 @@ export function EditorPage() {
 										editor.setSourceAskParagraph(paragraph)
 										editor.setSourceAskInstruction('')
 									}}
+									onAskProducerParagraph={editor.handleAskProducerParagraph}
 									onToggleAdvanced={() =>
 										editor.setAdvancedMode((value) => !value)
 									}
@@ -460,6 +469,18 @@ export function EditorPage() {
 						)}
 					</>
 				)}
+				{id ? (
+					<ProducerSideDrawer
+						workId={id}
+						open={editor.producerOpen}
+						onClose={editor.closeProducer}
+						contextFocus={editor.contextFocus}
+						contextSummary={editor.contextSummary}
+						quickPrompts={editor.quickPrompts}
+						extraFocusCandidates={editor.extraFocusCandidates}
+						testId="editor-producer-drawer"
+					/>
+				) : null}
 			</div>
 		</Page>
 	)

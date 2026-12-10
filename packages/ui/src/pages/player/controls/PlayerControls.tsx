@@ -53,6 +53,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 		reread = false,
 		nextChapter,
 		onReplayChapter,
+		onProducer,
+		producerOpen,
 	} = props
 	const state = usePlayerControlState(props)
 	const {
@@ -139,6 +141,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 					hasQuickSave={hasQuickSave}
 					onHistoryStep={onHistoryStep}
 					historyCursor={history.cursor}
+					onProducer={onProducer}
+					producerOpen={producerOpen}
 				/>
 			)}
 			{screen && (
@@ -201,6 +205,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 									canSave={canSave}
 									hasQuickSave={hasQuickSave}
 									editorButton={editorButton}
+									onProducer={onProducer}
 									onWorkPage={onWorkPage}
 									onLibrary={onLibrary}
 									onRelocate={onRelocate}
