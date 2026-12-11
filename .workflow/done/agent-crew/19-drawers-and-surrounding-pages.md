@@ -18,6 +18,7 @@
 ## Progress
 
 - Base commit: `91466754cf43cadbfeb5a401b698b8d58b43527a`.
+- Commits: implementation `4787a0dc7b4b251e53e7e080402a52b41a9c371d`; task archive `e3fddf9011a1b91b64806e1899609b67497de952`; integration merge `4ceb137b` resolved by keeping the task-required removal of the duplicate legacy drawer.
 - Check after: `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task19/static.log` (`exit=0`, boundaries/typecheck/lint, allowlist count 0, no legacy drawer reference); `parity.log` (`exit=0`, parity surfaces and player-side-producer-800); `suite.log` (`exit=0`, strict check, build, 14/14 agent-crew E2E); `suite-extra.log` (7 extra specs, 35 passed; one clean-HEAD reproduced pre-existing player restart failure, see `suite-extra-preexisting-m3-controls.log`).
 - Review: oracle `/tmp/ac-19/Review/review.md`: findings addressed (Bible focus handoff, editor shared Button primitives, library idle status, shared drawer width); design-advisor `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task19/design-review.md`: round-1 four majors fixed; 复审 no blocking/major.
 - Unresolved pre-existing: the `m3-controls` restart E2E fails after relaunch in this branch and clean `git archive HEAD` at the same second-chapter playback path; baseline evidence is `suite-extra-preexisting-m3-controls.log`. The extra suite's only failure is this case; no assertion was weakened.
