@@ -12,9 +12,7 @@
 	overflow: hidden;
 	padding: 0 var(--space-6) 0;
 }
-/* 64px 工作台头部：页签居中 + 卷切换/主操作/⋯ 右。
-   外轨最大 1fr 均分剩余空间，中列 max-content 天然居中；
-   窄宽度页签区经 scrollwrap 横向滚动，不被压扁。 */
+/* 64px 单行工作台头部；分类按中列实测宽度收进「更多」。 */
 
 .header {
 	display: grid;
@@ -28,6 +26,7 @@
 	display: flex;
 	align-items: center;
 	min-width: 0;
+	padding-inline-end: var(--space-2);
 }
 
 .headerTitle {
@@ -40,46 +39,25 @@
 }
 
 .headerTabs {
+	position: relative;
 	display: flex;
 	justify-content: center;
 	min-width: 0;
 }
 
-/* 页签溢出横滚：隐藏原生滚轮（overlay 滑块在此不适用——条带本身不常驻），
-   还能再滚的那一侧加渐隐遮罩提示可滚（data-scroll-left/-right 由组件按
-   scrollLeft/scrollWidth 实时挂到容器上）。 */
-
-.headerTabsScroll {
-	display: flex;
-	max-width: 100%;
-	overflow-x: auto;
-	overflow-y: hidden;
+/* 独立的尺寸探针总是量取完整标签，不受当前页签折叠状态影响。 */
+.categoryMeasure {
+	position: absolute;
+	inset: 0;
+	overflow: clip;
+	visibility: hidden;
+	pointer-events: none;
 }
 
-.headerTabsScroll[data-scroll-left][data-scroll-right] {
-	mask-image: linear-gradient(
-		to right,
-		transparent,
-		currentColor var(--space-4),
-		currentColor calc(100% - var(--space-4)),
-		transparent
-	);
-}
-
-.headerTabsScroll[data-scroll-left]:not([data-scroll-right]) {
-	mask-image: linear-gradient(
-		to right,
-		transparent,
-		currentColor var(--space-4)
-	);
-}
-
-.headerTabsScroll[data-scroll-right]:not([data-scroll-left]) {
-	mask-image: linear-gradient(
-		to left,
-		transparent,
-		currentColor var(--space-4)
-	);
+@media (width < 75em) {
+	.summonProducerLabel {
+		display: none;
+	}
 }
 
 .headerControls {
@@ -745,6 +723,13 @@
 	background: var(--surface-sunken);
 }
 
+.categoryTabList {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: inherit;
+}
+
 .categoryTabs [data-visible] {
 	background: var(--surface-overlay);
 	box-shadow: var(--shadow-chip);
@@ -777,7 +762,7 @@
 	box-shadow: var(--shadow-focus);
 }
 
-.categoryTab[aria-selected="true"] {
+.categoryTab[data-active="true"] {
 	color: var(--color-on-surface);
 	font-weight: 700;
 }
@@ -1998,9 +1983,6 @@
 .sourcesList {
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--hairline);
-	border-radius: var(--radius-card);
-	background: var(--surface-raised);
 }
 
 .sourceRow {

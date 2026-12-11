@@ -19,6 +19,7 @@ import {
 	type DossierJumpRole,
 	type DossierScopeLevel,
 	resolveEntryStatusMeta,
+	resolveScopeLabel,
 	sanitizeDossierText,
 	toAssetImageUrl,
 } from './dossier-utils'
@@ -52,6 +53,7 @@ export interface CharacterDossierDetailProps {
 export function CharacterDossierDetail({
 	character,
 	assets = [],
+	provenance,
 	assetInfo,
 	compact = false,
 	onSaveEntry,
@@ -144,6 +146,8 @@ export function CharacterDossierDetail({
 	)
 
 	const statusMeta = resolveEntryStatusMeta(character.status)
+	const scopeLabel =
+		provenance === 'work' ? null : resolveScopeLabel(provenance)
 	const initial = (character.name.trim().charAt(0) || t('角')).toUpperCase()
 
 	const startEditing = () => {
@@ -283,6 +287,11 @@ export function CharacterDossierDetail({
 									tone={character.major ? 'active' : 'neutral'}
 								>
 									{character.major ? t('主要角色') : t('次要角色')}
+								</StatusTag>
+							)}
+							{scopeLabel && (
+								<StatusTag size="sm" tone="neutral">
+									{scopeLabel}
 								</StatusTag>
 							)}
 						</div>

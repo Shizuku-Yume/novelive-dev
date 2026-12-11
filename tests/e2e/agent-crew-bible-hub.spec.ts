@@ -6,7 +6,6 @@ import type {
 	ClientFrame,
 	Command,
 	CommandInput,
-	CrewOverviewDto,
 	CrewProposalDto,
 	CrewRoleDto,
 	EventEnvelope,
@@ -37,8 +36,9 @@ const require = createRequire(
 )
 
 const EVIDENCE_DIR =
+	process.env.NL_SHOTS_DIR ??
 	'/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task11'
-const TMP_ROOT = '/tmp/ac-11/e2e-bible'
+const TMP_ROOT = join(process.env.TMPDIR ?? '/tmp', 'e2e-bible')
 
 type RecordedCall = Extract<ClientFrame, { type: 'call' }>
 type HubDriver = { calls: RecordedCall[] }
@@ -1547,6 +1547,11 @@ async function launchHarness(): Promise<Harness> {
 		skipOnboarding(userData)
 		await seedCacheImages(userData)
 		const fixture = createBibleHubFixture()
+		fixture.works[HUB_WORK_ID].bibleAssets.provenance.character = {
+			lin: 'work',
+			xiao: 'series',
+			yao: 'volume',
+		}
 		app = await electron.launch({
 			executablePath: require('electron'),
 			args: ['apps/desktop', `--user-data-dir=${userData}`],
@@ -1604,6 +1609,131 @@ async function setLight(page: Page) {
 	}
 }
 
+async function selectBibleTab(page: Page, key: string) {
+	const tab = page.getByTestId(`bible-tab-${key}`)
+	if (await tab.isVisible()) {
+		await tab.click()
+	} else {
+		await page.getByTestId('bible-tabs-more').click()
+		await page
+			.getByRole('menuitem')
+			.and(page.getByTestId(`bible-tab-menu-${key}`))
+			.click()
+	}
+	await expect(tab).toHaveAttribute('aria-selected', 'true')
+}
+
+async function expectTabsUnclipped(page: Page) {
+	await expect
+		.poll(() =>
+			page.getByRole('tablist').evaluate((list) => {
+				const rail = list.parentElement
+				const slot = rail?.parentElement
+				if (!rail || !slot) throw new Error('Missing Bible category rail')
+				const slotBox = slot.getBoundingClientRect()
+				const railBox = rail.getBoundingClientRect()
+				const controls = rail.querySelectorAll<HTMLElement>(
+					'[role="tab"], button',
+				)
+				return Array.from(controls)
+					.filter((control) => {
+						const box = control.getBoundingClientRect()
+						return (
+							box.left < slotBox.left - 0.5 ||
+							box.right > slotBox.right + 0.5 ||
+							box.top < railBox.top ||
+							box.bottom > railBox.bottom ||
+							control.scrollWidth > control.clientWidth + 1
+						)
+					})
+					.map((control) => control.textContent)
+			}),
+		)
+		.toEqual([])
+}
+
+test('Bible category rail keeps all tabs reachable in four locales at 1400px', async () => {
+	test.setTimeout(60_000)
+	const harness = await launchHarness()
+	const { app, page } = harness
+	try {
+		await setLight(page)
+		await gotoBibleHub(page)
+		const moreLabels = {
+			'zh-CN': '更多',
+			'zh-TW': '更多',
+			en: 'More',
+			ja: 'その他',
+		} as const
+		const categories = [
+			'characters',
+			'locations',
+			'cgs',
+			'styles',
+			'relations',
+			'timeline',
+			'foreshadowing',
+			'outline',
+			'glossary',
+			'sources',
+		]
+		for (const locale of ['zh-CN', 'zh-TW', 'en', 'ja'] as const) {
+			await test.step(locale, async () => {
+				await page.evaluate(
+					(language) =>
+						window.novelive.call('config.update', { language }).promise,
+					locale,
+				)
+				await expect(page.locator('html')).toHaveAttribute('lang', locale)
+				await expect
+					.poll(() => page.evaluate(() => [innerWidth, innerHeight]))
+					.toEqual([1400, 900])
+				await page.evaluate(async () => {
+					await document.fonts.ready
+				})
+				const list = page.getByRole('tablist')
+				await expect
+					.poll(() =>
+						list
+							.locator('xpath=ancestor::header[1]')
+							.evaluate((header) => header.getBoundingClientRect().height),
+					)
+					.toBe(64)
+				if (locale === 'en' || locale === 'ja') {
+					await expect(
+						page.getByTestId('bible-tabs-more'),
+					).toHaveAccessibleName(moreLabels[locale])
+					expect(await list.getByRole('tab').count()).toBeLessThan(
+						categories.length,
+					)
+				}
+				for (const key of categories) {
+					await selectBibleTab(page, key)
+					await expectTabsUnclipped(page)
+				}
+				await app.evaluate(({ BrowserWindow }) => {
+					BrowserWindow.getAllWindows()[0].setContentSize(1100, 900)
+				})
+				await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100)
+				const sources = page.getByTestId('bible-tab-sources')
+				await expect(sources).toHaveAttribute('aria-selected', 'true')
+				await expectTabsUnclipped(page)
+				await sources.press('Home')
+				const characters = page.getByTestId('bible-tab-characters')
+				await expect(characters).toBeFocused()
+				await characters.press('End')
+				await expect(sources).toBeFocused()
+				await expectTabsUnclipped(page)
+				await app.evaluate(({ BrowserWindow }) => {
+					BrowserWindow.getAllWindows()[0].setContentSize(1400, 900)
+				})
+			})
+		}
+	} finally {
+		await harness.close()
+	}
+})
+
 /* ————— 1. 统一资产与知识总台：全部页签 ————— */
 
 test('Bible hub renders all asset & knowledge tabs cleanly', async () => {
@@ -1617,6 +1747,7 @@ test('Bible hub renders all asset & knowledge tabs cleanly', async () => {
 		await test.step('characters tab: profile, anchors, colors, changes, sprites & versions', async () => {
 			await page.getByTestId('bible-tab-characters').click()
 			const dossier = page.getByTestId('bible-dossier')
+			await expect(dossier).not.toContainText('本作品')
 			await expect(dossier).toContainText('凛')
 			await expect(dossier).toContainText('灯塔值守员')
 			await expect(dossier).toContainText('寡言、谨慎')
@@ -1735,33 +1866,33 @@ test('Bible hub renders all asset & knowledge tabs cleanly', async () => {
 		})
 
 		await test.step('relations / timeline / foreshadowing / glossary tabs render entries', async () => {
-			await page.getByTestId('bible-tab-relations').click()
+			await selectBibleTab(page, 'relations')
 			await expect(page.getByTestId('bible-dossier')).toContainText(
 				'凛教潇看潮位与雾灯信号',
 			)
 			await assertCleanPage(page)
 
-			await page.getByTestId('bible-tab-timeline').click()
+			await selectBibleTab(page, 'timeline')
 			await expect(page.getByTestId('bible-dossier')).toContainText(
 				'雾钟在封航前夜第一次喑响',
 			)
 			await expect(page.getByTestId('bible-dossier')).toContainText('潮汐信')
 			await assertCleanPage(page)
 
-			await page.getByTestId('bible-tab-foreshadowing').click()
+			await selectBibleTab(page, 'foreshadowing')
 			await expect(page.getByTestId('bible-dossier')).toContainText(
 				'钟楼里除了敲钟人还有别人',
 			)
 			await assertCleanPage(page)
 
-			await page.getByTestId('bible-tab-glossary').click()
+			await selectBibleTab(page, 'glossary')
 			await expect(page.getByTestId('bible-dossier')).toContainText('雾钟')
 			await expect(page.getByTestId('bible-dossier')).toContainText('潮汐信')
 			await assertCleanPage(page)
 		})
 
 		await test.step('outline tab: OutlineEditor rows', async () => {
-			await page.getByTestId('bible-tab-outline').click()
+			await selectBibleTab(page, 'outline')
 			const outline = page.getByTestId('shared-dossier-outline')
 			await expect(outline).toBeVisible()
 			// 行标题渲染在可编辑 input 的 value 里而不是文本节点
@@ -1777,7 +1908,7 @@ test('Bible hub renders all asset & knowledge tabs cleanly', async () => {
 		})
 
 		await test.step('sources tab: pagination, keyword search, cursor load-more', async () => {
-			await page.getByTestId('bible-tab-sources').click()
+			await selectBibleTab(page, 'sources')
 			const sourcesView = page.getByTestId('bible-sources-view')
 			await expect(sourcesView).toBeVisible()
 			// 第一页 40 条（夹具 45 段），加载更多按钮可见
@@ -1830,7 +1961,7 @@ test('Bible hub renders all asset & knowledge tabs cleanly', async () => {
 test('Bible hub unified filter bar filters entries and assets', async () => {
 	test.setTimeout(180_000)
 	const harness = await launchHarness()
-	const { page } = harness
+	const { app, page } = harness
 	try {
 		await setLight(page)
 		await gotoBibleHub(page)
@@ -1842,12 +1973,9 @@ test('Bible hub unified filter bar filters entries and assets', async () => {
 			await expect(page.getByTestId('bible-filter-all')).toContainText('3')
 			// stale = 1（潇的过期表情）
 			await expect(page.getByTestId('bible-filter-stale')).toContainText('1')
-			// placeholder = 1（雨天占位变体）
-			await expect(page.getByTestId('bible-filter-placeholder')).toContainText(
-				'1',
-			)
-			// pending = 1 候选条目 + 3 待定稿资产 + 2 未确认画布 = 6
-			await expect(page.getByTestId('bible-filter-pending')).toContainText('6')
+			// 占位变体在地点下；待确认只数匹配的角色条目（遥）。
+			await expect(page.getByTestId('bible-filter-placeholder')).toHaveCount(0)
+			await expect(page.getByTestId('bible-filter-pending')).toContainText('1')
 			// conflict = 1（凛的未决冲突提案）
 			await expect(page.getByTestId('bible-filter-conflict')).toContainText('1')
 		})
@@ -1861,6 +1989,7 @@ test('Bible hub unified filter bar filters entries and assets', async () => {
 			await expect(index).toContainText('潇')
 			await expect(index).not.toContainText('凛')
 			await expect(index).not.toContainText('遥')
+			await expect(page.getByTestId('bible-dossier')).toContainText('系列继承')
 			// 档案区里展示的资产只剩过期项
 			await expect(
 				page.getByTestId('dossier-asset-xiao/base/calm'),
@@ -1873,12 +2002,45 @@ test('Bible hub unified filter bar filters entries and assets', async () => {
 			).toHaveCount(0)
 		})
 
+		await test.step('outline opens and confirms the full editable list while stale is selected', async () => {
+			await selectBibleTab(page, 'outline')
+			const outline = page.getByTestId('shared-dossier-outline')
+			await expect(
+				outline.getByRole('textbox', { name: /^章节标题/ }),
+			).toHaveCount(4)
+			await expect(page.getByTestId('bible-filter-stale')).toHaveCount(0)
+			const secondChapter = outline.getByRole('textbox', {
+				name: '章节标题 第 2 章',
+			})
+			await expect(secondChapter).toHaveValue('第 2 章 · 海雾中的邮差')
+			await secondChapter.fill('海雾邮差')
+			await outline
+				.getByRole('button', { name: '确认目录', exact: true })
+				.click()
+			await expect
+				.poll(async () => (await calls(app, 'canvas.confirm')).at(-1))
+				.toMatchObject({
+					kind: 'outline',
+					selectedIds: ['out-vol-1', 'out-ch01', 'out-ch02', 'out-ch03'],
+					note: expect.stringContaining('海雾邮差'),
+				})
+			await selectBibleTab(page, 'characters')
+			await expect(page.getByTestId('bible-filter-stale')).toHaveAttribute(
+				'aria-pressed',
+				'true',
+			)
+			await page.getByTestId('bible-filter-all').click()
+			await expect(index).toContainText('凛')
+		})
+
 		await test.step('placeholder filter shows the location with a placeholder variant', async () => {
-			await page.getByTestId('bible-filter-placeholder').click()
-			// 角色分类下没有占位资产关联的条目
-			await expect(index).not.toContainText('凛')
-			// 切到地点分类：旧港码头的雨天变体是占位图
-			await page.getByTestId('bible-tab-locations').click()
+			await selectBibleTab(page, 'locations')
+			await expect(page.getByTestId('bible-filter-all')).toContainText('2')
+			await expect(page.getByTestId('bible-filter-pending')).toHaveCount(0)
+			await expect(page.getByTestId('bible-filter-conflict')).toHaveCount(0)
+			const placeholder = page.getByTestId('bible-filter-placeholder')
+			await expect(placeholder).toContainText('1')
+			await placeholder.click()
 			await expect(index).toContainText('旧港码头')
 			await expect(index).not.toContainText('北角灯塔')
 			await expect(
@@ -1887,16 +2049,29 @@ test('Bible hub unified filter bar filters entries and assets', async () => {
 			await expect(
 				page.getByTestId('dossier-asset-harbor-dock/day'),
 			).toHaveCount(0)
+			await selectBibleTab(page, 'characters')
+			await expect(placeholder).toContainText('0')
+			await expect(placeholder).toHaveAttribute('aria-pressed', 'true')
+			await expect(index).not.toContainText('凛')
+			await page.getByTestId('bible-filter-all').click()
+			await expect(index).toContainText('凛')
 		})
 
 		await test.step('pending filter shows candidate entries and candidate-version assets', async () => {
 			await page.getByTestId('bible-filter-pending').click()
-			await page.getByTestId('bible-tab-characters').click()
+			await expect(page.getByTestId('bible-dossier')).toContainText('分卷继承')
 			// 候选条目遥保留，确认条目凛/潇隐藏
 			await expect(index).toContainText('遥')
 			await expect(index).not.toContainText('凛')
 			// CG 页签：带候选版本的 cg-ch01-arrival 与待绘制 cg-ch02-fogbell 都在
 			await page.getByTestId('bible-tab-cgs').click()
+			await expect(page.getByTestId('bible-filter-pending')).toContainText('4')
+			await expect(page.getByTestId('bible-filter-conflict')).toHaveCount(0)
+			await page.getByTestId('bible-overflow-menu').click()
+			await expect(
+				page.getByRole('menuitem', { name: '全卷 1 处冲突待处理' }),
+			).toBeVisible()
+			await page.keyboard.press('Escape')
 			await expect(
 				page.getByTestId('dossier-asset-cg-ch01-arrival'),
 			).toBeVisible()
@@ -1910,8 +2085,8 @@ test('Bible hub unified filter bar filters entries and assets', async () => {
 		})
 
 		await test.step('conflict filter shows only conflicted entries', async () => {
+			await selectBibleTab(page, 'characters')
 			await page.getByTestId('bible-filter-conflict').click()
-			await page.getByTestId('bible-tab-characters').click()
 			await expect(index).toContainText('凛')
 			await expect(index).not.toContainText('潇')
 			await expect(index).not.toContainText('遥')
@@ -2011,7 +2186,7 @@ test('Bible hub manual text edit and add-entry flows update entries end-to-end',
 		})
 
 		await test.step('add a new glossary term through the add-entry modal', async () => {
-			await page.getByTestId('bible-tab-glossary').click()
+			await selectBibleTab(page, 'glossary')
 			await expect(page.getByTestId('bible-dossier')).toContainText('雾钟')
 			await page.getByTestId('bible-add-entry-btn').click()
 			const modal = page.getByTestId('bible-add-entry-modal')

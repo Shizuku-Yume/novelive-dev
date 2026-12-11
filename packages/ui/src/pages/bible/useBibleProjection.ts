@@ -63,6 +63,7 @@ import {
 	assetMatchesStatusFilter,
 	type BibleCollectionKey,
 	type BibleStatusFilter,
+	canvasItemMatchesStatusFilter,
 	type JumpToAgentParams,
 	type StaleAssetNotice,
 	useBibleAssetsHub,
@@ -174,9 +175,8 @@ export interface BibleProjectionData {
 
 	/* —— 任务 03 新增：计数、索引、内联冲突审阅、批量确认 —— */
 
-	/** 全卷冲突条目数（后端统计，含术语） */
-	conflictCount: number
-	/** 全卷未核对候选数（与 conflictCount 互斥） */
+	/** 全卷的跳转入口与当前分类的未核对筛选分别计数。 */
+	volumeConflictCount: number
 	unreviewedCount: number
 	/** 各分类条目数（章节截止已应用），供分段标签计数 */
 	categoryCounts: Record<CategoryKey, number>
@@ -198,8 +198,8 @@ export interface BibleProjectionData {
 	focusConflict: (key: string | undefined) => void
 	focusNextConflict: () => void
 	focusPrevConflict: () => void
-	/** 跳到第一条冲突（头部主操作按钮用） */
-	focusFirstConflict: () => void
+	/** 聚焦当前分类或全卷的第一条冲突。 */
+	focusFirstConflict: (scope: 'category' | 'all') => void
 	/** 某条目上的冲突列表（内联比较块数据源） */
 	conflictsForEntry: (category: CategoryKey, entryId: string) => ConflictItem[]
 	/** 处置进行中的候选 id 集（逐条目 pending，替代全局 busy 锁） */
@@ -1055,7 +1055,11 @@ export function useBibleProjection({
 	}, [bible, chapterCutoff, chapterOrder])
 
 	const entryMatchesStatus = useCallback(
-		(entry: BibleEntry, cat: BibleEntryCategoryKey): boolean => {
+		(
+			entry: BibleEntry,
+			cat: BibleEntryCategoryKey,
+			filter: BibleStatusFilter,
+		): boolean => {
 			if (
 				unreviewedOnly &&
 				entry.status !== 'candidate' &&
@@ -1063,7 +1067,6 @@ export function useBibleProjection({
 			) {
 				return false
 			}
-			const filter = hub.statusFilter
 			if (filter === 'all') return true
 			if (filter === 'conflict') {
 				return conflictEntryKeys.has(`${cat}/${entry.id}`)
@@ -1101,13 +1104,18 @@ export function useBibleProjection({
 			}
 			return entry.status === 'candidate' || matchesLinkedAsset('pending')
 		},
-		[unreviewedOnly, conflictEntryKeys, hub.statusFilter, hub.assets],
+		[unreviewedOnly, conflictEntryKeys, hub.assets],
 	)
 
 	const entries = useMemo(() => {
 		if (!isBibleEntryCategory(category)) return []
-		const list = filteredCache[category] ?? []
-		const visible = list.filter((entry) => entryMatchesStatus(entry, category))
+		const list = filteredCache[category]
+		const visible =
+			!unreviewedOnly && hub.statusFilter === 'all'
+				? list
+				: list.filter((entry) =>
+						entryMatchesStatus(entry, category, hub.statusFilter),
+					)
 		return visible as
 			| Bible['characters']
 			| Bible['relations']
@@ -1116,7 +1124,13 @@ export function useBibleProjection({
 			| Bible['foreshadowing']
 			| Bible['styles']
 			| Bible['glossary']
-	}, [filteredCache, category, entryMatchesStatus])
+	}, [
+		filteredCache,
+		category,
+		entryMatchesStatus,
+		hub.statusFilter,
+		unreviewedOnly,
+	])
 	const selected = entries.find((entry) => entry.id === focused) ?? entries[0]
 	const selectedCharacter =
 		category === 'characters' && selected
@@ -1159,9 +1173,7 @@ export function useBibleProjection({
 		const query = searchQuery.trim().toLowerCase()
 
 		if (category === 'relations' && bible) {
-			const relations = (filteredCache.relations as Bible['relations']).filter(
-				(rel) => entryMatchesStatus(rel, 'relations'),
-			)
+			const relations = entries as Bible['relations']
 			const countByCharacter = new Map<string, number>()
 			for (const relation of relations) {
 				for (const endpoint of [relation.from, relation.to]) {
@@ -1208,8 +1220,7 @@ export function useBibleProjection({
 			return groups
 		}
 
-		for (const entry of filteredCache[category] ?? []) {
-			if (!entryMatchesStatus(entry, category)) continue
+		for (const entry of entries) {
 			const title = entryDisplayTitle(entry, category)
 			const aliases =
 				'aliases' in entry && Array.isArray(entry.aliases)
@@ -1255,15 +1266,7 @@ export function useBibleProjection({
 			else groups.other.push(row)
 		}
 		return groups
-	}, [
-		bible,
-		filteredCache,
-		category,
-		searchQuery,
-		conflictEntryKeys,
-		entryMatchesStatus,
-		chapterOrder,
-	])
+	}, [bible, entries, category, searchQuery, conflictEntryKeys, chapterOrder])
 	// 懒解引素材：当前选中角色的造型表情 + 地点视图里的地点基准图
 	useEffect(() => {
 		if (!workId || !bible) return
@@ -1391,9 +1394,26 @@ export function useBibleProjection({
 	)
 	const focusNextConflict = useCallback(() => stepConflict(1), [stepConflict])
 	const focusPrevConflict = useCallback(() => stepConflict(-1), [stepConflict])
-	const focusFirstConflict = useCallback(() => {
-		activateConflict(conflictsRef.current[0])
-	}, [activateConflict])
+	const focusFirstConflict = useCallback(
+		(scope: 'category' | 'all') => {
+			const first =
+				scope === 'all'
+					? conflictsRef.current[0]
+					: isBibleEntryCategory(category)
+						? conflictsRef.current.find(
+								(item) =>
+									item.category === category &&
+									filteredCache[category].some(
+										(entry) => entry.id === item.entryId,
+									),
+							)
+						: undefined
+			if (!first) return
+			hub.setStatusFilter('conflict')
+			activateConflict(first)
+		},
+		[activateConflict, category, filteredCache, hub.setStatusFilter],
+	)
 	// 聚焦条目被处置或消失时顺移：原地索引收敛到后继，
 	// 落空（清单空了）时清除聚焦。
 	useEffect(() => {
@@ -1660,56 +1680,56 @@ export function useBibleProjection({
 		return assetResourceUrl(cachePath, previewVersion)
 	})()
 
-	const conflictCount = useMemo(
-		() =>
-			new Set(conflicts.map((item) => `${item.category}/${item.entryId}`)).size,
-		[conflicts],
-	)
+	const volumeConflictCount = conflictEntryKeys.size
 
-	const filterCounts = useMemo<Record<BibleStatusFilter, number>>(() => {
-		let candidateEntries = 0
-		for (const key of bibleEntryCategories) {
-			const list = filteredCache[key] ?? []
-			for (const entry of list) {
-				if (entry.status === 'candidate') candidateEntries += 1
+	const { filterCounts, unreviewedCount } = useMemo(() => {
+		const filterCounts: Record<BibleStatusFilter, number> = {
+			all: 0,
+			stale: 0,
+			placeholder: 0,
+			pending: 0,
+			conflict: 0,
+		}
+		let unreviewedCount = 0
+		const assetStatuses = ['stale', 'placeholder', 'pending'] as const
+		if (isBibleEntryCategory(category)) {
+			for (const entry of filteredCache[category]) {
+				if (entry.status === 'candidate') unreviewedCount += 1
+				if (!entryMatchesStatus(entry, category, 'all')) continue
+				filterCounts.all += 1
+				if (entryMatchesStatus(entry, category, 'conflict'))
+					filterCounts.conflict += 1
+				for (const status of assetStatuses) {
+					if (entryMatchesStatus(entry, category, status))
+						filterCounts[status] += 1
+				}
+			}
+		} else if (category === 'cgs') {
+			filterCounts.all = categoryCounts.cgs
+			for (const status of assetStatuses) {
+				const ids = new Set<string>()
+				for (const asset of hub.assets) {
+					if (
+						(asset.kind === 'cg' || asset.kind === 'illustration') &&
+						assetMatchesStatusFilter(asset, status)
+					)
+						ids.add(asset.assetId)
+				}
+				for (const item of hub.illustrationsCanvas?.items ?? []) {
+					if (canvasItemMatchesStatusFilter(item, status))
+						ids.add(item.assetId ?? item.itemId)
+				}
+				filterCounts[status] = ids.size
 			}
 		}
-		const staleCount = hub.assets.filter((asset) =>
-			assetMatchesStatusFilter(asset, 'stale'),
-		).length
-		const placeholderCount = hub.assets.filter((asset) =>
-			assetMatchesStatusFilter(asset, 'placeholder'),
-		).length
-		const pendingAssetsCount = hub.assets.filter((asset) =>
-			assetMatchesStatusFilter(asset, 'pending'),
-		).length
-		const pendingCanvasesCount =
-			(hub.outlineCanvas &&
-			!hub.outlineCanvas.confirmed &&
-			hub.outlineCanvas.items.length > 0
-				? 1
-				: 0) +
-			(hub.illustrationsCanvas &&
-			!hub.illustrationsCanvas.confirmed &&
-			hub.illustrationsCanvas.items.length > 0
-				? 1
-				: 0)
-		return {
-			// 「全部」只数当前页签的条目，与索引/档案列表对得上
-			all: categoryCounts[category],
-			stale: staleCount,
-			placeholder: placeholderCount,
-			pending: candidateEntries + pendingAssetsCount + pendingCanvasesCount,
-			conflict: conflictCount,
-		}
+		return { filterCounts, unreviewedCount }
 	}, [
+		category,
+		categoryCounts.cgs,
+		entryMatchesStatus,
 		filteredCache,
 		hub.assets,
-		hub.outlineCanvas,
-		hub.illustrationsCanvas,
-		categoryCounts,
-		category,
-		conflictCount,
+		hub.illustrationsCanvas?.items,
 	])
 
 	const chapterSelectOptions = useMemo(() => {
@@ -1826,8 +1846,8 @@ export function useBibleProjection({
 		previewRegen,
 		previewVersion,
 		previewUrl,
-		conflictCount,
-		unreviewedCount: bible?.unreviewedCount ?? 0,
+		volumeConflictCount,
+		unreviewedCount,
 		categoryCounts,
 		conflictCountFor,
 		searchQuery,

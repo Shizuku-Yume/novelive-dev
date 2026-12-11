@@ -35,7 +35,7 @@ export function interactionProps(
 	}
 }
 
-/** 状态筛选条入参：整卷统一筛选 + 未核对/冲突计数入口，由视图组装一次传给两处 */
+/** 当前分类的状态筛选与未核对/冲突入口。 */
 export interface IndexFilters {
 	statusFilter: BibleStatusFilter
 	filterCounts: Record<BibleStatusFilter, number>
@@ -49,9 +49,7 @@ export interface IndexFilters {
 
 /**
  * 统一状态筛选：全部/过期/占位/待确认/冲突 纯文字切换 + 未核对/冲突计数。
- * 计数为 0 的状态不列出（索引栏宽度宝贵）；条目类页签嵌在索引栏搜索框下
- * （layout="index"）；满幅页签没有索引栏，同一组呈现在档案栏顶部
- * （layout="dossier"），筛选能力不丢。
+ * 只展示有匹配项或仍被选中的筛选；满幅页签将同一组控件放在档案栏顶部。
  */
 export function StatusFilterStrip({
 	filters,
@@ -68,8 +66,14 @@ export function StatusFilterStrip({
 		{ key: 'conflict', label: t('冲突') },
 	]
 	const items = allItems.filter(
-		(item) => item.key === 'all' || filters.filterCounts[item.key] > 0,
+		(item) =>
+			item.key === 'all' ||
+			item.key === filters.statusFilter ||
+			filters.filterCounts[item.key] > 0,
 	)
+	const showUnreviewed = filters.unreviewedCount > 0 || filters.unreviewedOnly
+	const showConflict = filters.conflictCount > 0
+	if (items.length === 1 && !showUnreviewed && !showConflict) return null
 	return (
 		<div className={styles.statusStrip} data-layout={layout}>
 			<div
@@ -91,7 +95,7 @@ export function StatusFilterStrip({
 							data-active={active ? 'true' : undefined}
 						>
 							<span>{item.label}</span>
-							{count > 0 && (
+							{(count > 0 || active) && (
 								<span className={`tabular-nums ${styles.filterCount}`}>
 									{count}
 								</span>
@@ -100,9 +104,9 @@ export function StatusFilterStrip({
 					)
 				})}
 			</div>
-			{(filters.unreviewedCount > 0 || filters.conflictCount > 0) && (
+			{(showUnreviewed || showConflict) && (
 				<div className={styles.filterMeta}>
-					{filters.unreviewedCount > 0 && (
+					{showUnreviewed && (
 						<div
 							{...interactionProps(filters.onToggleUnreviewed, {
 								'aria-pressed': filters.unreviewedOnly,
@@ -114,7 +118,7 @@ export function StatusFilterStrip({
 							{t('{{count}} 条未核对', { count: filters.unreviewedCount })}
 						</div>
 					)}
-					{filters.conflictCount > 0 && (
+					{showConflict && (
 						<div
 							{...interactionProps(filters.onFocusFirstConflict)}
 							className={styles.filterMetaAction}

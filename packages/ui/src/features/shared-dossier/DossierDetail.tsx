@@ -44,7 +44,7 @@ export function DossierHeaderActions({
 	if (onArchivist) {
 		items.push({
 			label: t('找资料员'),
-			icon: MessageSquare,
+			icon: Sparkles,
 			testId: `bible-jump-archivist-${entryId}`,
 			onSelect: onArchivist,
 		})
@@ -52,7 +52,7 @@ export function DossierHeaderActions({
 	if (onProducer) {
 		items.push({
 			label: t('找制片'),
-			icon: Sparkles,
+			icon: MessageSquare,
 			testId: `bible-jump-producer-${entryId}`,
 			onSelect: onProducer,
 		})
