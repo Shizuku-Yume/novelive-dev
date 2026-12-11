@@ -1,9 +1,34 @@
-import { mkdirSync, realpathSync, statfsSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, statfsSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import type { Locator, TestInfo } from '@playwright/test'
 
 const TMPFS = 0x01021994
 const RAMFS = 0x858458f6
+
+/** /proc/swaps 里会落盘的交换设备/文件；zram 是内存压缩盘，不算落盘。 */
+function diskBackedSwaps() {
+	let content: string
+	try {
+		content = readFileSync('/proc/swaps', 'utf8')
+	} catch (error) {
+		if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+			return []
+		throw error
+	}
+	return content
+		.split('\n')
+		.slice(1)
+		.map((line) => line.trim().split(/\s+/)[0] ?? '')
+		.filter((device) => device && !/^\/dev\/zram\d+$/.test(device))
+}
+
+function refuseDiskBackedSwap() {
+	const swaps = diskBackedSwaps()
+	if (swaps.length)
+		throw new Error(
+			`拒绝输入供应商凭据：系统存在落盘交换（${swaps.join('、')}），tmpfs 内存页可能换出到磁盘；请改用 zram 交换或关闭落盘交换。`,
+		)
+}
 
 export function ramDirectory(path: string): string {
 	let existing = path
@@ -24,8 +49,10 @@ export function ramDirectory(path: string): string {
 	}
 	mkdirSync(path, { recursive: true, mode: 0o700 })
 	const canonical = realpathSync(path)
-	if (![TMPFS, RAMFS].includes(statfsSync(canonical).type >>> 0))
+	const type = statfsSync(canonical).type >>> 0
+	if (![TMPFS, RAMFS].includes(type))
 		throw new Error(`实跑工作目录 ${canonical} 必须位于 tmpfs 或 ramfs。`)
+	if (type === TMPFS) refuseDiskBackedSwap()
 	return canonical
 }
 
@@ -56,6 +83,24 @@ export function inside(parent: string, path: string) {
 		!subpath.startsWith('../') &&
 		!isAbsolute(subpath)
 	)
+}
+
+/** 配置加载时即拒绝会写盘的报告器注入：报告器在测试运行前创建，测试内检查太晚。 */
+export function rejectReporterOverrides() {
+	if (process.env.PW_TEST_REPORTER !== undefined)
+		throw new Error(
+			'拒绝输入供应商凭据：PW_TEST_REPORTER 会追加可能写盘的报告器，请取消设置。',
+		)
+	const overrides = process.argv.slice(2)
+	if (
+		overrides.some(
+			(arg) =>
+				arg === '--reporter' || arg === '-r' || arg.startsWith('--reporter='),
+		)
+	)
+		throw new Error(
+			'拒绝输入供应商凭据：不允许通过 CLI 覆盖 Playwright 报告器。',
+		)
 }
 
 export function assertCredentialSafety(info: TestInfo) {
@@ -109,15 +154,7 @@ export function assertCredentialSafety(info: TestInfo) {
 		throw new Error(
 			'拒绝输入供应商凭据：不允许通过 CLI 覆盖 Playwright 输出目录。',
 		)
-	if (
-		overrides.some(
-			(arg) =>
-				arg === '--reporter' || arg === '-r' || arg.startsWith('--reporter='),
-		)
-	)
-		throw new Error(
-			'拒绝输入供应商凭据：不允许通过 CLI 覆盖 Playwright 报告器。',
-		)
+	rejectReporterOverrides()
 }
 
 /** playwright-core logs literal fill/type text in action progress; evaluate's pw:api entry does not include its argument. */

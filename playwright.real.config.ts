@@ -3,8 +3,11 @@ import { defineConfig } from '@playwright/test'
 import {
 	ramDirectory,
 	realOutputDirectory,
+	rejectReporterOverrides,
 } from './tests/e2e-real/credential-safety'
 
+// 报告器在配置加载后即创建：写盘报告器（PW_TEST_REPORTER、CLI 覆盖）必须在此拒绝。
+rejectReporterOverrides()
 const outputDir = realOutputDirectory()
 // Playwright's own temporary files also belong to the verified RAM run.
 process.env.TMPDIR = ramDirectory(join(dirname(outputDir), 'tmp'))
