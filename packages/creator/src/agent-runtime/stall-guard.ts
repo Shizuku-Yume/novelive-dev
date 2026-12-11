@@ -6,6 +6,7 @@ import {
 	type Usage,
 } from '@earendil-works/pi-ai'
 import { AgentRuntimeError } from './errors.js'
+import { crewToolDisplayLabel } from './presentation.js'
 
 export interface StallGuardOptions {
 	repeatToolThreshold?: number
@@ -98,10 +99,15 @@ function buildToolLoopStallError(
 	toolName: string,
 	reason: string,
 ): AgentRuntimeError {
+	// 面向创作者的错误卡只允许透出中文展示名；原始工具名仅留在 details 供排障。
+	const toolLabel = crewToolDisplayLabel(toolName)
 	return new AgentRuntimeError({
 		code: 'tool_loop_stall',
 		title: '工具调用陷入循环',
-		message: `模型在多次提示调整后仍持续重复调用工具 ${toolName}，已自动中止以防死循环。`,
+		message:
+			toolLabel !== undefined
+				? `模型在多次提示调整后仍持续重复调用「${toolLabel}」工具，已自动中止以防死循环。`
+				: '模型在多次提示调整后仍持续重复调用同一工具，已自动中止以防死循环。',
 		suggestion: '请重试当前任务，或切换其他模型后重新执行。',
 		actions: ['retry', 'switch_model'],
 		retryable: true,

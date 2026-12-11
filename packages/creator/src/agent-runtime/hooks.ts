@@ -9,6 +9,7 @@ import type {
 	ToolResultMessage,
 	UserMessage,
 } from '@earendil-works/pi-ai'
+import { createDisplayTextResolver } from '../domain/assets'
 import type { CrewRole, DomainProject } from '../domain/project'
 import { persistCompactionEntry } from './session-store'
 
@@ -46,15 +47,18 @@ export interface RoleContextTransformOptions {
 		olderMessages: AgentMessage[],
 		signal?: AbortSignal,
 	) => Promise<string>
+	/** 工具名 → 中文展示名；压缩摘要里只允许出现展示名，查不到则省略。 */
+	toolDisplayLabel?: (toolName: string) => string | undefined
 }
 
 export interface WriterFinishTurnOptions {
 	validateAndSaveNvs: (
 		text: string,
+		signal?: AbortSignal,
 	) => Promise<
 		{ ok: true; savedPath?: string } | { ok: false; errors: string[] }
 	>
-	onSteerFix: (fixPrompt: string) => void
+	onSteerFix: (fixPrompt: string, signal?: AbortSignal) => void | Promise<void>
 	maxFixSteers?: number
 }
 
@@ -346,6 +350,7 @@ function findSafeCompactionSplitIndex(
 
 function buildDeterministicDigest(
 	olderMessages: readonly AgentMessage[],
+	toolDisplayLabel?: (toolName: string) => string | undefined,
 ): string {
 	const lines: string[] = []
 	for (const msg of olderMessages) {
@@ -362,9 +367,17 @@ function buildDeterministicDigest(
 				lines.push(`- 用户：${snippet}`)
 			}
 		} else if (msg.role === 'assistant') {
-			const toolNames = msg.content
-				.filter((b) => b.type === 'toolCall')
-				.map((b) => b.name)
+			const toolLabels = [
+				...new Set(
+					msg.content
+						.filter((b) => b.type === 'toolCall')
+						.map((b) => toolDisplayLabel?.(b.name))
+						.filter(
+							(label): label is string =>
+								typeof label === 'string' && label.length > 0,
+						),
+				),
+			]
 			const text = msg.content
 				.filter((b): b is TextContent => b.type === 'text')
 				.map((b) => b.text)
@@ -374,13 +387,18 @@ function buildDeterministicDigest(
 				.slice(0, 120)
 			const parts: string[] = []
 			if (text.length > 0) parts.push(text)
-			if (toolNames.length > 0) parts.push(`调用工具: ${toolNames.join(', ')}`)
+			if (toolLabels.length > 0)
+				parts.push(`调用工具：${toolLabels.join('、')}`)
 			if (parts.length > 0) {
 				lines.push(`- 助手：${parts.join(' | ')}`)
 			}
 		} else if (msg.role === 'toolResult') {
+			const toolLabel = toolDisplayLabel?.(msg.toolName)
+			const status = msg.isError ? '失败' : '成功'
 			lines.push(
-				`- 工具结果(${msg.toolName})：${msg.isError ? '失败' : '成功'}`,
+				toolLabel
+					? `- 工具结果（${toolLabel}）：${status}`
+					: `- 工具结果：${status}`,
 			)
 		}
 	}
@@ -555,9 +573,17 @@ export function createRoleContextTransform(
 			if (splitIndex > 0) {
 				const olderMessages = convo.slice(0, splitIndex)
 				const tailMessages = convo.slice(splitIndex)
-				const summary = options.summarizeOlderMessages
+				// 摘要既喂回模型上下文也入库下发，先过一遍展示名净化：
+				// 摘要里只允许出现中文展示名，绝不带内部编号/资产键原文。
+				const resolveDisplayText = createDisplayTextResolver(
+					options.project,
+					options.workId,
+				)
+				const rawSummary = options.summarizeOlderMessages
 					? await options.summarizeOlderMessages(olderMessages, signal)
-					: buildDeterministicDigest(olderMessages)
+					: buildDeterministicDigest(olderMessages, options.toolDisplayLabel)
+				const summary = resolveDisplayText(rawSummary)
+				signal?.throwIfAborted()
 
 				const session = options.project.store.getSession(options.sessionId)
 				if (session) {
@@ -601,7 +627,8 @@ export function createWriterScriptFinishTurnHook(
 	const maxFixSteers = options.maxFixSteers ?? DEFAULT_MAX_FIX_STEERS
 	let fixSteerCount = 0
 
-	return async (turn) => {
+	return async (turn, signal) => {
+		signal?.throwIfAborted()
 		if (
 			turn.message.stopReason === 'error' ||
 			turn.message.stopReason === 'aborted'
@@ -625,7 +652,8 @@ export function createWriterScriptFinishTurnHook(
 			return undefined
 		}
 
-		const validation = await options.validateAndSaveNvs(text)
+		const validation = await options.validateAndSaveNvs(text, signal)
+		signal?.throwIfAborted()
 		if (validation.ok) {
 			fixSteerCount = 0
 			return { action: 'end' }
@@ -640,7 +668,7 @@ export function createWriterScriptFinishTurnHook(
 			(err, index) => `${index + 1}. ${err}`,
 		)
 		const fixPrompt = `剧本（.nvs）校验未通过，请根据以下错误直接输出修正后的完整 .nvs 脚本内容：\n${errorLines.join('\n')}`
-		options.onSteerFix(fixPrompt)
+		await options.onSteerFix(fixPrompt, signal)
 		return { action: 'continue' }
 	}
 }

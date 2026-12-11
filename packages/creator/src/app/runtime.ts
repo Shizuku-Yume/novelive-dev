@@ -20,8 +20,10 @@ import {
 	AgentRuntimeError,
 	CrewStreamBus,
 	createEmptyRoleSummaries,
+	crewToolDisplayLabel,
 	type GlobalCrewSummaryEvent,
 	loadSessionTimeline,
+	looksLikeScriptText,
 	persistUiCard,
 	RoleSessionRuntime,
 	recoverInterruptedSession,
@@ -49,6 +51,7 @@ import {
 	type WriterSettings,
 } from '../contract'
 import {
+	ALL_CREW_TOOL_NAMES,
 	applyWorkflowPreset,
 	assembleRoleSession,
 	CREW_ROLE_MODEL_DEFAULTS,
@@ -77,12 +80,17 @@ import {
 	type AssetKind,
 	type AssetRecord,
 	type AssetVersionRecord,
+	actionKindDisplayLabel,
+	anchorDisplayLabel,
 	applyManualBibleEdit,
+	assetCardLabel,
 	type BibleCollectionName,
 	type BibleEntryByCollection,
 	type ChapterRecord,
 	CREW_ROLES,
 	type CrewRole,
+	chapterDisplayLabel,
+	createDisplayTextResolver,
 	DomainProject,
 	DomainProjectError,
 	detectActiveDownstream,
@@ -133,6 +141,7 @@ export interface CrewAppDependencies {
 	onRestoreWriterConfig?: (
 		workId: string,
 		snapshot: WriterConfigSnapshot,
+		signal?: AbortSignal,
 	) => Promise<void> | void
 	onActiveChange?: (workId: string, active: boolean) => void
 	onSettingsSaved?: (workId: string) => void
@@ -337,6 +346,15 @@ function toMemberModelBindingDto(
 	}
 }
 
+/**
+ * 共用展示名净化选项：模型生成文本中出现的工具名一律投影为中文展示名，
+ * 查不到展示名的内部词退回通用中文表述。实时与持久化 DTO 共用同一净化函数。
+ */
+const CREW_TOOL_DISPLAY_OPTIONS = {
+	toolNames: ALL_CREW_TOOL_NAMES,
+	toolLabel: crewToolDisplayLabel,
+} as const
+
 function stripRawErrorFromCard(card: UiCard): UiCard {
 	const sanitizedError: StructuredRuntimeErrorDto | undefined = card.error
 		? {
@@ -362,6 +380,36 @@ function stripRawErrorFromCard(card: UiCard): UiCard {
 	}
 }
 
+/** 卡片标题/摘要/字段值与内嵌错误文案统一过一遍展示名净化，兜底落库文案里残留的内部标识。 */
+function resolveCardDisplayText(
+	card: UiCard,
+	resolve: (text: string) => string,
+): UiCard {
+	return {
+		...card,
+		title: resolve(card.title),
+		summary: resolve(card.summary),
+		...(card.fields
+			? {
+					fields: card.fields.map((field) => ({
+						...field,
+						value: resolve(field.value),
+					})),
+				}
+			: {}),
+		...(card.error
+			? {
+					error: {
+						...card.error,
+						title: resolve(card.error.title),
+						message: resolve(card.error.message),
+						suggestion: resolve(card.error.suggestion),
+					},
+				}
+			: {}),
+	}
+}
+
 function sanitizeFocus(focus: MessageFocus | null): SessionEntryDto['focus'] {
 	if (!focus) return null
 	return {
@@ -377,16 +425,13 @@ function sanitizeFocus(focus: MessageFocus | null): SessionEntryDto['focus'] {
 	}
 }
 
-function extractTextAndThinkingFromPiMessage(
+function extractTextFromPiMessage(
 	workId: string,
 	rawMessage: Record<string, unknown>,
 ): {
 	messageRole?: 'user' | 'assistant' | 'toolResult' | 'system'
 	text?: string
-	thinking?: string
 	attachments?: SessionEntryDto['attachments']
-	toolName?: string
-	toolCallId?: string
 	isError?: boolean
 } {
 	const role =
@@ -398,7 +443,6 @@ function extractTextAndThinkingFromPiMessage(
 			: undefined
 
 	const textParts: string[] = []
-	const thinkingParts: string[] = []
 	const attachments: NonNullable<SessionEntryDto['attachments']> = []
 
 	if (typeof rawMessage.content === 'string') {
@@ -426,11 +470,6 @@ function extractTextAndThinkingFromPiMessage(
 			) {
 				textParts.push(block.preview)
 			} else if (
-				block.type === 'thinking' &&
-				typeof block.thinking === 'string'
-			) {
-				thinkingParts.push(block.thinking)
-			} else if (
 				block.type === 'attachment_ref' &&
 				typeof (block.attachmentPath ?? block.relativePath) === 'string'
 			) {
@@ -451,14 +490,7 @@ function extractTextAndThinkingFromPiMessage(
 	return {
 		...(role ? { messageRole: role } : {}),
 		...(textParts.length > 0 ? { text: textParts.join('\n') } : {}),
-		...(thinkingParts.length > 0 ? { thinking: thinkingParts.join('\n') } : {}),
 		...(attachments.length > 0 ? { attachments } : {}),
-		...(typeof rawMessage.toolName === 'string'
-			? { toolName: rawMessage.toolName }
-			: {}),
-		...(typeof rawMessage.toolCallId === 'string'
-			? { toolCallId: rawMessage.toolCallId }
-			: {}),
 		...(typeof rawMessage.isError === 'boolean'
 			? { isError: rawMessage.isError }
 			: {}),
@@ -466,10 +498,19 @@ function extractTextAndThinkingFromPiMessage(
 }
 
 function toSessionEntryDto(
+	project: DomainProject,
 	workId: string,
 	entry: SessionEntryRecord,
 ): SessionEntryDto {
 	const focus = sanitizeFocus(entry.focus)
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
+	if (focus?.label !== undefined) {
+		focus.label = resolveDisplay(focus.label)
+	}
 	const base: SessionEntryDto = {
 		entryId: entry.entryId,
 		sessionId: entry.sessionId,
@@ -483,15 +524,19 @@ function toSessionEntryDto(
 	if (entry.kind === 'card' && isPlainRecord(entry.content.card)) {
 		return {
 			...base,
-			card: stripRawErrorFromCard(entry.content.card as unknown as UiCard),
+			card: resolveCardDisplayText(
+				stripRawErrorFromCard(entry.content.card as unknown as UiCard),
+				resolveDisplay,
+			),
 		}
 	}
 
 	if (entry.kind === 'compaction') {
 		return {
 			...base,
-			compactionSummary:
+			compactionSummary: resolveDisplay(
 				typeof entry.content.summary === 'string' ? entry.content.summary : '',
+			),
 			...(typeof entry.content.droppedCount === 'number'
 				? { droppedCount: entry.content.droppedCount }
 				: {}),
@@ -502,7 +547,9 @@ function toSessionEntryDto(
 		const syncKind =
 			typeof entry.content.kind === 'string' ? entry.content.kind : 'sync'
 		const syncTitle =
-			typeof entry.content.title === 'string' ? entry.content.title : undefined
+			typeof entry.content.title === 'string'
+				? resolveDisplay(entry.content.title)
+				: undefined
 		const syncSummary =
 			typeof entry.content.summary === 'string'
 				? entry.content.summary
@@ -515,7 +562,7 @@ function toSessionEntryDto(
 			...base,
 			syncKind,
 			...(syncTitle ? { syncTitle } : {}),
-			syncSummary,
+			syncSummary: resolveDisplay(syncSummary),
 		}
 	}
 
@@ -523,31 +570,71 @@ function toSessionEntryDto(
 		(entry.kind === 'message' || entry.kind === 'tool') &&
 		isPlainRecord(entry.content.message)
 	) {
-		return {
+		const dto: SessionEntryDto = {
 			...base,
-			...extractTextAndThinkingFromPiMessage(workId, entry.content.message),
+			...extractTextFromPiMessage(workId, entry.content.message),
 		}
+		if (entry.kind === 'tool') {
+			// 工具结果原文面向模型，界面展示走工具卡；不下发以免带出英文或内部标识。
+			delete dto.text
+			return dto
+		}
+		const displaySummary =
+			typeof entry.content.displaySummary === 'string'
+				? resolveDisplay(entry.content.displaySummary.trim())
+				: ''
+		if (displaySummary.length > 0) {
+			// 派发条目只把创作者摘要下发给界面，模型指令原文留在持久层。
+			dto.displaySummary = displaySummary
+			dto.text = displaySummary
+		} else if (dto.text !== undefined) {
+			const resolved = resolveDisplay(dto.text)
+			// 原始 .nvs 剧本正文只面向模型与校验管线，时间线换创作者可读摘要。
+			dto.text = looksLikeScriptText(resolved)
+				? '剧本草稿已提交，等待校验与落盘。'
+				: resolved
+		}
+		const thinkingDurationMs = entry.content.thinkingDurationMs
+		if (typeof thinkingDurationMs === 'number' && thinkingDurationMs > 0) {
+			dto.thinkingDurationMs = thinkingDurationMs
+		}
+		return dto
 	}
 
 	return base
 }
 
-function toProposalDto(proposal: ProposalRecord): ProposalDto {
-	const title =
+function toProposalDto(
+	project: DomainProject,
+	proposal: ProposalRecord,
+): ProposalDto {
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		proposal.workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
+	const rawTitle =
 		typeof proposal.summary.title === 'string'
-			? proposal.summary.title
-			: proposal.actionKind
-	const summary =
+			? proposal.summary.title.trim()
+			: ''
+	const title =
+		rawTitle.length > 0
+			? resolveDisplay(rawTitle)
+			: actionKindDisplayLabel(proposal.actionKind)
+	const rawSummary =
 		typeof proposal.summary.summary === 'string'
-			? proposal.summary.summary
-			: title
+			? proposal.summary.summary.trim()
+			: ''
+	const summary = rawSummary.length > 0 ? resolveDisplay(rawSummary) : title
 	const fields = Array.isArray(proposal.summary.fields)
-		? proposal.summary.fields.filter(
-				(f): f is { label: string; value: string } =>
-					isPlainRecord(f) &&
-					typeof f.label === 'string' &&
-					typeof f.value === 'string',
-			)
+		? proposal.summary.fields
+				.filter(
+					(f): f is { label: string; value: string } =>
+						isPlainRecord(f) &&
+						typeof f.label === 'string' &&
+						typeof f.value === 'string',
+				)
+				.map((f) => ({ ...f, value: resolveDisplay(f.value) }))
 		: undefined
 	return {
 		proposalId: proposal.proposalId,
@@ -593,13 +680,22 @@ function toSessionSummaryDto(
 			status: 'pending',
 		}).length
 	const entries = project.store.listSessionEntries(session.sessionId)
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		session.workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
 	let lastTextPreview: string | undefined
 	for (let i = entries.length - 1; i >= 0; i -= 1) {
-		const dto = toSessionEntryDto(session.workId, entries[i])
+		const dto = toSessionEntryDto(project, session.workId, entries[i])
+		if (dto.messageRole === 'toolResult') {
+			continue
+		}
 		const candidate =
 			dto.text ?? dto.card?.summary ?? dto.syncSummary ?? dto.compactionSummary
 		if (candidate && candidate.trim().length > 0) {
-			lastTextPreview = candidate.trim().slice(0, 140)
+			// 会话卡预览再过一遍展示名净化：工具名与内部编号一律不落界面。
+			lastTextPreview = resolveDisplay(candidate.trim()).slice(0, 140)
 			break
 		}
 	}
@@ -610,7 +706,7 @@ function toSessionSummaryDto(
 		anchorKind: session.anchorKind,
 		anchorId: session.anchorId,
 		linkedSessionId: session.linkedSessionId,
-		title: session.title,
+		title: resolveDisplay(session.title),
 		status: session.status,
 		origin: session.origin,
 		steered: session.steered,
@@ -701,31 +797,38 @@ function buildWorkSettingsV2(workDoc: Work, plan: EffectiveWorkflowPlan) {
 	}
 }
 
+const ANCHOR_KIND_LABELS: Record<AnchorKind, string> = {
+	work: '作品',
+	import: '原文导入',
+	volume: '分卷',
+	bible: '设定集',
+	chapter: '章节',
+	style: '画风',
+	character: '角色',
+	location: '场景',
+	cg: '插画',
+	rule_topic: '规则主题',
+}
+
 function defaultSessionTitle(
 	role: CrewRole,
 	anchorKind: AnchorKind,
-	anchorId: string,
+	anchorLabel: string,
 ): string {
 	const title = getRoleDefinition(role).title
 	switch (anchorKind) {
 		case 'work':
-			return title
 		case 'import':
-			return `${title} · 资料整理`
-		case 'volume':
-			return `${title} · 卷「${anchorId}」`
-		case 'chapter':
-			return `${title} · 章节「${anchorId}」`
 		case 'style':
-			return `${title} · 美术定调`
+			return title
 		case 'character':
-			return `${title} · 角色「${anchorId}」`
+			return `${title} · 角色「${anchorLabel}」`
 		case 'location':
-			return `${title} · 场景「${anchorId}」`
+			return `${title} · 场景「${anchorLabel}」`
 		case 'cg':
-			return `${title} · CG「${anchorId}」`
+			return `${title} · 插画「${anchorLabel}」`
 		default:
-			return `${title} · ${anchorId}`
+			return `${title} · ${anchorLabel}`
 	}
 }
 
@@ -778,8 +881,11 @@ async function readOptionalProjectText(
 	}
 }
 
+type UndoFileWriter = Pick<DomainProject, 'write' | 'writeFile' | 'removeFile'>
+
 async function updateWorkChapterIdsIfPresent(
 	project: DomainProject,
+	files: UndoFileWriter,
 	volumeId: string,
 	workId: string,
 	updater: (current: readonly string[], work: Work) => string[],
@@ -789,7 +895,7 @@ async function updateWorkChapterIdsIfPresent(
 	)
 	if (!workDoc) return undefined
 	const nextIds = updater(workDoc.chapterIds, workDoc)
-	await project.write(projectFiles.work(volumeId, workId), {
+	await files.write(projectFiles.work(volumeId, workId), {
 		...workDoc,
 		chapterIds: nextIds,
 	})
@@ -817,6 +923,7 @@ function resequenceWorkChapters(
 
 async function removeBibleEntryFromScopeDoc<T extends { id: string }>(
 	project: DomainProject,
+	files: UndoFileWriter,
 	doc: ProjectDocument<{ formatVersion: typeof formatVersion; entries: T[] }>,
 	entryId: string,
 ): Promise<void> {
@@ -824,10 +931,10 @@ async function removeBibleEntryFromScopeDoc<T extends { id: string }>(
 	if (!existing) return
 	const filtered = existing.entries.filter((item) => item.id !== entryId)
 	if (filtered.length === 0) {
-		await project.removeFile(doc.path)
+		await files.removeFile(doc.path)
 		return
 	}
-	await project.write(doc, {
+	await files.write(doc, {
 		formatVersion,
 		entries: filtered,
 	})
@@ -835,20 +942,22 @@ async function removeBibleEntryFromScopeDoc<T extends { id: string }>(
 
 async function removeBibleEntryAtScope(
 	project: DomainProject,
+	files: UndoFileWriter,
 	collection: BibleCollectionName,
 	scope: ProjectScope,
 	entryId: string,
 ): Promise<void> {
 	switch (collection) {
 		case 'character':
-			await project.removeFile(projectFiles.character(scope, entryId).path)
+			await files.removeFile(projectFiles.character(scope, entryId).path)
 			return
 		case 'location':
-			await project.removeFile(projectFiles.location(scope, entryId).path)
+			await files.removeFile(projectFiles.location(scope, entryId).path)
 			return
 		case 'relation':
 			await removeBibleEntryFromScopeDoc(
 				project,
+				files,
 				projectFiles.relations(scope),
 				entryId,
 			)
@@ -856,6 +965,7 @@ async function removeBibleEntryAtScope(
 		case 'timeline':
 			await removeBibleEntryFromScopeDoc(
 				project,
+				files,
 				projectFiles.timeline(scope),
 				entryId,
 			)
@@ -863,6 +973,7 @@ async function removeBibleEntryAtScope(
 		case 'foreshadowing':
 			await removeBibleEntryFromScopeDoc(
 				project,
+				files,
 				projectFiles.foreshadowing(scope),
 				entryId,
 			)
@@ -870,6 +981,7 @@ async function removeBibleEntryAtScope(
 		case 'style':
 			await removeBibleEntryFromScopeDoc(
 				project,
+				files,
 				projectFiles.style(scope),
 				entryId,
 			)
@@ -877,11 +989,19 @@ async function removeBibleEntryAtScope(
 		case 'glossary':
 			await removeBibleEntryFromScopeDoc(
 				project,
+				files,
 				projectFiles.glossary(scope),
 				entryId,
 			)
 			return
 	}
+}
+
+interface WorkTurn {
+	controller: AbortController
+	settled: Promise<void>
+	sessionId?: string
+	run?: Promise<void>
 }
 
 export class CrewAppRuntime {
@@ -896,6 +1016,8 @@ export class CrewAppRuntime {
 		{ workId: string; unsubscribe: () => void }
 	>()
 	private readonly activeSessionTurns = new Map<string, AbortController>()
+	/** 各会话尚未拼完的内部标识尾部；下一个 textDelta 或正文收尾边界到达时再下发。 */
+	private readonly sessionDeltaTail = new Map<string, string>()
 	private readonly cacheCopyMemo = new Map<string, string>()
 	private scheduler: CrewWorkflowScheduler | null = null
 	private readonly schedulerAssetSnapshots = new Map<
@@ -911,6 +1033,11 @@ export class CrewAppRuntime {
 		>
 	>()
 	private readonly manuallyStoppedWorks = new Set<string>()
+	private readonly workTurns = new Map<string, Set<WorkTurn>>()
+	private readonly workStops = new Map<
+		string,
+		Promise<CommandOutput<'crew.stop'>>
+	>()
 	private unsubSummary: (() => void) | null = null
 	private closed = false
 
@@ -952,18 +1079,61 @@ export class CrewAppRuntime {
 	}
 
 	private publishSessionDeltaEvent(delta: SessionDeltaPayload): void {
-		const cards = delta.cards?.map(stripRawErrorFromCard)
+		const project = this.openProjectsByWork.get(delta.workId)
+		const resolveDisplay = project
+			? createDisplayTextResolver(
+					project,
+					delta.workId,
+					CREW_TOOL_DISPLAY_OPTIONS,
+				)
+			: undefined
+		const cards = delta.cards?.map((card) => {
+			const stripped = stripRawErrorFromCard(card)
+			return resolveDisplay
+				? resolveCardDisplayText(stripped, resolveDisplay)
+				: stripped
+		})
+
+		// 内部标识可能被拆到相邻 delta 里（如 source_ + read）。
+		// 逐 delta 净化前先拼回上次保留的尾部，再把本轮末尾可能未拼完的
+		// 标识前缀留下，待下一个 delta 或正文收尾边界到达后再下发；
+		// 卡片穿插不清尾（工具卡可能插在正文流中间）。
+		let textDelta = delta.textDelta
+		const pendingTail = this.sessionDeltaTail.get(delta.sessionId) ?? ''
+		// 只有产生端显式标记的正文收尾（消息开始/结束、工具调用开始、中止、
+		// 出错、回合完成）才能冲刷尾部；entrySeq/status 由合帧而来，可能是
+		// 与正文无关的条目序号，不能当作文本边界，否则会把未拼完的标识片段
+		// 原样下发。
+		const closesTextRun = delta.textEnd === true
+		if (textDelta !== undefined || pendingTail.length > 0) {
+			const combined = pendingTail + (textDelta ?? '')
+			let emit: string
+			if (closesTextRun) {
+				this.sessionDeltaTail.delete(delta.sessionId)
+				emit = combined
+			} else {
+				const boundary = combined.search(/[0-9A-Za-z_/-]+$/)
+				if (boundary >= 0) {
+					emit = combined.slice(0, boundary)
+					this.sessionDeltaTail.set(delta.sessionId, combined.slice(boundary))
+				} else {
+					emit = combined
+					this.sessionDeltaTail.delete(delta.sessionId)
+				}
+			}
+			const resolved = resolveDisplay ? resolveDisplay(emit) : emit
+			textDelta = resolved.length > 0 ? resolved : undefined
+		}
+
 		const payload: SessionDeltaEvent = {
 			type: 'session.delta',
 			payload: {
 				sessionId: delta.sessionId,
 				workId: delta.workId,
 				role: delta.role,
-				...(delta.textDelta !== undefined
-					? { textDelta: delta.textDelta }
-					: {}),
-				...(delta.thinkingDelta !== undefined
-					? { thinkingDelta: delta.thinkingDelta }
+				...(textDelta !== undefined ? { textDelta } : {}),
+				...(delta.thinkingDurationMs !== undefined
+					? { thinkingDurationMs: delta.thinkingDurationMs }
 					: {}),
 				...(cards && cards.length > 0 ? { cards } : {}),
 				...(delta.status !== undefined ? { status: delta.status } : {}),
@@ -1009,7 +1179,7 @@ export class CrewAppRuntime {
 			if (!dir) {
 				throw new DomainProjectError(
 					'not_found',
-					`找不到作品对应的本地工程目录：${workId}`,
+					`找不到作品对应的本地工程目录`,
 					workId,
 				)
 			}
@@ -1173,8 +1343,13 @@ export class CrewAppRuntime {
 						...base.controlHooks,
 						onUndoProposal:
 							base.controlHooks?.onUndoProposal ??
-							((proposal, snapshot) =>
-								this.undoProposalAction(ctxInput.project, proposal, snapshot)),
+							((proposal, snapshot, signal) =>
+								this.undoProposalAction(
+									ctxInput.project,
+									proposal,
+									snapshot,
+									signal,
+								)),
 					},
 				}
 			},
@@ -1182,7 +1357,9 @@ export class CrewAppRuntime {
 			fetch: this.deps.fetch,
 			paintAsset: customPaintAsset
 				? async (paintInput) => {
+						paintInput.signal?.throwIfAborted()
 						const outcome = await customPaintAsset(paintInput)
+						paintInput.signal?.throwIfAborted()
 						if (outcome.ok) {
 							const proj = this.openProjectsByWork.get(
 								paintInput.painterSession.workId,
@@ -1306,19 +1483,31 @@ export class CrewAppRuntime {
 					void this.flushSchedulerAssetChanges(proj, event.workId)
 				}
 				break
-			case 'gate_paused':
+			case 'gate_paused': {
+				const resolveGateText = proj
+					? createDisplayTextResolver(
+							proj,
+							event.workId,
+							CREW_TOOL_DISPLAY_OPTIONS,
+						)
+					: undefined
 				this.publishAlert(event.workId, {
 					kind: 'confirm',
-					title: event.card.title,
+					title: resolveGateText
+						? resolveGateText(event.card.title)
+						: event.card.title,
 					role: 'producer',
 					anchorKind: 'work',
 					anchorId: event.workId,
 					cardId: event.card.cardId,
 					...(event.card.cardId ? { proposalId: event.card.cardId } : {}),
 					...(event.chapterId ? { chapterId: event.chapterId } : {}),
-					summary: event.card.summary,
+					summary: resolveGateText
+						? resolveGateText(event.card.summary)
+						: event.card.summary,
 				})
 				break
+			}
 			case 'chapter_published': {
 				const chapter = proj?.store.getChapter(event.workId, event.chapterId)
 				this.publishWorkEvent(event.workId, {
@@ -1546,7 +1735,7 @@ export class CrewAppRuntime {
 			if (!chapter) {
 				throw new DomainProjectError(
 					'not_found',
-					`找不到待重做章节：${proposal.targetId}`,
+					'找不到待重做的章节。',
 					proposal.targetId,
 				)
 			}
@@ -1575,7 +1764,7 @@ export class CrewAppRuntime {
 				)
 			}
 			scheduler.enqueueWork(proposal.workId, { autoStart: true })
-			return `已将「${proposal.targetId}」标记待重绘并入队调度。`
+			return `已将「${assetCardLabel(proposal.targetId)}」标记待重绘并入队调度。`
 		}
 		if (proposal.actionKind === 'art.desensitize') {
 			const asset = project.store.getAsset(proposal.workId, proposal.targetId)
@@ -1631,7 +1820,7 @@ export class CrewAppRuntime {
 					autoStart: true,
 				})
 			}
-			return `已确认降敏调整方案，资产「${proposal.targetId}」已重置待重绘${isManuallyStopped ? '（当前作品已手动停止，恢复后将按新方案重绘）' : '并已重新加入制作队列'}。`
+			return `已确认降敏调整方案，资产「${assetCardLabel(proposal.targetId)}」已重置待重绘${isManuallyStopped ? '（当前作品已手动停止，恢复后将按新方案重绘）' : '并已重新加入制作队列'}。`
 		}
 		if (proposal.actionKind === 'workflow.gate_approve') {
 			const payload = isPlainRecord(proposal.summary.payload)
@@ -1651,14 +1840,14 @@ export class CrewAppRuntime {
 					: typeof payload?.stepLabel === 'string' &&
 							payload.stepLabel.length > 0
 						? payload.stepLabel
-						: gateKey
+						: gateDisplayLabel(gateKey)
 			scheduler.approveGate(proposal.workId, gateKey)
 			const work = project.store.getWork(proposal.workId)
 			scheduler.enqueueWork(proposal.workId, {
 				title: work?.title,
 				autoStart: !this.manuallyStoppedWorks.has(proposal.workId),
 			})
-			return `已放行确认门禁「${stepLabel}」（${gateKey}），制作流程已恢复继续推进。`
+			return `已确认「${stepLabel}」，制作流程继续推进。`
 		}
 		if (proposal.actionKind === 'downstream_chapter_rework') {
 			const runtime = this.getRoleRuntime(proposal.workId, project)
@@ -1718,9 +1907,11 @@ export class CrewAppRuntime {
 				autoStart: Boolean(this.deps.resolveModel),
 			})
 			runtime.publishWorkRoleSummary(proposal.workId)
-			const chapterLabel = chapter
-				? `第 ${chapter.seq} 章「${chapter.title}」`
-				: proposal.targetId
+			const chapterLabel = chapterDisplayLabel(
+				project,
+				proposal.workId,
+				proposal.targetId,
+			)
 			return `已中止旧版下游任务（${abortedCount} 个会话），并按第 ${nextRevision} 版将${chapterLabel}重新加入制作队列。`
 		}
 		// Downstream proposal or generic confirm proposal: enqueue work if needed
@@ -1732,14 +1923,28 @@ export class CrewAppRuntime {
 				{ bumpRevision: true },
 			)
 		}
-		return `已确认执行提案「${proposal.actionKind}」。`
+		return `已确认执行「${actionKindDisplayLabel(proposal.actionKind)}」。`
 	}
 
 	private async undoProposalAction(
 		project: DomainProject,
 		proposal: ProposalRecord,
 		snapshot: unknown,
+		signal?: AbortSignal,
 	): Promise<string> {
+		return project.withFileRollback(signal, (files) =>
+			this.applyUndoProposal(project, files, proposal, snapshot, signal),
+		)
+	}
+
+	private async applyUndoProposal(
+		project: DomainProject,
+		files: UndoFileWriter,
+		proposal: ProposalRecord,
+		snapshot: unknown,
+		signal?: AbortSignal,
+	): Promise<string> {
+		signal?.throwIfAborted()
 		if (!isPlainRecord(snapshot)) {
 			throw new DomainProjectError(
 				'conflict',
@@ -1775,10 +1980,11 @@ export class CrewAppRuntime {
 			typeof snapshot.volumeId === 'string' &&
 			typeof snapshot.workId === 'string'
 		) {
-			await project.write(
+			await files.write(
 				projectFiles.work(snapshot.volumeId, snapshot.workId),
 				snapshot.previousDoc as Work,
 			)
+			signal?.throwIfAborted()
 			project.store.bumpWorkRevision(snapshot.workId)
 			return '已恢复修改前的作品设置。'
 		}
@@ -1841,6 +2047,7 @@ export class CrewAppRuntime {
 			const workDoc = await project.readOptional(
 				projectFiles.work(snapshot.volumeId, proposal.workId),
 			)
+			signal?.throwIfAborted()
 			const customMarks = workDoc?.settings.customMarks
 				? Object.keys(workDoc.settings.customMarks)
 				: undefined
@@ -1854,6 +2061,7 @@ export class CrewAppRuntime {
 				source: snapshot.previousSource,
 				actor: 'user',
 				customMarks,
+				signal,
 			})
 			return '已恢复修改前的剧本场景内容。'
 		}
@@ -1863,21 +2071,22 @@ export class CrewAppRuntime {
 		) {
 			const volumeId = snapshot.volumeId
 			if (isPlainRecord(snapshot.previousSkeleton)) {
-				await project.write(
+				await files.write(
 					projectFiles.skeleton(volumeId),
 					snapshot.previousSkeleton as unknown as VolumeSkeleton,
 				)
 			} else {
-				await project.removeFile(projectFiles.skeleton(volumeId).path)
+				await files.removeFile(projectFiles.skeleton(volumeId).path)
 			}
 			if (isPlainRecord(snapshot.previousDigest)) {
-				await project.write(
+				await files.write(
 					projectFiles.digest(volumeId),
 					snapshot.previousDigest as unknown as VolumeDigest,
 				)
 			} else {
-				await project.removeFile(projectFiles.digest(volumeId).path)
+				await files.removeFile(projectFiles.digest(volumeId).path)
 			}
+			signal?.throwIfAborted()
 			project.store.bumpWorkRevision(proposal.workId)
 			this.publishWorkEvent(proposal.workId, {
 				type: 'bible.changed',
@@ -1913,16 +2122,20 @@ export class CrewAppRuntime {
 					targetScope: scope,
 					actor: 'user',
 					emitSync: false,
+					signal,
 				} as Parameters<typeof applyManualBibleEdit>[1])
 			} else {
 				await removeBibleEntryAtScope(
 					project,
+					files,
 					collection,
 					scope,
 					snapshot.entryId,
 				)
+				signal?.throwIfAborted()
 				project.store.bumpWorkRevision(proposal.workId)
 			}
+			signal?.throwIfAborted()
 			this.publishWorkEvent(proposal.workId, {
 				type: 'bible.changed',
 				payload: {
@@ -1949,20 +2162,8 @@ export class CrewAppRuntime {
 					proposal.workId,
 					snapshot.chapterId,
 				)
-				if (existing) {
-					project.store.upsertChapter({
-						workId: proposal.workId,
-						chapterId: existing.chapterId,
-						volumeId: existing.volumeId,
-						title: snapshot.previousTitle,
-						seq: existing.seq,
-						status: existing.status,
-						published: existing.published,
-						revision: existing.revision,
-					})
-				}
 				if (isPlainRecord(snapshot.previousChapterDoc)) {
-					await project.write(
+					await files.write(
 						projectFiles.chapter({
 							volumeId: snapshot.volumeId,
 							workId: proposal.workId,
@@ -1979,7 +2180,7 @@ export class CrewAppRuntime {
 						}),
 					)
 					if (currentDoc) {
-						await project.write(
+						await files.write(
 							projectFiles.chapter({
 								volumeId: snapshot.volumeId,
 								workId: proposal.workId,
@@ -1988,6 +2189,19 @@ export class CrewAppRuntime {
 							{ ...currentDoc, title: snapshot.previousTitle },
 						)
 					}
+				}
+				signal?.throwIfAborted()
+				if (existing) {
+					project.store.upsertChapter({
+						workId: proposal.workId,
+						chapterId: existing.chapterId,
+						volumeId: existing.volumeId,
+						title: snapshot.previousTitle,
+						seq: existing.seq,
+						status: existing.status,
+						published: existing.published,
+						revision: existing.revision,
+					})
 				}
 				project.store.bumpWorkRevision(proposal.workId)
 				return '已恢复重命名之前的章节标题。'
@@ -2020,7 +2234,7 @@ export class CrewAppRuntime {
 						}),
 					)
 					if (movedDoc) {
-						await project.write(
+						await files.write(
 							projectFiles.chapter({
 								volumeId: previousVolumeId,
 								workId: proposal.workId,
@@ -2042,7 +2256,7 @@ export class CrewAppRuntime {
 								movedScenePath,
 							)
 							if (sceneText !== undefined) {
-								await project.writeFile(
+								await files.writeFile(
 									projectFiles.scene(
 										{
 											volumeId: previousVolumeId,
@@ -2053,10 +2267,10 @@ export class CrewAppRuntime {
 									),
 									sceneText,
 								)
-								await project.removeFile(movedScenePath)
+								await files.removeFile(movedScenePath)
 							}
 						}
-						await project.removeFile(
+						await files.removeFile(
 							projectFiles.chapter({
 								volumeId: targetVolumeId,
 								workId: proposal.workId,
@@ -2066,6 +2280,7 @@ export class CrewAppRuntime {
 					}
 					await updateWorkChapterIdsIfPresent(
 						project,
+						files,
 						targetVolumeId,
 						proposal.workId,
 						(ids) => ids.filter((id) => id !== chapterId),
@@ -2076,6 +2291,7 @@ export class CrewAppRuntime {
 						.map((item) => item.chapterId)
 					await updateWorkChapterIdsIfPresent(
 						project,
+						files,
 						previousVolumeId,
 						proposal.workId,
 						(ids) => {
@@ -2088,6 +2304,7 @@ export class CrewAppRuntime {
 						},
 					)
 				}
+				signal?.throwIfAborted()
 				for (const item of previousOrder) {
 					const existing = project.store.getChapter(
 						proposal.workId,
@@ -2116,12 +2333,12 @@ export class CrewAppRuntime {
 				typeof snapshot.volumeId === 'string' &&
 				typeof snapshot.previousBodyText === 'string'
 			) {
-				await project.writeFile(
+				await files.writeFile(
 					projectFiles.chapterText(snapshot.originalChapterId),
 					snapshot.previousBodyText,
 				)
 				if (isPlainRecord(snapshot.previousChapterDoc)) {
-					await project.write(
+					await files.write(
 						projectFiles.chapter({
 							volumeId: snapshot.volumeId,
 							workId: proposal.workId,
@@ -2130,13 +2347,9 @@ export class CrewAppRuntime {
 						snapshot.previousChapterDoc as unknown as Chapter,
 					)
 				}
-				await project.removeFile(
-					projectFiles.chapterText(snapshot.newChapterId),
-				)
-				await project.removeFile(
-					projectFiles.chapterNotes(snapshot.newChapterId),
-				)
-				await project.removeFile(
+				await files.removeFile(projectFiles.chapterText(snapshot.newChapterId))
+				await files.removeFile(projectFiles.chapterNotes(snapshot.newChapterId))
+				await files.removeFile(
 					projectFiles.chapter({
 						volumeId: snapshot.volumeId,
 						workId: proposal.workId,
@@ -2145,10 +2358,12 @@ export class CrewAppRuntime {
 				)
 				await updateWorkChapterIdsIfPresent(
 					project,
+					files,
 					snapshot.volumeId,
 					proposal.workId,
 					(ids) => ids.filter((id) => id !== snapshot.newChapterId),
 				)
+				signal?.throwIfAborted()
 				project.database
 					.prepare('DELETE FROM chapter WHERE work_id = ? AND chapter_id = ?')
 					.run(proposal.workId, snapshot.newChapterId)
@@ -2177,24 +2392,24 @@ export class CrewAppRuntime {
 					typeof snapshot.secondaryNotes === 'string'
 						? snapshot.secondaryNotes
 						: ''
-				await project.writeFile(
+				await files.writeFile(
 					projectFiles.chapterText(primaryChapter.chapterId),
 					snapshot.primaryBodyText,
 				)
-				await project.writeFile(
+				await files.writeFile(
 					projectFiles.chapterNotes(primaryChapter.chapterId),
 					primaryNotes,
 				)
-				await project.writeFile(
+				await files.writeFile(
 					projectFiles.chapterText(secondaryChapter.chapterId),
 					snapshot.secondaryBodyText,
 				)
-				await project.writeFile(
+				await files.writeFile(
 					projectFiles.chapterNotes(secondaryChapter.chapterId),
 					secondaryNotes,
 				)
 				if (isPlainRecord(snapshot.primaryChapterDoc)) {
-					await project.write(
+					await files.write(
 						projectFiles.chapter({
 							volumeId: primaryChapter.volumeId,
 							workId: proposal.workId,
@@ -2204,7 +2419,7 @@ export class CrewAppRuntime {
 					)
 				}
 				if (isPlainRecord(snapshot.secondaryChapterDoc)) {
-					await project.write(
+					await files.write(
 						projectFiles.chapter({
 							volumeId: secondaryChapter.volumeId,
 							workId: proposal.workId,
@@ -2213,6 +2428,27 @@ export class CrewAppRuntime {
 						snapshot.secondaryChapterDoc as unknown as Chapter,
 					)
 				}
+				await updateWorkChapterIdsIfPresent(
+					project,
+					files,
+					secondaryChapter.volumeId,
+					proposal.workId,
+					(ids) => {
+						if (ids.includes(secondaryChapter.chapterId)) return [...ids]
+						const primaryIdx = ids.indexOf(primaryChapter.chapterId)
+						if (primaryIdx === -1) {
+							return [...ids, secondaryChapter.chapterId]
+						}
+						const copy = [...ids]
+						const insertAt =
+							secondaryChapter.seq < primaryChapter.seq
+								? primaryIdx
+								: primaryIdx + 1
+						copy.splice(insertAt, 0, secondaryChapter.chapterId)
+						return copy
+					},
+				)
+				signal?.throwIfAborted()
 				project.store.upsertChapter({
 					workId: proposal.workId,
 					chapterId: primaryChapter.chapterId,
@@ -2237,25 +2473,6 @@ export class CrewAppRuntime {
 					.listChapters(proposal.workId)
 					.sort((a, b) => a.seq - b.seq)
 				resequenceWorkChapters(project, proposal.workId, ordered)
-				await updateWorkChapterIdsIfPresent(
-					project,
-					secondaryChapter.volumeId,
-					proposal.workId,
-					(ids) => {
-						if (ids.includes(secondaryChapter.chapterId)) return [...ids]
-						const primaryIdx = ids.indexOf(primaryChapter.chapterId)
-						if (primaryIdx === -1) {
-							return [...ids, secondaryChapter.chapterId]
-						}
-						const copy = [...ids]
-						const insertAt =
-							secondaryChapter.seq < primaryChapter.seq
-								? primaryIdx
-								: primaryIdx + 1
-						copy.splice(insertAt, 0, secondaryChapter.chapterId)
-						return copy
-					},
-				)
 				project.store.bumpWorkRevision(proposal.workId)
 				return '已撤销章节合并并恢复两个原章节内容。'
 			}
@@ -2276,11 +2493,11 @@ export class CrewAppRuntime {
 						ordered.push(chapter)
 					}
 				}
-				resequenceWorkChapters(project, proposal.workId, ordered)
 				const volumeIds = new Set(ordered.map((c) => c.volumeId))
 				for (const volumeId of volumeIds) {
 					await updateWorkChapterIdsIfPresent(
 						project,
+						files,
 						volumeId,
 						proposal.workId,
 						(ids) => {
@@ -2294,6 +2511,8 @@ export class CrewAppRuntime {
 						},
 					)
 				}
+				signal?.throwIfAborted()
+				resequenceWorkChapters(project, proposal.workId, ordered)
 				project.store.bumpWorkRevision(proposal.workId)
 				return '已恢复重排之前的章节顺序。'
 			}
@@ -2303,10 +2522,11 @@ export class CrewAppRuntime {
 			typeof snapshot.path === 'string' &&
 			isPlainRecord(snapshot.previousStore)
 		) {
-			await project.writeFile(
+			await files.writeFile(
 				snapshot.path,
 				`${JSON.stringify(snapshot.previousStore, null, 2)}\n`,
 			)
+			signal?.throwIfAborted()
 			project.store.bumpWorkRevision(proposal.workId)
 			return '已恢复筛选之前的原作插图状态。'
 		}
@@ -2318,7 +2538,11 @@ export class CrewAppRuntime {
 		) {
 			const previousConfig = snapshot as unknown as WriterConfigSnapshot
 			if (this.deps.onRestoreWriterConfig) {
-				await this.deps.onRestoreWriterConfig(proposal.workId, previousConfig)
+				await this.deps.onRestoreWriterConfig(
+					proposal.workId,
+					previousConfig,
+					signal,
+				)
 				return '已恢复修改前的编剧配置。'
 			}
 			if (this.deps.toolContextFactory) {
@@ -2330,12 +2554,10 @@ export class CrewAppRuntime {
 					role: 'writer',
 					sessionId: proposal.sessionId,
 				})
+				signal?.throwIfAborted()
 				if (baseToolCtx.writerConfigStore) {
-					await baseToolCtx.writerConfigStore.update({
-						style: previousConfig.style,
-						constraints: previousConfig.constraints,
-						sampling: previousConfig.sampling,
-						replacements: previousConfig.replacements,
+					await baseToolCtx.writerConfigStore.update(() => previousConfig, {
+						signal,
 					})
 					return '已恢复修改前的编剧配置。'
 				}
@@ -2348,7 +2570,7 @@ export class CrewAppRuntime {
 		}
 		throw new DomainProjectError(
 			'conflict',
-			`当前提案类型不支持自动撤销：${proposal.actionKind}`,
+			'当前提案类型不支持自动撤销。',
 			proposal.proposalId,
 		)
 	}
@@ -2360,7 +2582,7 @@ export class CrewAppRuntime {
 	): Promise<CommandOutput<'canvas.get'>> {
 		const work = project.store.getWork(workId)
 		if (!work) {
-			throw new DomainProjectError('not_found', `找不到作品：${workId}`, workId)
+			throw new DomainProjectError('not_found', '找不到作品', workId)
 		}
 		const clearedGates = listClearedGates(project, workId)
 		if (kind === 'outline') {
@@ -2399,7 +2621,7 @@ export class CrewAppRuntime {
 						title:
 							typeof asset.metadata.label === 'string'
 								? asset.metadata.label
-								: asset.assetId,
+								: assetCardLabel(asset.assetId),
 						status:
 							asset.status === 'drawn'
 								? ('approved' as const)
@@ -2449,7 +2671,10 @@ export class CrewAppRuntime {
 				...bible.style.map((s) => ({
 					itemId: `style:${s.id}`,
 					kind: 'style',
-					title: s.id,
+					title:
+						s.description.trim().length > 0
+							? s.description.trim().slice(0, 40)
+							: '画风设定',
 					subtitle: '画风设定',
 					status: 'ready' as const,
 				})),
@@ -2479,7 +2704,7 @@ export class CrewAppRuntime {
 				return {
 					itemId: asset.assetId,
 					kind: asset.kind,
-					title: asset.assetId,
+					title: assetCardLabel(asset.assetId),
 					status:
 						asset.status === 'drawn'
 							? ('approved' as const)
@@ -2504,17 +2729,71 @@ export class CrewAppRuntime {
 		}
 	}
 
-	private async startSessionTurn(
+	private async withWorkTurn<T>(
+		workId: string,
+		fn: (turn: WorkTurn) => Promise<T>,
+	): Promise<T> {
+		return this.runWrapped(async () => {
+			if (this.workStops.has(workId)) {
+				throw new AgentRuntimeError({
+					code: 'aborted',
+					title: '会话已取消',
+					message: '作品已停止制作，当前启动已取消。',
+					suggestion: '如需继续，请重新发起执行。',
+					actions: ['retry'],
+					retryable: true,
+				})
+			}
+			const controller = new AbortController()
+			const { promise: settled, resolve } = Promise.withResolvers<void>()
+			const turn: WorkTurn = { controller, settled }
+			let turns = this.workTurns.get(workId)
+			if (!turns) {
+				turns = new Set()
+				this.workTurns.set(workId, turns)
+			}
+			turns.add(turn)
+			const finish = () => {
+				turns.delete(turn)
+				if (turns.size === 0) this.workTurns.delete(workId)
+				resolve()
+			}
+			try {
+				return await fn(turn)
+			} catch (error) {
+				if (turn.controller.signal.aborted) {
+					throw new AgentRuntimeError(
+						{
+							code: 'aborted',
+							title: '会话已取消',
+							message: '作品已停止制作，当前启动已取消。',
+							suggestion: '如需继续，请重新发起执行。',
+							actions: ['retry'],
+							retryable: true,
+						},
+						error,
+					)
+				}
+				throw error
+			} finally {
+				if (turn.run) void turn.run.then(finish, finish)
+				else finish()
+			}
+		})
+	}
+
+	private async prepareSessionTurn(
 		project: DomainProject,
 		workId: string,
 		session: SessionRecord,
-		promptInput?: {
+		turn: WorkTurn,
+		promptInput: {
 			text: string
 			focus?: MessageFocus | null
 			images?: ImageContent[]
 		},
-		options?: { skipUserPersist?: boolean },
-	): Promise<void> {
+	): Promise<(skipUserPersist?: boolean) => void> {
+		const { signal } = turn.controller
 		if (!this.deps.resolveModel) {
 			throw new AgentRuntimeError({
 				code: 'invalid_state',
@@ -2536,6 +2815,7 @@ export class CrewAppRuntime {
 			sessionId: session.sessionId,
 			workOverrides: overrides,
 		})
+		signal.throwIfAborted()
 		const baseToolCtx = this.deps.toolContextFactory
 			? await this.deps.toolContextFactory({
 					project,
@@ -2545,9 +2825,11 @@ export class CrewAppRuntime {
 					sessionId: session.sessionId,
 				})
 			: { project, workId, volumeId }
+		signal.throwIfAborted()
 		const workDoc = await project.readOptional(
 			projectFiles.work(volumeId, workId),
 		)
+		signal.throwIfAborted()
 		const assembled = assembleRoleSession({
 			role: session.role,
 			anchorKind: session.anchorKind,
@@ -2562,8 +2844,9 @@ export class CrewAppRuntime {
 					...('controlHooks' in baseToolCtx
 						? baseToolCtx.controlHooks
 						: undefined),
-					onPause: async (w) => {
-						await scheduler.hardStopWork(w)
+					onPause: (w) => {
+						// The tool cannot await settlement of the run it belongs to.
+						void scheduler.hardStopWork(w).catch(() => {})
 					},
 					onResume: async (w) => {
 						await scheduler.resumeWork(w)
@@ -2575,8 +2858,8 @@ export class CrewAppRuntime {
 						('controlHooks' in baseToolCtx
 							? baseToolCtx.controlHooks?.onUndoProposal
 							: undefined) ??
-						((proposal, snapshot) =>
-							this.undoProposalAction(project, proposal, snapshot)),
+						((proposal, snapshot, signal) =>
+							this.undoProposalAction(project, proposal, snapshot, signal)),
 				},
 			},
 			promptVars: {
@@ -2597,12 +2880,14 @@ export class CrewAppRuntime {
 					signal?: AbortSignal,
 					onUpdate?: Parameters<typeof tool.execute>[3],
 				) => {
+					signal?.throwIfAborted()
 					const result = await tool.execute(
 						toolCallId,
 						params,
 						signal,
 						onUpdate,
 					)
+					signal?.throwIfAborted()
 					const details = isPlainRecord(result?.details)
 						? result.details
 						: undefined
@@ -2631,6 +2916,7 @@ export class CrewAppRuntime {
 								project,
 								filePath,
 							)
+							signal?.throwIfAborted()
 							this.publishWorkEvent(workId, {
 								type: 'asset.changed',
 								payload: {
@@ -2655,6 +2941,7 @@ export class CrewAppRuntime {
 									project,
 									asset.filePath,
 								)
+								signal?.throwIfAborted()
 								this.publishWorkEvent(workId, {
 									type: 'asset.changed',
 									payload: {
@@ -2674,39 +2961,37 @@ export class CrewAppRuntime {
 			}
 		})
 
-		const abortController = new AbortController()
-		this.activeSessionTurns.set(session.sessionId, abortController)
-		this.deps.onActiveChange?.(workId, true)
-
-		void runtime
-			.runSession({
-				sessionId: session.sessionId,
-				model: resolvedModel.model,
-				apiKey: resolvedModel.apiKey,
-				systemPrompt: assembled.systemPrompt,
-				tools: wrappedTools,
-				...(options?.skipUserPersist
-					? { continueExisting: true }
-					: promptInput
-						? { prompt: promptInput }
-						: { continueExisting: true }),
-				streamFn: this.deps.streamFn,
-				fetch: this.deps.fetch,
-				chapterId:
-					promptInput?.focus?.chapterId ??
-					(session.anchorKind === 'chapter' ? session.anchorId : undefined),
-				signal: abortController.signal,
-			})
-			.catch(() => {
-				// Error card + status already persisted & streamed by RoleSessionRuntime
-			})
-			.finally(() => {
-				this.activeSessionTurns.delete(session.sessionId)
-				const anyRunning = runtime.registry.listActive(workId).length > 0
-				if (!anyRunning) {
-					this.deps.onActiveChange?.(workId, false)
-				}
-			})
+		return (skipUserPersist) => {
+			signal.throwIfAborted()
+			this.activeSessionTurns.set(session.sessionId, turn.controller)
+			this.deps.onActiveChange?.(workId, true)
+			turn.run = runtime
+				.runSession({
+					sessionId: session.sessionId,
+					model: resolvedModel.model,
+					apiKey: resolvedModel.apiKey,
+					systemPrompt: assembled.systemPrompt,
+					tools: wrappedTools,
+					...(skipUserPersist
+						? { continueExisting: true }
+						: { prompt: promptInput }),
+					streamFn: this.deps.streamFn,
+					fetch: this.deps.fetch,
+					chapterId:
+						promptInput?.focus?.chapterId ??
+						(session.anchorKind === 'chapter' ? session.anchorId : undefined),
+					signal,
+				})
+				.then(
+					() => undefined,
+					() => undefined,
+				)
+				.finally(() => {
+					this.activeSessionTurns.delete(session.sessionId)
+					const anyRunning = runtime.registry.listActive(workId).length > 0
+					if (!anyRunning) this.deps.onActiveChange?.(workId, false)
+				})
+		}
 	}
 
 	private async runWrapped<T>(fn: () => Promise<T>): Promise<T> {
@@ -2726,7 +3011,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -2735,7 +3020,7 @@ export class CrewAppRuntime {
 					const chapters = project.store.listChapters(input.workId)
 					const pendingProposals = project.store
 						.listProposals(input.workId, { status: 'pending' })
-						.map(toProposalDto)
+						.map((p) => toProposalDto(project, p))
 					const runtime = this.getRoleRuntime(input.workId, project)
 					return {
 						workId: work.workId,
@@ -2761,13 +3046,14 @@ export class CrewAppRuntime {
 				}),
 
 			'crew.start': async (input) =>
-				this.runWrapped(async () => {
+				this.withWorkTurn(input.workId, async ({ controller }) => {
 					const project = await this.openProjectForWork(input.workId)
+					controller.signal.throwIfAborted()
 					const work = project.store.getWork(input.workId)
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -2795,42 +3081,60 @@ export class CrewAppRuntime {
 
 			'crew.stop': async (input) =>
 				this.runWrapped(async () => {
-					this.manuallyStoppedWorks.add(input.workId)
-					const project = await this.openProjectForWork(input.workId)
-					const scheduler = this.ensureScheduler(input.workId, project)
-					const runtime = this.getRoleRuntime(input.workId, project)
-					// Abort all direct active session turns on hard stop
-					for (const [sessionId, controller] of this.activeSessionTurns) {
-						const sess = project.store.getSession(sessionId)
-						if (sess?.workId === input.workId) {
-							controller.abort()
+					const { workId, reason } = input
+					const inProgress = this.workStops.get(workId)
+					if (inProgress) return inProgress
+					this.manuallyStoppedWorks.add(workId)
+					// Invalidate every turn in this work generation, including turns
+					// awaiting model, tool context, attachments or history setup.
+					const turns = [...(this.workTurns.get(workId) ?? [])]
+					const existingRuntime = this.runtimes.get(workId)
+					const activeRuns = existingRuntime?.registry.listActive(workId) ?? []
+					const stop = (async () => {
+						const project = await this.openProjectForWork(workId)
+						const scheduler = this.ensureScheduler(workId, project)
+						const runtime = this.getRoleRuntime(workId, project)
+						const [stoppedQueue] = await Promise.all([
+							scheduler.hardStopWork(workId, reason),
+							Promise.allSettled([
+								...turns.map((turn) => turn.settled),
+								...activeRuns.map((entry) => entry.runPromise),
+							]),
+						])
+						for (const turn of turns) {
+							if (!turn.sessionId) continue
+							const session = project.store.getSession(turn.sessionId)
+							if (session?.status === 'running' || session?.status === 'idle') {
+								project.store.updateSessionStatus(turn.sessionId, 'interrupted')
+							}
 						}
-					}
-					const stoppedQueue = await scheduler.hardStopWork(
-						input.workId,
-						input.reason,
-					)
-					const abortedIds = runtime.abortWork(input.workId)
-					if (project.store.getWork(input.workId)) {
-						project.store.updateWorkStatus(input.workId, 'paused')
-					}
-					runtime.publishWorkRoleSummary(input.workId)
-					const updated = project.store.getWork(input.workId)
-					return {
-						stopped: stoppedQueue || abortedIds.length > 0,
-						workStatus: updated?.status ?? 'paused',
-						queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+						runtime.publishWorkRoleSummary(workId)
+						return {
+							stopped:
+								stoppedQueue || turns.length > 0 || activeRuns.length > 0,
+							workStatus: project.store.getWork(workId)?.status ?? 'paused',
+							queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+						} satisfies CommandOutput<'crew.stop'>
+					})()
+					this.workStops.set(workId, stop)
+					for (const turn of turns) turn.controller.abort()
+					existingRuntime?.abortWork(workId)
+					try {
+						return await stop
+					} finally {
+						this.workStops.delete(workId)
 					}
 				}),
 
 			'crew.resume': async (input) =>
-				this.runWrapped(async () => {
+				this.withWorkTurn(input.workId, async ({ controller }) => {
 					const project = await this.openProjectForWork(input.workId)
+					controller.signal.throwIfAborted()
 					const work = project.store.getWork(input.workId)
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -2927,7 +3231,7 @@ export class CrewAppRuntime {
 					if (!existing) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到规则：${input.ruleId}`,
+							'找不到规则',
 							input.ruleId,
 						)
 					}
@@ -2974,7 +3278,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -2999,7 +3303,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -3101,16 +3405,16 @@ export class CrewAppRuntime {
 					if (!session || session.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到会话：${input.sessionId}`,
+							'找不到会话',
 							input.sessionId,
 						)
 					}
 					const entries = loadSessionTimeline(project, input.sessionId).map(
-						(entry) => toSessionEntryDto(input.workId, entry),
+						(entry) => toSessionEntryDto(project, input.workId, entry),
 					)
 					const proposals = project.store
 						.listProposals(input.workId, { sessionId: input.sessionId })
-						.map(toProposalDto)
+						.map((p) => toProposalDto(project, p))
 					return {
 						session: toSessionSummaryDto(project, session),
 						entries,
@@ -3128,7 +3432,7 @@ export class CrewAppRuntime {
 							'write_domain',
 							`anchor:${input.anchorKind}`,
 						)
-						err.message = `角色「${def.title}」不支持锚点类型「${input.anchorKind}」（允许：${def.anchors.join('、')}）`
+						err.message = `角色「${def.title}」不支持锚点类型「${ANCHOR_KIND_LABELS[input.anchorKind]}」（允许：${def.anchors.map((kind) => ANCHOR_KIND_LABELS[kind]).join('、')}）`
 						throw err
 					}
 					const existing = project.store.findSessionByAnchor(
@@ -3151,7 +3455,16 @@ export class CrewAppRuntime {
 						origin: input.origin ?? 'user',
 						title:
 							input.title ??
-							defaultSessionTitle(input.role, input.anchorKind, input.anchorId),
+							defaultSessionTitle(
+								input.role,
+								input.anchorKind,
+								await anchorDisplayLabel(
+									project,
+									input.workId,
+									input.anchorKind,
+									input.anchorId,
+								),
+							),
 						...(input.linkedSessionId !== undefined
 							? { linkedSessionId: input.linkedSessionId }
 							: {}),
@@ -3163,13 +3476,16 @@ export class CrewAppRuntime {
 				}),
 
 			'session.send': async (input) =>
-				this.runWrapped(async () => {
+				this.withWorkTurn(input.workId, async (turn) => {
+					const { signal } = turn.controller
 					const project = await this.openProjectForWork(input.workId)
+					signal.throwIfAborted()
 					const session = project.store.getSession(input.sessionId)
+					turn.sessionId = input.sessionId
 					if (!session || session.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到会话：${input.sessionId}`,
+							'找不到会话',
 							input.sessionId,
 						)
 					}
@@ -3178,6 +3494,7 @@ export class CrewAppRuntime {
 						project,
 						input.attachmentPaths,
 					)
+					signal.throwIfAborted()
 					const promptPayload = {
 						text: input.text,
 						focus: (input.focus ?? null) as MessageFocus | null,
@@ -3187,7 +3504,7 @@ export class CrewAppRuntime {
 					if (runtime.registry.isRunning(input.sessionId)) {
 						const requestedMode = input.mode ?? 'auto'
 						if (requestedMode === 'follow_up') {
-							await runtime.followUp(input.sessionId, promptPayload)
+							await runtime.followUp(input.sessionId, promptPayload, signal)
 							const entries = project.store.listSessionEntries(input.sessionId)
 							const latest = entries.at(-1)
 							if (!latest) {
@@ -3196,10 +3513,10 @@ export class CrewAppRuntime {
 							return {
 								sessionId: input.sessionId,
 								mode: 'follow_up' as const,
-								entry: toSessionEntryDto(input.workId, latest),
+								entry: toSessionEntryDto(project, input.workId, latest),
 							}
 						}
-						await runtime.steer(input.sessionId, promptPayload)
+						await runtime.steer(input.sessionId, promptPayload, signal)
 						const entries = project.store.listSessionEntries(input.sessionId)
 						const latest = entries.at(-1)
 						if (!latest) {
@@ -3208,50 +3525,20 @@ export class CrewAppRuntime {
 						return {
 							sessionId: input.sessionId,
 							mode: 'steered' as const,
-							entry: toSessionEntryDto(input.workId, latest),
+							entry: toSessionEntryDto(project, input.workId, latest),
 						}
 					}
 
-					if (this.deps.resolveModel) {
-						const preEntry = project.store.appendSessionEntry({
-							sessionId: input.sessionId,
-							kind: 'message',
-							actor: 'user',
-							focus: promptPayload.focus,
-							content: {
-								format: 'pi-message-v1',
-								message: {
-									role: 'user',
-									content: [
-										{ type: 'text', text: input.text },
-										...(input.attachmentPaths ?? []).map((attachmentPath) => ({
-											type: 'attachment_ref',
-											attachmentPath,
-											mimeType:
-												IMAGE_EXT_TO_MIME[
-													extname(attachmentPath).toLowerCase()
-												] ?? 'image/png',
-										})),
-									],
-									timestamp: Date.now(),
-								},
-							},
-						})
-						await this.startSessionTurn(
-							project,
-							input.workId,
-							session,
-							promptPayload,
-							{ skipUserPersist: true },
-						)
-						return {
-							sessionId: input.sessionId,
-							mode: 'started' as const,
-							entry: toSessionEntryDto(input.workId, preEntry),
-						}
-					}
-
-					// Persist message cleanly when no live model runner is attached (offline/queued)
+					const start = this.deps.resolveModel
+						? await this.prepareSessionTurn(
+								project,
+								input.workId,
+								session,
+								turn,
+								promptPayload,
+							)
+						: undefined
+					signal.throwIfAborted()
 					const entry = project.store.appendSessionEntry({
 						sessionId: input.sessionId,
 						kind: 'message',
@@ -3276,50 +3563,70 @@ export class CrewAppRuntime {
 							},
 						},
 					})
+					start?.(true)
 					return {
 						sessionId: input.sessionId,
-						mode: 'queued' as const,
-						entry: toSessionEntryDto(input.workId, entry),
+						mode: start ? ('started' as const) : ('queued' as const),
+						entry: toSessionEntryDto(project, input.workId, entry),
 					}
 				}),
 
 			'session.retry': async (input) =>
-				this.runWrapped(async () => {
+				this.withWorkTurn(input.workId, async (turn) => {
+					const { signal } = turn.controller
 					const project = await this.openProjectForWork(input.workId)
+					signal.throwIfAborted()
 					const session = project.store.getSession(input.sessionId)
+					turn.sessionId = input.sessionId
 					if (!session || session.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到会话：${input.sessionId}`,
+							'找不到会话',
 							input.sessionId,
 						)
 					}
-					const recovered = await recoverInterruptedSession(
-						project,
-						input.sessionId,
-					)
 					const runtime = this.getRoleRuntime(input.workId, project)
-					if (
-						this.deps.resolveModel &&
-						!runtime.registry.isRunning(input.sessionId)
-					) {
-						await this.startSessionTurn(project, input.workId, session, {
-							text: '请从上次中断处继续执行未完成的任务。',
-						})
-						const updated = project.store.getSession(input.sessionId) ?? session
-						runtime.publishWorkRoleSummary(input.workId)
-						return {
-							session: toSessionSummaryDto(project, updated),
-							recovered: recovered !== null,
-							mode: 'restarted' as const,
-						}
-					}
+					const isRunning =
+						runtime.registry.isRunning(input.sessionId) ||
+						this.activeSessionTurns.has(input.sessionId)
+					const start =
+						!isRunning && this.deps.resolveModel
+							? await this.prepareSessionTurn(
+									project,
+									input.workId,
+									session,
+									turn,
+									{
+										text: '请从上次中断处继续执行未完成的任务。',
+									},
+								)
+							: undefined
+					signal.throwIfAborted()
+					const recovered =
+						runtime.registry.isRunning(input.sessionId) ||
+						this.activeSessionTurns.has(input.sessionId)
+							? null
+							: await recoverInterruptedSession(
+									project,
+									input.sessionId,
+									undefined,
+									signal,
+								)
+					signal.throwIfAborted()
+					const shouldRestart = Boolean(
+						start &&
+							!runtime.registry.isRunning(input.sessionId) &&
+							!this.activeSessionTurns.has(input.sessionId),
+					)
+					if (shouldRestart) start?.()
 					const updated = project.store.getSession(input.sessionId) ?? session
 					runtime.publishWorkRoleSummary(input.workId)
 					return {
 						session: toSessionSummaryDto(project, updated),
 						recovered: recovered !== null,
-						mode: 'recovered' as const,
+						mode: shouldRestart
+							? ('restarted' as const)
+							: ('recovered' as const),
 					}
 				}),
 
@@ -3330,7 +3637,7 @@ export class CrewAppRuntime {
 					if (!session || session.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到会话：${input.sessionId}`,
+							'找不到会话',
 							input.sessionId,
 						)
 					}
@@ -3356,7 +3663,7 @@ export class CrewAppRuntime {
 					if (!session || session.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到会话：${input.sessionId}`,
+							'找不到会话',
 							input.sessionId,
 						)
 					}
@@ -3364,6 +3671,7 @@ export class CrewAppRuntime {
 					const existing = this.subscribedSessions.get(input.sessionId)
 					if (existing) {
 						existing.unsubscribe()
+						this.sessionDeltaTail.delete(input.sessionId)
 					}
 					const unsubscribe = this.streamBus.subscribeSession(
 						input.sessionId,
@@ -3385,6 +3693,8 @@ export class CrewAppRuntime {
 					if (existing) {
 						existing.unsubscribe()
 						this.subscribedSessions.delete(input.sessionId)
+						// 退订即丢弃未拼完的尾部，重订阅后的新文本不得接上旧片段
+						this.sessionDeltaTail.delete(input.sessionId)
 					}
 					return {
 						unsubscribed: true as const,
@@ -3400,7 +3710,7 @@ export class CrewAppRuntime {
 					if (!target || target.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到提案：${input.proposalId}`,
+							'找不到提案',
 							input.proposalId,
 						)
 					}
@@ -3414,7 +3724,7 @@ export class CrewAppRuntime {
 							throw new DomainProjectError(
 								res.reason === 'not_found' ? 'not_found' : 'conflict',
 								res.reason === 'not_found'
-									? `找不到提案：${input.proposalId}`
+									? '找不到提案'
 									: '该提案已被处理，无法重复批准。',
 								input.proposalId,
 							)
@@ -3432,7 +3742,7 @@ export class CrewAppRuntime {
 							})
 							this.streamBus.flushNow()
 						}
-						return { proposal: toProposalDto(res.proposal) }
+						return { proposal: toProposalDto(project, res.proposal) }
 					}
 					const rejectReason =
 						input.reason ??
@@ -3444,7 +3754,7 @@ export class CrewAppRuntime {
 						throw new DomainProjectError(
 							res.reason === 'not_found' ? 'not_found' : 'conflict',
 							res.reason === 'not_found'
-								? `找不到提案：${input.proposalId}`
+								? '找不到提案'
 								: '该提案已被处理，无法重复拒绝。',
 							input.proposalId,
 						)
@@ -3462,7 +3772,7 @@ export class CrewAppRuntime {
 						})
 						this.streamBus.flushNow()
 					}
-					return { proposal: toProposalDto(res.proposal) }
+					return { proposal: toProposalDto(project, res.proposal) }
 				}),
 
 			'session.proposal.undo': async (input) =>
@@ -3473,7 +3783,7 @@ export class CrewAppRuntime {
 					if (!target || target.workId !== input.workId) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到提案：${input.proposalId}`,
+							'找不到提案',
 							input.proposalId,
 						)
 					}
@@ -3519,7 +3829,7 @@ export class CrewAppRuntime {
 						)
 					}
 					return {
-						proposal: toProposalDto(res.proposal),
+						proposal: toProposalDto(project, res.proposal),
 						summary: res.result,
 					}
 				}),
@@ -3549,7 +3859,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -3579,7 +3889,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -3634,7 +3944,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -3673,7 +3983,7 @@ export class CrewAppRuntime {
 					if (!chapter) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到章节：${input.chapterId}`,
+							`找不到${chapterDisplayLabel(project, input.workId, input.chapterId)}`,
 							input.chapterId,
 						)
 					}
@@ -3707,7 +4017,7 @@ export class CrewAppRuntime {
 					if (!chapter) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到章节：${input.chapterId}`,
+							`找不到${chapterDisplayLabel(project, input.workId, input.chapterId)}`,
 							input.chapterId,
 						)
 					}
@@ -3820,14 +4130,14 @@ export class CrewAppRuntime {
 							typeof claimed.proposal.summary.title === 'string' &&
 							claimed.proposal.summary.title.length > 0
 								? claimed.proposal.summary.title
-								: `已确认门禁：${gateDisplayLabel(gateKey)}`
+								: `已确认：${gateDisplayLabel(gateKey)}`
 						const approvedCard: UiCard = {
 							cardId: claimed.proposal.proposalId,
 							kind: 'proposal',
 							status: 'approved',
 							title: sanitizeCardText(title),
 							summary: sanitizeCardText(
-								`已在画布确认门禁「${gateDisplayLabel(gateKey)}」，继续后续制作。`,
+								`已在画布确认「${gateDisplayLabel(gateKey)}」，继续后续制作。`,
 							),
 						}
 						persistUiCard(project, claimed.proposal.sessionId, approvedCard, {
@@ -3887,7 +4197,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -3911,7 +4221,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4036,7 +4346,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4093,7 +4403,7 @@ export class CrewAppRuntime {
 					if (!asset) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到美术资产：${input.assetId}`,
+							`找不到美术资产「${assetCardLabel(input.assetId)}」`,
 							input.assetId,
 						)
 					}
@@ -4109,7 +4419,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4156,7 +4466,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4197,7 +4507,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4235,7 +4545,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4349,7 +4659,7 @@ export class CrewAppRuntime {
 					if (!work) {
 						throw new DomainProjectError(
 							'not_found',
-							`找不到作品：${input.workId}`,
+							'找不到作品',
 							input.workId,
 						)
 					}
@@ -4471,7 +4781,9 @@ export class CrewAppRuntime {
 				workId: input.workId,
 				chapterId: input.chapterId,
 				volumeId: work.volumeId,
-				title: chapterDoc?.title ?? input.chapterId,
+				title:
+					chapterDoc?.title ??
+					chapterDisplayLabel(project, input.workId, input.chapterId),
 				seq: seq > 0 ? seq : 1,
 				status: chapterDoc?.published ? 'published' : 'pending',
 				published: Boolean(chapterDoc?.published),
@@ -4488,7 +4800,7 @@ export class CrewAppRuntime {
 			? chapter.seq > 0
 				? `第 ${chapter.seq} 章「${chapter.title}」`
 				: chapter.title
-			: input.chapterId
+			: chapterDisplayLabel(project, input.workId, input.chapterId)
 
 		const writerSession = findOrCreateAnchoredSession(project, {
 			workId: input.workId,
@@ -4496,7 +4808,16 @@ export class CrewAppRuntime {
 			anchorKind: 'chapter',
 			anchorId: input.chapterId,
 			origin: 'pipeline',
-			title: defaultSessionTitle('writer', 'chapter', input.chapterId),
+			title: defaultSessionTitle(
+				'writer',
+				'chapter',
+				await anchorDisplayLabel(
+					project,
+					input.workId,
+					'chapter',
+					input.chapterId,
+				),
+			),
 		})
 		const producerSession = findOrCreateAnchoredSession(project, {
 			workId: input.workId,
@@ -4504,7 +4825,7 @@ export class CrewAppRuntime {
 			anchorKind: 'work',
 			anchorId: input.workId,
 			origin: 'user',
-			title: defaultSessionTitle('producer', 'work', input.workId),
+			title: defaultSessionTitle('producer', 'work', ''),
 		})
 
 		const reasonLabels: Record<
@@ -4786,6 +5107,7 @@ export class CrewAppRuntime {
 		for (const [sessionId, sub] of this.subscribedSessions) {
 			if (sub.workId === workId) {
 				sub.unsubscribe()
+				this.sessionDeltaTail.delete(sessionId)
 				this.subscribedSessions.delete(sessionId)
 			}
 		}
@@ -4856,6 +5178,7 @@ export class CrewAppRuntime {
 		this.unsubSummary?.()
 		this.unsubSummary = null
 		this.streamBus.dispose()
+		this.sessionDeltaTail.clear()
 
 		if (this.scheduler) {
 			const snapshot = this.scheduler.getQueueSnapshot()

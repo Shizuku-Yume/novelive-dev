@@ -1,0 +1,169 @@
+import { ALL_CREW_TOOL_NAMES } from '../../packages/creator/src/crew/tools'
+
+export type Jsonish =
+	| string
+	| number
+	| boolean
+	| null
+	| undefined
+	| Jsonish[]
+	| { [key: string]: Jsonish }
+
+/**
+ * 界面可见文案里绝对不允许出现的内容：工具名、内部编号、UUID、
+ * 资产键、英文参数名与成句英文。
+ */
+export const LEAK_FORBIDDEN_RES: ReadonlyArray<{
+	label: string
+	re: RegExp
+}> = [
+	{ label: '章节编号', re: /\bch\d{3,}\b/u },
+	{ label: '段落编号', re: /\bp\d{3,}\b/u },
+	{ label: '场景编号', re: /\bsc\d{3,}\b/u },
+	{ label: '卷编号', re: /\bvol-?\d+\b/u },
+	{
+		label: 'UUID',
+		re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/iu,
+	},
+	{
+		label: '内部字段名',
+		re: /\b(?:chapterId|assetId|versionId|workId|sessionId|entryId|proposalId|stepId|targetId|actionKind|scopeId|sceneId|lineId|paragraphId|illustrationId|entry\.id)\b/u,
+	},
+	{
+		label: '英文成句',
+		re: /\b[A-Za-z]{3,}(?:\s+[A-Za-z']{2,}){3,}\b/u,
+	},
+	{ label: '错误码', re: /\b(?:ENOENT|EACCES|EPERM|SQLITE_\w+|TypeError)\b/u },
+	{ label: '资产键', re: /\b[a-z][a-z0-9_-]*(?:\/[a-z0-9_-]+)+\b/u },
+	{
+		label: '内部流程措辞',
+		re: /门禁|步骤表|流程调度|触发原因|无需人工干预|放行/u,
+	},
+	{ label: '内部焦点标记', re: /\[定位焦点\]/u },
+	{
+		label: '剧本场景标记',
+		re: /^\s*scene\s+\S[^\n]*\n\s*source\s+\S/mu,
+	},
+	{ label: '剧本来源标记', re: /^\s*source\s+p\d{3,}/mu },
+	{ label: '剧本指令行', re: /^\s*@[a-z]+(?:\s|$)/mu },
+	{ label: '剧本行号', re: /#\d{4}\b/u },
+]
+
+export const LEAK_TOOL_NAME_RES = ALL_CREW_TOOL_NAMES.map((name) => ({
+	label: `工具名 ${name}`,
+	re: new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'u'),
+}))
+
+/**
+ * 机器句柄白名单：这些字段的值是前端做导航定位与动作回传的不透明标识
+ * （锚点/焦点 id、提案与条目 id、画布项句柄、卡片动作 payload、工具调用
+ * 句柄、文件与传输地址、枚举类机器词），不参与渲染。白名单以外的所有
+ * 字符串都按创作者可见文案扫描。
+ */
+export const LEAK_MACHINE_HANDLE_KEYS: Record<string, true> = {
+	// 导航/定位句柄：id 类字段
+	entryId: true,
+	sessionId: true,
+	linkedSessionId: true,
+	activeSessionId: true,
+	sourceSessionId: true,
+	proposalId: true,
+	workId: true,
+	activeWorkId: true,
+	volumeId: true,
+	anchorId: true,
+	chapterId: true,
+	scopeChapterId: true,
+	targetId: true,
+	itemId: true,
+	assetId: true,
+	cardId: true,
+	versionId: true,
+	sceneId: true,
+	sentenceId: true,
+	ruleId: true,
+	stepId: true,
+	id: true,
+	field: true,
+	// 动作回传与工具调用句柄
+	actionKind: true,
+	actionType: true,
+	payload: true,
+	assetIds: true,
+	toolName: true,
+	toolCallId: true,
+	// 文件与传输地址
+	relativePath: true,
+	url: true,
+	attachmentUrl: true,
+	cachePath: true,
+	mimeType: true,
+	// 枚举/机器词（单 token，界面另行映射为中文）
+	kind: true,
+	status: true,
+	state: true,
+	slotState: true,
+	role: true,
+	actor: true,
+	origin: true,
+	tier: true,
+	anchorKind: true,
+	targetKind: true,
+	messageRole: true,
+	syncKind: true,
+	gate: true,
+	preset: true,
+	batchingMode: true,
+	sourceScope: true,
+	format: true,
+	type: true,
+}
+
+export interface ScannedString {
+	key: string
+	value: string
+}
+
+/** 递归收集 DTO 里所有字符串值及其所在字段名（数组元素取父字段名）。 */
+export function collectDtoStrings(
+	node: Jsonish,
+	key = '',
+	out: ScannedString[] = [],
+): ScannedString[] {
+	if (typeof node === 'string') {
+		out.push({ key, value: node })
+		return out
+	}
+	if (Array.isArray(node)) {
+		for (const item of node) collectDtoStrings(item, key, out)
+		return out
+	}
+	if (node !== null && typeof node === 'object') {
+		for (const [k, v] of Object.entries(node)) {
+			collectDtoStrings(v, k, out)
+		}
+	}
+	return out
+}
+
+/**
+ * 全量 DTO 扫描：除机器句柄白名单字段外，所有字符串命中任一禁止项
+ * 即记为泄漏，返回 `规则名 @字段 -> 值` 描述列表（空数组 = 零泄漏）。
+ */
+export function scanDtoForLeaks(node: Jsonish): string[] {
+	const scanned = collectDtoStrings(node).filter(
+		({ key }) => !LEAK_MACHINE_HANDLE_KEYS[key],
+	)
+	const leaks: string[] = []
+	for (const { key, value } of scanned) {
+		for (const { label, re } of [
+			...LEAK_FORBIDDEN_RES,
+			...LEAK_TOOL_NAME_RES,
+		]) {
+			if (re.test(value)) {
+				leaks.push(`${label} @${key} -> ${JSON.stringify(value)}`)
+			}
+		}
+	}
+	return leaks
+}

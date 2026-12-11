@@ -1153,7 +1153,7 @@ test('Agent Crew UI & Sidebar v3 end-to-end flows in light and dark themes', asy
 
 				const chainBar = page.getByTestId('crew-chain-bar')
 				await expect(chainBar).toBeVisible()
-				await expect(chainBar).toContainText('常规流程调度')
+				await expect(chainBar).toContainText('按预设制作')
 				await expect(chainBar).not.toContainText('由制片派发')
 
 				await expect(page.getByTestId('crew-chain-node-writer')).toBeVisible()

@@ -27,6 +27,14 @@ const PATTERNS = [
 		'内部错误码',
 		/\b(?:ENOENT|ECONNREFUSED|SQLITE_\w+|TypeError|SyntaxError|tool_loop_stall|model_stream_idle|model_repetition_stall|context_overflow|auth_failed|insufficient_balance|content_policy|model_unsupported|network_error|invalid_config|invalid_state|missing_model|missing_key)\b/gu,
 	],
+	[
+		'内部流程措辞',
+		/门禁|步骤表|流程调度|触发原因|无需人工干预|放行|定位焦点/gu,
+	],
+	[
+		'剧本原文',
+		/^\s*scene\s+\S[^\n]*\n\s*source\s+\S|^\s*source\s+p\d{3,}|^\s*@[a-z]+(?:\s|$)|#\d{4}\b/gmu,
+	],
 ] as const
 
 export function secretValues() {
@@ -101,6 +109,32 @@ async function expandDisclosures(page: Page, deadline: StageDeadline) {
 	}
 }
 
+/**
+ * 经 location.hash 直达某个路由参数组合：与 inspectCrew 收尾恢复 URL 的方式
+ * 一致，不依赖会被持续重渲染替换的列表节点。
+ */
+async function navigateHash(
+	page: Page,
+	updates: Record<string, string>,
+	deadline: StageDeadline,
+) {
+	await page.locator('html').evaluate(
+		(_html, changes) => {
+			const [path, query = ''] = location.hash.split('?')
+			const search = new URLSearchParams(query)
+			for (const [key, value] of Object.entries(changes)) {
+				if (value) search.set(key, value)
+				else search.delete(key)
+			}
+			const qs = search.toString()
+			const next = qs ? `${path}?${qs}` : path
+			if (location.hash !== next) location.hash = next
+		},
+		updates,
+		deadline.options(3000),
+	)
+}
+
 // 该函数整体序列化进页面执行，必须自包含，不能引用模块内其他符号。
 function scanRenderedDom(body: HTMLElement) {
 	const visible = (element: HTMLElement) =>
@@ -166,6 +200,8 @@ export class RealEvidence {
 	readonly steps: string[] = []
 	readonly errors: string[] = []
 	readonly probe: string[] = []
+	/** 点击与直达路由都打不开、或打开后检查中断而未能扫描的会话。 */
+	readonly unscanned: string[] = []
 	readonly leaks = new Map<string, string>()
 	readonly secrets = secretValues()
 
@@ -245,26 +281,88 @@ export class RealEvidence {
 						.toBe(role)
 				}
 				await settle()
-				const items = await sessions.evaluateAll((nodes) =>
-					nodes.map((node) => node.getAttribute('data-testid') ?? ''),
-				)
-				if (!items.length) await this.inspectDisclosures(page, deadline, false)
-				for (const item of items) {
-					await rail
-						.getByTestId(item)
-						.getByRole('button')
-						.first()
-						.click(deadline.options())
-					await expect(page).toHaveURL(
-						new RegExp(
-							`(?:\\?|&)session=${item.slice('crew-session-item-'.length)}(?:&|$)`,
-						),
-						deadline.options(),
+				const visited = new Set<string>()
+				let observedSessionCount = 0
+				while (!deadline.expired) {
+					const items = await sessions.evaluateAll((nodes) =>
+						nodes.map((node) => node.getAttribute('data-testid') ?? ''),
 					)
-					await settle()
-					await this.inspectDisclosures(page, deadline, false)
+					observedSessionCount = Math.max(observedSessionCount, items.length)
+					if (items.length === 0) {
+						await this.inspectDisclosures(page, deadline, false)
+						break
+					}
+					const currentSession = new URLSearchParams(
+						new URL(page.url()).hash.split('?')[1],
+					).get('session')
+					const next = items.find(
+						(item) =>
+							item.length > 0 &&
+							!visited.has(item) &&
+							item.slice('crew-session-item-'.length) !== currentSession,
+					)
+					if (!next) break
+					visited.add(next)
+					const sessionId = next.slice('crew-session-item-'.length)
+					const sessionUrl = new RegExp(`(?:\\?|&)session=${sessionId}(?:&|$)`)
+					// 运行中的会话收到新条目会重渲染列表项，标准 click 的稳定性等待可能
+					// 始终等不到元素稳定（实跑中已观察到 15 秒持续 detach；React 换掉
+					// 节点后，对已分离节点的 click 也不再冒泡到根监听）。先做有界 DOM
+					// click，仍不生效时改用与收尾恢复 URL 相同的 location.hash 直达
+					// 路由——两条路都打不开就记入 unscanned，本次泄漏扫描判失败，
+					// 绝不再静默跳过整条会话。
+					const button = rail.getByTestId(next).getByRole('button').first()
+					let navigated = false
+					for (
+						let attempt = 0;
+						attempt < 2 && !navigated && !deadline.expired;
+						attempt++
+					) {
+						try {
+							if (!(await button.count())) break
+							await button.evaluate(
+								(node: HTMLElement) => node.click(),
+								undefined,
+								deadline.options(3000),
+							)
+							await expect(page).toHaveURL(sessionUrl, deadline.options(5000))
+							navigated = true
+						} catch {
+							// detach 或跳转超时：落入直达路由重试。
+						}
+					}
+					for (
+						let attempt = 0;
+						attempt < 2 && !navigated && !deadline.expired;
+						attempt++
+					) {
+						try {
+							await navigateHash(page, { session: sessionId }, deadline)
+							await expect(page).toHaveURL(sessionUrl, deadline.options(5000))
+							navigated = true
+						} catch {
+							// 直达路由也可能撞上重渲染/加载窗口，有界重试。
+						}
+					}
+					if (!navigated) {
+						this.unscanned.push(`${role} · ${sessionId}`)
+						this.steps.push(
+							`泄漏扫描 · ${next} 点击与直达路由均未生效，该会话未扫描。`,
+						)
+						continue
+					}
+					try {
+						await settle()
+						await this.inspectDisclosures(page, deadline, false)
+					} catch (error) {
+						if (deadline.expired) throw error
+						this.unscanned.push(`${role} · ${sessionId}（扫描中断）`)
+						this.steps.push(
+							`泄漏扫描 · ${next} 打开后检查中断：${failureMessage(error)}`,
+						)
+					}
 				}
-				this.steps.push(`泄漏扫描 · ${role} · ${items.length} 个会话。`)
+				this.steps.push(`泄漏扫描 · ${role} · ${observedSessionCount} 个会话。`)
 			}
 		} finally {
 			if (!deadline.expired) {

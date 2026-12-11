@@ -72,7 +72,7 @@ export interface WriterDraftSaveResult {
 export interface CreateWriterChapterDraftHookOptions {
 	project: DomainProject
 	ref: ChapterRef
-	onSteerFix: (fixPrompt: string) => void
+	onSteerFix: (fixPrompt: string, signal?: AbortSignal) => void
 	customMarks?: Iterable<string>
 	knownCharacterIds?: ReadonlySet<string>
 	knownAssetIds?: ReadonlySet<string>
@@ -567,7 +567,7 @@ export function createWriterChapterDraftHook(
 	return createWriterScriptFinishTurnHook({
 		onSteerFix: options.onSteerFix,
 		maxFixSteers: options.maxFixSteers,
-		validateAndSaveNvs: async (rawText) => {
+		validateAndSaveNvs: async (rawText, signal) => {
 			const replaced = applyDraftReplacements(rawText, options.replacements)
 			const parsed = parseDraftScenes(replaced)
 			if (parsed.scenes.length === 0) {
@@ -663,6 +663,7 @@ export function createWriterChapterDraftHook(
 					source: sceneText,
 					actor: 'writer',
 					customMarks: options.customMarks,
+					signal,
 				})
 				savedPaths.push(saved.path)
 				latestRevision = saved.revision
@@ -679,13 +680,18 @@ export function createWriterChapterDraftHook(
 							(id, idx) => id !== allocatedSceneIds[idx],
 						))
 				) {
-					await options.project.write(projectFiles.chapter(options.ref), {
-						...latestChapterDoc,
-						sceneIds: allocatedSceneIds,
-					})
+					await options.project.write(
+						projectFiles.chapter(options.ref),
+						{
+							...latestChapterDoc,
+							sceneIds: allocatedSceneIds,
+						},
+						signal,
+					)
 				}
 			}
 
+			signal?.throwIfAborted()
 			options.onSaved?.({
 				chapterId: options.ref.chapterId,
 				sceneIds: allocatedSceneIds,

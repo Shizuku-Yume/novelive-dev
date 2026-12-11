@@ -1,5 +1,6 @@
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import { arr, int, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
+import { projectFiles } from '@novelive/format/model'
 import {
 	defineCrewTool,
 	persistUiCard,
@@ -8,10 +9,15 @@ import {
 	type UiCardField,
 } from '../../agent-runtime'
 import {
+	chapterDisplayLabel,
+	createDisplayTextResolver,
+} from '../../domain/assets'
+import {
 	type CrewRole,
 	type DomainProject,
 	DomainProjectError,
 } from '../../domain/project'
+import { readSceneScript } from '../../domain/script'
 
 export interface ReviewToolsContext {
 	project: DomainProject
@@ -39,6 +45,8 @@ export interface ReviewIssue {
 	sourceParagraphId?: string
 	description: string
 	suggestion: string
+	/** 创作者可见的位置标签（执行时预计算，绝不回退内部编号）。 */
+	location?: string
 }
 
 export interface ReviewVerdictRecord {
@@ -59,6 +67,8 @@ export interface ReviewRequiredFix {
 	sourceParagraphId?: string
 	issue: string
 	guidance: string
+	/** 创作者可见的位置标签（执行时预计算，绝不回退内部编号）。 */
+	location?: string
 }
 
 export interface ReviewSubmitDetails {
@@ -95,11 +105,13 @@ const SEVERITY_LABELS: Record<ReviewIssueSeverity, string> = {
 	minor: '轻微',
 }
 
+const CJK_CHAR_RE = /[㐀-䶿一-鿿豈-﫿]/u
+
 function translateReviewError(error: unknown, fallback: string): string {
 	if (error instanceof DomainProjectError) {
 		switch (error.code) {
 			case 'not_found':
-				return '找不到指定的章节或会话记录，请确认编号后重试。'
+				return '找不到指定的章节或会话记录，请确认后重试。'
 			case 'invalid_document':
 				return '审校内容格式不符合规范，请核对后重试。'
 			default:
@@ -110,6 +122,7 @@ function translateReviewError(error: unknown, fallback: string): string {
 		const msg = error.message.trim()
 		if (
 			msg.length > 0 &&
+			CJK_CHAR_RE.test(msg) &&
 			!/\b(?:ENOENT|EACCES|EPERM|E_[A-Z0-9_]+)\b/.test(msg) &&
 			!/^\s+at\s+\S+/m.test(msg) &&
 			!msg.startsWith('{')
@@ -140,17 +153,98 @@ function errorCard(title: string, summary: string): UiCard {
 	}
 }
 
-function formatLocationTag(item: {
+const SCRIPT_LINE_ID_RE = /\s+#([0-9a-f]{4})$/u
+
+/** 渲染预计算的位置标签；缺失时一律省略，绝不回退到内部编号。 */
+function formatLocationTag(item: { location?: string }): string {
+	return item.location ? `[${item.location}] ` : ''
+}
+
+function sourceParagraphLabel(
+	chapterDoc: { paragraphIds?: string[] } | undefined,
+	paragraphId: string,
+): string {
+	const direct = /^p(\d+)$/u.exec(paragraphId.trim())
+	if (direct) {
+		return `原文第 ${Number(direct[1])} 段`
+	}
+	const index = chapterDoc?.paragraphIds?.indexOf(paragraphId) ?? -1
+	return index >= 0 ? `原文第 ${index + 1} 段` : '原文对应段落'
+}
+
+async function locateScriptLineIndex(
+	ctx: ReviewToolsContext,
+	ref: { volumeId: string; workId: string; chapterId: string },
+	sceneId: string,
+	lineId: string,
+): Promise<number> {
+	const normalized = lineId.trim().replace(/^#/, '').toLowerCase()
+	try {
+		const scene = await readSceneScript(ctx.project, ref, sceneId)
+		return scene.source
+			.replace(/\r\n/g, '\n')
+			.split('\n')
+			.findIndex((line) => SCRIPT_LINE_ID_RE.exec(line)?.[1] === normalized)
+	} catch {
+		return -1
+	}
+}
+
+interface LocationTagInput {
 	sceneId?: string
 	lineId?: string
 	sourceParagraphId?: string
-}): string {
-	const parts = [
-		item.sceneId ? `场景 ${item.sceneId}` : undefined,
-		item.lineId ? `句 #${item.lineId.replace(/^#/, '')}` : undefined,
-		item.sourceParagraphId ? `原文 ${item.sourceParagraphId}` : undefined,
-	].filter(Boolean)
-	return parts.length > 0 ? `[${parts.join(' / ')}] ` : ''
+}
+
+/** 把 issue/fix 上的内部定位编号翻译成创作者可读的位置标签。 */
+async function attachLocationTags<T extends LocationTagInput>(
+	ctx: ReviewToolsContext,
+	chapter: { chapterId: string; volumeId: string },
+	items: readonly T[],
+): Promise<(T & { location?: string })[]> {
+	const needsLocation = items.some(
+		(item) => item.sceneId ?? item.lineId ?? item.sourceParagraphId,
+	)
+	if (!needsLocation) {
+		return items.map((item) => ({ ...item }))
+	}
+	const ref = {
+		volumeId: chapter.volumeId,
+		workId: ctx.workId,
+		chapterId: chapter.chapterId,
+	}
+	const chapterDoc = await ctx.project
+		.readOptional(projectFiles.chapter(ref))
+		.catch(() => undefined)
+	const resolve = async (
+		item: LocationTagInput,
+	): Promise<string | undefined> => {
+		const parts: string[] = []
+		if (item.sceneId) {
+			const sceneIndex = chapterDoc?.sceneIds?.indexOf(item.sceneId) ?? -1
+			parts.push(sceneIndex >= 0 ? `场景 ${sceneIndex + 1}` : '对应场景')
+			if (item.lineId) {
+				const lineIndex = await locateScriptLineIndex(
+					ctx,
+					ref,
+					item.sceneId,
+					item.lineId,
+				)
+				parts.push(lineIndex >= 0 ? `第 ${lineIndex + 1} 行` : '对应台词')
+			}
+		} else if (item.lineId) {
+			parts.push('对应台词')
+		}
+		if (item.sourceParagraphId) {
+			parts.push(sourceParagraphLabel(chapterDoc, item.sourceParagraphId))
+		}
+		return parts.length > 0 ? parts.join(' / ') : undefined
+	}
+	const resolved = await Promise.all(items.map((item) => resolve(item)))
+	return items.map((item, index) => ({
+		...item,
+		...(resolved[index] !== undefined ? { location: resolved[index] } : {}),
+	}))
 }
 
 function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
@@ -212,6 +306,7 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 }
 
 export function createReviewTools(ctx: ReviewToolsContext) {
+	const resolveDisplayText = createDisplayTextResolver(ctx.project, ctx.workId)
 	const issueSchema = obj({
 		category: oneOf([
 			'fidelity',
@@ -249,7 +344,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 		parameters: reviewSubmitParams,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params) {
+		async execute(_toolCallId, params, signal) {
 			if (ctx.role !== 'reviewer') {
 				const msg =
 					'仅审校（reviewer）可执行审校结论提交操作，当前角色无权执行。'
@@ -270,9 +365,11 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					return errorResult(msg, {
 						ok: false,
 						chapterId: params.chapterId,
-						errorMessage: msg,
+						errorMessage: '找不到指定章节，无法提交审校结果。',
 					})
 				}
+
+				const issues = await attachLocationTags(ctx, chapter, params.issues)
 
 				const record: ReviewVerdictRecord = {
 					chapterId: chapter.chapterId,
@@ -286,13 +383,14 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 						? { continuityScore: params.continuityScore }
 						: {}),
 					summary: params.summary,
-					issues: params.issues,
+					issues,
 					submittedAt: Date.now(),
 				}
 
 				const card = buildReviewSubmitCard(record)
 				let persistedEntryId: string | undefined
 				if (ctx.project.store.getSession(ctx.sessionId)) {
+					signal?.throwIfAborted()
 					const entry = persistUiCard(ctx.project, ctx.sessionId, card, {
 						actor: 'reviewer',
 						focus: { kind: 'chapter', id: chapter.chapterId },
@@ -307,7 +405,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				const text = [
 					`已提交章节「${chapter.title}」（${chapter.chapterId}，v${chapter.revision}）审校结论：${params.verdict === 'pass' ? '通过' : '需修改'}（${issueSummary}）。`,
 					`总评：${params.summary}`,
-					...params.issues.map(
+					...issues.map(
 						(item, idx) =>
 							`${idx + 1}. [${CATEGORY_LABELS[item.category]}/${SEVERITY_LABELS[item.severity]}] ${formatLocationTag(item)}${item.description} -> 建议：${item.suggestion}`,
 					),
@@ -325,12 +423,12 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 			} catch (error) {
 				const msg = translateReviewError(
 					error,
-					`提交章节「${params.chapterId}」审校结论失败，请重试。`,
+					'提交本章审校结论失败，请重试。',
 				)
 				return errorResult(msg, {
 					ok: false,
 					chapterId: params.chapterId,
-					errorMessage: msg,
+					errorMessage: resolveDisplayText(msg),
 				})
 			}
 		},
@@ -341,7 +439,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					status: 'running',
 					title: '提交章节审校结论',
 					summary: sanitizeCardText(
-						`正在整理章节「${args.chapterId}」的审校结论…`,
+						`正在整理${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}的审校结论…`,
 					),
 				}
 			}
@@ -355,7 +453,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				return errorCard(
 					'提交审校结论失败',
 					details?.errorMessage ??
-						`无法提交章节「${args.chapterId}」的审校结论。`,
+						`无法提交${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}的审校结论。`,
 				)
 			}
 			return buildReviewSubmitCard(details.record)
@@ -388,7 +486,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 		parameters: reviewReturnParams,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params) {
+		async execute(_toolCallId, params, signal) {
 			if (ctx.role !== 'reviewer') {
 				const msg =
 					'仅审校（reviewer）可执行退回编剧修改操作，当前角色无权执行。'
@@ -418,16 +516,25 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					return errorResult(msg, {
 						ok: false,
 						chapterId: params.chapterId,
-						errorMessage: msg,
+						errorMessage: '找不到指定章节，无法退回修改。',
 					})
 				}
 
 				const targetRevision = params.chapterRevision ?? chapter.revision
 				const cleanSummary = sanitizeCardText(params.summary)
-				const cleanFixes = params.requiredFixes.map((fix) => ({
-					...fix,
-					issue: sanitizeCardText(fix.issue),
-					guidance: sanitizeCardText(fix.guidance),
+				const cleanFixes = await attachLocationTags(
+					ctx,
+					chapter,
+					params.requiredFixes.map((fix) => ({
+						...fix,
+						issue: sanitizeCardText(fix.issue),
+						guidance: sanitizeCardText(fix.guidance),
+					})),
+				)
+				const syncFixes = cleanFixes.map((fix) => ({
+					issue: fix.issue,
+					guidance: fix.guidance,
+					...(fix.location ? { location: fix.location } : {}),
 				}))
 
 				const instructionsText = [
@@ -438,6 +545,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					),
 				].join('\n')
 
+				signal?.throwIfAborted()
 				const syncEntries = ctx.project.store.emitSyncEntry({
 					workId: ctx.workId,
 					targetRole: 'writer',
@@ -446,12 +554,11 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					actor: 'reviewer',
 					summary: {
 						kind: 'review_return_to_writer',
-						chapterId: chapter.chapterId,
 						chapterTitle: chapter.title,
 						chapterRevision: targetRevision,
 						summary: cleanSummary,
 						instructions: instructionsText,
-						requiredFixes: cleanFixes,
+						requiredFixes: syncFixes,
 					},
 					focus: { kind: 'chapter', id: chapter.chapterId },
 					alsoNotifyProducer: true,
@@ -470,14 +577,11 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					},
 				}
 			} catch (error) {
-				const msg = translateReviewError(
-					error,
-					`向章节「${params.chapterId}」发送退回修改通知失败，请重试。`,
-				)
+				const msg = translateReviewError(error, '退回编剧修改失败，请重试。')
 				return errorResult(msg, {
 					ok: false,
 					chapterId: params.chapterId,
-					errorMessage: msg,
+					errorMessage: resolveDisplayText(msg),
 				})
 			}
 		},
@@ -488,7 +592,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					status: 'running',
 					title: '退回编剧修改',
 					summary: sanitizeCardText(
-						`正在向章节「${args.chapterId}」编剧发送修改工单…`,
+						`正在将${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}退回编剧修改…`,
 					),
 				}
 			}
@@ -497,7 +601,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				return errorCard(
 					'退回编剧修改失败',
 					details?.errorMessage ??
-						`无法发送章节「${args.chapterId}」的退回修改通知。`,
+						`无法将${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}退回编剧修改。`,
 				)
 			}
 
@@ -506,7 +610,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				{
 					label: '退回章节',
 					value: sanitizeCardText(
-						`${details.chapterTitle ?? args.chapterId}（v${details.chapterRevision ?? 1}）`,
+						`${details.chapterTitle ?? '本章'}（v${details.chapterRevision ?? 1}）`,
 					),
 				},
 				{
@@ -527,7 +631,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				kind: 'review',
 				status: 'warning',
 				title: sanitizeCardText(
-					`${details.chapterTitle ?? args.chapterId}已退回编剧修改`,
+					`${details.chapterTitle ?? '本章'}已退回编剧修改`,
 				),
 				summary: sanitizeCardText(details.summary ?? args.summary),
 				fields,

@@ -87,6 +87,7 @@ export async function observeStop(
 				message: '资料员有正在运行的会话',
 			})
 			.toBeTruthy()
+		const sessionId = String(active.get()?.session_id ?? '')
 		const before = counts(db)
 		const sessionsBefore = archivistStatuses(db)
 		evidence.probe.push(
@@ -99,56 +100,68 @@ export async function observeStop(
 		await button.filter({ hasText: /^停止$/ }).click()
 		await expect(page.getByTestId('crew-work-progress')).toContainText('已暂停')
 		await expect(button).toHaveText('继续制作')
+		await expect(page.getByTestId('crew-timeline')).toContainText('恢复会话')
 		const acknowledged = stableState(db)
+		const interrupted = db
+			.prepare('SELECT status FROM session WHERE session_id = ?')
+			.get(sessionId)
+		if (interrupted?.status !== 'interrupted') {
+			evidence.probe.push(
+				`Stop 后资料员会话状态异常：${String(interrupted?.status ?? '不存在')}`,
+			)
+		}
+		evidence.probe.push(
+			`Stop 后资料员会话状态：${String(interrupted?.status ?? '不存在')}；时间线显示恢复入口。`,
+		)
 		const statusesAcknowledged = archivistStatuses(db)
-		const versionAcknowledged = acknowledged.version
 		evidence.probe.push(
 			'Stop acknowledgement：crew.stop 返回，工作状态已暂停、按钮为继续制作。',
 		)
 		evidence.probe.push(
-			`确认时 session 状态计数：${JSON.stringify(sessionsBefore)} → ${JSON.stringify(statusesAcknowledged)}；PRAGMA data_version ${versionBeforeClick} → ${versionAcknowledged}；确认前后各表行数：${JSON.stringify(Object.fromEntries(before))} → ${JSON.stringify(Object.fromEntries(acknowledged.counts))}。`,
+			`确认时 session 状态计数：${JSON.stringify(sessionsBefore)} → ${JSON.stringify(statusesAcknowledged)}；PRAGMA data_version ${versionBeforeClick} → ${acknowledged.version}；确认前后各表行数：${JSON.stringify(Object.fromEntries(before))} → ${JSON.stringify(Object.fromEntries(acknowledged.counts))}。`,
 		)
 
-		// 结算窗口是固定的两秒：Stop acknowledgement 的事务/状态写入（UPDATE，
-		// 不变行数、不新增会话条目）只允许落在这里。行数或会话条目在确认后
-		// 任何时点变化都直接记为停止失败，窗口之后连 data_version 也不许再动。
-		await delay(2_000)
-		const settled = stableState(db)
-		const statusesSettled = archivistStatuses(db)
-		const ackViolations: string[] = []
-		if (
-			settled.entries.length !== acknowledged.entries.length ||
-			settled.entries.some(
-				(entry, index) => entry !== acknowledged.entries[index],
-			)
-		)
-			ackViolations.push('停止确认后 session_entry 序列新增或变化')
-		const ackCountDiff = [...settled.counts].flatMap(([table, count]) =>
-			count === acknowledged.counts.get(table)
-				? []
-				: [`${table} ${acknowledged.counts.get(table)} → ${count}`],
-		)
-		if (ackCountDiff.length)
-			ackViolations.push(`停止确认后表行数变化：${ackCountDiff.join('；')}`)
-		if (active.get())
-			ackViolations.push('停止确认 2 秒后资料员会话仍为 running')
-		evidence.probe.push(
-			`确认后 2 秒结算窗口：session 状态计数 ${JSON.stringify(statusesAcknowledged)} → ${JSON.stringify(statusesSettled)}；data_version ${versionAcknowledged} → ${settled.version}（窗口内容忍 UPDATE 类状态写入）；表行数与会话条目序列须不变。${
-				ackViolations.length
-					? `违规：${ackViolations.join('；')}。`
-					: '未变，无违规。'
-			}`,
-		)
+		// 从 Stop acknowledgement 这一刻起一律不许再有提交：界面已确认停止
+		// 生效（含 interrupted 标记落库），之后的任何写入都是迟到写入。
+		// PRAGMA data_version 是整库提交计数，不改行数的 UPDATE（状态翻转、
+		// 进度字段等）同样推高它；行数与会话条目序列只用于描述差异明细。
+		const postStopWrites: string[] = []
+		if (interrupted?.status !== 'interrupted')
+			postStopWrites.push('停止后资料员会话未标记为中断')
+		if (active.get()) postStopWrites.push('停止确认时资料员会话仍为 running')
 		const settledRows = (await timelineEntries(page)).rows
-		const postStopWrites: string[] = [...ackViolations]
 		const started = performance.now()
 		while (performance.now() - started < 30_000) {
 			await delay(Math.min(500, 30_000 - (performance.now() - started)))
 			const next = stableState(db)
-			if (!sameState(settled, next))
-				postStopWrites.push(
-					`数据库从 data_version ${settled.version} 变化为 ${next.version}，或表行数/会话序列变化`,
+			if (!sameState(acknowledged, next)) {
+				const detail: string[] = []
+				if (next.version !== acknowledged.version)
+					detail.push(`data_version ${acknowledged.version} → ${next.version}`)
+				const countDiff = [...next.counts].flatMap(([table, count]) =>
+					count === acknowledged.counts.get(table)
+						? []
+						: [`${table} ${acknowledged.counts.get(table)} → ${count}`],
 				)
+				if (countDiff.length) detail.push(`表行数变化：${countDiff.join('；')}`)
+				if (
+					next.entries.length !== acknowledged.entries.length ||
+					next.entries.some(
+						(entry, index) => entry !== acknowledged.entries[index],
+					)
+				)
+					detail.push('session_entry 序列新增或变化')
+				const statusesNow = archivistStatuses(db)
+				if (
+					JSON.stringify(statusesNow) !== JSON.stringify(statusesAcknowledged)
+				)
+					detail.push(
+						`session 状态计数 ${JSON.stringify(statusesAcknowledged)} → ${JSON.stringify(statusesNow)}`,
+					)
+				postStopWrites.push(
+					`停止确认后数据库仍有提交：${detail.join('；') || '快照内容变化'}`,
+				)
+			}
 			const rows = (await timelineEntries(page)).rows
 			if (
 				rows.length > settledRows.length ||
@@ -156,7 +169,7 @@ export async function observeStop(
 			) {
 				evidence.probe.push(
 					evidence.secrets.redact(
-						`Stop settled 后时间线新增或变化：${rows.slice(settledRows.length).join('\n').slice(0, 300) || '既有条目内容变化'}`,
+						`Stop acknowledged 后时间线新增或变化：${rows.slice(settledRows.length).join('\n').slice(0, 300) || '既有条目内容变化'}`,
 					),
 				)
 				postStopWrites.push('persisted timeline entry changed')
@@ -164,12 +177,12 @@ export async function observeStop(
 		}
 		const after = counts(db)
 		evidence.probe.push(
-			`Stop settled 后 30 秒各表行数：${JSON.stringify(Object.fromEntries(after))}`,
+			`Stop acknowledged 后 30 秒各表行数：${JSON.stringify(Object.fromEntries(after))}`,
 		)
 		evidence.probe.push(
 			postStopWrites.length
 				? `停止确认后仍有写入/条目变化：${[...new Set(postStopWrites)].join('；')}`
-				: '停止确认后 30 秒内未观察到数据库写入或新的时间线条目。',
+				: '停止确认后 30 秒内未观察到数据库提交或新的时间线条目。',
 		)
 		return postStopWrites.length > 0
 	} finally {

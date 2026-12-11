@@ -90,6 +90,7 @@ export interface SaveSceneScriptInput {
 	customMarks?: Iterable<string>
 	relatedAssetIds?: readonly string[]
 	focus?: MessageFocus
+	signal?: AbortSignal
 }
 
 export interface SaveSceneScriptResult {
@@ -236,6 +237,7 @@ export function saveSceneScript(
 ): Promise<SaveSceneScriptResult> {
 	const { ref, sceneId, source } = input
 	return withChapterWriteLock(project, ref.workId, ref.chapterId, async () => {
+		input.signal?.throwIfAborted()
 		const chapterRecord = project.store.getChapter(ref.workId, ref.chapterId)
 		const chapterDoc = await project.readOptional(projectFiles.chapter(ref))
 		if (!chapterRecord && !chapterDoc) {
@@ -269,67 +271,69 @@ export function saveSceneScript(
 		const scenePath = projectFiles.scene(ref, sceneId)
 		const previousSource = await readSceneText(project, scenePath)
 
-		await project.writeFile(scenePath, source)
+		return project.withFileRollback(input.signal, async (files) => {
+			await files.writeFile(scenePath, source)
+			if (chapterDoc && !chapterDoc.sceneIds.includes(sceneId)) {
+				await files.write(projectFiles.chapter(ref), {
+					...chapterDoc,
+					sceneIds: [...chapterDoc.sceneIds, sceneId],
+				})
+			}
 
-		if (chapterDoc && !chapterDoc.sceneIds.includes(sceneId)) {
-			await project.write(projectFiles.chapter(ref), {
-				...chapterDoc,
-				sceneIds: [...chapterDoc.sceneIds, sceneId],
-			})
-		}
+			input.signal?.throwIfAborted()
+			if (!chapterRecord && chapterDoc) {
+				project.store.upsertChapter({
+					workId: ref.workId,
+					chapterId: ref.chapterId,
+					volumeId: ref.volumeId,
+					title: chapterDoc.title,
+					seq: 0,
+					status: 'writing',
+					published: chapterDoc.published ?? false,
+				})
+			}
 
-		if (!chapterRecord && chapterDoc) {
-			project.store.upsertChapter({
-				workId: ref.workId,
+			const revision = project.store.bumpChapterRevision(
+				ref.workId,
+				ref.chapterId,
+			)
+			const downstreamConflict = detectActiveDownstream(
+				project,
+				ref.workId,
+				ref.chapterId,
+				{ relatedAssetIds: input.relatedAssetIds },
+			)
+
+			const summary: Record<string, unknown> = {
+				kind: 'script_saved',
 				chapterId: ref.chapterId,
-				volumeId: ref.volumeId,
-				title: chapterDoc.title,
-				seq: 0,
-				status: 'writing',
-				published: chapterDoc.published ?? false,
+				sceneId,
+				revision,
+			}
+			if (downstreamConflict.requiresProducerDecision) {
+				summary.downstreamConflict = downstreamConflict
+			}
+
+			const syncEntries = project.store.emitSyncEntry({
+				workId: ref.workId,
+				targetRole: 'writer',
+				anchorKind: 'chapter',
+				anchorId: ref.chapterId,
+				actor: input.actor ?? 'user',
+				summary,
+				focus: input.focus,
+				alsoNotifyProducer: true,
 			})
-		}
 
-		const revision = project.store.bumpChapterRevision(
-			ref.workId,
-			ref.chapterId,
-		)
-		const downstreamConflict = detectActiveDownstream(
-			project,
-			ref.workId,
-			ref.chapterId,
-			{ relatedAssetIds: input.relatedAssetIds },
-		)
-
-		const summary: Record<string, unknown> = {
-			kind: 'script_saved',
-			chapterId: ref.chapterId,
-			sceneId,
-			revision,
-		}
-		if (downstreamConflict.requiresProducerDecision) {
-			summary.downstreamConflict = downstreamConflict
-		}
-
-		const syncEntries = project.store.emitSyncEntry({
-			workId: ref.workId,
-			targetRole: 'writer',
-			anchorKind: 'chapter',
-			anchorId: ref.chapterId,
-			actor: input.actor ?? 'user',
-			summary,
-			focus: input.focus,
-			alsoNotifyProducer: true,
+			return {
+				sceneId,
+				path: scenePath,
+				revision,
+				previousSource,
+				warnings: validation.warnings,
+				downstreamConflict,
+				syncEntryIds: syncEntries.map((entry) => entry.entryId),
+			}
 		})
-
-		return {
-			sceneId,
-			path: scenePath,
-			revision,
-			previousSource,
-			warnings: validation.warnings,
-			downstreamConflict,
-			syncEntryIds: syncEntries.map((entry) => entry.entryId),
-		}
 	})
 }

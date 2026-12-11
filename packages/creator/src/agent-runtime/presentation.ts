@@ -6,6 +6,7 @@ import type {
 } from '@earendil-works/pi-agent-core'
 import type { Schema, Static } from '@earendil-works/pi-schema'
 import {
+	AgentRuntimeError,
 	classifyRuntimeError,
 	type RuntimeErrorAction,
 	type StructuredRuntimeError,
@@ -94,11 +95,23 @@ export interface CrewTool<
 		context: CrewToolPresentationContext,
 	): UiCard
 }
+/** 已通过 defineCrewTool 注册的工具名 → 中文展示名。 */
+const registeredCrewToolLabels = new Map<string, string>()
+
+/**
+ * 已注册 crew 工具的中文展示名查询。内部文案（如卡死中止错误）需要引用
+ * 工具时只允许透出该展示名，绝不带原始工具名；未注册时返回 undefined，
+ * 调用方应退回通用中文表述。
+ */
+export function crewToolDisplayLabel(toolName: string): string | undefined {
+	return registeredCrewToolLabels.get(toolName)
+}
 
 export function defineCrewTool<
 	TParameters extends Schema<unknown>,
 	TDetails = unknown,
 >(tool: CrewTool<TParameters, TDetails>): CrewTool<TParameters, TDetails> {
+	registeredCrewToolLabels.set(tool.name, tool.label)
 	return tool
 }
 
@@ -113,13 +126,17 @@ export function toPiAgentTool<
 		parameters: tool.parameters,
 		executionMode: tool.executionMode,
 		replay: tool.replay,
-		execute: (toolCallId, params, signal, onUpdate) =>
-			tool.execute(
+		async execute(toolCallId, params, signal, onUpdate) {
+			signal?.throwIfAborted()
+			const result = await tool.execute(
 				toolCallId,
 				params as unknown as Static<TParameters>,
 				signal,
 				onUpdate,
-			),
+			)
+			signal?.throwIfAborted()
+			return result
+		},
 	}
 }
 
@@ -150,6 +167,8 @@ function looksLikeStackTrace(text: string): boolean {
 	return ERROR_HEADER_RE.test(firstLine) || text.includes('\n')
 }
 
+const CJK_CHAR_RE = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/u
+
 export function sanitizeCardText(text: string): string {
 	const trimmed = text.trim()
 	if (trimmed.length === 0) {
@@ -159,6 +178,52 @@ export function sanitizeCardText(text: string): string {
 		return SANITIZED_PLACEHOLDER
 	}
 	return trimmed
+}
+
+/** `.nvs` 剧本场景头：`scene <标题>` 行（可隔空行）紧跟 `source <段范围>` 行。 */
+const SCRIPT_SCENE_HEAD_RE = /^\s*scene\s+\S[^\n]*\n(?:\s*\n)*\s*source\s+\S/m
+
+/**
+ * 会话正文是否是原始剧本（.nvs）片段：编剧模式 A 的流式产出以
+ * `scene <标题>` + `source <范围>` 开场，这类文本只面向模型与校验管线，
+ * 绝不下发到界面——DTO 层据此换成创作者可读摘要。
+ */
+export function looksLikeScriptText(text: string): boolean {
+	const trimmed = text.trimStart().replace(/^`{3}[a-zA-Z]*\s*\n?/, '')
+	return SCRIPT_SCENE_HEAD_RE.test(trimmed)
+}
+
+/**
+ * 错误 → 用户可见单行文案：只允许封装过的中文信息透出，
+ * 原始英文 message、错误码、堆栈、JSON 一律回退到给定的中文兜底文案。
+ */
+export function sanitizeUserFacingError(
+	error: unknown,
+	fallback: string,
+): string {
+	const message =
+		error instanceof AgentRuntimeError
+			? error.structured.message
+			: error instanceof Error
+				? error.message
+				: undefined
+	if (!message) {
+		return fallback
+	}
+	const trimmed = message.trim()
+	if (
+		trimmed.length === 0 ||
+		!CJK_CHAR_RE.test(trimmed) ||
+		/\b(?:ENOENT|EACCES|EPERM|EISDIR|EEXIST|ECONN\w+|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_\w+|E_[A-Z0-9_]+|W_[A-Z0-9_]+|SQLITE_\w+|TypeError|ReferenceError|SyntaxError|RangeError)\b/.test(
+			trimmed,
+		) ||
+		STACK_FRAME_RE.test(trimmed) ||
+		trimmed.startsWith('{') ||
+		trimmed.startsWith('[')
+	) {
+		return fallback
+	}
+	return sanitizeCardText(trimmed)
 }
 
 const ERROR_ACTION_PRESENTATION: Record<

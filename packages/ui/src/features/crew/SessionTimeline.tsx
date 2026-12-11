@@ -62,7 +62,7 @@ const t = scoped('crew')
 
 export interface StreamState {
 	text: string
-	thinking: string
+	thinkingDurationMs: number
 	cards: UiCardDto[]
 }
 
@@ -939,7 +939,7 @@ export function SessionTimeline({
 	const isStreaming =
 		session?.status === 'running' ||
 		streamState.text.length > 0 ||
-		streamState.thinking.length > 0 ||
+		streamState.thinkingDurationMs > 0 ||
 		streamState.cards.length > 0
 
 	const lastSeq = sortedEntries.at(-1)?.seq ?? 0
@@ -1173,8 +1173,8 @@ export function SessionTimeline({
 													/>
 												)}
 											</div>
-											{entry.thinking && (
-												<ThinkingAccordion text={entry.thinking} />
+											{entry.displaySummary && (
+												<ThinkingAccordion text={entry.displaySummary} />
 											)}
 											{safeText && (
 												<div className={`prose ${styles.proseText}`}>
@@ -1339,12 +1339,6 @@ export function SessionTimeline({
 									<div className={styles.senderLine}>
 										<span className={styles.senderName}>{roleLabel}</span>
 									</div>
-									{streamState.thinking && (
-										<ThinkingAccordion
-											text={streamState.thinking}
-											defaultOpen
-										/>
-									)}
 									{safeStreamText && (
 										<div className={`prose ${styles.proseText}`}>
 											<Streamdown

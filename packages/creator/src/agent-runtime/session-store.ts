@@ -49,6 +49,10 @@ export interface PersistMessageOptions {
 	focus?: MessageFocus | null
 	largeTextThreshold?: number
 	now?: number
+	/** 创作者可读的中文摘要（调度器派发指令的展示文本，与发给模型的原文分开）。 */
+	displaySummary?: string
+	/** 该条助手消息的推理用时（毫秒）；模型原始推理文本不下发。 */
+	thinkingDurationMs?: number
 }
 
 export interface RecoveredSessionInfo {
@@ -110,11 +114,13 @@ async function externalizeTextString(
 	project: DomainProject,
 	text: string,
 	textSignature?: string,
+	signal?: AbortSignal,
 ): Promise<ExternalTextRef> {
 	const saved = await saveAttachment(project, {
 		data: Buffer.from(text, 'utf8'),
 		filename: 'text-ref.txt',
 		mimeType: 'text/plain',
+		signal,
 	})
 	return {
 		type: 'text_ref',
@@ -129,10 +135,17 @@ async function externalizeBlock(
 	project: DomainProject,
 	block: unknown,
 	threshold: number,
+	signal?: AbortSignal,
 ): Promise<unknown> {
+	signal?.throwIfAborted()
 	if (isTextBlock(block)) {
 		if (block.text.length > threshold && block.text.length > 0) {
-			return externalizeTextString(project, block.text, block.textSignature)
+			return externalizeTextString(
+				project,
+				block.text,
+				block.textSignature,
+				signal,
+			)
 		}
 		return { ...block }
 	}
@@ -144,6 +157,7 @@ async function externalizeBlock(
 		const saved = await saveAttachment(project, {
 			data: bytes,
 			mimeType: block.mimeType,
+			signal,
 		})
 		const ref: ExternalAttachmentRef = {
 			type: 'attachment_ref',
@@ -162,6 +176,7 @@ async function externalizeAgentMessage(
 	project: DomainProject,
 	message: AgentMessage,
 	threshold: number,
+	signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
 	const cloned: Record<string, unknown> = {
 		...(message as unknown as Record<string, unknown>),
@@ -169,13 +184,20 @@ async function externalizeAgentMessage(
 	const content = cloned.content
 	if (typeof content === 'string') {
 		if (content.length > threshold && content.length > 0) {
-			cloned.content = await externalizeTextString(project, content)
+			cloned.content = await externalizeTextString(
+				project,
+				content,
+				undefined,
+				signal,
+			)
 		}
 		return cloned
 	}
 	if (Array.isArray(content)) {
 		cloned.content = await Promise.all(
-			content.map((block) => externalizeBlock(project, block, threshold)),
+			content.map((block) =>
+				externalizeBlock(project, block, threshold, signal),
+			),
 		)
 	}
 	return cloned
@@ -256,13 +278,17 @@ export async function persistAgentMessage(
 	sessionId: string,
 	message: AgentMessage,
 	options?: PersistMessageOptions,
+	signal?: AbortSignal,
 ): Promise<SessionEntryRecord> {
+	signal?.throwIfAborted()
 	const threshold = options?.largeTextThreshold ?? LARGE_TEXT_REF_THRESHOLD
 	const externalizedMessage = await externalizeAgentMessage(
 		project,
 		message,
 		threshold,
+		signal,
 	)
+	signal?.throwIfAborted()
 	return project.store.appendSessionEntry({
 		sessionId,
 		kind: message.role === 'toolResult' ? 'tool' : 'message',
@@ -271,6 +297,12 @@ export async function persistAgentMessage(
 		content: {
 			format: PI_MESSAGE_FORMAT,
 			message: externalizedMessage,
+			...(options?.displaySummary !== undefined
+				? { displaySummary: options.displaySummary }
+				: {}),
+			...(options?.thinkingDurationMs !== undefined
+				? { thinkingDurationMs: options.thinkingDurationMs }
+				: {}),
 		},
 		...(options?.now !== undefined ? { now: options.now } : {}),
 	})
@@ -406,7 +438,9 @@ export async function recoverInterruptedSession(
 	project: DomainProject,
 	sessionId: string,
 	now?: number,
+	signal?: AbortSignal,
 ): Promise<RecoveredSessionInfo | null> {
+	signal?.throwIfAborted()
 	const session = project.store.getSession(sessionId)
 	if (!session) return null
 
@@ -436,14 +470,21 @@ export async function recoverInterruptedSession(
 			isError: true,
 			timestamp,
 		}
-		await persistAgentMessage(project, sessionId, syntheticResult, {
-			actor: 'system',
-			now: timestamp,
-		})
+		await persistAgentMessage(
+			project,
+			sessionId,
+			syntheticResult,
+			{
+				actor: 'system',
+				now: timestamp,
+			},
+			signal,
+		)
 		synthesizedToolCallIds.push(tc.id)
 	}
 
 	if (wasRunning || synthesizedToolCallIds.length > 0) {
+		signal?.throwIfAborted()
 		const summary =
 			synthesizedToolCallIds.length > 0
 				? `会话在执行过程中意外中断，已为 ${synthesizedToolCallIds.length} 个未完成的工具调用补充中断结果。`
@@ -451,7 +492,7 @@ export async function recoverInterruptedSession(
 		const recoveryCard: UiCard = {
 			kind: 'sync_notice',
 			status: 'warning',
-			title: '会话已从意外中断中恢复',
+			title: wasRunning ? '会话已从意外中断中恢复' : '会话已从中断中恢复',
 			summary,
 			actions: [
 				{

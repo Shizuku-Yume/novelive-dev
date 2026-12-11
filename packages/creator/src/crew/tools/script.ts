@@ -9,6 +9,10 @@ import {
 	type UiCardField,
 } from '../../agent-runtime'
 import {
+	chapterDisplayLabel,
+	createDisplayTextResolver,
+} from '../../domain/assets'
+import {
 	type CrewRole,
 	type DomainProject,
 	DomainProjectError,
@@ -90,6 +94,8 @@ export interface EditSceneDetails {
 	ok: boolean
 	chapterId: string
 	sceneId: string
+	chapterTitle?: string
+	sceneLabel?: string
 	revision?: number
 	warningMessages?: string[]
 	downstreamConflict?: DownstreamConflict & { hasConflict: boolean }
@@ -176,6 +182,7 @@ function translateScriptError(error: unknown, fallback: string): string {
 		const msg = error.message.trim()
 		if (
 			msg.length > 0 &&
+			CJK_CHAR_RE.test(msg) &&
 			!/\b(?:ENOENT|EACCES|EPERM|E_[A-Z0-9_]+|W_[A-Z0-9_]+)\b/.test(msg) &&
 			!/^\s+at\s+\S+/m.test(msg) &&
 			!msg.startsWith('{')
@@ -184,6 +191,19 @@ function translateScriptError(error: unknown, fallback: string): string {
 		}
 	}
 	return fallback
+}
+
+const CJK_CHAR_RE = /[㐀-䶿一-鿿豈-﫿]/u
+
+/** 按句修改失败时给卡片用的中文说明（content 仍向模型回传精确编号）。 */
+function lineEditErrorCardMessage(message: string): string {
+	if (message.includes('只能修改一次')) {
+		return '同一句在单次请求中只能修改一次，请合并后重试。'
+	}
+	if (message.includes('格式无效')) {
+		return '句子编号格式无效，请按剧本中标注的 4 位编号填写。'
+	}
+	return '未在场景中找到对应的句子编号，请先读取最新剧本确认。'
 }
 
 function errorResult<TDetails extends { ok: false; errorMessage?: string }>(
@@ -298,6 +318,7 @@ function applyTargetedLineEdits(
 }
 
 export function createScriptTools(ctx: ScriptToolsContext) {
+	const resolveDisplayText = createDisplayTextResolver(ctx.project, ctx.workId)
 	const scriptReadChapterParams = obj({
 		chapterId: str({ minLength: 1 }),
 		sceneId: opt(str({ minLength: 1 })),
@@ -366,7 +387,8 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 						return errorResult(msg, {
 							ok: false,
 							chapterId: params.chapterId,
-							errorMessage: msg,
+							errorMessage:
+								'该章节中不存在指定的场景，请先读取剧本确认场景列表。',
 						})
 					}
 					selected = [found]
@@ -402,14 +424,11 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					},
 				}
 			} catch (error) {
-				const msg = translateScriptError(
-					error,
-					`读取章节「${params.chapterId}」剧本失败。`,
-				)
+				const msg = translateScriptError(error, '读取本章剧本失败。')
 				return errorResult(msg, {
 					ok: false,
 					chapterId: params.chapterId,
-					errorMessage: msg,
+					errorMessage: resolveDisplayText(msg),
 				})
 			}
 		},
@@ -420,7 +439,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					status: 'running',
 					title: '读取章节剧本',
 					summary: sanitizeCardText(
-						`正在读取章节「${args.chapterId}」的场景脚本…`,
+						`正在读取${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}的场景脚本…`,
 					),
 				}
 			}
@@ -428,7 +447,8 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 			if (context.status === 'error' || result?.isError || !details?.ok) {
 				return errorCard(
 					'读取章节剧本失败',
-					details?.errorMessage ?? `无法读取章节「${args.chapterId}」的剧本。`,
+					details?.errorMessage ??
+						`无法读取${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}的剧本。`,
 				)
 			}
 			return {
@@ -436,12 +456,12 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				status: 'success',
 				title: '读取章节剧本',
 				summary: sanitizeCardText(
-					`已读取「${details.title ?? args.chapterId}」（v${details.revision ?? 1}）共 ${details.returnedCount ?? 0} 个场景。`,
+					`已读取「${details.title ?? '本章'}」（v${details.revision ?? 1}）共 ${details.returnedCount ?? 0} 个场景。`,
 				),
 				fields: [
 					{
 						label: '章节',
-						value: sanitizeCardText(details.title ?? args.chapterId),
+						value: sanitizeCardText(details.title ?? '本章'),
 					},
 					{ label: '剧本版本', value: `v${details.revision ?? 1}` },
 					{
@@ -493,7 +513,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					return errorResult(msg, {
 						ok: false,
 						chapterId: params.chapterId,
-						errorMessage: msg,
+						errorMessage: '找不到指定章节，请确认后重试。',
 					})
 				}
 				const current = ordered[currentIndex]
@@ -615,14 +635,11 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					},
 				}
 			} catch (error) {
-				const msg = translateScriptError(
-					error,
-					`读取章节「${params.chapterId}」前后上下文失败。`,
-				)
+				const msg = translateScriptError(error, '读取本章前后章节上下文失败。')
 				return errorResult(msg, {
 					ok: false,
 					chapterId: params.chapterId,
-					errorMessage: msg,
+					errorMessage: resolveDisplayText(msg),
 				})
 			}
 		},
@@ -633,7 +650,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					status: 'running',
 					title: '读取前后章节上下文',
 					summary: sanitizeCardText(
-						`正在加载「${args.chapterId}」前后章节的衔接片段…`,
+						`正在加载${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}前后章节的衔接片段…`,
 					),
 				}
 			}
@@ -642,7 +659,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				return errorCard(
 					'读取衔接上下文失败',
 					details?.errorMessage ??
-						`无法获取章节「${args.chapterId}」的前后上下文。`,
+						`无法获取${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}的前后上下文。`,
 				)
 			}
 			const prevDesc = details.previousChapter
@@ -660,7 +677,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				status: 'success',
 				title: '读取衔接上下文',
 				summary: sanitizeCardText(
-					`已获取「${details.title ?? args.chapterId}」的前后章节衔接上下文。`,
+					`已获取「${details.title ?? '本章'}」的前后章节衔接上下文。`,
 				),
 				fields: [
 					{ label: '上一章', value: sanitizeCardText(prevDesc) },
@@ -698,7 +715,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		parameters: editSceneParams,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params) {
+		async execute(_toolCallId, params, signal) {
 			if (ctx.role !== 'writer') {
 				const msg =
 					'剧本正文仅允许编剧（writer）修改，当前角色无权编辑场景脚本。'
@@ -739,8 +756,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				let nextSource: string
 				if (params.mode === 'replace_lines') {
 					if (!params.edits || params.edits.length === 0) {
-						const msg =
-							'按行修改模式（replace_lines）必须提供至少一条 edits 修改指令。'
+						const msg = '按句修改模式必须提供至少一条修改指令。'
 						return errorResult(msg, {
 							ok: false,
 							chapterId: params.chapterId,
@@ -763,14 +779,13 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							ok: false,
 							chapterId: params.chapterId,
 							sceneId: params.sceneId,
-							errorMessage: applied.message,
+							errorMessage: lineEditErrorCardMessage(applied.message),
 						})
 					}
 					nextSource = applied.source
 				} else {
 					if (!params.source || params.source.trim().length === 0) {
-						const msg =
-							'整场替换模式（replace_scene）必须提供完整的剧本内容（source）。'
+						const msg = '整场替换模式必须提供完整的剧本内容。'
 						return errorResult(msg, {
 							ok: false,
 							chapterId: params.chapterId,
@@ -821,6 +836,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					actor: ctx.role,
 					expectedRevision: params.expectedRevision,
 					customMarks,
+					signal,
 				})
 
 				const warningMessages = saveResult.warnings.map((w) =>
@@ -832,10 +848,19 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					.map((s) => ROLE_LABELS[s.role] ?? s.role)
 					.join('、')
 
-				const summaryText =
-					params.summary ??
-					`已保存场景「${params.sceneId}」修改（章节版本升至 v${saveResult.revision}）${hasConflict ? `；注意：下游「${conflictRoles}」正在运行中，请通知制片人协调衔接` : ''}。`
+				const chapterDoc = await ctx.project
+					.readOptional(projectFiles.chapter(ref))
+					.catch(() => undefined)
+				const sceneIndex = chapterDoc?.sceneIds?.indexOf(params.sceneId) ?? -1
+				const sceneLabel =
+					sceneIndex >= 0 ? `场景 ${sceneIndex + 1}` : '对应场景'
 
+				const summaryText =
+					params.summary !== undefined
+						? resolveDisplayText(sanitizeCardText(params.summary))
+						: `已保存${sceneLabel}的剧本修改（章节版本升至 v${saveResult.revision}）${hasConflict ? `；注意：下游「${conflictRoles}」正在运行中，请通知制片人协调衔接` : ''}。`
+
+				signal?.throwIfAborted()
 				const { proposal } = recordUndoableProposal(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
@@ -870,6 +895,10 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 						ok: true,
 						chapterId: params.chapterId,
 						sceneId: params.sceneId,
+						...(chapterRecord?.title
+							? { chapterTitle: chapterRecord.title }
+							: {}),
+						sceneLabel,
 						revision: saveResult.revision,
 						...(warningMessages.length > 0 ? { warningMessages } : {}),
 						downstreamConflict: {
@@ -883,13 +912,13 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 			} catch (error) {
 				const msg = translateScriptError(
 					error,
-					`保存场景「${params.sceneId}」剧本失败，请检查内容后重试。`,
+					'保存场景剧本失败，请检查内容后重试。',
 				)
 				return errorResult(msg, {
 					ok: false,
 					chapterId: params.chapterId,
 					sceneId: params.sceneId,
-					errorMessage: msg,
+					errorMessage: resolveDisplayText(msg),
 				})
 			}
 		},
@@ -900,7 +929,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					status: 'running',
 					title: '编辑剧本场景',
 					summary: sanitizeCardText(
-						`正在校验并保存场景「${args.sceneId}」的修改…`,
+						`正在校验并保存${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}中场景的修改…`,
 					),
 				}
 			}
@@ -914,7 +943,8 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					}))
 				return errorCard(
 					'剧本场景修改失败',
-					details?.errorMessage ?? `无法保存场景「${args.sceneId}」的修改。`,
+					details?.errorMessage ??
+						`无法保存${chapterDisplayLabel(ctx.project, ctx.workId, args.chapterId)}中场景的修改。`,
 					diagFields,
 				)
 			}
@@ -925,8 +955,14 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					.map((s) => ROLE_LABELS[s.role] ?? s.role)
 					.join('、') ?? ''
 			const fields: UiCardField[] = [
-				{ label: '章节编号', value: sanitizeCardText(details.chapterId) },
-				{ label: '场景编号', value: sanitizeCardText(details.sceneId) },
+				{
+					label: '章节',
+					value: sanitizeCardText(details.chapterTitle ?? '本章'),
+				},
+				{
+					label: '场景',
+					value: sanitizeCardText(details.sceneLabel ?? '对应场景'),
+				},
 				{ label: '最新版本', value: `v${details.revision ?? 1}` },
 			]
 			if (hasConflict) {

@@ -39,7 +39,11 @@ import styles from './ProducerSideDrawer.module.css'
 const t = scoped('crew')
 const PRODUCER_ROLE: CrewRoleDto = 'producer'
 
-const EMPTY_STREAM: StreamState = { text: '', thinking: '', cards: [] }
+const EMPTY_STREAM: StreamState = {
+	text: '',
+	thinkingDurationMs: 0,
+	cards: [],
+}
 
 export interface ProducerQuickPrompt {
 	id: string
@@ -291,14 +295,12 @@ export function ProducerSideDrawer({
 				if (evt.payload.workId !== workId) return
 				if (evt.payload.sessionId !== activeSessionId) return
 
-				const { textDelta, thinkingDelta, cards, status, done, entrySeq } =
+				const { textDelta, thinkingDurationMs, cards, status, done, entrySeq } =
 					evt.payload
-				if (textDelta || thinkingDelta || (cards && cards.length > 0)) {
+				if (textDelta || thinkingDurationMs || (cards && cards.length > 0)) {
 					setStreamState((prev) => ({
 						text: textDelta ? `${prev.text}${textDelta}` : prev.text,
-						thinking: thinkingDelta
-							? `${prev.thinking}${thinkingDelta}`
-							: prev.thinking,
+						thinkingDurationMs: thinkingDurationMs ?? prev.thinkingDurationMs,
 						cards: cards?.length ? [...prev.cards, ...cards] : prev.cards,
 					}))
 				}
@@ -308,7 +310,11 @@ export function ProducerSideDrawer({
 				if (done) {
 					void loadSessionDetail(evt.payload.sessionId, { clearStream: true })
 					void refreshOverview()
-				} else if (entrySeq !== undefined && !textDelta && !thinkingDelta) {
+				} else if (
+					entrySeq !== undefined &&
+					!textDelta &&
+					!thinkingDurationMs
+				) {
 					void loadSessionDetail(evt.payload.sessionId)
 				}
 				return

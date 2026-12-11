@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { UserMessage } from '@earendil-works/pi-ai'
 import type { Schema, Static } from '@earendil-works/pi-schema'
+import { actionKindDisplayLabel } from '../domain/assets'
 import type {
 	ApproveProposalResult,
 	DomainProject,
@@ -63,7 +64,7 @@ function readProposalTitle(proposal: ProposalRecord): string {
 	const title = proposal.summary.title
 	return typeof title === 'string' && title.length > 0
 		? title
-		: proposal.actionKind
+		: actionKindDisplayLabel(proposal.actionKind)
 }
 
 function buildPendingProposalCard(
@@ -262,13 +263,15 @@ export async function approvePendingProposal<T>(
 		content: [
 			{
 				type: 'text',
-				text: `[创作者已确认执行「${title}」（提案 ${result.proposal.proposalId}）]\n${summary}`,
+				text: `[创作者已确认执行「${title}」]\n${summary}`,
 			},
 		],
 		timestamp: options.now ?? Date.now(),
 	}
 	await persistAgentMessage(project, result.proposal.sessionId, contextNote, {
 		actor: 'user',
+		// 面向模型的上下文注记只留持久层；时间线展示创作者可读摘要。
+		displaySummary: summary,
 		...(options.now !== undefined ? { now: options.now } : {}),
 	})
 
@@ -379,6 +382,7 @@ export async function undoRecordedProposal<T>(
 	project: DomainProject,
 	proposalId: string,
 	options: {
+		signal?: AbortSignal
 		getCurrentRevision?: (
 			proposal: ProposalRecord,
 		) => Promise<number | undefined> | number | undefined
@@ -389,12 +393,15 @@ export async function undoRecordedProposal<T>(
 		now?: number
 	},
 ): Promise<UndoProposalResult<T>> {
+	options.signal?.throwIfAborted()
 	const result = await project.store.undoProposal(proposalId, {
+		signal: options.signal,
 		getCurrentRevision: options.getCurrentRevision,
 		applyRollback: options.applyRollback,
 	})
 
 	if (result.ok) {
+		options.signal?.throwIfAborted()
 		const title = readProposalTitle(result.proposal)
 		const undoneCard: UiCard = {
 			cardId: result.proposal.proposalId,
@@ -408,6 +415,7 @@ export async function undoRecordedProposal<T>(
 			...(options.now !== undefined ? { now: options.now } : {}),
 		})
 	} else if (result.reason === 'revision_conflict') {
+		options.signal?.throwIfAborted()
 		const proposal = project.store.getProposal(proposalId)
 		if (proposal) {
 			const title = readProposalTitle(proposal)

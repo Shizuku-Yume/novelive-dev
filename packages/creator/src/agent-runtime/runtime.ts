@@ -73,7 +73,13 @@ export interface RunRoleSessionOptions {
 	tools: readonly CrewTool<any, any>[]
 	prompt?:
 		| string
-		| { text: string; focus?: MessageFocus | null; images?: ImageContent[] }
+		| {
+				text: string
+				focus?: MessageFocus | null
+				images?: ImageContent[]
+				/** 创作者可读的中文摘要；合约下发的展示文本，与发给模型的 text 分开。 */
+				displaySummary?: string
+		  }
 	continueExisting?: boolean
 	thinkingLevel?: ThinkingLevel
 	apiKey?: string
@@ -116,13 +122,27 @@ export interface LiveSessionEntry {
 
 export class LiveSessionRegistry {
 	private readonly entries = new Map<string, LiveSessionEntry>()
+	private readonly generations = new Map<string, number>()
+
+	nextGeneration(sessionId: string): number {
+		const generation = (this.generations.get(sessionId) ?? 0) + 1
+		this.generations.set(sessionId, generation)
+		return generation
+	}
+
+	isCurrent(sessionId: string, generation: number): boolean {
+		return this.generations.get(sessionId) === generation
+	}
 
 	register(sessionId: string, entry: LiveSessionEntry): void {
 		this.entries.set(sessionId, entry)
 	}
 
-	unregister(sessionId: string): void {
-		this.entries.delete(sessionId)
+	unregister(sessionId: string, agent?: Agent): void {
+		const entry = this.entries.get(sessionId)
+		if (entry && (agent === undefined || entry.agent === agent)) {
+			this.entries.delete(sessionId)
+		}
 	}
 
 	get(sessionId: string): LiveSessionEntry | undefined {
@@ -418,9 +438,17 @@ export class RoleSessionRuntime {
 			})
 		}
 
-		// Repair stale running session if previous process died without cleanup.
-		if (existingSession.status === 'running') {
-			await recoverInterruptedSession(this.project, options.sessionId)
+		// Repair tool calls left open by a stop or process exit before resuming.
+		if (
+			existingSession.status === 'running' ||
+			existingSession.status === 'interrupted'
+		) {
+			await recoverInterruptedSession(
+				this.project,
+				options.sessionId,
+				undefined,
+				options.signal,
+			)
 		}
 
 		const historyMessages = await loadSessionMessages(
@@ -439,6 +467,7 @@ export class RoleSessionRuntime {
 			})
 		}
 
+		const generation = this.registry.nextGeneration(options.sessionId)
 		this.project.store.updateSessionStatus(options.sessionId, 'running')
 		if (options.inputHash !== undefined) {
 			this.project.store.setSessionInputHash(
@@ -491,6 +520,7 @@ export class RoleSessionRuntime {
 				options.contextWindowTokens ?? activeModel.contextWindow ?? 128_000,
 			getProducerStateSnapshot: options.getProducerStateSnapshot,
 			summarizeOlderMessages: options.summarizeOlderMessages,
+			toolDisplayLabel: (name) => toolMap.get(name)?.label,
 		})
 
 		const agent = new Agent({
@@ -506,6 +536,7 @@ export class RoleSessionRuntime {
 			getApiKey: () => activeApiKey,
 			transformContext,
 			prepareNextTurn: () => {
+				abortController.signal.throwIfAborted()
 				const swap = this.registry.consumeModelSwap(options.sessionId)
 				if (!swap) return undefined
 				const previousProvider = activeModel.provider
@@ -524,6 +555,7 @@ export class RoleSessionRuntime {
 			},
 			afterToolCall: toolLoopGuard
 				? async (context) => {
+						if (abortController.signal.aborted) return { terminate: true }
 						const resultText = extractTextFromToolContent(
 							context.result.content,
 						)
@@ -556,7 +588,30 @@ export class RoleSessionRuntime {
 			finishTurn: options.finishTurn,
 		})
 
+		let thinkingMs = 0
+		let thinkingStartedAt: number | undefined
 		const unsubscribe = agent.subscribe(async (event) => {
+			if (
+				abortController.signal.aborted ||
+				!this.registry.isCurrent(options.sessionId, generation)
+			)
+				return
+			if (event.type === 'message_start') {
+				if (event.message.role === 'assistant') {
+					thinkingMs = 0
+					thinkingStartedAt = undefined
+					// 新一条助手消息开始：冲刷上一轮可能滞留的正文尾部，
+					// 避免旧片段被拼进本条消息的开头。
+					this.streamBus.publishSessionDelta({
+						sessionId: options.sessionId,
+						workId: existingSession.workId,
+						role: existingSession.role,
+						textEnd: true,
+						updatedAt: Date.now(),
+					})
+				}
+				return
+			}
 			if (event.type === 'message_update') {
 				const amEvent = event.assistantMessageEvent
 				if (amEvent.type === 'text_delta') {
@@ -567,14 +622,38 @@ export class RoleSessionRuntime {
 						textDelta: amEvent.delta,
 						updatedAt: Date.now(),
 					})
-				} else if (amEvent.type === 'thinking_delta') {
+				} else if (
+					amEvent.type === 'text_end' ||
+					amEvent.type === 'toolcall_start'
+				) {
+					// 正文块收尾（或转入工具调用块）：标记文本段边界，
+					// 出口端据此冲刷暂存的尾部片段，不再依赖合帧标量。
 					this.streamBus.publishSessionDelta({
 						sessionId: options.sessionId,
 						workId: existingSession.workId,
 						role: existingSession.role,
-						thinkingDelta: amEvent.delta,
+						textEnd: true,
 						updatedAt: Date.now(),
 					})
+				} else if (amEvent.type === 'thinking_start') {
+					thinkingStartedAt = Date.now()
+				} else if (amEvent.type === 'thinking_delta') {
+					const elapsed =
+						thinkingStartedAt !== undefined
+							? thinkingMs + (Date.now() - thinkingStartedAt)
+							: thinkingMs
+					this.streamBus.publishSessionDelta({
+						sessionId: options.sessionId,
+						workId: existingSession.workId,
+						role: existingSession.role,
+						thinkingDurationMs: Math.max(elapsed, 1),
+						updatedAt: Date.now(),
+					})
+				} else if (amEvent.type === 'thinking_end') {
+					if (thinkingStartedAt !== undefined) {
+						thinkingMs += Date.now() - thinkingStartedAt
+						thinkingStartedAt = undefined
+					}
 				}
 				return
 			}
@@ -582,12 +661,22 @@ export class RoleSessionRuntime {
 			if (event.type === 'message_end') {
 				if (event.message.role === 'assistant') {
 					lastAssistantMessage = event.message
+					if (thinkingStartedAt !== undefined) {
+						thinkingMs += Date.now() - thinkingStartedAt
+						thinkingStartedAt = undefined
+					}
+					const thinkingDurationMs = thinkingMs
 					const entry = await persistAgentMessage(
 						this.project,
 						options.sessionId,
 						event.message,
-						{ actor: 'assistant' },
+						{
+							actor: 'assistant',
+							...(thinkingDurationMs > 0 ? { thinkingDurationMs } : {}),
+						},
+						abortController.signal,
 					)
+					if (abortController.signal.aborted) return
 					if (event.message.usage) {
 						usages.push(event.message.usage)
 						const usage = event.message.usage
@@ -613,6 +702,7 @@ export class RoleSessionRuntime {
 						workId: existingSession.workId,
 						role: existingSession.role,
 						entrySeq: entry.seq,
+						textEnd: true,
 						updatedAt: Date.now(),
 					})
 				} else if (event.message.role === 'toolResult') {
@@ -621,7 +711,9 @@ export class RoleSessionRuntime {
 						options.sessionId,
 						event.message,
 						{ actor: 'tool' },
+						abortController.signal,
 					)
+					if (abortController.signal.aborted) return
 					this.streamBus.publishSessionDelta({
 						sessionId: options.sessionId,
 						workId: existingSession.workId,
@@ -647,6 +739,7 @@ export class RoleSessionRuntime {
 						workId: existingSession.workId,
 						role: existingSession.role,
 						cards: [card],
+						textEnd: true,
 						updatedAt: Date.now(),
 					})
 				}
@@ -672,6 +765,7 @@ export class RoleSessionRuntime {
 						hasProposalDetails(event.result)
 
 					let entrySeq: number | undefined
+					if (abortController.signal.aborted) return
 					if (!alreadyPersistedProposal) {
 						const cardEntry = persistUiCard(
 							this.project,
@@ -706,31 +800,43 @@ export class RoleSessionRuntime {
 		}
 
 		const executeRun = async (): Promise<RunRoleSessionResult> => {
-			let caughtError: unknown
-			try {
+			const { signal } = abortController
+			const run = async () => {
+				signal.throwIfAborted()
 				if (options.prompt !== undefined) {
 					const { message, focus } = buildUserMessageFromInput(options.prompt)
-					await persistAgentMessage(this.project, options.sessionId, message, {
-						actor: 'user',
-						focus,
-					})
-					if (!abortController.signal.aborted && !options.signal?.aborted) {
-						await agent.prompt(message)
-					}
-				} else if (
-					!abortController.signal.aborted &&
-					!options.signal?.aborted
-				) {
+					const displaySummary =
+						typeof options.prompt === 'string'
+							? undefined
+							: options.prompt.displaySummary
+					await persistAgentMessage(
+						this.project,
+						options.sessionId,
+						message,
+						{
+							actor: 'user',
+							focus,
+							...(displaySummary !== undefined ? { displaySummary } : {}),
+						},
+						signal,
+					)
+					signal.throwIfAborted()
+					await agent.prompt(message)
+				} else {
 					await agent.continue()
 				}
+			}
+			let caughtError: unknown
+			try {
+				await run()
 			} catch (error) {
 				caughtError = error
 			} finally {
+				await agent.waitForIdle()
 				options.signal?.removeEventListener('abort', onExternalAbort)
 				unsubscribe()
-				this.registry.unregister(options.sessionId)
+				this.registry.unregister(options.sessionId, agent)
 			}
-
 			const streamStallError = getStreamStallError(lastAssistantMessage)
 			const isUserAborted =
 				!stallAbortError &&
@@ -738,6 +844,17 @@ export class RoleSessionRuntime {
 				(abortController.signal.aborted ||
 					options.signal?.aborted ||
 					lastAssistantMessage?.stopReason === 'aborted')
+
+			if (!this.registry.isCurrent(options.sessionId, generation)) {
+				throw new AgentRuntimeError({
+					code: 'aborted',
+					title: '会话已中止',
+					message: '旧会话执行结果已丢弃。',
+					suggestion: '可恢复会话后继续执行。',
+					actions: ['retry'],
+					retryable: true,
+				})
+			}
 
 			if (stallAbortError) {
 				this.handleFailedRun(
@@ -760,25 +877,24 @@ export class RoleSessionRuntime {
 				)
 				throw streamStallError
 			}
-
 			if (isUserAborted) {
-				const abortError =
-					caughtError instanceof AgentRuntimeError
-						? caughtError
-						: new AgentRuntimeError(
-								classifyRuntimeError(
-									new DOMException('Operation aborted', 'AbortError'),
-								),
-								caughtError,
-							)
-				this.handleFailedRun(
-					existingSession.workId,
-					options.sessionId,
-					existingSession.role,
-					'interrupted',
-					abortError,
+				this.project.store.updateSessionStatus(options.sessionId, 'interrupted')
+				this.streamBus.publishSessionDelta({
+					sessionId: options.sessionId,
+					workId: existingSession.workId,
+					role: existingSession.role,
+					status: 'interrupted',
+					done: true,
+					textEnd: true,
+					updatedAt: Date.now(),
+				})
+				this.publishWorkRoleSummary(existingSession.workId)
+				throw new AgentRuntimeError(
+					classifyRuntimeError(
+						new DOMException('Operation aborted', 'AbortError'),
+					),
+					caughtError,
 				)
-				throw abortError
 			}
 
 			if (caughtError !== undefined) {
@@ -828,6 +944,7 @@ export class RoleSessionRuntime {
 				role: existingSession.role,
 				status: finalStatus,
 				done: true,
+				textEnd: true,
 				updatedAt: Date.now(),
 			})
 			this.publishWorkRoleSummary(existingSession.workId)
@@ -880,6 +997,7 @@ export class RoleSessionRuntime {
 			status,
 			entrySeq: cardEntry.seq,
 			done: true,
+			textEnd: true,
 			updatedAt: Date.now(),
 		})
 		this.publishWorkRoleSummary(workId)
@@ -889,7 +1007,14 @@ export class RoleSessionRuntime {
 		sessionId: string,
 		input:
 			| string
-			| { text: string; focus?: MessageFocus | null; images?: ImageContent[] },
+			| {
+					text: string
+					focus?: MessageFocus | null
+					images?: ImageContent[]
+					/** 创作者可读摘要；下发界面的展示文本，与发给模型的 text 分开。 */
+					displaySummary?: string
+			  },
+		signal?: AbortSignal,
 	): Promise<{ deliveredLive: boolean }> {
 		const session = this.project.store.getSession(sessionId)
 		if (!session) {
@@ -902,12 +1027,23 @@ export class RoleSessionRuntime {
 				retryable: false,
 			})
 		}
+		signal?.throwIfAborted()
 		this.project.store.markSessionSteered(sessionId, true)
 		const { message, focus } = buildUserMessageFromInput(input)
-		const entry = await persistAgentMessage(this.project, sessionId, message, {
-			actor: 'user',
-			focus,
-		})
+		const entry = await persistAgentMessage(
+			this.project,
+			sessionId,
+			message,
+			{
+				actor: 'user',
+				focus,
+				...(typeof input === 'object' && input.displaySummary !== undefined
+					? { displaySummary: input.displaySummary }
+					: {}),
+			},
+			signal,
+		)
+		signal?.throwIfAborted()
 		const deliveredLive = this.registry.steer(sessionId, message)
 		this.streamBus.publishSessionDelta({
 			sessionId,
@@ -923,7 +1059,13 @@ export class RoleSessionRuntime {
 		sessionId: string,
 		input:
 			| string
-			| { text: string; focus?: MessageFocus | null; images?: ImageContent[] },
+			| {
+					text: string
+					focus?: MessageFocus | null
+					images?: ImageContent[]
+					displaySummary?: string
+			  },
+		signal?: AbortSignal,
 	): Promise<{ deliveredLive: boolean }> {
 		const session = this.project.store.getSession(sessionId)
 		if (!session) {
@@ -937,10 +1079,20 @@ export class RoleSessionRuntime {
 			})
 		}
 		const { message, focus } = buildUserMessageFromInput(input)
-		const entry = await persistAgentMessage(this.project, sessionId, message, {
-			actor: 'user',
-			focus,
-		})
+		const entry = await persistAgentMessage(
+			this.project,
+			sessionId,
+			message,
+			{
+				actor: 'user',
+				focus,
+				...(typeof input === 'object' && input.displaySummary !== undefined
+					? { displaySummary: input.displaySummary }
+					: {}),
+			},
+			signal,
+		)
+		signal?.throwIfAborted()
 		const deliveredLive = this.registry.followUp(sessionId, message)
 		this.streamBus.publishSessionDelta({
 			sessionId,

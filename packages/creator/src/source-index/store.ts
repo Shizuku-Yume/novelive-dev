@@ -53,7 +53,8 @@ export class SourceIndex {
 		chapterId: string,
 		paragraphs: readonly SourceIndexParagraph[],
 	): void {
-		this.database.exec('BEGIN')
+		const ownsTransaction = !this.database.isTransaction
+		if (ownsTransaction) this.database.exec('BEGIN')
 		try {
 			this.database
 				.prepare(
@@ -65,9 +66,9 @@ export class SourceIndex {
 			)
 			for (const paragraph of paragraphs)
 				insert.run(workId, chapterId, paragraph.id, paragraph.text)
-			this.database.exec('COMMIT')
+			if (ownsTransaction) this.database.exec('COMMIT')
 		} catch (error) {
-			this.database.exec('ROLLBACK')
+			if (ownsTransaction) this.database.exec('ROLLBACK')
 			throw error
 		}
 	}

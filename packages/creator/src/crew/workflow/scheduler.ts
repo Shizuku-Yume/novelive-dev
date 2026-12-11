@@ -13,17 +13,22 @@ import type {
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
-	persistAgentMessage,
 	persistUiCard,
 	type RecoveredSessionInfo,
 	RoleSessionRuntime,
 	type RunRoleSessionResult,
 	type StallGuardOptions,
 	sanitizeCardText,
+	sanitizeUserFacingError,
 	type UiCard,
 	type UiCardField,
 } from '../../agent-runtime'
-import { resolveInheritedAssetRegistry } from '../../domain/assets'
+import {
+	anchorDisplayLabel,
+	assetCardLabel,
+	resolveInheritedAssetRegistry,
+	volumeDisplayLabel,
+} from '../../domain/assets'
 import { resolveInheritedBible } from '../../domain/bible'
 import type {
 	AnchorKind,
@@ -74,21 +79,13 @@ import {
 	shouldPauseAfterChapter1,
 	shouldPauseAfterStep,
 } from './plan'
-import {
-	assertHonestProvenance,
-	buildProvenanceField,
-	describeProvenance,
-	PROVENANCE_BADGES,
-} from './provenance'
+import { assertHonestProvenance, PROVENANCE_BADGES } from './provenance'
 import {
 	type ProductionQueueSnapshot,
 	ProductionSlotQueue,
 	type QueuedWorkEntry,
 	type WorkRunOutcome,
 } from './queue'
-
-const RAW_ERROR_CODE_RE =
-	/\b(?:ENOENT|EACCES|EPERM|EISDIR|EEXIST|ECONN\w+|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_\w+|E_[A-Z0-9_]+|W_[A-Z0-9_]+|SQLITE_\w+|TypeError|ReferenceError|SyntaxError|RangeError)\b/
 
 export type SchedulerEvent =
 	| {
@@ -277,25 +274,6 @@ function hashUtf8(text: string): string {
 	return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
-function sanitizeUserMessage(error: unknown, fallback: string): string {
-	if (error instanceof AgentRuntimeError) {
-		return sanitizeCardText(error.message || fallback)
-	}
-	if (error instanceof Error) {
-		const trimmed = error.message.trim()
-		if (
-			trimmed.length > 0 &&
-			!RAW_ERROR_CODE_RE.test(trimmed) &&
-			!/^\s+at\s+\S+/m.test(trimmed) &&
-			!trimmed.startsWith('{') &&
-			!trimmed.startsWith('[')
-		) {
-			return sanitizeCardText(trimmed)
-		}
-	}
-	return fallback
-}
-
 export function listClearedGates(
 	project: DomainProject,
 	workId: string,
@@ -316,7 +294,7 @@ export function approveGate(
 	const work = project.store.getWork(workId)
 	if (!work) {
 		throw new Error(
-			`找不到作品「${sanitizeCardText(workId)}」，无法批准确认门禁。`,
+			`找不到作品「${sanitizeCardText(workId)}」，无法完成本次确认。`,
 		)
 	}
 	const existing = listClearedGates(project, workId)
@@ -398,7 +376,7 @@ function defaultAnchorForRole(
 function defaultSessionTitle(
 	role: CrewRole,
 	anchorKind: AnchorKind,
-	anchorId: string,
+	anchorLabel = '',
 ): string {
 	const roleName = roleDisplayName(role)
 	switch (anchorKind) {
@@ -407,19 +385,19 @@ function defaultSessionTitle(
 		case 'import':
 			return `${roleName} · 资料整理`
 		case 'volume':
-			return `${roleName} · 卷「${anchorId}」`
+			return `${roleName} · ${anchorLabel}`
 		case 'chapter':
-			return `${roleName} · 章节「${anchorId}」`
+			return `${roleName} · ${anchorLabel}`
 		case 'style':
 			return `${roleName} · 美术定调`
 		case 'character':
-			return `${roleName} · 角色「${anchorId}」`
+			return `${roleName} · 角色「${anchorLabel}」`
 		case 'location':
-			return `${roleName} · 场景「${anchorId}」`
+			return `${roleName} · 场景「${anchorLabel}」`
 		case 'cg':
-			return `${roleName} · CG「${anchorId}」`
+			return `${roleName} · 插画「${anchorLabel}」`
 		default:
-			return `${roleName} · ${anchorId}`
+			return `${roleName} · ${anchorLabel}`
 	}
 }
 
@@ -716,7 +694,51 @@ function buildGateLabel(stepId: string, chapter?: ChapterRecord): string {
 		case 'chapter_inspect':
 			return chapter ? `章节「${chapter.title}」美术验收` : '章节美术验收'
 		default:
-			return stepId
+			return '制作步骤'
+	}
+}
+
+/**
+ * 确认卡摘要：面向创作者的一句话说明「这一步谁交付了什么、请去哪里
+ * 确认什么」。按步骤名直接写成品文案，不出现门禁/步骤表/调度器等
+ * 内部流程术语，也不出现任何内部编号。
+ */
+function buildGateSummary(input: {
+	stepId: string
+	workTitle: string
+	volumeLabel: string
+	stepLabel: string
+	chapter?: ChapterRecord
+}): string {
+	const { stepId, workTitle, volumeLabel, stepLabel, chapter } = input
+	const chapterPart = chapter
+		? `第 ${chapter.seq} 章「${chapter.title}」`
+		: '本章'
+	switch (stepId) {
+		case 'outline':
+			return `资料员已整理好「${workTitle}」${volumeLabel}的分卷与章节大纲，请在画布里核对后继续。`
+		case 'illustrations':
+			return `「${workTitle}」的原书插图已筛选完毕，请在画布里确认选用后继续。`
+		case 'first_chapter_visual':
+			return `画师已完成「${workTitle}」首章视觉与画风基准候选，请在画布里选定后继续。`
+		case 'bible':
+			return `「${workTitle}」的设定集已整理更新，请核对后继续。`
+		case 'ch1_playtest':
+			return chapter
+				? `${chapterPart}已制作完成并可以试玩，请验收后继续。`
+				: `「${workTitle}」第一章已制作完成并可以试玩，请验收后继续。`
+		case 'chapter_write':
+			return `编剧已完成${chapterPart}剧本，请审阅后继续。`
+		case 'chapter_review':
+			return `审稿已完成${chapterPart}忠实度审校，请确认后继续。`
+		case 'chapter_direct':
+			return `导演已编排好${chapterPart}的舞台分镜与插图清单，请确认后继续。`
+		case 'chapter_paint':
+			return `画师已完成${chapterPart}的美术绘制，请验收后继续。`
+		case 'chapter_inspect':
+			return `美术监修已验收${chapterPart}的美术资产，请确认后继续。`
+		default:
+			return `「${workTitle}」的「${stepLabel}」已完成，请确认后继续。`
 	}
 }
 
@@ -870,7 +892,13 @@ export class CrewWorkflowScheduler {
 			throw error
 		}
 		const title =
-			input.title ?? defaultSessionTitle(input.role, anchorKind, anchorId)
+			input.title ??
+			defaultSessionTitle(
+				input.role,
+				anchorKind,
+				await anchorDisplayLabel(project, input.workId, anchorKind, anchorId),
+			)
+		input.signal?.throwIfAborted()
 
 		const session = findOrCreateAnchoredSession(project, {
 			workId: input.workId,
@@ -893,6 +921,7 @@ export class CrewWorkflowScheduler {
 			await runtime.steer(session.sessionId, {
 				text: promptText,
 				focus: input.focus ?? null,
+				displaySummary: input.message,
 				...(input.images ? { images: input.images } : {}),
 			})
 			return {
@@ -910,6 +939,7 @@ export class CrewWorkflowScheduler {
 			prompt: {
 				text: promptText,
 				focus: input.focus ?? null,
+				displaySummary: input.message,
 				...(input.images ? { images: input.images } : {}),
 			},
 			chapterId:
@@ -934,7 +964,7 @@ export class CrewWorkflowScheduler {
 		const work = project.store.getWork(workId)
 
 		if (!work) {
-			const detail = `未找到作品「${sanitizeCardText(workId)}」，无法启动制作流程。`
+			const detail = '未找到当前作品，无法启动制作流程。'
 			this.emit({ type: 'work_needs_attention', workId, detail })
 			return { status: 'needs_attention', detail }
 		}
@@ -959,7 +989,7 @@ export class CrewWorkflowScheduler {
 					anchorKind: 'import',
 					anchorId: workId,
 					origin: 'pipeline',
-					title: defaultSessionTitle('archivist', 'import', workId),
+					title: defaultSessionTitle('archivist', 'import'),
 				})
 				const inputHash = await this.computeStepHash(project, {
 					stepId: 'outline',
@@ -968,6 +998,7 @@ export class CrewWorkflowScheduler {
 					role: 'archivist',
 					plan,
 				})
+				signal?.throwIfAborted()
 				this.emit({
 					type: 'step_started',
 					workId,
@@ -982,20 +1013,74 @@ export class CrewWorkflowScheduler {
 					workId,
 					volumeId: work.volumeId,
 					session: archivistSession,
-					prompt: this.buildOutlinePrompt(workId, work.volumeId, work.title),
+					prompt: {
+						text: this.buildOutlinePrompt(workId, work.volumeId, work.title),
+						displaySummary: `整理「${work.title}」原文，保存分卷大纲与核心设定`,
+					},
 					inputHash,
 					signal,
 				})
+				signal?.throwIfAborted()
+				// 目录确认卡代表「卷大纲与资料整理」步骤完成：开卡前必须确认
+				// 大纲骨架和分卷摘要均已落盘。轮次正常结束但产物缺失（包括中断续跑命中
+				// input_hash 复用而直接跳过模型）时，在同一会话补派一次定向
+				// 整理——不另传 inputHash，避免再次命中复用而空跑；仍缺则按
+				// 既有 needs_attention 路径汇报。不设补派次数上限：每次恢复
+				// 制作进入本步时都会重新校验并再补派一次。读取产物是异步的：
+				// 每次读取返回后、补派 step_started、写 needs_attention 或开
+				// 确认卡之前都先核对中止信号，保证硬停止后不再写入也不推进。
+				let outlineReused = outlineResult.reused
+				let outlinePersisted = await this.hasPersistedOutline(
+					project,
+					work.volumeId,
+				)
+				signal?.throwIfAborted()
+				if (!outlinePersisted) {
+					this.emit({
+						type: 'step_started',
+						workId,
+						stepId: 'outline',
+						role: 'archivist',
+						sessionId: archivistSession.sessionId,
+						origin: archivistSession.origin,
+					})
+					const retryResult = await this.runRoleTurn({
+						project,
+						runtime,
+						workId,
+						volumeId: work.volumeId,
+						session: archivistSession,
+						prompt: {
+							text: `上一轮整理结束后，设定集中仍没有作品「${work.title}」本卷（${work.volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，调用进展汇报工具（摘要写给创作者，只陈述整理结果，不写指令）后结束。`,
+							displaySummary: `补存「${work.title}」分卷大纲与核心设定`,
+						},
+						signal,
+					})
+					signal?.throwIfAborted()
+					outlineReused = retryResult.reused
+				}
 				this.emitStepResult(
 					workId,
 					'outline',
 					'archivist',
 					archivistSession.sessionId,
 					undefined,
-					outlineResult.reused,
+					outlineReused,
 				)
 				if (signal?.aborted) {
 					return { status: 'paused', detail: '制作流程已中止。' }
+				}
+				outlinePersisted = await this.hasPersistedOutline(
+					project,
+					work.volumeId,
+				)
+				signal?.throwIfAborted()
+				if (!outlinePersisted) {
+					const detail =
+						'资料员整理已结束，但设定集中仍没有本卷分卷大纲；请打开资料员会话核对工具报错后继续制作。'
+					project.store.updateWorkStatus(workId, 'needs_attention')
+					this.emit({ type: 'work_needs_attention', workId, detail })
+					return { status: 'needs_attention', detail }
 				}
 				plan = evaluateWorkflowPlan(project, {
 					workId,
@@ -1028,6 +1113,7 @@ export class CrewWorkflowScheduler {
 							plan,
 						})
 					: collectPendingInitialVisualTasks(project, workId, skipInspection)
+				signal?.throwIfAborted()
 
 				if (initialTasks.length > 0) {
 					const batch = await this.executeAssetBatch({
@@ -1044,7 +1130,7 @@ export class CrewWorkflowScheduler {
 						return { status: 'paused', detail: '首章视觉定调已中止。' }
 					}
 					if (batch.unsupportedAssetIds.length > 0) {
-						const detail = `以下初始视觉资产不受当前出图模型支持：${batch.unsupportedAssetIds.join('、')}。`
+						const detail = `以下初始视觉资产不受当前出图模型支持：${batch.unsupportedAssetIds.map((id) => assetCardLabel(id)).join('、')}。`
 						project.store.updateWorkStatus(workId, 'needs_attention')
 						this.emit({ type: 'work_needs_attention', workId, detail })
 						return { status: 'needs_attention', detail }
@@ -1066,7 +1152,7 @@ export class CrewWorkflowScheduler {
 							anchorKind: 'style',
 							anchorId: workId,
 							origin: 'pipeline',
-							title: defaultSessionTitle('painter', 'style', workId),
+							title: defaultSessionTitle('painter', 'style'),
 						})
 						const painterHash = await this.computeStepHash(project, {
 							stepId: 'first_chapter_visual',
@@ -1075,6 +1161,7 @@ export class CrewWorkflowScheduler {
 							role: 'painter',
 							plan,
 						})
+						signal?.throwIfAborted()
 						this.emit({
 							type: 'step_started',
 							workId,
@@ -1089,10 +1176,14 @@ export class CrewWorkflowScheduler {
 							workId,
 							volumeId: work.volumeId,
 							session: painterSession,
-							prompt: `请完成作品「${work.title}」（${workId}）的首章视觉定调与主视觉绘制（锚点 style:${workId}），先查询风格设定与参考图，再调用 art_paint 生成主视觉与首章基准美术资产。`,
+							prompt: {
+								text: `请完成作品「${work.title}」（${workId}）的首章视觉定调与主视觉绘制（锚点 style:${workId}），先查询风格设定与参考图，再调用 art_paint 生成主视觉与首章基准美术资产。`,
+								displaySummary: `绘制「${work.title}」主视觉与首章视觉定调资产`,
+							},
 							inputHash: painterHash,
 							signal,
 						})
+						signal?.throwIfAborted()
 						this.emitStepResult(
 							workId,
 							'first_chapter_visual',
@@ -1112,7 +1203,7 @@ export class CrewWorkflowScheduler {
 								anchorKind: 'style',
 								anchorId: workId,
 								origin: 'pipeline',
-								title: defaultSessionTitle('art_supervisor', 'style', workId),
+								title: defaultSessionTitle('art_supervisor', 'style'),
 								linkedSessionId: painterSession.sessionId,
 							})
 							const inspectHash = await this.computeStepHash(project, {
@@ -1123,6 +1214,7 @@ export class CrewWorkflowScheduler {
 								plan,
 								extra: { painterInputHash: painterHash },
 							})
+							signal?.throwIfAborted()
 							this.emit({
 								type: 'step_started',
 								workId,
@@ -1137,10 +1229,14 @@ export class CrewWorkflowScheduler {
 								workId,
 								volumeId: work.volumeId,
 								session: supervisorSession,
-								prompt: `请验收作品「${work.title}」（${workId}）的主视觉与首章视觉定调候选资产，调用 assets_read 查看候选版本，并通过 art_inspect 提交验收结论。`,
+								prompt: {
+									text: `请验收作品「${work.title}」（${workId}）的主视觉与首章视觉定调候选资产，调用 assets_read 查看候选版本，并通过 art_inspect 提交验收结论。`,
+									displaySummary: `验收「${work.title}」主视觉与首章视觉定调候选资产`,
+								},
 								inputHash: inspectHash,
 								signal,
 							})
+							signal?.throwIfAborted()
 							this.emitStepResult(
 								workId,
 								'first_chapter_visual',
@@ -1287,6 +1383,7 @@ export class CrewWorkflowScheduler {
 				}
 			}
 
+			signal?.throwIfAborted()
 			const finalStatus = anyNeedsAttention ? 'needs_attention' : 'done'
 			project.store.updateWorkStatus(workId, finalStatus)
 			if (anyNeedsAttention) {
@@ -1308,7 +1405,7 @@ export class CrewWorkflowScheduler {
 			) {
 				return { status: 'paused', detail: '制作流程已中止。' }
 			}
-			const detail = sanitizeUserMessage(
+			const detail = sanitizeUserFacingError(
 				error,
 				'制作流程执行过程中发生异常，请核对作品状态后重试。',
 			)
@@ -1384,6 +1481,7 @@ export class CrewWorkflowScheduler {
 		chapter: ChapterRecord,
 		signal?: AbortSignal,
 	): Promise<WorkRunOutcome | undefined> {
+		signal?.throwIfAborted()
 		let chapterPlan = evaluateWorkflowPlan(project, {
 			workId,
 			volumeId: chapter.volumeId,
@@ -1391,13 +1489,20 @@ export class CrewWorkflowScheduler {
 			chapterSeq: chapter.seq,
 		})
 
+		const writerAnchorLabel = await anchorDisplayLabel(
+			project,
+			workId,
+			'chapter',
+			chapter.chapterId,
+		)
+		signal?.throwIfAborted()
 		const writerSession = findOrCreateAnchoredSession(project, {
 			workId,
 			role: 'writer',
 			anchorKind: 'chapter',
 			anchorId: chapter.chapterId,
 			origin: 'pipeline',
-			title: defaultSessionTitle('writer', 'chapter', chapter.chapterId),
+			title: defaultSessionTitle('writer', 'chapter', writerAnchorLabel),
 		})
 
 		if (isStepEnabled(chapterPlan, 'chapter_write')) {
@@ -1409,6 +1514,7 @@ export class CrewWorkflowScheduler {
 				role: 'writer',
 				plan: chapterPlan,
 			})
+			signal?.throwIfAborted()
 
 			const willReuse =
 				writerSession.origin === 'pipeline' &&
@@ -1426,6 +1532,7 @@ export class CrewWorkflowScheduler {
 					writerSession,
 				)
 
+			signal?.throwIfAborted()
 			this.emit({
 				type: 'step_started',
 				workId,
@@ -1442,13 +1549,17 @@ export class CrewWorkflowScheduler {
 				workId,
 				volumeId: chapter.volumeId,
 				session: writerSession,
-				prompt: userPrompt,
+				prompt: {
+					text: userPrompt,
+					displaySummary: `创作第 ${chapter.seq} 章「${chapter.title}」剧本`,
+				},
 				chapterId: chapter.chapterId,
 				systemAddendum,
 				finishTurn,
 				inputHash,
 				signal,
 			})
+			signal?.throwIfAborted()
 
 			this.emitStepResult(
 				workId,
@@ -1487,13 +1598,20 @@ export class CrewWorkflowScheduler {
 				1,
 				getStepReviewCap(chapterPlan, 'chapter_review'),
 			)
+			const reviewerAnchorLabel = await anchorDisplayLabel(
+				project,
+				workId,
+				'chapter',
+				chapter.chapterId,
+			)
+			signal?.throwIfAborted()
 			const reviewerSession = findOrCreateAnchoredSession(project, {
 				workId,
 				role: 'reviewer',
 				anchorKind: 'chapter',
 				anchorId: chapter.chapterId,
 				origin: 'pipeline',
-				title: defaultSessionTitle('reviewer', 'chapter', chapter.chapterId),
+				title: defaultSessionTitle('reviewer', 'chapter', reviewerAnchorLabel),
 				linkedSessionId: writerSession.sessionId,
 			})
 
@@ -1520,6 +1638,7 @@ export class CrewWorkflowScheduler {
 					role: 'reviewer',
 					plan: chapterPlan,
 				})
+				signal?.throwIfAborted()
 
 				const willReuse =
 					reviewerSession.origin === 'pipeline' &&
@@ -1552,11 +1671,15 @@ export class CrewWorkflowScheduler {
 					workId,
 					volumeId: chapter.volumeId,
 					session: reviewerSession,
-					prompt: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round}/${maxReviewRounds} 轮审校）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对忠实度、连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。`,
+					prompt: {
+						text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round}/${maxReviewRounds} 轮审校）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对忠实度、连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。`,
+						displaySummary: `审校第 ${chapter.seq} 章「${chapter.title}」剧本（第 ${round} 轮）`,
+					},
 					chapterId: chapter.chapterId,
 					inputHash: reviewHash,
 					signal,
 				})
+				signal?.throwIfAborted()
 
 				this.emitStepResult(
 					workId,
@@ -1619,12 +1742,16 @@ export class CrewWorkflowScheduler {
 					workId,
 					volumeId: chapter.volumeId,
 					session: writerSession,
-					prompt: revisionPrompt,
+					prompt: {
+						text: revisionPrompt,
+						displaySummary: `按审校意见修改第 ${chapter.seq} 章「${chapter.title}」剧本`,
+					},
 					chapterId: chapter.chapterId,
 					systemAddendum,
 					finishTurn,
 					signal,
 				})
+				signal?.throwIfAborted()
 			}
 
 			chapterPlan = evaluateWorkflowPlan(project, {
@@ -1656,6 +1783,7 @@ export class CrewWorkflowScheduler {
 		chapter: ChapterRecord,
 		signal?: AbortSignal,
 	): Promise<{ haltOutcome?: WorkRunOutcome; needsAttention: boolean }> {
+		signal?.throwIfAborted()
 		let chapterNeedsAttention = false
 		let chapterPlan = evaluateWorkflowPlan(project, {
 			workId,
@@ -1665,13 +1793,20 @@ export class CrewWorkflowScheduler {
 		})
 
 		if (isStepEnabled(chapterPlan, 'chapter_direct')) {
+			const directorAnchorLabel = await anchorDisplayLabel(
+				project,
+				workId,
+				'chapter',
+				chapter.chapterId,
+			)
+			signal?.throwIfAborted()
 			const directorSession = findOrCreateAnchoredSession(project, {
 				workId,
 				role: 'director',
 				anchorKind: 'chapter',
 				anchorId: chapter.chapterId,
 				origin: 'pipeline',
-				title: defaultSessionTitle('director', 'chapter', chapter.chapterId),
+				title: defaultSessionTitle('director', 'chapter', directorAnchorLabel),
 			})
 			const directHash = await this.computeStepHash(project, {
 				stepId: 'chapter_direct',
@@ -1681,6 +1816,7 @@ export class CrewWorkflowScheduler {
 				role: 'director',
 				plan: chapterPlan,
 			})
+			signal?.throwIfAborted()
 			const willReuse =
 				directorSession.origin === 'pipeline' &&
 				project.store.canReuseSessionStep(directorSession.sessionId, directHash)
@@ -1708,11 +1844,15 @@ export class CrewWorkflowScheduler {
 				workId,
 				volumeId: chapter.volumeId,
 				session: directorSession,
-				prompt: `请完成章节「${chapter.title}」（${chapter.chapterId}）的舞台分镜调度：先调用 script_read_chapter 与 assets_read 了解现有剧本与美术资源，再调用 art_direct 为各场景编排背景、立绘站位、表情切换与 CG 指令并登记待绘制的新资产。`,
+				prompt: {
+					text: `请完成章节「${chapter.title}」（${chapter.chapterId}）的舞台分镜调度：先调用 script_read_chapter 与 assets_read 了解现有剧本与美术资源，再调用 art_direct 为各场景编排背景、立绘站位、表情切换与 CG 指令并登记待绘制的新资产。`,
+					displaySummary: `编排第 ${chapter.seq} 章「${chapter.title}」舞台分镜与图清单`,
+				},
 				chapterId: chapter.chapterId,
 				inputHash: directHash,
 				signal,
 			})
+			signal?.throwIfAborted()
 
 			this.emitStepResult(
 				workId,
@@ -1760,6 +1900,7 @@ export class CrewWorkflowScheduler {
 						plan: chapterPlan,
 					})
 				: collectPendingChapterAssets(project, workId, chapter, !inspectEnabled)
+			signal?.throwIfAborted()
 
 			if (tasks.length > 0) {
 				if (chapter.status !== 'published') {
@@ -1788,7 +1929,7 @@ export class CrewWorkflowScheduler {
 				}
 
 				if (batch.unsupportedAssetIds.length > 0) {
-					const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.join('、')}。`
+					const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.map((id) => assetCardLabel(id)).join('、')}。`
 					project.store.updateChapterStatus(
 						workId,
 						chapter.chapterId,
@@ -1998,7 +2139,10 @@ export class CrewWorkflowScheduler {
 				workId,
 				volumeId,
 				session: input.painterSession,
-				prompt: promptLines.join('\n'),
+				prompt: {
+					text: promptLines.join('\n'),
+					displaySummary: `绘制美术资产「${assetCardLabel(input.task.assetId)}」`,
+				},
 				chapterId: input.task.chapterId,
 				isPainterVariant: isVariant,
 				signal: input.signal,
@@ -2103,7 +2247,7 @@ export class CrewWorkflowScheduler {
 			}
 			return {
 				ok: false,
-				errorMessage: sanitizeUserMessage(
+				errorMessage: sanitizeUserFacingError(
 					error,
 					'原画师出图过程发生异常，准备重试。',
 				),
@@ -2164,6 +2308,7 @@ export class CrewWorkflowScheduler {
 				session: input.supervisorSession,
 				prompt: {
 					text: promptText,
+					displaySummary: `验收美术资产「${assetCardLabel(input.task.assetId)}」候选版本`,
 					...(imageBlock ? { images: [imageBlock] } : {}),
 				},
 				chapterId: input.task.chapterId,
@@ -2232,7 +2377,7 @@ export class CrewWorkflowScheduler {
 			}
 			return {
 				approved: false,
-				feedback: sanitizeUserMessage(
+				feedback: sanitizeUserFacingError(
 					error,
 					'美术验收过程发生异常，请调整后重试。',
 				),
@@ -2336,15 +2481,15 @@ export class CrewWorkflowScheduler {
 			knownCharacterIds,
 			knownAssetIds,
 			replacements,
-			onSteerFix: (fixPrompt) => {
+			onSteerFix: async (fixPrompt, signal) => {
+				// 内部修复提示只进入模型上下文（steer），不落会话条目，
+				// 会话 DTO 不下发这类面向模型的技术指令。
+				signal?.throwIfAborted()
 				const msg: AgentMessage = {
 					role: 'user',
 					content: [{ type: 'text', text: fixPrompt }],
 					timestamp: Date.now(),
 				}
-				void persistAgentMessage(project, writerSession.sessionId, msg, {
-					actor: 'system',
-				})
 				runtime.registry.steer(writerSession.sessionId, msg)
 			},
 		})
@@ -2357,9 +2502,8 @@ export class CrewWorkflowScheduler {
 		volumeId: string,
 		title: string,
 	): string {
-		return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理：使用 source_read / source_search 浏览原文与章节结构，将核心角色、地点、术语、时间线、人物关系与伏笔写入设定集（bible_write），并整理卷大纲信息。`
+		return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后调用进展汇报工具同步一次并结束本轮；汇报摘要写给创作者，只陈述已整理与未完成的内容，不写给其他角色或系统的指令，不提卡片、步骤或工具。`
 	}
-
 	private async runRoleTurn(input: {
 		project: DomainProject
 		runtime: RoleSessionRuntime
@@ -2368,7 +2512,12 @@ export class CrewWorkflowScheduler {
 		session: SessionRecord
 		prompt:
 			| string
-			| { text: string; focus?: MessageFocus | null; images?: ImageContent[] }
+			| {
+					text: string
+					focus?: MessageFocus | null
+					images?: ImageContent[]
+					displaySummary?: string
+			  }
 		chapterId?: string
 		focus?: MessageFocus | null
 		systemAddendum?: string
@@ -2419,10 +2568,20 @@ export class CrewWorkflowScheduler {
 				...baseToolCtx.controlHooks,
 				onPause: async (targetWorkId, reason) => {
 					await baseToolCtx.controlHooks?.onPause?.(targetWorkId, reason)
-					await this.hardStopWork(targetWorkId, reason)
+					signal?.throwIfAborted()
+					// hardStopWork awaits the in-flight scheduler dispatch — which is
+					// this tool's own turn — so awaiting it here deadlocks (the
+					// dispatch cannot settle until this hook returns). The abort
+					// lands synchronously inside hardStopWork/queue.hardStop, so
+					// detach: paused bookkeeping settles once this turn unwinds.
+					void this.hardStopWork(targetWorkId, reason).catch(() => {
+						// The abort itself already landed; a late failure only skips
+						// paused bookkeeping, which startup recovery repairs.
+					})
 				},
 				onResume: async (targetWorkId, reason) => {
 					await baseToolCtx.controlHooks?.onResume?.(targetWorkId, reason)
+					signal?.throwIfAborted()
 					await this.resumeWork(targetWorkId)
 				},
 				onPriorityChange: async (targetWorkId, priority, reason) => {
@@ -2431,6 +2590,7 @@ export class CrewWorkflowScheduler {
 						priority,
 						reason,
 					)
+					signal?.throwIfAborted()
 					this.queue.setPriority(targetWorkId, priority)
 				},
 			}
@@ -2633,6 +2793,22 @@ export class CrewWorkflowScheduler {
 		return computeStepInputHash(baseParts)
 	}
 
+	/** 大纲骨架和分卷摘要均已落盘且非空，才能打开目录确认卡。 */
+	private async hasPersistedOutline(
+		project: DomainProject,
+		volumeId: string,
+	): Promise<boolean> {
+		const [skeleton, digest] = await Promise.all([
+			project.readOptional(projectFiles.skeleton(volumeId)),
+			project.readOptional(projectFiles.digest(volumeId)),
+		])
+		return Boolean(
+			skeleton &&
+				digest?.summary.trim() &&
+				(skeleton.overview.trim() || skeleton.chapters.length > 0),
+		)
+	}
+
 	private checkGate(
 		project: DomainProject,
 		workId: string,
@@ -2660,33 +2836,24 @@ export class CrewWorkflowScheduler {
 	): WorkRunOutcome {
 		const producerSession = findOrCreateProducerSession(project, workId)
 		const stepLabel = buildGateLabel(stepId, chapter)
-		const provenance = describeProvenance('pipeline', {
-			stepLabel,
-			reason: `步骤「${stepLabel}」配置了人工确认门禁，等待创作者确认后继续推进后续流程。`,
-		})
+		const work = project.store.getWork(workId)
 
-		const title = `请确认继续：${stepLabel}`
-		const summary = `${provenance.detail}确认后将放行门禁「${gateDisplayLabel(gateKey, stepLabel)}」并继续后续制作。`
-		const fields: UiCardField[] = [
-			buildProvenanceField(
-				'pipeline',
-				`步骤「${stepLabel}」已完成，待创作者确认放行。`,
-			),
-			{
-				label: '确认门禁',
-				value: gateDisplayLabel(gateKey, stepLabel),
-			},
-			...(chapter
-				? [
-						{
-							label: '对应章节',
-							value: sanitizeCardText(
-								`第 ${chapter.seq} 章「${chapter.title}」（${chapter.chapterId}）`,
-							),
-						},
-					]
-				: []),
-		]
+		const title = `请确认：${stepLabel}`
+		const summary = buildGateSummary({
+			stepId,
+			workTitle: work?.title ?? '当前作品',
+			volumeLabel: volumeDisplayLabel(work?.volumeId ?? ''),
+			stepLabel,
+			...(chapter ? { chapter } : {}),
+		})
+		const fields: UiCardField[] = chapter
+			? [
+					{
+						label: '对应章节',
+						value: sanitizeCardText(`第 ${chapter.seq} 章「${chapter.title}」`),
+					},
+				]
+			: []
 
 		assertHonestProvenance(
 			'pipeline',
@@ -2780,7 +2947,7 @@ export class CrewWorkflowScheduler {
 
 		return {
 			status: 'waiting_confirm',
-			detail: `已在「${stepLabel}」确认门禁暂停，等待创作者确认后继续。`,
+			detail: `已在「${stepLabel}」等待你的确认，确认后继续制作。`,
 		}
 	}
 

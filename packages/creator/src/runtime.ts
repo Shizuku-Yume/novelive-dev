@@ -31,7 +31,6 @@ import {
 	type ConfigCipher,
 	type ConfigStore,
 	createConfigStore,
-	type WriterSettings,
 } from './config'
 import type { CommandInput, CreatorFrame, EventEnvelope } from './contract'
 import { playerUnboundMessage } from './contract/errors'
@@ -288,26 +287,10 @@ export function createCreatorRuntime(
 	}
 	const writerConfigStore: WriterConfigStore = {
 		read: () => config.resolveWriterDefaults(),
-		update: async (patch) => {
-			const before = await config.resolveWriterDefaults()
-			const nextWriter: WriterSettings = {
-				style: patch.style ?? before.style,
-				constraints: patch.constraints ?? before.constraints,
-				replacements: patch.replacements ?? before.replacements,
-				...(patch.sampling !== undefined || before.sampling !== undefined
-					? {
-							sampling: {
-								...before.sampling,
-								...patch.sampling,
-							},
-						}
-					: {}),
-			}
-			const updated = await config.update({
-				production: { writer: nextWriter },
-			})
+		update: async (change, options) => {
+			const updated = await config.updateWriter(change, options)
 			publishConfigChanged()
-			return updated.production?.writer ?? nextWriter
+			return updated
 		},
 	}
 	const replayFetch = process.env.NL_REPLAY

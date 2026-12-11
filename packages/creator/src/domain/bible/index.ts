@@ -20,6 +20,7 @@ export {
 export {
 	applyManualBibleEdit,
 	type BibleEntryByCollection,
+	BibleEntryValidationError,
 	type BibleWriteOptions,
 	type ManualBibleEditInput,
 	type ManualBibleEditResult,

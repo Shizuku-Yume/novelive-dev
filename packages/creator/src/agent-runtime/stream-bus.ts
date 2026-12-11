@@ -32,7 +32,13 @@ export interface SessionDeltaPayload {
 	workId: string
 	role: CrewRole
 	textDelta?: string
-	thinkingDelta?: string
+	/**
+	 * 助手正文片段在此 delta 收尾（消息开始/结束、工具调用开始、中止、出错、
+	 * 回合完成时由产生端置位）。合帧保留该标记，出口据此冲刷按字符类暂存的
+	 * 尾部片段；entrySeq/status 等标量可被并入同帧，不能替代本边界。
+	 */
+	textEnd?: boolean
+	thinkingDurationMs?: number
 	cards?: UiCard[]
 	status?: SessionStatus
 	entrySeq?: number
@@ -102,10 +108,9 @@ function mergeSessionDelta(
 		workId: incoming.workId,
 		role: incoming.role,
 		textDelta: mergeTextDelta(pending.textDelta, incoming.textDelta),
-		thinkingDelta: mergeTextDelta(
-			pending.thinkingDelta,
-			incoming.thinkingDelta,
-		),
+		textEnd: pending.textEnd === true || incoming.textEnd === true || undefined,
+		thinkingDurationMs:
+			incoming.thinkingDurationMs ?? pending.thinkingDurationMs,
 		cards: mergeCards(pending.cards, incoming.cards),
 		status: incoming.status ?? pending.status,
 		entrySeq: incoming.entrySeq ?? pending.entrySeq,
@@ -210,6 +215,29 @@ export class CrewStreamBus {
 			return
 		}
 		const pending = this.pendingSessionDeltas.get(delta.sessionId)
+		if (
+			pending &&
+			(pending.textEnd === true || pending.done === true) &&
+			delta.textDelta !== undefined
+		) {
+			// 边界之后的正文属于新的文本段，不能与已收尾的正文合帧，
+			// 否则订阅端会把边界前暂存的尾部片段错拼到这段文本前。
+			const timer = this.sessionTimers.get(delta.sessionId)
+			if (timer !== undefined) {
+				clearTimeout(timer)
+				this.sessionTimers.delete(delta.sessionId)
+			}
+			this.flushSessionDelta(delta.sessionId)
+			this.pendingSessionDeltas.set(delta.sessionId, { ...delta })
+			this.sessionTimers.set(
+				delta.sessionId,
+				setTimeout(() => {
+					this.sessionTimers.delete(delta.sessionId)
+					this.flushSessionDelta(delta.sessionId)
+				}, this.deltaIntervalMs),
+			)
+			return
+		}
 		if (pending) {
 			this.pendingSessionDeltas.set(
 				delta.sessionId,

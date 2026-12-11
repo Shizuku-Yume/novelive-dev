@@ -18,6 +18,10 @@ import {
 	type UiCardField,
 } from '../../agent-runtime'
 import {
+	chapterDisplayLabel,
+	createDisplayTextResolver,
+} from '../../domain/assets'
+import {
 	CREW_ROLES,
 	type CrewRole,
 	type DomainProject,
@@ -50,7 +54,12 @@ export interface WriterConfigSnapshot {
 export interface WriterConfigStore {
 	read(): Promise<WriterConfigSnapshot> | WriterConfigSnapshot
 	update(
-		patch: Partial<WriterConfigSnapshot>,
+		change: (before: WriterConfigSnapshot) => WriterConfigSnapshot,
+		options?: {
+			signal?: AbortSignal
+			/** Runs synchronously when the new config is published. */
+			onCommit?: (before: WriterConfigSnapshot) => void
+		},
 	): Promise<WriterConfigSnapshot> | WriterConfigSnapshot
 }
 
@@ -193,7 +202,7 @@ function validateSampling(
 			sampling.temperature < 0 ||
 			sampling.temperature > 2
 		) {
-			return '采样温度（temperature）必须在 0 到 2 之间。'
+			return '采样温度必须在 0 到 2 之间。'
 		}
 	}
 	if (sampling.topP !== undefined && sampling.topP !== null) {
@@ -202,7 +211,7 @@ function validateSampling(
 			sampling.topP < 0 ||
 			sampling.topP > 1
 		) {
-			return '核采样阈值（topP）必须在 0 到 1 之间。'
+			return '核采样阈值必须在 0 到 1 之间。'
 		}
 	}
 	if (
@@ -228,6 +237,13 @@ function errorToolResult<T>(message: string, details: T) {
 }
 
 export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
+	const resolveDisplayText = createDisplayTextResolver(ctx.project, ctx.workId)
+	/** 回声模型侧 content 时的兜底：无中文则视为内部文案，用中文兜底替代。 */
+	const cardEcho = (text: string | undefined, fallback: string): string =>
+		text !== undefined && /[㐀-䶿一-鿿豈-﫿]/u.test(text)
+			? resolveDisplayText(sanitizeCardText(text))
+			: fallback
+
 	const rulesList = defineCrewTool<typeof rulesListSchema, RulesListDetails>({
 		name: 'rules_list',
 		label: '查看角色规则',
@@ -309,10 +325,11 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '读取规则失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '无法读取角色规则列表。',
+							: undefined,
+						'无法读取角色规则列表。',
 					),
 				}
 			}
@@ -339,7 +356,9 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 			if (chapterId) {
 				fields.push({
 					label: '限定章节',
-					value: sanitizeCardText(chapterId),
+					value: sanitizeCardText(
+						chapterDisplayLabel(ctx.project, ctx.workId, chapterId),
+					),
 				})
 			}
 			if (rules.length > 0) {
@@ -348,7 +367,10 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					value: sanitizeCardText(
 						rules
 							.slice(0, 3)
-							.map((rule) => `${ruleRoleLabel(rule.role)}：${rule.text}`)
+							.map(
+								(rule) =>
+									`${ruleRoleLabel(rule.role)}：${resolveDisplayText(rule.text)}`,
+							)
 							.join('；'),
 					),
 				})
@@ -376,7 +398,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 			parameters: rulesWriteSchema,
 			executionMode: 'sequential',
 			replay: 'never',
-			async execute(_toolCallId, params: RulesWriteArgs) {
+			async execute(_toolCallId, params: RulesWriteArgs, signal) {
 				const requestedRole: RuleRole = params.targetRole ?? ctx.role
 				if (ctx.role !== 'producer' && requestedRole !== ctx.role) {
 					return errorToolResult(
@@ -402,6 +424,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 							proposalId: '',
 						})
 					}
+					signal?.throwIfAborted()
 					const created = ctx.project.store.addRoleRule({
 						workId: ctx.workId,
 						role: requestedRole,
@@ -410,6 +433,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						enabled: params.enabled ?? true,
 						sourceSessionId: ctx.sessionId,
 					})
+					signal?.throwIfAborted()
 					const { proposal } = recordUndoableProposal(ctx.project, {
 						workId: ctx.workId,
 						sessionId: ctx.sessionId,
@@ -428,7 +452,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						content: [
 							{
 								type: 'text',
-								text: `已新增${ruleRoleLabel(created.role)}规则（编号 ${created.ruleId}）：${created.text}`,
+								text: `已新增${ruleRoleLabel(created.role)}规则：${created.text}`,
 							},
 						],
 						details: {
@@ -460,7 +484,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					.find((rule) => rule.ruleId === params.ruleId)
 				if (!existing) {
 					return errorToolResult(
-						`未找到编号为「${params.ruleId}」的规则记录。`,
+						'未找到指定的规则记录，请先查看当前规则列表确认编号。',
 						{
 							action: params.action,
 							ruleId: params.ruleId,
@@ -504,7 +528,9 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						ctx.role === 'producer' && params.targetRole
 							? params.targetRole
 							: existing.role
+					signal?.throwIfAborted()
 					ctx.project.store.deleteRoleRule(existing.ruleId)
+					signal?.throwIfAborted()
 					const updated = ctx.project.store.addRoleRule({
 						ruleId: existing.ruleId,
 						workId: ctx.workId,
@@ -515,6 +541,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						sourceSessionId: existing.sourceSessionId ?? ctx.sessionId,
 						now: existing.createdAt,
 					})
+					signal?.throwIfAborted()
 					const { proposal } = recordUndoableProposal(ctx.project, {
 						workId: ctx.workId,
 						sessionId: ctx.sessionId,
@@ -533,7 +560,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						content: [
 							{
 								type: 'text',
-								text: `已更新规则「${updated.ruleId}」：${updated.text}`,
+								text: `已更新规则：${updated.text}`,
 							},
 						],
 						details: {
@@ -548,11 +575,13 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				}
 
 				if (params.action === 'toggle') {
+					signal?.throwIfAborted()
 					const toggled = ctx.project.store.toggleRoleRule(
 						existing.ruleId,
 						params.enabled,
 					)
 					const stateText = toggled.enabled ? '已启用' : '已停用'
+					signal?.throwIfAborted()
 					const { proposal } = recordUndoableProposal(ctx.project, {
 						workId: ctx.workId,
 						sessionId: ctx.sessionId,
@@ -572,7 +601,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						content: [
 							{
 								type: 'text',
-								text: `规则「${toggled.ruleId}」${stateText}。`,
+								text: `规则${stateText}。`,
 							},
 						],
 						details: {
@@ -587,6 +616,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				}
 
 				ctx.project.store.deleteRoleRule(existing.ruleId)
+				signal?.throwIfAborted()
 				const { proposal } = recordUndoableProposal(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
@@ -605,7 +635,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					content: [
 						{
 							type: 'text',
-							text: `已删除规则「${existing.ruleId}」：${existing.text}`,
+							text: `已删除规则：${existing.text}`,
 						},
 					],
 					details: {
@@ -623,10 +653,11 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						kind: 'tool_result',
 						status: 'error',
 						title: '规则修改失败',
-						summary: sanitizeCardText(
+						summary: cardEcho(
 							result?.content[0]?.type === 'text'
 								? result.content[0].text
-								: '修改角色规则时发生错误。',
+								: undefined,
+							'修改角色规则时发生错误。',
 						),
 					}
 				}
@@ -650,12 +681,18 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					status: 'success',
 					title: actionTitleMap[details.action],
 					summary: sanitizeCardText(
-						details.summaryText || actionTitleMap[details.action],
+						resolveDisplayText(
+							sanitizeCardText(
+								details.summaryText || actionTitleMap[details.action],
+							),
+						),
 					),
 					fields: [
 						{ label: '适用角色', value: ruleRoleLabel(details.targetRole) },
-						{ label: '规则编号', value: sanitizeCardText(details.ruleId) },
-						{ label: '规则内容', value: sanitizeCardText(details.summaryText) },
+						{
+							label: '规则内容',
+							value: sanitizeCardText(resolveDisplayText(details.summaryText)),
+						},
 					],
 					actions: [
 						{
@@ -708,10 +745,11 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '读取编剧配置失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '无法读取编剧配置。',
+							: undefined,
+						'无法读取编剧配置。',
 					),
 				}
 			}
@@ -784,7 +822,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 		parameters: writerConfigWriteSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: WriterConfigWriteArgs) {
+		async execute(_toolCallId, params: WriterConfigWriteArgs, signal) {
 			if (ctx.role !== 'writer' && ctx.role !== 'producer') {
 				return errorToolResult(
 					`权限不足：仅总编剧与总控制片可修改编剧配置，当前角色为「${roleDisplayName(ctx.role)}」。`,
@@ -821,7 +859,6 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				}
 			}
 
-			const before = await ctx.writerConfigStore.read()
 			const patch: Partial<WriterConfigSnapshot> = {}
 			const changedFields: string[] = []
 			if (params.style !== undefined) {
@@ -833,10 +870,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				changedFields.push('约束说明')
 			}
 			if (params.sampling !== undefined) {
-				patch.sampling = {
-					...before.sampling,
-					...params.sampling,
-				}
+				patch.sampling = params.sampling
 				changedFields.push('采样参数')
 			}
 			if (params.replacements !== undefined) {
@@ -844,21 +878,40 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				changedFields.push('后处理替换规则')
 			}
 
-			const updated = await ctx.writerConfigStore.update(patch)
-			const { proposal } = recordUndoableProposal(ctx.project, {
-				workId: ctx.workId,
-				sessionId: ctx.sessionId,
-				actionKind: 'writer.config.write',
-				targetKind: 'rule',
-				targetId: 'writer_config',
-				targetRevision: 1,
-				title: '更新编剧配置',
-				summary:
-					changedFields.length > 0
-						? `已更新编剧配置：${changedFields.join('、')}。`
-						: '已保存编剧配置。',
-				undoSnapshot: before,
-			})
+			signal?.throwIfAborted()
+			let proposalId: string | undefined
+			const updated = await ctx.writerConfigStore.update(
+				(before) => ({
+					...before,
+					...patch,
+					...(patch.sampling && {
+						sampling: { ...before.sampling, ...patch.sampling },
+					}),
+				}),
+				{
+					signal,
+					onCommit(before) {
+						proposalId = ctx.project.store.runInTransaction(
+							() =>
+								recordUndoableProposal(ctx.project, {
+									workId: ctx.workId,
+									sessionId: ctx.sessionId,
+									actionKind: 'writer.config.write',
+									targetKind: 'rule',
+									targetId: 'writer_config',
+									targetRevision: 1,
+									title: '更新编剧配置',
+									summary:
+										changedFields.length > 0
+											? `已更新编剧配置：${changedFields.join('、')}。`
+											: '已保存编剧配置。',
+									undoSnapshot: before,
+								}).proposal.proposalId,
+						)
+					},
+				},
+			)
+			if (!proposalId) throw new Error('编剧配置未记录撤销提案。')
 
 			return {
 				content: [
@@ -872,7 +925,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				],
 				details: {
 					config: updated,
-					proposalId: proposal.proposalId,
+					proposalId,
 					changedFields,
 				},
 			}
@@ -883,10 +936,11 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '编剧配置更新失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '保存编剧配置时出现校验或写入错误。',
+							: undefined,
+						'保存编剧配置时出现校验或写入错误。',
 					),
 				}
 			}

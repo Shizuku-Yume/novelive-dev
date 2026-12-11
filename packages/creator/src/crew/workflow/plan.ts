@@ -335,7 +335,7 @@ function resolveStep(
 	sourceScope: WorkflowScopeKind | 'preset',
 	planBatchingMode: WorkflowBatchingMode,
 ): ResolvedWorkflowStep {
-	const label = readStringOption(step.options, 'label') ?? step.stepId
+	const label = readStringOption(step.options, 'label') ?? '制作步骤'
 	const stepBatching = step.options?.batchingMode
 	return {
 		...step,

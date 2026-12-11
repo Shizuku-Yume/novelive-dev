@@ -593,8 +593,8 @@ export class ProjectStore {
 
 	private transaction<T>(fn: () => T): T {
 		if (this.inTx) return fn()
-		this.inTx = true
 		this.db.exec('BEGIN IMMEDIATE')
+		this.inTx = true
 		try {
 			const result = fn()
 			this.db.exec('COMMIT')
@@ -609,6 +609,11 @@ export class ProjectStore {
 		} finally {
 			this.inTx = false
 		}
+	}
+
+	/** Run synchronous state changes under one SQLite transaction. */
+	runInTransaction<T>(fn: () => T): T {
+		return this.transaction(fn)
 	}
 
 	// --- Work ---
@@ -1652,6 +1657,7 @@ export class ProjectStore {
 	async undoProposal<T = void>(
 		proposalId: string,
 		options: {
+			signal?: AbortSignal
 			getCurrentRevision?: (
 				proposal: ProposalRecord,
 			) => Promise<number | undefined> | number | undefined
@@ -1694,6 +1700,7 @@ export class ProjectStore {
 					proposal.targetKind,
 					proposal.targetId,
 				)
+		options.signal?.throwIfAborted()
 		if (actualRevision === undefined) {
 			return {
 				ok: false,
@@ -1715,6 +1722,7 @@ export class ProjectStore {
 				actualRevision,
 			}
 		}
+		options.signal?.throwIfAborted()
 
 		const previousStatus = proposal.status
 		const claim = this.db
@@ -1733,6 +1741,7 @@ export class ProjectStore {
 		}
 		let result: T
 		try {
+			options.signal?.throwIfAborted()
 			result = await options.applyRollback(proposal.undoSnapshot, proposal)
 		} catch (error) {
 			this.db

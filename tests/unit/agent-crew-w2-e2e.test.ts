@@ -46,6 +46,7 @@ import {
 	type CrewConfigLike,
 	CrewWorkflowScheduler,
 	evaluateWorkflowPlan,
+	findOrCreateAssetSessions,
 	insertPauseCheckpoint,
 	listClearedGates,
 	patchWorkflowPlanStep,
@@ -54,6 +55,7 @@ import {
 	setWorkflowBatchingMode,
 } from '../../packages/creator/src/crew'
 import {
+	assetLockKey,
 	type CrewRole,
 	DOMAIN_CORE_TABLES,
 	DomainProject,
@@ -79,6 +81,7 @@ import {
 	visionFor,
 } from '../fixtures/cassettes/style-library/provider'
 import { kernelSse, kernelSseTurn, textSse } from '../fixtures/kernel-sse'
+import { collectDtoStrings, type Jsonish, scanDtoForLeaks } from './leak-scan'
 
 // Deterministic 4-byte sceneId generator ONLY when enabled for W2(1) record+strict replay.
 let deterministicSceneBytesEnabled = false
@@ -898,9 +901,282 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(() =>
 				assertHonestProvenance(
 					'pipeline',
-					'按当前工作流步骤表自动推进「章节编写」，由流程调度器自动执行。',
+					'资料员已整理好「测试作品」第 1 卷的分卷与章节大纲，请在画布里核对后继续。',
 				),
 			).not.toThrow()
+		})
+
+		it('fences abort during session creation and asset write locks: no rows, no version/status mutations, no workflow advance', async () => {
+			// (a) Abort landing mid-flight in findOrCreateAssetSessions (during the
+			// awaited display-label lookup) must not create painter/supervisor rows.
+			const sessionBoot = await bootstrapFromText('stop-session-fence', {
+				workId: 'dddddddd-4444-4444-8444-444444444444',
+				preset: 'full_auto',
+			})
+			const sessionIdsBefore = sessionBoot.project.store
+				.listSessions(sessionBoot.workId)
+				.map((s) => s.sessionId)
+
+			const sessionCtrl = new AbortController()
+			const pendingSessions = findOrCreateAssetSessions(
+				sessionBoot.project,
+				sessionBoot.workId,
+				{
+					assetId: 'alice/casual/neutral',
+					kind: 'character',
+					characterId: 'alice',
+				},
+				sessionCtrl.signal,
+			)
+			sessionCtrl.abort(new Error('创作者点击硬停止'))
+			await expect(pendingSessions).rejects.toThrow()
+			expect(
+				sessionBoot.project.store
+					.listSessions(sessionBoot.workId)
+					.map((s) => s.sessionId),
+			).toEqual(sessionIdsBefore)
+			expect(
+				sessionBoot.project.store.findSessionByAnchor(
+					sessionBoot.workId,
+					'painter',
+					'character',
+					'alice',
+				),
+			).toBeFalsy()
+
+			// An already-aborted signal writes nothing either.
+			await expect(
+				findOrCreateAssetSessions(
+					sessionBoot.project,
+					sessionBoot.workId,
+					{
+						assetId: 'bob/base/standing',
+						kind: 'character',
+						characterId: 'bob',
+					},
+					sessionCtrl.signal,
+				),
+			).rejects.toThrow()
+			expect(
+				sessionBoot.project.store
+					.listSessions(sessionBoot.workId)
+					.map((s) => s.sessionId),
+			).toEqual(sessionIdsBefore)
+
+			// (b) Direct-chat session creation honours the same fence and must not
+			// reach the model stream.
+			const chatScheduler = new CrewWorkflowScheduler({
+				project: sessionBoot.project,
+				resolveProject: (id) => {
+					if (id !== sessionBoot.workId) {
+						throw new Error(`Unknown workId: ${id}`)
+					}
+					return sessionBoot.project
+				},
+				resolveModel: () => makeModel(),
+				streamFn: () => {
+					throw new Error('stream must not start after abort')
+				},
+			})
+			await expect(
+				chatScheduler.chatWithRole({
+					workId: sessionBoot.workId,
+					role: 'writer',
+					message: '请写一段内容',
+					anchorKind: 'chapter',
+					anchorId: 'ch0001',
+					signal: sessionCtrl.signal,
+				}),
+			).rejects.toThrow()
+			expect(
+				sessionBoot.project.store.findSessionByAnchor(
+					sessionBoot.workId,
+					'writer',
+					'chapter',
+					'ch0001',
+				),
+			).toBeFalsy()
+
+			// (c) Inspection-rejection handling: abort while the asset write lock is
+			// held elsewhere leaves version/asset rows untouched (no reject, no
+			// metadata upsert, no proposal).
+			const rejectBoot = await bootstrapFromText('stop-reject-fence', {
+				workId: 'eeeeeeee-5555-4555-8555-555555555555',
+				preset: 'full_auto',
+			})
+			const rejectAssetId = 'alice/casual/neutral'
+			rejectBoot.project.store.upsertAsset({
+				workId: rejectBoot.workId,
+				assetId: rejectAssetId,
+				kind: 'character',
+				scopeLevel: 'work',
+				scopeId: rejectBoot.workId,
+				filePath: `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/${rejectAssetId}.webp`,
+				status: 'pending',
+			})
+			rejectBoot.project.store.insertAssetVersion({
+				versionId: 'ver-reject-1',
+				workId: rejectBoot.workId,
+				assetId: rejectAssetId,
+				origin: 'painter',
+				filePath: `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/candidates/reject-v1.webp`,
+				status: 'candidate',
+				promptSummary: '候选图',
+			})
+
+			const rejectPool = new ConcurrentAssetPool(1)
+			const rejectCtrl = new AbortController()
+			const rejectLockSpy = vi.spyOn(rejectBoot.project.locks, 'withLock')
+			const releaseRejectLock = Promise.withResolvers<void>()
+			const releaseInspectGate = Promise.withResolvers<void>()
+			const inspectEntered = Promise.withResolvers<void>()
+			void rejectBoot.project.locks.withLock(
+				assetLockKey(rejectBoot.workId, rejectAssetId),
+				() => releaseRejectLock.promise,
+			)
+
+			const rejectBatch = rejectPool.runBatch(
+				[
+					{
+						assetId: rejectAssetId,
+						kind: 'character',
+						chapterId: 'ch0001',
+						promptSummary: '爱丽丝常服立绘',
+					},
+				],
+				{
+					project: rejectBoot.project,
+					workId: rejectBoot.workId,
+					volumeId: rejectBoot.volumeId,
+					signal: rejectCtrl.signal,
+					paintAsset: async ({ task }) => {
+						const bytes = await getValidPortraitPng()
+						const relPath = `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/candidates/${task.assetId}-paint.png`
+						await rejectBoot.project.writeFile(relPath, bytes)
+						return {
+							ok: true,
+							versionId: 'ver-reject-1',
+							filePath: relPath,
+							promptSummary: '候选图',
+						}
+					},
+					inspectAsset: async () => {
+						inspectEntered.resolve()
+						await releaseInspectGate.promise
+						return { approved: false, feedback: '构图需要重绘' }
+					},
+				},
+			)
+
+			await inspectEntered.promise
+			releaseInspectGate.resolve()
+			// Wait for the pool to actually queue on the asset write lock (the
+			// second withLock call for this key — the first is our hold), then
+			// abort so its in-lock check fires once the lock is released.
+			await vi.waitFor(() => {
+				expect(
+					rejectLockSpy.mock.calls.filter(
+						([key]) => key === assetLockKey(rejectBoot.workId, rejectAssetId),
+					),
+				).toHaveLength(2)
+			})
+			rejectCtrl.abort(new Error('创作者点击硬停止'))
+			releaseRejectLock.resolve()
+
+			const rejectResult = await rejectBatch
+			expect(rejectResult.abortedAssetIds).toEqual([rejectAssetId])
+			expect(
+				rejectBoot.project.store.getAssetVersion('ver-reject-1')?.status,
+			).toBe('candidate')
+			const rejectAsset = rejectBoot.project.store.getAsset(
+				rejectBoot.workId,
+				rejectAssetId,
+			)
+			expect(rejectAsset?.status).toBe('pending')
+			expect(rejectAsset?.metadata?.inspectionSummary).toBeUndefined()
+			expect(rejectBoot.project.store.listProposals(rejectBoot.workId)).toEqual(
+				[],
+			)
+
+			// (d) Adopt path: abort while the adopt write lock is held elsewhere —
+			// no upsertAsset/insertAssetVersion/adoptAssetVersion and no 'drawn'.
+			const adoptBoot = await bootstrapFromText('stop-adopt-fence', {
+				workId: 'ffffffff-6666-4666-8666-666666666666',
+				preset: 'full_auto',
+			})
+			const adoptAssetId = 'alice/casual/neutral'
+			const adoptPool = new ConcurrentAssetPool(1)
+			const adoptCtrl = new AbortController()
+			const adoptLockSpy = vi.spyOn(adoptBoot.project.locks, 'withLock')
+			const releaseAdoptLock = Promise.withResolvers<void>()
+			const releasePaintGate = Promise.withResolvers<void>()
+			const paintEntered = Promise.withResolvers<void>()
+			void adoptBoot.project.locks.withLock(
+				assetLockKey(adoptBoot.workId, adoptAssetId),
+				() => releaseAdoptLock.promise,
+			)
+
+			const adoptBatch = adoptPool.runBatch(
+				[
+					{
+						assetId: adoptAssetId,
+						kind: 'character',
+						chapterId: 'ch0001',
+						promptSummary: '爱丽丝常服立绘',
+					},
+				],
+				{
+					project: adoptBoot.project,
+					workId: adoptBoot.workId,
+					volumeId: adoptBoot.volumeId,
+					signal: adoptCtrl.signal,
+					paintAsset: async ({ task }) => {
+						paintEntered.resolve()
+						await releasePaintGate.promise
+						const bytes = await getValidPortraitPng()
+						const relPath = `volumes/${adoptBoot.volumeId}/works/${adoptBoot.workId}/assets/candidates/${task.assetId}-paint.png`
+						await adoptBoot.project.writeFile(relPath, bytes)
+						return {
+							ok: true,
+							versionId: 'ver-adopt-1',
+							filePath: relPath,
+							promptSummary: '候选图',
+						}
+					},
+				},
+			)
+
+			await paintEntered.promise
+			releasePaintGate.resolve()
+			// Same deterministic wait: pool must be queued on the adopt write lock
+			// before the abort is flagged.
+			await vi.waitFor(() => {
+				expect(
+					adoptLockSpy.mock.calls.filter(
+						([key]) => key === assetLockKey(adoptBoot.workId, adoptAssetId),
+					),
+				).toHaveLength(2)
+			})
+			adoptCtrl.abort(new Error('创作者点击硬停止'))
+			releaseAdoptLock.resolve()
+
+			const adoptResult = await adoptBatch
+			expect(adoptResult.abortedAssetIds).toEqual([adoptAssetId])
+			expect(adoptResult.approvedAssetIds).toEqual([])
+			expect(
+				adoptBoot.project.store.getAsset(adoptBoot.workId, adoptAssetId)
+					?.status,
+			).not.toBe('drawn')
+			expect(
+				adoptBoot.project.store.listAssetVersions(
+					adoptBoot.workId,
+					adoptAssetId,
+				),
+			).toEqual([])
+			expect(
+				adoptBoot.project.store.getChapter(adoptBoot.workId, 'ch0001')
+					?.published,
+			).toBe(false)
 		})
 	})
 
@@ -984,6 +1260,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 									collection: 'outline',
 									entry: {
 										overview: '提灯少女爱丽丝在雨夜与同伴开启旅程。',
+										summary: '爱丽丝在雨夜遇见同伴，两人结伴启程。',
 										chapters: [
 											{
 												chapterId: 'ch0001',
@@ -1561,6 +1838,61 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			).toString('utf8')
 			expect(firstSceneText).toContain('@bg')
 			expect(firstSceneText).toContain('@show')
+
+			// Phase C: 严格回放落库后，经由会话 DTO 与事件通道读取全部会话，
+			// 用与 agent-crew-no-leak.test.ts 相同的全量扫描校验零外泄
+			// （工具名、chNNNN、UUID、资产键仅限机器句柄字段）。
+			const dtoEvents: EventEnvelope[] = []
+			const dtoRuntime = createCrewAppRuntime({
+				cacheDir: join(strictBoot.projectRoot, '.dto-scan-cache'),
+				resolveProjectDir: async (id) =>
+					id === strictBoot.workId ? strictBoot.projectRoot : null,
+				publishEvent: (envelope) => dtoEvents.push(envelope),
+			})
+			const dtoHandlers: CrewCommandHandlers = dtoRuntime.getHandlers()
+			const dtoCall = async <K extends keyof CrewCommandHandlers>(
+				name: K,
+				input: Parameters<CrewCommandHandlers[K]>[0],
+			): Promise<Awaited<ReturnType<CrewCommandHandlers[K]>>> =>
+				(await dtoHandlers[name](
+					input as never,
+					new AbortController().signal,
+				)) as never
+
+			const sessionList = await dtoCall('session.list', {
+				workId: strictBoot.workId,
+			})
+			const sessionGets = []
+			for (const summary of sessionList.sessions) {
+				await dtoCall('session.subscribe', {
+					workId: strictBoot.workId,
+					sessionId: summary.sessionId,
+				})
+				sessionGets.push(
+					await dtoCall('session.get', {
+						workId: strictBoot.workId,
+						sessionId: summary.sessionId,
+					}),
+				)
+			}
+			const overview = await dtoCall('crew.overview', {
+				workId: strictBoot.workId,
+			})
+
+			const scanned = [
+				overview,
+				sessionList,
+				...sessionGets,
+				...dtoEvents,
+			].flatMap((dto) => collectDtoStrings(dto as unknown as Jsonish))
+			expect(scanned.length).toBeGreaterThan(0)
+			const leaks = [
+				overview,
+				sessionList,
+				...sessionGets,
+				...dtoEvents,
+			].flatMap((dto) => scanDtoForLeaks(dto as unknown as Jsonish))
+			expect(leaks).toEqual([])
 		})
 
 		it('creates a pending workflow.gate_approve proposal on ch1_playtest pause and resumes production via session.proposal.resolve', async () => {
@@ -1568,6 +1900,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: FIXED_WORK_ID,
 				title: '测试门禁提案放行',
 				preset: 'default',
+			})
+			// 目录确认卡开卡前调度器会核对大纲骨架是否落盘：本用例聚焦门禁
+			// 提案放行，预置已交付的分卷大纲。
+			await boot.project.write(projectFiles.skeleton(boot.volumeId), {
+				formatVersion,
+				volumeId: boot.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
+			await boot.project.write(projectFiles.digest(boot.volumeId), {
+				formatVersion,
+				volumeId: boot.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
 			})
 			const projectDir = boot.project.root
 			boot.project.close()
@@ -2159,6 +2507,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: '44444444-1111-4111-8111-111111111111',
 				preset: 'default',
 			})
+			// 目录确认卡开卡前调度器会核对大纲骨架是否落盘：本用例聚焦步骤表
+			// 调度顺序，预置已交付的分卷大纲。
+			await bootA.project.write(projectFiles.skeleton(bootA.volumeId), {
+				formatVersion,
+				volumeId: bootA.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
+			await bootA.project.write(projectFiles.digest(bootA.volumeId), {
+				formatVersion,
+				volumeId: bootA.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			const eventsA: SchedulerEvent[] = []
 			const stepLogA: string[] = []
 
@@ -2318,6 +2682,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: '44444444-2222-4222-8222-222222222222',
 				preset: 'full_auto',
 			})
+			// 目录步骤同样要求大纲骨架落盘：本用例聚焦批量调度顺序，预置已
+			// 交付的分卷大纲。
+			await bootBatch.project.write(projectFiles.skeleton(bootBatch.volumeId), {
+				formatVersion,
+				volumeId: bootBatch.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
+			await bootBatch.project.write(projectFiles.digest(bootBatch.volumeId), {
+				formatVersion,
+				volumeId: bootBatch.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			setWorkflowBatchingMode(bootBatch.project, {
 				workId: bootBatch.workId,
 				batchingMode: 'write_volume_then_paint',
@@ -2371,6 +2751,21 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: '44444444-3333-4333-8333-333333333333',
 				preset: 'full_auto',
 			})
+			// 同上：预置已交付的分卷大纲，专注全自动门禁行为。
+			await bootAuto.project.write(projectFiles.skeleton(bootAuto.volumeId), {
+				formatVersion,
+				volumeId: bootAuto.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
+			await bootAuto.project.write(projectFiles.digest(bootAuto.volumeId), {
+				formatVersion,
+				volumeId: bootAuto.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			const autoEvents: SchedulerEvent[] = []
 			const schedulerAuto = new CrewWorkflowScheduler({
 				project: bootAuto.project,
@@ -2405,6 +2800,132 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(
 				bootAuto.project.store.getChapter(bootAuto.workId, 'ch0002')?.published,
 			).toBe(true)
+		})
+
+		it('does not open the outline gate for a persisted skeleton without its digest', async () => {
+			const boot = await bootstrapFromText('w2-outline-missing', {
+				workId: '44444444-4444-4444-8444-444444444444',
+			})
+			await boot.project.write(projectFiles.skeleton(boot.volumeId), {
+				formatVersion,
+				volumeId: boot.volumeId,
+				overview: '第一卷大纲已保存，但摘要缺失。',
+				chapters: [],
+			})
+			const events: SchedulerEvent[] = []
+			let modelCalls = 0
+			const scheduler = new CrewWorkflowScheduler({
+				project: boot.project,
+				resolveModel: () => makeModel(),
+				// 虽然骨架已经落盘，摘要缺失时仍不得把目录确认卡作为交付。
+				streamFn: (model) => {
+					modelCalls += 1
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						'大纲整理完成。',
+					)
+				},
+				onEvent: (event) => events.push(event),
+			})
+
+			scheduler.enqueueWork(boot.workId, { title: boot.title })
+			await scheduler.waitForIdle(boot.workId)
+
+			// 首轮和补派都缺少分卷摘要，转为 needs_attention，不打开目录确认卡。
+			expect(modelCalls).toBe(2)
+			expect(boot.project.store.getWork(boot.workId)?.status).toBe(
+				'needs_attention',
+			)
+			expect(
+				events.filter(
+					(e) => e.type === 'step_started' && e.stepId === 'outline',
+				),
+			).toHaveLength(2)
+			expect(
+				events.some((e) => e.type === 'gate_paused' && e.gateKey === 'outline'),
+			).toBe(false)
+			expect(events.some((e) => e.type === 'work_needs_attention')).toBe(true)
+
+			// 恢复制作会重新校验并再补派一次，不设补派次数上限。
+			await scheduler.resumeWork(boot.workId)
+			await scheduler.waitForIdle(boot.workId)
+			expect(modelCalls).toBe(3)
+			expect(boot.project.store.getWork(boot.workId)?.status).toBe(
+				'needs_attention',
+			)
+		})
+
+		it('stops during the outline skeleton read without retry dispatch, needs_attention, or the gate card', async () => {
+			const boot = await bootstrapFromText('w2-outline-stop-read', {
+				workId: '66666666-7777-4777-8777-777777777777',
+			})
+			const events: SchedulerEvent[] = []
+			let modelCalls = 0
+			const scheduler = new CrewWorkflowScheduler({
+				project: boot.project,
+				resolveModel: () => makeModel(),
+				// 只回文本、从不写大纲的资料员：骨架读取必然返回缺失。
+				streamFn: (model) => {
+					modelCalls += 1
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						'大纲整理完成。',
+					)
+				},
+				onEvent: (event) => events.push(event),
+			})
+			const skeletonPath = projectFiles.skeleton(boot.volumeId).path
+			const originalReadOptional = boot.project.readOptional.bind(boot.project)
+			const skeletonReadStarted = Promise.withResolvers<void>()
+			const releaseSkeletonRead = Promise.withResolvers<void>()
+			let skeletonReadGated = true
+			vi.spyOn(boot.project, 'readOptional').mockImplementation(
+				async (file) => {
+					if (
+						skeletonReadGated &&
+						modelCalls > 0 &&
+						file.path === skeletonPath
+					) {
+						skeletonReadGated = false
+						skeletonReadStarted.resolve()
+						await releaseSkeletonRead.promise
+					}
+					return originalReadOptional(file)
+				},
+			)
+
+			scheduler.enqueueWork(boot.workId, { title: boot.title })
+			await skeletonReadStarted.promise
+			// hardStop 会同步置上中止位并等待本轮结束；骨架读取闸门必须与它
+			// 并发放行，否则两边互相等待形成死锁。
+			const stopPromise = scheduler.hardStopWork(
+				boot.workId,
+				'测试在大纲骨架读取期间停止',
+			)
+			releaseSkeletonRead.resolve()
+			await stopPromise
+			await scheduler.waitForIdle(boot.workId)
+
+			// 骨架读取返回后先核对中止信号：停止后不再补派资料员（只有一次
+			// 模型调用与一次 step_started），不写 needs_attention，也不开
+			// 目录确认卡，整个流程停在本步不再推进。
+			expect(modelCalls).toBe(1)
+			expect(
+				events.filter(
+					(e) => e.type === 'step_started' && e.stepId === 'outline',
+				),
+			).toHaveLength(1)
+			expect(
+				events.some(
+					(e) => e.type === 'step_completed' && e.stepId === 'outline',
+				),
+			).toBe(false)
+			expect(events.some((e) => e.type === 'work_needs_attention')).toBe(false)
+			expect(
+				events.some((e) => e.type === 'gate_paused' && e.gateKey === 'outline'),
+			).toBe(false)
+			expect(events.some((e) => e.type === 'work_completed')).toBe(false)
+			expect(boot.project.store.getWork(boot.workId)?.status).toBe('paused')
 		})
 	})
 
@@ -2694,7 +3215,8 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					return (
 						card?.status === 'warning' &&
 						card.title.includes('占位图') &&
-						card.summary.includes('cg-opening')
+						card.summary.includes('资产「插画」') &&
+						!card.summary.includes('cg-opening')
 					)
 				}),
 			).toBe(true)
@@ -2892,6 +3414,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			const reuseBoot = await bootstrapFromText('w2-step-reuse', {
 				workId: '66666666-2222-4222-8222-222222222222',
 				preset: 'default',
+			})
+			// 目录确认卡开卡前调度器会核对大纲骨架是否落盘：本用例聚焦
+			// input_hash 复用边界，预置已交付的分卷大纲。
+			await reuseBoot.project.write(projectFiles.skeleton(reuseBoot.volumeId), {
+				formatVersion,
+				volumeId: reuseBoot.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
+			await reuseBoot.project.write(projectFiles.digest(reuseBoot.volumeId), {
+				formatVersion,
+				volumeId: reuseBoot.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
 			})
 			const reuseScheduler = new CrewWorkflowScheduler({
 				project: reuseBoot.project,

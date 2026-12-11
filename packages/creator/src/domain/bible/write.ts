@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { compile } from '@earendil-works/pi-schema'
 import {
 	type Character,
@@ -42,6 +43,9 @@ export interface BibleWriteOptions {
 	sessionId?: string
 	focus?: MessageFocus
 	emitSync?: boolean
+	signal?: AbortSignal
+	skipUnchanged?: boolean
+	fileWriter?: Pick<DomainProject, 'write'>
 }
 
 export type BibleEntryByCollection = {
@@ -67,6 +71,7 @@ export type ManualBibleEditInput<
 export interface ManualBibleEditResult<
 	C extends BibleCollectionName = BibleCollectionName,
 > {
+	changed: boolean
 	scope: ProjectScope
 	entry: BibleEntryByCollection[C]
 	previousEntry: BibleEntryByCollection[C] | undefined
@@ -77,7 +82,22 @@ export interface ManualBibleEditResult<
 
 interface CompiledEntryValidator {
 	check(value: unknown): boolean
-	errors(value: unknown): Iterable<{ path: string; message: string }>
+	errors(value: unknown): Iterable<BibleEntryIssue>
+}
+
+interface BibleEntryIssue {
+	path: string
+	keyword: string
+	message: string
+}
+
+export class BibleEntryValidationError extends DomainProjectError {
+	constructor(
+		readonly issues: readonly BibleEntryIssue[],
+		entryId: string,
+	) {
+		super('invalid_document', '设定条目校验未通过。', entryId)
+	}
 }
 
 const entryValidators: Record<BibleCollectionName, CompiledEntryValidator> = {
@@ -96,15 +116,7 @@ function validateEntry<C extends BibleCollectionName>(
 ): BibleEntryByCollection[C] {
 	const validator = entryValidators[collection]
 	if (!validator.check(entry)) {
-		const issues = [...validator.errors(entry)]
-			.slice(0, 3)
-			.map((err) => `${err.path || '<root>'}: ${err.message}`)
-			.join('; ')
-		throw new DomainProjectError(
-			'invalid_document',
-			`Invalid ${collection} bible entry: ${issues}`,
-			entry.id,
-		)
+		throw new BibleEntryValidationError([...validator.errors(entry)], entry.id)
 	}
 	return entry
 }
@@ -135,24 +147,28 @@ async function persistScopedOverride<T extends { id: string }>(
 		scope: ProjectScope,
 	) => ProjectDocument<{ formatVersion: typeof formatVersion; entries: T[] }>,
 	entry: T,
-): Promise<T | undefined> {
+	options: BibleWriteOptions,
+): Promise<{ previousEntry?: T; changed: boolean }> {
 	const levels = await Promise.all(
 		scopeLevels(writeScope).map(
 			async (levelScope) =>
 				(await project.readOptional(docForScope(levelScope)))?.entries ?? [],
 		),
 	)
+	const existingLocal = levels.at(-1) ?? []
+	const localEntry = existingLocal.find((item) => item.id === entry.id)
+	if (options.skipUnchanged && isDeepStrictEqual(localEntry, entry)) {
+		return { previousEntry: localEntry, changed: false }
+	}
 	const previousEntry = overlayEntries(...levels).find(
 		(item) => item.id === entry.id,
 	)
-	const doc = docForScope(writeScope)
-	const existingLocal = await project.readOptional(doc)
-	const nextEntries = upsertEntry(existingLocal?.entries ?? [], entry)
-	await project.write(doc, {
-		formatVersion,
-		entries: nextEntries,
-	})
-	return previousEntry
+	await (options.fileWriter ?? project).write(
+		docForScope(writeScope),
+		{ formatVersion, entries: upsertEntry(existingLocal, entry) },
+		options.signal,
+	)
+	return { previousEntry, changed: true }
 }
 
 function upsertEntry<T extends { id: string }>(
@@ -173,141 +189,179 @@ export async function applyManualBibleEdit<C extends BibleCollectionName>(
 	const writeScope = defaultWriteScope(input.target, input.targetScope)
 	const entryLockKey = `bible:${input.target.workId}:${input.collection}:${input.entry.id}`
 
-	return project.locks.withLock(entryLockKey, async () => {
-		const isSharedCollectionFile =
-			input.collection !== 'character' && input.collection !== 'location'
-		const runEdit = async (): Promise<ManualBibleEditResult<C>> => {
-			const validatedEntry = validateEntry(input.collection, input.entry)
-			let previousEntry: BibleEntryByCollection[C] | undefined
-			const narrowed = input as ManualBibleEditInput
-			switch (narrowed.collection) {
-				case 'character':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.character(scope, narrowed.entry.id),
-						validatedEntry as Character,
-					)) as BibleEntryByCollection[C] | undefined
-					break
-				case 'location':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.location(scope, narrowed.entry.id),
-						validatedEntry as Location,
-					)) as BibleEntryByCollection[C] | undefined
-					break
-				case 'relation':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.relations(scope),
-						validatedEntry as Relation,
-					)) as BibleEntryByCollection[C] | undefined
-					break
-				case 'timeline':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.timeline(scope),
-						validatedEntry as TimelineEntry,
-					)) as BibleEntryByCollection[C] | undefined
-					break
-				case 'foreshadowing':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.foreshadowing(scope),
-						validatedEntry as ForeshadowingEntry,
-					)) as BibleEntryByCollection[C] | undefined
-					break
-				case 'style':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.style(scope),
-						validatedEntry as Style,
-					)) as BibleEntryByCollection[C] | undefined
-					break
-				case 'glossary':
-					previousEntry = (await persistScopedOverride(
-						project,
-						writeScope,
-						(scope) => projectFiles.glossary(scope),
-						validatedEntry as GlossaryEntry,
-					)) as BibleEntryByCollection[C] | undefined
-					break
+	return project.withFileRollback(input.signal, async (files) => {
+		input = { ...input, fileWriter: files }
+		return project.locks.withLock(entryLockKey, async () => {
+			const isSharedCollectionFile =
+				input.collection !== 'character' && input.collection !== 'location'
+			const runEdit = async (): Promise<ManualBibleEditResult<C>> => {
+				const validatedEntry = validateEntry(input.collection, input.entry)
+				let persisted: {
+					previousEntry?: BibleEntryByCollection[C]
+					changed: boolean
+				}
+				const narrowed = input as ManualBibleEditInput
+				switch (narrowed.collection) {
+					case 'character':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.character(scope, narrowed.entry.id),
+							validatedEntry as Character,
+							input,
+						)) as typeof persisted
+						break
+					case 'location':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.location(scope, narrowed.entry.id),
+							validatedEntry as Location,
+							input,
+						)) as typeof persisted
+						break
+					case 'relation':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.relations(scope),
+							validatedEntry as Relation,
+							input,
+						)) as typeof persisted
+						break
+					case 'timeline':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.timeline(scope),
+							validatedEntry as TimelineEntry,
+							input,
+						)) as typeof persisted
+						break
+					case 'foreshadowing':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.foreshadowing(scope),
+							validatedEntry as ForeshadowingEntry,
+							input,
+						)) as typeof persisted
+						break
+					case 'style':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.style(scope),
+							validatedEntry as Style,
+							input,
+						)) as typeof persisted
+						break
+					case 'glossary':
+						persisted = (await persistScopedOverride(
+							project,
+							writeScope,
+							(scope) => projectFiles.glossary(scope),
+							validatedEntry as GlossaryEntry,
+							input,
+						)) as typeof persisted
+						break
+				}
+				input.signal?.throwIfAborted()
+				const { changed, previousEntry } = persisted
+				if (!changed) {
+					const work = project.store.getWork(input.target.workId)
+					if (!work) {
+						throw new DomainProjectError(
+							'not_found',
+							`Work not found: ${input.target.workId}`,
+							input.target.workId,
+						)
+					}
+					return {
+						changed,
+						scope: writeScope,
+						entry: validatedEntry,
+						previousEntry,
+						workRevision: work.revision,
+						staleAssetIds: [],
+						syncEntryIds: [],
+					}
+				}
+				let staleAssetIds: string[] = []
+				if (input.collection === 'character') {
+					const beforeSnapshot: VisualBibleSnapshot = {
+						character: previousEntry ? [previousEntry as Character] : [],
+						location: [],
+					}
+					const afterSnapshot: VisualBibleSnapshot = {
+						character: [validatedEntry as Character],
+						location: [],
+					}
+					staleAssetIds = await propagateVisualStaleness(project, {
+						workId: input.target.workId,
+						volumeId: input.target.volumeId,
+						before: beforeSnapshot,
+						after: afterSnapshot,
+						signal: input.signal,
+					})
+				} else if (input.collection === 'location') {
+					const beforeSnapshot: VisualBibleSnapshot = {
+						character: [],
+						location: previousEntry ? [previousEntry as Location] : [],
+					}
+					const afterSnapshot: VisualBibleSnapshot = {
+						character: [],
+						location: [validatedEntry as Location],
+					}
+					staleAssetIds = await propagateVisualStaleness(project, {
+						workId: input.target.workId,
+						volumeId: input.target.volumeId,
+						before: beforeSnapshot,
+						after: afterSnapshot,
+						signal: input.signal,
+					})
+				}
+
+				input.signal?.throwIfAborted()
+				const workRevision = project.store.bumpWorkRevision(input.target.workId)
+
+				const syncEntries =
+					input.emitSync === false
+						? []
+						: project.store.emitSyncEntry({
+								workId: input.target.workId,
+								sessionId: input.sessionId,
+								targetRole: 'archivist',
+								actor: input.actor ?? 'user',
+								summary: {
+									kind: 'bible_edit',
+									collection: input.collection,
+									entryId: validatedEntry.id,
+									scope: writeScope.level,
+									workRevision,
+									staleAssetIds,
+								},
+								focus: input.focus,
+								alsoNotifyProducer: true,
+							})
+
+				return {
+					changed,
+					scope: writeScope,
+					entry: validatedEntry,
+					previousEntry,
+					workRevision,
+					staleAssetIds,
+					syncEntryIds: syncEntries.map((entry) => entry.entryId),
+				}
 			}
-			let staleAssetIds: string[] = []
-			if (input.collection === 'character') {
-				const beforeSnapshot: VisualBibleSnapshot = {
-					character: previousEntry ? [previousEntry as Character] : [],
-					location: [],
-				}
-				const afterSnapshot: VisualBibleSnapshot = {
-					character: [validatedEntry as Character],
-					location: [],
-				}
-				staleAssetIds = await propagateVisualStaleness(project, {
-					workId: input.target.workId,
-					volumeId: input.target.volumeId,
-					before: beforeSnapshot,
-					after: afterSnapshot,
-				})
-			} else if (input.collection === 'location') {
-				const beforeSnapshot: VisualBibleSnapshot = {
-					character: [],
-					location: previousEntry ? [previousEntry as Location] : [],
-				}
-				const afterSnapshot: VisualBibleSnapshot = {
-					character: [],
-					location: [validatedEntry as Location],
-				}
-				staleAssetIds = await propagateVisualStaleness(project, {
-					workId: input.target.workId,
-					volumeId: input.target.volumeId,
-					before: beforeSnapshot,
-					after: afterSnapshot,
-				})
+
+			if (isSharedCollectionFile) {
+				const fileLockKey = `bible-file:${input.target.workId}:${scopeKey(writeScope)}:${input.collection}`
+				return project.locks.withLock(fileLockKey, runEdit)
 			}
-
-			const workRevision = project.store.bumpWorkRevision(input.target.workId)
-
-			const syncEntries =
-				input.emitSync === false
-					? []
-					: project.store.emitSyncEntry({
-							workId: input.target.workId,
-							sessionId: input.sessionId,
-							targetRole: 'archivist',
-							actor: input.actor ?? 'user',
-							summary: {
-								kind: 'bible_edit',
-								collection: input.collection,
-								entryId: validatedEntry.id,
-								scope: writeScope.level,
-								workRevision,
-								staleAssetIds,
-							},
-							focus: input.focus,
-							alsoNotifyProducer: true,
-						})
-
-			return {
-				scope: writeScope,
-				entry: validatedEntry,
-				previousEntry,
-				workRevision,
-				staleAssetIds,
-				syncEntryIds: syncEntries.map((entry) => entry.entryId),
-			}
-		}
-
-		if (isSharedCollectionFile) {
-			const fileLockKey = `bible-file:${input.target.workId}:${scopeKey(writeScope)}:${input.collection}`
-			return project.locks.withLock(fileLockKey, runEdit)
-		}
-		return runEdit()
+			return runEdit()
+		})
 	})
 }
 

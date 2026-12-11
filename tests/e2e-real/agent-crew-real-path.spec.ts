@@ -158,7 +158,7 @@ async function openGate(
 	await card.click()
 	const drawer = page.getByTestId('crew-canvas-drawer')
 	await expect(drawer).toHaveAttribute('data-canvas-kind', kind)
-	await expect(drawer.getByText('待确认', { exact: true })).toBeVisible()
+	await expect(drawer.getByTestId('crew-canvas-confirm')).toBeVisible()
 	return drawer
 }
 
@@ -441,14 +441,16 @@ if (process.env.NL_REAL === '1') {
 				}
 			}
 
-			if (target >= 1)
+			if (target >= 1 && !stopProbe)
 				await stage(
 					'outline',
 					'等待资料员整理原文，打开制片发出的目录确认卡',
 					async (window: Page) => {
 						await expect(
-							window.getByTestId('crew-work-progress'),
-						).toContainText('待确认', { timeout })
+							window
+								.getByTestId('crew-work-progress')
+								.getByText('待确认', { exact: true }),
+						).toBeVisible({ timeout })
 						await expandThinking(window)
 						await capture('archivist')
 						await window.getByTestId('crew-back-producer').click()
@@ -622,7 +624,9 @@ if (process.env.NL_REAL === '1') {
 			await sample
 			if (evidence.leaks.size)
 				failure += `\n发现 ${evidence.leaks.size} 项可见文本泄漏。`
-			if (stopWroteRows) failure += '\n停止后的采样观察到新增数据库行。'
+			if (evidence.unscanned.length)
+				failure += `\n有 ${evidence.unscanned.length} 个会话未能完成泄漏扫描。`
+			if (stopWroteRows) failure += '\n停止后的采样观察到新的数据库提交。'
 			try {
 				await app?.close()
 			} catch (error) {

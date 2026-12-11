@@ -308,10 +308,16 @@ function makeToolbox(ctx: CrewToolsetContext) {
 		tool(name: string): CrewTool {
 			return requirePresent(byName.get(name), `tool ${name}`)
 		},
-		exec(name: string, callId: string, args: Record<string, unknown>) {
+		exec(
+			name: string,
+			callId: string,
+			args: Record<string, unknown>,
+			signal?: AbortSignal,
+		) {
 			return requirePresent(byName.get(name), `tool ${name}`).execute(
 				callId,
 				args,
+				signal,
 			)
 		},
 	}
@@ -812,6 +818,14 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(readDetails1.totalParagraphs).toBe(65)
 			expect(readDetails1.hasMore).toBe(true)
 			expect(readDetails1.targetLanguage).toBe('简体中文')
+			const readCard = indexedBox
+				.tool('source_read')
+				.present({ chapterId: CHAPTER_1 }, readPage1, {
+					toolName: 'source_read',
+					toolCallId: 'tc1',
+					status: 'success',
+				})
+			expect(JSON.stringify(readCard)).not.toMatch(/\bp\d{4}\b/)
 			const allReadText = readDetails1.paragraphs.map((p) => p.text).join('\n')
 			expect(allReadText).not.toContain('译注1')
 			expect(allReadText).not.toContain('切勿混入剧本正文')
@@ -836,6 +850,40 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(diskDetails2.ok).toBe(true)
 			expect(diskDetails2.returnedCount).toBe(15)
 			expect(diskDetails2.hasMore).toBe(false)
+
+			const catalog = await diskBox.exec('source_read', 'catalog', {})
+			expect(catalog.details).toMatchObject({
+				ok: true,
+				availableChapterIds: [CHAPTER_1, CHAPTER_2],
+				volumeChapterIds: [CHAPTER_1, CHAPTER_2],
+			})
+			await project.writeFile(projectFiles.chapterText(CHAPTER_2), '最后一段。')
+			const last = await diskBox.exec('source_read', 'last', {
+				chapterId: CHAPTER_2,
+			})
+			expect(last.details).toMatchObject({
+				hasMore: false,
+				isLastChapterInVolume: true,
+				isLastChapterInWork: true,
+			})
+			expect(last.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('已到末章（本卷） | 已到末章（全书）'),
+			})
+			expect(last.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('下一步保存分卷大纲，不要读取清单外章节'),
+			})
+			const missing = await indexedBox.exec('source_read', 'missing', {
+				chapterId: 'ch3',
+			})
+			expect(missing.isError).toBe(true)
+			expect(missing.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining(
+					'全书现有章节：ch1、ch2。请从清单中选择章节后重试。',
+				),
+			})
 
 			const notesRes = await indexedBox.exec('source_read_notes', 'tc3', {
 				chapterId: CHAPTER_1,
@@ -961,6 +1009,80 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				role: 'archivist',
 			})
 
+			const missingLocation = await archivistBox.exec(
+				'bible_write',
+				'invalid',
+				{
+					collection: 'location',
+					entry: { id: 'dock', name: '码头' },
+				},
+			)
+			expect(missingLocation.isError).toBe(true)
+			expect(missingLocation.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('字段「描述」缺少必填字段'),
+			})
+			expect(missingLocation.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('entry.description'),
+			})
+			const validationCard = presentCrewToolCall(
+				archivistBox.tool('bible_write'),
+				{ collection: 'location' },
+				missingLocation,
+				{
+					toolName: 'bible_write',
+					toolCallId: 'invalid',
+					status: 'error',
+				},
+			)
+			expect(collectUiCardStrings(validationCard).join(' ')).not.toContain(
+				'entry.description',
+			)
+
+			const event = {
+				id: 'departure',
+				chapterId: CHAPTER_1,
+				event: '船离开码头',
+			}
+			const first = await archivistBox.exec('bible_write', 'event-first', {
+				collection: 'timeline',
+				entry: event,
+			})
+			const revision = project.store.getWork(WORK_ID)?.revision
+			const retry = await archivistBox.exec('bible_write', 'event-retry', {
+				collection: 'timeline',
+				entry: { event: event.event, chapterId: event.chapterId, id: event.id },
+			})
+			expect(first.details).toHaveProperty('proposalId', expect.any(String))
+			expect(retry.details).toMatchObject({
+				ok: true,
+				changed: false,
+				workRevision: revision,
+			})
+			expect(retry.details).not.toHaveProperty('proposalId')
+			const timeline = projectFiles.timeline({
+				level: 'work',
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+			})
+			expect((await project.read(timeline)).entries).toEqual([
+				{ ...event, status: 'confirmed' },
+			])
+			expect(retry.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining(
+					'尚缺类别：分卷大纲、角色、地点、关系、伏笔、画风、术语表',
+				),
+			})
+			await archivistBox.exec('bible_write', 'event-update', {
+				collection: 'timeline',
+				entry: { id: event.id, event: '船驶向潮口' },
+			})
+			expect((await project.read(timeline)).entries).toEqual([
+				{ ...event, event: '船驶向潮口', status: 'confirmed' },
+			])
+
 			await archivistBox.exec('bible_write', 'bw1', {
 				collection: 'character',
 				entry: {
@@ -1019,6 +1141,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				},
 				targetScope: 'volume',
 			})
+			const outlineRetry = await archivistBox.exec('bible_write', 'bw5-retry', {
+				collection: 'outline',
+				entry: { summary: '第一卷围绕星港启航展开。' },
+				targetScope: 'volume',
+			})
+			expect(outlineRetry.details).toMatchObject({ ok: true, changed: false })
 
 			const readCh1 = await archivistBox.exec('bible_read', 'br1', {
 				collection: 'all',
@@ -1098,6 +1226,330 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			).toBe(true)
 		})
 
+		it('guides the archivist from a malformed timeline write through an identical retry to completion', async () => {
+			const { project } = await makeTempProject('archivist-write-receipt')
+			const session = createRoleSession(
+				project,
+				'archivist',
+				'volume',
+				VOLUME_ID,
+			)
+			const toolbox = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const writer = toolbox.tool('bible_write')
+			const savedEntries = [
+				{
+					collection: 'outline',
+					entry: {
+						overview: '师徒启航',
+						summary: '两人离开星港',
+						chapters: [
+							{ chapterId: CHAPTER_1, progress: '师徒初遇' },
+							{ chapterId: CHAPTER_2, progress: '从星港启航' },
+						],
+					},
+				},
+				{ collection: 'character', entry: { id: 'lin', name: '林晚' } },
+				{ collection: 'character', entry: { id: 'han', name: '韩师父' } },
+				{
+					collection: 'location',
+					entry: { id: 'dock', name: '星港', description: '轨道泊位' },
+				},
+				{
+					collection: 'relation',
+					entry: {
+						id: 'training',
+						from: 'han',
+						to: 'lin',
+						description: '教导航行',
+					},
+				},
+				{
+					collection: 'foreshadowing',
+					entry: {
+						id: 'letter',
+						plantedChapter: CHAPTER_1,
+						description: '船长收到无名信。',
+					},
+				},
+				{
+					collection: 'style',
+					entry: { id: 'visual', description: '星空与剪影' },
+				},
+				{
+					collection: 'glossary',
+					entry: {
+						id: 'port',
+						original: '星港',
+						written: '星港',
+						category: 'place',
+					},
+				},
+			]
+			for (const [index, args] of savedEntries.entries()) {
+				const result = await writer.execute(`seed-${index}`, args)
+				expect(result.isError).not.toBe(true)
+			}
+			const revision = project.store.getWork(WORK_ID)?.revision ?? 0
+			const event = {
+				id: 'departure',
+				chapterId: CHAPTER_2,
+				event: '船离开码头',
+			}
+			const malformed = {
+				collection: 'timeline',
+				entry: { id: event.id, events: [event] },
+			}
+			const canonical = {
+				collection: 'timeline',
+				entry: event,
+				summary: '更新航行记录',
+			}
+			const model = makeModel()
+			const script = [malformed, canonical, canonical]
+			let turn = 0
+			const streamFn: StreamFn = (_model, { messages }) => {
+				const prior = messages.findLast((msg) => msg.role === 'toolResult')
+				if (prior?.role === 'toolResult') {
+					const text = prior.content
+						.map((block) => (block.type === 'text' ? block.text : ''))
+						.join('\n')
+					if (turn === 1) {
+						expect(prior.isError).toBe(true)
+						expect(text).toContain('entry.chapterId')
+						expect(text).toContain('entry.event')
+					} else {
+						expect(prior.isError).toBe(false)
+						expect(text).toContain('时间线（1 条）')
+						expect(text).toContain('尚缺类别：无')
+						expect(text).toContain('下一步是向制片汇报一次并结束本轮')
+						expect(text).toContain(
+							turn === 2 ? '已保存时间线条目' : '内容完全相同，未重复写入',
+						)
+					}
+				}
+				const args = script[turn++]
+				if (!args) return emitTextTurn(model, '整理完成。')
+				const stream = createAssistantMessageEventStream()
+				const toolCall = {
+					type: 'toolCall' as const,
+					id: `timeline-${turn}`,
+					name: writer.name,
+					arguments: args,
+				}
+				const partial = makePendingMessage(model, [toolCall])
+				queueMicrotask(() => {
+					stream.push({ type: 'start', partial: makePendingMessage(model) })
+					stream.push({ type: 'toolcall_start', contentIndex: 0, partial })
+					stream.push({
+						type: 'toolcall_end',
+						contentIndex: 0,
+						toolCall,
+						partial,
+					})
+					stream.push({
+						type: 'done',
+						reason: 'toolUse',
+						message: { ...partial, stopReason: 'toolUse' },
+					})
+				})
+				return stream
+			}
+			const runtime = new RoleSessionRuntime({ project })
+			const result = await runtime.runSession({
+				sessionId: session.sessionId,
+				model,
+				systemPrompt: buildRoleSystemPrompt('archivist', {
+					targetLanguage: '简体中文',
+				}),
+				prompt: '请补齐时间线。',
+				tools: [writer],
+				streamFn,
+			})
+			expect(result.lastAssistantMessage?.content).toContainEqual({
+				type: 'text',
+				text: '整理完成。',
+			})
+			expect(project.store.getWork(WORK_ID)?.revision).toBe(revision + 1)
+			const proposals = project.store.listProposals(WORK_ID, {
+				sessionId: session.sessionId,
+			})
+			expect(
+				proposals.filter(
+					({ actionKind }) => actionKind === 'bible_write:timeline',
+				),
+			).toHaveLength(1)
+			expect(
+				(
+					await project.read(
+						projectFiles.timeline({
+							level: 'work',
+							volumeId: VOLUME_ID,
+							workId: WORK_ID,
+						}),
+					)
+				).entries,
+			).toEqual([{ ...event, status: 'confirmed' }])
+		})
+
+		it('stopping while bible_write reaches persistence leaves no bible or proposal rows', async () => {
+			const { project } = await makeTempProject('bible-stop')
+			const session = createRoleSession(project, 'archivist', 'bible', WORK_ID)
+			const box = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const controller = new AbortController()
+			const scope = {
+				level: 'work' as const,
+				volumeId: VOLUME_ID,
+				workId: WORK_ID,
+			}
+			const target = projectFiles.character(scope, 'late_entry')
+			const writeFile = project.writeFile.bind(project)
+			vi.spyOn(project, 'writeFile').mockImplementation(
+				async (path, value, signal) => {
+					if (path === target.path) controller.abort()
+					await writeFile(path, value, signal)
+				},
+			)
+
+			const result = await box.exec(
+				'bible_write',
+				'stop-bible',
+				{
+					collection: 'character',
+					entry: { id: 'late_entry', name: '迟到条目', identity: '测试角色' },
+				},
+				controller.signal,
+			)
+
+			expect(result.isError).toBe(true)
+			expect(await project.readOptional(target)).toBeUndefined()
+			expect(
+				project.database.prepare('SELECT COUNT(*) AS n FROM proposal').get()?.n,
+			).toBe(0)
+			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
+		})
+		it.each([false, true])(
+			'rolls back an aborted outline write (previous outline: %s)',
+			async (hasPrevious) => {
+				const { project } = await makeTempProject('outline-stop-atomic')
+				const session = createRoleSession(
+					project,
+					'archivist',
+					'bible',
+					WORK_ID,
+				)
+				const box = makeToolbox({
+					project,
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					sessionId: session.sessionId,
+					role: 'archivist',
+				})
+				const controller = new AbortController()
+				const skeleton = projectFiles.skeleton(VOLUME_ID)
+				const digest = projectFiles.digest(VOLUME_ID)
+				if (hasPrevious) {
+					await project.write(skeleton, {
+						formatVersion,
+						volumeId: VOLUME_ID,
+						overview: '原有分卷大纲。',
+						chapters: [],
+					})
+					await project.write(digest, {
+						formatVersion,
+						volumeId: VOLUME_ID,
+						summary: '原有分卷摘要。',
+					})
+				}
+				const previousSkeleton = await project.readOptional(skeleton)
+				const previousDigest = await project.readOptional(digest)
+				const writeFile = project.writeFile.bind(project)
+				vi.spyOn(project, 'writeFile').mockImplementation(
+					async (path, value, signal) => {
+						await writeFile(path, value, signal)
+						if (path === skeleton.path) controller.abort()
+					},
+				)
+
+				const result = await box.exec(
+					'bible_write',
+					'stop-outline-atomic',
+					{
+						collection: 'outline',
+						entry: {
+							overview: '第一卷围绕星港启航展开。',
+							chapters: [],
+							summary: '第一卷的核心设定。',
+						},
+					},
+					controller.signal,
+				)
+
+				expect(result.isError).toBe(true)
+				expect(controller.signal.aborted).toBe(true)
+				expect(await project.readOptional(skeleton)).toEqual(previousSkeleton)
+				expect(await project.readOptional(digest)).toEqual(previousDigest)
+			},
+		)
+
+		it('discards a late image result after the painter session is stopped', async () => {
+			const { project } = await makeTempProject('late-image-stop')
+			const session = createRoleSession(project, 'painter', 'style', WORK_ID)
+			const started = Promise.withResolvers<void>()
+			const finishImage = Promise.withResolvers<Buffer>()
+			const box = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'painter',
+				imageEngine: {
+					async renderImage() {
+						started.resolve()
+						return { bytes: await finishImage.promise, mimeType: 'image/png' }
+					},
+				},
+				targetDimensions: {
+					portrait: { width: 256, height: 384 },
+					landscape: { width: 320, height: 180 },
+				},
+			})
+			const controller = new AbortController()
+			const pending = box.exec(
+				'art_paint',
+				'late-image',
+				{
+					assetId: 'cg-stop-probe',
+					kind: 'cg',
+					subject: '星港上的航船',
+					pose: '停泊在码头',
+					mood: '宁静',
+				},
+				controller.signal,
+			)
+			await started.promise
+			controller.abort()
+			finishImage.resolve(await makeOpaquePng(320, 180))
+			await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+			expect(project.store.getAsset(WORK_ID, 'cg-stop-probe')).toBeUndefined()
+			expect(
+				project.database
+					.prepare('SELECT COUNT(*) AS n FROM asset_version')
+					.get()?.n,
+			).toBe(0)
+			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
+		})
 		it('script & review tools: targeted edit preserves #xxxx IDs, rejects bad NVS cleanly, detects downstream conflict, and review never modifies .nvs or revision', async () => {
 			const { project } = await makeTempProject('script-review')
 			const writerSession = createRoleSession(
@@ -2064,9 +2516,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			}
 			const writerConfigStore: WriterConfigStore = {
 				read: () => writerCfgState,
-				update: (patch) => {
-					writerCfgState = { ...writerCfgState, ...patch }
-					return writerCfgState
+				update: (change, options) => {
+					options?.signal?.throwIfAborted()
+					const updated = change(writerCfgState)
+					options?.onCommit?.(writerCfgState)
+					writerCfgState = updated
+					return updated
 				},
 			}
 
@@ -2187,6 +2642,127 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(project.store.getSession(producerSession.sessionId)?.status).toBe(
 				'waiting_confirm',
 			)
+		})
+		it('crew_sync_report / crew_propose_downstream strip meta-instructions addressed to other roles/system from creator-facing summaries and cards', async () => {
+			const { project } = await makeTempProject('sync-meta-strip')
+			const producerSession = createRoleSession(
+				project,
+				'producer',
+				'work',
+				WORK_ID,
+			)
+			const archivistSession = createRoleSession(
+				project,
+				'archivist',
+				'import',
+				WORK_ID,
+			)
+			const archivistBox = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: archivistSession.sessionId,
+				role: 'archivist',
+			})
+
+			// 模型把「请向创作者展示目录确认卡」这类给其他角色/系统的指令混进
+			// 汇报摘要时，落库前的摘要与两张卡片状态都必须剥离指令句、保留成果描述。
+			const instructionSummary =
+				'已整理第一卷大纲与核心设定。请向创作者展示目录确认卡，并请制片确认后进入下一步。'
+			const syncRes = await archivistBox.exec('crew_sync_report', 'ms1', {
+				summary: instructionSummary,
+			})
+			expect(syncRes.isError).toBeFalsy()
+			const syncDetails = getDetails<{ summary: string }>(syncRes)
+			expect(syncDetails.summary).toBe('已整理第一卷大纲与核心设定。')
+			const ordinaryReport = await archivistBox.exec(
+				'crew_sync_report',
+				'ms1-ordinary',
+				{ summary: '建议后续补充地点设定' },
+			)
+			expect(getDetails<{ summary: string }>(ordinaryReport).summary).toBe(
+				'建议后续补充地点设定',
+			)
+			const directiveOnlyReport = await archivistBox.exec(
+				'crew_sync_report',
+				'ms1-directive-only',
+				{ summary: '请调用 bible_write' },
+			)
+			expect(getDetails<{ summary: string }>(directiveOnlyReport).summary).toBe(
+				'本次汇报未提供可展示的进展摘要。',
+			)
+
+			const filteredLabelReport = await archivistBox.exec(
+				'crew_sync_report',
+				'ms1-label',
+				{
+					summary: '已补充地点设定。',
+					focusLabel: '请制片确认门禁',
+					focusKind: 'chapter',
+					focusId: CHAPTER_1,
+				},
+			)
+			expect(
+				getDetails<{ focusLabel?: string }>(filteredLabelReport),
+			).not.toHaveProperty('focusLabel')
+
+			// 同步条目写入制片会话时间线，创作者可见摘要同样不得携带指令。
+			const lastSync = project.store
+				.listSessionEntries(producerSession.sessionId)
+				.filter((entry) => entry.kind === 'sync')
+				.find(
+					(entry) => entry.content.summary === '已整理第一卷大纲与核心设定。',
+				)
+			expect(lastSync?.content.summary).toBe('已整理第一卷大纲与核心设定。')
+
+			const reportTool = archivistBox.tool('crew_sync_report')
+			const successCard = reportTool.present(
+				{ summary: instructionSummary },
+				syncRes,
+				{
+					toolName: 'crew_sync_report',
+					toolCallId: 'ms1',
+					status: 'success',
+				},
+			)
+			const runningCard = reportTool.present(
+				{ summary: instructionSummary },
+				undefined,
+				{
+					toolName: 'crew_sync_report',
+					toolCallId: 'ms1',
+					status: 'running',
+				},
+			)
+			for (const [state, card] of [
+				['success', successCard],
+				['running', runningCard],
+			] as const) {
+				for (const text of collectUiCardStrings(card)) {
+					expect(text, `${state} card meta leak: ${text}`).not.toMatch(
+						/确认卡|请制片|向创作者展示|进入下一步/u,
+					)
+				}
+			}
+
+			// 下游提请理由走同一条剥离规则。
+			const propRes = await archivistBox.exec(
+				'crew_propose_downstream',
+				'ms2',
+				{
+					actionKind: 're_review_chapter',
+					targetKind: 'chapter',
+					targetId: CHAPTER_1,
+					reason: '第一章伏笔表有更新。请制片向创作者发起确认卡。',
+					title: '请制片展示确认卡',
+				},
+			)
+			expect(propRes.isError).toBeFalsy()
+			const propDetails = getDetails<{ summary: string; title: string }>(
+				propRes,
+			)
+			expect(propDetails.summary).toBe('第一章伏笔表有更新。')
+			expect(propDetails.title).toBe('提请重新审校章节剧本')
 		})
 	})
 

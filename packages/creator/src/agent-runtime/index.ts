@@ -27,10 +27,13 @@ export {
 export {
 	type CrewTool,
 	type CrewToolPresentationContext,
+	crewToolDisplayLabel,
 	defineCrewTool,
+	looksLikeScriptText,
 	presentCrewToolCall,
 	presentRuntimeErrorCard,
 	sanitizeCardText,
+	sanitizeUserFacingError,
 	toPiAgentTool,
 	type UiCard,
 	type UiCardAction,

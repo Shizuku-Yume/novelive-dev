@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../contract/errors'
@@ -95,6 +95,11 @@ async function importProject(
 		}
 	}
 	progress?.('build')
+	// 默认工程目录（文档/Novelive）首次使用时不存在：先建好目标文件夹
+	// 及其父目录，下面 containment 的 realpath 才有根可验，新用户第一次
+	// 新建工程不会因为缺目录直接报 ENOENT。mkdir recursive 幂等，
+	// 已存在的目录不受影响。
+	await mkdir(options.folder, { recursive: true })
 	const root = join(options.folder, folderName(options.title))
 	// F3b containment: the destination folder is user input, but any symlinked
 	// component in its chain — or a pre-planted symlink at the target — must
