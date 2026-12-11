@@ -10,9 +10,12 @@
 	border-radius: var(--radius-inset);
 }
 
-.status {
+/* 状态按钮走共享 Button（secondary 玻璃面板）：抬特异性覆盖 .button 的高度/内边距基座 */
+.slotRow .status {
 	display: flex;
+	height: auto;
 	align-items: center;
+	justify-content: flex-start;
 	gap: var(--space-px-10);
 	flex: 1;
 	min-width: 0;

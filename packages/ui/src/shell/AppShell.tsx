@@ -22,7 +22,6 @@ import {
 	PlayCircle,
 	Plus,
 	Settings,
-	SlidersHorizontal,
 	Sun,
 } from 'lucide-react'
 import {
@@ -35,6 +34,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+	Link,
 	type NavigateFunction,
 	type NavigateOptions,
 	NavLink,
@@ -180,21 +180,21 @@ function isCrewRoleId(value: string | null): value is CrewRoleId {
 	return value !== null && (CREW_ROLE_IDS as readonly string[]).includes(value)
 }
 
-function formatRoleStatus(summary: RoleSummaryDto): string {
-	if (summary.detail && summary.detail.trim().length > 0) return summary.detail
-	switch (summary.status) {
-		case 'running':
-			return t('进行中')
-		case 'waiting_confirm':
-			return t('待确认')
-		case 'error':
-			return t('需要处理')
-		case 'interrupted':
-			return t('已中断')
-		default:
-			return t('空闲')
-	}
+function formatRoleStatus(summary: RoleSummaryDto): string | null {
+	// 状态词固定为 空闲 / 制作中 / 已停止 / 待确认；空闲不写副行。
+	// summary.detail 是后端任意文本（可能夹带内部 id），不进状态字段。
+	if (summary.status === 'running') return t('制作中')
+	if (summary.status === 'waiting_confirm' || summary.pendingConfirmCount > 0)
+		return t('待确认')
+	if (summary.status === 'error' || summary.status === 'interrupted')
+		return t('已停止')
+	return null
 }
+
+/** 作品导航滑动指示器只认一级项（.nl-nav-item）：制作组展开后角色子行
+   带 aria-current="page"，若用默认选择器灰底会跳到子行上形成第二层选中。 */
+const WORK_NAV_ACTIVE_SELECTOR =
+	'.nl-nav-item[aria-current], .nl-nav-item[data-active="true"]'
 
 const recentWorkKey = 'novelive.recentWork'
 
@@ -438,54 +438,54 @@ function SidebarCrewSection({
 		</StatusTag>
 	) : anyError ? (
 		<StatusTag size="sm" tone="error">
-			{t('需要处理')}
+			{t('已停止')}
 		</StatusTag>
 	) : runningCount > 0 ? (
 		<StatusTag size="sm" tone="active" busy>
-			{t('{{count}} 人在忙', { count: runningCount })}
+			{t('制作中')}
 		</StatusTag>
 	) : null
 
 	const mainTarget = crewRoute(workId, {
 		role: activeCrewRole ?? 'producer',
 	})
+	// 展开且某角色行选中时，母项不再带选中底色与子行抢层（单层选中）。
+	const rowActive = isOnCrewPage && !expanded
 
 	return (
 		<>
 			<div
 				className={styles.crewRow}
 				data-testid="sidebar-crew-row"
-				data-active={isOnCrewPage ? 'true' : 'false'}
+				data-active={rowActive ? 'true' : 'false'}
 			>
-				<button
-					type="button"
-					className={styles.crewLink}
+				<Link
+					to={mainTarget}
+					className={`nl-nav-item ${styles.crewLink}`}
+					data-active={rowActive ? 'true' : 'false'}
 					data-testid="sidebar-crew-link"
-					onClick={() =>
+					onClick={(event) => {
+						if (!shouldHandleNavClick(event)) return
+						event.preventDefault()
 						vtNavigate(mainTarget, {
 							replace: `${pathname}${search}` === mainTarget,
 						})
-					}
+					}}
 				>
 					<Clapperboard aria-hidden="true" size={18} strokeWidth={1.8} />
 					<span className={styles.crewLinkLabel}>{t('制作')}</span>
 					{headerStatusTag}
-				</button>
-				<button
-					type="button"
+				</Link>
+				<IconButton
+					icon={ChevronRight}
+					label={expanded ? t('收起制作组') : t('展开制作组')}
+					size={24}
+					iconSize={15}
 					className={styles.crewToggle}
 					data-testid="sidebar-crew-toggle"
 					aria-expanded={expanded}
-					aria-label={expanded ? t('收起制作组') : t('展开制作组')}
 					onClick={onToggleExpand}
-				>
-					<ChevronRight
-						aria-hidden="true"
-						size={15}
-						strokeWidth={1.8}
-						className={styles.crewChevron}
-					/>
-				</button>
+				/>
 			</div>
 			<Collapse open={expanded}>
 				<div className={styles.crewList}>
@@ -502,32 +502,30 @@ function SidebarCrewSection({
 							summary.status === 'interrupted' ||
 							isWaiting
 						const target = crewRoute(workId, { role })
+						const statusText = formatRoleStatus(summary)
 						return (
-							<button
+							<Link
 								key={role}
-								type="button"
+								to={target}
 								className={styles.crewRoleBtn}
 								data-testid={`sidebar-crew-role-${role}`}
 								data-selected={isSelected ? 'true' : 'false'}
 								aria-current={isSelected ? 'page' : undefined}
-								onClick={() => {
+								onClick={(event) => {
+									if (!shouldHandleNavClick(event)) return
+									event.preventDefault()
 									onSelectRole(role)
 									vtNavigate(target, {
 										replace: `${pathname}${search}` === target,
 									})
 								}}
 							>
-								<RoleBadge
-									role={role}
-									size="sm"
-									active={isBusy || isSelected}
-									muted={!isBusy && !isSelected && !isAlert}
-								/>
+								<RoleBadge role={role} size="sm" muted={!isBusy && !isAlert} />
 								<span className={styles.crewRoleText}>
 									<span className={styles.crewRoleName}>{meta.label}</span>
-									<span className={styles.crewRoleStatus}>
-										{formatRoleStatus(summary)}
-									</span>
+									{statusText && (
+										<span className={styles.crewRoleStatus}>{statusText}</span>
+									)}
 								</span>
 								{summary.pendingConfirmCount > 0 ? (
 									<StatusTag size="sm" tone="warning">
@@ -538,7 +536,7 @@ function SidebarCrewSection({
 										{summary.activeCount}
 									</StatusTag>
 								) : null}
-							</button>
+							</Link>
 						)
 					})}
 				</div>
@@ -1222,24 +1220,18 @@ export function AppShell() {
 											</div>
 										)}
 									</div>
-									<div className={styles.workHeaderActions}>
-										<IconButton
-											icon={SlidersHorizontal}
-											label={t('作品设置与导出')}
-											size={26}
-											iconSize={15}
-											data-testid="sidebar-work-settings-btn"
-											onClick={() => openWorkSettings(workId)}
-										/>
-										{switcher}
-									</div>
+									{switcher}
 								</div>
 								<nav
 									ref={workNavRef}
 									aria-label={t('作品导航')}
 									className={styles.navigation}
 								>
-									<SlidingIndicator containerRef={workNavRef} axis="y" />
+									<SlidingIndicator
+										containerRef={workNavRef}
+										axis="y"
+										activeSelector={WORK_NAV_ACTIVE_SELECTOR}
+									/>
 									<WorkNavItems
 										workId={workId}
 										work={work}
@@ -1303,11 +1295,12 @@ export function AppShell() {
 					<GlobalProductionQueue workTitles={workTitles} />
 					<fieldset className={styles.themes} aria-label={t('主题')}>
 						{themes.map(({ value, icon: Icon, name }) => (
-							<button
+							<IconButton
 								key={value}
-								type="button"
-								aria-label={t(name)}
-								title={t(name)}
+								icon={Icon}
+								label={t(name)}
+								size={28}
+								iconSize={16}
 								aria-pressed={theme === value}
 								onClick={() => {
 									setTheme(value)
@@ -1318,9 +1311,7 @@ export function AppShell() {
 										setPendingTheme(value)
 									}
 								}}
-							>
-								<Icon aria-hidden="true" size={16} strokeWidth={1.8} />
-							</button>
+							/>
 						))}
 					</fieldset>
 				</div>

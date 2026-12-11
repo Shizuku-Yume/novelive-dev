@@ -414,7 +414,7 @@ export interface DrawerProps {
 	subtitle?: string
 	onClose: () => void
 	children: ReactNode
-	width?: number
+	width?: number | string
 	mode?: DrawerMode
 	headerLead?: ReactNode
 	headerExtra?: ReactNode

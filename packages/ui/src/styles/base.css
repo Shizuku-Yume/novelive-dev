@@ -641,6 +641,31 @@ a {
 	animation: progress-sheen var(--dur-sheen) var(--ease-in-out) infinite;
 }
 
+@keyframes progress-indeterminate {
+	from {
+		translate: -100% 0;
+	}
+	to {
+		translate: 320% 0;
+	}
+}
+/* 不定态进度（没有真实比例）：32% 短段在轨道内往复滑动，
+   绝不用 100% 满条冒充「已完成」；translate 位移不触发布局。
+   宽度/底色都在这里声明而不复用 .fill，避免同级类名规则
+   依赖打包顺序。会话列表等密集场景叠加
+   .progress-indeterminate-muted 降为变体色。 */
+.progress-indeterminate {
+	width: 32%;
+	height: 100%;
+	border-radius: var(--radius-full);
+	background: var(--color-primary);
+	animation: progress-indeterminate var(--dur-indeterminate) var(--ease-move)
+		infinite;
+}
+.progress-indeterminate-muted {
+	background: var(--color-on-surface-variant);
+}
+
 @keyframes caret-blink {
 	0%,
 	45% {
@@ -719,5 +744,14 @@ a {
 	.ink-shimmer {
 		background: none;
 		color: var(--color-on-surface-variant);
+	}
+	/* 不定态进度段动画被压平后会停在末端帧（轨道外不可见），
+	   退化为一条安静的满宽底轨提示「进行中、比例未知」；
+	   规则排在 .progress-indeterminate-muted 之后，减弱动效时
+	   变体色同样让位给 hairline 底轨。 */
+	.progress-indeterminate {
+		animation: none;
+		width: 100%;
+		background: var(--hairline-strong);
 	}
 }

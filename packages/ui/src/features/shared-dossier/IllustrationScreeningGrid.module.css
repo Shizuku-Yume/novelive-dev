@@ -10,10 +10,6 @@
 	justify-content: space-between;
 	gap: var(--space-2);
 	flex-wrap: wrap;
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-inset);
-	background: var(--surface-sunken);
-	border: 1px solid var(--hairline);
 }
 
 .stats {
@@ -24,51 +20,47 @@
 	color: var(--color-on-surface-variant);
 }
 
-.toolbarActions {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-}
-
 .grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-	gap: var(--space-2);
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+	gap: var(--space-3);
 }
 
 .card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	padding: var(--space-2);
-	border-radius: var(--radius-inset);
-	background: var(--surface-raised);
-	border: 1px solid var(--hairline);
-	transition:
-		border-color var(--dur-fast) var(--ease-out),
-		box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.cardSelected {
-	border-color: var(--color-primary);
-	box-shadow: 0 0 0 1px var(--color-primary);
+	min-width: 0;
 }
 
 .thumbWrap {
 	position: relative;
 	width: 100%;
 	aspect-ratio: 4 / 3;
-	border-radius: var(--radius-control);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-inset);
 	overflow: hidden;
 	background: var(--surface-sunken);
 }
 
-.thumbBtn {
+.cardSelected .thumbWrap {
+	border-color: var(--accent-border-35);
+	box-shadow: 0 0 0 1px var(--accent-border-35);
+}
+
+.thumbWrap:has(.thumbBtn:focus-visible) {
+	box-shadow: var(--shadow-focus);
+}
+
+.thumbWrap .thumbBtn {
 	width: 100%;
 	height: 100%;
-	border: 0;
+	min-height: 0;
 	padding: 0;
+	border: 0;
+	border-radius: 0;
 	background: transparent;
+	box-shadow: none;
 	cursor: pointer;
 	display: block;
 }
@@ -92,32 +84,25 @@
 
 .cropBtn {
 	position: absolute;
-	right: var(--space-1);
-	bottom: var(--space-1);
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	padding: 2px 6px;
-	border-radius: var(--radius-tag);
+	right: var(--space-2);
+	bottom: var(--space-2);
+	border: 1px solid var(--glass-border);
 	background: var(--surface-overlay);
-	color: var(--color-on-surface);
-	border: 1px solid var(--hairline-strong);
-	font-size: var(--text-10);
-	cursor: pointer;
+	box-shadow: var(--shadow-chip);
 	opacity: 0;
 	transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .card:hover .cropBtn,
+.card:focus-within .cropBtn,
 .cropBtn:focus-visible {
 	opacity: 1;
 }
 
-.cardHead {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--space-1);
+@media (hover: none) {
+	.cropBtn {
+		opacity: 1;
+	}
 }
 
 .cardTitle {
