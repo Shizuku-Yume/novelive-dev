@@ -9,7 +9,9 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
 	testDir: './tests/e2e-parity',
 	globalSetup: './tests/e2e-parity/global-setup.ts',
-	outputDir: '/tmp/ac-14/Parity/results',
+	// 逐轮唯一的 outputDir：Playwright 开跑前会清空 outputDir，固定路径下
+	// 并发跑两轮 parity 会互相删掉对方进行中的产物目录。
+	outputDir: `/tmp/ac-14/Parity/results-${process.pid}-${Date.now()}`,
 	preserveOutput: 'failures-only',
 	workers: 1,
 	retries: 0,

@@ -456,6 +456,77 @@ export async function settleImages(page: Page): Promise<void> {
 	await page.waitForTimeout(300)
 }
 
+/**
+ * 挥发字段遮罩：离线模型服务器 listen(0) 的随机端口 URL、mkdtemp 运行目录
+ * 路径、会话时间线的墙钟时间戳、按随机 workId 哈希取色的渐变封面
+ * （GradientCover 的 data-palette 钩子；真实主视觉 <img> 没有该属性，
+ * 不会被误伤）、以及 OverlayScrollbar 的滑块轨道（滚动停止 750ms 才退场，
+ * 截图落在退场窗口内会拍到半透明中间态；安定态本来就不可见，隐藏无保真
+ * 损失。选择器用 aria-hidden 区分进度条的 track）在逐轮运行间必然不同，
+ * 直接拍进 PNG 会让两轮截图字节级不一致。截图时一次性注入 stylesheet
+ * 隐藏这些元素（visibility 保留布局；style 选项只在截图瞬间生效，不影响
+ * 页面交互）。时间戳/封面/滑块有稳定的结构特征，纯 CSS 即可命中；输入框
+ * 值与路径文本没有纯 CSS 选择器，截图前由 tagVolatileElements 按运行期
+ * 已知的挥发串打 data-nl-volatile 标记。
+ */
+const VOLATILE_MASK_STYLE = `
+[class*="senderLine"] span.tabular-nums,
+[data-palette],
+[class*="track"][aria-hidden="true"],
+[data-nl-volatile] {
+	visibility: hidden !important;
+}
+`
+
+let volatileNeedles = { baseUrl: '', runRoot: '' }
+
+/** 登记本轮运行的挥发串（离线服务器 baseUrl 与 mkdtemp 运行目录）。 */
+export function setVolatileNeedles(needles: {
+	baseUrl: string
+	runRoot: string
+}): void {
+	volatileNeedles = needles
+}
+
+/**
+ * 给含挥发串的元素打标：输入框/文本域按 value 匹配（设置页的接口地址
+ * 输入框），文本节点按内容匹配（家目录折叠失效时原样显示临时路径的
+ * 保险——折叠正常工作时此遍历零命中）。标记直接留在 DOM 上无副作用，
+ * 只在截图注入的 stylesheet 下才隐藏。
+ */
+async function tagVolatileElements(page: Page): Promise<void> {
+	const { baseUrl, runRoot } = volatileNeedles
+	if (!baseUrl && !runRoot) return
+	await page.evaluate(
+		({ urlNeedle, pathNeedle }) => {
+			const tag = (el: Element | null) => {
+				el?.setAttribute('data-nl-volatile', '')
+			}
+			for (const input of document.querySelectorAll('input, textarea')) {
+				const value = (input as HTMLInputElement).value
+				if (
+					(urlNeedle && value.includes(urlNeedle)) ||
+					(pathNeedle && value.includes(pathNeedle))
+				) {
+					tag(input)
+				}
+			}
+			if (pathNeedle) {
+				const walker = document.createTreeWalker(
+					document.body,
+					NodeFilter.SHOW_TEXT,
+				)
+				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+					if (node.textContent?.includes(pathNeedle)) {
+						tag(node.parentElement)
+					}
+				}
+			}
+		},
+		{ urlNeedle: baseUrl, pathNeedle: runRoot },
+	)
+}
+
 export async function shootSurface(
 	page: Page,
 	fileName: string,
@@ -466,10 +537,12 @@ export async function shootSurface(
 		window.innerHeight,
 	])
 	expect(size).toEqual([1400, 900])
+	await tagVolatileElements(page)
 	await page.screenshot({
 		path: join(SHOTS_DIR, `${fileName}.png`),
 		animations: 'disabled',
 		caret: 'hide',
+		style: VOLATILE_MASK_STYLE,
 	})
 }
 

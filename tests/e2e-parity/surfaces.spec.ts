@@ -1,5 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
 	type ElectronApplication,
@@ -20,6 +19,7 @@ import {
 	SHOTS_DIR,
 	type SurfaceBaseline,
 	seedIllustrationAssets,
+	setVolatileNeedles,
 } from './support'
 
 /**
@@ -110,19 +110,22 @@ test.describe('0.2.0 parity surfaces', () => {
 	test.beforeAll(async () => {
 		test.setTimeout(600_000)
 		if (!SHOTS_DIR) throw new Error('NL_SHOTS_DIR 未设置，无法落截图')
-		// 固定运行目录而不是 mkdtemp：导入页会把默认工程文件夹路径
-		// 原样显示在截图里，随机后缀让每轮截图文本都不一样。
-		runRoot = join(tmpdir(), 'ac14-parity-run')
-		await rm(runRoot, { recursive: true, force: true })
+		// 运行目录必须逐轮唯一：并发跑两轮 parity 时固定目录会互相
+		// 删除对方的 profile 与工程。随机后缀不进截图——工程文件夹放在
+		// 假 HOME 的 Documents 下，界面按 formatPath 折叠成 ~/Documents/…
+		// 稳定显示；折叠万一失效，截图遮罩按 runRoot 文本兜底隐藏。
+		await mkdir('/tmp/ac-14/Parity', { recursive: true })
+		runRoot = await mkdtemp('/tmp/ac-14/Parity/run-')
 		const authorProfile = join(runRoot, 'author-profile')
 		const authorHome = join(runRoot, 'author-home')
-		const projectsDir = join(runRoot, 'projects')
-		const sourceTxtPath = join(runRoot, '雾港夜色.txt')
+		const projectsDir = join(authorHome, 'Documents', 'Novelive')
+		const sourceTxtPath = join(authorHome, 'Documents', '雾港夜色.txt')
 		await mkdir(projectsDir, { recursive: true })
 		await writeFile(sourceTxtPath, PARITY_SAMPLE_NOVEL, 'utf8')
 
 		const mockServer = await startW4OfflineModelServer()
 		closeMock = () => mockServer.close()
+		setVolatileNeedles({ baseUrl: mockServer.baseUrl, runRoot })
 
 		const launched = await launchParityElectron(authorProfile, authorHome)
 		app = launched.app
@@ -224,6 +227,12 @@ test.describe('0.2.0 parity surfaces', () => {
 				page.getByRole('heading', { name: '新建工程' }),
 			).toBeVisible()
 			await expect(page.getByRole('button', { name: '选择原文' })).toBeVisible()
+			// 工程文件夹显示依赖家目录折叠（runRoot 的随机后缀折叠进 ~）。
+			// 折叠生效才拍：路径文本逐轮稳定；没折叠出来就是环境坏了，让
+			// 这一轮大声失败，而不是靠遮罩兜底悄悄吞掉。
+			await expect(
+				page.getByText('~/Documents/Novelive', { exact: true }),
+			).toBeVisible()
 		})
 	})
 
@@ -483,6 +492,17 @@ test.describe('0.2.0 parity surfaces', () => {
 			await goHash(page, '/settings/models')
 			await expect(page.getByText('W4 离线测试服务').first()).toBeVisible()
 			await expect(page.getByRole('tab', { name: '供应商' })).toBeVisible()
+			// 接口地址输入框异步渲染：等它真正带上随机端口值再拍，否则
+			// 打标扫描会漏掉这个输入框，随机端口露进截图。
+			await expect
+				.poll(async () =>
+					page.evaluate(() =>
+						[...document.querySelectorAll('input')].some((el) =>
+							el.value.includes('127.0.0.1:'),
+						),
+					),
+				)
+				.toBe(true)
 		})
 	})
 })
