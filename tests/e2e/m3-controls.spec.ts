@@ -22,10 +22,6 @@ import {
 	playerWorkId,
 	seedPlayerProject,
 } from '../fixtures/minimal-player'
-import {
-	seedChapterTaskRows,
-	triggerProductionSnapshot,
-} from './support/production-publish'
 import { skipOnboarding } from './support/profile'
 import { expectSwitch, setSwitch } from './support/toggle'
 
@@ -724,18 +720,18 @@ test.describe('M3 player controls', () => {
 					)
 					project.database
 						.prepare(
-							"INSERT INTO work (work_id, title, status, queue_pos, created_at) VALUES (?, ?, 'done', 0, 0)",
+							"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'done', 1, '{}', 0, 0)",
 						)
 						.run(playerWorkId, '测试')
 					project.database
 						.prepare(
-							"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'published'), (?, 'ch2', 2, 'producing')",
+							`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+						 VALUES (?, 'ch1', 'v1', '空屋', 1, 'published', 1, 1, 0, 0), (?, 'ch2', 'v1', '晨光', 2, 'writing', 0, 1, 0, 0)`,
 						)
 						.run(playerWorkId, playerWorkId)
 					// 代表性的成品库形状：章节行一定伴随 task 行（调度器 queue.start 与
 					// 整包导入都成对写入）；制作快照按 task 联表推导章节状态
 					// （见 support/production-publish.ts）。
-					seedChapterTaskRows(project.database, playerWorkId, ['ch1', 'ch2'])
 					if (scenario === 'chapter wait') {
 						await project.write(
 							projectFiles.chapter({ ...playerRef, chapterId: 'ch3' }),
@@ -747,15 +743,15 @@ test.describe('M3 player controls', () => {
 						)
 						project.database
 							.prepare(
-								"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch3', 3, 'producing')",
+								`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+							 VALUES (?, 'ch3', 'v1', '后续章节', 3, 'writing', 0, 1, 0, 0)`,
 							)
 							.run(playerWorkId)
-						seedChapterTaskRows(project.database, playerWorkId, ['ch3'])
 					}
 					if (scenario === 'reread successor')
 						project.database
 							.prepare(
-								"UPDATE chapter SET user_state = 'published' WHERE chapter_id = 'ch2'",
+								"UPDATE chapter SET status = 'published', published = 1 WHERE chapter_id = 'ch2'",
 							)
 							.run()
 				}
@@ -1002,7 +998,7 @@ test.describe('M3 player controls', () => {
 						using project = await Project.open(root)
 						project.database
 							.prepare(
-								"UPDATE chapter SET user_state = 'published' WHERE chapter_id = 'ch3'",
+								"UPDATE chapter SET status = 'published', published = 1 WHERE chapter_id = 'ch3'",
 							)
 							.run()
 					}
@@ -1035,7 +1031,7 @@ test.describe('M3 player controls', () => {
 						using project = await Project.open(root)
 						project.database
 							.prepare(
-								"UPDATE chapter SET user_state = 'published' WHERE chapter_id = 'ch2'",
+								"UPDATE chapter SET status = 'published', published = 1 WHERE chapter_id = 'ch2'",
 							)
 							.run()
 					}
@@ -1050,7 +1046,9 @@ test.describe('M3 player controls', () => {
 						join(directory, 'profile', 'projects', playerWorkId),
 						root,
 					)
-					await triggerProductionSnapshot(page, playerWorkId)
+					await page.evaluate(async (id) => {
+						await window.novelive.call('crew.stop', { workId: id }).promise
+					}, playerWorkId)
 					await expect(
 						page.getByRole('button', { name: '下一章已就绪，点击开始' }),
 					).toBeVisible({ timeout: 15000 })

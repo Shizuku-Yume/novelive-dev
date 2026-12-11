@@ -1,7 +1,15 @@
-import type {
-	CrewAlertEvent,
-	ProductionSnapshot,
-} from '@novelive/creator/contract'
+import type { CrewAlertEvent } from '@novelive/creator/contract'
+
+export interface ProductionSnapshotLike {
+	workId: string
+	blockedChapterId?: string
+	chapters: readonly {
+		chapterId: string
+		status: string
+		step?: string
+		issue?: { kind: string }
+	}[]
+}
 
 /**
  * Pure deep-link builders for system-notification clicks. Every target is a
@@ -114,15 +122,15 @@ const painterIssueKinds: Record<string, true> = {
  * preparation failure, which is the archivist's import anchor.
  */
 export function inferAttentionRoleFromSnapshot(
-	snapshot: ProductionSnapshot,
-	chapter?: ProductionSnapshot['chapters'][number],
+	snapshot: ProductionSnapshotLike,
+	chapter?: ProductionSnapshotLike['chapters'][number],
 ): { role: string; anchorKind: string; anchorId: string } {
 	if (chapter) {
 		const anchor = { anchorKind: 'chapter', anchorId: chapter.chapterId }
 		if (chapter.issue && painterIssueKinds[chapter.issue.kind])
 			return { role: 'painter', ...anchor }
 		if (chapter.status === 'producing') {
-			const step: string = chapter.step
+			const step = chapter.step ?? ''
 			if (step === 'review') return { role: 'reviewer', ...anchor }
 			if (step === 'direct' || step === 'stage')
 				return { role: 'director', ...anchor }

@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { projectFiles } from '@novelive/format/model'
-import type { ProposedMark } from '../pipeline/writing/marks'
+export type ProposedMark = {
+	name: string
+	css: string
+	perChar: boolean
+}
+
 import type { Project } from '../project'
 
 export const markProposalKind = 'custom-mark'
@@ -11,13 +16,13 @@ type Target = { workId: string; chapterId: string }
 export function pendingMarks(project: Project, { workId, chapterId }: Target) {
 	return project.database
 		.prepare(
-			`SELECT proposal_id, payload FROM proposal WHERE work_id = ? AND status = 'pending'
-			AND kind = ? AND json_extract(payload, '$.chapterId') = ? ORDER BY rowid`,
+			`SELECT pending_id, payload FROM pending_action WHERE work_id = ? AND kind = ?
+			AND chapter_id = ? ORDER BY rowid`,
 		)
 		.all(workId, markProposalKind, chapterId)
-		.map(({ proposal_id, payload }) => {
+		.map(({ pending_id, payload }) => {
 			const { name, css, perChar } = JSON.parse(String(payload)) as StoredMark
-			return { id: String(proposal_id), name, css, perChar }
+			return { id: String(pending_id), name, css, perChar }
 		})
 }
 
@@ -70,17 +75,17 @@ export function writeMarkSuggestions(
 	marks: readonly ProposedMark[],
 ) {
 	const insert = db.prepare(
-		'INSERT INTO proposal (proposal_id, work_id, kind, prompt, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+		'INSERT INTO pending_action (pending_id, work_id, kind, chapter_id, instruction, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
 	)
 	db.prepare(
-		`DELETE FROM proposal WHERE work_id = ? AND kind = ? AND status = 'pending'
-			AND json_extract(payload, '$.chapterId') = ?`,
+		'DELETE FROM pending_action WHERE work_id = ? AND kind = ? AND chapter_id = ?',
 	).run(workId, markProposalKind, chapterId)
 	for (const mark of marks)
 		insert.run(
 			randomUUID(),
 			workId,
 			markProposalKind,
+			chapterId,
 			mark.name,
 			JSON.stringify({ ...mark, chapterId } satisfies StoredMark),
 			Date.now(),
@@ -90,7 +95,7 @@ export function writeMarkSuggestions(
 export function discardMark(project: Project, workId: string, id: string) {
 	project.database
 		.prepare(
-			'DELETE FROM proposal WHERE work_id = ? AND kind = ? AND proposal_id = ?',
+			'DELETE FROM pending_action WHERE work_id = ? AND kind = ? AND pending_id = ?',
 		)
 		.run(workId, markProposalKind, id)
 }
@@ -102,7 +107,7 @@ export function discardAcceptedMarks(
 ) {
 	project.database
 		.prepare(
-			`DELETE FROM proposal WHERE work_id = ? AND kind = ? AND status = 'pending'
+			`DELETE FROM pending_action WHERE work_id = ? AND kind = ?
 			AND json_extract(payload, '$.name') = ?`,
 		)
 		.run(workId, markProposalKind, name)

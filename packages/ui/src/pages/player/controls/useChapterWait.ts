@@ -1,4 +1,7 @@
-import { productionSnapshotEvent } from '@novelive/creator/contract'
+import {
+	chapterChangedEvent,
+	crewSummaryEvent,
+} from '@novelive/creator/contract'
 import type { PlaybackMode } from '@novelive/player/contract'
 import { useEffect } from 'react'
 import { formatErrorText, humanizeError } from '../../../format/errors'
@@ -96,35 +99,28 @@ export function useChapterWait({
 					})),
 				)
 		}
+		const fetchStatus = () => {
+			if (cancelled) return
+			window.novelive
+				.call('production.playerStatus', {
+					workId: work,
+					...(directory ? { directory } : {}),
+				})
+				.promise.then(applyChapters, (error: unknown) => {
+					if (!cancelled)
+						onError(
+							`${t('无法更新章节制作进度，请重试。')} ${formatErrorText(humanizeError(error))}`,
+						)
+				})
+		}
 		// 初始一次性拉取：覆盖事件订阅建立之前已经发布的边界。
-		window.novelive
-			.call('production.playerStatus', {
-				workId: work,
-				...(directory ? { directory } : {}),
-			})
-			.promise.then(applyChapters, (error: unknown) => {
-				if (!cancelled)
-					onError(
-						`${t('无法更新章节制作进度，请重试。')} ${formatErrorText(humanizeError(error))}`,
-					)
-			})
-		// 之后纯事件驱动：制作快照是发布状态的唯一事实来源（spec 规则 5）。
+		fetchStatus()
+		// 之后事件驱动：收到章节变更或制作组摘要事件时刷新发布状态。
 		const off = window.novelive.on('event', ({ scope, scopeId, event }) => {
 			if (scope !== 'work' || scopeId !== work) return
-			if (!productionSnapshotEvent.check(event)) return
-			applyChapters({
-				chapters: event.payload.chapters.map((chapter) => ({
-					chapterId: chapter.chapterId,
-					title: event.payload.chapterTitles?.[chapter.chapterId] ?? '',
-					published: chapter.status === 'published',
-					progress:
-						chapter.status === 'producing'
-							? t('制作中')
-							: chapter.status === 'published'
-								? t('已发布')
-								: t('等待'),
-				})),
-			})
+			if (!chapterChangedEvent.check(event) && !crewSummaryEvent.check(event))
+				return
+			fetchStatus()
 		})
 		return () => {
 			cancelled = true

@@ -43,6 +43,7 @@ import {
 	type AssetRecord,
 	type AssetStatus,
 	type AssetVersionRecord,
+	type AssetVersionStatus,
 	type CrewRole,
 	type DomainProject,
 	DomainProjectError,
@@ -216,6 +217,214 @@ const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
 	placeholder: '占位图',
 	stale: '已过期需重绘',
 	needs_attention: '需要处理',
+}
+
+const ASSET_VERSION_STATUS_LABELS: Record<AssetVersionStatus, string> = {
+	candidate: '候选',
+	adopted: '已采用',
+	rejected: '已弃用',
+}
+
+const SCOPE_LEVEL_LABELS: Record<ProjectScope['level'], string> = {
+	series: '系列',
+	volume: '本卷',
+	work: '本作品',
+}
+
+// 常见 slug 词的中文对照：资产键逐段翻译时使用；查不到词的段交给
+// 位置通用的中文占位词，避免把 `main_visual` 这类机器键原样搬上卡片。
+const CARD_SLUG_WORD_LABELS: Record<string, string> = {
+	calm: '平静',
+	neutral: '常态',
+	happy: '开心',
+	smile: '微笑',
+	sad: '难过',
+	worried: '担忧',
+	angry: '生气',
+	surprised: '惊讶',
+	shy: '害羞',
+	serious: '严肃',
+	thinking: '思考',
+	tired: '疲惫',
+	fear: '害怕',
+	cry: '哭泣',
+	blush: '脸红',
+	dusk: '黄昏',
+	day: '白天',
+	night: '夜晚',
+	dawn: '清晨',
+	evening: '傍晚',
+	morning: '早晨',
+	rain: '雨天',
+	snow: '雪天',
+	interior: '室内',
+	exterior: '室外',
+	base: '基础',
+	default: '默认',
+	casual: '日常',
+	formal: '正装',
+	dress: '礼服',
+	uniform: '制服',
+	tracksuit: '运动服',
+	coat: '外套',
+	armor: '铠甲',
+	robe: '长袍',
+	cloak: '斗篷',
+}
+
+function cardSlugLabel(id: string): string | undefined {
+	const direct = CARD_SLUG_WORD_LABELS[id]
+	if (direct) {
+		return direct
+	}
+	const words = id.split(/[-_]+/).filter(Boolean)
+	if (words.length > 1 && words.every((word) => CARD_SLUG_WORD_LABELS[word])) {
+		return words.map((word) => CARD_SLUG_WORD_LABELS[word]).join('·')
+	}
+	return undefined
+}
+
+/** 设定集里查到的中文名/描述，用于把资产键翻译成卡片展示标签。 */
+export interface AssetCardLabelNames {
+	characters?: Readonly<Record<string, string>>
+	costumes?: Readonly<Record<string, string>>
+	expressions?: Readonly<Record<string, string>>
+	locations?: Readonly<Record<string, string>>
+	variants?: Readonly<Record<string, string>>
+}
+
+/**
+ * 资产键（`main_visual`、`ada/uniform/neutral`、`school-rooftop/day`、
+ * `cg-…`）→ 卡片展示标签。优先设定集名字与造型／表情／变体描述，
+ * 然后 slug 词表，最后按位置的通用中文占位词；任何情况下都不把
+ * 英文 slug 或 `a/b/c` 原键渲染进卡片标题／摘要／字段。
+ */
+export function assetCardLabel(
+	assetId: string,
+	names?: AssetCardLabelNames,
+): string {
+	const trimmed = assetId.trim()
+	if (!trimmed) {
+		return '美术资产'
+	}
+	if (
+		trimmed === 'main_visual' ||
+		trimmed === 'main-visual' ||
+		trimmed === 'style'
+	) {
+		return '主视觉'
+	}
+	if (trimmed.startsWith('cg-')) {
+		return cardSlugLabel(trimmed.slice(3)) ?? '插画'
+	}
+	const parts = trimmed.split('/').filter(Boolean)
+	if (parts.length === 0) {
+		return '美术资产'
+	}
+	const [first, second, third] = parts
+	const headIsCharacter = names?.characters?.[first] !== undefined
+	const looksLikeLocation =
+		names?.locations !== undefined &&
+		Object.keys(names.locations).length > 0 &&
+		!headIsCharacter
+	const head =
+		names?.characters?.[first] ??
+		names?.locations?.[first] ??
+		cardSlugLabel(first) ??
+		(parts.length === 3
+			? '角色'
+			: parts.length === 2 || looksLikeLocation
+				? '场景'
+				: '造型')
+	const labels = [head]
+	if (second) {
+		labels.push(
+			names?.costumes?.[`${first}/${second}`] ??
+				names?.variants?.[`${first}/${second}`] ??
+				cardSlugLabel(second) ??
+				(headIsCharacter ? '造型' : '场景'),
+		)
+	}
+	if (third) {
+		labels.push(
+			names?.expressions?.[`${first}/${third}`] ??
+				cardSlugLabel(third) ??
+				'表情',
+		)
+	}
+	return labels.filter(Boolean).join(' · ')
+}
+
+/** 从继承设定集构建资产标签查找表（人物/场景名与造型/表情/变体描述）。 */
+function assetCardLabelNamesFromBible(bible: {
+	character: readonly {
+		id: string
+		name?: string
+		costumes?: readonly { id: string; description?: string }[]
+		expressions?: readonly { id: string; description?: string }[]
+	}[]
+	location: readonly {
+		id: string
+		name?: string
+		variants?: readonly { id: string; description?: string }[]
+	}[]
+}): AssetCardLabelNames {
+	const characters: Record<string, string> = {}
+	const costumes: Record<string, string> = {}
+	const expressions: Record<string, string> = {}
+	const locations: Record<string, string> = {}
+	const variants: Record<string, string> = {}
+	for (const character of bible.character) {
+		if (character.name) {
+			characters[character.id] = character.name
+		}
+		for (const costume of character.costumes ?? []) {
+			if (costume.description) {
+				costumes[`${character.id}/${costume.id}`] = costume.description
+			}
+		}
+		for (const expression of character.expressions ?? []) {
+			if (expression.description) {
+				expressions[`${character.id}/${expression.id}`] = expression.description
+			}
+		}
+	}
+	for (const location of bible.location) {
+		if (location.name) {
+			locations[location.id] = location.name
+		}
+		for (const variant of location.variants ?? []) {
+			if (variant.description) {
+				variants[`${location.id}/${variant.id}`] = variant.description
+			}
+		}
+	}
+	return { characters, costumes, expressions, locations, variants }
+}
+
+/**
+ * 版本号 → 卡片展示标签（`第 N 版`）：按资产版本时间线求位次，
+ * 原始 UUID 只留在机器 payload 里，不上卡片。
+ */
+function versionCardLabel(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+	versionId: string | undefined,
+): string {
+	if (!versionId) {
+		return '已生成'
+	}
+	const history = project.store.listAssetVersions(workId, assetId)
+	const index = history.findIndex((item) => item.versionId === versionId)
+	if (index === -1) {
+		return '已生成'
+	}
+	const status = history[index]
+	const statusLabel = status ? ASSET_VERSION_STATUS_LABELS[status.status] : ''
+	return statusLabel
+		? `第 ${index + 1} 版（${statusLabel}）`
+		: `第 ${index + 1} 版`
 }
 
 const CHECK_LABELS = {
@@ -1170,6 +1379,7 @@ type ArtPaintArgs = Static<typeof artPaintSchema>
 
 interface ArtPaintDetails {
 	assetId: string
+	assetLabel?: string
 	versionId?: string
 	width?: number
 	height?: number
@@ -1226,6 +1436,7 @@ type ArtInspectArgs = Static<typeof artInspectSchema>
 
 interface ArtInspectDetails {
 	assetId: string
+	assetLabel?: string
 	versionId?: string
 	verdict: ArtInspectArgs['verdict']
 	feedback: string
@@ -1335,7 +1546,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 							: versions
 									.map(
 										(ver, index) =>
-											`${index + 1}. 版本 ${ver.versionId}（来源：${ver.origin === 'painter' ? '原画师' : '创作者'}｜状态：${ver.status}）`,
+											`${index + 1}. 版本 ${ver.versionId}（来源：${ver.origin === 'painter' ? '原画师' : '创作者'}｜状态：${ASSET_VERSION_STATUS_LABELS[ver.status]}）`,
 									)
 									.join('\n')
 					return {
@@ -1412,7 +1623,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 							registryMatches
 								.map(
 									(entry, idx) =>
-										`${idx + 1}. ${entry.id}（继承来源：${entry.provenance}｜状态：${entry.status}）`,
+										`${idx + 1}. ${entry.id}（继承来源：${SCOPE_LEVEL_LABELS[entry.provenance as ProjectScope['level']] ?? '本作品'}｜状态：${ASSET_STATUS_LABELS[entry.status as AssetStatus] ?? entry.status}）`,
 								)
 								.join('\n')
 
@@ -1463,9 +1674,12 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 								? [
 										{
 											label: '最新版本',
-											value: sanitizeCardText(
-												versions[versions.length - 1].versionId,
-											),
+											value: (() => {
+												const latest = versions[versions.length - 1]
+												const statusLabel =
+													ASSET_VERSION_STATUS_LABELS[latest.status]
+												return `第 ${versions.length} 版（${statusLabel}）`
+											})(),
 										},
 									]
 								: []),
@@ -1487,7 +1701,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 										value: sanitizeCardText(
 											assets
 												.slice(0, 4)
-												.map((item) => item.assetId)
+												.map((item) => assetCardLabel(item.assetId))
 												.join('、'),
 										),
 									},
@@ -1754,14 +1968,23 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					value:
 						details.plannedAssetIds.length === 0
 							? '无新增资产'
-							: sanitizeCardText(details.plannedAssetIds.join('、')),
+							: sanitizeCardText(
+									details.plannedAssetIds
+										.map((assetId) => assetCardLabel(assetId))
+										.join('、'),
+								),
 				},
 			]
 			if (mergedEntries.length > 0) {
 				fields.push({
 					label: '同义表情合并',
 					value: sanitizeCardText(
-						mergedEntries.map(([from, to]) => `${from} → ${to}`).join('；'),
+						mergedEntries
+							.map(
+								([from, to]) =>
+									`${assetCardLabel(from)} → ${assetCardLabel(to)}`,
+							)
+							.join('；'),
 					),
 				})
 			}
@@ -2129,6 +2352,10 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					assetId: params.assetId,
 					versionId: registered.version.versionId,
 					width: checkResult.width,
+					assetLabel: assetCardLabel(
+						params.assetId,
+						assetCardLabelNamesFromBible(bible),
+					),
 					height: checkResult.height,
 					checkPassed: true,
 					referenceCount: assembledRefs.length,
@@ -2153,7 +2380,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					),
 					assetIds: [args.assetId],
 					fields: [
-						{ label: '资产编号', value: sanitizeCardText(args.assetId) },
+						{ label: '资产', value: assetCardLabel(args.assetId) },
 						...(details?.unsupported
 							? [{ label: '模型能力', value: '当前模型不支持透明底通道' }]
 							: []),
@@ -2179,7 +2406,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					kind: 'asset_preview',
 					status: 'running',
 					title: '正在绘制美术资产',
-					summary: `正在组装参考图并绘制「${sanitizeCardText(args.assetId)}」…`,
+					summary: `正在组装参考图并绘制「${assetCardLabel(args.assetId)}」…`,
 					assetIds: [args.assetId],
 				}
 			}
@@ -2189,10 +2416,13 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 				kind: 'asset_preview',
 				status: 'success',
 				title: '候选图绘制完成',
-				summary: `资产「${sanitizeCardText(details.assetId)}」已通过技术校验并登记候选版本。`,
+				summary: `资产「${details.assetLabel ?? assetCardLabel(details.assetId)}」已通过技术校验并登记候选版本。`,
 				assetIds: [details.assetId],
 				fields: [
-					{ label: '资产编号', value: sanitizeCardText(details.assetId) },
+					{
+						label: '资产',
+						value: details.assetLabel ?? assetCardLabel(details.assetId),
+					},
 					{
 						label: '画布尺寸',
 						value:
@@ -2203,7 +2433,12 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					{ label: '技术校验', value: '通过（分辨率/安全区/边缘达标）' },
 					{
 						label: '候选版本',
-						value: sanitizeCardText(details.versionId ?? '已生成'),
+						value: versionCardLabel(
+							ctx.project,
+							ctx.workId,
+							details.assetId,
+							details.versionId,
+						),
 					},
 				],
 			}
@@ -2362,7 +2597,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 						content: [
 							{
 								type: 'text',
-								text: `资产「${params.assetId}」版本「${targetVersionId}」验收通过，已设为当前可用版本。`,
+								text: `资产「${assetCardLabel(params.assetId)}」版本「${targetVersionId}」验收通过，已设为当前可用版本。`,
 							},
 						],
 						details: {
@@ -2459,10 +2694,10 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					ctx.workId,
 				)
 				const proposalId = randomUUID()
-				const title = `确认降敏调整「${params.assetId}」`
+				const title = `确认降敏调整「${assetCardLabel(params.assetId)}」`
 				const summary = sanitizeCardText(params.desensitizeProposal.reason)
 				const fields: UiCardField[] = [
-					{ label: '目标资产', value: sanitizeCardText(params.assetId) },
+					{ label: '目标资产', value: assetCardLabel(params.assetId) },
 					{ label: '降敏原因', value: summary },
 					{
 						label: '原视觉方案',
@@ -2601,7 +2836,8 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 						kind: 'proposal',
 						status: 'pending_confirm',
 						title: sanitizeCardText(
-							details.proposalTitle ?? `确认降敏调整「${details.assetId}」`,
+							details.proposalTitle ??
+								`确认降敏调整「${assetCardLabel(details.assetId)}」`,
 						),
 						summary: sanitizeCardText(
 							details.proposalSummary ?? details.feedback,
@@ -2650,18 +2886,26 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					status: passed ? 'success' : 'warning',
 					title: passed ? '美术验收通过' : '美术验收驳回',
 					summary: passed
-						? `资产「${sanitizeCardText(details.assetId)}」版本已通过审核并正式采用。`
+						? `资产「${details.assetLabel ?? assetCardLabel(details.assetId)}」版本已通过审核并正式采用。`
 						: details.placeholderGenerated
 							? `版本已驳回且重试耗尽，已生成占位图并标记资产为「需要处理」。`
 							: `版本已驳回：${sanitizeCardText(details.feedback)}`,
 					assetIds: [details.assetId],
 					fields: [
-						{ label: '资产编号', value: sanitizeCardText(details.assetId) },
+						{
+							label: '资产',
+							value: details.assetLabel ?? assetCardLabel(details.assetId),
+						},
 						...(details.versionId
 							? [
 									{
 										label: '验收版本',
-										value: sanitizeCardText(details.versionId),
+										value: versionCardLabel(
+											ctx.project,
+											ctx.workId,
+											details.assetId,
+											details.versionId,
+										),
 									},
 								]
 							: []),

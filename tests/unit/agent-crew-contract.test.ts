@@ -46,8 +46,18 @@ import {
 	toCrewCommandError,
 	validatedEvent,
 } from '../../packages/creator/src/contract'
-import { listClearedGates } from '../../packages/creator/src/crew'
-import { DomainProject } from '../../packages/creator/src/domain/project'
+import {
+	createBibleTools,
+	createRulesTools,
+	createSourceTools,
+	listClearedGates,
+	type WriterConfigSnapshot,
+	type WriterConfigStore,
+} from '../../packages/creator/src/crew'
+import {
+	DomainProject,
+	resolveInheritedBible,
+} from '../../packages/creator/src/domain'
 import {
 	attachmentResponse,
 	noveliveResourceResponse,
@@ -1301,6 +1311,561 @@ describe('crew app runtime command routing', () => {
 		expect(
 			rules.rules.some((rule) => rule.ruleId === ruleAdded.rule.ruleId),
 		).toBe(false)
+	})
+
+	test('workflow.gate_approve resolves gate via session.proposal.resolve and canvas.confirm clears stale pending proposal', async () => {
+		await seedProposal({
+			proposalId: 'gate-ch1-playtest',
+			actionKind: 'workflow.gate_approve',
+			tier: 'confirm',
+			targetKind: 'workflow',
+			targetId: 'ch1_playtest',
+		})
+
+		const resolved = await call('session.proposal.resolve', {
+			workId: WORK_ID,
+			proposalId: 'gate-ch1-playtest',
+			decision: 'approve',
+		})
+		expect(['approved', 'executed']).toContain(resolved.proposal.status)
+
+		const queueAfter = await call('crew.queue', {})
+		expect(queueAfter.entries.some((entry) => entry.workId === WORK_ID)).toBe(
+			true,
+		)
+
+		const checkProj = await DomainProject.open(projectRoot)
+		try {
+			expect(listClearedGates(checkProj, WORK_ID).has('ch1_playtest')).toBe(
+				true,
+			)
+		} finally {
+			checkProj.close()
+		}
+
+		await seedProposal({
+			proposalId: 'gate-outline-canvas',
+			actionKind: 'workflow.gate_approve',
+			tier: 'confirm',
+			targetKind: 'workflow',
+			targetId: 'outline',
+		})
+		const confirmed = await call('canvas.confirm', {
+			workId: WORK_ID,
+			kind: 'outline',
+		})
+		expect(confirmed.confirmed).toBe(true)
+
+		const checkProj2 = await DomainProject.open(projectRoot)
+		try {
+			expect(checkProj2.store.getProposal('gate-outline-canvas')?.status).toBe(
+				'approved',
+			)
+			expect(
+				checkProj2.store.listProposals(WORK_ID, { status: 'pending' }),
+			).toEqual([])
+		} finally {
+			checkProj2.close()
+		}
+	})
+
+	test('art.desensitize approval resets asset to pending, saves desensitized guidance, and re-enqueues unless stopped', async () => {
+		const project = await DomainProject.open(projectRoot)
+		let sessionId = ''
+		try {
+			const session =
+				project.store.findSessionByAnchor(
+					WORK_ID,
+					'producer',
+					'work',
+					WORK_ID,
+				) ??
+				project.store.createSession({
+					workId: WORK_ID,
+					role: 'producer',
+					anchorKind: 'work',
+					anchorId: WORK_ID,
+					title: '制片主线',
+					origin: 'user',
+				})
+			sessionId = session.sessionId
+			project.store.upsertAsset({
+				workId: WORK_ID,
+				assetId: 'alice/uniform/neutral',
+				kind: 'character',
+				scopeLevel: 'work',
+				scopeId: WORK_ID,
+				filePath: 'assets/alice_uniform_neutral.webp',
+				status: 'needs_attention',
+				revision: 2,
+				metadata: {
+					description: '原视觉描述',
+					promptSummary: '原提示词摘要',
+				},
+			})
+			project.store.createProposal({
+				proposalId: 'prop-desensitize-run',
+				workId: WORK_ID,
+				sessionId,
+				actionKind: 'art.desensitize',
+				tier: 'confirm',
+				targetKind: 'asset',
+				targetId: 'alice/uniform/neutral',
+				targetRevision: 2,
+				summary: {
+					title: '确认降敏调整「alice/uniform/neutral」',
+					summary: '避免触发合规拦截',
+					payload: {
+						assetId: 'alice/uniform/neutral',
+						reason: '避免触发合规拦截',
+						originalVisual: '原视觉描述',
+						proposedVisual: '改用剪影与柔和光线构图',
+					},
+				},
+			})
+		} finally {
+			project.close()
+		}
+
+		const resolved = await call('session.proposal.resolve', {
+			workId: WORK_ID,
+			proposalId: 'prop-desensitize-run',
+			decision: 'approve',
+		})
+		expect(['approved', 'executed']).toContain(resolved.proposal.status)
+
+		const queueAfter = await call('crew.queue', {})
+		expect(queueAfter.entries.some((entry) => entry.workId === WORK_ID)).toBe(
+			true,
+		)
+
+		const check1 = await DomainProject.open(projectRoot)
+		try {
+			const updatedAsset = check1.store.getAsset(
+				WORK_ID,
+				'alice/uniform/neutral',
+			)
+			expect(updatedAsset?.status).toBe('pending')
+			expect(updatedAsset?.revision).toBe(3)
+			expect(updatedAsset?.metadata.description).toBe('改用剪影与柔和光线构图')
+			expect(updatedAsset?.metadata.promptSummary).toBe(
+				'改用剪影与柔和光线构图',
+			)
+			expect(updatedAsset?.metadata.desensitizedGuidance).toBe(
+				'改用剪影与柔和光线构图',
+			)
+		} finally {
+			check1.close()
+		}
+
+		// When manually stopped, art.desensitize approval must not auto-start/re-enqueue.
+		await call('crew.stop', { workId: WORK_ID, reason: '手动暂停' })
+		const project2 = await DomainProject.open(projectRoot)
+		try {
+			project2.store.updateAssetStatus(
+				WORK_ID,
+				'alice/uniform/neutral',
+				'needs_attention',
+			)
+			project2.store.createProposal({
+				proposalId: 'prop-desensitize-stopped',
+				workId: WORK_ID,
+				sessionId,
+				actionKind: 'art.desensitize',
+				tier: 'confirm',
+				targetKind: 'asset',
+				targetId: 'alice/uniform/neutral',
+				targetRevision: 3,
+				summary: {
+					title: '确认降敏调整「alice/uniform/neutral」',
+					summary: '再次调整',
+					payload: {
+						assetId: 'alice/uniform/neutral',
+						proposedVisual: '纯背景意象构图',
+					},
+				},
+			})
+		} finally {
+			project2.close()
+		}
+
+		await call('session.proposal.resolve', {
+			workId: WORK_ID,
+			proposalId: 'prop-desensitize-stopped',
+			decision: 'approve',
+		})
+		const queueStopped = await call('crew.queue', {})
+		const entry = queueStopped.entries.find((e) => e.workId === WORK_ID)
+		expect(entry?.state).toBe('paused')
+	})
+
+	test('session.proposal.undo supports bible_write, bible_resolve_conflict, source_edit_volumes, source_screen_illustrations, and revision conflict checks', async () => {
+		const project = await DomainProject.open(projectRoot)
+		let sessionId = ''
+		try {
+			const session = project.store.createSession({
+				workId: WORK_ID,
+				role: 'archivist',
+				anchorKind: 'bible',
+				anchorId: WORK_ID,
+				title: '资料员设定会话',
+				origin: 'user',
+			})
+			sessionId = session.sessionId
+			await project.writeFile(
+				projectFiles.chapterText(CHAPTER_ID),
+				'第一段内容。\n\n第二段内容。\n\n第三段内容。\n',
+			)
+			await project.writeFile(projectFiles.chapterNotes(CHAPTER_ID), '注释1\n')
+			await project.write(
+				projectFiles.chapter({
+					volumeId: VOLUME_ID,
+					workId: WORK_ID,
+					chapterId: CHAPTER_ID,
+				}),
+				{
+					formatVersion,
+					chapterId: CHAPTER_ID,
+					title: '第一章',
+					sceneIds: [],
+					paragraphIds: ['p0001', 'p0002', 'p0003'],
+					cg: [],
+				},
+			)
+			await project.writeFile(
+				'source/imports/illustrations/illu-1.png',
+				Buffer.from([1, 2, 3]),
+			)
+
+			type GenericTool = {
+				name: string
+				execute: (
+					toolCallId: string,
+					params: Record<string, unknown>,
+				) => Promise<{ details?: unknown; isError?: boolean }>
+			}
+			const allTools = [
+				...createBibleTools({
+					project,
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					sessionId,
+					role: 'archivist',
+				}),
+				...createSourceTools({
+					project,
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					sessionId,
+					role: 'archivist',
+				}),
+			] as unknown as GenericTool[]
+			const execTool = async (
+				name: string,
+				toolCallId: string,
+				params: Record<string, unknown>,
+			): Promise<{ proposalId: string; isError?: boolean }> => {
+				const found = allTools.find((tool) => tool.name === name)
+				if (!found) {
+					throw new Error(`Missing tool ${name}`)
+				}
+				const res = await found.execute(toolCallId, params)
+				const details = res.details
+				if (
+					!details ||
+					typeof details !== 'object' ||
+					!('proposalId' in details) ||
+					typeof details.proposalId !== 'string'
+				) {
+					throw new Error(`Missing proposalId in ${name} result`)
+				}
+				return {
+					proposalId: details.proposalId,
+					isError: res.isError,
+				}
+			}
+
+			// 1. bible_write new entry -> undo removes newly inserted entry & emits bible.changed
+			const bwNew = await execTool('bible_write', 'bw-new', {
+				collection: 'character',
+				entry: {
+					id: 'alice',
+					name: '爱丽丝',
+					identity: '女主角',
+					appearance: {
+						description: '银发少女',
+						anchorFeatures: ['银发', '蓝瞳'],
+						keyColors: { hair: 'silver', eyes: 'blue', clothing: 'navy' },
+					},
+				},
+			})
+			expect(bwNew.isError).not.toBe(true)
+			const bwNewPropId = bwNew.proposalId
+			const undoneNew = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: bwNewPropId,
+			})
+			expect(undoneNew.proposal.status).toBe('undone')
+			const afterUndoNew = await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId: VOLUME_ID,
+				workId: WORK_ID,
+			})
+			expect(
+				afterUndoNew.character.find((c) => c.id === 'alice'),
+			).toBeUndefined()
+
+			// 2. bible_write update existing entry -> revision_conflict on stale proposal, undo restores latest previousEntry
+			const bwSeed = await execTool('bible_write', 'bw-seed', {
+				collection: 'glossary',
+				entry: {
+					id: 'term-1',
+					original: 'Starlight',
+					written: '星光',
+					category: 'concept',
+					note: '旧译',
+				},
+			})
+			const bwSeedPropId = bwSeed.proposalId
+			const bwUpdate = await execTool('bible_write', 'bw-upd', {
+				collection: 'glossary',
+				entry: {
+					id: 'term-1',
+					original: 'Starlight',
+					written: '星辉',
+					category: 'concept',
+					note: '新译',
+				},
+			})
+			const bwUpdatePropId = bwUpdate.proposalId
+
+			// Attempting to undo bwSeed now must hit revision_conflict because bwUpdate bumped work revision!
+			const conflictErr = await callError('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: bwSeedPropId,
+			})
+			expect(conflictErr.code).toBe('proposal_conflict')
+			expect(conflictErr.message).toContain('已有新修改')
+
+			// Undo the latest glossary update cleanly (matching current work revision)
+			const undoneUpdate = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: bwUpdatePropId,
+			})
+			expect(undoneUpdate.proposal.status).toBe('undone')
+			expect(events.some((e) => e.type === 'bible.changed')).toBe(true)
+			const afterUndoUpdate = await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId: VOLUME_ID,
+				workId: WORK_ID,
+			})
+			expect(
+				afterUndoUpdate.glossary.find((g) => g.id === 'term-1')?.written,
+			).toBe('星光')
+
+			// 3. bible_write:outline -> undo restores skeleton & digest
+			const outlineWrite = await execTool('bible_write', 'bw-outline', {
+				collection: 'outline',
+				entry: {
+					overview: '第一卷大纲概览',
+					summary: '第一卷摘要',
+				},
+			})
+			const outlinePropId = outlineWrite.proposalId
+			const undoneOutline = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: outlinePropId,
+			})
+			expect(undoneOutline.proposal.status).toBe('undone')
+			expect(
+				await project.readOptional(projectFiles.skeleton(VOLUME_ID)),
+			).toBeUndefined()
+
+			// 4. bible_resolve_conflict -> undo restores previous conflicted entry
+			const bwConflictSeed = await execTool('bible_write', 'bw-conflict-seed', {
+				collection: 'location',
+				entry: {
+					id: 'cafe',
+					name: '旧咖啡馆',
+					description: '红砖小店',
+					status: 'candidate',
+					conflict: '红砖小店 vs 石砌咖啡馆',
+				},
+			})
+			expect(bwConflictSeed.isError).not.toBe(true)
+			const conflictRes = await execTool('bible_resolve_conflict', 'brc-1', {
+				collection: 'location',
+				entryId: 'cafe',
+				resolution: 'adopt_incoming',
+				incomingEntry: {
+					id: 'cafe',
+					name: '新咖啡馆',
+					description: '石砌咖啡馆',
+				},
+				reason: '以后续章节为准',
+			})
+			const conflictPropId = conflictRes.proposalId
+			const undoneConflict = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: conflictPropId,
+			})
+			expect(undoneConflict.proposal.status).toBe('undone')
+			const resolvedAfter = await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId: VOLUME_ID,
+				workId: WORK_ID,
+			})
+			const cafeAfter = resolvedAfter.location.find((l) => l.id === 'cafe')
+			expect(cafeAfter?.name).toBe('旧咖啡馆')
+			expect(cafeAfter?.status).toBe('candidate')
+			expect(cafeAfter?.conflict).toBe('红砖小店 vs 石砌咖啡馆')
+
+			// 5. source_edit_volumes: split_chapter -> undo restores single chapter, then rename_chapter -> undo restores title
+			const splitRes = await execTool('source_edit_volumes', 'sev-split', {
+				action: 'split_chapter',
+				chapterId: CHAPTER_ID,
+				splitBeforeParagraphId: 'p0002',
+				newChapterId: 'ch2',
+				newChapterTitle: '第二章',
+			})
+			const splitPropId = splitRes.proposalId
+			expect(project.store.listChapters(WORK_ID)).toHaveLength(2)
+			const undoneSplit = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: splitPropId,
+			})
+			expect(undoneSplit.proposal.status).toBe('undone')
+			expect(project.store.listChapters(WORK_ID)).toHaveLength(1)
+			expect(
+				(await project.readFile(projectFiles.chapterText(CHAPTER_ID))).toString(
+					'utf8',
+				),
+			).toContain('第三段内容')
+
+			const renameRes = await execTool('source_edit_volumes', 'sev-rename', {
+				action: 'rename_chapter',
+				chapterId: CHAPTER_ID,
+				title: '改名后第一章',
+			})
+			const renamePropId = renameRes.proposalId
+			const undoneRename = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: renamePropId,
+			})
+			expect(undoneRename.proposal.status).toBe('undone')
+			expect(project.store.getChapter(WORK_ID, CHAPTER_ID)?.title).toBe(
+				'第一章',
+			)
+
+			// 6. source_screen_illustrations: assign -> undo restores screening store
+			const screenRes = await execTool('source_screen_illustrations', 'ssi-1', {
+				action: 'assign',
+				illustrationId: 'illu-1',
+				category: 'character',
+				targetEntityId: 'alice',
+			})
+			const screenPropId = screenRes.proposalId
+			const undoneScreen = await call('session.proposal.undo', {
+				workId: WORK_ID,
+				proposalId: screenPropId,
+			})
+			expect(undoneScreen.proposal.status).toBe('undone')
+			const screeningJson = JSON.parse(
+				(
+					await project.readFile(
+						`volumes/${VOLUME_ID}/works/${WORK_ID}/illustrations-screening.json`,
+					)
+				).toString('utf8'),
+			) as { entries: Record<string, unknown> }
+			expect(screeningJson.entries['illu-1']).toBeUndefined()
+		} finally {
+			project.close()
+		}
+	})
+
+	test('session.proposal.undo rolls back writer.config.write via writerConfigStore', async () => {
+		let writerCfgState: WriterConfigSnapshot = {
+			style: '克制细腻',
+			constraints: '不得剧透',
+			sampling: { temperature: 0.7 },
+			replacements: [],
+		}
+		const writerConfigStore: WriterConfigStore = {
+			read: () => ({
+				...writerCfgState,
+				replacements: [...writerCfgState.replacements],
+			}),
+			update: (patch) => {
+				writerCfgState = {
+					...writerCfgState,
+					...patch,
+					sampling: patch.sampling ?? writerCfgState.sampling,
+					replacements: patch.replacements ?? writerCfgState.replacements,
+				}
+				return writerCfgState
+			},
+		}
+		const cfgRuntime = createCrewAppRuntime({
+			cacheDir,
+			resolveProjectDir: async (id) => (id === WORK_ID ? projectRoot : null),
+			publishEvent: () => {},
+			toolContextFactory: ({ project, workId, volumeId }) => ({
+				project,
+				workId,
+				volumeId,
+				writerConfigStore,
+			}),
+		})
+		const cfgHandlers = cfgRuntime.getHandlers()
+		try {
+			const project = await DomainProject.open(projectRoot)
+			let propId = ''
+			try {
+				const session = project.store.createSession({
+					workId: WORK_ID,
+					role: 'writer',
+					anchorKind: 'chapter',
+					anchorId: CHAPTER_ID,
+					title: '编剧会话',
+					origin: 'user',
+				})
+				const tools = createRulesTools({
+					project,
+					workId: WORK_ID,
+					role: 'writer',
+					sessionId: session.sessionId,
+					writerConfigStore,
+				})
+				const writeTool = tools.find((t) => t.name === 'writer_config_write')
+				const res = await writeTool?.execute('wc-1', {
+					style: '冷峻凌厉',
+					constraints: '短句为主',
+				})
+				const details = res?.details
+				if (
+					!details ||
+					typeof details !== 'object' ||
+					!('proposalId' in details) ||
+					typeof details.proposalId !== 'string'
+				) {
+					throw new Error('Missing proposalId in writer_config_write result')
+				}
+				propId = details.proposalId
+				expect(writerCfgState.style).toBe('冷峻凌厉')
+			} finally {
+				project.close()
+			}
+
+			const undone = await cfgHandlers['session.proposal.undo'](
+				{ workId: WORK_ID, proposalId: propId },
+				new AbortController().signal,
+			)
+			expect(undone.proposal.status).toBe('undone')
+			expect(writerCfgState.style).toBe('克制细腻')
+			expect(writerCfgState.constraints).toBe('不得剧透')
+		} finally {
+			await cfgRuntime.shutdown()
+		}
 	})
 
 	test('session.get extracts preview from top-level text_ref message content', async () => {

@@ -88,6 +88,13 @@ export type VisualIdeaUploadClassification = {
 	character: string[]
 	mono: string[]
 }
+export type IllustrationCropIndex = {
+	illustrations: readonly {
+		id: string
+		colorMode: 'color' | 'mono'
+		sightings: readonly unknown[]
+	}[]
+}
 
 /** Result of the EPUB illustration screening: every stored illustration
  * with its verdict (`recommended`, optional owning `characterId`), or the

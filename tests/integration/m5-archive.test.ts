@@ -102,12 +102,16 @@ describe('M5 .novelive archive', () => {
 		await rm(join(projectRoot, 'project.db'))
 		initializeExtractedProject(projectRoot)
 		using project = await Project.open(projectRoot)
-		project.tasks.registerWork({ workId: workA, title: work.title })
+		project.registerWork({
+			workId: workA,
+			title: work.title,
+			volumeId: scope.volumeId,
+		})
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, ?, 0, 'producing')",
+				"INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at) VALUES (?, ?, ?, 'Ch1', 1, 'writing', 0, 1, 0, 0)",
 			)
-			.run(workA, work.chapterIds[0])
+			.run(workA, work.chapterIds[0], scope.volumeId)
 		await exportProject({ projectRoot, destination, scope })
 		const installed = await InstalledPackages.open(directory, directory)
 		await installed.install(
@@ -151,12 +155,23 @@ describe('M5 .novelive archive', () => {
 			...first,
 			chapterId: second.chapterId,
 		})
-		project.tasks.registerWork({ workId: workA, title: work.title })
+		project.registerWork({
+			workId: workA,
+			title: work.title,
+			volumeId: scope.volumeId,
+		})
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, ?, 0, 'producing'), (?, ?, 1, 'published')",
+				"INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at) VALUES (?, ?, ?, 'Ch1', 1, 'writing', 0, 1, 0, 0), (?, ?, ?, 'Ch2', 2, 'published', 1, 1, 0, 0)",
 			)
-			.run(workA, ref.chapterId, workA, second.chapterId)
+			.run(
+				workA,
+				ref.chapterId,
+				scope.volumeId,
+				workA,
+				second.chapterId,
+				scope.volumeId,
+			)
 		for (const sceneId of first.sceneIds)
 			await project.writeFile(
 				projectFiles.scene(second, sceneId),

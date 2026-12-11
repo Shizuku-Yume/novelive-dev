@@ -15,7 +15,7 @@ import {
 	Subtitles,
 	Trash2,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import { Button, IconButton } from '../../components/Button'
 import { Chip } from '../../components/Card'
 import { Collapse } from '../../components/Collapse'
@@ -77,6 +77,7 @@ export interface SentenceInspectorProps {
 	busy: boolean
 	expression: { lineId: string; current: string; choices: string[] } | undefined
 	assetInfo: AssetLabelInfo
+	sectionRef: RefObject<HTMLElement | null>
 	customMarks: WorkSettings['customMarks']
 	onUpdateLine(
 		lineNumber: number,
@@ -110,6 +111,7 @@ export function SentenceInspector({
 	dirty,
 	busy,
 	expression,
+	sectionRef,
 	assetInfo,
 	customMarks,
 	onUpdateLine,
@@ -209,7 +211,11 @@ export function SentenceInspector({
 		sentence?.kind === 'caption' ? 'narration' : (sentence?.kind ?? 'narration')
 
 	return (
-		<section className="editor-inspector" aria-label={t('选中的句子')}>
+		<section
+			ref={sectionRef}
+			className="editor-inspector nl-scroll-hidden"
+			aria-label={t('选中的句子')}
+		>
 			{sentence ? (
 				<>
 					<div className="editor-inspector-top">

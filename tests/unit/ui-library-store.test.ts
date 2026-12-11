@@ -369,7 +369,7 @@ describe('useLibraryStore', () => {
 			bridge.emit('event', {
 				scope: 'work',
 				scopeId: 'w1',
-				event: { type: 'production.snapshot', payload: {} },
+				event: { type: 'crew.summary', payload: {} },
 			})
 		}
 		await act(async () => {

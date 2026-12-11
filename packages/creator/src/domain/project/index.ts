@@ -15,6 +15,7 @@ export {
 export {
 	DOMAIN_CORE_TABLES,
 	DOMAIN_DB_VERSION,
+	ensureDomainAuxiliaryTables,
 	openDomainDatabase,
 } from './database'
 export {

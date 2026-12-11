@@ -15,8 +15,6 @@ import {
 	union,
 } from '@earendil-works/pi-schema'
 import { workSettingsSchema } from '@novelive/format/model'
-import { agentTraceCommands } from './agent-trace'
-import { chatCommands } from './chat'
 import {
 	chatRoleResolutions,
 	formatInvalidConfigMessage,
@@ -81,8 +79,6 @@ import {
 	actionProgressEventSchema,
 	bibleChangedEventSchema,
 	chapterChangedEventSchema,
-	chatJobEventSchema,
-	chatMessageEventSchema,
 	configChangedEventSchema,
 	importProgressEventSchema,
 	libraryChangedEventSchema,
@@ -90,12 +86,7 @@ import {
 } from './events'
 import { importCommands } from './import'
 import type { DesktopProgressApi } from './player-progress'
-import {
-	productionChapterRecordEventSchema,
-	productionCommands,
-	productionQueueEventSchema,
-	productionSnapshotEventSchema,
-} from './production'
+import { productionCommands } from './production'
 import { projectErrorCodes } from './project'
 import type { DesktopShareApi } from './share'
 import {
@@ -109,8 +100,6 @@ import {
 	usageCommands,
 } from './usage'
 
-export * from './agent-trace'
-export * from './chat'
 export * from './crew'
 export * from './editor'
 export * from './errors'
@@ -179,11 +168,6 @@ const envelope = obj({
 	scopeId: str(),
 	at: str(),
 	event: union([
-		chatMessageEventSchema,
-		chatJobEventSchema,
-		productionSnapshotEventSchema,
-		productionQueueEventSchema,
-		productionChapterRecordEventSchema,
 		chapterChangedEventSchema,
 		actionProgressEventSchema,
 		bibleChangedEventSchema,
@@ -191,9 +175,6 @@ const envelope = obj({
 		libraryChangedEventSchema,
 		configChangedEventSchema,
 		usageRecordedEventSchema,
-		// 画风库两个事件（common.md 禁止编辑 contract/events.ts，所以它们
-		// 不进 events.ts 的 eventSchemas/validators；传输信封在这里并入，
-		// 发布侧校验由 runtime.ts 的注册行补充——见 styleLibraryEventValidators）。
 		styleLibraryChangedEventSchema,
 		styleLibraryProgressEventSchema,
 		crewSummaryEventSchema,
@@ -237,10 +218,8 @@ const imageCapability = union([
 ])
 
 export const commands = {
-	...agentTraceCommands,
 	...crewCommands,
 	...usageCommands,
-	...chatCommands,
 	...editorCommands,
 	...productionCommands,
 	...importCommands,
@@ -447,21 +426,6 @@ export const commands = {
 		output: obj({ ok: bool(), journalMode: lit('wal'), value: int() }),
 	},
 	'debug.sharpSmoke': { input: empty, output: obj({ ok: bool() }) },
-	// Test/eval harnesses install the explicit run budget production would
-	// otherwise never have; production code itself reads no budget env vars.
-	'debug.setRunBudget': {
-		input: obj({
-			budget: nullable(
-				obj({
-					tokens: int({ minimum: 0 }),
-					images: int({ minimum: 0 }),
-					softFraction: opt(num({ minimum: 0, maximum: 1 })),
-					runId: opt(str()),
-				}),
-			),
-		}),
-		output: obj({ ok: bool() }),
-	},
 }
 
 export type Command = keyof typeof commands

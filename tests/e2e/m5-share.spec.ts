@@ -145,26 +145,15 @@ test('M5 share and play offline: publish, launch, migrate saves, and fork', asyn
 				'Synthetic acceptance source',
 			)
 			await project.writeFile('candidates/private.txt', 'Excluded private data')
-			project.tasks.registerWork({ workId: playerWorkId, title: work.title })
+			project.registerWork({ workId: playerWorkId, title: work.title })
 			project.database
 				.prepare("UPDATE work SET status = 'done' WHERE work_id = ?")
 				.run(playerWorkId)
 			project.database
 				.prepare(
-					"INSERT INTO chapter (work_id, chapter_id, ord, user_state, placeholder) VALUES (?, ?, 0, 'published', 1)",
+					"INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at) VALUES (?, ?, 'v1', '空屋', 1, 'needs_attention', 1, 1, 0, 0)",
 				)
 				.run(playerWorkId, playerRef.chapterId)
-			project.tasks.enqueue({
-				taskId: 'first',
-				workId: playerWorkId,
-				kind: 'chapter',
-				refId: playerRef.chapterId,
-			})
-			project.database
-				.prepare(
-					"UPDATE task SET status = 'done', phase = 'done' WHERE task_id = 'first'",
-				)
-				.run()
 		}
 		const author = await launch(authorDir, env)
 		opened.add(author.app)

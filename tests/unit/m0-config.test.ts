@@ -6,7 +6,6 @@ import {
 	apiKeyMasked,
 	createConfigStore,
 } from '../../packages/creator/src/config'
-import { productionModels } from '../../packages/creator/src/project/production-worker'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 let userData: string
@@ -479,14 +478,6 @@ describe('M0 configuration store', () => {
 			message:
 				'vision_unsupported:problem=vision_required:role=art_supervisor:slot=fast',
 		})
-		// Production without the art stage never reviews images, so the
-		// non-vision art_supervisor connection only blocks runs that draw.
-		expect(
-			(await productionModels(store, ['writing', 'review'])).artSupervisor,
-		).toBeUndefined()
-		await expect(
-			productionModels(store, ['writing', 'art']),
-		).rejects.toMatchObject({ code: 'vision_unsupported' })
 		// Non-vision roles on the same connection resolve cleanly.
 		expect((await store.resolveRoleModel('archivist')).vision).toBe(false)
 		// Assigning the vision-enabled model satisfies both visual and art_supervisor.

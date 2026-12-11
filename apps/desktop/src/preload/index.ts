@@ -84,8 +84,6 @@ ipcRenderer.on('novelive:port', (event, current: number) => {
 		}
 		if (data.generation !== generation) return
 		if (data.type === 'event') {
-			if (data.envelope.event.type === 'production.snapshot')
-				ipcRenderer.send('novelive:production-event', data.envelope.event)
 			if (data.envelope.event.type === 'crew.alert')
 				ipcRenderer.send('novelive:crew-alert', data.envelope.event)
 			emit('event', data.envelope)

@@ -18,8 +18,30 @@ import {
 	withUsage,
 	workSpend,
 } from '../../packages/creator/src/usage'
-import { configuration } from '../fixtures/cassettes/m1b-gate/fixture'
 import { createTestCipher } from '../fixtures/test-cipher'
+
+const configuration = {
+	models: {
+		fast: {
+			baseUrl: 'https://relay.invalid/v1',
+			apiKey: 'offline-placeholder',
+			format: 'openai-completions' as const,
+			compat: 'auto' as const,
+			model: 'offline-art-fast',
+			contextWindow: 12_000,
+			maxOutputTokens: 4096,
+		},
+		image: {
+			baseUrl: 'https://relay.invalid/v1',
+			apiKey: 'offline-placeholder',
+			model: 'offline-art-image',
+			nativeMaxEdge: 1536 as const,
+			quality: 'medium' as const,
+			upscaleTier: 'anime' as const,
+			family: 'openai' as const,
+		},
+	},
+}
 
 const workId = '00000000-0000-0000-0000-000000000001'
 let root: string | undefined
@@ -70,7 +92,7 @@ async function fixture(
 		language: 'en',
 		settings: defaultWorkSettings(),
 	})
-	project.tasks.registerWork({ workId, title: 'Work' })
+	project.registerWork({ workId, title: 'Work' })
 	const profile = join(root, 'profile')
 	await mkdir(join(profile, 'projects'), { recursive: true })
 	await writeFile(join(profile, 'projects', workId), project.root)
@@ -123,9 +145,7 @@ test('a priced catalog model persists usage cost and connection identity', async
 		// pi-ai derives a nonzero cost for any billable reply.
 		await recordOneTextCall(project, profile, 'deepseek-flash')
 		const rows = project.database
-			.prepare(
-				'SELECT cost_usd, cost_priced, provider_name, connection, model FROM usage',
-			)
+			.prepare('SELECT cost_usd, cost_priced, connection, model FROM usage')
 			.all()
 		expect(rows).toHaveLength(1)
 		const row = rows[0]
@@ -134,7 +154,6 @@ test('a priced catalog model persists usage cost and connection identity', async
 		expect(Number(row.cost_usd)).toBeCloseTo(1.17e-5, 8)
 		// Legacy-slot resolution carries no provider, but the connection label
 		// names the model and the endpoint host.
-		expect(row.provider_name).toBeNull()
 		expect(row.connection).toBe('deepseek-flash (relay.invalid)')
 		const [listed] = (await listUsage(profile)).records
 		expect(listed.usage.costUsd).toBeCloseTo(1.17e-5, 8)
@@ -188,10 +207,9 @@ test('provider-resolved models record the provider name in the connection identi
 			testTextConnection(connection, { fetch }),
 		)
 		const row = project.database
-			.prepare('SELECT provider_name, connection, cost_priced FROM usage')
+			.prepare('SELECT connection, cost_priced FROM usage')
 			.get()
 		expect(row).toMatchObject({
-			provider_name: '测试供应商',
 			connection: '测试供应商 / Flash',
 			cost_priced: 1,
 		})
@@ -215,15 +233,12 @@ test('image rows carry connection identity and stay unpriced without a rate card
 			recordImageUsage(image.model, 2, { source: image }),
 		)
 		const row = project.database
-			.prepare(
-				'SELECT image_count, cost_priced, connection, provider_name FROM usage',
-			)
+			.prepare('SELECT image_count, cost_priced, connection FROM usage')
 			.get()
 		expect(row).toMatchObject({
 			image_count: 2,
 			cost_priced: 0,
 			connection: 'offline-art-image (relay.invalid)',
-			provider_name: null,
 		})
 		const [listed] = (await listUsage(profile)).records
 		expect(listed.usage.kind === 'image' && listed.usage.costUsd).toBeNull()
@@ -251,10 +266,10 @@ test('usage.list filters rows by work and since', async () => {
 			...volume,
 			workIds: [workId, otherWork],
 		})
-		project.tasks.registerWork({ workId: otherWork, title: 'Other' })
+		project.registerWork({ workId: otherWork, title: 'Other' })
 		const insert = project.database.prepare(
-			`INSERT INTO usage(usage_id, work_id, at, slot, purpose, model, usage_input, usage_output, usage_cache_read, usage_cache_write)
-			 VALUES (?, ?, ?, 'main', 'write', 'fixture', 1, 1, 0, 0)`,
+			`INSERT INTO usage(usage_id, work_id, created_at, role, model, connection, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+			 VALUES (?, ?, ?, 'writer', 'fixture', '', 1, 1, 0, 0)`,
 		)
 		insert.run('old', workId, 1_000)
 		insert.run('new', workId, 2_000)
@@ -281,8 +296,8 @@ test('usage rows written before the connection column migrate with no identity',
 		// insert path of the era never wrote it.
 		project.database
 			.prepare(
-				`INSERT INTO usage(usage_id, work_id, at, slot, purpose, model, usage_input, usage_output, usage_cache_read, usage_cache_write, cost_usd, cost_priced)
-				 VALUES ('legacy', ?, 1, 'main', 'write', 'fixture', 5, 3, 0, 0, 0, 0)`,
+				`INSERT INTO usage(usage_id, work_id, created_at, role, model, connection, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, cost_priced)
+				 VALUES ('legacy', ?, 1, 'writer', 'fixture', '', 5, 3, 0, 0, 0, 0)`,
 			)
 			.run(workId)
 		const [listed] = (await listUsage(profile)).records
@@ -295,14 +310,14 @@ test('usage rows written before the connection column migrate with no identity',
 test('workSpend aggregates tokens, images and priced cost per phase', async () => {
 	await fixture(async (project, profile) => {
 		const insert = project.database.prepare(
-			`INSERT INTO usage(usage_id, work_id, at, slot, purpose, model, usage_input, usage_output, usage_cache_read, usage_cache_write, image_count, cost_usd, cost_priced)
-			 VALUES (?, ?, ?, 'main', ?, 'fixture', ?, ?, 0, 0, ?, ?, ?)`,
+			`INSERT INTO usage(usage_id, work_id, created_at, role, model, connection, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, image_count, cost_usd, cost_priced)
+			 VALUES (?, ?, ?, ?, 'fixture', '', ?, ?, 0, 0, ?, ?, ?)`,
 		)
-		insert.run('w1', workId, 1, 'write', 100, 50, null, 0.001, 1)
-		insert.run('w2', workId, 2, 'write', 200, 80, null, 0.002, 1)
-		insert.run('u1', workId, 3, 'write', 500, 500, null, 0, 0)
-		insert.run('d1', workId, 4, 'draw', 0, 0, 3, 0, 0)
-		insert.run('p1', workId, 5, 'preview', 40, 10, null, 0.0004, 1)
+		insert.run('w1', workId, 1, 'writer', 100, 50, 0, 0.001, 1)
+		insert.run('w2', workId, 2, 'writer', 200, 80, 0, 0.002, 1)
+		insert.run('u1', workId, 3, 'writer', 500, 500, 0, 0, 0)
+		insert.run('d1', workId, 4, 'painter', 0, 0, 3, 0, 0)
+		insert.run('p1', workId, 5, 'art_supervisor', 40, 10, 0, 0.0004, 1)
 		const spend = await workSpend(profile, workId)
 		expect(spend.totals).toEqual({
 			inputTokens: 840,
@@ -470,7 +485,7 @@ test('overlapping runtimes each fan out usage.recorded, and out-of-order shutdow
 
 test('image rows price token usage against the pi-ai catalog when a rate card exists', async () => {
 	const { imageBatchCost } = await import(
-		'../../packages/creator/src/pipeline/art/models'
+		'../../packages/creator/src/models/image'
 	)
 	await fixture(async (project, profile) => {
 		const store = createConfigStore(profile, createTestCipher(), true)
@@ -508,7 +523,7 @@ test('image rows price token usage against the pi-ai catalog when a rate card ex
 
 test('imageBatchCost stays honest for unknown models, zero-rate entries and missing usage', async () => {
 	const { imageBatchCost } = await import(
-		'../../packages/creator/src/pipeline/art/models'
+		'../../packages/creator/src/models/image'
 	)
 	// No token usage in the response: nothing to price against.
 	expect(imageBatchCost('google/gemini-3-pro-image', undefined)).toBeNull()

@@ -18,9 +18,8 @@ import type {
 	CommandInput,
 	CommandOutput,
 } from '../../contract'
-import { isFsError } from '../../fs-error'
+import { existing, isFsError } from '../../fs-error'
 import type { Project } from '../../project'
-import { existing } from '../../synthesis/patch'
 import { discardAcceptedMarks, discardMark, pendingMarks } from '../marks'
 import { settingsRevision } from '../rules'
 import {
@@ -222,8 +221,8 @@ export class ProjectEditor {
 					if (accept) {
 						discardAcceptedMarks(project, workId, name)
 						db.prepare(
-							'UPDATE work SET settings_rev = settings_rev + 1 WHERE work_id = ?',
-						).run(workId)
+							'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
+						).run(Date.now(), workId)
 					} else discardMark(project, workId, mark.id)
 					return recordHistory(project, workId, {
 						kind: 'resolve-mark',

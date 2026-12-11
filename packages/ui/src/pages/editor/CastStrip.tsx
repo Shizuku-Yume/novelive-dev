@@ -386,7 +386,9 @@ export function CastStrip({
 						role="dialog"
 						aria-label={openTileDef?.label}
 					>
-						{popoverBody}
+						<ScrollArea className="editor-cast-panel-scroll">
+							{popoverBody}
+						</ScrollArea>
 					</div>,
 					document.body,
 				)}

@@ -1,41 +1,19 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { formatVersion, projectFiles, type Work } from '@novelive/format/model'
-import { ChatStore, type ProposalSource } from '../../chat/store'
-import type { CommitApproval } from '../../chat/tools'
-import type { CommandInput, CommandOutput, Proposal } from '../../contract'
-import {
-	withResourceLock,
-	writeAuditedFiles,
-} from '../../editor/history/storage'
-import { isFsError } from '../../fs-error'
+import { projectFiles, type Work } from '@novelive/format/model'
+import type { CommandInput, CommandOutput } from '../../contract'
+import { existing, isFsError } from '../../fs-error'
 import { Project } from '../../project'
 import { type Binding, parseBinding } from '../../project/binding'
 import { type IndexedParagraph, SourceIndex } from '../../source-index'
-import { type Bible, existing, readCommittedBible } from '../../synthesis/patch'
-import { prepareStaleness } from '../staleness'
-import { prepareBiblePatch } from './patch'
-import {
-	bridgeBibleSources,
-	fileFor,
-	proposalActionability,
-	sourceRevision,
-} from './sources'
+import { type Bible, readCommittedBible } from '../patch'
+import { sourceRevision } from './sources'
 
 type Kind = keyof Bible
 type Entry = Bible[Kind][number]
-type Payload = Extract<Proposal['payload'], { kind: 'bible' | 'glossary' }>
-type ApplicationResult =
-	| { status: 'applied' }
-	| { status: 'stale' }
-	| { status: 'restricted'; reason: string }
 
 export function bibleRevision(bible: Bible): string {
 	return sourceRevision(bible)
-}
-
-export async function openProjectCompat(directory: string): Promise<Project> {
-	return Project.open(directory)
 }
 
 export async function openBibleProject(dataDir: string, workId: string) {
@@ -51,7 +29,7 @@ export async function openBibleProject(dataDir: string, workId: string) {
 		if (!isFsError(error, 'ENOENT')) throw error
 		throw { code: 'not_found', message: '工程中找不到这部作品' }
 	}
-	return openProjectCompat(binding.directory)
+	return Project.open(binding.directory)
 }
 
 async function workContext(
@@ -81,30 +59,24 @@ async function workContext(
 	throw { code: 'not_found', message: '工程中找不到这部作品或卷' }
 }
 
-export function getBibleProposal(
-	project: Project,
-	workId: string,
-	proposalId: string,
-): Proposal {
-	return new ChatStore(project.database, workId).proposal(proposalId).proposal
-}
-
 export async function getBible(
 	project: Project,
 	input: CommandInput<'bible.get'>,
 ): Promise<CommandOutput<'bible.get'>> {
-	const { work, chapters, homeVolumeId } = await workContext(
+	const { work, homeVolumeId } = await workContext(
 		project,
 		input.workId,
 		input.volumeId,
 	)
 	const bible = await readCommittedBible(project)
+	const now = Date.now()
 	project.database
 		.prepare(
-			'INSERT OR IGNORE INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, 0, ?)',
+			`INSERT OR IGNORE INTO work (
+				work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at
+			) VALUES (?, ?, ?, 'idle', 1, '{}', ?, ?)`,
 		)
-		.run(input.workId, work.title, Date.now())
-	await bridgeBibleSources(project, input, bible, work.chapterIds)
+		.run(input.workId, homeVolumeId, work.title, now, now)
 	const index = new SourceIndex(project.database)
 	const chapterOrder = new Map(
 		work.chapterIds.map((chapterId, position) => [chapterId, position]),
@@ -160,64 +132,8 @@ export async function getBible(
 			}))
 		return { ...entry, occurrences }
 	}
-	// Embedded proposals (D3): resolve each pending bible/glossary proposal
-	// exactly once per bible.get — no per-proposal IPC roundtrips in the UI.
-	// `proposals` is parallel to `proposalIds` (same order, same length).
-	const store = new ChatStore(project.database, input.workId)
-	const proposals: Proposal[] = []
-	const proposalIds: string[] = []
-	const pendingRows = project.database
-		.prepare(
-			"SELECT proposal_id FROM proposal WHERE work_id = ? AND status = 'pending' AND kind IN ('bible','glossary') ORDER BY created_at, proposal_id",
-		)
-		.all(input.workId)
-	for (const row of pendingRows) {
-		const { proposal } = store.proposal(String(row.proposal_id))
-		if (
-			'volumeId' in proposal.payload &&
-			proposal.payload.volumeId === input.volumeId
-		) {
-			proposals.push(proposal)
-			proposalIds.push(proposal.id)
-		}
-	}
-	// Actionability is the same computation `proposal.get`-era consumers used:
-	// per-entry source freshness, base revisions and patch validity.
-	const proposalActions = Object.fromEntries(
-		await Promise.all(
-			proposalIds.map(async (id) => {
-				const { proposal, source } = store.proposal(id)
-				return [
-					id,
-					await proposalActionability(
-						project,
-						proposal,
-						bible,
-						chapters,
-						source,
-					),
-				]
-			}),
-		),
-	)
 	// Conflict/review counters (D1/D3), counted per entry id, not per physical
 	// row — a confirmed entry and its conflict-shadow candidate share one id.
-	// An entry is conflicted when a pending proposal targets it, or when its
-	// candidate version carries the quarantine `conflict` marker the synthesis
-	// writes onto shadow entries, or when a candidate coexists with a confirmed
-	// version of the same id (the same detection `confirmBibleBatch` uses to
-	// skip). Everything else in candidate status is quietly unreviewed; the two
-	// counters are mutually exclusive per entry.
-	const conflicted = new Set<string>()
-	for (const proposal of proposals) {
-		const payload = proposal.payload
-		if (payload.kind === 'bible')
-			for (const change of payload.changes)
-				conflicted.add(`${change.kind}/${change.entry.id}`)
-		else if (payload.kind === 'glossary')
-			for (const entry of payload.changes)
-				conflicted.add(`glossary/${entry.id}`)
-	}
 	let conflictCount = 0
 	let unreviewedCount = 0
 	for (const kind of Object.keys(bible) as Kind[]) {
@@ -227,19 +143,16 @@ export async function getBible(
 			versions.push(entry)
 			byId.set(entry.id, versions)
 		}
-		for (const [id, versions] of byId) {
+		for (const [, versions] of byId) {
 			const hasCandidate = versions.some(
 				(entry) => entry.status === 'candidate',
 			)
 			const markedConflict = versions.some(
 				(entry) => typeof entry.conflict === 'string' && entry.conflict !== '',
 			)
-			// Coexistence means a shadow candidate next to its confirmed twin —
-			// a lone confirmed entry is not a conflict.
 			const shadowCoexists =
 				hasCandidate && versions.some((entry) => entry.status === 'confirmed')
-			if (conflicted.has(`${kind}/${id}`) || markedConflict || shadowCoexists)
-				conflictCount++
+			if (markedConflict || shadowCoexists) conflictCount++
 			else if (hasCandidate) unreviewedCount++
 		}
 	}
@@ -252,11 +165,11 @@ export async function getBible(
 		foreshadowing: bible.foreshadowing.map(locate),
 		styles: bible.style.map(locate),
 		glossary: bible.glossary.map(locate),
-		proposalIds,
-		proposals,
+		proposalIds: [],
+		proposals: [],
 		conflictCount,
 		unreviewedCount,
-		proposalActions,
+		proposalActions: {},
 		defaultVolumeId: homeVolumeId,
 	}
 }
@@ -375,71 +288,4 @@ export async function readSourceParagraphs(
 		})
 	}
 	return { paragraphs }
-}
-
-async function apply(
-	project: Project,
-	proposal: Proposal,
-	payload: Payload,
-	source?: ProposalSource,
-	commitApproval?: CommitApproval,
-): Promise<ApplicationResult> {
-	const before = await readCommittedBible(project)
-	const { chapters } = await workContext(
-		project,
-		proposal.workId,
-		payload.volumeId,
-	)
-	const action = await proposalActionability(
-		project,
-		proposal,
-		before,
-		chapters,
-		source,
-	)
-	if (!action.canApprove)
-		return action.status === 'restricted'
-			? { status: 'restricted', reason: action.reason }
-			: { status: 'stale' }
-	const { after, touched } = prepareBiblePatch(before, payload, chapters)
-	const writes = new Map<string, Entry[]>()
-	for (const kind of touched) {
-		if (kind === 'character' || kind === 'location') {
-			for (const entry of [...before[kind], ...after[kind]])
-				writes.set(
-					fileFor(kind, entry.id),
-					after[kind].filter(({ id }) => id === entry.id),
-				)
-		} else writes.set(fileFor(kind, ''), after[kind])
-	}
-	const updateStaleness = await prepareStaleness(project, before, after)
-	await writeAuditedFiles(
-		project,
-		[...writes].map(([path, entries]) => [
-			path,
-			`${JSON.stringify({ formatVersion, entries }, null, '\t')}\n`,
-		]),
-		() => {
-			updateStaleness()
-			commitApproval?.(project.database)
-		},
-	)
-	return { status: 'applied' }
-}
-
-export async function applyBibleProposal(
-	project: Project,
-	proposal: Proposal,
-	commitApproval?: CommitApproval,
-): Promise<ApplicationResult> {
-	const payload = proposal.payload
-	if (payload.kind !== 'bible' && payload.kind !== 'glossary')
-		throw { code: 'unsupported', message: '不是设定或术语候选' }
-	return withResourceLock(project, 'bible', async () => {
-		const { source } = new ChatStore(
-			project.database,
-			proposal.workId,
-		).proposal(proposal.id)
-		return apply(project, proposal, payload, source, commitApproval)
-	})
 }

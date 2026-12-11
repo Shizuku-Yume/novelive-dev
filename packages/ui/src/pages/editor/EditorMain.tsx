@@ -1,6 +1,7 @@
 import type { CommandOutput } from '@novelive/creator/contract'
 import { User } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import { OverlayScrollbar } from '../../components/ScrollArea'
 import type { ToastFn } from '../../components/Toast'
 import { scoped } from '../../i18n'
 import { CastStrip } from './CastStrip'
@@ -178,8 +179,10 @@ export function EditorMain(props: EditorMainProps) {
 	} = props
 
 	const mainRef = useRef<HTMLDivElement>(null)
+	const inspectorRef = useRef<HTMLElement>(null)
 	const containerWidth = useContainerWidth(mainRef)
 	const wide = containerWidth === 0 || containerWidth >= 960
+	const compact = containerWidth > 0 && containerWidth < 1360
 	const threeCol = containerWidth >= 1600 && source
 	// 窄档（<960px）：切换为纵向堆叠（舞台列在上、剧本/原文轨在下），保持剧本与原文始终可达。
 	const railInDrawer = !wide
@@ -359,6 +362,7 @@ export function EditorMain(props: EditorMainProps) {
 			dirty={dirty}
 			busy={busy}
 			expression={expression}
+			sectionRef={inspectorRef}
 			assetInfo={assetInfo}
 			customMarks={opening.settings.customMarks}
 			onUpdateLine={updateSentence}
@@ -401,6 +405,7 @@ export function EditorMain(props: EditorMainProps) {
 			className="editor-main"
 			data-source={source || undefined}
 			data-three-col={threeCol || undefined}
+			data-compact={compact || undefined}
 			data-rail-drawer={railInDrawer || undefined}
 			ref={mainRef}
 		>
@@ -434,7 +439,10 @@ export function EditorMain(props: EditorMainProps) {
 					}}
 				/>
 				{castStrip}
-				{inspector}
+				<div className="editor-inspector-shell nl-scroll-host">
+					{inspector}
+					<OverlayScrollbar targetRef={inspectorRef} />
+				</div>
 			</div>
 
 			{/* 右轨：句子/脚本列；≥960px 居右满高，窄档（<960px）自然堆叠在舞台下方；<1600px 且原文开时上下 50/50 分屏，≥1600px 原文独立第三栏。 */}

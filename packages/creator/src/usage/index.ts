@@ -26,17 +26,6 @@ export {
 	settledChapterImageBudget,
 } from './spend.js'
 export type {
-	ModelPrice,
-	TaskBudget,
-	TaskBudgetLimits,
-	TaskBudgetSnapshot,
-} from './task-budget.js'
-export {
-	createTaskBudget,
-	defaultChatTaskBudget,
-	TaskBudgetError,
-} from './task-budget.js'
-export type {
 	UsageConnection,
 	UsageSlot,
 } from './text-slots.js'

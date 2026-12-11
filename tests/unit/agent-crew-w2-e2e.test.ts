@@ -32,6 +32,11 @@ import {
 	type UiCard,
 } from '../../packages/creator/src/agent-runtime'
 import {
+	type CrewCommandHandlers,
+	createCrewAppRuntime,
+} from '../../packages/creator/src/app'
+import type { EventEnvelope } from '../../packages/creator/src/contract'
+import {
 	type ArtImageEngine,
 	assembleRoleTools,
 	assertHonestProvenance,
@@ -42,6 +47,7 @@ import {
 	CrewWorkflowScheduler,
 	evaluateWorkflowPlan,
 	insertPauseCheckpoint,
+	listClearedGates,
 	patchWorkflowPlanStep,
 	RoleBoundaryError,
 	type SchedulerEvent,
@@ -586,7 +592,10 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				)
 				.all() as Array<{ name: string }>
 			const tableNames = tableRows.map((row) => row.name)
-			expect(tableNames).toEqual([...DOMAIN_CORE_TABLES].sort())
+			for (const coreTable of DOMAIN_CORE_TABLES) {
+				expect(tableNames).toContain(coreTable)
+			}
+			expect(tableNames).toContain('source_paragraph')
 			for (const legacyTable of [
 				'agent_run',
 				'agent_event',
@@ -1306,6 +1315,24 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						(e) => e.type === 'gate_paused' && e.gateKey === 'outline',
 					),
 				).toBe(true)
+				const outlineGateEvent = events.find(
+					(e) => e.type === 'gate_paused' && e.gateKey === 'outline',
+				)
+				const outlineProposal = boot.project.store
+					.listProposals(boot.workId, { status: 'pending' })
+					.find(
+						(p) =>
+							p.actionKind === 'workflow.gate_approve' &&
+							p.targetId === 'outline',
+					)
+				expect(outlineProposal).toBeDefined()
+				expect(outlineGateEvent?.type).toBe('gate_paused')
+				if (outlineGateEvent?.type === 'gate_paused') {
+					expect(outlineGateEvent.card.cardId).toBe(outlineProposal?.proposalId)
+					expect(outlineGateEvent.card.actions?.[0]?.payload?.proposalId).toBe(
+						outlineProposal?.proposalId,
+					)
+				}
 
 				// Verify honest provenance on gate card and automated archivist session
 				const archivistSession = boot.project.store.findSessionByAnchor(
@@ -1354,6 +1381,15 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						(e) => e.type === 'gate_paused' && e.gateKey === 'ch1_playtest',
 					),
 				).toBe(true)
+				const ch1PlaytestProposal = boot.project.store
+					.listProposals(boot.workId, { status: 'pending' })
+					.find(
+						(p) =>
+							p.actionKind === 'workflow.gate_approve' &&
+							p.targetId === 'ch1_playtest',
+					)
+				expect(ch1PlaytestProposal).toBeDefined()
+				expect(ch1PlaytestProposal?.entryId).toBeTruthy()
 				const ch1After = boot.project.store.getChapter(boot.workId, 'ch0001')
 				expect(ch1After?.status).toBe('published')
 				expect(ch1After?.published).toBe(true)
@@ -1525,6 +1561,257 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			).toString('utf8')
 			expect(firstSceneText).toContain('@bg')
 			expect(firstSceneText).toContain('@show')
+		})
+
+		it('creates a pending workflow.gate_approve proposal on ch1_playtest pause and resumes production via session.proposal.resolve', async () => {
+			const boot = await bootstrapFromText('w2-gate-resolve', {
+				workId: FIXED_WORK_ID,
+				title: '测试门禁提案放行',
+				preset: 'default',
+			})
+			const projectDir = boot.project.root
+			boot.project.close()
+
+			const cacheDir = join(scratchDir, 'gate-cache')
+			await mkdir(cacheDir, { recursive: true })
+			const imageEngine = createSyntheticImageEngine()
+			const eventListeners = new Set<(event: EventEnvelope['event']) => void>()
+			const seenEvents: EventEnvelope['event'][] = []
+
+			const streamFn: StreamFn = (model, context) => {
+				const userMsg = [...context.messages]
+					.reverse()
+					.find((m) => m.role === 'user')
+				const promptText =
+					userMsg && Array.isArray(userMsg.content)
+						? userMsg.content
+								.filter((c): c is TextContent => c.type === 'text')
+								.map((c) => c.text)
+								.join('\n')
+						: ''
+				const chId = promptText.includes('ch0002') ? 'ch0002' : 'ch0001'
+
+				if (
+					promptText.includes('p0001') &&
+					!promptText.includes('bible_write') &&
+					!promptText.includes('review_submit') &&
+					!promptText.includes('art_direct')
+				) {
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						`scene ${chId}开场\nsource p0001-p0002\n\n: 夜色降临。\n: 故事继续推进。\n`,
+					)
+				}
+				if (promptText.includes('review_submit')) {
+					const hasToolResult = context.messages.some(
+						(m) => m.role === 'toolResult',
+					)
+					if (!hasToolResult) {
+						return emitToolCallTurn(model as Model<'openai-completions'>, [
+							{
+								id: `call_rev_${chId}`,
+								name: 'review_submit',
+								arguments: {
+									chapterId: chId,
+									verdict: 'pass',
+									summary: `${chId} 审校通过`,
+									issues: [],
+								},
+							},
+						])
+					}
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						`${chId} 审校完成。`,
+					)
+				}
+				if (promptText.includes('art_direct')) {
+					const hasToolResult = context.messages.some(
+						(m) => m.role === 'toolResult',
+					)
+					if (!hasToolResult) {
+						return emitToolCallTurn(model as Model<'openai-completions'>, [
+							{
+								id: `call_dir_${chId}`,
+								name: 'art_direct',
+								arguments: {
+									chapterId: chId,
+									directives: [],
+									newAssets: [],
+									merges: [],
+								},
+							},
+						])
+					}
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						`${chId} 导演调度完成。`,
+					)
+				}
+				return emitTextTurn(
+					model as Model<'openai-completions'>,
+					'已完成当前步骤。',
+				)
+			}
+
+			const appRuntime = createCrewAppRuntime({
+				cacheDir,
+				resolveProjectDir: async (id) =>
+					id === FIXED_WORK_ID ? projectDir : null,
+				publishEvent: (envelope) => {
+					seenEvents.push(envelope.event)
+					for (const listener of eventListeners) {
+						listener(envelope.event)
+					}
+				},
+				resolveModel: async () => ({
+					model: makeModel(),
+					apiKey: 'offline-test-key',
+				}),
+				streamFn,
+				toolContextFactory: ({ project, workId, volumeId }) => ({
+					project,
+					workId,
+					volumeId,
+					imageEngine,
+				}),
+				paintAsset: async ({ task }) => {
+					const target = await DomainProject.open(projectDir)
+					try {
+						const filePath = `assets/${task.assetId.replace(/\//g, '_')}.webp`
+						const png = await sharp({
+							create: {
+								width: 64,
+								height: 64,
+								channels: 4,
+								background: { r: 20, g: 30, b: 40, alpha: 1 },
+							},
+						})
+							.webp()
+							.toBuffer()
+						await target.writeFile(filePath, png)
+						return {
+							ok: true,
+							filePath,
+							promptSummary: task.promptSummary ?? '测试画风资产',
+						}
+					} finally {
+						target.close()
+					}
+				},
+				inspectAsset: async () => ({
+					approved: true,
+					feedback: '验收通过',
+				}),
+			})
+
+			const handlers: CrewCommandHandlers = appRuntime.getHandlers()
+			const call = async <K extends keyof CrewCommandHandlers>(
+				name: K,
+				input: Parameters<CrewCommandHandlers[K]>[0],
+			): Promise<Awaited<ReturnType<CrewCommandHandlers[K]>>> =>
+				(await handlers[name](
+					input as never,
+					new AbortController().signal,
+				)) as never
+
+			const waitForEvent = (
+				predicate: (event: EventEnvelope['event']) => boolean,
+				fromIndex = 0,
+			): Promise<EventEnvelope['event']> => {
+				const already = seenEvents.slice(fromIndex).find(predicate)
+				if (already) return Promise.resolve(already)
+				const deferred = Promise.withResolvers<EventEnvelope['event']>()
+				const listener = (event: EventEnvelope['event']) => {
+					if (predicate(event)) {
+						eventListeners.delete(listener)
+						deferred.resolve(event)
+					}
+				}
+				eventListeners.add(listener)
+				return deferred.promise
+			}
+
+			const waitForGateProposal = async (
+				gateKey: string,
+				fromIndex: number,
+			) => {
+				await waitForEvent(
+					(event) =>
+						event.type === 'crew.alert' && event.payload.kind === 'confirm',
+					fromIndex,
+				)
+				const overview = await call('crew.overview', {
+					workId: FIXED_WORK_ID,
+				})
+				const found = overview.pendingProposals.find(
+					(p) =>
+						p.actionKind === 'workflow.gate_approve' && p.targetId === gateKey,
+				)
+				if (!found) {
+					throw new Error(`Missing gate proposal ${gateKey}`)
+				}
+				return found
+			}
+
+			try {
+				let cursor = seenEvents.length
+				await call('crew.start', { workId: FIXED_WORK_ID, autoStart: true })
+
+				const outlineProp = await waitForGateProposal('outline', cursor)
+				cursor = seenEvents.length
+				await call('session.proposal.resolve', {
+					workId: FIXED_WORK_ID,
+					proposalId: outlineProp.proposalId,
+					decision: 'approve',
+				})
+
+				const visualProp = await waitForGateProposal(
+					'first_chapter_visual',
+					cursor,
+				)
+				cursor = seenEvents.length
+				await call('session.proposal.resolve', {
+					workId: FIXED_WORK_ID,
+					proposalId: visualProp.proposalId,
+					decision: 'approve',
+				})
+
+				const ch1Prop = await waitForGateProposal('ch1_playtest', cursor)
+				expect(ch1Prop.actionKind).toBe('workflow.gate_approve')
+				expect(ch1Prop.status).toBe('pending')
+				cursor = seenEvents.length
+
+				const resolved = await call('session.proposal.resolve', {
+					workId: FIXED_WORK_ID,
+					proposalId: ch1Prop.proposalId,
+					decision: 'approve',
+				})
+				expect(['approved', 'executed']).toContain(resolved.proposal.status)
+
+				await waitForEvent(
+					(event) =>
+						event.type === 'crew.alert' && event.payload.kind === 'work_done',
+					cursor,
+				)
+
+				const doneOverview = await call('crew.overview', {
+					workId: FIXED_WORK_ID,
+				})
+				expect(doneOverview.status).toBe('done')
+				expect(doneOverview.chapters.every((c) => c.published)).toBe(true)
+
+				const verifyProj = await DomainProject.open(projectDir)
+				try {
+					expect(
+						listClearedGates(verifyProj, FIXED_WORK_ID).has('ch1_playtest'),
+					).toBe(true)
+				} finally {
+					verifyProj.close()
+				}
+			} finally {
+				await appRuntime.shutdown()
+			}
 		})
 	})
 

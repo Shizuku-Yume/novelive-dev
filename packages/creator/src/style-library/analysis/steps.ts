@@ -3,15 +3,15 @@ import type { Character } from '@novelive/format/model'
 import sharp from 'sharp'
 import type { ImageDimensions } from '../../models'
 import {
-	compileImagePrompt,
-	type Drawing,
-	type PainterSlots,
-} from '../../pipeline/art/prompt'
-import {
 	rankSpriteStyleReferences,
 	styleReferenceSelectionLimit,
 } from '../../style-reference-ranking'
 import type { StepContext, StyleReferenceRecord } from '../types'
+import {
+	compileImagePrompt,
+	type Drawing,
+	type PainterSlots,
+} from './prompt-compiler'
 
 /**
  * 样本与手动试画共用的出图基建：参考图挑选、提示词拼装（生产线同一套

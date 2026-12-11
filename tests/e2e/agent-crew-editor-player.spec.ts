@@ -213,16 +213,16 @@ async function seedCrewProject(projectDir: string) {
 		project.close()
 	}
 
-	const editorDb = openProjectDatabase(join(projectDir, 'editor.db'), true)
+	const projectDb = openProjectDatabase(join(projectDir, 'project.db'), false)
 	try {
-		const index = new SourceIndex(editorDb)
+		const index = new SourceIndex(projectDb)
 		index.updateChapter(WORK_ID, CHAPTER_ID, [
 			{ id: 'p0001', text: '第一段原文。夜色降临。' },
 			{ id: 'p0002', text: '第二段原文。风声穿过走廊。' },
 			{ id: 'p0003', text: '第三段原文。门悄然合上。' },
 		])
 	} finally {
-		editorDb.close()
+		projectDb.close()
 	}
 }
 

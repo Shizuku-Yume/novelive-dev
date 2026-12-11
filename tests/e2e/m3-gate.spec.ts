@@ -11,10 +11,6 @@ import {
 	playerWorkId,
 	seedPlayerProject,
 } from '../fixtures/minimal-player'
-import {
-	seedChapterTaskRows,
-	triggerProductionSnapshot,
-} from './support/production-publish'
 import { skipOnboarding } from './support/profile'
 import { setSwitch } from './support/toggle'
 
@@ -93,18 +89,17 @@ listener (inner): 演出已经清除。 #0002
 		)
 		project.database
 			.prepare(
-				"INSERT INTO work (work_id, title, status, queue_pos, created_at) VALUES (?, ?, 'done', 0, 0)",
+				"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'done', 1, '{}', 0, 0)",
 			)
 			.run(playerWorkId, '黄昏')
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'published'), (?, 'ch2', 2, 'producing')",
+				"INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at) VALUES (?, 'ch1', 'v1', '空屋', 1, 'published', 1, 1, 0, 0), (?, 'ch2', 'v1', '晨光', 2, 'writing', 0, 1, 0, 0)",
 			)
 			.run(playerWorkId, playerWorkId)
 		// 代表性的成品库形状：调度器（与整包导入路径）写章节行时一定伴随
 		// task 行——制作快照按 task 联表推导章节状态，缺了 task 行就是产品
 		// 从未产生过的形状（见 support/production-publish.ts）。
-		seedChapterTaskRows(project.database, playerWorkId, ['ch1', 'ch2'])
 		await mkdir(join(profile, 'projects'), { recursive: true })
 		await writeFile(join(profile, 'projects', playerWorkId), root)
 		await writeFile(
@@ -301,14 +296,16 @@ listener (inner): 演出已经清除。 #0002
 				await page.screenshot({ path: join(evidence, 'gate-chapter-wait.png') })
 			project.database
 				.prepare(
-					"UPDATE chapter SET user_state = 'published' WHERE chapter_id = 'ch2'",
+					"UPDATE chapter SET status = 'published', published = 1 WHERE chapter_id = 'ch2'",
 				)
 				.run()
 			// 数据库直写是测试对「制作完成」的模拟（replay strict 跑不了真实
 			// 制作）；事件驱动的播放器不轮询——通过产品真实命令面触发快照
 			// 重读与发布事件（见 support/production-publish.ts），之后的一切
 			// 播放器行为仍是真实产品路径。
-			await triggerProductionSnapshot(page, playerWorkId)
+			await page.evaluate(async (id) => {
+				await window.novelive.call('crew.stop', { workId: id }).promise
+			}, playerWorkId)
 			await button('下一章已就绪，点击开始').click()
 			await expect(text).toHaveText('晨光来了。')
 			const mainline = await player.getAttribute('data-mainline')

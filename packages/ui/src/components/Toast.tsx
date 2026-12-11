@@ -33,6 +33,8 @@ interface ToastItem {
 	exiting?: boolean
 }
 
+const MAX_ACTIVE_TOASTS = 3
+
 const ToastContext = createContext<ToastFn>(() => {})
 
 export function useToast(): ToastFn {
@@ -42,8 +44,10 @@ export function useToast(): ToastFn {
 export function ToastProvider({ children }: { children: ReactNode }) {
 	const [items, setItems] = useState<ToastItem[]>([])
 	const timersRef = useRef<Map<number, number>>(new Map())
+	const activeNoticeRef = useRef<number | null>(null)
 
 	const dismiss = useCallback((id: number) => {
+		if (activeNoticeRef.current === id) activeNoticeRef.current = null
 		const existing = timersRef.current.get(id)
 		if (existing !== undefined) {
 			window.clearTimeout(existing)
@@ -64,11 +68,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 	const push = useCallback<ToastFn>(
 		(text, icon, action) => {
 			const id = Date.now() + Math.random()
+			if (!action && activeNoticeRef.current !== null) {
+				dismiss(activeNoticeRef.current)
+			}
 			setItems((prev) => {
-				// 同文案同动作的持久提示不堆叠：修复路径只有一条，重复行
-				// 只会把后续内容往下挤（同一错误在创作者修复前反复出现时
-				// 尤其明显，比如配置没修好就连点几次开始制作）。纯通知仍
-				// 按出现次数逐条展示、逐条自动关闭。
+				// 同文案同动作的持久提示不堆叠；纯通知 latest-wins，
+				// 新通知抵达时让上一条立刻退场，快速操作不会压出一整列提示。
 				if (
 					action &&
 					prev.some(
@@ -80,12 +85,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 			})
 			// 带动作的提示等用户做决定，不自动消失；纯通知照常自动关闭。
 			if (!action) {
+				activeNoticeRef.current = id
 				const autoTimer = window.setTimeout(() => dismiss(id), 2400)
 				timersRef.current.set(id, autoTimer)
 			}
 		},
 		[dismiss],
 	)
+
+	useEffect(() => {
+		const active = items.filter((toast) => !toast.exiting)
+		if (active.length <= MAX_ACTIVE_TOASTS) return
+		const overflow = active.length - MAX_ACTIVE_TOASTS
+		const transient = active.filter((toast) => !toast.action)
+		const persistent = active.filter((toast) => toast.action)
+		for (const toast of [...transient, ...persistent].slice(0, overflow)) {
+			dismiss(toast.id)
+		}
+	}, [items, dismiss])
 
 	useEffect(() => {
 		const timers = timersRef.current

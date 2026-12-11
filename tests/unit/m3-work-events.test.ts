@@ -53,7 +53,7 @@ async function fixture({ published = true } = {}) {
 		volumeIds: [volumeId],
 	})
 	try {
-		project.tasks.registerWork({ workId, title: '灯火' })
+		project.registerWork({ workId, title: '灯火' })
 		await project.write(projectFiles.volume(volumeId), {
 			formatVersion,
 			volumeId,

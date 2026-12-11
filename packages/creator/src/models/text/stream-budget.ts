@@ -1,5 +1,5 @@
-import { isDeadlineAbortReason, type RunExecution } from '../../agent/policy.js'
 import type { RetryOwner } from './errors.js'
+import { isDeadlineAbortReason, type RunExecution } from './policy.js'
 
 /**
  * Deadline and transport-retry budget of one stream call, shared by the

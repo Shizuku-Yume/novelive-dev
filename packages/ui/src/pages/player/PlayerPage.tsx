@@ -1062,6 +1062,7 @@ export function PlayerPage({
 		<main
 			className="nl-player"
 			aria-label={t('播放器')}
+			data-producer-open={producerOpen || undefined}
 			data-mode={loaded?.mode}
 			data-mainline={JSON.stringify(progress.current.data.mainline)}
 			data-chapter-id={loaded?.chapterId}

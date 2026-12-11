@@ -11,7 +11,7 @@ type Scene = EditorOpening['chapter']['scenes'][number]
 export function useEditorAgentSync({
 	outlet,
 	scene,
-	chapterId,
+	chapterId: _chapterId,
 	activeSentence,
 	activeSentenceIdx,
 	currentChapterIndex,
@@ -25,17 +25,6 @@ export function useEditorAgentSync({
 	currentChapterIndex: number
 	sceneDisplay: string
 }) {
-	useEffect(() => {
-		if (scene && chapterId)
-			outlet?.setAgentPosition?.({
-				kind: 'editor',
-				chapterId,
-				sceneId: scene.sceneId,
-				sourceIds: scene.sourceIds,
-			})
-		return () => outlet?.setAgentPosition?.(undefined)
-	}, [scene, chapterId, outlet])
-
 	useEffect(() => {
 		if (scene && activeSentence) {
 			outlet?.setAgentContext?.(

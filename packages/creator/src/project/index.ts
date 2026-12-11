@@ -22,17 +22,23 @@ import {
 	workSchema,
 } from '@novelive/format/model'
 import { assertRealpathContained, isProjectRelativePath } from '../containment'
+import type { WorkStatus } from '../domain/project'
 import { reconcileAuditedWrites } from '../editor/history/storage'
 import {
 	backfillSourceIndex,
 	markSourceIndexBackfilled,
 	needsSourceIndexBackfill,
 } from '../source-index'
-import { openProjectDatabase, ProjectTasks } from './database'
+import {
+	hasWorkStartedProduction,
+	openProjectDatabase,
+	registerProjectWork,
+} from './database'
 import { ProjectError } from './error'
 
 export { isProjectRelativePath } from '../containment'
 export { ProjectError } from './error'
+export { hasWorkStartedProduction }
 
 function projectPath(root: string, relative: string) {
 	if (!isProjectRelativePath(relative)) {
@@ -164,15 +170,22 @@ export function isDomainProjectDatabase(dbPath: string): boolean {
 }
 
 export class Project {
-	readonly tasks: ProjectTasks
-
 	private constructor(
 		readonly root: string,
 		readonly database: DatabaseSync,
-	) {
-		this.tasks = new ProjectTasks(database)
-	}
+	) {}
 
+	registerWork(
+		work: {
+			workId: string
+			title: string
+			volumeId?: string
+			status?: WorkStatus
+		},
+		createdAt?: number,
+	) {
+		registerProjectWork(this.database, work, createdAt)
+	}
 	static async create(directory: string, series: Series): Promise<Project> {
 		const root = resolve(directory)
 		decode(projectFiles.series, series)
@@ -204,13 +217,7 @@ export class Project {
 		await readDocument(root, projectFiles.series)
 		const path = join(root, projectFiles.database)
 		await access(path)
-		let database: DatabaseSync
-		if (isDomainProjectDatabase(path)) {
-			const auxPath = join(root, 'editor.db')
-			database = openProjectDatabase(auxPath, !existsSync(auxPath))
-		} else {
-			database = openProjectDatabase(path, false)
-		}
+		const database = openProjectDatabase(path, false)
 		const project = new Project(root, database)
 		try {
 			// Materialize audited file writes whose database half committed but whose

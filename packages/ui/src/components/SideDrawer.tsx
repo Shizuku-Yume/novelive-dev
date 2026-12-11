@@ -49,7 +49,7 @@ export function SideDrawer({
 	const headingId = useId()
 
 	useEffect(() => {
-		if (!open || mode !== 'overlay') return
+		if (!open) return
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				event.stopPropagation()
@@ -58,7 +58,7 @@ export function SideDrawer({
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [open, mode, onClose])
+	}, [open, onClose])
 
 	if (!mounted) return null
 

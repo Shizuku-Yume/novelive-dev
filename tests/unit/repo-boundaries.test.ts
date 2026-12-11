@@ -365,7 +365,7 @@ describe('creator-layer-dag', () => {
 			specifier: '../app',
 		},
 		{
-			name: 'a layered module importing legacy synthesis',
+			name: 'a layered module importing deleted synthesis',
 			file: 'packages/creator/src/domain/bible/index.ts',
 			specifier: '../../synthesis/patch/read',
 			targetFiles: {
@@ -373,11 +373,19 @@ describe('creator-layer-dag', () => {
 			},
 		},
 		{
-			name: 'legacy share importing synthesis',
-			file: 'packages/creator/src/share/installed.ts',
-			specifier: '../synthesis/patch/read',
+			name: 'contract importing non-layer config',
+			file: 'packages/creator/src/contract/index.ts',
+			specifier: '../config',
 			targetFiles: {
-				'packages/creator/src/synthesis/patch/read.ts': '',
+				'packages/creator/src/config/index.ts': '',
+			},
+		},
+		{
+			name: 'contract importing non-layer usage',
+			file: 'packages/creator/src/contract/index.ts',
+			specifier: '../usage',
+			targetFiles: {
+				'packages/creator/src/usage/index.ts': '',
 			},
 		},
 	]
@@ -589,10 +597,7 @@ import { share } from './share'
 import { imp } from './infra/import'
 import { parsers } from './infra/import/parsers'
 `,
-			'packages/creator/src/contract/index.ts': `import { cfg } from '../config'
-import { usg } from '../usage'
-import { imp } from '../infra/import'
-`,
+			'packages/creator/src/contract/index.ts': importFrom('../infra/import'),
 		})
 
 		expectClean(checkBoundaries({ rootDir }))

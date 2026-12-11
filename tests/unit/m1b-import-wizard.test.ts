@@ -3,10 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import {
-	readSourceTool,
-	searchSourceTool,
-} from '../../packages/creator/src/chat/read-tools/source'
-import {
 	discardImportDraft,
 	importFileProject,
 	importTxtProject,
@@ -447,28 +443,16 @@ test('deleting chapters/volumes keeps full original text indexed and readable by
 	const hits = sourceIndex.search(workId, '银发紫瞳')
 	expect(hits.hits).toHaveLength(1)
 	expect(hits.hits[0].chapterId).toBe('orig0001')
-	// Novelive Agent chat search_source & read_source both work over omitted orig0001
-	const readToolsOpts = {
-		project,
-		workId,
-		volumeId: 'v0001',
-		sourceIndex,
-		bible: {} as never,
-	}
-	const searchRes = await searchSourceTool(readToolsOpts).execute(
-		'call-1',
-		{ query: '黑橙运动服' },
-		undefined,
+	// SourceIndex readParagraphPage works over omitted orig0001
+	const secondHits = sourceIndex.search(workId, '黑橙运动服')
+	expect(secondHits.hits).toHaveLength(1)
+	expect(secondHits.hits[0].chapterId).toBe('orig0001')
+	const page = sourceIndex.readParagraphPage(workId, 'orig0001', {
+		anchorParagraphId: 'p0002',
+		before: 1,
+		after: 1,
+	})
+	expect(page.paragraphs.map((p) => p.text).join('\n')).toContain(
+		'银发紫瞳的半精灵少女',
 	)
-	const searchText =
-		searchRes.content[0].type === 'text' ? searchRes.content[0].text : ''
-	expect(searchText).toContain('orig0001')
-	const readRes = await readSourceTool(readToolsOpts).execute(
-		'call-2',
-		{ chapterId: 'orig0001', from: 'p0001', to: 'p0003' },
-		undefined,
-	)
-	const readText =
-		readRes.content[0].type === 'text' ? readRes.content[0].text : ''
-	expect(readText).toContain('银发紫瞳的半精灵少女')
 })

@@ -164,6 +164,14 @@ test('M5 share surfaces review export, approve updates and import as a project i
 												title,
 												published: 1,
 												chapters: 1,
+												project: {
+													directory: projectRoot,
+													seriesId: 'series',
+													seriesTitle: title,
+													volumeId,
+													volumeTitle: '卷一',
+													volumeIndex: 1,
+												},
 												reviewPending: false,
 												imported: false,
 												lastActivityAt: 0,
@@ -171,18 +179,27 @@ test('M5 share surfaces review export, approve updates and import as a project i
 										],
 										unreadable: [],
 									},
-									'production.get': {
+									'crew.overview': {
 										workId,
+										volumeId,
 										title,
-										exportTarget: { projectRoot, volumeId },
-										phase: 'done',
+										status: 'done',
+										revision: 1,
+										roles: [],
 										chapters: [],
-										visual: null,
+										pendingProposals: [],
+										activeSessionsCount: 0,
+										queue: {
+											slotState: 'idle',
+											activeWorkId: null,
+											entries: [],
+										},
+										updatedAt: 0,
 									},
-									'production.getQueue': {
-										active: null,
-										queued: [],
-										inactive: [],
+									'crew.queue': {
+										slotState: 'idle',
+										activeWorkId: null,
+										entries: [],
 									},
 								}
 								return {
@@ -581,6 +598,14 @@ test('M5 share progress events drive the bar and cancel aborts the operation', a
 												title,
 												published: 1,
 												chapters: 1,
+												project: {
+													directory: projectRoot,
+													seriesId: 'series',
+													seriesTitle: title,
+													volumeId,
+													volumeTitle: '卷一',
+													volumeIndex: 1,
+												},
 												reviewPending: false,
 												imported: false,
 												lastActivityAt: 0,
@@ -588,18 +613,27 @@ test('M5 share progress events drive the bar and cancel aborts the operation', a
 										],
 										unreadable: [],
 									},
-									'production.get': {
+									'crew.overview': {
 										workId,
+										volumeId,
 										title,
-										exportTarget: { projectRoot, volumeId },
-										phase: 'done',
+										status: 'done',
+										revision: 1,
+										roles: [],
 										chapters: [],
-										visual: null,
+										pendingProposals: [],
+										activeSessionsCount: 0,
+										queue: {
+											slotState: 'idle',
+											activeWorkId: null,
+											entries: [],
+										},
+										updatedAt: 0,
 									},
-									'production.getQueue': {
-										active: null,
-										queued: [],
-										inactive: [],
+									'crew.queue': {
+										slotState: 'idle',
+										activeWorkId: null,
+										entries: [],
 									},
 								}
 								return {

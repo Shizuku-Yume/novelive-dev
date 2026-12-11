@@ -12,7 +12,6 @@ import { join } from 'node:path'
 import { arr, bool, obj, oneOf, str } from '@earendil-works/pi-schema'
 import { AgentRuntimeError } from '../../agent-runtime'
 import type { TextConnection } from '../../models'
-import { spriteMargins } from '../../pipeline/art/prompt'
 import { SpendBudgetError } from '../../usage'
 import { effectiveDescription } from '../store'
 import {
@@ -22,6 +21,7 @@ import {
 	type StyleReferenceRecord,
 	StyleStepError,
 } from '../types'
+import { spriteMargins } from './prompt-compiler'
 import { loadPrompt } from './prompts'
 import {
 	compileStylePrompt,

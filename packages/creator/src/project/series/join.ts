@@ -10,6 +10,7 @@ import {
 } from '@novelive/format/model'
 import { SourceIndex } from '../../source-index'
 import type { Project } from '../index'
+import { seedImportedWorkInDomainDb } from './crew-seed'
 
 export type JoinBook = {
 	title: string
@@ -105,8 +106,18 @@ async function appendVolumes(
 			checkAborted()
 			staged.push(volume)
 			await writeVolume(project, volume, checkAborted)
+			seedImportedWorkInDomainDb(project.database, {
+				workId: volume.workId,
+				volumeId: volume.volumeId,
+				title: volume.book.title,
+				chapters: volume.book.chapters.map((chapter, idx) => ({
+					chapterId: volume.chapterIds[idx],
+					title: chapter.title,
+				})),
+				sourceFormat: volume.book.original?.extension,
+				volumeCount: 1,
+			})
 		}
-		checkAborted()
 		await beforePublish?.(volumes.map(({ workId }) => workId))
 		checkAborted()
 		await project.write(projectFiles.series, {
@@ -120,6 +131,11 @@ async function appendVolumes(
 		// Cleanup path: the primary error propagates from the rethrow below;
 		// this only removes the half-written staged volume files, and each
 		// deletion failure is logged rather than silently dropped.
+		const sourceIndex = new SourceIndex(project.database)
+		for (const { workId } of staged) {
+			project.database.prepare('DELETE FROM work WHERE work_id = ?').run(workId)
+			sourceIndex.removeWork(workId)
+		}
 		await Promise.all(
 			staged.flatMap(({ volumeId, chapterIds }) =>
 				[

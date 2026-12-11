@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, test, vi } from 'vitest'
-import { characterDesignReference } from '../../packages/creator/src/pipeline/art/drawing'
 import { Project } from '../../packages/creator/src/project'
 import {
 	exportProject,
@@ -466,7 +465,6 @@ test('W6: import drops dangling character and location references pointing at om
 		projectFiles.character({ level: 'series' }, 'ada'),
 	)
 	expect(adaDoc.entries[0].references).toBeUndefined()
-	expect(characterDesignReference(adaDoc.entries[0])).toBeUndefined()
 	const classroomDoc = await opened.read(
 		projectFiles.location({ level: 'series' }, 'classroom'),
 	)

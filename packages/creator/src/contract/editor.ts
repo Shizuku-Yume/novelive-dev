@@ -15,10 +15,12 @@ import {
 import {
 	assetId,
 	assetRegistrySchema,
+	biblePatchSchema,
 	characterSchema,
 	entityId,
 	foreshadowingEntrySchema,
 	glossaryEntrySchema,
+	glossaryPatchSchema,
 	lineId,
 	locationSchema,
 	paragraphId,
@@ -29,7 +31,32 @@ import {
 	workSettingsSchema,
 } from '@novelive/format/model'
 
-import { proposalSchema } from './chat'
+const bibleProposalPayloadSchema = union([
+	obj({
+		kind: lit('bible'),
+		volumeId: entityId,
+		expectedRevision: str({ minLength: 1 }),
+		changes: biblePatchSchema,
+	}),
+	obj({
+		kind: lit('glossary'),
+		volumeId: entityId,
+		expectedRevision: str({ minLength: 1 }),
+		changes: glossaryPatchSchema,
+	}),
+])
+
+export const proposalSchema = obj({
+	workId: entityId,
+	id: str({ minLength: 1 }),
+	sessionId: nullable(str({ minLength: 1 })),
+	prompt: str({ minLength: 1 }),
+	chapterIds: arr(entityId, { uniqueItems: true }),
+	payload: bibleProposalPayloadSchema,
+	status: oneOf(['pending', 'approved', 'rejected']),
+	feedback: opt(str()),
+})
+export type Proposal = Static<typeof proposalSchema>
 
 // 目标/修订/改写基础件已移入 './shared'（叶子模块，打破 editor↔chat 的
 // schema 循环）；此处原样再导出，既有引用方不受影响。

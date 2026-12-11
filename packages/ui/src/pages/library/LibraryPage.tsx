@@ -1,11 +1,9 @@
 import {
-	type CommandOutput,
 	type CrewQueueSnapshotDto,
 	commandError,
 	crewAlertEvent,
 	crewSummaryEvent,
 	installedProgressKey,
-	productionQueueEvent,
 } from '@novelive/creator/contract'
 import {
 	BookMarked,
@@ -23,8 +21,6 @@ import {
 	NotebookPen,
 	PackageOpen,
 	PackageX,
-	Palette,
-	Play,
 	PlayCircle,
 	Plus,
 	SlidersHorizontal,
@@ -60,7 +56,6 @@ import { WorkCover } from '../../components/WorkCover'
 import { formatVolumeLabel } from '../../format/chapter'
 import { humanizeError } from '../../format/errors'
 import { formatPath, useHomeDir } from '../../format/path'
-import { formatActivePreparationStage } from '../../format/preparation'
 import { scoped } from '../../i18n'
 import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
 import type { ShellOutletContext } from '../../shell/AppShell'
@@ -75,7 +70,6 @@ import { ImportPackage } from './share/ImportPackage'
 const t = scoped('library')
 
 type Tab = 'projects' | 'imported'
-type Queue = CommandOutput<'production.getQueue'>
 type UnreadableEntry = LibraryUnreadable[number]
 
 interface Group {
@@ -118,108 +112,8 @@ function groupWorks(works: LibraryWork[]) {
 }
 
 /**
- * 队列里一部作品的状态：等待视觉定稿、第一章确认点、暂停（需要处理）、
- * 准备（制作中的一种）、制作中、已停止或已完成。准备与停下的作品同样
- * 来自 `production.getQueue` 的 inactive 段，书库卡片与侧边栏、制作页
- * 共用同一组状态词（LIB-3 / PRD-6）。
- *
- * 等待视觉定稿（task 06 契约修订 fx-ui §2）：confirm_visual 相位已死——
- * 章节行在放行门成立的那一刻提交并当场恢复，永不停在 confirm-visual。
- * 信号由队列行持久事实投影（visualPending：准备跑过/有视觉候选，但画风
- * 或第一章主要角色未定稿）驱动，优先级高于其余 inactive 状态词——它是
- * 作品当前唯一可推进的动作。
+ * 队列里一部作品的状态：完全由 `crew.queue`（CrewWorkState）驱动。
  */
-export type QueueState =
-	| { kind: 'visual-pending' | 'confirm-first' }
-	| { kind: 'attention' }
-	| { kind: 'producing' }
-	| {
-			kind: 'preparing'
-			activeStage?: {
-				id: 'preview' | 'synthesis' | 'screening' | 'candidates'
-				done: number
-				total: number
-			}
-			stopped: boolean
-	  }
-	| { kind: 'stopped'; crashed: boolean }
-	| { kind: 'done' }
-
-export function queueState(
-	queue: Queue | undefined,
-	workId: string,
-): QueueState | null {
-	if (!queue) return null
-	if (queue.active?.link.workId === workId) return { kind: 'producing' }
-	if (queue.queued.some((work) => work.link.workId === workId))
-		return { kind: 'producing' }
-	for (const work of queue.inactive) {
-		if (work.status === 'unavailable') continue
-		if (work.link.workId !== workId) continue
-		if (work.status === 'preparing' || work.status === 'paused') {
-			if (work.visualPending) return { kind: 'visual-pending' }
-		}
-		if (work.status === 'awaiting_confirm') return { kind: 'confirm-first' }
-		if (work.status === 'preparing')
-			return {
-				kind: 'preparing',
-				activeStage: work.preparation.activeStage,
-				stopped:
-					work.preparation.status === 'stopped' ||
-					work.preparation.status === 'failed' ||
-					work.preparation.status === 'blocked',
-			}
-		if (work.status === 'paused')
-			return work.reason === 'stopped' || work.reason === 'crashed'
-				? { kind: 'stopped', crashed: work.reason === 'crashed' }
-				: { kind: 'attention' }
-		if (work.status === 'done') return { kind: 'done' }
-	}
-	return null
-}
-
-/**
- * queueState 的按队列缓存：同一队列对象里同一作品的状态行结构不变时
- * 保留旧引用——memo 的卡片行只在状态真正变化的那一张上重渲染。
- * 缓存随 queue 引用更换整体重建，键是 workId。
- */
-const queueStateCache = new WeakMap<
-	Queue,
-	Map<string, { state: QueueState | null }>
->()
-function queueStateMemoized(
-	queue: Queue | undefined,
-	workId: string,
-): QueueState | null {
-	const next = queueState(queue, workId)
-	if (!queue) return next
-	let perQueue = queueStateCache.get(queue)
-	if (!perQueue) {
-		perQueue = new Map()
-		queueStateCache.set(queue, perQueue)
-	}
-	const cached = perQueue.get(workId)
-	if (cached && sameQueueState(cached.state, next)) return cached.state
-	perQueue.set(workId, { state: next })
-	return next
-}
-
-/** QueueState 的结构相等：kind 相同且携带的字段逐个一致。 */
-function sameQueueState(a: QueueState | null, b: QueueState | null): boolean {
-	if (a === b) return true
-	if (!a || !b || a.kind !== b.kind) return false
-	if (a.kind === 'preparing' && b.kind === 'preparing') {
-		if (a.stopped !== b.stopped) return false
-		const [sa, sb] = [a.activeStage, b.activeStage]
-		if (sa === sb) return true
-		if (!sa || !sb) return false
-		return sa.id === sb.id && sa.done === sb.done && sa.total === sb.total
-	}
-	if (a.kind === 'stopped' && b.kind === 'stopped')
-		return a.crashed === b.crashed
-	return true
-}
-
 interface ReadingProgress {
 	read: number
 	total: number
@@ -239,13 +133,11 @@ function resolveCrewWorkState(
 }
 
 function statusLine({
-	state,
 	crewState,
 	published,
 	chapters,
 	imported,
 }: {
-	state: QueueState | null
 	crewState?: CrewWorkState | null
 	published: number
 	chapters: number
@@ -265,17 +157,6 @@ function statusLine({
 					tone: 'quiet' as const,
 				}
 	if (crewState === 'running') {
-		if (state?.kind === 'preparing' && !state.stopped) {
-			return {
-				text: state.activeStage
-					? t('准备中 · {{detail}}', {
-							detail: formatActivePreparationStage(state.activeStage),
-						})
-					: t('准备中'),
-				icon: Clapperboard,
-				tone: 'quiet' as const,
-			}
-		}
 		return chapters > 0
 			? {
 					text: t('已发布 {{published}} / {{chapters}} 章', counts),
@@ -289,17 +170,6 @@ function statusLine({
 				}
 	}
 	if (crewState === 'queued') {
-		if (state?.kind === 'preparing' && !state.stopped) {
-			return {
-				text: state.activeStage
-					? t('准备中 · {{detail}}', {
-							detail: formatActivePreparationStage(state.activeStage),
-						})
-					: t('准备中'),
-				icon: Clapperboard,
-				tone: 'quiet' as const,
-			}
-		}
 		return chapters > 0
 			? {
 					text: t('已发布 {{published}} / {{chapters}} 章', counts),
@@ -313,18 +183,6 @@ function statusLine({
 				}
 	}
 	if (crewState === 'waiting_confirm') {
-		if (state?.kind === 'visual-pending')
-			return {
-				text: t('视觉设定等你定稿'),
-				icon: Palette,
-				tone: 'attention' as const,
-			}
-		if (state?.kind === 'confirm-first')
-			return {
-				text: t('第一章等你过目'),
-				icon: Play,
-				tone: 'attention' as const,
-			}
 		return chapters > 0
 			? {
 					text: t('已发布 {{published}} / {{chapters}} 章 · 待确认', counts),
@@ -351,20 +209,6 @@ function statusLine({
 				}
 	}
 	if (crewState === 'paused') {
-		if (state?.kind === 'preparing' && state.stopped) {
-			return {
-				text: t('已停止 · 准备未完成'),
-				icon: CircleAlert,
-				tone: 'attention' as const,
-			}
-		}
-		if (state?.kind === 'stopped' && state.crashed) {
-			return {
-				text: t('异常退出，点继续制作恢复'),
-				icon: CircleAlert,
-				tone: 'attention' as const,
-			}
-		}
 		return chapters > 0 && published > 0
 			? {
 					text: t('已发布 {{published}} / {{chapters}} 章 · 已停止', counts),
@@ -377,7 +221,7 @@ function statusLine({
 					tone: 'attention' as const,
 				}
 	}
-	if (crewState === 'done') {
+	if (crewState === 'done' || (chapters > 0 && published === chapters)) {
 		return chapters > 0
 			? {
 					text: t('全部 {{chapters}} 章已发布', { chapters }),
@@ -390,56 +234,6 @@ function statusLine({
 					tone: 'done' as const,
 				}
 	}
-	if (state?.kind === 'visual-pending')
-		return {
-			text: t('视觉设定等你定稿'),
-			icon: Palette,
-			tone: 'attention' as const,
-		}
-	if (state?.kind === 'confirm-first')
-		return {
-			text: t('第一章等你过目'),
-			icon: Play,
-			tone: 'attention' as const,
-		}
-	if (state?.kind === 'attention')
-		return {
-			text: t('已发布 {{published}} / {{chapters}} 章 · 需要处理', counts),
-			icon: CircleAlert,
-			tone: 'attention' as const,
-		}
-	if (state?.kind === 'preparing')
-		return state.stopped
-			? {
-					text: t('已停止 · 准备未完成'),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-			: {
-					text: state.activeStage
-						? t('准备中 · {{detail}}', {
-								detail: formatActivePreparationStage(state.activeStage),
-							})
-						: t('准备中'),
-					icon: Clapperboard,
-					tone: 'quiet' as const,
-				}
-	if (state?.kind === 'stopped')
-		return {
-			text: state.crashed
-				? t('异常退出，点继续制作恢复')
-				: chapters > 0 && published > 0
-					? t('已发布 {{published}} / {{chapters}} 章 · 已停止', counts)
-					: t('已停止'),
-			icon: CircleAlert,
-			tone: 'attention' as const,
-		}
-	if (state?.kind === 'done' || (chapters > 0 && published === chapters))
-		return {
-			text: t('全部 {{chapters}} 章已发布', { chapters }),
-			icon: CircleCheck,
-			tone: 'done' as const,
-		}
 	if (chapters === 0)
 		return {
 			text: t('尚未开始制作'),
@@ -448,20 +242,16 @@ function statusLine({
 		}
 	return {
 		text: t('已发布 {{published}} / {{chapters}} 章', counts),
-		icon: state?.kind === 'producing' ? Clapperboard : BookOpen,
+		icon: BookOpen,
 		tone: 'quiet' as const,
 	}
 }
 
 function resolveWorkCardStatus({
 	work,
-	state,
-	queue,
 	crewState,
 }: {
 	work: LibraryWork
-	state: QueueState | null
-	queue: Queue | undefined
 	crewState: CrewWorkState | null
 }): { label: string; tone: StatusTagTone } {
 	if (crewState === 'running') {
@@ -479,45 +269,14 @@ function resolveWorkCardStatus({
 	if (crewState === 'paused') {
 		return { label: t('已暂停'), tone: 'neutral' }
 	}
-	if (crewState === 'done') {
-		return { label: t('已完成'), tone: 'success' }
-	}
-
-	if (queue?.active?.link.workId === work.workId) {
-		return { label: t('制作中'), tone: 'active' }
-	}
-	if (queue?.queued.some((item) => item.link.workId === work.workId)) {
-		return { label: t('排队中'), tone: 'neutral' }
-	}
 	if (
-		state?.kind === 'visual-pending' ||
-		state?.kind === 'confirm-first' ||
-		work.reviewPending
-	) {
-		return { label: t('待确认'), tone: 'warning' }
-	}
-	if (
-		state?.kind === 'attention' ||
-		(state?.kind === 'stopped' && state.crashed)
-	) {
-		return { label: t('需要处理'), tone: 'error' }
-	}
-	if (state?.kind === 'preparing') {
-		return state.stopped
-			? { label: t('已暂停'), tone: 'neutral' }
-			: { label: t('制作中'), tone: 'active' }
-	}
-	if (state?.kind === 'stopped') {
-		return { label: t('已暂停'), tone: 'neutral' }
-	}
-	if (state?.kind === 'producing') {
-		return { label: t('制作中'), tone: 'active' }
-	}
-	if (
-		state?.kind === 'done' ||
+		crewState === 'done' ||
 		(work.chapters > 0 && work.published === work.chapters)
 	) {
 		return { label: t('已完成'), tone: 'success' }
+	}
+	if (work.reviewPending) {
+		return { label: t('待确认'), tone: 'warning' }
 	}
 	return { label: t('已暂停'), tone: 'neutral' }
 }
@@ -530,7 +289,6 @@ type WorkCardProps = {
 	volume?: string
 	published: number
 	chapters: number
-	state?: QueueState | null
 	crewState?: CrewWorkState | null
 	statusLabel?: string
 	statusTone?: StatusTagTone
@@ -547,7 +305,7 @@ type WorkCardProps = {
 }
 
 /**
- * WorkCard 的比较器：标量逐字段、state/reading/badge/actions 看引用。
+ * WorkCard 的比较器：标量逐字段、reading/badge/actions 看引用。
  * badge/actions 必须由父级缓存出稳定引用，这个契约钉在比较器旁边。
  */
 function shallowWorkCardProps(
@@ -561,7 +319,6 @@ function shallowWorkCardProps(
 		a.to === b.to &&
 		a.published === b.published &&
 		a.chapters === b.chapters &&
-		a.state === b.state &&
 		a.crewState === b.crewState &&
 		a.statusLabel === b.statusLabel &&
 		a.statusTone === b.statusTone &&
@@ -589,7 +346,6 @@ const WorkCard = memo(function WorkCard({
 	to,
 	published,
 	chapters,
-	state,
 	crewState,
 	statusLabel,
 	statusTone,
@@ -602,24 +358,10 @@ const WorkCard = memo(function WorkCard({
 	selected,
 	onToggleSelect,
 }: WorkCardProps) {
-	const line = statusLine({
-		state: state ?? null,
-		crewState,
-		published,
-		chapters,
-		imported,
-	})
+	const line = statusLine({ crewState, published, chapters, imported })
 	const Icon = line.icon
-	const producing =
-		state?.kind === 'producing' ||
-		state?.kind === 'preparing' ||
-		crewState === 'running' ||
-		crewState === 'queued'
-	const showProduction =
-		!imported &&
-		chapters > 0 &&
-		(!reading || producing) &&
-		!(state?.kind === 'preparing' && published === 0)
+	const producing = crewState === 'running' || crewState === 'queued'
+	const showProduction = !imported && chapters > 0 && (!reading || producing)
 	const body = (
 		<>
 			<span
@@ -772,7 +514,6 @@ const WorkCard = memo(function WorkCard({
  */
 const ProjectWorkCard = memo(function ProjectWorkCard({
 	work,
-	state,
 	crewState,
 	statusLabel,
 	statusTone,
@@ -785,7 +526,6 @@ const ProjectWorkCard = memo(function ProjectWorkCard({
 	onOpenSettings,
 }: {
 	work: LibraryWork
-	state: QueueState | null
 	crewState: CrewWorkState | null
 	statusLabel: string
 	statusTone: StatusTagTone
@@ -824,7 +564,6 @@ const ProjectWorkCard = memo(function ProjectWorkCard({
 			}
 			published={published}
 			chapters={chapters}
-			state={state}
 			crewState={crewState}
 			statusLabel={statusLabel}
 			statusTone={statusTone}
@@ -1036,7 +775,6 @@ export function LibraryPage() {
 	const [packages, setPackages] = useState<
 		Awaited<ReturnType<NonNullable<typeof installed>['list']>>
 	>([])
-	const [queue, setQueue] = useState<Queue>()
 	const [crewQueue, setCrewQueue] = useState<CrewQueueSnapshotDto>()
 	const [reading, setReading] = useState<Record<string, ReadingProgress>>({})
 	const importInspect = useRef<(() => void) | null>(null)
@@ -1093,9 +831,8 @@ export function LibraryPage() {
 	}, [installed])
 	useEffect(() => {
 		let active = true
-		let revisionNow = 0
 		let crewRevisionNow = 0
-		const loadCrewQueue = () => {
+		const load = () => {
 			const currentCrew = ++crewRevisionNow
 			void window.novelive.call('crew.queue', {}).promise.then(
 				(next) => {
@@ -1107,56 +844,25 @@ export function LibraryPage() {
 						(error.code === 'cancelled' || error.code === 'creator_down')
 					)
 						return
-					// Keep legacy production.getQueue status when crew.queue is unavailable.
-				},
-			)
-		}
-		const load = () => {
-			const current = ++revisionNow
-			void window.novelive.call('production.getQueue', {}).promise.then(
-				(next) => {
-					if (active && current === revisionNow) setQueue(next)
-				},
-				(error) => {
-					// 取消与创作端断开是预期条件：断开时书库主体已显示错误横幅，
-					// 队列状态随重连后的 creator.ready 重新读取；其余错误沿浮空 promise 传播，
-					// 由 shell 的 unhandledrejection 边界转成创作者可见的提示。
-					if (
-						commandError.check(error) &&
-						(error.code === 'cancelled' || error.code === 'creator_down')
-					)
-						return
 					throw error
 				},
 			)
-			loadCrewQueue()
 		}
 		const offEvent = window.novelive.on('event', (envelope) => {
-			if (
-				envelope.scope === 'app' &&
-				productionQueueEvent.check(envelope.event)
-			) {
-				revisionNow++
-				setQueue(envelope.event.payload)
-				loadCrewQueue()
-				return
-			}
 			if (
 				crewSummaryEvent.check(envelope.event) ||
 				crewAlertEvent.check(envelope.event)
 			) {
-				loadCrewQueue()
+				load()
 			}
 		})
 		const offReady = window.novelive.on('creator.ready', load)
 		const offDown = window.novelive.on('creator.down', () => {
-			revisionNow++
 			crewRevisionNow++
-			setQueue(undefined)
 			setCrewQueue(undefined)
 		})
 		void window.novelive.host.appState().then((state) => {
-			if (active && revisionNow === 0 && state.creator === 'ready') load()
+			if (active && crewRevisionNow === 0 && state.creator === 'ready') load()
 		})
 		return () => {
 			active = false
@@ -1857,22 +1563,18 @@ export function LibraryPage() {
 										)}
 										<ul className={styles.grid}>
 											{group.works.map((work) => {
-												const state = queueStateMemoized(queue, work.workId)
 												const crewState = resolveCrewWorkState(
 													crewQueue,
 													work.workId,
 												)
 												const workStatus = resolveWorkCardStatus({
 													work,
-													state,
-													queue,
 													crewState,
 												})
 												return (
 													<li key={work.workId}>
 														<ProjectWorkCard
 															work={work}
-															state={state}
 															crewState={crewState}
 															statusLabel={workStatus.label}
 															statusTone={workStatus.tone}

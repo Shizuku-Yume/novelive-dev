@@ -8,7 +8,13 @@ import type { Novelive } from '@novelive/creator/contract'
 import { CircleAlert } from 'lucide-react'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, Route, useNavigate } from 'react-router-dom'
+import {
+	HashRouter,
+	Navigate,
+	Route,
+	useNavigate,
+	useParams,
+} from 'react-router-dom'
 import { ToastProvider, useToast } from './components/Toast'
 import { CrewPage } from './features/crew'
 import { scoped } from './i18n'
@@ -23,9 +29,7 @@ import { StyleDetailPage } from './pages/styles/detail/StyleDetailPage'
 import { StylesPage } from './pages/styles/StylesPage'
 import { UsagePage } from './pages/usage/UsagePage'
 import { WelcomePage } from './pages/welcome/WelcomePage'
-import { WorkPage } from './pages/work/WorkPage'
-import { WorkProduction } from './pages/work/WorkProduction'
-import { productionRoutes } from './routes/production'
+import { crewRoute, productionRoutes } from './routes/production'
 import { AppShell } from './shell/AppShell'
 import { ClosePromptModal } from './shell/ClosePromptModal'
 import { HeldRoutes } from './shell/HeldRoutes'
@@ -70,6 +74,13 @@ function UnknownRouteRedirect() {
 	return null
 }
 
+function WorkRedirect() {
+	const { id } = useParams()
+	return (
+		<Navigate to={id ? crewRoute(id, { role: 'producer' }) : '/'} replace />
+	)
+}
+
 if (root)
 	createRoot(root).render(
 		<StrictMode>
@@ -103,12 +114,10 @@ if (root)
 										element={<BiblePage />}
 									/>
 									<Route path={productionRoutes.crew} element={<CrewPage />} />
-									<Route element={<WorkProduction />}>
-										<Route
-											path={productionRoutes.work}
-											element={<WorkPage />}
-										/>
-									</Route>
+									<Route
+										path={productionRoutes.work}
+										element={<WorkRedirect />}
+									/>
 									<Route path="*" element={<UnknownRouteRedirect />} />
 								</Route>
 							</HeldRoutes>

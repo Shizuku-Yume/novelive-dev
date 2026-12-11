@@ -194,6 +194,57 @@ const DOMAIN_SCHEMA_STATEMENTS: readonly string[] = [
 	'CREATE INDEX idx_usage_work_created ON usage(work_id, created_at)',
 	'CREATE INDEX idx_usage_work_model ON usage(work_id, model)',
 ]
+const DOMAIN_AUXILIARY_STATEMENTS: readonly string[] = [
+	`CREATE VIRTUAL TABLE IF NOT EXISTS source_paragraph USING fts5(
+		text,
+		work_id UNINDEXED,
+		chapter_id UNINDEXED,
+		paragraph_id UNINDEXED,
+		tokenize = 'trigram'
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS history (
+		history_id TEXT PRIMARY KEY,
+		work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
+		at INTEGER NOT NULL,
+		origin TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		chapter_id TEXT,
+		scene_id TEXT,
+		line_id TEXT,
+		asset_id TEXT,
+		previous TEXT CHECK (previous IS NULL OR json_valid(previous)),
+		next TEXT CHECK (next IS NULL OR json_valid(next))
+	) STRICT`,
+	'CREATE INDEX IF NOT EXISTS history_work_date ON history(work_id, at)',
+
+	`CREATE TABLE IF NOT EXISTS pending_action (
+		pending_id TEXT PRIMARY KEY,
+		work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
+		kind TEXT NOT NULL CHECK (kind IN ('rewrite','candidates','custom-mark')),
+		chapter_id TEXT,
+		scene_id TEXT,
+		asset_id TEXT,
+		instruction TEXT,
+		payload TEXT NOT NULL CHECK (json_valid(payload)),
+		created_at INTEGER NOT NULL
+	) STRICT`,
+	'CREATE INDEX IF NOT EXISTS pending_action_work ON pending_action(work_id, kind)',
+
+	`CREATE TABLE IF NOT EXISTS file_write_intent (
+		intent_id TEXT PRIMARY KEY,
+		path TEXT NOT NULL,
+		content ANY NOT NULL,
+		created_at INTEGER NOT NULL,
+		owner_only INTEGER NOT NULL DEFAULT 0
+	) STRICT`,
+]
+
+export function ensureDomainAuxiliaryTables(database: DatabaseSync): void {
+	for (const statement of DOMAIN_AUXILIARY_STATEMENTS) {
+		database.exec(statement)
+	}
+}
 
 export function openDomainDatabase(
 	path: string,
@@ -241,6 +292,7 @@ export function openDomainDatabase(
 				for (const statement of DOMAIN_SCHEMA_STATEMENTS) {
 					database.exec(statement)
 				}
+				ensureDomainAuxiliaryTables(database)
 				database.exec(`PRAGMA user_version = ${DOMAIN_DB_VERSION};`)
 				database.exec('COMMIT;')
 			} catch (error) {
@@ -261,8 +313,28 @@ export function openDomainDatabase(
 				path,
 			)
 		}
+		const existingTables = new Set(
+			(
+				database
+					.prepare(
+						"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+					)
+					.all() as { name: string }[]
+			).map((entry) => entry.name),
+		)
+		const missingTable = DOMAIN_CORE_TABLES.find(
+			(table) => !existingTables.has(table),
+		)
+		if (missingTable) {
+			throw new DomainProjectError(
+				'unsupported_database',
+				`Missing core domain table: ${missingTable}`,
+				path,
+			)
+		}
 		database.exec('PRAGMA foreign_keys = ON;')
 		database.exec('PRAGMA journal_mode = WAL;')
+		ensureDomainAuxiliaryTables(database)
 		return database
 	} catch (error) {
 		database.close()

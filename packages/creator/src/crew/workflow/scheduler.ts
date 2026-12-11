@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type {
 	AgentMessage,
 	FinishTurn,
@@ -670,6 +670,29 @@ function extractLatestReviewVerdict(
 function getLatestEntrySeq(project: DomainProject, sessionId: string): number {
 	const entries = project.store.listSessionEntries(sessionId)
 	return entries.at(-1)?.seq ?? 0
+}
+
+const GATE_DISPLAY_LABELS: Record<string, string> = {
+	outline: '分卷与章节大纲',
+	illustrations: '原书插图筛选',
+	first_chapter_visual: '首章视觉与画风定稿',
+	ch1_playtest: '第 1 章试玩验收',
+	bible: '设定集核对',
+	chapter_write: '章节剧本撰写',
+	chapter_review: '章节忠实度审校',
+	chapter_direct: '章节舞台分镜调度',
+	chapter_paint: '章节美术绘制',
+	chapter_inspect: '章节美术验收',
+}
+
+/**
+ * 内部门禁键（`outline`、`chapter_write:ch0001` …）→ 卡片展示名。
+ * 原始 gateKey 只留在 payload 里供机器路由，卡片标题／摘要／字段
+ * 一律显示中文名；未收录的章节级门禁回退到步骤中文名。
+ */
+export function gateDisplayLabel(gateKey: string, stepLabel?: string): string {
+	const base = gateKey.split(':')[0]
+	return GATE_DISPLAY_LABELS[base] ?? stepLabel ?? '制作流程'
 }
 
 function buildGateLabel(stepId: string, chapter?: ChapterRecord): string {
@@ -2643,7 +2666,7 @@ export class CrewWorkflowScheduler {
 		})
 
 		const title = `请确认继续：${stepLabel}`
-		const summary = `${provenance.detail}确认后将放行门禁「${gateKey}」并继续后续制作。`
+		const summary = `${provenance.detail}确认后将放行门禁「${gateDisplayLabel(gateKey, stepLabel)}」并继续后续制作。`
 		const fields: UiCardField[] = [
 			buildProvenanceField(
 				'pipeline',
@@ -2651,7 +2674,7 @@ export class CrewWorkflowScheduler {
 			),
 			{
 				label: '确认门禁',
-				value: sanitizeCardText(gateKey),
+				value: gateDisplayLabel(gateKey, stepLabel),
 			},
 			...(chapter
 				? [
@@ -2670,7 +2693,20 @@ export class CrewWorkflowScheduler {
 			`${title}\n${summary}\n${fields.map((f) => f.value).join('\n')}`,
 		)
 
+		const existingPending = project.store
+			.listProposals(workId, {
+				sessionId: producerSession.sessionId,
+				status: 'pending',
+			})
+			.find(
+				(proposal) =>
+					proposal.actionKind === 'workflow.gate_approve' &&
+					proposal.targetId === gateKey,
+			)
+		const proposalId = existingPending?.proposalId ?? randomUUID()
+
 		const card: UiCard = {
+			cardId: proposalId,
 			kind: 'proposal',
 			status: 'pending_confirm',
 			title: sanitizeCardText(title),
@@ -2683,17 +2719,56 @@ export class CrewWorkflowScheduler {
 					label: '确认并继续',
 					kind: 'primary',
 					actionType: 'approve_proposal',
-					payload: { workId, stepId, gateKey },
+					payload: { workId, stepId, gateKey, proposalId },
 				},
 			],
 		}
 
-		persistUiCard(project, producerSession.sessionId, card, {
-			actor: 'system',
-			focus: chapter ? { kind: 'chapter', id: chapter.chapterId } : null,
-		})
+		if (!existingPending) {
+			const cardEntry = persistUiCard(
+				project,
+				producerSession.sessionId,
+				card,
+				{
+					actor: 'system',
+					focus: chapter ? { kind: 'chapter', id: chapter.chapterId } : null,
+				},
+			)
+			project.store.createProposal({
+				proposalId,
+				workId,
+				sessionId: producerSession.sessionId,
+				entryId: cardEntry.entryId,
+				actionKind: 'workflow.gate_approve',
+				tier: 'confirm',
+				status: 'pending',
+				targetKind: 'workflow',
+				targetId: gateKey,
+				targetRevision: 1,
+				summary: {
+					title,
+					summary,
+					fields,
+					workId,
+					stepId,
+					gateKey,
+					stepLabel,
+					...(chapter ? { chapterId: chapter.chapterId } : {}),
+					payload: {
+						workId,
+						stepId,
+						gateKey,
+						stepLabel,
+						...(chapter ? { chapterId: chapter.chapterId } : {}),
+					},
+				},
+			})
+		}
+		project.store.updateSessionStatus(
+			producerSession.sessionId,
+			'waiting_confirm',
+		)
 		project.store.updateWorkStatus(workId, 'waiting_confirm')
-
 		this.emit({
 			type: 'gate_paused',
 			workId,

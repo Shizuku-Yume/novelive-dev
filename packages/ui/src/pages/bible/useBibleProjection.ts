@@ -2,7 +2,6 @@ import {
 	type BibleAssetDto,
 	type BibleAssetsListOutput,
 	type CanvasSnapshotDto,
-	type CommandInput,
 	type CommandOutput,
 	commandError,
 	type MessageFocusDto,
@@ -114,7 +113,6 @@ export interface IndexGroups {
 }
 
 interface AgentOutlet {
-	setAgentPosition?(position: CommandInput<'chat.send'>['position']): void
 	openAgent?(): void
 	/** Agent 面板打开中（覆盖在主区域右侧，不挤压容器宽度） */
 	agentOpen?: boolean
@@ -461,8 +459,6 @@ export function useBibleProjection({
 	const [playerChapterCount, setPlayerChapterCount] = useState(0)
 	const [chapterCutoff, setChapterCutoff] = useState(1)
 	const manualCutoff = useRef(false)
-	// 准备状态：production.snapshot 迁移侦测的上一帧值
-	const preparationRunning = useRef<boolean | undefined>(undefined)
 	// 素材解引与重绘
 	const [resolvedAssets, setResolvedAssets] = useState<ResolvedAssetMap>({})
 	const [assetVersions, setAssetVersions] = useState<Record<string, number>>({})
@@ -665,13 +661,8 @@ export function useBibleProjection({
 				triggerReload()
 				return
 			}
-			if (event.type === 'production.snapshot') {
-				const preparation = event.payload.preparation
-				const running = preparation?.status === 'running'
-				if (preparationRunning.current !== running) {
-					preparationRunning.current = running
-					triggerReload()
-				}
+			if (event.type === 'crew.summary' || event.type === 'chapter.changed') {
+				triggerReload()
 			}
 		})
 		return () => {
@@ -825,13 +816,11 @@ export function useBibleProjection({
 				clearTimeout(deferred.timer)
 				if (workId)
 					void window.novelive
-						.call('proposal.resolve', {
+						.call('session.proposal.resolve', {
 							workId,
 							proposalId: deferred.item.proposalId,
-							decision: {
-								kind: 'reject',
-								...(deferred.reason ? { reason: deferred.reason } : {}),
-							},
+							decision: 'reject',
+							...(deferred.reason ? { reason: deferred.reason } : {}),
 						})
 						.promise.catch(() => {})
 			}
@@ -1330,22 +1319,6 @@ export function useBibleProjection({
 		}
 	}, [workId, bible, category, selectedCharacter, resolvedAssets])
 
-	// Agent 面板位置同步：选中角色或当前分类。
-	// outlet context 对象每次渲染都是新引用，必须依赖内部稳定的 setter，否则会死循环。
-	const setAgentPosition = outlet?.setAgentPosition
-	const selectedCharacterId =
-		category === 'characters' ? selectedCharacter?.id : undefined
-	useEffect(() => {
-		if (!setAgentPosition) return
-		if (selectedCharacterId) {
-			setAgentPosition({ kind: 'bible', entryId: selectedCharacterId })
-		} else {
-			setAgentPosition({ kind: 'bible' })
-		}
-		return () => {
-			setAgentPosition(undefined)
-		}
-	}, [setAgentPosition, selectedCharacterId])
 	const handleAskAgent = useCallback(
 		(entryId: string) => {
 			const list = isBibleEntryCategory(category)
@@ -1462,26 +1435,17 @@ export function useBibleProjection({
 			// IPC 在转换之外发起：pending/错误/隐藏生命周期由显式状态全权
 			// 管理，不与乐观转换的回弹时序耦合。
 			void window.novelive
-				.call('proposal.resolve', {
+				.call('session.proposal.resolve', {
 					workId,
 					proposalId: item.proposalId,
-					decision: { kind: 'approve' },
+					decision: 'approve',
 				})
 				.promise.then(
-					(result) => {
-						if (result.status === 'resolved') {
-							toast(approvalNotice(result.proposal, bible), Check)
-						} else {
-							// stale/restricted：后端没有应用任何内容，但候选已被后端
-							// 标记为非待定（resolve 已记录），同样按解决处理；
-							// 按真实结果提示，不谎称「已接受」。
-							toast(
-								result.status === 'stale'
-									? t('候选已过期，未修改已确认内容。')
-									: result.reason,
-								Check,
-							)
-						}
+					() => {
+						toast(
+							removed ? approvalNotice(removed, bible) : t('已接受候选。'),
+							Check,
+						)
 					},
 					(failure: unknown) => {
 						// 失败恢复：候选回到待定清单，错误上屏（不再锁整页）
@@ -1511,10 +1475,11 @@ export function useBibleProjection({
 		(item: ConflictItem, reason?: string) => {
 			if (!workId) return
 			void window.novelive
-				.call('proposal.resolve', {
+				.call('session.proposal.resolve', {
 					workId,
 					proposalId: item.proposalId,
-					decision: { kind: 'reject', ...(reason ? { reason } : {}) },
+					decision: 'reject',
+					...(reason ? { reason } : {}),
 				})
 				.promise.then(
 					() => {

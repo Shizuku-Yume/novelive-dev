@@ -21,10 +21,7 @@ import {
 	importJoinTargetSchema,
 	workVolumeLinkSchema,
 } from '../../packages/creator/src/contract/import'
-import {
-	productionQueueSchema,
-	productionUsageSchema,
-} from '../../packages/creator/src/contract/queue'
+import { productionUsageSchema } from '../../packages/creator/src/contract/queue'
 
 const ready = compile(importExtractionSchema)
 const volumes = [
@@ -146,40 +143,6 @@ describe('longform payloads', () => {
 					{ encoding: 'gb18030', preview: '正文' },
 					{ encoding: 'big5', preview: '正文' },
 				],
-			}),
-		).toBe(true)
-	})
-
-	test('queue distinguishes the active slot, ordered waiting works and paused works', () => {
-		const queueValidator = compile(productionQueueSchema)
-		const next = {
-			...work,
-			link: { ...link, workId: '12345678-0000-4000-8000-000000000002' },
-		}
-		const queue = {
-			active: { ...work, status: 'active' },
-			queued: [{ ...next, status: 'queued' }],
-			inactive: [
-				{
-					...next,
-					link: { ...link, workId: '12345678-0000-4000-8000-000000000003' },
-					status: 'awaiting_confirm',
-					reason: 'confirm_first',
-				},
-			],
-		}
-		expect(queueValidator.check(queue)).toBe(true)
-		expect(queueValidator.check({ ...queue, active: queue.queued[0] })).toBe(
-			false,
-		)
-		expect(queueValidator.check({ ...queue, queued: queue.inactive })).toBe(
-			false,
-		)
-		expect(
-			queueValidator.check({
-				active: null,
-				queued: queue.queued,
-				inactive: [{ ...work, status: 'paused', reason: 'crashed' }],
 			}),
 		).toBe(true)
 	})

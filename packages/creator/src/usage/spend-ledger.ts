@@ -140,7 +140,7 @@ export function chapterImageBudget(
 		.get(runId, Number(includeLegacy)) as { images: number }
 	const { chapters } = database
 		.prepare(
-			"SELECT COUNT(*) AS chapters FROM chapter WHERE work_id = ? AND user_state <> 'published'",
+			"SELECT COUNT(*) AS chapters FROM chapter WHERE work_id = ? AND published = 0 AND status <> 'published'",
 		)
 		.get(workId) as { chapters: number }
 	if (chapters)
