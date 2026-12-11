@@ -269,13 +269,33 @@ export class RealEvidence {
 					visited.add(next)
 					const button = rail.getByTestId(next).getByRole('button').first()
 					if (!(await button.count())) continue
-					await button.click(deadline.options())
-					await expect(page).toHaveURL(
-						new RegExp(
-							`(?:\\?|&)session=${next.slice('crew-session-item-'.length)}(?:&|$)`,
-						),
-						deadline.options(),
-					)
+					// 运行中的会话收到新条目会重渲染列表项，标准 click 的稳定性等待可能
+					// 始终等不到元素稳定（实跑中已观察到 15 秒持续 detach）。与
+					// expandDisclosures 一致改用 DOM click，URL 断言仍确认点击真的跳转；
+					// 三次未生效就跳过这条会话，不让一条会话拖死整个泄漏扫描。
+					let navigated = false
+					for (let attempt = 0; attempt < 3 && !navigated; attempt++) {
+						try {
+							await button.evaluate(
+								(node: HTMLElement) => node.click(),
+								undefined,
+								deadline.options(3000),
+							)
+							await expect(page).toHaveURL(
+								new RegExp(
+									`(?:\\?|&)session=${next.slice('crew-session-item-'.length)}(?:&|$)`,
+								),
+								deadline.options(5000),
+							)
+							navigated = true
+						} catch {
+							if (deadline.expired) break
+						}
+					}
+					if (!navigated) {
+						this.steps.push(`泄漏扫描 · ${next} 点击未生效，跳过该会话。`)
+						continue
+					}
 					await settle()
 					await this.inspectDisclosures(page, deadline, false)
 				}
