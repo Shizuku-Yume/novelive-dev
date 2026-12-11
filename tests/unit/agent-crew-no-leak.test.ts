@@ -753,6 +753,7 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 		const events: EventEnvelope[] = []
 		const { promise: turnDone, resolve: markDone } =
 			Promise.withResolvers<void>()
+		const firstTurnInactive = Promise.withResolvers<void>()
 		const streamReady = Promise.withResolvers<{
 			stream: AssistantMessageEventStream
 			model: Model<'openai-completions'>
@@ -768,6 +769,9 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 			cacheDir: join(scratchDir, `cache-${projectDirName}`),
 			resolveProjectDir: async (id) =>
 				id === FIXED_WORK_ID ? res.projectRoot : null,
+			onActiveChange: (_workId, active) => {
+				if (!active) firstTurnInactive.resolve()
+			},
 			publishEvent: (envelope) => {
 				events.push(envelope)
 				if (envelope.event.type === 'session.delta') {
@@ -853,7 +857,9 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 				.join('')
 
 		return {
+			app,
 			call,
+			firstTurnInactive: firstTurnInactive.promise,
 			events,
 			liveText,
 			nextTextDelta,
@@ -1043,6 +1049,39 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 		// 若旧尾部拼接成功，工具名会被替换成展示名——两者都不应出现
 		expect(liveText()).not.toContain('读取章节原文或章节清单')
 		expect(liveText()).not.toContain('写入或更新设定集')
+	})
+
+	it('释放作品时丢弃已订阅会话的未拼完尾部', async () => {
+		const {
+			app,
+			call,
+			firstTurnInactive,
+			liveText,
+			sessionId,
+			streamReady,
+			nextTextDelta,
+			turnDone,
+		} = await startLiveRun('story-tail-evict')
+		try {
+			const { stream, model } = await streamReady.promise
+			beginAssistantText(stream, model)
+			pushAssistantText(stream, model, '调用 sour', '调用 sour')
+			await nextTextDelta()
+			expect(liveText()).toBe('调用 ')
+
+			await app.evictWork(FIXED_WORK_ID)
+			await firstTurnInactive
+			await call('session.subscribe', { workId: FIXED_WORK_ID, sessionId })
+			await call('session.send', {
+				workId: FIXED_WORK_ID,
+				sessionId,
+				text: '重新整理。',
+			})
+			await turnDone
+			expect(liveText()).toBe('调用 收到。')
+		} finally {
+			await app.shutdown()
+		}
 	})
 
 	it('展示净化器边界：每个 crew 工具名都有中文展示名，创作正文原样保留', async () => {

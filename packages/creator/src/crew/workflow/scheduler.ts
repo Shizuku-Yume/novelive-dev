@@ -1022,11 +1022,11 @@ export class CrewWorkflowScheduler {
 				})
 				signal?.throwIfAborted()
 				// 目录确认卡代表「卷大纲与资料整理」步骤完成：开卡前必须确认
-				// 大纲骨架真的落盘。轮次正常结束但产物缺失（包括中断续跑命中
+				// 大纲骨架和分卷摘要均已落盘。轮次正常结束但产物缺失（包括中断续跑命中
 				// input_hash 复用而直接跳过模型）时，在同一会话补派一次定向
 				// 整理——不另传 inputHash，避免再次命中复用而空跑；仍缺则按
 				// 既有 needs_attention 路径汇报。不设补派次数上限：每次恢复
-				// 制作进入本步时都会重新校验并再补派一次。骨架读取是异步的：
+				// 制作进入本步时都会重新校验并再补派一次。读取产物是异步的：
 				// 每次读取返回后、补派 step_started、写 needs_attention 或开
 				// 确认卡之前都先核对中止信号，保证硬停止后不再写入也不推进。
 				let outlineReused = outlineResult.reused
@@ -2793,20 +2793,19 @@ export class CrewWorkflowScheduler {
 		return computeStepInputHash(baseParts)
 	}
 
-	/**
-	 * 分卷大纲骨架是否已落盘且非空：资料员的大纲写入工具把产物保存为
-	 * `bible/skeleton.json`，目录确认卡开卡前以此核对「卷大纲与资料整理」
-	 * 步骤是否真的交付；读取失败沿用 {@link DomainProject.readOptional} 的
-	 * 语义——文件缺失即未交付，损坏 JSON 则由 runWork 的异常路径汇报。
-	 */
+	/** 大纲骨架和分卷摘要均已落盘且非空，才能打开目录确认卡。 */
 	private async hasPersistedOutline(
 		project: DomainProject,
 		volumeId: string,
 	): Promise<boolean> {
-		const skeleton = await project.readOptional(projectFiles.skeleton(volumeId))
+		const [skeleton, digest] = await Promise.all([
+			project.readOptional(projectFiles.skeleton(volumeId)),
+			project.readOptional(projectFiles.digest(volumeId)),
+		])
 		return Boolean(
 			skeleton &&
-				(skeleton.overview.trim().length > 0 || skeleton.chapters.length > 0),
+				digest?.summary.trim() &&
+				(skeleton.overview.trim() || skeleton.chapters.length > 0),
 		)
 	}
 

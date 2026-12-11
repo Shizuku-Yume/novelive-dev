@@ -10,6 +10,7 @@ import {
 } from '@earendil-works/pi-schema'
 import {
 	type CrewTool,
+	crewToolDisplayLabel,
 	defineCrewTool,
 	persistUiCard,
 	sanitizeCardText,
@@ -90,50 +91,34 @@ const PROPOSAL_TARGET_FOCUS_KINDS: Record<
 /** 含中日韩文字即视为已翻译的创作者可见文案（与 presentation 的错误兜底口径一致）。 */
 const CJK_TEXT_RE = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/u
 
-/**
- * 元指令小句判定：同步摘要与提请理由会以卡片、同步条目直接展示给创作者，
- * 只允许「做了什么」的陈述句。命中以下任一类的小句整体剥离：
- * 1) 祈使/指派标记——`请`、`交由`、`等待`、`建议` 等（`申请`/`邀请`/`敬请`
- *    等含「请」的实义词不算指令）；
- * 2) 流程器械词——卡片、确认卡、门禁、步骤、工具、工作流等；
- * 3) 对其他角色或系统的动作要求——角色/系统称谓 + 动作动词（「创作者」不在
- *    其中：面向创作者的动作由卡片按钮承载，汇报本身不做要求）。
- */
-const SYNC_NARRATION_DIRECTIVE_RE =
-	/(?:^|[^申敬邀恳呈])请|烦请|交由|交给|须由|有待|等待|建议/u
-const SYNC_NARRATION_MACHINERY_RE =
-	/确认卡|提案卡|目录卡|卡片|门禁|闸口|步骤|工具|工作流|流水线|热插话|同步汇报|进展汇报/u
+/** 只剥离流程指令和内部流程用语，不把「建议」或「步骤」本身视为指令。 */
+const SYNC_NARRATION_MACHINERY_RE = /确认卡|提案卡|目录卡|门禁|闸口/u
 const SYNC_NARRATION_ROLE_ORDER_RE =
-	/(?:制片|编剧|导演|画师|审稿|美术监修|监修|资料员|系统|主控|总控|调度器)[^，。；！？：]*(?:确认|评估|审核|协调|发起|展示|呈现|处理|跟进|执行|决策|决定|过目|知晓|知悉|同意|批准|响应|汇报|复核|重跑|重排|重绘|重写|介入|通知|调度)/u
+	/(?:请|建议|需要|需由?|应由?|交由|交给|等待|通知)(?:后续|随后)?\s*(?:总控制片|制片|编剧|导演|画师|审稿|美术监修|监修|资料员|系统|主控|总控|调度器|producer|director|system)(?![a-z])/iu
+const SYNC_NARRATION_CONTROL_ORDER_RE =
+	/(?:展示|弹出|打开|发起|关闭)[^，。；！？\n]*卡片|(?:请|务必|建议|需要)(?:调用|运行|执行)[^，。；！？\n]*工具/u
 
 function isSyncMetaClause(clause: string): boolean {
 	return (
-		SYNC_NARRATION_DIRECTIVE_RE.test(clause) ||
 		SYNC_NARRATION_MACHINERY_RE.test(clause) ||
-		SYNC_NARRATION_ROLE_ORDER_RE.test(clause)
+		SYNC_NARRATION_ROLE_ORDER_RE.test(clause) ||
+		SYNC_NARRATION_CONTROL_ORDER_RE.test(clause) ||
+		(clause.match(/\b[a-z]+(?:_[a-z]+)+\b/gu)?.some(crewToolDisplayLabel) ??
+			false)
 	)
 }
 
-/**
- * 面向创作者的汇报文本：按小句切分（保留原分隔符），剥离元指令小句后重组；
- * 全部被剥掉时回退到给定的中性摘要，保证卡片不空。
- */
+/** 逐句过滤；没有可展示的内容时，使用字段各自的中性文案。 */
 function sanitizeSyncNarration(text: string, fallback: string): string {
 	const trimmed = text.trim()
-	if (trimmed.length === 0) {
-		return trimmed
-	}
-	const segments = trimmed.split(/([，。；：、！？!?;:\n]+)/u)
+	if (trimmed.length === 0) return fallback
+	const segments = trimmed.split(/([，。；、！？!?;\n]+)/u)
 	const kept: string[] = []
 	for (let i = 0; i < segments.length; i += 2) {
 		const clause = segments[i]
-		if (!clause) {
-			continue
+		if (clause && !isSyncMetaClause(clause)) {
+			kept.push(`${clause}${segments[i + 1] ?? ''}`)
 		}
-		if (isSyncMetaClause(clause)) {
-			continue
-		}
-		kept.push(`${clause}${segments[i + 1] ?? ''}`)
 	}
 	const result = kept
 		.join('')
@@ -323,10 +308,13 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 		async execute(_toolCallId, params: SyncReportArgs, signal) {
 			const cleanSummary = sanitizeSyncNarration(
 				resolveDisplayText(sanitizeCardText(params.summary)),
-				'已完成本轮整理。',
+				'本次汇报未提供可展示的进展摘要。',
 			)
 			const cleanFocusLabel = params.focusLabel
-				? resolveDisplayText(sanitizeCardText(params.focusLabel))
+				? sanitizeSyncNarration(
+						resolveDisplayText(sanitizeCardText(params.focusLabel)),
+						'',
+					)
 				: undefined
 			const producerSession = findOrCreateProducerSession(
 				ctx.project,
@@ -468,13 +456,16 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 		async execute(_toolCallId, params: ProposeDownstreamArgs, signal) {
 			const cleanReason = sanitizeSyncNarration(
 				resolveDisplayText(sanitizeCardText(params.reason)),
-				'本次修改会影响下游已完成的内容。',
+				'未提供可展示的提请原因。',
 			)
 			const actionLabel =
 				DOWNSTREAM_ACTION_LABELS[params.actionKind] ??
 				actionKindDisplayLabel(params.actionKind)
 			const title = params.title
-				? resolveDisplayText(sanitizeCardText(params.title))
+				? sanitizeSyncNarration(
+						resolveDisplayText(sanitizeCardText(params.title)),
+						`提请${actionLabel}`,
+					)
 				: `提请${actionLabel}`
 			const targetKindLabel = TARGET_KIND_LABELS[params.targetKind]
 			const targetLabel = proposalTargetDisplayLabel(

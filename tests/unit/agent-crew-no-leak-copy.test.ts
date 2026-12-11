@@ -202,6 +202,11 @@ describe('agent-crew 创作者文案：确认卡/时间线/预览不含内部措
 				{ chapterId: 'ch0002', progress: '天台告别启程' },
 			],
 		})
+		await boot.project.write(projectFiles.digest(boot.volumeId), {
+			formatVersion,
+			volumeId: boot.volumeId,
+			summary: '两人在雨夜相遇，随后在天台告别。',
+		})
 		const projectDir = boot.project.root
 		boot.project.close()
 		openProjects.length = 0

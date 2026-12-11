@@ -1260,6 +1260,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 									collection: 'outline',
 									entry: {
 										overview: '提灯少女爱丽丝在雨夜与同伴开启旅程。',
+										summary: '爱丽丝在雨夜遇见同伴，两人结伴启程。',
 										chapters: [
 											{
 												chapterId: 'ch0001',
@@ -1911,6 +1912,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
 				],
 			})
+			await boot.project.write(projectFiles.digest(boot.volumeId), {
+				formatVersion,
+				volumeId: boot.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			const projectDir = boot.project.root
 			boot.project.close()
 
@@ -2512,6 +2518,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
 				],
 			})
+			await bootA.project.write(projectFiles.digest(bootA.volumeId), {
+				formatVersion,
+				volumeId: bootA.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			const eventsA: SchedulerEvent[] = []
 			const stepLogA: string[] = []
 
@@ -2682,6 +2693,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
 				],
 			})
+			await bootBatch.project.write(projectFiles.digest(bootBatch.volumeId), {
+				formatVersion,
+				volumeId: bootBatch.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			setWorkflowBatchingMode(bootBatch.project, {
 				workId: bootBatch.workId,
 				batchingMode: 'write_volume_then_paint',
@@ -2745,6 +2761,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
 				],
 			})
+			await bootAuto.project.write(projectFiles.digest(bootAuto.volumeId), {
+				formatVersion,
+				volumeId: bootAuto.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
+			})
 			const autoEvents: SchedulerEvent[] = []
 			const schedulerAuto = new CrewWorkflowScheduler({
 				project: bootAuto.project,
@@ -2781,16 +2802,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			).toBe(true)
 		})
 
-		it('re-dispatches the archivist once when the outline skeleton never lands, then reports needs_attention instead of opening the gate', async () => {
+		it('does not open the outline gate for a persisted skeleton without its digest', async () => {
 			const boot = await bootstrapFromText('w2-outline-missing', {
 				workId: '44444444-4444-4444-8444-444444444444',
+			})
+			await boot.project.write(projectFiles.skeleton(boot.volumeId), {
+				formatVersion,
+				volumeId: boot.volumeId,
+				overview: '第一卷大纲已保存，但摘要缺失。',
+				chapters: [],
 			})
 			const events: SchedulerEvent[] = []
 			let modelCalls = 0
 			const scheduler = new CrewWorkflowScheduler({
 				project: boot.project,
 				resolveModel: () => makeModel(),
-				// 只回文本、从不写大纲的资料员：目录确认卡绝不顶替交付物出现。
+				// 虽然骨架已经落盘，摘要缺失时仍不得把目录确认卡作为交付。
 				streamFn: (model) => {
 					modelCalls += 1
 					return emitTextTurn(
@@ -2804,8 +2831,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			scheduler.enqueueWork(boot.workId, { title: boot.title })
 			await scheduler.waitForIdle(boot.workId)
 
-			// 首轮结束骨架未落盘 → 同会话补派一次（第二次模型调用）→ 仍缺 →
-			// needs_attention，目录确认卡不出现。
+			// 首轮和补派都缺少分卷摘要，转为 needs_attention，不打开目录确认卡。
 			expect(modelCalls).toBe(2)
 			expect(boot.project.store.getWork(boot.workId)?.status).toBe(
 				'needs_attention',
@@ -3399,6 +3425,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
 					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
 				],
+			})
+			await reuseBoot.project.write(projectFiles.digest(reuseBoot.volumeId), {
+				formatVersion,
+				volumeId: reuseBoot.volumeId,
+				summary: '雨夜相遇，两人结伴启程。',
 			})
 			const reuseScheduler = new CrewWorkflowScheduler({
 				project: reuseBoot.project,

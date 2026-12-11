@@ -1439,6 +1439,69 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			).toBe(0)
 			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
 		})
+		it.each([false, true])(
+			'rolls back an aborted outline write (previous outline: %s)',
+			async (hasPrevious) => {
+				const { project } = await makeTempProject('outline-stop-atomic')
+				const session = createRoleSession(
+					project,
+					'archivist',
+					'bible',
+					WORK_ID,
+				)
+				const box = makeToolbox({
+					project,
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					sessionId: session.sessionId,
+					role: 'archivist',
+				})
+				const controller = new AbortController()
+				const skeleton = projectFiles.skeleton(VOLUME_ID)
+				const digest = projectFiles.digest(VOLUME_ID)
+				if (hasPrevious) {
+					await project.write(skeleton, {
+						formatVersion,
+						volumeId: VOLUME_ID,
+						overview: '原有分卷大纲。',
+						chapters: [],
+					})
+					await project.write(digest, {
+						formatVersion,
+						volumeId: VOLUME_ID,
+						summary: '原有分卷摘要。',
+					})
+				}
+				const previousSkeleton = await project.readOptional(skeleton)
+				const previousDigest = await project.readOptional(digest)
+				const writeFile = project.writeFile.bind(project)
+				vi.spyOn(project, 'writeFile').mockImplementation(
+					async (path, value, signal) => {
+						await writeFile(path, value, signal)
+						if (path === skeleton.path) controller.abort()
+					},
+				)
+
+				const result = await box.exec(
+					'bible_write',
+					'stop-outline-atomic',
+					{
+						collection: 'outline',
+						entry: {
+							overview: '第一卷围绕星港启航展开。',
+							chapters: [],
+							summary: '第一卷的核心设定。',
+						},
+					},
+					controller.signal,
+				)
+
+				expect(result.isError).toBe(true)
+				expect(controller.signal.aborted).toBe(true)
+				expect(await project.readOptional(skeleton)).toEqual(previousSkeleton)
+				expect(await project.readOptional(digest)).toEqual(previousDigest)
+			},
+		)
 
 		it('discards a late image result after the painter session is stopped', async () => {
 			const { project } = await makeTempProject('late-image-stop')
@@ -2612,12 +2675,44 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(syncRes.isError).toBeFalsy()
 			const syncDetails = getDetails<{ summary: string }>(syncRes)
 			expect(syncDetails.summary).toBe('已整理第一卷大纲与核心设定。')
+			const ordinaryReport = await archivistBox.exec(
+				'crew_sync_report',
+				'ms1-ordinary',
+				{ summary: '建议后续补充地点设定' },
+			)
+			expect(getDetails<{ summary: string }>(ordinaryReport).summary).toBe(
+				'建议后续补充地点设定',
+			)
+			const directiveOnlyReport = await archivistBox.exec(
+				'crew_sync_report',
+				'ms1-directive-only',
+				{ summary: '请调用 bible_write' },
+			)
+			expect(getDetails<{ summary: string }>(directiveOnlyReport).summary).toBe(
+				'本次汇报未提供可展示的进展摘要。',
+			)
+
+			const filteredLabelReport = await archivistBox.exec(
+				'crew_sync_report',
+				'ms1-label',
+				{
+					summary: '已补充地点设定。',
+					focusLabel: '请制片确认门禁',
+					focusKind: 'chapter',
+					focusId: CHAPTER_1,
+				},
+			)
+			expect(
+				getDetails<{ focusLabel?: string }>(filteredLabelReport),
+			).not.toHaveProperty('focusLabel')
 
 			// 同步条目写入制片会话时间线，创作者可见摘要同样不得携带指令。
 			const lastSync = project.store
 				.listSessionEntries(producerSession.sessionId)
 				.filter((entry) => entry.kind === 'sync')
-				.at(-1)
+				.find(
+					(entry) => entry.content.summary === '已整理第一卷大纲与核心设定。',
+				)
 			expect(lastSync?.content.summary).toBe('已整理第一卷大纲与核心设定。')
 
 			const reportTool = archivistBox.tool('crew_sync_report')
@@ -2659,11 +2754,15 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					targetKind: 'chapter',
 					targetId: CHAPTER_1,
 					reason: '第一章伏笔表有更新。请制片向创作者发起确认卡。',
+					title: '请制片展示确认卡',
 				},
 			)
 			expect(propRes.isError).toBeFalsy()
-			const propDetails = getDetails<{ summary: string }>(propRes)
+			const propDetails = getDetails<{ summary: string; title: string }>(
+				propRes,
+			)
 			expect(propDetails.summary).toBe('第一章伏笔表有更新。')
+			expect(propDetails.title).toBe('提请重新审校章节剧本')
 		})
 	})
 

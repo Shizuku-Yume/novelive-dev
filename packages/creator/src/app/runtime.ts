@@ -5107,6 +5107,7 @@ export class CrewAppRuntime {
 		for (const [sessionId, sub] of this.subscribedSessions) {
 			if (sub.workId === workId) {
 				sub.unsubscribe()
+				this.sessionDeltaTail.delete(sessionId)
 				this.subscribedSessions.delete(sessionId)
 			}
 		}

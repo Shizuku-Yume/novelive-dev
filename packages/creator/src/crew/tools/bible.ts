@@ -1248,11 +1248,9 @@ export function createBibleTools(ctx: BibleToolsContext) {
 							resolveInheritedBible(ctx.project, workScope),
 						])
 
-					let updatedAny = false
 					let skeleton = previousSkeleton
-					let digest = previousDigest
 					if (typeof raw.overview === 'string' || Array.isArray(raw.chapters)) {
-						const nextSkeleton: VolumeSkeleton = {
+						skeleton = {
 							formatVersion,
 							volumeId: ctx.volumeId,
 							overview:
@@ -1263,40 +1261,24 @@ export function createBibleTools(ctx: BibleToolsContext) {
 								? (raw.chapters as VolumeSkeleton['chapters'])
 								: (previousSkeleton?.chapters ?? []),
 						}
-						if (!isDeepStrictEqual(previousSkeleton, nextSkeleton)) {
-							signal?.throwIfAborted()
-							await ctx.project.write(
-								projectFiles.skeleton(ctx.volumeId),
-								nextSkeleton,
-								signal,
-							)
-							updatedAny = true
-						}
-						skeleton = nextSkeleton
 					}
-					if (digestText !== undefined) {
-						const nextDigest: VolumeDigest = {
-							formatVersion,
-							volumeId: ctx.volumeId,
-							summary: digestText,
-						}
-						signal?.throwIfAborted()
-						if (!isDeepStrictEqual(previousDigest, nextDigest)) {
-							signal?.throwIfAborted()
-							await ctx.project.write(
-								projectFiles.digest(ctx.volumeId),
-								nextDigest,
-								signal,
-							)
-							updatedAny = true
-						}
-						digest = nextDigest
-					}
+					const digest: VolumeDigest | undefined =
+						digestText === undefined
+							? previousDigest
+							: { formatVersion, volumeId: ctx.volumeId, summary: digestText }
+					const changedSkeleton =
+						skeleton && !isDeepStrictEqual(previousSkeleton, skeleton)
+							? skeleton
+							: undefined
+					const changedDigest =
+						digest && !isDeepStrictEqual(previousDigest, digest)
+							? digest
+							: undefined
 					const progress = describeBibleWriteProgress(
 						resolved,
 						isOutlineReady(skeleton, digest),
 					)
-					if (!updatedAny) {
+					if (!changedSkeleton && !changedDigest) {
 						const summaryText = `${volumeDisplayLabel(ctx.volumeId)}的大纲已保存且内容完全相同，未重复写入。`
 						return {
 							content: [
@@ -1316,29 +1298,51 @@ export function createBibleTools(ctx: BibleToolsContext) {
 						}
 					}
 
-					signal?.throwIfAborted()
-					const workRevision = ctx.project.store.bumpWorkRevision(ctx.workId)
 					const summaryText =
 						(params.summary !== undefined
 							? resolveDisplayText(sanitizeCardText(params.summary))
 							: undefined) ??
 						`已更新${volumeDisplayLabel(ctx.volumeId)}的大纲设定。`
-					const { proposal } = recordUndoableProposal(ctx.project, {
-						workId: ctx.workId,
-						sessionId: ctx.sessionId,
-						actionKind: 'bible_write:outline',
-						targetKind: 'work',
-						targetId: ctx.workId,
-						targetRevision: workRevision,
-						title: '更新分卷大纲',
-						summary: summaryText,
-						undoSnapshot: {
-							collection: 'outline',
-							volumeId: ctx.volumeId,
-							previousSkeleton,
-							previousDigest,
+					const { workRevision, proposal } = await ctx.project.withFileRollback(
+						signal,
+						async (files) => {
+							if (changedSkeleton) {
+								await files.write(
+									projectFiles.skeleton(ctx.volumeId),
+									changedSkeleton,
+								)
+							}
+							if (changedDigest) {
+								await files.write(
+									projectFiles.digest(ctx.volumeId),
+									changedDigest,
+								)
+							}
+							signal?.throwIfAborted()
+							return ctx.project.store.runInTransaction(() => {
+								const workRevision = ctx.project.store.bumpWorkRevision(
+									ctx.workId,
+								)
+								const { proposal } = recordUndoableProposal(ctx.project, {
+									workId: ctx.workId,
+									sessionId: ctx.sessionId,
+									actionKind: 'bible_write:outline',
+									targetKind: 'work',
+									targetId: ctx.workId,
+									targetRevision: workRevision,
+									title: '更新分卷大纲',
+									summary: summaryText,
+									undoSnapshot: {
+										collection: 'outline',
+										volumeId: ctx.volumeId,
+										previousSkeleton,
+										previousDigest,
+									},
+								})
+								return { workRevision, proposal }
+							})
 						},
-					})
+					)
 
 					return {
 						content: [
