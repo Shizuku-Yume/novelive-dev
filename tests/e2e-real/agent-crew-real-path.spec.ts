@@ -513,16 +513,26 @@ if (process.env.NL_REAL === '1') {
 						const player = window.locator('main.nl-player')
 						const text = player.locator('.nl-player-text .nl-text-display')
 						await expect(text).toHaveText(/\S/)
-						for (let i = 0; i < 3; i++) {
-							const previous = await player.getAttribute('data-sentence-id')
+						// 打字机未放完时第一次翻页只会补全当前句，照搬 W4 的有界推进
+						// （tests/e2e/agent-crew-w4-journey.spec.ts advanceToSentence）：
+						// 反复按键、每次等短时间，只有 data-sentence-id 真正换句才计一次推进。
+						let transitions = 0
+						let previous = (await player.getAttribute('data-sentence-id')) ?? ''
+						for (let attempt = 0; attempt < 15 && transitions < 3; attempt++) {
 							await window.keyboard.press('PageDown')
-							await expect(player).toHaveAttribute('data-sentence-id', /\S/)
-							await expect(player).not.toHaveAttribute(
-								'data-sentence-id',
-								previous ?? '',
-							)
+							let current = previous
+							const react = performance.now() + 2000
+							while (performance.now() < react) {
+								await window.waitForTimeout(150)
+								current = (await player.getAttribute('data-sentence-id')) ?? ''
+								if (current && current !== previous) break
+							}
+							if (!current || current === previous) continue
+							transitions++
+							previous = current
 							await expect(text).toHaveText(/\S/)
 						}
+						expect(transitions, '播放器实际推进句数').toBe(3)
 					},
 				)
 		} catch (error) {
