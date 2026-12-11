@@ -1,7 +1,9 @@
 .composer {
 	padding: var(--space-2) var(--space-5) var(--space-4);
 	flex: none;
-	background: var(--surface-canvas);
+	/* 透明底：页面在 canvas 列上、抽屉 footer 在 overlay 面上，底色交给容器，
+	   避免暗色下 canvas/overlay 双拼色带。 */
+	background: transparent;
 }
 
 .inner {
@@ -215,10 +217,6 @@
 	background: transparent;
 	box-shadow: none;
 	outline: none;
-}
-
-.hiddenFile {
-	display: none;
 }
 
 .controls {

@@ -5,26 +5,23 @@ import type {
 	SessionSummaryDto,
 	UiCardDto,
 } from '@novelive/creator/contract'
-import { ArrowUpRight, Send, Sparkles, X } from 'lucide-react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { ArrowUpRight, Send, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from 'streamdown'
 import {
 	Button,
 	CrewCard,
 	type CrewCardKind,
+	Drawer,
 	EmptyState,
 	ErrorNotice,
 	FocusChip,
-	IconButton,
 	LoadingState,
 	RoleBadge,
-	ScrollArea,
 	Spinner,
 	StatusTag,
 	type StatusTagTone,
 	Textarea,
-	usePresence,
 } from '../../components'
 import { scoped } from '../../i18n'
 import { sanitizeDossierText } from './dossier-utils'
@@ -164,8 +161,6 @@ export function SideProducerDrawer({
 	onClose,
 	onOpenFullCrew,
 }: SideProducerDrawerProps) {
-	const { mounted, state } = usePresence(open, 140)
-	const headingId = useId()
 	const viewportRef = useRef<HTMLDivElement | null>(null)
 	const sentEntryIdsRef = useRef<Set<string>>(new Set())
 	const prevWorkIdRef = useRef(workId)
@@ -185,18 +180,6 @@ export function SideProducerDrawer({
 			setFocus(initialFocus ?? null)
 		}
 	}, [open, initialFocus])
-
-	useEffect(() => {
-		if (!open) return
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				event.stopPropagation()
-				onClose()
-			}
-		}
-		window.addEventListener('keydown', handleKeyDown)
-		return () => window.removeEventListener('keydown', handleKeyDown)
-	}, [open, onClose])
 
 	const reloadSession = useCallback(
 		async (sid: string) => {
@@ -392,237 +375,200 @@ export function SideProducerDrawer({
 		}
 	}
 
-	if (!mounted) return null
-
-	const scrimClass = state === 'enter' ? styles.scrimEnter : styles.scrimExit
-	const panelClass = state === 'enter' ? styles.panelEnter : styles.panelExit
 	const safeStreamText = sanitizeDossierText(streamState.text, '')
-
-	return createPortal(
-		<div className={styles.root}>
-			<div
-				className={`${styles.scrim} ${scrimClass}`}
-				aria-hidden="true"
-				onClick={onClose}
-			/>
-			<aside
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby={headingId}
-				data-testid="side-producer-drawer"
-				className={`${styles.panel} ${panelClass}`}
-			>
-				<header className={styles.header}>
-					<div className={styles.headerLeft}>
-						<RoleBadge role={PRODUCER_ROLE} size="md" active />
-						<div className={styles.titleGroup}>
-							<h2 id={headingId} className={styles.title}>
-								{t('制片统筹')}
-							</h2>
-						</div>
-					</div>
-					<div className={styles.headerActions}>
-						{onOpenFullCrew && (
-							<Button
-								size="sm"
-								variant="ghost"
-								icon={ArrowUpRight}
-								data-testid="side-producer-open-crew"
-								onClick={() => onOpenFullCrew(sessionId ?? undefined, focus)}
-							>
-								{t('在制作页打开')}
-							</Button>
-						)}
-						<IconButton
-							icon={X}
-							label={t('关闭')}
-							size={30}
-							iconSize={16}
-							data-testid="side-producer-close"
-							onClick={onClose}
+	const composer = (
+		<div className={styles.composer}>
+			{errorText && (
+				<ErrorNotice message={errorText} onDismiss={() => setErrorText('')} />
+			)}
+			{focus && (
+				<div className={styles.focusRow}>
+					<FocusChip
+						label={focus.label || resolveFocusCategoryLabel(focus.kind)}
+						category={resolveFocusCategoryLabel(focus.kind)}
+						onRemove={() => setFocus(null)}
+						testId="side-producer-focus-chip"
+					/>
+				</div>
+			)}
+			<div className={styles.inputBox}>
+				<div className={styles.inputRow}>
+					<div className={styles.textareaWrap}>
+						<Textarea
+							data-testid="side-producer-input"
+							className={styles.textarea}
+							rows={1}
+							maxRows={5}
+							value={text}
+							onChange={setText}
+							onKeyDown={(event) => {
+								if (
+									event.key === 'Enter' &&
+									(!event.shiftKey || event.ctrlKey || event.metaKey) &&
+									!event.nativeEvent.isComposing
+								) {
+									event.preventDefault()
+									void handleSend()
+								}
+							}}
+							placeholder={t('告诉制片统筹你的修改意见…')}
+							aria-label={t('发送给制片统筹的消息')}
 						/>
 					</div>
-				</header>
+					<Button
+						variant="primary"
+						size="sm"
+						icon={Send}
+						loading={sending}
+						disabled={loading || sending || !sessionId || !text.trim()}
+						data-testid="side-producer-send"
+						onClick={() => void handleSend()}
+					>
+						{t('发送')}
+					</Button>
+				</div>
+			</div>
+		</div>
+	)
 
-				<ScrollArea className={styles.scroll} viewportRef={viewportRef}>
-					<div className={styles.timeline}>
-						{loading && sortedEntries.length === 0 ? (
-							<LoadingState text={t('正在连接制片统筹…')} />
-						) : sortedEntries.length === 0 && !isStreaming ? (
-							<EmptyState
-								icon={Sparkles}
-								title={t('制片统筹已就绪')}
-								text={t(
-									'可以直接针对当前设定条目提出修改或统筹需求，制片会协调对应成员处理。',
-								)}
-							/>
-						) : (
-							sortedEntries.map((entry) => {
-								if (entry.kind === 'compaction') {
-									const summary = sanitizeDossierText(
-										entry.compactionSummary,
-										t('以上内容已整理压缩'),
-									)
-									return (
-										<div key={entry.entryId} className={styles.divider}>
-											<span>{summary}</span>
-										</div>
-									)
-								}
-
-								if (entry.kind === 'sync') {
-									const syncTitle = sanitizeDossierText(
-										entry.syncTitle,
-										t('跨角色状态同步'),
-									)
-									const syncSummary = sanitizeDossierText(entry.syncSummary, '')
-									return (
-										<div key={entry.entryId} className={styles.syncRow}>
-											<span className={styles.syncTitle}>{syncTitle}</span>
-											{syncSummary && <span>· {syncSummary}</span>}
-										</div>
-									)
-								}
-
-								if (entry.kind === 'message' && entry.messageRole === 'user') {
-									const safeUserText = sanitizeDossierText(
-										entry.text,
-										entry.text ?? '',
-									)
-									const focusLabel = entry.focus
-										? entry.focus.label ||
-											resolveFocusCategoryLabel(entry.focus.kind)
-										: null
-									return (
-										<div key={entry.entryId} className={styles.userRow}>
-											<div className={styles.userBubble}>
-												{entry.focus && focusLabel && (
-													<div>
-														<FocusChip
-															label={focusLabel}
-															category={resolveFocusCategoryLabel(
-																entry.focus.kind,
-															)}
-														/>
-													</div>
-												)}
-												{safeUserText && (
-													<div className={styles.userText}>{safeUserText}</div>
-												)}
-											</div>
-										</div>
-									)
-								}
-
-								const safeText = sanitizeDossierText(entry.text, '')
-								if (!safeText && !entry.card) return null
-
-								return (
-									<div key={entry.entryId} className={styles.assistantRow}>
-										<RoleBadge role={PRODUCER_ROLE} size="sm" active />
-										<div className={styles.assistantBody}>
-											{safeText && (
-												<div className={`prose ${styles.proseText}`}>
-													<Streamdown codeBlockMaxHeight={0}>
-														{safeText}
-													</Streamdown>
-												</div>
-											)}
-											{entry.card && <DrawerCard card={entry.card} />}
-										</div>
-									</div>
-								)
-							})
+	return (
+		<Drawer
+			open={open}
+			onClose={onClose}
+			title={t('制片统筹')}
+			width={420}
+			testId="side-producer-drawer"
+			closeLabel={t('关闭')}
+			closeTestId="side-producer-close"
+			headerLead={<RoleBadge role={PRODUCER_ROLE} size="md" active />}
+			headerExtra={
+				onOpenFullCrew && (
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={ArrowUpRight}
+						data-testid="side-producer-open-crew"
+						onClick={() => onOpenFullCrew(sessionId ?? undefined, focus)}
+					>
+						{t('在制作页打开')}
+					</Button>
+				)
+			}
+			viewportRef={viewportRef}
+			footer={composer}
+		>
+			<div className={styles.timeline}>
+				{loading && sortedEntries.length === 0 ? (
+					<LoadingState text={t('正在连接制片统筹…')} />
+				) : sortedEntries.length === 0 && !isStreaming ? (
+					<EmptyState
+						icon={Sparkles}
+						title={t('制片统筹已就绪')}
+						text={t(
+							'可以直接针对当前设定条目提出修改或统筹需求，制片会协调对应成员处理。',
 						)}
+					/>
+				) : (
+					sortedEntries.map((entry) => {
+						if (entry.kind === 'compaction') {
+							const summary = sanitizeDossierText(
+								entry.compactionSummary,
+								t('以上内容已整理压缩'),
+							)
+							return (
+								<div key={entry.entryId} className={styles.divider}>
+									<span>{summary}</span>
+								</div>
+							)
+						}
 
-						{isStreaming && (
-							<div className={styles.assistantRow}>
-								<RoleBadge role={PRODUCER_ROLE} size="sm" active />
-								<div className={styles.assistantBody}>
-									{safeStreamText && (
-										<div className={`prose ${styles.proseText}`}>
-											<Streamdown
-												codeBlockMaxHeight={0}
-												parseIncompleteMarkdown
-											>
-												{safeStreamText}
-											</Streamdown>
-											<span className="typing-caret" aria-hidden="true" />
-										</div>
-									)}
-									{streamState.cards.map((card, index) => (
-										<DrawerCard
-											key={card.cardId ?? `stream-card-${index}`}
-											card={card}
-										/>
-									))}
-									<div className={styles.workingBar}>
-										<Spinner size={13} />
-										<span>{t('正在处理中…')}</span>
+						if (entry.kind === 'sync') {
+							const syncTitle = sanitizeDossierText(
+								entry.syncTitle,
+								t('跨角色状态同步'),
+							)
+							const syncSummary = sanitizeDossierText(entry.syncSummary, '')
+							return (
+								<div key={entry.entryId} className={styles.syncRow}>
+									<span className={styles.syncTitle}>{syncTitle}</span>
+									{syncSummary && <span>· {syncSummary}</span>}
+								</div>
+							)
+						}
+
+						if (entry.kind === 'message' && entry.messageRole === 'user') {
+							const safeUserText = sanitizeDossierText(
+								entry.text,
+								entry.text ?? '',
+							)
+							const focusLabel = entry.focus
+								? entry.focus.label ||
+									resolveFocusCategoryLabel(entry.focus.kind)
+								: null
+							return (
+								<div key={entry.entryId} className={styles.userRow}>
+									<div className={styles.userBubble}>
+										{entry.focus && focusLabel && (
+											<div>
+												<FocusChip
+													label={focusLabel}
+													category={resolveFocusCategoryLabel(entry.focus.kind)}
+												/>
+											</div>
+										)}
+										{safeUserText && (
+											<div className={styles.userText}>{safeUserText}</div>
+										)}
 									</div>
 								</div>
-							</div>
-						)}
-					</div>
-				</ScrollArea>
+							)
+						}
 
-				<footer className={styles.composer}>
-					{errorText && (
-						<ErrorNotice
-							message={errorText}
-							onDismiss={() => setErrorText('')}
-						/>
-					)}
-					{focus && (
-						<div className={styles.focusRow}>
-							<FocusChip
-								label={focus.label || resolveFocusCategoryLabel(focus.kind)}
-								category={resolveFocusCategoryLabel(focus.kind)}
-								onRemove={() => setFocus(null)}
-								testId="side-producer-focus-chip"
-							/>
-						</div>
-					)}
-					<div className={styles.inputBox}>
-						<div className={styles.inputRow}>
-							<div className={styles.textareaWrap}>
-								<Textarea
-									data-testid="side-producer-input"
-									className={styles.textarea}
-									rows={1}
-									maxRows={5}
-									value={text}
-									onChange={setText}
-									onKeyDown={(event) => {
-										if (
-											event.key === 'Enter' &&
-											(!event.shiftKey || event.ctrlKey || event.metaKey) &&
-											!event.nativeEvent.isComposing
-										) {
-											event.preventDefault()
-											void handleSend()
-										}
-									}}
-									placeholder={t('告诉制片统筹你的修改意见…')}
-									aria-label={t('发送给制片统筹的消息')}
-								/>
+						const safeText = sanitizeDossierText(entry.text, '')
+						if (!safeText && !entry.card) return null
+
+						return (
+							<div key={entry.entryId} className={styles.assistantRow}>
+								<RoleBadge role={PRODUCER_ROLE} size="sm" active />
+								<div className={styles.assistantBody}>
+									{safeText && (
+										<div className={`prose ${styles.proseText}`}>
+											<Streamdown codeBlockMaxHeight={0}>{safeText}</Streamdown>
+										</div>
+									)}
+									{entry.card && <DrawerCard card={entry.card} />}
+								</div>
 							</div>
-							<Button
-								variant="primary"
-								size="sm"
-								icon={Send}
-								loading={sending}
-								disabled={loading || sending || !sessionId || !text.trim()}
-								data-testid="side-producer-send"
-								onClick={() => void handleSend()}
-							>
-								{t('发送')}
-							</Button>
+						)
+					})
+				)}
+
+				{isStreaming && (
+					<div className={styles.assistantRow}>
+						<RoleBadge role={PRODUCER_ROLE} size="sm" active />
+						<div className={styles.assistantBody}>
+							{safeStreamText && (
+								<div className={`prose ${styles.proseText}`}>
+									<Streamdown codeBlockMaxHeight={0} parseIncompleteMarkdown>
+										{safeStreamText}
+									</Streamdown>
+									<span className="typing-caret" aria-hidden="true" />
+								</div>
+							)}
+							{streamState.cards.map((card, index) => (
+								<DrawerCard
+									key={card.cardId ?? `stream-card-${index}`}
+									card={card}
+								/>
+							))}
+							<div className={styles.workingBar}>
+								<Spinner size={13} />
+								<span>{t('正在处理中…')}</span>
+							</div>
 						</div>
 					</div>
-				</footer>
-			</aside>
-		</div>,
-		document.body,
+				)}
+			</div>
+		</Drawer>
 	)
 }

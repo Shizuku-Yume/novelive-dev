@@ -163,7 +163,7 @@
 	color: var(--color-primary);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 

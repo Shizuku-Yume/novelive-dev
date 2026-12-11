@@ -83,7 +83,7 @@
 
 .editor-header-placeholder {
 	font-size: var(--text-20);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .editor-chapter-select {
@@ -161,7 +161,7 @@
 	background: var(--surface-raised);
 	color: var(--color-on-surface);
 	font-size: var(--text-13);
-	font-weight: 600;
+	font-weight: 500;
 	white-space: nowrap;
 	cursor: pointer;
 	transition: background var(--dur-fast) var(--ease-out);
@@ -861,14 +861,14 @@
 .editor-cast-name {
 	overflow: hidden;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .editor-cast-sub {
 	overflow: hidden;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -876,7 +876,7 @@
 
 .editor-cast-chevron {
 	flex-shrink: 0;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 /* ---- 资产弹层（320px） ---- */
@@ -989,7 +989,7 @@
 	background: var(--surface-raised);
 	color: var(--color-on-surface);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 	transition: background var(--dur-fast) var(--ease-out);
 }
@@ -1433,7 +1433,7 @@
 }
 .editor-view-count {
 	margin-left: 4px;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 	font-weight: 400;
 }
@@ -1545,7 +1545,7 @@
 .editor-sentence-speaker {
 	color: var(--color-outline);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .editor-sentence-preview {
@@ -1603,7 +1603,7 @@
 .editor-source-title {
 	color: var(--color-on-surface);
 	font-size: var(--text-13);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .editor-source-range {
@@ -1762,7 +1762,7 @@
 
 .editor-history-desc {
 	font-size: var(--text-13);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .editor-history-meta {
@@ -2110,7 +2110,7 @@
 	padding: 4px 8px;
 	background: var(--color-surface);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	z-index: 1;
 }
 

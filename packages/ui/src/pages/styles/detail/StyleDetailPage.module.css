@@ -116,7 +116,7 @@
 
 .trialTabCount {
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	opacity: 0.78;
 }

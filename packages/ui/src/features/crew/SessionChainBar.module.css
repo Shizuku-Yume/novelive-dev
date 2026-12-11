@@ -24,7 +24,7 @@
 }
 
 .anchorHint {
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .chain {
@@ -35,7 +35,7 @@
 }
 
 .chainArrow {
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	flex: none;
 }
 
@@ -77,7 +77,7 @@
 
 .assetsTitle {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	padding-left: var(--space-1);
 }
 

@@ -20,8 +20,9 @@ import { useNavigate } from 'react-router-dom'
 import {
 	Button,
 	CREW_ROLE_IDS,
+	Drawer,
+	type DrawerMode,
 	ErrorNotice,
-	SideDrawer,
 	useToast,
 } from '../../../components'
 import { scoped } from '../../../i18n'
@@ -33,7 +34,7 @@ import {
 	humanizeCrewActionError,
 } from '../crew-helpers'
 import { SessionTimeline, type StreamState } from '../SessionTimeline'
-import styles from './ProducerSideDrawer.module.css'
+import styles from './ProducerDrawer.module.css'
 
 const t = scoped('crew')
 const PRODUCER_ROLE: CrewRoleDto = 'producer'
@@ -47,7 +48,7 @@ export interface ProducerQuickPrompt {
 	focus?: MessageFocusDto | null
 }
 
-export interface ProducerSideDrawerProps {
+export interface ProducerDrawerProps {
 	workId: string
 	open: boolean
 	onClose: () => void
@@ -60,7 +61,7 @@ export interface ProducerSideDrawerProps {
 		label: string
 		searchText: string
 	}[]
-	mode?: 'overlay' | 'inline'
+	mode?: DrawerMode
 	testId?: string
 }
 
@@ -70,7 +71,7 @@ function isCrewRole(value: string | undefined): value is CrewRoleDto {
 	)
 }
 
-export function ProducerSideDrawer({
+export function ProducerDrawer({
 	workId,
 	open,
 	onClose,
@@ -80,7 +81,7 @@ export function ProducerSideDrawer({
 	extraFocusCandidates,
 	mode = 'overlay',
 	testId = 'producer-side-drawer',
-}: ProducerSideDrawerProps) {
+}: ProducerDrawerProps) {
 	const navigate = useNavigate()
 	const toast = useToast()
 
@@ -655,7 +656,7 @@ export function ProducerSideDrawer({
 	)
 
 	return (
-		<SideDrawer
+		<Drawer
 			open={open}
 			onClose={onClose}
 			title={t('制片')}
@@ -707,6 +708,6 @@ export function ProducerSideDrawer({
 					<div ref={bottomSentinelRef} className={styles.bottomSentinel} />
 				</div>
 			</div>
-		</SideDrawer>
+		</Drawer>
 	)
 }

@@ -8,6 +8,7 @@ import {
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react'
 import { scoped } from '../i18n'
 import styles from './Card.module.css'
+import { StatusTag, type StatusTagTone } from './StatusTag'
 
 const t = scoped('components')
 
@@ -123,15 +124,21 @@ export function StatusPill({
 	label?: string
 }) {
 	const meta = statusMeta[status]
-	const Icon = meta.icon
+	const tone: StatusTagTone = (
+		{
+			published: 'success',
+			producing: 'active',
+			waiting: 'neutral',
+		} as const
+	)[status]
 	return (
-		<span
-			className={`label-caps label-caps-zh ${styles.pill}`}
-			style={{ color: meta.color, background: meta.bg }}
+		<StatusTag
+			tone={tone}
+			icon={meta.icon}
+			className="label-caps label-caps-zh"
 		>
-			<Icon size={14} strokeWidth={1.8} aria-hidden="true" />
 			{label ?? meta.label}
-		</span>
+		</StatusTag>
 	)
 }
 
@@ -144,7 +151,6 @@ export function ChapterStatusMark({
 	status: ChapterStatus
 	attention?: boolean
 }) {
-	const AttentionIcon = attentionMeta.icon
 	return (
 		<span className={styles.statusMark}>
 			{status !== 'published' ? (
@@ -156,13 +162,13 @@ export function ChapterStatusMark({
 				</span>
 			)}
 			{attention ? (
-				<span
-					className={`label-caps label-caps-zh ${styles.pill}`}
-					style={{ color: attentionMeta.color, background: attentionMeta.bg }}
+				<StatusTag
+					tone="error"
+					icon={attentionMeta.icon}
+					className="label-caps label-caps-zh"
 				>
-					<AttentionIcon size={14} strokeWidth={1.8} aria-hidden="true" />
 					{attentionMeta.label}
-				</span>
+				</StatusTag>
 			) : null}
 		</span>
 	)
@@ -198,7 +204,9 @@ export function ProgressBar({
 		>
 			<div
 				className={active ? `progress-sheen ${styles.fill}` : styles.fill}
-				style={{ width: percent === undefined ? '100%' : `${percent}%` }}
+				style={{
+					transform: `scaleX(${percent === undefined ? 1 : percent / 100})`,
+				}}
 			/>
 		</div>
 	)
@@ -211,6 +219,7 @@ export function Chip({
 	className,
 	style,
 	'aria-expanded': ariaExpanded,
+	'aria-pressed': ariaPressed,
 }: {
 	children: ReactNode
 	active?: boolean
@@ -218,6 +227,7 @@ export function Chip({
 	className?: string
 	style?: CSSProperties
 	'aria-expanded'?: boolean
+	'aria-pressed'?: boolean
 }) {
 	const classes = [
 		styles.chip,
@@ -235,6 +245,7 @@ export function Chip({
 				className={classes}
 				style={style}
 				aria-expanded={ariaExpanded}
+				aria-pressed={ariaPressed}
 			>
 				{children}
 			</button>

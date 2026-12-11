@@ -18,7 +18,6 @@ import {
 	Palette,
 	Sparkles,
 	Table,
-	TriangleAlert,
 	Undo2,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -41,9 +40,9 @@ import {
 	assetLabelInfoFromBible,
 	formatAssetLabel,
 } from '../../format/asset'
-import { scoped } from '../../i18n'
+import { formatTime } from '../../format/time'
+import { i18n, scoped } from '../../i18n'
 import {
-	formatEntryTimestamp,
 	getCanvasCardMeta,
 	getFocusCategoryLabel,
 	getRoleLabel,
@@ -644,28 +643,20 @@ function CrewUiCard({
 		const CanvasIcon = getCanvasIcon(canvasKind)
 		return (
 			<div className={styles.cardWrap}>
-				<button
-					type="button"
-					data-testid={`crew-canvas-card-${canvasKind}`}
-					className={styles.canvasCard}
+				<CrewCard
+					kind="info"
+					icon={CanvasIcon}
+					title={title || canvasMeta.title}
+					subtitle={summary || canvasMeta.subtitle}
+					badge={
+						<span className={styles.canvasOpenHint}>
+							<span>{t('打开画布')}</span>
+							<ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+						</span>
+					}
 					onClick={() => onOpenCanvas(canvasKind)}
-				>
-					<span className={styles.canvasIconBadge}>
-						<CanvasIcon size={16} strokeWidth={1.8} aria-hidden="true" />
-					</span>
-					<span className={styles.canvasInfo}>
-						<span className={styles.canvasTitle}>
-							{title || canvasMeta.title}
-						</span>
-						<span className={styles.canvasMeta}>
-							{summary || canvasMeta.subtitle}
-						</span>
-					</span>
-					<span className={styles.canvasOpenHint}>
-						<span>{t('打开画布')}</span>
-						<ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
-					</span>
-				</button>
+					testId={`crew-canvas-card-${canvasKind}`}
+				/>
 			</div>
 		)
 	}
@@ -680,15 +671,39 @@ function CrewUiCard({
 		const decisionId = linkedProposal?.proposalId ?? card.cardId ?? 'pending'
 		return (
 			<div className={styles.cardWrap}>
-				<div
-					className={styles.decisionCard}
-					data-testid={`crew-decision-card-${decisionId}`}
+				<CrewCard
+					kind="confirm"
+					eyebrow={t('会改动已完成成果或产生高花费，需要你确认')}
+					title={title}
+					badge={
+						<StatusTag size="sm" tone="warning">
+							{t('待确认')}
+						</StatusTag>
+					}
+					testId={`crew-decision-card-${decisionId}`}
+					actions={
+						standardActions.length > 0
+							? standardActions.map((action) => (
+									<Button
+										key={action.id}
+										size={action.kind === 'primary' ? undefined : 'sm'}
+										variant={
+											action.kind === 'primary'
+												? 'primary'
+												: action.kind === 'danger'
+													? 'danger'
+													: 'secondary'
+										}
+										loading={busyActionId === action.id}
+										disabled={busyActionId !== null}
+										onClick={() => void handleAction(action)}
+									>
+										{localizeActionLabel(action)}
+									</Button>
+								))
+							: undefined
+					}
 				>
-					<span className={styles.decisionTag}>
-						<TriangleAlert size={14} strokeWidth={1.8} aria-hidden="true" />
-						<span>{t('会改动已完成成果或产生高花费，需要你确认')}</span>
-					</span>
-					<p className={styles.decisionTitle}>{title}</p>
 					{summary && <p className={styles.cardSummary}>{summary}</p>}
 					{fields.length > 0 && (
 						<div className={styles.fieldsGrid}>
@@ -713,29 +728,7 @@ function CrewUiCard({
 							onAdoptCandidate={onAdoptCandidate}
 						/>
 					)}
-					{standardActions.length > 0 && (
-						<div className={styles.decisionActions}>
-							{standardActions.map((action) => (
-								<Button
-									key={action.id}
-									size="sm"
-									variant={
-										action.kind === 'primary'
-											? 'primary'
-											: action.kind === 'danger'
-												? 'danger'
-												: 'secondary'
-									}
-									loading={busyActionId === action.id}
-									disabled={busyActionId !== null}
-									onClick={() => void handleAction(action)}
-								>
-									{localizeActionLabel(action)}
-								</Button>
-							))}
-						</div>
-					)}
-				</div>
+				</CrewCard>
 			</div>
 		)
 	}
@@ -746,7 +739,7 @@ function CrewUiCard({
 				{standardActions.map((action) => (
 					<Button
 						key={action.id}
-						size="sm"
+						size={action.kind === 'primary' ? undefined : 'sm'}
 						variant={
 							action.kind === 'primary'
 								? 'primary'
@@ -910,6 +903,7 @@ export function SessionTimeline({
 	)
 	const [retrying, setRetrying] = useState(false)
 	const [busyStandaloneId, setBusyStandaloneId] = useState<string | null>(null)
+	const timeFmt = formatTime(i18n.language)
 
 	const sortedEntries = useMemo(
 		() => [...entries].sort((a, b) => a.seq - b.seq),
@@ -1159,7 +1153,7 @@ export function SessionTimeline({
 								const safeText = entry.text
 									? sanitizeCrewText(entry.text, '')
 									: ''
-								const timeLabel = formatEntryTimestamp(entry.createdAt)
+								const timeLabel = timeFmt(entry.createdAt)
 								return (
 									<div key={entry.entryId} className={styles.assistantRow}>
 										<RoleBadge role={role} size="md" active />
@@ -1251,23 +1245,63 @@ export function SessionTimeline({
 									>
 										<RoleBadge role={role} size="md" active />
 										<div className={styles.assistantBody}>
-											<div
-												className={styles.decisionCard}
-												data-testid={`crew-decision-card-${proposal.proposalId}`}
+											<CrewCard
+												kind="confirm"
+												eyebrow={t('会改动已完成成果或产生高花费，需要你确认')}
+												title={sanitizeCrewText(
+													proposal.title,
+													t('待确认操作'),
+												)}
+												badge={
+													<StatusTag size="sm" tone="warning">
+														{t('待确认')}
+													</StatusTag>
+												}
+												testId={`crew-decision-card-${proposal.proposalId}`}
+												actions={
+													<>
+														<Button
+															variant="primary"
+															loading={
+																busyStandaloneId ===
+																`${proposal.proposalId}:approve`
+															}
+															disabled={busyStandaloneId !== null}
+															onClick={() => {
+																setBusyStandaloneId(
+																	`${proposal.proposalId}:approve`,
+																)
+																void onResolveProposal(
+																	proposal.proposalId,
+																	'approve',
+																).finally(() => setBusyStandaloneId(null))
+															}}
+														>
+															{t('确认执行')}
+														</Button>
+														<Button
+															size="sm"
+															variant="secondary"
+															loading={
+																busyStandaloneId ===
+																`${proposal.proposalId}:reject`
+															}
+															disabled={busyStandaloneId !== null}
+															onClick={() => {
+																setBusyStandaloneId(
+																	`${proposal.proposalId}:reject`,
+																)
+																void onResolveProposal(
+																	proposal.proposalId,
+																	'reject',
+																).finally(() => setBusyStandaloneId(null))
+															}}
+														>
+															{t('暂不执行')}
+														</Button>
+													</>
+												}
 											>
-												<span className={styles.decisionTag}>
-													<TriangleAlert
-														size={14}
-														strokeWidth={1.8}
-														aria-hidden="true"
-													/>
-													<span>
-														{t('会改动已完成成果或产生高花费，需要你确认')}
-													</span>
-												</span>
-												<p className={styles.decisionTitle}>
-													{sanitizeCrewText(proposal.title, t('待确认操作'))}
-												</p>
 												{proposal.summary && (
 													<p className={styles.cardSummary}>
 														{sanitizeCrewText(proposal.summary, '')}
@@ -1290,49 +1324,7 @@ export function SessionTimeline({
 														))}
 													</div>
 												)}
-												<div className={styles.decisionActions}>
-													<Button
-														size="sm"
-														variant="primary"
-														loading={
-															busyStandaloneId ===
-															`${proposal.proposalId}:approve`
-														}
-														disabled={busyStandaloneId !== null}
-														onClick={() => {
-															setBusyStandaloneId(
-																`${proposal.proposalId}:approve`,
-															)
-															void onResolveProposal(
-																proposal.proposalId,
-																'approve',
-															).finally(() => setBusyStandaloneId(null))
-														}}
-													>
-														{t('确认执行')}
-													</Button>
-													<Button
-														size="sm"
-														variant="secondary"
-														loading={
-															busyStandaloneId ===
-															`${proposal.proposalId}:reject`
-														}
-														disabled={busyStandaloneId !== null}
-														onClick={() => {
-															setBusyStandaloneId(
-																`${proposal.proposalId}:reject`,
-															)
-															void onResolveProposal(
-																proposal.proposalId,
-																'reject',
-															).finally(() => setBusyStandaloneId(null))
-														}}
-													>
-														{t('暂不执行')}
-													</Button>
-												</div>
-											</div>
+											</CrewCard>
 										</div>
 									</div>
 								)

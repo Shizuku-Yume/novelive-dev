@@ -50,7 +50,7 @@
 .firstWork strong {
 	display: block;
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .firstWork small {
@@ -132,12 +132,12 @@
 .navBody[data-active="true"] {
 	/* 选中底色完全交给 <SlidingIndicator>，不叠白边也不画二次底色，亮暗一致。 */
 	color: var(--color-on-surface);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .sectionTitle {
 	padding: var(--space-2) var(--space-3) var(--space-1);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 }
 
@@ -172,11 +172,11 @@
 
 .workTitle {
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .workMeta {
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 }
 
@@ -222,7 +222,7 @@
 
 .crewRow[data-active="true"] {
 	color: var(--color-on-surface);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .crewLink {
@@ -257,7 +257,7 @@
 	align-items: center;
 	justify-content: center;
 	border-radius: var(--radius-tag);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	cursor: pointer;
 	transition:
 		background var(--dur-fast) var(--ease-out),
@@ -329,12 +329,12 @@
 }
 
 .crewRoleBtn[data-selected="true"] .crewRoleName {
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .crewRoleStatus {
 	overflow: hidden;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 	line-height: 1.15;
 	text-overflow: ellipsis;
@@ -369,7 +369,7 @@
 	justify-content: center;
 	height: 28px;
 	border-radius: calc(var(--radius-control) - 2px);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	transition:
 		background var(--dur-fast) var(--ease-out),
 		color var(--dur-fast) var(--ease-out);
@@ -416,7 +416,7 @@
 	opacity: 1;
 	color: var(--color-outline);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: 0.08em;
 	cursor: default;
 }

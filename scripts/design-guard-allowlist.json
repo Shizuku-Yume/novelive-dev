@@ -1,0 +1,536 @@
+{
+	"packages/ui/src/components/Form.module.css": {
+		"task": 19,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 3
+		}
+	},
+	"packages/ui/src/components/Page.module.css": {
+		"task": 19,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/components/SourceParagraphPopover.module.css": {
+		"task": 18,
+		"rules": {
+			"color-named": 2,
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/components/Tabs.module.css": {
+		"task": 19,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/features/crew/CrewComposer.tsx": {
+		"task": 16,
+		"rules": {
+			"novelive/no-native-ui-control": 6
+		}
+	},
+	"packages/ui/src/features/crew/CrewTopBar.tsx": {
+		"task": 16,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/features/crew/drawers/WorkSettingsDrawer.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/features/crew/SessionChainBar.tsx": {
+		"task": 16,
+		"rules": {
+			"novelive/no-native-ui-control": 4
+		}
+	},
+	"packages/ui/src/features/crew/SessionTimeline.tsx": {
+		"task": 16,
+		"rules": {
+			"novelive/no-native-ui-control": 7
+		}
+	},
+	"packages/ui/src/features/shared-dossier/CharacterDossierDetail.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/features/shared-dossier/DossierAssetSection.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 3
+		}
+	},
+	"packages/ui/src/features/shared-dossier/DossierAssetSection.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/features/shared-dossier/DossierDetail.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/features/shared-dossier/IllustrationScreeningGrid.module.css": {
+		"task": 17,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 2
+		}
+	},
+	"packages/ui/src/features/shared-dossier/IllustrationScreeningGrid.tsx": {
+		"task": 17,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/features/shared-dossier/OutlineEditor.module.css": {
+		"task": 17,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/features/shared-dossier/OutlineEditor.tsx": {
+		"task": 17,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/features/shared-dossier/StyleDossierDetail.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/BiblePage.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 6
+		}
+	},
+	"packages/ui/src/pages/bible/BibleProjectionView.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-inline-ui-style": 1,
+			"novelive/no-native-ui-control": 6
+		}
+	},
+	"packages/ui/src/pages/bible/ChangeList.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/bible/CharacterDetail.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-inline-ui-style": 2,
+			"novelive/no-native-ui-control": 5
+		}
+	},
+	"packages/ui/src/pages/bible/EditableText.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 4
+		}
+	},
+	"packages/ui/src/pages/bible/EditableText.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/pages/bible/ForeshadowingView.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 2
+		}
+	},
+	"packages/ui/src/pages/bible/ForeshadowingView.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/GlossaryTable.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/pages/bible/GlossaryTable.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/IndexPane.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/bible/LocationCard.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-inline-ui-style": 1,
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/bible/occurrences.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 4
+		}
+	},
+	"packages/ui/src/pages/bible/OtherFields.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/OverflowMenu.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-inline-ui-style": 2,
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/bible/RelationCard.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/pages/bible/SourceReferencesView.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/StructuredValue.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/StylesView.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/TimelineView.module.css": {
+		"task": 18,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/pages/bible/TimelineView.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/bible/UndoToast.tsx": {
+		"task": 18,
+		"rules": {
+			"novelive/no-native-ui-control": 4
+		}
+	},
+	"packages/ui/src/pages/editor/CastStrip.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 2,
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/editor/editor.css": {
+		"task": 19,
+		"rules": {
+			"color-named": 2,
+			"novelive/no-raw-spacing-or-font-size-px": 61
+		}
+	},
+	"packages/ui/src/pages/editor/EditorPage.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/editor/EditorStage.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 5
+		}
+	},
+	"packages/ui/src/pages/editor/JumpPoints.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 1,
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/editor/MarkProposalBanner.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 2
+		}
+	},
+	"packages/ui/src/pages/editor/PendingTray.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 2,
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/editor/RichText.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 8
+		}
+	},
+	"packages/ui/src/pages/editor/ScriptPanel.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/pages/editor/SentenceInspector.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 6
+		}
+	},
+	"packages/ui/src/pages/editor/SentenceList.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/editor/SourcePanel.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 5
+		}
+	},
+	"packages/ui/src/pages/import/SortableSourceList.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 1,
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/import/wizard.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/library/LibraryPage.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/player/controls/ChaptersScreen.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/player/controls/controls.css": {
+		"task": 19,
+		"rules": {
+			"color-named": 22,
+			"novelive/no-raw-spacing-or-font-size-px": 7
+		}
+	},
+	"packages/ui/src/pages/player/controls/MenuScreen.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 13
+		}
+	},
+	"packages/ui/src/pages/player/controls/PlayerControls.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 4
+		}
+	},
+	"packages/ui/src/pages/player/controls/ProgressPanel.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 11
+		}
+	},
+	"packages/ui/src/pages/player/controls/QuickBar.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/player/controls/SettingsScreen.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/player/player.css": {
+		"task": 19,
+		"rules": {
+			"color-named": 4
+		}
+	},
+	"packages/ui/src/pages/settings/models/ProviderDialogs.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/pages/settings/models/ProvidersTab.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/settings/models/RolesTab.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/settings/production/ImageParamsCard.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/settings/production/ProductionSettings.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/settings/production/WriterDefaultsEditor.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/settings/SettingsPage.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/pages/styles/detail/ReferencesSection.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/styles/detail/SamplesSection.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/styles/detail/StyleStepper.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/styles/detail/TagEditorPopover.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 3,
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/styles/detail/TrialSection.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/pages/styles/RenameStyleModal.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-inline-ui-style": 1
+		}
+	},
+	"packages/ui/src/pages/styles/StylesPage.module.css": {
+		"task": 19,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/pages/styles/StylesPage.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 2
+		}
+	},
+	"packages/ui/src/pages/usage/RangeInput.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/usage/UsageChart.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/pages/usage/UsagePage.module.css": {
+		"task": 19,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	},
+	"packages/ui/src/pages/welcome/WelcomePage.tsx": {
+		"task": 19,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/shell/AppShell.tsx": {
+		"task": 17,
+		"rules": {
+			"novelive/no-native-ui-control": 4
+		}
+	},
+	"packages/ui/src/shell/GlobalProductionQueue.tsx": {
+		"task": 17,
+		"rules": {
+			"novelive/no-native-ui-control": 1
+		}
+	},
+	"packages/ui/src/shell/ProductionQueuePanel.tsx": {
+		"task": 17,
+		"rules": {
+			"novelive/no-inline-ui-style": 1
+		}
+	},
+	"packages/ui/src/shell/TitleBar.tsx": {
+		"task": 17,
+		"rules": {
+			"novelive/no-native-ui-control": 3
+		}
+	},
+	"packages/ui/src/styles/base.css": {
+		"task": 19,
+		"rules": {
+			"novelive/no-raw-spacing-or-font-size-px": 1
+		}
+	}
+}

@@ -4,15 +4,17 @@ import type {
 	SessionSummaryDto,
 } from '@novelive/creator/contract'
 import { MessageSquare, Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
 	Button,
+	Chip,
 	EmptyState,
 	IconButton,
 	RoleBadge,
 	ScrollArea,
 	SessionListItem,
 	Skeleton,
+	SlidingIndicator,
 	TextInput,
 } from '../../components'
 import { scoped } from '../../i18n'
@@ -64,6 +66,8 @@ export function SessionRail({
 	const [selectedScopeId, setSelectedScopeId] = useState(
 		TOPIC_SCOPE_OPTIONS[0].id,
 	)
+	const listRef = useRef<HTMLDivElement | null>(null)
+
 	const [topicTitle, setTopicTitle] = useState('')
 	const [creating, setCreating] = useState(false)
 
@@ -130,15 +134,14 @@ export function SessionRail({
 						</div>
 						<fieldset className={styles.scopeList} aria-label={t('讨论范围')}>
 							{TOPIC_SCOPE_OPTIONS.map((option) => (
-								<button
+								<Chip
 									key={option.id}
-									type="button"
-									className={styles.scopeChip}
-									aria-pressed={selectedScopeId === option.id}
+									active={selectedScopeId === option.id}
 									onClick={() => setSelectedScopeId(option.id)}
+									aria-pressed={selectedScopeId === option.id}
 								>
 									{t(option.label)}
-								</button>
+								</Chip>
 							))}
 						</fieldset>
 						<TextInput
@@ -170,7 +173,8 @@ export function SessionRail({
 			</div>
 
 			<ScrollArea className={styles.listScroll}>
-				<div className={styles.listInner}>
+				<div className={styles.listInner} ref={listRef}>
+					<SlidingIndicator containerRef={listRef} axis="y" />
 					{loading && sessions.length === 0 ? (
 						<div className={styles.skeletonList}>
 							<Skeleton height={58} delay={150} />

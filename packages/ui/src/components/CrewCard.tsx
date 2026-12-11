@@ -63,8 +63,8 @@ export function CrewCard({
 				: undefined)
 
 	const kindClass = {
-		info: styles.kindInfo,
-		task: styles.kindTask,
+		info: undefined,
+		task: undefined,
 		confirm: styles.kindConfirm,
 		error: styles.kindError,
 	}[kind]
@@ -107,9 +107,10 @@ export function CrewCard({
 	)
 
 	const baseClass = [
+		'nl-card',
 		styles.card,
 		kindClass,
-		onClick !== undefined && styles.interactive,
+		onClick !== undefined && 'nl-card-interactive',
 		className,
 	]
 		.filter(Boolean)

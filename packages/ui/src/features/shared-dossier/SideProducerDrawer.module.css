@@ -1,135 +1,7 @@
-@keyframes producer-scrim-in {
-	from {
-		opacity: 0;
-	}
-
-	to {
-		opacity: 1;
-	}
-}
-
-@keyframes producer-scrim-out {
-	from {
-		opacity: 1;
-	}
-
-	to {
-		opacity: 0;
-	}
-}
-
-@keyframes producer-drawer-in {
-	from {
-		transform: translateX(100%);
-	}
-
-	to {
-		transform: translateX(0);
-	}
-}
-
-@keyframes producer-drawer-out {
-	from {
-		transform: translateX(0);
-	}
-
-	to {
-		transform: translateX(100%);
-	}
-}
-
-.root {
-	position: fixed;
-	z-index: 90;
-	inset: var(--titlebar-height) 0 0;
-}
-
-.scrim {
-	position: absolute;
-	inset: 0;
-	background: var(--overlay-scrim);
-}
-
-.scrimEnter {
-	animation: producer-scrim-in var(--dur-fast) var(--ease-enter) forwards;
-}
-
-.scrimExit {
-	animation: producer-scrim-out var(--dur-exit) var(--ease-exit) forwards;
-}
-
-.panel {
-	position: absolute;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	width: 420px;
-	max-width: 92vw;
-	display: flex;
-	flex-direction: column;
-	background: var(--surface-overlay);
-	box-shadow: var(--shadow-overlay);
-	border-radius: var(--radius-shell) 0 0 var(--radius-shell);
-	overflow: hidden;
-	will-change: transform;
-}
-
-.panelEnter {
-	animation: producer-drawer-in var(--dur-sheet) var(--ease-enter) forwards;
-}
-
-.panelExit {
-	animation: producer-drawer-out var(--dur-exit) var(--ease-exit) forwards;
-}
-
-.header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-4);
-	border-bottom: 1px solid var(--hairline);
-	flex: none;
-}
-
-.headerLeft {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	min-width: 0;
-}
-
-.titleGroup {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-px-2);
-	min-width: 0;
-}
-
-.title {
-	margin: 0;
-	font-size: var(--text-16);
-	font-weight: 600;
-	color: var(--color-on-surface);
-}
-
-.headerActions {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	flex: none;
-}
-
-.scroll {
-	flex: 1;
-	min-height: 0;
-}
-
 .timeline {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: var(--space-4);
 }
 
 .divider {
@@ -243,7 +115,7 @@
 
 .fieldLabel {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .fieldValue {
@@ -269,10 +141,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	padding: var(--space-3) var(--space-4);
-	border-top: 1px solid var(--hairline);
-	background: var(--surface-overlay);
-	flex: none;
 }
 
 .focusRow {

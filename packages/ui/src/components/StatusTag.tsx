@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Spinner } from './Button'
+import chipStyles from './Card.module.css'
 import styles from './StatusTag.module.css'
 
 export type StatusTagTone =
@@ -42,7 +43,7 @@ export function StatusTag({
 
 	return (
 		<span
-			className={[styles.tag, toneClass, sizeClass, className]
+			className={[chipStyles.chip, styles.tag, toneClass, sizeClass, className]
 				.filter(Boolean)
 				.join(' ')}
 			data-tone={tone}

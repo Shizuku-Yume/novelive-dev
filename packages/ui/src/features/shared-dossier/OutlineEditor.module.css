@@ -48,7 +48,7 @@
 }
 
 .volRow td {
-	font-weight: 600;
+	font-weight: 700;
 	background: var(--surface-sunken);
 }
 
@@ -68,7 +68,7 @@
 	width: 68px;
 	white-space: nowrap;
 	font-size: var(--text-12);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .titleCell {
@@ -136,5 +136,5 @@
 	border-radius: var(--radius-inset);
 	background: var(--surface-sunken);
 	font-size: var(--text-13);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }

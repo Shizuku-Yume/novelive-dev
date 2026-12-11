@@ -47,7 +47,7 @@
 	padding: var(--space-1) var(--space-2);
 	color: var(--color-outline);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	text-align: left;
 	white-space: nowrap;
 }
@@ -59,7 +59,7 @@
 
 .termWritten {
 	display: block;
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .termOriginal {
@@ -112,7 +112,7 @@
 }
 
 .table tbody th {
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .table tbody tr[data-focused] {

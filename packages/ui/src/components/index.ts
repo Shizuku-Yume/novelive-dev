@@ -35,6 +35,8 @@ export {
 	Checkbox,
 	ConfirmDialog,
 	Drawer,
+	type DrawerMode,
+	type DrawerProps,
 	Pagination,
 	RadioGroup,
 	Skeleton,
@@ -82,11 +84,6 @@ export {
 	type SessionListItemProps,
 	type SessionListItemTone,
 } from './SessionListItem'
-export {
-	SideDrawer,
-	type SideDrawerMode,
-	type SideDrawerProps,
-} from './SideDrawer'
 export {
 	findActiveItem,
 	measureIndicatorTarget,

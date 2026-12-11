@@ -953,15 +953,3 @@ export function getCanvasCardMeta(kind: CanvasKindDto): {
 			}
 	}
 }
-
-export function formatEntryTimestamp(ms: number): string {
-	if (!Number.isFinite(ms) || ms <= 0) return ''
-	try {
-		return new Intl.DateTimeFormat(undefined, {
-			hour: '2-digit',
-			minute: '2-digit',
-		}).format(ms)
-	} catch {
-		return ''
-	}
-}

@@ -13,6 +13,7 @@ import {
 	type CSSProperties,
 	type HTMLAttributes,
 	type ReactNode,
+	type RefObject,
 	useEffect,
 	useId,
 	useLayoutEffect,
@@ -404,22 +405,53 @@ export function Stepper({
 	)
 }
 
-/** 侧滑抽屉（右侧，用于详情/次级配置） */
-export function Drawer({
-	open,
-	title,
-	onClose,
-	children,
-	width = 380,
-}: {
+/** 侧滑抽屉：覆盖层与流内侧栏共用同一套壳、标题与滚动实现。 */
+export type DrawerMode = 'overlay' | 'inline'
+
+export interface DrawerProps {
 	open: boolean
 	title: string
+	subtitle?: string
 	onClose: () => void
 	children: ReactNode
 	width?: number
-}) {
+	mode?: DrawerMode
+	headerLead?: ReactNode
+	headerExtra?: ReactNode
+	footer?: ReactNode
+	viewportRef?: RefObject<HTMLDivElement | null>
+	closeOnScrim?: boolean
+	closeLabel?: string
+	closeTestId?: string
+	className?: string
+	testId?: string
+	[attribute: `data-${string}`]: string | undefined
+}
+
+export function Drawer({
+	open,
+	title,
+	subtitle,
+	onClose,
+	children,
+	width = 380,
+	mode = 'overlay',
+	headerLead,
+	headerExtra,
+	footer,
+	viewportRef,
+	closeOnScrim = true,
+	closeLabel = t('关闭'),
+	closeTestId,
+	className,
+	testId,
+	...dataAttributes
+}: DrawerProps) {
 	const { mounted, state } = usePresence(open, 140)
-	const shown = useRetained({ title, children, width }, open)
+	const shown = useRetained(
+		{ title, subtitle, children, width, headerLead, headerExtra, footer },
+		open,
+	)
 	const headingId = useId()
 
 	useEffect(() => {
@@ -435,32 +467,87 @@ export function Drawer({
 	}, [open, onClose])
 
 	if (!mounted) return null
+
+	const panelClass = [
+		styles.drawer,
+		mode === 'inline' ? styles.drawerInline : null,
+		state === 'enter' ? styles.drawerEnter : styles.drawerExit,
+		className,
+	]
+		.filter(Boolean)
+		.join(' ')
+	const header = (
+		<div className={styles.drawerHeader}>
+			{shown.headerLead}
+			<div className={styles.drawerTitleGroup}>
+				<h2 id={headingId} className={`headline ${styles.drawerTitle}`}>
+					{shown.title}
+				</h2>
+				{shown.subtitle ? (
+					<p className={styles.drawerSubtitle}>{shown.subtitle}</p>
+				) : null}
+			</div>
+			{shown.headerExtra}
+			<IconButton
+				icon={X}
+				label={closeLabel}
+				data-testid={closeTestId}
+				onClick={onClose}
+			/>
+		</div>
+	)
+	const body = (
+		<ScrollArea className={styles.drawerScroll} viewportRef={viewportRef}>
+			{shown.children}
+		</ScrollArea>
+	)
+	const footerNode = shown.footer ? (
+		<div className={styles.drawerFooter}>{shown.footer}</div>
+	) : null
+	const panelContent = (
+		<>
+			{header}
+			{body}
+			{footerNode}
+		</>
+	)
+	const panel =
+		mode === 'overlay' ? (
+			<div
+				{...dataAttributes}
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby={headingId}
+				data-mode={mode}
+				data-testid={testId}
+				className={panelClass}
+				style={{ width: shown.width }}
+			>
+				{panelContent}
+			</div>
+		) : (
+			<aside
+				{...dataAttributes}
+				aria-labelledby={headingId}
+				data-mode={mode}
+				data-testid={testId}
+				className={panelClass}
+				style={{ width: shown.width }}
+			>
+				{panelContent}
+			</aside>
+		)
+
+	if (mode === 'inline') return panel
+
 	return createPortal(
 		<div className={styles.drawerRoot}>
 			<div
 				aria-hidden="true"
 				className={`${styles.drawerScrim} ${state === 'enter' ? styles.drawerScrimEnter : styles.drawerScrimExit}`}
+				onClick={closeOnScrim ? onClose : undefined}
 			/>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby={headingId}
-				className={`${styles.drawer} ${state === 'enter' ? styles.drawerEnter : styles.drawerExit}`}
-				style={{ width: shown.width }}
-			>
-				<div className={styles.drawerHeader}>
-					<h2 id={headingId} className={`headline ${styles.drawerTitle}`}>
-						{shown.title}
-					</h2>
-					<IconButton icon={X} label={t('关闭')} onClick={onClose} />
-				</div>
-				<ScrollArea
-					style={{ flex: 1 }}
-					viewportStyle={{ padding: '8px 20px 20px' }}
-				>
-					{shown.children}
-				</ScrollArea>
-			</div>
+			{panel}
 		</div>,
 		document.body,
 	)

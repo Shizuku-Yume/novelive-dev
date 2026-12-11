@@ -16,7 +16,7 @@ function segStyle(
 		base === 'stage' ? 'var(--stage-accent)' : 'var(--color-primary)'
 	switch (mark) {
 		case 'em':
-			return { color: accent, fontWeight: 600 }
+			return { color: accent, fontWeight: 500 }
 		case 'b':
 			return { fontWeight: 800 }
 		case 'dim':

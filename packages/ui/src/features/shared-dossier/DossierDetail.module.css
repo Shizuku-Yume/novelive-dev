@@ -77,7 +77,7 @@
 .title {
 	margin: 0;
 	font-size: var(--text-16);
-	font-weight: 600;
+	font-weight: 700;
 	color: var(--color-on-surface);
 }
 
@@ -140,7 +140,7 @@
 
 .kvLabel {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .kvValue {
@@ -187,7 +187,7 @@
 
 .listRowMeta {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	flex: none;
 }
 
@@ -227,7 +227,7 @@
 
 .refDesc {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	line-height: 1.4;
 }
 

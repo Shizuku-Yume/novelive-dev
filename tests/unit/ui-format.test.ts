@@ -34,10 +34,12 @@ import {
 	formatPath,
 	middleEllipsis,
 } from '../../packages/ui/src/format/path'
+import { formatTime } from '../../packages/ui/src/format/time'
 import {
 	formatWorkTitle,
 	workTitlesFromList,
 } from '../../packages/ui/src/format/work'
+import { locales } from '../../packages/ui/src/locales'
 import { testError } from '../../packages/ui/src/pages/settings/test-error'
 
 describe('chapter labels', () => {
@@ -687,5 +689,33 @@ describe('testError', () => {
 		).toBe(
 			'该角色所选模型不支持图片输入，请在模型设置中开启识图或更换支持识图的模型。',
 		)
+	})
+})
+
+describe('formatTime', () => {
+	// 24 小时制，按界面语言取 Intl 部件顺序；各语言下都输出
+	// `HH:MM` 形态且不带 12 小时制标记。
+	const afternoon = new Date(2026, 5, 15, 14, 5)
+	const dawn = new Date(2026, 5, 15, 2, 5)
+	const ampm = /[AP]M|上午|下午|午前|午後|오전|오후/i
+
+	for (const locale of locales) {
+		it(`${locale} 输出 24 小时制 HH:MM`, () => {
+			const fmt = formatTime(locale)
+			expect(fmt(afternoon)).toMatch(/(^|\D)14:05/)
+			expect(fmt(dawn)).toMatch(/(^|\D)02:05/)
+			expect(fmt(afternoon)).not.toMatch(ampm)
+		})
+	}
+
+	it('缺省时间戳返回空串，不抛错', () => {
+		const fmt = formatTime('zh-CN')
+		expect(fmt(0)).toBe('')
+		expect(fmt(Number.NaN)).toBe('')
+	})
+
+	it('时间戳与 Date 输入输出一致', () => {
+		const fmt = formatTime('en')
+		expect(fmt(afternoon.getTime())).toBe(fmt(afternoon))
 	})
 })

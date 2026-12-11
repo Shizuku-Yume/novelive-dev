@@ -196,7 +196,7 @@ button.glass-panel:active:not(:disabled) {
 	padding: 1px var(--space-1);
 	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-tag);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-10);
 	font-weight: 500;
 	letter-spacing: 0.02em;
@@ -440,7 +440,7 @@ button.glass-panel:active:not(:disabled) {
 .label-caps {
 	font-family: var(--font-body);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	line-height: 1.2;
@@ -466,7 +466,7 @@ button.glass-panel:active:not(:disabled) {
 .headline {
 	font-family: var(--font-display);
 	font-size: var(--text-24);
-	font-weight: 600;
+	font-weight: 700;
 	line-height: 1.3;
 }
 .display {

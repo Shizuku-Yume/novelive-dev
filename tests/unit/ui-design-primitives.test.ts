@@ -13,10 +13,10 @@ const {
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
 	CrewCard,
+	Drawer,
 	FocusChip,
 	RoleBadge,
 	SessionListItem,
-	SideDrawer,
 	StatusTag,
 } = await import('../../packages/ui/src/components')
 
@@ -32,6 +32,30 @@ const SCROLL_AREA_CSS = join(
 const BASE_CSS = join(repoRoot, 'packages/ui/src/styles/base.css')
 
 const STYLELINT_CONFIG = join(repoRoot, 'stylelint.config.mjs')
+
+interface DesignViolation {
+	file: string
+	line: number
+	column: number
+	rule: string
+	message: string
+}
+
+const guardUrl = new URL(
+	'../../scripts/check-ui-components.mjs',
+	import.meta.url,
+)
+// Root tsc excludes JavaScript; load the .mjs CLI via URL as in the boundary guard tests.
+const {
+	jsxViolations,
+	checkAllowlist,
+}: {
+	jsxViolations(file: string, code: string): DesignViolation[]
+	checkAllowlist(
+		violations: DesignViolation[],
+		entries: Record<string, { task: number; rules: Record<string, number> }>,
+	): { rejected: DesignViolation[]; stale: [string, number][] }
+} = await import(guardUrl.href)
 
 async function lintCss(code: string, codeFilename = DEMO_PAGE_CSS) {
 	const res = await stylelint.lint({
@@ -285,13 +309,228 @@ describe('stylelint UI 红线守卫', () => {
 		expect(clean.errored).toBe(false)
 		expect(clean.warnings).toEqual([])
 	})
+
+	it.each([
+		['.sample { background: red; }', 'color-named'],
+		['.sample { border: 1px solid red; }', 'color-named'],
+		['.sample { box-shadow: 0 0 8px black; }', 'color-named'],
+		[
+			'.sample { background: color-mix(in srgb, var(--surface-canvas), red); }',
+			'color-named',
+		],
+		[
+			'.field:focus-visible { outline: 1px solid var(--color-primary); }',
+			'novelive/no-solid-input-focus-outline',
+		],
+		['.sample { font-weight: 600; }', 'novelive/no-font-weight-600'],
+		[
+			'.sample { font: 600 var(--text-14) var(--font-body); }',
+			'novelive/no-font-weight-600',
+		],
+		['.sample { gap: 7px; }', 'novelive/no-raw-spacing-or-font-size-px'],
+		[
+			'.sample { padding: 1px 5px; }',
+			'novelive/no-raw-spacing-or-font-size-px',
+		],
+		[
+			'.sample { padding-inline: calc(var(--space-1) + .5px); }',
+			'novelive/no-raw-spacing-or-font-size-px',
+		],
+		['.sample { margin: -2px; }', 'novelive/no-raw-spacing-or-font-size-px'],
+		[
+			'.sample { font-size: 13.5px; }',
+			'novelive/no-raw-spacing-or-font-size-px',
+		],
+	])('拦截审计 CSS 样本 %s', async (code, rule) => {
+		const result = await lintCss(code)
+		expect(result.errored).toBe(true)
+		expect(result.rules).toContain(rule)
+	})
+
+	it('保留非文本控件的键盘焦点环以及 Token 间距和字号', async () => {
+		const result = await lintCss(`
+			button:focus-visible { outline: var(--focus-ring-width) solid currentColor; }
+			.field:focus-within { outline: none; box-shadow: var(--shadow-focus); }
+			.sample {
+				margin: 0px;
+				padding: var(--space-px-7);
+				gap: calc(2 * var(--space-1));
+				font: 500 var(--text-13) / 1.7 var(--font-body);
+				border: 1px solid var(--hairline);
+				box-shadow: var(--shadow-raised);
+			}
+		`)
+		expect(result.warnings).toEqual([])
+	})
+})
+
+describe('页面 JSX 设计门禁', () => {
+	const nativeRule = 'novelive/no-native-ui-control'
+	const inlineRule = 'novelive/no-inline-ui-style'
+	const feature = 'packages/ui/src/features/crew/Demo.tsx'
+
+	it.each([
+		[feature, '<button>打开</button>', 'button'],
+		['packages/ui/src/pages/demo/Demo.tsx', '<input type="text" />', 'input'],
+		['packages/ui/src/pages/demo/nested/Demo.jsx', '<select />', 'select'],
+		['packages/ui/src/shell/Demo.tsx', '<textarea />', 'textarea'],
+		[feature, '<input type="file" />', 'input'],
+		[feature, '<input hidden={false} type="file" />', 'input'],
+		[feature, '<input hidden="until-found" type="file" />', 'input'],
+		[feature, '<input aria-hidden="true" type="file" />', 'input'],
+		[feature, '<input type="file" hidden {...props} />', 'input'],
+		[feature, '<input hidden type="text" />', 'input'],
+	])('拦截 %s 的原生控件 %s', (file, jsx, tag) => {
+		const [violation] = jsxViolations(file, `const view = (\n  ${jsx}\n)`)
+		expect(violation).toMatchObject({
+			file,
+			line: 2,
+			column: 4,
+			rule: nativeRule,
+		})
+		expect(violation?.message).toContain(`<${tag}>`)
+	})
+
+	it.each([
+		['<section style={{ padding: 12 }} />', 'padding'],
+		[
+			'<Card style={{ marginInlineStart: "var(--space-1)" }} />',
+			'marginInlineStart',
+		],
+		['<div style={{ ["row-gap"]: 7 }} />', 'row-gap'],
+		['<div style={on && ({ ...{ color: "red" } } as const)} />', 'color'],
+		[
+			'<div style={on ? undefined : { backgroundColor: tone }} />',
+			'backgroundColor',
+		],
+	])('拦截 JSX 行内样式 %s', (jsx, prop) => {
+		const [violation] = jsxViolations(feature, `const view = ${jsx}`)
+		expect(violation?.rule).toBe(inlineRule)
+		expect(violation?.message).toContain(`"${prop}"`)
+	})
+	it.each([
+		// 绑定到同文件 const 对象：以前整个表达式被跳过
+		[
+			'const s = { color: "red", gap: 8 }\nconst view = <div style={s} />',
+			['"color"', '"gap"'],
+		],
+		// 展开 const 绑定同样要解析
+		[
+			'const s = { margin: 1 }\nconst view = <div style={{ ...s, opacity: 0.5 }} />',
+			['"margin"'],
+		],
+		// const 链与 as 断言都要穿透
+		[
+			'const a = { color: "red" } as const\nconst b = a\nconst view = <div style={b} />',
+			['"color"'],
+		],
+		// 嵌套块级作用域里的 const
+		[
+			'function f() { if (on) { const s = { gap: 1 }; return <div style={s} /> } }',
+			['"gap"'],
+		],
+		// 通过展开属性夹带 style 对象
+		[
+			'const view = <div {...{ style: { paddingTop: 4 } }} />',
+			['"paddingTop"'],
+		],
+	])('拦截绑定到 const 对象的行内样式 %s', (code, props) => {
+		const violations = jsxViolations(feature, code)
+		expect(violations.map((v) => v.rule)).toEqual(props.map(() => inlineRule))
+		for (const [index, prop] of props.entries()) {
+			expect(violations[index]?.message).toContain(prop)
+		}
+	})
+
+	it.each([
+		// 函数返回值无法证明不含禁用属性
+		'const view = <div style={makeStyle()} />',
+		'const s = build()\nconst view = <div style={s} />',
+		// 解构/useState 不是可验证的 const 对象绑定
+		'const [position] = useState({ top: 0, left: 0 })\nconst view = <div style={position} />',
+		// 参数遮蔽同名 const：参数本身不可验证
+		'const s = { "--x": 1 }\nconst f = (s) => <div style={s} />',
+		// let/var 可重新赋值，不可验证
+		'let s = { opacity: 1 }\nconst view = <div style={s} />',
+		// 遍历变量不可验证
+		'for (const s of items) { out.push(<div style={s} />) }',
+		// 动态计算的属性名不可验证
+		'const view = <div style={{ [key]: 1 }} />',
+	])('拒绝无法验证的行内样式 %s', (code) => {
+		const [violation] = jsxViolations(feature, code)
+		expect(violation?.rule).toBe(inlineRule)
+		expect(violation?.message).toContain('Cannot verify')
+	})
+
+	it('放行可证明无害的绑定与组件 style 属性', () => {
+		const violations = jsxViolations(
+			feature,
+			`
+			const custom = { '--progress': 0.5, '--ink': ink } as CSSProperties
+			const safe = { transform: t, opacity: o, width: measuredWidth }
+			const cond = on ? { '--x': 1 } : undefined
+			const domainStyle: StyleDto = row.style
+			const view = <>
+				<div style={custom} />
+				<div style={safe} />
+				<div style={cond} />
+				<div style={undefined} />
+				<div {...props} />
+				<StyleCard style={domainStyle} />
+				<SamplesSection style={fetchStyle()} />
+			</>
+		`,
+		)
+		expect(violations).toEqual([])
+	})
+
+	it('放行控件库、隐藏文件输入和非间距/颜色的动态样式', () => {
+		const violations = jsxViolations(
+			feature,
+			`
+			const tagExample = '<textarea />'
+			const view = <>
+				{/* <button /> */}
+				<Button />
+				<Input />
+				<Select />
+				<Textarea />
+				<input type="file" hidden />
+				<input {...props} hidden={true} type={'file'} />
+				<div style={{ transform: translate, opacity, width: measuredWidth }} />
+			</>
+		`,
+		)
+		expect(violations).toEqual([])
+	})
+
+	it('仅放行同一文件和规则的现存数量，并拒绝已经干净的旧条目', () => {
+		const entries = { [feature]: { task: 16, rules: { [nativeRule]: 1 } } }
+		const legacy = jsxViolations(feature, 'const view = <button />')
+		expect(checkAllowlist(legacy, entries)).toEqual({ rejected: [], stale: [] })
+
+		const secondFile = 'packages/ui/src/shell/New.tsx'
+		const added = [
+			...jsxViolations(feature, 'const view = <div style={{ gap: 7 }} />'),
+			...jsxViolations(secondFile, 'const view = <button />'),
+			...jsxViolations(feature, 'const view = <textarea />'),
+		]
+		expect(checkAllowlist([...legacy, ...added], entries)).toEqual({
+			rejected: added,
+			stale: [],
+		})
+		expect(checkAllowlist([], entries)).toEqual({
+			rejected: [],
+			stale: [[`${feature} ${nativeRule}`, 1]],
+		})
+	})
 })
 
 describe('Phase-2 UI Primitives', () => {
-	it('SideDrawer: overlay 模式挂载 portal 并支持 Escape 与遮罩关闭，inline 模式流内渲染', async () => {
+	it('Drawer: overlay 模式挂载 portal 并支持 Escape 与遮罩关闭，inline 模式流内渲染', async () => {
 		const onClose = vi.fn()
 		const overlayView = await mount(
-			createElement(SideDrawer, {
+			createElement(Drawer, {
 				open: true,
 				title: '分卷与目录',
 				subtitle: '第 1 卷',
@@ -327,7 +566,7 @@ describe('Phase-2 UI Primitives', () => {
 		await overlayView.unmount()
 
 		const inlineView = await mount(
-			createElement(SideDrawer, {
+			createElement(Drawer, {
 				open: true,
 				mode: 'inline',
 				title: '成员规则',
@@ -341,6 +580,7 @@ describe('Phase-2 UI Primitives', () => {
 		)
 		expect(aside).toBeTruthy()
 		expect(aside?.getAttribute('data-mode')).toBe('inline')
+		expect(aside?.getAttribute('aria-modal')).toBeNull()
 		expect(aside?.textContent).toContain('成员规则')
 		expect(aside?.textContent).toContain('流内内容')
 		await inlineView.unmount()

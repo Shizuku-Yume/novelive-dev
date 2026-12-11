@@ -14,18 +14,15 @@ import {
 	Images,
 	Palette,
 	Table,
-	X,
 } from 'lucide-react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
 	Button,
+	Drawer,
 	ErrorNotice,
-	IconButton,
 	LoadingState,
 	Modal,
-	ScrollArea,
 	StatusTag,
-	usePresence,
 	useRetained,
 	useToast,
 } from '../../../components'
@@ -117,9 +114,7 @@ export function CrewCanvasDrawer({
 	onAssetsChanged,
 	onJumpToSession,
 }: CrewCanvasDrawerProps) {
-	const { mounted, state } = usePresence(open && kind !== null, 140)
 	const retainedKind = useRetained(kind, open && kind !== null)
-	const headingId = useId()
 	const toast = useToast()
 
 	const [snapshot, setSnapshot] = useState<CanvasSnapshotDto | null>(null)
@@ -204,17 +199,6 @@ export function CrewCanvasDrawer({
 			fetchHandleRef.current = null
 		}
 	}, [open, kind, fetchCanvas])
-	useEffect(() => {
-		if (!open) return
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				event.stopPropagation()
-				onClose()
-			}
-		}
-		window.addEventListener('keydown', onKeyDown)
-		return () => window.removeEventListener('keydown', onKeyDown)
-	}, [open, onClose])
 
 	const assetInfo = useMemo(() => {
 		if (!bibleAssets) return undefined
@@ -380,335 +364,317 @@ export function CrewCanvasDrawer({
 		}
 	}
 
-	if (!mounted || !retainedKind) return null
+	if (!retainedKind) return null
 
 	const meta = canvasHeaderMeta(retainedKind)
 	const HeaderIcon = meta.Icon
-	const motionClass = state === 'enter' ? styles.panelEnter : styles.panelExit
 	const activeSnapshot =
 		snapshot && snapshot.kind === retainedKind ? snapshot : null
 	const isConfirmed = activeSnapshot?.confirmed ?? false
 
 	return (
 		<>
-			<aside
-				aria-labelledby={headingId}
-				data-testid="crew-canvas-drawer"
-				data-canvas-kind={retainedKind}
-				className={[styles.panel, motionClass].join(' ')}
-				style={{ width: 410 }}
-			>
-				<header className={styles.header}>
+			<Drawer
+				open={open && kind !== null}
+				mode="inline"
+				width={410}
+				title={sanitizeCrewText(activeSnapshot?.title, meta.title)}
+				subtitle={meta.subtitle}
+				onClose={onClose}
+				headerLead={
 					<div className={styles.iconBadge}>
 						<HeaderIcon size={16} strokeWidth={1.8} aria-hidden="true" />
 					</div>
-					<div className={styles.titleGroup}>
-						<div className={styles.titleRow}>
-							<h2 id={headingId} className={styles.title}>
-								{sanitizeCrewText(activeSnapshot?.title, meta.title)}
-							</h2>
-							<StatusTag size="sm" tone={isConfirmed ? 'success' : 'warning'}>
-								{isConfirmed ? t('已确认') : t('待确认')}
-							</StatusTag>
-						</div>
-						<p className={styles.subtitle}>{meta.subtitle}</p>
+				}
+				headerExtra={
+					<StatusTag size="sm" tone={isConfirmed ? 'success' : 'warning'}>
+						{isConfirmed ? t('已确认') : t('待确认')}
+					</StatusTag>
+				}
+				closeLabel={t('关闭画布')}
+				closeTestId="crew-canvas-close"
+				testId="crew-canvas-drawer"
+				data-canvas-kind={retainedKind}
+				footer={
+					<div className={styles.footer}>
+						<span className={styles.footerMeta}>
+							{isConfirmed
+								? t('已完成确认，可随时复核调整')
+								: t('确认后将放行后续制作流程')}
+						</span>
+						<Button
+							variant="primary"
+							size="sm"
+							icon={Check}
+							loading={confirming}
+							disabled={confirming}
+							data-testid="crew-canvas-confirm"
+							onClick={() => void handleConfirmCanvas()}
+						>
+							{isConfirmed ? t('更新确认') : t('确认并继续')}
+						</Button>
 					</div>
-					<IconButton
-						icon={X}
-						label={t('关闭画布')}
-						size={30}
-						iconSize={16}
-						data-testid="crew-canvas-close"
-						onClick={onClose}
-					/>
-				</header>
+				}
+			>
+				<div className={styles.body}>
+					{loading && !activeSnapshot && (
+						<LoadingState text={t('正在加载画布…')} />
+					)}
 
-				<ScrollArea className={styles.scroll}>
-					<div className={styles.body}>
-						{loading && !activeSnapshot && (
-							<LoadingState text={t('正在加载画布…')} />
-						)}
+					{loadError && (
+						<ErrorNotice
+							message={loadError}
+							onDismiss={() => setLoadError('')}
+							onRetry={() => void fetchCanvas()}
+						/>
+					)}
 
-						{loadError && (
-							<ErrorNotice
-								message={loadError}
-								onDismiss={() => setLoadError('')}
-								onRetry={() => void fetchCanvas()}
+					{retainedKind === 'outline' && activeSnapshot && (
+						<OutlineEditor
+							key={`${workId}:${confirmNonce}`}
+							title={activeSnapshot.title}
+							summary={activeSnapshot.summary}
+							confirmed={activeSnapshot.confirmed}
+							items={activeSnapshot.items}
+							busy={confirming}
+							onChangeItems={setOutlineRows}
+							onNoteChange={setOutlineNote}
+						/>
+					)}
+
+					{retainedKind === 'illustrations' && activeSnapshot && (
+						<IllustrationScreeningGrid
+							key={`${workId}:${confirmNonce}`}
+							items={activeSnapshot.items}
+							assets={bibleAssets?.assets}
+							confirmed={activeSnapshot.confirmed}
+							busy={confirming}
+							onSelectionChange={(ids, noteText) => {
+								setSelectedIllustrationIds(ids)
+								setIllustrationNote(noteText)
+							}}
+						/>
+					)}
+
+					{retainedKind === 'bible' && (
+						<div className={styles.stack}>
+							<Tabs
+								id="crew-canvas-bible-tabs"
+								label={t('设定集分类')}
+								active={bibleTab}
+								onChange={setBibleTab}
+								tabs={[
+									{
+										key: 'character',
+										label: t('角色 ({{count}})', {
+											count: bibleAssets?.bible.character.length ?? 0,
+										}),
+									},
+									{
+										key: 'location',
+										label: t('地点 ({{count}})', {
+											count: bibleAssets?.bible.location.length ?? 0,
+										}),
+									},
+									{
+										key: 'style',
+										label: t('画风 ({{count}})', {
+											count: bibleAssets?.bible.style.length ?? 0,
+										}),
+									},
+									{
+										key: 'glossary',
+										label: t('术语 ({{count}})', {
+											count: bibleAssets?.bible.glossary.length ?? 0,
+										}),
+									},
+								]}
 							/>
-						)}
 
-						{retainedKind === 'outline' && activeSnapshot && (
-							<OutlineEditor
-								key={`${workId}:${confirmNonce}`}
-								title={activeSnapshot.title}
-								summary={activeSnapshot.summary}
-								confirmed={activeSnapshot.confirmed}
-								items={activeSnapshot.items}
-								busy={confirming}
-								onChangeItems={setOutlineRows}
-								onNoteChange={setOutlineNote}
-							/>
-						)}
+							{bibleTab === 'character' && (
+								<div className={styles.stack}>
+									{(bibleAssets?.bible.character ?? []).length === 0 ? (
+										<div className={styles.emptyHint}>
+											{t('资料员尚未整理出角色条目。')}
+										</div>
+									) : (
+										(bibleAssets?.bible.character ?? []).map((char) => (
+											<CharacterDossierDetail
+												key={char.id}
+												character={char}
+												assets={bibleAssets?.assets}
+												provenance={bibleAssets?.provenance.character[char.id]}
+												assetInfo={assetInfo}
+												compact
+												onSaveEntry={handleSaveCharacter}
+												onAdoptCandidate={handleAdoptCandidate}
+												onRestoreVersion={handleRestoreVersion}
+												onReplaceUpload={handleReplaceUpload}
+												onPreviewImage={(src, title) =>
+													setPreview({ src, title })
+												}
+												onJumpToRole={handleJumpToRole}
+											/>
+										))
+									)}
+								</div>
+							)}
 
-						{retainedKind === 'illustrations' && activeSnapshot && (
-							<IllustrationScreeningGrid
-								key={`${workId}:${confirmNonce}`}
-								items={activeSnapshot.items}
-								assets={bibleAssets?.assets}
-								confirmed={activeSnapshot.confirmed}
-								busy={confirming}
-								onSelectionChange={(ids, noteText) => {
-									setSelectedIllustrationIds(ids)
-									setIllustrationNote(noteText)
-								}}
-							/>
-						)}
+							{bibleTab === 'location' && (
+								<div className={styles.stack}>
+									{(bibleAssets?.bible.location ?? []).length === 0 ? (
+										<div className={styles.emptyHint}>
+											{t('资料员尚未整理出地点条目。')}
+										</div>
+									) : (
+										(bibleAssets?.bible.location ?? []).map((loc) => (
+											<LocationDossierDetail
+												key={loc.id}
+												location={loc}
+												assets={bibleAssets?.assets}
+												provenance={bibleAssets?.provenance.location[loc.id]}
+												assetInfo={assetInfo}
+												compact
+												onSaveEntry={handleSaveLocation}
+												onAdoptCandidate={handleAdoptCandidate}
+												onRestoreVersion={handleRestoreVersion}
+												onReplaceUpload={handleReplaceUpload}
+												onPreviewImage={(src, title) =>
+													setPreview({ src, title })
+												}
+												onJumpToRole={handleJumpToRole}
+											/>
+										))
+									)}
+								</div>
+							)}
 
-						{retainedKind === 'bible' && (
-							<div className={styles.stack}>
-								<Tabs
-									id="crew-canvas-bible-tabs"
-									label={t('设定集分类')}
-									active={bibleTab}
-									onChange={setBibleTab}
-									tabs={[
-										{
-											key: 'character',
-											label: t('角色 ({{count}})', {
-												count: bibleAssets?.bible.character.length ?? 0,
-											}),
-										},
-										{
-											key: 'location',
-											label: t('地点 ({{count}})', {
-												count: bibleAssets?.bible.location.length ?? 0,
-											}),
-										},
-										{
-											key: 'style',
-											label: t('画风 ({{count}})', {
-												count: bibleAssets?.bible.style.length ?? 0,
-											}),
-										},
-										{
-											key: 'glossary',
-											label: t('术语 ({{count}})', {
-												count: bibleAssets?.bible.glossary.length ?? 0,
-											}),
-										},
-									]}
-								/>
+							{bibleTab === 'style' && (
+								<div className={styles.stack}>
+									{(bibleAssets?.bible.style ?? []).length === 0 ? (
+										<div className={styles.emptyHint}>
+											{t('尚未建立画风设定。')}
+										</div>
+									) : (
+										(bibleAssets?.bible.style ?? []).map((st) => (
+											<StyleDossierDetail
+												key={st.id}
+												styleEntry={st}
+												assets={bibleAssets?.assets}
+												provenance={bibleAssets?.provenance.style[st.id]}
+												assetInfo={assetInfo}
+												compact
+												onSaveEntry={handleSaveStyle}
+												onAdoptCandidate={handleAdoptCandidate}
+												onRestoreVersion={handleRestoreVersion}
+												onReplaceUpload={handleReplaceUpload}
+												onPreviewImage={(src, title) =>
+													setPreview({ src, title })
+												}
+												onJumpToRole={handleJumpToRole}
+											/>
+										))
+									)}
+								</div>
+							)}
 
-								{bibleTab === 'character' && (
-									<div className={styles.stack}>
-										{(bibleAssets?.bible.character ?? []).length === 0 ? (
-											<div className={styles.emptyHint}>
-												{t('资料员尚未整理出角色条目。')}
-											</div>
-										) : (
-											(bibleAssets?.bible.character ?? []).map((char) => (
-												<CharacterDossierDetail
-													key={char.id}
-													character={char}
-													assets={bibleAssets?.assets}
-													provenance={
-														bibleAssets?.provenance.character[char.id]
-													}
-													assetInfo={assetInfo}
-													compact
-													onSaveEntry={handleSaveCharacter}
-													onAdoptCandidate={handleAdoptCandidate}
-													onRestoreVersion={handleRestoreVersion}
-													onReplaceUpload={handleReplaceUpload}
-													onPreviewImage={(src, title) =>
-														setPreview({ src, title })
-													}
-													onJumpToRole={handleJumpToRole}
-												/>
-											))
-										)}
-									</div>
-								)}
-
-								{bibleTab === 'location' && (
-									<div className={styles.stack}>
-										{(bibleAssets?.bible.location ?? []).length === 0 ? (
-											<div className={styles.emptyHint}>
-												{t('资料员尚未整理出地点条目。')}
-											</div>
-										) : (
-											(bibleAssets?.bible.location ?? []).map((loc) => (
-												<LocationDossierDetail
-													key={loc.id}
-													location={loc}
-													assets={bibleAssets?.assets}
-													provenance={bibleAssets?.provenance.location[loc.id]}
-													assetInfo={assetInfo}
-													compact
-													onSaveEntry={handleSaveLocation}
-													onAdoptCandidate={handleAdoptCandidate}
-													onRestoreVersion={handleRestoreVersion}
-													onReplaceUpload={handleReplaceUpload}
-													onPreviewImage={(src, title) =>
-														setPreview({ src, title })
-													}
-													onJumpToRole={handleJumpToRole}
-												/>
-											))
-										)}
-									</div>
-								)}
-
-								{bibleTab === 'style' && (
-									<div className={styles.stack}>
-										{(bibleAssets?.bible.style ?? []).length === 0 ? (
-											<div className={styles.emptyHint}>
-												{t('尚未建立画风设定。')}
-											</div>
-										) : (
-											(bibleAssets?.bible.style ?? []).map((st) => (
-												<StyleDossierDetail
-													key={st.id}
-													styleEntry={st}
-													assets={bibleAssets?.assets}
-													provenance={bibleAssets?.provenance.style[st.id]}
-													assetInfo={assetInfo}
-													compact
-													onSaveEntry={handleSaveStyle}
-													onAdoptCandidate={handleAdoptCandidate}
-													onRestoreVersion={handleRestoreVersion}
-													onReplaceUpload={handleReplaceUpload}
-													onPreviewImage={(src, title) =>
-														setPreview({ src, title })
-													}
-													onJumpToRole={handleJumpToRole}
-												/>
-											))
-										)}
-									</div>
-								)}
-
-								{bibleTab === 'glossary' && (
-									<div className={styles.glossaryList}>
-										{(bibleAssets?.bible.glossary ?? []).length === 0 ? (
-											<div className={styles.emptyHint}>
-												{t('暂未登记专有名词与译名术语。')}
-											</div>
-										) : (
-											(bibleAssets?.bible.glossary ?? []).map((term) => (
-												<div key={term.id} className={styles.glossaryRow}>
-													<div className={styles.glossaryTop}>
-														<span className={styles.glossaryTerm}>
-															{sanitizeCrewText(term.written, term.original)}
-														</span>
-														<StatusTag size="sm" tone="neutral">
-															{sanitizeCrewText(term.category, t('术语'))}
-														</StatusTag>
-													</div>
-													{term.original && term.original !== term.written && (
-														<span className={styles.glossaryOriginal}>
-															{t('原文：{{text}}', {
-																text: sanitizeCrewText(term.original, ''),
-															})}
-															{term.pronunciation
-																? ` · ${sanitizeCrewText(term.pronunciation, '')}`
-																: ''}
-														</span>
-													)}
-													{term.note && (
-														<span className={styles.glossaryNote}>
-															{sanitizeCrewText(term.note, '')}
-														</span>
-													)}
+							{bibleTab === 'glossary' && (
+								<div className={styles.glossaryList}>
+									{(bibleAssets?.bible.glossary ?? []).length === 0 ? (
+										<div className={styles.emptyHint}>
+											{t('暂未登记专有名词与译名术语。')}
+										</div>
+									) : (
+										(bibleAssets?.bible.glossary ?? []).map((term) => (
+											<div key={term.id} className={styles.glossaryRow}>
+												<div className={styles.glossaryTop}>
+													<span className={styles.glossaryTerm}>
+														{sanitizeCrewText(term.written, term.original)}
+													</span>
+													<StatusTag size="sm" tone="neutral">
+														{sanitizeCrewText(term.category, t('术语'))}
+													</StatusTag>
 												</div>
-											))
-										)}
-									</div>
-								)}
-							</div>
-						)}
+												{term.original && term.original !== term.written && (
+													<span className={styles.glossaryOriginal}>
+														{t('原文：{{text}}', {
+															text: sanitizeCrewText(term.original, ''),
+														})}
+														{term.pronunciation
+															? ` · ${sanitizeCrewText(term.pronunciation, '')}`
+															: ''}
+													</span>
+												)}
+												{term.note && (
+													<span className={styles.glossaryNote}>
+														{sanitizeCrewText(term.note, '')}
+													</span>
+												)}
+											</div>
+										))
+									)}
+								</div>
+							)}
+						</div>
+					)}
 
-						{retainedKind === 'visual_finalize' && (
-							<div className={styles.stack}>
-								<span className={styles.sectionLabel}>
-									{t('画风基准与样张定稿')}
-								</span>
-								{(bibleAssets?.bible.style ?? []).length === 0 ? (
-									<div className={styles.emptyHint}>
-										{t('尚未生成画风基准设定。')}
-									</div>
-								) : (
-									(bibleAssets?.bible.style ?? []).map((st) => (
-										<StyleDossierDetail
-											key={st.id}
-											styleEntry={st}
-											assets={bibleAssets?.assets}
-											provenance={bibleAssets?.provenance.style[st.id]}
-											assetInfo={assetInfo}
-											compact
-											onSaveEntry={handleSaveStyle}
-											onAdoptCandidate={handleAdoptCandidate}
-											onRestoreVersion={handleRestoreVersion}
-											onReplaceUpload={handleReplaceUpload}
-											onPreviewImage={(src, title) =>
-												setPreview({ src, title })
-											}
-											onJumpToRole={handleJumpToRole}
-										/>
-									))
-								)}
+					{retainedKind === 'visual_finalize' && (
+						<div className={styles.stack}>
+							<span className={styles.sectionLabel}>
+								{t('画风基准与样张定稿')}
+							</span>
+							{(bibleAssets?.bible.style ?? []).length === 0 ? (
+								<div className={styles.emptyHint}>
+									{t('尚未生成画风基准设定。')}
+								</div>
+							) : (
+								(bibleAssets?.bible.style ?? []).map((st) => (
+									<StyleDossierDetail
+										key={st.id}
+										styleEntry={st}
+										assets={bibleAssets?.assets}
+										provenance={bibleAssets?.provenance.style[st.id]}
+										assetInfo={assetInfo}
+										compact
+										onSaveEntry={handleSaveStyle}
+										onAdoptCandidate={handleAdoptCandidate}
+										onRestoreVersion={handleRestoreVersion}
+										onReplaceUpload={handleReplaceUpload}
+										onPreviewImage={(src, title) => setPreview({ src, title })}
+										onJumpToRole={handleJumpToRole}
+									/>
+								))
+							)}
 
-								<span className={styles.sectionLabel}>
-									{t('第一章主要角色定稿')}
-								</span>
-								{firstChapterCharacters.length === 0 ? (
-									<div className={styles.emptyHint}>
-										{t('暂未识别到第一章主要角色。')}
-									</div>
-								) : (
-									firstChapterCharacters.map((char) => (
-										<CharacterDossierDetail
-											key={char.id}
-											character={char}
-											assets={bibleAssets?.assets}
-											provenance={bibleAssets?.provenance.character[char.id]}
-											assetInfo={assetInfo}
-											compact
-											onSaveEntry={handleSaveCharacter}
-											onAdoptCandidate={handleAdoptCandidate}
-											onRestoreVersion={handleRestoreVersion}
-											onReplaceUpload={handleReplaceUpload}
-											onPreviewImage={(src, title) =>
-												setPreview({ src, title })
-											}
-											onJumpToRole={handleJumpToRole}
-										/>
-									))
-								)}
-							</div>
-						)}
-					</div>
-				</ScrollArea>
-
-				<footer className={styles.footer}>
-					<span className={styles.footerMeta}>
-						{isConfirmed
-							? t('已完成确认，可随时复核调整')
-							: t('确认后将放行后续制作流程')}
-					</span>
-					<Button
-						variant="primary"
-						size="sm"
-						icon={Check}
-						loading={confirming}
-						disabled={confirming}
-						data-testid="crew-canvas-confirm"
-						onClick={() => void handleConfirmCanvas()}
-					>
-						{isConfirmed ? t('更新确认') : t('确认并继续')}
-					</Button>
-				</footer>
-			</aside>
+							<span className={styles.sectionLabel}>
+								{t('第一章主要角色定稿')}
+							</span>
+							{firstChapterCharacters.length === 0 ? (
+								<div className={styles.emptyHint}>
+									{t('暂未识别到第一章主要角色。')}
+								</div>
+							) : (
+								firstChapterCharacters.map((char) => (
+									<CharacterDossierDetail
+										key={char.id}
+										character={char}
+										assets={bibleAssets?.assets}
+										provenance={bibleAssets?.provenance.character[char.id]}
+										assetInfo={assetInfo}
+										compact
+										onSaveEntry={handleSaveCharacter}
+										onAdoptCandidate={handleAdoptCandidate}
+										onRestoreVersion={handleRestoreVersion}
+										onReplaceUpload={handleReplaceUpload}
+										onPreviewImage={(src, title) => setPreview({ src, title })}
+										onJumpToRole={handleJumpToRole}
+									/>
+								))
+							)}
+						</div>
+					)}
+				</div>
+			</Drawer>
 
 			<Modal
 				open={preview !== null}

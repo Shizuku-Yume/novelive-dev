@@ -50,6 +50,11 @@ const EXCLUDED_INPUT_TYPE_RE =
 	/input\[[^\]]*type\s*=\s*["']?(?:checkbox|radio|range)["']?[^\]]*\]/i
 const TEXT_INPUT_TARGET_RE =
 	/(?:^|[\s>+~(,])(?:input|textarea|select)(?=$|[\s>+~.:#\[,)])|\.nl-input(?=$|[\s>+~.:#\[,)])/i
+const TEXT_FIELD_CLASS_RE =
+	/\.(?:(?:[\w-]*[-_])?(?:input|textarea|select|field)|[\w-]*(?:Input|Textarea|Select|Field))(?=$|[\s>+~.:#\[,)])/
+const RAW_PX_RE = /(?<![\w.-])[+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?px(?![\w-])/gi
+const SPACING_PROP_RE =
+	/^(?:(?:scroll-)?(?:margin|padding)(?:-[a-z]+)*|(?:row-|column-|grid-(?:row-|column-)?)?gap)$/
 
 const ALL_KEYWORD_RE = /\ball\b/i
 
@@ -489,7 +494,7 @@ const noSolidInputFocusOutlineRule = (primary) => (root, result) => {
 			const subject = getSelectorSubject(sel)
 			if (!FOCUS_PSEUDO_RE.test(subject)) return false
 			if (EXCLUDED_INPUT_TYPE_RE.test(subject)) return false
-			return TEXT_INPUT_TARGET_RE.test(subject)
+			return TEXT_INPUT_TARGET_RE.test(subject) || TEXT_FIELD_CLASS_RE.test(subject)
 		})
 		if (!targetsTextInputFocus) return
 
@@ -573,6 +578,57 @@ const noTransitionAllRule = (primary) => (root, result) => {
 noTransitionAllRule.ruleName = NO_TRANSITION_ALL_RULE
 noTransitionAllRule.messages = noTransitionAllMessages
 
+function declarationGuard(ruleName, rejected, message) {
+	const messages = utils.ruleMessages(ruleName, { rejected: message })
+	const guard = (primary) => (root, result) => {
+		if (!utils.validateOptions(result, ruleName, { actual: primary })) return
+		root.walkDecls((decl) => {
+			if (rejected(decl.prop.toLowerCase(), stripComments(decl.value).trim())) {
+				utils.report({
+					ruleName,
+					result,
+					node: decl,
+					message: messages.rejected(decl.prop, decl.value),
+				})
+			}
+		})
+	}
+	guard.ruleName = ruleName
+	guard.messages = messages
+	return createPlugin(ruleName, guard)
+}
+
+const noRawPx = declarationGuard(
+	'novelive/no-raw-spacing-or-font-size-px',
+	(prop, value) => {
+		if (prop !== 'font-size' && prop !== 'font' && !SPACING_PROP_RE.test(prop)) {
+			return false
+		}
+		for (const [px] of value.matchAll(RAW_PX_RE)) {
+			if (Number(px.slice(0, -2)) !== 0) return true
+		}
+		return false
+	},
+	(prop, value) =>
+		`Disallowed "${prop}: ${value}"; take spacing and font sizes from design Tokens`,
+)
+
+const noFontWeight600 = declarationGuard(
+	'novelive/no-font-weight-600',
+	(prop, value) => {
+		if (prop === 'font-weight') return Number(value) === 600
+		if (prop !== 'font') return false
+		for (const token of splitTopLevelWhitespace(value)) {
+			if (Number(token) === 600) return true
+			if (!/^(?:normal|italic|oblique|small-caps|(?:ultra-|extra-|semi-)?(?:condensed|expanded))$/i.test(token)) {
+				return false
+			}
+		}
+		return false
+	},
+	() => 'Disallowed font-weight: 600; use a loaded CJK weight (400, 500, or 700)',
+)
+
 export default [
 	createPlugin(RADIUS_TOKEN_ONLY_RULE, radiusTokenOnlyRule),
 	createPlugin(NO_NATIVE_SCROLLBAR_RULE, noNativeScrollbarRule),
@@ -583,4 +639,6 @@ export default [
 		noSolidInputFocusOutlineRule,
 	),
 	createPlugin(NO_TRANSITION_ALL_RULE, noTransitionAllRule),
+	noRawPx,
+	noFontWeight600,
 ]
