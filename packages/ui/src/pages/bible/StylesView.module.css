@@ -30,7 +30,7 @@
 .cardHead h3 {
 	margin: 0;
 	font-size: var(--text-18);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .headIcon {
@@ -131,7 +131,7 @@
 	padding: var(--space-px-10) var(--space-3);
 	color: var(--color-on-surface);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 @container (max-width: 560px) {

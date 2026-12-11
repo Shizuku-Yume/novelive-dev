@@ -527,7 +527,7 @@ describe('Drawer', () => {
 		await view.unmount()
 	})
 
-	it('点击关闭按钮关闭抽屉，点击面板或 scrim 不关闭', async () => {
+	it('默认 scrim 点击关闭抽屉，closeOnScrim=false 时点击面板或 scrim 不关闭', async () => {
 		const { Drawer } = await import('../../packages/ui/src/components/Extended')
 		let closed = 0
 		const view = await mount(
@@ -552,15 +552,39 @@ describe('Drawer', () => {
 		await act(async () => {
 			scrim.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 		})
+		expect(closed).toBe(1)
+		await view.unmount()
+
+		closed = 0
+		const viewPinned = await mount(
+			createElement(Drawer, {
+				children: createElement('p', null, 'content'),
+				open: true,
+				title: 'Pinned drawer',
+				closeOnScrim: false,
+				onClose: () => {
+					closed += 1
+				},
+			}),
+		)
+		const pinnedDialog = document.body.querySelector(
+			'[role="dialog"]',
+		) as HTMLElement
+		const pinnedScrim = pinnedDialog.parentElement?.querySelector(
+			'[aria-hidden="true"]',
+		) as HTMLElement
+		await act(async () => {
+			pinnedScrim.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+		})
 		expect(closed).toBe(0)
-		const closeButton = dialog.querySelector(
+		const closeButton = pinnedDialog.querySelector(
 			'button[aria-label]',
 		) as HTMLButtonElement
 		await act(async () => {
 			closeButton.click()
 		})
 		expect(closed).toBe(1)
-		await view.unmount()
+		await viewPinned.unmount()
 	})
 })
 

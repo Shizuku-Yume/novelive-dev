@@ -43,7 +43,7 @@
 .statusLabel {
 	display: block;
 	font-size: var(--text-13);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .statusDetail {

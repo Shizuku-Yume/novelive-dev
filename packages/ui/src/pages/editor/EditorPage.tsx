@@ -7,7 +7,7 @@ import {
 } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { EmptyState, Page, PageAction } from '../../components/Page'
-import { ProducerSideDrawer } from '../../features/crew'
+import { ProducerDrawer } from '../../features/crew'
 import { scoped } from '../../i18n'
 import { crewRoute } from '../../routes/production'
 import { CompareModal } from './CompareModal'
@@ -470,7 +470,7 @@ export function EditorPage() {
 					</>
 				)}
 				{id ? (
-					<ProducerSideDrawer
+					<ProducerDrawer
 						workId={id}
 						open={editor.producerOpen}
 						onClose={editor.closeProducer}

@@ -115,7 +115,7 @@ function AssetBlock({
 								accept="image/*"
 								aria-label={t('上传替换 {{label}}', { label })}
 								data-testid={`dossier-upload-input-${asset.assetId}`}
-								className={styles.hiddenFileInput}
+								hidden
 								onChange={(event) => void handleFileChange(event)}
 							/>
 							<Button

@@ -1,22 +1,13 @@
-/* 会话列表项：同心 --radius-inset（12px），悬停洗色，激活下沉表面，可折叠子详情 */
+/* 会话列表项：同心 --radius-inset（12px）。悬停は共有 `.hover-row`、
+   选中态は呼び出し側の <SlidingIndicator> が担うため、ここでは背景を描かない
+   （data-active は aria-current のみ）。行高は最低 52px。可折叠子详情。 */
 
 .item {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	flex-direction: column;
 	border-radius: var(--radius-inset);
-	border: 1px solid transparent;
-	transition:
-		background var(--dur-fast) var(--ease-out),
-		border-color var(--dur-fast) var(--ease-out);
-}
-
-.item[data-interactive="true"]:not([data-active="true"]):hover {
-	background: var(--accent-wash);
-}
-
-.item[data-active="true"] {
-	background: var(--surface-sunken);
-	border-color: var(--hairline-strong);
 }
 
 .row {
@@ -28,8 +19,10 @@
 .main {
 	flex: 1;
 	min-width: 0;
+	min-height: 52px;
 	display: flex;
 	flex-direction: column;
+	justify-content: center;
 	gap: var(--space-px-5);
 	padding: var(--space-px-9) var(--space-px-10);
 	border-radius: var(--radius-inset);
@@ -109,7 +102,7 @@ button.main {
 	width: 24px;
 	height: 24px;
 	margin: var(--space-px-7) var(--space-px-6) 0 0;
-	border-radius: var(--radius-tag);
+	border-radius: var(--radius-control);
 	color: var(--color-outline);
 	cursor: pointer;
 	transition:

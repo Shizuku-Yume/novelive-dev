@@ -350,6 +350,7 @@ export function EditorPanels({
 			<Drawer
 				open={historyOpen}
 				title={t('修改历史')}
+				closeOnScrim={false}
 				onClose={onCloseHistory}
 				width={380}
 			>

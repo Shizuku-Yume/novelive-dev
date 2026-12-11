@@ -93,7 +93,7 @@
 .hintNote {
 	font-size: var(--text-11);
 	line-height: 1.5;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .samplingGrid {
@@ -173,7 +173,7 @@
 .ruleEmpty {
 	font-size: var(--text-12);
 	line-height: 1.5;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .ruleRow {

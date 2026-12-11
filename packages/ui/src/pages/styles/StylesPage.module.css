@@ -47,7 +47,7 @@
 	justify-content: center;
 	overflow: hidden;
 	background: var(--surface-sunken);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 /* 不足 4 张时拼贴格子合并：1 张占满、2 张左右分、3 张左侧整列加右侧上下 */
@@ -95,7 +95,7 @@
 .rowName {
 	overflow: hidden;
 	font-size: var(--text-16);
-	font-weight: 600;
+	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -192,7 +192,7 @@
 .drop strong {
 	color: var(--color-on-surface);
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .drop span {

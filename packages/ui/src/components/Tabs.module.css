@@ -20,7 +20,7 @@
 	gap: var(--space-px-6);
 	padding: var(--space-2) var(--space-px-14);
 	border-radius: calc(var(--radius-control) - 3px);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	transition: color var(--dur-fast) var(--ease-out);
 }
 
@@ -30,5 +30,5 @@
 
 .tab[aria-selected="true"] {
 	color: var(--color-on-surface);
-	font-weight: 600;
+	font-weight: 700;
 }

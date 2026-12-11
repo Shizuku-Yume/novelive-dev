@@ -321,6 +321,7 @@ export function GlobalProductionQueue({
 			<Drawer
 				open={open}
 				title={t('制作队列')}
+				closeOnScrim={false}
 				onClose={() => {
 					if (!pendingStop) setOpen(false)
 				}}

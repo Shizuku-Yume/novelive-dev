@@ -86,7 +86,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 }
 
@@ -159,7 +159,7 @@
 	border-radius: var(--radius-inset);
 	background: var(--surface-sunken);
 	font-size: var(--text-13);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .modalBody {

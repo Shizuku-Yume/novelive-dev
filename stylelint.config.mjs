@@ -1,8 +1,9 @@
 export default {
-	ignoreFiles: ['**/tokens.css'],
+	ignoreFiles: ['packages/ui/src/styles/tokens.css'],
 	plugins: ['./scripts/stylelint-design-guard.mjs'],
 	rules: {
 		'color-no-hex': true,
+		'color-named': 'never',
 		'function-disallowed-list': [
 			'rgb',
 			'rgba',
@@ -27,5 +28,7 @@ export default {
 		'novelive/no-status-dot': true,
 		'novelive/no-solid-input-focus-outline': true,
 		'novelive/no-transition-all': true,
+		'novelive/no-raw-spacing-or-font-size-px': true,
+		'novelive/no-font-weight-600': true,
 	},
 }

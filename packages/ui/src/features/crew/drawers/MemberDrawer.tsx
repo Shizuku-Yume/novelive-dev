@@ -17,7 +17,7 @@ import {
 import { Check, CircleAlert, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, IconButton } from '../../../components/Button'
-import { Banner } from '../../../components/Extended'
+import { Banner, Drawer } from '../../../components/Extended'
 import { ErrorNotice, LoadingState } from '../../../components/Feedback'
 import {
 	Field,
@@ -27,7 +27,6 @@ import {
 	Toggle,
 } from '../../../components/Form'
 import { CREW_ROLE_META, RoleBadge } from '../../../components/RoleBadge'
-import { SideDrawer } from '../../../components/SideDrawer'
 import { StatusTag } from '../../../components/StatusTag'
 import { useToast } from '../../../components/Toast'
 import {
@@ -576,7 +575,7 @@ export function MemberDrawer({
 	)
 
 	return (
-		<SideDrawer
+		<Drawer
 			mode="inline"
 			width={400}
 			open={open}
@@ -1088,6 +1087,6 @@ export function MemberDrawer({
 					</div>
 				</section>
 			</div>
-		</SideDrawer>
+		</Drawer>
 	)
 }

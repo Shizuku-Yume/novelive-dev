@@ -38,7 +38,7 @@
 
 .revBadge {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .assetActions {
@@ -46,10 +46,6 @@
 	align-items: center;
 	gap: var(--space-1);
 	flex-wrap: wrap;
-}
-
-.hiddenFileInput {
-	display: none;
 }
 
 .versionGrid {
@@ -110,7 +106,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 	background: var(--surface-sunken);
 }
@@ -186,13 +182,13 @@
 
 .versionStatusLabel {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	line-height: 1.2;
 }
 
 .versionNote {
 	font-size: var(--text-11);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	line-height: 1.4;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -201,6 +197,6 @@
 
 .emptyAssetHint {
 	font-size: var(--text-12);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	padding: var(--space-2) 0;
 }

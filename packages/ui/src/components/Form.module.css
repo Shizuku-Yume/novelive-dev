@@ -245,7 +245,7 @@
 .select option:checked,
 .compactSelect option:checked {
 	color: var(--color-primary);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .select option:disabled,
@@ -259,7 +259,7 @@
 	padding-top: var(--space-px-6);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: 0.04em;
 }
 

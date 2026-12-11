@@ -27,7 +27,7 @@
 .cardHead h3 {
 	margin: 0;
 	font-size: var(--text-18);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .headIcon {
@@ -194,7 +194,7 @@
 
 .shimmerText {
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .description {
@@ -272,7 +272,7 @@
 	background: linear-gradient(180deg, transparent, var(--scrim));
 	color: var(--stage-text);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	text-align: start;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -362,7 +362,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .railThumbCaption {
@@ -374,7 +374,7 @@
 	background: linear-gradient(180deg, transparent, var(--scrim));
 	color: var(--stage-text);
 	font-size: var(--text-10);
-	font-weight: 600;
+	font-weight: 500;
 	text-align: start;
 	overflow: hidden;
 	text-overflow: ellipsis;

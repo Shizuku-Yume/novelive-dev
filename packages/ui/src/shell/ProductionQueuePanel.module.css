@@ -65,7 +65,7 @@ a.rowLink {
 	overflow: hidden;
 	max-width: 100%;
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }

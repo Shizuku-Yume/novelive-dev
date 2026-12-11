@@ -1,74 +1,39 @@
-/* 制作组结构化卡片：info / task / confirm / error 四态，全从 Tokens 取值 */
+/* 制作组结构化卡片：Card の材質を共有（nl-card = --surface-raised + --glass-border +
+   --shadow-glass + --radius-card、内边距 24px、标题 16/700、正文 14/1.7）。
+   confirm/error は整卡染色せず、左侧语义色条 + 图标 + StatusTag（呼び出し側の badge）で示す。 */
 
 .card {
-	border-radius: var(--radius-card);
-	background: var(--surface-raised);
-	box-shadow: 0 0 0 1px var(--hairline-strong);
-	overflow: hidden;
+	position: relative;
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-5);
+	overflow: hidden;
 }
 
-.kindInfo,
-.kindTask {
-	background: var(--surface-raised);
-	box-shadow: 0 0 0 1px var(--hairline-strong);
+/* 左缘语义色条：圆角内に収まるよう overflow:hidden のカード内に absolute で引く */
+.kindConfirm::before,
+.kindError::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: var(--space-px-3);
 }
 
-.kindConfirm {
-	background: color-mix(
-		in srgb,
-		var(--color-warning-container) 55%,
-		var(--surface-raised)
-	);
-	box-shadow: inset 0 0 0 1px
-		color-mix(in srgb, var(--color-warning) 38%, transparent);
+.kindConfirm::before {
+	background: var(--color-warning);
 }
 
-.kindError {
-	background: color-mix(
-		in srgb,
-		var(--color-error-container) 55%,
-		var(--surface-raised)
-	);
-	box-shadow: inset 0 0 0 1px
-		color-mix(in srgb, var(--color-error) 38%, transparent);
-}
-
-.interactive {
-	cursor: pointer;
-	transition:
-		box-shadow var(--dur-exit) var(--ease-exit),
-		transform var(--dur-press) var(--ease-out);
-}
-
-.interactive:hover {
-	box-shadow:
-		0 0 0 1px var(--hairline-strong),
-		var(--shadow-raised);
-}
-
-.kindConfirm.interactive:hover {
-	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 52%, transparent),
-		var(--shadow-raised);
-}
-
-.kindError.interactive:hover {
-	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--color-error) 52%, transparent),
-		var(--shadow-raised);
-}
-
-.interactive:active {
-	transform: scale(0.995);
+.kindError::before {
+	background: var(--color-error);
 }
 
 .header {
 	display: flex;
 	align-items: flex-start;
-	gap: var(--space-px-10);
-	padding: var(--space-3) var(--space-px-14);
+	gap: var(--space-3);
 }
 
 .iconWrap {
@@ -104,16 +69,16 @@
 }
 
 .kindConfirm .eyebrow {
-	color: var(--color-warning);
+	color: var(--color-on-warning-container);
 }
 
 .kindError .eyebrow {
-	color: var(--color-error);
+	color: var(--color-on-error-container);
 }
 
 .title {
-	font-size: var(--text-13);
-	font-weight: 500;
+	font-size: var(--text-16);
+	font-weight: 700;
 	line-height: 1.4;
 	color: var(--color-on-surface);
 }
@@ -132,9 +97,8 @@
 }
 
 .body {
-	padding: 0 var(--space-px-14) var(--space-3);
-	font-size: var(--text-13);
-	line-height: 1.6;
+	font-size: var(--text-14);
+	line-height: 1.7;
 	color: var(--color-on-surface-variant);
 }
 
@@ -143,7 +107,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
-	padding: 0 var(--space-px-14) var(--space-3);
 }
 
 .progress {
@@ -151,7 +114,7 @@
 }
 
 .footer {
-	padding: var(--space-2) var(--space-px-14);
+	padding-top: var(--space-2);
 	border-top: 1px solid var(--hairline);
 	font-size: var(--text-12);
 	color: var(--color-outline);

@@ -101,7 +101,7 @@
 }
 
 .railItem[data-active="true"] .railName {
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .railSub {
@@ -126,7 +126,7 @@
 
 .railItem[data-active="true"] .railCount {
 	color: var(--color-primary);
-	font-weight: 600;
+	font-weight: 700;
 }
 .detail {
 	display: flex;
@@ -173,7 +173,7 @@
 	white-space: nowrap;
 	color: var(--color-on-surface);
 	font-size: var(--text-16);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .cardHeadActions {
@@ -262,7 +262,7 @@
 	white-space: nowrap;
 	color: var(--color-on-surface);
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .modelIdMono {
@@ -386,7 +386,7 @@
 	gap: var(--space-px-6);
 	color: var(--color-on-surface);
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .roleSub {
@@ -438,7 +438,7 @@ span.roleSelect {
 
 .subRoleRow strong {
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 span.subRoleSelect {
@@ -514,7 +514,7 @@ span.subRoleSelect {
 	background: var(--white-90);
 	box-shadow: var(--shadow-raised);
 	color: var(--color-primary);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .checkboxRow {

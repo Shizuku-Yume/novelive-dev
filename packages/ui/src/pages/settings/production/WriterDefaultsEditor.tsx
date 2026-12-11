@@ -305,7 +305,7 @@ export function WriterDefaultsEditor({
 								type="file"
 								accept=".json,application/json"
 								multiple
-								className={styles.fileInput}
+								hidden
 								aria-label={t('选择正则 JSON 文件')}
 								onChange={(event) => void handleImportFiles(event)}
 							/>

@@ -173,7 +173,7 @@
 	margin-bottom: var(--space-2);
 	color: var(--color-outline);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: 0.12em;
 }
 
@@ -181,7 +181,7 @@
 	margin: 0 0 var(--space-4);
 	font-family: var(--font-display);
 	font-size: var(--text-20);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .nl-end-progress {
@@ -314,7 +314,7 @@
 	color: color-mix(in srgb, white 98%, transparent);
 	font-family: var(--font-display);
 	font-size: 0.72em;
-	font-weight: 600;
+	font-weight: 700;
 	letter-spacing: 0.16em;
 }
 
@@ -557,7 +557,7 @@
 	padding: 0 var(--space-3);
 	color: var(--color-outline);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 700;
 	letter-spacing: 0.12em;
 }
 
@@ -825,7 +825,7 @@ span.nl-chapter-thumb[data-dim] {
 	box-shadow: var(--shadow-chip);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-10);
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: 0.04em;
 }
 
@@ -877,7 +877,7 @@ span.nl-chapter-thumb[data-dim] {
 .nl-controls-screen .nl-controls-panel .nl-chapter-title {
 	color: var(--color-on-surface);
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .nl-controls-screen .nl-controls-panel .nl-history-list {
@@ -917,7 +917,7 @@ span.nl-chapter-thumb[data-dim] {
 	border-bottom: 1px solid var(--divider);
 	color: var(--color-outline);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 700;
 	letter-spacing: 0.12em;
 }
 
@@ -926,7 +926,7 @@ span.nl-chapter-thumb[data-dim] {
 	margin-bottom: var(--space-1);
 	color: var(--color-on-surface);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .nl-history-text {
@@ -983,7 +983,7 @@ span.nl-chapter-thumb[data-dim] {
 .nl-setting-label {
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: 0.08em;
 }
 
@@ -1025,7 +1025,7 @@ span.nl-chapter-thumb[data-dim] {
 	color: var(--color-on-surface);
 	font-family: var(--font-display);
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
@@ -1069,7 +1069,7 @@ span.nl-chapter-thumb[data-dim] {
 	border-radius: var(--radius-control);
 	background: var(--color-surface-container-lowest);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .nl-controls-screen .nl-controls-panel .nl-save-pages .nl-save-page-step {
@@ -1115,7 +1115,7 @@ span.nl-chapter-thumb[data-dim] {
 	background: transparent;
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	box-shadow: none;
 }
 
@@ -1186,7 +1186,7 @@ span.nl-chapter-thumb[data-dim] {
 	background: var(--color-primary);
 	color: var(--color-on-primary);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .nl-controls-screen .nl-controls-panel .nl-quicksave-strip .nl-save-title {

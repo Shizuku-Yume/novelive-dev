@@ -265,7 +265,7 @@
 	align-items: center;
 	gap: var(--space-px-6);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .result img {
@@ -313,7 +313,7 @@
 
 .rowMeta strong {
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 span.rowSelect {
@@ -539,7 +539,7 @@ span.rowSelect {
 .presetName {
 	min-width: 0;
 	font-size: var(--text-13);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .presetDefault {
@@ -626,10 +626,6 @@ span.rowSelect {
 	display: flex;
 	align-items: center;
 	gap: var(--space-1);
-}
-
-.fileInput {
-	display: none;
 }
 
 .importNotice {
@@ -759,7 +755,7 @@ span.rowSelect {
 }
 
 .licenseRow strong {
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .licenseRow span {
@@ -808,7 +804,7 @@ span.rowSelect {
 
 .advancedTitle {
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 @media (width < 740px) {

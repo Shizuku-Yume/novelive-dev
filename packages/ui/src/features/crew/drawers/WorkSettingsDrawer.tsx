@@ -23,7 +23,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, IconButton } from '../../../components/Button'
 import { Chip, ProgressBar } from '../../../components/Card'
-import { Banner, Checkbox, RadioGroup } from '../../../components/Extended'
+import {
+	Banner,
+	Checkbox,
+	Drawer,
+	RadioGroup,
+} from '../../../components/Extended'
 import {
 	Details,
 	ErrorNotice,
@@ -38,7 +43,6 @@ import {
 	Toggle,
 } from '../../../components/Form'
 import { RoleBadge } from '../../../components/RoleBadge'
-import { SideDrawer } from '../../../components/SideDrawer'
 import { useToast } from '../../../components/Toast'
 import {
 	formatErrorText,
@@ -694,7 +698,7 @@ export function WorkSettingsDrawer({
 	)
 
 	return (
-		<SideDrawer
+		<Drawer
 			mode="overlay"
 			width={440}
 			open={open}
@@ -1260,6 +1264,6 @@ export function WorkSettingsDrawer({
 					</div>
 				</section>
 			</div>
-		</SideDrawer>
+		</Drawer>
 	)
 }

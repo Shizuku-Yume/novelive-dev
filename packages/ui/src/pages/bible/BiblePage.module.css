@@ -34,7 +34,7 @@
 	margin: 0;
 	overflow: hidden;
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -206,7 +206,7 @@
 
 .indexGroupLabel {
 	padding: var(--space-2) var(--space-2) var(--space-1);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-10);
 	font-weight: 700;
 	letter-spacing: 0.08em;
@@ -260,12 +260,12 @@
 
 .indexRow[data-active="true"] .indexRowTitle {
 	color: var(--color-primary);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .indexRowSub {
 	overflow: hidden;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -284,7 +284,7 @@
 	background: var(--avatar-bg, var(--color-secondary-container));
 	color: var(--avatar-ink, var(--color-on-secondary-container));
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .indexAvatar img {
@@ -313,7 +313,7 @@
 	display: inline-flex;
 	flex-shrink: 0;
 	align-items: center;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 /* 冲突状态标签：警示用唯一的显眼状态；已确认降级为安静对勾，
@@ -337,7 +337,7 @@
 .indexEmpty {
 	padding: var(--space-5) var(--space-3);
 	margin: 0;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	text-align: center;
 }
@@ -499,7 +499,7 @@
 	background: var(--avatar-bg, var(--color-secondary-container));
 	color: var(--avatar-ink, var(--color-on-secondary-container));
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 /* ---- 内联冲突对比 ---- */
@@ -625,7 +625,7 @@
 }
 
 .conflictEmptyValue {
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-style: italic;
 }
 
@@ -740,12 +740,12 @@
 
 .categoryTab[aria-selected="true"] {
 	color: var(--color-on-surface);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .categoryTabCount {
 	font-variant-numeric: tabular-nums;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 }
 
@@ -773,7 +773,7 @@
 	color: var(--color-on-error-container);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	white-space: nowrap;
 	cursor: pointer;
 }
@@ -806,7 +806,7 @@
 	color: var(--color-on-surface);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 	cursor: pointer;
@@ -926,7 +926,7 @@
 .subLabel {
 	color: var(--color-outline);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .chipList {
@@ -963,7 +963,7 @@
 .keyColors dt {
 	color: var(--color-outline);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .keyColors dd {
@@ -1015,7 +1015,7 @@
 	color: var(--color-outline);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 
@@ -1233,7 +1233,7 @@
 
 .shimmerText {
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 /* ---- 地点 ---- */
@@ -1476,7 +1476,7 @@
 	padding: var(--space-px-10) var(--space-3);
 	color: var(--color-on-surface);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 /* ---- 预览灯箱 ---- */
@@ -1536,7 +1536,7 @@
 .lightboxCaption {
 	margin: 0;
 	font-size: var(--text-14);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .lightboxChips {
@@ -1651,7 +1651,7 @@
 .fields dt {
 	color: var(--color-outline);
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	line-height: 24.5px;
 }
 
@@ -1675,7 +1675,7 @@
 .subFieldItem dt {
 	color: var(--color-outline);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .subFieldItem dd {
@@ -1696,7 +1696,7 @@
 	color: var(--color-primary);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 
@@ -1743,7 +1743,7 @@
 	color: var(--color-outline);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 
@@ -1779,7 +1779,7 @@
 	color: var(--color-primary);
 	font: inherit;
 	font-size: var(--text-12);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 
@@ -1904,7 +1904,7 @@
 	border-color: var(--accent-border-30);
 	background: var(--surface-raised);
 	color: var(--color-on-surface);
-	font-weight: 600;
+	font-weight: 700;
 	box-shadow: var(--shadow-chip);
 }
 
@@ -1914,7 +1914,7 @@
 }
 
 .filterCount {
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 }
 

@@ -103,7 +103,14 @@ export function SessionListItem({
 
 	return (
 		<div
-			className={[styles.item, toneClass, className].filter(Boolean).join(' ')}
+			className={[
+				styles.item,
+				onClick ? 'hover-row' : undefined,
+				toneClass,
+				className,
+			]
+				.filter(Boolean)
+				.join(' ')}
 			data-active={active ? 'true' : 'false'}
 			data-tone={tone}
 			data-interactive={onClick ? 'true' : 'false'}

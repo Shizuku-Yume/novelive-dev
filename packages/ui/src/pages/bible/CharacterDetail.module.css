@@ -27,7 +27,7 @@
 
 .avatarInitial {
 	color: var(--avatar-ink, var(--color-on-primary));
-	font-weight: 600;
+	font-weight: 500;
 	line-height: 1;
 }
 
@@ -87,7 +87,7 @@
 	color: var(--color-outline);
 	font: inherit;
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 
@@ -130,7 +130,7 @@
 .keyColors dt {
 	flex-shrink: 0;
 	color: var(--color-outline);
-	font-weight: 600;
+	font-weight: 500;
 	white-space: nowrap;
 }
 
@@ -141,7 +141,7 @@
 /* 造型未出图：一行安静说明，替代一排空铅笔框 */
 .railQuiet {
 	margin: 0;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 }
 
@@ -168,7 +168,7 @@
 	color: var(--color-outline);
 	font: inherit;
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	white-space: nowrap;
 }
 
@@ -268,7 +268,7 @@ button.citationChip:focus-visible {
 	background: linear-gradient(180deg, transparent, var(--stage-scrim) 55%);
 	color: var(--stage-text);
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 	text-align: start;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -318,7 +318,7 @@ button.citationChip:focus-visible {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .asideThumbName {
@@ -376,7 +376,7 @@ button.citationChip:focus-visible {
 	background: var(--avatar-bg, var(--color-secondary-container));
 	color: var(--avatar-ink, var(--color-on-secondary-container));
 	font-size: var(--text-11);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .relNames {
@@ -393,6 +393,6 @@ button.citationChip:focus-visible {
 }
 
 .relKind {
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 }

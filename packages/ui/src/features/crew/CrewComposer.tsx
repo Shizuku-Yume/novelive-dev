@@ -508,7 +508,7 @@ export function CrewComposer({
 							type="file"
 							accept="image/png,image/jpeg,image/webp,image/gif"
 							multiple
-							className={styles.hiddenFile}
+							hidden
 							onChange={(event) => {
 								const files = event.target.files ? [...event.target.files] : []
 								event.target.value = ''

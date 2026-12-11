@@ -38,14 +38,15 @@
 	--color-warning-container: #f5eedf;
 	--color-on-warning-container: #6a501d;
 
-	/* 制作组角色强调色（与原型 v3 一致） */
-	--role-producer: #4d5f86;
-	--role-archivist: #7b6a4c;
-	--role-writer: #3f6c86;
-	--role-reviewer: #8b4f58;
-	--role-director: #56764c;
-	--role-painter: #9a6b35;
-	--role-art-supervisor: #6b5a8c;
+	/* 制作组角色强调色：沿用 v3 色相，前景压暗到
+	   --surface-sunken 浅底上 ≥4.8:1（RoleBadge 字徽前景） */
+	--role-producer: #485980;
+	--role-archivist: #635439;
+	--role-writer: #35607a;
+	--role-reviewer: #854a53;
+	--role-director: #3f5e36;
+	--role-painter: #7e5320;
+	--role-art-supervisor: #635282;
 
 	/* 表面透明度阶梯 */
 	--white-90: rgba(255, 255, 255, 0.94);

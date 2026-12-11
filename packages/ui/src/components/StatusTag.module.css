@@ -1,13 +1,8 @@
-/* 语义状态标签：同心 --radius-tag（6px），无圆点指示，纯 Tokens 配色 */
+/* 语义状态标签：基础样式与 Card.module.css の .chip 共享（inline-flex + 同心
+   --radius-tag + text 500/tabular-nums + nowrap），此处只留 flex 不收缩与
+   尺寸/色调覆盖。无圆点指示，纯 Tokens 配色 */
 
 .tag {
-	display: inline-flex;
-	align-items: center;
-	border-radius: var(--radius-tag);
-	font-weight: 500;
-	font-variant-numeric: tabular-nums;
-	line-height: 1.35;
-	white-space: nowrap;
 	flex: none;
 }
 
