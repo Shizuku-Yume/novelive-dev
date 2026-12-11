@@ -60,9 +60,12 @@ export async function upsertWorkAssetRegistryEntry(
 	project: DomainProject,
 	scope: Extract<ProjectScope, { level: 'work' }>,
 	entry: AssetRegistryEntry,
+	signal?: AbortSignal,
+	fileWriter: Pick<DomainProject, 'write'> = project,
 ): Promise<AssetRegistry> {
 	const doc = projectFiles.assetRegistry(scope)
 	const existing = await project.readOptional(doc)
+	signal?.throwIfAborted()
 	const current = existing?.entries ?? []
 	const index = current.findIndex((item) => item.id === entry.id)
 	const nextEntries =
@@ -73,6 +76,7 @@ export async function upsertWorkAssetRegistryEntry(
 		formatVersion,
 		entries: nextEntries,
 	}
-	await project.write(doc, nextRegistry)
+	signal?.throwIfAborted()
+	await fileWriter.write(doc, nextRegistry, signal)
 	return nextRegistry
 }

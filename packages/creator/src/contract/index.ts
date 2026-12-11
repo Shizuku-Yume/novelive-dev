@@ -71,6 +71,7 @@ import { editorCommands } from './editor'
 import {
 	crewErrorCodes,
 	importErrorCodes,
+	internalErrorDetail,
 	isStructuredCrewSourceError,
 	stateErrorCodes,
 	toCrewCommandError,
@@ -467,14 +468,12 @@ export function creatorCommandError(error: unknown): CommandError {
 			? { code: error.code, message: error.message }
 			: error
 	if (commandError.check(failure)) return failure
-	// The wire shape has no detail slot, so the original message rides the
-	// message field after the localized prefix: the panel humanizes the
-	// machine-readable code and shows the remainder in the details
-	// disclosure, which is how filesystem failures keep naming their cause
-	// instead of collapsing into a model-error sentence. Stack traces never
-	// cross — Error.message carries no stack.
-	const detail =
-		error instanceof Error && error.message ? error.message : undefined
+	// The wire shape has no detail slot, so the original failure rides the
+	// message field after the localized prefix — but only after localized
+	// mapping: filesystem errors become a Chinese cause plus the path,
+	// other failures keep only already-Chinese detail. Raw errno codes,
+	// syscall names and English messages never reach the UI.
+	const detail = internalErrorDetail(error)
 	return {
 		code: 'internal',
 		message: detail ? `创作端命令失败：${detail}` : '创作端命令失败',

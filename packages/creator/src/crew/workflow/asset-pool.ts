@@ -8,9 +8,15 @@ import {
 	type UiCardField,
 } from '../../agent-runtime'
 import {
+	type AssetCardLabelNames,
+	anchorDisplayLabel,
+	assetCardLabelNamesFromBible,
+	assetDisplayLabel,
+	assetVersionDisplayLabel,
 	isBaseCostumeSprite,
 	registerPainterCandidate,
 } from '../../domain/assets'
+import { resolveInheritedBible } from '../../domain/bible'
 import type {
 	AnchorKind,
 	AssetDepicts,
@@ -158,6 +164,8 @@ export interface AssetPoolBatchResult {
 const RAW_ERROR_CODE_RE =
 	/\b(?:ENOENT|EACCES|EPERM|EISDIR|EEXIST|ECONN\w+|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_\w+|E_[A-Z0-9_]+|W_[A-Z0-9_]+|SQLITE_\w+|TypeError|ReferenceError|SyntaxError|RangeError)\b/
 
+const CJK_CHAR_RE = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/u
+
 const DEFAULT_MAX_RETRIES = 2
 
 function firstAssetSegment(assetId: string): string {
@@ -217,7 +225,11 @@ function sanitizeChineseFeedback(raw: unknown, fallback: string): string {
 		return fallback
 	}
 	const trimmed = raw.trim()
-	if (!trimmed || RAW_ERROR_CODE_RE.test(trimmed)) {
+	if (
+		!trimmed ||
+		RAW_ERROR_CODE_RE.test(trimmed) ||
+		!CJK_CHAR_RE.test(trimmed)
+	) {
 		return fallback
 	}
 	const sanitized = sanitizeCardText(trimmed)
@@ -227,33 +239,39 @@ function sanitizeChineseFeedback(raw: unknown, fallback: string): string {
 	return sanitized
 }
 
-function buildPainterSessionTitle(anchor: AssetPoolSessionAnchor): string {
+function buildPainterSessionTitle(
+	anchor: AssetPoolSessionAnchor,
+	anchorLabel: string,
+): string {
 	switch (anchor.anchorKind) {
 		case 'style':
 			return '主视觉与画风定调（原画）'
 		case 'character':
-			return `角色立绘：${anchor.anchorId}`
+			return `角色立绘：${anchorLabel}`
 		case 'location':
-			return `场景背景：${anchor.anchorId}`
+			return `场景背景：${anchorLabel}`
 		case 'chapter':
-			return `章节插画 CG：${anchor.anchorId}`
+			return `章节插画 CG：${anchorLabel}`
 		default:
-			return `美术绘制：${anchor.anchorId}`
+			return `美术绘制：${anchorLabel}`
 	}
 }
 
-function buildSupervisorSessionTitle(anchor: AssetPoolSessionAnchor): string {
+function buildSupervisorSessionTitle(
+	anchor: AssetPoolSessionAnchor,
+	anchorLabel: string,
+): string {
 	switch (anchor.anchorKind) {
 		case 'style':
 			return '主视觉与画风定调（视觉验收）'
 		case 'character':
-			return `角色立绘验收：${anchor.anchorId}`
+			return `角色立绘验收：${anchorLabel}`
 		case 'location':
-			return `场景背景验收：${anchor.anchorId}`
+			return `场景背景验收：${anchorLabel}`
 		case 'chapter':
-			return `章节插画验收：${anchor.anchorId}`
+			return `章节插画验收：${anchorLabel}`
 		default:
-			return `美术验收：${anchor.anchorId}`
+			return `美术验收：${anchorLabel}`
 	}
 }
 
@@ -298,15 +316,24 @@ export function resolveAssetSessionAnchor(
 	}
 }
 
-export function findOrCreateAssetSessions(
+export async function findOrCreateAssetSessions(
 	project: DomainProject,
 	workId: string,
 	task: Pick<
 		AssetPoolTask,
 		'assetId' | 'kind' | 'characterId' | 'locationId' | 'chapterId'
 	>,
-): AssetPoolSessions {
+	signal?: AbortSignal,
+): Promise<AssetPoolSessions> {
+	signal?.throwIfAborted()
 	const anchor = resolveAssetSessionAnchor(task, workId)
+	const anchorLabel = await anchorDisplayLabel(
+		project,
+		workId,
+		anchor.anchorKind,
+		anchor.anchorId,
+	)
+	signal?.throwIfAborted()
 	let painterSession = project.store.findSessionByAnchor(
 		workId,
 		'painter',
@@ -319,7 +346,7 @@ export function findOrCreateAssetSessions(
 			role: 'painter',
 			anchorKind: anchor.anchorKind,
 			anchorId: anchor.anchorId,
-			title: buildPainterSessionTitle(anchor),
+			title: buildPainterSessionTitle(anchor, anchorLabel),
 			status: 'idle',
 			origin: 'pipeline',
 		})
@@ -343,7 +370,7 @@ export function findOrCreateAssetSessions(
 			anchorKind: anchor.anchorKind,
 			anchorId: anchor.anchorId,
 			linkedSessionId: painterSession.sessionId,
-			title: buildSupervisorSessionTitle(anchor),
+			title: buildSupervisorSessionTitle(anchor, anchorLabel),
 			status: 'idle',
 			origin: 'pipeline',
 		})
@@ -405,10 +432,11 @@ function writePainterCard(
 	painterSessionId: string,
 	card: UiCard,
 	assetId: string,
+	assetLabel: string,
 ): void {
 	persistUiCard(project, painterSessionId, card, {
 		actor: 'painter',
-		focus: { kind: 'asset', id: assetId, label: assetId },
+		focus: { kind: 'asset', id: assetId, label: assetLabel },
 	})
 }
 
@@ -417,10 +445,11 @@ function writeSupervisorCard(
 	supervisorSessionId: string,
 	card: UiCard,
 	assetId: string,
+	assetLabel: string,
 ): void {
 	persistUiCard(project, supervisorSessionId, card, {
 		actor: 'art_supervisor',
-		focus: { kind: 'asset', id: assetId, label: assetId },
+		focus: { kind: 'asset', id: assetId, label: assetLabel },
 	})
 }
 
@@ -430,9 +459,11 @@ async function fallbackToPlaceholder(input: {
 	volumeId: string
 	task: AssetPoolTask
 	painterSession: SessionRecord
+	assetLabel: string
 	attempts: number
 	reason: string
 	maxAttempts?: number
+	signal?: AbortSignal
 }): Promise<AssetPoolTaskResult> {
 	const {
 		project,
@@ -440,6 +471,7 @@ async function fallbackToPlaceholder(input: {
 		volumeId,
 		task,
 		painterSession,
+		assetLabel,
 		attempts,
 		reason,
 		maxAttempts,
@@ -449,6 +481,7 @@ async function fallbackToPlaceholder(input: {
 		reason,
 		'美术资产生成未达到验收标准，已暂落占位图。',
 	)
+	input.signal?.throwIfAborted()
 	const placeholderBytes = await generatePlaceholderWebp(
 		toPlaceholderKind(task.kind),
 	)
@@ -466,11 +499,14 @@ async function fallbackToPlaceholder(input: {
 		adopt: true,
 		depicts: task.depicts,
 		actor: 'painter',
+		signal: input.signal,
 	})
+	input.signal?.throwIfAborted()
 
 	await withAssetWriteLock(project, workId, task.assetId, () => {
 		const latest = project.store.getAsset(workId, task.assetId)
 		if (latest) {
+			input.signal?.throwIfAborted()
 			project.store.upsertAsset({
 				workId,
 				assetId: latest.assetId,
@@ -492,9 +528,10 @@ async function fallbackToPlaceholder(input: {
 			})
 		}
 	})
+	input.signal?.throwIfAborted()
 
 	const fields: UiCardField[] = [
-		{ label: '资产编号', value: sanitizeCardText(task.assetId) },
+		{ label: '资产', value: assetLabel },
 		{ label: '当前状态', value: '需要处理（占位图）' },
 		{ label: '失败原因', value: safeReason },
 		...(maxAttempts !== undefined
@@ -509,11 +546,12 @@ async function fallbackToPlaceholder(input: {
 			kind: 'asset_preview',
 			status: 'warning',
 			title: '重试已达上限，已暂落占位图（需要处理）',
-			summary: `资产「${sanitizeCardText(task.assetId)}」暂未能通过制作，已暂落占位图并标记为需要处理：${safeReason}`,
+			summary: `资产「${assetLabel}」暂未能通过制作，已暂落占位图并标记为需要处理：${safeReason}`,
 			assetIds: [task.assetId],
 			fields,
 		},
 		task.assetId,
+		assetLabel,
 	)
 
 	const producerSession = findOrCreateProducerSession(project, workId)
@@ -521,7 +559,7 @@ async function fallbackToPlaceholder(input: {
 		workId,
 		sessionId: producerSession.sessionId,
 		actor: 'painter',
-		focus: { kind: 'asset', id: task.assetId, label: task.assetId },
+		focus: { kind: 'asset', id: task.assetId, label: assetLabel },
 		summary: {
 			kind: 'asset_placeholder_fallback',
 			assetId: task.assetId,
@@ -548,19 +586,20 @@ function createContentPolicyProposal(input: {
 	project: DomainProject
 	workId: string
 	task: AssetPoolTask
+	assetLabel: string
 	reason: string
 	versionId?: string
 }): string {
-	const { project, workId, task, reason, versionId } = input
+	const { project, workId, task, assetLabel, reason, versionId } = input
 	const safeReason = sanitizeChineseFeedback(
 		reason,
 		'画面内容触发模型合规策略，需要创作者确认调整方案。',
 	)
 	const producerSession = findOrCreateProducerSession(project, workId)
 	const proposalId = randomUUID()
-	const title = `确认降敏调整「${sanitizeCardText(task.assetId)}」`
+	const title = `确认降敏调整「${assetLabel}」`
 	const fields: UiCardField[] = [
-		{ label: '目标资产', value: sanitizeCardText(task.assetId) },
+		{ label: '目标资产', value: assetLabel },
 		{ label: '触发原因', value: safeReason },
 	]
 	const card: UiCard = {
@@ -598,7 +637,7 @@ function createContentPolicyProposal(input: {
 
 	const entry = persistUiCard(project, producerSession.sessionId, card, {
 		actor: 'art_supervisor',
-		focus: { kind: 'asset', id: task.assetId, label: task.assetId },
+		focus: { kind: 'asset', id: task.assetId, label: assetLabel },
 	})
 	const existingAsset = project.store.getAsset(workId, task.assetId)
 	project.store.createProposal({
@@ -630,7 +669,7 @@ function createContentPolicyProposal(input: {
 		workId,
 		sessionId: producerSession.sessionId,
 		actor: 'art_supervisor',
-		focus: { kind: 'asset', id: task.assetId, label: task.assetId },
+		focus: { kind: 'asset', id: task.assetId, label: assetLabel },
 		summary: {
 			kind: 'art_desensitize_proposal',
 			proposalId,
@@ -681,6 +720,16 @@ export class ConcurrentAssetPool {
 		const { project, workId, signal } = options
 		const workRecord = project.store.getWork(workId)
 		const volumeId = options.volumeId ?? workRecord?.volumeId ?? 'vol-1'
+
+		const assetNames: AssetCardLabelNames = assetCardLabelNamesFromBible(
+			await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId,
+				workId,
+			}),
+		)
+		const labelAsset = (assetId: string): string =>
+			assetDisplayLabel(assetId, assetNames)
 		const executionPool =
 			options.concurrency !== undefined &&
 			options.concurrency !== this.defaultConcurrency
@@ -693,7 +742,7 @@ export class ConcurrentAssetPool {
 			PromiseWithResolvers<AssetPoolTaskResult>
 		>()
 		const taskByAssetId = new Map<string, AssetPoolTask>()
-		const sessionCache = new Map<string, AssetPoolSessions>()
+		const sessionCache = new Map<string, Promise<AssetPoolSessions>>()
 
 		for (const task of tasks) {
 			taskByAssetId.set(task.assetId, task)
@@ -705,16 +754,15 @@ export class ConcurrentAssetPool {
 			}
 		}
 
-		const getSessions = (task: AssetPoolTask): AssetPoolSessions => {
+		const getSessions = (task: AssetPoolTask): Promise<AssetPoolSessions> => {
 			const anchor = resolveAssetSessionAnchor(task, workId)
 			const key = `${anchor.anchorKind}:${anchor.anchorId}`
-			const cached = sessionCache.get(key)
-			if (cached) {
-				return cached
+			let cached = sessionCache.get(key)
+			if (!cached) {
+				cached = findOrCreateAssetSessions(project, workId, task, signal)
+				sessionCache.set(key, cached)
 			}
-			const created = findOrCreateAssetSessions(project, workId, task)
-			sessionCache.set(key, created)
-			return created
+			return cached
 		}
 
 		let inFlight = 0
@@ -723,19 +771,22 @@ export class ConcurrentAssetPool {
 		const completedOrder: string[] = []
 		const results = new Map<string, AssetPoolTaskResult>()
 
-		const runSingleTask = async (
+		const settleResult = async (
+			task: AssetPoolTask,
+			result: AssetPoolTaskResult,
+		): Promise<AssetPoolTaskResult> => {
+			results.set(task.assetId, result)
+			completedOrder.push(task.assetId)
+			deferredByAssetId.get(task.assetId)?.resolve(result)
+			await options.onTaskComplete?.(result)
+			return result
+		}
+
+		const runSingleTaskInner = async (
 			task: AssetPoolTask,
 		): Promise<AssetPoolTaskResult> => {
-			const deferred = deferredByAssetId.get(task.assetId)
-			const settle = async (
-				result: AssetPoolTaskResult,
-			): Promise<AssetPoolTaskResult> => {
-				results.set(task.assetId, result)
-				completedOrder.push(task.assetId)
-				deferred?.resolve(result)
-				await options.onTaskComplete?.(result)
-				return result
-			}
+			const assetLabel = labelAsset(task.assetId)
+			const settle = (result: AssetPoolTaskResult) => settleResult(task, result)
 
 			if (signal?.aborted) {
 				return settle({
@@ -749,15 +800,17 @@ export class ConcurrentAssetPool {
 			}
 
 			if (cyclicAssets.has(task.assetId)) {
-				const { painterSession } = getSessions(task)
+				const { painterSession } = await getSessions(task)
 				const fallbackResult = await fallbackToPlaceholder({
 					project,
 					workId,
 					volumeId,
 					task,
 					painterSession,
+					assetLabel,
 					attempts: 0,
-					reason: `资产「${sanitizeCardText(task.assetId)}」存在循环基准依赖，无法自动绘制。`,
+					signal,
+					reason: `资产「${assetLabel}」存在循环基准依赖，无法自动绘制。`,
 				})
 				return settle(fallbackResult)
 			}
@@ -784,35 +837,39 @@ export class ConcurrentAssetPool {
 							status: 'unsupported',
 							needsAttention: true,
 							attempts: 0,
-							lastFeedback: `基准资产「${sanitizeCardText(task.baseAssetId)}」不受当前模型支持，已跳过衍生资产绘制。`,
+							lastFeedback: `基准资产「${labelAsset(task.baseAssetId)}」不受当前模型支持，已跳过衍生资产绘制。`,
 							baseAssetId: task.baseAssetId,
 						})
 					}
 					if (baseResult.status !== 'approved') {
-						const { painterSession } = getSessions(task)
+						const { painterSession } = await getSessions(task)
 						const fallbackResult = await fallbackToPlaceholder({
 							project,
 							workId,
 							volumeId,
 							task,
 							painterSession,
+							assetLabel,
 							attempts: 0,
-							reason: `基准资产「${sanitizeCardText(task.baseAssetId)}」未能通过验收，衍生资产已暂落占位图。`,
+							reason: `基准资产「${labelAsset(task.baseAssetId)}」未能通过验收，衍生资产已暂落占位图。`,
+							signal,
 						})
 						return settle(fallbackResult)
 					}
 				} else {
 					const existingBase = project.store.getAsset(workId, task.baseAssetId)
 					if (existingBase?.status !== 'drawn') {
-						const { painterSession } = getSessions(task)
+						const { painterSession } = await getSessions(task)
 						const fallbackResult = await fallbackToPlaceholder({
 							project,
 							workId,
 							volumeId,
 							task,
 							painterSession,
+							assetLabel,
 							attempts: 0,
-							reason: `基准资产「${sanitizeCardText(task.baseAssetId)}」尚未完成绘制并定稿，衍生资产无法继续生成。`,
+							reason: `基准资产「${labelAsset(task.baseAssetId)}」尚未完成绘制并定稿，衍生资产无法继续生成。`,
+							signal,
 						})
 						return settle(fallbackResult)
 					}
@@ -830,7 +887,7 @@ export class ConcurrentAssetPool {
 				})
 			}
 
-			const { painterSession, supervisorSession } = getSessions(task)
+			const { painterSession, supervisorSession } = await getSessions(task)
 
 			let taskOutcome: AssetPoolTaskResult
 			try {
@@ -890,12 +947,12 @@ export class ConcurrentAssetPool {
 										title: isBaseSprite
 											? '正在绘制基准造型立绘'
 											: '正在绘制美术资产',
-										summary: `正在绘制「${sanitizeCardText(task.assetId)}」（第 ${attempt}/${maxAttempts} 次尝试）…`,
+										summary: `正在绘制「${assetLabel}」（第 ${attempt}/${maxAttempts} 次尝试）…`,
 										assetIds: [task.assetId],
 										fields: [
 											{
-												label: '资产编号',
-												value: sanitizeCardText(task.assetId),
+												label: '资产',
+												value: assetLabel,
 											},
 											{
 												label: '尝试次数',
@@ -904,6 +961,7 @@ export class ConcurrentAssetPool {
 										],
 									},
 									task.assetId,
+									assetLabel,
 								)
 
 								let paintOutcome: AssetPoolPaintOutcome
@@ -967,17 +1025,18 @@ export class ConcurrentAssetPool {
 												kind: 'asset_preview',
 												status: 'error',
 												title: '当前模型不支持该出图能力',
-												summary: `资产「${sanitizeCardText(task.assetId)}」未能绘制：${errText}`,
+												summary: `资产「${assetLabel}」未能绘制：${errText}`,
 												assetIds: [task.assetId],
 												fields: [
 													{
-														label: '资产编号',
-														value: sanitizeCardText(task.assetId),
+														label: '资产',
+														value: assetLabel,
 													},
 													{ label: '失败说明', value: errText },
 												],
 											},
 											task.assetId,
+											assetLabel,
 										)
 										return {
 											assetId: task.assetId,
@@ -997,6 +1056,7 @@ export class ConcurrentAssetPool {
 											project,
 											workId,
 											task,
+											assetLabel,
 											reason: errText,
 										})
 										await withAssetWriteLock(
@@ -1004,6 +1064,7 @@ export class ConcurrentAssetPool {
 											workId,
 											task.assetId,
 											() => {
+												signal?.throwIfAborted()
 												const existing = project.store.getAsset(
 													workId,
 													task.assetId,
@@ -1017,6 +1078,7 @@ export class ConcurrentAssetPool {
 												}
 											},
 										)
+										signal?.throwIfAborted()
 										writePainterCard(
 											project,
 											painterSession.sessionId,
@@ -1024,10 +1086,11 @@ export class ConcurrentAssetPool {
 												kind: 'asset_preview',
 												status: 'warning',
 												title: '需要降敏确认',
-												summary: `资产「${sanitizeCardText(task.assetId)}」触发内容合规拦截，已提交创作者确认提案。`,
+												summary: `资产「${assetLabel}」触发内容合规拦截，已提交创作者确认提案。`,
 												assetIds: [task.assetId],
 											},
 											task.assetId,
+											assetLabel,
 										)
 										return {
 											assetId: task.assetId,
@@ -1051,17 +1114,18 @@ export class ConcurrentAssetPool {
 											kind: 'asset_preview',
 											status: attempt < maxAttempts ? 'warning' : 'error',
 											title: '资产绘制未通过',
-											summary: `资产「${sanitizeCardText(task.assetId)}」第 ${attempt} 次绘制未通过：${errText}`,
+											summary: `资产「${assetLabel}」第 ${attempt} 次绘制未通过：${errText}`,
 											assetIds: [task.assetId],
 											fields: [
 												{
-													label: '资产编号',
-													value: sanitizeCardText(task.assetId),
+													label: '资产',
+													value: assetLabel,
 												},
 												{ label: '问题说明', value: errText },
 											],
 										},
 										task.assetId,
+										assetLabel,
 									)
 									retryFeedback = errText
 									continue
@@ -1080,20 +1144,26 @@ export class ConcurrentAssetPool {
 										kind: 'asset_preview',
 										status: 'success',
 										title: '候选图绘制完成',
-										summary: `资产「${sanitizeCardText(task.assetId)}」第 ${attempt} 次绘制完成，准备提交视觉验收。`,
+										summary: `资产「${assetLabel}」第 ${attempt} 次绘制完成，准备提交视觉验收。`,
 										assetIds: [task.assetId],
 										fields: [
 											{
-												label: '资产编号',
-												value: sanitizeCardText(task.assetId),
+												label: '资产',
+												value: assetLabel,
 											},
 											{
 												label: '候选版本',
-												value: sanitizeCardText(versionId),
+												value: assetVersionDisplayLabel(
+													project,
+													workId,
+													task.assetId,
+													versionId,
+												),
 											},
 										],
 									},
 									task.assetId,
+									assetLabel,
 								)
 
 								let approved = true
@@ -1176,6 +1246,7 @@ export class ConcurrentAssetPool {
 											workId,
 											task.assetId,
 											() => {
+												signal?.throwIfAborted()
 												const existingVersion =
 													project.store.getAssetVersion(versionId)
 												if (
@@ -1210,12 +1281,14 @@ export class ConcurrentAssetPool {
 												}
 											},
 										)
+										signal?.throwIfAborted()
 
 										if (verdict.contentPolicyRevisionRequired) {
 											const proposalId = createContentPolicyProposal({
 												project,
 												workId,
 												task,
+												assetLabel,
 												reason: safeFeedback,
 												versionId,
 											})
@@ -1223,7 +1296,7 @@ export class ConcurrentAssetPool {
 												kind: 'review',
 												status: 'rejected',
 												title: '需要降敏确认',
-												summary: `资产「${sanitizeCardText(task.assetId)}」触发内容合规审核，需创作者确认降敏调整方案：${safeFeedback}`,
+												summary: `资产「${assetLabel}」触发内容合规审核，需创作者确认降敏调整方案：${safeFeedback}`,
 												assetIds: [task.assetId],
 											}
 											writeSupervisorCard(
@@ -1231,18 +1304,21 @@ export class ConcurrentAssetPool {
 												supervisorSession.sessionId,
 												policyCard,
 												task.assetId,
+												assetLabel,
 											)
 											writePainterCard(
 												project,
 												painterSession.sessionId,
 												policyCard,
 												task.assetId,
+												assetLabel,
 											)
 											await withAssetWriteLock(
 												project,
 												workId,
 												task.assetId,
 												() => {
+													signal?.throwIfAborted()
 													const existing = project.store.getAsset(
 														workId,
 														task.assetId,
@@ -1277,16 +1353,21 @@ export class ConcurrentAssetPool {
 											kind: 'review',
 											status: 'rejected',
 											title: '美术验收驳回',
-											summary: `资产「${sanitizeCardText(task.assetId)}」第 ${attempt} 次候选图未通过验收：${safeFeedback}`,
+											summary: `资产「${assetLabel}」第 ${attempt} 次候选图未通过验收：${safeFeedback}`,
 											assetIds: [task.assetId],
 											fields: [
 												{
-													label: '资产编号',
-													value: sanitizeCardText(task.assetId),
+													label: '资产',
+													value: assetLabel,
 												},
 												{
 													label: '候选版本',
-													value: sanitizeCardText(versionId),
+													value: assetVersionDisplayLabel(
+														project,
+														workId,
+														task.assetId,
+														versionId,
+													),
 												},
 												{ label: '验收意见', value: safeFeedback },
 											],
@@ -1296,12 +1377,14 @@ export class ConcurrentAssetPool {
 											supervisorSession.sessionId,
 											rejectCard,
 											task.assetId,
+											assetLabel,
 										)
 										writePainterCard(
 											project,
 											painterSession.sessionId,
 											rejectCard,
 											task.assetId,
+											assetLabel,
 										)
 										retryFeedback = safeFeedback
 										continue
@@ -1333,9 +1416,11 @@ export class ConcurrentAssetPool {
 												(await project.exists(sourcePath))
 											) {
 												const bytes = await project.readFile(sourcePath)
-												await project.writeFile(activePath, bytes)
+												signal?.throwIfAborted()
+												await project.writeFile(activePath, bytes, signal)
 											}
 
+											signal?.throwIfAborted()
 											const existingAsset = project.store.getAsset(
 												workId,
 												task.assetId,
@@ -1420,16 +1505,21 @@ export class ConcurrentAssetPool {
 										kind: 'review',
 										status: 'approved',
 										title: '美术验收通过',
-										summary: `资产「${sanitizeCardText(task.assetId)}」已通过验收并正式采用。`,
+										summary: `资产「${assetLabel}」已通过验收并正式采用。`,
 										assetIds: [task.assetId],
 										fields: [
 											{
-												label: '资产编号',
-												value: sanitizeCardText(task.assetId),
+												label: '资产',
+												value: assetLabel,
 											},
 											{
 												label: '采用版本',
-												value: sanitizeCardText(versionId),
+												value: assetVersionDisplayLabel(
+													project,
+													workId,
+													task.assetId,
+													versionId,
+												),
 											},
 											{ label: '验收说明', value: safeInspectionSummary },
 										],
@@ -1440,6 +1530,7 @@ export class ConcurrentAssetPool {
 											supervisorSession.sessionId,
 											approvedCard,
 											task.assetId,
+											assetLabel,
 										)
 									}
 									writePainterCard(
@@ -1447,6 +1538,7 @@ export class ConcurrentAssetPool {
 										painterSession.sessionId,
 										approvedCard,
 										task.assetId,
+										assetLabel,
 									)
 
 									return {
@@ -1484,9 +1576,11 @@ export class ConcurrentAssetPool {
 								volumeId,
 								task,
 								painterSession,
+								assetLabel,
 								attempts: maxAttempts,
 								maxAttempts,
 								reason: lastFailureReason,
+								signal,
 							})
 							return {
 								...placeholderResult,
@@ -1517,11 +1611,13 @@ export class ConcurrentAssetPool {
 						volumeId,
 						task,
 						painterSession,
+						assetLabel,
 						attempts: 0,
 						reason: sanitizeChineseFeedback(
 							error instanceof Error ? error.message : String(error),
 							'任务执行异常，已暂落占位图。',
 						),
+						signal,
 					})
 					taskOutcome = {
 						...fallbackResult,
@@ -1531,6 +1627,26 @@ export class ConcurrentAssetPool {
 			}
 
 			return settle(taskOutcome)
+		}
+
+		const runSingleTask = async (
+			task: AssetPoolTask,
+		): Promise<AssetPoolTaskResult> => {
+			try {
+				return await runSingleTaskInner(task)
+			} catch (error) {
+				if (!signal?.aborted) {
+					throw error
+				}
+				return settleResult(task, {
+					assetId: task.assetId,
+					kind: task.kind,
+					status: 'aborted',
+					needsAttention: false,
+					attempts: 0,
+					baseAssetId: task.baseAssetId,
+				})
+			}
 		}
 
 		await Promise.all(tasks.map((task) => runSingleTask(task)))

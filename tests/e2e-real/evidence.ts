@@ -245,26 +245,41 @@ export class RealEvidence {
 						.toBe(role)
 				}
 				await settle()
-				const items = await sessions.evaluateAll((nodes) =>
-					nodes.map((node) => node.getAttribute('data-testid') ?? ''),
-				)
-				if (!items.length) await this.inspectDisclosures(page, deadline, false)
-				for (const item of items) {
-					await rail
-						.getByTestId(item)
-						.getByRole('button')
-						.first()
-						.click(deadline.options())
+				const visited = new Set<string>()
+				let observedSessionCount = 0
+				while (!deadline.expired) {
+					const items = await sessions.evaluateAll((nodes) =>
+						nodes.map((node) => node.getAttribute('data-testid') ?? ''),
+					)
+					observedSessionCount = Math.max(observedSessionCount, items.length)
+					if (items.length === 0) {
+						await this.inspectDisclosures(page, deadline, false)
+						break
+					}
+					const currentSession = new URLSearchParams(
+						new URL(page.url()).hash.split('?')[1],
+					).get('session')
+					const next = items.find(
+						(item) =>
+							item.length > 0 &&
+							!visited.has(item) &&
+							item.slice('crew-session-item-'.length) !== currentSession,
+					)
+					if (!next) break
+					visited.add(next)
+					const button = rail.getByTestId(next).getByRole('button').first()
+					if (!(await button.count())) continue
+					await button.click(deadline.options())
 					await expect(page).toHaveURL(
 						new RegExp(
-							`(?:\\?|&)session=${item.slice('crew-session-item-'.length)}(?:&|$)`,
+							`(?:\\?|&)session=${next.slice('crew-session-item-'.length)}(?:&|$)`,
 						),
 						deadline.options(),
 					)
 					await settle()
 					await this.inspectDisclosures(page, deadline, false)
 				}
-				this.steps.push(`泄漏扫描 · ${role} · ${items.length} 个会话。`)
+				this.steps.push(`泄漏扫描 · ${role} · ${observedSessionCount} 个会话。`)
 			}
 		} finally {
 			if (!deadline.expired) {

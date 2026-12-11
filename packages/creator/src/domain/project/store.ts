@@ -1652,6 +1652,7 @@ export class ProjectStore {
 	async undoProposal<T = void>(
 		proposalId: string,
 		options: {
+			signal?: AbortSignal
 			getCurrentRevision?: (
 				proposal: ProposalRecord,
 			) => Promise<number | undefined> | number | undefined
@@ -1694,6 +1695,7 @@ export class ProjectStore {
 					proposal.targetKind,
 					proposal.targetId,
 				)
+		options.signal?.throwIfAborted()
 		if (actualRevision === undefined) {
 			return {
 				ok: false,
@@ -1715,6 +1717,7 @@ export class ProjectStore {
 				actualRevision,
 			}
 		}
+		options.signal?.throwIfAborted()
 
 		const previousStatus = proposal.status
 		const claim = this.db
@@ -1733,6 +1736,7 @@ export class ProjectStore {
 		}
 		let result: T
 		try {
+			options.signal?.throwIfAborted()
 			result = await options.applyRollback(proposal.undoSnapshot, proposal)
 		} catch (error) {
 			this.db

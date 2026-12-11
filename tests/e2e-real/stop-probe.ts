@@ -87,6 +87,7 @@ export async function observeStop(
 				message: '资料员有正在运行的会话',
 			})
 			.toBeTruthy()
+		const sessionId = String(active.get()?.session_id ?? '')
 		const before = counts(db)
 		const sessionsBefore = archivistStatuses(db)
 		evidence.probe.push(
@@ -99,7 +100,19 @@ export async function observeStop(
 		await button.filter({ hasText: /^停止$/ }).click()
 		await expect(page.getByTestId('crew-work-progress')).toContainText('已暂停')
 		await expect(button).toHaveText('继续制作')
+		await expect(page.getByTestId('crew-timeline')).toContainText('恢复会话')
 		const acknowledged = stableState(db)
+		const interrupted = db
+			.prepare('SELECT status FROM session WHERE session_id = ?')
+			.get(sessionId)
+		if (interrupted?.status !== 'interrupted') {
+			evidence.probe.push(
+				`Stop 后资料员会话状态异常：${String(interrupted?.status ?? '不存在')}`,
+			)
+		}
+		evidence.probe.push(
+			`Stop 后资料员会话状态：${String(interrupted?.status ?? '不存在')}；时间线显示恢复入口。`,
+		)
 		const statusesAcknowledged = archivistStatuses(db)
 		const versionAcknowledged = acknowledged.version
 		evidence.probe.push(
@@ -140,6 +153,8 @@ export async function observeStop(
 			}`,
 		)
 		const settledRows = (await timelineEntries(page)).rows
+		if (interrupted?.status !== 'interrupted')
+			ackViolations.push('停止后资料员会话未标记为中断')
 		const postStopWrites: string[] = [...ackViolations]
 		const started = performance.now()
 		while (performance.now() - started < 30_000) {

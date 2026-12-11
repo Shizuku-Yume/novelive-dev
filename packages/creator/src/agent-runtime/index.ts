@@ -31,6 +31,7 @@ export {
 	presentCrewToolCall,
 	presentRuntimeErrorCard,
 	sanitizeCardText,
+	sanitizeUserFacingError,
 	toPiAgentTool,
 	type UiCard,
 	type UiCardAction,

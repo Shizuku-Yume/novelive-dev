@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import {
 	arr,
 	obj,
@@ -15,6 +16,16 @@ import {
 	type UiCard,
 	type UiCardField,
 } from '../../agent-runtime'
+import {
+	actionKindDisplayLabel,
+	assetDisplayLabel,
+	chapterDisplayLabel,
+	createDisplayTextResolver,
+	paragraphDisplayLabel,
+	proposalTargetDisplayLabel,
+	sceneDisplayLabel,
+	volumeDisplayLabel,
+} from '../../domain/assets'
 import {
 	CREW_ROLES,
 	type CrewRole,
@@ -62,6 +73,22 @@ const TARGET_KIND_LABELS: Record<
 	workflow: '工作流',
 	rule: '规则配置',
 }
+
+/** 提案目标类型 → 同步条目 focus.kind；无对应类型时以 custom 承载原始编号。 */
+const PROPOSAL_TARGET_FOCUS_KINDS: Record<
+	(typeof PROPOSAL_TARGET_KINDS)[number],
+	MessageFocusKind
+> = {
+	work: 'custom',
+	chapter: 'chapter',
+	asset: 'asset',
+	bible: 'custom',
+	workflow: 'custom',
+	rule: 'rule',
+}
+
+/** 含中日韩文字即视为已翻译的创作者可见文案（与 presentation 的错误兜底口径一致）。 */
+const CJK_TEXT_RE = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/u
 
 const FOCUS_KINDS = [
 	'chapter',
@@ -150,6 +177,34 @@ interface ProposeDownstreamDetails {
 	fields: UiCardField[]
 }
 
+/**
+ * 汇报/提案中不带类型的对象编号 → 中文展示名。章节、卷、段落、场景按编号
+ * 规则解析，其余一律按资产键处理；任何情况下都不把原始编号透出给创作者。
+ */
+function syncTargetDisplayLabel(
+	project: DomainProject,
+	workId: string,
+	targetId: string,
+): string {
+	const trimmed = targetId.trim()
+	if (/^ch\d+$/u.test(trimmed)) {
+		return chapterDisplayLabel(project, workId, trimmed)
+	}
+	if (/^(?:v\d+|vol-?\d+)$/u.test(trimmed)) {
+		return volumeDisplayLabel(trimmed)
+	}
+	if (/^p\d+$/u.test(trimmed)) {
+		return paragraphDisplayLabel(trimmed)
+	}
+	if (/^sc\d+$/u.test(trimmed)) {
+		return sceneDisplayLabel(trimmed)
+	}
+	if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(trimmed)) {
+		return '对应对象'
+	}
+	return assetDisplayLabel(trimmed)
+}
+
 function buildPendingProposalCard(
 	proposalId: string,
 	title: string,
@@ -186,6 +241,22 @@ function buildPendingProposalCard(
 }
 
 export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
+	/** 模型产出文本 → 展示文本：翻译残留的内部编号（`createDisplayTextResolver` 兜底）。 */
+	const resolveDisplayText = (text: string): string =>
+		createDisplayTextResolver(ctx.project, ctx.workId)(text)
+
+	/** 工具结果错误文案 → 卡片摘要：只透出中文，英文/内部编号一律回退兜底文案。 */
+	const errorSummary = <TDetails>(
+		result: AgentToolResult<TDetails> | undefined,
+		fallback: string,
+	): string => {
+		const text =
+			result?.content[0]?.type === 'text' ? result.content[0].text.trim() : ''
+		return sanitizeCardText(
+			CJK_TEXT_RE.test(text) ? resolveDisplayText(text) : fallback,
+		)
+	}
+
 	const crewSyncReport = defineCrewTool<
 		typeof syncReportSchema,
 		SyncReportDetails
@@ -197,8 +268,11 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 		parameters: syncReportSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: SyncReportArgs) {
-			const cleanSummary = sanitizeCardText(params.summary)
+		async execute(_toolCallId, params: SyncReportArgs, signal) {
+			const cleanSummary = resolveDisplayText(sanitizeCardText(params.summary))
+			const cleanFocusLabel = params.focusLabel
+				? resolveDisplayText(sanitizeCardText(params.focusLabel))
+				: undefined
 			const producerSession = findOrCreateProducerSession(
 				ctx.project,
 				ctx.workId,
@@ -208,7 +282,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 					? {
 							kind: params.focusKind,
 							id: params.focusId,
-							...(params.focusLabel ? { label: params.focusLabel } : {}),
+							...(cleanFocusLabel ? { label: cleanFocusLabel } : {}),
 							...(params.chapterId ? { chapterId: params.chapterId } : {}),
 							...(params.assetId ? { assetId: params.assetId } : {}),
 						}
@@ -217,29 +291,39 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 								kind: 'chapter',
 								id: params.chapterId,
 								chapterId: params.chapterId,
-								...(params.focusLabel ? { label: params.focusLabel } : {}),
+								...(cleanFocusLabel ? { label: cleanFocusLabel } : {}),
 							}
 						: params.assetId
 							? {
 									kind: 'asset',
 									id: params.assetId,
 									assetId: params.assetId,
-									...(params.focusLabel ? { label: params.focusLabel } : {}),
+									...(cleanFocusLabel ? { label: cleanFocusLabel } : {}),
 								}
 							: undefined
 
 			const changedTargets = params.changedTargets ?? []
+			const changedTargetLabels = changedTargets.map((targetId) =>
+				syncTargetDisplayLabel(ctx.project, ctx.workId, targetId),
+			)
+			signal?.throwIfAborted()
 			const entries = ctx.project.store.emitSyncEntry({
 				workId: ctx.workId,
 				sessionId: producerSession.sessionId,
 				actor: ctx.role,
-				focus,
+				focus: {
+					...(focus ?? { kind: 'custom' as const, id: ctx.sessionId }),
+					metadata: {
+						...(focus?.metadata ?? {}),
+						sourceSessionId: ctx.sessionId,
+						...(changedTargets.length > 0 ? { changedTargets } : {}),
+					},
+				},
 				summary: {
 					kind: 'crew_sync_report',
 					actorRole: ctx.role,
-					sourceSessionId: ctx.sessionId,
 					summary: cleanSummary,
-					changedTargets,
+					changedTargets: changedTargetLabels,
 				},
 			})
 
@@ -256,7 +340,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 					actorRole: ctx.role,
 					summary: cleanSummary,
 					changedTargets,
-					...(params.focusLabel ? { focusLabel: params.focusLabel } : {}),
+					...(cleanFocusLabel ? { focusLabel: cleanFocusLabel } : {}),
 				},
 			}
 		},
@@ -266,11 +350,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 					kind: 'sync_notice',
 					status: 'error',
 					title: '同步汇报失败',
-					summary: sanitizeCardText(
-						result?.content[0]?.type === 'text'
-							? result.content[0].text
-							: '向总控制片发送同步通知时发生异常。',
-					),
+					summary: errorSummary(result, '向总控制片发送同步通知时发生异常。'),
 				}
 			}
 			if (!result?.details) {
@@ -278,7 +358,9 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 					kind: 'sync_notice',
 					status: 'running',
 					title: '正在同步角色进展',
-					summary: sanitizeCardText(args.summary || '正在向总控制片汇报进展…'),
+					summary: sanitizeCardText(
+						resolveDisplayText(args.summary || '正在向总控制片汇报进展…'),
+					),
 				}
 			}
 			const { details } = result
@@ -295,7 +377,11 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 			if (details.changedTargets.length > 0) {
 				fields.push({
 					label: '涉及对象',
-					value: sanitizeCardText(details.changedTargets.join('、')),
+					value: details.changedTargets
+						.map((targetId) =>
+							syncTargetDisplayLabel(ctx.project, ctx.workId, targetId),
+						)
+						.join('、'),
 				})
 			}
 			return {
@@ -320,15 +406,21 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 		parameters: proposeDownstreamSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: ProposeDownstreamArgs) {
-			const cleanReason = sanitizeCardText(params.reason)
+		async execute(_toolCallId, params: ProposeDownstreamArgs, signal) {
+			const cleanReason = resolveDisplayText(sanitizeCardText(params.reason))
 			const actionLabel =
 				DOWNSTREAM_ACTION_LABELS[params.actionKind] ??
-				sanitizeCardText(params.actionKind)
+				actionKindDisplayLabel(params.actionKind)
 			const title = params.title
-				? sanitizeCardText(params.title)
+				? resolveDisplayText(sanitizeCardText(params.title))
 				: `提请${actionLabel}`
 			const targetKindLabel = TARGET_KIND_LABELS[params.targetKind]
+			const targetLabel = proposalTargetDisplayLabel(
+				ctx.project,
+				ctx.workId,
+				params.targetKind,
+				params.targetId,
+			)
 			const affectedTargets = params.affectedTargets ?? []
 
 			const fields: UiCardField[] = [
@@ -336,7 +428,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 				{ label: '下游动作', value: actionLabel },
 				{
 					label: '目标对象',
-					value: `${targetKindLabel}：${sanitizeCardText(params.targetId)}`,
+					value: `${targetKindLabel}：${targetLabel}`,
 				},
 				{ label: '提请原因', value: cleanReason },
 			]
@@ -349,7 +441,11 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 			if (affectedTargets.length > 0) {
 				fields.push({
 					label: '影响范围',
-					value: sanitizeCardText(affectedTargets.join('、')),
+					value: affectedTargets
+						.map((targetId) =>
+							syncTargetDisplayLabel(ctx.project, ctx.workId, targetId),
+						)
+						.join('、'),
 				})
 			}
 
@@ -371,12 +467,14 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 				cleanReason,
 				fields,
 			)
+			signal?.throwIfAborted()
 			const cardEntry = persistUiCard(
 				ctx.project,
 				producerSession.sessionId,
 				card,
 				{ actor: 'assistant' },
 			)
+			signal?.throwIfAborted()
 			const proposal = ctx.project.store.createProposal({
 				proposalId,
 				workId: ctx.workId,
@@ -401,21 +499,30 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 				},
 			})
 
+			signal?.throwIfAborted()
 			ctx.project.store.updateSessionStatus(
 				producerSession.sessionId,
 				'waiting_confirm',
 			)
+			signal?.throwIfAborted()
 			ctx.project.store.emitSyncEntry({
 				workId: ctx.workId,
 				sessionId: producerSession.sessionId,
 				actor: ctx.role,
 				summary: {
 					kind: 'downstream_proposal',
-					proposalId: proposal.proposalId,
-					actionKind: params.actionKind,
-					targetKind: params.targetKind,
-					targetId: params.targetId,
 					reason: cleanReason,
+				},
+				focus: {
+					kind: PROPOSAL_TARGET_FOCUS_KINDS[params.targetKind],
+					id: params.targetId,
+					label: targetLabel,
+					metadata: {
+						proposalId: proposal.proposalId,
+						actionKind: params.actionKind,
+						targetKind: params.targetKind,
+						...(affectedTargets.length > 0 ? { affectedTargets } : {}),
+					},
 				},
 			})
 
@@ -423,7 +530,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 				content: [
 					{
 						type: 'text',
-						text: `已向总控制片提交确认提案「${title}」（编号 ${proposal.proposalId}），等待创作者确认后调度下游。`,
+						text: `已向总控制片提交确认提案「${title}」，等待创作者确认后调度下游。`,
 					},
 				],
 				details: {
@@ -441,11 +548,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 					kind: 'proposal',
 					status: 'error',
 					title: '提请下游重跑失败',
-					summary: sanitizeCardText(
-						result?.content[0]?.type === 'text'
-							? result.content[0].text
-							: '创建下游确认提案时发生异常。',
-					),
+					summary: errorSummary(result, '创建下游确认提案时发生异常。'),
 				}
 			}
 			if (!result?.details) {

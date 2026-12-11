@@ -441,7 +441,7 @@ if (process.env.NL_REAL === '1') {
 				}
 			}
 
-			if (target >= 1)
+			if (target >= 1 && !stopProbe)
 				await stage(
 					'outline',
 					'等待资料员整理原文，打开制片发出的目录确认卡',

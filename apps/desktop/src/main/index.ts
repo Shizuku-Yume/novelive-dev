@@ -25,6 +25,7 @@ import {
 	parseCloseAction,
 	persistCloseAction,
 } from './close-action-store'
+import { type CreatorLog, createCreatorLog } from './creator-log'
 import { type CreatorWatchdog, createCreatorWatchdog } from './creator-watchdog'
 import { collectPackageOpens } from './file-association'
 import { isFsError } from './fs-error'
@@ -108,6 +109,19 @@ function logDir() {
 	return join(app.getPath('userData'), 'logs')
 }
 
+let creatorLog: CreatorLog | undefined
+/**
+ * 创作端日志文件：首次 fork 时懒建，写到 userData/logs/creator.log（轮转）。
+ * 进程退出前不主动关闭——链上剩余的异步追加写完即止。
+ */
+function creatorLogSink() {
+	if (!creatorLog)
+		creatorLog = createCreatorLog({
+			file: join(logDir(), 'creator.log'),
+		})
+	return creatorLog
+}
+
 /** Present once the first-run guide has been finished or skipped. */
 function onboardingMarker() {
 	return join(app.getPath('userData'), 'onboarding-done')
@@ -184,9 +198,24 @@ function startCreator(window: BrowserWindow) {
 				NL_E2E: !app.isPackaged && process.env.NL_E2E === '1' ? '1' : '0',
 			},
 			serviceName: 'Novelive Creator',
+			stdio: ['ignore', 'pipe', 'pipe'],
 		},
 	)
 	creator = worker
+	// 创作端自己的 stdout/stderr（含 console.* 日志）全部落进
+	// logs/creator.log，不再随主进程标准流共享出去。
+	const log = creatorLogSink()
+	log.write(`=== Novelive creator generation ${current} started ===\n`)
+	for (const stream of [worker.stdout, worker.stderr]) {
+		stream?.on('data', (chunk: Uint8Array) => log.write(chunk))
+		stream?.on('error', (error: unknown) =>
+			console.error('Novelive could not read the creator stream', error),
+		)
+	}
+	worker.once('exit', () =>
+		log.write(`=== Novelive creator generation ${current} exited ===\n`),
+	)
+
 	const { port1, port2 } = new MessageChannelMain()
 	let ready = false
 	// 看门狗：创作端就绪后每 2 秒心跳一次；持续静默意味着进程活着但

@@ -308,10 +308,16 @@ function makeToolbox(ctx: CrewToolsetContext) {
 		tool(name: string): CrewTool {
 			return requirePresent(byName.get(name), `tool ${name}`)
 		},
-		exec(name: string, callId: string, args: Record<string, unknown>) {
+		exec(
+			name: string,
+			callId: string,
+			args: Record<string, unknown>,
+			signal?: AbortSignal,
+		) {
 			return requirePresent(byName.get(name), `tool ${name}`).execute(
 				callId,
 				args,
+				signal,
 			)
 		},
 	}
@@ -812,6 +818,14 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(readDetails1.totalParagraphs).toBe(65)
 			expect(readDetails1.hasMore).toBe(true)
 			expect(readDetails1.targetLanguage).toBe('简体中文')
+			const readCard = indexedBox
+				.tool('source_read')
+				.present({ chapterId: CHAPTER_1 }, readPage1, {
+					toolName: 'source_read',
+					toolCallId: 'tc1',
+					status: 'success',
+				})
+			expect(JSON.stringify(readCard)).not.toMatch(/\bp\d{4}\b/)
 			const allReadText = readDetails1.paragraphs.map((p) => p.text).join('\n')
 			expect(allReadText).not.toContain('译注1')
 			expect(allReadText).not.toContain('切勿混入剧本正文')
@@ -836,6 +850,36 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(diskDetails2.ok).toBe(true)
 			expect(diskDetails2.returnedCount).toBe(15)
 			expect(diskDetails2.hasMore).toBe(false)
+
+			const catalog = await diskBox.exec('source_read', 'catalog', {})
+			expect(catalog.details).toMatchObject({
+				ok: true,
+				availableChapterIds: [CHAPTER_1, CHAPTER_2],
+				volumeChapterIds: [CHAPTER_1, CHAPTER_2],
+			})
+			await project.writeFile(projectFiles.chapterText(CHAPTER_2), '最后一段。')
+			const last = await diskBox.exec('source_read', 'last', {
+				chapterId: CHAPTER_2,
+			})
+			expect(last.details).toMatchObject({
+				hasMore: false,
+				isLastChapterInVolume: true,
+				isLastChapterInWork: true,
+			})
+			expect(last.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('已到末章（本卷） | 已到末章（全书）'),
+			})
+			const missing = await indexedBox.exec('source_read', 'missing', {
+				chapterId: 'ch3',
+			})
+			expect(missing.isError).toBe(true)
+			expect(missing.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining(
+					'全书现有章节：ch1、ch2。请从清单中选择章节后重试。',
+				),
+			})
 
 			const notesRes = await indexedBox.exec('source_read_notes', 'tc3', {
 				chapterId: CHAPTER_1,
@@ -961,6 +1005,57 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				role: 'archivist',
 			})
 
+			const missingLocation = await archivistBox.exec(
+				'bible_write',
+				'invalid',
+				{
+					collection: 'location',
+					entry: { id: 'dock', name: '码头' },
+				},
+			)
+			expect(missingLocation.isError).toBe(true)
+			expect(missingLocation.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('字段「描述」缺少必填字段'),
+			})
+
+			const event = {
+				id: 'departure',
+				chapterId: CHAPTER_1,
+				event: '船离开码头',
+			}
+			const first = await archivistBox.exec('bible_write', 'event-first', {
+				collection: 'timeline',
+				entry: event,
+			})
+			const revision = project.store.getWork(WORK_ID)?.revision
+			const retry = await archivistBox.exec('bible_write', 'event-retry', {
+				collection: 'timeline',
+				entry: { event: event.event, chapterId: event.chapterId, id: event.id },
+			})
+			expect(first.details).toHaveProperty('proposalId', expect.any(String))
+			expect(retry.details).toMatchObject({
+				ok: true,
+				changed: false,
+				workRevision: revision,
+			})
+			expect(retry.details).not.toHaveProperty('proposalId')
+			const timeline = projectFiles.timeline({
+				level: 'work',
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+			})
+			expect((await project.read(timeline)).entries).toEqual([
+				{ ...event, status: 'confirmed' },
+			])
+			await archivistBox.exec('bible_write', 'event-update', {
+				collection: 'timeline',
+				entry: { id: event.id, event: '船驶向潮口' },
+			})
+			expect((await project.read(timeline)).entries).toEqual([
+				{ ...event, event: '船驶向潮口', status: 'confirmed' },
+			])
+
 			await archivistBox.exec('bible_write', 'bw1', {
 				collection: 'character',
 				entry: {
@@ -1019,6 +1114,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				},
 				targetScope: 'volume',
 			})
+			const outlineRetry = await archivistBox.exec('bible_write', 'bw5-retry', {
+				collection: 'outline',
+				entry: { summary: '第一卷围绕星港启航展开。' },
+				targetScope: 'volume',
+			})
+			expect(outlineRetry.details).toMatchObject({ ok: true, changed: false })
 
 			const readCh1 = await archivistBox.exec('bible_read', 'br1', {
 				collection: 'all',
@@ -1098,6 +1199,96 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			).toBe(true)
 		})
 
+		it('stopping while bible_write reaches persistence leaves no bible or proposal rows', async () => {
+			const { project } = await makeTempProject('bible-stop')
+			const session = createRoleSession(project, 'archivist', 'bible', WORK_ID)
+			const box = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const controller = new AbortController()
+			const scope = {
+				level: 'work' as const,
+				volumeId: VOLUME_ID,
+				workId: WORK_ID,
+			}
+			const target = projectFiles.character(scope, 'late_entry')
+			const writeFile = project.writeFile.bind(project)
+			vi.spyOn(project, 'writeFile').mockImplementation(
+				async (path, value, signal) => {
+					if (path === target.path) controller.abort()
+					await writeFile(path, value, signal)
+				},
+			)
+
+			const result = await box.exec(
+				'bible_write',
+				'stop-bible',
+				{
+					collection: 'character',
+					entry: { id: 'late_entry', name: '迟到条目', identity: '测试角色' },
+				},
+				controller.signal,
+			)
+
+			expect(result.isError).toBe(true)
+			expect(await project.readOptional(target)).toBeUndefined()
+			expect(
+				project.database.prepare('SELECT COUNT(*) AS n FROM proposal').get()?.n,
+			).toBe(0)
+			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
+		})
+
+		it('discards a late image result after the painter session is stopped', async () => {
+			const { project } = await makeTempProject('late-image-stop')
+			const session = createRoleSession(project, 'painter', 'style', WORK_ID)
+			const started = Promise.withResolvers<void>()
+			const finishImage = Promise.withResolvers<Buffer>()
+			const box = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'painter',
+				imageEngine: {
+					async renderImage() {
+						started.resolve()
+						return { bytes: await finishImage.promise, mimeType: 'image/png' }
+					},
+				},
+				targetDimensions: {
+					portrait: { width: 256, height: 384 },
+					landscape: { width: 320, height: 180 },
+				},
+			})
+			const controller = new AbortController()
+			const pending = box.exec(
+				'art_paint',
+				'late-image',
+				{
+					assetId: 'cg-stop-probe',
+					kind: 'cg',
+					subject: '星港上的航船',
+					pose: '停泊在码头',
+					mood: '宁静',
+				},
+				controller.signal,
+			)
+			await started.promise
+			controller.abort()
+			finishImage.resolve(await makeOpaquePng(320, 180))
+			await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+			expect(project.store.getAsset(WORK_ID, 'cg-stop-probe')).toBeUndefined()
+			expect(
+				project.database
+					.prepare('SELECT COUNT(*) AS n FROM asset_version')
+					.get()?.n,
+			).toBe(0)
+			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
+		})
 		it('script & review tools: targeted edit preserves #xxxx IDs, rejects bad NVS cleanly, detects downstream conflict, and review never modifies .nvs or revision', async () => {
 			const { project } = await makeTempProject('script-review')
 			const writerSession = createRoleSession(

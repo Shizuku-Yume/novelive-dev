@@ -6,6 +6,7 @@ import type {
 } from '@earendil-works/pi-agent-core'
 import type { Schema, Static } from '@earendil-works/pi-schema'
 import {
+	AgentRuntimeError,
 	classifyRuntimeError,
 	type RuntimeErrorAction,
 	type StructuredRuntimeError,
@@ -113,13 +114,17 @@ export function toPiAgentTool<
 		parameters: tool.parameters,
 		executionMode: tool.executionMode,
 		replay: tool.replay,
-		execute: (toolCallId, params, signal, onUpdate) =>
-			tool.execute(
+		async execute(toolCallId, params, signal, onUpdate) {
+			signal?.throwIfAborted()
+			const result = await tool.execute(
 				toolCallId,
 				params as unknown as Static<TParameters>,
 				signal,
 				onUpdate,
-			),
+			)
+			signal?.throwIfAborted()
+			return result
+		},
 	}
 }
 
@@ -150,6 +155,8 @@ function looksLikeStackTrace(text: string): boolean {
 	return ERROR_HEADER_RE.test(firstLine) || text.includes('\n')
 }
 
+const CJK_CHAR_RE = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/u
+
 export function sanitizeCardText(text: string): string {
 	const trimmed = text.trim()
 	if (trimmed.length === 0) {
@@ -159,6 +166,39 @@ export function sanitizeCardText(text: string): string {
 		return SANITIZED_PLACEHOLDER
 	}
 	return trimmed
+}
+
+/**
+ * 错误 → 用户可见单行文案：只允许封装过的中文信息透出，
+ * 原始英文 message、错误码、堆栈、JSON 一律回退到给定的中文兜底文案。
+ */
+export function sanitizeUserFacingError(
+	error: unknown,
+	fallback: string,
+): string {
+	const message =
+		error instanceof AgentRuntimeError
+			? error.structured.message
+			: error instanceof Error
+				? error.message
+				: undefined
+	if (!message) {
+		return fallback
+	}
+	const trimmed = message.trim()
+	if (
+		trimmed.length === 0 ||
+		!CJK_CHAR_RE.test(trimmed) ||
+		/\b(?:ENOENT|EACCES|EPERM|EISDIR|EEXIST|ECONN\w+|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_\w+|E_[A-Z0-9_]+|W_[A-Z0-9_]+|SQLITE_\w+|TypeError|ReferenceError|SyntaxError|RangeError)\b/.test(
+			trimmed,
+		) ||
+		STACK_FRAME_RE.test(trimmed) ||
+		trimmed.startsWith('{') ||
+		trimmed.startsWith('[')
+	) {
+		return fallback
+	}
+	return sanitizeCardText(trimmed)
 }
 
 const ERROR_ACTION_PRESENTATION: Record<

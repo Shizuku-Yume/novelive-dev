@@ -21,10 +21,17 @@ import {
 	persistUiCard,
 	recordUndoableProposal,
 	sanitizeCardText,
+	sanitizeUserFacingError,
 	type UiCard,
 	type UiCardField,
 	undoRecordedProposal,
 } from '../../agent-runtime'
+import {
+	chapterDisplayLabel,
+	createDisplayTextResolver,
+	proposalTargetDisplayLabel,
+	volumeDisplayLabel,
+} from '../../domain/assets'
 import {
 	CREW_ROLES,
 	type CrewRole,
@@ -58,6 +65,7 @@ export interface WorkflowControlHooks {
 	onUndoProposal?: (
 		proposal: ProposalRecord,
 		snapshot: unknown,
+		signal?: AbortSignal,
 	) => Promise<string>
 }
 
@@ -282,7 +290,7 @@ function toWorkflowSteps(
 
 function stepLabel(step: WorkflowStep): string {
 	const raw = step.options?.label
-	return typeof raw === 'string' && raw.length > 0 ? raw : step.stepId
+	return typeof raw === 'string' && raw.length > 0 ? raw : '制作步骤'
 }
 
 function workflowError<T>(message: string, details: T) {
@@ -523,6 +531,13 @@ interface WorkflowDispatchDetails {
 }
 
 export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
+	const resolveDisplayText = createDisplayTextResolver(ctx.project, ctx.workId)
+	/** 回声模型侧 content 时的兜底：无中文则视为内部文案，用中文兜底替代。 */
+	const cardEcho = (text: string | undefined, fallback: string): string =>
+		text !== undefined && /[㐀-䶿一-鿿豈-﫿]/u.test(text)
+			? resolveDisplayText(sanitizeCardText(text))
+			: fallback
+
 	const producerGuard = <T>(details: T) => {
 		if (ctx.role === 'producer') {
 			return null
@@ -602,10 +617,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '读取工作流计划失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '无法读取当前工作流计划。',
+							: undefined,
+						'无法读取当前工作流计划。',
 					),
 				}
 			}
@@ -675,7 +691,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 		parameters: updatePlanSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: UpdatePlanArgs) {
+		async execute(_toolCallId, params: UpdatePlanArgs, signal) {
 			const blocked = producerGuard<UpdatePlanDetails>({
 				proposalId: '',
 				scopeLabel: '',
@@ -687,7 +703,15 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 			const scopeKind: WorkflowScopeKind = params.scopeKind ?? 'work'
 			const scopeId =
 				params.scopeId ?? (scopeKind === 'volume' ? ctx.volumeId : ctx.workId)
-			const scopeLabel = `${SCOPE_KIND_LABELS[scopeKind]}（${scopeId}）`
+			const scopeLabel =
+				scopeKind === 'volume'
+					? volumeDisplayLabel(scopeId)
+					: scopeKind === 'chapter'
+						? chapterDisplayLabel(ctx.project, ctx.workId, scopeId)
+						: (() => {
+								const work = ctx.project.store.getWork(ctx.workId)
+								return work ? `「${work.title}」` : '当前作品'
+							})()
 
 			if (!params.preset && (!params.steps || params.steps.length === 0)) {
 				return workflowError<UpdatePlanDetails>(
@@ -701,7 +725,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				: toWorkflowSteps(
 						(params.steps ?? []).map((step) => ({
 							id: step.id,
-							label: step.label ?? step.id,
+							label: step.label ?? '制作步骤',
 							role: step.role,
 							enabled: step.enabled,
 							gate: step.gate,
@@ -715,6 +739,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				scopeKind,
 				scopeId,
 			)
+			signal?.throwIfAborted()
 			const saved = ctx.project.store.upsertWorkflowPlan({
 				workId: ctx.workId,
 				scopeKind,
@@ -759,10 +784,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '更新工作流计划失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '保存工作流计划时出现异常。',
+							: undefined,
+						'保存工作流计划时出现异常。',
 					),
 				}
 			}
@@ -797,7 +823,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 						value:
 							manualSteps.length === 0
 								? '全部自动放行'
-								: manualSteps.map(stepLabel).join('、'),
+								: manualSteps
+										.map((step) =>
+											resolveDisplayText(sanitizeCardText(stepLabel(step))),
+										)
+										.join('、'),
 					},
 				],
 				actions: proposalId
@@ -826,7 +856,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 		parameters: updateWorkSettingsSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: UpdateWorkSettingsArgs) {
+		async execute(_toolCallId, params: UpdateWorkSettingsArgs, signal) {
 			const blocked = producerGuard<UpdateWorkSettingsDetails>({
 				settings: null,
 				changedFields: [],
@@ -890,8 +920,10 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				language: nextLanguage,
 				settings: nextSettings,
 			}
-			await ctx.project.write(workFile, nextDoc)
+			signal?.throwIfAborted()
+			await ctx.project.write(workFile, nextDoc, signal)
 
+			signal?.throwIfAborted()
 			const targetRevision = ctx.project.store.getWork(ctx.workId)
 				? ctx.project.store.bumpWorkRevision(ctx.workId)
 				: 1
@@ -940,10 +972,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '作品设置更新失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '写入作品配置时发生异常。',
+							: undefined,
+						'写入作品配置时发生异常。',
 					),
 				}
 			}
@@ -1005,7 +1038,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 		parameters: workflowControlSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: WorkflowControlArgs) {
+		async execute(_toolCallId, params: WorkflowControlArgs, signal) {
 			const blocked = producerGuard<WorkflowControlDetails>({
 				action: params.action,
 			})
@@ -1022,6 +1055,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 			}
 
 			if (params.action === 'pause') {
+				signal?.throwIfAborted()
 				const updated = ctx.project.store.updateWorkStatus(ctx.workId, 'paused')
 				await ctx.controlHooks?.onPause?.(ctx.workId, params.reason)
 				return {
@@ -1040,6 +1074,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 			}
 
 			if (params.action === 'resume') {
+				signal?.throwIfAborted()
 				const updated = ctx.project.store.updateWorkStatus(
 					ctx.workId,
 					'running',
@@ -1067,6 +1102,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				)
 			}
 
+			signal?.throwIfAborted()
 			const updated = ctx.project.store.upsertWork({
 				workId: existing.workId,
 				volumeId: existing.volumeId,
@@ -1106,10 +1142,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					kind: 'tool_result',
 					status: 'error',
 					title: '调度控制失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '执行制作队列控制时出现异常。',
+							: undefined,
+						'执行制作队列控制时出现异常。',
 					),
 				}
 			}
@@ -1135,7 +1172,10 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				fields.push({ label: '优先级', value: String(priority) })
 			}
 			if (reason) {
-				fields.push({ label: '说明', value: sanitizeCardText(reason) })
+				fields.push({
+					label: '说明',
+					value: resolveDisplayText(sanitizeCardText(reason)),
+				})
 			}
 			return {
 				kind: 'tool_result',
@@ -1161,7 +1201,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 		parameters: workflowDispatchSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, params: WorkflowDispatchArgs) {
+		async execute(_toolCallId, params: WorkflowDispatchArgs, signal) {
 			const blocked = producerGuard<WorkflowDispatchDetails>({
 				mode: 'executed',
 				actionKind: params.actionKind,
@@ -1195,14 +1235,23 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 						params.targetId,
 					) ?? 1
 				const title = `确认${actionLabel}`
+				const targetLabel =
+					params.scopeLabel !== undefined && params.scopeLabel.trim().length > 0
+						? resolveDisplayText(sanitizeCardText(params.scopeLabel))
+						: proposalTargetDisplayLabel(
+								ctx.project,
+								ctx.workId,
+								targetKind,
+								params.targetId,
+							)
 				const summary = params.reason
-					? sanitizeCardText(params.reason)
-					: `即将对「${params.scopeLabel ?? params.targetId}」执行${actionLabel}，可能覆盖既有产出，请创作者确认后继续。`
+					? resolveDisplayText(sanitizeCardText(params.reason))
+					: `即将对${targetLabel}执行${actionLabel}，可能覆盖既有产出，请创作者确认后继续。`
 				const fields: UiCardField[] = [
 					{ label: '调度动作', value: actionLabel },
 					{
 						label: '作用范围',
-						value: sanitizeCardText(params.scopeLabel ?? params.targetId),
+						value: sanitizeCardText(targetLabel),
 					},
 				]
 				if (params.affectedCount !== undefined) {
@@ -1240,6 +1289,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 						},
 					],
 				}
+				signal?.throwIfAborted()
 				const cardEntry = persistUiCard(ctx.project, ctx.sessionId, card, {
 					actor: 'assistant',
 				})
@@ -1294,21 +1344,34 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 			if (params.actionKind === 'finalize_canvas') {
 				const work = ctx.project.store.getWork(ctx.workId)
 				const previousStatus = work?.status ?? 'running'
+				signal?.throwIfAborted()
 				await ctx.controlHooks?.onFinalizeCanvas?.(ctx.workId, params.targetId)
+				signal?.throwIfAborted()
 				const revision = work
 					? ctx.project.store.bumpWorkRevision(ctx.workId)
 					: 1
 				if (work) {
+					signal?.throwIfAborted()
 					ctx.project.store.updateWorkStatus(ctx.workId, 'done')
 				}
 				const title = '画布封版收尾'
-				const summary = `已完成「${params.scopeLabel ?? params.targetId}」的封版收尾。`
+				const finalizeLabel =
+					params.scopeLabel !== undefined && params.scopeLabel.trim().length > 0
+						? resolveDisplayText(sanitizeCardText(params.scopeLabel))
+						: proposalTargetDisplayLabel(
+								ctx.project,
+								ctx.workId,
+								'work',
+								params.targetId,
+							)
+				const summary = `已完成${finalizeLabel}的封版收尾。`
 				const fields: UiCardField[] = [
 					{
 						label: '封版范围',
-						value: sanitizeCardText(params.scopeLabel ?? params.targetId),
+						value: sanitizeCardText(finalizeLabel),
 					},
 				]
+				signal?.throwIfAborted()
 				const { proposal } = recordUndoableProposal(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
@@ -1380,6 +1443,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					ctx.project,
 					params.targetId,
 					{
+						signal,
 						getCurrentRevision: (proposal) => {
 							if (
 								proposal.targetKind === 'workflow' ||
@@ -1401,15 +1465,16 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 							)
 						},
 						applyRollback: async (snapshot, proposal) => {
+							signal?.throwIfAborted()
 							if (
 								typeof snapshot !== 'object' ||
 								snapshot === null ||
 								Array.isArray(snapshot)
 							) {
-								throw new Error('Missing or invalid undo snapshot')
+								throw new Error('撤销快照缺失或无效，无法自动恢复。')
 							}
 							if (undoHook) {
-								return await undoHook(proposal, snapshot)
+								return await undoHook(proposal, snapshot, signal)
 							}
 							if (
 								proposal.actionKind === 'workflow.update_plan' &&
@@ -1423,6 +1488,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									previousSteps: WorkflowStep[] | null
 								}
 								if (data.previousSteps) {
+									signal?.throwIfAborted()
 									ctx.project.store.upsertWorkflowPlan({
 										workId: proposal.workId,
 										scopeKind: data.scopeKind,
@@ -1432,6 +1498,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									})
 									return '已恢复修改前的工作流计划。'
 								}
+								signal?.throwIfAborted()
 								ctx.project.store.deleteWorkflowPlan(
 									proposal.workId,
 									data.scopeKind,
@@ -1448,9 +1515,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									workId: string
 									previousDoc: Work
 								}
+								signal?.throwIfAborted()
 								await ctx.project.write(
 									projectFiles.work(data.volumeId, data.workId),
 									data.previousDoc,
+									signal,
 								)
 								ctx.project.store.bumpWorkRevision(data.workId)
 								return '已恢复修改前的作品设置。'
@@ -1460,6 +1529,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 								'previousStatus' in snapshot
 							) {
 								const data = snapshot as { previousStatus: WorkStatus }
+								signal?.throwIfAborted()
 								ctx.project.store.updateWorkStatus(
 									proposal.workId,
 									data.previousStatus,
@@ -1472,6 +1542,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									'createdRuleId' in snapshot &&
 									typeof snapshot.createdRuleId === 'string'
 								) {
+									signal?.throwIfAborted()
 									ctx.project.store.deleteRoleRule(snapshot.createdRuleId)
 									return '已删除新增的角色规则。'
 								}
@@ -1482,6 +1553,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									'previousEnabled' in snapshot &&
 									typeof snapshot.previousEnabled === 'boolean'
 								) {
+									signal?.throwIfAborted()
 									ctx.project.store.toggleRoleRule(
 										snapshot.ruleId,
 										snapshot.previousEnabled,
@@ -1494,6 +1566,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									typeof snapshot.previous === 'object' &&
 									snapshot.previous !== null
 								) {
+									signal?.throwIfAborted()
 									const prev = snapshot.previous as RoleRuleRecord
 									if (snapshot.op === 'update') {
 										ctx.project.store.deleteRoleRule(prev.ruleId)
@@ -1527,9 +1600,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 								const workDoc = await ctx.project.readOptional(
 									projectFiles.work(snapshot.volumeId, proposal.workId),
 								)
+								signal?.throwIfAborted()
 								const customMarks = workDoc?.settings.customMarks
 									? Object.keys(workDoc.settings.customMarks)
 									: undefined
+								signal?.throwIfAborted()
 								await saveSceneScript(ctx.project, {
 									ref: {
 										workId: proposal.workId,
@@ -1540,20 +1615,19 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									source: snapshot.previousSource,
 									actor: ctx.role,
 									customMarks,
+									signal,
 								})
 								return '已恢复修改前的剧本场景内容。'
 							}
-							throw new Error(
-								`Unsupported undo actionKind: ${proposal.actionKind}`,
-							)
+							throw new Error('该提案类型不支持自动撤销，请手动处理。')
 						},
 					},
 				)
 			} catch (error) {
-				const msg =
-					error instanceof Error && error.message.trim().length > 0
-						? error.message
-						: '撤销提案时发生冲突或状态已变更。'
+				signal?.throwIfAborted()
+				const msg = resolveDisplayText(
+					sanitizeUserFacingError(error, '撤销提案时发生冲突或状态已变更。'),
+				)
 				return workflowError<WorkflowDispatchDetails>(msg, {
 					mode: 'undone',
 					actionKind: 'undo_proposal',
@@ -1580,7 +1654,17 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				)
 			}
 
-			const undoneSummary = `已撤销提案「${params.targetId}」：${rollbackResult.result}`
+			const rawUndoneTitle = targetProposal.summary.title
+			const undoneTitle =
+				typeof rawUndoneTitle === 'string' && rawUndoneTitle.trim().length > 0
+					? resolveDisplayText(sanitizeCardText(rawUndoneTitle))
+					: undefined
+			const undoResultText = resolveDisplayText(
+				sanitizeCardText(rollbackResult.result),
+			)
+			const undoneSummary = undoneTitle
+				? `已撤销提案「${undoneTitle}」：${undoResultText}`
+				: `已撤销该提案：${undoResultText}`
 			return {
 				content: [{ type: 'text', text: undoneSummary }],
 				details: {
@@ -1591,10 +1675,13 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					title: '已撤销提案',
 					summary: undoneSummary,
 					fields: [
-						{ label: '提案编号', value: sanitizeCardText(params.targetId) },
+						{
+							label: '撤销对象',
+							value: sanitizeCardText(undoneTitle ?? '该提案'),
+						},
 						{
 							label: '恢复结果',
-							value: sanitizeCardText(rollbackResult.result),
+							value: undoResultText,
 						},
 					],
 				},
@@ -1606,10 +1693,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					kind: 'proposal',
 					status: 'error',
 					title: '工作流调度失败',
-					summary: sanitizeCardText(
+					summary: cardEcho(
 						result?.content[0]?.type === 'text'
 							? result.content[0].text
-							: '调度或撤销操作未能完成。',
+							: undefined,
+						'调度或撤销操作未能完成。',
 					),
 				}
 			}

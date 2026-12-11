@@ -33,6 +33,7 @@ export interface SaveAttachmentInput {
 	data: Uint8Array
 	filename?: string
 	mimeType?: string
+	signal?: AbortSignal
 }
 
 export interface SavedAttachment {
@@ -94,7 +95,7 @@ export async function saveAttachment(
 		EXT_TO_MIME[ext] ||
 		'application/octet-stream'
 
-	await project.writeFile(relativePath, input.data)
+	await project.writeFile(relativePath, input.data, input.signal)
 	return {
 		attachmentId,
 		relativePath,

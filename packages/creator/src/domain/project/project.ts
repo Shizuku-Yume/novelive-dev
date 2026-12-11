@@ -158,10 +158,52 @@ export class DomainProject {
 		}
 	}
 
-	async write<T>(file: ProjectDocument<T>, value: NoInfer<T>): Promise<void> {
+	async write<T>(
+		file: ProjectDocument<T>,
+		value: NoInfer<T>,
+		signal?: AbortSignal,
+	): Promise<void> {
 		const json = JSON.stringify(value, null, '\t')
 		validateDocument(file, JSON.parse(json))
-		await this.writeFile(file.path, `${json}\n`)
+		await this.writeFile(file.path, `${json}\n`, signal)
+	}
+
+	async withFileRollback<T>(
+		signal: AbortSignal | undefined,
+		apply: (
+			files: Pick<DomainProject, 'write' | 'writeFile' | 'removeFile'>,
+		) => Promise<T>,
+	): Promise<T> {
+		const undo: Array<{ path: string; previous?: Buffer }> = []
+		const change = async (path: string, mutate: () => Promise<void>) => {
+			let previous: Buffer | undefined
+			try {
+				previous = await this.readFile(path)
+			} catch (error) {
+				if (!isFsError(error, 'ENOENT')) throw error
+			}
+			signal?.throwIfAborted()
+			await mutate()
+			undo.push({ path, previous })
+			signal?.throwIfAborted()
+		}
+		try {
+			signal?.throwIfAborted()
+			return await apply({
+				write: (doc, value) =>
+					change(doc.path, () => this.write(doc, value, signal)),
+				writeFile: (path, value) =>
+					change(path, () => this.writeFile(path, value, signal)),
+				removeFile: (path) =>
+					change(path, () => this.removeFile(path, { signal })),
+			})
+		} catch (error) {
+			for (const { path, previous } of undo.reverse()) {
+				if (previous === undefined) await this.removeFile(path)
+				else await this.writeFile(path, previous)
+			}
+			throw error
+		}
 	}
 
 	async readFile(relative: string): Promise<Buffer> {
@@ -169,13 +211,20 @@ export class DomainProject {
 		return readFile(abs)
 	}
 
-	async writeFile(relative: string, value: string | Uint8Array): Promise<void> {
+	async writeFile(
+		relative: string,
+		value: string | Uint8Array,
+		signal?: AbortSignal,
+	): Promise<void> {
+		signal?.throwIfAborted()
 		const abs = await assertProjectPathContained(this.root, relative, 'write')
 		const parent = dirname(abs)
 		await mkdir(parent, { recursive: true })
+		signal?.throwIfAborted()
 		const temporary = join(parent, `.${randomUUID()}.tmp`)
-		await writeFile(temporary, value, { flag: 'wx' })
 		try {
+			await writeFile(temporary, value, { flag: 'wx', signal })
+			signal?.throwIfAborted()
 			await rename(temporary, abs)
 		} catch (error) {
 			await rm(temporary, { force: true })
@@ -190,9 +239,10 @@ export class DomainProject {
 
 	async removeFile(
 		relative: string,
-		options?: { recursive?: boolean },
+		options?: { recursive?: boolean; signal?: AbortSignal },
 	): Promise<void> {
 		const abs = await assertProjectPathContained(this.root, relative, 'write')
+		options?.signal?.throwIfAborted()
 		await rm(abs, {
 			force: true,
 			recursive: options?.recursive ?? false,

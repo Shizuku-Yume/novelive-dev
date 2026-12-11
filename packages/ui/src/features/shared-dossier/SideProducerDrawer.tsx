@@ -43,11 +43,15 @@ export interface SideProducerDrawerProps {
 
 interface StreamState {
 	text: string
-	thinking: string
+	thinkingDurationMs: number
 	cards: UiCardDto[]
 }
 
-const EMPTY_STREAM: StreamState = { text: '', thinking: '', cards: [] }
+const EMPTY_STREAM: StreamState = {
+	text: '',
+	thinkingDurationMs: 0,
+	cards: [],
+}
 
 function resolveFocusCategoryLabel(kind: MessageFocusKindDto): string {
 	switch (kind) {
@@ -322,13 +326,11 @@ export function SideProducerDrawer({
 			) {
 				return
 			}
-			const { textDelta, thinkingDelta, cards, status, done } = evt.payload
-			if (textDelta || thinkingDelta || (cards && cards.length > 0)) {
+			const { textDelta, thinkingDurationMs, cards, status, done } = evt.payload
+			if (textDelta || thinkingDurationMs || (cards && cards.length > 0)) {
 				setStreamState((prev) => ({
 					text: textDelta ? `${prev.text}${textDelta}` : prev.text,
-					thinking: thinkingDelta
-						? `${prev.thinking}${thinkingDelta}`
-						: prev.thinking,
+					thinkingDurationMs: thinkingDurationMs ?? prev.thinkingDurationMs,
 					cards: cards?.length ? [...prev.cards, ...cards] : prev.cards,
 				}))
 			}

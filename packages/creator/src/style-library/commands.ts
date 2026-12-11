@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Usage } from '@earendil-works/pi-ai'
+import { sanitizeCrewErrorMessage } from '../contract/errors'
 import {
 	type StyleDto,
 	styleConfirmBlockers,
@@ -336,9 +337,17 @@ export function registerStyleLibraryCommands(
 				try {
 					await deps.trashItems([directory])
 				} catch (error) {
+					// 回收站错误来自主进程（shell.trashItem），原始 message 可能是
+					// 英文——契约内错误码的 message 原样穿透到 UI，只能在这里洗。
+					const detail = sanitizeCrewErrorMessage(
+						error instanceof Error ? error.message : String(error),
+						'',
+					)
 					throw {
 						code: 'internal',
-						message: `回收站拒绝了这个画风目录：${error instanceof Error ? error.message : String(error)}`,
+						message: detail
+							? `回收站拒绝了这个画风目录：${detail}`
+							: '回收站拒绝了这个画风目录。',
 					}
 				}
 				publishChanged(input.styleId)

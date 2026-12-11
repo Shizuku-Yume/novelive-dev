@@ -1,3 +1,5 @@
+import { sanitizeUserFacingError } from '../../agent-runtime'
+
 export type ProductionSlotState =
 	| 'idle'
 	| 'running'
@@ -647,10 +649,10 @@ export class ProductionSlotQueue {
 				shouldAutoAdvance = Boolean(switchTargetId) || this.autoAdvanceOnStop
 				nextSlotState = 'stopped'
 			} else {
-				const reason =
-					result.error instanceof Error
-						? result.error.message
-						: String(result.error)
+				const reason = sanitizeUserFacingError(
+					result.error,
+					'作品制作过程中断，请查看会话详情后重试。',
+				)
 				if (entry) {
 					entry.state = 'needs_attention'
 					entry.reason = reason

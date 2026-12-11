@@ -323,6 +323,59 @@ export function sanitizeCrewErrorMessage(
 	return cleaned
 }
 
+// Node 文件系统错误（ErrnoException）的 errno → 中文病因。
+// 原始 code / syscall / 英文 message 永不进契约 DTO：详情只给中文解释和路径。
+const FS_ERRNO_REASONS_ZH: Record<string, string> = {
+	EACCES: '没有权限访问该位置',
+	EPERM: '没有权限执行该操作',
+	ENOENT: '找不到文件或目录',
+	ENOTDIR: '路径中的某一环不是文件夹',
+	EISDIR: '目标是文件夹而不是文件',
+	EEXIST: '该位置已存在同名文件或文件夹',
+	ENOSPC: '磁盘空间不足，无法写入',
+	EDQUOT: '磁盘配额已用尽',
+	EROFS: '该位置位于只读文件系统',
+	EBUSY: '文件或文件夹正被占用',
+	ELOOP: '路径中存在循环的链接',
+	ENAMETOOLONG: '路径或文件名过长',
+	EMFILE: '打开的文件数量已达上限',
+	ENFILE: '系统打开的文件数量已达上限',
+	EXDEV: '无法跨设备移动该文件',
+}
+
+function fsErrorDetail(error: unknown): string | undefined {
+	if (typeof error !== 'object' || error === null) return undefined
+	const candidate = error as { code?: unknown; path?: unknown; dest?: unknown }
+	const code = typeof candidate.code === 'string' ? candidate.code : undefined
+	const reason = code ? FS_ERRNO_REASONS_ZH[code] : undefined
+	if (!reason) return undefined
+	const target =
+		typeof candidate.path === 'string' && candidate.path !== ''
+			? candidate.path
+			: typeof candidate.dest === 'string' && candidate.dest !== ''
+				? candidate.dest
+				: undefined
+	return target ? `${reason}：${target}` : reason
+}
+
+/**
+ * 「internal」命令错误的本地化详情：fs 层抛出的 ErrnoException 给中文
+ * 病因 + 路径（ENOENT/realpath/英文 message 不外泄）；其余异常只保留
+ * 清洗后仍为中文的文案。返回 undefined 表示没有可展示的细节，
+ * 调用方退回裸的「创作端命令失败」。
+ */
+export function internalErrorDetail(error: unknown): string | undefined {
+	const fs = fsErrorDetail(error)
+	if (fs) return fs
+	const raw =
+		error instanceof Error
+			? error.message
+			: typeof error === 'string'
+				? error
+				: undefined
+	return sanitizeCrewErrorMessage(raw, '') || undefined
+}
+
 interface AgentRuntimeErrorLike {
 	name?: unknown
 	code?: unknown

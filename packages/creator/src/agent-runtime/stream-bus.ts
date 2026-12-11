@@ -32,7 +32,7 @@ export interface SessionDeltaPayload {
 	workId: string
 	role: CrewRole
 	textDelta?: string
-	thinkingDelta?: string
+	thinkingDurationMs?: number
 	cards?: UiCard[]
 	status?: SessionStatus
 	entrySeq?: number
@@ -102,10 +102,8 @@ function mergeSessionDelta(
 		workId: incoming.workId,
 		role: incoming.role,
 		textDelta: mergeTextDelta(pending.textDelta, incoming.textDelta),
-		thinkingDelta: mergeTextDelta(
-			pending.thinkingDelta,
-			incoming.thinkingDelta,
-		),
+		thinkingDurationMs:
+			incoming.thinkingDurationMs ?? pending.thinkingDurationMs,
 		cards: mergeCards(pending.cards, incoming.cards),
 		status: incoming.status ?? pending.status,
 		entrySeq: incoming.entrySeq ?? pending.entrySeq,

@@ -132,6 +132,7 @@ export async function propagateVisualStaleness(
 		volumeId?: string
 		before: VisualBibleSnapshot
 		after: VisualBibleSnapshot
+		signal?: AbortSignal
 	},
 ): Promise<string[]> {
 	const prefixes = computeStalePrefixes(input.before, input.after)
@@ -147,6 +148,7 @@ export async function propagateVisualStaleness(
 			? await loadRegistryDepictsFallback(project, input.volumeId, input.workId)
 			: undefined
 
+	input.signal?.throwIfAborted()
 	const staleAssetIds: string[] = []
 	for (const asset of assets) {
 		if (asset.status !== 'drawn') continue
@@ -162,6 +164,7 @@ export async function propagateVisualStaleness(
 			}
 		}
 		if (isStale) {
+			input.signal?.throwIfAborted()
 			project.store.updateAssetStatus(input.workId, asset.assetId, 'stale', {
 				bumpRevision: true,
 			})

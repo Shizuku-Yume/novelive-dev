@@ -1909,6 +1909,41 @@ describe('crew app runtime command routing', () => {
 		).toBe(true)
 	})
 
+	test('session.get validates tool-result entries against the output schema', async () => {
+		const opened = await call('session.open', {
+			workId: WORK_ID,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: CHAPTER_ID,
+		})
+		const project = await DomainProject.open(projectRoot)
+		try {
+			project.store.appendSessionEntry({
+				sessionId: opened.session.sessionId,
+				kind: 'message',
+				actor: 'tool',
+				content: {
+					format: 'pi-message-v1',
+					message: {
+						role: 'toolResult',
+						toolName: 'source_read',
+						toolCallId: 'call-1',
+						content: [{ type: 'text', text: '章节内容' }],
+						isError: false,
+						timestamp: Date.now(),
+					},
+				},
+			})
+		} finally {
+			project.close()
+		}
+		const detail = await call('session.get', {
+			workId: WORK_ID,
+			sessionId: opened.session.sessionId,
+		})
+		expect(compile(commands['session.get'].output).check(detail)).toBe(true)
+	})
+
 	test('multi-work scheduler isolates projects and keeps Work B functional after evicting Work A', async () => {
 		const workB = '2c5944d1-0965-4db5-bfd9-ffb3863f141b'
 		const chapterB = 'ch-b-1'

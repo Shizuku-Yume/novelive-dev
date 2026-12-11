@@ -60,7 +60,21 @@ export function assembleRoleSession(
 			'write_domain',
 			`anchor:${input.anchorKind}`,
 		)
-		error.message = `角色「${definition.title}」不支持锚点类型「${input.anchorKind}」（允许：${definition.anchors.join('、')}）`
+		const anchorLabels: Record<string, string> = {
+			work: '作品',
+			import: '导入',
+			volume: '分卷',
+			chapter: '章节',
+			style: '画风',
+			character: '角色',
+			location: '场景',
+			cg: '插画',
+		}
+		const kindLabel = anchorLabels[input.anchorKind] ?? '会话对象'
+		const allowed = definition.anchors
+			.map((kind) => anchorLabels[kind] ?? '会话对象')
+			.join('、')
+		error.message = `角色「${definition.title}」不支持锚点类型「${kindLabel}」（允许：${allowed}）`
 		throw error
 	}
 	if (input.anchorId.trim().length === 0) {

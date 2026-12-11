@@ -34,7 +34,7 @@ export function isAutomatedPipelineOrigin(origin: SessionOrigin): boolean {
 
 function buildPipelineDetail(stepLabel?: string): string {
 	const stepPart = stepLabel ? `「${stepLabel}」` : '当前步骤'
-	return `按当前工作流步骤表自动推进${stepPart}，由流程调度器自动执行，无需人工干预。`
+	return `流程调度器按步骤表推进至${stepPart}。`
 }
 
 function buildProducerDetail(stepLabel?: string): string {

@@ -46,6 +46,7 @@ import {
 	type CrewConfigLike,
 	CrewWorkflowScheduler,
 	evaluateWorkflowPlan,
+	findOrCreateAssetSessions,
 	insertPauseCheckpoint,
 	listClearedGates,
 	patchWorkflowPlanStep,
@@ -54,6 +55,7 @@ import {
 	setWorkflowBatchingMode,
 } from '../../packages/creator/src/crew'
 import {
+	assetLockKey,
 	type CrewRole,
 	DOMAIN_CORE_TABLES,
 	DomainProject,
@@ -898,9 +900,282 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(() =>
 				assertHonestProvenance(
 					'pipeline',
-					'按当前工作流步骤表自动推进「章节编写」，由流程调度器自动执行。',
+					'流程调度器按步骤表推进至「章节编写」。',
 				),
 			).not.toThrow()
+		})
+
+		it('fences abort during session creation and asset write locks: no rows, no version/status mutations, no workflow advance', async () => {
+			// (a) Abort landing mid-flight in findOrCreateAssetSessions (during the
+			// awaited display-label lookup) must not create painter/supervisor rows.
+			const sessionBoot = await bootstrapFromText('stop-session-fence', {
+				workId: 'dddddddd-4444-4444-8444-444444444444',
+				preset: 'full_auto',
+			})
+			const sessionIdsBefore = sessionBoot.project.store
+				.listSessions(sessionBoot.workId)
+				.map((s) => s.sessionId)
+
+			const sessionCtrl = new AbortController()
+			const pendingSessions = findOrCreateAssetSessions(
+				sessionBoot.project,
+				sessionBoot.workId,
+				{
+					assetId: 'alice/casual/neutral',
+					kind: 'character',
+					characterId: 'alice',
+				},
+				sessionCtrl.signal,
+			)
+			sessionCtrl.abort(new Error('创作者点击硬停止'))
+			await expect(pendingSessions).rejects.toThrow()
+			expect(
+				sessionBoot.project.store
+					.listSessions(sessionBoot.workId)
+					.map((s) => s.sessionId),
+			).toEqual(sessionIdsBefore)
+			expect(
+				sessionBoot.project.store.findSessionByAnchor(
+					sessionBoot.workId,
+					'painter',
+					'character',
+					'alice',
+				),
+			).toBeFalsy()
+
+			// An already-aborted signal writes nothing either.
+			await expect(
+				findOrCreateAssetSessions(
+					sessionBoot.project,
+					sessionBoot.workId,
+					{
+						assetId: 'bob/base/standing',
+						kind: 'character',
+						characterId: 'bob',
+					},
+					sessionCtrl.signal,
+				),
+			).rejects.toThrow()
+			expect(
+				sessionBoot.project.store
+					.listSessions(sessionBoot.workId)
+					.map((s) => s.sessionId),
+			).toEqual(sessionIdsBefore)
+
+			// (b) Direct-chat session creation honours the same fence and must not
+			// reach the model stream.
+			const chatScheduler = new CrewWorkflowScheduler({
+				project: sessionBoot.project,
+				resolveProject: (id) => {
+					if (id !== sessionBoot.workId) {
+						throw new Error(`Unknown workId: ${id}`)
+					}
+					return sessionBoot.project
+				},
+				resolveModel: () => makeModel(),
+				streamFn: () => {
+					throw new Error('stream must not start after abort')
+				},
+			})
+			await expect(
+				chatScheduler.chatWithRole({
+					workId: sessionBoot.workId,
+					role: 'writer',
+					message: '请写一段内容',
+					anchorKind: 'chapter',
+					anchorId: 'ch0001',
+					signal: sessionCtrl.signal,
+				}),
+			).rejects.toThrow()
+			expect(
+				sessionBoot.project.store.findSessionByAnchor(
+					sessionBoot.workId,
+					'writer',
+					'chapter',
+					'ch0001',
+				),
+			).toBeFalsy()
+
+			// (c) Inspection-rejection handling: abort while the asset write lock is
+			// held elsewhere leaves version/asset rows untouched (no reject, no
+			// metadata upsert, no proposal).
+			const rejectBoot = await bootstrapFromText('stop-reject-fence', {
+				workId: 'eeeeeeee-5555-4555-8555-555555555555',
+				preset: 'full_auto',
+			})
+			const rejectAssetId = 'alice/casual/neutral'
+			rejectBoot.project.store.upsertAsset({
+				workId: rejectBoot.workId,
+				assetId: rejectAssetId,
+				kind: 'character',
+				scopeLevel: 'work',
+				scopeId: rejectBoot.workId,
+				filePath: `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/${rejectAssetId}.webp`,
+				status: 'pending',
+			})
+			rejectBoot.project.store.insertAssetVersion({
+				versionId: 'ver-reject-1',
+				workId: rejectBoot.workId,
+				assetId: rejectAssetId,
+				origin: 'painter',
+				filePath: `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/candidates/reject-v1.webp`,
+				status: 'candidate',
+				promptSummary: '候选图',
+			})
+
+			const rejectPool = new ConcurrentAssetPool(1)
+			const rejectCtrl = new AbortController()
+			const rejectLockSpy = vi.spyOn(rejectBoot.project.locks, 'withLock')
+			const releaseRejectLock = Promise.withResolvers<void>()
+			const releaseInspectGate = Promise.withResolvers<void>()
+			const inspectEntered = Promise.withResolvers<void>()
+			void rejectBoot.project.locks.withLock(
+				assetLockKey(rejectBoot.workId, rejectAssetId),
+				() => releaseRejectLock.promise,
+			)
+
+			const rejectBatch = rejectPool.runBatch(
+				[
+					{
+						assetId: rejectAssetId,
+						kind: 'character',
+						chapterId: 'ch0001',
+						promptSummary: '爱丽丝常服立绘',
+					},
+				],
+				{
+					project: rejectBoot.project,
+					workId: rejectBoot.workId,
+					volumeId: rejectBoot.volumeId,
+					signal: rejectCtrl.signal,
+					paintAsset: async ({ task }) => {
+						const bytes = await getValidPortraitPng()
+						const relPath = `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/candidates/${task.assetId}-paint.png`
+						await rejectBoot.project.writeFile(relPath, bytes)
+						return {
+							ok: true,
+							versionId: 'ver-reject-1',
+							filePath: relPath,
+							promptSummary: '候选图',
+						}
+					},
+					inspectAsset: async () => {
+						inspectEntered.resolve()
+						await releaseInspectGate.promise
+						return { approved: false, feedback: '构图需要重绘' }
+					},
+				},
+			)
+
+			await inspectEntered.promise
+			releaseInspectGate.resolve()
+			// Wait for the pool to actually queue on the asset write lock (the
+			// second withLock call for this key — the first is our hold), then
+			// abort so its in-lock check fires once the lock is released.
+			await vi.waitFor(() => {
+				expect(
+					rejectLockSpy.mock.calls.filter(
+						([key]) => key === assetLockKey(rejectBoot.workId, rejectAssetId),
+					),
+				).toHaveLength(2)
+			})
+			rejectCtrl.abort(new Error('创作者点击硬停止'))
+			releaseRejectLock.resolve()
+
+			const rejectResult = await rejectBatch
+			expect(rejectResult.abortedAssetIds).toEqual([rejectAssetId])
+			expect(
+				rejectBoot.project.store.getAssetVersion('ver-reject-1')?.status,
+			).toBe('candidate')
+			const rejectAsset = rejectBoot.project.store.getAsset(
+				rejectBoot.workId,
+				rejectAssetId,
+			)
+			expect(rejectAsset?.status).toBe('pending')
+			expect(rejectAsset?.metadata?.inspectionSummary).toBeUndefined()
+			expect(rejectBoot.project.store.listProposals(rejectBoot.workId)).toEqual(
+				[],
+			)
+
+			// (d) Adopt path: abort while the adopt write lock is held elsewhere —
+			// no upsertAsset/insertAssetVersion/adoptAssetVersion and no 'drawn'.
+			const adoptBoot = await bootstrapFromText('stop-adopt-fence', {
+				workId: 'ffffffff-6666-4666-8666-666666666666',
+				preset: 'full_auto',
+			})
+			const adoptAssetId = 'alice/casual/neutral'
+			const adoptPool = new ConcurrentAssetPool(1)
+			const adoptCtrl = new AbortController()
+			const adoptLockSpy = vi.spyOn(adoptBoot.project.locks, 'withLock')
+			const releaseAdoptLock = Promise.withResolvers<void>()
+			const releasePaintGate = Promise.withResolvers<void>()
+			const paintEntered = Promise.withResolvers<void>()
+			void adoptBoot.project.locks.withLock(
+				assetLockKey(adoptBoot.workId, adoptAssetId),
+				() => releaseAdoptLock.promise,
+			)
+
+			const adoptBatch = adoptPool.runBatch(
+				[
+					{
+						assetId: adoptAssetId,
+						kind: 'character',
+						chapterId: 'ch0001',
+						promptSummary: '爱丽丝常服立绘',
+					},
+				],
+				{
+					project: adoptBoot.project,
+					workId: adoptBoot.workId,
+					volumeId: adoptBoot.volumeId,
+					signal: adoptCtrl.signal,
+					paintAsset: async ({ task }) => {
+						paintEntered.resolve()
+						await releasePaintGate.promise
+						const bytes = await getValidPortraitPng()
+						const relPath = `volumes/${adoptBoot.volumeId}/works/${adoptBoot.workId}/assets/candidates/${task.assetId}-paint.png`
+						await adoptBoot.project.writeFile(relPath, bytes)
+						return {
+							ok: true,
+							versionId: 'ver-adopt-1',
+							filePath: relPath,
+							promptSummary: '候选图',
+						}
+					},
+				},
+			)
+
+			await paintEntered.promise
+			releasePaintGate.resolve()
+			// Same deterministic wait: pool must be queued on the adopt write lock
+			// before the abort is flagged.
+			await vi.waitFor(() => {
+				expect(
+					adoptLockSpy.mock.calls.filter(
+						([key]) => key === assetLockKey(adoptBoot.workId, adoptAssetId),
+					),
+				).toHaveLength(2)
+			})
+			adoptCtrl.abort(new Error('创作者点击硬停止'))
+			releaseAdoptLock.resolve()
+
+			const adoptResult = await adoptBatch
+			expect(adoptResult.abortedAssetIds).toEqual([adoptAssetId])
+			expect(adoptResult.approvedAssetIds).toEqual([])
+			expect(
+				adoptBoot.project.store.getAsset(adoptBoot.workId, adoptAssetId)
+					?.status,
+			).not.toBe('drawn')
+			expect(
+				adoptBoot.project.store.listAssetVersions(
+					adoptBoot.workId,
+					adoptAssetId,
+				),
+			).toEqual([])
+			expect(
+				adoptBoot.project.store.getChapter(adoptBoot.workId, 'ch0001')
+					?.published,
+			).toBe(false)
 		})
 	})
 
@@ -2694,7 +2969,8 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					return (
 						card?.status === 'warning' &&
 						card.title.includes('占位图') &&
-						card.summary.includes('cg-opening')
+						card.summary.includes('资产「插画」') &&
+						!card.summary.includes('cg-opening')
 					)
 				}),
 			).toBe(true)

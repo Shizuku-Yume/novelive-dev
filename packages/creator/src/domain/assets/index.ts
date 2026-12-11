@@ -1,4 +1,24 @@
 export {
+	ASSET_VERSION_STATUS_LABELS,
+	actionKindDisplayLabel,
+	anchorDisplayLabel,
+	assetDisplayLabel,
+	assetVersionDisplayLabel,
+	chapterDisplayLabel,
+	createDisplayTextResolver,
+	paragraphDisplayLabel,
+	proposalTargetDisplayLabel,
+	sceneDisplayLabel,
+	volumeDisplayLabel,
+} from './display-names'
+export {
+	type AssetCardLabelNames,
+	assetCardLabel,
+	assetCardLabelNamesFromBible,
+	CARD_SLUG_WORD_LABELS,
+	cardSlugLabel,
+} from './labels'
+export {
 	type AssetRegistryEntry,
 	type ResolvedAssetRegistry,
 	resolveInheritedAssetRegistry,

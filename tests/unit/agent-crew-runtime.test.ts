@@ -43,6 +43,7 @@ import {
 	type UiCard,
 	undoRecordedProposal,
 } from '../../packages/creator/src/agent-runtime'
+import { createCrewAppRuntime } from '../../packages/creator/src/app'
 import {
 	type AnchorKind,
 	type CrewRole,
@@ -1263,6 +1264,18 @@ describe('agent-crew runtime layer', () => {
 			expect(project.store.getSession(abortSession.sessionId)?.status).toBe(
 				'interrupted',
 			)
+			const resumed = await runtime.runSession({
+				sessionId: abortSession.sessionId,
+				model: makeModel(),
+				systemPrompt: '你是审阅。',
+				tools: [],
+				streamFn: (model) =>
+					emitTextTurn(
+						model as Model<'openai-completions'>,
+						'恢复后继续完成。',
+					),
+			})
+			expect(resumed.session.status).toBe('done')
 
 			// 6c. abortWork(workId) isolates target work from other works
 			const otherWorkId = '3d6055e2-0a76-4ec6-90ea-00c4974f152c'
@@ -1422,9 +1435,9 @@ describe('agent-crew runtime layer', () => {
 			const origWriteFile = project.writeFile.bind(project)
 			const writeSpy = vi
 				.spyOn(project, 'writeFile')
-				.mockImplementation(async (relativePath, data) => {
+				.mockImplementation(async (relativePath, data, signal) => {
 					expect(runtime.abort(persistRaceSession.sessionId)).toBe(true)
-					return origWriteFile(relativePath, data)
+					return origWriteFile(relativePath, data, signal)
 				})
 
 			let modelCallsB = 0
@@ -1446,6 +1459,150 @@ describe('agent-crew runtime layer', () => {
 			expect(
 				project.store.getSession(persistRaceSession.sessionId)?.status,
 			).toBe('interrupted')
+		})
+
+		it.each(['session.send', 'session.retry'] as const)(
+			'crew.stop fences %s while model setup is pending',
+			async (command) => {
+				const { project, root } = await createProject('stop-pending')
+				const session = createSession(project, 'producer', {
+					status: 'interrupted',
+				})
+				const entered = Promise.withResolvers<void>()
+				const release = Promise.withResolvers<void>()
+				const app = createCrewAppRuntime({
+					cacheDir: root,
+					resolveProjectDir: async () => root,
+					resolveModel: async () => {
+						entered.resolve()
+						await release.promise
+						return { model: makeModel() }
+					},
+					streamFn: (model) =>
+						emitTextTurn(model as Model<'openai-completions'>, '不应开始'),
+					publishEvent: () => {},
+				})
+				const handlers = app.getHandlers()
+				const signal = new AbortController().signal
+				const scope = { workId: WORK_ID, sessionId: session.sessionId }
+				try {
+					const start = handlers[command](
+						{ ...scope, text: '不应写入' },
+						signal,
+					)
+					const outcome = expect(start).rejects.toMatchObject({
+						code: 'cancelled',
+					})
+					await entered.promise
+					const stop = handlers['crew.stop']({ workId: WORK_ID }, signal)
+					release.resolve()
+					await outcome
+					await expect(stop).resolves.toMatchObject({
+						stopped: true,
+						workStatus: 'paused',
+					})
+					expect(project.store.getSession(session.sessionId)?.status).toBe(
+						'interrupted',
+					)
+					expect(project.store.listSessionEntries(session.sessionId)).toEqual(
+						[],
+					)
+				} finally {
+					release.resolve()
+					await app.shutdown()
+				}
+			},
+		)
+
+		it('crew.stop awaits an executing undo tool and discards its late result', async () => {
+			const { project, root } = await createProject('stop-undo')
+			const session = createSession(project, 'producer')
+			const { proposal } = recordUndoableProposal(project, {
+				workId: WORK_ID,
+				sessionId: session.sessionId,
+				actionKind: 'workflow.finalize_canvas',
+				targetKind: 'workflow',
+				targetId: WORK_ID,
+				targetRevision: 1,
+				title: '封版确认',
+				summary: '已封版',
+				undoSnapshot: { previousStatus: 'idle' },
+			})
+			const entered = Promise.withResolvers<void>()
+			const aborted = Promise.withResolvers<void>()
+			const release = Promise.withResolvers<void>()
+			const app = createCrewAppRuntime({
+				cacheDir: root,
+				resolveProjectDir: async () => root,
+				resolveModel: async () => ({ model: makeModel() }),
+				streamFn: (model) =>
+					emitToolCallTurn(model as Model<'openai-completions'>, [
+						{
+							id: 'undo-call',
+							name: 'workflow_dispatch',
+							arguments: {
+								actionKind: 'undo_proposal',
+								targetId: proposal.proposalId,
+							},
+						},
+					]),
+				toolContextFactory: (context) => ({
+					...context,
+					controlHooks: {
+						async onUndoProposal(_proposal, _snapshot, signal) {
+							signal?.addEventListener('abort', () => aborted.resolve(), {
+								once: true,
+							})
+							entered.resolve()
+							await release.promise
+							signal?.throwIfAborted()
+							await project.writeFile('late-undo.txt', '不应写入')
+							return '已撤销'
+						},
+					},
+				}),
+				publishEvent: () => {},
+			})
+			const handlers = app.getHandlers()
+			const signal = new AbortController().signal
+			try {
+				await handlers['session.send'](
+					{ workId: WORK_ID, sessionId: session.sessionId, text: '撤销封版' },
+					signal,
+				)
+				await entered.promise
+				let stopped = false
+				const stop = handlers['crew.stop']({ workId: WORK_ID }, signal).then(
+					(result) => {
+						stopped = true
+						return result
+					},
+				)
+				await aborted.promise
+				await new Promise<void>((resolve) => setImmediate(resolve))
+				expect(stopped).toBe(false)
+				const entriesBeforeRelease = project.store.listSessionEntries(
+					session.sessionId,
+				)
+				release.resolve()
+				await expect(stop).resolves.toMatchObject({
+					stopped: true,
+					workStatus: 'paused',
+				})
+				expect(project.store.getSession(session.sessionId)?.status).toBe(
+					'interrupted',
+				)
+				expect(project.store.getProposal(proposal.proposalId)?.status).toBe(
+					'executed',
+				)
+				expect(project.store.listSessionEntries(session.sessionId)).toEqual(
+					entriesBeforeRelease,
+				)
+				await expect(project.exists('late-undo.txt')).resolves.toBe(false)
+			} finally {
+				release.resolve()
+				await app.shutdown()
+			}
 		})
 	})
 
@@ -2226,6 +2383,72 @@ describe('agent-crew runtime layer', () => {
 			expect(serializedTail).toContain('FINAL_KEPT_ASSISTANT_MSG')
 		})
 
+		it('compaction digest carries Chinese tool labels, never raw tool names', async () => {
+			const { project } = await createProject('digest-tool-labels')
+			const session = createSession(project, 'writer')
+			const runtime = new RoleSessionRuntime({ project })
+
+			const readTool = defineCrewTool({
+				name: 'read_scene',
+				label: '读取场景',
+				description: '读取场景内容',
+				parameters: obj({ scene: str() }),
+				execute: async (_id, params: { scene: string }) => ({
+					content: [
+						{
+							type: 'text',
+							text: `场景${params.scene}${'填充'.repeat(80)}`,
+						},
+					],
+					details: {},
+				}),
+				present: () => ({
+					kind: 'tool_result',
+					status: 'success',
+					title: '读取场景',
+					summary: '已完成',
+				}),
+			})
+
+			let turn = 0
+			const streamFn: StreamFn = (m) => {
+				turn += 1
+				if (turn <= 4) {
+					return emitToolCallTurn(m as Model<'openai-completions'>, [
+						{
+							id: `call_dl_${turn}`,
+							name: 'read_scene',
+							arguments: { scene: `S${turn}` },
+						},
+					])
+				}
+				return emitTextTurn(m as Model<'openai-completions'>, '收工。')
+			}
+
+			const result = await runtime.runSession({
+				sessionId: session.sessionId,
+				model: makeModel(),
+				systemPrompt: '你是编剧。',
+				tools: [readTool],
+				prompt: `开场${'背景铺垫'.repeat(80)}`,
+				contextWindowTokens: 400,
+				streamFn,
+			})
+			expect(result.session.status).toBe('done')
+
+			const compactionEntries = loadSessionTimeline(
+				project,
+				session.sessionId,
+			).filter((e) => e.kind === 'compaction')
+			expect(compactionEntries.length).toBeGreaterThanOrEqual(1)
+			const summaries = compactionEntries.map((e) => e.content.summary)
+			for (const summary of summaries) {
+				expect(typeof summary).toBe('string')
+				expect(String(summary)).not.toContain('read_scene')
+			}
+			expect(summaries.join('\n')).toContain('读取场景')
+		})
+
 		it('createWriterScriptFinishTurnHook steers on invalid NVS and saves+ends on valid NVS', async () => {
 			const steeredPrompts: string[] = []
 			const savedScripts: string[] = []
@@ -2709,7 +2932,7 @@ describe('agent-crew runtime layer', () => {
 			expect(lateBg).toHaveLength(0)
 			unsubBg()
 
-			// Subscribed session coalesces textDelta, thinkingDelta, and cards within 50ms
+			// Subscribed session coalesces textDelta, thinkingDurationMs, and cards within 50ms
 			const liveDeltas: SessionDeltaPayload[] = []
 			const unsubLive = bus.subscribeSession('live-session', (d) =>
 				liveDeltas.push(d),
@@ -2732,7 +2955,7 @@ describe('agent-crew runtime layer', () => {
 				workId: WORK_ID,
 				role: 'writer',
 				textDelta: '你',
-				thinkingDelta: '思',
+				thinkingDurationMs: 20,
 				cards: [cardA],
 				updatedAt: 10,
 			})
@@ -2742,7 +2965,7 @@ describe('agent-crew runtime layer', () => {
 				workId: WORK_ID,
 				role: 'writer',
 				textDelta: '好！',
-				thinkingDelta: '考',
+				thinkingDurationMs: 30,
 				cards: [cardB],
 				updatedAt: 30,
 			})
@@ -2753,7 +2976,7 @@ describe('agent-crew runtime layer', () => {
 			vi.advanceTimersByTime(1)
 			expect(liveDeltas).toHaveLength(1)
 			expect(liveDeltas[0].textDelta).toBe('你好！')
-			expect(liveDeltas[0].thinkingDelta).toBe('思考')
+			expect(liveDeltas[0].thinkingDurationMs).toBe(30)
 			expect(liveDeltas[0].cards).toEqual([cardA, cardB])
 
 			// Unsubscribe cancels pending timer immediately
