@@ -241,6 +241,7 @@ export class DomainProject {
 		relative: string,
 		options?: { recursive?: boolean; signal?: AbortSignal },
 	): Promise<void> {
+		options?.signal?.throwIfAborted()
 		const abs = await assertProjectPathContained(this.root, relative, 'write')
 		options?.signal?.throwIfAborted()
 		await rm(abs, {

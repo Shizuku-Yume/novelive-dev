@@ -23,6 +23,7 @@ export {
 	type ResolvedAssetRegistry,
 	resolveInheritedAssetRegistry,
 	upsertWorkAssetRegistryEntry,
+	withWorkAssetRegistryLock,
 } from './registry'
 export {
 	isBaseCostumeSprite,

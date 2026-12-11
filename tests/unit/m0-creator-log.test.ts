@@ -1,8 +1,13 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createCreatorLog } from '../../apps/desktop/src/main/creator-log'
+import {
+	createCreatorLog,
+	drainCreatorStreams,
+} from '../../apps/desktop/src/main/creator-log'
 
 let dir: string
 
@@ -75,5 +80,41 @@ describe('createCreatorLog', () => {
 		await log.flush()
 		expect(await readFile(file, 'utf8')).toBe('next\n')
 		expect(await readFile(`${file}.1`, 'utf8')).toBe('previous\n')
+	})
+})
+
+describe('drainCreatorStreams', () => {
+	it('waits for the stream tail and queued writes before resolving', async () => {
+		const file = join(dir, 'creator.log')
+		const log = createCreatorLog({ file })
+		const stream = new PassThrough()
+		stream.on('data', (chunk: Uint8Array) => log.write(chunk))
+		stream.write('first\n')
+		let resolved = false
+		const drained = drainCreatorStreams([stream, null], log).then(() => {
+			resolved = true
+		})
+		// 流还没 push(null)：就算让事件循环跑完一整轮，drain 也不能提前完成。
+		await nextTurn()
+		expect(resolved).toBe(false)
+		stream.end('last\n')
+		await drained
+		expect(resolved).toBe(true)
+		expect(await readFile(file, 'utf8')).toBe('first\nlast\n')
+	})
+
+	it('resolves for already-ended and errored streams without hanging', async () => {
+		const file = join(dir, 'creator.log')
+		const log = createCreatorLog({ file })
+		const ended = new PassThrough()
+		ended.on('data', (chunk: Uint8Array) => log.write(chunk))
+		ended.end('done\n')
+		const failed = new PassThrough()
+		failed.on('error', () => {})
+		failed.destroy(new Error('boom'))
+		// 两条流都已终结：'end'/'error' 已发出，drain 必须照常返回而不是等死。
+		await nextTurn()
+		await drainCreatorStreams([ended, failed], log)
+		expect(await readFile(file, 'utf8')).toBe('done\n')
 	})
 })

@@ -54,7 +54,12 @@ export interface WriterConfigSnapshot {
 export interface WriterConfigStore {
 	read(): Promise<WriterConfigSnapshot> | WriterConfigSnapshot
 	update(
-		patch: Partial<WriterConfigSnapshot>,
+		change: (before: WriterConfigSnapshot) => WriterConfigSnapshot,
+		options?: {
+			signal?: AbortSignal
+			/** Runs synchronously when the new config is published. */
+			onCommit?: (before: WriterConfigSnapshot) => void
+		},
 	): Promise<WriterConfigSnapshot> | WriterConfigSnapshot
 }
 
@@ -854,7 +859,6 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				}
 			}
 
-			const before = await ctx.writerConfigStore.read()
 			const patch: Partial<WriterConfigSnapshot> = {}
 			const changedFields: string[] = []
 			if (params.style !== undefined) {
@@ -866,10 +870,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				changedFields.push('约束说明')
 			}
 			if (params.sampling !== undefined) {
-				patch.sampling = {
-					...before.sampling,
-					...params.sampling,
-				}
+				patch.sampling = params.sampling
 				changedFields.push('采样参数')
 			}
 			if (params.replacements !== undefined) {
@@ -878,22 +879,39 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 			}
 
 			signal?.throwIfAborted()
-			const updated = await ctx.writerConfigStore.update(patch)
-			signal?.throwIfAborted()
-			const { proposal } = recordUndoableProposal(ctx.project, {
-				workId: ctx.workId,
-				sessionId: ctx.sessionId,
-				actionKind: 'writer.config.write',
-				targetKind: 'rule',
-				targetId: 'writer_config',
-				targetRevision: 1,
-				title: '更新编剧配置',
-				summary:
-					changedFields.length > 0
-						? `已更新编剧配置：${changedFields.join('、')}。`
-						: '已保存编剧配置。',
-				undoSnapshot: before,
-			})
+			let proposalId: string | undefined
+			const updated = await ctx.writerConfigStore.update(
+				(before) => ({
+					...before,
+					...patch,
+					...(patch.sampling && {
+						sampling: { ...before.sampling, ...patch.sampling },
+					}),
+				}),
+				{
+					signal,
+					onCommit(before) {
+						proposalId = ctx.project.store.runInTransaction(
+							() =>
+								recordUndoableProposal(ctx.project, {
+									workId: ctx.workId,
+									sessionId: ctx.sessionId,
+									actionKind: 'writer.config.write',
+									targetKind: 'rule',
+									targetId: 'writer_config',
+									targetRevision: 1,
+									title: '更新编剧配置',
+									summary:
+										changedFields.length > 0
+											? `已更新编剧配置：${changedFields.join('、')}。`
+											: '已保存编剧配置。',
+									undoSnapshot: before,
+								}).proposal.proposalId,
+						)
+					},
+				},
+			)
+			if (!proposalId) throw new Error('编剧配置未记录撤销提案。')
 
 			return {
 				content: [
@@ -907,7 +925,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 				],
 				details: {
 					config: updated,
-					proposalId: proposal.proposalId,
+					proposalId,
 					changedFields,
 				},
 			}

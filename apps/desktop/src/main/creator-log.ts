@@ -1,5 +1,6 @@
 import { appendFile, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { finished } from 'node:stream/promises'
 import { isFsError } from './fs-error'
 
 export type CreatorLog = {
@@ -74,4 +75,23 @@ export function createCreatorLog(options: {
 			await chain
 		},
 	}
+}
+
+/**
+ * 退出前排干创作端的输出管道：等每条流把已缓冲的数据全部交付（已结束
+ * 的流立即返回），再 flush 日志写入队列，保证进程退出前 creator.log
+ * 尾部不被截断。流上的错误在这里吞掉——index.ts 注册的 'error'
+ * 监听器已经负责上报，退出路径绝不能因一条坏掉的日志流而挂住或抛错。
+ */
+export async function drainCreatorStreams(
+	streams: readonly (NodeJS.ReadableStream | null | undefined)[],
+	log: CreatorLog,
+): Promise<void> {
+	await Promise.all(
+		streams.map(async (stream) => {
+			if (!stream) return
+			await finished(stream).catch(() => {})
+		}),
+	)
+	await log.flush()
 }

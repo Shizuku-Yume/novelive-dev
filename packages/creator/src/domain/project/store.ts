@@ -593,8 +593,8 @@ export class ProjectStore {
 
 	private transaction<T>(fn: () => T): T {
 		if (this.inTx) return fn()
-		this.inTx = true
 		this.db.exec('BEGIN IMMEDIATE')
+		this.inTx = true
 		try {
 			const result = fn()
 			this.db.exec('COMMIT')
@@ -609,6 +609,11 @@ export class ProjectStore {
 		} finally {
 			this.inTx = false
 		}
+	}
+
+	/** Run synchronous state changes under one SQLite transaction. */
+	runInTransaction<T>(fn: () => T): T {
+		return this.transaction(fn)
 	}
 
 	// --- Work ---

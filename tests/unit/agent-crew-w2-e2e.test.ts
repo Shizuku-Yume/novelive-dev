@@ -81,6 +81,7 @@ import {
 	visionFor,
 } from '../fixtures/cassettes/style-library/provider'
 import { kernelSse, kernelSseTurn, textSse } from '../fixtures/kernel-sse'
+import { collectDtoStrings, type Jsonish, scanDtoForLeaks } from './leak-scan'
 
 // Deterministic 4-byte sceneId generator ONLY when enabled for W2(1) record+strict replay.
 let deterministicSceneBytesEnabled = false
@@ -1836,6 +1837,61 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			).toString('utf8')
 			expect(firstSceneText).toContain('@bg')
 			expect(firstSceneText).toContain('@show')
+
+			// Phase C: 严格回放落库后，经由会话 DTO 与事件通道读取全部会话，
+			// 用与 agent-crew-no-leak.test.ts 相同的全量扫描校验零外泄
+			// （工具名、chNNNN、UUID、资产键仅限机器句柄字段）。
+			const dtoEvents: EventEnvelope[] = []
+			const dtoRuntime = createCrewAppRuntime({
+				cacheDir: join(strictBoot.projectRoot, '.dto-scan-cache'),
+				resolveProjectDir: async (id) =>
+					id === strictBoot.workId ? strictBoot.projectRoot : null,
+				publishEvent: (envelope) => dtoEvents.push(envelope),
+			})
+			const dtoHandlers: CrewCommandHandlers = dtoRuntime.getHandlers()
+			const dtoCall = async <K extends keyof CrewCommandHandlers>(
+				name: K,
+				input: Parameters<CrewCommandHandlers[K]>[0],
+			): Promise<Awaited<ReturnType<CrewCommandHandlers[K]>>> =>
+				(await dtoHandlers[name](
+					input as never,
+					new AbortController().signal,
+				)) as never
+
+			const sessionList = await dtoCall('session.list', {
+				workId: strictBoot.workId,
+			})
+			const sessionGets = []
+			for (const summary of sessionList.sessions) {
+				await dtoCall('session.subscribe', {
+					workId: strictBoot.workId,
+					sessionId: summary.sessionId,
+				})
+				sessionGets.push(
+					await dtoCall('session.get', {
+						workId: strictBoot.workId,
+						sessionId: summary.sessionId,
+					}),
+				)
+			}
+			const overview = await dtoCall('crew.overview', {
+				workId: strictBoot.workId,
+			})
+
+			const scanned = [
+				overview,
+				sessionList,
+				...sessionGets,
+				...dtoEvents,
+			].flatMap((dto) => collectDtoStrings(dto as unknown as Jsonish))
+			expect(scanned.length).toBeGreaterThan(0)
+			const leaks = [
+				overview,
+				sessionList,
+				...sessionGets,
+				...dtoEvents,
+			].flatMap((dto) => scanDtoForLeaks(dto as unknown as Jsonish))
+			expect(leaks).toEqual([])
 		})
 
 		it('creates a pending workflow.gate_approve proposal on ch1_playtest pause and resumes production via session.proposal.resolve', async () => {
@@ -1843,6 +1899,17 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: FIXED_WORK_ID,
 				title: '测试门禁提案放行',
 				preset: 'default',
+			})
+			// 目录确认卡开卡前调度器会核对大纲骨架是否落盘：本用例聚焦门禁
+			// 提案放行，预置已交付的分卷大纲。
+			await boot.project.write(projectFiles.skeleton(boot.volumeId), {
+				formatVersion,
+				volumeId: boot.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
 			})
 			const projectDir = boot.project.root
 			boot.project.close()
@@ -2434,6 +2501,17 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: '44444444-1111-4111-8111-111111111111',
 				preset: 'default',
 			})
+			// 目录确认卡开卡前调度器会核对大纲骨架是否落盘：本用例聚焦步骤表
+			// 调度顺序，预置已交付的分卷大纲。
+			await bootA.project.write(projectFiles.skeleton(bootA.volumeId), {
+				formatVersion,
+				volumeId: bootA.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
 			const eventsA: SchedulerEvent[] = []
 			const stepLogA: string[] = []
 
@@ -2593,6 +2671,17 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: '44444444-2222-4222-8222-222222222222',
 				preset: 'full_auto',
 			})
+			// 目录步骤同样要求大纲骨架落盘：本用例聚焦批量调度顺序，预置已
+			// 交付的分卷大纲。
+			await bootBatch.project.write(projectFiles.skeleton(bootBatch.volumeId), {
+				formatVersion,
+				volumeId: bootBatch.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
 			setWorkflowBatchingMode(bootBatch.project, {
 				workId: bootBatch.workId,
 				batchingMode: 'write_volume_then_paint',
@@ -2646,6 +2735,16 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				workId: '44444444-3333-4333-8333-333333333333',
 				preset: 'full_auto',
 			})
+			// 同上：预置已交付的分卷大纲，专注全自动门禁行为。
+			await bootAuto.project.write(projectFiles.skeleton(bootAuto.volumeId), {
+				formatVersion,
+				volumeId: bootAuto.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
+			})
 			const autoEvents: SchedulerEvent[] = []
 			const schedulerAuto = new CrewWorkflowScheduler({
 				project: bootAuto.project,
@@ -2680,6 +2779,54 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(
 				bootAuto.project.store.getChapter(bootAuto.workId, 'ch0002')?.published,
 			).toBe(true)
+		})
+
+		it('re-dispatches the archivist once when the outline skeleton never lands, then reports needs_attention instead of opening the gate', async () => {
+			const boot = await bootstrapFromText('w2-outline-missing', {
+				workId: '44444444-4444-4444-8444-444444444444',
+			})
+			const events: SchedulerEvent[] = []
+			let modelCalls = 0
+			const scheduler = new CrewWorkflowScheduler({
+				project: boot.project,
+				resolveModel: () => makeModel(),
+				// 只回文本、从不写大纲的资料员：目录确认卡绝不顶替交付物出现。
+				streamFn: (model) => {
+					modelCalls += 1
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						'大纲整理完成。',
+					)
+				},
+				onEvent: (event) => events.push(event),
+			})
+
+			scheduler.enqueueWork(boot.workId, { title: boot.title })
+			await scheduler.waitForIdle(boot.workId)
+
+			// 首轮结束骨架未落盘 → 同会话补派一次（第二次模型调用）→ 仍缺 →
+			// needs_attention，目录确认卡不出现。
+			expect(modelCalls).toBe(2)
+			expect(boot.project.store.getWork(boot.workId)?.status).toBe(
+				'needs_attention',
+			)
+			expect(
+				events.filter(
+					(e) => e.type === 'step_started' && e.stepId === 'outline',
+				),
+			).toHaveLength(2)
+			expect(
+				events.some((e) => e.type === 'gate_paused' && e.gateKey === 'outline'),
+			).toBe(false)
+			expect(events.some((e) => e.type === 'work_needs_attention')).toBe(true)
+
+			// 恢复制作会重新校验并再补派一次，不设补派次数上限。
+			await scheduler.resumeWork(boot.workId)
+			await scheduler.waitForIdle(boot.workId)
+			expect(modelCalls).toBe(3)
+			expect(boot.project.store.getWork(boot.workId)?.status).toBe(
+				'needs_attention',
+			)
 		})
 	})
 
@@ -3168,6 +3315,17 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			const reuseBoot = await bootstrapFromText('w2-step-reuse', {
 				workId: '66666666-2222-4222-8222-222222222222',
 				preset: 'default',
+			})
+			// 目录确认卡开卡前调度器会核对大纲骨架是否落盘：本用例聚焦
+			// input_hash 复用边界，预置已交付的分卷大纲。
+			await reuseBoot.project.write(projectFiles.skeleton(reuseBoot.volumeId), {
+				formatVersion,
+				volumeId: reuseBoot.volumeId,
+				overview: '雨夜初遇后，提灯少女与同伴启程。',
+				chapters: [
+					{ chapterId: 'ch0001', progress: '雨夜走廊初遇' },
+					{ chapterId: 'ch0002', progress: '晨光庭院启程' },
+				],
 			})
 			const reuseScheduler = new CrewWorkflowScheduler({
 				project: reuseBoot.project,

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
@@ -11,12 +11,38 @@ import {
 	type Work,
 } from '@novelive/format/model'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createAllCrewTools } from '../../packages/creator/src/crew'
+import {
+	createAesGcmCipher,
+	createConfigStore,
+} from '../../packages/creator/src/config'
+import {
+	createAllCrewTools,
+	type WriterConfigStore,
+} from '../../packages/creator/src/crew'
 import {
 	type AnchorKind,
 	type CrewRole,
 	DomainProject,
 } from '../../packages/creator/src/domain'
+import { registerPainterCandidate } from '../../packages/creator/src/domain/assets'
+import { assertProjectPathContained } from '../../packages/creator/src/domain/project/containment'
+import { SourceIndex } from '../../packages/creator/src/source-index'
+
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+	const actual = await importOriginal()
+	return { ...actual, writeFile: vi.fn(actual.writeFile) }
+})
+
+vi.mock(
+	import('../../packages/creator/src/domain/project/containment'),
+	async (importOriginal) => {
+		const actual = await importOriginal()
+		return {
+			...actual,
+			assertProjectPathContained: vi.fn(actual.assertProjectPathContained),
+		}
+	},
+)
 
 const VOLUME_ID = 'v1'
 const WORK_ID = '2c5944d1-f965-4db5-bfd9-ffb3863f041b'
@@ -143,6 +169,8 @@ function makeToolbox(
 	project: DomainProject,
 	sessionId: string,
 	role: CrewRole,
+	writerConfigStore?: WriterConfigStore,
+	sourceIndex?: SourceIndex,
 ) {
 	const tools = createAllCrewTools({
 		project,
@@ -150,6 +178,8 @@ function makeToolbox(
 		volumeId: VOLUME_ID,
 		sessionId,
 		role,
+		writerConfigStore,
+		sourceIndex,
 	})
 	const byName = new Map(tools.map((tool) => [tool.name, tool]))
 	return {
@@ -181,6 +211,324 @@ function expectCancelledResult(result: AgentToolResult<unknown>) {
 const screeningFilePath = `volumes/${VOLUME_ID}/works/${WORK_ID}/illustrations-screening.json`
 
 describe('crew.stop 工具写入栅栏', () => {
+	it('merge_chapters：删除路径检查后停止时还原正文与章节记录', async () => {
+		const { project } = await makeTempProject('stop-merge-remove')
+		const session = createRoleSession(project, 'archivist', 'work', WORK_ID)
+		const box = makeToolbox(project, session.sessionId, 'archivist')
+		const primaryBody = projectFiles.chapterText(CHAPTER_1)
+		const secondaryBody = projectFiles.chapterText(CHAPTER_2)
+		await project.writeFile(primaryBody, '主章节正文。\n')
+		await project.writeFile(secondaryBody, '待合并正文。\n')
+		const controller = new AbortController()
+		const checkPath = vi.mocked(assertProjectPathContained)
+		const originalCheck = checkPath.getMockImplementation()!
+		const removeFile = vi.spyOn(project, 'removeFile')
+		checkPath.mockImplementation(async (root, relative, mode) => {
+			const path = await originalCheck(root, relative, mode)
+			if (mode === 'write' && relative === secondaryBody) controller.abort()
+			return path
+		})
+
+		const result = await box
+			.exec(
+				'source_edit_volumes',
+				'tc-merge-remove-stop',
+				{
+					action: 'merge_chapters',
+					primaryChapterId: CHAPTER_1,
+					secondaryChapterId: CHAPTER_2,
+				},
+				controller.signal,
+			)
+			.finally(() => checkPath.mockImplementation(originalCheck))
+
+		expectCancelledResult(result)
+		expect(
+			project.store.listChapters(WORK_ID).map((chapter) => chapter.chapterId),
+		).toEqual([CHAPTER_1, CHAPTER_2])
+		expect(removeFile).toHaveBeenCalledWith(secondaryBody, {
+			signal: controller.signal,
+		})
+		expect((await project.readFile(primaryBody)).toString('utf8')).toBe(
+			'主章节正文。\n',
+		)
+		expect((await project.readFile(secondaryBody)).toString('utf8')).toBe(
+			'待合并正文。\n',
+		)
+		expect(project.store.listProposals(WORK_ID)).toHaveLength(0)
+	})
+
+	it('split_chapter：工作文档写完时停止，不留下新章节或索引', async () => {
+		const { project } = await makeTempProject('stop-split-work')
+		const session = createRoleSession(project, 'archivist', 'work', WORK_ID)
+		const index = new SourceIndex(project.database)
+		const box = makeToolbox(
+			project,
+			session.sessionId,
+			'archivist',
+			undefined,
+			index,
+		)
+		const sourcePath = projectFiles.chapterText(CHAPTER_1)
+		const newId = 'ch1_split'
+		const workDoc = projectFiles.work(VOLUME_ID, WORK_ID)
+		const body = '开头。\n\n下半章。\n'
+		await project.writeFile(sourcePath, body)
+		index.updateChapter(WORK_ID, CHAPTER_1, [
+			{ id: 'p0001', text: '开头。' },
+			{ id: 'p0002', text: '下半章。' },
+		])
+		const controller = new AbortController()
+		const originalWrite = project.writeFile.bind(project)
+		vi.spyOn(project, 'writeFile').mockImplementation(
+			async (path, bytes, signal) => {
+				await originalWrite(path, bytes, signal)
+				if (path === workDoc.path && signal === controller.signal)
+					controller.abort()
+			},
+		)
+		const result = await box.exec(
+			'source_edit_volumes',
+			'tc-split-stop',
+			{
+				action: 'split_chapter',
+				chapterId: CHAPTER_1,
+				splitBeforeParagraphId: 'p0002',
+				newChapterId: newId,
+				newChapterTitle: '下半章',
+			},
+			controller.signal,
+		)
+		expectCancelledResult(result)
+		expect((await project.readFile(sourcePath)).toString('utf8')).toBe(body)
+		expect(await project.exists(projectFiles.chapterText(newId))).toBe(false)
+		expect((await project.read(workDoc)).chapterIds).toEqual([
+			CHAPTER_1,
+			CHAPTER_2,
+		])
+		expect(index.chapterParagraphIds(WORK_ID, CHAPTER_1)).toEqual([
+			'p0001',
+			'p0002',
+		])
+		expect(index.hasChapter(WORK_ID, newId)).toBe(false)
+		expect(project.store.getChapter(WORK_ID, newId)).toBeUndefined()
+		expect(project.store.listProposals(WORK_ID)).toHaveLength(0)
+	})
+
+	it('move_chapter：源卷文档写完时停止，还原源卷并移除目标副本', async () => {
+		const { project } = await makeTempProject('stop-move-work')
+		const session = createRoleSession(project, 'archivist', 'work', WORK_ID)
+		const box = makeToolbox(project, session.sessionId, 'archivist')
+		const workDoc = projectFiles.work(VOLUME_ID, WORK_ID)
+		const chapterRef = {
+			volumeId: VOLUME_ID,
+			workId: WORK_ID,
+			chapterId: CHAPTER_1,
+		}
+		const originalDoc = await project.read(projectFiles.chapter(chapterRef))
+		const controller = new AbortController()
+		const originalWrite = project.writeFile.bind(project)
+		vi.spyOn(project, 'writeFile').mockImplementation(
+			async (path, bytes, signal) => {
+				await originalWrite(path, bytes, signal)
+				if (path === workDoc.path && signal === controller.signal)
+					controller.abort()
+			},
+		)
+		const result = await box.exec(
+			'source_edit_volumes',
+			'tc-move-stop',
+			{
+				action: 'move_chapter',
+				chapterId: CHAPTER_1,
+				targetVolumeId: 'v2',
+			},
+			controller.signal,
+		)
+		expectCancelledResult(result)
+		expect(await project.read(projectFiles.chapter(chapterRef))).toEqual(
+			originalDoc,
+		)
+		expect(
+			await project.readOptional(
+				projectFiles.chapter({ ...chapterRef, volumeId: 'v2' }),
+			),
+		).toBeUndefined()
+		expect((await project.read(workDoc)).chapterIds).toEqual([
+			CHAPTER_1,
+			CHAPTER_2,
+		])
+		expect(project.store.getChapter(WORK_ID, CHAPTER_1)?.volumeId).toBe(
+			VOLUME_ID,
+		)
+		expect(project.store.listProposals(WORK_ID)).toHaveLength(0)
+	})
+
+	it('art_inspect：登记表落盘期间停止会还原当前图、登记表和版本', async () => {
+		const { project } = await makeTempProject('stop-inspect-registry')
+		const assetId = 'lin/default/neutral'
+		const asset = {
+			workId: WORK_ID,
+			volumeId: VOLUME_ID,
+			assetId,
+			kind: 'character',
+		} as const
+		const oldFile = 'assets/old.webp'
+		const newFile = 'assets/new.webp'
+		await project.writeFile(oldFile, '上一版图像')
+		await project.writeFile(newFile, '新版图像')
+		const old = await registerPainterCandidate(project, {
+			...asset,
+			filePath: oldFile,
+			adopt: true,
+		})
+		const candidate = await registerPainterCandidate(project, {
+			...asset,
+			filePath: newFile,
+		})
+		const registry = projectFiles.assetRegistry({
+			level: 'work',
+			volumeId: VOLUME_ID,
+			workId: WORK_ID,
+		})
+		const oldRegistry = await project.readFile(registry.path)
+		const session = createRoleSession(
+			project,
+			'art_supervisor',
+			'character',
+			'lin',
+		)
+		const box = makeToolbox(project, session.sessionId, 'art_supervisor')
+		const controller = new AbortController()
+		const originalWrite = project.writeFile.bind(project)
+		vi.spyOn(project, 'writeFile').mockImplementation(
+			async (path, bytes, signal) => {
+				await originalWrite(path, bytes, signal)
+				if (path === registry.path && !controller.signal.aborted)
+					controller.abort()
+			},
+		)
+		const check = { pass: true, reason: '符合要求' }
+		await expect(
+			box.exec(
+				'art_inspect',
+				'tc-inspect-stop',
+				{
+					assetId,
+					versionId: candidate.version.versionId,
+					verdict: 'pass',
+					scores: {
+						identity: 1,
+						anchors: 1,
+						description: 1,
+						style: 1,
+						artifacts: 1,
+					},
+					styleItems: {
+						lineWeight: check,
+						skin: check,
+						shadowDepth: check,
+						fragmentTexture: check,
+					},
+					failedChecks: [],
+					feedback: '符合设定。',
+				},
+				controller.signal,
+			),
+		).rejects.toMatchObject({ name: 'AbortError' })
+		expect(await project.readFile(registry.path)).toEqual(oldRegistry)
+		expect((await project.readFile(old.asset.filePath)).toString('utf8')).toBe(
+			'上一版图像',
+		)
+		expect(project.store.getAsset(WORK_ID, assetId)).toEqual(old.asset)
+		expect(
+			project.store.getAssetVersion(candidate.version.versionId)?.status,
+		).toBe('candidate')
+	})
+
+	it('registerPainterCandidate：当前图落盘期间停止会还原图像且不采用新版', async () => {
+		const { project } = await makeTempProject('stop-candidate-current')
+		const assetId = 'lin/default/neutral'
+		const asset = {
+			workId: WORK_ID,
+			volumeId: VOLUME_ID,
+			assetId,
+			kind: 'character',
+			adopt: true,
+		} as const
+		await project.writeFile('assets/old.webp', '上一版图像')
+		await project.writeFile('assets/new.webp', '新版图像')
+		const old = await registerPainterCandidate(project, {
+			...asset,
+			filePath: 'assets/old.webp',
+		})
+		const controller = new AbortController()
+		const originalWrite = project.writeFile.bind(project)
+		vi.spyOn(project, 'writeFile').mockImplementation(
+			async (path, bytes, signal) => {
+				await originalWrite(path, bytes, signal)
+				if (path === old.asset.filePath && !controller.signal.aborted)
+					controller.abort()
+			},
+		)
+		await expect(
+			registerPainterCandidate(project, {
+				...asset,
+				filePath: 'assets/new.webp',
+				signal: controller.signal,
+			}),
+		).rejects.toMatchObject({ name: 'AbortError' })
+		expect((await project.readFile(old.asset.filePath)).toString('utf8')).toBe(
+			'上一版图像',
+		)
+		expect(project.store.getAsset(WORK_ID, assetId)).toEqual(old.asset)
+		expect(project.store.listAssetVersions(WORK_ID, assetId)).toEqual([
+			old.version,
+		])
+	})
+
+	it('writer_config_write：暂存配置期间停止不会覆盖配置或生成撤销提案', async () => {
+		const { root, project } = await makeTempProject('stop-writer-config')
+		const config = createConfigStore(
+			root,
+			createAesGcmCipher(Buffer.alloc(32, 7)),
+			true,
+		)
+		await config.update({
+			production: {
+				writer: { style: '此前文风', constraints: '', replacements: [] },
+			},
+		})
+		const saved = await readFile(join(root, 'config.json'))
+		const session = createRoleSession(project, 'writer', 'chapter', CHAPTER_1)
+		const box = makeToolbox(project, session.sessionId, 'writer', {
+			read: config.resolveWriterDefaults,
+			update: config.updateWriter,
+		})
+		const controller = new AbortController()
+		const writes = vi.mocked(writeFile)
+		const originalWrite = writes.getMockImplementation()!
+		writes.mockImplementation(async (path, data, options) => {
+			await originalWrite(path, data, options)
+			if (String(path).startsWith(join(root, 'config.json.tmp-')))
+				controller.abort()
+		})
+		try {
+			await expect(
+				box.exec(
+					'writer_config_write',
+					'tc-writer-stop',
+					{ style: '新文风' },
+					controller.signal,
+				),
+			).rejects.toMatchObject({ name: 'AbortError' })
+		} finally {
+			writes.mockImplementation(originalWrite)
+		}
+		expect(await readFile(join(root, 'config.json'))).toEqual(saved)
+		expect(project.store.listProposals(WORK_ID)).toHaveLength(0)
+	})
+
 	it('rename_chapter：已中止的 signal 不写库也不改文件', async () => {
 		const { project } = await makeTempProject('stop-rename-pre')
 		const session = createRoleSession(project, 'archivist', 'work', WORK_ID)

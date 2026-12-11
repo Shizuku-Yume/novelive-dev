@@ -1,16 +1,36 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { StreamFn } from '@earendil-works/pi-agent-core'
+import {
+	type AssistantMessage,
+	createAssistantMessageEventStream,
+	type Model,
+	type ToolCall,
+	type Usage,
+} from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+	AgentRuntimeError,
+	crewToolDisplayLabel,
+	RoleSessionRuntime,
+} from '../../packages/creator/src/agent-runtime'
 import {
 	type CrewCommandHandlers,
 	createCrewAppRuntime,
 } from '../../packages/creator/src/app'
 import type { EventEnvelope } from '../../packages/creator/src/contract'
-import type { CrewConfigLike } from '../../packages/creator/src/crew'
-import { ALL_CREW_TOOL_NAMES } from '../../packages/creator/src/crew/tools'
-import type { DomainProject } from '../../packages/creator/src/domain'
+import {
+	ALL_CREW_TOOL_NAMES,
+	assembleRoleTools,
+	type CrewConfigLike,
+} from '../../packages/creator/src/crew'
+import {
+	createDisplayTextResolver,
+	type DomainProject,
+} from '../../packages/creator/src/domain'
 import { bootstrapCrewProject } from '../../packages/creator/src/import/bootstrap'
+import { collectDtoStrings, type Jsonish, scanDtoForLeaks } from './leak-scan'
 
 const SAMPLE_TXT = `第一章 雨夜初遇
 
@@ -48,137 +68,6 @@ function makeReadyCrewConfig(): CrewConfigLike {
 }
 
 const FIXED_WORK_ID = '11111111-2222-4333-8444-555555555555'
-
-/**
- * 界面可见文案里绝对不允许出现的内容：工具名、内部编号、UUID、
- * 资产键、英文参数名与成句英文。
- */
-const FORBIDDEN_RES: ReadonlyArray<{ label: string; re: RegExp }> = [
-	{ label: '章节编号', re: /\bch\d{3,}\b/u },
-	{ label: '段落编号', re: /\bp\d{3,}\b/u },
-	{ label: '场景编号', re: /\bsc\d{3,}\b/u },
-	{ label: '卷编号', re: /\bvol-?\d+\b/u },
-	{
-		label: 'UUID',
-		re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/iu,
-	},
-	{
-		label: '内部字段名',
-		re: /\b(?:chapterId|assetId|versionId|workId|sessionId|entryId|proposalId|stepId|targetId|actionKind|scopeId|sceneId|lineId|paragraphId|illustrationId|entry\.id)\b/u,
-	},
-	{
-		label: '英文成句',
-		re: /\b[A-Za-z]{3,}(?:\s+[A-Za-z']{2,}){3,}\b/u,
-	},
-	{ label: '错误码', re: /\b(?:ENOENT|EACCES|EPERM|SQLITE_\w+|TypeError)\b/u },
-	{ label: '资产键', re: /\b[a-z][a-z0-9_-]*(?:\/[a-z0-9_-]+)+\b/u },
-]
-
-const TOOL_NAME_RES = ALL_CREW_TOOL_NAMES.map((name) => ({
-	label: `工具名 ${name}`,
-	re: new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'u'),
-}))
-
-type Jsonish =
-	| string
-	| number
-	| boolean
-	| null
-	| undefined
-	| Jsonish[]
-	| { [key: string]: Jsonish }
-
-/**
- * 机器句柄白名单：这些字段的值是前端做导航定位与动作回传的不透明标识
- * （锚点/焦点 id、提案与条目 id、画布项句柄、卡片动作 payload、工具调用
- * 句柄、文件与传输地址、枚举类机器词），不参与渲染。白名单以外的所有
- * 字符串都按创作者可见文案扫描。
- */
-const MACHINE_HANDLE_KEYS: Record<string, true> = {
-	// 导航/定位句柄：id 类字段
-	entryId: true,
-	sessionId: true,
-	linkedSessionId: true,
-	activeSessionId: true,
-	sourceSessionId: true,
-	proposalId: true,
-	workId: true,
-	activeWorkId: true,
-	volumeId: true,
-	anchorId: true,
-	chapterId: true,
-	scopeChapterId: true,
-	targetId: true,
-	itemId: true,
-	assetId: true,
-	cardId: true,
-	versionId: true,
-	sceneId: true,
-	sentenceId: true,
-	ruleId: true,
-	stepId: true,
-	id: true,
-	field: true,
-	// 动作回传与工具调用句柄
-	actionKind: true,
-	actionType: true,
-	payload: true,
-	assetIds: true,
-	toolName: true,
-	toolCallId: true,
-	// 文件与传输地址
-	relativePath: true,
-	url: true,
-	attachmentUrl: true,
-	cachePath: true,
-	mimeType: true,
-	// 枚举/机器词（单 token，界面另行映射为中文）
-	kind: true,
-	status: true,
-	state: true,
-	slotState: true,
-	role: true,
-	actor: true,
-	origin: true,
-	tier: true,
-	anchorKind: true,
-	targetKind: true,
-	messageRole: true,
-	syncKind: true,
-	gate: true,
-	preset: true,
-	batchingMode: true,
-	sourceScope: true,
-	format: true,
-	type: true,
-}
-
-interface ScannedString {
-	key: string
-	value: string
-}
-
-/** 递归收集 DTO 里所有字符串值及其所在字段名（数组元素取父字段名）。 */
-function collectStrings(
-	node: Jsonish,
-	key = '',
-	out: ScannedString[] = [],
-): ScannedString[] {
-	if (typeof node === 'string') {
-		out.push({ key, value: node })
-		return out
-	}
-	if (Array.isArray(node)) {
-		for (const item of node) collectStrings(item, key, out)
-		return out
-	}
-	if (node !== null && typeof node === 'object') {
-		for (const [k, v] of Object.entries(node)) {
-			collectStrings(v, k, out)
-		}
-	}
-	return out
-}
 
 describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者可读中文', () => {
 	let scratchDir = ''
@@ -488,7 +377,7 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 		expect(sessionGet.proposals[0]?.summary).toContain(`第 ${chapter.seq} 章`)
 
 		// 全量 DTO 扫描：除机器句柄白名单字段外，所有字符串零泄漏
-		const allStrings = [
+		const scanned = [
 			overview,
 			sessionList,
 			sessionGet,
@@ -496,17 +385,379 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 			canvasIllustrations,
 			canvasBible,
 			canvasVisualFinalize,
-		].flatMap((dto) => collectStrings(dto as unknown as Jsonish))
-		const scanned = allStrings.filter(({ key }) => !MACHINE_HANDLE_KEYS[key])
+		].flatMap((dto) => collectDtoStrings(dto as unknown as Jsonish))
 		expect(scanned.length).toBeGreaterThan(0)
-		const leaks: string[] = []
-		for (const { key, value } of scanned) {
-			for (const { label, re } of [...FORBIDDEN_RES, ...TOOL_NAME_RES]) {
-				if (re.test(value)) {
-					leaks.push(`${label} @${key} -> ${JSON.stringify(value)}`)
-				}
-			}
-		}
+		const leaks = [
+			overview,
+			sessionList,
+			sessionGet,
+			canvasOutline,
+			canvasIllustrations,
+			canvasBible,
+			canvasVisualFinalize,
+		].flatMap((dto) => scanDtoForLeaks(dto as unknown as Jsonish))
 		expect(leaks).toEqual([])
+	})
+
+	function makeModel(
+		id = 'test-model',
+		provider = 'custom',
+	): Model<'openai-completions'> {
+		return {
+			id,
+			name: id,
+			api: 'openai-completions',
+			provider,
+			baseUrl: 'https://relay.invalid/v1',
+			input: ['text', 'image'],
+			cost: { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 0.2 },
+			reasoning: false,
+			contextWindow: 100_000,
+			maxTokens: 4096,
+		}
+	}
+
+	function makeUsage(input = 20, output = 10): Usage {
+		return {
+			input,
+			output,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: input + output,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		}
+	}
+
+	function makePendingMessage(
+		model: Model<'openai-completions'>,
+		content: AssistantMessage['content'] = [],
+	): AssistantMessage {
+		return {
+			role: 'assistant',
+			content,
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			usage: makeUsage(0, 0),
+			stopReason: 'pending',
+			timestamp: Date.now(),
+		}
+	}
+
+	function emitToolCallTurn(
+		model: Model<'openai-completions'>,
+		calls: Array<{
+			id: string
+			name: string
+			arguments: Record<string, unknown>
+		}>,
+	) {
+		const stream = createAssistantMessageEventStream()
+		const blocks: ToolCall[] = calls.map((call) => ({
+			type: 'toolCall',
+			id: call.id,
+			name: call.name,
+			arguments: call.arguments as ToolCall['arguments'],
+		}))
+		const finalMessage: AssistantMessage = {
+			role: 'assistant',
+			content: blocks,
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			usage: makeUsage(30, 15),
+			stopReason: 'toolUse',
+			timestamp: Date.now(),
+		}
+		queueMicrotask(() => {
+			stream.push({ type: 'start', partial: makePendingMessage(model) })
+			for (let i = 0; i < blocks.length; i += 1) {
+				stream.push({
+					type: 'toolcall_start',
+					contentIndex: i,
+					partial: makePendingMessage(model, blocks.slice(0, i + 1)),
+				})
+				stream.push({
+					type: 'toolcall_end',
+					contentIndex: i,
+					toolCall: blocks[i],
+					partial: makePendingMessage(model, blocks.slice(0, i + 1)),
+				})
+			}
+			stream.push({ type: 'done', reason: 'toolUse', message: finalMessage })
+		})
+		return stream
+	}
+
+	function emitDeltaTurn(
+		model: Model<'openai-completions'>,
+		deltas: readonly string[],
+	) {
+		const stream = createAssistantMessageEventStream()
+		const full = deltas.join('')
+		const finalMessage: AssistantMessage = {
+			role: 'assistant',
+			content: [{ type: 'text', text: full }],
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			usage: makeUsage(25, 12),
+			stopReason: 'stop',
+			timestamp: Date.now(),
+		}
+		queueMicrotask(() => {
+			stream.push({ type: 'start', partial: makePendingMessage(model) })
+			stream.push({
+				type: 'text_start',
+				contentIndex: 0,
+				partial: makePendingMessage(model, [{ type: 'text', text: '' }]),
+			})
+			let acc = ''
+			for (const delta of deltas) {
+				acc += delta
+				stream.push({
+					type: 'text_delta',
+					contentIndex: 0,
+					delta,
+					partial: makePendingMessage(model, [{ type: 'text', text: acc }]),
+				})
+			}
+			stream.push({
+				type: 'text_end',
+				contentIndex: 0,
+				content: full,
+				partial: makePendingMessage(model, [{ type: 'text', text: full }]),
+			})
+			stream.push({ type: 'done', reason: 'stop', message: finalMessage })
+		})
+		return stream
+	}
+
+	it('真实工具循环卡死：中止错误与持久化错误卡只含中文展示名', async () => {
+		const sourcePath = join(scratchDir, 'story.txt')
+		await writeFile(sourcePath, SAMPLE_TXT, 'utf8')
+		const res = await bootstrapCrewProject({
+			sourcePath,
+			folder: join(scratchDir, 'projects'),
+			projectDirName: 'story-stall',
+			title: '测试作品',
+			workId: FIXED_WORK_ID,
+			preset: 'default',
+			config: makeReadyCrewConfig(),
+		})
+		if (!res.ok) throw new Error(res.userMessage)
+		project = res.project
+		const chapter = project.store.listChapters(FIXED_WORK_ID)[0]
+		expect(chapter).toBeTruthy()
+
+		const session = project.store.createSession({
+			workId: FIXED_WORK_ID,
+			role: 'archivist',
+			anchorKind: 'work',
+			anchorId: FIXED_WORK_ID,
+			title: '资料员 · 循环卡死复现',
+			origin: 'user',
+		})
+
+		const tools = assembleRoleTools('archivist', {
+			project,
+			workId: FIXED_WORK_ID,
+			volumeId: res.volumeId,
+			sessionId: session.sessionId,
+		})
+
+		const runtime = new RoleSessionRuntime({ project })
+		let turn = 0
+		const streamFn: StreamFn = (m) => {
+			turn += 1
+			return emitToolCallTurn(m as Model<'openai-completions'>, [
+				{
+					id: `call_dup_${turn}`,
+					name: 'source_read',
+					arguments: { chapterId: chapter.chapterId },
+				},
+			])
+		}
+
+		let caught: unknown
+		try {
+			await runtime.runSession({
+				sessionId: session.sessionId,
+				model: makeModel(),
+				systemPrompt: '测试循环卡死。',
+				prompt: '请读取原文。',
+				tools,
+				streamFn,
+			})
+		} catch (err) {
+			caught = err
+		}
+
+		expect(caught).toBeInstanceOf(AgentRuntimeError)
+		const err = caught as AgentRuntimeError
+		expect(err.code).toBe('tool_loop_stall')
+		// 已注册 crew 工具 → 错误卡透出中文展示名，不透出原始工具名
+		expect(err.message).toContain('读取章节原文或章节清单')
+		expect(err.message).not.toContain('source_read')
+		expect(err.structured.details?.toolName).toBe('source_read')
+
+		// 持久化的错误卡经 session.get 投影后同样零工具名
+		const app = createCrewAppRuntime({
+			cacheDir: join(scratchDir, 'cache'),
+			resolveProjectDir: async (id) =>
+				id === FIXED_WORK_ID ? res.projectRoot : null,
+			publishEvent: (_envelope: EventEnvelope) => {},
+		})
+		const handlers: CrewCommandHandlers = app.getHandlers()
+		const sessionGet = await handlers['session.get'](
+			{ workId: FIXED_WORK_ID, sessionId: session.sessionId },
+			new AbortController().signal,
+		)
+
+		const errorCard = sessionGet.entries.find(
+			(entry) => entry.card?.kind === 'error',
+		)
+		expect(errorCard).toBeTruthy()
+		expect(JSON.stringify(errorCard?.card)).not.toContain('source_read')
+		expect(JSON.stringify(errorCard?.card)).toContain('读取章节原文或章节清单')
+		expect(scanDtoForLeaks(sessionGet as unknown as Jsonish)).toEqual([])
+	})
+
+	it('文本增量跨片工具名：实时 delta 与持久化正文共用展示边界，创作正文不动', async () => {
+		const sourcePath = join(scratchDir, 'story.txt')
+		await writeFile(sourcePath, SAMPLE_TXT, 'utf8')
+		const res = await bootstrapCrewProject({
+			sourcePath,
+			folder: join(scratchDir, 'projects'),
+			projectDirName: 'story-delta',
+			title: '测试作品',
+			workId: FIXED_WORK_ID,
+			preset: 'default',
+			config: makeReadyCrewConfig(),
+		})
+		if (!res.ok) throw new Error(res.userMessage)
+		project = res.project
+		const chapter = project.store.listChapters(FIXED_WORK_ID)[0]
+		expect(chapter).toBeTruthy()
+
+		// 「sour」与「ce_read」分处两个 delta，跨片也要替换为展示名
+		const deltas = [
+			'调用 sour',
+			'ce_read 读取原文后，用 bible_write 落设定；',
+			'其余按既定节奏推进。',
+		]
+		const events: EventEnvelope[] = []
+		// session.send 立即返回；回合完成由 done 增量事件驱动，不轮询
+		const { promise: turnDone, resolve: markDone } =
+			Promise.withResolvers<void>()
+		const app = createCrewAppRuntime({
+			cacheDir: join(scratchDir, 'cache'),
+			resolveProjectDir: async (id) =>
+				id === FIXED_WORK_ID ? res.projectRoot : null,
+			publishEvent: (envelope) => {
+				events.push(envelope)
+				if (
+					envelope.event.type === 'session.delta' &&
+					envelope.event.payload.done === true
+				) {
+					markDone()
+				}
+			},
+			resolveModel: async () => ({ model: makeModel() }),
+			streamFn: (m) => emitDeltaTurn(m as Model<'openai-completions'>, deltas),
+		})
+		const handlers: CrewCommandHandlers = app.getHandlers()
+		const call = async <K extends keyof CrewCommandHandlers>(
+			name: K,
+			input: Parameters<CrewCommandHandlers[K]>[0],
+		): Promise<Awaited<ReturnType<CrewCommandHandlers[K]>>> =>
+			(await handlers[name](
+				input as never,
+				new AbortController().signal,
+			)) as never
+
+		const opened = await call('session.open', {
+			workId: FIXED_WORK_ID,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: chapter.chapterId,
+		})
+		const sessionId = opened.session.sessionId
+		await call('session.subscribe', { workId: FIXED_WORK_ID, sessionId })
+		const sent = await call('session.send', {
+			workId: FIXED_WORK_ID,
+			sessionId,
+			text: '请读取原文后继续。',
+		})
+		expect(sent.mode).toBe('started')
+		await turnDone
+		const sessionGet = await call('session.get', {
+			workId: FIXED_WORK_ID,
+			sessionId,
+		})
+
+		// 实时 delta：工具名跨片也替换为中文展示名；普通路径文本不动
+		const liveText = events
+			.filter(
+				(envelope) =>
+					envelope.event.type === 'session.delta' &&
+					envelope.event.payload.sessionId === sessionId &&
+					typeof envelope.event.payload.textDelta === 'string',
+			)
+			.map((envelope) =>
+				envelope.event.type === 'session.delta'
+					? (envelope.event.payload.textDelta ?? '')
+					: '',
+			)
+			.join('')
+		expect(liveText).toContain('读取章节原文或章节清单')
+		expect(liveText).toContain('写入或更新设定集')
+		expect(liveText).not.toContain('source_read')
+		expect(liveText).not.toContain('bible_write')
+		expect(liveText).toContain('其余按既定节奏推进')
+
+		// 持久化助手正文：与实时输出同一边界投影
+		const assistantEntry = sessionGet.entries.find(
+			(entry) => entry.kind === 'message' && entry.actor === 'assistant',
+		)
+		expect(assistantEntry?.text).toContain('读取章节原文或章节清单')
+		expect(assistantEntry?.text).toContain('写入或更新设定集')
+		expect(assistantEntry?.text).not.toContain('source_read')
+		expect(assistantEntry?.text).not.toContain('bible_write')
+		expect(assistantEntry?.text).toContain('其余按既定节奏推进')
+
+		expect(scanDtoForLeaks(sessionGet as unknown as Jsonish)).toEqual([])
+	})
+
+	it('展示净化器边界：每个 crew 工具名都有中文展示名，创作正文原样保留', async () => {
+		const sourcePath = join(scratchDir, 'story.txt')
+		await writeFile(sourcePath, SAMPLE_TXT, 'utf8')
+		const res = await bootstrapCrewProject({
+			sourcePath,
+			folder: join(scratchDir, 'projects'),
+			projectDirName: 'story-resolver',
+			title: '测试作品',
+			workId: FIXED_WORK_ID,
+			preset: 'default',
+			config: makeReadyCrewConfig(),
+		})
+		if (!res.ok) throw new Error(res.userMessage)
+		project = res.project
+
+		const resolve = createDisplayTextResolver(project, FIXED_WORK_ID, {
+			toolNames: ALL_CREW_TOOL_NAMES,
+			toolLabel: crewToolDisplayLabel,
+		})
+		for (const name of ALL_CREW_TOOL_NAMES) {
+			const label = crewToolDisplayLabel(name)
+			expect(label, `工具 ${name} 缺少中文展示名`).toBeTruthy()
+			expect(resolve(`下一步调用 ${name} 处理。`)).toBe(
+				`下一步调用 「${label}」 处理。`,
+			)
+		}
+
+		// 合法多语言创作正文不被误伤：英文单词、未登记路径键原样保留
+		const prose = '她轻声说 "see you tomorrow"，转身走向 trav/eler 站台。'
+		expect(resolve(prose)).toBe(prose)
 	})
 })

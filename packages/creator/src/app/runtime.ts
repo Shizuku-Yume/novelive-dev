@@ -20,6 +20,7 @@ import {
 	AgentRuntimeError,
 	CrewStreamBus,
 	createEmptyRoleSummaries,
+	crewToolDisplayLabel,
 	type GlobalCrewSummaryEvent,
 	loadSessionTimeline,
 	persistUiCard,
@@ -49,6 +50,7 @@ import {
 	type WriterSettings,
 } from '../contract'
 import {
+	ALL_CREW_TOOL_NAMES,
 	applyWorkflowPreset,
 	assembleRoleSession,
 	CREW_ROLE_MODEL_DEFAULTS,
@@ -138,6 +140,7 @@ export interface CrewAppDependencies {
 	onRestoreWriterConfig?: (
 		workId: string,
 		snapshot: WriterConfigSnapshot,
+		signal?: AbortSignal,
 	) => Promise<void> | void
 	onActiveChange?: (workId: string, active: boolean) => void
 	onSettingsSaved?: (workId: string) => void
@@ -342,6 +345,15 @@ function toMemberModelBindingDto(
 	}
 }
 
+/**
+ * 共用展示名净化选项：模型生成文本中出现的工具名一律投影为中文展示名，
+ * 查不到展示名的内部词退回通用中文表述。实时与持久化 DTO 共用同一净化函数。
+ */
+const CREW_TOOL_DISPLAY_OPTIONS = {
+	toolNames: ALL_CREW_TOOL_NAMES,
+	toolLabel: crewToolDisplayLabel,
+} as const
+
 function stripRawErrorFromCard(card: UiCard): UiCard {
 	const sanitizedError: StructuredRuntimeErrorDto | undefined = card.error
 		? {
@@ -367,7 +379,7 @@ function stripRawErrorFromCard(card: UiCard): UiCard {
 	}
 }
 
-/** 卡片标题/摘要/字段值统一过一遍展示名净化，兜底落库文案里残留的内部标识。 */
+/** 卡片标题/摘要/字段值与内嵌错误文案统一过一遍展示名净化，兜底落库文案里残留的内部标识。 */
 function resolveCardDisplayText(
 	card: UiCard,
 	resolve: (text: string) => string,
@@ -382,6 +394,16 @@ function resolveCardDisplayText(
 						...field,
 						value: resolve(field.value),
 					})),
+				}
+			: {}),
+		...(card.error
+			? {
+					error: {
+						...card.error,
+						title: resolve(card.error.title),
+						message: resolve(card.error.message),
+						suggestion: resolve(card.error.suggestion),
+					},
 				}
 			: {}),
 	}
@@ -480,7 +502,11 @@ function toSessionEntryDto(
 	entry: SessionEntryRecord,
 ): SessionEntryDto {
 	const focus = sanitizeFocus(entry.focus)
-	const resolveDisplay = createDisplayTextResolver(project, workId)
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
 	if (focus?.label !== undefined) {
 		focus.label = resolveDisplay(focus.label)
 	}
@@ -554,7 +580,7 @@ function toSessionEntryDto(
 		}
 		const displaySummary =
 			typeof entry.content.displaySummary === 'string'
-				? entry.content.displaySummary.trim()
+				? resolveDisplay(entry.content.displaySummary.trim())
 				: ''
 		if (displaySummary.length > 0) {
 			// 派发条目只把创作者摘要下发给界面，模型指令原文留在持久层。
@@ -577,7 +603,11 @@ function toProposalDto(
 	project: DomainProject,
 	proposal: ProposalRecord,
 ): ProposalDto {
-	const resolveDisplay = createDisplayTextResolver(project, proposal.workId)
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		proposal.workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
 	const rawTitle =
 		typeof proposal.summary.title === 'string'
 			? proposal.summary.title.trim()
@@ -658,7 +688,11 @@ function toSessionSummaryDto(
 			break
 		}
 	}
-	const resolveDisplay = createDisplayTextResolver(project, session.workId)
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		session.workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
 	return {
 		sessionId: session.sessionId,
 		workId: session.workId,
@@ -976,6 +1010,8 @@ export class CrewAppRuntime {
 		{ workId: string; unsubscribe: () => void }
 	>()
 	private readonly activeSessionTurns = new Map<string, AbortController>()
+	/** 各会话尚未拼完的内部标识尾部；下一个 textDelta 或回合结束标记到达时再下发。 */
+	private readonly sessionDeltaTail = new Map<string, string>()
 	private readonly cacheCopyMemo = new Map<string, string>()
 	private scheduler: CrewWorkflowScheduler | null = null
 	private readonly schedulerAssetSnapshots = new Map<
@@ -1039,7 +1075,11 @@ export class CrewAppRuntime {
 	private publishSessionDeltaEvent(delta: SessionDeltaPayload): void {
 		const project = this.openProjectsByWork.get(delta.workId)
 		const resolveDisplay = project
-			? createDisplayTextResolver(project, delta.workId)
+			? createDisplayTextResolver(
+					project,
+					delta.workId,
+					CREW_TOOL_DISPLAY_OPTIONS,
+				)
 			: undefined
 		const cards = delta.cards?.map((card) => {
 			const stripped = stripRawErrorFromCard(card)
@@ -1047,15 +1087,44 @@ export class CrewAppRuntime {
 				? resolveCardDisplayText(stripped, resolveDisplay)
 				: stripped
 		})
+
+		// 内部标识可能被拆到相邻 delta 里（如 source_ + read）。
+		// 逐 delta 净化前先拼回上次保留的尾部，再把本轮末尾可能未拼完的
+		// 标识前缀留下，待下一个 delta 或回合结束标记到达后再下发；
+		// 卡片穿插不清尾（工具卡可能插在正文流中间）。
+		let textDelta = delta.textDelta
+		const pendingTail = this.sessionDeltaTail.get(delta.sessionId) ?? ''
+		const closesTextRun =
+			delta.done === true ||
+			delta.entrySeq !== undefined ||
+			delta.status !== undefined
+		if (textDelta !== undefined || pendingTail.length > 0) {
+			const combined = pendingTail + (textDelta ?? '')
+			let emit: string
+			if (closesTextRun) {
+				this.sessionDeltaTail.delete(delta.sessionId)
+				emit = combined
+			} else {
+				const boundary = combined.search(/[0-9A-Za-z_/-]+$/)
+				if (boundary >= 0) {
+					emit = combined.slice(0, boundary)
+					this.sessionDeltaTail.set(delta.sessionId, combined.slice(boundary))
+				} else {
+					emit = combined
+					this.sessionDeltaTail.delete(delta.sessionId)
+				}
+			}
+			const resolved = resolveDisplay ? resolveDisplay(emit) : emit
+			textDelta = resolved.length > 0 ? resolved : undefined
+		}
+
 		const payload: SessionDeltaEvent = {
 			type: 'session.delta',
 			payload: {
 				sessionId: delta.sessionId,
 				workId: delta.workId,
 				role: delta.role,
-				...(delta.textDelta !== undefined
-					? { textDelta: delta.textDelta }
-					: {}),
+				...(textDelta !== undefined ? { textDelta } : {}),
 				...(delta.thinkingDurationMs !== undefined
 					? { thinkingDurationMs: delta.thinkingDurationMs }
 					: {}),
@@ -1407,19 +1476,31 @@ export class CrewAppRuntime {
 					void this.flushSchedulerAssetChanges(proj, event.workId)
 				}
 				break
-			case 'gate_paused':
+			case 'gate_paused': {
+				const resolveGateText = proj
+					? createDisplayTextResolver(
+							proj,
+							event.workId,
+							CREW_TOOL_DISPLAY_OPTIONS,
+						)
+					: undefined
 				this.publishAlert(event.workId, {
 					kind: 'confirm',
-					title: event.card.title,
+					title: resolveGateText
+						? resolveGateText(event.card.title)
+						: event.card.title,
 					role: 'producer',
 					anchorKind: 'work',
 					anchorId: event.workId,
 					cardId: event.card.cardId,
 					...(event.card.cardId ? { proposalId: event.card.cardId } : {}),
 					...(event.chapterId ? { chapterId: event.chapterId } : {}),
-					summary: event.card.summary,
+					summary: resolveGateText
+						? resolveGateText(event.card.summary)
+						: event.card.summary,
 				})
 				break
+			}
 			case 'chapter_published': {
 				const chapter = proj?.store.getChapter(event.workId, event.chapterId)
 				this.publishWorkEvent(event.workId, {
@@ -2450,7 +2531,11 @@ export class CrewAppRuntime {
 		) {
 			const previousConfig = snapshot as unknown as WriterConfigSnapshot
 			if (this.deps.onRestoreWriterConfig) {
-				await this.deps.onRestoreWriterConfig(proposal.workId, previousConfig)
+				await this.deps.onRestoreWriterConfig(
+					proposal.workId,
+					previousConfig,
+					signal,
+				)
 				return '已恢复修改前的编剧配置。'
 			}
 			if (this.deps.toolContextFactory) {
@@ -2464,11 +2549,8 @@ export class CrewAppRuntime {
 				})
 				signal?.throwIfAborted()
 				if (baseToolCtx.writerConfigStore) {
-					await baseToolCtx.writerConfigStore.update({
-						style: previousConfig.style,
-						constraints: previousConfig.constraints,
-						sampling: previousConfig.sampling,
-						replacements: previousConfig.replacements,
+					await baseToolCtx.writerConfigStore.update(() => previousConfig, {
+						signal,
 					})
 					return '已恢复修改前的编剧配置。'
 				}
@@ -5085,6 +5167,7 @@ export class CrewAppRuntime {
 		this.unsubSummary?.()
 		this.unsubSummary = null
 		this.streamBus.dispose()
+		this.sessionDeltaTail.clear()
 
 		if (this.scheduler) {
 			const snapshot = this.scheduler.getQueueSnapshot()

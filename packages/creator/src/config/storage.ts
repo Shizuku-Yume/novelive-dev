@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import {
 	mkdir,
 	readdir,
@@ -94,9 +95,18 @@ export async function writeConfigFile(
 	path: string,
 	config: Config,
 	cipher: ConfigCipher,
+	options?: { signal?: AbortSignal; onCommit?: () => void },
 ): Promise<void> {
+	const { signal, onCommit } = options ?? {}
+	signal?.throwIfAborted()
 	const temporary = `${path}.tmp-${randomUUID()}`
+	const previous = onCommit
+		? await readFile(path).catch((error: unknown) => {
+				if (!isFsError(error, 'ENOENT')) throw error
+			})
+		: undefined
 	await mkdir(userData, { recursive: true })
+	signal?.throwIfAborted()
 	try {
 		const json = JSON.stringify(
 			mapKeys(config, (apiKey) => (apiKey ? cipher.seal(apiKey) : '')),
@@ -107,10 +117,32 @@ export async function writeConfigFile(
 			flag: 'wx',
 			mode: 0o600,
 			flush: true,
+			signal,
 		})
-		await rename(temporary, path)
-	} finally {
+		signal?.throwIfAborted()
+		if (!signal && !onCommit) {
+			await rename(temporary, path)
+			return
+		}
+		// Stop cannot interleave publishing the file and recording its undo.
+		renameSync(temporary, path)
+		try {
+			onCommit?.()
+		} catch (error) {
+			if (previous === undefined) rmSync(path, { force: true })
+			else {
+				writeFileSync(temporary, previous, {
+					flag: 'wx',
+					mode: 0o600,
+					flush: true,
+				})
+				renameSync(temporary, path)
+			}
+			throw error
+		}
+	} catch (error) {
 		await rm(temporary, { force: true })
+		throw error
 	}
 }
 

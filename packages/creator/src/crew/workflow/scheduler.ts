@@ -13,7 +13,6 @@ import type {
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
-	persistAgentMessage,
 	persistUiCard,
 	type RecoveredSessionInfo,
 	RoleSessionRuntime,
@@ -974,22 +973,60 @@ export class CrewWorkflowScheduler {
 					session: archivistSession,
 					prompt: {
 						text: this.buildOutlinePrompt(workId, work.volumeId, work.title),
-						displaySummary: `整理「${work.title}」原文，建立分卷大纲并写入设定集`,
+						displaySummary: `整理「${work.title}」原文，保存分卷大纲与核心设定`,
 					},
 					inputHash,
 					signal,
 				})
 				signal?.throwIfAborted()
+				// 目录确认卡代表「卷大纲与资料整理」步骤完成：开卡前必须确认
+				// 大纲骨架真的落盘。轮次正常结束但产物缺失（包括中断续跑命中
+				// input_hash 复用而直接跳过模型）时，在同一会话补派一次定向
+				// 整理——不另传 inputHash，避免再次命中复用而空跑；仍缺则按
+				// 既有 needs_attention 路径汇报。不设补派次数上限：每次恢复
+				// 制作进入本步时都会重新校验并再补派一次。
+				let outlineReused = outlineResult.reused
+				if (!(await this.hasPersistedOutline(project, work.volumeId))) {
+					this.emit({
+						type: 'step_started',
+						workId,
+						stepId: 'outline',
+						role: 'archivist',
+						sessionId: archivistSession.sessionId,
+						origin: archivistSession.origin,
+					})
+					const retryResult = await this.runRoleTurn({
+						project,
+						runtime,
+						workId,
+						volumeId: work.volumeId,
+						session: archivistSession,
+						prompt: {
+							text: `上一轮整理结束后，设定集中仍没有作品「${work.title}」本卷（${work.volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，调用进展汇报工具后结束。`,
+							displaySummary: `补存「${work.title}」分卷大纲与核心设定`,
+						},
+						signal,
+					})
+					signal?.throwIfAborted()
+					outlineReused = retryResult.reused
+				}
 				this.emitStepResult(
 					workId,
 					'outline',
 					'archivist',
 					archivistSession.sessionId,
 					undefined,
-					outlineResult.reused,
+					outlineReused,
 				)
 				if (signal?.aborted) {
 					return { status: 'paused', detail: '制作流程已中止。' }
+				}
+				if (!(await this.hasPersistedOutline(project, work.volumeId))) {
+					const detail =
+						'资料员整理已结束，但设定集中仍没有本卷分卷大纲；请打开资料员会话核对工具报错后继续制作。'
+					project.store.updateWorkStatus(workId, 'needs_attention')
+					this.emit({ type: 'work_needs_attention', workId, detail })
+					return { status: 'needs_attention', detail }
 				}
 				plan = evaluateWorkflowPlan(project, {
 					workId,
@@ -2391,21 +2428,14 @@ export class CrewWorkflowScheduler {
 			knownAssetIds,
 			replacements,
 			onSteerFix: async (fixPrompt, signal) => {
+				// 内部修复提示只进入模型上下文（steer），不落会话条目，
+				// 会话 DTO 不下发这类面向模型的技术指令。
+				signal?.throwIfAborted()
 				const msg: AgentMessage = {
 					role: 'user',
 					content: [{ type: 'text', text: fixPrompt }],
 					timestamp: Date.now(),
 				}
-				await persistAgentMessage(
-					project,
-					writerSession.sessionId,
-					msg,
-					{
-						actor: 'system',
-					},
-					signal,
-				)
-				signal?.throwIfAborted()
 				runtime.registry.steer(writerSession.sessionId, msg)
 			},
 		})
@@ -2708,6 +2738,23 @@ export class CrewWorkflowScheduler {
 		}
 
 		return computeStepInputHash(baseParts)
+	}
+
+	/**
+	 * 分卷大纲骨架是否已落盘且非空：资料员的大纲写入工具把产物保存为
+	 * `bible/skeleton.json`，目录确认卡开卡前以此核对「卷大纲与资料整理」
+	 * 步骤是否真的交付；读取失败沿用 {@link DomainProject.readOptional} 的
+	 * 语义——文件缺失即未交付，损坏 JSON 则由 runWork 的异常路径汇报。
+	 */
+	private async hasPersistedOutline(
+		project: DomainProject,
+		volumeId: string,
+	): Promise<boolean> {
+		const skeleton = await project.readOptional(projectFiles.skeleton(volumeId))
+		return Boolean(
+			skeleton &&
+				(skeleton.overview.trim().length > 0 || skeleton.chapters.length > 0),
+		)
 	}
 
 	private checkGate(

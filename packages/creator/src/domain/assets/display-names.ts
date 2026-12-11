@@ -189,19 +189,47 @@ export async function anchorDisplayLabel(
 	}
 }
 
+/** 工具名替换正则按名称集合缓存，避免逐条 DTO 投影重复编译。 */
+const TOOL_NAME_RE_CACHE = new Map<string, RegExp>()
+
+function toolNameRegex(toolNames: readonly string[]): RegExp {
+	const cacheKey = toolNames.join(' ')
+	const cached = TOOL_NAME_RE_CACHE.get(cacheKey)
+	if (cached) return cached
+	const re = new RegExp(
+		`\\b(?:${[...toolNames]
+			.sort((a, b) => b.length - a.length)
+			.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+			.join('|')})\\b`,
+		'gu',
+	)
+	TOOL_NAME_RE_CACHE.set(cacheKey, re)
+	return re
+}
+
 /**
  * 构造一个同步的展示文本净化器：把文本中残留的内部标识翻译为展示名。
  * 用于落库前与 DTO 下发前的兜底——生产侧仍应直接生成展示名。
+ * `toolNames`/`toolLabel` 传入已注册工具名集合与中文展示名查询后，
+ * 模型生成文本中出现的工具名会被替换成「展示名」（查不到时退回通用词）。
  */
 export function createDisplayTextResolver(
 	project: DomainProject,
 	workId: string,
-	options?: { assetNames?: AssetCardLabelNames },
+	options?: {
+		assetNames?: AssetCardLabelNames
+		toolNames?: readonly string[]
+		toolLabel?: (toolName: string) => string | undefined
+	},
 ): (text: string) => string {
 	const knownAssetIds = new Set(
 		project.store.listAssets(workId).map((asset) => asset.assetId),
 	)
 	const workTitle = project.store.getWork(workId)?.title
+	const toolNameRe =
+		options?.toolNames && options.toolNames.length > 0
+			? toolNameRegex(options.toolNames)
+			: undefined
 
 	return (text: string): string => {
 		if (!text) {
@@ -220,6 +248,13 @@ export function createDisplayTextResolver(
 				? `「${assetDisplayLabel(match, options?.assetNames)}」`
 				: match,
 		)
+		// 已注册工具名整词替换为中文展示名；查不到展示名时退回通用词，绝不透出原名。
+		if (toolNameRe) {
+			out = out.replace(toolNameRe, (match) => {
+				const label = options?.toolLabel?.(match)
+				return label ? `「${label}」` : '对应工具'
+			})
+		}
 		out = out.replace(INTERNAL_ID_TOKEN_RE, (match) => {
 			if (/^ch\d+$/u.test(match)) {
 				return chapterDisplayLabel(project, workId, match)

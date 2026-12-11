@@ -56,13 +56,27 @@ export async function resolveInheritedAssetRegistry(
 	}
 }
 
+export function withWorkAssetRegistryLock<T>(
+	project: DomainProject,
+	workId: string,
+	apply: () => Promise<T>,
+): Promise<T> {
+	return project.locks.withLock(`asset-registry:${workId}`, apply)
+}
+
 export async function upsertWorkAssetRegistryEntry(
 	project: DomainProject,
 	scope: Extract<ProjectScope, { level: 'work' }>,
 	entry: AssetRegistryEntry,
 	signal?: AbortSignal,
-	fileWriter: Pick<DomainProject, 'write'> = project,
+	fileWriter?: Pick<DomainProject, 'write'>,
 ): Promise<AssetRegistry> {
+	// Rollback callers hold this lock until both file and database changes settle.
+	if (!fileWriter) {
+		return withWorkAssetRegistryLock(project, scope.workId, () =>
+			upsertWorkAssetRegistryEntry(project, scope, entry, signal, project),
+		)
+	}
 	const doc = projectFiles.assetRegistry(scope)
 	const existing = await project.readOptional(doc)
 	signal?.throwIfAborted()

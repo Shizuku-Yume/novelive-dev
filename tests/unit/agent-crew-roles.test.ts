@@ -2255,9 +2255,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			}
 			const writerConfigStore: WriterConfigStore = {
 				read: () => writerCfgState,
-				update: (patch) => {
-					writerCfgState = { ...writerCfgState, ...patch }
-					return writerCfgState
+				update: (change, options) => {
+					options?.signal?.throwIfAborted()
+					const updated = change(writerCfgState)
+					options?.onCommit?.(writerCfgState)
+					writerCfgState = updated
+					return updated
 				},
 			}
 

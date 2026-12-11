@@ -27,6 +27,7 @@ export {
 export {
 	type CrewTool,
 	type CrewToolPresentationContext,
+	crewToolDisplayLabel,
 	defineCrewTool,
 	presentCrewToolCall,
 	presentRuntimeErrorCard,

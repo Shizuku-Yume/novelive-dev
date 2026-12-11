@@ -803,7 +803,10 @@ describe('agent-crew runtime layer', () => {
 			expect(caught).toBeInstanceOf(AgentRuntimeError)
 			const err = caught as AgentRuntimeError
 			expect(err.code).toBe('tool_loop_stall')
-			expect(err.message).toContain('仍持续重复调用工具 inspect_file')
+			// 面向创作者的中止文案不再透出原始工具名（未注册 crew 工具退回通用表述）。
+			expect(err.message).toContain('仍持续重复调用同一工具')
+			expect(err.message).not.toContain('inspect_file')
+			expect(err.structured.details?.toolName).toBe('inspect_file')
 			expect(err.structured.actions).toContain('retry')
 			expect(err.structured.actions).toContain('switch_model')
 		})

@@ -1795,14 +1795,12 @@ describe('crew app runtime command routing', () => {
 				...writerCfgState,
 				replacements: [...writerCfgState.replacements],
 			}),
-			update: (patch) => {
-				writerCfgState = {
-					...writerCfgState,
-					...patch,
-					sampling: patch.sampling ?? writerCfgState.sampling,
-					replacements: patch.replacements ?? writerCfgState.replacements,
-				}
-				return writerCfgState
+			update: (change, options) => {
+				options?.signal?.throwIfAborted()
+				const updated = change(writerCfgState)
+				options?.onCommit?.(writerCfgState)
+				writerCfgState = updated
+				return updated
 			},
 		}
 		const cfgRuntime = createCrewAppRuntime({

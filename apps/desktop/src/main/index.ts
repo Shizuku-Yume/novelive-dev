@@ -25,7 +25,11 @@ import {
 	parseCloseAction,
 	persistCloseAction,
 } from './close-action-store'
-import { type CreatorLog, createCreatorLog } from './creator-log'
+import {
+	type CreatorLog,
+	createCreatorLog,
+	drainCreatorStreams,
+} from './creator-log'
 import { type CreatorWatchdog, createCreatorWatchdog } from './creator-watchdog'
 import { collectPackageOpens } from './file-association'
 import { isFsError } from './fs-error'
@@ -163,11 +167,20 @@ async function drainCreator() {
 	creator = undefined
 	creatorWatchdog?.dispose()
 	creatorWatchdog = undefined
-	if (!worker) return
-	await new Promise<void>((resolve) => {
-		worker.once('exit', () => resolve())
-		worker.postMessage({ type: 'shutdown', generation })
-	})
+	if (!worker) {
+		// 创作端已经不在（崩溃或被杀）：没有流可排，但日志队列里可能
+		// 还压着它死前交付的最后几笔，退出前照样要等落盘。
+		await creatorLog?.flush()
+		return
+	}
+	const exited = Promise.withResolvers<void>()
+	worker.once('exit', () => exited.resolve())
+	worker.postMessage({ type: 'shutdown', generation })
+	await exited.promise
+	// 'exit' 只说明进程死了，管道里缓冲的 stdout/stderr 未必交付完；
+	// 先等两条流排干，再把日志队列 flush 落盘（含上面 'exit' 监听器
+	// 排入的「exited」标记），creator.log 尾部才不会在退出时被截断。
+	await drainCreatorStreams([worker.stdout, worker.stderr], creatorLogSink())
 	keepAwake(false)
 }
 

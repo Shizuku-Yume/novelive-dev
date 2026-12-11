@@ -617,7 +617,9 @@ if (process.env.NL_REAL === '1') {
 			await sample
 			if (evidence.leaks.size)
 				failure += `\n发现 ${evidence.leaks.size} 项可见文本泄漏。`
-			if (stopWroteRows) failure += '\n停止后的采样观察到新增数据库行。'
+			if (evidence.unscanned.length)
+				failure += `\n有 ${evidence.unscanned.length} 个会话未能完成泄漏扫描。`
+			if (stopWroteRows) failure += '\n停止后的采样观察到新的数据库提交。'
 			try {
 				await app?.close()
 			} catch (error) {

@@ -30,6 +30,7 @@ import {
 	type ProductionRole,
 	privateConfigSchema,
 	type TextSlot,
+	type WriterSettings,
 } from './schema'
 import { mapKeys, migrateKeys } from './secrets'
 import {
@@ -226,6 +227,31 @@ export function createConfigStore(
 				}
 				await write(next)
 				return mask(next, secretStorage)
+			})
+		},
+		updateWriter(
+			change: (before: WriterSettings) => WriterSettings,
+			options?: {
+				signal?: AbortSignal
+				onCommit?: (before: WriterSettings) => void
+			},
+		): Promise<WriterSettings> {
+			return serialize(async () => {
+				const { signal, onCommit } = options ?? {}
+				signal?.throwIfAborted()
+				const current = requireConfig(await readUnlocked())
+				signal?.throwIfAborted()
+				const production = current.production ?? defaultProduction
+				const writer = change(production.writer)
+				const next = { ...current, production: { ...production, writer } }
+				if (!configValidator.check(next) || !validWriter(next.production)) {
+					throw { code: 'invalid_config', message: '配置更新字段无效' }
+				}
+				await writeConfigFile(userData, path, next, cipher, {
+					signal,
+					onCommit: onCommit && (() => onCommit(production.writer)),
+				})
+				return writer
 			})
 		},
 		reset(): Promise<MaskedConfig> {

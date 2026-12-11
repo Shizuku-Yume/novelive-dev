@@ -95,11 +95,23 @@ export interface CrewTool<
 		context: CrewToolPresentationContext,
 	): UiCard
 }
+/** 已通过 defineCrewTool 注册的工具名 → 中文展示名。 */
+const registeredCrewToolLabels = new Map<string, string>()
+
+/**
+ * 已注册 crew 工具的中文展示名查询。内部文案（如卡死中止错误）需要引用
+ * 工具时只允许透出该展示名，绝不带原始工具名；未注册时返回 undefined，
+ * 调用方应退回通用中文表述。
+ */
+export function crewToolDisplayLabel(toolName: string): string | undefined {
+	return registeredCrewToolLabels.get(toolName)
+}
 
 export function defineCrewTool<
 	TParameters extends Schema<unknown>,
 	TDetails = unknown,
 >(tool: CrewTool<TParameters, TDetails>): CrewTool<TParameters, TDetails> {
+	registeredCrewToolLabels.set(tool.name, tool.label)
 	return tool
 }
 

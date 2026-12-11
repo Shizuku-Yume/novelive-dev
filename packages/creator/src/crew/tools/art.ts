@@ -40,6 +40,7 @@ import {
 	resolveInheritedAssetRegistry,
 	sceneDisplayLabel,
 	upsertWorkAssetRegistryEntry,
+	withWorkAssetRegistryLock,
 } from '../../domain/assets'
 import { resolveInheritedBible } from '../../domain/bible'
 import {
@@ -59,6 +60,7 @@ import {
 	DomainScriptError,
 	readSceneScript,
 	saveSceneScript,
+	withAssetWriteLock,
 } from '../../domain/script'
 import { findOrCreateProducerSession, roleDisplayName } from './crew-sync'
 
@@ -2301,359 +2303,384 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 					)
 				}
 
-				const existingAsset = ctx.project.store.getAsset(
+				return withAssetWriteLock(
+					ctx.project,
 					ctx.workId,
 					params.assetId,
-				)
-				if (params.verdict !== 'desensitize_proposal') {
-					if (!existingAsset) {
-						return artError<ArtInspectDetails>(
-							`未找到资产「${params.assetId}」，无法完成验收。`,
-							{
-								assetId: params.assetId,
-								versionId: params.versionId,
-								verdict: params.verdict,
-								feedback: params.feedback,
-								errorMessage: `未找到资产「${assetCardLabel(params.assetId)}」，无法完成验收。`,
-							},
-						)
-					}
-					if (!params.versionId) {
-						return artError<ArtInspectDetails>(
-							'执行通过或驳回验收时必须提供候选版本编号（versionId）。',
-							{
-								assetId: params.assetId,
-								verdict: params.verdict,
-								feedback: params.feedback,
-								errorMessage: '执行通过或驳回验收时必须提供候选版本编号。',
-							},
-						)
-					}
-				}
-
-				let version: AssetVersionRecord | undefined
-				if (params.versionId) {
-					version = ctx.project.store.getAssetVersion(params.versionId)
-					if (
-						!version ||
-						version.workId !== ctx.workId ||
-						version.assetId !== params.assetId
-					) {
-						return artError<ArtInspectDetails>(
-							`未找到资产「${params.assetId}」对应的候选版本「${params.versionId}」。`,
-							{
-								assetId: params.assetId,
-								versionId: params.versionId,
-								verdict: params.verdict,
-								feedback: params.feedback,
-								errorMessage: `未找到资产「${assetCardLabel(params.assetId)}」对应的候选版本。`,
-							},
-						)
-					}
-				}
-
-				if (params.verdict === 'pass') {
-					const scoreValues = Object.values(params.scores)
-					const allStylePass = Object.values(params.styleItems).every(
-						(item) => item.pass,
-					)
-					if (
-						scoreValues.some((score) => score < 0.5) ||
-						!allStylePass ||
-						params.failedChecks.length > 0
-					) {
-						return artError<ArtInspectDetails>(
-							'验收结论不一致：存在低于 0.5 的维度评分、未通过的画风细项或失败检查项，不能判定为通过。',
-							{
-								assetId: params.assetId,
-								versionId: params.versionId,
-								verdict: params.verdict,
-								feedback: params.feedback,
-							},
-						)
-					}
-
-					const activePath = defaultAssetFilePath(
-						ctx.volumeId,
-						ctx.workId,
-						params.assetId,
-					)
-					const targetVersionId = params.versionId as string
-					const targetVersion = version as AssetVersionRecord
-					const versionBytes = await readOptionalProjectBytes(
-						ctx.project,
-						targetVersion.filePath,
-					)
-					if (versionBytes) {
+					async () => {
 						signal?.throwIfAborted()
-						await ctx.project.writeFile(activePath, versionBytes, signal)
-					}
-					signal?.throwIfAborted()
-					const adopted = ctx.project.store.adoptAssetVersion(
-						ctx.workId,
-						params.assetId,
-						targetVersionId,
-						{ activeFilePath: activePath },
-					)
-					signal?.throwIfAborted()
-					ctx.project.store.upsertAsset({
-						workId: ctx.workId,
-						assetId: params.assetId,
-						kind: adopted.asset.kind,
-						scopeLevel: adopted.asset.scopeLevel,
-						scopeId: adopted.asset.scopeId,
-						baseAssetId: adopted.asset.baseAssetId ?? undefined,
-						filePath: activePath,
-						status: 'drawn',
-						activeVersionId: targetVersionId,
-						revision: adopted.asset.revision,
-						depicts: adopted.asset.depicts ?? undefined,
-						metadata: {
-							...adopted.asset.metadata,
-							inspectionSummary: sanitizeCardText(
-								params.feedback || '美术总监视觉验收通过。',
-							),
-							auditScores: params.scores,
-							styleItems: params.styleItems,
-						},
-					})
-					if (
-						adopted.asset.kind === 'character' ||
-						adopted.asset.kind === 'expression' ||
-						adopted.asset.kind === 'location' ||
-						adopted.asset.kind === 'variant' ||
-						adopted.asset.kind === 'cg'
-					) {
-						await upsertWorkAssetRegistryEntry(ctx.project, workScope(ctx), {
-							id: params.assetId,
-							type: adopted.asset.kind,
-							path: activePath,
-							status: 'drawn',
-							aliases: [],
-						})
-						signal?.throwIfAborted()
-					}
-
-					return {
-						content: [
-							{
-								type: 'text',
-								text: `资产「${assetCardLabel(params.assetId)}」版本「${targetVersionId}」验收通过，已设为当前可用版本。`,
-							},
-						],
-						details: {
-							assetId: params.assetId,
-							versionId: params.versionId,
-							verdict: 'pass',
-							feedback: params.feedback,
-						},
-					}
-				}
-
-				if (params.verdict === 'reject') {
-					const targetAsset = existingAsset as AssetRecord
-					const targetVersionId = params.versionId as string
-					signal?.throwIfAborted()
-					ctx.project.store.rejectAssetVersion(targetVersionId)
-					let placeholderGenerated = false
-					if (params.retriesExhausted) {
-						const placeholderKind =
-							targetAsset.kind === 'character' ||
-							targetAsset.kind === 'expression'
-								? 'character'
-								: targetAsset.kind === 'location' ||
-										targetAsset.kind === 'variant'
-									? 'location'
-									: 'cg'
-						const placeholderBytes =
-							await generatePlaceholderWebp(placeholderKind)
-						signal?.throwIfAborted()
-						await ctx.project.writeFile(
-							targetAsset.filePath,
-							placeholderBytes,
-							signal,
-						)
-						signal?.throwIfAborted()
-						ctx.project.store.updateAssetStatus(
+						const existingAsset = ctx.project.store.getAsset(
 							ctx.workId,
 							params.assetId,
-							'needs_attention',
-							{ bumpRevision: true },
 						)
-						placeholderGenerated = true
-					}
-					const latest = ctx.project.store.getAsset(ctx.workId, params.assetId)
-					if (latest) {
-						signal?.throwIfAborted()
-						ctx.project.store.upsertAsset({
+						if (params.verdict !== 'desensitize_proposal') {
+							if (!existingAsset) {
+								return artError<ArtInspectDetails>(
+									`未找到资产「${params.assetId}」，无法完成验收。`,
+									{
+										assetId: params.assetId,
+										versionId: params.versionId,
+										verdict: params.verdict,
+										feedback: params.feedback,
+										errorMessage: `未找到资产「${assetCardLabel(params.assetId)}」，无法完成验收。`,
+									},
+								)
+							}
+							if (!params.versionId) {
+								return artError<ArtInspectDetails>(
+									'执行通过或驳回验收时必须提供候选版本编号（versionId）。',
+									{
+										assetId: params.assetId,
+										verdict: params.verdict,
+										feedback: params.feedback,
+										errorMessage: '执行通过或驳回验收时必须提供候选版本编号。',
+									},
+								)
+							}
+						}
+
+						let version: AssetVersionRecord | undefined
+						if (params.versionId) {
+							version = ctx.project.store.getAssetVersion(params.versionId)
+							if (
+								!version ||
+								version.workId !== ctx.workId ||
+								version.assetId !== params.assetId
+							) {
+								return artError<ArtInspectDetails>(
+									`未找到资产「${params.assetId}」对应的候选版本「${params.versionId}」。`,
+									{
+										assetId: params.assetId,
+										versionId: params.versionId,
+										verdict: params.verdict,
+										feedback: params.feedback,
+										errorMessage: `未找到资产「${assetCardLabel(params.assetId)}」对应的候选版本。`,
+									},
+								)
+							}
+						}
+
+						if (params.verdict === 'pass') {
+							const scoreValues = Object.values(params.scores)
+							const allStylePass = Object.values(params.styleItems).every(
+								(item) => item.pass,
+							)
+							if (
+								scoreValues.some((score) => score < 0.5) ||
+								!allStylePass ||
+								params.failedChecks.length > 0
+							) {
+								return artError<ArtInspectDetails>(
+									'验收结论不一致：存在低于 0.5 的维度评分、未通过的画风细项或失败检查项，不能判定为通过。',
+									{
+										assetId: params.assetId,
+										versionId: params.versionId,
+										verdict: params.verdict,
+										feedback: params.feedback,
+									},
+								)
+							}
+
+							const activePath = defaultAssetFilePath(
+								ctx.volumeId,
+								ctx.workId,
+								params.assetId,
+							)
+							const targetVersionId = params.versionId as string
+							const targetVersion = version as AssetVersionRecord
+							const versionBytes = await readOptionalProjectBytes(
+								ctx.project,
+								targetVersion.filePath,
+							)
+							const { kind } = existingAsset as AssetRecord
+							await withWorkAssetRegistryLock(ctx.project, ctx.workId, () =>
+								ctx.project.withFileRollback(signal, async (files) => {
+									if (versionBytes)
+										await files.writeFile(activePath, versionBytes)
+									if (
+										kind === 'character' ||
+										kind === 'expression' ||
+										kind === 'location' ||
+										kind === 'variant' ||
+										kind === 'cg'
+									) {
+										await upsertWorkAssetRegistryEntry(
+											ctx.project,
+											workScope(ctx),
+											{
+												id: params.assetId,
+												type: kind,
+												path: activePath,
+												status: 'drawn',
+												aliases: [],
+											},
+											signal,
+											files,
+										)
+										signal?.throwIfAborted()
+									}
+									ctx.project.store.runInTransaction(() => {
+										signal?.throwIfAborted()
+										const adopted = ctx.project.store.adoptAssetVersion(
+											ctx.workId,
+											params.assetId,
+											targetVersionId,
+											{ activeFilePath: activePath },
+										)
+										ctx.project.store.upsertAsset({
+											workId: ctx.workId,
+											assetId: params.assetId,
+											kind: adopted.asset.kind,
+											scopeLevel: adopted.asset.scopeLevel,
+											scopeId: adopted.asset.scopeId,
+											baseAssetId: adopted.asset.baseAssetId ?? undefined,
+											filePath: activePath,
+											status: 'drawn',
+											activeVersionId: targetVersionId,
+											revision: adopted.asset.revision,
+											depicts: adopted.asset.depicts ?? undefined,
+											metadata: {
+												...adopted.asset.metadata,
+												inspectionSummary: sanitizeCardText(
+													params.feedback || '美术总监视觉验收通过。',
+												),
+												auditScores: params.scores,
+												styleItems: params.styleItems,
+											},
+										})
+									})
+								}),
+							)
+
+							return {
+								content: [
+									{
+										type: 'text',
+										text: `资产「${assetCardLabel(params.assetId)}」版本「${targetVersionId}」验收通过，已设为当前可用版本。`,
+									},
+								],
+								details: {
+									assetId: params.assetId,
+									versionId: params.versionId,
+									verdict: 'pass',
+									feedback: params.feedback,
+								},
+							}
+						}
+
+						if (params.verdict === 'reject') {
+							const targetAsset = existingAsset as AssetRecord
+							const targetVersionId = params.versionId as string
+							signal?.throwIfAborted()
+							ctx.project.store.rejectAssetVersion(targetVersionId)
+							let placeholderGenerated = false
+							if (params.retriesExhausted) {
+								const placeholderKind =
+									targetAsset.kind === 'character' ||
+									targetAsset.kind === 'expression'
+										? 'character'
+										: targetAsset.kind === 'location' ||
+												targetAsset.kind === 'variant'
+											? 'location'
+											: 'cg'
+								const placeholderBytes =
+									await generatePlaceholderWebp(placeholderKind)
+								signal?.throwIfAborted()
+								await ctx.project.writeFile(
+									targetAsset.filePath,
+									placeholderBytes,
+									signal,
+								)
+								signal?.throwIfAborted()
+								ctx.project.store.updateAssetStatus(
+									ctx.workId,
+									params.assetId,
+									'needs_attention',
+									{ bumpRevision: true },
+								)
+								placeholderGenerated = true
+							}
+							const latest = ctx.project.store.getAsset(
+								ctx.workId,
+								params.assetId,
+							)
+							if (latest) {
+								signal?.throwIfAborted()
+								ctx.project.store.upsertAsset({
+									workId: ctx.workId,
+									assetId: latest.assetId,
+									kind: latest.kind,
+									scopeLevel: latest.scopeLevel,
+									scopeId: latest.scopeId,
+									baseAssetId: latest.baseAssetId ?? undefined,
+									filePath: latest.filePath,
+									status: latest.status,
+									activeVersionId: latest.activeVersionId ?? undefined,
+									revision: latest.revision,
+									depicts: latest.depicts ?? undefined,
+									metadata: {
+										...latest.metadata,
+										inspectionSummary: sanitizeCardText(params.feedback),
+										failedChecks: params.failedChecks,
+										auditScores: params.scores,
+										styleItems: params.styleItems,
+									},
+								})
+							}
+
+							return {
+								content: [
+									{
+										type: 'text',
+										text: placeholderGenerated
+											? `已驳回版本「${params.versionId}」，因重试次数已耗尽，已生成「需要处理」占位图并标记资产需人工关注。`
+											: `已驳回资产「${params.assetId}」版本「${params.versionId}」：${sanitizeCardText(params.feedback)}`,
+									},
+								],
+								details: {
+									assetId: params.assetId,
+									versionId: params.versionId,
+									verdict: 'reject',
+									feedback: params.feedback,
+									placeholderGenerated,
+								},
+							}
+						}
+
+						if (!params.desensitizeProposal) {
+							return artError<ArtInspectDetails>(
+								'提交降敏确认提案时必须提供 desensitizeProposal（含原因、原视觉描述与降敏后方案）。',
+								{
+									assetId: params.assetId,
+									versionId: params.versionId,
+									verdict: params.verdict,
+									feedback: params.feedback,
+									errorMessage:
+										'提交降敏确认提案时必须提供降敏调整方案（含原因、原视觉描述与降敏后方案）。',
+								},
+							)
+						}
+
+						const producerSession = findOrCreateProducerSession(
+							ctx.project,
+							ctx.workId,
+						)
+						const proposalId = randomUUID()
+						const title = `确认降敏调整「${assetCardLabel(params.assetId)}」`
+						const summary = sanitizeCardText(params.desensitizeProposal.reason)
+						const fields: UiCardField[] = [
+							{ label: '目标资产', value: assetCardLabel(params.assetId) },
+							{ label: '降敏原因', value: summary },
+							{
+								label: '原视觉方案',
+								value: sanitizeCardText(
+									params.desensitizeProposal.originalVisual,
+								),
+							},
+							{
+								label: '建议调整方案',
+								value: sanitizeCardText(
+									params.desensitizeProposal.proposedVisual,
+								),
+							},
+						]
+
+						const confirmCard: UiCard = {
+							cardId: proposalId,
+							kind: 'proposal',
+							status: 'pending_confirm',
+							title: sanitizeCardText(title),
+							summary,
+							fields,
+							assetIds: [params.assetId],
+							actions: [
+								{
+									id: 'desensitize_confirm',
+									label: '确认降敏调整',
+									kind: 'danger',
+									actionType: 'desensitize_confirm',
+									payload: { proposalId, assetId: params.assetId },
+								},
+								{
+									id: 'approve',
+									label: '确认执行',
+									kind: 'primary',
+									actionType: 'approve_proposal',
+									payload: { proposalId },
+								},
+								{
+									id: 'reject',
+									label: '拒绝',
+									kind: 'secondary',
+									actionType: 'reject_proposal',
+									payload: { proposalId },
+								},
+							],
+						}
+						const cardEntry = persistUiCard(
+							ctx.project,
+							producerSession.sessionId,
+							confirmCard,
+							{ actor: 'assistant' },
+						)
+						const proposal = ctx.project.store.createProposal({
+							proposalId,
 							workId: ctx.workId,
-							assetId: latest.assetId,
-							kind: latest.kind,
-							scopeLevel: latest.scopeLevel,
-							scopeId: latest.scopeId,
-							baseAssetId: latest.baseAssetId ?? undefined,
-							filePath: latest.filePath,
-							status: latest.status,
-							activeVersionId: latest.activeVersionId ?? undefined,
-							revision: latest.revision,
-							depicts: latest.depicts ?? undefined,
-							metadata: {
-								...latest.metadata,
-								inspectionSummary: sanitizeCardText(params.feedback),
-								failedChecks: params.failedChecks,
-								auditScores: params.scores,
-								styleItems: params.styleItems,
+							sessionId: producerSession.sessionId,
+							entryId: cardEntry.entryId,
+							actionKind: 'art.desensitize',
+							tier: 'confirm',
+							status: 'pending',
+							targetKind: 'asset',
+							targetId: params.assetId,
+							targetRevision: existingAsset?.revision ?? 0,
+							summary: {
+								title,
+								summary,
+								fields,
+								payload: {
+									assetId: params.assetId,
+									...(params.versionId ? { versionId: params.versionId } : {}),
+									...params.desensitizeProposal,
+								},
 							},
 						})
-					}
-
-					return {
-						content: [
-							{
-								type: 'text',
-								text: placeholderGenerated
-									? `已驳回版本「${params.versionId}」，因重试次数已耗尽，已生成「需要处理」占位图并标记资产需人工关注。`
-									: `已驳回资产「${params.assetId}」版本「${params.versionId}」：${sanitizeCardText(params.feedback)}`,
+						ctx.project.store.updateSessionStatus(
+							producerSession.sessionId,
+							'waiting_confirm',
+						)
+						ctx.project.store.emitSyncEntry({
+							workId: ctx.workId,
+							sessionId: producerSession.sessionId,
+							actor: ctx.role,
+							summary: {
+								kind: 'art_desensitize_proposal',
+								proposalId: proposal.proposalId,
+								assetId: params.assetId,
+								reason: summary,
 							},
-						],
-						details: {
-							assetId: params.assetId,
-							versionId: params.versionId,
-							verdict: 'reject',
-							feedback: params.feedback,
-							placeholderGenerated,
-						},
-					}
-				}
+						})
 
-				if (!params.desensitizeProposal) {
-					return artError<ArtInspectDetails>(
-						'提交降敏确认提案时必须提供 desensitizeProposal（含原因、原视觉描述与降敏后方案）。',
-						{
-							assetId: params.assetId,
-							versionId: params.versionId,
-							verdict: params.verdict,
-							feedback: params.feedback,
-							errorMessage:
-								'提交降敏确认提案时必须提供降敏调整方案（含原因、原视觉描述与降敏后方案）。',
-						},
-					)
-				}
-
-				const producerSession = findOrCreateProducerSession(
-					ctx.project,
-					ctx.workId,
+						return {
+							content: [
+								{
+									type: 'text',
+									text: `已生成降敏确认提案「${title}」（编号 ${proposal.proposalId}），等待创作者确认后执行。`,
+								},
+							],
+							details: {
+								assetId: params.assetId,
+								...(params.versionId ? { versionId: params.versionId } : {}),
+								verdict: 'desensitize_proposal',
+								feedback: params.feedback,
+								proposal,
+								proposalTitle: title,
+								proposalSummary: summary,
+								proposalFields: fields,
+							},
+						}
+					},
 				)
-				const proposalId = randomUUID()
-				const title = `确认降敏调整「${assetCardLabel(params.assetId)}」`
-				const summary = sanitizeCardText(params.desensitizeProposal.reason)
-				const fields: UiCardField[] = [
-					{ label: '目标资产', value: assetCardLabel(params.assetId) },
-					{ label: '降敏原因', value: summary },
-					{
-						label: '原视觉方案',
-						value: sanitizeCardText(params.desensitizeProposal.originalVisual),
-					},
-					{
-						label: '建议调整方案',
-						value: sanitizeCardText(params.desensitizeProposal.proposedVisual),
-					},
-				]
-
-				const confirmCard: UiCard = {
-					cardId: proposalId,
-					kind: 'proposal',
-					status: 'pending_confirm',
-					title: sanitizeCardText(title),
-					summary,
-					fields,
-					assetIds: [params.assetId],
-					actions: [
-						{
-							id: 'desensitize_confirm',
-							label: '确认降敏调整',
-							kind: 'danger',
-							actionType: 'desensitize_confirm',
-							payload: { proposalId, assetId: params.assetId },
-						},
-						{
-							id: 'approve',
-							label: '确认执行',
-							kind: 'primary',
-							actionType: 'approve_proposal',
-							payload: { proposalId },
-						},
-						{
-							id: 'reject',
-							label: '拒绝',
-							kind: 'secondary',
-							actionType: 'reject_proposal',
-							payload: { proposalId },
-						},
-					],
-				}
-				const cardEntry = persistUiCard(
-					ctx.project,
-					producerSession.sessionId,
-					confirmCard,
-					{ actor: 'assistant' },
-				)
-				const proposal = ctx.project.store.createProposal({
-					proposalId,
-					workId: ctx.workId,
-					sessionId: producerSession.sessionId,
-					entryId: cardEntry.entryId,
-					actionKind: 'art.desensitize',
-					tier: 'confirm',
-					status: 'pending',
-					targetKind: 'asset',
-					targetId: params.assetId,
-					targetRevision: existingAsset?.revision ?? 0,
-					summary: {
-						title,
-						summary,
-						fields,
-						payload: {
-							assetId: params.assetId,
-							...(params.versionId ? { versionId: params.versionId } : {}),
-							...params.desensitizeProposal,
-						},
-					},
-				})
-				ctx.project.store.updateSessionStatus(
-					producerSession.sessionId,
-					'waiting_confirm',
-				)
-				ctx.project.store.emitSyncEntry({
-					workId: ctx.workId,
-					sessionId: producerSession.sessionId,
-					actor: ctx.role,
-					summary: {
-						kind: 'art_desensitize_proposal',
-						proposalId: proposal.proposalId,
-						assetId: params.assetId,
-						reason: summary,
-					},
-				})
-
-				return {
-					content: [
-						{
-							type: 'text',
-							text: `已生成降敏确认提案「${title}」（编号 ${proposal.proposalId}），等待创作者确认后执行。`,
-						},
-					],
-					details: {
-						assetId: params.assetId,
-						...(params.versionId ? { versionId: params.versionId } : {}),
-						verdict: 'desensitize_proposal',
-						feedback: params.feedback,
-						proposal,
-						proposalTitle: title,
-						proposalSummary: summary,
-						proposalFields: fields,
-					},
-				}
 			},
 			present(args, result, context): UiCard {
 				if (context.status === 'error' || result?.isError) {
