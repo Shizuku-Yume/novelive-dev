@@ -41,6 +41,7 @@ import {
 } from '../../components'
 import { Dropdown } from '../../components/Dropdown'
 import { SlidingIndicator } from '../../components/SlidingIndicator'
+import { ProducerSideDrawer } from '../../features/crew'
 import {
 	assetMatchesEntity,
 	CgIllustrationGallery,
@@ -50,7 +51,6 @@ import {
 	type DossierStyle,
 	LocationDossierDetail,
 	OutlineEditor,
-	SideProducerDrawer,
 	StyleDossierDetail,
 } from '../../features/shared-dossier'
 import { formatAssetLabel } from '../../format/asset'
@@ -925,11 +925,11 @@ export function BibleProjectionView({
 						size="sm"
 						variant="secondary"
 						icon={MessageSquare}
-						aria-label={t('唤出制片')}
+						aria-label={t('问制片')}
 						data-testid="bible-summon-producer-btn"
 						onClick={() => openProducerWithFocus(currentDefaultFocus)}
 					>
-						<span className={styles.summonProducerLabel}>{t('唤出制片')}</span>
+						<span className={styles.summonProducerLabel}>{t('问制片')}</span>
 					</Button>
 					<Dropdown
 						label={t('更多操作')}
@@ -1534,10 +1534,10 @@ export function BibleProjectionView({
 			/>
 
 			{projection.workId && (
-				<SideProducerDrawer
+				<ProducerSideDrawer
 					open={producerOpen}
 					workId={projection.workId}
-					initialFocus={producerFocus}
+					contextFocus={producerFocus}
 					onClose={closeProducer}
 					onOpenFullCrew={openFullCrewFromProducer}
 				/>

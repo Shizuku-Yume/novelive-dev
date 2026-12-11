@@ -64,7 +64,8 @@ export function ProductionSettings({
 		<section aria-labelledby="production-settings">
 			<div className={`glass-panel ${styles.advancedGroup}`}>
 				<h2 id="production-settings" className={styles.advanced}>
-					<button
+					<Button
+						variant="unstyled"
 						className={styles.expand}
 						type="button"
 						aria-expanded={open}
@@ -75,7 +76,7 @@ export function ProductionSettings({
 						<span className="nl-chevron" data-open={open}>
 							<ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
 						</span>
-					</button>
+					</Button>
 				</h2>
 				<Collapse open={open}>
 					<div className={styles.advancedBody} id="production-settings-panel">

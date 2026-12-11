@@ -1,4 +1,5 @@
 import {
+	type CSSProperties,
 	type ReactNode,
 	useEffect,
 	useLayoutEffect,
@@ -6,7 +7,7 @@ import {
 	useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ScrollArea, usePresence } from '../../../components'
+import { Button, ScrollArea, usePresence } from '../../../components'
 import styles from './TagEditorPopover.module.css'
 
 type PopoverPosition = {
@@ -129,7 +130,8 @@ export function TagEditorPopover({
 
 	return (
 		<>
-			<button
+			<Button
+				variant="unstyled"
 				ref={button}
 				type="button"
 				className={className}
@@ -145,7 +147,7 @@ export function TagEditorPopover({
 				}}
 			>
 				{trigger}
-			</button>
+			</Button>
 			{mounted &&
 				createPortal(
 					<div
@@ -155,13 +157,17 @@ export function TagEditorPopover({
 						aria-label={label}
 						className={styles.panel}
 						data-state={state}
-						style={{
-							left: position.left,
-							...(position.top !== undefined ? { top: position.top } : {}),
-							...(position.bottom !== undefined
-								? { bottom: position.bottom }
-								: {}),
-						}}
+						style={
+							{
+								'--popover-left': `${position.left}px`,
+								...(position.top !== undefined
+									? { '--popover-top': `${position.top}px` }
+									: {}),
+								...(position.bottom !== undefined
+									? { '--popover-bottom': `${position.bottom}px` }
+									: {}),
+							} as CSSProperties
+						}
 					>
 						<ScrollArea viewportStyle={{ maxHeight: position.maxHeight }}>
 							{children(() => setOpen(false))}

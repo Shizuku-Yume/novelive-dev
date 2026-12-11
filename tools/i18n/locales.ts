@@ -124,14 +124,24 @@ export function extract() {
 		mkdirSync(join(localeDir, locale), { recursive: true })
 		for (const [ns, keys] of Object.entries(messages)) {
 			const current = readLocale(locale, ns)
+			const messageKeys = new Set(keys)
+			const pluralKeys =
+				locale === sourceLocale
+					? []
+					: Object.keys(current).filter((key) => {
+							const match = /^(.*)_(one|other)$/.exec(key)
+							return match !== null && messageKeys.has(match[1])
+						})
 			const next = Object.fromEntries(
-				keys.flatMap((key) =>
-					locale === sourceLocale
-						? [[key, key]]
-						: key in current
-							? [[key, current[key]]]
-							: [],
-				),
+				[...keys, ...pluralKeys]
+					.sort()
+					.flatMap((key) =>
+						locale === sourceLocale
+							? [[key, key]]
+							: key in current
+								? [[key, current[key]]]
+								: [],
+					),
 			)
 			writeFileSync(join(localeDir, locale, `${ns}.json`), json(next))
 		}

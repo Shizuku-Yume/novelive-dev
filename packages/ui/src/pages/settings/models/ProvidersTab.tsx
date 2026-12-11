@@ -133,7 +133,8 @@ export function ProvidersTab({
 						{config.providers.map((provider) => {
 							const active = provider.id === activeProvider?.id
 							return (
-								<button
+								<Button
+									variant="unstyled"
 									key={provider.id}
 									type="button"
 									className={styles.railItem}
@@ -172,7 +173,7 @@ export function ProvidersTab({
 									<span className={styles.railCount}>
 										{provider.models.length}
 									</span>
-								</button>
+								</Button>
 							)
 						})}
 					</nav>

@@ -81,14 +81,15 @@ function TrialHistoryImage({
 	if (!url) return <div className={styles.trialHistoryStage} />
 	return (
 		<div className={styles.trialHistoryStage}>
-			<button
+			<Button
+				variant="unstyled"
 				type="button"
 				className={styles.trialPreviewButton}
 				aria-label={t('放大预览')}
 				onClick={onPreview}
 			>
 				<img src={url} alt="" decoding="async" />
-			</button>
+			</Button>
 			<IconButton
 				icon={Expand}
 				label={t('放大预览')}
@@ -416,7 +417,8 @@ export function TrialSection({
 										src={characterReference.url}
 										alt={characterReference.file.name}
 									/>
-									<button
+									<Button
+										variant="unstyled"
 										type="button"
 										className={styles.trialCharRemove}
 										aria-label={t('移除人物参考图')}
@@ -426,10 +428,11 @@ export function TrialSection({
 										onClick={clearCharacterReference}
 									>
 										<X size={12} strokeWidth={1.8} aria-hidden="true" />
-									</button>
+									</Button>
 								</div>
 							) : (
-								<button
+								<Button
+									variant="unstyled"
 									type="button"
 									className={`${styles.trialCharDrop}${dragging ? ` ${styles.trialCharDropActive}` : ''}`}
 									disabled={controlsDisabled}
@@ -454,7 +457,7 @@ export function TrialSection({
 								>
 									<ImagePlus size={18} strokeWidth={1.6} aria-hidden="true" />
 									<span>{t('上传或拖入参考图')}</span>
-								</button>
+								</Button>
 							)}
 						</div>
 						<Field

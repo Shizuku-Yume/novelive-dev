@@ -47,6 +47,7 @@ export {
 export { ButtonLink, Details, ErrorNotice, LoadingState } from './Feedback'
 export { FocusChip, type FocusChipProps } from './FocusChip'
 export {
+	ColorInput,
 	CompactSelect,
 	Field,
 	Select,
@@ -63,6 +64,7 @@ export {
 export { InfoTooltip } from './InfoTooltip'
 export { Modal } from './Modal'
 export {
+	crewPreflightBlocked,
 	formatPreflightSummary,
 	ModelPreflightNotice,
 	usePreflight,

@@ -38,6 +38,12 @@ export function MarkSample({ mark }: { mark: MarkProposal }) {
 	if (!css)
 		return <span className="editor-mark-sample-empty">{t('无可渲染样式')}</span>
 	const style = cssToProperties(css)
+	// 标记样式来自用户 CSS 声明串，属性名不定，静态类表达不了——挂到元素 style 上。
+	const applyStyle = (el: HTMLElement | null) => {
+		if (!el) return
+		for (const [key, value] of Object.entries(style))
+			(el.style as unknown as Record<string, string>)[key] = String(value)
+	}
 	const text = t('示例文字')
 	if (mark.perChar) {
 		// 逐字标记：每字一个 span。key 取「字符 + 该字符第几次出现」，由内容决定，
@@ -51,7 +57,7 @@ export function MarkSample({ mark }: { mark: MarkProposal }) {
 		return (
 			<span className="editor-mark-sample" aria-hidden="true">
 				{glyphs.map((glyph) => (
-					<span key={glyph.key} style={style}>
+					<span key={glyph.key} ref={applyStyle}>
 						{glyph.char}
 					</span>
 				))}
@@ -59,7 +65,7 @@ export function MarkSample({ mark }: { mark: MarkProposal }) {
 		)
 	}
 	return (
-		<span className="editor-mark-sample" style={style} aria-hidden="true">
+		<span className="editor-mark-sample" ref={applyStyle} aria-hidden="true">
 			{text}
 		</span>
 	)

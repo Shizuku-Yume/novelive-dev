@@ -1,4 +1,5 @@
 import { Calendar } from 'lucide-react'
+import { TextInput } from '../../components/Form'
 import { i18n } from '../../i18n'
 import { formatPeriodDisplay, formatPlaceholder } from './date-format'
 import styles from './UsagePage.module.css'
@@ -24,15 +25,15 @@ export function RangeInput({
 }) {
 	return (
 		<span className={styles.dateField}>
-			<input
+			<TextInput
 				type={granularity === 'month' ? 'month' : 'date'}
 				lang={i18n.language}
-				className={`nl-input ${styles.rangeInput}`}
+				className={styles.rangeInput}
 				aria-label={ariaLabel}
 				value={value}
 				min={min}
 				max={max}
-				onChange={(event) => onChange(event.target.value)}
+				onChange={onChange}
 			/>
 			<span className={styles.dateOverlay} aria-hidden="true">
 				{value ? (

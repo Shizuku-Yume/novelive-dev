@@ -11,6 +11,19 @@
 	pointer-events: none;
 }
 
+:global(
+		body:has(
+			[data-testid$="producer-drawer"],
+			[data-testid="producer-side-drawer"]
+		)
+	)
+	.stack {
+	right: calc(var(--producer-drawer-width) + var(--space-5));
+	left: auto;
+	transform: none;
+	align-items: flex-end;
+}
+
 .toast {
 	display: flex;
 	align-items: center;

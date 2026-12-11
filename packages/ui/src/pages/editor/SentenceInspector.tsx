@@ -21,8 +21,7 @@ import { Chip } from '../../components/Card'
 import { Collapse } from '../../components/Collapse'
 import { Dropdown } from '../../components/Dropdown'
 import { Tooltip } from '../../components/Extended'
-import { CompactSelect, TextInput } from '../../components/Form'
-import { OverlayScrollbar } from '../../components/ScrollArea'
+import { CompactSelect, Textarea, TextInput } from '../../components/Form'
 import { humanizeSlug } from '../../format/asset'
 import { msg, scoped } from '../../i18n'
 import { type AssetLabelInfo, expressionLabel } from './display'
@@ -221,9 +220,9 @@ export function SentenceInspector({
 					<div className="editor-inspector-top">
 						<div className="editor-kind-segment">
 							{kindOptions.map((option) => (
-								<button
+								<Button
 									key={option.value}
-									type="button"
+									variant="unstyled"
 									className="editor-kind-item"
 									data-active={kindValue === option.value || undefined}
 									disabled={fieldBusy}
@@ -240,7 +239,7 @@ export function SentenceInspector({
 									}
 								>
 									{option.label}
-								</button>
+								</Button>
 							))}
 						</div>
 						{kindValue !== 'narration' && (
@@ -255,14 +254,14 @@ export function SentenceInspector({
 							/>
 						)}
 						{kindValue !== 'narration' && !showAlias && (
-							<button
-								type="button"
+							<Button
+								variant="unstyled"
 								className="editor-alias-reveal"
 								disabled={fieldBusy}
 								onClick={() => setAliasOpen(true)}
 							>
 								{t('显示名…')}
-							</button>
+							</Button>
 						)}
 						{kindValue !== 'narration' && showAlias && (
 							<TextInput
@@ -345,7 +344,7 @@ export function SentenceInspector({
 								disabled={busy}
 								onClick={() => onAskAgent(sentence)}
 							>
-								{t('问 Agent')}
+								{t('问制片')}
 							</Button>
 						</span>
 					</div>
@@ -362,8 +361,8 @@ export function SentenceInspector({
 									key={mark.id}
 									onMouseDown={(event) => event.preventDefault()}
 								>
-									<button
-										type="button"
+									<Button
+										variant="unstyled"
 										className="editor-mark-btn"
 										disabled={fieldBusy}
 										onClick={() =>
@@ -371,7 +370,7 @@ export function SentenceInspector({
 										}
 									>
 										{t(mark.label)}
-									</button>
+									</Button>
 								</span>
 							))}
 							{customNames.map((name) => (
@@ -380,14 +379,14 @@ export function SentenceInspector({
 									key={name}
 									onMouseDown={(event) => event.preventDefault()}
 								>
-									<button
-										type="button"
+									<Button
+										variant="unstyled"
 										className="editor-mark-btn"
 										disabled={fieldBusy}
 										onClick={() => wrapOrInsert(`{${name}}`, `{/${name}}`)}
 									>
 										{markDisplayName(name)}
-									</button>
+									</Button>
 								</span>
 							))}
 							{/* biome-ignore lint/a11y/noStaticElementInteractions: mousedown 只是为了阻止文本域选区丢失，不承担交互 */}
@@ -426,17 +425,17 @@ export function SentenceInspector({
 							</span>
 						</div>
 						<div className="editor-textarea-wrap nl-scroll-host">
-							<textarea
+							<Textarea
 								ref={textRef}
-								className="nl-input editor-textarea editor-textarea-attached nl-scroll-hidden"
+								className="editor-textarea editor-textarea-attached"
 								aria-label={t('文本')}
 								rows={3}
 								value={sentence.text}
 								disabled={fieldBusy}
-								onChange={(event) => {
+								onChange={(value) => {
 									clearMarkDrafts()
 									onUpdateLine(sentence.lineNumber, {
-										text: event.target.value,
+										text: value,
 									})
 								}}
 								onKeyDown={(event) => {
@@ -458,7 +457,6 @@ export function SentenceInspector({
 									}
 								}}
 							/>
-							<OverlayScrollbar targetRef={textRef} />
 						</div>
 					</div>
 
@@ -498,8 +496,8 @@ export function SentenceInspector({
 											className="editor-mark-span"
 											data-open={open || undefined}
 										>
-											<button
-												type="button"
+											<Button
+												variant="unstyled"
 												className="editor-mark-span-toggle"
 												aria-expanded={open}
 												onClick={() => setActiveMark(open ? null : index)}
@@ -515,7 +513,7 @@ export function SentenceInspector({
 													className="nl-chevron"
 													data-open={open ? 'true' : 'false'}
 												/>
-											</button>
+											</Button>
 											<Collapse open={open}>
 												<div className="editor-mark-span-editor">
 													{isParametric ? (

@@ -314,7 +314,8 @@ export function EditModelModal({
 		>
 			<div className={styles.modalForm}>
 				<div className={styles.segment}>
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						aria-pressed={kind === 'text'}
 						className={styles.segmentBtn}
@@ -324,8 +325,9 @@ export function EditModelModal({
 					>
 						<MessageSquareText size={14} strokeWidth={1.8} aria-hidden="true" />
 						{t('文本模型')}
-					</button>
-					<button
+					</Button>
+					<Button
+						variant="unstyled"
 						type="button"
 						aria-pressed={kind === 'image'}
 						className={styles.segmentBtn}
@@ -335,7 +337,7 @@ export function EditModelModal({
 					>
 						<Image size={14} strokeWidth={1.8} aria-hidden="true" />
 						{t('图片模型')}
-					</button>
+					</Button>
 				</div>
 				<fieldset className={styles.formGrid} disabled={busy}>
 					<div className={styles.fullSpan}>
@@ -653,7 +655,8 @@ export function FetchModelsModal({
 										const kind = kinds[item.id] ?? 'text'
 										return (
 											<div key={item.id} className={styles.fetchRowWrap}>
-												<button
+												<Button
+													variant="unstyled"
 													type="button"
 													disabled={added}
 													aria-pressed={checked}
@@ -682,7 +685,7 @@ export function FetchModelsModal({
 															</span>
 														)}
 													</div>
-												</button>
+												</Button>
 												<span className={styles.fetchRowMeta}>
 													<Select
 														aria-label={t('模型类型')}

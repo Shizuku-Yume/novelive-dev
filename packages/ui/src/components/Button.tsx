@@ -1,14 +1,22 @@
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import styles from './Button.module.css'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
+export type ButtonVariant =
+	| 'primary'
+	| 'secondary'
+	| 'ghost'
+	| 'danger'
+	| 'unstyled'
 
 const variantClass: Record<ButtonVariant, string> = {
 	primary: `nl-btn nl-btn-primary ${styles.primary}`,
 	secondary: `nl-btn glass-panel ${styles.secondary}`,
 	ghost: `nl-btn nl-btn-ghost ${styles.ghost}`,
 	danger: `nl-btn nl-btn-danger ${styles.danger}`,
+	// unstyled 不附带任何控件库类名：播放器快捷栏、整卡热区这类由页面
+	// 自有样式完全接管外观的控件仍复用 Button 的类型/禁用/图标语义。
+	unstyled: '',
 }
 
 /** 按钮外观类链：Button 与 ButtonLink 共用同一份实现，保证视觉完全一致 */
@@ -17,6 +25,7 @@ export function buttonClasses(
 	size?: 'sm',
 	className?: string,
 ): string {
+	if (variant === 'unstyled') return className ?? ''
 	return [
 		styles.button,
 		size === 'sm' && styles.sm,
@@ -54,7 +63,7 @@ export function Button({
 	className,
 	children,
 	...rest
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
+}: Omit<ComponentProps<'button'>, 'children'> & {
 	variant?: ButtonVariant
 	size?: 'sm'
 	icon?: LucideIcon
@@ -86,7 +95,7 @@ export function IconButton({
 	iconSize,
 	className,
 	...rest
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
+}: Omit<ComponentProps<'button'>, 'children'> & {
 	icon: LucideIcon
 	label: string
 	size?: number

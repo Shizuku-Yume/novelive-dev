@@ -1,6 +1,6 @@
 import { GripVertical, type LucideIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { IconButton } from '../../components/Button'
+import { Button, IconButton } from '../../components/Button'
 import { scoped } from '../../i18n'
 import styles from './ImportPage.module.css'
 import { fileName } from './wizard'
@@ -207,32 +207,6 @@ export function SortableSourceList({
 		})
 	}
 
-	const getRowStyle = (index: number): React.CSSProperties | undefined => {
-		if (!drag) return undefined
-		if (index === drag.fromIndex) {
-			const scale = drag.settling ? 1 : 1.012
-			return {
-				transform: `translate3d(0, ${drag.offsetY}px, 0) scale(${scale})`,
-				zIndex: 10,
-			}
-		}
-		if (
-			drag.fromIndex < drag.toIndex &&
-			index > drag.fromIndex &&
-			index <= drag.toIndex
-		) {
-			return { transform: `translate3d(0, ${-drag.rowStride}px, 0)` }
-		}
-		if (
-			drag.fromIndex > drag.toIndex &&
-			index >= drag.toIndex &&
-			index < drag.fromIndex
-		) {
-			return { transform: `translate3d(0, ${drag.rowStride}px, 0)` }
-		}
-		return { transform: 'translate3d(0, 0, 0)' }
-	}
-
 	return (
 		<div className={styles.filesWrap}>
 			{items.length > 1 && (
@@ -269,6 +243,22 @@ export function SortableSourceList({
 							return index + 2
 						return index + 1
 					})()
+					const rowStyle: React.CSSProperties | undefined = !drag
+						? undefined
+						: index === drag.fromIndex
+							? {
+									transform: `translate3d(0, ${drag.offsetY}px, 0) scale(${drag.settling ? 1 : 1.012})`,
+									zIndex: 10,
+								}
+							: drag.fromIndex < drag.toIndex &&
+									index > drag.fromIndex &&
+									index <= drag.toIndex
+								? { transform: `translate3d(0, ${-drag.rowStride}px, 0)` }
+								: drag.fromIndex > drag.toIndex &&
+										index >= drag.toIndex &&
+										index < drag.fromIndex
+									? { transform: `translate3d(0, ${drag.rowStride}px, 0)` }
+									: { transform: 'translate3d(0, 0, 0)' }
 					return (
 						<li
 							key={item.path}
@@ -276,7 +266,7 @@ export function SortableSourceList({
 								rowRefs.current[index] = el
 							}}
 							className={`${styles.fileRow} ${sortable ? styles.fileRowSortable : ''} ${isDragged ? styles.fileRowDragging : ''} ${isSettling ? styles.fileRowSettling : ''}`}
-							style={getRowStyle(index)}
+							style={rowStyle}
 							onPointerDown={(event) => startPointer(index, event)}
 							onPointerMove={movePointer}
 							onPointerUp={() => finishDrag(true)}
@@ -284,8 +274,8 @@ export function SortableSourceList({
 						>
 							{items.length > 1 && (
 								<>
-									<button
-										type="button"
+									<Button
+										variant="unstyled"
 										className={styles.dragHandle}
 										disabled={disabled}
 										aria-label={t('拖动调整《{{name}}》顺序（方向键可微调）', {
@@ -310,7 +300,7 @@ export function SortableSourceList({
 											size={15}
 											strokeWidth={1.8}
 										/>
-									</button>
+									</Button>
 									<span className={styles.fileOrder} aria-hidden="true">
 										{String(visualOrder).padStart(2, '0')}
 									</span>

@@ -20,7 +20,6 @@
 	"删除版本 {{version}} 的{{name}}": "Delete {{name}} from version {{version}}",
 	"删除这个存档？": "Delete this save?",
 	"制作中": "In production",
-	"制片": "Producer",
 	"前景": "Foreground",
 	"前进一句": "Advance one line",
 	"历史记录": "History",
@@ -121,7 +120,6 @@
 	"跳过": "Skip",
 	"跳过中": "Skipping",
 	"跳过已读": "Skip read lines",
-	"边玩边改（唤出制片）": "Edit while playing (bring up the Producer)",
 	"返回": "Return",
 	"返回书库": "Return to library",
 	"返回作品页": "Return to work page",
@@ -138,6 +136,7 @@
 	"重画当前画面": "Redraw the current visual",
 	"重看": "Rereading",
 	"重看结束": "Rereading finished",
+	"问制片": "Ask Producer",
 	"隐藏": "Hide",
 	"隐藏界面": "Hide UI"
 }

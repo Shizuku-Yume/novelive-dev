@@ -2414,17 +2414,17 @@ test('Bible hub anchor+focus crew jumps and side producer drawer', async () => {
 			await expect(page.getByTestId('bible-summon-producer-btn')).toBeVisible()
 			await page.getByTestId('bible-summon-producer-btn').click()
 
-			const drawer = page.getByTestId('side-producer-drawer')
+			const drawer = page.getByTestId('producer-side-drawer')
 			await expect(drawer).toBeVisible()
 			// 预填焦点（当前选中角色凛）
-			const focusChip = page.getByTestId('side-producer-focus-chip')
+			const focusChip = page.getByTestId('crew-active-focus-chip')
 			await expect(focusChip).toBeVisible()
 			await expect(focusChip).toContainText('凛')
 
 			await page
-				.getByTestId('side-producer-input')
+				.getByTestId('crew-composer-input')
 				.fill('请统一检查凛与潇在雾季服装上的连贯性。')
-			await page.getByTestId('side-producer-send').click()
+			await page.getByTestId('crew-composer-send').click()
 
 			await expect
 				.poll(async () =>
@@ -2436,7 +2436,7 @@ test('Bible hub anchor+focus crew jumps and side producer drawer', async () => {
 					),
 				)
 				.toBe(true)
-			await capture(page, '07-side-producer-drawer.png')
+			await capture(page, '07-producer-side-drawer.png')
 			await assertCleanPage(page)
 		})
 	} finally {

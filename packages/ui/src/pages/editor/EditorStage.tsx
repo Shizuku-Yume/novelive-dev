@@ -8,7 +8,7 @@ import {
 	User,
 } from 'lucide-react'
 import { type RefObject, useState } from 'react'
-import { Spinner } from '../../components/Button'
+import { Button, Spinner } from '../../components/Button'
 import { Tooltip } from '../../components/Extended'
 import { scoped } from '../../i18n'
 import {
@@ -121,9 +121,9 @@ export function EditorStage({
 						const expr = expressionLabel(member.assetId, assetInfo)
 						const badgeText = expr ? `${shownName} · ${expr}` : shownName
 						return (
-							<button
+							<Button
 								key={member.slot}
-								type="button"
+								variant="unstyled"
 								className="editor-stage-cast"
 								data-slot={member.slot}
 								data-speaking={speaking ? 'true' : 'false'}
@@ -154,11 +154,11 @@ export function EditorStage({
 										</span>
 									)
 								})()}
-							</button>
+							</Button>
 						)
 					})}
-					<button
-						type="button"
+					<Button
+						variant="unstyled"
 						className="editor-stage-nav-btn editor-stage-nav-prev"
 						aria-label={t('上一句')}
 						disabled={activeIdx <= 0}
@@ -170,9 +170,9 @@ export function EditorStage({
 						}}
 					>
 						<ChevronLeft aria-hidden="true" size={18} strokeWidth={1.8} />
-					</button>
-					<button
-						type="button"
+					</Button>
+					<Button
+						variant="unstyled"
 						className="editor-stage-nav-btn editor-stage-nav-next"
 						aria-label={t('下一句')}
 						disabled={activeIdx < 0 || activeIdx >= sentences.length - 1}
@@ -184,7 +184,7 @@ export function EditorStage({
 						}}
 					>
 						<ChevronRight aria-hidden="true" size={18} strokeWidth={1.8} />
-					</button>
+					</Button>
 					{activeSentence?.kind === 'caption' ? (
 						<div className="editor-stage-caption-wrap">
 							<span className="editor-stage-caption">
@@ -221,8 +221,8 @@ export function EditorStage({
 			{playing && (
 				<div className="editor-stage-playback">
 					<Tooltip text={paused ? t('继续') : t('暂停')}>
-						<button
-							type="button"
+						<Button
+							variant="unstyled"
 							className="editor-stage-pill-btn"
 							onClick={onTogglePause}
 						>
@@ -234,18 +234,18 @@ export function EditorStage({
 							<span className="label-caps label-caps-zh">
 								{paused ? t('继续') : t('暂停')}
 							</span>
-						</button>
+						</Button>
 					</Tooltip>
 					<Tooltip text={t('停止（Esc）')}>
-						<button
-							type="button"
+						<Button
+							variant="unstyled"
 							className="editor-stage-pill-btn"
 							aria-label={t('停止预览')}
 							onClick={onStopPlay}
 						>
 							<Square aria-hidden="true" size={15} strokeWidth={1.8} />
 							<span className="label-caps label-caps-zh">{t('停止')}</span>
-						</button>
+						</Button>
 					</Tooltip>
 				</div>
 			)}

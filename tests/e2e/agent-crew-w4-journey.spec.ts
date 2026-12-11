@@ -360,8 +360,8 @@ test.describe('agent-crew W4 real Electron end-to-end journey', () => {
 
 				const guard = page.getByTestId('import-model-guard')
 				await expect(guard).toBeVisible()
-				await expect(guard).toContainText('开始前请先配置模型')
-				await expect(guard).toContainText('设置 → 模型')
+				await expect(guard).toContainText('尚未完成配置')
+				await expect(guard).toContainText('前往模型设置')
 				await expect(page.getByTestId('import-create-btn')).toBeDisabled()
 				await assertNoRawLeaks(page)
 				await maybeCapture(page, '01-import-model-guard.png')
@@ -1140,7 +1140,7 @@ test.describe('agent-crew W4 real Electron end-to-end journey', () => {
 					readerPage.getByRole('button', { name: '在编辑器中打开这里' }),
 				).toHaveCount(0)
 				await expect(
-					readerPage.getByRole('button', { name: '边玩边改（唤出制片）' }),
+					readerPage.getByRole('button', { name: '问制片' }),
 				).toHaveCount(0)
 				await maybeCapture(readerPage, '06-pure-player-import.png')
 			})

@@ -156,71 +156,8 @@ function statusLine({
 					icon: PackageOpen,
 					tone: 'quiet' as const,
 				}
-	if (crewState === 'running') {
-		return chapters > 0
-			? {
-					text: t('已发布 {{published}} / {{chapters}} 章', counts),
-					icon: Clapperboard,
-					tone: 'quiet' as const,
-				}
-			: {
-					text: t('制作中'),
-					icon: Clapperboard,
-					tone: 'quiet' as const,
-				}
-	}
-	if (crewState === 'queued') {
-		return chapters > 0
-			? {
-					text: t('已发布 {{published}} / {{chapters}} 章', counts),
-					icon: Clapperboard,
-					tone: 'quiet' as const,
-				}
-			: {
-					text: t('排队中'),
-					icon: Clapperboard,
-					tone: 'quiet' as const,
-				}
-	}
-	if (crewState === 'waiting_confirm') {
-		return chapters > 0
-			? {
-					text: t('已发布 {{published}} / {{chapters}} 章 · 待确认', counts),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-			: {
-					text: t('待确认'),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-	}
-	if (crewState === 'needs_attention') {
-		return chapters > 0
-			? {
-					text: t('已发布 {{published}} / {{chapters}} 章 · 需要处理', counts),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-			: {
-					text: t('需要处理'),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-	}
-	if (crewState === 'paused') {
-		return chapters > 0 && published > 0
-			? {
-					text: t('已发布 {{published}} / {{chapters}} 章 · 已停止', counts),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-			: {
-					text: t('已停止'),
-					icon: CircleAlert,
-					tone: 'attention' as const,
-				}
-	}
+	// 状态词只由 StatusTag 表达（一张卡一个状态）；这里只报进度——例外是
+	// 从未开始制作的空作品：它不贴状态词，「尚未开始制作」就是它的状态。
 	if (crewState === 'done' || (chapters > 0 && published === chapters)) {
 		return chapters > 0
 			? {
@@ -234,14 +171,21 @@ function statusLine({
 					tone: 'done' as const,
 				}
 	}
-	if (chapters === 0)
+	const producing = crewState === 'running' || crewState === 'queued'
+	if (chapters > 0)
 		return {
-			text: t('尚未开始制作'),
-			icon: BookOpen,
+			text: t('已发布 {{published}} / {{chapters}} 章', counts),
+			icon: producing ? Clapperboard : BookOpen,
+			tone: 'quiet' as const,
+		}
+	if (crewState)
+		return {
+			text: t('暂无可游玩章节'),
+			icon: producing ? Clapperboard : BookOpen,
 			tone: 'quiet' as const,
 		}
 	return {
-		text: t('已发布 {{published}} / {{chapters}} 章', counts),
+		text: t('尚未开始制作'),
 		icon: BookOpen,
 		tone: 'quiet' as const,
 	}
@@ -253,7 +197,7 @@ function resolveWorkCardStatus({
 }: {
 	work: LibraryWork
 	crewState: CrewWorkState | null
-}): { label: string; tone: StatusTagTone } {
+}): { label?: string; tone?: StatusTagTone } {
 	if (crewState === 'running') {
 		return { label: t('制作中'), tone: 'active' }
 	}
@@ -278,6 +222,9 @@ function resolveWorkCardStatus({
 	if (work.reviewPending) {
 		return { label: t('待确认'), tone: 'warning' }
 	}
+	// 从未进过队列、也没有产出的作品不是「已暂停」：进度行「尚未开始制作」
+	// 已是这张卡唯一的状态表达，不再叠一个状态词。
+	if (work.chapters === 0) return {}
 	return { label: t('已暂停'), tone: 'neutral' }
 }
 
@@ -405,11 +352,7 @@ const WorkCard = memo(function WorkCard({
 							) : null}
 							<span
 								className={`${styles.status} ${
-									line.tone === 'attention'
-										? styles.statusAttention
-										: line.tone === 'done'
-											? styles.statusDone
-											: styles.statusQuiet
+									line.tone === 'done' ? styles.statusDone : styles.statusQuiet
 								}`}
 								id={`work-progress-${id}`}
 							>
@@ -464,8 +407,8 @@ const WorkCard = memo(function WorkCard({
 	if (selectable)
 		return (
 			<div className={styles.cardWrap}>
-				<button
-					type="button"
+				<Button
+					variant="unstyled"
 					className={`glass-panel ${styles.card} ${styles.cardSelectable} ${selected ? styles.cardSelected : ''}`}
 					aria-pressed={Boolean(selected)}
 					aria-labelledby={`work-title-${id}`}
@@ -473,7 +416,7 @@ const WorkCard = memo(function WorkCard({
 					onClick={onToggleSelect}
 				>
 					{body}
-				</button>
+				</Button>
 				<span
 					aria-hidden="true"
 					className={`${styles.selectBadge} ${selected ? styles.selectBadgeChecked : ''}`}
@@ -527,8 +470,8 @@ const ProjectWorkCard = memo(function ProjectWorkCard({
 }: {
 	work: LibraryWork
 	crewState: CrewWorkState | null
-	statusLabel: string
-	statusTone: StatusTagTone
+	statusLabel?: string
+	statusTone?: StatusTagTone
 	reading?: ReadingProgress
 	selectable?: boolean
 	selected?: boolean
@@ -569,9 +512,6 @@ const ProjectWorkCard = memo(function ProjectWorkCard({
 			statusTone={statusTone}
 			reading={reading}
 			mainVisual={mainVisual}
-			badge={
-				work.reviewPending ? <Chip active>{t('导入尚未核对')}</Chip> : undefined
-			}
 			actions={
 				<CardMenu
 					label={t('更多操作')}

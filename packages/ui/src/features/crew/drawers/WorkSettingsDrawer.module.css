@@ -8,10 +8,12 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: var(--space-px-14);
-	border: 1px solid var(--hairline);
-	border-radius: var(--radius-inset);
-	background: var(--surface-sunken);
+}
+
+/* 分组间用细分隔线：抽屉本身是 overlay 表面，不再嵌套灰底块 */
+.section + .section {
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--hairline);
 }
 
 .sectionHead {
@@ -22,6 +24,14 @@
 }
 
 .sectionTitle {
+	margin: 0;
+	font-size: var(--text-14);
+	font-weight: 700;
+	line-height: 1.4;
+	color: var(--color-on-surface);
+}
+
+.subTitle {
 	color: var(--color-on-surface-variant);
 }
 
@@ -63,34 +73,6 @@
 	align-items: center;
 	gap: var(--space-2);
 	flex-wrap: wrap;
-}
-
-.colorPickerWrap {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 34px;
-	height: 34px;
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-control);
-	background: var(--surface-raised);
-	overflow: hidden;
-	flex-shrink: 0;
-}
-
-.colorPickerInput {
-	width: 100%;
-	height: 100%;
-	padding: 0;
-	border: none;
-	background: transparent;
-	cursor: pointer;
-}
-
-.colorPickerInput:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
 }
 
 .accentHexInput {

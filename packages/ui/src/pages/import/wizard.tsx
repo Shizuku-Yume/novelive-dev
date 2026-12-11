@@ -1,6 +1,7 @@
 import type { CommandInput } from '@novelive/creator/contract'
 import { BookOpen, FileImage, FileType2, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
+import { Button } from '../../components/Button'
 import { formatPath, useHomeDir } from '../../format/path'
 import { msg } from '../../i18n'
 import styles from './ImportPage.module.css'
@@ -52,8 +53,8 @@ export function DropZone({
 	// dragenter/dragleave 在子元素间成对触发；计数器只在最外层进出时翻转高亮。
 	const depth = useRef(0)
 	return (
-		<button
-			type="button"
+		<Button
+			variant="unstyled"
 			className={`${styles.drop}${dragging ? ` ${styles.dropActive}` : ''}`}
 			aria-label={ariaLabel}
 			disabled={disabled}
@@ -88,7 +89,7 @@ export function DropZone({
 			<Icon aria-hidden="true" size={24} strokeWidth={1.6} />
 			<strong>{title}</strong>
 			<span>{caption}</span>
-		</button>
+		</Button>
 	)
 }
 

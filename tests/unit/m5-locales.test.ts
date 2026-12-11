@@ -35,12 +35,30 @@ describe('M5 locales', () => {
 		(locale) => {
 			for (const [ns, keys] of Object.entries(messages)) {
 				const table = readLocale(locale, ns)
-				expect(Object.keys(table).sort(), `${locale}/${ns}`).toEqual(keys)
-				for (const key of keys) {
+				const localeKeys = Object.keys(table)
+				const pluralKeys = localeKeys.filter((key) => /_(one|other)$/.test(key))
+				const regularKeys = localeKeys.filter(
+					(key) => !/_(one|other)$/.test(key),
+				)
+				expect(regularKeys.sort(), `${locale}/${ns}`).toEqual(keys)
+				for (const key of pluralKeys) {
+					const base = key.replace(/_(one|other)$/, '')
+					expect(keys, `${locale}/${ns}: ${key} base`).toContain(base)
+					expect(
+						table[`${base}_one`],
+						`${locale}/${ns}: ${base}_one`,
+					).toBeDefined()
+					expect(
+						table[`${base}_other`],
+						`${locale}/${ns}: ${base}_other`,
+					).toBeDefined()
+				}
+				for (const key of localeKeys) {
+					const base = key.replace(/_(one|other)$/, '')
 					const value = table[key]
 					expect(value.trim(), `${locale}/${ns}: ${key}`).not.toBe('')
 					expect(placeholders(value), `${locale}/${ns}: ${key}`).toEqual(
-						placeholders(key),
+						placeholders(base),
 					)
 					if (locale === 'en')
 						expect(value, `en/${ns}: ${key}`).not.toMatch(cjk)

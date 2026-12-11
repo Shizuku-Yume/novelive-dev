@@ -5,10 +5,10 @@ export {
 } from './canvases/CrewCanvasDrawer'
 export { MemberDrawer, type MemberDrawerProps } from './drawers/MemberDrawer'
 export {
-	ProducerDrawer,
-	type ProducerDrawerProps,
 	type ProducerQuickPrompt,
-} from './drawers/ProducerDrawer'
+	ProducerSideDrawer,
+	type ProducerSideDrawerProps,
+} from './drawers/ProducerSideDrawer'
 export {
 	WorkSettingsDrawer,
 	type WorkSettingsDrawerProps,

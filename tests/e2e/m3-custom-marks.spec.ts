@@ -87,6 +87,11 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 					},
 				},
 			})
+			const chapterFile = projectFiles.chapter(playerRef)
+			await project.write(chapterFile, {
+				...(await project.read(chapterFile)),
+				published: true,
+			})
 			project.database
 				.prepare(
 					"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'done', 1, '{}', 0, 0)",
@@ -130,6 +135,7 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 			await page.evaluate(({ workId, chapterId }) => {
 				window.location.hash = `/work/${workId}/edit?chapterId=${chapterId}`
 			}, playerRef)
+			await page.getByRole('button', { name: '待处理' }).click()
 			const accept = page.getByRole('button', { name: '接受标记' })
 			await expect(accept).toBeEnabled()
 			const proposalRegion = page.getByRole('region', { name: '新标记提议' })
@@ -140,8 +146,10 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 			await expect(proposedStyle).not.toContainText('animation')
 			await accept.click()
 			await expect(accept).toHaveCount(0)
-			await page.getByRole('button', { name: '高级模式', exact: true }).click()
-			await page.getByRole('button', { name: '快捷位置', exact: true }).click()
+			await page.getByRole('tab', { name: '脚本', exact: true }).click()
+			await page
+				.getByRole('button', { name: '跳转到句子', exact: true })
+				.click()
 			const line = page.getByRole('menuitem', { name: /^4 ·/ })
 			await expect(line).toBeVisible()
 			await line.click()
@@ -158,7 +166,9 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 			await expect(save).toBeEnabled()
 			await save.click()
 			await expect(save).toHaveCount(0)
-			await page.getByRole('button', { name: '快捷位置', exact: true }).click()
+			await page
+				.getByRole('button', { name: '跳转到句子', exact: true })
+				.click()
 			await page.getByRole('menuitem', { name: /^7 ·/ }).click()
 			await script.press('End')
 			await script.press('Shift+Home')
@@ -168,7 +178,9 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 			await expect(save).toBeEnabled()
 			await save.click()
 			await expect(save).toHaveCount(0)
-			await page.getByRole('button', { name: '快捷位置', exact: true }).click()
+			await page
+				.getByRole('button', { name: '跳转到句子', exact: true })
+				.click()
 			await line.click()
 			await page.getByRole('button', { name: '从当前句预览' }).click()
 			const preview = page.locator('.editor-stage .nl-player-text')
@@ -262,22 +274,29 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 			await page.evaluate(({ workId, chapterId }) => {
 				window.location.hash = `/work/${workId}/edit?chapterId=${chapterId}`
 			}, playerRef)
-			await page.getByRole('button', { name: '高级模式', exact: true }).click()
+			await page.getByRole('tab', { name: '脚本', exact: true }).click()
 			const stage = page.locator('.editor-stage')
 			await stage.evaluate((element) => {
-				element.style.height = '220px'
+				element.style.width = '391px'
 			})
 			async function expectRevealedPreviewGlyph(
 				line: number,
 				character: string,
 			) {
 				await page
-					.getByRole('button', { name: '快捷位置', exact: true })
+					.getByRole('button', { name: '跳转到句子', exact: true })
 					.click()
 				await page
 					.getByRole('menuitem', { name: new RegExp(`^${line} ·`) })
 					.click()
-				await page.getByRole('button', { name: '从当前句预览' }).click()
+				// 预览开着时按钮显示为「停止」：第二次起要先停再从当前句重启。
+				const startPreview = page.getByRole('button', { name: '从当前句预览' })
+				if (!(await startPreview.count()))
+					await page
+						.locator('.editor-actions')
+						.getByRole('button', { name: '停止预览', exact: true })
+						.click()
+				await startPreview.click()
 				const glyph = stage.locator('.nl-text-display [data-glyph]').first()
 				await expect(glyph).toHaveText(character)
 				await expect(glyph).toHaveCSS('visibility', 'visible')

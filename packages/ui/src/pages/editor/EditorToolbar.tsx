@@ -2,6 +2,7 @@ import {
 	BookmarkPlus,
 	BookOpen,
 	Check,
+	ChevronDown,
 	Clapperboard,
 	History,
 	MessageSquare,
@@ -142,34 +143,38 @@ export function EditorToolbar({
 			<div className="editor-crew-actions">
 				<Button
 					icon={MessageSquare}
-					aria-label={t('制片')}
+					aria-label={t('问制片')}
 					aria-pressed={producerOpen}
 					data-active={producerOpen || undefined}
 					data-testid="editor-producer-toggle"
 					onClick={onToggleProducer}
 				>
-					{t('制片')}
+					{t('问制片')}
 				</Button>
-				{hasScene && hasChapter ? (
-					<>
-						<Button
-							variant="ghost"
-							icon={PenLine}
-							data-testid="editor-jump-writer"
-							onClick={onJumpWriter}
-						>
-							{t('找编剧改')}
-						</Button>
-						<Button
-							variant="ghost"
-							icon={Clapperboard}
-							data-testid="editor-jump-director"
-							onClick={onJumpDirector}
-						>
-							{t('找导演改')}
-						</Button>
-					</>
-				) : null}
+				<Dropdown
+					label={t('更多制片操作')}
+					className="editor-toolbar-dropdown nl-btn"
+					triggerTestId="editor-producer-menu"
+					trigger={
+						<ChevronDown aria-hidden="true" size={14} strokeWidth={1.8} />
+					}
+					items={[
+						{
+							label: t('找编剧改'),
+							icon: PenLine,
+							disabled: !hasScene || !hasChapter,
+							testId: 'editor-jump-writer',
+							onSelect: onJumpWriter,
+						},
+						{
+							label: t('找导演改'),
+							icon: Clapperboard,
+							disabled: !hasScene || !hasChapter,
+							testId: 'editor-jump-director',
+							onSelect: onJumpDirector,
+						},
+					]}
+				/>
 			</div>
 			<Dropdown
 				label={t('更多')}

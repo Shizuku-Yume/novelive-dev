@@ -1,58 +1,34 @@
 import type { WorkSettings } from '@novelive/format/model'
 import { Clock3, Gauge } from 'lucide-react'
-import type { CSSProperties } from 'react'
 import { Tooltip } from '../../components/Extended'
 import { scoped } from '../../i18n'
 import { parseRich } from './sentence-lines'
 
 const t = scoped('editor')
 
-function segStyle(
+function segClass(
 	mark: string,
-	base: 'stage' | 'list',
 	customMarks: WorkSettings['customMarks'],
-): CSSProperties | undefined {
-	const accent =
-		base === 'stage' ? 'var(--stage-accent)' : 'var(--color-primary)'
+): string {
 	switch (mark) {
 		case 'em':
-			return { color: accent, fontWeight: 500 }
+			return 'editor-rt editor-rt-em'
 		case 'b':
-			return { fontWeight: 800 }
+			return 'editor-rt editor-rt-b'
 		case 'dim':
-			return { opacity: 0.55 }
+			return 'editor-rt editor-rt-dim'
 		case 'whisper':
-			return { opacity: 0.72, fontSize: '0.88em' }
+			return 'editor-rt editor-rt-whisper'
 		case 'shout':
-			return { fontWeight: 800, fontSize: '1.2em', letterSpacing: '0.04em' }
+			return 'editor-rt editor-rt-shout'
 		case 'glitch':
-			return {
-				display: 'inline-block',
-				transform: 'skewX(-6deg)',
-				textShadow: `1px 0 color-mix(in srgb, var(--color-error) 80%, transparent), -1px 0 color-mix(in srgb, ${accent} 80%, transparent)`,
-			}
+			return 'editor-rt editor-rt-glitch'
 		case 'hl':
-			return {
-				background:
-					base === 'stage'
-						? 'color-mix(in srgb, var(--stage-accent) 28%, transparent)'
-						: 'var(--accent-wash)',
-				padding: '0 3px',
-				borderRadius: 'var(--radius-tag)',
-			}
-		default: {
-			if (mark in customMarks) {
-				return {
-					background:
-						base === 'stage'
-							? 'color-mix(in srgb, var(--stage-text) 14%, transparent)'
-							: 'var(--accent-wash)',
-					padding: '0 4px',
-					borderRadius: 'var(--radius-tag)',
-				}
-			}
-			return { textDecoration: 'underline dotted', textUnderlineOffset: 3 }
-		}
+			return 'editor-rt editor-rt-hl'
+		default:
+			return mark in customMarks
+				? 'editor-rt editor-rt-custom'
+				: 'editor-rt editor-rt-plain'
 	}
 }
 
@@ -65,8 +41,6 @@ export function RichText({
 	base?: 'stage' | 'list'
 	customMarks: WorkSettings['customMarks']
 }) {
-	const iconColor =
-		base === 'stage' ? 'var(--stage-accent)' : 'var(--color-outline)'
 	return (
 		<>
 			{parseRich(src).map((s, i) => {
@@ -80,7 +54,11 @@ export function RichText({
 						s.text
 					)
 					const styled = (
-						<span key={key} style={segStyle(s.mark, base, customMarks)}>
+						<span
+							key={key}
+							className={segClass(s.mark, customMarks)}
+							data-base={base}
+						>
 							{inner}
 						</span>
 					)
@@ -96,13 +74,7 @@ export function RichText({
 					return (
 						<ruby key={key}>
 							{s.text}
-							<rt
-								style={{
-									fontSize: '0.55em',
-									color: iconColor,
-									letterSpacing: '0.05em',
-								}}
-							>
+							<rt className="editor-rt editor-rt-reading" data-base={base}>
 								{s.reading}
 							</rt>
 						</ruby>
@@ -116,26 +88,20 @@ export function RichText({
 							<Clock3
 								size={13}
 								aria-hidden="true"
-								style={{
-									color: iconColor,
-									verticalAlign: '-2px',
-									margin: '0 1px',
-								}}
+								className="editor-rt editor-rt-icon"
+								data-base={base}
 							/>
 						</Tooltip>
 					)
 				// speed
 				return (
 					<Tooltip key={key} text={t('变速 ×{{factor}}', { factor: s.factor })}>
-						<span style={{ borderBottom: `1px dotted ${iconColor}` }}>
+						<span className="editor-rt editor-rt-speed" data-base={base}>
 							<Gauge
 								size={12}
 								aria-hidden="true"
-								style={{
-									color: iconColor,
-									verticalAlign: '-2px',
-									marginRight: 1,
-								}}
+								className="editor-rt editor-rt-icon"
+								data-base={base}
 							/>
 							{s.text}
 						</span>

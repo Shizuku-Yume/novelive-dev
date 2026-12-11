@@ -93,7 +93,8 @@ export function ImageParamsCard({
 			className={`glass-panel ${styles.card}`}
 			aria-label={t('生图参数')}
 		>
-			<button
+			<Button
+				variant="unstyled"
 				type="button"
 				className={styles.paramHeader}
 				aria-expanded={open}
@@ -113,7 +114,7 @@ export function ImageParamsCard({
 				<span className="nl-chevron" data-open={open}>
 					<ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
 				</span>
-			</button>
+			</Button>
 			<Collapse open={open}>
 				<div className={styles.paramBody}>
 					<fieldset className={styles.fields} disabled={saving}>

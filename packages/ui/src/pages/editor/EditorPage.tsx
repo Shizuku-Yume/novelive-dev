@@ -1,4 +1,5 @@
 import { ArrowLeft, BookOpen, FileText, Hammer } from 'lucide-react'
+import { Button } from '../../components/Button'
 import { Banner } from '../../components/Extended'
 import {
 	ButtonLink,
@@ -7,7 +8,7 @@ import {
 } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { EmptyState, Page, PageAction } from '../../components/Page'
-import { ProducerDrawer } from '../../features/crew'
+import { ProducerSideDrawer } from '../../features/crew'
 import { scoped } from '../../i18n'
 import { crewRoute } from '../../routes/production'
 import { CompareModal } from './CompareModal'
@@ -53,24 +54,22 @@ export function EditorPage() {
 
 	return (
 		<Page
+			titleLabel={t('编辑器')}
 			title={
-				<>
-					<span className="editor-sr-only">{t('编辑器')}</span>
-					{scene && chapter ? (
-						<EditorSubtitle
-							chapter={chapter}
-							chapterId={chapterId}
-							chapters={editor.chapters}
-							sceneIndex={editor.sceneIndex}
-							busy={editBusy}
-							dirty={dirty}
-							onChooseChapter={editor.chooseChapter}
-							onChooseScene={editor.chooseScene}
-						/>
-					) : (
-						<span className="editor-header-placeholder">{t('编辑器')}</span>
-					)}
-				</>
+				scene && chapter ? (
+					<EditorSubtitle
+						chapter={chapter}
+						chapterId={chapterId}
+						chapters={editor.chapters}
+						sceneIndex={editor.sceneIndex}
+						busy={editBusy}
+						dirty={dirty}
+						onChooseChapter={editor.chooseChapter}
+						onChooseScene={editor.chooseScene}
+					/>
+				) : (
+					<span className="editor-header-placeholder">{t('编辑器')}</span>
+				)
 			}
 			width="full"
 			compactHeader
@@ -402,8 +401,8 @@ export function EditorPage() {
 									aria-label={t('候选图片')}
 								>
 									{editor.pendingPicker.candidates.map((candidate, index) => (
-										<button
-											type="button"
+										<Button
+											variant="unstyled"
 											className="editor-candidate-card"
 											key={candidate.id}
 											aria-label={t('选择版本 {{value}}', {
@@ -462,7 +461,7 @@ export function EditorPage() {
 											<span className="editor-candidate-badge label-caps label-caps-zh">
 												{t('候选 {{value}}', { value: index + 1 })}
 											</span>
-										</button>
+										</Button>
 									))}
 								</section>
 							</Modal>
@@ -470,7 +469,7 @@ export function EditorPage() {
 					</>
 				)}
 				{id ? (
-					<ProducerDrawer
+					<ProducerSideDrawer
 						workId={id}
 						open={editor.producerOpen}
 						onClose={editor.closeProducer}
@@ -478,7 +477,7 @@ export function EditorPage() {
 						contextSummary={editor.contextSummary}
 						quickPrompts={editor.quickPrompts}
 						extraFocusCandidates={editor.extraFocusCandidates}
-						mode="inline"
+						mode="overlay"
 						testId="editor-producer-drawer"
 					/>
 				) : null}

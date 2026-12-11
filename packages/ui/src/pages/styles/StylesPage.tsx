@@ -450,7 +450,8 @@ function CreateStyleDialog({
 					/>
 				</Field>
 				<div>
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className={`${styles.drop}${dragging ? ` ${styles.dropActive}` : ''}`}
 						disabled={busy}
@@ -475,7 +476,7 @@ function CreateStyleDialog({
 						<ImagePlus aria-hidden="true" size={24} strokeWidth={1.6} />
 						<strong>{t('上传参考图')}</strong>
 						<span>{t('拖入或点击选择，PNG / JPG / WebP')}</span>
-					</button>
+					</Button>
 					<input
 						ref={picker}
 						hidden
@@ -491,7 +492,8 @@ function CreateStyleDialog({
 						{files.map((entry) => (
 							<li key={entry.id} className={styles.thumb}>
 								<img src={entry.url} alt={entry.file.name} />
-								<button
+								<Button
+									variant="unstyled"
 									type="button"
 									className={styles.thumbRemove}
 									aria-label={t('移除 {{name}}', { name: entry.file.name })}
@@ -500,7 +502,7 @@ function CreateStyleDialog({
 									onClick={() => removeFile(entry.id)}
 								>
 									<X size={10} strokeWidth={1.8} />
-								</button>
+								</Button>
 							</li>
 						))}
 					</ul>

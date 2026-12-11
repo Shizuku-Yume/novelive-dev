@@ -5,6 +5,8 @@
 	background: var(--color-background);
 	color: var(--color-on-surface);
 	font-family: var(--font-body);
+	/* 阅读字号的作品级默认：设置生效后由 JS 在 host 上覆写同名字段 */
+	--player-font-size: 30px;
 }
 
 .nl-player-stage,
@@ -187,13 +189,13 @@
 			172deg,
 			color-mix(
 					in srgb,
-					color-mix(in srgb, white 90%, burlywood) 94%,
+					color-mix(in srgb, var(--stage-ink) 90%, var(--stage-paper-tint)) 94%,
 					transparent
 				)
 				0%,
 			color-mix(
 					in srgb,
-					color-mix(in srgb, white 84%, burlywood)
+					color-mix(in srgb, var(--stage-ink) 84%, var(--stage-paper-tint))
 						calc(min(var(--player-dialogue-opacity, 0.9) + 0.14, 0.98) * 100%),
 					transparent
 				)

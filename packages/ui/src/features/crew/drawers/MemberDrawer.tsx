@@ -17,6 +17,7 @@ import {
 import { Check, CircleAlert, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, IconButton } from '../../../components/Button'
+import { Chip } from '../../../components/Card'
 import { Banner, Drawer } from '../../../components/Extended'
 import { ErrorNotice, LoadingState } from '../../../components/Feedback'
 import {
@@ -46,16 +47,6 @@ export interface MemberDrawerProps {
 	chapters?: readonly { chapterId: string; title: string; seq: number }[]
 	onClose: () => void
 	onUpdated?: () => void
-}
-
-const ROLE_DUTIES: Record<CrewRoleDto, string> = {
-	producer: msg('统筹卷进度、阶段门禁与各成员协作调度。'),
-	archivist: msg('整理原作大纲、人物地点设定集与术语一致性。'),
-	writer: msg('将原文章节改编为互动演出剧本与分支台词。'),
-	reviewer: msg('核验剧本对原作的忠实度、文风与连续性。'),
-	director: msg('编排镜头舞台调度、角色站位与美术素材清单。'),
-	painter: msg('绘制立绘、表情差分、场景背景与剧情 CG。'),
-	art_supervisor: msg('审查画风统一性、画面瑕疵与敏感内容合规。'),
 }
 
 const SLOT_ORDER: readonly TextSlot[] = ['main', 'fast', 'writing', 'visual']
@@ -576,23 +567,22 @@ export function MemberDrawer({
 
 	return (
 		<Drawer
-			mode="inline"
 			width={400}
 			open={open}
 			onClose={onClose}
 			title={t('成员规则与模型')}
 			subtitle={roleMeta.label}
+			headerLead={
+				<RoleBadge
+					role={role}
+					size="lg"
+					active
+					testId="member-drawer-profile"
+				/>
+			}
 			testId="crew-member-drawer"
 		>
 			<div className={styles.root}>
-				<div className={styles.profileCard} data-testid="member-drawer-profile">
-					<RoleBadge role={role} size="lg" active />
-					<div className={styles.profileMeta}>
-						<h3 className={styles.profileName}>{roleMeta.label}</h3>
-						<p className={styles.profileDuty}>{t(ROLE_DUTIES[role])}</p>
-					</div>
-				</div>
-
 				{loading && bindings.length === 0 && (
 					<LoadingState text={t('正在加载成员配置…')} />
 				)}
@@ -614,9 +604,7 @@ export function MemberDrawer({
 
 				<section className={styles.section} data-testid="member-drawer-models">
 					<div className={styles.sectionHead}>
-						<span className={`label-caps label-caps-zh ${styles.sectionTitle}`}>
-							{t('模型热切换')}
-						</span>
+						<h3 className={styles.sectionTitle}>{t('模型热切换')}</h3>
 						{primaryBinding && (
 							<StatusTag
 								size="sm"
@@ -663,10 +651,8 @@ export function MemberDrawer({
 							data-testid="member-drawer-painter-variant"
 						>
 							<div className={styles.sectionHead}>
-								<span
-									className={`label-caps label-caps-zh ${styles.sectionTitle}`}
-								>
-									{t('差分快速模型（painterVariant）')}
+								<span className={`label-caps label-caps-zh ${styles.subTitle}`}>
+									{t('差分快速模型')}
 								</span>
 								<StatusTag
 									size="sm"
@@ -719,11 +705,7 @@ export function MemberDrawer({
 						data-testid="member-drawer-writer-config"
 					>
 						<div className={styles.sectionHead}>
-							<span
-								className={`label-caps label-caps-zh ${styles.sectionTitle}`}
-							>
-								{t('编剧参数与替换规则')}
-							</span>
+							<h3 className={styles.sectionTitle}>{t('编剧参数与替换规则')}</h3>
 						</div>
 
 						<Field label={t('文风模板')}>
@@ -803,9 +785,7 @@ export function MemberDrawer({
 
 						<div className={styles.replacementsBlock}>
 							<div className={styles.replacementsHead}>
-								<span
-									className={`label-caps label-caps-zh ${styles.sectionTitle}`}
-								>
+								<span className={`label-caps label-caps-zh ${styles.subTitle}`}>
 									{t('输出替换规则')}
 								</span>
 								<Button
@@ -942,7 +922,6 @@ export function MemberDrawer({
 
 						<div className={styles.sectionActions}>
 							<Button
-								size="sm"
 								variant="primary"
 								loading={savingWriter}
 								disabled={
@@ -961,9 +940,7 @@ export function MemberDrawer({
 
 				<section className={styles.section} data-testid="member-drawer-rules">
 					<div className={styles.sectionHead}>
-						<span className={`label-caps label-caps-zh ${styles.sectionTitle}`}>
-							{t('成员长期规则')}
-						</span>
+						<h3 className={styles.sectionTitle}>{t('成员长期规则')}</h3>
 						<span className={styles.hintNote}>
 							{t('{{count}} 条', { count: rules.length })}
 						</span>
@@ -997,8 +974,8 @@ export function MemberDrawer({
 									>
 										<div className={styles.ruleBody}>
 											<div className={styles.ruleMeta}>
-												<span className={styles.scopeChip}>{scopeLabel}</span>
-												<span className={styles.scopeChip}>{chapterLabel}</span>
+												<Chip>{scopeLabel}</Chip>
+												<Chip>{chapterLabel}</Chip>
 											</div>
 											<p className={styles.ruleText}>{rule.text}</p>
 										</div>
@@ -1072,7 +1049,7 @@ export function MemberDrawer({
 						</Field>
 						<div className={styles.sectionActions}>
 							<Button
-								variant="primary"
+								variant="secondary"
 								size="sm"
 								icon={Plus}
 								loading={addingRule}

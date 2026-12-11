@@ -565,13 +565,14 @@ async function tagVolatileElements(page: Page): Promise<void> {
 export async function shootSurface(
 	page: Page,
 	fileName: string,
+	expectedSize: [number, number] = [1400, 900],
 ): Promise<void> {
 	if (!SHOTS_DIR) throw new Error('NL_SHOTS_DIR 未设置')
 	const size = await page.evaluate(() => [
 		window.innerWidth,
 		window.innerHeight,
 	])
-	expect(size).toEqual([1400, 900])
+	expect(size).toEqual(expectedSize)
 	await tagVolatileElements(page)
 	await page.screenshot({
 		path: join(SHOTS_DIR, `${fileName}.png`),

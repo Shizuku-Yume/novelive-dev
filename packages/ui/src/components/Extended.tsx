@@ -40,6 +40,7 @@ export function Banner({
 	action,
 	className,
 	style,
+	testId,
 }: {
 	kind?: 'info' | 'warning' | 'error' | 'success'
 	icon?: LucideIcon
@@ -47,6 +48,7 @@ export function Banner({
 	action?: ReactNode
 	className?: string
 	style?: CSSProperties
+	testId?: string
 }) {
 	const kindClass = {
 		info: styles.bannerInfo,
@@ -68,6 +70,7 @@ export function Banner({
 				.filter(Boolean)
 				.join(' ')}
 			style={style}
+			data-testid={testId}
 		>
 			<Icon size={17} strokeWidth={1.8} aria-hidden="true" />
 			<div className={styles.bannerBody}>{children}</div>

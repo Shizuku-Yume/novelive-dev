@@ -247,7 +247,7 @@ export function useEditorPage() {
 	}, [])
 
 	// 状态探针镜像：回调本身用 useCallback 固定引用（memo 行的
-	// 问 Agent 按钮），点击时读的是当下状态而不是挂载时的闭包。
+	// 问制片 按钮），点击时读的是当下状态而不是挂载时的闭包。
 	const askProbeRef = useRef({
 		dirty,
 		line,

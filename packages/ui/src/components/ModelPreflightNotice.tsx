@@ -7,20 +7,28 @@ import { useEffect, useRef, useState } from 'react'
 import { msg, scoped } from '../i18n'
 import { Banner } from './Extended'
 import { ButtonLink, Details } from './Feedback'
+import { CREW_ROLE_IDS, CREW_ROLE_META, type CrewRoleId } from './RoleBadge'
 
 const t = scoped('components')
 
-/** 制作组角色 + 画师差分快速模型 + 图片模型的本地化名称（键即 preflight 的 role id）。 */
-const roleNames: Record<string, string> = {
-	producer: msg('制片'),
-	archivist: msg('资料员'),
-	writer: msg('编剧'),
-	reviewer: msg('审稿'),
-	director: msg('导演'),
-	painter: msg('画师'),
-	painterVariant: msg('画师差分快速模型'),
-	art_supervisor: msg('美术监修'),
-	image: msg('图片模型'),
+/**
+ * 预检表里的缺配项只按 7 个制作组职务点名（spec: 全局角色模型绑定收口为
+ * 同名 7 角色）。`painterVariant` 是「画师」卡下的差分快速子项，名归画师；
+ * chat-* 连接与 `image` 图片模型不是职务——返回 undefined，由调用方跳过
+ * （设置页的模型页签用槽位名单独展示它们）。
+ */
+function crewRoleName(role: string): string | undefined {
+	if (role === 'painterVariant') return CREW_ROLE_META.painter.label
+	if ((CREW_ROLE_IDS as readonly string[]).includes(role))
+		return CREW_ROLE_META[role as CrewRoleId].label
+	return undefined
+}
+
+/** 制作组职务（7 角色 + 画师差分子项）中是否存在带问题的行；chat/image 不计入。 */
+export function crewPreflightBlocked(result: PreflightResult): boolean {
+	return result.roles.some(
+		(row) => row.problems.length > 0 && crewRoleName(row.role) !== undefined,
+	)
 }
 
 const problemCopy: Record<PreflightProblemKind, string> = {
@@ -32,18 +40,15 @@ const problemCopy: Record<PreflightProblemKind, string> = {
 }
 
 /**
- * 有问题的角色按**问题种类**分组 → 「未分配模型：制片、编剧…（9）」。
- * 同类问题一次说完，不再 12× 重复角色（问题）清单。chat-* 角色并入「Agent」。
+ * 有问题的制作组职务按**问题种类**分组 → 「未分配模型：制片、编剧…（9）」。
+ * 同类问题一次说完；名单只含 7 个职务名（差分快速并入「画师」）。
  */
 export function formatPreflightSummary(result: PreflightResult): string {
 	const byProblem = new Map<PreflightProblemKind, Set<string>>()
 	for (const role of result.roles) {
 		if (!role.problems.length) continue
-		const name = role.role.startsWith('chat-')
-			? t('Agent')
-			: roleNames[role.role]
-				? t(roleNames[role.role])
-				: t('未命名角色')
+		const name = crewRoleName(role.role)
+		if (!name) continue
 		for (const { problem } of role.problems) {
 			const entry = byProblem.get(problem) ?? new Set<string>()
 			entry.add(name)
@@ -115,46 +120,54 @@ export function usePreflight(): {
  * 绝不出现只有错误没有下一步的表面。
  */
 export function ModelPreflightNotice({
-	hideAction = false,
+	testId,
+	ctaTestId,
 }: {
-	/** 页面已把「前往模型设置」提为页头主操作时置 true，横幅内不再重复。 */
-	hideAction?: boolean
+	testId?: string
+	ctaTestId?: string
 }) {
 	const { preflight: result } = usePreflight()
 
-	if (!result || result.ok) return null
+	if (!result || !crewPreflightBlocked(result)) return null
 	const summary = formatPreflightSummary(result)
 	if (!summary) return null
-	const broken = result.roles.filter((role) => role.problems.length > 0)
-	// 单行摘要：1 个角色指名带原因，多个角色只报数；分组明细收进折叠区。
+	const broken = result.roles.flatMap((role) => {
+		const name = crewRoleName(role.role)
+		return role.problems.length > 0 && name
+			? [{ name, problems: role.problems }]
+			: []
+	})
+	// 单行摘要：1 个职务指名带原因，多个职务只报数；分组明细收进折叠区。
+	// 同名职务（painter + painterVariant 都归「画师」）只算一次。
+	const brokenNames = [...new Set(broken.map((entry) => entry.name))]
 	const headline =
-		broken.length === 1
+		brokenNames.length === 1
 			? t('「{{role}}」角色尚未完成模型配置：{{reason}}', {
-					role: broken[0].role.startsWith('chat-')
-						? t('Agent')
-						: roleNames[broken[0].role]
-							? t(roleNames[broken[0].role])
-							: t('未命名角色'),
-					reason: [...new Set(broken[0].problems.map((p) => p.problem))]
+					role: brokenNames[0],
+					reason: [
+						...new Set(
+							broken.flatMap((entry) => entry.problems).map((p) => p.problem),
+						),
+					]
 						.map((problem) => t(problemCopy[problem]))
 						.join(t('、')),
 				})
-			: t('{{count}} 个模型角色尚未完成配置', { count: broken.length })
+			: t('{{count}} 个模型角色尚未完成配置', { count: brokenNames.length })
 	return (
 		<Banner
 			kind="warning"
 			action={
-				hideAction ? undefined : (
-					<ButtonLink
-						size="sm"
-						variant="secondary"
-						to="/settings/models?tab=roles"
-						icon={Settings2}
-					>
-						{t('前往模型设置')}
-					</ButtonLink>
-				)
+				<ButtonLink
+					size="sm"
+					variant="secondary"
+					to="/settings/models?tab=roles"
+					icon={Settings2}
+					data-testid={ctaTestId}
+				>
+					{t('前往模型设置')}
+				</ButtonLink>
 			}
+			testId={testId}
 		>
 			{headline}
 			<Details summary={t('查看明细')} maxHeight={160}>

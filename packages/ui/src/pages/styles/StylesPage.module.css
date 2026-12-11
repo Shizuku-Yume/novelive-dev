@@ -34,7 +34,7 @@
 	flex-shrink: 0;
 	grid-template-columns: 1fr 1fr;
 	grid-template-rows: 1fr 1fr;
-	gap: 2px;
+	gap: var(--space-px-2);
 	overflow: hidden;
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
@@ -158,6 +158,10 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);
+}
+.formGrid {
+	display: grid;
+	gap: var(--space-3);
 }
 
 /* 多图拖放区：沿用导入向导虚线拖选区的写法（wizard.tsx DropZone 的视觉） */

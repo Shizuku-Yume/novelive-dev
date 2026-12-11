@@ -1,6 +1,6 @@
 import { BookOpenText, MessageSquare, WandSparkles, X } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
-import { IconButton } from '../../components/Button'
+import { Button, IconButton } from '../../components/Button'
 import { ScrollArea } from '../../components/ScrollArea'
 import { SourceParagraphPopover } from '../../components/SourceParagraphPopover'
 import {
@@ -94,8 +94,8 @@ export function SourcePanel({
 					{t('原文')}
 					{range ? (
 						workId && chapterId && firstActiveParagraph ? (
-							<button
-								type="button"
+							<Button
+								variant="unstyled"
 								className="editor-source-range editor-source-range-btn"
 								aria-label={t('查看原文上下文')}
 								data-testid="editor-source-range-popover"
@@ -108,7 +108,7 @@ export function SourcePanel({
 							>
 								{' '}
 								· {range}
-							</button>
+							</Button>
 						) : (
 							<span className="editor-source-range"> · {range}</span>
 						)
@@ -134,19 +134,19 @@ export function SourcePanel({
 								data-linked={linked || undefined}
 								data-active={paragraph.id === activeParagraphId || undefined}
 							>
-								<button
-									type="button"
+								<Button
+									variant="unstyled"
 									className="editor-source-item"
 									disabled={disabled}
 									aria-pressed={linked}
 									onClick={() => onJumpParagraph(paragraph.id)}
 								>
 									{paragraph.text}
-								</button>
+								</Button>
 								<div className="row-actions editor-source-actions">
 									{workId && chapterId ? (
-										<button
-											type="button"
+										<Button
+											variant="unstyled"
 											className="editor-source-ask label-caps label-caps-zh"
 											aria-label={t('查看原文上下文')}
 											data-testid={`editor-source-popover-${paragraph.id}`}
@@ -164,11 +164,11 @@ export function SourcePanel({
 												strokeWidth={1.8}
 											/>
 											{t('上下文')}
-										</button>
+										</Button>
 									) : null}
 									{onAskProducerParagraph ? (
-										<button
-											type="button"
+										<Button
+											variant="unstyled"
 											className="editor-source-ask label-caps label-caps-zh"
 											data-testid={`editor-source-ask-producer-${paragraph.id}`}
 											disabled={disabled}
@@ -180,10 +180,10 @@ export function SourcePanel({
 												strokeWidth={1.8}
 											/>
 											{t('问制片')}
-										</button>
+										</Button>
 									) : null}
-									<button
-										type="button"
+									<Button
+										variant="unstyled"
 										className="editor-source-ask label-caps label-caps-zh"
 										disabled={disabled}
 										onClick={() => onAskParagraph(paragraph)}
@@ -194,7 +194,7 @@ export function SourcePanel({
 											strokeWidth={1.8}
 										/>
 										{t('让 Agent 按这段修改')}
-									</button>
+									</Button>
 								</div>
 							</div>
 						)

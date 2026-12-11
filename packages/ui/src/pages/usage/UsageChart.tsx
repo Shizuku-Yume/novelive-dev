@@ -5,6 +5,7 @@ import {
 	useRef,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { Button } from '../../components/Button'
 import { scoped } from '../../i18n'
 import { formatAxisLabel, formatPeriodDisplay } from './date-format'
 import styles from './UsagePage.module.css'
@@ -93,7 +94,8 @@ export function UsageChart({
 					const pinned = active && tip.pinned
 					const isMax = dayRow.calls === maxDay && dayRow.calls > 0
 					return (
-						<button
+						<Button
+							variant="unstyled"
 							key={dayRow.period}
 							type="button"
 							className={
@@ -145,7 +147,7 @@ export function UsageChart({
 									{formatAxisLabel(dayRow.period, granularity)}
 								</time>
 							) : null}
-						</button>
+						</Button>
 					)
 				})}
 			</div>

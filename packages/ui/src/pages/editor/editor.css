@@ -57,8 +57,12 @@
 .editor-crew-actions {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-1);
+	gap: 0;
 }
+
+/* 「问制片」与「更多制片操作」▾ 合成一个分体按钮（子元素规则在
+   .editor-toolbar-dropdown 基础样式之后：biome noDescendingSpecificity
+   要求高特异度选择器排在基础选择器后面）。 */
 
 .editor-subtitle {
 	display: flex;
@@ -67,18 +71,6 @@
 	min-width: 0;
 	font: 500 var(--text-13) / 1.4 var(--font-body);
 	letter-spacing: 0;
-}
-
-.editor-sr-only {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	padding: 0;
-	margin: -1px;
-	overflow: hidden;
-	clip: rect(0 0 0 0);
-	white-space: nowrap;
-	border: 0;
 }
 
 .editor-header-placeholder {
@@ -91,7 +83,7 @@
 }
 
 .editor-chapter-select select {
-	padding-block: 6px;
+	padding-block: var(--space-px-6);
 	overflow: hidden;
 	font-size: var(--text-13);
 	font-weight: 500;
@@ -105,7 +97,7 @@
 }
 
 .editor-scene-select select {
-	padding-block: 6px;
+	padding-block: var(--space-px-6);
 	overflow: hidden;
 	font-size: var(--text-13);
 	font-weight: 500;
@@ -177,7 +169,7 @@
 	justify-content: center;
 	min-width: 18px;
 	height: 18px;
-	padding: 0 5px;
+	padding: 0 var(--space-px-5);
 	border-radius: var(--radius-tag);
 	background: var(--accent-wash);
 	color: var(--color-primary);
@@ -186,6 +178,8 @@
 
 .editor-tray-panel {
 	position: fixed;
+	top: var(--tray-top, 0);
+	right: var(--tray-right, 0);
 	z-index: 150;
 	display: flex;
 	flex-direction: column;
@@ -214,7 +208,7 @@
 .editor-tray-row {
 	display: grid;
 	gap: var(--space-2);
-	padding: 10px 12px;
+	padding: var(--space-px-10) var(--space-3);
 	border-bottom: 1px solid var(--hairline);
 }
 
@@ -251,7 +245,7 @@
 	gap: var(--space-2);
 	height: 32px;
 	min-height: 32px;
-	padding: 0 8px;
+	padding: 0 var(--space-2);
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-control);
 	background: var(--panel-70);
@@ -268,6 +262,21 @@
 
 .editor-toolbar-dropdown:hover:not(:disabled) {
 	background: var(--white-90);
+}
+
+/* 「问制片」+「更多制片操作」▾ 分体按钮：无间隙、内侧方角，
+   中间一道发丝分隔线（由 ▾ 的左边线充当，主钮去掉右边线避免双线）。 */
+.editor-actions .editor-crew-actions > .nl-btn:first-child {
+	border-inline-end: 0;
+	border-start-end-radius: 0;
+	border-end-end-radius: 0;
+}
+
+.editor-actions .editor-crew-actions > .editor-toolbar-dropdown {
+	padding-inline: var(--space-1);
+	border-inline-start: 1px solid var(--hairline);
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
 }
 
 /* 控件重置用 :where()（特异度 0）：页头按钮/下拉的组件样式必须能盖过它。 */
@@ -298,7 +307,7 @@
 /* 页头按钮统一 32px / 13px / 500：与章节场景下拉同一行高阶梯。 */
 .editor-actions .nl-btn {
 	height: 32px;
-	padding: 0 12px;
+	padding: 0 var(--space-3);
 	font-size: var(--text-13);
 	font-weight: 500;
 	letter-spacing: 0;
@@ -387,7 +396,7 @@
 .editor-stage-column {
 	display: grid;
 	grid-template-rows: auto 56px minmax(220px, 1fr);
-	gap: 8px 0;
+	gap: var(--space-2) 0;
 	min-width: 0;
 	min-height: 0;
 }
@@ -622,7 +631,7 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	padding: 6px;
+	padding: var(--space-px-6);
 	border-radius: 50%;
 	background: color-mix(in srgb, var(--stage-text) 10%, var(--stage-scrim));
 	color: var(--stage-accent);
@@ -666,7 +675,7 @@
 }
 
 .editor-stage-caption {
-	padding: 8px 22px;
+	padding: var(--space-2) var(--space-5);
 	border: 1px solid var(--stage-border);
 	border-radius: var(--radius-inset);
 	background: color-mix(in srgb, var(--stage-text) 10%, var(--stage-scrim));
@@ -687,7 +696,7 @@
 
 .editor-stage-speaker-tab {
 	display: inline-block;
-	padding: 4px 16px;
+	padding: var(--space-1) var(--space-4);
 	border: 1px solid var(--stage-border);
 	border-bottom: 0;
 	border-radius: var(--radius-inset) var(--radius-inset) 0 0;
@@ -701,7 +710,7 @@
 
 .editor-stage-textbox {
 	min-height: 56px;
-	padding: 12px 18px 14px;
+	padding: var(--space-3) var(--space-px-18) var(--space-px-14);
 	border: 1px solid var(--stage-border);
 	border-radius: var(--radius-inset);
 	background: var(--stage-panel);
@@ -735,8 +744,8 @@
 .editor-stage-pill-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
-	padding: 6px 12px;
+	gap: var(--space-px-5);
+	padding: var(--space-px-6) var(--space-3);
 	border-radius: var(--radius-inset);
 	background: color-mix(in srgb, var(--stage-text) 10%, var(--stage-scrim));
 	color: var(--stage-accent);
@@ -852,7 +861,7 @@
 
 .editor-cast-text {
 	display: grid;
-	gap: 1px;
+	gap: calc(var(--space-px-2) / 2);
 	min-width: 0;
 	max-width: 160px;
 	text-align: start;
@@ -883,6 +892,8 @@
 
 .editor-cast-panel {
 	position: fixed;
+	top: var(--cast-top, 0);
+	left: var(--cast-left, 0);
 	z-index: 150;
 	display: flex;
 	flex-direction: column;
@@ -918,7 +929,7 @@
 }
 
 .editor-cast-variant {
-	padding: 3px 8px;
+	padding: var(--space-px-3) var(--space-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-tag);
 	color: var(--color-on-surface-variant);
@@ -939,8 +950,8 @@
 
 .editor-cast-expression {
 	display: grid;
-	gap: 3px;
-	padding: 4px;
+	gap: var(--space-px-3);
+	padding: var(--space-1);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-inset);
 	background: var(--surface-sunken);
@@ -983,7 +994,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: 4px 10px;
+	padding: var(--space-1) var(--space-px-10);
 	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-control);
 	background: var(--surface-raised);
@@ -1001,7 +1012,7 @@
 .editor-cast-regen-label {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	gap: var(--space-px-5);
 }
 
 .editor-cast-bible-link {
@@ -1057,9 +1068,9 @@
 .editor-kind-segment {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--space-px-2);
 	height: 28px;
-	padding: 2px;
+	padding: var(--space-px-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-sunken);
@@ -1067,7 +1078,7 @@
 }
 
 .editor-kind-item {
-	padding: 3px 10px;
+	padding: var(--space-px-3) var(--space-px-10);
 	border: 0;
 	border-radius: var(--radius-tag);
 	background: transparent;
@@ -1091,7 +1102,7 @@
 	display: inline-flex;
 	align-items: center;
 	height: 28px;
-	padding: 0 8px;
+	padding: 0 var(--space-2);
 	border: 0;
 	border-radius: var(--radius-control);
 	background: transparent;
@@ -1126,7 +1137,7 @@
 .editor-inspector-actions {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--space-px-2);
 	margin-inline-start: auto;
 	flex-shrink: 0;
 }
@@ -1165,7 +1176,7 @@
 .editor-inspector-divider {
 	width: 1px;
 	height: 16px;
-	margin: 0 4px;
+	margin: 0 var(--space-1);
 	background: var(--hairline-strong);
 }
 
@@ -1182,8 +1193,8 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 3px;
-	padding: 3px var(--space-2);
+	gap: var(--space-px-3);
+	padding: var(--space-px-3) var(--space-2);
 	border: 1px solid var(--hairline);
 	border-bottom: 0;
 	border-radius: var(--radius-control) var(--radius-control) 0 0;
@@ -1215,24 +1226,30 @@
 
 .editor-textarea-wrap {
 	position: relative;
+	display: grid;
 	height: 100%;
 }
 
-.editor-textarea {
+/* 共享 Textarea 原语填充整个编辑区：关掉它的内容自适应长高，
+   由 wrap 定高、内部滚动（OverlayScrollbar 在原语内部）。 */
+.editor-textarea-wrap .editor-textarea {
 	display: block;
 	width: 100%;
 	height: 100%;
+	min-height: 0;
+	max-height: none;
 	padding: var(--space-2) var(--space-3);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-raised);
 	font-size: var(--text-14);
 	line-height: 1.6;
+	field-sizing: fixed;
 	resize: none;
 }
 
 /* 贴住工具条：文本域上沿与工具条合一 */
-.editor-textarea-attached {
+.editor-textarea-wrap .editor-textarea-attached {
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
 	border-top: 0;
@@ -1285,7 +1302,7 @@
 	align-items: center;
 	gap: var(--space-1);
 	width: 100%;
-	padding: 2px 6px;
+	padding: var(--space-px-2) var(--space-px-6);
 	border: 0;
 	background: transparent;
 	text-align: start;
@@ -1404,15 +1421,15 @@
 .editor-view-segment {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
-	padding: 2px;
+	gap: var(--space-px-2);
+	padding: var(--space-px-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-sunken);
 }
 
 .editor-view-item {
-	padding: 3px 10px;
+	padding: var(--space-px-3) var(--space-px-10);
 	border: 0;
 	border-radius: var(--radius-tag);
 	background: transparent;
@@ -1432,7 +1449,7 @@
 	box-shadow: 0 0 0 1px var(--hairline-strong);
 }
 .editor-view-count {
-	margin-left: 4px;
+	margin-left: var(--space-1);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
 	font-weight: 400;
@@ -1442,7 +1459,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 3px;
+	gap: var(--space-px-3);
 }
 
 /* ============================================================
@@ -1453,18 +1470,22 @@
 	flex: 1;
 	min-height: 0;
 	/* 底部 16px 渐隐：提示列表在滚动 */
-	mask-image: linear-gradient(180deg, black calc(100% - 16px), transparent);
+	mask-image: linear-gradient(
+		180deg,
+		currentColor calc(100% - var(--space-4)),
+		transparent
+	);
 	-webkit-mask-image: linear-gradient(
 		180deg,
-		black calc(100% - 16px),
+		currentColor calc(100% - var(--space-4)),
 		transparent
 	);
 }
 
 .editor-sentence-list {
 	display: grid;
-	gap: 2px;
-	padding: 2px;
+	gap: var(--space-px-2);
+	padding: var(--space-px-2);
 }
 
 /*
@@ -1506,7 +1527,7 @@
 	gap: var(--space-2);
 	min-width: 0;
 	min-height: 52px;
-	padding: 8px var(--space-2) 8px var(--space-3);
+	padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
 	border: 0;
 	border-radius: var(--radius-inset);
 	background: transparent;
@@ -1518,7 +1539,7 @@
 .editor-sentence-index {
 	flex-shrink: 0;
 	width: 24px;
-	padding-top: 3px;
+	padding-top: var(--space-px-3);
 	color: var(--color-outline);
 	font-size: var(--text-11);
 	text-align: end;
@@ -1527,7 +1548,7 @@
 /* 16px 类型图标 */
 .editor-sentence-kind-icon {
 	flex-shrink: 0;
-	margin-top: 3px;
+	margin-top: var(--space-px-3);
 	color: var(--color-on-surface-variant);
 }
 
@@ -1538,7 +1559,7 @@
 .editor-sentence-summary {
 	display: grid;
 	flex: 1;
-	gap: 1px;
+	gap: calc(var(--space-px-2) / 2);
 	min-width: 0;
 }
 
@@ -1613,7 +1634,7 @@
 }
 
 .editor-source-range-btn {
-	padding: 0 2px;
+	padding: 0 var(--space-px-2);
 	border: 0;
 	border-radius: var(--radius-tag);
 	background: transparent;
@@ -1631,7 +1652,7 @@
 .editor-source-card {
 	position: relative;
 	margin-bottom: var(--space-2);
-	padding: 10px 12px;
+	padding: var(--space-px-10) var(--space-3);
 	border: 1px solid transparent;
 	border-radius: var(--radius-inset);
 	opacity: 0.6;
@@ -1679,7 +1700,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: 3px 8px;
+	padding: var(--space-px-3) var(--space-2);
 	border: 0;
 	border-radius: var(--radius-tag);
 	background: var(--white-60);
@@ -1700,7 +1721,7 @@
 .editor-candidates-grid {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
-	gap: 10px;
+	gap: var(--space-px-10);
 }
 
 .editor-candidate-card {
@@ -1735,7 +1756,7 @@
 	position: absolute;
 	top: 6px;
 	left: 6px;
-	padding: 2px 8px;
+	padding: var(--space-px-2) var(--space-2);
 	border-radius: var(--radius-tag);
 	background: color-mix(in srgb, var(--stage-text) 10%, var(--stage-scrim));
 	color: var(--stage-accent);
@@ -1755,8 +1776,8 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 2px 10px;
-	padding: 10px 12px;
+	gap: var(--space-px-2) var(--space-px-10);
+	padding: var(--space-px-10) var(--space-3);
 	border-radius: var(--radius-inset);
 }
 
@@ -1767,7 +1788,7 @@
 
 .editor-history-meta {
 	grid-column: 1;
-	margin-top: 2px;
+	margin-top: var(--space-px-2);
 	color: var(--color-outline);
 	font-size: var(--text-11);
 }
@@ -1807,7 +1828,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: 6px 8px;
+	padding: var(--space-px-6) var(--space-2);
 	border-radius: var(--radius-control);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
@@ -1824,7 +1845,7 @@
    ============================================================ */
 
 .editor-source-excerpt {
-	padding: 10px 12px;
+	padding: var(--space-px-10) var(--space-3);
 	border-radius: var(--radius-control);
 	background: var(--color-secondary-container);
 	color: var(--color-on-surface);
@@ -1854,7 +1875,7 @@
 .editor-rewrite-loading {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: var(--space-px-10);
 	padding-top: var(--space-1);
 	animation: fade-in var(--dur-fast) var(--ease-out);
 }
@@ -1876,7 +1897,7 @@
 .editor-diffs {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: var(--space-px-10);
 }
 
 .editor-diffs-head {
@@ -1896,8 +1917,8 @@
 .editor-hunk-card {
 	display: flex;
 	align-items: flex-start;
-	gap: 10px;
-	padding: 10px 12px;
+	gap: var(--space-px-10);
+	padding: var(--space-px-10) var(--space-3);
 	border-radius: var(--radius-inset);
 }
 
@@ -1915,7 +1936,7 @@
 
 .editor-hunk-body {
 	display: grid;
-	gap: 2px;
+	gap: var(--space-px-2);
 	width: 100%;
 	min-width: 0;
 }
@@ -1939,7 +1960,7 @@
 
 .editor-hunk-new {
 	display: block;
-	margin-top: 3px;
+	margin-top: var(--space-px-3);
 	color: var(--color-on-surface);
 	font-size: var(--text-13);
 	line-height: 1.6;
@@ -1974,6 +1995,11 @@
 	overflow: hidden;
 	border-radius: var(--radius-inset);
 	background: var(--surface-sunken);
+}
+
+.editor-code-host {
+	height: 100%;
+	min-height: 0;
 }
 
 .editor-code .cm-editor {
@@ -2030,7 +2056,8 @@
 
 .editor-jump-menu {
 	position: fixed;
-	inset: auto;
+	top: var(--jump-top, auto);
+	left: var(--jump-left, auto);
 	width: min(30rem, calc(100vw - var(--space-8)));
 	margin: 0;
 	padding: var(--space-2);
@@ -2100,14 +2127,14 @@
 .editor-compare-column {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: var(--space-px-2);
 	min-width: 0;
 }
 
 .editor-compare-head {
 	position: sticky;
 	top: 0;
-	padding: 4px 8px;
+	padding: var(--space-1) var(--space-2);
 	background: var(--color-surface);
 	font-size: var(--text-12);
 	font-weight: 500;
@@ -2115,7 +2142,7 @@
 }
 
 .editor-compare-line {
-	padding: 3px 8px;
+	padding: var(--space-px-3) var(--space-2);
 	border-radius: var(--radius-tag);
 	font-size: var(--text-12);
 	line-height: 1.6;
@@ -2146,7 +2173,7 @@
 
 .editor-history-diff-line {
 	display: block;
-	padding: 2px 8px;
+	padding: var(--space-px-2) var(--space-2);
 	line-height: 1.6;
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
@@ -2172,7 +2199,7 @@
 .editor-history-thumb {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: var(--space-px-2);
 	max-width: 45%;
 }
 
@@ -2188,4 +2215,84 @@
 	font-size: var(--text-11);
 	color: var(--color-outline);
 	text-align: center;
+}
+
+/* ---- 富文本标记渲染（RichText.tsx）：段样式收敛为类，accent 随 base 切换 ---- */
+
+.editor-rt {
+	--rt-accent: var(--color-primary);
+	--rt-icon: var(--color-outline);
+	--rt-hl: var(--accent-wash);
+}
+
+.editor-rt-em {
+	color: var(--rt-accent);
+	font-weight: 500;
+}
+
+.editor-rt-b {
+	font-weight: 700;
+}
+
+.editor-rt-dim {
+	opacity: 0.55;
+}
+
+.editor-rt-whisper {
+	opacity: 0.72;
+	font-size: 0.88em;
+}
+
+.editor-rt-shout {
+	font-weight: 700;
+	font-size: 1.2em;
+	letter-spacing: 0.04em;
+}
+
+.editor-rt-glitch {
+	display: inline-block;
+	transform: skewX(-6deg);
+	text-shadow:
+		1px 0 color-mix(in srgb, var(--color-error) 80%, transparent),
+		-1px 0 color-mix(in srgb, var(--rt-accent) 80%, transparent);
+}
+
+.editor-rt-hl {
+	padding: 0 var(--space-px-3);
+	border-radius: var(--radius-tag);
+	background: var(--rt-hl);
+}
+
+.editor-rt-custom {
+	padding: 0 var(--space-1);
+	border-radius: var(--radius-tag);
+	background: var(--rt-custom, var(--accent-wash));
+}
+
+.editor-rt[data-base="stage"] {
+	--rt-accent: var(--stage-accent);
+	--rt-icon: var(--stage-accent);
+	--rt-hl: color-mix(in srgb, var(--stage-accent) 28%, transparent);
+	--rt-custom: color-mix(in srgb, var(--stage-text) 14%, transparent);
+}
+
+.editor-rt-plain {
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+}
+
+.editor-rt-reading {
+	font-size: 0.55em;
+	color: var(--rt-icon);
+	letter-spacing: 0.05em;
+}
+
+.editor-rt-icon {
+	color: var(--rt-icon);
+	vertical-align: -2px;
+	margin: 0 calc(var(--space-px-2) / 2);
+}
+
+.editor-rt-speed {
+	border-bottom: 1px dotted var(--rt-icon);
 }

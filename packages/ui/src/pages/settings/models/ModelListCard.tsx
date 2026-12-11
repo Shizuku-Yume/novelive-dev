@@ -95,7 +95,6 @@ export function ModelListCard({
 					</Button>
 					<Button
 						size="sm"
-						variant="primary"
 						icon={Plus}
 						disabled={saving || enriching}
 						onClick={onAddModel}

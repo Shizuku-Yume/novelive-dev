@@ -45,21 +45,35 @@ const firstScene =
 const secondScene = 'scene 门外\nsource p0002\n: 门外的风。 #0003\n'
 
 async function enterAdvancedMode(page: Page) {
-	const toggle = page.getByRole('button', { name: '高级模式', exact: true })
-	if ((await toggle.getAttribute('aria-pressed')) !== 'true')
-		await toggle.click()
+	// 「高级模式」已并入右栏「脚本」页签：选中即进入剧本文本编辑。
+	const tab = page.getByRole('tab', { name: '脚本', exact: true })
+	if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
 }
 
 async function jumpTo(page: Page, line: number | string) {
-	await page.getByRole('button', { name: '快捷位置', exact: true }).click()
+	await page.getByRole('button', { name: '跳转到句子', exact: true }).click()
 	await page.getByRole('menuitem', { name: new RegExp(`^${line} ·`) }).click()
+}
+
+// 「从当前句预览」在预览开着时显示为「停止」：预览中要从当前句重启得先停。
+async function previewFromCurrentLine(page: Page) {
+	const start = page.getByRole('button', { name: '从当前句预览' })
+	if (!(await start.count()))
+		await page
+			.locator('.editor-actions')
+			.getByRole('button', { name: '停止预览', exact: true })
+			.click()
+	await start.click()
 }
 
 async function editAndPreview(page: Page, _secondLine = 4) {
 	await expect(
 		page.getByRole('heading', { name: '编辑器', exact: true }),
 	).toBeVisible()
-	await expect(page.getByText('这一场的句子', { exact: true })).toBeVisible()
+	await expect(page.getByRole('tab', { name: /^句子/ })).toHaveAttribute(
+		'aria-selected',
+		'true',
+	)
 	await expect(page.getByRole('textbox', { name: '剧本文本' })).toHaveCount(0)
 	const firstCard = page
 		.locator('.editor-sentence-trigger')
@@ -67,9 +81,9 @@ async function editAndPreview(page: Page, _secondLine = 4) {
 	const secondCard = page
 		.locator('.editor-sentence-trigger')
 		.filter({ hasText: '第二句。' })
-	await expect(firstCard).toHaveAttribute('aria-expanded', 'true')
+	await expect(firstCard).toHaveAttribute('aria-current', 'true')
 	await secondCard.click()
-	await expect(secondCard).toHaveAttribute('aria-expanded', 'true')
+	await expect(secondCard).toHaveAttribute('aria-current', 'true')
 	await expect(
 		page.getByRole('button', { name: '撤销', exact: true }),
 	).toBeDisabled()
@@ -78,22 +92,24 @@ async function editAndPreview(page: Page, _secondLine = 4) {
 	await expect(
 		page.getByRole('button', { name: '保存', exact: true }).first(),
 	).toBeEnabled()
-	await page.getByRole('button', { name: '放弃修改' }).first().click()
+	await page.getByRole('button', { name: '放弃', exact: true }).first().click()
 	await expect(
 		page.getByRole('button', { name: '保存', exact: true }),
 	).toHaveCount(0)
 	await expect(
 		page.getByRole('button', { name: '撤销', exact: true }),
 	).toBeDisabled()
-	await page.getByRole('button', { name: '原文对照' }).click()
+	await page.getByRole('button', { name: '原文', exact: true }).click()
 	const source = page.getByRole('button', { name: '门外原文。', exact: true })
-	await source.click()
+	// 原文卡右侧有悬停才出现的行内操作（查看原文上下文），点卡片正中会
+	// 被悬浮按钮盖住——点在文字区左上角，和真实点法一致。
+	await source.click({ position: { x: 8, y: 8 } })
 	await expect(
 		page.locator('.editor-sentence-trigger').filter({ hasText: '门外的风。' }),
 	).toBeVisible()
 	await expect(source).toHaveAttribute('aria-pressed', 'true')
-	// 内部 id（p0001 / #0001）不作为可见文本出现在原文对照面板里
-	await expect(page.locator('.editor-source-panel')).not.toContainText(
+	// 内部 id（p0001 / #0001）不作为可见文本出现在原文对照区域里
+	await expect(page.locator('.editor-source')).not.toContainText(
 		/p000\d|#[0-9a-f]{4}\b/,
 	)
 	await page.getByLabel('场景', { exact: true }).selectOption('0')
@@ -101,7 +117,7 @@ async function editAndPreview(page: Page, _secondLine = 4) {
 		page.getByRole('button', { name: '空屋原文。', exact: true }),
 	).toHaveAttribute('aria-pressed', 'true')
 	await secondCard.click()
-	await expect(secondCard).toHaveAttribute('aria-expanded', 'true')
+	await expect(secondCard).toHaveAttribute('aria-current', 'true')
 	await lineInput.fill('改过的第二句。')
 	await page.getByRole('button', { name: '保存', exact: true }).first().click()
 	await expect(
@@ -110,14 +126,14 @@ async function editAndPreview(page: Page, _secondLine = 4) {
 	await expect(
 		page.getByRole('button', { name: '撤销', exact: true }),
 	).toBeEnabled()
-	await page.getByRole('button', { name: '从当前句预览' }).click()
+	await previewFromCurrentLine(page)
 	await expect(page.locator('.nl-text-display')).toHaveText('改过的第二句。')
 	await page.getByRole('button', { name: '撤销', exact: true }).click()
 	await expect(
 		page.locator('.editor-sentence-trigger').filter({ hasText: '改过的' }),
 	).toHaveCount(0)
 	await secondCard.click()
-	await page.getByRole('button', { name: '从当前句预览' }).click()
+	await previewFromCurrentLine(page)
 	await expect(page.locator('.nl-text-display')).toHaveText('第二句。')
 	await mkdir(evidence, { recursive: true })
 }
@@ -593,7 +609,7 @@ test.describe('contract-render', () => {
 				if (mode === 'long') {
 					await enterAdvancedMode(page)
 					const trigger = page.getByRole('button', {
-						name: '快捷位置',
+						name: '跳转到句子',
 						exact: true,
 					})
 					await trigger.click()
@@ -623,12 +639,22 @@ test.describe('contract-render', () => {
 					await expect(
 						page.getByText('当前行 36', { exact: true }),
 					).toBeVisible()
+					// 视口够高时 38 行剧本放得下、没有内滚动——先把编辑区压到
+					// 固定高度，断言「剧本编辑区自己滚动」而非某个窗口高度。
+					await page.locator('.editor-code').evaluate((el) => {
+						;(el as HTMLElement).style.maxHeight = '320px'
+					})
 					const scroller = page.locator('.editor-code .cm-scroller')
 					expect(
 						await scroller.evaluate((el) => el.scrollHeight > el.clientHeight),
 					).toBe(true)
 					const track = page.locator('.editor-code > [data-active]')
 					await expect(track).toHaveCount(1)
+					// data-active 只跟随真实滚动事件亮 750ms：先滚到底再回顶，
+					// 两次 scroll 事件之间读到的就是亮起状态。
+					await scroller.evaluate((el) => {
+						el.scrollTop = el.scrollHeight
+					})
 					await scroller.evaluate((el) => {
 						el.scrollTop = 0
 					})
@@ -650,6 +676,7 @@ test.describe('contract-render', () => {
 					]) {
 						await jumpTo(page, line)
 						await page
+							.locator('.editor-script-toolbar')
 							.getByRole('button', { name: '强调', exact: true })
 							.click()
 						await expect(editor).toContainText('{em}{/em}')
@@ -683,11 +710,11 @@ test.describe('contract-render', () => {
 						['6', '第二句。'],
 					]) {
 						await jumpTo(page, line)
-						await page.getByRole('button', { name: '从当前句预览' }).click()
+						await previewFromCurrentLine(page)
 						await expect(page.locator('.nl-text-display')).toHaveText(text)
 					}
 					await page.getByLabel('场景', { exact: true }).selectOption('1')
-					await page.getByRole('button', { name: '从当前句预览' }).click()
+					await previewFromCurrentLine(page)
 					await expect(page.locator('.nl-text-display')).toHaveText(
 						'门外的风。',
 					)
@@ -781,7 +808,10 @@ test.describe('contract-render', () => {
 					).toBeVisible()
 					const link = page.getByRole('link', { name: '前往制作状态页' })
 					await expect(link).toBeVisible()
-					await expect(link).toHaveAttribute('href', /\/work\/.+\/production/)
+					await expect(link).toHaveAttribute(
+						'href',
+						/\/work\/.+\/crew\?role=producer/,
+					)
 					await mkdir(evidence, { recursive: true })
 					await page.screenshot({ path: `${evidence}/s1-unpublished.png` })
 					return
@@ -808,31 +838,30 @@ test.describe('contract-render', () => {
 					await expect(
 						page.getByRole('heading', { name: '编辑器', exact: true }),
 					).toBeVisible()
-					await page
-						.getByRole('button', { name: '让 Agent 重写本场景' })
-						.click()
+					await page.getByRole('button', { name: '重写本场景' }).click()
 					await page.getByRole('textbox', { name: '重写要求' }).fill('更抒情')
 					await page
 						.getByRole('button', { name: '重写场景', exact: true })
 						.click()
 					const diffs = page.getByRole('region', { name: '重写差异' })
 					await expect(diffs.getByRole('checkbox')).not.toHaveCount(0)
-					// 结果在屏，关闭对话框——结果保留为待处理，横幅当场出现。
+					// 结果在屏，关闭对话框——结果保留为待处理，页头「待处理」弹层当场可见。
 					await page.keyboard.press('Escape')
-					const banner = page.locator('.editor-pending-rewrite')
+					await expect(diffs).toHaveCount(0)
+					await page.getByRole('button', { name: '待处理' }).click()
+					const tray = page.getByRole('dialog', { name: '待处理', exact: true })
 					await expect(
-						banner.getByText('有一份未处理的重写结果', { exact: false }),
+						tray.getByText('有一份未处理的重写结果', { exact: false }),
 					).toBeVisible()
 					await mkdir(evidence, { recursive: true })
 					await page.screenshot({ path: `${evidence}/s3-pending-banner.png` })
-					// 查看 → 应用全部差异 → 已消耗的行必须立刻从横幅消失。
-					await banner
+					// 查看 → 应用全部差异 → 已消耗的行必须立刻从待处理消失。
+					await tray
 						.getByRole('button', { name: '查看', exact: true })
-						.click()
+						.click({ timeout: 5000 })
 					const reopened = page.getByRole('region', { name: '重写差异' })
 					await expect(reopened.getByRole('checkbox')).not.toHaveCount(0)
 					await reopened.getByRole('button', { name: '应用勾选差异' }).click()
-					await expect(page.locator('.editor-pending-rewrite')).toHaveCount(0)
 					await expect(
 						page.getByText('有一份未处理的重写结果', { exact: false }),
 					).toHaveCount(0)
@@ -1026,6 +1055,7 @@ test.describe('contract-render', () => {
 					return
 				}
 				await editAndPreview(page)
+				await page.getByRole('button', { name: '待处理' }).click()
 				await page
 					.getByRole('region', { name: '新标记提议' })
 					.filter({ hasText: 'glow' })
@@ -1037,12 +1067,15 @@ test.describe('contract-render', () => {
 				).toHaveCount(0)
 				await enterAdvancedMode(page)
 				await jumpTo(page, 3)
-				await page.getByRole('button', { name: '强调', exact: true }).click()
+				await page
+					.locator('.editor-script-toolbar')
+					.getByRole('button', { name: '强调', exact: true })
+					.click()
 				await expect(
 					page.getByRole('textbox', { name: '剧本文本' }),
 				).toContainText('{em}{/em}')
 				await page.getByRole('button', { name: '撤销', exact: true }).click()
-				await page.getByRole('button', { name: '让 Agent 重写本场景' }).click()
+				await page.getByRole('button', { name: '重写本场景' }).click()
 				await page.getByRole('textbox', { name: '重写要求' }).fill('只改第一句')
 				await page
 					.getByRole('button', { name: '重写场景', exact: true })

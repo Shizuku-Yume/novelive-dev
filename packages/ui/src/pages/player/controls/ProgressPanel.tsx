@@ -17,8 +17,10 @@ import {
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Button } from '../../../components/Button'
 import { ConfirmDialog } from '../../../components/Extended'
 import { ErrorNotice } from '../../../components/Feedback'
+import { TextInput } from '../../../components/Form'
 import { EmptyState } from '../../../components/Page'
 import { formatChapterLabel } from '../../../format/chapter'
 import {
@@ -162,14 +164,16 @@ export function ProgressPanel({
 		return (
 			<>
 				<div className="nl-history-navigation">
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						disabled={!history.cursor}
 						onClick={() => onHistoryStep('back')}
 					>
 						{t('后退一句')}
-					</button>
-					<button
+					</Button>
+					<Button
+						variant="unstyled"
 						type="button"
 						disabled={
 							history.cursor === null ||
@@ -178,7 +182,7 @@ export function ProgressPanel({
 						onClick={() => onHistoryStep('forward')}
 					>
 						{t('前进一句')}
-					</button>
+					</Button>
 				</div>
 				{history.entries.length ? (
 					<div className="nl-history-groups">
@@ -192,7 +196,8 @@ export function ProgressPanel({
 									{chapterLabelFor(chapterId)}
 								</h3>
 								{rows.map(({ snapshot, key, index }) => (
-									<button
+									<Button
+										variant="unstyled"
 										type="button"
 										key={key}
 										className="nl-history-row"
@@ -210,7 +215,7 @@ export function ProgressPanel({
 												.map((part) => (part.type === 'text' ? part.text : ''))
 												.join('')}
 										</span>
-									</button>
+									</Button>
 								))}
 							</section>
 						))}
@@ -290,13 +295,13 @@ export function ProgressPanel({
 		if (editing === name)
 			return (
 				<span className="nl-save-edit">
-					<input
+					<TextInput
 						className="nl-save-edit-input"
 						value={editLabel}
 						maxLength={60}
 						aria-label={t('存档名称')}
 						ref={(input) => input?.focus()}
-						onChange={(event) => setEditLabel(event.target.value)}
+						onChange={setEditLabel}
 						onKeyDown={(event) => {
 							if (event.key === 'Enter') void submitRename(slot)
 							if (event.key === 'Escape') setEditing(null)
@@ -308,7 +313,8 @@ export function ProgressPanel({
 		return (
 			<span className="nl-save-actions">
 				{onRename && (
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className="nl-save-action"
 						// 60 格存档网格里每个格子都带行内动作时 Tab 链会膨胀到数百站、
@@ -325,10 +331,11 @@ export function ProgressPanel({
 						}}
 					>
 						<Pencil size={13} strokeWidth={1.8} aria-hidden="true" />
-					</button>
+					</Button>
 				)}
 				{onDelete && (
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className="nl-save-action"
 						tabIndex={-1}
@@ -339,7 +346,7 @@ export function ProgressPanel({
 						}}
 					>
 						<Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
-					</button>
+					</Button>
 				)}
 			</span>
 		)
@@ -359,7 +366,8 @@ export function ProgressPanel({
 			)}
 			{page === 0 && (
 				<div className="nl-quicksave-strip">
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className="nl-focus-skip"
 						aria-label={view === 'save' ? t('快速存档') : t('快速读档')}
@@ -397,7 +405,7 @@ export function ProgressPanel({
 						) : (
 							<span className="nl-save-meta">—</span>
 						)}
-					</button>
+					</Button>
 					{quickEntry && slotActions(quickSlot, quickEntry)}
 				</div>
 			)}
@@ -414,7 +422,8 @@ export function ProgressPanel({
 							className="nl-save-slot"
 							hidden={Math.floor(index / slotsPerPage) !== page}
 						>
-							<button
+							<Button
+								variant="unstyled"
 								type="button"
 								aria-label={
 									view === 'save'
@@ -450,14 +459,15 @@ export function ProgressPanel({
 								) : (
 									<span className="nl-save-meta">—</span>
 								)}
-							</button>
+							</Button>
 							{entry && slotActions(slot, entry)}
 						</div>
 					)
 				})}
 			</div>
 			<nav className="nl-save-pages" aria-label={t('存档分页')}>
-				<button
+				<Button
+					variant="unstyled"
 					type="button"
 					className="nl-save-page-step nl-focus-skip"
 					aria-label={t('上一页')}
@@ -465,9 +475,10 @@ export function ProgressPanel({
 					onClick={() => setPage(page - 1)}
 				>
 					<ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-				</button>
+				</Button>
 				{Array.from({ length: pageCount }, (_, value) => (
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						// biome-ignore lint/suspicious/noArrayIndexKey: pages are fixed positions
 						key={value}
@@ -476,9 +487,10 @@ export function ProgressPanel({
 						onClick={() => setPage(value)}
 					>
 						{value + 1}
-					</button>
+					</Button>
 				))}
-				<button
+				<Button
+					variant="unstyled"
 					type="button"
 					className="nl-save-page-step nl-focus-skip"
 					aria-label={t('下一页')}
@@ -486,7 +498,7 @@ export function ProgressPanel({
 					onClick={() => setPage(page + 1)}
 				>
 					<ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
-				</button>
+				</Button>
 			</nav>
 			<ConfirmDialog
 				open={deleteTarget !== null}

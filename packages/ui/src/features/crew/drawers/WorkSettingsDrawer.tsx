@@ -35,6 +35,7 @@ import {
 	LoadingState,
 } from '../../../components/Feedback'
 import {
+	ColorInput,
 	CompactSelect,
 	Field,
 	Select,
@@ -734,11 +735,7 @@ export function WorkSettingsDrawer({
 							data-testid="work-settings-adaptation"
 						>
 							<div className={styles.sectionHead}>
-								<span
-									className={`label-caps label-caps-zh ${styles.sectionTitle}`}
-								>
-									{t('改编与演出')}
-								</span>
+								<h3 className={styles.sectionTitle}>{t('改编与演出')}</h3>
 							</div>
 
 							<div className={styles.rowSplit}>
@@ -804,11 +801,7 @@ export function WorkSettingsDrawer({
 							data-testid="work-settings-visual"
 						>
 							<div className={styles.sectionHead}>
-								<span
-									className={`label-caps label-caps-zh ${styles.sectionTitle}`}
-								>
-									{t('画面与外观')}
-								</span>
+								<h3 className={styles.sectionTitle}>{t('画面与外观')}</h3>
 							</div>
 
 							<Field label={t('输出分辨率')}>
@@ -828,24 +821,19 @@ export function WorkSettingsDrawer({
 
 							<Field label={t('作品主色')}>
 								<div className={styles.accentControls}>
-									<span className={styles.colorPickerWrap}>
-										<input
-											type="color"
-											className={styles.colorPickerInput}
-											value={pickerHex}
-											disabled={saving || restoringAccent}
-											aria-label={t('选择作品主色')}
-											onChange={(event) => {
-												const nextHex = event.target.value
-												setAccentInput(nextHex)
-												setDraft({
-													...draft,
-													accent: nextHex,
-													accentSource: 'manual',
-												})
-											}}
-										/>
-									</span>
+									<ColorInput
+										value={pickerHex}
+										disabled={saving || restoringAccent}
+										aria-label={t('选择作品主色')}
+										onChange={(nextHex) => {
+											setAccentInput(nextHex)
+											setDraft({
+												...draft,
+												accent: nextHex,
+												accentSource: 'manual',
+											})
+										}}
+									/>
 									<TextInput
 										className={styles.accentHexInput}
 										value={accentInput}
@@ -920,7 +908,7 @@ export function WorkSettingsDrawer({
 							<div className={styles.marksBlock}>
 								<div className={styles.sectionHead}>
 									<span
-										className={`label-caps label-caps-zh ${styles.sectionTitle}`}
+										className={`label-caps label-caps-zh ${styles.subTitle}`}
 									>
 										{t('自定义文本标记')}
 									</span>
@@ -995,11 +983,9 @@ export function WorkSettingsDrawer({
 							data-testid="work-settings-workflow"
 						>
 							<div className={styles.sectionHead}>
-								<span
-									className={`label-caps label-caps-zh ${styles.sectionTitle}`}
-								>
+								<h3 className={styles.sectionTitle}>
 									{t('工作流步骤表预设与门禁')}
-								</span>
+								</h3>
 							</div>
 
 							<div className={styles.rowSplit}>
@@ -1069,7 +1055,7 @@ export function WorkSettingsDrawer({
 							{workflowPlan && workflowPlan.steps.length > 0 && (
 								<div className={styles.stepsList}>
 									<span
-										className={`label-caps label-caps-zh ${styles.sectionTitle}`}
+										className={`label-caps label-caps-zh ${styles.subTitle}`}
 									>
 										{t('步骤门禁清单')}
 									</span>
@@ -1131,9 +1117,9 @@ export function WorkSettingsDrawer({
 
 				<section className={styles.section} data-testid="work-settings-export">
 					<div className={styles.sectionHead}>
-						<span className={`label-caps label-caps-zh ${styles.sectionTitle}`}>
+						<h3 className={styles.sectionTitle}>
 							{t('导出 .novelive 作品包')}
-						</span>
+						</h3>
 					</div>
 
 					<Field label={t('导出范围')}>
@@ -1248,7 +1234,7 @@ export function WorkSettingsDrawer({
 
 					<div className={styles.exportActions}>
 						<Button
-							variant="primary"
+							variant="secondary"
 							icon={Package}
 							loading={exportBusy}
 							disabled={!exportAvailable || exportBusy}

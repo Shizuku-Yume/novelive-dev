@@ -240,14 +240,14 @@
 }
 
 .nl-player .nl-text-viewport {
-	font-size: var(--player-font-size, 30px);
+	font-size: var(--player-font-size);
 	text-wrap: pretty;
 }
 
 /* 字幕卡视觉强调：正文的 1.2 倍，随 --player-font-size 设置按比例缩放
    （原为写死的 1.5rem，绕过字号设置）。 */
 .nl-player .nl-player-caption .nl-text-viewport {
-	font-size: calc(var(--player-font-size, 30px) * 1.2);
+	font-size: calc(var(--player-font-size) * 1.2);
 }
 
 /* ruby 注音凸出在基字字形上方，而 Chromium 不会为注音撑大行盒，
@@ -265,7 +265,7 @@
 	justify-content: flex-start;
 	width: 100%;
 	min-height: 24%;
-	padding: 4.5vh 8% 64px;
+	padding: 4.5vh 8% var(--space-8);
 	background: linear-gradient(
 		180deg,
 		transparent 0%,
@@ -278,11 +278,12 @@
 			100%
 	);
 	box-shadow: none;
-	color: color-mix(in srgb, white 90%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 90%, transparent);
 	font-family: var(--font-display);
-	font-size: var(--player-font-size, 30px);
+	font-size: var(--player-font-size);
 	line-height: 1.85;
-	text-shadow: 0 1px 2px color-mix(in srgb, black 45%, transparent);
+	text-shadow: 0 1px 2px
+		color-mix(in srgb, var(--stage-ink-shadow) 45%, transparent);
 	animation: nl-box-in 0.32s var(--ease-out) both;
 }
 
@@ -308,10 +309,10 @@
 	margin-bottom: var(--space-3);
 	padding: 0 var(--space-1) var(--space-1);
 	text-shadow:
-		0 1px 2px color-mix(in srgb, black 70%, transparent),
-		0 0 10px color-mix(in srgb, black 50%, transparent);
+		0 1px 2px color-mix(in srgb, var(--stage-ink-shadow) 70%, transparent),
+		0 0 10px color-mix(in srgb, var(--stage-ink-shadow) 50%, transparent);
 	border-bottom: 2px solid var(--color-primary);
-	color: color-mix(in srgb, white 98%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
 	font-family: var(--font-display);
 	font-size: 0.72em;
 	font-weight: 700;
@@ -319,17 +320,18 @@
 }
 
 .nl-player .nl-player-textbox[data-kind="inner"] {
-	color: color-mix(in srgb, white 86%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 86%, transparent);
 }
 
 .nl-player-surface[data-dialogue-style="paper"] .nl-player-overlay {
-	padding-bottom: 24px;
+	padding-bottom: var(--space-5);
 }
 
 .nl-player-surface[data-dialogue-style="paper"] .nl-player-textbox {
 	width: min(88%, 1060px);
 	min-height: 124px;
-	padding: 28px 44px 46px 48px;
+	padding: var(--space-px-28) var(--space-px-44) var(--space-px-46)
+		var(--space-7);
 	border: var(--glass-border);
 	border-radius: var(--radius-card);
 	background:
@@ -337,13 +339,13 @@
 			172deg,
 			color-mix(
 					in srgb,
-					color-mix(in srgb, white 90%, burlywood) 94%,
+					color-mix(in srgb, var(--stage-ink) 90%, var(--stage-paper-tint)) 94%,
 					transparent
 				)
 				0%,
 			color-mix(
 					in srgb,
-					color-mix(in srgb, white 84%, burlywood)
+					color-mix(in srgb, var(--stage-ink) 84%, var(--stage-paper-tint))
 						calc(min(var(--player-dialogue-opacity, 0.9) + 0.14, 0.98) * 100%),
 					transparent
 				)
@@ -354,7 +356,7 @@
 	box-shadow:
 		inset 0 1px 0 var(--white-80),
 		var(--shadow-glass);
-	color: color-mix(in srgb, black 82%, transparent);
+	color: color-mix(in srgb, var(--stage-ink-shadow) 82%, transparent);
 	text-shadow: none;
 }
 
@@ -381,7 +383,7 @@
 	position: absolute;
 	top: -19px;
 	left: 26px;
-	padding: 7px 22px 6px;
+	padding: var(--space-px-7) var(--space-px-22) var(--space-px-6);
 	border: none;
 	border-radius: var(--radius-control);
 	background: var(--color-primary);
@@ -394,7 +396,7 @@
 
 .nl-player-surface[data-dialogue-style="paper"]
 	.nl-player-textbox[data-kind="inner"] {
-	color: color-mix(in srgb, black 62%, transparent);
+	color: color-mix(in srgb, var(--stage-ink-shadow) 62%, transparent);
 }
 
 @keyframes nl-box-in {
@@ -433,7 +435,7 @@
 	border: none;
 	border-radius: var(--radius-control);
 	background: transparent;
-	color: color-mix(in srgb, white 62%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 62%, transparent);
 	cursor: pointer;
 	transition:
 		color var(--dur-base) var(--ease-out),
@@ -451,27 +453,30 @@
 }
 
 .nl-player[data-producer-open="true"] .nl-quick-bar {
-	right: calc(420px + var(--space-5));
-	left: auto;
+	right: calc(var(--producer-drawer-width) + var(--space-5));
+	left: var(--space-3);
+	min-width: 0;
+	flex-wrap: wrap;
+	row-gap: var(--space-1);
 }
 
 .nl-qbtn:hover {
-	background: color-mix(in srgb, white 12%, transparent);
-	color: color-mix(in srgb, white 98%, transparent);
+	background: color-mix(in srgb, var(--stage-ink) 12%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
 }
 
 /* 播放层在暗色画面上，焦点环用亮纸白（tokens 的 35% 墨色在暗底上不可见） */
 .nl-qbtn:focus-visible {
-	background: color-mix(in srgb, white 12%, transparent);
-	color: color-mix(in srgb, white 98%, transparent);
+	background: color-mix(in srgb, var(--stage-ink) 12%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
 	outline: var(--focus-ring-width) solid
-		color-mix(in srgb, white 70%, transparent);
+		color-mix(in srgb, var(--stage-ink) 70%, transparent);
 	outline-offset: var(--focus-ring-offset);
 }
 
 .nl-qbtn[aria-pressed="true"] {
 	background: color-mix(in srgb, var(--color-primary) 30%, transparent);
-	color: color-mix(in srgb, white 98%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
 }
 
 .nl-qbtn:disabled {
@@ -486,8 +491,8 @@
 	left: 50%;
 	padding: var(--space-1) var(--space-2);
 	border-radius: var(--radius-tag);
-	background: color-mix(in srgb, black 88%, transparent);
-	color: color-mix(in srgb, white 96%, transparent);
+	background: color-mix(in srgb, var(--stage-ink-shadow) 88%, transparent);
+	color: color-mix(in srgb, var(--stage-ink) 96%, transparent);
 	font-family: var(--font-body);
 	font-size: var(--text-12);
 	white-space: nowrap;
@@ -520,7 +525,7 @@
 	width: 1px;
 	height: 16px;
 	margin: 0 var(--space-1);
-	background: color-mix(in srgb, white 20%, transparent);
+	background: color-mix(in srgb, var(--stage-ink) 20%, transparent);
 }
 
 .nl-play-indicator {

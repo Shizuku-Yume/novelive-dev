@@ -1007,7 +1007,8 @@ test('未配置模型时导入页给出中文引导，配置后选原文直接�
 		await goHash(page, '/import')
 		const guard = page.getByTestId('import-model-guard')
 		await expect(guard).toBeVisible()
-		await expect(guard).toContainText('开始前请先配置模型')
+		await expect(guard).toContainText('尚未完成配置')
+		await guard.getByText('查看明细').click()
 		await expect(guard).toContainText('未分配模型')
 		await expect(guard).not.toContainText('missing_model')
 		await expect(guard).not.toContainText('{')
@@ -1323,7 +1324,8 @@ test('W3 原型结构与 DESIGN 红线在亮暗主题、会话栏、链路条与
 
 		await page.getByTestId('crew-member-drawer-btn').click()
 		await expect(page.getByTestId('crew-member-drawer')).toBeVisible()
-		await page.getByTestId('crew-member-drawer-btn').click()
+		// overlay 抽屉的 scrim 盖住整窗（含顶栏按钮），关闭走 Escape。
+		await page.keyboard.press('Escape')
 		await expect(page.getByTestId('crew-member-drawer')).toBeHidden()
 		await page.getByTestId('crew-work-settings-btn').click()
 		await expect(page.getByTestId('work-settings-drawer')).toBeVisible()
@@ -1376,7 +1378,9 @@ test('正常与失败路径均零原始 JSON、零英文内部错误码，失败
 			.getByRole('button', { name: '更换模型' })
 			.click()
 		await expect(page.getByTestId('crew-member-drawer')).toBeVisible()
-		await page.getByTestId('crew-member-drawer-btn').click()
+		// overlay 抽屉的 scrim 盖住整窗（含顶栏按钮），关闭走 Escape。
+		await page.keyboard.press('Escape')
+		await expect(page.getByTestId('crew-member-drawer')).toBeHidden()
 
 		await page
 			.getByTestId('crew-card-card-error-content-policy')

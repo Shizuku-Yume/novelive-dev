@@ -211,6 +211,11 @@
 	--stage-frame: #0a0e13;
 	--stage-scrim: rgba(10, 14, 19, 0.72);
 
+	/* 默认对话框样式的固定墨色：独立于界面主题，作品可用自定义 CSS 覆盖 */
+	--stage-ink: #ffffff;
+	--stage-ink-shadow: #000000;
+	--stage-paper-tint: #deb887;
+
 	/* 字号：排版阶梯，界面只用这一组整数值（见 DESIGN.md 排版） */
 	--text-10: 10px;
 	--text-11: 11px;
@@ -334,6 +339,11 @@
 	--page-width-workbench: 1200px;
 }
 
+/* 制片侧边抽屉宽：抽屉本体、Toast 避让、播放器快捷栏避让共用这一个值，
+   改宽时三处不脱节。 */
+:root {
+	--producer-drawer-width: 420px;
+}
 /* Printed cover ink: artwork colors that intentionally ignore the UI theme. */
 :root {
 	--cover-0: linear-gradient(160deg, #627a92 0%, #95a9bc 55%, #ccd6df 100%);
@@ -375,6 +385,7 @@
 /* Off-scale spacing kept from the prototype for exact parity. */
 :root {
 	--space-px-2: 2px;
+	--space-px-1: 1px;
 	--space-px-3: 3px;
 	--space-px-5: 5px;
 	--space-px-6: 6px;
@@ -385,6 +396,10 @@
 	--space-px-14: 14px;
 	--space-px-18: 18px;
 	--space-px-20: 20px;
+	--space-px-22: 22px;
+	--space-px-28: 28px;
+	--space-px-44: 44px;
+	--space-px-46: 46px;
 	--dur-cover: 300ms;
 	--dur-spin: 1200ms;
 	--dur-blink: 1100ms;

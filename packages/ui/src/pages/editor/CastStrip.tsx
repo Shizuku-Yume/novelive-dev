@@ -1,9 +1,15 @@
 import type { CommandOutput } from '@novelive/creator/contract'
 import { ChevronDown, Image as ImageIcon, User } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Spinner } from '../../components/Button'
+import { Button, Spinner } from '../../components/Button'
 import { Dropdown } from '../../components/Dropdown'
 import { usePresence } from '../../components/Motion'
 import {
@@ -265,9 +271,9 @@ export function CastStrip({
 							const shortLabel =
 								parts.length > 1 ? parts.slice(1).join(' · ') : fullLabel
 							return (
-								<button
+								<Button
 									key={asset.id}
-									type="button"
+									variant="unstyled"
 									className="editor-cast-expression"
 									data-active={asset.id === openTileDef.asset?.id || undefined}
 									disabled={disabled}
@@ -284,7 +290,7 @@ export function CastStrip({
 										decoding="async"
 									/>
 									<span>{shortLabel}</span>
-								</button>
+								</Button>
 							)
 						})}
 					</div>
@@ -334,9 +340,9 @@ export function CastStrip({
 			<ScrollArea className="editor-cast-scroll">
 				<div className="editor-cast-row">
 					{tiles.map((tile) => (
-						<button
+						<Button
 							key={tile.key}
-							type="button"
+							variant="unstyled"
 							data-tile={tile.key}
 							className="editor-cast-tile"
 							data-speaking={tile.speaking || undefined}
@@ -372,7 +378,7 @@ export function CastStrip({
 								strokeWidth={1.8}
 								className="editor-cast-chevron"
 							/>
-						</button>
+						</Button>
 					))}
 				</div>
 			</ScrollArea>
@@ -382,7 +388,12 @@ export function CastStrip({
 						ref={panelRef}
 						className="editor-cast-panel"
 						data-state={state}
-						style={{ top: panelPos.top, left: panelPos.left }}
+						style={
+							{
+								'--cast-top': `${panelPos.top}px`,
+								'--cast-left': `${panelPos.left}px`,
+							} as CSSProperties
+						}
 						role="dialog"
 						aria-label={openTileDef?.label}
 					>

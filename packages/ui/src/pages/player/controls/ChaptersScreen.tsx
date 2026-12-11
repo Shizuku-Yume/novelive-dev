@@ -1,3 +1,4 @@
+import { Button } from '../../../components/Button'
 import { Chip } from '../../../components/Card'
 import { formatChapterLabel } from '../../../format/chapter'
 import { scoped } from '../../../i18n'
@@ -21,7 +22,8 @@ export function ChaptersScreen({
 	return (
 		<div className="nl-chapter-list">
 			{chapters.map((chapter, index) => (
-				<button
+				<Button
+					variant="unstyled"
 					key={chapter.chapterId}
 					type="button"
 					disabled={!chapter.published}
@@ -60,7 +62,7 @@ export function ChaptersScreen({
 							{chapter.read && <Chip>{t('已读')}</Chip>}
 						</span>
 					</span>
-				</button>
+				</Button>
 			))}
 		</div>
 	)

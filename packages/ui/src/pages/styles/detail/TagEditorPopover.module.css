@@ -3,6 +3,9 @@
 .panel {
 	position: fixed;
 	z-index: 150;
+	left: var(--popover-left, auto);
+	top: var(--popover-top, auto);
+	bottom: var(--popover-bottom, auto);
 	width: 300px;
 	padding: 0;
 	border: 1px solid var(--hairline-strong);

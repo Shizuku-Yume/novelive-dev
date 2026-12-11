@@ -4,10 +4,11 @@ import type {
 	CSSProperties,
 	InputHTMLAttributes,
 	ReactNode,
+	Ref,
 	SelectHTMLAttributes,
 	TextareaHTMLAttributes,
 } from 'react'
-import { useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { scoped } from '../i18n'
 import { IconButton } from './Button'
 import { SectionLabel } from './Card'
@@ -60,7 +61,17 @@ export function TextInput({
 > & {
 	value: string
 	onChange?: (v: string) => void
-	type?: 'text' | 'password' | 'search' | 'url' | 'email' | 'number' | 'date'
+	/** 需要命令式访问（focus / 挂载即聚焦）时传入。 */
+	ref?: Ref<HTMLInputElement>
+	type?:
+		| 'text'
+		| 'password'
+		| 'search'
+		| 'url'
+		| 'email'
+		| 'number'
+		| 'date'
+		| 'month'
 }) {
 	return (
 		<input
@@ -110,6 +121,40 @@ export function PasswordInput({
 }
 
 /**
+ * 颜色选择：表面层只出现共享原语，原生 <input type="color"> 只存在于本组件内部；
+ * 外壳为 34px 方形控件，聚焦用 --shadow-focus 而非实线描边。
+ */
+export function ColorInput({
+	value,
+	onChange,
+	className,
+	disabled,
+	...rest
+}: Omit<
+	InputHTMLAttributes<HTMLInputElement>,
+	'value' | 'onChange' | 'type' | 'className'
+> & {
+	value: string
+	onChange?: (v: string) => void
+	className?: string
+}) {
+	return (
+		<span
+			className={[styles.colorInputShell, className].filter(Boolean).join(' ')}
+		>
+			<input
+				{...rest}
+				className={styles.colorInput}
+				type="color"
+				value={value}
+				disabled={disabled}
+				onChange={(event) => onChange?.(event.target.value)}
+			/>
+		</span>
+	)
+}
+
+/**
  * 多行输入：高度随内容增长（`rows` 是最小行数，`maxRows` 是上限），超过上限
  * 时滚动——滚动条用 OverlayScrollbar，原生滚动条隐藏（全项目禁止系统滚动条）。
  */
@@ -120,18 +165,29 @@ export function Textarea({
 	style,
 	rows = 2,
 	maxRows = 12,
+	ref,
 	...rest
 }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> & {
 	value: string
 	onChange?: (v: string) => void
 	maxRows?: number
+	/** 需要命令式访问（focus / setSelectionRange / OverlayScrollbar 目标）时传入。 */
+	ref?: Ref<HTMLTextAreaElement>
 }) {
 	const field = useRef<HTMLTextAreaElement>(null)
+	const setRefs = useCallback(
+		(el: HTMLTextAreaElement | null) => {
+			field.current = el
+			if (typeof ref === 'function') ref(el)
+			else if (ref) ref.current = el
+		},
+		[ref],
+	)
 	return (
 		<span className={styles.textareaShell}>
 			<textarea
 				{...rest}
-				ref={field}
+				ref={setRefs}
 				rows={rows}
 				className={[
 					'nl-input',

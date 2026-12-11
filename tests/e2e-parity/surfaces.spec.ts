@@ -11,6 +11,7 @@ import {
 	type W4OfflineModelServer,
 } from '../e2e/support/agent-crew-w4-mock-server'
 import {
+	appendIndexRow,
 	callCreator,
 	captureSurface,
 	configureOfflineModels,
@@ -23,7 +24,10 @@ import {
 	type SurfaceBaseline,
 	seedCharacterCandidates,
 	seedIllustrationAssets,
+	setTheme,
+	settleImages,
 	setVolatileNeedles,
+	shootSurface,
 } from './support'
 
 /**
@@ -97,6 +101,10 @@ const BASELINE: Record<string, SurfaceBaseline> = {
 	'player-side-producer': {
 		prefixes: ['player'],
 		note: '播放器旁制片抽屉',
+	},
+	'player-side-producer-800': {
+		prefixes: null,
+		note: '播放器旁制片抽屉（800px 窄窗口，快捷栏完整可见）',
 	},
 	settings: {
 		prefixes: ['settings-models'],
@@ -429,6 +437,15 @@ test.describe('0.2.0 parity surfaces', () => {
 				await expect(page.getByTestId('crew-member-drawer')).toBeVisible()
 				await expect(page.getByTestId('member-drawer-profile')).toBeVisible()
 			},
+			// overlay 抽屉 portal 挂在 body 上：scrim 会拦截下一轮主题切换的
+			// 点击，拍完必须关掉（同 work-settings-drawer 的 cleanup）。
+			async () => {
+				const drawer = page.getByTestId('crew-member-drawer')
+				if (await drawer.isVisible().catch(() => false)) {
+					await drawer.getByRole('button', { name: '关闭' }).last().click()
+					await expect(page.getByTestId('crew-member-drawer')).toHaveCount(0)
+				}
+			},
 		)
 	})
 
@@ -534,6 +551,17 @@ test.describe('0.2.0 parity surfaces', () => {
 				await expect(drawer).toBeVisible()
 				await expect(drawer.getByTestId('crew-active-focus-chip')).toBeVisible()
 			},
+			// 编辑器在 AppShell 内、主题组直接可点：overlay scrim 会拦截下一轮
+			// 主题切换点击，拍完必须关掉抽屉。
+			async () => {
+				const drawer = page.getByTestId('editor-producer-drawer')
+				if (await drawer.isVisible().catch(() => false)) {
+					await drawer.getByRole('button', { name: '关闭' }).last().click()
+					await expect(page.getByTestId('editor-producer-drawer')).toHaveCount(
+						0,
+					)
+				}
+			},
 		)
 	})
 
@@ -570,6 +598,57 @@ test.describe('0.2.0 parity surfaces', () => {
 				await expect(drawer.getByTestId('crew-active-focus-chip')).toBeVisible()
 			},
 		)
+	})
+
+	test('player-side-producer-800', async () => {
+		// 800px 窄窗口下开制片抽屉：验收抽屉 overlay 不挤压舞台、快捷栏
+		// 完整可见。截图规格与 captureSurface 的 1400×900 不同（窗口先缩到
+		// 800×900 再拍），拍完立即恢复，避免影响后续界面的尺寸断言。
+		for (const theme of ['light', 'dark'] as const) {
+			await setTheme(page, theme)
+			await goHash(page, '/')
+			await expect(
+				page.getByRole('heading', { name: '书库', exact: true }),
+			).toBeVisible()
+			await goHash(page, `/work/${workId}/play`)
+			const player = page.locator('main.nl-player')
+			await expect(player).toHaveAttribute('data-chapter-id', 'ch0001', {
+				timeout: 15_000,
+			})
+			await advancePlayerTo('0002', '你终于来了')
+			await settlePlayerStage()
+			await page.getByTestId('player-producer-toggle').click()
+			const drawer = page.getByTestId('player-producer-drawer')
+			await expect(drawer).toBeVisible()
+			await expect(drawer.getByTestId('crew-active-focus-chip')).toBeVisible()
+			try {
+				await app.evaluate(({ BrowserWindow }) => {
+					BrowserWindow.getAllWindows()[0].setContentSize(800, 900)
+				})
+				await expect
+					.poll(() => page.evaluate(() => window.innerWidth))
+					.toBe(800)
+				await expect(page.locator('div[aria-live="polite"] > *')).toHaveCount(
+					0,
+					{ timeout: 8_000 },
+				)
+				await settleImages(page)
+				await shootSurface(
+					page,
+					`player-side-producer-800-${theme}`,
+					[800, 900],
+				)
+			} finally {
+				await app.evaluate(({ BrowserWindow }) => {
+					BrowserWindow.getAllWindows()[0].setContentSize(1400, 900)
+				})
+			}
+			await appendIndexRow(
+				'player-side-producer-800',
+				theme,
+				BASELINE['player-side-producer-800'],
+			)
+		}
 	})
 
 	test('settings', async () => {

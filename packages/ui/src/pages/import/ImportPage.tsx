@@ -1,12 +1,5 @@
 import type { CommandInput, CommandOutput } from '@novelive/creator/contract'
-import {
-	ArrowLeft,
-	FileText,
-	FolderOpen,
-	Settings2,
-	Upload,
-	X,
-} from 'lucide-react'
+import { ArrowLeft, FileText, FolderOpen, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
 	Link,
@@ -17,11 +10,12 @@ import {
 import { Button } from '../../components/Button'
 import { Card, ProgressBar } from '../../components/Card'
 import { Checkbox, RadioGroup } from '../../components/Extended'
-import { ButtonLink, ErrorNotice } from '../../components/Feedback'
+import { ErrorNotice } from '../../components/Feedback'
 import { Field, TextInput } from '../../components/Form'
 import { InfoTooltip } from '../../components/InfoTooltip'
 import {
-	formatPreflightSummary,
+	crewPreflightBlocked,
+	ModelPreflightNotice,
 	usePreflight,
 } from '../../components/ModelPreflightNotice'
 import { Page } from '../../components/Page'
@@ -111,16 +105,15 @@ export function ImportPage() {
 	// 给出 ok 结论时配置里没有任何可用文本模型，都视为「未配置模型」——
 	// 此时直接进入制作只会撞进死胡同，先把人指到模型设置。
 	const { preflight } = usePreflight()
+	// 门槛只看制作组 7 职务（含画师差分子项）：chat-* 连接与图片模型的
+	// 问题由设置页点名，不拦新建工程。预检不可用且配置里没有可用文本
+	// 模型时同样按未配置处理。
 	const modelsUnconfigured =
-		(preflight !== undefined && !preflight.ok) ||
+		(preflight !== undefined && crewPreflightBlocked(preflight)) ||
 		(!preflight?.ok &&
 			config !== undefined &&
 			!('configError' in config) &&
 			!hasWorkingTextModel(config))
-	const preflightSummary =
-		preflight !== undefined && !preflight.ok
-			? formatPreflightSummary(preflight)
-			: ''
 	// IMP-1 / IPC-11：从书库或作品页带着 ?resume=<projectDir> 进来时，
 	// 工程已经建好——不再重进核对向导，直接送进制作组界面。
 	const resumeDir = searchParams.get('resume') ?? ''
@@ -538,30 +531,10 @@ export function ImportPage() {
 	return (
 		<Page eyebrow={backToLibrary} title={t('新建工程')} width="form">
 			<div className={styles.flow}>
-				{modelsUnconfigured && (
-					<Card className={styles.guardCard} data-testid="import-model-guard">
-						<div className={styles.guardHead}>
-							<Settings2 size={20} strokeWidth={1.8} aria-hidden="true" />
-							<h2 className={styles.guardTitle}>{t('开始前请先配置模型')}</h2>
-						</div>
-						<p className={styles.guardText}>
-							{t(
-								'新建工程需要可用的模型：制片、编剧、画师等制作组角色都要靠已配置的模型才能开始工作。',
-							)}
-						</p>
-						{preflightSummary && (
-							<p className={styles.guardSummary}>{preflightSummary}</p>
-						)}
-						<ButtonLink
-							variant="primary"
-							to="/settings/models"
-							icon={Settings2}
-							data-testid="import-model-guard-cta"
-						>
-							{t('前往设置 → 模型')}
-						</ButtonLink>
-					</Card>
-				)}
+				<ModelPreflightNotice
+					testId="import-model-guard"
+					ctaTestId="import-model-guard-cta"
+				/>
 				{error && <ErrorNotice error={error} />}
 				<Card className={styles.cardBody}>
 					<div className={`${styles.drops} ${styles.dropsSingle}`}>

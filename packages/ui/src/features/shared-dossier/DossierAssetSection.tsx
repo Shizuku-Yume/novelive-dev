@@ -128,7 +128,7 @@ function AssetBlock({
 	}
 	if (onJumpToProducer) {
 		assetMenuItems.push({
-			label: t('找制片统筹'),
+			label: t('问制片'),
 			icon: MessageSquare,
 			disabled: busyKey !== null,
 			testId: `dossier-jump-producer-${asset.assetId}`,

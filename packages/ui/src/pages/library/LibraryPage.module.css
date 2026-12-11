@@ -245,10 +245,6 @@ button.cardSelectable.cardSelected:hover:not(:disabled) {
 	color: var(--color-on-surface-variant);
 }
 
-.statusAttention {
-	color: var(--color-on-error-container);
-}
-
 .statusDone {
 	color: var(--color-success);
 }

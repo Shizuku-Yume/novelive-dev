@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Banner, Button, Field, Modal, TextInput } from '../../components'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
+import styles from './StylesPage.module.css'
 
 const t = scoped('styles')
 
@@ -81,7 +82,7 @@ export function RenameStyleModal({
 				</>
 			}
 		>
-			<div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+			<div className={styles.formGrid}>
 				<Field label={t('名称')} htmlFor="style-rename-input">
 					<TextInput
 						id="style-rename-input"

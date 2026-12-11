@@ -14,7 +14,7 @@ import {
 	Trash2,
 } from 'lucide-react'
 import { memo, type RefObject, useEffect, useRef } from 'react'
-import { IconButton } from '../../components/Button'
+import { Button, IconButton } from '../../components/Button'
 import { Chip } from '../../components/Card'
 import { Dropdown } from '../../components/Dropdown'
 import { Tooltip } from '../../components/Extended'
@@ -147,8 +147,8 @@ export const SentenceRow = memo(function SentenceRow({
 			data-playing={playing && active ? 'true' : undefined}
 		>
 			<div className="editor-sentence-row">
-				<button
-					type="button"
+				<Button
+					variant="unstyled"
 					className="editor-sentence-trigger"
 					aria-current={active || undefined}
 					onClick={() => onSelectLine(sentence.lineNumber)}
@@ -191,7 +191,7 @@ export const SentenceRow = memo(function SentenceRow({
 						</Tooltip>
 					)}
 					{lineDirty && <Chip>{t('未保存')}</Chip>}
-				</button>
+				</Button>
 				{(onInsertLine || onDeleteLine || onMoveLine || onAskAgent) && (
 					<span className="row-actions editor-sentence-row-actions">
 						{(onInsertLine || onDeleteLine || onMoveLine) && (
@@ -243,12 +243,12 @@ export const SentenceRow = memo(function SentenceRow({
 							/>
 						)}
 						{onAskAgent && (
-							<Tooltip text={t('问 Agent（带着这句的上下文）')}>
+							<Tooltip text={t('问制片（带着这句的上下文）')}>
 								<IconButton
 									icon={Sparkles}
 									size={28}
 									iconSize={14}
-									label={t('问 Agent')}
+									label={t('问制片')}
 									disabled={busy}
 									onClick={() => onAskAgent(sentence)}
 								/>

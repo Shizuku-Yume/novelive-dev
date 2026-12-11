@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from 'react'
+import { type CSSProperties, useId, useRef, useState } from 'react'
+import { Button } from '../../components/Button'
 import { ScrollArea } from '../../components/ScrollArea'
 import { scoped } from '../../i18n'
 import { type SpeakerNames, speakerDisplayName } from './display'
@@ -68,9 +69,9 @@ export function JumpPoints({
 	}
 	return (
 		<div className="editor-jumps">
-			<button
+			<Button
 				ref={trigger}
-				type="button"
+				variant="unstyled"
 				className="editor-jump-trigger"
 				aria-label={t('跳转到句子')}
 				aria-haspopup="menu"
@@ -86,7 +87,7 @@ export function JumpPoints({
 				}}
 			>
 				{t('跳转到句子')}
-			</button>
+			</Button>
 			<div
 				ref={menu}
 				id={id}
@@ -94,22 +95,29 @@ export function JumpPoints({
 				role="menu"
 				aria-label={t('快捷位置')}
 				className="editor-jump-menu"
-				style={position}
+				style={
+					{
+						'--jump-top': `${position.top}px`,
+						'--jump-left': `${position.left}px`,
+					} as CSSProperties
+				}
 				onToggle={() => {
 					const open = !!menu.current?.matches(':popover-open')
 					setExpanded(open)
 					if (open)
-						menu.current?.querySelector<HTMLButtonElement>('button')?.focus()
+						menu.current
+							?.querySelector<HTMLElement>('[role="menuitem"]')
+							?.focus()
 				}}
 				onKeyDown={(event) => {
 					const items = [
-						...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+						...event.currentTarget.querySelectorAll<HTMLElement>(
 							'[role="menuitem"]',
 						),
 					]
 					const active = document.activeElement
 					const current =
-						active instanceof HTMLButtonElement ? items.indexOf(active) : -1
+						active instanceof HTMLElement ? items.indexOf(active) : -1
 					const next =
 						event.key === 'Home'
 							? 0
@@ -132,9 +140,9 @@ export function JumpPoints({
 			>
 				<ScrollArea className="editor-jump-scroll">
 					{points.map((point) => (
-						<button
+						<Button
 							key={point.id}
-							type="button"
+							variant="unstyled"
 							role="menuitem"
 							className="editor-jump-item"
 							onClick={() => {
@@ -143,7 +151,7 @@ export function JumpPoints({
 							}}
 						>
 							{point.line} · {point.text}
-						</button>
+						</Button>
 					))}
 				</ScrollArea>
 			</div>

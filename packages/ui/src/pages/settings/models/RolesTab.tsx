@@ -486,7 +486,8 @@ export function RolesTab({
 			</section>
 
 			<section aria-labelledby="crew-role-models">
-				<button
+				<Button
+					variant="unstyled"
 					type="button"
 					className={styles.collapseToggle}
 					aria-expanded={crewRolesOpen}
@@ -499,7 +500,7 @@ export function RolesTab({
 					<span className="nl-chevron" data-open={crewRolesOpen}>
 						<ChevronDown size={15} strokeWidth={1.8} aria-hidden="true" />
 					</span>
-				</button>
+				</Button>
 				<Collapse open={crewRolesOpen}>
 					<section
 						id="crew-role-models-panel"

@@ -1,8 +1,16 @@
 import type { PendingResult } from '@novelive/creator/contract'
+import { effectiveMarkCss } from '@novelive/player'
 import { Bell, Image as ImageIcon, Sparkles, WandSparkles } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../../components/Button'
+import { Details } from '../../components/Feedback'
 import { usePresence } from '../../components/Motion'
 import { ScrollArea } from '../../components/ScrollArea'
 import { scoped } from '../../i18n'
@@ -89,17 +97,23 @@ export function PendingTray({
 			}
 		}
 		const onScroll = (event: Event) => {
-			if (!panelRef.current?.contains(event.target as Node)) setOpen(false)
+			const target = event.target
+			// 只有真的会把锚点滚走的滚动才关弹层；弹层自身内部滚动不算。
+			if (panelRef.current?.contains(target as Node)) return
+			if (!(target instanceof Element) || !target.contains(buttonRef.current))
+				return
+			setOpen(false)
 		}
+		const onResize = () => setOpen(false)
 		document.addEventListener('mousedown', onPointer)
 		window.addEventListener('keydown', onKey, true)
 		window.addEventListener('scroll', onScroll, true)
-		window.addEventListener('resize', onScroll)
+		window.addEventListener('resize', onResize)
 		return () => {
 			document.removeEventListener('mousedown', onPointer)
 			window.removeEventListener('keydown', onKey, true)
 			window.removeEventListener('scroll', onScroll, true)
-			window.removeEventListener('resize', onScroll)
+			window.removeEventListener('resize', onResize)
 		}
 	}, [open])
 
@@ -119,9 +133,9 @@ export function PendingTray({
 
 	return (
 		<>
-			<button
+			<Button
 				ref={buttonRef}
-				type="button"
+				variant="unstyled"
 				className="editor-tray-trigger"
 				aria-expanded={open}
 				aria-label={t('待处理 {{count}}', { count })}
@@ -130,46 +144,71 @@ export function PendingTray({
 				<Bell aria-hidden="true" size={14} strokeWidth={1.8} />
 				{t('待处理')}
 				<span className="editor-tray-count tabular-nums">{count}</span>
-			</button>
+			</Button>
 			{mounted &&
 				createPortal(
 					<div
 						ref={panelRef}
 						className="editor-tray-panel"
 						data-state={state}
-						style={{ top: position.top, right: position.right }}
+						style={
+							{
+								'--tray-top': `${position.top}px`,
+								'--tray-right': `${position.right}px`,
+							} as CSSProperties
+						}
 						role="dialog"
 						aria-label={t('待处理')}
 					>
 						<ScrollArea className="editor-tray-scroll">
-							{marks.map((mark) => (
-								<TrayRow
-									key={`mark-${mark.id}`}
-									icon={Sparkles}
-									title={t('新标记：{{name}}', { name: mark.name })}
-									note={<MarkSample mark={mark} />}
-								>
-									<Button
-										size="sm"
-										variant="ghost"
-										disabled={disabled}
-										onClick={() => onRejectMark(mark)}
+							{marks.map((mark) => {
+								const css = effectiveMarkCss(mark.name, mark.css)
+								return (
+									<section
+										key={`mark-${mark.id}`}
+										className="editor-tray-proposal"
+										aria-label={t('新标记提议')}
 									>
-										{t('拒绝标记')}
-									</Button>
-									<Button
-										size="sm"
-										variant="primary"
-										disabled={disabled}
-										onClick={() => {
-											onAcceptMark(mark)
-											if (count === 1) setOpen(false)
-										}}
-									>
-										{t('接受标记')}
-									</Button>
-								</TrayRow>
-							))}
+										<TrayRow
+											icon={Sparkles}
+											title={t('新标记：{{name}}', { name: mark.name })}
+											note={
+												<>
+													<MarkSample mark={mark} />
+													{css ? (
+														<Details
+															summary={t('详细信息')}
+															className="editor-mark-details"
+														>
+															<code className="editor-mark-css">{css}</code>
+														</Details>
+													) : null}
+												</>
+											}
+										>
+											<Button
+												size="sm"
+												variant="ghost"
+												disabled={disabled}
+												onClick={() => onRejectMark(mark)}
+											>
+												{t('拒绝标记')}
+											</Button>
+											<Button
+												size="sm"
+												variant="primary"
+												disabled={disabled}
+												onClick={() => {
+													onAcceptMark(mark)
+													if (count === 1) setOpen(false)
+												}}
+											>
+												{t('接受标记')}
+											</Button>
+										</TrayRow>
+									</section>
+								)
+							})}
 							{pendingRewrites.map((row) => (
 								<TrayRow
 									key={row.pendingId}

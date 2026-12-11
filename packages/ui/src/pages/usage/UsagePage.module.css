@@ -36,7 +36,7 @@
 }
 
 .statUnit {
-	margin-left: 2px;
+	margin-left: var(--space-px-2);
 	color: var(--color-outline);
 	font-size: var(--text-14);
 	font-weight: 400;

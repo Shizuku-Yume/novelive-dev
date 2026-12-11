@@ -38,10 +38,6 @@ export {
 	type OutlineRowDraft,
 } from './OutlineEditor'
 export {
-	SideProducerDrawer,
-	type SideProducerDrawerProps,
-} from './SideProducerDrawer'
-export {
 	StyleDossierDetail,
 	type StyleDossierDetailProps,
 } from './StyleDossierDetail'

@@ -6,11 +6,10 @@ import {
 	type WriterSettings,
 } from '@novelive/creator/contract'
 import { ArrowRight, Plus, Upload, X } from 'lucide-react'
-import { type ChangeEvent, useRef, useState } from 'react'
+import { type ChangeEvent, useId, useRef, useState } from 'react'
 import { Button, IconButton } from '../../../components/Button'
-import { Field, TextInput, Toggle } from '../../../components/Form'
+import { Field, Textarea, TextInput, Toggle } from '../../../components/Form'
 import { Modal } from '../../../components/Modal'
-import { OverlayScrollbar } from '../../../components/ScrollArea'
 import { scoped } from '../../../i18n'
 import styles from '../SettingsPage.module.css'
 
@@ -26,19 +25,17 @@ function WriterTextArea({
 	onChange(value: string): void
 	rows?: number
 }) {
-	const ref = useRef<HTMLTextAreaElement>(null)
+	const textareaId = useId()
 	return (
-		<label className={styles.presetAreaLabel}>
+		<label className={styles.presetAreaLabel} htmlFor={textareaId}>
 			<span className="label-caps label-caps-zh">{label}</span>
 			<span className={styles.presetArea}>
-				<textarea
-					ref={ref}
-					className="nl-input nl-scroll-hidden"
+				<Textarea
+					id={textareaId}
 					rows={rows}
 					value={props.value}
-					onChange={(event) => props.onChange(event.target.value)}
+					onChange={props.onChange}
 				/>
-				<OverlayScrollbar targetRef={ref} />
 			</span>
 		</label>
 	)

@@ -130,7 +130,8 @@ function SampleCard({
 		>
 			<div className={styles.sampleMedia}>
 				{interactive ? (
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className={styles.sampleImageShell}
 						data-discarded={discarded}
@@ -147,9 +148,10 @@ function SampleCard({
 								decoding="async"
 							/>
 						) : null}
-					</button>
+					</Button>
 				) : (
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className={styles.sampleImageShell}
 						data-kept="true"
@@ -165,7 +167,7 @@ function SampleCard({
 								decoding="async"
 							/>
 						) : null}
-					</button>
+					</Button>
 				)}
 				{url ? (
 					<IconButton

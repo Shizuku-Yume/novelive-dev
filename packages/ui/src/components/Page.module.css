@@ -119,7 +119,12 @@
 	justify-content: flex-start;
 	gap: var(--space-2);
 	/* 固定顶距锚定图标位置：各空页无论正文行数或按钮有无，图标与标题落点完全一致。 */
-	padding: clamp(112px, 18vh, 180px) var(--space-5) var(--space-8);
+	padding: clamp(
+			calc(var(--space-7) * 2 + var(--space-4)),
+			18vh,
+			calc(var(--space-7) * 4 - var(--space-3))
+		)
+		var(--space-5) var(--space-8);
 	color: var(--color-on-surface-variant);
 	text-align: center;
 }

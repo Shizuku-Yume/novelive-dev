@@ -51,7 +51,7 @@ export function DossierHeaderActions({
 	}
 	if (onProducer) {
 		items.push({
-			label: t('找制片'),
+			label: t('问制片'),
 			icon: MessageSquare,
 			testId: `bible-jump-producer-${entryId}`,
 			onSelect: onProducer,

@@ -18,6 +18,7 @@ const pageWidthClass: Record<PageWidth, string> = {
 
 export function Page({
 	title,
+	titleLabel,
 	eyebrow,
 	subtitle,
 	actions,
@@ -33,9 +34,9 @@ export function Page({
 	/** 操作区下方在正常文档流中占位的提示（不推挤页头标题与操作按钮的对齐） */
 	actionsNote?: ReactNode
 	width?: PageWidth
-	/** 工作台紧凑头部：64px 单行标题栏（配 width="full" 的满幅工作台，如设定集），
-	   省略 eyebrow/subtitle 的纵向堆叠，标题收窄为 --text-20 */
 	compactHeader?: boolean
+	/** h1 的可访问名：title 里内嵌了章节/场景等控件时，用它给页头一个干净的标题名 */
+	titleLabel?: string
 	children?: ReactNode
 }) {
 	const header = (
@@ -48,6 +49,7 @@ export function Page({
 				)}
 				<h1
 					className={`${compactHeader ? 'headline' : 'display'} ${styles.title}`}
+					aria-label={titleLabel}
 				>
 					{title}
 				</h1>

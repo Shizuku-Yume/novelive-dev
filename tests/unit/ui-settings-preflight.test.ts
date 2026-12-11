@@ -87,7 +87,7 @@ function preflightRow(
 }
 
 describe('formatPreflightSummary', () => {
-	test('每个有问题的角色一行短语，chat-* 合并为一条 Agent', async () => {
+	test('只点名 7 个制作组职务，chat-*/image 等非职务行不计入', async () => {
 		const { formatPreflightSummary } = await import(
 			'../../packages/ui/src/components/ModelPreflightNotice'
 		)
@@ -109,16 +109,25 @@ describe('formatPreflightSummary', () => {
 						{ problem: 'missing_key', role: 'chat-archivist', slot: 'fast' },
 					],
 				}),
+				preflightRow({
+					role: 'painterVariant',
+					slot: 'fast',
+					problems: [
+						{ problem: 'missing_key', role: 'painterVariant', slot: 'fast' },
+					],
+				}),
 				preflightRow({ role: 'producer', slot: 'main' }),
 			],
 		}
 		const summary = formatPreflightSummary(result)
-		expect(summary).toContain('Agent')
+		// 不出现「Agent」与内部槽位名；差分快速并入「画师」职务名
+		expect(summary).not.toContain('Agent')
+		expect(summary).not.toContain('chat-archivist')
+		expect(summary).not.toContain('painterVariant')
 		expect(summary).toContain('编剧')
+		expect(summary).toContain('画师')
 		expect(summary).toContain('未分配模型')
 		expect(summary).toContain('未填写 API Key')
-		// chat 角色不单独列名
-		expect(summary).not.toContain('chat-archivist')
 		// 无问题角色不出现
 		expect(summary).not.toContain('制片')
 	})

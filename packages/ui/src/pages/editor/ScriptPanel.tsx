@@ -1,5 +1,6 @@
 import type { WorkSettings } from '@novelive/format/model'
 import { MoreHorizontal } from 'lucide-react'
+import { Button } from '../../components/Button'
 import { Dropdown } from '../../components/Dropdown'
 import { CompactSelect } from '../../components/Form'
 import { scoped } from '../../i18n'
@@ -92,8 +93,8 @@ export function ScriptPanel({
 		<section className="editor-panel editor-script-panel">
 			<header className="editor-panel-head">
 				<div className="editor-view-segment" role="tablist">
-					<button
-						type="button"
+					<Button
+						variant="unstyled"
 						role="tab"
 						aria-selected={!advancedMode}
 						className="editor-view-item"
@@ -105,9 +106,9 @@ export function ScriptPanel({
 					>
 						{t('句子')}
 						<span className="editor-view-count">{sentenceCount}</span>
-					</button>
-					<button
-						type="button"
+					</Button>
+					<Button
+						variant="unstyled"
 						role="tab"
 						aria-selected={advancedMode}
 						className="editor-view-item"
@@ -118,7 +119,7 @@ export function ScriptPanel({
 						}}
 					>
 						{t('脚本')}
-					</button>
+					</Button>
 				</div>
 				{advancedMode && (
 					<span className="editor-panel-note">
@@ -142,15 +143,15 @@ export function ScriptPanel({
 								['speed', '{speed 0.5}', '{/speed}'],
 							] as const
 						).map(([mark, before, after]) => (
-							<button
+							<Button
 								key={mark}
-								type="button"
+								variant="unstyled"
 								className="editor-mark-btn"
 								disabled={busy}
 								onClick={() => onInsert({ before, after, key: Date.now() })}
 							>
 								{markDisplayName(mark)}
-							</button>
+							</Button>
 						))}
 						<Dropdown
 							label={t('文本标记')}

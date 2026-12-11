@@ -193,7 +193,7 @@ button.glass-panel:active:not(:disabled) {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: 1px var(--space-1);
+	padding: var(--space-px-1) var(--space-1);
 	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-tag);
 	color: var(--color-on-surface-variant);

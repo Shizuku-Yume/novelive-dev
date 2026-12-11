@@ -138,7 +138,8 @@ function ReferenceCard({
 					<img className={styles.refImage} src={url} alt="" decoding="async" />
 				) : null}
 				<span className={styles.refActions}>
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className={styles.refActionButton}
 						aria-label={t('删除参考图')}
@@ -146,7 +147,7 @@ function ReferenceCard({
 						onClick={() => onDelete(reference)}
 					>
 						<Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
-					</button>
+					</Button>
 				</span>
 			</span>
 			<span className={styles.refTags}>

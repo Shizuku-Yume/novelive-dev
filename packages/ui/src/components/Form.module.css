@@ -50,8 +50,9 @@
 	width: 100%;
 }
 
+/* 右侧为 28px 显隐开关预留（含 6px 偏移与间距），取间距 Token 表达 */
 .secretInput {
-	padding-right: 44px;
+	padding-right: calc(var(--space-6) + var(--space-3));
 }
 
 .secretToggle {
@@ -116,7 +117,8 @@
 .select {
 	width: 100%;
 	appearance: none;
-	padding: var(--space-px-10) 34px var(--space-px-10) var(--space-px-14);
+	padding: var(--space-px-10) calc(var(--space-px-10) + var(--space-5))
+		var(--space-px-10) var(--space-px-14);
 	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-control);
 	background: var(--white-60);
@@ -131,7 +133,8 @@
 .compactSelect {
 	width: 100%;
 	appearance: none;
-	padding: var(--space-px-7) 30px var(--space-px-7) var(--space-px-10);
+	padding: var(--space-px-7) calc(var(--space-px-10) + var(--space-px-20))
+		var(--space-px-7) var(--space-px-10);
 	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-control);
 	background: var(--white-60);
@@ -333,4 +336,38 @@
 
 .knobOn {
 	left: var(--space-px-20);
+}
+
+/* ---- 颜色选择（ColorInput） ---- */
+.colorInputShell {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border: 1px solid var(--hairline-strong);
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+	overflow: hidden;
+	flex-shrink: 0;
+}
+
+.colorInput {
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.colorInput:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
+}
+
+.colorInput:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
 }

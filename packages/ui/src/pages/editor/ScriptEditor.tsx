@@ -141,7 +141,7 @@ export function ScriptEditor({
 	}, [insert])
 	return (
 		<div className="editor-code">
-			<div ref={host} />
+			<div ref={host} className="editor-code-host" />
 			<OverlayScrollbar targetRef={scroll} />
 		</div>
 	)

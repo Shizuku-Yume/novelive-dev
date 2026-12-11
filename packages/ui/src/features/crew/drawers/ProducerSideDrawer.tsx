@@ -34,7 +34,7 @@ import {
 	humanizeCrewActionError,
 } from '../crew-helpers'
 import { SessionTimeline, type StreamState } from '../SessionTimeline'
-import styles from './ProducerDrawer.module.css'
+import styles from './ProducerSideDrawer.module.css'
 
 const t = scoped('crew')
 const PRODUCER_ROLE: CrewRoleDto = 'producer'
@@ -48,7 +48,7 @@ export interface ProducerQuickPrompt {
 	focus?: MessageFocusDto | null
 }
 
-export interface ProducerDrawerProps {
+export interface ProducerSideDrawerProps {
 	workId: string
 	open: boolean
 	onClose: () => void
@@ -63,6 +63,7 @@ export interface ProducerDrawerProps {
 	}[]
 	mode?: DrawerMode
 	testId?: string
+	onOpenFullCrew?: (sessionId?: string, focus?: MessageFocusDto | null) => void
 }
 
 function isCrewRole(value: string | undefined): value is CrewRoleDto {
@@ -71,7 +72,7 @@ function isCrewRole(value: string | undefined): value is CrewRoleDto {
 	)
 }
 
-export function ProducerDrawer({
+export function ProducerSideDrawer({
 	workId,
 	open,
 	onClose,
@@ -81,7 +82,8 @@ export function ProducerDrawer({
 	extraFocusCandidates,
 	mode = 'overlay',
 	testId = 'producer-side-drawer',
-}: ProducerDrawerProps) {
+	onOpenFullCrew,
+}: ProducerSideDrawerProps) {
 	const navigate = useNavigate()
 	const toast = useToast()
 
@@ -590,8 +592,12 @@ export function ProducerDrawer({
 	const handleOpenWorkspace = useCallback(() => {
 		if (!workId) return
 		onClose()
+		if (onOpenFullCrew) {
+			onOpenFullCrew(activeSessionId ?? undefined, focus)
+			return
+		}
 		navigate(crewRoute(workId, { role: 'producer' }))
-	}, [workId, onClose, navigate])
+	}, [workId, onClose, onOpenFullCrew, activeSessionId, focus, navigate])
 
 	const headerExtra = (
 		<>
@@ -661,7 +667,7 @@ export function ProducerDrawer({
 			onClose={onClose}
 			title={t('制片')}
 			subtitle={contextSummary}
-			width={420}
+			width="var(--producer-drawer-width)"
 			mode={mode}
 			headerExtra={headerExtra}
 			footer={footer}

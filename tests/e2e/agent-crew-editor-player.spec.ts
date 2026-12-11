@@ -408,7 +408,8 @@ test.describe('agent-crew editor & player live reload + attachments + pure-playe
 			await page.keyboard.press('Escape')
 			await expect(editorDrawer).toHaveCount(0)
 
-			// Anchor + Focus Writer jump
+			// Anchor + Focus Writer jump（收进「问制片 ▾」菜单）
+			await page.getByTestId('editor-producer-menu').click()
 			await page.getByTestId('editor-jump-writer').click()
 			await expect
 				.poll(() => page.evaluate(() => window.location.hash))
@@ -426,6 +427,7 @@ test.describe('agent-crew editor & player live reload + attachments + pure-playe
 				},
 				{ workId: WORK_ID, chapterId: CHAPTER_ID },
 			)
+			await page.getByTestId('editor-producer-menu').click()
 			await expect(page.getByTestId('editor-jump-director')).toBeVisible({
 				timeout: 15_000,
 			})
@@ -695,7 +697,7 @@ test.describe('agent-crew editor & player live reload + attachments + pure-playe
 				readerPage.getByRole('button', { name: '在编辑器中打开这里' }),
 			).toHaveCount(0)
 			await expect(
-				readerPage.getByRole('button', { name: '边玩边改（唤出制片）' }),
+				readerPage.getByRole('button', { name: '问制片' }),
 			).toHaveCount(0)
 			await expect(
 				readerPage.getByRole('button', { name: '返回作品页' }),

@@ -54,7 +54,10 @@ import { Button } from '../../components/Button'
 import { ButtonLink, ErrorNotice } from '../../components/Feedback'
 import { EmptyState } from '../../components/Page'
 import { useToast } from '../../components/Toast'
-import { ProducerDrawer, type ProducerQuickPrompt } from '../../features/crew'
+import {
+	type ProducerQuickPrompt,
+	ProducerSideDrawer,
+} from '../../features/crew'
 import {
 	formatErrorText,
 	type HumanizedError,
@@ -1276,7 +1279,7 @@ export function PlayerPage({
 				</div>
 			)}
 			{isProject && id && (
-				<ProducerDrawer
+				<ProducerSideDrawer
 					workId={id}
 					open={producerOpen}
 					onClose={() => setProducerOpen(false)}

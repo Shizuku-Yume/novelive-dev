@@ -348,7 +348,8 @@ export function WelcomePage() {
 									],
 								] as const
 							).map(([key, Icon, title, desc]) => (
-								<button
+								<Button
+									variant="unstyled"
 									key={key}
 									type="button"
 									aria-pressed={path === key}
@@ -360,7 +361,7 @@ export function WelcomePage() {
 									</span>
 									<strong>{title}</strong>
 									<span>{desc}</span>
-								</button>
+								</Button>
 							))}
 						</div>
 						<div className={styles.footer}>

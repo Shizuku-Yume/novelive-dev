@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Sparkles } from 'lucide-react'
-import { Spinner } from '../../../components'
+import { Button, Spinner } from '../../../components'
 import { msg, scoped } from '../../../i18n'
 import type { StyleStepName, StyleStepState } from '../api'
 import styles from './StyleDetailPage.module.css'
@@ -86,7 +86,8 @@ export function StyleStepper({
 				return (
 					<div key={name} className={styles.stepperItem}>
 						{interactive ? (
-							<button
+							<Button
+								variant="unstyled"
 								type="button"
 								className={[styles.step, styles.stepButton, visual].join(' ')}
 								data-testid={stepTestId[name]}
@@ -94,7 +95,7 @@ export function StyleStepper({
 								onClick={() => onSelectStep?.(name)}
 							>
 								{content}
-							</button>
+							</Button>
 						) : (
 							<div
 								className={[styles.step, visual].join(' ')}
@@ -115,7 +116,8 @@ export function StyleStepper({
 			{onSelectTrial ? (
 				<>
 					<span className={styles.stepperDivider} aria-hidden="true" />
-					<button
+					<Button
+						variant="unstyled"
 						type="button"
 						className={[
 							styles.step,
@@ -131,7 +133,7 @@ export function StyleStepper({
 						{trialCount > 0 ? (
 							<span className={styles.trialTabCount}>{trialCount}</span>
 						) : null}
-					</button>
+					</Button>
 				</>
 			) : null}
 		</div>

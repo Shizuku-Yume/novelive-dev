@@ -428,7 +428,8 @@ export function SettingsPage() {
 						{aboutError && <ErrorNotice error={aboutError} />}
 						{aboutHost && (
 							<div className={styles.aboutLinks}>
-								<button
+								<Button
+									variant="unstyled"
 									type="button"
 									onClick={() => void apply(() => aboutHost.open('license'))}
 								>
@@ -438,16 +439,21 @@ export function SettingsPage() {
 										aria-hidden="true"
 									/>
 									{t('开源许可')}
-								</button>
-								<button type="button" onClick={() => setLicensesOpen(true)}>
+								</Button>
+								<Button
+									variant="unstyled"
+									type="button"
+									onClick={() => setLicensesOpen(true)}
+								>
 									<ExternalLink
 										size={12}
 										strokeWidth={1.8}
 										aria-hidden="true"
 									/>
 									{t('第三方许可')}
-								</button>
-								<button
+								</Button>
+								<Button
+									variant="unstyled"
 									type="button"
 									onClick={() => void apply(() => aboutHost.open('source'))}
 								>
@@ -457,7 +463,7 @@ export function SettingsPage() {
 										aria-hidden="true"
 									/>
 									{t('源代码')}
-								</button>
+								</Button>
 							</div>
 						)}
 					</Card>

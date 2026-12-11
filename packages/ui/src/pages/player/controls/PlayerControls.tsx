@@ -7,6 +7,7 @@ import {
 	Settings2,
 	X,
 } from 'lucide-react'
+import { Button } from '../../../components/Button'
 import { ConfirmDialog } from '../../../components/Extended'
 import { ScrollArea } from '../../../components/ScrollArea'
 import { scoped } from '../../../i18n'
@@ -98,7 +99,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 		(entry) => entry.slot.kind === 'quick',
 	)
 	const editorButton = editorLinked ? (
-		<button
+		<Button
+			variant="unstyled"
 			type="button"
 			disabled={!controller?.frame().position}
 			onClick={() => {
@@ -108,7 +110,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 		>
 			{icon(PencilLine, 17)}
 			{t('在编辑器中打开这里')}
-		</button>
+		</Button>
 	) : null
 	return (
 		<>
@@ -149,7 +151,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 				<div
 					className={`nl-controls-backdrop ${screen !== 'menu' ? 'nl-controls-screen' : ''}`}
 				>
-					<button
+					<Button
+						variant="unstyled"
 						className="nl-controls-dismiss"
 						type="button"
 						aria-label={t('关闭菜单')}
@@ -188,14 +191,15 @@ export function PlayerControls(props: PlayerControlsProps) {
 									{icon(pageIcon, 22)}
 									{title}
 								</h2>
-								<button
+								<Button
+									variant="unstyled"
 									type="button"
 									className="nl-page-close"
 									aria-label={t('关闭')}
 									onClick={() => setScreen(null)}
 								>
 									{icon(X)}
-								</button>
+								</Button>
 							</header>
 						)}
 						<ScrollArea style={{ flex: 1, minHeight: 0 }}>
@@ -251,13 +255,14 @@ export function PlayerControls(props: PlayerControlsProps) {
 							)}
 						</ScrollArea>
 						{screen !== 'menu' && (
-							<button
+							<Button
+								variant="unstyled"
 								type="button"
 								className="nl-focus-initial"
 								onClick={() => setScreen('menu')}
 							>
 								{t('返回菜单')}
-							</button>
+							</Button>
 						)}
 					</section>
 				</div>

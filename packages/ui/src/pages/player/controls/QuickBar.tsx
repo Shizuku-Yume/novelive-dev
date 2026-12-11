@@ -15,6 +15,7 @@ import {
 	Settings2,
 	Undo2,
 } from 'lucide-react'
+import { Button } from '../../../components/Button'
 import { scoped } from '../../../i18n'
 import type { PlayerControlState } from './usePlayerControlState'
 
@@ -54,8 +55,8 @@ export function QuickBar({
 			testId?: string
 		} = {},
 	) => (
-		<button
-			type="button"
+		<Button
+			variant="unstyled"
 			className="nl-qbtn"
 			data-tip={label}
 			data-end={options.end || undefined}
@@ -69,7 +70,7 @@ export function QuickBar({
 			}}
 		>
 			{renderIcon(Icon)}
-		</button>
+		</Button>
 	)
 	const slotAction = (slot: SaveSlot, save: boolean) =>
 		void state.slotAction(slot, save)
@@ -119,7 +120,7 @@ export function QuickBar({
 			{quick(BookOpen, t('章节'), () => state.setScreen('chapters'))}
 			{quick(Settings2, t('设置'), () => state.setScreen('settings'))}
 			{onProducer &&
-				quick(Clapperboard, t('制片'), onProducer, {
+				quick(Clapperboard, t('问制片'), onProducer, {
 					pressed: producerOpen,
 					testId: 'player-producer-toggle',
 				})}
