@@ -1,7 +1,16 @@
 import { expect, test } from '@playwright/test'
+import { assertCredentialSafety } from './credential-safety'
 import { visibleLeaks } from './evidence'
 
 test('泄漏扫描识别审计原文与截断 JSON', () => {
+	const previousDebug = process.env.DEBUG
+	process.env.DEBUG = 'pw:protocol'
+	try {
+		expect(() => assertCredentialSafety(test.info())).toThrow('DEBUG')
+	} finally {
+		if (previousDebug === undefined) delete process.env.DEBUG
+		else process.env.DEBUG = previousDebug
+	}
 	for (const [literal, hits] of [
 		['ENOENT: realpath .../Documents/Novelive', ['内部错误码 ENOENT']],
 		['ch0004', ['内部 ID ch0004']],

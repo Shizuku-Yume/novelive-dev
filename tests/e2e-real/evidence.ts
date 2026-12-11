@@ -106,7 +106,8 @@ function scanRenderedDom(body: HTMLElement) {
 	const visible = (element: HTMLElement) =>
 		element.checkVisibility({ visibilityProperty: true }) &&
 		!element.closest('[inert], [aria-hidden="true"]')
-	const text = (element: HTMLElement) => element.innerText.trim()
+	const text = (element: HTMLElement) =>
+		String(Reflect.get(element, 'innerText')).trim()
 	const timeline = body.querySelector('[data-testid="crew-timeline"]')
 	// 「正在处理中…」实时行挂在最后一条 assistantRow 里，与已持久化条目分开统计。
 	const live = timeline

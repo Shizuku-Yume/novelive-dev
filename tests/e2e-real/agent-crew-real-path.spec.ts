@@ -18,6 +18,7 @@ import {
 	realRunDirectory,
 } from './credential-safety'
 import { failureMessage, RealEvidence } from './evidence'
+import { StageDeadline } from './stage-deadline'
 import { observeStop } from './stop-probe'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -170,18 +171,26 @@ async function confirmGate(page: Page) {
 	await expect(page.getByTestId('crew-canvas-drawer')).toBeHidden()
 }
 
-async function captureDark(page: Page, evidence: RealEvidence, name: string) {
-	// 画布开启时主题按钮可被遮罩挡住，只在截图期间切换渲染主题。
-	const html = page.locator('html')
+async function captureDark(
+	page: Page,
+	evidence: RealEvidence,
+	name: string,
+	deadline?: StageDeadline,
+) {
+	const target = deadline ? deadline.page(page) : page
+	const html = target.locator('html')
 	const previous = await html.getAttribute('data-theme')
+	await html.evaluate((element) => element.setAttribute('data-theme', 'dark'))
 	try {
-		await html.evaluate((element) => element.setAttribute('data-theme', 'dark'))
-		evidence.steps.push(`暗色截图 ${await evidence.screenshot(page, name)}`)
+		evidence.steps.push(
+			`暗色截图 ${await evidence.screenshot(page, name, deadline?.remaining(5000))}`,
+		)
 	} finally {
-		await html.evaluate((element, theme) => {
-			if (theme === null) element.removeAttribute('data-theme')
-			else element.setAttribute('data-theme', theme)
-		}, previous)
+		if (!deadline?.expired)
+			await html.evaluate((element, theme) => {
+				if (theme === null) element.removeAttribute('data-theme')
+				else element.setAttribute('data-theme', theme)
+			}, previous)
 	}
 }
 
@@ -274,6 +283,7 @@ if (process.env.NL_REAL === '1') {
 					XDG_STATE_HOME: join(home, '.local/state'),
 				},
 				timeout: 25_000,
+				artifactsDir: process.env.TMPDIR,
 			})
 			for (const stream of [app.process().stdout, app.process().stderr]) {
 				stream?.setEncoding('utf8')
@@ -318,36 +328,53 @@ if (process.env.NL_REAL === '1') {
 				}
 			}, 500)
 
-			async function capture(name: string, dark = false) {
-				await evidence.observe(window)
-				const path = await evidence.screenshot(window, `${name}-light`)
-				evidence.steps.push(
-					`${evidence.action} · 到达 ${evidence.reached} · 亮色截图 ${path}\n最近会话条目：${evidence.latest || '没有可见会话'}`,
+			async function capture(
+				name: string,
+				dark = false,
+				deadline?: StageDeadline,
+			) {
+				if (deadline && (await window.getByTestId('crew-timeline').count()))
+					await evidence.inspectCrew(window, deadline)
+				else await evidence.observe(window)
+				const path = await evidence.screenshot(
+					window,
+					`${name}-light`,
+					deadline?.remaining(5000),
 				)
-				if (dark) await captureDark(window, evidence, `${name}-dark`)
+				evidence.steps.push(
+					`${evidence.action} · 到达 ${evidence.reached} · 亮色截图 ${path}\n最近已持久化会话条目：${evidence.latest || '没有可见会话'}\n最后实时会话行：${evidence.latestLive || '无'}`,
+				)
+				if (dark) await captureDark(window, evidence, `${name}-dark`, deadline)
 			}
 
 			async function stage(
 				name: Stage,
 				action: string,
-				runStage: () => Promise<void>,
+				runStage: (page: Page) => Promise<void>,
 			) {
-				await test.step(
-					`${name} · ${action}`,
-					async () => {
-						evidence.action = action
-						await runStage()
+				const deadline = new StageDeadline(name, timeout)
+				await test.step(`${name} · ${action}`, async () => {
+					evidence.action = action
+					let timer: NodeJS.Timeout | undefined
+					const { promise, reject } = Promise.withResolvers<void>()
+					timer = setTimeout(
+						() => reject(new Error(`${name} 阶段超时。`)),
+						deadline.remaining(),
+					)
+					try {
+						await Promise.race([runStage(deadline.page(window)), promise])
 						evidence.reached = name
-						await capture(name, name === until)
-					},
-					{ timeout },
-				)
+						await capture(name, name === until, deadline)
+					} finally {
+						clearTimeout(timer)
+					}
+				})
 			}
 
 			await stage(
 				'import',
 				'首次配置真实模型，导入 EPUB，进入制作页',
-				async () => {
+				async (window: Page) => {
 					await window.getByText('简体中文', { exact: true }).click()
 					await window.getByRole('button', { name: '跳过引导' }).click()
 					await expect(
@@ -389,19 +416,22 @@ if (process.env.NL_REAL === '1') {
 			)
 
 			if (target >= 1 || stopProbe) {
+				const probePage = new StageDeadline(
+					'资料员启动/停止探针',
+					timeout,
+				).page(window)
 				evidence.action = '开始制作，打开资料员会话'
-				const button = window.getByTestId('crew-stop-resume-btn')
+				const button = probePage.getByTestId('crew-stop-resume-btn')
 				await expect(button).toHaveText('开始制作')
 				await button.click()
-				const toggle = window.getByTestId('sidebar-crew-toggle')
+				const toggle = probePage.getByTestId('sidebar-crew-toggle')
 				if ((await toggle.getAttribute('aria-expanded')) !== 'true')
 					await toggle.click()
-				await window.getByTestId('sidebar-crew-role-archivist').click()
-				await expect(window.getByTestId('crew-back-producer')).toBeVisible()
+				await probePage.getByTestId('sidebar-crew-role-archivist').click()
+				await expect(probePage.getByTestId('crew-back-producer')).toBeVisible()
 				if (stopProbe) {
 					evidence.action = '资料员运行中点击停止并观察 30 秒'
-					stopWroteRows = await observeStop(window, documents, evidence)
-					await expandThinking(window)
+					stopWroteRows = await observeStop(probePage, documents, evidence)
 					await capture('stop-probe', target === 0)
 					if (target > 0) {
 						await button.filter({ hasText: /^继续制作$/ }).click()
@@ -414,7 +444,7 @@ if (process.env.NL_REAL === '1') {
 				await stage(
 					'outline',
 					'等待资料员整理原文，打开制片发出的目录确认卡',
-					async () => {
+					async (window: Page) => {
 						await expect(
 							window.getByTestId('crew-work-progress'),
 						).toContainText('待确认', { timeout })
@@ -433,7 +463,7 @@ if (process.env.NL_REAL === '1') {
 				await stage(
 					'visual',
 					'确认目录和 EPUB 原图，等待首章视觉定稿画布的画师候选',
-					async () => {
+					async (window: Page) => {
 						await confirmGate(window)
 						const illustrations = window.getByTestId(
 							'crew-quick-canvas-illustrations',
@@ -473,7 +503,7 @@ if (process.env.NL_REAL === '1') {
 				await stage(
 					'chapter1',
 					'定稿首章视觉，等待发布，进入播放器推进三句',
-					async () => {
+					async (window: Page) => {
 						const groups = window
 							.getByTestId('crew-canvas-drawer')
 							.locator('[data-testid^="dossier-asset-"]')
@@ -536,15 +566,15 @@ if (process.env.NL_REAL === '1') {
 					},
 				)
 		} catch (error) {
+			const frozenReached = evidence.reached
 			failure = redact(failureMessage(error))
 			if (page && !page.isClosed()) {
 				try {
-					await expandThinking(page)
+					evidence.reached = frozenReached
 					await evidence.observe(page)
 					evidence.steps.push(
 						`最后动作停在 ${evidence.action} · 截图 ${await evidence.screenshot(page, 'stopped-light')}`,
 					)
-					await captureDark(page, evidence, 'stopped-dark')
 				} catch (captureError) {
 					addError(failureMessage(captureError))
 				}

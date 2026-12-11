@@ -1,10 +1,4 @@
-import {
-	mkdirSync,
-	readdirSync,
-	realpathSync,
-	rmSync,
-	statfsSync,
-} from 'node:fs'
+import { mkdirSync, realpathSync, statfsSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import type { Locator, TestInfo } from '@playwright/test'
 
@@ -35,78 +29,23 @@ export function ramDirectory(path: string): string {
 	return canonical
 }
 
+function ramRoot() {
+	return ramDirectory(resolve(process.env.NL_REAL_RUN_ROOT || '/dev/shm/ac-14'))
+}
+
 function runId() {
-	// Configuration loads in both the runner and worker; share their output path.
-	let id = process.env.NL_REAL_RUN_ID
-	if (!id) {
-		id = `${Date.now()}-${process.pid}`
-		process.env.NL_REAL_RUN_ID = id
-	}
+	const id = process.env.NL_REAL_RUN_ID ?? `${Date.now()}-${process.pid}`
 	if (!/^\d+-\d+$/.test(id)) throw new Error('实跑目录标识无效。')
+	process.env.NL_REAL_RUN_ID = id
 	return id
 }
 
-// 崩溃中断的实跑会把明文中转地址留在内存盘残留目录里，启动时清掉超龄残留。
-function sweepStaleRuns(root: string) {
-	const cutoff = Date.now() - 6 * 60 * 60 * 1000
-	for (const entry of readdirSync(root, { withFileTypes: true })) {
-		if (!entry.isDirectory()) continue
-		const stamp = Number(/^real-(\d+)-\d+$/.exec(entry.name)?.[1])
-		if (stamp && stamp < cutoff)
-			try {
-				rmSync(resolve(root, entry.name), { recursive: true, force: true })
-			} catch {
-				// 残留清扫失败不阻断本次实跑；本次目录仍在关机即消的内存盘。
-			}
-	}
-}
-
-/** 本次实跑的根目录：HOME、用户数据目录、Playwright 输出与临时文件都放这里。 */
 export function realRunDirectory() {
-	const root = ramDirectory(
-		resolve(process.env.NL_REAL_RUN_ROOT || '/dev/shm/ac-14'),
-	)
-	sweepStaleRuns(root)
-	return ramDirectory(resolve(root, `real-${runId()}`))
+	return ramDirectory(resolve(ramRoot(), `real-${runId()}`))
 }
 
 export function realOutputDirectory() {
 	return ramDirectory(resolve(realRunDirectory(), 'playwright'))
-}
-
-/**
- * 输入供应商地址或 Key 等密文。
- * playwright-core 服务端 `_fill`/`_type` 会把完整值写进 progress log
- * （`progress2.log(\`  fill("${value2}")\`)`），动作一旦超时或失败，
- * 明文就随错误信息里的 "Call log" 进入终端输出，与 DEBUG 无关；
- * `pressSequentially` 走同一条 `elementHandle.type` 路径。
- * `evaluate` 的 progress log 不含表达式与参数，错误信息也不会回显参数，
- * 因此密文只通过 evaluate 参数进入页面，并用原型 setter 触发 React 受控输入。
- */
-export async function enterSecret(
-	input: Locator,
-	value: string,
-	options?: { timeout?: number },
-) {
-	const lengths = await input.evaluate(
-		(element, text) => {
-			const field = element as HTMLInputElement | HTMLTextAreaElement
-			const proto =
-				field instanceof HTMLTextAreaElement
-					? HTMLTextAreaElement.prototype
-					: HTMLInputElement.prototype
-			Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(field, text)
-			field.dispatchEvent(new Event('input', { bubbles: true }))
-			// 只返回长度，任何错误信息都不会带出密文本身。
-			return [field.value.length, text.length] as const
-		},
-		value,
-		options,
-	)
-	if (lengths[0] !== lengths[1])
-		throw new Error(
-			`密文输入未生效：输入框长度 ${lengths[0]}，应为 ${lengths[1]}。`,
-		)
 }
 
 export function inside(parent: string, path: string) {
@@ -155,4 +94,54 @@ export function assertCredentialSafety(info: TestInfo) {
 		)
 	if (!inside(expected, ramDirectory(info.outputDir)))
 		throw new Error('拒绝运行：Playwright 输出目录未处于已验证内存目录中。')
+	const overrides = process.argv.slice(2)
+	if (
+		overrides.some((arg) =>
+			/^(?:--trace|--video|--screenshot)(?:=|$)/.test(arg),
+		)
+	)
+		throw new Error(
+			'拒绝输入供应商凭据：不允许通过 CLI 覆盖 Playwright 录制选项。',
+		)
+	if (
+		overrides.some((arg) => arg === '--output' || arg.startsWith('--output='))
+	)
+		throw new Error(
+			'拒绝输入供应商凭据：不允许通过 CLI 覆盖 Playwright 输出目录。',
+		)
+	if (
+		overrides.some(
+			(arg) =>
+				arg === '--reporter' || arg === '-r' || arg.startsWith('--reporter='),
+		)
+	)
+		throw new Error(
+			'拒绝输入供应商凭据：不允许通过 CLI 覆盖 Playwright 报告器。',
+		)
+}
+
+/** playwright-core logs literal fill/type text in action progress; evaluate's pw:api entry does not include its argument. */
+export async function enterSecret(
+	locator: Locator,
+	value: string,
+	timeout = 5000,
+) {
+	const length = await locator.evaluate(
+		(element, next) => {
+			const field = element as HTMLInputElement | HTMLTextAreaElement
+			const prototype =
+				field instanceof HTMLTextAreaElement
+					? HTMLTextAreaElement.prototype
+					: HTMLInputElement.prototype
+			const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set
+			if (!setter) throw new Error('无法安全写入凭据输入框。')
+			setter.call(field, next)
+			field.dispatchEvent(new Event('input', { bubbles: true }))
+			return field.value.length
+		},
+		value,
+		{ timeout },
+	)
+	if (length !== value.length)
+		throw new Error(`密文输入长度 ${length}，期望 ${value.length}。`)
 }
