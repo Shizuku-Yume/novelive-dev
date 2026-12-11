@@ -93,9 +93,9 @@ export function getSessionStatusMeta(status: SessionStatusDto): {
 export function getOriginLabel(origin: SessionOriginDto): string {
 	switch (origin) {
 		case 'pipeline':
-			return t('常规流程调度')
+			return t('按预设制作')
 		case 'producer':
-			return t('由制片调度')
+			return t('由制片安排')
 		default:
 			return t('由你发起')
 	}
