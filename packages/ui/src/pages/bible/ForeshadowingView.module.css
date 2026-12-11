@@ -10,10 +10,10 @@
 .segmented {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--space-px-2);
 	justify-self: start;
 	margin: 0;
-	padding: 2px;
+	padding: var(--space-px-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-sunken);

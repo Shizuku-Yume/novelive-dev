@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react'
-import { useId, useState } from 'react'
+import { type HTMLAttributes, useId, useState } from 'react'
 import { Collapse } from '../../components'
 import { hiddenBibleKeys } from '../../format/bible-fields'
 import { scoped } from '../../i18n'
@@ -65,15 +65,23 @@ function OtherFieldsDisclosure({
 }) {
 	const [open, setOpen] = useState(false)
 	const id = useId()
+	// 展开开关是自定义行（chevron 旋转动画 + 文本），用语义化 div 保持原样
+	const toggleInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		'aria-expanded': open,
+		'aria-controls': id,
+		onClick: () => setOpen((value) => !value),
+		onKeyDown: (event) => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault()
+				event.currentTarget.click()
+			}
+		},
+	}
 	return (
 		<div className={styles.otherInfo}>
-			<button
-				type="button"
-				className={styles.otherInfoToggle}
-				aria-expanded={open}
-				aria-controls={id}
-				onClick={() => setOpen((value) => !value)}
-			>
+			<div className={styles.otherInfoToggle} {...toggleInteraction}>
 				<ChevronDown
 					aria-hidden="true"
 					size={14}
@@ -82,7 +90,7 @@ function OtherFieldsDisclosure({
 					data-open={open ? 'true' : 'false'}
 				/>
 				{t('其他信息')}
-			</button>
+			</div>
 			<Collapse open={open}>
 				<dl id={id} className={styles.fields}>
 					{items.map(([key, value]) => (

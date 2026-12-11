@@ -1,5 +1,11 @@
 import { Palette } from 'lucide-react'
-import { type CSSProperties, memo, type ReactNode, useState } from 'react'
+import {
+	type CSSProperties,
+	type HTMLAttributes,
+	memo,
+	type ReactNode,
+	useState,
+} from 'react'
 import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
 import type { ConflictRenderProps } from './BibleProjectionView'
@@ -187,25 +193,35 @@ const StyleCard = memo(function StyleCard({
 									const base = `${ref.path}-${ref.description}`
 									const count = (seen.get(base) ?? 0) + 1
 									seen.set(base, count)
-									return (
-										<button
-											key={`${base}-${count}`}
-											type="button"
-											className={styles.refCard}
-											onClick={() =>
-												onPreview?.({
-													kind: 'styleRef',
-													styleId: style.id,
-													index,
-													title: ref.description,
-													path: ref.path,
-													gradientIndex: hashIndex(ref.path, 6),
-												})
+									// 缩略图卡片是自定义点击区，用语义化 div 保持原样式
+									const interaction: HTMLAttributes<HTMLDivElement> = {
+										role: 'button',
+										tabIndex: 0,
+										onClick: () =>
+											onPreview?.({
+												kind: 'styleRef',
+												styleId: style.id,
+												index,
+												title: ref.description,
+												path: ref.path,
+												gradientIndex: hashIndex(ref.path, 6),
+											}),
+										onKeyDown: (event) => {
+											if (event.key === 'Enter' || event.key === ' ') {
+												event.preventDefault()
+												event.currentTarget.click()
 											}
+										},
+									}
+									return (
+										<div
+											key={`${base}-${count}`}
+											className={styles.refCard}
+											{...interaction}
 										>
 											<StyleRefThumb path={ref.path} alt={ref.description} />
 											<div className={styles.refTitle}>{ref.description}</div>
-										</button>
+										</div>
 									)
 								})
 							})()}

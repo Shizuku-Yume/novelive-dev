@@ -1947,7 +1947,7 @@ test('Bible hub manual text edit and add-entry flows update entries end-to-end',
 			const dossier = page.getByTestId('bible-dossier')
 			await expect(dossier).toContainText('凛')
 
-			await page.getByRole('button', { name: '编辑档案' }).first().click()
+			await dossier.getByRole('button', { name: '编辑', exact: true }).click()
 			await page.getByLabel('身份定位').fill('灯塔值守员 · 雾季巡夜人')
 			await page.getByLabel('性格特征').fill('寡言、谨慎，雾天会多巡一遍泊位。')
 			await page
@@ -2109,6 +2109,9 @@ test('Bible hub image upload, staleness notice, restore and adopt versions', asy
 
 		await test.step('restore the previous painter version', async () => {
 			await page
+				.getByTestId('dossier-version-menu-lin/base/base-ver-lin-base-1')
+				.click()
+			await page
 				.getByTestId('dossier-restore-version-lin/base/base-ver-lin-base-1')
 				.click()
 			await expect
@@ -2132,6 +2135,9 @@ test('Bible hub image upload, staleness notice, restore and adopt versions', asy
 			await expect(
 				page.getByTestId('dossier-asset-cg-ch01-arrival'),
 			).toBeVisible()
+			await page
+				.getByTestId('dossier-version-menu-cg-ch01-arrival-ver-cg-2')
+				.click()
 			await page
 				.getByTestId('dossier-adopt-version-cg-ch01-arrival-ver-cg-2')
 				.click()
@@ -2165,9 +2171,10 @@ test('Bible hub anchor+focus crew jumps and side producer drawer', async () => {
 		await setLight(page)
 		await gotoBibleHub(page)
 		await page.getByTestId('bible-tab-characters').click()
-		await expect(page.getByTestId('bible-jump-archivist-lin')).toBeVisible()
 
 		await test.step('archivist jump navigates with anchor+focus and pre-filled FocusChip', async () => {
+			await page.getByRole('button', { name: '交给制作组' }).click()
+			await expect(page.getByTestId('bible-jump-archivist-lin')).toBeVisible()
 			await page.getByTestId('bible-jump-archivist-lin').click()
 			await expect
 				.poll(async () =>
@@ -2195,8 +2202,9 @@ test('Bible hub anchor+focus crew jumps and side producer drawer', async () => {
 			await gotoBibleHub(page)
 			await page.getByTestId('bible-tab-characters').click()
 			await expect(
-				page.getByTestId('dossier-jump-painter-lin/base/base'),
+				page.getByTestId('dossier-asset-lin/base/base'),
 			).toBeVisible()
+			await page.getByTestId('dossier-asset-menu-lin/base/base').click()
 			await page.getByTestId('dossier-jump-painter-lin/base/base').click()
 
 			await expect.poll(() => hashDecoded(page)).toContain('role=painter')
@@ -2211,8 +2219,9 @@ test('Bible hub anchor+focus crew jumps and side producer drawer', async () => {
 			await gotoBibleHub(page)
 			await page.getByTestId('bible-tab-characters').click()
 			await expect(
-				page.getByTestId('dossier-jump-supervisor-lin/base/base'),
+				page.getByTestId('dossier-asset-lin/base/base'),
 			).toBeVisible()
+			await page.getByTestId('dossier-asset-menu-lin/base/base').click()
 			await page.getByTestId('dossier-jump-supervisor-lin/base/base').click()
 
 			await expect

@@ -2,6 +2,7 @@ import type { MessageFocusDto } from '@novelive/creator/contract'
 import {
 	ChevronLeft,
 	ChevronRight,
+	Ellipsis,
 	FolderOpen,
 	Hammer,
 	Image as ImageIcon,
@@ -73,9 +74,13 @@ import {
 } from './categories'
 import { ForeshadowingView } from './ForeshadowingView'
 import { GlossaryTable } from './GlossaryTable'
-import { IndexPane } from './IndexPane'
+import {
+	type IndexFilters,
+	IndexPane,
+	interactionProps,
+	StatusFilterStrip,
+} from './IndexPane'
 import { LocationRail } from './LocationCard'
-import { OverflowMenu } from './OverflowMenu'
 import { Occurrences } from './occurrences'
 import { RelationList } from './RelationCard'
 import { SourceReferencesView } from './SourceReferencesView'
@@ -84,7 +89,6 @@ import { UndoToastStack } from './UndoToast'
 import {
 	assetAnchorFor,
 	assetMatchesStatusFilter,
-	type BibleStatusFilter,
 	canvasItemMatchesStatusFilter,
 } from './useBibleAssetsHub'
 import type {
@@ -192,16 +196,16 @@ function CategoryTabs({
 			{categories.map(([key, name]) => {
 				const conflicted = conflictCountFor(key)
 				return (
-					<button
+					<div
+						{...interactionProps(() => setCategory(key), {
+							role: 'tab',
+							'aria-selected': key === category,
+							tabIndex: key === category ? 0 : -1,
+						})}
 						key={key}
 						id={`bible-tab-${key}`}
 						data-testid={`bible-tab-${key}`}
-						type="button"
-						role="tab"
-						aria-selected={key === category}
-						tabIndex={key === category ? 0 : -1}
 						className={styles.categoryTab}
-						onClick={() => setCategory(key)}
 					>
 						{t(name)}
 						<span
@@ -212,7 +216,7 @@ function CategoryTabs({
 						>
 							{categoryCounts[key]}
 						</span>
-					</button>
+					</div>
 				)
 			})}
 		</div>
@@ -267,7 +271,6 @@ export function BibleProjectionView({
 		indexGroups,
 		conflicts,
 		conflictFocusKey,
-		focusConflict,
 		focusNextConflict,
 		focusPrevConflict,
 		focusFirstConflict,
@@ -446,9 +449,6 @@ export function BibleProjectionView({
 		),
 		[chapterOrder, projection.workId],
 	)
-
-	// 其他分类的冲突跳转条：本类之外还存在冲突时给出 1 击可达入口
-	const otherConflicts = conflicts.filter((item) => item.category !== category)
 
 	// 传给分类卡片的行内冲突渲染参数：各卡片把对比块挂在受影响字段/条目内，
 	// 不再脱队在分类底部整段渲染
@@ -712,13 +712,18 @@ export function BibleProjectionView({
 		],
 	)
 
-	const filterButtons: { key: BibleStatusFilter; label: string }[] = [
-		{ key: 'all', label: t('全部') },
-		{ key: 'stale', label: t('过期') },
-		{ key: 'placeholder', label: t('占位') },
-		{ key: 'pending', label: t('待确认') },
-		{ key: 'conflict', label: t('冲突') },
-	]
+	// 统一状态筛选条：条目类页签嵌在索引栏顶部，满幅页签（无索引栏）
+	// 挂到档案栏顶部——同一 props 两处渲染，筛选能力不丢。
+	const filters: IndexFilters = {
+		statusFilter,
+		filterCounts,
+		onStatusFilter: setStatusFilter,
+		unreviewedCount,
+		unreviewedOnly,
+		onToggleUnreviewed: () => setUnreviewedOnly((value) => !value),
+		conflictCount,
+		onFocusFirstConflict: focusFirstConflict,
+	}
 
 	// 灯箱主图：styleRef/reference 走文件路径直读，imageUrl 直读 URL，其余走已解引素材缓存
 	const previewIsFileRef =
@@ -763,9 +768,43 @@ export function BibleProjectionView({
 					</div>
 				</div>
 				<div className={styles.headerControls}>
+					<CompactSelect
+						aria-label={t('切换卷')}
+						value={volumeId}
+						onChange={changeVolume}
+						options={volumeOptions}
+					/>
+					<Tooltip
+						text={t(
+							'只显示截至所选章节的设定；模型写第 N 章时也只会拿到这些设定',
+						)}
+					>
+						<CompactSelect
+							aria-label={t('显示到的章节')}
+							value={String(chapterCutoff)}
+							onChange={(value) => {
+								manualCutoff.current = true
+								setChapterCutoff(Number(value))
+							}}
+							options={cutoffOptions}
+						/>
+					</Tooltip>
+					{manualCutoff.current && (
+						<IconButton
+							icon={RotateCcw}
+							label={t('重置为最新章')}
+							size={24}
+							iconSize={12}
+							className={styles.cutoffReset}
+							onClick={resetCutoff}
+						/>
+					)}
+					{revalidating && (
+						<span className={styles.quietStatus}>{t('正在刷新…')}</span>
+					)}
 					<Button
 						size="sm"
-						variant="secondary"
+						variant="primary"
 						icon={Plus}
 						data-testid="bible-add-entry-btn"
 						onClick={() => setAddModalOpen(true)}
@@ -781,7 +820,15 @@ export function BibleProjectionView({
 					>
 						{t('唤出制片')}
 					</Button>
-					<OverflowMenu items={overflowItems} testId="bible-overflow-menu" />
+					<Dropdown
+						label={t('更多操作')}
+						trigger={
+							<Ellipsis size={16} strokeWidth={1.8} aria-hidden="true" />
+						}
+						triggerTestId="bible-overflow-menu"
+						className={styles.overflowTrigger}
+						items={overflowItems}
+					/>
 				</div>
 			</header>
 			<div className={styles.root}>
@@ -863,98 +910,6 @@ export function BibleProjectionView({
 						</Banner>
 					)}
 
-				<div className={styles.filterBar}>
-					<div
-						className={styles.filterGroup}
-						role="toolbar"
-						aria-label={t('状态筛选')}
-					>
-						{filterButtons.map((item) => {
-							const active = statusFilter === item.key
-							return (
-								<button
-									key={item.key}
-									type="button"
-									className={styles.filterBtn}
-									data-testid={`bible-filter-${item.key}`}
-									data-active={active ? 'true' : undefined}
-									aria-pressed={active}
-									onClick={() => setStatusFilter(item.key)}
-								>
-									<span>{item.label}</span>
-									<span
-										className={`tabular-nums ${styles.filterCount}`}
-										data-empty={
-											filterCounts[item.key] === 0 ? 'true' : undefined
-										}
-									>
-										{filterCounts[item.key]}
-									</span>
-								</button>
-							)
-						})}
-					</div>
-					<div className={styles.filterScopeControls}>
-						<CompactSelect
-							aria-label={t('切换卷')}
-							value={volumeId}
-							onChange={changeVolume}
-							options={volumeOptions}
-						/>
-						<Tooltip
-							text={t(
-								'只显示截至所选章节的设定；模型写第 N 章时也只会拿到这些设定',
-							)}
-						>
-							<CompactSelect
-								aria-label={t('显示到的章节')}
-								value={String(chapterCutoff)}
-								onChange={(value) => {
-									manualCutoff.current = true
-									setChapterCutoff(Number(value))
-								}}
-								options={cutoffOptions}
-							/>
-						</Tooltip>
-						{manualCutoff.current && (
-							<button
-								type="button"
-								className={styles.cutoffReset}
-								aria-label={t('重置为最新章')}
-								title={t('重置为最新章')}
-								onClick={resetCutoff}
-							>
-								<RotateCcw aria-hidden="true" size={12} strokeWidth={1.8} />
-							</button>
-						)}
-						{unreviewedCount > 0 && (
-							<button
-								type="button"
-								className={styles.filterChip}
-								data-active={unreviewedOnly ? 'true' : undefined}
-								data-testid="bible-unreviewed-filter"
-								aria-pressed={unreviewedOnly}
-								onClick={() => setUnreviewedOnly((value) => !value)}
-							>
-								{t('{{count}} 条未核对', { count: unreviewedCount })}
-							</button>
-						)}
-						{conflictCount > 0 && (
-							<button
-								type="button"
-								className={styles.conflictCta}
-								data-testid="bible-conflict-cta"
-								onClick={() => focusFirstConflict()}
-							>
-								{t('{{count}} 处冲突待处理', { count: conflictCount })}
-							</button>
-						)}
-						{revalidating && (
-							<span className={styles.quietStatus}>{t('正在刷新…')}</span>
-						)}
-					</div>
-				</div>
-
 				{loading && !bible && <CodexSkeleton />}
 				{(bible ||
 					category === 'cgs' ||
@@ -969,28 +924,15 @@ export function BibleProjectionView({
 								onSearchChange={setSearchQuery}
 								portraitUrlOf={portraitUrlOf}
 								onSelect={onSelectRow}
+								filters={filters}
 							/>
 						)}
 						<div className={styles.dossierPane} data-testid="bible-dossier">
+							{layout === 'full' && (
+								<StatusFilterStrip layout="dossier" filters={filters} />
+							)}
 							<ScrollArea className={styles.dossierScroll}>
 								<div className={styles.dossierBody}>
-									{otherConflicts.length > 0 && (
-										<div className={styles.conflictJumpBar}>
-											<span className={styles.conflictJumpLabel}>
-												{t('全部冲突')}
-											</span>
-											{otherConflicts.map((item) => (
-												<button
-													key={item.key}
-													type="button"
-													className={styles.conflictJumpItem}
-													onClick={() => focusConflict(item.key)}
-												>
-													{item.entryTitle}
-												</button>
-											))}
-										</div>
-									)}
 									<section aria-label={t('已登记内容')}>
 										{showGlobalEmpty && (
 											<EmptyState
@@ -1389,9 +1331,9 @@ export function BibleProjectionView({
 							]
 								.filter(Boolean)
 								.join(' ')}
-							style={
+							data-gradient={
 								preview.kind === 'styleRef' || preview.kind === 'reference'
-									? { background: `var(--cover-${preview.gradientIndex})` }
+									? preview.gradientIndex
 									: undefined
 							}
 						>

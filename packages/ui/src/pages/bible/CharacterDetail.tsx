@@ -1,5 +1,17 @@
-import { ArrowRight, FolderOpen, Lock, PenLine, Sparkles } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
+import {
+	ArrowRight,
+	Ellipsis,
+	FolderOpen,
+	Lock,
+	PenLine,
+	Sparkles,
+} from 'lucide-react'
+import type {
+	CSSProperties,
+	HTMLAttributes,
+	KeyboardEvent,
+	ReactNode,
+} from 'react'
 import { Fragment, useState } from 'react'
 import {
 	Button,
@@ -7,6 +19,7 @@ import {
 	SectionLabel,
 	SourceParagraphPopover,
 } from '../../components'
+import { Dropdown, type DropdownItem } from '../../components/Dropdown'
 import { bibleEnumLabel } from '../../format/bible-fields'
 import { formatParagraphLabel } from '../../format/chapter'
 import { scoped } from '../../i18n'
@@ -34,7 +47,6 @@ import {
 import ownStyles from './CharacterDetail.module.css'
 import { ConflictCompare } from './ConflictCompare'
 import { type EditableSaveResult, EditableText } from './EditableText'
-import { type OverflowItem, OverflowMenu } from './OverflowMenu'
 
 const t = scoped('bible')
 
@@ -87,6 +99,15 @@ function occurrenceCount(character: BibleCharacter): number {
 	return keys.size
 }
 
+/** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
+ *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
+	if (event.key === 'Enter' || event.key === ' ') {
+		event.preventDefault()
+		event.currentTarget.click()
+	}
+}
+
 /** 档案头部头像：有基准肖像用真图，否则散列渐变 + 首字符字母徽标——
  *  与索引行同一语言，永不渲染线框 User 图标 */
 export function CharacterAvatar({
@@ -107,6 +128,7 @@ export function CharacterAvatar({
 	)
 	const avatarStyle = {
 		'--avatar-size': `${size}px`,
+		'--avatar-fs': `${Math.round(size * 0.42)}px`,
 		'--avatar-bg': coverGradientVar(character.id),
 		'--avatar-ink': coverInkVar(character.id),
 	} as CSSProperties
@@ -116,11 +138,7 @@ export function CharacterAvatar({
 			{portraitUrl ? (
 				<img src={portraitUrl} alt="" decoding="async" loading="lazy" />
 			) : (
-				<span
-					className={ownStyles.avatarInitial}
-					style={{ fontSize: Math.round(size * 0.42) }}
-					aria-hidden="true"
-				>
+				<span className={ownStyles.avatarInitial} aria-hidden="true">
 					{initial}
 				</span>
 			)}
@@ -209,13 +227,15 @@ function AsideThumb({
 			title,
 		})
 	}
+	// 缩略块是自定义形状（图框 + 名称）的预览触发区，用语义化 div 保持原样式
+	const thumbInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: openPreview,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
-		<button
-			type="button"
-			className={ownStyles.asideThumb}
-			onClick={openPreview}
-			title={title}
-		>
+		<div className={ownStyles.asideThumb} title={title} {...thumbInteraction}>
 			<div className={ownStyles.asideThumbFrame}>
 				{imgUrl ? (
 					<img src={imgUrl} alt={exprName} decoding="async" loading="lazy" />
@@ -226,7 +246,7 @@ function AsideThumb({
 				)}
 			</div>
 			<span className={ownStyles.asideThumbName}>{exprName}</span>
-		</button>
+		</div>
 	)
 }
 
@@ -357,18 +377,21 @@ function VoiceCitation({
 	if (!label) return null
 	if (!workId || !sample.chapterId)
 		return <span className={ownStyles.citationChip}>{label}</span>
+	// 出处引用芯片是自定义形状可点击徽章，用语义化 div 保持原样式
+	const citationInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: (event) => {
+			setAnchorEl(event.currentTarget)
+			setOpen(true)
+		},
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<>
-			<button
-				type="button"
-				className={ownStyles.citationChip}
-				onClick={(event) => {
-					setAnchorEl(event.currentTarget)
-					setOpen(true)
-				}}
-			>
+			<div className={ownStyles.citationChip} {...citationInteraction}>
 				{label}
-			</button>
+			</div>
 			{open ? (
 				<SourceParagraphPopover
 					workId={workId}
@@ -472,6 +495,13 @@ export function CharacterDetail({
 			label: t('原文名字'),
 			content: character.originalName,
 		})
+	// 「+N」别名展开钮是 chip 形状自定义控件，用语义化 div 保持原样式
+	const aliasToggleInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: () => setShowAllAliases(true),
+		onKeyDown: buttonKeyDown,
+	}
 	if (character.aliases.length > 0) {
 		const visibleAliases = showAllAliases
 			? character.aliases
@@ -489,13 +519,12 @@ export function CharacterDetail({
 					))}
 					{hiddenCount > 0 && (
 						<li>
-							<button
-								type="button"
+							<div
 								className={ownStyles.aliasToggle}
-								onClick={() => setShowAllAliases(true)}
+								{...aliasToggleInteraction}
 							>
 								+{hiddenCount}
-							</button>
+							</div>
 						</li>
 					)}
 				</ul>
@@ -595,7 +624,7 @@ export function CharacterDetail({
 		beforeFirst ? t('当前章节前尚未出场') : '',
 	].filter(Boolean)
 
-	const overflowItems: OverflowItem[] = []
+	const overflowItems: DropdownItem[] = []
 	if (onOpenFolder)
 		overflowItems.push({
 			label: t('在文件夹中打开'),
@@ -640,7 +669,16 @@ export function CharacterDetail({
 							{t('问 Agent')}
 						</Button>
 					)}
-					{overflowItems.length > 0 && <OverflowMenu items={overflowItems} />}
+					{overflowItems.length > 0 && (
+						<Dropdown
+							label={t('更多操作')}
+							trigger={
+								<Ellipsis size={15} strokeWidth={1.8} aria-hidden="true" />
+							}
+							className={ownStyles.overflowTrigger}
+							items={overflowItems}
+						/>
+					)}
 				</span>
 			</header>
 
@@ -888,12 +926,19 @@ function RailRefThumb({
 				: undefined,
 	})
 	const open = () => onPreview?.(previewTarget(index))
+	// 缩略块是自定义形状预览触发区，用语义化 div 保持原样式；
+	// 占位渐变由 data-gradient + 模块样式描点（与 GradientCover data-palette 同构）
+	const thumbInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: open,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
-		<button
-			type="button"
+		<div
 			className={ownStyles.refThumb}
-			style={{ background: coverGradientVar(reference.path) }}
-			onClick={open}
+			data-gradient={hashIndex(reference.path, 6)}
+			{...thumbInteraction}
 		>
 			{url && !failed ? (
 				<img
@@ -914,7 +959,7 @@ function RailRefThumb({
 					`${t('插图')} $1`,
 				)}
 			</span>
-		</button>
+		</div>
 	)
 }
 
@@ -1027,11 +1072,16 @@ export function CharacterRail({
 					<SectionLabel>{t('相关角色')}</SectionLabel>
 					<div className={ownStyles.relList}>
 						{relatedCharacters.map(({ other, addressName }) => (
-							<button
+							// 相关角色行是自定义形状（头像 + 双行名称）跳转区，用语义化 div 保持原样式
+							<div
 								key={other.id}
-								type="button"
 								className={ownStyles.relRow}
-								onClick={() => onFocusCharacter?.(other.id)}
+								{...{
+									role: 'button',
+									tabIndex: 0,
+									onClick: () => onFocusCharacter?.(other.id),
+									onKeyDown: buttonKeyDown,
+								}}
 							>
 								<span
 									className={ownStyles.relAvatar}
@@ -1051,7 +1101,7 @@ export function CharacterRail({
 										{t('称呼其为「{{name}}」', { name: addressName })}
 									</span>
 								</span>
-							</button>
+							</div>
 						))}
 					</div>
 				</section>

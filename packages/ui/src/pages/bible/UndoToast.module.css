@@ -36,56 +36,6 @@
 	white-space: nowrap;
 }
 
-.action {
-	padding: var(--space-px-3) var(--space-3);
-	border: 0;
-	border-radius: var(--radius-control);
-	background: var(--accent-wash);
-	color: var(--color-on-surface);
-	font: inherit;
-	font-size: var(--text-13);
-	font-weight: 500;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.action:hover:not(:disabled) {
-	background: var(--accent-border-20);
-}
-
-.action:disabled {
-	opacity: 0.5;
-	cursor: not-allowed;
-}
-
-.action:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
-}
-
-.actionGhost {
-	padding: var(--space-px-3) var(--space-3);
-	border: 0;
-	border-radius: var(--radius-control);
-	background: transparent;
-	color: var(--color-on-surface-variant);
-	font: inherit;
-	font-size: var(--text-13);
-	font-weight: 500;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.actionGhost:hover {
-	background: var(--white-60);
-	color: var(--color-on-surface);
-}
-
-.actionGhost:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
-}
-
 .reasonInput {
 	width: 180px;
 	padding-block: var(--space-px-3);

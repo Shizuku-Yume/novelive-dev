@@ -1,11 +1,17 @@
 import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
-import { Check, MessageSquare, Pencil, Sparkles, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Field, StatusTag, Textarea, TextInput } from '../../components'
+import { Button, StatusTag } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
 import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { DossierAssetSection } from './DossierAssetSection'
+import {
+	DossierEditField,
+	DossierField,
+	DossierHeaderActions,
+	DossierReference,
+} from './DossierDetail'
 import styles from './DossierDetail.module.css'
 import {
 	assetMatchesEntity,
@@ -133,10 +139,11 @@ export function CharacterDossierDetail({
 		[relatedAssets],
 	)
 
-	const portraitUrl = useMemo(() => {
-		const primary = baseAssets[0] ?? relatedAssets[0]
-		return toAssetImageUrl(primary?.cachePath, primary?.revision)
-	}, [baseAssets, relatedAssets])
+	const primaryAsset = baseAssets[0] ?? relatedAssets[0]
+	const portraitUrl = toAssetImageUrl(
+		primaryAsset?.cachePath,
+		primaryAsset?.revision,
+	)
 
 	const statusMeta = resolveEntryStatusMeta(character.status)
 	const scopeLabel = resolveScopeLabel(provenance)
@@ -246,21 +253,17 @@ export function CharacterDossierDetail({
 	const anchorFeatures = (character.appearance?.anchorFeatures ?? [])
 		.map((f) => sanitizeDossierText(f, ''))
 		.filter(Boolean)
+	const hairColor = sanitizeDossierText(character.appearance?.keyColors?.hair)
+	const eyeColor = sanitizeDossierText(character.appearance?.keyColors?.eyes)
+	const clothingColor = sanitizeDossierText(
+		character.appearance?.keyColors?.clothing,
+	)
 
 	return (
-		<article
-			className={[styles.card, compact && styles.cardCompact]
-				.filter(Boolean)
-				.join(' ')}
-			data-testid="shared-dossier-character"
-		>
+		<article className={styles.dossier} data-testid="shared-dossier-character">
 			<header className={styles.header}>
 				<div className={styles.headerLeft}>
-					<div
-						className={[styles.avatar, compact && styles.avatarCompact]
-							.filter(Boolean)
-							.join(' ')}
-					>
+					<div className={styles.avatar}>
 						{portraitUrl ? (
 							<img
 								src={portraitUrl}
@@ -273,13 +276,7 @@ export function CharacterDossierDetail({
 					</div>
 					<div className={styles.titleGroup}>
 						<div className={styles.titleRow}>
-							<h3
-								className={[styles.title, compact && styles.titleCompact]
-									.filter(Boolean)
-									.join(' ')}
-							>
-								{character.name}
-							</h3>
+							<h3 className={`headline ${styles.title}`}>{character.name}</h3>
 							<StatusTag size="sm" tone={statusMeta.tone}>
 								{statusMeta.label}
 							</StatusTag>
@@ -297,114 +294,100 @@ export function CharacterDossierDetail({
 								</StatusTag>
 							)}
 						</div>
-						<div className={styles.subtitle}>
-							{[
-								character.originalName &&
-								character.originalName !== character.name
-									? t('原文名：{{name}}', { name: character.originalName })
-									: null,
-								character.aliases.length > 0
-									? t('别称：{{list}}', {
-											list: character.aliases.join(t('、')),
-										})
-									: null,
-								identityText || null,
-							]
-								.filter(Boolean)
-								.join(' · ')}
-						</div>
+						{character.originalName &&
+							character.originalName !== character.name && (
+								<div className={styles.subtitle}>
+									{t('原文名：{{name}}', { name: character.originalName })}
+								</div>
+							)}
 					</div>
 				</div>
 
-				<div className={styles.headerActions}>
-					{onJumpToArchivist && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={MessageSquare}
-							data-testid={`bible-jump-archivist-${character.id}`}
-							onClick={() => onJumpToArchivist(character.id, character.name)}
-						>
-							{t('找资料员')}
-						</Button>
-					)}
-					{onJumpToProducer && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={Sparkles}
-							data-testid={`bible-jump-producer-${character.id}`}
-							onClick={() =>
-								onJumpToProducer({
-									kind: 'character',
-									id: character.id,
-									label: character.name,
-									...(baseAssets[0] ? { assetId: baseAssets[0].assetId } : {}),
-								})
-							}
-						>
-							{t('找制片统筹')}
-						</Button>
-					)}
-					{onSaveEntry && !editing && (
-						<Button
-							size="sm"
-							variant="secondary"
-							icon={Pencil}
-							onClick={startEditing}
-						>
-							{t('编辑档案')}
-						</Button>
-					)}
-				</div>
+				<DossierHeaderActions
+					entryId={character.id}
+					asset={
+						baseAssets[0] ??
+						expressionAssets.find((asset) => asset.kind === 'expression')
+					}
+					assetInfo={assetInfo}
+					onEdit={onSaveEntry && !editing ? startEditing : undefined}
+					onArchivist={
+						onJumpToArchivist &&
+						(() => onJumpToArchivist(character.id, character.name))
+					}
+					onProducer={
+						onJumpToProducer &&
+						(() =>
+							onJumpToProducer({
+								kind: 'character',
+								id: character.id,
+								label: character.name,
+								...(baseAssets[0] ? { assetId: baseAssets[0].assetId } : {}),
+							}))
+					}
+					onJumpToRole={onJumpToRole}
+				/>
 			</header>
 
 			{conflictSlot}
 
 			{editing ? (
 				<div className={styles.editForm}>
-					<div className={styles.kvGrid}>
-						<Field label={t('角色名')}>
-							<TextInput value={nameDraft} onChange={setNameDraft} />
-						</Field>
-						<Field label={t('别称（顿号分隔）')}>
-							<TextInput value={aliasesDraft} onChange={setAliasesDraft} />
-						</Field>
-						<Field label={t('身份定位')}>
-							<TextInput value={identityDraft} onChange={setIdentityDraft} />
-						</Field>
-					</div>
-					<Field label={t('性格特征')}>
-						<Textarea
+					<dl className={styles.fields}>
+						<DossierEditField
+							label={t('角色名')}
+							value={nameDraft}
+							onChange={setNameDraft}
+						/>
+						<DossierEditField
+							label={t('别称（顿号分隔）')}
+							value={aliasesDraft}
+							onChange={setAliasesDraft}
+						/>
+						<DossierEditField
+							label={t('身份定位')}
+							value={identityDraft}
+							onChange={setIdentityDraft}
+						/>
+						<DossierEditField
+							label={t('性格特征')}
 							value={personalityDraft}
 							onChange={setPersonalityDraft}
 							rows={2}
 						/>
-					</Field>
-					<Field label={t('说话风格')}>
-						<Textarea value={speechDraft} onChange={setSpeechDraft} rows={2} />
-					</Field>
-					<Field label={t('外形描述')}>
-						<Textarea
+						<DossierEditField
+							label={t('说话风格')}
+							value={speechDraft}
+							onChange={setSpeechDraft}
+							rows={2}
+						/>
+						<DossierEditField
+							label={t('外形描述')}
 							value={appearanceDraft}
 							onChange={setAppearanceDraft}
 							rows={3}
 						/>
-					</Field>
-					<Field label={t('视觉锚点（2-3 项，顿号分隔）')}>
-						<TextInput value={anchorsDraft} onChange={setAnchorsDraft} />
-					</Field>
-					<div className={styles.kvGrid}>
-						<Field label={t('发色')}>
-							<TextInput value={hairDraft} onChange={setHairDraft} />
-						</Field>
-						<Field label={t('瞳色')}>
-							<TextInput value={eyesDraft} onChange={setEyesDraft} />
-						</Field>
-						<Field label={t('服装主色')}>
-							<TextInput value={clothingDraft} onChange={setClothingDraft} />
-						</Field>
-					</div>
+						<DossierEditField
+							label={t('视觉锚点（2-3 项，顿号分隔）')}
+							value={anchorsDraft}
+							onChange={setAnchorsDraft}
+						/>
+						<DossierEditField
+							label={t('发色')}
+							value={hairDraft}
+							onChange={setHairDraft}
+						/>
+						<DossierEditField
+							label={t('瞳色')}
+							value={eyesDraft}
+							onChange={setEyesDraft}
+						/>
+						<DossierEditField
+							label={t('服装主色')}
+							value={clothingDraft}
+							onChange={setClothingDraft}
+						/>
+					</dl>
 					{saveError && <span className={styles.errorNote}>{saveError}</span>}
 					<div className={styles.editActions}>
 						<Button
@@ -430,78 +413,58 @@ export function CharacterDossierDetail({
 				</div>
 			) : (
 				<>
-					{(personalityText || speechText) && (
-						<div className={styles.kvGrid}>
+					{(character.aliases.length > 0 ||
+						identityText ||
+						personalityText ||
+						speechText ||
+						appearanceText ||
+						anchorFeatures.length > 0 ||
+						hairColor ||
+						eyeColor ||
+						clothingColor) && (
+						<dl className={styles.fields}>
+							{character.aliases.length > 0 && (
+								<DossierField label={t('别称')}>
+									{character.aliases.join(t('、'))}
+								</DossierField>
+							)}
+							{identityText && (
+								<DossierField label={t('身份定位')}>
+									{identityText}
+								</DossierField>
+							)}
 							{personalityText && (
-								<div className={styles.kvItem}>
-									<span className={styles.kvLabel}>{t('性格特征')}</span>
-									<span className={styles.kvValue}>{personalityText}</span>
-								</div>
+								<DossierField label={t('性格特征')}>
+									{personalityText}
+								</DossierField>
 							)}
 							{speechText && (
-								<div className={styles.kvItem}>
-									<span className={styles.kvLabel}>{t('说话风格')}</span>
-									<span className={styles.kvValue}>{speechText}</span>
-								</div>
+								<DossierField label={t('说话风格')}>{speechText}</DossierField>
 							)}
-						</div>
-					)}
-
-					{(appearanceText ||
-						anchorFeatures.length > 0 ||
-						character.appearance?.keyColors) && (
-						<div className={styles.section}>
-							<span className={styles.sectionTitle}>{t('外形与视觉锚点')}</span>
 							{appearanceText && (
-								<div className={styles.proseBox}>{appearanceText}</div>
+								<DossierField label={t('外形描述')}>
+									{appearanceText}
+								</DossierField>
 							)}
 							{anchorFeatures.length > 0 && (
-								<div className={styles.chipsRow}>
-									{anchorFeatures.map((feat) => (
-										<span key={feat} className={styles.tagItem}>
-											{feat}
-										</span>
-									))}
-								</div>
+								<DossierField label={t('视觉锚点')}>
+									<ul className={styles.fieldList}>
+										{anchorFeatures.map((feature) => (
+											<li key={feature}>{feature}</li>
+										))}
+									</ul>
+								</DossierField>
 							)}
-							{character.appearance?.keyColors && (
-								<div className={styles.kvGrid}>
-									{character.appearance.keyColors.hair && (
-										<div className={styles.kvItem}>
-											<span className={styles.kvLabel}>{t('发色')}</span>
-											<span className={styles.kvValue}>
-												{sanitizeDossierText(
-													character.appearance.keyColors.hair,
-													'',
-												)}
-											</span>
-										</div>
-									)}
-									{character.appearance.keyColors.eyes && (
-										<div className={styles.kvItem}>
-											<span className={styles.kvLabel}>{t('瞳色')}</span>
-											<span className={styles.kvValue}>
-												{sanitizeDossierText(
-													character.appearance.keyColors.eyes,
-													'',
-												)}
-											</span>
-										</div>
-									)}
-									{character.appearance.keyColors.clothing && (
-										<div className={styles.kvItem}>
-											<span className={styles.kvLabel}>{t('服装')}</span>
-											<span className={styles.kvValue}>
-												{sanitizeDossierText(
-													character.appearance.keyColors.clothing,
-													'',
-												)}
-											</span>
-										</div>
-									)}
-								</div>
+							{hairColor && (
+								<DossierField label={t('发色')}>{hairColor}</DossierField>
 							)}
-						</div>
+							{eyeColor && (
+								<DossierField label={t('瞳色')}>{eyeColor}</DossierField>
+							)}
+							{clothingColor && (
+								<DossierField label={t('服装')}>{clothingColor}</DossierField>
+							)}
+						</dl>
 					)}
 
 					{(() => {
@@ -532,25 +495,12 @@ export function CharacterDossierDetail({
 											t('参考图'),
 										)
 										return (
-											<div
+											<DossierReference
 												key={ref.path ?? `${desc}-${idx}`}
-												className={styles.refCard}
-											>
-												{url && (
-													<button
-														type="button"
-														className={styles.refThumbBtn}
-														onClick={() => onPreviewImage?.(url, desc)}
-													>
-														<img
-															src={url}
-															alt={desc}
-															className={styles.refImg}
-														/>
-													</button>
-												)}
-												<span className={styles.refDesc}>{desc}</span>
-											</div>
+												src={url}
+												label={desc}
+												onPreview={onPreviewImage}
+											/>
 										)
 									})}
 								</div>

@@ -717,6 +717,11 @@ test.describe('agent-crew W4 real Electron end-to-end journey', () => {
 
 				await page
 					.getByTestId(
+						`dossier-version-menu-alice/casual/neutral-${originalAdoptedVersionId}`,
+					)
+					.click()
+				await page
+					.getByTestId(
 						`dossier-restore-version-alice/casual/neutral-${originalAdoptedVersionId}`,
 					)
 					.click()

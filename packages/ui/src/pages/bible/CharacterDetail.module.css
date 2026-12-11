@@ -27,6 +27,7 @@
 
 .avatarInitial {
 	color: var(--avatar-ink, var(--color-on-primary));
+	font-size: var(--avatar-fs);
 	font-weight: 500;
 	line-height: 1;
 }
@@ -68,6 +69,31 @@
 	font-size: var(--text-12);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* 页头 ⋯ 菜单触发钮：安静圆形图标钮（30px 圆钮，Dropdown trigger） */
+.overflowTrigger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	cursor: pointer;
+	transition: background-color var(--dur-press) var(--ease-enter);
+}
+
+.overflowTrigger:hover {
+	background: var(--white-60);
+}
+
+.overflowTrigger:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
 }
 
 /* 档案 dl：64px 标签列 + 内容列，行距 20px */
@@ -172,19 +198,19 @@
 	white-space: nowrap;
 }
 
-button.citationChip {
+div.citationChip {
 	cursor: pointer;
 	transition:
 		background var(--dur-fast) var(--ease-out),
 		color var(--dur-fast) var(--ease-out);
 }
 
-button.citationChip:hover {
+div.citationChip:hover {
 	background: var(--white-60);
 	color: var(--color-on-surface);
 }
 
-button.citationChip:focus-visible {
+div.citationChip:focus-visible {
 	outline: none;
 	box-shadow: var(--shadow-focus);
 }
@@ -221,6 +247,7 @@ button.citationChip:focus-visible {
 	padding: 0;
 	border: 1px solid var(--white-80);
 	border-radius: var(--radius-inset);
+	background: var(--cover-0);
 	aspect-ratio: 136 / 168;
 	overflow: hidden;
 	font: inherit;
@@ -228,6 +255,26 @@ button.citationChip:focus-visible {
 	transition:
 		border-color var(--dur-fast) var(--ease-out),
 		box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.refThumb[data-gradient="1"] {
+	background: var(--cover-1);
+}
+
+.refThumb[data-gradient="2"] {
+	background: var(--cover-2);
+}
+
+.refThumb[data-gradient="3"] {
+	background: var(--cover-3);
+}
+
+.refThumb[data-gradient="4"] {
+	background: var(--cover-4);
+}
+
+.refThumb[data-gradient="5"] {
+	background: var(--cover-5);
 }
 
 .refThumb:hover {

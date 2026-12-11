@@ -180,7 +180,7 @@ export interface BibleProjectionData {
 	unreviewedCount: number
 	/** 各分类条目数（章节截止已应用），供分段标签计数 */
 	categoryCounts: Record<CategoryKey, number>
-	/** 各分类冲突条目数，供「全部冲突」跳转与标签角标 */
+	/** 各分类冲突条目数（页签角标；冲突本体只内联在所属条目详情里） */
 	conflictCountFor: (key: CategoryKey) => number
 	/** 索引搜索词与 setter（`/` 聚焦由视图处理） */
 	searchQuery: string

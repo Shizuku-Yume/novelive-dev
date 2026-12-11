@@ -53,8 +53,8 @@
 	/* 底部渐隐：滚动时文字不被硬切断在半路。 */
 	mask-image: linear-gradient(
 		to bottom,
-		black 0%,
-		black calc(100% - 28px),
+		currentColor 0%,
+		currentColor calc(100% - var(--space-6)),
 		transparent 100%
 	);
 }
@@ -84,7 +84,7 @@
 }
 
 .mark {
-	padding: 0 1px;
+	padding: 0 var(--space-px-2);
 	border-radius: var(--radius-tag);
 	background: color-mix(in srgb, var(--color-primary) 22%, transparent);
 	box-shadow: inset 0 -1.5px 0 var(--color-primary);

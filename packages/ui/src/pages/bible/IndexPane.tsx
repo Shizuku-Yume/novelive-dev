@@ -1,12 +1,127 @@
 import { Check, Search } from 'lucide-react'
-import { type CSSProperties, memo, useEffect, useRef } from 'react'
-import { ScrollArea } from '../../components'
+import {
+	type CSSProperties,
+	type HTMLAttributes,
+	memo,
+	useEffect,
+	useRef,
+} from 'react'
+import { ScrollArea, TextInput } from '../../components'
 import { scoped } from '../../i18n'
 import styles from './BiblePage.module.css'
 import { coverGradientVar, coverInkVar } from './bibleHelpers'
+import type { BibleStatusFilter } from './useBibleAssetsHub'
 import type { IndexRow } from './useBibleProjection'
 
 const t = scoped('bible')
+
+/** 自定义可交互元素的展开属性（与 components/Card 的 interaction 同构）：
+ *  默认 role=button + tabIndex + Enter/Space 键盘激活；extra 可覆盖 role
+ *  与 aria（如页签的 role=tab / aria-selected）。 */
+export function interactionProps(
+	onActivate: () => void,
+	extra?: HTMLAttributes<HTMLElement>,
+): HTMLAttributes<HTMLElement> {
+	return {
+		role: 'button',
+		tabIndex: 0,
+		onClick: onActivate,
+		onKeyDown: (event) => {
+			if (event.key !== 'Enter' && event.key !== ' ') return
+			event.preventDefault()
+			onActivate()
+		},
+		...extra,
+	}
+}
+
+/** 状态筛选条入参：整卷统一筛选 + 未核对/冲突计数入口，由视图组装一次传给两处 */
+export interface IndexFilters {
+	statusFilter: BibleStatusFilter
+	filterCounts: Record<BibleStatusFilter, number>
+	onStatusFilter: (key: BibleStatusFilter) => void
+	unreviewedCount: number
+	unreviewedOnly: boolean
+	onToggleUnreviewed: () => void
+	conflictCount: number
+	onFocusFirstConflict: () => void
+}
+
+/**
+ * 统一状态筛选条：全部/过期/占位/待确认/冲突 + 未核对、冲突计数入口。
+ * 条目类页签嵌在索引栏顶部（layout="index"）；满幅页签没有索引栏，
+ * 同一条呈现在档案栏顶部（layout="dossier"），筛选能力不丢。
+ */
+export function StatusFilterStrip({
+	filters,
+	layout,
+}: {
+	filters: IndexFilters
+	layout: 'index' | 'dossier'
+}) {
+	const items: { key: BibleStatusFilter; label: string }[] = [
+		{ key: 'all', label: t('全部') },
+		{ key: 'stale', label: t('过期') },
+		{ key: 'placeholder', label: t('占位') },
+		{ key: 'pending', label: t('待确认') },
+		{ key: 'conflict', label: t('冲突') },
+	]
+	return (
+		<div className={styles.statusStrip} data-layout={layout}>
+			<div
+				className={styles.statusStripGroup}
+				role="toolbar"
+				aria-label={t('状态筛选')}
+			>
+				{items.map((item) => {
+					const active = filters.statusFilter === item.key
+					return (
+						<div
+							{...interactionProps(() => filters.onStatusFilter(item.key), {
+								'aria-pressed': active,
+							})}
+							key={item.key}
+							className={styles.filterBtn}
+							data-testid={`bible-filter-${item.key}`}
+							data-active={active ? 'true' : undefined}
+						>
+							<span>{item.label}</span>
+							<span
+								className={`tabular-nums ${styles.filterCount}`}
+								data-empty={
+									filters.filterCounts[item.key] === 0 ? 'true' : undefined
+								}
+							>
+								{filters.filterCounts[item.key]}
+							</span>
+						</div>
+					)
+				})}
+			</div>
+			{filters.unreviewedCount > 0 && (
+				<div
+					{...interactionProps(filters.onToggleUnreviewed, {
+						'aria-pressed': filters.unreviewedOnly,
+					})}
+					className={styles.filterChip}
+					data-active={filters.unreviewedOnly ? 'true' : undefined}
+					data-testid="bible-unreviewed-filter"
+				>
+					{t('{{count}} 条未核对', { count: filters.unreviewedCount })}
+				</div>
+			)}
+			{filters.conflictCount > 0 && (
+				<div
+					{...interactionProps(filters.onFocusFirstConflict)}
+					className={styles.conflictCta}
+					data-testid="bible-conflict-cta"
+				>
+					{t('{{count}} 处冲突待处理', { count: filters.conflictCount })}
+				</div>
+			)}
+		</div>
+	)
+}
 
 /** 索引行头像：有基准肖像图用真图，否则用散列渐变 + 首字符字母徽标——永不渲染一排相同的线框 User 图标 */
 function IndexAvatar({
@@ -46,8 +161,10 @@ const IndexRowButton = memo(function IndexRowButton({
 	onSelect: (row: IndexRow) => void
 }) {
 	return (
-		<button
-			type="button"
+		<div
+			{...interactionProps(() => onSelect(row), {
+				'aria-current': active || undefined,
+			})}
 			className={styles.indexRow}
 			data-testid="bible-index-row"
 			data-entry-id={row.id}
@@ -55,8 +172,6 @@ const IndexRowButton = memo(function IndexRowButton({
 			data-unreviewed={row.status === 'candidate' ? 'true' : undefined}
 			data-conflict={row.status === 'conflict' ? 'true' : undefined}
 			data-active={active ? 'true' : undefined}
-			aria-current={active || undefined}
-			onClick={() => onSelect(row)}
 		>
 			<IndexAvatar row={row} portraitUrl={portraitUrl} />
 			<span className={styles.indexRowBody}>
@@ -76,7 +191,7 @@ const IndexRowButton = memo(function IndexRowButton({
 					<Check aria-hidden="true" size={12} strokeWidth={2} />
 				</span>
 			) : null}
-		</button>
+		</div>
 	)
 })
 
@@ -113,8 +228,8 @@ function IndexGroup({
 }
 
 /**
- * 264px 索引面板：搜索（`/` 聚焦）、冲突 → 主要 → 其他分组。
- * 章节截止选择器移到了页头（headerControls），面板不再渲染页脚。
+ * 264px 索引面板：状态筛选条置顶，其次搜索（`/` 聚焦）、冲突 → 主要 →
+ * 其他分组。章节截止选择器移到了页头（headerControls），面板不渲染页脚。
  */
 export function IndexPane({
 	groups,
@@ -123,6 +238,7 @@ export function IndexPane({
 	onSearchChange,
 	portraitUrlOf,
 	onSelect,
+	filters,
 }: {
 	groups: {
 		conflicts: readonly IndexRow[]
@@ -134,8 +250,9 @@ export function IndexPane({
 	onSearchChange: (query: string) => void
 	portraitUrlOf: (row: IndexRow) => string | undefined
 	onSelect: (row: IndexRow) => void
+	filters: IndexFilters
 }) {
-	const searchRef = useRef<HTMLInputElement | null>(null)
+	const searchRef = useRef<HTMLDivElement | null>(null)
 
 	// `/` 聚焦搜索框：输入态（input/textarea/contenteditable）内不劫持
 	useEffect(() => {
@@ -151,8 +268,9 @@ export function IndexPane({
 				return
 			if (event.metaKey || event.ctrlKey || event.altKey) return
 			event.preventDefault()
-			searchRef.current?.focus()
-			searchRef.current?.select()
+			const input = searchRef.current?.querySelector('input')
+			input?.focus()
+			input?.select()
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
@@ -171,23 +289,22 @@ export function IndexPane({
 
 	return (
 		<aside className={styles.indexPane} data-testid="bible-index">
+			<StatusFilterStrip layout="index" filters={filters} />
 			<div className={styles.indexSearch}>
-				<div className={styles.indexSearchBox}>
+				<div className={styles.indexSearchBox} ref={searchRef}>
 					<Search
 						aria-hidden="true"
 						size={14}
 						strokeWidth={1.8}
 						className={styles.indexSearchIcon}
 					/>
-					<input
-						ref={searchRef}
+					<TextInput
 						data-testid="bible-search"
-						className="nl-input"
 						type="search"
 						value={searchQuery}
 						placeholder={t('搜索条目…')}
 						aria-label={t('搜索条目')}
-						onChange={(event) => onSearchChange(event.target.value)}
+						onChange={onSearchChange}
 					/>
 				</div>
 			</div>

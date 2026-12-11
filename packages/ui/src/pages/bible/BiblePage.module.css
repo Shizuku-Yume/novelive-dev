@@ -33,7 +33,7 @@
 .headerTitle {
 	margin: 0;
 	overflow: hidden;
-	font-size: var(--text-14);
+	font-size: var(--text-16);
 	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -254,7 +254,7 @@
 .indexRowBody {
 	display: grid;
 	flex: 1;
-	gap: 1px;
+	gap: var(--space-px-2);
 	min-width: 0;
 }
 
@@ -368,17 +368,46 @@
 	outline: none;
 	box-shadow: var(--shadow-focus);
 }
+/* 页头 ⋯ 更多操作触发钮：安静 30px 圆钮（共享 Dropdown 组件 + 本地外观） */
+
+.overflowTrigger {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	cursor: pointer;
+	transition: background-color var(--dur-press) var(--ease-enter);
+}
+
+.overflowTrigger:hover {
+	background: var(--white-60);
+}
+
+.overflowTrigger:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
+}
 
 /* ---- 档案主栏 ---- */
 
 .dossierPane {
+	display: flex;
+	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
 	background: var(--surface-raised);
 }
 
 .dossierScroll {
-	height: 100%;
+	flex: 1;
+	min-height: 0;
 }
 
 .dossierBody {
@@ -648,49 +677,30 @@
 	color: var(--color-on-error-container);
 	font-size: var(--text-12);
 }
-/* ---- 全部冲突跳转条 ---- */
+/* ---- 状态筛选条（索引栏置顶 / 满幅档案栏置顶共用） ---- */
 
-.conflictJumpBar {
+.statusStrip {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	border: 1px solid
-		color-mix(in srgb, var(--color-on-error-container) 25%, transparent);
-	border-radius: var(--radius-card);
-	background: color-mix(
-		in srgb,
-		var(--color-error-container) 30%,
-		var(--surface-raised)
-	);
 }
 
-.conflictJumpLabel {
-	font-size: var(--text-12);
-	font-weight: 700;
+.statusStrip[data-layout="index"] {
+	padding: var(--space-3) var(--space-3) var(--space-2);
 }
 
-.conflictJumpItem {
-	padding: var(--space-px-3) var(--space-2);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-control);
-	background: var(--surface-raised);
-	color: var(--color-on-surface);
-	font: inherit;
-	font-size: var(--text-12);
-	cursor: pointer;
+.statusStrip[data-layout="dossier"] {
+	padding: var(--space-2) var(--space-5);
+	border-bottom: 1px solid var(--hairline);
 }
 
-.conflictJumpItem:hover {
-	background: var(--white-60);
+.statusStripGroup {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
 }
-
-.conflictJumpItem:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
-}
-
 /* 分类分段页签：SlidingIndicator 容器。指示器配色在组件默认之上做作用域
    覆盖——`--white-90` 在亮色下是近白透明填充，落在浅灰下沉轨道上等于
    白色叠白色；这里改用抬升表面，亮暗两套都读得出分段。 */
@@ -699,8 +709,8 @@
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 2px;
+	gap: var(--space-px-2);
+	padding: var(--space-px-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-sunken);
@@ -1132,7 +1142,7 @@
 }
 
 .exprCardDrawn .exprLabel {
-	padding: 1px var(--space-1);
+	padding: var(--space-px-2) var(--space-1);
 	border-radius: var(--radius-tag);
 	background: var(--veil-80);
 }
@@ -1506,6 +1516,25 @@
 	text-align: center;
 }
 
+.lightboxStage[data-gradient="0"] {
+	background: var(--cover-0);
+}
+.lightboxStage[data-gradient="1"] {
+	background: var(--cover-1);
+}
+.lightboxStage[data-gradient="2"] {
+	background: var(--cover-2);
+}
+.lightboxStage[data-gradient="3"] {
+	background: var(--cover-3);
+}
+.lightboxStage[data-gradient="4"] {
+	background: var(--cover-4);
+}
+.lightboxStage[data-gradient="5"] {
+	background: var(--cover-5);
+}
+
 .lightboxStageWide {
 	height: auto;
 	aspect-ratio: 16 / 9;
@@ -1642,8 +1671,8 @@
 	display: grid;
 	grid-template-columns: 64px minmax(0, 1fr);
 	margin: 0;
-	column-gap: 24px;
-	row-gap: 20px;
+	column-gap: var(--space-5);
+	row-gap: var(--space-px-20);
 	font-size: var(--text-14);
 }
 
@@ -1849,31 +1878,8 @@
 	padding-inline: 0;
 }
 
-/* ---- Crew v2 统一状态筛选条（全部 / 过期 / 占位 / 待确认 / 冲突） ---- */
-
-.filterBar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	flex-shrink: 0;
-}
-
-.filterGroup {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-2);
-}
-
-.filterScopeControls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-2);
-}
+/* ---- 统一状态筛选（全部 / 过期 / 占位 / 待确认 / 冲突）芯片：
+   容器 .statusStrip 在索引栏/档案栏顶部分布，芯片样式这里共享 ---- */
 
 .filterBtn {
 	display: inline-flex;

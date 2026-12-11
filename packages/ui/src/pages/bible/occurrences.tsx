@@ -1,5 +1,11 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { type ReactNode, useId, useState } from 'react'
+import {
+	type HTMLAttributes,
+	type KeyboardEvent,
+	type ReactNode,
+	useId,
+	useState,
+} from 'react'
 import { Collapse, SourceParagraphPopover } from '../../components'
 import { formatParagraphLabel, paragraphOrdinal } from '../../format/chapter'
 import { scoped } from '../../i18n'
@@ -11,6 +17,15 @@ import {
 import styles from './occurrences.module.css'
 
 const t = scoped('bible')
+
+/** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
+ *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
+	if (event.key === 'Enter' || event.key === ' ') {
+		event.preventDefault()
+		event.currentTarget.click()
+	}
+}
 
 type Occurrence = {
 	chapterId: string
@@ -154,19 +169,22 @@ function OccurrenceRow({
 		</>
 	)
 	const hasQuote = Boolean(refValue.quote?.trim())
+	// 出处行是自定义三列形状的可点击行，用语义化 div 保持原样式
+	const rowInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: (event) => {
+			setAnchorEl(event.currentTarget)
+			setOpen(true)
+		},
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<li className={styles.item} data-compact={hasQuote ? undefined : 'true'}>
 			{workId ? (
-				<button
-					type="button"
-					className={styles.row}
-					onClick={(event) => {
-						setAnchorEl(event.currentTarget)
-						setOpen(true)
-					}}
-				>
+				<div className={styles.row} {...rowInteraction}>
 					{row}
-				</button>
+				</div>
 			) : (
 				<div className={styles.rowStatic}>{row}</div>
 			)}
@@ -235,15 +253,18 @@ function OccurrenceGroup({
 	highlightTerms?: readonly string[]
 }) {
 	const id = useId()
+	// 分组开关是自定义行（chevron 旋转 + 计数），用语义化 div 保持原样式
+	const toggleInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		'aria-expanded': open,
+		'aria-controls': id,
+		onClick: onToggle,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<section className={styles.group}>
-			<button
-				type="button"
-				className={styles.groupToggle}
-				aria-expanded={open}
-				aria-controls={id}
-				onClick={onToggle}
-			>
+			<div className={styles.groupToggle} {...toggleInteraction}>
 				<ChevronDown
 					className={styles.groupChevron}
 					data-open={open ? 'true' : 'false'}
@@ -255,7 +276,7 @@ function OccurrenceGroup({
 				<span className={styles.groupCount}>
 					{t('{{count}} 处', { count: group.items.length })}
 				</span>
-			</button>
+			</div>
 			<Collapse open={open}>
 				<div id={id}>
 					<OccurrenceRows
@@ -323,19 +344,22 @@ export function Occurrences({
 				groups.map((group) => [group.chapterId, value]),
 			),
 		})
+	// 「全部展开/收起」是安静描边小钮，用语义化 div 保持原样式
+	const allToggleInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: () => setAll(!allOpen),
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<div className={styles.root}>
 			{header || groups.length > 1 ? (
 				<div className={styles.headRow}>
 					{header}
 					{groups.length > 1 ? (
-						<button
-							type="button"
-							className={styles.allToggle}
-							onClick={() => setAll(!allOpen)}
-						>
+						<div className={styles.allToggle} {...allToggleInteraction}>
 							{allOpen ? t('全部收起') : t('全部展开')}
-						</button>
+						</div>
 					) : null}
 				</div>
 			) : null}
@@ -381,17 +405,23 @@ export function OccurrenceToggle({
 }) {
 	const count = occurrencesOfEntry(entry).length
 	if (count === 0) return null
+	// 计数 chip 是自定义形状开关，用语义化 div 保持原样式
+	const chipInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		'aria-expanded': open,
+		'aria-controls': contentId,
+		onClick: onToggle,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
-		<button
-			type="button"
+		<div
 			className={`tabular-nums ${styles.countChip}`}
-			aria-expanded={open}
-			aria-controls={contentId}
 			title={t('{{count}} 处', { count })}
-			onClick={onToggle}
+			{...chipInteraction}
 		>
 			{count}
-		</button>
+		</div>
 	)
 }
 

@@ -1,6 +1,7 @@
 import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
 import {
 	Check,
+	Ellipsis,
 	Eye,
 	Maximize2,
 	MessageSquare,
@@ -9,7 +10,13 @@ import {
 	Upload,
 } from 'lucide-react'
 import { type ChangeEvent, useRef, useState } from 'react'
-import { Button, StatusTag } from '../../components'
+import {
+	Card,
+	Dropdown,
+	type DropdownItem,
+	IconButton,
+	StatusTag,
+} from '../../components'
 import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
 import { scoped } from '../../i18n'
 import styles from './DossierAssetSection.module.css'
@@ -86,6 +93,55 @@ function AssetBlock({
 		}
 	}
 
+	const runBusy = (key: string, action: () => Promise<void> | void) => {
+		setBusyKey(key)
+		void Promise.resolve(action()).finally(() => setBusyKey(null))
+	}
+
+	const assetMenuItems: DropdownItem[] = []
+	if (onReplaceUpload) {
+		assetMenuItems.push({
+			label: t('上传替换'),
+			icon: Upload,
+			disabled: busyKey !== null,
+			testId: `dossier-upload-btn-${asset.assetId}`,
+			onSelect: () => fileInputRef.current?.click(),
+		})
+	}
+	if (onJumpToRole) {
+		assetMenuItems.push(
+			{
+				label: t('找画师修改'),
+				icon: Paintbrush,
+				disabled: busyKey !== null,
+				testId: `dossier-jump-painter-${asset.assetId}`,
+				onSelect: () => onJumpToRole('painter', asset.assetId, label),
+			},
+			{
+				label: t('找美术监修'),
+				icon: Eye,
+				disabled: busyKey !== null,
+				testId: `dossier-jump-supervisor-${asset.assetId}`,
+				onSelect: () => onJumpToRole('art_supervisor', asset.assetId, label),
+			},
+		)
+	}
+	if (onJumpToProducer) {
+		assetMenuItems.push({
+			label: t('找制片统筹'),
+			icon: MessageSquare,
+			disabled: busyKey !== null,
+			testId: `dossier-jump-producer-${asset.assetId}`,
+			onSelect: () =>
+				onJumpToProducer({
+					kind: asset.kind === 'cg' ? 'cg' : 'asset',
+					id: asset.assetId,
+					label,
+					assetId: asset.assetId,
+				}),
+		})
+	}
+
 	const fallbackUrl = toAssetImageUrl(asset.cachePath, asset.revision)
 
 	return (
@@ -105,75 +161,28 @@ function AssetBlock({
 						</span>
 					)}
 				</div>
-
-				<div className={styles.assetActions}>
-					{onReplaceUpload && (
-						<>
-							<input
-								ref={fileInputRef}
-								type="file"
-								accept="image/*"
-								aria-label={t('上传替换 {{label}}', { label })}
-								data-testid={`dossier-upload-input-${asset.assetId}`}
-								hidden
-								onChange={(event) => void handleFileChange(event)}
-							/>
-							<Button
-								size="sm"
-								variant="secondary"
-								icon={Upload}
-								loading={busyKey === 'upload'}
-								disabled={busyKey !== null}
-								data-testid={`dossier-upload-btn-${asset.assetId}`}
-								onClick={() => fileInputRef.current?.click()}
-							>
-								{t('上传替换')}
-							</Button>
-						</>
-					)}
-					{onJumpToRole && (
-						<>
-							<Button
-								size="sm"
-								variant="ghost"
-								icon={Paintbrush}
-								data-testid={`dossier-jump-painter-${asset.assetId}`}
-								onClick={() => onJumpToRole('painter', asset.assetId, label)}
-							>
-								{t('找画师修改')}
-							</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								icon={Eye}
-								data-testid={`dossier-jump-supervisor-${asset.assetId}`}
-								onClick={() =>
-									onJumpToRole('art_supervisor', asset.assetId, label)
-								}
-							>
-								{t('找美术监修')}
-							</Button>
-						</>
-					)}
-					{onJumpToProducer && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={MessageSquare}
-							data-testid={`dossier-jump-producer-${asset.assetId}`}
-							onClick={() =>
-								onJumpToProducer({
-									kind: asset.kind === 'cg' ? 'cg' : 'asset',
-									id: asset.assetId,
-									label,
-									assetId: asset.assetId,
-								})
-							}
-						>
-							{t('找制片统筹')}
-						</Button>
-					)}
-				</div>
+				{onReplaceUpload && (
+					<input
+						ref={fileInputRef}
+						type="file"
+						accept="image/*"
+						aria-label={t('上传替换 {{label}}', { label })}
+						data-testid={`dossier-upload-input-${asset.assetId}`}
+						hidden
+						onChange={(event) => void handleFileChange(event)}
+					/>
+				)}
+				{assetMenuItems.length > 0 && (
+					<Dropdown
+						className={styles.assetMenuBtn}
+						label={t('素材操作')}
+						trigger={
+							<Ellipsis size={15} strokeWidth={1.8} aria-hidden="true" />
+						}
+						triggerTestId={`dossier-asset-menu-${asset.assetId}`}
+						items={assetMenuItems}
+					/>
+				)}
 			</div>
 
 			{versions.length > 0 ? (
@@ -207,7 +216,41 @@ function AssetBlock({
 								'',
 							)
 
+							const versionActions: DropdownItem[] = []
+							if (isCandidate && onAdoptCandidate) {
+								versionActions.push({
+									label: t('设为定稿'),
+									icon: Check,
+									disabled: busyKey !== null,
+									testId: `dossier-adopt-version-${asset.assetId}-${ver.versionId}`,
+									onSelect: () =>
+										runBusy(`adopt:${ver.versionId}`, () =>
+											onAdoptCandidate(asset.assetId, ver.versionId),
+										),
+								})
+							}
+							if (isHistorical && restoreHandler) {
+								versionActions.push({
+									label: t('恢复此版'),
+									icon: RotateCcw,
+									disabled: busyKey !== null,
+									testId: `dossier-restore-version-${asset.assetId}-${ver.versionId}`,
+									onSelect: () =>
+										runBusy(`restore:${ver.versionId}`, () =>
+											restoreHandler(asset.assetId, ver.versionId),
+										),
+								})
+							}
+							const statusText = isAdopted
+								? t('已定稿')
+								: isHistorical
+									? ver.status === 'rejected'
+										? t('已弃用')
+										: t('历史版本')
+									: resolveVersionStatusLabel(ver.status)
+
 							const handleThumbClick = async () => {
+								if (busyKey !== null) return
 								if (isCandidate && onAdoptCandidate) {
 									setBusyKey(`adopt:${ver.versionId}`)
 									try {
@@ -224,24 +267,19 @@ function AssetBlock({
 
 							return (
 								<div key={ver.versionId} className={styles.versionCard}>
-									<div style={{ position: 'relative' }}>
-										<button
-											type="button"
-											disabled={busyKey !== null}
+									<div className={styles.thumbWrap}>
+										<Card
+											className={[styles.thumb, wide && styles.thumbWide]
+												.filter(Boolean)
+												.join(' ')}
 											data-testid={`crew-candidate-thumb-${asset.assetId}-${ver.versionId}`}
 											aria-pressed={isAdopted}
+											aria-disabled={busyKey !== null || undefined}
 											title={
 												isCandidate && onAdoptCandidate
 													? t('点击定稿采用此版本')
 													: versionLabel
 											}
-											className={[
-												styles.thumbButton,
-												wide && styles.thumbButtonWide,
-												isAdopted && styles.thumbAdopted,
-											]
-												.filter(Boolean)
-												.join(' ')}
 											onClick={() => void handleThumbClick()}
 										>
 											{imgUrl ? (
@@ -253,80 +291,45 @@ function AssetBlock({
 											) : (
 												<div className={styles.thumbEmpty}>{t('暂无预览')}</div>
 											)}
-											{isAdopted ? (
-												<span className={styles.thumbTopBadge}>
-													{t('已选')}
-												</span>
-											) : (
-												<span className={styles.thumbTopMuted}>
-													{isHistorical
-														? ver.status === 'rejected'
-															? t('已弃用')
-															: t('历史版本')
-														: resolveVersionStatusLabel(ver.status)}
-												</span>
-											)}
-											<span className={styles.thumbBottomLab}>
-												{resolveVersionOriginLabel(ver.origin)}
+										</Card>
+										{isAdopted ? (
+											<span className="nl-check-badge" aria-hidden="true">
+												<Check size={12} strokeWidth={2.4} />
 											</span>
-										</button>
+										) : (
+											versionActions.length > 0 && (
+												<Dropdown
+													className={`nl-zoom-btn ${styles.versionMenuBtn}`}
+													label={t('版本操作')}
+													trigger={
+														<Ellipsis
+															size={13}
+															strokeWidth={1.8}
+															aria-hidden="true"
+														/>
+													}
+													triggerTestId={`dossier-version-menu-${asset.assetId}-${ver.versionId}`}
+													items={versionActions}
+												/>
+											)
+										)}
 										{imgUrl && onPreviewImage && (
-											<button
-												type="button"
-												className={styles.zoomBtn}
-												aria-label={t('查看大图')}
+											<IconButton
+												icon={Maximize2}
+												label={t('查看大图')}
+												size={26}
+												iconSize={13}
+												className={`nl-zoom-btn ${styles.zoomBtn}`}
 												onClick={() =>
 													onPreviewImage(imgUrl, `${label} · ${versionLabel}`)
 												}
-											>
-												<Maximize2 size={11} strokeWidth={1.8} />
-											</button>
+											/>
 										)}
+										<span className={`nl-tag-quiet ${styles.thumbOrigin}`}>
+											{resolveVersionOriginLabel(ver.origin)}
+										</span>
 									</div>
-
-									<div className={styles.versionActions}>
-										{isAdopted && (
-											<span className={styles.versionStatusLabel}>
-												{t('已定稿')}
-											</span>
-										)}
-										{isCandidate && onAdoptCandidate && (
-											<Button
-												size="sm"
-												variant="secondary"
-												icon={Check}
-												loading={busyKey === `adopt:${ver.versionId}`}
-												disabled={busyKey !== null}
-												data-testid={`dossier-adopt-version-${asset.assetId}-${ver.versionId}`}
-												onClick={() => {
-													setBusyKey(`adopt:${ver.versionId}`)
-													void Promise.resolve(
-														onAdoptCandidate(asset.assetId, ver.versionId),
-													).finally(() => setBusyKey(null))
-												}}
-											>
-												{t('设为定稿')}
-											</Button>
-										)}
-										{isHistorical && restoreHandler && (
-											<Button
-												size="sm"
-												variant="ghost"
-												icon={RotateCcw}
-												loading={busyKey === `restore:${ver.versionId}`}
-												disabled={busyKey !== null}
-												data-testid={`dossier-restore-version-${asset.assetId}-${ver.versionId}`}
-												onClick={() => {
-													setBusyKey(`restore:${ver.versionId}`)
-													void Promise.resolve(
-														restoreHandler(asset.assetId, ver.versionId),
-													).finally(() => setBusyKey(null))
-												}}
-											>
-												{t('恢复此版')}
-											</Button>
-										)}
-									</div>
+									<span className={styles.versionMeta}>{statusText}</span>
 									{note && (
 										<span className={styles.versionNote} title={note}>
 											{note}
@@ -344,22 +347,27 @@ function AssetBlock({
 						.join(' ')}
 				>
 					<div className={styles.versionCard}>
-						<button
-							type="button"
-							className={[
-								styles.thumbButton,
-								wide && styles.thumbButtonWide,
-								asset.status === 'drawn' && styles.thumbAdopted,
-							]
-								.filter(Boolean)
-								.join(' ')}
-							onClick={() => onPreviewImage?.(fallbackUrl, label)}
-						>
-							<img src={fallbackUrl} alt={label} className={styles.thumbImg} />
+						<div className={styles.thumbWrap}>
+							<Card
+								className={[styles.thumb, wide && styles.thumbWide]
+									.filter(Boolean)
+									.join(' ')}
+								aria-pressed={asset.status === 'drawn' ? true : undefined}
+								title={label}
+								onClick={() => onPreviewImage?.(fallbackUrl, label)}
+							>
+								<img
+									src={fallbackUrl}
+									alt={label}
+									className={styles.thumbImg}
+								/>
+							</Card>
 							{asset.status === 'drawn' && (
-								<span className={styles.thumbTopBadge}>{t('已选')}</span>
+								<span className="nl-check-badge" aria-hidden="true">
+									<Check size={12} strokeWidth={2.4} />
+								</span>
 							)}
-						</button>
+						</div>
 					</div>
 				</div>
 			) : (

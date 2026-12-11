@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { type HTMLAttributes, type KeyboardEvent, useState } from 'react'
 import { Chip, Collapse } from '../../components'
 import { scoped } from '../../i18n'
 import styles from './BiblePage.module.css'
@@ -7,6 +7,15 @@ import { type BibleChange, chapterText, isWithinChapter } from './bibleHelpers'
 import { labelFor } from './valueFormat'
 
 const t = scoped('bible')
+
+/** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
+ *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
+	if (event.key === 'Enter' || event.key === ' ') {
+		event.preventDefault()
+		event.currentTarget.click()
+	}
+}
 
 function changeRows(
 	list: readonly BibleChange[],
@@ -50,6 +59,14 @@ export function ChangeList({
 	if (!changes?.length) return null
 	const head = changes.slice(0, 2)
 	const tail = changes.slice(2)
+	// 折叠开关是自定义行（chevron 旋转 + 计数文本），用语义化 div 保持原样式
+	const collapseInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		'aria-expanded': open,
+		onClick: () => setOpen((value) => !value),
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<>
 			<div className={styles.changeList}>
@@ -62,12 +79,7 @@ export function ChangeList({
 							{changeRows(tail, chapterCutoff, chapterOrder)}
 						</div>
 					</Collapse>
-					<button
-						type="button"
-						className={styles.collapseToggle}
-						aria-expanded={open}
-						onClick={() => setOpen((value) => !value)}
-					>
+					<div className={styles.collapseToggle} {...collapseInteraction}>
 						<ChevronDown
 							aria-hidden="true"
 							size={14}
@@ -78,7 +90,7 @@ export function ChangeList({
 						{open
 							? t('收起')
 							: t('还有 {{count}} 条变化', { count: tail.length })}
-					</button>
+					</div>
 				</>
 			)}
 		</>
@@ -101,18 +113,21 @@ export function ClampedText({
 	const classes = [className, long && !expanded && styles.clamped]
 		.filter(Boolean)
 		.join(' ')
+	// 展开/收起是安静文本小钮，用语义化 div 保持原样式
+	const clampInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		'aria-expanded': expanded,
+		onClick: () => setExpanded((value) => !value),
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<div className={styles.clampWrap}>
 			<p className={classes}>{text}</p>
 			{long && (
-				<button
-					type="button"
-					className={styles.clampToggle}
-					aria-expanded={expanded}
-					onClick={() => setExpanded((value) => !value)}
-				>
+				<div className={styles.clampToggle} {...clampInteraction}>
 					{expanded ? t('收起') : t('展开')}
-				</button>
+				</div>
 			)}
 		</div>
 	)

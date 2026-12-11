@@ -1,11 +1,28 @@
 import { commandError } from '@novelive/creator/contract'
 import { PenLine } from 'lucide-react'
-import { memo, useEffect, useRef, useState } from 'react'
+import {
+	type HTMLAttributes,
+	type KeyboardEvent,
+	memo,
+	useEffect,
+	useRef,
+	useState,
+} from 'react'
+import { Textarea } from '../../components'
 import { scoped } from '../../i18n'
 import styles from './EditableText.module.css'
 import { labelFor } from './valueFormat'
 
 const t = scoped('bible')
+
+/** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
+ *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
+	if (event.key === 'Enter' || event.key === ' ') {
+		event.preventDefault()
+		event.currentTarget.click()
+	}
+}
 
 export type EditableSaveResult = boolean | 'stale'
 
@@ -50,7 +67,7 @@ export const EditableText = memo(function EditableText({
 	const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'stale'>(
 		'idle',
 	)
-	const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+	const rootRef = useRef<HTMLSpanElement | null>(null)
 	// 失焦保存只触发一次：保存中的二次 blur、Esc 关闭后的 blur 都不重复提交
 	const savingRef = useRef(false)
 	const cancelRef = useRef(false)
@@ -67,10 +84,11 @@ export const EditableText = memo(function EditableText({
 
 	useEffect(() => {
 		if (!editing) return
-		const node = textareaRef.current
+		// 共享 Textarea 不外暴露 ref——经根节点取回 textarea 聚焦并把光标落到末尾，
+		// 长文不从中间改起
+		const node = rootRef.current?.querySelector('textarea')
 		if (!node) return
 		node.focus()
-		// 光标落到末尾，长文不从中间改起
 		node.setSelectionRange(node.value.length, node.value.length)
 	}, [editing])
 
@@ -143,26 +161,27 @@ export const EditableText = memo(function EditableText({
 	}
 
 	if (!editing) {
+		// 展示态是整段可点击文本区（含铅笔浮层），用语义化 span 保持原样式与行内上下文
+		const displayInteraction: HTMLAttributes<HTMLSpanElement> = {
+			role: 'button',
+			tabIndex: 0,
+			'aria-label': resolvedLabel
+				? t('编辑{{label}}', { label: resolvedLabel })
+				: t('编辑'),
+			onClick: () => {
+				setDraft(value)
+				cancelRef.current = false
+				setEditing(true)
+			},
+			onKeyDown: buttonKeyDown,
+		}
 		return (
 			<span
 				className={styles.root}
 				data-testid="bible-editable"
 				data-field={field}
 			>
-				<button
-					type="button"
-					className={styles.display}
-					aria-label={
-						resolvedLabel
-							? t('编辑{{label}}', { label: resolvedLabel })
-							: t('编辑')
-					}
-					onClick={() => {
-						setDraft(value)
-						cancelRef.current = false
-						setEditing(true)
-					}}
-				>
+				<span className={styles.display} {...displayInteraction}>
 					{value ? (
 						<span className={styles.text}>{value}</span>
 					) : (
@@ -171,7 +190,7 @@ export const EditableText = memo(function EditableText({
 					<span className={styles.pencil} aria-hidden="true">
 						<PenLine size={13} strokeWidth={1.8} />
 					</span>
-				</button>
+				</span>
 				{status === 'saved' && (
 					<span className={styles.saved} data-testid="bible-saved-indicator">
 						{t('已保存')}
@@ -181,15 +200,23 @@ export const EditableText = memo(function EditableText({
 		)
 	}
 
+	// 「载入最新」是过期提示内的小文本钮，用语义化 span 保持原样式
+	const staleInteraction: HTMLAttributes<HTMLSpanElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onMouseDown: (event) => event.preventDefault(),
+		onClick: reloadLatest,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
 		<span
+			ref={rootRef}
 			className={styles.root}
 			data-testid="bible-editable"
 			data-field={field}
 			data-editing="true"
 		>
-			<textarea
-				ref={textareaRef}
+			<Textarea
 				className={styles.textarea}
 				data-testid="bible-editable-input"
 				aria-label={
@@ -200,7 +227,7 @@ export const EditableText = memo(function EditableText({
 				rows={1}
 				value={draft}
 				disabled={status === 'saving'}
-				onChange={(event) => setDraft(event.target.value)}
+				onChange={setDraft}
 				onKeyDown={(event) => {
 					if (event.key === 'Escape') {
 						event.preventDefault()
@@ -231,14 +258,9 @@ export const EditableText = memo(function EditableText({
 			{status === 'stale' && (
 				<span className={styles.stale}>
 					{t('设定集已在别处更新，你的修改还在编辑框里。')}
-					<button
-						type="button"
-						className={styles.staleButton}
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={reloadLatest}
-					>
+					<span className={styles.staleButton} {...staleInteraction}>
 						{t('载入最新')}
-					</button>
+					</span>
 				</span>
 			)}
 		</span>

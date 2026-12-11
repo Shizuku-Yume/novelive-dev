@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react'
-import { memo, type ReactNode, useId } from 'react'
+import { type HTMLAttributes, memo, type ReactNode, useId } from 'react'
 import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
 import type { ConflictRenderProps } from './BibleProjectionView'
@@ -188,13 +188,24 @@ export const TimelineView = memo(function TimelineView({
 					<ul className={styles.mapList}>
 						{sortedGroups.map(([chapterId, items]) => {
 							const chapterActive = items.some((entry) => entry.id === focused)
+							// 迷你图条目是自定义导航行，用语义化 div 保持原样式
+							const interaction: HTMLAttributes<HTMLDivElement> = {
+								role: 'button',
+								tabIndex: 0,
+								onClick: () => scrollToGroup(chapterId),
+								onKeyDown: (event) => {
+									if (event.key === 'Enter' || event.key === ' ') {
+										event.preventDefault()
+										event.currentTarget.click()
+									}
+								},
+							}
 							return (
 								<li key={chapterId}>
-									<button
-										type="button"
+									<div
 										className={styles.mapItem}
 										data-active={chapterActive || undefined}
-										onClick={() => scrollToGroup(chapterId)}
+										{...interaction}
 									>
 										<span className={styles.mapChapter}>
 											{chapterHeading(chapterId)}
@@ -202,7 +213,7 @@ export const TimelineView = memo(function TimelineView({
 										{items.length > 1 && (
 											<span className="tabular-nums">{items.length}</span>
 										)}
-									</button>
+									</div>
 								</li>
 							)
 						})}

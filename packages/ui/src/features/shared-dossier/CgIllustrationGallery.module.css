@@ -8,10 +8,11 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: var(--space-4);
-	border-radius: var(--radius-card);
-	background: var(--surface-raised);
-	border: 1px solid var(--hairline-strong);
+}
+
+.section + .section {
+	padding-top: var(--space-5);
+	border-top: 1px solid var(--hairline);
 }
 
 .sectionHeader {
@@ -30,7 +31,7 @@
 
 .sectionTitle {
 	margin: 0;
-	font-size: var(--text-16);
+	font-size: var(--text-14);
 	font-weight: 700;
 	color: var(--color-on-surface);
 }

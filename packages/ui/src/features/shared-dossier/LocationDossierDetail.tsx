@@ -1,11 +1,16 @@
 import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
-import { Check, MapPin, MessageSquare, Pencil, Sparkles, X } from 'lucide-react'
+import { Check, MapPin, X } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Field, StatusTag, Textarea, TextInput } from '../../components'
+import { Button, StatusTag } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
 import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { DossierAssetSection } from './DossierAssetSection'
+import {
+	DossierEditField,
+	DossierField,
+	DossierHeaderActions,
+} from './DossierDetail'
 import styles from './DossierDetail.module.css'
 import {
 	assetMatchesEntity,
@@ -133,19 +138,10 @@ export function LocationDossierDetail({
 	const descText = sanitizeDossierText(location.description, '')
 
 	return (
-		<article
-			className={[styles.card, compact && styles.cardCompact]
-				.filter(Boolean)
-				.join(' ')}
-			data-testid="shared-dossier-location"
-		>
+		<article className={styles.dossier} data-testid="shared-dossier-location">
 			<header className={styles.header}>
 				<div className={styles.headerLeft}>
-					<div
-						className={[styles.avatar, compact && styles.avatarCompact]
-							.filter(Boolean)
-							.join(' ')}
-					>
+					<div className={styles.avatar}>
 						{coverUrl ? (
 							<img
 								src={coverUrl}
@@ -158,13 +154,7 @@ export function LocationDossierDetail({
 					</div>
 					<div className={styles.titleGroup}>
 						<div className={styles.titleRow}>
-							<h3
-								className={[styles.title, compact && styles.titleCompact]
-									.filter(Boolean)
-									.join(' ')}
-							>
-								{location.name}
-							</h3>
+							<h3 className={`headline ${styles.title}`}>{location.name}</h3>
 							<StatusTag size="sm" tone={statusMeta.tone}>
 								{statusMeta.label}
 							</StatusTag>
@@ -183,59 +173,46 @@ export function LocationDossierDetail({
 					</div>
 				</div>
 
-				<div className={styles.headerActions}>
-					{onJumpToArchivist && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={MessageSquare}
-							data-testid={`bible-jump-archivist-${location.id}`}
-							onClick={() => onJumpToArchivist(location.id, location.name)}
-						>
-							{t('找资料员')}
-						</Button>
-					)}
-					{onJumpToProducer && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={Sparkles}
-							data-testid={`bible-jump-producer-${location.id}`}
-							onClick={() =>
-								onJumpToProducer({
-									kind: 'location',
-									id: location.id,
-									label: location.name,
-									...(baseAssets[0] ? { assetId: baseAssets[0].assetId } : {}),
-								})
-							}
-						>
-							{t('找制片统筹')}
-						</Button>
-					)}
-					{onSaveEntry && !editing && (
-						<Button
-							size="sm"
-							variant="secondary"
-							icon={Pencil}
-							onClick={startEditing}
-						>
-							{t('编辑地点')}
-						</Button>
-					)}
-				</div>
+				<DossierHeaderActions
+					entryId={location.id}
+					asset={baseAssets[0] ?? relatedAssets[0]}
+					assetInfo={assetInfo}
+					onEdit={onSaveEntry && !editing ? startEditing : undefined}
+					onArchivist={
+						onJumpToArchivist &&
+						(() => onJumpToArchivist(location.id, location.name))
+					}
+					onProducer={
+						onJumpToProducer &&
+						(() =>
+							onJumpToProducer({
+								kind: 'location',
+								id: location.id,
+								label: location.name,
+								...(baseAssets[0] ? { assetId: baseAssets[0].assetId } : {}),
+							}))
+					}
+					onJumpToRole={onJumpToRole}
+				/>
 			</header>
 
 			{conflictSlot}
 
 			{editing ? (
 				<div className={styles.editForm}>
-					<Field label={t('地点名称')}>
-						<TextInput value={nameDraft} onChange={setNameDraft} />
-					</Field>
-					<Field label={t('环境、氛围与关键特征')}>
-						<Textarea value={descDraft} onChange={setDescDraft} rows={4} />
-					</Field>
+					<dl className={styles.fields}>
+						<DossierEditField
+							label={t('地点名称')}
+							value={nameDraft}
+							onChange={setNameDraft}
+						/>
+						<DossierEditField
+							label={t('环境、氛围与关键特征')}
+							value={descDraft}
+							onChange={setDescDraft}
+							rows={4}
+						/>
+					</dl>
 					{saveError && <span className={styles.errorNote}>{saveError}</span>}
 					<div className={styles.editActions}>
 						<Button
@@ -261,7 +238,13 @@ export function LocationDossierDetail({
 				</div>
 			) : (
 				<>
-					{descText && <div className={styles.proseBox}>{descText}</div>}
+					{descText && (
+						<dl className={styles.fields}>
+							<DossierField label={t('环境、氛围与关键特征')}>
+								{descText}
+							</DossierField>
+						</dl>
+					)}
 
 					{location.variants && location.variants.length > 0 && (
 						<div className={styles.section}>
