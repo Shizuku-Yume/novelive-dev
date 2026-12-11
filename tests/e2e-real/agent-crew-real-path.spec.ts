@@ -208,6 +208,7 @@ if (process.env.NL_REAL === '1') {
 		)
 		const stopProbe = process.env.NL_REAL_STOP_PROBE === '1'
 		if (stopProbe) evidence.probe.push('已启用，尚未开始观察。')
+		const startedAt = performance.now()
 		let run: string | undefined
 		let profile: string | undefined
 		let app: ElectronApplication | undefined
@@ -577,6 +578,38 @@ if (process.env.NL_REAL === '1') {
 					)
 				} catch (captureError) {
 					addError(failureMessage(captureError))
+				}
+				// 角色/会话泄漏扫描原本只在阶段成功后的 capture 里跑；失败路径也要有界
+				// 扫描一次，否则大纲等阶段超时意味着那些会话里的泄漏永远不会被发现。
+				try {
+					if (await page.getByTestId('crew-timeline').count()) {
+						const limit = test.info().timeout
+						const budget =
+							limit === 0
+								? 120_000
+								: Math.min(
+										120_000,
+										limit - (performance.now() - startedAt) - 20_000,
+									)
+						if (budget >= 15_000) {
+							const { action, latest, latestLive } = evidence
+							evidence.action = `收尾泄漏扫描（${action} 失败后）`
+							try {
+								await evidence.inspectCrew(
+									page,
+									new StageDeadline('收尾泄漏扫描', budget),
+								)
+							} finally {
+								evidence.action = action
+								evidence.latest = latest
+								evidence.latestLive = latestLive
+							}
+						} else {
+							evidence.steps.push('测试剩余时间不足，收尾泄漏扫描跳过。')
+						}
+					}
+				} catch (sweepError) {
+					addError(`收尾泄漏扫描中断：${failureMessage(sweepError)}`)
 				}
 			}
 		} finally {
