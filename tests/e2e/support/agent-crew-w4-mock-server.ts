@@ -465,6 +465,22 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 								},
 							},
 						},
+						{
+							id: nextCallId(),
+							name: 'bible_write',
+							args: {
+								collection: 'outline',
+								entry: {
+									overview:
+										'爱丽丝在雨夜旧校舍与提灯结缘，次日清晨启程远行，全卷两章从相遇到出发。',
+									chapters: [
+										{ chapterId: 'ch0001', progress: '雨夜初遇' },
+										{ chapterId: 'ch0002', progress: '晨光启程' },
+									],
+									summary: '两章短篇：雨夜初遇、晨光启程。',
+								},
+							},
+						},
 					])
 					return
 				}
