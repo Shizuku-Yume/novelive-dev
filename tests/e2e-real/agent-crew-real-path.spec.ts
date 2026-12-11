@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { clearInterval, setInterval } from 'node:timers'
@@ -12,6 +12,11 @@ import {
 	type Page,
 	test,
 } from '@playwright/test'
+import {
+	assertCredentialSafety,
+	enterSecret,
+	realRunDirectory,
+} from './credential-safety'
 import { failureMessage, RealEvidence } from './evidence'
 import { observeStop } from './stop-probe'
 
@@ -36,8 +41,9 @@ async function configureModels(page: Page, baseUrl: string, key: string) {
 	const provider = page.getByRole('dialog', { name: '添加供应商' })
 	await provider.getByLabel('供应商名称').fill('真实模型验收')
 	await provider.getByLabel('接入点格式').selectOption('openai-completions')
-	await provider.getByLabel('接口地址').fill(baseUrl)
-	await provider.getByLabel('API Key').fill(key)
+	// 地址与 Key 只经 evaluate 写入：fill/type 会把明文留在动作失败时的 Call log 里。
+	await enterSecret(provider.getByLabel('接口地址'), baseUrl)
+	await enterSecret(provider.getByLabel('API Key'), key)
 	await provider
 		.getByRole('button', { name: '添加供应商', exact: true })
 		.click()
@@ -207,6 +213,7 @@ if (process.env.NL_REAL === '1') {
 		}
 
 		try {
+			assertCredentialSafety(test.info())
 			if (!stages.some((stage) => stage === until))
 				throw new Error(
 					'NL_REAL_UNTIL 须为 import、outline、visual 或 chapter1',
@@ -227,12 +234,15 @@ if (process.env.NL_REAL === '1') {
 				: String(requireDesktop('electron'))
 			await access(executablePath, constants.X_OK)
 			if (!packaged) await access(join(desktop, 'out/main/index.js'))
-			await mkdir('/tmp/ac-14', { recursive: true })
-			run = await mkdtemp(`/tmp/ac-14/real-${Date.now()}-`)
+			// HOME、用户数据目录与浏览器临时文件都必须落在已验证的内存文件系统：
+			// 设置必然把中转地址明文存进该 profile 的 config.json，关机即消失才安全。
+			run = join(realRunDirectory(), 'app')
+			await mkdir(run, { recursive: true })
 			const home = join(run, 'home')
 			const documents = join(home, 'Documents')
 			const config = join(home, '.config')
 			profile = join(run, 'user-data')
+			evidence.profile = `${profile}（位于已验证 tmpfs/ramfs 内存文件系统的本次实跑目录内）`
 			await Promise.all([
 				mkdir(documents, { recursive: true }),
 				mkdir(config, { recursive: true }),
@@ -540,13 +550,22 @@ if (process.env.NL_REAL === '1') {
 			} catch (error) {
 				app?.process().kill('SIGKILL')
 				failure += `\n关闭应用失败：${redact(failureMessage(error))}`
-			} finally {
+			}
+			// 先读出 creator 日志摘要，再整体删除内存中的实跑目录，最后写报告，
+			// 报告才能如实说明用户数据目录的去向。
+			const creatorLog = await evidence.creatorSummary(profile)
+			if (run) {
 				try {
-					await evidence.report(profile, processLog, failure.trim())
-				} finally {
-					if (run) await rm(run, { force: true, recursive: true })
+					await rm(run, { force: true, recursive: true })
+					if (profile)
+						evidence.profile = `${profile}（位于已验证 tmpfs/ramfs 内存文件系统的本次实跑目录内，收尾时已随整目录删除）`
+				} catch (error) {
+					failure += `\n删除内存实跑目录失败：${redact(failureMessage(error))}`
+					if (profile)
+						evidence.profile = `${profile}（位于已验证 tmpfs/ramfs 内存文件系统，但收尾删除失败）`
 				}
 			}
+			await evidence.report(creatorLog, processLog, failure.trim())
 		}
 		if (failure)
 			throw new Error(`${failure.trim()}\n报告 ${evidenceDir}/report.md`)

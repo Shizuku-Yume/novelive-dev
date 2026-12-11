@@ -41,7 +41,7 @@ export async function observeStop(
 		await expect
 			.poll(() => Boolean(active.get()), { message: '资料员有正在运行的会话' })
 			.toBe(true)
-		for (const entry of await timelineEntries(page)) {
+		for (const entry of (await timelineEntries(page)).rows) {
 			baseline.set(entry, (baseline.get(entry) ?? 0) + 1)
 		}
 		const before = counts(db)
@@ -65,7 +65,7 @@ export async function observeStop(
 					if (delta > (added.get(table) ?? 0)) added.set(table, delta)
 				}
 				const observed = new Map<string, number>()
-				for (const entry of await timelineEntries(page)) {
+				for (const entry of (await timelineEntries(page)).rows) {
 					const occurrence = (observed.get(entry) ?? 0) + 1
 					observed.set(entry, occurrence)
 					if (
