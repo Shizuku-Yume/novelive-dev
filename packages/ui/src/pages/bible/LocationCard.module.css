@@ -328,6 +328,7 @@
 	padding: 0;
 	border: 1px solid var(--white-80);
 	border-radius: var(--radius-inset);
+	background: var(--cover-0);
 	aspect-ratio: 136 / 168;
 	overflow: hidden;
 	font: inherit;
@@ -335,6 +336,26 @@
 	transition:
 		border-color var(--dur-fast) var(--ease-out),
 		box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.railThumb[data-gradient="1"] {
+	background: var(--cover-1);
+}
+
+.railThumb[data-gradient="2"] {
+	background: var(--cover-2);
+}
+
+.railThumb[data-gradient="3"] {
+	background: var(--cover-3);
+}
+
+.railThumb[data-gradient="4"] {
+	background: var(--cover-4);
+}
+
+.railThumb[data-gradient="5"] {
+	background: var(--cover-5);
 }
 
 .railThumb:hover {

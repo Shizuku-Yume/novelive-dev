@@ -1,18 +1,17 @@
 import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
-import {
-	Check,
-	MessageSquare,
-	Palette,
-	Pencil,
-	Sparkles,
-	X,
-} from 'lucide-react'
+import { Check, Palette, X } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Banner, Button, Field, StatusTag, Textarea } from '../../components'
+import { Banner, Button, StatusTag } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
 import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
 import { DossierAssetSection } from './DossierAssetSection'
+import {
+	DossierEditField,
+	DossierField,
+	DossierHeaderActions,
+	DossierReference,
+} from './DossierDetail'
 import styles from './DossierDetail.module.css'
 import {
 	type DossierJumpRole,
@@ -155,28 +154,15 @@ export function StyleDossierDetail({
 	const supplementText = sanitizeDossierText(styleEntry.supplement, '')
 
 	return (
-		<article
-			className={[styles.card, compact && styles.cardCompact]
-				.filter(Boolean)
-				.join(' ')}
-			data-testid="shared-dossier-style"
-		>
+		<article className={styles.dossier} data-testid="shared-dossier-style">
 			<header className={styles.header}>
 				<div className={styles.headerLeft}>
-					<div
-						className={[styles.avatar, compact && styles.avatarCompact]
-							.filter(Boolean)
-							.join(' ')}
-					>
+					<div className={styles.avatar}>
 						<Palette size={17} strokeWidth={1.8} aria-hidden="true" />
 					</div>
 					<div className={styles.titleGroup}>
 						<div className={styles.titleRow}>
-							<h3
-								className={[styles.title, compact && styles.titleCompact]
-									.filter(Boolean)
-									.join(' ')}
-							>
+							<h3 className={`headline ${styles.title}`}>
 								{t('画风与视觉基准')}
 							</h3>
 							<StatusTag size="sm" tone={statusMeta.tone}>
@@ -196,51 +182,27 @@ export function StyleDossierDetail({
 					</div>
 				</div>
 
-				<div className={styles.headerActions}>
-					{onJumpToArchivist && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={MessageSquare}
-							data-testid={`bible-jump-archivist-${styleEntry.id}`}
-							onClick={() =>
-								onJumpToArchivist(styleEntry.id, t('画风与视觉基准'))
-							}
-						>
-							{t('找资料员')}
-						</Button>
-					)}
-					{onJumpToProducer && (
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={Sparkles}
-							data-testid={`bible-jump-producer-${styleEntry.id}`}
-							onClick={() =>
-								onJumpToProducer({
-									kind: 'style',
-									id: styleEntry.id,
-									label: t('画风与视觉基准'),
-									...(styleAssets[0]
-										? { assetId: styleAssets[0].assetId }
-										: {}),
-								})
-							}
-						>
-							{t('找制片统筹')}
-						</Button>
-					)}
-					{onSaveEntry && !editing && (
-						<Button
-							size="sm"
-							variant="secondary"
-							icon={Pencil}
-							onClick={startEditing}
-						>
-							{t('编辑画风')}
-						</Button>
-					)}
-				</div>
+				<DossierHeaderActions
+					entryId={styleEntry.id}
+					asset={styleAssets[0]}
+					assetInfo={assetInfo}
+					onEdit={onSaveEntry && !editing ? startEditing : undefined}
+					onArchivist={
+						onJumpToArchivist &&
+						(() => onJumpToArchivist(styleEntry.id, t('画风与视觉基准')))
+					}
+					onProducer={
+						onJumpToProducer &&
+						(() =>
+							onJumpToProducer({
+								kind: 'style',
+								id: styleEntry.id,
+								label: t('画风与视觉基准'),
+								...(styleAssets[0] ? { assetId: styleAssets[0].assetId } : {}),
+							}))
+					}
+					onJumpToRole={onJumpToRole}
+				/>
 			</header>
 
 			{conflictSlot}
@@ -255,23 +217,26 @@ export function StyleDossierDetail({
 
 			{editing ? (
 				<div className={styles.editForm}>
-					<Field label={t('核心画风描述')}>
-						<Textarea value={descDraft} onChange={setDescDraft} rows={4} />
-					</Field>
-					<Field label={t('本作补充要求（可选）')}>
-						<Textarea
+					<dl className={styles.fields}>
+						<DossierEditField
+							label={t('核心画风描述')}
+							value={descDraft}
+							onChange={setDescDraft}
+							rows={4}
+						/>
+						<DossierEditField
+							label={t('本作补充要求（可选）')}
 							value={supplementDraft}
 							onChange={setSupplementDraft}
 							rows={2}
 						/>
-					</Field>
-					<Field label={t('旁白与叙事基调（可选）')}>
-						<Textarea
+						<DossierEditField
+							label={t('旁白与叙事基调（可选）')}
 							value={narrationDraft}
 							onChange={setNarrationDraft}
 							rows={2}
 						/>
-					</Field>
+					</dl>
 					{saveError && <span className={styles.errorNote}>{saveError}</span>}
 					<div className={styles.editActions}>
 						<Button
@@ -296,26 +261,25 @@ export function StyleDossierDetail({
 					</div>
 				</div>
 			) : (
-				<>
-					{descText && (
-						<div className={styles.section}>
-							<span className={styles.sectionTitle}>{t('画风描述与锚点')}</span>
-							<div className={styles.proseBox}>{descText}</div>
-						</div>
-					)}
-					{supplementText && (
-						<div className={styles.section}>
-							<span className={styles.sectionTitle}>{t('本作视觉补充')}</span>
-							<div className={styles.proseBox}>{supplementText}</div>
-						</div>
-					)}
-					{narrationText && (
-						<div className={styles.section}>
-							<span className={styles.sectionTitle}>{t('叙事与镜头基调')}</span>
-							<div className={styles.proseBox}>{narrationText}</div>
-						</div>
-					)}
-				</>
+				(descText || supplementText || narrationText) && (
+					<dl className={styles.fields}>
+						{descText && (
+							<DossierField label={t('画风描述与锚点')}>
+								{descText}
+							</DossierField>
+						)}
+						{supplementText && (
+							<DossierField label={t('本作视觉补充')}>
+								{supplementText}
+							</DossierField>
+						)}
+						{narrationText && (
+							<DossierField label={t('叙事与镜头基调')}>
+								{narrationText}
+							</DossierField>
+						)}
+					</dl>
+				)
 			)}
 
 			{styleEntry.references && styleEntry.references.length > 0 && (
@@ -326,18 +290,12 @@ export function StyleDossierDetail({
 							const url = toAssetImageUrl(ref.path)
 							const desc = sanitizeDossierText(ref.description, t('参考图'))
 							return (
-								<div key={ref.path} className={styles.refCard}>
-									{url && (
-										<button
-											type="button"
-											className={styles.refThumbBtn}
-											onClick={() => onPreviewImage?.(url, desc)}
-										>
-											<img src={url} alt={desc} className={styles.refImg} />
-										</button>
-									)}
-									<span className={styles.refDesc}>{desc}</span>
-								</div>
+								<DossierReference
+									key={ref.path}
+									src={url}
+									label={desc}
+									onPreview={onPreviewImage}
+								/>
 							)
 						})}
 					</div>

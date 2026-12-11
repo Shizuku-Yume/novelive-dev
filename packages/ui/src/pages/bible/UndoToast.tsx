@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import { Button, TextInput } from '../../components'
 import { scoped } from '../../i18n'
 import styles from './UndoToast.module.css'
 import type { ConflictItem } from './useBibleProjection'
@@ -22,10 +23,10 @@ export const UndoToast = memo(function UndoToast({
 }) {
 	const [addingReason, setAddingReason] = useState(false)
 	const [reason, setReason] = useState('')
-	const inputRef = useRef<HTMLInputElement | null>(null)
+	const toastRef = useRef<HTMLDivElement | null>(null)
 
 	useEffect(() => {
-		if (addingReason) inputRef.current?.focus()
+		if (addingReason) toastRef.current?.querySelector('input')?.focus()
 	}, [addingReason])
 
 	const commitReason = () => {
@@ -36,6 +37,7 @@ export const UndoToast = memo(function UndoToast({
 
 	return (
 		<div
+			ref={toastRef}
 			className={`glass-panel ${styles.toast}`}
 			data-testid="bible-undo-toast"
 			role="status"
@@ -45,13 +47,12 @@ export const UndoToast = memo(function UndoToast({
 			</span>
 			{addingReason ? (
 				<>
-					<input
-						ref={inputRef}
-						className={`nl-input ${styles.reasonInput}`}
+					<TextInput
+						className={styles.reasonInput}
 						value={reason}
 						placeholder={t('拒绝理由（可选）')}
 						aria-label={t('拒绝理由')}
-						onChange={(event) => setReason(event.target.value)}
+						onChange={setReason}
 						onKeyDown={(event) => {
 							if (event.key === 'Enter') {
 								event.preventDefault()
@@ -59,31 +60,27 @@ export const UndoToast = memo(function UndoToast({
 							}
 						}}
 					/>
-					<button
-						type="button"
-						className={styles.action}
+					<Button
+						variant="primary"
+						size="sm"
 						disabled={!reason.trim()}
 						onClick={commitReason}
 					>
 						{t('保存理由')}
-					</button>
+					</Button>
 				</>
 			) : (
 				<>
-					<button
-						type="button"
-						className={styles.action}
-						onClick={() => onUndo(item)}
-					>
+					<Button variant="primary" size="sm" onClick={() => onUndo(item)}>
 						{t('撤销')}
-					</button>
-					<button
-						type="button"
-						className={styles.actionGhost}
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
 						onClick={() => setAddingReason(true)}
 					>
 						{t('添加理由')}
-					</button>
+					</Button>
 				</>
 			)}
 		</div>

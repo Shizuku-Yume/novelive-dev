@@ -478,7 +478,12 @@ if (process.env.NL_REAL === '1') {
 							.locator('[data-testid^="illustration-card-"]')
 							.first()
 						await waitForImage(illustration.locator('img'), timeout)
-						await illustration.getByRole('checkbox').check()
+						const selection = illustration.locator('button[aria-pressed]')
+						if ((await selection.getAttribute('aria-pressed')) === 'false') {
+							await selection.click()
+						}
+						await expect(selection).toHaveAttribute('aria-pressed', 'true')
+
 						await capture('illustrations')
 						await confirmGate(window)
 						await window

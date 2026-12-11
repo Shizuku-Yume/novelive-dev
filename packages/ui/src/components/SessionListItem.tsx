@@ -19,6 +19,9 @@ export interface SessionListItemProps {
 	status?: ReactNode
 	currentAction?: string
 	progress?: number
+	/** 进度条粗细（px），默认 3；仅随 progress/progressActive 生效 */
+	progressHeight?: number
+	/** 有真实比例时给进度加扫光；缺省 progress 时单独传入即渲染不定态进度条 */
 	progressActive?: boolean
 	leading?: ReactNode
 	active?: boolean
@@ -41,6 +44,7 @@ export function SessionListItem({
 	status,
 	currentAction,
 	progress,
+	progressHeight = 3,
 	progressActive,
 	leading,
 	active = false,
@@ -88,13 +92,14 @@ export function SessionListItem({
 			</div>
 			{currentAction && <div className={styles.action}>{currentAction}</div>}
 			{subtitle && <div className={styles.subtitle}>{subtitle}</div>}
-			{progress !== undefined && (
+			{(progress !== undefined || progressActive) && (
 				<div className={styles.progress}>
 					<ProgressBar
 						value={progress}
-						height={3}
+						height={progressHeight}
 						active={progressActive}
 						label={title}
+						tone="muted"
 					/>
 				</div>
 			)}

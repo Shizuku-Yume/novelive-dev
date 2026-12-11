@@ -1,5 +1,11 @@
 import { ImageIcon, Maximize2, Mountain, RefreshCw } from 'lucide-react'
-import { memo, type ReactNode, useState } from 'react'
+import {
+	type HTMLAttributes,
+	type KeyboardEvent,
+	memo,
+	type ReactNode,
+	useState,
+} from 'react'
 import { Button, SectionLabel, Spinner } from '../../components'
 import { Dropdown, type DropdownItem } from '../../components/Dropdown'
 import { scoped } from '../../i18n'
@@ -23,6 +29,16 @@ import styles from './LocationCard.module.css'
 import { OtherFields } from './OtherFields'
 
 const t = scoped('bible')
+
+/** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
+ *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
+	if (event.key === 'Enter' || event.key === ' ') {
+		event.preventDefault()
+		event.currentTarget.click()
+	}
+}
+
 /** 条目内联冲突块：挂在卡片/行内部，渲染该条目的全部冲突对比 */
 function EntryConflicts({
 	conflict,
@@ -89,11 +105,17 @@ const VariantThumb = memo(function VariantThumb({
 			variants: location.variants,
 			description: variant.description,
 		})
+	// 变体缩略块是自定义形状预览触发区，用语义化 div 保持原样式
+	const tileInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: open,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
-		<button
-			type="button"
+		<div
 			className={`${styles.variantTile} ${url ? styles.tileHasImg : ''}`}
-			onClick={open}
+			{...tileInteraction}
 		>
 			{url ? (
 				<>
@@ -112,7 +134,7 @@ const VariantThumb = memo(function VariantThumb({
 				</span>
 			)}
 			<span className={styles.variantCaption}>{label}</span>
-		</button>
+		</div>
 	)
 })
 
@@ -376,12 +398,19 @@ const RailRefThumb = memo(function RailRefThumb({
 		}
 	}
 	const open = () => onPreview?.(previewAt(index))
+	// 缩略块是自定义形状预览触发区，用语义化 div 保持原样式；
+	// 占位渐变由 data-gradient + 模块样式描点（与 GradientCover data-palette 同构）
+	const thumbInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: open,
+		onKeyDown: buttonKeyDown,
+	}
 	return (
-		<button
-			type="button"
+		<div
 			className={styles.railThumb}
-			style={{ background: `var(--cover-${hashIndex(reference.path, 6)})` }}
-			onClick={open}
+			data-gradient={hashIndex(reference.path, 6)}
+			{...thumbInteraction}
 		>
 			{url && !failed ? (
 				<img
@@ -398,7 +427,7 @@ const RailRefThumb = memo(function RailRefThumb({
 				</span>
 			)}
 			<span className={styles.railThumbCaption}>{reference.description}</span>
-		</button>
+		</div>
 	)
 })
 

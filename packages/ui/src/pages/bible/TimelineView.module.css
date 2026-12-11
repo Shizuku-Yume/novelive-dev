@@ -120,7 +120,7 @@
 .bullet {
 	width: 6px;
 	height: 6px;
-	margin-top: 9px;
+	margin-top: var(--space-px-9);
 	justify-self: center;
 	border-radius: 50%;
 	background: var(--color-outline);

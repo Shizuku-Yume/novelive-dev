@@ -12,15 +12,13 @@
 	overflow: hidden;
 	padding: 0 var(--space-6) 0;
 }
-/* 64px 工作台头部：页签居中 + 卷切换/主操作/⋯ 右。
-   外轨最大 1fr 均分剩余空间，中列 max-content 天然居中；
-   窄宽度页签区经 scrollwrap 横向滚动，不被压扁。 */
+/* 64px 单行工作台头部；分类按中列实测宽度收进「更多」。 */
 
 .header {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--space-3);
+	gap: var(--space-2);
 	height: var(--space-8);
 	flex-shrink: 0;
 }
@@ -28,6 +26,7 @@
 	display: flex;
 	align-items: center;
 	min-width: 0;
+	padding-inline-end: var(--space-2);
 }
 
 .headerTitle {
@@ -40,25 +39,32 @@
 }
 
 .headerTabs {
+	position: relative;
 	display: flex;
 	justify-content: center;
 	min-width: 0;
 }
 
-/* 页签溢出横滚：隐藏原生滚轮（overlay 滑块在此不适用——条带本身不常驻），
-   宽度不足时从左缘滚动，遮罩感交给分段控件自身的边界 */
+/* 独立的尺寸探针总是量取完整标签，不受当前页签折叠状态影响。 */
+.categoryMeasure {
+	position: absolute;
+	inset: 0;
+	overflow: clip;
+	visibility: hidden;
+	pointer-events: none;
+}
 
-.headerTabsScroll {
-	max-width: 100%;
-	overflow-x: auto;
-	overflow-y: hidden;
+@media (width < 75em) {
+	.summonProducerLabel {
+		display: none;
+	}
 }
 
 .headerControls {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	gap: var(--space-3);
+	gap: var(--space-2);
 	min-width: 0;
 }
 
@@ -254,7 +260,7 @@
 .indexRowBody {
 	display: grid;
 	flex: 1;
-	gap: 1px;
+	gap: var(--space-px-2);
 	min-width: 0;
 }
 
@@ -368,17 +374,46 @@
 	outline: none;
 	box-shadow: var(--shadow-focus);
 }
+/* 页头 ⋯ 更多操作触发钮：安静 30px 圆钮（共享 Dropdown 组件 + 本地外观） */
+
+.overflowTrigger {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	cursor: pointer;
+	transition: background-color var(--dur-press) var(--ease-enter);
+}
+
+.overflowTrigger:hover {
+	background: var(--white-60);
+}
+
+.overflowTrigger:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
+}
 
 /* ---- 档案主栏 ---- */
 
 .dossierPane {
+	display: flex;
+	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
 	background: var(--surface-raised);
 }
 
 .dossierScroll {
-	height: 100%;
+	flex: 1;
+	min-height: 0;
 }
 
 .dossierBody {
@@ -648,49 +683,29 @@
 	color: var(--color-on-error-container);
 	font-size: var(--text-12);
 }
-/* ---- 全部冲突跳转条 ---- */
+/* ---- 状态筛选条（索引栏置顶 / 满幅档案栏置顶共用） ---- */
 
-.conflictJumpBar {
+.statusStrip {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	border: 1px solid
-		color-mix(in srgb, var(--color-on-error-container) 25%, transparent);
-	border-radius: var(--radius-card);
-	background: color-mix(
-		in srgb,
-		var(--color-error-container) 30%,
-		var(--surface-raised)
-	);
 }
 
-.conflictJumpLabel {
-	font-size: var(--text-12);
-	font-weight: 700;
+.statusStrip[data-layout="index"] {
+	padding: 0 var(--space-3) var(--space-2);
 }
 
-.conflictJumpItem {
-	padding: var(--space-px-3) var(--space-2);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-control);
-	background: var(--surface-raised);
-	color: var(--color-on-surface);
-	font: inherit;
-	font-size: var(--text-12);
-	cursor: pointer;
+.statusStrip[data-layout="dossier"] {
+	padding: var(--space-2) var(--space-5);
 }
 
-.conflictJumpItem:hover {
-	background: var(--white-60);
+.statusStripGroup {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
 }
-
-.conflictJumpItem:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
-}
-
 /* 分类分段页签：SlidingIndicator 容器。指示器配色在组件默认之上做作用域
    覆盖——`--white-90` 在亮色下是近白透明填充，落在浅灰下沉轨道上等于
    白色叠白色；这里改用抬升表面，亮暗两套都读得出分段。 */
@@ -698,12 +713,21 @@
 .categoryTabs {
 	position: relative;
 	display: flex;
+	flex: none;
+	width: max-content;
 	align-items: center;
-	gap: 2px;
-	padding: 2px;
+	gap: var(--space-px-2);
+	padding: var(--space-px-2);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-control);
 	background: var(--surface-sunken);
+}
+
+.categoryTabList {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: inherit;
 }
 
 .categoryTabs [data-visible] {
@@ -717,7 +741,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) var(--space-px-10);
+	padding: var(--space-1) var(--space-px-6);
 	border: 0;
 	border-radius: var(--radius-tag);
 	background: transparent;
@@ -738,7 +762,7 @@
 	box-shadow: var(--shadow-focus);
 }
 
-.categoryTab[aria-selected="true"] {
+.categoryTab[data-active="true"] {
 	color: var(--color-on-surface);
 	font-weight: 700;
 }
@@ -749,86 +773,15 @@
 	font-size: var(--text-11);
 }
 
-/* 计数 0 不抢注意：弱化成占位（「风格 0」不再念成一个标签） */
-.categoryTabCount[data-empty="true"] {
-	opacity: 0.45;
-}
-
 .categoryTabCountConflict {
 	color: var(--color-on-error-container);
 	font-weight: 700;
-}
-
-/* 冲突待处理主操作：warning 调性（error-container 系） */
-
-.conflictCta {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-px-8) var(--space-px-14);
-	border: 1px solid
-		color-mix(in srgb, var(--color-on-error-container) 30%, transparent);
-	border-radius: var(--radius-control);
-	background: var(--color-error-container);
-	color: var(--color-on-error-container);
-	font: inherit;
-	font-size: var(--text-12);
-	font-weight: 500;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.conflictCta:hover {
-	filter: brightness(1.04);
-}
-
-.conflictCta:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
 }
 
 .quietStatus {
 	color: var(--color-outline);
 	font-size: var(--text-12);
 	white-space: nowrap;
-}
-
-/* 「N 条未核对」过滤芯片：默认安静轮廓，开启时用 accent-wash 表示在筛 */
-
-.filterChip {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-px-4) var(--space-px-10);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-tag);
-	background: transparent;
-	color: var(--color-on-surface);
-	font: inherit;
-	font-size: var(--text-12);
-	font-weight: 500;
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-	cursor: pointer;
-	transition:
-		background-color var(--dur-press) var(--ease-enter),
-		color var(--dur-press) var(--ease-enter);
-}
-
-.filterChip:hover {
-	background: var(--white-60);
-	color: var(--color-on-surface);
-}
-
-.filterChip[data-active="true"] {
-	border-color: var(--accent-border-30);
-	background: var(--accent-wash);
-	color: var(--color-primary);
-}
-
-.filterChip:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
 }
 
 /* ---- 骨架屏 ---- */
@@ -1132,7 +1085,7 @@
 }
 
 .exprCardDrawn .exprLabel {
-	padding: 1px var(--space-1);
+	padding: var(--space-px-2) var(--space-1);
 	border-radius: var(--radius-tag);
 	background: var(--veil-80);
 }
@@ -1506,6 +1459,25 @@
 	text-align: center;
 }
 
+.lightboxStage[data-gradient="0"] {
+	background: var(--cover-0);
+}
+.lightboxStage[data-gradient="1"] {
+	background: var(--cover-1);
+}
+.lightboxStage[data-gradient="2"] {
+	background: var(--cover-2);
+}
+.lightboxStage[data-gradient="3"] {
+	background: var(--cover-3);
+}
+.lightboxStage[data-gradient="4"] {
+	background: var(--cover-4);
+}
+.lightboxStage[data-gradient="5"] {
+	background: var(--cover-5);
+}
+
 .lightboxStageWide {
 	height: auto;
 	aspect-ratio: 16 / 9;
@@ -1642,8 +1614,8 @@
 	display: grid;
 	grid-template-columns: 64px minmax(0, 1fr);
 	margin: 0;
-	column-gap: 24px;
-	row-gap: 20px;
+	column-gap: var(--space-5);
+	row-gap: var(--space-px-20);
 	font-size: var(--text-14);
 }
 
@@ -1849,40 +1821,18 @@
 	padding-inline: 0;
 }
 
-/* ---- Crew v2 统一状态筛选条（全部 / 过期 / 占位 / 待确认 / 冲突） ---- */
-
-.filterBar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	flex-shrink: 0;
-}
-
-.filterGroup {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-2);
-}
-
-.filterScopeControls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-2);
-}
+/* ---- 统一状态筛选（全部 / 过期 / 占位 / 待确认 / 冲突）纯文字切换：
+   容器 .statusStrip 在索引栏/档案栏顶部分布；计数为 0 的状态不渲染，
+   未核对/冲突计数另占一行安静的 12px 文字 ---- */
 
 .filterBtn {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) var(--space-3);
-	border: 1px solid var(--hairline);
+	padding: var(--space-1) var(--space-2);
+	border: 0;
 	border-radius: var(--radius-tag);
-	background: var(--surface-sunken);
+	background: transparent;
 	color: var(--color-on-surface-variant);
 	font: inherit;
 	font-size: var(--text-12);
@@ -1891,17 +1841,14 @@
 	cursor: pointer;
 	transition:
 		background-color var(--dur-press) var(--ease-enter),
-		border-color var(--dur-press) var(--ease-enter),
 		color var(--dur-press) var(--ease-enter);
 }
 
 .filterBtn:hover {
-	background: var(--surface-raised);
 	color: var(--color-on-surface);
 }
 
 .filterBtn[data-active="true"] {
-	border-color: var(--accent-border-30);
 	background: var(--surface-raised);
 	color: var(--color-on-surface);
 	font-weight: 700;
@@ -1918,8 +1865,37 @@
 	font-size: var(--text-11);
 }
 
-.filterCount[data-empty="true"] {
-	opacity: 0.45;
+/* 「N 条未核对 / N 处冲突」一行安静计数：不是按钮排，
+   只是可点的 12px 弱色文字；未核对开启时转主色表示在筛。 */
+
+.filterMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	margin-inline-start: auto;
+	font-size: var(--text-12);
+	color: var(--color-outline);
+}
+
+.filterMetaAction {
+	color: inherit;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.filterMetaAction:hover {
+	color: var(--color-on-surface);
+}
+
+.filterMetaAction[data-active="true"] {
+	color: var(--color-primary);
+}
+
+.filterMetaAction:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
 }
 
 .staleActions {
@@ -2007,9 +1983,6 @@
 .sourcesList {
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--hairline);
-	border-radius: var(--radius-card);
-	background: var(--surface-raised);
 }
 
 .sourceRow {

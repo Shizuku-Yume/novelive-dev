@@ -1,7 +1,7 @@
 import type { CanvasItemDto } from '@novelive/creator/contract'
 import { Check } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Field, StatusTag, Textarea } from '../../components'
+import { useEffect, useRef, useState } from 'react'
+import { Button, Field, StatusTag, Textarea, TextInput } from '../../components'
 import { msg, scoped } from '../../i18n'
 import { sanitizeDossierText } from './dossier-utils'
 import styles from './OutlineEditor.module.css'
@@ -15,9 +15,7 @@ export interface OutlineRowDraft {
 	readonly title: string
 	readonly originalTitle: string
 	readonly subtitle?: string
-	readonly status: CanvasItemDto['status']
 	readonly changedBy?: string
-	readonly volumeLabel?: string
 }
 
 export interface OutlineEditorProps {
@@ -27,6 +25,7 @@ export interface OutlineEditorProps {
 	items: readonly CanvasItemDto[]
 	busy?: boolean
 	readOnly?: boolean
+	showStatus?: boolean
 	confirmLabel?: string
 	onChangeItems?: (rows: readonly OutlineRowDraft[]) => void
 	onNoteChange?: (note: string) => void
@@ -56,12 +55,9 @@ function toOutlineDrafts(items: readonly CanvasItemDto[]): OutlineRowDraft[] {
 			msg('修改'),
 			msg('改动'),
 			msg('合并'),
-			msg('分卷'),
-			msg('来源'),
 			'changed',
 			'modifiedBy',
 		])
-		const volumeLabel = extractMetaValue(item.meta, [msg('卷'), 'volume'])
 		return {
 			itemId: item.itemId,
 			seq: item.seq,
@@ -71,41 +67,18 @@ function toOutlineDrafts(items: readonly CanvasItemDto[]): OutlineRowDraft[] {
 			subtitle: item.subtitle
 				? sanitizeDossierText(item.subtitle, '')
 				: undefined,
-			status: item.status,
 			changedBy,
-			volumeLabel,
 		}
 	})
-}
-
-function statusMetaForOutline(status: CanvasItemDto['status']): {
-	label: string
-	tone: 'neutral' | 'active' | 'success' | 'warning' | 'error'
-} {
-	switch (status) {
-		case 'approved':
-			return { label: t('已确认'), tone: 'success' }
-		case 'ready':
-			return { label: t('待确认'), tone: 'neutral' }
-		case 'draft':
-			return { label: t('草稿'), tone: 'neutral' }
-		case 'pending':
-			return { label: t('待处理'), tone: 'warning' }
-		case 'stale':
-			return { label: t('有更新'), tone: 'warning' }
-		case 'needs_attention':
-			return { label: t('需处理'), tone: 'error' }
-		case 'rejected':
-			return { label: t('已忽略'), tone: 'neutral' }
-	}
 }
 
 export function OutlineEditor({
 	summary,
 	confirmed = false,
+	readOnly = false,
 	items,
 	busy = false,
-	readOnly = false,
+	showStatus = true,
 	confirmLabel,
 	onChangeItems,
 	onNoteChange,
@@ -123,17 +96,7 @@ export function OutlineEditor({
 		setRows(drafts)
 		onChangeItemsRef.current?.(drafts)
 	}, [items])
-	const stats = useMemo(() => {
-		const changedCount = rows.filter(
-			(r) => Boolean(r.changedBy) || r.title !== r.originalTitle,
-		).length
-		const editedCount = rows.filter((r) => r.title !== r.originalTitle).length
-		return {
-			total: rows.length,
-			changedCount,
-			editedCount,
-		}
-	}, [rows])
+	const chapterCount = rows.filter((row) => row.kind !== 'volume').length
 
 	const handleTitleChange = (itemId: string, nextTitle: string) => {
 		const next = rows.map((row) =>
@@ -151,88 +114,74 @@ export function OutlineEditor({
 	return (
 		<div className={styles.root} data-testid="shared-dossier-outline">
 			<div className={styles.summaryBar}>
-				<span className={styles.summaryText}>
+				<span className={`tabular-nums ${styles.summaryText}`}>
 					{sanitizeDossierText(
 						summary,
-						t('共 {{count}} 章', { count: stats.total }),
+						t('共 {{count}} 章', { count: chapterCount }),
 					)}
 				</span>
-				<div className={styles.summaryBadges}>
+				{showStatus && (
 					<StatusTag size="sm" tone={confirmed ? 'success' : 'warning'}>
 						{confirmed ? t('已确认') : t('待确认')}
 					</StatusTag>
-					{stats.changedCount > 0 && (
-						<StatusTag size="sm" tone="warning">
-							{t('{{count}} 处改动', { count: stats.changedCount })}
-						</StatusTag>
-					)}
-				</div>
+				)}
 			</div>
 
 			{rows.length === 0 ? (
 				<div className={styles.emptyBox}>{t('暂无分卷与章节目录数据。')}</div>
 			) : (
-				<div className={styles.tableWrap}>
-					<table className={styles.tbl}>
-						<tbody>
-							{rows.map((row, idx) => {
-								const isVolume = row.kind === 'volume'
-								const isEdited = row.title !== row.originalTitle
-								const isChanged = Boolean(row.changedBy) || isEdited
-								const rowStatus = statusMetaForOutline(row.status)
-								const seqLabel = isVolume
-									? t('分卷')
-									: row.seq !== undefined
-										? t('第 {{seq}} 章', { seq: row.seq })
-										: row.subtitle || t('第 {{seq}} 项', { seq: idx + 1 })
+				<table className={styles.tbl}>
+					<tbody>
+						{rows.map((row, idx) => {
+							const isVolume = row.kind === 'volume'
+							const title = row.title.trim()
+							const isChanged = Boolean(
+								row.changedBy || (title && title !== row.originalTitle),
+							)
+							const seqLabel = isVolume
+								? t('分卷')
+								: row.seq !== undefined
+									? t('第 {{seq}} 章', { seq: row.seq })
+									: row.subtitle || t('第 {{seq}} 项', { seq: idx + 1 })
 
-								return (
-									<tr
-										key={row.itemId}
-										className={[
-											isVolume && styles.volRow,
-											isChanged && styles.changedRow,
-										]
-											.filter(Boolean)
-											.join(' ')}
-									>
-										<td className={`tabular-nums ${styles.seqCell}`}>
-											{seqLabel}
-										</td>
-										<td className={styles.titleCell}>
+							return (
+								<tr
+									key={row.itemId}
+									className={isVolume ? styles.volRow : undefined}
+								>
+									<th scope="row" className={`tabular-nums ${styles.seqCell}`}>
+										{seqLabel}
+									</th>
+									<td>
+										<div className={styles.titleField}>
 											{readOnly ? (
 												<span>{row.title}</span>
 											) : (
-												<input
-													type="text"
+												<TextInput
 													value={row.title}
 													disabled={busy}
 													aria-label={t('章节标题 {{seq}}', { seq: seqLabel })}
-													className={styles.titleInput}
-													onChange={(e) =>
-														handleTitleChange(row.itemId, e.target.value)
+													onChange={(value) =>
+														handleTitleChange(row.itemId, value)
 													}
 												/>
 											)}
-										</td>
-										<td className={styles.metaCell}>
-											<div className={styles.metaGroup}>
-												{(row.changedBy || isEdited) && (
-													<span className={styles.changedBy}>
-														{isEdited ? t('已修改') : row.changedBy}
-													</span>
-												)}
-												<StatusTag size="sm" tone={rowStatus.tone}>
-													{rowStatus.label}
+											{isChanged && (
+												<StatusTag
+													className={styles.changed}
+													size="sm"
+													tone="warning"
+												>
+													{t('已改')}
 												</StatusTag>
-											</div>
-										</td>
-									</tr>
-								)
-							})}
-						</tbody>
-					</table>
-				</div>
+											)}
+										</div>
+									</td>
+								</tr>
+							)
+						})}
+					</tbody>
+				</table>
 			)}
 
 			{!readOnly && (onConfirm || onNoteChange) && (

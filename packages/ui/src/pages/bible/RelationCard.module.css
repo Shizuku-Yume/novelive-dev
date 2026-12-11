@@ -110,7 +110,7 @@
 	display: inline-flex;
 	align-items: center;
 	max-width: 100%;
-	padding: 1px var(--space-1);
+	padding: var(--space-px-2) var(--space-1);
 	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-tag);
 	color: var(--color-on-surface-variant);

@@ -64,7 +64,7 @@
 
 .termOriginal {
 	display: block;
-	margin-top: 1px;
+	margin-top: var(--space-px-2);
 	color: var(--color-outline);
 	font-size: var(--text-12);
 	font-weight: 400;

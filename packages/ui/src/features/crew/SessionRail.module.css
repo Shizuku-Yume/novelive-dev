@@ -2,7 +2,7 @@
 	width: 276px;
 	flex: none;
 	border-right: 1px solid var(--hairline);
-	background: var(--surface-canvas);
+	background: var(--surface-sunken);
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
@@ -46,7 +46,6 @@
 	flex: none;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
 }
 
 .newTopicBtn {
@@ -55,10 +54,11 @@
 }
 
 .topicForm {
+	margin-top: var(--space-2);
 	padding: var(--space-px-10);
 	border-radius: var(--radius-inset);
-	background: var(--surface-sunken);
-	border: 1px solid var(--hairline-strong);
+	background: var(--surface-raised);
+	border: 1px solid var(--glass-border);
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
@@ -94,6 +94,15 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
+}
+
+/* 选中会话抬升为玻璃卡：材质盖在共享 SlidingIndicator 上（选中位移仍由它承担），
+   后代选择器抬优先级以覆盖 .indicator 的默认灰底描边。 */
+.listInner .activeCard {
+	background: var(--surface-raised);
+	box-shadow:
+		var(--shadow-glass),
+		inset 0 0 0 1px var(--glass-border);
 }
 
 .groupHeader {

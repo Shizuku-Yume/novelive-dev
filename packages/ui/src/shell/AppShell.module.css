@@ -201,13 +201,6 @@
 	color: var(--color-primary);
 }
 
-.workHeaderActions {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	flex-shrink: 0;
-}
-
 .crewRow {
 	position: relative;
 	z-index: 1;
@@ -237,8 +230,7 @@
 	color: inherit;
 	font-size: var(--text-14);
 	font-weight: inherit;
-	text-align: left;
-	cursor: pointer;
+	text-decoration: none;
 }
 
 .crewLinkLabel {
@@ -249,31 +241,12 @@
 	white-space: nowrap;
 }
 
-.crewToggle {
-	display: inline-flex;
-	width: 24px;
-	height: 24px;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: center;
-	border-radius: var(--radius-tag);
-	color: var(--color-on-surface-variant);
-	cursor: pointer;
-	transition:
-		background var(--dur-fast) var(--ease-out),
-		color var(--dur-fast) var(--ease-out);
-}
-
-.crewToggle:hover {
-	background: var(--accent-wash);
-	color: var(--color-on-surface);
-}
-
-.crewChevron {
+/* 展开/收起图标按钮（IconButton）：箭头随 aria-expanded 旋转 */
+.crewToggle svg {
 	transition: transform var(--dur-move) var(--ease-move);
 }
 
-.crewToggle[aria-expanded="true"] .crewChevron {
+.crewToggle[aria-expanded="true"] svg {
 	transform: rotate(90deg);
 }
 
@@ -287,28 +260,33 @@
 .crewRoleBtn {
 	display: flex;
 	width: 100%;
-	min-height: 28px;
+	min-height: 40px;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-px-2) var(--space-2);
-	border-radius: var(--radius-control);
-	text-align: left;
-	cursor: pointer;
+	padding: var(--space-px-6) var(--space-2);
+	border-radius: var(--radius-inset);
+	color: var(--color-on-surface-variant);
+	text-decoration: none;
 	transition:
 		background var(--dur-fast) var(--ease-out),
-		color var(--dur-fast) var(--ease-out),
-		box-shadow var(--dur-fast) var(--ease-out);
+		color var(--dur-fast) var(--ease-out);
 }
 
 .crewRoleBtn:hover {
-	background: var(--accent-wash);
+	background: var(--white-55);
 	color: var(--color-on-surface);
 }
 
-.crewRoleBtn[data-selected="true"] {
-	background: var(--surface-raised);
-	box-shadow: 0 0 0 1px var(--hairline-strong);
+/* 单层选中：柔和白底，不叠描边/徽章圈 */
+.crewRoleBtn[data-selected="true"],
+.crewRoleBtn[data-selected="true"]:hover {
+	background: var(--white-90);
 	color: var(--color-on-surface);
+}
+
+:global(:root[data-theme="dark"]) .crewRoleBtn[data-selected="true"],
+:global(:root[data-theme="dark"]) .crewRoleBtn[data-selected="true"]:hover {
+	background: var(--white-80);
 }
 
 .crewRoleText {
@@ -321,7 +299,7 @@
 
 .crewRoleName {
 	overflow: hidden;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 500;
 	line-height: 1.2;
 	text-overflow: ellipsis;
@@ -375,7 +353,8 @@
 		color var(--dur-fast) var(--ease-out);
 }
 
-.themes button[aria-pressed="true"] {
+.themes button[aria-pressed="true"],
+.themes button[aria-pressed="true"]:hover {
 	background: var(--color-surface-container-highest);
 	box-shadow: inset 0 0 0 1px var(--hairline);
 	color: var(--color-on-surface);

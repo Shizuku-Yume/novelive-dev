@@ -1,5 +1,11 @@
 import { Check, CircleCheck, Eye } from 'lucide-react'
-import { memo, type ReactNode, useId, useState } from 'react'
+import {
+	type HTMLAttributes,
+	memo,
+	type ReactNode,
+	useId,
+	useState,
+} from 'react'
 import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
 import type { ConflictRenderProps } from './BibleProjectionView'
@@ -267,17 +273,30 @@ export const ForeshadowingView = memo(function ForeshadowingView({
 		<div className={styles.card}>
 			<fieldset className={styles.segmented}>
 				<legend>{t('按回收状态筛选')}</legend>
-				{filterOptions.map((option) => (
-					<button
-						key={option.key}
-						type="button"
-						className={styles.segmentedItem}
-						aria-pressed={filter === option.key}
-						onClick={() => setFilter(option.key)}
-					>
-						{option.label}
-					</button>
-				))}
+				{filterOptions.map((option) => {
+					// 分段筛选项是带计数的切换 chip，用语义化 div 保持原样式
+					const interaction: HTMLAttributes<HTMLDivElement> = {
+						role: 'button',
+						tabIndex: 0,
+						'aria-pressed': filter === option.key,
+						onClick: () => setFilter(option.key),
+						onKeyDown: (event) => {
+							if (event.key === 'Enter' || event.key === ' ') {
+								event.preventDefault()
+								event.currentTarget.click()
+							}
+						},
+					}
+					return (
+						<div
+							key={option.key}
+							className={styles.segmentedItem}
+							{...interaction}
+						>
+							{option.label}
+						</div>
+					)
+				})}
 			</fieldset>
 			{shown.length === 0 ? (
 				<p className={styles.emptyFilter}>

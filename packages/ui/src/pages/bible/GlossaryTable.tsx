@@ -1,6 +1,6 @@
 import { Languages } from 'lucide-react'
 import { memo, useId, useMemo, useState } from 'react'
-import { Card, CompactSelect, EmptyState } from '../../components'
+import { Card, CompactSelect, EmptyState, TextInput } from '../../components'
 import { glossaryCategoryLabel } from '../../format/bible-fields'
 import { scoped } from '../../i18n'
 import type { ConflictRenderProps } from './BibleProjectionView'
@@ -259,13 +259,13 @@ export const GlossaryTable = memo(function GlossaryTable({
 	return (
 		<div className={styles.card}>
 			<div className={styles.toolbar}>
-				<input
+				<TextInput
 					type="search"
-					className={`nl-input ${styles.search}`}
+					className={styles.search}
 					value={query}
 					placeholder={t('搜索术语…')}
 					aria-label={t('搜索术语…')}
-					onChange={(event) => setQuery(event.target.value)}
+					onChange={setQuery}
 				/>
 				<CompactSelect
 					className={styles.categorySelect}

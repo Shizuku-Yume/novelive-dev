@@ -4,14 +4,33 @@
 	gap: var(--space-3);
 }
 
+/* CrewCanvasDrawer 的过渡覆盖仍按旧类名 @value 引用本模块（任务 20 将改显式 props），
+   以下保留同名导出作为兼容锚点，由现行类经 composes 继承到同一元素。 */
+.assetActions {
+	--dossier-compat-hook: 0;
+}
+
+.thumbButton {
+	--dossier-compat-hook: 0;
+}
+
+.versionActions {
+	--dossier-compat-hook: 0;
+}
+
+.versionStatusLabel {
+	--dossier-compat-hook: 0;
+}
+
 .assetBlock {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	padding: var(--space-3);
-	border-radius: var(--radius-inset);
-	background: var(--surface-sunken);
-	border: 1px solid var(--hairline);
+	padding: var(--space-3) 0 0;
+	border: 0;
+	border-top: 1px solid var(--hairline);
+	border-radius: 0;
+	background: transparent;
 }
 
 .assetHeader {
@@ -19,7 +38,6 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-2);
-	flex-wrap: wrap;
 }
 
 .assetTitleRow {
@@ -41,11 +59,30 @@
 	color: var(--color-on-surface-variant);
 }
 
-.assetActions {
+/* 素材块唯一的常驻操作入口：安静 ⋯ 触发钮，动作收进共享 Dropdown。 */
+.assetMenuBtn {
+	composes: assetActions;
 	display: flex;
+	flex: none;
+	width: var(--space-5);
+	height: var(--space-5);
 	align-items: center;
-	gap: var(--space-1);
-	flex-wrap: wrap;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	cursor: pointer;
+	transition:
+		background var(--dur-fast) var(--ease-out),
+		color var(--dur-fast) var(--ease-out);
+}
+
+.assetMenuBtn:hover,
+.assetMenuBtn[aria-expanded="true"] {
+	background: var(--white-70);
+	color: var(--color-on-surface);
 }
 
 .versionGrid {
@@ -62,35 +99,35 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
+	min-width: 0;
 }
 
-.thumbButton {
+.thumbWrap {
 	position: relative;
+}
+
+/* 缩略卡复用 Card 交互原语（glass-panel + nl-card-interactive），
+   只覆盖比例/圆角/底色；选中态取共享的 1px accent-border-35 + nl-check-badge。 */
+.thumb {
+	composes: thumbButton;
+	display: block;
 	width: 100%;
 	aspect-ratio: 3 / 4;
 	border-radius: var(--radius-inset);
-	overflow: hidden;
 	background: var(--surface-raised);
-	border: 1px solid var(--hairline);
-	padding: 0;
-	cursor: pointer;
-	transition:
-		border-color var(--dur-fast) var(--ease-out),
-		box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.thumbButtonWide {
+.thumbWide {
 	aspect-ratio: 16 / 9;
 }
 
-.thumbButton:hover {
-	border-color: var(--hairline-strong);
-	box-shadow: var(--shadow-raised);
+.thumb[aria-pressed="true"] {
+	border-color: var(--accent-border-35);
 }
 
-.thumbAdopted {
-	border-color: var(--color-primary);
-	box-shadow: 0 0 0 2px var(--color-primary);
+.thumb[aria-disabled="true"] {
+	opacity: 0.55;
+	cursor: not-allowed;
 }
 
 .thumbImg {
@@ -111,79 +148,49 @@
 	background: var(--surface-sunken);
 }
 
-.thumbTopBadge {
+/* 叠在缩略图左下角的来源标签：共享 .nl-tag-quiet 轮廓，本类只管定位与底色。 */
+.thumbOrigin {
 	position: absolute;
-	top: var(--space-1);
-	right: var(--space-1);
-	padding: 1px 5px;
-	border-radius: var(--radius-tag);
-	background: var(--color-primary);
-	color: var(--color-on-primary);
-	font-size: var(--text-10);
-	font-weight: 500;
-	line-height: 1.4;
+	left: var(--space-px-6);
+	bottom: var(--space-px-6);
+	background: var(--veil-90);
+	pointer-events: none;
 }
 
-.thumbTopMuted {
-	position: absolute;
-	top: var(--space-1);
-	right: var(--space-1);
-	padding: 1px 5px;
-	border-radius: var(--radius-tag);
-	background: var(--surface-overlay);
-	color: var(--color-on-surface-variant);
-	border: 1px solid var(--hairline);
-	font-size: var(--text-10);
-	line-height: 1.4;
-}
-
-.thumbBottomLab {
-	position: absolute;
-	left: var(--space-1);
-	bottom: var(--space-1);
-	padding: 1px 5px;
-	border-radius: var(--radius-tag);
-	background: var(--surface-overlay);
-	color: var(--color-on-surface);
-	border: 1px solid var(--hairline);
-	font-size: var(--text-10);
-	line-height: 1.4;
-}
-
+/* 悬停露出的浮层操作钮：位置对齐 .nl-check-badge 的 6px 角距。 */
 .zoomBtn {
-	position: absolute;
-	left: var(--space-1);
-	top: var(--space-1);
-	width: 22px;
-	height: 22px;
-	border-radius: var(--radius-tag);
-	background: var(--surface-overlay);
-	color: var(--color-on-surface);
-	border: 1px solid var(--hairline-strong);
-	display: grid;
-	place-items: center;
-	opacity: 0;
+	top: var(--space-px-6);
+	left: var(--space-px-6);
+}
+
+.versionMenuBtn {
+	composes: versionActions;
+	top: var(--space-px-6);
+	right: var(--space-px-6);
+	left: auto;
 	cursor: pointer;
-	transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .versionCard:hover .zoomBtn,
-.zoomBtn:focus-visible {
+.versionCard:hover .versionMenuBtn,
+.zoomBtn:focus-visible,
+.versionMenuBtn:focus-visible,
+.versionMenuBtn[aria-expanded="true"] {
 	opacity: 1;
 }
 
-.versionActions {
-	display: flex;
-	min-height: 28px;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-1);
+@media (hover: none) {
+	.versionCard .zoomBtn,
+	.versionCard .versionMenuBtn {
+		opacity: 1;
+	}
 }
 
-.versionStatusLabel {
+.versionMeta {
+	composes: versionStatusLabel;
 	font-size: var(--text-11);
 	color: var(--color-on-surface-variant);
-	line-height: 1.2;
+	line-height: 1.4;
 }
 
 .versionNote {

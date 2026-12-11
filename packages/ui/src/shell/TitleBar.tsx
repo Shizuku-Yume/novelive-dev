@@ -2,6 +2,7 @@ import type { WindowState } from '@novelive/creator/contract'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useMatch } from 'react-router-dom'
+import { IconButton } from '../components'
 import { scoped } from '../i18n'
 import { productionRoutes } from '../routes/production'
 import styles from './TitleBar.module.css'
@@ -40,42 +41,37 @@ export function TitleBar() {
 		<header className={styles.bar} data-player={player || undefined}>
 			{!mac && (
 				<div className={styles.controls}>
-					<button
-						type="button"
+					<IconButton
+						icon={Minus}
+						label={t('最小化窗口')}
+						size={26}
+						iconSize={15}
 						className={styles.control}
-						aria-label={t('最小化窗口')}
-						title={t('最小化窗口')}
+						style={{ width: 36 }}
 						onClick={() => frame.minimize()}
-					>
-						<Minus aria-hidden="true" size={15} strokeWidth={1.8} />
-					</button>
-					<button
-						type="button"
-						className={styles.control}
-						aria-label={state.maximized ? t('还原窗口') : t('最大化窗口')}
-						title={state.maximized ? t('还原窗口') : t('最大化窗口')}
+					/>
+					<IconButton
+						icon={state.maximized ? Copy : Square}
+						label={state.maximized ? t('还原窗口') : t('最大化窗口')}
+						size={26}
+						iconSize={state.maximized ? 13 : 12}
+						className={
+							state.maximized
+								? `${styles.control} ${styles.restore}`
+								: styles.control
+						}
+						style={{ width: 36 }}
 						onClick={() => frame.toggleMaximize()}
-					>
-						{state.maximized ? (
-							<Copy
-								aria-hidden="true"
-								size={13}
-								strokeWidth={1.8}
-								className={styles.restore}
-							/>
-						) : (
-							<Square aria-hidden="true" size={12} strokeWidth={1.8} />
-						)}
-					</button>
-					<button
-						type="button"
+					/>
+					<IconButton
+						icon={X}
+						label={t('关闭窗口')}
+						size={26}
+						iconSize={16}
 						className={`${styles.control} ${styles.close}`}
-						aria-label={t('关闭窗口')}
-						title={t('关闭窗口')}
+						style={{ width: 36 }}
 						onClick={() => frame.close()}
-					>
-						<X aria-hidden="true" size={16} strokeWidth={1.8} />
-					</button>
+					/>
 				</div>
 			)}
 		</header>

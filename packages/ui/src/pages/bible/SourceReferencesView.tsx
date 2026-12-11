@@ -7,6 +7,7 @@ import {
 	EmptyState,
 	ErrorNotice,
 	Spinner,
+	TextInput,
 } from '../../components'
 import { formatChapterLabel, formatParagraphLabel } from '../../format/chapter'
 import type { HumanizedError } from '../../format/errors'
@@ -182,14 +183,13 @@ export function SourceReferencesView({
 						strokeWidth={1.8}
 						className={styles.indexSearchIcon}
 					/>
-					<input
+					<TextInput
 						type="search"
-						className="nl-input"
 						data-testid="bible-sources-search"
 						value={searchInput}
 						placeholder={t('搜索原文段落…')}
 						aria-label={t('搜索原文段落')}
-						onChange={(event) => setSearchInput(event.target.value)}
+						onChange={setSearchInput}
 					/>
 				</div>
 				<CompactSelect
@@ -226,14 +226,14 @@ export function SourceReferencesView({
 						return (
 							<article
 								key={`${item.chapterId}:${item.paragraphId}`}
-								className={styles.sourceRow}
+								className={`hover-row ${styles.sourceRow}`}
 								data-testid="bible-source-item"
 							>
 								<div className={styles.sourceContent}>
 									<div className={styles.sourceMeta}>{label}</div>
 									<p className={`prose ${styles.sourceText}`}>{bodyText}</p>
 								</div>
-								<div className={styles.sourceActions}>
+								<div className={`row-actions ${styles.sourceActions}`}>
 									<Button
 										size="sm"
 										variant="ghost"

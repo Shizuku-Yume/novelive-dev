@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type HTMLAttributes, useState } from 'react'
 import { SourceParagraphPopover } from '../../components'
 import { hiddenBibleKeys, isSourceRef } from '../../format/bible-fields'
 import { scoped } from '../../i18n'
@@ -37,18 +37,26 @@ function SourceRefChip({
 		ctx?.chapterOrder,
 	)
 	if (!ctx?.workId) return <span className={styles.chip}>{label}</span>
+	// 出处芯片是自定义形状的可点击徽章，用语义化 div 保持原样式
+	const chipInteraction: HTMLAttributes<HTMLDivElement> = {
+		role: 'button',
+		tabIndex: 0,
+		onClick: (event) => {
+			setAnchor(event.currentTarget)
+			setOpen(true)
+		},
+		onKeyDown: (event) => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault()
+				event.currentTarget.click()
+			}
+		},
+	}
 	return (
 		<>
-			<button
-				type="button"
-				className={styles.chip}
-				onClick={(event) => {
-					setAnchor(event.currentTarget)
-					setOpen(true)
-				}}
-			>
+			<div className={styles.chip} {...chipInteraction}>
 				{label}
-			</button>
+			</div>
 			{open ? (
 				<SourceParagraphPopover
 					workId={ctx.workId}
