@@ -16,15 +16,15 @@
 
 ## Progress
 
-**Base commit:** `d515bc15c9b1916fee4a9f017a1e31a065337037`（最终 HEAD `9f1a47c9`；`agent-crew/integration` 仍是 base 祖先，回执未重跑）
+**Base commit:** `d515bc15c9b1916fee4a9f017a1e31a065337037`（复审对象至 `9f1a47c9`；落库前合并了 `agent-crew/integration` 的 `41aebac7`（任务 17 落地），回执在合并后的 HEAD 上重跑并覆盖）
 
 **Check after:** 以下回执均在本分支实跑，均以 `exit=0` 结束：
 
-- `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/check-static.log`：`biome check && node scripts/check-ui-components.mjs`（24 warnings + 2 infos 均为既有项）
+- `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/check-static.log`：`biome check && node scripts/check-ui-components.mjs`（23 warnings + 2 infos 均为既有项）
 - `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/allowlist-task18.log`：`scripts/design-guard-allowlist.json` 中 `task === 18` 条目数为 0
-- `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/parity.log`：`pnpm --filter @novelive/desktop build` + parity 套件 `bible-{characters,styles,sources}`（3 通过），截图写入 `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/shots/`（13 张，含 1400px 四语言页签、1100px、冲突详情、两个菜单、原文悬停）
+- `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/parity.log`：`pnpm --filter @novelive/desktop build` + parity 套件 `bible-{characters,styles,sources}`（3 通过），截图写入 `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/shots/`（6 张 parity 亮暗对照 + `01-07` 七张 e2e 旅程图 + 7 张在 `9f1a47c9` 上另拍的补充状态图，含 1400px 四语言页签、1100px、冲突详情、两个菜单、原文悬停）
 - `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/bible-hub.log`：`agent-crew-bible-hub` 相关 e2e（6 通过）
-- `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/suite.log`：`pnpm check:boundaries && pnpm typecheck && pnpm lint && pnpm test`（1546 单测通过）+ `pnpm --filter @novelive/desktop build` + headless `playwright test tests/e2e/agent-crew-*.spec.ts`（14 通过）
+- `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/suite.log`：`pnpm check:boundaries && pnpm typecheck && pnpm lint && pnpm test`（1547 单测通过）+ `pnpm --filter @novelive/desktop build` + headless `playwright test tests/e2e/agent-crew-*.spec.ts`（14 通过）
 - `/home/shizuku/Project/Novelive/.workflow/evidence/agent-crew/task18/design-review.md`：视觉复核结论与逐图记录
 
 **Review:**
@@ -44,3 +44,4 @@
 8. 素材 ⋯ 菜单与触发按钮间约 12px 竖向空隙，大于交接菜单的约 6px。
 9. 素材标题按资产类型显示（画风页出现「造型 / 场景」），为数据层面表现，仅记录。
 10. 截图未覆盖的状态：暗色冲突卡、原文行键盘 `:focus-within` 聚焦态、「更多 ▾」展开态、角色档案下半部分（摘要行 / 相关角色 / 出现位置）。
+11. `CrewCanvasDrawer.module.css` 对档案内部类的覆盖（含 `.nl-btn-primary` 降级）仍在，需任务 20 改为显式 props（variant/showStatus/showScope/actions）并删除覆盖；本任务未改 `features/crew/**`。合并任务 17 后其 `@value` 引用的旧类名（`card`/`assetActions`/`thumbButton`/`versionActions`/`versionStatusLabel`）在本任务的重构中已改名，曾在产物里编译为不命中的 `i__const_*` 选择器；现于本侧两个 module.css 中以 `composes` 保留同名导出作为兼容锚点，使覆盖继续命中同一元素。

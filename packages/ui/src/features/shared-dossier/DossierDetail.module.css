@@ -1,4 +1,11 @@
+/* CrewCanvasDrawer 的过渡覆盖仍按旧类名 @value 引用本模块（任务 20 将改显式 props），
+   这里保留同名导出作为兼容锚点。 */
+.card {
+	--dossier-compat-hook: 0;
+}
+
 .dossier {
+	composes: card;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-5);

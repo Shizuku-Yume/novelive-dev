@@ -4,6 +4,24 @@
 	gap: var(--space-3);
 }
 
+/* CrewCanvasDrawer 的过渡覆盖仍按旧类名 @value 引用本模块（任务 20 将改显式 props），
+   以下保留同名导出作为兼容锚点，由现行类经 composes 继承到同一元素。 */
+.assetActions {
+	--dossier-compat-hook: 0;
+}
+
+.thumbButton {
+	--dossier-compat-hook: 0;
+}
+
+.versionActions {
+	--dossier-compat-hook: 0;
+}
+
+.versionStatusLabel {
+	--dossier-compat-hook: 0;
+}
+
 .assetBlock {
 	display: flex;
 	flex-direction: column;
@@ -43,6 +61,7 @@
 
 /* 素材块唯一的常驻操作入口：安静 ⋯ 触发钮，动作收进共享 Dropdown。 */
 .assetMenuBtn {
+	composes: assetActions;
 	display: flex;
 	flex: none;
 	width: var(--space-5);
@@ -90,6 +109,7 @@
 /* 缩略卡复用 Card 交互原语（glass-panel + nl-card-interactive），
    只覆盖比例/圆角/底色；选中态取共享的 1px accent-border-35 + nl-check-badge。 */
 .thumb {
+	composes: thumbButton;
 	display: block;
 	width: 100%;
 	aspect-ratio: 3 / 4;
@@ -144,6 +164,7 @@
 }
 
 .versionMenuBtn {
+	composes: versionActions;
 	top: var(--space-px-6);
 	right: var(--space-px-6);
 	left: auto;
@@ -166,6 +187,7 @@
 }
 
 .versionMeta {
+	composes: versionStatusLabel;
 	font-size: var(--text-11);
 	color: var(--color-on-surface-variant);
 	line-height: 1.4;
