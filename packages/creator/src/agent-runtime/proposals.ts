@@ -270,6 +270,8 @@ export async function approvePendingProposal<T>(
 	}
 	await persistAgentMessage(project, result.proposal.sessionId, contextNote, {
 		actor: 'user',
+		// 面向模型的上下文注记只留持久层；时间线展示创作者可读摘要。
+		displaySummary: summary,
 		...(options.now !== undefined ? { now: options.now } : {}),
 	})
 

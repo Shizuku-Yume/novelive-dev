@@ -901,7 +901,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(() =>
 				assertHonestProvenance(
 					'pipeline',
-					'流程调度器按步骤表推进至「章节编写」。',
+					'资料员已整理好「测试作品」第 1 卷的分卷与章节大纲，请在画布里核对后继续。',
 				),
 			).not.toThrow()
 		})
@@ -2827,6 +2827,79 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(boot.project.store.getWork(boot.workId)?.status).toBe(
 				'needs_attention',
 			)
+		})
+
+		it('stops during the outline skeleton read without retry dispatch, needs_attention, or the gate card', async () => {
+			const boot = await bootstrapFromText('w2-outline-stop-read', {
+				workId: '66666666-7777-4777-8777-777777777777',
+			})
+			const events: SchedulerEvent[] = []
+			let modelCalls = 0
+			const scheduler = new CrewWorkflowScheduler({
+				project: boot.project,
+				resolveModel: () => makeModel(),
+				// 只回文本、从不写大纲的资料员：骨架读取必然返回缺失。
+				streamFn: (model) => {
+					modelCalls += 1
+					return emitTextTurn(
+						model as Model<'openai-completions'>,
+						'大纲整理完成。',
+					)
+				},
+				onEvent: (event) => events.push(event),
+			})
+			const skeletonPath = projectFiles.skeleton(boot.volumeId).path
+			const originalReadOptional = boot.project.readOptional.bind(boot.project)
+			const skeletonReadStarted = Promise.withResolvers<void>()
+			const releaseSkeletonRead = Promise.withResolvers<void>()
+			let skeletonReadGated = true
+			vi.spyOn(boot.project, 'readOptional').mockImplementation(
+				async (file) => {
+					if (
+						skeletonReadGated &&
+						modelCalls > 0 &&
+						file.path === skeletonPath
+					) {
+						skeletonReadGated = false
+						skeletonReadStarted.resolve()
+						await releaseSkeletonRead.promise
+					}
+					return originalReadOptional(file)
+				},
+			)
+
+			scheduler.enqueueWork(boot.workId, { title: boot.title })
+			await skeletonReadStarted.promise
+			// hardStop 会同步置上中止位并等待本轮结束；骨架读取闸门必须与它
+			// 并发放行，否则两边互相等待形成死锁。
+			const stopPromise = scheduler.hardStopWork(
+				boot.workId,
+				'测试在大纲骨架读取期间停止',
+			)
+			releaseSkeletonRead.resolve()
+			await stopPromise
+			await scheduler.waitForIdle(boot.workId)
+
+			// 骨架读取返回后先核对中止信号：停止后不再补派资料员（只有一次
+			// 模型调用与一次 step_started），不写 needs_attention，也不开
+			// 目录确认卡，整个流程停在本步不再推进。
+			expect(modelCalls).toBe(1)
+			expect(
+				events.filter(
+					(e) => e.type === 'step_started' && e.stepId === 'outline',
+				),
+			).toHaveLength(1)
+			expect(
+				events.some(
+					(e) => e.type === 'step_completed' && e.stepId === 'outline',
+				),
+			).toBe(false)
+			expect(events.some((e) => e.type === 'work_needs_attention')).toBe(false)
+			expect(
+				events.some((e) => e.type === 'gate_paused' && e.gateKey === 'outline'),
+			).toBe(false)
+			expect(events.some((e) => e.type === 'work_completed')).toBe(false)
+			expect(boot.project.store.getWork(boot.workId)?.status).toBe('paused')
 		})
 	})
 

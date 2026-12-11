@@ -44,6 +44,28 @@ vi.mock(
 	},
 )
 
+// 真实 sharp 外包一层薄壳：让测试能在 webp() 内部注入「占位图生成期间
+// 到达的中止」，不依赖时序猜测。
+const sharpWebpHook = vi.hoisted(() => ({
+	current: undefined as (() => void) | undefined,
+}))
+vi.mock(import('sharp'), async (importOriginal) => {
+	const actual = await importOriginal()
+	const wrapped = Object.assign(
+		(...args: Parameters<typeof actual.default>) => {
+			const instance = actual.default(...args)
+			const originalWebp = instance.webp.bind(instance)
+			instance.webp = (options?: Parameters<typeof instance.webp>[0]) => {
+				sharpWebpHook.current?.()
+				return originalWebp(options)
+			}
+			return instance
+		},
+		actual.default,
+	) as typeof actual.default
+	return { ...actual, default: wrapped }
+})
+
 const VOLUME_ID = 'v1'
 const WORK_ID = '2c5944d1-f965-4db5-bfd9-ffb3863f041b'
 const CHAPTER_1 = 'ch1'
@@ -444,6 +466,78 @@ describe('crew.stop 工具写入栅栏', () => {
 		expect(
 			project.store.getAssetVersion(candidate.version.versionId)?.status,
 		).toBe('candidate')
+	})
+
+	it('art_inspect：重试耗尽驳回时占位图生成期间停止，不留已驳回版本或半截状态', async () => {
+		const { project } = await makeTempProject('stop-inspect-placeholder')
+		const assetId = 'lin/default/neutral'
+		const asset = {
+			workId: WORK_ID,
+			volumeId: VOLUME_ID,
+			assetId,
+			kind: 'character',
+		} as const
+		await project.writeFile('assets/old.webp', '上一版图像')
+		await project.writeFile('assets/new.webp', '新版图像')
+		const adopted = await registerPainterCandidate(project, {
+			...asset,
+			filePath: 'assets/old.webp',
+			adopt: true,
+		})
+		const candidate = await registerPainterCandidate(project, {
+			...asset,
+			filePath: 'assets/new.webp',
+		})
+		const session = createRoleSession(
+			project,
+			'art_supervisor',
+			'character',
+			'lin',
+		)
+		const box = makeToolbox(project, session.sessionId, 'art_supervisor')
+		const controller = new AbortController()
+		const check = { pass: false, reason: '仍未达标' }
+		sharpWebpHook.current = () => controller.abort()
+		try {
+			await expect(
+				box.exec(
+					'art_inspect',
+					'tc-inspect-reject-stop',
+					{
+						assetId,
+						versionId: candidate.version.versionId,
+						verdict: 'reject',
+						retriesExhausted: true,
+						scores: {
+							identity: 0.3,
+							anchors: 0.4,
+							description: 0.4,
+							style: 0.4,
+							artifacts: 0.5,
+						},
+						styleItems: {
+							lineWeight: check,
+							skin: check,
+							shadowDepth: check,
+							fragmentTexture: check,
+						},
+						failedChecks: ['identity', 'style'],
+						feedback: '多次重绘后仍未达标。',
+					},
+					controller.signal,
+				),
+			).rejects.toMatchObject({ name: 'AbortError' })
+		} finally {
+			sharpWebpHook.current = undefined
+		}
+		// 占位图生成期间触发硬停止：当前图文件、资产记录与候选版本状态都不得变更。
+		expect(
+			(await project.readFile(adopted.asset.filePath)).toString('utf8'),
+		).toBe('上一版图像')
+		expect(
+			project.store.getAssetVersion(candidate.version.versionId)?.status,
+		).toBe('candidate')
+		expect(project.store.getAsset(WORK_ID, assetId)).toEqual(adopted.asset)
 	})
 
 	it('registerPainterCandidate：当前图落盘期间停止会还原图像且不采用新版', async () => {

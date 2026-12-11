@@ -158,7 +158,7 @@ async function openGate(
 	await card.click()
 	const drawer = page.getByTestId('crew-canvas-drawer')
 	await expect(drawer).toHaveAttribute('data-canvas-kind', kind)
-	await expect(drawer.getByText('待确认', { exact: true })).toBeVisible()
+	await expect(drawer.getByTestId('crew-canvas-confirm')).toBeVisible()
 	return drawer
 }
 
@@ -447,8 +447,10 @@ if (process.env.NL_REAL === '1') {
 					'等待资料员整理原文，打开制片发出的目录确认卡',
 					async (window: Page) => {
 						await expect(
-							window.getByTestId('crew-work-progress'),
-						).toContainText('待确认', { timeout })
+							window
+								.getByTestId('crew-work-progress')
+								.getByText('待确认', { exact: true }),
+						).toBeVisible({ timeout })
 						await expandThinking(window)
 						await capture('archivist')
 						await window.getByTestId('crew-back-producer').click()

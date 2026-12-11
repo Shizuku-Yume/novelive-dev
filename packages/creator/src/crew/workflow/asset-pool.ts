@@ -600,7 +600,7 @@ function createContentPolicyProposal(input: {
 	const title = `确认降敏调整「${assetLabel}」`
 	const fields: UiCardField[] = [
 		{ label: '目标资产', value: assetLabel },
-		{ label: '触发原因', value: safeReason },
+		{ label: '原因', value: safeReason },
 	]
 	const card: UiCard = {
 		cardId: proposalId,

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 import {
 	type AssistantMessage,
+	type AssistantMessageEventStream,
 	createAssistantMessageEventStream,
 	type Model,
 	type ToolCall,
@@ -727,6 +728,321 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 		expect(assistantEntry?.text).toContain('其余按既定节奏推进')
 
 		expect(scanDtoForLeaks(sessionGet as unknown as Jsonish)).toEqual([])
+	})
+
+	// 合帧窗口由总线自持的 50ms 计时驱动；等待「下一帧已投递」这一真实
+	// 信号，而不是猜测固定时长
+
+	async function startLiveRun(projectDirName: string) {
+		const sourcePath = join(scratchDir, `story-${projectDirName}.txt`)
+		await writeFile(sourcePath, SAMPLE_TXT, 'utf8')
+		const res = await bootstrapCrewProject({
+			sourcePath,
+			folder: join(scratchDir, 'projects'),
+			projectDirName,
+			title: '测试作品',
+			workId: FIXED_WORK_ID,
+			preset: 'default',
+			config: makeReadyCrewConfig(),
+		})
+		if (!res.ok) throw new Error(res.userMessage)
+		project = res.project
+		const chapter = project.store.listChapters(FIXED_WORK_ID)[0]
+		if (!chapter) throw new Error('缺少章节')
+
+		const events: EventEnvelope[] = []
+		const { promise: turnDone, resolve: markDone } =
+			Promise.withResolvers<void>()
+		const streamReady = Promise.withResolvers<{
+			stream: AssistantMessageEventStream
+			model: Model<'openai-completions'>
+		}>()
+		const textDeltaWaiters: Array<() => void> = []
+		const nextTextDelta = () => {
+			const { promise, resolve } = Promise.withResolvers<void>()
+			textDeltaWaiters.push(resolve)
+			return promise
+		}
+		let streamCalls = 0
+		const app = createCrewAppRuntime({
+			cacheDir: join(scratchDir, `cache-${projectDirName}`),
+			resolveProjectDir: async (id) =>
+				id === FIXED_WORK_ID ? res.projectRoot : null,
+			publishEvent: (envelope) => {
+				events.push(envelope)
+				if (envelope.event.type === 'session.delta') {
+					if (envelope.event.payload.done === true) {
+						markDone()
+					}
+					if (envelope.event.payload.textDelta !== undefined) {
+						for (const waiter of textDeltaWaiters.splice(0)) {
+							waiter()
+						}
+					}
+				}
+			},
+			resolveModel: async () => ({ model: makeModel() }),
+			streamFn: (m, _context, options) => {
+				streamCalls += 1
+				if (streamCalls === 1) {
+					const model = m as Model<'openai-completions'>
+					const stream = createAssistantMessageEventStream()
+					// 与真实 provider 一致：中止信号到达时以 aborted 错误事件收尾，
+					// 否则消费端会一直等不到终止事件
+					options?.signal?.addEventListener('abort', () => {
+						stream.push({
+							type: 'error',
+							reason: 'aborted',
+							error: {
+								role: 'assistant',
+								content: [],
+								api: model.api,
+								provider: model.provider,
+								model: model.id,
+								usage: makeUsage(0, 0),
+								stopReason: 'aborted',
+								timestamp: Date.now(),
+							},
+						})
+					})
+					streamReady.resolve({ stream, model })
+					return stream
+				}
+				// 插话/追问触发的后续模型调用直接完结，返回固定收尾文本
+				return emitDeltaTurn(m as Model<'openai-completions'>, ['收到。'])
+			},
+		})
+		const handlers: CrewCommandHandlers = app.getHandlers()
+		const call = async <K extends keyof CrewCommandHandlers>(
+			name: K,
+			input: Parameters<CrewCommandHandlers[K]>[0],
+		): Promise<Awaited<ReturnType<CrewCommandHandlers[K]>>> =>
+			(await handlers[name](
+				input as never,
+				new AbortController().signal,
+			)) as never
+
+		const opened = await call('session.open', {
+			workId: FIXED_WORK_ID,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: chapter.chapterId,
+		})
+		const sessionId = opened.session.sessionId
+		await call('session.subscribe', { workId: FIXED_WORK_ID, sessionId })
+		const sent = await call('session.send', {
+			workId: FIXED_WORK_ID,
+			sessionId,
+			text: '请读取原文。',
+		})
+		if (sent.mode !== 'started') throw new Error('会话未启动')
+
+		const liveText = () =>
+			events
+				.filter(
+					(envelope) =>
+						envelope.event.type === 'session.delta' &&
+						envelope.event.payload.sessionId === sessionId &&
+						typeof envelope.event.payload.textDelta === 'string',
+				)
+				.map((envelope) =>
+					envelope.event.type === 'session.delta'
+						? (envelope.event.payload.textDelta ?? '')
+						: '',
+				)
+				.join('')
+
+		return {
+			call,
+			events,
+			liveText,
+			nextTextDelta,
+			sessionId,
+			streamReady,
+			turnDone,
+		}
+	}
+
+	function beginAssistantText(
+		stream: AssistantMessageEventStream,
+		model: Model<'openai-completions'>,
+	) {
+		stream.push({ type: 'start', partial: makePendingMessage(model) })
+		stream.push({
+			type: 'text_start',
+			contentIndex: 0,
+			partial: makePendingMessage(model, [{ type: 'text', text: '' }]),
+		})
+	}
+
+	function pushAssistantText(
+		stream: AssistantMessageEventStream,
+		model: Model<'openai-completions'>,
+		fullText: string,
+		delta: string,
+	) {
+		stream.push({
+			type: 'text_delta',
+			contentIndex: 0,
+			delta,
+			partial: makePendingMessage(model, [{ type: 'text', text: fullText }]),
+		})
+	}
+
+	function endAssistantText(
+		stream: AssistantMessageEventStream,
+		model: Model<'openai-completions'>,
+		fullText: string,
+	) {
+		stream.push({
+			type: 'text_end',
+			contentIndex: 0,
+			content: fullText,
+			partial: makePendingMessage(model, [{ type: 'text', text: fullText }]),
+		})
+		stream.push({
+			type: 'done',
+			reason: 'stop',
+			message: {
+				role: 'assistant',
+				content: [{ type: 'text', text: fullText }],
+				api: model.api,
+				provider: model.provider,
+				model: model.id,
+				usage: makeUsage(25, 12),
+				stopReason: 'stop',
+				timestamp: Date.now(),
+			},
+		})
+	}
+
+	it('工具名片段与同帧 entrySeq 合并：不再提前下发原始片段', async () => {
+		const { call, liveText, nextTextDelta, sessionId, streamReady, turnDone } =
+			await startLiveRun('story-split-seq')
+		const { stream, model } = await streamReady.promise
+
+		beginAssistantText(stream, model)
+		const firstFrame = nextTextDelta()
+		pushAssistantText(stream, model, '调用 sour', '调用 sour')
+
+		// 运行中的插话在产生端立刻发布 entrySeq，与「调用 sour」落入同一个
+		// 50ms 合帧窗口——该 entrySeq 与正文无关，不得当作文本边界冲刷尾部。
+		const steered = await call('session.send', {
+			workId: FIXED_WORK_ID,
+			sessionId,
+			text: '顺带记录。',
+		})
+		expect(steered.mode).toBe('steered')
+
+		// 等合并帧投递后再发续片：旧实现会在这一帧把「sour」原样下发
+		await firstFrame
+		const full = '调用 source_read 读取原文。'
+		pushAssistantText(stream, model, full, 'ce_read 读取原文。')
+		endAssistantText(stream, model, full)
+		await turnDone
+
+		expect(liveText()).toContain('调用 ')
+		expect(liveText()).toContain('读取章节原文或章节清单')
+		expect(liveText()).toContain('读取原文。')
+		expect(liveText()).not.toContain('source_read')
+		expect(liveText()).not.toContain('sour')
+		expect(liveText()).not.toContain('ce_read')
+	})
+
+	it('正文尾部在消息收尾与中止时完整下发，不丢文本', async () => {
+		// 场景一：正文以未拼完的标识前缀收尾，消息结束时尾部应随边界下发
+		const ended = await startLiveRun('story-tail-end')
+		const first = await ended.streamReady.promise
+		beginAssistantText(first.stream, first.model)
+		pushAssistantText(
+			first.stream,
+			first.model,
+			'已写入 bible_wri',
+			'已写入 bible_wri',
+		)
+		// 先让该帧投递，「bible_wri」作为未拼完前缀留在尾部
+		await ended.nextTextDelta()
+		endAssistantText(first.stream, first.model, '已写入 bible_wri')
+		await ended.turnDone
+		expect(ended.liveText()).toBe('已写入 bible_wri')
+
+		// 场景二：中止时尾部同样冲刷，不丢中止前的最后片段
+		const aborted = await startLiveRun('story-tail-abort')
+		const second = await aborted.streamReady.promise
+		beginAssistantText(second.stream, second.model)
+		pushAssistantText(
+			second.stream,
+			second.model,
+			'记录到 bible_wri',
+			'记录到 bible_wri',
+		)
+		await aborted.nextTextDelta()
+		const abortRes = await aborted.call('session.abort', {
+			workId: FIXED_WORK_ID,
+			sessionId: aborted.sessionId,
+		})
+		expect(abortRes.aborted).toBe(true)
+		await aborted.turnDone
+		expect(aborted.liveText()).toBe('记录到 bible_wri')
+		expect(
+			aborted.events.some(
+				(envelope) =>
+					envelope.event.type === 'session.delta' &&
+					envelope.event.payload.status === 'interrupted' &&
+					envelope.event.payload.done === true,
+			),
+		).toBe(true)
+	})
+
+	it('退订与替换订阅清空尾部：旧片段不再拼到后续输出前', async () => {
+		const { call, liveText, nextTextDelta, sessionId, streamReady, turnDone } =
+			await startLiveRun('story-tail-unsub')
+		const { stream, model } = await streamReady.promise
+
+		beginAssistantText(stream, model)
+		pushAssistantText(stream, model, '调用 sour', '调用 sour')
+		await nextTextDelta()
+
+		// 退订清空尾部；重订阅后的「ce_read」不得与旧「sour」拼成 source_read
+		await call('session.unsubscribe', { workId: FIXED_WORK_ID, sessionId })
+		await call('session.subscribe', { workId: FIXED_WORK_ID, sessionId })
+		pushAssistantText(
+			stream,
+			model,
+			'调用 source_read 读取原文。',
+			'ce_read 读取原文。',
+		)
+		await nextTextDelta()
+
+		// 重复订阅替换监听同样清尾部；「write」不得与旧「bible_」拼成 bible_write
+		pushAssistantText(
+			stream,
+			model,
+			'调用 source_read 读取原文。 再写 bible_',
+			' 再写 bible_',
+		)
+		await nextTextDelta()
+		await call('session.subscribe', { workId: FIXED_WORK_ID, sessionId })
+		pushAssistantText(
+			stream,
+			model,
+			'调用 source_read 读取原文。 再写 bible_write 落盘。',
+			'write 落盘。',
+		)
+		endAssistantText(
+			stream,
+			model,
+			'调用 source_read 读取原文。 再写 bible_write 落盘。',
+		)
+		await turnDone
+
+		expect(liveText()).toContain('ce_read 读取原文。')
+		expect(liveText()).toContain('write 落盘。')
+		expect(liveText()).not.toContain('source_read')
+		expect(liveText()).not.toContain('bible_write')
+		// 若旧尾部拼接成功，工具名会被替换成展示名——两者都不应出现
+		expect(liveText()).not.toContain('读取章节原文或章节清单')
+		expect(liveText()).not.toContain('写入或更新设定集')
 	})
 
 	it('展示净化器边界：每个 crew 工具名都有中文展示名，创作正文原样保留', async () => {

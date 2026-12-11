@@ -870,6 +870,10 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				type: 'text',
 				text: expect.stringContaining('已到末章（本卷） | 已到末章（全书）'),
 			})
+			expect(last.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('下一步保存分卷大纲，不要读取清单外章节'),
+			})
 			const missing = await indexedBox.exec('source_read', 'missing', {
 				chapterId: 'ch3',
 			})
@@ -1018,6 +1022,23 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				type: 'text',
 				text: expect.stringContaining('字段「描述」缺少必填字段'),
 			})
+			expect(missingLocation.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('entry.description'),
+			})
+			const validationCard = presentCrewToolCall(
+				archivistBox.tool('bible_write'),
+				{ collection: 'location' },
+				missingLocation,
+				{
+					toolName: 'bible_write',
+					toolCallId: 'invalid',
+					status: 'error',
+				},
+			)
+			expect(collectUiCardStrings(validationCard).join(' ')).not.toContain(
+				'entry.description',
+			)
 
 			const event = {
 				id: 'departure',
@@ -1048,6 +1069,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect((await project.read(timeline)).entries).toEqual([
 				{ ...event, status: 'confirmed' },
 			])
+			expect(retry.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining(
+					'尚缺类别：分卷大纲、角色、地点、关系、伏笔、画风、术语表',
+				),
+			})
 			await archivistBox.exec('bible_write', 'event-update', {
 				collection: 'timeline',
 				entry: { id: event.id, event: '船驶向潮口' },
@@ -1197,6 +1224,177 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					})
 				).isError,
 			).toBe(true)
+		})
+
+		it('guides the archivist from a malformed timeline write through an identical retry to completion', async () => {
+			const { project } = await makeTempProject('archivist-write-receipt')
+			const session = createRoleSession(
+				project,
+				'archivist',
+				'volume',
+				VOLUME_ID,
+			)
+			const toolbox = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const writer = toolbox.tool('bible_write')
+			const savedEntries = [
+				{
+					collection: 'outline',
+					entry: {
+						overview: '师徒启航',
+						summary: '两人离开星港',
+						chapters: [
+							{ chapterId: CHAPTER_1, progress: '师徒初遇' },
+							{ chapterId: CHAPTER_2, progress: '从星港启航' },
+						],
+					},
+				},
+				{ collection: 'character', entry: { id: 'lin', name: '林晚' } },
+				{ collection: 'character', entry: { id: 'han', name: '韩师父' } },
+				{
+					collection: 'location',
+					entry: { id: 'dock', name: '星港', description: '轨道泊位' },
+				},
+				{
+					collection: 'relation',
+					entry: {
+						id: 'training',
+						from: 'han',
+						to: 'lin',
+						description: '教导航行',
+					},
+				},
+				{
+					collection: 'foreshadowing',
+					entry: {
+						id: 'letter',
+						plantedChapter: CHAPTER_1,
+						description: '船长收到无名信。',
+					},
+				},
+				{
+					collection: 'style',
+					entry: { id: 'visual', description: '星空与剪影' },
+				},
+				{
+					collection: 'glossary',
+					entry: {
+						id: 'port',
+						original: '星港',
+						written: '星港',
+						category: 'place',
+					},
+				},
+			]
+			for (const [index, args] of savedEntries.entries()) {
+				const result = await writer.execute(`seed-${index}`, args)
+				expect(result.isError).not.toBe(true)
+			}
+			const revision = project.store.getWork(WORK_ID)?.revision ?? 0
+			const event = {
+				id: 'departure',
+				chapterId: CHAPTER_2,
+				event: '船离开码头',
+			}
+			const malformed = {
+				collection: 'timeline',
+				entry: { id: event.id, events: [event] },
+			}
+			const canonical = {
+				collection: 'timeline',
+				entry: event,
+				summary: '更新航行记录',
+			}
+			const model = makeModel()
+			const script = [malformed, canonical, canonical]
+			let turn = 0
+			const streamFn: StreamFn = (_model, { messages }) => {
+				const prior = messages.findLast((msg) => msg.role === 'toolResult')
+				if (prior?.role === 'toolResult') {
+					const text = prior.content
+						.map((block) => (block.type === 'text' ? block.text : ''))
+						.join('\n')
+					if (turn === 1) {
+						expect(prior.isError).toBe(true)
+						expect(text).toContain('entry.chapterId')
+						expect(text).toContain('entry.event')
+					} else {
+						expect(prior.isError).toBe(false)
+						expect(text).toContain('时间线（1 条）')
+						expect(text).toContain('尚缺类别：无')
+						expect(text).toContain('下一步是向制片汇报一次并结束本轮')
+						expect(text).toContain(
+							turn === 2 ? '已保存时间线条目' : '内容完全相同，未重复写入',
+						)
+					}
+				}
+				const args = script[turn++]
+				if (!args) return emitTextTurn(model, '整理完成。')
+				const stream = createAssistantMessageEventStream()
+				const toolCall = {
+					type: 'toolCall' as const,
+					id: `timeline-${turn}`,
+					name: writer.name,
+					arguments: args,
+				}
+				const partial = makePendingMessage(model, [toolCall])
+				queueMicrotask(() => {
+					stream.push({ type: 'start', partial: makePendingMessage(model) })
+					stream.push({ type: 'toolcall_start', contentIndex: 0, partial })
+					stream.push({
+						type: 'toolcall_end',
+						contentIndex: 0,
+						toolCall,
+						partial,
+					})
+					stream.push({
+						type: 'done',
+						reason: 'toolUse',
+						message: { ...partial, stopReason: 'toolUse' },
+					})
+				})
+				return stream
+			}
+			const runtime = new RoleSessionRuntime({ project })
+			const result = await runtime.runSession({
+				sessionId: session.sessionId,
+				model,
+				systemPrompt: buildRoleSystemPrompt('archivist', {
+					targetLanguage: '简体中文',
+				}),
+				prompt: '请补齐时间线。',
+				tools: [writer],
+				streamFn,
+			})
+			expect(result.lastAssistantMessage?.content).toContainEqual({
+				type: 'text',
+				text: '整理完成。',
+			})
+			expect(project.store.getWork(WORK_ID)?.revision).toBe(revision + 1)
+			const proposals = project.store.listProposals(WORK_ID, {
+				sessionId: session.sessionId,
+			})
+			expect(
+				proposals.filter(
+					({ actionKind }) => actionKind === 'bible_write:timeline',
+				),
+			).toHaveLength(1)
+			expect(
+				(
+					await project.read(
+						projectFiles.timeline({
+							level: 'work',
+							volumeId: VOLUME_ID,
+							workId: WORK_ID,
+						}),
+					)
+				).entries,
+			).toEqual([{ ...event, status: 'confirmed' }])
 		})
 
 		it('stopping while bible_write reaches persistence leaves no bible or proposal rows', async () => {
@@ -2381,6 +2579,91 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(project.store.getSession(producerSession.sessionId)?.status).toBe(
 				'waiting_confirm',
 			)
+		})
+		it('crew_sync_report / crew_propose_downstream strip meta-instructions addressed to other roles/system from creator-facing summaries and cards', async () => {
+			const { project } = await makeTempProject('sync-meta-strip')
+			const producerSession = createRoleSession(
+				project,
+				'producer',
+				'work',
+				WORK_ID,
+			)
+			const archivistSession = createRoleSession(
+				project,
+				'archivist',
+				'import',
+				WORK_ID,
+			)
+			const archivistBox = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: archivistSession.sessionId,
+				role: 'archivist',
+			})
+
+			// 模型把「请向创作者展示目录确认卡」这类给其他角色/系统的指令混进
+			// 汇报摘要时，落库前的摘要与两张卡片状态都必须剥离指令句、保留成果描述。
+			const instructionSummary =
+				'已整理第一卷大纲与核心设定。请向创作者展示目录确认卡，并请制片确认后进入下一步。'
+			const syncRes = await archivistBox.exec('crew_sync_report', 'ms1', {
+				summary: instructionSummary,
+			})
+			expect(syncRes.isError).toBeFalsy()
+			const syncDetails = getDetails<{ summary: string }>(syncRes)
+			expect(syncDetails.summary).toBe('已整理第一卷大纲与核心设定。')
+
+			// 同步条目写入制片会话时间线，创作者可见摘要同样不得携带指令。
+			const lastSync = project.store
+				.listSessionEntries(producerSession.sessionId)
+				.filter((entry) => entry.kind === 'sync')
+				.at(-1)
+			expect(lastSync?.content.summary).toBe('已整理第一卷大纲与核心设定。')
+
+			const reportTool = archivistBox.tool('crew_sync_report')
+			const successCard = reportTool.present(
+				{ summary: instructionSummary },
+				syncRes,
+				{
+					toolName: 'crew_sync_report',
+					toolCallId: 'ms1',
+					status: 'success',
+				},
+			)
+			const runningCard = reportTool.present(
+				{ summary: instructionSummary },
+				undefined,
+				{
+					toolName: 'crew_sync_report',
+					toolCallId: 'ms1',
+					status: 'running',
+				},
+			)
+			for (const [state, card] of [
+				['success', successCard],
+				['running', runningCard],
+			] as const) {
+				for (const text of collectUiCardStrings(card)) {
+					expect(text, `${state} card meta leak: ${text}`).not.toMatch(
+						/确认卡|请制片|向创作者展示|进入下一步/u,
+					)
+				}
+			}
+
+			// 下游提请理由走同一条剥离规则。
+			const propRes = await archivistBox.exec(
+				'crew_propose_downstream',
+				'ms2',
+				{
+					actionKind: 're_review_chapter',
+					targetKind: 'chapter',
+					targetId: CHAPTER_1,
+					reason: '第一章伏笔表有更新。请制片向创作者发起确认卡。',
+				},
+			)
+			expect(propRes.isError).toBeFalsy()
+			const propDetails = getDetails<{ summary: string }>(propRes)
+			expect(propDetails.summary).toBe('第一章伏笔表有更新。')
 		})
 	})
 

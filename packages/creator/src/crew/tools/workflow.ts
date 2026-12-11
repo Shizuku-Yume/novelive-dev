@@ -591,7 +591,7 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					: steps
 							.map(
 								(step, index) =>
-									`${index + 1}. ${stepLabel(step)}（${roleDisplayName(step.role)}｜${step.enabled ? '启用' : '跳过'}｜${step.gate === 'manual' ? '人工确认门' : '自动放行'}）`,
+									`${index + 1}. ${stepLabel(step)}（${roleDisplayName(step.role)}｜${step.enabled ? '启用' : '跳过'}｜${step.gate === 'manual' ? '需人工确认' : '自动推进'}）`,
 							)
 							.join('\n')
 
@@ -670,11 +670,11 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 			return {
 				kind: 'tool_result',
 				status: 'success',
-				title: '工作流与作品配置',
+				title: '制作流程与作品配置',
 				summary:
 					details.steps.length === 0
 						? '已读取作品配置，当前暂无覆盖步骤。'
-						: `已加载 ${details.steps.length} 个工作流步骤（${manualCount} 个确认门）。`,
+						: `已加载 ${details.steps.length} 个制作步骤（${manualCount} 个需创作者确认）。`,
 				fields,
 			}
 		},
@@ -819,10 +819,10 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 									: '自定义步骤配置',
 					},
 					{
-						label: '人工确认门',
+						label: '需人工确认',
 						value:
 							manualSteps.length === 0
-								? '全部自动放行'
+								? '无（全部自动推进）'
 								: manualSteps
 										.map((step) =>
 											resolveDisplayText(sanitizeCardText(stepLabel(step))),

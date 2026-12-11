@@ -124,7 +124,7 @@ export function seedImportedWorkInDomainDb(
 					title: '原文导入完成，作品已创建',
 					summary: `《${input.title}》已导入 ${volumeCount} 卷、共 ${chapterCount} 章${
 						illustrationCount > 0 ? `，检测到 ${illustrationCount} 处插图` : ''
-					}。工作流已按「${
+					}。制作流程已按「${
 						preset === 'full_auto' ? '全自动' : '默认'
 					}」预设就绪，可以从卷大纲与资料整理开始制作。`,
 					fields: [

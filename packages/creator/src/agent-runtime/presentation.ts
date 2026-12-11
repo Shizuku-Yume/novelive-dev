@@ -180,6 +180,19 @@ export function sanitizeCardText(text: string): string {
 	return trimmed
 }
 
+/** `.nvs` 剧本场景头：`scene <标题>` 行（可隔空行）紧跟 `source <段范围>` 行。 */
+const SCRIPT_SCENE_HEAD_RE = /^\s*scene\s+\S[^\n]*\n(?:\s*\n)*\s*source\s+\S/m
+
+/**
+ * 会话正文是否是原始剧本（.nvs）片段：编剧模式 A 的流式产出以
+ * `scene <标题>` + `source <范围>` 开场，这类文本只面向模型与校验管线，
+ * 绝不下发到界面——DTO 层据此换成创作者可读摘要。
+ */
+export function looksLikeScriptText(text: string): boolean {
+	const trimmed = text.trimStart().replace(/^`{3}[a-zA-Z]*\s*\n?/, '')
+	return SCRIPT_SCENE_HEAD_RE.test(trimmed)
+}
+
 /**
  * 错误 → 用户可见单行文案：只允许封装过的中文信息透出，
  * 原始英文 message、错误码、堆栈、JSON 一律回退到给定的中文兜底文案。

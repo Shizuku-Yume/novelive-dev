@@ -27,6 +27,7 @@ import {
 	anchorDisplayLabel,
 	assetCardLabel,
 	resolveInheritedAssetRegistry,
+	volumeDisplayLabel,
 } from '../../domain/assets'
 import { resolveInheritedBible } from '../../domain/bible'
 import type {
@@ -78,12 +79,7 @@ import {
 	shouldPauseAfterChapter1,
 	shouldPauseAfterStep,
 } from './plan'
-import {
-	assertHonestProvenance,
-	buildProvenanceField,
-	describeProvenance,
-	PROVENANCE_BADGES,
-} from './provenance'
+import { assertHonestProvenance, PROVENANCE_BADGES } from './provenance'
 import {
 	type ProductionQueueSnapshot,
 	ProductionSlotQueue,
@@ -298,7 +294,7 @@ export function approveGate(
 	const work = project.store.getWork(workId)
 	if (!work) {
 		throw new Error(
-			`找不到作品「${sanitizeCardText(workId)}」，无法批准确认门禁。`,
+			`找不到作品「${sanitizeCardText(workId)}」，无法完成本次确认。`,
 		)
 	}
 	const existing = listClearedGates(project, workId)
@@ -702,6 +698,50 @@ function buildGateLabel(stepId: string, chapter?: ChapterRecord): string {
 	}
 }
 
+/**
+ * 确认卡摘要：面向创作者的一句话说明「这一步谁交付了什么、请去哪里
+ * 确认什么」。按步骤名直接写成品文案，不出现门禁/步骤表/调度器等
+ * 内部流程术语，也不出现任何内部编号。
+ */
+function buildGateSummary(input: {
+	stepId: string
+	workTitle: string
+	volumeLabel: string
+	stepLabel: string
+	chapter?: ChapterRecord
+}): string {
+	const { stepId, workTitle, volumeLabel, stepLabel, chapter } = input
+	const chapterPart = chapter
+		? `第 ${chapter.seq} 章「${chapter.title}」`
+		: '本章'
+	switch (stepId) {
+		case 'outline':
+			return `资料员已整理好「${workTitle}」${volumeLabel}的分卷与章节大纲，请在画布里核对后继续。`
+		case 'illustrations':
+			return `「${workTitle}」的原书插图已筛选完毕，请在画布里确认选用后继续。`
+		case 'first_chapter_visual':
+			return `画师已完成「${workTitle}」首章视觉与画风基准候选，请在画布里选定后继续。`
+		case 'bible':
+			return `「${workTitle}」的设定集已整理更新，请核对后继续。`
+		case 'ch1_playtest':
+			return chapter
+				? `${chapterPart}已制作完成并可以试玩，请验收后继续。`
+				: `「${workTitle}」第一章已制作完成并可以试玩，请验收后继续。`
+		case 'chapter_write':
+			return `编剧已完成${chapterPart}剧本，请审阅后继续。`
+		case 'chapter_review':
+			return `审稿已完成${chapterPart}忠实度审校，请确认后继续。`
+		case 'chapter_direct':
+			return `导演已编排好${chapterPart}的舞台分镜与插图清单，请确认后继续。`
+		case 'chapter_paint':
+			return `画师已完成${chapterPart}的美术绘制，请验收后继续。`
+		case 'chapter_inspect':
+			return `美术监修已验收${chapterPart}的美术资产，请确认后继续。`
+		default:
+			return `「${workTitle}」的「${stepLabel}」已完成，请确认后继续。`
+	}
+}
+
 export class CrewWorkflowScheduler {
 	readonly project: DomainProject
 	readonly queue: ProductionSlotQueue
@@ -881,6 +921,7 @@ export class CrewWorkflowScheduler {
 			await runtime.steer(session.sessionId, {
 				text: promptText,
 				focus: input.focus ?? null,
+				displaySummary: input.message,
 				...(input.images ? { images: input.images } : {}),
 			})
 			return {
@@ -898,6 +939,7 @@ export class CrewWorkflowScheduler {
 			prompt: {
 				text: promptText,
 				focus: input.focus ?? null,
+				displaySummary: input.message,
 				...(input.images ? { images: input.images } : {}),
 			},
 			chapterId:
@@ -984,9 +1026,16 @@ export class CrewWorkflowScheduler {
 				// input_hash 复用而直接跳过模型）时，在同一会话补派一次定向
 				// 整理——不另传 inputHash，避免再次命中复用而空跑；仍缺则按
 				// 既有 needs_attention 路径汇报。不设补派次数上限：每次恢复
-				// 制作进入本步时都会重新校验并再补派一次。
+				// 制作进入本步时都会重新校验并再补派一次。骨架读取是异步的：
+				// 每次读取返回后、补派 step_started、写 needs_attention 或开
+				// 确认卡之前都先核对中止信号，保证硬停止后不再写入也不推进。
 				let outlineReused = outlineResult.reused
-				if (!(await this.hasPersistedOutline(project, work.volumeId))) {
+				let outlinePersisted = await this.hasPersistedOutline(
+					project,
+					work.volumeId,
+				)
+				signal?.throwIfAborted()
+				if (!outlinePersisted) {
 					this.emit({
 						type: 'step_started',
 						workId,
@@ -1002,7 +1051,7 @@ export class CrewWorkflowScheduler {
 						volumeId: work.volumeId,
 						session: archivistSession,
 						prompt: {
-							text: `上一轮整理结束后，设定集中仍没有作品「${work.title}」本卷（${work.volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，调用进展汇报工具后结束。`,
+							text: `上一轮整理结束后，设定集中仍没有作品「${work.title}」本卷（${work.volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，调用进展汇报工具（摘要写给创作者，只陈述整理结果，不写指令）后结束。`,
 							displaySummary: `补存「${work.title}」分卷大纲与核心设定`,
 						},
 						signal,
@@ -1021,7 +1070,12 @@ export class CrewWorkflowScheduler {
 				if (signal?.aborted) {
 					return { status: 'paused', detail: '制作流程已中止。' }
 				}
-				if (!(await this.hasPersistedOutline(project, work.volumeId))) {
+				outlinePersisted = await this.hasPersistedOutline(
+					project,
+					work.volumeId,
+				)
+				signal?.throwIfAborted()
+				if (!outlinePersisted) {
 					const detail =
 						'资料员整理已结束，但设定集中仍没有本卷分卷大纲；请打开资料员会话核对工具报错后继续制作。'
 					project.store.updateWorkStatus(workId, 'needs_attention')
@@ -2448,9 +2502,8 @@ export class CrewWorkflowScheduler {
 		volumeId: string,
 		title: string,
 	): string {
-		return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后向制片汇报一次并结束本轮。`
+		return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后调用进展汇报工具同步一次并结束本轮；汇报摘要写给创作者，只陈述已整理与未完成的内容，不写给其他角色或系统的指令，不提卡片、步骤或工具。`
 	}
-
 	private async runRoleTurn(input: {
 		project: DomainProject
 		runtime: RoleSessionRuntime
@@ -2784,33 +2837,24 @@ export class CrewWorkflowScheduler {
 	): WorkRunOutcome {
 		const producerSession = findOrCreateProducerSession(project, workId)
 		const stepLabel = buildGateLabel(stepId, chapter)
-		const provenance = describeProvenance('pipeline', {
-			stepLabel,
-			reason: `步骤「${stepLabel}」配置了人工确认门禁，等待创作者确认后继续推进后续流程。`,
-		})
+		const work = project.store.getWork(workId)
 
-		const title = `请确认继续：${stepLabel}`
-		const summary = `${provenance.detail}确认后将放行门禁「${gateDisplayLabel(gateKey, stepLabel)}」并继续后续制作。`
-		const fields: UiCardField[] = [
-			buildProvenanceField(
-				'pipeline',
-				`步骤「${stepLabel}」已完成，待创作者确认放行。`,
-			),
-			{
-				label: '确认门禁',
-				value: gateDisplayLabel(gateKey, stepLabel),
-			},
-			...(chapter
-				? [
-						{
-							label: '对应章节',
-							value: sanitizeCardText(
-								`第 ${chapter.seq} 章「${chapter.title}」`,
-							),
-						},
-					]
-				: []),
-		]
+		const title = `请确认：${stepLabel}`
+		const summary = buildGateSummary({
+			stepId,
+			workTitle: work?.title ?? '当前作品',
+			volumeLabel: volumeDisplayLabel(work?.volumeId ?? ''),
+			stepLabel,
+			...(chapter ? { chapter } : {}),
+		})
+		const fields: UiCardField[] = chapter
+			? [
+					{
+						label: '对应章节',
+						value: sanitizeCardText(`第 ${chapter.seq} 章「${chapter.title}」`),
+					},
+				]
+			: []
 
 		assertHonestProvenance(
 			'pipeline',
@@ -2904,7 +2948,7 @@ export class CrewWorkflowScheduler {
 
 		return {
 			status: 'waiting_confirm',
-			detail: `已在「${stepLabel}」确认门禁暂停，等待创作者确认后继续。`,
+			detail: `已在「${stepLabel}」等待你的确认，确认后继续制作。`,
 		}
 	}
 

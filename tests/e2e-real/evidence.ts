@@ -27,6 +27,14 @@ const PATTERNS = [
 		'内部错误码',
 		/\b(?:ENOENT|ECONNREFUSED|SQLITE_\w+|TypeError|SyntaxError|tool_loop_stall|model_stream_idle|model_repetition_stall|context_overflow|auth_failed|insufficient_balance|content_policy|model_unsupported|network_error|invalid_config|invalid_state|missing_model|missing_key)\b/gu,
 	],
+	[
+		'内部流程措辞',
+		/门禁|步骤表|流程调度|触发原因|无需人工干预|放行|定位焦点/gu,
+	],
+	[
+		'剧本原文',
+		/^\s*scene\s+\S[^\n]*\n\s*source\s+\S|^\s*source\s+p\d{3,}|^\s*@[a-z]+(?:\s|$)|#\d{4}\b/gmu,
+	],
 ] as const
 
 export function secretValues() {

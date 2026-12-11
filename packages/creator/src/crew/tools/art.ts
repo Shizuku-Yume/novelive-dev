@@ -2472,8 +2472,10 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 							const targetAsset = existingAsset as AssetRecord
 							const targetVersionId = params.versionId as string
 							signal?.throwIfAborted()
-							ctx.project.store.rejectAssetVersion(targetVersionId)
-							let placeholderGenerated = false
+							// 占位图生成是耗时的纯计算：先把字节渲染出来，再把驳回版本、
+							// 占位文件与资产状态放进同一回滚文件写入器 + SQLite 事务提交；
+							// 这样中止落在生成期间时不会留下已驳回的版本或半截资产状态。
+							let placeholderBytes: Buffer | undefined
 							if (params.retriesExhausted) {
 								const placeholderKind =
 									targetAsset.kind === 'character' ||
@@ -2483,50 +2485,54 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 												targetAsset.kind === 'variant'
 											? 'location'
 											: 'cg'
-								const placeholderBytes =
+								placeholderBytes =
 									await generatePlaceholderWebp(placeholderKind)
 								signal?.throwIfAborted()
-								await ctx.project.writeFile(
-									targetAsset.filePath,
-									placeholderBytes,
-									signal,
-								)
-								signal?.throwIfAborted()
-								ctx.project.store.updateAssetStatus(
-									ctx.workId,
-									params.assetId,
-									'needs_attention',
-									{ bumpRevision: true },
-								)
-								placeholderGenerated = true
 							}
-							const latest = ctx.project.store.getAsset(
-								ctx.workId,
-								params.assetId,
-							)
-							if (latest) {
-								signal?.throwIfAborted()
-								ctx.project.store.upsertAsset({
-									workId: ctx.workId,
-									assetId: latest.assetId,
-									kind: latest.kind,
-									scopeLevel: latest.scopeLevel,
-									scopeId: latest.scopeId,
-									baseAssetId: latest.baseAssetId ?? undefined,
-									filePath: latest.filePath,
-									status: latest.status,
-									activeVersionId: latest.activeVersionId ?? undefined,
-									revision: latest.revision,
-									depicts: latest.depicts ?? undefined,
-									metadata: {
-										...latest.metadata,
-										inspectionSummary: sanitizeCardText(params.feedback),
-										failedChecks: params.failedChecks,
-										auditScores: params.scores,
-										styleItems: params.styleItems,
-									},
+							const placeholderGenerated = placeholderBytes !== undefined
+							await ctx.project.withFileRollback(signal, async (files) => {
+								if (placeholderBytes) {
+									await files.writeFile(targetAsset.filePath, placeholderBytes)
+								}
+								ctx.project.store.runInTransaction(() => {
+									signal?.throwIfAborted()
+									ctx.project.store.rejectAssetVersion(targetVersionId)
+									if (placeholderGenerated) {
+										ctx.project.store.updateAssetStatus(
+											ctx.workId,
+											params.assetId,
+											'needs_attention',
+											{ bumpRevision: true },
+										)
+									}
+									const latest = ctx.project.store.getAsset(
+										ctx.workId,
+										params.assetId,
+									)
+									if (latest) {
+										ctx.project.store.upsertAsset({
+											workId: ctx.workId,
+											assetId: latest.assetId,
+											kind: latest.kind,
+											scopeLevel: latest.scopeLevel,
+											scopeId: latest.scopeId,
+											baseAssetId: latest.baseAssetId ?? undefined,
+											filePath: latest.filePath,
+											status: latest.status,
+											activeVersionId: latest.activeVersionId ?? undefined,
+											revision: latest.revision,
+											depicts: latest.depicts ?? undefined,
+											metadata: {
+												...latest.metadata,
+												inspectionSummary: sanitizeCardText(params.feedback),
+												failedChecks: params.failedChecks,
+												auditScores: params.scores,
+												styleItems: params.styleItems,
+											},
+										})
+									}
 								})
-							}
+							})
 
 							return {
 								content: [

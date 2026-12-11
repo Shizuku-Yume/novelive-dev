@@ -146,6 +146,29 @@ const COLLECTION_LABELS: Record<BibleReadCollection, string> = {
 	all: '全部设定',
 }
 
+const BIBLE_WRITE_FIELDS: Record<
+	Exclude<BibleReadCollection, 'all'>,
+	string
+> = {
+	character:
+		'name；外貌填 appearance.description，视觉锚点和主色填在 appearance 内',
+	location: 'name、description',
+	relation: 'from、to（已保存的角色编号）、description',
+	timeline: 'chapterId（目录中的章节编号）、event（单个事件的文本）',
+	foreshadowing:
+		'description、plantedChapter（埋设处章节编号）；可选 resolvedChapter',
+	style: 'description；可选 narration',
+	glossary: 'original、written、category；可选 pronunciation、note',
+	outline: 'overview、chapters（每章一个 {chapterId, progress}）、summary',
+}
+
+const BIBLE_WRITE_DESCRIPTION = [
+	'写入或更新设定集，每次 entry 只提交一条记录（大纲章节按章节列表填写），不把多条设定记录嵌套成列表。除分卷大纲外，entry 必须包含稳定的 id（小写字母、数字、下划线或连字符），以及下列类别对应的字段。更新已有条目可只提交 id 和修改的字段。',
+	...Object.entries(BIBLE_WRITE_FIELDS).map(
+		([collection, fields]) => `${collection}：${fields}。`,
+	),
+].join('\n')
+
 const SCOPE_LABELS: Record<ProjectScope['level'], string> = {
 	series: '系列级',
 	volume: '分卷级',
@@ -343,11 +366,16 @@ function bibleKeywordAdvice(keyword: string, message: string): string {
 	return '不符合格式要求'
 }
 
-function describeBibleValidation(error: BibleEntryValidationError): string {
+function describeBibleValidation(
+	error: BibleEntryValidationError,
+	modelFacing: boolean,
+): string {
 	const fields = error.issues.map(({ path, keyword, message }) => {
-		return `字段「${bibleFieldLabel(path)}」${bibleKeywordAdvice(keyword, message)}`
+		const fieldPath =
+			modelFacing && path ? `（entry${path.replaceAll('/', '.')}）` : ''
+		return `字段「${bibleFieldLabel(path)}」${bibleKeywordAdvice(keyword, message)}${fieldPath}`
 	})
-	return `设定条目校验未通过：${fields.join('；')}。请补齐或修正这些字段后重新提交。`
+	return `设定条目未保存：${fields.join('；')}。请补齐或修正上述字段，不要原样重试。`
 }
 
 function errorResult<TDetails>(
@@ -399,6 +427,29 @@ function getCollectionArray(
 		case 'glossary':
 			return resolved.glossary
 	}
+}
+
+function describeBibleWriteProgress(
+	resolved: ResolvedBible,
+	outlineReady: boolean,
+	insertedCollection?: BibleCollectionName,
+): string {
+	const saved: string[] = []
+	const missing: string[] = []
+	;(outlineReady ? saved : missing).push(COLLECTION_LABELS.outline)
+	for (const collection of STANDARD_COLLECTIONS) {
+		const count =
+			getCollectionArray(resolved, collection).length +
+			(collection === insertedCollection ? 1 : 0)
+		const label = COLLECTION_LABELS[collection]
+		if (count > 0) saved.push(`${label}（${count} 条）`)
+		else missing.push(label)
+	}
+	const next =
+		missing.length > 0
+			? '初次导入时，只补本轮计划中尚未保存、原文有依据的必要条目；没有适用条目就如实汇报，不必凑齐类别。'
+			: '核心设定类别已齐，不要重写已保存的条目。初次导入的必要条目完成后，下一步是向制片汇报一次并结束本轮。'
+	return `已保存的核心设定：${saved.join('、') || '无'}。尚缺类别：${missing.join('、') || '无'}。${next}`
 }
 
 function normalizeGlossaryView(entry: GlossaryEntry): Record<string, unknown> {
@@ -702,6 +753,31 @@ function normalizeBibleEntryPayload(
 
 export function createBibleTools(ctx: BibleToolsContext) {
 	const resolveDisplayText = createDisplayTextResolver(ctx.project, ctx.workId)
+	const workScope = {
+		level: 'work' as const,
+		volumeId: ctx.volumeId,
+		workId: ctx.workId,
+	}
+	function isOutlineReady(
+		skeleton?: VolumeSkeleton,
+		digest?: VolumeDigest,
+	): boolean {
+		if (!skeleton?.overview.trim() || !digest?.summary.trim()) return false
+		const covered = new Set(
+			skeleton.chapters
+				.filter(({ progress }) => progress.trim())
+				.map(({ chapterId }) => chapterId),
+		)
+		return (
+			covered.size > 0 &&
+			ctx.project.store
+				.listChapters(ctx.workId)
+				.every(
+					({ volumeId, chapterId }) =>
+						volumeId !== ctx.volumeId || covered.has(chapterId),
+				)
+		)
+	}
 
 	const bibleReadParams = obj({
 		collection: oneOf([
@@ -1126,8 +1202,7 @@ export function createBibleTools(ctx: BibleToolsContext) {
 	>({
 		name: 'bible_write',
 		label: '写入或更新设定集',
-		description:
-			'写入或更新角色、地点、关系、时间线、伏笔、画风、术语表或分卷大纲（仅资料员或制片人可用，保留继承覆盖与视觉过期传播，并记录可撤销提案）。',
+		description: BIBLE_WRITE_DESCRIPTION,
 		parameters: bibleWriteParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -1145,12 +1220,37 @@ export function createBibleTools(ctx: BibleToolsContext) {
 			try {
 				if (params.collection === 'outline') {
 					const raw = params.entry
-					const [previousSkeleton, previousDigest] = await Promise.all([
-						ctx.project.readOptional(projectFiles.skeleton(ctx.volumeId)),
-						ctx.project.readOptional(projectFiles.digest(ctx.volumeId)),
-					])
+					const digestText =
+						typeof raw.summary === 'string'
+							? raw.summary
+							: typeof raw.digestSummary === 'string'
+								? raw.digestSummary
+								: undefined
+					if (
+						typeof raw.overview !== 'string' &&
+						!Array.isArray(raw.chapters) &&
+						digestText === undefined
+					) {
+						const msg = '分卷大纲未保存：请提供大纲概览、章节大纲或分卷摘要。'
+						return errorResult<BibleWriteDetails>(
+							`${msg} 参数 entry 使用 ${BIBLE_WRITE_FIELDS.outline}。`,
+							{
+								ok: false,
+								collection: 'outline',
+								errorMessage: msg,
+							},
+						)
+					}
+					const [previousSkeleton, previousDigest, resolved] =
+						await Promise.all([
+							ctx.project.readOptional(projectFiles.skeleton(ctx.volumeId)),
+							ctx.project.readOptional(projectFiles.digest(ctx.volumeId)),
+							resolveInheritedBible(ctx.project, workScope),
+						])
 
 					let updatedAny = false
+					let skeleton = previousSkeleton
+					let digest = previousDigest
 					if (typeof raw.overview === 'string' || Array.isArray(raw.chapters)) {
 						const nextSkeleton: VolumeSkeleton = {
 							formatVersion,
@@ -1172,13 +1272,8 @@ export function createBibleTools(ctx: BibleToolsContext) {
 							)
 							updatedAny = true
 						}
+						skeleton = nextSkeleton
 					}
-					const digestText =
-						typeof raw.summary === 'string'
-							? raw.summary
-							: typeof raw.digestSummary === 'string'
-								? raw.digestSummary
-								: undefined
 					if (digestText !== undefined) {
 						const nextDigest: VolumeDigest = {
 							formatVersion,
@@ -1195,28 +1290,30 @@ export function createBibleTools(ctx: BibleToolsContext) {
 							)
 							updatedAny = true
 						}
+						digest = nextDigest
 					}
+					const progress = describeBibleWriteProgress(
+						resolved,
+						isOutlineReady(skeleton, digest),
+					)
 					if (!updatedAny) {
-						if (previousSkeleton || previousDigest) {
-							const summaryText = `${volumeDisplayLabel(ctx.volumeId)}的大纲内容没有变化，未重复写入。`
-							return {
-								content: [{ type: 'text', text: summaryText }],
-								details: {
-									ok: true,
-									changed: false,
-									collection: 'outline',
-									entryId: ctx.volumeId,
-									scopeLevel: 'volume',
-									summaryText,
+						const summaryText = `${volumeDisplayLabel(ctx.volumeId)}的大纲已保存且内容完全相同，未重复写入。`
+						return {
+							content: [
+								{
+									type: 'text',
+									text: `${summaryText}无需再提交相同内容。\n${progress}`,
 								},
-							}
+							],
+							details: {
+								ok: true,
+								changed: false,
+								collection: 'outline',
+								entryId: ctx.volumeId,
+								scopeLevel: 'volume',
+								summaryText,
+							},
 						}
-						const msg = '更新分卷大纲需要提供大纲概览、章节大纲或分卷摘要字段。'
-						return errorResult<BibleWriteDetails>(msg, {
-							ok: false,
-							collection: 'outline',
-							errorMessage: msg,
-						})
 					}
 
 					signal?.throwIfAborted()
@@ -1244,9 +1341,15 @@ export function createBibleTools(ctx: BibleToolsContext) {
 					})
 
 					return {
-						content: [{ type: 'text', text: summaryText }],
+						content: [
+							{
+								type: 'text',
+								text: `已保存分卷大纲，不要重写已保存的内容。\n${progress}`,
+							},
+						],
 						details: {
 							ok: true,
+							changed: true,
 							collection: 'outline',
 							entryId: ctx.volumeId,
 							scopeLevel: 'volume',
@@ -1262,19 +1365,19 @@ export function createBibleTools(ctx: BibleToolsContext) {
 				const entryId = rawEntry.id
 				if (typeof entryId !== 'string' || !ENTITY_ID_RE.test(entryId)) {
 					const msg =
-						'设定条目缺少有效编号，请使用小写字母、数字、下划线或连字符命名。'
-					return errorResult<BibleWriteDetails>(msg, {
+						'设定条目未保存：缺少有效编号，请使用小写字母、数字、下划线或连字符命名。'
+					return errorResult<BibleWriteDetails>(`${msg} 请设置 entry.id。`, {
 						ok: false,
 						collection,
 						errorMessage: msg,
 					})
 				}
 
-				const resolved = await resolveInheritedBible(ctx.project, {
-					level: 'work',
-					volumeId: ctx.volumeId,
-					workId: ctx.workId,
-				})
+				const [resolved, skeleton, digest] = await Promise.all([
+					resolveInheritedBible(ctx.project, workScope),
+					ctx.project.readOptional(projectFiles.skeleton(ctx.volumeId)),
+					ctx.project.readOptional(projectFiles.digest(ctx.volumeId)),
+				])
 				const existing = getCollectionArray(resolved, collection).find(
 					(item) => item.id === entryId,
 				)
@@ -1306,10 +1409,20 @@ export function createBibleTools(ctx: BibleToolsContext) {
 							? resolveDisplayText(sanitizeCardText(params.summary))
 							: undefined) ??
 						`已在${SCOPE_LABELS[result.scope.level]}写入${COLLECTION_LABELS[collection]}条目「${label}」${result.staleAssetIds.length > 0 ? `，已标记 ${result.staleAssetIds.length} 项关联美术资产待刷新` : ''}。`)
-					: `「${label}」的设定内容没有变化，未重复写入。`
+					: `「${label}」已保存且内容完全相同，未重复写入。`
+				const progress = describeBibleWriteProgress(
+					resolved,
+					isOutlineReady(skeleton, digest),
+					existing ? undefined : collection,
+				)
 				if (!result.changed) {
 					return {
-						content: [{ type: 'text', text: summaryText }],
+						content: [
+							{
+								type: 'text',
+								text: `已保存的${COLLECTION_LABELS[collection]}条目（${entryId}）内容完全相同，未重复写入；无需再提交。\n${progress}`,
+							},
+						],
 						details: {
 							ok: true,
 							changed: false,
@@ -1341,9 +1454,15 @@ export function createBibleTools(ctx: BibleToolsContext) {
 				})
 
 				return {
-					content: [{ type: 'text', text: summaryText }],
+					content: [
+						{
+							type: 'text',
+							text: `已保存${COLLECTION_LABELS[collection]}条目「${label}」（${entryId}），无需再次提交。\n${progress}`,
+						},
+					],
 					details: {
 						ok: true,
+						changed: true,
 						collection,
 						entryId: result.entry.id,
 						scopeLevel: result.scope.level,
@@ -1358,15 +1477,20 @@ export function createBibleTools(ctx: BibleToolsContext) {
 					error,
 					'写入设定集条目失败，请检查字段格式后重试。',
 				)
-				const actionableMessage =
-					error instanceof BibleEntryValidationError
-						? describeBibleValidation(error)
-						: msg
-				return errorResult<BibleWriteDetails>(actionableMessage, {
-					ok: false,
-					collection: params.collection,
-					errorMessage: actionableMessage,
-				})
+				const validation =
+					error instanceof BibleEntryValidationError ? error : undefined
+				return errorResult<BibleWriteDetails>(
+					validation
+						? `${describeBibleValidation(validation, true)} ${params.collection} 的 entry 使用 ${BIBLE_WRITE_FIELDS[params.collection]}。`
+						: msg,
+					{
+						ok: false,
+						collection: params.collection,
+						errorMessage: validation
+							? describeBibleValidation(validation, false)
+							: msg,
+					},
+				)
 			}
 		},
 		present(args, result, context) {
@@ -1390,7 +1514,7 @@ export function createBibleTools(ctx: BibleToolsContext) {
 				cardId: details.proposalId,
 				kind: 'proposal',
 				status: staleCount > 0 ? 'warning' : 'success',
-				title: `已更新${COLLECTION_LABELS[details.collection]}`,
+				title: `${details.changed === false ? '未改动' : '已更新'}${COLLECTION_LABELS[details.collection]}`,
 				summary: sanitizeCardText(details.summaryText ?? '设定条目已保存。'),
 				fields: [
 					{ label: '设定类别', value: COLLECTION_LABELS[details.collection] },

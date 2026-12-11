@@ -95,7 +95,7 @@ export function proposalTargetDisplayLabel(
 			return work && targetId === workId ? `「${work.title}」` : '当前作品'
 		}
 		case 'workflow':
-			return '工作流步骤表'
+			return '制作流程'
 		case 'bible':
 			return '设定集'
 		case 'rule':
@@ -132,7 +132,7 @@ export function actionKindDisplayLabel(actionKind: string): string {
 		case 'art.desensitize':
 			return '画面降敏调整'
 		case 'workflow.gate_approve':
-			return '放行流程门禁'
+			return '制作进度确认'
 		case 'workflow.update_plan':
 			return '更新工作流'
 		case 'workflow.update_work_settings':

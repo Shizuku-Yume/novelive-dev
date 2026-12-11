@@ -600,6 +600,15 @@ export class RoleSessionRuntime {
 				if (event.message.role === 'assistant') {
 					thinkingMs = 0
 					thinkingStartedAt = undefined
+					// 新一条助手消息开始：冲刷上一轮可能滞留的正文尾部，
+					// 避免旧片段被拼进本条消息的开头。
+					this.streamBus.publishSessionDelta({
+						sessionId: options.sessionId,
+						workId: existingSession.workId,
+						role: existingSession.role,
+						textEnd: true,
+						updatedAt: Date.now(),
+					})
 				}
 				return
 			}
@@ -611,6 +620,19 @@ export class RoleSessionRuntime {
 						workId: existingSession.workId,
 						role: existingSession.role,
 						textDelta: amEvent.delta,
+						updatedAt: Date.now(),
+					})
+				} else if (
+					amEvent.type === 'text_end' ||
+					amEvent.type === 'toolcall_start'
+				) {
+					// 正文块收尾（或转入工具调用块）：标记文本段边界，
+					// 出口端据此冲刷暂存的尾部片段，不再依赖合帧标量。
+					this.streamBus.publishSessionDelta({
+						sessionId: options.sessionId,
+						workId: existingSession.workId,
+						role: existingSession.role,
+						textEnd: true,
 						updatedAt: Date.now(),
 					})
 				} else if (amEvent.type === 'thinking_start') {
@@ -680,6 +702,7 @@ export class RoleSessionRuntime {
 						workId: existingSession.workId,
 						role: existingSession.role,
 						entrySeq: entry.seq,
+						textEnd: true,
 						updatedAt: Date.now(),
 					})
 				} else if (event.message.role === 'toolResult') {
@@ -716,6 +739,7 @@ export class RoleSessionRuntime {
 						workId: existingSession.workId,
 						role: existingSession.role,
 						cards: [card],
+						textEnd: true,
 						updatedAt: Date.now(),
 					})
 				}
@@ -861,6 +885,7 @@ export class RoleSessionRuntime {
 					role: existingSession.role,
 					status: 'interrupted',
 					done: true,
+					textEnd: true,
 					updatedAt: Date.now(),
 				})
 				this.publishWorkRoleSummary(existingSession.workId)
@@ -919,6 +944,7 @@ export class RoleSessionRuntime {
 				role: existingSession.role,
 				status: finalStatus,
 				done: true,
+				textEnd: true,
 				updatedAt: Date.now(),
 			})
 			this.publishWorkRoleSummary(existingSession.workId)
@@ -971,6 +997,7 @@ export class RoleSessionRuntime {
 			status,
 			entrySeq: cardEntry.seq,
 			done: true,
+			textEnd: true,
 			updatedAt: Date.now(),
 		})
 		this.publishWorkRoleSummary(workId)
@@ -980,7 +1007,13 @@ export class RoleSessionRuntime {
 		sessionId: string,
 		input:
 			| string
-			| { text: string; focus?: MessageFocus | null; images?: ImageContent[] },
+			| {
+					text: string
+					focus?: MessageFocus | null
+					images?: ImageContent[]
+					/** 创作者可读摘要；下发界面的展示文本，与发给模型的 text 分开。 */
+					displaySummary?: string
+			  },
 		signal?: AbortSignal,
 	): Promise<{ deliveredLive: boolean }> {
 		const session = this.project.store.getSession(sessionId)
@@ -1004,6 +1037,9 @@ export class RoleSessionRuntime {
 			{
 				actor: 'user',
 				focus,
+				...(typeof input === 'object' && input.displaySummary !== undefined
+					? { displaySummary: input.displaySummary }
+					: {}),
 			},
 			signal,
 		)
@@ -1023,7 +1059,12 @@ export class RoleSessionRuntime {
 		sessionId: string,
 		input:
 			| string
-			| { text: string; focus?: MessageFocus | null; images?: ImageContent[] },
+			| {
+					text: string
+					focus?: MessageFocus | null
+					images?: ImageContent[]
+					displaySummary?: string
+			  },
 		signal?: AbortSignal,
 	): Promise<{ deliveredLive: boolean }> {
 		const session = this.project.store.getSession(sessionId)
@@ -1045,6 +1086,9 @@ export class RoleSessionRuntime {
 			{
 				actor: 'user',
 				focus,
+				...(typeof input === 'object' && input.displaySummary !== undefined
+					? { displaySummary: input.displaySummary }
+					: {}),
 			},
 			signal,
 		)

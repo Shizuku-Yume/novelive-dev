@@ -604,10 +604,10 @@ export function createSourceTools(ctx: SourceToolsContext) {
 						`本卷章节清单：${volumeChapterIds.join('、') || '无'}`,
 						`全书章节清单：${availableChapterIds.join('、') || '无'}`,
 						lastVolumeChapterId
-							? `已到末章（本卷）：${lastVolumeChapterId}`
+							? `已到末章（本卷清单）：${lastVolumeChapterId}，正文尚未读取`
 							: undefined,
 						lastWorkChapterId
-							? `已到末章（全书）：${lastWorkChapterId}`
+							? `已到末章（全书清单）：${lastWorkChapterId}，正文尚未读取`
 							: undefined,
 					]
 						.filter(Boolean)
@@ -786,6 +786,13 @@ export function createSourceTools(ctx: SourceToolsContext) {
 					`全书章节清单：${availableChapterIds.join('、') || '无'}`,
 					isLastChapterInVolume ? '已到末章（本卷）' : undefined,
 					isLastChapterInWork ? '已到末章（全书）' : undefined,
+					ctx.role === 'archivist' &&
+					isLastChapterInVolume &&
+					!hasMore &&
+					params.fromParagraph === undefined &&
+					params.toParagraph === undefined
+						? '本卷末章正文已到末尾；如清单中的章节均已读完，下一步保存分卷大纲，不要读取清单外章节。'
+						: undefined,
 					noteLines.length > 0
 						? `另有 ${noteLines.length} 条独立批注未混入正文（如需查看请调用 source_read_notes）`
 						: undefined,

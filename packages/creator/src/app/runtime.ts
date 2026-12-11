@@ -23,6 +23,7 @@ import {
 	crewToolDisplayLabel,
 	type GlobalCrewSummaryEvent,
 	loadSessionTimeline,
+	looksLikeScriptText,
 	persistUiCard,
 	RoleSessionRuntime,
 	recoverInterruptedSession,
@@ -587,7 +588,11 @@ function toSessionEntryDto(
 			dto.displaySummary = displaySummary
 			dto.text = displaySummary
 		} else if (dto.text !== undefined) {
-			dto.text = resolveDisplay(dto.text)
+			const resolved = resolveDisplay(dto.text)
+			// 原始 .nvs 剧本正文只面向模型与校验管线，时间线换创作者可读摘要。
+			dto.text = looksLikeScriptText(resolved)
+				? '剧本草稿已提交，等待校验与落盘。'
+				: resolved
 		}
 		const thinkingDurationMs = entry.content.thinkingDurationMs
 		if (typeof thinkingDurationMs === 'number' && thinkingDurationMs > 0) {
@@ -675,6 +680,11 @@ function toSessionSummaryDto(
 			status: 'pending',
 		}).length
 	const entries = project.store.listSessionEntries(session.sessionId)
+	const resolveDisplay = createDisplayTextResolver(
+		project,
+		session.workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
 	let lastTextPreview: string | undefined
 	for (let i = entries.length - 1; i >= 0; i -= 1) {
 		const dto = toSessionEntryDto(project, session.workId, entries[i])
@@ -684,15 +694,11 @@ function toSessionSummaryDto(
 		const candidate =
 			dto.text ?? dto.card?.summary ?? dto.syncSummary ?? dto.compactionSummary
 		if (candidate && candidate.trim().length > 0) {
-			lastTextPreview = candidate.trim().slice(0, 140)
+			// 会话卡预览再过一遍展示名净化：工具名与内部编号一律不落界面。
+			lastTextPreview = resolveDisplay(candidate.trim()).slice(0, 140)
 			break
 		}
 	}
-	const resolveDisplay = createDisplayTextResolver(
-		project,
-		session.workId,
-		CREW_TOOL_DISPLAY_OPTIONS,
-	)
 	return {
 		sessionId: session.sessionId,
 		workId: session.workId,
@@ -1010,7 +1016,7 @@ export class CrewAppRuntime {
 		{ workId: string; unsubscribe: () => void }
 	>()
 	private readonly activeSessionTurns = new Map<string, AbortController>()
-	/** 各会话尚未拼完的内部标识尾部；下一个 textDelta 或回合结束标记到达时再下发。 */
+	/** 各会话尚未拼完的内部标识尾部；下一个 textDelta 或正文收尾边界到达时再下发。 */
 	private readonly sessionDeltaTail = new Map<string, string>()
 	private readonly cacheCopyMemo = new Map<string, string>()
 	private scheduler: CrewWorkflowScheduler | null = null
@@ -1090,14 +1096,15 @@ export class CrewAppRuntime {
 
 		// 内部标识可能被拆到相邻 delta 里（如 source_ + read）。
 		// 逐 delta 净化前先拼回上次保留的尾部，再把本轮末尾可能未拼完的
-		// 标识前缀留下，待下一个 delta 或回合结束标记到达后再下发；
+		// 标识前缀留下，待下一个 delta 或正文收尾边界到达后再下发；
 		// 卡片穿插不清尾（工具卡可能插在正文流中间）。
 		let textDelta = delta.textDelta
 		const pendingTail = this.sessionDeltaTail.get(delta.sessionId) ?? ''
-		const closesTextRun =
-			delta.done === true ||
-			delta.entrySeq !== undefined ||
-			delta.status !== undefined
+		// 只有产生端显式标记的正文收尾（消息开始/结束、工具调用开始、中止、
+		// 出错、回合完成）才能冲刷尾部；entrySeq/status 由合帧而来，可能是
+		// 与正文无关的条目序号，不能当作文本边界，否则会把未拼完的标识片段
+		// 原样下发。
+		const closesTextRun = delta.textEnd === true
 		if (textDelta !== undefined || pendingTail.length > 0) {
 			const combined = pendingTail + (textDelta ?? '')
 			let emit: string
@@ -1840,7 +1847,7 @@ export class CrewAppRuntime {
 				title: work?.title,
 				autoStart: !this.manuallyStoppedWorks.has(proposal.workId),
 			})
-			return `已放行确认门禁「${stepLabel}」，制作流程已恢复继续推进。`
+			return `已确认「${stepLabel}」，制作流程继续推进。`
 		}
 		if (proposal.actionKind === 'downstream_chapter_rework') {
 			const runtime = this.getRoleRuntime(proposal.workId, project)
@@ -3664,6 +3671,7 @@ export class CrewAppRuntime {
 					const existing = this.subscribedSessions.get(input.sessionId)
 					if (existing) {
 						existing.unsubscribe()
+						this.sessionDeltaTail.delete(input.sessionId)
 					}
 					const unsubscribe = this.streamBus.subscribeSession(
 						input.sessionId,
@@ -3685,6 +3693,8 @@ export class CrewAppRuntime {
 					if (existing) {
 						existing.unsubscribe()
 						this.subscribedSessions.delete(input.sessionId)
+						// 退订即丢弃未拼完的尾部，重订阅后的新文本不得接上旧片段
+						this.sessionDeltaTail.delete(input.sessionId)
 					}
 					return {
 						unsubscribed: true as const,
@@ -4120,14 +4130,14 @@ export class CrewAppRuntime {
 							typeof claimed.proposal.summary.title === 'string' &&
 							claimed.proposal.summary.title.length > 0
 								? claimed.proposal.summary.title
-								: `已确认门禁：${gateDisplayLabel(gateKey)}`
+								: `已确认：${gateDisplayLabel(gateKey)}`
 						const approvedCard: UiCard = {
 							cardId: claimed.proposal.proposalId,
 							kind: 'proposal',
 							status: 'approved',
 							title: sanitizeCardText(title),
 							summary: sanitizeCardText(
-								`已在画布确认门禁「${gateDisplayLabel(gateKey)}」，继续后续制作。`,
+								`已在画布确认「${gateDisplayLabel(gateKey)}」，继续后续制作。`,
 							),
 						}
 						persistUiCard(project, claimed.proposal.sessionId, approvedCard, {

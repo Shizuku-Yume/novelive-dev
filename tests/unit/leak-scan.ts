@@ -35,6 +35,18 @@ export const LEAK_FORBIDDEN_RES: ReadonlyArray<{
 	},
 	{ label: '错误码', re: /\b(?:ENOENT|EACCES|EPERM|SQLITE_\w+|TypeError)\b/u },
 	{ label: '资产键', re: /\b[a-z][a-z0-9_-]*(?:\/[a-z0-9_-]+)+\b/u },
+	{
+		label: '内部流程措辞',
+		re: /门禁|步骤表|流程调度|触发原因|无需人工干预|放行/u,
+	},
+	{ label: '内部焦点标记', re: /\[定位焦点\]/u },
+	{
+		label: '剧本场景标记',
+		re: /^\s*scene\s+\S[^\n]*\n\s*source\s+\S/mu,
+	},
+	{ label: '剧本来源标记', re: /^\s*source\s+p\d{3,}/mu },
+	{ label: '剧本指令行', re: /^\s*@[a-z]+(?:\s|$)/mu },
+	{ label: '剧本行号', re: /#\d{4}\b/u },
 ]
 
 export const LEAK_TOOL_NAME_RES = ALL_CREW_TOOL_NAMES.map((name) => ({
