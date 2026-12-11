@@ -20,7 +20,7 @@
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--space-3);
+	gap: var(--space-2);
 	height: var(--space-8);
 	flex-shrink: 0;
 }
@@ -33,7 +33,7 @@
 .headerTitle {
 	margin: 0;
 	overflow: hidden;
-	font-size: var(--text-16);
+	font-size: var(--text-14);
 	font-weight: 700;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -46,19 +46,47 @@
 }
 
 /* 页签溢出横滚：隐藏原生滚轮（overlay 滑块在此不适用——条带本身不常驻），
-   宽度不足时从左缘滚动，遮罩感交给分段控件自身的边界 */
+   还能再滚的那一侧加渐隐遮罩提示可滚（data-scroll-left/-right 由组件按
+   scrollLeft/scrollWidth 实时挂到容器上）。 */
 
 .headerTabsScroll {
+	display: flex;
 	max-width: 100%;
 	overflow-x: auto;
 	overflow-y: hidden;
+}
+
+.headerTabsScroll[data-scroll-left][data-scroll-right] {
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		currentColor var(--space-4),
+		currentColor calc(100% - var(--space-4)),
+		transparent
+	);
+}
+
+.headerTabsScroll[data-scroll-left]:not([data-scroll-right]) {
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		currentColor var(--space-4)
+	);
+}
+
+.headerTabsScroll[data-scroll-right]:not([data-scroll-left]) {
+	mask-image: linear-gradient(
+		to left,
+		transparent,
+		currentColor var(--space-4)
+	);
 }
 
 .headerControls {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	gap: var(--space-3);
+	gap: var(--space-2);
 	min-width: 0;
 }
 
@@ -687,12 +715,11 @@
 }
 
 .statusStrip[data-layout="index"] {
-	padding: var(--space-3) var(--space-3) var(--space-2);
+	padding: 0 var(--space-3) var(--space-2);
 }
 
 .statusStrip[data-layout="dossier"] {
 	padding: var(--space-2) var(--space-5);
-	border-bottom: 1px solid var(--hairline);
 }
 
 .statusStripGroup {
@@ -708,6 +735,8 @@
 .categoryTabs {
 	position: relative;
 	display: flex;
+	flex: none;
+	width: max-content;
 	align-items: center;
 	gap: var(--space-px-2);
 	padding: var(--space-px-2);
@@ -727,7 +756,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) var(--space-px-10);
+	padding: var(--space-1) var(--space-px-6);
 	border: 0;
 	border-radius: var(--radius-tag);
 	background: transparent;
@@ -759,86 +788,15 @@
 	font-size: var(--text-11);
 }
 
-/* 计数 0 不抢注意：弱化成占位（「风格 0」不再念成一个标签） */
-.categoryTabCount[data-empty="true"] {
-	opacity: 0.45;
-}
-
 .categoryTabCountConflict {
 	color: var(--color-on-error-container);
 	font-weight: 700;
-}
-
-/* 冲突待处理主操作：warning 调性（error-container 系） */
-
-.conflictCta {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-px-8) var(--space-px-14);
-	border: 1px solid
-		color-mix(in srgb, var(--color-on-error-container) 30%, transparent);
-	border-radius: var(--radius-control);
-	background: var(--color-error-container);
-	color: var(--color-on-error-container);
-	font: inherit;
-	font-size: var(--text-12);
-	font-weight: 500;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.conflictCta:hover {
-	filter: brightness(1.04);
-}
-
-.conflictCta:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
 }
 
 .quietStatus {
 	color: var(--color-outline);
 	font-size: var(--text-12);
 	white-space: nowrap;
-}
-
-/* 「N 条未核对」过滤芯片：默认安静轮廓，开启时用 accent-wash 表示在筛 */
-
-.filterChip {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-px-4) var(--space-px-10);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-tag);
-	background: transparent;
-	color: var(--color-on-surface);
-	font: inherit;
-	font-size: var(--text-12);
-	font-weight: 500;
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-	cursor: pointer;
-	transition:
-		background-color var(--dur-press) var(--ease-enter),
-		color var(--dur-press) var(--ease-enter);
-}
-
-.filterChip:hover {
-	background: var(--white-60);
-	color: var(--color-on-surface);
-}
-
-.filterChip[data-active="true"] {
-	border-color: var(--accent-border-30);
-	background: var(--accent-wash);
-	color: var(--color-primary);
-}
-
-.filterChip:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
 }
 
 /* ---- 骨架屏 ---- */
@@ -1878,17 +1836,18 @@
 	padding-inline: 0;
 }
 
-/* ---- 统一状态筛选（全部 / 过期 / 占位 / 待确认 / 冲突）芯片：
-   容器 .statusStrip 在索引栏/档案栏顶部分布，芯片样式这里共享 ---- */
+/* ---- 统一状态筛选（全部 / 过期 / 占位 / 待确认 / 冲突）纯文字切换：
+   容器 .statusStrip 在索引栏/档案栏顶部分布；计数为 0 的状态不渲染，
+   未核对/冲突计数另占一行安静的 12px 文字 ---- */
 
 .filterBtn {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) var(--space-3);
-	border: 1px solid var(--hairline);
+	padding: var(--space-1) var(--space-2);
+	border: 0;
 	border-radius: var(--radius-tag);
-	background: var(--surface-sunken);
+	background: transparent;
 	color: var(--color-on-surface-variant);
 	font: inherit;
 	font-size: var(--text-12);
@@ -1897,17 +1856,14 @@
 	cursor: pointer;
 	transition:
 		background-color var(--dur-press) var(--ease-enter),
-		border-color var(--dur-press) var(--ease-enter),
 		color var(--dur-press) var(--ease-enter);
 }
 
 .filterBtn:hover {
-	background: var(--surface-raised);
 	color: var(--color-on-surface);
 }
 
 .filterBtn[data-active="true"] {
-	border-color: var(--accent-border-30);
 	background: var(--surface-raised);
 	color: var(--color-on-surface);
 	font-weight: 700;
@@ -1924,8 +1880,37 @@
 	font-size: var(--text-11);
 }
 
-.filterCount[data-empty="true"] {
-	opacity: 0.45;
+/* 「N 条未核对 / N 处冲突」一行安静计数：不是按钮排，
+   只是可点的 12px 弱色文字；未核对开启时转主色表示在筛。 */
+
+.filterMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	margin-inline-start: auto;
+	font-size: var(--text-12);
+	color: var(--color-outline);
+}
+
+.filterMetaAction {
+	color: inherit;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.filterMetaAction:hover {
+	color: var(--color-on-surface);
+}
+
+.filterMetaAction[data-active="true"] {
+	color: var(--color-primary);
+}
+
+.filterMetaAction:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
 }
 
 .staleActions {

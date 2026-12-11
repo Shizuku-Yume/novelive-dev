@@ -8,10 +8,11 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	padding: var(--space-3);
-	border-radius: var(--radius-inset);
-	background: var(--surface-sunken);
-	border: 1px solid var(--hairline);
+	padding: var(--space-3) 0 0;
+	border: 0;
+	border-top: 1px solid var(--hairline);
+	border-radius: 0;
+	background: transparent;
 }
 
 .assetHeader {
@@ -50,7 +51,7 @@
 	justify-content: center;
 	padding: 0;
 	border: 0;
-	border-radius: 50%;
+	border-radius: var(--radius-control);
 	background: transparent;
 	color: var(--color-on-surface-variant);
 	cursor: pointer;

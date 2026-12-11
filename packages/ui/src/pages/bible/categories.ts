@@ -24,7 +24,7 @@ export const categories = [
 	['timeline', msg('时间线')],
 	['foreshadowing', msg('伏笔')],
 	['outline', msg('剧情骨架')],
-	['glossary', msg('世界观与术语')],
+	['glossary', msg('术语')],
 	['sources', msg('原文参考')],
 ] as const
 export type CategoryKey = (typeof categories)[number][0]

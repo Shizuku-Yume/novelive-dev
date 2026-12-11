@@ -1838,8 +1838,8 @@ test('Bible hub unified filter bar filters entries and assets', async () => {
 		const index = page.getByTestId('bible-index')
 
 		await test.step('filter counts reflect seeded fixture', async () => {
-			// all = 13 条目 + 4 cg/插图资产 + 4 骨架行 = 21
-			await expect(page.getByTestId('bible-filter-all')).toContainText('21')
+			// all 只数当前页签：角色分类 = 凛/潇/遥 3 条
+			await expect(page.getByTestId('bible-filter-all')).toContainText('3')
 			// stale = 1（潇的过期表情）
 			await expect(page.getByTestId('bible-filter-stale')).toContainText('1')
 			// placeholder = 1（雨天占位变体）

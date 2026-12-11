@@ -48,9 +48,10 @@ export interface IndexFilters {
 }
 
 /**
- * 统一状态筛选条：全部/过期/占位/待确认/冲突 + 未核对、冲突计数入口。
- * 条目类页签嵌在索引栏顶部（layout="index"）；满幅页签没有索引栏，
- * 同一条呈现在档案栏顶部（layout="dossier"），筛选能力不丢。
+ * 统一状态筛选：全部/过期/占位/待确认/冲突 纯文字切换 + 未核对/冲突计数。
+ * 计数为 0 的状态不列出（索引栏宽度宝贵）；条目类页签嵌在索引栏搜索框下
+ * （layout="index"）；满幅页签没有索引栏，同一组呈现在档案栏顶部
+ * （layout="dossier"），筛选能力不丢。
  */
 export function StatusFilterStrip({
 	filters,
@@ -59,13 +60,16 @@ export function StatusFilterStrip({
 	filters: IndexFilters
 	layout: 'index' | 'dossier'
 }) {
-	const items: { key: BibleStatusFilter; label: string }[] = [
+	const allItems: { key: BibleStatusFilter; label: string }[] = [
 		{ key: 'all', label: t('全部') },
 		{ key: 'stale', label: t('过期') },
 		{ key: 'placeholder', label: t('占位') },
 		{ key: 'pending', label: t('待确认') },
 		{ key: 'conflict', label: t('冲突') },
 	]
+	const items = allItems.filter(
+		(item) => item.key === 'all' || filters.filterCounts[item.key] > 0,
+	)
 	return (
 		<div className={styles.statusStrip} data-layout={layout}>
 			<div
@@ -75,6 +79,7 @@ export function StatusFilterStrip({
 			>
 				{items.map((item) => {
 					const active = filters.statusFilter === item.key
+					const count = filters.filterCounts[item.key]
 					return (
 						<div
 							{...interactionProps(() => filters.onStatusFilter(item.key), {
@@ -86,37 +91,38 @@ export function StatusFilterStrip({
 							data-active={active ? 'true' : undefined}
 						>
 							<span>{item.label}</span>
-							<span
-								className={`tabular-nums ${styles.filterCount}`}
-								data-empty={
-									filters.filterCounts[item.key] === 0 ? 'true' : undefined
-								}
-							>
-								{filters.filterCounts[item.key]}
-							</span>
+							{count > 0 && (
+								<span className={`tabular-nums ${styles.filterCount}`}>
+									{count}
+								</span>
+							)}
 						</div>
 					)
 				})}
 			</div>
-			{filters.unreviewedCount > 0 && (
-				<div
-					{...interactionProps(filters.onToggleUnreviewed, {
-						'aria-pressed': filters.unreviewedOnly,
-					})}
-					className={styles.filterChip}
-					data-active={filters.unreviewedOnly ? 'true' : undefined}
-					data-testid="bible-unreviewed-filter"
-				>
-					{t('{{count}} 条未核对', { count: filters.unreviewedCount })}
-				</div>
-			)}
-			{filters.conflictCount > 0 && (
-				<div
-					{...interactionProps(filters.onFocusFirstConflict)}
-					className={styles.conflictCta}
-					data-testid="bible-conflict-cta"
-				>
-					{t('{{count}} 处冲突待处理', { count: filters.conflictCount })}
+			{(filters.unreviewedCount > 0 || filters.conflictCount > 0) && (
+				<div className={styles.filterMeta}>
+					{filters.unreviewedCount > 0 && (
+						<div
+							{...interactionProps(filters.onToggleUnreviewed, {
+								'aria-pressed': filters.unreviewedOnly,
+							})}
+							className={styles.filterMetaAction}
+							data-active={filters.unreviewedOnly ? 'true' : undefined}
+							data-testid="bible-unreviewed-filter"
+						>
+							{t('{{count}} 条未核对', { count: filters.unreviewedCount })}
+						</div>
+					)}
+					{filters.conflictCount > 0 && (
+						<div
+							{...interactionProps(filters.onFocusFirstConflict)}
+							className={styles.filterMetaAction}
+							data-testid="bible-conflict-cta"
+						>
+							{t('{{count}} 处冲突待处理', { count: filters.conflictCount })}
+						</div>
+					)}
 				</div>
 			)}
 		</div>
@@ -228,8 +234,9 @@ function IndexGroup({
 }
 
 /**
- * 264px 索引面板：状态筛选条置顶，其次搜索（`/` 聚焦）、冲突 → 主要 →
- * 其他分组。章节截止选择器移到了页头（headerControls），面板不渲染页脚。
+ * 264px 索引面板：搜索（`/` 聚焦）置顶，其下是安静的状态切换行，
+ * 冲突 → 主要 → 其他分组。章节截止选择器移到了页头（headerControls），
+ * 面板不渲染页脚。
  */
 export function IndexPane({
 	groups,
@@ -289,7 +296,6 @@ export function IndexPane({
 
 	return (
 		<aside className={styles.indexPane} data-testid="bible-index">
-			<StatusFilterStrip layout="index" filters={filters} />
 			<div className={styles.indexSearch}>
 				<div className={styles.indexSearchBox} ref={searchRef}>
 					<Search
@@ -308,6 +314,7 @@ export function IndexPane({
 					/>
 				</div>
 			</div>
+			<StatusFilterStrip layout="index" filters={filters} />
 			<ScrollArea className={styles.indexScroll}>
 				<div className={styles.indexGroups}>
 					{empty ? (

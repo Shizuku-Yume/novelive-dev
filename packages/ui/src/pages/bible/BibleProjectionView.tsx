@@ -165,7 +165,42 @@ function CategoryTabs({
 	categoryCounts: Record<CategoryKey, number>
 	conflictCountFor: (key: CategoryKey) => number
 }) {
+	const scrollRef = useRef<HTMLDivElement | null>(null)
 	const listRef = useRef<HTMLDivElement | null>(null)
+
+	// 窄窗口溢出兜底：条带横滚，仍可向某侧滚动时在容器上挂
+	// data-scroll-left/-right（CSS 只给那一侧画渐隐遮罩）
+	useEffect(() => {
+		const scroller = scrollRef.current
+		if (!scroller) return
+		const update = () => {
+			scroller.toggleAttribute('data-scroll-left', scroller.scrollLeft > 1)
+			scroller.toggleAttribute(
+				'data-scroll-right',
+				scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1,
+			)
+		}
+		update()
+		const observer = new ResizeObserver(update)
+		observer.observe(scroller)
+		if (listRef.current) observer.observe(listRef.current)
+		scroller.addEventListener('scroll', update, { passive: true })
+		return () => {
+			observer.disconnect()
+			scroller.removeEventListener('scroll', update)
+		}
+	}, [])
+
+	// 切换页签时把激活页签滚进视野（横向溢出时才真正移动）
+	useEffect(() => {
+		const frame = window.requestAnimationFrame(() => {
+			document
+				.getElementById(`bible-tab-${category}`)
+				?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+		})
+		return () => window.cancelAnimationFrame(frame)
+	}, [category])
+
 	const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
 		const index = categories.findIndex(([key]) => key === category)
 		const next = {
@@ -182,43 +217,50 @@ function CategoryTabs({
 	}
 	return (
 		<div
-			ref={listRef}
-			className={styles.categoryTabs}
-			role="tablist"
-			aria-label={t('设定分类')}
-			onKeyDown={onKeyDown}
+			ref={scrollRef}
+			className={`nl-scroll-hidden ${styles.headerTabsScroll}`}
 		>
-			<SlidingIndicator
-				containerRef={listRef}
-				activeSelector='[aria-selected="true"]'
-				axis="x"
-			/>
-			{categories.map(([key, name]) => {
-				const conflicted = conflictCountFor(key)
-				return (
-					<div
-						{...interactionProps(() => setCategory(key), {
-							role: 'tab',
-							'aria-selected': key === category,
-							tabIndex: key === category ? 0 : -1,
-						})}
-						key={key}
-						id={`bible-tab-${key}`}
-						data-testid={`bible-tab-${key}`}
-						className={styles.categoryTab}
-					>
-						{t(name)}
-						<span
-							className={`tabular-nums ${styles.categoryTabCount} ${
-								conflicted > 0 ? styles.categoryTabCountConflict : ''
-							}`}
-							data-empty={categoryCounts[key] === 0 ? 'true' : undefined}
+			<div
+				ref={listRef}
+				className={styles.categoryTabs}
+				role="tablist"
+				aria-label={t('设定分类')}
+				onKeyDown={onKeyDown}
+			>
+				<SlidingIndicator
+					containerRef={listRef}
+					activeSelector='[aria-selected="true"]'
+					axis="x"
+				/>
+				{categories.map(([key, name]) => {
+					const conflicted = conflictCountFor(key)
+					const count = categoryCounts[key]
+					return (
+						<div
+							{...interactionProps(() => setCategory(key), {
+								role: 'tab',
+								'aria-selected': key === category,
+								tabIndex: key === category ? 0 : -1,
+							})}
+							key={key}
+							id={`bible-tab-${key}`}
+							data-testid={`bible-tab-${key}`}
+							className={styles.categoryTab}
 						>
-							{categoryCounts[key]}
-						</span>
-					</div>
-				)
-			})}
+							{t(name)}
+							{count > 0 && (
+								<span
+									className={`tabular-nums ${styles.categoryTabCount} ${
+										conflicted > 0 ? styles.categoryTabCountConflict : ''
+									}`}
+								>
+									{count}
+								</span>
+							)}
+						</div>
+					)
+				})}
+			</div>
 		</div>
 	)
 }
@@ -494,10 +536,11 @@ export function BibleProjectionView({
 	]
 
 	const layout = layoutOf[category]
-	// 「显示到 第 N 章」选项：页头控件（原索引页脚移来），与卷选择器并排
+	// 页头章节截止控件（原索引页脚移来）：与卷选择器并排，选项用「第 N 章」短标签，
+	// 「显示到」的语境由外层 Tooltip 与 aria-label 承担
 	const cutoffOptions = Array.from({ length: totalChapters }, (_, index) => ({
 		value: String(index + 1),
-		label: t('显示到 第 {{chapter}} 章', { chapter: index + 1 }),
+		label: t('第 {{chapter}} 章', { chapter: index + 1 }),
 	}))
 	const selectedLocation =
 		category === 'locations' && selected
@@ -755,17 +798,15 @@ export function BibleProjectionView({
 					<h1 className={styles.headerTitle}>{t('设定集')}</h1>
 				</div>
 				<div className={styles.headerTabs}>
-					<div className={`nl-scroll-hidden ${styles.headerTabsScroll}`}>
-						<CategoryTabs
-							category={category}
-							setCategory={(key) => {
-								setCategory(key)
-								setFocused('')
-							}}
-							categoryCounts={categoryCounts}
-							conflictCountFor={conflictCountFor}
-						/>
-					</div>
+					<CategoryTabs
+						category={category}
+						setCategory={(key) => {
+							setCategory(key)
+							setFocused('')
+						}}
+						categoryCounts={categoryCounts}
+						conflictCountFor={conflictCountFor}
+					/>
 				</div>
 				<div className={styles.headerControls}>
 					<CompactSelect
@@ -928,9 +969,11 @@ export function BibleProjectionView({
 							/>
 						)}
 						<div className={styles.dossierPane} data-testid="bible-dossier">
-							{layout === 'full' && (
-								<StatusFilterStrip layout="dossier" filters={filters} />
-							)}
+							{layout === 'full' &&
+								category !== 'sources' &&
+								category !== 'outline' && (
+									<StatusFilterStrip layout="dossier" filters={filters} />
+								)}
 							<ScrollArea className={styles.dossierScroll}>
 								<div className={styles.dossierBody}>
 									<section aria-label={t('已登记内容')}>

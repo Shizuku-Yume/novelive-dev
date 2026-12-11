@@ -1667,19 +1667,13 @@ export function useBibleProjection({
 	)
 
 	const filterCounts = useMemo<Record<BibleStatusFilter, number>>(() => {
-		let totalEntries = 0
 		let candidateEntries = 0
 		for (const key of bibleEntryCategories) {
 			const list = filteredCache[key] ?? []
-			totalEntries += list.length
 			for (const entry of list) {
 				if (entry.status === 'candidate') candidateEntries += 1
 			}
 		}
-		const cgAndIllustCount = hub.assets.filter(
-			(asset) => asset.kind === 'cg' || asset.kind === 'illustration',
-		).length
-		const outlineCount = hub.outlineCanvas?.items.length ?? 0
 		const staleCount = hub.assets.filter((asset) =>
 			assetMatchesStatusFilter(asset, 'stale'),
 		).length
@@ -1701,7 +1695,8 @@ export function useBibleProjection({
 				? 1
 				: 0)
 		return {
-			all: totalEntries + cgAndIllustCount + outlineCount,
+			// 「全部」只数当前页签的条目，与索引/档案列表对得上
+			all: categoryCounts[category],
 			stale: staleCount,
 			placeholder: placeholderCount,
 			pending: candidateEntries + pendingAssetsCount + pendingCanvasesCount,
@@ -1712,6 +1707,8 @@ export function useBibleProjection({
 		hub.assets,
 		hub.outlineCanvas,
 		hub.illustrationsCanvas,
+		categoryCounts,
+		category,
 		conflictCount,
 	])
 

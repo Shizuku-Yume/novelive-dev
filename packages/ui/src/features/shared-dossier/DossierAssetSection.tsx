@@ -329,7 +329,9 @@ function AssetBlock({
 											{resolveVersionOriginLabel(ver.origin)}
 										</span>
 									</div>
-									<span className={styles.versionMeta}>{statusText}</span>
+									{!isAdopted && (
+										<span className={styles.versionMeta}>{statusText}</span>
+									)}
 									{note && (
 										<span className={styles.versionNote} title={note}>
 											{note}

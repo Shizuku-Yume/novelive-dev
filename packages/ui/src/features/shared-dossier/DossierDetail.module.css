@@ -3,6 +3,7 @@
 	flex-direction: column;
 	gap: var(--space-5);
 	min-width: 0;
+	container-type: inline-size;
 }
 
 .header {
@@ -92,32 +93,50 @@
 }
 
 .fields {
+	display: grid;
+	grid-template-columns:
+		minmax(calc(var(--space-8) + var(--space-2)), max-content)
+		minmax(0, 1fr);
+	column-gap: var(--space-4);
 	margin: 0;
 }
 
 .fieldRow {
-	display: grid;
-	grid-template-columns: calc(var(--space-8) + var(--space-2)) minmax(0, 1fr);
-	gap: var(--space-4);
-	padding-block: var(--space-2);
-	border-top: 1px solid var(--hairline);
+	display: contents;
 }
 
 .fieldRow > dt {
+	padding-block: var(--space-2);
+	border-top: 1px solid var(--hairline);
 	color: var(--color-outline);
 	font-size: var(--text-12);
 	font-weight: 500;
 	line-height: calc(var(--text-14) * 1.75);
-	overflow-wrap: anywhere;
+	white-space: nowrap;
+	overflow-wrap: normal;
 }
 
 .fieldRow > dd {
 	margin: 0;
+	padding-block: var(--space-2);
+	border-top: 1px solid var(--hairline);
 	color: var(--color-on-surface);
 	font-size: var(--text-14);
 	line-height: 1.75;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+/* 极窄档案（抽屉/窄画布）：单列排布，标签压在正文上方，不再断字 */
+@container (max-width: 340px) {
+	.fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.fieldRow > dd {
+		border-top: 0;
+		padding-top: 0;
+	}
 }
 
 .fieldList {
