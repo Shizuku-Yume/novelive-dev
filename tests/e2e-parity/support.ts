@@ -419,6 +419,41 @@ export async function seedIllustrationAssets(
 	}
 }
 
+/** 为角色定稿对照补齐两张候选，保留流水线真实采用的版本。 */
+export async function seedCharacterCandidates(
+	projectDir: string,
+	workId: string,
+): Promise<string> {
+	const domain = await DomainProject.open(projectDir)
+	try {
+		const asset = domain.store
+			.listAssets(workId, { kind: 'character' })
+			.find((entry) => entry.activeVersionId)
+		if (!asset) throw new Error('没有可用于角色定稿对照的已定稿立绘')
+		const variants = [
+			{ base: { r: 239, g: 231, b: 223 }, accent: { r: 142, g: 100, b: 148 } },
+			{ base: { r: 227, g: 235, b: 230 }, accent: { r: 105, g: 134, b: 104 } },
+		]
+		for (const [index, variant] of variants.entries()) {
+			const filePath = `assets/parity-character-${index + 2}.png`
+			await domain.writeFile(
+				filePath,
+				await makeIllustrationPng(360, 480, variant.base, variant.accent),
+			)
+			domain.store.insertAssetVersion({
+				workId,
+				assetId: asset.assetId,
+				origin: 'painter',
+				filePath,
+				status: 'candidate',
+			})
+		}
+		return asset.assetId
+	} finally {
+		domain.close()
+	}
+}
+
 /** 侧边栏主题按钮真实切换；播放器页在 AppShell 之外，先回书库再切。 */
 export async function setTheme(
 	page: Page,

@@ -737,7 +737,7 @@ describe('Phase-2 UI Primitives', () => {
 				statusLabel: '制作中',
 				statusTone: 'active',
 				currentAction: '正在润色第 3 场对白',
-				progress: 40,
+				progress: 0.4,
 				progressActive: true,
 				active: true,
 				collapsible: true,
@@ -755,6 +755,13 @@ describe('Phase-2 UI Primitives', () => {
 		expect(root?.textContent).toContain('正在润色第 3 场对白')
 		expect(root?.querySelector('[aria-current="true"]')).toBeTruthy()
 		expect(root?.querySelector('[role="progressbar"]')).toBeTruthy()
+		// 有真实比例时 fill 走 scaleX，不挂不定态类
+		const determinateFill = root?.querySelector('[role="progressbar"]')
+			?.firstElementChild as HTMLElement | null
+		expect(determinateFill?.style.transform).toBe('scaleX(0.4)')
+		expect(determinateFill?.className ?? '').not.toContain(
+			'progress-indeterminate',
+		)
 
 		const mainBtn = root?.querySelector(
 			'button[aria-current="true"]',
@@ -776,6 +783,26 @@ describe('Phase-2 UI Primitives', () => {
 		expect(root?.textContent).toContain('最近同步：已通知导演')
 
 		await view.unmount()
+	})
+
+	it('SessionListItem: 仅 progressActive 时渲染不定态进度条（无谎报百分比）', async () => {
+		const view = await mount(
+			createElement(SessionListItem, {
+				title: '制作中 · 第 2 章',
+				progressActive: true,
+				testId: 'session-item-running',
+			}),
+		)
+
+		const bar = view.host.querySelector('[role="progressbar"]')
+		expect(bar).toBeTruthy()
+		expect(bar?.getAttribute('aria-valuenow')).toBeNull()
+		// 不定态是 32% 短段滑动（progress-indeterminate），不再渲染成
+		// scaleX(1) 的 100% 实色满条；会话列表场景降为变体色（muted）。
+		const fill = bar?.firstElementChild as HTMLElement | null
+		expect(fill?.className ?? '').toContain('progress-indeterminate')
+		expect(fill?.className ?? '').toContain('progress-indeterminate-muted')
+		expect(fill?.style.transform ?? '').not.toContain('scaleX')
 	})
 
 	it('FocusChip: 渲染标签、分类与缩略图，支持点击与独立移除按钮且无嵌套 button', async () => {

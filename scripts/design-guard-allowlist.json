@@ -47,30 +47,6 @@
 			"novelive/no-native-ui-control": 7
 		}
 	},
-	"packages/ui/src/features/shared-dossier/IllustrationScreeningGrid.module.css": {
-		"task": 17,
-		"rules": {
-			"novelive/no-raw-spacing-or-font-size-px": 2
-		}
-	},
-	"packages/ui/src/features/shared-dossier/IllustrationScreeningGrid.tsx": {
-		"task": 17,
-		"rules": {
-			"novelive/no-native-ui-control": 2
-		}
-	},
-	"packages/ui/src/features/shared-dossier/OutlineEditor.module.css": {
-		"task": 17,
-		"rules": {
-			"novelive/no-raw-spacing-or-font-size-px": 1
-		}
-	},
-	"packages/ui/src/features/shared-dossier/OutlineEditor.tsx": {
-		"task": 17,
-		"rules": {
-			"novelive/no-native-ui-control": 1
-		}
-	},
 	"packages/ui/src/pages/editor/CastStrip.tsx": {
 		"task": 19,
 		"rules": {
@@ -328,30 +304,6 @@
 		"task": 19,
 		"rules": {
 			"novelive/no-native-ui-control": 1
-		}
-	},
-	"packages/ui/src/shell/AppShell.tsx": {
-		"task": 17,
-		"rules": {
-			"novelive/no-native-ui-control": 4
-		}
-	},
-	"packages/ui/src/shell/GlobalProductionQueue.tsx": {
-		"task": 17,
-		"rules": {
-			"novelive/no-native-ui-control": 1
-		}
-	},
-	"packages/ui/src/shell/ProductionQueuePanel.tsx": {
-		"task": 17,
-		"rules": {
-			"novelive/no-inline-ui-style": 1
-		}
-	},
-	"packages/ui/src/shell/TitleBar.tsx": {
-		"task": 17,
-		"rules": {
-			"novelive/no-native-ui-control": 3
 		}
 	},
 	"packages/ui/src/styles/base.css": {

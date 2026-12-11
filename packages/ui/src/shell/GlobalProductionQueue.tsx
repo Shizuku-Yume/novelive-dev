@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
+	Button,
 	ConfirmDialog,
 	Drawer,
 	ErrorNotice,
@@ -271,9 +272,9 @@ export function GlobalProductionQueue({
 	return (
 		<>
 			<div className={styles.slotRow}>
-				<button
-					type="button"
-					className={`glass-panel ${styles.status}`}
+				<Button
+					variant="secondary"
+					className={styles.status}
 					data-tone={tone}
 					data-testid="global-slot-footer"
 					aria-label={t('全局制作状态：{{status}}', { status })}
@@ -303,7 +304,7 @@ export function GlobalProductionQueue({
 							{waiting}
 						</span>
 					)}
-				</button>
+				</Button>
 				<IconButton
 					icon={ListOrdered}
 					label={t('制作队列')}

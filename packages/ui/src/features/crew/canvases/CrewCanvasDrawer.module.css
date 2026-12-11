@@ -1,13 +1,77 @@
-.iconBadge {
-	width: 30px;
-	height: 30px;
-	border-radius: var(--radius-control);
-	background: var(--surface-sunken);
-	border: 1px solid var(--hairline);
+@value card as dossierCard, avatar as dossierAvatar, header as dossierHeader, headerActions as dossierHeaderActions, title as dossierTitle from "../../shared-dossier/DossierDetail.module.css";
+@value assetBlock as dossierAsset, assetActions as dossierAssetActions, assetHeader as dossierAssetHeader, versionGrid as dossierCandidates, versionCard as dossierCandidate, thumbButton as dossierThumbnail, versionActions as dossierVersionActions, versionStatusLabel as dossierVersionStatus from "../../shared-dossier/DossierAssetSection.module.css";
+
+.headerIcon {
 	color: var(--color-on-surface-variant);
-	display: grid;
-	place-items: center;
 	flex: none;
+}
+
+[data-canvas-density] :global(.dossierCard),
+[data-canvas-density] :global(.dossierAsset) {
+	position: relative;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+/* 悬停才出现的操作行不占位：浮在条目/卡片右上角，
+   露出时盖在内容上方，避免隐藏态留下一整行空白。 */
+[data-canvas-density] :global(.dossierHeaderActions),
+[data-canvas-density] :global(.dossierAssetActions) {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	z-index: 1;
+}
+
+[data-canvas-density] :global(.dossierCandidates) {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-3);
+}
+
+[data-canvas-density="visual-finalize"]
+	:global(.dossierHeader [data-tone="success"]),
+[data-canvas-density="visual-finalize"]
+	:global(.dossierHeader [data-tone="neutral"]),
+[data-canvas-density="visual-finalize"]
+	:global(.dossierAssetHeader [data-tone="success"]),
+[data-canvas-density="visual-finalize"] :global(.dossierVersionStatus),
+[data-canvas-layout="key-art"] :global(.dossierTitle),
+[data-canvas-layout="key-art"] :global(.dossierAvatar) {
+	display: none;
+}
+
+[data-canvas-density="visual-finalize"] :global(.dossierVersionActions) {
+	min-height: 0;
+}
+
+[data-canvas-layout="key-art"] :global(.dossierCandidate:only-child) {
+	grid-column: 1 / -1;
+}
+
+[data-canvas-layout="key-art"] :global(.dossierThumbnail) {
+	aspect-ratio: 16 / 9;
+}
+
+[data-canvas-density] :global(.nl-btn-primary) {
+	border-color: var(--glass-border);
+	background: var(--surface-raised);
+	color: var(--color-on-surface);
+	box-shadow: none;
+}
+
+@media (hover: hover) {
+	[data-canvas-density]
+		:global(.dossierCard:not(:hover, :focus-within) .dossierHeaderActions),
+	[data-canvas-density]
+		:global(.dossierAsset:not(:hover, :focus-within) .dossierAssetActions),
+	[data-canvas-density]
+		:global(
+			.dossierCandidate:not(:hover, :focus-within) .dossierVersionActions
+		) {
+		opacity: 0;
+		pointer-events: none;
+	}
 }
 
 .body {
@@ -17,9 +81,10 @@
 }
 
 .sectionLabel {
-	font-size: var(--text-12);
+	margin: 0;
+	font-size: var(--text-13);
 	font-weight: 500;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .stack {
@@ -38,10 +103,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
-	padding: var(--space-3);
-	border-radius: var(--radius-inset);
-	background: var(--surface-sunken);
-	border: 1px solid var(--hairline);
+	padding: var(--space-3) 0;
+	border-bottom: 1px solid var(--hairline);
 }
 
 .glossaryTop {
@@ -81,13 +144,7 @@
 .footer {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-}
-
-.footerMeta {
-	font-size: var(--text-12);
-	color: var(--color-on-surface-variant);
+	justify-content: flex-end;
 }
 
 .previewImage {

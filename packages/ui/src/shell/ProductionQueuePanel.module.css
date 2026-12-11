@@ -41,6 +41,7 @@ a.row {
 	height: 38px;
 	flex-shrink: 0;
 	border-radius: var(--radius-inset);
+	background: var(--cover-bg, var(--cover-0));
 }
 
 .rowText {

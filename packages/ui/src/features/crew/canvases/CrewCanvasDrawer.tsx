@@ -72,33 +72,40 @@ export interface CrewCanvasDrawerProps {
 
 function canvasHeaderMeta(kind: CanvasKindDto): {
 	title: string
-	subtitle: string
 	Icon: typeof Table
+	/** 底栏主按钮：未确认时的确认文案（写明放行的是哪一道核对）。 */
+	confirmLabel: string
+	/** 底栏主按钮：已确认且再次改动后的更新文案。 */
+	reconfirmLabel: string
 } {
 	switch (kind) {
 		case 'outline':
 			return {
 				title: t('分卷与章节目录'),
-				subtitle: t('核对分卷边界与章节标题，确认后即可开始读取'),
 				Icon: Table,
+				confirmLabel: t('确认目录'),
+				reconfirmLabel: t('更新目录'),
 			}
 		case 'illustrations':
 			return {
 				title: t('原作插图筛选'),
-				subtitle: t('勾选要纳入改编参考的原作插图并标注裁切焦点'),
 				Icon: Images,
+				confirmLabel: t('确认插图选择'),
+				reconfirmLabel: t('更新插图选择'),
 			}
 		case 'bible':
 			return {
 				title: t('作品设定集核对'),
-				subtitle: t('核对角色、地点、画风与术语，支持直接编辑或找画师修改'),
 				Icon: BookOpen,
+				confirmLabel: t('确认设定集'),
+				reconfirmLabel: t('更新设定集'),
 			}
 		case 'visual_finalize':
 			return {
 				title: t('首章视觉与画风定稿'),
-				subtitle: t('点击候选缩略图定稿，也可直接对画师提调整意见'),
 				Icon: Palette,
+				confirmLabel: t('确认视觉定稿'),
+				reconfirmLabel: t('更新视觉定稿'),
 			}
 	}
 }
@@ -125,9 +132,7 @@ export function CrewCanvasDrawer({
 
 	const [outlineNote, setOutlineNote] = useState('')
 	const [outlineRows, setOutlineRows] = useState<readonly OutlineRowDraft[]>([])
-	const [selectedIllustrationIds, setSelectedIllustrationIds] = useState<
-		string[]
-	>([])
+	const [illustrationSelection, setIllustrationSelection] = useState<string[]>()
 	const [illustrationNote, setIllustrationNote] = useState('')
 	const [confirmNonce, setConfirmNonce] = useState(0)
 	const [preview, setPreview] = useState<{ src: string; title: string } | null>(
@@ -146,7 +151,7 @@ export function CrewCanvasDrawer({
 		setOutlineNote('')
 		setOutlineRows([])
 		setIllustrationNote('')
-		setSelectedIllustrationIds([])
+		setIllustrationSelection(undefined)
 		setLoadError('')
 	}, [kind, workId])
 
@@ -166,11 +171,6 @@ export function CrewCanvasDrawer({
 			const data = await handle.promise
 			if (reqId !== fetchReqRef.current) return
 			setSnapshot(data)
-			if (kind === 'illustrations') {
-				setSelectedIllustrationIds(
-					data.items.filter((i) => i.selected !== false).map((i) => i.itemId),
-				)
-			}
 		} catch (cause) {
 			if (reqId !== fetchReqRef.current) return
 			setLoadError(humanizeCrewActionError(cause))
@@ -323,15 +323,47 @@ export function CrewCanvasDrawer({
 		})
 	}
 
+	if (!retainedKind) return null
+
+	const meta = canvasHeaderMeta(retainedKind)
+	const HeaderIcon = meta.Icon
+	const activeSnapshot =
+		snapshot?.kind === retainedKind && snapshot.workId === workId
+			? snapshot
+			: null
+	const isConfirmed = activeSnapshot?.confirmed ?? false
+	const renamedRows = outlineRows.filter((row) => {
+		const title = row.title.trim()
+		return title && title !== row.originalTitle
+	})
+	const savedIllustrationIds =
+		retainedKind === 'illustrations'
+			? (activeSnapshot?.items
+					.filter((item) => item.selected !== false)
+					.map((item) => item.itemId) ?? [])
+			: []
+	const selectedIllustrationIds = illustrationSelection ?? savedIllustrationIds
+	const isDirty =
+		(retainedKind === 'outline' &&
+			(renamedRows.length > 0 || outlineNote.trim() !== '')) ||
+		(retainedKind === 'illustrations' &&
+			(illustrationNote.trim() !== '' ||
+				(illustrationSelection !== undefined &&
+					(illustrationSelection.length !== savedIllustrationIds.length ||
+						savedIllustrationIds.some(
+							(id) => !illustrationSelection.includes(id),
+						)))))
+	const canConfirm = activeSnapshot && !loading && (!isConfirmed || isDirty)
+
 	const handleConfirmCanvas = async () => {
-		if (!workId || !retainedKind) return
+		if (!canConfirm || confirming) return
 		setConfirming(true)
 		try {
 			let notePayload: string | undefined
 			if (retainedKind === 'outline') {
-				const renamed = outlineRows
-					.filter((r) => r.title.trim() && r.title !== r.originalTitle)
-					.map((r) => `${r.originalTitle} → ${r.title.trim()}`)
+				const renamed = renamedRows.map(
+					(row) => `${row.originalTitle} → ${row.title.trim()}`,
+				)
 				const parts = [
 					renamed.length > 0
 						? t('标题调整：{{list}}', { list: renamed.join(t('；')) })
@@ -352,6 +384,8 @@ export function CrewCanvasDrawer({
 				...(notePayload ? { note: notePayload } : {}),
 			}).promise
 			setSnapshot(updated)
+			setOutlineRows([])
+			setIllustrationSelection(undefined)
 			setOutlineNote('')
 			setIllustrationNote('')
 			setConfirmNonce((n) => n + 1)
@@ -364,56 +398,48 @@ export function CrewCanvasDrawer({
 		}
 	}
 
-	if (!retainedKind) return null
-
-	const meta = canvasHeaderMeta(retainedKind)
-	const HeaderIcon = meta.Icon
-	const activeSnapshot =
-		snapshot && snapshot.kind === retainedKind ? snapshot : null
-	const isConfirmed = activeSnapshot?.confirmed ?? false
-
 	return (
 		<>
 			<Drawer
 				open={open && kind !== null}
 				mode="inline"
-				width={410}
+				width="clamp(420px, 42%, 560px)"
 				title={sanitizeCrewText(activeSnapshot?.title, meta.title)}
-				subtitle={meta.subtitle}
 				onClose={onClose}
 				headerLead={
-					<div className={styles.iconBadge}>
-						<HeaderIcon size={16} strokeWidth={1.8} aria-hidden="true" />
-					</div>
+					<HeaderIcon
+						className={styles.headerIcon}
+						size={18}
+						strokeWidth={1.8}
+						aria-hidden="true"
+					/>
 				}
 				headerExtra={
-					<StatusTag size="sm" tone={isConfirmed ? 'success' : 'warning'}>
-						{isConfirmed ? t('已确认') : t('待确认')}
-					</StatusTag>
+					activeSnapshot && (
+						<StatusTag size="sm" tone={isConfirmed ? 'success' : 'warning'}>
+							{isConfirmed ? t('已确认') : t('待确认')}
+						</StatusTag>
+					)
 				}
 				closeLabel={t('关闭画布')}
 				closeTestId="crew-canvas-close"
 				testId="crew-canvas-drawer"
 				data-canvas-kind={retainedKind}
 				footer={
-					<div className={styles.footer}>
-						<span className={styles.footerMeta}>
-							{isConfirmed
-								? t('已完成确认，可随时复核调整')
-								: t('确认后将放行后续制作流程')}
-						</span>
-						<Button
-							variant="primary"
-							size="sm"
-							icon={Check}
-							loading={confirming}
-							disabled={confirming}
-							data-testid="crew-canvas-confirm"
-							onClick={() => void handleConfirmCanvas()}
-						>
-							{isConfirmed ? t('更新确认') : t('确认并继续')}
-						</Button>
-					</div>
+					canConfirm && (
+						<div className={styles.footer}>
+							<Button
+								variant="primary"
+								icon={Check}
+								loading={confirming}
+								disabled={confirming}
+								data-testid="crew-canvas-confirm"
+								onClick={() => void handleConfirmCanvas()}
+							>
+								{isConfirmed ? meta.reconfirmLabel : meta.confirmLabel}
+							</Button>
+						</div>
+					)
 				}
 			>
 				<div className={styles.body}>
@@ -432,9 +458,7 @@ export function CrewCanvasDrawer({
 					{retainedKind === 'outline' && activeSnapshot && (
 						<OutlineEditor
 							key={`${workId}:${confirmNonce}`}
-							title={activeSnapshot.title}
-							summary={activeSnapshot.summary}
-							confirmed={activeSnapshot.confirmed}
+							showStatus={false}
 							items={activeSnapshot.items}
 							busy={confirming}
 							onChangeItems={setOutlineRows}
@@ -448,16 +472,17 @@ export function CrewCanvasDrawer({
 							items={activeSnapshot.items}
 							assets={bibleAssets?.assets}
 							confirmed={activeSnapshot.confirmed}
+							showStatus={false}
 							busy={confirming}
 							onSelectionChange={(ids, noteText) => {
-								setSelectedIllustrationIds(ids)
+								setIllustrationSelection(ids)
 								setIllustrationNote(noteText)
 							}}
 						/>
 					)}
 
 					{retainedKind === 'bible' && (
-						<div className={styles.stack}>
+						<div className={styles.stack} data-canvas-density="bible">
 							<Tabs
 								id="crew-canvas-bible-tabs"
 								label={t('设定集分类')}
@@ -619,58 +644,61 @@ export function CrewCanvasDrawer({
 					)}
 
 					{retainedKind === 'visual_finalize' && (
-						<div className={styles.stack}>
-							<span className={styles.sectionLabel}>
-								{t('画风基准与样张定稿')}
-							</span>
-							{(bibleAssets?.bible.style ?? []).length === 0 ? (
-								<div className={styles.emptyHint}>
-									{t('尚未生成画风基准设定。')}
-								</div>
-							) : (
-								(bibleAssets?.bible.style ?? []).map((st) => (
-									<StyleDossierDetail
-										key={st.id}
-										styleEntry={st}
-										assets={bibleAssets?.assets}
-										provenance={bibleAssets?.provenance.style[st.id]}
-										assetInfo={assetInfo}
-										compact
-										onSaveEntry={handleSaveStyle}
-										onAdoptCandidate={handleAdoptCandidate}
-										onRestoreVersion={handleRestoreVersion}
-										onReplaceUpload={handleReplaceUpload}
-										onPreviewImage={(src, title) => setPreview({ src, title })}
-										onJumpToRole={handleJumpToRole}
-									/>
-								))
-							)}
+						<div className={styles.stack} data-canvas-density="visual-finalize">
+							<div className={styles.stack} data-canvas-layout="key-art">
+								{(bibleAssets?.bible.style ?? []).length === 0 ? (
+									<div className={styles.emptyHint}>
+										{t('尚未生成画风基准设定。')}
+									</div>
+								) : (
+									(bibleAssets?.bible.style ?? []).map((st) => (
+										<StyleDossierDetail
+											key={st.id}
+											styleEntry={st}
+											assets={bibleAssets?.assets}
+											provenance={bibleAssets?.provenance.style[st.id]}
+											assetInfo={assetInfo}
+											compact
+											onSaveEntry={handleSaveStyle}
+											onAdoptCandidate={handleAdoptCandidate}
+											onRestoreVersion={handleRestoreVersion}
+											onReplaceUpload={handleReplaceUpload}
+											onPreviewImage={(src, title) =>
+												setPreview({ src, title })
+											}
+											onJumpToRole={handleJumpToRole}
+										/>
+									))
+								)}
+							</div>
 
-							<span className={styles.sectionLabel}>
-								{t('第一章主要角色定稿')}
-							</span>
-							{firstChapterCharacters.length === 0 ? (
-								<div className={styles.emptyHint}>
-									{t('暂未识别到第一章主要角色。')}
-								</div>
-							) : (
-								firstChapterCharacters.map((char) => (
-									<CharacterDossierDetail
-										key={char.id}
-										character={char}
-										assets={bibleAssets?.assets}
-										provenance={bibleAssets?.provenance.character[char.id]}
-										assetInfo={assetInfo}
-										compact
-										onSaveEntry={handleSaveCharacter}
-										onAdoptCandidate={handleAdoptCandidate}
-										onRestoreVersion={handleRestoreVersion}
-										onReplaceUpload={handleReplaceUpload}
-										onPreviewImage={(src, title) => setPreview({ src, title })}
-										onJumpToRole={handleJumpToRole}
-									/>
-								))
-							)}
+							<h3 className={styles.sectionLabel}>{t('第一章主要角色定稿')}</h3>
+							<div className={styles.stack} data-canvas-layout="character-art">
+								{firstChapterCharacters.length === 0 ? (
+									<div className={styles.emptyHint}>
+										{t('暂未识别到第一章主要角色。')}
+									</div>
+								) : (
+									firstChapterCharacters.map((char) => (
+										<CharacterDossierDetail
+											key={char.id}
+											character={char}
+											assets={bibleAssets?.assets}
+											provenance={bibleAssets?.provenance.character[char.id]}
+											assetInfo={assetInfo}
+											compact
+											onSaveEntry={handleSaveCharacter}
+											onAdoptCandidate={handleAdoptCandidate}
+											onRestoreVersion={handleRestoreVersion}
+											onReplaceUpload={handleReplaceUpload}
+											onPreviewImage={(src, title) =>
+												setPreview({ src, title })
+											}
+											onJumpToRole={handleJumpToRole}
+										/>
+									))
+								)}
+							</div>
 						</div>
 					)}
 				</div>

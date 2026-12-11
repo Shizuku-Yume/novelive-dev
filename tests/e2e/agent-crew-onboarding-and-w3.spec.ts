@@ -1080,16 +1080,30 @@ test('制片主线卡片、右侧画布、口头定稿、撤销与高花费确�
 			const drawer = page.getByTestId('crew-canvas-drawer')
 			await expect(drawer).toHaveAttribute('data-canvas-kind', 'outline')
 			await expect(page.getByTestId('shared-dossier-outline')).toBeVisible()
-			await page.getByLabel('章节标题 第 1 章').fill('潮汐与灯塔 · 修订')
+			const confirm = drawer.getByTestId('crew-canvas-confirm')
+			await expect(confirm).toHaveText('确认目录')
+			await expect(drawer.getByText('待确认', { exact: true })).toHaveCount(1)
+			await expect(drawer.getByText('共 3 章', { exact: true })).toBeVisible()
+			const title = drawer.getByLabel('章节标题 第 1 章')
+			await title.fill('潮汐与灯塔 · 修订')
+			await expect(drawer.getByText('已改', { exact: true })).toHaveCount(1)
 			await page.getByTestId('crew-canvas-confirm').click()
 			await expect
 				.poll(async () => (await calls(app, 'canvas.confirm')).length)
 				.toBe(1)
-			expect((await calls(app, 'canvas.confirm'))[0]?.kind).toBe('outline')
+			const [outlineConfirm] = await calls(app, 'canvas.confirm')
+			expect(outlineConfirm?.kind).toBe('outline')
+			expect(outlineConfirm?.note).toContain('潮汐与灯塔 → 潮汐与灯塔 · 修订')
 			await expect(
 				page.locator('[role="status"][aria-live="polite"] > *'),
 			).toHaveCount(0, { timeout: 5000 })
+			await expect(confirm).toHaveCount(0)
+			await expect(drawer.getByText('已确认', { exact: true })).toHaveCount(1)
 			await capture(page, '02-crew-canvas-outline-light.png')
+			await title.fill('潮汐与灯塔 · 二次修订')
+			await expect(confirm).toHaveText('更新目录')
+			await title.fill('潮汐与灯塔')
+			await expect(confirm).toHaveCount(0)
 			await page.getByTestId('crew-canvas-close').click()
 			await expect(drawer).toBeHidden()
 		})
@@ -1101,10 +1115,20 @@ test('制片主线卡片、右侧画布、口头定稿、撤销与高花费确�
 			await expect(
 				page.getByTestId('shared-dossier-illustrations'),
 			).toBeVisible()
-			await page
-				.getByTestId('illustration-card-illu-1')
-				.getByRole('checkbox')
-				.click()
+			const excluded = drawer.getByRole('button', {
+				name: '雾港全景彩页',
+				exact: true,
+			})
+			await expect(excluded).toHaveAttribute('aria-pressed', 'true')
+			await excluded.press('Space')
+			await expect(excluded).toHaveAttribute('aria-pressed', 'false')
+			const selected = drawer.getByTestId('illustration-card-illu-2')
+			await selected.hover()
+			await selected.getByRole('button', { name: '查看与裁切焦点' }).click()
+			const cropDialog = page.getByRole('dialog', { name: '凛的人物设定图' })
+			await cropDialog.getByLabel('裁切区域与参考焦点备注').fill('衣领与发饰')
+			await cropDialog.getByRole('button', { name: '保存裁切焦点备注' }).click()
+			await expect(selected.getByText('焦点：衣领与发饰')).toBeVisible()
 			await page.getByTestId('crew-canvas-confirm').click()
 			await expect
 				.poll(async () => (await calls(app, 'canvas.confirm')).length)
@@ -1112,6 +1136,10 @@ test('制片主线卡片、右侧画布、口头定稿、撤销与高花费确�
 			const illustrationConfirm = (await calls(app, 'canvas.confirm'))[1]
 			expect(illustrationConfirm?.kind).toBe('illustrations')
 			expect(illustrationConfirm?.selectedIds).not.toContain('illu-1')
+			expect(illustrationConfirm?.selectedIds).toContain('illu-2')
+			expect(illustrationConfirm?.note).toContain(
+				'凛的人物设定图（裁切焦点：衣领与发饰）',
+			)
 			await page.getByTestId('crew-canvas-close').click()
 			await expect(drawer).toBeHidden()
 		})

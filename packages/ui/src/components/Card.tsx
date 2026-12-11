@@ -179,19 +179,35 @@ export function ProgressBar({
 	height = 6,
 	active,
 	label,
+	tone,
 }: {
 	/** 已完成的真实比例；undefined = 进度未知的不定态（不显示虚构百分比）。 */
 	value?: number
 	height?: number
 	active?: boolean
 	label?: string
+	/** `'muted'`：仅对不定态生效，填充降为变体色，用于会话列表等密集场景。 */
+	tone?: 'muted'
 }) {
 	// 不定态（value 缺省）没有真实比例可言：省略 aria-valuenow——
-	// ARIA progressbar 语义里这就是 indeterminate，绝不谎报一个百分比。
+	// ARIA progressbar 语义里这就是 indeterminate，绝不谎报一个百分比；
+	// 视觉上是 32% 短段在轨道内滑动（progress-indeterminate），
+	// 不是一条 100% 实色满条冒充「已完成」。
 	const percent =
 		value === undefined
 			? undefined
 			: Math.round(Math.max(0, Math.min(1, value)) * 100)
+	const indeterminate = percent === undefined
+	// 不定态不挂 styles.fill：全局类自带宽度/底色，避免与 .fill 同级规则
+	// 依赖打包顺序；determinate 才用 scaleX 宽度 + active 扫光。
+	const fillClass = indeterminate
+		? [
+				'progress-indeterminate',
+				tone === 'muted' && 'progress-indeterminate-muted',
+			]
+				.filter(Boolean)
+				.join(' ')
+		: [styles.fill, active && 'progress-sheen'].filter(Boolean).join(' ')
 	return (
 		<div
 			className={styles.track}
@@ -203,9 +219,10 @@ export function ProgressBar({
 			aria-valuenow={percent}
 		>
 			<div
-				className={active ? `progress-sheen ${styles.fill}` : styles.fill}
+				className={fillClass}
 				style={{
-					transform: `scaleX(${percent === undefined ? 1 : percent / 100})`,
+					transform:
+						percent === undefined ? undefined : `scaleX(${percent / 100})`,
 				}}
 			/>
 		</div>

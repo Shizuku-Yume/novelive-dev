@@ -6,6 +6,7 @@ import {
 	Play,
 	Square,
 } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import {
 	Button,
@@ -36,7 +37,7 @@ function Cover({ workId }: { workId: string }) {
 		<span
 			className={styles.cover}
 			aria-hidden="true"
-			style={{ background: coverGradient(workId) }}
+			style={{ '--cover-bg': coverGradient(workId) } as CSSProperties}
 		/>
 	)
 }

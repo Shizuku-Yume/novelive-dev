@@ -6,7 +6,10 @@ import {
 	type Page,
 	test,
 } from '@playwright/test'
-import { startW4OfflineModelServer } from '../e2e/support/agent-crew-w4-mock-server'
+import {
+	startW4OfflineModelServer,
+	type W4OfflineModelServer,
+} from '../e2e/support/agent-crew-w4-mock-server'
 import {
 	callCreator,
 	captureSurface,
@@ -18,6 +21,7 @@ import {
 	PARITY_SAMPLE_NOVEL,
 	SHOTS_DIR,
 	type SurfaceBaseline,
+	seedCharacterCandidates,
 	seedIllustrationAssets,
 	setVolatileNeedles,
 } from './support'
@@ -105,7 +109,8 @@ test.describe('0.2.0 parity surfaces', () => {
 	let page: Page
 	let workId = ''
 	let runRoot = ''
-	let closeMock: (() => Promise<void>) | undefined
+	let projectDir = ''
+	let mockServer: W4OfflineModelServer
 
 	test.beforeAll(async () => {
 		test.setTimeout(600_000)
@@ -123,8 +128,7 @@ test.describe('0.2.0 parity surfaces', () => {
 		await mkdir(projectsDir, { recursive: true })
 		await writeFile(sourceTxtPath, PARITY_SAMPLE_NOVEL, 'utf8')
 
-		const mockServer = await startW4OfflineModelServer()
-		closeMock = () => mockServer.close()
+		mockServer = await startW4OfflineModelServer()
 		setVolatileNeedles({ baseUrl: mockServer.baseUrl, runRoot })
 
 		const launched = await launchParityElectron(authorProfile, authorHome)
@@ -140,7 +144,7 @@ test.describe('0.2.0 parity surfaces', () => {
 		// TXT 原文没有插图，插图筛选画布是空态；对照需要候选图，按播种
 		// 助手直写 project.db（creator 停在门禁空转，WAL 无并发冲突）。
 		const library = await callCreator(page, 'library.list', {})
-		const projectDir =
+		projectDir =
 			library.works.find((w) => w.workId === workId)?.project?.directory ?? ''
 		if (!projectDir) throw new Error('书库里找不到刚创建的工程目录')
 		await seedIllustrationAssets(projectDir, workId)
@@ -148,7 +152,7 @@ test.describe('0.2.0 parity surfaces', () => {
 
 	test.afterAll(async () => {
 		await app?.close().catch(() => {})
-		await closeMock?.().catch(() => {})
+		await mockServer?.close().catch(() => {})
 		if (runRoot && !process.env.NL_PARITY_KEEP) {
 			await rm(runRoot, { recursive: true, force: true })
 		}
@@ -292,6 +296,22 @@ test.describe('0.2.0 parity surfaces', () => {
 		)
 	})
 
+	test('session-rail-topic-form', async () => {
+		await captureSurface(
+			page,
+			'session-rail-topic-form',
+			{ prefixes: null, note: '发起专项讨论的范围 Chip 表单' },
+			async () => {
+				await goHash(page, `/work/${workId}/crew?role=writer`)
+				await expect(page.getByTestId('crew-top-bar')).toBeVisible()
+				await page.getByTestId('crew-rail-toggle').click()
+				await expect(page.getByTestId('crew-session-rail')).toBeVisible()
+				await page.getByTestId('crew-new-topic-btn').click()
+				await expect(page.getByTestId('crew-topic-form')).toBeVisible()
+			},
+		)
+	})
+
 	test('canvas-outline', async () => {
 		await captureSurface(
 			page,
@@ -299,6 +319,7 @@ test.describe('0.2.0 parity surfaces', () => {
 			BASELINE['canvas-outline'],
 			async () => {
 				await openCanvas('outline', 'shared-dossier-outline')
+				await expect(page.getByTestId('crew-canvas-confirm')).toHaveCount(0)
 			},
 		)
 	})
@@ -310,10 +331,38 @@ test.describe('0.2.0 parity surfaces', () => {
 			BASELINE['canvas-illustrations'],
 			async () => {
 				await openCanvas('illustrations', 'shared-dossier-illustrations')
-				// 播种的两张原作插图候选必须真的渲染出来，否则就是空筛选。
 				await expect(page.getByTestId('crew-canvas-drawer')).toContainText(
 					'第一章插图 · 雨夜初遇',
 				)
+			},
+		)
+	})
+
+	test('canvas-illustrations-mixed-selection', async () => {
+		await captureSurface(
+			page,
+			'canvas-illustrations-mixed',
+			BASELINE['canvas-illustrations'],
+			async () => {
+				await openCanvas('illustrations', 'shared-dossier-illustrations')
+				const dawn = page.getByRole('button', {
+					name: '第二章插图 · 晨光启程',
+					exact: true,
+				})
+				const rain = page.getByRole('button', {
+					name: '第一章插图 · 雨夜初遇',
+					exact: true,
+				})
+				await expect(dawn).toHaveAttribute('aria-pressed', 'true')
+				await dawn.click()
+				await expect(dawn).toHaveAttribute('aria-pressed', 'false')
+				await expect(rain).toHaveAttribute('aria-pressed', 'true')
+				await dawn.press('Tab')
+				await expect(
+					page
+						.getByTestId('illustration-card-ill-ch0002-dawn')
+						.getByRole('button', { name: '查看与裁切焦点' }),
+				).toBeFocused()
 			},
 		)
 	})
@@ -328,6 +377,42 @@ test.describe('0.2.0 parity surfaces', () => {
 				await expect(
 					page.getByTestId('shared-dossier-character'),
 				).toContainText('爱丽丝')
+			},
+		)
+	})
+
+	test('canvas-visual-finalize-characters', async () => {
+		const assetId = await seedCharacterCandidates(projectDir, workId)
+		await captureSurface(
+			page,
+			'canvas-visual-finalize-characters',
+			{
+				prefixes: ['visual-workbench-character-real'],
+				note: '首章角色定稿画布的三个立绘版本',
+			},
+			async () => {
+				await openCanvas('visual_finalize', 'shared-dossier-style')
+				const asset = page.getByTestId(`dossier-asset-${assetId}`)
+				const thumbnails = asset.locator('button[aria-pressed]')
+				await expect(thumbnails).toHaveCount(3)
+				await asset.evaluate((element) =>
+					element.scrollIntoView({ block: 'start' }),
+				)
+				await expect(thumbnails.last()).toBeInViewport()
+			},
+		)
+	})
+
+	test('canvas-bible', async () => {
+		await captureSurface(
+			page,
+			'canvas-bible',
+			{ prefixes: null, note: '作品设定集核对画布' },
+			async () => {
+				await openCanvas('bible', 'shared-dossier-character')
+				await expect(page.getByTestId('crew-canvas-drawer')).toContainText(
+					'爱丽丝',
+				)
 			},
 		)
 	})
@@ -504,5 +589,65 @@ test.describe('0.2.0 parity surfaces', () => {
 				)
 				.toBe(true)
 		})
+	})
+
+	test('session-rail-running', async () => {
+		const { revision } = await callCreator(page, 'workSettings.get', { workId })
+		await callCreator(page, 'workSettings.save', {
+			workId,
+			revision,
+			patch: { workflowPreset: 'full_auto' },
+		})
+		mockServer.holdNextImages(true)
+		const prepareRunningRail = async () => {
+			await goHash(page, `/work/${workId}/crew?role=painter`)
+			await expect(page.getByTestId('crew-top-bar')).toBeVisible()
+			await page.getByTestId('crew-rail-toggle').click()
+			const rail = page.getByTestId('crew-session-rail')
+			const progress = rail.getByRole('progressbar')
+			await expect(progress).toBeVisible()
+			await expect(progress).toHaveCSS('height', '2px')
+			await expect(progress).not.toHaveAttribute('aria-valuenow')
+			const running = rail
+				.getByTestId(/^crew-session-item-/)
+				.filter({ has: page.getByRole('progressbar') })
+			await running.getByRole('button').click()
+			await expect(running).toHaveAttribute('data-active', 'true')
+		}
+		try {
+			await callCreator(page, 'crew.resume', { workId })
+			await mockServer.waitForHeldImage()
+			await captureSurface(
+				page,
+				'session-rail-running',
+				{
+					prefixes: ['production-real', 'agent-panel'],
+					note: '画师会话制作中的 2px 不定态进度条',
+				},
+				prepareRunningRail,
+			)
+			// prefers-reduced-motion 退化态：不定态段不滑动，
+			// 落在一条安静的满宽 hairline 底轨上。
+			await page.emulateMedia({ reducedMotion: 'reduce' })
+			try {
+				await captureSurface(
+					page,
+					'session-rail-running-reduced',
+					{
+						prefixes: null,
+						note: '减弱动效下的不定态进度条退化态',
+					},
+					prepareRunningRail,
+				)
+			} finally {
+				await page.emulateMedia({ reducedMotion: 'no-preference' })
+			}
+		} finally {
+			try {
+				await callCreator(page, 'crew.stop', { workId })
+			} finally {
+				mockServer.releaseHeldImages()
+			}
+		}
 	})
 })

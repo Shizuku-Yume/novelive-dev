@@ -3,8 +3,8 @@ import { Check, Crop, Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
 	Button,
-	Checkbox,
 	Field,
+	IconButton,
 	Modal,
 	StatusTag,
 	Textarea,
@@ -21,6 +21,7 @@ export interface IllustrationScreeningGridProps {
 	assets?: readonly BibleAssetDto[]
 	confirmed?: boolean
 	busy?: boolean
+	showStatus?: boolean
 	confirmLabel?: string
 	onSelectionChange?: (selectedIds: string[], note: string) => void
 	onConfirm?: (selectedIds: string[], note: string) => Promise<void> | void
@@ -31,6 +32,7 @@ export function IllustrationScreeningGrid({
 	assets = [],
 	confirmed = false,
 	busy = false,
+	showStatus = true,
 	confirmLabel,
 	onSelectionChange,
 	onConfirm,
@@ -59,6 +61,7 @@ export function IllustrationScreeningGrid({
 	}, [assets])
 
 	const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+	const allSelected = selectedIds.length === items.length
 
 	const buildCombinedNote = (
 		baseNote: string,
@@ -89,23 +92,18 @@ export function IllustrationScreeningGrid({
 		onSelectionChange?.(nextIds, buildCombinedNote(nextNote, nextCropNotes))
 	}
 
-	const toggleItem = (itemId: string, checked: boolean) => {
-		const next = checked
-			? Array.from(new Set([...selectedIds, itemId]))
-			: selectedIds.filter((id) => id !== itemId)
+	const toggleItem = (itemId: string) => {
+		const next = selectedSet.has(itemId)
+			? selectedIds.filter((id) => id !== itemId)
+			: [...selectedIds, itemId]
 		setSelectedIds(next)
 		emitChange(next, note, cropNotes)
 	}
 
-	const handleSelectAll = () => {
-		const next = items.map((item) => item.itemId)
+	const toggleAll = () => {
+		const next = allSelected ? [] : items.map((item) => item.itemId)
 		setSelectedIds(next)
 		emitChange(next, note, cropNotes)
-	}
-
-	const handleClearAll = () => {
-		setSelectedIds([])
-		emitChange([], note, cropNotes)
 	}
 
 	const openInspect = (item: CanvasItemDto) => {
@@ -142,30 +140,17 @@ export function IllustrationScreeningGrid({
 							total: items.length,
 						})}
 					</span>
-					<StatusTag size="sm" tone={confirmed ? 'success' : 'warning'}>
-						{confirmed ? t('已确认') : t('待筛选')}
-					</StatusTag>
+					{showStatus && (
+						<StatusTag size="sm" tone={confirmed ? 'success' : 'warning'}>
+							{confirmed ? t('已确认') : t('待筛选')}
+						</StatusTag>
+					)}
 				</div>
 
 				{items.length > 0 && (
-					<div className={styles.toolbarActions}>
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							onClick={handleSelectAll}
-						>
-							{t('全选')}
-						</Button>
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							onClick={handleClearAll}
-						>
-							{t('清空')}
-						</Button>
-					</div>
+					<Button size="sm" variant="ghost" disabled={busy} onClick={toggleAll}>
+						{allSelected ? t('清空') : t('全选')}
+					</Button>
 				)}
 			</div>
 
@@ -210,11 +195,13 @@ export function IllustrationScreeningGrid({
 									.join(' ')}
 							>
 								<div className={styles.thumbWrap}>
-									<button
-										type="button"
+									<Button
+										variant="ghost"
 										className={styles.thumbBtn}
-										aria-label={t('预览 {{title}}', { title })}
-										onClick={() => openInspect(item)}
+										aria-label={title}
+										aria-pressed={isSelected}
+										disabled={busy}
+										onClick={() => toggleItem(item.itemId)}
 									>
 										{imgUrl ? (
 											<img
@@ -223,33 +210,27 @@ export function IllustrationScreeningGrid({
 												className={styles.thumbImg}
 											/>
 										) : (
-											<div className={styles.thumbPlaceholder}>
+											<span className={styles.thumbPlaceholder}>
 												{t('暂无预览')}
-											</div>
+											</span>
 										)}
-									</button>
-									<button
-										type="button"
+									</Button>
+									{isSelected && (
+										<span className="nl-check-badge" aria-hidden="true">
+											<Check size={13} strokeWidth={1.8} />
+										</span>
+									)}
+									<IconButton
+										size={28}
+										icon={imgUrl ? Crop : Maximize2}
 										className={styles.cropBtn}
-										onClick={() => openInspect(item)}
-									>
-										{imgUrl ? (
-											<Crop size={11} strokeWidth={1.8} />
-										) : (
-											<Maximize2 size={11} strokeWidth={1.8} />
-										)}
-										<span>{t('查看与裁切焦点')}</span>
-									</button>
-								</div>
-
-								<div className={styles.cardHead}>
-									<Checkbox
-										checked={isSelected}
+										label={t('查看与裁切焦点')}
 										disabled={busy}
-										label={<span className={styles.cardTitle}>{title}</span>}
-										onChange={(checked) => toggleItem(item.itemId, checked)}
+										onClick={() => openInspect(item)}
 									/>
 								</div>
+
+								<span className={styles.cardTitle}>{title}</span>
 
 								{hints.length > 0 && (
 									<div className={styles.badgesRow}>

@@ -8,6 +8,7 @@ import { useRef, useState } from 'react'
 import {
 	Button,
 	Chip,
+	Collapse,
 	EmptyState,
 	IconButton,
 	RoleBadge,
@@ -123,7 +124,7 @@ export function SessionRail({
 					{t('发起专项讨论')}
 				</Button>
 
-				{topicFormOpen && (
+				<Collapse open={topicFormOpen}>
 					<form
 						className={styles.topicForm}
 						onSubmit={(event) => void handleSubmitTopic(event)}
@@ -169,12 +170,17 @@ export function SessionRail({
 							</Button>
 						</div>
 					</form>
-				)}
+				</Collapse>
 			</div>
 
 			<ScrollArea className={styles.listScroll}>
 				<div className={styles.listInner} ref={listRef}>
-					<SlidingIndicator containerRef={listRef} axis="y" />
+					{/* axis 必须 both：.listInner 有水平 padding，只滑 y 会让卡片 x 固定在 0、与条目错位 8px */}
+					<SlidingIndicator
+						containerRef={listRef}
+						axis="both"
+						className={styles.activeCard}
+					/>
 					{loading && sessions.length === 0 ? (
 						<div className={styles.skeletonList}>
 							<Skeleton height={58} delay={150} />
@@ -216,7 +222,7 @@ export function SessionRail({
 											tone={statusMeta.itemTone}
 											currentAction={session.lastTextPreview || undefined}
 											subtitle={formatSessionSubtitle(session, volumeLabel)}
-											progress={isRunning ? 0.45 : undefined}
+											progressHeight={2}
 											progressActive={isRunning}
 											active={session.sessionId === activeSessionId}
 											onClick={() => onSelectSession(session.sessionId)}

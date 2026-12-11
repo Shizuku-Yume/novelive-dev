@@ -6,7 +6,6 @@ import type {
 	ClientFrame,
 	Command,
 	CommandInput,
-	CrewOverviewDto,
 	CrewProposalDto,
 	CrewRoleDto,
 	EventEnvelope,
@@ -959,8 +958,9 @@ test('Agent Crew UI & Sidebar v3 end-to-end flows in light and dark themes', asy
 					)
 					return items.map((el) => el.textContent?.trim() ?? '')
 				})
+				// 「制作」跟在 3 个作品导航项之后，其后是展开的 7 个角色链接。
 				const crewIdx = navOrder.findIndex((text) => text.includes('制作'))
-				expect(crewIdx).toBe(navOrder.length - 1)
+				expect(crewIdx).toBe(3)
 				expect(
 					navOrder.slice(0, 3).map((s) => s.replace(/\d+$/, '').trim()),
 				).toEqual(['游玩', '编辑', '设定集'])
@@ -981,9 +981,29 @@ test('Agent Crew UI & Sidebar v3 end-to-end flows in light and dark themes', asy
 						page.getByTestId(`sidebar-crew-role-${role}`),
 					).toBeVisible()
 				}
+				// 状态词固定为 空闲/制作中/已停止/待确认：detail 不再进状态副行，
+				// 空闲角色不写副行
 				await expect(
 					page.getByTestId('sidebar-crew-role-writer'),
-				).toContainText('起草第 2 章第 2 场')
+				).toContainText('制作中')
+				await expect(
+					page.getByTestId('sidebar-crew-role-writer'),
+				).not.toContainText('起草第 2 章第 2 场')
+				await expect(
+					page.getByTestId('sidebar-crew-role-painter'),
+				).toContainText('制作中')
+				await expect(
+					page.getByTestId('sidebar-crew-role-painter'),
+				).not.toContainText('绘制凛的日常立绘')
+				await expect(
+					page.getByTestId('sidebar-crew-role-producer'),
+				).toContainText('待确认')
+				await expect(
+					page.getByTestId('sidebar-crew-role-producer'),
+				).not.toContainText('待确认第 2 章开场提案')
+				await expect(
+					page.getByTestId('sidebar-crew-role-archivist'),
+				).not.toContainText('空闲')
 
 				await capture(page, 'crew-producer-light.png')
 
@@ -992,6 +1012,28 @@ test('Agent Crew UI & Sidebar v3 end-to-end flows in light and dark themes', asy
 				await crewToggle.click()
 				await expect(crewToggle).toHaveAttribute('aria-expanded', 'true')
 
+				await page.getByTestId('sidebar-crew-role-writer').click()
+				await expect
+					.poll(() => page.evaluate(() => window.location.hash))
+					.toContain('role=writer')
+				// 选中角色行向读屏暴露 aria-current="page"
+				await expect(
+					page.getByTestId('sidebar-crew-role-writer'),
+				).toHaveAttribute('aria-current', 'page')
+				// 灰底滑动指示器只认一级项，不跟到角色子行（单层选中）
+				await expect(workNav.locator('span[data-visible="true"]')).toHaveCount(
+					0,
+				)
+
+				// 角色行是真实链接：键盘聚焦 + Enter 与点击等价
+				await page.getByTestId('sidebar-crew-role-painter').focus()
+				await page.keyboard.press('Enter')
+				await expect
+					.poll(() => page.evaluate(() => window.location.hash))
+					.toContain('role=painter')
+				await expect(
+					page.getByTestId('sidebar-crew-role-painter'),
+				).toHaveAttribute('aria-current', 'page')
 				await page.getByTestId('sidebar-crew-role-writer').click()
 				await expect
 					.poll(() => page.evaluate(() => window.location.hash))
@@ -1026,6 +1068,28 @@ test('Agent Crew UI & Sidebar v3 end-to-end flows in light and dark themes', asy
 				await expect(
 					page.getByTestId('crew-session-item-sess-writer-ch02'),
 				).toBeVisible()
+
+				// 选中玻璃卡的 x 范围必须与选中条目一致（列表有水平 padding，
+				// 指示器只滑 y 会错位 8px）
+				await expect
+					.poll(async () =>
+						rail.evaluate((root) => {
+							const active = root.querySelector<HTMLElement>(
+								'[data-testid^="crew-session-item-"][data-active="true"]',
+							)
+							const indicator = root.querySelector<HTMLElement>(
+								'span[data-visible="true"][aria-hidden="true"]',
+							)
+							if (!active || !indicator) return null
+							const item = active.getBoundingClientRect()
+							const card = indicator.getBoundingClientRect()
+							return {
+								dx: Math.round(card.x - item.x),
+								dr: Math.round(card.right - item.right),
+							}
+						}),
+					)
+					.toEqual({ dx: 0, dr: 0 })
 
 				// Switch to painter and check asset domain grouping
 				await page.getByTestId('sidebar-crew-role-painter').click()
@@ -1291,15 +1355,6 @@ test('Agent Crew UI & Sidebar v3 end-to-end flows in light and dark themes', asy
 					.toBe(true)
 
 				await capture(page, 'crew-work-settings-light.png')
-				await settingsDrawer
-					.getByRole('button', { name: '关闭' })
-					.first()
-					.click()
-				await expect(settingsDrawer).toBeHidden()
-
-				// Also verify opening from sidebar current work header button
-				await page.getByTestId('sidebar-work-settings-btn').click()
-				await expect(settingsDrawer).toBeVisible()
 				await settingsDrawer
 					.getByRole('button', { name: '关闭' })
 					.first()

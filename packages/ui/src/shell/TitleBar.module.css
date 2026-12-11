@@ -17,34 +17,21 @@
 	-webkit-app-region: no-drag;
 }
 
-.control {
-	display: grid;
-	place-items: center;
-	width: 36px;
-	height: 26px;
-	border-radius: var(--radius-control);
-	color: var(--color-on-surface-variant);
-	transition:
-		background var(--dur-fast) var(--ease-out),
-		color var(--dur-fast) var(--ease-out);
-}
-
-.control:hover {
-	background: var(--white-70);
-	color: var(--color-on-surface);
-}
-
+/* 窗口控件 = 共享 IconButton（36×26 由 size/style 给出）：只保留按下与关闭色，
+   尺寸/圆角/常规悬停由 nl-icon-btn 与 .icon 基座承担 */
 .control:active {
 	background: var(--white-90);
 }
 
-.close:hover,
-.close:active {
+/* nl-icon-btn 的 :hover 特异性更高（.class:pseudo:not()），关闭红要再多垫一层 */
+.controls .control.close:hover,
+.controls .control.close:active {
 	background: var(--color-error-container);
 	color: var(--color-on-error-container);
 }
 
-.restore {
+/* 还原图标做在 svg 上，与按钮的 :active 缩放互不干扰 */
+.restore svg {
 	transform: scaleX(-1);
 }
 
@@ -73,8 +60,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.bar[data-player],
-	.control {
+	.bar[data-player] {
 		transition: none;
 	}
 }
