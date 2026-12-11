@@ -99,41 +99,48 @@ export async function observeStop(
 		await button.filter({ hasText: /^停止$/ }).click()
 		await expect(page.getByTestId('crew-work-progress')).toContainText('已暂停')
 		await expect(button).toHaveText('继续制作')
-		const acknowledged = counts(db)
+		const acknowledged = stableState(db)
 		const statusesAcknowledged = archivistStatuses(db)
-		const versionAcknowledged = dataVersion(db)
+		const versionAcknowledged = acknowledged.version
 		evidence.probe.push(
 			'Stop acknowledgement：crew.stop 返回，工作状态已暂停、按钮为继续制作。',
 		)
 		evidence.probe.push(
-			`确认时 session 状态计数：${JSON.stringify(sessionsBefore)} → ${JSON.stringify(statusesAcknowledged)}；PRAGMA data_version ${versionBeforeClick} → ${versionAcknowledged}；确认前后各表行数：${JSON.stringify(Object.fromEntries(before))} → ${JSON.stringify(Object.fromEntries(acknowledged))}。`,
+			`确认时 session 状态计数：${JSON.stringify(sessionsBefore)} → ${JSON.stringify(statusesAcknowledged)}；PRAGMA data_version ${versionBeforeClick} → ${versionAcknowledged}；确认前后各表行数：${JSON.stringify(Object.fromEntries(before))} → ${JSON.stringify(Object.fromEntries(acknowledged.counts))}。`,
 		)
 
-		let previous = stableState(db)
-		let stableSamples = 0
-		const settleStarted = performance.now()
-		while (performance.now() - settleStarted < 10_000 && stableSamples < 2) {
-			await delay(500)
-			const next = stableState(db)
-			stableSamples =
-				!active.get() && sameState(previous, next) ? stableSamples + 1 : 0
-			previous = next
-		}
+		// 结算窗口是固定的两秒：Stop acknowledgement 的事务/状态写入（UPDATE，
+		// 不变行数、不新增会话条目）只允许落在这里。行数或会话条目在确认后
+		// 任何时点变化都直接记为停止失败，窗口之后连 data_version 也不许再动。
+		await delay(2_000)
 		const settled = stableState(db)
 		const statusesSettled = archivistStatuses(db)
-		const settleDiff = [...settled.counts].flatMap(([table, count]) =>
-			count === acknowledged.get(table)
+		const ackViolations: string[] = []
+		if (
+			settled.entries.length !== acknowledged.entries.length ||
+			settled.entries.some(
+				(entry, index) => entry !== acknowledged.entries[index],
+			)
+		)
+			ackViolations.push('停止确认后 session_entry 序列新增或变化')
+		const ackCountDiff = [...settled.counts].flatMap(([table, count]) =>
+			count === acknowledged.counts.get(table)
 				? []
-				: [`${table} ${acknowledged.get(table)} → ${count}`],
+				: [`${table} ${acknowledged.counts.get(table)} → ${count}`],
 		)
+		if (ackCountDiff.length)
+			ackViolations.push(`停止确认后表行数变化：${ackCountDiff.join('；')}`)
+		if (active.get())
+			ackViolations.push('停止确认 2 秒后资料员会话仍为 running')
 		evidence.probe.push(
-			`Stop acknowledgement 后的预期状态写入（session 状态计数、表行数）：${JSON.stringify(statusesAcknowledged)} → ${JSON.stringify(statusesSettled)}；${settleDiff.length ? settleDiff.join('；') : '表行数未变化'}；data_version ${versionAcknowledged} → ${settled.version}。`,
+			`确认后 2 秒结算窗口：session 状态计数 ${JSON.stringify(statusesAcknowledged)} → ${JSON.stringify(statusesSettled)}；data_version ${versionAcknowledged} → ${settled.version}（窗口内容忍 UPDATE 类状态写入）；表行数与会话条目序列须不变。${
+				ackViolations.length
+					? `违规：${ackViolations.join('；')}。`
+					: '未变，无违规。'
+			}`,
 		)
-		if (stableSamples < 2)
-			evidence.probe.push('停止后 10 秒内 session/DB 未稳定；该探针记为失败。')
 		const settledRows = (await timelineEntries(page)).rows
-		const postStopWrites: string[] =
-			stableSamples < 2 ? ['Stop acknowledgement 后 session/DB 未稳定'] : []
+		const postStopWrites: string[] = [...ackViolations]
 		const started = performance.now()
 		while (performance.now() - started < 30_000) {
 			await delay(Math.min(500, 30_000 - (performance.now() - started)))
@@ -161,8 +168,8 @@ export async function observeStop(
 		)
 		evidence.probe.push(
 			postStopWrites.length
-				? `Stop settled 后仍有写入/条目变化：${[...new Set(postStopWrites)].join('；')}`
-				: 'Stop settled 后 30 秒内未观察到数据库写入或新的时间线条目。',
+				? `停止确认后仍有写入/条目变化：${[...new Set(postStopWrites)].join('；')}`
+				: '停止确认后 30 秒内未观察到数据库写入或新的时间线条目。',
 		)
 		return postStopWrites.length > 0
 	} finally {
