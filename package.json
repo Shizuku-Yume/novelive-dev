@@ -25,7 +25,9 @@
 		"test": "vitest run",
 		"check:boundaries": "node scripts/check-boundaries.mjs",
 		"check": "pnpm check:boundaries && pnpm typecheck && pnpm lint && pnpm test",
-		"test:e2e": "pnpm build && playwright test"
+		"test:e2e": "pnpm build && playwright test",
+		"test:real": "playwright test -c playwright.real.config.ts",
+		"test:parity": "playwright test -c playwright.parity.config.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.8",
