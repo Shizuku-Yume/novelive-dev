@@ -12,11 +12,6 @@ import {
 	isRetryableAssistantError,
 	retryDelayMs,
 } from '@earendil-works/pi-ai/utils/retry'
-import type { RunExecution } from '../../agent/policy.js'
-import {
-	type ModelAttemptTrace,
-	modelAttemptTrace,
-} from '../../agent/trace-context.js'
 import { createReplayFetch } from '../../replay/index.js'
 import { recordTextUsage, SpendBudgetError } from '../../usage'
 import {
@@ -30,7 +25,9 @@ import {
 	type TextModelErrorCode,
 } from './errors.js'
 import { supportsLongCacheRetention } from './model.js'
+import type { RunExecution } from './policy.js'
 import { createStreamBudget } from './stream-budget.js'
+import { type ModelAttemptTrace, modelAttemptTrace } from './trace-context.js'
 import { sumUsage } from './usage.js'
 import { compactContextImages } from './vision-image.js'
 

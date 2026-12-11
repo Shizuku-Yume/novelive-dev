@@ -13,7 +13,6 @@ import en_shell from './en/shell.json'
 import en_styles from './en/styles.json'
 import en_usage from './en/usage.json'
 import en_welcome from './en/welcome.json'
-import en_work from './en/work.json'
 import ja_bible from './ja/bible.json'
 import ja_components from './ja/components.json'
 import ja_crew from './ja/crew.json'
@@ -29,7 +28,6 @@ import ja_shell from './ja/shell.json'
 import ja_styles from './ja/styles.json'
 import ja_usage from './ja/usage.json'
 import ja_welcome from './ja/welcome.json'
-import ja_work from './ja/work.json'
 import zhCN_bible from './zh-CN/bible.json'
 import zhCN_components from './zh-CN/components.json'
 import zhCN_crew from './zh-CN/crew.json'
@@ -45,7 +43,6 @@ import zhCN_shell from './zh-CN/shell.json'
 import zhCN_styles from './zh-CN/styles.json'
 import zhCN_usage from './zh-CN/usage.json'
 import zhCN_welcome from './zh-CN/welcome.json'
-import zhCN_work from './zh-CN/work.json'
 import zhTW_bible from './zh-TW/bible.json'
 import zhTW_components from './zh-TW/components.json'
 import zhTW_crew from './zh-TW/crew.json'
@@ -61,7 +58,6 @@ import zhTW_shell from './zh-TW/shell.json'
 import zhTW_styles from './zh-TW/styles.json'
 import zhTW_usage from './zh-TW/usage.json'
 import zhTW_welcome from './zh-TW/welcome.json'
-import zhTW_work from './zh-TW/work.json'
 
 export const locales = ['zh-CN', 'zh-TW', 'en', 'ja'] as const
 export type Locale = (typeof locales)[number]
@@ -81,7 +77,6 @@ export const namespaces = [
 	'styles',
 	'usage',
 	'welcome',
-	'work',
 ] as const
 
 export const resources = {
@@ -101,7 +96,6 @@ export const resources = {
 		styles: zhCN_styles,
 		usage: zhCN_usage,
 		welcome: zhCN_welcome,
-		work: zhCN_work,
 	},
 	'zh-TW': {
 		bible: zhTW_bible,
@@ -119,7 +113,6 @@ export const resources = {
 		styles: zhTW_styles,
 		usage: zhTW_usage,
 		welcome: zhTW_welcome,
-		work: zhTW_work,
 	},
 	en: {
 		bible: en_bible,
@@ -137,7 +130,6 @@ export const resources = {
 		styles: en_styles,
 		usage: en_usage,
 		welcome: en_welcome,
-		work: en_work,
 	},
 	ja: {
 		bible: ja_bible,
@@ -155,6 +147,5 @@ export const resources = {
 		styles: ja_styles,
 		usage: ja_usage,
 		welcome: ja_welcome,
-		work: ja_work,
 	},
 }

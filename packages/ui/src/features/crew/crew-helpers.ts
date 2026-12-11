@@ -361,6 +361,22 @@ const INTERNAL_ERROR_CODE_RE =
 const STACK_TRACE_RE =
 	/(?:^\s*at\s+\S+\s+\(|^\s*(?:Error|TypeError|SyntaxError):\s+)/m
 
+const PARENTHESIZED_UUID_RE =
+	/[(（][^()（）]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[^()（）]*[)）]/gi
+const STYLE_UUID_RE =
+	/\bstyle:\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+const BARE_UUID_RE =
+	/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+
+function stripInternalUuidReferences(text: string): string {
+	return text
+		.replace(PARENTHESIZED_UUID_RE, '')
+		.replace(STYLE_UUID_RE, '')
+		.replace(BARE_UUID_RE, '')
+		.replace(/[ \t]{2,}/g, ' ')
+		.replace(/[ \t]+([，。；：！？、,.;:!?）)])/g, '$1')
+}
+
 const INLINE_CODE_TRANSLATIONS: Readonly<Record<string, string>> = {
 	tool_loop_stall: msg('操作循环卡住'),
 	model_stream_idle: msg('模型响应超时'),
@@ -403,15 +419,16 @@ export function sanitizeCrewText(
 	value: string | undefined,
 	fallback: string,
 ): string {
-	if (!value) return fallback
-	const trimmed = value.trim()
-	if (!trimmed) return fallback
+	const safeFallback = stripInternalUuidReferences(fallback).trim()
+	if (!value) return safeFallback
+	const trimmed = stripInternalUuidReferences(value.trim()).trim()
+	if (!trimmed) return safeFallback
 	if (RAW_JSON_RE.test(trimmed)) {
 		try {
 			JSON.parse(trimmed)
-			return fallback
+			return safeFallback
 		} catch {
-			if (INLINE_JSON_KV_RE.test(trimmed)) return fallback
+			if (INLINE_JSON_KV_RE.test(trimmed)) return safeFallback
 		}
 	}
 	if (INLINE_JSON_KV_RE.test(trimmed) || INLINE_JSON_ARRAY_RE.test(trimmed)) {
@@ -420,18 +437,18 @@ export function sanitizeCrewText(
 			.replace(INLINE_JSON_KV_RE, '')
 			.replace(/[:：]\s*$/, '')
 			.trim()
-		if (!stripped || /^[a-z0-9_.:-]+$/i.test(stripped)) return fallback
+		if (!stripped || /^[a-z0-9_.:-]+$/i.test(stripped)) return safeFallback
 		return replaceInlineErrorCodes(stripped)
 	}
 	if (STACK_TRACE_RE.test(trimmed)) {
-		return fallback
+		return safeFallback
 	}
 	if (INTERNAL_ERROR_CODE_RE.test(trimmed)) {
-		if (/^[a-z0-9_.:-\s]+$/i.test(trimmed)) return fallback
+		if (/^[a-z0-9_.:-\s]+$/i.test(trimmed)) return safeFallback
 		return replaceInlineErrorCodes(trimmed)
 	}
 	if (/^[a-z]+_[a-z0-9_]+$/i.test(trimmed)) {
-		return fallback
+		return safeFallback
 	}
 	return trimmed
 }
@@ -455,7 +472,7 @@ export function sanitizeStreamText(value: string): string {
 	if (STACK_TRACE_RE.test(withoutInlineJson)) {
 		return t('执行过程中出现异常，正在整理结果…')
 	}
-	return replaceInlineErrorCodes(withoutInlineJson)
+	return replaceInlineErrorCodes(stripInternalUuidReferences(withoutInlineJson))
 }
 type RuntimeErrorCode = StructuredRuntimeErrorDto['code']
 

@@ -203,12 +203,13 @@ test('library counts the same published chapters as the player with and without 
 	await expectPublication([true, true, false])
 	project.database
 		.prepare(
-			"INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, '测试', 0, 0)",
+			"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', '测试', 'idle', 1, '{}', 0, 0)",
 		)
 		.run(playerWorkId)
 	project.database
 		.prepare(
-			"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'waiting'), (?, 'ch3', 3, 'published')",
+			`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+			 VALUES (?, 'ch1', 'v1', '第一章', 1, 'pending', 0, 1, 0, 0), (?, 'ch3', 'v1', '第三章', 3, 'published', 1, 1, 0, 0)`,
 		)
 		.run(playerWorkId, playerWorkId)
 	await expectPublication([false, false, true])
@@ -245,19 +246,15 @@ test('player chapter selection defaults to first and only admits published produ
 		)
 		project.database
 			.prepare(
-				'INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, 0, 0)',
+				"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'idle', 1, '{}', 0, 0)",
 			)
 			.run(playerWorkId, '测试')
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'published'), (?, 'ch2', 2, 'producing')",
+				`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+				 VALUES (?, 'ch1', 'v1', '空屋', 1, 'published', 1, 1, 0, 0), (?, 'ch2', 'v1', '第二章', 2, 'writing', 0, 1, 0, 0)`,
 			)
 			.run(playerWorkId, playerWorkId)
-		project.database
-			.prepare(
-				"INSERT INTO task (task_id, work_id, kind, ref_id, seq, created_at, phase) VALUES ('next-chapter', ?, 'chapter', 'ch2', 1, 0, 'review')",
-			)
-			.run(playerWorkId)
 	}
 	const first = await loadPlayerChapter(root, playerWorkId, cache)
 	expect(first.chapter.chapterId).toBe('ch1')
@@ -267,7 +264,7 @@ test('player chapter selection defaults to first and only admits published produ
 			chapterId: 'ch2',
 			title: '第二章',
 			published: false,
-			progress: '制作中 · 审稿',
+			progress: '制作中 · 写作',
 		},
 	])
 	await expect(
@@ -280,7 +277,7 @@ test('player chapter selection defaults to first and only admits published produ
 		using project = await Project.open(root)
 		project.database
 			.prepare(
-				"UPDATE chapter SET user_state = 'published' WHERE chapter_id = 'ch2'",
+				"UPDATE chapter SET status = 'published', published = 1 WHERE chapter_id = 'ch2'",
 			)
 			.run()
 	}
@@ -292,7 +289,7 @@ test('player chapter selection defaults to first and only admits published produ
 		using project = await Project.open(root)
 		project.database
 			.prepare(
-				"UPDATE chapter SET user_state = 'waiting' WHERE chapter_id = 'ch1'",
+				"UPDATE chapter SET status = 'pending', published = 0 WHERE chapter_id = 'ch1'",
 			)
 			.run()
 	}
@@ -307,7 +304,7 @@ test('player chapter selection defaults to first and only admits published produ
 		using project = await Project.open(root)
 		project.database
 			.prepare(
-				"UPDATE chapter SET user_state = 'waiting' WHERE chapter_id = 'ch2'",
+				"UPDATE chapter SET status = 'pending', published = 0 WHERE chapter_id = 'ch2'",
 			)
 			.run()
 	}
@@ -319,7 +316,7 @@ test('player chapter selection defaults to first and only admits published produ
 		using project = await Project.open(root)
 		project.database
 			.prepare(
-				"UPDATE chapter SET user_state = 'published' WHERE chapter_id = 'ch2'",
+				"UPDATE chapter SET status = 'published', published = 1 WHERE chapter_id = 'ch2'",
 			)
 			.run()
 	}

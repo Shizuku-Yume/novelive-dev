@@ -10,7 +10,6 @@ import type {
 	CrewProposalDto,
 	CrewRoleDto,
 	EventEnvelope,
-	ProductionSnapshot,
 	RoleRuleDto,
 	SessionEntryDto,
 	SessionSummaryDto,
@@ -89,65 +88,6 @@ async function installCrewProjection(
 			})
 		}
 
-		const buildProductionSnapshot = (workId: string): ProductionSnapshot => {
-			const work = state.works[workId]
-			const chapters = work?.overview.chapters ?? []
-			const statusMap: Record<
-				CrewOverviewDto['status'],
-				ProductionSnapshot['status']
-			> = {
-				idle: 'idle',
-				running: 'producing',
-				waiting_confirm: 'confirm',
-				queued: 'idle',
-				paused: 'stopped',
-				needs_attention: 'stopped',
-				done: 'idle',
-			}
-			const mappedChapters: ProductionSnapshot['chapters'] = chapters.map(
-				(ch) => {
-					if (ch.published) {
-						return {
-							chapterId: ch.chapterId,
-							priority: false,
-							status: 'published',
-						}
-					}
-					if (ch.status === 'writing') {
-						return {
-							chapterId: ch.chapterId,
-							priority: false,
-							status: 'producing',
-							step: 'write',
-						}
-					}
-					return {
-						chapterId: ch.chapterId,
-						priority: false,
-						status: 'waiting',
-					}
-				},
-			)
-			return {
-				workId,
-				exportTarget: {
-					projectRoot: state.config.projectDir,
-					volumeId: 'vol01',
-				},
-				title: work?.overview.title ?? '作品',
-				phase: work?.overview.status === 'done' ? 'done' : 'producing',
-				status: statusMap[work?.overview.status ?? 'idle'],
-				chapters: mappedChapters,
-				visual: null,
-				spend: {
-					inputTokens: 1200,
-					outputTokens: 600,
-					images: 1,
-					referenceCostUsd: 0.02,
-				},
-			}
-		}
-
 		;(
 			globalThis as typeof globalThis & { crewProjection?: CrewDriver }
 		).crewProjection = { calls }
@@ -187,14 +127,6 @@ async function installCrewProjection(
 
 				case 'library.list':
 					respond(state.library)
-					break
-
-				case 'production.getQueue':
-					respond(state.legacyQueue)
-					break
-
-				case 'production.get':
-					respond(buildProductionSnapshot(workId || state.primaryWorkId))
 					break
 
 				case 'crew.queue':

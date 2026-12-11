@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +19,7 @@ import {
 	type Work,
 } from '@novelive/format/model'
 import sharp from 'sharp'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
 	type CrewTool,
 	presentCrewToolCall,
@@ -59,6 +60,10 @@ import {
 	type WriterConfigSnapshot,
 	type WriterConfigStore,
 } from '../../packages/creator/src/crew'
+import {
+	clearRolePromptTemplateCache,
+	EMBEDDED_ROLE_PROMPTS,
+} from '../../packages/creator/src/crew/roles/prompts'
 import {
 	type AnchorKind,
 	CREW_ROLES,
@@ -389,6 +394,34 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				})
 				expect(rendered).not.toContain('{{targetLanguage}}')
 				expect(rendered).not.toContain('{{workTitle}}')
+			}
+		})
+
+		it('keeps EMBEDDED_ROLE_PROMPTS byte-identical to on-disk .md templates and falls back when .md is missing', async () => {
+			const promptsDir = join(
+				process.cwd(),
+				'packages/creator/src/crew/roles/prompts',
+			)
+			for (const role of CREW_ROLES) {
+				const onDisk = await readFile(join(promptsDir, `${role}.md`), 'utf8')
+				expect(EMBEDDED_ROLE_PROMPTS[role]).toBe(onDisk)
+			}
+
+			clearRolePromptTemplateCache()
+			const readSpy = vi.spyOn(fs, 'readFileSync').mockImplementation(() => {
+				const err = Object.assign(new Error('ENOENT: no such file'), {
+					code: 'ENOENT',
+				})
+				throw err
+			})
+			try {
+				for (const role of CREW_ROLES) {
+					const loaded = loadRolePromptTemplate(role)
+					expect(loaded).toBe(EMBEDDED_ROLE_PROMPTS[role])
+				}
+			} finally {
+				readSpy.mockRestore()
+				clearRolePromptTemplateCache()
 			}
 		})
 

@@ -8,6 +8,15 @@ import { Project } from '../project'
 import { parseBinding } from '../project/binding'
 import type { UsagePhase } from './context.js'
 
+const ROLE_TO_PHASE: Record<string, UsagePhase> = {
+	producer: 'chat',
+	archivist: 'synthesize',
+	writer: 'write',
+	reviewer: 'review',
+	director: 'stage',
+	painter: 'draw',
+	art_supervisor: 'preview',
+}
 type UsageFilter = CommandInput<'usage.list'>
 
 export async function listUsage(
@@ -83,50 +92,56 @@ async function projectUsage(directory: string, filter?: UsageFilter) {
 			const link = { seriesId: series.seriesId, volumeId, workId }
 			const rows = project.database
 				.prepare(
-					`SELECT * FROM usage WHERE work_id = ?${filter?.since !== undefined ? ' AND at >= ?' : ''} ORDER BY at, usage_id`,
+					`SELECT * FROM usage WHERE work_id = ?${filter?.since !== undefined ? ' AND created_at >= ?' : ''} ORDER BY created_at, usage_id`,
 				)
 				.all(
 					...(filter?.since !== undefined ? [workId, filter.since] : [workId]),
 				)
 			for (const row of rows) {
+				const rawConnection =
+					typeof row.connection === 'string' && row.connection.length > 0
+						? row.connection
+						: undefined
+				const separatorIndex = rawConnection?.indexOf(' / ') ?? -1
+				const providerName =
+					rawConnection && separatorIndex > 0
+						? rawConnection.slice(0, separatorIndex)
+						: undefined
 				const common = {
 					link,
-					at: Number(row.at),
-					phase: row.purpose as UsagePhase,
+					at: Number(row.created_at),
+					phase: ROLE_TO_PHASE[String(row.role)] ?? 'chat',
 					model: String(row.model),
 					costUsd: row.cost_priced ? Number(row.cost_usd) : null,
-					...(row.provider_name !== null && row.provider_name !== undefined
-						? { provider: String(row.provider_name) }
-						: {}),
-					...(row.connection !== null && row.connection !== undefined
-						? { connection: String(row.connection) }
-						: {}),
+					...(providerName !== undefined ? { provider: providerName } : {}),
+					...(rawConnection !== undefined ? { connection: rawConnection } : {}),
 				}
+				const imageCount = Number(row.image_count ?? 0)
 				result.records.push({
 					id: String(row.usage_id),
 					usage:
-						row.image_count !== null
+						imageCount > 0
 							? {
 									...common,
 									kind: 'image',
-									imageCount: Number(row.image_count),
+									imageCount,
 								}
 							: {
 									...common,
 									kind: 'text',
-									inputTokens: Number(row.usage_input),
-									outputTokens: Number(row.usage_output),
-									cacheReadTokens: Number(row.usage_cache_read),
-									cacheWriteTokens: Number(row.usage_cache_write),
+									inputTokens: Number(row.input_tokens),
+									outputTokens: Number(row.output_tokens),
+									cacheReadTokens: Number(row.cache_read_tokens),
+									cacheWriteTokens: Number(row.cache_write_tokens),
 								},
 				})
 			}
 			for (const row of project.database
 				.prepare(
-					"SELECT asset_key FROM asset WHERE work_id = ? AND status = 'stale' ORDER BY asset_key",
+					"SELECT asset_id FROM asset WHERE work_id = ? AND status = 'stale' ORDER BY asset_id",
 				)
 				.all(workId))
-				result.staleAssets.push({ workId, assetKey: String(row.asset_key) })
+				result.staleAssets.push({ workId, assetKey: String(row.asset_id) })
 		}
 	}
 	return result
@@ -219,20 +234,21 @@ export async function workSpend(
 	using project = await Project.open(directory)
 	const rows = project.database
 		.prepare(
-			`SELECT purpose,
-				COALESCE(SUM(usage_input), 0) AS input_tokens,
-				COALESCE(SUM(usage_output), 0) AS output_tokens,
-				COALESCE(SUM(usage_cache_read), 0) AS cache_read,
-				COALESCE(SUM(usage_cache_write), 0) AS cache_write,
+			`SELECT role,
+				COALESCE(SUM(input_tokens), 0) AS input_tokens,
+				COALESCE(SUM(output_tokens), 0) AS output_tokens,
+				COALESCE(SUM(cache_read_tokens), 0) AS cache_read,
+				COALESCE(SUM(cache_write_tokens), 0) AS cache_write,
 				COALESCE(SUM(image_count), 0) AS images,
 				SUM(CASE WHEN cost_priced = 1 THEN cost_usd ELSE 0 END) AS priced_cost,
 				SUM(cost_priced) AS priced_rows
-			FROM usage WHERE work_id = ? GROUP BY purpose`,
+			FROM usage WHERE work_id = ? GROUP BY role`,
 		)
 		.all(workId)
 	for (const row of rows) {
+		const role = String(row.role)
 		const bucket = {
-			phase: String(row.purpose),
+			phase: ROLE_TO_PHASE[role] ?? role,
 			inputTokens: Number(row.input_tokens),
 			outputTokens: Number(row.output_tokens),
 			cacheReadTokens: Number(row.cache_read),

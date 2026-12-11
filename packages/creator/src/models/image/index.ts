@@ -9,7 +9,19 @@ import { createReplayFetch, type ReplayOptions } from '../../replay'
 import { imageDownloadUpstream } from './download'
 import { imageSize, resolveImageCapabilities } from './size'
 
+export { deriveAccentFromImage, deriveAccentFromPixels } from './accent'
+export { MattingUnavailableError, removeBackground } from './background'
 export { imageDownloadUpstream } from './download'
+export {
+	type PostprocessOptions,
+	type Profile,
+	postprocess,
+	profileStatePath,
+	type Runtime as PostprocessRuntime,
+	readProfiles,
+	recordProfile,
+	resolveUpscale,
+} from './postprocess'
 export {
 	type ImageDimensions,
 	imageBatchCost,

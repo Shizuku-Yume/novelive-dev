@@ -7,7 +7,6 @@ import type {
 	CrewRoleDto,
 	MaskedConfig,
 	MemberModelBindingDto,
-	ProductionQueue,
 	RoleRuleDto,
 	RoleSummaryDto,
 	SessionEntryDto,
@@ -52,7 +51,6 @@ export interface CrewProjectionFixture {
 	config: MaskedConfig
 	library: LibraryListOutput
 	crewQueue: CrewQueueSnapshotDto
-	legacyQueue: ProductionQueue
 	works: Record<string, WorkCrewState>
 	editorSnapshot: EditorSnapshotOutput
 }
@@ -546,76 +544,6 @@ export function createCrewProjectionFixture(): CrewProjectionFixture {
 				priority: 10,
 				enqueuedAt: BASE_TS - 10_000,
 				state: 'done',
-			},
-		],
-	}
-
-	const legacyQueue: ProductionQueue = {
-		active: {
-			link: {
-				seriesId: 'series-tide',
-				volumeId: VOLUME_ID,
-				workId: WORK_RUNNING,
-			},
-			projectDir: PROJECT_DIR,
-			title: '雾港守望',
-			status: 'active',
-		},
-		queued: [
-			{
-				link: {
-					seriesId: 'series-tide',
-					volumeId: VOLUME_ID,
-					workId: WORK_QUEUED,
-				},
-				projectDir: PROJECT_DIR,
-				title: '灯塔回声',
-				status: 'queued',
-			},
-		],
-		inactive: [
-			{
-				link: {
-					seriesId: 'series-tide',
-					volumeId: VOLUME_ID,
-					workId: WORK_WAITING,
-				},
-				projectDir: PROJECT_DIR,
-				title: '潮汐来信',
-				status: 'awaiting_confirm',
-				reason: 'confirm_first',
-			},
-			{
-				link: {
-					seriesId: 'series-tide',
-					volumeId: VOLUME_ID,
-					workId: WORK_PAUSED,
-				},
-				projectDir: PROJECT_DIR,
-				title: '冬日航线',
-				status: 'paused',
-				reason: 'stopped',
-			},
-			{
-				link: {
-					seriesId: 'series-tide',
-					volumeId: VOLUME_ID,
-					workId: WORK_ATTENTION,
-				},
-				projectDir: PROJECT_DIR,
-				title: '钟楼旧影',
-				status: 'paused',
-				reason: 'chapter_failed',
-			},
-			{
-				link: {
-					seriesId: 'series-tide',
-					volumeId: VOLUME_ID,
-					workId: WORK_DONE,
-				},
-				projectDir: PROJECT_DIR,
-				title: '晴空终章',
-				status: 'done',
 			},
 		],
 	}
@@ -1445,7 +1373,6 @@ export function createCrewProjectionFixture(): CrewProjectionFixture {
 		config,
 		library,
 		crewQueue,
-		legacyQueue,
 		works,
 		editorSnapshot,
 	}

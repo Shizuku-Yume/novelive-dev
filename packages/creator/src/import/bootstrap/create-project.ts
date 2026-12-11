@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../contract/errors'
 import { isFsError } from '../../fs-error'
-import { Project } from '../../project'
+import { hasWorkStartedProduction, Project } from '../../project'
+import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
 import { assertContainedPath } from '../paths'
 import { writeTxtLayout } from '../txt'
 import {
@@ -132,7 +133,7 @@ async function importProject(
 		const firstEncoding = parsedSources.find((s) => s.encoding)?.encoding
 		// 目标语言优先使用向导传入的应用语言，不再盲目猜测原著语言。
 		const language = options.language?.trim() || 'zh-CN'
-		await writeTxtLayout(opened, structure.volumes, {
+		const writtenWorks = await writeTxtLayout(opened, structure.volumes, {
 			title,
 			language,
 			signal,
@@ -210,6 +211,17 @@ async function importProject(
 			...(importFindings.length ? { importFindings } : {}),
 		}
 		await opened.write(projectFiles.importReport, report)
+		for (const item of writtenWorks) {
+			seedImportedWorkInDomainDb(opened.database, {
+				workId: item.workId,
+				volumeId: item.volumeId,
+				title,
+				chapters: item.chapters,
+				sourceFormat: primaryFormat,
+				volumeCount: writtenWorks.length,
+				illustrationCount: allIllustrations.length,
+			})
+		}
 		const result = await readImportWizard(opened)
 		await register?.(result.workIds, result.projectDir)
 		return result
@@ -258,10 +270,7 @@ export async function resumeImportWizard(projectDir: string) {
 			throw error
 		}
 		const ids = await workIds(opened)
-		const started = opened.database
-			.prepare('SELECT 1 FROM chapter WHERE work_id = ? LIMIT 1')
-			.get(ids[0])
-		if (started)
+		if (ids[0] && hasWorkStartedProduction(opened.database, ids[0]))
 			return importFailure(
 				report.format ?? 'txt',
 				new ImportFailureError(
@@ -298,10 +307,8 @@ export async function discardImportDraft(
 		if (!state || state.reviewed) return { discarded: false }
 		ids = await workIds(project)
 		for (const id of ids) {
-			const started = project.database
-				.prepare('SELECT 1 FROM chapter WHERE work_id = ? LIMIT 1')
-				.get(id)
-			if (started) return { discarded: false }
+			if (hasWorkStartedProduction(project.database, id))
+				return { discarded: false }
 		}
 	} catch (error) {
 		if (isFsError(error, 'ENOENT', 'ENOTDIR')) return { discarded: false }

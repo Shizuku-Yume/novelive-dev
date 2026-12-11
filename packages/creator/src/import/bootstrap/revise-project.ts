@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../contract/errors'
 import { Project } from '../../project'
-import { writeTxtLayout } from '../txt'
+import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
+import { backfillSourceIndex, SourceIndex } from '../../source-index'
+import { type WrittenVolumeLayout, writeTxtLayout } from '../txt'
 import { indexOmittedSource } from '../wizard/omitted-source'
 import { applyLayout, readImportWizard } from './layout'
 import {
@@ -118,6 +120,7 @@ async function reviseProject(
 	// 之前就完成释放（blocked + invalidated + 在途加载 settle）。
 	await release?.(ids.slice(volumes.length))
 	let swapped = false
+	let writtenWorks: WrittenVolumeLayout[]
 	try {
 		for (const [path, previous] of staged) {
 			await rm(previous, { recursive: true, force: true })
@@ -125,7 +128,7 @@ async function reviseProject(
 		}
 		swapped = true
 		checkAborted()
-		await writeTxtLayout(project, volumes, {
+		writtenWorks = await writeTxtLayout(project, volumes, {
 			title,
 			language: layout.language,
 			workIds: ids,
@@ -137,15 +140,50 @@ async function reviseProject(
 		// 取消与失败共享同一条搬回路径：只要 volumes/source/chapters 被
 		// 搬开过就原样搬回——取消落进这个窗口时，工程内容与核对状态都
 		// 跟重写前一致，「取消像什么都没发生」对 revise 同样成立。
-		if (swapped)
+		if (swapped) {
 			for (const [path, previous] of staged) {
 				await rm(path, { recursive: true, force: true })
 				await rename(previous, path)
 			}
+			await backfillSourceIndex(project).catch(() => {})
+		}
 		throw error
 	}
 	for (const [, previous] of staged)
 		await rm(previous, { recursive: true, force: true })
+	const sourceIndex = new SourceIndex(project.database)
+	for (const droppedId of ids.slice(volumes.length)) {
+		project.database
+			.prepare('DELETE FROM work WHERE work_id = ?')
+			.run(droppedId)
+		sourceIndex.removeWork(droppedId)
+	}
+	for (const item of writtenWorks) {
+		const keptIds = new Set(item.chapters.map((chapter) => chapter.chapterId))
+		project.database
+			.prepare('DELETE FROM chapter WHERE work_id = ?')
+			.run(item.workId)
+		const indexedChapters = project.database
+			.prepare(
+				'SELECT DISTINCT chapter_id FROM source_paragraph WHERE work_id = ?',
+			)
+			.all(item.workId) as Array<{ chapter_id: string }>
+		for (const row of indexedChapters) {
+			const chapterId = String(row.chapter_id)
+			if (!chapterId.startsWith('orig') && !keptIds.has(chapterId)) {
+				sourceIndex.removeChapter(item.workId, chapterId)
+			}
+		}
+		seedImportedWorkInDomainDb(project.database, {
+			workId: item.workId,
+			volumeId: item.volumeId,
+			title,
+			chapters: item.chapters,
+			sourceFormat: report.format,
+			volumeCount: writtenWorks.length,
+			illustrationCount: selected.length,
+		})
+	}
 	const chapters = volumes.flatMap((volume) => volume.chapters)
 	const starts = layout.chapters.map((chapter) => chapter.start)
 	const next: WizardReport = {

@@ -235,15 +235,11 @@ test('library sorts works by lastActivityAt descending then title', async () => 
 	// 给玩家作品种上任务/会话时间戳：lastActivityAt 取三者最大值。
 	using db = new DatabaseSync(join(root, 'project.db'))
 	db.prepare(
-		'INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, ?, ?)',
-	).run(playerWorkId, '黄昏', 0, 1000)
+		"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'idle', 1, '{}', ?, ?)",
+	).run(playerWorkId, '黄昏', 1000, 1000)
 	db.prepare(
-		'INSERT INTO task (task_id, work_id, kind, ref_id, seq, created_at, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-	).run('task-1', playerWorkId, 'chapter', 'ch1', 1, 1000, 2000, 5000)
-	db.prepare(
-		'INSERT INTO session (session_id, work_id, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-	).run('session-1', playerWorkId, 'chat', 1000, 3000)
-
+		'INSERT INTO history (history_id, work_id, at, origin, kind) VALUES (?, ?, ?, ?, ?)',
+	).run('history-1', playerWorkId, 5000, 'user', 'edit')
 	const library = await listLibrary(directory)
 	expect(library.unreadable).toEqual([])
 	expect(library.works.map((work) => work.workId)).toEqual([
@@ -430,7 +426,7 @@ test('listLibrary separates mainVisual cache entries across projects with identi
 		title: '系列乙',
 		volumeIds: ['v1'],
 	})
-	createdB.tasks.registerWork({ workId: secondWorkId, title: '作品乙' })
+	createdB.registerWork({ workId: secondWorkId, title: '作品乙' })
 	await createdB.write(projectFiles.volume('v1'), {
 		formatVersion,
 		volumeId: 'v1',

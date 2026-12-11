@@ -207,11 +207,11 @@ export function useLibraryStore(): LibraryStore {
 	useEffect(() => {
 		const onEvent = (envelope: { scope: string; event: { type: string } }) => {
 			if (
-				envelope.event.type === 'production.snapshot' ||
-				envelope.event.type === 'production.queue' ||
+				envelope.event.type === 'crew.summary' ||
+				envelope.event.type === 'chapter.changed' ||
 				envelope.event.type === 'crew.alert' ||
 				// library.relocate/remove 与导入注册路径在创作端广播
-				// library.changed——绑定层的变化不经过 production 事件，
+				// library.changed——绑定层的变化不经过 crew 事件，
 				// 播放器（AppShell 之外）里的重新定位也靠它保持新鲜。
 				envelope.event.type === 'library.changed'
 			)

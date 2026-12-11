@@ -9,7 +9,7 @@ import { Modal } from '../../components/Modal'
 import { EmptyState, Page, PageAction } from '../../components/Page'
 import { ProducerSideDrawer } from '../../features/crew'
 import { scoped } from '../../i18n'
-import { crewRoute, workRoute } from '../../routes/production'
+import { crewRoute } from '../../routes/production'
 import { CompareModal } from './CompareModal'
 import { EditorMain } from './EditorMain'
 import { EditorModals } from './EditorModals'
@@ -216,7 +216,7 @@ export function EditorPage() {
 								<ButtonLink
 									variant="primary"
 									icon={ArrowLeft}
-									to={workRoute('work', id)}
+									to={id ? crewRoute(id, { role: 'producer' }) : '/'}
 								>
 									{t('返回作品页')}
 								</ButtonLink>
@@ -478,6 +478,7 @@ export function EditorPage() {
 						contextSummary={editor.contextSummary}
 						quickPrompts={editor.quickPrompts}
 						extraFocusCandidates={editor.extraFocusCandidates}
+						mode="inline"
 						testId="editor-producer-drawer"
 					/>
 				) : null}

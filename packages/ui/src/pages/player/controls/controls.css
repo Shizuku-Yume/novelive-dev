@@ -450,6 +450,11 @@
 	color: var(--color-on-surface-variant);
 }
 
+.nl-player[data-producer-open="true"] .nl-quick-bar {
+	right: calc(420px + var(--space-5));
+	left: auto;
+}
+
 .nl-qbtn:hover {
 	background: color-mix(in srgb, white 12%, transparent);
 	color: color-mix(in srgb, white 98%, transparent);

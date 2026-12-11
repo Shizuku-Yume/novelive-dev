@@ -284,7 +284,7 @@ describe('Modal & ConfirmDialog', () => {
 		await view.unmount()
 	})
 
-	it('点击 scrim 关闭，点击面板不关闭', async () => {
+	it('点击关闭按钮关闭，点击面板或 scrim 不关闭', async () => {
 		const { Modal } = await import('../../packages/ui/src/components/Modal')
 		let closed = 0
 		const view = await mount(
@@ -303,11 +303,18 @@ describe('Modal & ConfirmDialog', () => {
 		})
 		expect(closed).toBe(0)
 		const scrim = dialog.parentElement?.querySelector(
-			'button[aria-hidden="true"]',
-		) as HTMLButtonElement
+			'[aria-hidden="true"]',
+		) as HTMLElement
 		expect(scrim).toBeTruthy()
 		await act(async () => {
-			scrim.click()
+			scrim.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+		})
+		expect(closed).toBe(0)
+		const closeButton = dialog.querySelector(
+			'button[aria-label]',
+		) as HTMLButtonElement
+		await act(async () => {
+			closeButton.click()
 		})
 		expect(closed).toBe(1)
 		await view.unmount()
@@ -512,7 +519,7 @@ describe('Drawer', () => {
 		const enterClass = dialog.className
 		expect(enterClass).toBeTruthy()
 		const scrim = dialog.parentElement?.querySelector(
-			'button[aria-hidden="true"]',
+			'[aria-hidden="true"]',
 		) as HTMLElement
 		expect(scrim).toBeTruthy()
 		// scrim 与面板各有独立动画类（scrim 淡出、面板滑出，时长曲线不同）
@@ -520,7 +527,7 @@ describe('Drawer', () => {
 		await view.unmount()
 	})
 
-	it('点击 scrim 按钮关闭抽屉，点击面板不关闭', async () => {
+	it('点击关闭按钮关闭抽屉，点击面板或 scrim 不关闭', async () => {
 		const { Drawer } = await import('../../packages/ui/src/components/Extended')
 		let closed = 0
 		const view = await mount(
@@ -539,12 +546,18 @@ describe('Drawer', () => {
 		})
 		expect(closed).toBe(0)
 		const scrim = dialog.parentElement?.querySelector(
-			'button[aria-hidden="true"]',
-		) as HTMLButtonElement
+			'[aria-hidden="true"]',
+		) as HTMLElement
 		expect(scrim).toBeTruthy()
-		expect(scrim.type).toBe('button')
 		await act(async () => {
-			scrim.click()
+			scrim.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+		})
+		expect(closed).toBe(0)
+		const closeButton = dialog.querySelector(
+			'button[aria-label]',
+		) as HTMLButtonElement
+		await act(async () => {
+			closeButton.click()
 		})
 		expect(closed).toBe(1)
 		await view.unmount()
@@ -1369,14 +1382,9 @@ describe('Page & EmptyState', () => {
 				}),
 			),
 		)
-		// 外容器统一工作台宽（样式表内，非内联）；form/list 收窄作用于内层 body
-		// （即 children 的父级）。mini-dom 不支持 [class*=] 选择器，经正文节点取父级。
-		const paragraph = [...view.host.querySelectorAll('p')].find(
-			(node) => node.textContent === '正文',
-		)
-		expect(paragraph?.parentElement?.style.maxWidth).toContain(
-			'var(--page-width-list)',
-		)
+		// 非 full 宽度档通过 pageWidthClass（pageList 等）在容器 section 上限制宽度并居中。
+		const section = view.host.querySelector('section')
+		expect(section?.className).toContain('pageList')
 		await view.unmount()
 	})
 

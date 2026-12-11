@@ -59,10 +59,6 @@ const CREATOR_LAYER_RANK = new Map([
 
 const CREATOR_LAYERS = new Set(CREATOR_LAYER_RANK.keys())
 
-// Pre-existing non-layer targets imported by packages/creator/src/contract/**
-// via their top-level barrel facades.
-const LEGACY_CONTRACT_IMPORT_ALLOWLIST = new Set(['config', 'usage'])
-
 const CREATOR_TOP_SUBDOMAINS = new Set([
 	'config',
 	'models',
@@ -463,17 +459,6 @@ export function checkBoundaries(options = {}) {
 						const targetTopFolder = getCreatorTopFolder(targetRel)
 
 						if (
-							creatorSourceTopFolder === 'share' &&
-							targetTopFolder === 'synthesis'
-						) {
-							violations.push({
-								rule: 'creator-layer-dag',
-								file: file.rel,
-								line,
-								message: `Module "share" must not import "synthesis" ("${specifier}")`,
-								specifier,
-							})
-						} else if (
 							creatorSourceTopFolder &&
 							CREATOR_LAYERS.has(creatorSourceTopFolder)
 						) {
@@ -499,18 +484,13 @@ export function checkBoundaries(options = {}) {
 								const normalizedTarget = stripSourceExtension(
 									targetRel,
 								).replace(/\/index$/, '')
-								const allowlisted =
-									creatorSourceTopFolder === 'contract' &&
-									LEGACY_CONTRACT_IMPORT_ALLOWLIST.has(normalizedTarget)
-								if (!allowlisted) {
-									violations.push({
-										rule: 'creator-layer-dag',
-										file: file.rel,
-										line,
-										message: `Layered module "${creatorSourceTopFolder}" must not import non-layer target "${normalizedTarget || '.'}" ("${specifier}")`,
-										specifier,
-									})
-								}
+								violations.push({
+									rule: 'creator-layer-dag',
+									file: file.rel,
+									line,
+									message: `Layered module "${creatorSourceTopFolder}" must not import non-layer target "${normalizedTarget || '.'}" ("${specifier}")`,
+									specifier,
+								})
 							}
 						}
 

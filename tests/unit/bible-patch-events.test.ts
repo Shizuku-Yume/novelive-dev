@@ -5,10 +5,10 @@ import {
 	bibleRevision,
 	getBible,
 } from '../../packages/creator/src/bible/editing'
+import { readBible } from '../../packages/creator/src/bible/patch'
 import type { CreatorFrame } from '../../packages/creator/src/contract'
 import { Project } from '../../packages/creator/src/project'
 import { createCreatorRuntime } from '../../packages/creator/src/runtime'
-import { readBible } from '../../packages/creator/src/synthesis/patch'
 import { ref, seed } from '../fixtures/project-schema/seed'
 import { tempdir } from '../fixtures/tempdir'
 import { createTestCipher } from '../fixtures/test-cipher'
@@ -88,7 +88,7 @@ test('production.keepStaleAsset publishes bible.changed with reason keep', async
 		using project = await Project.open(projectDir)
 		project.database
 			.prepare(
-				"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'base', 'stale')",
+				"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', 'assets/traveler/uniform/base.webp', 'stale', 1, '{}', 0, 0)",
 			)
 			.run(ref.workId, 'traveler/uniform/base')
 	}
@@ -135,7 +135,7 @@ test('keepStaleAsset validation error keeps its code across the command boundary
 		using project = await Project.open(projectDir)
 		project.database
 			.prepare(
-				"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'base', 'drawn')",
+				"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', 'assets/traveler/uniform/base.webp', 'drawn', 1, '{}', 0, 0)",
 			)
 			.run(ref.workId, 'traveler/uniform/base')
 	}

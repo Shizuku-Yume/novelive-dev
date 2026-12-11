@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
 import {
 	type AssetRegistry,
 	type ImageJobResult,
@@ -10,19 +11,16 @@ import {
 	parseScript,
 	type Scene,
 } from '@novelive/format/script'
-import type { AgentEvent } from '../../agent/index.js'
-import { pool } from '../../agent/index.js'
-import { withAgentWorkflow } from '../../agent/trace-context.js'
-import type { CommitApproval } from '../../chat/tools'
-import type { CommandInput, CommandOutput } from '../../contract'
 import type {
+	CommandInput,
+	CommandOutput,
 	PendingResult,
 	RewriteProposal,
 	RewriteRequest,
-} from '../../contract/editor'
+} from '../../contract'
+import { existing } from '../../fs-error'
+import { withAgentWorkflow } from '../../models'
 import type { Project } from '../../project'
-import { defaultImageConcurrency } from '../../scheduler/chapter'
-import { existing } from '../../synthesis/patch'
 import type { ProjectEditor } from '../history'
 import {
 	contentRevision,
@@ -32,13 +30,44 @@ import {
 	writeAuditedFiles,
 } from '../history/storage'
 
+export type RevisionAgentEvent = {
+	kind: string
+	turn?: number
+	input?: number
+	output?: number
+}
+
+export type CommitApproval = (database: DatabaseSync, result?: unknown) => void
+
+const defaultImageConcurrency = 8
+
+function createLanePool(limit: number) {
+	const max = Math.max(1, Math.floor(limit))
+	let active = 0
+	const waiting: (() => void)[] = []
+	return {
+		async run<T>(task: () => Promise<T>): Promise<T> {
+			if (active >= max) {
+				await new Promise<void>((resolve) => waiting.push(resolve))
+			}
+			active++
+			try {
+				return await task()
+			} finally {
+				active--
+				waiting.shift()?.()
+			}
+		},
+	}
+}
+
 /** The production session pieces that revisions reuse: writer, artist and scheduler. */
 export interface RevisionWorker {
 	rewriteScene(
 		chapterId: string,
 		scene: { sourceIds: readonly string[]; nvs: string; instruction: string },
 		signal: AbortSignal,
-		events?: (event: AgentEvent) => void,
+		events?: (event: RevisionAgentEvent) => void,
 	): Promise<Scene>
 	redraw(
 		assetId: string,
@@ -136,7 +165,7 @@ export class CreativeRevisions {
 				...(done ? { done: true } : {}),
 			})
 		emit()
-		const events = (event: AgentEvent) => {
+		const events = (event: RevisionAgentEvent) => {
 			if (event.kind !== 'request') return
 			const turn = typeof event.turn === 'number' ? event.turn : 0
 			progress.turns = Math.max(progress.turns, turn)
@@ -235,7 +264,7 @@ export class CreativeRevisions {
 		if (selected.length)
 			this.project.database
 				.prepare(
-					"UPDATE proposal SET payload = json_remove(payload, '$.rewrite') WHERE work_id = ? AND json_extract(payload, '$.rewrite.proposalId') = ?",
+					"UPDATE proposal SET summary_json = json_remove(summary_json, '$.rewrite') WHERE work_id = ? AND json_extract(summary_json, '$.rewrite.proposalId') = ?",
 				)
 				.run(input.workId, input.proposalId)
 		// Applied means handled: the persisted rewrite file and any pending
@@ -287,7 +316,7 @@ export class CreativeRevisions {
 			typeof concurrency === 'function'
 				? await concurrency()
 				: (concurrency ?? defaultImageConcurrency)
-		const lanes = pool(Math.max(1, limit))
+		const lanes = createLanePool(Math.max(1, limit))
 		// Contract errors are plain `{ code, message }` objects, which the lane
 		// pool marshals into Errors; carry them out as values and rethrow the
 		// first failure unchanged so the contract shape survives.
@@ -385,9 +414,9 @@ export class CreativeRevisions {
 						() => {
 							const db = this.project.database
 							db.prepare(
-								`UPDATE asset SET status = 'drawn', version = version + 1,
-							draw_count = draw_count + 1 WHERE work_id = ? AND asset_key = ?`,
-							).run(this.workId, assetId)
+								`UPDATE asset SET status = 'drawn', revision = revision + 1,
+							updated_at = ? WHERE work_id = ? AND asset_id = ?`,
+							).run(Date.now(), this.workId, assetId)
 							recordHistory(this.project, this.workId, {
 								origin: 'agent',
 								kind: 'image',
@@ -688,7 +717,7 @@ export class CreativeRevisions {
 		const bytes = await existing(() => this.project.readFile(entry.path))
 		const row = this.project.database
 			.prepare(
-				'SELECT status, version FROM asset WHERE work_id = ? AND asset_key = ?',
+				'SELECT status, revision FROM asset WHERE work_id = ? AND asset_id = ?',
 			)
 			.get(this.workId, assetId)
 		return {

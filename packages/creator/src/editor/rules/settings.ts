@@ -7,7 +7,7 @@ import {
 } from '@novelive/format/model'
 import type { CommandInput, CommandOutput } from '../../contract'
 import { isFsError } from '../../fs-error'
-import { deriveAccentFromImage } from '../../pipeline/art/accent'
+import { deriveAccentFromImage } from '../../models'
 import type { Project } from '../../project'
 import { resolveWorkMainVisualPath } from '../../project/series/main-visual'
 import {
@@ -42,12 +42,12 @@ export async function readSettings(
 	input: CommandInput<'work.getSettings'>,
 ): Promise<CommandOutput<'work.getSettings'>> {
 	const row = project.database
-		.prepare('SELECT settings_rev FROM work WHERE work_id = ?')
+		.prepare('SELECT revision FROM work WHERE work_id = ?')
 		.get(input.workId)
 	if (!row) throw { code: 'not_found', message: '工程中找不到这部作品。' }
 	const work = await project.read(projectFiles.work(volumeId, input.workId))
 	return {
-		revision: contentRevision([Number(row.settings_rev), work.settings]),
+		revision: contentRevision([Number(row.revision), work.settings]),
 		settings: work.settings,
 	}
 }
@@ -61,10 +61,10 @@ export function saveSettings(
 		const { workId, revision: expectedRevision } = input
 		const file = projectFiles.work(volumeId, workId)
 		const row = project.database
-			.prepare('SELECT settings_rev FROM work WHERE work_id = ?')
+			.prepare('SELECT revision FROM work WHERE work_id = ?')
 			.get(workId)
 		if (!row) throw { code: 'not_found', message: '工程中找不到这部作品。' }
-		const version = Number(row.settings_rev)
+		const version = Number(row.revision)
 		const work = await project.read(file)
 		const revision = contentRevision([version, work.settings])
 		if (revision !== expectedRevision)
@@ -105,8 +105,8 @@ export function saveSettings(
 					next: JSON.stringify(next),
 				})
 				db.prepare(
-					'UPDATE work SET settings_rev = settings_rev + 1 WHERE work_id = ?',
-				).run(workId)
+					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
+				).run(Date.now(), workId)
 				return id
 			},
 		)
@@ -129,7 +129,7 @@ export async function applyDerivedAccent(
 ): Promise<{ updated: boolean; settings?: WorkSettings }> {
 	return withResourceLock(project, `settings:${workId}`, async () => {
 		const row = project.database
-			.prepare('SELECT settings_rev FROM work WHERE work_id = ?')
+			.prepare('SELECT revision FROM work WHERE work_id = ?')
 			.get(workId)
 		if (!row) return { updated: false }
 		const file = projectFiles.work(volumeId, workId)
@@ -163,8 +163,8 @@ export async function applyDerivedAccent(
 					next: JSON.stringify(next),
 				})
 				db.prepare(
-					'UPDATE work SET settings_rev = settings_rev + 1 WHERE work_id = ?',
-				).run(workId)
+					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
+				).run(Date.now(), workId)
 				return id
 			},
 		)
@@ -182,7 +182,7 @@ export async function restoreDerivedAccent(
 	input: CommandInput<'work.restoreDerivedAccent'>,
 ): Promise<CommandOutput<'work.restoreDerivedAccent'>> {
 	const exists = project.database
-		.prepare('SELECT settings_rev FROM work WHERE work_id = ?')
+		.prepare('SELECT revision FROM work WHERE work_id = ?')
 		.get(input.workId)
 	if (!exists) throw { code: 'not_found', message: '工程中找不到这部作品。' }
 	const mainVisualRelPath = await resolveWorkMainVisualPath(
@@ -204,10 +204,10 @@ export async function restoreDerivedAccent(
 	const derived = await deriveAccentFromImage(bytes)
 	return withResourceLock(project, `settings:${input.workId}`, async () => {
 		const row = project.database
-			.prepare('SELECT settings_rev FROM work WHERE work_id = ?')
+			.prepare('SELECT revision FROM work WHERE work_id = ?')
 			.get(input.workId)
 		if (!row) throw { code: 'not_found', message: '工程中找不到这部作品。' }
-		const version = Number(row.settings_rev)
+		const version = Number(row.revision)
 		const file = projectFiles.work(volumeId, input.workId)
 		const work = await project.read(file)
 		const next: WorkSettings = {
@@ -234,8 +234,8 @@ export async function restoreDerivedAccent(
 					next: JSON.stringify(next),
 				})
 				db.prepare(
-					'UPDATE work SET settings_rev = settings_rev + 1 WHERE work_id = ?',
-				).run(input.workId)
+					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
+				).run(Date.now(), input.workId)
 				return id
 			},
 		)

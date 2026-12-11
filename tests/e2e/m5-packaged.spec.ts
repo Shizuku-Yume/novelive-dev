@@ -109,13 +109,13 @@ async function createFixturePackage(root: string, destination: string) {
 		})
 		const work = await project.read(workFile)
 		await project.write(workFile, { ...work, version: 0 })
-		project.tasks.registerWork({ workId: playerWorkId, title: work.title })
+		project.registerWork({ workId: playerWorkId, title: work.title })
 		project.database
 			.prepare("UPDATE work SET status = 'done' WHERE work_id = ?")
 			.run(playerWorkId)
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state, placeholder) VALUES (?, ?, 0, 'published', 0)",
+				"INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at) VALUES (?, ?, 'v1', '空屋', 1, 'published', 1, 1, 0, 0)",
 			)
 			.run(playerWorkId, playerRef.chapterId)
 	}

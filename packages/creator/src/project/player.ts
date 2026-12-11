@@ -1,22 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import { isFsError } from '../fs-error'
-import { isDomainProjectDatabase, Project } from './index'
+import { Project } from './index'
 import { chapterStates, isChapterPublished } from './publication'
 import { resolveBible, resolveRegistry } from './series/resolve'
 
-const chapterPhaseStatement =
-	"SELECT phase FROM task WHERE work_id = ? AND ref_id = ? AND kind IN ('chapter', 'redo_chapter') ORDER BY seq DESC LIMIT 1"
-type DomainChapterRow = {
-	chapter_id: string
-	status: string
-	published: number
-}
-
-const domainChapterProgress: Record<string, string> = {
+const chapterProgressLabels: Record<string, string> = {
 	pending: '等待',
 	writing: '制作中 · 写作',
 	reviewing: '制作中 · 审稿',
@@ -27,85 +18,34 @@ const domainChapterProgress: Record<string, string> = {
 	needs_attention: '等待',
 }
 
-function readDomainChapters(
-	projectRoot: string,
-	workId: string,
-): Map<string, DomainChapterRow> | undefined {
-	const dbPath = join(projectRoot, projectFiles.database)
-	if (!isDomainProjectDatabase(dbPath)) return undefined
-	const db = new DatabaseSync(dbPath, { readOnly: true })
-	try {
-		const rows = db
-			.prepare(
-				'SELECT chapter_id, status, published FROM chapter WHERE work_id = ?',
-			)
-			.all(workId) as unknown as DomainChapterRow[]
-		return new Map(rows.map((row) => [String(row.chapter_id), row]))
-	} finally {
-		db.close()
-	}
-}
-
 async function playerChapters(
 	project: Project,
 	volumeId: string,
 	workId: string,
 	chapterIds: readonly string[],
 ) {
-	const domainChapters = readDomainChapters(project.root, workId)
-	const states = domainChapters ? new Map() : chapterStates(project, workId)
+	const states = chapterStates(project, workId)
 	return Promise.all(
 		chapterIds.map(async (chapterId) => {
 			const document = await project.read(
 				projectFiles.chapter({ volumeId, workId, chapterId }),
 			)
-			if (domainChapters) {
-				const row = domainChapters.get(chapterId)
-				if (row) {
-					const published = row.published === 1 || row.status === 'published'
-					return {
-						chapterId,
-						title: document.title,
-						published,
-						progress: published
-							? '已发布'
-							: (domainChapterProgress[row.status] ?? '等待'),
-					}
-				}
-				const published = document.published ?? document.sceneIds.length > 0
-				return {
-					chapterId,
-					title: document.title,
-					published,
-					progress: published ? '已发布' : '等待',
-				}
-			}
+			const published = isChapterPublished(
+				states,
+				chapterId,
+				document.published ?? document.sceneIds.length > 0,
+			)
 			const state = states.get(chapterId)
-			const task = project.database
-				.prepare(chapterPhaseStatement)
-				.get(workId, chapterId)
-			const phases: Record<string, string> = {
-				write: '写作',
-				review: '审稿',
-				stage: '演出',
-				await_draw: '出图',
-				queued: '等待',
-				done: '完成',
-			}
+			const progress = published
+				? '已发布'
+				: state
+					? (chapterProgressLabels[state.status] ?? '等待')
+					: '等待'
 			return {
 				chapterId,
 				title: document.title,
-				published: isChapterPublished(
-					states,
-					chapterId,
-					document.published ?? document.sceneIds.length > 0,
-				),
-				progress:
-					state === 'producing'
-						? `制作中 · ${phases[String(task?.phase)] ?? '等待'}`
-						: state === 'published'
-							? '已发布'
-							: '等待',
+				published,
+				progress,
 			}
 		}),
 	)
@@ -380,4 +320,49 @@ export function loadPlayerChapter(
 			customMarks: work.settings.customMarks,
 		}
 	})
+}
+
+type PlayerLoadLedger = {
+	readonly loads: Set<Promise<unknown>>
+	blocked: boolean
+	invalidated: boolean
+}
+
+const releasedWorkError = () => ({ code: 'cancelled', message: '作品已释放' })
+
+export function createPlayerLoadTracker() {
+	const ledgers = new Map<string, PlayerLoadLedger>()
+	return {
+		track<T>(workId: string, load: () => Promise<T>): Promise<T> {
+			let ledger = ledgers.get(workId)
+			if (ledger?.blocked) return Promise.reject(releasedWorkError())
+			if (!ledger) {
+				ledger = { loads: new Set(), blocked: false, invalidated: false }
+				ledgers.set(workId, ledger)
+			}
+			const current = ledger
+			const running = load()
+			current.loads.add(running)
+			return running.then(
+				(value) => {
+					current.loads.delete(running)
+					if (current.invalidated) throw releasedWorkError()
+					return value
+				},
+				(cause) => {
+					current.loads.delete(running)
+					if (current.invalidated) throw releasedWorkError()
+					throw cause
+				},
+			)
+		},
+		async settle(workId: string): Promise<void> {
+			const ledger = ledgers.get(workId)
+			if (!ledger) return
+			ledger.blocked = true
+			ledger.invalidated = true
+			await Promise.allSettled([...ledger.loads])
+			if (ledgers.get(workId) === ledger) ledgers.delete(workId)
+		},
+	}
 }

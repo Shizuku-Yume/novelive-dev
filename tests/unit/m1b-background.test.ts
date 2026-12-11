@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { expect, test, vi } from 'vitest'
-import { removeBackground } from '../../packages/creator/src/pipeline/art/background'
+import { removeBackground } from '../../packages/creator/src/models/image'
 
 vi.mock('onnxruntime-node', () => ({
 	InferenceSession: {

@@ -162,7 +162,7 @@ describe('agent-crew domain layer', () => {
 	})
 
 	describe('clean single-version project.db', () => {
-		it('creates exact 10 core tables, PRAGMA user_version = 1, and zero legacy tables', async () => {
+		it('creates all 10 core tables + auxiliary tables, PRAGMA user_version = 1, and zero legacy tables', async () => {
 			const { project } = await createProject('schema')
 
 			const versionRow = project.database
@@ -178,9 +178,14 @@ describe('agent-crew domain layer', () => {
 				.all() as Array<{ name: string }>
 			const tableNames = tableRows.map((row) => row.name)
 
-			expect(tableNames).toEqual([...DOMAIN_CORE_TABLES].sort())
-			expect(tableNames).toHaveLength(10)
-
+			expect(DOMAIN_CORE_TABLES).toHaveLength(10)
+			for (const coreTable of DOMAIN_CORE_TABLES) {
+				expect(tableNames).toContain(coreTable)
+			}
+			expect(tableNames).toContain('source_paragraph')
+			expect(tableNames).toContain('history')
+			expect(tableNames).toContain('pending_action')
+			expect(tableNames).toContain('file_write_intent')
 			const forbiddenLegacyTables = [
 				'agent_run',
 				'agent_event',

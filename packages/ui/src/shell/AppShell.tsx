@@ -1,5 +1,4 @@
 import {
-	type CommandInput,
 	type CommandOutput,
 	type ConfigUpdate,
 	commandError,
@@ -81,7 +80,6 @@ import {
 import {
 	buildShellOutletContext,
 	createSnapshotPublishedStore,
-	publishedCountFromSnapshot,
 	useSnapshotPublishedCount,
 } from './snapshot-store'
 import { useShellNavigation } from './useShellNavigation'
@@ -559,7 +557,6 @@ export interface ShellOutletContext extends SettingsHost {
 	agentOpen: boolean
 	openAgent(sessionId?: string): void
 	closeAgent(): void
-	setAgentPosition(position: CommandInput<'chat.send'>['position']): void
 	/** 共享书库（CON-1）：全应用唯一一份 library.list 数据，事件驱动保持实时。 */
 	library: LibraryStore
 	/** 兼容别名：改动书库后让共享 store 立即重读。 */
@@ -600,11 +597,24 @@ export function AppShell() {
 	// 真正读取计数的是侧边栏导航的订阅子树（见渲染处的 WorkNavItems）。
 	useEffect(() => {
 		return window.novelive.on('event', (envelope) => {
-			if (envelope.event.type !== 'production.snapshot') return
-			const { workId, count } = publishedCountFromSnapshot(
-				envelope.event.payload,
-			)
-			snapshotPublishedStore.observe(workId, count)
+			if (
+				envelope.scope === 'work' &&
+				envelope.scopeId &&
+				(envelope.event.type === 'chapter.changed' ||
+					envelope.event.type === 'crew.summary')
+			) {
+				void window.novelive
+					.call('production.playerStatus', { workId: envelope.scopeId })
+					.promise.then(
+						(status) => {
+							snapshotPublishedStore.observe(
+								envelope.scopeId,
+								status.chapters.filter((chapter) => chapter.published).length,
+							)
+						},
+						() => {},
+					)
+			}
 		})
 	}, [])
 	const [recentWorkId, setRecentWorkId] = useState(readRecentWork)
@@ -910,10 +920,6 @@ export function AppShell() {
 		mainScrollRef.current?.scrollTo({ top: 0 })
 	}, [pathname])
 	const closeAgent = useCallback(() => {}, [])
-	const setAgentPosition = useCallback(
-		(_position: CommandInput<'chat.send'>['position']) => {},
-		[],
-	)
 	const openAgent = useCallback(
 		(sessionId?: string) => {
 			if (!isProject || !workId) return
@@ -982,7 +988,6 @@ export function AppShell() {
 				agentOpen: false,
 				openAgent,
 				closeAgent,
-				setAgentPosition,
 				library: stableLibrary,
 				refreshLibrary,
 				openWorkSettings,
@@ -994,7 +999,6 @@ export function AppShell() {
 			migrateLegacyProviders,
 			openAgent,
 			closeAgent,
-			setAgentPosition,
 			refreshLibrary,
 			stableLibrary,
 			openWorkSettings,

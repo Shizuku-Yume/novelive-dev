@@ -2,7 +2,6 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import ts from 'typescript'
 import { isFsError } from '../../packages/creator/src/fs-error'
-import { requireWhitelistedModels } from '../eval/lib/models'
 
 export const root = join(import.meta.dirname, '../..')
 export const localeDir = join(root, 'packages/ui/src/locales')
@@ -198,6 +197,11 @@ const guides: Record<(typeof targetLocales)[number], string> = {
 	ja: 'Japanese (ja). Use natural Japanese software UI wording: concise noun labels for buttons and headings, です/ます for full sentences, and 全角 punctuation where Japanese uses it.',
 }
 
+const TRANSLATION_MODEL_WHITELIST = new Set([
+	'devin-swe-2-1',
+	'deepseek-v4.1-flash',
+])
+
 /**
  * The model translation calls are made with: `NL_TRANSLATE_MODEL` or the
  * default. Validated against the eval whitelist before anything is sent —
@@ -206,10 +210,11 @@ const guides: Record<(typeof targetLocales)[number], string> = {
  */
 export function translationModel(env: { NL_TRANSLATE_MODEL?: string }): string {
 	const model = env.NL_TRANSLATE_MODEL ?? 'devin-swe-2-1'
-	requireWhitelistedModels([model], 'NL_TRANSLATE_MODEL')
+	if (!TRANSLATION_MODEL_WHITELIST.has(model)) {
+		throw new Error(`Model "${model}" is not on the eval whitelist`)
+	}
 	return model
 }
-
 async function translateBatch(
 	locale: (typeof targetLocales)[number],
 	ns: string,

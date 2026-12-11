@@ -4,9 +4,15 @@ import { dirname, extname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ImageContent } from '@earendil-works/pi-ai'
 import {
+	type Chapter,
 	defaultWorkSettings,
+	formatVersion,
 	migrateWorkSettings,
+	type ProjectDocument,
+	type ProjectScope,
 	projectFiles,
+	type VolumeDigest,
+	type VolumeSkeleton,
 	type Work,
 	type WorkSettings,
 } from '@novelive/format/model'
@@ -55,6 +61,7 @@ import {
 	type EffectiveWorkflowPlan,
 	evaluateWorkflowPlan,
 	findOrCreateAnchoredSession,
+	gateDisplayLabel,
 	getRoleDefinition,
 	isAnchorAllowedForRole,
 	listClearedGates,
@@ -63,6 +70,7 @@ import {
 	RoleBoundaryError,
 	type SchedulerEvent,
 	type WorkRoleModelOverrides,
+	type WriterConfigSnapshot,
 } from '../crew'
 import {
 	type AnchorKind,
@@ -71,11 +79,14 @@ import {
 	type AssetVersionRecord,
 	applyManualBibleEdit,
 	type BibleCollectionName,
+	type BibleEntryByCollection,
+	type ChapterRecord,
 	CREW_ROLES,
 	type CrewRole,
 	DomainProject,
 	DomainProjectError,
 	detectActiveDownstream,
+	isFsError,
 	listAssetVersionHistory,
 	type MessageFocus,
 	type ProposalRecord,
@@ -119,6 +130,10 @@ export interface CrewAppDependencies {
 	paintAsset?: CrewWorkflowSchedulerOptions['paintAsset']
 	inspectAsset?: CrewWorkflowSchedulerOptions['inspectAsset']
 	readWriterConfig?: () => Promise<WriterSettings>
+	onRestoreWriterConfig?: (
+		workId: string,
+		snapshot: WriterConfigSnapshot,
+	) => Promise<void> | void
 	onActiveChange?: (workId: string, active: boolean) => void
 	onSettingsSaved?: (workId: string) => void
 }
@@ -750,6 +765,125 @@ function collectChapterRelatedAssetIds(
 	return Array.from(ids)
 }
 
+async function readOptionalProjectText(
+	project: DomainProject,
+	relativePath: string,
+): Promise<string | undefined> {
+	try {
+		const raw = await project.readFile(relativePath)
+		return raw.toString('utf8')
+	} catch (error) {
+		if (isFsError(error, 'ENOENT')) return undefined
+		throw error
+	}
+}
+
+async function updateWorkChapterIdsIfPresent(
+	project: DomainProject,
+	volumeId: string,
+	workId: string,
+	updater: (current: readonly string[], work: Work) => string[],
+): Promise<Work | undefined> {
+	const workDoc = await project.readOptional(
+		projectFiles.work(volumeId, workId),
+	)
+	if (!workDoc) return undefined
+	const nextIds = updater(workDoc.chapterIds, workDoc)
+	await project.write(projectFiles.work(volumeId, workId), {
+		...workDoc,
+		chapterIds: nextIds,
+	})
+	return workDoc
+}
+
+function resequenceWorkChapters(
+	project: DomainProject,
+	workId: string,
+	orderedChapters: readonly ChapterRecord[],
+): void {
+	orderedChapters.forEach((chapter, index) => {
+		project.store.upsertChapter({
+			workId,
+			chapterId: chapter.chapterId,
+			volumeId: chapter.volumeId,
+			title: chapter.title,
+			seq: index + 1,
+			status: chapter.status,
+			published: chapter.published,
+			revision: chapter.revision,
+		})
+	})
+}
+
+async function removeBibleEntryFromScopeDoc<T extends { id: string }>(
+	project: DomainProject,
+	doc: ProjectDocument<{ formatVersion: typeof formatVersion; entries: T[] }>,
+	entryId: string,
+): Promise<void> {
+	const existing = await project.readOptional(doc)
+	if (!existing) return
+	const filtered = existing.entries.filter((item) => item.id !== entryId)
+	if (filtered.length === 0) {
+		await project.removeFile(doc.path)
+		return
+	}
+	await project.write(doc, {
+		formatVersion,
+		entries: filtered,
+	})
+}
+
+async function removeBibleEntryAtScope(
+	project: DomainProject,
+	collection: BibleCollectionName,
+	scope: ProjectScope,
+	entryId: string,
+): Promise<void> {
+	switch (collection) {
+		case 'character':
+			await project.removeFile(projectFiles.character(scope, entryId).path)
+			return
+		case 'location':
+			await project.removeFile(projectFiles.location(scope, entryId).path)
+			return
+		case 'relation':
+			await removeBibleEntryFromScopeDoc(
+				project,
+				projectFiles.relations(scope),
+				entryId,
+			)
+			return
+		case 'timeline':
+			await removeBibleEntryFromScopeDoc(
+				project,
+				projectFiles.timeline(scope),
+				entryId,
+			)
+			return
+		case 'foreshadowing':
+			await removeBibleEntryFromScopeDoc(
+				project,
+				projectFiles.foreshadowing(scope),
+				entryId,
+			)
+			return
+		case 'style':
+			await removeBibleEntryFromScopeDoc(
+				project,
+				projectFiles.style(scope),
+				entryId,
+			)
+			return
+		case 'glossary':
+			await removeBibleEntryFromScopeDoc(
+				project,
+				projectFiles.glossary(scope),
+				entryId,
+			)
+			return
+	}
+}
+
 export class CrewAppRuntime {
 	private readonly deps: CrewAppDependencies
 	private readonly streamBus: CrewStreamBus
@@ -776,6 +910,7 @@ export class CrewAppRuntime {
 			}
 		>
 	>()
+	private readonly manuallyStoppedWorks = new Set<string>()
 	private unsubSummary: (() => void) | null = null
 	private closed = false
 
@@ -1024,7 +1159,25 @@ export class CrewAppRuntime {
 				})
 				return resolved.apiKey
 			},
-			toolContextFactory: this.deps.toolContextFactory,
+			toolContextFactory: async (ctxInput) => {
+				const base = this.deps.toolContextFactory
+					? await this.deps.toolContextFactory(ctxInput)
+					: {
+							project: ctxInput.project,
+							workId: ctxInput.workId,
+							volumeId: ctxInput.volumeId,
+						}
+				return {
+					...base,
+					controlHooks: {
+						...base.controlHooks,
+						onUndoProposal:
+							base.controlHooks?.onUndoProposal ??
+							((proposal, snapshot) =>
+								this.undoProposalAction(ctxInput.project, proposal, snapshot)),
+					},
+				}
+			},
 			streamFn: this.deps.streamFn,
 			fetch: this.deps.fetch,
 			paintAsset: customPaintAsset
@@ -1161,6 +1314,7 @@ export class CrewAppRuntime {
 					anchorKind: 'work',
 					anchorId: event.workId,
 					cardId: event.card.cardId,
+					...(event.card.cardId ? { proposalId: event.card.cardId } : {}),
 					...(event.chapterId ? { chapterId: event.chapterId } : {}),
 					summary: event.card.summary,
 				})
@@ -1425,15 +1579,86 @@ export class CrewAppRuntime {
 		}
 		if (proposal.actionKind === 'art.desensitize') {
 			const asset = project.store.getAsset(proposal.workId, proposal.targetId)
+			const payload = isPlainRecord(proposal.summary.payload)
+				? proposal.summary.payload
+				: undefined
+			const proposedVisual =
+				typeof payload?.proposedVisual === 'string' &&
+				payload.proposedVisual.trim().length > 0
+					? payload.proposedVisual.trim()
+					: undefined
+			const desensitizedReason =
+				typeof payload?.reason === 'string' && payload.reason.trim().length > 0
+					? payload.reason.trim()
+					: typeof proposal.summary.summary === 'string' &&
+							proposal.summary.summary.trim().length > 0
+						? proposal.summary.summary.trim()
+						: undefined
 			if (asset) {
-				project.store.updateAssetStatus(
-					proposal.workId,
-					asset.assetId,
-					'pending',
-					{ bumpRevision: true },
-				)
+				project.store.upsertAsset({
+					workId: proposal.workId,
+					assetId: asset.assetId,
+					kind: asset.kind,
+					scopeLevel: asset.scopeLevel,
+					scopeId: asset.scopeId,
+					baseAssetId: asset.baseAssetId ?? undefined,
+					filePath: asset.filePath,
+					status: 'pending',
+					activeVersionId: asset.activeVersionId ?? undefined,
+					revision: asset.revision + 1,
+					depicts: asset.depicts ?? undefined,
+					metadata: {
+						...asset.metadata,
+						...(proposedVisual
+							? {
+									description: proposedVisual,
+									promptSummary: proposedVisual,
+									desensitizedGuidance: proposedVisual,
+								}
+							: {}),
+						...(desensitizedReason ? { desensitizedReason } : {}),
+						desensitizedAt: Date.now(),
+					},
+				})
 			}
-			return `已确认降敏调整方案，资产「${proposal.targetId}」等待按新方案重绘。`
+			const work = project.store.getWork(proposal.workId)
+			const isManuallyStopped =
+				this.manuallyStoppedWorks.has(proposal.workId) ||
+				work?.status === 'paused'
+			if (!isManuallyStopped) {
+				scheduler.enqueueWork(proposal.workId, {
+					title: work?.title,
+					autoStart: true,
+				})
+			}
+			return `已确认降敏调整方案，资产「${proposal.targetId}」已重置待重绘${isManuallyStopped ? '（当前作品已手动停止，恢复后将按新方案重绘）' : '并已重新加入制作队列'}。`
+		}
+		if (proposal.actionKind === 'workflow.gate_approve') {
+			const payload = isPlainRecord(proposal.summary.payload)
+				? proposal.summary.payload
+				: undefined
+			const gateKey =
+				typeof proposal.summary.gateKey === 'string' &&
+				proposal.summary.gateKey.length > 0
+					? proposal.summary.gateKey
+					: typeof payload?.gateKey === 'string' && payload.gateKey.length > 0
+						? payload.gateKey
+						: proposal.targetId
+			const stepLabel =
+				typeof proposal.summary.stepLabel === 'string' &&
+				proposal.summary.stepLabel.length > 0
+					? proposal.summary.stepLabel
+					: typeof payload?.stepLabel === 'string' &&
+							payload.stepLabel.length > 0
+						? payload.stepLabel
+						: gateKey
+			scheduler.approveGate(proposal.workId, gateKey)
+			const work = project.store.getWork(proposal.workId)
+			scheduler.enqueueWork(proposal.workId, {
+				title: work?.title,
+				autoStart: !this.manuallyStoppedWorks.has(proposal.workId),
+			})
+			return `已放行确认门禁「${stepLabel}」（${gateKey}），制作流程已恢复继续推进。`
 		}
 		if (proposal.actionKind === 'downstream_chapter_rework') {
 			const runtime = this.getRoleRuntime(proposal.workId, project)
@@ -1631,6 +1856,495 @@ export class CrewAppRuntime {
 				customMarks,
 			})
 			return '已恢复修改前的剧本场景内容。'
+		}
+		if (
+			proposal.actionKind === 'bible_write:outline' &&
+			typeof snapshot.volumeId === 'string'
+		) {
+			const volumeId = snapshot.volumeId
+			if (isPlainRecord(snapshot.previousSkeleton)) {
+				await project.write(
+					projectFiles.skeleton(volumeId),
+					snapshot.previousSkeleton as unknown as VolumeSkeleton,
+				)
+			} else {
+				await project.removeFile(projectFiles.skeleton(volumeId).path)
+			}
+			if (isPlainRecord(snapshot.previousDigest)) {
+				await project.write(
+					projectFiles.digest(volumeId),
+					snapshot.previousDigest as unknown as VolumeDigest,
+				)
+			} else {
+				await project.removeFile(projectFiles.digest(volumeId).path)
+			}
+			project.store.bumpWorkRevision(proposal.workId)
+			this.publishWorkEvent(proposal.workId, {
+				type: 'bible.changed',
+				payload: {
+					workId: proposal.workId,
+					volumeId,
+					reason: 'patch',
+				},
+			})
+			return '已恢复修改前的分卷大纲设定。'
+		}
+		if (
+			(proposal.actionKind.startsWith('bible_write:') ||
+				proposal.actionKind.startsWith('bible_resolve_conflict:')) &&
+			typeof snapshot.collection === 'string' &&
+			snapshot.collection !== 'outline' &&
+			isPlainRecord(snapshot.scope) &&
+			typeof snapshot.entryId === 'string'
+		) {
+			const collection = snapshot.collection as BibleCollectionName
+			const scope = snapshot.scope as unknown as ProjectScope
+			const work = project.store.getWork(proposal.workId)
+			const volumeId =
+				scope.level === 'volume' || scope.level === 'work'
+					? scope.volumeId
+					: (work?.volumeId ?? 'vol-1')
+			if (isPlainRecord(snapshot.previousEntry)) {
+				await applyManualBibleEdit(project, {
+					collection,
+					target: { volumeId, workId: proposal.workId },
+					entry:
+						snapshot.previousEntry as BibleEntryByCollection[typeof collection],
+					targetScope: scope,
+					actor: 'user',
+					emitSync: false,
+				} as Parameters<typeof applyManualBibleEdit>[1])
+			} else {
+				await removeBibleEntryAtScope(
+					project,
+					collection,
+					scope,
+					snapshot.entryId,
+				)
+				project.store.bumpWorkRevision(proposal.workId)
+			}
+			this.publishWorkEvent(proposal.workId, {
+				type: 'bible.changed',
+				payload: {
+					workId: proposal.workId,
+					volumeId,
+					reason: 'patch',
+				},
+			})
+			return proposal.actionKind.startsWith('bible_resolve_conflict:')
+				? '已撤销设定冲突裁决并恢复条目状态。'
+				: '已恢复修改前的设定集条目。'
+		}
+		if (
+			proposal.actionKind.startsWith('source_edit_volumes:') &&
+			typeof snapshot.action === 'string'
+		) {
+			if (
+				snapshot.action === 'rename_chapter' &&
+				typeof snapshot.chapterId === 'string' &&
+				typeof snapshot.volumeId === 'string' &&
+				typeof snapshot.previousTitle === 'string'
+			) {
+				const existing = project.store.getChapter(
+					proposal.workId,
+					snapshot.chapterId,
+				)
+				if (existing) {
+					project.store.upsertChapter({
+						workId: proposal.workId,
+						chapterId: existing.chapterId,
+						volumeId: existing.volumeId,
+						title: snapshot.previousTitle,
+						seq: existing.seq,
+						status: existing.status,
+						published: existing.published,
+						revision: existing.revision,
+					})
+				}
+				if (isPlainRecord(snapshot.previousChapterDoc)) {
+					await project.write(
+						projectFiles.chapter({
+							volumeId: snapshot.volumeId,
+							workId: proposal.workId,
+							chapterId: snapshot.chapterId,
+						}),
+						snapshot.previousChapterDoc as unknown as Chapter,
+					)
+				} else {
+					const currentDoc = await project.readOptional(
+						projectFiles.chapter({
+							volumeId: snapshot.volumeId,
+							workId: proposal.workId,
+							chapterId: snapshot.chapterId,
+						}),
+					)
+					if (currentDoc) {
+						await project.write(
+							projectFiles.chapter({
+								volumeId: snapshot.volumeId,
+								workId: proposal.workId,
+								chapterId: snapshot.chapterId,
+							}),
+							{ ...currentDoc, title: snapshot.previousTitle },
+						)
+					}
+				}
+				project.store.bumpWorkRevision(proposal.workId)
+				return '已恢复重命名之前的章节标题。'
+			}
+			if (
+				snapshot.action === 'move_chapter' &&
+				typeof snapshot.chapterId === 'string' &&
+				typeof snapshot.previousVolumeId === 'string' &&
+				typeof snapshot.targetVolumeId === 'string' &&
+				Array.isArray(snapshot.previousOrder)
+			) {
+				const chapterId = snapshot.chapterId
+				const previousVolumeId = snapshot.previousVolumeId
+				const targetVolumeId = snapshot.targetVolumeId
+				const previousOrder = snapshot.previousOrder.filter(
+					(
+						item,
+					): item is { chapterId: string; volumeId: string; seq: number } =>
+						isPlainRecord(item) &&
+						typeof item.chapterId === 'string' &&
+						typeof item.volumeId === 'string' &&
+						typeof item.seq === 'number',
+				)
+				if (previousVolumeId !== targetVolumeId) {
+					const movedDoc = await project.readOptional(
+						projectFiles.chapter({
+							volumeId: targetVolumeId,
+							workId: proposal.workId,
+							chapterId,
+						}),
+					)
+					if (movedDoc) {
+						await project.write(
+							projectFiles.chapter({
+								volumeId: previousVolumeId,
+								workId: proposal.workId,
+								chapterId,
+							}),
+							movedDoc,
+						)
+						for (const sceneId of movedDoc.sceneIds) {
+							const movedScenePath = projectFiles.scene(
+								{
+									volumeId: targetVolumeId,
+									workId: proposal.workId,
+									chapterId,
+								},
+								sceneId,
+							)
+							const sceneText = await readOptionalProjectText(
+								project,
+								movedScenePath,
+							)
+							if (sceneText !== undefined) {
+								await project.writeFile(
+									projectFiles.scene(
+										{
+											volumeId: previousVolumeId,
+											workId: proposal.workId,
+											chapterId,
+										},
+										sceneId,
+									),
+									sceneText,
+								)
+								await project.removeFile(movedScenePath)
+							}
+						}
+						await project.removeFile(
+							projectFiles.chapter({
+								volumeId: targetVolumeId,
+								workId: proposal.workId,
+								chapterId,
+							}).path,
+						)
+					}
+					await updateWorkChapterIdsIfPresent(
+						project,
+						targetVolumeId,
+						proposal.workId,
+						(ids) => ids.filter((id) => id !== chapterId),
+					)
+					const prevIdsOrder = previousOrder
+						.filter((item) => item.volumeId === previousVolumeId)
+						.sort((a, b) => a.seq - b.seq)
+						.map((item) => item.chapterId)
+					await updateWorkChapterIdsIfPresent(
+						project,
+						previousVolumeId,
+						proposal.workId,
+						(ids) => {
+							const merged = new Set([...ids, chapterId])
+							const ordered = prevIdsOrder.filter((id) => merged.has(id))
+							for (const id of merged) {
+								if (!ordered.includes(id)) ordered.push(id)
+							}
+							return ordered
+						},
+					)
+				}
+				for (const item of previousOrder) {
+					const existing = project.store.getChapter(
+						proposal.workId,
+						item.chapterId,
+					)
+					if (existing) {
+						project.store.upsertChapter({
+							workId: proposal.workId,
+							chapterId: existing.chapterId,
+							volumeId: item.volumeId,
+							title: existing.title,
+							seq: item.seq,
+							status: existing.status,
+							published: existing.published,
+							revision: existing.revision,
+						})
+					}
+				}
+				project.store.bumpWorkRevision(proposal.workId)
+				return '已恢复移动之前的章节分卷位置与顺序。'
+			}
+			if (
+				snapshot.action === 'split_chapter' &&
+				typeof snapshot.originalChapterId === 'string' &&
+				typeof snapshot.newChapterId === 'string' &&
+				typeof snapshot.volumeId === 'string' &&
+				typeof snapshot.previousBodyText === 'string'
+			) {
+				await project.writeFile(
+					projectFiles.chapterText(snapshot.originalChapterId),
+					snapshot.previousBodyText,
+				)
+				if (isPlainRecord(snapshot.previousChapterDoc)) {
+					await project.write(
+						projectFiles.chapter({
+							volumeId: snapshot.volumeId,
+							workId: proposal.workId,
+							chapterId: snapshot.originalChapterId,
+						}),
+						snapshot.previousChapterDoc as unknown as Chapter,
+					)
+				}
+				await project.removeFile(
+					projectFiles.chapterText(snapshot.newChapterId),
+				)
+				await project.removeFile(
+					projectFiles.chapterNotes(snapshot.newChapterId),
+				)
+				await project.removeFile(
+					projectFiles.chapter({
+						volumeId: snapshot.volumeId,
+						workId: proposal.workId,
+						chapterId: snapshot.newChapterId,
+					}).path,
+				)
+				await updateWorkChapterIdsIfPresent(
+					project,
+					snapshot.volumeId,
+					proposal.workId,
+					(ids) => ids.filter((id) => id !== snapshot.newChapterId),
+				)
+				project.database
+					.prepare('DELETE FROM chapter WHERE work_id = ? AND chapter_id = ?')
+					.run(proposal.workId, snapshot.newChapterId)
+				resequenceWorkChapters(
+					project,
+					proposal.workId,
+					project.store.listChapters(proposal.workId),
+				)
+				project.store.bumpWorkRevision(proposal.workId)
+				return '已撤销章节拆分并恢复原章节正文。'
+			}
+			if (
+				snapshot.action === 'merge_chapters' &&
+				isPlainRecord(snapshot.primaryChapter) &&
+				isPlainRecord(snapshot.secondaryChapter) &&
+				typeof snapshot.primaryBodyText === 'string' &&
+				typeof snapshot.secondaryBodyText === 'string'
+			) {
+				const primaryChapter =
+					snapshot.primaryChapter as unknown as ChapterRecord
+				const secondaryChapter =
+					snapshot.secondaryChapter as unknown as ChapterRecord
+				const primaryNotes =
+					typeof snapshot.primaryNotes === 'string' ? snapshot.primaryNotes : ''
+				const secondaryNotes =
+					typeof snapshot.secondaryNotes === 'string'
+						? snapshot.secondaryNotes
+						: ''
+				await project.writeFile(
+					projectFiles.chapterText(primaryChapter.chapterId),
+					snapshot.primaryBodyText,
+				)
+				await project.writeFile(
+					projectFiles.chapterNotes(primaryChapter.chapterId),
+					primaryNotes,
+				)
+				await project.writeFile(
+					projectFiles.chapterText(secondaryChapter.chapterId),
+					snapshot.secondaryBodyText,
+				)
+				await project.writeFile(
+					projectFiles.chapterNotes(secondaryChapter.chapterId),
+					secondaryNotes,
+				)
+				if (isPlainRecord(snapshot.primaryChapterDoc)) {
+					await project.write(
+						projectFiles.chapter({
+							volumeId: primaryChapter.volumeId,
+							workId: proposal.workId,
+							chapterId: primaryChapter.chapterId,
+						}),
+						snapshot.primaryChapterDoc as unknown as Chapter,
+					)
+				}
+				if (isPlainRecord(snapshot.secondaryChapterDoc)) {
+					await project.write(
+						projectFiles.chapter({
+							volumeId: secondaryChapter.volumeId,
+							workId: proposal.workId,
+							chapterId: secondaryChapter.chapterId,
+						}),
+						snapshot.secondaryChapterDoc as unknown as Chapter,
+					)
+				}
+				project.store.upsertChapter({
+					workId: proposal.workId,
+					chapterId: primaryChapter.chapterId,
+					volumeId: primaryChapter.volumeId,
+					title: primaryChapter.title,
+					seq: primaryChapter.seq,
+					status: primaryChapter.status,
+					published: primaryChapter.published,
+					revision: primaryChapter.revision,
+				})
+				project.store.upsertChapter({
+					workId: proposal.workId,
+					chapterId: secondaryChapter.chapterId,
+					volumeId: secondaryChapter.volumeId,
+					title: secondaryChapter.title,
+					seq: secondaryChapter.seq,
+					status: secondaryChapter.status,
+					published: secondaryChapter.published,
+					revision: secondaryChapter.revision,
+				})
+				const ordered = project.store
+					.listChapters(proposal.workId)
+					.sort((a, b) => a.seq - b.seq)
+				resequenceWorkChapters(project, proposal.workId, ordered)
+				await updateWorkChapterIdsIfPresent(
+					project,
+					secondaryChapter.volumeId,
+					proposal.workId,
+					(ids) => {
+						if (ids.includes(secondaryChapter.chapterId)) return [...ids]
+						const primaryIdx = ids.indexOf(primaryChapter.chapterId)
+						if (primaryIdx === -1) {
+							return [...ids, secondaryChapter.chapterId]
+						}
+						const copy = [...ids]
+						const insertAt =
+							secondaryChapter.seq < primaryChapter.seq
+								? primaryIdx
+								: primaryIdx + 1
+						copy.splice(insertAt, 0, secondaryChapter.chapterId)
+						return copy
+					},
+				)
+				project.store.bumpWorkRevision(proposal.workId)
+				return '已撤销章节合并并恢复两个原章节内容。'
+			}
+			if (
+				snapshot.action === 'reorder_chapters' &&
+				Array.isArray(snapshot.previousOrder)
+			) {
+				const previousOrder = snapshot.previousOrder.filter(
+					(id): id is string => typeof id === 'string',
+				)
+				const chapters = project.store.listChapters(proposal.workId)
+				const byId = new Map(chapters.map((c) => [c.chapterId, c]))
+				const ordered = previousOrder
+					.map((id) => byId.get(id))
+					.filter((item): item is ChapterRecord => item !== undefined)
+				for (const chapter of chapters) {
+					if (!ordered.some((item) => item.chapterId === chapter.chapterId)) {
+						ordered.push(chapter)
+					}
+				}
+				resequenceWorkChapters(project, proposal.workId, ordered)
+				const volumeIds = new Set(ordered.map((c) => c.volumeId))
+				for (const volumeId of volumeIds) {
+					await updateWorkChapterIdsIfPresent(
+						project,
+						volumeId,
+						proposal.workId,
+						(ids) => {
+							const inVolume = new Set(ids)
+							const orderedInVolume = previousOrder.filter((id) =>
+								inVolume.has(id),
+							)
+							return orderedInVolume.length === ids.length
+								? orderedInVolume
+								: [...ids]
+						},
+					)
+				}
+				project.store.bumpWorkRevision(proposal.workId)
+				return '已恢复重排之前的章节顺序。'
+			}
+		}
+		if (
+			proposal.actionKind.startsWith('source_screen_illustrations:') &&
+			typeof snapshot.path === 'string' &&
+			isPlainRecord(snapshot.previousStore)
+		) {
+			await project.writeFile(
+				snapshot.path,
+				`${JSON.stringify(snapshot.previousStore, null, 2)}\n`,
+			)
+			project.store.bumpWorkRevision(proposal.workId)
+			return '已恢复筛选之前的原作插图状态。'
+		}
+		if (
+			proposal.actionKind === 'writer.config.write' &&
+			typeof snapshot.style === 'string' &&
+			typeof snapshot.constraints === 'string' &&
+			Array.isArray(snapshot.replacements)
+		) {
+			const previousConfig = snapshot as unknown as WriterConfigSnapshot
+			if (this.deps.onRestoreWriterConfig) {
+				await this.deps.onRestoreWriterConfig(proposal.workId, previousConfig)
+				return '已恢复修改前的编剧配置。'
+			}
+			if (this.deps.toolContextFactory) {
+				const work = project.store.getWork(proposal.workId)
+				const baseToolCtx = await this.deps.toolContextFactory({
+					project,
+					workId: proposal.workId,
+					volumeId: work?.volumeId ?? 'vol-1',
+					role: 'writer',
+					sessionId: proposal.sessionId,
+				})
+				if (baseToolCtx.writerConfigStore) {
+					await baseToolCtx.writerConfigStore.update({
+						style: previousConfig.style,
+						constraints: previousConfig.constraints,
+						sampling: previousConfig.sampling,
+						replacements: previousConfig.replacements,
+					})
+					return '已恢复修改前的编剧配置。'
+				}
+			}
+			throw new DomainProjectError(
+				'conflict',
+				'当前环境未配置编剧配置存储，无法自动撤销编剧配置修改。',
+				proposal.proposalId,
+			)
 		}
 		throw new DomainProjectError(
 			'conflict',
@@ -1845,6 +2559,9 @@ export class CrewAppRuntime {
 				volumeId,
 				sessionId: session.sessionId,
 				controlHooks: {
+					...('controlHooks' in baseToolCtx
+						? baseToolCtx.controlHooks
+						: undefined),
 					onPause: async (w) => {
 						await scheduler.hardStopWork(w)
 					},
@@ -1854,6 +2571,12 @@ export class CrewAppRuntime {
 					onPriorityChange: async (w, priority) => {
 						scheduler.queue.setPriority(w, priority)
 					},
+					onUndoProposal:
+						('controlHooks' in baseToolCtx
+							? baseToolCtx.controlHooks?.onUndoProposal
+							: undefined) ??
+						((proposal, snapshot) =>
+							this.undoProposalAction(project, proposal, snapshot)),
 				},
 			},
 			promptVars: {
@@ -2048,6 +2771,7 @@ export class CrewAppRuntime {
 							input.workId,
 						)
 					}
+					this.manuallyStoppedWorks.delete(input.workId)
 					const scheduler = this.ensureScheduler(input.workId, project)
 					scheduler.enqueueWork(input.workId, {
 						title: work.title,
@@ -2071,6 +2795,7 @@ export class CrewAppRuntime {
 
 			'crew.stop': async (input) =>
 				this.runWrapped(async () => {
+					this.manuallyStoppedWorks.add(input.workId)
 					const project = await this.openProjectForWork(input.workId)
 					const scheduler = this.ensureScheduler(input.workId, project)
 					const runtime = this.getRoleRuntime(input.workId, project)
@@ -2109,6 +2834,7 @@ export class CrewAppRuntime {
 							input.workId,
 						)
 					}
+					this.manuallyStoppedWorks.delete(input.workId)
 					const scheduler = this.ensureScheduler(input.workId, project)
 					const snapshotBefore = scheduler.getQueueSnapshot()
 					const inQueue = snapshotBefore.entries.some(
@@ -2682,6 +3408,7 @@ export class CrewAppRuntime {
 						const res = await runtime.approveProposal(input.proposalId, {
 							execute: (proposal) =>
 								this.executeProposalAction(project, proposal),
+							formatResultSummary: (summary) => summary,
 						})
 						if (!res.ok) {
 							throw new DomainProjectError(
@@ -2757,6 +3484,13 @@ export class CrewAppRuntime {
 								proposal.targetKind === 'rule'
 							) {
 								return proposal.targetRevision
+							}
+							if (proposal.targetKind === 'bible') {
+								return project.store.getTargetRevision(
+									proposal.workId,
+									'work',
+									proposal.workId,
+								)
 							}
 							return project.store.getTargetRevision(
 								proposal.workId,
@@ -3068,6 +3802,58 @@ export class CrewAppRuntime {
 							? 'first_chapter_visual'
 							: input.kind
 					scheduler.approveGate(input.workId, gateKey)
+					const pendingGateProposals = project.store
+						.listProposals(input.workId, { status: 'pending' })
+						.filter(
+							(proposal) =>
+								proposal.actionKind === 'workflow.gate_approve' &&
+								(proposal.targetId === gateKey ||
+									(isPlainRecord(proposal.summary.payload) &&
+										proposal.summary.payload.gateKey === gateKey)),
+						)
+					for (const pending of pendingGateProposals) {
+						const claimed = project.store.claimPendingProposal(
+							pending.proposalId,
+						)
+						if (!claimed.claimed) continue
+						const title =
+							typeof claimed.proposal.summary.title === 'string' &&
+							claimed.proposal.summary.title.length > 0
+								? claimed.proposal.summary.title
+								: `已确认门禁：${gateDisplayLabel(gateKey)}`
+						const approvedCard: UiCard = {
+							cardId: claimed.proposal.proposalId,
+							kind: 'proposal',
+							status: 'approved',
+							title: sanitizeCardText(title),
+							summary: sanitizeCardText(
+								`已在画布确认门禁「${gateDisplayLabel(gateKey)}」，继续后续制作。`,
+							),
+						}
+						persistUiCard(project, claimed.proposal.sessionId, approvedCard, {
+							actor: 'user',
+						})
+					}
+					if (pendingGateProposals.length > 0) {
+						const affectedSessions = new Set(
+							pendingGateProposals.map((proposal) => proposal.sessionId),
+						)
+						for (const sessionId of affectedSessions) {
+							const remaining = project.store.listProposals(input.workId, {
+								sessionId,
+								status: 'pending',
+							})
+							if (remaining.length === 0) {
+								const sess = project.store.getSession(sessionId)
+								if (sess?.status === 'waiting_confirm') {
+									project.store.updateSessionStatus(sessionId, 'idle')
+								}
+							}
+						}
+						this.getRoleRuntime(input.workId, project).publishWorkRoleSummary(
+							input.workId,
+						)
+					}
 					if (input.kind === 'illustrations' && input.selectedIds) {
 						const selectedSet = new Set(input.selectedIds)
 						for (const asset of project.store.listAssets(input.workId, {
@@ -3996,6 +4782,7 @@ export class CrewAppRuntime {
 		return { revision, ...(cachePath ? { cachePath } : {}) }
 	}
 	async evictWork(workId: string): Promise<void> {
+		this.manuallyStoppedWorks.delete(workId)
 		for (const [sessionId, sub] of this.subscribedSessions) {
 			if (sub.workId === workId) {
 				sub.unsubscribe()
@@ -4053,6 +4840,7 @@ export class CrewAppRuntime {
 	async shutdown(): Promise<void> {
 		if (this.closed) return
 		this.closed = true
+		this.manuallyStoppedWorks.clear()
 		for (const sub of this.subscribedSessions.values()) {
 			sub.unsubscribe()
 		}

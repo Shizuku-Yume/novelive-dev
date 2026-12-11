@@ -4,13 +4,13 @@ import { obj, str } from '@earendil-works/pi-schema'
 import sharp from 'sharp'
 import { AgentRuntimeError } from '../agent-runtime'
 import { styleStepNameValues } from '../contract/style-library'
-import { compileImagePrompt, type Drawing } from '../pipeline/art/prompt'
 import type { Registry } from '../registry'
 import {
 	rankSpriteStyleReferences,
 	styleReferenceSelectionLimit,
 } from '../style-reference-ranking'
 import { SpendBudgetError } from '../usage'
+import { compileImagePrompt, type Drawing } from './analysis/prompt-compiler'
 import { loadPrompt } from './analysis/prompts'
 import { isAnalysisBusy } from './analysis/runner'
 import {

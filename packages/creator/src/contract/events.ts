@@ -11,9 +11,6 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { entityId } from '@novelive/format/model'
-import { chatJobEventSchema, chatMessageSchema } from './chat'
-
-export { chatJobEventSchema } from './chat'
 
 import {
 	assetChangedEvent,
@@ -26,14 +23,6 @@ import {
 	sessionDeltaEventSchema,
 } from './crew'
 
-import {
-	productionChapterRecordEvent,
-	productionChapterRecordEventSchema,
-	productionQueueEvent,
-	productionQueueEventSchema,
-	productionSnapshotEventSchema,
-} from './production'
-
 /**
  * Payload schema of every creator event kind. The transport envelope stays
  * generic; these schemas are what the sender-side runtime validates before
@@ -43,26 +32,6 @@ import {
  */
 
 const id = str({ minLength: 1 })
-
-export const chatMessageEventSchema = obj({
-	type: lit('chat.message'),
-	payload: obj({
-		workId: entityId,
-		sessionId: id,
-		headId: id,
-		message: chatMessageSchema,
-		status: oneOf(['streaming', 'done', 'cancelled', 'failed']),
-		title: opt(id),
-		// The parent user row when the turn started with a fresh message:
-		// regular sends travel over optimistic echo + a full snapshot refetch,
-		// but workflow-job results are injected purely in the background — an
-		// open panel never learns the user row any other way, and the assistant
-		// message's parentId would dangle, keeping the report invisible.
-		user: opt(chatMessageSchema),
-	}),
-})
-export type ChatMessageEvent = Static<typeof chatMessageEventSchema>
-export const chatMessageEvent = compile(chatMessageEventSchema)
 /**
  * Work-scoped invalidation events: every write path that mutates chapter or
  * bible state publishes one of these so open surfaces (editor, bible page)
@@ -108,7 +77,6 @@ export const bibleChangedEventSchema = obj({
 })
 export type BibleChangedEvent = Static<typeof bibleChangedEventSchema>
 export const bibleChangedEvent = compile(bibleChangedEventSchema)
-export const chatJobEvent = compile(chatJobEventSchema)
 
 /**
  * Live progress of one interactive long action (scene rewrite, image
@@ -145,7 +113,6 @@ export const actionProgressEventSchema = obj({
 export type ActionProgressEvent = Static<typeof actionProgressEventSchema>
 export const actionProgressEvent = compile(actionProgressEventSchema)
 
-const productionSnapshotEventCompiled = compile(productionSnapshotEventSchema)
 // App-scoped liveness signal for the usage panel (USG-2 / IPC-05): emitted
 // whenever a usage row is recorded, coalesced by the runtime within a few
 // seconds; `at` is the epoch-ms of the newest recorded row. Consumers refetch
@@ -184,14 +151,9 @@ export type LibraryChangedEvent = Static<typeof libraryChangedEventSchema>
 const libraryChangedEvent = compile(libraryChangedEventSchema)
 
 export const eventSchemas = {
-	'chat.message': chatMessageEventSchema,
-	'chat.job': chatJobEventSchema,
-	'production.snapshot': productionSnapshotEventSchema,
 	'chapter.changed': chapterChangedEventSchema,
 	'bible.changed': bibleChangedEventSchema,
-	'production.queue': productionQueueEventSchema,
 	'action.progress': actionProgressEventSchema,
-	'production.chapterRecord': productionChapterRecordEventSchema,
 	'import.progress': importProgressEventSchema,
 	'library.changed': libraryChangedEventSchema,
 	'config.changed': configChangedEventSchema,
@@ -205,14 +167,9 @@ export const eventSchemas = {
 export type EventKind = keyof typeof eventSchemas
 
 const validators = {
-	'chat.message': chatMessageEvent,
-	'chat.job': chatJobEvent,
-	'production.snapshot': productionSnapshotEventCompiled,
 	'chapter.changed': chapterChangedEvent,
 	'action.progress': actionProgressEvent,
 	'bible.changed': bibleChangedEvent,
-	'production.queue': productionQueueEvent,
-	'production.chapterRecord': productionChapterRecordEvent,
 	'import.progress': importProgressEvent,
 	'library.changed': libraryChangedEvent,
 	'config.changed': configChangedEvent,

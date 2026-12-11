@@ -1122,6 +1122,10 @@ export function SessionTimeline({
 										)
 									}
 
+									if (entry.kind === 'tool' && !entry.isError) {
+										return null
+									}
+
 									const fallbackText = sanitizeCrewText(
 										entry.text,
 										entry.isError

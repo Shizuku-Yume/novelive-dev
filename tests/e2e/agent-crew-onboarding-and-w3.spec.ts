@@ -9,7 +9,6 @@ import type {
 	CrewProposalDto,
 	CrewRoleDto,
 	EventEnvelope,
-	ProductionSnapshot,
 	RoleRuleDto,
 	SessionEntryDto,
 	SessionSummaryDto,
@@ -100,58 +99,6 @@ async function installOnboardingProjection(
 			})
 		}
 
-		const productionSnapshot = (workId: string): ProductionSnapshot => {
-			const work = state.works[workId]
-			return {
-				workId,
-				exportTarget: {
-					projectRoot: state.config.projectDir,
-					volumeId: 'vol01',
-				},
-				title: work?.overview.title ?? '作品',
-				phase: work?.overview.status === 'done' ? 'done' : 'producing',
-				status:
-					work?.overview.status === 'running'
-						? 'producing'
-						: work?.overview.status === 'waiting_confirm'
-							? 'confirm'
-							: work?.overview.status === 'paused'
-								? 'stopped'
-								: 'idle',
-				chapters: (work?.overview.chapters ?? []).map(
-					(chapter): ProductionSnapshot['chapters'][number] => {
-						if (chapter.published) {
-							return {
-								chapterId: chapter.chapterId,
-								priority: false,
-								status: 'published',
-							}
-						}
-						if (chapter.status === 'writing') {
-							return {
-								chapterId: chapter.chapterId,
-								priority: false,
-								status: 'producing',
-								step: 'write',
-							}
-						}
-						return {
-							chapterId: chapter.chapterId,
-							priority: false,
-							status: 'waiting',
-						}
-					},
-				),
-				visual: null,
-				spend: {
-					inputTokens: 1200,
-					outputTokens: 600,
-					images: 1,
-					referenceCostUsd: 0.02,
-				},
-			}
-		}
-
 		const driver: W3Driver = {
 			calls,
 			setModelsConfigured(configured: boolean) {
@@ -206,12 +153,6 @@ async function installOnboardingProjection(
 					break
 				case 'library.list':
 					respond(state.library)
-					break
-				case 'production.getQueue':
-					respond(state.legacyQueue)
-					break
-				case 'production.get':
-					respond(productionSnapshot(workId || state.primaryWorkId))
 					break
 				case 'import.file': {
 					const title = String(input.title ?? '') || '雾港守望'

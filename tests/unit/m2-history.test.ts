@@ -9,11 +9,6 @@ import {
 	projectFiles,
 } from '@novelive/format/model'
 import { afterEach, expect, test } from 'vitest'
-import {
-	applyBibleProposal,
-	bibleRevision,
-} from '../../packages/creator/src/bible/editing'
-import { ChatStore } from '../../packages/creator/src/chat/store'
 import { createAesGcmCipher } from '../../packages/creator/src/config'
 import { commands } from '../../packages/creator/src/contract'
 import {
@@ -32,7 +27,6 @@ import {
 } from '../../packages/creator/src/editor/rules'
 import { Project } from '../../packages/creator/src/project'
 import { createCreatorRuntime } from '../../packages/creator/src/runtime'
-import { readBible } from '../../packages/creator/src/synthesis/patch'
 import { diffSceneEdits } from '../../packages/ui/src/pages/editor/line-diff'
 
 const workId = 'f947f6e9-b854-4b16-b322-6aad47eb5df8'
@@ -181,7 +175,7 @@ async function fixture() {
 		volumeIds: [volumeId],
 	})
 	try {
-		project.tasks.registerWork({ workId, title: '灯火' })
+		project.registerWork({ workId, title: '灯火' })
 		await project.write(projectFiles.volume(volumeId), {
 			formatVersion,
 			volumeId,
@@ -1326,39 +1320,6 @@ test('in-flight chapter edit does not block unrelated chapter edits, bible propo
 		projectFiles.scene(otherRef, otherSceneId),
 		`scene 门\nsource p0003-p0003\n\n  ${otherOriginalLine} #b001  \n`,
 	)
-	const payload = {
-		kind: 'bible' as const,
-		volumeId,
-		expectedRevision: bibleRevision(await readBible(project)),
-		changes: [
-			{
-				kind: 'character' as const,
-				op: 'update' as const,
-				entry: {
-					id: 'rin',
-					name: '凛',
-					description: '穿着外套。',
-					aliases: [],
-					status: 'candidate' as const,
-				},
-			},
-		],
-	}
-	project.database
-		.prepare(
-			'INSERT INTO proposal(proposal_id, work_id, kind, prompt, payload, created_at) VALUES (?, ?, ?, ?, ?, 0)',
-		)
-		.run(
-			'bible-edit',
-			workId,
-			payload.kind,
-			'Edit bible',
-			JSON.stringify({ chapterIds: [], payload }),
-		)
-	const { proposal } = new ChatStore(project.database, workId).proposal(
-		'bible-edit',
-	)
-
 	const service = editor(project)
 	const ch1 = await service.open(target)
 	const ch2 = await service.open({ workId, chapterId: otherChapterId })
@@ -1397,10 +1358,6 @@ test('in-flight chapter edit does not block unrelated chapter edits, bible propo
 	expect(ch2Result.scenes[0].nvs).toContain(otherEditedLine)
 	expect(blockedFinished).toBe(false)
 
-	await expect(applyBibleProposal(project, proposal)).resolves.toEqual({
-		status: 'applied',
-	})
-	expect(blockedFinished).toBe(false)
 	expect(listHistory(project, { workId }).entries).toHaveLength(1)
 
 	let sameChapterDone = false

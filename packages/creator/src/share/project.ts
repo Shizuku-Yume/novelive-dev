@@ -13,14 +13,18 @@ import {
 	type PackageExportOptions,
 	type WorkPackage,
 } from '@novelive/format/package/codec'
+import { parseScript } from '@novelive/format/script'
 import { isFsError } from '../fs-error'
 import { isProjectRelativePath, Project } from '../project'
 import { formatBinding } from '../project/binding'
 import { openProjectDatabase } from '../project/database'
-import { chapterStates, isChapterPublished } from '../project/publication'
+import {
+	type ChapterState,
+	chapterStates,
+	isChapterPublished,
+} from '../project/publication'
 import { optionalFile, scopeLevels } from '../project/series/resolve'
 import { extractPackageContained } from './extract'
-
 export async function previewExport({
 	projectRoot,
 	scope,
@@ -40,17 +44,63 @@ export async function previewExport({
 		for (const workId of volume.workIds) {
 			if (scope.level === 'work' && workId !== scope.workId) continue
 			selected++
-			const rows = project.database
-				.prepare(
-					'SELECT chapter_id FROM chapter WHERE work_id = ? AND placeholder = 1 ORDER BY ord',
+			const placeholderAssets = new Set<string>(
+				project.database
+					.prepare(
+						"SELECT asset_id FROM asset WHERE work_id = ? AND status = 'placeholder'",
+					)
+					.all(workId)
+					.map((row) => String(row.asset_id)),
+			)
+			for (const level of scopeLevels({ level: 'work', volumeId, workId })) {
+				const registry = await optionalFile(() =>
+					project.read(projectFiles.assetRegistry(level)),
 				)
-				.all(workId)
-			for (const row of rows) {
-				const chapterId = String(row.chapter_id)
-				const { title } = await project.read(
-					projectFiles.chapter({ volumeId, workId, chapterId }),
-				)
-				warnings.push({ workId, chapterId, title })
+				for (const entry of registry?.entries ?? []) {
+					if (entry.status === 'placeholder') placeholderAssets.add(entry.id)
+				}
+			}
+			const flaggedChapterIds = new Set<string>(
+				project.database
+					.prepare(
+						"SELECT chapter_id FROM chapter WHERE work_id = ? AND status = 'needs_attention' ORDER BY seq",
+					)
+					.all(workId)
+					.map((row) => String(row.chapter_id)),
+			)
+			const work = await project.read(projectFiles.work(volumeId, workId))
+			for (const chapterId of work.chapterIds) {
+				const ref = { volumeId, workId, chapterId }
+				const chapter = await project.read(projectFiles.chapter(ref))
+				let hasPlaceholder = flaggedChapterIds.has(chapterId)
+				if (!hasPlaceholder && placeholderAssets.size > 0) {
+					if (chapter.cg.some((item) => placeholderAssets.has(item.id))) {
+						hasPlaceholder = true
+					} else {
+						for (const sceneId of chapter.sceneIds) {
+							const source = await optionalFile(() =>
+								project.readFile(projectFiles.scene(ref, sceneId)),
+							)
+							if (!source) continue
+							const hit = parseScript(source.toString('utf8')).scenes.some(
+								(scene) =>
+									scene.lines.some(
+										(line) =>
+											line.type === 'action' &&
+											typeof line.args.asset === 'string' &&
+											placeholderAssets.has(line.args.asset),
+									),
+							)
+							if (hit) {
+								hasPlaceholder = true
+								break
+							}
+						}
+					}
+				}
+				if (hasPlaceholder) {
+					warnings.push({ workId, chapterId, title: chapter.title })
+				}
 			}
 		}
 	}
@@ -64,7 +114,7 @@ export async function previewExport({
 
 export async function exportProject(options: PackageExportOptions) {
 	using project = await Project.open(options.projectRoot)
-	const states = new Map<string, ReturnType<typeof chapterStates>>()
+	const states = new Map<string, Map<string, ChapterState>>()
 	const released = await exportPackage({
 		...options,
 		isPublished: ({ workId, chapterId }, hasScenes) => {
@@ -207,10 +257,13 @@ export async function importProject(
 					workId,
 				),
 			})
-			project.tasks.registerWork({ workId, title: work.title })
-			project.database
-				.prepare("UPDATE work SET status = 'done' WHERE work_id = ?")
-				.run(workId)
+			project.registerWork({
+				workId,
+				title: work.title,
+				volumeId,
+				status: 'done',
+			})
+			const now = Date.now()
 			for (const [ord, chapterId] of work.chapterIds.entries()) {
 				const chapter = await project.read(
 					projectFiles.chapter({ volumeId, workId, chapterId }),
@@ -218,21 +271,21 @@ export async function importProject(
 				const published = chapter.published ?? chapter.sceneIds.length > 0
 				project.database
 					.prepare(
-						'INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, ?, ?, ?)',
+						`INSERT INTO chapter (
+							work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at
+						) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 					)
-					.run(workId, chapterId, ord, published ? 'published' : 'waiting')
-				const taskId = randomUUID()
-				project.tasks.enqueue({
-					taskId,
-					workId,
-					kind: 'chapter',
-					refId: chapterId,
-				})
-				project.database
-					.prepare(
-						"UPDATE task SET status = 'done', phase = 'done' WHERE task_id = ?",
+					.run(
+						workId,
+						chapterId,
+						volumeId,
+						chapter.title,
+						ord + 1,
+						published ? 'published' : 'pending',
+						published ? 1 : 0,
+						now,
+						now,
 					)
-					.run(taskId)
 			}
 			for (const level of scopeLevels({ level: 'work', volumeId, workId })) {
 				const file = projectFiles.assetRegistry(level)

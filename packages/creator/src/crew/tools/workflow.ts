@@ -33,6 +33,7 @@ import {
 	type ProposalRecord,
 	type ProposalTargetKind,
 	type RoleRuleRecord,
+	type UndoProposalResult,
 	WORKFLOW_GATES,
 	WORKFLOW_SCOPE_KINDS,
 	type WorkflowGate,
@@ -54,6 +55,10 @@ export interface WorkflowControlHooks {
 		reason?: string,
 	) => Promise<void> | void
 	onFinalizeCanvas?: (workId: string, scopeId?: string) => Promise<void> | void
+	onUndoProposal?: (
+		proposal: ProposalRecord,
+		snapshot: unknown,
+	) => Promise<string>
 }
 
 export interface WorkflowToolsContext {
@@ -313,7 +318,10 @@ function translateUndoError(
 	}
 }
 
-function isSupportedWorkflowUndoProposal(proposal: ProposalRecord): boolean {
+function isSupportedWorkflowUndoProposal(
+	proposal: ProposalRecord,
+	hasUndoHook = false,
+): boolean {
 	const snapshot = proposal.undoSnapshot
 	if (
 		typeof snapshot !== 'object' ||
@@ -386,6 +394,16 @@ function isSupportedWorkflowUndoProposal(proposal: ProposalRecord): boolean {
 			'previousSource' in snapshot &&
 			typeof snapshot.previousSource === 'string'
 		)
+	}
+	if (
+		hasUndoHook &&
+		(proposal.actionKind.startsWith('bible_write:') ||
+			proposal.actionKind.startsWith('bible_resolve_conflict:') ||
+			proposal.actionKind.startsWith('source_edit_volumes:') ||
+			proposal.actionKind.startsWith('source_screen_illustrations:') ||
+			proposal.actionKind === 'writer.config.write')
+	) {
+		return true
 	}
 	return false
 }
@@ -1341,7 +1359,8 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 					fields: [],
 				})
 			}
-			if (!isSupportedWorkflowUndoProposal(targetProposal)) {
+			const undoHook = ctx.controlHooks?.onUndoProposal
+			if (!isSupportedWorkflowUndoProposal(targetProposal, Boolean(undoHook))) {
 				const msg =
 					'当前提案类型或快照不支持通过工作流调度直接撤销，请使用对应模块的回滚入口或手动处理。'
 				return workflowError<WorkflowDispatchDetails>(msg, {
@@ -1355,169 +1374,196 @@ export function createWorkflowTools(ctx: WorkflowToolsContext): CrewTool[] {
 				})
 			}
 
-			const rollbackResult = await undoRecordedProposal(
-				ctx.project,
-				params.targetId,
-				{
-					getCurrentRevision: (proposal) => {
-						if (
-							proposal.targetKind === 'workflow' ||
-							proposal.targetKind === 'rule'
-						) {
-							return proposal.targetRevision
-						}
-						return ctx.project.store.getTargetRevision(
-							proposal.workId,
-							proposal.targetKind,
-							proposal.targetId,
-						)
-					},
-					applyRollback: async (snapshot, proposal) => {
-						if (
-							typeof snapshot !== 'object' ||
-							snapshot === null ||
-							Array.isArray(snapshot)
-						) {
-							throw new Error('Missing or invalid undo snapshot')
-						}
-						if (
-							proposal.actionKind === 'workflow.update_plan' &&
-							'scopeKind' in snapshot &&
-							'scopeId' in snapshot &&
-							'previousSteps' in snapshot
-						) {
-							const data = snapshot as {
-								scopeKind: WorkflowScopeKind
-								scopeId: string
-								previousSteps: WorkflowStep[] | null
-							}
-							if (data.previousSteps) {
-								ctx.project.store.upsertWorkflowPlan({
-									workId: proposal.workId,
-									scopeKind: data.scopeKind,
-									scopeId: data.scopeId,
-									steps: data.previousSteps,
-									updatedBy: ctx.role,
-								})
-								return '已恢复修改前的工作流计划。'
-							}
-							ctx.project.store.deleteWorkflowPlan(
-								proposal.workId,
-								data.scopeKind,
-								data.scopeId,
-							)
-							return '已删除新建的工作流计划并恢复初始状态。'
-						}
-						if (
-							proposal.actionKind === 'workflow.update_work_settings' &&
-							'previousDoc' in snapshot
-						) {
-							const data = snapshot as {
-								volumeId: string
-								workId: string
-								previousDoc: Work
-							}
-							await ctx.project.write(
-								projectFiles.work(data.volumeId, data.workId),
-								data.previousDoc,
-							)
-							ctx.project.store.bumpWorkRevision(data.workId)
-							return '已恢复修改前的作品设置。'
-						}
-						if (
-							proposal.actionKind === 'workflow.finalize_canvas' &&
-							'previousStatus' in snapshot
-						) {
-							const data = snapshot as { previousStatus: WorkStatus }
-							ctx.project.store.updateWorkStatus(
-								proposal.workId,
-								data.previousStatus,
-							)
-							return '已恢复封版前的作品状态。'
-						}
-						if (proposal.actionKind === 'rules.write' && 'op' in snapshot) {
+			let rollbackResult: UndoProposalResult<string>
+			try {
+				rollbackResult = await undoRecordedProposal(
+					ctx.project,
+					params.targetId,
+					{
+						getCurrentRevision: (proposal) => {
 							if (
-								snapshot.op === 'add' &&
-								'createdRuleId' in snapshot &&
-								typeof snapshot.createdRuleId === 'string'
+								proposal.targetKind === 'workflow' ||
+								proposal.targetKind === 'rule'
 							) {
-								ctx.project.store.deleteRoleRule(snapshot.createdRuleId)
-								return '已删除新增的角色规则。'
+								return proposal.targetRevision
 							}
-							if (
-								snapshot.op === 'toggle' &&
-								'ruleId' in snapshot &&
-								typeof snapshot.ruleId === 'string' &&
-								'previousEnabled' in snapshot &&
-								typeof snapshot.previousEnabled === 'boolean'
-							) {
-								ctx.project.store.toggleRoleRule(
-									snapshot.ruleId,
-									snapshot.previousEnabled,
+							if (proposal.targetKind === 'bible') {
+								return ctx.project.store.getTargetRevision(
+									proposal.workId,
+									'work',
+									proposal.workId,
 								)
-								return '已恢复切换前的角色规则启停状态。'
+							}
+							return ctx.project.store.getTargetRevision(
+								proposal.workId,
+								proposal.targetKind,
+								proposal.targetId,
+							)
+						},
+						applyRollback: async (snapshot, proposal) => {
+							if (
+								typeof snapshot !== 'object' ||
+								snapshot === null ||
+								Array.isArray(snapshot)
+							) {
+								throw new Error('Missing or invalid undo snapshot')
+							}
+							if (undoHook) {
+								return await undoHook(proposal, snapshot)
 							}
 							if (
-								(snapshot.op === 'update' || snapshot.op === 'remove') &&
-								'previous' in snapshot &&
-								typeof snapshot.previous === 'object' &&
-								snapshot.previous !== null
+								proposal.actionKind === 'workflow.update_plan' &&
+								'scopeKind' in snapshot &&
+								'scopeId' in snapshot &&
+								'previousSteps' in snapshot
 							) {
-								const prev = snapshot.previous as RoleRuleRecord
-								if (snapshot.op === 'update') {
-									ctx.project.store.deleteRoleRule(prev.ruleId)
+								const data = snapshot as {
+									scopeKind: WorkflowScopeKind
+									scopeId: string
+									previousSteps: WorkflowStep[] | null
 								}
-								ctx.project.store.addRoleRule({
-									ruleId: prev.ruleId,
-									workId: prev.workId,
-									role: prev.role,
-									scopeChapterId: prev.scopeChapterId ?? undefined,
-									text: prev.text,
-									enabled: prev.enabled,
-									sourceSessionId: prev.sourceSessionId ?? undefined,
-									now: prev.createdAt,
-								})
-								return snapshot.op === 'update'
-									? '已恢复更新前的角色规则内容。'
-									: '已恢复被删除的角色规则。'
+								if (data.previousSteps) {
+									ctx.project.store.upsertWorkflowPlan({
+										workId: proposal.workId,
+										scopeKind: data.scopeKind,
+										scopeId: data.scopeId,
+										steps: data.previousSteps,
+										updatedBy: ctx.role,
+									})
+									return '已恢复修改前的工作流计划。'
+								}
+								ctx.project.store.deleteWorkflowPlan(
+									proposal.workId,
+									data.scopeKind,
+									data.scopeId,
+								)
+								return '已删除新建的工作流计划并恢复初始状态。'
 							}
-						}
-						if (
-							proposal.actionKind.startsWith('edit_scene:') &&
-							'chapterId' in snapshot &&
-							typeof snapshot.chapterId === 'string' &&
-							'volumeId' in snapshot &&
-							typeof snapshot.volumeId === 'string' &&
-							'sceneId' in snapshot &&
-							typeof snapshot.sceneId === 'string' &&
-							'previousSource' in snapshot &&
-							typeof snapshot.previousSource === 'string'
-						) {
-							const workDoc = await ctx.project.readOptional(
-								projectFiles.work(snapshot.volumeId, proposal.workId),
+							if (
+								proposal.actionKind === 'workflow.update_work_settings' &&
+								'previousDoc' in snapshot
+							) {
+								const data = snapshot as {
+									volumeId: string
+									workId: string
+									previousDoc: Work
+								}
+								await ctx.project.write(
+									projectFiles.work(data.volumeId, data.workId),
+									data.previousDoc,
+								)
+								ctx.project.store.bumpWorkRevision(data.workId)
+								return '已恢复修改前的作品设置。'
+							}
+							if (
+								proposal.actionKind === 'workflow.finalize_canvas' &&
+								'previousStatus' in snapshot
+							) {
+								const data = snapshot as { previousStatus: WorkStatus }
+								ctx.project.store.updateWorkStatus(
+									proposal.workId,
+									data.previousStatus,
+								)
+								return '已恢复封版前的作品状态。'
+							}
+							if (proposal.actionKind === 'rules.write' && 'op' in snapshot) {
+								if (
+									snapshot.op === 'add' &&
+									'createdRuleId' in snapshot &&
+									typeof snapshot.createdRuleId === 'string'
+								) {
+									ctx.project.store.deleteRoleRule(snapshot.createdRuleId)
+									return '已删除新增的角色规则。'
+								}
+								if (
+									snapshot.op === 'toggle' &&
+									'ruleId' in snapshot &&
+									typeof snapshot.ruleId === 'string' &&
+									'previousEnabled' in snapshot &&
+									typeof snapshot.previousEnabled === 'boolean'
+								) {
+									ctx.project.store.toggleRoleRule(
+										snapshot.ruleId,
+										snapshot.previousEnabled,
+									)
+									return '已恢复切换前的角色规则启停状态。'
+								}
+								if (
+									(snapshot.op === 'update' || snapshot.op === 'remove') &&
+									'previous' in snapshot &&
+									typeof snapshot.previous === 'object' &&
+									snapshot.previous !== null
+								) {
+									const prev = snapshot.previous as RoleRuleRecord
+									if (snapshot.op === 'update') {
+										ctx.project.store.deleteRoleRule(prev.ruleId)
+									}
+									ctx.project.store.addRoleRule({
+										ruleId: prev.ruleId,
+										workId: prev.workId,
+										role: prev.role,
+										scopeChapterId: prev.scopeChapterId ?? undefined,
+										text: prev.text,
+										enabled: prev.enabled,
+										sourceSessionId: prev.sourceSessionId ?? undefined,
+										now: prev.createdAt,
+									})
+									return snapshot.op === 'update'
+										? '已恢复更新前的角色规则内容。'
+										: '已恢复被删除的角色规则。'
+								}
+							}
+							if (
+								proposal.actionKind.startsWith('edit_scene:') &&
+								'chapterId' in snapshot &&
+								typeof snapshot.chapterId === 'string' &&
+								'volumeId' in snapshot &&
+								typeof snapshot.volumeId === 'string' &&
+								'sceneId' in snapshot &&
+								typeof snapshot.sceneId === 'string' &&
+								'previousSource' in snapshot &&
+								typeof snapshot.previousSource === 'string'
+							) {
+								const workDoc = await ctx.project.readOptional(
+									projectFiles.work(snapshot.volumeId, proposal.workId),
+								)
+								const customMarks = workDoc?.settings.customMarks
+									? Object.keys(workDoc.settings.customMarks)
+									: undefined
+								await saveSceneScript(ctx.project, {
+									ref: {
+										workId: proposal.workId,
+										volumeId: snapshot.volumeId,
+										chapterId: snapshot.chapterId,
+									},
+									sceneId: snapshot.sceneId,
+									source: snapshot.previousSource,
+									actor: ctx.role,
+									customMarks,
+								})
+								return '已恢复修改前的剧本场景内容。'
+							}
+							throw new Error(
+								`Unsupported undo actionKind: ${proposal.actionKind}`,
 							)
-							const customMarks = workDoc?.settings.customMarks
-								? Object.keys(workDoc.settings.customMarks)
-								: undefined
-							await saveSceneScript(ctx.project, {
-								ref: {
-									workId: proposal.workId,
-									volumeId: snapshot.volumeId,
-									chapterId: snapshot.chapterId,
-								},
-								sceneId: snapshot.sceneId,
-								source: snapshot.previousSource,
-								actor: ctx.role,
-								customMarks,
-							})
-							return '已恢复修改前的剧本场景内容。'
-						}
-						throw new Error(
-							`Unsupported undo actionKind: ${proposal.actionKind}`,
-						)
+						},
 					},
-				},
-			)
+				)
+			} catch (error) {
+				const msg =
+					error instanceof Error && error.message.trim().length > 0
+						? error.message
+						: '撤销提案时发生冲突或状态已变更。'
+				return workflowError<WorkflowDispatchDetails>(msg, {
+					mode: 'undone',
+					actionKind: 'undo_proposal',
+					targetId: params.targetId,
+					proposalId: params.targetId,
+					title: '撤销提案失败',
+					summary: msg,
+					fields: [],
+				})
+			}
 
 			if (!rollbackResult.ok) {
 				return workflowError<WorkflowDispatchDetails>(

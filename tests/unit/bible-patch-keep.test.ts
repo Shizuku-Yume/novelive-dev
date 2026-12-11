@@ -6,16 +6,9 @@ import {
 	getBible,
 } from '../../packages/creator/src/bible/editing'
 import { patchBibleEntry } from '../../packages/creator/src/bible/editing/patch-entry'
+import { readBible } from '../../packages/creator/src/bible/patch'
 import { keepStaleAsset } from '../../packages/creator/src/bible/staleness'
 import { Project } from '../../packages/creator/src/project'
-import {
-	synthesisFiles,
-	type VolumeSynthesis,
-} from '../../packages/creator/src/synthesis'
-import {
-	bibleEntryBases,
-	readBible,
-} from '../../packages/creator/src/synthesis/patch'
 import { formatVersion, projectFiles } from '../../packages/format/src/model'
 import { ref, scope, seed } from '../fixtures/project-schema/seed'
 import { tempdir } from '../fixtures/tempdir'
@@ -169,24 +162,12 @@ test('bible.patch on a candidate with an unresolved conflict is rejected', async
 	// 抢跑在裁决前面。这里给只有候选版本的术语 door 发布一条冲突提议。
 	// 直接编辑被拒绝。
 	const bible = await readBible(project)
-	const result: VolumeSynthesis = {
+	await project.write(projectFiles.glossary(scope), {
 		formatVersion,
-		volumeId: ref.volumeId,
-		overview: 'conflict fixture',
-		chapters: [],
-		biblePatch: [],
-		glossaryPatch: [],
-		conflicts: [],
-		glossaryConflicts: [
+		entries: [
 			{ ...bible.glossary[0], written: '铁门', conflict: '术语写法冲突' },
 		],
-		bibleRevision: bibleRevision(bible),
-		bibleBase: bibleEntryBases(bible),
-		baseVersion: 1,
-	}
-	await project.write(synthesisFiles(ref.volumeId).result, result)
-	// 桥接冲突提议进库
-	await getBible(project, input)
+	})
 	const revision = bibleRevision(await readBible(project))
 	await expect(
 		patchBibleEntry(project, {
@@ -218,17 +199,17 @@ test('keepStaleAsset returns stale assets to drawn with cascade scope and audit 
 	// 造过期素材：基准图 + 连带差分 + 无关素材
 	project.database
 		.prepare(
-			"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'base', 'stale')",
+			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', 'assets/traveler/uniform/base.webp', 'stale', 1, '{}', 0, 0)",
 		)
 		.run(ref.workId, 'traveler/uniform/base')
 	project.database
 		.prepare(
-			"INSERT INTO asset (work_id, asset_key, kind, base_key, status) VALUES (?, ?, 'variant', ?, 'stale')",
+			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, base_asset_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'variant', 'series', 'series', ?, 'assets/traveler/uniform/happy.webp', 'stale', 1, '{}', 0, 0)",
 		)
 		.run(ref.workId, 'traveler/uniform/happy', 'traveler/uniform/base')
 	project.database
 		.prepare(
-			"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'base', 'stale')",
+			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', 'assets/other/uniform/base.webp', 'stale', 1, '{}', 0, 0)",
 		)
 		.run(ref.workId, 'other/uniform/base')
 
@@ -240,14 +221,14 @@ test('keepStaleAsset returns stale assets to drawn with cascade scope and audit 
 	expect(assetOnly.assetIds).toEqual(['traveler/uniform/base'])
 	expect(
 		project.database
-			.prepare('SELECT status FROM asset WHERE work_id = ? AND asset_key = ?')
+			.prepare('SELECT status FROM asset WHERE work_id = ? AND asset_id = ?')
 			.get(ref.workId, 'traveler/uniform/happy'),
 	).toMatchObject({ status: 'stale' })
 
 	// 重新标过期后走连带范围
 	project.database
 		.prepare(
-			"UPDATE asset SET status = 'stale' WHERE work_id = ? AND asset_key = ?",
+			"UPDATE asset SET status = 'stale' WHERE work_id = ? AND asset_id = ?",
 		)
 		.run(ref.workId, 'traveler/uniform/base')
 	const cascade = await keepStaleAsset(project, {
@@ -262,7 +243,7 @@ test('keepStaleAsset returns stale assets to drawn with cascade scope and audit 
 	// 无关素材不受影响
 	expect(
 		project.database
-			.prepare('SELECT status FROM asset WHERE work_id = ? AND asset_key = ?')
+			.prepare('SELECT status FROM asset WHERE work_id = ? AND asset_id = ?')
 			.get(ref.workId, 'other/uniform/base'),
 	).toMatchObject({ status: 'stale' })
 	// 审计行
@@ -303,15 +284,15 @@ test('keepStaleAsset cascade covers CGs whose depicts are fully kept', async () 
 	// 过期素材：基准图 + 两张 CG
 	project.database
 		.prepare(
-			"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'base', 'stale')",
+			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', 'assets/traveler/uniform/base.webp', 'stale', 1, '{}', 0, 0)",
 		)
 		.run(ref.workId, 'traveler/uniform/base')
 	for (const cgId of ['cg/reunion', 'cg/crowd'])
 		project.database
 			.prepare(
-				"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'cg', 'stale')",
+				"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'cg', 'series', 'series', ?, 'stale', 1, '{}', 0, 0)",
 			)
-			.run(ref.workId, cgId)
+			.run(ref.workId, cgId, `assets/${cgId}.webp`)
 
 	const cascade = await keepStaleAsset(project, {
 		workId: ref.workId,
@@ -322,7 +303,7 @@ test('keepStaleAsset cascade covers CGs whose depicts are fully kept', async () 
 	expect(cascade.assetIds).toEqual(['cg/reunion', 'traveler/uniform/base'])
 	expect(
 		project.database
-			.prepare('SELECT status FROM asset WHERE work_id = ? AND asset_key = ?')
+			.prepare('SELECT status FROM asset WHERE work_id = ? AND asset_id = ?')
 			.get(ref.workId, 'cg/crowd'),
 	).toMatchObject({ status: 'stale' })
 })
@@ -330,7 +311,7 @@ test('keepStaleAsset cascade covers CGs whose depicts are fully kept', async () 
 test('keepStaleAsset rejects assets that are not stale with contract error codes', async () => {
 	project.database
 		.prepare(
-			"INSERT INTO asset (work_id, asset_key, kind, status) VALUES (?, ?, 'base', 'drawn')",
+			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', 'assets/traveler/uniform/base.webp', 'drawn', 1, '{}', 0, 0)",
 		)
 		.run(ref.workId, 'traveler/uniform/base')
 	let thrown: unknown

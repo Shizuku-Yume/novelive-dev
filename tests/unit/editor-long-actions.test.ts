@@ -1,11 +1,11 @@
 import { rm } from 'node:fs/promises'
 import { projectFiles } from '@novelive/format/model'
 import { parseScript } from '@novelive/format/script'
+import sharp from 'sharp'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { validatedEvent } from '../../packages/creator/src/contract'
 import { actionProgressEvent } from '../../packages/creator/src/contract/events'
 import { CreativeRevisions } from '../../packages/creator/src/editor/revisions'
-import { picture } from '../fixtures/cassettes/m1b-art/fixture'
 import {
 	assetId,
 	directory as cassettes,
@@ -292,7 +292,16 @@ test('regenerateImage count semantics: 1 replaces directly, N persists a pending
 		mode: 'strict',
 	})
 	try {
-		const png = await picture(64, 96, true)
+		const png = await sharp({
+			create: {
+				width: 64,
+				height: 96,
+				channels: 4,
+				background: { r: 32, g: 48, b: 96, alpha: 1 },
+			},
+		})
+			.png()
+			.toBuffer()
 		const revisions = new CreativeRevisions(
 			run.project,
 			run.workId,

@@ -1,59 +1,86 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join } from 'node:path'
-import { projectFiles } from '@novelive/format/model'
-import { createProviderLimiter, type ProviderLimiter } from './agent/index'
-import {
-	listWorkflowsCommand,
-	readItemCommand,
-	readWorkflowCommand,
-} from './agent/workflows'
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
+import { migrateWorkSettings, projectFiles } from '@novelive/format/model'
+import { parseScript } from '@novelive/format/script'
+import sharp from 'sharp'
+import { AgentRuntimeError } from './agent-runtime'
 import { type CrewAppDependencies, createCrewAppRuntime } from './app'
 import {
 	getBible,
 	openBibleProject,
-	openProjectCompat,
 	readSourceParagraphs,
 } from './bible/editing'
 import { confirmBibleBatch } from './bible/editing/patch'
 import { patchBibleEntry } from './bible/editing/patch-entry'
+import { referenceSlotOf } from './bible/editing/sources'
 import { keepStaleAsset } from './bible/staleness'
 import { contentCopy } from './cache-copy'
 import { sweepCacheDir } from './cache-sweep'
-import { EventReplay } from './chat/events'
-import { registerChat } from './chat/register'
 import {
 	type ConfigCipher,
 	type ConfigStore,
 	createConfigStore,
+	type WriterSettings,
 } from './config'
 import type { CommandInput, CreatorFrame, EventEnvelope } from './contract'
+import { playerUnboundMessage } from './contract/errors'
 import { validatedEvent } from './contract/events'
 import { validatedStyleLibraryEvent } from './contract/style-library'
-import { resolveCrewRoleModel } from './crew'
+import {
+	type ArtImageEngine,
+	type ArtImageRenderResult,
+	resolveCrewRoleModel,
+	type SourceIndexPort,
+	type WriterConfigStore,
+} from './crew'
+import { EventReplay } from './events/replay'
 import {
 	publishBibleChanged,
 	publishChapterChanged,
 } from './events/work-events'
-import { isFsError } from './fs-error'
-import { buildTextModel, catalogBilling, catalogCapabilities } from './models'
-import { parseBinding } from './project/binding'
-import type { ProductionStage } from './project/production'
-import { slotOf as referenceSlotOf } from './project/visual-workbench/references'
+import { existing, isFsError } from './fs-error'
+import {
+	buildTextModel,
+	catalogCapabilities,
+	createTextStream,
+	hasTransparency,
+	imageRenderer,
+	imageSize,
+	MattingUnavailableError,
+	postprocess,
+	removeBackground,
+	resolveImageCapabilities,
+} from './models'
+import { Project } from './project'
+import { formatBinding, parseBinding } from './project/binding'
+import {
+	createPlayerLoadTracker,
+	loadPlayerChapter,
+	loadPlayerStatus,
+} from './project/player'
+import { resolveRegistry } from './project/series/resolve'
 import { createRegistry, type Registry } from './registry'
-import type { ReplayOptions } from './replay'
+import { createReplayFetch, type ReplayOptions } from './replay'
 import { registerModelCommands } from './runtime-models'
+import { SourceIndex } from './source-index'
 import { registerStyleLibraryCommands } from './style-library/commands'
-import { existing } from './synthesis/patch'
 import {
 	assetUsage,
 	clearUsageRecordedListener,
 	listUsage,
-	projectSpend,
-	type RunBudget,
 	setUsageRecordedListener,
+	usageConnections,
 	workSpend,
 } from './usage'
 
@@ -83,31 +110,8 @@ export type CreatorRuntimeOptions = {
 	 * only obfuscated (Linux without a secret service).
 	 */
 	keychainAvailable: boolean
-	/**
-	 * Explicit per-run spending limits. Production (the desktop app) leaves
-	 * this unset; evaluation harnesses and tests pass it explicitly.
-	 */
-	runBudget?: RunBudget
-	/**
-	 * Optional stage filter for evaluation runs. Production leaves this unset
-	 * (all stages run); when provided, excluded stages (such as visual
-	 * preparation when `art` is omitted) do not trigger model calls.
-	 */
-	stages?: readonly ProductionStage[]
-	/**
-	 * Moves paths into the operating system's trash. Only the desktop host
-	 * (Electron `shell.trashItem`) provides one; runtimes without it
-	 * report the removal's trash step as unavailable instead of deleting
-	 * anything for good.
-	 */
-	trashItems?: (paths: string[]) => Promise<void>
-	/**
-	 * Optional shared provider concurrency limiter across interactive chat
-	 * (including sub-agents) and background production. Defaults to a single
-	 * runtime-scoped limiter so both entry points share global and per-provider
-	 * concurrency caps.
-	 */
-	limiter?: ProviderLimiter
+	/** Sends trashed project folders to the OS trash via the host process. */
+	trashItems?: (paths: readonly string[]) => Promise<void>
 }
 
 export type CreatorRuntime = {
@@ -124,6 +128,21 @@ export type CreatorRuntime = {
 	attachEventSink(sink: ((frame: CreatorFrame) => void) | undefined): void
 	/** Drains production, chats and editor sessions (idempotent). */
 	shutdown(): Promise<void>
+}
+
+function hasSourceParagraphTable(
+	database: ConstructorParameters<typeof SourceIndex>[0],
+): boolean {
+	try {
+		const row = database
+			.prepare(
+				"SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = 'source_paragraph' LIMIT 1",
+			)
+			.get()
+		return row !== undefined
+	} catch {
+		return false
+	}
 }
 
 export function createCrewModelResolver(
@@ -234,7 +253,8 @@ export function createCreatorRuntime(
 	// 寿命生灭。
 	const referenceCopyMemo = new Map<string, string>()
 	let sendEvent: ((frame: CreatorFrame) => void) | undefined = options.onEvent
-	let production: ReturnType<typeof loadProduction> | undefined
+	const playerLoads = createPlayerLoadTracker()
+	const assetResolveMemo = new Map<string, string>()
 	const editorWorks = new Map<string, ReturnType<typeof openEditorWork>>()
 	const pendingChapterSyncs = new Map<string, Promise<void>>()
 	const pendingAssetSyncs = new Map<string, Promise<void>>()
@@ -266,6 +286,33 @@ export function createCreatorRuntime(
 		const pending = pendingAssetSyncs.get(`${workId}:${assetId}`)
 		if (pending) await pending
 	}
+	const writerConfigStore: WriterConfigStore = {
+		read: () => config.resolveWriterDefaults(),
+		update: async (patch) => {
+			const before = await config.resolveWriterDefaults()
+			const nextWriter: WriterSettings = {
+				style: patch.style ?? before.style,
+				constraints: patch.constraints ?? before.constraints,
+				replacements: patch.replacements ?? before.replacements,
+				...(patch.sampling !== undefined || before.sampling !== undefined
+					? {
+							sampling: {
+								...before.sampling,
+								...patch.sampling,
+							},
+						}
+					: {}),
+			}
+			const updated = await config.update({
+				production: { writer: nextWriter },
+			})
+			publishConfigChanged()
+			return updated.production?.writer ?? nextWriter
+		},
+	}
+	const replayFetch = process.env.NL_REPLAY
+		? createReplayFetch(strictReplayOptions())
+		: undefined
 	const crewApp = createCrewAppRuntime({
 		cacheDir,
 		resolveProjectDir: async (workId) => {
@@ -286,12 +333,212 @@ export function createCreatorRuntime(
 		},
 		readWriterConfig: () => config.resolveWriterDefaults(),
 		resolveModel: createCrewModelResolver(config),
+		...(replayFetch ? { fetch: replayFetch } : {}),
+		toolContextFactory: async (ctx) => {
+			const workDoc = await ctx.project.readOptional(
+				projectFiles.work(ctx.volumeId, ctx.workId),
+			)
+			const migratedSettings = workDoc?.settings
+				? migrateWorkSettings(workDoc.settings)
+				: undefined
+			const customMarks = migratedSettings?.customMarks
+				? Object.keys(migratedSettings.customMarks)
+				: undefined
+			const targetDimensions =
+				migratedSettings?.outputResolution === '4K'
+					? {
+							portrait: { width: 2048, height: 3072 },
+							landscape: { width: 3840, height: 2160 },
+						}
+					: undefined
+			const sourceIndex: SourceIndexPort | undefined = hasSourceParagraphTable(
+				ctx.project.database,
+			)
+				? new SourceIndex(ctx.project.database)
+				: undefined
+			const imageEngine: ArtImageEngine = {
+				postprocessEnabled: false,
+				async renderImage(req): Promise<ArtImageRenderResult> {
+					req.signal?.throwIfAborted()
+					const baseImageConfig = await config.resolveImageModel()
+					const baseUrl = URL.parse(baseImageConfig.baseUrl)
+					if (
+						!baseUrl ||
+						(baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') ||
+						!baseImageConfig.apiKey ||
+						!baseImageConfig.model.trim()
+					) {
+						throw new AgentRuntimeError({
+							code: 'invalid_state',
+							title: '图片模型未配置',
+							message:
+								'请先在设置中配置图片接口地址（HTTP 或 HTTPS）、API Key 和模型名。',
+							suggestion: '前往设置页完成图片模型配置后重试。',
+							actions: ['open_settings'],
+							retryable: false,
+						})
+					}
+					const effectiveQuality =
+						req.quality === 'hd'
+							? 'high'
+							: req.quality === 'standard'
+								? 'medium'
+								: baseImageConfig.quality
+					const effectiveImageConfig = {
+						...baseImageConfig,
+						quality: effectiveQuality,
+					}
+					const caps = resolveImageCapabilities(effectiveImageConfig.family)
+					const portrait = req.height > req.width
+					const requestSize = imageSize(
+						caps,
+						effectiveImageConfig.nativeMaxEdge,
+						portrait,
+					)
+					const refPngs = await Promise.all(
+						req.references.slice(0, caps.referenceLimit).map(async (ref) => {
+							req.signal?.throwIfAborted()
+							const meta = await sharp(ref.bytes).metadata()
+							if (meta.format === 'png') {
+								return ref.bytes
+							}
+							return sharp(ref.bytes).png().toBuffer()
+						}),
+					)
+					req.signal?.throwIfAborted()
+					const render = imageRenderer(effectiveImageConfig, {
+						signal: req.signal,
+						replay: strictReplayOptions(),
+					})
+					const rendered = await render(
+						req.prompt,
+						refPngs,
+						requestSize,
+						req.transparent,
+					)
+					if ('error' in rendered) {
+						const { error } = rendered
+						if (error.code === 'cancelled' || req.signal?.aborted) {
+							throw (
+								req.signal?.reason ??
+								new DOMException('图片生成已取消。', 'AbortError')
+							)
+						}
+						if (error.code === 'moderation') {
+							return {
+								bytes: Buffer.alloc(0),
+								refusal: true,
+								refusalReason: error.message,
+							}
+						}
+						if (error.code === 'auth') {
+							throw new AgentRuntimeError({
+								code: 'auth_failed',
+								title: '图片模型鉴权失败',
+								message: error.message,
+								suggestion: '请检查图片接口地址、API Key 和模型名。',
+								actions: ['open_settings', 'switch_model'],
+								retryable: false,
+							})
+						}
+						if (error.code === 'network') {
+							throw new AgentRuntimeError({
+								code: 'network_error',
+								title: '图片服务连接异常',
+								message: error.message,
+								suggestion: '请检查网络连接后重试。',
+								actions: ['retry'],
+								retryable: true,
+							})
+						}
+						if (error.code === 'not_found' || error.code === 'unsupported') {
+							throw new AgentRuntimeError({
+								code: 'model_unsupported',
+								title: '图片模型不可用',
+								message: error.message,
+								suggestion: '请检查图片模型名称或更换支持当前能力的模型。',
+								actions: ['open_settings', 'switch_model'],
+								retryable: false,
+							})
+						}
+						throw new AgentRuntimeError({
+							code: 'invalid_state',
+							title: '图片生成失败',
+							message: error.message,
+							suggestion: '请检查图片模型配置后重试。',
+							actions: ['open_settings', 'retry'],
+							retryable: false,
+						})
+					}
+
+					req.signal?.throwIfAborted()
+					const connection =
+						usageConnections.get(baseImageConfig)?.connection ??
+						effectiveImageConfig.baseUrl
+					ctx.project.store.recordUsage({
+						workId: ctx.workId,
+						sessionId: ctx.sessionId,
+						role: ctx.role,
+						model: effectiveImageConfig.model,
+						connection,
+						imageCount: 1,
+					})
+
+					let workingBytes = rendered.bytes
+					if (req.transparent && !(await hasTransparency(workingBytes))) {
+						try {
+							workingBytes = await removeBackground(workingBytes, req.signal)
+						} catch (error) {
+							if (!(error instanceof MattingUnavailableError)) {
+								throw error
+							}
+						}
+					}
+
+					req.signal?.throwIfAborted()
+					const meta = await sharp(workingBytes).metadata()
+					const fit =
+						meta.width &&
+						meta.height &&
+						Math.abs(meta.width / meta.height / (req.width / req.height) - 1) <=
+							0.01
+							? 'fill'
+							: 'cover'
+					const processed = await postprocess(
+						workingBytes,
+						{
+							mode: 'off',
+							tier: 'anime',
+							target: { width: req.width, height: req.height },
+							fit,
+						},
+						{ signal: req.signal },
+					)
+					req.signal?.throwIfAborted()
+					const webp = await sharp(processed).webp({ quality: 92 }).toBuffer()
+					return {
+						bytes: webp,
+						mimeType: 'image/webp',
+					}
+				},
+			}
+			return {
+				project: ctx.project,
+				workId: ctx.workId,
+				volumeId: ctx.volumeId,
+				imageEngine,
+				writerConfigStore,
+				...(customMarks ? { customMarks } : {}),
+				...(targetDimensions ? { targetDimensions } : {}),
+				...(sourceIndex ? { sourceIndex } : {}),
+			}
+		},
 		onActiveChange: (workId, active) => {
 			if (active) chatBusyWorks.set(workId, 1)
 			else chatBusyWorks.delete(workId)
 			updateActive()
 		},
-		onSettingsSaved: () => refreshProductionSettings(),
+		onSettingsSaved: () => {},
 	})
 	crewApp.register(registry)
 
@@ -300,21 +547,14 @@ export function createCreatorRuntime(
 	// and interactive chat/agent workflow runs (signalled per chat session).
 	// The host receives their union — a lid close must not suspend the
 	// machine while either is burning paid model calls.
-	let productionBusy = false
 	const chatBusyWorks = new Map<string, number>()
 	let activePublished = false
 	function updateActive() {
-		const active = productionBusy || chatBusyWorks.size > 0
+		const active = chatBusyWorks.size > 0
 		if (active === activePublished) return
 		activePublished = active
 		options.onActive?.(active)
 	}
-	const onActive = (active: boolean) => {
-		if (productionBusy === active) return
-		productionBusy = active
-		updateActive()
-	}
-
 	// The cache is keyed by content hash and never shrinks on its own: sweep
 	// it once at creator start, before any session opens. Session-opening
 	// entry points (editor works, chat sessions, production) await `sweepDone`
@@ -352,13 +592,6 @@ export function createCreatorRuntime(
 	 * 重读 work.json，一致性不依赖刷新完成的时序。失败记日志而不
 	 * 回滚：设置已落盘，会话在下一个动作还会再刷新。
 	 */
-	function refreshProductionSettings() {
-		void production
-			?.then((service) => service.refreshSettings())
-			.catch((error) => {
-				console.error('novelive: unable to refresh production settings', error)
-			})
-	}
 
 	async function openEditorWork(workId: string) {
 		// Session opens wait for the startup sweep: an asset copied into the
@@ -378,7 +611,7 @@ export function createCreatorRuntime(
 			if (!isFsError(error, 'ENOENT')) throw error
 			throw { code: 'not_found', message: '工程中找不到这部作品' }
 		}
-		const project = await openProjectCompat(directory)
+		const project = await Project.open(directory)
 		try {
 			const series = await project.read(projectFiles.series)
 			for (const volumeId of series.volumeIds) {
@@ -390,7 +623,7 @@ export function createCreatorRuntime(
 						.prepare('SELECT 1 FROM work WHERE work_id = ?')
 						.get(workId)
 				)
-					project.tasks.registerWork({ workId, title: work.title })
+					project.registerWork({ workId, title: work.title })
 				return {
 					project,
 					volumeId,
@@ -443,21 +676,157 @@ export function createCreatorRuntime(
 	async function revisionsFor(workId: string) {
 		const session = await editorWork(workId)
 		const { CreativeRevisions } = await import('./editor/revisions')
+		const { project, volumeId } = session
 		return new CreativeRevisions(
-			session.project,
+			project,
 			workId,
 			session.editor,
 			{
-				rewriteScene: async (...args) =>
-					(await productionSession(workId)).rewriteScene(...args),
-				redraw: async (...args) =>
-					(await productionSession(workId)).redraw(...args),
-				adoptImage: async (...args) =>
-					(await productionSession(workId)).adoptImage(...args),
-				redo: async (...args) =>
-					(await productionSession(workId)).redo(...args),
-				imageConcurrency: async () =>
-					(await productionSession(workId)).imageConcurrency(),
+				rewriteScene: async (chapterId, scene, signal, events) => {
+					const connection = await config.resolveRoleModel('writer')
+					const work = await project.read(projectFiles.work(volumeId, workId))
+					const sourceIndex = new SourceIndex(project.database)
+					const sourceRows = sourceIndex.paragraphs(workId, [chapterId])
+					const byId = new Map(
+						sourceRows.map((row) => [row.paragraphId, row.text]),
+					)
+					const sourceText = scene.sourceIds
+						.map((id) => `${id}: ${byId.get(id) ?? ''}`)
+						.join('\n')
+					const prompt = [
+						`Rewrite the following NVS visual-novel scene in ${work.language}.`,
+						`Instruction: ${scene.instruction}`,
+						'',
+						'Source paragraphs:',
+						sourceText,
+						'',
+						'Current NVS scene:',
+						scene.nvs,
+						'',
+						'Output ONLY the rewritten NVS scene starting with `scene <title>` and `source <range>`.',
+					].join('\n')
+					const model = buildTextModel(connection)
+					const stream = createTextStream()(
+						model,
+						normalizeContext({
+							systemPrompt:
+								'You rewrite a single NVS visual novel scene according to instructions. Output valid NVS only.',
+							messages: [
+								{ role: 'user', content: prompt, timestamp: Date.now() },
+							],
+						}),
+						{ signal, apiKey: connection.apiKey },
+					)
+					let text = ''
+					let finalMessage:
+						| { usage?: { input?: number; output?: number } }
+						| undefined
+					for await (const ev of stream) {
+						if (ev.type === 'text_delta') text += ev.delta
+						if (ev.type === 'done') {
+							finalMessage = ev.message
+						}
+					}
+					events?.({
+						kind: 'request',
+						turn: 1,
+						input: finalMessage?.usage?.input ?? 0,
+						output: finalMessage?.usage?.output ?? 0,
+					})
+					signal.throwIfAborted()
+					const parsed = parseScript(text.trim())
+					if (!parsed.scenes.length) {
+						throw {
+							code: 'invalid_config',
+							message: '重写未返回有效场景。',
+						}
+					}
+					return parsed.scenes[0]
+				},
+				redraw: async (assetId, target, signal) => {
+					const imageModel = await config.resolveImageModel()
+					const cfg = await config.get()
+					if ('configError' in cfg) {
+						throw { code: 'invalid_config', message: '配置无法读取' }
+					}
+					const work = await project.read(projectFiles.work(volumeId, workId))
+					const registry = await resolveRegistry(project, {
+						level: 'work',
+						volumeId,
+						workId,
+					})
+					const entry = registry.entries.find((item) => item.id === assetId)
+					if (!entry) {
+						throw { code: 'not_found', message: '找不到目标素材。' }
+					}
+					const kind = entry.type
+					const portrait = kind === 'character' || kind === 'expression'
+					const targetSize =
+						work.settings.outputResolution === '4K'
+							? portrait
+								? { width: 2048, height: 2880 }
+								: { width: 3840, height: 2160 }
+							: portrait
+								? { width: 1024, height: 1440 }
+								: { width: 1920, height: 1080 }
+					const render = imageRenderer(imageModel, { signal })
+					const basePrompt =
+						entry.depicts?.characters?.join(', ') ||
+						entry.depicts?.location ||
+						entry.id
+					const rendered = await render(
+						target.instruction
+							? `${basePrompt} (${target.instruction})`
+							: basePrompt,
+						[],
+						targetSize,
+						portrait,
+					)
+					if ('error' in rendered) {
+						throw rendered.error
+					}
+					const processed = await postprocess(
+						rendered.bytes,
+						{
+							mode: 'off',
+							tier: 'anime',
+							target: targetSize,
+							fit: 'cover',
+						},
+						{ signal },
+					)
+					const { default: sharp } = await import('sharp')
+					const webp = await sharp(processed).webp({ quality: 92 }).toBuffer()
+					await project.writeFile(target.path, webp)
+					return { status: 'drawn' as const, path: target.path }
+				},
+				adoptImage: async (assetId, source, commit) => {
+					const registry = await resolveRegistry(project, {
+						level: 'work',
+						volumeId,
+						workId,
+					})
+					const entry = registry.entries.find((item) => item.id === assetId)
+					if (!entry) {
+						throw { code: 'not_found', message: '找不到目标素材。' }
+					}
+					const bytes = await project.readFile(source)
+					await commit(new Map([[entry.path, bytes]]))
+					return entry.path
+				},
+				redo: async (chapterId) =>
+					crewApp
+						.getHandlers()
+						['workflow.chapter.retry'](
+							{ workId, chapterId, startProduction: true },
+							new AbortController().signal,
+						),
+				imageConcurrency: async () => {
+					const cfg = await config.get()
+					return 'configError' in cfg
+						? 8
+						: (cfg.production.textConcurrency ?? 8)
+				},
 			},
 			{
 				progress: (update) =>
@@ -673,17 +1042,14 @@ export function createCreatorRuntime(
 		const saved = await saveSettings(project, volumeId, input)
 		// 与 config.update 相同：让在跑的制作会话换上新设置，还没开始的
 		// 任务按新设置执行（PRD-7，后台刷新，见 refreshProductionSettings）。
-		refreshProductionSettings()
 		return saved
 	})
 	registry.register('work.restoreDerivedAccent', async (input) => {
 		const { project, volumeId } = await editorWork(input.workId)
 		const { restoreDerivedAccent } = await import('./editor/rules/settings')
 		const saved = await restoreDerivedAccent(project, volumeId, input)
-		refreshProductionSettings()
 		return saved
 	})
-	const chats = new Map<string, ReturnType<typeof openChat>>()
 	const events = new EventReplay()
 	// Sequences belong to this creator generation. Reopened sessions republish their
 	// persisted chapter records with new seqs; clients must reset afterSeq when the
@@ -752,98 +1118,6 @@ export function createCreatorRuntime(
 		}
 	}
 	setUsageRecordedListener(usageListener)
-	async function openChat(workId: string) {
-		await sweepDone
-		const project = await openBibleProject(dataDir, workId)
-		try {
-			const { projectChat } = await import('./chat/project')
-			const chatReplay: ReplayOptions = {
-				...chatReplayOptions(),
-				spend: (request, send) => {
-					const active = runBudget
-					if (!active) return send(request, { tokens: 0, images: 0 })
-					return projectSpend(project.database, active)(request, send)
-				},
-			}
-			const chat = await projectChat(
-				project,
-				workId,
-				config,
-				cacheDir,
-				chatReplay,
-				(event) => {
-					const envelope: EventEnvelope = {
-						scope: 'work',
-						scopeId: workId,
-						seq: 0,
-						at: new Date().toISOString(),
-						event,
-					}
-					publish(envelope)
-				},
-				await revisionsFor(workId),
-				{
-					limiter,
-					emitJob: (event) => {
-						const envelope: EventEnvelope = {
-							scope: 'work',
-							scopeId: workId,
-							seq: 0,
-							at: new Date().toISOString(),
-							event,
-						}
-						publish(envelope)
-					},
-					onActiveRunsChange: (count) => {
-						if (count > 0) chatBusyWorks.set(workId, count)
-						else chatBusyWorks.delete(workId)
-						updateActive()
-					},
-					watchVolumeResynthesis: async (...args) =>
-						(await getProduction()).watchVolumeResynthesis(
-							project,
-							workId,
-							...args,
-						),
-					// Agent 提案落盘作品设置后刷新在跑的制作会话（PRD-7），
-					// 与作品设置抽屉／config.update 走同一条后台刷新通道。
-					settingsChanged: refreshProductionSettings,
-				},
-				async (...args) =>
-					(await getProduction()).resynthesizeVolume(project, workId, ...args),
-				{
-					chapter: (chapterId, reason) =>
-						publishChapterChanged(publish, { workId, chapterId, reason }),
-					bible: (reason, volumeId) =>
-						publishBibleChanged(publish, {
-							workId,
-							reason,
-							...(volumeId !== undefined ? { volumeId } : {}),
-						}),
-				},
-			)
-			return { chat, project }
-		} catch (error) {
-			project.close()
-			throw error
-		}
-	}
-
-	async function getChat(workId: string) {
-		if (closing) throw { code: 'cancelled', message: '创作端正在关闭' }
-		let opening = chats.get(workId)
-		if (!opening) {
-			opening = openChat(workId)
-			chats.set(workId, opening)
-			opening.catch((error) => {
-				// Eviction must survive rejection; the open error itself propagates
-				// to every `getChat` caller awaiting the same promise.
-				console.error('Chat session failed to open', error)
-				chats.delete(workId)
-			})
-		}
-		return (await opening).chat
-	}
 
 	/**
 	 * CON-2：作品被释放（从书库移除、重新定位、卷合并丢弃）后，
@@ -854,20 +1128,6 @@ export function createCreatorRuntime(
 	 * 释放返回时再没有读者握着工程文件夹。
 	 */
 	async function releaseWorkSessions(workId: string) {
-		const chatOpening = chats.get(workId)
-		if (chatOpening) {
-			chats.delete(workId)
-			try {
-				const { chat, project } = await chatOpening
-				await chat.close()
-				const { drainResourceLocks } = await import('./editor/history')
-				await drainResourceLocks(project)
-				project.close()
-			} catch (error) {
-				// 打开本身就失败的会话没有资源可泄：关闭失败不盖掉释放动作。
-				console.error('novelive: unable to close released chat session', error)
-			}
-		}
 		const editorSession = editorWorks.get(workId)
 		if (editorSession) {
 			editorWorks.delete(workId)
@@ -896,70 +1156,30 @@ export function createCreatorRuntime(
 		}
 	}
 
-	function loadProduction() {
-		const directory = process.env.NL_PRODUCTION_CASSETTE_DIR
-		// Production sessions copy assets into the cache on demand; like the
-		// editor and chat paths they must not race the startup sweep.
-		return Promise.all([import('./project/production'), sweepDone]).then(
-			([{ createProduction }]) =>
-				createProduction(
-					dataDir,
-					config,
-					{
-						...strictReplayOptions(),
-						// Kernel-era write/review requests embed generated NVS line
-						// ids (random per compile), so production replay identities must
-						// normalize them no matter which env var supplies the cassette
-						// directory; the kernel cassettes are recorded normalized too.
-						normalizeIds: true,
-						...(directory ? { directory, reuseRecorded: true } : {}),
-					},
-					publish,
-					(active) => onActive(active),
-					() => runBudget,
-					options.stages,
-					limiter,
-					chatReplayOptions(),
-					{
-						chapterChanged: (chapterWorkId, chapterId, reason) =>
-							// The production chapter commit does not carry the new content
-							// revision; consumers reload instead of trusting a stale hash.
-							publishChapterChanged(publish, {
-								workId: chapterWorkId,
-								chapterId,
-								reason,
-							}),
-						bibleChanged: (bibleWorkId, volumeId, reason) =>
-							publishBibleChanged(publish, {
-								workId: bibleWorkId,
-								reason,
-								...(volumeId !== undefined ? { volumeId } : {}),
-							}),
-					},
-				),
+	async function readBindingDir(workId: string) {
+		const content = await existing(() =>
+			readFile(join(dataDir, 'projects', workId), 'utf8'),
 		)
+		return content === undefined ? undefined : parseBinding(content).directory
 	}
 
-	const limiter: ProviderLimiter = options.limiter ?? createProviderLimiter()
-	function chatReplayOptions(): ReplayOptions | undefined {
-		const directory = process.env.NL_CHAT_CASSETTE_DIR
-		return directory
-			? { directory, normalizeIds: true, reuseRecorded: true }
-			: strictReplayOptions()
+	async function rememberBinding(
+		workId: string,
+		directory: string,
+		title?: string,
+	) {
+		const file = join(dataDir, 'projects', workId)
+		await mkdir(dirname(file), { recursive: true })
+		const tmp = join(
+			dataDir,
+			`.binding-${workId}-${Math.random().toString(36).slice(2)}.tmp`,
+		)
+		await writeFile(tmp, formatBinding(directory, title))
+		await rename(tmp, file)
 	}
 
-	// Evaluation harnesses pass `options.runBudget` at construction; e2e tests
-	// install or update it via `debug.setRunBudget`. Production itself never
-	// sets a budget and reads no budget environment variables.
-	let runBudget: RunBudget | undefined = options.runBudget
-	function getProduction() {
-		if (closing) throw { code: 'cancelled', message: '创作端正在关闭' }
-		production ??= loadProduction()
-		return production
-	}
-
-	async function productionSession(workId: string) {
-		return (await getProduction()).get(workId)
+	async function forgetBinding(workId: string) {
+		await rm(join(dataDir, 'projects', workId), { force: true })
 	}
 
 	registry.register('config.get', () => config.get())
@@ -973,7 +1193,7 @@ export function createCreatorRuntime(
 	 * 里，重开会话无损恢复。
 	 */
 	async function evictWorkSessions(workId: string) {
-		if (production) await (await production).release(workId)
+		await playerLoads.settle(workId)
 		await releaseWorkSessions(workId)
 		await crewApp.evictWork(workId)
 	}
@@ -997,7 +1217,6 @@ export function createCreatorRuntime(
 		// 校验先行：目标文件夹确实装着这部作品才动内存里的会话与绑定。
 		const relocated = await relocateLibraryBinding(dataDir, workId, directory)
 		await evictWorkSessions(workId)
-		if (production) await (await production).restoreBinding(workId)
 		publishLibraryChanged(workId)
 		return relocated
 	})
@@ -1049,12 +1268,6 @@ export function createCreatorRuntime(
 	registry.register('bible.get', async (input) => {
 		using project = await openBibleProject(dataDir, input.workId)
 		const result = await getBible(project, input)
-		// 准备状态适配器（BI-1）：目前取自生产服务的存活准备对象与已开
-		// 会话快照；task 01 的持久化准备状态机落地后只需改这一段接线。
-		const productionService = production ? await production : undefined
-		const preparation = productionService
-			? await productionService.peekPreparation(input.workId)
-			: undefined
 		// 参考图显示投影（与编辑器条目的缓存复制同一语义，任务 08）：
 		// references[].path 的工程内路径是持久真相，但 novelive://cache 只
 		// 服务 userData 缓存目录——出网前逐张复制成内容寻址的缓存副本，
@@ -1099,10 +1312,6 @@ export function createCreatorRuntime(
 			characters: await projectReferences(result.characters),
 			locations: await projectReferences(result.locations),
 			styles: await projectReferences(result.styles),
-			// 运行中带上 detail（准备进度）；失败/停止也如实上报——
-			// 否则准备失败后设定集页只剩光秃秃的「暂无条目」，创作者
-			// 无从得知是去制作页重试还是继续等。
-			...(preparation !== undefined ? { preparation } : {}),
 		}
 	})
 	registry.register('bible.sourceParagraphs', async (input) => {
@@ -1141,21 +1350,6 @@ export function createCreatorRuntime(
 		})
 		return result
 	})
-	registry.register('agentTrace.workflows', async (input) => {
-		using project = await openBibleProject(dataDir, input.workId)
-		// `await` matters: `using` disposes the project when the handler
-		// returns, so the projection must settle inside the handler scope.
-		return await listWorkflowsCommand(project, input)
-	})
-	registry.register('agentTrace.workflow', async (input) => {
-		using project = await openBibleProject(dataDir, input.workId)
-		return await readWorkflowCommand(project, cacheDir, input)
-	})
-	registry.register('agentTrace.item', async (input) => {
-		using project = await openBibleProject(dataDir, input.workId)
-		return await readItemCommand(project, cacheDir, input)
-	})
-	registerChat(registry, getChat)
 	// 配置落盘后广播 config.changed：挂载中的预检横幅（导入向导、制作页）
 	// 按事件重读 config.preflight，不会停留在配置修复之前的旧结论上；
 	// 事件不携带配置本身，与 library.changed 同一「重读一次」合同。
@@ -1170,123 +1364,77 @@ export function createCreatorRuntime(
 	}
 	registry.register('config.update', async (patch) => {
 		const value = await config.update(patch)
-		const affectsProduction =
-			'models' in patch ||
-			'providers' in patch ||
-			'assignments' in patch ||
-			'production' in patch ||
-			'projectDir' in patch
-		if (affectsProduction) refreshProductionSettings()
 		publishConfigChanged()
 		return value
 	})
 	registry.register('config.reset', async () => {
 		const value = await config.reset()
-		await (await production)?.refreshSettings()
 		publishConfigChanged()
 		return value
 	})
 	registry.register(
 		'production.playerChapter',
 		async ({ directory, workId, chapterId }, signal) =>
-			(await getProduction()).player(workId, directory, chapterId, signal),
+			playerLoads.track(workId, async () => {
+				const linked = await readBindingDir(workId)
+				const targetDir = linked ?? directory
+				if (!targetDir)
+					throw { code: 'not_found', message: playerUnboundMessage }
+				return {
+					...(await loadPlayerChapter(
+						targetDir,
+						workId,
+						cacheDir,
+						chapterId,
+						signal,
+					)),
+					linked: Boolean(linked),
+				}
+			}),
 	)
 	registry.register('production.playerStatus', async ({ directory, workId }) =>
-		(await getProduction()).playerStatus(workId, directory),
+		playerLoads.track(workId, async () => {
+			const linked = await readBindingDir(workId)
+			const targetDir = linked ?? directory
+			if (!targetDir) throw { code: 'not_found', message: playerUnboundMessage }
+			return loadPlayerStatus(targetDir, workId)
+		}),
 	)
-	registry.register('production.get', async ({ workId }) => {
-		const snapshot = await (await productionSession(workId)).snapshot()
-		// 每次读取都向事件流重发同一份快照：快照按活的库状态现算，事件消费者
-		// （章末等待的播放器、通知中继）绝不应该拿着比一次读取更旧的真相——
-		// 会话内的 emit 只覆盖会话自己写入的变迁，而 project.db 是 WAL 共享
-		// 状态（恢复、整包导入、跨连接的种子写入都经过它），读取是系统唯一
-		// 必然重新观察全量状态的时机。重发幂等：消费者按内容行动，重复快照
-		// 不改变任何状态；消费者也不得在收到此事件时回调 production.get
-		// （读取→事件→读取的风暴），契约见 docs/architecture.md 事件一节。
-		publish({
-			scope: 'work',
-			scopeId: workId,
-			seq: 0,
-			at: new Date().toISOString(),
-			event: { type: 'production.snapshot', payload: snapshot },
+	registry.register('production.resolveAsset', async ({ workId, assetId }) => {
+		const targetDir = await readBindingDir(workId)
+		if (!targetDir) throw { code: 'not_found', message: '工程中找不到这部作品' }
+		using project = await Project.open(targetDir)
+		const series = await project.read(projectFiles.series)
+		let volumeId: string | undefined
+		for (const id of series.volumeIds) {
+			const volume = await project.read(projectFiles.volume(id))
+			if (volume.workIds.includes(workId)) {
+				volumeId = id
+				break
+			}
+		}
+		if (!volumeId) throw { code: 'not_found', message: '工程中找不到这部作品' }
+		const registryDoc = await resolveRegistry(project, {
+			level: 'work',
+			volumeId,
+			workId,
 		})
-		return snapshot
+		const entry = registryDoc.entries.find(
+			(item) =>
+				item.id === assetId &&
+				(item.status === 'drawn' || item.status === 'placeholder'),
+		)
+		if (!entry) return null
+		const cachePath = await contentCopy(
+			assetResolveMemo,
+			cacheDir,
+			join(project.root, entry.path),
+			entry.path,
+			extname(entry.path),
+			() => project.readFile(entry.path),
+		)
+		return cachePath ? { cachePath } : null
 	})
-	registry.register('production.resolveAsset', async ({ workId, assetId }) =>
-		(await productionSession(workId)).asset(assetId),
-	)
-	registry.register('production.finalizeCard', async (input) =>
-		(await productionSession(input.workId)).finalizeCard(input),
-	)
-	registry.register('production.reopenCard', async (input) =>
-		(await productionSession(input.workId)).reopenCard(input),
-	)
-	registry.register('production.redrawCandidates', async (input) =>
-		(await productionSession(input.workId)).redrawCandidates(input),
-	)
-	registry.register('production.restoreVersion', async (input) =>
-		(await productionSession(input.workId)).restoreVersion(input),
-	)
-	registry.register('production.drawStyleSamples', async (input) =>
-		(await productionSession(input.workId)).drawStyleSamples(input),
-	)
-	registry.register('production.listCharacterCrops', async (input) =>
-		(await productionSession(input.workId)).listCharacterCrops(input),
-	)
-	registry.register('production.setCharacterReference', async (input) =>
-		(await productionSession(input.workId)).setCharacterReference(input),
-	)
-	registry.register('production.removeCharacterReference', async (input) =>
-		(await productionSession(input.workId)).removeCharacterReference(input),
-	)
-	registry.register('production.uploadCharacterReference', async (input) =>
-		(await productionSession(input.workId)).uploadCharacterReference(input),
-	)
-	registry.register('production.start', async ({ workId }) =>
-		(await productionSession(workId)).start(),
-	)
-	registry.register('production.continue', async ({ workId }) =>
-		(await productionSession(workId)).continue(),
-	)
-	registry.register('production.getQueue', async () =>
-		(await getProduction()).getQueue(),
-	)
-	registry.register('production.moveQueueWork', async ({ workId, direction }) =>
-		(await getProduction()).moveQueueWork(workId, direction),
-	)
-	registry.register('production.stop', async (input) =>
-		(await productionSession(input.workId)).stop(input),
-	)
-	registry.register(
-		'production.prioritizeChapter',
-		async ({ workId, chapterId }) => {
-			const session = await productionSession(workId)
-			session.queue.prioritizeChapter(workId, chapterId)
-			return session.snapshot()
-		},
-	)
-	registry.register(
-		'production.unprioritizeChapter',
-		async ({ workId, chapterId }) => {
-			const session = await productionSession(workId)
-			session.queue.unprioritizeChapter(workId, chapterId)
-			return session.snapshot()
-		},
-	)
-	registry.register('production.redoChapter', async ({ workId, chapterId }) =>
-		(await productionSession(workId)).redo(chapterId),
-	)
-	registry.register('production.retryChapter', async ({ workId, chapterId }) =>
-		(await productionSession(workId)).retry(chapterId),
-	)
-	registry.register(
-		'production.pickAssetCandidate',
-		async ({ workId, assetId, candidateId }) =>
-			(await productionSession(workId)).pickAssetCandidate(
-				assetId,
-				candidateId,
-			),
-	)
 	registerModelCommands(registry, { config, cacheDir, strictReplayOptions })
 	registry.register('config.migrateLegacyProviders', () =>
 		config.migrateLegacyProviders(),
@@ -1309,14 +1457,10 @@ export function createCreatorRuntime(
 		])
 		const staged: string[] = []
 		async function register(workIds: string[], projectDir: string) {
-			const service = await getProduction()
 			using project = await Project.open(projectDir)
 			const series = await project.read(projectFiles.series)
 			for (const workId of workIds) {
 				staged.push(workId)
-				// 绑定里同时记住作品名（第二行）：书库的 unreadable 行靠它
-				// 显示可读标题而不是裸 UUID。找不到作品的卷布局变化是导入
-				// 内部状态，真丢了也不挡注册——标题退化为不写。
 				let title: string | undefined
 				for (const id of series.volumeIds) {
 					const volume = await project.read(projectFiles.volume(id))
@@ -1324,7 +1468,7 @@ export function createCreatorRuntime(
 					title = (await project.read(projectFiles.work(id, workId))).title
 					break
 				}
-				await service.remember(workId, projectDir, title)
+				await rememberBinding(workId, projectDir, title)
 				// 绑定落盘即书库成员变化：共享书库 store 依赖 library.changed
 				// 防抖重读，新导入的作品即时出现在书库。
 				publishLibraryChanged(workId)
@@ -1395,11 +1539,10 @@ export function createCreatorRuntime(
 	})
 	registry.register('import.discard', async ({ projectDir }) => {
 		const { discardImportDraft } = await import('./import/wizard')
-		const service = await getProduction()
 		return discardImportDraft(projectDir, async (dropped) => {
 			for (const workId of dropped) {
 				await evictWorkSessions(workId)
-				await service.forget(workId)
+				await forgetBinding(workId)
 				publishLibraryChanged(workId)
 			}
 		})
@@ -1415,11 +1558,9 @@ export function createCreatorRuntime(
 			{ projectDir, layout, selectedIllustrations, visualIdea },
 			signal,
 		) => {
-			const [{ reviseTxtProject }, { Project }] = await Promise.all([
+			const [{ reviseTxtProject }] = await Promise.all([
 				import('./import/wizard'),
-				import('./project'),
 			])
-			const service = await getProduction()
 			const released: string[] = []
 			const result = await reviseTxtProject(
 				projectDir,
@@ -1441,7 +1582,7 @@ export function createCreatorRuntime(
 			if (result.status === 'error') return result
 			// revise 成功落地：被丢弃的作品连文件一起消失了，现在遗忘绑定。
 			for (const workId of released) {
-				await service.forget(workId)
+				await forgetBinding(workId)
 				publishLibraryChanged(workId)
 			}
 			using merged = await Project.open(result.projectDir)
@@ -1454,27 +1595,17 @@ export function createCreatorRuntime(
 					title = (await merged.read(projectFiles.work(volumeId, workId))).title
 					break
 				}
-				await service.remember(workId, result.projectDir, title)
+				await rememberBinding(workId, result.projectDir, title)
 				publishLibraryChanged(workId)
 			}
 			return result
 		},
 	)
 
-	registry.register('events.list', async ({ scope, scopeId, afterSeq }) => {
-		const service =
-			scope === 'work' && production ? await production : undefined
-		return {
-			...events.list(
-				scopeId,
-				afterSeq,
-				scope,
-				service?.records(scopeId) ?? [],
-				service?.hasRecords(scopeId) ?? false,
-			),
-			snapshot: scope === 'app' ? { ready: true, generation } : null,
-		}
-	})
+	registry.register('events.list', async ({ scope, scopeId, afterSeq }) => ({
+		...events.list(scopeId, afterSeq, scope),
+		snapshot: scope === 'app' ? { ready: true, generation } : null,
+	}))
 	if (process.env.NL_E2E === '1') {
 		registry.register('debug.sqliteSmoke', async () => {
 			const { DatabaseSync } = await import('node:sqlite')
@@ -1506,16 +1637,6 @@ export function createCreatorRuntime(
 				ok: decoded.length === 12 && decoded.every((byte) => byte === 255),
 			}
 		})
-		registry.register('debug.setRunBudget', async (input) => {
-			// The IPC payload carries no billing declarations, so the budget
-			// resolves them from the catalog entries — the same declarations
-			// eval passes explicitly (spec §2: never a model-id branch in
-			// usage/spend itself).
-			runBudget = input.budget
-				? { ...input.budget, modelBilling: catalogBilling }
-				: undefined
-			return { ok: true }
-		})
 	}
 
 	let draining: Promise<void> | undefined
@@ -1530,16 +1651,6 @@ export function createCreatorRuntime(
 		clearUsageRecordedListener(usageListener)
 		for (const pending of usagePending.values()) clearTimeout(pending.timer)
 		usagePending.clear()
-		await Promise.allSettled([
-			production?.then((session) => session.close()),
-			...[...chats.values()].map(async (opening) => {
-				const { chat, project } = await opening
-				await chat.close()
-				const { drainResourceLocks } = await import('./editor/history')
-				await drainResourceLocks(project)
-				project.close()
-			}),
-		])
 		await Promise.allSettled(
 			[...editorWorks.values()].map(async (session) => {
 				const { project } = await session

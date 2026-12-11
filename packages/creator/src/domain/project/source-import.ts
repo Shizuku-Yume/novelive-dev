@@ -276,8 +276,34 @@ export async function importSourceIntoProject(
 					title: chapter.title,
 					seq,
 				})
+				project.database.exec('BEGIN IMMEDIATE')
+				try {
+					project.database
+						.prepare(
+							'DELETE FROM source_paragraph WHERE work_id = ? AND chapter_id = ?',
+						)
+						.run(input.workId, chapter.chapterId)
+					const insertParagraph = project.database.prepare(
+						'INSERT INTO source_paragraph (work_id, chapter_id, paragraph_id, text) VALUES (?, ?, ?, ?)',
+					)
+					for (const paragraph of chapter.paragraphs) {
+						insertParagraph.run(
+							input.workId,
+							chapter.chapterId,
+							paragraph.id,
+							paragraph.text,
+						)
+					}
+					project.database.exec('COMMIT')
+				} catch (error) {
+					try {
+						project.database.exec('ROLLBACK')
+					} catch {
+						// Ignore rollback failure after an earlier SQL error.
+					}
+					throw error
+				}
 			}
-
 			chapters.push({
 				volumeId: volume.volumeId,
 				chapterId: chapter.chapterId,

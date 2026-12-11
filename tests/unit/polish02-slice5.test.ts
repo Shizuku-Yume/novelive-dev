@@ -317,12 +317,13 @@ test('PLY-2: an unpublished deep-linked chapter and a work without playable chap
 		)
 		project.database
 			.prepare(
-				'INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, 0, 0)',
+				"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'idle', 1, '{}', 0, 0)",
 			)
 			.run(playerWorkId, '测试')
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'waiting'), (?, 'ch2', 2, 'producing')",
+				`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+				 VALUES (?, 'ch1', 'v1', '空屋', 1, 'pending', 0, 1, 0, 0), (?, 'ch2', 'v1', '第二章', 2, 'writing', 0, 1, 0, 0)`,
 			)
 			.run(playerWorkId, playerWorkId)
 	}
@@ -400,13 +401,14 @@ test('PLY-2: with no explicit chapter the player loads the first published chapt
 		)
 		project.database
 			.prepare(
-				'INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, 0, 0)',
+				"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'idle', 1, '{}', 0, 0)",
 			)
 			.run(playerWorkId, '测试')
 		// ch1 制作中、ch2 已发布：无章节参数的装载必须选 ch2。
 		project.database
 			.prepare(
-				"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'producing'), (?, 'ch2', 2, 'published')",
+				`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+				 VALUES (?, 'ch1', 'v1', '空屋', 1, 'writing', 0, 1, 0, 0), (?, 'ch2', 'v1', '第二章', 2, 'published', 1, 1, 0, 0)`,
 			)
 			.run(playerWorkId, playerWorkId)
 	}
@@ -416,7 +418,9 @@ test('PLY-2: with no explicit chapter the player loads the first published chapt
 	{
 		using project = await Project.open(root)
 		project.database
-			.prepare("UPDATE chapter SET user_state = 'producing' WHERE work_id = ?")
+			.prepare(
+				"UPDATE chapter SET status = 'writing', published = 0 WHERE work_id = ?",
+			)
 			.run(playerWorkId)
 	}
 	const rejected = await loadPlayerChapter(root, playerWorkId, cache).then(

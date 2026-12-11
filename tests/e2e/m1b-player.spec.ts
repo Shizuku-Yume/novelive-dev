@@ -238,12 +238,13 @@ test('M1b deep link to an unpublished chapter shows the distinct chapter message
 			)
 			project.database
 				.prepare(
-					'INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, 0, 0)',
+					"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'done', 1, '{}', 0, 0)",
 				)
 				.run(playerWorkId, '测试')
 			project.database
 				.prepare(
-					"INSERT INTO chapter (work_id, chapter_id, ord, user_state) VALUES (?, 'ch1', 1, 'published'), (?, 'ch2', 2, 'producing')",
+					`INSERT INTO chapter (work_id, chapter_id, volume_id, title, seq, status, published, revision, created_at, updated_at)
+					 VALUES (?, 'ch1', 'v1', '空屋', 1, 'published', 1, 1, 0, 0), (?, 'ch2', 'v1', '第二章', 2, 'writing', 0, 1, 0, 0)`,
 				)
 				.run(playerWorkId, playerWorkId)
 		}

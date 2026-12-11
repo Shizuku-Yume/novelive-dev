@@ -11,10 +11,10 @@ import {
 
 function settingsVersion(project: Project, workId: string) {
 	const work = project.database
-		.prepare('SELECT settings_rev FROM work WHERE work_id = ?')
+		.prepare('SELECT revision FROM work WHERE work_id = ?')
 		.get(workId)
 	if (!work) throw { code: 'not_found', message: '工程中找不到这部作品。' }
-	return Number(work.settings_rev)
+	return Number(work.revision)
 }
 
 export function settingsRevision(
@@ -104,8 +104,8 @@ export function saveRules(
 					next: JSON.stringify(next),
 				})
 				db.prepare(
-					'UPDATE work SET settings_rev = settings_rev + 1 WHERE work_id = ?',
-				).run(workId)
+					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
+				).run(Date.now(), workId)
 				return id
 			},
 		)

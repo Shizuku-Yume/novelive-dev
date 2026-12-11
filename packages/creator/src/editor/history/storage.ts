@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { AssetRegistry } from '@novelive/format/model'
 import type { CommandInput, CommandOutput } from '../../contract'
 import { isFsError } from '../../fs-error'
-import type { Profile } from '../../pipeline/postprocess'
+import type { Profile } from '../../models'
 import type { Project } from '../../project'
 
 type HistoryEntry = CommandOutput<'editor.history'>['entries'][number]

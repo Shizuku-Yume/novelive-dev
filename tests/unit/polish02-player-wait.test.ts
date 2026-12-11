@@ -39,20 +39,25 @@ afterEach(async () => {
 const workId = '1b4833c0-f854-4ca4-aec8-eea2752f030a'
 const nextChapterId = '2b4833c0-f854-4ca4-aec8-eea2752f030a'
 
-function installNovelive(statusResult: {
-	chapters: readonly {
-		chapterId: string
-		title: string
-		published: boolean
-		progress: string
-	}[]
-}) {
+function installNovelive(
+	responses: {
+		chapters: readonly {
+			chapterId: string
+			title: string
+			published: boolean
+			progress: string
+		}[]
+	}[],
+) {
 	const listeners = new Set<(frame: unknown) => void>()
 	const calls: string[] = []
+	let idx = 0
 	const novelive = {
 		call(command: string) {
 			calls.push(command)
-			return { promise: Promise.resolve(statusResult), cancel() {} }
+			const result = responses[Math.min(idx, responses.length - 1)]
+			idx += 1
+			return { promise: Promise.resolve(result), cancel() {} }
 		},
 		on(channel: string, listener: (frame: unknown) => void) {
 			if (channel === 'event') listeners.add(listener)
@@ -75,24 +80,17 @@ function installNovelive(statusResult: {
 	}
 }
 
-function snapshotEvent(status: 'waiting' | 'producing' | 'published') {
+function chapterChanged(targetWorkId = workId) {
 	return {
 		scope: 'work',
-		scopeId: workId,
+		scopeId: targetWorkId,
 		event: {
-			type: 'production.snapshot',
+			type: 'chapter.changed',
 			payload: {
-				workId,
-				phase: 'producing',
-				status: 'producing',
-				chapters: [{ chapterId: nextChapterId, priority: false, status }],
-				visual: null,
-				spend: {
-					inputTokens: 0,
-					outputTokens: 0,
-					images: 0,
-					referenceCostUsd: null,
-				},
+				workId: targetWorkId,
+				chapterId: nextChapterId,
+				revision: 'rev-1',
+				reason: 'republish',
 			},
 		},
 	}
@@ -115,7 +113,7 @@ function harness(props: {
 	return null
 }
 
-test('IPC-13: chapter wait loads the next chapter when a production snapshot publishes it', async () => {
+test('IPC-13: chapter wait loads the next chapter when chapter.changed triggers status refresh', async () => {
 	const notYet = {
 		chapters: [
 			{
@@ -126,7 +124,17 @@ test('IPC-13: chapter wait loads the next chapter when a production snapshot pub
 			},
 		],
 	}
-	const bridge = installNovelive(notYet)
+	const ready = {
+		chapters: [
+			{
+				chapterId: nextChapterId,
+				title: '',
+				published: true,
+				progress: '已发布',
+			},
+		],
+	}
+	const bridge = installNovelive([notYet, ready])
 	const loadChapter = vi.fn().mockResolvedValue(undefined)
 	const setChapters = vi.fn()
 	const onError = vi.fn()
@@ -147,9 +155,9 @@ test('IPC-13: chapter wait loads the next chapter when a production snapshot pub
 	expect(loadChapter).not.toHaveBeenCalled()
 	expect(setChapters).toHaveBeenCalled()
 
-	// 快照把章节标为 published → 等待方自动载入，期间没有任何新的轮询调用。
+	// chapter.changed 触发一次性 playerStatus 刷新 → 章节已发布 → 自动载入。
 	await act(async () => {
-		bridge.emit(snapshotEvent('published'))
+		bridge.emit(chapterChanged())
 		await Promise.resolve()
 	})
 	expect(loadChapter).toHaveBeenCalledExactlyOnceWith(
@@ -160,21 +168,23 @@ test('IPC-13: chapter wait loads the next chapter when a production snapshot pub
 	)
 	expect(
 		bridge.calls.filter((c) => c === 'production.playerStatus'),
-	).toHaveLength(1)
+	).toHaveLength(2)
 	expect(onError).not.toHaveBeenCalled()
 })
 
-test('IPC-13: unrelated snapshots and unpublished statuses do not trigger loads or polls', async () => {
-	const bridge = installNovelive({
-		chapters: [
-			{
-				chapterId: nextChapterId,
-				title: '',
-				published: false,
-				progress: '制作中',
-			},
-		],
-	})
+test('IPC-13: unrelated events and unpublished statuses do not trigger loads or extra polls', async () => {
+	const bridge = installNovelive([
+		{
+			chapters: [
+				{
+					chapterId: nextChapterId,
+					title: '',
+					published: false,
+					progress: '制作中',
+				},
+			],
+		},
+	])
 	const loadChapter = vi.fn().mockResolvedValue(undefined)
 	await mount(
 		createElement(harness, {
@@ -184,21 +194,20 @@ test('IPC-13: unrelated snapshots and unpublished statuses do not trigger loads 
 		}),
 	)
 	await act(async () => {
-		// 制作中快照、别的作品的快照、不是快照的事件 —— 都不触发载入。
-		bridge.emit(snapshotEvent('producing'))
-		bridge.emit({ ...snapshotEvent('published'), scopeId: 'other-work' })
+		// 别的作品事件、非章节/摘要事件 —— 都不触发载入或状态刷新。
+		bridge.emit(chapterChanged('other-work'))
 		bridge.emit({
 			scope: 'work',
 			scopeId: workId,
 			event: {
-				type: 'production.queue',
-				payload: { active: null, queued: [], inactive: [] },
+				type: 'bible.changed',
+				payload: { workId, volumeId: 'v1', reason: 'patch' },
 			},
 		})
 		await Promise.resolve()
 	})
 	expect(loadChapter).not.toHaveBeenCalled()
-	// 无轮询：除了初始一次性拉取，事件到达不产生任何 playerStatus 调用。
+	// 无轮询：除了初始一次性拉取，无关事件到达不产生任何 playerStatus 调用。
 	expect(
 		bridge.calls.filter((c) => c === 'production.playerStatus'),
 	).toHaveLength(1)

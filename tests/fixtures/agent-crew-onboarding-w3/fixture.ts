@@ -10,7 +10,6 @@ import type {
 	MaskedConfig,
 	MemberModelBindingDto,
 	PreflightResult,
-	ProductionQueue,
 	RoleRuleDto,
 	RoleSummaryDto,
 	SessionEntryDto,
@@ -61,7 +60,6 @@ export interface OnboardingW3Fixture {
 	preflightUnconfigured: PreflightResult
 	library: LibraryListOutput
 	crewQueue: CrewQueueSnapshotDto
-	legacyQueue: ProductionQueue
 	works: Record<string, WorkCrewState>
 	editorSnapshot: EditorSnapshotOutput
 }
@@ -1586,21 +1584,6 @@ export function createOnboardingW3Fixture(options?: {
 		],
 	}
 
-	const legacyQueue: ProductionQueue = {
-		active: {
-			link: {
-				seriesId: 'series-tide',
-				volumeId: VOLUME_ID,
-				workId: primaryWorkId,
-			},
-			projectDir: PROJECT_DIR,
-			title: '雾港守望',
-			status: 'active',
-		},
-		queued: [],
-		inactive: [],
-	}
-
 	return {
 		baseTs: BASE_TS,
 		primaryWorkId,
@@ -1616,7 +1599,6 @@ export function createOnboardingW3Fixture(options?: {
 		preflightUnconfigured: makePreflight(false),
 		library,
 		crewQueue,
-		legacyQueue,
 		works: {
 			[primaryWorkId]: runningWork,
 			[IMPORTED_WORK_ID]: importedWork,

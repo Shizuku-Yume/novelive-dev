@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { isFsError } from '../../fs-error'
 import type { TxtStructure } from '../../infra/import'
-import type { Project } from '../../project'
+import { hasWorkStartedProduction, type Project } from '../../project'
 
 /** 导入向导的持久状态（可恢复向导 / 未核对标记共用） */
 export type WizardState = {
@@ -63,10 +63,7 @@ export async function isImportReviewPending(
 		if (isFsError(error, 'ENOENT')) return false
 		throw error
 	}
-	const started = project.database
-		.prepare('SELECT 1 FROM chapter WHERE work_id = ? LIMIT 1')
-		.get(workId)
-	return !started
+	return !hasWorkStartedProduction(project.database, workId)
 }
 
 export async function workIds(project: Project) {

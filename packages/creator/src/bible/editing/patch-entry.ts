@@ -1,5 +1,5 @@
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import type { CommandInput, CommandOutput, Proposal } from '../../contract'
+import type { CommandInput, CommandOutput } from '../../contract'
 import {
 	recordHistory,
 	withResourceLock,
@@ -7,10 +7,15 @@ import {
 } from '../../editor/history/storage'
 import { isFsError } from '../../fs-error'
 import type { Project } from '../../project'
-import { readCommittedBible } from '../../synthesis/patch'
+import { readCommittedBible } from '../patch'
 import { prepareStaleness } from '../staleness'
 import { bibleRevision } from './index'
-import { kindFor, pendingConflictTargets, prepareBiblePatch } from './patch'
+import {
+	type BiblePatchPayload,
+	kindFor,
+	pendingConflictTargets,
+	prepareBiblePatch,
+} from './patch'
 import { fileFor } from './sources'
 
 type PatchInput = CommandInput<'bible.patch'>
@@ -19,7 +24,7 @@ type Category = PatchInput['category']
 // prepareBiblePatch 的负载类型：提议负载中提取的设定/术语候选。
 // 直接编辑复用同一份校验与合并逻辑；编辑后的条目与候选条目同为
 // schema 验证过的形状，但 TS 无法从 unknown 记录推导，此处命名一次。
-type PatchPayload = Extract<Proposal['payload'], { kind: 'bible' | 'glossary' }>
+type PatchPayload = BiblePatchPayload
 
 /**
  * 每类条目允许直接编辑的字段：

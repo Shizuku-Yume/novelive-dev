@@ -89,7 +89,7 @@ test('M3 custom marks render an accepted per-glyph mark and a run mark in previe
 			})
 			project.database
 				.prepare(
-					'INSERT INTO work (work_id, title, queue_pos, created_at) VALUES (?, ?, 0, 0)',
+					"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'done', 1, '{}', 0, 0)",
 				)
 				.run(playerWorkId, work.title)
 			await replaceMarkSuggestions(project, playerRef.volumeId, playerRef, [

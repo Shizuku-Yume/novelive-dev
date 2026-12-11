@@ -1,5 +1,8 @@
-import { readFileSync } from 'node:fs'
+import fs from 'node:fs'
 import { CREW_ROLES, type CrewRole } from '../../domain/project'
+import { EMBEDDED_ROLE_PROMPTS } from './prompts-embedded'
+
+export { EMBEDDED_ROLE_PROMPTS }
 
 const promptTemplateCache = new Map<CrewRole, string>()
 const PLACEHOLDER_RE = /\{\{([a-zA-Z0-9_.-]+)\}\}/g
@@ -10,14 +13,23 @@ function assertValidCrewRole(role: CrewRole): void {
 	}
 }
 
+export function clearRolePromptTemplateCache(): void {
+	promptTemplateCache.clear()
+}
+
 export function loadRolePromptTemplate(role: CrewRole): string {
 	assertValidCrewRole(role)
 	const cached = promptTemplateCache.get(role)
 	if (cached !== undefined) {
 		return cached
 	}
-	const fileUrl = new URL(`./prompts/${role}.md`, import.meta.url)
-	const content = readFileSync(fileUrl, 'utf8')
+	let content: string
+	try {
+		const fileUrl = new URL(`./prompts/${role}.md`, import.meta.url)
+		content = fs.readFileSync(fileUrl, 'utf8')
+	} catch {
+		content = EMBEDDED_ROLE_PROMPTS[role]
+	}
 	promptTemplateCache.set(role, content)
 	return content
 }
