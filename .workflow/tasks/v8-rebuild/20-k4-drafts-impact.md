@@ -1,7 +1,7 @@
 # 20: 草稿、影响预览与正式应用，返工范围与执行（K4）
 
 **Effort:** v8-rebuild
-**Blocked by:** 17, 59, 60
+**Blocked by:** 17, 59, 60, 61
 **Covers:** W2
 **Files:** `packages/creator/src/domain/{impact,script}/**`, `packages/creator/src/domain/drafts/**`（只加剧本、审阅、设置三类）, `packages/creator/src/editor/**`（应用通道）, `packages/creator/src/contract/{drafts,editor}.ts`, `packages/creator/src/app/handlers/{drafts,editor,stages}.ts`, `tests/unit/v8/k4-drafts.test.ts`, `packages/creator/src/domain/rework/**`, `packages/creator/src/crew/workflow/rework/**`, `packages/creator/src/crew/tools/crew-sync/**`, `packages/creator/src/contract/rework.ts`, `packages/creator/src/app/handlers/rework.ts`, `tests/unit/v8/k4-rework.test.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §4.1、§7、K4「暂存、应用和影响」；`.workflow/specs/v8-rebuild.md`「5」；`.workflow/research/ux-direction-v7.md` §9.2、K4「重画范围」；`.workflow/specs/v8-rebuild.md`「6」重画

@@ -5,6 +5,8 @@
 **Covers:** W2
 **Files:** `packages/creator/src/import/**`（识别与建档分离）, `packages/creator/src/app/import/**`, `packages/creator/src/domain/series/**`, `packages/creator/src/contract/{import,series}.ts`, `packages/creator/src/app/handlers/{import,series}.ts`, `tests/unit/v8/k7-import.test.ts`, `packages/creator/src/infra/config/**`, `packages/creator/src/domain/settings/**`, `packages/creator/src/crew/roles/**`, `packages/creator/src/crew/tools/rules/**`, `packages/creator/src/contract/settings.ts`, `packages/creator/src/app/handlers/settings.ts`, `tests/unit/v8/k7-settings.test.ts`, `packages/creator/src/crew/workflow/plan/**`, `packages/creator/src/crew/workflow/steps/{review,check}/**`, `packages/creator/src/contract/workflow.ts`, `packages/creator/src/app/handlers/workflow.ts`, `tests/unit/v8/k7-workflow.test.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §2、K7「导入」「识别与建档分离」「改名」；`.workflow/specs/v8-rebuild.md`「2」；`.workflow/research/ux-direction-v7.md` §10.1、§10.4、K7「两层设置」「故障」；`.workflow/specs/v8-rebuild.md`「9」「七」；`.workflow/research/v8-plan-review.md` 重要问题「17 不能只编辑计划」；`.workflow/research/ux-direction-v7.md` §10.2、K7「流程编辑」「逐步失败策略」；`.workflow/specs/v8-rebuild.md`「9」制作流程
+**Base commit:** 5dd024deb1ced18ae971610059b917418179c1fb
+**Status:** active
 
 - [ ] 本任务由原 22、23、24 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] `import.inspect`：五种格式返回格式、编码与置信度（含候选编码）、语言、书名、作者、章与图数量、预览和可复用解析引用；不可复制文字的 PDF 返回明确原因

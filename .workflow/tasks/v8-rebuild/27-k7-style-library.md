@@ -5,6 +5,8 @@
 **Covers:** W2
 **Files:** `packages/creator/src/style-library/**`（或迁入 `app/style-library`）, `packages/creator/src/contract/styles.ts`, `tests/unit/v8/k7-styles.test.ts`, `packages/creator/src/domain/share/**`, `packages/creator/src/share/**`, `packages/format/src/package/**`, `packages/player/src/{progress,contract}/**`, `apps/desktop/src/{main/share.ts,preload/index.ts,save-data/**}`, `packages/creator/src/contract/{share,player-progress}.ts`, `tests/unit/v8/k8-share.test.ts`, `tests/e2e-v8/host-share.spec.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §8、K7「画风库」；`.workflow/research/ux-v8-reality-audit.md` C13、C14；`.workflow/research/ux-direction-v7.md` §12.2、K8「导出清单」「安装与另存」；`.workflow/research/ux-v8-reality-audit.md` C42；`.workflow/research/v8-plan-review.md` 重要问题「21 缺 Desktop 实际调用链」
+**Base commit:** 5dd024deb1ced18ae971610059b917418179c1fb
+**Status:** active
 
 - [ ] 本任务由原 27、28 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] `StyleDto.negativePrompts`：`create` 可写；`updateDescription` 省略时不变、传空数组时清空
