@@ -4,7 +4,7 @@
 **Blocked by:** 02, 03, 04, 06, 54
 **Covers:** W3, W4
 **Delivers:** 新外壳与路由登记、会话面板与浮层宿主、`tests/e2e-v8/support/` 工程夹具
-**Files:** `packages/ui/src/shell/**`, `packages/ui/src/routes/**`, `packages/ui/src/main.tsx`, `packages/ui/src/{pages,features}/**`（删除）, `packages/ui/src/locales/**`（删除旧命名空间，新增 `shell`）, `tests/e2e/**`（删除依赖旧界面的 spec）, `tests/e2e-parity/**`, `playwright.parity.config.ts`（删除）, `tests/e2e-v8/support/**`（真实工程夹具）, `tests/e2e-v8/shell.spec.ts`, `scripts/boundaries-baseline.json`, `tests/unit/**`（删除或迁移直接导入旧 ui 目录的单测）, `package.json`（删除 `test:parity`）
+**Files:** `packages/ui/src/shell/**`, `packages/ui/src/routes/**`, `packages/ui/src/main.tsx`, `packages/ui/src/{pages,features}/**`（删除）, `packages/ui/src/locales/**`（删除旧命名空间，新增 `shell`）, `tests/e2e/**`（删除依赖旧界面的 spec）, `tests/e2e-parity/**`, `playwright.parity.config.ts`（删除）, `tests/e2e-v8/support/**`（真实工程夹具）, `tests/e2e-v8/shell.spec.ts`, `scripts/boundaries-baseline.json`, `scripts/design-guard-allowlist.json`（只删指向已删除文件的失效条目）, `tests/unit/**`（删除或迁移直接导入旧 ui 目录的单测）, `package.json`（删除 `test:parity`）
 **Read first:** `.workflow/specs/v8-rebuild.md`「1. 外壳与版面」「六」「九、交付波次与过渡」；`.workflow/research/ux-direction-v7.md` §1；`.workflow/research/ux-v8-brief.md`「一」「二」；`.workflow/research/v8-plan-review.md` 阻断 1
 **Check:** `NL_REPLAY=strict pnpm check && pnpm build && NL_SHOTS_DIR=.workflow/evidence/v8-rebuild/08/shots xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts tests/e2e-v8/shell.spec.ts` → 行为断言全绿，截图按 1280×800 / 1440×900 / 1920×1080 × 亮暗写入；视觉复核不在窗口内做，由主会话合入后独立执行，对照 v8 原型的 `welcome-*`、`library-empty-*`、`player-chat-*`、`notifications-*` 同名截图与 0.2.0 基线（规格「九」） (on base: fails：`playwright.v8.config.ts` 与 spec 尚不存在)
 **Base commit:** 7584e4bfd2dc6ba6f63d1b6e08aaf607eafa8656
