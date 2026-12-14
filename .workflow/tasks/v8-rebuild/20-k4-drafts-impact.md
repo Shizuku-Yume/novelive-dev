@@ -5,6 +5,8 @@
 **Covers:** W2
 **Files:** `packages/creator/src/domain/{impact,script}/**`, `packages/creator/src/domain/drafts/**`（只加剧本、审阅、设置三类）, `packages/creator/src/editor/**`（应用通道）, `packages/creator/src/contract/{drafts,editor}.ts`, `packages/creator/src/app/handlers/{drafts,editor,stages}.ts`, `tests/unit/v8/k4-drafts.test.ts`, `packages/creator/src/domain/rework/**`, `packages/creator/src/crew/workflow/rework/**`, `packages/creator/src/crew/tools/crew-sync/**`, `packages/creator/src/contract/rework.ts`, `packages/creator/src/app/handlers/rework.ts`, `tests/unit/v8/k4-rework.test.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §4.1、§7、K4「暂存、应用和影响」；`.workflow/specs/v8-rebuild.md`「5」；`.workflow/research/ux-direction-v7.md` §9.2、K4「重画范围」；`.workflow/specs/v8-rebuild.md`「6」重画
+**Base commit:** 84fd8b9554f852bc567055504aa0461bcbeefcf3
+**Status:** active
 
 - [ ] 本任务由原 20、21 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] wire `remap` 与出处 from 12（新增、移动场次时同时提交稳定场身份与原段边界）
