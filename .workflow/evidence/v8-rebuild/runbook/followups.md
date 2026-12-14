@@ -17,3 +17,5 @@
 - 56 · 「制作台」行常驻浅灰底（`features/studio/Crew.module.css:30`），33 接入 `/studio` 后改由 `SlidingIndicator` 表示选中。
 - 55 · `infra/config/index.ts` 的 `applyReplacements` 对编译失败的正则直接跳过（从 contract 原样搬来）；如果规则在保存时已经校验，47 精简时删掉这层 catch。
 - 58 · `agent-runtime/session/index.ts` 从原文读取、搜索工具结果中提取出处时，把 `citation` 当作可选，标题缺省时用「原文」；12 之后这两个工具总会带结构化出处，47 精简时去掉这两处可选。
+- 13 · 改画面提案必须带 `failedAttemptId + planRevision`，缺少时 13 直接拒绝。现有的产生端（`crew/workflow/asset-pool/adoption.ts:82`、`crew/tools/art/inspect.ts:384`）还没补齐这两个字段，归 K6 任务（20/22）补上，补完之前这类提案会被拒绝。
+- 13 · 默认宿主没有接供应方的查单接口（`verifyModelRequest` 只能注入）。请求状态不明时一律等人明确重试；接入真实查单归后续模型接入任务。

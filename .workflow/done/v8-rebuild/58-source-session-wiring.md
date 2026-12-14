@@ -7,7 +7,6 @@
 **Files:** `packages/creator/src/contract/{drafts,sessions,source}.ts`、`packages/creator/src/domain/sessions/**`、`packages/creator/src/domain/drafts/**`、`packages/creator/src/app/handlers/sessions.ts`、`packages/creator/src/agent-runtime/**`（会话引用与成员回复的出处）、`packages/creator/src/import/bootstrap/{layout,revise-project}.ts`、`packages/creator/src/domain/source/**`（只为调用重定向入口）、`tests/unit/v8/{k2-sessions,k3-source}.test.ts`
 **Read first:** `.workflow/evidence/v8-rebuild/15/acceptance-map.md`「合并接线、缺项与未验证范围」第 1、2 条；`.workflow/evidence/v8-rebuild/12/acceptance-map.md` 标「缺」的一行；`.workflow/research/ux-direction-v7.md` K2、K3
 **Base commit:** 650bb04d7c34e4e00aa3b5ca27acc133be544c9d
-**Status:** active
 
 - [x] `contract/drafts.ts` 的 `sessionCitationSchema` 来源分支改用 `contract/source.ts` 的 `sourceCitationSchema`，删除本地同形 `range`；外层标签、节选和对象引用分支保留；会话发送、草稿、成员回复与会话引用一律用这一个类型，不解析显示文字
 - [x] 卷章重排（`import/bootstrap/layout.ts` 调 `remap` 的同一事务）对被拆分、合并、删除的章节调用 `recordAnchorRedirect`：拆分写多个后继，合并逐个旧章写同一后继，删除写空数组；以章节为锚点的旧会话之后按重定向找到后继
