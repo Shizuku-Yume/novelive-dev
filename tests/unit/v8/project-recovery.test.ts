@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import {
 	type AssetRegistry,
 	defaultWorkSettings,
@@ -11,13 +11,11 @@ import {
 	type Series,
 } from '@novelive/format/model'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createSourceEditVolumesTool } from '../../../packages/creator/src/crew/tools/source/edit-volumes'
 import {
 	assembleSchema,
 	auditedTransaction,
 	chapterResourceLockKey,
-	DOMAIN_AUXILIARY_STATEMENTS,
-	DOMAIN_CORE_TABLES,
-	DOMAIN_SCHEMA_STATEMENTS,
 	DomainProject,
 	drainResourceLocks,
 	isFsError,
@@ -360,7 +358,13 @@ describe('project write locking across Project and DomainProject', () => {
 				return result
 			})
 			await flushMicrotasks()
+			// The crew writer is queued on the lock, not merely slow: the editor
+			// still holds it and the scene file on disk is untouched.
 			expect(crewSaved).toBe(false)
+			expect(isChapterLocked(crewProject, WORK_ID, CH1)).toBe(true)
+			expect((await crewProject.readFile(scene1bPath)).toString('utf8')).toBe(
+				SCENE_1B_SOURCE,
+			)
 
 			editorGate.resolve()
 			const saved = await crewOp
@@ -409,7 +413,15 @@ describe('project write locking across Project and DomainProject', () => {
 					return snapshot
 				})
 			await flushMicrotasks()
+			// The editor edit is queued on the lock, not merely slow: the crew
+			// still holds it and the scene file on disk is untouched.
 			expect(editorSaved).toBe(false)
+			expect(isChapterLocked(crewProject, WORK_ID, CH1)).toBe(true)
+			const pendingScene = (await editorProject.readFile(scene1Path)).toString(
+				'utf8',
+			)
+			expect(pendingScene).toContain(ORIGINAL_LINE)
+			expect(pendingScene).not.toContain(EDITED_LINE)
 
 			crewGate.resolve()
 			await editOp
@@ -544,6 +556,171 @@ describe('project write locking across Project and DomainProject', () => {
 			await crewHold
 			await drain
 			expect(drained).toBe(true)
+		} finally {
+			editorProject.close()
+			crewProject.close()
+		}
+	})
+
+	it('drainResourceLocks returns without waiting on session execution locks', async () => {
+		const created = await createFixture()
+		created.close()
+		const crewProject = await DomainProject.open(created.root)
+		try {
+			const sessionKey = `session:${WORK_ID}:running-turn`
+			const sessionGate = Promise.withResolvers<void>()
+			const sessionEntered = Promise.withResolvers<void>()
+			let sessionDone = false
+			const sessionHold = crewProject.locks.withLock(sessionKey, async () => {
+				sessionEntered.resolve()
+				await sessionGate.promise
+				sessionDone = true
+			})
+			await sessionEntered.promise
+			expect(crewProject.locks.isLocked(sessionKey)).toBe(true)
+
+			// `session:*` keys are turn-level execution locks aborted by
+			// crewApp.shutdown() — draining must not wait on them, so this
+			// resolves while the session lock is still held.
+			await drainResourceLocks(crewProject)
+			expect(sessionDone).toBe(false)
+
+			sessionGate.resolve()
+			await sessionHold
+			expect(sessionDone).toBe(true)
+		} finally {
+			crewProject.close()
+		}
+	})
+
+	it('serializes source_edit_volumes move_chapter against a concurrent editor edit', async () => {
+		const created = await createFixture()
+		created.close()
+		const editorProject = await Project.open(created.root)
+		const crewProject = await DomainProject.open(created.root)
+		try {
+			// move_chapter lists chapters from the store: materialize the rows
+			// that the fixture only wrote as documents.
+			for (const [chapterId, title, seq] of [
+				[CH1, '灯', 1],
+				[CH2, '门', 2],
+			] as const) {
+				crewProject.store.upsertChapter({
+					workId: WORK_ID,
+					chapterId,
+					volumeId: VOLUME_ID,
+					title,
+					seq,
+					status: 'writing',
+					revision: 1,
+				})
+			}
+			const session = crewProject.store.createSession({
+				workId: WORK_ID,
+				role: 'archivist',
+				anchorKind: 'volume',
+				anchorId: VOLUME_ID,
+				title: 'archivist-move',
+				origin: 'user',
+			})
+			const editVolumes = createSourceEditVolumesTool({
+				project: crewProject,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const editor = new ProjectEditor(editorProject, VOLUME_ID, WORK_ID)
+			const opened = await editor.open({ workId: WORK_ID, chapterId: CH1 })
+			const movedRef = { volumeId: 'v0002', workId: WORK_ID, chapterId: CH1 }
+
+			// The editor holds the chapter lock (an edit in progress); the real
+			// editLine and the move_chapter call both queue behind it, in call
+			// order — the edit lands first, then the move carries it along.
+			const editorGate = Promise.withResolvers<void>()
+			const editorEntered = Promise.withResolvers<void>()
+			const editorHold = editor.whileCurrent(
+				{
+					workId: WORK_ID,
+					chapterId: CH1,
+					expectedRevision: opened.chapter.revision,
+				},
+				async () => {
+					editorEntered.resolve()
+					await editorGate.promise
+				},
+			)
+			await editorEntered.promise
+
+			let editorSaved = false
+			const editOp = editor
+				.editLine({
+					workId: WORK_ID,
+					chapterId: CH1,
+					editorId: opened.editorId,
+					sceneId: SCENE_1A,
+					expectedRevision: opened.chapter.revision,
+					edit: {
+						kind: 'text',
+						lineId: 'a001',
+						previous: ORIGINAL_LINE,
+						next: EDITED_LINE,
+					},
+				})
+				.then((snapshot) => {
+					editorSaved = true
+					return snapshot
+				})
+			let moveDone = false
+			const moveOp = editVolumes
+				.execute('call-move', {
+					action: 'move_chapter',
+					chapterId: CH1,
+					targetVolumeId: 'v0002',
+				})
+				.then((result) => {
+					moveDone = true
+					return result
+				})
+			await flushMicrotasks()
+			// Both writers are queued on the chapter lock, neither merely slow:
+			// the scene still holds the original line and nothing was moved.
+			expect(editorSaved).toBe(false)
+			expect(moveDone).toBe(false)
+			expect(isChapterLocked(crewProject, WORK_ID, CH1)).toBe(true)
+			expect(
+				(await crewProject.readFile(scene1Path)).toString('utf8'),
+			).toContain(ORIGINAL_LINE)
+			expect(
+				await crewProject.exists(projectFiles.chapter(movedRef).path),
+			).toBe(false)
+
+			editorGate.resolve()
+			const [, moveResult] = await Promise.all([editOp, moveOp])
+			await editorHold
+			expect(editorSaved).toBe(true)
+			expect(moveDone).toBe(true)
+			expect(moveResult.details).toMatchObject({
+				ok: true,
+				action: 'move_chapter',
+			})
+
+			// The saved edit travelled with the moved chapter — never lost.
+			const movedScene = (
+				await crewProject.readFile(projectFiles.scene(movedRef, SCENE_1A))
+			).toString('utf8')
+			expect(movedScene).toContain(EDITED_LINE)
+			expect(movedScene).not.toContain(ORIGINAL_LINE)
+			expect(
+				(
+					await crewProject.readFile(projectFiles.scene(movedRef, SCENE_1B))
+				).toString('utf8'),
+			).toBe(SCENE_1B_SOURCE)
+			expect(await crewProject.exists(scene1Path)).toBe(false)
+			expect(await crewProject.exists(projectFiles.chapter(ref1).path)).toBe(
+				false,
+			)
+			expect(crewProject.store.getChapter(WORK_ID, CH1)?.volumeId).toBe('v0002')
 		} finally {
 			editorProject.close()
 			crewProject.close()
@@ -687,11 +864,18 @@ describe('crash recovery of audited file writes', () => {
 describe('schema fragment assembly', () => {
 	it('assembles every core table from the registered fragments', () => {
 		const assembled = assembleSchema()
-		expect(assembled.schemaStatements).toEqual(DOMAIN_SCHEMA_STATEMENTS)
-		expect(assembled.auxiliaryStatements).toEqual(DOMAIN_AUXILIARY_STATEMENTS)
-		expect([...assembled.coreTables].sort()).toEqual(
-			[...DOMAIN_CORE_TABLES].sort(),
-		)
+		expect(assembled.coreTables).toEqual([
+			'work',
+			'chapter',
+			'session',
+			'session_entry',
+			'asset',
+			'asset_version',
+			'proposal',
+			'workflow_plan',
+			'role_rule',
+			'usage',
+		])
 		// Every registered fragment contributes at least one statement and a
 		// unique id.
 		const ids = new Set<string>()
@@ -703,12 +887,34 @@ describe('schema fragment assembly', () => {
 					(fragment.auxiliaryStatements?.length ?? 0),
 			).toBeGreaterThan(0)
 		}
-		// The assembled schema actually builds a database with the core tables.
-		expect(
-			DOMAIN_SCHEMA_STATEMENTS.some((statement) =>
-				statement.includes('CREATE TABLE work'),
-			),
-		).toBe(true)
+		// The assembled DDL actually builds a database holding every core and
+		// auxiliary table — not just matching expected statement strings.
+		const db = new DatabaseSync(':memory:')
+		try {
+			db.exec('PRAGMA foreign_keys = ON')
+			for (const statement of assembled.schemaStatements) db.exec(statement)
+			for (const statement of assembled.auxiliaryStatements) db.exec(statement)
+			const tables = new Set(
+				(
+					db
+						.prepare(
+							"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+						)
+						.all() as { name: string }[]
+				).map((row) => row.name),
+			)
+			for (const table of [
+				...assembled.coreTables,
+				'source_paragraph',
+				'history',
+				'pending_action',
+				'file_write_intent',
+			]) {
+				expect(tables.has(table)).toBe(true)
+			}
+		} finally {
+			db.close()
+		}
 	})
 
 	it('appends new fragments and rejects duplicate ids or core tables', () => {

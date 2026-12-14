@@ -10,7 +10,10 @@ import {
 	paragraphDisplayLabel,
 	volumeDisplayLabel,
 } from '../../../domain/assets'
-import type { ChapterRecord } from '../../../domain/project'
+import {
+	type ChapterRecord,
+	chapterResourceLockKey,
+} from '../../../domain/project'
 import {
 	errorCard,
 	errorResult,
@@ -78,8 +81,23 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 			}
 
 			try {
-				return await ctx.project.locks.withLock(
-					`source:${ctx.workId}`,
+				// 除作品级 source 锁外，本操作触及的每个章节还须持有与编辑器、剧本
+				// 写入共用的 chapter 资源锁，否则与 ProjectEditor.editLine 等并发时会
+				// 读到陈旧场景文本并搬移/删除它，静默丢失已保存的编辑。
+				const affectedChapterIds = [
+					params.chapterId,
+					params.newChapterId,
+					params.primaryChapterId,
+					params.secondaryChapterId,
+					...(params.chapterOrder ?? []),
+				].filter((id): id is string => id !== undefined)
+				return await ctx.project.locks.withLocks(
+					[
+						`source:${ctx.workId}`,
+						...affectedChapterIds.map((chapterId) =>
+							chapterResourceLockKey(ctx.workId, chapterId),
+						),
+					],
 					async () => {
 						signal?.throwIfAborted()
 						const allChapters = ctx.project.store.listChapters(ctx.workId)

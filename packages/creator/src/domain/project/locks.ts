@@ -96,11 +96,15 @@ function acquireResources<T>(
 
 async function drainQueueMap(
 	getQueues: () => Map<string, Promise<void>> | undefined,
+	include: (key: string) => boolean = () => true,
 ): Promise<void> {
 	while (true) {
 		const queues = getQueues()
 		if (!queues || queues.size === 0) return
-		const active = [...queues.values()]
+		const active = [...queues.entries()]
+			.filter(([key]) => include(key))
+			.map(([, chain]) => chain)
+		if (active.length === 0) return
 		await Promise.allSettled(active)
 	}
 }
@@ -192,5 +196,11 @@ export function withResourceLock<T>(
  */
 export function drainResourceLocks(project: LockableProject): Promise<void> {
 	const rootKey = resolve(project.root)
-	return drainQueueMap(() => projectQueues.get(rootKey))
+	// `session:*` keys are turn-level execution locks held across whole model
+	// streams; they are aborted later by `crewApp.shutdown()`, so waiting on
+	// them here would hang shutdown. Only file/resource write locks drain.
+	return drainQueueMap(
+		() => projectQueues.get(rootKey),
+		(key) => !key.startsWith('session:'),
+	)
 }

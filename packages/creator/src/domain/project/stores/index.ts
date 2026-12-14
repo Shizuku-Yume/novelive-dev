@@ -95,7 +95,7 @@ export class ProjectStore {
 		this.usage = new UsageStore(db, this.txState)
 	}
 
-	transaction<T>(fn: () => T): T {
+	private transaction<T>(fn: () => T): T {
 		return runTransaction(this.db, this.txState, fn)
 	}
 
