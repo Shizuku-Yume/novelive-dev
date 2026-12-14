@@ -18,26 +18,25 @@ import type {
 	CommandInput,
 	CommandOutput,
 } from '../../contract'
+import {
+	chapterResourceLockKey,
+	contentRevision,
+	withResourceLock,
+	writeAuditedFile,
+	writeAuditedFiles,
+} from '../../domain/project'
 import { existing, isFsError } from '../../fs-error'
 import type { Project } from '../../project'
 import { discardAcceptedMarks, discardMark, pendingMarks } from '../marks'
 import { settingsRevision } from '../rules'
 import {
 	chapterHistoryHead,
-	contentRevision,
 	listHistory as listHistoryRows,
 	recordHistory,
-	withResourceLock,
-	writeAuditedFile,
-	writeAuditedFiles,
 } from './storage'
 
-export {
-	drainResourceLocks,
-	listHistory,
-	recordHistory,
-	withResourceLock,
-} from './storage'
+export { drainResourceLocks, withResourceLock } from '../../domain/project'
+export { listHistory, recordHistory } from './storage'
 
 type Snapshot = CommandOutput<'editor.editLine'>
 type LineEdit = CommandInput<'editor.editLine'>['edit']
@@ -100,7 +99,7 @@ export class ProjectEditor {
 	): Promise<CommandOutput<'editor.open'>> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				this.checkWork(input.workId)
 				const model = await this.loadChapter(input.chapterId)
@@ -135,7 +134,7 @@ export class ProjectEditor {
 	): Promise<CommandOutput<'editor.close'>> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => ({
 				closed:
 					input.workId === this.workId &&
@@ -162,7 +161,7 @@ export class ProjectEditor {
 	}> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				this.checkWork(input.workId)
 				const model = await this.loadChapter(input.chapterId)
@@ -201,7 +200,10 @@ export class ProjectEditor {
 			// The chapter snapshot is checked against expectedRevision and the
 			// work file gains a custom mark: both resources stay stable for the
 			// duration, ordered inside withResourceLock.
-			[`settings:${input.workId}`, `chapter:${input.chapterId}`],
+			[
+				`settings:${input.workId}`,
+				chapterResourceLockKey(input.workId, input.chapterId),
+			],
 			async () => {
 				const editor = this.openEditor(input)
 				const model = await this.loadChapter(input.chapterId)
@@ -269,7 +271,7 @@ export class ProjectEditor {
 	): Promise<T> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				this.checkWork(input.workId)
 				const model = await this.loadChapter(input.chapterId)
@@ -283,7 +285,7 @@ export class ProjectEditor {
 	compiledScene(input: CommandInput<'editor.open'>, sceneId: string) {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				this.checkWork(input.workId)
 				const model = await this.loadChapter(input.chapterId)
@@ -309,7 +311,7 @@ export class ProjectEditor {
 	editLines(input: CommandInput<'editor.editLines'>): Promise<Snapshot> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				const editor = this.openEditor(input)
 				const model = await this.loadChapter(input.chapterId)
@@ -461,7 +463,7 @@ export class ProjectEditor {
 	): Promise<CommandOutput<'editor.undo'>> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				const editor = this.openEditor(input)
 				const model = await this.loadChapter(input.chapterId)
@@ -670,7 +672,7 @@ export class ProjectEditor {
 	): Promise<Snapshot> {
 		return withResourceLock(
 			this.project,
-			`chapter:${input.chapterId}`,
+			chapterResourceLockKey(input.workId, input.chapterId),
 			async () => {
 				this.checkWork(input.workId)
 				const model = await this.loadChapter(input.chapterId)

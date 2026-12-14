@@ -70,7 +70,7 @@ export interface RunRoleSessionOptions {
 	sessionId: string
 	model: Model<Api>
 	systemPrompt: string
-	tools: readonly CrewTool<any, any>[]
+	tools: readonly CrewTool[]
 	prompt?:
 		| string
 		| {
@@ -477,7 +477,7 @@ export class RoleSessionRuntime {
 		}
 		this.publishWorkRoleSummary(existingSession.workId)
 
-		const toolMap = new Map<string, CrewTool<any, any>>()
+		const toolMap = new Map<string, CrewTool>()
 		const piTools = options.tools.map((tool) => {
 			toolMap.set(tool.name, tool)
 			return toPiAgentTool(tool)

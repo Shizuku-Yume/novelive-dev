@@ -15,7 +15,7 @@ import type {
 	Usage,
 } from '@earendil-works/pi-ai'
 import { compile, type Schema, type Static } from '@earendil-works/pi-schema'
-import { runCoreAgent } from './core-runner.js'
+import { type AgentToolDefinition, runCoreAgent } from './core-runner.js'
 import { AgentRuntimeError, isContentPolicyMessage } from './errors.js'
 import type { StallGuardOptions } from './stall-guard.js'
 
@@ -26,7 +26,7 @@ export interface StructuredRunOptions<TSchema extends Schema<unknown>> {
 	toolName: string
 	toolDescription: string
 	outputSchema: TSchema
-	extraTools?: AgentTool<any>[]
+	extraTools?: AgentToolDefinition[]
 	validate?: (
 		value: Static<TSchema>,
 	) => string | null | undefined | Promise<string | null | undefined>

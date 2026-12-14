@@ -1,0 +1,240 @@
+import type { Character } from '@novelive/format/model'
+import type { Scene, ScriptLine, StageAction } from '@novelive/format/script'
+import { assetCardLabel } from '../../../domain/assets'
+import { ASSET_KIND_LABELS } from './labels'
+import type {
+	DirectiveInputItem,
+	ExistingAssetCandidate,
+	PlannedAssetInputItem,
+} from './types'
+
+const THREE_SEGMENT_ID_RE = /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*){2}$/
+const TWO_SEGMENT_ID_RE = /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/
+const CG_ID_RE = /^cg-[a-z0-9][a-z0-9_-]*$/
+
+const normalizeDescription = (value: string): string =>
+	value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
+
+export const assetPrefixOf = (id: string): string =>
+	id.slice(0, id.lastIndexOf('/'))
+
+function assetFamilyOf(id: string, kind: string): string {
+	if (kind === 'expression') {
+		return assetPrefixOf(id)
+	}
+	if (kind === 'character' || kind === 'location' || kind === 'variant') {
+		return id.split('/')[0] ?? id
+	}
+	return id
+}
+
+function assetGroupOf(kind: string): string {
+	if (kind === 'character' || kind === 'expression') {
+		return 'character'
+	}
+	if (kind === 'location' || kind === 'variant') {
+		return 'location'
+	}
+	return kind
+}
+
+export function mergeSynonymousExpressions(input: {
+	directives: readonly DirectiveInputItem[]
+	newAssets: readonly PlannedAssetInputItem[]
+	explicitMerges?: Readonly<Record<string, string>>
+	existingAssets: readonly ExistingAssetCandidate[]
+	bibleCharacters?: readonly Character[]
+}): {
+	directives: DirectiveInputItem[]
+	newAssets: PlannedAssetInputItem[]
+	appliedMerges: Record<string, string>
+	errors: string[]
+} {
+	const appliedMerges: Record<string, string> = {}
+	const errors: string[] = []
+	const existingIds = new Set(input.existingAssets.map((item) => item.id))
+	const declaredIds = new Set(input.newAssets.map((item) => item.id))
+
+	const isBibleExpression = (id: string): boolean => {
+		const parts = id.split('/')
+		if (parts.length !== 3 || !input.bibleCharacters) {
+			return false
+		}
+		return input.bibleCharacters.some(
+			(character) =>
+				character.id === parts[0] &&
+				(character.expressions ?? []).some((expr) => expr.id === parts[2]),
+		)
+	}
+
+	for (const [from, to] of Object.entries(input.explicitMerges ?? {})) {
+		if (from.split('/').length === 3) {
+			if (
+				to.split('/').length !== 3 ||
+				assetPrefixOf(to) !== assetPrefixOf(from)
+			) {
+				errors.push(
+					`同义表情合并「${assetCardLabel(from)} → ${assetCardLabel(to)}」无效：目标必须属于同一角色与服装。`,
+				)
+				continue
+			}
+		}
+		if (
+			!existingIds.has(to) &&
+			!declaredIds.has(to) &&
+			!isBibleExpression(to)
+		) {
+			errors.push(
+				`同义表情合并「${assetCardLabel(from)} → ${assetCardLabel(to)}」无效：目标资产尚未登记或未在本次声明。`,
+			)
+			continue
+		}
+		appliedMerges[from] = to
+	}
+
+	const pool: ExistingAssetCandidate[] = [...input.existingAssets]
+	const keptNewAssets: PlannedAssetInputItem[] = []
+
+	for (const item of input.newAssets) {
+		if (appliedMerges[item.id]) {
+			continue
+		}
+		const wanted = normalizeDescription(item.description)
+		const match = pool.find((candidate) => {
+			if (candidate.id === item.id) {
+				return false
+			}
+			if (item.kind === 'character' && candidate.kind !== 'character') {
+				return false
+			}
+			if (item.kind === 'location' && candidate.kind !== 'location') {
+				return false
+			}
+			if (assetGroupOf(candidate.kind) !== assetGroupOf(item.kind)) {
+				return false
+			}
+			if (
+				assetFamilyOf(candidate.id, item.kind) !==
+				assetFamilyOf(item.id, item.kind)
+			) {
+				return false
+			}
+			return (
+				candidate.description !== undefined &&
+				normalizeDescription(candidate.description) === wanted
+			)
+		})
+
+		if (match) {
+			appliedMerges[item.id] = match.id
+			continue
+		}
+
+		if (existingIds.has(item.id)) {
+			continue
+		}
+
+		keptNewAssets.push(item)
+		pool.push({
+			id: item.id,
+			kind: item.kind,
+			description: item.description,
+		})
+	}
+
+	const resolveMergeTarget = (id: string): string => {
+		let current = id
+		const visited = new Set<string>()
+		while (appliedMerges[current] && !visited.has(current)) {
+			visited.add(current)
+			current = appliedMerges[current]
+		}
+		return current
+	}
+
+	const rewrittenDirectives = input.directives.map((directive) => {
+		if (!directive.asset) {
+			return directive
+		}
+		const merged = resolveMergeTarget(directive.asset)
+		return merged === directive.asset
+			? directive
+			: { ...directive, asset: merged }
+	})
+
+	return {
+		directives: rewrittenDirectives,
+		newAssets: keptNewAssets,
+		appliedMerges,
+		errors,
+	}
+}
+export function validatePlannedAssetId(
+	id: string,
+	kind: PlannedAssetInputItem['kind'],
+): string | null {
+	if (kind === 'character' || kind === 'expression') {
+		if (!THREE_SEGMENT_ID_RE.test(id)) {
+			return `资产编号「${id}」格式无效：${ASSET_KIND_LABELS[kind]}必须为「角色/服装/表情」三段式小写标识。`
+		}
+		return null
+	}
+	if (kind === 'location' || kind === 'variant') {
+		if (!TWO_SEGMENT_ID_RE.test(id)) {
+			return `资产编号「${id}」格式无效：${ASSET_KIND_LABELS[kind]}必须为「地点/变体」两段式小写标识。`
+		}
+		return null
+	}
+	if (!CG_ID_RE.test(id)) {
+		return `资产编号「${id}」格式无效：事件 CG 必须以「cg-」开头且仅包含小写字母、数字、下划线或连字符。`
+	}
+	return null
+}
+export function applyDirectivesToScene(
+	scene: Scene,
+	directives: readonly DirectiveInputItem[],
+): Scene {
+	const anchored = new Map<string, number>()
+	scene.lines.forEach((line, index) => {
+		if (line.type !== 'action' && line.id) {
+			anchored.set(line.id, index)
+		}
+	})
+	const inserts = new Map<number, StageAction[]>()
+	for (const directive of directives) {
+		const at =
+			directive.afterLineId === '' ? -1 : anchored.get(directive.afterLineId)
+		if (at === undefined) {
+			throw new Error(
+				`锚点行号「${directive.afterLineId}」不存在于当前场景中。`,
+			)
+		}
+		const args: Record<string, string | number> =
+			directive.op === 'hide'
+				? { target: directive.target ?? directive.asset ?? '' }
+				: directive.op === 'show'
+					? {
+							asset: directive.asset ?? '',
+							slot: directive.slot ?? 'center',
+						}
+					: { asset: directive.asset ?? '' }
+		const action: StageAction = {
+			type: 'action',
+			line: 0,
+			col: 0,
+			name: directive.op,
+			args,
+		}
+		const list = inserts.get(at) ?? []
+		list.push(action)
+		inserts.set(at, list)
+	}
+	const lines: ScriptLine[] = [...(inserts.get(-1) ?? [])]
+	scene.lines.forEach((line, index) => {
+		lines.push(line)
+		if (line.type !== 'action' && line.id) {
+			lines.push(...(inserts.get(index) ?? []))
+		}
+	})
+	return { ...scene, lines }
+}

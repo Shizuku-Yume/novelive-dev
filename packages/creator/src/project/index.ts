@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type BigIntStats, existsSync, renameSync } from 'node:fs'
 import {
-	access,
 	mkdir,
 	readdir as readdirFs,
 	readFile,
@@ -22,8 +21,12 @@ import {
 	workSchema,
 } from '@novelive/format/model'
 import { assertRealpathContained, isProjectRelativePath } from '../containment'
-import type { WorkStatus } from '../domain/project'
-import { reconcileAuditedWrites } from '../editor/history/storage'
+import {
+	DomainProjectError,
+	type OpenedProjectCore,
+	openProjectCore,
+	type WorkStatus,
+} from '../domain/project'
 import {
 	backfillSourceIndex,
 	markSourceIndexBackfilled,
@@ -213,17 +216,29 @@ export class Project {
 	}
 
 	static async open(directory: string): Promise<Project> {
-		const root = resolve(directory)
-		await readDocument(root, projectFiles.series)
-		const path = join(root, projectFiles.database)
-		await access(path)
-		const database = openProjectDatabase(path, false)
-		const project = new Project(root, database)
+		let opened: OpenedProjectCore
 		try {
-			// Materialize audited file writes whose database half committed but whose
-			// file half never landed before the last close — the database is the
-			// source of truth and the intent rows carry the full content.
-			await reconcileAuditedWrites(project)
+			opened = await openProjectCore(directory, {
+				validateSeries: async (root) => {
+					await readDocument(root, projectFiles.series)
+				},
+				requireDatabaseAccess: true,
+			})
+		} catch (error) {
+			if (error instanceof DomainProjectError) {
+				throw new ProjectError(
+					error.code === 'unsupported_database'
+						? 'unsupported_database'
+						: 'invalid_document',
+					error.target ?? join(resolve(directory), projectFiles.database),
+					error.message,
+					{ cause: error },
+				)
+			}
+			throw error
+		}
+		const project = new Project(opened.root, opened.database)
+		try {
 			if (needsSourceIndexBackfill(project.database)) {
 				await backfillSourceIndex(project)
 				markSourceIndexBackfilled(project.database)

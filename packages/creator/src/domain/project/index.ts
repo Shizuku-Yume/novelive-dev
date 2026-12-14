@@ -23,8 +23,46 @@ export {
 	type DomainProjectErrorCode,
 	isFsError,
 } from './errors'
-export { KeyedSerialLock } from './locks'
+export {
+	type AuditedFileProject,
+	auditedTransaction,
+	contentRevision,
+	encodeRedrawUpdate,
+	type FileWriteIntent,
+	intentContent,
+	materializeIntent,
+	type RedrawUpdate,
+	writeAuditedFile,
+	writeAuditedFiles,
+	writeProjectFileAtomic,
+} from './files'
+export {
+	artRegistryResource,
+	assetResourceLockKey,
+	chapterResourceLockKey,
+	drainResourceLocks,
+	KeyedSerialLock,
+	type LockableProject,
+	withResourceLock,
+} from './locks'
 export { DomainProject } from './project'
+export {
+	type OpenedProjectCore,
+	type OpenProjectCoreOptions,
+	openProjectCore,
+	type ProjectRecoveryResult,
+	reconcileAuditedWrites,
+	recoverOwnerAuditedWrites,
+	recoverProject,
+	validateDomainDocument,
+} from './recovery'
+export {
+	assembleSchema,
+	DOMAIN_AUXILIARY_STATEMENTS,
+	DOMAIN_SCHEMA_STATEMENTS,
+	SCHEMA_FRAGMENTS,
+	type SchemaFragment,
+} from './schema'
 export {
 	annotation,
 	assertSafeZipEntries,
@@ -87,20 +125,26 @@ export {
 	type AddRoleRuleInput,
 	type AppendSessionEntryInput,
 	type ApproveProposalResult,
+	AssetStore,
 	type ClaimProposalResult,
 	type CreateProposalInput,
 	type CreateSessionInput,
 	type EmitSyncEntryInput,
 	type InsertAssetVersionInput,
 	ProjectStore,
+	ProposalStore,
 	type RecordUsageInput,
 	type RejectProposalResult,
+	SessionStore,
 	type UndoProposalResult,
 	type UpsertAssetInput,
 	type UpsertChapterInput,
 	type UpsertWorkflowPlanInput,
 	type UpsertWorkInput,
-} from './store'
+	UsageStore,
+	WorkflowStore,
+	WorkStore,
+} from './stores'
 export {
 	ANCHOR_KINDS,
 	type AnchorKind,

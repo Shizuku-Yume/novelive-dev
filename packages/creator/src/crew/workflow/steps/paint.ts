@@ -1,0 +1,403 @@
+import { sanitizeUserFacingError } from '../../../agent-runtime'
+import { assetCardLabel } from '../../../domain/assets'
+import type {
+	AssetPoolBatchResult,
+	AssetPoolInspectInput,
+	AssetPoolPaintInput,
+	AssetPoolPaintOutcome,
+	AssetPoolTask,
+} from '../asset-pool'
+import {
+	type EffectiveWorkflowPlan,
+	evaluateChapterPlan,
+	getStepRetryCap,
+	isStepEnabled,
+} from '../plan'
+import type { WorkRunOutcome } from '../queue'
+import { isAbortError } from '../recovery'
+import {
+	checkStepGate,
+	collectPendingChapterAssets,
+	computeWorkflowStepHash,
+	defaultSessionTitle,
+	emitStepResult,
+	findOrCreateAnchoredSession,
+	getLatestEntrySeq,
+	isPlainRecord,
+} from './helpers'
+import { defaultInspectAsset } from './inspect'
+import type {
+	StepExecutionContext,
+	StepExecutionInput,
+	StepExecutionResult,
+	StepExecutor,
+} from './types'
+
+export async function defaultPaintAsset(
+	ctx: StepExecutionContext,
+	workId: string,
+	volumeId: string,
+	input: AssetPoolPaintInput,
+): Promise<AssetPoolPaintOutcome> {
+	const { project, runtime } = ctx
+	if (input.signal?.aborted) {
+		return { ok: false, errorMessage: '资产绘制已取消。' }
+	}
+
+	const isVariant =
+		input.task.kind === 'expression' ||
+		input.task.kind === 'variant' ||
+		input.task.kind === 'character_expression' ||
+		input.task.kind === 'location_variant'
+
+	const existingVersionsBefore = new Set(
+		project.store
+			.listAssetVersions(workId, input.task.assetId)
+			.map((v) => v.versionId),
+	)
+	const sinceSeq = getLatestEntrySeq(project, input.painterSession.sessionId)
+
+	const promptLines = [
+		`请调用 art_paint 工具绘制美术资产「${input.task.assetId}」（类型：${input.task.kind}，第 ${input.attempt}/${input.maxAttempts} 次尝试）。`,
+		input.task.baseAssetId
+			? `基准参考资产：${input.task.baseAssetId}`
+			: undefined,
+		input.task.promptSummary
+			? `画面描述要点：${input.task.promptSummary}`
+			: undefined,
+		input.retryFeedback
+			? `上次验收/校验反馈（请务必针对性修正）：${input.retryFeedback}`
+			: undefined,
+		'请先确认设定集与参考图信息后执行 art_paint，无需输出冗长解释。',
+	].filter(Boolean)
+
+	try {
+		await ctx.runRoleTurn({
+			project,
+			runtime,
+			workId,
+			volumeId,
+			session: input.painterSession,
+			prompt: {
+				text: promptLines.join('\n'),
+				displaySummary: `绘制美术资产「${assetCardLabel(input.task.assetId)}」`,
+			},
+			chapterId: input.task.chapterId,
+			isPainterVariant: isVariant,
+			signal: input.signal,
+		})
+
+		if (input.signal?.aborted) {
+			return { ok: false, errorMessage: '资产绘制已取消。' }
+		}
+
+		// Inspect newly created session entries for art_paint tool results
+		const newEntries = project.store
+			.listSessionEntries(input.painterSession.sessionId)
+			.filter((entry) => entry.seq > sinceSeq)
+
+		let lastIssue: string | undefined
+		for (let i = newEntries.length - 1; i >= 0; i--) {
+			const entry = newEntries[i]
+			if (entry.kind !== 'tool' || !isPlainRecord(entry.content.message)) {
+				continue
+			}
+			const rawMsg = entry.content.message
+			if (
+				rawMsg.role !== 'toolResult' ||
+				rawMsg.toolName !== 'art_paint' ||
+				!isPlainRecord(rawMsg.details)
+			) {
+				continue
+			}
+			const details = rawMsg.details
+			if (details.assetId !== input.task.assetId) {
+				continue
+			}
+			if (
+				rawMsg.isError !== true &&
+				details.checkPassed === true &&
+				typeof details.versionId === 'string'
+			) {
+				const ver = project.store.getAssetVersion(details.versionId)
+				if (ver) {
+					return {
+						ok: true,
+						versionId: ver.versionId,
+						filePath: ver.filePath,
+						promptSummary: ver.promptSummary ?? input.task.promptSummary,
+					}
+				}
+			}
+			if (details.unsupported === true) {
+				return {
+					ok: false,
+					unsupported: true,
+					errorMessage:
+						typeof details.issue === 'string'
+							? details.issue
+							: '当前模型不支持透明通道或该出图规格。',
+				}
+			}
+			if (details.desensitizationRequired === true) {
+				return {
+					ok: false,
+					contentPolicyRevisionRequired: true,
+					errorMessage:
+						typeof details.issue === 'string'
+							? details.issue
+							: '画面描述触发内容合规审核，需要调整描述后重绘。',
+				}
+			}
+			if (typeof details.issue === 'string') {
+				lastIssue = details.issue
+			}
+		}
+
+		// Fallback check: did a new AssetVersion get registered for this asset?
+		const latestVersions = project.store.listAssetVersions(
+			workId,
+			input.task.assetId,
+		)
+		const createdVersion = [...latestVersions]
+			.reverse()
+			.find((v) => !existingVersionsBefore.has(v.versionId))
+		if (createdVersion) {
+			return {
+				ok: true,
+				versionId: createdVersion.versionId,
+				filePath: createdVersion.filePath,
+				promptSummary: createdVersion.promptSummary ?? input.task.promptSummary,
+			}
+		}
+
+		return {
+			ok: false,
+			errorMessage:
+				lastIssue ?? '原画师未生成有效的候选图像，请调整提示词后重试。',
+		}
+	} catch (error) {
+		if (isAbortError(error, input.signal)) {
+			return { ok: false, errorMessage: '资产绘制已取消。' }
+		}
+		return {
+			ok: false,
+			errorMessage: sanitizeUserFacingError(
+				error,
+				'原画师出图过程发生异常，准备重试。',
+			),
+		}
+	}
+}
+
+export async function executeAssetBatch(
+	ctx: StepExecutionContext,
+	input: {
+		workId: string
+		volumeId: string
+		tasks: readonly AssetPoolTask[]
+		maxRetries: number
+		inspectEnabled: boolean
+		signal?: AbortSignal
+	},
+): Promise<AssetPoolBatchResult> {
+	const paintAsset =
+		ctx.options.paintAsset ??
+		((paintInput: AssetPoolPaintInput) =>
+			defaultPaintAsset(ctx, input.workId, input.volumeId, paintInput))
+
+	const inspectAsset = !input.inspectEnabled
+		? undefined
+		: (ctx.options.inspectAsset ??
+			((inspectInput: AssetPoolInspectInput) =>
+				defaultInspectAsset(ctx, input.workId, input.volumeId, inspectInput)))
+
+	return ctx.assetPool.runBatch(input.tasks, {
+		project: ctx.project,
+		workId: input.workId,
+		volumeId: input.volumeId,
+		concurrency: ctx.assetConcurrency,
+		maxRetries: input.maxRetries,
+		signal: input.signal,
+		paintAsset,
+		inspectAsset,
+	})
+}
+
+export async function runStyleVisualPaint(
+	ctx: StepExecutionContext,
+	input: {
+		workId: string
+		volumeId: string
+		workTitle: string
+		plan: EffectiveWorkflowPlan
+		signal?: AbortSignal
+	},
+): Promise<{
+	painterSessionId: string
+	painterInputHash: string
+	haltOutcome?: WorkRunOutcome
+}> {
+	const { workId, volumeId, workTitle, plan, signal } = input
+	const painterSession = findOrCreateAnchoredSession(ctx.project, {
+		workId,
+		role: 'painter',
+		anchorKind: 'style',
+		anchorId: workId,
+		origin: 'pipeline',
+		title: defaultSessionTitle('painter', 'style'),
+	})
+	const painterHash = await computeWorkflowStepHash(ctx, {
+		stepId: 'first_chapter_visual',
+		workId,
+		volumeId,
+		role: 'painter',
+		plan,
+	})
+	signal?.throwIfAborted()
+	ctx.emit({
+		type: 'step_started',
+		workId,
+		stepId: 'first_chapter_visual',
+		role: 'painter',
+		sessionId: painterSession.sessionId,
+		origin: painterSession.origin,
+	})
+	const painterResult = await ctx.runRoleTurn({
+		project: ctx.project,
+		runtime: ctx.runtime,
+		workId,
+		volumeId,
+		session: painterSession,
+		prompt: {
+			text: `请完成作品「${workTitle}」（${workId}）的首章视觉定调与主视觉绘制（锚点 style:${workId}），先查询风格设定与参考图，再调用 art_paint 生成主视觉与首章基准美术资产。`,
+			displaySummary: `绘制「${workTitle}」主视觉与首章视觉定调资产`,
+		},
+		inputHash: painterHash,
+		signal,
+	})
+	signal?.throwIfAborted()
+	emitStepResult(
+		ctx,
+		workId,
+		'first_chapter_visual',
+		'painter',
+		painterSession.sessionId,
+		undefined,
+		painterResult.reused,
+	)
+	if (signal?.aborted) {
+		return {
+			painterSessionId: painterSession.sessionId,
+			painterInputHash: painterHash,
+			haltOutcome: { status: 'paused', detail: '首章视觉定调已中止。' },
+		}
+	}
+	return {
+		painterSessionId: painterSession.sessionId,
+		painterInputHash: painterHash,
+	}
+}
+
+export const paintStepExecutor: StepExecutor = {
+	id: 'chapter_paint',
+
+	matches(stepId: string): boolean {
+		return stepId === 'chapter_paint'
+	},
+
+	async execute(
+		ctx: StepExecutionContext,
+		input: StepExecutionInput,
+	): Promise<StepExecutionResult> {
+		const { chapter, workId, signal } = input
+		if (!chapter) {
+			return { ran: false }
+		}
+
+		let chapterNeedsAttention = false
+		let chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
+		if (!isStepEnabled(chapterPlan, 'chapter_paint')) {
+			return { ran: false }
+		}
+
+		const inspectEnabled = isStepEnabled(chapterPlan, 'chapter_inspect')
+		const tasks = ctx.options.collectChapterAssets
+			? await ctx.options.collectChapterAssets({
+					project: ctx.project,
+					workId,
+					volumeId: chapter.volumeId,
+					chapter,
+					plan: chapterPlan,
+				})
+			: collectPendingChapterAssets(
+					ctx.project,
+					workId,
+					chapter,
+					!inspectEnabled,
+				)
+		signal?.throwIfAborted()
+
+		if (tasks.length > 0) {
+			if (chapter.status !== 'published') {
+				ctx.project.store.updateChapterStatus(
+					workId,
+					chapter.chapterId,
+					'illustrating',
+				)
+			}
+			const batch = await executeAssetBatch(ctx, {
+				workId,
+				volumeId: chapter.volumeId,
+				tasks,
+				maxRetries: getStepRetryCap(chapterPlan, 'chapter_paint'),
+				inspectEnabled,
+				signal,
+			})
+
+			if (signal?.aborted) {
+				return {
+					haltOutcome: { status: 'paused', detail: '章节美术绘制已中止。' },
+					needsAttention: false,
+					ran: true,
+				}
+			}
+
+			if (batch.unsupportedAssetIds.length > 0) {
+				const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.map((id) => assetCardLabel(id)).join('、')}。`
+				ctx.project.store.updateChapterStatus(
+					workId,
+					chapter.chapterId,
+					'needs_attention',
+					{ published: false },
+				)
+				ctx.project.store.updateWorkStatus(workId, 'needs_attention')
+				ctx.emit({ type: 'work_needs_attention', workId, detail })
+				return {
+					haltOutcome: { status: 'needs_attention', detail },
+					needsAttention: true,
+					ran: true,
+				}
+			}
+
+			if (batch.needsAttention) {
+				chapterNeedsAttention = true
+			}
+		}
+
+		chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
+		const paintGate = checkStepGate(
+			ctx,
+			workId,
+			chapterPlan,
+			'chapter_paint',
+			`chapter_paint:${chapter.chapterId}`,
+			chapter,
+		)
+		return {
+			...(paintGate ? { haltOutcome: paintGate } : {}),
+			needsAttention: chapterNeedsAttention,
+			ran: true,
+		}
+	},
+}
