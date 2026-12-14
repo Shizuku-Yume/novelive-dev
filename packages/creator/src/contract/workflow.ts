@@ -14,6 +14,14 @@ import { customMarksSchema, entityId, workId } from '@novelive/format/model'
 import { boardStepSchema } from './board'
 import { crewRoleSchema, nonEmptyId, ruleRoleSchema } from './refs'
 import { sessionSummarySchema } from './sessions'
+import {
+	creationDefaultsSchema,
+	failurePolicySchema,
+	presetSchema,
+	roleModelBindingSchema,
+	stepKindSchema,
+	workflowStepSchema,
+} from './settings'
 
 // 工作流分片：步骤/计划/作用域、角色规则、作品设置 v2 的 DTO 与命令。
 
@@ -60,36 +68,50 @@ export const manualChecksSchema = obj({
 	characters: bool(),
 	firstChapter: bool(),
 })
-export const workflowStepSchema = obj({
-	pauseAfter: opt(bool()),
-	pauseNote: opt(str()),
+export { type WorkflowStepDto, workflowStepSchema } from './settings'
+export const resolvedWorkflowStepSchema = obj({
+	check: opt(
+		obj({
+			stepId: nonEmptyId,
+			chapterId: nonEmptyId,
+			revision: int({ minimum: 0 }),
+			requirement: nonEmptyId,
+			inputHash: nonEmptyId,
+			inputs: arr(nonEmptyId),
+			verdict: oneOf(['pass', 'revise', 'missing']),
+			summary: nonEmptyId,
+		}),
+	),
+	kind: stepKindSchema,
+	dependsOn: arr(nonEmptyId),
+	order: int({ minimum: 0 }),
+	modelBinding: nullable(roleModelBindingSchema),
+	failurePolicy: failurePolicySchema,
+	allowedFailurePolicies: arr(failurePolicySchema),
+	autoAccept: bool(),
+	requirement: opt(nonEmptyId),
+	requiredInputs: arr(nonEmptyId),
+	capabilities: arr(nonEmptyId),
+	outputs: arr(nonEmptyId),
+	completion: nonEmptyId,
 	confirmIllustrations: opt(bool()),
 	confirmCharacters: opt(bool()),
-	stepId: nonEmptyId,
-	role: crewRoleSchema,
-	enabled: bool(),
-	gate: workflowGateSchema,
-	maxRetries: opt(int({ minimum: 0, maximum: 20 })),
-	maxReviewRounds: opt(int({ minimum: 1, maximum: 20 })),
-	batchingMode: opt(oneOf(['chapter_by_chapter', 'write_volume_then_paint'])),
-})
-export type WorkflowStepDto = Static<typeof workflowStepSchema>
-
-export const resolvedWorkflowStepSchema = obj({
 	pauseAfter: bool(),
 	pauseNote: opt(str()),
 	stepId: nonEmptyId,
 	role: crewRoleSchema,
 	enabled: bool(),
 	gate: workflowGateSchema,
-	maxRetries: int({ minimum: 0, maximum: 20 }),
-	maxReviewRounds: int({ minimum: 1, maximum: 20 }),
+	maxRetries: int({ minimum: 0 }),
+	maxReviewRounds: int({ minimum: 1 }),
 	batchingMode: oneOf(['chapter_by_chapter', 'write_volume_then_paint']),
 	sourceScope: oneOf(['preset', 'work', 'volume', 'chapter']),
 })
 export type ResolvedWorkflowStepDto = Static<typeof resolvedWorkflowStepSchema>
 
 export const workflowPlanSchema = obj({
+	presetName: opt(nonEmptyId),
+	modified: opt(bool()),
 	planRevision: nonEmptyId,
 	sourceRevisions: arr(obj({ scope: nonEmptyId, revision: nonEmptyId })),
 	manualChecks: manualChecksSchema,
@@ -122,6 +144,23 @@ export const workSettingsV2Schema = obj({
 export type WorkSettingsV2 = Static<typeof workSettingsV2Schema>
 
 export const workSettingsV2PatchSchema = obj({
+	followGlobal: opt(
+		arr(
+			oneOf([
+				'adaptation',
+				'stagingDensity',
+				'requirements',
+				'language',
+				'outputResolution',
+				'customMarks',
+				'fidelityReview',
+				'styleReview',
+				'workflowPreset',
+				'batchingMode',
+			]),
+			{ uniqueItems: true },
+		),
+	),
 	adaptation: opt(oneOf(['faithful', 'balanced', 'condensed'])),
 	stagingDensity: opt(oneOf(['loose', 'standard', 'aggressive'])),
 	requirements: opt(str()),
@@ -133,7 +172,7 @@ export const workSettingsV2PatchSchema = obj({
 		),
 	),
 	customMarks: opt(customMarksSchema),
-	workflowPreset: opt(oneOf(['default', 'full_auto'])),
+	workflowPreset: opt(nonEmptyId),
 	batchingMode: opt(oneOf(['chapter_by_chapter', 'write_volume_then_paint'])),
 	fidelityReview: opt(bool()),
 	styleReview: opt(bool()),
@@ -193,6 +232,24 @@ export const crewRulesCommands = {
 }
 
 export const workflowCommands = {
+	'workflow.presets.list': {
+		input: obj({ workId: opt(workId) }),
+		output: obj({
+			presets: arr(presetSchema),
+			current: opt(nonEmptyId),
+			modified: opt(bool()),
+			differences: opt(arr(nonEmptyId)),
+		}),
+	},
+	'workflow.presets.save': {
+		input: obj({
+			workId,
+			name: nonEmptyId,
+			planRevision: opt(nonEmptyId),
+			steps: opt(arr(workflowStepSchema, { minItems: 1 })),
+		}),
+		output: presetSchema,
+	},
 	'workflow.get': {
 		input: obj({
 			workId,
@@ -205,6 +262,8 @@ export const workflowCommands = {
 		input: obj({
 			workId,
 			scopeKind: workflowScopeKindSchema,
+			planRevision: opt(nonEmptyId),
+			manualChecks: opt(manualChecksSchema),
 			scopeId: opt(nonEmptyId),
 			steps: arr(workflowStepSchema, { minItems: 1 }),
 		}),
@@ -213,7 +272,8 @@ export const workflowCommands = {
 	'workflow.applyPreset': {
 		input: obj({
 			workId,
-			preset: oneOf(['default', 'full_auto']),
+			preset: nonEmptyId,
+			planRevision: opt(nonEmptyId),
 			scopeKind: opt(workflowScopeKindSchema),
 			scopeId: opt(nonEmptyId),
 			batchingMode: opt(
@@ -277,6 +337,8 @@ export const workSettingsCommands = {
 		output: obj({
 			revision: nonEmptyId,
 			settings: workSettingsV2Schema,
+			planRevision: nonEmptyId,
+			overrides: creationDefaultsSchema,
 		}),
 	},
 	'workSettings.save': {
@@ -288,6 +350,8 @@ export const workSettingsCommands = {
 		output: obj({
 			revision: nonEmptyId,
 			settings: workSettingsV2Schema,
+			planRevision: nonEmptyId,
+			overrides: creationDefaultsSchema,
 		}),
 	},
 }

@@ -1,5 +1,3 @@
-import type { AgentMessage } from '@earendil-works/pi-agent-core'
-import type { UiCard } from '../../../agent-runtime'
 import { anchorDisplayLabel } from '../../../domain/assets'
 import type { ChapterRecord, DomainProject } from '../../../domain/project'
 import type {
@@ -32,123 +30,56 @@ export interface ReviewRoundOutcome {
 	requiredFixes: ReviewRequiredFix[]
 }
 
+/** A status card or an assistant's “pass” isn't a signed review. Only
+ * successful, chapter-bound tool receipts produced in this turn count. */
 export function extractLatestReviewVerdict(
 	project: DomainProject,
 	reviewerSessionId: string,
-	messages: readonly AgentMessage[],
+	chapterId: string,
 	sinceSeq: number,
-): ReviewRoundOutcome {
-	let verdict: 'pass' | 'revise' = 'pass'
-	let summary = ''
-	const requiredFixes: ReviewRequiredFix[] = []
-
-	// First inspect new session entries persisted since this turn began
-	const newEntries = project.store
-		.listSessionEntries(reviewerSessionId)
-		.filter((entry) => entry.seq > sinceSeq)
-
-	for (const entry of newEntries) {
-		if (entry.kind === 'tool' && isPlainRecord(entry.content.message)) {
-			const rawMsg = entry.content.message
-			if (
-				rawMsg.role === 'toolResult' &&
-				rawMsg.isError !== true &&
-				isPlainRecord(rawMsg.details)
-			) {
-				if (rawMsg.toolName === 'review_return_to_writer') {
-					const details =
-						rawMsg.details as unknown as ReviewReturnToWriterDetails
-					if (details.ok) {
-						verdict = 'revise'
-						summary = details.summary ?? summary
-						if (Array.isArray(details.requiredFixes)) {
-							requiredFixes.splice(
-								0,
-								requiredFixes.length,
-								...details.requiredFixes,
-							)
-						}
-					}
-				} else if (rawMsg.toolName === 'review_submit') {
-					const details = rawMsg.details as unknown as ReviewSubmitDetails
-					if (details.ok && details.record) {
-						verdict = details.record.verdict
-						summary = details.record.summary
-						if (
-							details.record.verdict === 'revise' &&
-							requiredFixes.length === 0
-						) {
-							for (const issue of details.record.issues) {
-								requiredFixes.push({
-									...(issue.sceneId ? { sceneId: issue.sceneId } : {}),
-									...(issue.lineId ? { lineId: issue.lineId } : {}),
-									...(issue.sourceParagraphId
-										? { sourceParagraphId: issue.sourceParagraphId }
-										: {}),
-									issue: issue.description,
-									guidance: issue.suggestion,
-								})
-							}
-						}
-					}
-				}
+): ReviewRoundOutcome | undefined {
+	let outcome: ReviewRoundOutcome | undefined
+	const entries = project.store.listSessionEntries(reviewerSessionId)
+	for (const entry of entries) {
+		if (entry.seq <= sinceSeq || entry.kind !== 'tool') continue
+		const message = entry.content.message
+		if (
+			!isPlainRecord(message) ||
+			message.role !== 'toolResult' ||
+			message.isError === true ||
+			!isPlainRecord(message.details) ||
+			message.details.chapterId !== chapterId ||
+			message.details.ok !== true
+		)
+			continue
+		if (message.toolName === 'review_return_to_writer') {
+			const details = message.details as unknown as ReviewReturnToWriterDetails
+			outcome = {
+				verdict: 'revise',
+				summary: details.summary ?? '',
+				requiredFixes: details.requiredFixes ?? [],
 			}
-		} else if (entry.kind === 'card' && isPlainRecord(entry.content.card)) {
-			const card = entry.content.card as unknown as UiCard
-			if (card.kind === 'review') {
-				const badges = card.badges ?? []
-				if (
-					badges.some(
-						(b) => b.includes('退回修改') || b.includes('建议修改'),
-					) ||
-					card.status === 'warning'
-				) {
-					verdict = 'revise'
-					if (!summary) {
-						summary = card.summary
-					}
-				} else if (
-					badges.some((b) => b.includes('审校通过')) ||
-					card.status === 'success'
-				) {
-					verdict = 'pass'
-					if (!summary) {
-						summary = card.summary
-					}
-				}
+		} else if (message.toolName === 'review_submit') {
+			const { record } = message.details as unknown as ReviewSubmitDetails
+			if (!record) continue
+			const fixes: ReviewRequiredFix[] = record.issues.map((issue) => ({
+				sceneId: issue.sceneId,
+				lineId: issue.lineId,
+				sourceParagraphId: issue.sourceParagraphId,
+				issue: issue.description,
+				guidance: issue.suggestion,
+			}))
+			outcome = {
+				verdict: record.verdict,
+				summary: record.summary,
+				requiredFixes:
+					record.verdict === 'revise' && outcome?.requiredFixes.length
+						? outcome.requiredFixes
+						: fixes,
 			}
 		}
 	}
-
-	// Also scan in-memory returned toolResult messages if needed
-	if (newEntries.length === 0) {
-		for (const msg of messages) {
-			if (msg.role !== 'toolResult' || msg.isError) continue
-			if (!isPlainRecord(msg.details)) continue
-			if (msg.toolName === 'review_return_to_writer') {
-				const details = msg.details as unknown as ReviewReturnToWriterDetails
-				if (details.ok) {
-					verdict = 'revise'
-					summary = details.summary ?? summary
-					if (Array.isArray(details.requiredFixes)) {
-						requiredFixes.splice(
-							0,
-							requiredFixes.length,
-							...details.requiredFixes,
-						)
-					}
-				}
-			} else if (msg.toolName === 'review_submit') {
-				const details = msg.details as unknown as ReviewSubmitDetails
-				if (details.ok && details.record) {
-					verdict = details.record.verdict
-					summary = details.record.summary
-				}
-			}
-		}
-	}
-
-	return { verdict, summary, requiredFixes }
+	return outcome
 }
 
 export function formatReviewRevisionPrompt(
@@ -166,7 +97,7 @@ export function formatReviewRevisionPrompt(
 		return `${idx + 1}. ${loc ? `[${loc}] ` : ''}${fix.issue} -> 修改要求：${fix.guidance}`
 	})
 	return [
-		`审校编辑对章节「${chapter.title}」（${chapter.chapterId}）提出了修改意见，请根据以下要求修改本章节剧本（可调用 edit_scene 局部修改或直接输出修正后的完整 .nvs 剧本正文）：`,
+		`审校编辑对章节「${chapter.title}」（${chapter.chapterId}）提出了修改意见，请根据以下要求修改本章节剧本（直接输出修正后的完整 .nvs 剧本正文，本轮不开放工具）：`,
 		outcome.summary ? `总评：${outcome.summary}` : '',
 		...fixLines,
 	]
@@ -283,7 +214,7 @@ export const reviewStepExecutor: StepExecutor = {
 				volumeId: chapter.volumeId,
 				session: reviewerSession,
 				prompt: {
-					text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round}/${maxReviewRounds} 轮审校）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对忠实度、连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。`,
+					text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round}/${maxReviewRounds} 轮审校）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对${chapterPlan.stepMap.chapter_review.options?.fidelityReview === false ? '' : '忠实度、'}${chapterPlan.stepMap.chapter_review.options?.styleReview === true ? '文风、' : ''}连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。`,
 					displaySummary: `审校第 ${chapter.seq} 章「${chapter.title}」剧本（第 ${round} 轮）`,
 				},
 				chapterId: chapter.chapterId,
@@ -291,16 +222,6 @@ export const reviewStepExecutor: StepExecutor = {
 				signal,
 			})
 			signal?.throwIfAborted()
-
-			emitStepResult(
-				ctx,
-				workId,
-				'chapter_review',
-				'reviewer',
-				reviewerSession.sessionId,
-				chapter.chapterId,
-				reviewResult.reused,
-			)
 
 			if (signal?.aborted) {
 				return {
@@ -310,21 +231,48 @@ export const reviewStepExecutor: StepExecutor = {
 				}
 			}
 
-			if (reviewResult.reused) {
-				break
-			}
-
 			const outcome = extractLatestReviewVerdict(
 				ctx.project,
 				reviewerSession.sessionId,
-				reviewResult.messages,
-				sinceSeq,
+				chapter.chapterId,
+				reviewResult.reused ? 0 : sinceSeq,
 			)
-
-			if (outcome.verdict !== 'revise' || round >= maxReviewRounds) {
+			if (outcome?.verdict === 'pass') {
+				emitStepResult(
+					ctx,
+					workId,
+					'chapter_review',
+					'reviewer',
+					reviewerSession.sessionId,
+					chapter.chapterId,
+					reviewResult.reused,
+				)
 				break
 			}
-
+			if (
+				!outcome ||
+				round >= maxReviewRounds ||
+				!isStepEnabled(chapterPlan, 'chapter_write')
+			) {
+				const detail = !outcome
+					? '未收到本轮审稿结论，请核对审稿记录。'
+					: !isStepEnabled(chapterPlan, 'chapter_write')
+						? '审稿要求返修，但本章编剧步骤已关闭。'
+						: '本章审稿仍需返修，已达所设总轮数。'
+				ctx.project.store.updateChapterStatus(
+					workId,
+					chapter.chapterId,
+					'needs_attention',
+				)
+				ctx.project.store.updateWorkStatus(workId, 'needs_attention')
+				ctx.emit({ type: 'work_needs_attention', workId, detail })
+				return {
+					haltOutcome: { status: 'needs_attention', detail },
+					needsAttention: true,
+					ran: true,
+					session: reviewerSession,
+				}
+			}
 			const revisionPrompt = formatReviewRevisionPrompt(chapter, outcome)
 			await runWriterRevision(ctx, {
 				workId,

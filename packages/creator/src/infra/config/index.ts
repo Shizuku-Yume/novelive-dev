@@ -31,3 +31,5 @@ export function applyReplacements(
 	}
 	return result
 }
+
+export * from './role-model'

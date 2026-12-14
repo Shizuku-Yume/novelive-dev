@@ -26,6 +26,7 @@ export type AssetPoolTaskStatus =
 	| 'needs_attention'
 
 export interface AssetPoolTask {
+	failurePolicy?: import('../../../contract/settings').WorkflowStepDto['failurePolicy']
 	requestedAttemptId?: string
 	currentAttemptId?: string
 	assetId: string

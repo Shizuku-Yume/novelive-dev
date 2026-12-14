@@ -39,6 +39,24 @@ export async function fallbackToPlaceholder(input: {
 		reason,
 		maxAttempts,
 	} = input
+	input.signal?.throwIfAborted()
+	if (
+		task.failurePolicy !== undefined &&
+		task.failurePolicy !== 'use_placeholder'
+	) {
+		return {
+			assetId: task.assetId,
+			kind: task.kind,
+			status: 'needs_attention',
+			attempts,
+			needsAttention: true,
+			lastFeedback: sanitizeChineseFeedback(
+				reason,
+				'未交付合格图片，请处理后再试。',
+			),
+			painterSessionId: painterSession.sessionId,
+		}
+	}
 	const dbKind = toDbAssetKind(task.kind)
 	const safeReason = sanitizeChineseFeedback(
 		reason,

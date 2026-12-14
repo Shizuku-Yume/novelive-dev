@@ -33,6 +33,7 @@ import {
 	type WorkflowStep,
 } from '../../domain/project'
 import { sourceImportId } from '../../domain/source'
+import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
 import { detectSourceFormat, fileStem, folderName } from './sources'
 
 const SUPPORTED_FORMATS: readonly SourceFormat[] = [
@@ -399,12 +400,18 @@ export async function bootstrapCrewProject(
 		})
 		created = true
 
+		const owners = new Map<string, string>()
 		let importResult: ImportSourceResult
 		try {
 			importResult = await importSourceIntoProject(project, {
 				format,
 				bytes,
 				encoding: input.encoding,
+				workForVolume(volumeId, index) {
+					if (!owners.has(volumeId))
+						owners.set(volumeId, index === 0 ? workId : randomUUID())
+					return owners.get(volumeId)!
+				},
 				workId,
 				title,
 			})
@@ -448,20 +455,32 @@ export async function bootstrapCrewProject(
 				formatVersion,
 				volumeId: volume.volumeId,
 				title: volume.title || title,
-				workIds: volume.volumeId === firstVolumeId ? [workId] : [],
+				workIds: [owners.get(volume.volumeId)!],
+			})
+			const owner = owners.get(volume.volumeId)!
+			if (owner !== workId)
+				seedImportedWorkInDomainDb(project.database, {
+					workId: owner,
+					volumeId: volume.volumeId,
+					title,
+					chapters: volume.chapters,
+					sourceFormat: readyResult.format,
+					volumeCount: volumeIds.length,
+					preset,
+					workflowSteps: presetSteps(preset),
+				})
+			await project.write(projectFiles.work(volume.volumeId, owner), {
+				formatVersion,
+				workId: owner,
+				title,
+				chapterIds: volume.chapters.map((chapter) => chapter.chapterId),
+				version: 0,
+				minReaderVersion: 1,
+				appVersion: '0.1.0',
+				language: input.language ?? 'zh-CN',
+				settings: defaultWorkSettings(),
 			})
 		}
-		await project.write(projectFiles.work(firstVolumeId, workId), {
-			formatVersion,
-			workId,
-			title,
-			chapterIds: readyResult.chapters.map((chapter) => chapter.chapterId),
-			version: 0,
-			minReaderVersion: 1,
-			appVersion: '0.1.0',
-			language: input.language ?? 'zh-CN',
-			settings: defaultWorkSettings(),
-		})
 
 		// 落盘每章 chapter.json：段落 id 与导入时写入正文的顺序一致（p0001 起），
 		// 场景与 CG 清单初始为空，后续由编剧/导演流程回填。
@@ -469,7 +488,7 @@ export async function bootstrapCrewProject(
 			await project.write(
 				projectFiles.chapter({
 					volumeId: chapter.volumeId,
-					workId,
+					workId: owners.get(chapter.volumeId)!,
 					chapterId: chapter.chapterId,
 				}),
 				{
@@ -495,7 +514,7 @@ export async function bootstrapCrewProject(
 			metadata: {
 				...workRecord?.metadata,
 				sourceFormat: readyResult.format,
-				chapterCount,
+				chapterCount: volumes[0].chapters.length,
 				volumeCount: volumeIds.length,
 				preset,
 				...(illustrationCount > 0 ? { illustrationCount } : {}),

@@ -8,6 +8,7 @@ import {
 	DomainProjectError,
 } from '../../domain'
 import { boardOverview } from '../../domain/board'
+import { preferences, writePreferences } from '../../domain/settings'
 import {
 	ALL_MEMBER_MODEL_ROLES,
 	readWorkMemberOverrides,
@@ -120,9 +121,9 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						...(input.enabledOnly ? { enabledOnly: input.enabledOnly } : {}),
 					})
 					.map(toRoleRuleDto)
-				const writerConfig = ctx.deps.readWriterConfig
-					? await ctx.deps.readWriterConfig()
-					: undefined
+				const writerConfig =
+					preferences(project, input.workId).writerOverride ??
+					(await ctx.deps.readWriterConfig?.())
 				return {
 					rules,
 					...(writerConfig ? { writerConfig } : {}),
@@ -228,47 +229,14 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				} else {
 					nextOverrides[input.role] = input.binding
 				}
-				project.store.upsertWork({
-					workId: work.workId,
-					volumeId: work.volumeId,
-					title: work.title,
-					status: work.status,
-					revision: work.revision,
-					metadata: {
-						...work.metadata,
+				writePreferences(project, input.workId, {
+					memberModelOverrides: readWorkMemberOverrides({
 						memberModelOverrides: nextOverrides,
-					},
+					}),
 				})
-
-				// Hot-swap model for any active live session of this role
-				const runtime = ctx.getRoleRuntime(input.workId, project)
-				const targetRole: CrewRole =
-					input.role === 'painterVariant' ? 'painter' : input.role
 				const parsedOverrides = readWorkMemberOverrides({
 					memberModelOverrides: nextOverrides,
 				})
-				if (ctx.deps.resolveModel) {
-					const liveSessions = runtime.registry
-						.listActive(input.workId)
-						.filter((entry) => entry.role === targetRole)
-					for (const entry of liveSessions) {
-						try {
-							const resolved = await ctx.deps.resolveModel(targetRole, {
-								workId: input.workId,
-								sessionId: entry.sessionId,
-								isPainterVariant: input.role === 'painterVariant',
-								workOverrides: parsedOverrides,
-							})
-							runtime.swapModel(entry.sessionId, {
-								model: resolved.model,
-								apiKey: resolved.apiKey,
-							})
-						} catch {
-							// Hot swap is best-effort for active turns; new turns always resolve fresh
-						}
-					}
-				}
-
 				const config = ctx.deps.readCrewConfig
 					? await ctx.deps.readCrewConfig()
 					: undefined

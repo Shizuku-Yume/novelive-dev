@@ -252,6 +252,7 @@ export const sessionCommands = {
 			imageTiming: opt(oneOf(['interrupt_one', 'next_image'])),
 			draft: opt(sessionDraftRefSchema),
 			mode: opt(requestedModeSchema),
+			fast: opt(bool()),
 		}),
 		output: obj({
 			sessionId: nonEmptyId,

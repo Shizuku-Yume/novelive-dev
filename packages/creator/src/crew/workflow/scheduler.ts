@@ -12,6 +12,7 @@ import {
 	DomainProjectError,
 } from '../../domain/project'
 import { currentPublicationId } from '../../domain/publication'
+import { effectiveWork, preferences } from '../../domain/settings'
 import {
 	assembleRoleSession,
 	formatMessageFocusContext,
@@ -28,6 +29,13 @@ import {
 	groupChaptersByVolume,
 	listClearedGates,
 } from './plan'
+import {
+	dispatchRole,
+	phaseSteps,
+	requireCapability,
+	requireInput,
+	verifyDirect,
+} from './plan/dispatch'
 import { executeProjected } from './projection'
 import {
 	type ProductionQueueSnapshot,
@@ -63,6 +71,8 @@ import {
 	type StepExecutor,
 	type StepRunRoleTurnInput,
 } from './steps'
+import { customCheckExecutor } from './steps/check/custom'
+import { getLatestEntrySeq } from './steps/helpers'
 
 export type {
 	CrewWorkflowSchedulerOptions,
@@ -550,26 +560,55 @@ export class CrewWorkflowScheduler {
 		signal?: AbortSignal,
 	): Promise<WorkRunOutcome | undefined> {
 		if (currentPublicationId(ctx.project, workId, chapter.chapterId)) return
-		const writeResult = await this.executeStep(ctx, {
-			stepId: 'chapter_write',
-			workId,
-			volumeId: chapter.volumeId,
-			chapter,
-			signal,
-		})
-		if (writeResult.haltOutcome) {
-			return writeResult.haltOutcome
-		}
+		return (await this.runChapterPhase(ctx, workId, chapter, 'write', signal))
+			.haltOutcome
+	}
 
-		const reviewResult = await this.executeStep(ctx, {
-			stepId: 'chapter_review',
-			workId,
-			volumeId: chapter.volumeId,
-			chapter,
-			writerSession: writeResult.session,
-			signal,
-		})
-		return reviewResult.haltOutcome
+	private async runChapterPhase(
+		ctx: StepExecutionContext,
+		workId: string,
+		chapter: ChapterRecord,
+		phase: 'write' | 'visual',
+		signal?: AbortSignal,
+	) {
+		const { volumeId, chapterId } = chapter
+		const done = new Set<string>()
+		let writerSession: StepExecutionInput['writerSession']
+		let paintStepRan = false
+		let needsAttention = false
+		for (;;) {
+			signal?.throwIfAborted()
+			const plan = evaluateWorkflowPlan(ctx.project, {
+				workId,
+				volumeId,
+				chapterId,
+			})
+			const step = phaseSteps(plan, phase).find((s) => !done.has(s.stepId))
+			if (!step) return { needsAttention, haltOutcome: undefined }
+			const { stepId } = step
+			done.add(stepId)
+			const current = ctx.project.store.getChapter(workId, chapterId)!
+			if (step.enabled) await requireInput(ctx.project, current, stepId)
+			const input: StepExecutionInput = {
+				stepId,
+				workId,
+				volumeId,
+				chapter: current,
+				writerSession,
+				needsAttention,
+				paintStepRan,
+				signal,
+			}
+			const result: StepExecutionResult =
+				step.options?.kind === 'custom_check'
+					? await executeProjected(ctx, customCheckExecutor, input)
+					: await this.executeStep(ctx, input)
+			if (stepId === 'chapter_write') writerSession = result.session
+			if (stepId === 'chapter_paint') paintStepRan = Boolean(result.ran)
+			needsAttention ||= Boolean(result.needsAttention)
+			if (result.haltOutcome)
+				return { needsAttention, haltOutcome: result.haltOutcome }
+		}
 	}
 
 	private async runChapterDirectPaintAndPublish(
@@ -606,55 +645,16 @@ export class CrewWorkflowScheduler {
 			})
 			return { haltOutcome: result.haltOutcome, needsAttention: false }
 		}
-		const directResult = await this.executeStep(ctx, {
-			stepId: 'chapter_direct',
+		const visual = await this.runChapterPhase(
+			ctx,
 			workId,
-			volumeId: chapter.volumeId,
 			chapter,
+			'visual',
 			signal,
-		})
-		if (directResult.haltOutcome) {
-			return {
-				haltOutcome: directResult.haltOutcome,
-				needsAttention: false,
-			}
-		}
-
-		// 演出提交后的修订是本轮出图及发布唯一允许的输入。
+		)
+		if (visual.haltOutcome) return visual
+		chapterNeedsAttention = visual.needsAttention
 		chapter = ctx.project.store.getChapter(workId, chapter.chapterId)!
-		const paintResult = await this.executeStep(ctx, {
-			stepId: 'chapter_paint',
-			workId,
-			volumeId: chapter.volumeId,
-			chapter,
-			signal,
-		})
-		if (paintResult.needsAttention) {
-			chapterNeedsAttention = true
-		}
-		if (paintResult.haltOutcome) {
-			return {
-				haltOutcome: paintResult.haltOutcome,
-				needsAttention: chapterNeedsAttention,
-			}
-		}
-
-		const inspectResult = await this.executeStep(ctx, {
-			stepId: 'chapter_inspect',
-			workId,
-			volumeId: chapter.volumeId,
-			chapter,
-			paintStepRan: paintResult.ran ?? false,
-			needsAttention: chapterNeedsAttention,
-			signal,
-		})
-		if (inspectResult.haltOutcome) {
-			return {
-				haltOutcome: inspectResult.haltOutcome,
-				needsAttention: chapterNeedsAttention,
-			}
-		}
-
 		const publishResult = await this.executeStep(ctx, {
 			stepId: 'chapter_publish',
 			workId,
@@ -710,7 +710,7 @@ export class CrewWorkflowScheduler {
 			const workDoc = await project.readOptional(
 				projectFiles.work(volumeId, workId),
 			)
-			const targetLanguage = workDoc?.language ?? 'zh-CN'
+			const { step, stepId, stepBinding } = dispatchRole(input)
 
 			const baseToolCtx = this.options.toolContextFactory
 				? await this.options.toolContextFactory({
@@ -722,6 +722,13 @@ export class CrewWorkflowScheduler {
 					})
 				: { project, workId, volumeId }
 
+			const targetLanguage = workDoc
+				? effectiveWork(
+						workDoc,
+						preferences(project, workId),
+						baseToolCtx.creationDefaults,
+					).language
+				: 'zh-CN'
 			const mergedControlHooks: WorkflowControlHooks = {
 				...baseToolCtx.controlHooks,
 				onPause: async (targetWorkId, reason) => {
@@ -754,6 +761,8 @@ export class CrewWorkflowScheduler {
 			}
 
 			const assembled = assembleRoleSession({
+				allowedTools:
+					input.proposalOnly || input.finishTurn ? [] : input.allowedTools,
 				role: session.role,
 				anchorKind: session.anchorKind,
 				anchorId: session.anchorId,
@@ -777,13 +786,19 @@ export class CrewWorkflowScheduler {
 				? `${assembled.systemPrompt}\n\n${input.systemAddendum}`
 				: assembled.systemPrompt
 
+			requireCapability(
+				step,
+				assembled.tools.map((t) => t.name),
+			)
 			const model = await this.options.resolveModel(session.role, {
+				stepBinding,
 				workId,
 				sessionId: session.sessionId,
 				isPainterVariant,
 			})
 			const apiKey = this.options.resolveApiKey
 				? await this.options.resolveApiKey(session.role, {
+						stepBinding,
 						workId,
 						sessionId: session.sessionId,
 						model,
@@ -791,11 +806,15 @@ export class CrewWorkflowScheduler {
 					})
 				: undefined
 
-			return runtime.runSession({
+			const since =
+				stepId === 'chapter_direct'
+					? getLatestEntrySeq(project, session.sessionId)
+					: 0
+			const result = await runtime.runSession({
 				sessionId: session.sessionId,
 				model,
 				systemPrompt,
-				tools: input.proposalOnly ? [] : assembled.tools,
+				tools: assembled.tools,
 				prompt: input.prompt,
 				apiKey,
 				streamFn: this.options.streamFn,
@@ -806,6 +825,14 @@ export class CrewWorkflowScheduler {
 				inputHash: input.inputHash,
 				signal,
 			})
+			if (stepId === 'chapter_direct' && input.chapterId && !signal?.aborted)
+				verifyDirect(
+					project,
+					session.sessionId,
+					input.chapterId,
+					result.reused ? 0 : since,
+				)
+			return result
 		})
 	}
 

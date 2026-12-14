@@ -32,6 +32,12 @@ export type JoinBook = {
 	settings?: WorkSettings
 }
 
+interface JoinOptions {
+	onCopy?: () => void
+	readingOrder?: number
+	preset?: string
+	uploads?: { target: string; bytes: Buffer }[]
+}
 const pendingJoins = new Map<string, Promise<unknown>>()
 
 export async function joinSeriesVolumes(
@@ -40,6 +46,7 @@ export async function joinSeriesVolumes(
 	workflowSteps: readonly WorkflowStep[],
 	beforePublish?: (workIds: string[]) => Promise<void>,
 	signal?: AbortSignal,
+	options?: JoinOptions,
 ) {
 	const previous = pendingJoins.get(project.root)
 	// Serialize joins per project. The rejection handler only sequences the
@@ -47,8 +54,24 @@ export async function joinSeriesVolumes(
 	// the promise it awaits, while the next join must start regardless of how
 	// the previous one settled.
 	const running = (previous ?? Promise.resolve()).then(
-		() => appendVolumes(project, books, workflowSteps, beforePublish, signal),
-		() => appendVolumes(project, books, workflowSteps, beforePublish, signal),
+		() =>
+			appendVolumes(
+				project,
+				books,
+				workflowSteps,
+				beforePublish,
+				signal,
+				options,
+			),
+		() =>
+			appendVolumes(
+				project,
+				books,
+				workflowSteps,
+				beforePublish,
+				signal,
+				options,
+			),
 	)
 	pendingJoins.set(project.root, running)
 	try {
@@ -96,6 +119,7 @@ async function appendVolumes(
 	workflowSteps: readonly WorkflowStep[],
 	beforePublish?: (workIds: string[]) => Promise<void>,
 	signal?: AbortSignal,
+	options?: JoinOptions,
 ) {
 	const volumes = books.map(planVolume)
 	// 取消（IMP-3/IPC-11）：信号贯穿整条写入链。每个卷/章写边界都检查一次，
@@ -107,12 +131,21 @@ async function appendVolumes(
 	}
 	checkAborted()
 	const series = await project.read(projectFiles.series)
+	const order = (options?.readingOrder ?? series.volumeIds.length + 1) - 1
+	if (!Number.isInteger(order) || order < 0 || order > series.volumeIds.length)
+		throw { code: 'validation', message: '目标阅读顺位超出当前系列。' }
+	const uploaded: string[] = []
 	const staged = []
 	try {
 		for (const volume of volumes) {
 			checkAborted()
 			staged.push(volume)
-			await writeVolume(project, volume, checkAborted)
+			await writeVolume(
+				project,
+				volume,
+				checkAborted,
+				volume === volumes[0] ? options?.onCopy : undefined,
+			)
 			const { workId, volumeId, chapterIds, book } = volume
 			indexImportedSource(
 				project.database,
@@ -147,22 +180,31 @@ async function appendVolumes(
 				})),
 				sourceFormat: book.original?.extension,
 				volumeCount: 1,
+				preset: options?.preset,
+				illustrationCount: book.images?.length,
 				workflowSteps,
 			})
+		}
+		for (const upload of options?.uploads ?? []) {
+			checkAborted()
+			await writeExclusive(project, upload.target, upload.bytes)
+			uploaded.push(upload.target)
 		}
 		await beforePublish?.(volumes.map(({ workId }) => workId))
 		checkAborted()
 		await project.write(projectFiles.series, {
 			...series,
 			volumeIds: [
-				...series.volumeIds,
+				...series.volumeIds.slice(0, order),
 				...volumes.map(({ volumeId }) => volumeId),
+				...series.volumeIds.slice(order),
 			],
 		})
 	} catch (error) {
 		// Cleanup path: the primary error propagates from the rethrow below;
 		// this only removes the half-written staged volume files, and each
 		// deletion failure is logged rather than silently dropped.
+		for (const target of uploaded) await project.removeFile(target)
 		const sourceIndex = new SourceIndex(project.database)
 		for (const { workId } of staged) {
 			project.database.prepare('DELETE FROM work WHERE work_id = ?').run(workId)
@@ -223,6 +265,7 @@ async function writeVolume(
 	project: Project,
 	{ book, volumeId, workId, chapterIds }: PlannedVolume,
 	checkAborted?: () => void,
+	onCopy?: () => void,
 ) {
 	const sourceDir = `source/imports/${volumeId}`
 	await mkdir(join(project.root, 'volumes'), { recursive: true })
@@ -256,6 +299,8 @@ async function writeVolume(
 			cg: [],
 		})
 	}
+	checkAborted?.()
+	onCopy?.()
 	checkAborted?.()
 	for (const image of book.images ?? []) {
 		checkAborted?.()

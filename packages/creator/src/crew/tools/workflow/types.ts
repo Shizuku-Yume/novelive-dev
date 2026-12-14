@@ -23,6 +23,19 @@ export interface WorkflowControlHooks {
 }
 
 export interface WorkflowToolsContext {
+	workflowPresets?: {
+		name: string
+		steps: import('../../../contract/settings').WorkflowStepDto[]
+	}[]
+	roleModelId?: string
+	roleSettings?: import('../../../contract/config-schema').ProductionSettings['roleSettings']
+	creationDefaults?: import('../../../contract/settings').CreationDefaults
+	onPreferenceChange?: (
+		workId: string,
+		revision: string,
+		planRevision: string,
+		changedFields: string[],
+	) => void
 	project: DomainProject
 	workId: string
 	volumeId: string
@@ -31,18 +44,10 @@ export interface WorkflowToolsContext {
 	controlHooks?: WorkflowControlHooks
 }
 
-export interface WorkflowPresetStepDefinition {
-	id: string
-	label: string
-	role: CrewRole
-	enabled: boolean
-	gate: WorkflowGate
-	maxRetries?: number
-	maxReviewRounds?: number
-}
-
-export type WorkflowPresetName = 'default' | 'full_auto'
-
+export type {
+	WorkflowPresetName,
+	WorkflowPresetStepDefinition,
+} from '../../../domain/settings'
 export interface WorkflowToolError<T> {
 	content: { type: 'text'; text: string }[]
 	details: T
@@ -56,6 +61,7 @@ export interface WorkflowToolDeps {
 }
 
 export interface WorkSettingsSummary {
+	requirements?: string
 	adaptation: WorkSettings['adaptation']
 	density: WorkSettings['stagingDensity']
 	targetLanguage: string
@@ -65,6 +71,7 @@ export interface WorkSettingsSummary {
 }
 
 export interface ReadPlanDetails {
+	planRevision?: string
 	steps: WorkflowStep[]
 	workStatus: WorkStatus | null
 	settings: WorkSettingsSummary | null
@@ -75,7 +82,7 @@ export interface ReadPlanDetails {
 export interface UpdatePlanDetails {
 	plan?: WorkflowPlanRecord
 	proposalId: string
-	preset?: WorkflowPresetName
+	preset?: string
 	scopeLabel: string
 }
 

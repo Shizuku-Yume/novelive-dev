@@ -436,6 +436,7 @@ export function toCrewQueueSnapshotDto(
 	}
 }
 
+import { describeStep, hasValidInput, latestCheck } from '../../domain/settings'
 export function toWorkflowPlanDto(
 	project: DomainProject,
 	workId: string,
@@ -452,7 +453,16 @@ export function toWorkflowPlanDto(
 		sourceRevisions: plan.sourceRevisions,
 		manualChecks: manualChecks(plan),
 		batchingMode: plan.batchingMode,
-		steps: plan.steps.map((step) => ({
+		steps: plan.steps.map((step, order) => ({
+			...describeStep(
+				step,
+				order,
+				plan.steps,
+				chapterId ? hasValidInput(project, workId, chapterId, step) : false,
+			),
+			...(chapterId && step.options?.kind === 'custom_check'
+				? { check: latestCheck(project, workId, chapterId, step) }
+				: {}),
 			stepId: step.stepId,
 			role: step.role,
 			enabled: step.enabled,

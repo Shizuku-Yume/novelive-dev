@@ -63,7 +63,11 @@ export async function parseOneSource(
 	| { status: 'ok'; source: ParsedSource }
 	| {
 			status: 'encoding'
-			candidates: { encoding: TxtEncoding; preview: string }[]
+			candidates: {
+				encoding: TxtEncoding
+				preview: string
+				confidence: number
+			}[]
 	  }
 	| { status: 'unsupported'; format: 'pdf'; reason: 'no_extractable_text' }
 	| ReturnType<typeof importFailure>
@@ -88,7 +92,10 @@ export async function parseOneSource(
 			if (candidates.length > 1)
 				return {
 					status: 'encoding',
-					candidates: candidates.map(({ encoding, preview }) => ({
+					candidates: candidates.map(({ encoding, preview, score }) => ({
+						confidence:
+							Math.exp(score) /
+							candidates.reduce((sum, c) => sum + Math.exp(c.score), 0),
 						encoding,
 						preview,
 					})),
@@ -122,7 +129,8 @@ export async function parseOneSource(
 	try {
 		extraction = await {
 			epub: extractEpub,
-			markdown: extractMarkdown,
+			markdown: (content: Uint8Array) =>
+				extractMarkdown(content, { includeAuthor: true }),
 			docx: extractDocx,
 			pdf: extractPdf,
 		}[format](bytes)

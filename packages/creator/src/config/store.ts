@@ -169,6 +169,19 @@ export function createConfigStore(
 			const config = await read()
 			return 'configError' in config ? config : mask(config, secretStorage)
 		},
+		saveWorkflowPreset(
+			name: string,
+			steps: import('../contract/settings').WorkflowStepDto[],
+		) {
+			return serialize(async () => {
+				const current = requireConfig(await readUnlocked())
+				const workflowPresets = [
+					...(current.workflowPresets ?? []).filter((p) => p.name !== name),
+					{ name, steps },
+				]
+				await write({ ...current, workflowPresets })
+			})
+		},
 		update(patch: ConfigUpdate): Promise<MaskedConfig> {
 			return serialize(async () => {
 				const current = requireConfig(await readUnlocked())
@@ -190,6 +203,35 @@ export function createConfigStore(
 				const nextProduction =
 					production || (providers !== undefined && current.production)
 						? {
+								...currentProduction,
+								roleFastModels: pruneRoleModels(nextProviders ?? [], {
+									...currentProduction.roleFastModels,
+									...production?.roleFastModels,
+								}),
+								roleSettings: {
+									...currentProduction.roleSettings,
+									...Object.fromEntries(
+										Object.entries(production?.roleSettings ?? {}).map(
+											([role, patch]) => {
+												const prev =
+													currentProduction.roleSettings?.[
+														role as keyof typeof currentProduction.roleSettings
+													]
+												return [
+													role,
+													{
+														...prev,
+														...patch,
+														toolPermissions: {
+															...prev?.toolPermissions,
+															...patch?.toolPermissions,
+														},
+													},
+												]
+											},
+										),
+									),
+								},
 								roleModels: pruneRoleModels(nextProviders ?? [], {
 									...currentProduction.roleModels,
 									...production?.roleModels,
@@ -203,6 +245,30 @@ export function createConfigStore(
 				const next: Config = {
 					...current,
 					...app,
+					...(app.creationDefaults
+						? {
+								creationDefaults: {
+									...current.creationDefaults,
+									...app.creationDefaults,
+								},
+							}
+						: {}),
+					...(app.playerDefaults
+						? {
+								playerDefaults: {
+									...current.playerDefaults,
+									...app.playerDefaults,
+								},
+							}
+						: {}),
+					...(app.notifications
+						? {
+								notifications: {
+									...current.notifications,
+									...app.notifications,
+								},
+							}
+						: {}),
 					...(nextProviders !== undefined ? { providers: nextProviders } : {}),
 					...(nextAssignments !== undefined
 						? { assignments: nextAssignments }
@@ -327,8 +393,8 @@ export function createConfigStore(
 		 * UI renders the banner/deep links. Throws the same invalid_config
 		 * command error as other resolution methods when the file is broken.
 		 */
-		async preflight() {
-			return computePreflight(requireConfig(await read()))
+		async preflight(scope?: import('./preflight-compute').PreflightScope) {
+			return computePreflight(requireConfig(await read()), scope)
 		},
 		async resolveImageModel(): Promise<Config['models']['image']> {
 			return imageModel(requireConfig(await read()))

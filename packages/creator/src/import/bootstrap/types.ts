@@ -1,5 +1,6 @@
 import type { ImportReport } from '@novelive/format/model'
 import type { ExtractedBook, ImportJoinTarget } from '../../contract/import'
+import type { CreationDefaults, WorkflowStepDto } from '../../contract/settings'
 import type { TxtEncoding, TxtStructure } from '../../infra/import'
 import type {
 	StoredIllustration,
@@ -111,6 +112,14 @@ export type IllustrationScreening = {
 }
 
 export interface ImportProjectOptions {
+	parsedSources?: ParsedSource[]
+	seriesId?: string
+	readingOrder?: number
+	creation?: CreationDefaults
+	defaults?: CreationDefaults
+	presets?: { name: string; steps: WorkflowStepDto[] }[]
+	visualIdea?: VisualIdea
+	participatesInAdaptation?: boolean
 	sourcePath: string
 	sourcePaths?: string[]
 	folder: string

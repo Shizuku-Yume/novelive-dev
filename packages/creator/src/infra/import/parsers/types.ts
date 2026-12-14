@@ -18,6 +18,7 @@ export interface ExtractedVolume {
 }
 
 export interface ExtractedBookMetadata {
+	author?: string
 	title?: string
 	language?: string
 }

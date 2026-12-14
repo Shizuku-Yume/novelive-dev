@@ -192,6 +192,60 @@ function makePendingMessage(
 	}
 }
 
+function passFixture(
+	model: Parameters<StreamFn>[0],
+	context: Parameters<StreamFn>[1],
+	chapterId: string,
+) {
+	if (context.messages.some((m) => m.role === 'toolResult'))
+		return emitTextTurn(model as Model<'openai-completions'>, '审校完成')
+	return emitToolCallTurn(model as Model<'openai-completions'>, [
+		{
+			id: 'review-' + chapterId,
+			name: 'review_submit',
+			arguments: {
+				chapterId,
+				verdict: 'pass',
+				summary: '已核对原文与剧本。',
+				issues: [],
+			},
+		},
+	])
+}
+function directFixture(
+	model: Parameters<StreamFn>[0],
+	context: Parameters<StreamFn>[1],
+	chapterId: string,
+) {
+	const results = context.messages.filter((m) => m.role === 'toolResult')
+	if (!results.length)
+		return emitToolCallTurn(model as Model<'openai-completions'>, [
+			{
+				id: 'read-' + chapterId,
+				name: 'script_read_chapter',
+				arguments: { chapterId },
+			},
+		])
+	const sceneId = JSON.stringify(results[0].content).match(
+		/--- 场景 ([0-9a-f]{8})/,
+	)?.[1]
+	if (!sceneId) throw new Error('没有拿到待调度的场景。')
+	if (results.length === 1)
+		return emitToolCallTurn(model as Model<'openai-completions'>, [
+			{
+				id: 'direct-' + chapterId,
+				name: 'art_direct',
+				arguments: {
+					chapterId,
+					sceneId,
+					directives: [],
+					newAssets: [],
+					merges: {},
+				},
+			},
+		])
+	return emitTextTurn(model as Model<'openai-completions'>, '导演调度完成。')
+}
 function emitTextTurn(
 	model: Model<'openai-completions'>,
 	text: string,
@@ -465,6 +519,7 @@ function flattenRequestMessages(body: {
 		.filter((m) => m.role === 'user')
 		.map((m) => extractText(m.content))
 	const toolMessages = messages
+		.slice(messages.findLastIndex((m) => m.role === 'user') + 1)
 		.filter((m) => m.role === 'tool')
 		.map((m) => extractText(m.content))
 	const allText = messages.map((m) => extractText(m.content)).join('\n')
@@ -1526,7 +1581,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				}
 
 				// 7. Writer on chapter anchor (outputs plain-text .nvs script validated by finishTurn)
-				if (toolNames.includes('edit_scene')) {
+				if (
+					toolNames.includes('edit_scene') ||
+					(!toolNames.length && allText.includes('.nvs'))
+				) {
+					expect(toolNames).toEqual([])
 					if (
 						lastUserText.includes('修改意见') ||
 						lastUserText.includes('修改要求')
@@ -1679,6 +1738,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					events.some(
 						(e) => e.type === 'gate_paused' && e.gateKey === 'ch1_playtest',
 					),
+					JSON.stringify(events.slice(-5)),
 				).toBe(true)
 				const ch1PlaytestProposal = boot.project.store
 					.listProposals(boot.workId, { status: 'pending' })
@@ -2017,29 +2077,8 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						`${chId} 审校完成。`,
 					)
 				}
-				if (promptText.includes('art_direct')) {
-					const hasToolResult = context.messages.some(
-						(m) => m.role === 'toolResult',
-					)
-					if (!hasToolResult) {
-						return emitToolCallTurn(model as Model<'openai-completions'>, [
-							{
-								id: `call_dir_${chId}`,
-								name: 'art_direct',
-								arguments: {
-									chapterId: chId,
-									directives: [],
-									newAssets: [],
-									merges: [],
-								},
-							},
-						])
-					}
-					return emitTextTurn(
-						model as Model<'openai-completions'>,
-						`${chId} 导演调度完成。`,
-					)
-				}
+				if (promptText.includes('art_direct'))
+					return directFixture(model, context, chId)
 				return emitTextTurn(
 					model as Model<'openai-completions'>,
 					'已完成当前步骤。',
@@ -2651,19 +2690,15 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					}
 					if (allMsgText.includes('舞台分镜调度')) {
 						const ch = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
-						stepLogA.push(`direct:${ch}`)
-						return emitTextTurn(
-							model as Model<'openai-completions'>,
-							'导演完成',
-						)
+						if (!context.messages.some((m) => m.role === 'toolResult'))
+							stepLogA.push(`direct:${ch}`)
+						return directFixture(model, context, ch)
 					}
 					if (allMsgText.includes('审校章节')) {
 						const ch = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
-						stepLogA.push(`review:${ch}`)
-						return emitTextTurn(
-							model as Model<'openai-completions'>,
-							'审校通过',
-						)
+						if (!context.messages.some((m) => m.role === 'toolResult'))
+							stepLogA.push(`review:${ch}`)
+						return passFixture(model, context, ch)
 					}
 					if (
 						allMsgText.includes('.nvs') ||
@@ -2790,10 +2825,15 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				resolveModel: () => makeModel(),
 				streamFn: (model, context) => {
 					const allMsgText = JSON.stringify(context.messages)
+					if (allMsgText.includes('审校章节')) {
+						const ch = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
+						return passFixture(model, context, ch)
+					}
 					if (allMsgText.includes('舞台分镜调度')) {
 						const ch = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
-						batchOrder.push(`direct:${ch}`)
-						return emitTextTurn(model as Model<'openai-completions'>, '导演')
+						if (!context.messages.some((m) => m.role === 'toolResult'))
+							batchOrder.push(`direct:${ch}`)
+						return directFixture(model, context, ch)
 					}
 					if (
 						allMsgText.includes('.nvs') ||
@@ -2870,6 +2910,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				resolveModel: () => makeModel(),
 				streamFn: (model, context) => {
 					const allMsgText = JSON.stringify(context.messages)
+					const chapterId = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
+					if (allMsgText.includes('审校章节'))
+						return passFixture(model, context, chapterId)
+					if (allMsgText.includes('舞台分镜调度'))
+						return directFixture(model, context, chapterId)
 					if (
 						allMsgText.includes('.nvs') ||
 						allMsgText.includes('请创作章节') ||

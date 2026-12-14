@@ -14,7 +14,9 @@ import { itemsHandlerModule } from './items'
 import { outlineHandlerModule } from './outline'
 import { publicationHandlerModule } from './publication'
 import { queueHandlerModule } from './queue'
+import { seriesHandlerModule } from './series'
 import { sessionsHandlerModule } from './sessions'
+import { settingsHandlerModule } from './settings'
 import { sourceHandlerModule } from './source'
 import type {
 	CapabilityHandlerModule,
@@ -54,6 +56,8 @@ export type {
 export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerContext>[] =
 	[
 		crewHandlerModule,
+		seriesHandlerModule,
+		settingsHandlerModule,
 		boardHandlerModule,
 		itemsHandlerModule,
 		decisionsHandlerModule,

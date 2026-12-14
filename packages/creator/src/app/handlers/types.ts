@@ -34,6 +34,16 @@ export interface CrewResolvedModelTarget {
 }
 
 export interface CrewAppDependencies {
+	onWorkRenamed?: (
+		workId: string,
+		directory: string,
+		title: string,
+	) => Promise<void>
+	saveWorkflowPreset?: (
+		name: string,
+		steps: import('../../contract/settings').WorkflowStepDto[],
+	) => Promise<void>
+
 	cacheDir: string
 	listBoundWorkIds?: () => Promise<string[]>
 	verifyModelRequest?: VerifyRequest
@@ -47,6 +57,9 @@ export interface CrewAppDependencies {
 			sessionId: string
 			isPainterVariant?: boolean
 			workOverrides?: WorkRoleModelOverrides
+			workFastOverrides?: WorkRoleModelOverrides
+			stepBinding?: import('../../contract/config-schema').RoleModelBinding
+			fast?: boolean
 		},
 	) => Promise<CrewResolvedModelTarget>
 	toolContextFactory?: CrewWorkflowSchedulerOptions['toolContextFactory']

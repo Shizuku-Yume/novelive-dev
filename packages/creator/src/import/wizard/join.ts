@@ -2,7 +2,6 @@ import { defaultWorkSettings, projectFiles } from '@novelive/format/model'
 import { ImportFailureError } from '../../app/import-errors'
 import type { ImportErrorCode } from '../../contract/errors'
 import type { ExtractedBook, ImportJoined } from '../../contract/import'
-import { createPresetWorkflowSteps } from '../../crew'
 import { isFsError } from '../../fs-error'
 import {
 	type ExtractedIllustrationAsset,
@@ -10,6 +9,11 @@ import {
 } from '../../infra/import'
 import { Project, ProjectError } from '../../project'
 import { joinSeriesVolumes } from '../../project/series'
+import {
+	creationPlan,
+	seedPreferences,
+	stageImportIdea,
+} from '../bootstrap/creation'
 import type {
 	ImportProjectOptions,
 	ImportWizardView,
@@ -97,7 +101,7 @@ export async function joinImportedVolumes(
 			)
 		: undefined
 	let decoded: ReturnType<typeof decodeTxt> | undefined
-	if (format === 'txt') {
+	if (format === 'txt' && !book) {
 		try {
 			decoded = decodeTxt(bytes, options.encoding)
 		} catch (error) {
@@ -125,7 +129,9 @@ export async function joinImportedVolumes(
 		)
 	)
 		throw invalid('join_empty_sections', '原文含无正文的卷或章节，无法加入系列')
+	const creation = creationPlan(options)
 	const language =
+		creation.language ??
 		firstWork?.language ??
 		book?.metadata.language ??
 		(decoded
@@ -163,6 +169,7 @@ export async function joinImportedVolumes(
 			})
 		}
 	}
+	const idea = await stageImportIdea(project.root, options.visualIdea)
 	const links = await joinSeriesVolumes(
 		project,
 		volumes.map((volume, index) => {
@@ -170,7 +177,12 @@ export async function joinImportedVolumes(
 			return {
 				...volume,
 				language,
-				settings: firstWork ? firstWork.settings : defaultWorkSettings(),
+				settings:
+					options.creation || options.defaults
+						? creation.settings
+						: firstWork
+							? firstWork.settings
+							: defaultWorkSettings(),
 				original: {
 					extension:
 						original.format === 'markdown' ? ('md' as const) : original.format,
@@ -179,9 +191,19 @@ export async function joinImportedVolumes(
 				images: original.images,
 			}
 		}),
-		createPresetWorkflowSteps('default'),
-		register && ((workIds) => register(workIds, project.root)),
+		creation.steps,
+		async (workIds) => {
+			for (const id of workIds)
+				seedPreferences(project.database, id, options, idea?.visualIdea)
+			await register?.(workIds, project.root)
+		},
 		options.signal,
+		{
+			onCopy: () => options.progress?.('copy'),
+			readingOrder: options.readingOrder,
+			preset: creation.workflowPreset,
+			uploads: idea?.uploads,
+		},
 	)
 	const joined = links.map(({ volumeId, workId }, index) => ({
 		volumeId,

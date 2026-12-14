@@ -28,7 +28,9 @@ import {
 	crewRoles,
 	workStatusSchema,
 } from './refs'
+import { seriesCommands } from './series'
 import { sessionCommands, sessionSummarySchema } from './sessions'
+import { settingsChangedSchema, settingsCommands } from './settings'
 import { sourceCommands } from './source-commands'
 import {
 	crewRulesCommands,
@@ -117,6 +119,7 @@ export type CrewAlertEvent = Static<typeof crewAlertEventSchema>
 export const crewAlertEvent = compile(crewAlertEventSchema)
 
 export const crewEventSchemas = {
+	'crew.settingsChanged': settingsChangedSchema,
 	'crew.summary': crewSummaryEventSchema,
 	'crew.boardChanged': boardChangedSchema,
 	'crew.alert': crewAlertEventSchema,
@@ -181,6 +184,8 @@ export const crewCoreCommands = {
 
 // 聚合各能力分片的命令表——键位与拆分前内联定义完全一致。
 export const crewCommands = {
+	...settingsCommands,
+	...seriesCommands,
 	...crewCoreCommands,
 	...boardCommands,
 	...decisionCommands,

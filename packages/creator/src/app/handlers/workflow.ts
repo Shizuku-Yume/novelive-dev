@@ -1,8 +1,13 @@
+import { isDeepStrictEqual } from 'node:util'
 import { projectFiles } from '@novelive/format/model'
+import type { CommandInput } from '../../contract'
 import {
-	applyWorkflowPreset,
+	assertPresetDefinition,
 	evaluateWorkflowPlan,
+	presetCatalog,
+	presetStepsByName,
 	retireChangedReviews,
+	saveCheckedPlan,
 } from '../../crew'
 import {
 	chapterDisplayLabel,
@@ -14,6 +19,11 @@ import { chapterAssetIds } from '../../domain/board'
 import { intent, productionDemand } from '../../domain/execution'
 import { adaptationChapters } from '../../domain/outline'
 import { resolveAssetAnchor } from '../../domain/sessions'
+import {
+	editableStep,
+	normalizePlanInput,
+	validateScope,
+} from '../../domain/settings'
 import { readProjectedSteps } from './board'
 import { toSessionSummaryDto, toWorkflowPlanDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
@@ -34,10 +44,136 @@ function refreshReview(
 	}
 }
 
+function manualSteps(
+	steps: WorkflowStep[],
+	manual: CommandInput<'workflow.update'>['manualChecks'],
+	plan: ReturnType<typeof evaluateWorkflowPlan>,
+) {
+	if (!manual) return steps
+	for (const [stepId, flag, extra] of [
+		['outline', manual.outline, { confirmIllustrations: manual.illustrations }],
+		[
+			'first_chapter_visual',
+			manual.style,
+			{ confirmCharacters: manual.characters },
+		],
+		['ch1_playtest', manual.firstChapter, {}],
+	] as const) {
+		let target = steps.find((s) => s.stepId === stepId)
+		if (!target) {
+			target = normalizePlanInput([editableStep(plan.stepMap[stepId])])[0]
+			steps.push(target)
+		}
+		target.enabled = true
+		target.gate = flag ? 'manual' : 'auto'
+		target.options = { ...target.options, ...extra, autoAccept: !flag }
+	}
+	return steps
+}
+async function readCatalog(ctx: CrewHandlerContext) {
+	return presetCatalog((await ctx.deps.readCrewConfig?.())?.workflowPresets)
+}
+function difference(
+	plan: ReturnType<typeof evaluateWorkflowPlan>,
+	catalog: ReturnType<typeof presetCatalog>,
+) {
+	const normalize = (s: ReturnType<typeof editableStep>) => {
+		const step = normalizePlanInput([s])[0]
+		const options = step.options ?? {}
+		return {
+			stepId: s.stepId,
+			role: s.role,
+			enabled: s.enabled,
+			gate: step.gate,
+			retries: step.maxRetries ?? 3,
+			pauseAfter: options.pauseAfter === true,
+			pauseNote: options.pauseNote ?? '',
+			batchingMode: options.batchingMode ?? 'chapter_by_chapter',
+			modelBinding: options.modelBinding ?? null,
+			failurePolicy:
+				options.failurePolicy ??
+				(s.stepId === 'chapter_paint' ? 'use_placeholder' : 'stop_and_wait'),
+			requirement: options.requirement ?? '',
+			dependsOn: options.dependsOn ?? [],
+			kind: options.kind ?? s.stepId,
+			confirmIllustrations:
+				options.confirmIllustrations ?? step.gate === 'manual',
+			confirmCharacters: options.confirmCharacters ?? step.gate === 'manual',
+		}
+	}
+	const actual = plan.steps.map((step) => normalize(editableStep(step)))
+	const compare = (target: (typeof catalog)[number]) => {
+		const expected = target.steps.map(normalize)
+		const changed = new Set<string>()
+		for (let i = 0; i < Math.max(actual.length, expected.length); i++)
+			if (!isDeepStrictEqual(actual[i], expected[i]))
+				changed.add(actual[i]?.stepId ?? expected[i].stepId)
+		return [...changed]
+	}
+	const exact = catalog.find((p) => !compare(p).length)
+	return {
+		current: exact?.name,
+		modified: !exact,
+		differences: exact ? [] : compare(catalog[0]),
+	}
+}
+function announcePlan(
+	ctx: CrewHandlerContext,
+	plan: ReturnType<typeof evaluateWorkflowPlan>,
+) {
+	ctx.publishWorkEvent(plan.workId, {
+		type: 'crew.settingsChanged',
+		payload: {
+			workId: plan.workId,
+			revision: plan.planRevision,
+			planRevision: plan.planRevision,
+			roles: [...new Set(plan.steps.map((s) => s.role))],
+			changedFields: ['workflow'],
+		},
+	})
+}
 export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 	{
 		capability: 'workflow',
 		register(registry, ctx) {
+			registry.register('workflow.presets.list', (input) =>
+				ctx.runWrapped(async () => {
+					const presets = await readCatalog(ctx)
+					if (!input.workId) return { presets }
+					const project = await ctx.openProjectForWork(input.workId)
+					const plan = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId: project.store.getWork(input.workId)?.volumeId,
+					})
+					return { presets, ...difference(plan, presets) }
+				}),
+			)
+			registry.register('workflow.presets.save', (input) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					const plan = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId: project.store.getWork(input.workId)?.volumeId,
+					})
+					const name = input.name.trim()
+					if (
+						!name ||
+						['default', 'full_auto', 'refined', 'custom'].includes(name)
+					)
+						throw {
+							code: 'validation',
+							message: '请指定不同于内置方案的预设名称。',
+						}
+					if (input.planRevision && plan.planRevision !== input.planRevision)
+						throw { code: 'stale_revision', message: '当前计划已改变。' }
+					const steps = input.steps ?? plan.steps.map(editableStep)
+					assertPresetDefinition(steps)
+					if (!ctx.deps.saveWorkflowPreset)
+						throw { code: 'invalid_state', message: '当前没有预设存储。' }
+					await ctx.deps.saveWorkflowPreset(name, steps)
+					return { name, steps }
+				}),
+			)
 			registry.register('workflow.get', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
@@ -50,6 +186,9 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						)
 					}
 					const volumeId = input.volumeId ?? work.volumeId
+					validateScope(project, input.workId, 'volume', volumeId)
+					if (input.chapterId)
+						validateScope(project, input.workId, 'chapter', input.chapterId)
 					const chapter = input.chapterId
 						? project.store.getChapter(input.workId, input.chapterId)
 						: undefined
@@ -59,13 +198,18 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						...(input.chapterId ? { chapterId: input.chapterId } : {}),
 						...(chapter ? { chapterSeq: chapter.seq } : {}),
 					})
-					return toWorkflowPlanDto(
-						project,
-						input.workId,
-						volumeId,
-						plan,
-						input.chapterId,
-					)
+					const named = difference(plan, await readCatalog(ctx))
+					return {
+						...toWorkflowPlanDto(
+							project,
+							input.workId,
+							volumeId,
+							plan,
+							input.chapterId,
+						),
+						...(named.current ? { presetName: named.current } : {}),
+						modified: named.modified,
+					}
 				}),
 			)
 
@@ -83,37 +227,25 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const scopeId =
 						input.scopeId ??
 						(input.scopeKind === 'volume' ? work.volumeId : input.workId)
-					const normalizedSteps: WorkflowStep[] = input.steps.map((s) => ({
-						stepId: s.stepId,
-						role: s.role,
-						enabled: s.enabled,
-						gate: s.gate,
-						...(s.maxRetries !== undefined ? { maxRetries: s.maxRetries } : {}),
-						options: {
-							...(s.pauseAfter !== undefined
-								? { pauseAfter: s.pauseAfter }
-								: {}),
-							...(s.pauseNote !== undefined ? { pauseNote: s.pauseNote } : {}),
-							...(s.confirmIllustrations !== undefined
-								? { confirmIllustrations: s.confirmIllustrations }
-								: {}),
-							...(s.confirmCharacters !== undefined
-								? { confirmCharacters: s.confirmCharacters }
-								: {}),
-							...(s.maxReviewRounds !== undefined
-								? { maxReviewRounds: s.maxReviewRounds }
-								: {}),
-							...(s.batchingMode !== undefined
-								? { batchingMode: s.batchingMode }
-								: {}),
-						},
-					}))
-					project.store.upsertWorkflowPlan({
+					const current = evaluateWorkflowPlan(project, {
+						workId: input.workId,
+						volumeId: work.volumeId,
+						chapterId: input.scopeKind === 'chapter' ? scopeId : undefined,
+					})
+					const normalizedSteps = manualSteps(
+						normalizePlanInput(input.steps),
+						input.manualChecks,
+						current,
+					)
+					for (const s of normalizedSteps)
+						s.options = { ...s.options, explicitDuty: true }
+					saveCheckedPlan(project, {
 						workId: input.workId,
 						scopeKind: input.scopeKind,
 						scopeId,
 						steps: normalizedSteps,
 						updatedBy: 'user',
+						planRevision: input.planRevision,
 					})
 					refreshReview(ctx, project, input.workId)
 					const chapterId = input.scopeKind === 'chapter' ? scopeId : undefined
@@ -126,13 +258,19 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						...(chapterId ? { chapterId } : {}),
 						...(chapter ? { chapterSeq: chapter.seq } : {}),
 					})
-					return toWorkflowPlanDto(
-						project,
-						input.workId,
-						work.volumeId,
-						plan,
-						chapterId,
-					)
+					announcePlan(ctx, plan)
+					const named = difference(plan, await readCatalog(ctx))
+					return {
+						...toWorkflowPlanDto(
+							project,
+							input.workId,
+							work.volumeId,
+							plan,
+							chapterId,
+						),
+						...(named.current ? { presetName: named.current } : {}),
+						modified: named.modified,
+					}
 				}),
 			)
 
@@ -151,11 +289,19 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const scopeId =
 						input.scopeId ??
 						(scopeKind === 'volume' ? work.volumeId : input.workId)
-					applyWorkflowPreset(project, input.workId, input.preset, {
+					const config = await ctx.deps.readCrewConfig?.()
+					const steps = presetStepsByName(
+						input.preset,
+						config?.workflowPresets,
+						input.batchingMode,
+					)
+					saveCheckedPlan(project, {
+						workId: input.workId,
 						scopeKind,
 						scopeId,
+						steps,
 						updatedBy: 'user',
-						...(input.batchingMode ? { batchingMode: input.batchingMode } : {}),
+						planRevision: input.planRevision,
 					})
 					refreshReview(ctx, project, input.workId)
 					const chapterId = scopeKind === 'chapter' ? scopeId : undefined
@@ -164,13 +310,19 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						volumeId: work.volumeId,
 						...(chapterId ? { chapterId } : {}),
 					})
-					return toWorkflowPlanDto(
-						project,
-						input.workId,
-						work.volumeId,
-						plan,
-						chapterId,
-					)
+					announcePlan(ctx, plan)
+					const named = difference(plan, await readCatalog(ctx))
+					return {
+						...toWorkflowPlanDto(
+							project,
+							input.workId,
+							work.volumeId,
+							plan,
+							chapterId,
+						),
+						...(named.current ? { presetName: named.current } : {}),
+						modified: named.modified,
+					}
 				}),
 			)
 

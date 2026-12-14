@@ -48,6 +48,9 @@ export const preflightProblemSchema = obj({
 export type PreflightProblem = Static<typeof preflightProblemSchema>
 
 export const preflightRoleSchema = obj({
+	bindingSource: opt(oneOf(['step', 'work', 'global', 'default'])),
+	fallbackReason: opt(str()),
+	stepId: opt(str()),
 	// Production roles come from `roleModelDefaults`; chat roles carry a
 	// `chat-` prefix ('chat-main'|'chat-fast'|'chat-archivist'|'chat-director'|
 	// 'chat-reviewer'); the image model is the literal role 'image'.
@@ -67,6 +70,20 @@ export const preflightRoleSchema = obj({
 export type PreflightRole = Static<typeof preflightRoleSchema>
 
 export const preflightResultSchema = obj({
+	planRevision: opt(str()),
+	steps: opt(arr(preflightRoleSchema)),
+	problems: opt(
+		arr(
+			obj({
+				role: str(),
+				stepId: opt(str()),
+				capability: str(),
+				code: str(),
+				settingRoute: str(),
+				actions: arr(str()),
+			}),
+		),
+	),
 	roles: arr(preflightRoleSchema),
 	// True when no role carries any problem.
 	ok: bool(),

@@ -164,6 +164,11 @@ async function reviseProject(
 					illustrationCount: selected.length,
 					workflowSteps: createPresetWorkflowSteps('default'),
 				})
+				project.database
+					.prepare(
+						"UPDATE chapter SET participates_in_adaptation=0 WHERE work_id=? AND EXISTS(SELECT 1 FROM work WHERE work_id=? AND json_extract(metadata_json,'$.participatesInAdaptation')=0)",
+					)
+					.run(item.workId, item.workId)
 			}
 		})
 	} catch (error) {

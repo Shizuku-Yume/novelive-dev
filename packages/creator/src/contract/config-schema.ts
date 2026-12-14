@@ -3,7 +3,6 @@ import {
 	bool,
 	int,
 	nullable,
-	num,
 	Optional,
 	obj,
 	oneOf,
@@ -11,9 +10,17 @@ import {
 	type Schema,
 	type Static,
 	str,
-	union,
 } from '@earendil-works/pi-schema'
 
+import {
+	appPreferences,
+	modelRefSchema,
+	roleModelBindingSchema,
+	rolePreferencesSchema,
+	type writerReplacement,
+	type writerSampling,
+	writerSettings,
+} from './settings'
 export const apiKeyMasked = '••••'
 
 const connection = {
@@ -62,6 +69,7 @@ const imageFields = {
 	upscaleTier: oneOf(['anime', 'fast', 'detail']),
 }
 const appFields = {
+	...appPreferences,
 	theme: oneOf(['light', 'dark', 'system']),
 	language: oneOf(['zh-CN', 'zh-TW', 'en', 'ja']),
 	projectDir: str(),
@@ -80,13 +88,11 @@ export const roleModelDefaults = {
 } as const satisfies Record<string, (typeof textSlots)[number]>
 export type ProductionRole = keyof typeof roleModelDefaults
 
-export const modelRefSchema = obj({
-	providerId: str({ minLength: 1 }),
-	modelId: str({ minLength: 1 }),
-})
-
-export const roleModelBindingSchema = union([oneOf(textSlots), modelRefSchema])
-export type RoleModelBinding = Static<typeof roleModelBindingSchema>
+export {
+	modelRefSchema,
+	type RoleModelBinding,
+	roleModelBindingSchema,
+} from './settings'
 
 const roleModels = obj({
 	producer: opt(roleModelBindingSchema),
@@ -98,27 +104,9 @@ const roleModels = obj({
 	painterVariant: opt(roleModelBindingSchema),
 	art_supervisor: opt(roleModelBindingSchema),
 })
-const writerReplacement = obj({
-	name: opt(str()),
-	find: str({ minLength: 1 }),
-	flags: opt(str()),
-	replace: str(),
-	enabled: opt(bool()),
-})
-const writerSampling = obj({
-	temperature: opt(nullable(num({ minimum: 0, maximum: 2 }))),
-	topP: opt(nullable(num({ minimum: 0, maximum: 1 }))),
-	maxOutputTokens: opt(
-		nullable(int({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
-	),
-})
-const writerSettings = obj({
-	style: str(),
-	constraints: str(),
-	sampling: opt(writerSampling),
-	replacements: arr(writerReplacement),
-})
 const productionFields = {
+	roleFastModels: opt(roleModels),
+	roleSettings: opt(rolePreferencesSchema),
 	roleModels,
 	writer: writerSettings,
 	textConcurrency: opt(int({ minimum: 1, maximum: 64 })),

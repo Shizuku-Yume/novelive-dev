@@ -45,6 +45,7 @@ import {
 	successorChapterId,
 	validateContext,
 } from '../../domain/sessions'
+import { effectiveWork, preferences } from '../../domain/settings'
 import { refreshAssetPublications } from './assets'
 import { tryOralDecision } from './decisions'
 import {
@@ -99,6 +100,7 @@ async function prepareSessionTurn(
 		focus?: MessageFocus | null
 		instruction?: string
 		resumeExecutionId?: string
+		fast?: boolean
 	},
 ): Promise<(executionId: string) => Promise<void>> {
 	const { signal } = turn.controller
@@ -115,6 +117,8 @@ async function prepareSessionTurn(
 	const work = project.store.getWork(workId)
 	const volumeId = work?.volumeId ?? 'vol-1'
 	const overrides = readWorkMemberOverrides(work?.metadata)
+	const prefs = preferences(project, workId)
+	const config = await ctx.deps.readCrewConfig?.()
 	const runtime = ctx.getRoleRuntime(workId, project)
 	const scheduler = ctx.ensureScheduler(workId, project)
 
@@ -122,6 +126,8 @@ async function prepareSessionTurn(
 		workId,
 		sessionId: session.sessionId,
 		workOverrides: overrides,
+		workFastOverrides: prefs.memberFastModelOverrides,
+		fast: promptInput.fast,
 	})
 	signal.throwIfAborted()
 	const baseToolCtx = ctx.deps.toolContextFactory
@@ -165,9 +171,12 @@ async function prepareSessionTurn(
 			},
 		},
 		promptVars: {
-			targetLanguage: workDoc?.language ?? 'zh-CN',
+			targetLanguage: workDoc
+				? effectiveWork(workDoc, prefs, config?.creationDefaults).language
+				: 'zh-CN',
 		},
 		focus: promptInput?.focus,
+		config,
 	})
 
 	const wrappedTools = assembled.tools.map((tool) => {
@@ -648,6 +657,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						!live && ctx.deps.resolveModel
 							? await prepareSessionTurn(ctx, project, workId, session, turn, {
 									focus,
+									fast: input.fast,
 								})
 							: undefined
 					signal.throwIfAborted()

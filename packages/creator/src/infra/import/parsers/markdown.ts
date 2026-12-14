@@ -79,7 +79,7 @@ function scalar(raw: string, rest: string[]) {
 // there only under a key with no inline value. A block with no
 // title or language is dropped only when a key follows `---` directly, so
 // prose between thematic breaks is never lost.
-function frontMatter(text: string) {
+function frontMatter(text: string, includeAuthor: boolean) {
 	const metadata: MarkdownBook['metadata'] = {}
 	const block = text.match(
 		/^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/,
@@ -99,12 +99,14 @@ function frontMatter(text: string) {
 	}
 	if (!block) return { body: text, metadata }
 	for (const [i, line] of lines.entries()) {
-		const field = line.match(/^(title|lang|language):[ \t]*(.+?)[ \t]*$/)
+		const field = line.match(/^(title|author|lang|language):[ \t]*(.+?)[ \t]*$/)
 		if (!field) continue
 		const value = scalar(field[2], lines.slice(i + 1)).trim()
 		if (!value) continue
 		if (field[1] === 'title') metadata.title = value
-		else metadata.language = value
+		else if (field[1] === 'author') {
+			if (includeAuthor) metadata.author = value
+		} else metadata.language = value
 	}
 	if (!metadata.title && !metadata.language && !yamlKey.test(lines[0]))
 		return { body: text, metadata }
@@ -177,7 +179,10 @@ function headingKind(title: string) {
 	return 'other'
 }
 
-export function extractMarkdown(bytes: Uint8Array): {
+export function extractMarkdown(
+	bytes: Uint8Array,
+	options?: { includeAuthor: boolean },
+): {
 	status: 'ready'
 	book: MarkdownBook
 } {
@@ -194,7 +199,10 @@ export function extractMarkdown(bytes: Uint8Array): {
 			)
 		throw error
 	}
-	const { body, metadata } = frontMatter(source.replace(/\r\n?/g, '\n'))
+	const { body, metadata } = frontMatter(
+		source.replace(/\r\n?/g, '\n'),
+		options?.includeAuthor ?? false,
+	)
 	const tree = fromMarkdown(body, {
 		extensions: [gfmFootnote()],
 		mdastExtensions: [gfmFootnoteFromMarkdown()],

@@ -3,6 +3,8 @@ import {
 	bool,
 	int,
 	lit,
+	nullable,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -13,6 +15,7 @@ import {
 } from '@earendil-works/pi-schema'
 import { entityId, workId } from '@novelive/format/model'
 import { importErrorCodes } from './errors'
+import { creationDefaultsSchema } from './settings'
 
 const encodings = [
 	'utf-8',
@@ -51,7 +54,7 @@ export const importJoinTargetSchema = obj({
 export type ImportJoinTarget = Static<typeof importJoinTargetSchema>
 
 const extractedBook = {
-	metadata: obj({ title: opt(text), language: opt(text) }),
+	metadata: obj({ title: opt(text), author: opt(text), language: opt(text) }),
 	volumes: arr(
 		obj({
 			title: text,
@@ -184,20 +187,56 @@ const importJoinedSchema = obj({
 })
 export type ImportJoined = Static<typeof importJoinedSchema>
 
+const parseRef = str({ pattern: '^[a-f0-9]{64}$' })
+const sourceFormat = oneOf(['txt', 'epub', 'markdown', 'docx', 'pdf'])
+const candidateSchema = obj({
+	encoding,
+	preview: str(),
+	confidence: num({ minimum: 0, maximum: 1 }),
+})
+const inspectionFields = {
+	format: sourceFormat,
+	title: text,
+	author: nullable(str()),
+	language: text,
+	encoding: oneOf([...encodings, 'unicode']),
+	confidence: num({ minimum: 0, maximum: 1 }),
+	candidates: arr(candidateSchema),
+	chapterCount: start,
+	imageCount: start,
+	preview: str(),
+}
+const importOptions = {
+	parseRef: opt(parseRef),
+	sourcePath: opt(text),
+	seriesId: opt(entityId),
+	readingOrder: opt(int({ minimum: 1 })),
+	creation: opt(creationDefaultsSchema),
+	participatesInAdaptation: opt(bool()),
+	visualIdea: opt(visualIdeaSchema),
+	sourcePaths: opt(arr(text, { minItems: 1 })),
+	folder: text,
+	title: text,
+	language: opt(text),
+	encoding: opt(encoding),
+	join: opt(importJoinTargetSchema),
+}
 const fileImport = {
-	input: obj({
-		sourcePath: text,
-		sourcePaths: opt(arr(text, { minItems: 1 })),
-		folder: text,
-		title: text,
-		language: opt(text),
-		encoding: opt(encoding),
-		join: opt(importJoinTargetSchema),
-	}),
+	input: union([
+		obj({ ...importOptions, sourcePath: text }),
+		obj({ ...importOptions, parseRef }),
+	]),
 	output: union([
 		obj({
 			status: lit('encoding'),
-			candidates: arr(obj({ encoding, preview: str() }), { minItems: 2 }),
+			candidates: arr(
+				obj({
+					encoding,
+					preview: str(),
+					confidence: opt(num({ minimum: 0, maximum: 1 })),
+				}),
+				{ minItems: 2 },
+			),
 		}),
 		importWizardSchema,
 		importJoinedSchema,
@@ -211,6 +250,38 @@ const fileImport = {
 }
 
 export const importCommands = {
+	'import.inspect': {
+		input: obj({
+			sourcePath: text,
+			sourcePaths: opt(arr(text, { minItems: 1, uniqueItems: true })),
+			encoding: opt(encoding),
+		}),
+		output: union([
+			obj({
+				status: lit('ready'),
+				parseRef,
+				...inspectionFields,
+				files: arr(obj({ ...inspectionFields, sourcePath: text })),
+				volumes: arr(obj({ title: text, chapters: arr(text) })),
+			}),
+			obj({
+				status: lit('encoding'),
+				format: lit('txt'),
+				sourcePath: text,
+				candidates: arr(candidateSchema, { minItems: 2 }),
+			}),
+			obj({
+				status: lit('unsupported'),
+				format: lit('pdf'),
+				reason: lit('no_extractable_text'),
+			}),
+			importFailureSchema,
+		]),
+	},
+	'import.discardParse': {
+		input: obj({ parseRef }),
+		output: obj({ discarded: bool() }),
+	},
 	'import.target': {
 		input: obj({ projectDir: text }),
 		output: obj({ projectDir: text, seriesId: entityId, title: str() }),
@@ -264,7 +335,14 @@ export const importCommands = {
 			}),
 			obj({
 				status: lit('encoding'),
-				candidates: arr(obj({ encoding, preview: str() }), { minItems: 2 }),
+				candidates: arr(
+					obj({
+						encoding,
+						preview: str(),
+						confidence: opt(num({ minimum: 0, maximum: 1 })),
+					}),
+					{ minItems: 2 },
+				),
 			}),
 			obj({
 				status: lit('unsupported'),

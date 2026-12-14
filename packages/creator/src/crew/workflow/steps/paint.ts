@@ -13,6 +13,7 @@ import {
 	ExecutionStore,
 	hasPendingDemand,
 	type ProductionDemand,
+	unverifiedImageRequests,
 } from '../../../domain/execution'
 import { adaptationChapters } from '../../../domain/outline'
 import { DomainProjectError } from '../../../domain/project'
@@ -546,10 +547,21 @@ export const paintStepExecutor: StepExecutor = {
 					'illustrating',
 				)
 			}
+			const configuredPolicy =
+				chapterPlan.stepMap.chapter_paint.options?.failurePolicy
+			const failurePolicy = configuredPolicy ?? 'use_placeholder'
 			const batch = await executeAssetBatch(ctx, {
 				workId,
 				volumeId: chapter.volumeId,
-				tasks,
+				tasks: tasks.map((task) => ({
+					...task,
+					failurePolicy:
+						failurePolicy === 'use_placeholder'
+							? 'use_placeholder'
+							: failurePolicy === 'keep_valid'
+								? 'keep_valid'
+								: 'stop_and_wait',
+				})),
 				maxRetries: getStepRetryCap(chapterPlan, 'chapter_paint'),
 				inspectEnabled,
 				signal,
@@ -580,6 +592,64 @@ export const paintStepExecutor: StepExecutor = {
 			}
 
 			if (batch.needsAttention) {
+				const unverified = unverifiedImageRequests(ctx.project, workId)
+				let waitingForRequest: string | undefined
+				const stopForImage = (
+					detail: string,
+					alreadyBlocked: boolean,
+				): StepExecutionResult => {
+					ctx.project.store.updateChapterStatus(
+						workId,
+						chapter.chapterId,
+						'needs_attention',
+					)
+					ctx.project.store.updateWorkStatus(workId, 'needs_attention')
+					ctx.emit({ type: 'work_needs_attention', workId, detail })
+					return {
+						haltOutcome: {
+							status: 'needs_attention',
+							detail,
+							...(alreadyBlocked
+								? { disposition: 'awaiting_assets' as const }
+								: {}),
+						},
+						needsAttention: true,
+						ran: true,
+					}
+				}
+				for (const task of tasks) {
+					const delivery = batch.results.get(task.assetId)
+					if (delivery?.status === 'approved') continue
+					// 未配置失败策略的既有流程中，合规事项交由创作者裁决。保留
+					// needsAttention，让发布核验登记缺件；它不是可自动占位的普通失败。
+					if (!configuredPolicy && delivery?.contentPolicyRevisionRequired)
+						continue
+					const asset = ctx.project.store.getAsset(workId, task.assetId)
+					const ref = asset?.currentContent
+					const committed = ctx.project.database
+						.prepare(
+							"SELECT json_extract(placeholder_ref,'$.contentId') id FROM asset WHERE work_id=? AND asset_id=?",
+						)
+						.get(workId, task.assetId)?.id
+					if (
+						failurePolicy === 'use_placeholder' &&
+						delivery?.status === 'placeholder' &&
+						ref &&
+						committed === ref.contentId &&
+						(await ctx.project.exists(ref.path))
+					)
+						continue
+					const detail =
+						delivery?.lastFeedback ?? '未交付合格图片，请处理后再试。'
+					if (unverified.has(task.assetId)) {
+						// 该图已有唯一的请求级续办入口；保留缺件阻断，不再中断整章执行。
+						waitingForRequest ??= detail
+						continue
+					}
+					return stopForImage(detail, false)
+				}
+				if (waitingForRequest !== undefined)
+					return stopForImage(waitingForRequest, true)
 				chapterNeedsAttention = true
 			}
 		}

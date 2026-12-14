@@ -1,5 +1,6 @@
 import type { CrewTool } from '../../agent-runtime'
 import type { AnchorKind, CrewRole, MessageFocus } from '../../domain'
+import { preferences, rolePreference } from '../../domain/settings'
 import { type CrewToolsetContext, createAllCrewTools } from '../tools'
 import { filterToolsForRole, RoleBoundaryError } from './boundaries'
 import {
@@ -23,6 +24,7 @@ export * from './registry'
 export * from './writer-flow'
 
 export interface AssembleRoleSessionInput {
+	allowedTools?: readonly string[]
 	role: CrewRole
 	anchorKind: AnchorKind
 	anchorId: string
@@ -87,8 +89,22 @@ export function assembleRoleSession(
 		throw error
 	}
 
-	const systemPrompt = buildRoleSystemPrompt(input.role, input.promptVars)
-	const tools = assembleRoleTools(input.role, input.context)
+	const local = preferences(input.context.project, input.context.workId)
+		.roleOverrides?.[input.role]
+	const prefs = rolePreference(
+		input.context.roleSettings?.[input.role] ??
+			input.config?.production?.roleSettings?.[input.role],
+		local,
+	)
+	const builtIn = buildRoleSystemPrompt(input.role, input.promptVars)
+	const systemPrompt = prefs.promptAddition
+		? builtIn + '\n\n' + prefs.promptAddition
+		: builtIn
+	const tools = assembleRoleTools(input.role, input.context).filter(
+		(tool) =>
+			prefs.toolPermissions?.[tool.name] !== false &&
+			(!input.allowedTools || input.allowedTools.includes(tool.name)),
+	)
 	const modelResolution = input.config
 		? resolveCrewRoleModel(input.config, input.role, {
 				workOverrides: input.workModelOverrides,

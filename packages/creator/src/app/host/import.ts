@@ -17,6 +17,22 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			signal: AbortSignal,
 		) {
 			const { importFileProject } = await loadImportWizard()
+			const parsedSources = payload.parseRef
+				? await (await import('../../import/bootstrap/inspect')).readParse(
+						ctx.dataDir,
+						payload.parseRef,
+						signal,
+					)
+				: undefined
+			const sourcePath = parsedSources?.[0].sourcePath ?? payload.sourcePath
+			if (!sourcePath)
+				throw {
+					code: 'invalid_input',
+					message: '请选择原文或已识别的解析记录。',
+				}
+			const config = await ctx.config.get()
+			if ('configError' in config)
+				throw { code: 'invalid_config', message: '请先恢复损坏的配置。' }
 			const staged: string[] = []
 			async function register(workIds: string[], projectDir: string) {
 				using project = await Project.open(projectDir)
@@ -30,6 +46,11 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 						title = (await project.read(projectFiles.work(id, workId))).title
 						break
 					}
+					if (!title)
+						title = project.database
+							.prepare('SELECT title FROM work WHERE work_id=?')
+							.get(workId)
+							?.title?.toString()
 					await ctx.rememberBinding(workId, projectDir, title)
 					// 绑定落盘即书库成员变化：共享书库 store 依赖 library.changed
 					// 防抖重读，新导入的作品即时出现在书库。
@@ -54,7 +75,15 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			}
 			try {
 				return await importFileProject(
-					{ ...payload, signal, progress },
+					{
+						...payload,
+						sourcePath,
+						parsedSources,
+						defaults: config.creationDefaults,
+						presets: config.workflowPresets,
+						signal,
+						progress,
+					},
 					register,
 				)
 			} catch (error) {
@@ -87,6 +116,19 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			}
 		}
 
+		registry.register('import.inspect', async (input, signal) =>
+			(await import('../../import/bootstrap/inspect')).inspectSources(
+				ctx.dataDir,
+				input,
+				signal,
+			),
+		)
+		registry.register('import.discardParse', async ({ parseRef }) =>
+			(await import('../../import/bootstrap/inspect')).discardParse(
+				ctx.dataDir,
+				parseRef,
+			),
+		)
 		registry.register('import.file', (payload, signal) =>
 			importSource(payload, signal),
 		)

@@ -19,7 +19,7 @@ export interface SeedImportedWorkInput {
 	sourceFormat?: string
 	volumeCount?: number
 	illustrationCount?: number
-	preset?: 'default' | 'full_auto'
+	preset?: string
 	/** Evaluated workflow steps, produced by the caller (`createPresetWorkflowSteps`). */
 	workflowSteps: readonly WorkflowStep[]
 }
@@ -111,7 +111,13 @@ export function seedImportedWorkInDomainDb(
 					summary: `《${input.title}》已导入 ${volumeCount} 卷、共 ${chapterCount} 章${
 						illustrationCount > 0 ? `，检测到 ${illustrationCount} 处插图` : ''
 					}。制作流程已按「${
-						preset === 'full_auto' ? '全自动' : '默认'
+						preset === 'full_auto'
+							? '全自动'
+							: preset === 'default'
+								? '默认'
+								: preset === 'refined'
+									? '精修'
+									: preset
 					}」预设就绪，可以从卷大纲与资料整理开始制作。`,
 					fields: [
 						{ label: '原文格式', value: formatLabel },

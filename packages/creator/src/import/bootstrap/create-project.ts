@@ -2,7 +2,6 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../app/import-errors'
-import { createPresetWorkflowSteps } from '../../crew'
 import { indexImportedSource } from '../../domain/source'
 import { isFsError } from '../../fs-error'
 import { hasWorkStartedProduction, Project } from '../../project'
@@ -14,6 +13,7 @@ import {
 	type StoredIllustration,
 } from '../wizard/illustrations'
 import { joinImportedVolumes, type RegisterImported } from '../wizard/join'
+import { creationPlan, seedPreferences, stageImportIdea } from './creation'
 import { readImportWizard } from './layout'
 import {
 	combineStructures,
@@ -55,16 +55,18 @@ async function importProject(
 		: [options.sourcePath]
 	progress?.('read')
 	progress?.('parse')
-	const parsedSources: ParsedSource[] = []
-	for (const path of paths) {
-		const parsed = await parseOneSource(path, options.encoding, signal)
-		if (parsed.status !== 'ok') return parsed
-		parsedSources.push(parsed.source)
-	}
+	const parsedSources: ParsedSource[] = options.parsedSources ?? []
+	if (!options.parsedSources)
+		for (const path of paths) {
+			const parsed = await parseOneSource(path, options.encoding, signal)
+			if (parsed.status !== 'ok') return parsed
+			parsedSources.push(parsed.source)
+		}
 	if (signal?.aborted) throw { code: 'cancelled', message: '已取消' }
 	const primaryFormat = parsedSources[0].format
 	const { structure, volumeOffsets, chapterOffsets } =
 		combineStructures(parsedSources)
+	const creation = creationPlan(options)
 	if (options.join) {
 		try {
 			progress?.('build')
@@ -88,8 +90,6 @@ async function importProject(
 				register,
 				parsedSources,
 			)
-			if (signal?.aborted) throw { code: 'cancelled', message: '已取消' }
-			progress?.('copy')
 			return result
 		} catch (error) {
 			if (error instanceof ImportFailureError)
@@ -97,6 +97,8 @@ async function importProject(
 			throw error
 		}
 	}
+	if (options.readingOrder !== undefined && options.readingOrder !== 1)
+		throw { code: 'validation', message: '新系列从第一卷开始。' }
 	progress?.('build')
 	// 默认工程目录（文档/Novelive）首次使用时不存在：先建好目标文件夹
 	// 及其父目录，下面 containment 的 realpath 才有根可验，新用户第一次
@@ -115,7 +117,7 @@ async function importProject(
 	try {
 		project = await Project.create(root, {
 			formatVersion,
-			seriesId: 'series',
+			seriesId: options.seriesId ?? 'series',
 			title: options.title.trim(),
 			volumeIds: [],
 		})
@@ -140,10 +142,11 @@ async function importProject(
 		const title = options.title.trim()
 		const firstEncoding = parsedSources.find((s) => s.encoding)?.encoding
 		// 目标语言优先使用向导传入的应用语言，不再盲目猜测原著语言。
-		const language = options.language?.trim() || 'zh-CN'
+		const language = creation.language?.trim() || 'zh-CN'
 		const writtenWorks = await writeTxtLayout(opened, structure.volumes, {
 			title,
 			language,
+			settings: creation.settings,
 			signal,
 		})
 		await opened.writeFile(
@@ -206,7 +209,13 @@ async function importProject(
 			}),
 		)
 		const allChapters = structure.volumes.flatMap((volume) => volume.chapters)
+		const idea = await stageImportIdea(root, options.visualIdea)
+		for (const upload of idea?.uploads ?? []) {
+			signal?.throwIfAborted()
+			await opened.writeFile(upload.target, upload.bytes)
+		}
 		const report: WizardReport = {
+			...(idea ? { visualIdea: idea.visualIdea } : {}),
 			formatVersion,
 			format: primaryFormat,
 			...(firstEncoding ? { encoding: firstEncoding } : {}),
@@ -232,20 +241,29 @@ async function importProject(
 			...(importFindings.length ? { importFindings } : {}),
 		}
 		await opened.write(projectFiles.importReport, report)
-		for (const item of writtenWorks) {
+		for (const [index, item] of writtenWorks.entries()) {
 			seedImportedWorkInDomainDb(opened.database, {
 				workId: item.workId,
 				volumeId: item.volumeId,
 				title,
 				chapters: item.chapters,
-				sourceFormat: primaryFormat,
+				sourceFormat:
+					parsedSources[
+						volumeOffsets.findLastIndex((offset) => offset <= index)
+					].format,
 				volumeCount: writtenWorks.length,
-				illustrationCount: allIllustrations.length,
-				workflowSteps: createPresetWorkflowSteps('default'),
+				illustrationCount: allIllustrations.filter(
+					(image) => image.volume === index,
+				).length,
+				workflowSteps: creation.steps,
+				preset: creation.workflowPreset,
 			})
+			seedPreferences(opened.database, item.workId, options, idea?.visualIdea)
 		}
 		const result = await readImportWizard(opened)
+		signal?.throwIfAborted()
 		await register?.(result.workIds, result.projectDir)
+		signal?.throwIfAborted()
 		return result
 	} catch (error) {
 		// 取消（AbortError）与失败共享同一条回滚路径：撤销半个工程，

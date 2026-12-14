@@ -1,0 +1,601 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { createCreatorRuntime } from '../../../packages/creator/src/app'
+import type {
+	Command,
+	CommandInput,
+	CommandOutput,
+	EventEnvelope,
+} from '../../../packages/creator/src/contract'
+import { createTestCipher } from '../../fixtures/test-cipher'
+
+async function hostTest(run: (ctx: ReturnType<typeof setup>) => Promise<void>) {
+	const root = await mkdtemp(join(tmpdir(), 'nl-k7-'))
+	const host = setup(root)
+	try {
+		await run(host)
+	} finally {
+		await host.host.shutdown()
+		await rm(root, { recursive: true, force: true })
+	}
+}
+function setup(root: string) {
+	const dataDir = join(root, 'app')
+	const host = createCreatorRuntime({
+		dataDir,
+		generation: 1,
+		cipher: createTestCipher(),
+		keychainAvailable: true,
+	})
+	const events: EventEnvelope['event'][] = []
+	host.attachEventSink((frame) => {
+		if (frame.type === 'event') events.push(frame.envelope.event)
+	})
+	const call = <K extends Command>(
+		name: K,
+		input: CommandInput<K>,
+		signal = new AbortController().signal,
+	) => host.registry.run(name, input, signal) as Promise<CommandOutput<K>>
+	async function create(title = '庭院') {
+		const sourcePath = join(root, title + '.txt')
+		await writeFile(
+			sourcePath,
+			'第一章 雨夜\n\n灯下，雨声渐远。\n\n第二章 石桥\n\n风吹过庭院。',
+		)
+		const book = await call('import.file', {
+			sourcePath,
+			title,
+			folder: root,
+			encoding: 'utf-8',
+		})
+		if (book.status !== 'ready') throw new Error(JSON.stringify(book))
+		return book
+	}
+	return { root, host, call, create, events, dataDir }
+}
+
+import { createHash } from 'node:crypto'
+import { cp } from 'node:fs/promises'
+import { projectFiles } from '@novelive/format/model'
+import type { WorkflowStepDto } from '../../../packages/creator/src/contract/workflow'
+import { DomainProject } from '../../../packages/creator/src/domain/project'
+import {
+	authorChapters,
+	bindDecision,
+	crewHarness,
+	type Harness,
+	noChapterModel,
+	prepareVisualResult,
+	readyOutline,
+	replayScenario,
+} from '../../fixtures/crew-decisions'
+import { kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
+import { journeyEpub } from '../../fixtures/source/polish-journey'
+import {
+	chapterId,
+	pending,
+	scene,
+	start,
+	volumeId,
+	workId,
+} from '../../fixtures/v8-k6'
+
+const writer = {
+	stepId: 'chapter_write',
+	role: 'writer',
+	enabled: true,
+	gate: 'auto',
+} as const
+const review = {
+	stepId: 'chapter_review',
+	role: 'reviewer',
+	enabled: true,
+	gate: 'auto',
+} as const
+const paint = {
+	stepId: 'chapter_paint',
+	role: 'painter',
+	enabled: true,
+	gate: 'auto',
+	maxRetries: 0,
+} as const
+const inspection = {
+	stepId: 'chapter_inspect',
+	role: 'art_supervisor',
+	enabled: true,
+	gate: 'auto',
+} as const
+const check = (stepId: string, requirement: string): WorkflowStepDto => ({
+	stepId,
+	kind: 'custom_check',
+	role: 'reviewer',
+	requirement,
+	enabled: true,
+	gate: 'auto',
+	maxRetries: 0,
+})
+const first = check('check-context', '核对石桥与庭院的上下文')
+const second = check('check-rhythm', '核对句尾节奏')
+const handsOff = [
+	{ stepId: 'outline', role: 'archivist', gate: 'auto', enabled: true },
+	{
+		stepId: 'first_chapter_visual',
+		role: 'painter',
+		gate: 'auto',
+		enabled: true,
+	},
+	{ stepId: 'ch1_playtest', role: 'producer', gate: 'auto', enabled: true },
+] as const
+const off = [...noChapterModel, { ...inspection, enabled: false }] as const
+const status = (project: DomainProject, stepId: string, chapter = chapterId) =>
+	project.database
+		.prepare(
+			'SELECT status FROM workflow_step_state WHERE work_id=? AND scope_id=? AND step_id=?',
+		)
+		.get(workId, chapter, stepId)?.status
+async function configure(
+	h: Harness,
+	project: DomainProject,
+	steps: WorkflowStepDto[],
+) {
+	if (!project.store.getAsset(workId, 'main_visual')?.currentContent)
+		await prepareVisualResult({ project, workId, volumeId })
+	return h.call('workflow.update', {
+		workId,
+		scopeKind: 'work',
+		steps: [...handsOff, ...steps],
+	})
+}
+const lastText = (raw: string) =>
+	JSON.stringify(JSON.parse(raw).messages.at(-1).content)
+
+it('C28/C29/C30 · S17 · B04 有效职责、五个独立门禁、返修次数、依赖和四类预设往返，拒绝过期提交', () =>
+	hostTest(async ({ call, create }) => {
+		const { workId } = await create()
+		const catalog = await call('workflow.presets.list', { workId })
+		expect(catalog.presets.map((s) => s.name)).toEqual([
+			'default',
+			'full_auto',
+			'refined',
+		])
+		expect(catalog.current).toBe('default')
+		const full = await call('workflow.applyPreset', {
+			workId,
+			preset: 'full_auto',
+		})
+		expect(Object.values(full.manualChecks)).toEqual([
+			false,
+			false,
+			false,
+			false,
+			false,
+		])
+		const refined = await call('workflow.applyPreset', {
+			workId,
+			preset: 'refined',
+			planRevision: full.planRevision,
+		})
+		expect(refined.presetName).toBe('refined')
+		expect(
+			refined.steps.find((s) => s.stepId === 'chapter_publish'),
+		).toMatchObject({ pauseAfter: true })
+		expect(
+			refined.steps.find((s) => s.stepId === 'chapter_review'),
+		).toMatchObject({ maxReviewRounds: 5, maxRetries: 4 })
+		const manualChecks = {
+			outline: true,
+			illustrations: false,
+			style: false,
+			characters: true,
+			firstChapter: false,
+		}
+		const mixed = await call('workflow.update', {
+			workId,
+			scopeKind: 'work',
+			planRevision: refined.planRevision,
+			manualChecks,
+			steps: [
+				writer,
+				first,
+				{
+					...review,
+					maxReviewRounds: 47,
+					modelBinding: 'writing',
+					autoAccept: false,
+				},
+				{ ...paint, failurePolicy: 'stop_and_wait' },
+				inspection,
+			],
+		})
+		expect(mixed.manualChecks).toEqual(manualChecks)
+		expect(
+			mixed.steps.find((s) => s.stepId === 'chapter_review'),
+		).toMatchObject({
+			maxReviewRounds: 47,
+			maxRetries: 46,
+			modelBinding: 'writing',
+			autoAccept: false,
+			gate: 'manual',
+		})
+		expect(
+			mixed.steps
+				.filter((s) => s.allowedFailurePolicies.includes('use_placeholder'))
+				.map((s) => s.stepId),
+		).toEqual(['chapter_paint'])
+		expect(mixed.steps.find((s) => s.stepId === first.stepId)).toMatchObject({
+			requiredInputs: ['requirement', 'script'],
+			dependsOn: ['chapter_write'],
+		})
+		mixed.steps.forEach((s, i) => {
+			expect(s.order).toBe(i)
+			expect(s.requiredInputs.length).toBeGreaterThan(0)
+			expect(s.capabilities.length).toBeGreaterThan(0)
+			expect(s.outputs.length).toBeGreaterThan(0)
+			expect(s.completion).toBeTruthy()
+		})
+		const edited = await call('workflow.presets.list', { workId })
+		expect(edited.modified).toBe(true)
+		expect(edited.differences).toContain('chapter_review')
+		await expect(
+			call('workflow.applyPreset', {
+				workId,
+				preset: 'default',
+				planRevision: refined.planRevision,
+			}),
+		).rejects.toMatchObject({ code: 'stale_revision' })
+		for (const steps of [
+			[inspection, paint],
+			[{ ...writer, role: 'painter' as const }],
+			[{ ...writer, failurePolicy: 'use_placeholder' as const }],
+			[{ ...first, failurePolicy: 'keep_valid' as const }],
+			[first, first],
+			[{ ...review, maxRetries: 0, maxReviewRounds: 8 }],
+			[{ ...writer, dependsOn: ['chapter_review'] }],
+		]) {
+			await expect(
+				call('workflow.update', { workId, scopeKind: 'work', steps }),
+			).rejects.toBeDefined()
+			await expect(
+				call('workflow.presets.save', { workId, name: '非法', steps }),
+			).rejects.toBeDefined()
+		}
+		expect((await call('workflow.get', { workId })).planRevision).toBe(
+			mixed.planRevision,
+		)
+		const named = await call('workflow.presets.save', {
+			workId,
+			name: '雨夜复核',
+			planRevision: mixed.planRevision,
+		})
+		expect(named.steps.find((s) => s.stepId === first.stepId)).toMatchObject({
+			requirement: first.requirement,
+		})
+		expect(
+			(await call('workflow.applyPreset', { workId, preset: 'default' }))
+				.presetName,
+		).toBe('default')
+		const restored = await call('workflow.applyPreset', {
+			workId,
+			preset: '雨夜复核',
+		})
+		expect(restored).toMatchObject({
+			presetName: '雨夜复核',
+			modified: false,
+			manualChecks,
+		})
+		expect(
+			restored.steps.find((s) => s.stepId === 'chapter_paint')?.failurePolicy,
+		).toBe('stop_and_wait')
+		expect(
+			(await call('workflow.presets.list', { workId })).differences,
+		).toEqual([])
+	}))
+
+it('B04/B05 默认先核对目录和原图；全自动仍由资料员记录筛选结论、采用画风并发布', () =>
+	hostTest(async ({ root, call }) => {
+		const sourcePath = join(root, '庭院.epub')
+		await writeFile(sourcePath, await journeyEpub())
+		const book = await call('import.file', {
+			sourcePath,
+			title: '庭院',
+			folder: root,
+		})
+		if (book.status !== 'ready') throw Error('未建档')
+		const { workId, projectDir } = book
+		{
+			using seed = await DomainProject.open(projectDir)
+			await readyOutline(seed, workId)
+			await authorChapters(seed, workId)
+		}
+		for (const preset of ['default', 'full_auto'] as const)
+			for (const mode of ['record', 'strict'] as const) {
+				const base = join(root, preset)
+				const target = join(base, mode, 'project')
+				await cp(projectDir, target, { recursive: true })
+				using project = await DomainProject.open(target)
+				const h = crewHarness(base, mode, new Map([[workId, project]]))
+				try {
+					const plan = await h.call('workflow.applyPreset', { workId, preset })
+					expect(Object.values(plan.manualChecks)).toEqual(
+						Array(5).fill(preset === 'default'),
+					)
+					if (preset === 'full_auto') {
+						await prepareVisualResult({
+							project,
+							workId,
+							volumeId: project.store.getWork(workId)!.volumeId,
+						})
+						await h.call('workflow.update', {
+							workId,
+							scopeKind: 'work',
+							steps: [...off, ...handsOff],
+						})
+					}
+					await h.call('crew.start', { workId })
+					await h.idle()
+					if (preset === 'default') {
+						const item = await h.item(workId)
+						expect(item.decisionRef.decisionKind).toBe('outline')
+						const outline = await h.call('workflow.outline.get', { workId })
+						await h.call(
+							'session.proposal.resolve',
+							bindDecision(item.decisionRef, {
+								baseRevisions: outline.baseRevisions,
+							}),
+						)
+						await h.idle()
+						expect((await h.item(workId)).decisionRef.decisionKind).toBe(
+							'screen_illustrations',
+						)
+					} else {
+						const images = (
+							await h.call('canvas.get', { workId, kind: 'illustrations' })
+						).illustrations
+						expect(images?.map((i) => i.screenedBy)).toEqual([
+							'archivist',
+							'archivist',
+						])
+						expect(
+							project.store.getAsset(workId, 'main_visual')?.currentContent
+								?.contentId,
+						).toBeTruthy()
+						expect(
+							project.store.listChapters(workId).some((c) => c.published),
+						).toBe(true)
+					}
+					expect(h.requests.length).toBeGreaterThan(0)
+				} finally {
+					await h.shutdown()
+				}
+			}
+	}))
+
+it('S18/S19 · C29 单章跳步及两个同职务检查依次读取真实成果，结论重启后仍独立，有效回执才能沿用', () =>
+	replayScenario(
+		async (h, p) => {
+			await configure(h, p, [...off])
+			const updated = await h.call('workflow.update', {
+				workId,
+				scopeKind: 'chapter',
+				scopeId: chapterId,
+				steps: [
+					{ ...writer, enabled: false },
+					first,
+					second,
+					{ ...review, enabled: false },
+				],
+			})
+			expect(
+				updated.steps
+					.filter((s) => s.kind === 'custom_check')
+					.map((s) => s.stepId),
+			).toEqual([first.stepId, second.stepId])
+			expect(
+				(
+					await h.call('workflow.get', { workId, chapterId: 'ch-2' })
+				).steps.some((s) => s.kind === 'custom_check'),
+			).toBe(false)
+			const queue = await start(h)
+			expect(queue.entries[0].state, JSON.stringify(queue)).toBe('done')
+			const checks = h.requests.filter((raw) =>
+				lastText(raw).includes('只读检查'),
+			)
+			expect(checks).toHaveLength(2)
+			expect(lastText(checks[0])).toContain('灯下，雨声渐远。')
+			expect(lastText(checks[1])).toContain('庭院上下文一致')
+			expect(JSON.parse(checks[0]).tools ?? []).toHaveLength(0)
+			expect(status(p, first.stepId)).toBe('completed')
+			expect(status(p, second.stepId)).toBe('completed')
+			expect(status(p, 'chapter_review')).toBe('disabled')
+			expect(status(p, first.stepId, 'ch-2')).toBeUndefined()
+			await h.restart()
+			const saved = await h.call('workflow.get', { workId, chapterId })
+			const receipts = saved.steps.filter((s) => s.check)
+			expect(receipts.map((s) => s.check?.summary)).toEqual([
+				'庭院上下文一致',
+				'句尾节奏一致',
+			])
+			expect(receipts[0].allowedFailurePolicies).toContain('keep_valid')
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'chapter',
+				scopeId: chapterId,
+				steps: [{ ...first, failurePolicy: 'keep_valid' }, second],
+			})
+			p.store.updateChapterStatus(workId, chapterId, 'pending', {
+				bumpRevision: true,
+				published: false,
+			})
+			const invalid = await h.call('workflow.get', { workId, chapterId })
+			expect(
+				invalid.steps.find((s) => s.stepId === first.stepId)
+					?.allowedFailurePolicies,
+			).not.toContain('keep_valid')
+			await expect(
+				h.call('workflow.update', {
+					workId,
+					scopeKind: 'chapter',
+					scopeId: chapterId,
+					steps: [{ ...first, failurePolicy: 'keep_valid' }],
+				}),
+			).rejects.toBeDefined()
+		},
+		() => ({
+			offlineTurn(_n, body) {
+				const input = lastText(body)
+				if (input.includes('只读检查'))
+					return textSse({
+						verdict: 'pass',
+						summary: input.includes('只读检查：核对句尾')
+							? '句尾节奏一致'
+							: '庭院上下文一致',
+					})
+			},
+		}),
+	))
+
+it('S19 自定义检查未明确给出结论则按本步重试，上限后不发布', () =>
+	replayScenario(async (h, p) => {
+		await configure(h, p, [...off, { ...first, maxRetries: 1 }])
+		expect((await start(h)).entries[0].state).toBe('needs_attention')
+		expect(
+			h.requests.filter((raw) => lastText(raw).includes('只读检查')),
+		).toHaveLength(2)
+		expect(p.store.getChapter(workId, chapterId)?.published).toBe(false)
+		const row = (
+			await h.call('workflow.get', { workId, chapterId })
+		).steps.find((s) => s.stepId === first.stepId)
+		expect(row?.check).toMatchObject({
+			requirement: first.requirement,
+			verdict: 'missing',
+		})
+		expect(status(p, first.stepId)).toBe('failed')
+	}))
+
+for (const verdict of ['missing', 'revise', 'pass'] as const)
+	it('C28 零次返修仍执行一次审稿，按本轮实交结论判定：' + verdict, () =>
+		replayScenario(
+			async (h, p) => {
+				await configure(
+					h,
+					p,
+					off.map((s) =>
+						s.stepId === 'chapter_review' ? { ...review, maxRetries: 0 } : s,
+					),
+				)
+				await start(h)
+				const input = h.requests.filter((raw) =>
+					lastText(raw).includes('第 1/1 轮审校'),
+				)
+				expect(input).toHaveLength(verdict === 'pass' ? 2 : 1)
+				expect(status(p, 'chapter_review')).toBe(
+					verdict === 'pass' ? 'completed' : 'failed',
+				)
+				expect(p.store.getChapter(workId, chapterId)?.published).toBe(
+					verdict === 'pass',
+				)
+			},
+			() => ({
+				offlineTurn(_n, raw) {
+					const prompt = lastText(raw)
+					if (prompt.includes('轮审校') && verdict !== 'missing')
+						return kernelSseTurn('核实本章。', [
+							{
+								name: 'review_submit',
+								args: {
+									chapterId: prompt.includes('ch-2') ? 'ch-2' : chapterId,
+									verdict,
+									summary: '已与原文核对。',
+									issues: [],
+								},
+							},
+						])
+					return textSse('审校通过。')
+				},
+			}),
+		),
+	)
+
+it('S20 章末停顿在正式发布后产生真实检查点，不抢跑下一章', () =>
+	replayScenario(async (h, p) => {
+		await configure(h, p, [
+			...off,
+			{
+				stepId: 'chapter_publish',
+				role: 'producer',
+				enabled: true,
+				gate: 'auto',
+				pauseAfter: true,
+				pauseNote: '核对句尾',
+			},
+		])
+		await start(h)
+		const checkpoint = await h.item()
+		expect(checkpoint.decisionRef.decisionKind).toBe('checkpoint')
+		expect(p.store.getChapter(workId, chapterId)?.published).toBe(true)
+		expect(p.store.getChapter(workId, 'ch-2')?.published).toBe(false)
+		expect(status(p, 'chapter_publish')).toBe('waiting')
+		expect(status(p, 'chapter_write', 'ch-2')).toBeUndefined()
+	}))
+
+for (const failurePolicy of ['stop_and_wait', 'use_placeholder'] as const)
+	it('C29 同一出图失败按策略处理，验 DB 和实际正式文件：' + failurePolicy, () =>
+		replayScenario(async (h, p) => {
+			const assetId = 'cg-bridge'
+			// Adopt the unrelated style first: any subsequent image file is a target write.
+			const style = await prepareVisualResult({ project: p, workId, volumeId })
+			await h.call('bibleAssets.adoptCandidate', {
+				workId,
+				assetId: 'main_visual',
+				candidateId: style.candidate.candidateId,
+				targetRevision: style.asset.revision,
+			})
+			const old = pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await configure(
+				h,
+				p,
+				off.map((s) =>
+					s.stepId === 'chapter_paint' ? { ...paint, failurePolicy } : s,
+				),
+			)
+			const files = async () =>
+				(await readdir(p.root, { recursive: true }))
+					.filter((s) => /\.(?:png|webp|jpe?g)$/i.test(s))
+					.sort()
+			const before = await files()
+			await start(h)
+			expect(
+				h.requests.some((raw) => lastText(raw).includes('art_paint')),
+			).toBe(true)
+			const asset = p.store.getAsset(workId, assetId)!
+			const receipt = p.database
+				.prepare(
+					'SELECT placeholder_ref FROM asset WHERE work_id=? AND asset_id=?',
+				)
+				.get(workId, assetId)?.placeholder_ref
+			expect(status(p, 'chapter_paint')).toBe('failed')
+			if (failurePolicy === 'stop_and_wait') {
+				expect(asset.currentContent).toBeNull()
+				expect(receipt).toBeNull()
+				expect(await p.exists(old.filePath)).toBe(false)
+				expect(await files()).toEqual(before)
+				expect(status(p, 'chapter_publish')).toBeUndefined()
+				expect(p.store.getChapter(workId, chapterId)?.published).toBe(false)
+			} else {
+				expect(receipt).toBeTruthy()
+				const content = asset.currentContent!
+				expect(JSON.parse(String(receipt))).toEqual(content)
+				const data = await p.readFile(content.path)
+				expect(data.subarray(8, 12).toString()).toBe('WEBP')
+				expect(content.contentId).toContain(
+					createHash('sha256').update(data).digest('hex'),
+				)
+				expect(asset.status).not.toBe('drawn')
+				expect(status(p, 'chapter_publish')).toBeDefined()
+				expect(status(p, 'chapter_inspect')).not.toBe('completed')
+			}
+		}),
+	)

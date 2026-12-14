@@ -5,10 +5,16 @@ import type { ConfigStore } from '../../config'
 import {
 	type ArtImageEngine,
 	type ArtImageRenderResult,
+	evaluateWorkflowPlan,
 	resolveCrewRoleModel,
 	type SourceIndexPort,
 	type WriterConfigStore,
 } from '../../crew'
+import {
+	effectiveWork,
+	preferences,
+	writePreferences,
+} from '../../domain/settings'
 import { SourceIndex } from '../../domain/source'
 import {
 	buildTextModel,
@@ -48,9 +54,6 @@ export function createCrewModelResolver(
 		if ('configError' in current) {
 			throw { code: 'invalid_config', message: '配置文件损坏，无法解析模型' }
 		}
-		const targetKey =
-			context.isPainterVariant && role === 'painter' ? 'painterVariant' : role
-		const override = context.workOverrides?.[targetKey]
 		const resolveDirectProvider = async (ref: {
 			providerId: string
 			modelId: string
@@ -85,14 +88,11 @@ export function createCrewModelResolver(
 				apiKey: resolvedProvider.connection.apiKey,
 			}
 		}
-		if (override && typeof override === 'object') {
-			const direct = await resolveDirectProvider(override)
-			if (direct) {
-				return direct
-			}
-		}
 		const slotCheck = resolveCrewRoleModel(current, role, {
 			workOverrides: context.workOverrides,
+			workFastOverrides: context.workFastOverrides,
+			fast: context.fast,
+			stepBinding: context.stepBinding,
 			isPainterVariant: context.isPainterVariant,
 		})
 		if (!slotCheck.ok) {
@@ -123,16 +123,55 @@ export function createCrewModelResolver(
 
 export function createCrewToolContextFactory(deps: {
 	config: ConfigStore
-	writerConfigStore: WriterConfigStore
+	onPreferenceChange?: (
+		workId: string,
+		revision: string,
+		planRevision: string,
+		changedFields: string[],
+	) => void
 	strictReplayOptions(): ReplayOptions | undefined
 }): NonNullable<CrewAppDependencies['toolContextFactory']> {
-	const { config, writerConfigStore, strictReplayOptions } = deps
+	const { config, strictReplayOptions } = deps
 	return async (ctx) => {
 		const workDoc = await ctx.project.readOptional(
 			projectFiles.work(ctx.volumeId, ctx.workId),
 		)
+		const cfg = await config.get()
+		if ('configError' in cfg)
+			throw { code: 'invalid_config', message: '配置不可读。' }
+		const prefs = () => preferences(ctx.project, ctx.workId)
+		const writerConfigStore: WriterConfigStore = {
+			read: async () =>
+				prefs().writerOverride ?? (await config.resolveWriterDefaults()),
+			update: (change, options) =>
+				ctx.project.locks.withLock('settings:' + ctx.workId, async () => {
+					const before = await writerConfigStore.read()
+					const next = change(before)
+					options?.signal?.throwIfAborted()
+					const revision = ctx.project.store.runInTransaction(() => {
+						const rev = writePreferences(ctx.project, ctx.workId, {
+							writerOverride: next,
+						})
+						options?.onCommit?.(before)
+						return rev
+					})
+					const plan = evaluateWorkflowPlan(ctx.project, {
+						workId: ctx.workId,
+						volumeId: ctx.volumeId,
+					})
+					deps.onPreferenceChange?.(
+						ctx.workId,
+						String(revision),
+						plan.planRevision,
+						['writer'],
+					)
+					return next
+				}),
+		}
 		const migratedSettings = workDoc?.settings
-			? migrateWorkSettings(workDoc.settings)
+			? migrateWorkSettings(
+					effectiveWork(workDoc, prefs(), cfg.creationDefaults).settings,
+				)
 			: undefined
 		const customMarks = migratedSettings?.customMarks
 			? Object.keys(migratedSettings.customMarks)
@@ -323,6 +362,14 @@ export function createCrewToolContextFactory(deps: {
 			volumeId: ctx.volumeId,
 			imageEngine,
 			writerConfigStore,
+			roleSettings: cfg.production.roleSettings,
+			roleModelId: JSON.stringify([
+				cfg.production.roleModels?.[ctx.role],
+				cfg.assignments,
+			]),
+			creationDefaults: cfg.creationDefaults,
+			workflowPresets: cfg.workflowPresets,
+			onPreferenceChange: deps.onPreferenceChange,
 			...(customMarks ? { customMarks } : {}),
 			...(targetDimensions ? { targetDimensions } : {}),
 			...(sourceIndex ? { sourceIndex } : {}),

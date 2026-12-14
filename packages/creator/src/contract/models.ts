@@ -34,7 +34,14 @@ export const configModelCommands = {
 	'config.update': { input: configUpdateSchema, output: maskedConfigSchema },
 	'config.reset': { input: empty, output: maskedConfigSchema },
 	'config.migrateLegacyProviders': { input: empty, output: maskedConfigSchema },
-	'config.preflight': { input: empty, output: preflightResultSchema },
+	'config.preflight': {
+		input: obj({
+			workId: opt(str({ minLength: 1 })),
+			planRevision: opt(str({ minLength: 1 })),
+			chapterId: opt(str({ minLength: 1 })),
+		}),
+		output: preflightResultSchema,
+	},
 	'config.revealProviderKey': {
 		input: obj({ providerId: str({ minLength: 1 }) }),
 		output: obj({ apiKey: str() }),

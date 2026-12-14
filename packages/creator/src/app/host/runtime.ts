@@ -16,7 +16,6 @@ import {
 	type EventEnvelope,
 	validatedEvent,
 } from '../../contract'
-import type { WriterConfigStore } from '../../crew'
 import { EventReplay } from '../../events/replay'
 import {
 	publishBibleChanged,
@@ -172,20 +171,19 @@ export function createCreatorRuntime(
 		options.onActive?.(active)
 	}
 
-	const writerConfigStore: WriterConfigStore = {
-		read: () => config.resolveWriterDefaults(),
-		update: async (change, updateOptions) => {
-			const updated = await config.updateWriter(change, updateOptions)
-			publishConfigChanged()
-			return updated
-		},
-	}
-
 	const replayFetch = process.env.NL_REPLAY
 		? createReplayFetch(strictReplayOptions())
 		: undefined
 
 	const crewApp = createCrewAppRuntime({
+		async onWorkRenamed(workId, directory, title) {
+			await rememberBinding(workId, directory, title)
+			publishLibraryChanged(workId)
+		},
+		async saveWorkflowPreset(name, steps) {
+			await config.saveWorkflowPreset(name, steps)
+			publishConfigChanged()
+		},
 		cacheDir,
 		listBoundWorkIds: async () => {
 			const files = await existing(() =>
@@ -216,7 +214,28 @@ export function createCreatorRuntime(
 		...(replayFetch ? { fetch: replayFetch } : {}),
 		toolContextFactory: createCrewToolContextFactory({
 			config,
-			writerConfigStore,
+			onPreferenceChange(workId, revision, planRevision, changedFields) {
+				publish({
+					scope: 'work',
+					scopeId: workId,
+					seq: 0,
+					at: new Date().toISOString(),
+					event: {
+						type: 'crew.settingsChanged',
+						payload: {
+							workId,
+							revision,
+							planRevision,
+							roles: changedFields.includes('writer')
+								? ['writer']
+								: changedFields.includes('workflow')
+									? ['producer']
+									: [],
+							changedFields,
+						},
+					},
+				})
+			},
 			strictReplayOptions,
 		}),
 		onActiveChange: (workId, active) => {

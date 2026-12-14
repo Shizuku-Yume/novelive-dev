@@ -1,207 +1,227 @@
-import { createHash } from 'node:crypto'
 import {
 	defaultWorkSettings,
-	migrateWorkSettings,
 	projectFiles,
 	type Work,
-	type WorkSettings,
 } from '@novelive/format/model'
+import type { CommandOutput } from '../../contract'
+import type { CreationDefaults } from '../../contract/settings'
 import {
-	createPresetWorkflowSteps,
-	type EffectiveWorkflowPlan,
+	type CrewConfigLike,
 	evaluateWorkflowPlan,
+	presetStepsByName,
+	saveCheckedPlan,
 } from '../../crew'
-import { DomainProjectError } from '../../domain'
+import {
+	commitDomainWrite,
+	type DomainProject,
+	DomainProjectError,
+} from '../../domain/project'
+import {
+	effectiveWork,
+	ensureRevision,
+	preferences,
+	settingsRevision,
+	writePreferences,
+} from '../../domain/settings'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
-function computeSettingsRevision(
-	workDoc: Work,
-	plan: EffectiveWorkflowPlan,
-): string {
-	return createHash('sha256')
-		.update(
-			JSON.stringify({
-				language: workDoc.language,
-				settings: workDoc.settings,
-				preset: plan.preset,
-				batchingMode: plan.batchingMode,
-				steps: plan.steps,
-			}),
-		)
-		.digest('hex')
-		.slice(0, 16)
-}
-
-function buildWorkSettingsV2(workDoc: Work, plan: EffectiveWorkflowPlan) {
-	const migrated = migrateWorkSettings(workDoc.settings)
+function workSettings(
+	project: DomainProject,
+	workId: string,
+	doc: Work,
+	config: CrewConfigLike,
+): CommandOutput<'workSettings.get'> {
+	const prefs = preferences(project, workId)
+	const current = effectiveWork(doc, prefs, config.creationDefaults)
+	const {
+		adaptation,
+		stagingDensity,
+		requirements,
+		outputResolution,
+		accent,
+		accentSource,
+		customMarks,
+		fidelityReview,
+		styleReview,
+	} = current.settings
+	const plan = evaluateWorkflowPlan(project, {
+		workId,
+		volumeId: project.store.getWork(workId)!.volumeId,
+	})
 	return {
-		adaptation: migrated.adaptation,
-		stagingDensity: migrated.stagingDensity,
-		requirements: migrated.requirements,
-		language: workDoc.language,
-		outputResolution: migrated.outputResolution,
-		...(migrated.accent ? { accent: migrated.accent } : {}),
-		...(migrated.accentSource ? { accentSource: migrated.accentSource } : {}),
-		customMarks: migrated.customMarks,
-		workflowPreset: plan.preset,
-		batchingMode: plan.batchingMode,
-		fidelityReview: migrated.fidelityReview,
-		styleReview: migrated.styleReview,
+		revision: settingsRevision(prefs, plan.planRevision, [
+			config.creationDefaults,
+			doc.settings,
+			doc.language,
+		]),
+		planRevision: plan.planRevision,
+		overrides: prefs.settingOverrides ?? {},
+		settings: {
+			adaptation,
+			stagingDensity,
+			requirements,
+			outputResolution,
+			...(accent ? { accent } : {}),
+			...(accentSource ? { accentSource } : {}),
+			customMarks,
+			fidelityReview,
+			styleReview,
+			language: current.language,
+			workflowPreset: plan.preset,
+			batchingMode: plan.batchingMode,
+		},
 	}
 }
-
+function workFile(project: DomainProject, workId: string) {
+	const work = project.store.getWork(workId)
+	if (!work) throw new DomainProjectError('not_found', '找不到作品。', workId)
+	return projectFiles.work(work.volumeId, workId)
+}
 export const workSettingsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 	{
 		capability: 'workSettings',
 		register(registry, ctx) {
-			registry.register('workSettings.get', async (input) =>
+			registry.register('workSettings.get', ({ workId }) =>
 				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const work = project.store.getWork(input.workId)
-					if (!work) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到作品',
-							input.workId,
-						)
-					}
-					const workDoc = await project.read(
-						projectFiles.work(work.volumeId, input.workId),
+					const project = await ctx.openProjectForWork(workId)
+					const doc = await project.read(workFile(project, workId))
+					return workSettings(
+						project,
+						workId,
+						doc,
+						(await ctx.deps.readCrewConfig?.()) ?? {},
 					)
-					const plan = evaluateWorkflowPlan(project, {
-						workId: input.workId,
-						volumeId: work.volumeId,
-					})
-					return {
-						revision: computeSettingsRevision(workDoc, plan),
-						settings: buildWorkSettingsV2(workDoc, plan),
-					}
 				}),
 			)
-
-			registry.register('workSettings.save', async (input) =>
+			registry.register('workSettings.save', (input) =>
 				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const work = project.store.getWork(input.workId)
-					if (!work) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到作品',
-							input.workId,
+					const { workId, patch } = input
+					const project = await ctx.openProjectForWork(workId)
+					return project.locks.withLock('settings:' + workId, async () => {
+						const config = (await ctx.deps.readCrewConfig?.()) ?? {}
+						const file = workFile(project, workId)
+						const doc = await project.read(file)
+						const before = workSettings(project, workId, doc, config)
+						ensureRevision(input.revision, before.revision)
+						const { accent, followGlobal, ...fields } = patch
+						const overrides: CreationDefaults = {
+							...before.overrides,
+							...fields,
+						}
+						for (const key of followGlobal ?? []) delete overrides[key]
+						const defaults = {
+							...defaultWorkSettings(),
+							language: 'zh-CN',
+							workflowPreset: 'default',
+							batchingMode: 'chapter_by_chapter' as const,
+							...config.creationDefaults,
+						}
+						const next = effectiveWork(
+							doc,
+							{ settingOverrides: overrides },
+							defaults,
 						)
-					}
-					return project.locks.withLock(
-						`settings:${input.workId}`,
-						async () => {
-							const workFile = projectFiles.work(work.volumeId, input.workId)
-							const currentDoc = await project.read(workFile)
-							const currentPlan = evaluateWorkflowPlan(project, {
-								workId: input.workId,
-								volumeId: work.volumeId,
-							})
-							const currentRevision = computeSettingsRevision(
-								currentDoc,
-								currentPlan,
-							)
-							if (input.revision !== currentRevision) {
-								throw {
-									code: 'stale_revision',
-									message: '作品设置刚在别处更新过，请刷新后重试。',
+						if (accent === null) {
+							delete next.settings.accent
+							delete next.settings.accentSource
+						} else if (accent !== undefined) {
+							next.settings.accent = accent
+							next.settings.accentSource = 'manual'
+						}
+						const changed = new Set([
+							...Object.keys(fields),
+							...(followGlobal ?? []),
+						])
+						const requested = { ...defaults, ...overrides }
+						const altersPlan = [
+							'workflowPreset',
+							'batchingMode',
+							'styleReview',
+							'fidelityReview',
+						].some((k) => changed.has(k))
+						const saved = project.store.getWorkflowPlan(workId, 'work', workId)
+						const steps: import('../../domain/project').WorkflowStep[] =
+							changed.has('workflowPreset') || !saved
+								? presetStepsByName(
+										requested.workflowPreset,
+										config.workflowPresets,
+										requested.batchingMode,
+									)
+								: saved.steps
+						if (changed.has('batchingMode'))
+							for (const s of steps)
+								s.options = {
+									...s.options,
+									batchingMode: requested.batchingMode,
 								}
-							}
-
-							const migrated = migrateWorkSettings(currentDoc.settings)
-							const nextSettings: WorkSettings = {
-								...defaultWorkSettings(),
-								...migrated,
-							}
-							if (input.patch.adaptation !== undefined) {
-								nextSettings.adaptation = input.patch.adaptation
-							}
-							if (input.patch.stagingDensity !== undefined) {
-								nextSettings.stagingDensity = input.patch.stagingDensity
-							}
-							if (input.patch.requirements !== undefined) {
-								nextSettings.requirements = input.patch.requirements
-							}
-							if (input.patch.outputResolution !== undefined) {
-								nextSettings.outputResolution = input.patch.outputResolution
-							}
-							if (input.patch.customMarks !== undefined) {
-								nextSettings.customMarks = input.patch.customMarks
-							}
-							if (input.patch.fidelityReview !== undefined) {
-								nextSettings.fidelityReview = input.patch.fidelityReview
-							}
-							if (input.patch.styleReview !== undefined) {
-								nextSettings.styleReview = input.patch.styleReview
-							}
-							if (input.patch.accent !== undefined) {
-								if (input.patch.accent === null) {
-									delete nextSettings.accent
-									delete nextSettings.accentSource
-								} else {
-									nextSettings.accent = input.patch.accent
-									nextSettings.accentSource = 'manual'
+						if (changed.has('styleReview') || changed.has('fidelityReview')) {
+							let review = steps.find((s) => s.stepId === 'chapter_review')
+							if (!review) {
+								review = {
+									stepId: 'chapter_review',
+									role: 'reviewer',
+									gate: 'auto',
+									enabled: true,
 								}
+								steps.push(review)
 							}
-
-							const nextDoc: Work = {
-								...currentDoc,
-								language: input.patch.language ?? currentDoc.language,
-								settings: nextSettings,
+							review.enabled =
+								next.settings.fidelityReview || next.settings.styleReview
+							review.options = {
+								...review.options,
+								fidelityReview: next.settings.fidelityReview,
+								styleReview: next.settings.styleReview,
 							}
-							await project.write(workFile, nextDoc)
-							project.store.bumpWorkRevision(input.workId)
-
-							if (
-								input.patch.workflowPreset !== undefined ||
-								input.patch.batchingMode !== undefined
-							) {
-								const targetPreset =
-									input.patch.workflowPreset ??
-									(currentPlan.preset === 'custom'
-										? 'default'
-										: currentPlan.preset)
-								const targetBatching =
-									input.patch.batchingMode ?? currentPlan.batchingMode
-								const existingWorkPlan = project.store.getWorkflowPlan(
-									input.workId,
-									'work',
-									input.workId,
+						}
+						const outline = project.database
+							.prepare('SELECT outline_revision FROM work WHERE work_id=?')
+							.get(workId)?.outline_revision
+						await commitDomainWrite(project, {
+							files: [[file.path, JSON.stringify(next, null, '\t') + '\n']],
+							record() {
+								ensureRevision(
+									before.revision,
+									workSettings(project, workId, doc, config).revision,
 								)
-								const steps =
-									input.patch.workflowPreset !== undefined || !existingWorkPlan
-										? createPresetWorkflowSteps(targetPreset, {
-												batchingMode: targetBatching,
-											})
-										: existingWorkPlan.steps.map((step) => ({
-												...step,
-												options: {
-													...step.options,
-													batchingMode: targetBatching,
-												},
-											}))
-								project.store.upsertWorkflowPlan({
-									workId: input.workId,
-									scopeKind: 'work',
-									scopeId: input.workId,
-									steps,
-									updatedBy: 'user',
+								if (
+									project.database
+										.prepare(
+											'SELECT outline_revision FROM work WHERE work_id=?',
+										)
+										.get(workId)?.outline_revision !== outline
+								)
+									throw { code: 'stale_revision', message: '目录已变更。' }
+								if (altersPlan)
+									saveCheckedPlan(project, {
+										workId,
+										scopeKind: 'work',
+										scopeId: workId,
+										steps,
+										updatedBy: 'user',
+										planRevision: before.planRevision,
+									})
+								writePreferences(project, workId, {
+									settingOverrides: overrides,
 								})
-							}
-
-							const nextPlan = evaluateWorkflowPlan(project, {
-								workId: input.workId,
-								volumeId: work.volumeId,
-							})
-							ctx.deps.onSettingsSaved?.(input.workId)
-							return {
-								revision: computeSettingsRevision(nextDoc, nextPlan),
-								settings: buildWorkSettingsV2(nextDoc, nextPlan),
-							}
-						},
-					)
+							},
+						})
+						const result = workSettings(project, workId, next, config)
+						ctx.deps.onSettingsSaved?.(workId)
+						ctx.publishWorkEvent(workId, {
+							type: 'crew.settingsChanged',
+							payload: {
+								workId,
+								roles: altersPlan ? ['reviewer'] : [],
+								revision: result.revision,
+								planRevision: result.planRevision,
+								changedFields: [
+									...changed,
+									...(accent !== undefined ? ['accent'] : []),
+								],
+							},
+						})
+						return result
+					})
 				}),
 			)
 		},

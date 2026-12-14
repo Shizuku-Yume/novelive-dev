@@ -1,8 +1,4 @@
 import { latestGates } from '../../domain/gates'
-import { revisionOf } from './plan/policy'
-
-export { manualChecks } from './plan/policy'
-
 import type {
 	ChapterRecord,
 	CrewRole,
@@ -13,127 +9,34 @@ import type {
 	WorkflowStep,
 } from '../../domain/project'
 import {
-	WORKFLOW_PRESETS,
+	createPresetWorkflowSteps,
+	DEFAULT_MAX_RETRIES,
+	DEFAULT_MAX_REVIEW_ROUNDS,
+	type EffectiveWorkflowPlan,
+	evaluateWorkflowPlan,
+	type ResolvedWorkflowStep,
+	type WorkflowBatchingMode,
 	type WorkflowPresetName,
-	type WorkflowPresetStepDefinition,
-} from '../tools'
+} from '../../domain/settings'
 
-export type WorkflowBatchingMode =
-	| 'chapter_by_chapter'
-	| 'write_volume_then_paint'
-
-export type StandardWorkflowStepId =
-	| 'outline'
-	| 'first_chapter_visual'
-	| 'ch1_playtest'
-	| 'chapter_write'
-	| 'chapter_review'
-	| 'chapter_direct'
-	| 'chapter_paint'
-	| 'chapter_inspect'
-
-export const STANDARD_WORKFLOW_STEP_IDS: readonly StandardWorkflowStepId[] = [
-	'outline',
-	'first_chapter_visual',
-	'ch1_playtest',
-	'chapter_write',
-	'chapter_review',
-	'chapter_direct',
-	'chapter_paint',
-	'chapter_inspect',
-]
-
-export const CHAPTER_PIPELINE_STEP_IDS: readonly StandardWorkflowStepId[] = [
-	'chapter_write',
-	'chapter_review',
-	'chapter_direct',
-	'chapter_paint',
-	'chapter_inspect',
-]
-
-export const DEFAULT_MAX_RETRIES = 3
-export const DEFAULT_MAX_REVIEW_ROUNDS = 3
-export const DEFAULT_ASSET_CONCURRENCY = 8
-
-const BATCHING_MODES: readonly WorkflowBatchingMode[] = [
-	'chapter_by_chapter',
-	'write_volume_then_paint',
-]
-
-export interface ResolvedWorkflowStep extends WorkflowStep {
-	label: string
-	maxRetries: number
-	maxReviewRounds: number
-	batchingMode: WorkflowBatchingMode
-	pauseAfter: boolean
-	sourceScope: WorkflowScopeKind | 'preset'
-}
-
-export interface EffectiveWorkflowPlan {
-	planRevision: string
-	sourceRevisions: { scope: string; revision: string }[]
-	workId: string
-	volumeId?: string
-	chapterId?: string
-	chapterSeq?: number
-	preset: WorkflowPresetName | 'custom'
-	batchingMode: WorkflowBatchingMode
-	steps: ResolvedWorkflowStep[]
-	stepMap: Record<string, ResolvedWorkflowStep>
-}
-
-function isBatchingMode(value: unknown): value is WorkflowBatchingMode {
-	return (
-		typeof value === 'string' &&
-		(BATCHING_MODES as readonly string[]).includes(value)
-	)
-}
-
-function readNumberOption(
-	options: Record<string, unknown> | undefined,
-	key: string,
-): number | undefined {
-	const value = options?.[key]
-	return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function readStringOption(
-	options: Record<string, unknown> | undefined,
-	key: string,
-): string | undefined {
-	const value = options?.[key]
-	return typeof value === 'string' && value.length > 0 ? value : undefined
-}
-
-function stepDefinitionToWorkflowStep(
-	item: WorkflowPresetStepDefinition,
-	batchingMode?: WorkflowBatchingMode,
-): WorkflowStep {
-	return {
-		stepId: item.id,
-		role: item.role,
-		enabled: item.enabled,
-		gate: item.gate,
-		...(item.maxRetries !== undefined ? { maxRetries: item.maxRetries } : {}),
-		options: {
-			label: item.label,
-			...(item.maxReviewRounds !== undefined
-				? { maxReviewRounds: item.maxReviewRounds }
-				: {}),
-			...(batchingMode !== undefined ? { batchingMode } : {}),
-		},
-	}
-}
-
-export function createPresetWorkflowSteps(
-	preset: WorkflowPresetName,
-	options?: { batchingMode?: WorkflowBatchingMode },
-): WorkflowStep[] {
-	return WORKFLOW_PRESETS[preset].map((item) =>
-		stepDefinitionToWorkflowStep(item, options?.batchingMode),
-	)
-}
-
+export {
+	assertPresetDefinition,
+	CHAPTER_PIPELINE_STEP_IDS,
+	createPresetWorkflowSteps,
+	DEFAULT_ASSET_CONCURRENCY,
+	DEFAULT_MAX_RETRIES,
+	DEFAULT_MAX_REVIEW_ROUNDS,
+	type EffectiveWorkflowPlan,
+	evaluateWorkflowPlan,
+	presetCatalog,
+	presetStepsByName,
+	type ResolvedWorkflowStep,
+	STANDARD_WORKFLOW_STEP_IDS,
+	type StandardWorkflowStepId,
+	saveCheckedPlan,
+	type WorkflowBatchingMode,
+} from '../../domain/settings'
+export { manualChecks } from './plan/policy'
 export function ensureDefaultWorkflowPlan(
 	project: DomainProject,
 	workId: string,
@@ -245,204 +148,6 @@ function applyPatchToStep(
 				: {}),
 		options: nextOptions,
 	}
-}
-
-interface PlanLayer {
-	scope: WorkflowScopeKind | 'preset'
-	steps: WorkflowStep[]
-}
-
-function collectPlanLayers(
-	project: DomainProject,
-	input: {
-		workId: string
-		volumeId?: string
-		chapterId?: string
-		fallbackPreset?: WorkflowPresetName
-	},
-): PlanLayer[] {
-	const preset = input.fallbackPreset ?? 'default'
-	const layers: PlanLayer[] = [
-		{ scope: 'preset', steps: createPresetWorkflowSteps(preset) },
-	]
-	const workPlan = project.store.getWorkflowPlan(
-		input.workId,
-		'work',
-		input.workId,
-	)
-	if (workPlan) {
-		layers.push({ scope: 'work', steps: workPlan.steps })
-	}
-	if (input.volumeId) {
-		const volumePlan = project.store.getWorkflowPlan(
-			input.workId,
-			'volume',
-			input.volumeId,
-		)
-		if (volumePlan) {
-			layers.push({ scope: 'volume', steps: volumePlan.steps })
-		}
-	}
-	if (input.chapterId) {
-		const chapterPlan = project.store.getWorkflowPlan(
-			input.workId,
-			'chapter',
-			input.chapterId,
-		)
-		if (chapterPlan) {
-			layers.push({ scope: 'chapter', steps: chapterPlan.steps })
-		}
-	}
-	return layers
-}
-
-function mergeLayerSteps(layers: PlanLayer[]): {
-	stepId: string
-	step: WorkflowStep
-	sourceScope: WorkflowScopeKind | 'preset'
-}[] {
-	const merged: {
-		stepId: string
-		step: WorkflowStep
-		sourceScope: WorkflowScopeKind | 'preset'
-	}[] = []
-	const indexById = new Map<string, number>()
-	for (const layer of layers) {
-		for (const step of layer.steps) {
-			const existingIndex = indexById.get(step.stepId)
-			if (existingIndex === undefined) {
-				indexById.set(step.stepId, merged.length)
-				merged.push({ stepId: step.stepId, step, sourceScope: layer.scope })
-				continue
-			}
-			const base = merged[existingIndex]
-			const mergedStep: WorkflowStep = {
-				stepId: step.stepId,
-				role: step.role ?? base.step.role,
-				enabled: step.enabled ?? base.step.enabled,
-				gate: step.gate ?? base.step.gate,
-				...(step.maxRetries !== undefined
-					? { maxRetries: step.maxRetries }
-					: base.step.maxRetries !== undefined
-						? { maxRetries: base.step.maxRetries }
-						: {}),
-				options: { ...base.step.options, ...step.options },
-			}
-			merged[existingIndex] = {
-				stepId: step.stepId,
-				step: mergedStep,
-				sourceScope: layer.scope,
-			}
-		}
-	}
-	return merged
-}
-
-function resolveStep(
-	step: WorkflowStep,
-	sourceScope: WorkflowScopeKind | 'preset',
-	planBatchingMode: WorkflowBatchingMode,
-): ResolvedWorkflowStep {
-	const label = readStringOption(step.options, 'label') ?? '制作步骤'
-	const stepBatching = step.options?.batchingMode
-	return {
-		...step,
-		label,
-		maxRetries: step.maxRetries ?? DEFAULT_MAX_RETRIES,
-		maxReviewRounds:
-			readNumberOption(step.options, 'maxReviewRounds') ??
-			DEFAULT_MAX_REVIEW_ROUNDS,
-		batchingMode: isBatchingMode(stepBatching)
-			? stepBatching
-			: planBatchingMode,
-		pauseAfter: step.options?.pauseAfter === true,
-		sourceScope,
-	}
-}
-
-function detectPreset(
-	steps: ResolvedWorkflowStep[],
-): WorkflowPresetName | 'custom' {
-	for (const presetName of ['default', 'full_auto'] as const) {
-		const presetSteps = WORKFLOW_PRESETS[presetName]
-		if (presetSteps.length !== steps.length) {
-			continue
-		}
-		let matches = true
-		for (let index = 0; index < presetSteps.length; index += 1) {
-			const presetStep = presetSteps[index]
-			const step = steps[index]
-			if (
-				step.stepId !== presetStep.id ||
-				step.enabled !== presetStep.enabled ||
-				step.gate !== presetStep.gate ||
-				step.role !== presetStep.role
-			) {
-				matches = false
-				break
-			}
-		}
-		if (matches) {
-			return presetName
-		}
-	}
-	return 'custom'
-}
-
-function resolvePlanBatchingMode(layers: PlanLayer[]): WorkflowBatchingMode {
-	for (const layer of [...layers].reverse()) {
-		for (const step of layer.steps) {
-			const value = step.options?.batchingMode
-			if (isBatchingMode(value)) {
-				return value
-			}
-		}
-	}
-	return 'chapter_by_chapter'
-}
-
-export function evaluateWorkflowPlan(
-	project: DomainProject,
-	input: {
-		workId: string
-		volumeId?: string
-		chapterId?: string
-		chapterSeq?: number
-		fallbackPreset?: WorkflowPresetName
-	},
-): EffectiveWorkflowPlan {
-	const layers = collectPlanLayers(project, input)
-	const merged = mergeLayerSteps(layers)
-	const batchingMode = resolvePlanBatchingMode(layers)
-	const steps = merged.map((entry) =>
-		resolveStep(entry.step, entry.sourceScope, batchingMode),
-	)
-	const stepMap: Record<string, ResolvedWorkflowStep> = {}
-	for (const step of steps) {
-		stepMap[step.stepId] = step
-	}
-	const plan: EffectiveWorkflowPlan = {
-		planRevision: revisionOf(steps),
-		sourceRevisions: layers.map((l) => ({
-			scope: l.scope,
-			revision: revisionOf(l.steps),
-		})),
-		workId: input.workId,
-		preset: detectPreset(steps),
-		batchingMode,
-		steps,
-		stepMap,
-	}
-	if (input.volumeId !== undefined) {
-		plan.volumeId = input.volumeId
-	}
-	if (input.chapterId !== undefined) {
-		plan.chapterId = input.chapterId
-	}
-	if (input.chapterSeq !== undefined) {
-		plan.chapterSeq = input.chapterSeq
-	}
-	return plan
 }
 
 export function patchWorkflowPlanStep(

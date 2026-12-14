@@ -487,6 +487,8 @@ export async function extractEpub(
 			illustrations: [],
 		}
 		const title = all(opf, 'title')[0]
+		const author = all(opf, 'creator').map(text).filter(Boolean).join('、')
+		if (author) book.metadata.author = author
 		const language = all(opf, 'language')[0]
 		if (title && text(title)) book.metadata.title = text(title)
 		if (language && text(language)) book.metadata.language = text(language)

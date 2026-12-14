@@ -10,6 +10,11 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import {
+	failurePolicySchema,
+	roleModelBindingSchema,
+	stepKindSchema,
+} from '../../../contract/settings'
+import {
 	CREW_ROLES,
 	PROPOSAL_TARGET_KINDS,
 	WORKFLOW_GATES,
@@ -24,6 +29,16 @@ export const readPlanSchema = obj({
 export type ReadPlanArgs = Static<typeof readPlanSchema>
 
 const workflowStepInputSchema = obj({
+	kind: opt(stepKindSchema),
+	dependsOn: opt(arr(str({ minLength: 1 }), { uniqueItems: true })),
+	modelBinding: opt(roleModelBindingSchema),
+	failurePolicy: opt(failurePolicySchema),
+	autoAccept: opt(bool()),
+	pauseAfter: opt(bool()),
+	pauseNote: opt(str()),
+	requirement: opt(str({ minLength: 1 })),
+	confirmCharacters: opt(bool()),
+	confirmIllustrations: opt(bool()),
 	id: str({ minLength: 1 }),
 	label: opt(str({ minLength: 1 })),
 	role: oneOf(CREW_ROLES),
@@ -36,7 +51,8 @@ const workflowStepInputSchema = obj({
 export const updatePlanSchema = obj({
 	scopeKind: opt(oneOf(WORKFLOW_SCOPE_KINDS)),
 	scopeId: opt(str({ minLength: 1 })),
-	preset: opt(oneOf(['default', 'full_auto'] as const)),
+	preset: opt(str({ minLength: 1 })),
+	planRevision: opt(str({ minLength: 1 })),
 	steps: opt(arr(workflowStepInputSchema, { minItems: 1 })),
 })
 
@@ -48,6 +64,7 @@ const customMarkInputSchema = obj({
 })
 
 export const updateWorkSettingsSchema = obj({
+	requirements: opt(str()),
 	adaptation: opt(oneOf(['faithful', 'balanced', 'condensed'] as const)),
 	density: opt(oneOf(['loose', 'standard', 'aggressive'] as const)),
 	targetLanguage: opt(str({ minLength: 1 })),

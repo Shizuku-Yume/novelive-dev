@@ -185,6 +185,28 @@ export async function extractDocx(
 				? entry.getData(new TextWriter(), { checkSignature: true })
 				: undefined
 		}
+		const core = await read('docProps/core.xml')
+		const metadata: ExtractedBook['metadata'] = {}
+		if (core) {
+			for (const root of xml(core).children) {
+				if (typeof root === 'string') continue
+				for (const node of root.children) {
+					if (
+						typeof node === 'string' ||
+						node.uri !== 'http://purl.org/dc/elements/1.1/'
+					)
+						continue
+					const value = node.children
+						.filter((x) => typeof x === 'string')
+						.join('')
+						.trim()
+					if (!value) continue
+					if (node.name === 'creator') metadata.author = value
+					if (node.name === 'title') metadata.title = value
+					if (node.name === 'language') metadata.language = value
+				}
+			}
+		}
 		const packageRels = await read('_rels/.rels')
 		const mainPart =
 			(packageRels && relationshipTarget(packageRels, 'officeDocument', '')) ||
@@ -420,7 +442,7 @@ export async function extractDocx(
 			status: 'ready',
 			book: {
 				format: 'docx',
-				metadata: {},
+				metadata,
 				volumes,
 				illustrations: [
 					...covers.flatMap(({ archivePath, volume, beforeBody }) => {

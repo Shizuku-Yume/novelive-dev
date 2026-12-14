@@ -102,6 +102,7 @@ export type ExtractBookResult =
 	  }
 
 export interface ImportSourceInput extends ExtractBookInput {
+	workForVolume?: (volumeId: string, index: number) => string
 	workId?: string
 	title?: string
 }
@@ -260,7 +261,19 @@ export async function importSourceIntoProject(
 		})
 	}
 
-	for (const volume of extracted.volumes) {
+	const owner = (vol: string, index: number) =>
+		input.workForVolume?.(vol, index) ?? input.workId
+	for (const [index, volume] of extracted.volumes.entries()) {
+		const target = owner(volume.volumeId, index)
+		if (target && input.workForVolume) {
+			seq = 0
+			if (!project.store.getWork(target))
+				project.store.upsertWork({
+					workId: target,
+					volumeId: volume.volumeId,
+					title: input.title ?? volume.title,
+				})
+		}
 		for (const chapter of volume.chapters) {
 			seq += 1
 			const textPath = projectFiles.chapterText(chapter.chapterId)
@@ -274,9 +287,9 @@ export async function importSourceIntoProject(
 			await project.writeFile(textPath, textBody)
 			await project.writeFile(notesPath, notesBody)
 
-			if (input.workId) {
+			if (target) {
 				project.store.upsertChapter({
-					workId: input.workId,
+					workId: target,
 					chapterId: chapter.chapterId,
 					volumeId: volume.volumeId,
 					title: chapter.title,
@@ -307,7 +320,10 @@ export async function importSourceIntoProject(
 		const workId = input.workId
 		indexImportedSource(
 			project.database,
-			extracted.volumes.map((volume) => ({ ...volume, workId })),
+			extracted.volumes.map((volume, index) => ({
+				...volume,
+				workId: owner(volume.volumeId, index) ?? workId,
+			})),
 			images?.illustrations,
 		)
 	}

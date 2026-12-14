@@ -13,6 +13,11 @@ import {
 	roleModelDefaults,
 	type TextSlot,
 } from '../contract/config-schema'
+import {
+	type CrewRoleModelBinding,
+	resolveCrewRoleModel,
+	type WorkRoleModelOverrides,
+} from '../infra/config'
 import { catalogCapabilities } from './catalog'
 import {
 	findProviderModel,
@@ -141,17 +146,73 @@ function textRoleRow(
 		modelLabel: bound.modelLabel,
 	})
 }
+export interface PreflightScope {
+	work?: WorkRoleModelOverrides
+	steps?: {
+		role: Exclude<ProductionRole, 'painterVariant'>
+		stepId: string
+		modelBinding?: CrewRoleModelBinding | null
+		missingTools?: string[]
+	}[]
+	planRevision?: string
+}
 function productionRoleRow(
 	config: Config,
 	role: string,
 	productionRole: ProductionRole,
+	work?: WorkRoleModelOverrides,
+	stepBinding?: CrewRoleModelBinding,
 ): PreflightRole {
-	const bound = resolveRoleBinding(config, productionRole)
-	return buildTextRoleRow(role, bound.slot, bound.resolved, {
+	const model = resolveCrewRoleModel(
+		config,
+		productionRole === 'painterVariant' ? 'painter' : productionRole,
+		{
+			workOverrides: work,
+			stepBinding,
+			isPainterVariant: productionRole === 'painterVariant',
+		},
+	)
+	const binding =
+		stepBinding ??
+		work?.[productionRole] ??
+		config.production?.roleModels?.[productionRole]
+	const bound = model.ok
+		? model
+		: resolveRoleBinding(
+				binding && config.production
+					? {
+							...config,
+							production: {
+								...config.production,
+								roleModels: {
+									...config.production.roleModels,
+									[productionRole]: binding,
+								},
+							},
+						}
+					: config,
+				productionRole,
+			)
+	const row = buildTextRoleRow(role, bound.slot, bound.resolved, {
 		source: bound.source,
 		provider: bound.provider,
 		modelLabel: bound.modelLabel,
 	})
+	row.bindingSource = stepBinding
+		? 'step'
+		: work?.[productionRole]
+			? 'work'
+			: config.production?.roleModels?.[productionRole]
+				? 'global'
+				: 'default'
+	if (!model.ok) {
+		row.fallbackReason = model.reason
+		if (!row.problems.length)
+			row.problems.push({ role, slot: row.slot, problem: 'vision_required' })
+	} else if (model.fallbackFrom) row.fallbackReason = 'slot_unavailable'
+	else if (binding && typeof binding === 'object' && !model.directRef)
+		row.fallbackReason = 'binding_unavailable'
+	return row
 }
 
 function imageRoleRow(config: Config): PreflightRole {
@@ -189,10 +250,13 @@ function imageRoleRow(config: Config): PreflightRole {
  * image model. Rows are computed independently even when roles share a slot —
  * consumers group as needed.
  */
-export function computePreflight(config: Config): PreflightResult {
+export function computePreflight(
+	config: Config,
+	scope: PreflightScope = {},
+): PreflightResult {
 	const roles: PreflightRole[] = []
 	for (const role of Object.keys(roleModelDefaults) as ProductionRole[]) {
-		roles.push(productionRoleRow(config, role, role))
+		roles.push(productionRoleRow(config, role, role, scope.work))
 	}
 	for (const entry of chatRoleResolutions) {
 		roles.push(
@@ -202,9 +266,62 @@ export function computePreflight(config: Config): PreflightResult {
 						config,
 						entry.role,
 						entry.productionRole as ProductionRole,
+						scope.work,
 					),
 		)
 	}
 	roles.push(imageRoleRow(config))
-	return { roles, ok: roles.every((row) => row.problems.length === 0) }
+	const steps = (scope.steps ?? []).map((step) => ({
+		...productionRoleRow(
+			config,
+			step.role,
+			step.role,
+			scope.work,
+			step.modelBinding ?? undefined,
+		),
+		stepId: step.stepId,
+	}))
+	const problems: NonNullable<PreflightResult['problems']> = []
+	for (const row of [
+		...roles.filter((r) => !r.role.startsWith('chat-')),
+		...steps,
+	]) {
+		for (const issue of row.problems)
+			problems.push({
+				role: row.role,
+				...(row.stepId ? { stepId: row.stepId } : {}),
+				code: issue.problem,
+				capability:
+					row.role === 'image'
+						? 'image'
+						: issue.problem === 'vision_required'
+							? 'vision'
+							: 'text',
+				settingRoute:
+					row.role === 'image'
+						? 'settings/models/image'
+						: 'settings/crew/' + row.role,
+				actions:
+					issue.problem === 'vision_required'
+						? ['open_connection', 'skip_inspection']
+						: ['open_connection'],
+			})
+	}
+	for (const step of scope.steps ?? [])
+		for (const capability of step.missingTools ?? [])
+			problems.push({
+				role: step.role,
+				stepId: step.stepId,
+				code: 'tool_disabled',
+				capability,
+				settingRoute: 'settings/crew/' + step.role,
+				actions: ['enable_tool'],
+			})
+	return {
+		roles,
+		steps,
+		problems,
+		...(scope.planRevision ? { planRevision: scope.planRevision } : {}),
+		ok: problems.length === 0 && roles.every((r) => !r.problems.length),
+	}
 }

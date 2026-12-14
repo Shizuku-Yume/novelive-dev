@@ -138,6 +138,7 @@ export interface CrewWorkflowSchedulerOptions {
 			workId: string
 			sessionId: string
 			isPainterVariant?: boolean
+			stepBinding?: import('../../../contract/config-schema').RoleModelBinding
 		},
 	) => Model<Api> | Promise<Model<Api>>
 	resolveApiKey?: (
@@ -147,6 +148,7 @@ export interface CrewWorkflowSchedulerOptions {
 			sessionId: string
 			model: Model<Api>
 			isPainterVariant?: boolean
+			stepBinding?: import('../../../contract/config-schema').RoleModelBinding
 		},
 	) => string | undefined | Promise<string | undefined>
 	streamFn?: StreamFn
@@ -186,6 +188,8 @@ export interface CrewWorkflowSchedulerOptions {
 }
 
 export interface StepRunRoleTurnInput {
+	stepId?: string
+	allowedTools?: readonly string[]
 	proposalOnly?: boolean
 	project: DomainProject
 	runtime: RoleSessionRuntime

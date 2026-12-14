@@ -203,6 +203,7 @@ export async function extractPdf(bytes: Uint8Array): Promise<ImportExtraction> {
 			}
 		const { info } = await document.getMetadata()
 		const title = (info as { Title?: string }).Title?.trim()
+		const author = (info as { Author?: string }).Author?.trim()
 		const structure = parseTxt(text)
 		const volumes = structure.volumes.flatMap((volume) => {
 			const chapters = volume.chapters
@@ -218,7 +219,14 @@ export async function extractPdf(bytes: Uint8Array): Promise<ImportExtraction> {
 			throw new PdfImportError('no_body_text', 'PDF 无可导入的正文')
 		return {
 			status: 'ready',
-			book: { format: 'pdf', metadata: title ? { title } : {}, volumes },
+			book: {
+				format: 'pdf',
+				metadata: {
+					...(title ? { title } : {}),
+					...(author ? { author } : {}),
+				},
+				volumes,
+			},
 		}
 	} finally {
 		await task.destroy()

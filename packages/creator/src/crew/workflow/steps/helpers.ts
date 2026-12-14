@@ -14,6 +14,11 @@ import type {
 	SessionRecord,
 } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
+import {
+	effectiveWork,
+	preferences,
+	rolePreference,
+} from '../../../domain/settings'
 import { sourceImportId } from '../../../domain/source'
 import { roleDisplayName } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
@@ -337,6 +342,17 @@ export async function computeWorkflowStepHash(
 		}))
 
 	const stepSpec = plan.stepMap[stepId]
+	const prefs = preferences(project, workId)
+	const baseCtx = await options.toolContextFactory?.({
+		project,
+		workId,
+		volumeId,
+		role,
+		sessionId: [workId, chapterId, stepId, 'hash'].join(':'),
+	})
+	const effective = workDoc
+		? effectiveWork(workDoc, prefs, baseCtx?.creationDefaults)
+		: undefined
 	const baseParts: Record<string, unknown> = {
 		stepId,
 		workId,
@@ -353,10 +369,19 @@ export async function computeWorkflowStepHash(
 					options: stepSpec.options ?? null,
 				}
 			: null,
-		workSettings: workDoc
+		rolePreference: rolePreference(
+			baseCtx?.roleSettings?.[role],
+			prefs.roleOverrides?.[role],
+		),
+		modelBinding:
+			stepSpec?.options?.modelBinding ??
+			prefs.memberModelOverrides?.[role] ??
+			baseCtx?.roleModelId ??
+			null,
+		workSettings: effective
 			? {
-					language: workDoc.language,
-					settings: workDoc.settings,
+					language: effective.language,
+					settings: effective.settings,
 				}
 			: null,
 		rules,
@@ -390,22 +415,8 @@ export async function computeWorkflowStepHash(
 		baseParts.sourceTextHash = sourceTextHash
 
 		if (stepId === 'chapter_write') {
-			const baseCtx = options.toolContextFactory
-				? await options.toolContextFactory({
-						project,
-						workId,
-						volumeId,
-						role,
-						sessionId: `${workId}:${chapterId}:hash`,
-					})
-				: undefined
-			if (baseCtx?.writerConfigStore) {
-				try {
-					baseParts.writerConfig = await baseCtx.writerConfigStore.read()
-				} catch {
-					baseParts.writerConfig = null
-				}
-			}
+			if (baseCtx?.writerConfigStore)
+				baseParts.writerConfig = await baseCtx.writerConfigStore.read()
 			const chapterDoc = await project.readOptional(
 				projectFiles.chapter({ workId, volumeId, chapterId }),
 			)

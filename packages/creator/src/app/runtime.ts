@@ -11,6 +11,7 @@ import { type DomainProject, DomainProjectError } from '../domain'
 import { boardDelta, projectionSeq } from '../domain/board'
 import { intent } from '../domain/execution'
 import { itemSequence } from '../domain/items'
+import { bindRoleDefaults } from '../domain/settings'
 import { toCrewCommandError } from './command-errors'
 import {
 	type CrewAppDependencies,
@@ -115,6 +116,10 @@ export class CrewAppRuntime {
 			openProjectForWork: async (workId) => {
 				await this.ensureRecovered()
 				const project = await this.projectRegistry.openForWork(workId)
+				bindRoleDefaults(
+					project,
+					(await this.deps.readCrewConfig?.())?.production?.roleSettings,
+				)
 				if (project.store.getWork(workId) && !this.restored.has(workId)) {
 					this.ensureScheduler(workId, project).queue.restore(workId)
 					await this.restoreWork(workId, project)
@@ -167,6 +172,10 @@ export class CrewAppRuntime {
 			// 先还原所有作品的全局次序，再允许任一决定回队，最后才可取槽。
 			for (const id of new Set(ids)) {
 				const project = await this.projectRegistry.openForWork(id)
+				bindRoleDefaults(
+					project,
+					(await this.deps.readCrewConfig?.())?.production?.roleSettings,
+				)
 				if (!project.store.getWork(id)) continue
 				this.ensureScheduler(id, project).queue.restore(id)
 				bound.set(id, project)
@@ -288,6 +297,7 @@ export class CrewAppRuntime {
 					workId: context.workId,
 					sessionId: context.sessionId,
 					isPainterVariant: context.isPainterVariant,
+					stepBinding: context.stepBinding,
 					workOverrides: overrides,
 				})
 				return resolved.apiKey

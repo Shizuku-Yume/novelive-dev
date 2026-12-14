@@ -7,6 +7,15 @@ import {
 } from '../../../agent-runtime'
 import { chapterDisplayLabel, volumeDisplayLabel } from '../../../domain/assets'
 import type { WorkflowScopeKind, WorkflowStep } from '../../../domain/project'
+import {
+	effectiveWork,
+	evaluateWorkflowPlan,
+	normalizePlanInput,
+	preferences,
+	presetStepsByName,
+	saveCheckedPlan,
+	validateScope,
+} from '../../../domain/settings'
 import { roleDisplayName } from '../crew-sync'
 import {
 	ADAPTATION_LABELS,
@@ -22,7 +31,6 @@ import {
 	type UpdatePlanArgs,
 	updatePlanSchema,
 } from './params'
-import { toWorkflowSteps, WORKFLOW_PRESETS } from './presets'
 import type {
 	ReadPlanDetails,
 	UpdatePlanDetails,
@@ -45,17 +53,29 @@ export function createWorkflowReadPlanTool(
 		replay: 'safe',
 		async execute(_toolCallId, params: ReadPlanArgs) {
 			const volumeId = params.volumeId ?? ctx.volumeId
-			const steps = ctx.project.store.resolveWorkflowPlan(ctx.workId, {
+			validateScope(ctx.project, ctx.workId, 'volume', volumeId)
+			if (params.chapterId)
+				validateScope(ctx.project, ctx.workId, 'chapter', params.chapterId)
+			const { steps, planRevision } = evaluateWorkflowPlan(ctx.project, {
+				workId: ctx.workId,
 				volumeId,
-				...(params.chapterId ? { chapterId: params.chapterId } : {}),
+				chapterId: params.chapterId,
 			})
 			const workRecord = ctx.project.store.getWork(ctx.workId)
-			const workDoc = await ctx.project.readOptional(
+			const sourceDoc = await ctx.project.readOptional(
 				projectFiles.work(volumeId, ctx.workId),
 			)
+			const workDoc = sourceDoc
+				? effectiveWork(
+						sourceDoc,
+						preferences(ctx.project, ctx.workId),
+						ctx.creationDefaults,
+					)
+				: undefined
 			const settings: WorkSettingsSummary | null = workDoc
 				? {
 						adaptation: workDoc.settings.adaptation,
+						requirements: workDoc.settings.requirements,
 						density: workDoc.settings.stagingDensity,
 						targetLanguage: workDoc.language,
 						resolution: workDoc.settings.outputResolution,
@@ -88,6 +108,7 @@ export function createWorkflowReadPlanTool(
 				],
 				details: {
 					steps,
+					planRevision,
 					workStatus: workRecord?.status ?? null,
 					settings,
 					volumeId,
@@ -207,26 +228,24 @@ export function createWorkflowUpdatePlanTool(
 			}
 
 			const steps: WorkflowStep[] = params.preset
-				? toWorkflowSteps(WORKFLOW_PRESETS[params.preset])
-				: toWorkflowSteps(
-						(params.steps ?? []).map((step) => ({
-							id: step.id,
-							label: step.label ?? '制作步骤',
-							role: step.role,
-							enabled: step.enabled,
-							gate: step.gate,
-							maxRetries: step.maxRetries,
-							maxReviewRounds: step.maxReviewRounds,
+				? presetStepsByName(params.preset, ctx.workflowPresets)
+				: normalizePlanInput(
+						(params.steps ?? []).map(({ id, label, ...fields }) => ({
+							stepId: id,
+							...fields,
 						})),
 					)
-
+			for (const [index, item] of (params.steps ?? []).entries())
+				if (!params.preset && item.label)
+					steps[index].options = { ...steps[index].options, label: item.label }
 			const previousPlan = ctx.project.store.getWorkflowPlan(
 				ctx.workId,
 				scopeKind,
 				scopeId,
 			)
 			signal?.throwIfAborted()
-			const saved = ctx.project.store.upsertWorkflowPlan({
+			const saved = saveCheckedPlan(ctx.project, {
+				planRevision: params.planRevision,
 				workId: ctx.workId,
 				scopeKind,
 				scopeId,
@@ -234,8 +253,19 @@ export function createWorkflowUpdatePlanTool(
 				updatedBy: ctx.role,
 			})
 
+			const updated = evaluateWorkflowPlan(ctx.project, {
+				workId: ctx.workId,
+				volumeId: ctx.volumeId,
+				chapterId: scopeKind === 'chapter' ? scopeId : undefined,
+			})
+			ctx.onPreferenceChange?.(
+				ctx.workId,
+				updated.planRevision,
+				updated.planRevision,
+				['workflow'],
+			)
 			const title = params.preset
-				? `应用「${params.preset === 'full_auto' ? '全自动' : '默认'}」工作流预设`
+				? `应用「${params.preset === 'full_auto' ? '全自动' : params.preset === 'default' ? '默认' : params.preset === 'refined' ? '精修' : params.preset}」工作流预设`
 				: `更新${SCOPE_KIND_LABELS[scopeKind]}工作流步骤`
 			const summary = `已在${scopeLabel}写入 ${saved.steps.length} 个工作流节点。`
 			const { proposal } = recordExecutedAction(ctx.project, {
