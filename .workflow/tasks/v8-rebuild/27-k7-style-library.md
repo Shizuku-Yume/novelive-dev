@@ -1,7 +1,7 @@
 # 27: 画风库扩展、导出清单与选择性安装（K7 画风、K8 包）
 
 **Effort:** v8-rebuild
-**Blocked by:** 17
+**Blocked by:** 17, 59, 60
 **Covers:** W2
 **Files:** `packages/creator/src/style-library/**`（或迁入 `app/style-library`）, `packages/creator/src/contract/styles.ts`, `tests/unit/v8/k7-styles.test.ts`, `packages/creator/src/domain/share/**`, `packages/creator/src/share/**`, `packages/format/src/package/**`, `packages/player/src/{progress,contract}/**`, `apps/desktop/src/{main/share.ts,preload/index.ts,save-data/**}`, `packages/creator/src/contract/{share,player-progress}.ts`, `tests/unit/v8/k8-share.test.ts`, `tests/e2e-v8/host-share.spec.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §8、K7「画风库」；`.workflow/research/ux-v8-reality-audit.md` C13、C14；`.workflow/research/ux-direction-v7.md` §12.2、K8「导出清单」「安装与另存」；`.workflow/research/ux-v8-reality-audit.md` C42；`.workflow/research/v8-plan-review.md` 重要问题「21 缺 Desktop 实际调用链」
