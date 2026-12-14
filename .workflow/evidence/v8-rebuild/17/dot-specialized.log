@@ -1,0 +1,109 @@
+17 — 三组专项原始输出：5/5 + 2/4 + 4/5 = 11/14
+
+---- k6-attempts ----
+NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/k6-attempts.test.ts
+
+ RUN  v5.1.1 /workspace/scratch/65c1eaa77d32/novelive-v8-17
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  06:01:10
+   Duration  5.41s (tests 59%, import 27%, transform 14%)
+
+
+---- k6-publication ----
+NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/k6-publication.test.ts
+
+ RUN  v5.1.1 /workspace/scratch/65c1eaa77d32/novelive-v8-17
+
+ ❯ tests/unit/v8/k6-publication.test.ts (4 tests | 2 failed) 2978ms
+   × S43：在实际舞台改句重编译，正式换表情才更新发布与热换资源；R:596 指定第二章 141ms
+   × S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交付仅保留候选，不清掉更新发布 644ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/v8/k6-publication.test.ts > S43：在实际舞台改句重编译，正式换表情才更新发布与热换资源；R:596 指定第二章
+Unknown Error: 章节尚未发布
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/v8/k6-publication.test.ts > S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交付仅保留候选，不清掉更新发布
+AssertionError: expected [] to match object [ { candidateId: null, …(2) } ]
+
+- Expected
++ Received
+
+- [
+-   {
+-     "candidateId": null,
+-     "state": "pending",
+-     "targetRevision": 1,
+-   },
+- ]
++ []
+
+ ❯ entered tests/unit/v8/k6-publication.test.ts:183:34
+    181|  expect(attempt).toMatchObject({status:'superseded',input:{inputChapte…
+    182|  const pendingGroup=await h.call('bibleAssets.candidates',{workId,asse…
+    183|  expect(pendingGroup.candidates).toMatchObject([{candidateId:attempt.c…
+       |                                  ^
+    184|  await expect(h.call('bibleAssets.adoptCandidate',{workId,assetId,cand…
+    185|  expect((await publishChapter(p,ref,'production',1)).changed).toBe(fal…
+ ❯ replayScenario tests/fixtures/crew-decisions.ts:414:5
+ ❯ tests/unit/v8/k6-publication.test.ts:153:2
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  06:02:57
+   Duration  5.27s (tests 59%, import 24%, transform 17%)
+
+
+---- k3-board ----
+NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/k3-board.test.ts
+
+ RUN  v5.1.1 /workspace/scratch/65c1eaa77d32/novelive-v8-17
+
+ ❯ tests/unit/v8/k3-board.test.ts (5 tests | 1 failed) 2871ms
+   × C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关系和使用位置；基准、变体、参考和候选按组读 221ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/v8/k3-board.test.ts > C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关系和使用位置；基准、变体、参考和候选按组读
+Unknown Error: 当前阅读范围没有该图。
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  06:04:00
+   Duration  5.10s (tests 59%, import 28%, transform 13%)
+
+
+---- 补充：收到停手指令前的 Dot 主会话探测，12/14；不是 11/14 快照 ----
+
+ RUN  v5.1.1 /workspace/scratch/65c1eaa77d32/novelive-v8-17
+
+ ❯ tests/unit/v8/k3-board.test.ts (5 tests | 1 failed) 2823ms
+   × C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关系和使用位置；基准、变体、参考和候选按组读 102ms
+ ❯ tests/unit/v8/k6-publication.test.ts (4 tests | 1 failed) 3424ms
+   × S43：在实际舞台改句重编译，正式换表情才更新发布与热换资源；R:596 指定第二章 61ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/v8/k3-board.test.ts > C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关系和使用位置；基准、变体、参考和候选按组读
+Unknown Error: 缺少会话对象，请从具体对象进入。
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/v8/k6-publication.test.ts > S43：在实际舞台改句重编译，正式换表情才更新发布与热换资源；R:596 指定第二章
+Unknown Error: 缺少会话对象，请从具体对象进入。
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 failed | 12 passed (14)
+   Start at  06:08:23
+   Duration  5.97s (tests 61%, import 27%, transform 12%)
+
