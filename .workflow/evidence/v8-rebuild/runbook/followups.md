@@ -13,3 +13,6 @@
 - G1 · m3 `check-ui-components.mjs` 的 kit contract 导入检查按整条声明的 `isTypeOnly` 判断，行内 `type` 导入会误报，`ImportTypeNode` 漏查。归 47。
 - G1 · m4 边界脚本里的动态导入、生产代码导入测试两条独立硬规则和退役的 `pages`、`components` 分类统计，按 47 的终态规则表精简。
 - G1 · m5 `TileActions`、`TileGrid` 共用 `Tile.module.css`，`OverlayScrollbar` 与 `ScrollArea` 共用模块，应按原语拆开样式文件。归 47。
+- 56 · `/queue` 是 56 为制作槽入口和 B3 跨页返回加的最简队列页（`features/queue/QueuePage.tsx`）；33 按原型整页替换，并保留 `production-queue-page` 的返回与滚动断言。
+- 56 · 「制作台」行常驻浅灰底（`features/studio/Crew.module.css:30`），33 接入 `/studio` 后改由 `SlidingIndicator` 表示选中。
+- 55 · `infra/config/index.ts` 的 `applyReplacements` 对编译失败的正则直接跳过（从 contract 原样搬来）；如果规则在保存时已经校验，47 精简时删掉这层 catch。
