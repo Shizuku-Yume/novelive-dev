@@ -69,17 +69,29 @@ describe('M5 locales', () => {
 
 	it('switches language at runtime and falls back to the source copy', async () => {
 		const shell = scoped('shell')
+		const studio = scoped('studio')
+		const idle = '空闲成员（{{count}}）'
+		const labels = {
+			shell: '通知',
+			welcome: '选择界面语言',
+			library: '书库',
+			studio: '制作台',
+			queue: '制作槽',
+			settings: '切换到暗色主题',
+		}
 		try {
 			for (const locale of locales) {
 				await i18n.changeLanguage(locale)
-				expect(shell('书库')).toBe(readLocale(locale, 'shell')['书库'])
+				for (const [ns, key] of Object.entries(labels)) {
+					expect(scoped(ns)(key), `${locale}/${ns}: ${key}`).toBe(
+						readLocale(locale, ns)[key],
+					)
+				}
+				expect(studio(idle, { count: 2 })).toBe(
+					readLocale(locale, 'studio')[idle].replace('{{count}}', '2'),
+				)
 			}
 			await i18n.changeLanguage('en')
-			expect(
-				scoped('library')('有 {{count}} 部作品无法读取', {
-					count: 2,
-				}),
-			).toContain('2')
 			expect(shell('未登记的文案')).toBe('未登记的文案')
 		} finally {
 			await i18n.changeLanguage(sourceLocale)

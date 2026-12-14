@@ -13,10 +13,6 @@ import { projectFiles } from '../../packages/format/src/model'
 import { type Beat, compileScript } from '../../packages/format/src/script'
 import { createPlayback } from '../../packages/player/src/minimal/playback'
 import {
-	containsSentence,
-	restoredChapterMode,
-} from '../../packages/ui/src/pages/player/controls/position'
-import {
 	playerRef,
 	playerScript,
 	playerWorkId,
@@ -25,41 +21,6 @@ import {
 import { context } from '../fixtures/script/context'
 
 const directories: string[] = []
-
-test('restoring history selects main mode for the mainline and unread chapters', () => {
-	const first = { chapterId: 'ch1', sceneId: 'scene', sentenceId: 'line' }
-	const second = { ...first, chapterId: 'ch2' }
-	const progress = { mainline: second, read: [first, second], saves: [] }
-	expect(restoredChapterMode(progress, 'ch1')).toBe('reread')
-	expect(restoredChapterMode(progress, 'ch2')).toBe('main')
-	expect(restoredChapterMode(progress, 'ch3')).toBe('main')
-	expect(
-		restoredChapterMode({ mainline: null, read: [], saves: [] }, 'ch1'),
-	).toBe('main')
-})
-
-test('persisted resume positions are checked against the current chapter', () => {
-	const result = compileScript('scene 空屋\nsource p0001\n: 开始。', {
-		...context,
-		paragraphIds: ['p0001'],
-		sceneIds: ['aaaabbbb'],
-	})
-	if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
-	const scene = result.scenes[0]
-	const position = {
-		chapterId: 'ch1',
-		sceneId: scene.scene.id ?? '',
-		sentenceId: scene.beats[0].line?.id ?? '',
-	}
-	expect(containsSentence(result.scenes, position)).toBe(true)
-	expect(
-		containsSentence(result.scenes, { ...position, sentenceId: 'removed' }),
-	).toBe(false)
-	expect(
-		containsSentence(result.scenes, { ...position, sceneId: 'rewritten' }),
-	).toBe(false)
-	expect(containsSentence([], position)).toBe(false)
-})
 
 test('desktop progress IPC validates empty progress, slots, snapshots and capture bounds', () => {
 	const snapshot = {

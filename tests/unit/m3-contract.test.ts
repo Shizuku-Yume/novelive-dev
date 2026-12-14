@@ -14,7 +14,7 @@ import {
 	toPlaybackBeats,
 	type WorkProgress,
 } from '../../packages/player/src/contract'
-import { playerEditorRoute } from '../../packages/ui/src/routes/player'
+import { playerEditorRoute } from '../../packages/ui/src/shell'
 import { context } from '../fixtures/script/context'
 
 const sceneIds = ['aaaabbbb', 'ccccdddd']

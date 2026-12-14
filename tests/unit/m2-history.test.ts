@@ -27,7 +27,6 @@ import {
 	saveRules,
 } from '../../packages/creator/src/editor/rules'
 import { Project } from '../../packages/creator/src/project'
-import { diffSceneEdits } from '../../packages/ui/src/pages/editor/line-diff'
 
 const workId = 'f947f6e9-b854-4b16-b322-6aad47eb5df8'
 const volumeId = 'v0001'
@@ -853,10 +852,8 @@ test('no-op moves and unchanged text edits write nothing and record no history',
 test('multi-line move chains persist the draft order through the real backend (ED-3)', async () => {
 	using project = await fixture()
 	const service = editor(project)
-	const { editorId, chapter } = await service.open(target)
+	const { editorId } = await service.open(target)
 	const session = { ...target, editorId }
-	// 搭一个五句场景：a001..a005 顺序排开，走 diffSceneEdits → editLines
-	// 的完整链路验证多行移动链的最终顺序。
 	const five = [
 		'scene 旧屋',
 		'source p0001-p0001',
@@ -869,68 +866,27 @@ test('multi-line move chains persist the draft order through the real backend (E
 		': 五 #a005',
 		'',
 	].join('\n')
-	const swapped = await service
-		.editLines({
-			...session,
-			expectedRevision: chapter.revision,
-			edits: [
-				{
-					sceneId,
-					edit: {
-						kind: 'insert',
-						afterLineId: 'a001',
-						lineId: '',
-						text: ': 二',
-					},
-				},
-			],
-		})
-		.catch(() => null)
-	void swapped
-	// 直接整段替换 scene 文件内容，走一遍真实文件读写。
 	await project.writeFile(path, five)
-	const fresh = await service.snapshot({ ...target, editorId })
-	// 复习者复现 1：草稿顺序 a003 a004 a005 a001 a002（a001+a002 移到底部）。
-	const draftOne = five
-		.replace(': 一 #a001\n: 二 #a002\n', '')
-		.replace(': 五 #a005', ': 五 #a005\n: 一 #a001\n: 二 #a002')
-	const { edits: editsOne, blocked: blockedOne } = diffSceneEdits(
-		five,
-		draftOne,
-	)
-	expect(blockedOne).toBe(false)
+	const fresh = await service.snapshot(session)
+	const move = (lineId: string, afterLineId: string | null) => ({
+		sceneId,
+		edit: { kind: 'move' as const, lineId, afterLineId, block: [lineId] },
+	})
+	// 同锚点的移动按逆序提交，后写的行更靠近锚点。
 	const appliedOne = await service.editLines({
 		...session,
 		expectedRevision: fresh.revision,
-		edits: editsOne.map((edit) => ({ sceneId, edit })),
+		edits: [move('a002', 'a005'), move('a001', 'a005')],
 	})
 	const orderOne = [
 		...appliedOne.scenes[0].nvs.matchAll(/#([0-9a-f]{4})/g),
 	].map((match) => match[1])
 	expect(orderOne).toEqual(['a003', 'a004', 'a005', 'a001', 'a002'])
-	// 复习者复现 2：a001→a004、a003→a004，最终 a002 a004 a001 a003 a005。
-	const base = appliedOne.scenes[0].nvs
-	const draftTwo = [
-		'scene 旧屋',
-		'source p0001-p0001',
-		'',
-		'@show duration 0.3 rin/coat/neutral center',
-		': 二 #a002',
-		': 四 #a004',
-		': 一 #a001',
-		': 三 #a003',
-		': 五 #a005',
-		'',
-	].join('\n')
-	const { edits: editsTwo, blocked: blockedTwo } = diffSceneEdits(
-		base,
-		draftTwo,
-	)
-	expect(blockedTwo).toBe(false)
+	// 批次同时包含同锚点移动和移到场景开头的操作。
 	const appliedTwo = await service.editLines({
 		...session,
 		expectedRevision: appliedOne.revision,
-		edits: editsTwo.map((edit) => ({ sceneId, edit })),
+		edits: [move('a005', 'a001'), move('a003', 'a001'), move('a002', null)],
 	})
 	const orderTwo = [
 		...appliedTwo.scenes[0].nvs.matchAll(/#([0-9a-f]{4})/g),
@@ -942,6 +898,11 @@ test('multi-line move chains persist the draft order through the real backend (E
 		expectedRevision: appliedTwo.revision,
 	})
 	expect(undoTwo.chapter.scenes[0].nvs).toBe(appliedOne.scenes[0].nvs)
+	const undoOne = await service.undo({
+		...session,
+		expectedRevision: undoTwo.chapter.revision,
+	})
+	expect(undoOne.chapter.scenes[0].nvs).toBe(five)
 })
 
 test('batched multi-line save is atomic and undoes as one group (ED-3)', async () => {
@@ -1064,15 +1025,12 @@ test('stale structural edits conflict while unchanged single-line edits rebase (
 	expect(conflicted.scenes[0].nvs).toContain('冲突版本')
 })
 
-test('compare-view mine resolution: re-diff against latest revision merges user draft (ED-7)', async () => {
+test('a text edit and deletion against the latest revision restore the draft as one undoable batch (ED-7)', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const { editorId, chapter } = await service.open(target)
 	const session = { ...target, editorId }
-	// 用户草稿：基于打开时的版本把「灯亮了」改成「灯灭了」。
-	const userDraftScene = originalScene.replace('rin: 灯亮了。', 'rin: 灯灭了。')
-	// 外部改动先于保存落盘：另一行被 Agent 改了（同场景其他文本行不动）。
-	// 这里用第二个场景的编辑 bump revision，再改同场景一行模拟真正的冲突源。
+	// 另一位编辑者在草稿保存前先插入了新行。
 	const external = await service.editLine({
 		...session,
 		sceneId,
@@ -1084,32 +1042,35 @@ test('compare-view mine resolution: re-diff against latest revision merges user 
 			text: ': 外部插入的旁白。',
 		},
 	})
-	// 用户按旧 revision 保存自己的文本修改：结构差异 insert 已经在
-	// 服务器上，单行 text 目标行未变——自动重base成功的情况已覆盖；
-	// 这里直接演练对比视图「采用我的版本」的完整流程：
-	// 1. 拉最新快照；2. 客户端 diff(最新nvs, 我的草稿)；3. 以最新 revision 重放。
-	const fresh = await service.snapshot({ ...target, editorId })
-	const latestNvs = fresh.scenes[0].nvs
-	const { edits, blocked } = diffSceneEdits(latestNvs, userDraftScene)
-	expect(blocked).toBe(false)
-	// 「采用我的版本」采纳的就是草稿原样：文本修改一个 text 编辑，
-	// 外部插入的行在草稿里不存在，因此 diff 出一个 delete——
-	// 右列显示什么，落盘就是什么，没有隐藏合并语义。
-	// previous 必须匹配最新服务器文本（而不是用户打开时的旧文本）。
-	expect(edits).toHaveLength(2)
-	expect(edits[0]).toMatchObject({ kind: 'text', lineId: 'a001' })
-	expect(edits[1]).toMatchObject({ kind: 'delete' })
+	const fresh = await service.snapshot(session)
+	expect(fresh.revision).toBe(external.revision)
+	const inserted = fresh.scenes[0].nvs.match(/外部插入的旁白。 #([0-9a-f]{4})/)
+	if (!inserted) throw new Error('Missing inserted line ID')
+	// 采用原草稿时，以快照中的稳定行 ID 一次提交文本修改与删除。
 	const applied = await service.editLines({
 		...session,
 		expectedRevision: fresh.revision,
-		edits: edits.map((edit) => ({ sceneId, edit })),
+		edits: [
+			{
+				sceneId,
+				edit: {
+					kind: 'text',
+					lineId: 'a001',
+					previous: originalLine,
+					next: 'rin: 灯灭了。',
+				},
+			},
+			{ sceneId, edit: { kind: 'delete', lineId: inserted[1] } },
+		],
 	})
-	// 落盘结果就是草稿：文本修改生效，外部插入的行不复存在——
-	// 且这一切通过正规编辑完成，历史里可以撤销。
 	expect(applied.scenes[0].nvs).not.toContain('外部插入的旁白')
 	expect(applied.scenes[0].nvs).toContain('rin: 灯灭了。')
 	expect(applied.scenes[0].nvs).not.toContain('rin: 灯亮了。')
-	void external
+	const undone = await service.undo({
+		...session,
+		expectedRevision: applied.revision,
+	})
+	expect(undone.chapter.scenes[0].nvs).toBe(fresh.scenes[0].nvs)
 })
 
 test('reopen reconstructs cross-session undo from persisted history (ED-6)', async () => {

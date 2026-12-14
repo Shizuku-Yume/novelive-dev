@@ -1,4 +1,4 @@
-import type { LibraryWork } from '../hooks/useLibraryStore'
+import type { LibraryWork } from '../features/library'
 import { msg } from '../i18n'
 
 /**

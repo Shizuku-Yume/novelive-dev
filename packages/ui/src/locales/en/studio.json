@@ -1,0 +1,9 @@
+{
+	"出现错误": "Error",
+	"制作中": "In production",
+	"制作台": "Studio",
+	"已停止": "Stopped",
+	"待确认": "Awaiting review",
+	"空闲": "Idle",
+	"空闲成员（{{count}}）": "Idle crew ({{count}})"
+}

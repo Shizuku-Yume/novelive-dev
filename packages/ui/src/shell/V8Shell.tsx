@@ -1,0 +1,194 @@
+import { Bell, type LucideIcon, Paperclip } from 'lucide-react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router-dom'
+import {
+	ButtonLink,
+	ChatPanel,
+	type CrewRoleId,
+	IconButton,
+	Popover,
+} from '../kit'
+import { type AttachmentOrigin, attachToOrigin } from './attachment-origin'
+import { useShellNavigation } from './navigation'
+import styles from './V8Shell.module.css'
+
+export type ShellNavItem = { path: string; label: ReactNode; icon: LucideIcon }
+export type CurrentWork = { workId: string; title: string; imported: boolean }
+type ShellContent = {
+	go: (to: string) => void
+	back: () => void
+	currentWork: CurrentWork | undefined
+	selectWork: (work: CurrentWork) => void
+}
+export type SessionHost = {
+	role: CrewRoleId
+	title: string
+	body?: ReactNode
+	footer?: ReactNode
+	attachment?: {
+		origin: AttachmentOrigin
+		pick: () => Promise<readonly File[]>
+		commit: (origin: AttachmentOrigin, files: readonly File[]) => Promise<void>
+	}
+}
+
+export function V8Shell({
+	nav,
+	renderWork,
+	slot,
+	notifications,
+	themeControl,
+	parent,
+	render,
+}: {
+	nav: ShellNavItem[]
+	renderWork?: (
+		work: CurrentWork,
+		openSession: (session: SessionHost) => void,
+	) => ReactNode
+	slot: ReactNode
+	notifications?: ReactNode
+	themeControl: ReactNode
+	parent?: string
+	render: (context: ShellContent) => ReactNode
+}) {
+	const { t } = useTranslation('shell')
+	const { pathname } = useLocation()
+	const { content, go, remember } = useShellNavigation()
+	const bell = useRef<HTMLButtonElement>(null)
+	const [alerts, setAlerts] = useState(false)
+	const [currentWork, setCurrentWork] = useState<CurrentWork>()
+	const [session, setSession] = useState<SessionHost>()
+	const [maximized, setMaximized] = useState(false)
+	const closeAlerts = useCallback(() => setAlerts(false), [])
+	const closeSession = useCallback(() => setSession(undefined), [])
+	const attachment = session?.attachment
+	useEffect(() => {
+		if ((!parent && !currentWork) || alerts || session) return
+		const keydown = (event: KeyboardEvent) => {
+			if (
+				event.key !== 'Escape' ||
+				event.defaultPrevented ||
+				document.querySelector('[aria-modal="true"]:not([data-state="exit"])')
+			)
+				return
+			event.preventDefault()
+			if (parent) go(parent)
+			else setCurrentWork(undefined)
+		}
+		window.addEventListener('keydown', keydown)
+		return () => window.removeEventListener('keydown', keydown)
+	}, [alerts, currentWork, go, parent, session])
+	return (
+		<div className={styles.shell} data-testid="v8-shell">
+			<aside className={styles.sidebar} data-testid="shell-sidebar">
+				<div className={styles.brand}>
+					<span className={styles.wordmark}>Novelive</span>
+					<IconButton
+						ref={bell}
+						icon={Bell}
+						label={t('通知')}
+						aria-expanded={alerts}
+						onClick={() => setAlerts(!alerts)}
+					/>
+				</div>
+				<nav className={styles.navigation} aria-label={t('主导航')}>
+					{nav.map(({ path, label, icon }) => (
+						<ButtonLink
+							key={path}
+							className={styles.navButton}
+							icon={icon}
+							variant={pathname === path ? 'secondary' : 'ghost'}
+							aria-current={pathname === path ? 'page' : undefined}
+							to={path}
+							onClick={remember}
+						>
+							{label}
+						</ButtonLink>
+					))}
+					{currentWork && (
+						<section
+							className={styles.currentWork}
+							data-testid="shell-current-work"
+						>
+							<strong>{currentWork.title}</strong>
+							{renderWork?.(currentWork, (target) => {
+								setMaximized(false)
+								setSession(target)
+							})}
+						</section>
+					)}
+				</nav>
+				<div className={styles.footer}>
+					<div className={styles.slot} data-testid="shell-production-slot">
+						{slot}
+					</div>
+					{themeControl}
+				</div>
+			</aside>
+			<main ref={content} className={styles.content} onScrollCapture={remember}>
+				{render({
+					go,
+					back: () => {
+						if (parent) go(parent)
+					},
+					currentWork,
+					selectWork: (work) => {
+						if (
+							currentWork?.workId !== work.workId ||
+							currentWork.imported !== work.imported
+						)
+							setSession(undefined)
+						setCurrentWork({
+							workId: work.workId,
+							title: work.title,
+							imported: work.imported,
+						})
+					},
+				})}
+			</main>
+			<Popover
+				open={alerts}
+				anchorRef={bell}
+				onClose={closeAlerts}
+				title={t('通知')}
+				closeLabel={t('关闭')}
+				testId="shell-notifications"
+			>
+				{notifications ?? <p>{t('暂无通知')}</p>}
+			</Popover>
+			<ChatPanel
+				open={Boolean(session)}
+				role={session?.role}
+				title={session?.title}
+				maximized={maximized}
+				onMaximizeChange={setMaximized}
+				onClose={alerts ? undefined : closeSession}
+				footer={
+					attachment ? (
+						<div className={styles.attachmentFooter}>
+							<IconButton
+								icon={Paperclip}
+								label={t('添加附件')}
+								onClick={() =>
+									void attachToOrigin(
+										attachment.origin,
+										attachment.pick,
+										attachment.commit,
+									)
+								}
+							/>
+							{session?.footer}
+						</div>
+					) : (
+						session?.footer
+					)
+				}
+				testId="shell-session"
+			>
+				{session?.body}
+			</ChatPanel>
+		</div>
+	)
+}

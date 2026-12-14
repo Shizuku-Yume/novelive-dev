@@ -1,7 +1,6 @@
 import { compileScript } from '@novelive/format/script'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StageSnapshot } from '../../packages/player/src/contract'
-import { PlaybackProgress } from '../../packages/player/src/progress'
 import { AssetWindow } from '../../packages/player/src/stage/assets'
 import {
 	mountPlayerStage,
@@ -9,11 +8,6 @@ import {
 } from '../../packages/player/src/stage/index'
 import { PixiStage } from '../../packages/player/src/stage/renderer'
 import { mountText } from '../../packages/player/src/text'
-import {
-	defaultPlayerSettings,
-	schedulePlayback,
-} from '../../packages/ui/src/pages/player/controls/controller'
-import { minimalControlsController } from '../../packages/ui/src/pages/player/controls/minimal-controller'
 import { context } from '../fixtures/script/context'
 
 vi.mock('../../packages/player/src/stage/renderer', () => ({
@@ -295,136 +289,6 @@ it('captures the live unfinished performances on a save and replays only state d
 	expect(commit.mock.calls.every((call) => !(call[2] ?? []).length)).toBe(true)
 	expect(player?.state).toEqual(second.stage)
 	abort.abort()
-})
-
-it('keeps the autoplay deadline when an animation settles halfway through its dwell', async () => {
-	vi.useFakeTimers()
-	let cancel = () => {}
-	const abort = new AbortController()
-	try {
-		const elements = vi.spyOn(document, 'createElement')
-		const host = new Element()
-		const scenes = fixture()
-		const rendered = vi.fn()
-		await mount(host as unknown as HTMLElement, scenes, abort.signal, {
-			onBeat: rendered,
-		})
-		const overlay = elements.mock.results.find(
-			({ value }) => value.className === 'nl-player-overlay',
-		)?.value
-		if (!overlay) throw new Error('Missing text overlay')
-		const animation = Promise.withResolvers<void>()
-		vi.spyOn(PixiStage.prototype, 'commit').mockReturnValueOnce(
-			animation.promise,
-		)
-		host.dispatchEvent(new Event('click'))
-		await vi.advanceTimersByTimeAsync(0)
-		expect(rendered).toHaveBeenLastCalledWith(scenes[0].beats[1])
-		const advance = vi.fn(() => host.dispatchEvent(new Event('click')))
-		const controller = {
-			mode: 'main' as const,
-			frame: () => ({
-				position,
-				characters: 0,
-				read: false,
-				ready: true,
-				pageReady: true,
-				scripted: false,
-				ended: false,
-			}),
-			subscribe: vi.fn(() => () => {}),
-			advance,
-			applySettings: vi.fn(),
-		}
-		const text = document.createElement('div')
-		text.dataset.textFinished = 'true'
-		text.setAttribute = vi.fn(() => {
-			cancel()
-			cancel = schedulePlayback(controller, defaultPlayerSettings, true, false)
-		})
-		vi.spyOn(overlay, 'querySelector').mockImplementation((selector) =>
-			selector === '.nl-player-text' ? text : null,
-		)
-		cancel = schedulePlayback(controller, defaultPlayerSettings, true, false)
-		await vi.advanceTimersByTimeAsync(600)
-		animation.resolve()
-		await vi.advanceTimersByTimeAsync(0)
-		expect(text.setAttribute).not.toHaveBeenCalled()
-		await vi.advanceTimersByTimeAsync(599)
-		expect(advance).not.toHaveBeenCalled()
-		await vi.advanceTimersByTimeAsync(1)
-		expect(advance).toHaveBeenCalledOnce()
-		expect(rendered).toHaveBeenLastCalledWith(scenes[0].beats[2])
-	} finally {
-		cancel()
-		abort.abort()
-		vi.useRealTimers()
-	}
-})
-
-it('stops skip-read at an animated unread auto sentence before it can bypass text waits', async () => {
-	vi.useFakeTimers()
-	try {
-		const scenes = fixture()
-		scenes[0].beats[0].advance = { kind: 'auto' }
-		scenes[0].beats[1].advance = { kind: 'auto' }
-		const first = { ...position, sentenceId: '0001' }
-		const progress = new PlaybackProgress(() => 0, {
-			mainline: first,
-			read: [first],
-			saves: [],
-		})
-		const host = new Element() as unknown as HTMLElement
-		const abort = new AbortController()
-		const controls = minimalControlsController(
-			host,
-			'chapter',
-			scenes,
-			'main',
-			progress,
-			abort.signal,
-		)
-		const unread = Promise.withResolvers<void>()
-		vi.mocked(mountText).mockImplementation((_, content) => ({
-			finished: content.some(
-				(part) => part.type === 'text' && part.text === 'Second',
-			)
-				? unread.promise
-				: Promise.resolve(),
-			click: () => false,
-			dispose: vi.fn(),
-		}))
-		await mount(host, scenes, abort.signal, {
-			onBeat: controls.rendered,
-			chapterId: 'chapter',
-			onSnapshot: (saved) => progress.record(saved),
-		})
-		expect(controls.frame().read).toBe(true)
-		const animation = Promise.withResolvers<void>()
-		vi.spyOn(PixiStage.prototype, 'commit').mockReturnValueOnce(
-			animation.promise,
-		)
-		controls.advance(true)
-		await vi.advanceTimersByTimeAsync(0)
-		expect(controls.frame()).toMatchObject({
-			position,
-			read: false,
-			scripted: true,
-		})
-		const calls = vi.mocked(mountText).mock.calls.length
-		controls.advance(true)
-		expect(mountText).toHaveBeenCalledTimes(calls)
-		expect(mountText).toHaveBeenLastCalledWith(
-			expect.anything(),
-			expect.anything(),
-			expect.objectContaining({ auto: true, skip: false }),
-		)
-		animation.resolve()
-		unread.resolve()
-		abort.abort()
-	} finally {
-		vi.useRealTimers()
-	}
 })
 
 it('prefers restored position over start, replays saved state, and does not rerun the sentence move', async () => {

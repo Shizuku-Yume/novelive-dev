@@ -38,8 +38,9 @@ export type V8Theme = (typeof V8_THEMES)[number]
 export async function launchV8Electron(
 	profileDir: string,
 	homeDir: string,
+	options: { firstRun?: boolean; replay?: 'strict' | 'off' } = {},
 ): Promise<{ app: ElectronApplication; page: Page }> {
-	skipOnboarding(profileDir)
+	if (!options.firstRun) skipOnboarding(profileDir)
 	const xdgConfig = join(homeDir, '.config')
 	const xdgData = join(homeDir, '.local', 'share')
 	const documents = join(homeDir, 'Documents')
@@ -57,17 +58,22 @@ export async function launchV8Electron(
 		env: {
 			...process.env,
 			ELECTRON_RENDERER_URL: '',
-			NL_REPLAY: '',
+			NL_REPLAY: options.replay === 'off' ? '' : 'strict',
 			HOME: homeDir,
 			XDG_CONFIG_HOME: xdgConfig,
 			XDG_DATA_HOME: xdgData,
 		},
 	})
-	const page = await app.firstWindow()
-	await expect(
-		page.getByRole('status').filter({ hasText: /创作端已就绪/ }),
-	).toHaveText(/创作端已就绪/, { timeout: 25_000 })
-	return { app, page }
+	try {
+		const page = await app.firstWindow()
+		await expect(
+			page.getByRole('status').filter({ hasText: /创作端已就绪/ }),
+		).toHaveText(/创作端已就绪/, { timeout: 25_000 })
+		return { app, page }
+	} catch (error) {
+		await app.close()
+		throw error
+	}
 }
 
 /**

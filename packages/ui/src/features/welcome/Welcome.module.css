@@ -1,0 +1,66 @@
+.welcome {
+	display: grid;
+	place-items: center;
+	min-height: 100%;
+	padding: var(--space-5);
+}
+.welcomeCard {
+	width: min(100%, var(--container-max));
+	max-width: var(--reading-w-760);
+	display: grid;
+	gap: var(--space-5);
+}
+.welcomeBrand {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	justify-content: center;
+}
+.welcomeBrand img {
+	width: var(--empty-icon-size);
+}
+.welcomeBrand span {
+	font: 700 var(--text-28) var(--font-display);
+}
+.options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-3);
+}
+.option {
+	min-height: var(--space-8);
+	text-align: start;
+	justify-content: flex-start;
+}
+.option span {
+	display: grid;
+}
+.option small {
+	color: var(--color-on-surface-variant);
+}
+.next {
+	display: flex;
+	justify-content: end;
+	gap: var(--space-2);
+}
+.welcomePanel {
+	flex-direction: column;
+	gap: var(--space-4);
+	padding: var(--space-5);
+}
+.option small {
+	font-weight: 400;
+}
+.options {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-inline-size: 0;
+}
+.darkMark,
+:global([data-theme="dark"]) .lightMark {
+	display: none;
+}
+:global([data-theme="dark"]) .darkMark {
+	display: block;
+}

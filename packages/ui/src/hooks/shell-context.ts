@@ -3,7 +3,7 @@ import type {
 	ConfigUpdate,
 	MaskedConfig,
 } from '@novelive/creator/contract'
-import type { LibraryStore } from './useLibraryStore'
+import type { LibraryStore } from '../features/library'
 
 export interface SettingsHost {
 	config: CommandOutput<'config.get'> | undefined

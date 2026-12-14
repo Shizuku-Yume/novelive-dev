@@ -10,39 +10,18 @@
 		"creator-cycle-dynamic-edges": 0,
 		"creator-cycle-all-edges": 21,
 		"creator-cycle-all-edge-files": 12,
-		"ui-layer-dag": 3,
+		"ui-layer-dag": 0,
 		"ui-feature-isolation": 0,
-		"ui-page-private-import": 12,
-		"ui-cross-page-private-import": 1,
-		"ui-shell-private-import": 7,
-		"ui-components-private-import": 227,
+		"ui-page-private-import": 0,
+		"ui-cross-page-private-import": 0,
+		"ui-shell-private-import": 0,
+		"ui-components-private-import": 0,
 		"ui-kit-private-import": 0,
 		"ui-cycle-runtime-edges": 0,
 		"ui-cycle-all-edges": 0,
-		"max-file-lines": 5
+		"max-file-lines": 0
 	},
-	"oversizedFiles": [
-		{
-			"file": "packages/ui/src/pages/editor/editor.css",
-			"lines": 2298
-		},
-		{
-			"file": "packages/ui/src/pages/bible/BiblePage.module.css",
-			"lines": 2059
-		},
-		{
-			"file": "packages/ui/src/pages/bible/useBibleProjection.ts",
-			"lines": 1882
-		},
-		{
-			"file": "packages/ui/src/pages/library/LibraryPage.tsx",
-			"lines": 1662
-		},
-		{
-			"file": "packages/ui/src/pages/bible/BibleProjectionView.tsx",
-			"lines": 1542
-		}
-	],
+	"oversizedFiles": [],
 	"cycles": {
 		"creator": {
 			"staticRuntime": [],
