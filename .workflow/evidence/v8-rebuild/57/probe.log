@@ -1,0 +1,2 @@
+--- 手工探针：还原 <Skeleton height={120} />
+packages/ui/src/features/library/__probe.tsx:2:34: novelive/no-inline-ui-style: Use a semantic size instead of a fixed "height" on <Skeleton> (exit=1)
