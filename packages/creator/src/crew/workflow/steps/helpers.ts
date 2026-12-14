@@ -13,6 +13,7 @@ import type {
 	SessionRecord,
 } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
+import { sourceImportId } from '../../../domain/source'
 import { roleDisplayName } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
 import type { EffectiveWorkflowPlan } from '../plan'
@@ -87,6 +88,7 @@ export function findOrCreateAnchoredSession(
 }
 
 export function defaultAnchorForRole(
+	project: DomainProject,
 	role: CrewRole,
 	workId: string,
 	focus?: MessageFocus | null,
@@ -95,7 +97,10 @@ export function defaultAnchorForRole(
 		case 'producer':
 			return { anchorKind: 'work', anchorId: workId }
 		case 'archivist':
-			return { anchorKind: 'import', anchorId: workId }
+			return {
+				anchorKind: 'import',
+				anchorId: sourceImportId(project.database, workId),
+			}
 		case 'writer':
 		case 'reviewer':
 		case 'director':

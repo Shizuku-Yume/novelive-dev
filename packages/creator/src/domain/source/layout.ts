@@ -164,20 +164,25 @@ export function indexImportedSource(
 	return importId
 }
 
-export function originalAnchorIds(
-	db: DatabaseSync,
-	workIds: readonly string[],
-) {
+export function sourceImportId(db: DatabaseSync, ...workIds: string[]) {
 	const imports = db
 		.prepare(`SELECT DISTINCT a.import_id AS id FROM source_anchor a JOIN source_location l USING(anchor_id)
     WHERE l.work_id IN (${workIds.map(() => '?').join(',')})`)
 		.all(...workIds)
 	if (imports.length !== 1) missingAnchor()
+	return String(imports[0].id)
+}
+
+export function originalAnchorIds(
+	db: DatabaseSync,
+	workIds: readonly string[],
+) {
+	const importId = sourceImportId(db, ...workIds)
 	return db
 		.prepare(
 			'SELECT anchor_id AS id FROM source_anchor WHERE import_id=? ORDER BY original_seq',
 		)
-		.all(imports[0].id)
+		.all(importId)
 		.map((row) => Number(row.id))
 }
 

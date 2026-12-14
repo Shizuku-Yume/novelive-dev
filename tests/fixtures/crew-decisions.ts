@@ -27,6 +27,7 @@ import { gateParts, readGate } from '../../packages/creator/src/domain/gates'
 import { decisionRefFor } from '../../packages/creator/src/domain/items'
 import { DomainProject } from '../../packages/creator/src/domain/project'
 import { publishChapter } from '../../packages/creator/src/domain/publication'
+import { indexImportedSource } from '../../packages/creator/src/domain/source'
 import { createRegistry } from '../../packages/creator/src/registry'
 import { createReplayFetch } from '../../packages/creator/src/replay'
 import { textSse } from './kernel-sse'
@@ -252,6 +253,19 @@ export async function makeProject(dir: string, workId = workA, count = 2) {
 			paragraphIds: ['p0001'],
 		})
 	}
+	indexImportedSource(project.database, [
+		{
+			workId,
+			volumeId,
+			chapters: project.store
+				.listChapters(workId)
+				.map(({ chapterId, title }) => ({
+					chapterId,
+					title,
+					paragraphs: [{ id: 'p0001', text: '灯下，雨声渐远。' }],
+				})),
+		},
+	])
 	await authorChapters(project, workId)
 	await readyOutline(project, workId)
 	return project

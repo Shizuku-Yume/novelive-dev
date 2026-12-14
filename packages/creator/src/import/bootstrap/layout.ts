@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { projectFiles, type WorkSettings } from '@novelive/format/model'
 import { ImportFailureError } from '../../app/import-errors'
-import { recordAnchorRedirect } from '../../domain/sessions'
+import { recordOutlineRedirects } from '../../domain/outline'
 import {
 	omittedOriginalChapters,
 	originalAnchorIds,
@@ -286,27 +286,21 @@ function recordChapterRedirects(
 			}
 			old.set(id, chapter)
 		}
+		const edits = new Map<
+			string,
+			{ oldLabel: string | null; successorIds: string[] }
+		>()
 		for (const [oldId, { label, targets, kept }] of old) {
 			const successors = [...targets]
 			const [only] = successors
-			if (
-				successors.length === 1 &&
-				only.paragraphs.length === kept &&
-				((only.chapterId === oldId && only.workId === workId) ||
-					!hasSession.get(workId, oldId))
-			)
-				continue
-			recordAnchorRedirect(
-				{ database: db },
-				{
-					workId,
-					kind: 'chapter',
-					oldId,
-					oldLabel: label,
-					successorIds: successors.map((c) => c.chapterId),
-				},
-			)
+			const intact = successors.length === 1 && only.paragraphs.length === kept
+			if (intact && only.chapterId === oldId && only.workId === workId) continue
+			edits.set(oldId, {
+				oldLabel: intact && !hasSession.get(workId, oldId) ? null : label,
+				successorIds: successors.map((c) => c.chapterId),
+			})
 		}
+		recordOutlineRedirects({ database: db }, workId, edits)
 	}
 }
 

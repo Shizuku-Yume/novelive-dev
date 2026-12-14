@@ -643,7 +643,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const images = await loadAttachmentImages(project, attachmentPaths)
 					signal.throwIfAborted()
 					const runtime = ctx.getRoleRuntime(workId, project)
-					const live = runtime.registry.isRunning(sessionId)
+					const live = runtime.registry.get(sessionId)
 					const start =
 						!live && ctx.deps.resolveModel
 							? await prepareSessionTurn(ctx, project, workId, session, turn, {
@@ -706,7 +706,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						record() {
 							if (draft) consumeDraft(project, draft)
 							if (live) project.store.markSessionSteered(sessionId, true)
-							const saved = project.store.appendSessionEntry({
+							return project.store.appendSessionEntry({
 								entryId,
 								sessionId,
 								kind: 'message',
@@ -720,6 +720,9 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								taskId: live ? undefined : entryId,
 								content: contentForStorage(content, input.mode),
 							})
+						},
+						dispatch: start,
+						emit: (saved) => {
 							if (live) {
 								const message = forSessionModel(
 									{
@@ -735,20 +738,15 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 									content,
 								)
 								const delivered =
-									mode === 'follow_up'
+									runtime.registry.get(sessionId) === live &&
+									(mode === 'follow_up'
 										? runtime.registry.followUp(sessionId, message)
-										: runtime.registry.steer(sessionId, message)
+										: runtime.registry.steer(sessionId, message))
 								if (!delivered)
 									throw new DomainProjectError(
 										'conflict',
 										'本轮已结束，请重新发送。',
 									)
-							}
-							return saved
-						},
-						dispatch: start,
-						emit: (saved) => {
-							if (live)
 								runtime.streamBus.publishSessionDelta({
 									sessionId,
 									workId,
@@ -756,6 +754,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 									entrySeq: saved.seq,
 									updatedAt: saved.createdAt,
 								})
+							}
 							runtime.publishWorkRoleSummary(workId)
 						},
 					})

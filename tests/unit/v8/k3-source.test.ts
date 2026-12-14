@@ -134,7 +134,10 @@ function crew(mode: 'record' | 'strict', projectDir: string, workId: string) {
 			workId,
 			role: review ? 'reviewer' : 'archivist',
 			anchorKind: review ? 'chapter' : 'import',
-			anchorId: review ? 'ch0001' : workId,
+			anchorId: review
+				? 'ch0001'
+				: (await call(registry, 'bibleAssets.sourcePage', { workId, limit: 1 }))
+						.items[0].anchor.importId,
 		})
 		done = Promise.withResolvers<void>()
 		if (mode === 'record')

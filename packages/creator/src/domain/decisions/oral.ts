@@ -107,9 +107,19 @@ export function oralDecision(
 	} else {
 		if (!/^(?:同意|确认|批准|通过|确认并继续)$/.test(text)) return
 		if (kind === 'outline' && typeof target.revision === 'number') {
-			selection = readOutlineDraft(project, workId) ?? {
-				baseRevisions: [{ workId, outlineRevision: target.revision }],
-			}
+			// 首次落盘后草稿已清空；重复批准按认领时保存的选择比对。
+			const claimed = project.database
+				.prepare(
+					'SELECT selection FROM decision WHERE work_id=? AND proposal_id=?',
+				)
+				.get(workId, proposalId)
+			selection = claimed
+				? claimed.selection
+					? (JSON.parse(String(claimed.selection)) as DecisionSelection)
+					: undefined
+				: (readOutlineDraft(project, workId) ?? {
+						baseRevisions: [{ workId, outlineRevision: target.revision }],
+					})
 		} else if (kind === 'playtest' && gateId) {
 			const id = gateParts(project, readGate(project, workId, gateId)).find(
 				(p) => p.partId === partId,

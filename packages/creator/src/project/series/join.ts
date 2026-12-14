@@ -113,20 +113,7 @@ async function appendVolumes(
 			checkAborted()
 			staged.push(volume)
 			await writeVolume(project, volume, checkAborted)
-			seedImportedWorkInDomainDb(project.database, {
-				workId: volume.workId,
-				volumeId: volume.volumeId,
-				title: volume.book.title,
-				chapters: volume.book.chapters.map((chapter, idx) => ({
-					chapterId: volume.chapterIds[idx],
-					title: chapter.title,
-				})),
-				sourceFormat: volume.book.original?.extension,
-				volumeCount: 1,
-				workflowSteps,
-			})
-		}
-		for (const { workId, volumeId, chapterIds, book } of volumes) {
+			const { workId, volumeId, chapterIds, book } = volume
 			indexImportedSource(
 				project.database,
 				[
@@ -150,6 +137,18 @@ async function appendVolumes(
 					cachePath: joinedImagePath(volumeId, image.id),
 				})),
 			)
+			seedImportedWorkInDomainDb(project.database, {
+				workId,
+				volumeId,
+				title: book.title,
+				chapters: book.chapters.map((chapter, idx) => ({
+					chapterId: chapterIds[idx],
+					title: chapter.title,
+				})),
+				sourceFormat: book.original?.extension,
+				volumeCount: 1,
+				workflowSteps,
+			})
 		}
 		await beforePublish?.(volumes.map(({ workId }) => workId))
 		checkAborted()

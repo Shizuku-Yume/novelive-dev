@@ -33,6 +33,7 @@ import { createTestCipher } from '../../fixtures/test-cipher'
 import { volume, work, workA, workB } from '../../fixtures/work-packages/series'
 
 type Context = {
+	layout: Extract<CommandOutput<'import.file'>, { status: 'ready' }>['layout']
 	workId: string
 	p: DomainProject
 	h: Harness
@@ -156,7 +157,7 @@ async function imported(
 				})
 				try {
 					await readyOutline(p, workId)
-					await run({ workId, p, h, host, mode })
+					await run({ workId, p, h, host, mode, layout: result.layout })
 					expect(h.requests).toHaveLength(screen ? 2 : 1)
 				} finally {
 					await h.shutdown()
@@ -196,6 +197,159 @@ async function player(c: Context) {
 	)) as CommandOutput<'production.playerStatus'>
 	return res.chapters.map((ch) => ch.chapterId)
 }
+it('G2 B8：连续两次导入合章，原会话与第三章第二段引用一起追到第一章', async () => {
+	await imported(async ({ host, h, p, workId, layout }) => {
+		const [first, second, third, ...rest] = layout.chapters
+		expect(layout.chapters).toHaveLength(6)
+		const writer = {
+			workId,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: 'ch0003',
+		} as const
+		const { session } = await h.call('session.open', writer)
+		// 末章本身不参与合并，但两次向前移位，中间章号上没有自己的会话。
+		const tail = { ...writer, anchorId: 'ch0006' }
+		const oldTail = await h.call('session.open', tail)
+		const { items } = await h.call('bibleAssets.sourcePage', {
+			workId,
+			chapterId: writer.anchorId,
+		})
+		const paragraph = items[1]
+		expect(paragraph).toMatchObject({
+			text: '她推开木门。',
+			paragraphId: 'p0002',
+		})
+		const sent = await h.call('session.send', {
+			workId,
+			sessionId: session.sessionId,
+			citations: [
+				{
+					label: third.title,
+					excerpt: paragraph.text,
+					citation: paragraph.citation,
+				},
+			],
+		})
+		await h.settled()
+		expect(sent.entry.citations?.[0]).toMatchObject({
+			citation: paragraph.citation,
+		})
+		async function merge(chapters: typeof layout.chapters) {
+			const result = await host.registry.run(
+				'import.revise',
+				{ projectDir: p.root, layout: { ...layout, chapters } },
+				new AbortController().signal,
+			)
+			expect(result).toMatchObject({ status: 'ready', workId })
+		}
+		async function verify(chapterId: string) {
+			const resolved = await h.call('source.resolveCitation', {
+				workId,
+				citation: paragraph.citation,
+			})
+			expect(resolved.route.chapterId).toBe(chapterId)
+			expect(resolved.highlights).toMatchObject([
+				{ chapterId, anchor: paragraph.anchor, excerpt: paragraph.text },
+			])
+			expect(await h.call('session.open', writer)).toMatchObject({
+				created: false,
+				session: {
+					sessionId: session.sessionId,
+					title: session.title,
+					anchorId: chapterId,
+					redirect: { oldLabel: third.title, successorIds: [chapterId] },
+				},
+			})
+		}
+		await merge([first, { ...second, end: third.end }, ...rest])
+		await verify('ch0002')
+		const final = [{ ...first, end: third.end }, ...rest]
+		p.database.exec(`CREATE TRIGGER stop_history BEFORE DELETE ON chapter
+			WHEN EXISTS (SELECT 1 FROM source_location l JOIN source_anchor a USING(anchor_id)
+				WHERE l.chapter_id='ch0001' AND a.original_chapter_id='ch0003')
+			BEGIN SELECT RAISE(ABORT,'中断历史归并'); END`)
+		await expect(merge(final)).rejects.toThrow('中断历史归并')
+		p.database.exec('DROP TRIGGER stop_history')
+		await verify('ch0002')
+		await merge(final)
+		expect(p.store.getChapter(workId, 'ch0002')?.title).toBe(rest[0].title)
+		await verify('ch0001')
+		const last = p.store.listChapters(workId).at(-1)
+		expect(last?.title).toBe(rest[2].title)
+		expect((await h.call('session.open', tail)).session).toMatchObject({
+			sessionId: oldTail.session.sessionId,
+			anchorId: last?.chapterId,
+			redirect: { oldLabel: rest[2].title, successorIds: [last?.chapterId] },
+		})
+	})
+})
+
+it('G2 M2：建档、手动打开和资料整理共用原段表的同一条导入会话', async () => {
+	await imported(async (c) => {
+		const { h, workId } = c
+		const { items } = await h.call('bibleAssets.sourcePage', { workId })
+		const anchorId = items[0].anchor.importId
+		expect(anchorId).not.toBe(workId)
+		const scope = { workId, role: 'archivist', anchorKind: 'import' } as const
+		const list = async () => (await h.call('session.list', scope)).sessions
+		const seeded = await list()
+		expect(seeded).toHaveLength(1)
+		const { sessionId } = seeded[0]
+		const opened = await h.call('session.open', { ...scope, anchorId })
+		expect(opened).toMatchObject({
+			created: false,
+			session: { sessionId, anchorId },
+		})
+		expect(seeded[0].anchorId).toBe(anchorId)
+		await prepare(c)
+		expect(await list()).toMatchObject([{ sessionId, anchorId }])
+		const { entries } = await h.call('session.get', { workId, sessionId })
+		expect(entries.some((e) => e.messageRole === 'assistant')).toBe(true)
+		await expect(
+			h.call('session.open', { ...scope, anchorId: 'unknown-import' }),
+		).rejects.toMatchObject({ code: 'not_found' })
+		expect(await list()).toMatchObject([{ sessionId, anchorId }])
+	})
+})
+
+it('G2 M3：目录草稿清空后重复口头批准，回显原决定与原消息，不重写目录', async () => {
+	await replayScenario(async (h, p) => {
+		const workId = workA
+		await h.call('crew.start', { workId })
+		await h.idle()
+		const { itemId, decisionRef, sessionId } = await h.item()
+		await h.call('crew.stop', { workId })
+		const { baseRevisions } = await h.call('workflow.outline.get', { workId })
+		const selection: OutlineSelection = {
+			baseRevisions,
+			renames: [{ workId, kind: 'chapter', id: 'ch-1', title: '雾中庭院' }],
+		}
+		await h.call('workflow.outline.draft', { workId, itemId, selection })
+		const input = { workId, sessionId, decisionRef, text: '确认' }
+		const first = await h.call('session.send', input)
+		expect(p.store.getChapter(workId, 'ch-1')?.title).toBe('雾中庭院')
+		const outline = await h.call('workflow.outline.get', { workId })
+		expect(outline.draft).toBeNull()
+		const decision = p.database
+			.prepare('SELECT decision_id FROM decision WHERE proposal_id=?')
+			.get(decisionRef.proposalId)
+		const key = { workId, decisionId: String(decision?.decision_id) }
+		const receipt = await h.call('crew.decision', key)
+		expect(receipt.acceptedSelection).toEqual(selection)
+		expect(await h.call('session.send', input)).toEqual(first)
+		expect(await h.call('crew.decision', key)).toEqual(receipt)
+		await expect(
+			h.call('session.send', { ...input, text: '拒绝' }),
+		).rejects.toMatchObject({ code: 'proposal_conflict' })
+		expect(await h.call('workflow.outline.get', { workId })).toEqual(outline)
+		expect(
+			p.database.prepare('SELECT count(*) AS n FROM decision').get()?.n,
+		).toBe(1)
+		expect(h.requests).toHaveLength(1)
+	})
+})
+
 it('S13 / C08 / R:601：稀疏目录保留冲突草稿；整卷覆盖未加载章，原书和玩家范围分开，重新纳入不丢段、不重开门禁', async () => {
 	await imported(async (c) => {
 		const { p, h, workId } = c

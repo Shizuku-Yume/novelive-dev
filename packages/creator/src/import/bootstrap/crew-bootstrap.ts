@@ -32,6 +32,7 @@ import {
 	type WorkflowPlanRecord,
 	type WorkflowStep,
 } from '../../domain/project'
+import { sourceImportId } from '../../domain/source'
 import { detectSourceFormat, fileStem, folderName } from './sources'
 
 const SUPPORTED_FORMATS: readonly SourceFormat[] = [
@@ -522,7 +523,7 @@ export async function bootstrapCrewProject(
 			workId,
 			role: 'archivist',
 			anchorKind: 'import',
-			anchorId: workId,
+			anchorId: sourceImportId(project.database, workId),
 			title: '资料员 · 原文导入与目录核对',
 			status: 'idle',
 			origin: 'pipeline',

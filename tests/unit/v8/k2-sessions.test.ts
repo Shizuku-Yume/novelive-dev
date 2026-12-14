@@ -183,6 +183,7 @@ async function start(
 		>
 	}
 	return {
+		app,
 		project,
 		other,
 		requests,
@@ -917,7 +918,7 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 
 	it('R:620 实际运行中 auto / steer 在工具循环下一轮生效；follow_up 待循环结束，三次插话都保留本轮执行身份', async () => {
 		await exercise(
-			async ({ call, requests, settled, entering, release, events }) => {
+			async ({ app, call, requests, settled, entering, release, events }) => {
 				const {
 					session: { sessionId },
 				} = await call('session.open', producer)
@@ -943,6 +944,48 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 					executorRole: 'producer',
 					origin: 'user',
 				}
+				// 在真实注册表的入口读取写入方的 SQLite 状态，仍交给原方法和 pi 队列。
+				const runtime = app['runtimes'].get(workId)
+				if (!runtime) throw new Error('会话运行时未启动')
+				const { registry, project } = runtime
+				const dispatches: [string, boolean][] = []
+				for (const name of ['steer', 'followUp'] as const) {
+					const deliver = registry[name].bind(registry)
+					registry[name] = (id, message) => {
+						dispatches.push([name, project.database.isTransaction])
+						return deliver(id, message)
+					}
+				}
+				// 写入已结束但 COMMIT 才失败：消息与草稿消费一起回滚，pi 不能收到它们。
+				const key = {
+					workId,
+					kind: 'session' as const,
+					ownerId: sessionId,
+					baseRevision: 1,
+				}
+				const { draft } = await call('crew.draft.put', {
+					...key,
+					content: { text: '不应进入队列' },
+				})
+				project.database.exec(`CREATE TABLE reject_dispatch(id TEXT REFERENCES session(session_id) DEFERRABLE INITIALLY DEFERRED);
+					CREATE TRIGGER reject_live AFTER INSERT ON session_entry WHEN NEW.actor='user'
+					BEGIN INSERT INTO reject_dispatch VALUES('missing'); END`)
+				for (const mode of ['steer', 'follow_up'] as const)
+					await expect(
+						call('session.send', {
+							...address,
+							mode,
+							draft: { draftId: draft.draftId, baseRevision: 1 },
+						}),
+					).rejects.toThrow()
+				project.database.exec(
+					'DROP TRIGGER reject_live; DROP TABLE reject_dispatch',
+				)
+				expect(dispatches).toEqual([])
+				expect((await call('crew.draft.get', key)).draft).toEqual(draft)
+				expect((await call('session.get', address)).entries).toEqual(
+					pending.entries,
+				)
 				for (const [mode, text] of [
 					['auto', '默认插话'],
 					['steer', '主动插话'],
@@ -979,6 +1022,11 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 							}),
 						})
 				}
+				expect(dispatches).toEqual([
+					['steer', false],
+					['steer', false],
+					['followUp', false],
+				])
 				expect(requests).toHaveLength(1)
 				expect(requests[0]).not.toContain('默认插话')
 				release.resolve()

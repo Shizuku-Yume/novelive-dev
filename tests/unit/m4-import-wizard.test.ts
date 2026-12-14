@@ -818,11 +818,18 @@ test('importFileProject initializes unified DomainProject project.db without edi
 		'work',
 		result.workId,
 	)
+	const imported = domain.database
+		.prepare(
+			'SELECT DISTINCT import_id FROM source_anchor WHERE source_work_id=?',
+		)
+		.all(result.workId)
+	expect(imported).toHaveLength(1)
+	expect(imported[0].import_id).not.toBe(result.workId)
 	const archivist = domain.store.findSessionByAnchor(
 		result.workId,
 		'archivist',
 		'import',
-		result.workId,
+		String(imported[0].import_id),
 	)
 	expect(producer).toBeDefined()
 	expect(archivist).toBeDefined()

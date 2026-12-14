@@ -28,9 +28,12 @@ function skeleton(rows: Entry[]) {
 }
 
 export function recordOutlineRedirects(
-	project: DomainProject,
+	project: Pick<DomainProject, 'database'>,
 	workId: string,
-	edits: Map<string, { oldLabel: string; successorIds: string[] }>,
+	edits: ReadonlyMap<
+		string,
+		{ oldLabel: string | null; successorIds: string[] }
+	>,
 ) {
 	if (!edits.size) return
 	// 旧会话可能跨过多次拆合，保留最初的名称，后继始终指向本次实际存在的章。
@@ -53,9 +56,16 @@ export function recordOutlineRedirects(
 			successorIds: successors,
 		})
 	}
-	for (const [oldId, edit] of edits)
-		if (!previous.some((r) => r.old_id === oldId))
-			recordAnchorRedirect(project, { workId, kind: 'chapter', oldId, ...edit })
+	// 仅为历史后继换号的章没有原会话，不占用新章可能复用的地址。
+	for (const [oldId, { oldLabel, successorIds }] of edits)
+		if (oldLabel !== null && !previous.some((r) => r.old_id === oldId))
+			recordAnchorRedirect(project, {
+				workId,
+				kind: 'chapter',
+				oldId,
+				oldLabel,
+				successorIds,
+			})
 }
 
 async function chapterFiles(

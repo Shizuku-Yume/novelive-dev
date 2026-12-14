@@ -16,6 +16,7 @@ export {
 	SourceError,
 	type SourcePlacement,
 	type SourceVolume,
+	sourceImportId,
 } from './layout'
 export {
 	OMITTED_CHAPTER_PREFIX,

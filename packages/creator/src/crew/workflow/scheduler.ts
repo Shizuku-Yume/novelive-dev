@@ -201,6 +201,7 @@ export class CrewWorkflowScheduler {
 		const volumeId = work?.volumeId ?? 'vol-1'
 
 		const fallbackAnchor = defaultAnchorForRole(
+			project,
 			input.role,
 			input.workId,
 			input.focus,

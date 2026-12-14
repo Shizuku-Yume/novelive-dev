@@ -642,7 +642,15 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(txtBoot.producerSession.anchorId).toBe(txtBoot.workId)
 			expect(txtBoot.archivistSession.role).toBe('archivist')
 			expect(txtBoot.archivistSession.anchorKind).toBe('import')
-			expect(txtBoot.archivistSession.anchorId).toBe(txtBoot.workId)
+			const imported = txtBoot.project.database
+				.prepare(
+					'SELECT DISTINCT import_id FROM source_anchor WHERE source_work_id=?',
+				)
+				.all(txtBoot.workId)
+			expect(imported).toEqual([
+				{ import_id: txtBoot.archivistSession.anchorId },
+			])
+			expect(txtBoot.archivistSession.anchorId).not.toBe(txtBoot.workId)
 			assertNoRawJsonInCards(txtBoot.project, txtBoot.workId)
 		})
 
@@ -1626,7 +1634,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					boot.workId,
 					'archivist',
 					'import',
-					boot.workId,
+					boot.archivistSession.anchorId,
 				)
 				expect(archivistSession?.origin).toBe('pipeline')
 				const producerTimeline = loadSessionTimeline(

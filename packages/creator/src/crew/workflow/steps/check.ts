@@ -10,6 +10,7 @@ import {
 	importArchivistScreening,
 } from '../../../domain/gates'
 import type { DomainProject } from '../../../domain/project'
+import { sourceImportId } from '../../../domain/source'
 import {
 	evaluateChapterPlan,
 	evaluateWorkflowPlan,
@@ -90,7 +91,7 @@ async function executeOutlineStep(
 		workId,
 		role: 'archivist',
 		anchorKind: 'import',
-		anchorId: workId,
+		anchorId: sourceImportId(ctx.project.database, workId),
 		origin: 'pipeline',
 		title: defaultSessionTitle('archivist', 'import'),
 	})

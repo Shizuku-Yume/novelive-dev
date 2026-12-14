@@ -8,6 +8,7 @@ import {
 	type MessageFocus,
 	type SessionRecord,
 } from '../project'
+import { sourceImportId } from '../source'
 
 type Anchor = Pick<SessionRecord, 'anchorKind' | 'anchorId'>
 type AssetAnchorInput = Pick<AssetRecord, 'assetId' | 'kind'> &
@@ -90,6 +91,11 @@ export async function resolveSessionAnchor(
 	if (!work) throw new DomainProjectError('not_found', '找不到作品。')
 	if (role === 'producer') return { anchorKind: 'work', anchorId: workId }
 	required(anchorId)
+	if (
+		anchorKind === 'import' &&
+		anchorId !== sourceImportId(project.database, workId)
+	)
+		throw new DomainProjectError('not_found', '找不到指定的导入记录。')
 	if (anchorKind === 'rule_topic') {
 		if (!input.scopeRefs?.length)
 			throw new DomainProjectError(

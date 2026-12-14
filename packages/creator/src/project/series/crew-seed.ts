@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { ProjectStore, type WorkflowStep } from '../../domain/project'
+import { sourceImportId } from '../../domain/source'
 
 const FORMAT_LABELS: Record<string, string> = {
 	txt: 'TXT 文本',
@@ -125,19 +126,15 @@ export function seedImportedWorkInDomainDb(
 		})
 	}
 
+	const importId = sourceImportId(database, input.workId)
 	if (
-		!store.findSessionByAnchor(
-			input.workId,
-			'archivist',
-			'import',
-			input.workId,
-		)
+		!store.findSessionByAnchor(input.workId, 'archivist', 'import', importId)
 	) {
 		store.createSession({
 			workId: input.workId,
 			role: 'archivist',
 			anchorKind: 'import',
-			anchorId: input.workId,
+			anchorId: importId,
 			title: '资料员 · 原文导入与目录核对',
 			status: 'idle',
 			origin: 'pipeline',
