@@ -6,6 +6,8 @@
 **Delivers:** 修完 08 独立视觉复核的 4 条 blocking、4 条 major 和 minor，以及 G1 关口的 B3–B6 和同文件的 M1、M2、M4，放行 09（与 55 一起）
 **Files:** `packages/ui/src/shell/**`、`packages/ui/src/routes/**`、`packages/ui/src/main.tsx`、`packages/ui/src/features/**`、`packages/ui/src/locales/**`、`packages/ui/src/kit/**`、`packages/ui/src/styles/**`、`packages/ui/src/dev/**`、`scripts/check-ui-components.mjs`、`scripts/stylelint-design-guard.mjs`、`scripts/design-guard-allowlist.json`（只删修好后失效的条目）、`tests/e2e-v8/**`、`tests/unit/**` 中断言上述规则和文件的单测、`DESIGN.md`（只改控件与外壳规格节，并与实现一致）
 **Read first:** `.workflow/evidence/v8-rebuild/08/independent-review.md`（视觉复核，条目 1–8 与 minor 汇总）；`.workflow/evidence/v8-rebuild/gates/G1.md` 的 B3–B6、M1、M2、M4；`.workflow/research/ux-v8-brief.md` 卷首、「二、硬规则」、三.1、三.12、「第三轮意见与定案」第 1 条；原型 `.workflow/research/prototype-v8/` 与截图 `.workflow/evidence/agent-crew/direction-2026-12-12/shots-v8/` 中的 `welcome-*`、`welcome-purpose-*`、`library-empty-play-*`、`library-empty-*`、`notifications-*`、`studio-*`、`player-chat-*`；0.2.0 基线 `.workflow/evidence/agent-crew/baseline-0.2.0/`；`DESIGN.md`「导航与外壳」「侧栏结构」
+**Base commit:** 354de85fb8648587b382fd29edd6cdb0c92d63a2
+**Status:** active
 
 验收项编号对应两份报告的条目。视觉条目以原型截图为准，原型没画到的地方以 0.2.0 基线为准。kit 已有的 `RoleAvatar`、`WorkCover`、`SegmentedTabs`、`SlidingIndicator` 直接复用，不另造。
 

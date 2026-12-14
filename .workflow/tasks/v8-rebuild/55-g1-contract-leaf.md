@@ -6,6 +6,8 @@
 **Delivers:** 修完 G1 关口的 B1、B2，放行 09（与 56 一起）
 **Files:** `packages/creator/src/contract/**`、`packages/creator/src/app/**`（错误转换的新位置与调用方）、`packages/creator/src/entry.ts`、`packages/creator/src/domain/project/types.ts`、`packages/creator/src/domain/project/schema/**`、`packages/creator/src/infra/config/**` 或 `packages/creator/src/crew/**` 中编剧输出替换所在的模块（只放正则链执行）、引用上述被移动符号的 creator 源文件（只改导入）、`tests/unit/agent-crew-contract.test.ts`、引用被移动符号的单测（只改导入或改测新位置）
 **Read first:** `.workflow/evidence/v8-rebuild/gates/G1.md` 的 B1、B2（位置、依据、修正方向）；`.workflow/specs/v8-rebuild.md`「一、总体分层」226–237 行与「二」253 行；`.workflow/done/v8-rebuild/03-handlers-contract-assembly.md` 验收第 11、13 条
+**Base commit:** 354de85fb8648587b382fd29edd6cdb0c92d63a2
+**Status:** active
 
 验收项编号对应 G1 报告的条目。只修这两条，不做 09 的新身份、事务接缝和历史删除。
 
