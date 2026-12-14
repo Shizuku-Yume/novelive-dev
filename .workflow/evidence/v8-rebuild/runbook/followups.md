@@ -7,3 +7,9 @@
 - [05] packages/ui/src/kit/controls/TextInput.module.css:1 — 输入框材质当前沿用 0.2.0 D-02 下沉灰底，与 v8 原型白色抬起底存在差异（design-review m1），待确认统一口径。
 - [05] packages/ui/src/kit/layout/ScrollArea.tsx:1 — 滚动容器 16px 上下渐隐与完整版面原语归任务 06 落地（design-review m8）。
 - 06 · 独立视觉复核的 minor 已全部并入返工任务 54，不单独跟踪。
+- G1 · M3 成员行只显示状态分类（`features/studio/Crew.tsx:26-32`），没有当前动作：需要 creator 提供可以直接本地化的当前动作投影（`app/handlers/crew.ts:67-73`、`agent-runtime/runtime.ts:363-369`）。由 33 实现会话面板时一并做。
+- G1 · m1 `scripts/check-boundaries.mjs` 不对照 creator `package.json` 的 `exports` 检查 desktop 的子路径；47 精简门禁时补上。
+- G1 · m2 stylelint 的 kit 内部选择器保护只识别枚举的类名（如 `shell/TitleBar.module.css:34-36` 的 `.restore svg` 没报）；尺寸规则没覆盖逻辑方向属性。归 47。
+- G1 · m3 `check-ui-components.mjs` 的 kit contract 导入检查按整条声明的 `isTypeOnly` 判断，行内 `type` 导入会误报，`ImportTypeNode` 漏查。归 47。
+- G1 · m4 边界脚本里的动态导入、生产代码导入测试两条独立硬规则和退役的 `pages`、`components` 分类统计，按 47 的终态规则表精简。
+- G1 · m5 `TileActions`、`TileGrid` 共用 `Tile.module.css`，`OverlayScrollbar` 与 `ScrollArea` 共用模块，应按原语拆开样式文件。归 47。

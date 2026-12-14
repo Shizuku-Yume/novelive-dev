@@ -1,7 +1,7 @@
 # 09: 共同身份与事务接缝、候选组与正式素材写入、删除版本历史
 
 **Effort:** v8-rebuild
-**Blocked by:** 08
+**Blocked by:** 08, 55, 56
 **Covers:** W2
 **Delivers:** 共同身份类型、`task_execution`、`model_request`、事务与提交后派发接缝
 **Files:** `packages/creator/src/contract/{refs,routes}.ts`, `packages/creator/src/domain/project/{tx,dispatch}*`, `packages/creator/src/domain/execution/**`（身份与表）, `packages/creator/src/agent-runtime/**`（请求身份透传）, `tests/unit/v8/seams.test.ts`, `packages/creator/src/domain/assets/**`, `packages/creator/src/crew/workflow/asset-pool/**`, `packages/creator/src/crew/tools/art/**`（采用与候选部分）, `packages/creator/src/contract/assets.ts`, `packages/creator/src/app/handlers/assets.ts`, `tests/unit/v8/assets-formal.test.ts`, `packages/creator/src/domain/project/{schema,stores}/**`（历史表）, `packages/creator/src/agent-runtime/proposals.ts`, `packages/creator/src/app/handlers/**`（撤销与恢复处理器）, `packages/creator/src/editor/{history,revisions}/**`, `packages/creator/src/domain/script/**`（接收编辑算法）, `packages/creator/src/contract/{sessions,editor,events,slow}.ts`, `packages/creator/src/crew/tools/**`（撤销）, 相关测试, `tests/unit/v8/no-history.test.ts`

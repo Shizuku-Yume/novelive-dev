@@ -47,7 +47,7 @@ Design: `DESIGN.md`（Tokens、排版、控件规格）与「Code conventions」
 
 - 开发仓库：`Shizuku-Yume/novelive-dev`（公开），代码与全部开发文档都在这里，主线 `main`。本机远端名 `dev`，本机分支 `dev-main` 跟踪 `dev/main`。
 - 发布仓库：`Shizuku-Yume/Novelive`（远端名 `origin`），只在发版时推送代码；推送前去掉 `.workflow/` 中共享集以外的文档与 `secrets/`。
-- 协作：主会话只负责拆活、派单和验收；实现由 Slack `#shizuku-dots` 里的 Dot 用 GPT-6.3 Astra 完成（`slack-dots` skill）。Dot 主会话不能就地换模型，派单时写明它内部子任务用的会话类型：长时间连续推进的大任务用 persistent，设计难点多或要深挖根因的用 ultra。dot1–dot4 每个都能同时开 2 个 persistent、2 个 ultra、2 个 max 会话，最多 24 路并行。同一波次的派单基于同一个已推到 `dev/main` 的 sha，文件白名单互不重叠；任务卡里的路径一律写仓库相对路径。Dot 交回 `.patch`，由主会话在本机验收、提交并推送到 `dev/main`。Dot 在线程里提的问题当轮回复：等回复时不加 `--files`，任何回复都要读。
+- 协作：主会话只负责拆活、派单和验收；实现由 Slack `#shizuku-dots` 里的 Dot 用 GPT-6.3 Astra 完成（`slack-dots` skill）。每张派单写明档位：Persistent 用于长时间、跨模块的大活，Ultra 是一般实现和修复的默认档，Max 用于只读调研、审查和小改动。每个 Dot 每档最多同时开 2 个会话，dot1–dot4 合计最多 24 个会话；派单前先跑 `slack-dots status` 数清各 Dot 手上的单，把活分摊到 4 个 Dot。同一波次的派单基于同一个已推到 `dev/main` 的 sha，文件白名单互不重叠；任务卡里的路径一律写仓库相对路径。Dot 交回 `.patch` 后，主会话在本机验收：逐项过 skill 里的「防御性检查」表，并复跑检查；验收通过后提交，推送到 `dev/main`，再在原线程发一条以 `结案` 开头的消息，写明 commit sha 和跑过的检查。Dot 在线程里提的问题当轮回复：等回复时不加 `--files`，任何回复都要读。
 
 Landing: direct（验收通过的补丁直接提交到 `dev-main` 并推送 `dev/main`）
 See CONVENTIONS §7.
