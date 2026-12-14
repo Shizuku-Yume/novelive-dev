@@ -131,6 +131,7 @@ export function registerStyleLibraryCommands(
 			id: style.id,
 			name: style.name,
 			userDescription: style.userDescription,
+			negativePrompts: style.negativePrompts ?? [],
 			generatedDescription: style.generatedDescription,
 			status: running && style.status !== 'ready' ? 'analyzing' : style.status,
 			referenceMode: style.referenceMode,
@@ -223,6 +224,7 @@ export function registerStyleLibraryCommands(
 	}
 	registerReferenceCommands(registry, ctx)
 	registerTrialCommands(registry, ctx)
+	deps.registerWorkCommands?.(ctx)
 
 	registry.register('styleLibrary.list', async () => ({
 		styles: (await store.list()).map(toDto),
@@ -247,6 +249,8 @@ export function registerStyleLibraryCommands(
 	registry.register('styleLibrary.updateDescription', async (input) =>
 		toDto(
 			await updateAndPublish(input.styleId, (style) => {
+				if (input.negativePrompts !== undefined)
+					style.negativePrompts = input.negativePrompts
 				if (input.userDescription !== undefined)
 					style.userDescription = input.userDescription
 				if (input.generatedDescription !== undefined)

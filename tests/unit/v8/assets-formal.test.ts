@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { exportPackage, openPackage } from '@novelive/format/package/codec'
+import { openPackage } from '@novelive/format/package/codec'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -27,6 +28,10 @@ import {
 	registerPainterCandidate,
 } from '../../../packages/creator/src/domain'
 import { publishChapter } from '../../../packages/creator/src/domain/publication'
+import {
+	exportProject,
+	previewExport,
+} from '../../../packages/creator/src/share/project'
 import { imageSmokeConfig } from '../../fixtures/image-models/smoke-config'
 import { createTestCipher } from '../../fixtures/test-cipher'
 import { requireFormalWrite } from '../../fixtures/v8-k6'
@@ -680,18 +685,41 @@ describe('正式素材与参考资料', () => {
 			original.currentContent.contentId,
 		)
 		const destination = join(root, 'book.novelive')
-		await exportPackage({
+		const preview = await previewExport({
 			projectRoot: project.root,
-			destination,
 			scope,
 			includeSource: true,
 		})
+		expect(preview.warnings).toContainEqual(
+			expect.objectContaining({
+				reason: 'stale',
+				workId: workA,
+				assetId: night,
+				chapterId,
+			}),
+		)
+		await exportProject({ manifestId: preview.manifestId, destination })
 		using archive = await openPackage(destination)
+		// 新版包既保留已发布的日/夜两张，也保留替换后的正式日景；绝不携带候选或参考图。
+		const paths = [...archive.entries()].filter((name) =>
+			/\.(png|webp)$/.test(name),
+		)
+		expect(paths).toContain(replacement.asset.filePath)
 		expect(
-			[...archive.entries()]
-				.filter((name) => /\.(png|webp)$/.test(name))
-				.sort(),
-		).toEqual([replacement.asset.filePath, original.asset.filePath].sort())
+			(
+				await Promise.all(
+					paths.map(async (path) =>
+						hash(await buffer(await archive.openEntry(path))),
+					),
+				)
+			).sort(),
+		).toEqual(
+			[
+				base.currentContent.contentId,
+				original.currentContent.contentId,
+				replacement.currentContent.contentId,
+			].sort(),
+		)
 	})
 
 	it('B08、S35、R:600：文件读取期间切换到同名对象，人物参考只上传到原作品', async () => {

@@ -218,6 +218,9 @@ export class CrewAppRuntime {
 		return runtime
 	}
 
+	openStyleProject(workId: string) {
+		return this.handlerContext.openProjectForWork(workId)
+	}
 	private resolveProject(targetWorkId: string): DomainProject {
 		const project =
 			this.projectRegistry.getOpen(targetWorkId) ??

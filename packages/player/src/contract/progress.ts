@@ -10,7 +10,6 @@ export type {
 } from '@novelive/format/playback'
 
 export const historyLimit = 200
-export const manualSaveSlots = 60
 export const saveThumbnail = {
 	width: 480,
 	height: 270,

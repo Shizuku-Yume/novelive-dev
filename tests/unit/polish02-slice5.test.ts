@@ -6,11 +6,11 @@ import { FileProgressStore } from '../../apps/desktop/src/save-data'
 import { playerProgressRequest } from '../../packages/creator/src/contract/player-progress'
 import { extractPackageContained } from '../../packages/creator/src/share/extract'
 import { openPackage } from '../../packages/format/src/package/codec'
-import { exportPackage } from '../../packages/format/src/package/codec/export'
 import type {
 	SaveEntry,
 	WorkProgress,
 } from '../../packages/player/src/contract'
+import { exportPackage } from '../fixtures/work-packages/codec'
 import { scope, writeProject } from '../fixtures/work-packages/series'
 
 const directories: string[] = []
@@ -225,13 +225,7 @@ test('SHR-1/SHR-2: share contract admits operationId, cancel and progress shapes
 	expect(
 		shareRequest.check({
 			operation: 'export',
-			projectRoot: '/tmp/project',
-			scope: {
-				level: 'work',
-				volumeId: 'vol-a',
-				workId: '00000000-0000-4000-8000-000000000001',
-			},
-			includeSource: false,
+			manifestId: 'preview',
 			destination: '/tmp/x.novelive',
 			operationId: 'op-1',
 		}),

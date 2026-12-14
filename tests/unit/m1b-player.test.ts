@@ -82,7 +82,7 @@ test('desktop progress IPC validates empty progress, slots, snapshots and captur
 		playerProgressRequest.check({
 			operation: 'thumbnail',
 			workId: playerWorkId,
-			slot: { kind: 'manual', slot: 60 },
+			slot: { kind: 'manual', slot: 610 },
 		}),
 	).toBe(true)
 	for (const input of [
@@ -91,7 +91,7 @@ test('desktop progress IPC validates empty progress, slots, snapshots and captur
 		{
 			operation: 'thumbnail',
 			workId: playerWorkId,
-			slot: { kind: 'manual', slot: 61 },
+			slot: { kind: 'manual', slot: 0 },
 		},
 		{
 			operation: 'save',

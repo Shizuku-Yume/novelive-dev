@@ -1,6 +1,6 @@
 import type { Command, CommandInput, CommandOutput } from './commands'
 import type { DesktopProgressApi } from './player-progress'
-import type { DesktopShareApi } from './share'
+import type { DesktopShareApi, Release } from './share'
 import type {
 	CloseAction,
 	HostState,
@@ -49,6 +49,7 @@ export interface Novelive {
 					version: number
 					chapters: number
 					published: number
+					playableCount: number
 					/**
 					 * 包内主视觉（`assets/style/main-visual.webp` 随包安装时存在）：
 					 * 与书库封面同一形状——`src` 为缓存相对路径，界面经
@@ -61,6 +62,7 @@ export interface Novelive {
 					}
 				}[]
 			>
+			outline(workId: string, version: number): Promise<Release>
 			chapter(
 				workId: string,
 				version: number,

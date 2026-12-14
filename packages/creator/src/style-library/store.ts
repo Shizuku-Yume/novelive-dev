@@ -33,6 +33,11 @@ export interface StyleLibraryStore {
 	create(input: {
 		name: string
 		userDescription?: string
+		negativePrompts?: string[]
+		adopted?: {
+			bytes: Uint8Array
+			assetType: StyleReferenceRecord['assetType']
+		}[]
 	}): Promise<StyleRecord>
 	/**
 	 * 唯一写路径：调用方改字段，store 原子落盘。per-style 串行化，
@@ -307,6 +312,7 @@ export function createStyleLibraryStore(stylesDir: string): StyleLibraryStore {
 				id: styleId,
 				name,
 				userDescription: input.userDescription ?? '',
+				negativePrompts: input.negativePrompts ?? [],
 				generatedDescription: '',
 				status: 'analyzing',
 				referenceMode: 'samples',
@@ -322,8 +328,34 @@ export function createStyleLibraryStore(stylesDir: string): StyleLibraryStore {
 			await mkdir(join(dir(styleId), 'originals'), { recursive: true })
 			await mkdir(join(dir(styleId), 'samples'), { recursive: true })
 			await mkdir(join(dir(styleId), 'trials'), { recursive: true })
-			await write(styleId, style)
-			return style
+			try {
+				if (input.adopted?.length) {
+					for (const { bytes, assetType } of input.adopted) {
+						const id = newId()
+						const file = `samples/${id}.webp`
+						await writeFile(join(dir(styleId), file), bytes, { flag: 'wx' })
+						style.references.push({
+							id,
+							file,
+							assetType,
+							color: 'color',
+							origin: 'sample',
+							sampleSource: 'adopted',
+							sampleStatus: 'confirmed',
+							classificationEdited: false,
+						})
+					}
+					for (const name of styleStepNames)
+						style.steps[name] = { state: 'done' }
+					style.status = 'ready'
+					style.version = 1
+				}
+				await write(styleId, style)
+				return style
+			} catch (error) {
+				await rm(dir(styleId), { recursive: true, force: true })
+				throw error
+			}
 		},
 		update(styleId, mutate) {
 			return serialize(styleId, async () => {

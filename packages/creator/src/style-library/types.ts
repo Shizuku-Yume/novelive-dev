@@ -34,7 +34,12 @@ export const styleStatuses = [
 ] as const
 export const styleReferenceModes = ['samples', 'originals'] as const
 export const styleStepNames = ['classify', 'describe', 'samples'] as const
-export const styleSampleSources = ['original', 'converted', 'fill'] as const
+export const styleSampleSources = [
+	'original',
+	'converted',
+	'fill',
+	'adopted',
+] as const
 export const styleStepStates = ['pending', 'running', 'done', 'failed'] as const
 export const styleSampleStatuses = [
 	'pending',
@@ -211,6 +216,7 @@ export const styleRecordSchema = obj(
 		name: str({ minLength: 1 }),
 		// 用户写的画风描述，可空串。
 		userDescription: str(),
+		negativePrompts: opt(arr(str())),
 		// 第 2 步生成（可在确认入库时改）的画风描述，可空串。
 		generatedDescription: str(),
 		status,

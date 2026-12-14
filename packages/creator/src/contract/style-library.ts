@@ -23,6 +23,8 @@ import {
  * 同名同值。
  */
 
+import { contentRefSchema } from './refs'
+
 const id = str({ minLength: 1 })
 
 export const styleStatusValues = [
@@ -45,6 +47,7 @@ export const styleSampleSourceValues = [
 	'original',
 	'converted',
 	'fill',
+	'adopted',
 ] as const
 export const styleStepStateValues = [
 	'pending',
@@ -138,6 +141,7 @@ export const styleDtoSchema = obj(
 		name: id,
 		userDescription: str(),
 		generatedDescription: str(),
+		negativePrompts: arr(str()),
 		status,
 		referenceMode,
 		version: int({ minimum: 0 }),
@@ -181,13 +185,56 @@ export function styleConfirmBlockers(style: {
 const styleId = { styleId: id }
 const referenceId = { referenceId: id }
 
+export const workStyleReferenceSchema = obj({
+	styleId: id,
+	name: id,
+	version: int({ minimum: 1 }),
+	description: str(),
+	negativePrompts: arr(str()),
+	samples: arr(
+		obj({
+			referenceId: id,
+			assetType: oneOf(styleAssetTypeValues),
+			contentRef: contentRefSchema,
+		}),
+	),
+})
+export type WorkStyleReference = Static<typeof workStyleReferenceSchema>
 export const styleLibraryCommands = {
+	'styleLibrary.selectForWork': {
+		input: obj({ workId: id, styleId: id }),
+		output: workStyleReferenceSchema,
+	},
+	'styleLibrary.workReference': {
+		input: obj({ workId: id }),
+		output: workStyleReferenceSchema,
+	},
+	'styleLibrary.adoptForWork': {
+		input: obj({
+			workId: id,
+			referenceId: id,
+			expectedRevision: int({ minimum: 0 }),
+		}),
+		output: obj({
+			styleRef: contentRefSchema,
+			revision: int({ minimum: 1 }),
+			staleDependentAssetIds: arr(id),
+		}),
+	},
+	'styleLibrary.createFromWork': {
+		input: obj({ workId: id, styleRef: contentRefSchema, name: id }),
+		output: styleDtoSchema,
+	},
 	'styleLibrary.list': {
 		input: obj({}),
 		output: obj({ styles: arr(styleDtoSchema) }),
 	},
 	'styleLibrary.create': {
-		input: obj({ name: id, userDescription: opt(str()) }),
+		input: obj({
+			name: id,
+			userDescription: opt(str()),
+			negativePrompts: opt(arr(str())),
+		}),
 		output: styleDtoSchema,
 	},
 	'styleLibrary.uploadReference': {
@@ -217,6 +264,7 @@ export const styleLibraryCommands = {
 		input: obj({
 			...styleId,
 			userDescription: opt(str()),
+			negativePrompts: opt(arr(str())),
 			generatedDescription: opt(str()),
 		}),
 		output: styleDtoSchema,

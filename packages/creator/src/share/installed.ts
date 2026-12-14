@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import {
 	copyFile,
@@ -11,11 +11,17 @@ import {
 } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { projectFiles } from '@novelive/format/model'
 import { packageUpdate } from '@novelive/format/package'
 import { openPackage, PackageCodecError } from '@novelive/format/package/codec'
 import { toPlaybackBeats } from '@novelive/format/playback'
 import { compileScript } from '@novelive/format/script'
-import type { ShareRequest } from '../contract/share'
+import {
+	type Release,
+	releaseCheck,
+	type ShareRequest,
+} from '../contract/share'
+import { Project } from '../project'
 import {
 	loadPlayerChapter,
 	loadPlayerCompilation,
@@ -23,6 +29,7 @@ import {
 } from '../project/player'
 import { optionalFile } from '../project/series/resolve'
 import { extractPackageContained } from './extract'
+import { indexRelease } from './index-release'
 import { resolveInstalledMainVisuals } from './installed-visuals'
 import { initializeExtractedProject } from './project'
 
@@ -33,6 +40,7 @@ type InstalledWork = {
 	installation: string
 	chapters: number
 	published: number
+	playableCount: number
 }
 
 type Updates = Extract<ShareRequest, { operation: 'import' }>['approvedUpdates']
@@ -40,7 +48,35 @@ type Migration = Updates[number] & {
 	chapters: ReturnType<typeof toPlaybackBeats>[]
 }
 
+async function digest(path: string) {
+	const hash = createHash('sha256')
+	for await (const bytes of createReadStream(path)) hash.update(bytes)
+	return hash.digest('hex')
+}
+function releaseOf(work: {
+	workId: string
+	version: number
+	chapterIds: string[]
+}): Release {
+	const r = 'release' in work ? work.release : undefined
+	if (
+		!releaseCheck.check(r) ||
+		r.workId !== work.workId ||
+		r.version !== work.version ||
+		r.chapterCount !== work.chapterIds.length ||
+		r.chapters.length !== r.chapterCount ||
+		r.chapters.some(
+			(ch, i) => ch.chapterId !== work.chapterIds[i] || ch.order !== i,
+		) ||
+		r.playableCount !==
+			r.chapters.filter((ch) => ch.content === 'playable').length
+	)
+		throw new PackageCodecError('corrupt_package', '作品清单与章节目录不符。')
+	return r
+}
 export class InstalledPackages {
+	private readonly inspections = new Map<string, Updates>()
+
 	private readonly directory: string
 	private readonly index: string
 	private readonly visualPaths = new Map<string, Map<string, string>>()
@@ -97,7 +133,10 @@ export class InstalledPackages {
 	}
 
 	private inspect(archive: Awaited<ReturnType<typeof openPackage>>) {
-		return archive.works.map(({ work: { workId, version, title } }) => {
+		return archive.works.map(({ work: document, volumeId }) => {
+			const { workId, version, ...details } = releaseOf(document)
+			if (details.volumeId !== volumeId)
+				throw new PackageCodecError('corrupt_package', '作品所属卷不符。')
 			const work = { workId, version }
 			const installed = this.works.find((entry) => entry.workId === workId)
 			return installed
@@ -107,16 +146,47 @@ export class InstalledPackages {
 							'new'
 						>,
 						work,
-						title,
+						...details,
 						installedVersion: installed.version,
 					}
-				: { relation: 'new' as const, work, title }
+				: { relation: 'new' as const, work, ...details }
 		})
 	}
 
-	async inspectPath(path: string) {
+	async inspectPackage(path: string) {
+		const packageId = await digest(path)
 		using archive = await openPackage(path)
-		return this.inspect(archive)
+		const works = this.inspect(archive)
+		this.inspections.set(
+			packageId,
+			works.flatMap((entry) =>
+				entry.relation === 'update'
+					? [
+							{
+								workId: entry.work.workId,
+								installedVersion: entry.installedVersion,
+								incomingVersion: entry.work.version,
+							},
+						]
+					: [],
+			),
+		)
+		return { packageId, works }
+	}
+	async outline(workId: string, version: number) {
+		const work = this.works.find(
+			(w) => w.workId === workId && w.version === version,
+		)
+		if (!work) throw new Error('未找到此版本的作品')
+		using project = await Project.open(join(this.directory, work.installation))
+		const row = project.database
+			.prepare('SELECT volume_id FROM work WHERE work_id=?')
+			.get(workId)
+		if (!row)
+			throw new PackageCodecError('corrupt_package', '安装索引缺少作品。')
+		return releaseOf(
+			await project.read(projectFiles.work(String(row.volume_id), workId)),
+		)
 	}
 
 	hasVersion(workId: string, version: number) {
@@ -194,6 +264,7 @@ export class InstalledPackages {
 	async install(
 		packagePath: string,
 		approved: Updates,
+		packageId: string,
 		withStoppedWrites: (
 			migrations: Migration[],
 			publish: () => Promise<void>,
@@ -214,6 +285,10 @@ export class InstalledPackages {
 		let committed = false
 		let replaced: Set<string>
 		let added: InstalledWork[]
+		let skipped: {
+			workId: string
+			reason: 'current' | 'older' | 'not_approved'
+		}[]
 		await mkdir(this.archiveDir, { recursive: true })
 		await mkdir(this.directory, { recursive: true })
 		try {
@@ -243,44 +318,73 @@ export class InstalledPackages {
 					throw cause
 				}
 			} else await copyFile(packagePath, archivePath)
+			const seen = this.inspections.get(packageId)
+			if (!seen || (await digest(archivePath)) !== packageId)
+				throw new PackageCodecError(
+					'stale_import',
+					'包内容已变更，请重新检查。',
+				)
 			using archive = await openPackage(archivePath)
 			const inspection = this.inspect(archive)
-			const updates = inspection.flatMap((entry) =>
-				entry.relation === 'update'
-					? [
-							{
-								workId: entry.work.workId,
-								installedVersion: entry.installedVersion,
-								incomingVersion: entry.work.version,
-							},
-						]
-					: [],
-			)
-			if (
-				updates.length !== approved.length ||
-				updates.some(
-					(update) =>
-						!approved.some(
-							(entry) =>
-								entry.workId === update.workId &&
-								entry.installedVersion === update.installedVersion &&
-								entry.incomingVersion === update.incomingVersion,
-						),
+			const chosen = new Set<string>()
+			for (const a of approved) {
+				if (
+					chosen.has(a.workId) ||
+					!seen.some(
+						(pair) =>
+							pair.workId === a.workId &&
+							pair.incomingVersion === a.incomingVersion &&
+							pair.installedVersion === a.installedVersion,
+					)
 				)
-			)
-				throw new PackageCodecError(
-					'invalid_selection',
-					'The approved versions no longer match',
+					throw new PackageCodecError(
+						'invalid_selection',
+						'批准的版本对不在查验结果中。',
+					)
+				if (
+					!inspection.some(
+						(entry) =>
+							entry.work.workId === a.workId &&
+							entry.relation === 'update' &&
+							entry.installedVersion === a.installedVersion &&
+							entry.work.version === a.incomingVersion,
+					)
 				)
+					throw new PackageCodecError(
+						'stale_import',
+						'已安装版本已变化，请重新检查。',
+					)
+				chosen.add(a.workId)
+			}
 			const selected = inspection.filter(
-				(entry) => entry.relation === 'new' || entry.relation === 'update',
+				(e) => e.relation === 'new' || chosen.has(e.work.workId),
 			)
-			if (!selected.length) return []
+			skipped = inspection.flatMap((e) =>
+				e.relation === 'new' || chosen.has(e.work.workId)
+					? []
+					: [
+							{
+								workId: e.work.workId,
+								reason:
+									e.relation === 'update'
+										? ('not_approved' as const)
+										: e.relation,
+							},
+						],
+			)
+			if (!selected.length) return { installed: [], skipped }
 			await extractPackageContained(archive, root, {
 				onProgress: options?.onProgress,
 				signal: options?.signal,
 			})
 			initializeExtractedProject(root)
+			{
+				using project = await Project.open(root)
+				for (const { volumeId, work } of archive.works) {
+					if (selected.some((e) => e.work.workId === work.workId))
+						await indexRelease(project, volumeId, work, work.workId)
+				}
+			}
 			const migrations: Migration[] = []
 			added = []
 			for (const entry of selected) {
@@ -294,8 +398,9 @@ export class InstalledPackages {
 					installation,
 					chapters: chapters.length,
 					published: published.length,
+					playableCount: published.length,
 				})
-				const update = updates.find((update) => update.workId === workId)
+				const update = approved.find((update) => update.workId === workId)
 				if (!update) continue
 				const beats = []
 				for await (const {
@@ -342,6 +447,8 @@ export class InstalledPackages {
 			)
 			await writeFile(stagedIndex, JSON.stringify(next), { flag: 'wx' })
 			await withStoppedWrites(migrations, async () => {
+				if (options?.signal?.aborted)
+					throw new PackageCodecError('cancelled', '已取消')
 				await rename(stagedIndex, this.index)
 				this.works = next
 				committed = true
@@ -366,6 +473,9 @@ export class InstalledPackages {
 			)
 			await rm(join(this.directory, id), { recursive: true, force: true })
 		}
-		return added.map(({ workId, version }) => ({ workId, version }))
+		return {
+			installed: added.map(({ workId, version }) => ({ workId, version })),
+			skipped,
+		}
 	}
 }

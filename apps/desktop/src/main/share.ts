@@ -122,7 +122,7 @@ export async function installShareIpc(
 						ok: true,
 						result: {
 							operation: request.operation,
-							warnings: await previewExport(request),
+							...(await previewExport(request)),
 						},
 					}
 				case 'export': {
@@ -148,15 +148,16 @@ export async function installShareIpc(
 						ok: true,
 						result: {
 							operation: request.operation,
-							works: await library.inspectPath(request.packagePath),
+							...(await library.inspectPackage(request.packagePath)),
 						},
 					}
 				case 'import': {
 					const { controller, report } = trackOperation(request, 'import')
 					try {
-						const works = await library.install(
+						const { installed: works, skipped } = await library.install(
 							request.packagePath,
 							request.approvedUpdates,
+							request.packageId,
 							async (migrations, publish) => {
 								const workIds = migrations.map(({ workId }) => workId)
 								await writes.stopAndDrain(workIds)
@@ -191,7 +192,15 @@ export async function installShareIpc(
 						)
 						// 导入/更新已安装包后由宿主代发 library.changed，书库与侧栏缩略图即时刷新。
 						for (const { workId } of works) emitLibraryChanged(window, workId)
-						return { ok: true, result: { operation: request.operation, works } }
+						return {
+							ok: true,
+							result: {
+								operation: request.operation,
+								works,
+								installed: works,
+								skipped,
+							},
+						}
 					} finally {
 						untrackOperation(request)
 					}
@@ -291,6 +300,18 @@ export async function installShareIpc(
 		if (!allowed(event)) throw new Error('Invalid work package request')
 		return library.list()
 	})
+	ipcMain.handle(
+		'novelive:installed-outline',
+		(event, workId: unknown, version: unknown) => {
+			if (
+				!allowed(event) ||
+				typeof workId !== 'string' ||
+				typeof version !== 'number'
+			)
+				throw new Error('Invalid work package request')
+			return pending.then(() => library.outline(workId, version))
+		},
+	)
 	ipcMain.handle(
 		'novelive:installed-chapter',
 		(event, workId: unknown, version: unknown, chapterId: unknown) => {

@@ -5,7 +5,7 @@ import {
 	isAttachmentsEntry,
 	packageEntry,
 } from '@novelive/format/package'
-import { exportPackage, openPackage } from '@novelive/format/package/codec'
+import { openPackage } from '@novelive/format/package/codec'
 import {
 	type SaveEntry,
 	type SentenceRef,
@@ -15,6 +15,7 @@ import {
 } from '@novelive/format/playback'
 import { compileScript } from '@novelive/format/script'
 import { afterAll, describe, expect, it } from 'vitest'
+import { exportPackage } from '../fixtures/work-packages/codec'
 import {
 	chapterPath,
 	scenePath,

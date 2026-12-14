@@ -16,6 +16,7 @@ import type { StyleRecord, UsageRecorder } from './types'
 export type Publish = (envelope: EventEnvelope) => void
 
 export type StyleLibraryDeps = {
+	registerWorkCommands?: (ctx: StyleCommandContext) => void
 	dataDir: string
 	config: ConfigStore
 	publish: Publish
