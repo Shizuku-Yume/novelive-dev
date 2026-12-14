@@ -4,6 +4,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react'
@@ -172,6 +173,7 @@ export function OverlayScrollbar({
 			ref={trackRef}
 			aria-hidden="true"
 			className={styles.track}
+			data-overlay-scrollbar=""
 			data-active={scrolling || dragging ? 'true' : 'false'}
 			data-dragging={dragging ? 'true' : 'false'}
 			onPointerDown={onTrackPointerDown}
@@ -183,6 +185,7 @@ export function OverlayScrollbar({
 		>
 			<div
 				className={styles.thumb}
+				data-overlay-thumb=""
 				onPointerDown={onThumbPointerDown}
 				onPointerMove={onThumbPointerMove}
 				onPointerUp={endDrag}
@@ -196,49 +199,154 @@ export function OverlayScrollbar({
 	)
 }
 
+export type ScrollDirection = 'vertical' | 'horizontal' | 'both'
+
+export interface ScrollAreaProps {
+	children: ReactNode
+	style?: CSSProperties
+	viewportStyle?: CSSProperties
+	className?: string
+	viewportClassName?: string
+	viewportRef?: RefObject<HTMLDivElement | null>
+	insetTop?: number
+	insetBottom?: number
+	insetRight?: number
+	fade?: boolean
+	direction?: ScrollDirection
+	testId?: string
+	viewportTestId?: string
+}
+
+function applyScrollFade(el: HTMLDivElement, enabled: boolean) {
+	if (!enabled) {
+		el.style.setProperty('--fade-top', '0px')
+		el.style.setProperty('--fade-bottom', '0px')
+		el.dataset.fadeTop = 'false'
+		el.dataset.fadeBottom = 'false'
+		return
+	}
+	const hasTop = el.scrollTop > 1
+	const hasBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1
+	el.style.setProperty('--fade-top', hasTop ? 'var(--scroll-fade-size)' : '0px')
+	el.style.setProperty(
+		'--fade-bottom',
+		hasBottom ? 'var(--scroll-fade-size)' : '0px',
+	)
+	el.dataset.fadeTop = hasTop ? 'true' : 'false'
+	el.dataset.fadeBottom = hasBottom ? 'true' : 'false'
+}
+
 /**
- * 全项目统一滚动容器：隐藏操作系统默认滚动条，渲染纤细悬浮自定义滑块。
+ * 全项目统一滚动容器：隐藏操作系统默认滚动条，渲染纤细悬浮自定义滑块，
+ * 阻止滚轮串区（overscroll-behavior: contain）并提供 16px 上下动态渐隐。
  */
 export function ScrollArea({
 	children,
 	style,
 	viewportStyle,
 	className,
+	viewportClassName,
 	viewportRef,
 	insetTop = 4,
 	insetBottom = 4,
 	insetRight = 4,
-}: {
-	children: ReactNode
-	style?: CSSProperties
-	viewportStyle?: CSSProperties
-	className?: string
-	viewportRef?: RefObject<HTMLDivElement | null>
-	insetTop?: number
-	insetBottom?: number
-	insetRight?: number
-}) {
+	fade = true,
+	direction = 'vertical',
+	testId,
+	viewportTestId,
+}: ScrollAreaProps) {
 	const internalRef = useRef<HTMLDivElement>(null)
 	const activeRef = viewportRef ?? internalRef
+
+	useLayoutEffect(() => {
+		const el = activeRef.current
+		if (!el) return
+
+		const fadeEnabled = fade && direction !== 'horizontal'
+		applyScrollFade(el, fadeEnabled)
+		if (!fadeEnabled) return
+
+		let rafId: number | null = null
+		const scheduleFade = () => {
+			if (rafId !== null) return
+			rafId = window.requestAnimationFrame(() => {
+				rafId = null
+				applyScrollFade(el, true)
+			})
+		}
+
+		const onScroll = () => {
+			applyScrollFade(el, true)
+		}
+
+		const observed = new Set<Element>()
+		const ro = new ResizeObserver(scheduleFade)
+		const syncObservedChildren = () => {
+			const currentChildren = new Set(Array.from(el.children))
+			for (const child of observed) {
+				if (!currentChildren.has(child)) {
+					ro.unobserve(child)
+					observed.delete(child)
+				}
+			}
+			for (const child of currentChildren) {
+				if (!observed.has(child)) {
+					ro.observe(child)
+					observed.add(child)
+				}
+			}
+		}
+
+		ro.observe(el)
+		syncObservedChildren()
+
+		const mo = new MutationObserver((records) => {
+			if (records.some((r) => r.type === 'childList')) {
+				syncObservedChildren()
+			}
+			scheduleFade()
+		})
+		mo.observe(el, { childList: true, subtree: true, characterData: true })
+
+		el.addEventListener('scroll', onScroll, { passive: true })
+
+		return () => {
+			el.removeEventListener('scroll', onScroll)
+			ro.disconnect()
+			mo.disconnect()
+			if (rafId !== null) window.cancelAnimationFrame(rafId)
+		}
+	}, [activeRef, fade, direction])
+
 	return (
 		<div
 			className={className ? `${styles.host} ${className}` : styles.host}
 			style={style}
+			data-testid={testId}
 		>
 			<div
 				ref={activeRef}
-				className={styles.viewport}
+				className={
+					viewportClassName
+						? `${styles.viewport} ${viewportClassName}`
+						: styles.viewport
+				}
 				data-scroll-viewport=""
+				data-direction={direction}
+				data-fade={fade ? 'true' : 'false'}
+				data-testid={viewportTestId}
 				style={viewportStyle}
 			>
 				{children}
 			</div>
-			<OverlayScrollbar
-				targetRef={activeRef}
-				insetTop={insetTop}
-				insetBottom={insetBottom}
-				insetRight={insetRight}
-			/>
+			{direction !== 'horizontal' ? (
+				<OverlayScrollbar
+					targetRef={activeRef}
+					insetTop={insetTop}
+					insetBottom={insetBottom}
+					insetRight={insetRight}
+				/>
+			) : null}
 		</div>
 	)
 }

@@ -1,0 +1,195 @@
+/* 候选比较卡网格：auto-fill + --compare-card-min-w(440px)，窗口拉宽只增列数不拉伸单卡。
+   卡内图框固定 --compare-image-h(220px) 并排；选中项 2px primary 外圈 + 右上勾标；
+   标签/告警文字渲染在图框下方，永不叠图。 */
+
+.root {
+	min-width: 0;
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(var(--compare-card-min-w), 100%), 1fr)
+		);
+	gap: var(--space-5);
+}
+
+/* ---- 单卡：raised 底 + glass 描边 + 微影 ---- */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+	padding: var(--space-5);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-card);
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-glass);
+}
+
+/* ---- 卡头：对象名（截断）+ meta + 详情入口 ---- */
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.title {
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	font-size: var(--text-16);
+	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.meta {
+	min-width: 0;
+	margin-left: auto;
+	overflow: hidden;
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.detail {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-px-2);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-control);
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+	white-space: nowrap;
+	transition:
+		color var(--dur-fast) var(--ease-out),
+		background var(--dur-fast) var(--ease-out);
+}
+
+.detail:hover {
+	background: var(--accent-wash);
+	color: var(--color-primary);
+}
+
+/* ---- 状态区：running/独占时占满候选区高度居中；failed 是错误文字 + 重试 ---- */
+.status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	min-width: 0;
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+}
+
+.status[data-solo="true"] {
+	min-height: var(--compare-image-h);
+	justify-content: center;
+}
+
+/* ---- 并排图对：每选项等宽一列 ---- */
+.pair {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+	gap: var(--space-3);
+}
+
+.option {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	min-width: 0;
+	padding: 0;
+	text-align: center;
+}
+
+.image {
+	position: relative;
+	display: block;
+	overflow: hidden;
+	height: var(--compare-image-h);
+	border-radius: var(--radius-media-tile);
+	background: var(--color-surface-container);
+}
+
+.image::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 1px var(--hairline);
+	pointer-events: none;
+}
+
+.image img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.card[data-aspect="portrait"] .image img {
+	object-position: top;
+}
+
+/* ---- 选中勾标：右上 primary 底块 + raised 描边穿透 ---- */
+.check {
+	position: absolute;
+	top: var(--space-2);
+	right: var(--space-2);
+	display: grid;
+	place-items: center;
+	padding: var(--space-px-5);
+	border-radius: var(--radius-tag);
+	background: var(--color-primary);
+	box-shadow: 0 0 0 2px var(--surface-raised);
+	color: var(--color-on-primary);
+}
+
+/* ---- 图框下方说明（margin 代替 gap，告警行才参与间距） ---- */
+.optionLabel {
+	margin-top: var(--space-2);
+	overflow: hidden;
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.warning {
+	margin-top: var(--space-1);
+	font-size: var(--text-12);
+	line-height: 1.5;
+	color: var(--color-error);
+	overflow-wrap: anywhere;
+}
+
+/* ---- 状态：焦点环落在图框外圈；选中描边 + 高亮标签；未选中悬停淡描边 ---- */
+.option:focus-visible {
+	outline: none;
+}
+
+.option:focus-visible .image {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
+}
+
+.option[aria-pressed="true"] .image {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+.option[aria-pressed="false"]:hover .image {
+	outline: 2px solid var(--accent-border-30);
+	outline-offset: 2px;
+}
+
+.option[aria-pressed="true"] .optionLabel {
+	color: var(--color-primary);
+	font-weight: 500;
+}

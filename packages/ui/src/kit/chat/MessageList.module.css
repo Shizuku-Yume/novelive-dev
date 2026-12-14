@@ -1,0 +1,129 @@
+/* 会话消息流：用户右缘主色气泡（--bubble-max 85% 局部常量，原型同值），
+   成员左缘 14px / 1.75 正文排印；中断 / 出错尾部重试按钮。 */
+
+.scroll {
+	flex: 1;
+	min-height: 0;
+}
+
+.viewport {
+	padding-block: var(--space-1);
+}
+
+.column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-2);
+}
+
+/* 中断 / 出错尾部：安静的一行重试按钮（用户消息改贴右缘，见 .mine 段覆盖） */
+.tail {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--space-2);
+	padding-top: var(--space-1);
+}
+
+/* ---- 用户气泡 ---- */
+
+.mine {
+	--bubble-max: 85%;
+
+	align-self: flex-end;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	width: fit-content;
+	max-width: var(--bubble-max);
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-inset);
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+	font-size: var(--text-14);
+	line-height: 1.6;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.mineMeta {
+	display: block;
+	font-size: var(--text-11);
+	line-height: 1.4;
+	opacity: 0.75;
+	white-space: normal;
+}
+
+.row[data-sender="user"] .tail {
+	align-self: flex-end;
+}
+
+/* ---- 成员消息 ---- */
+
+.assistant {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.assistantAvatar {
+	flex: none;
+	margin-top: var(--space-px-2);
+}
+
+.assistantBody {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.senderLine {
+	font-size: var(--text-12);
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-outline);
+	overflow-wrap: anywhere;
+}
+
+.text {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+/* 引用上下文：语义边条 + 安静小号字 */
+.quote {
+	display: block;
+	padding-left: var(--space-2);
+	border-left: var(--space-px-2) solid var(--accent-border-30);
+	font-size: var(--text-12);
+	line-height: 1.5;
+	color: var(--color-on-surface-variant);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.mine .quote {
+	border-left-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+/* ---- 系统行 ---- */
+
+.system {
+	align-self: center;
+	max-width: 100%;
+	font-size: var(--text-12);
+	line-height: 1.5;
+	text-align: center;
+	color: var(--color-outline);
+	overflow-wrap: anywhere;
+}

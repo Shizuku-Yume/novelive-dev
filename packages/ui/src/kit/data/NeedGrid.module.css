@@ -1,0 +1,64 @@
+/* 「需要你」事项网格：auto-fill 卡网格，窄面板不溢出 */
+
+.root {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.heading {
+	margin-bottom: var(--space-4);
+	font-size: var(--text-18);
+	font-weight: 700;
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(var(--pane-w-260), 100%), 1fr)
+		);
+	gap: var(--space-4);
+}
+
+.card {
+	display: grid;
+	gap: var(--space-3);
+}
+
+.top {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+}
+
+.role {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.body {
+	display: grid;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.title {
+	font-weight: 500;
+	line-height: 1.5;
+}
+
+.title.urgent {
+	color: var(--color-error);
+}
+
+.detail {
+	font-size: var(--text-13);
+	line-height: 1.6;
+	color: var(--color-on-surface-variant);
+}
