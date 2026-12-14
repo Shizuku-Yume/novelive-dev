@@ -5,6 +5,8 @@
 **Covers:** W3, W4
 **Files:** `packages/ui/src/features/{welcome,library}/**`, 对应 `packages/ui/src/locales/*/` 命名空间, `packages/ui/src/kit/**`（只增补缺失原语并同步 `DESIGN.md`）, `tests/e2e-v8/library.spec.ts`, `packages/ui/src/features/{create,series}/**`, `tests/e2e-v8/create.spec.ts`, `packages/ui/src/features/{install}/**`, `tests/e2e-v8/install.spec.ts`
 **Read first:** `.workflow/specs/v8-rebuild.md`「2」；`.workflow/research/ux-v8-brief.md` 三.1–2、第三轮 1–2；`.workflow/research/ux-direction-v7.md` §2.1、§2.4；`.workflow/research/v8-restore-map.md`；`.workflow/research/ux-v8-brief.md` 三.3、三.15 系列；`.workflow/research/ux-direction-v7.md` §2.2–2.3；`.workflow/specs/v8-rebuild.md`「2」导入作品包；`.workflow/research/ux-direction-v7.md` §12.2、K8「安装与另存」
+**Base commit:** 96b67aefcbadec21ebdd2c6799e0280e39a6ff79
+**Status:** active
 
 - [ ] 本任务由原 30、31、32 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] wire kit 原语、外壳路由登记与 `tests/e2e-v8/support/` 工程夹具 from 05、06、08

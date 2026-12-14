@@ -6,6 +6,8 @@
 **Delivers:** 通知深链载荷与落点约定
 **Files:** `packages/creator/src/domain/usage/**`, `packages/creator/src/usage/**`（迁入）, `packages/creator/src/infra/models/accounting*`（文本与图片请求记账点）, `packages/creator/src/contract/usage.ts`, `packages/creator/src/app/handlers/usage.ts`, `tests/unit/v8/k8-usage.test.ts`, `packages/creator/src/crew/writer/**`, `packages/creator/src/crew/workflow/steps/write/**`, `packages/creator/src/agent-runtime/hooks*`（落笔校验、去掉固定修正次数）, `packages/creator/src/infra/models/text/sampling*`, `packages/creator/src/contract/writer.ts`, `packages/creator/src/app/handlers/writer.ts`, `tests/e2e/support/agent-crew-w4-mock-server.ts`（识别无工具落笔）, `tests/unit/v8/k7-writer.test.ts`, `packages/creator/src/domain/alerts/**`, `packages/creator/src/contract/alerts.ts`, `packages/creator/src/app/handlers/alerts.ts`, `apps/desktop/src/main/notifications/**`, `tests/unit/v8/k8-alerts.test.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §12.1、K8「用量」；`.workflow/research/v8-plan-review.md` 重要问题（图片请求记账）；`.workflow/research/ux-direction-v7.md` §10.3、K7「编剧两轮」「编剧预设文件和试写」；`.workflow/specs/v8-rebuild.md`「9」「11」；`.workflow/research/v8-plan-review.md` 阻断 4（离线模型服务）；`.workflow/research/ux-direction-v7.md` §12.3、K8「通知闭环」
+**Base commit:** 96b67aefcbadec21ebdd2c6799e0280e39a6ff79
+**Status:** active
 
 - [ ] 本任务由原 25、26、29 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] 以真实发送的请求身份计一次（文本与图片都算）；补 `request_key`、`chapter_id`、`task_id` 与时间索引；重试真正重发另计，回放已交付不重计；跨章不摊分；缓存只计读取

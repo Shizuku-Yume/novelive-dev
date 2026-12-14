@@ -1,0 +1,703 @@
+$ pnpm check:boundaries && pnpm typecheck && pnpm lint && pnpm test
+$ node scripts/check-boundaries.mjs
+=== Creator Layer Mapping ===
+  agent-runtime/              ->  agent-runtime
+  app/                        ->  app
+  bible/                      ->  domain
+  cache-copy.ts               ->  infra
+  cache-sweep.ts              ->  infra
+  config/                     ->  infra
+  containment.ts              ->  infra
+  contract/                   ->  contract
+  crew/                       ->  crew
+  domain/                     ->  domain
+  editor/                     ->  domain
+  entry.ts                    ->  app
+  events/                     ->  app
+  fs-error.ts                 ->  infra
+  host-runtime/               ->  app
+  import/                     ->  app
+  infra/                      ->  infra
+  models/                     ->  infra
+  project/                    ->  domain
+  registry.ts                 ->  app
+  replay/                     ->  infra
+  share/                      ->  domain
+  style-library/              ->  app
+  style-reference-ranking.ts  ->  domain
+  usage/                      ->  domain
+
+=== Dependency Cycles ===
+Creator static runtime cycles (0, 0 cyclic edges):
+  (none)
+Creator dynamic runtime cycles (0, 0 dynamic / 0 runtime cyclic edges):
+  (none)
+Creator all-edge cycles (2, 21 cyclic edges, 12 files):
+  1. [mixed] (9 files, 17 edges) config/index.ts -> config/preflight-compute.ts -> config/providers.ts -> config/resolve.ts -> config/store.ts -> config/views.ts -> usage/index.ts -> usage/record.ts -> usage/text-slots.ts
+  2. [mixed] (3 files, 4 edges) style-library/status.ts -> style-library/store.ts -> style-library/types.ts
+UI static runtime cycles (0, 0 cyclic edges):
+  (none)
+UI dynamic runtime cycles (0, 0 dynamic / 0 runtime cyclic edges):
+  (none)
+UI all-edge cycles (0, 0 cyclic edges):
+  (none)
+
+=== UI Cross-Page Private Imports ===
+  (none)
+
+=== Oversized Files (>1500 lines) ===
+  (none)
+
+=== Baseline Comparison (scripts/boundaries-baseline.json) ===
+  Metric                              Baseline  Actual  Status
+  ----------------------------------  --------  ------  ------
+  creator-unmapped-layer (hard)              0       0  OK
+  package-dag (hard)                         0       0  OK
+  no-cross-package-relative (hard)           0       0  OK
+  no-raw-json-contract (hard)                0       0  OK
+  unanalyzable-dynamic-import (hard)         0       0  OK
+  no-test-file-import (hard)                 0       0  OK
+  creator-layer-dag                         10      10  OK
+  creator-contract-isolation                 0       0  OK
+  creator-subdomain-index                   37      32  DOWN (-5)
+  creator-cycle-static-edges                 0       0  OK
+  creator-cycle-runtime-edges                0       0  OK
+  creator-cycle-dynamic-edges                0       0  OK
+  creator-cycle-all-edges                   21      21  OK
+  creator-cycle-all-edge-files              12      12  OK
+  ui-layer-dag                               0       0  OK
+  ui-feature-isolation                       0       0  OK
+  ui-page-private-import                     0       0  OK
+  ui-cross-page-private-import               0       0  OK
+  ui-shell-private-import                    0       0  OK
+  ui-components-private-import               0       0  OK
+  ui-kit-private-import                      0       0  OK
+  ui-cycle-runtime-edges                     0       0  OK
+  ui-cycle-all-edges                         0       0  OK
+  max-file-lines                             0       0  OK
+$ tsc --noEmit
+$ biome check && node scripts/check-ui-components.mjs
+packages/creator/src/bible/editing/patch.ts:315:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    313 │ 				anchorId: input.volumeId,
+    314 │ 				title: '确认设定条目',
+  > 315 │ 				summary: '已确认 ' + confirmedCount + ' 条设定',
+        │ 				         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    316 │ 				change: {
+    317 │ 					kind: 'text',
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    313 313 │           anchorId: input.volumeId,
+    314 314 │           title: '确认设定条目',
+    315     │ - → → → → summary:·'已确认·'·+·confirmedCount·+·'·条设定',
+        315 │ + → → → → summary:·`已确认·${confirmedCount}·条设定`,
+    316 316 │           change: {
+    317 317 │             kind: 'text',
+  
+
+packages/creator/src/bible/editing/patch.ts:318:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    316 │ 				change: {
+    317 │ 					kind: 'text',
+  > 318 │ 					before: confirmedCount + ' 条候选',
+        │ 					        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    319 │ 					after: confirmedCount + ' 条已确认',
+    320 │ 				},
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    316 316 │           change: {
+    317 317 │             kind: 'text',
+    318     │ - → → → → → before:·confirmedCount·+·'·条候选',
+        318 │ + → → → → → before:·`${confirmedCount}·条候选`,
+    319 319 │             after: confirmedCount + ' 条已确认',
+    320 320 │           },
+  
+
+packages/creator/src/bible/editing/patch.ts:319:13 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    317 │ 					kind: 'text',
+    318 │ 					before: confirmedCount + ' 条候选',
+  > 319 │ 					after: confirmedCount + ' 条已确认',
+        │ 					       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    320 │ 				},
+    321 │ 			})
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    317 317 │             kind: 'text',
+    318 318 │             before: confirmedCount + ' 条候选',
+    319     │ - → → → → → after:·confirmedCount·+·'·条已确认',
+        319 │ + → → → → → after:·`${confirmedCount}·条已确认`,
+    320 320 │           },
+    321 321 │         })
+  
+
+packages/creator/src/bible/staleness/index.ts:347:13 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    345 │ 			anchorId: input.workId,
+    346 │ 			title: '保留原图',
+  > 347 │ 			summary: '已保留 ' + assetIds.length + ' 张图',
+        │ 			         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    348 │ 			change: { kind: 'text', before: '待更新', after: '保留原图' },
+    349 │ 		})
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    345 345 │         anchorId: input.workId,
+    346 346 │         title: '保留原图',
+    347     │ - → → → summary:·'已保留·'·+·assetIds.length·+·'·张图',
+        347 │ + → → → summary:·`已保留·${assetIds.length}·张图`,
+    348 348 │         change: { kind: 'text', before: '待更新', after: '保留原图' },
+    349 349 │       })
+  
+
+packages/creator/src/app/handlers/assets.ts:43:19 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    41 │ 	const publications: Publication[] = []
+    42 │ 	for (const chapterId of affectedChapterIds) {
+  > 43 │ 		const chapter = project.store.getChapter(workId, chapterId)!
+       │ 		                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    44 │ 		const { publication, changed } = await publishChapter(
+    45 │ 			project,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/assets.ts:61:21 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    59 │ 					revision: String(chapter.revision),
+    60 │ 					chapterRevision: chapter.revision,
+  > 61 │ 					publicationId: publication.publicationId!,
+       │ 					               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    62 │ 					reason: 'republish',
+    63 │ 				},
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/assets.ts:74:21 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    72 │ }
+    73 │ export function receipt(project: DomainProject, input: FailureBinding) {
+  > 74 │ 	const resolution = selectedResolution(project, input)!
+       │ 	                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    75 │ 	const attempt = getAttempt(project, input.workId, resolution.attemptId)
+    76 │ 	return {
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/assets.ts:121:17 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    119 │ 			const a = validateFailure(project, input)
+    120 │ 			const asset = failureTarget(project, a)
+  > 121 │ 			const work = project.store.getWork(workId)!
+        │ 			             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    122 │ 			const db = project.database
+    123 │ 			if (choice === 'skip') {
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/assets.ts:165:22 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    163 │ 						? await adoptFormalAssetCandidate(project, {
+    164 │ 								...target,
+  > 165 │ 								candidateId: details!.candidateId!,
+        │ 								             ^^^^^^^^
+    166 │ 								reviewedCandidateId: a.candidateId ?? undefined,
+    167 │ 							})
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    163 163 │               ? await adoptFormalAssetCandidate(project, {
+    164 164 │                   ...target,
+    165     │ - → → → → → → → → candidateId:·details!.candidateId!,
+        165 │ + → → → → → → → → candidateId:·details?.candidateId!,
+    166 166 │                   reviewedCandidateId: a.candidateId ?? undefined,
+    167 167 │                 })
+  
+
+packages/creator/src/app/handlers/assets.ts:165:22 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    163 │ 						? await adoptFormalAssetCandidate(project, {
+    164 │ 								...target,
+  > 165 │ 								candidateId: details!.candidateId!,
+        │ 								             ^^^^^^^^^^^^^^^^^^^^^
+    166 │ 								reviewedCandidateId: a.candidateId ?? undefined,
+    167 │ 							})
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/assets.ts:172:32 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    170 │ 								kind: asset.kind,
+    171 │ 								metadata: asset.metadata,
+  > 172 │ 								imageData: Buffer.from(details!.dataBase64!, 'base64'),
+        │ 								                       ^^^^^^^^
+    173 │ 								note: details?.note,
+    174 │ 							})
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    170 170 │                   kind: asset.kind,
+    171 171 │                   metadata: asset.metadata,
+    172     │ - → → → → → → → → imageData:·Buffer.from(details!.dataBase64!,·'base64'),
+        172 │ + → → → → → → → → imageData:·Buffer.from(details?.dataBase64!,·'base64'),
+    173 173 │                   note: details?.note,
+    174 174 │                 })
+  
+
+packages/creator/src/app/handlers/assets.ts:172:32 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    170 │ 								kind: asset.kind,
+    171 │ 								metadata: asset.metadata,
+  > 172 │ 								imageData: Buffer.from(details!.dataBase64!, 'base64'),
+        │ 								                       ^^^^^^^^^^^^^^^^^^^^
+    173 │ 								note: details?.note,
+    174 │ 							})
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/bible-assets.ts:363:29 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    361 │ 								: '请选择设定对象。',
+    362 │ 						)
+  > 363 │ 					const id = objectId ?? assetId!.split('/')[0]
+        │ 					                       ^^^^^^^^
+    364 │ 					const uses = assetId
+    365 │ 						? assetUses(project, workId, assetId, throughChapterId)
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    361 361 │                   : '请选择设定对象。',
+    362 362 │               )
+    363     │ - → → → → → const·id·=·objectId·??·assetId!.split('/')[0]
+        363 │ + → → → → → const·id·=·objectId·??·assetId?.split('/')[0]
+    364 364 │             const uses = assetId
+    365 365 │               ? assetUses(project, workId, assetId, throughChapterId)
+  
+
+packages/creator/src/app/handlers/bible-assets.ts:410:26 lint/style/noNonNullAssertion ━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    408 │ 						asset: asset ? await toBibleAssetDto(ctx, project, asset) : null,
+    409 │ 						candidateGroupIds,
+  > 410 │ 						nextCursor: more ? candidateGroupIds.at(-1)! : null,
+        │ 						                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+    411 │ 						uses,
+    412 │ 						variants: await Promise.all(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/bible-assets.ts:417:10 lint/style/noNonNullAssertion ━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    415 │ 									ctx,
+    416 │ 									project,
+  > 417 │ 									project.store.getAsset(workId, v)!,
+        │ 									^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    418 │ 								),
+    419 │ 							),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/sessions.ts:230:25 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    228 │ 									revision: String(chapter.revision),
+    229 │ 									chapterRevision: chapter.revision,
+  > 230 │ 									publicationId: publication.publicationId!,
+        │ 									               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    231 │ 									reason: 'republish',
+    232 │ 								},
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/sessions.ts:425:30 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    423 │ 					)
+    424 │ 					const proposals = page.proposalIds.map((id) =>
+  > 425 │ 						toProposalDto(project, project.store.getProposal(id)!),
+        │ 						                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    426 │ 					)
+    427 │ 					return {
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/handlers/sessions.ts:621:15 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    619 │ 						return {
+    620 │ 							sessionId,
+  > 621 │ 							entry: entry!,
+        │ 							       ^^^^^^
+    622 │ 							mode,
+    623 │ 							effectiveAt,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/app/services/scheduler-events.ts:204:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    202 │ 						chapterId: event.chapterId,
+    203 │ 						chapterRevision: event.publication.chapterRevision,
+  > 204 │ 						publicationId: event.publication.publicationId!,
+        │ 						               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    205 │ 						revision: String(event.publication.chapterRevision),
+    206 │ 						reason: 'republish',
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+packages/creator/src/crew/tools/workflow/settings.ts:173:37 lint/correctness/noUnusedVariables ━━━━━━━━━━
+
+  ! This variable proposalId is unused.
+  
+    171 │ 				}
+    172 │ 			}
+  > 173 │ 			const { settings, changedFields, proposalId } = result.details
+        │ 			                                 ^^^^^^^^^^
+    174 │ 			return {
+    175 │ 				kind: 'tool_result',
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 155.
+Checked 1076 files in 222ms. No fixes applied.
+Found 123 warnings.
+Found 52 infos.
+$ vitest run
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-20-dot
+
+
+ Test Files  126 passed (126)
+      Tests  1745 passed (1745)
+   Start at  07:32:44
+   Duration  30.82s (tests 73%, import 16%, transform 10%)
+
+$ pnpm --filter @novelive/desktop build
+$ electron-vite build
+vite v7.2.7 building ssr environment for production...
+transforming...
+✓ 1878 modules transformed.
+rendering chunks...
+out/main/chunks/sanitize-unicode-BvtkLirb.js                       0.18 kB
+out/main/chunks/session-resources-Cy7gaMpB.js                      0.27 kB
+out/main/chunks/openai-prompt-cache-COP8flKD.js                    0.35 kB
+out/main/chunks/node-CuXhTfv0.js                                   0.39 kB
+out/main/chunks/hash-RwksDas4.js                                   0.50 kB
+out/main/chunks/headers-dI3nc1Mq.js                                0.67 kB
+out/main/chunks/github-copilot-headers-eBo5GwLf.js                 0.85 kB
+out/main/chunks/abort-signals-DeiSNi7A.js                          0.97 kB
+out/main/chunks/openrouter-cost-2NkAUD0d.js                        1.15 kB
+out/main/chunks/main-visual-DIjjF3lu.js                            1.36 kB
+out/main/chunks/typesafe-system-one-BWdjIekk.js                    1.87 kB
+out/main/chunks/cloudflare-workers-ai-system-one-Da7wc_Z7.js       2.59 kB
+out/main/chunks/provider-retry-WJkqjyes.js                         3.20 kB
+out/main/chunks/classifier-shared-CAWUuw1b.js                      3.48 kB
+out/main/chunks/accent-BdFxMic_.js                                 3.67 kB
+out/main/chunks/error-body-D_ycucCI.js                             3.67 kB
+out/main/chunks/rules-6cGCWqjO.js                                  4.32 kB
+out/main/chunks/system-one-shared-7P29Tsc1.js                      5.52 kB
+out/main/chunks/openrouter-images-CFXA2E8Y.js                      5.56 kB
+out/main/chunks/openai-decisions-CfFxr6YX.js                       6.28 kB
+out/main/chunks/settings-DATkJc1c.js                               7.48 kB
+out/main/chunks/project-yV1GS-gJ.js                                9.04 kB
+out/main/chunks/multipart-parser-BiGOhFy4.js                      10.82 kB
+out/main/chunks/library-B0pXMxLE.js                               11.56 kB
+out/main/chunks/pi-messages-B3BcdtvO.js                           11.65 kB
+out/main/chunks/openai-responses-CRaWqItF.js                      14.69 kB
+out/main/chunks/editor-Dg0tK184.js                                14.82 kB
+out/main/chunks/google-generative-ai-DjXEN_wt.js                  14.86 kB
+out/main/chunks/azure-openai-responses-B40kNjxx.js                15.15 kB
+out/main/chunks/google-vertex-y_qLZFZ6.js                         17.08 kB
+out/main/chunks/join-BSaEJJ2o.js                                  18.72 kB
+out/main/chunks/transform-messages-BfG3QJnG.js                    22.40 kB
+out/main/chunks/illustrations-C1eMRRFz.js                         22.91 kB
+out/main/chunks/revisions-3E8O_ooa.js                             23.26 kB
+out/main/chunks/models-DRhEuisN.js                                25.21 kB
+out/main/chunks/streaming-json-6gNt-JGQ.js                        25.65 kB
+out/main/chunks/mistral-conversations-B_MGyTp6.js                 26.67 kB
+out/main/chunks/openai-responses-shared-C9ZwCVQe.js               28.16 kB
+out/main/chunks/index-H11Ra5xU.js                                 39.53 kB
+out/main/chunks/wizard-idsS0_if.js                                47.72 kB
+out/main/chunks/openai-completions-CMzhiJZq.js                    50.39 kB
+out/main/chunks/openai-codex-responses-d94zrWee.js                53.20 kB
+out/main/chunks/node-CeuSe3zO.js                                  90.22 kB
+out/main/chunks/markdown-CaVqd9wt.js                             175.79 kB
+out/main/index.js                                                215.57 kB
+out/main/chunks/src-Bf91-38q.js                                  241.22 kB
+out/main/chunks/anthropic-messages-DuHYqQVt.js                   570.57 kB
+out/main/chunks/binding-DNT-7R88.js                              875.41 kB
+out/main/chunks/client-B_wyAP3K.js                               954.72 kB
+out/main/chunks/google-shared-DkPlkFRU.js                      1,522.79 kB
+out/main/creator.js                                           10,356.14 kB
+✓ built in 6.04s
+vite v7.2.7 building ssr environment for production...
+transforming...
+✓ 67 modules transformed.
+rendering chunks...
+out/preload/index.cjs  236.04 kB
+✓ built in 196ms
+vite v7.2.7 building client environment for production...
+transforming...
+✓ 2544 modules transformed.
+rendering chunks...
+../../apps/desktop/out/renderer/index.html                                                             0.48 kB
+../../apps/desktop/out/renderer/assets/novelive-mark-FmVJrgOQ.svg                                      1.98 kB
+../../apps/desktop/out/renderer/assets/gallery-art-error-CGIv6SNH.svg                                  4.45 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-400-normal-DHb3EETF.woff2                    4.46 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-C1J5PCl_.woff2                    4.47 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-CUqMx5-1.woff2                    4.55 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-BLrFBAHj.woff2             4.65 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DxwlvJEc.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-Cp8QQjQf.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-BoRV6lzK.woff2                         5.23 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-CHUG9PD8.woff2                         5.24 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-CM4qok81.woff2                         5.28 kB
+../../apps/desktop/out/renderer/assets/gallery-art-portrait-DexO3vye.svg                               6.01 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-400-normal-D7E_mLGF.woff                     6.11 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-lA7a_7Ok.woff                     6.14 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-pt65Fn2Z.woff                     6.36 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-C-iWyKLC.woff              6.50 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-DHaFH8q1.woff              6.51 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DkDHNoXI.woff              6.54 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-CF2i9ZRY.woff                          6.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-DyfsrCpP.woff                          6.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-DuX9RsAR.woff                          6.77 kB
+../../apps/desktop/out/renderer/assets/gallery-art-scene-D4wYMu3L.svg                                  6.90 kB
+../../apps/desktop/out/renderer/assets/gallery-art-location-CGTDIDut.svg                               7.55 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-400-normal-BMzJvInZ.woff2                      7.84 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-700-normal-Dw_fZAg2.woff2                      7.85 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-600-normal-DvRl3Mj-.woff2                      7.87 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-700-normal-DYOwVNan.woff2                     8.28 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-400-normal-CMDvPJRp.woff2                     8.29 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-600-normal-_gBojHdJ.woff2                     8.30 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-400-normal-DR7lHpW4.woff2              9.05 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-600-normal-FY8kSObK.woff2              9.23 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-500-normal-DLb9JDK8.woff2              9.25 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-700-normal-7JNVKxyl.woff                      10.00 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-400-normal-Dvx59UGC.woff                      10.03 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-600-normal-It4mZcQk.woff                      10.06 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-600-normal-u5Pl7hTU.woff                     11.25 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-400-normal-C-X6QNXX.woff                     11.32 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-700-normal-eVCcYqtJ.woff                     11.35 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-600-normal-DHIm05DD.woff              12.50 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-400-normal-DI-aIsWt.woff              12.55 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-500-normal-BNvrJ0Ju.woff              12.60 kB
+../../apps/desktop/out/renderer/assets/role3-u-pNsyk8.webp                                            12.62 kB
+../../apps/desktop/out/renderer/assets/role0-D-RQMOt-.webp                                            13.24 kB
+../../apps/desktop/out/renderer/assets/role4-BI_sDRsT.webp                                            13.30 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-400-normal-BG6hkEXj.woff2                 13.46 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-600-normal-CIXX6EOa.woff2                 13.78 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-500-normal-DrDcrrxK.woff2                 13.80 kB
+../../apps/desktop/out/renderer/assets/role1-CeyWy9vw.webp                                            14.07 kB
+../../apps/desktop/out/renderer/assets/role2-DwDjPskK.webp                                            14.08 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-400-normal-PaqtzbVb.woff2                        14.11 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-600-normal-4f0koTD-.woff2                        14.17 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-700-normal-BZp_XxE4.woff2                        14.21 kB
+../../apps/desktop/out/renderer/assets/role5-8pDOBZ7W.webp                                            14.45 kB
+../../apps/desktop/out/renderer/assets/role6-DS8W3vd2.webp                                            15.17 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-400-normal-CjyVwvJV.woff                  17.24 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-600-normal-NEn2C4Q3.woff                  17.51 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-500-normal-Bo-NxEKf.woff                  17.52 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-400-normal-8tf8FM3T.woff                         18.29 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-600-normal-BqgrALkZ.woff                         18.38 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-700-normal-DGRFkw-m.woff                         18.41 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-400-normal-ijqRPkq_.woff2    997.02 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-CI7IWX24.woff2  1,011.02 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-C8s0_Inz.woff2  1,021.01 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-C7ZJEbOP.woff2             1,132.96 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-Ba7eOkfT.woff2   1,142.55 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-DQLMyWIX.woff2             1,146.23 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-BUBp6yR1.woff2             1,158.22 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-z_irmif2.woff2   1,159.13 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-DoUziBww.woff2   1,172.24 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-400-normal-B_Fp4KPb.woff   1,363.92 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-BC-pO_32.woff   1,373.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-tmC8TKCZ.woff   1,381.43 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-CN8EQoOj.woff    1,564.08 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-CtDGG6sn.woff    1,575.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-CDPtaw17.woff    1,586.93 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-Cz5vNlQ5.woff              1,588.12 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-CaN3BSiH.woff              1,596.72 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-D4PLyfcv.woff              1,605.44 kB
+../../apps/desktop/out/renderer/assets/index-1SzI_3pi.css                                            218.19 kB
+../../apps/desktop/out/renderer/assets/index-B3eglgsQ.js                                           1,692.56 kB
+✓ built in 1.67s
+$ node scripts/check-boundaries.mjs
+=== Creator Layer Mapping ===
+  agent-runtime/              ->  agent-runtime
+  app/                        ->  app
+  bible/                      ->  domain
+  cache-copy.ts               ->  infra
+  cache-sweep.ts              ->  infra
+  config/                     ->  infra
+  containment.ts              ->  infra
+  contract/                   ->  contract
+  crew/                       ->  crew
+  domain/                     ->  domain
+  editor/                     ->  domain
+  entry.ts                    ->  app
+  events/                     ->  app
+  fs-error.ts                 ->  infra
+  host-runtime/               ->  app
+  import/                     ->  app
+  infra/                      ->  infra
+  models/                     ->  infra
+  project/                    ->  domain
+  registry.ts                 ->  app
+  replay/                     ->  infra
+  share/                      ->  domain
+  style-library/              ->  app
+  style-reference-ranking.ts  ->  domain
+  usage/                      ->  domain
+
+=== Dependency Cycles ===
+Creator static runtime cycles (0, 0 cyclic edges):
+  (none)
+Creator dynamic runtime cycles (0, 0 dynamic / 0 runtime cyclic edges):
+  (none)
+Creator all-edge cycles (2, 21 cyclic edges, 12 files):
+  1. [mixed] (9 files, 17 edges) config/index.ts -> config/preflight-compute.ts -> config/providers.ts -> config/resolve.ts -> config/store.ts -> config/views.ts -> usage/index.ts -> usage/record.ts -> usage/text-slots.ts
+  2. [mixed] (3 files, 4 edges) style-library/status.ts -> style-library/store.ts -> style-library/types.ts
+UI static runtime cycles (0, 0 cyclic edges):
+  (none)
+UI dynamic runtime cycles (0, 0 dynamic / 0 runtime cyclic edges):
+  (none)
+UI all-edge cycles (0, 0 cyclic edges):
+  (none)
+
+=== UI Cross-Page Private Imports ===
+  (none)
+
+=== Oversized Files (>1500 lines) ===
+  (none)
+
+=== Baseline Comparison (scripts/boundaries-baseline.json) ===
+  Metric                              Baseline  Actual  Status
+  ----------------------------------  --------  ------  ------
+  creator-unmapped-layer (hard)              0       0  OK
+  package-dag (hard)                         0       0  OK
+  no-cross-package-relative (hard)           0       0  OK
+  no-raw-json-contract (hard)                0       0  OK
+  unanalyzable-dynamic-import (hard)         0       0  OK
+  no-test-file-import (hard)                 0       0  OK
+  creator-layer-dag                         10      10  OK
+  creator-contract-isolation                 0       0  OK
+  creator-subdomain-index                   37      32  DOWN (-5)
+  creator-cycle-static-edges                 0       0  OK
+  creator-cycle-runtime-edges                0       0  OK
+  creator-cycle-dynamic-edges                0       0  OK
+  creator-cycle-all-edges                   21      21  OK
+  creator-cycle-all-edge-files              12      12  OK
+  ui-layer-dag                               0       0  OK
+  ui-feature-isolation                       0       0  OK
+  ui-page-private-import                     0       0  OK
+  ui-cross-page-private-import               0       0  OK
+  ui-shell-private-import                    0       0  OK
+  ui-components-private-import               0       0  OK
+  ui-kit-private-import                      0       0  OK
+  ui-cycle-runtime-edges                     0       0  OK
+  ui-cycle-all-edges                         0       0  OK
+  max-file-lines                             0       0  OK
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-20-dot
+
+
+ Test Files  2 passed (2)
+      Tests  19 passed (19)
+   Start at  07:33:24
+   Duration  7.41s (tests 87%, import 9%, transform 4%)
+
+exit=0
