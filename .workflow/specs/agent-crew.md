@@ -1,9 +1,10 @@
 # Agent Crew：以 pi SDK 为底座的制作组重构与全仓模块化整理
 
-**Status:** in progress
+**Status:** done
 **Accepted:** 2026-12-10 by user
 **Priority:** high
 **Integration branch:** agent-crew/integration
+**Superseded by:** v8-rebuild（2026-12-14 所有者批准）。任务 01–15、17–19、21 已完成；剩余任务 16、20、22、23、24 及 W3–W7 由 `v8-rebuild` 取代，本 effort 的所有者签收并入 v8-rebuild W7。
 
 ## What this is for
 
