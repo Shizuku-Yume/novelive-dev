@@ -4,6 +4,8 @@ import {
 	type AgentMessage,
 	type AgentOptions,
 	type AgentTool,
+	type AgentToolResult,
+	type AgentToolUpdateCallback,
 	type StreamFn,
 	type ThinkingLevel,
 } from '@earendil-works/pi-agent-core'
@@ -133,13 +135,30 @@ export function sumUsage(usages: readonly Usage[], model?: Model<Api>): Usage {
 	return total
 }
 
+/**
+ * 已擦除参数与详情类型的工具形态：字段继承 `AgentTool<object, unknown>`
+ * （保留 `prepareArguments`、`constrainedSampling` 等可选 SDK 字段），
+ * `execute` 以方法签名接收 `unknown` 参数，因此任意
+ * `AgentTool<TSchema, TDetails>`（含测试里手写的字面量工具）都可以直接
+ * 赋给这里；运行时行为与类型参数被完全擦除时一致。
+ */
+export interface AgentToolDefinition
+	extends Omit<AgentTool<object, unknown>, 'execute'> {
+	execute(
+		toolCallId: string,
+		params: unknown,
+		signal?: AbortSignal,
+		onUpdate?: AgentToolUpdateCallback<unknown>,
+	): Promise<AgentToolResult<unknown>>
+}
+
 export interface CoreAgentRunOptions {
 	model: Model<Api>
 	systemPrompt: string
 	messages?: AgentMessage[]
 	prompt?: string | AgentMessage | AgentMessage[]
 	images?: ImageContent[]
-	tools?: AgentTool<any>[]
+	tools?: AgentToolDefinition[]
 	streamFn?: StreamFn
 	fetch?: typeof globalThis.fetch
 	apiKey?: string

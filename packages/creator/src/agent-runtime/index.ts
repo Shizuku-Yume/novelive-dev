@@ -1,4 +1,5 @@
 export {
+	type AgentToolDefinition,
 	type ConcurrencyPool,
 	type CoreAgentRunOptions,
 	type CoreAgentRunResult,
