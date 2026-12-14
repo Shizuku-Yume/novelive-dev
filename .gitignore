@@ -25,10 +25,9 @@ blob-report/
 *.keystore
 *.jks
 
-# Local agent tooling (workflow docs stay local via .workflow/.gitignore)
+# Local agent tooling
 .claude/
 .omp/
-DESIGN.md
 
 # Python tooling
 .venv/
@@ -37,6 +36,7 @@ __pycache__/
 
 # Logs, OS & editor files
 *.log
+!/.workflow/**/*.log
 .DS_Store
 Thumbs.db
 Desktop.ini

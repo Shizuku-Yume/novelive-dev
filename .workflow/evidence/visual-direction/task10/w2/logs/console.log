@@ -1,0 +1,92 @@
+[err] (node:2233938) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:40737/e27dbf3a-1f8e-45af-add3-4f8656021905
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] [2233758:1207/032133.087911:ERROR:content/browser/network_service_instance_impl.cc:652] Network service crashed or was terminated, restarting service.
+[err] [2233758:1207/032133.092226:ERROR:content/browser/gpu/gpu_process_host.cc:1044] GPU process exited unexpectedly: exit_code=15
+[err] (node:2233758) electron: Error sending from webContents: Render frame was disposed before WebFrameMain could be accessed
+[err] (node:2251144) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] (node:2267255) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] [2267083:1207/032925.110209:ERROR:content/browser/network_service_instance_impl.cc:652] Network service crashed or was terminated, restarting service.
+[err] [2267083:1207/032925.114637:ERROR:content/common/zygote/zygote_communication_linux.cc:313] Failed to send GetTerminationStatus message to zygote
+[err] [2267083:1207/032925.115622:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[err] [2267083:1207/032925.115908:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[err] [2267083:1207/032925.116149:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[err] [2267083:1207/032925.116161:FATAL:content/browser/gpu/gpu_data_manager_impl_private.cc:389] GPU process isn't usable. Goodbye.
+[err] (node:2305214) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Model request failed after retries {
+  model: 'devin-swe-2-1',
+  status: 200,
+  errorClass: 'network',
+  reason: 'stream idle timeout (watchdog)',
+  elapsedMs: 113843
+}
+[err] Debugger ending on ws://127.0.0.1:46551/a7a2a1a2-a215-4fb6-88d3-30c55dc0e2fd
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] 主视觉绘制失败（5954f2d0-8255-42fb-8050-5e9c0b5fa157） [DOMException [AbortError]: This operation was aborted]
+[err] 造型候选首批补画失败（5954f2d0-8255-42fb-8050-5e9c0b5fa157） [DOMException [AbortError]: This operation was aborted]
+[err] (node:2422764) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:39429/82c3304a-569a-4710-a364-23965c3e0fbc
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2428264) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:36161/d2813080-a707-4b47-978a-d2bbe079aaf4
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2433674) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:44269/7873c312-c143-4289-85c7-e1af1d2db3f4
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2439104) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:32955/ff81a74f-3671-4c02-9fad-8a4f961121be
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2444551) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:38447/84ae0486-76a0-47f9-9f74-6f0b007980cf
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2499993) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] config store operation failed {
+  code: 'invalid_config',
+  message: 'config secrets could not be decrypted: /tmp/vd-10/w2/run1/userdata/config.json'
+}
+[err] Debugger ending on ws://127.0.0.1:34359/8353adf4-c1a7-46aa-b6f0-9de1346ccb7d
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2505658) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] config store operation failed {
+  code: 'invalid_config',
+  message: 'config secrets could not be decrypted: /tmp/vd-10/w2/run1/userdata/config.json'
+}
+[err] Debugger ending on ws://127.0.0.1:41347/e3b7b15a-f004-4935-a8eb-b09f41389eaf
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2511072) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] config store operation failed {
+  code: 'invalid_config',
+  message: 'config secrets could not be decrypted: /tmp/vd-10/w2/run1/userdata/config.json'
+}
+[err] Debugger ending on ws://127.0.0.1:34233/0653597b-9587-4139-9dfa-5c123db2470c
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2514289) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] 造型候选首批补画失败（5954f2d0-8255-42fb-8050-5e9c0b5fa157） Error: 图片编辑能力不支持（尺寸或图片参数）；请换图片模型或调低原生长边上限。
+    at draw (file:///tmp/vd-10/w2/app-build/out/main/chunks/production-BqO-QGxm.js:7131:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async lanes.run.signal (file:///tmp/vd-10/w2/app-build/out/main/chunks/production-BqO-QGxm.js:7146:29)
+[err] Debugger ending on ws://127.0.0.1:45123/11beb202-ea20-488c-a31c-1056df2b45ff
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] (node:2724202) [SharpElectronLinux] Warning: Binaries provided by Electron for use on Linux may be incompatible with sharp - see https://sharp.pixelplumbing.com/install#electron-and-linux
+(Use `exe --trace-warnings ...` to show where the warning was created)
+[err] Debugger ending on ws://127.0.0.1:40179/17250ef1-85f0-46f1-8ec3-2f3d9fc7c504
+For help, see: https://nodejs.org/learn/getting-started/debugging
+[err] [2724064:1207/051331.236175:ERROR:content/browser/network_service_instance_impl.cc:652] Network service crashed or was terminated, restarting service.
+[err] [2724064:1207/051331.241348:ERROR:content/common/zygote/zygote_communication_linux.cc:313] Failed to send GetTerminationStatus message to zygote
+[err] [2724064:1207/051331.242326:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[err] [2724064:1207/051331.242676:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[err] [2724064:1207/051331.242877:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[err] [2724064:1207/051331.242889:FATAL:content/browser/gpu/gpu_data_manager_impl_private.cc:389] GPU process isn't usable. Goodbye.

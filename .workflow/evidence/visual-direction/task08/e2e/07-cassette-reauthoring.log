@@ -1,0 +1,15 @@
+# 磁带重录(task 06-08 视觉管线改写 chat/写作系统提示词形状,请求哈希整体漂移)
+
+$ NL_REPLAY=strict npx tsx tests/fixtures/cassettes/m2-chat/author.ts
+Recorded m2-chat cassette: 30/30 单测转绿
+
+$ NL_REPLAY=strict npx tsx tests/fixtures/cassettes/m2-revisions/author.ts
+EXIT:0 (12 键)
+
+$ NL_REPLAY=strict npx tsx tests/fixtures/cassettes/m2-gate/author.ts
+image requests: 3 :: /v1/images/edits 1024x1536 | /v1/images/edits 1024x1536 | /v1/images/edits 1024x1536
+chat/scene requests: scene.write results=0 chat=no | scene.write results=1 chat=no | chat proposal | scene.write results=0 chat=yes | scene.write results=1 chat=yes | chat continuation
+m2-gate cassette authored
+EXIT:0
+
+# 消费方复核: m2-chat.spec 3/3, m2-gate.spec 1/1 (27.1s,原超时 330s), m2-revisions+editor-long-actions 19/19

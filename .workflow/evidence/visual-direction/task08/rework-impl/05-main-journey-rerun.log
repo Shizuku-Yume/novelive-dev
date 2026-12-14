@@ -1,0 +1,37 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 1 test using 1 worker
+(node:4127961) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+F
+
+  1) tests/e2e/visual-workbench.spec.ts:177:2 › 视觉设定工作台 › rails, cards and finalize gates drive the first chapter start 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('link', { name: '确认第一章' })
+    Expected: visible
+    Timeout: 300000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('link', { name: '确认第一章' }) with timeout 300000ms
+      - waiting for getByRole('link', { name: '确认第一章' })
+
+
+      511 | 				location.hash = `#/work/${id}/production`
+      512 | 			}, workId)
+    > 513 | 			await expect(page.getByRole('link', { name: '确认第一章' })).toBeVisible({
+          | 			                                                        ^
+      514 | 				timeout: 300_000,
+      515 | 			})
+      516 | 		} finally {
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/visual-workbench.spec.ts:513:60
+
+    Error Context: test-results/visual-workbench-视觉设定工作台-r-b945c-ive-the-first-chapter-start/error-context.md
+
+  Slow test file: tests/e2e/visual-workbench.spec.ts (5.2m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 failed
+    tests/e2e/visual-workbench.spec.ts:177:2 › 视觉设定工作台 › rails, cards and finalize gates drive the first chapter start 

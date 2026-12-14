@@ -1,0 +1,13 @@
+ Test Files  1 passed (1)
+      Tests  17 passed (17)
+   Start at  06:18:53
+   Duration  1.78s (tests 54%, import 43%, transform 3%)
+
+VITEST-EXIT: 0
+$ tsc --noEmit
+TYPECHECK-EXIT: 0
+      Tests  11 passed (11)
+   Start at  06:19:07
+   Duration  871ms (import 75%, tests 13%, transform 11%, worker 1%)
+
+TRACE-LOCALES-EXIT: 0

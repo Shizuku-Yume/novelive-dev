@@ -1,0 +1,26 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 1 test using 1 worker
+(node:3849792) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+F
+
+  1) tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ───────────────────────────────────
+
+    Error: page.reload: Target page, context or browser has been closed
+
+      121 | 				),
+      122 | 			).toBe(true)
+    > 123 | 			await page.reload()
+          | 			           ^
+      124 | 			expect(
+      125 | 				await page.evaluate(async () => {
+      126 | 					try {
+        at /home/shizuku/Project/Novelive-worktrees/vd-07/tests/e2e/m4-usage.spec.ts:123:15
+
+    Error Context: test-results/m4-usage-M4-usage-and-stale-assets/error-context.md
+
+  1 failed
+    tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ────────────────────────────────────
+exit=1

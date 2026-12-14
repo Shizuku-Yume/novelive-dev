@@ -1,0 +1,15 @@
+command: pnpm exec vitest run tests/unit/agrt-review-loop.test.ts tests/unit/art-review-style-items.test.ts
+exit: 0
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-02
+
+
+ Test Files  2 passed (2)
+      Tests  32 passed | 1 skipped (33)
+   Start at  05:03:13
+   Duration  2.23s (import 61%, tests 36%, transform 3%)
+
+
+command: pnpm typecheck
+exit: 0
+$ tsc --noEmit

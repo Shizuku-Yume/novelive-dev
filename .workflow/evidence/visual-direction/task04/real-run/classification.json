@@ -1,0 +1,62 @@
+[
+  {
+    "file": "originals/d28316d3f086.png",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female",
+      "age": "teen"
+    },
+    "color": "color",
+    "classified": true
+  },
+  {
+    "file": "originals/5780716b3171.png",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female",
+      "age": "teen"
+    },
+    "color": "color",
+    "classified": true
+  },
+  {
+    "file": "originals/45c7cf2168eb.png",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female",
+      "age": "teen"
+    },
+    "color": "color",
+    "classified": true
+  },
+  {
+    "file": "originals/cc2a029132ab.png",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female",
+      "age": "teen"
+    },
+    "color": "color",
+    "classified": true
+  },
+  {
+    "file": "originals/fb35cd8c466d.png",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "male",
+      "age": "adult"
+    },
+    "color": "color",
+    "classified": true
+  },
+  {
+    "file": "originals/26176912b65c.png",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "male",
+      "age": "teen"
+    },
+    "color": "color",
+    "classified": true
+  }
+]

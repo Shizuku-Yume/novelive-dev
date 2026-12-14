@@ -1,0 +1,9 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-09
+
+
+ Test Files  1 passed (1)
+      Tests  76 passed (76)
+   Start at  20:24:56
+   Duration  19.91s (tests 91%, import 8%, transform 1%)
+

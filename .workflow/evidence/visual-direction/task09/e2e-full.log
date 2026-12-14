@@ -1,0 +1,45 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 118 tests using 8 workers
+(node:3612322) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612321) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612329) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612338) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612345) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612349) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612361) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3612369) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+············································Default renderer: webgl
+··············T(node:3631453) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·········°°··········
+°······T(node:3639362) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+······························
+
+  1) tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart 
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m3-controls-M3-player-cont-7bb85--and-reread-survive-restart/error-context.md
+
+  2) tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ───────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m4-usage-M4-usage-and-stale-assets/error-context.md
+
+  2 failed
+    tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart 
+    tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ────────────────────────────────────
+  3 skipped
+  113 passed (3.4m)

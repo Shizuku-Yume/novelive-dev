@@ -1,0 +1,8 @@
+$ pnpm exec vitest run tests/unit/style-library.test.ts
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  03:31:41
+   Duration  1.32s (import 67%, tests 28%, transform 5%)
+
+
+note: pnpm typecheck fails on packages/creator/src/style-library/commands.ts missing ./analysis/trial and runner.ts missing ./samples ./trial — files owned by vd04-samples-c, still being written at the time of this checkpoint

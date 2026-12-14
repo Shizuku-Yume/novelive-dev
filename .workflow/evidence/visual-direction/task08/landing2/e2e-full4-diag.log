@@ -1,0 +1,93 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 124 tests using 8 workers
+(node:608785) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608786) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608793) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608799) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608807) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608816) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608825) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:608822) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+··········································Default renderer: webgl
+······················F·(node:627502) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+F·(node:628006) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+··°°···F·(node:629648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+···
+·°··········································
+
+  1) tests/e2e/m4-single-instance.spec.ts:152:1 › M4 package open while deep in the app surfaces as an actionable toast, never a hard navigation 
+
+    Error: openbox exited (code 1) before managing :2
+
+       at support/window-manager.ts:48
+
+      46 | 		if (wmRunning(display)) break
+      47 | 		if (wm.exitCode !== null)
+    > 48 | 			throw new Error(
+         | 			      ^
+      49 | 				`openbox exited (code ${wm.exitCode}) before managing ${display}`,
+      50 | 			)
+      51 | 		await delay(100)
+        at startWindowManager (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/support/window-manager.ts:48:10)
+        at privateDisplay (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/support/display.ts:32:13)
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-single-instance.spec.ts:160:7
+
+    Error Context: test-results/m4-single-instance-M4-pack-9e7de-ast-never-a-hard-navigation/error-context.md
+
+  2) tests/e2e/m4-single-instance.spec.ts:215:1 › M4 package open delivered before the renderer mounts still surfaces after a reload 
+
+    Error: openbox exited (code 1) before managing :3
+
+       at support/window-manager.ts:48
+
+      46 | 		if (wmRunning(display)) break
+      47 | 		if (wm.exitCode !== null)
+    > 48 | 			throw new Error(
+         | 			      ^
+      49 | 				`openbox exited (code ${wm.exitCode}) before managing ${display}`,
+      50 | 			)
+      51 | 		await delay(100)
+        at startWindowManager (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/support/window-manager.ts:48:10)
+        at privateDisplay (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/support/display.ts:32:13)
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-single-instance.spec.ts:222:7
+
+    Error Context: test-results/m4-single-instance-M4-pack-9b0c5-ill-surfaces-after-a-reload/error-context.md
+
+  3) tests/e2e/m4-window-state.spec.ts:95:1 › M4 maximized state persists across launches ──────────
+
+    Error: openbox exited (code 1) before managing :4
+
+       at support/window-manager.ts:48
+
+      46 | 		if (wmRunning(display)) break
+      47 | 		if (wm.exitCode !== null)
+    > 48 | 			throw new Error(
+         | 			      ^
+      49 | 				`openbox exited (code ${wm.exitCode}) before managing ${display}`,
+      50 | 			)
+      51 | 		await delay(100)
+        at startWindowManager (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/support/window-manager.ts:48:10)
+        at privateDisplay (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/support/display.ts:32:13)
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-window-state.spec.ts:99:7
+
+    Error Context: test-results/m4-window-state-M4-maximized-state-persists-across-launches/error-context.md
+
+  3 failed
+    tests/e2e/m4-single-instance.spec.ts:152:1 › M4 package open while deep in the app surfaces as an actionable toast, never a hard navigation 
+    tests/e2e/m4-single-instance.spec.ts:215:1 › M4 package open delivered before the renderer mounts still surfaces after a reload 
+    tests/e2e/m4-window-state.spec.ts:95:1 › M4 maximized state persists across launches ───────────
+  3 skipped
+  118 passed (2.8m)

@@ -1,0 +1,94 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-08
+
+ ❯ tests/unit/m2-chat.test.ts (30 tests | 7 failed) 13226ms
+   × streams an attached image reply, cancels a retry, and reopens both branches 1504ms
+   × persists a branch-local summary without deleting the original history 1343ms
+   × uses the catalog context window when the model limit is automatic 1494ms
+   × only applies human-approved current proposals and returns rejection feedback after reopening 1327ms
+   × returns a late rejection to the model even when its proposal was compacted 1303ms
+   × delegates a structured specialist investigation and returns only its findings 1394ms
+   × waits for an in-flight approval before closing the project database 1401ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > streams an attached image reply, cancels a retry, and reopens both branches
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST fed514b237d633fe (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > persists a branch-local summary without deleting the original history
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST e4b342a7a7472b48 (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > uses the catalog context window when the model limit is automatic
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST 6f4f073732a0240d (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > only applies human-approved current proposals and returns rejection feedback after reopening
+ FAIL  tests/unit/m2-chat.test.ts > returns a late rejection to the model even when its proposal was compacted
+ FAIL  tests/unit/m2-chat.test.ts > waits for an in-flight approval before closing the project database
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST dc89525f1be58755 (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > delegates a structured specialist investigation and returns only its findings
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST cff70d15b300e6bc (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  7 failed | 23 passed (30)
+   Start at  00:51:04
+   Duration  14.26s (tests 93%, import 6%, transform 1%)
+

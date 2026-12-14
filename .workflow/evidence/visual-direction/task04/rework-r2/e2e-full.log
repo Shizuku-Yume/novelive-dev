@@ -1,0 +1,72 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 124 tests using 8 workers
+(node:1203136) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203138) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203144) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203165) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203153) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203161) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203184) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1203175) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+············································Default renderer: webgl
+························°°·········F(node:1226772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+··F°(node:1227469) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+········································
+
+  1) tests/e2e/m4-single-instance.spec.ts:215:1 › M4 package open delivered before the renderer mounts still surfaces after a reload 
+
+    Error: no window manager ever registered on :2 (_NET_SUPPORTING_WM_CHECK absent after 10s)
+
+       at support/window-manager.ts:63
+
+      61 | 				await observedExit.catch(() => {})
+      62 | 			}
+    > 63 | 			throw new Error(
+         | 			      ^
+      64 | 				`no window manager ever registered on ${display} ` +
+      65 | 					'(_NET_SUPPORTING_WM_CHECK absent after 10s)',
+      66 | 			)
+        at awaitManaged (/home/shizuku/Project/Novelive-worktrees/vd-04/tests/e2e/support/window-manager.ts:63:10)
+
+    Error Context: test-results/m4-single-instance-M4-pack-9b0c5-ill-surfaces-after-a-reload/error-context.md
+
+  2) tests/e2e/m4-window-state.spec.ts:95:1 › M4 maximized state persists across launches ──────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      151 | 					),
+      152 | 				)
+    > 153 | 				.toBe(true)
+          | 				 ^
+      154 | 		} finally {
+      155 | 			await second.close()
+      156 | 		}
+        at /home/shizuku/Project/Novelive-worktrees/vd-04/tests/e2e/m4-window-state.spec.ts:153:6
+
+    Error Context: test-results/m4-window-state-M4-maximized-state-persists-across-launches/error-context.md
+
+  2 failed
+    tests/e2e/m4-single-instance.spec.ts:215:1 › M4 package open delivered before the renderer mounts still surfaces after a reload 
+    tests/e2e/m4-window-state.spec.ts:95:1 › M4 maximized state persists across launches ───────────
+  3 skipped
+  119 passed (3.0m)
+full e2e exit=1

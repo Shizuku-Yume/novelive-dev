@@ -1,0 +1,87 @@
+# rework1 e2e evidence — task 03 (bible workbench)
+# date: 2026-12-06
+
+## 1. pnpm build: PASS (exit 0, 7.46s)
+
+## 2. Final combined run (the required command):
+
+=== command: pnpm build && headless npx playwright test --workers=1 tests/e2e/m4-usage.spec.ts tests/e2e/m4-usage-cost.spec.ts tests/e2e/m4-gate.spec.ts
+=== date: 2026-12-06T00:26:13+08:00
+=== build log tail:
+../../apps/desktop/out/renderer/assets/WebGLRenderer-jS3UR8nz.js                                     152.20 kB
+../../apps/desktop/out/renderer/assets/index-D-gh-C61.js                                           5,525.53 kB
+✓ built in 7.46s
+
+=== playwright run:
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 7 tests using 1 worker
+(node:406690) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+···M4 strict misses: (none)
+F(node:429288) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+···
+
+  1) tests/e2e/m4-gate.spec.ts:527:2 › M4 longform and queue › W2–W3 continuous series, scheduling, crash recovery, waiting notifications and actual usage 
+
+    TimeoutError: locator.click: Timeout 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: '选择原文', exact: true })
+
+
+       98 | 		location.hash = '/import'
+       99 | 	})
+    > 100 | 	await page.getByRole('button', { name: '选择原文', exact: true }).click()
+          | 	                                                              ^
+      101 | 	if (joinExisting) {
+      102 | 		await page.getByLabel('加入已有系列').check()
+      103 | 		await page.getByRole('button', { name: '选择已有工程' }).click()
+        at importBook (/home/shizuku/Project/Novelive-worktrees/bc-03/tests/e2e/m4-gate.spec.ts:100:64)
+        at /home/shizuku/Project/Novelive-worktrees/bc-03/tests/e2e/m4-gate.spec.ts:659:4
+
+    Error Context: test-results/m4-gate-M4-longform-and-qu-b908e-ifications-and-actual-usage/error-context.md
+
+  1 failed
+    tests/e2e/m4-gate.spec.ts:527:2 › M4 longform and queue › W2–W3 continuous series, scheduling, crash recovery, waiting notifications and actual usage 
+  6 passed (2.4m)
+exit: 1
+
+## 3. Per-spec results:
+- tests/e2e/m4-usage.spec.ts: PASS (21.5s in isolated run; also passed inside combined run)
+- tests/e2e/m4-usage-cost.spec.ts: PASS (2.8s in isolated run; also passed inside combined run)
+- tests/e2e/m4-gate.spec.ts: 4 of 5 tests PASS; the failing test (line 527 'W2-W3 continuous series')
+  fails at spec line 659/100 — the second importBook after the sidebar 书库 click — the documented
+  task-02 view-transition clobber (rework-round-1-feedback.md item 2): the deferred VT routerNavigate('/')
+  fires after location.hash='/import' and clobbers it, so the import page never mounts and 选择原文 never appears.
+  This failure is BEFORE the migrated 河岸过期提醒 segment (line ~944) is ever reached and is independent of
+  this rework's edits — same failure signature as pre-rework.
+
+## 4. Isolated verification of the migrated 河岸过期提醒 segment:
+A temporary scratch spec (tests/e2e/zz-scratch-gate-conflict.spec.ts, deleted after verification) replicated
+the exact segment flow on the same cassette: import 纸船 → visual confirm → produce to done → seed the same
+location-update proposal → drive inline conflict UI (bible-conflict-cta → bible-conflict-compare filtered by
+prompt 河岸过期提醒 → assert 雨后的河岸 diff → bible-adopt-new click) → assert toast 已接受候选+已标记过期 →
+production page 过期图片 dialog contains 河岸 · Day → strict-misses log empty.
+
+scratch run output:
+  Running 1 test using 1 worker
+  1 passed (35.5s)
+
+## 5. Individual isolated runs (before the combined run):
+--- m4-usage-cost.spec.ts:
+
+Running 1 test using 1 worker
+(node:370838) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·
+  1 passed (2.8s)
+
+--- m4-usage.spec.ts:
+
+Running 1 test using 1 worker
+(node:372729) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·
+  1 passed (21.5s)

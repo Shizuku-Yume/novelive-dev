@@ -1,0 +1,25 @@
+{
+	"formatVersion": 1,
+	"workId": "84d6d31c-c04a-4eeb-8961-3336a7306456",
+	"title": "illustrated",
+	"chapterIds": [
+		"ch0001"
+	],
+	"version": 0,
+	"minReaderVersion": 1,
+	"appVersion": "0.1.0",
+	"language": "zh-CN",
+	"settings": {
+		"adaptation": "balanced",
+		"stagingDensity": "standard",
+		"requirements": "",
+		"rules": [],
+		"chapterRules": {},
+		"fidelityReview": true,
+		"styleReview": false,
+		"autoFinalize": false,
+		"confirmFirstChapter": true,
+		"customMarks": {},
+		"outputResolution": "2K"
+	}
+}

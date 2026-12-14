@@ -1,0 +1,13 @@
+=== CMD: NL_REPLAY=strict pnpm exec vitest run tests/unit/illustration-crops.test.ts tests/unit/visual-workbench-scheduling.test.ts && pnpm typecheck ===
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-13
+
+
+ Test Files  2 passed (2)
+      Tests  23 passed (23)
+   Start at  14:07:40
+   Duration  17.66s (tests 87%, import 12%, transform 2%)
+
+EXIT vitest: 0
+$ tsc --noEmit
+EXIT typecheck: 0

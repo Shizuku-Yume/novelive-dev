@@ -1,0 +1,7 @@
+
+
+[1/3] tests/e2e/style-library.spec.ts:229:1 › 画风库：新建 → 分析 → 改分类 → 确认样本 → 重画 → 确认入库
+[2/3] tests/e2e/style-library.spec.ts:347:1 › 画风库：中途停止后继续只补没完成的步骤
+[3/3] tests/e2e/style-library.spec.ts:409:1 › 画风库：出图失败——横幅只给中文摘要，原始细节收进 Details 且无内部路径
+  3 passed (12.3s)
+TASK-CHECK-EXIT=0

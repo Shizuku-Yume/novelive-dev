@@ -1,0 +1,9 @@
+time,model,job,status,input_tokens,output_tokens,total_tokens,images
+2026-12-05T11:48:28.438Z,gpt-image-2.6-sunburst,sprite-1-s1-subaru,ok,694,6240,6934,1
+2026-12-05T11:48:33.016Z,gpt-image-2.6-sunburst,sprite-3-s2-subaru,ok,1194,6240,7434,1
+2026-12-05T11:48:33.943Z,gpt-image-2.6-sunburst,sprite-3-s1-subaru,ok,1194,6240,7434,1
+2026-12-05T11:48:34.871Z,gpt-image-2.6-sunburst,sprite-3-s1-emilia,ok,1216,6240,7456,1
+2026-12-05T11:48:35.060Z,gpt-image-2.6-sunburst,sprite-1-s1-emilia,ok,716,6240,6956,1
+2026-12-05T11:48:39.534Z,gpt-image-2.6-sunburst,sprite-3-s2-emilia,ok,1216,6240,7456,1
+2026-12-05T11:48:39.683Z,gpt-image-2.6-sunburst,cg-none,ok,522,6240,6762,1
+2026-12-05T11:48:41.094Z,gpt-image-2.6-sunburst,cg-ref,ok,2387,6240,8627,1

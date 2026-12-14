@@ -1,0 +1,26 @@
+{
+	"formatVersion": 1,
+	"workId": "2caa0fb5-af07-4b9b-a79e-49f16b49de8a",
+	"title": "audit",
+	"chapterIds": [
+		"ch0001",
+		"ch0002"
+	],
+	"version": 0,
+	"minReaderVersion": 1,
+	"appVersion": "0.1.0",
+	"language": "zh-CN",
+	"settings": {
+		"adaptation": "balanced",
+		"stagingDensity": "standard",
+		"requirements": "",
+		"rules": [],
+		"chapterRules": {},
+		"fidelityReview": true,
+		"styleReview": false,
+		"autoFinalize": false,
+		"confirmFirstChapter": true,
+		"customMarks": {},
+		"outputResolution": "2K"
+	}
+}

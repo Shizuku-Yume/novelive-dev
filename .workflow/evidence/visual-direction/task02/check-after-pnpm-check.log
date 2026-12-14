@@ -1,0 +1,39 @@
+command: NL_REPLAY=strict pnpm check  (typecheck + lint + full vitest)
+exit: 0
+
+=== tail of run (round 4, no parallel load) ===
+  i Unsafe fix: Remove the unused imports.
+  
+     12  12 │     isPreviewSegmentRequest,
+     13  13 │     kernelRequest,
+     14     │ - → kernelRequestText,
+     15  14 │     kernelSse,
+     16  15 │     kernelSseTurn,
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 8.
+Checked 1045 files in 363ms. No fixes applied.
+Found 26 warnings.
+Found 2 infos.
+$ vitest run
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-02
+
+
+ Test Files  167 passed (167)
+      Tests  2128 passed | 2 skipped (2130)
+   Start at  05:14:15
+   Duration  320.27s (tests 83%, import 16%, transform 1%)
+
+EXIT:0
+
+=== flake record: earlier rounds under load ===
+round 2 (parallel build+e2e load): tests/integration/m4-series-production.test.ts 'opening a session alone' failed once
+  with AssertionError: expected 'preview' to be 'confirm-visual' — vitest 1s waitFor default starved;
+  the file's own header documents this tail and every other confirm-visual wait carries PREPARATION_WAIT=15s;
+  fixed in b46fdbe4 by adding the same budget to the one wait that missed it.
+solo reruns before the fix: 3/3 pass (tests/integration/m4-series-production.test.ts, 22/22 each)
+round 1 (before cassette realignment): m1a-synthesis 8 failed + m1a-project 2 failed — root cause:
+  40e76dca bumped synthesis.entity-card to v4 but never reran gen-prompts; cassettes keyed to v3 bodies;
+  fixed in dfe2859f by regenerating both synthetic cassettes (identical response multiset, new request hashes).

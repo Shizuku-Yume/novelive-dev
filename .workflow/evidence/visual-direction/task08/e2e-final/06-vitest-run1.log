@@ -1,0 +1,177 @@
+$ vitest run
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-08
+
+ ❯ tests/unit/m0-dev-bridge.test.ts (3 tests | 1 failed) 30399ms
+   × local browser bridge forwards creator commands and host operations and confines cache resources 30026ms
+ ❯ tests/unit/m2-chat.test.ts (30 tests | 7 failed) 39338ms
+   × streams an attached image reply, cancels a retry, and reopens both branches 2392ms
+   × persists a branch-local summary without deleting the original history 2282ms
+   × uses the catalog context window when the model limit is automatic 2413ms
+   × only applies human-approved current proposals and returns rejection feedback after reopening 2031ms
+   × returns a late rejection to the model even when its proposal was compacted 2124ms
+   × delegates a structured specialist investigation and returns only its findings 2002ms
+   × waits for an in-flight approval before closing the project database 2051ms
+stderr | tests/integration/m4-series-production.test.ts > stopping the owner leaves the sequel-consuming shared run alive, and continuing reattaches without duplicating work
+主视觉绘制失败（a750e189-7074-4ef5-9344-349a555daebd） Error: database is not open
+    at AgentRunJournal.statement (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/agent/journal.ts:186:24)
+    at AgentRunJournal.recordRunning (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/agent/journal.ts:201:23)
+    at createAgentRunRecorder (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/agent/run-recorder.ts:102:12)
+    at executeWithPolicy (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/agent/kernel.ts:222:19)
+    at execute (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/agent/kernel.ts:151:16)
+    at runStructured (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/agent/kernel.ts:129:9)
+    at paint (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/pipeline/art/paint.ts:245:25)
+    at drawMainVisual (/home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/pipeline/art/visual-workbench.ts:415:17)
+    at /home/shizuku/Project/Novelive-worktrees/vd-08/packages/creator/src/project/production/session.ts:876:6 {
+  code: 'ERR_INVALID_STATE'
+}
+
+ ❯ tests/unit/m1a-synthesis.test.ts (77 tests | 1 failed) 85297ms
+   × seeded timeline merges preserve confirmed facts, chapter values and published references across permutations 15984ms
+ ❯ tests/integration/m4-series-production.test.ts (23 tests | 2 failed) 101215ms
+   × starting shares one preparation across works, gates the sequel behind the owner visual finalize and reuses finished volumes after a restart 7746ms
+   × stopping the owner leaves the sequel-consuming shared run alive, and continuing reattaches without duplicating work 4947ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/m4-series-production.test.ts > starting shares one preparation across works, gates the sequel behind the owner visual finalize and reuses finished volumes after a restart
+AssertionError: expected 'running' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "running"
+
+ ❯ tests/integration/m4-series-production.test.ts:430:48
+    428|  laterRelease.resolve()
+    429|  await vi.waitFor(() =>
+    430|   expect(later.snapshot().preparation?.status).toBe('done'),
+       |                                                ^
+    431|  )
+    432|  // Inheriting the confirmed style, the sequel finalizes its own cards
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/integration/m4-series-production.test.ts > stopping the owner leaves the sequel-consuming shared run alive, and continuing reattaches without duplicating work
+AssertionError: expected 'running' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "running"
+
+ ❯ tests/integration/m4-series-production.test.ts:901:49
+    899|  laterRelease.resolve()
+    900|  await vi.waitFor(() =>
+    901|   expect(sequel.snapshot().preparation?.status).toBe('done'),
+       |                                                 ^
+    902|  )
+    903|  // Inheriting the confirmed style, the sequel finalizes inside
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/unit/m0-dev-bridge.test.ts > local browser bridge forwards creator commands and host operations and confines cache resources
+TestTimeoutError: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/unit/m0-dev-bridge.test.ts:64:1
+     62| })
+     63|
+     64| test('local browser bridge forwards creator commands and host operatio…
+       | ^
+     65|  const dataDir = await mkdtemp(join(tmpdir(), 'novelive-bridge-'))
+     66|  const logged: string[] = []
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/unit/m1a-synthesis.test.ts > seeded timeline merges preserve confirmed facts, chapter values and published references across permutations
+TestTimeoutError: Test timed out in 15000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/unit/m1a-synthesis.test.ts:1617:1
+    1615| })
+    1616|
+    1617| test('seeded timeline merges preserve confirmed facts, chapter values …
+       | ^
+    1618|  let state = 0x4e4c
+    1619|  const next = (limit: number) => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/unit/m1a-synthesis.test.ts > seeded timeline merges preserve confirmed facts, chapter values and published references across permutations
+Error: ENOTEMPTY: directory not empty, rmdir '/tmp/novelive-synthesis-SJVrvd/timeline-16-1'
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > streams an attached image reply, cancels a retry, and reopens both branches
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST fed514b237d633fe (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > persists a branch-local summary without deleting the original history
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST e4b342a7a7472b48 (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > uses the catalog context window when the model limit is automatic
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST 6f4f073732a0240d (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > only applies human-approved current proposals and returns rejection feedback after reopening
+ FAIL  tests/unit/m2-chat.test.ts > returns a late rejection to the model even when its proposal was compacted
+ FAIL  tests/unit/m2-chat.test.ts > waits for an in-flight approval before closing the project database
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST dc89525f1be58755 (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  tests/unit/m2-chat.test.ts > delegates a structured specialist investigation and returns only its findings
+Error: [network] Model connection interrupted or unavailable: Connection error.: Missing strict replay cassette: POST cff70d15b300e6bc (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/m2-chat)
+ ❯ textResultError packages/creator/src/models/text/errors.ts:162:9
+    160|  const match = descriptionsByPrefix.exec(message)
+    161|  const meta = retryMetadata.get(result)
+    162|  return new TextModelError(
+       |         ^
+    163|   (match?.[1] as Code | undefined) ?? 'internal',
+    164|   message,
+ ❯ ChatModels.run packages/creator/src/chat/model.ts:186:13
+ ❯ generate packages/creator/src/chat/turn.ts:291:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  4 failed | 187 passed (191)
+      Tests  11 failed | 2397 passed | 2 skipped (2410)
+   Start at  00:44:36
+   Duration  371.58s (tests 81%, import 18%, transform 1%)
+
+[ELIFECYCLE] Test failed. See above for more details.

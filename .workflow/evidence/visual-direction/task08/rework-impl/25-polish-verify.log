@@ -1,0 +1,16 @@
+chapter poll producing [["ch0001","producing"],["ch0002","waiting"]]
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected exact matches from the existing art cassette
+    at <anonymous> (/home/shizuku/Project/Novelive-worktrees/vd-08/tests/fixtures/cassettes/polish-journey/verify-tmp.ts:629:10) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

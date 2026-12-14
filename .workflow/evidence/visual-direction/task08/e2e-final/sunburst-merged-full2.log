@@ -1,0 +1,11 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-08
+
+
+ Test Files  1 passed (1)
+      Tests  31 passed (31)
+   Start at  02:22:05
+   Duration  214.60s (tests 99%)
+

@@ -1,0 +1,75 @@
+# Task 16 Check after (merge visual-direction/integration @ 2f19635c, HEAD @ ff5c3891)
+
+## 1. Task Check: pnpm typecheck && pnpm build && /home/shizuku/Project/Novelive-omp-artifacts/visual-direction-2026-12-06/headless npx playwright test tests/e2e/main-visual-cover.spec.ts
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-BC-pO_32.woff   1,373.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-tmC8TKCZ.woff   1,381.43 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-CN8EQoOj.woff    1,564.08 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-CtDGG6sn.woff    1,575.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-CDPtaw17.woff    1,586.93 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-Cz5vNlQ5.woff              1,588.12 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-CaN3BSiH.woff              1,596.72 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-D4PLyfcv.woff              1,605.44 kB
+../../apps/desktop/out/renderer/assets/index-DRc3c7sQ.css                                            417.82 kB
+../../apps/desktop/out/renderer/assets/highlighted-body-PUFBAJJF-kTKgPvZP.js                           0.80 kB
+../../apps/desktop/out/renderer/assets/CanvasPool-ZbjkQ4L7.js                                          6.30 kB
+../../apps/desktop/out/renderer/assets/getTexelRangeRects-ByekNhK9.js                                 19.09 kB
+../../apps/desktop/out/renderer/assets/webworkerAll-C0SKpWJT.js                                       34.28 kB
+../../apps/desktop/out/renderer/assets/CanvasRenderer-C_v7d8Y5.js                                     44.10 kB
+../../apps/desktop/out/renderer/assets/BitmapFont-CJAKhUH2.js                                         95.60 kB
+../../apps/desktop/out/renderer/assets/browserAll-Bxc_oBTF.js                                        102.76 kB
+../../apps/desktop/out/renderer/assets/WebGPURenderer-DTVHYbTL.js                                    123.75 kB
+../../apps/desktop/out/renderer/assets/RenderTargetSystem-BYG-mTe1.js                                127.56 kB
+../../apps/desktop/out/renderer/assets/WebGLRenderer-CUCaCNrY.js                                     152.20 kB
+../../apps/desktop/out/renderer/assets/index-ByXLxGVs.js                                           5,765.56 kB
+✓ built in 6.64s
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 4 tests using 1 worker
+(node:15618) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+····
+  4 passed (10.4s)
+EXIT_TASK_CHECK=0
+
+## 2. NL_REPLAY=strict pnpm check
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+tests/unit/m3-work-events.test.ts:267:8 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    265 │ 			)
+    266 │ 			expect(changed).toBeDefined()
+  > 267 │ 			if (!changed || changed.envelope.event.type !== 'chapter.changed')
+        │ 			    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    268 │ 				throw new Error('chapter.changed missing')
+    269 │ 			expect(changed.envelope.scope).toBe('work')
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    265 265 │         )
+    266 266 │         expect(changed).toBeDefined()
+    267     │ - → → → if·(!changed·||·changed.envelope.event.type·!==·'chapter.changed')
+        267 │ + → → → if·(changed?.envelope.event.type·!==·'chapter.changed')
+    268 268 │           throw new Error('chapter.changed missing')
+    269 269 │         expect(changed.envelope.scope).toBe('work')
+  
+
+Checked 1187 files in 331ms. No fixes applied.
+Found 17 warnings.
+Found 2 infos.
+$ vitest run
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-16
+
+
+ Test Files  199 passed (199)
+      Tests  2507 passed | 2 skipped (2509)
+   Start at  18:36:54
+   Duration  278.50s (tests 81%, import 17%, transform 2%)
+
+EXIT_PNPM_CHECK=0

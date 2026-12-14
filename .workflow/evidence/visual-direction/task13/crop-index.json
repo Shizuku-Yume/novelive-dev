@@ -1,0 +1,132 @@
+{
+  "formatVersion": 1,
+  "illustrations": [
+    {
+      "id": "illustration-6",
+      "cachePath": "source/imports/illustrations/illustration-6.png",
+      "colorMode": "color",
+      "sightings": [
+        {
+          "characterId": "new-character-xacd35be86d",
+          "confidence": 0.99,
+          "bodyBox": {
+            "x": 41,
+            "y": 178,
+            "width": 295,
+            "height": 542
+          },
+          "faceBox": {
+            "x": 91,
+            "y": 179,
+            "width": 81,
+            "height": 85
+          },
+          "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-body.png",
+          "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-face.png"
+        },
+        {
+          "characterId": "new-character-x9d160dd0e5",
+          "confidence": 0.99,
+          "bodyBox": {
+            "x": 243,
+            "y": 32,
+            "width": 206,
+            "height": 458
+          },
+          "faceBox": {
+            "x": 343,
+            "y": 32,
+            "width": 55,
+            "height": 64
+          },
+          "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+          "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png"
+        },
+        {
+          "characterId": "new-character-xca5d635beb",
+          "confidence": 0.99,
+          "bodyBox": {
+            "x": 341,
+            "y": 368,
+            "width": 337,
+            "height": 604
+          },
+          "faceBox": {
+            "x": 353,
+            "y": 436,
+            "width": 118,
+            "height": 148
+          },
+          "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+          "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png"
+        }
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "characterId": "new-character-x9d160dd0e5",
+      "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+      "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png",
+      "sourceIllustrationId": "illustration-6",
+      "sourceCachePath": "source/imports/illustrations/illustration-6.png",
+      "bodyBox": {
+        "x": 243,
+        "y": 32,
+        "width": 206,
+        "height": 458
+      },
+      "faceBox": {
+        "x": 343,
+        "y": 32,
+        "width": 55,
+        "height": 64
+      },
+      "colorMode": "color",
+      "confidence": 0.99
+    },
+    {
+      "characterId": "new-character-xacd35be86d",
+      "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-body.png",
+      "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-face.png",
+      "sourceIllustrationId": "illustration-6",
+      "sourceCachePath": "source/imports/illustrations/illustration-6.png",
+      "bodyBox": {
+        "x": 41,
+        "y": 178,
+        "width": 295,
+        "height": 542
+      },
+      "faceBox": {
+        "x": 91,
+        "y": 179,
+        "width": 81,
+        "height": 85
+      },
+      "colorMode": "color",
+      "confidence": 0.99
+    },
+    {
+      "characterId": "new-character-xca5d635beb",
+      "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+      "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png",
+      "sourceIllustrationId": "illustration-6",
+      "sourceCachePath": "source/imports/illustrations/illustration-6.png",
+      "bodyBox": {
+        "x": 341,
+        "y": 368,
+        "width": 337,
+        "height": 604
+      },
+      "faceBox": {
+        "x": 353,
+        "y": 436,
+        "width": 118,
+        "height": 148
+      },
+      "colorMode": "color",
+      "confidence": 0.99
+    }
+  ],
+  "failures": []
+}

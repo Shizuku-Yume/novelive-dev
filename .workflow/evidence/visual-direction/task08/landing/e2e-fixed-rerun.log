@@ -1,0 +1,40 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 6 tests using 2 workers
+(node:1737222) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1737223) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·F(node:1744298) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+····
+
+  1) tests/e2e/m4-gate.spec.ts:157:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: '画风', exact: true })
+    Expected: visible
+    Timeout: 60000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: '画风', exact: true }) with timeout 60000ms
+      - waiting for getByRole('region', { name: '画风', exact: true })
+
+
+      276 | 					page.getByRole('heading', { name: /视觉设定/ }),
+      277 | 				).toBeVisible({ timeout: 30_000 })
+    > 278 | 				await expect(styleCard).toBeVisible({ timeout: 60_000 })
+          | 				                        ^
+      279 | 				// 零成本重开的第一道证明：准备行连一条重发都没有（missing.log
+      280 | 				// 不存在）而卡已经装回——工作台状态全部出自工程数据库。
+      281 | 				const missing = await readdir(root)
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-gate.spec.ts:278:29
+
+    Error Context: test-results/m4-gate-M4-longform-and-qu-ac3b6-lly-overridden-illustration/error-context.md
+
+  1 failed
+    tests/e2e/m4-gate.spec.ts:157:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration 
+  5 passed (2.6m)

@@ -1,0 +1,14 @@
+== w3 draw samples mode 03:21:40
+style aaf08abb5361 "柚子社-Re0实测" mode=samples version=1 status=ready
+reopened existing project
+bound style: 6 references
+bound refs: [{"path":"assets/style/527dc6e7453e.webp","libraryReferenceId":"527dc6e7453e","assetType":"sprite","tags":{"gender":"female"},"origin":"sample"},{"path":"assets/style/39c77fde3e7a.webp","libraryReferenceId":"39c77fde3e7a","assetType":"sprite","tags":{"gender":"female"},"origin":"sample"},{"path":"assets/style/a64f6390b418.webp","libraryReferenceId":"a64f6390b418","assetType":"sprite","tags":{"gender":"female"},"origin":"sample"},{"path":"assets/style/b2a8054db67c.webp","libraryReferenceId":"b2a8054db67c","assetType":"sprite","tags":{"gender":"male"},"origin":"sample"},{"path":"assets/style/452c46f9f3f5.webp","libraryReferenceId":"452c46f9f3f5","assetType":"sprite","tags":{"gender":"male"},"origin":"sample"},{"path":"assets/style/409a0a6dc827.webp","libraryReferenceId":"409a0a6dc827","assetType":"sprite","tags":{"gender":"male"},"origin":"sample"}]
+--- drawRegistered linxia/sport ---
+result: {"status":"unsupported","issue":"立绘主体缺失，或头部、侧面超出画布。"}
+--- drawRegistered gaoyan/jacket ---
+result: {"status":"drawn"}
+--- draw loop finished in 144.0s, failures=1 ---
+no sprite file for 林夏
+sprite saved for 高岩
+mode samples done, failures=1
+draw-samples exit 0

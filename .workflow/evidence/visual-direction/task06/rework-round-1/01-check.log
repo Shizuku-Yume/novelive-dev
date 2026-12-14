@@ -1,0 +1,10 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-06
+
+
+ Test Files  3 passed (3)
+      Tests  28 passed (28)
+   Start at  07:51:28
+   Duration  3.44s (import 56%, tests 32%, transform 12%)
+
+$ tsc --noEmit

@@ -1,0 +1,45 @@
+
+ RUN  v5.1.1 /tmp/vd-09/vd09-land/baseline
+
+stderr | tests/integration/m4-series-production.test.ts > stopping the owner leaves the sequel-consuming shared run alive, and continuing reattaches without duplicating work
+主视觉绘制失败（b8580bc6-0782-4dc5-82db-e8489f9e6522） Error: database is not open
+    at AgentRunJournal.statement (/tmp/vd-09/vd09-land/baseline/packages/creator/src/agent/journal.ts:186:24)
+    at AgentRunJournal.recordRunning (/tmp/vd-09/vd09-land/baseline/packages/creator/src/agent/journal.ts:201:23)
+    at createAgentRunRecorder (/tmp/vd-09/vd09-land/baseline/packages/creator/src/agent/run-recorder.ts:102:12)
+    at executeWithPolicy (/tmp/vd-09/vd09-land/baseline/packages/creator/src/agent/kernel.ts:222:19)
+    at execute (/tmp/vd-09/vd09-land/baseline/packages/creator/src/agent/kernel.ts:151:16)
+    at runStructured (/tmp/vd-09/vd09-land/baseline/packages/creator/src/agent/kernel.ts:129:9)
+    at paint (/tmp/vd-09/vd09-land/baseline/packages/creator/src/pipeline/art/paint.ts:245:25)
+    at drawMainVisual (/tmp/vd-09/vd09-land/baseline/packages/creator/src/pipeline/art/visual-workbench.ts:414:17)
+    at /tmp/vd-09/vd09-land/baseline/packages/creator/src/project/production/session.ts:854:6 {
+  code: 'ERR_INVALID_STATE'
+}
+
+ ❯ tests/integration/m4-series-production.test.ts (23 tests | 1 failed) 71584ms
+   × stopping the owner leaves the sequel-consuming shared run alive, and continuing reattaches without duplicating work 3949ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/m4-series-production.test.ts > stopping the owner leaves the sequel-consuming shared run alive, and continuing reattaches without duplicating work
+AssertionError: expected 'running' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "running"
+
+ ❯ tests/integration/m4-series-production.test.ts:901:49
+    899|  laterRelease.resolve()
+    900|  await vi.waitFor(() =>
+    901|   expect(sequel.snapshot().preparation?.status).toBe('done'),
+       |                                                 ^
+    902|  )
+    903|  // Inheriting the confirmed style, the sequel finalizes inside
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 188 passed (189)
+      Tests  1 failed | 2361 passed | 2 skipped (2364)
+   Start at  20:32:55
+   Duration  394.36s (tests 79%, import 17%, transform 3%)
+
+baseline vitest exit=1

@@ -1,0 +1,4 @@
+[1/3] tests/e2e/m4-window-state.spec.ts:13:1 › M4 window bounds persist across launches and validate against the display
+[2/3] tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches
+[3/3] tests/e2e/m4-window-state.spec.ts:132:1 › M4 locale mirror is written when the interface language changes
+  3 passed (5.4s)

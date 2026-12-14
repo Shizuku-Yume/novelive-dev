@@ -21,21 +21,21 @@ pnpm test:e2e --grep 'M0 desktop shell'
 ```
 
 Real path: 启动 Electron 应用，把流程实际走一遍。
-Evidence: `.workflow/evidence/`（本地目录，不进仓库；每个 effort 一个子目录。已关闭 effort 的旧证据在 `.workflow/archive/evidence/`；录制文件放 `tests/fixtures/`。仓库是公开的，Key、中转地址和测试用书原文不进仓库）
+Evidence: `.workflow/evidence/`（随开发仓库提交；每个 effort 一个子目录。已关闭 effort 的旧证据在 `.workflow/archive/evidence/`；录制文件放 `tests/fixtures/`）。Key 与测试用书只以密文进仓库，见 `.workflow/secrets/README.md`。
 Gates: `pnpm typecheck`、`pnpm lint`。
-Design: `DESIGN.md`（Tokens、排版、控件规格；本地文件）与「Code conventions」里的界面规则。
+Design: `DESIGN.md`（Tokens、排版、控件规格）与「Code conventions」里的界面规则。
 
 ## Layout
 
 - `docs/`：产品与架构文档；`DESIGN.md`：界面设计指南
-- `.workflow/`：决策、术语、规格、任务（`Docs: local`，只留本地）；`archive/` 是已关闭 effort 的调研与证据，只作溯源（见 `archive/README.md`）
+- `.workflow/`：决策、术语、规格、任务、调研与证据（`Docs: tracked`，随开发仓库提交）；`archive/` 是已关闭 effort 的调研与证据，只作溯源（见 `archive/README.md`）；`secrets/` 是加密的测试 Key 与测试用书
 - `.agents/`：flow-* skill 与 `oracle`、`design-advisor`（随仓库提交）
 - 代码目录见 `docs/architecture.md`「代码组织」
 
 ## Development environment
 
-- 真实接口：地址和 Key 读环境变量 `NL_IMAGE_BASE_URL`、`NL_IMAGE_API_KEY`，文本和图片共用。开发默认模型见 `decisions.md` 
-- 测试用书：`~/novelive-testbooks/`，所有者放入；目录不存在或为空时依赖真书的任务标 `Status: blocked`（等书），其余照常推进。
+- 真实接口：地址和 Key 读环境变量 `NL_IMAGE_BASE_URL`、`NL_IMAGE_API_KEY`，文本和图片共用；放在仓库根的 `.env.local`（不提交），由 `.workflow/secrets/` 解密得到。开发默认模型见 `decisions.md` 
+- 测试用书：`~/novelive-testbooks/`，由 `.workflow/secrets/` 解密得到；依赖真书的任务在解不开时标 `Status: blocked`（等书），其余照常推进。
 
 ## Code conventions
 
@@ -43,10 +43,14 @@ Design: `DESIGN.md`（Tokens、排版、控件规格；本地文件）与「Code
 - 播放器包不依赖创作端；界面只通过 `@novelive/creator/contract` 引用创作端的命令和事件类型。
 - 「不做防御性设计」只管产品代码，不放宽上面的开发期规则。
 
-## Branches and landing
+## Repositories and landing
 
-Landing: local-merge（并行任务各用一个 worktree，本地合并到 `main`）
+- 开发仓库：`Shizuku-Yume/novelive-dev`（公开），代码与全部开发文档都在这里，主线 `main`。本机远端名 `dev`，本机分支 `dev-main` 跟踪 `dev/main`。
+- 发布仓库：`Shizuku-Yume/Novelive`（远端名 `origin`），只在发版时推送代码；推送前去掉 `.workflow/` 中共享集以外的文档与 `secrets/`。
+- 协作：开发任务派给 Slack `#shizuku-dots` 里的 Dot（`slack-dots` skill）。派单基线必须是已推到 `dev/main` 的 sha，任务卡里的路径一律写仓库相对路径。Dot 交回 `.patch`，由主会话在本机验收、提交并推送到 `dev/main`。
+
+Landing: direct（验收通过的补丁直接提交到 `dev-main` 并推送 `dev/main`）
 See CONVENTIONS §7.
 
 Worktrees: `../Novelive-worktrees/`
-Docs: local
+Docs: tracked

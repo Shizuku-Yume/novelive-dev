@@ -1,0 +1,7 @@
+command: pnpm build && headless npx playwright test tests/e2e/m1b-gate.spec.ts tests/e2e/m1b-creation-ui.spec.ts
+build exit: 0; playwright exit: 0
+
+Running 6 tests using 2 workers
+······
+  6 passed (1.3m)
+EXIT:0

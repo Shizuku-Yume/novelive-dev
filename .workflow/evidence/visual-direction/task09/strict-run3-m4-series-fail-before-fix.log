@@ -1,0 +1,30 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-09
+
+ ❯ tests/integration/m4-series-production.test.ts (23 tests | 1 failed) 62167ms
+   × starting shares one preparation across works, gates the sequel behind the owner visual finalize and reuses finished volumes after a restart 4604ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/m4-series-production.test.ts > starting shares one preparation across works, gates the sequel behind the owner visual finalize and reuses finished volumes after a restart
+AssertionError: expected 'running' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "running"
+
+ ❯ tests/integration/m4-series-production.test.ts:429:48
+    427|  laterRelease.resolve()
+    428|  await vi.waitFor(() =>
+    429|   expect(later.snapshot().preparation?.status).toBe('done'),
+       |                                                ^
+    430|  )
+    431|  // Inheriting the confirmed style, the sequel finalizes its own cards
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 188 passed (189)
+      Tests  1 failed | 2366 passed | 2 skipped (2369)
+   Start at  20:41:55
+   Duration  319.76s (tests 82%, import 16%, transform 1%)
+

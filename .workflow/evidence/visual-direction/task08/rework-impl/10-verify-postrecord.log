@@ -1,0 +1,2 @@
+chapter poll producing [["ch0001","producing"],["ch0002","waiting"]]
+Strict replay self-check passed: every request hit the combined cassette.

@@ -1,0 +1,122 @@
+[
+  {
+    "file": "style-textonly-dark-1440x900-agent-closed.png",
+    "state": "画风卡纯文字兜底：「没有参考图，画风会偏 AI 默认」告警 + 去画风库新建/画几张画风样张出口 + 仅文字来源说明 + 自动起批的样张候选",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-textonly-dark-1440x900-agent-open.png",
+    "state": "画风卡纯文字兜底 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-textonly-light-1440x900-agent-closed.png",
+    "state": "画风卡纯文字兜底 · 浅色 1440×900",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-textonly-light-1440x900-agent-open.png",
+    "state": "画风卡纯文字兜底 · 浅色 1440×900 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-textonly-dark-1920x1080-agent-closed.png",
+    "state": "画风卡纯文字兜底 · 深色 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-textonly-dark-1920x1080-agent-open.png",
+    "state": "画风卡纯文字兜底 · 深色 1920×1080 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-textonly-light-1920x1080-agent-closed.png",
+    "state": "画风卡纯文字兜底 · 浅色 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-textonly-light-1920x1080-agent-open.png",
+    "state": "画风卡纯文字兜底 · 浅色 1920×1080 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  }
+]

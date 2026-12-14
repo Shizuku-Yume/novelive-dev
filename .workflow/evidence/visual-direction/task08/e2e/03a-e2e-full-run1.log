@@ -1,0 +1,226 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 121 tests using 8 workers
+
+(node:3983533) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:3983537) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:3983554) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:3983545) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:3983576) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[1/121] tests/e2e/m0-lifecycle.spec.ts:12:1 › M0 creator lifecycle and protocol recovers an interrupted generation and confines cache images
+(node:3983564) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:3983581) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[2/121] tests/e2e/m1b-gate.spec.ts:51:1 › M1b make and play publishes through both confirmation points in real Electron
+[3/121] tests/e2e/m0-ui-shell.spec.ts:12:1 › M0 library and usage navigate between real empty pages and switch theme without native scrollbars
+[4/121] tests/e2e/m1b-creation-ui.spec.ts:45:1 › M1b creation surfaces show the two gates, blocked chapters and live records
+(node:3983595) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[5/121] tests/e2e/m1b-preparation-control.spec.ts:56:1 › M1b preparation: panel counts real stages, stop gates every model call, continue resumes to the visual gate
+[6/121] tests/e2e/m0-shell.spec.ts:38:1 › M0 desktop shell renders the empty library and connects to a real creator
+[7/121] tests/e2e/m1b-player.spec.ts:22:2 › M1b minimal player renders local compiled beats and advances all four text kinds
+[8/121] tests/e2e/m0-settings.spec.ts:121:1 › M0 settings configures providers, assigns roles, and runs recorded text and vision requests
+[9/121] tests/e2e/m0-shell.spec.ts:76:1 › M0 desktop shell does not register debug commands without NL_E2E
+[10/121] tests/e2e/m0-ui-shell.spec.ts:77:1 › M0 library and usage scroll overflowing content using the overlay track and thumb
+[11/121] tests/e2e/m1b-production-contract.spec.ts:15:1 › M1b fixed scene renders two host resources from the built Electron renderer
+[12/121] tests/e2e/m0-lifecycle.spec.ts:116:1 › M0 creator lifecycle and protocol stops after three failed handshakes until manually restarted
+[13/121] tests/e2e/m1b-creation-ui.spec.ts:271:1 › M1b creation surfaces persist role models and writer presets through the creator
+[14/121] tests/e2e/m1b-player.spec.ts:22:2 › M1b minimal player renders local compiled beats and advances all four text kinds and reports a missing referenced asset
+[15/121] tests/e2e/m1b-wizard.spec.ts:95:1 › M1b TXT wizard reviews findings, revises chapter divisions and keeps a reference image
+[16/121] tests/e2e/m2-bible-tools.spec.ts:22:1 › M2 bible creator tools: inline edit, keep stale asset, cutoff reset
+[17/121] tests/e2e/m0-settings.spec.ts:230:1 › M0 settings shows recorded image capabilities and loads their protocol thumbnails
+[18/121] tests/e2e/m0-lifecycle.spec.ts:180:1 › M0 hang detection surfaces the slow notice when the creator is stopped and recovers after restart
+[19/121] tests/e2e/m1b-wizard.spec.ts:216:1 › M1b TXT wizard asks for an ambiguous encoding and can skip review
+[20/121] tests/e2e/m2-chat.spec.ts:423:1 › M2 chat panel pastes images, shows tools, stops, switches sessions and branches
+[21/121] tests/e2e/m2-bible.spec.ts:72:1 › M2 bible workbench: clean volume, quiet candidates, batch confirm, direct edit confirms
+[22/121] tests/e2e/m0-settings.spec.ts:300:1 › M0 settings cancels a slow test, reports creator interruption and retests after restart
+[23/121] tests/e2e/m1b-player.spec.ts:207:1 › M1b deep link to an unpublished chapter shows the distinct chapter message with published fallback
+[24/121] tests/e2e/m1b-wizard.spec.ts:254:1 › M1b wizard resumes the review step after a renderer reload mid-wizard
+[25/121] tests/e2e/m2-bible-tools.spec.ts:280:1 › M2 bible preparation: banner visible and entries appear live
+[26/121] tests/e2e/m0-lifecycle.spec.ts:249:1 › M0 hang detection restart action in the slow notice restarts a wedged creator
+[27/121] tests/e2e/m2-chat.spec.ts:649:1 › M2 chat panel hides actions only for a truly stale proposal
+[28/121] tests/e2e/m1b-gate.spec.ts:339:1 › M1b Electron refuses a zero-budget production request before transport
+[29/121] tests/e2e/m2-bible.spec.ts:543:1 › M2 bible workbench: batch confirm skips conflicted entries and reports
+[30/121] tests/e2e/m1b-player.spec.ts:300:1 › M1b save slots can be renamed and deleted from the load screen
+[31/121] tests/e2e/m2-contract-routes.spec.ts:12:1 › M2 contract routes mount the editor and Bible without loading production
+[32/121] tests/e2e/m2-chat.spec.ts:688:1 › M2 chat panel shows the failure reason with retry and settings link
+[33/121] tests/e2e/m2-editor.spec.ts:125:1 › M2 editor preview locates source and current line, edits, undoes and previews a fixed project
+[34/121] tests/e2e/m2-bible.spec.ts:692:1 › M2 bible workbench: genuine conflict resolves inline with optimistic update and undo
+[35/121] tests/e2e/m0-settings.spec.ts:386:1 › M0 settings reports exhausted disconnection in the UI
+[36/121] tests/e2e/m1b-gate.spec.ts:445:1 › M1b creation surfaces an unresolved synthesis and does not redispatch after reopening
+[37/121] tests/e2e/m2-trace.spec.ts:604:1 › M2 runs page shows workflow executions, steps, items and live refresh
+[38/121] tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron
+[39/121] tests/e2e/m3-controls.spec.ts:37:2 › M3 player controls › skip-read completes read cont and captions with pauses but leaves unread auto text alone
+[40/121] tests/e2e/m3-custom-marks.spec.ts:52:1 › M3 custom marks render an accepted per-glyph mark and a run mark in preview and playback
+[41/121] tests/e2e/m3-gate.spec.ts:28:1 › M3 full playback restores the staged sentence from real slots and continues across chapters
+[42/121] tests/e2e/m0-settings.spec.ts:424:1 › M0 settings keeps other image results when the edit endpoint is unsupported
+[43/121] tests/e2e/m2-bible.spec.ts:1053:1 › M2 bible workbench: dark and light evidence screenshots at 1440x900 and 1920x1080
+[44/121] tests/e2e/m3-controls.spec.ts:103:2 › M3 player controls › live text speed, page dwell, first-page saves and read-only page skipping
+[45/121] tests/e2e/m1b-gate.spec.ts:604:1 › M1b creation surfaces a writing budget pause and resumes without repeat dispatch
+[46/121] tests/e2e/m3-stage.spec.ts:51:1 › M3 save stage renders WebP thumbnails and restores state, replay actions and text
+[47/121] tests/e2e/m3-text.spec.ts:21:1 › M3 text typography timing units: empty, instant, nested speed and pauses
+[48/121] tests/e2e/m3-text.spec.ts:45:1 › M3 text typography: stable CJK, ruby, pauses, speed segments, tags and three-line pages
+[49/121] tests/e2e/m0-settings.spec.ts:465:1 › M0 settings backs up a damaged config before resetting it
+[50/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture normal
+[51/121] tests/e2e/m4-epub-screening.spec.ts:21:1 › M4 EPUB screening confirmation
+[52/121] tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart
+[53/121] tests/e2e/m4-gate.spec.ts:155:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration
+tests/e2e/m3-stage.spec.ts:51:1 › M3 save stage renders WebP thumbnails and restores state, replay actions and text
+Default renderer: webgl
+
+[54/121] tests/e2e/m4-import-illustrations.spec.ts:26:2 › M4 illustration selection persists only the chosen epub candidate in real Electron
+[55/121] tests/e2e/m3-text.spec.ts:246:1 › M3 text typography: page clip boundary keeps every rendered line whole, including ruby-inflated lines
+[56/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture empty
+[57/121] tests/e2e/m4-import-illustrations.spec.ts:26:2 › M4 illustration selection persists only the chosen docx candidate in real Electron
+[58/121] tests/e2e/m3-stage.spec.ts:830:1 › M3 stage directions render the direction set and four landscape fill crops in Electron
+[59/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture failure
+[60/121] tests/e2e/m4-import-join.spec.ts:24:1 › M4 wizard joins a second book to an existing series in real Electron
+[61/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture stale
+[62/121] tests/e2e/m4-production-queue.spec.ts:20:1 › M4 global production drawer shows paused rows, refetches and reorders a seeded two-work queue
+[63/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture stalelatest
+  1) tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart 
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m3-controls-M3-player-cont-7bb85--and-reread-survive-restart/error-context.md
+
+
+[64/121] tests/e2e/m4-single-instance.spec.ts:19:1 › M4 same-profile second instance exits and focuses the hidden original; distinct profiles remain independent
+(node:4011842) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[65/121] tests/e2e/m3-controls.spec.ts:593:2 › M3 player controls › controller uses contract dwell and never skips unread or a wait
+[66/121] tests/e2e/m3-controls.spec.ts:677:3 › M3 player controls › settings and reread in the real Electron player
+[67/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture crlf
+[68/121] tests/e2e/m4-tray.spec.ts:20:1 › M4 desktop lifecycle keeps the real creator alive without a tray and reopens on activation
+[69/121] tests/e2e/m4-gate.spec.ts:327:2 › M4 longform and queue › W3 native quit drains the real creator and the same project resumes after reopening
+[70/121] tests/e2e/m4-tray.spec.ts:88:1 › M4 desktop lifecycle confirms active quit, cancels safely and cleans up only on acceptance
+[71/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture leading
+[72/121] tests/e2e/m4-tray.spec.ts:195:1 › M4 desktop lifecycle validates notifications, strips tags, limits text and locates all four destinations
+[73/121] tests/e2e/m4-single-instance.spec.ts:152:1 › M4 package open while deep in the app surfaces as an actionable toast, never a hard navigation
+[74/121] tests/e2e/m4-usage-cost.spec.ts:31:1 › M4 usage page splits connections by provider and renders no cost
+[75/121] tests/e2e/m4-tray.spec.ts:334:1 › M4 native desktop lifecycle minimizes without a tray or reopens through the real tray
+[76/121] tests/e2e/m4-tray.spec.ts:424:1 › M4 native desktop lifecycle delivers and activates new-chapter and completion notifications
+[77/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture effects
+[78/121] tests/e2e/m3-controls.spec.ts:677:3 › M3 player controls › chapter wait in the real Electron player
+[79/121] tests/e2e/m4-single-instance.spec.ts:215:1 › M4 package open delivered before the renderer mounts still surfaces after a reload
+[80/121] tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets
+[81/121] tests/e2e/m4-window-state.spec.ts:13:1 › M4 window bounds persist across launches and validate against the display
+[82/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture long
+[83/121] tests/e2e/m5-a11y.spec.ts:19:1 › M5 keyboard focus reveals row actions; workbench rail items activate and candidates show a focus ring
+[84/121] tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches
+[85/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture firstchapter
+[86/121] tests/e2e/m3-controls.spec.ts:677:3 › M3 player controls › reread successor in the real Electron player
+[87/121] tests/e2e/m5-delivery.spec.ts:79:1 › M5 full delivery: creation, confirmations, edit, share, update, re-export and locales
+[88/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture nochapters
+[89/121] tests/e2e/m4-gate.spec.ts:477:2 › M4 longform and queue › W1 five formats, EPUB fallback, notes, manual illustrations and scanned PDF
+[90/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture structural
+  2) tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches ──────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      120 | 					),
+      121 | 				)
+    > 122 | 				.toBe(true)
+          | 				 ^
+      123 | 		} finally {
+      124 | 			await second.close()
+      125 | 		}
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-window-state.spec.ts:122:6
+
+    Error Context: test-results/m4-window-state-M4-maximized-state-persists-across-launches/error-context.md
+
+
+[91/121] tests/e2e/m5-locales.spec.ts:58:1 › M5 locales switch the interface through four languages and persist
+(node:4021729) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[92/121] tests/e2e/m4-window-state.spec.ts:132:1 › M4 locale mirror is written when the interface language changes
+[93/121] tests/e2e/m5-packaged.spec.ts:169:2 › M5 packaged application smoke verification › verifies packaged about, licenses, .novelive import, offline playback, and update policy
+[94/121] tests/e2e/m5-share-ui.spec.ts:74:1 › M5 share surfaces confirm overwrite after adding the package extension
+[95/121] tests/e2e/m5-share-ui.spec.ts:116:1 › M5 share surfaces review export, approve updates and import as a project in Electron
+[96/121] tests/e2e/m5-share.spec.ts:73:1 › M5 share and play offline: publish, launch, migrate saves, and fork
+[97/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture ctrls
+[98/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture history
+  3) tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ───────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m4-usage-M4-usage-and-stale-assets/error-context.md
+
+
+[99/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture pendingbanner
+(node:4024843) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[100/121] tests/e2e/polish-journey.spec.ts:129:1 › polish gate journey: the maintainer path end to end in one serial flow
+[101/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture unpublished
+[102/121] tests/e2e/prototype-parity.spec.ts:26:1 › prototype welcome saves the shared model form with reachable completion
+[103/121] tests/e2e/m4-gate.spec.ts:609:2 › M4 longform and queue › W2–W3 continuous series, scheduling, crash recovery, waiting notifications and actual usage
+[104/121] tests/e2e/m5-share-ui.spec.ts:531:1 › M5 share progress events drive the bar and cancel aborts the operation
+[105/121] tests/e2e/m2-editor.spec.ts:510:3 › contract-render › M2 editor contract fixture producing
+[106/121] tests/e2e/prototype-parity.spec.ts:128:1 › first launch opens the guide; play path enters imported works without the model step
+[107/121] tests/e2e/style-library.screenshots.spec.ts:329:2 › 画风库截图（dark）
+[108/121] tests/e2e/style-library.spec.ts:178:1 › 画风库：新建 → 分析 → 改分类 → 确认样本 → 重画 → 确认入库
+[109/121] tests/e2e/visual-workbench.spec.ts:177:2 › 视觉设定工作台 › rails, cards and finalize gates drive the first chapter start
+[110/121] tests/e2e/prototype-parity.spec.ts:174:1 › prototype sidebar resolves a replaced recent package to its installed version
+[111/121] tests/e2e/style-library.spec.ts:274:1 › 画风库：中途停止后继续只补没完成的步骤
+[112/121] tests/e2e/prototype-parity.spec.ts:220:1 › prototype sidebar switches from a project to an installed work
+[113/121] tests/e2e/style-library.screenshots.spec.ts:329:2 › 画风库截图（light）
+[114/121] tests/e2e/prototype-parity.spec.ts:319:1 › authoring flow pages capture matched-viewport parity evidence
+[115/121] tests/e2e/prototype-parity.spec.ts:426:1 › import wizard pages capture matched-viewport parity evidence
+[116/121] tests/e2e/prototype-parity.spec.ts:510:1 › welcome model step captures matched-viewport parity evidence
+[117/121] tests/e2e/visual-workbench.spec.ts:465:2 › 视觉设定工作台 › agent panel opening yields the center card and carries card context
+[118/121] tests/e2e/prototype-parity.spec.ts:591:1 › player soft, paper and history capture matched-viewport parity evidence
+[119/121] tests/e2e/visual-workbench.spec.ts:528:2 › 视觉设定工作台 › text-only style fallback shows the warning and sample-drawing entries
+[120/121] tests/e2e/prototype-parity.spec.ts:667:1 › agent drawer captures matched-viewport parity evidence
+[121/121] tests/e2e/m4-gate.spec.ts:1140:2 › M4 longform and queue › W3 real host no-tray, tray reopen and same-profile second instance
+  4) tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron ───
+
+    Test timeout of 330000ms exceeded.
+
+    Error Context: test-results/m2-gate-M2-revise-a-work-t-d5ace--and-Agent-in-real-Electron/error-context.md
+
+
+Worker teardown timeout of 30000ms exceeded.
+
+Failed worker ran 7 tests:
+tests/e2e/m0-ui-shell.spec.ts:12:1 › M0 library and usage navigate between real empty pages and switch theme without native scrollbars
+tests/e2e/m0-ui-shell.spec.ts:77:1 › M0 library and usage scroll overflowing content using the overlay track and thumb
+tests/e2e/m1b-wizard.spec.ts:95:1 › M1b TXT wizard reviews findings, revises chapter divisions and keeps a reference image
+tests/e2e/m1b-wizard.spec.ts:216:1 › M1b TXT wizard asks for an ambiguous encoding and can skip review
+tests/e2e/m1b-wizard.spec.ts:254:1 › M1b wizard resumes the review step after a renderer reload mid-wizard
+tests/e2e/m2-contract-routes.spec.ts:12:1 › M2 contract routes mount the editor and Bible without loading production
+tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron
+
+  Slow test file: tests/e2e/m2-gate.spec.ts (5.5m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  4 failed
+    tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron ────
+    tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart 
+    tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ────────────────────────────────────
+    tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches ───────────
+  3 skipped
+  114 passed (6.7m)
+  1 error was not a part of any test, see above for details

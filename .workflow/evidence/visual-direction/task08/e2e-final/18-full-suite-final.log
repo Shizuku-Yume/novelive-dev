@@ -1,0 +1,160 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 121 tests using 8 workers
+(node:815471) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815483) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815475) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815493) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815538) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815513) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815502) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:815542) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·····F·(node:819622) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·································F·(node:833066) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+··T·(node:834320) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·Default renderer: webgl
+···T(node:838245) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+··············°°·F·(node:844194) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·····F·(node:847304) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·°·
+···T(node:850131) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·····································
+
+  1) tests/e2e/m1b-preparation-control.spec.ts:56:1 › M1b preparation: panel counts real stages, stop gates every model call, continue resumes to the visual gate 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('button', { name: /全局制作状态/ })
+    Expected substring: "待确认"
+    Received string:    "已停止1 部作品已暂停"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('button', { name: /全局制作状态/ }) with timeout 5000ms
+      - waiting for getByRole('button', { name: /全局制作状态/ })
+        14 × locator resolved to <button type="button" data-tone="stopped" aria-expanded="false" aria-label="全局制作状态：已停止" class="glass-panel _status_b60x5_1">…</button>
+           - unexpected value "已停止1 部作品已暂停"
+
+
+      181 | 			await expect(panel.getByText('准备已停止').first()).toBeVisible()
+      182 | 			await expect(page.getByRole('button', { name: '继续准备' })).toBeVisible()
+    > 183 | 			await expect(globalStatus).toContainText('待确认')
+          | 			                           ^
+      184 | 			// The stop aborts in-flight work through the request signal: parked
+      185 | 			// requests died behind the gate instead of releasing — proof the
+      186 | 			// abort reached the replay transport itself.
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m1b-preparation-control.spec.ts:183:31
+
+    Error Context: test-results/m1b-preparation-control-M1-de693--resumes-to-the-visual-gate/error-context.md
+
+  2) tests/e2e/m2-editor.spec.ts:125:1 › M2 editor preview locates source and current line, edits, undoes and previews a fixed project 
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m2-editor-M2-editor-previe-00791-nd-previews-a-fixed-project/error-context.md
+
+  3) tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart 
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m3-controls-M3-player-cont-7bb85--and-reread-survive-restart/error-context.md
+
+  4) tests/e2e/m3-gate.spec.ts:28:1 › M3 full playback restores the staged sentence from real slots and continues across chapters 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('main', { name: '播放器' }).locator('.nl-player-text').locator('.nl-text-display')
+    Expected: "春天tiān山谷山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。山川与河流，正在等待春天。"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" getByRole('main', { name: '播放器' }).locator('.nl-player-text').locator('.nl-text-display') with timeout 5000ms
+      - waiting for getByRole('main', { name: '播放器' }).locator('.nl-player-text').locator('.nl-text-display')
+
+
+      195 | 			}
+      196 |
+    > 197 | 			await expect(text).toHaveText(opening)
+          | 			                   ^
+      198 | 			await expect(text.locator('ruby rt')).toHaveText('tiān')
+      199 | 			await expect(text.locator('[data-mark="wave"]')).toHaveCSS(
+      200 | 				'color',
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m3-gate.spec.ts:197:23
+
+    Error Context: test-results/m3-gate-M3-full-playback-r-2332d-d-continues-across-chapters/error-context.md
+
+  5) tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ───────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/m4-usage-M4-usage-and-stale-assets/error-context.md
+
+  6) tests/e2e/m4-window-state.spec.ts:13:1 › M4 window bounds persist across launches and validate against the display 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "700x500"
+    Received: "1080x720"
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      64 | 					return `${bounds.width}x${bounds.height}`
+      65 | 				})
+    > 66 | 				.toBe('700x500')
+         | 				 ^
+      67 | 		} finally {
+      68 | 			await second.close()
+      69 | 		}
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-window-state.spec.ts:66:6
+
+    Error Context: test-results/m4-window-state-M4-window--da037-alidate-against-the-display/error-context.md
+
+  7) tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches ──────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      120 | 					),
+      121 | 				)
+    > 122 | 				.toBe(true)
+          | 				 ^
+      123 | 		} finally {
+      124 | 			await second.close()
+      125 | 		}
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-window-state.spec.ts:122:6
+
+    Error Context: test-results/m4-window-state-M4-maximized-state-persists-across-launches/error-context.md
+
+  7 failed
+    tests/e2e/m1b-preparation-control.spec.ts:56:1 › M1b preparation: panel counts real stages, stop gates every model call, continue resumes to the visual gate 
+    tests/e2e/m2-editor.spec.ts:125:1 › M2 editor preview locates source and current line, edits, undoes and previews a fixed project 
+    tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart 
+    tests/e2e/m3-gate.spec.ts:28:1 › M3 full playback restores the staged sentence from real slots and continues across chapters 
+    tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ────────────────────────────────────
+    tests/e2e/m4-window-state.spec.ts:13:1 › M4 window bounds persist across launches and validate against the display 
+    tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches ───────────
+  3 skipped
+  111 passed (4.0m)

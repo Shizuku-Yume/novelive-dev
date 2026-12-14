@@ -1,0 +1,613 @@
+{
+	"formatVersion": 1,
+	"illustrations": [
+		{
+			"id": "illustration-1",
+			"cachePath": "source/imports/illustrations/illustration-1.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-xf3d4105ba2",
+					"confidence": 1,
+					"bodyBox": {
+						"width": 520,
+						"y": 0,
+						"height": 855,
+						"x": 185
+					},
+					"faceBox": {
+						"y": 0,
+						"x": 304,
+						"width": 341,
+						"height": 273
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-1-new-character-xf3d4105ba2-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-1-new-character-xf3d4105ba2-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-2",
+			"cachePath": "source/imports/illustrations/illustration-2.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-x0b93e4d61b",
+					"confidence": 1,
+					"bodyBox": {
+						"height": 399,
+						"x": 254,
+						"width": 184,
+						"y": 274
+					},
+					"faceBox": {
+						"height": 70,
+						"width": 72,
+						"x": 340,
+						"y": 292
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-2-new-character-x0b93e4d61b-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-2-new-character-x0b93e4d61b-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-3",
+			"cachePath": "source/imports/illustrations/illustration-3.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-xcba8cc4f26",
+					"confidence": 1,
+					"bodyBox": {
+						"x": 281,
+						"y": 214,
+						"width": 254,
+						"height": 610
+					},
+					"faceBox": {
+						"x": 339,
+						"width": 116,
+						"y": 214,
+						"height": 124
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-3-new-character-xcba8cc4f26-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-3-new-character-xcba8cc4f26-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-4",
+			"cachePath": "source/imports/illustrations/illustration-4.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-xf3d4105ba2",
+					"confidence": 1,
+					"bodyBox": {
+						"y": 98,
+						"x": 232,
+						"height": 679,
+						"width": 379
+					},
+					"faceBox": {
+						"x": 254,
+						"width": 110,
+						"height": 124,
+						"y": 98
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-4-new-character-xf3d4105ba2-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-4-new-character-xf3d4105ba2-face.png"
+				},
+				{
+					"characterId": "new-character-x0b93e4d61b",
+					"confidence": 1,
+					"bodyBox": {
+						"y": 232,
+						"x": 150,
+						"height": 185,
+						"width": 138
+					},
+					"faceBox": {
+						"width": 63,
+						"x": 150,
+						"height": 51,
+						"y": 232
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-4-new-character-x0b93e4d61b-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-4-new-character-x0b93e4d61b-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-5",
+			"cachePath": "source/imports/illustrations/illustration-5.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-xa9ea2df7e5",
+					"confidence": 1,
+					"bodyBox": {
+						"height": 417,
+						"width": 315,
+						"x": 156,
+						"y": 98
+					},
+					"faceBox": {
+						"x": 214,
+						"width": 96,
+						"height": 93,
+						"y": 98
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-5-new-character-xa9ea2df7e5-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-5-new-character-xa9ea2df7e5-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-6",
+			"cachePath": "source/imports/illustrations/illustration-6.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-xacd35be86d",
+					"confidence": 1,
+					"bodyBox": {
+						"x": 40,
+						"height": 516,
+						"width": 315,
+						"y": 174
+					},
+					"faceBox": {
+						"y": 174,
+						"height": 120,
+						"width": 111,
+						"x": 153
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-face.png"
+				},
+				{
+					"characterId": "new-character-x9d160dd0e5",
+					"confidence": 1,
+					"bodyBox": {
+						"width": 217,
+						"x": 419,
+						"height": 398,
+						"y": 25
+					},
+					"faceBox": {
+						"y": 25,
+						"x": 522,
+						"height": 85,
+						"width": 90
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png"
+				},
+				{
+					"characterId": "new-character-xca5d635beb",
+					"confidence": 1,
+					"bodyBox": {
+						"height": 488,
+						"y": 456,
+						"width": 275,
+						"x": 407
+					},
+					"faceBox": {
+						"x": 534,
+						"height": 109,
+						"width": 98,
+						"y": 456
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-7",
+			"cachePath": "source/imports/illustrations/illustration-7.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xca5d635beb",
+					"confidence": 0.5,
+					"bodyBox": {
+						"width": 520,
+						"x": 70,
+						"height": 672,
+						"y": 58
+					},
+					"faceBox": {
+						"x": 69,
+						"y": 72,
+						"height": 257,
+						"width": 250
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-7-new-character-xca5d635beb-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-7-new-character-xca5d635beb-face.png"
+				},
+				{
+					"characterId": "new-character-xcba8cc4f26",
+					"confidence": 0.5,
+					"bodyBox": {
+						"height": 417,
+						"y": 583,
+						"width": 341,
+						"x": 0
+					},
+					"faceBox": {
+						"y": 566,
+						"height": 228,
+						"x": 87,
+						"width": 233
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-7-new-character-xcba8cc4f26-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-7-new-character-xcba8cc4f26-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-8",
+			"cachePath": "source/imports/illustrations/illustration-8.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xf3d4105ba2",
+					"confidence": 1,
+					"bodyBox": {
+						"y": 48,
+						"width": 707,
+						"x": 0,
+						"height": 855
+					},
+					"faceBox": {
+						"y": 50,
+						"x": 304,
+						"height": 326,
+						"width": 371
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-8-new-character-xf3d4105ba2-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-8-new-character-xf3d4105ba2-face.png"
+				},
+				{
+					"characterId": "new-character-x0b93e4d61b",
+					"confidence": 1,
+					"bodyBox": {
+						"width": 160,
+						"y": 272,
+						"height": 272,
+						"x": 338
+					},
+					"faceBox": {
+						"width": 98,
+						"height": 113,
+						"y": 293,
+						"x": 399
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-8-new-character-x0b93e4d61b-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-8-new-character-x0b93e4d61b-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-9",
+			"cachePath": "source/imports/illustrations/illustration-9.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xf3d4105ba2",
+					"confidence": 0.95,
+					"bodyBox": {
+						"height": 855,
+						"y": 136,
+						"width": 315,
+						"x": 59
+					},
+					"faceBox": {
+						"y": 136,
+						"height": 175,
+						"x": 251,
+						"width": 130
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-9-new-character-xf3d4105ba2-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-9-new-character-xf3d4105ba2-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-10",
+			"cachePath": "source/imports/illustrations/illustration-10.png",
+			"colorMode": "mono",
+			"sightings": []
+		},
+		{
+			"id": "illustration-11",
+			"cachePath": "source/imports/illustrations/illustration-11.png",
+			"colorMode": "mono",
+			"sightings": []
+		},
+		{
+			"id": "illustration-12",
+			"cachePath": "source/imports/illustrations/illustration-12.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xacd35be86d",
+					"confidence": 1,
+					"bodyBox": {
+						"x": 0,
+						"width": 707,
+						"y": 45,
+						"height": 855
+					},
+					"faceBox": {
+						"x": 252,
+						"y": 33,
+						"width": 341,
+						"height": 272
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-12-new-character-xacd35be86d-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-12-new-character-xacd35be86d-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-13",
+			"cachePath": "source/imports/illustrations/illustration-13.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xacd35be86d",
+					"confidence": 1,
+					"bodyBox": {
+						"x": 15,
+						"y": 53,
+						"height": 877,
+						"width": 689
+					},
+					"faceBox": {
+						"width": 317,
+						"y": 53,
+						"x": 153,
+						"height": 272
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-13-new-character-xacd35be86d-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-13-new-character-xacd35be86d-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-14",
+			"cachePath": "source/imports/illustrations/illustration-14.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xf3d4105ba2",
+					"confidence": 1,
+					"bodyBox": {
+						"y": 42,
+						"width": 520,
+						"x": 114,
+						"height": 855
+					},
+					"faceBox": {
+						"width": 345,
+						"y": 42,
+						"height": 272,
+						"x": 114
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-14-new-character-xf3d4105ba2-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-14-new-character-xf3d4105ba2-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-15",
+			"cachePath": "source/imports/illustrations/illustration-15.png",
+			"colorMode": "mono",
+			"sightings": []
+		},
+		{
+			"id": "illustration-16",
+			"cachePath": "source/imports/illustrations/illustration-16.png",
+			"colorMode": "mono",
+			"sightings": [
+				{
+					"characterId": "new-character-xf3d4105ba2",
+					"confidence": 1,
+					"bodyBox": {
+						"x": 0,
+						"width": 707,
+						"y": 0,
+						"height": 1000
+					},
+					"faceBox": {
+						"y": 0,
+						"width": 465,
+						"height": 390,
+						"x": 123
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-16-new-character-xf3d4105ba2-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-16-new-character-xf3d4105ba2-face.png"
+				}
+			]
+		},
+		{
+			"id": "illustration-17",
+			"cachePath": "source/imports/illustrations/illustration-17.png",
+			"colorMode": "color",
+			"sightings": [
+				{
+					"characterId": "new-character-x0b93e4d61b",
+					"confidence": 1,
+					"bodyBox": {
+						"height": 128,
+						"y": 363,
+						"width": 52,
+						"x": 167
+					},
+					"faceBox": {
+						"width": 36,
+						"y": 371,
+						"x": 172,
+						"height": 39
+					},
+					"bodyCropPath": "source/imports/illustrations/crops/illustration-17-new-character-x0b93e4d61b-body.png",
+					"faceCropPath": "source/imports/illustrations/crops/illustration-17-new-character-x0b93e4d61b-face.png"
+				}
+			]
+		}
+	],
+	"characters": [
+		{
+			"characterId": "new-character-x0b93e4d61b",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-2-new-character-x0b93e4d61b-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-2-new-character-x0b93e4d61b-face.png",
+			"sourceIllustrationId": "illustration-2",
+			"sourceCachePath": "source/imports/illustrations/illustration-2.png",
+			"bodyBox": {
+				"height": 399,
+				"x": 254,
+				"width": 184,
+				"y": 274
+			},
+			"faceBox": {
+				"height": 70,
+				"width": 72,
+				"x": 340,
+				"y": 292
+			},
+			"colorMode": "color",
+			"confidence": 1
+		},
+		{
+			"characterId": "new-character-x9d160dd0e5",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png",
+			"sourceIllustrationId": "illustration-6",
+			"sourceCachePath": "source/imports/illustrations/illustration-6.png",
+			"bodyBox": {
+				"width": 217,
+				"x": 419,
+				"height": 398,
+				"y": 25
+			},
+			"faceBox": {
+				"y": 25,
+				"x": 522,
+				"height": 85,
+				"width": 90
+			},
+			"colorMode": "color",
+			"confidence": 1
+		},
+		{
+			"characterId": "new-character-xa9ea2df7e5",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-5-new-character-xa9ea2df7e5-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-5-new-character-xa9ea2df7e5-face.png",
+			"sourceIllustrationId": "illustration-5",
+			"sourceCachePath": "source/imports/illustrations/illustration-5.png",
+			"bodyBox": {
+				"height": 417,
+				"width": 315,
+				"x": 156,
+				"y": 98
+			},
+			"faceBox": {
+				"x": 214,
+				"width": 96,
+				"height": 93,
+				"y": 98
+			},
+			"colorMode": "color",
+			"confidence": 1
+		},
+		{
+			"characterId": "new-character-xacd35be86d",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-12-new-character-xacd35be86d-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-12-new-character-xacd35be86d-face.png",
+			"sourceIllustrationId": "illustration-12",
+			"sourceCachePath": "source/imports/illustrations/illustration-12.png",
+			"bodyBox": {
+				"x": 0,
+				"width": 707,
+				"y": 45,
+				"height": 855
+			},
+			"faceBox": {
+				"x": 252,
+				"y": 33,
+				"width": 341,
+				"height": 272
+			},
+			"colorMode": "mono",
+			"confidence": 1
+		},
+		{
+			"characterId": "new-character-xca5d635beb",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png",
+			"sourceIllustrationId": "illustration-6",
+			"sourceCachePath": "source/imports/illustrations/illustration-6.png",
+			"bodyBox": {
+				"height": 488,
+				"y": 456,
+				"width": 275,
+				"x": 407
+			},
+			"faceBox": {
+				"x": 534,
+				"height": 109,
+				"width": 98,
+				"y": 456
+			},
+			"colorMode": "color",
+			"confidence": 1
+		},
+		{
+			"characterId": "new-character-xcba8cc4f26",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-3-new-character-xcba8cc4f26-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-3-new-character-xcba8cc4f26-face.png",
+			"sourceIllustrationId": "illustration-3",
+			"sourceCachePath": "source/imports/illustrations/illustration-3.png",
+			"bodyBox": {
+				"x": 281,
+				"y": 214,
+				"width": 254,
+				"height": 610
+			},
+			"faceBox": {
+				"x": 339,
+				"width": 116,
+				"y": 214,
+				"height": 124
+			},
+			"colorMode": "color",
+			"confidence": 1
+		},
+		{
+			"characterId": "new-character-xf3d4105ba2",
+			"bodyCropPath": "source/imports/illustrations/crops/illustration-16-new-character-xf3d4105ba2-body.png",
+			"faceCropPath": "source/imports/illustrations/crops/illustration-16-new-character-xf3d4105ba2-face.png",
+			"sourceIllustrationId": "illustration-16",
+			"sourceCachePath": "source/imports/illustrations/illustration-16.png",
+			"bodyBox": {
+				"x": 0,
+				"width": 707,
+				"y": 0,
+				"height": 1000
+			},
+			"faceBox": {
+				"y": 0,
+				"width": 465,
+				"height": 390,
+				"x": 123
+			},
+			"colorMode": "mono",
+			"confidence": 1
+		}
+	],
+	"failures": []
+}

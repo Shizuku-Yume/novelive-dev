@@ -1,0 +1,110 @@
+[
+  {
+    "kind": "text",
+    "at": "2026-12-06T19:21:45.239Z",
+    "endpoint": "/chat/completions",
+    "model": "gemini-3.5-flash-lite",
+    "messages": 2,
+    "imageParts": 0,
+    "tools": [
+      "submit_image_slots"
+    ],
+    "bodySha256": "a66a59da56da17a2"
+  },
+  {
+    "kind": "image",
+    "at": "2026-12-06T19:21:47.035Z",
+    "endpoint": "/images/edits",
+    "model": "gpt-image-2.6-sunburst",
+    "size": "1024x1536",
+    "background": "transparent",
+    "quality": "high",
+    "imageFieldCount": 4,
+    "imageFieldNames": [
+      "ref-1.png",
+      "ref-2.png",
+      "ref-3.png",
+      "ref-4.png"
+    ],
+    "imageBytes": [
+      1167888,
+      1711486,
+      1477866,
+      1118783
+    ],
+    "promptSha256": "09ac3acfd6225c2d",
+    "promptLength": 2625
+  },
+  {
+    "kind": "image",
+    "at": "2026-12-06T19:22:45.769Z",
+    "endpoint": "/images/edits",
+    "model": "gpt-image-2.6-sunburst",
+    "size": "1024x1536",
+    "background": "transparent",
+    "quality": "high",
+    "imageFieldCount": 4,
+    "imageFieldNames": [
+      "ref-1.png",
+      "ref-2.png",
+      "ref-3.png",
+      "ref-4.png"
+    ],
+    "imageBytes": [
+      1167888,
+      1711486,
+      1477866,
+      1118783
+    ],
+    "promptSha256": "46e2303108e637d1",
+    "promptLength": 2644
+  },
+  {
+    "kind": "text",
+    "at": "2026-12-06T19:23:13.652Z",
+    "endpoint": "/chat/completions",
+    "model": "gemini-3.5-flash-lite",
+    "messages": 2,
+    "imageParts": 0,
+    "tools": [
+      "submit_image_slots"
+    ],
+    "bodySha256": "f3c232b1be34e718"
+  },
+  {
+    "kind": "image",
+    "at": "2026-12-06T19:23:15.186Z",
+    "endpoint": "/images/edits",
+    "model": "gpt-image-2.6-sunburst",
+    "size": "1024x1536",
+    "background": "transparent",
+    "quality": "high",
+    "imageFieldCount": 4,
+    "imageFieldNames": [
+      "ref-1.png",
+      "ref-2.png",
+      "ref-3.png",
+      "ref-4.png"
+    ],
+    "imageBytes": [
+      1118783,
+      1321375,
+      1327616,
+      1167888
+    ],
+    "promptSha256": "757fa6bb2c6f8f67",
+    "promptLength": 2602
+  },
+  {
+    "kind": "text",
+    "at": "2026-12-06T19:24:03.086Z",
+    "endpoint": "/chat/completions",
+    "model": "gemini-3.5-flash-lite",
+    "messages": 2,
+    "imageParts": 5,
+    "tools": [
+      "submit_visual_audit"
+    ],
+    "bodySha256": "0deebb56802ea549"
+  }
+]

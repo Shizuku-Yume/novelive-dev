@@ -1,0 +1,160 @@
+$ pnpm --filter @novelive/desktop build
+$ electron-vite build
+vite v7.2.7 building ssr environment for production...
+transforming...
+✓ 1758 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/import/wizard/join.ts is dynamically imported by /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/runtime.ts but also statically imported by /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/import/wizard/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/import/wizard/index.ts is dynamically imported by /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/runtime.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/runtime.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/runtime.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/runtime.ts but also statically imported by /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/project-pipeline/index.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/project/library.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/project/production/preparation.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/project/production/session.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/project/visual-workbench/references.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/models/image/index.ts is dynamically imported by /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/runtime-models.ts but also statically imported by /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/pipeline/art/check.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/pipeline/art/models.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/pipeline/art/paint.ts, /home/shizuku/Project/Novelive-worktrees/vd-12/packages/creator/src/pipeline/art/production.ts, dynamic import will not move module into another chunk.
+
+out/main/chunks/sanitize-unicode-BvtkLirb.js                       0.18 kB
+out/main/chunks/openai-prompt-cache-COP8flKD.js                    0.35 kB
+out/main/chunks/node-CuXhTfv0.js                                   0.39 kB
+out/main/chunks/publication-DhCcGrZg.js                            0.44 kB
+out/main/chunks/hash-RwksDas4.js                                   0.50 kB
+out/main/chunks/session-resources-DM9jSTKE.js                      0.62 kB
+out/main/chunks/headers-dI3nc1Mq.js                                0.67 kB
+out/main/chunks/github-copilot-headers-eBo5GwLf.js                 0.85 kB
+out/main/chunks/abort-signals-DeiSNi7A.js                          0.97 kB
+out/main/chunks/openrouter-cost-2NkAUD0d.js                        1.15 kB
+out/main/chunks/main-visual-iHlIOlYI.js                            1.36 kB
+out/main/chunks/typesafe-system-one-DaM2Zs20.js                    1.84 kB
+out/main/chunks/cloudflare-workers-ai-system-one-C0CNkno5.js       2.56 kB
+out/main/chunks/provider-retry-WJkqjyes.js                         3.20 kB
+out/main/chunks/classifier-shared-Bt-U-5Mu.js                      3.48 kB
+out/main/chunks/rules-auW8gIxs.js                                  3.53 kB
+out/main/chunks/error-body-vINJNmJU.js                             3.67 kB
+out/main/chunks/system-one-shared-ahzwODWD.js                      5.52 kB
+out/main/chunks/openrouter-images-CAjryn_8.js                      5.53 kB
+out/main/chunks/openai-decisions-8e36NCXp.js                       6.25 kB
+out/main/chunks/text-BMoRNwg6.js                                   7.91 kB
+out/main/chunks/plan-SWsRJAw9.js                                   9.50 kB
+out/main/chunks/settings-ChfBWN5a.js                              10.07 kB
+out/main/chunks/compile-BvovDjTh.js                               10.15 kB
+out/main/chunks/player-DA25RGPU.js                                10.46 kB
+out/main/chunks/multipart-parser-CNNWZe3p.js                      10.80 kB
+out/main/chunks/library-DLbYyQ2I.js                               11.54 kB
+out/main/chunks/pi-messages-CuxXUJNs.js                           11.62 kB
+out/main/chunks/index-BVKb6Ps7.js                                 14.26 kB
+out/main/chunks/openai-responses-CWqJoyIe.js                      14.67 kB
+out/main/chunks/google-generative-ai-BMy4SQ0r.js                  14.82 kB
+out/main/chunks/azure-openai-responses-COLflNzU.js                15.12 kB
+out/main/chunks/transform-messages-JiM6Vhid.js                    15.75 kB
+out/main/chunks/google-vertex-DEakbk2u.js                         17.05 kB
+out/main/chunks/enrich-DXCwe_pS.js                                17.19 kB
+out/main/chunks/streaming-json-6gNt-JGQ.js                        25.65 kB
+out/main/chunks/mistral-conversations-BOamlp9u.js                 26.65 kB
+out/main/chunks/revisions-WV7LURNN.js                             26.68 kB
+out/main/chunks/openai-responses-shared-DSiwuuR-.js               28.16 kB
+out/main/chunks/history-BCNAGQco.js                               32.39 kB
+out/main/chunks/index-H11Ra5xU.js                                 39.53 kB
+out/main/chunks/openai-completions-CUq6BW7O.js                    50.36 kB
+out/main/chunks/openai-codex-responses-CPPNsD1U.js                53.17 kB
+out/main/chunks/node-Cp95IE6_.js                                  90.22 kB
+out/main/chunks/project-B6Qahzci.js                              170.78 kB
+out/main/index.js                                                199.73 kB
+out/main/chunks/src-CEbPAmVC.js                                  241.19 kB
+out/main/chunks/binding-DA0o9oQw.js                              287.27 kB
+out/main/chunks/production-H6VtN5sy.js                           514.94 kB
+out/main/chunks/anthropic-messages-Bzxquop0.js                   570.57 kB
+out/main/chunks/client-B_wyAP3K.js                               954.72 kB
+out/main/chunks/google-shared-D38-jo5Y.js                      1,522.79 kB
+out/main/creator.js                                           10,142.17 kB
+✓ built in 6.08s
+vite v7.2.7 building ssr environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+out/preload/index.cjs  201.51 kB
+✓ built in 203ms
+vite v7.2.7 building client environment for production...
+transforming...
+✓ 3790 modules transformed.
+rendering chunks...
+../../apps/desktop/out/renderer/index.html                                                             0.48 kB
+../../apps/desktop/out/renderer/assets/novelive-mark-FmVJrgOQ.svg                                      1.98 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-400-normal-DHb3EETF.woff2                    4.46 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-C1J5PCl_.woff2                    4.47 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-CUqMx5-1.woff2                    4.55 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-BLrFBAHj.woff2             4.65 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-Cp8QQjQf.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DxwlvJEc.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-BoRV6lzK.woff2                         5.23 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-CHUG9PD8.woff2                         5.24 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-CM4qok81.woff2                         5.28 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-400-normal-D7E_mLGF.woff                     6.11 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-lA7a_7Ok.woff                     6.14 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-pt65Fn2Z.woff                     6.36 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-C-iWyKLC.woff              6.50 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-DHaFH8q1.woff              6.51 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DkDHNoXI.woff              6.54 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-CF2i9ZRY.woff                          6.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-DyfsrCpP.woff                          6.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-DuX9RsAR.woff                          6.77 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-400-normal-BMzJvInZ.woff2                      7.84 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-700-normal-Dw_fZAg2.woff2                      7.85 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-600-normal-DvRl3Mj-.woff2                      7.87 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-700-normal-DYOwVNan.woff2                     8.28 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-400-normal-CMDvPJRp.woff2                     8.29 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-600-normal-_gBojHdJ.woff2                     8.30 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-400-normal-DR7lHpW4.woff2              9.05 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-600-normal-FY8kSObK.woff2              9.23 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-500-normal-DLb9JDK8.woff2              9.25 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-700-normal-7JNVKxyl.woff                      10.00 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-400-normal-Dvx59UGC.woff                      10.03 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-600-normal-It4mZcQk.woff                      10.06 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-600-normal-u5Pl7hTU.woff                     11.25 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-400-normal-C-X6QNXX.woff                     11.32 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-700-normal-eVCcYqtJ.woff                     11.35 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-600-normal-DHIm05DD.woff              12.50 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-400-normal-DI-aIsWt.woff              12.55 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-500-normal-BNvrJ0Ju.woff              12.60 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-400-normal-BG6hkEXj.woff2                 13.46 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-600-normal-CIXX6EOa.woff2                 13.78 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-500-normal-DrDcrrxK.woff2                 13.80 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-400-normal-PaqtzbVb.woff2                        14.11 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-600-normal-4f0koTD-.woff2                        14.17 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-700-normal-BZp_XxE4.woff2                        14.21 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-400-normal-CjyVwvJV.woff                  17.24 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-600-normal-NEn2C4Q3.woff                  17.51 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-500-normal-Bo-NxEKf.woff                  17.52 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-400-normal-8tf8FM3T.woff                         18.29 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-600-normal-BqgrALkZ.woff                         18.38 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-700-normal-DGRFkw-m.woff                         18.41 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-400-normal-ijqRPkq_.woff2    997.02 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-CI7IWX24.woff2  1,011.02 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-C8s0_Inz.woff2  1,021.01 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-C7ZJEbOP.woff2             1,132.96 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-Ba7eOkfT.woff2   1,142.55 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-DQLMyWIX.woff2             1,146.23 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-BUBp6yR1.woff2             1,158.22 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-z_irmif2.woff2   1,159.13 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-DoUziBww.woff2   1,172.24 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-400-normal-B_Fp4KPb.woff   1,363.92 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-BC-pO_32.woff   1,373.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-tmC8TKCZ.woff   1,381.43 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-CN8EQoOj.woff    1,564.08 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-CtDGG6sn.woff    1,575.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-CDPtaw17.woff    1,586.93 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-Cz5vNlQ5.woff              1,588.12 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-CaN3BSiH.woff              1,596.72 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-D4PLyfcv.woff              1,605.44 kB
+../../apps/desktop/out/renderer/assets/index-CLAfV9Yc.css                                            417.72 kB
+../../apps/desktop/out/renderer/assets/highlighted-body-PUFBAJJF-Cbt0vp7j.js                           0.80 kB
+../../apps/desktop/out/renderer/assets/CanvasPool-B65tarwT.js                                          6.30 kB
+../../apps/desktop/out/renderer/assets/getTexelRangeRects--m7LIeI2.js                                 19.09 kB
+../../apps/desktop/out/renderer/assets/webworkerAll-BFVGXhQA.js                                       34.28 kB
+../../apps/desktop/out/renderer/assets/CanvasRenderer-b5WU7aKg.js                                     44.10 kB
+../../apps/desktop/out/renderer/assets/BitmapFont-DRly-_eG.js                                         95.60 kB
+../../apps/desktop/out/renderer/assets/browserAll-DSQszWYL.js                                        102.76 kB
+../../apps/desktop/out/renderer/assets/WebGPURenderer-BfrXMr-M.js                                    123.75 kB
+../../apps/desktop/out/renderer/assets/RenderTargetSystem-C4s_HnKl.js                                127.56 kB
+../../apps/desktop/out/renderer/assets/WebGLRenderer-BK3YsHYm.js                                     152.20 kB
+../../apps/desktop/out/renderer/assets/index-BzOwUXtD.js                                           5,761.34 kB
+✓ built in 5.75s

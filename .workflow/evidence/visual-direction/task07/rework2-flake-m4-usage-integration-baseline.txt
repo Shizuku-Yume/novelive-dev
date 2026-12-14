@@ -1,0 +1,36 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 1 test using 1 worker
+(node:3852648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+F
+
+  1) tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ───────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('暂无用量记录')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('暂无用量记录') with timeout 5000ms
+      - waiting for getByText('暂无用量记录')
+
+
+      86 | 			await expect(page.getByText('创作端已就绪')).toBeAttached()
+      87 | 			await page.getByRole('link', { name: '用量', exact: true }).click()
+    > 88 | 			await expect(page.getByText('暂无用量记录')).toBeVisible()
+         | 			                                       ^
+      89 | 			await withUsage(project, workId, 'write', () =>
+      90 | 				runRecording(
+      91 | 					fixtureOptions(
+        at /home/shizuku/Project/Novelive-worktrees/vd-integration/tests/e2e/m4-usage.spec.ts:88:43
+
+    Error Context: test-results/m4-usage-M4-usage-and-stale-assets/error-context.md
+
+  1 failed
+    tests/e2e/m4-usage.spec.ts:37:1 › M4 usage and stale assets ────────────────────────────────────
+exit=1

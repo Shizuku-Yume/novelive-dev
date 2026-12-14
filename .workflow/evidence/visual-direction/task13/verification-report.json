@@ -1,0 +1,427 @@
+{
+  "date": "2026-12-07T06:57:04.166Z",
+  "elapsedSeconds": 842.9,
+  "workId": "344e170b-0046-4652-b60a-c18e07b3f015",
+  "selectedIllustrations": [
+    "illustration-6"
+  ],
+  "preparationStatus": "done",
+  "cropIndexSummary": {
+    "formatVersion": 1,
+    "failures": [],
+    "illustrations": [
+      {
+        "id": "illustration-6",
+        "cachePath": "source/imports/illustrations/illustration-6.png",
+        "colorMode": "color",
+        "sightings": [
+          {
+            "characterId": "new-character-xacd35be86d",
+            "confidence": 0.99,
+            "bodyBox": {
+              "x": 41,
+              "y": 178,
+              "width": 295,
+              "height": 542
+            },
+            "faceBox": {
+              "x": 91,
+              "y": 179,
+              "width": 81,
+              "height": 85
+            },
+            "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-body.png",
+            "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-face.png"
+          },
+          {
+            "characterId": "new-character-x9d160dd0e5",
+            "confidence": 0.99,
+            "bodyBox": {
+              "x": 243,
+              "y": 32,
+              "width": 206,
+              "height": 458
+            },
+            "faceBox": {
+              "x": 343,
+              "y": 32,
+              "width": 55,
+              "height": 64
+            },
+            "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+            "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png"
+          },
+          {
+            "characterId": "new-character-xca5d635beb",
+            "confidence": 0.99,
+            "bodyBox": {
+              "x": 341,
+              "y": 368,
+              "width": 337,
+              "height": 604
+            },
+            "faceBox": {
+              "x": 353,
+              "y": 436,
+              "width": 118,
+              "height": 148
+            },
+            "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+            "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png"
+          }
+        ]
+      }
+    ],
+    "charactersCount": 3
+  },
+  "workbenchCards": [
+    {
+      "cardId": "style",
+      "kind": "style",
+      "status": "draft",
+      "firstChapter": false
+    },
+    {
+      "cardId": "new-character-x75c4d98a75",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    },
+    {
+      "cardId": "new-character-xacd35be86d",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    },
+    {
+      "cardId": "new-character-xca5d635beb",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    },
+    {
+      "cardId": "new-character-xcba8cc4f26",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    },
+    {
+      "cardId": "new-character-xe1f9fe108e",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    },
+    {
+      "cardId": "new-character-xf3d4105ba2-5",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    },
+    {
+      "cardId": "new-character-xf3d4105ba2",
+      "kind": "character",
+      "status": "draft",
+      "firstChapter": true
+    }
+  ],
+  "totalBibleCharacters": 10,
+  "majorCharactersCount": 7,
+  "nonMajorCharactersCount": 3,
+  "characters": [
+    {
+      "id": "new-character-x01358dc409",
+      "name": "阿顿阿珍阿汉",
+      "major": false,
+      "firstSeenChapter": "ch0006",
+      "inWorkbenchRail": false,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-x0b93e4d61b",
+      "name": "帕克",
+      "major": false,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": false,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text",
+        "hair": "text",
+        "eyes": "text",
+        "clothing": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-x75c4d98a75",
+      "name": "罗姆爷",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-x9d160dd0e5",
+      "name": "水果店老板",
+      "major": false,
+      "firstSeenChapter": "ch0003",
+      "inWorkbenchRail": false,
+      "cropped": true,
+      "cropEntry": {
+        "characterId": "new-character-x9d160dd0e5",
+        "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+        "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png",
+        "sourceIllustrationId": "illustration-6",
+        "sourceCachePath": "source/imports/illustrations/illustration-6.png",
+        "bodyBox": {
+          "x": 243,
+          "y": 32,
+          "width": 206,
+          "height": 458
+        },
+        "faceBox": {
+          "x": 343,
+          "y": 32,
+          "width": 55,
+          "height": 64
+        },
+        "colorMode": "color",
+        "confidence": 0.99
+      },
+      "references": [
+        {
+          "path": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-body.png",
+          "description": "illustration-6 · 全身参考"
+        },
+        {
+          "path": "source/imports/illustrations/crops/illustration-6-new-character-x9d160dd0e5-face.png",
+          "description": "illustration-6 · 脸部参考"
+        }
+      ],
+      "appearanceSources": {
+        "description": "illustration",
+        "hair": "illustration",
+        "eyes": "illustration",
+        "clothing": "illustration"
+      },
+      "illustrationSourceFieldCount": 4,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-xacd35be86d",
+      "name": "艾尔莎·葛兰西尔特",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": true,
+      "cropEntry": {
+        "characterId": "new-character-xacd35be86d",
+        "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-body.png",
+        "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-face.png",
+        "sourceIllustrationId": "illustration-6",
+        "sourceCachePath": "source/imports/illustrations/illustration-6.png",
+        "bodyBox": {
+          "x": 41,
+          "y": 178,
+          "width": 295,
+          "height": 542
+        },
+        "faceBox": {
+          "x": 91,
+          "y": 179,
+          "width": 81,
+          "height": 85
+        },
+        "colorMode": "color",
+        "confidence": 0.99
+      },
+      "references": [
+        {
+          "path": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-body.png",
+          "description": "illustration-6 · 全身参考"
+        },
+        {
+          "path": "source/imports/illustrations/crops/illustration-6-new-character-xacd35be86d-face.png",
+          "description": "illustration-6 · 脸部参考"
+        }
+      ],
+      "appearanceSources": {
+        "description": "text",
+        "hair": "text",
+        "eyes": "text",
+        "clothing": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-xca5d635beb",
+      "name": "菲鲁特",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": true,
+      "cropEntry": {
+        "characterId": "new-character-xca5d635beb",
+        "bodyCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+        "faceCropPath": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png",
+        "sourceIllustrationId": "illustration-6",
+        "sourceCachePath": "source/imports/illustrations/illustration-6.png",
+        "bodyBox": {
+          "x": 341,
+          "y": 368,
+          "width": 337,
+          "height": 604
+        },
+        "faceBox": {
+          "x": 353,
+          "y": 436,
+          "width": 118,
+          "height": 148
+        },
+        "colorMode": "color",
+        "confidence": 0.99
+      },
+      "references": [
+        {
+          "path": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-body.png",
+          "description": "illustration-6 · 全身参考"
+        },
+        {
+          "path": "source/imports/illustrations/crops/illustration-6-new-character-xca5d635beb-face.png",
+          "description": "illustration-6 · 脸部参考"
+        }
+      ],
+      "appearanceSources": {
+        "description": "illustration",
+        "hair": "illustration",
+        "eyes": "illustration",
+        "clothing": "illustration"
+      },
+      "illustrationSourceFieldCount": 4,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-xcba8cc4f26",
+      "name": "菜月昴",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text",
+        "hair": "text",
+        "eyes": "text",
+        "clothing": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-xe1f9fe108e",
+      "name": "莱因哈鲁特·范·阿斯特雷亚",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text",
+        "hair": "text",
+        "eyes": "text",
+        "clothing": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-xf3d4105ba2-5",
+      "name": "艾尔莎·葛兰西尔特",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text",
+        "hair": "text",
+        "eyes": "text",
+        "clothing": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    },
+    {
+      "id": "new-character-xf3d4105ba2",
+      "name": "爱蜜莉雅",
+      "major": true,
+      "firstSeenChapter": "ch0001",
+      "inWorkbenchRail": true,
+      "cropped": false,
+      "cropEntry": null,
+      "references": [],
+      "appearanceSources": {
+        "description": "text",
+        "hair": "text",
+        "eyes": "text",
+        "clothing": "text"
+      },
+      "illustrationSourceFieldCount": 0,
+      "appearanceDescriptionLength": 0
+    }
+  ],
+  "usageByPurposeAndModel": [
+    {
+      "purpose": "draw",
+      "model": "gemini-4-neon",
+      "calls": 3,
+      "input_tokens": 57367,
+      "output_tokens": 10343,
+      "cost_usd": 0.32724600000000004
+    },
+    {
+      "purpose": "preview",
+      "model": "deepseek-v4.1-flash",
+      "calls": 13,
+      "input_tokens": 111630,
+      "output_tokens": 41649,
+      "cost_usd": 0.083742744
+    },
+    {
+      "purpose": "synthesize",
+      "model": "devin-swe-2-1",
+      "calls": 175,
+      "input_tokens": 586935,
+      "output_tokens": 93123,
+      "cost_usd": 0
+    },
+    {
+      "purpose": "synthesize",
+      "model": "gemini-4-neon",
+      "calls": 13,
+      "input_tokens": 57476,
+      "output_tokens": 20267,
+      "cost_usd": 0.5032053
+    }
+  ]
+}

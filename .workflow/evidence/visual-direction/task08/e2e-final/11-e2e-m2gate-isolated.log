@@ -1,0 +1,24 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 1 test using 1 worker
+(node:683155) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+T
+Worker teardown timeout of 30000ms exceeded.
+
+Failed worker ran 1 test:
+tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron
+
+
+  1) tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron ───
+
+    Test timeout of 330000ms exceeded.
+
+    Error Context: test-results/m2-gate-M2-revise-a-work-t-d5ace--and-Agent-in-real-Electron/error-context.md
+
+  Slow test file: tests/e2e/m2-gate.spec.ts (5.5m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 failed
+    tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron ────
+  1 error was not a part of any test, see above for details

@@ -1,0 +1,288 @@
+[
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/task10/w3-new-高岩.png",
+    "width": 2048,
+    "height": 3072,
+    "opaqueRatio": 0.5398470560709635,
+    "skinSample": {
+      "count": 501600,
+      "meanSaturation": 0.31361218821962666,
+      "minSaturation": 0.10317460317460317,
+      "meanValue": 0.9398840729304719
+    },
+    "darkestLuminance": {
+      "p1": 0.11960784313725491,
+      "p5": 0.15490196078431373,
+      "mean": 0.41561356249607434,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 88404,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/task10/w3-new-orig-林夏.png",
+    "width": 2048,
+    "height": 3072,
+    "opaqueRatio": 0.45624272028605145,
+    "skinSample": {
+      "count": 731833,
+      "meanSaturation": 0.2199508089682762,
+      "minSaturation": 0.10196078431372549,
+      "meanValue": 0.97863847272967
+    },
+    "darkestLuminance": {
+      "p1": 0.1392156862745098,
+      "p5": 0.18627450980392157,
+      "mean": 0.6152529242608781,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 220387,
+      "brightSemiRatio": 0.0012795673066015691
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/task10/w3-new-orig-高岩.png",
+    "width": 2048,
+    "height": 3072,
+    "opaqueRatio": 0.5368245442708334,
+    "skinSample": {
+      "count": 479143,
+      "meanSaturation": 0.36152117422844754,
+      "minSaturation": 0.10276679841897234,
+      "meanValue": 0.9289410713839066
+    },
+    "darkestLuminance": {
+      "p1": 0.10588235294117647,
+      "p5": 0.13725490196078433,
+      "mean": 0.4096228313032709,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 105123,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/tmp/vd-10/w3/trial-linxia-female.webp",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.4742533365885417,
+    "skinSample": {
+      "count": 178654,
+      "meanSaturation": 0.24043272915236039,
+      "minSaturation": 0.10196078431372549,
+      "meanValue": 0.9750166001681878
+    },
+    "darkestLuminance": {
+      "p1": 0.13529411764705881,
+      "p5": 0.17450980392156862,
+      "mean": 0.6488804748447135,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 38391,
+      "brightSemiRatio": 0.0016410096116277252
+    }
+  },
+  {
+    "file": "/tmp/vd-10/w3/trial-gaoyan-male.webp",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.5863857269287109,
+    "skinSample": {
+      "count": 117372,
+      "meanSaturation": 0.3535376011119606,
+      "minSaturation": 0.10358565737051793,
+      "meanValue": 0.9497206134615104
+    },
+    "darkestLuminance": {
+      "p1": 0.11372549019607843,
+      "p5": 0.1607843137254902,
+      "mean": 0.4199525528044759,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 27236,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r9/images/prod-linxia-1.png",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.4981861114501953,
+    "skinSample": {
+      "count": 188254,
+      "meanSaturation": 0.2286906369540426,
+      "minSaturation": 0.10196078431372549,
+      "meanValue": 0.9696981154178156
+    },
+    "darkestLuminance": {
+      "p1": 0.12352941176470589,
+      "p5": 0.17254901960784313,
+      "mean": 0.6036341794099973,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 57507,
+      "brightSemiRatio": 0.0004521188724850888
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r9/images/prod-linxia-2.png",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.5350640614827474,
+    "skinSample": {
+      "count": 216366,
+      "meanSaturation": 0.2681201306200596,
+      "minSaturation": 0.10236220472440945,
+      "meanValue": 0.9772732405322554
+    },
+    "darkestLuminance": {
+      "p1": 0.12941176470588237,
+      "p5": 0.18627450980392157,
+      "mean": 0.6461397735231517,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 51699,
+      "brightSemiRatio": 0.0022437571326331266
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r9/images/prod-linxia-3.png",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.5343990325927734,
+    "skinSample": {
+      "count": 201956,
+      "meanSaturation": 0.24619218936506937,
+      "minSaturation": 0.10196078431372549,
+      "meanValue": 0.9770992050694566
+    },
+    "darkestLuminance": {
+      "p1": 0.10588235294117647,
+      "p5": 0.14705882352941177,
+      "mean": 0.6292009657613099,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 52154,
+      "brightSemiRatio": 0.00279940177167619
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r9/images/prod-gaoyan-1.png",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.48612085978190106,
+    "skinSample": {
+      "count": 103479,
+      "meanSaturation": 0.37200644340015493,
+      "minSaturation": 0.1062992125984252,
+      "meanValue": 0.9184139095000585
+    },
+    "darkestLuminance": {
+      "p1": 0.09607843137254903,
+      "p5": 0.13725490196078433,
+      "mean": 0.380563600664574,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 17069,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r9/images/prod-gaoyan-2.png",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.47861353556315106,
+    "skinSample": {
+      "count": 99619,
+      "meanSaturation": 0.36108144465094877,
+      "minSaturation": 0.10317460317460317,
+      "meanValue": 0.9293450398966843
+    },
+    "darkestLuminance": {
+      "p1": 0.06862745098039216,
+      "p5": 0.11372549019607843,
+      "mean": 0.39057554062342975,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 22270,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r9/images/prod-gaoyan-3.png",
+    "width": 1024,
+    "height": 1536,
+    "opaqueRatio": 0.44619115193684894,
+    "skinSample": {
+      "count": 94607,
+      "meanSaturation": 0.3637060892729848,
+      "minSaturation": 0.10358565737051793,
+      "meanValue": 0.9203204505246293
+    },
+    "darkestLuminance": {
+      "p1": 0.08235294117647059,
+      "p5": 0.11568627450980393,
+      "mean": 0.3968399850724194,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 25859,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r4/refs/wakana.png",
+    "width": 625,
+    "height": 2136,
+    "opaqueRatio": 0.4800531835205992,
+    "skinSample": {
+      "count": 274734,
+      "meanSaturation": 0.21847422138166248,
+      "minSaturation": 0.10196078431372549,
+      "meanValue": 0.9665377433886781
+    },
+    "darkestLuminance": {
+      "p1": 0.1803921568627451,
+      "p5": 0.24509803921568626,
+      "mean": 0.6598627615295112,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 14156,
+      "brightSemiRatio": 0
+    }
+  },
+  {
+    "file": "/home/shizuku/Project/Novelive/.workflow/evidence/visual-direction/preset-r4/refs/taichi.png",
+    "width": 703,
+    "height": 2617,
+    "opaqueRatio": 0.571733892249549,
+    "skinSample": {
+      "count": 59479,
+      "meanSaturation": 0.26653169245244807,
+      "minSaturation": 0.10196078431372549,
+      "meanValue": 0.9709074450068387
+    },
+    "darkestLuminance": {
+      "p1": 0.1411764705882353,
+      "p5": 0.1980392156862745,
+      "mean": 0.34875713981167,
+      "max": 1
+    },
+    "edgeHalo": {
+      "semiPixels": 13971,
+      "brightSemiRatio": 0
+    }
+  }
+]

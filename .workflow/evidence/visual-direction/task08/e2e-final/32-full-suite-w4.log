@@ -1,0 +1,81 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 121 tests using 4 workers
+(node:1173227) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1173229) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1173243) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:1173236) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·······F(node:1176275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+···········································Default renderer: webgl
+····························F
+··°°(node:1199724) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·········°···························
+
+  1) tests/e2e/m0-ui-shell.spec.ts:77:1 › M0 library and usage scroll overflowing content using the overlay track and thumb 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('main [data-dragging]')
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('main [data-dragging]') with timeout 5000ms
+      - waiting for locator('main [data-dragging]')
+        5 × locator resolved to <div aria-hidden="true" data-active="true" data-dragging="false" class="_track_njfzn_20">…</div>
+          - unexpected value "false"
+        9 × locator resolved to <div aria-hidden="true" data-active="false" data-dragging="false" class="_track_njfzn_20">…</div>
+          - unexpected value "false"
+
+
+      122 | 			await page.mouse.move(x, y)
+      123 | 			await page.mouse.down()
+    > 124 | 			await expect(track).toHaveAttribute('data-dragging', 'true')
+          | 			                    ^
+      125 | 			await page.mouse.move(x, bounds.y + 8, { steps: 5 })
+      126 | 			await page.mouse.up()
+      127 | 			await expect(track).toHaveAttribute('data-dragging', 'false')
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m0-ui-shell.spec.ts:124:24
+
+    Error Context: test-results/m0-ui-shell-M0-library-and-eb5bb-the-overlay-track-and-thumb/error-context.md
+
+  2) tests/e2e/m4-import-join.spec.ts:24:1 › M4 wizard joins a second book to an existing series in real Electron 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator:  getByRole('button', { name: '下一步', exact: true })
+    Expected: disabled
+    Received: enabled
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeDisabled" getByRole('button', { name: '下一步', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: '下一步', exact: true })
+        14 × locator resolved to <button type="button" class="_button_kzs5n_1 nl-btn nl-btn-primary _primary_kzs5n_27">…</button>
+           - unexpected value "enabled"
+
+
+      72 | 		await expect(
+      73 | 			page.getByRole('button', { name: '下一步', exact: true }),
+    > 74 | 		).toBeDisabled()
+         | 		  ^
+      75 | 		await page.getByRole('radio', { name: '加入已有系列' }).check()
+      76 | 		await expect(page.getByRole('textbox', { name: '作品名' })).toHaveCount(0)
+      77 | 		await page.getByRole('button', { name: '选择已有工程' }).click()
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-import-join.spec.ts:74:5
+
+    Error Context: test-results/m4-import-join-M4-wizard-j-3ec44-ing-series-in-real-Electron/error-context.md
+
+  2 failed
+    tests/e2e/m0-ui-shell.spec.ts:77:1 › M0 library and usage scroll overflowing content using the overlay track and thumb 
+    tests/e2e/m4-import-join.spec.ts:24:1 › M4 wizard joins a second book to an existing series in real Electron 
+  3 skipped
+  116 passed (3.6m)

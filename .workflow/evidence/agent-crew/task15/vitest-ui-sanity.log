@@ -1,0 +1,10 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/ac-15
+
+
+ Test Files  21 passed (21)
+      Tests  331 passed (331)
+   Start at  19:43:22
+   Duration  1.69s (import 41%, tests 33%, transform 25%, worker 1%)
+
+exit=0

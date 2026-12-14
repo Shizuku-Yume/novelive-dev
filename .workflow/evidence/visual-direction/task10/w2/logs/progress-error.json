@@ -1,0 +1,70 @@
+{
+ "styleId": "aaf08abb5361",
+ "styleReady": true,
+ "illustrationsTicked": 3,
+ "imported": true,
+ "workId": "5954f2d0-8255-42fb-8050-5e9c0b5fa157",
+ "railCards": [
+  "style",
+  "new-character-x0b93e4d61b",
+  "new-character-x75c4d98a75",
+  "new-character-xacd35be86d",
+  "new-character-xca5d635beb",
+  "new-character-xcba8cc4f26-3",
+  "new-character-xcba8cc4f26",
+  "new-character-xf3d4105ba2"
+ ],
+ "styleSourceText": "你的选择 · 画风库（aaf08abb5361）",
+ "charReport": {
+  "new-character-x0b93e4d61b": {
+   "name": "帕克",
+   "fullImgs": 1,
+   "faceImgs": 1,
+   "illuMarks": 4,
+   "textMarks": 0
+  },
+  "new-character-x75c4d98a75": {
+   "name": "罗姆爷",
+   "fullImgs": 0,
+   "faceImgs": 0,
+   "illuMarks": 0,
+   "textMarks": 4
+  },
+  "new-character-xacd35be86d": {
+   "name": "艾尔莎·葛兰西尔特",
+   "fullImgs": 0,
+   "faceImgs": 0,
+   "illuMarks": 0,
+   "textMarks": 4
+  },
+  "new-character-xca5d635beb": {
+   "name": "菲鲁特",
+   "fullImgs": 0,
+   "faceImgs": 0,
+   "illuMarks": 0,
+   "textMarks": 4
+  },
+  "new-character-xcba8cc4f26-3": {
+   "name": "莱因哈鲁特",
+   "fullImgs": 0,
+   "faceImgs": 0,
+   "illuMarks": 0,
+   "textMarks": 4
+  },
+  "new-character-xcba8cc4f26": {
+   "name": "菜月昴",
+   "fullImgs": 1,
+   "faceImgs": 1,
+   "illuMarks": 4,
+   "textMarks": 0
+  },
+  "new-character-xf3d4105ba2": {
+   "name": "爱蜜莉雅",
+   "fullImgs": 1,
+   "faceImgs": 1,
+   "illuMarks": 4,
+   "textMarks": 0
+  }
+ },
+ "candidatesReady": true
+}

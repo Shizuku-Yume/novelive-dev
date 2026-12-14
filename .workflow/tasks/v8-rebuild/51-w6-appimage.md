@@ -1,0 +1,27 @@
+# 51: 真实模型短篇、真书实跑与所有者签收包（W5、W6、W7）
+
+**Effort:** v8-rebuild
+**Blocked by:** 48, 50
+**Covers:** W1, W2, W3, W4, W5, W6, W7
+**Delivers:** 接收 `NL_REAL_BOOK` 的共享真实实跑入口
+**Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
+**Read first:** `.workflow/specs/v8-rebuild.md` W6；`.workflow/decisions.md` 2026-12-11「agent-crew 返工」(3)；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 51 的各行；`.workflow/specs/v8-rebuild.md` W5；`.workflow/specs/v8-rebuild.md` W1–W7；`/home/shizuku/Project/Novelive-worktrees/ac-integration/.workflow/tasks/agent-crew/24-owner-signoff-gate.md`（本任务取代它）
+
+- [ ] 本任务由原 51、52、53 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
+- [ ] 把真实实跑入口改为接收 `NL_REAL_BOOK=<文件>`（TXT / EPUB / 样书共用），不再固定导入短篇；本任务用它分别跑 TXT 与 EPUB
+- [ ] 核对备料与落笔两轮的实际请求：落笔无工具、预设首段、采样参数
+- [ ] 停止与继续实测生效；全程截图；会话记录可读，无原始 JSON、英文推理或工具名
+- [ ] wire 共享真实实跑入口 （组内接线：在本任务内接通，并有断言覆盖）
+- [ ] 样书路径在切换到临时 `HOME` 之前解析为绝对路径；三次实跑的证据分目录存放，互不覆盖
+- [ ] 首卷首章可玩，会话记录可读；不得在缺书时声称通过
+- [ ] `owner-review.md`：W1–W6 每项的命令、结果与证据路径；每个界面 v8 原型 / 实装 / 0.2.0 三联对照；已知限制
+- [ ] 不写「通过 / GO / PASS」；所有者签收后由主会话记录签收，并把代码（不含开发文档与密文）推到发布仓库 `Shizuku-Yume/Novelive` 的 `main`
+- [ ] 落实 `.workflow/research/v8-restore-map.md` 中归本任务的条目，每条都有对应断言（跨屏场景（需要本任务尚未依赖的 feature）只实现本屏部分，端到端断言在 47）：C 项（复核） C39、C40、C41、C42、C43、C45；验收场景（复核） S21、S22
+
+## Check
+
+下面各条按顺序全部执行，逐条保留退出码，任何一条失败即不通过。完整套件（`NL_REPLAY=strict pnpm check && pnpm build`）落地前只跑一次，各条里重复的这一前缀可以省略；其余部分（打包与解包、真实 Electron、默认与 v8 两套 Playwright、`rg` 检查、证据汇总）一条都不能省。多组截图写进同一目录时屏名不得重复。
+
+1. （原 51）`pnpm build && pnpm --filter @novelive/desktop package:linux`，解包 AppImage 后对 TXT 与带图 EPUB 各跑一次（`<BOOK>` 分别为仓库自带原创三章短篇的 TXT 与 EPUB 绝对路径，`<KIND>` 分别为 `txt`、`epub`）：`set -a && . .env.local && set +a && NL_REAL_BOOK=<BOOK> NL_REAL_APP=<解包目录> NL_REAL_STOP_PROBE=1 NL_REAL=1 NL_REAL_UNTIL=chapter1 NL_REAL_EVIDENCE=.workflow/evidence/v8-rebuild/51/real/<KIND> xvfb-run -a pnpm exec playwright test -c playwright.real.config.ts` → 干净用户目录下两种原文各自从真实导入入口跑到首章发布并试玩，截图、会话导出与实际请求记录分别写入 `51/real/txt`、`51/real/epub` (on base: fails：新界面与流程尚未落地)
+2. （原 52）`ls ~/novelive-testbooks/` 非空时，对其中一本样书用第 1 条的命令再跑一次，`NL_REAL_BOOK=<样书绝对路径>`、`NL_REAL_EVIDENCE=.workflow/evidence/v8-rebuild/51/real/book`，在真实模型接口下跑通首卷首章并试玩；目录不存在或为空时任务标 `Status: blocked`（等书），W6 与签收包其余部分仍先做完、证据先整理好，但不归档、不写 merged (on base: fails：新界面与流程尚未落地)
+3. （原 53）依次运行并把日志留存到 `.workflow/evidence/v8-rebuild/51/`：`NL_REPLAY=strict pnpm check`（W1）、48 的 W2 闭环、47 的全部 E2E、50 的对照页与主会话复核结论（`50/independent-review.md`）、`51/real/{txt,epub,book}` 三处实跑证据 → 在 `.workflow/evidence/v8-rebuild/51/owner-review.md` 汇齐每项的命令、结果与证据路径，以及三联截图对照 (on base: fails：前置任务未完成)

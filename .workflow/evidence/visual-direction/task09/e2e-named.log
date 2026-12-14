@@ -1,0 +1,12 @@
+=== headless npx playwright test tests/e2e/m1b-wizard.spec.ts tests/e2e/m4-import-illustrations.spec.ts ===
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 5 tests using 2 workers
+(node:3576459) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:3576461) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·····
+  5 passed (7.7s)
+e2e-named exit=0

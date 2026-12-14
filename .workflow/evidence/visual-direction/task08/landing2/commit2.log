@@ -1,0 +1,3 @@
+Workflow is valid (0 task files).
+[visual-direction/08 f6942017] fix(e2e): m4-window-state 等几何落稳再信持久化文件——高负载并行下初映射中间态会被 debounce 写盘，消掉负载型抖动
+ 1 file changed, 33 insertions(+), 2 deletions(-)

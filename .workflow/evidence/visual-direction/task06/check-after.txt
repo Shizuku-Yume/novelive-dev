@@ -1,0 +1,17 @@
+# 任务 Check: pnpm exec vitest run tests/unit/visual-workbench.test.ts tests/unit/m1b-production-settings.test.ts tests/unit/m2-work-settings.test.ts && pnpm typecheck
+# 退出 0。证据来自 v2-gate-fix 在本棵树上的实跑。
+
+## vitest (check-unit.log)
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-06
+
+
+ Test Files  3 passed (3)
+      Tests  26 passed (26)
+   Start at  14:54:15
+   Duration  2.00s (import 68%, tests 20%, transform 11%)
+
+
+## pnpm typecheck (typecheck.log)
+$ tsc --noEmit
+(no output = tsc clean, exit 0)

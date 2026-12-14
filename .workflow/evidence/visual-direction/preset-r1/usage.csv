@@ -1,0 +1,15 @@
+time,model,job,status,input_tokens,output_tokens,total_tokens,images
+2026-12-05T11:33:49.547Z,gpt-image-2.6-sunburst,ln-a-emilia,ok,354,6240,6594,1
+2026-12-05T11:33:49.859Z,gpt-image-2.6-sunburst,imp-b-emilia,ok,379,6240,6619,1
+2026-12-05T11:33:51.284Z,gpt-image-2.6-sunburst,ln-b-subaru,ok,389,6240,6629,1
+2026-12-05T11:33:51.401Z,gpt-image-2.6-sunburst,imp-a-subaru,ok,310,6240,6550,1
+2026-12-05T11:33:51.682Z,gpt-image-2.6-sunburst,ln-a-subaru,ok,332,6240,6572,1
+2026-12-05T11:33:52.115Z,gpt-image-2.6-sunburst,gal-b-subaru,ok,379,6240,6619,1
+2026-12-05T11:33:52.320Z,gpt-image-2.6-sunburst,ln-b-emilia,ok,411,6240,6651,1
+2026-12-05T11:33:53.108Z,gpt-image-2.6-sunburst,imp-a-emilia,ok,332,6240,6572,1
+2026-12-05T11:33:53.436Z,gpt-image-2.6-sunburst,baseline-subaru,ok,403,12480,12883,1
+2026-12-05T11:33:54.037Z,gpt-image-2.6-sunburst,gal-a-emilia,ok,352,6240,6592,1
+2026-12-05T11:33:57.375Z,gpt-image-2.6-sunburst,baseline-emilia,ok,425,6240,6665,1
+2026-12-05T11:33:58.713Z,gpt-image-2.6-sunburst,gal-b-emilia,ok,401,6240,6641,1
+2026-12-05T11:34:02.666Z,gpt-image-2.6-sunburst,gal-a-subaru,ok,330,6240,6570,1
+2026-12-05T11:34:04.267Z,gpt-image-2.6-sunburst,imp-b-subaru,ok,357,6240,6597,1

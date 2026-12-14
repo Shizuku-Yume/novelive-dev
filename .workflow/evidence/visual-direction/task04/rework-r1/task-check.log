@@ -1,0 +1,15 @@
+$ pnpm exec vitest run tests/unit/style-library.test.ts
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-04
+
+
+ Test Files  1 passed (1)
+      Tests  24 passed (24)
+   Start at  06:40:32
+   Duration  4.49s (tests 80%, import 18%, transform 2%)
+
+exit: 0
+
+$ pnpm typecheck
+$ tsc --noEmit
+exit: 0

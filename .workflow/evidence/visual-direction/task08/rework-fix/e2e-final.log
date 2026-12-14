@@ -1,0 +1,48 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 16 tests using 6 workers
+(node:325058) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:325055) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:325067) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:325079) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:325057) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+(node:325060) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+·······F(node:333337) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+········
+
+  1) tests/e2e/visual-workbench.spec.ts:522:2 › 视觉设定工作台 › agent panel opening yields the center card and carries card context 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('visual-more')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('visual-more') with timeout 5000ms
+      - waiting for getByTestId('visual-more')
+
+
+      571 | 			]
+      572 | 			for (const target of headerTargets) {
+    > 573 | 				await expect(target).toBeVisible()
+          | 				                     ^
+      574 | 				const box = await target.boundingBox()
+      575 | 				expect(box).not.toBeNull()
+      576 | 				if (box && panelBox) {
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/visual-workbench.spec.ts:573:26
+
+    Error Context: test-results/visual-workbench-视觉设定工作台-a-49741-rd-and-carries-card-context/error-context.md
+
+  1 failed
+    tests/e2e/visual-workbench.spec.ts:522:2 › 视觉设定工作台 › agent panel opening yields the center card and carries card context 
+  15 passed (2.1m)

@@ -1,0 +1,426 @@
+$ node scripts/check-boundaries.mjs
+$ tsc --noEmit
+$ biome check && stylelint 'packages/ui/src/**/*.css'
+tests/fixtures/text-models/build-synthetic.ts:63:3 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    61 │ function completions(content: string, finishReason = 'stop') {
+    62 │ 	return (
+  > 63 │ 		[
+       │ 		^
+  > 64 │ 			{
+        ...
+  > 82 │ 			)
+  > 83 │ 			.join('') + 'data: [DONE]\n\n'
+       │ 			^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    84 │ 	)
+    85 │ }
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     61  61 │   function completions(content: string, finishReason = 'stop') {
+     62  62 │     return (
+     63     │ - → → [
+         63 │ + → → `${[
+     64  64 │         {
+     65  65 │           choices: [
+    ······· │ 
+     81  81 │             `data: ${JSON.stringify({ id: 'chat_fixture', ...chunk })}\n\n`,
+     82  82 │         )
+     83     │ - → → → .join('')·+·'data:·[DONE]\n\n'
+         83 │ + → → → .join('')}data:·[DONE]\n\n`
+     84  84 │     )
+     85  85 │   }
+  
+
+tests/unit/m5-locales.test.ts:57:58 lint/complexity/useLiteralKeys  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i The computed expression can be simplified without the use of a string literal.
+  
+    55 │ 			for (const locale of locales) {
+    56 │ 				await i18n.changeLanguage(locale)
+  > 57 │ 				expect(shell('书库')).toBe(readLocale(locale, 'shell')['书库'])
+       │ 				                                                       ^^^^^^
+    58 │ 			}
+    59 │ 			await i18n.changeLanguage('en')
+  
+  i A literal key is easier to read, and tools such as type checkers and minifiers can understand the property name.
+  
+  i Unsafe fix: Use a literal key instead.
+  
+    55 55 │         for (const locale of locales) {
+    56 56 │           await i18n.changeLanguage(locale)
+    57    │ - → → → → expect(shell('书库')).toBe(readLocale(locale,·'shell')['书库'])
+       57 │ + → → → → expect(shell('书库')).toBe(readLocale(locale,·'shell').书库)
+    58 58 │         }
+    59 59 │         await i18n.changeLanguage('en')
+  
+
+packages/ui/src/components/GradientCover.module.css:123:1 lint/style/noDescendingSpecificity ━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 1, 0)
+  
+    121 │ }
+    122 │ 
+  > 123 │ .author {
+        │ ^^^^^^^
+    124 │ 	color: var(--cover-author);
+    125 │ 	font-size: var(--text-10);
+  
+  i This selector specificity is (0, 3, 0)
+  
+    93 │ .cover[data-palette="1"] .title,
+    94 │ .cover[data-palette="1"] .motif,
+  > 95 │ .cover[data-palette="1"] .author {
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    96 │ 	color: var(--cover-1-ink);
+    97 │ }
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+packages/ui/src/pages/bible/BiblePage.module.css:261:1 lint/style/noDescendingSpecificity ━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 1, 0)
+  
+    259 │ }
+    260 │ 
+  > 261 │ .indexRowTitle {
+        │ ^^^^^^^^^^^^^^
+    262 │ 	overflow: hidden;
+    263 │ 	font-size: var(--text-13);
+  
+  i This selector specificity is (0, 3, 0)
+  
+    247 │ }
+    248 │ 
+  > 249 │ .indexRow[data-active="true"] .indexRowTitle {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    250 │ 	color: var(--color-on-surface);
+    251 │ 	font-weight: 600;
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+packages/ui/src/pages/player/controls/controls.css:628:1 lint/style/noDescendingSpecificity ━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 2, 0)
+  
+    626 │ }
+    627 │ 
+  > 628 │ .nl-controls-screen .nl-controls-panel {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    629 │ 	width: min(960px, 100%);
+    630 │ 	height: 100%;
+  
+  i This selector specificity is (0, 3, 0)
+  
+    540 │ }
+    541 │ 
+  > 542 │ .nl-controls-backdrop:not(.nl-controls-screen) .nl-controls-panel {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    543 │ 	width: 340px;
+    544 │ 	padding: var(--space-6) var(--space-5) var(--space-5);
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+packages/ui/src/pages/player/controls/controls.css:827:1 lint/style/noDescendingSpecificity ━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 1, 1)
+  
+    825 │ }
+    826 │ 
+  > 827 │ .nl-history-navigation button {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    828 │ 	width: auto;
+    829 │ 	min-height: 36px;
+  
+  i This selector specificity is (0, 2, 1)
+  
+    670 │ }
+    671 │ 
+  > 672 │ .nl-controls-screen .nl-save-grid button {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    673 │ 	min-height: 0;
+    674 │ 	padding: var(--space-2);
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+packages/ui/src/styles/base.css:152:34 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    150 │ 	outline: none;
+    151 │ 	border-color: var(--accent-border-35);
+  > 152 │ 	box-shadow: var(--shadow-focus) !important;
+        │ 	                                ^^^^^^^^^^
+    153 │ }
+    154 │ 
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    152 │ → box-shadow:·var(--shadow-focus)·!important;
+        │                                  ----------- 
+
+packages/ui/src/styles/base.css:257:45 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    256 │ .nl-btn-primary:hover:not(:disabled) {
+  > 257 │ 	background: var(--color-primary-container) !important;
+        │ 	                                           ^^^^^^^^^^
+    258 │ }
+    259 │ .nl-btn-ghost:hover:not(:disabled) {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    257 │ → background:·var(--color-primary-container)·!important;
+        │                                             ----------- 
+
+packages/ui/src/styles/base.css:260:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    258 │ }
+    259 │ .nl-btn-ghost:hover:not(:disabled) {
+  > 260 │ 	background: var(--white-60) !important;
+        │ 	                            ^^^^^^^^^^
+    261 │ 	color: var(--color-on-surface) !important;
+    262 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    260 │ → background:·var(--white-60)·!important;
+        │                              ----------- 
+
+packages/ui/src/styles/base.css:261:33 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    259 │ .nl-btn-ghost:hover:not(:disabled) {
+    260 │ 	background: var(--white-60) !important;
+  > 261 │ 	color: var(--color-on-surface) !important;
+        │ 	                               ^^^^^^^^^^
+    262 │ }
+    263 │ .nl-btn-danger:hover:not(:disabled) {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    261 │ → color:·var(--color-on-surface)·!important;
+        │                                 ----------- 
+
+packages/ui/src/styles/base.css:291:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    289 │ }
+    290 │ .nl-nav-item[data-active="false"]:not([data-disabled="true"]):hover {
+  > 291 │ 	background: var(--white-55) !important;
+        │ 	                            ^^^^^^^^^^
+    292 │ 	color: var(--color-on-surface) !important;
+    293 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    291 │ → background:·var(--white-55)·!important;
+        │                              ----------- 
+
+packages/ui/src/styles/base.css:292:33 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    290 │ .nl-nav-item[data-active="false"]:not([data-disabled="true"]):hover {
+    291 │ 	background: var(--white-55) !important;
+  > 292 │ 	color: var(--color-on-surface) !important;
+        │ 	                               ^^^^^^^^^^
+    293 │ }
+    294 │ 
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    292 │ → color:·var(--color-on-surface)·!important;
+        │                                 ----------- 
+
+packages/ui/src/styles/base.css:304:32 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    302 │ }
+    303 │ .nl-card-interactive:hover {
+  > 304 │ 	border-color: var(--white-90) !important;
+        │ 	                              ^^^^^^^^^^
+    305 │ 	box-shadow: var(--shadow-pop) !important;
+    306 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    304 │ → border-color:·var(--white-90)·!important;
+        │                                ----------- 
+
+packages/ui/src/styles/base.css:305:32 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    303 │ .nl-card-interactive:hover {
+    304 │ 	border-color: var(--white-90) !important;
+  > 305 │ 	box-shadow: var(--shadow-pop) !important;
+        │ 	                              ^^^^^^^^^^
+    306 │ }
+    307 │ .nl-card-interactive:active {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    305 │ → box-shadow:·var(--shadow-pop)·!important;
+        │                                ----------- 
+
+packages/ui/src/styles/base.css:714:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    712 │ 	*::before,
+    713 │ 	*::after {
+  > 714 │ 		animation-duration: 0.01ms !important;
+        │ 		                           ^^^^^^^^^^
+    715 │ 		animation-iteration-count: 1 !important;
+    716 │ 		transition-duration: 0s !important;
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    714 │ → → animation-duration:·0.01ms·!important;
+        │                               ----------- 
+
+packages/ui/src/styles/base.css:715:32 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    713 │ 	*::after {
+    714 │ 		animation-duration: 0.01ms !important;
+  > 715 │ 		animation-iteration-count: 1 !important;
+        │ 		                             ^^^^^^^^^^
+    716 │ 		transition-duration: 0s !important;
+    717 │ 		scroll-behavior: auto !important;
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    715 │ → → animation-iteration-count:·1·!important;
+        │                                 ----------- 
+
+packages/ui/src/styles/base.css:716:27 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    714 │ 		animation-duration: 0.01ms !important;
+    715 │ 		animation-iteration-count: 1 !important;
+  > 716 │ 		transition-duration: 0s !important;
+        │ 		                        ^^^^^^^^^^
+    717 │ 		scroll-behavior: auto !important;
+    718 │ 	}
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    716 │ → → transition-duration:·0s·!important;
+        │                            ----------- 
+
+packages/ui/src/styles/base.css:717:25 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    715 │ 		animation-iteration-count: 1 !important;
+    716 │ 		transition-duration: 0s !important;
+  > 717 │ 		scroll-behavior: auto !important;
+        │ 		                      ^^^^^^^^^^
+    718 │ 	}
+    719 │ 	.ink-shimmer {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    717 │ → → scroll-behavior:·auto·!important;
+        │                          ----------- 
+
+packages/ui/src/styles/base.css:67:1 lint/style/noDescendingSpecificity ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 2, 0)
+  
+    65 │ .nl-scroll-host:hover > .nl-scrollbar-track,
+    66 │ .nl-scroll-host:focus-within > .nl-scrollbar-track[data-active="true"],
+  > 67 │ .nl-scrollbar-track[data-active="true"],
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    68 │ .nl-scrollbar-track:hover {
+    69 │ 	opacity: 1;
+  
+  i This selector specificity is (0, 4, 0)
+  
+    64 │ }
+    65 │ .nl-scroll-host:hover > .nl-scrollbar-track,
+  > 66 │ .nl-scroll-host:focus-within > .nl-scrollbar-track[data-active="true"],
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    67 │ .nl-scrollbar-track[data-active="true"],
+    68 │ .nl-scrollbar-track:hover {
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+tests/unit/m3-work-events.test.ts:267:8 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    265 │ 			)
+    266 │ 			expect(changed).toBeDefined()
+  > 267 │ 			if (!changed || changed.envelope.event.type !== 'chapter.changed')
+        │ 			    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    268 │ 				throw new Error('chapter.changed missing')
+    269 │ 			expect(changed.envelope.scope).toBe('work')
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    265 265 │         )
+    266 266 │         expect(changed).toBeDefined()
+    267     │ - → → → if·(!changed·||·changed.envelope.event.type·!==·'chapter.changed')
+        267 │ + → → → if·(changed?.envelope.event.type·!==·'chapter.changed')
+    268 268 │           throw new Error('chapter.changed missing')
+    269 269 │         expect(changed.envelope.scope).toBe('work')
+  
+
+Checked 1219 files in 367ms. No fixes applied.
+Found 18 warnings.
+Found 2 infos.
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/ac-03
+
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  20:52:02
+   Duration  497ms (import 49%, tests 33%, transform 18%, worker 1%)
+

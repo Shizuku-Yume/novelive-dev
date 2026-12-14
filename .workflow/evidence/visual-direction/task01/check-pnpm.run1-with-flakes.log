@@ -1,0 +1,441 @@
+$ pnpm typecheck && pnpm lint && pnpm test
+$ tsc --noEmit
+$ biome check && stylelint 'packages/ui/src/**/*.css'
+packages/ui/src/pages/bible/CharacterDetail.tsx:197:7 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    195 │ 						// 阻止冒泡到外层预览触发层：菜单本身的键盘/点击交互在
+    196 │ 						// Dropdown 的真 button 上，这个包装只拦截事件。
+  > 197 │ 						// biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: 仅阻止冒泡到外层预览触发层，本身非交互控件
+        │ 						^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    198 │ 						<span
+    199 │ 							onClick={(event) => event.stopPropagation()}
+  
+
+packages/ui/src/pages/player/controls/controls.css:623:1 lint/style/noDescendingSpecificity ━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 2, 0)
+  
+    621 │ }
+    622 │ 
+  > 623 │ .nl-controls-screen .nl-controls-panel {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    624 │ 	width: min(960px, 100%);
+    625 │ 	height: 100%;
+  
+  i This selector specificity is (0, 3, 0)
+  
+    535 │ }
+    536 │ 
+  > 537 │ .nl-controls-backdrop:not(.nl-controls-screen) .nl-controls-panel {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    538 │ 	width: 340px;
+    539 │ 	padding: var(--space-6) var(--space-5) var(--space-5);
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+packages/ui/src/pages/player/controls/controls.css:822:1 lint/style/noDescendingSpecificity ━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 1, 1)
+  
+    820 │ }
+    821 │ 
+  > 822 │ .nl-history-navigation button {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    823 │ 	width: auto;
+    824 │ 	min-height: 36px;
+  
+  i This selector specificity is (0, 2, 1)
+  
+    665 │ }
+    666 │ 
+  > 667 │ .nl-controls-screen .nl-save-grid button {
+        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    668 │ 	min-height: 0;
+    669 │ 	padding: var(--space-2);
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+packages/ui/src/styles/base.css:146:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    144 │ .nl-input:focus {
+    145 │ 	outline: none;
+  > 146 │ 	background: var(--white-90) !important;
+        │ 	                            ^^^^^^^^^^
+    147 │ 	box-shadow: var(--shadow-focus) !important;
+    148 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    146 │ → background:·var(--white-90)·!important;
+        │                              ----------- 
+
+packages/ui/src/styles/base.css:147:34 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    145 │ 	outline: none;
+    146 │ 	background: var(--white-90) !important;
+  > 147 │ 	box-shadow: var(--shadow-focus) !important;
+        │ 	                                ^^^^^^^^^^
+    148 │ }
+    149 │ 
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    147 │ → box-shadow:·var(--shadow-focus)·!important;
+        │                                  ----------- 
+
+packages/ui/src/styles/base.css:193:45 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    192 │ .nl-btn-primary:hover:not(:disabled) {
+  > 193 │ 	background: var(--color-primary-container) !important;
+        │ 	                                           ^^^^^^^^^^
+    194 │ }
+    195 │ .nl-btn-ghost:hover:not(:disabled) {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    193 │ → background:·var(--color-primary-container)·!important;
+        │                                             ----------- 
+
+packages/ui/src/styles/base.css:196:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    194 │ }
+    195 │ .nl-btn-ghost:hover:not(:disabled) {
+  > 196 │ 	background: var(--white-60) !important;
+        │ 	                            ^^^^^^^^^^
+    197 │ 	color: var(--color-on-surface) !important;
+    198 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    196 │ → background:·var(--white-60)·!important;
+        │                              ----------- 
+
+packages/ui/src/styles/base.css:197:33 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    195 │ .nl-btn-ghost:hover:not(:disabled) {
+    196 │ 	background: var(--white-60) !important;
+  > 197 │ 	color: var(--color-on-surface) !important;
+        │ 	                               ^^^^^^^^^^
+    198 │ }
+    199 │ .nl-btn-danger:hover:not(:disabled) {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    197 │ → color:·var(--color-on-surface)·!important;
+        │                                 ----------- 
+
+packages/ui/src/styles/base.css:227:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    225 │ }
+    226 │ .nl-nav-item[data-active="false"]:hover {
+  > 227 │ 	background: var(--white-55) !important;
+        │ 	                            ^^^^^^^^^^
+    228 │ 	color: var(--color-on-surface) !important;
+    229 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    227 │ → background:·var(--white-55)·!important;
+        │                              ----------- 
+
+packages/ui/src/styles/base.css:228:33 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    226 │ .nl-nav-item[data-active="false"]:hover {
+    227 │ 	background: var(--white-55) !important;
+  > 228 │ 	color: var(--color-on-surface) !important;
+        │ 	                               ^^^^^^^^^^
+    229 │ }
+    230 │ 
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    228 │ → color:·var(--color-on-surface)·!important;
+        │                                 ----------- 
+
+packages/ui/src/styles/base.css:240:32 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    238 │ }
+    239 │ .nl-card-interactive:hover {
+  > 240 │ 	border-color: var(--white-90) !important;
+        │ 	                              ^^^^^^^^^^
+    241 │ 	box-shadow: var(--shadow-pop) !important;
+    242 │ }
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    240 │ → border-color:·var(--white-90)·!important;
+        │                                ----------- 
+
+packages/ui/src/styles/base.css:241:32 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    239 │ .nl-card-interactive:hover {
+    240 │ 	border-color: var(--white-90) !important;
+  > 241 │ 	box-shadow: var(--shadow-pop) !important;
+        │ 	                              ^^^^^^^^^^
+    242 │ }
+    243 │ .nl-card-interactive:active {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    241 │ → box-shadow:·var(--shadow-pop)·!important;
+        │                                ----------- 
+
+packages/ui/src/styles/base.css:589:30 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    587 │ 	*::before,
+    588 │ 	*::after {
+  > 589 │ 		animation-duration: 0.01ms !important;
+        │ 		                           ^^^^^^^^^^
+    590 │ 		animation-iteration-count: 1 !important;
+    591 │ 		transition-duration: 0s !important;
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    589 │ → → animation-duration:·0.01ms·!important;
+        │                               ----------- 
+
+packages/ui/src/styles/base.css:590:32 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    588 │ 	*::after {
+    589 │ 		animation-duration: 0.01ms !important;
+  > 590 │ 		animation-iteration-count: 1 !important;
+        │ 		                             ^^^^^^^^^^
+    591 │ 		transition-duration: 0s !important;
+    592 │ 		scroll-behavior: auto !important;
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    590 │ → → animation-iteration-count:·1·!important;
+        │                                 ----------- 
+
+packages/ui/src/styles/base.css:591:27 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    589 │ 		animation-duration: 0.01ms !important;
+    590 │ 		animation-iteration-count: 1 !important;
+  > 591 │ 		transition-duration: 0s !important;
+        │ 		                        ^^^^^^^^^^
+    592 │ 		scroll-behavior: auto !important;
+    593 │ 	}
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    591 │ → → transition-duration:·0s·!important;
+        │                            ----------- 
+
+packages/ui/src/styles/base.css:592:25 lint/complexity/noImportantStyles  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Avoid the use of the !important style.
+  
+    590 │ 		animation-iteration-count: 1 !important;
+    591 │ 		transition-duration: 0s !important;
+  > 592 │ 		scroll-behavior: auto !important;
+        │ 		                      ^^^^^^^^^^
+    593 │ 	}
+    594 │ 	.ink-shimmer {
+  
+  i This style reverses the cascade logic, and precedence is reversed. This could lead to having styles with higher specificity being overridden by styles with lower specificity.
+  
+  i Unsafe fix: Remove the style.
+  
+    592 │ → → scroll-behavior:·auto·!important;
+        │                          ----------- 
+
+packages/ui/src/styles/base.css:62:1 lint/style/noDescendingSpecificity ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 2, 0)
+  
+    60 │ .nl-scroll-host:hover > .nl-scrollbar-track,
+    61 │ .nl-scroll-host:focus-within > .nl-scrollbar-track[data-active="true"],
+  > 62 │ .nl-scrollbar-track[data-active="true"],
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    63 │ .nl-scrollbar-track:hover {
+    64 │ 	opacity: 1;
+  
+  i This selector specificity is (0, 4, 0)
+  
+    59 │ }
+    60 │ .nl-scroll-host:hover > .nl-scrollbar-track,
+  > 61 │ .nl-scroll-host:focus-within > .nl-scrollbar-track[data-active="true"],
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    62 │ .nl-scrollbar-track[data-active="true"],
+    63 │ .nl-scrollbar-track:hover {
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+tests/fixtures/cassettes/m1a-synthesis/author.ts:48:20 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━
+
+  ! This variable id is unused.
+  
+    46 │ 			`entity card request lacks the entity line: ${text.slice(0, 400)}`,
+    47 │ 		)
+  > 48 │ 		const [, name, , id] = entityLine
+       │ 		                 ^^
+    49 │ 		if (body.model === 'offline-synthesis-invalid' && name === 'Ada') {
+    50 │ 			// A card whose relation targets a roster entry of the wrong kind:
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+  i Unsafe fix: If this is intentional, prepend id with an underscore.
+  
+     46  46 │         `entity card request lacks the entity line: ${text.slice(0, 400)}`,
+     47  47 │       )
+     48     │ - → → const·[,·name,·,·id]·=·entityLine
+         48 │ + → → const·[,·name,·,·_id]·=·entityLine
+     49  49 │       if (body.model === 'offline-synthesis-invalid' && name === 'Ada') {
+     50  50 │         // A card whose relation targets a roster entry of the wrong kind:
+  
+
+tests/fixtures/cassettes/m1b-gate/author.ts:375:19 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    373 │ 			characters: [
+    374 │ 				{
+  > 375 │ 					characterId: visual!.characters[0].characterId,
+        │ 					             ^^^^^^^
+    376 │ 					costumeId: 'uniform',
+    377 │ 					candidateId: 'costume-1',
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    373 373 │         characters: [
+    374 374 │           {
+    375     │ - → → → → → characterId:·visual!.characters[0].characterId,
+        375 │ + → → → → → characterId:·visual?.characters[0].characterId,
+    376 376 │             costumeId: 'uniform',
+    377 377 │             candidateId: 'costume-1',
+  
+
+tests/fixtures/cassettes/m2-revisions/author.ts:8:2 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+     6 │ 	kernelFinishTools,
+     7 │ 	kernelRequest,
+   > 8 │ 	kernelRequestText,
+       │ 	^^^^^^^^^^^^^^^^^
+     9 │ 	kernelSse,
+    10 │ 	kernelSseTurn,
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      6   6 │     kernelFinishTools,
+      7   7 │     kernelRequest,
+      8     │ - → kernelRequestText,
+      9   8 │     kernelSse,
+     10   9 │     kernelSseTurn,
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 8.
+Checked 1043 files in 267ms. No fixes applied.
+Found 26 warnings.
+Found 2 infos.
+$ vitest run
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/vd-01
+
+ ❯ tests/integration/m4-series-production.test.ts (22 tests | 1 failed) 26608ms
+   × opening a session alone never counts toward production busy, while preparation and the queue do 1522ms
+ ❯ tests/unit/m1b-art.test.ts (67 tests | 1 failed) 61605ms
+   × keeps the last usable visual after audit rejection and reuses saved candidates 505ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/m4-series-production.test.ts > opening a session alone never counts toward production busy, while preparation and the queue do
+AssertionError: expected 'preview' to be 'confirm-visual' // Object.is equality
+
+Expected: "confirm-visual"
+Received: "preview"
+
+ ❯ tests/integration/m4-series-production.test.ts:1412:36
+    1410|  // blocks progress.
+    1411|  await vi.waitFor(() =>
+    1412|   expect(session.snapshot().phase).toBe('confirm-visual'),
+       |                                    ^
+    1413|  )
+    1414|  await vi.waitFor(() => expect(hostBusy.get(host)).toBe(false))
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/m1b-art.test.ts > keeps the last usable visual after audit rejection and reuses saved candidates
+AssertionError: expected 39 to be close to 140, received difference is 101, but expected 5
+ ❯ tests/unit/m1b-art.test.ts:3362:32
+    3360|     const pixel = async (bytes: Buffer) =>
+    3361|      (await sharp(bytes).resize(1, 1).raw().toBuffer())[0]
+    3362|     expect(await pixel(saved)).toBeCloseTo(
+       |                                ^
+    3363|      await pixel(frames[redraw === 'audit rejection' ? 2 : 1]),
+    3364|      -1,
+ ❯ projectTest tests/unit/m1b-art.test.ts:237:3
+ ❯ tests/unit/m1b-art.test.ts:3347:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 165 passed (167)
+      Tests  2 failed | 2139 passed | 2 skipped (2143)
+   Start at  04:47:21
+   Duration  326.39s (tests 84%, import 15%, transform 1%)
+
+[ELIFECYCLE] Test failed. See above for more details.
+[ELIFECYCLE] Command failed with exit code 1.

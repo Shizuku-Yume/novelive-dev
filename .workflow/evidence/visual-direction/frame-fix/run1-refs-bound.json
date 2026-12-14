@@ -1,0 +1,56 @@
+[
+  {
+    "path": "assets/style/527dc6e7453e.webp",
+    "libraryReferenceId": "527dc6e7453e",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female"
+    },
+    "origin": "sample"
+  },
+  {
+    "path": "assets/style/39c77fde3e7a.webp",
+    "libraryReferenceId": "39c77fde3e7a",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female"
+    },
+    "origin": "sample"
+  },
+  {
+    "path": "assets/style/a64f6390b418.webp",
+    "libraryReferenceId": "a64f6390b418",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "female"
+    },
+    "origin": "sample"
+  },
+  {
+    "path": "assets/style/b2a8054db67c.webp",
+    "libraryReferenceId": "b2a8054db67c",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "male"
+    },
+    "origin": "sample"
+  },
+  {
+    "path": "assets/style/452c46f9f3f5.webp",
+    "libraryReferenceId": "452c46f9f3f5",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "male"
+    },
+    "origin": "sample"
+  },
+  {
+    "path": "assets/style/409a0a6dc827.webp",
+    "libraryReferenceId": "409a0a6dc827",
+    "assetType": "sprite",
+    "tags": {
+      "gender": "male"
+    },
+    "origin": "sample"
+  }
+]

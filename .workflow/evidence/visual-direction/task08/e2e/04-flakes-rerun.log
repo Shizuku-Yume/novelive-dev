@@ -1,0 +1,13 @@
+$ headless npx playwright test tests/e2e/m3-controls.spec.ts:239 tests/e2e/m4-usage.spec.ts tests/e2e/m4-window-state.spec.ts
+# 第一轮全套后的单独重跑(与 vitest 并发争抢时期)
+[4/5] tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches
+[5/5] tests/e2e/m4-window-state.spec.ts:132:1 › M4 locale mirror is written when the interface language changes
+  5 passed (16.9s)
+EXIT:0
+
+$ headless npx playwright test tests/e2e/m3-gate.spec.ts tests/e2e/m3-controls.spec.ts:239 tests/e2e/m4-window-state.spec.ts tests/e2e/m2-gate.spec.ts
+# 第二轮全套后的单独重跑(机器 load 18+/16 核,其他 vibe 窗口并发)
+[5/6] tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches
+[6/6] tests/e2e/m4-window-state.spec.ts:132:1 › M4 locale mirror is written when the interface language changes
+  6 passed (34.0s)
+EXIT:0

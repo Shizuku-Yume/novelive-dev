@@ -1,0 +1,27 @@
+=== FLAKE RERUN 1: tests/unit/m1b-art.test.ts alone ===
+(first failure was inside NL_REPLAY=strict pnpm check full run, see check-pnpm.log: 'keeps the last usable visual after audit rejection and reuses saved candidates', 61s file duration — known load flake)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 66 passed (67)
+   Start at  04:52:52
+   Duration  42.36s (tests 97%, import 3%)
+
+
+=== FLAKE ANALYSIS: tests/unit/m1b-art.test.ts 'keeps the last usable visual after audit rejection' ===
+Run inside full pnpm check (heavy parallel load): FAILED (expected 39 close to 140±5 — actually the noisy redraw's pixel; later reruns show 39 vs 40±5 boundary cases)
+Rerun alone #1 (04:52): FAILED
+Rerun alone with probe instrumentation: PASSED
+Reruns alone unmodified x5: PASSED, PASSED, FAILED, PASSED, PASSED
+Baseline check: same test fails intermittently on pre-change base commit ccdb7865 in a clean detached worktree — pre-existing flake, not a task-01 regression.
+Root cause: sharp webp near-lossless compression of a 1-pixel-downscaled sharp() comparison at the toBeCloseTo(-1) boundary (r=40 vs 39); depends on concurrent lane timing.
+
+=== final confirmation run (unmodified file) ===
+
+ Test Files  1 passed (1)
+      Tests  67 passed (67)
+   Start at  04:56:18
+   Duration  53.74s (tests 98%, import 2%)
+

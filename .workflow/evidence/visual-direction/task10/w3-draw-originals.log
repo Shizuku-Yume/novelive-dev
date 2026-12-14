@@ -1,0 +1,14 @@
+== w3 draw originals mode 03:24:09
+style aaf08abb5361 "柚子社-Re0实测" mode=samples version=1 status=ready
+referenceMode overridden to originals on private copy
+bound style: 16 references
+bound refs: [{"path":"assets/style/local/8ac4beaa0d40.png","libraryReferenceId":"8ac4beaa0d40","assetType":"sprite","tags":{"gender":"female","age":"teen"},"origin":"original"},{"path":"assets/style/local/ee9e9c44359b.png","libraryReferenceId":"ee9e9c44359b","assetType":"sprite","tags":{"gender":"female","age":"teen"},"origin":"original"},{"path":"assets/style/local/1a55d25fe7ec.png","libraryReferenceId":"1a55d25fe7ec","assetType":"sprite","tags":{"gender":"female","age":"teen"},"origin":"original"},{"path":"assets/style/local/ecdfd6c40db4.png","libraryReferenceId":"ecdfd6c40db4","assetType":"sprite","tags":{"gender":"female","age":"teen"},"origin":"original"},{"path":"assets/style/local/bf5e2a801de8.png","libraryReferenceId":"bf5e2a801de8","assetType":"sprite","tags":{"gender":"female","age":"teen"},"origin":"original"},{"path":"assets/style/local/910bf4446ae4.png","libraryReferenceId":"910bf4446ae4","assetType":"sprite","tags":{"gender":"male","age":"teen"},"origin":"original"},{"path":"assets/style/local/f4fb00e7f7d0.png","libraryReferenceId":"f4fb00e7f7d0","assetType":"sprite","tags":{"gender":"male","age":"teen"},"origin":"original"},{"path":"assets/style/local/fef88b3d8cf2.png","libraryReferenceId":"fef88b3d8cf2","assetType":"sprite","tags":{"gender":"male","age":"adult"},"origin":"original"},{"path":"assets/style/local/c06a9b757b0a.png","libraryReferenceId":"c06a9b757b0a","assetType":"sprite","tags":{"gender":"male","age":"adult"},"origin":"original"},{"path":"assets/style/local/9734f42f5557.png","libraryReferenceId":"9734f42f5557","assetType":"sprite","tags":{"gender":"male","age":"adult"},"origin":"original"},{"path":"assets/style/527dc6e7453e.webp","libraryReferenceId":"527dc6e7453e","assetType":"sprite","tags":{"gender":"female"},"origin":"sample"},{"path":"assets/style/39c77fde3e7a.webp","libraryReferenceId":"39c77fde3e7a","assetType":"sprite","tags":{"gender":"female"},"origin":"sample"},{"path":"assets/style/a64f6390b418.webp","libraryReferenceId":"a64f6390b418","assetType":"sprite","tags":{"gender":"female"},"origin":"sample"},{"path":"assets/style/b2a8054db67c.webp","libraryReferenceId":"b2a8054db67c","assetType":"sprite","tags":{"gender":"male"},"origin":"sample"},{"path":"assets/style/452c46f9f3f5.webp","libraryReferenceId":"452c46f9f3f5","assetType":"sprite","tags":{"gender":"male"},"origin":"sample"},{"path":"assets/style/409a0a6dc827.webp","libraryReferenceId":"409a0a6dc827","assetType":"sprite","tags":{"gender":"male"},"origin":"sample"}]
+--- drawRegistered linxia/sport ---
+result: {"status":"drawn"}
+--- drawRegistered gaoyan/jacket ---
+result: {"status":"drawn"}
+--- draw loop finished in 138.3s, failures=0 ---
+sprite saved for 林夏
+sprite saved for 高岩
+mode originals done, failures=0
+draw-originals exit 0

@@ -1,0 +1,25 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 1 test using 1 worker
+(node:1789872) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+F
+
+  1) tests/e2e/m4-gate.spec.ts:157:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration 
+
+    ReferenceError: Cannot access 'pick' before initialization
+
+      262 | 			const { app, page } = await launch(root, true, reopenedCassette)
+      263 | 			try {
+    > 264 | 				await pick(app, [])
+          | 				^
+      265 | 				await page.evaluate((hash) => {
+      266 | 					location.hash = hash
+      267 | 				}, pendingRoute)
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-gate.spec.ts:264:5
+
+    Error Context: test-results/m4-gate-M4-longform-and-qu-ac3b6-lly-overridden-illustration/error-context.md
+
+  1 failed
+    tests/e2e/m4-gate.spec.ts:157:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration 

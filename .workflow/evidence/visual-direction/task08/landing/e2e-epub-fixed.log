@@ -1,0 +1,37 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 1 test using 1 worker
+(node:1760279) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+F
+
+  1) tests/e2e/m4-gate.spec.ts:157:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('costume-block-uniform').locator('img')
+    Expected: 3
+    Received: 4
+    Timeout:  60000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('costume-block-uniform').locator('img') with timeout 60000ms
+      - waiting for getByTestId('costume-block-uniform').locator('img')
+        123 × locator resolved to 4 elements
+            - unexpected value "4"
+
+
+      298 | 				const costume = page.getByTestId('costume-block-uniform')
+      299 | 				const thumbs = costume.locator('img')
+    > 300 | 				await expect(thumbs).toHaveCount(3, { timeout: 60_000 })
+          | 				                     ^
+      301 | 				await expect(thumbs.first()).toBeVisible({ timeout: 60_000 })
+      302 | 				await expect
+      303 | 					.poll(() =>
+        at /home/shizuku/Project/Novelive-worktrees/vd-08/tests/e2e/m4-gate.spec.ts:300:26
+
+    Error Context: test-results/m4-gate-M4-longform-and-qu-ac3b6-lly-overridden-illustration/error-context.md
+
+  1 failed
+    tests/e2e/m4-gate.spec.ts:157:2 › M4 longform and queue › EPUB screening survives reopening and saves a manually overridden illustration 

@@ -1,0 +1,34 @@
+[1/5] Resuming existing projectDir=/tmp/vd-13/realcheck/run/projects/Re0-01-task13 workId=344e170b-0046-4652-b60a-c18e07b3f015
+[3/5] Config preflight ok=true, screeningModel=gemini-4-neon, vision=true
+[4/5] Continuing production preparation (real provider calls)...
+[prep +0.0s] {"status":"running","stages":["preview:running(1/9)"]}
+[prep +2.0s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(7/7)"]}
+[prep +108.2s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(8/8)"]}
+[prep +122.2s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(9/9)"]}
+[prep +152.2s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(10/10)"]}
+[prep +158.3s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(11/11)"]}
+[prep +172.3s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(12/12)"]}
+[prep +182.4s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(13/13)"]}
+[prep +192.4s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(14/14)"]}
+[prep +194.4s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(16/16)"]}
+[prep +266.5s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(17/17)"]}
+[prep +296.5s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(18/18)"]}
+Model request failed after retries {
+  model: 'devin-swe-2-1',
+  status: 200,
+  errorClass: 'network',
+  reason: 'stream idle timeout (watchdog)',
+  elapsedMs: 136276
+}
+[prep +760.9s] {"status":"running","stages":["preview:done(9/9)","synthesis:running(19/19)"]}
+[prep +796.9s] {"status":"running","stages":["preview:done(9/9)","synthesis:done(19/19)","screening:running(0/1)"]}
+[prep +842.9s] {"status":"done","stages":["preview:done(9/9)","synthesis:done(19/19)","screening:done(1/1)"]}
+[5/5] Summary:
+  total characters: 10 (major=7, non-major=3)
+  cropIndex characters: 3, failures: 0
+  - 阿顿阿珍阿汉 (new-character-x01358dc409): major=false, rail=false, cropped=false, refs=0, illSources=0
+  - 帕克 (new-character-x0b93e4d61b): major=false, rail=false, cropped=false, refs=0, illSources=0
+  - 水果店老板 (new-character-x9d160dd0e5): major=false, rail=false, cropped=true, refs=2, illSources=4
+  - 艾尔莎·葛兰西尔特 (new-character-xacd35be86d): major=true, rail=true, cropped=true, refs=2, illSources=0
+  - 菲鲁特 (new-character-xca5d635beb): major=true, rail=true, cropped=true, refs=2, illSources=4
+  non-major characters verified (cropped + body/face refs + image appearance + excluded from rail): 1

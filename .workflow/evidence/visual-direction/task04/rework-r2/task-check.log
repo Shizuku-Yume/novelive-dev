@@ -1,0 +1,7 @@
+
+ Test Files  3 passed (3)
+      Tests  83 passed (83)
+   Start at  11:50:15
+   Duration  9.66s (tests 67%, import 22%, transform 11%)
+
+$ tsc --noEmit

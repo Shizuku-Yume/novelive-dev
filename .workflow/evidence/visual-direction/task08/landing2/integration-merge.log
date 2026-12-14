@@ -1,0 +1,42 @@
+Updating f516cc08..ee24f18a
+Fast-forward
+ .workflow/done/visual-direction/08-workbench-ui.md |  33 ++++
+ packages/creator/src/contract/production.ts        |   5 +-
+ .../creator/src/pipeline/art/visual-workbench.ts   |  19 +-
+ packages/creator/src/project/production/session.ts |  24 ++-
+ .../creator/src/project/visual-workbench/index.ts  |  26 ++-
+ .../src/project/visual-workbench/references.ts     |  17 +-
+ packages/ui/src/components/Dropdown.tsx            |   4 +
+ packages/ui/src/components/Form.module.css         |  10 +-
+ packages/ui/src/locales/en/styles.json             |   2 +-
+ packages/ui/src/locales/en/visual.json             |   5 +
+ packages/ui/src/locales/ja/styles.json             |   2 +-
+ packages/ui/src/locales/ja/visual.json             |   5 +
+ packages/ui/src/locales/zh-CN/visual.json          |   5 +
+ packages/ui/src/locales/zh-TW/styles.json          |   2 +-
+ packages/ui/src/locales/zh-TW/visual.json          |   5 +
+ .../ui/src/pages/visual/CharacterAppearance.tsx    |  56 +++---
+ .../ui/src/pages/visual/CharacterCard.module.css   |  32 +++-
+ packages/ui/src/pages/visual/CostumeSection.tsx    |  86 ++++++++-
+ packages/ui/src/pages/visual/FinalizeAllButton.tsx |   6 +-
+ packages/ui/src/pages/visual/StyleCard.module.css  | 196 ++++++++++++++-------
+ packages/ui/src/pages/visual/StyleCard.tsx         |  77 ++++++--
+ .../ui/src/pages/visual/VersionHistoryDrawer.tsx   |  15 +-
+ packages/ui/src/pages/visual/Visual.module.css     |   7 +
+ packages/ui/src/pages/visual/VisualPage.tsx        |   1 +
+ tests/e2e/m4-gate.spec.ts                          |   9 +-
+ tests/e2e/m4-window-state.spec.ts                  |  35 +++-
+ tests/e2e/polish-journey.spec.ts                   |  24 ++-
+ tests/e2e/support/window-manager.ts                | 128 ++++++++++----
+ tests/e2e/visual-workbench.spec.ts                 |  37 ++++
+ .../m4-gate/epub-screening/cassette.jsonl          |  54 +++---
+ .../cassettes/polish-journey/cassette.jsonl        |  80 ++++-----
+ .../cassettes/visual-workbench/cassette.jsonl      |  86 ++++-----
+ tests/fixtures/creation-ui/projection.ts           |  10 +-
+ tests/unit/production-wire-commands.test.ts        |   6 +-
+ tests/unit/ui-costume-empty-retry.test.ts          | 185 +++++++++++++++++++
+ tests/unit/visual-workbench-references.test.ts     |  12 +-
+ tests/unit/visual-workbench-state.test.ts          |  57 ++++++
+ tests/unit/visual-workbench.test.ts                |   7 +-
+ 38 files changed, 1068 insertions(+), 302 deletions(-)
+ create mode 100644 tests/unit/ui-costume-empty-retry.test.ts

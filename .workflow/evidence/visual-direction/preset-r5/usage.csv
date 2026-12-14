@@ -1,0 +1,17 @@
+time,model,job,status,input_tokens,output_tokens,total_tokens,images
+2026-12-05T15:40:42.261Z,gpt-image-2.6-sunburst,both-suyao-2,ok,5194,6240,11434,1
+2026-12-05T15:40:42.364Z,gpt-image-2.6-sunburst,all-subaru-2,ok,4822,6240,11062,1
+2026-12-05T15:40:42.441Z,gpt-image-2.6-sunburst,pick-subaru-2,ok,2637,6240,8877,1
+2026-12-05T15:40:43.981Z,gpt-image-2.6-sunburst,strong-subaru-1,ok,4853,6240,11093,1
+2026-12-05T15:40:45.425Z,gpt-image-2.6-sunburst,pick-suyao-2,ok,5164,6240,11404,1
+2026-12-05T15:40:46.296Z,gpt-image-2.6-sunburst,both-subaru-1,ok,2668,6240,8908,1
+2026-12-05T15:40:47.259Z,gpt-image-2.6-sunburst,pick-suyao-1,ok,5164,6240,11404,1
+2026-12-05T15:40:48.345Z,gpt-image-2.6-sunburst,both-suyao-1,ok,5194,6240,11434,1
+2026-12-05T15:40:53.287Z,gpt-image-2.6-sunburst,strong-suyao-1,ok,9445,6240,15685,1
+2026-12-05T15:40:57.452Z,gpt-image-2.6-sunburst,pick-subaru-1,ok,2637,6240,8877,1
+2026-12-05T15:40:57.617Z,gpt-image-2.6-sunburst,strong-suyao-2,ok,9445,6240,15685,1
+2026-12-05T15:40:58.814Z,gpt-image-2.6-sunburst,all-suyao-1,ok,9415,6240,15655,1
+2026-12-05T15:41:00.133Z,gpt-image-2.6-sunburst,all-suyao-2,ok,9415,6240,15655,1
+2026-12-05T15:41:04.407Z,gpt-image-2.6-sunburst,both-subaru-2,ok,2668,6240,8908,1
+2026-12-05T15:41:07.562Z,gpt-image-2.6-sunburst,all-subaru-1,ok,4822,6240,11062,1
+2026-12-05T15:41:09.850Z,gpt-image-2.6-sunburst,strong-subaru-2,ok,4853,6240,11093,1

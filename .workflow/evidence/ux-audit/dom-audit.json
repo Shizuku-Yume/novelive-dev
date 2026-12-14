@@ -1,0 +1,397 @@
+[
+  {
+    "screen": "01-library",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "a:24px": 3,
+      "button:12px": 1,
+      "button:8px": 6,
+      "button:9999px": 6,
+      "input:8px": 1,
+      "span:4px": 1,
+      "span:9999px": 3
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "02-styles",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "新建画风 ×2"
+    ],
+    "radii": {
+      "button:12px": 1,
+      "button:8px": 5,
+      "button:9999px": 3
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "03-usage",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 1,
+      "button:4px": 1,
+      "button:8px": 3,
+      "button:9999px": 3,
+      "div:24px": 7,
+      "input:8px": 2,
+      "select:8px": 4
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "04-settings",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "a:24px": 1,
+      "button:12px": 1,
+      "button:8px": 8,
+      "button:9999px": 3,
+      "div:24px": 3,
+      "input:8px": 3,
+      "section:24px": 3,
+      "select:8px": 4
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "04b-settings-models",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "添加供应商 ×2"
+    ],
+    "radii": {
+      "button:12px": 1,
+      "button:8px": 7,
+      "button:9999px": 3
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "05-re0-overview",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 2,
+      "button:8px": 5,
+      "button:9999px": 4,
+      "div:24px": 3
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "06-re0-visual",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 2,
+      "button:8px": 7,
+      "button:9999px": 6,
+      "div:24px": 1,
+      "textarea:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "07-re0-production",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 2,
+      "button:8px": 4,
+      "button:9999px": 4,
+      "span:4px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "08-re0-bible-char",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "article:16px": 1,
+      "button:12px": 2,
+      "button:4px": 7,
+      "button:8px": 23,
+      "button:9999px": 7,
+      "input:8px": 1,
+      "li:8px": 4,
+      "select:8px": 1,
+      "span:4px": 4
+    },
+    "rawLeaks": [
+      "Paragraph id",
+      "p0051",
+      "p0052",
+      "p0053",
+      "p0056"
+    ]
+  },
+  {
+    "screen": "08b-re0-bible-char-scrolled",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "article:16px": 1,
+      "button:12px": 2,
+      "button:4px": 7,
+      "button:8px": 23,
+      "button:9999px": 7,
+      "input:8px": 1,
+      "li:8px": 4,
+      "select:8px": 1,
+      "span:4px": 4
+    },
+    "rawLeaks": [
+      "Paragraph id",
+      "p0051",
+      "p0052",
+      "p0053",
+      "p0056"
+    ]
+  },
+  {
+    "screen": "08c-re0-bible-relations",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "其他信息 ×51",
+      "出现位置（0） ×51"
+    ],
+    "radii": {
+      "article:16px": 51,
+      "button:12px": 2,
+      "button:4px": 155,
+      "button:8px": 61,
+      "button:9999px": 56,
+      "input:8px": 1,
+      "select:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "08d-re0-bible-glossary",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "点击补充注音… ×20",
+      "出现位置（0） ×3",
+      "出现位置（5） ×2",
+      "出现位置（4） ×2",
+      "出现位置（2） ×2",
+      "出现位置（1） ×2"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:4px": 62,
+      "button:8px": 30,
+      "button:9999px": 25,
+      "div:24px": 1,
+      "input:8px": 1,
+      "select:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "09-re0-runs-list",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 2,
+      "button:8px": 3,
+      "button:9999px": 4,
+      "select:8px": 2,
+      "span:4px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "09b-re0-run-detail",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 2,
+      "button:8px": 31,
+      "button:9999px": 4,
+      "span:4px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "09c-re0-run-drawer",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "事件日志 ×2"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:8px": 33,
+      "button:9999px": 6,
+      "span:4px": 2
+    },
+    "rawLeaks": [
+      "evidence",
+      "p0122",
+      "p0123",
+      "p0130",
+      "p0533",
+      "p0540",
+      "p0059",
+      "p0634",
+      "p0026",
+      "p0037",
+      "p0187",
+      "new-character-x0b93e4d61b",
+      "p0653",
+      "p0072",
+      "new-character-xcba8cc4f26",
+      "p0118",
+      "new-character-xca5d635beb",
+      "p0095",
+      "new-character-xa9ea2df7e5",
+      "new-character-xacd35be86d",
+      "p0067",
+      "p0017",
+      "p0046",
+      "p0016",
+      "p0032",
+      "p0008",
+      "p0031",
+      "p0065",
+      "p0096",
+      "p0256",
+      "p0082",
+      "p0088",
+      "p0350",
+      "p0035",
+      "p0449",
+      "p0512",
+      "p0080",
+      "p0086",
+      "new-character-xbe7b475252"
+    ]
+  },
+  {
+    "screen": "10-editor-default",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "重新生成 ×2"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:4px": 9,
+      "button:8px": 19,
+      "button:9999px": 14,
+      "div:8px": 8,
+      "select:8px": 2,
+      "span:4px": 1,
+      "span:8px": 2,
+      "textarea:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "10b-editor-source",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "重新生成 ×2",
+      "让 Agent 按这段修改 ×4"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:4px": 13,
+      "button:8px": 19,
+      "button:9999px": 15,
+      "div:8px": 12,
+      "select:8px": 2,
+      "span:4px": 1,
+      "span:8px": 2,
+      "textarea:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "10c-editor-advanced",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "重新生成 ×2"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:4px": 6,
+      "button:8px": 12,
+      "button:9999px": 6,
+      "select:8px": 2,
+      "span:8px": 2
+    },
+    "rawLeaks": [
+      "p0001",
+      "p0003"
+    ]
+  },
+  {
+    "screen": "10d-editor-light",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "重新生成 ×2"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:4px": 9,
+      "button:8px": 19,
+      "button:9999px": 14,
+      "div:8px": 8,
+      "select:8px": 2,
+      "span:4px": 1,
+      "span:8px": 2,
+      "textarea:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "11-agent-panel",
+    "nativeScrolls": [],
+    "duplicateButtons": [
+      "重新生成 ×2",
+      "新会话 ×2"
+    ],
+    "radii": {
+      "button:12px": 2,
+      "button:4px": 10,
+      "button:8px": 21,
+      "button:9999px": 19,
+      "div:8px": 8,
+      "select:8px": 2,
+      "span:4px": 2,
+      "span:8px": 2,
+      "textarea:12px": 1,
+      "textarea:8px": 1
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "12-player",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:8px": 15
+    },
+    "rawLeaks": []
+  },
+  {
+    "screen": "13-import",
+    "nativeScrolls": [],
+    "duplicateButtons": [],
+    "radii": {
+      "button:12px": 3,
+      "button:8px": 5,
+      "button:9999px": 4,
+      "div:24px": 1,
+      "input:50%": 2,
+      "input:8px": 1
+    },
+    "rawLeaks": []
+  }
+]

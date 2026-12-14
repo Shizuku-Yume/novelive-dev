@@ -1,0 +1,557 @@
+[
+  {
+    "file": "char-empty-dark-1440x900-agent-closed.png",
+    "state": "角色卡（Ada）画风未定稿空态：人物标签下方造型区是「画风定稿后开始画造型候选」空态 + 去定稿画风按钮",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-empty-dark-1440x900-agent-open.png",
+    "state": "角色卡（Ada）画风未定稿空态 · Agent 面板打开：中区让位不被遮挡",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-dark-1440x900-agent-closed.png",
+    "state": "画风卡（插图来源，草稿）：来源与自动选择理由、画风描述、候选/样张区，无纯文字告警",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-dark-1440x900-agent-open.png",
+    "state": "画风卡（插图来源，草稿）· Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-final-dark-1440x900-agent-closed.png",
+    "state": "画风卡已定稿（锁定态）：定稿按钮消失、状态徽章「已定稿」",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-full-dark-1440x900-agent-closed.png",
+    "state": "角色卡（Ada，草稿）造型区：候选首批（版本 1 三张 radio 选用）+ 在这张基础上改行（基底缩略图/修改意见/张数/重画）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-full-top-dark-1440x900-agent-closed.png",
+    "state": "角色卡（Ada，草稿）上半：全身/脸部参考、外形卡字段来源标记（来自插图图标）、人物标签（性别/年龄段）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-full-dark-1440x900-agent-open.png",
+    "state": "角色卡（Ada，草稿）造型区（候选 + 在这张基础上改）· Agent 面板打开：中区让位不被面板遮挡",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-redraw-dark-1440x900-agent-closed.png",
+    "state": "角色卡（Ada）重画后：造型候选版本 2（「在这张基础上改」批次）+ 修改意见行",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "version-history-dark-1440x900-agent-closed.png",
+    "state": "版本历史抽屉：版本 1/2 候选与逐候选恢复按钮",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "dialog-reopen-dark-1440x900-agent-closed.png",
+    "state": "「改回草稿」重开警告弹窗：说明尚未开工的图会重新等待（0 过期分支）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-dark-1440x900-agent-closed.png",
+    "state": "角色卡（Ada）已定稿锁定态：输入只读、重画行隐藏、状态徽章「已定稿」",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-dark-1440x900-agent-open.png",
+    "state": "角色卡（Ada）已定稿锁定态 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "dialog-start-confirm-dark-1440x900-agent-closed.png",
+    "state": "触发开工的那次定稿确认弹窗：「第一章开始制作」去留选择 + 页头「第一章制作中」",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-after-start-dark-1440x900-agent-closed.png",
+    "state": "角色卡（Bob）已定稿 · 第一章开工后：页头换成「第一章制作中 · 去制作页」",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "dialog-reopen-stale-dark-1440x900-agent-closed.png",
+    "state": "「改回草稿」重开警告弹窗 · 非零计数分支：已用这张卡画好的 2 张图会标为过期（计数与 asset 表实账/scope 判定一致——单人与双人同框各一，仅 Bob 的不计入）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-dark-1920x1080-agent-closed.png",
+    "state": "角色卡（Ada）已定稿锁定态 · 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "char-final-dark-1920x1080-agent-open.png",
+    "state": "角色卡（Ada）已定稿锁定态 · 1920×1080 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-dark-1920x1080-agent-closed.png",
+    "state": "画风卡已定稿 · 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-dark-1920x1080-agent-open.png",
+    "state": "画风卡已定稿 · 1920×1080 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-light-1440x900-agent-closed.png",
+    "state": "画风卡已定稿 · 浅色 1440×900",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-light-1440x900-agent-open.png",
+    "state": "画风卡已定稿 · 浅色 1440×900 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-light-1440x900-agent-closed.png",
+    "state": "角色卡（Ada）已定稿锁定态 · 浅色 1440×900",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-light-1440x900-agent-open.png",
+    "state": "角色卡（Ada）已定稿锁定态 · 浅色 1440×900 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "char-final-light-1920x1080-agent-closed.png",
+    "state": "角色卡（Ada）已定稿锁定态 · 浅色 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "char-final-light-1920x1080-agent-open.png",
+    "state": "角色卡（Ada）已定稿锁定态 · 浅色 1920×1080 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-light-1920x1080-agent-closed.png",
+    "state": "画风卡已定稿 · 浅色 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-light-1920x1080-agent-open.png",
+    "state": "画风卡已定稿 · 浅色 1920×1080 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "dialog-reopen-light-1440x900-agent-closed.png",
+    "state": "「改回草稿」重开警告弹窗 · 浅色（实况文案:改回草稿后，已用它画好的 1 张图会标为过期。）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "dialog-start-confirm-light-1440x900-agent-closed.png",
+    "state": "触发开工确认弹窗 · 浅色",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-library-final-dark-1440x900-agent-closed.png",
+    "state": "画风卡（画风库来源，已定稿）：只读描述 + 本作补充只读行（「本作补充:夜景霓虹…」）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-library-dark-1440x900-agent-closed.png",
+    "state": "画风卡（画风库来源，草稿）：只读描述 + 「在画风库中编辑」链接 + 本作补充 textarea（已填内容来自 bible.patch 同字段）",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-library-dark-1440x900-agent-open.png",
+    "state": "画风卡（画风库来源 + 本作补充）· Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-library-light-1440x900-agent-closed.png",
+    "state": "画风卡（画风库来源 + 本作补充）· 浅色 1440×900",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-library-light-1440x900-agent-open.png",
+    "state": "画风卡（画风库来源 + 本作补充）· 浅色 1440×900 · Agent 面板打开",
+    "checks": {
+      "agentOpen": true,
+      "overlapX": -52,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  },
+  {
+    "file": "style-library-dark-1920x1080-agent-closed.png",
+    "state": "画风卡（画风库来源 + 本作补充）· 深色 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  },
+  {
+    "file": "style-library-light-1920x1080-agent-closed.png",
+    "state": "画风卡（画风库来源 + 本作补充）· 浅色 1920×1080",
+    "checks": {
+      "agentOpen": false,
+      "overlapX": null,
+      "horizontalOverflow": false,
+      "nativeScrollbars": [],
+      "railHiddenItems": [],
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      }
+    }
+  }
+]

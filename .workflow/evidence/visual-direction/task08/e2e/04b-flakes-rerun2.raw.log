@@ -1,0 +1,24 @@
+npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Running 6 tests using 4 workers
+
+(node:169263) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:169264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:169266) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+(node:169273) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+[1/6] tests/e2e/m4-window-state.spec.ts:13:1 › M4 window bounds persist across launches and validate against the display
+[2/6] tests/e2e/m3-gate.spec.ts:28:1 › M3 full playback restores the staged sentence from real slots and continues across chapters
+[3/6] tests/e2e/m3-controls.spec.ts:239:2 › M3 player controls › persistent slots, thumbnails, history and reread survive restart
+[4/6] tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron
+[5/6] tests/e2e/m4-window-state.spec.ts:76:1 › M4 maximized state persists across launches
+[6/6] tests/e2e/m4-window-state.spec.ts:132:1 › M4 locale mirror is written when the interface language changes
+  6 passed (34.0s)

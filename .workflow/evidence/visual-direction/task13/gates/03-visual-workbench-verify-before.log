@@ -1,0 +1,4 @@
+=== CMD: pnpm exec tsx tests/fixtures/cassettes/visual-workbench/verify.ts ===
+chapter poll producing [["ch0001","producing"],["ch0002","waiting"]]
+Strict replay self-check passed: every request hit the combined cassette.
+EXIT verify: 0

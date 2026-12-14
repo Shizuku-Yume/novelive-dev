@@ -1,0 +1,15 @@
+command: headless npx playwright test tests/e2e/m1b-preparation-control.spec.ts tests/e2e/m4-production-queue.spec.ts tests/e2e/m5-delivery.spec.ts
+batch exit: 1 (m5-delivery failed under parallel load: creator backend reconnect after page.reload timed out; 2 passed)
+solo rerun: headless npx playwright test tests/e2e/m5-delivery.spec.ts -> exit 0, 1 passed (21.0s)
+
+--- batch log tail ---
+
+  1 failed
+    tests/e2e/m5-delivery.spec.ts:79:1 › M5 full delivery: creation, confirmations, edit, share, update, re-export and locales 
+  2 passed (18.4s)
+EXIT:1
+--- m5 solo tail ---
+
+Running 1 test using 1 worker
+·
+  1 passed (21.0s)

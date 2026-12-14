@@ -1,0 +1,103 @@
+{
+  "theme": "system",
+  "language": "zh-CN",
+  "projectDir": "/tmp/ac-audit/ui-completion/projects",
+  "models": {
+    "fast": {
+      "format": "openai-completions",
+      "compat": "auto",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "",
+      "contextWindow": null,
+      "apiKey": ""
+    },
+    "main": {
+      "format": "openai-completions",
+      "compat": "auto",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "",
+      "contextWindow": null,
+      "apiKey": "",
+      "inheritFast": true
+    },
+    "writing": {
+      "format": "openai-completions",
+      "compat": "auto",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "",
+      "contextWindow": null,
+      "apiKey": "",
+      "inheritFast": true
+    },
+    "visual": {
+      "format": "openai-completions",
+      "compat": "auto",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "",
+      "contextWindow": null,
+      "apiKey": "",
+      "inheritFast": true
+    },
+    "image": {
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "",
+      "apiKey": "",
+      "concurrency": 8,
+      "retries": 3,
+      "quality": "high",
+      "nativeMaxEdge": 1536,
+      "postProcess": "single",
+      "upscaleTier": "anime"
+    }
+  },
+  "providers": [
+    {
+      "id": "audit-offline",
+      "name": "本地审计配置",
+      "format": "openai-completions",
+      "compat": "openai",
+      "baseUrl": "http://127.0.0.1:1/v1",
+      "apiKey": "v2:6938b196115468233cdad31e:bd3a32451aee9b74d9adfda3e7f9c238:73d47bd9c20c4c27bf2c868c56f0ad6e",
+      "models": [
+        {
+          "id": "audit-text",
+          "name": "Audit Text",
+          "kind": "text",
+          "vision": true,
+          "contextWindow": 128000,
+          "maxOutputTokens": 4096
+        },
+        {
+          "id": "audit-image",
+          "name": "Audit Image",
+          "kind": "image",
+          "quality": "high",
+          "nativeMaxEdge": 1536,
+          "family": "openai"
+        }
+      ]
+    }
+  ],
+  "assignments": {
+    "fast": {
+      "providerId": "audit-offline",
+      "modelId": "audit-text"
+    },
+    "main": {
+      "providerId": "audit-offline",
+      "modelId": "audit-text"
+    },
+    "writing": {
+      "providerId": "audit-offline",
+      "modelId": "audit-text"
+    },
+    "visual": {
+      "providerId": "audit-offline",
+      "modelId": "audit-text"
+    },
+    "image": {
+      "providerId": "audit-offline",
+      "modelId": "audit-image"
+    }
+  }
+}
