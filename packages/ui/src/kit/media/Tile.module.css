@@ -1,0 +1,216 @@
+/* 固定图格（Tile/TileGrid/TileActions 共用）：九档尺寸全部取 --tile-* Token，
+   图格不随窗口拉伸；caption 渲染在图框下方；选中外圈描边 + 右上角勾选标。 */
+
+.tile {
+	display: inline-flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	min-width: 0;
+}
+
+/* ---- 固定尺寸图框：data-tile-frame + data-tile-variant 落在此盒上 ---- */
+.frame {
+	position: relative;
+	display: block;
+	flex: none;
+	overflow: hidden;
+	background: var(--color-surface-container);
+	border-radius: var(--radius-media-tile);
+}
+
+.frame::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 1px var(--hairline);
+	pointer-events: none;
+}
+
+.frame img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.frame[data-tile-variant="portrait"] img,
+.frame[data-tile-variant="look"] img {
+	object-position: top;
+}
+
+.frame[data-tile-variant="expression"] {
+	width: var(--tile-expression);
+	height: var(--tile-expression);
+}
+
+.frame[data-tile-variant="portrait"] {
+	width: var(--tile-portrait-w);
+	height: var(--tile-portrait-h);
+}
+
+.frame[data-tile-variant="scene"] {
+	width: var(--tile-scene-w);
+	height: var(--tile-scene-h);
+}
+
+.frame[data-tile-variant="look"] {
+	width: var(--tile-look-w);
+	height: var(--tile-look-h);
+}
+
+.frame[data-tile-variant="style"] {
+	width: var(--tile-style-w);
+	height: var(--tile-style-h);
+}
+
+.frame[data-tile-variant="redraw"] {
+	width: var(--tile-redraw-w);
+	height: var(--tile-redraw-h);
+}
+
+.frame[data-tile-variant="strip"] {
+	width: calc(var(--tile-strip-h) * 16 / 9);
+	height: var(--tile-strip-h);
+}
+
+.frame[data-tile-variant="strip"][data-strip-aspect="cast"] {
+	width: calc(var(--tile-strip-h) * 3 / 4);
+}
+
+.frame[data-tile-variant="cover"] {
+	width: var(--tile-cover-w);
+	height: calc(var(--tile-cover-w) * 4 / 3);
+	border-radius: var(--radius-media-thumb);
+	box-shadow: var(--shadow-chip);
+}
+
+.frame[data-tile-variant="cover"][data-cover-size="notice"] {
+	width: var(--tile-cover-notice-w);
+	height: calc(var(--tile-cover-notice-w) * 4 / 3);
+}
+
+.frame[data-tile-variant="avatar"] {
+	width: var(--tile-avatar-md);
+	height: var(--tile-avatar-md);
+	border-radius: var(--radius-full);
+}
+
+.frame[data-tile-variant="avatar"][data-avatar-size="sm"] {
+	width: var(--tile-avatar-sm);
+	height: var(--tile-avatar-sm);
+}
+
+/* ---- 交互：onClick 时整图按钮铺满图框，焦点环画在图框外圈（overflow:hidden 会裁掉按钮外描边） ---- */
+.hit {
+	position: absolute;
+	inset: 0;
+	padding: 0;
+}
+
+.frame:focus-within {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
+}
+
+/* ---- 选中 / 出错外圈 ---- */
+.frame[data-selected="true"] {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+.frame[data-invalid="true"] {
+	outline: 2px solid var(--color-error);
+	outline-offset: 2px;
+}
+
+.selectedCheck {
+	position: absolute;
+	top: var(--space-1);
+	right: var(--space-1);
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-px-2);
+	border-radius: var(--radius-tag);
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+}
+
+/* ---- 悬停操作区：平时隐藏，悬停/聚焦图格或自身时浮现 ---- */
+.tileActions {
+	position: absolute;
+	bottom: var(--space-2);
+	right: var(--space-2);
+	display: flex;
+	gap: var(--space-1);
+	z-index: 2;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+[data-tile-frame]:is(:hover, :focus-within) .tileActions,
+.tileActions:is(:hover, :focus-within) {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.tileActions :where(button) {
+	background: var(--surface-overlay);
+	box-shadow: var(--shadow-raised);
+}
+
+.tileActions :where(button):hover:not(:disabled) {
+	background: var(--color-surface-container-highest);
+}
+
+/* ---- 图框下方说明 ---- */
+.caption {
+	font-size: var(--text-12);
+	line-height: 1.5;
+	color: var(--color-on-surface-variant);
+}
+
+/* ---- TileGrid：auto-fill + 固定列宽 ---- */
+.grid {
+	--tile-grid-track: var(--tile-grid-cell);
+	display: grid;
+	grid-template-columns: repeat(auto-fill, var(--tile-grid-track));
+	justify-content: start;
+	gap: var(--space-3);
+}
+
+.grid[data-gap="sm"] {
+	gap: var(--space-2);
+}
+
+.grid[data-gap="lg"] {
+	gap: var(--space-4);
+}
+
+.grid[data-cell="expression"] {
+	--tile-grid-track: var(--tile-expression);
+}
+
+.grid[data-cell="portrait"] {
+	--tile-grid-track: var(--tile-portrait-w);
+}
+
+.grid[data-cell="scene"] {
+	--tile-grid-track: var(--tile-scene-w);
+}
+
+.grid[data-cell="look"] {
+	--tile-grid-track: var(--tile-look-w);
+}
+
+.grid[data-cell="style"] {
+	--tile-grid-track: var(--tile-style-w);
+}
+
+.grid[data-cell="redraw"] {
+	--tile-grid-track: var(--tile-redraw-w);
+}

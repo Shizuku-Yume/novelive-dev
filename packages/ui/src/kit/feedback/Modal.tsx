@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { type ReactNode, useEffect, useId } from 'react'
+import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { scoped } from '../../i18n'
 import { IconButton } from '../controls/IconButton'
@@ -9,6 +9,17 @@ import styles from './Modal.module.css'
 
 const t = scoped('kit')
 
+export interface ModalProps {
+	open: boolean
+	title: string
+	onClose: () => void
+	children: ReactNode
+	footer?: ReactNode
+	width?: number
+	closeDisabled?: boolean
+	testId?: string
+}
+
 export function Modal({
 	open,
 	title,
@@ -17,30 +28,26 @@ export function Modal({
 	footer,
 	width = 520,
 	closeDisabled = false,
-}: {
-	open: boolean
-	title: string
-	onClose: () => void
-	children: ReactNode
-	footer?: ReactNode
-	width?: number
-	closeDisabled?: boolean
-}) {
+	testId,
+}: ModalProps) {
 	const { mounted, state } = usePresence(open, 180)
 	const shown = useRetained({ title, children, footer, width }, open)
 	const headingId = useId()
 
+	const onCloseRef = useRef(onClose)
+	onCloseRef.current = onClose
+
 	useEffect(() => {
 		if (!open) return
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				event.stopPropagation()
-				if (!closeDisabled) onClose()
-			}
+			if (event.key !== 'Escape' || event.defaultPrevented) return
+			event.preventDefault()
+			event.stopPropagation()
+			if (!closeDisabled) onCloseRef.current()
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [open, onClose, closeDisabled])
+	}, [open, closeDisabled])
 
 	if (!mounted) return null
 	return createPortal(
@@ -52,6 +59,7 @@ export function Modal({
 				aria-labelledby={headingId}
 				className={styles.panel}
 				data-state={state}
+				data-testid={testId}
 				style={{ width: shown.width }}
 			>
 				<div className={styles.header}>

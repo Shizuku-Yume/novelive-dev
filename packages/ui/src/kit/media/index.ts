@@ -5,6 +5,11 @@ export {
 	GradientCover,
 } from './GradientCover'
 export {
+	RoleAvatar,
+	type RoleAvatarProps,
+	type RoleAvatarSize,
+} from './RoleAvatar'
+export {
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
 	type CrewRoleId,
@@ -13,4 +18,24 @@ export {
 	type RoleBadgeProps,
 	type RoleBadgeSize,
 } from './RoleBadge'
-export { WorkCover, type WorkCoverProps } from './WorkCover'
+export {
+	Tile,
+	type TileAvatarSize,
+	type TileCoverSize,
+	type TileProps,
+	type TileStripAspect,
+	type TileVariant,
+} from './Tile'
+export { TileActions, type TileActionsProps } from './TileActions'
+export {
+	TileGrid,
+	type TileGridCell,
+	type TileGridGap,
+	type TileGridProps,
+} from './TileGrid'
+export {
+	WorkCover,
+	type WorkCoverProps,
+	type WorkCoverSize,
+} from './WorkCover'
+export { ZoomImage, type ZoomImageCap, type ZoomImageProps } from './ZoomImage'

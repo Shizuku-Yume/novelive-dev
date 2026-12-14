@@ -11,6 +11,7 @@ import {
 	X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { i18n, type Locale, locales } from '../i18n'
 import {
 	Button,
@@ -53,7 +54,14 @@ import {
 } from '../kit'
 import markDark from './gallery-mark-dark.svg'
 import markLight from './gallery-mark-light.svg'
+import {
+	ChatDemoView,
+	CompareView,
+	DataWorkspaceView,
+	UsageFeedbackView,
+} from './KitCompositeViews'
 import styles from './KitGallery.module.css'
+import { StandardMediaView, WorkbenchLayoutView } from './KitLayoutMediaViews'
 
 /**
  * 控件画廊（/__dev/kit）：kit/controls 与 kit/content 全量原语的实物页，
@@ -93,6 +101,13 @@ type GalleryCopy = {
 	stepperSteps: string[]
 	workTitle: string
 	initialTitle: string
+	viewControls: string
+	viewStandard: string
+	viewWorkbench: string
+	viewData: string
+	viewUsage: string
+	viewCompare: string
+	viewChat: string
 	preset: string
 	presetFaithful: string
 	presetCondensed: string
@@ -164,6 +179,13 @@ const COPY: Record<Lang, GalleryCopy> = {
 		title: '控件画廊',
 		search: '搜索控件…',
 		language: '界面语言',
+		viewControls: '控件',
+		viewStandard: '标准页',
+		viewWorkbench: '工作台',
+		viewData: '数据',
+		viewUsage: '用量',
+		viewCompare: '比较',
+		viewChat: '会话',
 		theme: '主题',
 		light: '亮色',
 		dark: '暗色',
@@ -275,6 +297,13 @@ const COPY: Record<Lang, GalleryCopy> = {
 		title: '控制項畫廊',
 		search: '搜尋控制項…',
 		language: '介面語言',
+		viewControls: '控制項',
+		viewStandard: '標準頁',
+		viewWorkbench: '工作台',
+		viewData: '資料',
+		viewUsage: '用量',
+		viewCompare: '比較',
+		viewChat: '會話',
 		theme: '主題',
 		light: '亮色',
 		dark: '暗色',
@@ -386,6 +415,13 @@ const COPY: Record<Lang, GalleryCopy> = {
 		title: 'Kit Gallery',
 		search: 'Search controls…',
 		language: 'Language',
+		viewControls: 'Controls',
+		viewStandard: 'Standard Page',
+		viewWorkbench: 'Workbench',
+		viewData: 'Data',
+		viewUsage: 'Usage',
+		viewCompare: 'Compare',
+		viewChat: 'Chat',
 		theme: 'Theme',
 		light: 'Light',
 		dark: 'Dark',
@@ -512,6 +548,13 @@ const COPY: Record<Lang, GalleryCopy> = {
 		title: 'キットギャラリー',
 		search: 'コントロールを検索…',
 		language: '表示言語',
+		viewControls: 'コントロール',
+		viewStandard: '標準ページ',
+		viewWorkbench: 'ワークベンチ',
+		viewData: 'データ',
+		viewUsage: '利用量',
+		viewCompare: '比較',
+		viewChat: 'チャット',
 		theme: 'テーマ',
 		light: 'ライト',
 		dark: 'ダーク',
@@ -638,10 +681,40 @@ const FLOW_STAGE_IDS = [
 	'serial',
 ] as const
 
+type GalleryView =
+	| 'controls'
+	| 'standard'
+	| 'workbench'
+	| 'data'
+	| 'usage'
+	| 'compare'
+	| 'chat'
+
+const GALLERY_VIEWS: readonly GalleryView[] = [
+	'controls',
+	'standard',
+	'workbench',
+	'data',
+	'usage',
+	'compare',
+	'chat',
+]
+
 export function KitGallery() {
 	const [lang, setLang] = useLanguage()
 	const copy = COPY[lang]
 	const [theme, setTheme] = useTheme()
+
+	const [searchParams, setSearchParams] = useSearchParams()
+	const rawView = searchParams.get('view')
+	const view: GalleryView = GALLERY_VIEWS.includes(rawView as GalleryView)
+		? (rawView as GalleryView)
+		: 'controls'
+	const setView = (next: GalleryView) => {
+		setSearchParams(next === 'controls' ? {} : { view: next }, {
+			replace: true,
+		})
+	}
 
 	const [search, setSearch] = useState('')
 	const [tab, setTab] = useState<'all' | 'active' | 'done'>('all')
@@ -683,6 +756,49 @@ export function KitGallery() {
 					{copy.title}
 				</h1>
 				<SegmentedTabs
+					items={[
+						{
+							value: 'controls' as const,
+							label: copy.viewControls,
+							testId: 'kit-view-controls',
+						},
+						{
+							value: 'standard' as const,
+							label: copy.viewStandard,
+							testId: 'kit-view-standard',
+						},
+						{
+							value: 'workbench' as const,
+							label: copy.viewWorkbench,
+							testId: 'kit-view-workbench',
+						},
+						{
+							value: 'data' as const,
+							label: copy.viewData,
+							testId: 'kit-view-data',
+						},
+						{
+							value: 'usage' as const,
+							label: copy.viewUsage,
+							testId: 'kit-view-usage',
+						},
+						{
+							value: 'compare' as const,
+							label: copy.viewCompare,
+							testId: 'kit-view-compare',
+						},
+						{
+							value: 'chat' as const,
+							label: copy.viewChat,
+							testId: 'kit-view-chat',
+						},
+					]}
+					value={view}
+					onChange={setView}
+					ariaLabel={copy.title}
+					size="sm"
+				/>
+				<SegmentedTabs
 					items={LANG_ITEMS}
 					value={lang}
 					onChange={setLang}
@@ -716,519 +832,553 @@ export function KitGallery() {
 					testId="kit-search"
 				/>
 			</header>
-			<ScrollArea className={styles.scroll}>
-				<div className={styles.body}>
-					<div className={styles.column}>
-						{/* Section 1 — 按钮与图标按钮 */}
-						<section
-							className={`${styles.section} ${styles.secButtons}`}
-							data-testid="kit-sec-buttons"
-						>
-							<h2 className={styles.sectionTitle}>{copy.secButtons}</h2>
-							<div className={styles.group}>
-								<Button variant="primary" data-testid="kit-btn-primary">
-									{copy.start}
-								</Button>
-								<Button variant="secondary" data-testid="kit-btn-secondary">
-									{copy.save}
-								</Button>
-								<Button variant="ghost" data-testid="kit-btn-ghost">
-									{copy.back}
-								</Button>
-								<Button variant="danger" data-testid="kit-btn-danger">
-									{copy.abandon}
-								</Button>
-							</div>
-							<div className={styles.group}>
-								<Button variant="secondary" size="sm" data-testid="kit-btn-sm">
-									{copy.save}
-								</Button>
-								<Button disabled data-testid="kit-btn-disabled">
-									{copy.disabled}
-								</Button>
-								<Button variant="primary" loading data-testid="kit-btn-loading">
-									{copy.submitting}
-								</Button>
-								<span data-testid="kit-spinner">
-									<Spinner size={20} />
-								</span>
-							</div>
-							<div className={styles.group}>
-								<IconButton
-									icon={Search}
-									label={copy.search}
-									variant="ghost"
-									data-testid="kit-ib-md"
-								/>
-								<IconButton
-									icon={Pencil}
-									label={copy.save}
-									variant="secondary"
-									data-testid="kit-ib-secondary"
-								/>
-								<IconButton
-									icon={Plus}
-									label={copy.newWork}
-									variant="primary"
-									data-testid="kit-ib-primary"
-								/>
-								<IconButton
-									icon={ArrowLeft}
-									label={copy.back}
-									variant="secondary"
-									size="header"
-									data-testid="kit-ib-header"
-								/>
-								<IconButton
-									icon={X}
-									label={copy.close}
-									variant="ghost"
-									size="sm"
-									data-testid="kit-ib-sm"
-								/>
-							</div>
-						</section>
+			{view === 'controls' ? (
+				<ScrollArea className={styles.scroll}>
+					<div className={styles.body}>
+						<div className={styles.column}>
+							{/* Section 1 — 按钮与图标按钮 */}
+							<section
+								className={`${styles.section} ${styles.secButtons}`}
+								data-testid="kit-sec-buttons"
+							>
+								<h2 className={styles.sectionTitle}>{copy.secButtons}</h2>
+								<div className={styles.group}>
+									<Button variant="primary" data-testid="kit-btn-primary">
+										{copy.start}
+									</Button>
+									<Button variant="secondary" data-testid="kit-btn-secondary">
+										{copy.save}
+									</Button>
+									<Button variant="ghost" data-testid="kit-btn-ghost">
+										{copy.back}
+									</Button>
+									<Button variant="danger" data-testid="kit-btn-danger">
+										{copy.abandon}
+									</Button>
+								</div>
+								<div className={styles.group}>
+									<Button
+										variant="secondary"
+										size="sm"
+										data-testid="kit-btn-sm"
+									>
+										{copy.save}
+									</Button>
+									<Button disabled data-testid="kit-btn-disabled">
+										{copy.disabled}
+									</Button>
+									<Button
+										variant="primary"
+										loading
+										data-testid="kit-btn-loading"
+									>
+										{copy.submitting}
+									</Button>
+									<span data-testid="kit-spinner">
+										<Spinner size={20} />
+									</span>
+								</div>
+								<div className={styles.group}>
+									<IconButton
+										icon={Search}
+										label={copy.search}
+										variant="ghost"
+										data-testid="kit-ib-md"
+									/>
+									<IconButton
+										icon={Pencil}
+										label={copy.save}
+										variant="secondary"
+										data-testid="kit-ib-secondary"
+									/>
+									<IconButton
+										icon={Plus}
+										label={copy.newWork}
+										variant="primary"
+										data-testid="kit-ib-primary"
+									/>
+									<IconButton
+										icon={ArrowLeft}
+										label={copy.back}
+										variant="secondary"
+										size="header"
+										data-testid="kit-ib-header"
+									/>
+									<IconButton
+										icon={X}
+										label={copy.close}
+										variant="ghost"
+										size="sm"
+										data-testid="kit-ib-sm"
+									/>
+								</div>
+							</section>
 
-						{/* Section 2 — 分段、流程轨与步骤 */}
-						<section
-							className={`${styles.section} ${styles.secFlow}`}
-							data-testid="kit-sec-flow"
-						>
-							<h2 className={styles.sectionTitle}>{copy.secFlow}</h2>
-							<div className={styles.group} data-testid="kit-tabs-demo">
-								<SegmentedTabs
-									items={[
-										{
-											value: 'all' as const,
-											label: copy.all,
-											badge: 12,
-											testId: 'kit-tab-all',
-										},
-										{
-											value: 'active' as const,
-											label: copy.active,
-											badge: 3,
-											testId: 'kit-tab-active',
-										},
-										{
-											value: 'done' as const,
-											label: copy.doneTab,
-											badge: 9,
-											testId: 'kit-tab-done',
-										},
-									]}
-									value={tab}
-									onChange={setTab}
-									ariaLabel={copy.chapterList}
-								/>
-							</div>
-							<div data-testid="kit-flowrail">
-								<FlowRail
-									items={FLOW_STAGE_IDS.map((id, index) => ({
-										id,
-										label: copy.flowStages[index] ?? id,
-										status:
-											index < 3
-												? ('done' as const)
-												: index === 3
-													? ('current' as const)
-													: ('upcoming' as const),
-										onClick:
-											index < 3
-												? () => setFlowStage(copy.flowStages[index] ?? id)
-												: undefined,
-									}))}
-									ariaLabel={copy.flowAria}
-								/>
-							</div>
-							<p className={styles.note} data-testid="kit-flow-state">
-								{flowStage ? copy.flowView(flowStage) : copy.flowView('—')}
-							</p>
-							<div data-testid="kit-stepper">
-								<Stepper
-									steps={copy.stepperSteps}
-									current={step}
-									onStepClick={setStep}
-								/>
-							</div>
-						</section>
+							{/* Section 2 — 分段、流程轨与步骤 */}
+							<section
+								className={`${styles.section} ${styles.secFlow}`}
+								data-testid="kit-sec-flow"
+							>
+								<h2 className={styles.sectionTitle}>{copy.secFlow}</h2>
+								<div className={styles.group} data-testid="kit-tabs-demo">
+									<SegmentedTabs
+										items={[
+											{
+												value: 'all' as const,
+												label: copy.all,
+												badge: 12,
+												testId: 'kit-tab-all',
+											},
+											{
+												value: 'active' as const,
+												label: copy.active,
+												badge: 3,
+												testId: 'kit-tab-active',
+											},
+											{
+												value: 'done' as const,
+												label: copy.doneTab,
+												badge: 9,
+												testId: 'kit-tab-done',
+											},
+										]}
+										value={tab}
+										onChange={setTab}
+										ariaLabel={copy.chapterList}
+									/>
+								</div>
+								<div data-testid="kit-flowrail">
+									<FlowRail
+										items={FLOW_STAGE_IDS.map((id, index) => ({
+											id,
+											label: copy.flowStages[index] ?? id,
+											status:
+												index < 3
+													? ('done' as const)
+													: index === 3
+														? ('current' as const)
+														: ('upcoming' as const),
+											onClick:
+												index < 3
+													? () => setFlowStage(copy.flowStages[index] ?? id)
+													: undefined,
+										}))}
+										ariaLabel={copy.flowAria}
+									/>
+								</div>
+								<p className={styles.note} data-testid="kit-flow-state">
+									{flowStage ? copy.flowView(flowStage) : copy.flowView('—')}
+								</p>
+								<div data-testid="kit-stepper">
+									<Stepper
+										steps={copy.stepperSteps}
+										current={step}
+										onStepClick={setStep}
+									/>
+								</div>
+							</section>
 
-						{/* Section 3 — 表单与输入控件 */}
-						<section
-							className={`${styles.section} ${styles.secForms}`}
-							data-testid="kit-sec-forms"
-						>
-							<h2 className={styles.sectionTitle}>{copy.secForms}</h2>
-							<Card>
-								<div className={styles.formGrid}>
-									<div data-testid="kit-kvrow-specimen">
-										<KvRow label={copy.workTitle}>
-											<div data-testid="kit-field-title">
-												<TextInput value={title} onChange={setTitle} />
+							{/* Section 3 — 表单与输入控件 */}
+							<section
+								className={`${styles.section} ${styles.secForms}`}
+								data-testid="kit-sec-forms"
+							>
+								<h2 className={styles.sectionTitle}>{copy.secForms}</h2>
+								<Card>
+									<div className={styles.formGrid}>
+										<div data-testid="kit-kvrow-specimen">
+											<KvRow label={copy.workTitle}>
+												<div data-testid="kit-field-title">
+													<TextInput value={title} onChange={setTitle} />
+												</div>
+											</KvRow>
+										</div>
+										<KvRow label={copy.preset}>
+											<div data-testid="kit-field-preset">
+												<Select
+													value={preset}
+													onChange={setPreset}
+													options={[
+														{ value: 'faithful', label: copy.presetFaithful },
+														{ value: 'condensed', label: copy.presetCondensed },
+														{ value: 'polished', label: copy.presetPolished },
+													]}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.resolution}>
+											<div data-testid="kit-field-resolution">
+												<CompactSelect
+													value={resolution}
+													onChange={setResolution}
+													options={[
+														{ value: '2k', label: '2K' },
+														{ value: '4k', label: '4K' },
+													]}
+												/>
+											</div>
+										</KvRow>
+										<KvRow
+											label={copy.synopsis}
+											align="start"
+											className={styles.fieldWide}
+										>
+											<div data-testid="kit-field-synopsis">
+												<Textarea
+													value={synopsis}
+													onChange={setSynopsis}
+													rows={3}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.concurrency}>
+											<div data-testid="kit-field-concurrency">
+												<NumberInput
+													value={concurrency}
+													onChange={setConcurrency}
+													min={1}
+													max={8}
+													step={1}
+													ariaLabel={copy.concurrency}
+													suffix={copy.concurrencyUnit}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.density}>
+											<div data-testid="kit-field-density">
+												<Slider
+													value={density}
+													onChange={setDensity}
+													min={0}
+													max={100}
+													suffix="%"
+													aria-label={copy.density}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.accent}>
+											<div data-testid="kit-field-accent">
+												<ColorInput
+													value={accent}
+													onChange={setAccent}
+													aria-label={copy.accent}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.autoplay}>
+											<div data-testid="kit-field-autoplay">
+												<Toggle
+													on={autoplay}
+													onChange={setAutoplay}
+													aria-label={copy.autoplay}
+													data-testid="kit-toggle-autoplay"
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.checks}>
+											<div
+												className={styles.group}
+												data-testid="kit-field-checks"
+											>
+												<Checkbox
+													checked={fidelity}
+													onChange={setFidelity}
+													label={copy.fidelity}
+												/>
+												<Checkbox
+													checked={review}
+													onChange={setReview}
+													label={copy.review}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.proofread}>
+											<div data-testid="kit-field-proofread">
+												<RadioGroup
+													value={proofread}
+													onChange={setProofread}
+													options={[
+														{ value: 'verbatim', label: copy.proofVerbatim },
+														{ value: 'para', label: copy.proofPara },
+														{ value: 'digest', label: copy.proofDigest },
+													]}
+												/>
+											</div>
+										</KvRow>
+										<KvRow label={copy.modelKey}>
+											<div data-testid="kit-field-secret">
+												<Field label={copy.modelKey} hint={copy.keyHint}>
+													<PasswordInput
+														value={secret}
+														onChange={setSecret}
+														visible={secretVisible}
+														onVisibleChange={setSecretVisible}
+														aria-label={copy.modelKey}
+													/>
+												</Field>
+											</div>
+										</KvRow>
+										<KvRow
+											label={copy.sourceFiles}
+											align="start"
+											className={styles.fieldWide}
+										>
+											<div data-testid="kit-field-files">
+												<FileDrop
+													onFiles={(picked: File[]) =>
+														setFiles(picked.map((file: File) => file.name))
+													}
+													accept=".epub,.txt,.pdf"
+													multiple
+													title={copy.fileTitle}
+													description={copy.fileDesc}
+													actionLabel={copy.fileAction}
+													icon={<FileUp size={28} strokeWidth={1.5} />}
+													testId="kit-filedrop"
+												/>
+												<p
+													className={styles.note}
+													data-testid="kit-files-state"
+												>
+													{copy.filesPicked(files)}
+												</p>
+											</div>
+										</KvRow>
+										<KvRow label={copy.pace} className={styles.fieldWide}>
+											<div data-testid="kit-field-pace">
+												<FollowGlobalField
+													label={copy.pace}
+													globalValue={copy.paceGlobalValue}
+													isCustom={customPace}
+													onModeChange={setCustomPace}
+													testId="kit-follow-global"
+												>
+													<Select
+														value={pace}
+														onChange={setPace}
+														options={[
+															{ value: 'steady', label: copy.paceSteady },
+															{ value: 'rush', label: copy.paceRush },
+															{ value: 'polish', label: copy.pacePolish },
+														]}
+													/>
+												</FollowGlobalField>
 											</div>
 										</KvRow>
 									</div>
-									<KvRow label={copy.preset}>
-										<div data-testid="kit-field-preset">
-											<Select
-												value={preset}
-												onChange={setPreset}
-												options={[
-													{ value: 'faithful', label: copy.presetFaithful },
-													{ value: 'condensed', label: copy.presetCondensed },
-													{ value: 'polished', label: copy.presetPolished },
-												]}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.resolution}>
-										<div data-testid="kit-field-resolution">
-											<CompactSelect
-												value={resolution}
-												onChange={setResolution}
-												options={[
-													{ value: '2k', label: '2K' },
-													{ value: '4k', label: '4K' },
-												]}
-											/>
-										</div>
-									</KvRow>
-									<KvRow
-										label={copy.synopsis}
-										align="start"
-										className={styles.fieldWide}
-									>
-										<div data-testid="kit-field-synopsis">
-											<Textarea
-												value={synopsis}
-												onChange={setSynopsis}
-												rows={3}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.concurrency}>
-										<div data-testid="kit-field-concurrency">
-											<NumberInput
-												value={concurrency}
-												onChange={setConcurrency}
-												min={1}
-												max={8}
-												step={1}
-												ariaLabel={copy.concurrency}
-												suffix={copy.concurrencyUnit}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.density}>
-										<div data-testid="kit-field-density">
-											<Slider
-												value={density}
-												onChange={setDensity}
-												min={0}
-												max={100}
-												suffix="%"
-												aria-label={copy.density}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.accent}>
-										<div data-testid="kit-field-accent">
-											<ColorInput
-												value={accent}
-												onChange={setAccent}
-												aria-label={copy.accent}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.autoplay}>
-										<div data-testid="kit-field-autoplay">
-											<Toggle
-												on={autoplay}
-												onChange={setAutoplay}
-												aria-label={copy.autoplay}
-												data-testid="kit-toggle-autoplay"
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.checks}>
-										<div
-											className={styles.group}
-											data-testid="kit-field-checks"
-										>
-											<Checkbox
-												checked={fidelity}
-												onChange={setFidelity}
-												label={copy.fidelity}
-											/>
-											<Checkbox
-												checked={review}
-												onChange={setReview}
-												label={copy.review}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.proofread}>
-										<div data-testid="kit-field-proofread">
-											<RadioGroup
-												value={proofread}
-												onChange={setProofread}
-												options={[
-													{ value: 'verbatim', label: copy.proofVerbatim },
-													{ value: 'para', label: copy.proofPara },
-													{ value: 'digest', label: copy.proofDigest },
-												]}
-											/>
-										</div>
-									</KvRow>
-									<KvRow label={copy.modelKey}>
-										<div data-testid="kit-field-secret">
-											<Field label={copy.modelKey} hint={copy.keyHint}>
-												<PasswordInput
-													value={secret}
-													onChange={setSecret}
-													visible={secretVisible}
-													onVisibleChange={setSecretVisible}
-													aria-label={copy.modelKey}
-												/>
-											</Field>
-										</div>
-									</KvRow>
-									<KvRow
-										label={copy.sourceFiles}
-										align="start"
-										className={styles.fieldWide}
-									>
-										<div data-testid="kit-field-files">
-											<FileDrop
-												onFiles={(picked: File[]) =>
-													setFiles(picked.map((file: File) => file.name))
+								</Card>
+							</section>
+
+							{/* Section 4 — 内容与状态原语 */}
+							<section
+								className={`${styles.section} ${styles.secContent}`}
+								data-testid="kit-sec-content"
+							>
+								<h2 className={styles.sectionTitle}>{copy.secContent}</h2>
+								<SectionLabel>{copy.chapterList}</SectionLabel>
+								<Card padding="default" data-testid="kit-card">
+									<div className={styles.rows}>
+										{copy.rows.map((row, index) => (
+											<ListRow
+												key={row.title}
+												leading={
+													<span className={styles.rowNum}>{index + 1}</span>
 												}
-												accept=".epub,.txt,.pdf"
-												multiple
-												title={copy.fileTitle}
-												description={copy.fileDesc}
-												actionLabel={copy.fileAction}
-												icon={<FileUp size={28} strokeWidth={1.5} />}
-												testId="kit-filedrop"
+												title={row.title}
+												subtitle={row.subtitle}
+												trailing={
+													<ChapterStatusMark
+														status={
+															(['published', 'producing', 'waiting'] as const)[
+																index
+															] ?? 'published'
+														}
+														attention={index === 2}
+													/>
+												}
+												actions={
+													<IconButton
+														icon={Pencil}
+														label={copy.save}
+														size="sm"
+														data-testid={`kit-row-action-${index + 1}`}
+													/>
+												}
+												interactive
+												selected={selectedRow === index}
+												onClick={() => setSelectedRow(index)}
+												testId={`kit-row-${index + 1}`}
 											/>
-											<p className={styles.note} data-testid="kit-files-state">
-												{copy.filesPicked(files)}
-											</p>
-										</div>
-									</KvRow>
-									<KvRow label={copy.pace} className={styles.fieldWide}>
-										<div data-testid="kit-field-pace">
-											<FollowGlobalField
-												label={copy.pace}
-												globalValue={copy.paceGlobalValue}
-												isCustom={customPace}
-												onModeChange={setCustomPace}
-												testId="kit-follow-global"
+										))}
+									</div>
+								</Card>
+								<KvRow label={copy.statusRow} labelWidth="wide">
+									<div className={styles.group} data-testid="kit-status-words">
+										<StatusWord tone="neutral">{copy.swDraft}</StatusWord>
+										<StatusWord tone="accent">{copy.swQueued}</StatusWord>
+										<StatusWord tone="success">{copy.swDone}</StatusWord>
+										<StatusWord tone="warning">{copy.swPending}</StatusWord>
+										<StatusWord tone="danger">{copy.swFailed}</StatusWord>
+									</div>
+								</KvRow>
+								<div className={styles.group} data-testid="kit-status-tags">
+									<StatusTag tone="neutral">{copy.stIdle}</StatusTag>
+									<StatusTag tone="active">{copy.stPainting}</StatusTag>
+									<StatusTag tone="success" icon={Star}>
+										{copy.stPublished}
+									</StatusTag>
+									<StatusTag tone="warning">{copy.stPending}</StatusTag>
+									<StatusTag tone="error">{copy.stFailed}</StatusTag>
+									<StatusTag tone="active" busy>
+										{copy.stAnalyzing}
+									</StatusTag>
+								</div>
+								<div className={styles.group}>
+									<StatusPill status="published" />
+									<StatusPill status="producing" />
+									<StatusPill status="waiting" />
+								</div>
+								<div className={styles.group} data-testid="kit-chips">
+									{(['role', 'scene', 'prop', 'world'] as const).map(
+										(value, index) => (
+											<Chip
+												key={value}
+												active={chip === value}
+												aria-pressed={chip === value}
+												onClick={() => setChip(value)}
 											>
-												<Select
-													value={pace}
-													onChange={setPace}
-													options={[
-														{ value: 'steady', label: copy.paceSteady },
-														{ value: 'rush', label: copy.paceRush },
-														{ value: 'polish', label: copy.pacePolish },
-													]}
-												/>
-											</FollowGlobalField>
-										</div>
-									</KvRow>
+												{copy.chips[index]}
+											</Chip>
+										),
+									)}
 								</div>
-							</Card>
-						</section>
-
-						{/* Section 4 — 内容与状态原语 */}
-						<section
-							className={`${styles.section} ${styles.secContent}`}
-							data-testid="kit-sec-content"
-						>
-							<h2 className={styles.sectionTitle}>{copy.secContent}</h2>
-							<SectionLabel>{copy.chapterList}</SectionLabel>
-							<Card padding="default" data-testid="kit-card">
-								<div className={styles.rows}>
-									{copy.rows.map((row, index) => (
-										<ListRow
-											key={row.title}
-											leading={
-												<span className={styles.rowNum}>{index + 1}</span>
-											}
-											title={row.title}
-											subtitle={row.subtitle}
-											trailing={
-												<ChapterStatusMark
-													status={
-														(['published', 'producing', 'waiting'] as const)[
-															index
-														] ?? 'published'
-													}
-													attention={index === 2}
-												/>
-											}
-											actions={
-												<IconButton
-													icon={Pencil}
-													label={copy.save}
-													size="sm"
-													data-testid={`kit-row-action-${index + 1}`}
-												/>
-											}
-											interactive
-											selected={selectedRow === index}
-											onClick={() => setSelectedRow(index)}
-											testId={`kit-row-${index + 1}`}
-										/>
-									))}
+								<div className={styles.stack} data-testid="kit-progress">
+									<ProgressMeter
+										value={0.62}
+										ariaLabel={copy.pmIllustration}
+										active
+									/>
+									<ProgressMeter
+										value={0.4}
+										size="sm"
+										tone="success"
+										ariaLabel={copy.pmChapter}
+									/>
+									<ProgressMeter indeterminate ariaLabel={copy.pmStyle} />
 								</div>
-							</Card>
-							<KvRow label={copy.statusRow} labelWidth="wide">
-								<div className={styles.group} data-testid="kit-status-words">
-									<StatusWord tone="neutral">{copy.swDraft}</StatusWord>
-									<StatusWord tone="accent">{copy.swQueued}</StatusWord>
-									<StatusWord tone="success">{copy.swDone}</StatusWord>
-									<StatusWord tone="warning">{copy.swPending}</StatusWord>
-									<StatusWord tone="danger">{copy.swFailed}</StatusWord>
+								<MetaLine items={copy.meta} />
+								<div className={styles.group}>
+									<Button
+										variant="secondary"
+										size="sm"
+										onClick={() => setCollapseOpen((open) => !open)}
+										data-testid="kit-collapse-toggle"
+									>
+										{collapseOpen ? copy.collapseHide : copy.collapseShow}
+									</Button>
+									<Dropdown
+										trigger={copy.moreActions}
+										label={copy.chapterActions}
+										className={buttonClasses('secondary', 'sm')}
+										triggerTestId="kit-dropdown"
+										items={[
+											{
+												label: copy.ddRename,
+												icon: Pencil,
+												testId: 'kit-dd-rename',
+												onSelect: () => setLastAction(copy.ddRename),
+											},
+											{
+												label: copy.ddCopy,
+												icon: Copy,
+												testId: 'kit-dd-copy',
+												onSelect: () => setLastAction(copy.ddCopy),
+											},
+											{
+												label: copy.ddDelete,
+												icon: Trash2,
+												danger: true,
+												testId: 'kit-dd-delete',
+												onSelect: () => setLastAction(copy.ddDelete),
+											},
+										]}
+									/>
 								</div>
-							</KvRow>
-							<div className={styles.group} data-testid="kit-status-tags">
-								<StatusTag tone="neutral">{copy.stIdle}</StatusTag>
-								<StatusTag tone="active">{copy.stPainting}</StatusTag>
-								<StatusTag tone="success" icon={Star}>
-									{copy.stPublished}
-								</StatusTag>
-								<StatusTag tone="warning">{copy.stPending}</StatusTag>
-								<StatusTag tone="error">{copy.stFailed}</StatusTag>
-								<StatusTag tone="active" busy>
-									{copy.stAnalyzing}
-								</StatusTag>
-							</div>
-							<div className={styles.group}>
-								<StatusPill status="published" />
-								<StatusPill status="producing" />
-								<StatusPill status="waiting" />
-							</div>
-							<div className={styles.group} data-testid="kit-chips">
-								{(['role', 'scene', 'prop', 'world'] as const).map(
-									(value, index) => (
-										<Chip
-											key={value}
-											active={chip === value}
-											aria-pressed={chip === value}
-											onClick={() => setChip(value)}
-										>
-											{copy.chips[index]}
-										</Chip>
-									),
-								)}
-							</div>
-							<div className={styles.stack} data-testid="kit-progress">
-								<ProgressMeter
-									value={0.62}
-									ariaLabel={copy.pmIllustration}
-									active
-								/>
-								<ProgressMeter
-									value={0.4}
-									size="sm"
-									tone="success"
-									ariaLabel={copy.pmChapter}
-								/>
-								<ProgressMeter indeterminate ariaLabel={copy.pmStyle} />
-							</div>
-							<MetaLine items={copy.meta} />
-							<div className={styles.group}>
-								<Button
-									variant="secondary"
-									size="sm"
-									onClick={() => setCollapseOpen((open) => !open)}
-									data-testid="kit-collapse-toggle"
-								>
-									{collapseOpen ? copy.collapseHide : copy.collapseShow}
-								</Button>
-								<Dropdown
-									trigger={copy.moreActions}
-									label={copy.chapterActions}
-									className={buttonClasses('secondary', 'sm')}
-									triggerTestId="kit-dropdown"
-									items={[
-										{
-											label: copy.ddRename,
-											icon: Pencil,
-											testId: 'kit-dd-rename',
-											onSelect: () => setLastAction(copy.ddRename),
-										},
-										{
-											label: copy.ddCopy,
-											icon: Copy,
-											testId: 'kit-dd-copy',
-											onSelect: () => setLastAction(copy.ddCopy),
-										},
-										{
-											label: copy.ddDelete,
-											icon: Trash2,
-											danger: true,
-											testId: 'kit-dd-delete',
-											onSelect: () => setLastAction(copy.ddDelete),
-										},
-									]}
-								/>
-							</div>
-							<p className={styles.note} data-testid="kit-action-state">
-								{lastAction
-									? copy.lastAction(lastAction)
-									: copy.lastAction('—')}
-							</p>
-							<Collapse open={collapseOpen}>
-								<p className={styles.note} data-testid="kit-collapse-body">
-									{copy.collapseBody}
+								<p className={styles.note} data-testid="kit-action-state">
+									{lastAction
+										? copy.lastAction(lastAction)
+										: copy.lastAction('—')}
 								</p>
-							</Collapse>
-							<div data-testid="kit-empty">
-								<EmptyState
-									icon={Inbox}
-									title={copy.emptyTitle}
-									text={copy.emptyText}
-								/>
-							</div>
-						</section>
-
-						{/* Section 5 — 下沉表面与系列色 */}
-						<section
-							className={`${styles.section} ${styles.secSurfaces}`}
-							data-testid="kit-sec-surfaces"
-						>
-							<h2 className={styles.sectionTitle}>{copy.secSurfaces}</h2>
-							<div className={styles.sunkenPanel}>
-								<p className={styles.sunkenNote} data-testid="kit-sunken-note">
-									{copy.sunkenNote}
-								</p>
-								<div className={styles.swatches}>
-									<span className={styles.swatchLabel}>{copy.seriesLabel}</span>
-									{(
-										[
-											styles.swatchC1,
-											styles.swatchC2,
-											styles.swatchC3,
-											styles.swatchC4,
-											styles.swatchC5,
-											styles.swatchC6,
-										] as const
-									).map((swatch, index) => (
-										<span
-											key={swatch}
-											className={`${styles.swatch} ${swatch}`}
-											data-testid={`kit-series-c${index + 1}`}
-										/>
-									))}
+								<Collapse open={collapseOpen}>
+									<p className={styles.note} data-testid="kit-collapse-body">
+										{copy.collapseBody}
+									</p>
+								</Collapse>
+								<div data-testid="kit-empty">
+									<EmptyState
+										icon={Inbox}
+										title={copy.emptyTitle}
+										text={copy.emptyText}
+									/>
 								</div>
-							</div>
-						</section>
+							</section>
+
+							{/* Section 5 — 下沉表面与系列色 */}
+							<section
+								className={`${styles.section} ${styles.secSurfaces}`}
+								data-testid="kit-sec-surfaces"
+							>
+								<h2 className={styles.sectionTitle}>{copy.secSurfaces}</h2>
+								<div className={styles.sunkenPanel}>
+									<p
+										className={styles.sunkenNote}
+										data-testid="kit-sunken-note"
+									>
+										{copy.sunkenNote}
+									</p>
+									<div className={styles.swatches}>
+										<span className={styles.swatchLabel}>
+											{copy.seriesLabel}
+										</span>
+										{(
+											[
+												styles.swatchC1,
+												styles.swatchC2,
+												styles.swatchC3,
+												styles.swatchC4,
+												styles.swatchC5,
+												styles.swatchC6,
+											] as const
+										).map((swatch, index) => (
+											<span
+												key={swatch}
+												className={`${styles.swatch} ${swatch}`}
+												data-testid={`kit-series-c${index + 1}`}
+											/>
+										))}
+									</div>
+								</div>
+							</section>
+						</div>
 					</div>
+				</ScrollArea>
+			) : (
+				<div className={styles.viewStage}>
+					{view === 'standard' ? (
+						<StandardMediaView lang={lang} />
+					) : view === 'workbench' ? (
+						<WorkbenchLayoutView lang={lang} />
+					) : view === 'data' ? (
+						<DataWorkspaceView lang={lang} />
+					) : view === 'usage' ? (
+						<UsageFeedbackView lang={lang} />
+					) : view === 'compare' ? (
+						<CompareView lang={lang} />
+					) : (
+						<ChatDemoView lang={lang} />
+					)}
 				</div>
-			</ScrollArea>
+			)}
 		</div>
 	)
 }
