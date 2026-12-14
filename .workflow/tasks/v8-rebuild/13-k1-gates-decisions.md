@@ -5,6 +5,8 @@
 **Covers:** W2
 **Files:** `packages/creator/src/domain/{gates,items,decisions}/**`, `packages/creator/src/contract/{items,decisions,workflow}.ts`, `packages/creator/src/app/handlers/{items,decisions}.ts`, `packages/creator/src/crew/workflow/plan/**`（门禁求值）, `tests/unit/v8/k1-decisions.test.ts`, `packages/creator/src/domain/outline/**`, `packages/creator/src/crew/tools/source/**`（目录操作部分）, `packages/creator/src/contract/outline.ts`, `packages/creator/src/app/handlers/outline.ts`, `tests/unit/v8/k1-outline.test.ts`, `packages/creator/src/crew/workflow/{queue,recovery}/**`, `packages/creator/src/domain/execution/**`（队列与接续部分）, `packages/creator/src/contract/queue.ts`, `packages/creator/src/app/handlers/queue.ts`, `tests/unit/v8/k5-queue.test.ts`
 **Read first:** `.workflow/research/ux-direction-v7.md` §4.2–4.3、K1（目录与回看除外）；`.workflow/specs/v8-rebuild.md`「3」门禁与事项；`.workflow/research/ux-direction-v7.md` K1 目录与「目录范围」、§4.1 目录回看；`.workflow/decisions.md` 2026-12-14「v8 落地一致性」；`.workflow/research/ux-direction-v7.md` §5、§5.1、K5；`.workflow/specs/v8-rebuild.md`「3」单槽
+**Base commit:** 650bb04d7c34e4e00aa3b5ca27acc133be544c9d
+**Status:** active
 
 - [ ] 本任务由原 13、14、16 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] wire 共同身份、执行身份与事务接缝 from 09；选图决定走 09 的候选组采用
