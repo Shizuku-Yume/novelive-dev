@@ -5,11 +5,6 @@ import {
 import { Activity, BarChart3, FileText, Image } from 'lucide-react'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Card } from '../../components/Card'
-import { Banner } from '../../components/Extended'
-import { Details, ErrorNotice, LoadingState } from '../../components/Feedback'
-import { CompactSelect } from '../../components/Form'
-import { EmptyState, Page } from '../../components/Page'
 import {
 	formatUnreadableProjectReason,
 	type HumanizedError,
@@ -19,6 +14,16 @@ import { formatPath, useHomeDir } from '../../format/path'
 import { formatWorkTitle, workTitlesFromList } from '../../format/work'
 import type { ShellOutletContext } from '../../hooks/shell-context'
 import { i18n, scoped } from '../../i18n'
+import {
+	Banner,
+	Card,
+	CompactSelect,
+	Details,
+	EmptyState,
+	ErrorNotice,
+	LoadingState,
+	Page,
+} from '../../kit'
 import { AggregateTable, Stat } from './Aggregates'
 import { formatPeriodDisplay } from './date-format'
 import { RangeInput } from './RangeInput'
@@ -330,7 +335,6 @@ export function UsagePage() {
 								icon={BarChart3}
 								title={t('暂无用量记录')}
 								text={t('开始创作后，这里会记录每次模型调用。')}
-								card
 							/>
 						) : (
 							<>
@@ -401,7 +405,6 @@ export function UsagePage() {
 										icon={BarChart3}
 										title={t('暂无用量记录')}
 										text={t('换个过滤条件试试。')}
-										card
 									/>
 								) : (
 									<>

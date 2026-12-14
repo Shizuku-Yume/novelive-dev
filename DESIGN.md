@@ -1,95 +1,175 @@
 # Novelive 界面设计指南
 
-说明 Novelive 界面的视觉方向、Design Tokens 与组件复用约定及文案原则。
+说明 Novelive 界面的视觉方向、版面体系、Design Tokens、控件库规格、样式分层与文案规范。产品与交互流程见 [Novelive 产品概述](./docs/product.md) 与 [界面与流程](./docs/ux.md)。
 
 ## 视觉方向
 
-整体保留**暖灰纸感 + 玻璃拟态**方向，不用浮雕，界面安静、低饱和。产品与界面交互关系见 [Novelive 产品概述](./docs/product.md) 与 [界面与流程](./docs/ux.md)。
+整体采用**冷白（亮色）+ 黑曜石（暗色）**双主题，界面低饱和、不用浮雕（左上白光加右下阴影的凸起效果）。
 
-- **亮色**：暖灰纸底，带细颗粒和横向纤维的纸张底纹。
-- **暗色**：黑曜石。近黑底色，带一点冷色反光，不用顶部高光线。
-- **表面阶梯**：亮暗两套都从语义表面 Tokens 取值——`--surface-canvas`（页面画布）、`--surface-sunken`（下沉区）、`--surface-raised`（抬起的卡片与面板）、`--surface-overlay`（弹窗、抽屉等浮层），分隔细线用 `--hairline` / `--hairline-strong`，浮层阴影统一用 `--shadow-overlay`。暗色下每一级是不透明实色，靠明度阶梯读层级，不靠模糊。
-- **模糊的边界**：`backdrop-filter` 只留给真正叠在画面上的内容（播放器覆盖层、灯箱）。实底界面 chrome（侧边栏、卡片、按钮、弹窗、抽屉）**不用** backdrop-filter——暗色不透明表面上的模糊读不出层次，只是浪费合成层。
-- 底纹和玻璃描边都是 Tokens（`--page-texture`、`--glass-border`），亮暗两套各自定义。
-- 不用浮雕（左上白光加右下阴影的凸起效果）。次要按钮（`Button` 默认样式，如“导入作品包”“更多”）、图标底座和侧边栏里单独的条目（Novelive Agent、全局制作状态）都用玻璃面板；可点的玻璃面板悬停时底色变亮，和导航选中项一致。
-- **图标**：界面和播放器统一用 lucide 细线图标，线宽 1.8，不用带填充的图标。
-- **标签与圆角**：文字标签（`Chip`、角标、状态标签、步骤项、Toast）统一用柔和同心圆角矩形，**禁止**在文字标签上使用 `border-radius: var(--radius-full)` 做成细长胶囊；`--radius-full` 仅用于开关/单选圆点和进度条。圆角一律写**语义 Token**，不写物理阶梯：
-  - `--radius-shell`（20px）：壳层——侧边栏、Agent 面板、Modal、Drawer 前缘。
-  - `--radius-card`（16px）：卡片层——Card、Banner、面板、舞台、popover/menu/toast/空态图标。
-  - `--radius-inset`（12px）：内嵌层——拖放区、嵌套子卡、导航项、行悬停、缩略图、瓷贴、详情折叠区。
-  - `--radius-control`（10px）：控件层——Button、IconButton、Input、Select、Textarea、搜索框、步骤条、Tabs/分段/主题切换容器。
-  - `--radius-tag`（6px）：标签层——Chip、状态标签、角标、kbd（10px 容器内的分段激活项按同心圆角减内边距取 7–8px）。
-- **空态与主操作**：列表有内容时主操作在页头；列表为空时主操作放到空态里——**两者不同时出现**，空态不再套大卡框（borderless 透明底 + 56×56 圆角方形图标，`--radius-card` / `--surface-sunken` / 1px hairline）。
-- **输入框聚焦**：输入框、下拉与多行文本域聚焦时**不用生硬实线描边**，改为底色轻提亮（`--white-90`）叠加柔和聚焦阴影（`--shadow-focus`）。
+- **亮色**：冷白画布（`--surface-canvas: #ffffff`），侧栏与工作台面板两翼下沉为浅冷灰（`--surface-sunken: #f4f5f7`），抬起卡片（`--surface-raised: #ffffff`）与浮层（`--surface-overlay: #ffffff`）依靠 `--glass-border` / `--hairline` 与微影区分层级。
+- **暗色**：黑曜石不透明阶梯，从画布（`#0f0f12`）→ 下沉（`#131316`）→ 抬起（`#18181c`）→ 浮层（`#1f1f24`）逐级提亮，靠明度阶梯读出层级，不靠模糊或顶部高光线。
+- **纹理、反光与阴影**：底纹与冷色反光由 `--page-texture` 定义（亮色保留极轻左上微光，暗色仅留左上方冷色径向反光）；分隔线用 `--hairline` / `--hairline-strong`，阴影按层级取 `--shadow-glass`、`--shadow-raised`、`--shadow-pop`、`--shadow-overlay`、`--shadow-inset`、`--shadow-chip`。
+- **下沉面对比度**：`--surface-sunken` 上的 12px 次级小字使用高对比度文字颜色，亮暗双主题下均满足 WCAG AA（≥ 4.5:1）。
+- **模糊边界**：`backdrop-filter` 仅用于真正叠在画面上的播放器覆盖层与灯箱；实底界面（侧栏、卡片、按钮、弹窗、抽屉、右侧会话面板）不使用模糊，避免无谓合成层与暗面发灰。
+- **按钮与玻璃材质**：次要按钮（`Button variant="secondary"`）与卡片共用 `--surface-raised`、`--glass-border` 与 `--shadow-glass`；`ghost` 按钮与侧栏/列表交互项悬停时叠加 `--accent-wash`。
+- **图标**：全界面与播放器统一使用 lucide 细线图标，线宽 1.8，不使用填充图标。
+- **语义圆角与图片三档圆角**：所有圆角引用语义 Token，禁止在样式中写物理圆角阶梯或硬编码 `px`：
+  - 界面五档：`--radius-shell`（20px，侧栏、工作台面板、会话面板、Modal、Drawer 前缘）、`--radius-card`（16px，Card、Banner、Popover、Toast、空态图标底框）、`--radius-inset`（12px，拖放区、嵌套子卡、导航项、列表行悬停、工作台内嵌区）、`--radius-control`（10px，按钮、输入框、分段容器、搜索框、步骤条；容器内激活项使用同心内衬圆角 `--radius-control-inset: 7px`）、`--radius-tag`（6px，Chip、StatusTag、角标、kbd）。
+  - 图片三档：`--radius-media-hero`（`var(--radius-card)`，16px，主图与大图预览）、`--radius-media-tile`（`var(--radius-inset)`，12px，固定图格、缩略图、立绘、场景与画风样张）、`--radius-media-thumb`（`var(--radius-tag)`，6px，书库与通知小封面、微缩图）。
+  - `--radius-full` 仅用于开关/单选圆点、圆形头像与进度条，禁止用于文字标签或胶囊按钮。
+- **图片呈现**：图片尺寸由容器固定比例决定，内部加 1px `--hairline` 内描边；图片说明写在图片下方，不在图片上贴字；选中态（如候选对比）使用高对比外圈描边与勾选标。正式全屏舞台按安全区铺满。
+- **系列色**：用量图表等数据可视化使用 `--c1` 至 `--c6`，以 `oklch(from var(--stage-accent) ...)` 从主色派生（亮色 `--series-lightness: 0.58`，暗色提亮至 `0.72`），不使用灰阶。
+- **输入框与焦点**：输入框、下拉与多行文本域聚焦时不使用生硬实线描边，改用 `--shadow-focus` 与轻度边框变色；所有可交互元素必须保留可见的键盘 `:focus-visible` 焦点环（宽/偏移/颜色取 `--focus-ring-width` / `--focus-ring-offset` / `--focus-ring-color`）。
+- **空态与主操作**：列表有数据时主操作放在页头，列表为空时放到空态内（两者不同时出现）；空态不套大卡框，采用透明底与 56×56（`--empty-icon-size`）圆角图标框。
 
-## 导航
+## 导航与外壳
 
-- 全局导航是左侧边栏：书库、用量、设置；底部是全局制作状态（点开看队列）和主题切换。
-- 侧边栏一直显示一部作品的分区：在作品页面里是“当前作品”，在其他页面里是“最近打开”，可以直接切换到别的作品。分区里有概览、游玩；工程还有制作、编辑、设定集。
-- 工程的分区下面有单独的“Novelive Agent”按钮（也可以按 Ctrl/⌘+J），打开盖在主区域右侧的 Agent 面板，不挤压当前页面；面板可以全屏，盖住整个主区域。编辑器、设定集会把当前位置（某章某句、某个条目）带给面板。
-- 播放器和首次打开的引导页全屏显示，不带侧边栏。
-- **窗口顶栏**：Windows / Linux 不用系统标题栏和菜单栏，由应用自绘一条透明顶栏（整条可拖动，右侧是最小化、最大化 / 还原、关闭），弹窗、抽屉和提示从顶栏下方开始；macOS 保留系统红绿灯。播放器仍铺满窗口，只在右上角浮一组窗口控件，移上去才出现；全屏时顶栏隐藏。
-- **下拉选择**：沿用原生 `<select>` 的语义与键盘操作，弹出列表用可定制 select（`appearance: base-select`）画成玻璃面板，选中项行尾带细线对勾，亮暗两套都取 Tokens，不出现系统默认下拉列表。
+- **共用外壳**：创作与「只游玩」共用同一个 248px（`--sidebar-w`）悬浮侧栏（距边 12px，圆角 20px `--radius-shell`，材质 `--surface-sunken`）与画风库入口。不按首次欢迎选择隐藏功能；导入作品与工程的功能差异仅由作品来源（只读安装包 vs 可编辑工程）决定。
+- **首次欢迎与书库入口**：首次启动全屏欢迎页仅两步（「界面语言」→「创作还是只游玩」，选择语言后立即切换全局文案），两路结束后均进入书库，不在欢迎页配置模型。未配置可用模型时点击「新建作品」，直接进入「设置 → 模型与供应商」，配好后带原有选择返回新建页。
+- **侧栏结构**：
+  - 顶部字标右侧放置唯一铃铛按钮，点击在原位锚定弹出通知浮层（宽 `380px` `--popover-notifications-w`、最高 `70vh` `--popover-notifications-max-h`、材质同侧栏，按作品分组展示 28px 封面、待确认数、24px 成员头像行与相对时间，已处理项折叠至组尾，底部提供「全部标为已读」），不在页头复制铃铛，不另设通知页面路由。
+  - 全局导航依次为：书库、画风库、用量、设置。
+  - 当前作品分区依次为：当前作品卡、制作台（展开真实成员工作行并显示当前动作；空闲成员合并为一行；点击成员打开右侧该成员真实会话）、设定集、剧本、试玩。
+  - 底部固定全局制作槽状态卡（显示槽状态与占用作品，整卡直达制作队列）与主题切换。
+- **取消导航下拉**：导航对象一律使用列表或目录，禁止在导航中使用下拉菜单；制作台看板、剧本、目录审阅与回看、播放器章节选择共用统一目录组件 `ChapterNav`（卷标题、章序号/章名/状态词、当前章展开场次，不另算章序）。
+- **右侧会话面板**：宽 392px（`--chat-width`）、距边缘 12px（`--chat-gap`）、内容最大宽 820px（`--chat-max-content`）、圆角 20px（`--radius-shell`），使用不透明实底（材质同侧栏）。面板覆盖在主区域或舞台上方，不挤压内容、不缩小舞台，圆角外无遮罩；最大化后铺满主区域，底色保持一致。
+- **窗口顶栏**：Windows / Linux 由应用自绘 36px（`--titlebar-height`）透明可拖动标题栏，右侧窗口按钮宽 46px（`--window-btn-w`），macOS 保留系统红绿灯；弹窗、抽屉与通知从顶栏下方开始，全屏时顶栏隐藏。
 
-## 播放器
+## 播放器（T3 舞台）
 
-- 播放器舞台与对话框是沉浸式游戏画面，不出现创作控件；**默认系统菜单、章末卡片与存读档/记录/章节/设置覆盖层沿用应用自身的界面风格与 Design Tokens**（亮色暖灰纸感玻璃 / 暗色黑曜石），不在默认态套用作品配色皮肤。若作品希望菜单与界面跟随自身基调，由作品的自定义 CSS 覆盖实现（见 [作品格式与工程](./docs/work-format.md)）。
-- 点“游玩”直接从上次的进度进入，不做标题画面；进入时有一段淡入。
-- 对话框内置两种默认样式：柔边通栏（默认）和浅色纸笺；其他样式由作品自定义 CSS 实现。
-- 快捷控制栏只用图标（lucide，细线），鼠标移上去才显示名称；图标旁不加文字。
-- 对话框在画面底部；快捷按钮在对话框右下角。画面铺满窗口，不留黑边。存读档、设置、记录、章节都是整页覆盖界面。Esc 或右键打开系统菜单。
-- 自己工程的作品在系统菜单里多一项“在编辑器中打开这里”，这是播放器里唯一和创作有关的东西。
-- 创作时快速检查用编辑器里的“预览”，在编辑器舞台上从当前句往下播，可以边播边改。
+- **全屏舞台**：游玩与各章试玩沿用 0.2.0 全屏舞台外观（`T3`，`position: fixed; inset: 0`），按安全区铺满，正常播放时无顶栏、无遮罩。点「游玩」直接从上次进度进入，不做标题画面。
+- **对话与控制栏**：沿用底部渐变对话区、角色名细下划线、22px 正文，以及右下角 16px 半透明白色分组图标栏（组间竖线分隔，悬停显示名称，图标旁不加文字）。
+- **毛玻璃覆盖层**：系统菜单、存读档、回看、统一章节目录 `ChapterNav` 与设置在暂停画面上以毛玻璃覆盖层呈现，「‹ 播放」回到原位。默认样式沿用应用自身的界面风格与 Design Tokens，作品如需跟随自身基调可通过自定义 CSS 覆盖（见 [作品格式与工程](./docs/work-format.md)）。
+- **工程每章协作**：工程的每一个可玩章右上角提供与右下角同风格的透明图标按钮「问制作组」与「去剧本」；遇到首章门禁时增加透明图标加文字的「确认本章」。
+- **舞台图层定位**：在工程的每一个可玩章中，创作者可在舞台上选择实际可见图层（**背景、人物立绘、表情、剧情插图**）并进入制作组会话，附带该图层自身的真实资产与版本身份（按实际可见图层与资产版本定位，不以章节代替对象，也不借用背景、说话人、剧本或画风修订）。
+- **会话与原地刷新**：在播放器中打开「问制作组」时，右侧不透明会话面板覆盖舞台而不缩小舞台、无遮罩；改动正式交付并切换可玩发布或正式资源时，舞台在当前位置原地刷新并提示「已更新」。
+- **只读安装包**：导入的作品包仅提供游玩功能，不显示创作、编辑或图层修改入口；另存为工程后开放创作入口。
+- **比例边界**：16:9 仅约束制作预览、场景图格与预览容器，不约束全屏游玩舞台。
 
 ## 版面与交互
 
-- **一个主操作**：每页只有一个主操作按钮，放在标题右边。其余操作收进“更多”菜单，或者放到它作用的那一行上。
-- **不写说明性小字**：默认不写。标题下不放说明副标题，输入框下不放提示，区块标题旁不放解释。控件名称本身要能说清楚它是什么。只有操作会带来看不出来的后果（不可撤销、会重做已完成的内容、会中断正在进行的请求）时，才在确认弹窗里写一句。确实需要的背景解释放进 ⓘ 提示，而且一页最多一两个。
-- **列表行只放必要信息**：序号、标题、状态。行内操作平时隐藏，鼠标移上去或键盘聚焦时才出现（`.hover-row` / `.row-actions`）；不常用的放进行尾的 ⋯ 菜单。
-- **一屏一个焦点**：辅助内容（原文对照、修改历史、详情）用可以收起的侧栏或抽屉，默认收起。
-- **间距**：只用 `--space-*`。区块之间 48px，卡片内边距 24px，列表行高不低于 52px，同组控件之间 12px。
-- **内容宽度**：表单和设置类不超过 760px（`width="form"`），列表类不超过 960px（`width="list"`），一般工作台不超过 1200px（`width="workbench"`）。**设定集这类多栏资料工作台用 `Page width="full"`**：不设居中上限、占满主区域，页头压缩为 64px 高的工作台页头（标题、分区切换与主操作同一行），把纵向空间全部留给内容栏。
-- **提示横幅**：只在需要创作者动手时出现，可以关掉；同类问题合成一条，比如“2 章需要处理”。
-- **并排卡片**：一行最多 3 张，放不下就换行；书库作品卡采用紧凑横卡（左侧精装缩略封面 + 右侧信息与进度），避免封面占屏过大。
-- **Agent 输入框与贴图**：常态为单行（36px），随输入自适应增高至上限（168px）后内部滚动，右上角提供放大/收起按钮展开占当前面板一半高度（侧栏与全屏通用）；贴图缩略图常态不常驻 `×`，悬停或键盘聚焦时浮现移除按钮与放大遮罩，点击弹出大图预览。
+全产品所有页面只能使用以下三种版面模板，尺寸必须取自设计 Token：
+
+- **T1 标准页（`StandardPage`）**：适用书库、画风库、用量、制作队列、系列总览、导出与分享、新建作品。内容区最大宽度 1280px（`--container-max`）居中、左右 48px 边距（窄屏收窄）；主标题 32px / 700（`--text-32`），二级页标题上方一行放 13px 单箭头「‹ 父级名」（`BackLink`），右上角至多一个主按钮与一个次按钮；卡片网格采用 `auto-fill` + 固定最小列宽（如书库横卡 `--library-card-min-w: 360px`、重画候选 `--compare-card-min-w: 440px`），列数随窗口增加而不拉伸单卡。
+- **T2 工作台页（`WorkbenchPage`）**：适用制作台、设定集、剧本、画风与审阅、素材出错、重画与候选、设置、作品设置、编剧预设、原文阅读器、回看。顶部为 64px（`--compact-head-h`）紧凑页头（`CompactHeader`）：二级页左侧「‹」图标按钮（36×36）紧邻 20px / 700 标题（`--text-20`）、13px 上下文辅助字、页内分段标签与右侧操作。下方是一整块悬浮工作台面板（`Panel`，圆角 20px `--radius-shell`、`--surface-sunken`、`--hairline` 边框、`--shadow-glass`），铺满剩余高度、底部留 12px。面板内部分列（`Pane`），列间以 1px `--hairline` 分隔、各自独立滚动：
+  - 固定列宽取 Token：**240 / 260 / 280 / 300 / 320 / 340 / 420**（`--pane-w-240` 至 `--pane-w-420` 及其语义别名）。
+  - 主列阅读宽度（`ReadingColumn`）取 Token：**720 / 760 / 820 / 880**（原文阅读器 720、设置表单 760、剧本编辑器 820、画风审阅 880）。
+  - 响应式断点：**1440px**（新建作品双列分栏断点）与 **1600px**（剧本与设定集角色右列在 `< 1600px` 时收进中列顶部）。1280×800、1440×900、1920×1080 下均不得溢出；素材出错、重画候选、画风审阅、角色详情等一屏内容在 1440×900 下不滚动。
+- **T3 舞台（`StageShell`）**：适用游玩与各章试玩，全屏无顶栏、无遮罩。
+
+交互与布局细则：
+
+- **唯一选择型模态**：二级页通过换页展示而非弹窗，「加入已有系列」选择对话框是全产品唯一的选择型模态。
+- **返回写法**：二级页返回仅有两种写法——T1 用「‹ 父级名」，T2 用「‹」图标按钮；无面包屑链与第二个箭头，Esc 与返回同效并恢复父页滚动位置。
+- **页头搜索**：不设常驻大搜索框；条目超过 20 条的列表在页头提供 32px 搜索图标，点击或按 `Ctrl+F` / `Ctrl+K` 在原位展开为 240px（`--search-open-w`）无边框输入框；20 条及以下不放搜索。
+- **分段与下拉**：2–5 个选项使用分段控件（`SegmentedTabs`，外高 36px `--control-h`，内部选项高 28px `--control-h-tab`）；下拉选择（`Select`，使用 `appearance: base-select` 玻璃浮层）仅用于模型、目标语言等长枚举表单；导航中禁止使用下拉。
+- **固定图格与主图上限**：网格列数随窗口宽度增加，图格本身尺寸固定不放大；三种主图均使用 `object-fit: contain`：
+  - 固定图格：表情 `120×120`（`--tile-expression`）、立绘 `180×240`（`--tile-portrait-w/h`）、场景/画风样张/插图画廊 `240×135`（`--tile-scene-w/h`）、造型 `90×120`（`--tile-look-w/h`）、画风选择格 `120×90`（`--tile-style-w/h`）、重画选择格 `160×120`（`--tile-redraw-w/h`）、本场画面条高 `64px`（`--tile-strip-h`）、小封面宽 `32px` / 通知 `28px`（`--tile-cover-w` / `--tile-cover-notice-w`）、头像 `24px / 32px`（`--tile-avatar-sm/md`）、比较卡图片高 `220px`（`--compare-image-h`）。
+  - 三种主图上限：常规主图与对话预览大图最高 `min(420px, 45vh)`（`--image-max-h`），地点主图最高 `min(360px, 40vh)`（`--image-location-max-h`），素材出错大图按中列剩余空间容纳，最高 `calc(100vh - 360px)`（`--image-error-max-h`）。
+- **系列分组**：书库「我的工程」按系列分组并按卷排列，卡片显示作品自身名称；「导入的作品」按独立安装身份平铺展示，只标版本号。
+- **单控件覆盖**：作品设置中具有全局来源的字段统一使用 `FollowGlobalField` 单控件（「跟随全局（当前值）/ 本作自定」），选自定时展开具体控件，不并排放两个开关。
+- **对话输入条**：常态为单行（36px），随输入增高至 `--composer-max-h`（168px）后内部滚动；点击展开按钮在会话面板内向上增长，最多占面板高度的 50%，不越界、不推移面板。
+- **信息克制与悬停操作**：每页只放一个主操作按钮；默认不写说明副标题或字段下解释，必要背景放 ⓘ 提示；行内操作与图块操作（`TileActions`）平时隐藏，悬停或键盘聚焦时浮现。
+- **「查看原文」入口范围**：「查看原文」入口仅保留在目录审阅与章节相关页面；主要角色、插图、画风等审阅与回看页不设该入口。
 
 ## 动效
 
-纸墨克制原则：动效短、轻、有方向感，全部取 Tokens 并响应 `prefers-reduced-motion`。
+纸墨克制原则：动效短、轻、有方向感，时长与曲线全部取 Tokens，并在 `styles/base.css` 保留全局唯一 `@media (prefers-reduced-motion: reduce)` 收敛块（时长 Token 归零、压平动画/过渡/平滑滚动、微扫光与不定态进度条降级为静态呈现）。
 
-- **曲线与时长**：进场减速 `--ease-enter`、退场加速 `--ease-exit`、选中位移 `--ease-move`；按压 `--dur-press`（90ms）、退场 `--dur-exit`（140ms）、选中移动 `--dur-move`（220ms）、页面切换 `--dur-page`（240ms）、抽屉/底 sheet `--dur-sheet`（280ms）。退场永远比进场短快，不拖尾。
-- **减弱动效**：全局只有一个 `@media (prefers-reduced-motion: reduce)` 收敛块（在 `styles/base.css`），把时长 Tokens 归零并压平所有动画/过渡/平滑滚动，组件内不再各自写 reduce 覆盖。
-- **路由过渡**：支持 View Transitions API 时用 `document.startViewTransition` 包导航——主区域旧页 120ms 加速淡出、新页 240ms 减速淡入并上浮 6px；固定侧边栏属于根快照、不做交叉淡化。减少动效时即时切换。
-- **选中指示**：侧边栏导航、`Tabs`、列表索引共用 `<SlidingIndicator>`——用 `ResizeObserver` 量出选中项位置，以 `transform` 在 `--dur-move` / `--ease-move` 内滑动到位，不重排布局。
-- **抽屉**：`Drawer` 从视口边缘真正滑入（`translateX(100%) → 0`，`--dur-sheet` / `--ease-enter`），退场 `--dur-exit` / `--ease-exit`；遮罩 0.35，不用死黑；面板左侧是 `--shadow-overlay` 的边线与投影。
-- **骨架与缓存**：路由页面数据用 SWR 缓存——返回时先渲染旧数据、后台重验；骨架屏延迟 150ms 出现，本地 IPC 够快时完全不闪 loading。
-- **禁止项**：**禁止圆点呼吸灯 / 脉冲圆点指示状态**，**禁止卡片底边滑动线**，**禁止静态状态图标持续旋转**，**禁止 `transition: all`**（写清具体属性），**禁止直接动画 `width` / `height` 这类触发布局的属性**（改用 `transform` 位移，或对 reveals 用 `clip-path`——`scale` 会压扁字形，禁用做宽/高形变）。制作进度卡只保留单条进度条（`ProgressBar`）表达动态进度，其余状态用静态 lucide 细线图标；工具执行、重绘等明确等待过程用细线 `Spinner` 或骨架扫光，Agent 思考/流式使用文字微扫光与行内竖标。浮层统一入/退场，折叠区统一用 `<Collapse>`。Tooltip 外层定位壳与内层入场动画必须分离，禁止同一元素混用定位 `transform` 与位移动画。
+- **曲线与时长**：进场减速 `--ease-enter`、退场加速 `--ease-exit`、选中位移 `--ease-move`；按压 `--dur-press`（90ms）、退场 `--dur-exit`（140ms）、选中移动 `--dur-move`（220ms）、页面切换 `--dur-page`（240ms）、面板/抽屉 `--dur-sheet`（280ms）。
+- **页面与审阅过渡**：通过 View Transitions 切换主区域，旧页 120ms 加速淡出、新页 240ms 减速淡入并上浮 6px；固定侧栏属于根快照，不参与交叉淡化。
+- **选中指示**：侧栏导航、`SegmentedTabs`、流程轨共用 `<SlidingIndicator>`，由 `ResizeObserver` 量出位置后以 `transform` 在 `--dur-move` / `--ease-move` 内滑动到位。
+- **列表进出与拖动让位**：列表增删项目使用淡入退场，消息气泡轻上浮；`SortableList`（场次、队列作品、提示块重排）拖动时提供明确落点与邻项平滑让位。
+- **进度、卡片与折叠**：`ProgressMeter` 按真实进度推进，不确定进度时仅显示往复短段而不以满条冒充完成；卡片状态与决定状态平滑切换；详情折叠区统一使用 `<Collapse>`。
+- **右侧覆盖面板与抽屉**：右侧会话面板与 `Drawer` 从视口边缘滑入（进场 `--dur-sheet` / `--ease-enter`，退场 `--dur-exit` / `--ease-exit`），禁止动画 `width` / `height`。
+- **骨架屏与运行反馈**：页面数据使用 SWR 缓存（返回先展示旧数据、后台重验）；`Skeleton` 延迟 150ms、同比例占位。工具执行、生图等明确等待过程才用细线 `Spinner`，思考与流式输出使用文字微扫光（`.ink-shimmer`）与行内竖标（`.typing-caret`）。
+- **禁止项**：禁止圆点呼吸灯/脉冲圆点指示状态、禁止卡片底边滑动线、禁止静态状态图标持续旋转、禁止 `transition: all`、禁止直接动画 `width` / `height` 或使用 `scale` 做宽高形变、禁止同一元素混用定位 `transform` 与入场位移动画。
 
-## 排版
+## 排版与滚动
 
-- **字号阶梯**：只用 `--text-*` Tokens 的整数步进：`--text-10` / `--text-11` / `--text-12` / `--text-13` / `--text-14` / `--text-16` / `--text-18` / `--text-20` / `--text-22` / `--text-24` / `--text-28` / `--text-32` / `--text-36`，不写 13.5px 这类半像素或阶梯外的一次性字号。
-- **正文与控件**：正文与输入框 14px（`--text-14`），次要文本、按钮与标签 12–13px（`--text-12` / `--text-13`），表格注脚与角标 10–11px（`--text-10` / `--text-11`）。长文阅读用 `.prose`（14px / 1.75 倍行高 / 行长 68ch）。
-- **标题**：区块标题 18px（`--text-18`），卡片与空态标题 20px（`--text-20`），`.headline` 24px（`--text-24`），页面主标题 32px（`--text-32`），`.display` 展示标题 36px（`--text-36`）。
-- **字体族**：展示标题用 `--font-display`，正文用 `--font-body`，原始数据与代码用 `--font-mono`；文学文本（台词、旁白、改写差异）不用等宽字体。
-- **CJK 字重**：中文（简/繁）与日文加载 400 / 500 / 700 三个真实字重（Noto Sans SC/TC/JP），全局 `font-synthesis-weight: none`——**禁止浏览器合成假粗体**：字重不够就调整层级，不吃糊掉的描边。
-- **小标签**：`.label-caps` 只用于拉丁文（全大写 + 0.12em 宽字距）；中文与日文标签叠用 `.label-caps-zh`（500 中黑、0.02em 微距、不做大写变换），方块字不拉散。
-- **数字**：计数、进度、指标等会跳变的数字统一加 `.tabular-nums`，等宽数字不抖位。
-
-## 三条硬约定
-
-1. **颜色、圆角、阴影与字体只从 Tokens 取值**：组件内不写硬编码颜色字面量。
-2. **优先复用组件**：通用界面元素统一收进控件库并从控件库引用，不在页面内重复实现同类组件。
-3. **全项目禁止系统默认滚动条**：任何滚动容器、侧栏、弹窗、抽屉、多行输入框与播放器叠加层，一律禁止出现浏览器 / 操作系统默认的灰色滚轮控件与轨道。页面与面板内的滚动区域统一使用控件库 `<ScrollArea>`，多行输入框配合 `.nl-scroll-hidden` + `<OverlayScrollbar>`（样式取 `--scrollbar-thumb*` Tokens），全局样式层与播放器皮肤各自兜底覆盖原生滚轮。
+- **字号阶梯**：仅使用 `--text-10`、`--text-11`、`--text-12`、`--text-13`、`--text-14`、`--text-16`、`--text-18`、`--text-20`、`--text-22`、`--text-24`、`--text-28`、`--text-32`、`--text-36` 整数步进。
+- **固定标题层级**：`.display` 36px（`--text-36`）、T1 页面主标题 32px / 700（`--text-32`）、`.headline` 24px（`--text-24`）、T2 工作台标题与卡片标题 20px / 700（`--text-20`）、区块标题 18px（`--text-18`）。
+- **正文、控件与长文**：正文与输入框 14px（`--text-14`），按钮/次级文本/标签 12–13px（`--text-12` / `--text-13`），表格注脚与角标 10–11px；长文阅读 `.prose` 使用 14px / 1.75 倍行高 / 68ch。
+- **字体族与 CJK 真实字重**：展示标题用 `--font-display`（Manrope + Noto Sans SC/TC/JP），正文用 `--font-body`（Hanken Grotesk + Noto Sans SC/TC/JP），代码与原始数据用 `--font-mono`（文学台词与旁白禁用等宽字体）。中日文加载 400 / 500 / 700 三个真实字重，全局设置 `font-synthesis-weight: none`：**禁止浏览器合成假粗体，禁止使用 `font-weight: 600`**，中文不使用斜体。
+- **小标签与数字**：`.label-caps` 仅用于拉丁文（全大写 + 0.12em 字距）；中日文标签叠用 `.label-caps-zh`（500 字重、0.02em 微距、不大写）。计数、进度、指标数字统一加 `.tabular-nums` 等宽对齐。
+- **分区独立滚动与禁止系统滚动条**：全项目禁止出现系统默认滚动条。根窗口、侧栏、标题栏、页头固定，**仅内容分区独立滚动**（`<ScrollArea>` / `<Pane>`），通过 `overscroll-behavior: contain` 保证**滚轮不串区**；滚动容器上下边缘带 **16px 滚动渐隐**（`--scroll-fade-size: 16px`，动态计算 `--fade-top` / `--fade-bottom`）。多行输入框使用 `.nl-scroll-hidden` + `<OverlayScrollbar>`，播放器覆盖层同样屏蔽原生滚动条。
 
 ## 文案原则
 
-- **界面语言**：简体中文、繁体中文、英文、日文。
-- **统一状态用词**：
-  - 全局制作状态固定使用：**空闲 / 制作中 / 已停止 / 待确认**。
-  - 章节状态固定使用：**已发布 / 制作中 / 等待**；**需要处理**为挂在章上的标记（可与“已发布”等状态并存，见 [界面与流程](./docs/ux.md)）。
-  - 设定集条目状态固定使用：**冲突 / 未核对 / 已确认**。`冲突` 是真正需要创作者裁决的保留提案；`未核对` 是抽取出来但还没人工看过的条目，**安静呈现**（灰底小标签或普通文字），**不用反白亮色胶囊**让它在每一行上抢眼；`已确认` 是创作者编辑或显式确认过的条目。
-- **应用与 Agent 命名**：应用叫 Novelive，创作 Agent 叫 **Novelive Agent**。
+- **四语同步、中文优先**：界面支持简体中文、繁体中文、英文、日文，各 feature 维护独立四语命名空间，以简体中文原文为键。严禁在界面展示原始 JSON、内部字段名、技术路径、未翻译错误码或模型原始推理。
+- **统一状态用词**（严格区分区块标题、槽、作品、章、素材与会话）：
+  - **区块标题**：「需要你」只作为待确认/异常处理区块的标题。
+  - **制作槽（全局）**：**空闲 / 制作中**。
+  - **作品**：**待确认 / 制作中 / 排队中 / 已停止 / 已完成 / 尚未开始**（「排队中」用 12px `--color-outline` 纯文字无底色；「已停止」用于队列分组与停止态标记）。
+  - **章节**：**已发布 / 制作中 / 等待**；**需要处理**为挂在章上的标记（可与已发布等状态并存）。
+  - **设定集与素材**：**冲突 / 未核对 / 已确认 / 过期**。其中「未核对」为初抽未人工查看的条目，以灰底小标签或普通文字安静呈现，不作冲突；「过期」标明上游基准变化后的依赖失效。
+  - **会话**：**运行 / 待确认 / 出错 / 中断 / 空闲 / 已完成**。
+- **制作组称谓**：统一使用七个职务名称——**制片、资料员、编剧、审稿、导演、画师、美术监修**，头像采用 J 组哑光小生物占位，不设人名、昵称或七套界面色。
+- **用量口径**：用量图表、明细与返工说明仅统计**调用次数、词元数（输入 / 输出 / 缓存读取）和图片张数**，不出现金额、单价、报价或预算停线。
+
+## 控件库规格与样式分层
+
+所有界面只能从 `packages/ui/src/kit/index.ts` 导入原语；旧 `components/` 整体迁入 `kit/` 后移除，涉及 IPC 的组件拆为纯展示原语加 feature 内数据逻辑。kit 组件保持纯展示，严禁调用 `window.novelive` 或导入 contract 命令。
+
+### 1. Kit 分组概览
+
+| 分组 | 原语 | 关键规格 |
+| --- | --- | --- |
+| `layout` | `StandardPage`（T1）、`WorkbenchPage`（T2）、`CompactHeader`、`BackLink`、`Panel`、`Pane`、`ReadingColumn`、`StageShell`（T3）、`Page`、`PageAction`、`ScrollArea`、`OverlayScrollbar` | T1 居中限宽 1280px；T2 页头 64px + 单块圆角 20px 面板分列（240–420px）独立滚动，阅读宽 720–880px，1440/1600 两断点收起右列；滚轮不串区 + 16px 上下渐隐 |
+| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`PasswordInput`、`Toggle`、`Checkbox`、`RadioGroup`、`FileDrop`、`Stepper`、`FlowRail`、`FollowGlobalField`、`Dropdown` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定 |
+| `content` | `Card`、`ListRow`、`KvRow`、`SectionLabel`、`StatusWord`、`StatusTag`、`Chip`、`FocusChip`、`ProgressMeter`、`EmptyState`、`MetaLine`、`Collapse`、`ChapterStatusMark`、`StatusPill`、`Details`、`ElapsedTime` | `Card` 默认内边距 24px；`ListRow` 最小高 52px；`KvRow` 默认标签宽 88px（`wide` 140px）、最小高 44px；`ProgressMeter` 6px / 4px；`StatusWord` 与 `StatusTag` 分级使用（见下） |
+| `media` | `Tile`（`expression / portrait / scene / look / style / redraw / strip / cover / avatar`）、`TileGrid`、`TileActions`、`ZoomImage`、`RoleAvatar`、`RoleBadge`、`WorkCover`、`GradientCover`、`CrewCard` | 固定图格不随窗口放大；`TileActions` 仅悬停或键盘聚焦出现；`ZoomImage` 支持三种主图上限（420px/45vh、360px/40vh、剩余空间）与 `contain` |
+| `data` | `ChapterNav`、`VolumeList`、`NeedGrid`、`KpiGrid`、`SeriesChart`、`DataTable`、`SortableList`、`SelectionToolbar`、`Citation`、`Pagination` | `ChapterNav` 全产品唯一卷章场目录（看板/剧本/回看/播放器共用）；`SortableList` 统一拖动让位；`SelectionToolbar` 选区浮动操作；`SeriesChart` 系列仅用 `--c1…--c6` |
+| `feedback` | `Toast`（`ToastProvider` / `useToast`）、`Banner`、`ModelPreflightBanner`、`Modal`、`ConfirmDialog`、`ShareDialog`、`Drawer`、`Popover`、`Tooltip`、`InfoTooltip`、`Skeleton`、`LoadingState`、`ErrorNotice`、`ButtonLink`、`ConfirmBar`、`SourceParagraphView` | 系列选择 `Modal` 为全产品唯一选择型模态；`Popover` 承接 380×70vh 铃铛通知浮层 |
+| `chat` | `ChatPanel`、`MessageList`、`SessionListItem`、`Composer`、`ContextChips`、`DecisionCard`、`ActionCard`、`AttachmentStrip` | 右侧 392px 不透明覆盖、无遮罩、最大化同底色；`Composer` 面板内向上展开 ≤ 50%；`ActionCard` 展示文字差异或前后预览图 |
+| `compare` | `CandidateCompare`、`ImpactList` | 候选比较卡 `minmax(440px, 1fr)`、图片高 220px、选中外圈与勾标；`ImpactList` 展示 K4 影响范围与逐项处置 |
+
+- **`StatusWord` 与 `StatusTag` 用途区分**：
+  - `StatusWord`：行内安静状态词（12px / 500、无底色，按语气映射中性 / 强调 / 成功 / 警告 / 错误前景色）。用于「排队中」、列表行常规进度词、表格内状态、设定集「未核对」等无需抢占视觉注意力的位置。
+  - `StatusTag`：带容器底色与 `--radius-tag` 圆角的标签。仅用于需要明确强调或引起注意的位置（如「待确认」「需要处理」「冲突」「过期」「已停止」或阻断性异常标记）。
+
+### 2. 样式三层分工与门禁
+
+样式代码严格分三层，禁止跨层越权：
+
+1. **`packages/ui/src/styles/`**（`tokens.css`、`base.css`、`shell.css`）：只放置 Design Tokens、字体声明、全局重置、原生滚动条屏蔽、`prefers-reduced-motion` 全局收敛与通用工具类。
+2. **`packages/ui/src/kit/**/*.module.css`**：每个 kit 原语的独立 CSS Module，样式值全部取自 `tokens.css`。
+3. **`packages/ui/src/features/**` 与 `shell/**`**：只编写局部排版（如文本流、表格内部对齐、组合间距），严禁重新定义版面模板或原语样式，严禁以 `:global` 或后代选择器覆盖 kit 原语内部结构，严禁在 JSX `style` 属性内写间距、颜色、字号或尺寸。
+
+自动化样式与架构门禁（在现有颜色禁令、`radius-token-only`、`no-native-scrollbar`、`no-pill-radius-full`、`no-status-dot`、`no-solid-input-focus-outline`、`no-transition-all`、`no-raw-spacing-or-font-size-px`、`no-font-weight-600`、`no-native-ui-control`、`no-inline-ui-style` 基础上执行四条新门禁）：
+
+1. **`novelive/no-literal-layout-dimension`**：`width`、`height`、`min-*`、`max-*`、`flex-basis`、`grid-template-columns`、`aspect-ratio` 中除 `0`、`100%`、`auto`、`fr`、`minmax(0,…)` 外的尺寸必须取自 Token（`repeat()`、`minmax()`、`calc()`、`min()` 内部数值同样取 Token）。
+2. **`novelive/no-kit-style-override`**：禁止 `features/**`、`shell/**` 新增或重定义版面模板类与原语类，禁止覆盖 kit 内部选择器。
+3. **`novelive/kit-import-only` 与 `novelive/no-kit-ipc`**：`features/**` 与 `shell/**` 只能从 `kit` 统一出口导入原语，禁止深层路径导入；`novelive/no-kit-ipc` 为永久不可豁免规则，禁止 kit 导入 `window.novelive` 或 `@novelive/creator/contract` 运行时命令。
+4. **原语使用率与文件行数**：`kit/index.ts` 导出的原语在终态必须均有真实屏幕引用；单个源文件不超过 1500 行；门禁豁免清单只减不增直至清空。
+
+### 3. 新增 Token 速查表（`styles/tokens.css`）
+
+| 类别 | Token 名 | 值 | 用途 |
+| --- | --- | --- | --- |
+| 媒体圆角 | `--radius-media-hero` | `var(--radius-card)`（16px） | 主图、大图预览 |
+| 媒体圆角 | `--radius-media-tile` | `var(--radius-inset)`（12px） | 固定图格、立绘、场景、画风样张 |
+| 媒体圆角 | `--radius-media-thumb` | `var(--radius-tag)`（6px） | 小封面、微缩图 |
+| 内衬圆角 | `--radius-control-inset` | `calc(var(--radius-control) - var(--space-px-3))`（7px） | 分段控件等 10px 容器内激活项 |
+| 会话面板 | `--chat-width` / `--chat-gap` / `--chat-max-content` | `392px` / `var(--space-3)` / `820px` | 右侧覆盖面板宽、边距、消息最大宽 |
+| 外壳与浮层 | `--sidebar-w` / `--popover-notifications-w` / `--popover-notifications-max-h` / `--search-open-w` | `248px` / `380px` / `70vh` / `240px` | 侧栏、铃铛浮层、页头展开搜索 |
+| 固定图格 | `--tile-expression` / `--tile-grid-cell` | `120px` / `120px` | 表情格、通用图格列基宽 |
+| 固定图格 | `--tile-portrait-w` / `--tile-portrait-h` | `180px` / `240px` | 角色立绘 |
+| 固定图格 | `--tile-scene-w` / `--tile-scene-h` | `240px` / `135px` | 场景、画风样张、插图画廊（16:9） |
+| 固定图格 | `--tile-look-w` / `--tile-look-h` | `90px` / `120px` | 造型缩略图 |
+| 固定图格 | `--tile-style-w` / `--tile-style-h` | `120px` / `90px` | 新建作品画风选择格 |
+| 固定图格 | `--tile-redraw-w` / `--tile-redraw-h` | `160px` / `120px` | 重画范围选择格（4:3） |
+| 固定图格 | `--tile-strip-h` / `--tile-cover-w` / `--tile-cover-notice-w` / `--tile-avatar-sm` / `--tile-avatar-md` | `64px` / `32px` / `28px` / `24px` / `32px` | 画面条、小封面、通知封面、成员头像 |
+| 主图与对比 | `--image-max-h` / `--image-location-max-h` / `--image-error-max-h` | `min(420px, 45vh)` / `min(360px, 40vh)` / `calc(100vh - 360px)` | 常规主图、地点主图、出错大图 |
+| 卡片网格 | `--library-card-min-w` / `--compare-card-min-w` / `--compare-image-h` | `360px` / `440px` / `220px` | 书库卡、重画候选比较卡与图高 |
+| 工作台列宽 | `--pane-w-240` / `260` / `280` / `300` / `320` / `340` / `420` | `240px`–`420px` | 对应别名 `--pane-w-index` / `error-actions` / `nav` / `aside` / `inspector` / `export` / `form` |
+| 阅读与看板 | `--reading-w-720` / `760` / `820` / `880`、`--reading-w`、`--board-w` | `720px` / `760px` / `820px` / `880px`、`var(--reading-w-820)`、`1120px` | 原文、表单、剧本、画风阅读宽与看板宽 |
+| 行高与控件 | `--row-h` / `--kv-row-h` / `--kv-label-w` / `--kv-label-w-wide` / `--chapter-row-h` / `--chapter-num-w` / `--compact-head-h` | `52px` / `44px` / `88px` / `140px` / `52px` / `22px` / `64px` | 列表行、标签值行、章节行、紧凑页头 |
+| 控件尺寸 | `--control-h` / `--control-h-sm` / `--control-h-tab` / `--icon-btn-size` / `--icon-btn-header-size` / `--nav-row-h` | `36px` / `30px` / `28px` / `32px` / `36px` / `40px` | 按钮、分段项、图标按钮、导航行 |
+| 表单与状态 | `--empty-icon-size` / `--progress-h` / `--progress-h-sm` / `--toggle-w` / `--toggle-h` / `--toggle-knob` / `--checkbox-size` / `--radio-size` / `--color-swatch-size` / `--slider-track-h` / `--slider-thumb-size` / `--stepper-dot-size` / `--stepper-line-h` / `--flow-rail-sep-w` / `--flow-rail-sep-h` / `--file-drop-min-h` / `--spinner-size` / `--spinner-size-lg` | `56px` / `6px` / `4px` / `38px` / `22px` / `16px` / `16px` / `16px` / `20px` / `4px` / `14px` / `24px` / `1px` / `1px` / `12px` / `120px` / `14px` / `20px` | 空态、进度条、开关、选框、滑杆、步骤条、流程轨、拖放区、加载圈 |
+| 图表与输入 | `--composer-max-h` / `--chart-h` / `--window-btn-w` | `168px` / `300px` / `46px` | 输入框自增长上限、用量图表高、窗口按钮宽 |
+| 系列与渐隐 | `--c1`…`--c6`（`--series-lightness`）、`--scroll-fade-size`（`--fade-top` / `--fade-bottom`） | `0.58`（亮）/ `0.72`（暗）、`16px` | 图表系列色、滚动区上下渐隐 |
 
 ## 相关文档
 
-界面交互流程见 [界面与流程](./docs/ux.md)，产品范围与定位见 [Novelive 产品概述](./docs/product.md)。
+界面交互流程见 [界面与流程](./docs/ux.md)，产品范围与定位见 [Novelive 产品概述](./docs/product.md)，作品格式与播放器自定义样式见 [作品格式与工程](./docs/work-format.md)。

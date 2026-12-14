@@ -21,30 +21,6 @@ import {
 	X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, IconButton } from '../../../components/Button'
-import { Chip, ProgressBar } from '../../../components/Card'
-import {
-	Banner,
-	Checkbox,
-	Drawer,
-	RadioGroup,
-} from '../../../components/Extended'
-import {
-	Details,
-	ErrorNotice,
-	LoadingState,
-} from '../../../components/Feedback'
-import {
-	ColorInput,
-	CompactSelect,
-	Field,
-	Select,
-	Textarea,
-	TextInput,
-	Toggle,
-} from '../../../components/Form'
-import { RoleBadge } from '../../../components/RoleBadge'
-import { useToast } from '../../../components/Toast'
 import {
 	formatErrorText,
 	type HumanizedError,
@@ -52,6 +28,28 @@ import {
 } from '../../../format/errors'
 import { formatLanguage, languages } from '../../../format/language'
 import { msg, scoped } from '../../../i18n'
+import {
+	Banner,
+	Button,
+	Checkbox,
+	Chip,
+	ColorInput,
+	CompactSelect,
+	Details,
+	Drawer,
+	ErrorNotice,
+	Field,
+	IconButton,
+	LoadingState,
+	ProgressMeter,
+	RadioGroup,
+	RoleBadge,
+	Select,
+	Textarea,
+	TextInput,
+	Toggle,
+	useToast,
+} from '../../../kit'
 import styles from './WorkSettingsDrawer.module.css'
 
 const t = scoped('crew')
@@ -171,7 +169,7 @@ function CustomMarkItem({
 				<IconButton
 					icon={X}
 					label={t('删除标记')}
-					size={24}
+					size="sm"
 					iconSize={13}
 					disabled={disabled}
 					onClick={onRemove}
@@ -1193,14 +1191,14 @@ export function WorkSettingsDrawer({
 											: t('正在检查导出内容…')}
 							</p>
 							{exportProgress && (
-								<ProgressBar
+								<ProgressMeter
 									value={
 										cancelPending || !exportProgress.entriesTotal
 											? undefined
 											: exportProgress.entriesDone / exportProgress.entriesTotal
 									}
 									active
-									label={t('导出进度')}
+									ariaLabel={t('导出进度')}
 								/>
 							)}
 							{operationIdRef.current && (

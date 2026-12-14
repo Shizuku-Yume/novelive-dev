@@ -1,0 +1,68 @@
+/* 流程轨：横向步骤链，1px 竖向 hairline 分隔；done/current/attention/upcoming/skipped 五态 */
+.rail {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	overflow-x: auto;
+}
+
+.step {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-px-5);
+	flex: none;
+	padding: var(--space-px-2) var(--space-2);
+	border-radius: var(--radius-tag);
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+	white-space: nowrap;
+}
+
+.step[data-status="done"] {
+	color: var(--color-success);
+}
+
+.step[data-status="current"] {
+	color: var(--color-primary);
+	font-weight: 700;
+}
+
+.step[data-status="attention"] {
+	color: var(--color-warning);
+}
+
+.step[data-status="upcoming"] {
+	color: var(--color-outline);
+}
+
+.step[data-status="skipped"] {
+	color: var(--color-outline);
+	text-decoration: line-through;
+}
+
+button.step:not(:disabled):hover {
+	background: var(--accent-wash);
+	color: var(--color-primary);
+}
+
+button.step:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.sep {
+	flex: none;
+	width: var(--flow-rail-sep-w);
+	height: var(--flow-rail-sep-h);
+	background: var(--hairline);
+}
+
+/* 当前步滑动底色：与步骤相同的 tag 圆角，视觉与 SegmentedTabs 一致。
+   .rail .indicator 二级选择器压过 SlidingIndicator 的 --radius-inset 默认值。 */
+.rail .indicator {
+	border-radius: var(--radius-tag);
+}

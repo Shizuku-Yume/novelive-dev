@@ -18,7 +18,7 @@ const {
 	RoleBadge,
 	SessionListItem,
 	StatusTag,
-} = await import('../../packages/ui/src/components')
+} = await import('../../packages/ui/src/kit')
 
 const repoRoot = join(__dirname, '..', '..')
 const DEMO_PAGE_CSS = join(
@@ -27,7 +27,7 @@ const DEMO_PAGE_CSS = join(
 )
 const SCROLL_AREA_CSS = join(
 	repoRoot,
-	'packages/ui/src/components/ScrollArea.module.css',
+	'packages/ui/src/kit/layout/ScrollArea.module.css',
 )
 const BASE_CSS = join(repoRoot, 'packages/ui/src/styles/base.css')
 
@@ -48,9 +48,13 @@ const guardUrl = new URL(
 // Root tsc excludes JavaScript; load the .mjs CLI via URL as in the boundary guard tests.
 const {
 	jsxViolations,
+	kitImportViolations,
+	kitIpcViolations,
 	checkAllowlist,
 }: {
 	jsxViolations(file: string, code: string): DesignViolation[]
+	kitImportViolations(file: string, code: string): DesignViolation[]
+	kitIpcViolations(file: string, code: string): DesignViolation[]
 	checkAllowlist(
 		violations: DesignViolation[],
 		entries: Record<string, { task: number; rules: Record<string, number> }>,
@@ -139,7 +143,7 @@ describe('stylelint UI 红线守卫', () => {
 		expect(badCalc.rules).toContain('novelive/radius-token-only')
 
 		const semantic = await lintCss(`
-			.card { border-radius: var(--radius-card); }
+			.box { border-radius: var(--radius-card); }
 			.inner { border-radius: calc(var(--radius-control) - 3px); }
 			.flush { border-radius: 0; }
 			.circle { border-radius: 50%; }
@@ -170,7 +174,7 @@ describe('stylelint UI 红线守卫', () => {
 		expect(allowedScrollArea.errored).toBe(false)
 
 		const allowedBase = await lintCss(
-			'*::-webkit-scrollbar { width: 6px; } *::-webkit-scrollbar-thumb { border-radius: var(--radius-full); }',
+			'*::-webkit-scrollbar { width: var(--scrollbar-size); } *::-webkit-scrollbar-thumb { border-radius: var(--radius-full); }',
 			BASE_CSS,
 		)
 		expect(allowedBase.errored).toBe(false)
@@ -283,9 +287,145 @@ describe('stylelint UI 红线守卫', () => {
 		expect(prop.rules).toContain('novelive/no-transition-all')
 	})
 
+	it('放行新增的语义圆角 Token（control-inset 与 media 三档）', async () => {
+		const result = await lintCss(`
+			.searchBox { border-radius: var(--radius-control-inset); }
+			.heroImg { border-radius: var(--radius-media-hero); }
+			.tileImg { border-radius: var(--radius-media-tile); }
+			.thumbImg { border-radius: var(--radius-media-thumb); }
+			.insetBox { border-radius: calc(var(--radius-media-tile) - var(--space-px-2)); }
+		`)
+		expect(result.errored).toBe(false)
+		expect(result.warnings).toEqual([])
+	})
+
+	it('拦截裸版面尺寸（含 repeat/minmax/calc/min 与 var() 回退），放行 Token 与 0/100%/auto/fr', async () => {
+		const bad = await lintCss(`
+			.a { width: 240px; }
+			.b { max-width: 50vw; }
+			.c { flex-basis: 20rem; }
+			.d { grid-template-columns: 240px 1fr; }
+			.e { aspect-ratio: 16 / 9; }
+			.f { width: 45%; }
+			.g { max-height: calc(100vh - 360px); }
+			.h { grid-template-columns: repeat(3, 200px); }
+			.i { grid-template-columns: minmax(240px, 1fr); }
+			.j { width: min(300px, var(--w)); }
+			.k { width: var(--w, 240px); }
+			.l { aspect-ratio: 1; }
+			.m { aspect-ratio: calc(16 / 9); }
+		`)
+		expect(bad.errored).toBe(true)
+		const dimensionWarnings = bad.warnings.filter(
+			(w) => w.rule === 'novelive/no-literal-layout-dimension',
+		)
+		expect(dimensionWarnings).toHaveLength(13)
+
+		const clean = await lintCss(`
+			.a { width: var(--pane-w-280); }
+			.b { width: 0; }
+			.c { min-height: 0px; }
+			.d { width: 100%; }
+			.e { max-width: none; }
+			.f { height: auto; }
+			.g { grid-template-columns: repeat(auto-fill, minmax(0, 1fr)); }
+			.h { grid-template-columns: [full-start] minmax(0, 1fr) [full-end]; }
+			.i { grid-template-columns: subgrid; }
+			.j { width: calc(var(--tile-cover-w) * 4 / 3); }
+			.k { max-height: min(var(--image-max-h), 100%); }
+			.l { width: fit-content; }
+			.m { aspect-ratio: var(--ratio-16-9); }
+			.n { flex-basis: var(--pane-w-index); }
+			.o { grid-template-columns: repeat(var(--cols), minmax(var(--tile-w), 1fr)); }
+			.p { width: var(--w, auto); }
+		`)
+		expect(clean.errored).toBe(false)
+		expect(clean.warnings).toEqual([])
+	})
+
+	it('拦截页面/特性层重定义或穿入 kit 版面与原语类选择器', async () => {
+		const bad = await lintCss(`
+			.card { padding: var(--space-4); }
+			.workbench[data-layout="two"] { gap: var(--space-2); }
+			.pageGrid .tile { border-width: 1px; }
+			:global(.nl-card) { background: var(--surface-raised); }
+			.tabs button { border: 0; }
+			.root .row { align-items: center; }
+			.local[data-open="true"] .nl-qbtn { opacity: 1; }
+		`)
+		expect(bad.errored).toBe(true)
+		const overrideWarnings = bad.warnings.filter(
+			(w) => w.rule === 'novelive/no-kit-style-override',
+		)
+		expect(overrideWarnings).toHaveLength(7)
+
+		const clean = await lintCss(`
+			.pageGrid { display: grid; gap: var(--space-3); }
+			.headerMeta { font-size: var(--text-12); }
+			.tableWrap { overflow: hidden; }
+			.proseBlock[data-open="true"] { opacity: 1; }
+			.root:hover .item { color: var(--color-primary); }
+		`)
+		expect(clean.errored).toBe(false)
+		expect(clean.warnings).toEqual([])
+
+		const kitCss = await lintCss(
+			'.card { padding: var(--space-4); } .tabs button { border: 0; }',
+			join(repoRoot, 'packages/ui/src/kit/controls/SegmentedTabs.module.css'),
+		)
+		expect(kitCss.rules).not.toContain('novelive/no-kit-style-override')
+	})
+
+	it('拦截穿入 kit 原生控件内部 DOM 的后代选择器，放行本地布局选择器', async () => {
+		// 页面/特性层不能自渲染原生控件，凡后代命中 button/input/select/textarea
+		// 或 kit 内部钩子（role/tab 系、data-scroll-viewport）必为穿入 kit DOM。
+		const bad = await lintCss(`
+			.editor-chapter-select select { overflow: hidden; }
+			.editor-scene-select select { text-overflow: ellipsis; }
+			.editor-inspector-top select { white-space: nowrap; }
+			:where(.editor-workbench, .editor-actions, .editor-subtitle)
+				:where(button, select, input, textarea) { font: inherit; color: inherit; }
+			.themes button[aria-pressed="true"] { opacity: 0.5; }
+			.confirmDisabledShell > button { pointer-events: none; }
+			.section textarea { resize: none; }
+			.bar input[type="text"] { outline: none; }
+			.tabRow [role="tab"] { outline: none; }
+			.tabRow [role="switch"] { opacity: 1; }
+			.rail [data-scroll-viewport] { overscroll-behavior: contain; }
+			.root textarea.textarea.textarea { resize: none; }
+			.host + button { flex-shrink: 0; }
+			.host ~ input { opacity: 0.8; }
+		`)
+		expect(bad.errored).toBe(true)
+		const overrideWarnings = bad.warnings.filter(
+			(w) => w.rule === 'novelive/no-kit-style-override',
+		)
+		expect(overrideWarnings).toHaveLength(14)
+
+		const clean = await lintCss(`
+			.pageGrid > .cell { padding: var(--space-2); }
+			.list .item span { color: inherit; }
+			.tableWrap table td { padding: 0; }
+			.prose p a { text-decoration: underline; }
+			.media img { display: block; }
+			.icon svg { fill: currentColor; }
+			.hero h1 { font-size: var(--text-20); }
+			.select { margin: 0; }
+			.field .input:focus { outline: none; }
+			.pick .select-all { gap: var(--space-1); }
+			.pick .buttonize { gap: var(--space-1); }
+			.a ::selection { background: var(--accent-wash); }
+			.a::before { content: ""; }
+			.board:has(> .toolbar) { gap: var(--space-2); }
+			.list :not(.selected) { opacity: 0.5; }
+		`)
+		expect(clean.errored).toBe(false)
+		expect(clean.warnings).toEqual([])
+	})
+
 	it('合规的 Token CSS 零警告通过', async () => {
 		const clean = await lintCss(`
-			.panel {
+			.surface {
 				padding: var(--space-4);
 				border: 1px solid var(--hairline);
 				border-radius: var(--radius-card);
@@ -524,6 +664,96 @@ describe('页面 JSX 设计门禁', () => {
 			stale: [[`${feature} ${nativeRule}`, 1]],
 		})
 	})
+
+	it('只允许从 kit 出口导入，拦截 components 与 kit 深路径', () => {
+		const page = 'packages/ui/src/pages/demo/Demo.tsx'
+		const violations = kitImportViolations(
+			page,
+			`import { Button } from '../../components'
+			import { Card } from '../../components/Card'
+			import { Dropdown } from '../../kit/controls/Dropdown'
+			export { Modal } from '../../components/Modal'
+			const load = () => import('../../components/Toast')`,
+		)
+		expect(violations).toHaveLength(5)
+		expect(violations.every((v) => v.rule === 'novelive/kit-import-only')).toBe(
+			true,
+		)
+
+		expect(
+			kitImportViolations(
+				page,
+				`import { Button } from '../../kit'
+				import { Card } from '../../kit/index'
+				import { t } from '../../i18n'
+				import styles from './Demo.module.css'
+				import type { Novelive } from '@novelive/creator/contract'`,
+			),
+		).toEqual([])
+
+		// dev 目录与 main.tsx 同样只允许 kit 出口
+		expect(
+			kitImportViolations(
+				'packages/ui/src/dev/KitGallery.tsx',
+				`import { Button } from '../components'
+				import { Card } from '../kit'`,
+			),
+		).toHaveLength(1)
+		expect(
+			kitImportViolations(
+				'packages/ui/src/main.tsx',
+				`import { ToastProvider } from './components/Toast'`,
+			),
+		).toHaveLength(1)
+	})
+
+	it('拦截 kit 内的 window.novelive 访问与 contract 命令导入', () => {
+		const kit = 'packages/ui/src/kit/controls/Bad.tsx'
+		const violations = kitIpcViolations(
+			kit,
+			`import { invokeCommand } from '@novelive/creator/contract'
+			import type { Command } from '@novelive/creator/contract'
+			import type { CommandInput } from '../shim'
+			const a = window.novelive.invoke('x')
+			const b = globalThis.novelive['y']
+			const c = window['novelive']
+			const d = (window as { novelive?: unknown }).novelive
+			const e = import('@novelive/creator/contract')`,
+		)
+		expect(violations).toHaveLength(7)
+		expect(violations.every((v) => v.rule === 'novelive/no-kit-ipc')).toBe(true)
+
+		expect(
+			kitIpcViolations(
+				kit,
+				`import type { Novelive, ProjectDto } from '@novelive/creator/contract'
+				import { buttonClasses } from '../Button'
+				const own = { novelive: 1 }
+				export const view = own.novelive`,
+			),
+		).toEqual([])
+	})
+
+	it('豁免条目接受任意正整数 task，拒绝非整数、非正数与永久规则', () => {
+		const file = 'packages/ui/src/shell/X.tsx'
+		const rule = 'novelive/kit-import-only'
+		const entry = (task: number) => ({
+			[file]: { task, rules: { [rule]: 1 } },
+		})
+		for (const task of [8, 16, 30, 47]) {
+			expect(() => checkAllowlist([], entry(task))).not.toThrow()
+		}
+		for (const task of [0, -3, 1.5, Number.NaN]) {
+			expect(() => checkAllowlist([], entry(task))).toThrow(
+				'Invalid design guard allowlist entry',
+			)
+		}
+		expect(() =>
+			checkAllowlist([], {
+				[file]: { task: 8, rules: { 'novelive/no-kit-ipc': 1 } },
+			}),
+		).toThrow('Invalid design guard allowance')
+	})
 })
 
 describe('Phase-2 UI Primitives', () => {
@@ -755,10 +985,12 @@ describe('Phase-2 UI Primitives', () => {
 		expect(root?.textContent).toContain('正在润色第 3 场对白')
 		expect(root?.querySelector('[aria-current="true"]')).toBeTruthy()
 		expect(root?.querySelector('[role="progressbar"]')).toBeTruthy()
-		// 有真实比例时 fill 走 scaleX，不挂不定态类
+		// 有真实比例时 fill 挂 --meter-ratio（translateX 位移，禁动画 width），不挂不定态类
 		const determinateFill = root?.querySelector('[role="progressbar"]')
 			?.firstElementChild as HTMLElement | null
-		expect(determinateFill?.style.transform).toBe('scaleX(0.4)')
+		expect(
+			Number(determinateFill?.style.getPropertyValue('--meter-ratio')),
+		).toBe(0.4)
 		expect(determinateFill?.className ?? '').not.toContain(
 			'progress-indeterminate',
 		)

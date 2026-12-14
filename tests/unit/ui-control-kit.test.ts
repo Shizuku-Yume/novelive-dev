@@ -8,6 +8,19 @@ import '../fixtures/mini-dom'
 // react-dom（canUseDOM 在模块加载时固定），因此这里用 top-level await 动态加载。
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
+// 原语类名以 CSS Module 哈希为准：断言从模块本身取类名，不回声字面量。
+const { default: btnCss } = await import(
+	'../../packages/ui/src/kit/controls/Button.module.css'
+)
+const { default: cardCss } = await import(
+	'../../packages/ui/src/kit/content/Card.module.css'
+)
+const { default: checkCss } = await import(
+	'../../packages/ui/src/kit/controls/Checkbox.module.css'
+)
+const { default: inputCss } = await import(
+	'../../packages/ui/src/kit/controls/TextInput.module.css'
+)
 // 同一求值顺序约束：面板模块经其依赖链求值 React，必须与 React 同步动态加载。
 const { ProgressPanel } = await import(
 	'../../packages/ui/src/pages/player/controls/ProgressPanel'
@@ -62,9 +75,7 @@ const pressEscape = async () => {
 
 describe('usePresence', () => {
 	it('open=true 立即挂载并保持 enter', async () => {
-		const { usePresence } = await import(
-			'../../packages/ui/src/components/Motion'
-		)
+		const { usePresence } = await import('../../packages/ui/src/kit')
 		const states: string[] = []
 		function Probe() {
 			const { mounted, state } = usePresence(true, 200)
@@ -79,9 +90,7 @@ describe('usePresence', () => {
 	it('关闭后进入 exit，exitMs 后卸载；重开取消卸载计时器', async () => {
 		vi.useFakeTimers()
 		try {
-			const { usePresence } = await import(
-				'../../packages/ui/src/components/Motion'
-			)
+			const { usePresence } = await import('../../packages/ui/src/kit')
 			const seen: string[] = []
 			function Probe({ open }: { open: boolean }) {
 				const { mounted, state } = usePresence(open, 200)
@@ -252,7 +261,7 @@ describe('ProgressPanel save-slot keyboard shortcuts', () => {
 
 describe('Modal & ConfirmDialog', () => {
 	it('open 时挂载 portal 到 body，关闭后卸载', async () => {
-		const { Modal } = await import('../../packages/ui/src/components/Modal')
+		const { Modal } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Modal, {
 				children: null,
@@ -267,7 +276,7 @@ describe('Modal & ConfirmDialog', () => {
 	})
 
 	it('Escape 触发 onClose', async () => {
-		const { Modal } = await import('../../packages/ui/src/components/Modal')
+		const { Modal } = await import('../../packages/ui/src/kit')
 		let closed = 0
 		const view = await mount(
 			createElement(Modal, {
@@ -285,7 +294,7 @@ describe('Modal & ConfirmDialog', () => {
 	})
 
 	it('点击关闭按钮关闭，点击面板或 scrim 不关闭', async () => {
-		const { Modal } = await import('../../packages/ui/src/components/Modal')
+		const { Modal } = await import('../../packages/ui/src/kit')
 		let closed = 0
 		const view = await mount(
 			createElement(Modal, {
@@ -321,7 +330,7 @@ describe('Modal & ConfirmDialog', () => {
 	})
 
 	it('closeDisabled 时 Escape、backdrop 与关闭按钮都不触发关闭', async () => {
-		const { Modal } = await import('../../packages/ui/src/components/Modal')
+		const { Modal } = await import('../../packages/ui/src/kit')
 		let closed = 0
 		const view = await mount(
 			createElement(Modal, {
@@ -350,9 +359,7 @@ describe('Modal & ConfirmDialog', () => {
 	})
 
 	it('ConfirmDialog confirm/cancel 回调与默认按钮文案', async () => {
-		const { ConfirmDialog } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { ConfirmDialog } = await import('../../packages/ui/src/kit')
 		let confirmed = 0
 		let cancelled = 0
 		const view = await mount(
@@ -389,9 +396,7 @@ describe('Modal & ConfirmDialog', () => {
 	})
 
 	it('ConfirmDialog danger 渲染 danger 变体按钮，busy 时禁用关闭', async () => {
-		const { ConfirmDialog } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { ConfirmDialog } = await import('../../packages/ui/src/kit')
 		let cancelled = 0
 		const view = await mount(
 			createElement(ConfirmDialog, {
@@ -407,7 +412,7 @@ describe('Modal & ConfirmDialog', () => {
 			}),
 		)
 		const html = document.body.querySelector('[role="dialog"]')?.innerHTML ?? ''
-		expect(html).toContain('nl-btn-danger')
+		expect(html).toContain(btnCss.danger)
 		await pressEscape()
 		expect(cancelled).toBe(0)
 		await view.unmount()
@@ -416,7 +421,7 @@ describe('Modal & ConfirmDialog', () => {
 
 describe('Drawer', () => {
 	it('portal 挂载 role=dialog、标题与关闭按钮', async () => {
-		const { Drawer } = await import('../../packages/ui/src/components/Extended')
+		const { Drawer } = await import('../../packages/ui/src/kit')
 		let closed = 0
 		const view = await mount(
 			createElement(Drawer, {
@@ -446,7 +451,7 @@ describe('Drawer', () => {
 	})
 
 	it('Escape 关闭抽屉', async () => {
-		const { Drawer } = await import('../../packages/ui/src/components/Extended')
+		const { Drawer } = await import('../../packages/ui/src/kit')
 		let closed = 0
 		const view = await mount(
 			createElement(Drawer, {
@@ -466,9 +471,7 @@ describe('Drawer', () => {
 	it('关闭后 140ms（--dur-exit 滑出时长）卸载，不再有旧的 24px 淡入遗存', async () => {
 		vi.useFakeTimers()
 		try {
-			const { Drawer } = await import(
-				'../../packages/ui/src/components/Extended'
-			)
+			const { Drawer } = await import('../../packages/ui/src/kit')
 			function Harness({ open }: { open: boolean }) {
 				return createElement(Drawer, {
 					children: 'x',
@@ -504,7 +507,7 @@ describe('Drawer', () => {
 	})
 
 	it('边缘滑入结构：面板动画类随 enter/exit 切换，scrim 独立', async () => {
-		const { Drawer } = await import('../../packages/ui/src/components/Extended')
+		const { Drawer } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Drawer, {
 				children: 'x',
@@ -528,7 +531,7 @@ describe('Drawer', () => {
 	})
 
 	it('默认 scrim 点击关闭抽屉，closeOnScrim=false 时点击面板或 scrim 不关闭', async () => {
-		const { Drawer } = await import('../../packages/ui/src/components/Extended')
+		const { Drawer } = await import('../../packages/ui/src/kit')
 		let closed = 0
 		const view = await mount(
 			createElement(Drawer, {
@@ -591,7 +594,7 @@ describe('Drawer', () => {
 describe('ToastProvider + useToast', () => {
 	const setup = async () => {
 		const { ToastProvider, useToast } = await import(
-			'../../packages/ui/src/components/Toast'
+			'../../packages/ui/src/kit'
 		)
 		let pushRef: ((text: string) => void) | null = null
 		function Capture() {
@@ -658,7 +661,7 @@ describe('ToastProvider + useToast', () => {
 
 describe('Toggle', () => {
 	it('role=switch 与 aria-checked 跟随状态，点击切换', async () => {
-		const { Toggle } = await import('../../packages/ui/src/components/Form')
+		const { Toggle } = await import('../../packages/ui/src/kit')
 		let on = false
 		function Harness() {
 			return createElement(Toggle, {
@@ -702,9 +705,7 @@ describe('Toggle', () => {
 
 describe('Checkbox & RadioGroup', () => {
 	it('Checkbox 反映 checked 并回调新值', async () => {
-		const { Checkbox } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Checkbox } = await import('../../packages/ui/src/kit')
 		const calls: boolean[] = []
 		const view = await mount(
 			createElement(Checkbox, {
@@ -725,9 +726,7 @@ describe('Checkbox & RadioGroup', () => {
 	})
 
 	it('RadioGroup 切换选中项并触发 onChange', async () => {
-		const { RadioGroup } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { RadioGroup } = await import('../../packages/ui/src/kit')
 		let value = 'a'
 		const calls: string[] = []
 		function Harness() {
@@ -775,7 +774,7 @@ describe('Checkbox & RadioGroup', () => {
 
 describe('Select & CompactSelect', () => {
 	it('Select 渲染全部选项并触发 onChange', async () => {
-		const { Select } = await import('../../packages/ui/src/components/Form')
+		const { Select } = await import('../../packages/ui/src/kit')
 		const calls: string[] = []
 		const view = await mount(
 			createElement(Select, {
@@ -804,9 +803,7 @@ describe('Select & CompactSelect', () => {
 	})
 
 	it('CompactSelect 渲染选项并触发 onChange', async () => {
-		const { CompactSelect } = await import(
-			'../../packages/ui/src/components/Form'
-		)
+		const { CompactSelect } = await import('../../packages/ui/src/kit')
 		const calls: string[] = []
 		const view = await mount(
 			createElement(CompactSelect, {
@@ -834,7 +831,7 @@ describe('Select & CompactSelect', () => {
 
 describe('Card', () => {
 	it('传 onClick 时带 nl-card-interactive、role=button，Enter/Space 激活', async () => {
-		const { Card } = await import('../../packages/ui/src/components/Card')
+		const { Card } = await import('../../packages/ui/src/kit')
 		let clicks = 0
 		const view = await mount(
 			createElement(
@@ -847,7 +844,9 @@ describe('Card', () => {
 				'内容',
 			),
 		)
-		const card = view.host.querySelector('.nl-card-interactive') as HTMLElement
+		const card = view.host.querySelector(
+			`.${cardCss.interactive}`,
+		) as HTMLElement
 		expect(card).toBeTruthy()
 		expect(card.getAttribute('role')).toBe('button')
 		for (const key of ['Enter', ' ']) {
@@ -863,10 +862,10 @@ describe('Card', () => {
 	})
 
 	it('不传 onClick 时非交互', async () => {
-		const { Card } = await import('../../packages/ui/src/components/Card')
+		const { Card } = await import('../../packages/ui/src/kit')
 		const view = await mount(createElement(Card, null, '静态'))
 		const card = view.host.firstElementChild as HTMLElement
-		expect(card.classList.contains('nl-card-interactive')).toBe(false)
+		expect(card.classList.contains(cardCss.interactive)).toBe(false)
 		expect(card.getAttribute('role')).toBeNull()
 		await view.unmount()
 	})
@@ -874,16 +873,14 @@ describe('Card', () => {
 
 describe('StatusPill & ChapterStatusMark', () => {
 	it('StatusPill 渲染状态文案', async () => {
-		const { StatusPill } = await import('../../packages/ui/src/components/Card')
+		const { StatusPill } = await import('../../packages/ui/src/kit')
 		const view = await mount(createElement(StatusPill, { status: 'producing' }))
 		expect(view.host.textContent).toContain('制作中')
 		await view.unmount()
 	})
 
 	it('ChapterStatusMark：已发布为安静小字，attention 追加需要处理标记', async () => {
-		const { ChapterStatusMark } = await import(
-			'../../packages/ui/src/components/Card'
-		)
+		const { ChapterStatusMark } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(ChapterStatusMark, {
 				status: 'published',
@@ -896,9 +893,7 @@ describe('StatusPill & ChapterStatusMark', () => {
 	})
 
 	it('ChapterStatusMark：waiting 用 StatusPill，不重复输出已发布小字', async () => {
-		const { ChapterStatusMark } = await import(
-			'../../packages/ui/src/components/Card'
-		)
+		const { ChapterStatusMark } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(ChapterStatusMark, { status: 'waiting' }),
 		)
@@ -910,9 +905,7 @@ describe('StatusPill & ChapterStatusMark', () => {
 
 describe('Pagination', () => {
 	it('页码、边界禁用与翻页回调', async () => {
-		const { Pagination } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Pagination } = await import('../../packages/ui/src/kit')
 		const pages: number[] = []
 		const view = await mount(
 			createElement(Pagination, {
@@ -941,9 +934,7 @@ describe('Pagination', () => {
 	})
 
 	it('第一页禁用上一页，最后一页禁用下一页', async () => {
-		const { Pagination } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Pagination } = await import('../../packages/ui/src/kit')
 		const first = await mount(
 			createElement(Pagination, { page: 1, total: 3, onChange: () => {} }),
 		)
@@ -971,7 +962,7 @@ describe('Pagination', () => {
 
 describe('Extended 静态结构', () => {
 	it('Banner 默认 info 图标与 custom className', async () => {
-		const { Banner } = await import('../../packages/ui/src/components/Extended')
+		const { Banner } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Banner, { className: 'extra', children: '注意' }),
 		)
@@ -983,20 +974,16 @@ describe('Extended 静态结构', () => {
 	})
 
 	it('Checkbox 勾选态渲染 Check 图标', async () => {
-		const { Checkbox } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Checkbox } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Checkbox, { checked: true, onChange: () => {} }),
 		)
-		expect(view.host.querySelector('.nl-check-box svg')).toBeTruthy()
+		expect(view.host.querySelector(`.${checkCss.checkBox} svg`)).toBeTruthy()
 		await view.unmount()
 	})
 
 	it('Stepper 已完成步骤渲染 check，当前步骤渲染序号', async () => {
-		const { Stepper } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Stepper } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Stepper, { steps: ['一', '二', '三'], current: 1 }),
 		)
@@ -1007,9 +994,7 @@ describe('Extended 静态结构', () => {
 	})
 
 	it('Skeleton 宽高与 Slider 读数', async () => {
-		const { Skeleton, Slider } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Skeleton, Slider } = await import('../../packages/ui/src/kit')
 		const skeletonView = await mount(
 			createElement(Skeleton, { width: 120, height: 10 }),
 		)
@@ -1045,9 +1030,7 @@ describe('Extended 静态结构', () => {
 	})
 
 	it('Tooltip 悬停时渲染 role=tooltip，Escape 消失', async () => {
-		const { Tooltip } = await import(
-			'../../packages/ui/src/components/Extended'
-		)
+		const { Tooltip } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Tooltip, {
 				text: '说明文字',
@@ -1079,9 +1062,7 @@ describe('Extended 静态结构', () => {
 
 describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	it('ErrorNotice 渲染错误横幅与 message，hint 安静展示', async () => {
-		const { ErrorNotice } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { ErrorNotice } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(ErrorNotice, {
 				error: {
@@ -1099,9 +1080,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	})
 
 	it('ErrorNotice 带 detail 时收进默认折叠的详细信息，点击展开', async () => {
-		const { ErrorNotice } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { ErrorNotice } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(ErrorNotice, {
 				error: {
@@ -1132,9 +1111,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	})
 
 	it('ErrorNotice 渲染重试按钮并触发 onRetry', async () => {
-		const { ErrorNotice } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { ErrorNotice } = await import('../../packages/ui/src/kit')
 		let retries = 0
 		const view = await mount(
 			createElement(ErrorNotice, {
@@ -1156,9 +1133,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	})
 
 	it('ErrorNotice 不传 onRetry 时不渲染重试按钮', async () => {
-		const { ErrorNotice } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { ErrorNotice } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(ErrorNotice, { error: { message: '出错了。' } }),
 		)
@@ -1173,9 +1148,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	it('LoadingState 输出 role=status 与文案', async () => {
 		vi.useFakeTimers()
 		try {
-			const { LoadingState } = await import(
-				'../../packages/ui/src/components/Feedback'
-			)
+			const { LoadingState } = await import('../../packages/ui/src/kit')
 			const view = await mount(
 				createElement(LoadingState, { text: '正在读取书库' }),
 			)
@@ -1196,9 +1169,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	it('LoadingState 默认延迟 150ms：快速加载期内不渲染，闪屏被吞掉', async () => {
 		vi.useFakeTimers()
 		try {
-			const { LoadingState } = await import(
-				'../../packages/ui/src/components/Feedback'
-			)
+			const { LoadingState } = await import('../../packages/ui/src/kit')
 			const view = await mount(
 				createElement(LoadingState, { text: '正在读取书库' }),
 			)
@@ -1221,9 +1192,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	it('LoadingState delay=0 立即显示；延迟期内卸载不产生计时器泄漏', async () => {
 		vi.useFakeTimers()
 		try {
-			const { LoadingState } = await import(
-				'../../packages/ui/src/components/Feedback'
-			)
+			const { LoadingState } = await import('../../packages/ui/src/kit')
 			const instant = await mount(
 				createElement(LoadingState, { text: '立即', delay: 0 }),
 			)
@@ -1248,9 +1217,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	it('Skeleton delay 延迟显示骨架，默认 delay=0 立即渲染', async () => {
 		vi.useFakeTimers()
 		try {
-			const { Skeleton } = await import(
-				'../../packages/ui/src/components/Extended'
-			)
+			const { Skeleton } = await import('../../packages/ui/src/kit')
 			const instant = await mount(createElement(Skeleton, { height: 10 }))
 			expect(instant.host.firstElementChild).toBeTruthy()
 			await instant.unmount()
@@ -1272,9 +1239,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	})
 
 	it('Details 默认折叠，summary 默认详细信息', async () => {
-		const { Details } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { Details } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			createElement(Details, {
 				children: createElement('pre', null, 'raw json'),
@@ -1289,9 +1254,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	})
 
 	it('ButtonLink 渲染链接并带 nl-btn 变体类', async () => {
-		const { ButtonLink } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { ButtonLink } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
@@ -1306,17 +1269,15 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 		)
 		const link = view.host.querySelector('a') as HTMLAnchorElement
 		expect(link).toBeTruthy()
-		expect(link.className).toContain('nl-btn')
-		expect(link.className).toContain('nl-btn-primary')
+		expect(link.className).toContain(btnCss.button)
+		expect(link.className).toContain(btnCss.primary)
 		expect(link.textContent).toContain('新建工程')
 		expect(link.getAttribute('href')).toBe('/library')
 		await view.unmount()
 	})
 
 	it('ButtonLink size=sm 带尺寸类', async () => {
-		const { ButtonLink } = await import(
-			'../../packages/ui/src/components/Feedback'
-		)
+		const { ButtonLink } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
@@ -1326,14 +1287,15 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 			),
 		)
 		const link = view.host.querySelector('a') as HTMLAnchorElement
-		expect(link.className).toContain('nl-btn')
+		expect(link.className).toContain(btnCss.button)
+		expect(link.className).toContain(btnCss.sm)
 		await view.unmount()
 	})
 })
 
 describe('Page & EmptyState', () => {
 	it('Page 渲染标题与 actions 槽', async () => {
-		const { Page } = await import('../../packages/ui/src/components/Page')
+		const { Page } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
@@ -1353,7 +1315,7 @@ describe('Page & EmptyState', () => {
 	})
 
 	it('EmptyState 渲染图标、标题、文本与操作', async () => {
-		const { EmptyState } = await import('../../packages/ui/src/components/Page')
+		const { EmptyState } = await import('../../packages/ui/src/kit')
 		const { LibraryBig } = await import('lucide-react')
 		const view = await mount(
 			createElement(EmptyState, {
@@ -1371,7 +1333,7 @@ describe('Page & EmptyState', () => {
 	})
 
 	it('Page width="full" 满幅：无居中宽度上限', async () => {
-		const { Page } = await import('../../packages/ui/src/components/Page')
+		const { Page } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
@@ -1393,7 +1355,7 @@ describe('Page & EmptyState', () => {
 	})
 
 	it('Page 非 full 宽度档仍带居中上限', async () => {
-		const { Page } = await import('../../packages/ui/src/components/Page')
+		const { Page } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
@@ -1413,7 +1375,7 @@ describe('Page & EmptyState', () => {
 	})
 
 	it('Page compactHeader 紧凑头部：收窄标题字号并隐藏 eyebrow/subtitle', async () => {
-		const { Page } = await import('../../packages/ui/src/components/Page')
+		const { Page } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
@@ -1440,7 +1402,7 @@ describe('Page & EmptyState', () => {
 	})
 
 	it('PageAction 渲染为 nl-btn-primary 链接', async () => {
-		const { PageAction } = await import('../../packages/ui/src/components/Page')
+		const { PageAction } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const { Plus } = await import('lucide-react')
 		const view = await mount(
@@ -1455,8 +1417,8 @@ describe('Page & EmptyState', () => {
 			),
 		)
 		const link = view.host.querySelector('a') as HTMLAnchorElement
-		expect(link.className).toContain('nl-btn')
-		expect(link.className).toContain('nl-btn-primary')
+		expect(link.className).toContain(btnCss.button)
+		expect(link.className).toContain(btnCss.primary)
 		expect(link.textContent).toContain('新建工程')
 		await view.unmount()
 	})
@@ -1464,14 +1426,12 @@ describe('Page & EmptyState', () => {
 
 describe('Form inputs CSS-only styling', () => {
 	it('TextInput/Textarea 不再内联合并样式对象，保留 nl-input 类', async () => {
-		const { TextInput, Textarea } = await import(
-			'../../packages/ui/src/components/Form'
-		)
+		const { TextInput, Textarea } = await import('../../packages/ui/src/kit')
 		const inputView = await mount(
 			createElement(TextInput, { value: 'x', onChange: () => {} }),
 		)
 		const input = inputView.host.querySelector('input') as HTMLInputElement
-		expect(input.className).toContain('nl-input')
+		expect(input.className).toContain(inputCss.input)
 		// 内联 style 不再注入 width/padding（样式全部走 CSS 类）
 		expect(input.style.width).toBe('')
 		expect(input.style.padding).toBe('')
@@ -1481,7 +1441,7 @@ describe('Form inputs CSS-only styling', () => {
 			createElement(Textarea, { value: 'x', onChange: () => {} }),
 		)
 		const area = areaView.host.querySelector('textarea') as HTMLTextAreaElement
-		expect(area.className).toContain('nl-input')
+		expect(area.className).toContain(inputCss.input)
 		expect(area.style.resize).toBe('')
 		await areaView.unmount()
 	})

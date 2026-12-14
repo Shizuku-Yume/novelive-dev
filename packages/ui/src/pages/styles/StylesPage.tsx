@@ -15,6 +15,9 @@ import {
 	useState,
 } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { base64Encode } from '../../format/base64'
+import { humanizeError } from '../../format/errors'
+import { scoped } from '../../i18n'
 import {
 	Banner,
 	Button,
@@ -28,10 +31,7 @@ import {
 	Textarea,
 	TextInput,
 	useToast,
-} from '../../components'
-import { base64Encode } from '../../format/base64'
-import { humanizeError } from '../../format/errors'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import {
 	type StyleProgressMap,
 	useStyleImage,

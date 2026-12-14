@@ -1,9 +1,9 @@
 import type { PlayerSettings, SaveSlot } from '@novelive/player/contract'
 import { CircleAlert } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
+import { useToast } from '../../../kit'
 import type { ControlScreen, PlayerControlsProps } from './control-types'
 import { defaultPlayerSettings, schedulePlayback } from './controller'
 

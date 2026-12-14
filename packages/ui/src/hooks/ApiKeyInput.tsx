@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Field, PasswordInput, useToast } from '../components'
 import { formatErrorText, humanizeError } from '../format/errors'
+import { Field, PasswordInput, useToast } from '../kit'
 
 /** 创作端对已保存 API Key 的遮罩占位符：不是真实内容，不能被当成新 Key 保存。 */
 const savedKeyMask = '••••'

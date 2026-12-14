@@ -1,7 +1,6 @@
 import { type CSSProperties, useId, useRef, useState } from 'react'
-import { Button } from '../../components/Button'
-import { ScrollArea } from '../../components/ScrollArea'
 import { scoped } from '../../i18n'
+import { Button, ScrollArea } from '../../kit'
 import { type SpeakerNames, speakerDisplayName } from './display'
 import { parseRich, parseSentenceLines } from './sentence-lines'
 

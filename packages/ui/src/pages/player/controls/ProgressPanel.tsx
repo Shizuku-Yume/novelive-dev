@@ -17,11 +17,6 @@ import {
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../../components/Button'
-import { ConfirmDialog } from '../../../components/Extended'
-import { ErrorNotice } from '../../../components/Feedback'
-import { TextInput } from '../../../components/Form'
-import { EmptyState } from '../../../components/Page'
 import { formatChapterLabel } from '../../../format/chapter'
 import {
 	formatErrorText,
@@ -29,6 +24,13 @@ import {
 	humanizeError,
 } from '../../../format/errors'
 import { scoped } from '../../../i18n'
+import {
+	Button,
+	ConfirmDialog,
+	EmptyState,
+	ErrorNotice,
+	TextInput,
+} from '../../../kit'
 import {
 	type LegacySaveActions,
 	LegacySavePanel,

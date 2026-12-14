@@ -14,9 +14,8 @@ import {
 	Save,
 	Settings2,
 } from 'lucide-react'
-import { Button } from '../../../components/Button'
-import { Toggle } from '../../../components/Form'
 import { scoped } from '../../../i18n'
+import { Button, Toggle } from '../../../kit'
 import { renderIcon } from './QuickBar'
 import type { PlayerControlState } from './usePlayerControlState'
 

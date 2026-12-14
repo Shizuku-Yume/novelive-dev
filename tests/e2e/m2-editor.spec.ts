@@ -322,12 +322,12 @@ test.describe('contract-render', () => {
 		)
 		const scrollbar = fileURLToPath(
 			new URL(
-				'../../packages/ui/src/components/ScrollArea.tsx',
+				'../../packages/ui/src/kit/layout/ScrollArea.tsx',
 				import.meta.url,
 			),
 		)
 		const toast = fileURLToPath(
-			new URL('../../packages/ui/src/components/Toast.tsx', import.meta.url),
+			new URL('../../packages/ui/src/kit/feedback/Toast.tsx', import.meta.url),
 		)
 		const result = await build({
 			configFile: false,

@@ -7,7 +7,7 @@ import {
 	useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, ScrollArea, usePresence } from '../../../components'
+import { Button, ScrollArea, usePresence } from '../../../kit'
 import styles from './TagEditorPopover.module.css'
 
 type PopoverPosition = {

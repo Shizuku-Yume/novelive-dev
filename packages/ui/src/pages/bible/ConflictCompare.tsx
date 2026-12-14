@@ -1,7 +1,7 @@
 import { GitCompareArrows } from 'lucide-react'
 import { memo, useMemo } from 'react'
-import { Button } from '../../components'
 import { scoped } from '../../i18n'
+import { Button } from '../../kit'
 import styles from './BiblePage.module.css'
 import { type DiffSegment, diffSide, diffText } from './text-diff'
 import type { ConflictItem } from './types'

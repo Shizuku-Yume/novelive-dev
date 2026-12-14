@@ -7,10 +7,8 @@ import {
 	Settings2,
 	X,
 } from 'lucide-react'
-import { Button } from '../../../components/Button'
-import { ConfirmDialog } from '../../../components/Extended'
-import { ScrollArea } from '../../../components/ScrollArea'
 import { scoped } from '../../../i18n'
+import { Button, ConfirmDialog, ScrollArea } from '../../../kit'
 import { ChaptersScreen } from './ChaptersScreen'
 import type { PlayerControlsProps } from './control-types'
 import './controls.css'

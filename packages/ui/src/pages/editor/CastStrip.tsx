@@ -9,16 +9,10 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Button, Spinner } from '../../components/Button'
-import { Dropdown } from '../../components/Dropdown'
-import { usePresence } from '../../components/Motion'
-import {
-	type RegenerateTarget,
-	useRegenerate,
-} from '../../components/regenerate/useRegenerate'
-import { ScrollArea } from '../../components/ScrollArea'
 import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
+import { type RegenerateTarget, useRegenerate } from '../../hooks/useRegenerate'
 import { scoped } from '../../i18n'
+import { Button, Dropdown, ScrollArea, Spinner, usePresence } from '../../kit'
 import { editorResourceUrl, speakerDisplayName } from './display'
 import type { StageCastMember } from './scene-assets'
 

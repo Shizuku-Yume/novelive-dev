@@ -11,14 +11,17 @@ import {
 	Upload,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '../../../components/Button'
-import { ProgressBar } from '../../../components/Card'
-import { Banner } from '../../../components/Extended'
-import { ErrorNotice, LoadingState } from '../../../components/Feedback'
-import { Modal } from '../../../components/Modal'
-import { useToast } from '../../../components/Toast'
 import { type HumanizedError, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
+import {
+	Banner,
+	Button,
+	ErrorNotice,
+	LoadingState,
+	Modal,
+	ProgressMeter,
+	useToast,
+} from '../../../kit'
 import styles from '../LibraryPage.module.css'
 
 const t = scoped('library')
@@ -301,7 +304,7 @@ export function ImportPackage({
 								) : (
 									<p>{t('正在导入…')}</p>
 								)}
-								<ProgressBar
+								<ProgressMeter
 									value={
 										cancelPending
 											? undefined
@@ -312,7 +315,7 @@ export function ImportPackage({
 													: undefined
 									}
 									active
-									label={t('导入进度')}
+									ariaLabel={t('导入进度')}
 								/>
 								<Button
 									variant="ghost"

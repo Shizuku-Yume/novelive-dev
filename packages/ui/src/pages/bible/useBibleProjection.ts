@@ -19,9 +19,6 @@ import {
 	useState,
 } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { useToast } from '../../components'
-import type { DropdownItem } from '../../components/Dropdown'
-import { useRegenerate } from '../../components/regenerate/useRegenerate'
 import {
 	assetMatchesEntity,
 	type DossierJumpRole,
@@ -33,7 +30,9 @@ import { formatVolumeLabel } from '../../format/chapter'
 import type { HumanizedError } from '../../format/errors'
 import { useCachedQuery } from '../../hooks/useCachedQuery'
 import type { LibraryStore } from '../../hooks/useLibraryStore'
+import { useRegenerate } from '../../hooks/useRegenerate'
 import { scoped } from '../../i18n'
+import { type DropdownItem, useToast } from '../../kit'
 import { approvalNotice } from './approval-notice'
 import { bibleError } from './bible-error'
 import type {

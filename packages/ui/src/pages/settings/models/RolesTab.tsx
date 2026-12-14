@@ -24,17 +24,20 @@ import {
 	Zap,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Spinner } from '../../../components/Button'
-import { Collapse } from '../../../components/Collapse'
-import { Banner } from '../../../components/Extended'
-import { Details } from '../../../components/Feedback'
-import { CompactSelect } from '../../../components/Form'
-import { usePreflight } from '../../../components/ModelPreflightNotice'
-import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { findAssignedModel, modelDisplayName } from '../../../format/models'
 import { type TestError, testError } from '../../../format/test-error'
+import { usePreflight } from '../../../hooks/usePreflight'
 import { msg, scoped } from '../../../i18n'
+import {
+	Banner,
+	Button,
+	Collapse,
+	CompactSelect,
+	Details,
+	Spinner,
+	useToast,
+} from '../../../kit'
 import { ImageResults } from '../SettingsPage'
 import { coreSlotLabels } from './core-slots'
 import styles from './ModelSettings.module.css'
@@ -66,7 +69,7 @@ const coreSlots: ReadonlyArray<{
 	{ slot: 'image', label: coreSlotLabels.image, icon: Image, kind: 'image' },
 ]
 
-/** 预检问题 → 本地化短语（settings 命名空间；与 components 里的横幅措辞同源）。 */
+/** 预检问题 → 本地化短语（settings 命名空间；与 hooks/usePreflight 的横幅措辞同源）。 */
 const problemCopy: Record<string, string> = {
 	missing_model: msg('未分配模型'),
 	missing_key: msg('未填写 API Key'),

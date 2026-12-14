@@ -9,7 +9,6 @@ import {
 } from '@novelive/creator/contract'
 import { AlertTriangle, Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import {
 	hasLegacyModels,
@@ -18,6 +17,7 @@ import {
 } from '../../../format/models'
 import { type TestError, testError } from '../../../format/test-error'
 import { msg, scoped } from '../../../i18n'
+import { useToast } from '../../../kit'
 
 /** 迁移报告里的生产角色名（与 RolesTab 的细分角色表同源）。 */
 const migrationRoleNames: Record<string, string> = {

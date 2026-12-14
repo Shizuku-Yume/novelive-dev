@@ -1,0 +1,53 @@
+/* 空态：borderless/transparent 无卡框；56px 下沉图标盒（--empty-icon-size + --radius-card） */
+
+.empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--space-2);
+	/* 固定顶距锚定图标位置：各空页无论正文行数或按钮有无，图标与标题落点完全一致 */
+	padding: clamp(
+			calc(var(--space-7) * 2 + var(--space-4)),
+			18vh,
+			calc(var(--space-7) * 4 - var(--space-3))
+		)
+		var(--space-5) var(--space-8);
+	color: var(--color-on-surface-variant);
+	text-align: center;
+}
+
+.icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--empty-icon-size);
+	height: var(--empty-icon-size);
+	margin-bottom: var(--space-3);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-card);
+	background: var(--surface-sunken);
+}
+
+.title {
+	margin: 0;
+	color: var(--color-on-surface);
+	font-family: var(--font-display);
+	font-size: var(--text-20);
+	font-weight: 700;
+	line-height: 1.3;
+}
+
+.text {
+	/* 原 340px 可读行宽上限 → 取宽度阶梯中同档 token */
+	max-width: var(--pane-w-340);
+	margin: 0;
+	line-height: 1.6;
+	text-wrap: balance;
+}
+
+.actions {
+	display: flex;
+	gap: var(--space-3);
+	margin-top: var(--space-px-20);
+}

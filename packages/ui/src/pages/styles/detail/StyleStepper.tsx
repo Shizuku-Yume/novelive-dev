@@ -1,6 +1,6 @@
 import { Check, CircleAlert, Sparkles } from 'lucide-react'
-import { Button, Spinner } from '../../../components'
 import { msg, scoped } from '../../../i18n'
+import { Button, Spinner } from '../../../kit'
 import type { StyleStepName, StyleStepState } from '../api'
 import styles from './StyleDetailPage.module.css'
 

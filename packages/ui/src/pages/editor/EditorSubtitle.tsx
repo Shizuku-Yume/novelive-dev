@@ -1,8 +1,8 @@
 import type { CommandOutput } from '@novelive/creator/contract'
 import { ChevronRight } from 'lucide-react'
-import { CompactSelect } from '../../components/Form'
 import { formatChapterLabel, formatSceneLabel } from '../../format/chapter'
 import { scoped } from '../../i18n'
+import { CompactSelect } from '../../kit'
 
 const t = scoped('editor')
 

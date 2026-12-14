@@ -1,8 +1,8 @@
 import type { StyleDto } from '@novelive/creator/contract'
 import { useEffect, useState } from 'react'
-import { Banner, Button, Field, Modal, TextInput } from '../../components'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
+import { Banner, Button, Field, Modal, TextInput } from '../../kit'
 import styles from './StylesPage.module.css'
 
 const t = scoped('styles')

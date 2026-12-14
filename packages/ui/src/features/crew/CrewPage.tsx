@@ -25,9 +25,9 @@ import {
 	useParams,
 	useSearchParams,
 } from 'react-router-dom'
-import { CREW_ROLE_IDS, ErrorNotice, useToast } from '../../components'
 import type { ShellOutletContext } from '../../hooks/shell-context'
 import { scoped } from '../../i18n'
+import { CREW_ROLE_IDS, ErrorNotice, useToast } from '../../kit'
 import { CrewComposer } from './CrewComposer'
 import styles from './CrewPage.module.css'
 import { CrewTopBar } from './CrewTopBar'

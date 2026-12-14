@@ -1,6 +1,6 @@
 import { type HTMLAttributes, useState } from 'react'
-import { SourceParagraphPopover } from '../../components'
 import { hiddenBibleKeys, isSourceRef } from '../../format/bible-fields'
+import { SourceParagraphPopover } from '../../hooks/SourceParagraphPopover'
 import { scoped } from '../../i18n'
 import styles from './BiblePage.module.css'
 import { chapterText, occurrenceText } from './bibleHelpers'

@@ -1,6 +1,7 @@
 import type { BibleAssetDto, CanvasItemDto } from '@novelive/creator/contract'
 import { Check, Crop, Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	Field,
@@ -9,8 +10,7 @@ import {
 	StatusTag,
 	Textarea,
 	TextInput,
-} from '../../components'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import { sanitizeDossierText, toAssetImageUrl } from './dossier-utils'
 import styles from './IllustrationScreeningGrid.module.css'
 
@@ -221,7 +221,7 @@ export function IllustrationScreeningGrid({
 										</span>
 									)}
 									<IconButton
-										size={28}
+										size="sm"
 										icon={imgUrl ? Crop : Maximize2}
 										className={styles.cropBtn}
 										label={t('查看与裁切焦点')}

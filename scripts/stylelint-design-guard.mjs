@@ -9,10 +9,10 @@ const PHYSICAL_RADIUS_VAR_RE =
 	/var\(\s*--radius-(?:sm|md|lg|xl|2xl|shell-px)\s*(?:,[^)]*)?\)/i
 
 const SEMANTIC_RADIUS_VAR_RE =
-	/var\(\s*--radius-(?:shell|card|inset|control|tag|full)\s*(?:,[^)]*)?\)/i
+	/var\(\s*--radius-(?:shell|card|inset|control|control-inset|tag|full|media-hero|media-tile|media-thumb)\s*(?:,[^)]*)?\)/i
 
 const SEMANTIC_RADIUS_EXACT_RE =
-	/^var\(\s*--radius-(?:shell|card|inset|control|tag|full)\s*\)$/i
+	/^var\(\s*--radius-(?:shell|card|inset|control|control-inset|tag|full|media-hero|media-tile|media-thumb)\s*\)$/i
 
 const PERCENT_RE = /^\d+(?:\.\d+)?%$/
 const CSS_GLOBAL_KEYWORD_RE = /^(?:inherit|initial|unset|revert|revert-layer)$/i
@@ -119,7 +119,7 @@ function isTokensFile(filePath) {
 }
 
 function isAllowedScrollbarFile(filePath) {
-	return /(?:^|\/)packages\/ui\/src\/(?:styles\/base\.css|components\/ScrollArea\.module\.css)$/.test(
+	return /(?:^|\/)packages\/ui\/src\/(?:styles\/base\.css|components\/ScrollArea\.module\.css|kit(?:\/[^/]+)*\/(?:ScrollArea|OverlayScrollbar)\.module\.css)$/.test(
 		filePath,
 	)
 }
@@ -209,7 +209,7 @@ function isAsymmetricPadding(declMap) {
 const RADIUS_TOKEN_ONLY_RULE = 'novelive/radius-token-only'
 const radiusTokenOnlyMessages = utils.ruleMessages(RADIUS_TOKEN_ONLY_RULE, {
 	physical: (val) =>
-		`Disallowed physical radius token in "${val}"; use semantic --radius-{shell,card,inset,control,tag,full}`,
+		`Disallowed physical radius token in "${val}"; use semantic --radius-{shell,card,inset,control,control-inset,tag,full,media-hero,media-tile,media-thumb}`,
 	raw: (val) =>
 		`Disallowed raw border-radius value "${val}"; use semantic --radius-* token or calc(var(--radius-*) ...)`,
 })
@@ -578,6 +578,336 @@ const noTransitionAllRule = (primary) => (root, result) => {
 noTransitionAllRule.ruleName = NO_TRANSITION_ALL_RULE
 noTransitionAllRule.messages = noTransitionAllMessages
 
+// 7. novelive/no-literal-layout-dimension
+const NO_LITERAL_LAYOUT_DIMENSION_RULE = 'novelive/no-literal-layout-dimension'
+const noLiteralLayoutDimensionMessages = utils.ruleMessages(
+	NO_LITERAL_LAYOUT_DIMENSION_RULE,
+	{
+		rejected: (prop, atom) =>
+			`Disallowed literal dimension "${atom}" in "${prop}"; take layout sizes from Tokens (allowed: 0, 100%, auto, <n>fr, var(--*) and sizing keywords)`,
+	},
+)
+
+const LAYOUT_DIMENSION_PROP_RE =
+	/^(?:width|height|min-width|min-height|max-width|max-height|flex-basis|grid-template-columns|aspect-ratio)$/i
+const MATH_DIMENSION_FN_RE = /^(?:calc|min|max|clamp)$/i
+const DIMENSION_NUMBER_RE =
+	/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?([a-zA-Z%]*)$/
+const REPEAT_COUNT_RE = /^(?:\d+|auto-fill|auto-fit)$/i
+const VAR_TOKEN_REF_RE = /var\(\s*--/i
+
+// Split one parenthesis level into whitespace-separated atom runs, nested
+// functions and comma separators.
+function parseDimensionLevel(value) {
+	const items = []
+	let cur = ''
+	let i = 0
+	while (i < value.length) {
+		const ch = value[i]
+		if (ch === '(') {
+			const head = cur.trim()
+			cur = ''
+			const nameMatch = /([^\s()]+)$/.exec(head)
+			const name = nameMatch ? nameMatch[1] : ''
+			const prefix = head.slice(0, head.length - name.length)
+			if (prefix.trim()) items.push({ atoms: prefix })
+			let depth = 1
+			const start = ++i
+			while (i < value.length && depth > 0) {
+				if (value[i] === '(') depth += 1
+				else if (value[i] === ')') depth -= 1
+				i += 1
+			}
+			items.push({
+				fn: name.toLowerCase(),
+				inner: value.slice(start, depth ? value.length : i - 1),
+			})
+		} else if (ch === ',') {
+			if (cur.trim()) items.push({ atoms: cur })
+			items.push({ comma: true })
+			cur = ''
+			i += 1
+		} else {
+			cur += ch
+			i += 1
+		}
+	}
+	if (cur.trim()) items.push({ atoms: cur })
+	return items
+}
+
+function topLevelCommaIndex(text) {
+	let depth = 0
+	for (let i = 0; i < text.length; i += 1) {
+		const ch = text[i]
+		if (ch === '(') depth += 1
+		else if (ch === ')') depth -= 1
+		else if (ch === ',' && depth === 0) return i
+	}
+	return -1
+}
+
+// Return the first offending literal dimension atom in a layout-size value, or
+// null. `ctx.math`/`ctx.mathHasVar` mark arithmetic functions where unitless
+// operands are allowed only when the expression derives from a var() Token.
+function literalLayoutDimension(value) {
+	function checkAtom(atom, ctx) {
+		for (const piece of atom.split(/[*/]/)) {
+			if (!piece || piece === '+' || piece === '-') continue
+			const match = DIMENSION_NUMBER_RE.exec(piece)
+			if (!match) continue
+			const unit = match[1].toLowerCase()
+			const num = Number.parseFloat(piece)
+			if (num === 0) continue
+			if (unit === 'fr') continue
+			if (unit === '%' && num === 100) continue
+			if (unit === '' && ctx.math && ctx.mathHasVar) continue
+			return piece
+		}
+		return null
+	}
+
+	function checkAtoms(atoms, ctx) {
+		for (const atom of atoms.split(/\s+/)) {
+			const found = checkAtom(atom, ctx)
+			if (found) return found
+		}
+		return null
+	}
+
+	function checkRepeat(inner) {
+		const items = parseDimensionLevel(inner)
+		const countItem = items[0]
+		if (countItem && countItem.atoms !== undefined) {
+			const count = countItem.atoms.trim()
+			if (!REPEAT_COUNT_RE.test(count)) {
+				const found = checkAtoms(count, { math: false, mathHasVar: false })
+				if (found) return found
+			}
+		} else if (countItem) {
+			const found = checkFn(countItem, { math: false, mathHasVar: false })
+			if (found) return found
+		}
+		for (let i = 1; i < items.length; i += 1) {
+			const item = items[i]
+			if (item.comma) continue
+			const found =
+				item.fn !== undefined
+					? checkFn(item, { math: false, mathHasVar: false })
+					: checkAtoms(item.atoms, { math: false, mathHasVar: false })
+			if (found) return found
+		}
+		return null
+	}
+
+	function checkFn(item, ctx) {
+		if (item.fn === 'var') {
+			// The var() reference itself is the Token; only a fallback must pass.
+			const idx = topLevelCommaIndex(item.inner)
+			if (idx < 0) return null
+			return checkLevel(item.inner.slice(idx + 1), {
+				math: false,
+				mathHasVar: false,
+			})
+		}
+		if (item.fn === 'repeat') return checkRepeat(item.inner)
+		if (MATH_DIMENSION_FN_RE.test(item.fn)) {
+			return checkLevel(item.inner, {
+				math: true,
+				mathHasVar: VAR_TOKEN_REF_RE.test(item.inner),
+			})
+		}
+		return checkLevel(item.inner, { math: false, mathHasVar: false })
+	}
+
+	function checkLevel(text, ctx) {
+		for (const item of parseDimensionLevel(text)) {
+			if (item.comma) continue
+			const found =
+				item.fn !== undefined ? checkFn(item, ctx) : checkAtoms(item.atoms, ctx)
+			if (found) return found
+		}
+		return null
+	}
+
+	return checkLevel(value, { math: false, mathHasVar: false })
+}
+
+const noLiteralLayoutDimensionRule = (primary) => (root, result) => {
+	const validOptions = utils.validateOptions(
+		result,
+		NO_LITERAL_LAYOUT_DIMENSION_RULE,
+		{ actual: primary },
+	)
+	if (!validOptions) return
+
+	const filePath = getNormalizedPath(root, result)
+	if (isTokensFile(filePath)) return
+
+	root.walkDecls((decl) => {
+		if (!LAYOUT_DIMENSION_PROP_RE.test(decl.prop)) return
+		const clean = stripComments(decl.value).trim()
+		if (!clean) return
+		const found = literalLayoutDimension(clean)
+		if (found) {
+			utils.report({
+				ruleName: NO_LITERAL_LAYOUT_DIMENSION_RULE,
+				result,
+				node: decl,
+				message: noLiteralLayoutDimensionMessages.rejected(decl.prop, found),
+			})
+		}
+	})
+}
+noLiteralLayoutDimensionRule.ruleName = NO_LITERAL_LAYOUT_DIMENSION_RULE
+noLiteralLayoutDimensionRule.messages = noLiteralLayoutDimensionMessages
+
+// 8. novelive/no-kit-style-override
+const NO_KIT_STYLE_OVERRIDE_RULE = 'novelive/no-kit-style-override'
+const noKitStyleOverrideMessages = utils.ruleMessages(NO_KIT_STYLE_OVERRIDE_RULE, {
+	rejected: (selector, cls) =>
+		`Disallowed "${selector}"; page/feature styles must not redefine or reach into kit class ".${cls}"`,
+	rejectedElement: (selector, target) =>
+		`Disallowed "${selector}"; page/feature styles must not target kit-internal control "${target}"`,
+})
+
+const KIT_OVERRIDE_SCOPE_RE =
+	/(?:^|\/)packages\/ui\/src\/(?:features|pages|shell)\//
+const KIT_PROTECTED_CLASS_RE =
+	/^(?:standard|workbench|compact-head|panel|pane|main-pane|reading|stage|card|btn|ib|tabs|tile|tile-grid|tile-actions|chapter-nav|chapter-row|flow-rail|kv|row|nl-card|nl-btn|nl-input|nl-[a-z0-9][a-z0-9-]*)$/i
+const SELECTOR_CLASS_RE = /\.(-?[_a-zA-Z][-_a-zA-Z0-9]*)/g
+// Surfaces cannot render native controls (novelive/no-native-ui-control), so a
+// descendant compound matching one of these always reaches into kit-internal
+// DOM (e.g. ".editor-subtitle-select select" into CompactSelect).
+const KIT_INTERNAL_ELEMENT_RE =
+	/(?:^|[\s>+~(|])(select|input|textarea|button)(?=$|[\s>+~.:#\[,)|])/i
+const KIT_INTERNAL_HOOK_RE =
+	/\[\s*role\s*=\s*["']?\s*(?:tablist|tab|switch|progressbar)\s*["']?(?:\s+[is])?\s*\]|\[\s*data-scroll-viewport(?:\s*=\s*[^\]]*)?\s*\]/i
+// Pseudos whose arguments describe other elements, not the matched compound:
+// ":has(...)"/":not(...)" never mean the compound itself is a control.
+const SKIP_PSEUDO_ARGS_RE = /^:(?:has|not)\(/i
+
+// Everything past the first top-level combinator is inside another selector.
+function selectorDescendantTail(selector) {
+	let bracketDepth = 0
+	let parenDepth = 0
+	for (let i = 0; i < selector.length; i += 1) {
+		const ch = selector[i]
+		if (ch === '[') {
+			bracketDepth += 1
+			continue
+		}
+		if (ch === ']') {
+			bracketDepth = Math.max(0, bracketDepth - 1)
+			continue
+		}
+		if (bracketDepth > 0) continue
+		if (ch === '(') {
+			parenDepth += 1
+			continue
+		}
+		if (ch === ')') {
+			parenDepth = Math.max(0, parenDepth - 1)
+			continue
+		}
+		if (parenDepth > 0) continue
+		if (ch === '>' || ch === '+' || ch === '~' || /\s/.test(ch)) {
+			let end = i + 1
+			while (end < selector.length && /[\s>+~]/.test(selector[end])) {
+				end += 1
+			}
+			return selector.slice(end)
+		}
+	}
+	return ''
+}
+
+function stripSkippedPseudos(text) {
+	let result = ''
+	let depth = 0
+	for (let i = 0; i < text.length; i += 1) {
+		if (depth > 0) {
+			if (text[i] === '(') depth += 1
+			else if (text[i] === ')') depth -= 1
+			continue
+		}
+		const skip = SKIP_PSEUDO_ARGS_RE.exec(text.slice(i))
+		if (skip) {
+			depth = 1
+			i += skip[0].length - 1
+			continue
+		}
+		result += text[i]
+	}
+	return result
+}
+
+// Name of the kit-internal element/hook a selector reaches into via a
+// descendant compound, or null when it only styles its own classes.
+function internalControlTarget(selector) {
+	const tail = stripSkippedPseudos(selectorDescendantTail(selector))
+	if (!tail.trim()) return null
+	const hook = KIT_INTERNAL_HOOK_RE.exec(tail)
+	if (hook) return hook[0]
+	const element = KIT_INTERNAL_ELEMENT_RE.exec(
+		tail.replace(/\[[^\]]*\]/g, ' '),
+	)
+	return element ? element[1] : null
+}
+
+const noKitStyleOverrideRule = (primary) => (root, result) => {
+	const validOptions = utils.validateOptions(
+		result,
+		NO_KIT_STYLE_OVERRIDE_RULE,
+		{ actual: primary },
+	)
+	if (!validOptions) return
+
+	const filePath = getNormalizedPath(root, result)
+	if (!KIT_OVERRIDE_SCOPE_RE.test(filePath)) return
+
+	root.walkRules((ruleNode) => {
+		if (isKeyframeChild(ruleNode)) return
+		for (const selector of ruleNode.selectors ?? [ruleNode.selector]) {
+			const cleanSelector = stripComments(selector)
+			let reported = false
+			for (const match of cleanSelector.matchAll(SELECTOR_CLASS_RE)) {
+				if (KIT_PROTECTED_CLASS_RE.test(match[1])) {
+					utils.report({
+						ruleName: NO_KIT_STYLE_OVERRIDE_RULE,
+						result,
+						node: ruleNode,
+						message: noKitStyleOverrideMessages.rejected(
+							selector,
+							match[1],
+						),
+					})
+					reported = true
+					break
+				}
+			}
+			if (!reported) {
+				const target = internalControlTarget(cleanSelector)
+				if (target) {
+					utils.report({
+						ruleName: NO_KIT_STYLE_OVERRIDE_RULE,
+						result,
+						node: ruleNode,
+						message: noKitStyleOverrideMessages.rejectedElement(
+							selector,
+							target,
+						),
+					})
+					reported = true
+				}
+			}
+			if (reported) break
+		}
+	})
+}
+noKitStyleOverrideRule.ruleName = NO_KIT_STYLE_OVERRIDE_RULE
+noKitStyleOverrideRule.messages = noKitStyleOverrideMessages
+
 function declarationGuard(ruleName, rejected, message) {
 	const messages = utils.ruleMessages(ruleName, { rejected: message })
 	const guard = (primary) => (root, result) => {
@@ -639,6 +969,11 @@ export default [
 		noSolidInputFocusOutlineRule,
 	),
 	createPlugin(NO_TRANSITION_ALL_RULE, noTransitionAllRule),
+	createPlugin(
+		NO_LITERAL_LAYOUT_DIMENSION_RULE,
+		noLiteralLayoutDimensionRule,
+	),
+	createPlugin(NO_KIT_STYLE_OVERRIDE_RULE, noKitStyleOverrideRule),
 	noRawPx,
 	noFontWeight600,
 ]

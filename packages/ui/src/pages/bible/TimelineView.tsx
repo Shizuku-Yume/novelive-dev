@@ -1,7 +1,7 @@
 import { Clock } from 'lucide-react'
 import { type HTMLAttributes, memo, type ReactNode, useId } from 'react'
-import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
+import { Card, EmptyState } from '../../kit'
 import {
 	type BibleTimeline,
 	chapterText,

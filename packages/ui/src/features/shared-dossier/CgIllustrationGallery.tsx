@@ -4,9 +4,9 @@ import type {
 	MessageFocusDto,
 } from '@novelive/creator/contract'
 import { Image as ImageIcon, Images } from 'lucide-react'
-import { EmptyState, StatusTag } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
 import { scoped } from '../../i18n'
+import { EmptyState, StatusTag } from '../../kit'
 import styles from './CgIllustrationGallery.module.css'
 import { DossierAssetSection } from './DossierAssetSection'
 import type { DossierJumpRole } from './dossier-utils'

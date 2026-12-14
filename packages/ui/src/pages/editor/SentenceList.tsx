@@ -14,13 +14,16 @@ import {
 	Trash2,
 } from 'lucide-react'
 import { memo, type RefObject, useEffect, useRef } from 'react'
-import { Button, IconButton } from '../../components/Button'
-import { Chip } from '../../components/Card'
-import { Dropdown } from '../../components/Dropdown'
-import { Tooltip } from '../../components/Extended'
-import { EmptyState } from '../../components/Page'
-import { ScrollArea } from '../../components/ScrollArea'
 import { msg, scoped } from '../../i18n'
+import {
+	Button,
+	Chip,
+	Dropdown,
+	EmptyState,
+	IconButton,
+	ScrollArea,
+	Tooltip,
+} from '../../kit'
 import { type AssetLabelInfo, speakerDisplayName } from './display'
 import { RichText } from './RichText'
 import type { SentenceKind, SentenceLine } from './sentence-lines'
@@ -246,7 +249,7 @@ export const SentenceRow = memo(function SentenceRow({
 							<Tooltip text={t('问制片（带着这句的上下文）')}>
 								<IconButton
 									icon={Sparkles}
-									size={28}
+									size="sm"
 									iconSize={14}
 									label={t('问制片')}
 									disabled={busy}

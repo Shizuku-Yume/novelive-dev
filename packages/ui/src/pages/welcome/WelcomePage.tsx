@@ -22,11 +22,6 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Button } from '../../components/Button'
-import { RadioGroup, Stepper, Tooltip } from '../../components/Extended'
-import { Details, LoadingState } from '../../components/Feedback'
-import { ScrollArea } from '../../components/ScrollArea'
-import { useToast } from '../../components/Toast'
 import { formatConfigErrorReason } from '../../format/errors'
 import { hasWorkingTextModel } from '../../format/models'
 import { formatPath, useHomeDir } from '../../format/path'
@@ -38,6 +33,16 @@ import {
 	scoped,
 	setLocale,
 } from '../../i18n'
+import {
+	Button,
+	Details,
+	LoadingState,
+	RadioGroup,
+	ScrollArea,
+	Stepper,
+	Tooltip,
+	useToast,
+} from '../../kit'
 import { productionRoutes } from '../../routes/production'
 import { useAppearance } from '../../shell/appearance'
 import markLight from '../../shell/brand/novelive-mark.svg'

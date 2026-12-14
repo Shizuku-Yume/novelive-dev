@@ -3,8 +3,8 @@ import type {
 	BibleAssetDto,
 	BibleAssetsListOutput,
 } from '@novelive/creator/contract'
-import type { StatusTagTone } from '../../components'
 import { scoped } from '../../i18n'
+import type { StatusTagTone } from '../../kit'
 
 const t = scoped('shared-dossier')
 

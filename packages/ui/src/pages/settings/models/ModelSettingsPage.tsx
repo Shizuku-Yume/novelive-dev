@@ -6,21 +6,23 @@ import {
 	useOutletContext,
 	useSearchParams,
 } from 'react-router-dom'
-import { Button } from '../../../components/Button'
-import { Banner, ConfirmDialog } from '../../../components/Extended'
-import {
-	Details,
-	ErrorNotice,
-	LoadingState,
-} from '../../../components/Feedback'
-import { Page } from '../../../components/Page'
-import { Tabs, tabPanel } from '../../../components/Tabs'
-import { useToast } from '../../../components/Toast'
 import { formatConfigErrorReason } from '../../../format/errors'
 import { formatPath, useHomeDir } from '../../../format/path'
 import { type TestError, testError } from '../../../format/test-error'
 import type { SettingsHost } from '../../../hooks/shell-context'
 import { scoped } from '../../../i18n'
+import {
+	Banner,
+	Button,
+	ConfirmDialog,
+	Details,
+	ErrorNotice,
+	LoadingState,
+	Page,
+	SegmentedTabs,
+	tabPanel,
+	useToast,
+} from '../../../kit'
 import styles from './ModelSettings.module.css'
 import { ProvidersTab } from './ProvidersTab'
 import { RolesTab } from './RolesTab'
@@ -153,14 +155,38 @@ export function ModelSettingsPage() {
 							</div>
 						)}
 						<div className={styles.tabBar}>
-							<Tabs
+							<SegmentedTabs
 								id="model-settings"
-								label={t('模型配置')}
-								active={tab}
+								ariaLabel={t('模型配置')}
+								value={tab}
 								onChange={setTab}
-								tabs={[
-									{ key: 'providers', label: t('供应商'), icon: Server },
-									{ key: 'roles', label: t('模型角色'), icon: Sliders },
+								items={[
+									{
+										value: 'providers',
+										label: (
+											<>
+												<Server
+													size={14}
+													strokeWidth={1.8}
+													aria-hidden="true"
+												/>
+												{t('供应商')}
+											</>
+										),
+									},
+									{
+										value: 'roles',
+										label: (
+											<>
+												<Sliders
+													size={14}
+													strokeWidth={1.8}
+													aria-hidden="true"
+												/>
+												{t('模型角色')}
+											</>
+										),
+									},
 								]}
 							/>
 						</div>

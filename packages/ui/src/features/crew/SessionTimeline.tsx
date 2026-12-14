@@ -23,6 +23,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from 'streamdown'
 import {
+	type AssetLabelInfo,
+	assetLabelInfoFromBible,
+	formatAssetLabel,
+} from '../../format/asset'
+import { formatTime } from '../../format/time'
+import { i18n, scoped } from '../../i18n'
+import {
 	Banner,
 	Button,
 	CrewCard,
@@ -34,14 +41,7 @@ import {
 	Skeleton,
 	Spinner,
 	StatusTag,
-} from '../../components'
-import {
-	type AssetLabelInfo,
-	assetLabelInfoFromBible,
-	formatAssetLabel,
-} from '../../format/asset'
-import { formatTime } from '../../format/time'
-import { i18n, scoped } from '../../i18n'
+} from '../../kit'
 import {
 	getCanvasCardMeta,
 	getFocusCategoryLabel,

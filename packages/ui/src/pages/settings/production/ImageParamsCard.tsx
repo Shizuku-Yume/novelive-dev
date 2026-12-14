@@ -6,13 +6,17 @@ import {
 	SlidersHorizontal,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Button } from '../../../components/Button'
-import { Collapse } from '../../../components/Collapse'
-import { Field, Select, TextInput } from '../../../components/Form'
-import { InfoTooltip } from '../../../components/InfoTooltip'
-import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
+import {
+	Button,
+	Collapse,
+	Field,
+	InfoTooltip,
+	Select,
+	TextInput,
+	useToast,
+} from '../../../kit'
 import styles from '../SettingsPage.module.css'
 
 const t = scoped('settings')

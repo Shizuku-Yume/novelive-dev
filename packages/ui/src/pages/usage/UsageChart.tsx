@@ -5,8 +5,8 @@ import {
 	useRef,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Button } from '../../components/Button'
 import { scoped } from '../../i18n'
+import { Button } from '../../kit'
 import { formatAxisLabel, formatPeriodDisplay } from './date-format'
 import styles from './UsagePage.module.css'
 import type { Granularity, UsageTotals } from './usage-data'

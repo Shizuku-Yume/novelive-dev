@@ -1,8 +1,6 @@
 import type { PlayerSettings } from '@novelive/player/contract'
-import { Button } from '../../../components/Button'
-import { Slider } from '../../../components/Extended'
-import { Toggle } from '../../../components/Form'
 import { scoped } from '../../../i18n'
+import { Button, Slider, Toggle } from '../../../kit'
 import {
 	textSpeedFromSlider,
 	textSpeedSliderMax,

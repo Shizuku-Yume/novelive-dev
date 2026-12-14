@@ -9,11 +9,8 @@ import {
 	useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Button } from '../../components/Button'
-import { Details } from '../../components/Feedback'
-import { usePresence } from '../../components/Motion'
-import { ScrollArea } from '../../components/ScrollArea'
 import { scoped } from '../../i18n'
+import { Button, Details, ScrollArea, usePresence } from '../../kit'
 import type { MarkProposal } from './MarkProposalBanner'
 import { MarkSample } from './MarkProposalBanner'
 

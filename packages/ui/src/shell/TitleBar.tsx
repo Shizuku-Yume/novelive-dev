@@ -2,8 +2,8 @@ import type { WindowState } from '@novelive/creator/contract'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useMatch } from 'react-router-dom'
-import { IconButton } from '../components'
 import { scoped } from '../i18n'
+import { IconButton } from '../kit'
 import { productionRoutes } from '../routes/production'
 import styles from './TitleBar.module.css'
 
@@ -44,7 +44,7 @@ export function TitleBar() {
 					<IconButton
 						icon={Minus}
 						label={t('最小化窗口')}
-						size={26}
+						size="sm"
 						iconSize={15}
 						className={styles.control}
 						style={{ width: 36 }}
@@ -53,7 +53,7 @@ export function TitleBar() {
 					<IconButton
 						icon={state.maximized ? Copy : Square}
 						label={state.maximized ? t('还原窗口') : t('最大化窗口')}
-						size={26}
+						size="sm"
 						iconSize={state.maximized ? 13 : 12}
 						className={
 							state.maximized
@@ -66,7 +66,7 @@ export function TitleBar() {
 					<IconButton
 						icon={X}
 						label={t('关闭窗口')}
-						size={26}
+						size="sm"
 						iconSize={16}
 						className={`${styles.control} ${styles.close}`}
 						style={{ width: 36 }}

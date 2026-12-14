@@ -1,7 +1,7 @@
 import type { WorkSettings } from '@novelive/format/model'
 import { Clock3, Gauge } from 'lucide-react'
-import { Tooltip } from '../../components/Extended'
 import { scoped } from '../../i18n'
+import { Tooltip } from '../../kit'
 import { parseRich } from './sentence-lines'
 
 const t = scoped('editor')

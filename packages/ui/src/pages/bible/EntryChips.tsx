@@ -1,6 +1,6 @@
 import { Check, Sparkles } from 'lucide-react'
-import { Chip, IconButton, Tooltip } from '../../components'
 import { scoped } from '../../i18n'
+import { Chip, IconButton, Tooltip } from '../../kit'
 import styles from './BiblePage.module.css'
 import { entryLayer } from './bibleHelpers'
 
@@ -53,7 +53,7 @@ export function AskAgentButton({
 		<IconButton
 			icon={Sparkles}
 			label={label ?? t('找资料员改')}
-			size={28}
+			size="sm"
 			data-testid={testId ?? `bible-jump-archivist-${entryId}`}
 			onClick={() => onAskAgent(entryId)}
 		/>

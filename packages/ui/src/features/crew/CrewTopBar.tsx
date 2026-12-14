@@ -7,8 +7,8 @@ import {
 	SlidersHorizontal,
 	Square,
 } from 'lucide-react'
-import { Button, ProgressBar, RoleBadge, StatusTag } from '../../components'
 import { scoped } from '../../i18n'
+import { Button, ProgressMeter, RoleBadge, StatusTag } from '../../kit'
 import styles from './CrewTopBar.module.css'
 import { getRoleLabel, getWorkStatusMeta } from './crew-helpers'
 
@@ -148,11 +148,11 @@ export function CrewTopBar({
 						{workMeta.label}
 					</StatusTag>
 					<div className={styles.progressTrack}>
-						<ProgressBar
+						<ProgressMeter
 							value={progressRatio}
-							height={4}
+							size="sm"
 							active={workStatus === 'running'}
-							label={t('作品制作进度')}
+							ariaLabel={t('作品制作进度')}
 						/>
 					</div>
 					<span className={`tabular-nums ${styles.chapterCount}`}>

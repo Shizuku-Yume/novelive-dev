@@ -8,14 +8,14 @@ import {
 } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import { scoped } from '../i18n'
 import {
 	Button,
 	coverGradient,
 	EmptyState,
 	IconButton,
 	SectionLabel,
-} from '../components'
-import { scoped } from '../i18n'
+} from '../kit'
 import { crewRoute } from '../routes/production'
 import styles from './ProductionQueuePanel.module.css'
 

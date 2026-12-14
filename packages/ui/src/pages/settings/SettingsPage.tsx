@@ -16,14 +16,6 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
-import { Banner, ConfirmDialog } from '../../components/Extended'
-import { Details, ErrorNotice, LoadingState } from '../../components/Feedback'
-import { CompactSelect } from '../../components/Form'
-import { Modal } from '../../components/Modal'
-import { Page } from '../../components/Page'
-import { useToast } from '../../components/Toast'
 import {
 	formatConfigErrorReason,
 	type HumanizedError,
@@ -34,6 +26,19 @@ import { formatPath, useHomeDir } from '../../format/path'
 import { type TestError, testError } from '../../format/test-error'
 import type { SettingsHost } from '../../hooks/shell-context'
 import { localeNames, locales, msg, scoped } from '../../i18n'
+import {
+	Banner,
+	Button,
+	Card,
+	CompactSelect,
+	ConfirmDialog,
+	Details,
+	ErrorNotice,
+	LoadingState,
+	Modal,
+	Page,
+	useToast,
+} from '../../kit'
 import { ProductionSettings } from './production/ProductionSettings'
 import styles from './SettingsPage.module.css'
 

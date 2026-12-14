@@ -19,6 +19,9 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { base64Encode } from '../../../format/base64'
+import { formatErrorText, humanizeError } from '../../../format/errors'
+import { scoped } from '../../../i18n'
 import {
 	Banner,
 	Button,
@@ -32,10 +35,7 @@ import {
 	Textarea,
 	useDelayedVisible,
 	useToast,
-} from '../../../components'
-import { base64Encode } from '../../../format/base64'
-import { formatErrorText, humanizeError } from '../../../format/errors'
-import { scoped } from '../../../i18n'
+} from '../../../kit'
 import { useStyleImageState } from '../api'
 import styles from './StyleDetailPage.module.css'
 
@@ -93,7 +93,7 @@ function TrialHistoryImage({
 			<IconButton
 				icon={Expand}
 				label={t('放大预览')}
-				size={26}
+				size="sm"
 				iconSize={13}
 				className={styles.zoomButton}
 				onClick={onPreview}
@@ -174,7 +174,7 @@ function TrialHistoryCard({
 					<IconButton
 						icon={Trash2}
 						label={t('删除试画')}
-						size={28}
+						size="sm"
 						disabled={disabled || deleting}
 						data-testid={`style-trial-delete-${trial.id}`}
 						onClick={() => onDelete(trial)}

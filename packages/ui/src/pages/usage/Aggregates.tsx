@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
-import { Card } from '../../components/Card'
 import { i18n, scoped } from '../../i18n'
+import { Card } from '../../kit'
 import styles from './UsagePage.module.css'
 import type { UsageTotals } from './usage-data'
 

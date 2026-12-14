@@ -1,15 +1,20 @@
 import type { RewriteProposal } from '@novelive/creator/contract'
 import type { WorkSettings } from '@novelive/format/model'
 import { Check, Square, WandSparkles } from 'lucide-react'
-import { Button, Spinner } from '../../components/Button'
-import { Chip } from '../../components/Card'
-import { Checkbox, Skeleton } from '../../components/Extended'
-import { Details, ErrorNotice } from '../../components/Feedback'
-import { TextInput } from '../../components/Form'
-import { Modal } from '../../components/Modal'
-import { ActionProgressLine } from '../../components/regenerate/useRegenerate'
 import { formatParagraphLabel } from '../../format/chapter'
+import { ActionProgressLine } from '../../hooks/useRegenerate'
 import { msg, scoped } from '../../i18n'
+import {
+	Button,
+	Checkbox,
+	Chip,
+	Details,
+	ErrorNotice,
+	Modal,
+	Skeleton,
+	Spinner,
+	TextInput,
+} from '../../kit'
 import { describeDirective } from './directive-display'
 import { type AssetLabelInfo, speakerDisplayName } from './display'
 import { RichText } from './RichText'

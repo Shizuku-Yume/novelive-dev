@@ -1,6 +1,9 @@
 import { commandError, type MessageFocusDto } from '@novelive/creator/contract'
 import { BookOpen, MessageSquare, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { formatChapterLabel, formatParagraphLabel } from '../../format/chapter'
+import type { HumanizedError } from '../../format/errors'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	CompactSelect,
@@ -8,10 +11,7 @@ import {
 	ErrorNotice,
 	Spinner,
 	TextInput,
-} from '../../components'
-import { formatChapterLabel, formatParagraphLabel } from '../../format/chapter'
-import type { HumanizedError } from '../../format/errors'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import styles from './BiblePage.module.css'
 import { bibleError } from './bible-error'
 

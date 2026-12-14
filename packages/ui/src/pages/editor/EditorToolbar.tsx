@@ -17,10 +17,8 @@ import {
 	Undo2,
 	WandSparkles,
 } from 'lucide-react'
-import { Button, IconButton } from '../../components/Button'
-import { Dropdown } from '../../components/Dropdown'
-import { Tooltip } from '../../components/Extended'
 import { scoped } from '../../i18n'
+import { Button, Dropdown, IconButton, Tooltip } from '../../kit'
 
 const t = scoped('editor')
 
@@ -206,7 +204,7 @@ export function EditorToolbar({
 			>
 				<IconButton
 					icon={Undo2}
-					size={32}
+					size="md"
 					label={t('撤销')}
 					disabled={(!undoLinesCount && !dirty) || busy}
 					onClick={onUndo}
@@ -219,7 +217,7 @@ export function EditorToolbar({
 			>
 				<IconButton
 					icon={Redo2}
-					size={32}
+					size="md"
 					label={t('重做')}
 					disabled={!redoStackCount || dirty || busy}
 					onClick={onRedo}

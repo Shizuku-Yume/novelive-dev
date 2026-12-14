@@ -16,14 +16,19 @@ import {
 	Trash2,
 } from 'lucide-react'
 import { type RefObject, useRef, useState } from 'react'
-import { Button, IconButton } from '../../components/Button'
-import { Chip } from '../../components/Card'
-import { Collapse } from '../../components/Collapse'
-import { Dropdown } from '../../components/Dropdown'
-import { Tooltip } from '../../components/Extended'
-import { CompactSelect, Textarea, TextInput } from '../../components/Form'
 import { humanizeSlug } from '../../format/asset'
 import { msg, scoped } from '../../i18n'
+import {
+	Button,
+	Chip,
+	Collapse,
+	CompactSelect,
+	Dropdown,
+	IconButton,
+	Textarea,
+	TextInput,
+	Tooltip,
+} from '../../kit'
 import { type AssetLabelInfo, expressionLabel } from './display'
 import {
 	type MarkSpan,
@@ -582,7 +587,7 @@ export function SentenceInspector({
 													<Tooltip text={t('移除标记')}>
 														<IconButton
 															icon={Trash2}
-															size={28}
+															size="sm"
 															iconSize={14}
 															label={t('移除标记')}
 															disabled={fieldBusy}

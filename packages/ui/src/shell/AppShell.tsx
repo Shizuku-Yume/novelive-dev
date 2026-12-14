@@ -43,28 +43,31 @@ import {
 	useNavigate,
 	useSearchParams,
 } from 'react-router-dom'
-import { Button, IconButton } from '../components/Button'
-import { Collapse } from '../components/Collapse'
-import { Dropdown } from '../components/Dropdown'
-import { Banner, Tooltip } from '../components/Extended'
-import { ErrorNotice } from '../components/Feedback'
-import {
-	CREW_ROLE_IDS,
-	CREW_ROLE_META,
-	type CrewRoleId,
-	RoleBadge,
-} from '../components/RoleBadge'
-import { ScrollArea } from '../components/ScrollArea'
-import { SlidingIndicator } from '../components/SlidingIndicator'
-import { StatusTag } from '../components/StatusTag'
-import { WorkCover } from '../components/WorkCover'
 import { WorkSettingsDrawer } from '../features/crew'
 import { formatVolumeLabel } from '../format/chapter'
 import type { HumanizedError } from '../format/errors'
 import { formatWorkTitle, workTitlesFromList } from '../format/work'
+import { coverImageUrl } from '../hooks/coverImage'
 import type { SettingsHost, ShellOutletContext } from '../hooks/shell-context'
 import { type LibraryStore, useLibraryStore } from '../hooks/useLibraryStore'
 import { msg, scoped } from '../i18n'
+import {
+	Banner,
+	Button,
+	Collapse,
+	CREW_ROLE_IDS,
+	CREW_ROLE_META,
+	type CrewRoleId,
+	Dropdown,
+	ErrorNotice,
+	IconButton,
+	RoleBadge,
+	ScrollArea,
+	SlidingIndicator,
+	StatusTag,
+	Tooltip,
+	WorkCover,
+} from '../kit'
 import { crewRoute, productionRoutes, workRoute } from '../routes/production'
 import styles from './AppShell.module.css'
 import { type ThemeMode, useAppearance } from './appearance'
@@ -478,7 +481,7 @@ function SidebarCrewSection({
 				<IconButton
 					icon={ChevronRight}
 					label={expanded ? t('收起制作组') : t('展开制作组')}
-					size={24}
+					size="sm"
 					iconSize={15}
 					className={styles.crewToggle}
 					data-testid="sidebar-crew-toggle"
@@ -1114,7 +1117,7 @@ export function AppShell() {
 									>
 										<WorkCover
 											seed={packageSection.workId}
-											mainVisual={packageSection.mainVisual}
+											coverUrl={coverImageUrl(packageSection.mainVisual)}
 											compact
 											surface="sidebar-package"
 											testId="sidebar-package-cover-image"
@@ -1175,7 +1178,7 @@ export function AppShell() {
 									>
 										<WorkCover
 											seed={workId}
-											mainVisual={work?.mainVisual}
+											coverUrl={coverImageUrl(work?.mainVisual)}
 											compact
 											surface="sidebar-work"
 											testId="sidebar-work-cover-image"
@@ -1280,7 +1283,7 @@ export function AppShell() {
 								key={value}
 								icon={Icon}
 								label={t(name)}
-								size={28}
+								size="sm"
 								iconSize={16}
 								aria-pressed={theme === value}
 								onClick={() => {

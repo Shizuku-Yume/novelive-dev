@@ -15,8 +15,8 @@ import {
 	Settings2,
 	Undo2,
 } from 'lucide-react'
-import { Button } from '../../../components/Button'
 import { scoped } from '../../../i18n'
+import { Button } from '../../../kit'
 import type { PlayerControlState } from './usePlayerControlState'
 
 const t = scoped('player')

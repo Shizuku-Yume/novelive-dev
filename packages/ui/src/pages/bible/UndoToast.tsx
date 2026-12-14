@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { Button, TextInput } from '../../components'
 import { scoped } from '../../i18n'
+import { Button, TextInput } from '../../kit'
 import type { ConflictItem } from './types'
 import styles from './UndoToast.module.css'
 

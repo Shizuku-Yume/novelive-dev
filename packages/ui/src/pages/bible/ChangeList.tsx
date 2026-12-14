@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { type HTMLAttributes, type KeyboardEvent, useState } from 'react'
-import { Chip, Collapse } from '../../components'
 import { scoped } from '../../i18n'
+import { Chip, Collapse } from '../../kit'
 import styles from './BiblePage.module.css'
 import { type BibleChange, chapterText, isWithinChapter } from './bibleHelpers'
 import { labelFor } from './valueFormat'
@@ -9,7 +9,7 @@ import { labelFor } from './valueFormat'
 const t = scoped('bible')
 
 /** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
- *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+ *  与原生 button 键盘激活行为对齐（同 kit/content/Card.tsx 先例） */
 function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
 	if (event.key === 'Enter' || event.key === ' ') {
 		event.preventDefault()

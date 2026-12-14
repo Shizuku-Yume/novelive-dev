@@ -5,13 +5,15 @@ import type {
 } from '@novelive/creator/contract'
 import { Check, ChevronDown, PenLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Button } from '../../../components/Button'
-import { Collapse } from '../../../components/Collapse'
-import { ErrorNotice } from '../../../components/Feedback'
-import { TextInput } from '../../../components/Form'
-import { useToast } from '../../../components/Toast'
 import { type TestError, testError } from '../../../format/test-error'
 import { scoped } from '../../../i18n'
+import {
+	Button,
+	Collapse,
+	ErrorNotice,
+	TextInput,
+	useToast,
+} from '../../../kit'
 import styles from '../SettingsPage.module.css'
 import { ImageParamsCard } from './ImageParamsCard'
 import { WriterDefaultsEditor } from './WriterDefaultsEditor'

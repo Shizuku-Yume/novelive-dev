@@ -17,15 +17,20 @@ import {
 	X,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, IconButton, Spinner } from '../../../components/Button'
-import { Chip, Tooltip } from '../../../components/Extended'
-import { Details } from '../../../components/Feedback'
 import {
 	assignedSlotsForModel,
 	formatTokenCount,
 	modelDisplayName,
 } from '../../../format/models'
 import { scoped } from '../../../i18n'
+import {
+	Button,
+	Chip,
+	Details,
+	IconButton,
+	Spinner,
+	Tooltip,
+} from '../../../kit'
 import { ImageResults } from '../SettingsPage'
 import { coreSlotLabels } from './core-slots'
 import styles from './ModelSettings.module.css'

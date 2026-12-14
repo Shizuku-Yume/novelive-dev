@@ -1,6 +1,8 @@
 import type { StyleDto, StyleReferenceDto } from '@novelive/creator/contract'
 import { Check, Expand, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { humanizeError } from '../../../format/errors'
+import { scoped } from '../../../i18n'
 import {
 	Button,
 	Chip,
@@ -8,9 +10,7 @@ import {
 	Modal,
 	SectionLabel,
 	useToast,
-} from '../../../components'
-import { humanizeError } from '../../../format/errors'
-import { scoped } from '../../../i18n'
+} from '../../../kit'
 import { useStyleImage } from '../api'
 import { groupSamples, type SampleGroupKey, sampleGroupOrder } from './grouping'
 import styles from './StyleDetailPage.module.css'
@@ -173,7 +173,7 @@ function SampleCard({
 					<IconButton
 						icon={Expand}
 						label={t('放大预览')}
-						size={26}
+						size="sm"
 						iconSize={13}
 						className={styles.zoomButton}
 						data-testid={`style-sample-zoom-${reference.id}`}

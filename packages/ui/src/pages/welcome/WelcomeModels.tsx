@@ -9,9 +9,6 @@ import type {
 } from '@novelive/creator/contract'
 import { Download, PenLine } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '../../components/Button'
-import { ErrorNotice } from '../../components/Feedback'
-import { Field, Select, TextInput } from '../../components/Form'
 import {
 	findAssignedModel,
 	formatLabel,
@@ -22,6 +19,7 @@ import {
 import { testError } from '../../format/test-error'
 import { ApiKeyInput } from '../../hooks/ApiKeyInput'
 import { msg, scoped } from '../../i18n'
+import { Button, ErrorNotice, Field, Select, TextInput } from '../../kit'
 import styles from './WelcomePage.module.css'
 
 const t = scoped('welcome')

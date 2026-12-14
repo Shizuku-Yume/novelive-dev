@@ -6,6 +6,8 @@ import {
 import { ArrowLeft, Ellipsis, Palette } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { humanizeError } from '../../../format/errors'
+import { scoped } from '../../../i18n'
 import {
 	Banner,
 	Button,
@@ -16,14 +18,12 @@ import {
 	type DropdownItem,
 	EmptyState,
 	Page,
-	ProgressBar,
+	ProgressMeter,
 	Skeleton,
 	Tooltip,
+	useDelayedVisible,
 	useToast,
-} from '../../../components'
-import { useDelayedVisible } from '../../../components/Motion'
-import { humanizeError } from '../../../format/errors'
-import { scoped } from '../../../i18n'
+} from '../../../kit'
 import { type StyleStepName, useStyle, useStyleProgress } from '../api'
 import { RenameStyleModal } from '../RenameStyleModal'
 import { StyleStatusChip } from '../StyleStatusChip'
@@ -421,10 +421,10 @@ function LoadedDetailPage({
 					/>
 					{runningStep ? (
 						<div className={styles.stepProgress}>
-							<ProgressBar
+							<ProgressMeter
 								active
 								value={showCounts ? (imagesDone ?? 0) / imagesTotal : undefined}
-								label={steps[runningStep].detail}
+								ariaLabel={steps[runningStep].detail}
 							/>
 							<span className={styles.stepProgressMeta}>
 								{steps[runningStep].detail ? (

@@ -5,6 +5,7 @@ import type {
 } from '@novelive/creator/contract'
 import { MessageSquare, Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	Chip,
@@ -17,8 +18,7 @@ import {
 	Skeleton,
 	SlidingIndicator,
 	TextInput,
-} from '../../components'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import {
 	type CrewChapterSummary,
 	formatAnchorLabel,
@@ -106,7 +106,7 @@ export function SessionRail({
 				<IconButton
 					icon={X}
 					label={t('收起会话列表')}
-					size={28}
+					size="sm"
 					onClick={onClose}
 				/>
 			</div>

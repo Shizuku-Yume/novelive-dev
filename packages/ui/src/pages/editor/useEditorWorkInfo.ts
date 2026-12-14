@@ -1,11 +1,11 @@
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import type { ToastFn } from '../../components/Toast'
 import { formatVolumeLabel } from '../../format/chapter'
 import { formatErrorText, humanizeError } from '../../format/errors'
 import type { LibraryStore } from '../../hooks/useLibraryStore'
 import { scoped } from '../../i18n'
+import type { ToastFn } from '../../kit'
 import type { EditorPageError } from './page-error'
 import { toPageError } from './page-error'
 

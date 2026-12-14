@@ -16,19 +16,19 @@ import {
 	Table,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { assetLabelInfoFromBible } from '../../../format/asset'
+import { scoped } from '../../../i18n'
 import {
 	Button,
 	Drawer,
 	ErrorNotice,
 	LoadingState,
 	Modal,
+	SegmentedTabs,
 	StatusTag,
 	useRetained,
 	useToast,
-} from '../../../components'
-import { Tabs } from '../../../components/Tabs'
-import { assetLabelInfoFromBible } from '../../../format/asset'
-import { scoped } from '../../../i18n'
+} from '../../../kit'
 import {
 	CharacterDossierDetail,
 	type DossierCharacter,
@@ -483,39 +483,38 @@ export function CrewCanvasDrawer({
 
 					{retainedKind === 'bible' && (
 						<div className={styles.stack} data-canvas-density="bible">
-							<Tabs
+							<SegmentedTabs
 								id="crew-canvas-bible-tabs"
-								label={t('设定集分类')}
-								active={bibleTab}
+								ariaLabel={t('设定集分类')}
+								value={bibleTab}
 								onChange={setBibleTab}
-								tabs={[
+								items={[
 									{
-										key: 'character',
+										value: 'character',
 										label: t('角色 ({{count}})', {
 											count: bibleAssets?.bible.character.length ?? 0,
 										}),
 									},
 									{
-										key: 'location',
+										value: 'location',
 										label: t('地点 ({{count}})', {
 											count: bibleAssets?.bible.location.length ?? 0,
 										}),
 									},
 									{
-										key: 'style',
+										value: 'style',
 										label: t('画风 ({{count}})', {
 											count: bibleAssets?.bible.style.length ?? 0,
 										}),
 									},
 									{
-										key: 'glossary',
+										value: 'glossary',
 										label: t('术语 ({{count}})', {
 											count: bibleAssets?.bible.glossary.length ?? 0,
 										}),
 									},
 								]}
 							/>
-
 							{bibleTab === 'character' && (
 								<div className={styles.stack}>
 									{(bibleAssets?.bible.character ?? []).length === 0 ? (

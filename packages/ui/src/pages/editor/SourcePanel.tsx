@@ -1,13 +1,12 @@
 import { BookOpenText, MessageSquare, WandSparkles, X } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
-import { Button, IconButton } from '../../components/Button'
-import { ScrollArea } from '../../components/ScrollArea'
-import { SourceParagraphPopover } from '../../components/SourceParagraphPopover'
 import {
 	formatParagraphLabel,
 	formatParagraphRange,
 } from '../../format/chapter'
+import { SourceParagraphPopover } from '../../hooks/SourceParagraphPopover'
 import { scoped } from '../../i18n'
+import { Button, IconButton, ScrollArea } from '../../kit'
 
 const t = scoped('editor')
 
@@ -117,7 +116,7 @@ export function SourcePanel({
 				<IconButton
 					icon={X}
 					label={t('收起')}
-					size={28}
+					size="sm"
 					iconSize={16}
 					onClick={onClose}
 				/>

@@ -1,7 +1,7 @@
 import type { StyleDto } from '@novelive/creator/contract'
 import { CircleAlert, CircleCheck, Pause, PenLine } from 'lucide-react'
-import { Chip, Spinner } from '../../components'
 import { scoped } from '../../i18n'
+import { Chip, Spinner } from '../../kit'
 import styles from './StylesPage.module.css'
 
 const t = scoped('styles')

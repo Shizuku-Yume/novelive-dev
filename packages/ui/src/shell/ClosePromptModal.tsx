@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button } from '../components/Button'
-import { Checkbox } from '../components/Extended'
-import { Modal } from '../components/Modal'
 import { scoped } from '../i18n'
+import { Button, Checkbox, Modal } from '../kit'
 import styles from './ClosePromptModal.module.css'
 
 const t = scoped('shell')

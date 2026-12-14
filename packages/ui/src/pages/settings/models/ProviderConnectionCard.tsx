@@ -1,10 +1,9 @@
 import type { MaskedModelProvider } from '@novelive/creator/contract'
 import { Trash2 } from 'lucide-react'
-import { Button } from '../../../components/Button'
-import { Field, Select, TextInput } from '../../../components/Form'
 import { formatLabel, formatOptions } from '../../../format/models'
 import { ApiKeyInput } from '../../../hooks/ApiKeyInput'
 import { scoped } from '../../../i18n'
+import { Button, Field, Select, TextInput } from '../../../kit'
 import styles from './ModelSettings.module.css'
 import { type ProviderDraft, providerDraft } from './useProviders'
 

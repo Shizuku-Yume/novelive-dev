@@ -17,6 +17,12 @@ import {
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
+	type HumanizedError,
+	humanizeError,
+	localizedMessage,
+} from '../format/errors'
+import { scoped } from '../i18n'
+import {
 	Button,
 	ConfirmDialog,
 	Drawer,
@@ -24,13 +30,7 @@ import {
 	IconButton,
 	LoadingState,
 	useToast,
-} from '../components'
-import {
-	type HumanizedError,
-	humanizeError,
-	localizedMessage,
-} from '../format/errors'
-import { scoped } from '../i18n'
+} from '../kit'
 import { crewRoute } from '../routes/production'
 import styles from './GlobalProductionQueue.module.css'
 import { ProductionQueuePanel } from './ProductionQueuePanel'
@@ -308,7 +308,7 @@ export function GlobalProductionQueue({
 				<IconButton
 					icon={ListOrdered}
 					label={t('制作队列')}
-					size={36}
+					size="header"
 					iconSize={16}
 					className={`glass-panel ${styles.drawerBtn}`}
 					data-testid="global-slot-drawer-btn"

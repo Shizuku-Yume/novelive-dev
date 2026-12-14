@@ -1,7 +1,6 @@
-import { Button } from '../../../components/Button'
-import { Chip } from '../../../components/Card'
 import { formatChapterLabel } from '../../../format/chapter'
 import { scoped } from '../../../i18n'
+import { Button, Chip } from '../../../kit'
 import type { ControlChapter } from './control-types'
 import { progressText } from './EndOverlays'
 

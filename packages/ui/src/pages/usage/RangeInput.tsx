@@ -1,6 +1,6 @@
 import { Calendar } from 'lucide-react'
-import { TextInput } from '../../components/Form'
 import { i18n } from '../../i18n'
+import { TextInput } from '../../kit'
 import { formatPeriodDisplay, formatPlaceholder } from './date-format'
 import styles from './UsagePage.module.css'
 import type { Granularity } from './usage-data'

@@ -1,7 +1,7 @@
 import { GripVertical, type LucideIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconButton } from '../../components/Button'
 import { scoped } from '../../i18n'
+import { Button, IconButton } from '../../kit'
 import styles from './ImportPage.module.css'
 import { fileName } from './wizard'
 
@@ -322,7 +322,7 @@ export function SortableSourceList({
 								data-remove-btn="true"
 								icon={X}
 								label={t('移除 {{value}}', { value: fileName(item.path) })}
-								size={26}
+								size="sm"
 								iconSize={13}
 								disabled={disabled}
 								className={styles.fileRemoveBtn}

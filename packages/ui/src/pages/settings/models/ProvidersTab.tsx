@@ -1,15 +1,12 @@
 import type { ConfigUpdate, MaskedConfig } from '@novelive/creator/contract'
 import { KeyRound, Link2, Plus, Server, Sparkles } from 'lucide-react'
-import { Button } from '../../../components/Button'
-import { Banner, ConfirmDialog } from '../../../components/Extended'
-import { Modal } from '../../../components/Modal'
-import { EmptyState } from '../../../components/Page'
 import {
 	assignedSlotsForModel,
 	formatLabel,
 	modelDisplayName,
 } from '../../../format/models'
 import { scoped } from '../../../i18n'
+import { Banner, Button, ConfirmDialog, EmptyState, Modal } from '../../../kit'
 import { coreSlotLabels } from './core-slots'
 import { ModelListCard } from './ModelListCard'
 import styles from './ModelSettings.module.css'
@@ -113,7 +110,6 @@ export function ProvidersTab({
 
 			{config.providers.length === 0 ? (
 				<EmptyState
-					card
 					icon={Server}
 					title={t('还没有添加供应商')}
 					text={t('供应商提供模型服务，添加后再给各角色分配模型。')}

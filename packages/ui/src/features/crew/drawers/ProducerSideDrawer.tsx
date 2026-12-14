@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { scoped } from '../../../i18n'
 import {
 	Button,
 	CREW_ROLE_IDS,
@@ -24,8 +25,7 @@ import {
 	type DrawerMode,
 	ErrorNotice,
 	useToast,
-} from '../../../components'
-import { scoped } from '../../../i18n'
+} from '../../../kit'
 import { crewRoute } from '../../../routes/production'
 import { CrewComposer } from '../CrewComposer'
 import {

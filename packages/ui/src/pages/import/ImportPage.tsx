@@ -7,22 +7,27 @@ import {
 	useOutletContext,
 	useSearchParams,
 } from 'react-router-dom'
-import { Button } from '../../components/Button'
-import { Card, ProgressBar } from '../../components/Card'
-import { Checkbox, RadioGroup } from '../../components/Extended'
-import { ErrorNotice } from '../../components/Feedback'
-import { Field, TextInput } from '../../components/Form'
-import { InfoTooltip } from '../../components/InfoTooltip'
+import { type HumanizedError, humanizeError } from '../../format/errors'
+import { hasWorkingTextModel } from '../../format/models'
+import type { ShellOutletContext } from '../../hooks/shell-context'
 import {
 	crewPreflightBlocked,
 	ModelPreflightNotice,
 	usePreflight,
-} from '../../components/ModelPreflightNotice'
-import { Page } from '../../components/Page'
-import { type HumanizedError, humanizeError } from '../../format/errors'
-import { hasWorkingTextModel } from '../../format/models'
-import type { ShellOutletContext } from '../../hooks/shell-context'
+} from '../../hooks/usePreflight'
 import { i18n, msg, scoped } from '../../i18n'
+import {
+	Button,
+	Card,
+	Checkbox,
+	ErrorNotice,
+	Field,
+	InfoTooltip,
+	Page,
+	ProgressMeter,
+	RadioGroup,
+	TextInput,
+} from '../../kit'
 import { crewRoute } from '../../routes/production'
 import styles from './ImportPage.module.css'
 import { SortableSourceList } from './SortableSourceList'
@@ -739,12 +744,12 @@ export function ImportPage() {
 								{t(stageLabels[progress])}
 							</span>
 							<span className={styles.progressTrack}>
-								<ProgressBar
+								<ProgressMeter
 									active
 									value={
 										(importStages.indexOf(progress) + 1) / importStages.length
 									}
-									label={t(stageLabels[progress])}
+									ariaLabel={t(stageLabels[progress])}
 								/>
 							</span>
 							<Button size="sm" variant="ghost" icon={X} onClick={cancelActive}>

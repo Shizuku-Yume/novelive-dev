@@ -1,8 +1,8 @@
 import { PackageOpen } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useToast } from '../components/Toast'
 import { scoped } from '../i18n'
+import { useToast } from '../kit'
 import { runNavigationWithViewTransition } from './route-transition'
 
 const t = scoped('shell')

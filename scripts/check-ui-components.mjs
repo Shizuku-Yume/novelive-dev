@@ -313,12 +313,193 @@ export function jsxViolations(file, text) {
 	return violations
 }
 
+// Surfaces whose imports are restricted to the kit barrel.
+const importGuardFile =
+	/^packages\/ui\/src\/(?:(?:features|pages|shell|dev)\/|main\.tsx$)/
+const kitFile = /^packages\/ui\/src\/kit\/.+\.[jt]sx?$/
+const CONTRACT_MODULE = '@novelive/creator/contract'
+const CONTRACT_COMMAND_TYPES = new Set([
+	'Command',
+	'CommandInput',
+	'CommandOutput',
+])
+const KIT_BARREL_RE = /^packages\/ui\/src\/kit(?:\/index)?$/
+
+function reportViolation(source, violations, file, node, rule, message) {
+	const { line, character } = source.getLineAndCharacterOfPosition(
+		node.getStart(source),
+	)
+	violations.push({ file, line: line + 1, column: character + 1, rule, message })
+}
+
+// Reject deep imports into kit and any import from the removed components/
+// directory. Only the kit barrel ("../../kit" or "../../kit/index") is allowed.
+export function kitImportViolations(file, text) {
+	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+	const violations = []
+	const dir = path.posix.dirname(file)
+	function checkSpecifier(node, specifier) {
+		if (!specifier.startsWith('.')) return
+		const resolved = path.posix
+			.normalize(path.posix.join(dir, specifier))
+			.replace(/\/+$/, '')
+			.replace(/\.[jt]sx?$/, '')
+		if (KIT_BARREL_RE.test(resolved)) return
+		if (resolved.startsWith('packages/ui/src/kit/')) {
+			reportViolation(
+				source,
+				violations,
+				file,
+				node,
+				'novelive/kit-import-only',
+				`Deep import "${specifier}" bypasses the kit barrel; import primitives from the kit index`,
+			)
+		} else if (
+			resolved === 'packages/ui/src/components' ||
+			resolved.startsWith('packages/ui/src/components/')
+		) {
+			reportViolation(
+				source,
+				violations,
+				file,
+				node,
+				'novelive/kit-import-only',
+				`Import "${specifier}" targets the removed components/ directory; import primitives from the kit barrel`,
+			)
+		}
+	}
+	function visit(node) {
+		if (
+			ts.isImportDeclaration(node) ||
+			(ts.isExportDeclaration(node) && node.moduleSpecifier)
+		) {
+			const spec = node.moduleSpecifier
+			if (spec && ts.isStringLiteralLike(spec)) checkSpecifier(spec, spec.text)
+		} else if (
+			ts.isCallExpression(node) &&
+			node.expression.kind === ts.SyntaxKind.ImportKeyword
+		) {
+			const arg = node.arguments[0]
+			if (arg && ts.isStringLiteralLike(arg)) checkSpecifier(arg, arg.text)
+		}
+		ts.forEachChild(node, visit)
+	}
+	visit(source)
+	return violations
+}
+
+function isWindowOrGlobal(node) {
+	const target = unwrap(node)
+	return (
+		ts.isIdentifier(target) &&
+		(target.text === 'window' || target.text === 'globalThis')
+	)
+}
+
+// Kit primitives stay pure-presentational: no window.novelive bridge access and
+// no runtime imports from @novelive/creator/contract (including the Command /
+// CommandInput / CommandOutput command types). Pure `import type` of other
+// names is tolerated for prop shapes.
+export function kitIpcViolations(file, text) {
+	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+	const violations = []
+	const report = (node, message) =>
+		reportViolation(
+			source,
+			violations,
+			file,
+			node,
+			'novelive/no-kit-ipc',
+			message,
+		)
+	const RUNTIME_CONTRACT_MESSAGE =
+		'Kit must not import runtime values from @novelive/creator/contract; kit primitives stay pure-presentational'
+	const IPC_MESSAGE =
+		'Kit must not access window.novelive / globalThis.novelive; pass data and callbacks through props'
+
+	function checkCommandSpecifiers(node, elements) {
+		for (const element of elements) {
+			const name = (element.propertyName ?? element.name).text
+			if (CONTRACT_COMMAND_TYPES.has(name)) {
+				report(
+					node,
+					`Kit must not import contract command type "${name}"; kit primitives stay pure-presentational`,
+				)
+			}
+		}
+	}
+
+	function visit(node) {
+		if (
+			ts.isImportDeclaration(node) &&
+			ts.isStringLiteralLike(node.moduleSpecifier) &&
+			node.moduleSpecifier.text === CONTRACT_MODULE
+		) {
+			const clause = node.importClause
+			if (!clause || !clause.isTypeOnly) {
+				report(node, RUNTIME_CONTRACT_MESSAGE)
+			} else {
+				const named = clause.namedBindings
+				if (named && ts.isNamespaceImport(named)) {
+					report(node, RUNTIME_CONTRACT_MESSAGE)
+				} else if (named && ts.isNamedImports(named)) {
+					checkCommandSpecifiers(node, named.elements)
+				}
+			}
+		} else if (
+			ts.isExportDeclaration(node) &&
+			node.moduleSpecifier &&
+			ts.isStringLiteralLike(node.moduleSpecifier) &&
+			node.moduleSpecifier.text === CONTRACT_MODULE
+		) {
+			if (
+				node.isTypeOnly &&
+				node.exportClause &&
+				ts.isNamedExports(node.exportClause)
+			) {
+				checkCommandSpecifiers(node, node.exportClause.elements)
+			} else {
+				report(node, RUNTIME_CONTRACT_MESSAGE)
+			}
+		} else if (ts.isCallExpression(node)) {
+			const arg = node.arguments[0]
+			if (
+				(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+					(ts.isIdentifier(node.expression) &&
+						node.expression.text === 'require')) &&
+				arg &&
+				ts.isStringLiteralLike(arg) &&
+				arg.text === CONTRACT_MODULE
+			) {
+				report(arg, RUNTIME_CONTRACT_MESSAGE)
+			}
+		} else if (
+			ts.isPropertyAccessExpression(node) &&
+			node.name.text === 'novelive' &&
+			isWindowOrGlobal(node.expression)
+		) {
+			report(node, IPC_MESSAGE)
+		} else if (
+			ts.isElementAccessExpression(node) &&
+			isWindowOrGlobal(node.expression) &&
+			ts.isStringLiteralLike(node.argumentExpression) &&
+			node.argumentExpression.text === 'novelive'
+		) {
+			report(node, IPC_MESSAGE)
+		}
+		ts.forEachChild(node, visit)
+	}
+	visit(source)
+	return violations
+}
+
 const permanentRules = new Set([
 	'novelive/no-font-weight-600',
 	'novelive/no-native-scrollbar',
 	'novelive/no-pill-radius-full',
 	'novelive/no-status-dot',
 	'novelive/no-transition-all',
+	'novelive/no-kit-ipc',
 	'CssSyntaxError',
 ])
 
@@ -326,7 +507,11 @@ const permanentRules = new Set([
 export function checkAllowlist(violations, entries) {
 	const remaining = new Map()
 	for (const [file, { task, rules }] of Object.entries(entries)) {
-		if (![16, 17, 18, 19].includes(task) || Object.keys(rules).length === 0) {
+		if (
+			!Number.isSafeInteger(task) ||
+			task < 1 ||
+			Object.keys(rules).length === 0
+		) {
 			throw new Error(`Invalid design guard allowlist entry: ${file}`)
 		}
 		for (const [rule, count] of Object.entries(rules)) {
@@ -352,10 +537,15 @@ export async function collectViolations(files = []) {
 		? files.filter((file) => file.endsWith('.css'))
 		: [`${uiRoot}/**/*.css`]
 	const jsxFiles = files.length
-		? files.filter((file) => /\.[jt]sx$/.test(file))
-		: globSync(surfaces.map((dir) => `${uiRoot}/${dir}/**/*.{tsx,jsx}`), {
-				cwd: root,
-			})
+		? files.filter((file) => /\.[jt]sx?$/.test(file))
+		: globSync(
+				[
+					`${uiRoot}/main.tsx`,
+					`${uiRoot}/{${[...surfaces, 'dev'].join(',')}}/**/*.{ts,tsx,jsx}`,
+					`${uiRoot}/kit/**/*.{ts,tsx}`,
+				],
+				{ cwd: root },
+			)
 	const violations = []
 	if (cssFiles.length) {
 		const { results } = await stylelint.lint({
@@ -377,7 +567,15 @@ export async function collectViolations(files = []) {
 	for (const file of jsxFiles) {
 		const absolute = path.resolve(root, file)
 		const relative = path.relative(root, absolute).split(path.sep).join('/')
-		violations.push(...jsxViolations(relative, readFileSync(absolute, 'utf8')))
+		const text = readFileSync(absolute, 'utf8')
+		if (kitFile.test(relative)) {
+			violations.push(...kitIpcViolations(relative, text))
+			continue
+		}
+		violations.push(...jsxViolations(relative, text))
+		if (importGuardFile.test(relative)) {
+			violations.push(...kitImportViolations(relative, text))
+		}
 	}
 	return violations
 }

@@ -15,9 +15,10 @@ import {
 	useNavigate,
 	useParams,
 } from 'react-router-dom'
-import { ToastProvider, useToast } from './components/Toast'
+import { KitGallery } from './dev/KitGallery'
 import { CrewPage } from './features/crew'
 import { scoped } from './i18n'
+import { ToastProvider, useToast } from './kit'
 import { BiblePage } from './pages/bible/BiblePage'
 import { EditorPage } from './pages/editor/EditorPage'
 import { ImportPage } from './pages/import/ImportPage'
@@ -94,6 +95,7 @@ if (root)
 								<Route path={productionRoutes.play} element={<PlayerPage />} />
 								<Route path="/package/:id/:version" element={<PlayerPage />} />
 								<Route path="/welcome" element={<WelcomePage />} />
+								<Route path="/__dev/kit" element={<KitGallery />} />
 								<Route element={<AppShell />}>
 									<Route index element={<LibraryPage />} />
 									<Route path="import" element={<ImportPage />} />

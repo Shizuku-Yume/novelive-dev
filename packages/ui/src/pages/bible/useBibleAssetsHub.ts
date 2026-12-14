@@ -18,7 +18,6 @@ import {
 	useState,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useToast } from '../../components'
 import type {
 	DossierJumpRole,
 	DossierScopeLevel,
@@ -31,6 +30,7 @@ import {
 } from '../../format/asset'
 import type { HumanizedError } from '../../format/errors'
 import { scoped } from '../../i18n'
+import { useToast } from '../../kit'
 import { crewRoute } from '../../routes/production'
 import { bibleError } from './bible-error'
 import type { Bible } from './bibleHelpers'

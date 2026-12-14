@@ -30,7 +30,7 @@ import '../fixtures/mini-dom'
 const { act, createElement: h } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { MemoryRouter, Route, Routes } = await import('react-router-dom')
-const { ToastProvider } = await import('../../packages/ui/src/components/Toast')
+const { ToastProvider } = await import('../../packages/ui/src/kit')
 const { AppShell } = await import('../../packages/ui/src/shell/AppShell')
 
 // 共享工作树规则：临时工程只允许落在自己的 scratch 目录里。

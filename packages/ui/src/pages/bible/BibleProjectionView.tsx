@@ -23,24 +23,6 @@ import {
 	useRef,
 	useState,
 } from 'react'
-import {
-	Banner,
-	Button,
-	ButtonLink,
-	Chip,
-	CompactSelect,
-	EmptyState,
-	ErrorNotice,
-	IconButton,
-	Modal,
-	ScrollArea,
-	SectionLabel,
-	Skeleton,
-	Spinner,
-	Tooltip,
-} from '../../components'
-import { Dropdown } from '../../components/Dropdown'
-import { SlidingIndicator } from '../../components/SlidingIndicator'
 import { ProducerSideDrawer } from '../../features/crew'
 import {
 	assetMatchesEntity,
@@ -55,6 +37,24 @@ import {
 } from '../../features/shared-dossier'
 import { formatAssetLabel } from '../../format/asset'
 import { scoped } from '../../i18n'
+import {
+	Banner,
+	Button,
+	ButtonLink,
+	Chip,
+	CompactSelect,
+	Dropdown,
+	EmptyState,
+	ErrorNotice,
+	IconButton,
+	Modal,
+	ScrollArea,
+	SectionLabel,
+	Skeleton,
+	SlidingIndicator,
+	Spinner,
+	Tooltip,
+} from '../../kit'
 import { crewRoute } from '../../routes/production'
 import { AddBibleEntryModal } from './AddBibleEntryModal'
 import styles from './BiblePage.module.css'
@@ -891,7 +891,7 @@ export function BibleProjectionView({
 						<IconButton
 							icon={RotateCcw}
 							label={t('重置为最新章')}
-							size={24}
+							size="sm"
 							iconSize={12}
 							className={styles.cutoffReset}
 							onClick={resetCutoff}
@@ -1036,11 +1036,7 @@ export function BibleProjectionView({
 								<div className={styles.dossierBody}>
 									<section aria-label={t('已登记内容')}>
 										{showGlobalEmpty && (
-											<EmptyState
-												card
-												icon={icons[category]}
-												text={t('暂无条目')}
-											/>
+											<EmptyState icon={icons[category]} text={t('暂无条目')} />
 										)}
 										{category === 'characters' && selectedCharacter && bible ? (
 											<>
@@ -1188,7 +1184,6 @@ export function BibleProjectionView({
 										{category === 'styles' &&
 											(entries.length === 0 ? (
 												<EmptyState
-													card
 													icon={Palette}
 													title={t('暂无画风设定')}
 													text={

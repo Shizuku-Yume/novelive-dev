@@ -5,6 +5,7 @@ import type {
 } from '@novelive/creator/contract'
 import { Crosshair, ImagePlus, Send, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	FocusChip,
@@ -13,8 +14,7 @@ import {
 	StatusTag,
 	Textarea,
 	TextInput,
-} from '../../components'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import styles from './CrewComposer.module.css'
 import {
 	type FocusCandidate,
@@ -314,7 +314,7 @@ export function CrewComposer({
 								<IconButton
 									icon={X}
 									label={t('关闭定位选择')}
-									size={28}
+									size="sm"
 									onClick={() => setPickerOpen(false)}
 								/>
 							</div>
@@ -520,7 +520,7 @@ export function CrewComposer({
 							<IconButton
 								icon={ImagePlus}
 								label={t('上传参考图')}
-								size={32}
+								size="md"
 								disabled={uploading || attachments.length >= 4}
 								onClick={() => fileInputRef.current?.click()}
 							/>

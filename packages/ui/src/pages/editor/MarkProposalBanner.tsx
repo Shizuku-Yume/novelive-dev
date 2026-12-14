@@ -1,10 +1,8 @@
 import { effectiveMarkCss } from '@novelive/player'
 import { Sparkles } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { Button } from '../../components/Button'
-import { Banner } from '../../components/Extended'
-import { Details } from '../../components/Feedback'
 import { scoped } from '../../i18n'
+import { Banner, Button, Details } from '../../kit'
 
 const t = scoped('editor')
 

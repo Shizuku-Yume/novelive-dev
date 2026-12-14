@@ -12,13 +12,6 @@ import {
 	Square,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from '../../../components/Button'
-import { Checkbox } from '../../../components/Extended'
-import { ErrorNotice, LoadingState } from '../../../components/Feedback'
-import { Field, Select, TextInput } from '../../../components/Form'
-import { InfoTooltip } from '../../../components/InfoTooltip'
-import { Modal } from '../../../components/Modal'
-import { ScrollArea } from '../../../components/ScrollArea'
 import {
 	defaultImageMaxEdge,
 	defaultImageQuality,
@@ -29,6 +22,18 @@ import {
 import { type TestError, testError } from '../../../format/test-error'
 import { ApiKeyInput } from '../../../hooks/ApiKeyInput'
 import { scoped } from '../../../i18n'
+import {
+	Button,
+	Checkbox,
+	ErrorNotice,
+	Field,
+	InfoTooltip,
+	LoadingState,
+	Modal,
+	ScrollArea,
+	Select,
+	TextInput,
+} from '../../../kit'
 import styles from './ModelSettings.module.css'
 
 const t = scoped('settings')

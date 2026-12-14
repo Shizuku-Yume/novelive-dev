@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button } from '../components/Button'
-import { Banner } from '../components/Extended'
 import { scoped } from '../i18n'
+import { Banner, Button } from '../kit'
 import styles from './CreatorSlowNotice.module.css'
 
 const t = scoped('shell')

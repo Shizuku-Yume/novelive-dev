@@ -8,9 +8,9 @@ import type {
 } from '@novelive/creator/contract'
 import { BookOpen, ChevronRight, Images, Palette, Table } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { RoleBadge } from '../../components'
 import { assetLabelInfoFromBible, formatAssetLabel } from '../../format/asset'
 import { msg, scoped } from '../../i18n'
+import { RoleBadge } from '../../kit'
 import {
 	assetAnchorKindFromAssetKind,
 	type CrewChapterSummary,

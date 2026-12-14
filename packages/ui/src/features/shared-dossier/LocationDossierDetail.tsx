@@ -1,10 +1,10 @@
 import type { BibleAssetDto, MessageFocusDto } from '@novelive/creator/contract'
 import { Check, MapPin, X } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, StatusTag } from '../../components'
 import type { AssetLabelInfo } from '../../format/asset'
 import { humanizeError, localizedMessage } from '../../format/errors'
 import { scoped } from '../../i18n'
+import { Button, StatusTag } from '../../kit'
 import { DossierAssetSection } from './DossierAssetSection'
 import {
 	DossierEditField,

@@ -1,12 +1,7 @@
 import type { StyleDto } from '@novelive/creator/contract'
-import {
-	InfoTooltip,
-	RadioGroup,
-	SectionLabel,
-	useToast,
-} from '../../../components'
 import { humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
+import { InfoTooltip, RadioGroup, SectionLabel, useToast } from '../../../kit'
 import styles from './StyleDetailPage.module.css'
 
 const t = scoped('styles')

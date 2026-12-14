@@ -1,0 +1,88 @@
+/* 步骤指示器（向导类流程）：编号/对勾 + 短连接线 */
+.stepper {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.stepperItem {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.step {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-px-7) var(--space-px-14);
+	border: 1px solid var(--hairline-strong);
+	border-radius: var(--radius-control);
+	transition:
+		border-color var(--dur-base) var(--ease-out),
+		background var(--dur-base) var(--ease-out),
+		color var(--dur-base) var(--ease-out);
+}
+
+.stepCurrent {
+	/* 当前步骤是状态而非主操作：实心主色会和页面唯一主 CTA 抢注意力，
+	   改用 accent-wash 淡底 + 主色文字 + 一档描边。 */
+	border-color: var(--accent-border-30);
+	background: var(--accent-wash);
+	color: var(--color-primary);
+	font-weight: 700;
+}
+
+.stepPassed {
+	background: var(--accent-wash);
+	color: var(--color-primary);
+}
+
+.stepReachable {
+	background: var(--surface-sunken);
+	color: var(--color-on-surface-variant);
+}
+
+.stepFuture {
+	background: var(--surface-sunken);
+	color: var(--color-outline);
+}
+
+.stepButton {
+	font: inherit;
+	cursor: pointer;
+}
+
+.stepButton:hover {
+	border-color: var(--accent-border-30);
+	background: var(--surface-raised);
+	color: var(--color-on-surface);
+}
+
+.stepButton:focus-visible {
+	outline: none;
+	box-shadow: var(--shadow-focus);
+}
+
+.stepIndex {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	/* 已完成用 ✓、未开始用数字：固定同宽，避免换到某一步时整条步骤条多出几像素而折行 */
+	min-width: var(--space-px-14);
+	font-size: var(--text-12);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.connector {
+	width: var(--space-3);
+	height: var(--stepper-line-h);
+	background: var(--color-outline-variant);
+	transition: background var(--dur-base) var(--ease-out);
+}
+
+.connectorPassed {
+	background: var(--color-primary);
+}

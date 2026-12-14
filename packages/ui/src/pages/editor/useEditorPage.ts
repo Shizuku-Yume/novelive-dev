@@ -11,7 +11,6 @@ import {
 	useParams,
 	useSearchParams,
 } from 'react-router-dom'
-import { useToast } from '../../components/Toast'
 import type { ProducerQuickPrompt } from '../../features/crew'
 import { formatAssetLabel } from '../../format/asset'
 import {
@@ -20,6 +19,7 @@ import {
 	formatSceneLabel,
 } from '../../format/chapter'
 import { scoped } from '../../i18n'
+import { useToast } from '../../kit'
 import { crewRoute } from '../../routes/production'
 import { expressionLabel, speakerDisplayName } from './display'
 import { type EditorPageError, toPageError } from './page-error'

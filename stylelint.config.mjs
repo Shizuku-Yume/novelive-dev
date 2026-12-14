@@ -28,6 +28,8 @@ export default {
 		'novelive/no-status-dot': true,
 		'novelive/no-solid-input-focus-outline': true,
 		'novelive/no-transition-all': true,
+		'novelive/no-literal-layout-dimension': true,
+		'novelive/no-kit-style-override': true,
 		'novelive/no-raw-spacing-or-font-size-px': true,
 		'novelive/no-font-weight-600': true,
 	},

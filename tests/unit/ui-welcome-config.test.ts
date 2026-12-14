@@ -12,7 +12,7 @@ const { MemoryRouter, Routes, Route } = await import('react-router-dom')
 const { WelcomePage } = await import(
 	'../../packages/ui/src/pages/welcome/WelcomePage'
 )
-const { ToastProvider } = await import('../../packages/ui/src/components/Toast')
+const { ToastProvider } = await import('../../packages/ui/src/kit')
 
 /**
  * WLC-2：引导页模型配置一步的配置读取失败态。

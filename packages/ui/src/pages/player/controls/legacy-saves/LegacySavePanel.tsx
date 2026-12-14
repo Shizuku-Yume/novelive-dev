@@ -6,9 +6,6 @@ import type {
 import { slotKey } from '@novelive/player/progress'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../../../components/Button'
-import { ConfirmDialog } from '../../../../components/Extended'
-import { ErrorNotice } from '../../../../components/Feedback'
 import { formatChapterLabel } from '../../../../format/chapter'
 import {
 	formatErrorText,
@@ -16,6 +13,7 @@ import {
 	humanizeError,
 } from '../../../../format/errors'
 import { scoped } from '../../../../i18n'
+import { Button, ConfirmDialog, ErrorNotice } from '../../../../kit'
 import styles from './LegacySavePanel.module.css'
 
 const t = scoped('player')

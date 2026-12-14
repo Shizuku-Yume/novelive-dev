@@ -1,0 +1,131 @@
+/* 会话列表项：同心 --radius-inset（12px）。悬停は共有 `.hover-row`、
+   选中态は呼び出し側の <SlidingIndicator> が担うため、ここでは背景を描かない
+   （data-active は aria-current のみ）。行高は最低 52px。可折叠子详情。 */
+
+.item {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	border-radius: var(--radius-inset);
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-1);
+}
+
+.main {
+	flex: 1;
+	min-width: 0;
+	min-height: var(--row-h);
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: var(--space-px-5);
+	padding: var(--space-px-9) var(--space-px-10);
+	border-radius: var(--radius-inset);
+	text-align: left;
+}
+
+button.main {
+	cursor: pointer;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-px-6);
+	min-width: 0;
+}
+
+.leading {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+}
+
+.title {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--text-13);
+	font-weight: 500;
+	line-height: 1.35;
+	color: var(--color-on-surface);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.status {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+}
+
+.action {
+	font-size: var(--text-12);
+	line-height: 1.4;
+	color: var(--color-on-surface-variant);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.toneWarning .action {
+	color: var(--color-warning);
+}
+
+.toneError .action {
+	color: var(--color-error);
+}
+
+.subtitle {
+	font-size: var(--text-11);
+	line-height: 1.35;
+	color: var(--color-outline);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.progress {
+	width: 100%;
+	padding-top: var(--space-px-2);
+}
+
+.toggle {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: var(--space-5);
+	height: var(--space-5);
+	margin: var(--space-px-7) var(--space-px-6) 0 0;
+	border-radius: var(--radius-control);
+	color: var(--color-outline);
+	cursor: pointer;
+	transition:
+		background var(--dur-press) var(--ease-out),
+		color var(--dur-press) var(--ease-out);
+}
+
+.toggle:hover {
+	background: var(--accent-wash);
+	color: var(--color-on-surface);
+}
+
+.chevron {
+	transition: transform var(--dur-move) var(--ease-move);
+}
+
+.chevron[data-open="true"] {
+	transform: rotate(90deg);
+}
+
+.details {
+	padding: 0 var(--space-px-10) var(--space-px-9);
+	font-size: var(--text-12);
+	line-height: 1.5;
+	color: var(--color-on-surface-variant);
+}

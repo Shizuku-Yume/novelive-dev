@@ -89,7 +89,7 @@ function preflightRow(
 describe('formatPreflightSummary', () => {
 	test('只点名 7 个制作组职务，chat-*/image 等非职务行不计入', async () => {
 		const { formatPreflightSummary } = await import(
-			'../../packages/ui/src/components/ModelPreflightNotice'
+			'../../packages/ui/src/hooks/usePreflight'
 		)
 		const result: PreflightResult = {
 			ok: false,
@@ -134,7 +134,7 @@ describe('formatPreflightSummary', () => {
 
 	test('全部正常时输出为空串', async () => {
 		const { formatPreflightSummary } = await import(
-			'../../packages/ui/src/components/ModelPreflightNotice'
+			'../../packages/ui/src/hooks/usePreflight'
 		)
 		const summary = formatPreflightSummary({
 			ok: true,
@@ -151,7 +151,7 @@ describe('ModelPreflightNotice', () => {
 			roles: [preflightRow({ role: 'writer', slot: 'writing' })],
 		})
 		const { ModelPreflightNotice } = await import(
-			'../../packages/ui/src/components/ModelPreflightNotice'
+			'../../packages/ui/src/hooks/usePreflight'
 		)
 		const view = await mount(h(MemoryRouter, null, h(ModelPreflightNotice)))
 		await act(async () => {
@@ -179,7 +179,7 @@ describe('ModelPreflightNotice', () => {
 			],
 		})
 		const { ModelPreflightNotice } = await import(
-			'../../packages/ui/src/components/ModelPreflightNotice'
+			'../../packages/ui/src/hooks/usePreflight'
 		)
 		const view = await mount(h(MemoryRouter, null, h(ModelPreflightNotice)))
 		await act(async () => {
@@ -250,9 +250,7 @@ describe('useProviders 脏草稿守卫（CFG-6）', () => {
 		const { ProvidersTab } = await import(
 			'../../packages/ui/src/pages/settings/models/ProvidersTab'
 		)
-		const { ToastProvider } = await import(
-			'../../packages/ui/src/components/Toast'
-		)
+		const { ToastProvider } = await import('../../packages/ui/src/kit')
 		const view = await mount(
 			h(
 				MemoryRouter,
@@ -335,9 +333,7 @@ describe('useProviders 脏草稿守卫（CFG-6）', () => {
 		const { ProvidersTab } = await import(
 			'../../packages/ui/src/pages/settings/models/ProvidersTab'
 		)
-		const { ToastProvider } = await import(
-			'../../packages/ui/src/components/Toast'
-		)
+		const { ToastProvider } = await import('../../packages/ui/src/kit')
 		return h(
 			MemoryRouter,
 			null,
@@ -508,9 +504,7 @@ describe('useProviders 脏草稿守卫（CFG-6）', () => {
 		const { useProviders } = await import(
 			'../../packages/ui/src/pages/settings/models/useProviders'
 		)
-		const { ToastProvider } = await import(
-			'../../packages/ui/src/components/Toast'
-		)
+		const { ToastProvider } = await import('../../packages/ui/src/kit')
 		type HookApi = ReturnType<typeof useProviders>
 		let api: HookApi | undefined
 		function Harness() {
@@ -582,9 +576,7 @@ async function mountRolesTab(config: MaskedConfig) {
 	const { RolesTab } = await import(
 		'../../packages/ui/src/pages/settings/models/RolesTab'
 	)
-	const { ToastProvider } = await import(
-		'../../packages/ui/src/components/Toast'
-	)
+	const { ToastProvider } = await import('../../packages/ui/src/kit')
 	const view = await mount(
 		h(
 			MemoryRouter,
@@ -815,7 +807,7 @@ describe('usePreflight 的 config.changed 刷新（polish2612 gate）', () => {
 
 	async function mountNotice() {
 		const { ModelPreflightNotice } = await import(
-			'../../packages/ui/src/components/ModelPreflightNotice'
+			'../../packages/ui/src/hooks/usePreflight'
 		)
 		return mount(h(MemoryRouter, null, h(ModelPreflightNotice, null)))
 	}

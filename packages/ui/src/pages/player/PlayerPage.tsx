@@ -50,10 +50,6 @@ import { containsSentence, restoredChapterMode } from './controls/position'
 import { useChapterWait } from './controls/useChapterWait'
 import { LoadSerializer } from './load-serializer'
 import './player.css'
-import { Button } from '../../components/Button'
-import { ButtonLink, ErrorNotice } from '../../components/Feedback'
-import { EmptyState } from '../../components/Page'
-import { useToast } from '../../components/Toast'
 import {
 	type ProducerQuickPrompt,
 	ProducerSideDrawer,
@@ -64,6 +60,13 @@ import {
 	humanizeError,
 } from '../../format/errors'
 import { scoped } from '../../i18n'
+import {
+	Button,
+	ButtonLink,
+	EmptyState,
+	ErrorNotice,
+	useToast,
+} from '../../kit'
 import { stageCaptureRect } from './stage-capture'
 
 const t = scoped('player')

@@ -10,15 +10,15 @@ import {
 	Upload,
 } from 'lucide-react'
 import { type ChangeEvent, useRef, useState } from 'react'
+import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
+import { scoped } from '../../i18n'
 import {
 	Card,
 	Dropdown,
 	type DropdownItem,
 	IconButton,
 	StatusTag,
-} from '../../components'
-import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import styles from './DossierAssetSection.module.css'
 import {
 	type DossierJumpRole,
@@ -317,7 +317,7 @@ function AssetBlock({
 											<IconButton
 												icon={Maximize2}
 												label={t('查看大图')}
-												size={26}
+												size="sm"
 												iconSize={13}
 												className={`nl-zoom-btn ${styles.zoomBtn}`}
 												onClick={() =>

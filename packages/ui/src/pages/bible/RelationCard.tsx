@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Handshake } from 'lucide-react'
 import { type CSSProperties, memo, type ReactNode, useMemo } from 'react'
-import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
+import { Card, EmptyState } from '../../kit'
 import {
 	type BibleCharacter,
 	type BibleRelation,

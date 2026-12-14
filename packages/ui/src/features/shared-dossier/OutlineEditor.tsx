@@ -1,8 +1,8 @@
 import type { CanvasItemDto } from '@novelive/creator/contract'
 import { Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Field, StatusTag, Textarea, TextInput } from '../../components'
 import { msg, scoped } from '../../i18n'
+import { Button, Field, StatusTag, Textarea, TextInput } from '../../kit'
 import { sanitizeDossierText } from './dossier-utils'
 import styles from './OutlineEditor.module.css'
 

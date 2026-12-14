@@ -1,9 +1,9 @@
 import type { CommandInput } from '@novelive/creator/contract'
 import { BookOpen, FileImage, FileType2, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
-import { Button } from '../../components/Button'
 import { formatPath, useHomeDir } from '../../format/path'
 import { msg } from '../../i18n'
+import { Button } from '../../kit'
 import styles from './ImportPage.module.css'
 
 type Encoding = NonNullable<CommandInput<'import.file'>['encoding']>

@@ -6,8 +6,8 @@ import {
 	useId,
 	useState,
 } from 'react'
-import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
+import { Card, EmptyState } from '../../kit'
 import {
 	type BibleForeshadowing,
 	chapterText,

@@ -20,11 +20,12 @@ const text = (locale: Locale, ns: string, key: string) => load(locale, ns)[key]
  */
 const namespaces = [
 	'bible',
-	'components',
 	'crew',
 	'editor',
 	'format',
+	'hooks',
 	'import',
+	'kit',
 	'library',
 	'main',
 	'player',

@@ -8,8 +8,9 @@ import '../fixtures/mini-dom'
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { MemoryRouter, Routes, Route } = await import('react-router-dom')
-const { clearCachedQueries, ToastProvider } = await import(
-	'../../packages/ui/src/components'
+const { ToastProvider } = await import('../../packages/ui/src/kit')
+const { clearCachedQueries } = await import(
+	'../../packages/ui/src/hooks/useCachedQuery'
 )
 const { StyleDetailPage } = await import(
 	'../../packages/ui/src/pages/styles/detail/StyleDetailPage'

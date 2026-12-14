@@ -6,8 +6,8 @@ import {
 	useEffect,
 	useRef,
 } from 'react'
-import { ScrollArea, TextInput } from '../../components'
 import { scoped } from '../../i18n'
+import { ScrollArea, TextInput } from '../../kit'
 import styles from './BiblePage.module.css'
 import { coverGradientVar, coverInkVar } from './bibleHelpers'
 import type { BibleStatusFilter } from './useBibleAssetsHub'
@@ -15,7 +15,7 @@ import type { IndexRow } from './useBibleProjection'
 
 const t = scoped('bible')
 
-/** 自定义可交互元素的展开属性（与 components/Card 的 interaction 同构）：
+/** 自定义可交互元素的展开属性（与 kit/content/Card 的 interaction 同构）：
  *  默认 role=button + tabIndex + Enter/Space 键盘激活；extra 可覆盖 role
  *  与 aria（如页签的 role=tab / aria-selected）。 */
 export function interactionProps(

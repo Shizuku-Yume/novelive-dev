@@ -8,6 +8,8 @@ import {
 	Sparkles,
 } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
+import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	buttonClasses,
@@ -15,9 +17,7 @@ import {
 	type DropdownItem,
 	Textarea,
 	TextInput,
-} from '../../components'
-import { type AssetLabelInfo, formatAssetLabel } from '../../format/asset'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import styles from './DossierDetail.module.css'
 import type { DossierJumpRole } from './dossier-utils'
 

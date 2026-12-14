@@ -1,0 +1,76 @@
+/* 复选框 / 单选组：原生 input 铺满 label 视觉隐藏，焦点环画在紧邻的自绘框上 */
+.checkLabel {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-13);
+	cursor: pointer;
+}
+
+.checkLabelDisabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.checkInput {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.checkBox {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: var(--checkbox-size);
+	height: var(--checkbox-size);
+	border: 1px solid var(--color-outline);
+	border-radius: var(--radius-tag);
+	background: var(--white-60);
+	transition:
+		border-color var(--dur-fast) var(--ease-out),
+		background var(--dur-fast) var(--ease-out),
+		color var(--dur-fast) var(--ease-out);
+}
+
+.checkBoxActive {
+	border-color: var(--color-primary);
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+}
+
+.radioGroup {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-px-14);
+}
+
+.radioBox {
+	box-sizing: border-box;
+	display: inline-flex;
+	flex-shrink: 0;
+	width: var(--radio-size);
+	height: var(--radio-size);
+	border: 1px solid var(--color-outline);
+	border-radius: var(--radius-full);
+	background: var(--white-60);
+	transition:
+		border-color var(--dur-fast) var(--ease-out),
+		background var(--dur-fast) var(--ease-out);
+}
+
+.radioBoxActive {
+	border: var(--space-px-5) solid var(--color-primary);
+}
+
+.checkInput:focus-visible + .checkBox,
+.checkInput:focus-visible + .radioBox {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
+}

@@ -1,6 +1,8 @@
 import type { BibleAssetsListOutput } from '@novelive/creator/contract'
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { glossaryCategoryLabel } from '../../format/bible-fields'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	CompactSelect,
@@ -8,9 +10,7 @@ import {
 	Modal,
 	Textarea,
 	TextInput,
-} from '../../components'
-import { glossaryCategoryLabel } from '../../format/bible-fields'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import styles from './BiblePage.module.css'
 import type { BibleCharacter } from './bibleHelpers'
 import type { BibleEntryCategoryKey, CategoryKey } from './categories'

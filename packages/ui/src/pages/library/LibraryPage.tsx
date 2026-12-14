@@ -42,20 +42,10 @@ import {
 	useOutletContext,
 	useSearchParams,
 } from 'react-router-dom'
-import { Banner, Details, ErrorNotice, Skeleton } from '../../components'
-import { Button } from '../../components/Button'
-import { Chip, ProgressBar } from '../../components/Card'
-import { Dropdown } from '../../components/Dropdown'
-import { Checkbox, ConfirmDialog } from '../../components/Extended'
-import { TextInput } from '../../components/Form'
-import { EmptyState, Page, PageAction } from '../../components/Page'
-import { StatusTag, type StatusTagTone } from '../../components/StatusTag'
-import { Tabs, tabPanel } from '../../components/Tabs'
-import { useToast } from '../../components/Toast'
-import { WorkCover } from '../../components/WorkCover'
 import { formatVolumeLabel } from '../../format/chapter'
 import { humanizeError } from '../../format/errors'
 import { formatPath, useHomeDir } from '../../format/path'
+import { coverImageUrl } from '../../hooks/coverImage'
 import type { ShellOutletContext } from '../../hooks/shell-context'
 import type {
 	LibraryStore,
@@ -63,6 +53,28 @@ import type {
 	LibraryWork,
 } from '../../hooks/useLibraryStore'
 import { scoped } from '../../i18n'
+import {
+	Banner,
+	Button,
+	Checkbox,
+	Chip,
+	ConfirmDialog,
+	Details,
+	Dropdown,
+	EmptyState,
+	ErrorNotice,
+	Page,
+	PageAction,
+	ProgressMeter,
+	SegmentedTabs,
+	Skeleton,
+	StatusTag,
+	type StatusTagTone,
+	TextInput,
+	tabPanel,
+	useToast,
+	WorkCover,
+} from '../../kit'
 import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
 import styles from './LibraryPage.module.css'
 import { ImportPackage } from './share/ImportPackage'
@@ -317,7 +329,7 @@ const WorkCard = memo(function WorkCard({
 			>
 				<WorkCover
 					seed={id}
-					mainVisual={mainVisual}
+					coverUrl={coverImageUrl(mainVisual)}
 					compact
 					surface={imported ? 'imported' : 'library'}
 					testId="library-cover-image"
@@ -365,21 +377,19 @@ const WorkCard = memo(function WorkCard({
 					{/* 卡内只保留一条进度：制作中展示发布进度（0%/100% 时隐藏，
 					    空条与满条都不携带信息），其余情况有阅读进度时展示阅读进度 */}
 					{showProduction && published > 0 && published < chapters ? (
-						<ProgressBar
+						<ProgressMeter
 							value={chapters ? published / chapters : 0}
-							height={5}
 							active={producing}
-							label={t('已发布 {{published}} / {{chapters}} 章', {
+							ariaLabel={t('已发布 {{published}} / {{chapters}} 章', {
 								published,
 								chapters,
 							})}
 						/>
 					) : reading && !producing ? (
 						<>
-							<ProgressBar
+							<ProgressMeter
 								value={reading.read / reading.total}
-								height={5}
-								label={t('已读 {{read}} / {{total}} 章', {
+								ariaLabel={t('已读 {{read}} / {{total}} 章', {
 									read: reading.read,
 									total: reading.total,
 								})}
@@ -1245,7 +1255,6 @@ export function LibraryPage() {
 				<LibraryCardSkeletons />
 			) : empty ? (
 				<EmptyState
-					card
 					icon={LibraryBig}
 					title={t('书库还是空的')}
 					text={t('新建工程开始改编小说，或导入 .novelive 作品包直接游玩')}
@@ -1272,17 +1281,41 @@ export function LibraryPage() {
 			) : (
 				<>
 					<div className={styles.tabs}>
-						<Tabs<Tab>
+						<SegmentedTabs<Tab>
 							id="library"
-							label={t('书库')}
-							active={tab}
+							ariaLabel={t('书库')}
+							value={tab}
 							onChange={(nextTab) => {
 								setTab(nextTab)
 								exitSelectMode()
 							}}
-							tabs={[
-								{ key: 'projects', label: t('我的工程'), icon: NotebookPen },
-								{ key: 'imported', label: t('导入的作品'), icon: PlayCircle },
+							items={[
+								{
+									value: 'projects',
+									label: (
+										<>
+											<NotebookPen
+												size={14}
+												strokeWidth={1.8}
+												aria-hidden="true"
+											/>
+											{t('我的工程')}
+										</>
+									),
+								},
+								{
+									value: 'imported',
+									label: (
+										<>
+											<PlayCircle
+												size={14}
+												strokeWidth={1.8}
+												aria-hidden="true"
+											/>
+											{t('导入的作品')}
+										</>
+									),
+								},
 							]}
 						/>
 						<div className={styles.tabsTools}>
@@ -1430,12 +1463,11 @@ export function LibraryPage() {
 							{!libraryReady ? (
 								<LibraryCardSkeletons />
 							) : visibleWorks.length === 0 && store.works.length === 0 ? (
-								<EmptyState icon={NotebookPen} text={t('还没有作品')} card />
+								<EmptyState icon={NotebookPen} text={t('还没有作品')} />
 							) : visibleWorks.length === 0 ? (
 								<EmptyState
 									icon={NotebookPen}
 									text={t('没有符合搜索的作品')}
-									card
 									actions={
 										<Button
 											variant="ghost"
@@ -1542,7 +1574,6 @@ export function LibraryPage() {
 								<EmptyState
 									icon={PlayCircle}
 									text={t('还没有导入的作品')}
-									card
 									actions={
 										share ? (
 											<Button
@@ -1558,7 +1589,6 @@ export function LibraryPage() {
 								<EmptyState
 									icon={PlayCircle}
 									text={t('没有符合搜索的作品')}
-									card
 									actions={
 										<Button
 											variant="ghost"

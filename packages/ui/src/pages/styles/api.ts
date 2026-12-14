@@ -8,8 +8,10 @@ import {
 	styleLibraryProgressEvent,
 } from '@novelive/creator/contract'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { invalidateCachedQuery, useCachedQuery } from '../../components'
-
+import {
+	invalidateCachedQuery,
+	useCachedQuery,
+} from '../../hooks/useCachedQuery'
 /** 步骤名/状态类型契约里没有单独导出具名类型，从 progress 事件 payload 推导。 */
 export type StyleStepName = StyleLibraryProgressEvent['payload']['step']
 export type StyleStepState = StyleLibraryProgressEvent['payload']['state']

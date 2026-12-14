@@ -16,26 +16,30 @@ import {
 } from '@novelive/creator/contract'
 import { Check, CircleAlert, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, IconButton } from '../../../components/Button'
-import { Chip } from '../../../components/Card'
-import { Banner, Drawer } from '../../../components/Extended'
-import { ErrorNotice, LoadingState } from '../../../components/Feedback'
-import {
-	Field,
-	Select,
-	Textarea,
-	TextInput,
-	Toggle,
-} from '../../../components/Form'
-import { CREW_ROLE_META, RoleBadge } from '../../../components/RoleBadge'
-import { StatusTag } from '../../../components/StatusTag'
-import { useToast } from '../../../components/Toast'
 import {
 	formatErrorText,
 	type HumanizedError,
 	humanizeError,
 } from '../../../format/errors'
 import { msg, scoped } from '../../../i18n'
+import {
+	Banner,
+	Button,
+	Chip,
+	CREW_ROLE_META,
+	Drawer,
+	ErrorNotice,
+	Field,
+	IconButton,
+	LoadingState,
+	RoleBadge,
+	Select,
+	StatusTag,
+	Textarea,
+	TextInput,
+	Toggle,
+	useToast,
+} from '../../../kit'
 import styles from './MemberDrawer.module.css'
 
 const t = scoped('crew')
@@ -856,7 +860,7 @@ export function MemberDrawer({
 											<IconButton
 												icon={X}
 												label={t('移除替换规则')}
-												size={26}
+												size="sm"
 												iconSize={13}
 												disabled={savingWriter || !configReadable}
 												onClick={() =>
@@ -994,7 +998,7 @@ export function MemberDrawer({
 											<IconButton
 												icon={X}
 												label={t('删除规则')}
-												size={26}
+												size="sm"
 												iconSize={13}
 												disabled={
 													togglingRuleId === rule.ruleId ||

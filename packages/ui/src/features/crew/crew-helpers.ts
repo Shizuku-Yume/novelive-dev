@@ -15,16 +15,16 @@ import {
 	type UiCardDto,
 	type WorkStatusDto,
 } from '@novelive/creator/contract'
+import { assetLabelInfoFromBible, formatAssetLabel } from '../../format/asset'
+import { formatChapterLabel, formatVolumeLabel } from '../../format/chapter'
+import { formatErrorText, humanizeError } from '../../format/errors'
+import { msg, scoped } from '../../i18n'
 import {
 	CREW_ROLE_META,
 	type CrewCardKind,
 	type SessionListItemTone,
 	type StatusTagTone,
-} from '../../components'
-import { assetLabelInfoFromBible, formatAssetLabel } from '../../format/asset'
-import { formatChapterLabel, formatVolumeLabel } from '../../format/chapter'
-import { formatErrorText, humanizeError } from '../../format/errors'
-import { msg, scoped } from '../../i18n'
+} from '../../kit'
 
 const t = scoped('crew')
 

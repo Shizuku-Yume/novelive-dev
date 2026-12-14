@@ -2,17 +2,24 @@ import type { CommandOutput } from '@novelive/creator/contract'
 import type { WorkSettings } from '@novelive/format/model'
 import { BookmarkCheck, History, Trash2, Undo2 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Button, IconButton } from '../../components/Button'
-import { Chip, SectionLabel } from '../../components/Card'
-import { Banner, Drawer, RadioGroup } from '../../components/Extended'
-import { ErrorNotice } from '../../components/Feedback'
-import { Field, Textarea } from '../../components/Form'
-import { Modal } from '../../components/Modal'
-import { EmptyState } from '../../components/Page'
-import { useToast } from '../../components/Toast'
 import { formatAssetLabel } from '../../format/asset'
 import { humanizeError } from '../../format/errors'
 import { i18n, msg, scoped } from '../../i18n'
+import {
+	Banner,
+	Button,
+	Chip,
+	Drawer,
+	EmptyState,
+	ErrorNotice,
+	Field,
+	IconButton,
+	Modal,
+	RadioGroup,
+	SectionLabel,
+	Textarea,
+	useToast,
+} from '../../kit'
 import {
 	type AssetLabelInfo,
 	expressionLabel,
@@ -499,7 +506,7 @@ export function EditorPanels({
 									<div className="row-actions">
 										<IconButton
 											icon={Trash2}
-											size={28}
+											size="sm"
 											iconSize={14}
 											label={t('删除规则 {{value}}', { value: r.text })}
 											disabled={disabled}

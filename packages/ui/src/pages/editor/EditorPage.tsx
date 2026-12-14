@@ -1,15 +1,17 @@
 import { ArrowLeft, BookOpen, FileText, Hammer } from 'lucide-react'
-import { Button } from '../../components/Button'
-import { Banner } from '../../components/Extended'
-import {
-	ButtonLink,
-	ErrorNotice,
-	LoadingState,
-} from '../../components/Feedback'
-import { Modal } from '../../components/Modal'
-import { EmptyState, Page, PageAction } from '../../components/Page'
 import { ProducerSideDrawer } from '../../features/crew'
 import { scoped } from '../../i18n'
+import {
+	Banner,
+	Button,
+	ButtonLink,
+	EmptyState,
+	ErrorNotice,
+	LoadingState,
+	Modal,
+	Page,
+	PageAction,
+} from '../../kit'
 import { crewRoute } from '../../routes/production'
 import { CompareModal } from './CompareModal'
 import { EditorMain } from './EditorMain'

@@ -13,16 +13,17 @@ import type {
 	ReactNode,
 } from 'react'
 import { Fragment, useState } from 'react'
+import { bibleEnumLabel } from '../../format/bible-fields'
+import { formatParagraphLabel } from '../../format/chapter'
+import { SourceParagraphPopover } from '../../hooks/SourceParagraphPopover'
+import { scoped } from '../../i18n'
 import {
 	Button,
 	Chip,
+	Dropdown,
+	type DropdownItem,
 	SectionLabel,
-	SourceParagraphPopover,
-} from '../../components'
-import { Dropdown, type DropdownItem } from '../../components/Dropdown'
-import { bibleEnumLabel } from '../../format/bible-fields'
-import { formatParagraphLabel } from '../../format/chapter'
-import { scoped } from '../../i18n'
+} from '../../kit'
 import {
 	ChangeList,
 	ClampedText,
@@ -100,7 +101,7 @@ function occurrenceCount(character: BibleCharacter): number {
 }
 
 /** role="button" 自定义控件共用按键激活：Enter / Space 转为元素自身 click，
- *  与原生 button 键盘激活行为对齐（同 components/Card.tsx 先例） */
+ *  与原生 button 键盘激活行为对齐（同 kit/content/Card.tsx 先例） */
 function buttonKeyDown(event: KeyboardEvent<HTMLElement>) {
 	if (event.key === 'Enter' || event.key === ' ') {
 		event.preventDefault()

@@ -1,8 +1,8 @@
 import type { StyleDto } from '@novelive/creator/contract'
 import { type MutableRefObject, useEffect, useRef, useState } from 'react'
-import { Field, SectionLabel, Textarea, useToast } from '../../../components'
 import { humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
+import { Field, SectionLabel, Textarea, useToast } from '../../../kit'
 import {
 	formatGeneratedDescription,
 	type GeneratedDescriptionFields,

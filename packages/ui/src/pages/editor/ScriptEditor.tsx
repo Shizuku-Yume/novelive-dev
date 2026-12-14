@@ -2,8 +2,8 @@ import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { parseScript } from '@novelive/format/script'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { OverlayScrollbar } from '../../components/ScrollArea'
 import { scoped } from '../../i18n'
+import { OverlayScrollbar } from '../../kit'
 
 const t = scoped('editor')
 

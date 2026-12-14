@@ -7,6 +7,9 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { base64Encode } from '../../../format/base64'
+import { humanizeError } from '../../../format/errors'
+import { scoped } from '../../../i18n'
 import {
 	Button,
 	Chip,
@@ -14,10 +17,7 @@ import {
 	Field,
 	SectionLabel,
 	useToast,
-} from '../../../components'
-import { base64Encode } from '../../../format/base64'
-import { humanizeError } from '../../../format/errors'
-import { scoped } from '../../../i18n'
+} from '../../../kit'
 import { useStyleImage } from '../api'
 import { assetTypeOrder, groupReferencesByAssetType } from './grouping'
 import styles from './StyleDetailPage.module.css'

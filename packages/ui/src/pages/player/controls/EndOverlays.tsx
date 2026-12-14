@@ -6,9 +6,8 @@ import {
 	Play,
 	RotateCcw,
 } from 'lucide-react'
-import { Button } from '../../../components/Button'
-import { ProgressBar } from '../../../components/Card'
 import { msg, scoped } from '../../../i18n'
+import { Button, ProgressMeter } from '../../../kit'
 import type { ControlChapter } from './control-types'
 import { chapterPhaseFraction } from './controller'
 import { renderIcon } from './QuickBar'
@@ -84,7 +83,7 @@ export function EndOverlays({
 							</p>
 						) : (
 							<div className="nl-end-progress">
-								<ProgressBar value={waitProgress} height={6} active />
+								<ProgressMeter value={waitProgress} active />
 								<p className="nl-end-note">
 									{progressText(waiting.progress)} · {t('做完会自动载入开头')}
 								</p>

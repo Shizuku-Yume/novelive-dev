@@ -8,9 +8,8 @@ import {
 	User,
 } from 'lucide-react'
 import { type RefObject, useState } from 'react'
-import { Button, Spinner } from '../../components/Button'
-import { Tooltip } from '../../components/Extended'
 import { scoped } from '../../i18n'
+import { Button, Spinner, Tooltip } from '../../kit'
 import {
 	type AssetLabelInfo,
 	editorResourceUrl,

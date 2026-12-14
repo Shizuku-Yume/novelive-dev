@@ -7,10 +7,16 @@ import {
 } from '@novelive/creator/contract'
 import { ArrowRight, Plus, Upload, X } from 'lucide-react'
 import { type ChangeEvent, useId, useRef, useState } from 'react'
-import { Button, IconButton } from '../../../components/Button'
-import { Field, Textarea, TextInput, Toggle } from '../../../components/Form'
-import { Modal } from '../../../components/Modal'
 import { scoped } from '../../../i18n'
+import {
+	Button,
+	Field,
+	IconButton,
+	Modal,
+	Textarea,
+	TextInput,
+	Toggle,
+} from '../../../kit'
 import styles from '../SettingsPage.module.css'
 
 const t = scoped('settings')
@@ -389,7 +395,7 @@ export function WriterDefaultsEditor({
 									<IconButton
 										icon={X}
 										label={t('移除替换规则 {{value}}', { value: index + 1 })}
-										size={26}
+										size="sm"
 										iconSize={14}
 										disabled={busy}
 										onClick={() =>
