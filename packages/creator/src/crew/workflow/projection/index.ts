@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { sanitizeUserFacingError } from '../../../agent-runtime'
 import type { BoardStep } from '../../../contract/board'
 import { adaptationChapters } from '../../../domain/outline'
 import type { CrewRole } from '../../../domain/project'
 import { currentPublicationId } from '../../../domain/publication'
 import { evaluateWorkflowPlan } from '../plan'
+import { requireInput } from '../plan/dispatch'
 import type {
 	StepExecutionContext,
 	StepExecutionInput,
@@ -64,6 +66,7 @@ export async function executeProjected(
 	const enabled = step?.enabled !== false
 	save(enabled ? 'running' : 'disabled')
 	try {
+		if (enabled && chapter) await requireInput(project, chapter, stepId)
 		const result = await executor.execute(
 			{
 				...ctx,
@@ -100,7 +103,12 @@ export async function executeProjected(
 		save(status, result.haltOutcome?.detail)
 		return result
 	} catch (error) {
-		save(input.signal?.aborted ? 'interrupted' : 'failed')
+		save(
+			input.signal?.aborted ? 'interrupted' : 'failed',
+			input.signal?.aborted
+				? undefined
+				: sanitizeUserFacingError(error, '制作步骤执行失败。'),
+		)
 		throw error
 	}
 }

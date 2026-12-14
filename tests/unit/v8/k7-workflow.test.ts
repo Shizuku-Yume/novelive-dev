@@ -599,3 +599,97 @@ for (const failurePolicy of ['stop_and_wait', 'use_placeholder'] as const)
 			}
 		}),
 	)
+
+for (const valid of [false, true] as const)
+	it(
+		'C28 编剧纯文本回合不开放工具，按剧本交付凭据判定完成并在失败时保留可读原因：' +
+			(valid ? '交付通过' : '未交付拦停'),
+		() =>
+			replayScenario(
+				async (h, p) => {
+					// 清除夹具预置剧本，验证编剧按真实交付凭据判定完成。
+					for (const c of p.store.listChapters(workId)) {
+						const doc = await p.readOptional(projectFiles.chapter(c))
+						if (doc)
+							await p.write(projectFiles.chapter(c), { ...doc, sceneIds: [] })
+					}
+					await configure(
+						h,
+						p,
+						off.map((s) =>
+							s.stepId === 'chapter_write'
+								? writer
+								: s.stepId === 'chapter_review'
+									? { ...review, maxRetries: 0 }
+									: s,
+						),
+					)
+					const queue = await start(h)
+					const writeRequests = h.requests.filter((raw) =>
+						JSON.stringify(JSON.parse(raw).messages).includes(
+							'# 编剧（Writer）',
+						),
+					)
+					expect(writeRequests.length).toBeGreaterThan(0)
+					for (const raw of writeRequests)
+						expect(JSON.parse(raw).tools ?? []).toEqual([])
+					if (!valid) {
+						expect(status(p, 'chapter_write')).toBe('failed')
+						expect(status(p, 'chapter_review')).toBeUndefined()
+						expect(p.store.getChapter(workId, chapterId)?.status).toBe(
+							'needs_attention',
+						)
+						expect(p.store.getChapter(workId, chapterId)?.published).toBe(false)
+						expect(queue.entries[0]).toMatchObject({
+							state: 'needs_attention',
+							reason: '编剧未交付有效的本章剧本，请检查编剧输出后重试。',
+						})
+						const row = p.database
+							.prepare(
+								'SELECT output_ref FROM workflow_step_state WHERE work_id=? AND scope_id=? AND step_id=?',
+							)
+							.get(workId, chapterId, 'chapter_write')
+						expect(row?.output_ref).toBe(
+							'编剧未交付有效的本章剧本，请检查编剧输出后重试。',
+						)
+					} else {
+						expect(status(p, 'chapter_write')).toBe('completed')
+						expect(status(p, 'chapter_review')).toBe('completed')
+						expect(p.store.getChapter(workId, chapterId)?.published).toBe(true)
+						expect(queue.entries[0].state).toBe('done')
+					}
+				},
+				() => ({
+					offlineTurn(_n, raw) {
+						const body = JSON.parse(raw)
+						const all = JSON.stringify(body.messages)
+						const tools: string[] = (body.tools ?? []).map(
+							(t: { function?: { name?: string } }) => t.function?.name ?? '',
+						)
+						if (tools.includes('review_submit')) {
+							if (
+								body.messages.some((m: { role?: string }) => m.role === 'tool')
+							)
+								return textSse('审校通过。')
+							return kernelSseTurn('核实本章。', [
+								{
+									name: 'review_submit',
+									args: {
+										chapterId: all.includes('ch-2') ? 'ch-2' : chapterId,
+										verdict: 'pass',
+										summary: '已核对原文与剧本。',
+										issues: [],
+									},
+								},
+							])
+						}
+						if (valid && !tools.length && all.includes('# 编剧（Writer）')) {
+							return textSse(
+								'scene 雨夜庭院\nsource p0001-p0001\n\n: 灯下，雨声渐远。',
+							)
+						}
+						return textSse('已完成当前处理。')
+					},
+				}),
+			),
+	)

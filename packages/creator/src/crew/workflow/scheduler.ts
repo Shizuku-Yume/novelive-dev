@@ -33,7 +33,6 @@ import {
 	dispatchRole,
 	phaseSteps,
 	requireCapability,
-	requireInput,
 	verifyDirect,
 } from './plan/dispatch'
 import { executeProjected } from './projection'
@@ -588,7 +587,6 @@ export class CrewWorkflowScheduler {
 			const { stepId } = step
 			done.add(stepId)
 			const current = ctx.project.store.getChapter(workId, chapterId)!
-			if (step.enabled) await requireInput(ctx.project, current, stepId)
 			const input: StepExecutionInput = {
 				stepId,
 				workId,

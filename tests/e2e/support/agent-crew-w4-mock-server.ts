@@ -334,7 +334,13 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 			else if (toolNames.includes('art_inspect')) roleHint = 'art_supervisor'
 			else if (toolNames.includes('review_submit')) roleHint = 'reviewer'
 			else if (toolNames.includes('art_direct')) roleHint = 'director'
-			else if (toolNames.includes('edit_scene')) roleHint = 'writer'
+			else if (
+				toolNames.includes('edit_scene') ||
+				(!toolNames.length &&
+					allText.includes('# 编剧（Writer）') &&
+					allText.includes('.nvs'))
+			)
+				roleHint = 'writer'
 			requests.push({ path: pathname, roleHint })
 
 			if (body.stream === false) {

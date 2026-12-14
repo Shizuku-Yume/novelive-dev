@@ -337,7 +337,7 @@ export function queueEntry(
 		: unknown
 			? '模型结果不明，请核实或明确重试。'
 			: s.resumeRequired
-				? '制作中断，请继续制作。'
+				? (s.reason ?? '制作中断，请继续制作。')
 				: reason
 	return {
 		workId,

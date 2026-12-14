@@ -6,6 +6,7 @@ import {
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
 import type { ChapterRecord, SessionRecord } from '../../../domain/project'
+import { readChapterScripts } from '../../../domain/script'
 import {
 	buildWriterDraftContext,
 	createWriterChapterDraftHook,
@@ -31,6 +32,7 @@ export interface PreparedWriterExecution {
 	systemAddendum?: string
 	userPrompt: string
 	finishTurn: FinishTurn
+	wasDelivered: () => boolean
 }
 
 export async function prepareWriterExecution(
@@ -118,6 +120,7 @@ export async function prepareWriterExecution(
 				])
 			: undefined
 
+	let delivered = false
 	const finishTurn = createWriterChapterDraftHook({
 		project,
 		ref,
@@ -136,9 +139,17 @@ export async function prepareWriterExecution(
 			}
 			runtime.registry.steer(writerSession.sessionId, msg)
 		},
+		onSaved: () => {
+			delivered = true
+		},
 	})
 
-	return { systemAddendum, userPrompt, finishTurn }
+	return {
+		systemAddendum,
+		userPrompt,
+		finishTurn,
+		wasDelivered: () => delivered,
+	}
 }
 
 export async function runWriterRevision(
@@ -238,7 +249,7 @@ export const writeStepExecutor: StepExecutor = {
 			)
 		}
 
-		const { systemAddendum, userPrompt, finishTurn } =
+		const { systemAddendum, userPrompt, finishTurn, wasDelivered } =
 			await prepareWriterExecution(ctx, workId, chapter, writerSession)
 
 		signal?.throwIfAborted()
@@ -270,6 +281,34 @@ export const writeStepExecutor: StepExecutor = {
 		})
 		signal?.throwIfAborted()
 
+		if (signal?.aborted) {
+			return {
+				haltOutcome: { status: 'paused', detail: '章节编剧步骤已中止。' },
+				ran: true,
+				session: writerSession,
+			}
+		}
+
+		const { scenes } = await readChapterScripts(ctx.project, chapter)
+		const hasValidScript =
+			scenes.length > 0 && scenes.every((scene) => scene.parsed.length > 0)
+		if (!hasValidScript || (!writeResult.reused && !wasDelivered())) {
+			const detail = '编剧未交付有效的本章剧本，请检查编剧输出后重试。'
+			ctx.project.store.updateChapterStatus(
+				workId,
+				chapter.chapterId,
+				'needs_attention',
+			)
+			ctx.project.store.updateWorkStatus(workId, 'needs_attention')
+			ctx.emit({ type: 'work_needs_attention', workId, detail })
+			return {
+				haltOutcome: { status: 'needs_attention', detail },
+				needsAttention: true,
+				ran: true,
+				session: writerSession,
+			}
+		}
+
 		emitStepResult(
 			ctx,
 			workId,
@@ -279,14 +318,6 @@ export const writeStepExecutor: StepExecutor = {
 			chapter.chapterId,
 			writeResult.reused,
 		)
-
-		if (signal?.aborted) {
-			return {
-				haltOutcome: { status: 'paused', detail: '章节编剧步骤已中止。' },
-				ran: true,
-				session: writerSession,
-			}
-		}
 
 		chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
 		const writeGate = checkStepGate(
