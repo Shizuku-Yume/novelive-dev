@@ -156,11 +156,21 @@ function crew(mode: 'record' | 'strict', projectDir: string, workId: string) {
 		return entries
 	}
 	return {
+		async sendCitation(input: CommandInput<'session.send'>) {
+			done = Promise.withResolvers<void>()
+			if (mode === 'record') responses.push(textSse('已记录选区。'))
+			const result = await call(registry, 'session.send', input)
+			expect(result.mode).toBe('started')
+			await done.promise
+			if (mode === 'strict') expect(replayed).toBe(1)
+			else expect(responses).toHaveLength(0)
+			return result
+		},
 		turn,
 		app,
 		registry,
-		check: () => {
-			if (mode === 'strict') expect(replayed).toBe(12)
+		check: (count = 12) => {
+			if (mode === 'strict') expect(replayed).toBe(count)
 			else expect(responses).toHaveLength(0)
 		},
 	}
@@ -588,3 +598,249 @@ it('加入已有系列时，原图保存在独立卷目录并能按原段读取'
 		await host.shutdown()
 	}
 })
+
+it('58：原文引用从草稿发给成员，拆章、合章和移出目录后仍能高亮同一原段', async () => {
+	const sourcePath = await illustrated()
+	for (const mode of ['record', 'strict'] as const) {
+		const host = start(mode)
+		try {
+			const imported = await call(host.registry, 'import.file', {
+				sourcePath,
+				folder: join(root, mode),
+				title: '庭院',
+			})
+			if (imported.status !== 'ready') throw new Error(JSON.stringify(imported))
+			const { workId, projectDir, layout } = imported
+			const { app, registry, sendCitation, turn, check } = crew(
+				mode,
+				projectDir,
+				workId,
+			)
+			try {
+				const { items } = await call(registry, 'bibleAssets.sourcePage', {
+					workId,
+				})
+				const chosen = items[6]
+				expect(chosen).toMatchObject({
+					chapterId: 'ch0002',
+					paragraphId: 'p0003',
+					text: '她推开门。',
+				})
+				expect(items[1].text).toBe(chosen.text)
+				expect(items[1].anchor).not.toEqual(chosen.anchor)
+				const point = {
+					chapterId: chosen.chapterId,
+					paragraphId: chosen.paragraphId,
+				}
+				const citation = await call(registry, 'source.captureCitation', {
+					workId,
+					from: { ...point, offset: 1 },
+					to: { ...point, offset: 4 },
+				})
+				expect(citation).toEqual({
+					anchors: [chosen.anchor],
+					startOffset: 1,
+					endOffset: 4,
+				})
+				const citations = [{ label: '门边片段', excerpt: '推开门', citation }]
+				const writer = {
+					workId,
+					role: 'writer',
+					anchorKind: 'chapter',
+					anchorId: chosen.chapterId,
+				} as const
+				const {
+					session: { sessionId },
+				} = await call(registry, 'session.open', writer)
+				const key = {
+					workId,
+					kind: 'session',
+					ownerId: sessionId,
+					baseRevision: 1,
+				} as const
+				const { draft } = await call(registry, 'crew.draft.put', {
+					...key,
+					content: { citations },
+				})
+				expect(
+					(await call(registry, 'crew.draft.get', key)).draft?.content
+						.citations,
+				).toEqual(citations)
+				const sent = await sendCitation({
+					workId,
+					sessionId,
+					draft: { draftId: draft.draftId, baseRevision: 1 },
+				})
+				expect(sent.entry.citations).toEqual(citations)
+				expect((await call(registry, 'crew.draft.get', key)).draft).toBeNull()
+				async function verify(chapterId: string, paragraphId: string) {
+					const { entries } = await call(registry, 'session.get', {
+						workId,
+						sessionId,
+					})
+					const messages = entries.filter(
+						(entry) =>
+							entry.messageRole === 'user' || entry.messageRole === 'assistant',
+					)
+					expect(messages.map((m) => m.messageRole)).toEqual([
+						'user',
+						'assistant',
+					])
+					expect(messages[1].text).toBe('已记录选区。')
+					for (const entry of messages) {
+						expect(entry.citations).toEqual(citations)
+						const ref = entry.citations?.[0]
+						if (!ref || !('citation' in ref)) throw new Error('缺少原文引用。')
+						const resolved = await call(registry, 'source.resolveCitation', {
+							workId,
+							citation: ref.citation,
+						})
+						expect(resolved.route).toMatchObject({
+							workId,
+							chapterId,
+							focus: { id: paragraphId },
+						})
+						expect(resolved.highlights).toMatchObject([
+							{
+								anchor: chosen.anchor,
+								chapterId,
+								paragraphId,
+								excerpt: '推开门',
+								startOffset: 1,
+								endOffset: 4,
+							},
+						])
+					}
+				}
+				async function revise(chapters: typeof layout.chapters) {
+					const result = await call(host.registry, 'import.revise', {
+						projectDir,
+						layout: { ...layout, chapters },
+					})
+					if (result.status !== 'ready') throw new Error(JSON.stringify(result))
+				}
+				await verify('ch0002', 'p0003')
+				const read = await turn('只读末段', 'source_read', {
+					chapterId: chosen.chapterId,
+					fromParagraph: chosen.paragraphId,
+					toParagraph: chosen.paragraphId,
+				})
+				const search = await turn('在第二章检索推开门', 'source_search', {
+					query: '推开门',
+					chapterIds: [chosen.chapterId],
+				})
+				for (const entries of [read, search]) {
+					expect(entries.at(-1)?.citations).toMatchObject([
+						{ excerpt: chosen.text, citation: chosen.citation },
+					])
+				}
+				check(5)
+				const first = layout.chapters[0]
+				const sections = [
+					first,
+					{ title: '桥', start: 4, end: 6 },
+					{ title: '门', start: 6, end: 7 },
+				]
+				// 在原段位置与后继均写入后让 SQLite 中止本次实际重排，检查二者一起回滚。
+				const project = await DomainProject.open(projectDir)
+				try {
+					project.database.exec(`CREATE TRIGGER stop_relayout BEFORE DELETE ON chapter
+						WHEN EXISTS (SELECT 1 FROM anchor_redirect WHERE old_id='ch0002')
+						AND EXISTS (SELECT 1 FROM source_location WHERE chapter_id='ch0003')
+						BEGIN SELECT RAISE(ABORT, '中断重排'); END`)
+					await expect(revise(sections)).rejects.toThrow('中断重排')
+					expect(
+						(await call(registry, 'session.open', writer)).session.redirect,
+					).toBeUndefined()
+					await verify('ch0002', 'p0003')
+					project.database.exec('DROP TRIGGER stop_relayout')
+				} finally {
+					project.close()
+				}
+				await revise(sections)
+				const split = await call(registry, 'session.open', {
+					...writer,
+					focus: { kind: 'chapter', id: 'ch0003', chapterId: 'ch0003' },
+				})
+				expect(split).toMatchObject({
+					created: false,
+					session: {
+						sessionId,
+						anchorId: 'ch0003',
+						redirect: {
+							oldLabel: layout.chapters[1].title,
+							successorIds: ['ch0002', 'ch0003'],
+						},
+					},
+				})
+				expect(
+					(await call(registry, 'session.open', writer)).session.anchorId,
+				).toBe('ch0002')
+				await verify('ch0003', 'p0001')
+				const other = { ...writer, anchorId: 'ch0003' }
+				const tail = await call(registry, 'session.open', other)
+				expect(tail.created).toBe(true)
+				await revise([first, { title: '归途', start: 4, end: 7 }])
+				for (const [address, id, oldLabel] of [
+					[writer, sessionId, layout.chapters[1].title],
+					[other, tail.session.sessionId, '门'],
+				] as const) {
+					expect(await call(registry, 'session.open', address)).toMatchObject({
+						created: false,
+						session: {
+							sessionId: id,
+							anchorId: 'ch0002',
+							redirect: { oldLabel, successorIds: ['ch0002'] },
+						},
+					})
+					expect(
+						(await call(registry, 'session.get', { workId, sessionId: id }))
+							.session.anchorId,
+					).toBe(address.anchorId)
+				}
+				await verify('ch0002', 'p0003')
+				await revise([first])
+				expect(
+					(await call(registry, 'session.get', { workId, sessionId })).session
+						.redirect,
+				).toEqual({ oldLabel: layout.chapters[1].title, successorIds: [] })
+				const before = await call(registry, 'session.list', { workId })
+				for (const address of [writer, other]) {
+					await expect(
+						call(registry, 'session.open', address),
+					).rejects.toMatchObject({ code: 'not_found' })
+				}
+				expect(await call(registry, 'session.list', { workId })).toEqual(before)
+				await verify('orig0001', 'p0003')
+				// 同名新章再占第二个位置，也不能冒用已删除旧章和已合并尾章的会话。
+				await revise([
+					{ title: '开端', start: 0, end: 2 },
+					{ title: layout.chapters[1].title, start: 2, end: 4 },
+				])
+				const next = await call(registry, 'bibleAssets.sourcePage', {
+					workId,
+					query: '微风吹过',
+				})
+				expect(next.items).toMatchObject([
+					{ chapterId: 'ch0004', anchor: items[2].anchor },
+				])
+				expect(
+					(
+						await call(registry, 'session.open', {
+							...writer,
+							anchorId: next.items[0].chapterId,
+						})
+					).created,
+				).toBe(true)
+				for (const address of [writer, other])
+					await expect(
+						call(registry, 'session.open', address),
+					).rejects.toMatchObject({ code: 'not_found' })
+			} finally {
+				await app.shutdown()
+			}
+		} finally {
+			await host.shutdown()
+		}
+	}
+}, 30000)

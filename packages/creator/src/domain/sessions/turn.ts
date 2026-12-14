@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { DraftContent } from '../../contract/drafts'
 import { ExecutionStore } from '../execution'
 import { type DomainProject, DomainProjectError } from '../project'
+import { readAnchorRedirect, successorChapterId } from './anchors'
 
 export function requireSession(
 	project: DomainProject,
@@ -15,6 +16,19 @@ export function requireSession(
 			'找不到指定作品的会话。',
 			sessionId,
 		)
+	if (session.anchorKind === 'chapter') {
+		const redirect = readAnchorRedirect(
+			project,
+			workId,
+			'chapter',
+			session.anchorId,
+		)
+		if (redirect)
+			return {
+				...session,
+				anchorId: successorChapterId(project, workId, redirect.successorIds),
+			}
+	}
 	return session
 }
 

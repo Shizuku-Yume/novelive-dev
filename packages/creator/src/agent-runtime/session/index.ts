@@ -1,7 +1,41 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { TextContent } from '@earendil-works/pi-ai'
-import type { DraftContent } from '../../contract'
+import type {
+	DraftContent,
+	SessionCitation,
+	SourceCitation,
+} from '../../contract'
 import type { SessionEntryRecord } from '../../domain/project'
+
+// 绑定 pi 实际消费的消息，不把原段身份发给模型，也不从显示文本重建引用。
+const messageCitations = new WeakMap<AgentMessage, SessionCitation[]>()
+
+export function replyCitations(messages: readonly AgentMessage[]) {
+	const start = messages.findLastIndex((message) => message.role === 'user')
+	// 自动制作指令也使用 pi 的 user 角色，只有创作者的会话消息携带引用上下文。
+	const cited = messageCitations.get(messages[start])
+	if (!cited) return
+	const refs = [...cited]
+	// 资料员实际读取／检索的原段跟随本轮回复；工具正文和命中摘要都不是地址。
+	for (const message of messages.slice(start + 1)) {
+		if (message.role !== 'toolResult' || message.isError) continue
+		if (
+			message.toolName !== 'source_read' &&
+			message.toolName !== 'source_search'
+		)
+			continue
+		const { title, paragraphs, hits } = message.details as {
+			title?: string
+			paragraphs?: { text: string; citation?: SourceCitation }[]
+			hits?: { text: string; citation?: SourceCitation }[]
+		}
+		for (const { text, citation } of paragraphs ?? hits ?? []) {
+			if (citation)
+				refs.push({ label: title ?? '原文', excerpt: text, citation })
+		}
+	}
+	return refs
+}
 
 /** 持久层只保留原文和语义引用。普通发送、插话、追问及重启水合在此装配模型上下文。 */
 export function forSessionModel(
@@ -33,7 +67,10 @@ export function forSessionModel(
 		for (const ref of citations ?? [])
 			parts.push(`引用「${ref.label}」：${ref.excerpt}`)
 	}
-	if (!parts.length) return message
+	if (!parts.length) {
+		messageCitations.set(message, [])
+		return message
+	}
 	const blocks: TextContent[] = [
 		{ type: 'text', text: `[会话上下文]\n${parts.join('\n')}` },
 	]
@@ -41,7 +78,9 @@ export function forSessionModel(
 		typeof message.content === 'string'
 			? [{ type: 'text' as const, text: message.content }]
 			: message.content
-	return { ...message, content: [...blocks, ...body] }
+	const assembled = { ...message, content: [...blocks, ...body] }
+	messageCitations.set(assembled, citations ?? [])
+	return assembled
 }
 
 export function hydrateSessionContext(

@@ -157,7 +157,7 @@ export async function resolveSessionAnchor(
 
 /** 与调用方拆分、合并或删除对象的事务同生效；不改写历史会话的原锚点。 */
 export function recordAnchorRedirect(
-	project: DomainProject,
+	project: Pick<DomainProject, 'database'>,
 	input: {
 		workId: string
 		kind: AnchorKind
@@ -195,4 +195,23 @@ export function readAnchorRedirect(
 				successorIds: JSON.parse(String(row.successor_ids)) as string[],
 			}
 		: undefined
+}
+
+// 历史记录仍指原章。打开时只在该章的实际后继中定位，不能新建同名会话。
+export function successorChapterId(
+	project: DomainProject,
+	workId: string,
+	successorIds: string[],
+	preferred?: string,
+) {
+	if (
+		preferred &&
+		successorIds.includes(preferred) &&
+		project.store.getChapter(workId, preferred)
+	)
+		return preferred
+	const id = successorIds.find((id) => project.store.getChapter(workId, id))
+	if (!id)
+		throw new DomainProjectError('not_found', '原章节已变更，找不到后继章节。')
+	return id
 }

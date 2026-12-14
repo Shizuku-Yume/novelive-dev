@@ -44,6 +44,7 @@ import {
 	requireSession,
 	resolveSessionAnchor,
 	retryableTail,
+	successorChapterId,
 	validateContext,
 } from '../../domain/sessions'
 import {
@@ -474,9 +475,15 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							anchorKind,
 							anchorId,
 						)
-						if (
+						const redirect =
 							!existing &&
 							readAnchorRedirect(project, workId, anchorKind, anchorId)
+						if (
+							redirect &&
+							!(
+								anchorKind === 'chapter' &&
+								redirect.successorIds.includes(anchorId)
+							)
 						)
 							throw new DomainProjectError(
 								'not_found',
@@ -505,8 +512,16 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								linkedSessionId: input.linkedSessionId,
 								origin: input.origin ?? 'user',
 							})
+						const summary = toSessionSummaryDto(project, session)
+						if (summary.anchorKind === 'chapter' && summary.redirect)
+							summary.anchorId = successorChapterId(
+								project,
+								workId,
+								summary.redirect.successorIds,
+								focus?.chapterId,
+							)
 						return {
-							session: toSessionSummaryDto(project, session),
+							session: summary,
 							created: !existing,
 							...(focus ? { focus } : {}),
 						}

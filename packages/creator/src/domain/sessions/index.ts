@@ -3,6 +3,7 @@ export {
 	recordAnchorRedirect,
 	resolveAssetAnchor,
 	resolveSessionAnchor,
+	successorChapterId,
 } from './anchors'
 export {
 	hasMessage,

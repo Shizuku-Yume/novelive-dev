@@ -14,23 +14,15 @@ import {
 import { workId } from '@novelive/format/model'
 import { decisionRefSchema, nonEmptyId, objectRefSchema } from './refs'
 import { messageFocusSchema, routeSchema } from './routes'
+import { sourceCitationSchema } from './source'
 
 const offset = int({ minimum: 0 })
-const range = obj({
-	anchors: arr(
-		obj({
-			sourceWorkId: nonEmptyId,
-			importId: nonEmptyId,
-			originalChapterId: nonEmptyId,
-			originalParagraphId: nonEmptyId,
-		}),
-		{ minItems: 1 },
-	),
-	startOffset: offset,
-	endOffset: offset,
-})
 export const sessionCitationSchema = union([
-	obj({ label: nonEmptyId, excerpt: nonEmptyId, citation: range }),
+	obj({
+		label: nonEmptyId,
+		excerpt: nonEmptyId,
+		citation: sourceCitationSchema,
+	}),
 	obj({
 		label: nonEmptyId,
 		excerpt: nonEmptyId,

@@ -216,6 +216,51 @@ async function exercise(
 }
 
 describe('K2 | 注册表、真实工程、会话运行时与模型严格回放', () => {
+	it('58：草稿与发送都拒收重复原段锚点，保留对象引用', async () => {
+		await exercise(async ({ call, requests, settled }) => {
+			const {
+				session: { sessionId },
+			} = await call('session.open', producer)
+			const key = {
+				workId,
+				kind: 'session',
+				ownerId: sessionId,
+				baseRevision: 1,
+			} as const
+			const ref = citations[0]
+			const invalid = [
+				{
+					...ref,
+					citation: {
+						...ref.citation,
+						anchors: [...ref.citation.anchors, ...ref.citation.anchors],
+					},
+				},
+			]
+			await expect(
+				call('crew.draft.put', { ...key, content: { citations: invalid } }),
+			).rejects.toMatchObject({ code: 'invalid_config' })
+			await expect(
+				call('session.send', { workId, sessionId, citations: invalid }),
+			).rejects.toMatchObject({ code: 'invalid_config' })
+			expect((await call('crew.draft.get', key)).draft).toBeNull()
+			expect(requests).toHaveLength(0)
+			const object = {
+				label: '庭院',
+				excerpt: '雨',
+				target: { kind: 'chapter', id: chapterId, revision: 7 },
+				startOffset: 0,
+				endOffset: 1,
+			}
+			const sent = await call('session.send', {
+				workId,
+				sessionId,
+				citations: [object],
+			})
+			await settled()
+			expect(sent.entry.citations).toEqual([object])
+		})
+	})
 	it('C01 / B02 作品、职务、真实对象决定会话；制片始终一条主线，专项范围不可偷换；拆合在同一事务保留历史', async () => {
 		await exercise(async ({ call, project, requests }) => {
 			const { session: main } = await call('session.open', producer)
@@ -316,10 +361,32 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 			project.store.runInTransaction(() =>
 				recordAnchorRedirect(project, redirect),
 			)
-			expect((await call('session.open', writer)).session).toMatchObject({
+			expect(
+				(await call('session.get', { workId, sessionId: original.sessionId }))
+					.session,
+			).toMatchObject({
 				sessionId: original.sessionId,
 				anchorId: chapterId,
 				redirect: { oldLabel: '雨中庭院', successorIds: ['ch-2', 'ch-3'] },
+			})
+			await expect(call('session.open', writer)).rejects.toMatchObject({
+				code: 'not_found',
+			})
+			project.store.upsertChapter({
+				workId,
+				volumeId,
+				chapterId: 'ch-3',
+				seq: 3,
+				title: '庭院深处',
+				status: 'writing',
+			})
+			expect(await call('session.open', writer)).toMatchObject({
+				created: false,
+				session: {
+					sessionId: original.sessionId,
+					anchorId: 'ch-3',
+					redirect: { oldLabel: '雨中庭院', successorIds: ['ch-2', 'ch-3'] },
+				},
 			})
 			await expect(
 				call('session.open', { ...writer, role: 'reviewer' }),

@@ -41,6 +41,7 @@ import {
 	toPiAgentTool,
 } from './presentation'
 import { approvePendingProposal, rejectPendingProposal } from './proposals'
+import { replyCitations } from './session'
 import {
 	canReuseSessionStep,
 	loadSessionMessages,
@@ -744,6 +745,10 @@ export class RoleSessionRuntime {
 						event.message,
 						{
 							actor: 'assistant',
+							citations:
+								event.message.stopReason === 'stop'
+									? replyCitations(agent.state.messages)
+									: undefined,
 							request:
 								event.message.stopReason === 'error' ||
 								event.message.stopReason === 'aborted'

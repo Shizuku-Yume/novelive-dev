@@ -5,6 +5,7 @@ import type {
 	ToolResultMessage,
 	UserMessage,
 } from '@earendil-works/pi-ai'
+import type { SessionCitation } from '../contract/drafts'
 import { type ActiveModelRequest, ExecutionStore } from '../domain/execution'
 import {
 	type AnchorKind,
@@ -47,6 +48,7 @@ interface ExternalAssetRef {
 }
 
 export interface PersistMessageOptions {
+	citations?: SessionCitation[]
 	request?: ActiveModelRequest
 	actor?: string
 	focus?: MessageFocus | null
@@ -301,6 +303,9 @@ export async function persistAgentMessage(
 			content: {
 				format: PI_MESSAGE_FORMAT,
 				message: externalizedMessage,
+				...(options?.citations?.length
+					? { context: { citations: options.citations } }
+					: {}),
 				...(options?.displaySummary !== undefined
 					? { displaySummary: options.displaySummary }
 					: {}),

@@ -8,7 +8,12 @@ import { Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
 import { type WrittenVolumeLayout, writeTxtLayout } from '../txt'
 
-import { applyLayout, readImportWizard, remapLayout } from './layout'
+import {
+	applyLayout,
+	readImportWizard,
+	remapLayout,
+	reserveSessionChapters,
+} from './layout'
 import {
 	findingParagraphs,
 	firstSettings,
@@ -78,6 +83,7 @@ async function reviseProject(
 	const { ideaReferences, uploads, storedReferences } =
 		await stageVisualIdeaUploads(project.root, ideaInput)
 	const volumes = applyLayout(report.structure, layout)
+	reserveSessionChapters(project.database, layout, volumes)
 	const ids = await workIds(project)
 	if (
 		ids.length !==

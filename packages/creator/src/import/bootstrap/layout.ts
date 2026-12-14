@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { projectFiles, type WorkSettings } from '@novelive/format/model'
 import { ImportFailureError } from '../../app/import-errors'
+import { recordAnchorRedirect } from '../../domain/sessions'
 import {
 	omittedOriginalChapters,
 	originalAnchorIds,
@@ -209,6 +210,106 @@ export async function readImportParagraphs(
 	return { paragraphs: result }
 }
 
+// 顺序章号会被复用。若新章与已有会话的旧章没有共同原段，不能让新章占据旧会话的地址。
+export function reserveSessionChapters(
+	db: DatabaseSync,
+	layout: ImportLayout,
+	volumes: TxtVolume[],
+) {
+	const reserved = new Set(
+		db
+			.prepare(
+				"SELECT DISTINCT anchor_id FROM session WHERE anchor_kind='chapter'",
+			)
+			.all()
+			.map((row) => String(row.anchor_id)),
+	)
+	if (!reserved.size) return
+	const positions = db.prepare(`SELECT a.original_seq FROM source_location l
+		JOIN source_anchor a USING(anchor_id) WHERE l.chapter_id=?`)
+	const total = Number(
+		db.prepare('SELECT count(*) AS n FROM source_anchor').get()?.n,
+	)
+	let next = layout.chapters.length
+	for (const [i, chapter] of volumes
+		.flatMap((volume) => volume.chapters)
+		.entries()) {
+		if (!reserved.has(chapter.chapterId)) continue
+		const ranges = resolvedChapterRanges(layout.chapters, i, total)
+		const sharesSource = positions
+			.all(chapter.chapterId)
+			.some((row) =>
+				ranges.some(
+					({ start, end }) =>
+						Number(row.original_seq) >= start && Number(row.original_seq) < end,
+				),
+			)
+		if (sharesSource) continue
+		do {
+			chapter.chapterId = `ch${String(++next).padStart(4, '0')}`
+		} while (reserved.has(chapter.chapterId))
+	}
+}
+
+// 只比较目录章里的原段身份。移出目录后保留的检索段不是会话后继。
+function recordChapterRedirects(
+	db: DatabaseSync,
+	oldWorkIds: string[],
+	chapters: SourcePlacement[],
+) {
+	const byAnchor = new Map<number, SourcePlacement>()
+	for (const chapter of chapters)
+		for (const p of chapter.paragraphs) byAnchor.set(p.anchorId, chapter)
+	const hasSession = db.prepare(
+		"SELECT 1 FROM session WHERE work_id=? AND anchor_kind='chapter' AND anchor_id=?",
+	)
+	const previous =
+		db.prepare(`SELECT c.chapter_id AS id,c.title,l.anchor_id AS anchor
+		FROM chapter c LEFT JOIN source_location l USING(work_id,chapter_id)
+		WHERE c.work_id=? ORDER BY c.seq,l.paragraph_seq`)
+	for (const workId of oldWorkIds) {
+		const old = new Map<
+			string,
+			{ label: string; targets: Set<SourcePlacement>; kept: number }
+		>()
+		for (const row of previous.iterate(workId)) {
+			const id = String(row.id)
+			const chapter = old.get(id) ?? {
+				label: String(row.title),
+				targets: new Set<SourcePlacement>(),
+				kept: 0,
+			}
+			const target = byAnchor.get(Number(row.anchor))
+			if (target) {
+				chapter.targets.add(target)
+				chapter.kept++
+			}
+			old.set(id, chapter)
+		}
+		for (const [oldId, { label, targets, kept }] of old) {
+			const successors = [...targets]
+			const [only] = successors
+			if (
+				successors.length === 1 &&
+				only.paragraphs.length === kept &&
+				((only.chapterId === oldId && only.workId === workId) ||
+					!hasSession.get(workId, oldId))
+			)
+				continue
+			recordAnchorRedirect(
+				{ database: db },
+				{
+					workId,
+					kind: 'chapter',
+					oldId,
+					oldLabel: label,
+					successorIds: successors.map((c) => c.chapterId),
+				},
+			)
+		}
+	}
+}
+
 // 修改向导目录时从首次导入的全书顺序取身份，不从新排出的章号、段号反推。
 export function remapLayout(
 	db: DatabaseSync,
@@ -246,6 +347,7 @@ export function remapLayout(
 			})
 		}
 	}
+	recordChapterRedirects(db, oldWorkIds, placements)
 	const omitted: number[][] = []
 	const sections = omittedOriginalChapters(structure, layout, (indices) =>
 		omitted.push(indices),
