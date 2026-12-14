@@ -2,11 +2,9 @@ import { mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
+import { creatorCommandError } from '../../packages/creator/src/app/command-errors'
 import { createConfigStore } from '../../packages/creator/src/config'
-import {
-	commandError,
-	creatorCommandError,
-} from '../../packages/creator/src/contract'
+import { commandError } from '../../packages/creator/src/contract'
 import { importFileProject } from '../../packages/creator/src/import/wizard'
 import { humanizeError } from '../../packages/ui/src/format/errors'
 import { createTestCipher } from '../fixtures/test-cipher'

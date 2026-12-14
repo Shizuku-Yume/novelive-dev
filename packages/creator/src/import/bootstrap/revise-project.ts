@@ -1,7 +1,7 @@
 import { rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
-import { ImportFailureError, importFailure } from '../../contract/errors'
+import { ImportFailureError, importFailure } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
 import { Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'

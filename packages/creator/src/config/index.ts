@@ -16,7 +16,6 @@ export {
 	preflightRoleSchema,
 } from '../contract/config-preflight'
 export {
-	applyReplacements,
 	type ImportRegexError,
 	type ImportRegexResult,
 	parseImportedRegexRules,
@@ -52,6 +51,7 @@ export {
 	type WriterSampling,
 	type WriterSettings,
 } from '../contract/config-schema'
+export { applyReplacements } from '../infra/config'
 export { catalogCapabilities, catalogModel, vendor } from './catalog'
 export { type ConfigCipher, createAesGcmCipher } from './cipher'
 export { computePreflight } from './preflight-compute'

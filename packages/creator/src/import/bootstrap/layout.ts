@@ -1,5 +1,5 @@
 import { projectFiles, type WorkSettings } from '@novelive/format/model'
-import { ImportFailureError } from '../../contract/errors'
+import { ImportFailureError } from '../../app/import-errors'
 import type { TxtStructure, TxtVolume } from '../../infra/import'
 import { Project } from '../../project'
 import { findingParagraphs, firstSettings, originals, workIds } from './state'

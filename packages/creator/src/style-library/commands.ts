@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Usage } from '@earendil-works/pi-ai'
-import { sanitizeCrewErrorMessage } from '../contract/errors'
+import { sanitizeCrewErrorMessage } from '../app/command-errors'
 import {
 	type StyleDto,
 	styleConfirmBlockers,

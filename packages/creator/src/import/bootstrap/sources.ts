@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
-import { ImportFailureError, importFailure } from '../../contract/errors'
+import { ImportFailureError, importFailure } from '../../app/import-errors'
 import type { ImportExtraction } from '../../contract/import'
 import {
 	decodeTxt,

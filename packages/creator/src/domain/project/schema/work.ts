@@ -1,4 +1,5 @@
-import { CHAPTER_STATUSES, WORK_STATUSES } from '../types'
+import { workStatuses } from '../../../contract/refs'
+import { CHAPTER_STATUSES } from '../types'
 import { sqlList } from './sql'
 import type { SchemaFragment } from './types'
 
@@ -10,7 +11,7 @@ export const workSchema: SchemaFragment = {
 		work_id TEXT PRIMARY KEY,
 		volume_id TEXT NOT NULL,
 		title TEXT NOT NULL,
-		status TEXT NOT NULL CHECK (status IN (${sqlList(WORK_STATUSES)})),
+		status TEXT NOT NULL CHECK (status IN (${sqlList(workStatuses)})),
 		revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
 		metadata_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json)),
 		created_at INTEGER NOT NULL,

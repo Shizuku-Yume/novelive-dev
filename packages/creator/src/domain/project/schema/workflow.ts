@@ -1,4 +1,5 @@
-import { CREW_ROLES, WORKFLOW_SCOPE_KINDS } from '../types'
+import { ruleRoles } from '../../../contract/refs'
+import { WORKFLOW_SCOPE_KINDS } from '../types'
 import { sqlList } from './sql'
 import type { SchemaFragment } from './types'
 
@@ -20,7 +21,7 @@ export const workflowSchema: SchemaFragment = {
 		`CREATE TABLE role_rule (
 		rule_id TEXT PRIMARY KEY,
 		work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
-		role TEXT NOT NULL CHECK (role IN (${sqlList([...CREW_ROLES, 'all'])})),
+		role TEXT NOT NULL CHECK (role IN (${sqlList(ruleRoles)})),
 		scope_chapter_id TEXT,
 		text TEXT NOT NULL,
 		enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),

@@ -207,13 +207,17 @@ const configErrorSchema = obj({
 	configError: obj({ path: str(), reason: oneOf(configErrorReasons) }),
 })
 
+function isOptional(schema: Schema | Optional): schema is Optional {
+	return Object.prototype.isPrototypeOf.call(Optional.prototype, schema)
+}
+
 function optionalFields<T extends Record<string, Schema | Optional>>(
 	fields: T,
 ) {
 	return Object.fromEntries(
 		Object.entries(fields).map(([key, schema]) => [
 			key,
-			schema instanceof Optional ? schema : opt(schema),
+			isOptional(schema) ? schema : opt(schema),
 		]),
 	) as {
 		[K in keyof T]: T[K] extends Schema ? Optional<T[K]> : T[K]

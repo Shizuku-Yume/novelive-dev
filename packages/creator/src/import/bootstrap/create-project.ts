@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { ImportFailureError, importFailure } from '../../contract/errors'
+import { ImportFailureError, importFailure } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
 import { isFsError } from '../../fs-error'
 import { hasWorkStartedProduction, Project } from '../../project'

@@ -6,7 +6,7 @@ import {
 	projectFiles,
 	type WorkSettings,
 } from '@novelive/format/model'
-import { ImportFailureError } from '../../contract/errors'
+import { ImportFailureError } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
 import {
 	decodeTxt,

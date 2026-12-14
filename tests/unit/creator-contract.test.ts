@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest'
+import { creatorCommandError } from '../../packages/creator/src/app/command-errors'
+import {
+	ImportFailureError,
+	importFailure,
+} from '../../packages/creator/src/app/import-errors'
 import {
 	clientFrame,
-	creatorCommandError,
 	creatorFrame,
 	importErrorCodes,
-	importFailure,
 	issueKinds,
 	projectErrorCodes,
 } from '../../packages/creator/src/contract'
-import { ImportFailureError } from '../../packages/creator/src/contract/errors'
 import { TextModelError } from '../../packages/creator/src/models/text'
 
 describe('creator transport schemas', () => {

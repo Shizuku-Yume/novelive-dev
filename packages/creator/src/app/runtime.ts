@@ -4,9 +4,10 @@ import {
 	CrewStreamBus,
 	RoleSessionRuntime,
 } from '../agent-runtime'
-import { type CommandOutput, toCrewCommandError } from '../contract'
+import type { CommandOutput } from '../contract'
 import { CrewWorkflowScheduler } from '../crew'
 import { type DomainProject, DomainProjectError } from '../domain'
+import { toCrewCommandError } from './command-errors'
 import {
 	type CrewAppDependencies,
 	type CrewCommandHandlers,

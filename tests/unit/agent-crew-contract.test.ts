@@ -34,6 +34,10 @@ import {
 	createCrewAppRuntime,
 } from '../../packages/creator/src/app'
 import {
+	creatorCommandError,
+	toCrewCommandError,
+} from '../../packages/creator/src/app/command-errors'
+import {
 	createCreatorRuntime,
 	createCrewModelResolver,
 } from '../../packages/creator/src/app/host'
@@ -43,13 +47,30 @@ import {
 	roleModelDefaults,
 } from '../../packages/creator/src/config'
 import {
+	anchorKindSchema,
+	anchorKinds,
+	commandError,
 	commands,
 	crewErrorCodes,
+	crewRoleSchema,
+	crewRoles,
 	type EventEnvelope,
 	formatAttachmentUrl,
-	toCrewCommandError,
+	proposalStatuses,
+	proposalStatusSchema,
+	proposalTierSchema,
+	proposalTiers,
+	ruleRoles,
+	sessionOriginSchema,
+	sessionOrigins,
+	sessionStatuses,
+	sessionStatusSchema,
 	validatedEvent,
+	validateReplacementRegex,
+	workStatuses,
+	workStatusSchema,
 } from '../../packages/creator/src/contract'
+import { configUpdateSchema } from '../../packages/creator/src/contract/config-schema'
 import {
 	createBibleTools,
 	createRulesTools,
@@ -63,9 +84,20 @@ import {
 	resolveInheritedBible,
 } from '../../packages/creator/src/domain'
 import {
+	ANCHOR_KINDS,
+	CREW_ROLES,
+	DOMAIN_SCHEMA_STATEMENTS,
+	PROPOSAL_STATUSES,
+	PROPOSAL_TIERS,
+	SESSION_ORIGINS,
+	SESSION_STATUSES,
+	WORK_STATUSES,
+} from '../../packages/creator/src/domain/project'
+import {
 	attachmentResponse,
 	noveliveResourceResponse,
 } from '../../packages/creator/src/host-runtime/cache'
+import { applyReplacements } from '../../packages/creator/src/infra/config'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const state = vi.hoisted(() => ({
@@ -347,6 +379,92 @@ describe('validatedEvent crew v2 events', () => {
 			}),
 		).toThrow()
 	})
+})
+
+describe('公共枚举由契约统一定义', () => {
+	function expectConstraint(
+		table: string,
+		column: string,
+		values: readonly string[],
+	) {
+		const statement = DOMAIN_SCHEMA_STATEMENTS.find((sql) =>
+			sql.startsWith(`CREATE TABLE ${table} (`),
+		)
+		const list = values.map((value) => `'${value}'`).join(', ')
+		expect(statement).toContain(`CHECK (${column} IN (${list}))`)
+	}
+
+	test.each([
+		['session', 'role', CREW_ROLES, crewRoles, crewRoleSchema],
+		['session', 'anchor_kind', ANCHOR_KINDS, anchorKinds, anchorKindSchema],
+		['work', 'status', WORK_STATUSES, workStatuses, workStatusSchema],
+		['session', 'origin', SESSION_ORIGINS, sessionOrigins, sessionOriginSchema],
+		[
+			'session',
+			'status',
+			SESSION_STATUSES,
+			sessionStatuses,
+			sessionStatusSchema,
+		],
+		['proposal', 'tier', PROPOSAL_TIERS, proposalTiers, proposalTierSchema],
+		[
+			'proposal',
+			'status',
+			PROPOSAL_STATUSES,
+			proposalStatuses,
+			proposalStatusSchema,
+		],
+	] as const)(
+		'%s.%s：领域、IPC 和建表约束取同一组值',
+		(table, column, domain, values, schema) => {
+			expect(domain).toBe(values)
+			const validator = compile(schema)
+			for (const value of values) expect(validator.check(value)).toBe(true)
+			expect(validator.check('__invalid__')).toBe(false)
+			expectConstraint(table, column, values)
+		},
+	)
+
+	test('用量只接受七职，规则额外接受全体角色', () => {
+		expectConstraint('usage', 'role', crewRoles)
+		expect(ruleRoles).toEqual([...crewRoles, 'all'])
+		expectConstraint('role_rule', 'role', ruleRoles)
+	})
+})
+
+test('应用层映射业务异常后，命令错误能按原文穿过 IPC', () => {
+	const error = creatorCommandError({
+		name: 'DomainScriptError',
+		code: 'revision_mismatch',
+		message: '内容已更新',
+	})
+	expect(error).toEqual({ code: 'stale_revision', message: '内容已更新' })
+	expect(commandError.check(error)).toBe(true)
+	expect(
+		creatorCommandError({ name: 'DomainAssetError', code: 'file_missing' }),
+	).toEqual({
+		code: 'not_found',
+		message: '找不到相关内容，请刷新后重试。',
+	})
+})
+
+test('配置校验保留已有可选字段，编剧输出只按序执行有效且启用的替换', () => {
+	const patch = compile(configUpdateSchema)
+	expect(patch.check({ models: { fast: { maxOutputTokens: null } } })).toBe(
+		true,
+	)
+	expect(patch.check({ models: { fast: { maxOutputTokens: 0 } } })).toBe(false)
+	expect(validateReplacementRegex('[')).toContain('Invalid regular expression')
+	expect(validateReplacementRegex('(书)')).toBeNull()
+	expect(
+		applyReplacements('书书', [
+			{ find: '(书)', replace: '新$1' },
+			{ find: '书', enabled: false, replace: '旧' },
+			{ find: '[', replace: '错' },
+			{ find: '', replace: '空' },
+			{ find: '新书', flags: '', replace: '初版' },
+		]),
+	).toBe('初版新书')
 })
 
 describe('toCrewCommandError sanitization', () => {

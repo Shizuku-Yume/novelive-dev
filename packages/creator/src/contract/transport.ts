@@ -12,16 +12,8 @@ import {
 	str,
 	union,
 } from '@earendil-works/pi-schema'
-import {
-	crewErrorCodes,
-	importErrorCodes,
-	internalErrorDetail,
-	isStructuredCrewSourceError,
-	stateErrorCodes,
-	toCrewCommandError,
-} from './errors'
+import { commandErrorCodes } from './errors'
 import { eventUnionSchema } from './events'
-import { projectErrorCodes } from './project'
 
 // 传输层分片：事件信封、命令错误、IPC 帧与宿主/窗口状态接口。
 const generation = int({ minimum: 1 })
@@ -40,28 +32,7 @@ export const commandErrorSchema = obj({
 	// （invalid_state / visual_style_not_final / visual_busy）也能原样穿过
 	// IPC 边界，UI 按码本地化或取门槛错误自带的可操作中文文案
 	// （全部派生自导出列表，禁止重复字面量）。
-	code: oneOf([
-		'auth',
-		'not_found',
-		'unsupported',
-		'network',
-		'moderation',
-		'invalid_config',
-		'vision_unsupported',
-		'context_limit',
-		'reasoning_limit',
-		'stale_revision',
-		'unpublished',
-		'cancelled',
-		'validation',
-		'creator_down',
-		'creator_slow',
-		'internal',
-		...importErrorCodes,
-		...projectErrorCodes,
-		...stateErrorCodes,
-		...crewErrorCodes,
-	]),
+	code: oneOf(commandErrorCodes),
 	message: str(),
 })
 
@@ -97,26 +68,6 @@ const creatorSchema = union([
 export const clientFrame = compile(clientSchema)
 export const creatorFrame = compile(creatorSchema)
 export const commandError = compile(commandErrorSchema)
-export function creatorCommandError(error: unknown): CommandError {
-	if (isStructuredCrewSourceError(error)) {
-		return toCrewCommandError(error)
-	}
-	const failure =
-		error instanceof Error && 'code' in error
-			? { code: error.code, message: error.message }
-			: error
-	if (commandError.check(failure)) return failure
-	// The wire shape has no detail slot, so the original failure rides the
-	// message field after the localized prefix — but only after localized
-	// mapping: filesystem errors become a Chinese cause plus the path,
-	// other failures keep only already-Chinese detail. Raw errno codes,
-	// syscall names and English messages never reach the UI.
-	const detail = internalErrorDetail(error)
-	return {
-		code: 'internal',
-		message: detail ? `创作端命令失败：${detail}` : '创作端命令失败',
-	}
-}
 export type ClientFrame = Static<typeof clientSchema>
 export type CreatorFrame = Static<typeof creatorSchema>
 

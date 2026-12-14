@@ -1,42 +1,37 @@
-export const CREW_ROLES = [
-	'producer',
-	'archivist',
-	'writer',
-	'reviewer',
-	'director',
-	'painter',
-	'art_supervisor',
-] as const
+import type {
+	AnchorKindDto as AnchorKind,
+	CrewRoleDto as CrewRole,
+	RuleRoleDto as RuleRole,
+	WorkStatusDto as WorkStatus,
+} from '../../contract/refs'
+import type {
+	ProposalStatusDto as ProposalStatus,
+	ProposalTierDto as ProposalTier,
+	SessionOriginDto as SessionOrigin,
+	SessionStatusDto as SessionStatus,
+} from '../../contract/sessions'
 
-export type CrewRole = (typeof CREW_ROLES)[number]
-export type RuleRole = CrewRole | 'all'
-
-export const ANCHOR_KINDS = [
-	'work',
-	'import',
-	'volume',
-	'bible',
-	'chapter',
-	'style',
-	'character',
-	'location',
-	'cg',
-	'rule_topic',
-] as const
-
-export type AnchorKind = (typeof ANCHOR_KINDS)[number]
-
-export const WORK_STATUSES = [
-	'idle',
-	'running',
-	'waiting_confirm',
-	'queued',
-	'paused',
-	'needs_attention',
-	'done',
-] as const
-
-export type WorkStatus = (typeof WORK_STATUSES)[number]
+export {
+	anchorKinds as ANCHOR_KINDS,
+	crewRoles as CREW_ROLES,
+	workStatuses as WORK_STATUSES,
+} from '../../contract/refs'
+export {
+	proposalStatuses as PROPOSAL_STATUSES,
+	proposalTiers as PROPOSAL_TIERS,
+	sessionOrigins as SESSION_ORIGINS,
+	sessionStatuses as SESSION_STATUSES,
+} from '../../contract/sessions'
+export type {
+	AnchorKind,
+	CrewRole,
+	ProposalStatus,
+	ProposalTier,
+	RuleRole,
+	SessionOrigin,
+	SessionStatus,
+	WorkStatus,
+}
 
 export const CHAPTER_STATUSES = [
 	'pending',
@@ -50,20 +45,6 @@ export const CHAPTER_STATUSES = [
 ] as const
 
 export type ChapterStatus = (typeof CHAPTER_STATUSES)[number]
-
-export const SESSION_ORIGINS = ['pipeline', 'producer', 'user'] as const
-export type SessionOrigin = (typeof SESSION_ORIGINS)[number]
-
-export const SESSION_STATUSES = [
-	'idle',
-	'running',
-	'waiting_confirm',
-	'done',
-	'interrupted',
-	'error',
-] as const
-
-export type SessionStatus = (typeof SESSION_STATUSES)[number]
 
 export const ENTRY_KINDS = [
 	'message',
@@ -110,21 +91,6 @@ export const ASSET_VERSION_STATUSES = [
 ] as const
 
 export type AssetVersionStatus = (typeof ASSET_VERSION_STATUSES)[number]
-
-export const PROPOSAL_TIERS = ['undoable', 'confirm'] as const
-export type ProposalTier = (typeof PROPOSAL_TIERS)[number]
-
-export const PROPOSAL_STATUSES = [
-	'pending',
-	'approved',
-	'rejected',
-	'executed',
-	'undone',
-	'conflict',
-	'expired',
-] as const
-
-export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number]
 
 export const PROPOSAL_TARGET_KINDS = [
 	'work',

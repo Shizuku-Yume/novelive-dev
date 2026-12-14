@@ -1,4 +1,4 @@
-import { CREW_ROLES } from '../types'
+import { crewRoles } from '../../../contract/refs'
 import { sqlList } from './sql'
 import type { SchemaFragment } from './types'
 
@@ -10,7 +10,7 @@ export const usageSchema: SchemaFragment = {
 		usage_id TEXT PRIMARY KEY,
 		work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
 		session_id TEXT REFERENCES session(session_id) ON DELETE SET NULL,
-		role TEXT NOT NULL CHECK (role IN (${sqlList(CREW_ROLES)})),
+		role TEXT NOT NULL CHECK (role IN (${sqlList(crewRoles)})),
 		model TEXT NOT NULL,
 		connection TEXT NOT NULL,
 		input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),

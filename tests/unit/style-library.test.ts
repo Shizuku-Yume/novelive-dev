@@ -3,11 +3,9 @@ import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { creatorCommandError } from '../../packages/creator/src/app/command-errors'
 import { createConfigStore } from '../../packages/creator/src/config'
-import {
-	creatorCommandError,
-	type EventEnvelope,
-} from '../../packages/creator/src/contract'
+import type { EventEnvelope } from '../../packages/creator/src/contract'
 import { createRegistry } from '../../packages/creator/src/registry'
 import { runClassify } from '../../packages/creator/src/style-library/analysis/classify'
 import { runDescribe } from '../../packages/creator/src/style-library/analysis/describe'

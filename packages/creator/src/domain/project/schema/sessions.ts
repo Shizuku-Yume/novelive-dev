@@ -1,10 +1,6 @@
-import {
-	ANCHOR_KINDS,
-	CREW_ROLES,
-	ENTRY_KINDS,
-	SESSION_ORIGINS,
-	SESSION_STATUSES,
-} from '../types'
+import { anchorKinds, crewRoles } from '../../../contract/refs'
+import { sessionOrigins, sessionStatuses } from '../../../contract/sessions'
+import { ENTRY_KINDS } from '../types'
 import { sqlList } from './sql'
 import type { SchemaFragment } from './types'
 
@@ -15,13 +11,13 @@ export const sessionsSchema: SchemaFragment = {
 		`CREATE TABLE session (
 		session_id TEXT PRIMARY KEY,
 		work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
-		role TEXT NOT NULL CHECK (role IN (${sqlList(CREW_ROLES)})),
-		anchor_kind TEXT NOT NULL CHECK (anchor_kind IN (${sqlList(ANCHOR_KINDS)})),
+		role TEXT NOT NULL CHECK (role IN (${sqlList(crewRoles)})),
+		anchor_kind TEXT NOT NULL CHECK (anchor_kind IN (${sqlList(anchorKinds)})),
 		anchor_id TEXT NOT NULL,
 		linked_session_id TEXT REFERENCES session(session_id) ON DELETE SET NULL,
 		title TEXT NOT NULL,
-		status TEXT NOT NULL CHECK (status IN (${sqlList(SESSION_STATUSES)})),
-		origin TEXT NOT NULL CHECK (origin IN (${sqlList(SESSION_ORIGINS)})),
+		status TEXT NOT NULL CHECK (status IN (${sqlList(sessionStatuses)})),
+		origin TEXT NOT NULL CHECK (origin IN (${sqlList(sessionOrigins)})),
 		progress_json TEXT CHECK (progress_json IS NULL OR json_valid(progress_json)),
 		input_hash TEXT,
 		steered INTEGER NOT NULL DEFAULT 0 CHECK (steered IN (0, 1)),

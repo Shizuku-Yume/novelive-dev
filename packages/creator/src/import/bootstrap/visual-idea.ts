@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
-import { ImportFailureError } from '../../contract/errors'
+import { ImportFailureError } from '../../app/import-errors'
 import { isFsError } from '../../fs-error'
 import type {
 	IllustrationCropIndex,

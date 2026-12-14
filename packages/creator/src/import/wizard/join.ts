@@ -1,5 +1,6 @@
 import { defaultWorkSettings, projectFiles } from '@novelive/format/model'
-import { type ImportErrorCode, ImportFailureError } from '../../contract/errors'
+import { ImportFailureError } from '../../app/import-errors'
+import type { ImportErrorCode } from '../../contract/errors'
 import type { ExtractedBook, ImportJoined } from '../../contract/import'
 import { createPresetWorkflowSteps } from '../../crew'
 import { isFsError } from '../../fs-error'
