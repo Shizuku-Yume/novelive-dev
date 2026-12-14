@@ -184,6 +184,7 @@ export interface CrewWorkflowSchedulerOptions {
 		input: AssetPoolInspectInput,
 	) => Promise<AssetPoolInspectVerdict>
 	stepExecutors?: readonly StepExecutor[]
+	onRework?: (batch: import('../../../contract/rework').Batch) => void
 	onEvent?: (event: SchedulerEvent) => void
 }
 
@@ -208,6 +209,7 @@ export interface StepRunRoleTurnInput {
 	focus?: MessageFocus | null
 	systemAddendum?: string
 	finishTurn?: FinishTurn
+	inputRef?: import('../../../contract/refs').InputRef
 	inputHash?: string
 	isPainterVariant?: boolean
 	promptVars?: Record<string, string | undefined>

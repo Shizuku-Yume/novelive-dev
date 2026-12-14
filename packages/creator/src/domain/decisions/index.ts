@@ -170,9 +170,13 @@ export function scheduleDecision(
 	return project.store.runInTransaction(() => {
 		const current = readDecision(project, workId, decisionId)
 		if (current.state !== 'written') return current
-		const { demand, front } = current.effect
+		const { front } = current.effect
 		const executionIds: string[] = []
-		if (demand) {
+		for (const demand of [
+			current.effect.demand,
+			...(current.effect.additional ?? []),
+		]) {
+			if (!demand) continue
 			const id = requestTask(project, demand)
 			executionIds.push(id)
 			enqueue({ ...demand, executionId: id }, front)
@@ -194,6 +198,21 @@ function progress(
 	if (row.state === 'claimed' || row.state === 'written') return row.state
 	const { workId, decision } = row.input
 	if (decision === 'reject') return 'rejected'
+	const targets = project.database
+		.prepare(
+			'SELECT status FROM rework_target JOIN rework_batch USING(batch_id,work_id) WHERE work_id=? AND proposal_id=?',
+		)
+		.all(workId, row.input.proposalId)
+	if (targets.length)
+		return targets.every((t) => t.status === 'success')
+			? 'executed'
+			: targets.some((t) => t.status === 'running')
+				? 'running'
+				: targets.some((t) => t.status === 'queued')
+					? intent(project, workId).manualStop
+						? 'held'
+						: 'queued'
+					: 'waiting'
 	const ids = row.executionIds
 	if (!ids.length) return decision === 'return' ? 'returned' : 'executed'
 	const states = ids.map(

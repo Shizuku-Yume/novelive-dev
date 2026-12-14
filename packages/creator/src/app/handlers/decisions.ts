@@ -100,7 +100,7 @@ function verifySource(project: DomainProject, input: ResolutionInput) {
 	)
 		conflict()
 }
-async function resolve(
+export async function resolve(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	input: ResolutionInput,

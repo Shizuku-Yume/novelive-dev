@@ -28,6 +28,7 @@ import {
 	crewRoles,
 	workStatusSchema,
 } from './refs'
+import { impactCommands, reworkChangedSchema, reworkCommands } from './rework'
 import { seriesCommands } from './series'
 import { sessionCommands, sessionSummarySchema } from './sessions'
 import { settingsChangedSchema, settingsCommands } from './settings'
@@ -121,6 +122,7 @@ export const crewAlertEvent = compile(crewAlertEventSchema)
 export const crewEventSchemas = {
 	'crew.settingsChanged': settingsChangedSchema,
 	'crew.summary': crewSummaryEventSchema,
+	'crew.reworkChanged': reworkChangedSchema,
 	'crew.boardChanged': boardChangedSchema,
 	'crew.alert': crewAlertEventSchema,
 } as const satisfies Record<string, Schema>
@@ -188,6 +190,8 @@ export const crewCommands = {
 	...seriesCommands,
 	...crewCoreCommands,
 	...boardCommands,
+	...impactCommands,
+	...reworkCommands,
 	...decisionCommands,
 	...itemCommands,
 	...outlineCommands,

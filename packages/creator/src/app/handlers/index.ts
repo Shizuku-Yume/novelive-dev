@@ -10,10 +10,12 @@ import { boardHandlerModule } from './board'
 import { canvasHandlerModule } from './canvas'
 import { crewHandlerModule } from './crew'
 import { decisionsHandlerModule } from './decisions'
+import { impactHandlerModule } from './editor'
 import { itemsHandlerModule } from './items'
 import { outlineHandlerModule } from './outline'
 import { publicationHandlerModule } from './publication'
 import { queueHandlerModule } from './queue'
+import { reworkHandlerModule } from './rework'
 import { seriesHandlerModule } from './series'
 import { sessionsHandlerModule } from './sessions'
 import { settingsHandlerModule } from './settings'
@@ -59,6 +61,8 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		seriesHandlerModule,
 		settingsHandlerModule,
 		boardHandlerModule,
+		reworkHandlerModule,
+		impactHandlerModule,
 		itemsHandlerModule,
 		decisionsHandlerModule,
 		outlineHandlerModule,

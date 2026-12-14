@@ -27,6 +27,7 @@ import {
 	type DomainProject,
 	type ProposalRecord,
 } from '../project'
+import { approveBatch } from '../rework'
 import type { Decision, QueueEffect } from './types'
 import { conflict, payloadFor, proposalFor } from './validate'
 
@@ -52,6 +53,12 @@ function recordOrdinary(
 	effect: QueueEffect,
 ) {
 	const { workId, targetId, actionKind } = p
+	const demands = approveBatch(project, p)
+	if (demands) {
+		effect.demand = demands[0]
+		effect.additional = demands.slice(1)
+		return
+	}
 	const payload = payloadFor(p)
 	const demand = productionDemand(workId)
 	if (

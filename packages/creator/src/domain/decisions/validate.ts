@@ -11,6 +11,7 @@ import {
 	type ProposalRecord,
 } from '../project'
 import { currentPublicationId } from '../publication'
+import { readBatch, stillCurrent } from '../rework'
 
 export function conflict(
 	message = '这份提案已变化，请回到当前成果再决定。',
@@ -158,6 +159,16 @@ export function validateDecision(
 				(kind === 'execute_batch' ? 'execute' : 'restart_new')
 		)
 			conflict('请明确选择要执行的这一批任务。')
+		const batch = project.database
+			.prepare(
+				'SELECT batch_id FROM rework_batch WHERE work_id=? AND proposal_id=?',
+			)
+			.get(workId, proposalId)
+		if (batch) {
+			const { plan } = readBatch(project, workId, String(batch.batch_id))
+			if (plan.frozenTargets.some((t) => !stillCurrent(project, plan, t)))
+				conflict('返工输入已变化，请重新预览。')
+		}
 	} else if (kind === 'change_visual') {
 		if (
 			!selection ||

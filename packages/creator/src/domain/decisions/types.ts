@@ -3,6 +3,7 @@ import type { DecisionRef, ObjectRef } from '../../contract/refs'
 import type { ProductionDemand } from '../execution'
 export type QueueEffect = {
 	demand?: ProductionDemand
+	additional?: ProductionDemand[]
 	front: boolean
 	abortSessionIds?: string[]
 }

@@ -21,6 +21,7 @@ import {
 	assetCardLabelNamesFromBible,
 	contentRefForBytes,
 	currentAttempt,
+	getAssetCandidate,
 	listAssetReferences,
 	primaryStyle,
 	registerPainterCandidate,
@@ -142,6 +143,7 @@ function selectStyleRefsForKind(
 }
 
 type StyleSnapshot = {
+	selectByKind?: boolean
 	style: Style | null
 	references: { source: string; data: string }[]
 }
@@ -341,7 +343,17 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				})
 			} else {
 				if (snapshot) {
-					for (const { source, data } of snapshot.references) {
+					const sources = selectStyleRefsForKind(
+						styleEntry,
+						params.kind,
+						styleLimit,
+					)
+					const selected = snapshot.selectByKind
+						? sources.flatMap((r) =>
+								snapshot.references.filter((ref) => ref.source === r.path),
+							)
+						: snapshot.references
+					for (const { source, data } of selected) {
 						const styleRef = styleEntry?.references?.find(
 							(ref) => ref.path === source,
 						)
@@ -408,11 +420,32 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				}
 			}
 
+			if (frozen?.sourceCandidateId) {
+				const c = getAssetCandidate(ctx.project, frozen.sourceCandidateId)
+				if (
+					!c ||
+					c.workId !== ctx.workId ||
+					c.assetId !== params.assetId ||
+					c.state !== 'pending'
+				)
+					throw new Error('候选来源已变更。')
+				assembledRefs.push({
+					role: 'identity',
+					path: c.filePath,
+					label: '选中的原候选',
+					bytes: await ctx.project.readFile(c.filePath),
+				})
+			}
 			for (const ref of listAssetReferences(
 				ctx.project,
 				ctx.workId,
 				params.assetId,
 			)) {
+				if (
+					frozen?.referenceIds &&
+					!frozen.referenceIds.includes(ref.referenceId)
+				)
+					continue
 				assembledRefs.push({
 					path: ref.filePath,
 					role: 'identity',
@@ -466,7 +499,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				frozen?.styleSnapshotRef ??
 				(await saveStyleSnapshot(ctx, styleEntry, assembledRefs, signal))
 			const targetRevision =
-				ctx.project.store.getAsset(ctx.workId, params.assetId)?.revision ?? 0
+				frozen?.assetRevision ??
+				ctx.project.store.getAsset(ctx.workId, params.assetId)?.revision ??
+				0
 			signal?.throwIfAborted()
 			if (
 				unverifiedImageRequests(ctx.project, ctx.workId).has(params.assetId)
@@ -487,6 +522,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				inputRef: {
 					assetId: params.assetId,
 					assetRevision: targetRevision,
+					chapterId: frozen?.chapterId,
+					inputChapterRevision: frozen?.inputChapterRevision,
+					chapterSnapshotRef: frozen?.chapterSnapshotRef,
 					...(resolvedBaseAssetId ? { baseAssetId: resolvedBaseAssetId } : {}),
 					...(baseRef ? { baseRef } : {}),
 					...(styleRef ? { styleRef } : {}),

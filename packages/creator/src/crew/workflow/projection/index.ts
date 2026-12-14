@@ -4,6 +4,7 @@ import type { BoardStep } from '../../../contract/board'
 import { adaptationChapters } from '../../../domain/outline'
 import type { CrewRole } from '../../../domain/project'
 import { currentPublicationId } from '../../../domain/publication'
+import { detached, freezeChain } from '../../../domain/script'
 import { evaluateWorkflowPlan } from '../plan'
 import { requireInput } from '../plan/dispatch'
 import type {
@@ -64,6 +65,20 @@ export async function executeProjected(
 			)
 	}
 	const enabled = step?.enabled !== false
+	if (
+		chapter &&
+		enabled &&
+		(stepId === 'chapter_direct' || stepId === 'chapter_paint')
+	)
+		await freezeChain(project, chapter)
+	if (
+		chapter &&
+		(stepId === 'chapter_publish' || stepId === 'ch1_playtest') &&
+		detached(project, chapter)
+	) {
+		save('completed', '本次沿用原章输入，不替换新版发布。')
+		return { ran: false }
+	}
 	save(enabled ? 'running' : 'disabled')
 	try {
 		if (enabled && chapter) await requireInput(project, chapter, stepId)

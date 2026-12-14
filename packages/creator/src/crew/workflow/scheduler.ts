@@ -49,6 +49,7 @@ import {
 	recoverWorkflowSessionsOnStartup,
 	stopWorkExecution,
 } from './recovery'
+import { runRework } from './rework'
 import {
 	type CrewWorkflowSchedulerOptions,
 	checkStepGate,
@@ -323,6 +324,10 @@ export class CrewWorkflowScheduler {
 		stepCtx.executionId = task?.executionId
 
 		try {
+			if (task?.kind === 'batch') {
+				const run = await runRework(stepCtx, task, signal)
+				if (run) return run
+			}
 			if (task?.kind === 'asset')
 				return await runSingleAsset(
 					stepCtx,
@@ -820,6 +825,7 @@ export class CrewWorkflowScheduler {
 				stallGuard: this.options.stallGuard,
 				chapterId: input.chapterId,
 				finishTurn: input.finishTurn,
+				inputRef: input.inputRef,
 				inputHash: input.inputHash,
 				signal,
 			})

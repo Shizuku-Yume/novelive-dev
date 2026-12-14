@@ -3,11 +3,9 @@ import type { ResolutionInput } from '../../contract/decisions'
 import {
 	actionKindDisplayLabel,
 	type DomainProject,
-	detectActiveDownstream,
 	type ProposalRecord,
 } from '../../domain'
 import { payloadFor, type QueueEffect } from '../../domain/decisions'
-import { collectChapterRelatedAssetIds } from './dto'
 import type { CrewHandlerContext } from './types'
 
 // 此处只记录原提案的卡片和需停止的旧会话，不允许从卡片另行提交。
@@ -17,7 +15,7 @@ export function recordProposal(
 	input: ResolutionInput,
 	effect: QueueEffect,
 ) {
-	const { workId, sessionId, proposalId, targetId } = p
+	const { workId, sessionId, proposalId } = p
 	const approve = input.decision === 'approve'
 	if (approve && p.actionKind === 'downstream_chapter_rework') {
 		const sessions = payloadFor(p).activeSessionIds
@@ -29,15 +27,7 @@ export function recordProposal(
 					project.store.getSession(id)?.workId === workId
 				)
 					ids.add(id)
-		const relatedAssetIds = collectChapterRelatedAssetIds(
-			project,
-			workId,
-			targetId,
-		)
-		for (const active of detectActiveDownstream(project, workId, targetId, {
-			relatedAssetIds,
-		}).activeSessions)
-			ids.add(active.sessionId)
+
 		effect.abortSessionIds = [...ids]
 	}
 	const label =

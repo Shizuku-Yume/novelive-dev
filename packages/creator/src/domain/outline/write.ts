@@ -294,6 +294,7 @@ export async function prepareOutline(
 	}
 	return {
 		files,
+		plans,
 		record(): ObjectRef[] {
 			validateBases(project, workId, selection)
 			const writes: ObjectRef[] = []

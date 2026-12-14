@@ -190,6 +190,7 @@ export function artTransport(
 		prompt: string,
 		references: Parameters<ArtImageEngine['renderImage']>[0]['references'],
 	) => Promise<void>,
+	transparent = false,
 ) {
 	const requests: string[] = []
 	const fetchImage = createReplayFetch({
@@ -210,10 +211,26 @@ export function artTransport(
 				create: {
 					width: body.width,
 					height: body.height,
-					channels: 3,
-					background: '#598db7',
+					channels: transparent ? 4 : 3,
+					background: transparent ? '#00000000' : '#598db7',
 				},
 			})
+				.composite(
+					transparent
+						? [
+								{
+									input: {
+										create: {
+											width: Math.floor(body.width / 2),
+											height: Math.floor(body.height * 0.8),
+											channels: 4,
+											background: '#598db7',
+										},
+									},
+								},
+							]
+						: [],
+				)
 				.png()
 				.toBuffer()
 			return Response.json({ kind, bytes: bytes.toString('base64') })

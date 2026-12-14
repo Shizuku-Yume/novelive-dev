@@ -9,6 +9,7 @@ import {
 } from '../../../agent-runtime'
 import { proposalTargetDisplayLabel } from '../../../domain/assets'
 import type { ProposalTargetKind } from '../../../domain/project'
+import { freezeLegacy } from '../../../domain/rework'
 import { DISPATCH_ACTION_LABELS, WORK_STATUS_LABELS } from './helpers'
 import { type WorkflowDispatchArgs, workflowDispatchSchema } from './params'
 import type {
@@ -148,6 +149,7 @@ export function createWorkflowDispatchTool(
 							},
 						},
 					})
+					freezeLegacy(ctx.project, proposal)
 					ctx.project.store.updateSessionStatus(
 						ctx.sessionId,
 						'waiting_confirm',

@@ -83,17 +83,34 @@ export function putDraft(
 			requireSession(project, workId, ownerId)
 			validateContext(project, workId, ownerId, next)
 		}
+		const bases =
+			input.baseFields ??
+			(kind !== 'session' && content.edits
+				? Object.fromEntries(
+						content.edits.flatMap(({ sceneId, edit }) =>
+							'previous' in edit
+								? [
+										[
+											sceneId + ':' + edit.lineId + ':' + edit.kind,
+											edit.previous,
+										],
+									]
+								: [],
+						),
+					)
+				: undefined)
 		const draftId =
 			previous && !input.retarget ? previous.draftId : randomUUID()
 		const updatedAt = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1)
 		project.database
 			.prepare(`INSERT INTO crew_draft (work_id,kind,owner_id,part_id,base_revision,draft_id,base_fields,content,updated_at)
 			VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(work_id,kind,owner_id,part_id,base_revision) DO UPDATE SET
-			draft_id=excluded.draft_id,content=excluded.content,updated_at=excluded.updated_at`)
+			draft_id=excluded.draft_id,content=excluded.content,updated_at=excluded.updated_at,
+ base_fields=CASE WHEN crew_draft.draft_id=excluded.draft_id THEN coalesce(crew_draft.base_fields,excluded.base_fields) ELSE excluded.base_fields END`)
 			.run(
 				...params(input),
 				draftId,
-				input.baseFields ? JSON.stringify(input.baseFields) : null,
+				bases ? JSON.stringify(bases) : null,
 				JSON.stringify(next),
 				updatedAt,
 			)

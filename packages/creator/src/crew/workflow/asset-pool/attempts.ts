@@ -13,6 +13,7 @@ import {
 import { ExecutionStore } from '../../../domain/execution'
 import type { SessionRecord } from '../../../domain/project'
 import { referencedChapters } from '../../../domain/publication'
+import { chainInput } from '../../../domain/script'
 import { type AssetTaskExecutionContext, executeImage } from './executor'
 import type { AssetPoolTask, AssetPoolTaskResult } from './types'
 
@@ -63,6 +64,7 @@ function freeze(
 		contentRef: asset?.currentContent ?? undefined,
 		planRevision: options.planRevision?.(task) ?? randomUUID(),
 		upstreamResultRefs: [],
+		...chainInput(project, { workId, chapterId }, baseAssetId),
 	}
 }
 

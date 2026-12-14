@@ -1,3 +1,4 @@
+export * from './chain'
 export {
 	type DownstreamActiveSession,
 	type DownstreamConflict,
@@ -5,6 +6,7 @@ export {
 	detectActiveDownstream,
 } from './downstream'
 export { commitSceneEdits, editChapterScripts, scriptChange } from './editor'
+export { applyHunks } from './hunks'
 export {
 	assetLockKey,
 	chapterLockKey,
@@ -13,6 +15,7 @@ export {
 	withAssetWriteLock,
 	withChapterWriteLock,
 } from './locks'
+export { prepareScript } from './prepare'
 export {
 	DomainScriptError,
 	type DomainScriptErrorCode,

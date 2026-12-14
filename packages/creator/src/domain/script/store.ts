@@ -20,6 +20,7 @@ import {
 	validateDomainDocument,
 } from '../project'
 import { replaceSceneRefs, sceneRefs } from '../publication'
+import { chainDelivery, detached, frozenScene, saveDetached } from './chain'
 import { type DownstreamConflict, detectActiveDownstream } from './downstream'
 import { withChapterWriteLock } from './locks'
 
@@ -188,7 +189,8 @@ export async function readSceneScript(
 	sceneId: string,
 ): Promise<ReadSceneScriptResult> {
 	const path = projectFiles.scene(ref, sceneId)
-	const source = await readSceneText(project, path)
+	const source =
+		frozenScene(project, ref, sceneId) ?? (await readSceneText(project, path))
 	if (source === undefined) {
 		throw new DomainScriptError(
 			'scene_not_found',
@@ -209,7 +211,9 @@ export async function readChapterScripts(
 	project: DomainProject,
 	ref: ChapterRef,
 ): Promise<ReadChapterScriptsResult> {
-	const chapter = await project.readOptional(projectFiles.chapter(ref))
+	const chapter =
+		detached(project, ref)?.snapshot?.chapter ??
+		(await project.readOptional(projectFiles.chapter(ref)))
 	if (!chapter) {
 		throw new DomainScriptError(
 			'chapter_not_found',
@@ -273,6 +277,21 @@ export function saveSceneScript(
 			)
 		}
 
+		const output = await saveDetached(project, ref, sceneId, source)
+		if (output)
+			return {
+				...output,
+				sceneId,
+				warnings: validation.warnings,
+				syncEntryIds: [],
+				downstreamConflict: {
+					workId: ref.workId,
+					chapterId: ref.chapterId,
+					chapterRevision: output.revision,
+					activeSessions: [],
+					requiresProducerDecision: false,
+				},
+			}
 		const scenePath = projectFiles.scene(ref, sceneId)
 		const previousSource = await readSceneText(project, scenePath)
 
@@ -288,6 +307,7 @@ export function saveSceneScript(
 			files.set(file.path, `${JSON.stringify(next, null, '\t')}\n`)
 		}
 
+		const advance = chainDelivery(project, ref, sceneId, source, files)
 		return commitDomainWrite(project, {
 			files,
 			record() {
@@ -353,6 +373,7 @@ export function saveSceneScript(
 					syncEntryIds: syncEntries.map((entry) => entry.entryId),
 				}
 				input.onRecord?.(result, sceneIndex)
+				advance?.(revision)
 				return result
 			},
 		})

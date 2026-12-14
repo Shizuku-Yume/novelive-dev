@@ -15,6 +15,7 @@ import { filesSchema } from './files'
 import { pendingSchema } from './pending'
 import { productionSchema } from './production'
 import { proposalsSchema } from './proposals'
+import { reworkSchema } from './rework'
 import { sessionsSchema } from './sessions'
 import { sourceSchema } from './source'
 import type { SchemaFragment } from './types'
@@ -38,6 +39,7 @@ export const SCHEMA_FRAGMENTS: readonly SchemaFragment[] = [
 	assetCandidatesSchema,
 	decisionsSchema,
 	productionSchema,
+	reworkSchema,
 ]
 
 export function assembleSchema(

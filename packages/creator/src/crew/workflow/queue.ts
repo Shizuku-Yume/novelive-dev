@@ -16,6 +16,7 @@ import {
 	stopIntent,
 } from '../../domain/execution'
 import { type DomainProject, DomainProjectError } from '../../domain/project'
+import { duringChain } from '../../domain/script'
 import { indexInterruptions } from './recovery/requests'
 
 export type ProductionSlotState = CrewQueueSnapshotDto['slotState']
@@ -352,7 +353,13 @@ export class ProductionSlotQueue {
 			let result: WorkRunOutcome
 			try {
 				result = await duringProduction(project, task, () =>
-					this.options.runner(workId, controller.signal, task),
+					duringChain<WorkRunOutcome>(
+						project,
+						task,
+						controller.signal,
+						(s) => this.options.runner(workId, s, task),
+						{ status: 'needs_attention', disposition: 'superseded' },
+					),
 				)
 			} catch (error) {
 				result = {
@@ -380,7 +387,7 @@ export class ProductionSlotQueue {
 				}
 				if (result.disposition === 'superseded') {
 					store.supersede(task.executionId)
-					supersedeAssetTask(project, task)
+					if (task.kind === 'asset') supersedeAssetTask(project, task)
 				} else if (
 					result.status === 'needs_attention' &&
 					result.disposition !== 'awaiting_assets'

@@ -11,7 +11,14 @@ import {
 	str,
 	union,
 } from '@earendil-works/pi-schema'
-import { workId } from '@novelive/format/model'
+import {
+	paragraphId,
+	sceneId,
+	workId,
+	workSettingsSchema,
+} from '@novelive/format/model'
+import { lineEdit } from './editor'
+import { outlineSelectionSchema } from './outline'
 import { decisionRefSchema, nonEmptyId, objectRefSchema } from './refs'
 import { messageFocusSchema, routeSchema } from './routes'
 import { sourceCitationSchema } from './source'
@@ -45,7 +52,34 @@ export const messageContent = {
 	text: opt(str()),
 	attachmentPaths: opt(arr(nonEmptyId)),
 }
-export const draftContentSchema = obj(messageContent)
+export const draftContentSchema = obj({
+	...messageContent,
+	edits: opt(arr(obj({ sceneId, edit: lineEdit }))),
+	scenes: opt(
+		arr(
+			obj({
+				sceneId,
+				nvs: str(),
+				sourceIds: arr(paragraphId, { uniqueItems: true }),
+			}),
+			{ minItems: 1 },
+		),
+	),
+	rewrite: opt(
+		obj({
+			sceneId,
+			itemId: nonEmptyId,
+			hunkIds: arr(nonEmptyId, { uniqueItems: true, minItems: 1 }),
+			sourceIds: arr(paragraphId, { minItems: 1, uniqueItems: true }),
+		}),
+	),
+	visual: opt(obj({ assetId: nonEmptyId, candidateId: nonEmptyId })),
+	settings: opt(workSettingsSchema),
+	outline: opt(outlineSelectionSchema),
+	illustrations: opt(
+		arr(obj({ illustrationId: nonEmptyId, selected: bool() })),
+	),
+})
 export type DraftContent = Static<typeof draftContentSchema>
 
 const draftBase = {

@@ -37,6 +37,7 @@ import {
 	type ProposalRecord,
 	type SessionRecord,
 } from '../../domain/project'
+import { freezeLegacy } from '../../domain/rework'
 
 export interface CrewSyncToolsContext {
 	project: DomainProject
@@ -241,7 +242,7 @@ function syncTargetDisplayLabel(
 	return assetDisplayLabel(trimmed)
 }
 
-function buildPendingProposalCard(
+export function buildPendingProposalCard(
 	proposalId: string,
 	title: string,
 	summary: string,
@@ -550,6 +551,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 					},
 				},
 			})
+			freezeLegacy(ctx.project, proposal)
 
 			signal?.throwIfAborted()
 			ctx.project.store.updateSessionStatus(

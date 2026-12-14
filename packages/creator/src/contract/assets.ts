@@ -175,6 +175,7 @@ const attemptStatus = oneOf([
 	'failed',
 	'unknown',
 	'interrupted',
+	'candidate',
 	'adopted',
 	'superseded',
 	'placeholder',

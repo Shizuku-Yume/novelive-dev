@@ -318,6 +318,11 @@ export class CrewAppRuntime {
 				? this.schedulerEvents.wrapPaintAsset(customPaintAsset)
 				: undefined,
 			inspectAsset: this.deps.inspectAsset,
+			onRework: (batch) =>
+				this.handlerContext.publishWorkEvent(batch.workId, {
+					type: 'crew.reworkChanged',
+					payload: batch,
+				}),
 			onEvent: (event) => {
 				this.schedulerEvents.handleEvent(event)
 				this.emitItemDeltas()

@@ -88,7 +88,7 @@ const nvsLine = str({ minLength: 1, pattern: '^[^\\r\\n]+$' })
 
 const openEditor = { ...chapterTarget, editorId: text }
 const versioned = { expectedRevision: revisionSchema }
-const lineEdit = union([
+export const lineEdit = union([
 	obj({ kind: lit('text'), lineId, previous: nvsLine, next: nvsLine }),
 	obj({ kind: lit('expression'), lineId, previous: assetId, next: assetId }),
 	// Insert one new script line after `afterLineId` (null = top of the

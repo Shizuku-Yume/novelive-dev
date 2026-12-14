@@ -358,6 +358,7 @@ describe('real contract assembly', () => {
 				'crew.itemsChanged',
 				'crew.boardChanged',
 				'crew.settingsChanged',
+				'crew.reworkChanged',
 				'asset.candidateCreated',
 				'workflow.assetChanged',
 				'crew.decisionChanged',

@@ -23,6 +23,8 @@ import {
 } from '../targets'
 
 export type FrozenInput = InputRef & {
+	sourceCandidateId?: string
+	referenceIds?: string[]
 	description: string
 	target?: PendingTarget
 	sceneId?: string
