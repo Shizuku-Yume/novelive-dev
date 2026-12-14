@@ -1,4 +1,6 @@
+import { sanitizeCardText } from '../../agent-runtime'
 import type {
+	ChapterRecord,
 	CrewRole,
 	DomainProject,
 	WorkflowGate,
@@ -626,4 +628,166 @@ export function shouldPauseAfterChapter1(
 		isStepEnabled(plan, 'ch1_playtest') &&
 		shouldPauseAfterStep(plan, 'ch1_playtest')
 	)
+}
+
+export function evaluateChapterPlan(
+	project: DomainProject,
+	workId: string,
+	chapter: ChapterRecord,
+): EffectiveWorkflowPlan {
+	return evaluateWorkflowPlan(project, {
+		workId,
+		volumeId: chapter.volumeId,
+		chapterId: chapter.chapterId,
+		chapterSeq: chapter.seq,
+	})
+}
+
+export function groupChaptersByVolume(
+	chapters: readonly ChapterRecord[],
+): ChapterRecord[][] {
+	const groups: ChapterRecord[][] = []
+	const byVolume = new Map<string, ChapterRecord[]>()
+	for (const chapter of chapters) {
+		let list = byVolume.get(chapter.volumeId)
+		if (!list) {
+			list = []
+			byVolume.set(chapter.volumeId, list)
+			groups.push(list)
+		}
+		list.push(chapter)
+	}
+	return groups
+}
+
+export function listClearedGates(
+	project: DomainProject,
+	workId: string,
+): Set<string> {
+	const work = project.store.getWork(workId)
+	const raw = work?.metadata?.clearedGates
+	if (!Array.isArray(raw)) {
+		return new Set<string>()
+	}
+	return new Set(raw.filter((item): item is string => typeof item === 'string'))
+}
+
+export function approveGate(
+	project: DomainProject,
+	workId: string,
+	gateKey: string,
+): void {
+	const work = project.store.getWork(workId)
+	if (!work) {
+		throw new Error(
+			`找不到作品「${sanitizeCardText(workId)}」，无法完成本次确认。`,
+		)
+	}
+	const existing = listClearedGates(project, workId)
+	existing.add(gateKey)
+	project.store.upsertWork({
+		workId: work.workId,
+		volumeId: work.volumeId,
+		title: work.title,
+		status: work.status,
+		metadata: {
+			...work.metadata,
+			clearedGates: Array.from(existing),
+		},
+	})
+}
+
+const GATE_DISPLAY_LABELS: Record<string, string> = {
+	outline: '分卷与章节大纲',
+	illustrations: '原书插图筛选',
+	first_chapter_visual: '首章视觉与画风定稿',
+	ch1_playtest: '第 1 章试玩验收',
+	bible: '设定集核对',
+	chapter_write: '章节剧本撰写',
+	chapter_review: '章节忠实度审校',
+	chapter_direct: '章节舞台分镜调度',
+	chapter_paint: '章节美术绘制',
+	chapter_inspect: '章节美术验收',
+}
+
+/**
+ * 内部门禁键（`outline`、`chapter_write:ch0001` …）→ 卡片展示名。
+ * 原始 gateKey 只留在 payload 里供机器路由，卡片标题／摘要／字段
+ * 一律显示中文名；未收录的章节级门禁回退到步骤中文名。
+ */
+export function gateDisplayLabel(gateKey: string, stepLabel?: string): string {
+	const base = gateKey.split(':')[0]
+	return GATE_DISPLAY_LABELS[base] ?? stepLabel ?? '制作流程'
+}
+
+export function buildGateLabel(
+	stepId: string,
+	chapter?: ChapterRecord,
+): string {
+	switch (stepId) {
+		case 'outline':
+			return '卷大纲与资料整理'
+		case 'first_chapter_visual':
+			return '首章视觉与画风定调'
+		case 'ch1_playtest':
+			return '第一章试玩验收'
+		case 'chapter_write':
+			return chapter ? `章节「${chapter.title}」剧本撰写` : '章节剧本撰写'
+		case 'chapter_review':
+			return chapter ? `章节「${chapter.title}」忠实度审校` : '章节忠实度审校'
+		case 'chapter_direct':
+			return chapter
+				? `章节「${chapter.title}」舞台分镜调度`
+				: '章节舞台分镜调度'
+		case 'chapter_paint':
+			return chapter ? `章节「${chapter.title}」美术绘制` : '章节美术绘制'
+		case 'chapter_inspect':
+			return chapter ? `章节「${chapter.title}」美术验收` : '章节美术验收'
+		default:
+			return '制作步骤'
+	}
+}
+
+/**
+ * 确认卡摘要：面向创作者的一句话说明「这一步谁交付了什么、请去哪里
+ * 确认什么」。按步骤名直接写成品文案，不出现门禁/步骤表/调度器等
+ * 内部流程术语，也不出现任何内部编号。
+ */
+export function buildGateSummary(input: {
+	stepId: string
+	workTitle: string
+	volumeLabel: string
+	stepLabel: string
+	chapter?: ChapterRecord
+}): string {
+	const { stepId, workTitle, volumeLabel, stepLabel, chapter } = input
+	const chapterPart = chapter
+		? `第 ${chapter.seq} 章「${chapter.title}」`
+		: '本章'
+	switch (stepId) {
+		case 'outline':
+			return `资料员已整理好「${workTitle}」${volumeLabel}的分卷与章节大纲，请在画布里核对后继续。`
+		case 'illustrations':
+			return `「${workTitle}」的原书插图已筛选完毕，请在画布里确认选用后继续。`
+		case 'first_chapter_visual':
+			return `画师已完成「${workTitle}」首章视觉与画风基准候选，请在画布里选定后继续。`
+		case 'bible':
+			return `「${workTitle}」的设定集已整理更新，请核对后继续。`
+		case 'ch1_playtest':
+			return chapter
+				? `${chapterPart}已制作完成并可以试玩，请验收后继续。`
+				: `「${workTitle}」第一章已制作完成并可以试玩，请验收后继续。`
+		case 'chapter_write':
+			return `编剧已完成${chapterPart}剧本，请审阅后继续。`
+		case 'chapter_review':
+			return `审稿已完成${chapterPart}忠实度审校，请确认后继续。`
+		case 'chapter_direct':
+			return `导演已编排好${chapterPart}的舞台分镜与插图清单，请确认后继续。`
+		case 'chapter_paint':
+			return `画师已完成${chapterPart}的美术绘制，请验收后继续。`
+		case 'chapter_inspect':
+			return `美术监修已验收${chapterPart}的美术资产，请确认后继续。`
+		default:
+			return `「${workTitle}」的「${stepLabel}」已完成，请确认后继续。`
+	}
 }

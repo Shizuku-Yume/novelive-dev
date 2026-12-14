@@ -19,24 +19,12 @@
 		"ui-kit-private-import": 0,
 		"ui-cycle-runtime-edges": 0,
 		"ui-cycle-all-edges": 0,
-		"max-file-lines": 14
+		"max-file-lines": 8
 	},
 	"oversizedFiles": [
 		{
 			"file": "packages/creator/src/app/runtime.ts",
 			"lines": 5215
-		},
-		{
-			"file": "packages/creator/src/crew/workflow/scheduler.ts",
-			"lines": 2990
-		},
-		{
-			"file": "packages/creator/src/crew/tools/art.ts",
-			"lines": 2810
-		},
-		{
-			"file": "packages/creator/src/crew/tools/source.ts",
-			"lines": 2350
 		},
 		{
 			"file": "packages/ui/src/pages/editor/editor.css",
@@ -53,18 +41,6 @@
 		{
 			"file": "packages/ui/src/pages/bible/useBibleProjection.ts",
 			"lines": 1882
-		},
-		{
-			"file": "packages/creator/src/crew/tools/bible.ts",
-			"lines": 1789
-		},
-		{
-			"file": "packages/creator/src/crew/tools/workflow.ts",
-			"lines": 1777
-		},
-		{
-			"file": "packages/creator/src/crew/workflow/asset-pool.ts",
-			"lines": 1708
 		},
 		{
 			"file": "packages/creator/src/runtime.ts",
