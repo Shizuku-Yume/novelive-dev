@@ -70,6 +70,12 @@
 	font-weight: 700;
 }
 
+/* 关闭钮始终钉在页头右侧（无标题时 space-between 不会自动右推） */
+.headerClose {
+	flex: none;
+	margin-inline-start: auto;
+}
+
 .body {
 	flex: 1;
 	min-height: 0;
@@ -83,4 +89,8 @@
 	gap: var(--space-3);
 	border-top: 1px solid var(--hairline);
 	padding: var(--space-2) var(--space-3);
+}
+
+.footer[data-align="center"] {
+	justify-content: center;
 }

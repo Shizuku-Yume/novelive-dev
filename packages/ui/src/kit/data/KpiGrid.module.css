@@ -22,32 +22,6 @@
 	box-shadow: var(--shadow-glass);
 }
 
-.accent {
-	width: var(--space-5);
-	height: var(--space-px-3);
-	margin-bottom: var(--space-1);
-	border-radius: var(--radius-tag);
-}
-
-.accent[data-c="1"] {
-	background: var(--c1);
-}
-.accent[data-c="2"] {
-	background: var(--c2);
-}
-.accent[data-c="3"] {
-	background: var(--c3);
-}
-.accent[data-c="4"] {
-	background: var(--c4);
-}
-.accent[data-c="5"] {
-	background: var(--c5);
-}
-.accent[data-c="6"] {
-	background: var(--c6);
-}
-
 .label {
 	overflow: hidden;
 	font-size: var(--text-13);

@@ -1,7 +1,6 @@
-import { Check, CircleAlert } from 'lucide-react'
-import { Fragment, useRef } from 'react'
+import { CircleAlert, CircleCheck } from 'lucide-react'
+import { Fragment } from 'react'
 import styles from './FlowRail.module.css'
-import { SlidingIndicator } from './SlidingIndicator'
 
 export type FlowRailStatus =
 	| 'done'
@@ -19,10 +18,10 @@ export interface FlowRailItem {
 }
 
 /**
- * 流程轨（制作台页头下）：横向步骤链，项间是 1px 竖向 hairline。
- * done 打勾、current 加粗并挂 aria-current="step"（滑动指示块随其移动，
- * 与侧栏导航/SegmentedTabs 同一 <SlidingIndicator>）、attention 警示色、
- * upcoming 安静灰、skipped 划线——全是安静文字态，没有点状指示。
+ * 流程轨（制作台页头下）：横向步骤链，项间是 flex:1 的 1px 横向 hairline-strong
+ * 连接线。done 挂灰色 circle-check、current 仅加粗并挂 aria-current="step"
+ * （无滑动底色，与侧栏导航/SegmentedTabs 的 <SlidingIndicator> 区分开）、
+ * attention 警示色、upcoming 安静灰、skipped 划线——全是安静文字态，没有点状指示。
  */
 export function FlowRail({
 	items,
@@ -33,25 +32,17 @@ export function FlowRail({
 	ariaLabel?: string
 	className?: string
 }) {
-	const railRef = useRef<HTMLElement | null>(null)
 	return (
 		<nav
-			ref={railRef}
 			className={['nl-scroll-hidden', styles.rail, className]
 				.filter(Boolean)
 				.join(' ')}
 			aria-label={ariaLabel}
 		>
-			<SlidingIndicator
-				containerRef={railRef}
-				activeSelector='[aria-current="step"]'
-				axis="both"
-				className={styles.indicator}
-			/>
 			{items.map((item, index) => {
 				const mark =
 					item.status === 'done' ? (
-						<Check size={13} strokeWidth={1.8} aria-hidden="true" />
+						<CircleCheck size={13} strokeWidth={1.8} aria-hidden="true" />
 					) : item.status === 'attention' ? (
 						<CircleAlert size={13} strokeWidth={1.8} aria-hidden="true" />
 					) : null

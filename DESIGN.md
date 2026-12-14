@@ -78,7 +78,7 @@
 
 - **曲线与时长**：进场减速 `--ease-enter`、退场加速 `--ease-exit`、选中位移 `--ease-move`；按压 `--dur-press`（90ms）、退场 `--dur-exit`（140ms）、选中移动 `--dur-move`（220ms）、页面切换 `--dur-page`（240ms）、面板/抽屉 `--dur-sheet`（280ms）。
 - **页面与审阅过渡**：通过 View Transitions 切换主区域，旧页 120ms 加速淡出、新页 240ms 减速淡入并上浮 6px；固定侧栏属于根快照，不参与交叉淡化。
-- **选中指示**：侧栏导航、`SegmentedTabs`、流程轨共用 `<SlidingIndicator>`，由 `ResizeObserver` 量出位置后以 `transform` 在 `--dur-move` / `--ease-move` 内滑动到位。
+- **选中指示**：侧栏导航与 `SegmentedTabs` 共用 `<SlidingIndicator>`，由 `ResizeObserver` 量出位置后以 `transform` 在 `--dur-move` / `--ease-move` 内滑动到位；`FlowRail` 当前步仅加粗字重，不使用滑动指示块。
 - **列表进出与拖动让位**：列表增删项目使用淡入退场，消息气泡轻上浮；`SortableList`（场次、队列作品、提示块重排）拖动时提供明确落点与邻项平滑让位。
 - **进度、卡片与折叠**：`ProgressMeter` 按真实进度推进，不确定进度时仅显示往复短段而不以满条冒充完成；卡片状态与决定状态平滑切换；详情折叠区统一使用 `<Collapse>`。
 - **右侧覆盖面板与抽屉**：右侧会话面板与 `Drawer` 从视口边缘滑入（进场 `--dur-sheet` / `--ease-enter`，退场 `--dur-exit` / `--ease-exit`），禁止动画 `width` / `height`。
@@ -116,13 +116,13 @@
 | 分组 | 原语 | 关键规格 |
 | --- | --- | --- |
 | `layout` | `StandardPage`（T1）、`WorkbenchPage`（T2）、`CompactHeader`、`BackLink`、`Panel`、`Pane`、`ReadingColumn`、`StageShell`（T3）、`Page`、`PageAction`、`ScrollArea`、`OverlayScrollbar` | T1 居中限宽 1280px；T2 页头 64px + 单块圆角 20px 面板分列（240–420px）独立滚动，阅读宽 720–880px，1440/1600 两断点收起右列；滚轮不串区 + 16px 上下渐隐 |
-| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`PasswordInput`、`Toggle`、`Checkbox`、`RadioGroup`、`FileDrop`、`Stepper`、`FlowRail`、`FollowGlobalField`、`Dropdown` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定 |
+| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`PasswordInput`、`Toggle`、`Checkbox`、`RadioGroup`、`FileDrop`、`Stepper`、`FlowRail`、`FollowGlobalField`、`Dropdown` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定；`FlowRail` 步骤间以 `flex:1` `--hairline-strong` 横线连接，已完成步灰色 `circle-check`，当前步仅 700 字重无底色 |
 | `content` | `Card`、`ListRow`、`KvRow`、`SectionLabel`、`StatusWord`、`StatusTag`、`Chip`、`FocusChip`、`ProgressMeter`、`EmptyState`、`MetaLine`、`Collapse`、`ChapterStatusMark`、`StatusPill`、`Details`、`ElapsedTime` | `Card` 默认内边距 24px；`ListRow` 最小高 52px；`KvRow` 默认标签宽 88px（`wide` 140px）、最小高 44px；`ProgressMeter` 6px / 4px；`StatusWord` 与 `StatusTag` 分级使用（见下） |
 | `media` | `Tile`（`expression / portrait / scene / look / style / redraw / strip / cover / avatar`）、`TileGrid`、`TileActions`、`ZoomImage`、`RoleAvatar`、`RoleBadge`、`WorkCover`、`GradientCover`、`CrewCard` | 固定图格不随窗口放大；`TileActions` 仅悬停或键盘聚焦出现；`ZoomImage` 支持三种主图上限（420px/45vh、360px/40vh、剩余空间）与 `contain` |
-| `data` | `ChapterNav`、`VolumeList`、`NeedGrid`、`KpiGrid`、`SeriesChart`、`DataTable`、`SortableList`（含 `SortableDragHandle`）、`SelectionToolbar`、`Citation`、`Pagination` | `ChapterNav` 全产品唯一卷章场目录（看板/剧本/回看/播放器共用）；`SortableList` 统一拖动让位；`SelectionToolbar` 选区/批量操作栏；`SeriesChart` 系列仅用 `--c1…--c6` |
-| `feedback` | `Toast`（`ToastProvider` / `useToast`）、`Banner`、`ModelPreflightBanner`、`Modal`（别名 `Dialog`）、`ConfirmDialog`、`ShareDialog`、`Drawer`、`Popover`、`Tooltip`、`InfoTooltip`、`Skeleton`、`LoadingState`、`ErrorNotice`、`ButtonLink`、`ConfirmBar`、`SourceParagraphView` | 系列选择 `Modal` 为全产品唯一选择型模态；`Popover` 承接 380×70vh 铃铛通知浮层与 400px 原文浮层；`Drawer` 共用覆盖/流内两态 |
+| `data` | `ChapterNav`、`VolumeList`、`NeedGrid`、`KpiGrid`、`SeriesChart`、`DataTable`、`SortableList`（含 `SortableDragHandle`）、`SelectionToolbar`、`Citation`、`Pagination` | `ChapterNav` 全产品唯一卷章场目录（看板/剧本/回看/播放器共用）；`SortableList` 统一拖动让位；`SelectionToolbar` 选区/批量操作栏；`NeedGrid` `auto-fit` 卡网格铺满整行不留空轨；`SeriesChart` 系列仅用 `--c1…--c6`、图例为 2–3px 圆角方块 |
+| `feedback` | `Toast`（`ToastProvider` / `useToast`）、`Banner`、`ModelPreflightBanner`、`Modal`（别名 `Dialog`）、`ConfirmDialog`、`ShareDialog`、`Drawer`、`Popover`、`NoticeGroup`、`NoticeRow`、`Tooltip`、`InfoTooltip`、`Skeleton`、`LoadingState`、`ErrorNotice`、`ButtonLink`、`ConfirmBar`、`SourceParagraphView` | 系列选择 `Modal` 为全产品唯一选择型模态；`Popover` 承接 380×70vh 铃铛通知浮层与 400px 原文浮层，页头可挂关闭按钮、底栏可居中；`NoticeGroup`/`NoticeRow` 按作品分组的透明通知行（28px 封面 + 44px 行）；`Drawer` 共用覆盖/流内两态 |
 | `chat` | `ChatPanel`、`MessageList`、`SessionListItem`、`Composer`、`ContextChips`、`DecisionCard`、`ActionCard`、`AttachmentStrip`、`CrewCard`、`FocusChip` | 右侧 392px 不透明覆盖、无遮罩、最大化同底色；`Composer` 面板内向上展开 ≤ 50%；`ActionCard` 纯展示文字差异或前后预览图 |
-| `compare` | `CandidateCompare`、`ImpactList` | 候选比较卡 `minmax(440px, 1fr)`、图片高 220px、选中外圈与勾标；`ImpactList` 展示 K4 影响范围与逐项处置 |
+| `compare` | `CandidateCompare`、`ImpactList` | 候选比较卡 `minmax(440px, 1fr)`、图框随素材比例（3:4 / 1:1 / 16:9）限高 220px、选中外圈与勾标；`ImpactList` 展示 K4 影响范围与逐项处置 |
 
 - **`StatusWord` 与 `StatusTag` 用途区分**：
   - `StatusWord`：行内安静状态词（12px / 500、无底色，按语气映射中性 / 强调 / 成功 / 警告 / 错误前景色）。用于「排队中」、列表行常规进度词、表格内状态、设定集「未核对」等无需抢占视觉注意力的位置。
@@ -131,7 +131,7 @@
 - **`layout` 版面原语规格**：
   - `StandardPage`（T1）：居中限宽 `--container-max`（1280px），左右留白 `--space-7`（`< 1400px` 收窄至 `--space-5`）；页头含可选 `BackLink`（单左箭头 + 13px 父级名）、32px / 700 主标题与右侧操作，内容默认由 `ScrollArea` 承载独立滚动（`scroll={false}` 可交由子布局控制）。
   - `WorkbenchPage`（T2）：固定 64px `CompactHeader`（可选 36×36 返回图标按钮、20px / 700 标题、单行截断 `context`、分段 `tabs` 与右侧 `actions`）+ 可选流程轨 `rail` + 悬浮 `Panel`（`--radius-shell`、`--surface-sunken`、`--hairline`、`--shadow-glass`，底部默认留 `--space-3` 12px，`barePanel` 可跳过默认面板壳）。
-  - `Pane`：支持主列 `'main'`（`flex: 1`、`--surface-raised`）及 7 档固定宽（`240 / 260 / 280 / 300 / 320 / 340 / 420` 与语义别名 `index / error-actions / nav / aside / inspector / export / form`，均映射到 `--pane-w-*`）；相邻列以 1px `--hairline` 分隔；内边距分 `default`（`--space-5`）/ `compact`（`--space-3`）/ `none`（`0`）；默认内置独立 `ScrollArea`（`scroll={false}` 用于调用方自组合内滚动与固定底栏）；支持 `collapseBelow={1440 | 1600}` 收起与 `collapsedAside` + `collapsedAsideBelow`（默认 `1600`）回流到主列顶部。
+  - `Pane`：支持主列 `'main'`（`flex: 1`，默认 `--surface-raised`，`tone="sunken"` 切换 `--surface-sunken`——重画候选等卡网格主列用它衬出卡片）及 7 档固定宽（`240 / 260 / 280 / 300 / 320 / 340 / 420` 与语义别名 `index / error-actions / nav / aside / inspector / export / form`，均映射到 `--pane-w-*`）；相邻列以 1px `--hairline` 分隔；内边距分 `default`（`--space-5`）/ `compact`（`--space-3`）/ `none`（`0`）；默认内置独立 `ScrollArea`（`scroll={false}` 用于调用方自组合内滚动与固定底栏）；支持 `collapseBelow={1440 | 1600}` 收起与 `collapsedAside` + `collapsedAsideBelow`（默认 `1600`）回流到主列顶部。
   - `ReadingColumn`：居中限宽 `720 / 760 / 820 / 880 / 'board'`（对应 `--reading-w-720/760/820/880` 与 `--board-w`），`fillHeight` 启用满高弹性列。
   - `StageShell`（T3）：默认全屏 `position: fixed; inset: 0`（`--stage-frame` / `--stage-text`），`contained` 切换为容器内相对定位 `100% × 100%`。
   - `ScrollArea`：隐藏原生滚动条并挂接 `OverlayScrollbar`，支持 `direction`（`vertical` / `horizontal` / `both`）；视口设置 `overscroll-behavior: contain` 杜绝滚轮串区，默认开启 `fade` 16px 动态上下渐隐（`--scroll-fade-size`、`--fade-top` / `--fade-bottom` 及 `data-fade-top` / `data-fade-bottom`）。
@@ -139,14 +139,14 @@
   - `Tile`：9 种固定尺寸变体，图框统一 1px `--hairline` 内描边并标 `data-tile-frame` / `data-tile-variant`，说明文字置于图框下方不贴图：`expression`（120×120）、`portrait`（180×240）、`scene`（240×135，16:9）、`look`（90×120）、`style`（120×90）、`redraw`（160×120，4:3）、`strip`（高 64px，`stripAspect="scene" | "cast"`）、`cover`（默认 32px / `notice` 28px，`--radius-media-thumb`）、`avatar`（`sm` 24px / `md` 32px，`--radius-full`）；支持 `selected` 高对比选中外圈与 `invalid` 失效态。
   - `TileGrid`：固定列宽自适应网格（`repeat(auto-fill, var(--tile-*))`），支持 `cell="expression | portrait | scene | look | style | redraw"` 与 `gap="sm | md | lg"`，窗口拉宽仅增加列数不拉伸单格。
   - `TileActions`：图框右下角浮动操作组，常态透明且不可点，仅在图格 `:hover` 或 `:focus-within` 时浮现。
-  - `ZoomImage`：主图预览组件，使用 `object-fit: contain` 与 `--radius-media-hero` 圆角，支持三种上限 `cap="default"`（`--image-max-h`）、`location`（`--image-location-max-h`）、`remaining`（`--image-error-max-h`），并标记 `data-zoom-cap` 与图片 `data-zoom-img`，`zoomable` 开启点击放大。
+  - `ZoomImage`：主图预览组件，使用 `object-fit: contain` 与 `--radius-media-hero` 圆角，支持三种上限 `cap="default"`（`--image-max-h`）、`location`（`--image-location-max-h`）、`remaining`（按自身内容排布、仅受 `--image-error-max-h` 限高，不撑满剩余空间居中），并标记 `data-zoom-cap` 与图片 `data-zoom-img`，`zoomable` 开启点击放大。
   - `RoleAvatar`：七个制作组职务（`producer / archivist / writer / reviewer / director / painter / art_supervisor`）到 J 组哑光小生物占位头像的静态纯展示映射，提供 `sm`（24px）/ `md`（32px）/ `lg` 三档圆形头像（`--radius-full`）。
 - **`data` 数据原语规格**：
-  - `ChapterNav`：全产品唯一卷/章/场三级目录（`volumes`、`activeChapterId`、`activeSceneId`、`expandedChapterIds`），支持章节原样权威编号 `numberLabel`、不参与改编标记 `excluded`、多选（`selectable` / `selectedChapterIds`）、扩展槽（`renderExtra` / `renderActions` / `renderDetail`）与虚拟滚动窗口。
+  - `ChapterNav`：全产品唯一卷/章/场三级目录（`volumes`、`activeChapterId`、`activeSceneId`、`expandedChapterIds`），支持章节原样权威编号 `numberLabel`、不参与改编标记 `excluded`、多选（`selectable` / `selectedChapterIds`）、扩展槽（`renderExtra` / `renderActions` / `renderDetail`）与虚拟滚动窗口；卷标题 13px（`--text-13`）灰字，弱化文字（卷元信息、场次号/图标/元信息、排除行）一律 `--color-on-surface-variant`（≥4.5:1）、不叠透明度。
   - `VolumeList`：制作台左列分卷列表，每卷含发布进度（`publishedCount / totalCount`）、待确认数（`pendingCount`）与嵌套作品导航 `works`（仅在 `activeVolumeId` 命中时展开）。
-  - `NeedGrid`：「需要你」待处理事项网格，卡片组合 `RoleAvatar`、职务名与标题/说明，支持 `urgent` 错误色强调。
-  - `KpiGrid`：指标卡网格，`items` 支持可选 `accentIndex: 1..6` 映射 `--c1..--c6`，与 `SeriesChart` 系列色呼应。
-  - `SeriesChart`：多系列用量图表（`kind="bar | stacked-bar | line"`，全宽 × `--chart-h`），系列色按序严格映射 `--c1..--c6`，悬停预览桶位读数，点击/键盘聚焦钉住。
+  - `NeedGrid`：「需要你」待处理事项网格，卡片组合 `RoleAvatar`、职务名与标题/说明，支持 `urgent` 错误色强调；`auto-fit` 列随宽度铺满整行、右侧不留空轨道。
+  - `KpiGrid`：指标卡网格（`auto-fit` 列），每卡仅标签 / 数值 / 明细三层文字，无彩色顶条。
+  - `SeriesChart`：多系列用量图表（`kind="bar | stacked-bar | line"`，全宽 × `--chart-h`），系列色按序严格映射 `--c1..--c6`，悬停预览桶位读数，点击/键盘聚焦钉住；图例色块为 2–3px 圆角方块（`calc(var(--radius-tag) / 2)`），不用正圆避免误读为状态圆点。
   - `DataTable`：通用数据表，支持 `align="start | end"`、`numeric` 等宽数字、客户端可排序表头（`sortable` / `sortValue` 与 `aria-sort`）以及窄口横向 `ScrollArea` 收纳。
   - `SortableList`（与 `SortableDragHandle`）：统一指针拖动与键盘排序列表，拖动让位并通过 `onReorder(nextItems, fromIndex, toIndex)` 回传新顺序。
   - `SelectionToolbar`：选区与多选操作栏，`mode="floating"` 为文本选区坐标浮条（`x / y` 视口边界避让），`mode="batch"` 为列表批量操作条（`count` / `onClear`）。
@@ -154,16 +154,17 @@
 - **`feedback` 反馈与浮层原语规格**：
   - `Modal`（导出别名 `Dialog`）：居中模态框，内置 `ScrollArea` 与进出场动画，全产品仅用于系列选择等必须中断的模态场景。
   - `Drawer`：侧滑抽屉，支持 `mode="overlay"`（遮罩覆盖层，可选 `closeOnScrim`）与 `mode="inline"`（流内侧栏）共用同一套壳、标题栏与 `ScrollArea`。
-  - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档，默认正文由 `ScrollArea` 承载。
+  - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档，默认正文由 `ScrollArea` 承载；`closeLabel` 在页头右侧渲染关闭图标按钮，`footerAlign="center"` 居中底栏（如「全部标为已读」），暗色下浮层材质 `--surface-overlay`。
+  - `NoticeGroup` 与 `NoticeRow`：铃铛通知浮层内按作品分组的通知列表——`NoticeGroup` 组头放 28px 封面、作品名与 `--color-error` 待处理数，组间以 1px `--hairline` 分隔，`resolvedLabel` + `resolvedChildren` 以 `<details>` 渲染「已处理」折叠区；`NoticeRow` 每行最小高 `--kv-row-h`（44px）透明底、悬停 `--accent-wash`，前置 24px `RoleAvatar` 或自定义 `leading`，`unread` 仅微调字重 500（无状态圆点），`resolved` 弱化。
   - `ConfirmBar`：页内横条确认控件（左 `message` / `detail`，右 `extra` + 取消/确认按钮，支持 `busy` 加载态与 `danger` 危险变体）。
 - **`chat` 会话原语规格**：
   - `ChatPanel`：右侧 392px（`--chat-width`）不透明实底覆盖面板、圆角外无遮罩；支持 `maximized` 同底色全屏铺满（内容限宽 `--chat-max-content` 居中）、`contained` 内联容器预览与 `overStage` 舞台顶距适配，边缘 `translateX` 进出且 `Esc` 关闭。
-  - `MessageList`：会话消息流，区分 `sender="user | assistant | system"`，支持 `role` 头像、诚实来源标注 `originLabel`、引文 `quote`、附件、流式/中断/失败重试态及结构化卡片插槽 `slot`。
+  - `MessageList`：会话消息流，区分 `sender="user | assistant | system"`，支持 `role` 头像、诚实来源标注 `originLabel`、引文 `quote`、附件、流式/中断/失败重试态及结构化卡片插槽 `slot`；用户气泡内引文文字用 `--color-on-primary` 75%（亮/暗均 ≥4.5:1）。
   - `Composer`：会话输入条，单行起自增长至 `--composer-max-h`（168px），`expanded` 在面板内向上展开 ≤ 50% 高且不推移面板边界；内置 `ContextChips`、`AttachmentStrip`、图片粘贴/选文件与 `OverlayScrollbar`，支持 `Enter` 发送、`Shift+Enter` 换行及输入法组合态保护。
   - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 为输入条上方可移除定位胶囊（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
   - `DecisionCard` 与 `ActionCard`：`DecisionCard` 为门禁/提案决策卡（`StatusTag` 状态 + 回执 `receipt` + 外部操作 `actions`）；`ActionCard` 为纯展示交付动作卡（`originLabel` + 文字前后差异 `beforeText / afterText` 或预览图 `beforeImage / afterImage`），不含撤销/还原控件。
 - **`compare` 比较与影响原语规格**：
-  - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px，图高 `--compare-image-h` 220px），支持 `aspect="portrait | expression | scene"`、当前图与候选图并排、选中高对比外圈 + 右上勾标及图下标签（不叠图），含 `pending / running / failed` 状态与重试。
+  - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），含 `pending / running / failed` 状态与重试。
   - `ImpactList`：上游改动影响范围与逐项处置列表，展示受影响项标题、类别标签（`tone="neutral | warning | danger"`）、受影响数量，并通过 `SegmentedTabs` 切换逐项处置策略（`dispositions` / `onDispositionChange`）。
 
 ### 2. 样式三层分工与门禁

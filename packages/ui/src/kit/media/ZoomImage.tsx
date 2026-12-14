@@ -13,7 +13,7 @@ export type ZoomImageCap = 'default' | 'location' | 'remaining'
 export type ZoomImageProps = {
 	src: string
 	alt: string
-	/** 高度上限档：default=min(420px,45vh) / location=min(360px,40vh) / remaining=flex 剩余空间（≤100vh-360px）。 */
+	/** 高度上限档：default=min(420px,45vh) / location=min(360px,40vh) / remaining=按自身内容排布（最高 100vh-360px）。 */
 	cap?: ZoomImageCap
 	/** 图片下方说明，永不叠图。 */
 	caption?: ReactNode

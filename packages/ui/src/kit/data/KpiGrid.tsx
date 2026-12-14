@@ -5,7 +5,7 @@ export interface KpiGridItem {
 	readonly label: string
 	readonly value: string | number
 	readonly detail?: string
-	/** 可选系列色标（1..6 映射 --c1..--c6），与 SeriesChart 系列呼应 */
+	/** 兼容保留字段：顶部色标已按 06 复核移除渲染，仅保留类型不破坏既有调用方 */
 	readonly accentIndex?: 1 | 2 | 3 | 4 | 5 | 6
 }
 
@@ -24,13 +24,6 @@ export function KpiGrid({ items, className, testId }: KpiGridProps) {
 		>
 			{items.map((item) => (
 				<div key={item.id} className={styles.card}>
-					{item.accentIndex ? (
-						<span
-							className={styles.accent}
-							data-c={item.accentIndex}
-							aria-hidden="true"
-						/>
-					) : null}
 					<span className={styles.label}>{item.label}</span>
 					<strong className={`tabular-nums ${styles.value}`}>
 						{item.value}

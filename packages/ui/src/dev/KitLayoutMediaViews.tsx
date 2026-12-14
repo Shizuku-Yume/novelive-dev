@@ -1,9 +1,21 @@
-import { ImagePlus, MonitorPlay, RefreshCw, Save, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+	Image,
+	ImagePlus,
+	MonitorPlay,
+	PencilLine,
+	RefreshCw,
+	RotateCw,
+	Save,
+	SkipForward,
+	X,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import {
 	BackLink,
 	Banner,
 	Button,
+	ChapterNav,
+	type ChapterNavVolume,
 	Chip,
 	CREW_ROLE_IDS,
 	type CrewRoleId,
@@ -12,9 +24,9 @@ import {
 	KvRow,
 	ListRow,
 	Pane,
+	Panel,
 	ReadingColumn,
 	RoleAvatar,
-	SectionLabel,
 	SegmentedTabs,
 	StageShell,
 	StandardPage,
@@ -80,6 +92,8 @@ const SCENE_TILE_IDS = [
 	'mist',
 ] as const
 const PAINTER_ROLE: CrewRoleId = 'painter'
+
+const ERROR_ACTION_ICONS = [RotateCw, PencilLine, Image, SkipForward] as const
 
 const PANE_EXPR_IDS = [
 	'calm',
@@ -200,8 +214,13 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 		<StandardPage
 			title={copy.t1Title}
 			titleLabel={copy.t1Title}
-			parentLabel={copy.t1Parent}
-			onBack={() => setBackDone(true)}
+			back={
+				<BackLink
+					label={copy.t1Parent}
+					onClick={() => setBackDone(true)}
+					testId="kit-t1-backlink"
+				/>
+			}
 			actions={
 				<>
 					<Button variant="secondary" data-testid="kit-t1-edit">
@@ -215,24 +234,14 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 			testId="kit-t1-page"
 			scrollTestId="kit-t1-scroll"
 		>
-			<div className={styles.stack}>
-				{/* 独立 BackLink 演示 + 交互状态 */}
-				<section className={styles.sec} data-testid="kit-t1-sec-back">
-					<div className={styles.inlineRow}>
-						<BackLink
-							label={copy.backLibrary}
-							onClick={() => setBackDone(true)}
-							testId="kit-t1-backlink"
-						/>
-						<p className={styles.note} data-testid="kit-t1-back-state">
-							{backDone ? copy.backDone : copy.backIdle}
-						</p>
-					</div>
-				</section>
-
+			<div
+				className={styles.stack}
+				data-testid="kit-t1-body"
+				data-back-triggered={backDone ? 'true' : 'false'}
+			>
 				{/* 固定图格九档 */}
 				<section className={styles.sec} data-testid="kit-t1-sec-tiles">
-					<SectionLabel>{copy.secTiles}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.secTiles}</h2>
 					<div className={styles.tileRow}>
 						<div className={styles.tileDemo}>
 							<Tile
@@ -301,7 +310,7 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 
 				{/* 图格网格：auto-fill，列数随窗口宽度增加 */}
 				<section className={styles.sec} data-testid="kit-t1-sec-grid">
-					<SectionLabel>{copy.gridExpr}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.gridExpr}</h2>
 					<TileGrid cell="expression" testId="kit-tile-grid-expr">
 						{EXPR_TILE_IDS.map((id) => (
 							<Tile
@@ -313,7 +322,7 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 							/>
 						))}
 					</TileGrid>
-					<SectionLabel>{copy.gridScene}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.gridScene}</h2>
 					<TileGrid cell="scene" testId="kit-tile-grid-scene">
 						{SCENE_TILE_IDS.map((id) => (
 							<Tile
@@ -329,7 +338,7 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 
 				{/* 制作组头像与作品封面 */}
 				<section className={styles.sec} data-testid="kit-t1-sec-crew">
-					<SectionLabel>{copy.secCrew}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.secCrew}</h2>
 					<div className={styles.crewRow}>
 						{CREW_ROLE_IDS.map((role, index) => (
 							<div className={styles.crewItem} key={role}>
@@ -404,7 +413,7 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 
 				{/* 主图与地点上限 */}
 				<section className={styles.sec} data-testid="kit-t1-sec-zoom">
-					<SectionLabel>{copy.secZoom}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.secZoom}</h2>
 					<ZoomImage
 						src={artScene}
 						alt={copy.captions.zoomScene}
@@ -421,6 +430,54 @@ export function StandardMediaView({ lang }: { lang: GalleryLang }) {
 						testId="kit-zoom-location"
 					/>
 				</section>
+
+				{/* B2：1440 收起演示（T1 双列 420 右列，对应新建作品页） */}
+				<section className={styles.sec} data-testid="kit-t1-sec-split">
+					<h2 className={styles.colHeading}>{copy.secSplit}</h2>
+					<Panel testId="kit-t1-split-panel">
+						<Pane
+							width="main"
+							scroll={false}
+							testId="kit-t1-split-main"
+							collapsedAside={
+								<div
+									className={styles.chipBar}
+									data-testid="kit-collapsed-aside-1440"
+								>
+									<Chip>{copy.splitCollapsed}</Chip>
+								</div>
+							}
+							collapsedAsideBelow={1440}
+						>
+							<div className={styles.paneStack}>
+								<h3 className={styles.colHeading}>{copy.splitMainTitle}</h3>
+								<div>
+									{copy.splitKvs.map(([label, value]) => (
+										<KvRow key={label} label={label}>
+											{value}
+										</KvRow>
+									))}
+								</div>
+							</div>
+						</Pane>
+						<Pane
+							width={420}
+							scroll={false}
+							collapseBelow={1440}
+							testId="kit-pane-right-1440"
+							ariaLabel={copy.splitRightTitle}
+						>
+							<div className={styles.paneStack}>
+								<h3 className={styles.colHeading}>{copy.splitRightTitle}</h3>
+								{copy.splitRightNotes.map((line) => (
+									<p className={styles.note} key={line}>
+										{line}
+									</p>
+								))}
+							</div>
+						</Pane>
+					</Panel>
+				</section>
 			</div>
 		</StandardPage>
 	)
@@ -432,7 +489,8 @@ type WorkbenchTab = 'workbench' | 'errorfit' | 'stage'
 export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 	const copy = COPY[lang]
 	const [tab, setTab] = useState<WorkbenchTab>('workbench')
-	const [navSel, setNavSel] = useState(2)
+	const [activeChapterId, setActiveChapterId] = useState('wb-ch-1')
+	const [activeSceneId, setActiveSceneId] = useState('wb-sc-1-2')
 	const [outfitSel, setOutfitSel] = useState(0)
 	const [stageOpen, setStageOpen] = useState(false)
 
@@ -445,17 +503,29 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 		return () => document.removeEventListener('keydown', onKey)
 	}, [stageOpen])
 
-	const navRows = Array.from({ length: 24 }, (_, i) => {
-		const chapter = Math.floor(i / 3) + 1
-		const scene = (i % 3) + 1
-		return {
-			num: `${chapter}-${scene}`,
-			title: copy.chapterTitle(chapter, copy.chapterTitles[chapter - 1] ?? ''),
-			subtitle: `${copy.sceneNames[scene - 1]} · ${
-				copy.sceneStatus[(chapter + scene) % 3]
-			}`,
-		}
-	})
+	const navVolumes: ChapterNavVolume[] = useMemo(() => {
+		const tones = ['success', 'accent', 'neutral'] as const
+		return copy.volumeTitles.map((volTitle, vIdx) => ({
+			volumeId: `wb-vol-${vIdx + 1}`,
+			title: volTitle,
+			chapters: copy.chapterTitles.map((chTitle, cIdx) => {
+				const num = vIdx * copy.chapterTitles.length + cIdx + 1
+				const chapterId = `wb-ch-${num}`
+				const toneIdx = (num - 1) % 3
+				return {
+					chapterId,
+					numberLabel: String(num).padStart(2, '0'),
+					title: chTitle,
+					status: copy.sceneStatus[toneIdx],
+					statusTone: tones[toneIdx],
+					scenes: copy.sceneNames.map((sceneName, sIdx) => ({
+						sceneId: `wb-sc-${num}-${sIdx + 1}`,
+						title: sceneName,
+					})),
+				}
+			}),
+		}))
+	}, [copy])
 
 	return (
 		<>
@@ -465,6 +535,7 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 				context={copy.t2Context}
 				onBack={() => undefined}
 				backLabel={copy.t2Back}
+				bottomGap={false}
 				tabs={
 					<SegmentedTabs
 						items={[
@@ -523,24 +594,29 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 					<>
 						<Pane
 							width={240}
+							padding="compact"
 							testId="kit-pane-left"
 							viewportTestId="kit-pane-left-vp"
 							ariaLabel={copy.navSection}
 						>
-							<SectionLabel>{copy.navSection}</SectionLabel>
-							<div className={styles.rows}>
-								{navRows.map((row, index) => (
-									<ListRow
-										key={row.num}
-										leading={<span className={styles.rowNum}>{row.num}</span>}
-										title={row.title}
-										subtitle={row.subtitle}
-										interactive
-										selected={navSel === index}
-										onClick={() => setNavSel(index)}
-										testId={`kit-nav-row-${index + 1}`}
-									/>
-								))}
+							<div className={styles.paneStack}>
+								<h2 className={styles.colHeading}>{copy.navSection}</h2>
+								<ChapterNav
+									testId="kit-workbench-chapter-nav"
+									volumes={navVolumes}
+									activeChapterId={activeChapterId}
+									activeSceneId={activeSceneId}
+									onSelectChapter={(chapterId) => {
+										setActiveChapterId(chapterId)
+										setActiveSceneId(
+											`${chapterId.replace('wb-ch-', 'wb-sc-')}-1`,
+										)
+									}}
+									onSelectScene={(chapterId, sceneId) => {
+										setActiveChapterId(chapterId)
+										setActiveSceneId(sceneId)
+									}}
+								/>
 							</div>
 						</Pane>
 						<Pane
@@ -548,74 +624,84 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 							testId="kit-pane-main"
 							viewportTestId="kit-pane-main-vp"
 							collapsedAside={
-								<div
-									className={styles.chipBar}
-									data-testid="kit-collapsed-aside-1600"
-								>
-									<Chip>{copy.collapsedAside}</Chip>
-								</div>
+								<ReadingColumn width={820}>
+									<div
+										className={styles.chipBar}
+										data-testid="kit-collapsed-aside-1600"
+									>
+										<Chip>{copy.collapsedAside}</Chip>
+									</div>
+								</ReadingColumn>
 							}
 							collapsedAsideBelow={1600}
 						>
-							<ReadingColumn width={820} testId="kit-reading-820">
-								<SectionLabel>{copy.profileSection}</SectionLabel>
-								<div className={styles.profileHead}>
-									<Tile
-										variant="portrait"
-										src={artPortrait}
-										alt={copy.t2Title}
-										testId="kit-profile-portrait"
-									/>
-									<div className={styles.profileFields}>
-										{copy.kvRows.map(([label, value]) => (
-											<KvRow key={label} label={label}>
-												{value}
-											</KvRow>
-										))}
+							<div className={styles.mainStack}>
+								<ReadingColumn width={820} testId="kit-reading-820">
+									<div className={styles.profileStack}>
+										<h2 className={styles.colHeading}>{copy.profileSection}</h2>
+										<div className={styles.profileHead}>
+											<Tile
+												variant="portrait"
+												src={artPortrait}
+												alt={copy.t2Title}
+												testId="kit-profile-portrait"
+											/>
+											<div className={styles.profileFields}>
+												{copy.kvRows.map(([label, value]) => (
+													<KvRow key={label} label={label}>
+														{value}
+													</KvRow>
+												))}
+											</div>
+										</div>
+										<div className={styles.sec}>
+											<h2 className={styles.colHeading}>{copy.exprSection}</h2>
+											<TileGrid cell="expression">
+												{EXPR_TILE_IDS.slice(0, 6).map((id) => (
+													<Tile
+														key={id}
+														variant="expression"
+														src={artExpression}
+														alt={`${copy.t2Title} · ${id}`}
+													/>
+												))}
+											</TileGrid>
+										</div>
+										<div className={styles.bioGroup}>
+											{copy.bio.map((para) => (
+												<p className={styles.bio} key={para}>
+													{para}
+												</p>
+											))}
+										</div>
 									</div>
+								</ReadingColumn>
+								{/* 非限宽图格带：列数随主列实际宽度增长（断点校验锚点）。 */}
+								<div className={styles.sec} data-testid="kit-pane-grid">
+									<h2 className={styles.colHeading}>{copy.gridScene}</h2>
+									<TileGrid cell="scene" testId="kit-pane-grid-scene">
+										{SCENE_TILE_IDS.map((id) => (
+											<Tile
+												key={id}
+												variant="scene"
+												src={artScene}
+												alt={`${copy.captions.scene} · ${id}`}
+												testId={`kit-pane-scene-${id}`}
+											/>
+										))}
+									</TileGrid>
+									<h2 className={styles.colHeading}>{copy.gridExpr}</h2>
+									<TileGrid cell="expression" testId="kit-pane-grid-expr">
+										{PANE_EXPR_IDS.map((id) => (
+											<Tile
+												key={id}
+												variant="expression"
+												src={artExpression}
+												alt={`${copy.t2Title} · ${id}`}
+											/>
+										))}
+									</TileGrid>
 								</div>
-								<SectionLabel>{copy.exprSection}</SectionLabel>
-								<TileGrid cell="expression">
-									{EXPR_TILE_IDS.slice(0, 6).map((id) => (
-										<Tile
-											key={id}
-											variant="expression"
-											src={artExpression}
-											alt={`${copy.t2Title} · ${id}`}
-										/>
-									))}
-								</TileGrid>
-								{copy.bio.map((para) => (
-									<p className={styles.bio} key={para}>
-										{para}
-									</p>
-								))}
-							</ReadingColumn>
-							{/* 非限宽图格带：列数随主列实际宽度增长（断点校验锚点）。 */}
-							<div className={styles.sec} data-testid="kit-pane-grid">
-								<SectionLabel>{copy.gridScene}</SectionLabel>
-								<TileGrid cell="scene" testId="kit-pane-grid-scene">
-									{SCENE_TILE_IDS.map((id) => (
-										<Tile
-											key={id}
-											variant="scene"
-											src={artScene}
-											alt={`${copy.captions.scene} · ${id}`}
-											testId={`kit-pane-scene-${id}`}
-										/>
-									))}
-								</TileGrid>
-								<SectionLabel>{copy.gridExpr}</SectionLabel>
-								<TileGrid cell="expression" testId="kit-pane-grid-expr">
-									{PANE_EXPR_IDS.map((id) => (
-										<Tile
-											key={id}
-											variant="expression"
-											src={artExpression}
-											alt={`${copy.t2Title} · ${id}`}
-										/>
-									))}
-								</TileGrid>
 							</div>
 						</Pane>
 						<Pane
@@ -625,42 +711,52 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 							viewportTestId="kit-pane-right-1600-vp"
 							ariaLabel={copy.outfitsSection}
 						>
-							<SectionLabel>{copy.outfitsSection}</SectionLabel>
-							<div className={styles.rows}>
-								{copy.outfitNames.map((name, index) => (
-									<div className={styles.tileDemo} key={name}>
-										<Tile
-											variant="expression"
-											src={artExpression}
-											alt={name}
-											selected={outfitSel === index}
-											onClick={() => setOutfitSel(index)}
-											testId={`kit-outfit-${index + 1}`}
-										/>
-										<p className={styles.tileCaption}>{name}</p>
+							<div className={styles.asideStack}>
+								<div className={styles.paneStack}>
+									<h2 className={styles.colHeading}>{copy.outfitsSection}</h2>
+									<div className={styles.rows}>
+										{copy.outfitNames.map((name, index) => (
+											<div className={styles.tileDemo} key={name}>
+												<Tile
+													variant="expression"
+													src={artExpression}
+													alt={name}
+													selected={outfitSel === index}
+													onClick={() => setOutfitSel(index)}
+													testId={`kit-outfit-${index + 1}`}
+												/>
+												<p className={styles.tileCaption}>{name}</p>
+											</div>
+										))}
 									</div>
-								))}
-							</div>
-							<SectionLabel>{copy.relatedSection}</SectionLabel>
-							<div className={styles.rows}>
-								{OUTFIT_ROLES.map((role) => (
-									<div className={styles.relatedRow} key={role}>
-										<RoleAvatar role={role} size="sm" />
-										<span className={styles.relatedName}>
-											{copy.captions.crew[CREW_ROLE_IDS.indexOf(role)]}
-										</span>
-										<StatusWord tone="neutral">·</StatusWord>
-										<span className={styles.relatedMeta}>{copy.t2Context}</span>
+								</div>
+								<div className={styles.paneStack}>
+									<h2 className={styles.colHeading}>{copy.relatedSection}</h2>
+									<div className={styles.rows}>
+										{OUTFIT_ROLES.map((role) => (
+											<div className={styles.relatedRow} key={role}>
+												<RoleAvatar role={role} size="sm" />
+												<span className={styles.relatedName}>
+													{copy.captions.crew[CREW_ROLE_IDS.indexOf(role)]}
+												</span>
+												<StatusWord tone="neutral">·</StatusWord>
+												<span className={styles.relatedMeta}>
+													{copy.t2Context}
+												</span>
+											</div>
+										))}
 									</div>
-								))}
-							</div>
-							<SectionLabel>{copy.appearsSection}</SectionLabel>
-							<div className={styles.rows}>
-								{copy.appears.map((line) => (
-									<p className={styles.note} key={line}>
-										{line}
-									</p>
-								))}
+								</div>
+								<div className={styles.paneStack}>
+									<h2 className={styles.colHeading}>{copy.appearsSection}</h2>
+									<div className={styles.rows}>
+										{copy.appears.map((line) => (
+											<p className={styles.note} key={line}>
+												{line}
+											</p>
+										))}
+									</div>
+								</div>
 							</div>
 						</Pane>
 					</>
@@ -674,19 +770,23 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 							viewportTestId="kit-pane-error-left-vp"
 							ariaLabel={copy.errSection}
 						>
-							<SectionLabel>{copy.errSection}</SectionLabel>
-							<div className={styles.rows}>
-								{copy.errItems.map((item, index) => (
-									<ListRow
-										key={item.title}
-										leading={<span className={styles.rowNum}>{index + 1}</span>}
-										title={item.title}
-										subtitle={item.subtitle}
-										interactive
-										selected={index === 0}
-										testId={`kit-err-row-${index + 1}`}
-									/>
-								))}
+							<div className={styles.paneStack}>
+								<h2 className={styles.colHeading}>{copy.errSection}</h2>
+								<div className={styles.rows}>
+									{copy.errItems.map((item, index) => (
+										<ListRow
+											key={item.title}
+											leading={
+												<span className={styles.rowNum}>{index + 1}</span>
+											}
+											title={item.title}
+											subtitle={item.subtitle}
+											interactive
+											selected={index === 0}
+											testId={`kit-err-row-${index + 1}`}
+										/>
+									))}
+								</div>
 							</div>
 						</Pane>
 						<Pane
@@ -698,7 +798,7 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 							<ReadingColumn width={820} fillHeight testId="kit-reading-error">
 								<div className={styles.errorCol}>
 									<section className={styles.sec}>
-										<SectionLabel>{copy.errScene}</SectionLabel>
+										<h2 className={styles.colHeading}>{copy.errScene}</h2>
 										<div className={styles.stripRow}>
 											<Tile
 												variant="strip"
@@ -745,7 +845,7 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 										cap="remaining"
 										testId="kit-zoom-remaining"
 									/>
-									<div className={styles.spread}>
+									<div className={styles.spread} data-testid="kit-err-usage">
 										<span className={styles.note}>{copy.errUsage}</span>
 									</div>
 								</div>
@@ -753,25 +853,27 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 						</Pane>
 						<Pane
 							width={260}
-							collapseBelow={1440}
-							testId="kit-pane-right-1440"
-							viewportTestId="kit-pane-right-1440-vp"
+							testId="kit-pane-error-actions"
+							viewportTestId="kit-pane-error-actions-vp"
 							ariaLabel={copy.errActionsTitle}
 						>
-							<SectionLabel>{copy.errActionsTitle}</SectionLabel>
-							<div className={styles.actionStack}>
-								{copy.errActions.map((action) => (
-									<div className={styles.actionItem} key={action.label}>
-										<Button
-											variant={action.primary ? 'primary' : 'secondary'}
-											size="sm"
-											className={styles.actionBtn}
-										>
-											{action.label}
-										</Button>
-										<p className={styles.note}>{action.desc}</p>
-									</div>
-								))}
+							<div className={styles.paneStack}>
+								<h2 className={styles.colHeading}>{copy.errActionsTitle}</h2>
+								<div className={styles.actionStack}>
+									{copy.errActions.map((action, index) => (
+										<div className={styles.actionItem} key={action.label}>
+											<Button
+												variant={action.primary ? 'primary' : 'secondary'}
+												icon={ERROR_ACTION_ICONS[index]}
+												className={styles.actionBtn}
+												data-testid={`kit-err-action-${index + 1}`}
+											>
+												{action.label}
+											</Button>
+											<p className={styles.note}>{action.desc}</p>
+										</div>
+									))}
+								</div>
 							</div>
 						</Pane>
 					</>
@@ -780,7 +882,7 @@ export function WorkbenchLayoutView({ lang }: { lang: GalleryLang }) {
 				{tab === 'stage' ? (
 					<Pane width="main" testId="kit-pane-stage">
 						<div className={styles.stageWrap}>
-							<SectionLabel>{copy.stagePreview}</SectionLabel>
+							<h2 className={styles.colHeading}>{copy.stagePreview}</h2>
 							<div className={styles.stageFrame} data-testid="kit-stage-frame">
 								<StageShell contained testId="kit-stage-contained">
 									<StageScene copy={copy} />

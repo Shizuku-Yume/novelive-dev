@@ -18,6 +18,10 @@
 	background: var(--surface-raised);
 }
 
+.main[data-tone="sunken"] {
+	background: var(--surface-sunken);
+}
+
 .fixed {
 	flex: none;
 }

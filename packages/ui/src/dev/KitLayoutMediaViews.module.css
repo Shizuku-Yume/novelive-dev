@@ -14,6 +14,44 @@
 	min-width: 0;
 }
 
+.colHeading {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: var(--text-18);
+	font-weight: 700;
+	line-height: 1.4;
+	color: var(--color-on-surface);
+}
+
+.paneStack {
+	display: grid;
+	gap: var(--space-3);
+	align-content: start;
+	min-width: 0;
+}
+
+.mainStack {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-6);
+	align-content: start;
+	min-width: 0;
+}
+
+.profileStack {
+	display: grid;
+	gap: var(--space-5);
+	align-content: start;
+	min-width: 0;
+}
+
+.asideStack {
+	display: grid;
+	gap: var(--space-5);
+	align-content: start;
+	min-width: 0;
+}
+
 .inlineRow {
 	display: flex;
 	align-items: center;
@@ -102,10 +140,23 @@
 	min-width: 0;
 }
 
+.bioGroup {
+	display: block;
+}
+
 .bio {
 	margin: 0;
+	margin-block: var(--space-3);
 	font-size: var(--text-14);
 	line-height: 1.75;
+}
+
+.bio:first-child {
+	margin-top: 0;
+}
+
+.bio:last-child {
+	margin-bottom: 0;
 }
 
 .chipBar {
@@ -167,9 +218,13 @@
 
 .actionItem {
 	display: grid;
-	gap: var(--space-1);
+	gap: var(--space-2);
 	align-content: start;
-	justify-items: start;
+	justify-items: stretch;
+}
+
+.actionBtn {
+	width: 100%;
 }
 
 .stageWrap {

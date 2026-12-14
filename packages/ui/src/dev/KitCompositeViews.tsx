@@ -35,10 +35,11 @@ import {
 	LoadingState,
 	MessageList,
 	NeedGrid,
+	NoticeGroup,
+	NoticeRow,
 	Pane,
 	Popover,
 	ReadingColumn,
-	RoleAvatar,
 	SectionLabel,
 	SegmentedTabs,
 	SelectionToolbar,
@@ -47,8 +48,6 @@ import {
 	SortableDragHandle,
 	SortableList,
 	StandardPage,
-	StatusTag,
-	StatusWord,
 	useToast,
 	VolumeList,
 	WorkbenchPage,
@@ -69,7 +68,7 @@ import {
 	IMPACT_SPECS,
 	KPI_SPECS,
 	NEED_SPECS,
-	NOTICE_SPECS,
+	NOTICE_GROUPS_SPEC,
 	SORTABLE_SPECS,
 	TABLE_ROW_SPECS,
 	VOLUME_SPECS,
@@ -101,10 +100,12 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 	const copy = COMPOSITE_COPY[lang].data
 	const toast = useToast()
 
-	const [subTab, setSubTab] = useState<'directory' | 'scale500'>('directory')
+	const [subTab, setSubTab] = useState<'directory' | 'narrow280' | 'scale500'>(
+		'directory',
+	)
 	const [popoverOpen, setPopoverOpen] = useState(false)
 	const [unreadIds, setUnreadIds] = useState<Set<string>>(
-		() => new Set(['n1', 'n2']),
+		() => new Set(['n1', 'n2', 'n3']),
 	)
 	const [dialogOpen, setDialogOpen] = useState(false)
 	const [drawerOpen, setDrawerOpen] = useState(false)
@@ -118,6 +119,7 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 
 	const [activeChapterId, setActiveChapterId] = useState('ch-1')
 	const [activeSceneId, setActiveSceneId] = useState('sc-1-2')
+	const [selectMode, setSelectMode] = useState(false)
 	const [selectedChapterIds, setSelectedChapterIds] = useState<Set<string>>(
 		() => new Set(),
 	)
@@ -198,14 +200,6 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 			excludedChapterIds,
 		],
 	)
-
-	const detailNoteByChapter = useMemo(() => {
-		const map = new Map<string, string>()
-		CHAPTER_SPECS.forEach((chSpec, idx) => {
-			map.set(chSpec.chapterId, copy.chapters[idx][2])
-		})
-		return map
-	}, [copy.chapters])
 
 	const volumes500: ChapterNavVolume[] = useMemo(() => {
 		const result: ChapterNavVolume[] = []
@@ -299,20 +293,21 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 		})
 	}
 
-	const notices = NOTICE_SPECS.map((spec, idx) => ({
-		...spec,
-		title: copy.notices[idx][0],
-		detail: copy.notices[idx][1],
-		time: copy.notices[idx][2],
-	}))
-	const needsNotices = notices.filter((n) => n.group === 'needs')
-	const progressNotices = notices.filter((n) => n.group === 'progress')
+	const markNoticeRead = (id: string) => {
+		setUnreadIds((prev) => {
+			if (!prev.has(id)) return prev
+			const next = new Set(prev)
+			next.delete(id)
+			return next
+		})
+	}
 	const selectedNeed = needItems.find((n) => n.id === activeNeedId)
 
 	return (
 		<WorkbenchPage
 			title={copy.pageTitle}
 			context={copy.pageContext}
+			bottomGap={false}
 			testId="kit-data-page"
 			tabs={
 				<SegmentedTabs
@@ -321,6 +316,11 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 							value: 'directory' as const,
 							label: copy.tabDirectory,
 							testId: 'kit-data-tab-directory',
+						},
+						{
+							value: 'narrow280' as const,
+							label: copy.tabNarrow280,
+							testId: 'kit-data-tab-narrow280',
 						},
 						{
 							value: 'scale500' as const,
@@ -379,18 +379,20 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 						testId="kit-data-left"
 						viewportTestId="kit-data-left-vp"
 					>
-						<VolumeList
-							testId="kit-volume-list"
-							heading={copy.volumesHeading}
-							items={volumeItems}
-							activeVolumeId={activeVolumeId}
-							activeWorkId={activeWorkId}
-							onSelectVolume={setActiveVolumeId}
-							onSelectWork={(workId, volumeId) => {
-								setActiveVolumeId(volumeId)
-								setActiveWorkId(workId)
-							}}
-						/>
+						<div className={styles.paneStack}>
+							<h2 className={styles.colHeading}>{copy.volumesHeading}</h2>
+							<VolumeList
+								testId="kit-volume-list"
+								items={volumeItems}
+								activeVolumeId={activeVolumeId}
+								activeWorkId={activeWorkId}
+								onSelectVolume={setActiveVolumeId}
+								onSelectWork={(workId, volumeId) => {
+									setActiveVolumeId(volumeId)
+									setActiveWorkId(workId)
+								}}
+							/>
+						</div>
 					</Pane>
 
 					<Pane
@@ -416,18 +418,36 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 
 								<section className={styles.sec}>
 									<div className={styles.secHead}>
-										<SectionLabel>{copy.chapterNavHeading}</SectionLabel>
-										<Button
-											ref={floatingTriggerRef}
-											variant="secondary"
-											size="sm"
-											data-testid="kit-selection-floating-trigger"
-											onClick={toggleFloatingToolbar}
-										>
-											{copy.toggleFloating}
-										</Button>
+										<h2 className={styles.colHeading}>
+											{copy.chapterNavHeading}
+										</h2>
+										<div className={styles.inlineRow}>
+											<Button
+												variant="secondary"
+												size="sm"
+												data-testid="kit-chapter-select-toggle"
+												onClick={() => {
+													setSelectMode((v) => {
+														if (v) setSelectedChapterIds(new Set())
+														return !v
+													})
+												}}
+											>
+												{selectMode
+													? copy.doneSelectMode
+													: copy.toggleSelectMode}
+											</Button>
+											<Button
+												ref={floatingTriggerRef}
+												variant="secondary"
+												size="sm"
+												data-testid="kit-selection-floating-trigger"
+												onClick={toggleFloatingToolbar}
+											>
+												{copy.toggleFloating}
+											</Button>
+										</div>
 									</div>
-
 									<SelectionToolbar
 										open={selectedChapterIds.size > 0}
 										mode="batch"
@@ -471,7 +491,7 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 											setActiveChapterId(chapterId)
 											setActiveSceneId(sceneId)
 										}}
-										selectable
+										selectable={selectMode}
 										selectedChapterIds={selectedChapterIds}
 										onToggleSelectChapter={handleToggleSelectChapter}
 										onToggleSelectVolume={handleToggleSelectVolume}
@@ -497,16 +517,14 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 												/>
 											</>
 										)}
-										renderDetail={(ch) => {
-											const note = detailNoteByChapter.get(ch.chapterId)
-											return note ? <p className={styles.note}>{note}</p> : null
-										}}
 									/>
 								</section>
 
 								<section className={styles.sec}>
 									<div className={styles.secHead}>
-										<SectionLabel>{copy.sortableHeading}</SectionLabel>
+										<h2 className={styles.colHeading}>
+											{copy.sortableHeading}
+										</h2>
 										<span
 											className={styles.orderReadout}
 											data-testid="kit-sortable-order"
@@ -538,7 +556,7 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 								</section>
 
 								<section className={styles.sec}>
-									<SectionLabel>{copy.citationHeading}</SectionLabel>
+									<h2 className={styles.colHeading}>{copy.citationHeading}</h2>
 									<Citation
 										testId="kit-citation"
 										label={copy.citationLabel}
@@ -555,6 +573,48 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 						</ReadingColumn>
 					</Pane>
 				</>
+			) : subTab === 'narrow280' ? (
+				<>
+					<Pane
+						width={280}
+						padding="compact"
+						testId="kit-data-nav-280"
+						viewportTestId="kit-data-nav-280-vp"
+					>
+						<div className={styles.paneStack}>
+							<h2 className={styles.colHeading}>{copy.chapterNavHeading}</h2>
+							<ChapterNav
+								testId="kit-chapternav-280"
+								volumes={directoryVolumes}
+								activeChapterId={activeChapterId}
+								activeSceneId={activeSceneId}
+								onSelectChapter={(chapterId) => setActiveChapterId(chapterId)}
+								onSelectScene={(chapterId, sceneId) => {
+									setActiveChapterId(chapterId)
+									setActiveSceneId(sceneId)
+								}}
+							/>
+						</div>
+					</Pane>
+					<Pane
+						width="main"
+						testId="kit-data-nav-280-main"
+						viewportTestId="kit-data-nav-280-main-vp"
+					>
+						<ReadingColumn width={820}>
+							<div className={styles.scriptBody}>
+								<h2 className={styles.colHeading}>
+									{copy.scriptPreviewHeading}
+								</h2>
+								{copy.scriptPreviewLines.map((line) => (
+									<p key={line} className={styles.scriptLine}>
+										{line}
+									</p>
+								))}
+							</div>
+						</ReadingColumn>
+					</Pane>
+				</>
 			) : (
 				<Pane
 					width="main"
@@ -564,7 +624,7 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 				>
 					<div className={styles.scaleShell}>
 						<div className={styles.scaleHeader}>
-							<SectionLabel>{copy.scaleSummary}</SectionLabel>
+							<h2 className={styles.colHeading}>{copy.scaleSummary}</h2>
 						</div>
 						<div className={styles.scaleBody}>
 							<ChapterNav
@@ -620,89 +680,73 @@ export function DataWorkspaceView({ lang }: ViewProps) {
 				size="notifications"
 				placement="bottom-end"
 				title={copy.popoverTitle}
+				closeLabel={copy.popoverClose}
+				footerAlign="center"
 				testId="kit-popover-notifications"
 				footer={
-					<>
-						<StatusWord tone={unreadIds.size > 0 ? 'accent' : 'neutral'}>
-							{unreadIds.size > 0
-								? copy.unreadCount(unreadIds.size)
-								: copy.allReadHint}
-						</StatusWord>
-						<Button
-							variant="ghost"
-							size="sm"
-							data-testid="kit-popover-mark-read"
-							onClick={() => setUnreadIds(new Set())}
-						>
-							{copy.markAllRead}
-						</Button>
-					</>
+					<Button
+						variant="ghost"
+						size="sm"
+						data-testid="kit-popover-mark-read"
+						onClick={() => setUnreadIds(new Set())}
+					>
+						{copy.markAllRead}
+					</Button>
 				}
 			>
-				<div className={styles.noticeGroups}>
-					<div className={styles.noticeGroup}>
-						<h3 className={styles.noticeGroupTitle}>
-							{copy.popoverGroupNeeds}
-						</h3>
-						{needsNotices.map((notice) => (
-							<div key={notice.id} className={styles.noticeItem}>
-								<div className={styles.noticeMedia}>
-									<WorkCover
-										seed={copy.workTitle}
-										coverUrl={artPortrait}
-										title={copy.workTitle}
-										size="notice"
+				{NOTICE_GROUPS_SPEC.map((group, gIdx) => {
+					const workTitle = copy.noticeWorks[gIdx]
+					const pendingCount = group.pending.filter((item) =>
+						unreadIds.has(item.id),
+					).length
+					return (
+						<NoticeGroup
+							key={group.workKey}
+							testId={`kit-notice-group-${group.workKey}`}
+							cover={
+								<WorkCover
+									seed={group.workKey}
+									coverUrl={gIdx === 0 ? artPortrait : artScene}
+									title={workTitle}
+									size="notice"
+								/>
+							}
+							title={workTitle}
+							pendingLabel={
+								pendingCount > 0 ? copy.pendingCount(pendingCount) : undefined
+							}
+							resolvedLabel={copy.resolvedLabel(group.resolved.length)}
+							resolvedChildren={group.resolved.map((item) => {
+								const [title, time] = copy.noticeItems[item.id] ?? ['', '']
+								return (
+									<NoticeRow
+										key={item.id}
+										testId={`kit-notice-row-${item.id}`}
+										role={item.role}
+										title={title}
+										time={time}
+										resolved
 									/>
-									<RoleAvatar role={notice.role} size="sm" decorative />
-								</div>
-								<div className={styles.noticeBody}>
-									<div className={styles.noticeHead}>
-										<p className={styles.noticeTitle}>{notice.title}</p>
-										{unreadIds.has(notice.id) ? (
-											<StatusTag size="sm" tone="warning">
-												{copy.unreadTag}
-											</StatusTag>
-										) : null}
-									</div>
-									<p className={styles.noticeDetail}>{notice.detail}</p>
-									<span className={styles.noticeMeta}>
-										<span>{copy.workTitle}</span>
-										<span>{notice.time}</span>
-									</span>
-								</div>
-							</div>
-						))}
-					</div>
-
-					<div className={styles.noticeGroup}>
-						<h3 className={styles.noticeGroupTitle}>
-							{copy.popoverGroupProgress}
-						</h3>
-						{progressNotices.map((notice) => (
-							<div key={notice.id} className={styles.noticeItem}>
-								<div className={styles.noticeMedia}>
-									<WorkCover
-										seed={copy.workTitle}
-										coverUrl={artScene}
-										title={copy.workTitle}
-										size="notice"
+								)
+							})}
+						>
+							{group.pending.map((item) => {
+								const [title, time] = copy.noticeItems[item.id] ?? ['', '']
+								return (
+									<NoticeRow
+										key={item.id}
+										testId={`kit-notice-row-${item.id}`}
+										role={item.role}
+										title={title}
+										time={time}
+										unread={unreadIds.has(item.id)}
+										onClick={() => markNoticeRead(item.id)}
 									/>
-									<RoleAvatar role={notice.role} size="sm" decorative />
-								</div>
-								<div className={styles.noticeBody}>
-									<div className={styles.noticeHead}>
-										<p className={styles.noticeTitle}>{notice.title}</p>
-									</div>
-									<p className={styles.noticeDetail}>{notice.detail}</p>
-									<span className={styles.noticeMeta}>
-										<span>{copy.workTitle}</span>
-										<span>{notice.time}</span>
-									</span>
-								</div>
-							</div>
-						))}
-					</div>
-				</div>
+								)
+							})}
+						</NoticeGroup>
+					)
+				})}
 			</Popover>
 
 			<Dialog
@@ -907,7 +951,7 @@ export function UsageFeedbackView({ lang }: ViewProps) {
 				<KpiGrid testId="kit-kpi-grid" items={kpiItems} />
 
 				<section className={styles.sec}>
-					<SectionLabel>{copy.chartHeading}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.chartHeading}</h2>
 					<SeriesChart
 						testId="kit-series-chart"
 						labels={CHART_DAYS}
@@ -918,7 +962,7 @@ export function UsageFeedbackView({ lang }: ViewProps) {
 				</section>
 
 				<section className={styles.sec}>
-					<SectionLabel>{copy.tableHeading}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.tableHeading}</h2>
 					<DataTable
 						testId="kit-data-table"
 						columns={columns}
@@ -929,7 +973,7 @@ export function UsageFeedbackView({ lang }: ViewProps) {
 				</section>
 
 				<section className={styles.sec}>
-					<SectionLabel>{copy.feedbackHeading}</SectionLabel>
+					<h2 className={styles.colHeading}>{copy.feedbackHeading}</h2>
 					<Banner kind="warning" testId="kit-banner-warning">
 						{copy.bannerWarning}
 					</Banner>
@@ -974,6 +1018,7 @@ export function CompareView({ lang }: ViewProps) {
 	const [selections, setSelections] = useState<Record<string, string>>({
 		'lin-portrait': 'current',
 		'harbor-scene': 'cand-1',
+		'lin-expr': 'current',
 		'pier-redraw': 'current',
 	})
 	const [retriedPier, setRetriedPier] = useState(false)
@@ -1002,7 +1047,7 @@ export function CompareView({ lang }: ViewProps) {
 						src: artPortrait,
 						isCurrent: true,
 					},
-					{ id: 'cand-1', label: copy.candidateLabel, src: artExpression },
+					{ id: 'cand-1', label: copy.candidateLabel, src: artPortrait },
 				],
 			},
 			{
@@ -1028,9 +1073,18 @@ export function CompareView({ lang }: ViewProps) {
 				label: t2[0],
 				meta: t2[1],
 				aspect: s2.aspect,
-				status: 'running',
-				statusText: copy.runningStatus,
-				options: [],
+				detailLabel: copy.detailLabel,
+				onOpenDetail: () => toast(t2[0]),
+				selectedOptionId: selections[s2.id] ?? 'current',
+				options: [
+					{
+						id: 'current',
+						label: copy.currentLabel,
+						src: artExpression,
+						isCurrent: true,
+					},
+					{ id: 'cand-1', label: copy.candidateLabel, src: artExpression },
+				],
 			},
 			{
 				id: s3.id,
@@ -1050,7 +1104,6 @@ export function CompareView({ lang }: ViewProps) {
 								label: copy.currentLabel,
 								src: artError,
 								isCurrent: true,
-								warning: copy.pierWarning,
 							},
 						],
 			},
@@ -1092,6 +1145,7 @@ export function CompareView({ lang }: ViewProps) {
 		<WorkbenchPage
 			title={copy.pageTitle}
 			context={copy.pageContext}
+			bottomGap={false}
 			testId="kit-compare-page"
 			actions={
 				<Button
@@ -1106,6 +1160,7 @@ export function CompareView({ lang }: ViewProps) {
 		>
 			<Pane
 				width="main"
+				tone="sunken"
 				testId="kit-compare-main"
 				viewportTestId="kit-compare-scroll"
 			>
@@ -1128,15 +1183,6 @@ export function CompareView({ lang }: ViewProps) {
 								setDispositions((prev) => ({ ...prev, [itemId]: disposition }))
 							}
 						/>
-						<p className={styles.note} data-testid="kit-impact-state">
-							{copy.impactStatePrefix}
-							{IMPACT_SPECS.map((spec, idx) => {
-								const val = dispositions[spec.id] ?? spec.defaultDisposition
-								const label =
-									dispositionOptions.find((o) => o.value === val)?.label ?? val
-								return `${copy.impacts[idx][0]}：${label}`
-							}).join(' / ')}
-						</p>
 					</section>
 				</div>
 			</Pane>
@@ -1323,6 +1369,7 @@ export function ChatDemoView({ lang }: ViewProps) {
 	return (
 		<WorkbenchPage
 			title={copy.pageTitle}
+			bottomGap={false}
 			context={
 				<div className={styles.inlineRow}>
 					<span>{copy.pageContext}</span>
@@ -1346,7 +1393,7 @@ export function ChatDemoView({ lang }: ViewProps) {
 			>
 				<div className={styles.chatUnderlay} data-testid="kit-chat-underlay">
 					<div className={styles.secHead}>
-						<SectionLabel>{copy.underlayChapter}</SectionLabel>
+						<h2 className={styles.colHeading}>{copy.underlayChapter}</h2>
 						<span className={styles.note}>{copy.underlayScene}</span>
 					</div>
 					<div className={styles.stageCard}>
@@ -1374,7 +1421,6 @@ export function ChatDemoView({ lang }: ViewProps) {
 				role={PRODUCER_ROLE}
 				title={copy.panelTitle}
 				subtitle={copy.panelSubtitle}
-				overStage
 				testId="kit-chat-panel"
 				footer={
 					<Composer

@@ -14,9 +14,12 @@ export type ViewsCopy = {
 	t1Parent: string
 	t1Edit: string
 	t1NewLook: string
-	backLibrary: string
-	backIdle: string
-	backDone: string
+	secSplit: string
+	splitMainTitle: string
+	splitKvs: [string, string][]
+	splitRightTitle: string
+	splitRightNotes: string[]
+	splitCollapsed: string
 	secTiles: string
 	secGrid: string
 	secCrew: string
@@ -58,6 +61,7 @@ export type ViewsCopy = {
 	tabStage: string
 	railStages: string[]
 	navSection: string
+	volumeTitles: [string, string]
 	chapterTitles: string[]
 	chapterTitle: (n: number, title: string) => string
 	sceneNames: string[]
@@ -95,9 +99,19 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 		t1Parent: '设定集',
 		t1Edit: '编辑设定',
 		t1NewLook: '生成新造型',
-		backLibrary: '书库',
-		backIdle: '返回链接未触发',
-		backDone: '已触发返回：书库',
+		secSplit: '双列响应式分栏 · 1440 收起右列',
+		splitMainTitle: '作品基础设定',
+		splitKvs: [
+			['作品名', '雾港来信'],
+			['文风预设', '忠实原著 · 保留悬念留白'],
+			['分卷规划', '2 卷 · 共 16 章'],
+		],
+		splitRightTitle: '结构预览',
+		splitRightNotes: [
+			'窗口宽度 ≥ 1440 时，此 420 宽右列常驻展示导入校验与目录结构预览。',
+			'低于 1440 时自动收起，摘要回流至左列顶部，主表单保持完整可用宽度。',
+		],
+		splitCollapsed: '结构预览 · 2 卷 16 章 · 已通过导入校验',
 		secTiles: '固定图格',
 		secGrid: '图格网格',
 		secCrew: '制作组与封面',
@@ -147,6 +161,7 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 			'连续制作',
 		],
 		navSection: '章节与场次',
+		volumeTitles: ['第一卷 · 雾起灯塔', '第二卷 · 归航潮信'],
 		chapterTitles: [
 			'雨夜初遇',
 			'信箱里的名字',
@@ -233,9 +248,19 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 		t1Parent: '設定集',
 		t1Edit: '編輯設定',
 		t1NewLook: '生成新造型',
-		backLibrary: '書庫',
-		backIdle: '返回連結未觸發',
-		backDone: '已觸發返回：書庫',
+		secSplit: '雙列響應式分欄 · 1440 收合右列',
+		splitMainTitle: '作品基礎設定',
+		splitKvs: [
+			['作品名', '霧港來信'],
+			['文風預設', '忠實原著 · 保留懸念留白'],
+			['分卷規劃', '2 卷 · 共 16 章'],
+		],
+		splitRightTitle: '結構預覽',
+		splitRightNotes: [
+			'視窗寬度 ≥ 1440 時，此 420 寬右列常駐展示匯入校驗與目錄結構預覽。',
+			'低於 1440 時自動收合，摘要回流至左列頂部，主表單保持完整可用寬度。',
+		],
+		splitCollapsed: '結構預覽 · 2 卷 16 章 · 已通過匯入校驗',
 		secTiles: '固定圖格',
 		secGrid: '圖格網格',
 		secCrew: '製作組與封面',
@@ -285,6 +310,7 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 			'連續製作',
 		],
 		navSection: '章節與場次',
+		volumeTitles: ['第一卷 · 霧起燈塔', '第二卷 · 歸航潮信'],
 		chapterTitles: [
 			'雨夜初遇',
 			'信箱裡的名字',
@@ -371,9 +397,19 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 		t1Parent: 'Bible',
 		t1Edit: 'Edit Entry',
 		t1NewLook: 'New Outfit',
-		backLibrary: 'Library',
-		backIdle: 'Back link not triggered',
-		backDone: 'Back triggered: Library',
+		secSplit: 'Two-column split · collapses below 1440',
+		splitMainTitle: 'Work setup',
+		splitKvs: [
+			['Title', 'Letters from Fogport'],
+			['Style preset', 'Faithful to source'],
+			['Outline', '2 volumes · 16 chapters'],
+		],
+		splitRightTitle: 'Structure preview',
+		splitRightNotes: [
+			'At 1440px and above, this 420px right pane previews import checks and volume structure.',
+			'Below 1440px it collapses and summarizes into the top of the main pane.',
+		],
+		splitCollapsed: 'Structure preview · 2 volumes, 16 chapters · ready',
 		secTiles: 'Fixed Tiles',
 		secGrid: 'Tile Grids',
 		secCrew: 'Crew & Covers',
@@ -431,6 +467,10 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 			'Serialization',
 		],
 		navSection: 'Chapters & Scenes',
+		volumeTitles: [
+			'Volume 1 · Fog over the Lighthouse',
+			'Volume 2 · Returning Tide',
+		],
 		chapterTitles: [
 			'Rainy-Night Encounter',
 			'The Name in the Mailbox',
@@ -532,9 +572,19 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 		t1Parent: '設定集',
 		t1Edit: '設定を編集',
 		t1NewLook: '新しい衣装を生成',
-		backLibrary: 'ライブラリ',
-		backIdle: '戻るリンクは未実行',
-		backDone: '戻るを実行：ライブラリ',
+		secSplit: '2 カラム分割 · 1440 未満で右列を格納',
+		splitMainTitle: '作品の基本設定',
+		splitKvs: [
+			['作品名', '霧港からの手紙'],
+			['文体プリセット', '原作に忠実'],
+			['構成', '2 巻 · 全 16 章'],
+		],
+		splitRightTitle: '構成プレビュー',
+		splitRightNotes: [
+			'ウィンドウ幅 1440px 以上では、この幅 420px の右列に構成プレビューを表示します。',
+			'1440px 未満では自動で格納され、左列上部に要約が折り返されます。',
+		],
+		splitCollapsed: '構成プレビュー · 全 2 巻 16 章 · 確認済み',
 		secTiles: '固定タイル',
 		secGrid: 'タイルグリッド',
 		secCrew: '制作組と表紙',
@@ -592,6 +642,7 @@ export const COPY: Record<GalleryLang, ViewsCopy> = {
 			'連続制作',
 		],
 		navSection: '章と場面',
+		volumeTitles: ['第一巻 · 霧立つ灯台', '第二巻 · 帰航の潮信'],
 		chapterTitles: [
 			'雨夜の出会い',
 			'郵便箱の名前',

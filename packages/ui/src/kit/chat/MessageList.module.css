@@ -114,6 +114,7 @@
 
 .mine .quote {
 	border-left-color: color-mix(in srgb, currentColor 45%, transparent);
+	color: color-mix(in srgb, var(--color-on-primary) 75%, transparent);
 }
 
 /* ---- 系统行 ---- */

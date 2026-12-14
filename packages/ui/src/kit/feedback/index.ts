@@ -8,6 +8,12 @@ export type { ModalProps as DialogProps } from './Modal'
 export { Modal, Modal as Dialog, type ModalProps } from './Modal'
 export { ModelPreflightBanner } from './ModelPreflightBanner'
 export {
+	NoticeGroup,
+	type NoticeGroupProps,
+	NoticeRow,
+	type NoticeRowProps,
+} from './NoticeGroup'
+export {
 	Popover,
 	type PopoverPlacement,
 	type PopoverProps,

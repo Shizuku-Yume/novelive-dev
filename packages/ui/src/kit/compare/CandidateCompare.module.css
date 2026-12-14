@@ -1,6 +1,6 @@
 /* 候选比较卡网格：auto-fill + --compare-card-min-w(440px)，窗口拉宽只增列数不拉伸单卡。
-   卡内图框固定 --compare-image-h(220px) 并排；选中项 2px primary 外圈 + 右上勾标；
-   标签/告警文字渲染在图框下方，永不叠图。 */
+   卡内图框按素材比例（3:4 / 16:9 / 1:1）并排，高度上限 --compare-image-h(220px)；
+   选中项 2px primary 外圈 + 右上勾标；标签/告警文字渲染在图框下方，永不叠图。 */
 
 .root {
 	min-width: 0;
@@ -17,15 +17,28 @@
 
 /* ---- 单卡：raised 底 + glass 描边 + 微影 ---- */
 .card {
+	--ratio: 3 / 4;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--space-3);
 	min-width: 0;
-	padding: var(--space-5);
+	padding: var(--space-px-20);
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-card);
 	background: var(--surface-raised);
 	box-shadow: var(--shadow-glass);
+}
+
+.card[data-aspect="portrait"] {
+	--ratio: 3 / 4;
+}
+
+.card[data-aspect="scene"] {
+	--ratio: 16 / 9;
+}
+
+.card[data-aspect="expression"] {
+	--ratio: 1;
 }
 
 /* ---- 卡头：对象名（截断）+ meta + 详情入口 ---- */
@@ -92,27 +105,46 @@
 	justify-content: center;
 }
 
-/* ---- 并排图对：每选项等宽一列 ---- */
+/* ---- 并排图对：按素材比例定宽（≤ 220 * ratio），绝不按卡宽裁切或单图铺满整卡 ---- */
 .pair {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-	gap: var(--space-3);
+	display: flex;
+	align-items: flex-end;
+	gap: var(--space-4);
+	min-width: 0;
 }
 
 .option {
 	display: flex;
+	flex: 0 1 auto;
 	flex-direction: column;
 	align-items: stretch;
+	width: min(100%, calc(var(--compare-image-h) * var(--ratio)));
 	min-width: 0;
 	padding: 0;
 	text-align: center;
+}
+
+.statusInline {
+	display: flex;
+	flex: 1 0 var(--kv-label-w-wide);
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	align-self: center;
+	gap: var(--space-3);
+	min-width: 0;
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
 }
 
 .image {
 	position: relative;
 	display: block;
 	overflow: hidden;
-	height: var(--compare-image-h);
+	width: 100%;
+	height: auto;
+	aspect-ratio: var(--ratio);
+	max-height: var(--compare-image-h);
 	border-radius: var(--radius-media-tile);
 	background: var(--color-surface-container);
 }
@@ -130,6 +162,7 @@
 	display: block;
 	width: 100%;
 	height: 100%;
+	max-height: var(--compare-image-h);
 	object-fit: cover;
 }
 

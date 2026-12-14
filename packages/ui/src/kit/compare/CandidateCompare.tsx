@@ -43,8 +43,8 @@ export interface CandidateCompareProps {
 }
 
 /** 重画候选比较：auto-fill 卡片网格（卡最小宽 --compare-card-min-w=440px，
-    1920 一行 ≥3 卡）。卡内当前图与候选图并排（图高 --compare-image-h=220px）；
-    选中项外圈描边 + 右上勾标，标签永远在图下方不叠图。 */
+    1920 一行 ≥3 卡）。卡内当前图与候选图按素材比例（3:4 / 16:9 / 1:1）并排，
+    图高上限 --compare-image-h=220px；选中项外圈描边 + 右上勾标，标签永远在图下方不叠图。 */
 export function CandidateCompare({
 	items,
 	onSelect,
@@ -82,10 +82,11 @@ function CompareCard({
 	const running = item.status === 'running'
 	const failed = item.status === 'failed'
 	const showPair = !running && item.options.length > 0
-	// running 时候选区整体换成状态区；failed 且无可展示候选时同样独占高度，
-	// 其余状态（含 pending + statusText）只占一行。
+	// running 时候选区整体换成状态区；failed 且无可展示候选时同样独占高度；
+	// failed 且保留当前图时，失败说明与重试钮并排放在 .pair 右侧，避免把图往下推或重复报错。
 	const statusSolo = running || (failed && !showPair)
-	const showStatus = running || failed || item.statusText != null
+	const inlineFailed = failed && showPair
+	const showTopStatus = statusSolo || (!failed && item.statusText != null)
 	return (
 		<section
 			className={styles.card}
@@ -113,7 +114,7 @@ function CompareCard({
 					)
 				) : null}
 			</header>
-			{showStatus ? (
+			{showTopStatus ? (
 				<div
 					className={styles.status}
 					data-compare-status={item.status}
@@ -159,12 +160,27 @@ function CompareCard({
 									) : null}
 								</span>
 								<span className={styles.optionLabel}>{option.label}</span>
-								{option.warning ? (
+								{option.warning && !(failed && item.statusText) ? (
 									<span className={styles.warning}>{option.warning}</span>
 								) : null}
 							</button>
 						)
 					})}
+					{inlineFailed && (item.statusText || item.onRetry) ? (
+						<div
+							className={styles.statusInline}
+							data-compare-status={item.status}
+						>
+							{item.statusText ? (
+								<StatusWord tone="danger">{item.statusText}</StatusWord>
+							) : null}
+							{item.onRetry ? (
+								<Button size="sm" icon={RotateCw} onClick={item.onRetry}>
+									{item.retryLabel ?? t('重试')}
+								</Button>
+							) : null}
+						</div>
+					) : null}
 				</div>
 			) : null}
 		</section>

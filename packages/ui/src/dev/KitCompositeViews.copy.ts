@@ -17,15 +17,24 @@ export const CHART_DAYS = [
 	'06-14',
 ] as const
 
-export const NOTICE_SPECS: readonly {
-	id: string
-	group: 'needs' | 'progress'
-	role: CrewRoleId
-}[] = [
-	{ id: 'n1', group: 'needs', role: 'painter' },
-	{ id: 'n2', group: 'needs', role: 'writer' },
-	{ id: 'n3', group: 'progress', role: 'director' },
-]
+export const NOTICE_GROUPS_SPEC = [
+	{
+		workKey: 'fogport' as const,
+		pending: [
+			{ id: 'n1', role: 'painter' as CrewRoleId },
+			{ id: 'n2', role: 'writer' as CrewRoleId },
+		],
+		resolved: [
+			{ id: 'r1', role: 'director' as CrewRoleId },
+			{ id: 'r2', role: 'art_supervisor' as CrewRoleId },
+		],
+	},
+	{
+		workKey: 'northshore' as const,
+		pending: [{ id: 'n3', role: 'archivist' as CrewRoleId }],
+		resolved: [{ id: 'r3', role: 'reviewer' as CrewRoleId }],
+	},
+] as const
 
 export const VOLUME_SPECS = [
 	{
@@ -176,6 +185,7 @@ export interface CompositeViewsCopy {
 		pageTitle: string
 		pageContext: string
 		tabDirectory: string
+		tabNarrow280: string
 		tabScale500: string
 		bellLabel: string
 		openDialog: string
@@ -183,13 +193,18 @@ export interface CompositeViewsCopy {
 		showToast: string
 		toastMessage: string
 		popoverTitle: string
-		popoverGroupNeeds: string
-		popoverGroupProgress: string
-		unreadTag: string
+		popoverClose: string
 		markAllRead: string
-		allReadHint: string
-		unreadCount: (n: number) => string
-		notices: readonly [title: string, detail: string, time: string][]
+		pendingCount: (n: number) => string
+		resolvedLabel: (n: number) => string
+		noticeWorks: readonly [string, string]
+		noticeItems: Readonly<
+			Record<string, readonly [title: string, time: string]>
+		>
+		toggleSelectMode: string
+		doneSelectMode: string
+		scriptPreviewHeading: string
+		scriptPreviewLines: readonly string[]
 		dialogTitle: string
 		dialogBody: string
 		dialogHint: string
@@ -273,11 +288,9 @@ export interface CompositeViewsCopy {
 		currentLabel: string
 		candidateLabel: string
 		detailLabel: string
-		runningStatus: string
 		failedStatus: string
 		retryLabel: string
 		retryingStatus: string
-		pierWarning: string
 		items: readonly [label: string, meta: string][]
 		impactHeading: string
 		impactSummary: string
@@ -288,7 +301,6 @@ export interface CompositeViewsCopy {
 			detail: string,
 			affected: string,
 		][]
-		impactStatePrefix: string
 	}
 	chat: {
 		pageTitle: string
@@ -344,6 +356,7 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			pageTitle: '雾港来信 · 制作台',
 			pageContext: '第一卷进行中 · 共 12 章',
 			tabDirectory: '章节目录',
+			tabNarrow280: '剧本目录',
 			tabScale500: '500 章性能',
 			bellLabel: '通知中心',
 			openDialog: '发布确认',
@@ -351,20 +364,26 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			showToast: '发送提示',
 			toastMessage: '已保存第一卷章节排期与批注',
 			popoverTitle: '通知',
-			popoverGroupNeeds: '待你确认',
-			popoverGroupProgress: '制作进度',
-			unreadTag: '未读',
+			popoverClose: '关闭通知',
 			markAllRead: '全部标为已读',
-			allReadHint: '全部通知已读',
-			unreadCount: (n) => `${n} 条未读通知`,
-			notices: [
-				['林雾雨夜立绘重画候选已就绪', '两组灯塔暖光方案等待挑选', '3 分钟前'],
-				[
-					'第 02 章尾声对白建议审阅',
-					'已补足旧信封细节与港口雾笛节奏',
-					'18 分钟前',
-				],
-				['第 01 章三场演出排演完成', '镜头切换与背景音轨已对齐', '1 小时前'],
+			pendingCount: (n) => `${n} 待处理`,
+			resolvedLabel: (n) => `已处理 · ${n}`,
+			noticeWorks: ['雾港来信', '北岸旧信'],
+			noticeItems: {
+				n1: ['林雾雨夜立绘重画候选已就绪', '3 分钟前'],
+				n2: ['第 02 章尾声对白待审阅', '18 分钟前'],
+				r1: ['第 01 章三场演出排演完成', '1 小时前'],
+				r2: ['灯塔雨夜色板已确认', '3 小时前'],
+				n3: ['第 04 章人物关系表已更新', '42 分钟前'],
+				r3: ['序章文风核对已通过', '昨天'],
+			},
+			toggleSelectMode: '批量选择',
+			doneSelectMode: '完成选择',
+			scriptPreviewHeading: '第 01 章 · 第 02 场 · 灯塔门廊拆信',
+			scriptPreviewLines: [
+				'海雾漫过门廊石阶，一盏暖灯照亮桌角那枚洇开墨迹的旧信封。',
+				'林雾停在门框边听完一声远处的雾笛，才把信纸从封口慢慢抽出。',
+				'左列保持 280px 固定宽与非多选态，只展示卷标题、章号、状态词与当前章场次。',
 			],
 			dialogTitle: '确认发布第一卷试映稿',
 			dialogBody:
@@ -529,11 +548,9 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			currentLabel: '当前版本',
 			candidateLabel: '新生成候选',
 			detailLabel: '查看设定',
-			runningStatus: '正在重绘林雾侧脸微表情…',
-			failedStatus: '本次重绘连接中断，请重试',
+			failedStatus: '本次重绘连接中断',
 			retryLabel: '重新生成',
 			retryingStatus: '已重新加入重绘队列…',
-			pierWarning: '上次生成未完成，可重新发起重绘',
 			items: [
 				['林雾 · 雨夜风衣立绘', '立绘 · 3:4'],
 				['雾港码头 · 暮色长堤', '场景 · 16:9'],
@@ -563,7 +580,6 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 					'涉及 1 项',
 				],
 			],
-			impactStatePrefix: '当前处置：',
 		},
 		chat: {
 			pageTitle: '演出舞台 · 会话协作',
@@ -623,6 +639,7 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			pageTitle: '霧港來信 · 製作台',
 			pageContext: '第一卷進行中 · 共 12 章',
 			tabDirectory: '章節目錄',
+			tabNarrow280: '劇本目錄',
 			tabScale500: '500 章效能',
 			bellLabel: '通知中心',
 			openDialog: '發布確認',
@@ -630,20 +647,26 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			showToast: '發送提示',
 			toastMessage: '已儲存第一卷章節排期與批註',
 			popoverTitle: '通知',
-			popoverGroupNeeds: '待你確認',
-			popoverGroupProgress: '製作進度',
-			unreadTag: '未讀',
+			popoverClose: '關閉通知',
 			markAllRead: '全部標為已讀',
-			allReadHint: '全部通知已讀',
-			unreadCount: (n) => `${n} 則未讀通知`,
-			notices: [
-				['林霧雨夜立繪重畫候選已就緒', '兩組燈塔暖光方案等待挑選', '3 分鐘前'],
-				[
-					'第 02 章尾聲對白建議審閱',
-					'已補足舊信封細節與港口霧笛節奏',
-					'18 分鐘前',
-				],
-				['第 01 章三場演出排演完成', '鏡頭切換與背景音軌已對齊', '1 小時前'],
+			pendingCount: (n) => `${n} 待處理`,
+			resolvedLabel: (n) => `已處理 · ${n}`,
+			noticeWorks: ['霧港來信', '北岸舊信'],
+			noticeItems: {
+				n1: ['林霧雨夜立繪重畫候選已就緒', '3 分鐘前'],
+				n2: ['第 02 章尾聲對白待審閱', '18 分鐘前'],
+				r1: ['第 01 章三場演出排演完成', '1 小時前'],
+				r2: ['燈塔雨夜色板已確認', '3 小時前'],
+				n3: ['第 04 章人物關係表已更新', '42 分鐘前'],
+				r3: ['序章文風核對已通過', '昨天'],
+			},
+			toggleSelectMode: '批次選擇',
+			doneSelectMode: '完成選擇',
+			scriptPreviewHeading: '第 01 章 · 第 02 場 · 燈塔門廊拆信',
+			scriptPreviewLines: [
+				'海霧漫過門廊石階，一盞暖燈照亮桌角那枚洇開墨跡的舊信封。',
+				'林霧停在門框邊聽完一聲遠處的霧笛，才把信紙從封口慢慢抽出。',
+				'左列維持 280px 固定寬與非多選態，僅展示卷標題、章號、狀態詞與目前章場次。',
 			],
 			dialogTitle: '確認發布第一卷試映稿',
 			dialogBody:
@@ -808,11 +831,9 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			currentLabel: '目前版本',
 			candidateLabel: '新產生候選',
 			detailLabel: '檢視設定',
-			runningStatus: '正在重繪林霧側臉微表情…',
-			failedStatus: '本次重繪連線中斷，請重試',
+			failedStatus: '本次重繪連線中斷',
 			retryLabel: '重新產生',
 			retryingStatus: '已重新加入重繪佇列…',
-			pierWarning: '上次產生未完成，可重新發起重繪',
 			items: [
 				['林霧 · 雨夜風衣立繪', '立繪 · 3:4'],
 				['霧港碼頭 · 暮色長堤', '場景 · 16:9'],
@@ -842,7 +863,6 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 					'涉及 1 項',
 				],
 			],
-			impactStatePrefix: '目前處置：',
 		},
 		chat: {
 			pageTitle: '演出舞台 · 會話協作',
@@ -902,6 +922,7 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			pageTitle: 'Letters from Fog Harbor · Studio',
 			pageContext: 'Volume 1 in progress · 12 chapters',
 			tabDirectory: 'Chapters',
+			tabNarrow280: 'Script nav',
 			tabScale500: '500-Chapter Scale',
 			bellLabel: 'Notifications',
 			openDialog: 'Publish',
@@ -909,28 +930,26 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			showToast: 'Show Toast',
 			toastMessage: 'Saved Volume 1 chapter schedule and notes',
 			popoverTitle: 'Notifications',
-			popoverGroupNeeds: 'Needs You',
-			popoverGroupProgress: 'Production Updates',
-			unreadTag: 'Unread',
+			popoverClose: 'Close notifications',
 			markAllRead: 'Mark all read',
-			allReadHint: 'All caught up',
-			unreadCount: (n) => `${n} unread`,
-			notices: [
-				[
-					'Rainy coat redraw candidates ready',
-					'Two warm lantern options await your pick',
-					'3m ago',
-				],
-				[
-					'Chapter 02 closing lines ready for review',
-					'Added envelope stamp detail and foghorn beat',
-					'18m ago',
-				],
-				[
-					'Chapter 01 rehearsal finished',
-					'All three scene cuts aligned with ambient track',
-					'1h ago',
-				],
+			pendingCount: (n) => `${n} pending`,
+			resolvedLabel: (n) => `Resolved · ${n}`,
+			noticeWorks: ['Letters from Fog Harbor', 'North Shore Post'],
+			noticeItems: {
+				n1: ['Rainy coat redraw candidates ready', '3m ago'],
+				n2: ['Chapter 02 closing lines ready for review', '18m ago'],
+				r1: ['Chapter 01 rehearsal finished', '1h ago'],
+				r2: ['Lighthouse rain palette confirmed', '3h ago'],
+				n3: ['Chapter 04 cast links updated', '42m ago'],
+				r3: ['Prologue style check passed', 'Yesterday'],
+			},
+			toggleSelectMode: 'Batch select',
+			doneSelectMode: 'Done selecting',
+			scriptPreviewHeading: 'Chapter 01 · Scene 02 · Porch Letter',
+			scriptPreviewLines: [
+				'Sea mist spilled across the stone steps as one warm lamp caught the blurred postmark.',
+				'Lin Wu paused by the doorway until the distant foghorn faded, then slid the letter free.',
+				'The 280px left column stays non-selectable, showing volume headers, chapter rows, and active scenes.',
 			],
 			dialogTitle: 'Confirm Volume 1 preview build',
 			dialogBody:
@@ -1100,11 +1119,9 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			currentLabel: 'Current',
 			candidateLabel: 'Candidate',
 			detailLabel: 'Details',
-			runningStatus: 'Redrawing Lin Wu reading expression…',
 			failedStatus: 'Connection interrupted during redraw',
 			retryLabel: 'Retry',
 			retryingStatus: 'Re-queued redraw task…',
-			pierWarning: 'Previous attempt ended early; retry when ready',
 			items: [
 				['Lin Wu · Raincoat Portrait', 'Portrait · 3:4'],
 				['Fog Harbor · Dusk Pier', 'Scene · 16:9'],
@@ -1134,7 +1151,6 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 					'1 cover',
 				],
 			],
-			impactStatePrefix: 'Disposition: ',
 		},
 		chat: {
 			pageTitle: 'Stage · Crew Chat',
@@ -1198,6 +1214,7 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			pageTitle: '霧港からの手紙 · 制作スタジオ',
 			pageContext: '第一巻 進行中 · 全 12 章',
 			tabDirectory: '章一覧',
+			tabNarrow280: '脚本目次',
 			tabScale500: '500 章検証',
 			bellLabel: '通知センター',
 			openDialog: '公開確認',
@@ -1205,28 +1222,26 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			showToast: 'トースト表示',
 			toastMessage: '第一巻の進行メモを保存しました',
 			popoverTitle: '通知',
-			popoverGroupNeeds: '確認待ち',
-			popoverGroupProgress: '制作の進捗',
-			unreadTag: '未読',
+			popoverClose: '通知を閉じる',
 			markAllRead: 'すべて既読にする',
-			allReadHint: '未読の通知はありません',
-			unreadCount: (n) => `未読 ${n} 件`,
-			notices: [
-				[
-					'林霧の雨夜立ち絵候補が揃いました',
-					'暖色ランタン案 2 点から選べます',
-					'3 分前',
-				],
-				[
-					'第 02 章終盤の台詞案をご確認ください',
-					'消印の描写と霧笛の間を補いました',
-					'18 分前',
-				],
-				[
-					'第 01 章の演出リハーサル完了',
-					'全 3 場面のカットと環境音を同期済み',
-					'1 時間前',
-				],
+			pendingCount: (n) => `未対応 ${n}`,
+			resolvedLabel: (n) => `対応済み · ${n}`,
+			noticeWorks: ['霧港からの手紙', '北岸の旧便り'],
+			noticeItems: {
+				n1: ['林霧の雨夜立ち絵候補が揃いました', '3 分前'],
+				n2: ['第 02 章終盤の台詞案を確認待ち', '18 分前'],
+				r1: ['第 01 章の演出リハーサル完了', '1 時間前'],
+				r2: ['灯台の雨夜配色を確認済み', '3 時間前'],
+				n3: ['第 04 章の人物相関を更新', '42 分前'],
+				r3: ['序章の文体チェック通過', '昨日'],
+			},
+			toggleSelectMode: '一括選択',
+			doneSelectMode: '選択を終了',
+			scriptPreviewHeading: '第 01 章 · 第 02 場 · 灯台ポーチでの開封',
+			scriptPreviewLines: [
+				'海霧が石段を越えて流れ込み、ひとつの暖灯が滲んだ消印だけを浮かび上がらせた。',
+				'林霧は遠い霧笛が消えるのを待ってから、封筒の口から便箋を引き抜いた。',
+				'左列は幅 280px の非複数選択モードで、巻見出し・章行・現在章の場面のみを静かに並べます。',
 			],
 			dialogTitle: '第一巻テスト版の書き出し確認',
 			dialogBody:
@@ -1385,11 +1400,9 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 			currentLabel: '現在版',
 			candidateLabel: '新規候補',
 			detailLabel: '設定を見る',
-			runningStatus: '林霧の微表情を描き直しています…',
-			failedStatus: '通信が途切れました。再試行してください',
+			failedStatus: '通信が途切れました',
 			retryLabel: 'やり直す',
 			retryingStatus: '描き直しを再投入しました…',
-			pierWarning: '前回の生成が途中で終了しました',
 			items: [
 				['林霧 · 雨夜コート立ち絵', '立ち絵 · 3:4'],
 				['霧港埠頭 · 夕暮れの防波堤', '背景 · 16:9'],
@@ -1419,7 +1432,6 @@ export const COMPOSITE_COPY: Record<GalleryLang, CompositeViewsCopy> = {
 					'1 件に影響',
 				],
 			],
-			impactStatePrefix: '現在の選択：',
 		},
 		chat: {
 			pageTitle: '演出ステージ · 制作チャット',

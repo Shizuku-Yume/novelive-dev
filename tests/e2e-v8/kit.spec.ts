@@ -53,6 +53,38 @@ async function boxOf(testId: string, selector?: string) {
 	return box as { x: number; y: number; width: number; height: number }
 }
 
+/** 使用 Canvas 2D 将可能半透明的前景色叠加到背景色上，计算真实 sRGB WCAG 对比度。 */
+async function wcagContrast(fgCss: string, bgCss: string): Promise<number> {
+	return page.evaluate(
+		({ fg, bg }) => {
+			const canvas = document.createElement('canvas')
+			canvas.width = 1
+			canvas.height = 1
+			const ctx = canvas.getContext('2d')
+			if (!ctx) return 0
+			const sample = (layers: string[]): [number, number, number] => {
+				ctx.clearRect(0, 0, 1, 1)
+				for (const color of layers) {
+					ctx.fillStyle = color
+					ctx.fillRect(0, 0, 1, 1)
+				}
+				const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+				return [r / 255, g / 255, b / 255]
+			}
+			const lum = ([r, g, b]: [number, number, number]) => {
+				const lin = (v: number) =>
+					v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+				return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+			}
+			const bgLum = lum(sample([bg]))
+			const fgLum = lum(sample([bg, fg]))
+			const [hi, lo] = fgLum > bgLum ? [fgLum, bgLum] : [bgLum, fgLum]
+			return (hi + 0.05) / (lo + 0.05)
+		},
+		{ fg: fgCss, bg: bgCss },
+	)
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test('kit controls: every primitive is interactive', async () => {
@@ -73,13 +105,30 @@ test('kit controls: every primitive is interactive', async () => {
 		'false',
 	)
 
-	// —— 流程轨：已完成阶段可回看 ——
+	// —— 流程轨（M6）：已完成阶段可回看，步骤间为水平 1px 横线、无滑动底色、当前步加粗 ——
 	const rail = page.getByTestId('kit-flowrail')
 	await rail.getByRole('button', { name: '插图' }).click()
 	await expect(page.getByTestId('kit-flow-state')).toContainText('插图')
-	// 当前步标 aria-current
-	await expect(rail.locator('[aria-current="step"]')).toContainText('画风')
-
+	const currentStep = rail.locator('[aria-current="step"]')
+	await expect(currentStep).toContainText('画风')
+	await expect(currentStep).toHaveCSS('font-weight', '700')
+	const railCheck = await rail.evaluate((el) => {
+		const seps = Array.from(el.querySelectorAll('i')).map((sep) => {
+			const r = sep.getBoundingClientRect()
+			return { width: r.width, height: r.height }
+		})
+		const hasSliding = el.querySelector('[data-sliding-indicator]') !== null
+		const cur = el.querySelector<HTMLElement>('[aria-current="step"]')
+		const curBg = cur ? getComputedStyle(cur).backgroundColor : ''
+		return { seps, hasSliding, curBg }
+	})
+	expect(railCheck.hasSliding).toBe(false)
+	expect(railCheck.seps.length).toBeGreaterThanOrEqual(4)
+	for (const sep of railCheck.seps) {
+		expect(Math.round(sep.height)).toBe(1)
+		expect(sep.width).toBeGreaterThan(10)
+	}
+	expect(railCheck.curBg).toMatch(/rgba?\(0,\s*0,\s*0,\s*0\)|transparent/)
 	// —— 步骤条：点击已走过的步骤回退 ——
 	const stepper = page.getByTestId('kit-stepper')
 	await stepper.getByRole('button', { name: /整理目录/ }).click()
@@ -203,9 +252,15 @@ test('kit controls: every primitive is interactive', async () => {
 	await page.getByTestId('kit-dd-copy').click()
 	await expect(page.getByTestId('kit-action-state')).toContainText('复制预设')
 
-	// —— 内容原语存在性 ——
+	// —— 内容原语存在性 + minor（「已发布」统一用 circle-check，不再用星形） ——
 	await expect(page.getByTestId('kit-status-words')).toContainText('已完成')
 	await expect(page.getByTestId('kit-status-tags')).toContainText('渲染失败')
+	const publishedTag = page
+		.getByTestId('kit-status-tags')
+		.locator('span', { hasText: '已发布' })
+		.first()
+	await expect(publishedTag.locator('svg circle')).toHaveCount(1)
+	await expect(publishedTag.locator('svg polygon')).toHaveCount(0)
 	await expect(
 		page.getByTestId('kit-progress').getByRole('progressbar'),
 	).toHaveCount(3)
@@ -556,14 +611,31 @@ test('kit T1 standard: page metrics, backlink & fixed tile frames', async () => 
 		const avatarSm = await boxOf('kit-tile-avatar-sm', '[data-tile-frame]')
 		expect(Math.round(avatarSm.width)).toBe(24)
 		expect(Math.round(avatarSm.height)).toBe(24)
+
+		// B2：1440 收起演示迁移到 T1 双列 420 右列
+		const right1440 = page.getByTestId('kit-pane-right-1440')
+		const collapsed1440 = page.getByTestId('kit-collapsed-aside-1440')
+		if (vp.width >= 1440) {
+			await expect(right1440).toBeVisible()
+			await expect(right1440).toHaveAttribute('data-pane-width', '420')
+			expect(
+				Math.abs((await boxOf('kit-pane-right-1440')).width - 420),
+			).toBeLessThanOrEqual(2)
+			await expect(collapsed1440).toBeHidden()
+		} else {
+			await expect(right1440).toBeHidden()
+			await expect(collapsed1440).toBeVisible()
+		}
 	}
 
-	// BackLink 交互:点击后状态行切换
-	const state = page.getByTestId('kit-t1-back-state')
-	const idle = await state.textContent()
+	// 标准页不露出调试文字；BackLink 交互通过数据属性验证
+	await expect(page.getByTestId('kit-t1-page')).not.toContainText(
+		'返回链接未触发',
+	)
+	const t1Body = page.getByTestId('kit-t1-body')
+	await expect(t1Body).toHaveAttribute('data-back-triggered', 'false')
 	await page.getByTestId('kit-t1-backlink').click()
-	await expect(state).not.toHaveText(idle ?? '')
-
+	await expect(t1Body).toHaveAttribute('data-back-triggered', 'true')
 	// 可选中图格:点击切换选中态
 	const selState = page.getByTestId('kit-tile-selected-state')
 	const selIdle = await selState.textContent()
@@ -577,13 +649,18 @@ test('kit T2 workbench: chrome metrics, scroll isolation & breakpoints', async (
 		await page.getByTestId('kit-view-workbench').click()
 		await page.getByTestId('kit-t2-tab-workbench').click()
 
-		// 文档根不滚动:只滚内容列
+		// M7：T2 外框 248 侧栏占位存在，且文档根与各列均无横向/纵向溢出
+		await expect(page.getByTestId('kit-t2-frame')).toBeVisible()
+		expect(
+			Math.abs((await boxOf('kit-t2-sidebar')).width - 248),
+		).toBeLessThanOrEqual(2)
 		const docOverflow = await page.evaluate(
 			() => document.documentElement.scrollHeight - window.innerHeight,
 		)
 		expect(docOverflow).toBeLessThanOrEqual(0)
+		await expectNoHorizontalOverflow('kit-pane-main-vp')
 
-		// 1600 断点:右侧栏与收起草签条
+		// 1600 断点:右侧栏与收起草签条（收起条与 ReadingColumn 左沿对齐）
 		const right1600 = page.getByTestId('kit-pane-right-1600')
 		const collapsed = page.getByTestId('kit-collapsed-aside-1600')
 		if (vp.width >= 1600) {
@@ -592,6 +669,9 @@ test('kit T2 workbench: chrome metrics, scroll isolation & breakpoints', async (
 		} else {
 			await expect(right1600).toBeHidden()
 			await expect(collapsed).toBeVisible()
+			const chipBox = await boxOf('kit-collapsed-aside-1600')
+			const readingBox = await boxOf('kit-reading-820')
+			expect(Math.abs(chipBox.x - readingBox.x)).toBeLessThanOrEqual(2)
 		}
 		// 1920 档核验各列宽变体、ReadingColumn 820px 及宽度 token 解析
 		if (vp.width === 1920) {
@@ -650,18 +730,25 @@ test('kit T2 workbench: chrome metrics, scroll isolation & breakpoints', async (
 			})
 		}
 
-		// 素材出错一屏页:1440 断点
+		// B2：素材出错一屏页右列「怎么处理」（宽 260）在 1280 / 1440 / 1920 三档均显示，且无横向溢出
 		await page.getByTestId('kit-t2-tab-errorfit').click()
-		const right1440 = page.getByTestId('kit-pane-right-1440')
-		if (vp.width >= 1440) {
-			await expect(right1440).toBeVisible()
-			await expect(right1440).toHaveAttribute('data-pane-width', '260')
-			expect(
-				Math.abs((await boxOf('kit-pane-right-1440')).width - 260),
-			).toBeLessThanOrEqual(2)
-		} else {
-			await expect(right1440).toBeHidden()
-		}
+		const errActions = page.getByTestId('kit-pane-error-actions')
+		await expect(errActions).toBeVisible()
+		await expect(errActions).toHaveAttribute('data-pane-width', '260')
+		expect(
+			Math.abs((await boxOf('kit-pane-error-actions')).width - 260),
+		).toBeLessThanOrEqual(2)
+		const errActionBtn = await boxOf('kit-err-action-1')
+		expect(Math.round(errActionBtn.height)).toBe(36)
+		expect(errActionBtn.width).toBeGreaterThanOrEqual(200)
+		await expect(
+			page.getByTestId('kit-err-action-1').locator('svg'),
+		).toBeVisible()
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth - window.innerWidth,
+			),
+		).toBeLessThanOrEqual(0)
 		await page.getByTestId('kit-t2-tab-workbench').click()
 	}
 
@@ -767,7 +854,7 @@ test('kit T2 workbench: chrome metrics, scroll isolation & breakpoints', async (
 	expect(await leftVp.evaluate((el) => el.scrollTop)).toBe(leftAfter)
 })
 
-test('kit T2 error-fit: one-screen asset error layout at 1440', async () => {
+test('kit T2 error-fit: one-screen asset error layout at 1440 & M2 flush spacing at 1920', async () => {
 	await resizeV8Window(app, page, 1440, 900)
 	await page.getByTestId('kit-view-workbench').click()
 	await page.getByTestId('kit-t2-tab-errorfit').click()
@@ -791,6 +878,19 @@ test('kit T2 error-fit: one-screen asset error layout at 1440', async () => {
 			Math.ceil(paneBox.y + paneBox.height),
 		)
 	}
+
+	// M2：1920×1080 下 remaining 主图紧贴上方错误横幅、说明紧跟图下方，上下均无大空带
+	await resizeV8Window(app, page, 1920, 1080)
+	const banner1920 = await boxOf('kit-err-banner')
+	const img1920 = await boxOf('kit-zoom-remaining', '[data-zoom-img]')
+	const usage1920 = await boxOf('kit-err-usage')
+	const topGap = img1920.y - (banner1920.y + banner1920.height)
+	const bottomGap = usage1920.y - (img1920.y + img1920.height)
+	expect(img1920.height).toBeLessThanOrEqual(1080 - 360 + 2)
+	expect(topGap).toBeGreaterThanOrEqual(0)
+	expect(topGap).toBeLessThanOrEqual(32)
+	expect(bottomGap).toBeGreaterThanOrEqual(0)
+	expect(bottomGap).toBeLessThanOrEqual(32)
 })
 
 test('kit T3 stage shell: contained preview & fullscreen overlay', async () => {
@@ -990,11 +1090,50 @@ async function readSurfacePaint(testId: string) {
 	})
 }
 
-test('kit data & feedback: directory, 500-chapter virtualization, sortable, citation & overlays', async () => {
-	await resizeV8Window(app, page, 1440, 900)
+test('kit data & feedback: directory, M3 notices, M5 NeedGrid, M7 1280 fit, 500-chapter virtualization & overlays', async () => {
+	// M7：1280 宽带外框无横向溢出
+	await resizeV8Window(app, page, 1280, 800)
 	await page.getByTestId('kit-view-data').click()
 	await expect(page.getByTestId('kit-data-page')).toBeVisible()
 	await expectNoHorizontalOverflow('kit-data-main-vp')
+
+	// M5：NeedGrid 在 1440 与 1920 下卡片铺满整行，最右卡右沿与下方目录右沿对齐
+	for (const vp of [
+		{ width: 1440, height: 900 },
+		{ width: 1920, height: 1080 },
+	] as const) {
+		await resizeV8Window(app, page, vp.width, vp.height)
+		await expectNoHorizontalOverflow('kit-data-main-vp')
+		const align = await page.evaluate(() => {
+			const grid = document.querySelector<HTMLElement>(
+				'[data-testid="kit-need-grid"]',
+			)
+			const nav = document.querySelector<HTMLElement>(
+				'[data-testid="kit-chapter-nav"]',
+			)
+			if (!grid || !nav) return null
+			const cards = Array.from(
+				grid.lastElementChild?.children ?? [],
+			) as HTMLElement[]
+			if (cards.length === 0) return null
+			const maxCardRight = Math.max(
+				...cards.map((c) => c.getBoundingClientRect().right),
+			)
+			return {
+				cardRight: maxCardRight,
+				navRight: nav.getBoundingClientRect().right,
+			}
+		})
+		expect(align).not.toBeNull()
+		if (align) {
+			expect(
+				Math.abs(align.cardRight - align.navRight),
+				`${vp.width} NeedGrid 右沿对齐下方目录`,
+			).toBeLessThanOrEqual(4)
+		}
+	}
+
+	await resizeV8Window(app, page, 1440, 900)
 
 	// VolumeList：切换激活卷并展开嵌套作品
 	const volList = page.getByTestId('kit-volume-list')
@@ -1012,8 +1151,9 @@ test('kit data & feedback: directory, 500-chapter virtualization, sortable, cita
 		'确认林雾灯塔回眸候选图',
 	)
 
-	// ChapterNav：点选第 02 章展开其场次；批量勾选弹出 batch SelectionToolbar 并可清空
+	// ChapterNav：默认非多选态（无复选框）；点选第 02 章展开其场次
 	const nav = page.getByTestId('kit-chapter-nav')
+	await expect(nav.locator('input[type="checkbox"]')).toHaveCount(0)
 	// 唯一卷章场目录原语校验: kit/data 仅导出 ChapterNav 一个章目录组件，普通与 500 章视图均经其渲染
 	const dataIndexSrc = await readFile(
 		new URL('../../packages/ui/src/kit/data/index.ts', import.meta.url),
@@ -1058,6 +1198,60 @@ test('kit data & feedback: directory, 500-chapter virtualization, sortable, cita
 	await ch1Row.getByRole('button', { name: '切换是否参与改编' }).click()
 	await expect(ch1Row).not.toHaveAttribute('data-excluded', 'true')
 
+	// minor：ChapterNav 弱化文字（「不参与改编」与选中场次元信息）亮暗对比度均 ≥ 4.5:1
+	for (const theme of ['light', 'dark'] as const) {
+		await setTheme(page, theme)
+		await expect
+			.poll(
+				async () => {
+					const colors = await page.evaluate(() => {
+						const navEl = document.querySelector<HTMLElement>(
+							'[data-testid="kit-chapter-nav"]',
+						)
+						const paneEl = document.querySelector<HTMLElement>(
+							'[data-testid="kit-data-main"]',
+						)
+						const excludedTitle = navEl?.querySelector<HTMLElement>(
+							'[data-chapter-id="ch-3"] button span:nth-of-type(2)',
+						)
+						const activeScene = navEl?.querySelector<HTMLElement>(
+							'[data-scene-id="sc-2-1"]',
+						)
+						const sceneMeta =
+							activeScene?.querySelector<HTMLElement>('span:last-of-type')
+						const paneBg = paneEl
+							? getComputedStyle(paneEl).backgroundColor
+							: ''
+						const sceneBg = activeScene
+							? getComputedStyle(activeScene).backgroundColor
+							: paneBg
+						return {
+							paneBg,
+							excludedColor: excludedTitle
+								? getComputedStyle(excludedTitle).color
+								: '',
+							sceneBg:
+								sceneBg === 'rgba(0, 0, 0, 0)' || sceneBg === 'transparent'
+									? paneBg
+									: sceneBg,
+							sceneMetaColor: sceneMeta
+								? getComputedStyle(sceneMeta).color
+								: '',
+						}
+					})
+					return Math.min(
+						await wcagContrast(colors.excludedColor, colors.paneBg),
+						await wcagContrast(colors.sceneMetaColor, colors.sceneBg),
+					)
+				},
+				{ message: `${theme} ChapterNav 弱化文字对比度` },
+			)
+			.toBeGreaterThanOrEqual(4.5)
+	}
+	await setTheme(page, 'light')
+
+	// 切换到批量选择态验证 SelectionToolbar，然后还原回默认非多选态
+	await page.getByTestId('kit-chapter-select-toggle').click()
 	await nav.locator('[data-chapter-id="ch-1"] label').first().click()
 	await nav.locator('[data-chapter-id="ch-2"] label').first().click()
 	const batchBar = page.getByTestId('kit-selection-batch')
@@ -1065,6 +1259,8 @@ test('kit data & feedback: directory, 500-chapter virtualization, sortable, cita
 	await expect(batchBar).toContainText('2')
 	await batchBar.getByRole('button', { name: '取消' }).click()
 	await expect(batchBar).toBeHidden()
+	await page.getByTestId('kit-chapter-select-toggle').click()
+	await expect(nav.locator('input[type="checkbox"]')).toHaveCount(0)
 
 	// Floating SelectionToolbar：触发打开与关闭
 	await page.getByTestId('kit-selection-floating-trigger').click()
@@ -1165,7 +1361,8 @@ test('kit data & feedback: directory, 500-chapter virtualization, sortable, cita
 
 	await page.getByTestId('kit-data-tab-directory').click()
 
-	// Popover（铃铛通知）：380px 宽、高度 ≤ 70vh、实底不透明无 backdropFilter、Esc 关闭
+	// M3 Popover（铃铛通知）：380px 宽、≤70vh、实底不透明、按作品分组、28 封面/组头/透明行 ≥44、
+	// 组间 hairline、已处理折叠区、页头关闭钮、底部居中「全部标为已读」、暗色下层级不反
 	await page.getByTestId('kit-popover-trigger').click()
 	const popover = page.getByTestId('kit-popover-notifications')
 	await expect(popover).toBeVisible()
@@ -1187,7 +1384,67 @@ test('kit data & feedback: directory, 500-chapter virtualization, sortable, cita
 	const popPaint = await readSurfacePaint('kit-popover-notifications')
 	expect(popPaint.alpha).toBe(1)
 	expect(popPaint.backdropFilter).toBe('none')
-	await page.keyboard.press('Escape')
+
+	const group1 = page.getByTestId('kit-notice-group-fogport')
+	const group2 = page.getByTestId('kit-notice-group-northshore')
+	await expect(group1).toBeVisible()
+	await expect(group2).toBeVisible()
+	await expect(group2).toHaveCSS('border-top-width', '1px')
+	const coverWidth = await group1
+		.locator('img')
+		.first()
+		.evaluate((el) => Math.round(el.getBoundingClientRect().width))
+	expect(coverWidth).toBe(28)
+
+	const rowN1 = page.getByTestId('kit-notice-row-n1')
+	const rowBox = await boxOf('kit-notice-row-n1')
+	expect(rowBox.height).toBeGreaterThanOrEqual(44)
+	const rowPaint = await readSurfacePaint('kit-notice-row-n1')
+	expect(rowPaint.alpha).toBe(0)
+	await expect(rowN1).toHaveCSS('border-top-width', '0px')
+
+	// M3-4：悬停可点击通知行时淡底为 --accent-wash（row 有 --dur-press 过渡，用轮询等待终态）
+	const accentWash = await page.evaluate(() => {
+		const probe = document.createElement('div')
+		probe.style.backgroundColor = 'var(--accent-wash)'
+		document.body.appendChild(probe)
+		const resolved = getComputedStyle(probe).backgroundColor
+		probe.remove()
+		return resolved
+	})
+	await rowN1.hover()
+	await expect(rowN1).toHaveCSS('background-color', accentWash)
+	const hoverPaint = await readSurfacePaint('kit-notice-row-n1')
+	expect(hoverPaint.alpha).toBeGreaterThan(0)
+	await page.mouse.move(0, 0)
+
+	// 已处理折叠区可展开
+	const resolvedDetails = group1.locator('details')
+	await expect(resolvedDetails).toHaveCount(1)
+	await resolvedDetails.locator('summary').click()
+	await expect(page.getByTestId('kit-notice-row-r1')).toBeVisible()
+	await resolvedDetails.locator('summary').click()
+
+	// 底部居中「全部标为已读」
+	const markReadBox = await boxOf('kit-popover-mark-read')
+	expect(
+		Math.abs(
+			markReadBox.x + markReadBox.width / 2 - (popBox.x + popBox.width / 2),
+		),
+	).toBeLessThanOrEqual(4)
+
+	// 暗色下浮层不透明且通知行保持透明底，绝不出现比浮层更暗的嵌套卡片
+	await setTheme(page, 'dark')
+	const darkPopPaint = await readSurfacePaint('kit-popover-notifications')
+	const darkRowPaint = await readSurfacePaint('kit-notice-row-n1')
+	expect(darkPopPaint.alpha).toBe(1)
+	expect(darkRowPaint.alpha).toBe(0)
+	await setTheme(page, 'light')
+
+	// 页头关闭按钮可关闭浮层
+	const popClose = page.getByTestId('kit-popover-notifications-close')
+	await expect(popClose).toBeVisible()
+	await popClose.click()
 	await expect(popover).toBeHidden()
 
 	// Dialog：打开与 Esc 关闭
@@ -1221,14 +1478,27 @@ test('kit usage: KPI grid, SeriesChart colors, DataTable sort, ConfirmBar & zero
 
 	await resizeV8Window(app, page, 1440, 900)
 
-	// KpiGrid：5 格指标、不含货币符号
+	// KpiGrid：5 格指标、不含货币符号、无顶部彩色短横（minor）
 	const kpiGrid = page.getByTestId('kit-kpi-grid')
 	await expect(kpiGrid.locator(':scope > div')).toHaveCount(5)
+	await expect(kpiGrid.locator('[data-c]')).toHaveCount(0)
 	const kpiText = (await kpiGrid.textContent()) ?? ''
 	expect(kpiText).not.toMatch(/[¥$€]|USD|CNY/)
 
-	// SeriesChart：高度 ~300px，各系列色解析为互异的彩色（非灰阶）
+	// SeriesChart：高度 ~300px，图例色块圆角为 2–3px 方块（不是 6px 正圆），各系列色互异
 	const chart = page.getByTestId('kit-series-chart')
+	const legendRadii = await chart
+		.locator('ul li span[data-c]')
+		.evaluateAll((els) =>
+			els.map((el) =>
+				Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
+			),
+		)
+	expect(legendRadii.length).toBe(4)
+	for (const r of legendRadii) {
+		expect(r).toBeGreaterThanOrEqual(2)
+		expect(r).toBeLessThanOrEqual(3.5)
+	}
 	const svgBox = await boxOf('kit-series-chart', 'svg')
 	expect(Math.abs(svgBox.height - 300)).toBeLessThanOrEqual(4)
 	const seriesColors = await chart.locator('svg rect').evaluateAll((rects) => {
@@ -1282,21 +1552,77 @@ test('kit usage: KPI grid, SeriesChart colors, DataTable sort, ConfirmBar & zero
 	)
 })
 
-test('kit compare: responsive grid, 220px frames, selection outline & impact dispositions', async () => {
+test('kit compare: B1 aspect ratios, M4 sunken pane, 1440 one-screen 4 cards & impact dispositions', async () => {
+	const expectedRatios: Record<string, number> = {
+		portrait: 3 / 4,
+		scene: 16 / 9,
+		expression: 1,
+	}
 	for (const vp of V8_VIEWPORTS) {
 		await resizeV8Window(app, page, vp.width, vp.height)
 		await page.getByTestId('kit-view-compare').click()
 		await expect(page.getByTestId('kit-compare-page')).toBeVisible()
 		await expectNoHorizontalOverflow('kit-compare-scroll')
 
-		// 所有候选图框高严格 220px（±2）
-		const imageHeights = await page
+		// B1：各比例（立绘 3:4、场景 16:9、表情 1:1）图框严格跟随素材比例，且图高 ≤ 220px
+		const frames = await page
 			.getByTestId('kit-candidate-compare')
-			.locator('[data-compare-image]')
-			.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
-		expect(imageHeights.length).toBeGreaterThanOrEqual(4)
-		for (const h of imageHeights) {
-			expect(Math.abs(h - 220)).toBeLessThanOrEqual(2)
+			.locator('[data-compare-item]')
+			.evaluateAll((cards) =>
+				cards.flatMap((card) => {
+					const aspect = card.getAttribute('data-aspect') ?? 'portrait'
+					const id = card.getAttribute('data-compare-item') ?? ''
+					const status = card.getAttribute('data-status') ?? ''
+					const cardW = card.getBoundingClientRect().width
+					return Array.from(
+						card.querySelectorAll<HTMLElement>('[data-compare-image]'),
+					).map((img) => {
+						const r = img.getBoundingClientRect()
+						return {
+							id,
+							aspect,
+							status,
+							cardW,
+							width: r.width,
+							height: r.height,
+						}
+					})
+				}),
+			)
+		expect(frames.length).toBeGreaterThanOrEqual(7)
+		for (const f of frames) {
+			const expected = expectedRatios[f.aspect] ?? 3 / 4
+			expect(f.height, `${vp.label} ${f.id} 图高 ≤ 220`).toBeLessThanOrEqual(
+				222,
+			)
+			expect(
+				Math.abs(f.width / f.height - expected),
+				`${vp.label} ${f.id} (${f.aspect}) 宽高比`,
+			).toBeLessThanOrEqual(0.06)
+			if (f.status === 'failed') {
+				expect(
+					f.width,
+					`${vp.label} 失败态单图宽度 ≤ 220*ratio`,
+				).toBeLessThanOrEqual(220 * expected + 2)
+				expect(f.width, `${vp.label} 失败态单图不铺满整卡`).toBeLessThan(
+					f.cardW - 60,
+				)
+			}
+		}
+
+		// 1440×900 下四张卡全部落在面板可视区域内一屏放下
+		if (vp.width === 1440) {
+			const panelBox = await boxOf('kit-compare-main')
+			const cardBottoms = await page
+				.getByTestId('kit-candidate-compare')
+				.locator('[data-compare-item]')
+				.evaluateAll((cards) =>
+					cards.map((c) => c.getBoundingClientRect().bottom),
+				)
+			expect(cardBottoms.length).toBe(4)
+			for (const bottom of cardBottoms) {
+				expect(bottom).toBeLessThanOrEqual(panelBox.y + panelBox.height + 1)
+			}
 		}
 
 		// 1920 宽下第一行至少 3 张卡片并排
@@ -1312,6 +1638,45 @@ test('kit compare: responsive grid, 220px frames, selection outline & impact dis
 	}
 
 	await resizeV8Window(app, page, 1440, 900)
+
+	// compare minor：失败态错误文案只出现一次，且页面无「当前处置：」调试文字
+	const failedCard = page
+		.getByTestId('kit-candidate-compare')
+		.locator('[data-compare-item="pier-redraw"]')
+	await expect(
+		failedCard.locator('[data-compare-status="failed"]'),
+	).toHaveCount(1)
+	await expect(failedCard).not.toContainText('上次生成未完成')
+	await expect(page.getByTestId('kit-compare-page')).not.toContainText(
+		'当前处置',
+	)
+
+	// M4：CompareView 主列 data-tone="sunken"，亮暗主题下均与卡片 --surface-raised 底色可区分
+	const compareMain = page.getByTestId('kit-compare-main')
+	await expect(compareMain).toHaveAttribute('data-tone', 'sunken')
+	for (const theme of ['light', 'dark'] as const) {
+		await setTheme(page, theme)
+		await expect
+			.poll(
+				() =>
+					page.evaluate(() => {
+						const main = document.querySelector<HTMLElement>(
+							'[data-testid="kit-compare-main"]',
+						)
+						const card = document.querySelector<HTMLElement>(
+							'[data-compare-item="lin-portrait"]',
+						)
+						if (!main || !card) return false
+						return (
+							getComputedStyle(main).backgroundColor !==
+							getComputedStyle(card).backgroundColor
+						)
+					}),
+				{ message: `${theme} 下沉主列底色应与卡片底色不同` },
+			)
+			.toBe(true)
+	}
+	await setTheme(page, 'light')
 
 	// 点击候选选项：aria-pressed 变 true、主色外框描边出现、右上勾标渲染
 	const candBtn = page
@@ -1335,25 +1700,56 @@ test('kit compare: responsive grid, 220px frames, selection outline & impact dis
 	expect(outline.width).toBeGreaterThanOrEqual(2)
 	await expect(candBtn.locator('[data-compare-image] svg')).toBeVisible()
 
-	// ImpactList：逐项处置 SegmentedTabs 更新状态
-	const impactList = page.getByTestId('kit-impact-list')
-	await expect(page.getByTestId('kit-impact-state')).toContainText(
-		'第 01 章 · 灯塔门廊拆信：同步重绘',
-	)
-	await impactList
+	// ImpactList：逐项处置 SegmentedTabs 更新选中态
+	const impact1 = page
+		.getByTestId('kit-impact-list')
 		.locator('[data-impact-item="imp-1"]')
-		.getByRole('tab', { name: '暂缓处理' })
-		.click()
-	await expect(page.getByTestId('kit-impact-state')).toContainText(
-		'第 01 章 · 灯塔门廊拆信：暂缓处理',
+	await expect(impact1.getByRole('tab', { name: '同步重绘' })).toHaveAttribute(
+		'aria-selected',
+		'true',
+	)
+	await impact1.getByRole('tab', { name: '暂缓处理' }).click()
+	await expect(impact1.getByRole('tab', { name: '暂缓处理' })).toHaveAttribute(
+		'aria-selected',
+		'true',
 	)
 })
 
-test('kit chat: 392px opaque overlay, maximize, 50% composer cap, image paste & cards', async () => {
-	await resizeV8Window(app, page, 1440, 900)
+test('kit chat: 392px opaque overlay, M1 quote contrast, maximize, 50% composer cap, image paste & cards', async () => {
+	// M7：1280 宽带外框无横向溢出
+	await resizeV8Window(app, page, 1280, 800)
 	await page.getByTestId('kit-view-chat').click()
+	await expectNoHorizontalOverflow('kit-chat-scroll')
+
+	await resizeV8Window(app, page, 1440, 900)
 	const panel = page.getByTestId('kit-chat-panel')
 	await expect(panel).toBeVisible()
+	await expect(panel).toHaveAttribute('data-over-stage', 'false')
+
+	// M1：用户气泡引用行计算色相对气泡底色在亮色与暗色下对比度均 ≥ 4.5:1
+	for (const theme of ['light', 'dark'] as const) {
+		await setTheme(page, theme)
+		await expect
+			.poll(
+				async () => {
+					const quoteColors = await page.evaluate(() => {
+						const userRow = document.querySelector<HTMLElement>(
+							'[data-testid="kit-message-list"] [data-sender="user"]',
+						)
+						const bubble = userRow?.firstElementChild as HTMLElement | null
+						const quote = bubble?.querySelector<HTMLElement>('span')
+						return {
+							fg: quote ? getComputedStyle(quote).color : '',
+							bg: bubble ? getComputedStyle(bubble).backgroundColor : '',
+						}
+					})
+					return wcagContrast(quoteColors.fg, quoteColors.bg)
+				},
+				{ message: `${theme} 用户气泡引用行对比度` },
+			)
+			.toBeGreaterThanOrEqual(4.5)
+	}
+	await setTheme(page, 'light')
 
 	// 等待入场动画落定后测量几何与表面
 	await page.waitForTimeout(320)
@@ -1463,7 +1859,7 @@ test('kit chat: 392px opaque overlay, maximize, 50% composer cap, image paste & 
 	await expect(imgCard.locator('button')).toHaveCount(0)
 })
 
-test('kit composite matrices (data / notifications / usage / compare / chat)', async () => {
+test('kit composite matrices (data / chapternav-280 / notifications / usage / compare / chat / chat-max)', async () => {
 	await page.getByTestId('kit-view-data').click()
 	await page.getByTestId('kit-data-tab-directory').click()
 	for (const vp of ['kit-data-left-vp', 'kit-data-main-vp']) {
@@ -1472,6 +1868,18 @@ test('kit composite matrices (data / notifications / usage / compare / chat)', a
 		})
 	}
 	await shootMatrix(app, page, 'kit-data')
+
+	// 补拍：ChapterNav 放在 280 宽列、非多选态
+	await page.getByTestId('kit-data-tab-narrow280').click()
+	await expect(page.getByTestId('kit-chapternav-280')).toBeVisible()
+	expect(
+		Math.abs((await boxOf('kit-data-nav-280')).width - 280),
+	).toBeLessThanOrEqual(2)
+	await expect(
+		page.getByTestId('kit-chapternav-280').locator('input[type="checkbox"]'),
+	).toHaveCount(0)
+	await shootMatrix(app, page, 'kit-chapternav-280')
+	await page.getByTestId('kit-data-tab-directory').click()
 
 	await page.getByTestId('kit-popover-trigger').click()
 	await expect(page.getByTestId('kit-popover-notifications')).toBeVisible()
@@ -1492,8 +1900,17 @@ test('kit composite matrices (data / notifications / usage / compare / chat)', a
 	await shootMatrix(app, page, 'kit-compare')
 
 	await page.getByTestId('kit-view-chat').click()
-	await expect(page.getByTestId('kit-chat-panel')).toBeVisible()
+	const chatPanel = page.getByTestId('kit-chat-panel')
+	await expect(chatPanel).toBeVisible()
 	await shootMatrix(app, page, 'kit-chat')
+
+	// 补拍：ChatPanel 最大化态（同底色、内容限宽 820）
+	await chatPanel.getByRole('button', { name: '最大化' }).click()
+	await expect(chatPanel).toHaveAttribute('data-maximized', 'true')
+	await page.waitForTimeout(260)
+	await shootMatrix(app, page, 'kit-chat-max')
+	await chatPanel.getByRole('button', { name: '还原' }).click()
+	await expect(chatPanel).toHaveAttribute('data-maximized', 'false')
 
 	await page.getByTestId('kit-view-controls').click()
 })

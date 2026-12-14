@@ -1,4 +1,4 @@
-/* 「需要你」事项网格：auto-fill 卡网格，窄面板不溢出 */
+/* 「需要你」事项网格：auto-fit 卡网格铺满整行、右侧不留空轨道，窄面板不溢出 */
 
 .root {
 	display: flex;
@@ -15,7 +15,7 @@
 .grid {
 	display: grid;
 	grid-template-columns: repeat(
-			auto-fill,
+			auto-fit,
 			minmax(min(var(--pane-w-260), 100%), 1fr)
 		);
 	gap: var(--space-4);

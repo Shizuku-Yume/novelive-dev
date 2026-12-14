@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import {
 	type ReactNode,
 	type RefObject,
@@ -7,6 +8,7 @@ import {
 	useRef,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { IconButton } from '../controls/IconButton'
 import { ScrollArea } from '../layout/ScrollArea'
 import { usePresence, useRetained } from '../motion/Motion'
 import styles from './Popover.module.css'
@@ -24,7 +26,11 @@ export interface PopoverProps {
 	/** 锚元素：浮层相对它定位并随其移动/缩放重排 */
 	anchorRef: RefObject<HTMLElement | null>
 	title?: ReactNode
+	/** 传入时在页头右侧渲染关闭图标按钮（IconButton icon={X} variant="ghost" size="sm" onClick={onClose}），data-testid 为 testId ? `${testId}-close` : undefined */
+	closeLabel?: string
 	footer?: ReactNode
+	/** 底栏对齐方式，默认 'between'；'center' 时底部居中（用于「全部标为已读」） */
+	footerAlign?: 'between' | 'center'
 	/** notifications = 380px × ≤70vh（铃铛通知浮层）；source = 400px 原文引用浮层；auto = 内容自适应宽 */
 	size?: PopoverSize
 	placement?: PopoverPlacement
@@ -56,7 +62,9 @@ export function Popover({
 	onClose,
 	anchorRef,
 	title,
+	closeLabel,
 	footer,
+	footerAlign = 'between',
 	size = 'notifications',
 	placement = 'bottom-start',
 	scroll = true,
@@ -66,7 +74,10 @@ export function Popover({
 	children,
 }: PopoverProps) {
 	const { mounted, state } = usePresence(open, 140)
-	const shown = useRetained({ title, footer, children, ariaLabel }, open)
+	const shown = useRetained(
+		{ title, closeLabel, footer, footerAlign, children, ariaLabel },
+		open,
+	)
 	const shellRef = useRef<HTMLDivElement>(null)
 	const titleId = useId()
 
@@ -156,16 +167,31 @@ export function Popover({
 				data-state={state}
 				data-testid={testId}
 			>
-				{shown.title ? (
+				{shown.title || shown.closeLabel ? (
 					<div className={styles.header}>
-						<h2 id={titleId} className={styles.title}>
-							{shown.title}
-						</h2>
+						{shown.title ? (
+							<h2 id={titleId} className={styles.title}>
+								{shown.title}
+							</h2>
+						) : null}
+						{shown.closeLabel ? (
+							<IconButton
+								icon={X}
+								label={shown.closeLabel}
+								variant="ghost"
+								size="sm"
+								onClick={onClose}
+								className={styles.headerClose}
+								data-testid={testId ? `${testId}-close` : undefined}
+							/>
+						) : null}
 					</div>
 				) : null}
 				{body}
 				{shown.footer ? (
-					<div className={styles.footer}>{shown.footer}</div>
+					<div className={styles.footer} data-align={shown.footerAlign}>
+						{shown.footer}
+					</div>
 				) : null}
 			</div>
 		</div>,

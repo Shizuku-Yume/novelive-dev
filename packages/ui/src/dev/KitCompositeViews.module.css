@@ -15,6 +15,36 @@
 	min-width: 0;
 }
 
+.colHeading {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: var(--text-18);
+	font-weight: 700;
+	line-height: 1.4;
+	color: var(--color-on-surface);
+}
+
+.paneStack {
+	display: grid;
+	gap: var(--space-3);
+	align-content: start;
+	min-width: 0;
+}
+
+.scriptBody {
+	display: grid;
+	gap: var(--space-4);
+	align-content: start;
+	min-width: 0;
+}
+
+.scriptLine {
+	margin: 0;
+	font-size: var(--text-14);
+	line-height: 1.75;
+	color: var(--color-on-surface);
+}
+
 .secHead {
 	display: flex;
 	align-items: center;
@@ -43,84 +73,6 @@
 	font-size: var(--text-12);
 	color: var(--color-on-surface-variant);
 	font-variant-numeric: tabular-nums;
-}
-
-/* ---- Popover 通知分组列表 ---- */
-
-.noticeGroups {
-	display: grid;
-	gap: var(--space-4);
-	padding: var(--space-2) var(--space-3) var(--space-3);
-}
-
-.noticeGroup {
-	display: grid;
-	gap: var(--space-2);
-}
-
-.noticeGroupTitle {
-	margin: 0;
-	padding-inline: var(--space-1);
-	font-size: var(--text-12);
-	font-weight: 500;
-	color: var(--color-on-surface-variant);
-}
-
-.noticeItem {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--space-3);
-	padding: var(--space-2) var(--space-3);
-	border: 1px solid var(--hairline);
-	border-radius: var(--radius-inset);
-	background: var(--surface-raised);
-}
-
-.noticeMedia {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	flex: none;
-}
-
-.noticeBody {
-	display: grid;
-	gap: var(--space-1);
-	flex: 1;
-	min-width: 0;
-}
-
-.noticeHead {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	min-width: 0;
-}
-
-.noticeTitle {
-	margin: 0;
-	font-size: var(--text-13);
-	font-weight: 500;
-	color: var(--color-on-surface);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.noticeDetail {
-	margin: 0;
-	font-size: var(--text-12);
-	color: var(--color-on-surface-variant);
-	line-height: 1.5;
-}
-
-.noticeMeta {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--text-11);
-	color: var(--color-on-surface-variant);
 }
 
 /* ---- SortableList 场次卡片 ---- */

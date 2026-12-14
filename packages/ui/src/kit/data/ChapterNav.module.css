@@ -54,7 +54,7 @@
 
 .volumeMeta {
 	flex: none;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	font-weight: 500;
 	white-space: nowrap;
@@ -123,11 +123,6 @@
 
 .chapterRowExcluded {
 	color: var(--color-on-surface-variant);
-	opacity: 0.72;
-}
-
-.chapterRowExcluded:hover:not(:disabled) {
-	opacity: 0.92;
 }
 
 .chapterNum {
@@ -249,7 +244,7 @@
 
 .sceneIcon {
 	flex: none;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .sceneRowActive .sceneIcon {
@@ -258,7 +253,7 @@
 
 .sceneNum {
 	flex: none;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	font-variant-numeric: tabular-nums;
 }
@@ -277,7 +272,7 @@
 
 .sceneMeta {
 	flex: none;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	font-weight: 400;
 	white-space: nowrap;

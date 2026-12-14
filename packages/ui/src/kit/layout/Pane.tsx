@@ -21,9 +21,12 @@ export type PaneWidth =
 
 export type PaneBreakpoint = 1440 | 1600
 export type PanePadding = 'default' | 'compact' | 'none'
+export type PaneTone = 'raised' | 'sunken'
 
 export interface PaneProps {
 	width?: PaneWidth
+	/** 主列背景层级（仅 width="main" 生效）：默认 raised，卡网格主列用 sunken 与卡片分层。 */
+	tone?: PaneTone
 	padding?: PanePadding
 	scroll?: boolean
 	fade?: boolean
@@ -74,6 +77,7 @@ const collapsedAsideBelowClass: Record<PaneBreakpoint, string> = {
 /** T2 工作台列容器：支持固定宽/主列、独立滚动、1440/1600 断点收起与收起区回流。 */
 export function Pane({
 	width = 'main',
+	tone = 'raised',
 	padding = 'default',
 	scroll = true,
 	fade = true,
@@ -136,6 +140,7 @@ export function Pane({
 				className={paneClasses}
 				aria-label={ariaLabel}
 				data-pane-width={String(width)}
+				data-tone={isMain ? tone : undefined}
 				data-testid={testId}
 			>
 				{innerContent}
@@ -147,6 +152,7 @@ export function Pane({
 		<div
 			className={paneClasses}
 			data-pane-width={String(width)}
+			data-tone={isMain ? tone : undefined}
 			data-testid={testId}
 		>
 			{innerContent}

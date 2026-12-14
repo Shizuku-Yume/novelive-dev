@@ -30,6 +30,114 @@
 	overflow: hidden;
 }
 
+/* T2 外框（M7）：与 AppShell 同构——248px 侧栏占位 + 右/底留白，保证 1280 真实可用内容宽。 */
+.frameBody {
+	display: flex;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+	gap: var(--space-6);
+	padding: 0 var(--space-6) var(--space-3) var(--space-3);
+}
+
+@media (max-width: 1399px) {
+	.frameBody {
+		gap: var(--space-5);
+		padding-right: var(--space-5);
+	}
+}
+
+.frameSidebar {
+	width: var(--sidebar-w);
+	flex: none;
+	margin-top: var(--space-3);
+	padding: var(--space-4) var(--space-3);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	overflow: hidden;
+	background: var(--surface-sunken);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-shell);
+	box-shadow: var(--shadow-glass);
+}
+
+.frameBrand {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: 0 var(--space-3) var(--space-2);
+	font-family: var(--font-display);
+	font-size: var(--text-16);
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	color: var(--color-on-surface);
+}
+
+.frameNavGroup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-px-2);
+}
+
+.frameNavItem {
+	display: flex;
+	align-items: center;
+	height: var(--nav-row-h);
+	padding: 0 var(--space-3);
+	border-radius: var(--radius-inset);
+	font-size: var(--text-13);
+	font-weight: 500;
+	color: var(--color-on-surface-variant);
+}
+
+.frameNavItem[data-active="true"] {
+	background: var(--color-surface-container-highest);
+	box-shadow: inset 0 0 0 1px var(--hairline);
+	color: var(--color-on-surface);
+	font-weight: 700;
+}
+
+.frameSectionLabel {
+	padding: var(--space-3) var(--space-3) 0;
+	font-size: var(--text-12);
+	font-weight: 500;
+	color: var(--color-on-surface-variant);
+}
+
+.frameWorkItem {
+	display: flex;
+	align-items: center;
+	min-height: var(--row-h);
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-inset);
+	font-size: var(--text-14);
+	font-weight: 700;
+	color: var(--color-on-surface);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.frameQueue {
+	margin-top: auto;
+	padding: var(--space-3);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-inset);
+	background: var(--surface-raised);
+	font-size: var(--text-13);
+	font-weight: 500;
+	color: var(--color-on-surface-variant);
+}
+
+.frameMain {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
 .brandMark {
 	width: var(--tile-avatar-sm);
 	height: var(--tile-avatar-sm);
@@ -47,40 +155,22 @@
 	padding: var(--space-6) var(--space-7) var(--space-8);
 }
 
-/* 两列网格：左列 按钮→分段/流程→内容，右列 表单→下沉表面；
-   顶部一屏收齐全部控制类原语，下滚即内容与表面。 */
-.column {
+/* 独立双列纵向栈：左列 按钮→分段/流程→内容，右列 表单→下沉表面，
+   消除行高对齐导致的左列空白空洞。 */
+.columns {
 	max-width: var(--container-max);
 	margin-inline: auto;
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	grid-template-areas:
-		"buttons forms"
-		"flow forms"
-		"content surfaces";
 	gap: var(--space-7);
 	align-items: start;
+}
+
+.colStack {
+	display: grid;
+	gap: var(--space-7);
 	align-content: start;
-}
-
-.secButtons {
-	grid-area: buttons;
-}
-
-.secFlow {
-	grid-area: flow;
-}
-
-.secForms {
-	grid-area: forms;
-}
-
-.secContent {
-	grid-area: content;
-}
-
-.secSurfaces {
-	grid-area: surfaces;
+	min-width: 0;
 }
 
 .formGrid {
