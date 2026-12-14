@@ -10,11 +10,11 @@ import {
 	DomainAssetError,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
+import { executeAssetTask } from './attempts'
 import { detectCyclicAssets } from './cycles'
-import {
-	type AssetPoolConcurrencyTracker,
-	type AssetTaskExecutionContext,
-	executeAssetTask,
+import type {
+	AssetPoolConcurrencyTracker,
+	AssetTaskExecutionContext,
 } from './executor'
 import { fallbackToPlaceholder } from './placeholder'
 import {

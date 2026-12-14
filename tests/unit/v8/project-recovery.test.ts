@@ -888,6 +888,11 @@ describe('schema fragment assembly', () => {
 			'gate_part',
 			'crew_item',
 			'decision',
+			'asset_attempt',
+			'asset_resolution',
+			'chapter_publication',
+			'workflow_step_state',
+			'chapter_asset_ref',
 		])
 		// Every registered fragment contributes at least one statement and a
 		// unique id.

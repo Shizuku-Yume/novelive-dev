@@ -13,12 +13,14 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { entityId, workId } from '@novelive/format/model'
-import { bibleAssetsCommands, canvasCommands } from './assets'
+import { attemptCommands, bibleAssetsCommands, canvasCommands } from './assets'
+import { boardChangedSchema, boardCommands, boardSummary } from './board'
 import { roleModelBindingSchema } from './config-schema'
 import { decisionCommands } from './decisions'
 import { draftCommands } from './drafts'
 import { itemCommands } from './items'
 import { outlineCommands } from './outline'
+import { publicationCommands } from './publication'
 import { crewQueueSnapshotSchema, queueCommands } from './queue'
 import {
 	anchorKindSchema,
@@ -26,11 +28,7 @@ import {
 	crewRoles,
 	workStatusSchema,
 } from './refs'
-import {
-	crewProposalSchema,
-	sessionCommands,
-	sessionSummarySchema,
-} from './sessions'
+import { sessionCommands, sessionSummarySchema } from './sessions'
 import { sourceCommands } from './source-commands'
 import {
 	crewRulesCommands,
@@ -77,26 +75,7 @@ export const crewOverviewSchema = obj({
 	status: workStatusSchema,
 	revision: int({ minimum: 0 }),
 	roles: arr(roleSummarySchema),
-	chapters: arr(
-		obj({
-			chapterId: entityId,
-			title: str(),
-			seq: int({ minimum: 1 }),
-			status: oneOf([
-				'pending',
-				'writing',
-				'reviewing',
-				'directing',
-				'illustrating',
-				'ready',
-				'published',
-				'needs_attention',
-			]),
-			published: bool(),
-			revision: int({ minimum: 0 }),
-		}),
-	),
-	pendingProposals: arr(crewProposalSchema),
+	...boardSummary,
 	activeSessionsCount: int({ minimum: 0 }),
 	queue: crewQueueSnapshotSchema,
 	updatedAt: int({ minimum: 0 }),
@@ -139,6 +118,7 @@ export const crewAlertEvent = compile(crewAlertEventSchema)
 
 export const crewEventSchemas = {
 	'crew.summary': crewSummaryEventSchema,
+	'crew.boardChanged': boardChangedSchema,
 	'crew.alert': crewAlertEventSchema,
 } as const satisfies Record<string, Schema>
 
@@ -202,9 +182,11 @@ export const crewCoreCommands = {
 // 聚合各能力分片的命令表——键位与拆分前内联定义完全一致。
 export const crewCommands = {
 	...crewCoreCommands,
+	...boardCommands,
 	...decisionCommands,
 	...itemCommands,
 	...outlineCommands,
+	...publicationCommands,
 	...queueCommands,
 	...crewRulesCommands,
 	...sessionCommands,
@@ -213,5 +195,6 @@ export const crewCommands = {
 	...canvasCommands,
 	...workSettingsCommands,
 	...bibleAssetsCommands,
+	...attemptCommands,
 	...sourceCommands,
 }

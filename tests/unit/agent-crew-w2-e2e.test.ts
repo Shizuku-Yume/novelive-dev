@@ -2128,7 +2128,16 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				const overview = await call('crew.overview', {
 					workId: FIXED_WORK_ID,
 				})
-				const found = overview.pendingProposals.find(
+				const producerId = overview.roles.find(
+					(role) => role.role === 'producer',
+				)?.activeSessionId
+				if (!producerId) throw new Error('没有找到待确认门禁的制片会话。')
+				const found = (
+					await call('session.get', {
+						workId: FIXED_WORK_ID,
+						sessionId: producerId,
+					})
+				).relatedProposals.find(
 					(p) =>
 						p.actionKind === 'workflow.gate_approve' && p.targetId === gateKey,
 				)
@@ -2184,7 +2193,12 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					workId: FIXED_WORK_ID,
 				})
 				expect(doneOverview.status).toBe('done')
-				expect(doneOverview.chapters.every((c) => c.published)).toBe(true)
+				const { rows } = await call('crew.chapters', { workId: FIXED_WORK_ID })
+				expect(rows.length).toBeGreaterThan(0)
+				expect(
+					rows.every((c) => c.published && c.playable && c.publicationId),
+				).toBe(true)
+				expect(doneOverview.totals.published).toBe(rows.length)
 
 				const verifyProj = await DomainProject.open(projectDir)
 				try {
@@ -2747,6 +2761,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			})
 			const batchOrder: string[] = []
 			await prepareVisualResult(bootBatch)
+			await bootBatch.project.write(
+				projectFiles.character(
+					{
+						level: 'work',
+						volumeId: bootBatch.volumeId,
+						workId: bootBatch.workId,
+					},
+					'alice',
+				),
+				{
+					formatVersion,
+					entries: [
+						{ id: 'alice', name: '爱丽丝', aliases: [], status: 'confirmed' },
+					],
+				},
+			)
 			const schedulerBatch = new CrewWorkflowScheduler({
 				project: bootBatch.project,
 				resolveModel: () => makeModel(),
@@ -2766,7 +2796,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						batchOrder.push(`write:${ch}`)
 						return emitTextTurn(
 							model as Model<'openai-completions'>,
-							`scene 场景_${ch}\nsource p0001-p0001\n\nalice: 台词_${ch}。`,
+							`scene 场景_${ch}\nsource p0001-p0002\n\nalice: 台词_${ch}。`,
 						)
 					}
 					return emitTextTurn(model as Model<'openai-completions'>, 'ok')
@@ -2811,6 +2841,22 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			})
 			const autoEvents: SchedulerEvent[] = []
 			await prepareVisualResult(bootAuto)
+			await bootAuto.project.write(
+				projectFiles.character(
+					{
+						level: 'work',
+						volumeId: bootAuto.volumeId,
+						workId: bootAuto.workId,
+					},
+					'alice',
+				),
+				{
+					formatVersion,
+					entries: [
+						{ id: 'alice', name: '爱丽丝', aliases: [], status: 'confirmed' },
+					],
+				},
+			)
 			const schedulerAuto = new CrewWorkflowScheduler({
 				project: bootAuto.project,
 				resolveModel: () => makeModel(),
@@ -2824,7 +2870,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						const ch = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
 						return emitTextTurn(
 							model as Model<'openai-completions'>,
-							`scene 场景_${ch}\nsource p0001-p0001\n\nalice: 自动_${ch}。`,
+							`scene 场景_${ch}\nsource p0001-p0002\n\nalice: 自动_${ch}。`,
 						)
 					}
 					return emitTextTurn(model as Model<'openai-completions'>, 'ok')

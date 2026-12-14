@@ -509,18 +509,18 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 			expect(directorAfterApprove.session.status).toBe('interrupted')
 
 			const overview = (await runtime.registry.run(
-				'crew.overview',
+				'crew.chapters',
 				{ workId: WORK_ID },
 				signal,
 			)) as {
-				chapters: Array<{
+				rows: Array<{
 					chapterId: string
 					status: string
 					published: boolean
 					revision: number
 				}>
 			}
-			const chapterSummary = overview.chapters.find(
+			const chapterSummary = overview.rows.find(
 				(c) => c.chapterId === CHAPTER_ID,
 			)
 			expect(chapterSummary?.status).toBe('pending')

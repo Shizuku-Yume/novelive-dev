@@ -4,6 +4,8 @@ import {
 	candidateFilesForTarget,
 	decideAssetCandidateTarget,
 	getAssetCandidate,
+	getAttempt,
+	retryDemand,
 } from '../assets'
 import {
 	type ProductionDemand,
@@ -111,9 +113,25 @@ function recordOrdinary(
 			assetId: targetId,
 			revision: revised.revision,
 		})
+		if (actionKind === 'art.desensitize') {
+			const selected =
+				project.database
+					.prepare(
+						'SELECT failed_attempt_id,current_attempt_id FROM asset_resolution WHERE work_id=? AND claim_id=?',
+					)
+					.get(workId, row.input.decisionId) ?? conflict()
+			effect.demand = retryDemand(
+				project,
+				getAttempt(project, workId, String(selected.failed_attempt_id)),
+				String(selected.current_attempt_id),
+				'change_visual',
+				String(payload.proposedVisual),
+			)
+			return
+		}
 		effect.demand = {
 			...demand,
-			kind: actionKind === 'batch_redraw' ? 'batch' : 'visual',
+			kind: 'batch',
 			targetId,
 			inputRef: {
 				assetId: targetId,
@@ -278,7 +296,7 @@ export async function writeDecision(
 					"UPDATE proposal SET status='rejected' WHERE proposal_id=? AND status='approved'",
 				)
 				.run(proposalId)
-		if (!ref.gateId && !effect.demand)
+		if (!ref.gateId && !effect.demand && ref.decisionKind !== 'change_visual')
 			finishItem(project, workId, ref.itemId, 'resolved', {
 				workId,
 				view: outline ? 'stage' : 'session',

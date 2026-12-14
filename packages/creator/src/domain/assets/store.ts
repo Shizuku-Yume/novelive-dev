@@ -14,6 +14,7 @@ import {
 	type MessageFocus,
 } from '../project'
 import { resolveAssetAnchor } from '../sessions'
+import { claimFailure } from './attempts'
 import {
 	type AssetCandidate,
 	candidateFilesForTarget,
@@ -39,6 +40,8 @@ const REGISTRY_ASSET_ID_RE =
 type RegistryEntryType = AssetRegistryEntry['type']
 
 interface AssetTarget {
+	beforeRecord?: () => void
+	reviewedCandidateId?: string
 	workId: string
 	volumeId: string
 	assetId: string
@@ -88,6 +91,7 @@ export interface FormalAssetWriteResult {
 	revision: number
 	staleDependentAssetIds: string[]
 	syncEntryIds: string[]
+	claimedFailure?: { itemId: string; attemptId: string }
 }
 
 export function isBaseCostumeSprite(assetId: string, kind: AssetKind): boolean {
@@ -179,8 +183,20 @@ function markDependentAssetsStale(
 	project: DomainProject,
 	workId: string,
 	assetId: string,
+	previousStyleContentId?: string,
 ): string[] {
 	const dependents = project.store.listDependentAssets(workId, assetId)
+	if (previousStyleContentId) {
+		const seen = new Set(dependents.map((d) => d.assetId))
+		for (const asset of project.store.listAssets(workId)) {
+			if (asset.assetId === assetId || seen.has(asset.assetId)) continue
+			const styleRef = asset.metadata.styleRef as ContentRef | undefined
+			if (styleRef?.contentId === previousStyleContentId) {
+				dependents.push(asset)
+				seen.add(asset.assetId)
+			}
+		}
+	}
 	const staleDependentAssetIds: string[] = []
 	for (const dependent of dependents) {
 		if (dependent.assetId === assetId) continue
@@ -455,6 +471,37 @@ async function writeFormalAssetLocked(
 		files,
 		record() {
 			input.signal?.throwIfAborted()
+			input.beforeRecord?.()
+			let claimedFailure: { itemId: string; attemptId: string } | undefined
+			if (input.origin !== 'placeholder') {
+				const openFailure = project.database
+					.prepare(
+						`SELECT item_id,failed_attempt_id FROM crew_item
+						 WHERE work_id=? AND source_kind='asset_failure' AND status='open'
+						   AND failed_attempt_id IS NOT NULL AND json_extract(target_ref,'$.id')=?
+						 ORDER BY rowid DESC LIMIT 1`,
+					)
+					.get(input.workId, input.assetId) as
+					| { item_id: string; failed_attempt_id: string }
+					| undefined
+				if (openFailure) {
+					claimFailure(
+						project,
+						{
+							workId: input.workId,
+							itemId: openFailure.item_id,
+							assetId: input.assetId,
+							failedAttemptId: openFailure.failed_attempt_id,
+							expectedRevision: existing?.revision ?? 0,
+						},
+						input.origin === 'candidate' ? 'candidate' : 'upload',
+					)
+					claimedFailure = {
+						itemId: openFailure.item_id,
+						attemptId: openFailure.failed_attempt_id,
+					}
+				}
+			}
 			const asset = project.store.upsertAsset({
 				workId: input.workId,
 				assetId: input.assetId,
@@ -469,6 +516,40 @@ async function writeFormalAssetLocked(
 				depicts,
 				metadata,
 			})
+			project.database
+				.prepare(
+					'UPDATE asset SET placeholder_ref=? WHERE work_id=? AND asset_id=?',
+				)
+				.run(
+					input.origin === 'placeholder'
+						? JSON.stringify(currentContent)
+						: null,
+					input.workId,
+					input.assetId,
+				)
+			if (input.origin !== 'placeholder') {
+				project.database
+					.prepare(
+						`UPDATE crew_item SET status='resolved' WHERE work_id=? AND source_kind IN ('placeholder','missing') AND json_extract(target_ref,'$.id')=? AND status='open'`,
+					)
+					.run(input.workId, input.assetId)
+				if (claimedFailure) {
+					project.database
+						.prepare(
+							"UPDATE asset_attempt SET status='adopted',output_ref=?,updated_at=? WHERE attempt_id=?",
+						)
+						.run(
+							JSON.stringify(currentContent),
+							Date.now(),
+							claimedFailure.attemptId,
+						)
+					project.database
+						.prepare(
+							"UPDATE crew_item SET status='resolved',blocking_scope='none',blocked_ids='[]' WHERE work_id=? AND item_id=?",
+						)
+						.run(input.workId, claimedFailure.itemId)
+				}
+			}
 			input.onRecord?.()
 			if (input.candidate) {
 				decideAssetCandidateTarget(
@@ -483,7 +564,14 @@ async function writeFormalAssetLocked(
 			const staleDependentAssetIds =
 				existing?.currentContent?.contentId === currentContent.contentId
 					? []
-					: markDependentAssetsStale(project, input.workId, input.assetId)
+					: markDependentAssetsStale(
+							project,
+							input.workId,
+							input.assetId,
+							input.kind === 'style'
+								? existing?.currentContent?.contentId
+								: undefined,
+						)
 			const syncEntries = project.store.emitSyncEntry({
 				workId: input.workId,
 				sessionId: input.sessionId,
@@ -562,6 +650,7 @@ async function writeFormalAssetLocked(
 				revision: asset.revision,
 				staleDependentAssetIds,
 				syncEntryIds: syncEntries.map((entry) => entry.entryId),
+				...(claimedFailure ? { claimedFailure } : {}),
 			}
 		},
 	})
@@ -639,7 +728,25 @@ async function adoptFormalAssetCandidateLocked(
 				input.candidateId,
 			)
 		}
-		if (candidate.state !== 'pending') {
+		const reviewedCandidateId =
+			input.reviewedCandidateId ??
+			(project.database
+				.prepare(
+					`SELECT a.candidate_id FROM crew_item i JOIN asset_attempt a ON a.work_id=i.work_id AND a.attempt_id=i.failed_attempt_id
+					 WHERE i.work_id=? AND i.source_kind='asset_failure' AND i.status='open' AND json_extract(i.target_ref,'$.id')=?`,
+				)
+				.get(input.workId, input.assetId)?.candidate_id as
+				| string
+				| null
+				| undefined) ??
+			undefined
+		if (
+			candidate.state !== 'pending' &&
+			!(
+				candidate.state === 'rejected' &&
+				reviewedCandidateId === candidate.candidateId
+			)
+		) {
 			throw new DomainAssetError(
 				'candidate_closed',
 				'该候选图已处理',

@@ -1,19 +1,18 @@
+import { projectFiles } from '@novelive/format/model'
 import { createEmptyRoleSummaries } from '../../agent-runtime'
-import type { RoleSummaryDto } from '../../contract'
+import type { CommandInput, RoleSummaryDto } from '../../contract'
 import {
 	CREW_ROLES,
 	type CrewRole,
 	type DomainProject,
 	DomainProjectError,
-	type SessionRecord,
 } from '../../domain'
-import { adaptationChapters } from '../../domain/outline'
+import { boardOverview } from '../../domain/board'
 import {
 	ALL_MEMBER_MODEL_ROLES,
 	readWorkMemberOverrides,
 	toCrewQueueSnapshotDto,
 	toMemberModelBindingDto,
-	toProposalDto,
 	toRoleRuleDto,
 	toSessionSummaryDto,
 } from './dto'
@@ -25,54 +24,56 @@ function computeRoleSummaries(
 	workId: string,
 ): RoleSummaryDto[] {
 	const runtime = ctx.getRoleRuntime(workId, project)
-	const sessions = project.store.listSessions(workId)
-	const pendingProposals = project.store.listProposals(workId, {
-		status: 'pending',
-	})
 	const liveActive = runtime.registry.listActive(workId)
-	const sessionById = new Map<string, SessionRecord>()
-	for (const s of sessions) sessionById.set(s.sessionId, s)
-	const pendingByRole = new Map<CrewRole, number>()
-	for (const p of pendingProposals) {
-		const owner = sessionById.get(p.sessionId)
-		if (!owner) continue
-		pendingByRole.set(owner.role, (pendingByRole.get(owner.role) ?? 0) + 1)
-	}
+	const db = project.database
 	const empty = createEmptyRoleSummaries()
 	return CREW_ROLES.map((role) => {
-		const roleSessions = sessions.filter((s) => s.role === role)
 		const liveForRole = liveActive.filter((e) => e.role === role)
-		const runningDb = roleSessions.filter((s) => s.status === 'running')
-		const waitingDb = roleSessions.filter((s) => s.status === 'waiting_confirm')
-		const errorDb = roleSessions.filter((s) => s.status === 'error')
-		const interruptedDb = roleSessions.filter((s) => s.status === 'interrupted')
-		const pendingConfirmCount = pendingByRole.get(role) ?? 0
+		const totals = db
+			.prepare(
+				'SELECT status,count(*) n FROM session WHERE work_id=? AND role=? GROUP BY status',
+			)
+			.all(workId, role)
+		const count = (s: string) =>
+			Number(totals.find((r) => r.status === s)?.n ?? 0)
+		const current = (status?: CommandInput<'session.list'>['status']) =>
+			project.store.sessions.page({
+				workId,
+				role,
+				limit: 1,
+				...(status ? { status } : {}),
+			}).sessions[0]
+		const pendingConfirmCount = Number(
+			db
+				.prepare(
+					"SELECT count(*) n FROM proposal p JOIN session s ON s.session_id=p.session_id WHERE p.work_id=? AND p.status='pending' AND s.role=?",
+				)
+				.get(workId, role)?.n,
+		)
 		let status = empty[role].status
 		let activeSessionId: string | null = null
 		let activeCount = 0
-		if (liveForRole.length > 0 || runningDb.length > 0) {
+		if (liveForRole.length || count('running')) {
 			status = 'running'
 			activeSessionId =
-				liveForRole[0]?.sessionId ?? runningDb.at(-1)?.sessionId ?? null
-			activeCount = Math.max(liveForRole.length, runningDb.length)
-		} else if (pendingConfirmCount > 0 || waitingDb.length > 0) {
+				liveForRole[0]?.sessionId ?? current('running')?.sessionId ?? null
+			activeCount = Math.max(liveForRole.length, count('running'))
+		} else if (pendingConfirmCount || count('waiting_confirm')) {
 			status = 'waiting_confirm'
-			activeSessionId = waitingDb.at(-1)?.sessionId ?? null
-			activeCount = waitingDb.length
-		} else if (errorDb.length > 0) {
-			status = 'error'
-			activeSessionId = errorDb.at(-1)?.sessionId ?? null
-		} else if (interruptedDb.length > 0) {
-			status = 'interrupted'
-			activeSessionId = interruptedDb.at(-1)?.sessionId ?? null
+			activeCount = count('waiting_confirm')
+			activeSessionId = current('waiting_confirm')?.sessionId ?? null
+		} else if (count('error') || count('interrupted')) {
+			status = count('error') ? 'error' : 'interrupted'
+			activeSessionId = current(status)?.sessionId ?? null
 		}
+		const latest = activeSessionId
+			? project.store.getSession(activeSessionId)
+			: current()
 		return {
 			role,
 			status,
 			activeSessionId,
-			activities: roleSessions.map((session) =>
-				toSessionSummaryDto(project, session),
-			),
+			activities: latest ? [toSessionSummaryDto(project, latest)] : [],
 			activeCount,
 			pendingConfirmCount,
 		}
@@ -91,10 +92,7 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				}
 				const scheduler = ctx.ensureScheduler(input.workId, project)
 				const roles = computeRoleSummaries(ctx, project, input.workId)
-				const chapters = adaptationChapters(project, input.workId)
-				const pendingProposals = project.store
-					.listProposals(input.workId, { status: 'pending' })
-					.map((p) => toProposalDto(project, p))
+				const { seriesId } = await project.read(projectFiles.series)
 				const runtime = ctx.getRoleRuntime(input.workId, project)
 				return {
 					workId: work.workId,
@@ -103,15 +101,8 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					status: work.status,
 					revision: work.revision,
 					roles,
-					chapters: chapters.map((c) => ({
-						chapterId: c.chapterId,
-						title: c.title,
-						seq: c.seq,
-						status: c.status,
-						published: c.published,
-						revision: c.revision,
-					})),
-					pendingProposals,
+					seriesId,
+					...boardOverview(project, work.workId),
 					activeSessionsCount: runtime.registry.listActive(input.workId).length,
 					queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
 					updatedAt: work.updatedAt,

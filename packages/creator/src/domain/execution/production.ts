@@ -8,7 +8,7 @@ export type ProductionDemand = {
 	workId: string
 	taskId: string
 	executionId: string
-	kind: 'production' | 'repair' | 'return' | 'visual' | 'batch'
+	kind: 'production' | 'repair' | 'return' | 'visual' | 'batch' | 'asset'
 	targetId?: string
 	sessionId?: string
 	dependencyIds?: string[]
@@ -203,7 +203,12 @@ export function assessTasks(project: DomainProject, workId: string) {
 			reason = guards[0].reason
 			continue
 		}
-		if (row.status === 'held' || state.manualStop || state.resumeRequired)
+		if (
+			row.status === 'held' ||
+			state.manualStop ||
+			(state.resumeRequired &&
+				!(row.kind === 'asset' && row.status === 'queued'))
+		)
 			continue
 		if (
 			state.resumeChapterId &&
@@ -298,7 +303,7 @@ export function queueEntry(
 	const eligible = Boolean(
 		s.productionRequested &&
 			!s.manualStop &&
-			!s.resumeRequired &&
+			(!s.resumeRequired || runnable.some((r) => r.kind === 'asset')) &&
 			(activeTaskIds.length || runnable.length),
 	)
 	const resumeRefs = resumePoints(project, workId)

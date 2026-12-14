@@ -13,6 +13,7 @@ import { writeProjectFileAtomic } from './files'
 import { KeyedSerialLock } from './locks'
 import { openProjectCore, validateDomainDocument } from './recovery'
 import { ProjectStore } from './store'
+import { indexBibleDocument } from './stores/bible-index'
 
 export class DomainProject {
 	readonly store: ProjectStore
@@ -142,6 +143,10 @@ export class DomainProject {
 		signal?: AbortSignal,
 	): Promise<void> {
 		await writeProjectFileAtomic(this.root, relative, value, { signal })
+		if (relative.endsWith('.json'))
+			this.store.runInTransaction(() =>
+				indexBibleDocument(this.database, relative, value),
+			)
 	}
 
 	async listDirectory(relative: string): Promise<string[]> {
@@ -160,6 +165,11 @@ export class DomainProject {
 			force: true,
 			recursive: options?.recursive ?? false,
 		})
+		if (options?.recursive)
+			this.database
+				.prepare('DELETE FROM bible_object WHERE substr(path,1,length(?)+1)=?')
+				.run(relative, relative + '/')
+		indexBibleDocument(this.database, relative, null)
 	}
 
 	async exists(relative: string): Promise<boolean> {

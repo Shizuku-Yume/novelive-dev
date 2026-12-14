@@ -223,8 +223,8 @@ export function createDisplayTextResolver(
 		toolLabel?: (toolName: string) => string | undefined
 	},
 ): (text: string) => string {
-	const knownAssetIds = new Set(
-		project.store.listAssets(workId).map((asset) => asset.assetId),
+	const knownAsset = project.database.prepare(
+		'SELECT 1 FROM asset WHERE work_id=? AND asset_id=?',
 	)
 	const workTitle = project.store.getWork(workId)?.title
 	const toolNameRe =
@@ -245,7 +245,7 @@ export function createDisplayTextResolver(
 		out = out.replace(/[（(「【]\s*[）)」】]/gu, '')
 		// 已知资产键优先按精确集合替换（避免误伤普通 a/b 路径）。
 		out = out.replace(ASSET_KEY_TOKEN_RE, (match) =>
-			knownAssetIds.has(match)
+			knownAsset.get(workId, match)
 				? `「${assetDisplayLabel(match, options?.assetNames)}」`
 				: match,
 		)

@@ -21,8 +21,11 @@ import {
 	adoptFormalAssetCandidate,
 	assetCandidateDisplayLabel,
 	assetCardLabel,
+	currentAttempt,
 	getAssetCandidate,
+	registerInspectionFailure,
 	rejectAssetCandidate,
+	requireCurrentAttempt,
 	writeAssetPlaceholder,
 } from '../../../domain/assets'
 import type { ProposalRecord } from '../../../domain/project'
@@ -189,7 +192,18 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						}
 
 						const targetVersionId = params.versionId as string
+						const attempt = currentAttempt(
+							ctx.project,
+							ctx.workId,
+							params.assetId,
+						)
 						await adoptFormalAssetCandidate(ctx.project, {
+							beforeRecord: () =>
+								requireCurrentAttempt(
+									ctx.project,
+									ctx.workId,
+									attempt?.attemptId,
+								),
 							workId: ctx.workId,
 							volumeId: ctx.volumeId,
 							assetId: params.assetId,
@@ -323,6 +337,15 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						ctx.project,
 						ctx.workId,
 					)
+					const failure = registerInspectionFailure(ctx.project, {
+						workId: ctx.workId,
+						assetId: params.assetId,
+						sessionId: version?.sessionId ?? ctx.sessionId,
+						reason: params.desensitizeProposal.reason,
+						visual: params.desensitizeProposal.originalVisual,
+						candidateId: params.versionId,
+						groupId: version?.groupId,
+					})
 					const proposalId = randomUUID()
 					const title = `确认降敏调整「${assetCardLabel(params.assetId)}」`
 					const summary = sanitizeCardText(params.desensitizeProposal.reason)
@@ -399,6 +422,13 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 								assetId: params.assetId,
 								...(params.versionId ? { versionId: params.versionId } : {}),
 								...params.desensitizeProposal,
+								previousVisual: params.desensitizeProposal.originalVisual,
+								failedAttemptId: failure.attemptId,
+								planRevision: failure.input.planRevision,
+								...(failure.input.contentRef
+									? { contentRef: failure.input.contentRef }
+									: {}),
+								...(failure.groupId ? { groupId: failure.groupId } : {}),
 							},
 						},
 					})

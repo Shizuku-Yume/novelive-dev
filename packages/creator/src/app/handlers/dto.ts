@@ -35,6 +35,7 @@ import {
 	type SessionEntryRecord,
 	type SessionRecord,
 } from '../../domain'
+import { chapterAssetIds } from '../../domain/board'
 import { resolveAssetAnchor } from '../../domain/sessions'
 import {
 	CREW_TOOL_DISPLAY_OPTIONS,
@@ -395,30 +396,29 @@ export function toSessionSummaryDto(
 ): SessionSummaryDto {
 	const pendingCount =
 		pendingBySession?.get(session.sessionId) ??
-		project.store.listProposals(session.workId, {
-			sessionId: session.sessionId,
-			status: 'pending',
-		}).length
-	const entries = project.store.listSessionEntries(session.sessionId)
+		Number(
+			project.database
+				.prepare(
+					"SELECT count(*) n FROM proposal WHERE session_id=? AND status='pending'",
+				)
+				.get(session.sessionId)?.n,
+		)
+	const entry = project.store.sessions.preview(session.sessionId)
 	const resolveDisplay = createDisplayTextResolver(
 		project,
 		session.workId,
 		CREW_TOOL_DISPLAY_OPTIONS,
 	)
-	let lastTextPreview: string | undefined
-	for (let i = entries.length - 1; i >= 0; i -= 1) {
-		const dto = toSessionEntryDto(project, session.workId, entries[i])
-		if (dto.messageRole === 'toolResult') {
-			continue
-		}
-		const candidate =
-			dto.text ?? dto.card?.summary ?? dto.syncSummary ?? dto.compactionSummary
-		if (candidate && candidate.trim().length > 0) {
-			// 会话卡预览再过一遍展示名净化：工具名与内部编号一律不落界面。
-			lastTextPreview = resolveDisplay(candidate.trim()).slice(0, 140)
-			break
-		}
-	}
+	const dto = entry
+		? toSessionEntryDto(project, session.workId, entry)
+		: undefined
+	const candidate =
+		dto?.text ??
+		dto?.card?.summary ??
+		dto?.syncSummary ??
+		dto?.compactionSummary
+	const lastTextPreview =
+		candidate && resolveDisplay(candidate.trim()).slice(0, 140)
 	return {
 		...sessionActivity(project, session, resolveDisplay),
 		...(lastTextPreview ? { lastTextPreview } : {}),
@@ -511,10 +511,9 @@ export function collectChapterRelatedAssetIds(
 	chapterId: string,
 ): string[] {
 	const ids = new Set<string>()
-	for (const asset of project.store.listAssets(workId)) {
-		if (asset.metadata.chapterId !== chapterId) {
-			continue
-		}
+	for (const id of chapterAssetIds(project, workId, chapterId)) {
+		const asset = project.store.getAsset(workId, id)
+		if (!asset) continue
 		ids.add(asset.assetId)
 		if (
 			asset.kind === 'character' ||

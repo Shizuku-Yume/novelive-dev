@@ -82,6 +82,7 @@ import {
 	DomainProject,
 	resolveInheritedBible,
 } from '../../packages/creator/src/domain'
+import { registerInspectionFailure } from '../../packages/creator/src/domain/assets'
 import {
 	ANCHOR_KINDS,
 	CREW_ROLES,
@@ -956,7 +957,10 @@ describe('crew app runtime command routing', () => {
 		expect(overview.workId).toBe(WORK_ID)
 		expect(overview.title).toBe('Contract Test Work')
 		expect(overview.roles.length).toBe(7)
-		expect(overview.chapters.length).toBe(1)
+		expect(overview.totals.total).toBe(1)
+		expect(
+			(await call('crew.chapters', { workId: WORK_ID })).rows,
+		).toHaveLength(1)
 		expect(compile(commands['crew.overview'].output).check(overview)).toBe(true)
 		expectNoRawKeys(JSON.parse(JSON.stringify(overview)))
 	})
@@ -1369,6 +1373,7 @@ describe('crew app runtime command routing', () => {
 			workId: WORK_ID,
 			assetId: 'cafe',
 		})
+		if (!fetched.asset) throw new Error('未取到刚上传的正式图。')
 		expect(fetched.asset.currentContent).toEqual(secondUpload.currentContent)
 		expect(fetched.asset.currentContent).not.toEqual(firstUpload.currentContent)
 
@@ -1486,6 +1491,15 @@ describe('crew app runtime command routing', () => {
 					promptSummary: '原提示词摘要',
 				},
 			})
+			registerInspectionFailure(project, {
+				workId: WORK_ID,
+				sessionId,
+				assetId: 'alice/uniform/neutral',
+				visual: '原视觉描述',
+				reason: '避免触发合规拦截',
+				attemptId: 'attempt-prop-desensitize-run',
+				planRevision: 'visual-v1',
+			})
 			project.store.createProposal({
 				proposalId: 'prop-desensitize-run',
 				workId: WORK_ID,
@@ -1554,6 +1568,15 @@ describe('crew app runtime command routing', () => {
 				'alice/uniform/neutral',
 				'needs_attention',
 			)
+			registerInspectionFailure(project2, {
+				workId: WORK_ID,
+				sessionId,
+				assetId: 'alice/uniform/neutral',
+				visual: '原视觉描述',
+				reason: '避免触发合规拦截',
+				attemptId: 'attempt-prop-desensitize-stopped',
+				planRevision: 'visual-v1',
+			})
 			project2.store.createProposal({
 				proposalId: 'prop-desensitize-stopped',
 				workId: WORK_ID,

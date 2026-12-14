@@ -1,7 +1,8 @@
 import type { RoleSessionRuntime } from '../../agent-runtime'
 import type { CrewWorkflowSchedulerOptions, SchedulerEvent } from '../../crew'
 import { createDisplayTextResolver, type DomainProject } from '../../domain'
-import { type CrewAssetCache, inferAssetKindFromId } from './asset-cache'
+import { referencedChapters } from '../../domain/publication'
+import type { CrewAssetCache } from './asset-cache'
 import {
 	CREW_TOOL_DISPLAY_OPTIONS,
 	type CrewEventProjector,
@@ -58,24 +59,23 @@ export function createSchedulerEventService(
 		captureAssetSnapshot(project, workId)
 		for (const asset of currentAssets) {
 			const prev = previous?.get(asset.assetId)
-			const changed =
-				!prev ||
-				prev.revision !== asset.revision ||
-				prev.contentId !== (asset.currentContent?.contentId ?? null) ||
-				(prev.status !== asset.status &&
-					(asset.status === 'drawn' ||
-						asset.status === 'placeholder' ||
-						asset.status === 'needs_attention' ||
-						asset.status === 'stale'))
-			if (!changed) continue
-			const reason =
-				asset.status === 'needs_attention' || asset.status === 'placeholder'
-					? 'placeholder'
-					: asset.status === 'stale'
-						? 'stale'
-						: (asset.currentContent?.contentId ?? null)
-							? 'adopted'
-							: 'painted'
+			if (
+				!asset.currentContent ||
+				prev?.contentId === asset.currentContent.contentId
+			)
+				continue
+			const reason = project.database
+				.prepare(
+					'SELECT placeholder_ref FROM asset WHERE work_id=? AND asset_id=?',
+				)
+				.get(workId, asset.assetId)?.placeholder_ref
+				? 'placeholder'
+				: 'adopted'
+			const chapterIds = referencedChapters(
+				project.database,
+				workId,
+				asset.assetId,
+			)
 			const cachePath = await options.assetCache.copyProjectImageToCache(
 				project,
 				asset.filePath,
@@ -92,6 +92,8 @@ export function createSchedulerEventService(
 					assetId: asset.assetId,
 					revision: asset.revision,
 					kind: asset.kind,
+					activeRef: asset.currentContent,
+					chapterIds,
 					reason,
 					...(cachePath ? { cachePath } : {}),
 				},
@@ -129,6 +131,30 @@ export function createSchedulerEventService(
 		runtime?.publishWorkRoleSummary(event.workId)
 		const proj = runtime?.project ?? options.getOpenProject(event.workId)
 		switch (event.type) {
+			case 'asset_candidate': {
+				const { type: _, ...payload } = event
+				options.eventProjector.publishWorkEvent(event.workId, {
+					type: 'asset.candidateCreated',
+					payload,
+				})
+				break
+			}
+			case 'asset_attempt': {
+				const { type: _, ...payload } = event
+				if (
+					proj &&
+					event.status === 'painting' &&
+					!assetSnapshots.has(event.workId)
+				)
+					captureAssetSnapshot(proj, event.workId)
+				options.eventProjector.publishWorkEvent(event.workId, {
+					type: 'workflow.assetChanged',
+					payload,
+				})
+				if (proj && ['adopted', 'failed'].includes(event.status))
+					scheduleProjection(proj, event.workId)
+				break
+			}
 			case 'step_started':
 				if (proj && !assetSnapshots.has(event.workId)) {
 					captureAssetSnapshot(proj, event.workId)
@@ -174,7 +200,9 @@ export function createSchedulerEventService(
 					payload: {
 						workId: event.workId,
 						chapterId: event.chapterId,
-						...(chapter ? { chapterRevision: chapter.revision } : {}),
+						chapterRevision: event.publication.chapterRevision,
+						publicationId: event.publication.publicationId!,
+						revision: String(event.publication.chapterRevision),
 						reason: 'republish',
 					},
 				})
@@ -218,35 +246,6 @@ export function createSchedulerEventService(
 			paintInput.signal?.throwIfAborted()
 			const outcome = await paintAsset(paintInput)
 			paintInput.signal?.throwIfAborted()
-			if (outcome.ok) {
-				const proj = options.getOpenProject(paintInput.painterSession.workId)
-				if (proj) {
-					const asset = proj.store.getAsset(
-						paintInput.painterSession.workId,
-						paintInput.task.assetId,
-					)
-					const cachePath = await options.assetCache.copyProjectImageToCache(
-						proj,
-						outcome.filePath || asset?.filePath || '',
-					)
-					paintInput.signal?.throwIfAborted()
-					options.eventProjector.publishWorkEvent(
-						paintInput.painterSession.workId,
-						{
-							type: 'asset.changed',
-							payload: {
-								workId: paintInput.painterSession.workId,
-								assetId: paintInput.task.assetId,
-								revision: asset?.revision ?? 1,
-								kind:
-									asset?.kind ?? inferAssetKindFromId(paintInput.task.assetId),
-								reason: 'painted',
-								...(cachePath ? { cachePath } : {}),
-							},
-						},
-					)
-				}
-			}
 			return outcome
 		}
 	}

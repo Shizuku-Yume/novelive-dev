@@ -3,13 +3,18 @@ import {
 	type ChapterRef,
 	projectFiles,
 } from '@novelive/format/model'
-import { editScriptLine, ScriptEditError } from '@novelive/format/script'
+import {
+	editScriptLine,
+	parseScript,
+	ScriptEditError,
+} from '@novelive/format/script'
 import type { CommandInput } from '../../contract'
 import {
 	type AuditedFileProject,
 	ProjectStore,
 	writeAuditedFiles,
 } from '../project'
+import { replaceSceneRefs, sceneRefs } from '../publication'
 
 type SceneText = { sceneId: string; nvs: string }
 
@@ -120,7 +125,15 @@ export async function commitSceneEdits(
 				published: chapter.published ?? false,
 			})
 		}
-		store.bumpChapterRevision(workId, chapterId)
+		const revision = store.bumpChapterRevision(workId, chapterId)
+		for (const item of after)
+			replaceSceneRefs(
+				project.database,
+				ref,
+				revision,
+				item.sceneId,
+				parseScript(item.nvs).scenes.flatMap((s) => sceneRefs(s, item.sceneId)),
+			)
 		store.sessions.recordChange({
 			workId,
 			role: 'writer',

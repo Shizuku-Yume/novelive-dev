@@ -153,6 +153,9 @@ export function createEditorSessionManager(deps: {
 										workId,
 										chapterId,
 										revision,
+										...(syncResult.publicationId
+											? { publicationId: syncResult.publicationId }
+											: {}),
 										...(syncResult.chapterRevision !== undefined
 											? { chapterRevision: syncResult.chapterRevision }
 											: {}),

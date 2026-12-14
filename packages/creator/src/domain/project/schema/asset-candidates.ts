@@ -49,7 +49,7 @@ export const assetCandidatesSchema: SchemaFragment = {
 			work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
 			asset_id TEXT NOT NULL,
 			file_path TEXT NOT NULL,
-			filename TEXT NOT NULL,
+			filename TEXT NOT NULL,reference_kind TEXT,note TEXT,
 			created_at INTEGER NOT NULL
 		) STRICT`,
 		'CREATE INDEX idx_asset_reference ON asset_reference(work_id, asset_id, created_at)',

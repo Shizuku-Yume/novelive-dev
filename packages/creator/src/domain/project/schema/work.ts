@@ -17,7 +17,7 @@ export const workSchema: SchemaFragment = {
         illustration_choices TEXT, original_outline TEXT, outline_draft TEXT, outline_sections TEXT,
         production_requested INTEGER NOT NULL DEFAULT 0,manual_stop INTEGER NOT NULL DEFAULT 0,queue_priority INTEGER NOT NULL DEFAULT 0,
         queue_order INTEGER,queue_revision INTEGER NOT NULL DEFAULT 0,queue_reason TEXT,queue_time INTEGER,resume_required INTEGER NOT NULL DEFAULT 0,
-        resume_chapter_id TEXT,items_seq INTEGER NOT NULL DEFAULT 0,
+        resume_chapter_id TEXT,items_seq INTEGER NOT NULL DEFAULT 0,projection_seq INTEGER NOT NULL DEFAULT 0,
         metadata_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json)),
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
@@ -32,6 +32,7 @@ export const workSchema: SchemaFragment = {
 		status TEXT NOT NULL CHECK (status IN (${sqlList(CHAPTER_STATUSES)})),
 		priority_order INTEGER, participates_in_adaptation INTEGER NOT NULL DEFAULT 1,
 		published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1)),
+		publication_id TEXT, projection_seq INTEGER NOT NULL DEFAULT 0,
 		revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL,

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { CommandInput } from '../../../contract/commands'
 import type {
 	CardChange,
 	DecisionRef,
@@ -220,6 +221,150 @@ export class SessionStore extends CapabilityStore {
 		return row ? mapSession(row) : undefined
 	}
 
+	page(input: CommandInput<'session.list'>) {
+		const {
+			workId,
+			query,
+			volumeId,
+			anchorId,
+			anchorKind,
+			status,
+			statuses,
+			role,
+			cursor,
+			limit = 40,
+		} = input
+		const where = ['work_id=?']
+		const params: SQLInputValue[] = [workId]
+		if (volumeId) {
+			where.push('work_id IN (SELECT work_id FROM work WHERE volume_id=?)')
+			params.push(volumeId)
+		}
+		if (role) {
+			where.push('role=?')
+			params.push(role)
+		}
+		if (status) {
+			where.push('status=?')
+			params.push(status)
+		}
+		if (statuses?.length) {
+			where.push('status IN (' + statuses.map(() => '?').join(',') + ')')
+			params.push(...statuses)
+		}
+		if (anchorId) {
+			where.push('anchor_id=?')
+			params.push(anchorId)
+		}
+		if (anchorKind) {
+			where.push('anchor_kind=?')
+			params.push(anchorKind)
+		}
+		if (query?.trim()) {
+			where.push(
+				"instr(lower(title||' '||coalesce(last_preview,'')),lower(?))>0",
+			)
+			params.push(query.trim())
+		}
+		const groupCounts = this.db
+			.prepare(
+				`SELECT role,count(*) AS count FROM session WHERE ${where.join(' AND ')} GROUP BY role ORDER BY role`,
+			)
+			.all(...params) as { role: CrewRole; count: number }[]
+		if (cursor) {
+			const anchor = this.db
+				.prepare(
+					'SELECT updated_at FROM session WHERE work_id=? AND session_id=?',
+				)
+				.get(workId, cursor)
+			if (!anchor)
+				throw new DomainProjectError('invalid_document', '会话游标与作品不符。')
+			where.push('(updated_at<? OR (updated_at=? AND session_id>?))')
+			params.push(anchor.updated_at, anchor.updated_at, cursor)
+		}
+		const rows = this.db
+			.prepare(
+				`SELECT * FROM session WHERE ${where.join(' AND ')} ORDER BY updated_at DESC,session_id LIMIT ?`,
+			)
+			.all(...params, limit + 1) as unknown as SessionRow[]
+		const more = rows.length > limit
+		if (more) rows.pop()
+		return {
+			sessions: rows.map(mapSession),
+			groupCounts,
+			nextCursor: more ? rows.at(-1)!.session_id : null,
+		}
+	}
+	timeline(input: CommandInput<'session.get'>) {
+		const {
+			workId,
+			sessionId,
+			aroundEntryId,
+			cardId,
+			proposalId,
+			limit = 60,
+		} = input
+		let before = input.beforeSeq
+		if (aroundEntryId || cardId || proposalId) {
+			const anchor = aroundEntryId
+				? this.db
+						.prepare(
+							'SELECT seq FROM session_entry WHERE session_id=? AND entry_id=?',
+						)
+						.get(sessionId, aroundEntryId)
+				: cardId
+					? this.db
+							.prepare(
+								"SELECT seq FROM session_entry WHERE session_id=? AND kind='card' AND json_extract(content_json,'$.card.cardId')=?",
+							)
+							.get(sessionId, cardId)
+					: this.db
+							.prepare(
+								'SELECT e.seq FROM proposal p JOIN session_entry e ON e.entry_id=p.entry_id WHERE p.work_id=? AND p.session_id=? AND e.session_id=? AND p.proposal_id=?',
+							)
+							.get(workId, sessionId, sessionId, proposalId!)
+			if (!anchor)
+				throw new DomainProjectError('not_found', '本会话中没有这条记录。')
+			before = Math.max(limit + 1, Number(anchor.seq) + Math.ceil(limit / 2))
+		}
+		const args: SQLInputValue[] = [sessionId]
+		if (before !== undefined) args.push(before)
+		const rows = this.db
+			.prepare(
+				`SELECT * FROM session_entry WHERE session_id=? ${before !== undefined ? 'AND seq<?' : ''} ORDER BY seq DESC LIMIT ?`,
+			)
+			.all(...args, limit + 1) as unknown as SessionEntryRow[]
+		const more = rows.length > limit
+		if (more) rows.pop()
+		const entries = rows.reverse().map(mapSessionEntry)
+		const first = entries[0]?.seq ?? 0
+		const proposals = this.db
+			.prepare(`SELECT p.proposal_id FROM session_entry e JOIN proposal p ON p.session_id=e.session_id AND p.entry_id=e.entry_id WHERE e.session_id=? AND e.seq BETWEEN ? AND ? AND p.work_id=?
+ UNION ALL SELECT proposal_id FROM proposal WHERE work_id=? AND session_id=? AND entry_id IS NULL AND ? IS NULL LIMIT ?`)
+			.all(
+				sessionId,
+				first,
+				entries.at(-1)?.seq ?? 0,
+				workId,
+				workId,
+				sessionId,
+				before ?? null,
+				limit,
+			)
+		return {
+			entries,
+			nextBeforeSeq: more ? first : null,
+			proposalIds: proposals.map((p) => String(p.proposal_id)),
+		}
+	}
+	preview(sessionId: string) {
+		const row = this.db
+			.prepare(`SELECT * FROM session_entry WHERE session_id=? AND kind!='tool'
+ AND coalesce(json_extract(content_json,'$.displaySummary'),json_extract(content_json,'$.card.summary'),json_extract(content_json,'$.summary'),json_extract(content_json,'$.message.content')) IS NOT NULL ORDER BY seq DESC LIMIT 1`)
+			.get(sessionId) as SessionEntryRow | undefined
+		return row ? mapSessionEntry(row) : undefined
+	}
+
 	listSessions(
 		workId: string,
 		filter?: {
@@ -421,11 +566,17 @@ export class SessionStore extends CapabilityStore {
 	}
 
 	getEntry(sessionId: string, seq?: number): SessionEntryRecord | undefined {
-		const row = this.db
-			.prepare(
-				`SELECT * FROM session_entry WHERE session_id=? AND (? IS NULL OR seq=?) ORDER BY seq DESC LIMIT 1`,
-			)
-			.get(sessionId, seq ?? null, seq ?? null) as SessionEntryRow | undefined
+		const row = (
+			seq === undefined
+				? this.db
+						.prepare(
+							'SELECT * FROM session_entry WHERE session_id=? ORDER BY seq DESC LIMIT 1',
+						)
+						.get(sessionId)
+				: this.db
+						.prepare('SELECT * FROM session_entry WHERE session_id=? AND seq=?')
+						.get(sessionId, seq)
+		) as SessionEntryRow | undefined
 		return row ? mapSessionEntry(row) : undefined
 	}
 

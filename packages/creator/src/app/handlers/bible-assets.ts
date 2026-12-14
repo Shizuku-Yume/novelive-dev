@@ -1,3 +1,5 @@
+import { projectFiles } from '@novelive/format/model'
+import type { CommandInput, CommandOutput } from '../../contract'
 import type { DomainProject } from '../../domain'
 import {
 	type AssetCandidateGroup,
@@ -5,17 +7,20 @@ import {
 	abandonAssetCandidateTarget,
 	adoptFormalAssetCandidate,
 	assetCardLabel,
+	assetUses,
+	biblePage,
 	DomainProjectError,
 	type FormalAssetWriteResult,
 	getAssetCandidateGroup,
+	getAttempt,
 	listAssetReferences,
-	listOpenAssetCandidateGroups,
+	pendingCandidatePage,
+	relatedPeople,
 	replaceAssetWithLocalUpload,
-	resolveInheritedAssetRegistry,
-	resolveInheritedBible,
 	uploadAssetReference,
 } from '../../domain'
 import { bibleCitations } from '../../domain/source'
+import { refreshAssetPublications } from './assets'
 import { toBibleAssetDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -31,6 +36,10 @@ async function referenceDto(
 	return {
 		referenceId: reference.referenceId,
 		filename: reference.filename,
+		...(reference.referenceKind
+			? { referenceKind: reference.referenceKind }
+			: {}),
+		...(reference.note ? { note: reference.note } : {}),
 		...(cachePath ? { cachePath } : {}),
 	}
 }
@@ -73,6 +82,34 @@ async function finishFormalWrite(
 	reason: 'uploaded' | 'adopted',
 ) {
 	const asset = await toBibleAssetDto(ctx, project, result.asset)
+	const refreshed = await refreshAssetPublications(
+		ctx,
+		project,
+		asset.workId,
+		asset.assetId,
+	)
+	const { affectedChapterIds: chapterIds } = refreshed
+	if (result.claimedFailure) {
+		const { itemId, attemptId } = result.claimedFailure
+		const attempt = getAttempt(project, asset.workId, attemptId)
+		project.database
+			.prepare(
+				'UPDATE asset_resolution SET result_ref=? WHERE failed_attempt_id=?',
+			)
+			.run(JSON.stringify(refreshed), attemptId)
+		ctx.publishWorkEvent(asset.workId, {
+			type: 'workflow.assetChanged',
+			payload: {
+				workId: asset.workId,
+				assetId: asset.assetId,
+				itemId,
+				attemptId,
+				taskId: attempt.taskId,
+				status: attempt.status,
+				affectedChapterIds: chapterIds,
+			},
+		})
+	}
 	ctx.publishWorkEvent(asset.workId, {
 		type: 'asset.changed',
 		payload: {
@@ -80,24 +117,12 @@ async function finishFormalWrite(
 			assetId: asset.assetId,
 			revision: result.revision,
 			kind: asset.kind,
+			activeRef: result.currentContent,
+			chapterIds,
 			reason,
 			...(asset.cachePath ? { cachePath: asset.cachePath } : {}),
 		},
 	})
-	for (const assetId of result.staleDependentAssetIds) {
-		const dependent = project.store.getAsset(asset.workId, assetId)
-		if (!dependent) continue
-		ctx.publishWorkEvent(asset.workId, {
-			type: 'asset.changed',
-			payload: {
-				workId: asset.workId,
-				assetId,
-				revision: dependent.revision,
-				kind: dependent.kind,
-				reason: 'stale',
-			},
-		})
-	}
 	return {
 		asset,
 		currentContent: result.currentContent,
@@ -105,97 +130,204 @@ async function finishFormalWrite(
 	}
 }
 
+async function listPage(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	input: CommandInput<'bibleAssets.list'>,
+): Promise<CommandOutput<'bibleAssets.list'>> {
+	const {
+		work,
+		volume,
+		resolved,
+		assets: page,
+		registry,
+		registryProvenance,
+		nextCursor,
+	} = biblePage(project, input)
+	const { provenance, ...bible } = resolved
+	const assets = await Promise.all(
+		page.map(async ({ asset, pendingCount }) => ({
+			...(await toBibleAssetDto(
+				ctx,
+				project,
+				asset,
+				registryProvenance[asset.assetId] ?? asset.scopeLevel,
+			)),
+			pendingCount,
+			...(['stale', 'needs_attention', 'placeholder'].includes(asset.status)
+				? { exception: asset.status }
+				: {}),
+		})),
+	)
+	const conflicts = Object.entries(bible).flatMap(([domain, entries]) =>
+		entries.flatMap((entry) =>
+			entry.conflict ? [{ domain, id: entry.id, reason: entry.conflict }] : [],
+		),
+	)
+	const skeleton =
+		input.domain === 'world'
+			? await project.readOptional(projectFiles.skeleton(volume))
+			: undefined
+	const cutoff = input.throughChapterId
+		? project.store.getChapter(input.workId, input.throughChapterId)?.seq
+		: undefined
+	const outline = skeleton
+		? {
+				overview: cutoff ? '' : skeleton.overview,
+				chapters: skeleton.chapters.filter(
+					(c) =>
+						!cutoff ||
+						(project.store.getChapter(input.workId, c.chapterId)?.seq ??
+							Infinity) <= cutoff,
+				),
+			}
+		: undefined
+	return {
+		workId: input.workId,
+		volumeId: volume,
+		bible,
+		provenance,
+		citations: bibleCitations(bible, work.revision),
+		conflicts,
+		registry,
+		registryProvenance,
+		assets,
+		nextCursor,
+		...(outline ? { outline } : {}),
+	}
+}
 export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 	{
 		capability: 'bibleAssets',
 		register(registry, ctx) {
 			registry.register('bibleAssets.list', async (input) =>
+				ctx.runWrapped(async () =>
+					listPage(ctx, await ctx.openProjectForWork(input.workId), input),
+				),
+			)
+			registry.register('bibleAssets.candidates', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
-					const work = project.store.getWork(input.workId)
-					if (!work) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到作品',
-							input.workId,
-						)
-					}
-					const resolvedBible = await resolveInheritedBible(project, {
-						level: 'work',
-						volumeId: work.volumeId,
-						workId: input.workId,
-					})
-					const resolvedRegistry = await resolveInheritedAssetRegistry(
+					const { workId, groupId, assetId } = input
+					const { candidates, nextCursor } = pendingCandidatePage(
 						project,
-						{
-							level: 'work',
-							volumeId: work.volumeId,
-							workId: input.workId,
-						},
-					)
-					const allAssets = project.store.listAssets(input.workId)
-					const filteredAssets =
-						input.filter && input.filter !== 'all'
-							? allAssets.filter((a) => a.status === input.filter)
-							: allAssets
-					const assetDtos = await Promise.all(
-						filteredAssets.map((a) =>
-							toBibleAssetDto(
-								ctx,
-								project,
-								a,
-								resolvedRegistry.provenance[a.assetId] ?? a.scopeLevel,
-							),
-						),
+						input,
 					)
 					return {
-						workId: input.workId,
-						volumeId: work.volumeId,
-						bible: {
-							character: resolvedBible.character,
-							location: resolvedBible.location,
-							relation: resolvedBible.relation,
-							timeline: resolvedBible.timeline,
-							foreshadowing: resolvedBible.foreshadowing,
-							style: resolvedBible.style,
-							glossary: resolvedBible.glossary,
-						},
-						citations: bibleCitations(resolvedBible, work.revision),
-						provenance: resolvedBible.provenance,
-						assets: assetDtos,
-						registry: resolvedRegistry.registry,
-						registryProvenance: resolvedRegistry.provenance,
+						workId,
+						assetId,
+						groupId,
+						nextCursor,
+						candidates: await Promise.all(
+							candidates.map(async (c) => ({
+								candidateId: c.candidateId,
+								targetRevision: c.targetRevision,
+								styleRef: c.styleRef,
+								baseRef: c.baseRef,
+								state: c.state,
+								cachePath: await ctx.copyProjectImageToCache(
+									project,
+									c.filePath,
+								),
+							})),
+						),
 					}
 				}),
 			)
-
 			registry.register('bibleAssets.get', async (input) =>
 				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const asset = project.store.getAsset(input.workId, input.assetId)
-					if (!asset) {
+					const {
+						workId,
+						assetId,
+						objectId,
+						limit = 20,
+						cursor,
+						throughChapterId,
+					} = input
+					const project = await ctx.openProjectForWork(workId)
+					const db = project.database
+					const asset = assetId
+						? project.store.getAsset(workId, assetId)
+						: undefined
+					if ((assetId && !asset) || (!asset && !objectId))
 						throw new DomainProjectError(
 							'not_found',
-							`找不到美术资产「${assetCardLabel(input.assetId)}」`,
-							input.assetId,
+							assetId
+								? `找不到美术资产「${assetCardLabel(assetId)}」`
+								: '请选择设定对象。',
 						)
-					}
+					const id = objectId ?? assetId!.split('/')[0]
+					const uses = assetId
+						? assetUses(project, workId, assetId, throughChapterId)
+						: []
+					if (throughChapterId && asset && !uses.length)
+						throw new DomainProjectError('not_found', '当前阅读范围没有该图。')
+					const details = await listPage(ctx, project, {
+						workId,
+						volumeId: input.volumeId,
+						throughChapterId,
+						domain: input.domain,
+						objectId: id,
+					})
+					if (
+						!asset &&
+						!Object.values(details.bible).some((entries) => entries.length)
+					)
+						throw new DomainProjectError(
+							'not_found',
+							'当前阅读范围没有该设定。',
+						)
+					const groups = assetId
+						? db
+								.prepare(
+									"SELECT group_id FROM asset_candidate_target WHERE work_id=? AND asset_id=? AND decision='pending' AND group_id>? ORDER BY group_id LIMIT ?",
+								)
+								.all(workId, assetId, cursor ?? '', limit + 1)
+						: []
+					const more = groups.length > limit
+					if (more) groups.pop()
+					const candidateGroupIds = groups.map((g) => String(g.group_id))
+					const variants = assetId
+						? db
+								.prepare(
+									'SELECT asset_id FROM asset WHERE work_id=? AND base_asset_id=? ORDER BY asset_id',
+								)
+								.all(workId, assetId)
+								.map((r) => String(r.asset_id))
+								.filter(
+									(a) =>
+										!throughChapterId ||
+										assetUses(project, workId, a, throughChapterId).length,
+								)
+						: []
 					return {
-						asset: await toBibleAssetDto(ctx, project, asset),
-						candidateGroupIds: listOpenAssetCandidateGroups(
-							project,
-							input.workId,
-							input.assetId,
-						),
-						references: await Promise.all(
-							listAssetReferences(project, input.workId, input.assetId).map(
-								(ref) => referenceDto(ctx, project, ref),
+						asset: asset ? await toBibleAssetDto(ctx, project, asset) : null,
+						candidateGroupIds,
+						nextCursor: more ? candidateGroupIds.at(-1)! : null,
+						uses,
+						variants: await Promise.all(
+							variants.map((v) =>
+								toBibleAssetDto(
+									ctx,
+									project,
+									project.store.getAsset(workId, v)!,
+								),
 							),
 						),
+						references: assetId
+							? await Promise.all(
+									listAssetReferences(project, workId, assetId).map((r) =>
+										referenceDto(ctx, project, r),
+									),
+								)
+							: [],
+						relations: relatedPeople(project, input, id),
+						...(Object.values(details.bible).some((entries) => entries.length)
+							? { details }
+							: {}),
 					}
 				}),
 			)
-
 			registry.register('bibleAssets.replaceUpload', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
@@ -245,6 +377,8 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 						volumeId: work.volumeId,
 						assetId: input.assetId,
 						filename: input.filename,
+						referenceKind: input.referenceKind,
+						note: input.note,
 						targetRevision: input.targetRevision,
 						imageData: Buffer.from(input.dataBase64, 'base64'),
 					})

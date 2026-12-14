@@ -53,18 +53,18 @@ export const decisionsSchema: SchemaFragment = {
  ) STRICT`,
 		`CREATE INDEX decision_state ON decision(work_id,state)`,
 		`CREATE TRIGGER proposal_item AFTER INSERT ON proposal WHEN NEW.status='pending' AND NEW.action_kind!='workflow.gate_approve' BEGIN
- UPDATE proposal SET item_id=NEW.proposal_id,
+ UPDATE proposal SET item_id=coalesce((SELECT item_id FROM crew_item WHERE work_id=NEW.work_id AND failed_attempt_id=json_extract(NEW.summary_json,'$.payload.failedAttemptId') AND source_kind='asset_failure' AND json_extract(target_ref,'$.id')=NEW.target_id AND status='open'),NEW.proposal_id),
  decision_kind=CASE NEW.action_kind WHEN 'batch_redraw' THEN 'execute_batch' WHEN 'art.desensitize' THEN 'change_visual' ELSE NEW.action_kind END,
  allowed_actions='["approve","reject"]',result_revision=NEW.target_revision,
  result_ref=json_object('id',NEW.target_id,'kind',NEW.target_kind,'revision',NEW.target_revision)
  WHERE proposal_id=NEW.proposal_id;
  INSERT INTO crew_item(work_id,item_id,source_kind,source_id,status,created_at,target_ref,owner_route,reason,actions,session_id,chapter_id,failed_attempt_id,group_id)
- VALUES(NEW.work_id,NEW.proposal_id,'proposal',NEW.proposal_id,'open',NEW.created_at,
+ SELECT NEW.work_id,NEW.proposal_id,'proposal',NEW.proposal_id,'open',NEW.created_at,
  json_object('id',NEW.target_id,'kind',NEW.target_kind,'revision',NEW.target_revision),
  json_object('view','session','workId',NEW.work_id,'sessionId',NEW.session_id,'proposalId',NEW.proposal_id,'itemId',NEW.proposal_id),
  coalesce(json_extract(NEW.summary_json,'$.title'),'需要你决定'),'["approve","reject"]',NEW.session_id,
  CASE WHEN NEW.target_kind='chapter' THEN NEW.target_id END,
- json_extract(NEW.summary_json,'$.payload.failedAttemptId'),json_extract(NEW.summary_json,'$.payload.groupId'));
+ json_extract(NEW.summary_json,'$.payload.failedAttemptId'),json_extract(NEW.summary_json,'$.payload.groupId') WHERE (SELECT item_id FROM proposal WHERE proposal_id=NEW.proposal_id)=NEW.proposal_id;
  END`,
 		`CREATE TRIGGER proposal_resolution AFTER UPDATE OF status ON proposal WHEN NEW.status!='pending' AND NEW.gate_id IS NULL BEGIN
  UPDATE crew_item SET status=CASE NEW.status WHEN 'approved' THEN 'in_progress' WHEN 'expired' THEN 'superseded' ELSE 'resolved' END

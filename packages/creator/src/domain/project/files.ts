@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { AssetRegistry } from '@novelive/format/model'
 import { assertProjectPathContained } from './containment'
 import { isFsError } from './errors'
+import { indexBibleDocument } from './stores/bible-index'
 
 export type AuditedFileProject = {
 	readonly root: string
@@ -243,8 +244,10 @@ export async function writeAuditedFiles<T>(
 				return row ? [row] : []
 			})
 			if (pending.length) return { status: 'pending' as const, pending }
-			for (const { id, path, content } of intents)
+			for (const { id, path, content } of intents) {
 				insert.run(id, path, content, Date.now(), Number(ownerOnly))
+				indexBibleDocument(db, path, content)
+			}
 			return { status: 'committed' as const, result: record(intents) }
 		})
 		if (attempt.status === 'committed') {

@@ -217,7 +217,7 @@ export class WorkStore extends CapabilityStore {
 				this.db
 					.prepare(
 						`UPDATE chapter
-						SET volume_id = ?, title = ?, seq = ?, status = ?, published = ?, revision = ?, updated_at = ?
+						SET volume_id = ?, title = ?, seq = ?, status = ?, published = CASE WHEN publication_id IS NOT NULL THEN 1 ELSE ? END, revision = ?, updated_at = ?
 						WHERE work_id = ? AND chapter_id = ?`,
 					)
 					.run(
@@ -293,7 +293,15 @@ export class WorkStore extends CapabilityStore {
 					chapterId,
 				)
 			}
-			const published = options?.published ?? existing.published
+			const published =
+				existing.published &&
+				this.db
+					.prepare(
+						'SELECT publication_id FROM chapter WHERE work_id=? AND chapter_id=?',
+					)
+					.get(workId, chapterId)?.publication_id
+					? true
+					: (options?.published ?? existing.published)
 			const revision = options?.bumpRevision
 				? existing.revision + 1
 				: existing.revision

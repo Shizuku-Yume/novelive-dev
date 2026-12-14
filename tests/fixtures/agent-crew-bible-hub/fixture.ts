@@ -405,6 +405,8 @@ function makeHubBibleAssets(
 	return {
 		workId,
 		volumeId: HUB_VOLUME_ID,
+		nextCursor: null,
+		conflicts: [],
 		bible: {
 			character: [
 				{

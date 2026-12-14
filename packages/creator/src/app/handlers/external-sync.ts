@@ -13,6 +13,8 @@ import {
 	DomainProjectError,
 	detectActiveDownstream,
 } from '../../domain'
+import { publishChapter } from '../../domain/publication'
+import { refreshAssetPublications } from './assets'
 import { collectChapterRelatedAssetIds, defaultSessionTitle } from './dto'
 import type { CrewHandlerContext } from './types'
 
@@ -27,6 +29,7 @@ export async function recordManualChapterSave(
 	},
 ): Promise<{
 	chapterRevision?: number
+	publicationId?: string
 	syncEntryIds: string[]
 	conflictProposalId?: string
 }> {
@@ -102,6 +105,16 @@ export async function recordManualChapterSave(
 
 	const chapter = project.store.getChapter(input.workId, input.chapterId)
 	const chapterRevision = chapter?.revision ?? 1
+	const replacement = chapter
+		? await publishChapter(project, chapter, 'text', chapterRevision)
+		: undefined
+	const publicationId = replacement?.changed
+		? (replacement.publication.publicationId ?? undefined)
+		: undefined
+	if (publicationId)
+		ctx
+			.ensureScheduler(input.workId, project)
+			.reviewPublication(input.workId, input.chapterId)
 	const chapterLabel = chapter
 		? chapter.seq > 0
 			? `第 ${chapter.seq} 章「${chapter.title}」`
@@ -286,6 +299,7 @@ export async function recordManualChapterSave(
 		})
 		return {
 			chapterRevision,
+			publicationId,
 			syncEntryIds: syncEntries.map((e) => e.entryId),
 			conflictProposalId: proposalId,
 		}
@@ -322,6 +336,7 @@ export async function recordManualChapterSave(
 	runtime.publishWorkRoleSummary(input.workId)
 	return {
 		chapterRevision,
+		publicationId,
 		syncEntryIds: syncEntries.map((e) => e.entryId),
 	}
 }
@@ -353,6 +368,14 @@ export async function recordExternalAssetReplaced(
 	// The formal write has already advanced the revision. This hook only publishes it.
 	const asset = project.store.getAsset(workId, assetId)
 	if (!asset) throw new DomainProjectError('not_found', '找不到已提交的素材。')
+	if (!asset.currentContent)
+		throw new DomainProjectError('invalid_document', '素材没有可用的正式内容。')
+	const { affectedChapterIds: chapterIds } = await refreshAssetPublications(
+		ctx,
+		project,
+		workId,
+		assetId,
+	)
 	const revision = asset.revision
 	const cachePath = await ctx.copyProjectImageToCache(project, asset.filePath)
 	ctx.publishWorkEvent(workId, {
@@ -363,6 +386,8 @@ export async function recordExternalAssetReplaced(
 			revision,
 			kind: asset.kind,
 			reason: 'adopted',
+			activeRef: asset.currentContent,
+			chapterIds,
 			...(cachePath ? { cachePath } : {}),
 		},
 	})

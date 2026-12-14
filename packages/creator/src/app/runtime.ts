@@ -1,4 +1,5 @@
 /** Crew app assembly: instantiates crew domain services, registers crew capability handler modules, and manages crew work lifecycle/shutdown (host runtime assembly lives in `./host/runtime.ts`). */
+
 import {
 	AgentRuntimeError,
 	CrewStreamBus,
@@ -7,6 +8,7 @@ import {
 import type { CommandOutput } from '../contract'
 import { CrewWorkflowScheduler, recoverProduction } from '../crew'
 import { type DomainProject, DomainProjectError } from '../domain'
+import { boardDelta, projectionSeq } from '../domain/board'
 import { intent } from '../domain/execution'
 import { itemSequence } from '../domain/items'
 import { toCrewCommandError } from './command-errors'
@@ -70,6 +72,7 @@ export class CrewAppRuntime {
 	private readonly handlerContext: CrewHandlerContext
 	private startup?: Promise<void>
 	private readonly restored = new Map<string, Promise<void>>()
+	private readonly projectionSequences = new Map<string, number>()
 	private readonly itemSequences = new Map<string, number>()
 
 	constructor(deps: CrewAppDependencies) {
@@ -139,6 +142,7 @@ export class CrewAppRuntime {
 		if (pending) return pending
 		const task = (async () => {
 			this.itemSequences.set(workId, itemSequence(project, workId))
+			this.projectionSequences.set(workId, projectionSeq(project, workId))
 			const runtime = this.getRoleRuntime(workId, project)
 			if (intent(project, workId).manualStop)
 				this.manuallyStoppedWorks.add(workId)
@@ -179,6 +183,18 @@ export class CrewAppRuntime {
 		for (const [id, seq] of this.itemSequences) {
 			const project = this.projectRegistry.getOpen(id)
 			if (!project) continue
+			const delta = boardDelta(
+				project,
+				id,
+				this.projectionSequences.get(id) ?? 0,
+			)
+			if (delta) {
+				this.projectionSequences.set(id, delta.seq)
+				this.handlerContext.publishWorkEvent(id, {
+					type: 'crew.boardChanged',
+					payload: delta,
+				})
+			}
 			const next = itemSequence(project, id)
 			if (next !== seq) {
 				this.itemSequences.set(id, next)
@@ -289,7 +305,10 @@ export class CrewAppRuntime {
 				? this.schedulerEvents.wrapPaintAsset(customPaintAsset)
 				: undefined,
 			inspectAsset: this.deps.inspectAsset,
-			onEvent: (event) => this.schedulerEvents.handleEvent(event),
+			onEvent: (event) => {
+				this.schedulerEvents.handleEvent(event)
+				this.emitItemDeltas()
+			},
 		})
 		this.scheduler.subscribeQueue((snapshot) => {
 			const queue = toCrewQueueSnapshotDto(snapshot)
@@ -391,6 +410,7 @@ export class CrewAppRuntime {
 		summaryText?: string
 	}): Promise<{
 		chapterRevision?: number
+		publicationId?: string
 		syncEntryIds: string[]
 		conflictProposalId?: string
 	}> {
@@ -407,6 +427,7 @@ export class CrewAppRuntime {
 	async evictWork(workId: string): Promise<void> {
 		this.restored.delete(workId)
 		this.itemSequences.delete(workId)
+		this.projectionSequences.delete(workId)
 		this.manuallyStoppedWorks.delete(workId)
 		for (const [sessionId, sub] of this.subscribedSessions) {
 			if (sub.workId === workId) {

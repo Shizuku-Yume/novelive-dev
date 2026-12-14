@@ -26,6 +26,7 @@ import { registerPainterCandidate } from '../../packages/creator/src/domain/asse
 import { gateParts, readGate } from '../../packages/creator/src/domain/gates'
 import { decisionRefFor } from '../../packages/creator/src/domain/items'
 import { DomainProject } from '../../packages/creator/src/domain/project'
+import { publishChapter } from '../../packages/creator/src/domain/publication'
 import { createRegistry } from '../../packages/creator/src/registry'
 import { createReplayFetch } from '../../packages/creator/src/replay'
 import { textSse } from './kernel-sse'
@@ -92,6 +93,30 @@ export async function proposalInput(
 		project.close()
 	}
 }
+// 关闭写稿步骤的门禁/队列夹具也必须提供真实台词；这里绝不直接写发布标记。
+export async function authorChapters(project: DomainProject, workId: string) {
+	for (const c of project.store.listChapters(workId)) {
+		const doc = projectFiles.chapter(c)
+		const chapter = await project.readOptional(doc)
+		if (chapter?.sceneIds.length) continue
+		const paragraphIds = chapter?.paragraphIds.length
+			? chapter.paragraphIds
+			: ['p0001']
+		await project.write(doc, {
+			formatVersion,
+			chapterId: c.chapterId,
+			title: c.title,
+			cg: [],
+			...chapter,
+			paragraphIds,
+			sceneIds: ['12345678'],
+		})
+		await project.writeFile(
+			projectFiles.scene(c, '12345678'),
+			`scene 庭院\nsource ${paragraphIds[0]}-${paragraphIds.at(-1)}\n\n: 灯下，雨声渐远。 #aaaa\n`,
+		)
+	}
+}
 // 现有路由用例先用真的门禁求值器发提案；不再凭门禁名写入批准。
 export async function setupGate(
 	dir: string,
@@ -104,13 +129,18 @@ export async function setupGate(
 		if (!work) throw new Error('缺少测试作品')
 		const chapter =
 			stepId === 'ch1_playtest'
-				? project.store.updateChapterStatus(
-						workId,
-						project.store.listChapters(workId)[0].chapterId,
-						'published',
-						{ published: true },
-					)
+				? project.store.listChapters(workId)[0]
 				: undefined
+		if (chapter) {
+			await authorChapters(project, workId)
+			const { publication } = await publishChapter(
+				project,
+				chapter,
+				'production',
+				chapter.revision,
+			)
+			if (!publication.playable) throw new Error('试玩门禁没有可编译的场次。')
+		}
 		if (stepId === 'bible')
 			project.store.upsertWorkflowPlan({
 				workId,
@@ -222,6 +252,7 @@ export async function makeProject(dir: string, workId = workA, count = 2) {
 			paragraphIds: ['p0001'],
 		})
 	}
+	await authorChapters(project, workId)
 	await readyOutline(project, workId)
 	return project
 }
@@ -246,8 +277,9 @@ export async function readyOutline(project: DomainProject, workId: string) {
 type Recording = 'record' | 'strict'
 type Options = {
 	statuses?: number[]
-	offlineTurn?: (requestNumber: number) => Response | undefined
-	beforeModel?: (workId: string) => Promise<void>
+	offlineTurn?: (requestNumber: number, body: string) => Response | undefined
+	imageEngine?: import('../../packages/creator/src/crew').ArtImageEngine
+	beforeModel?: (workId: string, role: string) => Promise<void>
 	verify?: CrewAppDependencies['verifyModelRequest']
 }
 export function crewHarness(
@@ -270,6 +302,16 @@ export function crewHarness(
 			resolveProjectDir: async (id) => projects.get(id)?.root ?? null,
 			listBoundWorkIds: async () => [...projects.keys()],
 			verifyModelRequest: options.verify,
+			...(options.imageEngine
+				? {
+						toolContextFactory: ({ project, workId, volumeId }) => ({
+							project,
+							workId,
+							volumeId,
+							imageEngine: options.imageEngine,
+						}),
+					}
+				: {}),
 			publishEvent: ({ event }) => {
 				events.push(event)
 				if (
@@ -280,7 +322,7 @@ export function crewHarness(
 					completed.resolve()
 			},
 			resolveModel: async (_role, context) => {
-				await options.beforeModel?.(context.workId)
+				await options.beforeModel?.(context.workId, _role)
 				return {
 					model: {
 						id: 'decision-replay',
@@ -288,7 +330,7 @@ export function crewHarness(
 						api: 'openai-completions',
 						provider: 'custom',
 						baseUrl: 'https://offline.invalid/v1',
-						input: ['text'],
+						input: options.imageEngine ? ['text', 'image'] : ['text'],
 						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 						reasoning: false,
 						contextWindow: 128000,
@@ -307,7 +349,7 @@ export function crewHarness(
 					await observe(new Request(input, init))
 					const status = options.statuses?.[requests.length - 1] ?? 200
 					return status === 200
-						? (options.offlineTurn?.(requests.length) ??
+						? (options.offlineTurn?.(requests.length, requests.at(-1)!) ??
 								textSse('已核对庭院。'))
 						: new Response('请求未完成', { status })
 				},
@@ -332,7 +374,9 @@ export function crewHarness(
 	}
 	async function idle() {
 		await expect
-			.poll(async () => (await call('crew.queue', {})).activeWorkId)
+			.poll(async () => (await call('crew.queue', {})).activeWorkId, {
+				timeout: 10_000,
+			})
 			.toBeNull()
 		return call('crew.queue', {})
 	}

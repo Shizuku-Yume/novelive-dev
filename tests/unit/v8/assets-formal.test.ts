@@ -26,6 +26,7 @@ import {
 	DomainProject,
 	registerPainterCandidate,
 } from '../../../packages/creator/src/domain'
+import { publishChapter } from '../../../packages/creator/src/domain/publication'
 import { imageSmokeConfig } from '../../fixtures/image-models/smoke-config'
 import { createTestCipher } from '../../fixtures/test-cipher'
 import {
@@ -96,8 +97,10 @@ function readGroup(groupId: string) {
 	return call('bibleAssets.candidateGroup', { workId: workA, groupId })
 }
 
-function readAsset(assetId: string, workId = workA) {
-	return call('bibleAssets.get', { workId, assetId })
+async function readAsset(assetId: string, workId = workA) {
+	const result = await call('bibleAssets.get', { workId, assetId })
+	if (!result.asset) throw new Error('没有读取到指定素材。')
+	return { ...result, asset: result.asset }
 }
 
 function changes() {
@@ -208,8 +211,8 @@ beforeEach(async () => {
 			...chapter,
 			title: '庭院',
 			seq: 1,
-			status: 'published',
-			published: true,
+			status: 'pending',
+			published: false,
 		})
 		await writeFile(join(dataDir, 'projects', workId), project.root)
 	}
@@ -555,6 +558,17 @@ describe('正式素材与参考资料', () => {
 			candidateId: first.candidate.candidateId,
 			targetRevision: first.asset.revision,
 		})
+		const ref = { workId: workA, volumeId, chapterId }
+		await project.writeFile(
+			projectFiles.scene(ref, '12345678'),
+			'scene 庭院\nsource p0001-p0001\n\n@bg courtyard/day\n: 日光斜照。 #1111\n@bg courtyard/night\n: 暮色落下。 #aaaa\n',
+		)
+		const { publication } = await publishChapter(project, ref, 'production')
+		expect(publication).toMatchObject({
+			playable: true,
+			placeholderIds: [],
+			missingRefs: [],
+		})
 		expect(await readGroup(firstGroup)).toMatchObject({
 			state: 'closed',
 			targets: [{ decision: 'adopted' }],
@@ -635,6 +649,10 @@ describe('正式素材与参考资料', () => {
 		).rejects.toMatchObject({ code: 'not_found' })
 		expect(await readAsset(night)).toEqual({
 			asset: stale.asset,
+			uses: stale.uses,
+			variants: [],
+			relations: [],
+			nextCursor: null,
 			candidateGroupIds: [groupId],
 			references: [reference],
 		})
@@ -706,6 +724,10 @@ describe('正式素材与参考资料', () => {
 		).toEqual({ references: [] })
 		expect(await readAsset(coat, workB)).toEqual({
 			asset: other.asset,
+			uses: [],
+			variants: [],
+			relations: [],
+			nextCursor: null,
 			candidateGroupIds: [],
 			references: [],
 		})

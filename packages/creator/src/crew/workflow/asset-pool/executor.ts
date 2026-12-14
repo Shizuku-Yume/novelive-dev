@@ -43,7 +43,7 @@ export interface AssetTaskExecutionContext {
 	readonly tracker: AssetPoolConcurrencyTracker
 }
 
-export async function executeAssetTask(
+export async function executeImage(
 	context: AssetTaskExecutionContext,
 	task: AssetPoolTask,
 	painterSession: SessionRecord,
@@ -74,8 +74,9 @@ export async function executeAssetTask(
 	try {
 		await options.onTaskStart?.(task)
 
-		const maxRetries =
-			task.maxRetries ?? options.maxRetries ?? DEFAULT_MAX_RETRIES
+		const maxRetries = task.requestedAttemptId
+			? 0
+			: (task.maxRetries ?? options.maxRetries ?? DEFAULT_MAX_RETRIES)
 		const maxAttempts = Math.max(1, 1 + maxRetries)
 		const dbKind = toDbAssetKind(task.kind)
 		const isBaseSprite = isBaseCostumeSprite(task.assetId, dbKind)
@@ -628,6 +629,17 @@ export async function executeAssetTask(
 			}
 		}
 
+		if (task.requestedAttemptId)
+			return {
+				assetId: task.assetId,
+				kind: task.kind,
+				status: 'needs_attention',
+				needsAttention: true,
+				attempts: maxAttempts,
+				lastFeedback: lastFailureReason,
+				painterSessionId: painterSession.sessionId,
+				supervisorSessionId: supervisorSession.sessionId,
+			}
 		const placeholderResult = await fallbackToPlaceholder({
 			project,
 			workId,

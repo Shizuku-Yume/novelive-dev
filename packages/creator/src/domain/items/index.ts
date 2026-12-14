@@ -85,7 +85,10 @@ function mapItem(project: DomainProject, row: Row): CrewItem {
 		reason: row.reason,
 		impact: row.impact,
 		ownerRoute: route,
-		actions: ref?.allowedActions ?? (JSON.parse(row.actions) as string[]),
+		actions:
+			sourceKind === 'asset_failure'
+				? [...JSON.parse(row.actions), ...(ref?.allowedActions ?? [])]
+				: (ref?.allowedActions ?? (JSON.parse(row.actions) as string[])),
 		...(sourceKind === 'gate' ? { gateId: sourceId } : {}),
 		...(row.session_id ? { sessionId: row.session_id } : {}),
 		...(row.chapter_id ? { chapterId: row.chapter_id } : {}),
@@ -220,7 +223,7 @@ export function upsertItem(project: DomainProject, item: CrewItem) {
 		.prepare(`INSERT INTO crew_item(work_id,item_id,source_kind,source_id,status,priority,blocking_scope,blocked_ids,target_ref,owner_route,created_at,reason,impact,actions,session_id,chapter_id,group_id,failed_attempt_id)
  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(work_id,source_kind,source_id) DO UPDATE SET
  status=excluded.status,reason=excluded.reason,impact=excluded.impact,actions=excluded.actions,blocking_scope=excluded.blocking_scope,blocked_ids=excluded.blocked_ids,
- target_ref=excluded.target_ref,owner_route=excluded.owner_route,group_id=excluded.group_id,session_id=excluded.session_id,chapter_id=excluded.chapter_id`)
+ target_ref=excluded.target_ref,owner_route=excluded.owner_route,group_id=excluded.group_id,session_id=excluded.session_id,chapter_id=excluded.chapter_id,failed_attempt_id=excluded.failed_attempt_id`)
 		.run(
 			workId,
 			itemId,

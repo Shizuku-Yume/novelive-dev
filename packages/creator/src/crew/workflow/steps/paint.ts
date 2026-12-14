@@ -1,10 +1,19 @@
 import { sanitizeUserFacingError } from '../../../agent-runtime'
 import {
 	assetCardLabel,
+	attemptForTask,
+	attemptIsCurrent,
+	failAttempt,
 	getAssetCandidate,
 	listAssetCandidates,
+	transition,
 } from '../../../domain/assets'
-import { ExecutionStore } from '../../../domain/execution'
+import {
+	ExecutionStore,
+	type ProductionDemand,
+} from '../../../domain/execution'
+import { DomainProjectError } from '../../../domain/project'
+import { publishChapter, referencedChapters } from '../../../domain/publication'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -15,12 +24,14 @@ import type {
 import {
 	type EffectiveWorkflowPlan,
 	evaluateChapterPlan,
+	evaluateWorkflowPlan,
 	getStepRetryCap,
 	isStepEnabled,
 } from '../plan'
 import type { WorkRunOutcome } from '../queue'
 import { isAbortError } from '../recovery'
 import {
+	assetRecordToPoolTask,
 	checkStepGate,
 	collectPendingChapterAssets,
 	computeWorkflowStepHash,
@@ -258,11 +269,96 @@ export async function executeAssetBatch(
 		workId: input.workId,
 		volumeId: input.volumeId,
 		concurrency: ctx.assetConcurrency,
+		executionId: ctx.executionId,
+		onImageEvent: ctx.emit,
+		planRevision: (task) =>
+			evaluateWorkflowPlan(ctx.project, {
+				workId: input.workId,
+				volumeId: input.volumeId,
+				chapterId: task.chapterId,
+				chapterSeq: task.chapterId
+					? ctx.project.store.getChapter(input.workId, task.chapterId)?.seq
+					: undefined,
+			}).planRevision,
 		maxRetries: input.maxRetries,
 		signal: input.signal,
 		paintAsset,
 		inspectAsset,
 	})
+}
+
+// 每次领单只运行一个目标；不从章序重启制作，也不重试结果不明的调用。
+export async function runSingleAsset(
+	ctx: StepExecutionContext,
+	demand: ProductionDemand,
+	signal?: AbortSignal,
+): Promise<WorkRunOutcome> {
+	const { workId, taskId } = demand
+	const { project } = ctx
+	const a = attemptForTask(project, workId, taskId)
+	if (!a || a.assetId !== demand.targetId)
+		throw new DomainProjectError('conflict', '绘制与本次任务不符。')
+	const { assetId, input } = a
+	const asset = project.store.getAsset(workId, assetId)
+	const volumeId = project.store.getWork(workId)!.volumeId
+	if (a.status !== 'queued' || !asset || !attemptIsCurrent(project, a)) {
+		if (a.status === 'queued')
+			transition(project, a, 'superseded', {
+				error: '创作依据已经更新，原绘制不再执行。',
+			})
+		if (a.status === 'painting' || a.status === 'inspecting')
+			failAttempt(project, a, '绘制结果尚未核实。', 'unknown')
+		return { status: 'needs_attention', detail: '请核对这张图的最新结果。' }
+	}
+	const task = {
+		...assetRecordToPoolTask(asset, input.chapterId, input.skipInspection),
+		promptSummary: input.description,
+		requestedAttemptId: a.attemptId,
+		maxRetries: 0,
+	}
+	const batch = await executeAssetBatch(ctx, {
+		workId,
+		volumeId,
+		tasks: [task],
+		maxRetries: 0,
+		inspectEnabled: !input.skipInspection,
+		signal,
+	})
+	signal?.throwIfAborted()
+	if (!batch.approvedAssetIds.includes(assetId)) {
+		const detail =
+			batch.orderedResults[0]?.lastFeedback ?? '这次绘制没有可交付成果。'
+		ctx.emit({ type: 'work_needs_attention', workId, detail })
+		return { status: 'needs_attention', detail }
+	}
+	for (const chapterId of referencedChapters(
+		project.database,
+		workId,
+		assetId,
+	)) {
+		const chapter = project.store.getChapter(workId, chapterId)!
+		const revision =
+			chapterId === input.chapterId
+				? Number(input.inputChapterRevision)
+				: chapter.revision
+		const result = await publishChapter(
+			project,
+			chapter,
+			'asset',
+			revision,
+			signal,
+		)
+		if (result.changed)
+			ctx.emit({
+				type: 'chapter_published',
+				workId,
+				chapterId,
+				seq: chapter.seq,
+				publication: result.publication,
+			})
+	}
+	ctx.emit({ type: 'work_completed', workId, needsAttention: false })
+	return { status: 'done' }
 }
 
 export async function runStyleVisualPaint(
@@ -410,7 +506,6 @@ export const paintStepExecutor: StepExecutor = {
 					workId,
 					chapter.chapterId,
 					'needs_attention',
-					{ published: false },
 				)
 				ctx.project.store.updateWorkStatus(workId, 'needs_attention')
 				ctx.emit({ type: 'work_needs_attention', workId, detail })

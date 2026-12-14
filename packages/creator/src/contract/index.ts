@@ -6,6 +6,7 @@
  */
 
 export * from './assets'
+export * from './board'
 export * from './commands'
 export {
 	chatRoleResolutions,
@@ -67,6 +68,7 @@ export {
 } from './player-progress'
 export * from './production'
 export { type ProjectErrorCode, projectErrorCodes } from './project'
+export * from './publication'
 export * from './queue'
 export * from './refs'
 export * from './routes'

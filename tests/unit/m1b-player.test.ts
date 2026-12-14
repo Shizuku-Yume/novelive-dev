@@ -220,11 +220,18 @@ test('player chapter selection defaults to first and only admits published produ
 	const first = await loadPlayerChapter(root, playerWorkId, cache)
 	expect(first.chapter.chapterId).toBe('ch1')
 	expect(first.chapters).toEqual([
-		{ chapterId: 'ch1', title: '空屋', published: true, progress: '已发布' },
+		{
+			chapterId: 'ch1',
+			title: '空屋',
+			published: true,
+			playable: true,
+			progress: '已发布',
+		},
 		{
 			chapterId: 'ch2',
 			title: '第二章',
 			published: false,
+			playable: false,
 			progress: '制作中 · 写作',
 		},
 	])

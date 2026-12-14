@@ -53,6 +53,7 @@ export const chapterChangedEventSchema = obj({
 		chapterId: entityId,
 		revision: opt(str()),
 		chapterRevision: opt(int({ minimum: 0 })),
+		publicationId: opt(str({ minLength: 1 })),
 		reason: oneOf(['edit', 'rewrite', 'redo', 'republish', 'proposal']),
 	}),
 })

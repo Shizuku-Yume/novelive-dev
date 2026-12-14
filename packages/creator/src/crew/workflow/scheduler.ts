@@ -6,7 +6,12 @@ import {
 } from '../../agent-runtime'
 import { anchorDisplayLabel } from '../../domain/assets'
 import { type ProductionDemand, stopIntent } from '../../domain/execution'
-import type { ChapterRecord, DomainProject } from '../../domain/project'
+import {
+	type ChapterRecord,
+	type DomainProject,
+	DomainProjectError,
+} from '../../domain/project'
+import { currentPublicationId } from '../../domain/publication'
 import {
 	assembleRoleSession,
 	formatMessageFocusContext,
@@ -23,6 +28,7 @@ import {
 	groupChaptersByVolume,
 	listClearedGates,
 } from './plan'
+import { executeProjected } from './projection'
 import {
 	type ProductionQueueSnapshot,
 	ProductionSlotQueue,
@@ -38,6 +44,7 @@ import {
 } from './recovery'
 import {
 	type CrewWorkflowSchedulerOptions,
+	checkStepGate,
 	computeStepInputHash,
 	createDefaultStepExecutors,
 	type DirectRoleChatInput,
@@ -48,6 +55,7 @@ import {
 	findOrCreateAnchoredSession,
 	findStepExecutor,
 	isChapterAlreadyPublishedAndSettled,
+	runSingleAsset,
 	type SchedulerEvent,
 	type StepExecutionContext,
 	type StepExecutionInput,
@@ -236,6 +244,8 @@ export class CrewWorkflowScheduler {
 			? `${focusText}\n\n${input.message}`
 			: input.message
 
+		if (input.proposalOnly && runtime.registry.isRunning(session.sessionId))
+			throw new DomainProjectError('conflict', '制片正在处理另一个问题。')
 		if (runtime.registry.isRunning(session.sessionId)) {
 			await runtime.steer(session.sessionId, {
 				text: promptText,
@@ -250,6 +260,7 @@ export class CrewWorkflowScheduler {
 		}
 
 		const result = await this.runRoleTurn({
+			proposalOnly: input.proposalOnly,
 			project,
 			runtime,
 			workId: input.workId,
@@ -299,8 +310,11 @@ export class CrewWorkflowScheduler {
 		project.store.updateWorkStatus(workId, 'running')
 		let anyNeedsAttention = false
 		const stepCtx = this.createStepContext(project, runtime)
+		stepCtx.executionId = task?.executionId
 
 		try {
+			if (task?.kind === 'asset')
+				return await runSingleAsset(stepCtx, task, signal)
 			if (
 				task?.kind !== 'repair' &&
 				task?.kind !== 'visual' &&
@@ -470,6 +484,26 @@ export class CrewWorkflowScheduler {
 		}
 	}
 
+	reviewPublication(workId: string, chapterId: string) {
+		const project = this.getProject(workId)
+		const chapter = project.store.getChapter(workId, chapterId)
+		if (!chapter || !currentPublicationId(project, workId, chapterId)) return
+		const plan = evaluateWorkflowPlan(project, {
+			workId,
+			volumeId: chapter.volumeId,
+			chapterId,
+			chapterSeq: chapter.seq,
+		})
+		const ctx = this.createStepContext(project, this.getRuntime(workId))
+		return checkStepGate(
+			ctx,
+			workId,
+			plan,
+			'ch1_playtest',
+			'ch1_playtest',
+			chapter,
+		)
+	}
 	private createStepContext(
 		project: DomainProject,
 		runtime: RoleSessionRuntime,
@@ -493,7 +527,7 @@ export class CrewWorkflowScheduler {
 		if (!executor) {
 			throw new Error(`未找到匹配工作流步骤「${input.stepId}」的执行器。`)
 		}
-		return executor.execute(ctx, input)
+		return executeProjected(ctx, executor, input)
 	}
 
 	private async runChapterWriteAndReview(
@@ -502,6 +536,7 @@ export class CrewWorkflowScheduler {
 		chapter: ChapterRecord,
 		signal?: AbortSignal,
 	): Promise<WorkRunOutcome | undefined> {
+		if (currentPublicationId(ctx.project, workId, chapter.chapterId)) return
 		const writeResult = await this.executeStep(ctx, {
 			stepId: 'chapter_write',
 			workId,
@@ -532,6 +567,32 @@ export class CrewWorkflowScheduler {
 	): Promise<{ haltOutcome?: WorkRunOutcome; needsAttention: boolean }> {
 		let chapterNeedsAttention = false
 
+		if (currentPublicationId(ctx.project, workId, chapter.chapterId)) {
+			const plan = evaluateWorkflowPlan(ctx.project, {
+				workId,
+				volumeId: chapter.volumeId,
+				chapterId: chapter.chapterId,
+			})
+			if (plan.stepMap.chapter_publish?.pauseAfter) {
+				const result = await this.executeStep(ctx, {
+					stepId: 'chapter_publish',
+					workId,
+					volumeId: chapter.volumeId,
+					chapter,
+					signal,
+				})
+				if (result.haltOutcome)
+					return { haltOutcome: result.haltOutcome, needsAttention: false }
+			}
+			const result = await this.executeStep(ctx, {
+				stepId: 'ch1_playtest',
+				workId,
+				volumeId: chapter.volumeId,
+				chapter,
+				signal,
+			})
+			return { haltOutcome: result.haltOutcome, needsAttention: false }
+		}
 		const directResult = await this.executeStep(ctx, {
 			stepId: 'chapter_direct',
 			workId,
@@ -546,6 +607,8 @@ export class CrewWorkflowScheduler {
 			}
 		}
 
+		// 演出提交后的修订是本轮出图及发布唯一允许的输入。
+		chapter = ctx.project.store.getChapter(workId, chapter.chapterId)!
 		const paintResult = await this.executeStep(ctx, {
 			stepId: 'chapter_paint',
 			workId,
@@ -587,6 +650,7 @@ export class CrewWorkflowScheduler {
 			needsAttention: chapterNeedsAttention,
 			signal,
 		})
+		chapterNeedsAttention ||= Boolean(publishResult.needsAttention)
 		if (publishResult.haltOutcome) {
 			return {
 				haltOutcome: publishResult.haltOutcome,
@@ -718,7 +782,7 @@ export class CrewWorkflowScheduler {
 				sessionId: session.sessionId,
 				model,
 				systemPrompt,
-				tools: assembled.tools,
+				tools: input.proposalOnly ? [] : assembled.tools,
 				prompt: input.prompt,
 				apiKey,
 				streamFn: this.options.streamFn,

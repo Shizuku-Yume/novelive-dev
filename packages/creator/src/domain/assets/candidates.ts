@@ -107,6 +107,50 @@ function fromRow(row: CandidateRow): AssetCandidate {
 	}
 }
 
+export function pendingCandidatePage(
+	project: DomainProject,
+	input: {
+		workId: string
+		assetId: string
+		groupId: string
+		limit?: number
+		cursor?: string
+	},
+) {
+	const { workId, assetId, groupId, cursor, limit = 20 } = input
+	requireOpenCandidateTarget(project, workId, groupId, assetId)
+	const from = cursor ? getAssetCandidate(project, cursor) : undefined
+	if (
+		cursor &&
+		(!from ||
+			from.workId !== workId ||
+			from.assetId !== assetId ||
+			from.groupId !== groupId)
+	)
+		throw new DomainAssetError(
+			'candidate_not_found',
+			'候选翻页位置不属于这张图。',
+			cursor,
+		)
+	const rows = project.database
+		.prepare(`SELECT ${candidateFields} FROM asset_candidate c WHERE work_id=? AND asset_id=? AND group_id=?
+ AND (state='pending' OR EXISTS (SELECT 1 FROM asset_attempt f JOIN crew_item i ON i.work_id=f.work_id AND i.failed_attempt_id=f.attempt_id WHERE f.work_id=c.work_id AND f.candidate_id=c.candidate_id AND i.status='open'))
+ AND (created_at,candidate_id)>(?,?) ORDER BY created_at,candidate_id LIMIT ?`)
+		.all(
+			workId,
+			assetId,
+			groupId,
+			from?.createdAt ?? -1,
+			cursor ?? '',
+			limit + 1,
+		) as unknown as CandidateRow[]
+	const more = rows.length > limit
+	if (more) rows.pop()
+	return {
+		candidates: rows.map(fromRow),
+		nextCursor: more ? rows.at(-1)!.candidateId : null,
+	}
+}
 export function createAssetCandidateGroup(
 	project: DomainProject,
 	workId: string,
@@ -269,9 +313,9 @@ export function decideAssetCandidateTarget(
 	project.database
 		.prepare(
 			`UPDATE asset_candidate SET state = CASE WHEN candidate_id = ? THEN 'adopted' ELSE 'rejected' END
-		 WHERE work_id = ? AND group_id = ? AND asset_id = ? AND state = 'pending'`,
+		 WHERE work_id = ? AND group_id = ? AND asset_id = ? AND (state = 'pending' OR candidate_id=?)`,
 		)
-		.run(candidateId ?? null, workId, groupId, assetId)
+		.run(candidateId ?? null, workId, groupId, assetId, candidateId ?? null)
 }
 
 export function rejectAssetCandidate(

@@ -8,6 +8,8 @@ export interface AssetReference {
 	assetId: string
 	filePath: string
 	filename: string
+	referenceKind?: 'face' | 'full_body' | 'other'
+	note?: string
 	createdAt: number
 }
 
@@ -19,7 +21,7 @@ export function listAssetReferences(
 	return project.database
 		.prepare(
 			`SELECT reference_id AS referenceId, work_id AS workId, asset_id AS assetId,
-		 file_path AS filePath, filename, created_at AS createdAt
+		 file_path AS filePath,filename,reference_kind AS referenceKind,note,created_at AS createdAt
 		 FROM asset_reference WHERE work_id = ? AND asset_id = ? ORDER BY created_at, rowid`,
 		)
 		.all(workId, assetId) as unknown as AssetReference[]
@@ -32,6 +34,8 @@ export async function uploadAssetReference(
 		volumeId: string
 		assetId: string
 		filename: string
+		referenceKind?: 'face' | 'full_body' | 'other'
+		note?: string
 		imageData: Uint8Array
 		targetRevision: number
 	},
@@ -43,6 +47,8 @@ export async function uploadAssetReference(
 		workId: input.workId,
 		assetId: input.assetId,
 		filename: input.filename,
+		referenceKind: input.referenceKind,
+		note: input.note,
 		filePath,
 		createdAt: Date.now(),
 	}
@@ -62,8 +68,8 @@ export async function uploadAssetReference(
 			}
 			project.database
 				.prepare(
-					`INSERT INTO asset_reference (reference_id,work_id,asset_id,filename,file_path,created_at)
-				 VALUES (?,?,?,?,?,?)`,
+					`INSERT INTO asset_reference (reference_id,work_id,asset_id,filename,file_path,created_at,reference_kind,note)
+ VALUES (?,?,?,?,?,?,?,?)`,
 				)
 				.run(
 					reference.referenceId,
@@ -72,6 +78,8 @@ export async function uploadAssetReference(
 					reference.filename,
 					reference.filePath,
 					reference.createdAt,
+					reference.referenceKind ?? null,
+					reference.note ?? null,
 				)
 			return reference
 		},

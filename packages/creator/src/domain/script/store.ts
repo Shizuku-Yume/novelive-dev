@@ -19,6 +19,7 @@ import {
 	type MessageFocus,
 	validateDomainDocument,
 } from '../project'
+import { replaceSceneRefs, sceneRefs } from '../publication'
 import { type DownstreamConflict, detectActiveDownstream } from './downstream'
 import { withChapterWriteLock } from './locks'
 
@@ -306,6 +307,13 @@ export function saveSceneScript(
 				const revision = project.store.bumpChapterRevision(
 					ref.workId,
 					ref.chapterId,
+				)
+				replaceSceneRefs(
+					project.database,
+					ref,
+					revision,
+					sceneId,
+					validation.scenes.flatMap((s) => sceneRefs(s, sceneId)),
 				)
 				const downstreamConflict = detectActiveDownstream(
 					project,

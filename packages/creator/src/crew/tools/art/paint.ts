@@ -21,6 +21,7 @@ import {
 	contentRefForBytes,
 	listAssetReferences,
 	registerPainterCandidate,
+	trackImageRequest,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
 import { startModelRequest } from '../../../domain/execution'
@@ -339,7 +340,17 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				assembledRefs.push({
 					path: ref.filePath,
 					role: 'identity',
-					label: ref.filename,
+					label: [
+						ref.referenceKind === 'face'
+							? '脸部参考'
+							: ref.referenceKind === 'full_body'
+								? '全身参考'
+								: undefined,
+						ref.filename,
+						ref.note,
+					]
+						.filter(Boolean)
+						.join('：'),
 					bytes: await ctx.project.readFile(ref.filePath),
 				})
 			}
@@ -412,6 +423,19 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					upstreamResultRefs: [],
 				},
 			})
+			trackImageRequest(
+				ctx.project,
+				ctx.workId,
+				params.assetId,
+				request.requestKey,
+				{
+					baseAssetId: resolvedBaseAssetId ?? undefined,
+					baseRef: baseRef ?? undefined,
+					styleRef: styleRef ?? undefined,
+					styleSnapshotRef: styleRef ?? undefined,
+					upstreamResultRefs: [],
+				},
+			)
 			try {
 				signal?.throwIfAborted()
 				let rendered: ArtImageRenderResult
@@ -443,8 +467,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				} catch (error) {
 					const rawMessage =
 						error instanceof Error ? error.message : String(error)
+					const knownPolicy = isContentPolicyMessage(rawMessage)
+					if (
+						knownPolicy ||
+						(error instanceof AgentRuntimeError &&
+							error.code !== 'network_error')
+					)
+						request.reject()
 					request.interrupt('图片请求未交付')
-					if (isContentPolicyMessage(rawMessage)) {
+					if (knownPolicy) {
 						return {
 							content: [
 								{
@@ -492,7 +523,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 
 				signal?.throwIfAborted()
 				if (rendered.refusal) {
-					request.interrupt('图片请求遭拒')
+					request.deliver('refused')
 					return {
 						content: [
 							{
@@ -544,7 +575,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				)
 
 				if (!checkResult.ok || !checkResult.png) {
-					request.interrupt('图片没有通过技术校验')
+					request.deliver('technical_check_failed')
 					return {
 						content: [
 							{

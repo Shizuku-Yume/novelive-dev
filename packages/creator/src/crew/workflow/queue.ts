@@ -372,7 +372,7 @@ export class ProductionSlotQueue {
 						).run(result.detail ?? null, workId)
 					return
 				}
-				if (result.status === 'needs_attention') {
+				if (result.status === 'needs_attention' && task.kind !== 'asset') {
 					store.interrupt(task.executionId, 'needs_attention')
 					indexInterruptions(project, workId)
 					db.prepare(
@@ -400,8 +400,11 @@ export class ProductionSlotQueue {
 					.get(workId)
 				if (!outstanding)
 					db.prepare(
-						"UPDATE work SET production_requested=0,status='done' WHERE work_id=?",
-					).run(workId)
+						'UPDATE work SET production_requested=0,status=? WHERE work_id=?',
+					).run(
+						result.status === 'needs_attention' ? 'needs_attention' : 'done',
+						workId,
+					)
 			})
 			if (result.status === 'paused' || result.status === 'preempted') break
 		}

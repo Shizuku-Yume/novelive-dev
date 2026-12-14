@@ -10,6 +10,7 @@ import {
 	DomainProjectError,
 	type ProposalRecord,
 } from '../project'
+import { currentPublicationId } from '../publication'
 
 export function conflict(
 	message = '这份提案已变化，请回到当前成果再决定。',
@@ -142,6 +143,8 @@ export function validateDecision(
 			!selection ||
 			!('publicationId' in selection) ||
 			selection.publicationId !== part?.publicationId ||
+			selection.publicationId !==
+				currentPublicationId(project, workId, ref.target.id) ||
 			!project.store.getChapter(workId, ref.target.id)?.published
 		)
 			conflict('请确认本次发布的首章。')

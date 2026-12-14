@@ -1,3 +1,4 @@
+import { projectFiles } from '@novelive/format/model'
 import {
 	applyWorkflowPreset,
 	evaluateWorkflowPlan,
@@ -9,9 +10,11 @@ import {
 	DomainProjectError,
 	type WorkflowStep,
 } from '../../domain'
+import { chapterAssetIds } from '../../domain/board'
 import { intent, productionDemand } from '../../domain/execution'
 import { adaptationChapters } from '../../domain/outline'
 import { resolveAssetAnchor } from '../../domain/sessions'
+import { readProjectedSteps } from './board'
 import { toSessionSummaryDto, toWorkflowPlanDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -260,9 +263,25 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						'chapter',
 						input.chapterId,
 					)
-					const chapterAssets = project.store
-						.listAssets(input.workId)
-						.filter((asset) => asset.metadata.chapterId === input.chapterId)
+					const chapterAssets = chapterAssetIds(
+						project,
+						input.workId,
+						input.chapterId,
+					).flatMap((id) => {
+						const asset = project.store.getAsset(input.workId, id)
+						return asset ? [asset] : []
+					})
+					const steps = readProjectedSteps(project, chapter)
+					const doc = await project.readOptional(projectFiles.chapter(chapter))
+					const scenes = (doc?.sceneIds ?? []).map((sceneId) => ({
+						sceneId,
+						assetIds: project.database
+							.prepare(
+								'SELECT DISTINCT asset_id FROM chapter_asset_ref WHERE work_id=? AND chapter_id=? AND scene_id=? ORDER BY asset_id',
+							)
+							.all(input.workId, input.chapterId, sceneId)
+							.map((row) => String(row.asset_id)),
+					}))
 					const assetEntries = chapterAssets.map((asset) => {
 						const { anchorKind, anchorId } = resolveAssetAnchor(
 							input.workId,
@@ -303,6 +322,11 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							? toSessionSummaryDto(project, directorSession)
 							: null,
 						assets: assetEntries,
+						steps,
+						scenes,
+						resumeRefs: steps.flatMap((s) =>
+							s.resumeRef ? [s.resumeRef] : [],
+						),
 					}
 				}),
 			)

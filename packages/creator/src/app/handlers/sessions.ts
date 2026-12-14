@@ -2,11 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
-import {
-	AgentRuntimeError,
-	forSessionModel,
-	loadSessionTimeline,
-} from '../../agent-runtime'
+import { AgentRuntimeError, forSessionModel } from '../../agent-runtime'
 import {
 	type CommandInput,
 	type DraftContent,
@@ -24,6 +20,7 @@ import {
 	type DomainProject,
 	DomainProjectError,
 	getAssetCandidate,
+	intervene,
 	type MessageFocus,
 	readAttachment,
 	type SessionRecord,
@@ -38,6 +35,7 @@ import {
 	sessionDraft,
 } from '../../domain/drafts'
 import { commitDomainWrite, deleteAttachment } from '../../domain/project'
+import { publishChapter } from '../../domain/publication'
 import {
 	hasMessage,
 	readAnchorRedirect,
@@ -47,6 +45,7 @@ import {
 	successorChapterId,
 	validateContext,
 } from '../../domain/sessions'
+import { refreshAssetPublications } from './assets'
 import { tryOralDecision } from './decisions'
 import {
 	ANCHOR_KIND_LABELS,
@@ -172,7 +171,11 @@ async function prepareSessionTurn(
 	})
 
 	const wrappedTools = assembled.tools.map((tool) => {
-		if (tool.name !== 'art_paint' && tool.name !== 'art_inspect') {
+		if (
+			tool.name !== 'art_paint' &&
+			tool.name !== 'art_inspect' &&
+			tool.name !== 'edit_scene'
+		) {
 			return tool
 		}
 		return {
@@ -184,6 +187,10 @@ async function prepareSessionTurn(
 				onUpdate?: Parameters<typeof tool.execute>[3],
 			) => {
 				toolSignal?.throwIfAborted()
+				const before =
+					isPlainRecord(params) && typeof params.assetId === 'string'
+						? project.store.getAsset(workId, params.assetId)
+						: undefined
 				const result = await tool.execute(
 					toolCallId,
 					params,
@@ -194,6 +201,38 @@ async function prepareSessionTurn(
 				const details = isPlainRecord(result?.details)
 					? result.details
 					: undefined
+				if (tool.name === 'edit_scene' && result?.isError !== true) {
+					const id =
+						typeof details?.chapterId === 'string'
+							? details.chapterId
+							: isPlainRecord(params) && typeof params.chapterId === 'string'
+								? params.chapterId
+								: session.anchorKind === 'chapter'
+									? session.anchorId
+									: undefined
+					const chapter = id ? project.store.getChapter(workId, id) : undefined
+					if (chapter) {
+						const { publication, changed } = await publishChapter(
+							project,
+							chapter,
+							'text',
+							chapter.revision,
+							toolSignal,
+						)
+						if (changed)
+							ctx.publishWorkEvent(workId, {
+								type: 'chapter.changed',
+								payload: {
+									workId,
+									chapterId: chapter.chapterId,
+									revision: String(chapter.revision),
+									chapterRevision: chapter.revision,
+									publicationId: publication.publicationId!,
+									reason: 'republish',
+								},
+							})
+					}
+				}
 				const assetId =
 					typeof details?.assetId === 'string'
 						? details.assetId
@@ -219,47 +258,42 @@ async function prepareSessionTurn(
 						const version = versionId
 							? getAssetCandidate(project, versionId)
 							: undefined
-						const filePath = version?.filePath ?? asset?.filePath ?? ''
+						if (version)
+							ctx.publishWorkEvent(workId, {
+								type: 'asset.candidateCreated',
+								payload: {
+									workId,
+									assetId,
+									candidateId: version.candidateId,
+									groupId: version.groupId,
+									sessionId: session.sessionId,
+								},
+							})
+					} else if (
+						tool.name === 'art_inspect' &&
+						result?.isError !== true &&
+						asset?.currentContent &&
+						before?.currentContent?.contentId !== asset.currentContent.contentId
+					) {
 						const cachePath = await ctx.copyProjectImageToCache(
 							project,
-							filePath,
+							asset.filePath,
 						)
-						toolSignal?.throwIfAborted()
+						const { affectedChapterIds: chapterIds } =
+							await refreshAssetPublications(ctx, project, workId, assetId)
 						ctx.publishWorkEvent(workId, {
 							type: 'asset.changed',
 							payload: {
 								workId,
 								assetId,
-								revision: asset?.revision ?? 1,
 								kind: asset.kind,
-								reason: 'painted',
-								...(cachePath ? { cachePath } : {}),
+								revision: asset.revision,
+								reason: details?.verdict === 'pass' ? 'adopted' : 'placeholder',
+								activeRef: asset.currentContent,
+								chapterIds,
+								cachePath,
 							},
 						})
-					} else if (tool.name === 'art_inspect' && asset) {
-						const verdict =
-							typeof details?.verdict === 'string' ? details.verdict : undefined
-						if (
-							verdict === 'pass' ||
-							(verdict === 'reject' && asset.status === 'needs_attention')
-						) {
-							const cachePath = await ctx.copyProjectImageToCache(
-								project,
-								asset.filePath,
-							)
-							toolSignal?.throwIfAborted()
-							ctx.publishWorkEvent(workId, {
-								type: 'asset.changed',
-								payload: {
-									workId,
-									assetId,
-									revision: asset.revision,
-									kind: asset.kind,
-									reason: verdict === 'pass' ? 'adopted' : 'placeholder',
-									...(cachePath ? { cachePath } : {}),
-								},
-							})
-						}
 					}
 				}
 				return result
@@ -362,25 +396,11 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 			registry.register('session.list', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
-					const sessions = project.store.listSessions(input.workId, {
-						...(input.role ? { role: input.role } : {}),
-						...(input.status ? { status: input.status } : {}),
-						...(input.anchorKind ? { anchorKind: input.anchorKind } : {}),
-						...(input.anchorId ? { anchorId: input.anchorId } : {}),
-					})
-					const pendingProposals = project.store.listProposals(input.workId, {
-						status: 'pending',
-					})
-					const pendingBySession = new Map<string, number>()
-					for (const p of pendingProposals) {
-						pendingBySession.set(
-							p.sessionId,
-							(pendingBySession.get(p.sessionId) ?? 0) + 1,
-						)
-					}
+					const page = project.store.sessions.page(input)
 					return {
-						sessions: sessions.map((s) =>
-							toSessionSummaryDto(project, s, pendingBySession),
+						...page,
+						sessions: page.sessions.map((session) =>
+							toSessionSummaryDto(project, session),
 						),
 					}
 				}),
@@ -397,16 +417,19 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							input.sessionId,
 						)
 					}
-					const entries = loadSessionTimeline(project, input.sessionId).map(
-						(entry) => toSessionEntryDto(project, input.workId, entry),
+					const page = project.store.sessions.timeline(input)
+					const entries = page.entries.map((entry) =>
+						toSessionEntryDto(project, input.workId, entry),
 					)
-					const proposals = project.store
-						.listProposals(input.workId, { sessionId: input.sessionId })
-						.map((p) => toProposalDto(project, p))
+					const proposals = page.proposalIds.map((id) =>
+						toProposalDto(project, project.store.getProposal(id)!),
+					)
 					return {
 						session: toSessionSummaryDto(project, session),
 						entries,
 						proposals,
+						relatedProposals: proposals,
+						nextBeforeSeq: page.nextBeforeSeq,
 					}
 				}),
 			)
@@ -550,6 +573,57 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					validateContext(project, workId, sessionId, content)
 					const { text, focus, attachmentPaths, replyToEntryId } = content
 					const decisionRef = content.decisionRef ?? focus?.decisionRef
+					if (input.assetAttemptId || input.imageTiming) {
+						if (!input.assetAttemptId || !input.imageTiming || decisionRef)
+							throw new DomainProjectError(
+								'invalid_document',
+								'请选择这次绘制和生效时机。',
+							)
+						const effectiveAt =
+							input.imageTiming === 'interrupt_one'
+								? ('now' as const)
+								: ('next_turn' as const)
+						const mode =
+							input.imageTiming === 'interrupt_one'
+								? ('steered' as const)
+								: ('queued' as const)
+						const id = input.assetAttemptId
+						let entry: ReturnType<typeof toSessionEntryDto>
+						intervene(
+							project,
+							workId,
+							sessionId,
+							id,
+							input.imageTiming,
+							text ?? '',
+							() => {
+								if (draft) consumeDraft(project, draft)
+								const saved = project.store.appendSessionEntry({
+									sessionId,
+									kind: 'sync',
+									actor: 'user',
+									origin: 'user',
+									focus,
+									replyToEntryId,
+									effectiveAt,
+									content: {
+										...contentForStorage(content, input.mode),
+										kind: 'image_instruction',
+										assetAttemptId: id,
+										summary: text ?? '单图意见',
+									},
+								})
+								entry = toSessionEntryDto(project, workId, saved)
+							},
+						)
+						return {
+							sessionId,
+							entry: entry!,
+							mode,
+							effectiveAt,
+							affectedAttemptId: id,
+						}
+					}
 					if (decisionRef) {
 						const local = await tryOralDecision(
 							ctx,

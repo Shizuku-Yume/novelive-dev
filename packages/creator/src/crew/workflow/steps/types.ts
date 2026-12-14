@@ -28,6 +28,7 @@ import type { EffectiveWorkflowPlan } from '../plan'
 import type { WorkRunOutcome } from '../queue'
 
 export type SchedulerEvent =
+	| import('../asset-pool').ImageEvent
 	| {
 			type: 'step_started'
 			workId: string
@@ -64,6 +65,7 @@ export type SchedulerEvent =
 	  }
 	| {
 			type: 'chapter_published'
+			publication: import('../../../contract/publication').Publication
 			workId: string
 			chapterId: string
 			seq: number
@@ -95,6 +97,7 @@ export interface FindOrCreateAnchoredSessionInput {
 }
 
 export interface DirectRoleChatInput {
+	proposalOnly?: boolean
 	workId: string
 	role: CrewRole
 	message: string
@@ -183,6 +186,7 @@ export interface CrewWorkflowSchedulerOptions {
 }
 
 export interface StepRunRoleTurnInput {
+	proposalOnly?: boolean
 	project: DomainProject
 	runtime: RoleSessionRuntime
 	workId: string
@@ -226,6 +230,7 @@ export interface StepExecutionResult {
 }
 
 export interface StepExecutionContext {
+	executionId?: string
 	project: DomainProject
 	runtime: RoleSessionRuntime
 	assetPool: ConcurrentAssetPool

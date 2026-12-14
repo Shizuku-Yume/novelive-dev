@@ -1,3 +1,4 @@
+export { assetUses, biblePage, relatedPeople } from './page'
 export {
 	type BibleCollectionName,
 	type BibleProvenance,

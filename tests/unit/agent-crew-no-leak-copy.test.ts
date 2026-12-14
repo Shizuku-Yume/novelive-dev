@@ -278,7 +278,16 @@ describe('agent-crew 创作者文案：确认卡/时间线/预览不含内部措
 			const overview = await call('crew.overview', {
 				workId: FIXED_WORK_ID,
 			})
-			const gateProp = overview.pendingProposals.find(
+			const producerId = overview.roles.find(
+				(role) => role.role === 'producer',
+			)?.activeSessionId
+			if (!producerId) throw new Error('没有找到待确认门禁的制片会话。')
+			const gateProp = (
+				await call('session.get', {
+					workId: FIXED_WORK_ID,
+					sessionId: producerId,
+				})
+			).relatedProposals.find(
 				(p) =>
 					p.actionKind === 'workflow.gate_approve' && p.targetId === 'outline',
 			)

@@ -23,6 +23,7 @@ export {
 	defaultAnchorForRole,
 	defaultSessionTitle,
 	emitStepResult,
+	extractTextFromAssistantMessage,
 	findOrCreateAnchoredSession,
 } from './helpers'
 export {
@@ -34,6 +35,7 @@ export {
 	defaultPaintAsset,
 	executeAssetBatch,
 	paintStepExecutor,
+	runSingleAsset,
 	runStyleVisualPaint,
 } from './paint'
 export {

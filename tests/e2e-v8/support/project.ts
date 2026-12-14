@@ -142,9 +142,17 @@ export async function publishV8Chapter(page: Page, workId: string) {
 		await callCreator(page, 'crew.start', { workId, autoStart: true })
 		try {
 			await expect
-				.poll(() => callCreator(page, 'crew.overview', { workId }), {
-					timeout: 75_000,
-				})
+				.poll(
+					async () => ({
+						status: (await callCreator(page, 'crew.overview', { workId }))
+							.status,
+						chapters: (await callCreator(page, 'crew.chapters', { workId }))
+							.rows,
+					}),
+					{
+						timeout: 75_000,
+					},
+				)
 				.toMatchObject({
 					status: 'needs_attention',
 					chapters: [
@@ -152,7 +160,9 @@ export async function publishV8Chapter(page: Page, workId: string) {
 						{
 							chapterId: 'ch0002',
 							status: 'needs_attention',
-							published: false,
+							published: true,
+							playable: true,
+							placeholderCount: 0,
 						},
 					],
 				})
@@ -218,6 +228,7 @@ export async function publishV8Chapter(page: Page, workId: string) {
 			?.candidates.find((image) => image.state === 'pending')
 		if (!candidate) throw new Error('画师未生成新的候选立绘')
 		expect(candidate.cachePath).toMatch(/\.webp$/)
+		if (!asset) throw new Error('当前立绘不存在。')
 		expect(asset.currentContent).toMatchObject({
 			contentId: expect.stringMatching(/^[0-9a-f]{64}$/),
 			path: asset.filePath,

@@ -26,6 +26,7 @@ import {
 	type DomainProject,
 	DomainProjectError,
 } from '../../../domain/project'
+import { currentPublicationId } from '../../../domain/publication'
 import { findOrCreateProducerSession } from '../../tools'
 import {
 	buildGateLabel,
@@ -161,6 +162,7 @@ export function reviewGate(
 	if (
 		stepId === 'ch1_playtest' &&
 		(!chapterNow?.published ||
+			!currentPublicationId(project, workId, chapterNow.chapterId) ||
 			!plan.stepMap.ch1_playtest.enabled ||
 			chapterNow.chapterId !==
 				adaptationChapters(project, workId)[0]?.chapterId)
@@ -177,6 +179,13 @@ export function reviewGate(
 	const planRevision = revisionOf(plan.stepMap[stepId] ?? { stepId })
 	const events: SchedulerEvent[] = []
 	const state = project.store.runInTransaction(() => {
+		const previous = currentGate(project, workId, stepId, scope.id)
+		if (
+			previous &&
+			stepId === 'ch1_playtest' &&
+			!gateMatches(project, previous)
+		)
+			supersedeGate(project, previous)
 		const gate = ensureGate(project, workId, stepId, planRevision, scope)
 		const producer = findOrCreateProducerSession(project, workId)
 		const issuer: GateIssuer = {
@@ -324,11 +333,11 @@ export function reviewGate(
 			summary,
 			...(playtest
 				? {
-						publicationId: revisionOf([
+						publicationId: currentPublicationId(
+							project,
 							workId,
-							chapterNow?.chapterId,
-							chapterNow?.revision,
-						]),
+							chapterNow!.chapterId,
+						),
 					}
 				: {}),
 		})
@@ -373,6 +382,14 @@ export function gateMatches(project: DomainProject, gate: Gate) {
 		gate.planRevision
 	)
 		return false
+	if (gate.stepId === 'ch1_playtest') {
+		const id = currentPublicationId(project, gate.workId, gate.scopeId)
+		return Boolean(
+			id &&
+				chapter?.revision === scope.revision &&
+				gateParts(project, gate).some((p) => p.publicationId === id),
+		)
+	}
 	if (gate.scopeKind === 'chapter') return chapter?.revision === scope.revision
 	if (work.revision !== scope.revision) return false
 	const parts = gateParts(project, gate)

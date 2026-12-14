@@ -18,6 +18,7 @@ import type {
 import { illustrationSources } from '../../../packages/creator/src/domain/gates'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
+	authorChapters,
 	bindDecision,
 	crewHarness,
 	type Harness,
@@ -292,7 +293,7 @@ it('S13 / C08 / R:601：稀疏目录保留冲突草稿；整卷覆盖未加载�
 		expect(now.playerChapterIds).toEqual(included)
 		expect(await player(c)).toEqual(included)
 		expect(
-			(await h.call('crew.overview', { workId })).chapters.map(
+			(await h.call('crew.chapters', { workId })).rows.map(
 				(ch) => ch.chapterId,
 			),
 		).toEqual(included)
@@ -714,6 +715,7 @@ it('B05 / C10 / C19 / R:600：插图取舍是目录组的子项，必须包含�
 
 it('B04 / B05：全自动不停下但仍制作并采用画风、资料员给出整份原书插图结论，关闭人工开关不跳过生产', async () => {
 	await imported(async ({ h, p, workId }) => {
+		await authorChapters(p, workId)
 		const home = p.store.getWork(workId)?.volumeId
 		if (!home) throw new Error('无导入分卷')
 		await prepareVisualResult({ project: p, workId, volumeId: home })
@@ -834,6 +836,7 @@ it('R:601：明确放弃初始核对只撤掉本次事项、草稿和等待制�
 it('C08：跳过原第一章，首章试玩与实际发布都按第一篇参与改编的正文，玩家与原书各读自己的目录', async () => {
 	await imported(async (c) => {
 		const { h, workId, p } = c
+		await authorChapters(p, workId)
 		await prepareVisualResult({
 			project: p,
 			workId,

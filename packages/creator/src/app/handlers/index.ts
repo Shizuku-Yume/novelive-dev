@@ -4,12 +4,15 @@
  * one entry to `CREW_HANDLER_MODULES` below.
  */
 import { registerCapabilityHandlers } from '../../registry'
+import { assetHandlerModule } from './assets'
 import { bibleAssetsHandlerModule } from './bible-assets'
+import { boardHandlerModule } from './board'
 import { canvasHandlerModule } from './canvas'
 import { crewHandlerModule } from './crew'
 import { decisionsHandlerModule } from './decisions'
 import { itemsHandlerModule } from './items'
 import { outlineHandlerModule } from './outline'
+import { publicationHandlerModule } from './publication'
 import { queueHandlerModule } from './queue'
 import { sessionsHandlerModule } from './sessions'
 import { sourceHandlerModule } from './source'
@@ -51,15 +54,18 @@ export type {
 export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerContext>[] =
 	[
 		crewHandlerModule,
+		boardHandlerModule,
 		itemsHandlerModule,
 		decisionsHandlerModule,
 		outlineHandlerModule,
 		queueHandlerModule,
+		publicationHandlerModule,
 		sessionsHandlerModule,
 		workflowHandlerModule,
 		canvasHandlerModule,
 		workSettingsHandlerModule,
 		bibleAssetsHandlerModule,
+		assetHandlerModule,
 		sourceHandlerModule,
 	]
 

@@ -602,6 +602,8 @@ function makeBibleAssets(workId: string): BibleAssetsListOutput {
 	return {
 		workId,
 		volumeId: VOLUME_ID,
+		nextCursor: null,
+		conflicts: [],
 		bible: {
 			character: [
 				{
@@ -1152,41 +1154,18 @@ function buildWorkState(workId: string, title: string): WorkCrewState {
 					detail: '补齐第 1 章 CG 光影',
 				},
 			}),
-			chapters: [
-				{
-					chapterId: 'ch01',
-					title: '潮汐与灯塔',
-					seq: 1,
-					status: 'published',
-					published: true,
-					revision: 3,
-				},
-				{
-					chapterId: 'ch02',
-					title: '海雾中的邮差',
-					seq: 2,
-					status: 'writing',
-					published: false,
-					revision: 1,
-				},
-				{
-					chapterId: 'ch03',
-					title: '旧钟楼的来信',
-					seq: 3,
-					status: 'pending',
-					published: false,
-					revision: 1,
-				},
-				{
-					chapterId: 'ch04',
-					title: '渡船启航',
-					seq: 4,
-					status: 'pending',
-					published: false,
-					revision: 1,
-				},
-			],
-			pendingProposals: [confirmProposal],
+			seq: 1,
+			seriesId: 'series-a',
+			controls: { stopped: false, resumeRequired: false, requested: true },
+			preparation: [],
+			totals: {
+				total: 4,
+				published: 1,
+				playable: 1,
+				needsAttention: 0,
+				placeholderCount: 0,
+			},
+			actionableCount: 1,
 			activeSessionsCount: 3,
 			queue,
 			updatedAt: BASE_TS - 1_000,
@@ -1438,6 +1417,9 @@ function buildWorkState(workId: string, title: string): WorkCrewState {
 			ch01: {
 				workId,
 				chapterId: 'ch01',
+				steps: [],
+				scenes: [],
+				resumeRefs: [],
 				writer: sessWriterCh01,
 				reviewer: sessReviewerCh01,
 				director: sessDirectorCh01,
@@ -1461,6 +1443,9 @@ function buildWorkState(workId: string, title: string): WorkCrewState {
 			ch02: {
 				workId,
 				chapterId: 'ch02',
+				steps: [],
+				scenes: [],
+				resumeRefs: [],
 				writer: sessWriterCh02,
 				reviewer: null,
 				director: null,

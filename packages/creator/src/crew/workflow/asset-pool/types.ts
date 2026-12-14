@@ -26,6 +26,8 @@ export type AssetPoolTaskStatus =
 	| 'needs_attention'
 
 export interface AssetPoolTask {
+	requestedAttemptId?: string
+	currentAttemptId?: string
 	assetId: string
 	kind: AssetPoolTaskKind
 	baseAssetId?: string
@@ -114,7 +116,31 @@ export interface AssetPoolTaskResult {
 	proposalId?: string
 }
 
+export type ImageEvent =
+	| {
+			type: 'asset_attempt'
+			workId: string
+			taskId: string
+			attemptId: string
+			itemId: string
+			status: import('../../../contract/assets').AttemptStatus
+			assetId: string
+			sessionId: string
+			affectedChapterIds: string[]
+	  }
+	| {
+			type: 'asset_candidate'
+			workId: string
+			assetId: string
+			candidateId: string
+			groupId: string
+			sessionId: string
+			itemId: string
+	  }
 export interface AssetPoolRunOptions {
+	executionId?: string
+	planRevision?: (task: AssetPoolTask) => string
+	onImageEvent?: (event: ImageEvent) => void
 	project: DomainProject
 	workId: string
 	volumeId?: string

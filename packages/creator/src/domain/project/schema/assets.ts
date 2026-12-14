@@ -15,6 +15,7 @@ export const assetsSchema: SchemaFragment = {
 		base_asset_id TEXT,
 		file_path TEXT NOT NULL,
 		status TEXT NOT NULL CHECK (status IN (${sqlList(ASSET_STATUSES)})),
+		placeholder_ref TEXT,
 		current_content_json TEXT CHECK (current_content_json IS NULL OR json_valid(current_content_json)),
 		revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
 		depicts_json TEXT CHECK (depicts_json IS NULL OR json_valid(depicts_json)),

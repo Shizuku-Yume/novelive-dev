@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { DecisionReceipt, ResolutionInput } from '../../contract/decisions'
 import type { CrewQueueSnapshotDto } from '../../contract/queue'
 import type { DecisionRef, ObjectRef } from '../../contract/refs'
+import { claimFailure } from '../assets'
 import { intent, type ProductionDemand, requestTask } from '../execution'
 import { finishItem, openItemIds } from '../items'
 import { type DomainProject, DomainProjectError } from '../project'
@@ -120,6 +122,25 @@ export function claimDecision(
 			reason,
 			sourceEntryId,
 		} = input
+		if (
+			ref.decisionKind === 'change_visual' &&
+			decision === 'approve' &&
+			selection &&
+			'failedAttemptId' in selection
+		) {
+			claimFailure(
+				project,
+				{
+					workId,
+					itemId: input.itemId,
+					assetId: selection.assetId,
+					failedAttemptId: selection.failedAttemptId,
+					expectedRevision: Number(input.expectedRevision),
+				},
+				'change_visual',
+				{ claimId: decisionId, proposalId, currentAttemptId: randomUUID() },
+			)
+		}
 		if (!project.store.claimPendingProposal(proposalId).claimed) conflict()
 		recordSource?.()
 		project.database
@@ -181,6 +202,18 @@ function progress(
  SELECT status FROM task_execution WHERE execution_id IN (SELECT id FROM successors) AND status!='resumed'`)
 				.get(id)?.status,
 	)
+	if (
+		row.ref.decisionKind === 'change_visual' &&
+		states.every((s) => s === 'delivered')
+	) {
+		const final = project.database
+			.prepare(
+				'SELECT a.status FROM asset_resolution r JOIN asset_attempt a ON a.attempt_id=r.current_attempt_id WHERE r.claim_id=?',
+			)
+			.get(row.input.decisionId)
+		if (final?.status !== 'adopted')
+			return final?.status === 'unknown' ? 'unknown' : 'waiting'
+	}
 	if (states.every((s) => s === 'delivered'))
 		return decision === 'return' ? 'returned' : 'executed'
 	if (intent(project, workId).manualStop || states.includes('held'))

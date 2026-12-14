@@ -1,0 +1,106 @@
+import { randomUUID } from 'node:crypto'
+import type { BoardStep } from '../../../contract/board'
+import { adaptationChapters } from '../../../domain/outline'
+import type { CrewRole } from '../../../domain/project'
+import { currentPublicationId } from '../../../domain/publication'
+import { evaluateWorkflowPlan } from '../plan'
+import type {
+	StepExecutionContext,
+	StepExecutionInput,
+	StepExecutor,
+} from '../steps/types'
+
+export async function executeProjected(
+	ctx: StepExecutionContext,
+	executor: StepExecutor,
+	input: StepExecutionInput,
+) {
+	const { project } = ctx
+	const { chapter, workId, stepId, volumeId } = input
+	if (
+		stepId === 'ch1_playtest' &&
+		(!chapter ||
+			adaptationChapters(project, workId)[0]?.chapterId !== chapter.chapterId ||
+			!currentPublicationId(project, workId, chapter.chapterId))
+	)
+		return { ran: false }
+	const scopeId = chapter?.chapterId ?? workId
+	const work = project.store.getWork(workId)!
+	const revision = chapter
+		? project.store.getChapter(workId, scopeId)!.revision
+		: work.revision
+	const plan = evaluateWorkflowPlan(project, {
+		workId,
+		volumeId,
+		chapterId: chapter?.chapterId,
+		chapterSeq: chapter?.seq,
+	})
+	const step = plan.stepMap[stepId]
+	const executionId = ctx.executionId ?? randomUUID()
+	let sessionId: string | undefined
+	let role: CrewRole = step?.role ?? 'producer'
+	function save(status: BoardStep['status'], output?: string) {
+		project.database
+			.prepare(`INSERT INTO workflow_step_state(work_id,scope_id,step_id,execution_id,plan_revision,settings_revision,input_revision,status,role,session_id,action,output_ref,updated_at)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(work_id,scope_id,step_id) DO UPDATE SET
+ execution_id=excluded.execution_id,plan_revision=excluded.plan_revision,settings_revision=excluded.settings_revision,input_revision=excluded.input_revision,
+ status=excluded.status,role=excluded.role,session_id=excluded.session_id,action=excluded.action,output_ref=excluded.output_ref,resume_ref=NULL,updated_at=excluded.updated_at`)
+			.run(
+				workId,
+				scopeId,
+				stepId,
+				executionId,
+				plan.planRevision,
+				work.revision,
+				revision,
+				status,
+				role,
+				sessionId ?? null,
+				step?.label ?? (stepId === 'chapter_publish' ? '发布本章' : null),
+				output ?? null,
+				Date.now(),
+			)
+	}
+	const enabled = step?.enabled !== false
+	save(enabled ? 'running' : 'disabled')
+	try {
+		const result = await executor.execute(
+			{
+				...ctx,
+				emit(event) {
+					if (event.type === 'asset_attempt' && event.status === 'painting') {
+						sessionId = event.sessionId
+						role = 'painter'
+						save('running')
+					}
+					if (event.type === 'step_started') {
+						sessionId = event.sessionId
+						role = event.role
+						save('running')
+					}
+					ctx.emit(event)
+				},
+			},
+			input,
+		)
+		const stop = result.haltOutcome?.status
+		const status = !enabled
+			? 'disabled'
+			: stop === 'paused'
+				? 'interrupted'
+				: stop === 'needs_attention'
+					? 'failed'
+					: stop
+						? 'waiting'
+						: result.needsAttention &&
+								(stepId === 'chapter_paint' || stepId === 'chapter_publish')
+							? 'failed'
+							: 'completed'
+		sessionId = result.session?.sessionId ?? sessionId
+		save(status, result.haltOutcome?.detail)
+		return result
+	} catch (error) {
+		save(input.signal?.aborted ? 'interrupted' : 'failed')
+		throw error
+	}
+}

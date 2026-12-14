@@ -25,8 +25,14 @@ import {
 	timelineEntrySchema,
 	workId,
 } from '@novelive/format/model'
-import { gatePartSchema, illustratedSourceSchema } from './items'
+import {
+	crewItemSchema,
+	gatePartSchema,
+	illustratedSourceSchema,
+} from './items'
 import { outlineBaseSchema, outlineSelectionSchema } from './outline'
+import { publicationSchema } from './publication'
+import { crewQueueSnapshotSchema } from './queue'
 import { contentRefSchema, nonEmptyId, uiCardFieldSchema } from './refs'
 import { bibleCitationSchema } from './source-commands'
 
@@ -107,13 +113,20 @@ const assetCandidateGroupSchema = obj({
 	),
 })
 
+const referenceInfo = {
+	referenceKind: opt(oneOf(['full_body', 'face', 'other'])),
+	note: opt(str()),
+}
 const assetReferenceSchema = obj({
+	...referenceInfo,
 	referenceId: nonEmptyId,
 	filename: nonEmptyId,
 	cachePath: opt(str()),
 })
 
 export const bibleAssetSchema = obj({
+	pendingCount: opt(int()),
+	exception: opt(str()),
 	assetId: nonEmptyId,
 	workId,
 	kind: oneOf([
@@ -154,6 +167,91 @@ export type BibleAssetDto = Static<typeof bibleAssetSchema>
 
 // --- Asset Events ---
 
+const attemptStatus = oneOf([
+	'queued',
+	'painting',
+	'inspecting',
+	'failed',
+	'unknown',
+	'interrupted',
+	'adopted',
+	'superseded',
+	'placeholder',
+	'skipped',
+])
+export type AttemptStatus = Static<typeof attemptStatus>
+const resolutionChoice = oneOf([
+	'same',
+	'rephrase',
+	'change_visual',
+	'candidate',
+	'upload',
+	'placeholder',
+	'skip',
+])
+export type ResolutionChoice = Static<typeof resolutionChoice>
+const failure = {
+	workId,
+	itemId: nonEmptyId,
+	assetId: nonEmptyId,
+	failedAttemptId: nonEmptyId,
+	expectedRevision: int({ minimum: 0 }),
+}
+const binding = obj(failure)
+export type FailureBinding = Static<typeof binding>
+const receipt = {
+	choice: resolutionChoice,
+	claimId: nonEmptyId,
+	attemptId: nonEmptyId,
+	taskId: nonEmptyId,
+	status: attemptStatus,
+	failedAttemptId: nonEmptyId,
+	itemId: nonEmptyId,
+	assetId: nonEmptyId,
+}
+const local = {
+	input: binding,
+	output: obj({
+		receipt: obj(receipt),
+		affectedChapterIds: arr(nonEmptyId),
+		publication: nullable(publicationSchema),
+		publications: arr(publicationSchema),
+		missingRefs: arr(nonEmptyId),
+	}),
+}
+export const attemptCommands = {
+	'workflow.asset.retry': {
+		input: obj({
+			...failure,
+			mode: oneOf(['same', 'rephrase']),
+			instruction: opt(str()),
+		}),
+		output: obj({ ...receipt, queue: crewQueueSnapshotSchema }),
+	},
+	'workflow.asset.adoptCandidate': {
+		input: obj({ ...failure, candidateId: nonEmptyId, groupId: nonEmptyId }),
+		output: local.output,
+	},
+	'workflow.asset.replaceUpload': {
+		input: obj({ ...failure, dataBase64: nonEmptyId, note: opt(str()) }),
+		output: local.output,
+	},
+	'workflow.asset.skip': local,
+	'workflow.asset.usePlaceholder': local,
+	'workflow.asset.proposeVisual': {
+		input: obj({ ...failure, instruction: nonEmptyId }),
+		output: obj({
+			item: crewItemSchema,
+			proposalId: nonEmptyId,
+			assetId: nonEmptyId,
+			failedAttemptId: nonEmptyId,
+			previousVisual: str(),
+			proposedVisual: nonEmptyId,
+			reason: str(),
+			planRevision: nonEmptyId,
+		}),
+	},
+}
 export const assetChangedEventSchema = obj({
 	type: lit('asset.changed'),
 	payload: obj({
@@ -169,6 +267,8 @@ export const assetChangedEventSchema = obj({
 			'style',
 			'illustration',
 		]),
+		activeRef: opt(contentRefSchema),
+		chapterIds: opt(arr(nonEmptyId)),
 		reason: oneOf(['painted', 'uploaded', 'adopted', 'placeholder', 'stale']),
 		cachePath: opt(str()),
 	}),
@@ -178,9 +278,68 @@ export const assetChangedEvent = compile(assetChangedEventSchema)
 
 export const assetEventSchemas = {
 	'asset.changed': assetChangedEventSchema,
+	'asset.candidateCreated': obj({
+		type: lit('asset.candidateCreated'),
+		payload: obj({
+			workId,
+			assetId: nonEmptyId,
+			candidateId: nonEmptyId,
+			groupId: nonEmptyId,
+			sessionId: nonEmptyId,
+			itemId: opt(nonEmptyId),
+		}),
+	}),
+	'workflow.assetChanged': obj({
+		type: lit('workflow.assetChanged'),
+		payload: obj({
+			workId,
+			taskId: nonEmptyId,
+			attemptId: nonEmptyId,
+			status: attemptStatus,
+			assetId: nonEmptyId,
+			affectedChapterIds: arr(nonEmptyId),
+			itemId: nonEmptyId,
+			sessionId: opt(nonEmptyId),
+		}),
+	}),
 } as const satisfies Record<string, Schema>
 
+const bibleDomain = oneOf([
+	'all',
+	'assets',
+	'conflict',
+	'world',
+	'character',
+	'location',
+	'cg',
+	'expression',
+	'variant',
+	'style',
+	'illustration',
+	'relation',
+	'foreshadowing',
+	'timeline',
+	'glossary',
+])
+const bibleScope = {
+	volumeId: opt(entityId),
+	throughChapterId: opt(entityId),
+	domain: opt(bibleDomain),
+	objectId: opt(nonEmptyId),
+}
+const pageOptions = {
+	cursor: opt(nonEmptyId),
+	limit: opt(int({ minimum: 1, maximum: 200 })),
+}
 export const bibleAssetsListOutputSchema = obj({
+	nextCursor: nullable(str()),
+	outline: opt(
+		obj({
+			overview: str(),
+			chapters: arr(obj({ chapterId: entityId, progress: str() })),
+		}),
+	),
+	conflicts: arr(obj({ domain: str(), id: str(), reason: str() })),
 	citations: opt(arr(bibleCitationSchema)),
 	workId,
 	volumeId: entityId,
@@ -234,6 +393,9 @@ export const bibleAssetsCommands = {
 	'bibleAssets.list': {
 		input: obj({
 			workId,
+			...bibleScope,
+			...pageOptions,
+			query: opt(str()),
 			filter: opt(oneOf(['all', 'stale', 'placeholder', 'needs_attention'])),
 		}),
 		output: bibleAssetsListOutputSchema,
@@ -241,12 +403,41 @@ export const bibleAssetsCommands = {
 	'bibleAssets.get': {
 		input: obj({
 			workId,
-			assetId: nonEmptyId,
+			assetId: opt(nonEmptyId),
+			...bibleScope,
+			...pageOptions,
 		}),
 		output: obj({
-			asset: bibleAssetSchema,
+			asset: nullable(bibleAssetSchema),
 			references: arr(assetReferenceSchema),
 			candidateGroupIds: arr(nonEmptyId),
+			nextCursor: nullable(str()),
+			uses: arr(
+				obj({
+					chapterId: entityId,
+					sceneId: str(),
+					usage: str(),
+					chapterRevision: int(),
+				}),
+			),
+			variants: arr(bibleAssetSchema),
+			relations: arr(relationSchema),
+			details: opt(bibleAssetsListOutputSchema),
+		}),
+	},
+	'bibleAssets.candidates': {
+		input: obj({
+			workId,
+			assetId: nonEmptyId,
+			groupId: nonEmptyId,
+			...pageOptions,
+		}),
+		output: obj({
+			workId,
+			assetId: nonEmptyId,
+			groupId: nonEmptyId,
+			candidates: arr(assetCandidateSchema),
+			nextCursor: nullable(str()),
 		}),
 	},
 	'bibleAssets.replaceUpload': {
@@ -274,6 +465,7 @@ export const bibleAssetsCommands = {
 	},
 	'bibleAssets.uploadReference': {
 		input: obj({
+			...referenceInfo,
 			workId,
 			assetId: nonEmptyId,
 			filename: nonEmptyId,

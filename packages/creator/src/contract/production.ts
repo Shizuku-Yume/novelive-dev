@@ -17,6 +17,8 @@ import {
 	workId,
 } from '@novelive/format/model'
 
+import { publicationSchema } from './publication'
+
 const work = { workId }
 
 const playerChaptersSchema = arr(
@@ -24,6 +26,8 @@ const playerChaptersSchema = arr(
 		chapterId: entityId,
 		title: str(),
 		published: bool(),
+		playable: opt(bool()),
+		publication: opt(publicationSchema),
 		progress: str(),
 	}),
 )
@@ -41,6 +45,7 @@ export const productionCommands = {
 		}),
 		output: obj({
 			linked: bool(),
+			publication: opt(publicationSchema),
 			chapters: playerChaptersSchema,
 			script: str(),
 			chapter: chapterSchema,

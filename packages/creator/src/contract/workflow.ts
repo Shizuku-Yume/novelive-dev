@@ -11,6 +11,7 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { customMarksSchema, entityId, workId } from '@novelive/format/model'
+import { boardStepSchema } from './board'
 import { crewRoleSchema, nonEmptyId, ruleRoleSchema } from './refs'
 import { sessionSummarySchema } from './sessions'
 
@@ -251,6 +252,9 @@ export const workflowCommands = {
 		output: obj({
 			workId,
 			chapterId: entityId,
+			steps: arr(boardStepSchema),
+			scenes: arr(obj({ sceneId: nonEmptyId, assetIds: arr(nonEmptyId) })),
+			resumeRefs: arr(nonEmptyId),
 			writer: nullable(sessionSummarySchema),
 			reviewer: nullable(sessionSummarySchema),
 			director: nullable(sessionSummarySchema),

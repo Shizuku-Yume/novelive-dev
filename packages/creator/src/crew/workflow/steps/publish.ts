@@ -1,121 +1,72 @@
 import { adaptationChapters } from '../../../domain/outline'
 import type { ChapterRecord } from '../../../domain/project'
-import { evaluateChapterPlan, isStepEnabled } from '../plan'
+import {
+	currentPublicationId,
+	publishChapter,
+} from '../../../domain/publication'
+import { evaluateChapterPlan } from '../plan'
 import { currentCompletion } from '../plan/review'
-import { checkStepGate, collectPendingChapterAssets } from './helpers'
-import type {
-	StepExecutionContext,
-	StepExecutionInput,
-	StepExecutionResult,
-	StepExecutor,
-} from './types'
+import { checkStepGate } from './helpers'
+import type { StepExecutionContext, StepExecutor } from './types'
 
 export async function isChapterAlreadyPublishedAndSettled(
 	ctx: StepExecutionContext,
 	workId: string,
 	chapter: ChapterRecord,
-): Promise<boolean> {
-	const { project, options } = ctx
-	const currentChapter =
-		project.store.getChapter(workId, chapter.chapterId) ?? chapter
-	if (!(currentChapter.published && currentChapter.status === 'published')) {
-		return false
-	}
-	const chapterPlan = evaluateChapterPlan(project, workId, currentChapter)
+) {
+	const { project } = ctx
+	if (!currentPublicationId(project, workId, chapter.chapterId)) return false
+	const plan = evaluateChapterPlan(project, workId, chapter)
 	if (
-		chapterPlan.stepMap.ch1_playtest.enabled &&
-		chapterPlan.stepMap.ch1_playtest.gate === 'manual' &&
-		adaptationChapters(project, workId)[0]?.chapterId ===
-			currentChapter.chapterId &&
-		!currentCompletion(
-			project,
-			workId,
-			'ch1_playtest',
-			currentChapter.chapterId,
-		)
-	) {
+		plan.stepMap.chapter_publish?.pauseAfter &&
+		!currentCompletion(project, workId, 'chapter_publish', chapter.chapterId)
+	)
 		return false
-	}
-	const inspectEnabled = isStepEnabled(chapterPlan, 'chapter_inspect')
-	const pendingAssets = options.collectChapterAssets
-		? await options.collectChapterAssets({
-				project,
-				workId,
-				volumeId: currentChapter.volumeId,
-				chapter: currentChapter,
-				plan: chapterPlan,
-			})
-		: collectPendingChapterAssets(
-				project,
-				workId,
-				currentChapter,
-				!inspectEnabled,
-			)
-	return pendingAssets.length === 0
+	if (
+		plan.stepMap.ch1_playtest.enabled &&
+		plan.stepMap.ch1_playtest.gate === 'manual' &&
+		adaptationChapters(project, workId)[0]?.chapterId === chapter.chapterId
+	)
+		return currentCompletion(project, workId, 'ch1_playtest', chapter.chapterId)
+	return true
 }
-
 export const publishStepExecutor: StepExecutor = {
 	id: 'chapter_publish',
-
-	matches(stepId: string): boolean {
-		return stepId === 'chapter_publish'
-	},
-
-	async execute(
-		ctx: StepExecutionContext,
-		input: StepExecutionInput,
-	): Promise<StepExecutionResult> {
+	matches: (stepId) => stepId === 'chapter_publish',
+	async execute(ctx, input) {
 		const { chapter, workId, signal } = input
-		const chapterNeedsAttention = Boolean(input.needsAttention)
-		if (!chapter) {
-			return { ran: false, needsAttention: chapterNeedsAttention }
-		}
-
-		if (signal?.aborted) {
-			return {
-				haltOutcome: {
-					status: 'paused',
-					detail: '制作流程已中止，未发布章节。',
-				},
-				needsAttention: chapterNeedsAttention,
-				ran: true,
-			}
-		}
-
-		if (chapterNeedsAttention) {
-			ctx.project.store.updateChapterStatus(
+		if (!chapter) return { ran: false }
+		signal?.throwIfAborted()
+		const { project } = ctx
+		const result = await publishChapter(
+			project,
+			chapter,
+			'production',
+			chapter.revision,
+			signal,
+		)
+		if (result.changed)
+			ctx.emit({
+				type: 'chapter_published',
 				workId,
-				chapter.chapterId,
-				'needs_attention',
-				{ published: false },
+				chapterId: chapter.chapterId,
+				seq: chapter.seq,
+				publication: result.publication,
+			})
+		if (!currentPublicationId(project, workId, chapter.chapterId)) {
+			if (
+				project.store.getChapter(workId, chapter.chapterId)?.revision ===
+				chapter.revision
 			)
-		} else {
-			const latestChapter = ctx.project.store.getChapter(
-				workId,
-				chapter.chapterId,
-			)
-			if (!(latestChapter?.published && latestChapter.status === 'published')) {
-				ctx.project.store.upsertChapter({
+				project.store.updateChapterStatus(
 					workId,
-					chapterId: chapter.chapterId,
-					volumeId: chapter.volumeId,
-					title: chapter.title,
-					seq: chapter.seq,
-					status: 'published',
-					published: true,
-				})
-				ctx.emit({
-					type: 'chapter_published',
-					workId,
-					chapterId: chapter.chapterId,
-					seq: chapter.seq,
-				})
-			}
+					chapter.chapterId,
+					'needs_attention',
+				)
+			return { needsAttention: true, ran: true }
 		}
-
-		const plan = evaluateChapterPlan(ctx.project, workId, chapter)
+		const plan = evaluateChapterPlan(project, workId, chapter)
 		if (
-			!chapterNeedsAttention &&
 			plan.stepMap.chapter_publish?.enabled &&
 			plan.stepMap.chapter_publish.pauseAfter
 		) {
@@ -129,9 +80,6 @@ export const publishStepExecutor: StepExecutor = {
 			)
 			if (haltOutcome) return { haltOutcome, needsAttention: false, ran: true }
 		}
-		return {
-			needsAttention: chapterNeedsAttention,
-			ran: true,
-		}
+		return { needsAttention: false, ran: true }
 	},
 }

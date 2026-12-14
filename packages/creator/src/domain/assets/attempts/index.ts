@@ -1,0 +1,542 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
+import type {
+	AttemptStatus,
+	FailureBinding,
+	ResolutionChoice,
+} from '../../../contract/assets'
+import type { ContentRef, InputRef } from '../../../contract/refs'
+import {
+	ExecutionStore,
+	type ProductionDemand,
+	productionDemand,
+} from '../../execution'
+import { finishItem, upsertItem } from '../../items'
+import { type DomainProject, DomainProjectError } from '../../project'
+
+export type FrozenInput = InputRef & {
+	description: string
+	sceneId?: string
+	usage: string
+	planRevision: string
+	publicationId?: string
+	contentRef?: ContentRef
+	skipInspection?: boolean
+}
+type Attempt = {
+	attemptId: string
+	taskId: string
+	executionId: string
+	workId: string
+	assetId: string
+	itemId: string
+	sessionId: string | null
+	chapterId: string | null
+	status: AttemptStatus
+	groupId: string | null
+	candidateId: string | null
+	error: string | null
+	instruction: string | null
+	requestKey: string | null
+	providerRef: string | null
+	input: FrozenInput
+}
+type NewAttempt = Pick<Attempt, 'workId' | 'assetId' | 'input'> &
+	Partial<
+		Pick<
+			Attempt,
+			| 'attemptId'
+			| 'taskId'
+			| 'executionId'
+			| 'sessionId'
+			| 'itemId'
+			| 'groupId'
+			| 'candidateId'
+			| 'instruction'
+		>
+	>
+const controllers = new Map<string, AbortController>()
+const active = new AsyncLocalStorage<{ root: string; attempt: Attempt }>()
+export function currentAttempt(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+) {
+	const current = active.getStore()
+	return current?.root === project.root &&
+		current.attempt.workId === workId &&
+		current.attempt.assetId === assetId
+		? current.attempt
+		: undefined
+}
+export async function duringAttempt<T>(
+	project: DomainProject,
+	attempt: Attempt,
+	controller: AbortController,
+	run: () => Promise<T>,
+) {
+	controllers.set(attempt.attemptId, controller)
+	try {
+		return await active.run({ root: project.root, attempt }, run)
+	} finally {
+		controllers.delete(attempt.attemptId)
+	}
+}
+export function getAttempt(
+	project: DomainProject,
+	workId: string,
+	id: string,
+): Attempt {
+	const row = project.database
+		.prepare(`SELECT attempt_id attemptId,task_id taskId,execution_id executionId,work_id workId,asset_id assetId,item_id itemId,session_id sessionId,chapter_id chapterId,
+ status,batch_id groupId,candidate_id candidateId,error_ref error,instruction,request_key requestKey,provider_ref providerRef,input_ref input FROM asset_attempt WHERE work_id=? AND attempt_id=?`)
+		.get(workId, id)
+	if (!row) throw new DomainProjectError('not_found', '这次绘制不属于本作品。')
+	return { ...row, input: JSON.parse(String(row.input)) } as Attempt
+}
+export function attemptForTask(
+	project: DomainProject,
+	workId: string,
+	taskId: string,
+) {
+	const id = project.database
+		.prepare(
+			'SELECT attempt_id FROM asset_attempt WHERE work_id=? AND task_id=? ORDER BY rowid DESC LIMIT 1',
+		)
+		.get(workId, taskId)?.attempt_id
+	return id ? getAttempt(project, workId, String(id)) : undefined
+}
+export function createAttempt(project: DomainProject, request: NewAttempt) {
+	const {
+		workId,
+		assetId,
+		input,
+		attemptId = randomUUID(),
+		itemId = randomUUID(),
+		taskId = randomUUID(),
+		executionId = randomUUID(),
+	} = request
+	const now = Date.now()
+	if (!request.executionId) {
+		const store = new ExecutionStore(project)
+		store.create({
+			workId,
+			executionId,
+			taskId,
+			sessionId: request.sessionId ?? undefined,
+			inputRef: request.input,
+		})
+		store.start(executionId)
+	}
+	project.database
+		.prepare(`INSERT INTO asset_attempt(attempt_id,task_id,execution_id,work_id,asset_id,item_id,input_ref,chapter_id,scene_id,usage,session_id,batch_id,status,candidate_id,instruction,created_at,updated_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'queued',?,?,?,?)`)
+		.run(
+			attemptId,
+			taskId,
+			executionId,
+			workId,
+			assetId,
+			itemId,
+			JSON.stringify(input),
+			input.chapterId ?? null,
+			input.sceneId ?? null,
+			input.usage,
+			request.sessionId ?? null,
+			request.groupId ?? null,
+			request.candidateId ?? null,
+			request.instruction ?? null,
+			now,
+			now,
+		)
+	return getAttempt(project, workId, attemptId)
+}
+export function transition(
+	project: DomainProject,
+	a: Attempt,
+	status: AttemptStatus,
+	patch: {
+		sessionId?: string
+		supervisorId?: string
+		groupId?: string
+		candidateId?: string
+		error?: string
+		result?: ContentRef
+		executionId?: string
+	} = {},
+) {
+	project.database
+		.prepare(
+			`UPDATE asset_attempt SET status=?,session_id=coalesce(?,session_id),supervisor_id=coalesce(?,supervisor_id),batch_id=coalesce(?,batch_id),candidate_id=coalesce(?,candidate_id),error_ref=?,output_ref=?,updated_at=?,execution_id=coalesce(?,execution_id) WHERE attempt_id=? AND work_id=?`,
+		)
+		.run(
+			status,
+			patch.sessionId ?? null,
+			patch.supervisorId ?? null,
+			patch.groupId ?? null,
+			patch.candidateId ?? null,
+			patch.error ?? null,
+			patch.result ? JSON.stringify(patch.result) : null,
+			Date.now(),
+			patch.executionId ?? null,
+			a.attemptId,
+			a.workId,
+		)
+	return getAttempt(project, a.workId, a.attemptId)
+}
+export function trackImageRequest(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+	requestKey: string,
+	input: InputRef,
+) {
+	const attempt = currentAttempt(project, workId, assetId)
+	if (!attempt) return
+	const captured = {
+		...attempt.input,
+		baseAssetId: input.baseAssetId ?? attempt.input.baseAssetId,
+		baseRef: input.baseRef,
+		styleRef: input.styleRef,
+		styleSnapshotRef: input.styleSnapshotRef,
+	}
+	project.database
+		.prepare(
+			'UPDATE asset_attempt SET request_key=?,input_ref=? WHERE attempt_id=?',
+		)
+		.run(requestKey, JSON.stringify(captured), attempt.attemptId)
+}
+export function attemptIsCurrent(project: DomainProject, attempt: Attempt) {
+	const { workId, assetId, input } = attempt
+	const chapter = input.chapterId
+		? project.database
+				.prepare(
+					'SELECT revision,publication_id FROM chapter WHERE work_id=? AND chapter_id=?',
+				)
+				.get(workId, input.chapterId)
+		: undefined
+	const asset = project.store.getAsset(workId, assetId)
+	return (
+		(!chapter ||
+			(chapter.revision === input.inputChapterRevision &&
+				(chapter.publication_id ?? undefined) === input.publicationId)) &&
+		(input.assetRevision === 0
+			? !asset || (asset.revision === 1 && asset.status === 'pending')
+			: asset?.revision === input.assetRevision) &&
+		(!input.baseAssetId ||
+			project.store.getAsset(workId, input.baseAssetId)?.currentContent
+				?.contentId === input.baseRef?.contentId)
+	)
+}
+export function requireCurrentAttempt(
+	project: DomainProject,
+	workId: string,
+	id?: string,
+) {
+	if (id && !attemptIsCurrent(project, getAttempt(project, workId, id)))
+		throw new DomainProjectError(
+			'conflict',
+			'本稿或参考图已经变更，旧候选不能覆盖。',
+		)
+}
+export function failAttempt(
+	project: DomainProject,
+	a: Attempt,
+	reason: string,
+	status: 'failed' | 'unknown' | 'interrupted' = 'failed',
+) {
+	return project.store.runInTransaction(() => {
+		const attempt = transition(project, a, status, { error: reason })
+		const {
+			workId,
+			assetId,
+			itemId,
+			attemptId,
+			sessionId,
+			chapterId,
+			groupId,
+		} = attempt
+		const asset = project.store.getAsset(workId, assetId)
+		const placeholder = Boolean(
+			project.database
+				.prepare(
+					'SELECT placeholder_ref FROM asset WHERE work_id=? AND asset_id=?',
+				)
+				.get(workId, assetId)?.placeholder_ref,
+		)
+		const revision = asset?.revision ?? 0
+		if (asset && !placeholder && asset.status !== 'stale')
+			project.store.updateAssetStatus(workId, assetId, 'needs_attention')
+		project.database
+			.prepare(
+				"UPDATE proposal SET status='expired',resolved_at=? WHERE work_id=? AND item_id=? AND status='pending' AND json_extract(summary_json,'$.payload.failedAttemptId')<>?",
+			)
+			.run(Date.now(), workId, itemId, attemptId)
+		upsertItem(project, {
+			workId,
+			itemId,
+			sourceKind: 'asset_failure',
+			sourceId: itemId,
+			status: 'open',
+			priority: 0,
+			createdAt: Date.now(),
+			reason,
+			impact: placeholder
+				? '已使用占位，仍可继续游玩。'
+				: '只处理这张图，保留本场其他成果。',
+			blockingScope: placeholder ? 'none' : 'asset',
+			blockedIds: placeholder ? [] : [assetId],
+			target: {
+				kind: 'asset',
+				id: assetId,
+				assetId,
+				revision,
+				...(asset?.currentContent ? { contentRef: asset.currentContent } : {}),
+			},
+			ownerRoute: {
+				view: 'assets',
+				workId,
+				itemId,
+				sessionId: sessionId ?? undefined,
+				chapterId: chapterId ?? undefined,
+				focus: {
+					kind: 'asset',
+					id: assetId,
+					assetId,
+					objectRevision: revision,
+				},
+			},
+			sessionId: sessionId ?? undefined,
+			chapterId: chapterId ?? undefined,
+			groupId: groupId ?? undefined,
+			failedAttemptId: attemptId,
+			actions:
+				status === 'unknown'
+					? ['verify']
+					: [
+							'same',
+							'rephrase',
+							'change_visual',
+							'usePlaceholder',
+							'skip',
+							...(attempt.candidateId ? ['choose_asset'] : []),
+						],
+		})
+		return attempt
+	})
+}
+export function completeAttempt(
+	project: DomainProject,
+	a: Attempt,
+	content: ContentRef,
+) {
+	return project.store.runInTransaction(() => {
+		const done = transition(project, a, 'adopted', { result: content })
+		finishItem(project, a.workId, a.itemId, 'resolved', {
+			workId: a.workId,
+			view: 'assets',
+			itemId: a.itemId,
+		})
+		project.database
+			.prepare(
+				'UPDATE asset_resolution SET result_ref=? WHERE current_attempt_id=?',
+			)
+			.run(JSON.stringify(content), a.attemptId)
+		return done
+	})
+}
+export function registerInspectionFailure(
+	project: DomainProject,
+	input: {
+		workId: string
+		assetId: string
+		sessionId: string
+		reason: string
+		visual: string
+		candidateId?: string
+		groupId?: string
+		attemptId?: string
+		planRevision?: string
+	},
+) {
+	const { workId, assetId, sessionId } = input
+	const asset = project.store.getAsset(workId, assetId)
+	if (input.candidateId && !asset)
+		throw new DomainProjectError('not_found', '找不到本次监修的素材。')
+	const revision = asset?.revision ?? 0
+	const active = currentAttempt(project, workId, assetId)
+	const prior = project.database
+		.prepare(
+			`SELECT a.attempt_id FROM asset_attempt a JOIN crew_item i ON i.work_id=a.work_id AND i.failed_attempt_id=a.attempt_id WHERE a.work_id=? AND a.asset_id=? AND i.status='open' AND a.candidate_id IS ? AND json_extract(i.target_ref,'$.revision')=?`,
+		)
+		.get(workId, assetId, input.candidateId ?? null, revision)
+	if (!active && prior)
+		return getAttempt(project, workId, String(prior.attempt_id))
+	const attempt =
+		active ??
+		createAttempt(project, {
+			...input,
+			sessionId,
+			input: {
+				description: input.visual,
+				assetId,
+				assetRevision: revision,
+				usage: asset?.kind ?? 'cg',
+				planRevision: input.planRevision ?? randomUUID(),
+				upstreamResultRefs: [],
+				contentRef: asset?.currentContent ?? undefined,
+			},
+		})
+	const result = failAttempt(project, attempt, input.reason)
+	if (!active)
+		new ExecutionStore(project).deliver(attempt.executionId, attempt.attemptId)
+	return result
+}
+export function validateFailure(project: DomainProject, b: FailureBinding) {
+	const a = getAttempt(project, b.workId, b.failedAttemptId)
+	const asset = project.store.getAsset(b.workId, b.assetId)
+	const row = project.database
+		.prepare(
+			'SELECT status,failed_attempt_id FROM crew_item WHERE work_id=? AND item_id=?',
+		)
+		.get(b.workId, b.itemId)
+	if (
+		a.assetId !== b.assetId ||
+		a.itemId !== b.itemId ||
+		row?.failed_attempt_id !== a.attemptId ||
+		row.status !== 'open' ||
+		asset?.revision !== b.expectedRevision
+	)
+		throw new DomainProjectError('conflict', '素材或失败记录已更新。')
+	if (
+		a.status === 'unknown' ||
+		(a.requestKey &&
+			project.database
+				.prepare(
+					"SELECT 1 FROM model_request WHERE request_key=? AND state IN ('requested','accepted','unknown')",
+				)
+				.get(a.requestKey))
+	)
+		throw new DomainProjectError('conflict', '上次请求尚未核实，不能重新发送。')
+	return a
+}
+export function selectedResolution(project: DomainProject, b: FailureBinding) {
+	const row = project.database
+		.prepare(
+			`SELECT r.item_id,r.choice,r.claim_id,r.current_attempt_id,r.result_ref,a.asset_id FROM asset_resolution r JOIN asset_attempt a ON a.attempt_id=r.failed_attempt_id WHERE r.work_id=? AND r.failed_attempt_id=?`,
+		)
+		.get(b.workId, b.failedAttemptId)
+	if (!row) return
+	if (row.item_id !== b.itemId || row.asset_id !== b.assetId)
+		throw new DomainProjectError('conflict', '此回执不属于该图。')
+	return {
+		choice: row.choice as ResolutionChoice,
+		claimId: String(row.claim_id),
+		attemptId: String(row.current_attempt_id ?? b.failedAttemptId),
+	}
+}
+export function claimFailure(
+	project: DomainProject,
+	b: FailureBinding,
+	choice: ResolutionChoice,
+	options: {
+		claimId?: string
+		proposalId?: string
+		currentAttemptId?: string
+	} = {},
+) {
+	const a = validateFailure(project, b)
+	const { claimId = randomUUID(), proposalId, currentAttemptId } = options
+	project.database
+		.prepare(
+			`INSERT INTO asset_resolution(work_id,item_id,failed_attempt_id,proposal_id,claim_id,choice,current_attempt_id) VALUES(?,?,?,?,?,?,?)`,
+		)
+		.run(
+			b.workId,
+			b.itemId,
+			b.failedAttemptId,
+			proposalId ?? null,
+			claimId,
+			choice,
+			currentAttemptId ?? null,
+		)
+	project.database
+		.prepare(
+			"UPDATE proposal SET status='expired',resolved_at=? WHERE work_id=? AND item_id=? AND status='pending' AND proposal_id IS NOT ?",
+		)
+		.run(Date.now(), b.workId, b.itemId, proposalId ?? null)
+	finishItem(project, b.workId, b.itemId, 'in_progress')
+	return a
+}
+export function retryDemand(
+	project: DomainProject,
+	a: Attempt,
+	attemptId: string,
+	mode: 'same' | 'rephrase' | 'change_visual',
+	instruction?: string,
+) {
+	const { workId, assetId, itemId } = a
+	const asset = project.store.getAsset(workId, assetId)!
+	const description =
+		mode === 'change_visual' ? instruction! : a.input.description
+	const input = {
+		...a.input,
+		assetRevision: asset.revision,
+		description,
+		contentRef: asset.currentContent ?? undefined,
+	}
+	const demand: ProductionDemand = {
+		...productionDemand(workId),
+		kind: 'asset',
+		targetId: assetId,
+		inputRef: input,
+	}
+	const hint = [
+		mode === 'rephrase'
+			? '仅改写措辞，保持原画面内容不变。' + (instruction ?? '')
+			: '',
+		a.instruction,
+	]
+		.filter(Boolean)
+		.join('\n')
+	createAttempt(project, {
+		...demand,
+		workId,
+		assetId,
+		itemId,
+		attemptId,
+		sessionId: a.sessionId,
+		instruction: hint || null,
+		input,
+	})
+	return demand
+}
+export function intervene(
+	project: DomainProject,
+	workId: string,
+	sessionId: string,
+	id: string,
+	timing: 'interrupt_one' | 'next_image',
+	instruction: string,
+	record: () => void,
+) {
+	const a = getAttempt(project, workId, id)
+	if (
+		a.sessionId !== sessionId ||
+		!['queued', 'painting', 'inspecting'].includes(a.status)
+	)
+		throw new DomainProjectError('conflict', '当前会话中已没有这次绘制。')
+	const controller = controllers.get(id)
+	if (timing === 'interrupt_one' && !controller)
+		throw new DomainProjectError('conflict', '该图尚未开始绘制。')
+	project.store.runInTransaction(() => {
+		project.database
+			.prepare(
+				'UPDATE asset_attempt SET timing=?,instruction=? WHERE attempt_id=?',
+			)
+			.run(timing, instruction, id)
+		record()
+	})
+	if (timing === 'interrupt_one')
+		controller!.abort(new Error('仅中止所选绘制。'))
+}

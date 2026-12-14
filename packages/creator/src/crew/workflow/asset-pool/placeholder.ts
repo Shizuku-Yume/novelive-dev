@@ -1,5 +1,8 @@
 import type { UiCardField } from '../../../agent-runtime'
-import { writeAssetPlaceholder } from '../../../domain/assets'
+import {
+	requireCurrentAttempt,
+	writeAssetPlaceholder,
+} from '../../../domain/assets'
 import type { DomainProject, SessionRecord } from '../../../domain/project'
 import {
 	findOrCreateProducerSession,
@@ -47,6 +50,8 @@ export async function fallbackToPlaceholder(input: {
 	)
 
 	const result = await writeAssetPlaceholder(project, {
+		beforeRecord: () =>
+			requireCurrentAttempt(project, workId, task.currentAttemptId),
 		workId,
 		volumeId,
 		assetId: task.assetId,

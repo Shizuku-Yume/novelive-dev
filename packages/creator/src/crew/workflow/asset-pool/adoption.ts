@@ -6,9 +6,13 @@ import {
 } from '../../../agent-runtime'
 import {
 	adoptFormalAssetCandidate,
+	failAttempt,
 	getAssetCandidate,
+	getAttempt,
+	registerInspectionFailure,
 	registerPainterCandidate,
 	rejectAssetCandidate,
+	requireCurrentAttempt,
 } from '../../../domain/assets'
 import type {
 	AssetKind,
@@ -28,6 +32,8 @@ export function createContentPolicyProposal(input: {
 	assetLabel: string
 	reason: string
 	versionId?: string
+	failedAttemptId?: string
+	proposedVisual?: string
 }): string {
 	const { project, workId, task, assetLabel, reason, versionId } = input
 	const safeReason = sanitizeChineseFeedback(
@@ -35,11 +41,36 @@ export function createContentPolicyProposal(input: {
 		'画面内容触发模型合规策略，需要创作者确认调整方案。',
 	)
 	const producerSession = findOrCreateProducerSession(project, workId)
+	const failureId = input.failedAttemptId ?? task.currentAttemptId
+	const failed = failureId
+		? getAttempt(project, workId, failureId)
+		: registerInspectionFailure(project, {
+				workId,
+				assetId: task.assetId,
+				sessionId: producerSession.sessionId,
+				reason: safeReason,
+				visual: task.promptSummary ?? assetLabel,
+				candidateId: versionId,
+			})
+	const existing = project.database
+		.prepare(
+			"SELECT proposal_id FROM proposal WHERE work_id=? AND status='pending' AND json_extract(summary_json,'$.payload.failedAttemptId')=?",
+		)
+		.get(workId, failed.attemptId)
+	if (existing && !input.proposedVisual) return String(existing.proposal_id)
+	if (!input.failedAttemptId && failed.status !== 'failed')
+		failAttempt(project, failed, safeReason)
+	const previousVisual = failed.input.description
+	const proposedVisual =
+		input.proposedVisual ??
+		`改用环境远景与物件暗示画外事件，保留「${previousVisual}」中的场景、光线与叙事重点，不直接呈现受限细节。`
 	const proposalId = randomUUID()
 	const title = `确认降敏调整「${assetLabel}」`
 	const fields: UiCardField[] = [
 		{ label: '目标资产', value: assetLabel },
 		{ label: '原因', value: safeReason },
+		{ label: '原画面方案', value: previousVisual },
+		{ label: '新画面方案', value: proposedVisual },
 	]
 	const card: UiCard = {
 		cardId: proposalId,
@@ -95,6 +126,15 @@ export function createContentPolicyProposal(input: {
 			fields,
 			payload: {
 				assetId: task.assetId,
+				previousVisual,
+				proposedVisual,
+				reason: input.proposedVisual ? reason : safeReason,
+				failedAttemptId: failed.attemptId,
+				planRevision: failed.input.planRevision,
+				...(failed.input.contentRef
+					? { contentRef: failed.input.contentRef }
+					: {}),
+				...(failed.groupId ? { groupId: failed.groupId } : {}),
 				...(versionId ? { versionId } : {}),
 			},
 		},
@@ -228,6 +268,8 @@ export async function adoptApprovedCandidate(input: {
 		})
 	}
 	const result = await adoptFormalAssetCandidate(project, {
+		beforeRecord: () =>
+			requireCurrentAttempt(project, workId, task.currentAttemptId),
 		workId,
 		volumeId,
 		assetId: task.assetId,
