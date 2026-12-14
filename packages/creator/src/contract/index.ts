@@ -47,6 +47,7 @@ export {
 	type WriterSettings,
 } from './config-schema'
 export * from './crew'
+export * from './drafts'
 export * from './editor'
 export * from './errors'
 export * from './events'

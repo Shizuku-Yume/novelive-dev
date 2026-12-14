@@ -561,6 +561,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 
 				signal?.throwIfAborted()
 				const syncEntries = ctx.project.store.emitSyncEntry({
+					sourceSessionId: ctx.sessionId,
 					workId: ctx.workId,
 					targetRole: 'writer',
 					anchorKind: 'chapter',

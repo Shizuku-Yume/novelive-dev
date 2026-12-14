@@ -840,6 +840,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{
 						assetId: 'alice/casual/neutral',
 						kind: 'character',
+						characterId: 'alice',
 						chapterId: 'ch0001',
 						promptSummary: '爱丽丝常服立绘',
 					},
@@ -1043,6 +1044,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{
 						assetId: rejectAssetId,
 						kind: 'character',
+						characterId: 'alice',
 						chapterId: 'ch0001',
 						promptSummary: '爱丽丝常服立绘',
 					},
@@ -1124,6 +1126,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					{
 						assetId: adoptAssetId,
 						kind: 'character',
+						characterId: 'alice',
 						chapterId: 'ch0001',
 						promptSummary: '爱丽丝常服立绘',
 					},
@@ -1482,11 +1485,13 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 									{
 										id: 'alice/casual/neutral',
 										kind: 'character',
+										characterId: 'alice',
 										description: '爱丽丝雨夜提灯常服立绘',
 									},
 									{
 										id: 'bg-corridor/day',
 										kind: 'location',
+										locationId: 'bg-corridor',
 										description: '旧校舍走廊背景',
 									},
 								],

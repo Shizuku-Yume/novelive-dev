@@ -13,11 +13,13 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { workId } from '@novelive/format/model'
+import { messageContent, messageContext, sessionDraftRefSchema } from './drafts'
 import {
 	anchorKindSchema,
 	attachmentInfoSchema,
 	crewRoleSchema,
 	nonEmptyId,
+	objectRefSchema,
 	uiCardFieldSchema,
 	uiCardSchema,
 } from './refs'
@@ -49,7 +51,32 @@ export const proposalStatuses = [
 export const proposalStatusSchema = oneOf(proposalStatuses)
 export type ProposalStatusDto = Static<typeof proposalStatusSchema>
 
+export const effectiveAtSchema = oneOf([
+	'now',
+	'next_turn',
+	'after_turn',
+	'queued',
+])
+export type EffectiveAt = Static<typeof effectiveAtSchema>
+
+const requestedModeSchema = oneOf(['auto', 'steer', 'follow_up'])
+
+const activityFields = {
+	executorRole: opt(crewRoleSchema),
+	taskId: opt(nonEmptyId),
+	executionId: opt(nonEmptyId),
+	effectiveAt: opt(effectiveAtSchema),
+}
+
 export const sessionSummarySchema = obj({
+	...activityFields,
+	lastEntryId: opt(nonEmptyId),
+	tailEntryId: opt(nonEmptyId),
+	focus: opt(nullable(messageFocusSchema)),
+	scopeRefs: opt(arr(objectRefSchema)),
+	redirect: opt(obj({ oldLabel: str(), successorIds: arr(nonEmptyId) })),
+	currentAction: opt(str()),
+	lastResult: opt(str()),
 	sessionId: nonEmptyId,
 	workId,
 	role: crewRoleSchema,
@@ -75,6 +102,10 @@ export const sessionAttachmentDtoSchema = obj({
 })
 
 export const sessionEntrySchema = obj({
+	requestedMode: opt(requestedModeSchema),
+	...messageContext,
+	...activityFields,
+	origin: opt(sessionOriginSchema),
 	entryId: nonEmptyId,
 	sessionId: nonEmptyId,
 	seq: int({ minimum: 1 }),
@@ -130,6 +161,10 @@ export type ProposalDto = CrewProposalDto
 export const sessionDeltaEventSchema = obj({
 	type: lit('session.delta'),
 	payload: obj({
+		...activityFields,
+		entryId: opt(nonEmptyId),
+		origin: opt(sessionOriginSchema),
+		focus: opt(nullable(messageFocusSchema)),
 		sessionId: nonEmptyId,
 		workId,
 		role: crewRoleSchema,
@@ -181,6 +216,8 @@ export const sessionCommands = {
 			role: crewRoleSchema,
 			anchorKind: anchorKindSchema,
 			anchorId: nonEmptyId,
+			scopeRefs: opt(arr(objectRefSchema)),
+			focus: opt(messageFocusSchema),
 			title: opt(str()),
 			origin: opt(sessionOriginSchema),
 			linkedSessionId: opt(nullable(str())),
@@ -188,32 +225,37 @@ export const sessionCommands = {
 		output: obj({
 			session: sessionSummarySchema,
 			created: bool(),
+			focus: opt(messageFocusSchema),
 		}),
 	},
 	'session.send': {
 		input: obj({
 			workId,
 			sessionId: nonEmptyId,
-			text: str({ minLength: 1 }),
-			focus: opt(nullable(messageFocusSchema)),
-			attachmentPaths: opt(arr(nonEmptyId)),
-			mode: opt(oneOf(['auto', 'steer', 'follow_up'])),
+			...messageContent,
+			draft: opt(sessionDraftRefSchema),
+			mode: opt(requestedModeSchema),
 		}),
 		output: obj({
 			sessionId: nonEmptyId,
 			mode: oneOf(['steered', 'follow_up', 'started', 'queued']),
 			entry: sessionEntrySchema,
+			effectiveAt: effectiveAtSchema,
 		}),
 	},
 	'session.retry': {
 		input: obj({
 			workId,
 			sessionId: nonEmptyId,
+			tailEntryId: nonEmptyId,
+			instruction: opt(nonEmptyId),
+			interruptedExecutionId: opt(nonEmptyId),
 		}),
 		output: obj({
 			session: sessionSummarySchema,
-			recovered: bool(),
-			mode: oneOf(['restarted', 'recovered']),
+			executionId: nonEmptyId,
+			resumesExecutionId: nonEmptyId,
+			status: sessionStatusSchema,
 		}),
 	},
 	'session.abort': {
@@ -261,6 +303,9 @@ export const sessionCommands = {
 		input: obj({
 			workId,
 			filename: nonEmptyId,
+			draft: opt(
+				obj({ workId, sessionId: nonEmptyId, ref: sessionDraftRefSchema }),
+			),
 			mimeType: opt(str({ minLength: 1 })),
 			dataBase64: str({ minLength: 1 }),
 		}),

@@ -245,6 +245,7 @@ export const bibleAssetsCommands = {
 	},
 	'bibleAssets.replaceUpload': {
 		input: obj({
+			anchorId: opt(nonEmptyId),
 			workId,
 			assetId: nonEmptyId,
 			targetRevision: int({ minimum: 0 }),

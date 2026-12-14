@@ -400,6 +400,7 @@ describe('crew.stop 工具写入栅栏', () => {
 			volumeId: VOLUME_ID,
 			assetId,
 			kind: 'character',
+			metadata: { characterId: 'lin' },
 		} as const
 		const oldFile = 'assets/old.webp'
 		const newFile = 'assets/new.webp'
@@ -492,6 +493,7 @@ describe('crew.stop 工具写入栅栏', () => {
 			volumeId: VOLUME_ID,
 			assetId,
 			kind: 'character',
+			metadata: { characterId: 'lin' },
 		} as const
 		const red = await sharp({
 			create: { width: 16, height: 16, channels: 3, background: 'red' },
@@ -575,6 +577,7 @@ describe('crew.stop 工具写入栅栏', () => {
 			volumeId: VOLUME_ID,
 			assetId,
 			kind: 'character',
+			metadata: { characterId: 'lin' },
 		} as const
 		const red = await sharp({
 			create: { width: 16, height: 16, channels: 3, background: 'red' },

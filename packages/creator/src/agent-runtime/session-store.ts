@@ -17,6 +17,7 @@ import {
 	saveAttachment,
 } from '../domain/project'
 import type { UiCard } from './presentation'
+import { hydrateSessionContext } from './session'
 
 export const LARGE_TEXT_REF_THRESHOLD = 8192
 
@@ -318,11 +319,17 @@ export function persistUiCard(
 	project: DomainProject,
 	sessionId: string,
 	card: UiCard,
-	options?: { actor?: string; focus?: MessageFocus | null; now?: number },
+	options?: {
+		actor?: string
+		sourceSessionId?: string
+		focus?: MessageFocus | null
+		now?: number
+	},
 ): SessionEntryRecord {
 	return project.store.appendSessionEntry({
 		sessionId,
 		kind: 'card',
+		sourceSessionId: options?.sourceSessionId,
 		actor: options?.actor ?? 'system',
 		focus: options?.focus ?? null,
 		content: {
@@ -409,7 +416,12 @@ export async function loadSessionMessages(
 		if (entry.kind !== 'message' && entry.kind !== 'tool') continue
 		const rawMessage = entry.content.message
 		if (!isPlainRecord(rawMessage)) continue
-		messages.push(await hydrateAgentMessage(project, rawMessage))
+		messages.push(
+			hydrateSessionContext(
+				await hydrateAgentMessage(project, rawMessage),
+				entry,
+			),
+		)
 	}
 
 	return messages

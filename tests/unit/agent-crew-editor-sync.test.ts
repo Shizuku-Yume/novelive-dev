@@ -166,6 +166,7 @@ async function createDomainWorkFixture() {
 			workId: WORK_ID,
 			assetId: ASSET_ID,
 			kind: 'character',
+			metadata: { characterId: 'rin' },
 			scopeLevel: 'work',
 			scopeId: WORK_ID,
 			filePath: `assets/${ASSET_ID}.webp`,
@@ -537,7 +538,7 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 				filePath: `assets/${ASSET_ID}.webp`,
 				status: 'pending',
 				revision: 1,
-				metadata: { chapterId: CHAPTER_ID },
+				metadata: { chapterId: CHAPTER_ID, characterId: 'rin' },
 			})
 			seeded.store.createSession({
 				workId: WORK_ID,

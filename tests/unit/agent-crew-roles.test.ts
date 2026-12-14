@@ -449,7 +449,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(isAnchorAllowedForRole('writer', 'work')).toBe(false)
 
 			expect(isAnchorAllowedForRole('producer', 'work')).toBe(true)
-			expect(isAnchorAllowedForRole('producer', 'rule_topic')).toBe(true)
+			expect(isAnchorAllowedForRole('producer', 'rule_topic')).toBe(false)
 			expect(isAnchorAllowedForRole('producer', 'chapter')).toBe(false)
 
 			expect(isAnchorAllowedForRole('archivist', 'import')).toBe(true)
@@ -1948,26 +1948,31 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					{
 						id: 'lin/default/neutral',
 						kind: 'character',
+						characterId: 'lin',
 						description: '林晚基准立绘',
 					},
 					{
 						id: 'lin/default/smile',
 						kind: 'expression',
+						characterId: 'lin',
 						description: 'gentle smile with bright eyes',
 					},
 					{
 						id: 'lin/default/warm_smile',
 						kind: 'expression',
+						characterId: 'lin',
 						description: '  Gentle   Smile With Bright Eyes ',
 					},
 					{
 						id: 'starport/day',
 						kind: 'location',
+						locationId: 'starport',
 						description: '星港清晨泊位',
 					},
 					{
 						id: 'starport/night',
 						kind: 'variant',
+						locationId: 'starport',
 						description: '星港夜间泊位',
 					},
 				],

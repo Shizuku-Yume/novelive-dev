@@ -29,7 +29,7 @@ export const executionSchema: SchemaFragment = {
 			execution_id TEXT NOT NULL REFERENCES task_execution(execution_id) ON DELETE CASCADE,
 			target_id TEXT NOT NULL,
 			provider_ref TEXT,
-			state TEXT NOT NULL CHECK (state IN ('requested','accepted','delivered','unknown')),
+			state TEXT NOT NULL CHECK (state IN ('requested','accepted','delivered','unknown','rejected')),
 			result_ref TEXT
 		) STRICT`,
 		'CREATE INDEX idx_request_execution ON model_request(execution_id)',

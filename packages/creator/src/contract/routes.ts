@@ -1,8 +1,18 @@
-import { obj, oneOf, opt, type Static, str } from '@earendil-works/pi-schema'
+import {
+	int,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	union,
+} from '@earendil-works/pi-schema'
 
 import {
 	anchorKindSchema,
+	contentRefSchema,
 	crewRoleSchema,
+	decisionRefSchema,
 	nonEmptyId,
 	objectRefSchema,
 	publicationRefSchema,
@@ -44,6 +54,9 @@ export const messageFocusSchema = obj({
 	sentenceId: opt(str()),
 	assetId: opt(str()),
 	field: opt(str()),
+	contentRef: opt(contentRefSchema),
+	objectRevision: opt(union([int({ minimum: 0 }), nonEmptyId])),
+	decisionRef: opt(decisionRefSchema),
 })
 export type MessageFocusDto = Static<typeof messageFocusSchema>
 

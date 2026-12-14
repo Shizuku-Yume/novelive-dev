@@ -16,7 +16,7 @@ import {
 	uploadAssetReference,
 } from '../../domain'
 import { bibleCitations } from '../../domain/source'
-import { inferAssetKindFromId, toBibleAssetDto } from './dto'
+import { toBibleAssetDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
 async function referenceDto(
@@ -208,10 +208,15 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 						)
 					}
 					const existing = project.store.getAsset(input.workId, input.assetId)
-					const kind =
-						existing?.kind ?? input.kind ?? inferAssetKindFromId(input.assetId)
+					const kind = existing?.kind ?? input.kind
+					if (!kind)
+						throw new DomainProjectError(
+							'invalid_document',
+							'新素材需要指定素材类型。',
+						)
 					const imageData = Buffer.from(input.dataBase64, 'base64')
 					const result = await replaceAssetWithLocalUpload(project, {
+						anchorId: input.anchorId,
 						workId: input.workId,
 						volumeId: work.volumeId,
 						assetId: input.assetId,

@@ -16,6 +16,7 @@ export {
 	type CrewSchedulerEventServiceOptions,
 	createSchedulerEventService,
 } from './scheduler-events'
+export { sanitizeFocus, sessionActivity } from './session-activity'
 export {
 	createWorkProjectRegistry,
 	type WorkProjectRegistry,

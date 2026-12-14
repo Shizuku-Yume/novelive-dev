@@ -1,11 +1,18 @@
+import type { DraftContent } from '../../contract/drafts'
 import type {
 	AnchorKindDto as AnchorKind,
 	ContentRef,
 	CrewRoleDto as CrewRole,
+	ObjectRef,
 	RuleRoleDto as RuleRole,
 	WorkStatusDto as WorkStatus,
 } from '../../contract/refs'
 import type {
+	MessageFocusDto,
+	MessageFocusKindDto,
+} from '../../contract/routes'
+import type {
+	EffectiveAt,
 	ProposalStatusDto as ProposalStatus,
 	SessionOriginDto as SessionOrigin,
 	SessionStatusDto as SessionStatus,
@@ -96,32 +103,9 @@ export type WorkflowGate = (typeof WORKFLOW_GATES)[number]
 export const WORKFLOW_SCOPE_KINDS = ['work', 'volume', 'chapter'] as const
 export type WorkflowScopeKind = (typeof WORKFLOW_SCOPE_KINDS)[number]
 
-export type MessageFocusKind =
-	| 'chapter'
-	| 'scene'
-	| 'sentence'
-	| 'paragraph'
-	| 'asset'
-	| 'character'
-	| 'location'
-	| 'cg'
-	| 'style'
-	| 'glossary'
-	| 'timeline'
-	| 'relation'
-	| 'foreshadowing'
-	| 'rule'
-	| 'custom'
+export type MessageFocusKind = MessageFocusKindDto
 
-export interface MessageFocus {
-	kind: MessageFocusKind
-	id: string
-	label?: string
-	chapterId?: string
-	sceneId?: string
-	sentenceId?: string
-	assetId?: string
-	field?: string
+export interface MessageFocus extends MessageFocusDto {
 	metadata?: Record<string, unknown>
 }
 
@@ -172,6 +156,9 @@ export interface AssetRecord {
 }
 
 export interface SessionRecord {
+	scopeRefs?: ObjectRef[]
+	lastEntryId?: string
+	lastPreview?: string
 	sessionId: string
 	workId: string
 	role: CrewRole
@@ -189,6 +176,13 @@ export interface SessionRecord {
 }
 
 export interface SessionEntryRecord {
+	origin?: SessionOrigin
+	executorRole?: CrewRole
+	taskId?: string
+	executionId?: string
+	replyToEntryId?: string
+	decisionRef?: DraftContent['decisionRef']
+	effectiveAt?: EffectiveAt
 	entryId: string
 	sessionId: string
 	seq: number

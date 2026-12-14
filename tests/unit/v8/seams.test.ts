@@ -144,7 +144,7 @@ function demand(executionId: string, sessionId?: string) {
 }
 
 describe('共同身份与领域写入接缝', () => {
-	it('真实命令注册表启动会话，严格回放的请求键、角色交付和线性会话指向同一结果', async () => {
+	async function verifyRequestReceipts(status: number) {
 		for (const mode of ['record', 'strict'] as const) {
 			const project = await prepareProject(mode)
 			let done = Promise.withResolvers<void>()
@@ -177,7 +177,9 @@ describe('共同身份与领域写入接缝', () => {
 					fetch: async () => {
 						if (mode === 'strict') throw new Error('严格回放不应访问网络')
 						if (++responses === 2)
-							return new Response('暂时不可用', { status: 503 })
+							return new Response(status === 401 ? '认证失败' : '暂时不可用', {
+								status,
+							})
 						const response = textSse('已记录本章。')
 						response.headers.set('x-request-id', 'provider-receipt')
 						return response
@@ -298,16 +300,35 @@ describe('共同身份与领域写入接缝', () => {
 				)
 				expect(requests.all().map((row) => row.state)).toEqual([
 					'delivered',
-					'unknown',
+					status === 503 ? 'unknown' : 'rejected',
 				])
+				if (status === 503) {
+					await expect(
+						call(registry, 'session.retry', {
+							workId,
+							sessionId,
+							tailEntryId: failed.entry.entryId,
+							interruptedExecutionId: interrupted.executionId,
+						}),
+					).rejects.toMatchObject({
+						message: expect.stringContaining('凭据'),
+					})
+					expect(store.get(interrupted.executionId).status).toBe('interrupted')
+					expect(requests.all()).toHaveLength(2)
+					expect(mode === 'strict' ? replayed.length : responses).toBe(2)
+					continue
+				}
 				expect(mode === 'strict' ? replayed.length : responses).toBe(2)
 				project.store.bumpChapterRevision(workId, chapterId)
 				done = Promise.withResolvers<void>()
 				const retry = await call(registry, 'session.retry', {
 					workId,
 					sessionId,
+					tailEntryId: failed.entry.entryId,
+					interruptedExecutionId: interrupted.executionId,
 				})
-				expect(retry.mode).toBe('restarted')
+				expect(retry.status).toBe('running')
+				expect(retry.resumesExecutionId).toBe(interrupted.executionId)
 				await done.promise
 				expect(store.listResumeRefs(workId)).toEqual([])
 				const next = project.database
@@ -323,7 +344,7 @@ describe('共同身份与领域写入接缝', () => {
 				const all = requests.all()
 				expect(all.map((row) => row.state)).toEqual([
 					'delivered',
-					'unknown',
+					'rejected',
 					'delivered',
 				])
 				if (mode === 'strict')
@@ -333,7 +354,11 @@ describe('共同身份与领域写入接缝', () => {
 				project.close()
 			}
 		}
-	})
+	}
+	it.each([503, 401])(
+		'真实命令注册表启动会话，核对严格回放请求键、交付和尾轮重试（HTTP %i）',
+		verifyRequestReceipts,
+	)
 
 	it('在第一次改名后断电，重开只补缺失文件和清理意图，不重复覆写、修订、投影或派发', async () => {
 		const project = await prepareProject('crash')

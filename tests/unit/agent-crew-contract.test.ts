@@ -1317,6 +1317,7 @@ describe('crew app runtime command routing', () => {
 		const firstUpload = await call('bibleAssets.replaceUpload', {
 			workId: WORK_ID,
 			assetId: 'cafe',
+			anchorId: 'cafe',
 			targetRevision: 0,
 			kind: 'location',
 			filename: 'cafe.png',

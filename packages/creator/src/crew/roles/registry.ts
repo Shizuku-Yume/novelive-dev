@@ -76,7 +76,7 @@ export const ROLE_DEFINITIONS: Readonly<Record<CrewRole, RoleDefinition>> = {
 		id: 'producer',
 		title: '制片',
 		badge: '制',
-		anchors: ['work', 'rule_topic'],
+		anchors: ['work'],
 		canInitiateToCreator: true,
 		supportedFocusKinds: ALL_FOCUS_KINDS,
 		toolNames: ROLE_TOOL_NAMES.producer,

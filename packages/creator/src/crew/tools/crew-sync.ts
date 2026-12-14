@@ -350,6 +350,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 			)
 			signal?.throwIfAborted()
 			const entries = ctx.project.store.emitSyncEntry({
+				sourceSessionId: ctx.sessionId,
 				workId: ctx.workId,
 				sessionId: producerSession.sessionId,
 				actor: ctx.role,
@@ -524,7 +525,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 				ctx.project,
 				producerSession.sessionId,
 				card,
-				{ actor: 'assistant' },
+				{ actor: 'assistant', sourceSessionId: ctx.sessionId },
 			)
 			signal?.throwIfAborted()
 			const proposal = ctx.project.store.createProposal({
@@ -557,6 +558,7 @@ export function createCrewSyncTools(ctx: CrewSyncToolsContext): CrewTool[] {
 			)
 			signal?.throwIfAborted()
 			ctx.project.store.emitSyncEntry({
+				sourceSessionId: ctx.sessionId,
 				workId: ctx.workId,
 				sessionId: producerSession.sessionId,
 				actor: ctx.role,

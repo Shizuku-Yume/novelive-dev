@@ -1,10 +1,10 @@
 import { applyWorkflowPreset, evaluateWorkflowPlan } from '../../crew'
 import {
-	type AnchorKind,
 	chapterDisplayLabel,
 	DomainProjectError,
 	type WorkflowStep,
 } from '../../domain'
+import { resolveAssetAnchor } from '../../domain/sessions'
 import { toSessionSummaryDto, toWorkflowPlanDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -205,24 +205,12 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					)
 					const chapterAssets = project.store
 						.listAssets(input.workId)
-						.filter((asset) => {
-							const meta = asset.metadata
-							if (meta.chapterId === input.chapterId) return true
-							return asset.assetId.includes(input.chapterId)
-						})
+						.filter((asset) => asset.metadata.chapterId === input.chapterId)
 					const assetEntries = chapterAssets.map((asset) => {
-						const anchorKind: AnchorKind =
-							asset.kind === 'character' || asset.kind === 'expression'
-								? 'character'
-								: asset.kind === 'location' || asset.kind === 'variant'
-									? 'location'
-									: asset.kind === 'cg'
-										? 'cg'
-										: 'style'
-						const anchorId =
-							anchorKind === 'character' || anchorKind === 'location'
-								? (asset.assetId.split('/')[0] ?? asset.assetId)
-								: asset.assetId
+						const { anchorKind, anchorId } = resolveAssetAnchor(
+							input.workId,
+							asset,
+						)
 						const painter = project.store.findSessionByAnchor(
 							input.workId,
 							'painter',

@@ -18,6 +18,7 @@ import {
 	createDisplayTextResolver,
 	type DomainProject,
 } from '../../domain'
+import { sessionActivity, sessionIdentity } from './session-activity'
 
 /**
  * 共用展示名净化选项：模型生成文本中出现的工具名一律投影为中文展示名，
@@ -122,7 +123,24 @@ export function createCrewEventProjector(
 	}
 
 	function publishSummaryEvent(event: GlobalCrewSummaryEvent): void {
-		const roles: RoleSummaryDto[] = CREW_ROLES.map((role) => event.roles[role])
+		const project = options.getOpenProject(event.workId)
+		const resolve = project
+			? createDisplayTextResolver(
+					project,
+					event.workId,
+					CREW_TOOL_DISPLAY_OPTIONS,
+				)
+			: undefined
+		const sessions = project?.store.listSessions(event.workId) ?? []
+		const roles: RoleSummaryDto[] = CREW_ROLES.map((role) => ({
+			...event.roles[role],
+			activities:
+				project && resolve
+					? sessions
+							.filter((s) => s.role === role)
+							.map((s) => sessionActivity(project, s, resolve))
+					: [],
+		}))
 		const payload: CrewSummaryEvent = {
 			type: 'crew.summary',
 			payload: {
@@ -181,9 +199,25 @@ export function createCrewEventProjector(
 			textDelta = resolved.length > 0 ? resolved : undefined
 		}
 
+		const session = project?.store.getSession(delta.sessionId)
+		const identity =
+			project && session && resolveDisplay
+				? sessionIdentity(project, session, resolveDisplay, delta.entrySeq)
+				: undefined
 		const payload: SessionDeltaEvent = {
 			type: 'session.delta',
 			payload: {
+				...(identity
+					? {
+							entryId: identity.entryId,
+							origin: identity.origin,
+							executorRole: identity.executorRole,
+							focus: identity.focus,
+							taskId: identity.taskId,
+							executionId: identity.executionId,
+							effectiveAt: identity.effectiveAt,
+						}
+					: {}),
 				sessionId: delta.sessionId,
 				workId: delta.workId,
 				role: delta.role,

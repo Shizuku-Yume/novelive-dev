@@ -572,6 +572,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					volumeId: ctx.volumeId,
 					assetId: params.assetId,
 					kind: dbKind,
+					metadata: {
+						characterId: params.characterId,
+						locationId: params.locationId,
+					},
 					imageData: checkResult.png,
 					baseAssetId: resolvedBaseAssetId,
 					sessionId: ctx.sessionId,

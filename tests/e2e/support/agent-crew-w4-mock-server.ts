@@ -728,17 +728,20 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 										{
 											id: 'alice/casual/neutral',
 											kind: 'character',
+											characterId: 'alice',
 											description: '爱丽丝雨夜提灯常服基准立绘',
 										},
 										{
 											id: 'alice/casual/smile',
 											kind: 'expression',
+											characterId: 'alice',
 											base: 'alice/casual/neutral',
 											description: '爱丽丝微笑表情差分',
 										},
 										{
 											id: 'corridor/day',
 											kind: 'location',
+											locationId: 'corridor',
 											description: '旧校舍走廊背景',
 										},
 									],

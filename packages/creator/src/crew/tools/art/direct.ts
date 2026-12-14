@@ -49,6 +49,8 @@ const directiveItemSchema = obj({
 })
 
 const plannedAssetItemSchema = obj({
+	characterId: opt(str({ minLength: 1 })),
+	locationId: opt(str({ minLength: 1 })),
 	id: str({ minLength: 1 }),
 	kind: oneOf([
 		'character',
@@ -258,11 +260,11 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					asset.base ??
 					(asset.kind === 'expression'
 						? `${assetPrefixOf(asset.id)}/neutral`
-						: asset.kind === 'variant'
+						: asset.kind === 'variant' && asset.locationId
 							? resolveLocationBaseAssetId(
 									ctx.project,
 									ctx.workId,
-									asset.id.split('/')[0],
+									asset.locationId,
 								)
 							: undefined)
 				signal?.throwIfAborted()
@@ -277,6 +279,8 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					status: 'pending',
 					metadata: {
 						planned: true,
+						characterId: asset.characterId,
+						locationId: asset.locationId,
 						description: asset.description,
 						...(asset.reason ? { reason: asset.reason } : {}),
 						chapterId: params.chapterId,

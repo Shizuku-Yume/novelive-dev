@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import type { CardChange, UiCardDto } from '../../../contract/refs'
+import type {
+	CardChange,
+	DecisionRef,
+	ObjectRef,
+	UiCardDto,
+} from '../../../contract/refs'
 import { DomainProjectError } from '../errors'
 import type {
 	AnchorKind,
@@ -12,6 +17,7 @@ import type {
 	SessionRecord,
 	SessionStatus,
 } from '../types'
+import { CREW_ROLES } from '../types'
 import {
 	CapabilityStore,
 	createTransactionState,
@@ -22,6 +28,9 @@ import {
 } from './common'
 
 interface SessionRow {
+	scope_refs: string
+	last_entry_id: string | null
+	last_preview: string | null
 	session_id: string
 	work_id: string
 	role: CrewRole
@@ -39,6 +48,13 @@ interface SessionRow {
 }
 
 interface SessionEntryRow {
+	origin: SessionOrigin
+	executor_role: CrewRole
+	reply_to_entry_id: string | null
+	decision_ref: string | null
+	task_id: string | null
+	execution_id: string | null
+	effective_at: SessionEntryRecord['effectiveAt'] | null
 	entry_id: string
 	session_id: string
 	seq: number
@@ -52,6 +68,9 @@ interface SessionEntryRow {
 function mapSession(row: SessionRow): SessionRecord {
 	return {
 		sessionId: row.session_id,
+		scopeRefs: JSON.parse(row.scope_refs) as ObjectRef[],
+		lastEntryId: row.last_entry_id ?? undefined,
+		lastPreview: row.last_preview ?? undefined,
 		workId: row.work_id,
 		role: row.role,
 		anchorKind: row.anchor_kind,
@@ -71,6 +90,13 @@ function mapSession(row: SessionRow): SessionRecord {
 function mapSessionEntry(row: SessionEntryRow): SessionEntryRecord {
 	return {
 		entryId: row.entry_id,
+		origin: row.origin,
+		executorRole: row.executor_role,
+		replyToEntryId: row.reply_to_entry_id ?? undefined,
+		decisionRef: parseJsonValue<DecisionRef>(row.decision_ref) ?? undefined,
+		taskId: row.task_id ?? undefined,
+		executionId: row.execution_id ?? undefined,
+		effectiveAt: row.effective_at ?? undefined,
 		sessionId: row.session_id,
 		seq: row.seq,
 		kind: row.kind,
@@ -82,6 +108,7 @@ function mapSessionEntry(row: SessionEntryRow): SessionEntryRecord {
 }
 
 export interface CreateSessionInput {
+	scopeRefs?: ObjectRef[]
 	sessionId?: string
 	workId: string
 	role: CrewRole
@@ -98,6 +125,14 @@ export interface CreateSessionInput {
 }
 
 export interface AppendSessionEntryInput {
+	sourceSessionId?: string
+	origin?: SessionOrigin
+	executorRole?: CrewRole
+	replyToEntryId?: string
+	decisionRef?: DecisionRef
+	taskId?: string
+	executionId?: string
+	effectiveAt?: SessionEntryRecord['effectiveAt']
 	entryId?: string
 	sessionId: string
 	kind: EntryKind
@@ -108,6 +143,7 @@ export interface AppendSessionEntryInput {
 }
 
 export interface EmitSyncEntryInput {
+	sourceSessionId?: string
 	workId: string
 	sessionId?: string
 	targetRole?: CrewRole
@@ -137,8 +173,8 @@ export class SessionStore extends CapabilityStore {
 			.prepare(
 				`INSERT INTO session (
 					session_id, work_id, role, anchor_kind, anchor_id, linked_session_id,
-					title, status, origin, progress_json, input_hash, steered, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					title, status, origin, progress_json, input_hash, steered, created_at, updated_at, scope_refs
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				sessionId,
@@ -155,6 +191,7 @@ export class SessionStore extends CapabilityStore {
 				input.steered ? 1 : 0,
 				now,
 				now,
+				JSON.stringify(input.scopeRefs ?? []),
 			)
 		return requireRecord(this.getSession(sessionId), 'Session', sessionId)
 	}
@@ -307,6 +344,32 @@ export class SessionStore extends CapabilityStore {
 					input.sessionId,
 				)
 			}
+			// 跨会话同步保留实际执行者与来源，不能借用收件人正在进行的任务。
+			const source = input.sourceSessionId
+				? this.getSession(input.sourceSessionId)
+				: session
+			if (!source || source.workId !== session.workId)
+				throw new DomainProjectError('not_found', '找不到同步消息所属的会话。')
+			const actorRole = CREW_ROLES.find((role) => role === input.actor)
+			const execution = input.executionId
+				? undefined
+				: (this.db
+						.prepare(
+							`SELECT e.task_id,e.execution_id,m.origin,m.focus_json,m.effective_at
+				   FROM task_execution e LEFT JOIN session_entry m ON m.entry_id=e.task_id
+				   WHERE e.session_id=? AND e.status='running' AND e.batch_id IS NULL
+				   ORDER BY e.rowid DESC LIMIT 1`,
+						)
+						.get(source.sessionId) as
+						| Pick<
+								SessionEntryRow,
+								| 'execution_id'
+								| 'task_id'
+								| 'origin'
+								| 'focus_json'
+								| 'effective_at'
+						  >
+						| undefined)
 			const seqRow = this.db
 				.prepare(
 					'SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM session_entry WHERE session_id = ?',
@@ -315,8 +378,9 @@ export class SessionStore extends CapabilityStore {
 			this.db
 				.prepare(
 					`INSERT INTO session_entry (
-						entry_id, session_id, seq, kind, actor, focus_json, content_json, created_at
-					) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+						entry_id, session_id, seq, kind, actor, focus_json, content_json, created_at,
+						origin, executor_role, reply_to_entry_id, decision_ref, task_id, execution_id, effective_at
+					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				)
 				.run(
 					entryId,
@@ -324,18 +388,45 @@ export class SessionStore extends CapabilityStore {
 					seqRow.next_seq,
 					input.kind,
 					input.actor,
-					input.focus ? JSON.stringify(input.focus) : null,
+					input.focus
+						? JSON.stringify(input.focus)
+						: input.actor === 'user'
+							? null
+							: (execution?.focus_json ?? null),
 					JSON.stringify(input.content),
 					now,
+					input.origin ??
+						(input.actor === 'user' && input.kind !== 'message'
+							? 'user'
+							: (execution?.origin ?? source.origin)),
+					input.executorRole ?? actorRole ?? source.role,
+					input.replyToEntryId ?? null,
+					input.decisionRef ? JSON.stringify(input.decisionRef) : null,
+					input.taskId ?? execution?.task_id ?? null,
+					input.executionId ?? execution?.execution_id ?? null,
+					input.effectiveAt ?? execution?.effective_at ?? null,
 				)
 			this.db
-				.prepare('UPDATE session SET updated_at = ? WHERE session_id = ?')
-				.run(now, input.sessionId)
+				.prepare(`UPDATE session SET updated_at = ?, last_entry_id = ?, last_preview = (
+					SELECT COALESCE(json_extract(content_json, '$.displaySummary'), json_extract(content_json,'$.card.summary'),
+						json_extract(content_json,'$.summary'), CASE WHEN kind='message' THEN substr(json_extract(content_json,'$.message.content[0].text'),1,140) END, last_preview)
+					FROM session_entry WHERE entry_id = ?
+				) WHERE session_id = ?`)
+				.run(now, entryId, entryId, input.sessionId)
 			const row = this.db
 				.prepare('SELECT * FROM session_entry WHERE entry_id = ?')
 				.get(entryId) as unknown as SessionEntryRow
 			return mapSessionEntry(row)
 		})
+	}
+
+	getEntry(sessionId: string, seq?: number): SessionEntryRecord | undefined {
+		const row = this.db
+			.prepare(
+				`SELECT * FROM session_entry WHERE session_id=? AND (? IS NULL OR seq=?) ORDER BY seq DESC LIMIT 1`,
+			)
+			.get(sessionId, seq ?? null, seq ?? null) as SessionEntryRow | undefined
+		return row ? mapSessionEntry(row) : undefined
 	}
 
 	listSessionEntries(sessionId: string): SessionEntryRecord[] {
@@ -433,6 +524,10 @@ export class SessionStore extends CapabilityStore {
 					this.appendSessionEntry({
 						sessionId,
 						kind: 'sync',
+						sourceSessionId: input.sourceSessionId,
+						executorRole:
+							CREW_ROLES.find((role) => role === input.actor) ??
+							input.targetRole,
 						actor: input.actor,
 						focus: input.focus ?? null,
 						content: input.summary,

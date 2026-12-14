@@ -72,6 +72,7 @@ export interface RunRoleSessionOptions {
 	sessionId: string
 	executionId?: string
 	resumeExecutionId?: string
+	onStarted?: () => void
 	inputRef?: InputRef
 	model: Model<Api>
 	systemPrompt: string
@@ -460,6 +461,15 @@ export class RoleSessionRuntime {
 			this.project,
 			options.sessionId,
 		)
+		if (options.resumeExecutionId) {
+			// 失败消息留在时间线，不把未交付的助手尾句当作模型回答。
+			const last = historyMessages.at(-1)
+			if (
+				last?.role === 'assistant' &&
+				(last.stopReason === 'error' || last.stopReason === 'aborted')
+			)
+				historyMessages.pop()
+		}
 
 		if (options.signal?.aborted) {
 			throw new AgentRuntimeError({
@@ -482,7 +492,7 @@ export class RoleSessionRuntime {
 					options.inputHash,
 				)
 			if (options.resumeExecutionId)
-				return executions.resume(options.resumeExecutionId)
+				return executions.resume(options.resumeExecutionId, options.executionId)
 			if (options.executionId) return executions.start(options.executionId)
 			const executionId = randomUUID()
 			executions.create({
@@ -545,8 +555,16 @@ export class RoleSessionRuntime {
 				targetId: options.sessionId,
 			})
 			activeRequest = request
+			const transport = callOptions?.fetch ?? options.fetch ?? globalThis.fetch
 			return send(model, context, {
 				...callOptions,
+				fetch: async (input, init) => {
+					const response = await transport(input, init)
+					// 认证被明确拒绝时才标记为未受理。超时、网关错误等不能据此重发。
+					if (response.status === 401 || response.status === 403)
+						request.reject()
+					return response
+				},
 				maxRetries: 0,
 				headers: {
 					...callOptions?.headers,
@@ -1030,6 +1048,7 @@ export class RoleSessionRuntime {
 			abortController,
 		}
 		this.registry.register(options.sessionId, liveEntry)
+		options.onStarted?.()
 		const runPromise = executeRun().catch((error: unknown) => {
 			executions.interrupt(
 				execution.executionId,

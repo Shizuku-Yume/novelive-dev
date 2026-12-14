@@ -9,11 +9,6 @@ const CJK_CHAR_RE = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/u
 
 export const DEFAULT_MAX_RETRIES = 2
 
-export function firstAssetSegment(assetId: string): string {
-	const first = assetId.split('/').filter(Boolean)[0]
-	return first ?? assetId
-}
-
 export function toDbAssetKind(kind: AssetPoolTaskKind): AssetKind {
 	switch (kind) {
 		case 'main_visual':

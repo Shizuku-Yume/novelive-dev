@@ -15,6 +15,7 @@ import {
 import { entityId, workId } from '@novelive/format/model'
 import { bibleAssetsCommands, canvasCommands } from './assets'
 import { roleModelBindingSchema } from './config-schema'
+import { draftCommands } from './drafts'
 import { crewQueueSnapshotSchema, queueCommands } from './queue'
 import {
 	anchorKindSchema,
@@ -22,7 +23,11 @@ import {
 	crewRoles,
 	workStatusSchema,
 } from './refs'
-import { crewProposalSchema, sessionCommands } from './sessions'
+import {
+	crewProposalSchema,
+	sessionCommands,
+	sessionSummarySchema,
+} from './sessions'
 import { sourceCommands } from './source-commands'
 import {
 	crewRulesCommands,
@@ -44,6 +49,7 @@ export const roleSummarySchema = obj({
 	role: crewRoleSchema,
 	status: roleSummaryStatusSchema,
 	activeSessionId: nullable(str()),
+	activities: opt(arr(sessionSummarySchema)),
 	activeCount: int({ minimum: 0 }),
 	pendingConfirmCount: int({ minimum: 0 }),
 	detail: opt(str()),
@@ -196,6 +202,7 @@ export const crewCommands = {
 	...queueCommands,
 	...crewRulesCommands,
 	...sessionCommands,
+	...draftCommands,
 	...workflowCommands,
 	...canvasCommands,
 	...workSettingsCommands,

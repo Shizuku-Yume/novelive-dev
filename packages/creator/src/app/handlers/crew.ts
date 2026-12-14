@@ -14,6 +14,7 @@ import {
 	toMemberModelBindingDto,
 	toProposalDto,
 	toRoleRuleDto,
+	toSessionSummaryDto,
 } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -68,6 +69,9 @@ function computeRoleSummaries(
 			role,
 			status,
 			activeSessionId,
+			activities: roleSessions.map((session) =>
+				toSessionSummaryDto(project, session),
+			),
 			activeCount,
 			pendingConfirmCount,
 		}

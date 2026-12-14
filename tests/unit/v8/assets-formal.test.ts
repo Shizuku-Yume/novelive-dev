@@ -87,6 +87,7 @@ function replace(
 		assetId,
 		targetRevision,
 		kind: assetId === coat ? 'character' : 'location',
+		anchorId: assetId === coat ? 'rin' : 'courtyard',
 		dataBase64: image.toString('base64'),
 	})
 }
@@ -449,7 +450,11 @@ describe('正式素材与参考资料', () => {
 	it('C23：先放弃一个目标，监修采用另一个后结组，晚到的同目标候选不能覆盖它', async () => {
 		const groupId = createAssetCandidateGroup(project, workA, [day, coat])
 		const otherGroup = createAssetCandidateGroup(project, workA, [coat])
-		const task = { assetId: coat, kind: 'character' as const }
+		const task = {
+			assetId: coat,
+			characterId: 'rin',
+			kind: 'character' as const,
+		}
 		const { painterSession } = await findOrCreateAssetSessions(
 			project,
 			workA,
@@ -716,7 +721,11 @@ describe('正式素材与参考资料', () => {
 	})
 
 	it('占位补图与手动换图写入相同正式通道，过期的上传选择不能覆盖新图', async () => {
-		const task = { assetId: day, kind: 'location' as const }
+		const task = {
+			assetId: day,
+			locationId: 'courtyard',
+			kind: 'location' as const,
+		}
 		const { painterSession } = await findOrCreateAssetSessions(
 			project,
 			workA,

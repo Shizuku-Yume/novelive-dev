@@ -1,6 +1,7 @@
 import { anchorDisplayLabel } from '../../../domain/assets'
 import type { DomainProject } from '../../../domain/project'
-import { firstAssetSegment } from './shared'
+import { resolveAssetAnchor } from '../../../domain/sessions'
+import { toDbAssetKind } from './shared'
 import type {
 	AssetPoolSessionAnchor,
 	AssetPoolSessions,
@@ -44,53 +45,16 @@ function buildSupervisorSessionTitle(
 }
 
 export function resolveAssetSessionAnchor(
-	task: Pick<
-		AssetPoolTask,
-		'assetId' | 'kind' | 'characterId' | 'locationId' | 'chapterId'
-	> & { workId?: string },
-	workId?: string,
+	task: AssetPoolTask,
+	workId: string,
 ): AssetPoolSessionAnchor {
-	switch (task.kind) {
-		case 'main_visual':
-		case 'main-visual':
-		case 'style_ref':
-		case 'style':
-			return {
-				anchorKind: 'style',
-				anchorId: workId ?? task.workId ?? task.assetId,
-			}
-		case 'character_base':
-		case 'character_expression':
-		case 'character':
-		case 'expression':
-			return {
-				anchorKind: 'character',
-				anchorId: task.characterId ?? firstAssetSegment(task.assetId),
-			}
-		case 'location_base':
-		case 'location_variant':
-		case 'location':
-		case 'variant':
-			return {
-				anchorKind: 'location',
-				anchorId: task.locationId ?? firstAssetSegment(task.assetId),
-			}
-		case 'cg':
-		case 'illustration':
-			return {
-				anchorKind: 'chapter',
-				anchorId: task.chapterId ?? task.assetId,
-			}
-	}
+	return resolveAssetAnchor(workId, { ...task, kind: toDbAssetKind(task.kind) })
 }
 
 export async function findOrCreateAssetSessions(
 	project: DomainProject,
 	workId: string,
-	task: Pick<
-		AssetPoolTask,
-		'assetId' | 'kind' | 'characterId' | 'locationId' | 'chapterId'
-	>,
+	task: AssetPoolTask,
 	signal?: AbortSignal,
 ): Promise<AssetPoolSessions> {
 	signal?.throwIfAborted()

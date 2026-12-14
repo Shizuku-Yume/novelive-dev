@@ -407,6 +407,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						'waiting_confirm',
 					)
 					ctx.project.store.emitSyncEntry({
+						sourceSessionId: ctx.sessionId,
 						workId: ctx.workId,
 						sessionId: producerSession.sessionId,
 						actor: ctx.role,

@@ -8,7 +8,7 @@ export type ModelRequest = {
 	executionId: string
 	targetId: string
 	providerRef: string | null
-	state: 'requested' | 'accepted' | 'unknown' | 'delivered'
+	state: 'requested' | 'accepted' | 'unknown' | 'delivered' | 'rejected'
 	resultRef: string | null
 }
 
@@ -76,6 +76,13 @@ export function startModelRequest(
 	return {
 		requestKey,
 		executionId,
+		reject() {
+			project.database
+				.prepare(
+					"UPDATE model_request SET state='rejected' WHERE request_key=? AND state='requested'",
+				)
+				.run(requestKey)
+		},
 		accept(providerRef: string) {
 			project.database
 				.prepare(
@@ -124,7 +131,8 @@ export async function resolveModelRequest(
 	const request = readModelRequest(project, requestKey)
 	if (!request)
 		throw new DomainProjectError('not_found', '找不到模型请求。', requestKey)
-	if (request.state === 'delivered') return request
+	if (request.state === 'delivered' || request.state === 'rejected')
+		return request
 	const result = request.providerRef
 		? await verify?.(request.providerRef)
 		: undefined

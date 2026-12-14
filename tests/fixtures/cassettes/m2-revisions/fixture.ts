@@ -74,18 +74,32 @@ export async function revisionProject(folder: string, _replay: ReplayOptions) {
 		.png()
 		.toBuffer()
 	await project.writeFile(path, png)
+	const depicts = { characters: ['ada'] }
 	await project.write(projectFiles.assetRegistry({ level: 'series' }), {
 		formatVersion: 1,
 		entries: [
-			{ id: assetId, path, type: 'character', status: 'drawn', aliases: [] },
+			{
+				id: assetId,
+				path,
+				type: 'character',
+				status: 'drawn',
+				aliases: [],
+				depicts,
+			},
 		],
 	})
 	project.registerWork({ workId, title: 'Paper boat' })
 	project.database
 		.prepare(
-			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', ?, 'stale', 1, '{}', 0, 0)",
+			"INSERT INTO asset (work_id, asset_id, kind, scope_level, scope_id, file_path, status, revision, depicts_json, metadata_json, created_at, updated_at) VALUES (?, ?, 'character', 'series', 'series', ?, 'stale', 1, ?, ?, 0, 0)",
 		)
-		.run(workId, assetId, path)
+		.run(
+			workId,
+			assetId,
+			path,
+			JSON.stringify(depicts),
+			JSON.stringify({ characterId: 'ada' }),
+		)
 	const redone: string[] = []
 	const editor = new ProjectEditor(project, volumeId, workId)
 	const revisions = new CreativeRevisions(project, workId, editor, {

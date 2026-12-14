@@ -163,7 +163,7 @@ describe('agent-crew domain layer', () => {
 	})
 
 	describe('clean single-version project.db', () => {
-		it('creates all 15 core tables + auxiliary tables, PRAGMA user_version = 1, and zero legacy tables', async () => {
+		it('creates all core tables + auxiliary tables, PRAGMA user_version = 1, and zero legacy tables', async () => {
 			const { project } = await createProject('schema')
 
 			const versionRow = project.database
@@ -179,7 +179,7 @@ describe('agent-crew domain layer', () => {
 				.all() as Array<{ name: string }>
 			const tableNames = tableRows.map((row) => row.name)
 
-			expect(DOMAIN_CORE_TABLES).toHaveLength(17)
+			expect(DOMAIN_CORE_TABLES).toHaveLength(19)
 			for (const coreTable of DOMAIN_CORE_TABLES) {
 				expect(tableNames).toContain(coreTable)
 			}
@@ -1008,6 +1008,7 @@ describe('agent-crew domain layer', () => {
 				workId: WORK_ID,
 				assetId: 'bg-study',
 				kind: 'location',
+				metadata: { locationId: 'study' },
 				scopeLevel: 'work',
 				scopeId: WORK_ID,
 				filePath: `volumes/${VOLUME_ID}/works/${WORK_ID}/assets/bg-study.webp`,

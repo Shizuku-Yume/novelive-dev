@@ -199,7 +199,9 @@ export function assetRecordToPoolTask(
 	const characterId =
 		typeof meta.characterId === 'string'
 			? meta.characterId
-			: asset.depicts?.characters?.[0]
+			: asset.depicts?.characters?.length === 1
+				? asset.depicts.characters[0]
+				: undefined
 	const locationId =
 		typeof meta.locationId === 'string'
 			? meta.locationId

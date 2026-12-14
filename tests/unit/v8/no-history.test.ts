@@ -250,6 +250,7 @@ it('adopts a strictly replayed redraw through the editor without archiving the p
 		workId,
 		assetId,
 		kind: 'location',
+		metadata: { locationId: 'courtyard' },
 		scopeLevel: 'series',
 		scopeId: 'series',
 		filePath: path,

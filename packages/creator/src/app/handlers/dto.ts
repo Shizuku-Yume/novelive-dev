@@ -1,5 +1,6 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { looksLikeScriptText, type UiCard } from '../../agent-runtime'
+import type { DraftContent } from '../../contract'
 import {
 	type CrewQueueSnapshotDto,
 	formatAttachmentUrl,
@@ -28,16 +29,18 @@ import {
 	type CrewRole,
 	createDisplayTextResolver,
 	type DomainProject,
-	type MessageFocus,
 	type ProposalRecord,
 	type RoleRuleRecord,
 	type SessionEntryRecord,
 	type SessionRecord,
 } from '../../domain'
+import { resolveAssetAnchor } from '../../domain/sessions'
 import {
 	CREW_TOOL_DISPLAY_OPTIONS,
 	inferAssetKindFromId,
 	resolveCardDisplayText,
+	sanitizeFocus,
+	sessionActivity,
 	stripRawErrorFromCard,
 } from '../services'
 import type { CrewHandlerContext } from './types'
@@ -123,20 +126,6 @@ export function toMemberModelBindingDto(
 		binding: workOverride as RoleModelBinding | null,
 		effectiveBinding: effectiveBinding as RoleModelBinding,
 		overridden: workOverride !== null,
-	}
-}
-
-function sanitizeFocus(focus: MessageFocus | null): SessionEntryDto['focus'] {
-	if (!focus) return null
-	return {
-		kind: focus.kind,
-		id: focus.id,
-		...(focus.label !== undefined ? { label: focus.label } : {}),
-		...(focus.chapterId !== undefined ? { chapterId: focus.chapterId } : {}),
-		...(focus.sceneId !== undefined ? { sceneId: focus.sceneId } : {}),
-		...(focus.sentenceId !== undefined ? { sentenceId: focus.sentenceId } : {}),
-		...(focus.assetId !== undefined ? { assetId: focus.assetId } : {}),
-		...(focus.field !== undefined ? { field: focus.field } : {}),
 	}
 }
 
@@ -226,7 +215,23 @@ export function toSessionEntryDto(
 	if (focus?.label !== undefined) {
 		focus.label = resolveDisplay(focus.label)
 	}
+	const context = entry.content.context as DraftContent | undefined
+	const requested = entry.content.requestedMode
 	const base: SessionEntryDto = {
+		...(requested === 'auto' ||
+		requested === 'steer' ||
+		requested === 'follow_up'
+			? { requestedMode: requested }
+			: {}),
+		...(context?.citations ? { citations: context.citations } : {}),
+		...(context?.page ? { page: context.page } : {}),
+		...(entry.decisionRef ? { decisionRef: entry.decisionRef } : {}),
+		...(entry.replyToEntryId ? { replyToEntryId: entry.replyToEntryId } : {}),
+		origin: entry.origin,
+		executorRole: entry.executorRole,
+		taskId: entry.taskId,
+		executionId: entry.executionId,
+		effectiveAt: entry.effectiveAt,
 		entryId: entry.entryId,
 		sessionId: entry.sessionId,
 		seq: entry.seq,
@@ -414,18 +419,7 @@ export function toSessionSummaryDto(
 		}
 	}
 	return {
-		sessionId: session.sessionId,
-		workId: session.workId,
-		role: session.role,
-		anchorKind: session.anchorKind,
-		anchorId: session.anchorId,
-		linkedSessionId: session.linkedSessionId,
-		title: resolveDisplay(session.title),
-		status: session.status,
-		origin: session.origin,
-		steered: session.steered,
-		createdAt: session.createdAt,
-		updatedAt: session.updatedAt,
+		...sessionActivity(project, session, resolveDisplay),
 		...(lastTextPreview ? { lastTextPreview } : {}),
 		pendingConfirmCount: pendingCount,
 	}
@@ -517,10 +511,7 @@ export function collectChapterRelatedAssetIds(
 ): string[] {
 	const ids = new Set<string>()
 	for (const asset of project.store.listAssets(workId)) {
-		if (
-			asset.metadata.chapterId !== chapterId &&
-			!asset.assetId.includes(chapterId)
-		) {
+		if (asset.metadata.chapterId !== chapterId) {
 			continue
 		}
 		ids.add(asset.assetId)
@@ -530,8 +521,7 @@ export function collectChapterRelatedAssetIds(
 			asset.kind === 'location' ||
 			asset.kind === 'variant'
 		) {
-			const entityPrefix = asset.assetId.split('/')[0]
-			if (entityPrefix) ids.add(entityPrefix)
+			ids.add(resolveAssetAnchor(workId, asset).anchorId)
 		}
 	}
 	return Array.from(ids)

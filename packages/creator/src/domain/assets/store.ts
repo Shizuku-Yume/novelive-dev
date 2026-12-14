@@ -4,15 +4,16 @@ import sharp from 'sharp'
 import type { ContentRef } from '../../contract'
 
 import {
-	type AnchorKind,
 	type AssetDepicts,
 	type AssetKind,
 	type AssetRecord,
 	commitDomainWrite,
 	type DomainProject,
+	DomainProjectError,
 	isProjectRelativePath,
 	type MessageFocus,
 } from '../project'
+import { resolveAssetAnchor } from '../sessions'
 import {
 	type AssetCandidate,
 	candidateFilesForTarget,
@@ -116,42 +117,6 @@ function toRegistryEntryType(kind: AssetKind): RegistryEntryType | undefined {
 	return undefined
 }
 
-function resolvePainterAnchor(
-	kind: AssetKind,
-	assetId: string,
-	overrideAnchorId?: string,
-): { anchorKind: AnchorKind; anchorId: string } {
-	const firstSegment = assetId.split('/')[0] ?? assetId
-	if (kind === 'character' || kind === 'expression') {
-		return {
-			anchorKind: 'character',
-			anchorId: overrideAnchorId ?? firstSegment,
-		}
-	}
-	if (kind === 'location' || kind === 'variant') {
-		return {
-			anchorKind: 'location',
-			anchorId: overrideAnchorId ?? firstSegment,
-		}
-	}
-	if (kind === 'cg') {
-		return {
-			anchorKind: 'cg',
-			anchorId: overrideAnchorId ?? assetId,
-		}
-	}
-	if (kind === 'style') {
-		return {
-			anchorKind: 'style',
-			anchorId: overrideAnchorId ?? assetId,
-		}
-	}
-	return {
-		anchorKind: 'import',
-		anchorId: overrideAnchorId ?? assetId,
-	}
-}
-
 async function updateWorkRegistryForDrawnAsset(
 	project: DomainProject,
 	input: {
@@ -161,14 +126,16 @@ async function updateWorkRegistryForDrawnAsset(
 		kind: AssetKind
 		activePath: string
 		depicts?: AssetDepicts | null
+		ownerDepicts?: AssetDepicts
 		aliases?: string[]
 		signal?: AbortSignal
 		fileWriter?: Pick<DomainProject, 'write'>
 		registryStatus: 'drawn' | 'placeholder' | 'needs_attention'
 	},
-): Promise<void> {
+): Promise<AssetDepicts | undefined> {
 	const registryType = toRegistryEntryType(input.kind)
-	if (!registryType || !REGISTRY_ASSET_ID_RE.test(input.assetId)) return
+	if (!registryType || !REGISTRY_ASSET_ID_RE.test(input.assetId))
+		return input.depicts ?? input.ownerDepicts
 
 	const workScope: Extract<ProjectScope, { level: 'work' }> = {
 		level: 'work',
@@ -180,7 +147,7 @@ async function updateWorkRegistryForDrawnAsset(
 	const previous = resolved.registry.entries.find(
 		(entry) => entry.id === input.assetId,
 	)
-	const rawDepicts = input.depicts ?? previous?.depicts
+	const rawDepicts = input.depicts ?? previous?.depicts ?? input.ownerDepicts
 	const depicts = rawDepicts
 		? {
 				characters: rawDepicts.characters ?? [],
@@ -205,6 +172,7 @@ async function updateWorkRegistryForDrawnAsset(
 		input.fileWriter,
 	)
 	input.signal?.throwIfAborted()
+	return depicts
 }
 
 function markDependentAssetsStale(
@@ -311,6 +279,7 @@ export async function registerPainterCandidate(
 							filePath: activePath,
 							status: 'pending',
 							depicts: input.depicts,
+							metadata: input.metadata,
 						})
 					const candidate: AssetCandidate = {
 						candidateId,
@@ -424,13 +393,55 @@ async function writeFormalAssetLocked(
 				? 'needs_attention'
 				: 'placeholder'
 			: 'drawn'
-	await updateWorkRegistryForDrawnAsset(project, {
+	const sessionId = input.sessionId ?? input.candidate?.sessionId
+	const owner = sessionId ? project.store.getSession(sessionId) : undefined
+	const base = existing?.baseAssetId
+		? project.store.getAsset(input.workId, existing.baseAssetId)
+		: undefined
+	const metadata = { ...existing?.metadata, ...input.metadata }
+	const owningDomain =
+		input.kind === 'character' || input.kind === 'expression'
+			? 'character'
+			: input.kind === 'location' || input.kind === 'variant'
+				? 'location'
+				: 'chapter'
+	if (owner && owner.workId !== input.workId)
+		throw new DomainProjectError(
+			'conflict',
+			'绘制会话不属于当前作品。',
+			input.assetId,
+		)
+	const anchor = resolveAssetAnchor(input.workId, {
+		assetId: input.assetId,
+		kind: input.kind,
+		anchorId: input.anchorId,
+		fallbackOwnerId:
+			owner &&
+			(owner.role === 'painter' || owner.role === 'art_supervisor') &&
+			owner.anchorKind === owningDomain
+				? owner.anchorId
+				: undefined,
+		depicts: input.depicts ?? existing?.depicts,
+		metadata: { ...base?.metadata, ...metadata },
+	})
+	if (anchor.anchorKind === 'chapter') metadata.chapterId = anchor.anchorId
+	if (anchor.anchorKind === 'character') metadata.characterId = anchor.anchorId
+	if (anchor.anchorKind === 'location') metadata.locationId = anchor.anchorId
+	// 正式图的文件登记和工程投影使用同一显式归属，供下一次编辑直接读取。
+	const ownerDepicts =
+		anchor.anchorKind === 'character'
+			? { characters: [anchor.anchorId] }
+			: anchor.anchorKind === 'location'
+				? { characters: [], location: anchor.anchorId }
+				: undefined
+	const depicts = await updateWorkRegistryForDrawnAsset(project, {
 		volumeId: input.volumeId,
 		workId: input.workId,
 		assetId: input.assetId,
 		kind: input.kind,
 		activePath,
 		depicts: input.depicts ?? existing?.depicts,
+		ownerDepicts,
 		aliases: input.aliases,
 		signal: input.signal,
 		registryStatus: assetStatus,
@@ -455,8 +466,8 @@ async function writeFormalAssetLocked(
 				status: assetStatus,
 				currentContent,
 				revision: (existing?.revision ?? 0) + 1,
-				depicts: input.depicts ?? existing?.depicts,
-				metadata: { ...existing?.metadata, ...input.metadata },
+				depicts,
+				metadata,
 			})
 			input.onRecord?.()
 			if (input.candidate) {
@@ -473,14 +484,10 @@ async function writeFormalAssetLocked(
 				existing?.currentContent?.contentId === currentContent.contentId
 					? []
 					: markDependentAssetsStale(project, input.workId, input.assetId)
-			const anchor = resolvePainterAnchor(
-				input.kind,
-				input.assetId,
-				input.anchorId,
-			)
 			const syncEntries = project.store.emitSyncEntry({
 				workId: input.workId,
 				sessionId: input.sessionId,
+				sourceSessionId: owner?.sessionId,
 				targetRole: 'painter',
 				anchorKind: anchor.anchorKind,
 				anchorId: anchor.anchorId,
@@ -530,9 +537,19 @@ async function writeFormalAssetLocked(
 					},
 				})
 			}
-			for (const { sessionId } of syncEntries) {
+			for (const {
+				sessionId,
+				origin,
+				executorRole,
+				taskId,
+				executionId,
+			} of syncEntries) {
 				project.store.appendSessionEntry({
 					sessionId,
+					origin,
+					executorRole,
+					taskId,
+					executionId,
 					kind: 'card',
 					actor: input.actor ?? 'user',
 					focus: input.focus ?? null,

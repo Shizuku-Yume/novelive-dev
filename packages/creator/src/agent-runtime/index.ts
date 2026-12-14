@@ -58,6 +58,7 @@ export {
 	type RunRoleSessionOptions,
 	type RunRoleSessionResult,
 } from './runtime'
+export { forSessionModel } from './session'
 export {
 	canReuseSessionStep,
 	findDanglingToolCalls,

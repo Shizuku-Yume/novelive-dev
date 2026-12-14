@@ -4,13 +4,17 @@ import type { ImageContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
+	forSessionModel,
 	loadSessionTimeline,
-	recoverInterruptedSession,
 } from '../../agent-runtime'
-import { formatAttachmentUrl } from '../../contract'
+import {
+	type CommandInput,
+	type DraftContent,
+	type EffectiveAt,
+	formatAttachmentUrl,
+} from '../../contract'
 import {
 	assembleRoleSession,
-	findOrCreateAnchoredSession,
 	getRoleDefinition,
 	isAnchorAllowedForRole,
 	RoleBoundaryError,
@@ -25,13 +29,27 @@ import {
 	type SessionRecord,
 	saveAttachment,
 } from '../../domain'
-import { ExecutionStore } from '../../domain/execution'
-import { commitDomainWrite } from '../../domain/project'
+import {
+	attachToDraft,
+	consumeDraft,
+	discardDraft,
+	getDraft,
+	putDraft,
+	sessionDraft,
+} from '../../domain/drafts'
+import { commitDomainWrite, deleteAttachment } from '../../domain/project'
+import {
+	hasMessage,
+	readAnchorRedirect,
+	requireSession,
+	resolveSessionAnchor,
+	retryableTail,
+	validateContext,
+} from '../../domain/sessions'
 import {
 	ANCHOR_KIND_LABELS,
 	defaultSessionTitle,
 	IMAGE_EXT_TO_MIME,
-	inferAssetKindFromId,
 	isPlainRecord,
 	readWorkMemberOverrides,
 	toProposalDto,
@@ -77,11 +95,11 @@ async function prepareSessionTurn(
 	session: SessionRecord,
 	turn: WorkTurn,
 	promptInput: {
-		text: string
 		focus?: MessageFocus | null
-		images?: ImageContent[]
+		instruction?: string
+		resumeExecutionId?: string
 	},
-): Promise<(executionId?: string) => void> {
+): Promise<(executionId: string) => Promise<void>> {
 	const { signal } = turn.controller
 	if (!ctx.deps.resolveModel) {
 		throw new AgentRuntimeError({
@@ -187,6 +205,11 @@ async function prepareSessionTurn(
 						result?.isError !== true &&
 						details?.checkPassed === true
 					) {
+						if (!asset)
+							throw new DomainProjectError(
+								'not_found',
+								'绘制结果缺少对应素材。',
+							)
 						const versionId =
 							typeof details.versionId === 'string'
 								? details.versionId
@@ -206,7 +229,7 @@ async function prepareSessionTurn(
 								workId,
 								assetId,
 								revision: asset?.revision ?? 1,
-								kind: asset?.kind ?? inferAssetKindFromId(assetId),
+								kind: asset.kind,
 								reason: 'painted',
 								...(cachePath ? { cachePath } : {}),
 							},
@@ -242,7 +265,8 @@ async function prepareSessionTurn(
 		}
 	})
 
-	return (executionId) => {
+	return async (executionId) => {
+		const started = Promise.withResolvers<void>()
 		signal.throwIfAborted()
 		ctx.activeSessionTurns.set(session.sessionId, turn.controller)
 		ctx.deps.onActiveChange?.(workId, true)
@@ -251,16 +275,21 @@ async function prepareSessionTurn(
 				sessionId: session.sessionId,
 				model: resolvedModel.model,
 				apiKey: resolvedModel.apiKey,
-				systemPrompt: assembled.systemPrompt,
+				systemPrompt: session.scopeRefs?.length
+					? `${assembled.systemPrompt}\n专项讨论范围：${session.scopeRefs.map((ref) => `${ref.kind} ${ref.id}（修订 ${ref.revision}）`).join('、')}`
+					: assembled.systemPrompt,
 				tools: wrappedTools,
-				...(executionId
-					? { continueExisting: true, executionId }
-					: {
-							prompt: promptInput,
-							resumeExecutionId: new ExecutionStore(project).interruptedTurn(
-								session.sessionId,
-							),
-						}),
+				executionId,
+				onStarted: started.resolve,
+				resumeExecutionId: promptInput.resumeExecutionId,
+				...(promptInput.instruction
+					? {
+							prompt: {
+								text: promptInput.instruction,
+								focus: promptInput.focus,
+							},
+						}
+					: { continueExisting: true }),
 				streamFn: ctx.deps.streamFn,
 				fetch: ctx.deps.fetch,
 				chapterId:
@@ -268,15 +297,59 @@ async function prepareSessionTurn(
 					(session.anchorKind === 'chapter' ? session.anchorId : undefined),
 				signal,
 			})
-			.then(
-				() => undefined,
-				() => undefined,
-			)
+			.then(() => undefined)
 			.finally(() => {
 				ctx.activeSessionTurns.delete(session.sessionId)
 				const anyRunning = runtime.registry.listActive(workId).length > 0
 				if (!anyRunning) ctx.deps.onActiveChange?.(workId, false)
 			})
+		await Promise.race([turn.run, started.promise])
+	}
+}
+
+function assertScope(input: CommandInput<'session.open'>) {
+	if (input.role === 'producer' || input.anchorKind !== 'rule_topic') return
+	const kinds = getRoleDefinition(input.role).supportedFocusKinds
+	if (
+		input.scopeRefs?.some(
+			(ref) =>
+				!kinds.some((kind) => kind === ref.kind) &&
+				!getRoleDefinition(input.role).anchors.some(
+					(kind) => kind === ref.kind,
+				),
+		)
+	) {
+		throw new DomainProjectError(
+			'invalid_document',
+			'该职务不支持所选专项范围。',
+		)
+	}
+}
+
+function contentForStorage(
+	input: DraftContent,
+	requestedMode: CommandInput<'session.send'>['mode'] = 'auto',
+) {
+	return {
+		format: 'pi-message-v1',
+		requestedMode,
+		context: {
+			page: input.page,
+			citations: input.citations,
+			attachmentPaths: input.attachmentPaths,
+		},
+		message: {
+			role: 'user',
+			timestamp: Date.now(),
+			content: [
+				...(input.text?.trim() ? [{ type: 'text', text: input.text }] : []),
+				...(input.attachmentPaths ?? []).map((attachmentPath) => ({
+					type: 'attachment_ref',
+					attachmentPath,
+					mimeType: IMAGE_EXT_TO_MIME[extname(attachmentPath).toLowerCase()],
+				})),
+			],
+		},
 	}
 }
 
@@ -336,245 +409,298 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 				}),
 			)
 
+			registry.register('crew.draft.get', async (input) =>
+				ctx.runWrapped(async () => ({
+					draft: getDraft(await ctx.openProjectForWork(input.workId), input),
+				})),
+			)
+			registry.register('crew.draft.put', async (input) =>
+				ctx.runWrapped(async () => ({
+					draft: putDraft(await ctx.openProjectForWork(input.workId), input),
+				})),
+			)
+			registry.register('crew.draft.discard', async (input) =>
+				ctx.runWrapped(async () => ({
+					discarded: discardDraft(
+						await ctx.openProjectForWork(input.workId),
+						input,
+					),
+				})),
+			)
+
 			registry.register('session.open', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
-					if (!isAnchorAllowedForRole(input.role, input.anchorKind)) {
-						const def = getRoleDefinition(input.role)
+					assertScope(input)
+					const { workId, role } = input
+					const { anchorKind, anchorId } = await resolveSessionAnchor(
+						project,
+						input,
+					)
+					if (!isAnchorAllowedForRole(role, anchorKind)) {
+						const def = getRoleDefinition(role)
 						const err = new RoleBoundaryError(
-							input.role,
+							role,
 							'write_domain',
-							`anchor:${input.anchorKind}`,
+							`anchor:${anchorKind}`,
 						)
-						err.message = `角色「${def.title}」不支持锚点类型「${ANCHOR_KIND_LABELS[input.anchorKind]}」（允许：${def.anchors.map((kind) => ANCHOR_KIND_LABELS[kind]).join('、')}）`
+						err.message = `角色「${def.title}」不支持锚点类型「${ANCHOR_KIND_LABELS[anchorKind]}」`
 						throw err
 					}
-					const existing = project.store.findSessionByAnchor(
-						input.workId,
-						input.role,
-						input.anchorKind,
-						input.anchorId,
-					)
-					if (existing) {
+					if (input.linkedSessionId)
+						requireSession(project, workId, input.linkedSessionId)
+					const title =
+						input.title ??
+						defaultSessionTitle(
+							role,
+							anchorKind,
+							await anchorDisplayLabel(project, workId, anchorKind, anchorId),
+						)
+					const focus =
+						input.focus ??
+						(role === 'producer' &&
+						['character', 'location', 'chapter', 'style', 'cg'].includes(
+							input.anchorKind,
+						)
+							? {
+									kind: input.anchorKind as MessageFocus['kind'],
+									id: input.anchorId,
+								}
+							: undefined)
+					return project.store.runInTransaction(() => {
+						const existing = project.store.findSessionByAnchor(
+							workId,
+							role,
+							anchorKind,
+							anchorId,
+						)
+						if (
+							!existing &&
+							readAnchorRedirect(project, workId, anchorKind, anchorId)
+						)
+							throw new DomainProjectError(
+								'not_found',
+								'原对象已变更，请从后继对象进入。',
+							)
+						const scopeRefs =
+							anchorKind === 'rule_topic' ? input.scopeRefs : undefined
+						if (
+							existing &&
+							scopeRefs &&
+							JSON.stringify(existing.scopeRefs) !== JSON.stringify(scopeRefs)
+						)
+							throw new DomainProjectError(
+								'conflict',
+								'专项会话已绑定其他范围。',
+							)
+						const session =
+							existing ??
+							project.store.createSession({
+								workId,
+								role,
+								anchorKind,
+								anchorId,
+								title,
+								scopeRefs,
+								linkedSessionId: input.linkedSessionId,
+								origin: input.origin ?? 'user',
+							})
 						return {
-							session: toSessionSummaryDto(project, existing),
-							created: false,
+							session: toSessionSummaryDto(project, session),
+							created: !existing,
+							...(focus ? { focus } : {}),
 						}
-					}
-					const created = findOrCreateAnchoredSession(project, {
-						workId: input.workId,
-						role: input.role,
-						anchorKind: input.anchorKind,
-						anchorId: input.anchorId,
-						origin: input.origin ?? 'user',
-						title:
-							input.title ??
-							defaultSessionTitle(
-								input.role,
-								input.anchorKind,
-								await anchorDisplayLabel(
-									project,
-									input.workId,
-									input.anchorKind,
-									input.anchorId,
-								),
-							),
-						...(input.linkedSessionId !== undefined
-							? { linkedSessionId: input.linkedSessionId }
-							: {}),
 					})
-					return {
-						session: toSessionSummaryDto(project, created),
-						created: true,
-					}
 				}),
 			)
 
 			registry.register('session.send', async (input) =>
 				ctx.withWorkTurn(input.workId, async (turn) => {
 					const { signal } = turn.controller
-					const project = await ctx.openProjectForWork(input.workId)
+					const { workId, sessionId } = input
+					const project = await ctx.openProjectForWork(workId)
 					signal.throwIfAborted()
-					const session = project.store.getSession(input.sessionId)
-					turn.sessionId = input.sessionId
-					if (!session || session.workId !== input.workId) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到会话',
-							input.sessionId,
-						)
-					}
-					const runtime = ctx.getRoleRuntime(input.workId, project)
-					const images = await loadAttachmentImages(
-						project,
-						input.attachmentPaths,
-					)
-					signal.throwIfAborted()
-					const promptPayload = {
-						text: input.text,
-						focus: (input.focus ?? null) as MessageFocus | null,
-						...(images.length > 0 ? { images } : {}),
-					}
-
-					if (runtime.registry.isRunning(input.sessionId)) {
-						const requestedMode = input.mode ?? 'auto'
-						if (requestedMode === 'follow_up') {
-							await runtime.followUp(input.sessionId, promptPayload, signal)
-							const entries = project.store.listSessionEntries(input.sessionId)
-							const latest = entries.at(-1)
-							if (!latest) {
-								throw new DomainProjectError('not_found', '无法写入追问消息')
-							}
-							return {
-								sessionId: input.sessionId,
-								mode: 'follow_up' as const,
-								entry: toSessionEntryDto(project, input.workId, latest),
-							}
-						}
-						await runtime.steer(input.sessionId, promptPayload, signal)
-						const entries = project.store.listSessionEntries(input.sessionId)
-						const latest = entries.at(-1)
-						if (!latest) {
-							throw new DomainProjectError('not_found', '无法写入插话消息')
-						}
-						return {
-							sessionId: input.sessionId,
-							mode: 'steered' as const,
-							entry: toSessionEntryDto(project, input.workId, latest),
-						}
-					}
-
-					const start = ctx.deps.resolveModel
-						? await prepareSessionTurn(
-								ctx,
-								project,
-								input.workId,
-								session,
-								turn,
-								promptPayload,
-							)
+					const session = requireSession(project, workId, sessionId)
+					turn.sessionId = sessionId
+					const draft = input.draft
+						? sessionDraft(project, { workId, sessionId, ref: input.draft })
 						: undefined
+					const content = draft?.content ?? input
+					if (!hasMessage(content))
+						throw new DomainProjectError(
+							'invalid_document',
+							'请填写正文、添加附件或引用。',
+						)
+					validateContext(project, workId, sessionId, content)
+					const { text, focus, attachmentPaths, replyToEntryId } = content
+					const decisionRef = content.decisionRef ?? focus?.decisionRef
+					const images = await loadAttachmentImages(project, attachmentPaths)
 					signal.throwIfAborted()
+					const runtime = ctx.getRoleRuntime(workId, project)
+					const live = runtime.registry.isRunning(sessionId)
+					const start =
+						!live && ctx.deps.resolveModel
+							? await prepareSessionTurn(ctx, project, workId, session, turn, {
+									focus,
+								})
+							: undefined
+					signal.throwIfAborted()
+					if (
+						!live &&
+						(ctx.activeSessionTurns.has(sessionId) ||
+							runtime.registry.isRunning(sessionId))
+					)
+						throw new DomainProjectError(
+							'conflict',
+							'会话正在启动，请稍后插话。',
+						)
+					// pi 在当前轮（含工具）结束后取 steering 队列，耗尽后才处理 follow-up。
+					const mode = live
+						? input.mode === 'follow_up'
+							? ('follow_up' as const)
+							: ('steered' as const)
+						: start
+							? ('started' as const)
+							: ('queued' as const)
+					const effectiveAt: EffectiveAt = live
+						? mode === 'follow_up'
+							? 'after_turn'
+							: 'next_turn'
+						: start
+							? 'now'
+							: 'queued'
 					const entryId = randomUUID()
+					const executionId = start ? randomUUID() : undefined
 					const chapterId =
-						input.focus?.chapterId ??
+						focus?.chapterId ??
 						(session.anchorKind === 'chapter' ? session.anchorId : undefined)
 					const entry = await commitDomainWrite(project, {
 						files: [],
-						executions: start
+						executions: executionId
 							? [
 									{
-										executionId: randomUUID(),
-										taskId: entryId,
-										workId: input.workId,
-										sessionId: input.sessionId,
+										executionId,
+										workId,
+										sessionId,
 										tailEntryId: entryId,
+										taskId: entryId,
 										inputRef: {
 											chapterId,
 											inputChapterRevision: chapterId
-												? project.store.getChapter(input.workId, chapterId)
-														?.revision
+												? project.store.getChapter(workId, chapterId)?.revision
 												: undefined,
-											upstreamResultRefs: [],
+											assetId: focus?.assetId,
+											upstreamResultRefs: focus?.contentRef
+												? [focus.contentRef]
+												: [],
 										},
 									},
 								]
 							: undefined,
-						record: () =>
-							project.store.appendSessionEntry({
+						record() {
+							if (draft) consumeDraft(project, draft)
+							if (live) project.store.markSessionSteered(sessionId, true)
+							const saved = project.store.appendSessionEntry({
 								entryId,
-								sessionId: input.sessionId,
+								sessionId,
 								kind: 'message',
 								actor: 'user',
-								focus: promptPayload.focus,
-								content: {
-									format: 'pi-message-v1',
-									message: {
+								origin: 'user',
+								focus,
+								decisionRef,
+								replyToEntryId,
+								effectiveAt,
+								executionId,
+								taskId: live ? undefined : entryId,
+								content: contentForStorage(content, input.mode),
+							})
+							if (live) {
+								const message = forSessionModel(
+									{
 										role: 'user',
+										timestamp: saved.createdAt,
 										content: [
-											{ type: 'text', text: input.text },
-											...(input.attachmentPaths ?? []).map(
-												(attachmentPath) => ({
-													type: 'attachment_ref',
-													attachmentPath,
-													mimeType:
-														IMAGE_EXT_TO_MIME[
-															extname(attachmentPath).toLowerCase()
-														] ?? 'image/png',
-												}),
-											),
+											...(text?.trim()
+												? [{ type: 'text' as const, text }]
+												: []),
+											...images,
 										],
-										timestamp: Date.now(),
 									},
-								},
-							}),
+									content,
+								)
+								const delivered =
+									mode === 'follow_up'
+										? runtime.registry.followUp(sessionId, message)
+										: runtime.registry.steer(sessionId, message)
+								if (!delivered)
+									throw new DomainProjectError(
+										'conflict',
+										'本轮已结束，请重新发送。',
+									)
+							}
+							return saved
+						},
 						dispatch: start,
+						emit: (saved) => {
+							if (live)
+								runtime.streamBus.publishSessionDelta({
+									sessionId,
+									workId,
+									role: session.role,
+									entrySeq: saved.seq,
+									updatedAt: saved.createdAt,
+								})
+							runtime.publishWorkRoleSummary(workId)
+						},
 					})
 					return {
-						sessionId: input.sessionId,
-						mode: start ? ('started' as const) : ('queued' as const),
-						entry: toSessionEntryDto(project, input.workId, entry),
+						sessionId,
+						mode,
+						effectiveAt,
+						entry: toSessionEntryDto(project, workId, entry),
 					}
 				}),
 			)
 
 			registry.register('session.retry', async (input) =>
 				ctx.withWorkTurn(input.workId, async (turn) => {
-					const { signal } = turn.controller
-					const project = await ctx.openProjectForWork(input.workId)
-					signal.throwIfAborted()
-					const session = project.store.getSession(input.sessionId)
-					turn.sessionId = input.sessionId
-					if (!session || session.workId !== input.workId) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到会话',
-							input.sessionId,
-						)
-					}
-					const runtime = ctx.getRoleRuntime(input.workId, project)
-					const isRunning =
-						runtime.registry.isRunning(input.sessionId) ||
-						ctx.activeSessionTurns.has(input.sessionId)
-					const start =
-						!isRunning && ctx.deps.resolveModel
-							? await prepareSessionTurn(
-									ctx,
-									project,
-									input.workId,
-									session,
-									turn,
-									{
-										text: '请从上次中断处继续执行未完成的任务。',
-									},
-								)
-							: undefined
-					signal.throwIfAborted()
-					const recovered =
-						runtime.registry.isRunning(input.sessionId) ||
-						ctx.activeSessionTurns.has(input.sessionId)
-							? null
-							: await recoverInterruptedSession(
-									project,
-									input.sessionId,
-									undefined,
-									signal,
-								)
-					signal.throwIfAborted()
-					const shouldRestart = Boolean(
-						start &&
-							!runtime.registry.isRunning(input.sessionId) &&
-							!ctx.activeSessionTurns.has(input.sessionId),
+					const { workId, sessionId } = input
+					const project = await ctx.openProjectForWork(workId)
+					turn.controller.signal.throwIfAborted()
+					turn.sessionId = sessionId
+					const previous = retryableTail(project, input)
+					const session = requireSession(project, workId, sessionId)
+					const runtime = ctx.getRoleRuntime(workId, project)
+					const focus = project.store
+						.listSessionEntries(sessionId)
+						.find((entry) => entry.entryId === previous.taskId)?.focus
+					const start = await prepareSessionTurn(
+						ctx,
+						project,
+						workId,
+						session,
+						turn,
+						{
+							focus,
+							instruction: input.instruction,
+							resumeExecutionId: previous.executionId,
+						},
 					)
-					if (shouldRestart) start?.()
-					const updated = project.store.getSession(input.sessionId) ?? session
-					runtime.publishWorkRoleSummary(input.workId)
+					turn.controller.signal.throwIfAborted()
+					if (
+						runtime.registry.isRunning(sessionId) ||
+						ctx.activeSessionTurns.has(sessionId)
+					)
+						throw new DomainProjectError('conflict', '本轮已经开始执行。')
+					retryableTail(project, input)
+					const executionId = randomUUID()
+					await start(executionId)
+					const updated = requireSession(project, workId, sessionId)
 					return {
 						session: toSessionSummaryDto(project, updated),
-						recovered: recovered !== null,
-						mode: shouldRestart
-							? ('restarted' as const)
-							: ('recovered' as const),
+						executionId,
+						resumesExecutionId: previous.executionId,
+						status: updated.status,
 					}
 				}),
 			)
@@ -656,17 +782,29 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 
 			registry.register('session.attachment.upload', async (input) =>
 				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
+					const workId = input.draft?.workId ?? input.workId
+					const project = await ctx.openProjectForWork(workId)
+					const original = input.draft
+						? sessionDraft(project, input.draft)
+						: undefined
 					const bytes = Buffer.from(input.dataBase64, 'base64')
 					const saved = await saveAttachment(project, {
 						data: bytes,
 						filename: input.filename,
 						...(input.mimeType ? { mimeType: input.mimeType } : {}),
 					})
+					if (input.draft && original) {
+						try {
+							attachToDraft(project, input.draft, saved.relativePath, original)
+						} catch (error) {
+							await deleteAttachment(project, saved.relativePath)
+							throw error
+						}
+					}
 					return {
 						attachmentId: saved.attachmentId,
 						relativePath: saved.relativePath,
-						url: formatAttachmentUrl(input.workId, saved.relativePath),
+						url: formatAttachmentUrl(workId, saved.relativePath),
 						bytes: saved.bytes,
 						mimeType: saved.mimeType,
 					}

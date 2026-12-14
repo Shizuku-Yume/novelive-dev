@@ -47,6 +47,7 @@ import {
 	type CrewRole,
 	DomainProject,
 } from '../../packages/creator/src/domain'
+import { ExecutionStore } from '../../packages/creator/src/domain/execution'
 import { createReplayFetch } from '../../packages/creator/src/replay'
 import { runClassify } from '../../packages/creator/src/style-library/analysis/classify'
 import { runDescribe } from '../../packages/creator/src/style-library/analysis/describe'
@@ -1485,7 +1486,34 @@ describe('agent-crew runtime layer', () => {
 				})
 				const handlers = app.getHandlers()
 				const signal = new AbortController().signal
-				const scope = { workId: WORK_ID, sessionId: session.sessionId }
+				const scope = {
+					workId: WORK_ID,
+					sessionId: session.sessionId,
+					tailEntryId: 'tail',
+				}
+				const before =
+					command === 'session.retry'
+						? [
+								project.store.appendSessionEntry({
+									entryId: 'tail',
+									sessionId: session.sessionId,
+									actor: 'user',
+									kind: 'message',
+									content: { message: { role: 'user', content: '原消息' } },
+								}),
+							]
+						: []
+				if (command === 'session.retry') {
+					const store = new ExecutionStore(project)
+					store.create({
+						...scope,
+						executionId: 'initial',
+						taskId: 'tail',
+						inputRef: { upstreamResultRefs: [] },
+					})
+					store.start('initial')
+					store.interrupt('initial', 'aborted')
+				}
 				try {
 					const start = handlers[command](
 						{ ...scope, text: '不应写入' },
@@ -1506,7 +1534,7 @@ describe('agent-crew runtime layer', () => {
 						'interrupted',
 					)
 					expect(project.store.listSessionEntries(session.sessionId)).toEqual(
-						[],
+						before,
 					)
 				} finally {
 					release.resolve()

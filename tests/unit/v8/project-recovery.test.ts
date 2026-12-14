@@ -869,6 +869,8 @@ describe('schema fragment assembly', () => {
 			'chapter',
 			'session',
 			'session_entry',
+			'anchor_redirect',
+			'crew_draft',
 			'asset',
 			'proposal',
 			'workflow_plan',
