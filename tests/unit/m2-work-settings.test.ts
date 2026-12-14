@@ -10,10 +10,7 @@ import {
 } from '@novelive/format/model'
 import { afterEach, expect, test } from 'vitest'
 import { commands } from '../../packages/creator/src/contract'
-import {
-	listHistory,
-	ProjectEditor,
-} from '../../packages/creator/src/editor/history'
+import { ProjectEditor } from '../../packages/creator/src/editor/revisions/editor'
 import { saveRules } from '../../packages/creator/src/editor/rules'
 import { saveSettings } from '../../packages/creator/src/editor/rules/settings'
 import { Project } from '../../packages/creator/src/project'
@@ -187,7 +184,7 @@ test('a concurrent editor.saveRules write invalidates the settings revision inst
 	expect(saved.settings.adaptation).toBe('condensed')
 })
 
-test('settings writes record a creator-origin history entry', async () => {
+test('settings writes record a user-authored change card', async () => {
 	using project = await fixture()
 	const before = await snapshotRevision(project)
 	await saveSettings(project, volumeId, {
@@ -195,14 +192,14 @@ test('settings writes record a creator-origin history entry', async () => {
 		revision: before.revision,
 		settings: { ...before.settings, requirements: '重写结尾' },
 	})
-	const entries = listHistory(project, { workId }).entries.filter(
-		(entry) => entry.kind === 'settings',
-	)
-	expect(entries).toHaveLength(1)
-	expect(entries[0].origin).toBe('creator')
-	// 历史条目存的是 JSON 文本：设置整份快照，前后各一份。
-	expect(JSON.parse(entries[0].next ?? '').requirements).toBe('重写结尾')
-	expect(JSON.parse(entries[0].previous ?? '').requirements).toBe('')
+	const cards = project.database
+		.prepare(
+			"SELECT actor, json_extract(content_json,'$.card.change.before') AS before, json_extract(content_json,'$.card.change.after') AS after FROM session_entry WHERE kind='card'",
+		)
+		.all()
+	expect(cards).toEqual([
+		{ actor: 'user', before: '要求：未设置', after: '要求：重写结尾' },
+	])
 })
 
 test('field validation: the contract schema accepts every documented field and rejects bad shapes', () => {

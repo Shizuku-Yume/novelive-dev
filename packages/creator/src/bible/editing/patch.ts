@@ -12,10 +12,10 @@ import {
 } from '@novelive/format/model'
 import type { CommandInput, CommandOutput } from '../../contract'
 import {
-	recordHistory,
+	ProjectStore,
 	withResourceLock,
 	writeAuditedFiles,
-} from '../../editor/history/storage'
+} from '../../domain/project'
 import { isFsError } from '../../fs-error'
 import type { Project } from '../../project'
 import { type Bible, readCommittedBible, validatePatch } from '../patch'
@@ -245,8 +245,7 @@ export async function confirmBibleBatch(
 
 		const after = structuredClone(before)
 		const skippedConflictIds = new Set<string>()
-		const promotedPrevious: unknown[] = []
-		const promotedNext: unknown[] = []
+		let confirmedCount = 0
 		const touched = new Map<Kind, Set<string>>()
 		for (const { kind, id } of requested.values()) {
 			const versions = (after[kind] as MutableEntry[]).filter(
@@ -269,15 +268,14 @@ export async function confirmBibleBatch(
 				continue
 			}
 			for (const entry of candidates) {
-				promotedPrevious.push(structuredClone(entry))
 				entry.status = 'confirmed'
-				promotedNext.push(structuredClone(entry))
+				confirmedCount++
 			}
 			const ids = touched.get(kind) ?? new Set<string>()
 			ids.add(id)
 			touched.set(kind, ids)
 		}
-		if (!promotedNext.length)
+		if (!confirmedCount)
 			return {
 				revision: input.expectedRevision,
 				confirmedCount: 0,
@@ -307,19 +305,24 @@ export async function confirmBibleBatch(
 					`${JSON.stringify({ formatVersion, entries: after[kind] }, null, '\t')}\n`,
 				)
 		}
-		// 一批一条审计行：previous/next 分别是提升前后的条目数组，
-		// 与 bible-patch:<kind> 的单条目审计同一约定（整份 JSON 快照）。
 		await writeAuditedFiles(project, writes, () => {
-			recordHistory(project, input.workId, {
-				origin: 'creator',
-				kind: 'bible-confirm',
-				previous: JSON.stringify(promotedPrevious),
-				next: JSON.stringify(promotedNext),
+			new ProjectStore(project.database).sessions.recordChange({
+				workId: input.workId,
+				role: 'archivist',
+				anchorKind: 'bible',
+				anchorId: input.volumeId,
+				title: '确认设定条目',
+				summary: '已确认 ' + confirmedCount + ' 条设定',
+				change: {
+					kind: 'text',
+					before: confirmedCount + ' 条候选',
+					after: confirmedCount + ' 条已确认',
+				},
 			})
 		})
 		return {
 			revision: bibleRevision(after),
-			confirmedCount: promotedNext.length,
+			confirmedCount,
 			skippedConflictIds: [...skippedConflictIds],
 		}
 	})

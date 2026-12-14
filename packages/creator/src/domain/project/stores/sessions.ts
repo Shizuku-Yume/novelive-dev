@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { CardChange, UiCardDto } from '../../../contract/refs'
 import { DomainProjectError } from '../errors'
 import type {
 	AnchorKind,
@@ -344,6 +345,41 @@ export class SessionStore extends CapabilityStore {
 			)
 			.all(sessionId) as unknown as SessionEntryRow[]
 		return rows.map(mapSessionEntry)
+	}
+
+	recordChange(input: {
+		workId: string
+		role: CrewRole
+		anchorKind: AnchorKind
+		anchorId: string
+		title: string
+		summary: string
+		change: CardChange
+	}) {
+		const { workId, role, anchorKind, anchorId, title, summary, change } = input
+		const session =
+			this.findSessionByAnchor(workId, role, anchorKind, anchorId) ??
+			this.createSession({
+				workId,
+				role,
+				anchorKind,
+				anchorId,
+				title: summary,
+				origin: 'user',
+			})
+		const card: UiCardDto = {
+			kind: change.kind === 'image' ? 'asset_preview' : 'tool_result',
+			status: 'success',
+			title,
+			summary,
+			change,
+		}
+		return this.appendSessionEntry({
+			sessionId: session.sessionId,
+			kind: 'card',
+			actor: 'user',
+			content: { format: 'ui-card-v1', card },
+		})
 	}
 
 	emitSyncEntry(input: EmitSyncEntryInput): SessionEntryRecord[] {

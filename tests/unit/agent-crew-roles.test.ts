@@ -530,11 +530,9 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				kind: 'asset',
 				id: 'lin/neutral',
 				assetId: 'lin/neutral',
-				versionId: 'v2',
 			})
 			expect(assetFocus).toContain('类型：视觉素材')
 			expect(assetFocus).toContain('素材：lin/neutral')
-			expect(assetFocus).toContain('版本：v2')
 
 			const charFocus = formatMessageFocusContext({
 				kind: 'character',
@@ -1545,7 +1543,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(project.store.getAsset(WORK_ID, 'cg-stop-probe')).toBeUndefined()
 			expect(
 				project.database
-					.prepare('SELECT COUNT(*) AS n FROM asset_version')
+					.prepare('SELECT COUNT(*) AS n FROM asset_candidate')
 					.get()?.n,
 			).toBe(0)
 			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
@@ -2258,9 +2256,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				status: 'pending',
 			})
 			expect(
-				producerProposals.some(
-					(p) => p.tier === 'confirm' && p.actionKind === 'art.desensitize',
-				),
+				producerProposals.some((p) => p.actionKind === 'art.desensitize'),
 			).toBe(true)
 
 			const starportDayPath = `volumes/${VOLUME_ID}/works/${WORK_ID}/assets/starport/day.webp`
@@ -2313,7 +2309,6 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(
 				noVerProposals.some(
 					(p) =>
-						p.tier === 'confirm' &&
 						p.actionKind === 'art.desensitize' &&
 						p.targetKind === 'asset' &&
 						p.targetId === 'cg-sensitive' &&
@@ -2387,42 +2382,9 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				project.store.getWorkflowPlan(WORK_ID, 'chapter', CHAPTER_1)?.steps
 					.length,
 			).toBeGreaterThan(0)
-			const undoWf3 = await producerBox.exec('workflow_dispatch', 'wf3_undo', {
-				actionKind: 'undo_proposal',
-				targetId: wf3Details.proposalId,
-			})
-			expect(undoWf3.isError).toBeFalsy()
-			expect(
-				project.store.getWorkflowPlan(WORK_ID, 'chapter', CHAPTER_1),
-			).toBeUndefined()
 			expect(project.store.getProposal(wf3Details.proposalId)?.status).toBe(
-				'undone',
+				'executed',
 			)
-
-			const unsupportedProposal = project.store.createProposal({
-				workId: WORK_ID,
-				sessionId: producerSession.sessionId,
-				actionKind: 'unsupported.custom_action',
-				tier: 'undoable',
-				status: 'executed',
-				targetKind: 'work',
-				targetId: WORK_ID,
-				targetRevision: 1,
-				summary: { title: '不支持回滚的动作', summary: '测试' },
-				undoSnapshot: { custom: true },
-			})
-			const undoUnsupported = await producerBox.exec(
-				'workflow_dispatch',
-				'wf_undo_unsupported',
-				{
-					actionKind: 'undo_proposal',
-					targetId: unsupportedProposal.proposalId,
-				},
-			)
-			expect(undoUnsupported.isError).toBe(true)
-			expect(
-				project.store.getProposal(unsupportedProposal.proposalId)?.status,
-			).toBe('executed')
 
 			const updSettings = await producerBox.exec(
 				'workflow_update_work_settings',
@@ -2470,9 +2432,6 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				proposalId: string
 			}>(dispatchRedo)
 			expect(dispatchDetails.mode).toBe('confirm_proposal')
-			expect(project.store.getProposal(dispatchDetails.proposalId)?.tier).toBe(
-				'confirm',
-			)
 			expect(
 				project.store.getProposal(dispatchDetails.proposalId)?.status,
 			).toBe('pending')
@@ -2635,9 +2594,8 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			})
 			expect(propRes.isError).toBeFalsy()
 			const propDetails = getDetails<{
-				proposal: { proposalId: string; tier: string; status: string }
+				proposal: { proposalId: string; status: string }
 			}>(propRes)
-			expect(propDetails.proposal.tier).toBe('confirm')
 			expect(propDetails.proposal.status).toBe('pending')
 			expect(project.store.getSession(producerSession.sessionId)?.status).toBe(
 				'waiting_confirm',
@@ -3242,7 +3200,6 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				assets_read: {
 					action: 'list',
 					assets: [],
-					versions: [],
 					registryMatches: [],
 				},
 				art_direct: {
@@ -3354,7 +3311,6 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						sessionId: session.sessionId,
 						entryId: null,
 						actionKind: 'restage_chapter',
-						tier: 'confirm',
 						status: 'pending',
 						targetKind: 'chapter',
 						targetId: CHAPTER_1,

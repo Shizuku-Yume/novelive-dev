@@ -38,16 +38,11 @@ export const sessionOrigins = ['pipeline', 'producer', 'user'] as const
 export const sessionOriginSchema = oneOf(sessionOrigins)
 export type SessionOriginDto = Static<typeof sessionOriginSchema>
 
-export const proposalTiers = ['undoable', 'confirm'] as const
-export const proposalTierSchema = oneOf(proposalTiers)
-export type ProposalTierDto = Static<typeof proposalTierSchema>
-
 export const proposalStatuses = [
 	'pending',
 	'approved',
 	'rejected',
 	'executed',
-	'undone',
 	'conflict',
 	'expired',
 ] as const
@@ -117,7 +112,6 @@ export const crewProposalSchema = obj({
 	sessionId: nonEmptyId,
 	entryId: nullable(str()),
 	actionKind: nonEmptyId,
-	tier: proposalTierSchema,
 	status: proposalStatusSchema,
 	targetKind: proposalTargetKindSchema,
 	targetId: nonEmptyId,
@@ -261,16 +255,6 @@ export const sessionCommands = {
 		}),
 		output: obj({
 			proposal: crewProposalSchema,
-		}),
-	},
-	'session.proposal.undo': {
-		input: obj({
-			workId,
-			proposalId: nonEmptyId,
-		}),
-		output: obj({
-			proposal: crewProposalSchema,
-			summary: str(),
 		}),
 	},
 	'session.attachment.upload': {

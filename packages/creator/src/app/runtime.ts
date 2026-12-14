@@ -19,7 +19,6 @@ import {
 	readWorkMemberOverrides,
 	recordExternalAssetReplaced as runRecordExternalAssetReplaced,
 	recordManualChapterSave as runRecordManualChapterSave,
-	undoProposalAction,
 	type WorkTurn,
 } from './handlers'
 import {
@@ -211,22 +210,7 @@ export class CrewAppRuntime {
 							workId: ctxInput.workId,
 							volumeId: ctxInput.volumeId,
 						}
-				return {
-					...base,
-					controlHooks: {
-						...base.controlHooks,
-						onUndoProposal:
-							base.controlHooks?.onUndoProposal ??
-							((proposal, snapshot, signal) =>
-								undoProposalAction(
-									this.handlerContext,
-									ctxInput.project,
-									proposal,
-									snapshot,
-									signal,
-								)),
-					},
-				}
+				return base
 			},
 			streamFn: this.deps.streamFn,
 			fetch: this.deps.fetch,
@@ -317,7 +301,7 @@ export class CrewAppRuntime {
 	async recordManualChapterSave(input: {
 		workId: string
 		chapterId: string
-		reason: 'edit' | 'undo' | 'rewrite' | 'history'
+		reason: 'edit' | 'rewrite'
 		sceneId?: string
 		summaryText?: string
 	}): Promise<{

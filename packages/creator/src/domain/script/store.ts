@@ -13,9 +13,11 @@ import {
 } from '@novelive/format/script'
 import {
 	type ChapterRecord,
+	commitDomainWrite,
 	type DomainProject,
 	isFsError,
 	type MessageFocus,
+	validateDomainDocument,
 } from '../project'
 import { type DownstreamConflict, detectActiveDownstream } from './downstream'
 import { withChapterWriteLock } from './locks'
@@ -91,6 +93,8 @@ export interface SaveSceneScriptInput {
 	relatedAssetIds?: readonly string[]
 	focus?: MessageFocus
 	signal?: AbortSignal
+	/** The tool records its change card and proposal in this same synchronous transaction. */
+	onRecord?: (saved: SaveSceneScriptResult, sceneIndex: number) => void
 }
 
 export interface SaveSceneScriptResult {
@@ -271,69 +275,78 @@ export function saveSceneScript(
 		const scenePath = projectFiles.scene(ref, sceneId)
 		const previousSource = await readSceneText(project, scenePath)
 
-		return project.withFileRollback(input.signal, async (files) => {
-			await files.writeFile(scenePath, source)
-			if (chapterDoc && !chapterDoc.sceneIds.includes(sceneId)) {
-				await files.write(projectFiles.chapter(ref), {
-					...chapterDoc,
-					sceneIds: [...chapterDoc.sceneIds, sceneId],
-				})
-			}
-
-			input.signal?.throwIfAborted()
-			if (!chapterRecord && chapterDoc) {
-				project.store.upsertChapter({
-					workId: ref.workId,
-					chapterId: ref.chapterId,
-					volumeId: ref.volumeId,
-					title: chapterDoc.title,
-					seq: 0,
-					status: 'writing',
-					published: chapterDoc.published ?? false,
-				})
-			}
-
-			const revision = project.store.bumpChapterRevision(
-				ref.workId,
-				ref.chapterId,
-			)
-			const downstreamConflict = detectActiveDownstream(
-				project,
-				ref.workId,
-				ref.chapterId,
-				{ relatedAssetIds: input.relatedAssetIds },
-			)
-
-			const summary: Record<string, unknown> = {
-				kind: 'script_saved',
-				chapterId: ref.chapterId,
-				sceneId,
-				revision,
-			}
-			if (downstreamConflict.requiresProducerDecision) {
-				summary.downstreamConflict = downstreamConflict
-			}
-
-			const syncEntries = project.store.emitSyncEntry({
-				workId: ref.workId,
-				targetRole: 'writer',
-				anchorKind: 'chapter',
-				anchorId: ref.chapterId,
-				actor: input.actor ?? 'user',
-				summary,
-				focus: input.focus,
-				alsoNotifyProducer: true,
+		const files = new Map([[scenePath, source]])
+		let sceneIndex = chapterDoc?.sceneIds.indexOf(sceneId) ?? -1
+		if (chapterDoc && sceneIndex < 0) {
+			const file = projectFiles.chapter(ref)
+			sceneIndex = chapterDoc.sceneIds.length
+			const next = validateDomainDocument(file, {
+				...chapterDoc,
+				sceneIds: [...chapterDoc.sceneIds, sceneId],
 			})
+			files.set(file.path, `${JSON.stringify(next, null, '\t')}\n`)
+		}
 
-			return {
-				sceneId,
-				path: scenePath,
-				revision,
-				previousSource,
-				warnings: validation.warnings,
-				downstreamConflict,
-				syncEntryIds: syncEntries.map((entry) => entry.entryId),
-			}
+		return commitDomainWrite(project, {
+			files,
+			record() {
+				input.signal?.throwIfAborted()
+				if (!chapterRecord && chapterDoc) {
+					project.store.upsertChapter({
+						workId: ref.workId,
+						chapterId: ref.chapterId,
+						volumeId: ref.volumeId,
+						title: chapterDoc.title,
+						seq: 0,
+						status: 'writing',
+						published: chapterDoc.published ?? false,
+					})
+				}
+
+				const revision = project.store.bumpChapterRevision(
+					ref.workId,
+					ref.chapterId,
+				)
+				const downstreamConflict = detectActiveDownstream(
+					project,
+					ref.workId,
+					ref.chapterId,
+					{ relatedAssetIds: input.relatedAssetIds },
+				)
+
+				const summary: Record<string, unknown> = {
+					kind: 'script_saved',
+					chapterId: ref.chapterId,
+					sceneId,
+					revision,
+				}
+				if (downstreamConflict.requiresProducerDecision) {
+					summary.downstreamConflict = downstreamConflict
+				}
+
+				const syncEntries = project.store.emitSyncEntry({
+					workId: ref.workId,
+					targetRole: 'writer',
+					anchorKind: 'chapter',
+					anchorId: ref.chapterId,
+					actor: input.actor ?? 'user',
+					summary,
+					focus: input.focus,
+					alsoNotifyProducer: true,
+				})
+
+				const result = {
+					sceneId,
+					path: scenePath,
+					revision,
+					previousSource,
+					warnings: validation.warnings,
+					downstreamConflict,
+					syncEntryIds: syncEntries.map((entry) => entry.entryId),
+				}
+				input.onRecord?.(result, sceneIndex)
+				return result
+			},
 		})
 	})
 }

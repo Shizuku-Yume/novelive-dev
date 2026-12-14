@@ -106,7 +106,6 @@ export const LEAK_MACHINE_HANDLE_KEYS: Record<string, true> = {
 	role: true,
 	actor: true,
 	origin: true,
-	tier: true,
 	anchorKind: true,
 	targetKind: true,
 	messageRole: true,
@@ -122,6 +121,41 @@ export const LEAK_MACHINE_HANDLE_KEYS: Record<string, true> = {
 export interface ScannedString {
 	key: string
 	value: string
+	binaryPreview?: true
+}
+
+// 只识别卡片绑定的静态 WebP。严格校验编码、容器长度和图像块，
+// 不让仅带 data URI 前缀的文案、截断数据或额外尾串绕过扫描。
+function isWebpPreview(value: string): boolean {
+	const prefix = 'data:image/webp;base64,'
+	if (!value.startsWith(prefix)) return false
+	const encoded = value.slice(prefix.length)
+	const bytes = Buffer.from(encoded, 'base64')
+	if (
+		bytes.length < 26 ||
+		bytes.toString('base64') !== encoded ||
+		bytes.toString('latin1', 0, 4) !== 'RIFF' ||
+		bytes.readUInt32LE(4) !== bytes.length - 8 ||
+		bytes.toString('latin1', 8, 12) !== 'WEBP'
+	)
+		return false
+	for (let offset = 12; offset + 8 <= bytes.length; ) {
+		const type = bytes.toString('latin1', offset, offset + 4)
+		const size = bytes.readUInt32LE(offset + 4)
+		const data = offset + 8
+		offset = data + size + (size % 2)
+		if (offset > bytes.length) return false
+		if (type === 'VP8X' && size === 10 && offset === 30) continue
+		if (type === 'ALPH' && size > 0 && data === 38) continue
+		if (offset !== bytes.length) return false
+		return (
+			(type === 'VP8 ' &&
+				size >= 10 &&
+				bytes.readUIntBE(data + 3, 3) === 0x9d012a) ||
+			(type === 'VP8L' && size >= 5 && bytes[data] === 0x2f)
+		)
+	}
+	return false
 }
 
 /** 递归收集 DTO 里所有字符串值及其所在字段名（数组元素取父字段名）。 */
@@ -140,6 +174,16 @@ export function collectDtoStrings(
 	}
 	if (node !== null && typeof node === 'object') {
 		for (const [k, v] of Object.entries(node)) {
+			if (
+				key === 'change' &&
+				node.kind === 'image' &&
+				(k === 'before' || k === 'after') &&
+				typeof v === 'string' &&
+				isWebpPreview(v)
+			) {
+				out.push({ key: k, value: v, binaryPreview: true })
+				continue
+			}
 			collectDtoStrings(v, k, out)
 		}
 	}
@@ -147,12 +191,13 @@ export function collectDtoStrings(
 }
 
 /**
- * 全量 DTO 扫描：除机器句柄白名单字段外，所有字符串命中任一禁止项
+ * 全量 DTO 扫描：除机器句柄和已验证的二进制缩略图外，所有字符串命中任一禁止项
  * 即记为泄漏，返回 `规则名 @字段 -> 值` 描述列表（空数组 = 零泄漏）。
  */
 export function scanDtoForLeaks(node: Jsonish): string[] {
 	const scanned = collectDtoStrings(node).filter(
-		({ key }) => !LEAK_MACHINE_HANDLE_KEYS[key],
+		({ key, binaryPreview }) =>
+			!binaryPreview && !LEAK_MACHINE_HANDLE_KEYS[key],
 	)
 	const leaks: string[] = []
 	for (const { key, value } of scanned) {

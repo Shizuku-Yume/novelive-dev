@@ -1,7 +1,7 @@
 import { map, obj, oneOf, opt, str, unknown } from '@earendil-works/pi-schema'
 import {
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 } from '../../../agent-runtime'
 import {
@@ -18,7 +18,11 @@ import {
 	isPlainRecord,
 	normalizeBibleEntryPayload,
 } from './helpers'
-import { entryDisplayLabel, entryLabelResolvers } from './labels'
+import {
+	entryDisplayLabel,
+	entryLabelResolvers,
+	entrySummaryText,
+} from './labels'
 import type {
 	BibleResolveConflictDetails,
 	BibleToolDeps,
@@ -54,7 +58,7 @@ export function createBibleResolveConflictTool(
 		name: 'bible_resolve_conflict',
 		label: '裁决设定冲突',
 		description:
-			'解决继承设定或新旧设定之间的冲突（保留既有、采纳新条目或合并条目，仅资料员或制片人可用，记录可撤销提案）。',
+			'解决继承设定或新旧设定之间的冲突（保留既有、采纳新条目或合并条目，仅资料员或制片人可用，记录改动前后）。',
 		parameters: bibleResolveConflictParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -169,7 +173,7 @@ export function createBibleResolveConflictTool(
 							: '合并条目'
 				const summaryText = `已通过「${resolutionLabel}」裁决${COLLECTION_LABELS[params.collection]}条目「${entryDisplayLabel(params.collection, entryToWrite, entryLabelResolvers(ctx, resolved))}」的冲突（原因：${deps.resolveDisplayText(sanitizeCardText(params.reason))}）。`
 
-				const { proposal } = recordUndoableProposal(ctx.project, {
+				const { proposal } = recordExecutedAction(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
 					actionKind: `bible_resolve_conflict:${params.resolution}`,
@@ -178,12 +182,25 @@ export function createBibleResolveConflictTool(
 					targetRevision: editResult.workRevision,
 					title: '裁决设定冲突',
 					summary: summaryText,
-					undoSnapshot: {
-						collection: params.collection,
-						scope: editResult.scope,
-						entryId: params.entryId,
-						previousEntry: editResult.previousEntry,
-						reason: params.reason,
+					change: {
+						kind: 'text',
+						before: editResult.previousEntry
+							? entryDisplayLabel(
+									params.collection,
+									editResult.previousEntry,
+									entryLabelResolvers(ctx, resolved),
+								) +
+								'：' +
+								entrySummaryText(params.collection, editResult.previousEntry)
+							: '',
+						after:
+							entryDisplayLabel(
+								params.collection,
+								editResult.entry,
+								entryLabelResolvers(ctx, resolved),
+							) +
+							'：' +
+							entrySummaryText(params.collection, editResult.entry),
 					},
 				})
 
@@ -249,17 +266,6 @@ export function createBibleResolveConflictTool(
 					{ label: '裁决方式', value: resolutionLabel },
 					{ label: '裁决依据', value: sanitizeCardText(args.reason) },
 				],
-				actions: details.proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId: details.proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})

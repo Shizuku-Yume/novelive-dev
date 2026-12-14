@@ -50,15 +50,7 @@ export const chapterChangedEventSchema = obj({
 		chapterId: entityId,
 		revision: opt(str()),
 		chapterRevision: opt(int({ minimum: 0 })),
-		reason: oneOf([
-			'edit',
-			'undo',
-			'rewrite',
-			'redo',
-			'republish',
-			'proposal',
-			'history',
-		]),
+		reason: oneOf(['edit', 'rewrite', 'redo', 'republish', 'proposal']),
 	}),
 })
 export type ChapterChangedEvent = Static<typeof chapterChangedEventSchema>
@@ -72,7 +64,6 @@ export const bibleChangedEventSchema = obj({
 		reason: oneOf([
 			'proposal',
 			'synthesis',
-			'patch',
 			'asset',
 			'keep',
 			'preparation',

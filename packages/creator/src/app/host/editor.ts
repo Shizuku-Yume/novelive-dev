@@ -25,7 +25,7 @@ import type {
 } from './types'
 
 // Lazy module loaders preserve original startup deferred loading of editor submodules.
-const loadEditorHistory = () => import('../../editor/history')
+const loadProjectEditor = () => import('../../editor/revisions/editor')
 const loadEditorRevisions = () => import('../../editor/revisions')
 const loadEditorRules = () => import('../../editor/rules')
 const loadEditorSettings = () => import('../../editor/rules/settings')
@@ -35,7 +35,7 @@ interface EditorSessionImpl {
 		project: Project
 		volumeId: string
 		editor: InstanceType<
-			Awaited<ReturnType<typeof loadEditorHistory>>['ProjectEditor']
+			Awaited<ReturnType<typeof loadProjectEditor>>['ProjectEditor']
 		>
 	}>
 	revisionsFor(
@@ -116,7 +116,7 @@ export function createEditorSessionManager(deps: {
 		// the sweep already deleted must be re-copied here rather than served
 		// as a broken reference.
 		await sweepDone
-		const { ProjectEditor } = await loadEditorHistory()
+		const { ProjectEditor } = await loadProjectEditor()
 		const directory = await readBindingDir(workId)
 		if (!directory) {
 			throw { code: 'not_found', message: '工程中找不到这部作品' }
@@ -142,12 +142,7 @@ export function createEditorSessionManager(deps: {
 						volumeId,
 						workId,
 						(chapterId, revision, reason) => {
-							if (
-								reason === 'edit' ||
-								reason === 'undo' ||
-								reason === 'rewrite' ||
-								reason === 'history'
-							) {
+							if (reason === 'edit' || reason === 'rewrite') {
 								queueChapterSync(`${workId}:${chapterId}`, async () => {
 									const syncResult = await crewApp.recordManualChapterSave({
 										workId,
@@ -321,20 +316,6 @@ export function createEditorSessionManager(deps: {
 					await project.writeFile(target.path, webp)
 					return { status: 'drawn' as const, path: target.path }
 				},
-				adoptImage: async (assetId, source, commit) => {
-					const registry = await resolveProjectRegistry(project, {
-						level: 'work',
-						volumeId,
-						workId,
-					})
-					const entry = registry.entries.find((item) => item.id === assetId)
-					if (!entry) {
-						throw { code: 'not_found', message: '找不到目标素材。' }
-					}
-					const bytes = await project.readFile(source)
-					await commit(new Map([[entry.path, bytes]]))
-					return entry.path
-				},
 				redo: async (chapterId) =>
 					crewApp
 						.getHandlers()
@@ -381,7 +362,7 @@ export function createEditorSessionManager(deps: {
 			editorWorks.delete(workId)
 			try {
 				const { project } = await editorSession
-				const { drainResourceLocks } = await loadEditorHistory()
+				const { drainResourceLocks } = await import('../../domain/project')
 				await drainResourceLocks(project)
 				project.close()
 			} catch (error) {
@@ -397,7 +378,7 @@ export function createEditorSessionManager(deps: {
 		await Promise.allSettled(
 			[...editorWorks.values()].map(async (session) => {
 				const { project } = await session
-				const { drainResourceLocks } = await loadEditorHistory()
+				const { drainResourceLocks } = await import('../../domain/project')
 				await drainResourceLocks(project)
 				project.close()
 			}),
@@ -576,44 +557,9 @@ export const editorHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			await sessions.flushChapterSync(input.workId, input.chapterId)
 			return snapshot
 		})
-		registry.register('editor.undo', async (input) => {
-			const result = await (
-				await sessions.editorWork(input.workId)
-			).editor.undo(input)
-			await sessions.flushChapterSync(input.workId, input.chapterId)
-			return result
-		})
 		registry.register('editor.snapshot', async (input) =>
 			(await sessions.editorWork(input.workId)).editor.snapshotDetails(input),
 		)
-		registry.register('editor.history', async (input) => {
-			const { project } = await sessions.editorWork(input.workId)
-			const { listHistory } = await loadEditorHistory()
-			return listHistory(project, input)
-		})
-		registry.register('editor.resolveHistoryAsset', async (input) => {
-			const { project } = await sessions.editorWork(input.workId)
-			// 读取面收口在两类 webp：历史归档（history/assets/…，before 缩略图）
-			// 与注册表在册的生产素材（assets/…，after 缩略图——换图条目的新图
-			// 记录的就是注册表路径）。`..`/反斜杠在词法层被拒，
-			// project.readFile 另有 realpath 围堵，符号链接逃逸无路。
-			if (
-				!/^(?:history\/)?assets\/[a-z0-9][a-z0-9/_-]*\.webp$/.test(input.path)
-			)
-				return null
-			let bytes: Buffer
-			try {
-				bytes = await project.readFile(input.path)
-			} catch (error) {
-				if (isFsError(error, 'ENOENT')) return null
-				throw error
-			}
-			const cachePath = `editor/history/${createHash('sha256').update(bytes).digest('hex')}.webp`
-			const destination = join(ctx.cacheDir, cachePath)
-			await mkdir(dirname(destination), { recursive: true })
-			await writeFile(destination, bytes)
-			return { cachePath }
-		})
 		registry.register('editor.saveRules', async (input) => {
 			const { project, volumeId } = await sessions.editorWork(input.workId)
 			const { saveRules } = await loadEditorRules()

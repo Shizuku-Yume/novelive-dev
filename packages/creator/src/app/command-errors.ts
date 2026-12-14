@@ -340,9 +340,13 @@ export function toCrewCommandError(error: unknown): {
 			let mappedCode: CommandErrorCode = 'internal'
 			switch (candidate.code) {
 				case 'asset_not_found':
-				case 'version_not_found':
+				case 'candidate_not_found':
 				case 'file_missing':
 					mappedCode = 'not_found'
+					break
+				case 'candidate_stale':
+				case 'candidate_closed':
+					mappedCode = 'invalid_state'
 					break
 				case 'invalid_image':
 					mappedCode = 'validation'

@@ -1,12 +1,12 @@
 import type {
 	AnchorKindDto as AnchorKind,
+	ContentRef,
 	CrewRoleDto as CrewRole,
 	RuleRoleDto as RuleRole,
 	WorkStatusDto as WorkStatus,
 } from '../../contract/refs'
 import type {
 	ProposalStatusDto as ProposalStatus,
-	ProposalTierDto as ProposalTier,
 	SessionOriginDto as SessionOrigin,
 	SessionStatusDto as SessionStatus,
 } from '../../contract/sessions'
@@ -18,7 +18,6 @@ export {
 } from '../../contract/refs'
 export {
 	proposalStatuses as PROPOSAL_STATUSES,
-	proposalTiers as PROPOSAL_TIERS,
 	sessionOrigins as SESSION_ORIGINS,
 	sessionStatuses as SESSION_STATUSES,
 } from '../../contract/sessions'
@@ -26,7 +25,6 @@ export type {
 	AnchorKind,
 	CrewRole,
 	ProposalStatus,
-	ProposalTier,
 	RuleRole,
 	SessionOrigin,
 	SessionStatus,
@@ -81,17 +79,6 @@ export const ASSET_STATUSES = [
 
 export type AssetStatus = (typeof ASSET_STATUSES)[number]
 
-export const ASSET_VERSION_ORIGINS = ['painter', 'user'] as const
-export type AssetVersionOrigin = (typeof ASSET_VERSION_ORIGINS)[number]
-
-export const ASSET_VERSION_STATUSES = [
-	'candidate',
-	'adopted',
-	'rejected',
-] as const
-
-export type AssetVersionStatus = (typeof ASSET_VERSION_STATUSES)[number]
-
 export const PROPOSAL_TARGET_KINDS = [
 	'work',
 	'chapter',
@@ -115,7 +102,6 @@ export type MessageFocusKind =
 	| 'sentence'
 	| 'paragraph'
 	| 'asset'
-	| 'asset_version'
 	| 'character'
 	| 'location'
 	| 'cg'
@@ -135,7 +121,6 @@ export interface MessageFocus {
 	sceneId?: string
 	sentenceId?: string
 	assetId?: string
-	versionId?: string
 	field?: string
 	metadata?: Record<string, unknown>
 }
@@ -178,26 +163,12 @@ export interface AssetRecord {
 	baseAssetId: string | null
 	filePath: string
 	status: AssetStatus
-	activeVersionId: string | null
+	currentContent: ContentRef | null
 	revision: number
 	depicts: AssetDepicts | null
 	metadata: Record<string, unknown>
 	createdAt: number
 	updatedAt: number
-}
-
-export interface AssetVersionRecord {
-	versionId: string
-	workId: string
-	assetId: string
-	origin: AssetVersionOrigin
-	sessionId: string | null
-	entryId: string | null
-	filePath: string
-	status: AssetVersionStatus
-	promptSummary: string | null
-	inspectionSummary: string | null
-	createdAt: number
 }
 
 export interface SessionRecord {
@@ -234,13 +205,11 @@ export interface ProposalRecord {
 	sessionId: string
 	entryId: string | null
 	actionKind: string
-	tier: ProposalTier
 	status: ProposalStatus
 	targetKind: ProposalTargetKind
 	targetId: string
 	targetRevision: number
 	summary: Record<string, unknown>
-	undoSnapshot: unknown
 	createdAt: number
 	resolvedAt: number | null
 }

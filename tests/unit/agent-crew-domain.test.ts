@@ -19,6 +19,7 @@ import {
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+	adoptFormalAssetCandidate,
 	applyManualBibleEdit,
 	DOMAIN_CORE_TABLES,
 	DOMAIN_DB_VERSION,
@@ -27,9 +28,10 @@ import {
 	DomainProjectError,
 	DomainScriptError,
 	deleteAttachment,
+	getAssetCandidate,
 	importSourceIntoProject,
 	isAttachmentPath,
-	listAssetVersionHistory,
+	listAssetCandidates,
 	listAttachments,
 	readAttachment,
 	readChapterScripts,
@@ -38,7 +40,6 @@ import {
 	replaceAssetWithLocalUpload,
 	resolveInheritedAssetRegistry,
 	resolveInheritedBible,
-	restoreAssetVersion,
 	saveAttachment,
 	saveCharacterOverride,
 	saveSceneScript,
@@ -162,7 +163,7 @@ describe('agent-crew domain layer', () => {
 	})
 
 	describe('clean single-version project.db', () => {
-		it('creates all 10 core tables + auxiliary tables, PRAGMA user_version = 1, and zero legacy tables', async () => {
+		it('creates all 15 core tables + auxiliary tables, PRAGMA user_version = 1, and zero legacy tables', async () => {
 			const { project } = await createProject('schema')
 
 			const versionRow = project.database
@@ -178,12 +179,13 @@ describe('agent-crew domain layer', () => {
 				.all() as Array<{ name: string }>
 			const tableNames = tableRows.map((row) => row.name)
 
-			expect(DOMAIN_CORE_TABLES).toHaveLength(10)
+			expect(DOMAIN_CORE_TABLES).toHaveLength(15)
 			for (const coreTable of DOMAIN_CORE_TABLES) {
 				expect(tableNames).toContain(coreTable)
 			}
 			expect(tableNames).toContain('source_paragraph')
-			expect(tableNames).toContain('history')
+			expect(tableNames).not.toContain('history')
+			expect(tableNames).not.toContain('asset_version')
 			expect(tableNames).toContain('pending_action')
 			expect(tableNames).toContain('file_write_intent')
 			const forbiddenLegacyTables = [
@@ -562,7 +564,7 @@ describe('agent-crew domain layer', () => {
 		})
 	})
 
-	describe('atomic proposal approval & revision-aware undo', () => {
+	describe('atomic proposal approval', () => {
 		it('allows concurrent approveProposal calls to execute only once', async () => {
 			const { project } = await createProject('proposal-race')
 			const session = project.store.createSession({
@@ -577,7 +579,6 @@ describe('agent-crew domain layer', () => {
 				workId: WORK_ID,
 				sessionId: session.sessionId,
 				actionKind: 'save_script',
-				tier: 'confirm',
 				targetKind: 'chapter',
 				targetId: CHAPTER_ID,
 				targetRevision: 1,
@@ -633,7 +634,6 @@ describe('agent-crew domain layer', () => {
 				workId: WORK_ID,
 				sessionId: session.sessionId,
 				actionKind: 'apply_direction',
-				tier: 'confirm',
 				targetKind: 'chapter',
 				targetId: CHAPTER_ID,
 				targetRevision: 1,
@@ -661,132 +661,6 @@ describe('agent-crew domain layer', () => {
 				}),
 			).toMatchObject({ ok: false, reason: 'already_resolved' })
 			expect(executions).toBe(1)
-		})
-
-		it('validates target revision on undoProposal and blocks rollback on revision conflict', async () => {
-			const { project } = await createProject('proposal-undo')
-			project.store.upsertChapter({
-				workId: WORK_ID,
-				chapterId: CHAPTER_ID,
-				volumeId: VOLUME_ID,
-				title: 'Chapter 1',
-				seq: 1,
-				revision: 2,
-			})
-			const session = project.store.createSession({
-				workId: WORK_ID,
-				role: 'writer',
-				anchorKind: 'chapter',
-				anchorId: CHAPTER_ID,
-				title: 'Writer Ch1',
-				origin: 'pipeline',
-			})
-
-			const undoableOk = project.store.createProposal({
-				workId: WORK_ID,
-				sessionId: session.sessionId,
-				actionKind: 'script_patch',
-				tier: 'undoable',
-				status: 'executed',
-				targetKind: 'chapter',
-				targetId: CHAPTER_ID,
-				targetRevision: 2,
-				summary: { note: 'patch 1' },
-				undoSnapshot: { previous: 'old text' },
-			})
-
-			let rollbackCalls = 0
-			const undone = await project.store.undoProposal(undoableOk.proposalId, {
-				applyRollback: (snapshot) => {
-					rollbackCalls += 1
-					return snapshot
-				},
-			})
-			expect(undone).toMatchObject({
-				ok: true,
-				result: { previous: 'old text' },
-			})
-			expect(rollbackCalls).toBe(1)
-			expect(project.store.getProposal(undoableOk.proposalId)?.status).toBe(
-				'undone',
-			)
-
-			const undoableConflict = project.store.createProposal({
-				workId: WORK_ID,
-				sessionId: session.sessionId,
-				actionKind: 'script_patch',
-				tier: 'undoable',
-				status: 'executed',
-				targetKind: 'chapter',
-				targetId: CHAPTER_ID,
-				targetRevision: 2,
-				summary: { note: 'patch 2' },
-				undoSnapshot: { previous: 'stale snapshot' },
-			})
-			project.store.bumpChapterRevision(WORK_ID, CHAPTER_ID)
-
-			let conflictRollbackRan = false
-			const conflictResult = await project.store.undoProposal(
-				undoableConflict.proposalId,
-				{
-					applyRollback: () => {
-						conflictRollbackRan = true
-					},
-				},
-			)
-			expect(conflictRollbackRan).toBe(false)
-			expect(conflictResult).toEqual({
-				ok: false,
-				reason: 'revision_conflict',
-				expectedRevision: 2,
-				actualRevision: 3,
-			})
-			expect(
-				project.store.getProposal(undoableConflict.proposalId)?.status,
-			).toBe('conflict')
-		})
-
-		it('restores proposal status if applyRollback throws during undoProposal', async () => {
-			const { project } = await createProject('proposal-undo-error')
-			project.store.upsertChapter({
-				workId: WORK_ID,
-				chapterId: CHAPTER_ID,
-				volumeId: VOLUME_ID,
-				title: 'Chapter 1',
-				seq: 1,
-				revision: 1,
-			})
-			const session = project.store.createSession({
-				workId: WORK_ID,
-				role: 'writer',
-				anchorKind: 'chapter',
-				anchorId: CHAPTER_ID,
-				title: 'Writer Ch1',
-				origin: 'pipeline',
-			})
-			const proposal = project.store.createProposal({
-				workId: WORK_ID,
-				sessionId: session.sessionId,
-				actionKind: 'script_patch',
-				tier: 'undoable',
-				status: 'executed',
-				targetKind: 'chapter',
-				targetId: CHAPTER_ID,
-				targetRevision: 1,
-				summary: { note: 'failing rollback' },
-				undoSnapshot: { previous: 'v0' },
-			})
-
-			await expect(
-				project.store.undoProposal(proposal.proposalId, {
-					applyRollback: () => {
-						throw new Error('disk failure')
-					},
-				}),
-			).rejects.toThrow('disk failure')
-
-			const afterFailure = project.store.getProposal(proposal.proposalId)
-			expect(afterFailure?.status).toBe('executed')
 		})
 	})
 
@@ -1088,22 +962,25 @@ describe('agent-crew domain layer', () => {
 			const bluePng = await createPngBuffer(30, 80, 220)
 			const redPng = await createPngBuffer(220, 40, 60)
 
-			const painterAdopted = await registerPainterCandidate(project, {
+			const painterCandidate = await registerPainterCandidate(project, {
 				workId: WORK_ID,
 				volumeId: VOLUME_ID,
 				assetId: 'ada/uniform',
 				kind: 'character',
 				imageData: bluePng,
 				sessionId: painterSession.sessionId,
-				adopt: true,
 				promptSummary: 'blue coat sprite',
 			})
-			expect(painterAdopted.adopted).toBe(true)
-			expect(painterAdopted.version.origin).toBe('painter')
-			expect(painterAdopted.version.status).toBe('adopted')
-			const initialPainterBytes = await project.readFile(
-				painterAdopted.asset.filePath,
-			)
+			const painterAdopted = await adoptFormalAssetCandidate(project, {
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				assetId: 'ada/uniform',
+				candidateId: painterCandidate.candidate.candidateId,
+			})
+			expect(
+				getAssetCandidate(project, painterCandidate.candidate.candidateId)
+					?.state,
+			).toBe('adopted')
 
 			project.store.upsertAsset({
 				workId: WORK_ID,
@@ -1144,6 +1021,7 @@ describe('agent-crew domain layer', () => {
 				assetId: 'bg-study',
 				kind: 'location',
 				imageData: bluePng,
+				targetRevision: 1,
 				note: 'cleared placeholder',
 			})
 			expect(placeholderCleared.asset.status).toBe('drawn')
@@ -1155,14 +1033,15 @@ describe('agent-crew domain layer', () => {
 				assetId: 'ada/uniform',
 				kind: 'character',
 				imageData: redPng,
+				targetRevision: painterAdopted.revision,
 				note: 'user upload red coat',
 			})
 
 			const activeWorkPath = `volumes/${VOLUME_ID}/works/${WORK_ID}/assets/ada/uniform.webp`
 			expect(replaced.asset.status).toBe('drawn')
 			expect(replaced.asset.filePath).toBe(activeWorkPath)
-			expect(replaced.version.origin).toBe('user')
-			expect(replaced.version.status).toBe('adopted')
+			expect(replaced.currentContent).toEqual(replaced.asset.currentContent)
+			expect(replaced.currentContent).not.toEqual(painterAdopted.currentContent)
 			expect(replaced.revision).toBe(painterAdopted.asset.revision + 1)
 
 			const activeBytes = await project.readFile(activeWorkPath)
@@ -1204,16 +1083,12 @@ describe('agent-crew domain layer', () => {
 				project.store.getAsset(WORK_ID, 'ada/uniform/angry')?.revision,
 			).toBe(2)
 
-			const historyAfterUpload = listAssetVersionHistory(
-				project,
-				WORK_ID,
-				'ada/uniform',
-			)
-			expect(historyAfterUpload).toHaveLength(2)
-			const earlierPainter = historyAfterUpload.find(
-				(v) => v.versionId === painterAdopted.version.versionId,
-			)
-			expect(earlierPainter?.status).toBe('candidate')
+			expect(listAssetCandidates(project, WORK_ID, 'ada/uniform')).toEqual([
+				expect.objectContaining({
+					candidateId: painterCandidate.candidate.candidateId,
+					state: 'adopted',
+				}),
+			])
 
 			const painterSyncs = project.store.listSessionEntries(
 				painterSession.sessionId,
@@ -1232,31 +1107,6 @@ describe('agent-crew domain layer', () => {
 				),
 			).toBe(true)
 
-			const restored = await restoreAssetVersion(project, {
-				workId: WORK_ID,
-				volumeId: VOLUME_ID,
-				assetId: 'ada/uniform',
-				versionId: painterAdopted.version.versionId,
-			})
-			expect(restored.revision).toBe(replaced.revision + 1)
-			expect(restored.version.status).toBe('adopted')
-			expect(restored.asset.filePath).toBe(activeWorkPath)
-			expect(await project.readFile(activeWorkPath)).toEqual(
-				initialPainterBytes,
-			)
-
-			const historyAfterRestore = listAssetVersionHistory(
-				project,
-				WORK_ID,
-				'ada/uniform',
-			)
-			expect(historyAfterRestore).toHaveLength(2)
-			expect(
-				historyAfterRestore.find(
-					(v) => v.versionId === replaced.version.versionId,
-				)?.status,
-			).toBe('candidate')
-
 			let corruptErr: unknown
 			try {
 				await replaceAssetWithLocalUpload(project, {
@@ -1265,6 +1115,7 @@ describe('agent-crew domain layer', () => {
 					assetId: 'ada/uniform',
 					kind: 'character',
 					imageData: Buffer.from('not-an-image', 'utf8'),
+					targetRevision: replaced.revision,
 				})
 			} catch (error) {
 				corruptErr = error

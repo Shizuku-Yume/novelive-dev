@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { type ProjectScope, projectFiles } from '@novelive/format/model'
 import type { CommandInput, CommandOutput } from '../../contract'
-import { recordHistory } from '../../editor/history/storage'
+import { ProjectStore } from '../../domain/project'
 import { existing } from '../../fs-error'
 import type { Project } from '../../project'
 import type { Bible } from '../patch'
@@ -338,12 +338,14 @@ export async function keepStaleAsset(
 	project.database.exec('BEGIN IMMEDIATE')
 	try {
 		for (const key of assetIds) update.run(now, input.workId, key)
-		recordHistory(project, input.workId, {
-			origin: 'creator',
-			kind: 'keep-stale-asset',
-			assetId: input.assetId,
-			previous: 'stale',
-			next: `drawn:${assetIds.join(',')}`,
+		new ProjectStore(project.database).sessions.recordChange({
+			workId: input.workId,
+			role: 'painter',
+			anchorKind: 'work',
+			anchorId: input.workId,
+			title: '保留原图',
+			summary: '已保留 ' + assetIds.length + ' 张图',
+			change: { kind: 'text', before: '待更新', after: '保留原图' },
 		})
 		project.database.exec('COMMIT')
 	} catch (error) {

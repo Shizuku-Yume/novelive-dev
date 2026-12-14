@@ -8,18 +8,22 @@ import {
 } from '@earendil-works/pi-schema'
 import type { Style } from '@novelive/format/model'
 import {
+	AgentRuntimeError,
 	defineCrewTool,
 	isContentPolicyMessage,
 	sanitizeCardText,
 	type UiCard,
 } from '../../../agent-runtime'
 import {
+	assetCandidateDisplayLabel,
 	assetCardLabel,
 	assetCardLabelNamesFromBible,
-	assetVersionDisplayLabel,
+	contentRefForBytes,
+	listAssetReferences,
 	registerPainterCandidate,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
+import { startModelRequest } from '../../../domain/execution'
 import type { AssetKind } from '../../../domain/project'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf } from './directives'
@@ -85,6 +89,7 @@ interface ArtPaintDetails {
 	checkPassed: boolean
 	desensitizationRequired?: boolean
 	unsupported?: boolean
+	requestUncertain?: boolean
 	issue?: string
 	referenceCount: number
 	errorMessage?: string
@@ -130,6 +135,7 @@ function selectStyleRefsForKind(
 }
 
 export function createArtPaintTool(ctx: ArtToolsContext) {
+	const unsettledAssets = new Set<string>()
 	const artPaint = defineCrewTool<typeof artPaintSchema, ArtPaintDetails>({
 		name: 'art_paint',
 		label: '绘制美术候选图',
@@ -159,6 +165,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						referenceCount: 0,
 					},
 				)
+			}
+
+			if (unsettledAssets.has(params.assetId)) {
+				return artError<ArtPaintDetails>('该图的上一请求尚未核实。', {
+					assetId: params.assetId,
+					checkPassed: false,
+					requestUncertain: true,
+					referenceCount: 0,
+				})
 			}
 
 			const slotInputs = [
@@ -316,6 +331,18 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				}
 			}
 
+			for (const ref of listAssetReferences(
+				ctx.project,
+				ctx.workId,
+				params.assetId,
+			)) {
+				assembledRefs.push({
+					path: ref.filePath,
+					role: 'identity',
+					label: ref.filename,
+					bytes: await ctx.project.readFile(ref.filePath),
+				})
+			}
 			const compiledPrompt = compileArtPrompt({
 				kind: params.kind,
 				description: params.description ?? params.subject,
@@ -337,172 +364,258 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				retryNote: params.retryNote,
 			})
 
-			signal?.throwIfAborted()
-			let rendered: ArtImageRenderResult
-			try {
-				rendered = await ctx.imageEngine.renderImage({
-					prompt: compiledPrompt,
+			const baseImage = assembledRefs.find((ref) => ref.role === 'base')
+			const inputDir = `volumes/${ctx.volumeId}/works/${ctx.workId}/inputs`
+			const baseRef = baseImage?.bytes
+				? contentRefForBytes(baseImage.path, baseImage.bytes)
+				: null
+			if (baseRef && baseImage?.bytes) {
+				baseRef.path = `${inputDir}/image-base/${baseRef.contentId}.webp`
+				if (!(await ctx.project.exists(baseRef.path))) {
+					await ctx.project.writeFile(baseRef.path, baseImage.bytes, signal)
+				}
+			}
+			const snapshot = Buffer.from(
+				JSON.stringify({
+					style: styleEntry ?? null,
 					references: assembledRefs
-						.filter(
-							(
-								ref,
-							): ref is ArtPaintReference & {
-								bytes: Buffer
-							} => ref.bytes !== undefined,
-						)
+						.filter((ref) => ref.role === 'style' && ref.bytes)
 						.map((ref) => ({
-							path: ref.path,
-							role: ref.role,
-							label: ref.label,
-							bytes: ref.bytes,
+							source: ref.path,
+							data: ref.bytes?.toString('base64'),
 						})),
-					width: target.width,
-					height: target.height,
-					transparent,
-					quality: params.quality,
-					signal,
-				})
-			} catch (error) {
-				const rawMessage =
-					error instanceof Error ? error.message : String(error)
-				if (isContentPolicyMessage(rawMessage)) {
+				}),
+			)
+			const snapshotPrefix = `${inputDir}/image-style`
+			const styleRef = styleEntry
+				? contentRefForBytes(snapshotPrefix, snapshot)
+				: null
+			if (styleRef) {
+				styleRef.path = `${snapshotPrefix}/${styleRef.contentId}.json`
+				if (!(await ctx.project.exists(styleRef.path))) {
+					await ctx.project.writeFile(styleRef.path, snapshot, signal)
+				}
+			}
+			const targetRevision =
+				ctx.project.store.getAsset(ctx.workId, params.assetId)?.revision ?? 0
+			signal?.throwIfAborted()
+			const request = startModelRequest(ctx.project, {
+				workId: ctx.workId,
+				sessionId: ctx.sessionId,
+				targetId: params.assetId,
+				inputRef: {
+					assetId: params.assetId,
+					assetRevision: targetRevision,
+					...(resolvedBaseAssetId ? { baseAssetId: resolvedBaseAssetId } : {}),
+					...(baseRef ? { baseRef } : {}),
+					...(styleRef ? { styleRef, styleSnapshotRef: styleRef } : {}),
+					upstreamResultRefs: [],
+				},
+			})
+			try {
+				signal?.throwIfAborted()
+				let rendered: ArtImageRenderResult
+				try {
+					rendered = await ctx.imageEngine.renderImage({
+						requestKey: request.requestKey,
+						onAccepted: request.accept,
+						prompt: compiledPrompt,
+						references: assembledRefs
+							.filter(
+								(
+									ref,
+								): ref is ArtPaintReference & {
+									bytes: Buffer
+								} => ref.bytes !== undefined,
+							)
+							.map((ref) => ({
+								path: ref.path,
+								role: ref.role,
+								label: ref.label,
+								bytes: ref.bytes,
+							})),
+						width: target.width,
+						height: target.height,
+						transparent,
+						quality: params.quality,
+						signal,
+					})
+				} catch (error) {
+					const rawMessage =
+						error instanceof Error ? error.message : String(error)
+					request.interrupt('图片请求未交付')
+					if (isContentPolicyMessage(rawMessage)) {
+						return {
+							content: [
+								{
+									type: 'text',
+									text: `资产「${params.assetId}」触发内容安全策略拦截，需由美术总监提交降敏方案并经创作者确认后再调整，严禁静默修改画面内容。`,
+								},
+							],
+							details: {
+								assetId: params.assetId,
+								checkPassed: false,
+								desensitizationRequired: true,
+								issue: '模型内容策略拦截，需要创作者确认降敏方案。',
+								referenceCount: assembledRefs.length,
+								errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」触发内容安全策略拦截，需提交降敏方案并经创作者确认后再调整。`,
+							},
+							isError: true,
+						}
+					}
+					const requestUncertain =
+						!(error instanceof AgentRuntimeError) ||
+						error.code === 'network_error'
+					if (requestUncertain) {
+						unsettledAssets.add(params.assetId)
+						return artError<ArtPaintDetails>(
+							'图片请求结果尚未核实，请在确认后再处理。',
+							{
+								assetId: params.assetId,
+								checkPassed: false,
+								requestUncertain: true,
+								referenceCount: assembledRefs.length,
+							},
+						)
+					}
+					const errMsg = translateArtError(
+						error,
+						'调用生图模型失败，请稍后重试或检查模型配置。',
+					)
+					return artError<ArtPaintDetails>(errMsg, {
+						assetId: params.assetId,
+						checkPassed: false,
+						issue: errMsg,
+						referenceCount: assembledRefs.length,
+					})
+				}
+
+				signal?.throwIfAborted()
+				if (rendered.refusal) {
+					request.interrupt('图片请求遭拒')
 					return {
 						content: [
 							{
 								type: 'text',
-								text: `资产「${params.assetId}」触发内容安全策略拦截，需由美术总监提交降敏方案并经创作者确认后再调整，严禁静默修改画面内容。`,
+								text: `资产「${params.assetId}」触发内容审核拒绝，需由美术总监提交降敏确认提案并经创作者同意后再重绘。`,
 							},
 						],
 						details: {
 							assetId: params.assetId,
 							checkPassed: false,
 							desensitizationRequired: true,
-							issue: '模型内容策略拦截，需要创作者确认降敏方案。',
+							issue: rendered.refusalReason
+								? translateArtError(
+										rendered.refusalReason,
+										'触发内容审核拒绝，需要创作者确认降敏调整。',
+									)
+								: '触发内容审核拒绝，需要创作者确认降敏调整。',
 							referenceCount: assembledRefs.length,
-							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」触发内容安全策略拦截，需提交降敏方案并经创作者确认后再调整。`,
+							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」触发内容审核拒绝，需提交降敏确认提案并经创作者同意后再重绘。`,
 						},
 						isError: true,
 					}
 				}
-				const errMsg = translateArtError(
-					error,
-					'调用生图模型失败，请稍后重试或检查模型配置。',
-				)
-				return artError<ArtPaintDetails>(errMsg, {
-					assetId: params.assetId,
-					checkPassed: false,
-					issue: errMsg,
-					referenceCount: assembledRefs.length,
-				})
-			}
 
-			signal?.throwIfAborted()
-			if (rendered.refusal) {
-				return {
-					content: [
-						{
-							type: 'text',
-							text: `资产「${params.assetId}」触发内容审核拒绝，需由美术总监提交降敏确认提案并经创作者同意后再重绘。`,
-						},
-					],
-					details: {
-						assetId: params.assetId,
-						checkPassed: false,
-						desensitizationRequired: true,
-						issue: rendered.refusalReason
-							? translateArtError(
-									rendered.refusalReason,
-									'触发内容审核拒绝，需要创作者确认降敏调整。',
-								)
-							: '触发内容审核拒绝，需要创作者确认降敏调整。',
-						referenceCount: assembledRefs.length,
-						errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」触发内容审核拒绝，需提交降敏确认提案并经创作者同意后再重绘。`,
-					},
-					isError: true,
+				let workingBytes = rendered.bytes
+				if (
+					ctx.imageEngine.postprocessEnabled &&
+					ctx.imageEngine.upscaleImage
+				) {
+					workingBytes = await ctx.imageEngine.upscaleImage({
+						bytes: workingBytes,
+						targetWidth: target.width,
+						targetHeight: target.height,
+						transparent,
+						signal,
+					})
 				}
-			}
 
-			let workingBytes = rendered.bytes
-			if (ctx.imageEngine.postprocessEnabled && ctx.imageEngine.upscaleImage) {
-				workingBytes = await ctx.imageEngine.upscaleImage({
-					bytes: workingBytes,
-					targetWidth: target.width,
-					targetHeight: target.height,
-					transparent,
+				signal?.throwIfAborted()
+				const baseRefBytes = derived ? assembledRefs[0]?.bytes : undefined
+				const checkResult = await runDeterministicImageChecks(
+					workingBytes,
+					target,
+					{
+						transparent,
+						base: baseRefBytes,
+						variant: params.kind === 'variant',
+					},
+				)
+
+				if (!checkResult.ok || !checkResult.png) {
+					request.interrupt('图片没有通过技术校验')
+					return {
+						content: [
+							{
+								type: 'text',
+								text: `资产「${params.assetId}」技术校验未通过：${checkResult.issue ?? '图像规范检查失败。'}`,
+							},
+						],
+						details: {
+							assetId: params.assetId,
+							checkPassed: false,
+							unsupported: checkResult.unsupported,
+							issue: checkResult.issue,
+							referenceCount: assembledRefs.length,
+							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」技术校验未通过：${checkResult.issue ?? '图像规范检查失败。'}`,
+						},
+						isError: true,
+					}
+				}
+
+				signal?.throwIfAborted()
+				const dbKind: AssetKind =
+					params.kind === 'main-visual' ? 'style' : params.kind
+				const registered = await registerPainterCandidate(ctx.project, {
+					workId: ctx.workId,
+					volumeId: ctx.volumeId,
+					assetId: params.assetId,
+					kind: dbKind,
+					imageData: checkResult.png,
+					baseAssetId: resolvedBaseAssetId,
+					sessionId: ctx.sessionId,
+					promptSummary: sanitizeCardText(
+						`${params.subject}；${params.pose}；${params.mood}`,
+					),
+					baseRef,
+					styleRef,
+					targetRevision,
+					onRecord: (candidate) => request.deliver(candidate.candidateId),
+					actor: ctx.role,
 					signal,
 				})
-			}
 
-			signal?.throwIfAborted()
-			const baseRefBytes = derived ? assembledRefs[0]?.bytes : undefined
-			const checkResult = await runDeterministicImageChecks(
-				workingBytes,
-				target,
-				{
-					transparent,
-					base: baseRefBytes,
-					variant: params.kind === 'variant',
-				},
-			)
-
-			if (!checkResult.ok || !checkResult.png) {
 				return {
 					content: [
 						{
 							type: 'text',
-							text: `资产「${params.assetId}」技术校验未通过：${checkResult.issue ?? '图像规范检查失败。'}`,
+							text: `已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。`,
 						},
 					],
 					details: {
 						assetId: params.assetId,
-						checkPassed: false,
-						unsupported: checkResult.unsupported,
-						issue: checkResult.issue,
+						versionId: registered.candidate.candidateId,
+						width: checkResult.width,
+						assetLabel: assetCardLabel(
+							params.assetId,
+							assetCardLabelNamesFromBible(bible),
+						),
+						height: checkResult.height,
+						checkPassed: true,
 						referenceCount: assembledRefs.length,
-						errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」技术校验未通过：${checkResult.issue ?? '图像规范检查失败。'}`,
 					},
-					isError: true,
 				}
-			}
-
-			signal?.throwIfAborted()
-			const dbKind: AssetKind =
-				params.kind === 'main-visual' ? 'style' : params.kind
-			const registered = await registerPainterCandidate(ctx.project, {
-				workId: ctx.workId,
-				volumeId: ctx.volumeId,
-				assetId: params.assetId,
-				kind: dbKind,
-				imageData: checkResult.png,
-				baseAssetId: resolvedBaseAssetId,
-				sessionId: ctx.sessionId,
-				promptSummary: sanitizeCardText(
-					`${params.subject}；${params.pose}；${params.mood}`,
-				),
-				adopt: false,
-				actor: ctx.role,
-				signal,
-			})
-
-			return {
-				content: [
-					{
-						type: 'text',
-						text: `已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.version.versionId}（${checkResult.width}×${checkResult.height}）。`,
-					},
-				],
-				details: {
+			} catch (error) {
+				request.interrupt('图片交付被中断')
+				if (signal?.aborted) throw error
+				unsettledAssets.add(params.assetId)
+				return artError<ArtPaintDetails>('图片交付未完成，请先核对这次交付。', {
 					assetId: params.assetId,
-					versionId: registered.version.versionId,
-					width: checkResult.width,
-					assetLabel: assetCardLabel(
-						params.assetId,
-						assetCardLabelNamesFromBible(bible),
-					),
-					height: checkResult.height,
-					checkPassed: true,
+					checkPassed: false,
+					requestUncertain: true,
 					referenceCount: assembledRefs.length,
-				},
+				})
 			}
 		},
 		present(args, result, context): UiCard {
@@ -572,7 +685,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					{ label: '技术校验', value: '通过（分辨率/安全区/边缘达标）' },
 					{
 						label: '候选版本',
-						value: assetVersionDisplayLabel(
+						value: assetCandidateDisplayLabel(
 							ctx.project,
 							ctx.workId,
 							details.assetId,

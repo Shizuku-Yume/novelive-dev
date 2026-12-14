@@ -31,7 +31,7 @@ import {
 	saveSceneScript,
 	withChapterWriteLock,
 } from '../../../packages/creator/src/domain/script'
-import { ProjectEditor } from '../../../packages/creator/src/editor/history'
+import { ProjectEditor } from '../../../packages/creator/src/editor/revisions/editor'
 import { Project } from '../../../packages/creator/src/project'
 
 const VOLUME_ID = 'v0001'
@@ -870,11 +870,16 @@ describe('schema fragment assembly', () => {
 			'session',
 			'session_entry',
 			'asset',
-			'asset_version',
 			'proposal',
 			'workflow_plan',
 			'role_rule',
 			'usage',
+			'task_execution',
+			'model_request',
+			'asset_candidate_group',
+			'asset_candidate_target',
+			'asset_candidate',
+			'asset_reference',
 		])
 		// Every registered fragment contributes at least one statement and a
 		// unique id.
@@ -906,7 +911,6 @@ describe('schema fragment assembly', () => {
 			for (const table of [
 				...assembled.coreTables,
 				'source_paragraph',
-				'history',
 				'pending_action',
 				'file_write_intent',
 			]) {

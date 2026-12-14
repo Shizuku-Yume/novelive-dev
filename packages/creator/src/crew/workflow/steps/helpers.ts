@@ -507,7 +507,6 @@ export function pauseAtStepGate(
 			sessionId: producerSession.sessionId,
 			entryId: cardEntry.entryId,
 			actionKind: 'workflow.gate_approve',
-			tier: 'confirm',
 			status: 'pending',
 			targetKind: 'workflow',
 			targetId: gateKey,

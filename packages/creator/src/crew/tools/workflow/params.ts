@@ -72,7 +72,6 @@ export const workflowDispatchSchema = obj({
 		'resynthesize_volume',
 		'batch_redraw',
 		'finalize_canvas',
-		'undo_proposal',
 	] as const),
 	targetKind: opt(oneOf(PROPOSAL_TARGET_KINDS)),
 	targetId: str({ minLength: 1 }),

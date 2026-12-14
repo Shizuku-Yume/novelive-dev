@@ -19,6 +19,11 @@ export {
 	openDomainDatabase,
 } from './database'
 export {
+	dispatchExecutions,
+	type ExecutionDemand,
+	recordExecution,
+} from './dispatch'
+export {
 	DomainProjectError,
 	type DomainProjectErrorCode,
 	isFsError,
@@ -130,13 +135,11 @@ export {
 	type CreateProposalInput,
 	type CreateSessionInput,
 	type EmitSyncEntryInput,
-	type InsertAssetVersionInput,
 	ProjectStore,
 	ProposalStore,
 	type RecordUsageInput,
 	type RejectProposalResult,
 	SessionStore,
-	type UndoProposalResult,
 	type UpsertAssetInput,
 	type UpsertChapterInput,
 	type UpsertWorkflowPlanInput,
@@ -145,22 +148,19 @@ export {
 	WorkflowStore,
 	WorkStore,
 } from './stores'
+export { fieldChanges, settingsChange } from './stores/changes'
+export { commitDomainWrite, type DomainWrite } from './tx'
 export {
 	ANCHOR_KINDS,
 	type AnchorKind,
 	ASSET_KINDS,
 	ASSET_SCOPE_LEVELS,
 	ASSET_STATUSES,
-	ASSET_VERSION_ORIGINS,
-	ASSET_VERSION_STATUSES,
 	type AssetDepicts,
 	type AssetKind,
 	type AssetRecord,
 	type AssetScopeLevel,
 	type AssetStatus,
-	type AssetVersionOrigin,
-	type AssetVersionRecord,
-	type AssetVersionStatus,
 	CHAPTER_STATUSES,
 	type ChapterRecord,
 	type ChapterStatus,
@@ -172,11 +172,9 @@ export {
 	type MessageFocusKind,
 	PROPOSAL_STATUSES,
 	PROPOSAL_TARGET_KINDS,
-	PROPOSAL_TIERS,
 	type ProposalRecord,
 	type ProposalStatus,
 	type ProposalTargetKind,
-	type ProposalTier,
 	type RoleRuleRecord,
 	type RuleRole,
 	SESSION_ORIGINS,

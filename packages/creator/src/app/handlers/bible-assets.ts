@@ -1,15 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { AgentRuntimeError } from '../../agent-runtime'
+import type { DomainProject } from '../../domain'
 import {
+	type AssetCandidateGroup,
+	type AssetReference,
+	abandonAssetCandidateTarget,
+	adoptFormalAssetCandidate,
 	assetCardLabel,
 	DomainProjectError,
+	type FormalAssetWriteResult,
+	getAssetCandidateGroup,
+	listAssetReferences,
+	listOpenAssetCandidateGroups,
 	replaceAssetWithLocalUpload,
 	resolveInheritedAssetRegistry,
 	resolveInheritedBible,
-	restoreAssetVersion,
+	uploadAssetReference,
 } from '../../domain'
-import { executeManualBibleWrite } from '../manual-bible-write'
-import { inferAssetKindFromId, toAssetVersionDto, toBibleAssetDto } from './dto'
+import { inferAssetKindFromId, toBibleAssetDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
 // Inline port of the `source-index` trigram search semantics over the shared
@@ -79,6 +87,92 @@ function sourceSnippet(text: string, terms: readonly string[]): string {
 	const start = Math.max(0, index - 32)
 	const end = Math.min(text.length, index + needle.length + 32)
 	return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+}
+
+async function referenceDto(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	reference: AssetReference,
+) {
+	const cachePath = await ctx.copyProjectImageToCache(
+		project,
+		reference.filePath,
+	)
+	return {
+		referenceId: reference.referenceId,
+		filename: reference.filename,
+		...(cachePath ? { cachePath } : {}),
+	}
+}
+
+async function groupDto(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	group: AssetCandidateGroup,
+) {
+	return {
+		...group,
+		targets: await Promise.all(
+			group.targets.map(async (target) => ({
+				...target,
+				candidates: await Promise.all(
+					target.candidates.map(async (candidate) => {
+						const cachePath = await ctx.copyProjectImageToCache(
+							project,
+							candidate.filePath,
+						)
+						return {
+							candidateId: candidate.candidateId,
+							targetRevision: candidate.targetRevision,
+							baseRef: candidate.baseRef,
+							styleRef: candidate.styleRef,
+							state: candidate.state,
+							...(cachePath ? { cachePath } : {}),
+						}
+					}),
+				),
+			})),
+		),
+	}
+}
+
+async function finishFormalWrite(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	result: FormalAssetWriteResult,
+	reason: 'uploaded' | 'adopted',
+) {
+	const asset = await toBibleAssetDto(ctx, project, result.asset)
+	ctx.publishWorkEvent(asset.workId, {
+		type: 'asset.changed',
+		payload: {
+			workId: asset.workId,
+			assetId: asset.assetId,
+			revision: result.revision,
+			kind: asset.kind,
+			reason,
+			...(asset.cachePath ? { cachePath: asset.cachePath } : {}),
+		},
+	})
+	for (const assetId of result.staleDependentAssetIds) {
+		const dependent = project.store.getAsset(asset.workId, assetId)
+		if (!dependent) continue
+		ctx.publishWorkEvent(asset.workId, {
+			type: 'asset.changed',
+			payload: {
+				workId: asset.workId,
+				assetId,
+				revision: dependent.revision,
+				kind: dependent.kind,
+				reason: 'stale',
+			},
+		})
+	}
+	return {
+		asset,
+		currentContent: result.currentContent,
+		staleDependentAssetIds: result.staleDependentAssetIds,
+	}
 }
 
 export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
@@ -157,6 +251,16 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 					}
 					return {
 						asset: await toBibleAssetDto(ctx, project, asset),
+						candidateGroupIds: listOpenAssetCandidateGroups(
+							project,
+							input.workId,
+							input.assetId,
+						),
+						references: await Promise.all(
+							listAssetReferences(project, input.workId, input.assetId).map(
+								(ref) => referenceDto(ctx, project, ref),
+							),
+						),
 					}
 				}),
 			)
@@ -181,75 +285,74 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 						volumeId: work.volumeId,
 						assetId: input.assetId,
 						kind,
+						targetRevision: input.targetRevision,
 						imageData,
 						actor: 'user',
 						...(input.note ? { note: input.note } : {}),
 					})
-					const assetDto = await toBibleAssetDto(ctx, project, result.asset)
-					const versionDto = await toAssetVersionDto(
-						ctx,
-						project,
-						result.version,
-					)
-					ctx.publishWorkEvent(input.workId, {
-						type: 'asset.changed',
-						payload: {
-							workId: input.workId,
-							assetId: result.asset.assetId,
-							revision: result.revision,
-							kind: result.asset.kind,
-							reason: 'uploaded',
-							...(assetDto.cachePath ? { cachePath: assetDto.cachePath } : {}),
-						},
-					})
-					return {
-						asset: assetDto,
-						version: versionDto,
-						staleDependentAssetIds: result.staleDependentAssetIds,
-					}
+					return finishFormalWrite(ctx, project, result, 'uploaded')
 				}),
 			)
 
-			registry.register('bibleAssets.restoreVersion', async (input) =>
+			registry.register('bibleAssets.uploadReference', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
 					const work = project.store.getWork(input.workId)
-					if (!work) {
+					if (!work)
 						throw new DomainProjectError(
 							'not_found',
 							'找不到作品',
 							input.workId,
 						)
-					}
-					const result = await restoreAssetVersion(project, {
+					const reference = await uploadAssetReference(project, {
 						workId: input.workId,
 						volumeId: work.volumeId,
 						assetId: input.assetId,
-						versionId: input.versionId,
-						actor: 'user',
+						filename: input.filename,
+						targetRevision: input.targetRevision,
+						imageData: Buffer.from(input.dataBase64, 'base64'),
 					})
-					const assetDto = await toBibleAssetDto(ctx, project, result.asset)
-					const versionDto = await toAssetVersionDto(
+					return { reference: await referenceDto(ctx, project, reference) }
+				}),
+			)
+
+			registry.register('bibleAssets.listReferences', async (input) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					return {
+						references: await Promise.all(
+							listAssetReferences(project, input.workId, input.assetId).map(
+								(ref) => referenceDto(ctx, project, ref),
+							),
+						),
+					}
+				}),
+			)
+
+			registry.register('bibleAssets.candidateGroup', async (input) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					return groupDto(
 						ctx,
 						project,
-						result.version,
+						getAssetCandidateGroup(project, input.workId, input.groupId),
 					)
-					ctx.publishWorkEvent(input.workId, {
-						type: 'asset.changed',
-						payload: {
-							workId: input.workId,
-							assetId: result.asset.assetId,
-							revision: result.revision,
-							kind: result.asset.kind,
-							reason: 'restored',
-							...(assetDto.cachePath ? { cachePath: assetDto.cachePath } : {}),
-						},
-					})
-					return {
-						asset: assetDto,
-						version: versionDto,
-						staleDependentAssetIds: result.staleDependentAssetIds,
-					}
+				}),
+			)
+
+			registry.register('bibleAssets.abandonCandidate', async (input) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					return groupDto(
+						ctx,
+						project,
+						await abandonAssetCandidateTarget(
+							project,
+							input.workId,
+							input.groupId,
+							input.assetId,
+						),
+					)
 				}),
 			)
 
@@ -257,39 +360,18 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
 					const work = project.store.getWork(input.workId)
-					if (!work) {
+					if (!work)
 						throw new DomainProjectError(
 							'not_found',
 							'找不到作品',
 							input.workId,
 						)
-					}
-					const adopted = project.store.adoptAssetVersion(
-						input.workId,
-						input.assetId,
-						input.versionId,
-					)
-					const assetDto = await toBibleAssetDto(ctx, project, adopted.asset)
-					const versionDto = await toAssetVersionDto(
-						ctx,
-						project,
-						adopted.version,
-					)
-					ctx.publishWorkEvent(input.workId, {
-						type: 'asset.changed',
-						payload: {
-							workId: input.workId,
-							assetId: adopted.asset.assetId,
-							revision: adopted.asset.revision,
-							kind: adopted.asset.kind,
-							reason: 'adopted',
-							...(assetDto.cachePath ? { cachePath: assetDto.cachePath } : {}),
-						},
+					const result = await adoptFormalAssetCandidate(project, {
+						...input,
+						volumeId: work.volumeId,
+						actor: 'user',
 					})
-					return {
-						asset: assetDto,
-						version: versionDto,
-					}
+					return finishFormalWrite(ctx, project, result, 'adopted')
 				}),
 			)
 
@@ -405,31 +487,6 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 						nextCursor:
 							rows.length > limit ? (offset + limit).toString(36) : null,
 					}
-				}),
-			)
-
-			registry.register('bibleAssets.updateEntry', async (input) =>
-				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const work = project.store.getWork(input.workId)
-					if (!work) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到作品',
-							input.workId,
-						)
-					}
-					return executeManualBibleWrite({
-						mode: 'entry',
-						project,
-						volumeId: work.volumeId,
-						input,
-						onChanged: (change) =>
-							ctx.publishWorkEvent(input.workId, {
-								type: 'bible.changed',
-								payload: change,
-							}),
-					})
 				}),
 			)
 		},

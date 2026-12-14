@@ -1,6 +1,12 @@
 import { obj, oneOf, opt, type Static, str } from '@earendil-works/pi-schema'
 
-import { nonEmptyId } from './refs'
+import {
+	anchorKindSchema,
+	crewRoleSchema,
+	nonEmptyId,
+	objectRefSchema,
+	publicationRefSchema,
+} from './refs'
 
 /**
  * 路由/焦点/导航引用分片：消息与会话指向界面位置的引用类型
@@ -15,7 +21,6 @@ export const messageFocusKinds = [
 	'sentence',
 	'paragraph',
 	'asset',
-	'asset_version',
 	'character',
 	'location',
 	'cg',
@@ -38,7 +43,23 @@ export const messageFocusSchema = obj({
 	sceneId: opt(str()),
 	sentenceId: opt(str()),
 	assetId: opt(str()),
-	versionId: opt(str()),
 	field: opt(str()),
 })
 export type MessageFocusDto = Static<typeof messageFocusSchema>
+
+export const routeSchema = obj({
+	workId: nonEmptyId,
+	view: nonEmptyId,
+	itemId: opt(nonEmptyId),
+	proposalId: opt(nonEmptyId),
+	cardId: opt(nonEmptyId),
+	sessionId: opt(nonEmptyId),
+	role: opt(crewRoleSchema),
+	anchorKind: opt(anchorKindSchema),
+	anchorId: opt(nonEmptyId),
+	focus: opt(messageFocusSchema),
+	chapterId: opt(nonEmptyId),
+	resultRef: opt(objectRefSchema),
+	publicationRef: opt(publicationRefSchema),
+})
+export type Route = Static<typeof routeSchema>

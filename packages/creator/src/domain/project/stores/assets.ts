@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { ContentRef } from '../../../contract/refs'
 import { DomainProjectError } from '../errors'
 import type {
 	AssetDepicts,
@@ -7,9 +7,6 @@ import type {
 	AssetRecord,
 	AssetScopeLevel,
 	AssetStatus,
-	AssetVersionOrigin,
-	AssetVersionRecord,
-	AssetVersionStatus,
 } from '../types'
 import {
 	CapabilityStore,
@@ -30,26 +27,12 @@ interface AssetRow {
 	base_asset_id: string | null
 	file_path: string
 	status: AssetStatus
-	active_version_id: string | null
+	current_content_json: string | null
 	revision: number
 	depicts_json: string | null
 	metadata_json: string
 	created_at: number
 	updated_at: number
-}
-
-interface AssetVersionRow {
-	version_id: string
-	work_id: string
-	asset_id: string
-	origin: AssetVersionOrigin
-	session_id: string | null
-	entry_id: string | null
-	file_path: string
-	status: AssetVersionStatus
-	prompt_summary: string | null
-	inspection_summary: string | null
-	created_at: number
 }
 
 function mapAsset(row: AssetRow): AssetRecord {
@@ -62,28 +45,12 @@ function mapAsset(row: AssetRow): AssetRecord {
 		baseAssetId: row.base_asset_id,
 		filePath: row.file_path,
 		status: row.status,
-		activeVersionId: row.active_version_id,
+		currentContent: parseJsonValue<ContentRef>(row.current_content_json),
 		revision: row.revision,
 		depicts: parseJsonValue<AssetDepicts>(row.depicts_json),
 		metadata: parseJsonObject(row.metadata_json),
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
-	}
-}
-
-function mapAssetVersion(row: AssetVersionRow): AssetVersionRecord {
-	return {
-		versionId: row.version_id,
-		workId: row.work_id,
-		assetId: row.asset_id,
-		origin: row.origin,
-		sessionId: row.session_id,
-		entryId: row.entry_id,
-		filePath: row.file_path,
-		status: row.status,
-		promptSummary: row.prompt_summary,
-		inspectionSummary: row.inspection_summary,
-		createdAt: row.created_at,
 	}
 }
 
@@ -96,24 +63,10 @@ export interface UpsertAssetInput {
 	baseAssetId?: string | null
 	filePath: string
 	status?: AssetStatus
-	activeVersionId?: string | null
+	currentContent?: ContentRef | null
 	revision?: number
 	depicts?: AssetDepicts | null
 	metadata?: Record<string, unknown>
-	now?: number
-}
-
-export interface InsertAssetVersionInput {
-	versionId?: string
-	workId: string
-	assetId: string
-	origin: AssetVersionOrigin
-	sessionId?: string | null
-	entryId?: string | null
-	filePath: string
-	status?: AssetVersionStatus
-	promptSummary?: string | null
-	inspectionSummary?: string | null
 	now?: number
 }
 
@@ -136,7 +89,7 @@ export class AssetStore extends CapabilityStore {
 					.prepare(
 						`INSERT INTO asset (
 							work_id, asset_id, kind, scope_level, scope_id, base_asset_id,
-							file_path, status, active_version_id, revision, depicts_json,
+							file_path, status, current_content_json, revision, depicts_json,
 							metadata_json, created_at, updated_at
 						) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					)
@@ -149,7 +102,7 @@ export class AssetStore extends CapabilityStore {
 						input.baseAssetId ?? null,
 						input.filePath,
 						input.status ?? 'pending',
-						input.activeVersionId ?? null,
+						input.currentContent ? JSON.stringify(input.currentContent) : null,
 						input.revision ?? 1,
 						input.depicts ? JSON.stringify(input.depicts) : null,
 						JSON.stringify(input.metadata ?? {}),
@@ -161,17 +114,17 @@ export class AssetStore extends CapabilityStore {
 					input.baseAssetId !== undefined
 						? input.baseAssetId
 						: existing.baseAssetId
-				const activeVersionId =
-					input.activeVersionId !== undefined
-						? input.activeVersionId
-						: existing.activeVersionId
+				const currentContent =
+					input.currentContent !== undefined
+						? input.currentContent
+						: existing.currentContent
 				const depicts =
 					input.depicts !== undefined ? input.depicts : existing.depicts
 				this.db
 					.prepare(
 						`UPDATE asset
 						SET kind = ?, scope_level = ?, scope_id = ?, base_asset_id = ?,
-							file_path = ?, status = ?, active_version_id = ?, revision = ?,
+							file_path = ?, status = ?, current_content_json = ?, revision = ?,
 							depicts_json = ?, metadata_json = ?, updated_at = ?
 						WHERE work_id = ? AND asset_id = ?`,
 					)
@@ -182,7 +135,7 @@ export class AssetStore extends CapabilityStore {
 						baseAssetId,
 						input.filePath,
 						input.status ?? existing.status,
-						activeVersionId,
+						currentContent ? JSON.stringify(currentContent) : null,
 						input.revision ?? existing.revision,
 						depicts ? JSON.stringify(depicts) : null,
 						JSON.stringify(input.metadata ?? existing.metadata),
@@ -310,157 +263,6 @@ export class AssetStore extends CapabilityStore {
 				this.getAsset(workId, assetId),
 				'Asset',
 				`${workId}/${assetId}`,
-			)
-		})
-	}
-
-	// --- AssetVersion ---
-
-	insertAssetVersion(input: InsertAssetVersionInput): AssetVersionRecord {
-		const versionId = input.versionId ?? randomUUID()
-		const now = input.now ?? Date.now()
-		this.db
-			.prepare(
-				`INSERT INTO asset_version (
-					version_id, work_id, asset_id, origin, session_id, entry_id,
-					file_path, status, prompt_summary, inspection_summary, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			)
-			.run(
-				versionId,
-				input.workId,
-				input.assetId,
-				input.origin,
-				input.sessionId ?? null,
-				input.entryId ?? null,
-				input.filePath,
-				input.status ?? 'candidate',
-				input.promptSummary ?? null,
-				input.inspectionSummary ?? null,
-				now,
-			)
-		return requireRecord(
-			this.getAssetVersion(versionId),
-			'AssetVersion',
-			versionId,
-		)
-	}
-
-	getAssetVersion(versionId: string): AssetVersionRecord | undefined {
-		const row = this.db
-			.prepare('SELECT * FROM asset_version WHERE version_id = ?')
-			.get(versionId) as AssetVersionRow | undefined
-		return row ? mapAssetVersion(row) : undefined
-	}
-
-	listAssetVersions(workId: string, assetId: string): AssetVersionRecord[] {
-		const rows = this.db
-			.prepare(
-				`SELECT * FROM asset_version
-				WHERE work_id = ? AND asset_id = ?
-				ORDER BY created_at ASC, rowid ASC`,
-			)
-			.all(workId, assetId) as unknown as AssetVersionRow[]
-		return rows.map(mapAssetVersion)
-	}
-
-	adoptAssetVersion(
-		workId: string,
-		assetId: string,
-		versionId: string,
-		options?: number | { now?: number; activeFilePath?: string },
-	): {
-		asset: AssetRecord
-		version: AssetVersionRecord
-		previousVersionId: string | null
-	} {
-		const now =
-			typeof options === 'number' ? options : (options?.now ?? Date.now())
-		const activeFilePath =
-			typeof options === 'number' ? undefined : options?.activeFilePath
-		return this.transaction(() => {
-			const asset = this.getAsset(workId, assetId)
-			if (!asset) {
-				throw new DomainProjectError(
-					'not_found',
-					`Asset not found: ${workId}/${assetId}`,
-					assetId,
-				)
-			}
-			const target = this.getAssetVersion(versionId)
-			if (!target || target.workId !== workId || target.assetId !== assetId) {
-				throw new DomainProjectError(
-					'not_found',
-					`Asset version not found for ${workId}/${assetId}: ${versionId}`,
-					versionId,
-				)
-			}
-			const previousVersionId = asset.activeVersionId
-
-			this.db
-				.prepare(
-					`UPDATE asset_version SET status = 'candidate'
-					WHERE work_id = ? AND asset_id = ? AND status = 'adopted' AND version_id != ?`,
-				)
-				.run(workId, assetId, versionId)
-
-			this.db
-				.prepare(
-					"UPDATE asset_version SET status = 'adopted' WHERE version_id = ?",
-				)
-				.run(versionId)
-
-			this.db
-				.prepare(
-					`UPDATE asset
-					SET active_version_id = ?, file_path = ?, status = 'drawn',
-						revision = revision + 1, updated_at = ?
-					WHERE work_id = ? AND asset_id = ?`,
-				)
-				.run(versionId, activeFilePath ?? target.filePath, now, workId, assetId)
-
-			return {
-				asset: requireRecord(
-					this.getAsset(workId, assetId),
-					'Asset',
-					`${workId}/${assetId}`,
-				),
-				version: requireRecord(
-					this.getAssetVersion(versionId),
-					'AssetVersion',
-					versionId,
-				),
-				previousVersionId,
-			}
-		})
-	}
-
-	rejectAssetVersion(versionId: string): AssetVersionRecord {
-		return this.transaction(() => {
-			const existing = this.getAssetVersion(versionId)
-			if (!existing) {
-				throw new DomainProjectError(
-					'not_found',
-					`Asset version not found: ${versionId}`,
-					versionId,
-				)
-			}
-			if (existing.status === 'adopted') {
-				throw new DomainProjectError(
-					'conflict',
-					`Cannot reject currently adopted asset version: ${versionId}`,
-					versionId,
-				)
-			}
-			this.db
-				.prepare(
-					"UPDATE asset_version SET status = 'rejected' WHERE version_id = ?",
-				)
-				.run(versionId)
-			return requireRecord(
-				this.getAssetVersion(versionId),
-				'AssetVersion',
-				versionId,
 			)
 		})
 	}

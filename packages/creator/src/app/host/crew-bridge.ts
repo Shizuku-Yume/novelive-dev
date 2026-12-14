@@ -201,6 +201,8 @@ export function createCrewToolContextFactory(deps: {
 				req.signal?.throwIfAborted()
 				const render = imageRenderer(effectiveImageConfig, {
 					signal: req.signal,
+					requestKey: req.requestKey,
+					onAccepted: req.onAccepted,
 					replay: strictReplayOptions(),
 				})
 				const rendered = await render(
@@ -234,14 +236,14 @@ export function createCrewToolContextFactory(deps: {
 							retryable: false,
 						})
 					}
-					if (error.code === 'network') {
+					if (rendered.doNotRegenerate || error.code === 'network') {
 						throw new AgentRuntimeError({
 							code: 'network_error',
 							title: '图片服务连接异常',
 							message: error.message,
-							suggestion: '请检查网络连接后重试。',
-							actions: ['retry'],
-							retryable: true,
+							suggestion: '请先核对这一次请求是否已经交付。',
+							actions: ['none'],
+							retryable: false,
 						})
 					}
 					if (error.code === 'not_found' || error.code === 'unsupported') {

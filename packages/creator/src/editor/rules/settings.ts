@@ -6,16 +6,17 @@ import {
 	workSettingsSchema,
 } from '@novelive/format/model'
 import type { CommandInput, CommandOutput } from '../../contract'
+import {
+	contentRevision,
+	ProjectStore,
+	settingsChange,
+	withResourceLock,
+	writeAuditedFile,
+} from '../../domain/project'
 import { isFsError } from '../../fs-error'
 import { deriveAccentFromImage } from '../../models'
 import type { Project } from '../../project'
 import { resolveWorkMainVisualPath } from '../../project/series/main-visual'
-import {
-	contentRevision,
-	recordHistory,
-	withResourceLock,
-	writeAuditedFile,
-} from '../history/storage'
 
 const validSettings = compile(workSettingsSchema)
 
@@ -74,7 +75,7 @@ export function saveSettings(
 			}
 		// 传入的整份设置必须-schema 合法（注册表已校验过输入形状，这里防的是
 		// 直调模块的测试与未来的内部调用方）；合法之后与当前值逐字段比较，
-		// 无变化时直接返回当前修订号，不产生空历史记录。
+		// 无变化时直接返回当前修订号，不产生空白消息卡。
 		if (!validSettings.check(input.settings))
 			throw { code: 'invalid_config', message: '作品设置内容无效。' }
 		const next = { ...input.settings }
@@ -98,16 +99,18 @@ export function saveSettings(
 			() => {
 				// writeAuditedFile 把写意图行与这里的库内更新放在同一事务提交。
 				const db = project.database
-				const id = recordHistory(project, workId, {
-					kind: 'settings',
-					origin: 'creator',
-					previous: JSON.stringify(work.settings),
-					next: JSON.stringify(next),
+				new ProjectStore(db).sessions.recordChange({
+					workId: workId,
+					role: 'producer',
+					anchorKind: 'work',
+					anchorId: workId,
+					title: '更新作品设置',
+					summary: '作品设置已保存',
+					change: settingsChange(work.settings, next),
 				})
 				db.prepare(
 					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
 				).run(Date.now(), workId)
-				return id
 			},
 		)
 		return {
@@ -156,16 +159,18 @@ export async function applyDerivedAccent(
 			`${JSON.stringify({ ...work, settings: next }, null, '\t')}\n`,
 			() => {
 				const db = project.database
-				const id = recordHistory(project, workId, {
-					kind: 'settings',
-					origin: 'creator',
-					previous: JSON.stringify(work.settings),
-					next: JSON.stringify(next),
+				new ProjectStore(db).sessions.recordChange({
+					workId: workId,
+					role: 'producer',
+					anchorKind: 'work',
+					anchorId: workId,
+					title: '更新作品设置',
+					summary: '作品设置已保存',
+					change: settingsChange(work.settings, next),
 				})
 				db.prepare(
 					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
 				).run(Date.now(), workId)
-				return id
 			},
 		)
 		return { updated: true, settings: next }
@@ -227,16 +232,18 @@ export async function restoreDerivedAccent(
 			`${JSON.stringify({ ...work, settings: next }, null, '\t')}\n`,
 			() => {
 				const db = project.database
-				const id = recordHistory(project, input.workId, {
-					kind: 'settings',
-					origin: 'creator',
-					previous: JSON.stringify(work.settings),
-					next: JSON.stringify(next),
+				new ProjectStore(db).sessions.recordChange({
+					workId: input.workId,
+					role: 'producer',
+					anchorKind: 'work',
+					anchorId: input.workId,
+					title: '更新作品设置',
+					summary: '作品设置已保存',
+					change: settingsChange(work.settings, next),
 				})
 				db.prepare(
 					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
 				).run(Date.now(), input.workId)
-				return id
 			},
 		)
 		return {

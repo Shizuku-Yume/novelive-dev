@@ -400,7 +400,6 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 				proposals: Array<{
 					proposalId: string
 					actionKind: string
-					tier: string
 					status: string
 					targetId: string
 					targetRevision: number
@@ -411,7 +410,6 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 			expect(detail1.proposals).toHaveLength(1)
 			const proposal1 = detail1.proposals[0]
 			expect(proposal1.actionKind).toBe('downstream_chapter_rework')
-			expect(proposal1.tier).toBe('confirm')
 			expect(proposal1.status).toBe('pending')
 			expect(proposal1.targetId).toBe(CHAPTER_ID)
 			expect(proposal1.targetRevision).toBe(2)
@@ -633,7 +631,7 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 		}
 	})
 
-	it('publishes asset.changed with fresh revision and cachePath on replaceUpload & restoreVersion', async () => {
+	it('publishes asset.changed with fresh revision and cachePath on successive formal replacements', async () => {
 		const { dataDir } = await createDomainWorkFixture()
 		const frames: CreatorFrame[] = []
 		const runtime = createCreatorRuntime({
@@ -654,12 +652,12 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 				{
 					workId: WORK_ID,
 					assetId: ASSET_ID,
+					targetRevision: 1,
 					dataBase64: pngRed.toString('base64'),
 				},
 				signal,
 			)) as {
 				asset: { revision: number; cachePath?: string }
-				version: { versionId: string }
 			}
 
 			const upload2 = (await runtime.registry.run(
@@ -667,23 +665,13 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 				{
 					workId: WORK_ID,
 					assetId: ASSET_ID,
+					targetRevision: upload1.asset.revision,
 					dataBase64: pngGreen.toString('base64'),
 				},
 				signal,
 			)) as {
 				asset: { revision: number; cachePath?: string }
-				version: { versionId: string }
 			}
-
-			await runtime.registry.run(
-				'bibleAssets.restoreVersion',
-				{
-					workId: WORK_ID,
-					assetId: ASSET_ID,
-					versionId: upload1.version.versionId,
-				},
-				signal,
-			)
 
 			const assetEvents = frames
 				.filter(
@@ -698,7 +686,7 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 					>
 				})
 
-			expect(assetEvents).toHaveLength(3)
+			expect(assetEvents).toHaveLength(2)
 			expect(assetEvents[0].payload.reason).toBe('uploaded')
 			expect(assetEvents[0].payload.revision).toBe(upload1.asset.revision)
 			expect(assetEvents[0].payload.cachePath).toBeTruthy()
@@ -707,11 +695,6 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 			expect(assetEvents[1].payload.revision).toBe(upload2.asset.revision)
 			// Cache path must update when same asset filePath is overwritten with different image bytes
 			expect(assetEvents[1].payload.cachePath).not.toBe(
-				assetEvents[0].payload.cachePath,
-			)
-
-			expect(assetEvents[2].payload.reason).toBe('restored')
-			expect(assetEvents[2].payload.cachePath).toBe(
 				assetEvents[0].payload.cachePath,
 			)
 		} finally {

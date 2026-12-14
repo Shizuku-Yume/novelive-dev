@@ -10,6 +10,7 @@ import {
 	type Series,
 	type Work,
 } from '@novelive/format/model'
+import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
 	createAesGcmCipher,
@@ -24,7 +25,12 @@ import {
 	type CrewRole,
 	DomainProject,
 } from '../../packages/creator/src/domain'
-import { registerPainterCandidate } from '../../packages/creator/src/domain/assets'
+import {
+	adoptFormalAssetCandidate,
+	getAssetCandidate,
+	listAssetCandidates,
+	registerPainterCandidate,
+} from '../../packages/creator/src/domain/assets'
 import { assertProjectPathContained } from '../../packages/creator/src/domain/project/containment'
 import { SourceIndex } from '../../packages/creator/src/source-index'
 
@@ -386,7 +392,7 @@ describe('crew.stop 工具写入栅栏', () => {
 		expect(project.store.listProposals(WORK_ID)).toHaveLength(0)
 	})
 
-	it('art_inspect：登记表落盘期间停止会还原当前图、登记表和版本', async () => {
+	it('art_inspect：登记表提交之前停止不会改动当前图、登记表和候选', async () => {
 		const { project } = await makeTempProject('stop-inspect-registry')
 		const assetId = 'lin/default/neutral'
 		const asset = {
@@ -397,12 +403,25 @@ describe('crew.stop 工具写入栅栏', () => {
 		} as const
 		const oldFile = 'assets/old.webp'
 		const newFile = 'assets/new.webp'
-		await project.writeFile(oldFile, '上一版图像')
-		await project.writeFile(newFile, '新版图像')
-		const old = await registerPainterCandidate(project, {
+		const red = await sharp({
+			create: { width: 16, height: 16, channels: 3, background: 'red' },
+		})
+			.webp()
+			.toBuffer()
+		const blue = await sharp({
+			create: { width: 16, height: 16, channels: 3, background: 'blue' },
+		})
+			.webp()
+			.toBuffer()
+		await project.writeFile(oldFile, red)
+		await project.writeFile(newFile, blue)
+		const initial = await registerPainterCandidate(project, {
 			...asset,
 			filePath: oldFile,
-			adopt: true,
+		})
+		const old = await adoptFormalAssetCandidate(project, {
+			...asset,
+			candidateId: initial.candidate.candidateId,
 		})
 		const candidate = await registerPainterCandidate(project, {
 			...asset,
@@ -422,14 +441,13 @@ describe('crew.stop 工具写入栅栏', () => {
 		)
 		const box = makeToolbox(project, session.sessionId, 'art_supervisor')
 		const controller = new AbortController()
-		const originalWrite = project.writeFile.bind(project)
-		vi.spyOn(project, 'writeFile').mockImplementation(
-			async (path, bytes, signal) => {
-				await originalWrite(path, bytes, signal)
-				if (path === registry.path && !controller.signal.aborted)
-					controller.abort()
-			},
-		)
+		const originalReadFile = project.readFile.bind(project)
+		vi.spyOn(project, 'readFile').mockImplementation(async (path) => {
+			const bytes = await originalReadFile(path)
+			if (path === candidate.candidate.filePath) controller.abort()
+			return bytes
+		})
+
 		const check = { pass: true, reason: '符合要求' }
 		await expect(
 			box.exec(
@@ -437,7 +455,7 @@ describe('crew.stop 工具写入栅栏', () => {
 				'tc-inspect-stop',
 				{
 					assetId,
-					versionId: candidate.version.versionId,
+					versionId: candidate.candidate.candidateId,
 					verdict: 'pass',
 					scores: {
 						identity: 1,
@@ -459,13 +477,11 @@ describe('crew.stop 工具写入栅栏', () => {
 			),
 		).rejects.toMatchObject({ name: 'AbortError' })
 		expect(await project.readFile(registry.path)).toEqual(oldRegistry)
-		expect((await project.readFile(old.asset.filePath)).toString('utf8')).toBe(
-			'上一版图像',
-		)
+		expect(await project.readFile(old.asset.filePath)).toEqual(red)
 		expect(project.store.getAsset(WORK_ID, assetId)).toEqual(old.asset)
 		expect(
-			project.store.getAssetVersion(candidate.version.versionId)?.status,
-		).toBe('candidate')
+			getAssetCandidate(project, candidate.candidate.candidateId)?.state,
+		).toBe('pending')
 	})
 
 	it('art_inspect：重试耗尽驳回时占位图生成期间停止，不留已驳回版本或半截状态', async () => {
@@ -477,12 +493,25 @@ describe('crew.stop 工具写入栅栏', () => {
 			assetId,
 			kind: 'character',
 		} as const
-		await project.writeFile('assets/old.webp', '上一版图像')
-		await project.writeFile('assets/new.webp', '新版图像')
-		const adopted = await registerPainterCandidate(project, {
+		const red = await sharp({
+			create: { width: 16, height: 16, channels: 3, background: 'red' },
+		})
+			.webp()
+			.toBuffer()
+		const blue = await sharp({
+			create: { width: 16, height: 16, channels: 3, background: 'blue' },
+		})
+			.webp()
+			.toBuffer()
+		await project.writeFile('assets/old.webp', red)
+		await project.writeFile('assets/new.webp', blue)
+		const initial = await registerPainterCandidate(project, {
 			...asset,
 			filePath: 'assets/old.webp',
-			adopt: true,
+		})
+		const adopted = await adoptFormalAssetCandidate(project, {
+			...asset,
+			candidateId: initial.candidate.candidateId,
 		})
 		const candidate = await registerPainterCandidate(project, {
 			...asset,
@@ -505,7 +534,7 @@ describe('crew.stop 工具写入栅栏', () => {
 					'tc-inspect-reject-stop',
 					{
 						assetId,
-						versionId: candidate.version.versionId,
+						versionId: candidate.candidate.candidateId,
 						verdict: 'reject',
 						retriesExhausted: true,
 						scores: {
@@ -531,16 +560,14 @@ describe('crew.stop 工具写入栅栏', () => {
 			sharpWebpHook.current = undefined
 		}
 		// 占位图生成期间触发硬停止：当前图文件、资产记录与候选版本状态都不得变更。
+		expect(await project.readFile(adopted.asset.filePath)).toEqual(red)
 		expect(
-			(await project.readFile(adopted.asset.filePath)).toString('utf8'),
-		).toBe('上一版图像')
-		expect(
-			project.store.getAssetVersion(candidate.version.versionId)?.status,
-		).toBe('candidate')
+			getAssetCandidate(project, candidate.candidate.candidateId)?.state,
+		).toBe('pending')
 		expect(project.store.getAsset(WORK_ID, assetId)).toEqual(adopted.asset)
 	})
 
-	it('registerPainterCandidate：当前图落盘期间停止会还原图像且不采用新版', async () => {
+	it('registerPainterCandidate：提交之前停止不会新增候选或改动当前图', async () => {
 		const { project } = await makeTempProject('stop-candidate-current')
 		const assetId = 'lin/default/neutral'
 		const asset = {
@@ -548,23 +575,35 @@ describe('crew.stop 工具写入栅栏', () => {
 			volumeId: VOLUME_ID,
 			assetId,
 			kind: 'character',
-			adopt: true,
 		} as const
-		await project.writeFile('assets/old.webp', '上一版图像')
-		await project.writeFile('assets/new.webp', '新版图像')
-		const old = await registerPainterCandidate(project, {
+		const red = await sharp({
+			create: { width: 16, height: 16, channels: 3, background: 'red' },
+		})
+			.webp()
+			.toBuffer()
+		const blue = await sharp({
+			create: { width: 16, height: 16, channels: 3, background: 'blue' },
+		})
+			.webp()
+			.toBuffer()
+		await project.writeFile('assets/old.webp', red)
+		await project.writeFile('assets/new.webp', blue)
+		const initial = await registerPainterCandidate(project, {
 			...asset,
 			filePath: 'assets/old.webp',
 		})
+		const old = await adoptFormalAssetCandidate(project, {
+			...asset,
+			candidateId: initial.candidate.candidateId,
+		})
 		const controller = new AbortController()
-		const originalWrite = project.writeFile.bind(project)
-		vi.spyOn(project, 'writeFile').mockImplementation(
-			async (path, bytes, signal) => {
-				await originalWrite(path, bytes, signal)
-				if (path === old.asset.filePath && !controller.signal.aborted)
-					controller.abort()
-			},
-		)
+		const originalReadFile = project.readFile.bind(project)
+		vi.spyOn(project, 'readFile').mockImplementation(async (path) => {
+			const bytes = await originalReadFile(path)
+			if (path === 'assets/new.webp') controller.abort()
+			return bytes
+		})
+
 		await expect(
 			registerPainterCandidate(project, {
 				...asset,
@@ -572,16 +611,17 @@ describe('crew.stop 工具写入栅栏', () => {
 				signal: controller.signal,
 			}),
 		).rejects.toMatchObject({ name: 'AbortError' })
-		expect((await project.readFile(old.asset.filePath)).toString('utf8')).toBe(
-			'上一版图像',
-		)
+		expect(await project.readFile(old.asset.filePath)).toEqual(red)
 		expect(project.store.getAsset(WORK_ID, assetId)).toEqual(old.asset)
-		expect(project.store.listAssetVersions(WORK_ID, assetId)).toEqual([
-			old.version,
+		expect(listAssetCandidates(project, WORK_ID, assetId)).toEqual([
+			expect.objectContaining({
+				candidateId: initial.candidate.candidateId,
+				state: 'adopted',
+			}),
 		])
 	})
 
-	it('writer_config_write：暂存配置期间停止不会覆盖配置或生成撤销提案', async () => {
+	it('writer_config_write：暂存配置期间停止不会覆盖配置或生成改动记录', async () => {
 		const { root, project } = await makeTempProject('stop-writer-config')
 		const config = createConfigStore(
 			root,

@@ -568,14 +568,14 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 							{
 								id: nextCallId(),
 								name: 'assets_read',
-								args: { action: 'inspect_versions', assetId: 'main_visual' },
+								args: { action: 'list_candidates', assetId: 'main_visual' },
 							},
 						])
 						return
 					}
 					if (toolResultCount === 1) {
 						const versionMatch = (toolMessages[0] ?? '').match(
-							/版本\s+([^\s（]+)/,
+							/候选图\s+([^\s（]+)/,
 						)
 						writeSseToolCalls(res, [
 							{

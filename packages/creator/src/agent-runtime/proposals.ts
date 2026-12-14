@@ -8,7 +8,6 @@ import type {
 	ProposalRecord,
 	ProposalTargetKind,
 	RejectProposalResult,
-	UndoProposalResult,
 } from '../domain/project'
 import {
 	type CrewTool,
@@ -37,7 +36,6 @@ export interface ProposalToolConfig<TParameters extends Schema<unknown>> {
 				summary: string
 				fields?: UiCardField[]
 				payload: Record<string, unknown>
-				undoSnapshot?: unknown
 		  }>
 		| {
 				targetKind: ProposalTargetKind
@@ -47,7 +45,6 @@ export interface ProposalToolConfig<TParameters extends Schema<unknown>> {
 				summary: string
 				fields?: UiCardField[]
 				payload: Record<string, unknown>
-				undoSnapshot?: unknown
 		  }
 	onProposalCreated?: (proposal: ProposalRecord, card: UiCard) => void
 }
@@ -155,7 +152,6 @@ export function createProposalTool<TParameters extends Schema<unknown>>(
 				sessionId: config.sessionId,
 				entryId: cardEntry.entryId,
 				actionKind: config.actionKind,
-				tier: 'confirm',
 				status: 'pending',
 				targetKind: built.targetKind,
 				targetId: built.targetId,
@@ -166,9 +162,6 @@ export function createProposalTool<TParameters extends Schema<unknown>>(
 					...(built.fields ? { fields: built.fields } : {}),
 					payload: built.payload,
 				},
-				...(built.undoSnapshot !== undefined
-					? { undoSnapshot: built.undoSnapshot }
-					: {}),
 			})
 			config.project.store.updateSessionStatus(
 				config.sessionId,
@@ -321,7 +314,7 @@ export function rejectPendingProposal(
 	return result
 }
 
-export function recordUndoableProposal(
+export function recordExecutedAction(
 	project: DomainProject,
 	input: {
 		workId: string
@@ -332,106 +325,40 @@ export function recordUndoableProposal(
 		targetRevision: number
 		title: string
 		summary: string
-		undoSnapshot: unknown
+		change: NonNullable<UiCard['change']>
 		now?: number
 	},
 ): { proposal: ProposalRecord; card: UiCard } {
-	const proposalId = randomUUID()
-	const card: UiCard = {
-		cardId: proposalId,
-		kind: 'proposal',
-		status: 'success',
-		title: sanitizeCardText(input.title),
-		summary: sanitizeCardText(input.summary),
-		actions: [
-			{
-				id: 'undo',
-				label: '撤销',
-				kind: 'secondary',
-				actionType: 'undo_proposal',
-				payload: { proposalId },
-			},
-		],
-	}
-	const cardEntry = persistUiCard(project, input.sessionId, card, {
-		actor: 'assistant',
-		...(input.now !== undefined ? { now: input.now } : {}),
-	})
-	const proposal = project.store.createProposal({
-		proposalId,
-		workId: input.workId,
-		sessionId: input.sessionId,
-		entryId: cardEntry.entryId,
-		actionKind: input.actionKind,
-		tier: 'undoable',
-		status: 'executed',
-		targetKind: input.targetKind,
-		targetId: input.targetId,
-		targetRevision: input.targetRevision,
-		summary: {
-			title: input.title,
-			summary: input.summary,
-		},
-		undoSnapshot: input.undoSnapshot,
-		...(input.now !== undefined ? { now: input.now } : {}),
-	})
-	return { proposal, card }
-}
-
-export async function undoRecordedProposal<T>(
-	project: DomainProject,
-	proposalId: string,
-	options: {
-		signal?: AbortSignal
-		getCurrentRevision?: (
-			proposal: ProposalRecord,
-		) => Promise<number | undefined> | number | undefined
-		applyRollback: (
-			snapshot: unknown,
-			proposal: ProposalRecord,
-		) => Promise<T> | T
-		now?: number
-	},
-): Promise<UndoProposalResult<T>> {
-	options.signal?.throwIfAborted()
-	const result = await project.store.undoProposal(proposalId, {
-		signal: options.signal,
-		getCurrentRevision: options.getCurrentRevision,
-		applyRollback: options.applyRollback,
-	})
-
-	if (result.ok) {
-		options.signal?.throwIfAborted()
-		const title = readProposalTitle(result.proposal)
-		const undoneCard: UiCard = {
-			cardId: result.proposal.proposalId,
+	return project.store.runInTransaction(() => {
+		const proposalId = randomUUID()
+		const card: UiCard = {
+			cardId: proposalId,
 			kind: 'proposal',
-			status: 'undone',
-			title: sanitizeCardText(title),
-			summary: `已撤销「${sanitizeCardText(title)}」，已恢复到修改前状态。`,
+			status: 'success',
+			title: sanitizeCardText(input.title),
+			summary: sanitizeCardText(input.summary),
+			change: input.change,
 		}
-		persistUiCard(project, result.proposal.sessionId, undoneCard, {
-			actor: 'user',
-			...(options.now !== undefined ? { now: options.now } : {}),
+		const cardEntry = persistUiCard(project, input.sessionId, card, {
+			actor: 'assistant',
+			...(input.now !== undefined ? { now: input.now } : {}),
 		})
-	} else if (result.reason === 'revision_conflict') {
-		options.signal?.throwIfAborted()
-		const proposal = project.store.getProposal(proposalId)
-		if (proposal) {
-			const title = readProposalTitle(proposal)
-			const warningCard: UiCard = {
-				cardId: proposal.proposalId,
-				kind: 'proposal',
-				status: 'warning',
-				title: `无法撤销「${sanitizeCardText(title)}」`,
-				summary: `目标内容已被后续修改覆盖（期望版本 ${result.expectedRevision}，当前版本 ${result.actualRevision}），为避免丢失新改动，未执行回滚。`,
-			}
-			persistUiCard(project, proposal.sessionId, warningCard, {
-				actor: 'system',
-				...(options.now !== undefined ? { now: options.now } : {}),
-			})
-		}
-	}
-
-	return result
+		const proposal = project.store.createProposal({
+			proposalId,
+			workId: input.workId,
+			sessionId: input.sessionId,
+			entryId: cardEntry.entryId,
+			actionKind: input.actionKind,
+			status: 'executed',
+			targetKind: input.targetKind,
+			targetId: input.targetId,
+			targetRevision: input.targetRevision,
+			summary: {
+				title: input.title,
+				summary: input.summary,
+			},
+			...(input.now !== undefined ? { now: input.now } : {}),
+		})
+		return { proposal, card }
+	})
 }

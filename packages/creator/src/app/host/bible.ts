@@ -8,7 +8,6 @@ import { confirmBibleBatch } from '../../bible/editing/patch'
 import { referenceSlotOf } from '../../bible/editing/sources'
 import { keepStaleAsset } from '../../bible/staleness'
 import { contentCopy } from '../../cache-copy'
-import { executeManualBibleWrite } from '../manual-bible-write'
 import type { CapabilityHandlerModule, HostHandlerContext } from './types'
 
 export const bibleHostModule: CapabilityHandlerModule<HostHandlerContext> = {
@@ -21,7 +20,7 @@ export const bibleHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			// references[].path 的工程内路径是持久真相，但 novelive://cache 只
 			// 服务 userData 缓存目录——出网前逐张复制成内容寻址的缓存副本，
 			// 界面 resourceUrl() 直用。文件缺失（作品包不含原图等）保留原路径
-			// 透出。回写安全：references 不进 bible.patch 可编辑字段，Agent
+			// 透出。Agent
 			// 提议的条目负载由创作端从自己的设定集读取构造，永不回吃 wire
 			// 上的投影路径。
 			const projectReferences = async <
@@ -67,16 +66,6 @@ export const bibleHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 		registry.register('bible.sourceParagraphs', async (input) => {
 			using project = await openBibleProject(ctx.dataDir, input.workId)
 			return await readSourceParagraphs(project, input)
-		})
-
-		registry.register('bible.patch', async (input) => {
-			using project = await openBibleProject(ctx.dataDir, input.workId)
-			return await executeManualBibleWrite({
-				mode: 'patch',
-				project,
-				input,
-				onChanged: (change) => ctx.publishBibleChanged(change),
-			})
 		})
 
 		registry.register('bible.confirmBatch', async (input) => {

@@ -1,7 +1,6 @@
 import type { UiCardField } from '../../../agent-runtime'
-import { registerPainterCandidate } from '../../../domain/assets'
+import { writeAssetPlaceholder } from '../../../domain/assets'
 import type { DomainProject, SessionRecord } from '../../../domain/project'
-import { withAssetWriteLock } from '../../../domain/script'
 import {
 	findOrCreateProducerSession,
 	generatePlaceholderWebp,
@@ -47,47 +46,23 @@ export async function fallbackToPlaceholder(input: {
 		toPlaceholderKind(task.kind),
 	)
 
-	const registered = await registerPainterCandidate(project, {
+	const result = await writeAssetPlaceholder(project, {
 		workId,
 		volumeId,
 		assetId: task.assetId,
 		kind: dbKind,
-		imageData: placeholderBytes,
+		bytes: placeholderBytes,
 		baseAssetId: task.baseAssetId,
 		sessionId: painterSession.sessionId,
-		promptSummary: '重试耗尽自动生成占位图',
-		inspectionSummary: safeReason,
-		adopt: true,
 		depicts: task.depicts,
 		actor: 'painter',
+		note: safeReason,
 		signal: input.signal,
-	})
-	input.signal?.throwIfAborted()
-
-	await withAssetWriteLock(project, workId, task.assetId, () => {
-		const latest = project.store.getAsset(workId, task.assetId)
-		if (latest) {
-			input.signal?.throwIfAborted()
-			project.store.upsertAsset({
-				workId,
-				assetId: latest.assetId,
-				kind: latest.kind,
-				scopeLevel: latest.scopeLevel,
-				scopeId: latest.scopeId,
-				baseAssetId: latest.baseAssetId ?? undefined,
-				filePath: latest.filePath,
-				status: 'placeholder',
-				activeVersionId: latest.activeVersionId ?? undefined,
-				revision: latest.revision,
-				depicts: latest.depicts ?? undefined,
-				metadata: {
-					...latest.metadata,
-					...(task.metadata ?? {}),
-					needsAttention: true,
-					lastFailureReason: safeReason,
-				},
-			})
-		}
+		metadata: {
+			...task.metadata,
+			needsAttention: true,
+			lastFailureReason: safeReason,
+		},
 	})
 	input.signal?.throwIfAborted()
 
@@ -135,8 +110,7 @@ export async function fallbackToPlaceholder(input: {
 		status: 'placeholder',
 		needsAttention: true,
 		attempts,
-		versionId: registered.version.versionId,
-		filePath: registered.asset.filePath,
+		filePath: result.asset.filePath,
 		lastFeedback: safeReason,
 		baseAssetId: task.baseAssetId,
 		painterSessionId: painterSession.sessionId,

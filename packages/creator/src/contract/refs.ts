@@ -3,11 +3,13 @@ import {
 	bool,
 	int,
 	map,
+	nullable,
 	obj,
 	oneOf,
 	opt,
 	type Static,
 	str,
+	union,
 } from '@earendil-works/pi-schema'
 
 /**
@@ -147,7 +149,6 @@ export const uiCardActionSchema = obj({
 	actionType: oneOf([
 		'approve_proposal',
 		'reject_proposal',
-		'undo_proposal',
 		'retry',
 		'switch_model',
 		'open_settings',
@@ -158,7 +159,15 @@ export const uiCardActionSchema = obj({
 })
 export type UiCardActionDto = Static<typeof uiCardActionSchema>
 
+export const cardChangeSchema = obj({
+	kind: oneOf(['text', 'image']),
+	before: nullable(str()),
+	after: str(),
+})
+export type CardChange = Static<typeof cardChangeSchema>
+
 export const uiCardSchema = obj({
+	change: opt(cardChangeSchema),
 	cardId: opt(str()),
 	kind: oneOf([
 		'tool_progress',
@@ -178,7 +187,6 @@ export const uiCardSchema = obj({
 		'pending_confirm',
 		'approved',
 		'rejected',
-		'undone',
 	]),
 	title: str(),
 	summary: str(),
@@ -198,3 +206,68 @@ export const attachmentInfoSchema = obj({
 	mimeType: nonEmptyId,
 })
 export type AttachmentInfoDto = Static<typeof attachmentInfoSchema>
+
+// 正式成果和快照用内容身份引用，不能只凭可能已被覆盖的路径查找。
+export const contentRefSchema = obj({
+	contentId: nonEmptyId,
+	path: nonEmptyId,
+})
+export type ContentRef = Static<typeof contentRefSchema>
+
+// 工程实体使用递增修订；编辑器文档使用内容摘要。
+const revision = union([int({ minimum: 0 }), nonEmptyId])
+export const objectRefSchema = obj({
+	kind: nonEmptyId,
+	id: nonEmptyId,
+	revision,
+	volumeId: opt(nonEmptyId),
+	chapterId: opt(nonEmptyId),
+	sceneId: opt(nonEmptyId),
+	assetId: opt(nonEmptyId),
+	contentRef: opt(contentRefSchema),
+})
+export type ObjectRef = Static<typeof objectRefSchema>
+
+export const inputRefSchema = obj({
+	chapterId: opt(nonEmptyId),
+	inputChapterRevision: opt(revision),
+	chapterSnapshotRef: opt(contentRefSchema),
+	assetId: opt(nonEmptyId),
+	assetRevision: opt(int({ minimum: 0 })),
+	baseAssetId: opt(nonEmptyId),
+	baseRef: opt(contentRefSchema),
+	styleRef: opt(contentRefSchema),
+	styleSnapshotRef: opt(contentRefSchema),
+	upstreamResultRefs: arr(contentRefSchema),
+})
+export type InputRef = Static<typeof inputRefSchema>
+
+export const decisionRefSchema = obj({
+	workId: nonEmptyId,
+	itemId: nonEmptyId,
+	gateId: opt(nonEmptyId),
+	partId: opt(nonEmptyId),
+	proposalId: nonEmptyId,
+	decisionKind: nonEmptyId,
+	target: objectRefSchema,
+	resultRevision: revision,
+	allowedActions: arr(oneOf(['approve', 'reject', 'return'])),
+	orderedCandidateIds: opt(arr(nonEmptyId)),
+	selectedCandidateId: opt(nonEmptyId),
+})
+export type DecisionRef = Static<typeof decisionRefSchema>
+
+export const candidateGroupRefSchema = obj({
+	workId: nonEmptyId,
+	groupId: nonEmptyId,
+	assetIds: arr(nonEmptyId),
+})
+export type CandidateGroupRef = Static<typeof candidateGroupRefSchema>
+
+export const publicationRefSchema = obj({
+	workId: nonEmptyId,
+	chapterId: nonEmptyId,
+	publicationId: nonEmptyId,
+	chapterRevision: revision,
+})
+export type PublicationRef = Static<typeof publicationRefSchema>

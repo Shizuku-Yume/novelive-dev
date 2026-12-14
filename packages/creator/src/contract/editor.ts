@@ -131,18 +131,6 @@ const chapterSnapshot = obj({
 	scenes: arr(scene),
 	markSuggestions: arr(markSuggestion),
 })
-const historyEntry = obj({
-	id: text,
-	at: text,
-	origin: oneOf(['creator', 'agent', 'undo']),
-	kind: text,
-	chapterId: opt(entityId),
-	sceneId: opt(sceneId),
-	lineId: opt(lineId),
-	assetId: opt(assetId),
-	previous: nullable(str()),
-	next: nullable(str()),
-})
 const ruleTarget = union([
 	obj({ scope: lit('work') }),
 	obj({ scope: lit('chapter'), chapterId: entityId }),
@@ -175,10 +163,6 @@ const pendingCandidates = obj({
 const pendingResult = union([pendingRewrite, pendingCandidates])
 export type PendingResult = Static<typeof pendingResult>
 
-/**
- * 设定集分类键（复数）：`bible.patch` 的 `category` 与 `bible.confirmBatch`
- * 的 `entries[].kind` / `category` 共用同一份枚举。
- */
 const bibleCategory = oneOf([
 	'characters',
 	'locations',
@@ -199,9 +183,6 @@ export const editorCommands = {
 			speakerNames: map(str()),
 			settings: workSettingsSchema,
 			settingsRevision: revisionSchema,
-			// 跨会话撤销（ED-6）：打开时从历史条目重建的 undo 栈，
-			// 每个元素一组（同一次保存的多行编辑以逗号连接 sceneId:lineId）。
-			undoLines: arr(text),
 		}),
 	},
 	'editor.close': { input: obj(openEditor), output: obj({ closed: bool() }) },
@@ -221,39 +202,13 @@ export const editorCommands = {
 		}),
 		output: chapterSnapshot,
 	},
-	// Undo one batch group atomically. The output carries the forward batch
-	// so the client can rebuild its redo bookkeeping: group entry i undoes
-	// forward edit i, and redoing means re-applying the forward group as a
-	// batch — insert redos restore the original line id via the reinsertion
-	// contract (`lineId` + `#id` suffix in the text).
-	'editor.undo': {
-		input: obj({ ...openEditor, ...versioned }),
-		output: obj({
-			chapter: chapterSnapshot,
-			undoLines: arr(text),
-			undone: arr(obj({ sceneId, edit: lineEdit })),
-		}),
-	},
 	'editor.snapshot': {
-		input: obj({ ...chapterTarget, editorId: opt(text) }),
+		input: obj(chapterTarget),
 		output: obj({
 			chapter: chapterSnapshot,
 			settings: workSettingsSchema,
 			settingsRevision: revisionSchema,
-			undoLines: arr(text),
 		}),
-	},
-	'editor.history': {
-		input: obj({ ...workTarget, chapterId: opt(entityId) }),
-		output: obj({ entries: arr(historyEntry) }),
-	},
-	// 历史图片条目的 before/after 缩略图（ED-10）：before 是历史归档
-	// （`history/assets/<id>/<uuid>.webp`），after 是注册表在册素材
-	// （`assets/….webp`）——两类项目相对 webp 路径复制进缓存展示，
-	// 其他路径一律拒绝。
-	'editor.resolveHistoryAsset': {
-		input: obj({ ...workTarget, path: str({ minLength: 1 }) }),
-		output: nullable(obj({ cachePath: str({ minLength: 1 }) })),
 	},
 	'editor.saveRules': {
 		input: obj({
@@ -388,23 +343,6 @@ export const editorCommands = {
 				}),
 			),
 		}),
-	},
-	// Audited direct edit of one entry's description fields (no model):
-	// same optimistic-revision machinery as proposal resolution. `changes`
-	// maps field names to their new text; nested fields use dotted paths
-	// (`appearance.description`, costume/expression/variant entries as
-	// `costumes.<id>`, `expressions.<id>`, `variants.<id>`). An empty string
-	// clears an optional field.
-	'bible.patch': {
-		input: obj({
-			...workTarget,
-			volumeId: entityId,
-			category: bibleCategory,
-			entryId: entityId,
-			expectedRevision: revisionSchema,
-			changes: map(str()),
-		}),
-		output: obj({ revision: revisionSchema }),
 	},
 	// 批量确认候选（D2）：一次加锁把一批无冲突 candidate 条目提升为
 	// confirmed，写盘原子化，只发一个 bible.changed（reason: 'confirm'）。

@@ -1,6 +1,7 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { sanitizeUserFacingError } from '../../../agent-runtime'
 import { assetCardLabel } from '../../../domain/assets'
+import { ExecutionStore } from '../../../domain/execution'
 import type {
 	AssetPoolInspectInput,
 	AssetPoolInspectVerdict,
@@ -54,6 +55,16 @@ export async function defaultInspectAsset(
 		imageBlock = undefined
 	}
 
+	const executions = new ExecutionStore(project)
+	const priorInterruptedTurn = executions.interruptedTurn(
+		input.supervisorSession.sessionId,
+	)
+	const turnNeedsReconciliation = () => {
+		const current = executions.interruptedTurn(
+			input.supervisorSession.sessionId,
+		)
+		return current !== undefined && current !== priorInterruptedTurn
+	}
 	const sinceSeq = getLatestEntrySeq(project, input.supervisorSession.sessionId)
 	const promptText = [
 		`请验收资产「${input.task.assetId}」的候选版本「${input.versionId}」（第 ${input.attempt}/${input.maxAttempts} 次验收）。`,
@@ -128,6 +139,13 @@ export async function defaultInspectAsset(
 			return { approved: false, feedback }
 		}
 
+		if (turnNeedsReconciliation()) {
+			return {
+				approved: false,
+				requestUncertain: true,
+				feedback: '美术验收请求结果尚未核实。',
+			}
+		}
 		const assistantText = extractTextFromAssistantMessage(
 			result.lastAssistantMessage,
 		)
@@ -140,6 +158,13 @@ export async function defaultInspectAsset(
 	} catch (error) {
 		if (isAbortError(error, input.signal)) {
 			return { approved: false, feedback: '美术验收已取消。' }
+		}
+		if (turnNeedsReconciliation()) {
+			return {
+				approved: false,
+				requestUncertain: true,
+				feedback: '美术验收请求结果尚未核实。',
+			}
 		}
 		return {
 			approved: false,

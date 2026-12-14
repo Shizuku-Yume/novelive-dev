@@ -6,7 +6,8 @@
  * 先经本模块翻译为章节标题、卷名、资产展示名或通用中文占位词。
  */
 import { resolveInheritedBible } from '../bible'
-import type { AnchorKind, AssetVersionStatus, DomainProject } from '../project'
+import type { AnchorKind, DomainProject } from '../project'
+import { listAssetCandidates } from './candidates'
 import { type AssetCardLabelNames, assetCardLabel } from './labels'
 
 /** 匹配正文里的内部标识：章/卷/段编号、旧 vol 前缀与 UUID。 */
@@ -274,32 +275,17 @@ export function createDisplayTextResolver(
 	}
 }
 
-export const ASSET_VERSION_STATUS_LABELS: Record<AssetVersionStatus, string> = {
-	candidate: '候选',
-	adopted: '已采用',
-	rejected: '已弃用',
-}
-
-/**
- * 资产版本编号 → 卡片展示标签（`第 N 版`）：按资产版本时间线求位次，
- * 原始 UUID 只留在机器 payload 里，不上卡片。
- */
-export function assetVersionDisplayLabel(
+export function assetCandidateDisplayLabel(
 	project: DomainProject,
 	workId: string,
 	assetId: string,
-	versionId: string | undefined,
+	candidateId: string | undefined,
 ): string {
-	if (!versionId) {
-		return '已生成'
-	}
-	const history = project.store.listAssetVersions(workId, assetId)
-	const index = history.findIndex((item) => item.versionId === versionId)
-	if (index === -1) {
-		return '已生成'
-	}
-	const statusLabel = ASSET_VERSION_STATUS_LABELS[history[index].status]
-	return statusLabel
-		? `第 ${index + 1} 版（${statusLabel}）`
-		: `第 ${index + 1} 版`
+	const candidates = listAssetCandidates(project, workId, assetId)
+	const index = candidates.findIndex(
+		(candidate) => candidate.candidateId === candidateId,
+	)
+	if (index === -1) return '已生成'
+	const state = candidates[index].state
+	return `候选图 ${index + 1}（${state === 'adopted' ? '已采用' : state === 'rejected' ? '已弃用' : '待核对'}）`
 }

@@ -70,6 +70,7 @@ export type AssetPoolPaintOutcome =
 	| {
 			ok: false
 			unsupported?: boolean
+			requestUncertain?: boolean
 			contentPolicyRevisionRequired?: boolean
 			errorMessage?: string
 	  }
@@ -93,6 +94,7 @@ export type AssetPoolInspectVerdict =
 	| {
 			approved: false
 			feedback: string
+			requestUncertain?: boolean
 			contentPolicyRevisionRequired?: boolean
 	  }
 

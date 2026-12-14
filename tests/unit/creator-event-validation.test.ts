@@ -47,7 +47,7 @@ describe('event payload schemas at the transport boundaries', () => {
 				payload: {
 					workId: '1b4833c0-f854-4ca4-aec8-eea2752f030a',
 					volumeId: 'v1',
-					reason: 'patch',
+					reason: 'proposal',
 				},
 			},
 			{
@@ -81,7 +81,7 @@ describe('event payload schemas at the transport boundaries', () => {
 	test('receiver-side frame validation rejects an invalid payload of a known kind', () => {
 		const badBible = frameOf({
 			type: 'bible.changed',
-			payload: { workId: '', volumeId: 'v1', reason: 'patch' },
+			payload: { workId: '', volumeId: 'v1', reason: 'proposal' },
 		})
 		expect(creatorFrame.check(badBible)).toBe(false)
 		const badLibrary = frameOf({
@@ -89,6 +89,21 @@ describe('event payload schemas at the transport boundaries', () => {
 			payload: { workId: '' },
 		})
 		expect(creatorFrame.check(badLibrary)).toBe(false)
+	})
+
+	test('rejects the obsolete manual Bible patch event reason', () => {
+		expect(
+			creatorFrame.check(
+				frameOf({
+					type: 'bible.changed',
+					payload: {
+						workId: '1b4833c0-f854-4ca4-aec8-eea2752f030a',
+						volumeId: 'v1',
+						reason: 'patch',
+					},
+				}),
+			),
+		).toBe(false)
 	})
 
 	test('receiver-side frame validation rejects unknown event kinds', () => {

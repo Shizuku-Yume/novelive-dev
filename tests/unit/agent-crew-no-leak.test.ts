@@ -270,7 +270,6 @@ describe('agent-crew 零外泄合约：会话/卡片/提案 DTO 只含创作者�
 			workId: FIXED_WORK_ID,
 			sessionId: session.sessionId,
 			actionKind: 'edit_scene:replace_lines',
-			tier: 'confirm',
 			targetKind: 'chapter',
 			targetId: chapterId,
 			targetRevision: 1,

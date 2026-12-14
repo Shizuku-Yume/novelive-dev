@@ -12,7 +12,6 @@ import {
 	type Schema,
 	type Static,
 	str,
-	union,
 } from '@earendil-works/pi-schema'
 import {
 	assetRegistrySchema,
@@ -26,7 +25,7 @@ import {
 	timelineEntrySchema,
 	workId,
 } from '@novelive/format/model'
-import { nonEmptyId, uiCardFieldSchema } from './refs'
+import { contentRefSchema, nonEmptyId, uiCardFieldSchema } from './refs'
 
 // 画布与设定集资产分片：canvas 快照、资产版本、bible 资产 DTO 与命令。
 
@@ -73,21 +72,34 @@ export const canvasSnapshotSchema = obj({
 })
 export type CanvasSnapshotDto = Static<typeof canvasSnapshotSchema>
 
-export const assetVersionSchema = obj({
-	versionId: nonEmptyId,
-	workId,
-	assetId: nonEmptyId,
-	origin: oneOf(['painter', 'user']),
-	sessionId: nullable(str()),
-	entryId: nullable(str()),
-	filePath: nonEmptyId,
+const assetCandidateSchema = obj({
+	candidateId: nonEmptyId,
+	targetRevision: int({ minimum: 0 }),
+	styleRef: nullable(contentRefSchema),
+	baseRef: nullable(contentRefSchema),
+	state: oneOf(['pending', 'adopted', 'rejected']),
 	cachePath: opt(str()),
-	status: oneOf(['candidate', 'adopted', 'rejected']),
-	promptSummary: nullable(str()),
-	inspectionSummary: nullable(str()),
-	createdAt: int({ minimum: 0 }),
 })
-export type AssetVersionDto = Static<typeof assetVersionSchema>
+export type AssetCandidateDto = Static<typeof assetCandidateSchema>
+
+const assetCandidateGroupSchema = obj({
+	groupId: nonEmptyId,
+	workId,
+	state: oneOf(['pending', 'closed']),
+	targets: arr(
+		obj({
+			assetId: nonEmptyId,
+			decision: oneOf(['pending', 'adopted', 'abandoned']),
+			candidates: arr(assetCandidateSchema),
+		}),
+	),
+})
+
+const assetReferenceSchema = obj({
+	referenceId: nonEmptyId,
+	filename: nonEmptyId,
+	cachePath: opt(str()),
+})
 
 export const bibleAssetSchema = obj({
 	assetId: nonEmptyId,
@@ -113,7 +125,7 @@ export const bibleAssetSchema = obj({
 		'stale',
 		'needs_attention',
 	]),
-	activeVersionId: nullable(str()),
+	currentContent: nullable(contentRefSchema),
 	revision: int({ minimum: 0 }),
 	provenance: opt(oneOf(['series', 'volume', 'work'])),
 	depicts: opt(
@@ -124,7 +136,6 @@ export const bibleAssetSchema = obj({
 			}),
 		),
 	),
-	versions: arr(assetVersionSchema),
 	updatedAt: int({ minimum: 0 }),
 })
 export type BibleAssetDto = Static<typeof bibleAssetSchema>
@@ -146,14 +157,7 @@ export const assetChangedEventSchema = obj({
 			'style',
 			'illustration',
 		]),
-		reason: oneOf([
-			'painted',
-			'uploaded',
-			'restored',
-			'adopted',
-			'placeholder',
-			'stale',
-		]),
+		reason: oneOf(['painted', 'uploaded', 'adopted', 'placeholder', 'stale']),
 		cachePath: opt(str()),
 	}),
 })
@@ -163,28 +167,6 @@ export const assetChangedEvent = compile(assetChangedEventSchema)
 export const assetEventSchemas = {
 	'asset.changed': assetChangedEventSchema,
 } as const satisfies Record<string, Schema>
-
-// --- Bible Asset detail & entry update schemas ---
-
-const bibleCollectionSchema = oneOf([
-	'character',
-	'location',
-	'relation',
-	'timeline',
-	'foreshadowing',
-	'style',
-	'glossary',
-])
-
-const bibleEntryPayloadSchema = union([
-	characterSchema,
-	locationSchema,
-	relationSchema,
-	timelineEntrySchema,
-	foreshadowingEntrySchema,
-	styleSchema,
-	glossaryEntrySchema,
-])
 
 export const bibleAssetsListOutputSchema = obj({
 	workId,
@@ -234,6 +216,12 @@ export const canvasCommands = {
 	},
 }
 
+const formalAssetWriteOutputSchema = obj({
+	asset: bibleAssetSchema,
+	currentContent: contentRefSchema,
+	staleDependentAssetIds: arr(str()),
+})
+
 export const bibleAssetsCommands = {
 	'bibleAssets.list': {
 		input: obj({
@@ -249,12 +237,15 @@ export const bibleAssetsCommands = {
 		}),
 		output: obj({
 			asset: bibleAssetSchema,
+			references: arr(assetReferenceSchema),
+			candidateGroupIds: arr(nonEmptyId),
 		}),
 	},
 	'bibleAssets.replaceUpload': {
 		input: obj({
 			workId,
 			assetId: nonEmptyId,
+			targetRevision: int({ minimum: 0 }),
 			kind: opt(
 				oneOf([
 					'character',
@@ -270,34 +261,38 @@ export const bibleAssetsCommands = {
 			dataBase64: str({ minLength: 1 }),
 			note: opt(str()),
 		}),
-		output: obj({
-			asset: bibleAssetSchema,
-			version: assetVersionSchema,
-			staleDependentAssetIds: arr(str()),
-		}),
+		output: formalAssetWriteOutputSchema,
 	},
-	'bibleAssets.restoreVersion': {
+	'bibleAssets.uploadReference': {
 		input: obj({
 			workId,
 			assetId: nonEmptyId,
-			versionId: nonEmptyId,
+			filename: nonEmptyId,
+			targetRevision: int({ minimum: 0 }),
+			dataBase64: nonEmptyId,
 		}),
-		output: obj({
-			asset: bibleAssetSchema,
-			version: assetVersionSchema,
-			staleDependentAssetIds: arr(str()),
-		}),
+		output: obj({ reference: assetReferenceSchema }),
+	},
+	'bibleAssets.listReferences': {
+		input: obj({ workId, assetId: nonEmptyId }),
+		output: obj({ references: arr(assetReferenceSchema) }),
+	},
+	'bibleAssets.candidateGroup': {
+		input: obj({ workId, groupId: nonEmptyId }),
+		output: assetCandidateGroupSchema,
 	},
 	'bibleAssets.adoptCandidate': {
 		input: obj({
 			workId,
 			assetId: nonEmptyId,
-			versionId: nonEmptyId,
+			candidateId: nonEmptyId,
+			targetRevision: int({ minimum: 0 }),
 		}),
-		output: obj({
-			asset: bibleAssetSchema,
-			version: assetVersionSchema,
-		}),
+		output: formalAssetWriteOutputSchema,
+	},
+	'bibleAssets.abandonCandidate': {
+		input: obj({ workId, groupId: nonEmptyId, assetId: nonEmptyId }),
+		output: assetCandidateGroupSchema,
 	},
 	'bibleAssets.sourcePage': {
 		input: obj({
@@ -326,21 +321,6 @@ export const bibleAssetsCommands = {
 				}),
 			),
 			nextCursor: nullable(str()),
-		}),
-	},
-	'bibleAssets.updateEntry': {
-		input: obj({
-			workId,
-			collection: bibleCollectionSchema,
-			entry: bibleEntryPayloadSchema,
-			targetScope: opt(oneOf(['series', 'volume', 'work'])),
-		}),
-		output: obj({
-			collection: bibleCollectionSchema,
-			entry: bibleEntryPayloadSchema,
-			scopeLevel: oneOf(['series', 'volume', 'work']),
-			workRevision: int({ minimum: 0 }),
-			staleAssetIds: arr(str()),
 		}),
 	},
 }

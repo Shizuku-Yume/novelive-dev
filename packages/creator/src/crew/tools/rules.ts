@@ -13,7 +13,7 @@ import {
 import {
 	type CrewTool,
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 	type UiCardField,
 } from '../../agent-runtime'
@@ -25,6 +25,7 @@ import {
 	CREW_ROLES,
 	type CrewRole,
 	type DomainProject,
+	fieldChanges,
 	type RoleRuleRecord,
 	type RuleRole,
 } from '../../domain/project'
@@ -49,6 +50,23 @@ export interface WriterConfigSnapshot {
 	constraints: string
 	sampling?: WriterSamplingConfig
 	replacements: WriterReplacementRule[]
+}
+
+function configFields(config: WriterConfigSnapshot) {
+	return {
+		文风设定: config.style,
+		约束说明: config.constraints,
+		温度: String(config.sampling?.temperature ?? '默认'),
+		核采样: String(config.sampling?.topP ?? '默认'),
+		输出上限: String(config.sampling?.maxOutputTokens ?? '默认'),
+		后处理替换规则: config.replacements
+			.map(
+				(rule, index) =>
+					(rule.name || '规则 ' + (index + 1)) +
+					(rule.enabled === false ? '（停用）' : '（启用）'),
+			)
+			.join('\n'),
+	}
 }
 
 export interface WriterConfigStore {
@@ -434,7 +452,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						sourceSessionId: ctx.sessionId,
 					})
 					signal?.throwIfAborted()
-					const { proposal } = recordUndoableProposal(ctx.project, {
+					const { proposal } = recordExecutedAction(ctx.project, {
 						workId: ctx.workId,
 						sessionId: ctx.sessionId,
 						actionKind: 'rules.write',
@@ -443,10 +461,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						targetRevision: 1,
 						title: `新增${ruleRoleLabel(created.role)}规则`,
 						summary: `已新增规则：${created.text}`,
-						undoSnapshot: {
-							op: 'add',
-							createdRuleId: created.ruleId,
-						},
+						change: { kind: 'text', before: '', after: created.text },
 					})
 					return {
 						content: [
@@ -542,7 +557,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						now: existing.createdAt,
 					})
 					signal?.throwIfAborted()
-					const { proposal } = recordUndoableProposal(ctx.project, {
+					const { proposal } = recordExecutedAction(ctx.project, {
 						workId: ctx.workId,
 						sessionId: ctx.sessionId,
 						actionKind: 'rules.write',
@@ -551,9 +566,10 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						targetRevision: 1,
 						title: `更新${ruleRoleLabel(updated.role)}规则`,
 						summary: `已更新规则为：${updated.text}`,
-						undoSnapshot: {
-							op: 'update',
-							previous: existing,
+						change: {
+							kind: 'text',
+							before: existing.text,
+							after: updated.text,
 						},
 					})
 					return {
@@ -582,7 +598,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					)
 					const stateText = toggled.enabled ? '已启用' : '已停用'
 					signal?.throwIfAborted()
-					const { proposal } = recordUndoableProposal(ctx.project, {
+					const { proposal } = recordExecutedAction(ctx.project, {
 						workId: ctx.workId,
 						sessionId: ctx.sessionId,
 						actionKind: 'rules.write',
@@ -591,10 +607,10 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						targetRevision: 1,
 						title: `${toggled.enabled ? '启用' : '停用'}${ruleRoleLabel(toggled.role)}规则`,
 						summary: `规则「${toggled.text}」${stateText}。`,
-						undoSnapshot: {
-							op: 'toggle',
-							ruleId: toggled.ruleId,
-							previousEnabled: existing.enabled,
+						change: {
+							kind: 'text',
+							before: existing.enabled ? '启用' : '停用',
+							after: toggled.enabled ? '启用' : '停用',
 						},
 					})
 					return {
@@ -617,7 +633,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 
 				ctx.project.store.deleteRoleRule(existing.ruleId)
 				signal?.throwIfAborted()
-				const { proposal } = recordUndoableProposal(ctx.project, {
+				const { proposal } = recordExecutedAction(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
 					actionKind: 'rules.write',
@@ -626,10 +642,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 					targetRevision: 1,
 					title: `删除${ruleRoleLabel(existing.role)}规则`,
 					summary: `已删除规则：${existing.text}`,
-					undoSnapshot: {
-						op: 'remove',
-						previous: existing,
-					},
+					change: { kind: 'text', before: existing.text, after: '' },
 				})
 				return {
 					content: [
@@ -692,15 +705,6 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						{
 							label: '规则内容',
 							value: sanitizeCardText(resolveDisplayText(details.summaryText)),
-						},
-					],
-					actions: [
-						{
-							id: 'undo',
-							label: '撤销',
-							kind: 'secondary',
-							actionType: 'undo_proposal',
-							payload: { proposalId: details.proposalId },
 						},
 					],
 				}
@@ -880,38 +884,41 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 
 			signal?.throwIfAborted()
 			let proposalId: string | undefined
-			const updated = await ctx.writerConfigStore.update(
-				(before) => ({
-					...before,
-					...patch,
-					...(patch.sampling && {
-						sampling: { ...before.sampling, ...patch.sampling },
-					}),
+			const applyConfig = (
+				before: WriterConfigSnapshot,
+			): WriterConfigSnapshot => ({
+				...before,
+				...patch,
+				...(patch.sampling && {
+					sampling: { ...before.sampling, ...patch.sampling },
 				}),
-				{
-					signal,
-					onCommit(before) {
-						proposalId = ctx.project.store.runInTransaction(
-							() =>
-								recordUndoableProposal(ctx.project, {
-									workId: ctx.workId,
-									sessionId: ctx.sessionId,
-									actionKind: 'writer.config.write',
-									targetKind: 'rule',
-									targetId: 'writer_config',
-									targetRevision: 1,
-									title: '更新编剧配置',
-									summary:
-										changedFields.length > 0
-											? `已更新编剧配置：${changedFields.join('、')}。`
-											: '已保存编剧配置。',
-									undoSnapshot: before,
-								}).proposal.proposalId,
-						)
-					},
+			})
+			const updated = await ctx.writerConfigStore.update(applyConfig, {
+				signal,
+				onCommit(before) {
+					proposalId = ctx.project.store.runInTransaction(
+						() =>
+							recordExecutedAction(ctx.project, {
+								workId: ctx.workId,
+								sessionId: ctx.sessionId,
+								actionKind: 'writer.config.write',
+								targetKind: 'rule',
+								targetId: 'writer_config',
+								targetRevision: 1,
+								title: '更新编剧配置',
+								summary:
+									changedFields.length > 0
+										? `已更新编剧配置：${changedFields.join('、')}。`
+										: '已保存编剧配置。',
+								change: fieldChanges(
+									configFields(before),
+									configFields(applyConfig(before)),
+								),
+							}).proposal.proposalId,
+					)
 				},
-			)
-			if (!proposalId) throw new Error('编剧配置未记录撤销提案。')
+			})
+			if (!proposalId) throw new Error('编剧配置未记录改动。')
 
 			return {
 				content: [
@@ -978,17 +985,6 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						value: `${details.config.replacements.length} 条`,
 					},
 				],
-				actions: details.proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId: details.proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})

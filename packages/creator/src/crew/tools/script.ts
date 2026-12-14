@@ -3,7 +3,7 @@ import { arr, bool, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { projectFiles } from '@novelive/format/model'
 import {
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 	type UiCard,
 	type UiCardField,
@@ -24,6 +24,7 @@ import {
 	readChapterScripts,
 	readSceneScript,
 	saveSceneScript,
+	scriptChange,
 	validateSceneScript,
 } from '../../domain/script'
 
@@ -711,7 +712,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		name: 'edit_scene',
 		label: '编辑剧本场景',
 		description:
-			'精确按句（保留 #xxxx 稳定句号）或整场替换修改章节的 .nvs 剧本（严格仅编剧 writer 可用，自动校验语法、递增版本号、检测下游冲突并记录可撤销提案）。',
+			'精确按句（保留 #xxxx 稳定句号）或整场替换修改章节的 .nvs 剧本（严格仅编剧 writer 可用，自动校验语法、递增版本号、检测下游冲突并记录改动前后）。',
 		parameters: editSceneParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -829,6 +830,10 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					})
 				}
 
+				let proposalId: string | undefined
+				let sceneLabel = '对应场景'
+				let conflictRoles = ''
+				let summaryText = ''
 				const saveResult = await saveSceneScript(ctx.project, {
 					ref,
 					sceneId: params.sceneId,
@@ -837,47 +842,37 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					expectedRevision: params.expectedRevision,
 					customMarks,
 					signal,
-				})
+					onRecord(saved, sceneIndex) {
+						if (sceneIndex >= 0) sceneLabel = `场景 ${sceneIndex + 1}`
+						const hasConflict =
+							saved.downstreamConflict.requiresProducerDecision
+						conflictRoles = saved.downstreamConflict.activeSessions
+							.map((s) => ROLE_LABELS[s.role] ?? s.role)
+							.join('、')
+						summaryText =
+							params.summary !== undefined
+								? resolveDisplayText(sanitizeCardText(params.summary))
+								: `已保存${sceneLabel}的剧本修改（章节版本升至 v${saved.revision}）${hasConflict ? `；注意：下游「${conflictRoles}」正在运行中，请通知制片人协调衔接` : ''}。`
 
+						proposalId = recordExecutedAction(ctx.project, {
+							workId: ctx.workId,
+							sessionId: ctx.sessionId,
+							actionKind: `edit_scene:${params.mode}`,
+							targetKind: 'chapter',
+							targetId: params.chapterId,
+							targetRevision: saved.revision,
+							title: '编辑剧本场景',
+							summary: summaryText,
+							change: scriptChange(saved.previousSource ?? '', nextSource),
+						}).proposal.proposalId
+					},
+				})
+				if (!proposalId) throw new Error('剧本改动未写入会话。')
 				const warningMessages = saveResult.warnings.map((w) =>
 					formatDiagnosticChinese(w),
 				)
 				const hasConflict =
 					saveResult.downstreamConflict.requiresProducerDecision
-				const conflictRoles = saveResult.downstreamConflict.activeSessions
-					.map((s) => ROLE_LABELS[s.role] ?? s.role)
-					.join('、')
-
-				const chapterDoc = await ctx.project
-					.readOptional(projectFiles.chapter(ref))
-					.catch(() => undefined)
-				const sceneIndex = chapterDoc?.sceneIds?.indexOf(params.sceneId) ?? -1
-				const sceneLabel =
-					sceneIndex >= 0 ? `场景 ${sceneIndex + 1}` : '对应场景'
-
-				const summaryText =
-					params.summary !== undefined
-						? resolveDisplayText(sanitizeCardText(params.summary))
-						: `已保存${sceneLabel}的剧本修改（章节版本升至 v${saveResult.revision}）${hasConflict ? `；注意：下游「${conflictRoles}」正在运行中，请通知制片人协调衔接` : ''}。`
-
-				signal?.throwIfAborted()
-				const { proposal } = recordUndoableProposal(ctx.project, {
-					workId: ctx.workId,
-					sessionId: ctx.sessionId,
-					actionKind: `edit_scene:${params.mode}`,
-					targetKind: 'chapter',
-					targetId: params.chapterId,
-					targetRevision: saveResult.revision,
-					title: '编辑剧本场景',
-					summary: summaryText,
-					undoSnapshot: {
-						chapterId: params.chapterId,
-						volumeId,
-						sceneId: params.sceneId,
-						previousSource: saveResult.previousSource ?? null,
-						revision: saveResult.revision,
-					},
-				})
 
 				const textParts = [summaryText]
 				if (warningMessages.length > 0) {
@@ -905,7 +900,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							...saveResult.downstreamConflict,
 							hasConflict,
 						},
-						proposalId: proposal.proposalId,
+						proposalId,
 						summaryText,
 					},
 				}
@@ -992,17 +987,6 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				),
 				fields,
 				...(hasConflict ? { badges: ['存在下游进行中任务'] } : {}),
-				actions: details.proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId: details.proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})

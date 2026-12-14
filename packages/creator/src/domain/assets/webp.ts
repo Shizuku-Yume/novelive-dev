@@ -2,7 +2,9 @@ import sharp from 'sharp'
 
 export type DomainAssetErrorCode =
 	| 'invalid_image'
-	| 'version_not_found'
+	| 'candidate_not_found'
+	| 'candidate_closed'
+	| 'candidate_stale'
 	| 'asset_not_found'
 	| 'file_missing'
 

@@ -19,7 +19,12 @@ import { type ImageCapability, type ImageConfig, imageError } from './error'
 import { resolveImageCapabilities } from './size'
 
 export type ImageDimensions = { width: number; height: number }
-export type ModelOptions = { signal?: AbortSignal; replay?: ReplayOptions }
+export type ModelOptions = {
+	signal?: AbortSignal
+	replay?: ReplayOptions
+	requestKey?: string
+	onAccepted?: (providerRef: string) => void
+}
 export type RenderImage = ReturnType<typeof imageRenderer>
 
 function checkedReplay(fetch: typeof globalThis.fetch) {
@@ -187,7 +192,7 @@ function imageRequest(
 		apiKey: config.apiKey,
 		fetch: Object.assign(replay.fetch, { Response }),
 		timeout,
-		maxRetries: 2,
+		maxRetries: options.requestKey ? 0 : 2,
 	})
 	return async (
 		prompt: string,
@@ -214,6 +219,9 @@ function imageRequest(
 			: {}
 		const requestOptions = {
 			signal,
+			...(options.requestKey
+				? { headers: { 'X-Client-Request-Id': options.requestKey } }
+				: {}),
 			...(metered
 				? {
 						// The SDK timer starts before budget admission, while the
@@ -238,7 +246,8 @@ function imageRequest(
 		let generationSucceeded = false
 		try {
 			signal?.throwIfAborted()
-			let transientRetries = refs.length ? transientParameterRetries : 0
+			let transientRetries =
+				refs.length && !options.requestKey ? transientParameterRetries : 0
 			// 下发语句从不携带流式参数，重载解析恒落在非流式的
 			// APIPromise<ImagesResponse> 上。
 			let generation!: APIPromise<ImagesResponse>
@@ -305,6 +314,8 @@ function imageRequest(
 			}
 			const raw = await generation.asResponse()
 			generationSucceeded = raw.ok
+			const providerRef = raw.headers.get('x-request-id')
+			if (providerRef) options.onAccepted?.(providerRef)
 			const response = await generation
 			// Image rows carry the connection identity the config layer attached
 			// to the resolved image config. Cost is priced when the endpoint
@@ -401,7 +412,7 @@ function imageRequest(
 			const failure = imageError(error, capability, signal)
 			const status = error instanceof OpenAI.APIError ? error.status : undefined
 			const doNotRegenerate =
-				metered &&
+				(metered || options.requestKey !== undefined) &&
 				(generationSucceeded ||
 					error instanceof OpenAI.APIConnectionError ||
 					status === 408 ||

@@ -199,24 +199,33 @@ export async function publishV8Chapter(page: Page, workId: string) {
 				}
 			})
 			.toEqual({ status: 'done', answered: true })
-		const { asset } = await callCreator(page, 'bibleAssets.get', {
-			workId,
-			assetId: candidateAssetId,
-		})
-		const candidate = asset.versions.find(
-			(v) => v.status === 'candidate' && v.sessionId === sessionId,
+		const { asset, candidateGroupIds } = await callCreator(
+			page,
+			'bibleAssets.get',
+			{
+				workId,
+				assetId: candidateAssetId,
+			},
 		)
+		const groups = await Promise.all(
+			candidateGroupIds.map((groupId) =>
+				callCreator(page, 'bibleAssets.candidateGroup', { workId, groupId }),
+			),
+		)
+		const candidate = groups
+			.flatMap((group) => group.targets)
+			.find((target) => target.assetId === candidateAssetId)
+			?.candidates.find((image) => image.state === 'pending')
 		if (!candidate) throw new Error('画师未生成新的候选立绘')
 		expect(candidate.cachePath).toMatch(/\.webp$/)
-		expect(
-			asset.versions.some(
-				(v) => v.status === 'adopted' && v.versionId === asset.activeVersionId,
-			),
-		).toBe(true)
+		expect(asset.currentContent).toMatchObject({
+			contentId: expect.stringMatching(/^[0-9a-f]{64}$/),
+			path: asset.filePath,
+		})
 		return {
 			failedAssetId,
 			candidateAssetId,
-			candidateVersionId: candidate.versionId,
+			candidateId: candidate.candidateId,
 		}
 	})
 }

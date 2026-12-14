@@ -1,5 +1,10 @@
 import { sanitizeUserFacingError } from '../../../agent-runtime'
-import { assetCardLabel } from '../../../domain/assets'
+import {
+	assetCardLabel,
+	getAssetCandidate,
+	listAssetCandidates,
+} from '../../../domain/assets'
+import { ExecutionStore } from '../../../domain/execution'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -51,10 +56,19 @@ export async function defaultPaintAsset(
 		input.task.kind === 'location_variant'
 
 	const existingVersionsBefore = new Set(
-		project.store
-			.listAssetVersions(workId, input.task.assetId)
-			.map((v) => v.versionId),
+		listAssetCandidates(project, workId, input.task.assetId).map(
+			(candidate) => candidate.candidateId,
+		),
 	)
+	const executions = new ExecutionStore(project)
+	const priorInterruptedTurn = executions.interruptedTurn(
+		input.painterSession.sessionId,
+	)
+	const turnNeedsReconciliation = () => {
+		const current = executions.interruptedTurn(input.painterSession.sessionId)
+		return current !== undefined && current !== priorInterruptedTurn
+	}
+
 	const sinceSeq = getLatestEntrySeq(project, input.painterSession.sessionId)
 
 	const promptLines = [
@@ -119,14 +133,21 @@ export async function defaultPaintAsset(
 				details.checkPassed === true &&
 				typeof details.versionId === 'string'
 			) {
-				const ver = project.store.getAssetVersion(details.versionId)
+				const ver = getAssetCandidate(project, details.versionId)
 				if (ver) {
 					return {
 						ok: true,
-						versionId: ver.versionId,
+						versionId: ver.candidateId,
 						filePath: ver.filePath,
 						promptSummary: ver.promptSummary ?? input.task.promptSummary,
 					}
+				}
+			}
+			if (details.requestUncertain === true) {
+				return {
+					ok: false,
+					requestUncertain: true,
+					errorMessage: '图片请求结果尚未核实。',
 				}
 			}
 			if (details.unsupported === true) {
@@ -154,20 +175,33 @@ export async function defaultPaintAsset(
 			}
 		}
 
-		// Fallback check: did a new AssetVersion get registered for this asset?
-		const latestVersions = project.store.listAssetVersions(
+		// Fallback check: recover the actual new candidate if the tool response is absent.
+		const latestVersions = listAssetCandidates(
+			project,
 			workId,
 			input.task.assetId,
 		)
 		const createdVersion = [...latestVersions]
 			.reverse()
-			.find((v) => !existingVersionsBefore.has(v.versionId))
+			.find(
+				(v) =>
+					v.sessionId === input.painterSession.sessionId &&
+					!existingVersionsBefore.has(v.candidateId),
+			)
 		if (createdVersion) {
 			return {
 				ok: true,
-				versionId: createdVersion.versionId,
+				versionId: createdVersion.candidateId,
 				filePath: createdVersion.filePath,
 				promptSummary: createdVersion.promptSummary ?? input.task.promptSummary,
+			}
+		}
+
+		if (turnNeedsReconciliation()) {
+			return {
+				ok: false,
+				requestUncertain: true,
+				errorMessage: '画师请求结果尚未核实。',
 			}
 		}
 
@@ -179,6 +213,13 @@ export async function defaultPaintAsset(
 	} catch (error) {
 		if (isAbortError(error, input.signal)) {
 			return { ok: false, errorMessage: '资产绘制已取消。' }
+		}
+		if (turnNeedsReconciliation()) {
+			return {
+				ok: false,
+				requestUncertain: true,
+				errorMessage: '画师请求结果尚未核实。',
+			}
 		}
 		return {
 			ok: false,

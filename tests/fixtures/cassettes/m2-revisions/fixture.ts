@@ -2,8 +2,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
-import { ProjectEditor } from '../../../../packages/creator/src/editor/history'
 import { CreativeRevisions } from '../../../../packages/creator/src/editor/revisions'
+import { ProjectEditor } from '../../../../packages/creator/src/editor/revisions/editor'
 import { importTxtProject } from '../../../../packages/creator/src/import/wizard'
 import { Project } from '../../../../packages/creator/src/project'
 import type { ReplayOptions } from '../../../../packages/creator/src/replay'
@@ -93,7 +93,6 @@ export async function revisionProject(folder: string, _replay: ReplayOptions) {
 			throw new Error('rewriteScene stub not overridden')
 		},
 		redraw: async () => ({ status: 'drawn' as const, path }),
-		adoptImage: async () => path,
 		redo: async (id) => redone.push(id),
 		imageConcurrency: async () => 1,
 	})

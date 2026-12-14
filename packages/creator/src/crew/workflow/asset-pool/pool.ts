@@ -6,6 +6,8 @@ import {
 	type AssetCardLabelNames,
 	assetCardLabelNamesFromBible,
 	assetDisplayLabel,
+	createAssetCandidateGroup,
+	DomainAssetError,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
 import { detectCyclicAssets } from './cycles'
@@ -121,7 +123,11 @@ export class ConcurrentAssetPool {
 		const completedOrder: string[] = []
 		const results = new Map<string, AssetPoolTaskResult>()
 
+		const groupId = createAssetCandidateGroup(project, workId, [
+			...taskByAssetId.keys(),
+		])
 		const executionContext: AssetTaskExecutionContext = {
+			groupId,
 			project,
 			workId,
 			volumeId,
@@ -269,6 +275,22 @@ export class ConcurrentAssetPool {
 						status: 'aborted',
 						needsAttention: false,
 						attempts: 0,
+						baseAssetId: task.baseAssetId,
+						painterSessionId: painterSession.sessionId,
+						supervisorSessionId: supervisorSession.sessionId,
+					}
+				} else if (
+					error instanceof DomainAssetError &&
+					(error.code === 'candidate_stale' ||
+						error.code === 'candidate_closed')
+				) {
+					taskOutcome = {
+						assetId: task.assetId,
+						kind: task.kind,
+						status: 'needs_attention',
+						needsAttention: true,
+						attempts: 1,
+						lastFeedback: error.message,
 						baseAssetId: task.baseAssetId,
 						painterSessionId: painterSession.sessionId,
 						supervisorSessionId: supervisorSession.sessionId,

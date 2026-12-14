@@ -101,13 +101,9 @@ function lastActivity(project: Project, workId: string): number {
 				SELECT MAX(updated_at) AS value FROM chapter WHERE work_id = ?
 				UNION ALL
 				SELECT MAX(updated_at) AS value FROM session WHERE work_id = ?
-				UNION ALL
-				SELECT MAX(at) AS value FROM history WHERE work_id = ?
 			)`,
 		)
-		.get(workId, workId, workId, workId) as
-		| { activity: number | null }
-		| undefined
+		.get(workId, workId, workId) as { activity: number | null } | undefined
 	return row?.activity ?? 0
 }
 

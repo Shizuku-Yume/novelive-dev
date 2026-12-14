@@ -59,8 +59,6 @@ import {
 	formatAttachmentUrl,
 	proposalStatuses,
 	proposalStatusSchema,
-	proposalTierSchema,
-	proposalTiers,
 	ruleRoles,
 	sessionOriginSchema,
 	sessionOrigins,
@@ -89,7 +87,6 @@ import {
 	CREW_ROLES,
 	DOMAIN_SCHEMA_STATEMENTS,
 	PROPOSAL_STATUSES,
-	PROPOSAL_TIERS,
 	SESSION_ORIGINS,
 	SESSION_STATUSES,
 	WORK_STATUSES,
@@ -218,7 +215,6 @@ describe('contract v2 command surface', () => {
 			'session.subscribe',
 			'session.unsubscribe',
 			'session.proposal.resolve',
-			'session.proposal.undo',
 			'session.attachment.upload',
 			'workflow.get',
 			'workflow.update',
@@ -231,7 +227,6 @@ describe('contract v2 command surface', () => {
 			'bibleAssets.list',
 			'bibleAssets.get',
 			'bibleAssets.replaceUpload',
-			'bibleAssets.restoreVersion',
 			'bibleAssets.adoptCandidate',
 		]
 		for (const name of expected) {
@@ -407,7 +402,6 @@ describe('公共枚举由契约统一定义', () => {
 			sessionStatuses,
 			sessionStatusSchema,
 		],
-		['proposal', 'tier', PROPOSAL_TIERS, proposalTiers, proposalTierSchema],
 		[
 			'proposal',
 			'status',
@@ -863,10 +857,8 @@ describe('crew app runtime command routing', () => {
 	async function seedProposal(options: {
 		proposalId: string
 		actionKind: string
-		tier: 'undoable' | 'confirm'
 		targetKind: 'work' | 'chapter' | 'asset' | 'bible' | 'workflow' | 'rule'
 		targetId: string
-		undoSnapshot?: unknown
 	}) {
 		const project = await DomainProject.open(projectRoot)
 		try {
@@ -890,7 +882,6 @@ describe('crew app runtime command routing', () => {
 				workId: WORK_ID,
 				sessionId: session.sessionId,
 				actionKind: options.actionKind,
-				tier: options.tier,
 				targetKind: options.targetKind,
 				targetId: options.targetId,
 				targetRevision: 0,
@@ -898,9 +889,6 @@ describe('crew app runtime command routing', () => {
 					title: `提案 ${options.proposalId}`,
 					summary: '测试提案摘要',
 				},
-				...(options.undoSnapshot !== undefined
-					? { undoSnapshot: options.undoSnapshot }
-					: {}),
 			})
 		} finally {
 			project.close()
@@ -1328,6 +1316,7 @@ describe('crew app runtime command routing', () => {
 		const firstUpload = await call('bibleAssets.replaceUpload', {
 			workId: WORK_ID,
 			assetId: 'cafe',
+			targetRevision: 0,
 			kind: 'location',
 			filename: 'cafe.png',
 			dataBase64: await createPngBase64(200, 100, 50),
@@ -1343,6 +1332,7 @@ describe('crew app runtime command routing', () => {
 		const secondUpload = await call('bibleAssets.replaceUpload', {
 			workId: WORK_ID,
 			assetId: 'cafe',
+			targetRevision: firstRevision,
 			dataBase64: await createPngBase64(50, 100, 200),
 		})
 		expect(secondUpload.asset.revision).toBeGreaterThan(firstRevision)
@@ -1366,7 +1356,8 @@ describe('crew app runtime command routing', () => {
 			workId: WORK_ID,
 			assetId: 'cafe',
 		})
-		expect(fetched.asset.versions.length).toBeGreaterThanOrEqual(2)
+		expect(fetched.asset.currentContent).toEqual(secondUpload.currentContent)
+		expect(fetched.asset.currentContent).not.toEqual(firstUpload.currentContent)
 
 		const listed = await call('bibleAssets.list', { workId: WORK_ID })
 		expect(listed.assets.some((asset) => asset.assetId === 'cafe')).toBe(true)
@@ -1375,51 +1366,16 @@ describe('crew app runtime command routing', () => {
 		)
 	})
 
-	test('bibleAssets restoreVersion and adoptCandidate publish restored/adopted events', async () => {
-		const upload = await call('bibleAssets.replaceUpload', {
-			workId: WORK_ID,
-			assetId: 'ada/uniform',
-			kind: 'character',
-			dataBase64: await createPngBase64(1, 1, 1),
-		})
-		const second = await call('bibleAssets.replaceUpload', {
-			workId: WORK_ID,
-			assetId: 'ada/uniform',
-			dataBase64: await createPngBase64(2, 2, 2),
-		})
-		const restored = await call('bibleAssets.restoreVersion', {
-			workId: WORK_ID,
-			assetId: 'ada/uniform',
-			versionId: upload.version.versionId,
-		})
-		expect(restored.asset.activeVersionId).toBe(upload.version.versionId)
-
-		const adopted = await call('bibleAssets.adoptCandidate', {
-			workId: WORK_ID,
-			assetId: 'ada/uniform',
-			versionId: second.version.versionId,
-		})
-		expect(adopted.asset.activeVersionId).toBe(second.version.versionId)
-
-		const reasons = events.flatMap((entry) =>
-			entry.type === 'asset.changed' ? [entry.payload.reason] : [],
-		)
-		expect(reasons).toContain('restored')
-		expect(reasons).toContain('adopted')
-	})
-
 	test('session.proposal.resolve is atomic across approve and reject', async () => {
 		await seedProposal({
 			proposalId: 'proposal-approve',
 			actionKind: 'generic_confirm',
-			tier: 'confirm',
 			targetKind: 'chapter',
 			targetId: CHAPTER_ID,
 		})
 		await seedProposal({
 			proposalId: 'proposal-reject',
 			actionKind: 'generic_confirm',
-			tier: 'confirm',
 			targetKind: 'chapter',
 			targetId: CHAPTER_ID,
 		})
@@ -1454,43 +1410,10 @@ describe('crew app runtime command routing', () => {
 		expect(reReject.code).toBe('proposal_conflict')
 	})
 
-	test('session.proposal.undo rolls back an approved undoable proposal', async () => {
-		const ruleAdded = await call('crew.rules.add', {
-			workId: WORK_ID,
-			role: 'painter',
-			text: '画师规则：撤销测试',
-		})
-		await seedProposal({
-			proposalId: 'proposal-undo',
-			actionKind: 'rules.write',
-			tier: 'undoable',
-			targetKind: 'rule',
-			targetId: ruleAdded.rule.ruleId,
-			undoSnapshot: { op: 'add', createdRuleId: ruleAdded.rule.ruleId },
-		})
-		await call('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'proposal-undo',
-			decision: 'approve',
-		})
-		const undone = await call('session.proposal.undo', {
-			workId: WORK_ID,
-			proposalId: 'proposal-undo',
-		})
-		expect(undone.proposal.status).toBe('undone')
-		expect(typeof undone.summary).toBe('string')
-
-		const rules = await call('crew.rules.list', { workId: WORK_ID })
-		expect(
-			rules.rules.some((rule) => rule.ruleId === ruleAdded.rule.ruleId),
-		).toBe(false)
-	})
-
 	test('workflow.gate_approve resolves gate via session.proposal.resolve and canvas.confirm clears stale pending proposal', async () => {
 		await seedProposal({
 			proposalId: 'gate-ch1-playtest',
 			actionKind: 'workflow.gate_approve',
-			tier: 'confirm',
 			targetKind: 'workflow',
 			targetId: 'ch1_playtest',
 		})
@@ -1519,7 +1442,6 @@ describe('crew app runtime command routing', () => {
 		await seedProposal({
 			proposalId: 'gate-outline-canvas',
 			actionKind: 'workflow.gate_approve',
-			tier: 'confirm',
 			targetKind: 'workflow',
 			targetId: 'outline',
 		})
@@ -1581,7 +1503,6 @@ describe('crew app runtime command routing', () => {
 				workId: WORK_ID,
 				sessionId,
 				actionKind: 'art.desensitize',
-				tier: 'confirm',
 				targetKind: 'asset',
 				targetId: 'alice/uniform/neutral',
 				targetRevision: 2,
@@ -1645,7 +1566,6 @@ describe('crew app runtime command routing', () => {
 				workId: WORK_ID,
 				sessionId,
 				actionKind: 'art.desensitize',
-				tier: 'confirm',
 				targetKind: 'asset',
 				targetId: 'alice/uniform/neutral',
 				targetRevision: 3,
@@ -1672,7 +1592,7 @@ describe('crew app runtime command routing', () => {
 		expect(entry?.state).toBe('paused')
 	})
 
-	test('session.proposal.undo supports bible_write, bible_resolve_conflict, source_edit_volumes, source_screen_illustrations, and revision conflict checks', async () => {
+	test('archives presentation-only changes on Bible, conflict resolution, chapter editing and illustration screening cards', async () => {
 		const project = await DomainProject.open(projectRoot)
 		let sessionId = ''
 		try {
@@ -1752,13 +1672,25 @@ describe('crew app runtime command routing', () => {
 				) {
 					throw new Error(`Missing proposalId in ${name} result`)
 				}
+				const committed = project.store.getProposal(details.proposalId)
+				expect(committed?.status).toBe('executed')
+				const entry = project.store
+					.listSessionEntries(sessionId)
+					.find((item) => item.entryId === committed?.entryId)
+				expect(entry?.content.card).toMatchObject({
+					change: {
+						kind: 'text',
+						before: expect.any(String),
+						after: expect.any(String),
+					},
+				})
+				expect(entry?.content.card).not.toHaveProperty('actions')
 				return {
 					proposalId: details.proposalId,
 					isError: res.isError,
 				}
 			}
 
-			// 1. bible_write new entry -> undo removes newly inserted entry & emits bible.changed
 			const bwNew = await execTool('bible_write', 'bw-new', {
 				collection: 'character',
 				entry: {
@@ -1773,22 +1705,14 @@ describe('crew app runtime command routing', () => {
 				},
 			})
 			expect(bwNew.isError).not.toBe(true)
-			const bwNewPropId = bwNew.proposalId
-			const undoneNew = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: bwNewPropId,
-			})
-			expect(undoneNew.proposal.status).toBe('undone')
-			const afterUndoNew = await resolveInheritedBible(project, {
+			const afterNew = await resolveInheritedBible(project, {
 				level: 'work',
 				volumeId: VOLUME_ID,
 				workId: WORK_ID,
 			})
-			expect(
-				afterUndoNew.character.find((c) => c.id === 'alice'),
-			).toBeUndefined()
-
-			// 2. bible_write update existing entry -> revision_conflict on stale proposal, undo restores latest previousEntry
+			expect(afterNew.character.find((c) => c.id === 'alice')).toMatchObject({
+				name: '爱丽丝',
+			})
 			const bwSeed = await execTool('bible_write', 'bw-seed', {
 				collection: 'glossary',
 				entry: {
@@ -1799,7 +1723,6 @@ describe('crew app runtime command routing', () => {
 					note: '旧译',
 				},
 			})
-			const bwSeedPropId = bwSeed.proposalId
 			const bwUpdate = await execTool('bible_write', 'bw-upd', {
 				collection: 'glossary',
 				entry: {
@@ -1810,33 +1733,27 @@ describe('crew app runtime command routing', () => {
 					note: '新译',
 				},
 			})
-			const bwUpdatePropId = bwUpdate.proposalId
-
-			// Attempting to undo bwSeed now must hit revision_conflict because bwUpdate bumped work revision!
-			const conflictErr = await callError('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: bwSeedPropId,
-			})
-			expect(conflictErr.code).toBe('proposal_conflict')
-			expect(conflictErr.message).toContain('已有新修改')
-
-			// Undo the latest glossary update cleanly (matching current work revision)
-			const undoneUpdate = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: bwUpdatePropId,
-			})
-			expect(undoneUpdate.proposal.status).toBe('undone')
-			expect(events.some((e) => e.type === 'bible.changed')).toBe(true)
-			const afterUndoUpdate = await resolveInheritedBible(project, {
+			expect(bwSeed.proposalId).not.toBe(bwUpdate.proposalId)
+			const changes = (
+				await call('session.get', { workId: WORK_ID, sessionId })
+			).entries.flatMap((e) =>
+				e.card?.cardId === bwUpdate.proposalId ? [e.card.change] : [],
+			)
+			expect(changes).toEqual([
+				{
+					kind: 'text',
+					before: expect.stringContaining('旧译'),
+					after: expect.stringContaining('新译'),
+				},
+			])
+			const afterUpdate = await resolveInheritedBible(project, {
 				level: 'work',
 				volumeId: VOLUME_ID,
 				workId: WORK_ID,
 			})
-			expect(
-				afterUndoUpdate.glossary.find((g) => g.id === 'term-1')?.written,
-			).toBe('星光')
-
-			// 3. bible_write:outline -> undo restores skeleton & digest
+			expect(afterUpdate.glossary.find((g) => g.id === 'term-1')?.written).toBe(
+				'星辉',
+			)
 			const outlineWrite = await execTool('bible_write', 'bw-outline', {
 				collection: 'outline',
 				entry: {
@@ -1844,17 +1761,11 @@ describe('crew app runtime command routing', () => {
 					summary: '第一卷摘要',
 				},
 			})
-			const outlinePropId = outlineWrite.proposalId
-			const undoneOutline = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: outlinePropId,
-			})
-			expect(undoneOutline.proposal.status).toBe('undone')
+			expect(outlineWrite.isError).not.toBe(true)
 			expect(
-				await project.readOptional(projectFiles.skeleton(VOLUME_ID)),
-			).toBeUndefined()
-
-			// 4. bible_resolve_conflict -> undo restores previous conflicted entry
+				(await project.readOptional(projectFiles.skeleton(VOLUME_ID)))
+					?.overview,
+			).toBe('第一卷大纲概览')
 			const bwConflictSeed = await execTool('bible_write', 'bw-conflict-seed', {
 				collection: 'location',
 				entry: {
@@ -1877,23 +1788,16 @@ describe('crew app runtime command routing', () => {
 				},
 				reason: '以后续章节为准',
 			})
-			const conflictPropId = conflictRes.proposalId
-			const undoneConflict = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: conflictPropId,
-			})
-			expect(undoneConflict.proposal.status).toBe('undone')
+			expect(conflictRes.isError).not.toBe(true)
 			const resolvedAfter = await resolveInheritedBible(project, {
 				level: 'work',
 				volumeId: VOLUME_ID,
 				workId: WORK_ID,
 			})
 			const cafeAfter = resolvedAfter.location.find((l) => l.id === 'cafe')
-			expect(cafeAfter?.name).toBe('旧咖啡馆')
-			expect(cafeAfter?.status).toBe('candidate')
-			expect(cafeAfter?.conflict).toBe('红砖小店 vs 石砌咖啡馆')
-
-			// 5. source_edit_volumes: split_chapter -> undo restores single chapter, then rename_chapter -> undo restores title
+			expect(cafeAfter?.name).toBe('新咖啡馆')
+			expect(cafeAfter?.status).toBe('confirmed')
+			expect(cafeAfter?.conflict).toBeUndefined()
 			const splitRes = await execTool('source_edit_volumes', 'sev-split', {
 				action: 'split_chapter',
 				chapterId: CHAPTER_ID,
@@ -1901,48 +1805,29 @@ describe('crew app runtime command routing', () => {
 				newChapterId: 'ch2',
 				newChapterTitle: '第二章',
 			})
-			const splitPropId = splitRes.proposalId
+			expect(splitRes.isError).not.toBe(true)
 			expect(project.store.listChapters(WORK_ID)).toHaveLength(2)
-			const undoneSplit = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: splitPropId,
-			})
-			expect(undoneSplit.proposal.status).toBe('undone')
-			expect(project.store.listChapters(WORK_ID)).toHaveLength(1)
 			expect(
-				(await project.readFile(projectFiles.chapterText(CHAPTER_ID))).toString(
+				(await project.readFile(projectFiles.chapterText('ch2'))).toString(
 					'utf8',
 				),
 			).toContain('第三段内容')
-
 			const renameRes = await execTool('source_edit_volumes', 'sev-rename', {
 				action: 'rename_chapter',
 				chapterId: CHAPTER_ID,
 				title: '改名后第一章',
 			})
-			const renamePropId = renameRes.proposalId
-			const undoneRename = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: renamePropId,
-			})
-			expect(undoneRename.proposal.status).toBe('undone')
+			expect(renameRes.isError).not.toBe(true)
 			expect(project.store.getChapter(WORK_ID, CHAPTER_ID)?.title).toBe(
-				'第一章',
+				'改名后第一章',
 			)
-
-			// 6. source_screen_illustrations: assign -> undo restores screening store
 			const screenRes = await execTool('source_screen_illustrations', 'ssi-1', {
 				action: 'assign',
 				illustrationId: 'illu-1',
 				category: 'character',
 				targetEntityId: 'alice',
 			})
-			const screenPropId = screenRes.proposalId
-			const undoneScreen = await call('session.proposal.undo', {
-				workId: WORK_ID,
-				proposalId: screenPropId,
-			})
-			expect(undoneScreen.proposal.status).toBe('undone')
+			expect(screenRes.isError).not.toBe(true)
 			const screeningJson = JSON.parse(
 				(
 					await project.readFile(
@@ -1950,13 +1835,15 @@ describe('crew app runtime command routing', () => {
 					)
 				).toString('utf8'),
 			) as { entries: Record<string, unknown> }
-			expect(screeningJson.entries['illu-1']).toBeUndefined()
+			expect(screeningJson.entries['illu-1']).toMatchObject({
+				decision: 'keep',
+			})
 		} finally {
 			project.close()
 		}
 	})
 
-	test('session.proposal.undo rolls back writer.config.write via writerConfigStore', async () => {
+	test('writer.config.write records changed fields without exposing unrelated settings or executable actions', async () => {
 		let writerCfgState: WriterConfigSnapshot = {
 			style: '克制细腻',
 			constraints: '不得剧透',
@@ -1991,6 +1878,7 @@ describe('crew app runtime command routing', () => {
 		try {
 			const project = await DomainProject.open(projectRoot)
 			let propId = ''
+			let cfgSessionId = ''
 			try {
 				const session = project.store.createSession({
 					workId: WORK_ID,
@@ -2022,18 +1910,25 @@ describe('crew app runtime command routing', () => {
 					throw new Error('Missing proposalId in writer_config_write result')
 				}
 				propId = details.proposalId
+				cfgSessionId = session.sessionId
 				expect(writerCfgState.style).toBe('冷峻凌厉')
 			} finally {
 				project.close()
 			}
 
-			const undone = await cfgHandlers['session.proposal.undo'](
-				{ workId: WORK_ID, proposalId: propId },
+			const detail = await cfgHandlers['session.get'](
+				{ workId: WORK_ID, sessionId: cfgSessionId },
 				new AbortController().signal,
 			)
-			expect(undone.proposal.status).toBe('undone')
-			expect(writerCfgState.style).toBe('克制细腻')
-			expect(writerCfgState.constraints).toBe('不得剧透')
+			const card = detail.entries.find((e) => e.card?.cardId === propId)?.card
+			expect(card?.change).toMatchObject({
+				kind: 'text',
+				before: expect.stringContaining('克制细腻'),
+				after: expect.stringContaining('冷峻凌厉'),
+			})
+			expect(card?.change?.before).not.toContain('0.7')
+			expect(card?.actions ?? []).toEqual([])
+			expect(writerCfgState.constraints).toBe('短句为主')
 		} finally {
 			await cfgRuntime.shutdown()
 		}

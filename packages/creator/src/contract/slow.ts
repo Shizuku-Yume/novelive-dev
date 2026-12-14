@@ -18,7 +18,6 @@ export const softTimeoutCommands = [
 	'production.playerChapter',
 	'production.resolveAsset',
 	'editor.snapshot',
-	'editor.history',
 	'editor.imageRevision',
 	'import.target',
 	'events.list',

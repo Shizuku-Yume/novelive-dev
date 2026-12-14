@@ -10,7 +10,7 @@ import {
 interface AssetSnapshotEntry {
 	revision: number
 	status: string
-	activeVersionId: string | null
+	contentId: string | null
 	filePath: string
 }
 
@@ -41,7 +41,7 @@ export function createSchedulerEventService(
 			map.set(asset.assetId, {
 				revision: asset.revision,
 				status: asset.status,
-				activeVersionId: asset.activeVersionId,
+				contentId: asset.currentContent?.contentId ?? null,
 				filePath: asset.filePath,
 			})
 		}
@@ -59,18 +59,19 @@ export function createSchedulerEventService(
 			const changed =
 				!prev ||
 				prev.revision !== asset.revision ||
-				prev.activeVersionId !== asset.activeVersionId ||
+				prev.contentId !== (asset.currentContent?.contentId ?? null) ||
 				(prev.status !== asset.status &&
 					(asset.status === 'drawn' ||
+						asset.status === 'placeholder' ||
 						asset.status === 'needs_attention' ||
 						asset.status === 'stale'))
 			if (!changed) continue
 			const reason =
-				asset.status === 'needs_attention'
+				asset.status === 'needs_attention' || asset.status === 'placeholder'
 					? 'placeholder'
 					: asset.status === 'stale'
 						? 'stale'
-						: asset.activeVersionId
+						: (asset.currentContent?.contentId ?? null)
 							? 'adopted'
 							: 'painted'
 			const cachePath = await options.assetCache.copyProjectImageToCache(

@@ -34,14 +34,12 @@ import {
 	persistUiCard,
 	presentCrewToolCall,
 	RoleSessionRuntime,
-	recordUndoableProposal,
 	rejectPendingProposal,
 	runCoreAgent,
 	runStructuredOutput,
 	type SessionDeltaPayload,
 	sanitizeCardText,
 	type UiCard,
-	undoRecordedProposal,
 } from '../../packages/creator/src/agent-runtime'
 import { createCrewAppRuntime } from '../../packages/creator/src/app'
 import {
@@ -1517,19 +1515,11 @@ describe('agent-crew runtime layer', () => {
 			},
 		)
 
-		it('crew.stop awaits an executing undo tool and discards its late result', async () => {
-			const { project, root } = await createProject('stop-undo')
-			const session = createSession(project, 'producer')
-			const { proposal } = recordUndoableProposal(project, {
-				workId: WORK_ID,
-				sessionId: session.sessionId,
-				actionKind: 'workflow.finalize_canvas',
-				targetKind: 'workflow',
-				targetId: WORK_ID,
-				targetRevision: 1,
-				title: '封版确认',
-				summary: '已封版',
-				undoSnapshot: { previousStatus: 'idle' },
+		it('crew.stop awaits a pending configuration tool and discards its late result', async () => {
+			const { project, root } = await createProject('stop-config')
+			const session = createSession(project, 'writer', {
+				anchorKind: 'chapter',
+				anchorId: CHAPTER_ID,
 			})
 			const entered = Promise.withResolvers<void>()
 			const aborted = Promise.withResolvers<void>()
@@ -1541,26 +1531,25 @@ describe('agent-crew runtime layer', () => {
 				streamFn: (model) =>
 					emitToolCallTurn(model as Model<'openai-completions'>, [
 						{
-							id: 'undo-call',
-							name: 'workflow_dispatch',
-							arguments: {
-								actionKind: 'undo_proposal',
-								targetId: proposal.proposalId,
-							},
+							id: 'config-call',
+							name: 'writer_config_write',
+							arguments: { style: '简练' },
 						},
 					]),
 				toolContextFactory: (context) => ({
 					...context,
-					controlHooks: {
-						async onUndoProposal(_proposal, _snapshot, signal) {
+					writerConfigStore: {
+						read: () => ({ style: '', constraints: '', replacements: [] }),
+						async update(change, options) {
+							const signal = options?.signal
 							signal?.addEventListener('abort', () => aborted.resolve(), {
 								once: true,
 							})
 							entered.resolve()
 							await release.promise
 							signal?.throwIfAborted()
-							await project.writeFile('late-undo.txt', '不应写入')
-							return '已撤销'
+							await project.writeFile('late-write.txt', '不应写入')
+							return change({ style: '', constraints: '', replacements: [] })
 						},
 					},
 				}),
@@ -1570,7 +1559,11 @@ describe('agent-crew runtime layer', () => {
 			const signal = new AbortController().signal
 			try {
 				await handlers['session.send'](
-					{ workId: WORK_ID, sessionId: session.sessionId, text: '撤销封版' },
+					{
+						workId: WORK_ID,
+						sessionId: session.sessionId,
+						text: '设置编剧文风',
+					},
 					signal,
 				)
 				await entered.promise
@@ -1595,13 +1588,11 @@ describe('agent-crew runtime layer', () => {
 				expect(project.store.getSession(session.sessionId)?.status).toBe(
 					'interrupted',
 				)
-				expect(project.store.getProposal(proposal.proposalId)?.status).toBe(
-					'executed',
-				)
+				expect(project.store.listProposals(WORK_ID)).toEqual([])
 				expect(project.store.listSessionEntries(session.sessionId)).toEqual(
 					entriesBeforeRelease,
 				)
-				await expect(project.exists('late-undo.txt')).resolves.toBe(false)
+				await expect(project.exists('late-write.txt')).resolves.toBe(false)
 			} finally {
 				release.resolve()
 				await app.shutdown()
@@ -2503,8 +2494,8 @@ describe('agent-crew runtime layer', () => {
 		})
 	})
 
-	describe('11. persistent proposal tool + restart-safe atomic approval & revision-aware undo', () => {
-		it('persists proposal, enforces atomic approval across restart, supports reject and revision-aware undo', async () => {
+	describe('11. persistent proposal tool + restart-safe atomic approval', () => {
+		it('persists proposal, enforces atomic approval across restart, supports reject', async () => {
 			const { project, root } = await createProject('proposals')
 			project.store.upsertChapter({
 				workId: WORK_ID,
@@ -2537,7 +2528,6 @@ describe('agent-crew runtime layer', () => {
 					summary: `将第一章标题调整为「${args.newTitle}」`,
 					fields: [{ label: '目标章节', value: '第一章' }],
 					payload: { newTitle: args.newTitle },
-					undoSnapshot: { previousTitle: '第一章：初遇' },
 				}),
 			})
 
@@ -2624,7 +2614,6 @@ describe('agent-crew runtime layer', () => {
 				workId: WORK_ID,
 				sessionId: secondSession.sessionId,
 				actionKind: 'rewrite_scene',
-				tier: 'confirm',
 				targetKind: 'chapter',
 				targetId: CHAPTER_ID,
 				targetRevision: 1,
@@ -2646,78 +2635,6 @@ describe('agent-crew runtime layer', () => {
 			expect(reopened.store.getSession(secondSession.sessionId)?.status).toBe(
 				'idle',
 			)
-
-			// Revision-aware undo: clean rollback when revision matches
-			const undo1 = recordUndoableProposal(reopened, {
-				workId: WORK_ID,
-				sessionId: session.sessionId,
-				actionKind: 'update_title',
-				targetKind: 'chapter',
-				targetId: CHAPTER_ID,
-				targetRevision: 1,
-				title: '微调标题',
-				summary: '已自动调整第一章标题',
-				undoSnapshot: { title: '第一章：初遇' },
-			})
-
-			let rollbackSnapshot: unknown
-			const undoRes1 = await undoRecordedProposal(
-				reopened,
-				undo1.proposal.proposalId,
-				{
-					applyRollback: async (snapshot) => {
-						rollbackSnapshot = snapshot
-						return { restored: true }
-					},
-				},
-			)
-			expect(undoRes1.ok).toBe(true)
-			expect(rollbackSnapshot).toEqual({ title: '第一章：初遇' })
-			expect(
-				reopened.store.getProposal(undo1.proposal.proposalId)?.status,
-			).toBe('undone')
-
-			// Revision conflict when chapter revision advances
-			const undo2 = recordUndoableProposal(reopened, {
-				workId: WORK_ID,
-				sessionId: session.sessionId,
-				actionKind: 'update_title',
-				targetKind: 'chapter',
-				targetId: CHAPTER_ID,
-				targetRevision: 1,
-				title: '再次微调标题',
-				summary: '已调整标题',
-				undoSnapshot: { title: '旧标题' },
-			})
-			reopened.store.upsertChapter({
-				workId: WORK_ID,
-				chapterId: CHAPTER_ID,
-				volumeId: VOLUME_ID,
-				title: '第一章：人工改版',
-				seq: 1,
-				revision: 2,
-			})
-
-			let rollbackCalledOnConflict = false
-			const undoRes2 = await undoRecordedProposal(
-				reopened,
-				undo2.proposal.proposalId,
-				{
-					applyRollback: async () => {
-						rollbackCalledOnConflict = true
-					},
-				},
-			)
-			expect(rollbackCalledOnConflict).toBe(false)
-			expect(undoRes2).toEqual({
-				ok: false,
-				reason: 'revision_conflict',
-				expectedRevision: 1,
-				actualRevision: 2,
-			})
-			expect(
-				reopened.store.getProposal(undo2.proposal.proposalId)?.status,
-			).toBe('conflict')
 		})
 	})
 

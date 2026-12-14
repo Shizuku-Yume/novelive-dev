@@ -5,9 +5,10 @@ import {
 } from '@novelive/format/model'
 import {
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 } from '../../../agent-runtime'
+import { settingsChange } from '../../../domain/project'
 import {
 	ACCENT_HEX_RE,
 	ADAPTATION_LABELS,
@@ -112,7 +113,7 @@ export function createWorkflowUpdateWorkSettingsTool(
 				changedFields.length > 0
 					? `已更新作品设置：${changedFields.join('、')}。`
 					: '已保存作品设置。'
-			const { proposal } = recordUndoableProposal(ctx.project, {
+			const { proposal } = recordExecutedAction(ctx.project, {
 				workId: ctx.workId,
 				sessionId: ctx.sessionId,
 				actionKind: 'workflow.update_work_settings',
@@ -121,11 +122,12 @@ export function createWorkflowUpdateWorkSettingsTool(
 				targetRevision,
 				title: '更新作品设置',
 				summary,
-				undoSnapshot: {
-					volumeId: ctx.volumeId,
-					workId: ctx.workId,
-					previousDoc,
-				},
+				change: settingsChange(
+					previousDoc.settings,
+					nextDoc.settings,
+					previousDoc.language,
+					nextDoc.language,
+				),
 			})
 
 			return {
@@ -192,17 +194,6 @@ export function createWorkflowUpdateWorkSettingsTool(
 						value: `${sanitizeCardText(settings.targetLanguage)} · ${settings.resolution}`,
 					},
 				],
-				actions: proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})

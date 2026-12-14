@@ -202,7 +202,7 @@ export const canvasHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 								baseAssetId: asset.baseAssetId,
 								filePath: asset.filePath,
 								status: asset.status,
-								activeVersionId: asset.activeVersionId,
+								currentContent: asset.currentContent,
 								depicts: asset.depicts,
 								metadata: {
 									...asset.metadata,

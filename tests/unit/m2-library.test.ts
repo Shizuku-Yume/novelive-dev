@@ -238,15 +238,15 @@ test('library sorts works by lastActivityAt descending then title', async () => 
 		"INSERT INTO work (work_id, volume_id, title, status, revision, metadata_json, created_at, updated_at) VALUES (?, 'v1', ?, 'idle', 1, '{}', ?, ?)",
 	).run(playerWorkId, '黄昏', 1000, 1000)
 	db.prepare(
-		'INSERT INTO history (history_id, work_id, at, origin, kind) VALUES (?, ?, ?, ?, ?)',
-	).run('history-1', playerWorkId, 5000, 'user', 'edit')
+		"INSERT INTO session(session_id, work_id, role, anchor_kind, anchor_id, title, status, origin, created_at, updated_at) VALUES ('s1', ?, 'writer', 'chapter','ch0001','编辑', 'idle', 'user', 1000, 5000)",
+	).run(playerWorkId)
 	const library = await listLibrary(directory)
 	expect(library.unreadable).toEqual([])
 	expect(library.works.map((work) => work.workId)).toEqual([
 		playerWorkId,
 		idleId,
 	])
-	// 任务 ended_at 5000 是最大的时间戳；从未触碰的作品是 epoch 0。
+	// 会话 updated_at 5000 是最大的时间戳；从未触碰的作品是 epoch 0。
 	expect(library.works[0].lastActivityAt).toBe(5000)
 	expect(library.works[1].lastActivityAt).toBe(0)
 })

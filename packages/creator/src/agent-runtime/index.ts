@@ -47,9 +47,8 @@ export {
 	createProposalTool,
 	type ProposalToolConfig,
 	type ProposalToolDetails,
-	recordUndoableProposal,
+	recordExecutedAction,
 	rejectPendingProposal,
-	undoRecordedProposal,
 } from './proposals'
 export {
 	type LiveSessionEntry,

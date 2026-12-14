@@ -2,7 +2,7 @@ import { obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import {
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 } from '../../../agent-runtime'
 import {
@@ -152,7 +152,7 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 		name: 'source_screen_illustrations',
 		label: '筛选原作插图',
 		description:
-			'查看导入的原作插图清单，或决定保留/淘汰并关联到角色、场景、CG 或画风参考（写操作会记录可撤销提案）。',
+			'查看导入的原作插图清单，或决定保留/淘汰并关联到角色、场景、CG 或画风参考（写操作会记录改动前后）。',
 		parameters: sourceScreenIllustrationsParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -338,7 +338,7 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 				const workRevision = ctx.project.store.bumpWorkRevision(ctx.workId)
 				const actionLabel = decision === 'keep' ? '保留并归类' : '淘汰'
 				const summaryText = `已将 1 张原作插图标记为${actionLabel}${targetEntityName ? `（关联对象：${targetEntityName}）` : ''}。`
-				const { proposal } = recordUndoableProposal(ctx.project, {
+				const { proposal } = recordExecutedAction(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
 					actionKind: `source_screen_illustrations:${params.action}`,
@@ -347,10 +347,15 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 					targetRevision: workRevision,
 					title: '筛选原作插图',
 					summary: summaryText,
-					undoSnapshot: {
-						action: 'screen_illustrations',
-						path: screeningFilePath(ctx.volumeId, ctx.workId),
-						previousStore,
+					change: {
+						kind: 'text',
+						before:
+							storeDoc.entries[params.illustrationId]?.decision === 'keep'
+								? '保留并归类'
+								: storeDoc.entries[params.illustrationId]?.decision === 'reject'
+									? '淘汰'
+									: '待筛选',
+						after: actionLabel,
 					},
 				})
 
@@ -446,17 +451,6 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 							]
 						: []),
 				],
-				actions: details.proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId: details.proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})

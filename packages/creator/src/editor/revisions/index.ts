@@ -18,17 +18,21 @@ import type {
 	RewriteProposal,
 	RewriteRequest,
 } from '../../contract'
-import { existing } from '../../fs-error'
-import { withAgentWorkflow } from '../../models'
-import type { Project } from '../../project'
-import type { ProjectEditor } from '../history'
+import {
+	DomainAssetError,
+	replaceAssetWithLocalUpload,
+} from '../../domain/assets'
 import {
 	contentRevision,
-	recordHistory,
+	DomainProject,
 	recoverOwnerAuditedWrites,
 	withResourceLock,
 	writeAuditedFiles,
-} from '../history/storage'
+} from '../../domain/project'
+import { existing } from '../../fs-error'
+import { withAgentWorkflow } from '../../models'
+import type { Project } from '../../project'
+import type { ProjectEditor } from './editor'
 
 export type RevisionAgentEvent = {
 	kind: string
@@ -74,11 +78,6 @@ export interface RevisionWorker {
 		target: { path: string; instruction?: string },
 		signal: AbortSignal,
 	): Promise<ImageJobResult>
-	adoptImage(
-		assetId: string,
-		source: string,
-		commit: (files: Map<string, string | Uint8Array>) => Promise<void>,
-	): Promise<string>
 	redo(chapterId: string, commitApproval?: CommitApproval): Promise<unknown>
 	/** Configured image concurrency bounding multi-candidate regeneration. */
 	imageConcurrency?: number | (() => number | Promise<number>)
@@ -255,7 +254,6 @@ export class CreativeRevisions {
 			throw { code: 'not_found', message: '找不到所选的重写差异。' }
 		const snapshot = await this.editor.replaceScene(
 			{ ...proposal, instruction: '' },
-			'rewrite',
 			(nvs) => {
 				if (nvs !== stored.nvs) throw stale('场景已改变，请重新生成重写。')
 				return applyHunks(nvs, selected)
@@ -280,7 +278,7 @@ export class CreativeRevisions {
 		commitApproval?: CommitApproval,
 	): Promise<CommandOutput<'editor.regenerateImage'>> {
 		// One regeneration request is one workflow execution in the run
-		// history: every candidate draw of the batch shares this workflow id
+		// Every candidate draw of the batch shares this workflow id
 		// through the journal, however many `count` the creator asked for.
 		return withAgentWorkflow(() =>
 			this.regenerateImageRuns(input, signal, commitApproval),
@@ -400,35 +398,35 @@ export class CreativeRevisions {
 				if (!candidateId.test(input.candidateId))
 					throw { code: 'not_found', message: '找不到候选图。' }
 				const source = candidatePath(assetId, input.candidateId)
-				if (!(await existing(() => this.project.readFile(source))))
-					throw { code: 'not_found', message: '找不到候选图。' }
-				const { entry, bytes } = await this.checkImage(input)
-				const archive = bytes
-					? `history/assets/${assetId}/${randomUUID()}.webp`
-					: null
-				await this.worker.adoptImage(assetId, source, async (files) => {
-					if (archive && bytes) files.set(archive, bytes)
-					await writeAuditedFiles(
-						this.project,
-						files,
-						() => {
-							const db = this.project.database
-							db.prepare(
-								`UPDATE asset SET status = 'drawn', revision = revision + 1,
-							updated_at = ? WHERE work_id = ? AND asset_id = ?`,
-							).run(Date.now(), this.workId, assetId)
-							recordHistory(this.project, this.workId, {
-								origin: 'agent',
-								kind: 'image',
-								assetId,
-								previous: archive,
-								next: entry.path,
-							})
-							commitApproval?.(db)
-						},
-						true,
+				const imageData = await existing(() => this.project.readFile(source))
+				if (!imageData) throw { code: 'not_found', message: '找不到候选图。' }
+				const { entry, targetRevision, contentId } =
+					await this.checkImage(input)
+				const project = await DomainProject.open(this.project.root)
+				try {
+					await replaceAssetWithLocalUpload(project, {
+						volumeId: this.editor.volumeId,
+						workId: this.workId,
+						assetId,
+						kind: entry.type,
+						aliases: entry.aliases,
+						depicts: entry.depicts,
+						filePath: entry.path,
+						imageData,
+						targetRevision,
+						expectedContentId: contentId,
+						onRecord: () => commitApproval?.(project.database),
+					})
+				} catch (error) {
+					if (
+						error instanceof DomainAssetError &&
+						error.code === 'candidate_stale'
 					)
-				})
+						throw stale('图片已改变，请刷新后重试。')
+					throw error
+				} finally {
+					project.close()
+				}
 				return { revision: (await this.imageState(assetId)).revision }
 			},
 		)
@@ -720,15 +718,14 @@ export class CreativeRevisions {
 				'SELECT status, revision FROM asset WHERE work_id = ? AND asset_id = ?',
 			)
 			.get(this.workId, assetId)
+		const contentId = bytes
+			? createHash('sha256').update(bytes).digest('hex')
+			: null
 		return {
 			entry,
-			bytes,
-			revision: contentRevision([
-				this.workId,
-				entry,
-				bytes && createHash('sha256').update(bytes).digest('hex'),
-				row ?? null,
-			]),
+			contentId,
+			targetRevision: Number(row?.revision ?? 0),
+			revision: contentRevision([this.workId, entry, contentId, row ?? null]),
 		}
 	}
 }

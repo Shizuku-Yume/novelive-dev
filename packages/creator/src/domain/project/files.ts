@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { renameSync } from 'node:fs'
+import { renameSync, rmSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -16,7 +16,8 @@ export type AuditedFileProject = {
 export type FileWriteIntent = {
 	id: string
 	path: string
-	content: string | Uint8Array
+	/** NULL 是删除意图，和写入一样须等业务提交后再交付。 */
+	content: string | Uint8Array | null
 	ownerOnly: number
 }
 
@@ -89,7 +90,7 @@ function latestIntent(db: DatabaseSync) {
 export async function intentContent(
 	project: AuditedFileProject,
 	{ path, content, ownerOnly }: FileWriteIntent,
-): Promise<string | Uint8Array> {
+): Promise<FileWriteIntent['content']> {
 	if (
 		!ownerOnly ||
 		typeof content !== 'string' ||
@@ -129,24 +130,28 @@ export async function materializeIntent(
 ): Promise<void> {
 	const { id, path } = intent
 	const db = project.database
-	await writeProjectFileAtomic(
-		project.root,
-		path,
-		await intentContent(project, intent),
-		{
-			install: (install) =>
-				auditedTransaction(db, () => {
-					const current = db
-						.prepare(
-							'SELECT intent_id FROM file_write_intent WHERE path = ? ORDER BY rowid DESC LIMIT 1',
-						)
-						.get(path)
-					if (current?.intent_id !== id) return false
-					install()
-					return true
-				}),
-		},
-	)
+	const install = (action: () => void) =>
+		auditedTransaction(db, () => {
+			const current = db
+				.prepare(
+					'SELECT intent_id FROM file_write_intent WHERE path = ? ORDER BY rowid DESC LIMIT 1',
+				)
+				.get(path)
+			if (current?.intent_id !== id) return false
+			action()
+			return true
+		})
+	const content = await intentContent(project, intent)
+	if (content === null) {
+		const target = await assertProjectPathContained(project.root, path, 'write')
+		install(() => rmSync(target, { force: true }))
+	} else {
+		await writeProjectFileAtomic(project.root, path, content, { install })
+	}
+	clearIntent(db, id, path)
+}
+
+function clearIntent(db: DatabaseSync, id: string, path: string): void {
 	db.prepare(
 		`DELETE FROM file_write_intent WHERE path = ? AND rowid <=
 		(SELECT rowid FROM file_write_intent WHERE intent_id = ?)`,
@@ -167,7 +172,28 @@ export async function reconcilePendingIntents(
 		)
 		.all(Number(ownerOnly)) as FileWriteIntent[]
 	const selected = rows.filter(({ path }) => matches(path))
-	for (const row of selected) await materializeIntent(project, row)
+	for (const row of selected) {
+		// 原子改名之后、清除意图之前断电，文件已经交付，不能再覆盖一次。
+		if (row.content === null) {
+			await materializeIntent(project, row)
+			continue
+		}
+		const content = await intentContent(project, row)
+		let installed: Buffer | undefined
+		try {
+			installed = await project.readFile(row.path)
+		} catch (error) {
+			if (!isFsError(error, 'ENOENT')) throw error
+		}
+		if (
+			content !== null &&
+			installed?.equals(
+				typeof content === 'string' ? Buffer.from(content) : content,
+			)
+		)
+			clearIntent(project.database, row.id, row.path)
+		else await materializeIntent(project, row)
+	}
 	return selected.length
 }
 
@@ -194,8 +220,8 @@ export async function writeAuditedFile<T = string>(
 
 export async function writeAuditedFiles<T>(
 	project: AuditedFileProject,
-	files: Iterable<readonly [string, string | Uint8Array]>,
-	record: () => T,
+	files: Iterable<readonly [string, string | Uint8Array | null]>,
+	record: (intents: readonly FileWriteIntent[]) => T,
 	ownerOnly = false,
 ): Promise<T> {
 	if (ownerOnly) await reconcilePendingIntents(project, undefined, true)
@@ -219,7 +245,7 @@ export async function writeAuditedFiles<T>(
 			if (pending.length) return { status: 'pending' as const, pending }
 			for (const { id, path, content } of intents)
 				insert.run(id, path, content, Date.now(), Number(ownerOnly))
-			return { status: 'committed' as const, result: record() }
+			return { status: 'committed' as const, result: record(intents) }
 		})
 		if (attempt.status === 'committed') {
 			for (const intent of intents) await materializeIntent(project, intent)

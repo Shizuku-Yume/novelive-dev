@@ -5,6 +5,7 @@ import type {
 	ToolExecutionMode,
 } from '@earendil-works/pi-agent-core'
 import type { Schema, Static } from '@earendil-works/pi-schema'
+import type { CardChange } from '../contract/refs'
 import {
 	AgentRuntimeError,
 	classifyRuntimeError,
@@ -20,7 +21,6 @@ export type UiCardStatus =
 	| 'pending_confirm'
 	| 'approved'
 	| 'rejected'
-	| 'undone'
 
 export type UiCardKind =
 	| 'tool_progress'
@@ -44,7 +44,6 @@ export interface UiCardAction {
 	actionType:
 		| 'approve_proposal'
 		| 'reject_proposal'
-		| 'undo_proposal'
 		| 'retry'
 		| 'switch_model'
 		| 'open_settings'
@@ -54,6 +53,7 @@ export interface UiCardAction {
 }
 
 export interface UiCard {
+	change?: CardChange
 	cardId?: string
 	kind: UiCardKind
 	status: UiCardStatus

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
@@ -18,11 +19,14 @@ import {
 	anchorDisplayLabel,
 	type DomainProject,
 	DomainProjectError,
+	getAssetCandidate,
 	type MessageFocus,
 	readAttachment,
 	type SessionRecord,
 	saveAttachment,
 } from '../../domain'
+import { ExecutionStore } from '../../domain/execution'
+import { commitDomainWrite } from '../../domain/project'
 import {
 	ANCHOR_KIND_LABELS,
 	defaultSessionTitle,
@@ -34,7 +38,6 @@ import {
 	toSessionEntryDto,
 	toSessionSummaryDto,
 } from './dto'
-import { undoProposalAction } from './proposals-undo'
 import type {
 	CapabilityHandlerModule,
 	CrewHandlerContext,
@@ -78,7 +81,7 @@ async function prepareSessionTurn(
 		focus?: MessageFocus | null
 		images?: ImageContent[]
 	},
-): Promise<(skipUserPersist?: boolean) => void> {
+): Promise<(executionId?: string) => void> {
 	const { signal } = turn.controller
 	if (!ctx.deps.resolveModel) {
 		throw new AgentRuntimeError({
@@ -140,12 +143,6 @@ async function prepareSessionTurn(
 				onPriorityChange: async (w, priority) => {
 					scheduler.queue.setPriority(w, priority)
 				},
-				onUndoProposal:
-					('controlHooks' in baseToolCtx
-						? baseToolCtx.controlHooks?.onUndoProposal
-						: undefined) ??
-					((proposal, snapshot, sig) =>
-						undoProposalAction(ctx, project, proposal, snapshot, sig)),
 			},
 		},
 		promptVars: {
@@ -195,7 +192,7 @@ async function prepareSessionTurn(
 								? details.versionId
 								: undefined
 						const version = versionId
-							? project.store.getAssetVersion(versionId)
+							? getAssetCandidate(project, versionId)
 							: undefined
 						const filePath = version?.filePath ?? asset?.filePath ?? ''
 						const cachePath = await ctx.copyProjectImageToCache(
@@ -245,7 +242,7 @@ async function prepareSessionTurn(
 		}
 	})
 
-	return (skipUserPersist) => {
+	return (executionId) => {
 		signal.throwIfAborted()
 		ctx.activeSessionTurns.set(session.sessionId, turn.controller)
 		ctx.deps.onActiveChange?.(workId, true)
@@ -256,9 +253,14 @@ async function prepareSessionTurn(
 				apiKey: resolvedModel.apiKey,
 				systemPrompt: assembled.systemPrompt,
 				tools: wrappedTools,
-				...(skipUserPersist
-					? { continueExisting: true }
-					: { prompt: promptInput }),
+				...(executionId
+					? { continueExisting: true, executionId }
+					: {
+							prompt: promptInput,
+							resumeExecutionId: new ExecutionStore(project).interruptedTurn(
+								session.sessionId,
+							),
+						}),
 				streamFn: ctx.deps.streamFn,
 				fetch: ctx.deps.fetch,
 				chapterId:
@@ -453,31 +455,61 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							)
 						: undefined
 					signal.throwIfAborted()
-					const entry = project.store.appendSessionEntry({
-						sessionId: input.sessionId,
-						kind: 'message',
-						actor: 'user',
-						focus: promptPayload.focus,
-						content: {
-							format: 'pi-message-v1',
-							message: {
-								role: 'user',
-								content: [
-									{ type: 'text', text: input.text },
-									...(input.attachmentPaths ?? []).map((attachmentPath) => ({
-										type: 'attachment_ref',
-										attachmentPath,
-										mimeType:
-											IMAGE_EXT_TO_MIME[
-												extname(attachmentPath).toLowerCase()
-											] ?? 'image/png',
-									})),
-								],
-								timestamp: Date.now(),
-							},
-						},
+					const entryId = randomUUID()
+					const chapterId =
+						input.focus?.chapterId ??
+						(session.anchorKind === 'chapter' ? session.anchorId : undefined)
+					const entry = await commitDomainWrite(project, {
+						files: [],
+						executions: start
+							? [
+									{
+										executionId: randomUUID(),
+										taskId: entryId,
+										workId: input.workId,
+										sessionId: input.sessionId,
+										tailEntryId: entryId,
+										inputRef: {
+											chapterId,
+											inputChapterRevision: chapterId
+												? project.store.getChapter(input.workId, chapterId)
+														?.revision
+												: undefined,
+											upstreamResultRefs: [],
+										},
+									},
+								]
+							: undefined,
+						record: () =>
+							project.store.appendSessionEntry({
+								entryId,
+								sessionId: input.sessionId,
+								kind: 'message',
+								actor: 'user',
+								focus: promptPayload.focus,
+								content: {
+									format: 'pi-message-v1',
+									message: {
+										role: 'user',
+										content: [
+											{ type: 'text', text: input.text },
+											...(input.attachmentPaths ?? []).map(
+												(attachmentPath) => ({
+													type: 'attachment_ref',
+													attachmentPath,
+													mimeType:
+														IMAGE_EXT_TO_MIME[
+															extname(attachmentPath).toLowerCase()
+														] ?? 'image/png',
+												}),
+											),
+										],
+										timestamp: Date.now(),
+									},
+								},
+							}),
+						dispatch: start,
 					})
-					start?.(true)
 					return {
 						sessionId: input.sessionId,
 						mode: start ? ('started' as const) : ('queued' as const),

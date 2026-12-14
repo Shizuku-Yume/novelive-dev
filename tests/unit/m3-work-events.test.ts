@@ -17,7 +17,7 @@ import {
 	bibleChangedEvent,
 	chapterChangedEvent,
 } from '../../packages/creator/src/contract/events'
-import { ProjectEditor } from '../../packages/creator/src/editor/history'
+import { ProjectEditor } from '../../packages/creator/src/editor/revisions/editor'
 import { Project } from '../../packages/creator/src/project'
 import { createTestCipher } from '../fixtures/test-cipher'
 
@@ -158,7 +158,7 @@ describe('chapter.changed / bible.changed event schemas', () => {
 })
 
 describe('ProjectEditor chapter.changed notifications', () => {
-	test('editLine and undo publish the committed revision with their reason', async () => {
+	test('editLine publishes the committed revision with its reason', async () => {
 		using project = await fixture()
 		const fired: { chapterId: string; revision: string; reason: string }[] = []
 		const editor = new ProjectEditor(
@@ -185,18 +185,6 @@ describe('ProjectEditor chapter.changed notifications', () => {
 		expect(fired).toEqual([
 			{ chapterId, revision: edited.revision, reason: 'edit' },
 		])
-		const undone = await editor.undo({
-			workId,
-			chapterId,
-			editorId: opened.editorId,
-			expectedRevision: edited.revision,
-		})
-		expect(fired.at(-1)).toEqual({
-			chapterId,
-			revision: undone.chapter.revision,
-			reason: 'undo',
-		})
-		expect(fired).toHaveLength(2)
 	})
 
 	test('opening a chapter whose scene files were never written throws unpublished', async () => {

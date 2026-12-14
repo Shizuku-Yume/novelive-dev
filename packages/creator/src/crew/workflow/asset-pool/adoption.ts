@@ -4,6 +4,12 @@ import {
 	type UiCard,
 	type UiCardField,
 } from '../../../agent-runtime'
+import {
+	adoptFormalAssetCandidate,
+	getAssetCandidate,
+	registerPainterCandidate,
+	rejectAssetCandidate,
+} from '../../../domain/assets'
 import type {
 	AssetKind,
 	AssetRecord,
@@ -12,7 +18,7 @@ import type {
 } from '../../../domain/project'
 import { withAssetWriteLock } from '../../../domain/script'
 import { findOrCreateProducerSession } from '../../tools'
-import { defaultAssetFilePath, sanitizeChineseFeedback } from './shared'
+import { sanitizeChineseFeedback } from './shared'
 import type { AssetPoolTask } from './types'
 
 export function createContentPolicyProposal(input: {
@@ -79,7 +85,6 @@ export function createContentPolicyProposal(input: {
 		sessionId: producerSession.sessionId,
 		entryId: entry.entryId,
 		actionKind: 'art.desensitize',
-		tier: 'confirm',
 		status: 'pending',
 		targetKind: 'asset',
 		targetId: task.assetId,
@@ -141,9 +146,9 @@ export async function recordInspectionRejection(input: {
 	const { project, workId, task, versionId, feedback, signal } = input
 	await withAssetWriteLock(project, workId, task.assetId, () => {
 		signal?.throwIfAborted()
-		const existingVersion = project.store.getAssetVersion(versionId)
-		if (existingVersion && existingVersion.status !== 'adopted') {
-			project.store.rejectAssetVersion(versionId)
+		const candidate = getAssetCandidate(project, versionId)
+		if (candidate?.workId === workId && candidate.assetId === task.assetId) {
+			rejectAssetCandidate(project, versionId, feedback)
 		}
 		const existingAsset = project.store.getAsset(workId, task.assetId)
 		if (existingAsset) {
@@ -156,7 +161,7 @@ export async function recordInspectionRejection(input: {
 				baseAssetId: existingAsset.baseAssetId ?? undefined,
 				filePath: existingAsset.filePath,
 				status: existingAsset.status,
-				activeVersionId: existingAsset.activeVersionId ?? undefined,
+				currentContent: existingAsset.currentContent,
 				revision: existingAsset.revision,
 				depicts: existingAsset.depicts ?? undefined,
 				metadata: {
@@ -171,6 +176,7 @@ export async function recordInspectionRejection(input: {
 export async function adoptApprovedCandidate(input: {
 	project: DomainProject
 	workId: string
+	groupId: string
 	volumeId: string
 	task: AssetPoolTask
 	dbKind: AssetKind
@@ -184,6 +190,7 @@ export async function adoptApprovedCandidate(input: {
 	const {
 		project,
 		workId,
+		groupId,
 		volumeId,
 		task,
 		dbKind,
@@ -194,76 +201,43 @@ export async function adoptApprovedCandidate(input: {
 		inspectionSummary,
 		signal,
 	} = input
-	const activePath = defaultAssetFilePath(volumeId, workId, task.assetId)
-	return withAssetWriteLock(project, workId, task.assetId, async () => {
-		if (signal?.aborted) {
-			return null
-		}
-		if (sourcePath !== activePath && (await project.exists(sourcePath))) {
-			const bytes = await project.readFile(sourcePath)
-			signal?.throwIfAborted()
-			await project.writeFile(activePath, bytes, signal)
-		}
-
-		signal?.throwIfAborted()
-		const existingAsset = project.store.getAsset(workId, task.assetId)
-		if (!existingAsset) {
-			project.store.upsertAsset({
-				workId,
-				assetId: task.assetId,
-				kind: dbKind,
-				scopeLevel: 'work',
-				scopeId: workId,
-				baseAssetId: task.baseAssetId,
-				filePath: activePath,
-				status: 'pending',
-				depicts: task.depicts,
-				metadata: task.metadata,
-			})
-		}
-
-		const existingVersion = project.store.getAssetVersion(versionId)
-		if (!existingVersion) {
-			project.store.insertAssetVersion({
-				versionId,
-				workId,
-				assetId: task.assetId,
-				origin: 'painter',
-				sessionId: painterSession.sessionId,
-				filePath: sourcePath,
-				status: 'candidate',
-				promptSummary,
-				inspectionSummary,
-			})
-		}
-
-		const adopted = project.store.adoptAssetVersion(
+	if (signal?.aborted) return null
+	const existingCandidate = getAssetCandidate(project, versionId)
+	if (
+		existingCandidate?.state === 'adopted' &&
+		existingCandidate.workId === workId &&
+		existingCandidate.assetId === task.assetId
+	) {
+		return project.store.getAsset(workId, task.assetId) ?? null
+	}
+	if (!existingCandidate) {
+		await registerPainterCandidate(project, {
 			workId,
-			task.assetId,
-			versionId,
-			{ activeFilePath: activePath },
-		)
-
-		const updatedAsset = project.store.upsertAsset({
-			workId,
+			volumeId,
 			assetId: task.assetId,
-			kind: adopted.asset.kind,
-			scopeLevel: adopted.asset.scopeLevel,
-			scopeId: adopted.asset.scopeId,
-			baseAssetId: adopted.asset.baseAssetId ?? task.baseAssetId,
-			filePath: adopted.asset.filePath,
-			status: 'drawn',
-			activeVersionId: versionId,
-			revision: adopted.asset.revision,
-			depicts: adopted.asset.depicts ?? task.depicts,
-			metadata: {
-				...adopted.asset.metadata,
-				...(task.metadata ?? {}),
-				promptSummary,
-				inspectionSummary,
-			},
+			kind: dbKind,
+			candidateId: versionId,
+			groupId,
+			filePath: sourcePath,
+			baseAssetId: task.baseAssetId,
+			sessionId: painterSession.sessionId,
+			promptSummary,
+			inspectionSummary,
+			depicts: task.depicts,
+			signal,
 		})
-
-		return updatedAsset
+	}
+	const result = await adoptFormalAssetCandidate(project, {
+		workId,
+		volumeId,
+		assetId: task.assetId,
+		candidateId: versionId,
+		sessionId: painterSession.sessionId,
+		actor: 'painter',
+		inspectionSummary,
+		depicts: task.depicts,
+		metadata: task.metadata,
+		signal,
 	})
+	return result.asset
 }

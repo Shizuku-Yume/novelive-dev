@@ -2,7 +2,7 @@ import { arr, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { formatVersion, projectFiles, type Work } from '@novelive/format/model'
 import {
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 } from '../../../agent-runtime'
 import {
@@ -65,7 +65,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 		name: 'source_edit_volumes',
 		label: '调整分卷与分章结构',
 		description:
-			'执行章节重命名、跨卷移动、按段落拆分章节、合并相邻章节或重排章节顺序（仅资料员或制片人可用，记录可撤销提案）。',
+			'执行章节重命名、跨卷移动、按段落拆分章节、合并相邻章节或重排章节顺序（仅资料员或制片人可用，记录改动前后）。',
 		parameters: sourceEditVolumesParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -165,7 +165,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 								ctx.workId,
 							)
 							const summaryText = `已将章节「${previousTitle}」重命名为「${params.title}」。`
-							const { proposal } = recordUndoableProposal(ctx.project, {
+							const { proposal } = recordExecutedAction(ctx.project, {
 								workId: ctx.workId,
 								sessionId: ctx.sessionId,
 								actionKind: 'source_edit_volumes:rename_chapter',
@@ -174,12 +174,10 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 								targetRevision: workRevision,
 								title: '章节重命名',
 								summary: summaryText,
-								undoSnapshot: {
-									action: 'rename_chapter',
-									chapterId: target.chapterId,
-									volumeId: target.volumeId,
-									previousTitle,
-									previousChapterDoc: chapterDoc,
+								change: {
+									kind: 'text',
+									before: previousTitle,
+									after: params.title,
 								},
 							})
 							return {
@@ -224,11 +222,6 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 							}
 							const { targetVolumeId } = params
 							const previousVolumeId = target.volumeId
-							const previousOrder = allChapters.map((c) => ({
-								chapterId: c.chapterId,
-								volumeId: c.volumeId,
-								seq: c.seq,
-							}))
 
 							const remaining = allChapters.filter(
 								(c) => c.chapterId !== target.chapterId,
@@ -332,7 +325,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
-										const { proposal } = recordUndoableProposal(ctx.project, {
+										const { proposal } = recordExecutedAction(ctx.project, {
 											workId: ctx.workId,
 											sessionId: ctx.sessionId,
 											actionKind: 'source_edit_volumes:move_chapter',
@@ -341,12 +334,16 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											targetRevision: workRevision,
 											title: '移动章节位置',
 											summary: summaryText,
-											undoSnapshot: {
-												action: 'move_chapter',
-												chapterId: target.chapterId,
-												previousVolumeId,
-												targetVolumeId: params.targetVolumeId,
-												previousOrder,
+											change: {
+												kind: 'text',
+												before:
+													volumeDisplayLabel(previousVolumeId) +
+													' · ' +
+													target.seq,
+												after:
+													volumeDisplayLabel(targetVolumeId) +
+													' · ' +
+													(insertAt + 1),
 											},
 										})
 										return { proposal, workRevision }
@@ -525,7 +522,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
-										const { proposal } = recordUndoableProposal(ctx.project, {
+										const { proposal } = recordExecutedAction(ctx.project, {
 											workId: ctx.workId,
 											sessionId: ctx.sessionId,
 											actionKind: 'source_edit_volumes:split_chapter',
@@ -534,13 +531,10 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											targetRevision: workRevision,
 											title: '拆分章节',
 											summary: summaryText,
-											undoSnapshot: {
-												action: 'split_chapter',
-												originalChapterId: target.chapterId,
-												newChapterId,
-												volumeId: target.volumeId,
-												previousBodyText: loaded.bodyText,
-												previousChapterDoc,
+											change: {
+												kind: 'text',
+												before: target.title,
+												after: target.title + '、' + createdRecord.title,
 											},
 										})
 										return { proposal, workRevision }
@@ -717,7 +711,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
-										const { proposal } = recordUndoableProposal(ctx.project, {
+										const { proposal } = recordExecutedAction(ctx.project, {
 											workId: ctx.workId,
 											sessionId: ctx.sessionId,
 											actionKind: 'source_edit_volumes:merge_chapters',
@@ -726,16 +720,10 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											targetRevision: workRevision,
 											title: '合并章节',
 											summary: summaryText,
-											undoSnapshot: {
-												action: 'merge_chapters',
-												primaryChapter: primary,
-												secondaryChapter: secondary,
-												primaryBodyText: firstLoaded.bodyText,
-												secondaryBodyText: secondLoaded.bodyText,
-												primaryNotes,
-												secondaryNotes,
-												primaryChapterDoc: firstLoaded.chapterDoc,
-												secondaryChapterDoc: secondLoaded.chapterDoc,
+											change: {
+												kind: 'text',
+												before: primary.title + '、' + secondary.title,
+												after: mergedTitle,
 											},
 										})
 										return { proposal, workRevision }
@@ -777,7 +765,6 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 								errorMessage: msg,
 							})
 						}
-						const previousOrder = allChapters.map((c) => c.chapterId)
 						const byId = new Map(allChapters.map((c) => [c.chapterId, c]))
 						const nextOrdered = chapterOrder
 							.map((id) => byId.get(id))
@@ -818,7 +805,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 
 						const workRevision = ctx.project.store.bumpWorkRevision(ctx.workId)
 						const summaryText = `已完成全书 ${nextOrdered.length} 个章节的顺序重排。`
-						const { proposal } = recordUndoableProposal(ctx.project, {
+						const { proposal } = recordExecutedAction(ctx.project, {
 							workId: ctx.workId,
 							sessionId: ctx.sessionId,
 							actionKind: 'source_edit_volumes:reorder_chapters',
@@ -827,9 +814,10 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 							targetRevision: workRevision,
 							title: '重排章节顺序',
 							summary: summaryText,
-							undoSnapshot: {
-								action: 'reorder_chapters',
-								previousOrder,
+							change: {
+								kind: 'text',
+								before: allChapters.map((c) => c.title).join('、'),
+								after: nextOrdered.map((c) => c.title).join('、'),
 							},
 						})
 						return {
@@ -863,7 +851,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 					kind: 'proposal',
 					status: 'running',
 					title: '调整分卷与分章结构',
-					summary: '正在更新章节结构并保存可撤销记录…',
+					summary: '正在更新章节结构并记录改动前后…',
 				}
 			}
 			const details = result?.details
@@ -895,17 +883,6 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 						? [{ label: '作品版本', value: `v${details.workRevision}` }]
 						: []),
 				],
-				actions: details.proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId: details.proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})

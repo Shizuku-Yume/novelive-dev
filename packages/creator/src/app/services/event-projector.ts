@@ -45,6 +45,7 @@ export function stripRawErrorFromCard(card: UiCard): UiCard {
 		status: card.status,
 		title: card.title,
 		summary: card.summary,
+		...(card.change ? { change: card.change } : {}),
 		...(card.fields ? { fields: card.fields } : {}),
 		...(card.badges ? { badges: card.badges } : {}),
 		...(card.assetIds ? { assetIds: card.assetIds } : {}),

@@ -60,6 +60,8 @@ export interface StyleAuditItems {
 }
 
 export interface ArtImageRenderRequest {
+	requestKey: string
+	onAccepted(providerRef: string): void
 	prompt: string
 	references: readonly {
 		path: string

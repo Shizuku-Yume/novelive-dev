@@ -1,7 +1,7 @@
 import { projectFiles } from '@novelive/format/model'
 import {
 	defineCrewTool,
-	recordUndoableProposal,
+	recordExecutedAction,
 	sanitizeCardText,
 	type UiCardField,
 } from '../../../agent-runtime'
@@ -238,7 +238,7 @@ export function createWorkflowUpdatePlanTool(
 				? `应用「${params.preset === 'full_auto' ? '全自动' : '默认'}」工作流预设`
 				: `更新${SCOPE_KIND_LABELS[scopeKind]}工作流步骤`
 			const summary = `已在${scopeLabel}写入 ${saved.steps.length} 个工作流节点。`
-			const { proposal } = recordUndoableProposal(ctx.project, {
+			const { proposal } = recordExecutedAction(ctx.project, {
 				workId: ctx.workId,
 				sessionId: ctx.sessionId,
 				actionKind: 'workflow.update_plan',
@@ -247,10 +247,10 @@ export function createWorkflowUpdatePlanTool(
 				targetRevision: 1,
 				title,
 				summary,
-				undoSnapshot: {
-					scopeKind,
-					scopeId,
-					previousSteps: previousPlan?.steps ?? null,
+				change: {
+					kind: 'text',
+					before: describeSteps(previousPlan?.steps ?? []),
+					after: describeSteps(saved.steps),
 				},
 			})
 
@@ -318,18 +318,23 @@ export function createWorkflowUpdatePlanTool(
 										.join('、'),
 					},
 				],
-				actions: proposalId
-					? [
-							{
-								id: 'undo',
-								label: '撤销',
-								kind: 'secondary',
-								actionType: 'undo_proposal',
-								payload: { proposalId },
-							},
-						]
-					: undefined,
 			}
 		},
 	})
+}
+
+function describeSteps(steps: WorkflowStep[]) {
+	return steps
+		.map(
+			(step) =>
+				stepLabel(step) +
+				'（' +
+				roleDisplayName(step.role) +
+				'，' +
+				(step.enabled ? '启用' : '跳过') +
+				'，' +
+				(step.gate === 'manual' ? '确认' : '自动') +
+				'）',
+		)
+		.join('\n')
 }

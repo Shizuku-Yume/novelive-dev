@@ -23,13 +23,11 @@ import {
 import {
 	type AnchorKind,
 	type AssetRecord,
-	type AssetVersionRecord,
 	actionKindDisplayLabel,
 	CREW_ROLES,
 	type CrewRole,
 	createDisplayTextResolver,
 	type DomainProject,
-	listAssetVersionHistory,
 	type MessageFocus,
 	type ProposalRecord,
 	type RoleRuleRecord,
@@ -138,7 +136,6 @@ function sanitizeFocus(focus: MessageFocus | null): SessionEntryDto['focus'] {
 		...(focus.sceneId !== undefined ? { sceneId: focus.sceneId } : {}),
 		...(focus.sentenceId !== undefined ? { sentenceId: focus.sentenceId } : {}),
 		...(focus.assetId !== undefined ? { assetId: focus.assetId } : {}),
-		...(focus.versionId !== undefined ? { versionId: focus.versionId } : {}),
 		...(focus.field !== undefined ? { field: focus.field } : {}),
 	}
 }
@@ -360,7 +357,6 @@ export function toProposalDto(
 		sessionId: proposal.sessionId,
 		entryId: proposal.entryId,
 		actionKind: proposal.actionKind,
-		tier: proposal.tier,
 		status: proposal.status,
 		targetKind: proposal.targetKind,
 		targetId: proposal.targetId,
@@ -541,38 +537,12 @@ export function collectChapterRelatedAssetIds(
 	return Array.from(ids)
 }
 
-export async function toAssetVersionDto(
-	ctx: CrewHandlerContext,
-	project: DomainProject,
-	version: AssetVersionRecord,
-) {
-	const cachePath = await ctx.copyProjectImageToCache(project, version.filePath)
-	return {
-		versionId: version.versionId,
-		workId: version.workId,
-		assetId: version.assetId,
-		origin: version.origin,
-		sessionId: version.sessionId,
-		entryId: version.entryId,
-		filePath: version.filePath,
-		...(cachePath ? { cachePath } : {}),
-		status: version.status,
-		promptSummary: version.promptSummary,
-		inspectionSummary: version.inspectionSummary,
-		createdAt: version.createdAt,
-	}
-}
-
 export async function toBibleAssetDto(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	asset: AssetRecord,
 	provenance?: 'series' | 'volume' | 'work',
 ) {
-	const versions = listAssetVersionHistory(project, asset.workId, asset.assetId)
-	const versionDtos = await Promise.all(
-		versions.map((v) => toAssetVersionDto(ctx, project, v)),
-	)
 	const cachePath = await ctx.copyProjectImageToCache(project, asset.filePath)
 	return {
 		assetId: asset.assetId,
@@ -584,11 +554,10 @@ export async function toBibleAssetDto(
 		filePath: asset.filePath,
 		...(cachePath ? { cachePath } : {}),
 		status: asset.status,
-		activeVersionId: asset.activeVersionId,
+		currentContent: asset.currentContent,
 		revision: asset.revision,
 		...(provenance ? { provenance } : {}),
 		...(asset.depicts !== undefined ? { depicts: asset.depicts } : {}),
-		versions: versionDtos,
 		updatedAt: asset.updatedAt,
 	}
 }

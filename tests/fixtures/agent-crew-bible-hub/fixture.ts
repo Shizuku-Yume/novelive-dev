@@ -56,7 +56,7 @@ function version(
 	cachePath: string,
 	createdAt: number,
 	summary: string,
-): BibleAssetDto['versions'][number] {
+) {
 	return {
 		versionId,
 		workId,
@@ -78,7 +78,7 @@ function asset(
 	assetId: string,
 	kind: BibleAssetDto['kind'],
 	status: BibleAssetDto['status'],
-	versions: BibleAssetDto['versions'],
+	candidates: ReturnType<typeof version>[],
 	options: {
 		baseAssetId?: string | null
 		cachePath?: string
@@ -87,7 +87,7 @@ function asset(
 		depicts?: BibleAssetDto['depicts']
 	},
 ): BibleAssetDto {
-	const adopted = versions.find((v) => v.status === 'adopted')
+	const adopted = candidates.find((v) => v.status === 'adopted')
 	return {
 		assetId,
 		workId,
@@ -98,11 +98,12 @@ function asset(
 		filePath: `assets/${assetId}.png`,
 		cachePath: options.cachePath ?? adopted?.cachePath,
 		status,
-		activeVersionId: adopted?.versionId ?? null,
-		revision: options.revision ?? (versions.length > 0 ? 1 : 0),
+		currentContent: adopted
+			? { contentId: adopted.versionId, path: adopted.filePath }
+			: null,
+		revision: options.revision ?? (candidates.length > 0 ? 1 : 0),
 		provenance: 'work',
 		depicts: options.depicts ?? null,
-		versions,
 		updatedAt: options.updatedAt,
 	}
 }

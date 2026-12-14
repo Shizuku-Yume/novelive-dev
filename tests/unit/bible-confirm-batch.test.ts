@@ -96,10 +96,10 @@ test('confirmBatch confirms explicit clean candidates in one write', async () =>
 		'confirmed',
 	)
 	expect(bibleRevision(after)).toBe(result.revision)
-	// 审计行：一批一行。
+	// 一批只写一张确认卡。
 	const rows = project.database
 		.prepare(
-			"SELECT kind FROM history WHERE work_id = ? AND kind = 'bible-confirm'",
+			"SELECT kind FROM session_entry WHERE session_id IN (SELECT session_id FROM session WHERE work_id = ?) AND json_extract(content_json,'$.card.title')='确认设定条目'",
 		)
 		.all(ref.workId)
 	expect(rows).toHaveLength(1)
@@ -157,7 +157,9 @@ test('confirmBatch rejects a stale expectedRevision without writing anything', a
 	expect(await readBible(project)).toEqual(before)
 	expect(
 		project.database
-			.prepare("SELECT COUNT(*) AS n FROM history WHERE kind = 'bible-confirm'")
+			.prepare(
+				"SELECT COUNT(*) AS n FROM session_entry WHERE json_extract(content_json,'$.card.title')='确认设定条目'",
+			)
 			.get(),
 	).toEqual({ n: 0 })
 })
@@ -216,7 +218,7 @@ test('confirmBatch skips candidates coexisting with a confirmed version', async 
 	)
 })
 
-test('confirmBatch with nothing to confirm succeeds with unchanged revision and no history row', async () => {
+test('confirmBatch with nothing to confirm succeeds with unchanged revision and no change card', async () => {
 	// 全部条目都已确认时确认全量：零提升是成功空操作，不少写、不发事件
 	// 需要的修订号也不变。
 	await project.write(projectFiles.glossary(scope), {
@@ -249,7 +251,9 @@ test('confirmBatch with nothing to confirm succeeds with unchanged revision and 
 	})
 	expect(
 		project.database
-			.prepare("SELECT COUNT(*) AS n FROM history WHERE kind = 'bible-confirm'")
+			.prepare(
+				"SELECT COUNT(*) AS n FROM session_entry WHERE json_extract(content_json,'$.card.title')='确认设定条目'",
+			)
 			.get(),
 	).toEqual({ n: 0 })
 })
@@ -377,51 +381,6 @@ test('bible.confirmBatch through the runtime publishes no event when nothing was
 		expect(
 			events.filter((event) => event.type === 'bible.changed'),
 		).toHaveLength(0)
-	} finally {
-		await runtime.shutdown()
-	}
-})
-
-test('bible.patch through the runtime on a clean candidate publishes exactly one bible.changed patch event', async () => {
-	const projectDir = directory
-	const dataDir = dirname(projectDir)
-	await mkdir(join(dataDir, 'projects'), { recursive: true })
-	await writeFile(join(dataDir, 'projects', ref.workId), projectDir)
-	const frames: CreatorFrame[] = []
-	const runtime = createCreatorRuntime({
-		dataDir,
-		generation: 1,
-		cipher: createTestCipher(),
-		keychainAvailable: true,
-		onEvent: (frame) => frames.push(frame),
-	})
-	try {
-		const revision = bibleRevision(await readBible(project))
-		const result = await runtime.registry.run(
-			'bible.patch',
-			{
-				workId: ref.workId,
-				volumeId: ref.volumeId,
-				category: 'glossary',
-				entryId: 'door',
-				expectedRevision: revision,
-				changes: { note: '隐式确认' },
-			},
-			new AbortController().signal,
-		)
-		expect(result).toHaveProperty('revision')
-		const events = frames.flatMap((frame) =>
-			frame.type === 'event' ? [frame.envelope.event] : [],
-		)
-		const changed = events.filter((event) => event.type === 'bible.changed')
-		expect(changed).toHaveLength(1)
-		if (changed[0]?.type === 'bible.changed')
-			expect(changed[0].payload.reason).toBe('patch')
-		// 隐式确认：door 从候选变成已确认。
-		const view = await getBible(project, input)
-		expect(view.glossary.find((entry) => entry.id === 'door')?.status).toBe(
-			'confirmed',
-		)
 	} finally {
 		await runtime.shutdown()
 	}

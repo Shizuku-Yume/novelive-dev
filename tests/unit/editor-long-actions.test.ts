@@ -31,7 +31,6 @@ function rewriteWorker() {
 	return {
 		rewriteScene: async () => parseScript(rewritten).scenes[0],
 		redraw: vi.fn(),
-		adoptImage: vi.fn(),
 		redo: vi.fn(),
 	}
 }
@@ -76,7 +75,6 @@ test('cancelling a rewrite aborts the in-flight run and creates no pending resul
 					return parseScript(rewritten).scenes[0]
 				},
 				redraw: vi.fn(),
-				adoptImage: vi.fn(),
 				redo: vi.fn(),
 			},
 		)
@@ -230,7 +228,6 @@ test('rewrite progress streams as valid action.progress events with real turn/to
 					return parseScript(rewritten).scenes[0]
 				},
 				redraw: vi.fn(),
-				adoptImage: vi.fn(),
 				redo: vi.fn(),
 			},
 			{
@@ -312,12 +309,6 @@ test('regenerateImage count semantics: 1 replaces directly, N persists a pending
 					await run.project.writeFile(target.path, png)
 					return { status: 'drawn' }
 				},
-				adoptImage: async (_asset, source, commit) => {
-					const files = new Map<string, Uint8Array>()
-					files.set(run.path, await run.project.readFile(source))
-					await commit(files)
-					return run.path
-				},
 				redo: vi.fn(),
 			},
 		)
@@ -393,7 +384,6 @@ test('stage-direction hunks round trip: directive changes diff and apply onto th
 			{
 				rewriteScene: async () => parseScript(rewrittenDirectives).scenes[0],
 				redraw: vi.fn(),
-				adoptImage: vi.fn(),
 				redo: vi.fn(),
 			},
 		)
@@ -473,7 +463,6 @@ test('scene-start insertion prepends before the first beat directive block', asy
 			{
 				rewriteScene: async () => parseScript(prepended).scenes[0],
 				redraw: vi.fn(),
-				adoptImage: vi.fn(),
 				redo: vi.fn(),
 			},
 		)

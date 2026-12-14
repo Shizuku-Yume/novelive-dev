@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
 	Agent,
 	type AgentMessage,
@@ -14,6 +15,12 @@ import type {
 	TextContent,
 	Usage,
 } from '@earendil-works/pi-ai'
+import type { InputRef } from '../contract/refs'
+import {
+	type ActiveModelRequest,
+	ExecutionStore,
+	startModelRequest,
+} from '../domain/execution'
 import {
 	type ApproveProposalResult,
 	CREW_ROLES,
@@ -23,7 +30,6 @@ import {
 	type ProposalRecord,
 	type RejectProposalResult,
 	type SessionRecord,
-	type UndoProposalResult,
 } from '../domain/project'
 import { createCoreStreamFn, sumUsage } from './core-runner'
 import { AgentRuntimeError, classifyRuntimeError } from './errors'
@@ -34,11 +40,7 @@ import {
 	presentRuntimeErrorCard,
 	toPiAgentTool,
 } from './presentation'
-import {
-	approvePendingProposal,
-	rejectPendingProposal,
-	undoRecordedProposal,
-} from './proposals'
+import { approvePendingProposal, rejectPendingProposal } from './proposals'
 import {
 	canReuseSessionStep,
 	loadSessionMessages,
@@ -68,6 +70,9 @@ export interface ModelSwapTarget {
 
 export interface RunRoleSessionOptions {
 	sessionId: string
+	executionId?: string
+	resumeExecutionId?: string
+	inputRef?: InputRef
 	model: Model<Api>
 	systemPrompt: string
 	tools: readonly CrewTool[]
@@ -468,13 +473,36 @@ export class RoleSessionRuntime {
 		}
 
 		const generation = this.registry.nextGeneration(options.sessionId)
-		this.project.store.updateSessionStatus(options.sessionId, 'running')
-		if (options.inputHash !== undefined) {
-			this.project.store.setSessionInputHash(
-				options.sessionId,
-				options.inputHash,
-			)
-		}
+		const executions = new ExecutionStore(this.project)
+		const execution = this.project.store.runInTransaction(() => {
+			this.project.store.updateSessionStatus(options.sessionId, 'running')
+			if (options.inputHash !== undefined)
+				this.project.store.setSessionInputHash(
+					options.sessionId,
+					options.inputHash,
+				)
+			if (options.resumeExecutionId)
+				return executions.resume(options.resumeExecutionId)
+			if (options.executionId) return executions.start(options.executionId)
+			const executionId = randomUUID()
+			executions.create({
+				executionId,
+				taskId: randomUUID(),
+				workId: existingSession.workId,
+				sessionId: options.sessionId,
+				inputRef: options.inputRef ?? {
+					chapterId: options.chapterId,
+					inputChapterRevision: options.chapterId
+						? this.project.store.getChapter(
+								existingSession.workId,
+								options.chapterId,
+							)?.revision
+						: undefined,
+					upstreamResultRefs: [],
+				},
+			})
+			return executions.start(executionId)
+		})
 		this.publishWorkRoleSummary(existingSession.workId)
 
 		const toolMap = new Map<string, CrewTool>()
@@ -501,7 +529,7 @@ export class RoleSessionRuntime {
 		const usages: Usage[] = []
 		const toolArgsByCallId = new Map<string, unknown>()
 
-		const streamFn = createCoreStreamFn({
+		const send = createCoreStreamFn({
 			streamFn: options.streamFn,
 			fetch: options.fetch,
 			cacheRetention: options.cacheRetention,
@@ -509,6 +537,30 @@ export class RoleSessionRuntime {
 			samplingParams: options.samplingParams,
 			stallGuard: options.stallGuard === false ? false : stallGuardConfig,
 		})
+
+		let activeRequest: ActiveModelRequest | undefined
+		const streamFn: StreamFn = (model, context, callOptions) => {
+			const request = startModelRequest(this.project, {
+				executionId: execution.executionId,
+				targetId: options.sessionId,
+			})
+			activeRequest = request
+			return send(model, context, {
+				...callOptions,
+				maxRetries: 0,
+				headers: {
+					...callOptions?.headers,
+					'Idempotency-Key': request.requestKey,
+				},
+				onResponse: async (response, target) => {
+					const receipt =
+						response.headers['x-request-id'] ?? response.headers['request-id']
+					if (receipt && response.status >= 200 && response.status < 300)
+						request.accept(receipt)
+					await callOptions?.onResponse?.(response, target)
+				},
+			})
+		}
 
 		const transformContext = createRoleContextTransform({
 			project: this.project,
@@ -666,12 +718,19 @@ export class RoleSessionRuntime {
 						thinkingStartedAt = undefined
 					}
 					const thinkingDurationMs = thinkingMs
+					if (event.message.responseId)
+						activeRequest?.accept(event.message.responseId)
 					const entry = await persistAgentMessage(
 						this.project,
 						options.sessionId,
 						event.message,
 						{
 							actor: 'assistant',
+							request:
+								event.message.stopReason === 'error' ||
+								event.message.stopReason === 'aborted'
+									? undefined
+									: activeRequest,
 							...(thinkingDurationMs > 0 ? { thinkingDurationMs } : {}),
 						},
 						abortController.signal,
@@ -934,9 +993,11 @@ export class RoleSessionRuntime {
 			const latestSession = this.project.store.getSession(options.sessionId)
 			const finalStatus =
 				latestSession?.status === 'waiting_confirm' ? 'waiting_confirm' : 'done'
-			if (finalStatus !== latestSession?.status) {
-				this.project.store.updateSessionStatus(options.sessionId, finalStatus)
-			}
+			this.project.store.runInTransaction(() => {
+				executions.deliver(execution.executionId)
+				if (finalStatus !== latestSession?.status)
+					this.project.store.updateSessionStatus(options.sessionId, finalStatus)
+			})
 
 			this.streamBus.publishSessionDelta({
 				sessionId: options.sessionId,
@@ -969,7 +1030,13 @@ export class RoleSessionRuntime {
 			abortController,
 		}
 		this.registry.register(options.sessionId, liveEntry)
-		const runPromise = executeRun()
+		const runPromise = executeRun().catch((error: unknown) => {
+			executions.interrupt(
+				execution.executionId,
+				error instanceof AgentRuntimeError ? error.code : 'unknown',
+			)
+			throw error
+		})
 		liveEntry.runPromise = runPromise
 		return runPromise
 	}
@@ -1141,29 +1208,6 @@ export class RoleSessionRuntime {
 		const res = rejectPendingProposal(this.project, proposalId, reason, now)
 		if (res.ok) {
 			this.publishWorkRoleSummary(res.proposal.workId)
-		}
-		return res
-	}
-
-	async undoProposal<T>(
-		proposalId: string,
-		options: {
-			getCurrentRevision?: (
-				proposal: ProposalRecord,
-			) => Promise<number | undefined> | number | undefined
-			applyRollback: (
-				snapshot: unknown,
-				proposal: ProposalRecord,
-			) => Promise<T> | T
-			now?: number
-		},
-	): Promise<UndoProposalResult<T>> {
-		const res = await undoRecordedProposal(this.project, proposalId, options)
-		const proposal = res.ok
-			? res.proposal
-			: this.project.store.getProposal(proposalId)
-		if (proposal) {
-			this.publishWorkRoleSummary(proposal.workId)
 		}
 		return res
 	}

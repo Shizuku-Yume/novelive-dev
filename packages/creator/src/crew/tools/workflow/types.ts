@@ -3,7 +3,6 @@ import type { UiCardField } from '../../../agent-runtime'
 import type {
 	CrewRole,
 	DomainProject,
-	ProposalRecord,
 	WorkflowGate,
 	WorkflowPlanRecord,
 	WorkflowStep,
@@ -21,11 +20,6 @@ export interface WorkflowControlHooks {
 		reason?: string,
 	) => Promise<void> | void
 	onFinalizeCanvas?: (workId: string, scopeId?: string) => Promise<void> | void
-	onUndoProposal?: (
-		proposal: ProposalRecord,
-		snapshot: unknown,
-		signal?: AbortSignal,
-	) => Promise<string>
 }
 
 export interface WorkflowToolsContext {
@@ -99,7 +93,7 @@ export interface WorkflowControlDetails {
 }
 
 export interface WorkflowDispatchDetails {
-	mode: 'confirm_proposal' | 'executed' | 'undone'
+	mode: 'confirm_proposal' | 'executed'
 	actionKind: WorkflowDispatchArgs['actionKind']
 	targetId: string
 	proposalId: string

@@ -7,19 +7,13 @@ import {
 } from '../../agent-runtime'
 import { findOrCreateAnchoredSession, getRoleDefinition } from '../../crew'
 import {
-	type AssetKind,
 	anchorDisplayLabel,
 	chapterDisplayLabel,
 	type DomainProject,
 	DomainProjectError,
 	detectActiveDownstream,
-	resolveInheritedAssetRegistry,
 } from '../../domain'
-import {
-	collectChapterRelatedAssetIds,
-	defaultSessionTitle,
-	inferAssetKindFromId,
-} from './dto'
+import { collectChapterRelatedAssetIds, defaultSessionTitle } from './dto'
 import type { CrewHandlerContext } from './types'
 
 export async function recordManualChapterSave(
@@ -27,7 +21,7 @@ export async function recordManualChapterSave(
 	input: {
 		workId: string
 		chapterId: string
-		reason: 'edit' | 'undo' | 'rewrite' | 'history'
+		reason: 'edit' | 'rewrite'
 		sceneId?: string
 		summaryText?: string
 	},
@@ -106,11 +100,8 @@ export async function recordManualChapterSave(
 		})
 	}
 
-	const chapterRevision = project.store.bumpChapterRevision(
-		input.workId,
-		input.chapterId,
-	)
 	const chapter = project.store.getChapter(input.workId, input.chapterId)
+	const chapterRevision = chapter?.revision ?? 1
 	const chapterLabel = chapter
 		? chapter.seq > 0
 			? `第 ${chapter.seq} 章「${chapter.title}」`
@@ -143,13 +134,10 @@ export async function recordManualChapterSave(
 		title: defaultSessionTitle('producer', 'work', ''),
 	})
 
-	const reasonLabels: Record<'edit' | 'undo' | 'rewrite' | 'history', string> =
-		{
-			edit: '手动编辑剧本',
-			undo: '撤销剧本编辑',
-			rewrite: '应用局部改写',
-			history: '恢复历史版本',
-		}
+	const reasonLabels: Record<'edit' | 'rewrite', string> = {
+		edit: '手动编辑剧本',
+		rewrite: '应用局部改写',
+	}
 	const summaryText =
 		input.summaryText ??
 		`${chapterLabel}（第 ${chapterRevision} 版）：${reasonLabels[input.reason]}`
@@ -247,7 +235,6 @@ export async function recordManualChapterSave(
 			sessionId: producerSession.sessionId,
 			entryId: cardEntry.entryId,
 			actionKind: 'downstream_chapter_rework',
-			tier: 'confirm',
 			status: 'pending',
 			targetKind: 'chapter',
 			targetId: input.chapterId,
@@ -363,36 +350,10 @@ export async function recordExternalAssetReplaced(
 		}
 		throw error
 	}
-	let asset = project.store.getAsset(workId, assetId)
-	let revision: number
-	if (asset) {
-		revision = project.store.bumpAssetRevision(workId, assetId)
-		asset = project.store.getAsset(workId, assetId) ?? asset
-	} else {
-		const work = project.store.getWork(workId)
-		const volumeId = work?.volumeId ?? 'vol-1'
-		const resolved = await resolveInheritedAssetRegistry(project, {
-			level: 'work',
-			volumeId,
-			workId,
-		})
-		const regEntry = resolved.registry.entries.find((e) => e.id === assetId)
-		const kind =
-			(regEntry?.type as AssetKind | undefined) ?? inferAssetKindFromId(assetId)
-		const filePath =
-			regEntry?.path ?? `assets/${volumeId}/${workId}/${assetId}.webp`
-		asset = project.store.upsertAsset({
-			workId,
-			assetId,
-			kind,
-			scopeLevel: 'work',
-			scopeId: workId,
-			filePath,
-			status: 'drawn',
-			revision: 1,
-		})
-		revision = asset.revision
-	}
+	// The formal write has already advanced the revision. This hook only publishes it.
+	const asset = project.store.getAsset(workId, assetId)
+	if (!asset) throw new DomainProjectError('not_found', '找不到已提交的素材。')
+	const revision = asset.revision
 	const cachePath = await ctx.copyProjectImageToCache(project, asset.filePath)
 	ctx.publishWorkEvent(workId, {
 		type: 'asset.changed',

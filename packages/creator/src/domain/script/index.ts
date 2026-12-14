@@ -4,6 +4,7 @@ export {
 	type DownstreamRole,
 	detectActiveDownstream,
 } from './downstream'
+export { commitSceneEdits, editChapterScripts, scriptChange } from './editor'
 export {
 	assetLockKey,
 	chapterLockKey,

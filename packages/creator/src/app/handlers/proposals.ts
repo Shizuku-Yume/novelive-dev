@@ -18,7 +18,6 @@ import {
 	isPlainRecord,
 	toProposalDto,
 } from './dto'
-import { undoProposalAction } from './proposals-undo'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
 export async function executeProposalAction(
@@ -87,7 +86,7 @@ export async function executeProposalAction(
 				baseAssetId: asset.baseAssetId ?? undefined,
 				filePath: asset.filePath,
 				status: 'pending',
-				activeVersionId: asset.activeVersionId ?? undefined,
+				currentContent: asset.currentContent,
 				revision: asset.revision + 1,
 				depicts: asset.depicts ?? undefined,
 				metadata: {
@@ -384,66 +383,6 @@ export const proposalsHandlerModule: CapabilityHandlerModule<CrewHandlerContext>
 						ctx.streamBus.flushNow()
 					}
 					return { proposal: toProposalDto(project, res.proposal) }
-				}),
-			)
-
-			registry.register('session.proposal.undo', async (input) =>
-				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const runtime = ctx.getRoleRuntime(input.workId, project)
-					const target = project.store.getProposal(input.proposalId)
-					if (!target || target.workId !== input.workId) {
-						throw new DomainProjectError(
-							'not_found',
-							'找不到提案',
-							input.proposalId,
-						)
-					}
-					const res = await runtime.undoProposal(input.proposalId, {
-						getCurrentRevision: (proposal) => {
-							if (
-								proposal.targetKind === 'workflow' ||
-								proposal.targetKind === 'rule'
-							) {
-								return proposal.targetRevision
-							}
-							if (proposal.targetKind === 'bible') {
-								return project.store.getTargetRevision(
-									proposal.workId,
-									'work',
-									proposal.workId,
-								)
-							}
-							return project.store.getTargetRevision(
-								proposal.workId,
-								proposal.targetKind,
-								proposal.targetId,
-							)
-						},
-						applyRollback: (snapshot, proposal) =>
-							undoProposalAction(ctx, project, proposal, snapshot),
-					})
-					if (!res.ok) {
-						const msg =
-							res.reason === 'revision_conflict'
-								? '目标内容之后已有新修改，无法直接撤销，请手动调整。'
-								: res.reason === 'not_undoable'
-									? '该提案属于不可直接撤销类型。'
-									: res.reason === 'missing_snapshot'
-										? '该提案缺少撤销快照，无法回滚。'
-										: res.reason === 'target_not_found'
-											? '找不到提案对应的目标记录，无法撤销。'
-											: '当前提案状态不支持撤销。'
-						throw new DomainProjectError(
-							res.reason === 'not_found' ? 'not_found' : 'conflict',
-							msg,
-							input.proposalId,
-						)
-					}
-					return {
-						proposal: toProposalDto(project, res.proposal),
-						summary: res.result,
-					}
 				}),
 			)
 		},

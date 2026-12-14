@@ -9,9 +9,9 @@ import {
 import type { ProjectScope } from '@novelive/format/model'
 import { defineCrewTool, sanitizeCardText } from '../../../agent-runtime'
 import {
-	ASSET_VERSION_STATUS_LABELS,
+	type AssetCandidate,
 	assetCardLabel,
-	listAssetVersionHistory,
+	listAssetCandidates,
 	resolveInheritedAssetRegistry,
 } from '../../../domain/assets'
 import {
@@ -19,7 +19,6 @@ import {
 	ASSET_STATUSES,
 	type AssetRecord,
 	type AssetStatus,
-	type AssetVersionRecord,
 } from '../../../domain/project'
 import { artError } from './errors'
 import { workScope } from './helpers'
@@ -31,7 +30,7 @@ import {
 import type { ArtToolsContext } from './types'
 
 const assetsReadSchema = obj({
-	action: oneOf(['list', 'search', 'inspect_versions'] as const),
+	action: oneOf(['list', 'search', 'list_candidates'] as const),
 	assetId: opt(str({ minLength: 1 })),
 	kind: opt(oneOf(ASSET_KINDS)),
 	status: opt(oneOf(ASSET_STATUSES)),
@@ -44,7 +43,7 @@ type AssetsReadArgs = Static<typeof assetsReadSchema>
 interface AssetsReadDetails {
 	action: AssetsReadArgs['action']
 	assets: AssetRecord[]
-	versions: AssetVersionRecord[]
+	candidates?: AssetCandidate[]
 	registryMatches: Array<{
 		id: string
 		type: string
@@ -60,50 +59,40 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 			name: 'assets_read',
 			label: '查询美术资产',
 			description:
-				'查询当前作品及继承资产库中的立绘、背景、CG 清单、状态与候选版本历史。',
+				'查询当前作品及继承资产库中的立绘、背景、CG 清单与当前状态。',
 			parameters: assetsReadSchema,
 			executionMode: 'parallel',
 			replay: 'safe',
 			async execute(_toolCallId, params: AssetsReadArgs) {
 				const limit = params.limit ?? 30
-				if (params.action === 'inspect_versions') {
-					if (!params.assetId) {
-						return artError<AssetsReadDetails>(
-							'查询资产版本历史时必须指定要查询的资产。',
-							{
-								action: 'inspect_versions',
-								assets: [],
-								versions: [],
-								registryMatches: [],
-							},
-						)
-					}
-					const asset = ctx.project.store.getAsset(ctx.workId, params.assetId)
-					const versions = listAssetVersionHistory(
+				if (params.action === 'list_candidates') {
+					if (!params.assetId)
+						return artError<AssetsReadDetails>('请指定要核对候选图的资产。', {
+							action: 'list_candidates',
+							assets: [],
+							registryMatches: [],
+						})
+					const candidates = listAssetCandidates(
 						ctx.project,
 						ctx.workId,
 						params.assetId,
-					)
+					).filter((candidate) => candidate.state === 'pending')
 					const text =
-						versions.length === 0
-							? `资产「${params.assetId}」暂无历史版本记录。`
-							: versions
-									.map(
-										(ver, index) =>
-											`${index + 1}. 版本 ${ver.versionId}（来源：${ver.origin === 'painter' ? '原画师' : '创作者'}｜状态：${ASSET_VERSION_STATUS_LABELS[ver.status]}）`,
-									)
+						candidates.length === 0
+							? '没有待核对候选图。'
+							: candidates
+									.map((candidate) => `候选图 ${candidate.candidateId}`)
 									.join('\n')
 					return {
 						content: [{ type: 'text', text }],
 						details: {
-							action: 'inspect_versions',
-							assets: asset ? [asset] : [],
-							versions,
+							action: 'list_candidates',
+							assets: [],
+							candidates,
 							registryMatches: [],
 						},
 					}
 				}
-
 				const allAssets = ctx.project.store.listAssets(ctx.workId, {
 					...(params.kind ? { kind: params.kind } : {}),
 					...(params.status ? { status: params.status } : {}),
@@ -176,7 +165,6 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 					details: {
 						action: params.action,
 						assets: filtered,
-						versions: [],
 						registryMatches,
 					},
 				}
@@ -197,37 +185,18 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 						kind: 'tool_result',
 						status: 'running',
 						title: '正在查询美术资产',
-						summary: '正在检索资产登记表与版本记录…',
+						summary: '正在检索资产登记表…',
 					}
 				}
-				const { action, assets, versions, registryMatches } = result.details
-				if (action === 'inspect_versions') {
+				if (result.details.action === 'list_candidates') {
 					return {
 						kind: 'tool_result',
 						status: 'success',
-						title: '资产版本历史',
-						summary:
-							versions.length === 0
-								? '该资产暂无历史版本记录。'
-								: `共查询到 ${versions.length} 个历史版本。`,
-						fields: [
-							{ label: '版本总数', value: `${versions.length} 个` },
-							...(versions[0]
-								? [
-										{
-											label: '最新版本',
-											value: (() => {
-												const latest = versions[versions.length - 1]
-												const statusLabel =
-													ASSET_VERSION_STATUS_LABELS[latest.status]
-												return `第 ${versions.length} 版（${statusLabel}）`
-											})(),
-										},
-									]
-								: []),
-						],
+						title: '待核对候选图',
+						summary: `共有 ${result.details.candidates?.length ?? 0} 张待核对候选图。`,
 					}
 				}
+				const { assets, registryMatches } = result.details
 				return {
 					kind: 'tool_result',
 					status: 'success',

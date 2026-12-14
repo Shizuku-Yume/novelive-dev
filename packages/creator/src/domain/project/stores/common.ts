@@ -50,7 +50,8 @@ export function runTransaction<T>(
 	state: TransactionState,
 	fn: () => T,
 ): T {
-	if (state.inTx) return fn()
+	// 文件意图的外层事务由工程写入接缝开启，并不持有这个 store 的状态。
+	if (state.inTx || db.isTransaction) return fn()
 	db.exec('BEGIN IMMEDIATE')
 	state.inTx = true
 	try {

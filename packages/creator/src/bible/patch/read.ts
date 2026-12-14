@@ -14,7 +14,7 @@ import {
 	type Style,
 	type TimelineEntry,
 } from '@novelive/format/model'
-import { reconcileAuditedWrites } from '../../editor/history/storage'
+import { reconcileAuditedWrites } from '../../domain/project'
 import { existing } from '../../fs-error'
 import type { Project } from '../../project'
 import { resolveBible } from '../../project/series/resolve'

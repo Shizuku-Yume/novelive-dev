@@ -14,14 +14,13 @@ import { createAesGcmCipher } from '../../packages/creator/src/config'
 import { commands } from '../../packages/creator/src/contract'
 import {
 	drainResourceLocks,
-	listHistory,
-	ProjectEditor,
 	withResourceLock,
-} from '../../packages/creator/src/editor/history'
+} from '../../packages/creator/src/domain/project'
 import {
 	pendingMarks,
 	replaceMarkSuggestions,
 } from '../../packages/creator/src/editor/marks'
+import { ProjectEditor } from '../../packages/creator/src/editor/revisions/editor'
 import {
 	captureChapterRules,
 	saveRules,
@@ -166,7 +165,7 @@ test('accepting an unrelated work mark does not invalidate another chapter revis
 })
 
 async function fixture() {
-	directory = await mkdtemp(join(tmpdir(), 'novelive-m2-history-'))
+	directory = await mkdtemp(join(tmpdir(), 'novelive-m2-editing-'))
 	const project = await Project.create(join(directory, 'project'), {
 		formatVersion,
 		seriesId: 'series',
@@ -239,7 +238,14 @@ afterEach(() => rm(directory, { recursive: true, force: true }))
 const editor = (project: Project) =>
 	new ProjectEditor(project, volumeId, workId)
 
-test('edits text, inline marks and expressions by stable ID and audits their inverses', async () => {
+function changes(project: Project) {
+	return project.database
+		.prepare(
+			"SELECT json_extract(content_json, '$.card.change.before') AS before, json_extract(content_json, '$.card.change.after') AS after FROM session_entry WHERE kind = 'card' AND json_extract(content_json,'$.card.change.kind')='text' ORDER BY rowid",
+		)
+		.all()
+}
+test('edits text, inline marks and expressions by stable ID and commits display-only changes', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const opened = await service.open(target)
@@ -290,59 +296,12 @@ test('edits text, inline marks and expressions by stable ID and audits their inv
 			),
 	)
 	expect(expression.scenes[1].nvs).toBe(secondScene)
-	const undoneExpression = await service.undo({
-		...session,
-		expectedRevision: expression.revision,
+	expect(changes(project)).toHaveLength(2)
+	expect(changes(project)[0]).toMatchObject({
+		before: expect.stringContaining(originalLine),
+		after: expect.stringContaining(editedLine),
 	})
-	expect(undoneExpression.chapter.scenes).toEqual(text.scenes)
-	expect(undoneExpression.chapter.revision).not.toBe(text.revision)
-	const undoneText = await service.undo({
-		...session,
-		expectedRevision: undoneExpression.chapter.revision,
-	})
-	expect(undoneText.chapter.scenes).toEqual(opened.chapter.scenes)
-	expect((await project.readFile(path)).toString()).toBe(originalScene)
-	expect(undoneText.chapter.revision).not.toBe(opened.chapter.revision)
-	const history = listHistory(project, target)
-	expect(compile(commands['editor.history'].output).check(history)).toBe(true)
-	expect(
-		history.entries.map(({ origin, kind, previous, next, lineId }) => ({
-			origin,
-			kind,
-			previous,
-			next,
-			lineId,
-		})),
-	).toEqual([
-		{
-			origin: 'undo',
-			kind: 'text',
-			previous: `${editedLine} #a001`,
-			next: `${originalLine} #a001`,
-			lineId: 'a001',
-		},
-		{
-			origin: 'undo',
-			kind: 'expression',
-			previous: happy,
-			next: neutral,
-			lineId: 'a001',
-		},
-		{
-			origin: 'creator',
-			kind: 'expression',
-			previous: neutral,
-			next: happy,
-			lineId: 'a001',
-		},
-		{
-			origin: 'creator',
-			kind: 'text',
-			previous: `${originalLine} #a001`,
-			next: `${editedLine} #a001`,
-			lineId: 'a001',
-		},
-	])
+	expect(changes(project)[1].after).not.toContain('@show')
 })
 
 test.each(['', '@move center right\n'])(
@@ -371,12 +330,9 @@ test.each(['', '@move center right\n'])(
 				.replace('rin:', `@show ${happy} center\nrin:`)
 				.replace('#a001\n', `#a001\n@show ${neutral} center\n`),
 		)
-		const undone = await service.undo({
-			...session,
-			expectedRevision: updated.revision,
-		})
-		expect(undone.chapter.scenes[1].nvs).toBe(scene)
-		expect((await project.readFile(secondPath)).toString()).toBe(scene)
+		expect((await project.readFile(secondPath)).toString()).toBe(
+			updated.scenes[1].nvs,
+		)
 	},
 )
 
@@ -404,11 +360,12 @@ test('rejects stale values, invalid edits, and racing writes without logging the
 		edit,
 	})
 	expect(rebased.scenes[0].nvs).toContain(editedLine)
-	const reverted = await service.undo({
+	const reverted = await service.editLine({
 		...input,
 		expectedRevision: rebased.revision,
+		edit: { ...edit, previous: editedLine, next: originalLine },
 	})
-	expect(reverted.chapter.scenes[0].nvs).toBe(originalScene)
+	expect(reverted.scenes[0].nvs).toBe(originalScene)
 	await expect(
 		service.editLine({ ...input, edit: { ...edit, previous: 'rin: 昨天。' } }),
 	).rejects.toMatchObject({ code: 'stale_revision' })
@@ -434,7 +391,7 @@ test('rejects stale values, invalid edits, and racing writes without logging the
 		}),
 	).rejects.toMatchObject({ code: 'invalid_config' })
 	expect((await project.readFile(path)).toString()).toBe(originalScene)
-	expect(listHistory(project, target).entries).toHaveLength(2)
+	expect(changes(project)).toHaveLength(2)
 
 	using otherProject = await Project.open(project.root)
 	const other = editor(otherProject)
@@ -451,10 +408,10 @@ test('rejects stale values, invalid edits, and racing writes without logging the
 		status: 'rejected',
 		reason: { code: 'stale_revision' },
 	})
-	expect(listHistory(project, target).entries).toHaveLength(3)
+	expect(changes(project)).toHaveLength(3)
 })
 
-test('insert/delete/move round trip with undo/redo keeps line ids stable (ED-3)', async () => {
+test('insert, move and delete keep line ids stable (ED-3)', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const { editorId, chapter } = await service.open(target)
@@ -478,276 +435,35 @@ test('insert/delete/move round trip with undo/redo keeps line ids stable (ED-3)'
 	const newId = insertedLine?.match(/ #([0-9a-f]{4})\s*$/)?.[1]
 	expect(newId).toMatch(/^[0-9a-f]{4}$/)
 	// 原有行 id 不变。
-	expect(inserted.scenes[0].nvs).toContain(
-		`${editedLine.includes('letter') ? 'rin: 灯亮了。' : 'rin: 灯亮了。'} #a001`,
-	)
-	// 撤销插入 = 删除该行。
-	const undoneInsert = await service.undo({
-		...session,
-		expectedRevision: inserted.revision,
-	})
-	expect(undoneInsert.chapter.scenes[0].nvs).toBe(originalScene)
-	// 重做插入：同一 id 恢复。
-	const redone = await service.editLine({
-		...session,
-		sceneId,
-		expectedRevision: undoneInsert.chapter.revision,
-		edit: {
-			kind: 'insert',
-			afterLineId: 'a001',
-			lineId: newId as string,
-			text: `: 插入的旁白。 #${newId}`,
-		},
-	})
-	expect(redone.scenes[0].nvs).toContain(`插入的旁白。 #${newId}`)
-	// 删除原句 a001。
-	const deleted = await service.editLine({
-		...session,
-		sceneId,
-		expectedRevision: redone.revision,
-		edit: { kind: 'delete', lineId: 'a001' },
-	})
-	expect(deleted.scenes[0].nvs).not.toContain('灯亮了')
-	expect((await project.readFile(path)).toString()).toBe(deleted.scenes[0].nvs)
-	// 撤销删除：原文逐字节恢复（id 稳定）。
-	const restored = await service.undo({
-		...session,
-		expectedRevision: deleted.revision,
-	})
-	expect(restored.chapter.scenes[0].nvs).toBe(redone.scenes[0].nvs)
+	expect(inserted.scenes[0].nvs).toContain(`${originalLine} #a001`)
 	// 移动：把 a001 移到场景顶部。
 	const moved = await service.editLine({
 		...session,
 		sceneId,
-		expectedRevision: restored.chapter.revision,
-		edit: { kind: 'move', lineId: 'a001', afterLineId: null, block: ['a001'] },
+		expectedRevision: inserted.revision,
+		edit: {
+			kind: 'move',
+			lineId: 'a001',
+			afterLineId: newId as string,
+			block: ['a001'],
+		},
 	})
 	const rows = moved.scenes[0].nvs.split(/\r\n?|\n/)
 	const a001Index = rows.findIndex((row) => row.includes('#a001'))
 	const insertIndex = rows.findIndex((row) => row.includes(`#${newId}`))
 	expect(a001Index).toBeGreaterThanOrEqual(0)
-	expect(a001Index).toBeLessThan(insertIndex)
-	// 撤销移动：完全还原。
-	const unmoved = await service.undo({
+	expect(a001Index).toBeGreaterThan(insertIndex)
+	expect(insertIndex).toBeGreaterThanOrEqual(0)
+	const deleted = await service.editLine({
 		...session,
-		expectedRevision: moved.revision,
-	})
-	expect(unmoved.chapter.scenes[0].nvs).toBe(restored.chapter.scenes[0].nvs)
-	// 历史条目齐全且带撤销所需的载荷。
-	const kinds = listHistory(project, target).entries.map((entry) => entry.kind)
-	expect(kinds).toContain('insert')
-	expect(kinds).toContain('delete')
-	expect(kinds).toContain('move')
-})
-
-test('undo returns the forward batch and redo re-applies it with stable line ids (ED-3/ED-6)', async () => {
-	using project = await fixture()
-	const service = editor(project)
-	const { editorId, chapter } = await service.open(target)
-	const session = { ...target, editorId }
-	// —— 批次撤销/重做往返：text + insert 一个批次 ——
-	const batch = await service.editLines({
-		...session,
-		expectedRevision: chapter.revision,
-		edits: [
-			{
-				sceneId,
-				edit: {
-					kind: 'text',
-					lineId: 'a001',
-					previous: originalLine,
-					next: editedLine,
-				},
-			},
-			{
-				sceneId,
-				edit: {
-					kind: 'insert',
-					afterLineId: 'a001',
-					lineId: '',
-					text: ': 批量插入。',
-				},
-			},
-		],
-	})
-	const insertedRow = batch.scenes[0].nvs
-		.split(/\r\n?|\n/)
-		.find((row) => row.includes('批量插入'))
-	const newId = insertedRow?.match(/ #([0-9a-f]{4})\s*$/)?.[1]
-	expect(newId).toMatch(/^[0-9a-f]{4}$/)
-	// undo 返回正向批次（应用序）+ 更新后的 undoLines；insert 已被规范化
-	// 成「带原 id 的重插」，重做不再需要碰运气分配新 id。
-	const undone = await service.undo({
-		...session,
-		expectedRevision: batch.revision,
-	})
-	expect(undone.chapter.scenes[0].nvs).toBe(originalScene)
-	expect(undone.undoLines).toEqual([])
-	expect(undone.undone).toHaveLength(2)
-	expect(undone.undone[0]).toMatchObject({
 		sceneId,
-		edit: { kind: 'text', lineId: 'a001', next: `${editedLine} #a001` },
-	})
-	expect(undone.undone[1]).toMatchObject({
-		sceneId,
-		edit: { kind: 'insert', lineId: newId, afterLineId: 'a001' },
-	})
-	// insert 重放文本必须带 `#id` 后缀——重插合同凭它还原原 id。
-	const reinsert = undone.undone[1]?.edit
-	expect(reinsert?.kind).toBe('insert')
-	if (reinsert?.kind === 'insert') expect(reinsert.text).toContain(`#${newId}`)
-	// 重做 = 原样重放 undone 批次，逐字节回到批次后的状态。
-	const redone = await service.editLines({
-		...session,
-		expectedRevision: undone.chapter.revision,
-		edits: undone.undone,
-	})
-	expect(redone.scenes[0].nvs).toBe(batch.scenes[0].nvs)
-	expect(redone.scenes[0].nvs).toContain(`#${newId}`)
-	// —— 单独 insert 的撤销/重做往返 ——
-	const inserted = await service.editLines({
-		...session,
-		expectedRevision: redone.revision,
-		edits: [
-			{
-				sceneId,
-				edit: {
-					kind: 'insert',
-					afterLineId: newId as string,
-					lineId: '',
-					text: ': 第二条插入。',
-				},
-			},
-		],
-	})
-	const secondRow = inserted.scenes[0].nvs
-		.split(/\r\n?|\n/)
-		.find((row) => row.includes('第二条插入'))
-	const secondId = secondRow?.match(/ #([0-9a-f]{4})\s*$/)?.[1]
-	const undoneInsert = await service.undo({
-		...session,
-		expectedRevision: inserted.revision,
-	})
-	expect(undoneInsert.chapter.scenes[0].nvs).toBe(redone.scenes[0].nvs)
-	expect(undoneInsert.undone).toHaveLength(1)
-	// 重做这个 insert：行 id 复原为 secondId（重插合同），位置也在原锚后。
-	const redoneInsert = await service.editLines({
-		...session,
-		expectedRevision: undoneInsert.chapter.revision,
-		edits: undoneInsert.undone,
-	})
-	expect(redoneInsert.scenes[0].nvs).toBe(inserted.scenes[0].nvs)
-	expect(redoneInsert.scenes[0].nvs).toContain(`#${secondId}`)
-	// —— delete 的撤销/重做往返 ——
-	const deleted = await service.editLines({
-		...session,
-		expectedRevision: redoneInsert.revision,
-		edits: [{ sceneId, edit: { kind: 'delete', lineId: 'a001' } }],
-	})
-	expect(deleted.scenes[0].nvs).not.toContain('#a001')
-	const undoneDelete = await service.undo({
-		...session,
-		expectedRevision: deleted.revision,
-	})
-	expect(undoneDelete.chapter.scenes[0].nvs).toBe(redoneInsert.scenes[0].nvs)
-	expect(undoneDelete.undone).toHaveLength(1)
-	expect(undoneDelete.undone[0]?.edit).toMatchObject({
-		kind: 'delete',
-		lineId: 'a001',
-	})
-	// 重做 delete：再次删除同一行，状态回到 deleted。
-	const redoneDelete = await service.editLines({
-		...session,
-		expectedRevision: undoneDelete.chapter.revision,
-		edits: undoneDelete.undone,
-	})
-	expect(redoneDelete.scenes[0].nvs).toBe(deleted.scenes[0].nvs)
-	// —— move 的撤销/重做往返 ——
-	const sceneBeforeMove = redoneDelete.scenes[0].nvs
-	const moved = await service.editLines({
-		...session,
-		expectedRevision: redoneDelete.revision,
-		edits: [
-			{
-				sceneId,
-				edit: {
-					kind: 'move',
-					lineId: newId as string,
-					afterLineId: null,
-					block: [newId as string],
-				},
-			},
-		],
-	})
-	expect(moved.scenes[0].nvs).not.toBe(sceneBeforeMove)
-	const undoneMove = await service.undo({
-		...session,
 		expectedRevision: moved.revision,
+		edit: { kind: 'delete', lineId: 'a001' },
 	})
-	expect(undoneMove.chapter.scenes[0].nvs).toBe(sceneBeforeMove)
-	const redoneMove = await service.editLines({
-		...session,
-		expectedRevision: undoneMove.chapter.revision,
-		edits: undoneMove.undone,
-	})
-	expect(redoneMove.scenes[0].nvs).toBe(moved.scenes[0].nvs)
-})
-
-test('cross-session undo reconstruction drops the insert inverse once the inserted line was edited (ED-6)', async () => {
-	let project = await fixture()
-	const root = project.root
-	try {
-		const service = editor(project)
-		const opened = await service.open(target)
-		const session = { ...target, editorId: opened.editorId }
-		// 插入一行，然后再编辑这行——插入不再可撤销（撤销会吞掉后续编辑）。
-		const inserted = await service.editLine({
-			...session,
-			sceneId,
-			expectedRevision: opened.chapter.revision,
-			edit: {
-				kind: 'insert',
-				afterLineId: 'a001',
-				lineId: '',
-				text: ': 插入的旁白。',
-			},
-		})
-		const insertedRow = inserted.scenes[0].nvs
-			.split(/\r\n?|\n/)
-			.find((row) => row.includes('插入的旁白'))
-		const newId = insertedRow?.match(/ #([0-9a-f]{4})\s*$/)?.[1] as string
-		expect(newId).toMatch(/^[0-9a-f]{4}$/)
-		const editedAfter = await service.editLine({
-			...session,
-			sceneId,
-			expectedRevision: inserted.revision,
-			edit: {
-				kind: 'text',
-				lineId: newId,
-				previous: ': 插入的旁白。',
-				next: ': 改过的插入旁白。',
-			},
-		})
-		project.close()
-		// 重开：跨会话重建 undo 栈。栈顶应是「编辑插入行」这一条 text——
-		// 它撤销后露出的 insert 条目不能再删行（文本已变），重建到此为止。
-		project = await Project.open(root)
-		const reopened = editor(project)
-		const fresh = await reopened.open(target)
-		expect(fresh.undoLines).toHaveLength(1)
-		const undone = await reopened.undo({
-			...target,
-			editorId: fresh.editorId,
-			expectedRevision: fresh.chapter.revision,
-		})
-		expect(undone.chapter.scenes[0].nvs).toContain(': 插入的旁白。')
-		// 撤销 text 后栈空：insert 那条因文本已被改动而不可逆，
-		// 不会出现在重建的 undo 栈里。
-		expect(undone.undoLines).toEqual([])
-		void editedAfter
-	} finally {
-		project.close()
-	}
+	expect(deleted.scenes[0].nvs).not.toContain('灯亮了')
+	expect(deleted.scenes[0].nvs).toContain(`插入的旁白。 #${newId}`)
+	expect((await project.readFile(path)).toString()).toBe(deleted.scenes[0].nvs)
+	expect(changes(project)).toHaveLength(3)
 })
 
 test('@wait line duration edits apply as text edits without crossing line kinds', async () => {
@@ -761,7 +477,7 @@ test('@wait line duration edits apply as text edits without crossing line kinds'
 		`@wait 0.5 #a002\r\n${originalLine} #a001`,
 	)
 	await project.writeFile(path, withWait)
-	const fresh = await service.snapshot({ ...target, editorId })
+	const fresh = await service.snapshot(target)
 	const edited = await service.editLine({
 		...session,
 		sceneId,
@@ -804,12 +520,12 @@ test('@wait line duration edits apply as text edits without crossing line kinds'
 	).rejects.toMatchObject({ code: 'invalid_config' })
 })
 
-test('no-op moves and unchanged text edits write nothing and record no history', async () => {
+test('no-op moves and unchanged text edits write nothing and emit no change card', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const { editorId } = await service.open(target)
 	const session = { ...target, editorId }
-	const before = listHistory(project, target).entries.length
+	const before = changes(project).length
 	// 先把第二场景变成两行：a001 在前 a002 在后——此时把 a002 移到
 	// a001 之后语义 noop（它已经在那里）。移动只搬非空行，所以「移到
 	// 场景顶部」对任何上方有空行的行都不算 noop；真正恒等的位置是
@@ -817,7 +533,7 @@ test('no-op moves and unchanged text edits write nothing and record no history',
 	const twoLines =
 		'scene 门外\nsource p0002-p0002\n\nrin: 走吧。 #a001\nrin: 慢着。 #a002\n'
 	await project.writeFile(secondPath, twoLines)
-	const fresh = await service.snapshot({ ...target, editorId })
+	const fresh = await service.snapshot(target)
 	const noopMove = await service.editLine({
 		...session,
 		sceneId: secondSceneId,
@@ -832,7 +548,7 @@ test('no-op moves and unchanged text edits write nothing and record no history',
 	// 什么都不写：revision 不变、文件不变、没有历史行。
 	expect(noopMove.revision).toBe(fresh.revision)
 	expect((await project.readFile(secondPath)).toString()).toBe(twoLines)
-	expect(listHistory(project, target).entries).toHaveLength(before)
+	expect(changes(project)).toHaveLength(before)
 	// 文本改回原样同样是 noop。
 	const noopText = await service.editLine({
 		...session,
@@ -846,7 +562,7 @@ test('no-op moves and unchanged text edits write nothing and record no history',
 		},
 	})
 	expect(noopText.revision).toBe(fresh.revision)
-	expect(listHistory(project, target).entries).toHaveLength(before)
+	expect(changes(project)).toHaveLength(before)
 })
 
 test('multi-line move chains persist the draft order through the real backend (ED-3)', async () => {
@@ -892,20 +608,12 @@ test('multi-line move chains persist the draft order through the real backend (E
 		...appliedTwo.scenes[0].nvs.matchAll(/#([0-9a-f]{4})/g),
 	].map((match) => match[1])
 	expect(orderTwo).toEqual(['a002', 'a004', 'a001', 'a003', 'a005'])
-	// 撤销两次移动链：两次 undo 逐组回退。
-	const undoTwo = await service.undo({
-		...session,
-		expectedRevision: appliedTwo.revision,
-	})
-	expect(undoTwo.chapter.scenes[0].nvs).toBe(appliedOne.scenes[0].nvs)
-	const undoOne = await service.undo({
-		...session,
-		expectedRevision: undoTwo.chapter.revision,
-	})
-	expect(undoOne.chapter.scenes[0].nvs).toBe(five)
+	expect((await project.readFile(path)).toString()).toBe(
+		appliedTwo.scenes[0].nvs,
+	)
 })
 
-test('batched multi-line save is atomic and undoes as one group (ED-3)', async () => {
+test('batched multi-line save is atomic and commits one change card (ED-3)', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const { editorId, chapter } = await service.open(target)
@@ -936,34 +644,29 @@ test('batched multi-line save is atomic and undoes as one group (ED-3)', async (
 	})
 	expect(batch.scenes[0].nvs).toContain(editedLine)
 	expect(batch.scenes[0].nvs).toContain('批量插入。')
-	// 一次 undo 同时回退两个编辑。
-	const undone = await service.undo({
-		...session,
-		expectedRevision: batch.revision,
-	})
-	expect(undone.chapter.scenes[0].nvs).toBe(originalScene)
+	expect(changes(project)).toHaveLength(1)
 	// 原子性：批次里第二个编辑无效时什么都不写、什么都不记。
-	const before = listHistory(project, target).entries.length
+	const before = changes(project).length
 	await expect(
 		service.editLines({
 			...session,
-			expectedRevision: undone.chapter.revision,
+			expectedRevision: batch.revision,
 			edits: [
 				{
 					sceneId,
 					edit: {
 						kind: 'text',
 						lineId: 'a001',
-						previous: originalLine,
-						next: editedLine,
+						previous: editedLine,
+						next: originalLine,
 					},
 				},
 				{ sceneId, edit: { kind: 'delete', lineId: 'ffff' } },
 			],
 		}),
 	).rejects.toMatchObject({ code: 'not_found' })
-	expect((await project.readFile(path)).toString()).toBe(originalScene)
-	expect(listHistory(project, target).entries).toHaveLength(before)
+	expect((await project.readFile(path)).toString()).toBe(batch.scenes[0].nvs)
+	expect(changes(project)).toHaveLength(before)
 })
 
 test('stale structural edits conflict while unchanged single-line edits rebase (ED-7)', async () => {
@@ -1025,7 +728,7 @@ test('stale structural edits conflict while unchanged single-line edits rebase (
 	expect(conflicted.scenes[0].nvs).toContain('冲突版本')
 })
 
-test('a text edit and deletion against the latest revision restore the draft as one undoable batch (ED-7)', async () => {
+test('a text edit and deletion against the latest revision restore the draft as one atomic batch (ED-7)', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const { editorId, chapter } = await service.open(target)
@@ -1066,67 +769,6 @@ test('a text edit and deletion against the latest revision restore the draft as 
 	expect(applied.scenes[0].nvs).not.toContain('外部插入的旁白')
 	expect(applied.scenes[0].nvs).toContain('rin: 灯灭了。')
 	expect(applied.scenes[0].nvs).not.toContain('rin: 灯亮了。')
-	const undone = await service.undo({
-		...session,
-		expectedRevision: applied.revision,
-	})
-	expect(undone.chapter.scenes[0].nvs).toBe(fresh.scenes[0].nvs)
-})
-
-test('reopen reconstructs cross-session undo from persisted history (ED-6)', async () => {
-	let project = await fixture()
-	const root = project.root
-	const service = editor(project)
-	const opened = await service.open(target)
-	const second = await service.open(target)
-	const session = { ...target, editorId: opened.editorId }
-	const edit = {
-		kind: 'text',
-		lineId: 'a001',
-		previous: originalLine,
-		next: editedLine,
-	} as const
-	try {
-		const changed = await service.editLine({
-			...session,
-			sceneId,
-			expectedRevision: opened.chapter.revision,
-			edit,
-		})
-		expect(
-			(
-				await service.undo({
-					...target,
-					editorId: second.editorId,
-					expectedRevision: changed.revision,
-				})
-			).chapter,
-		).toEqual(changed)
-		expect(await service.close(session)).toEqual({ closed: true })
-		await expect(
-			service.undo({ ...session, expectedRevision: changed.revision }),
-		).rejects.toMatchObject({ code: 'not_found' })
-		const history = listHistory(project, target)
-		project.close()
-		project = await Project.open(root)
-		const reopened = editor(project)
-		const fresh = await reopened.open(target)
-		expect(fresh.chapter).toEqual(changed)
-		// 跨会话撤销（ED-6）：重开后 undo 栈从历史条目重建，
-		// 撤销真实生效——文本回到编辑前，历史追加一条 undo 行。
-		const undone = await reopened.undo({
-			...target,
-			editorId: fresh.editorId,
-			expectedRevision: fresh.chapter.revision,
-		})
-		expect(undone.chapter.scenes[0].nvs).toContain(originalLine)
-		expect(undone.chapter.scenes[0].nvs).not.toContain(editedLine)
-		const after = listHistory(project, target)
-		expect(after.entries.length).toBe(history.entries.length + 1)
-		expect(after.entries[0]).toMatchObject({ origin: 'undo', kind: 'text' })
-	} finally {
-		project.close()
-	}
 })
 
 test('saves versioned chapter and work rules without changing a running task’s captured rules', async () => {
@@ -1204,21 +846,21 @@ test('saves versioned chapter and work rules without changing a running task’s
 		chapterRules: [],
 		workRules: ['灯是绿色的'],
 	})
-	expect(listHistory(project, target).entries).toHaveLength(3)
-	expect(listHistory(project, { workId }).entries[0]).toMatchObject({
-		kind: 'rules',
-		previous: '["灯是红色的"]',
-		next: '["灯是绿色的"]',
-	})
+	expect(changes(project)).toEqual([
+		{ before: '', after: '灯是蓝色的' },
+		{ before: '灯是蓝色的', after: '灯是白色的' },
+		{ before: '灯是白色的', after: '' },
+		{ before: '灯是红色的', after: '灯是绿色的' },
+	])
 })
 
-test('restores the exact project file when its audit record cannot be saved', async () => {
+test('restores the exact project file when its change card cannot be saved', async () => {
 	using project = await fixture()
 	const service = editor(project)
 	const { editorId, chapter, settingsRevision } = await service.open(target)
 	const workBefore = await project.readFile(workFile.path)
 	project.database.exec(`
-		CREATE TRIGGER reject_audit BEFORE INSERT ON history
+CREATE TRIGGER reject_audit BEFORE INSERT ON session_entry WHEN NEW.kind='card'
 		BEGIN SELECT RAISE(ABORT, 'audit rejected'); END;
 	`)
 	await expect(
@@ -1246,19 +888,11 @@ test('restores the exact project file when its audit record cannot be saved', as
 	).rejects.toThrow('audit rejected')
 	expect((await project.readFile(path)).toString()).toBe(originalScene)
 	expect(await project.readFile(workFile.path)).toEqual(workBefore)
-	expect(listHistory(project, { workId }).entries).toEqual([])
-	expect(
-		(
-			await service.undo({
-				...target,
-				editorId,
-				expectedRevision: chapter.revision,
-			})
-		).chapter,
-	).toEqual(chapter)
+	expect(changes(project)).toEqual([])
+	expect(await service.snapshot(target)).toEqual(chapter)
 })
 
-test('in-flight chapter edit does not block unrelated chapter edits, bible proposals, or history reads; drain waits for active locks', async () => {
+test('in-flight chapter edit does not block unrelated chapter edits, bible proposals, or change-card reads; drain waits for active locks', async () => {
 	using project = await fixture()
 	const otherChapterId = 'ch0002'
 	const otherRef = { volumeId, workId, chapterId: otherChapterId }
@@ -1319,7 +953,7 @@ test('in-flight chapter edit does not block unrelated chapter edits, bible propo
 	expect(ch2Result.scenes[0].nvs).toContain(otherEditedLine)
 	expect(blockedFinished).toBe(false)
 
-	expect(listHistory(project, { workId }).entries).toHaveLength(1)
+	expect(changes(project)).toHaveLength(1)
 
 	let sameChapterDone = false
 	const queuedCh1 = service
@@ -1357,7 +991,7 @@ test('in-flight chapter edit does not block unrelated chapter edits, bible propo
 	expect(ch1Result.scenes[0].nvs).toContain(editedLine)
 })
 
-test('runtime editor.history is non-blocking and shutdown drains in-flight resource locks before closing', async () => {
+test('runtime work settings reads are non-blocking and shutdown drains in-flight resource locks before closing', async () => {
 	using project = await fixture()
 	const dataDir = join(directory, 'data')
 	await mkdir(join(dataDir, 'projects'), { recursive: true })
@@ -1388,8 +1022,8 @@ test('runtime editor.history is non-blocking and shutdown drains in-flight resou
 	await entered.promise
 
 	await expect(
-		runtime.registry.run('editor.history', { workId }, controller.signal),
-	).resolves.toEqual({ entries: [] })
+		runtime.registry.run('work.getSettings', { workId }, controller.signal),
+	).resolves.toHaveProperty('settings')
 
 	let shutdownDone = false
 	const shuttingDown = runtime.shutdown().then(() => {

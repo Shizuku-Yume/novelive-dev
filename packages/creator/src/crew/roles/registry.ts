@@ -41,7 +41,6 @@ const ALL_FOCUS_KINDS: readonly MessageFocusKind[] = [
 	'sentence',
 	'paragraph',
 	'asset',
-	'asset_version',
 	'character',
 	'location',
 	'cg',
@@ -60,7 +59,6 @@ const FOCUS_KIND_LABELS: Readonly<Record<MessageFocusKind, string>> = {
 	sentence: '台词/旁白句',
 	paragraph: '原文段落',
 	asset: '视觉素材',
-	asset_version: '素材版本',
 	character: '角色设定',
 	location: '地点设定',
 	cg: 'CG 插画',
@@ -191,7 +189,6 @@ export const ROLE_DEFINITIONS: Readonly<Record<CrewRole, RoleDefinition>> = {
 		canInitiateToCreator: false,
 		supportedFocusKinds: [
 			'asset',
-			'asset_version',
 			'character',
 			'location',
 			'cg',
@@ -217,7 +214,6 @@ export const ROLE_DEFINITIONS: Readonly<Record<CrewRole, RoleDefinition>> = {
 		canInitiateToCreator: false,
 		supportedFocusKinds: [
 			'asset',
-			'asset_version',
 			'character',
 			'location',
 			'cg',
@@ -265,7 +261,6 @@ export function formatMessageFocusContext(focus: MessageFocus): string {
 	if (focus.sceneId) details.push(`场次：${focus.sceneId}`)
 	if (focus.sentenceId) details.push(`行锚点：#${focus.sentenceId}`)
 	if (focus.assetId) details.push(`素材：${focus.assetId}`)
-	if (focus.versionId) details.push(`版本：${focus.versionId}`)
 	if (focus.field) details.push(`字段：${focus.field}`)
 	return `[定位焦点] ${details.join('｜')}`
 }

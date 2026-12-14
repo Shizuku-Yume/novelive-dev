@@ -10,6 +10,7 @@ import {
 } from '@novelive/format/model'
 import { assertProjectPathContained } from './containment'
 import { openDomainDatabase } from './database'
+import { dispatchExecutions } from './dispatch'
 import { DomainProjectError } from './errors'
 import { type AuditedFileProject, reconcilePendingIntents } from './files'
 import { artRegistryResource, withResourceLock } from './locks'
@@ -120,6 +121,7 @@ export async function recoverProject(
 	project: AuditedFileProject,
 ): Promise<ProjectRecoveryResult> {
 	const reconciledWrites = await reconcileAuditedWrites(project)
+	dispatchExecutions(project.database)
 	return { reconciledWrites }
 }
 

@@ -5,14 +5,12 @@ import type {
 	AssetRecord,
 	AssetScopeLevel,
 	AssetStatus,
-	AssetVersionRecord,
 	ChapterRecord,
 	ChapterStatus,
 	CrewRole,
 	ProposalRecord,
 	ProposalStatus,
 	ProposalTargetKind,
-	ProposalTier,
 	RoleRuleRecord,
 	SessionEntryRecord,
 	SessionRecord,
@@ -25,7 +23,7 @@ import type {
 	WorkRecord,
 	WorkStatus,
 } from '../types'
-import type { InsertAssetVersionInput, UpsertAssetInput } from './assets'
+import type { UpsertAssetInput } from './assets'
 import { AssetStore } from './assets'
 import {
 	createTransactionState,
@@ -37,7 +35,6 @@ import type {
 	ClaimProposalResult,
 	CreateProposalInput,
 	RejectProposalResult,
-	UndoProposalResult,
 } from './proposals'
 import { ProposalStore } from './proposals'
 import type {
@@ -53,14 +50,13 @@ import { WorkflowStore } from './workflow'
 import type { UpsertChapterInput, UpsertWorkInput } from './works'
 import { WorkStore } from './works'
 
-export type { InsertAssetVersionInput, UpsertAssetInput } from './assets'
+export type { UpsertAssetInput } from './assets'
 export { AssetStore } from './assets'
 export type {
 	ApproveProposalResult,
 	ClaimProposalResult,
 	CreateProposalInput,
 	RejectProposalResult,
-	UndoProposalResult,
 } from './proposals'
 export { ProposalStore } from './proposals'
 export type {
@@ -200,37 +196,6 @@ export class ProjectStore {
 		return this.assets.updateAssetStatus(workId, assetId, status, options)
 	}
 
-	// --- AssetVersion ---
-
-	insertAssetVersion(input: InsertAssetVersionInput): AssetVersionRecord {
-		return this.assets.insertAssetVersion(input)
-	}
-
-	getAssetVersion(versionId: string): AssetVersionRecord | undefined {
-		return this.assets.getAssetVersion(versionId)
-	}
-
-	listAssetVersions(workId: string, assetId: string): AssetVersionRecord[] {
-		return this.assets.listAssetVersions(workId, assetId)
-	}
-
-	adoptAssetVersion(
-		workId: string,
-		assetId: string,
-		versionId: string,
-		options?: number | { now?: number; activeFilePath?: string },
-	): {
-		asset: AssetRecord
-		version: AssetVersionRecord
-		previousVersionId: string | null
-	} {
-		return this.assets.adoptAssetVersion(workId, assetId, versionId, options)
-	}
-
-	rejectAssetVersion(versionId: string): AssetVersionRecord {
-		return this.assets.rejectAssetVersion(versionId)
-	}
-
 	// --- Session & Entries ---
 
 	createSession(input: CreateSessionInput): SessionRecord {
@@ -317,7 +282,6 @@ export class ProjectStore {
 		filter?: {
 			status?: ProposalStatus
 			sessionId?: string
-			tier?: ProposalTier
 		},
 	): ProposalRecord[] {
 		return this.proposals.listProposals(workId, filter)
@@ -347,22 +311,6 @@ export class ProjectStore {
 		targetId: string,
 	): number | undefined {
 		return this.proposals.getTargetRevision(workId, targetKind, targetId)
-	}
-
-	undoProposal<T = void>(
-		proposalId: string,
-		options: {
-			signal?: AbortSignal
-			getCurrentRevision?: (
-				proposal: ProposalRecord,
-			) => Promise<number | undefined> | number | undefined
-			applyRollback: (
-				snapshot: unknown,
-				proposal: ProposalRecord,
-			) => Promise<T> | T
-		},
-	): Promise<UndoProposalResult<T>> {
-		return this.proposals.undoProposal(proposalId, options)
 	}
 
 	// --- WorkflowPlan ---

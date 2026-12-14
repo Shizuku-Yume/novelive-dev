@@ -306,11 +306,10 @@ function makeBibleAssets(workId: string): BibleAssetsListOutput {
 				baseAssetId: null,
 				filePath: 'assets/characters/lin/casual.webp',
 				status: 'pending',
-				activeVersionId: null,
+				currentContent: null,
 				revision: 2,
 				provenance: 'work',
 				depicts: { characters: ['lin'] },
-				versions: [],
 				updatedAt: BASE_TS - 20_000,
 			},
 			{
@@ -322,25 +321,13 @@ function makeBibleAssets(workId: string): BibleAssetsListOutput {
 				baseAssetId: null,
 				filePath: 'assets/cg/cg-ch01-arrival.webp',
 				status: 'drawn',
-				activeVersionId: 'ver-cg-1',
+				currentContent: {
+					contentId: 'ver-cg-1',
+					path: 'assets/cg/cg-ch01-arrival.webp',
+				},
 				revision: 1,
 				provenance: 'work',
 				depicts: { characters: ['lin'], location: 'harbor-dock' },
-				versions: [
-					{
-						versionId: 'ver-cg-1',
-						workId,
-						assetId: 'cg-ch01-arrival',
-						origin: 'painter',
-						sessionId: 'sess-painter-cg-ch01',
-						entryId: null,
-						filePath: 'assets/cg/cg-ch01-arrival.webp',
-						status: 'adopted',
-						promptSummary: '清晨薄雾中的旧港石阶，凛提着灯箱等待渡船。',
-						inspectionSummary: '构图与色温符合水彩胶片画风。',
-						createdAt: BASE_TS - 50_000,
-					},
-				],
 				updatedAt: BASE_TS - 50_000,
 			},
 		],
@@ -852,7 +839,6 @@ export function createCrewProjectionFixture(): CrewProjectionFixture {
 		sessionId: 'sess-producer-main',
 		entryId: 'entry-prod-4',
 		actionKind: 'redo_chapter',
-		tier: 'confirm',
 		status: 'pending',
 		targetKind: 'chapter',
 		targetId: 'ch02',
@@ -1364,7 +1350,6 @@ export function createCrewProjectionFixture(): CrewProjectionFixture {
 			customMarks: {},
 		},
 		settingsRevision: 'rev-ws-1',
-		undoLines: [],
 	}
 
 	return {

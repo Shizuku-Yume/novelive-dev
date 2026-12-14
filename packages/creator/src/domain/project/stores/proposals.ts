@@ -4,7 +4,6 @@ import type {
 	ProposalRecord,
 	ProposalStatus,
 	ProposalTargetKind,
-	ProposalTier,
 } from '../types'
 import {
 	CapabilityStore,
@@ -20,13 +19,11 @@ interface ProposalRow {
 	session_id: string
 	entry_id: string | null
 	action_kind: string
-	tier: ProposalTier
 	status: ProposalStatus
 	target_kind: ProposalTargetKind
 	target_id: string
 	target_revision: number
 	summary_json: string
-	undo_snapshot_json: string | null
 	created_at: number
 	resolved_at: number | null
 }
@@ -38,16 +35,11 @@ function mapProposal(row: ProposalRow): ProposalRecord {
 		sessionId: row.session_id,
 		entryId: row.entry_id,
 		actionKind: row.action_kind,
-		tier: row.tier,
 		status: row.status,
 		targetKind: row.target_kind,
 		targetId: row.target_id,
 		targetRevision: row.target_revision,
 		summary: parseJsonObject(row.summary_json),
-		undoSnapshot:
-			row.undo_snapshot_json === null
-				? undefined
-				: (JSON.parse(row.undo_snapshot_json) as unknown),
 		createdAt: row.created_at,
 		resolvedAt: row.resolved_at,
 	}
@@ -59,13 +51,11 @@ export interface CreateProposalInput {
 	sessionId: string
 	entryId?: string | null
 	actionKind: string
-	tier: ProposalTier
 	status?: ProposalStatus
 	targetKind: ProposalTargetKind
 	targetId: string
 	targetRevision: number
 	summary: Record<string, unknown>
-	undoSnapshot?: unknown
 	now?: number
 }
 
@@ -93,25 +83,6 @@ export type RejectProposalResult =
 			currentStatus?: ProposalStatus
 	  }
 
-export type UndoProposalResult<T> =
-	| { ok: true; proposal: ProposalRecord; result: T }
-	| {
-			ok: false
-			reason:
-				| 'not_found'
-				| 'not_undoable'
-				| 'invalid_status'
-				| 'missing_snapshot'
-				| 'target_not_found'
-			currentStatus?: ProposalStatus
-	  }
-	| {
-			ok: false
-			reason: 'revision_conflict'
-			expectedRevision: number
-			actualRevision: number
-	  }
-
 export class ProposalStore extends CapabilityStore {
 	constructor(
 		db: DatabaseSync,
@@ -128,10 +99,10 @@ export class ProposalStore extends CapabilityStore {
 		this.db
 			.prepare(
 				`INSERT INTO proposal (
-					proposal_id, work_id, session_id, entry_id, action_kind, tier, status,
-					target_kind, target_id, target_revision, summary_json, undo_snapshot_json,
+					proposal_id, work_id, session_id, entry_id, action_kind, status,
+					target_kind, target_id, target_revision, summary_json,
 					created_at, resolved_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				proposalId,
@@ -139,15 +110,11 @@ export class ProposalStore extends CapabilityStore {
 				input.sessionId,
 				input.entryId ?? null,
 				input.actionKind,
-				input.tier,
 				input.status ?? 'pending',
 				input.targetKind,
 				input.targetId,
 				input.targetRevision,
 				JSON.stringify(input.summary),
-				input.undoSnapshot === undefined
-					? null
-					: JSON.stringify(input.undoSnapshot),
 				now,
 				null,
 			)
@@ -166,7 +133,6 @@ export class ProposalStore extends CapabilityStore {
 		filter?: {
 			status?: ProposalStatus
 			sessionId?: string
-			tier?: ProposalTier
 		},
 	): ProposalRecord[] {
 		const clauses = ['work_id = ?']
@@ -178,10 +144,6 @@ export class ProposalStore extends CapabilityStore {
 		if (filter?.sessionId) {
 			clauses.push('session_id = ?')
 			params.push(filter.sessionId)
-		}
-		if (filter?.tier) {
-			clauses.push('tier = ?')
-			params.push(filter.tier)
 		}
 		const rows = this.db
 			.prepare(
@@ -318,115 +280,6 @@ export class ProposalStore extends CapabilityStore {
 			case 'workflow':
 			case 'rule':
 				return undefined
-		}
-	}
-
-	async undoProposal<T = void>(
-		proposalId: string,
-		options: {
-			signal?: AbortSignal
-			getCurrentRevision?: (
-				proposal: ProposalRecord,
-			) => Promise<number | undefined> | number | undefined
-			applyRollback: (
-				snapshot: unknown,
-				proposal: ProposalRecord,
-			) => Promise<T> | T
-		},
-	): Promise<UndoProposalResult<T>> {
-		const proposal = this.getProposal(proposalId)
-		if (!proposal) {
-			return { ok: false, reason: 'not_found' }
-		}
-		if (proposal.tier !== 'undoable') {
-			return {
-				ok: false,
-				reason: 'not_undoable',
-				currentStatus: proposal.status,
-			}
-		}
-		if (proposal.status !== 'executed' && proposal.status !== 'approved') {
-			return {
-				ok: false,
-				reason: 'invalid_status',
-				currentStatus: proposal.status,
-			}
-		}
-		if (proposal.undoSnapshot === undefined) {
-			return {
-				ok: false,
-				reason: 'missing_snapshot',
-				currentStatus: proposal.status,
-			}
-		}
-
-		const actualRevision = options.getCurrentRevision
-			? await options.getCurrentRevision(proposal)
-			: this.getTargetRevision(
-					proposal.workId,
-					proposal.targetKind,
-					proposal.targetId,
-				)
-		options.signal?.throwIfAborted()
-		if (actualRevision === undefined) {
-			return {
-				ok: false,
-				reason: 'target_not_found',
-				currentStatus: proposal.status,
-			}
-		}
-		if (actualRevision !== proposal.targetRevision) {
-			this.db
-				.prepare(
-					`UPDATE proposal SET status = 'conflict'
-					WHERE proposal_id = ? AND status IN ('executed', 'approved')`,
-				)
-				.run(proposalId)
-			return {
-				ok: false,
-				reason: 'revision_conflict',
-				expectedRevision: proposal.targetRevision,
-				actualRevision,
-			}
-		}
-		options.signal?.throwIfAborted()
-
-		const previousStatus = proposal.status
-		const claim = this.db
-			.prepare(
-				`UPDATE proposal SET status = 'undone', resolved_at = ?
-				WHERE proposal_id = ? AND status IN ('executed', 'approved')`,
-			)
-			.run(Date.now(), proposalId)
-		if (Number(claim.changes) !== 1) {
-			const latest = this.getProposal(proposalId)
-			return {
-				ok: false,
-				reason: 'invalid_status',
-				currentStatus: latest?.status,
-			}
-		}
-		let result: T
-		try {
-			options.signal?.throwIfAborted()
-			result = await options.applyRollback(proposal.undoSnapshot, proposal)
-		} catch (error) {
-			this.db
-				.prepare(
-					`UPDATE proposal SET status = ?, resolved_at = ?
-					WHERE proposal_id = ? AND status = 'undone'`,
-				)
-				.run(previousStatus, proposal.resolvedAt ?? null, proposalId)
-			throw error
-		}
-		return {
-			ok: true,
-			proposal: requireRecord(
-				this.getProposal(proposalId),
-				'Proposal',
-				proposalId,
-			),
-			result,
 		}
 	}
 }

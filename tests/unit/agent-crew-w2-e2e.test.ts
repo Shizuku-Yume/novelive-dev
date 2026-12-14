@@ -59,6 +59,8 @@ import {
 	type CrewRole,
 	DOMAIN_CORE_TABLES,
 	DomainProject,
+	getAssetCandidate,
+	listAssetCandidates,
 	type ProposalRecord,
 	registerPainterCandidate,
 } from '../../packages/creator/src/domain'
@@ -881,7 +883,8 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			)
 			expect(assetRecord?.status).not.toBe('drawn')
 			expect(
-				latePoolBoot.project.store.listAssetVersions(
+				listAssetCandidates(
+					latePoolBoot.project,
 					latePoolBoot.workId,
 					'alice/casual/neutral',
 				),
@@ -1014,13 +1017,13 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				filePath: `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/${rejectAssetId}.webp`,
 				status: 'pending',
 			})
-			rejectBoot.project.store.insertAssetVersion({
-				versionId: 'ver-reject-1',
+			await registerPainterCandidate(rejectBoot.project, {
+				candidateId: 'ver-reject-1',
 				workId: rejectBoot.workId,
+				volumeId: rejectBoot.volumeId,
 				assetId: rejectAssetId,
-				origin: 'painter',
-				filePath: `volumes/${rejectBoot.volumeId}/works/${rejectBoot.workId}/assets/candidates/reject-v1.webp`,
-				status: 'candidate',
+				kind: 'character',
+				imageData: await getValidPortraitPng(),
 				promptSummary: '候选图',
 			})
 
@@ -1085,9 +1088,9 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 
 			const rejectResult = await rejectBatch
 			expect(rejectResult.abortedAssetIds).toEqual([rejectAssetId])
-			expect(
-				rejectBoot.project.store.getAssetVersion('ver-reject-1')?.status,
-			).toBe('candidate')
+			expect(getAssetCandidate(rejectBoot.project, 'ver-reject-1')?.state).toBe(
+				'pending',
+			)
 			const rejectAsset = rejectBoot.project.store.getAsset(
 				rejectBoot.workId,
 				rejectAssetId,
@@ -1168,10 +1171,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					?.status,
 			).not.toBe('drawn')
 			expect(
-				adoptBoot.project.store.listAssetVersions(
-					adoptBoot.workId,
-					adoptAssetId,
-				),
+				listAssetCandidates(adoptBoot.project, adoptBoot.workId, adoptAssetId),
 			).toEqual([])
 			expect(
 				adoptBoot.project.store.getChapter(adoptBoot.workId, 'ch0001')
@@ -1319,13 +1319,13 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					if (lastUserText.includes('首章视觉定调')) {
 						if (toolResultCount === 0) {
 							return kernelSse('assets_read', {
-								action: 'inspect_versions',
+								action: 'list_candidates',
 								assetId: 'main_visual',
 							})
 						}
 						if (toolResultCount === 1) {
 							const versionMatch = toolMessages[0].match(
-								/版本\s+([0-9a-f-]{36}|\[replay-uuid-\d+\])/i,
+								/候选图\s+([0-9a-f-]{36}|\[replay-uuid-\d+\])/i,
 							)
 							const versionId = versionMatch?.[1] ?? 'unknown'
 							return kernelSse('art_inspect', {
@@ -1710,9 +1710,30 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					),
 				).toHaveLength(1)
 				expect(
-					boot.project.store.listAssetVersions(boot.workId, 'main_visual'),
+					listAssetCandidates(boot.project, boot.workId, 'main_visual'),
 				).toHaveLength(1)
 
+				const [visual] = listAssetCandidates(
+					boot.project,
+					boot.workId,
+					'main_visual',
+				)
+				expect(
+					boot.project.database
+						.prepare(
+							`SELECT r.request_key AS requestKey, r.state, r.result_ref AS resultRef, e.input_ref AS inputRef
+					 FROM model_request r JOIN task_execution e USING (execution_id)
+					 WHERE e.work_id = ? AND r.target_id = ?`,
+						)
+						.all(boot.workId, 'main_visual'),
+				).toEqual([
+					{
+						requestKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+						state: 'delivered',
+						resultRef: visual.candidateId,
+						inputRef: expect.stringContaining('"assetId":"main_visual"'),
+					},
+				])
 				const ch2After = boot.project.store.getChapter(boot.workId, 'ch0002')
 				expect(ch2After?.status).toBe('published')
 				expect(ch2After?.published).toBe(true)
@@ -2466,7 +2487,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				(p) => p.actionKind === 'rerun_director_painter',
 			)
 			expect(downstreamProposal).toBeDefined()
-			expect(downstreamProposal?.tier).toBe('confirm')
+			expect(downstreamProposal?.status).toBe('pending')
 			expect(downstreamProposal?.sessionId).toBe(boot.producerSession.sessionId)
 
 			// 2. Painter chat with Character Anchor + Asset Focus
@@ -3077,13 +3098,12 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						imageData: bytes,
 						baseAssetId: task.baseAssetId,
 						promptSummary: `${task.assetId} 第 ${attempt} 次绘制`,
-						adopt: false,
 						actor: 'painter',
 					})
 					return {
 						ok: true,
-						versionId: registered.version.versionId,
-						filePath: registered.version.filePath,
+						versionId: registered.candidate.candidateId,
+						filePath: registered.candidate.filePath,
 						promptSummary: `${task.assetId} 第 ${attempt} 次绘制`,
 					}
 				},
@@ -3137,13 +3157,14 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(feedbacksSeenByAsset.get('alice/casual/happy')).toEqual([
 				'笑容弧度略僵硬，请调整嘴角并提亮眼神光。',
 			])
-			const happyVersions = boot.project.store.listAssetVersions(
+			const happyVersions = listAssetCandidates(
+				boot.project,
 				boot.workId,
 				'alice/casual/happy',
 			)
 			expect(happyVersions).toHaveLength(2)
-			expect(happyVersions[0].status).toBe('rejected')
-			expect(happyVersions[1].status).toBe('adopted')
+			expect(happyVersions[0].state).toBe('rejected')
+			expect(happyVersions[1].state).toBe('adopted')
 			expect(
 				boot.project.store.getAsset(boot.workId, 'alice/casual/happy')?.status,
 			).toBe('drawn')
@@ -3290,7 +3311,6 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					sessionId: boot.producerSession.sessionId,
 					entryId: proposalCard.entryId,
 					actionKind: 'redo_chapter',
-					tier: 'confirm',
 					status: 'pending',
 					targetKind: 'chapter',
 					targetId: 'ch0001',

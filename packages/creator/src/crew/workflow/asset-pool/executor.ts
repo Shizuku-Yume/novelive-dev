@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { UiCard } from '../../../agent-runtime'
 import {
-	assetVersionDisplayLabel,
+	assetCandidateDisplayLabel,
 	isBaseCostumeSprite,
+	withAssetCandidateGroup,
 } from '../../../domain/assets'
 import type { DomainProject, SessionRecord } from '../../../domain/project'
 import {
@@ -34,6 +35,7 @@ export interface AssetPoolConcurrencyTracker {
 
 export interface AssetTaskExecutionContext {
 	readonly project: DomainProject
+	readonly groupId: string
 	readonly workId: string
 	readonly volumeId: string
 	readonly signal?: AbortSignal
@@ -48,7 +50,8 @@ export async function executeAssetTask(
 	supervisorSession: SessionRecord,
 	assetLabel: string,
 ): Promise<AssetPoolTaskResult> {
-	const { project, workId, volumeId, signal, options, tracker } = context
+	const { project, workId, groupId, volumeId, signal, options, tracker } =
+		context
 	if (signal?.aborted) {
 		return {
 			assetId: task.assetId,
@@ -120,14 +123,20 @@ export async function executeAssetTask(
 
 			let paintOutcome: AssetPoolPaintOutcome
 			try {
-				paintOutcome = await options.paintAsset({
-					task,
-					attempt,
-					maxAttempts,
-					retryFeedback,
-					painterSession,
-					signal,
-				})
+				paintOutcome = await withAssetCandidateGroup(
+					project,
+					workId,
+					groupId,
+					() =>
+						options.paintAsset({
+							task,
+							attempt,
+							maxAttempts,
+							retryFeedback,
+							painterSession,
+							signal,
+						}),
+				)
 			} catch (error) {
 				if (signal?.aborted) {
 					return {
@@ -165,6 +174,20 @@ export async function executeAssetTask(
 			}
 
 			if (!paintOutcome.ok) {
+				if (paintOutcome.requestUncertain) {
+					return {
+						assetId: task.assetId,
+						kind: task.kind,
+						status: 'needs_attention',
+						needsAttention: true,
+						attempts: attempt,
+						baseAssetId: task.baseAssetId,
+						lastFeedback: paintOutcome.errorMessage,
+						painterSessionId: painterSession.sessionId,
+						supervisorSessionId: supervisorSession.sessionId,
+					}
+				}
+
 				const errText = sanitizeChineseFeedback(
 					paintOutcome.errorMessage,
 					'资产绘制或技术校验未通过。',
@@ -294,7 +317,7 @@ export async function executeAssetTask(
 						},
 						{
 							label: '候选版本',
-							value: assetVersionDisplayLabel(
+							value: assetCandidateDisplayLabel(
 								project,
 								workId,
 								task.assetId,
@@ -367,6 +390,21 @@ export async function executeAssetTask(
 						needsAttention: false,
 						attempts: attempt,
 						baseAssetId: task.baseAssetId,
+						painterSessionId: painterSession.sessionId,
+						supervisorSessionId: supervisorSession.sessionId,
+					}
+				}
+
+				if (!verdict.approved && verdict.requestUncertain) {
+					return {
+						assetId: task.assetId,
+						kind: task.kind,
+						status: 'needs_attention',
+						needsAttention: true,
+						attempts: attempt,
+						versionId,
+						baseAssetId: task.baseAssetId,
+						lastFeedback: verdict.feedback,
 						painterSessionId: painterSession.sessionId,
 						supervisorSessionId: supervisorSession.sessionId,
 					}
@@ -458,7 +496,7 @@ export async function executeAssetTask(
 							},
 							{
 								label: '候选版本',
-								value: assetVersionDisplayLabel(
+								value: assetCandidateDisplayLabel(
 									project,
 									workId,
 									task.assetId,
@@ -494,6 +532,7 @@ export async function executeAssetTask(
 				)
 
 				const adoptedOutcome = await adoptApprovedCandidate({
+					groupId,
 					project,
 					workId,
 					volumeId,
@@ -533,7 +572,7 @@ export async function executeAssetTask(
 						},
 						{
 							label: '采用版本',
-							value: assetVersionDisplayLabel(
+							value: assetCandidateDisplayLabel(
 								project,
 								workId,
 								task.assetId,

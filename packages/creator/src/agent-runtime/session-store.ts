@@ -5,6 +5,7 @@ import type {
 	ToolResultMessage,
 	UserMessage,
 } from '@earendil-works/pi-ai'
+import { type ActiveModelRequest, ExecutionStore } from '../domain/execution'
 import {
 	type AnchorKind,
 	type CrewRole,
@@ -45,6 +46,7 @@ interface ExternalAssetRef {
 }
 
 export interface PersistMessageOptions {
+	request?: ActiveModelRequest
 	actor?: string
 	focus?: MessageFocus | null
 	largeTextThreshold?: number
@@ -289,22 +291,26 @@ export async function persistAgentMessage(
 		signal,
 	)
 	signal?.throwIfAborted()
-	return project.store.appendSessionEntry({
-		sessionId,
-		kind: message.role === 'toolResult' ? 'tool' : 'message',
-		actor: options?.actor ?? defaultActorForMessage(message),
-		focus: options?.focus ?? null,
-		content: {
-			format: PI_MESSAGE_FORMAT,
-			message: externalizedMessage,
-			...(options?.displaySummary !== undefined
-				? { displaySummary: options.displaySummary }
-				: {}),
-			...(options?.thinkingDurationMs !== undefined
-				? { thinkingDurationMs: options.thinkingDurationMs }
-				: {}),
-		},
-		...(options?.now !== undefined ? { now: options.now } : {}),
+	return project.store.runInTransaction(() => {
+		const entry = project.store.appendSessionEntry({
+			sessionId,
+			kind: message.role === 'toolResult' ? 'tool' : 'message',
+			actor: options?.actor ?? defaultActorForMessage(message),
+			focus: options?.focus ?? null,
+			content: {
+				format: PI_MESSAGE_FORMAT,
+				message: externalizedMessage,
+				...(options?.displaySummary !== undefined
+					? { displaySummary: options.displaySummary }
+					: {}),
+				...(options?.thinkingDurationMs !== undefined
+					? { thinkingDurationMs: options.thinkingDurationMs }
+					: {}),
+			},
+			...(options?.now !== undefined ? { now: options.now } : {}),
+		})
+		options?.request?.deliver(entry.entryId)
+		return entry
 	})
 }
 
@@ -447,8 +453,11 @@ export async function recoverInterruptedSession(
 	const timestamp = now ?? Date.now()
 	const wasRunning = session.status === 'running'
 	if (wasRunning) {
-		project.store.updateSessionStatus(sessionId, 'interrupted', {
-			now: timestamp,
+		project.store.runInTransaction(() => {
+			new ExecutionStore(project).interruptSession(sessionId, 'process_exit')
+			project.store.updateSessionStatus(sessionId, 'interrupted', {
+				now: timestamp,
+			})
 		})
 	}
 

@@ -1,9 +1,20 @@
 export {
-	ASSET_VERSION_STATUS_LABELS,
+	type AssetCandidate,
+	type AssetCandidateGroup,
+	abandonAssetCandidateTarget,
+	createAssetCandidateGroup,
+	getAssetCandidate,
+	getAssetCandidateGroup,
+	listAssetCandidates,
+	listOpenAssetCandidateGroups,
+	rejectAssetCandidate,
+	withAssetCandidateGroup,
+} from './candidates'
+export {
 	actionKindDisplayLabel,
 	anchorDisplayLabel,
+	assetCandidateDisplayLabel,
 	assetDisplayLabel,
-	assetVersionDisplayLabel,
 	chapterDisplayLabel,
 	createDisplayTextResolver,
 	paragraphDisplayLabel,
@@ -19,6 +30,11 @@ export {
 	cardSlugLabel,
 } from './labels'
 export {
+	type AssetReference,
+	listAssetReferences,
+	uploadAssetReference,
+} from './references'
+export {
 	type AssetRegistryEntry,
 	type ResolvedAssetRegistry,
 	resolveInheritedAssetRegistry,
@@ -26,17 +42,15 @@ export {
 	withWorkAssetRegistryLock,
 } from './registry'
 export {
+	adoptFormalAssetCandidate,
+	assetThumbnail,
+	captureBaseContent,
+	contentRefForBytes,
+	type FormalAssetWriteResult,
 	isBaseCostumeSprite,
-	listAssetVersionHistory,
-	type RegisterPainterCandidateInput,
-	type RegisterPainterCandidateResult,
-	type ReplaceAssetWithLocalUploadInput,
-	type ReplaceAssetWithLocalUploadResult,
-	type RestoreAssetVersionInput,
-	type RestoreAssetVersionResult,
 	registerPainterCandidate,
 	replaceAssetWithLocalUpload,
-	restoreAssetVersion,
+	writeAssetPlaceholder,
 } from './store'
 export {
 	convertToStandardWebp,

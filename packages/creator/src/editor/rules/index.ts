@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { projectFiles, type WorkSettings } from '@novelive/format/model'
 import type { CommandInput, CommandOutput } from '../../contract'
-import type { Project } from '../../project'
 import {
 	contentRevision,
-	recordHistory,
+	ProjectStore,
 	withResourceLock,
 	writeAuditedFile,
-} from '../history/storage'
+} from '../../domain/project'
+import type { Project } from '../../project'
 
 function settingsVersion(project: Project, workId: string) {
 	const work = project.database
@@ -96,17 +96,22 @@ export function saveRules(
 				// No transaction of its own: writeAuditedFile commits this together
 				// with the write-intent row in one atomic unit.
 				const db = project.database
-				const id = recordHistory(project, workId, {
-					kind: 'rules',
-					origin: 'creator',
-					chapterId,
-					previous: JSON.stringify(current),
-					next: JSON.stringify(next),
+				new ProjectStore(db).sessions.recordChange({
+					workId: workId,
+					role: 'producer',
+					anchorKind: 'work',
+					anchorId: workId,
+					title: '更新创作规则',
+					summary: '创作规则已保存',
+					change: {
+						kind: 'text',
+						before: current.join('\n'),
+						after: next.join('\n'),
+					},
 				})
 				db.prepare(
 					'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
 				).run(Date.now(), workId)
-				return id
 			},
 		)
 		return {

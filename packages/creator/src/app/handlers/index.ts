@@ -30,7 +30,6 @@ export {
 	recordManualChapterSave,
 } from './external-sync'
 export { approveCrewProposal, executeProposalAction } from './proposals'
-export { undoProposalAction } from './proposals-undo'
 export type {
 	CapabilityHandlerModule,
 	CommandRegistryLike,
