@@ -8,13 +8,13 @@ import {
 } from '@novelive/format/model'
 import sharp from 'sharp'
 import { afterEach, expect, test, vi } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import { applyDerivedAccent } from '../../packages/creator/src/editor/rules/settings'
 import {
 	deriveAccentFromImage,
 	deriveAccentFromPixels,
 } from '../../packages/creator/src/models/image'
 import { Project } from '../../packages/creator/src/project'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const workId = 'f947f6e9-b854-4b16-b322-6aad47eb5df8'

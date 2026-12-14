@@ -1,14 +1,14 @@
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { styleStepNameValues } from '../contract/style-library'
-import type { Registry } from '../registry'
+import type { CommandRegistryLike } from '../registry'
 import { notFound, type StyleCommandContext } from './commands-context'
 import { deriveStyleStatus } from './status'
 
 const stepNames = styleStepNameValues
 
 export function registerReferenceCommands(
-	registry: Registry,
+	registry: CommandRegistryLike,
 	ctx: StyleCommandContext,
 ) {
 	const { store, updateAndPublish, publishChanged, toDto } = ctx

@@ -9,6 +9,7 @@ import {
 	projectFiles,
 } from '@novelive/format/model'
 import { afterEach, expect, test } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import { createAesGcmCipher } from '../../packages/creator/src/config'
 import { commands } from '../../packages/creator/src/contract'
 import {
@@ -26,7 +27,6 @@ import {
 	saveRules,
 } from '../../packages/creator/src/editor/rules'
 import { Project } from '../../packages/creator/src/project'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { diffSceneEdits } from '../../packages/ui/src/pages/editor/line-diff'
 
 const workId = 'f947f6e9-b854-4b16-b322-6aad47eb5df8'

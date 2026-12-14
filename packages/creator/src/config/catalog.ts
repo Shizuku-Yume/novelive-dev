@@ -3,7 +3,7 @@ import {
 	getBuiltinModels,
 	getBuiltinProviders,
 } from '@earendil-works/pi-ai/providers/all'
-import type { MaskedConfig } from './schema'
+import type { MaskedConfig } from '../contract/config-schema'
 
 type Settings = MaskedConfig['models']['fast']
 

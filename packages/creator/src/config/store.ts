@@ -1,6 +1,19 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { compile } from '@earendil-works/pi-schema'
+import {
+	type Config,
+	type ConfigError,
+	type ConfigErrorReason,
+	type ConfigUpdate,
+	configUpdateSchema,
+	type MaskedConfig,
+	type ModelProvider,
+	type ProductionRole,
+	privateConfigSchema,
+	type TextSlot,
+	type WriterSettings,
+} from '../contract/config-schema'
 import { isFsError } from '../fs-error'
 import { usageRoles } from '../usage'
 import { type ConfigCipher, isDecryptError } from './cipher'
@@ -19,19 +32,6 @@ import {
 	validProviders,
 	validWriter,
 } from './resolve'
-import {
-	type Config,
-	type ConfigError,
-	type ConfigErrorReason,
-	type ConfigUpdate,
-	configUpdateSchema,
-	type MaskedConfig,
-	type ModelProvider,
-	type ProductionRole,
-	privateConfigSchema,
-	type TextSlot,
-	type WriterSettings,
-} from './schema'
 import { mapKeys, migrateKeys } from './secrets'
 import {
 	backUpBrokenConfig,

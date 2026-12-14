@@ -2,14 +2,14 @@
 	"version": 2,
 	"maxFileLines": 1500,
 	"metrics": {
-		"creator-layer-dag": 26,
+		"creator-layer-dag": 10,
 		"creator-contract-isolation": 0,
-		"creator-subdomain-index": 50,
+		"creator-subdomain-index": 38,
 		"creator-cycle-static-edges": 0,
 		"creator-cycle-runtime-edges": 0,
 		"creator-cycle-dynamic-edges": 0,
-		"creator-cycle-all-edges": 72,
-		"creator-cycle-all-edge-files": 35,
+		"creator-cycle-all-edges": 70,
+		"creator-cycle-all-edge-files": 33,
 		"ui-layer-dag": 3,
 		"ui-feature-isolation": 0,
 		"ui-page-private-import": 12,
@@ -19,13 +19,9 @@
 		"ui-kit-private-import": 0,
 		"ui-cycle-runtime-edges": 0,
 		"ui-cycle-all-edges": 0,
-		"max-file-lines": 14
+		"max-file-lines": 12
 	},
 	"oversizedFiles": [
-		{
-			"file": "packages/creator/src/app/runtime.ts",
-			"lines": 5215
-		},
 		{
 			"file": "packages/creator/src/crew/workflow/scheduler.ts",
 			"lines": 2990
@@ -65,10 +61,6 @@
 		{
 			"file": "packages/creator/src/crew/workflow/asset-pool.ts",
 			"lines": 1708
-		},
-		{
-			"file": "packages/creator/src/runtime.ts",
-			"lines": 1667
 		},
 		{
 			"file": "packages/ui/src/pages/library/LibraryPage.tsx",
@@ -118,14 +110,6 @@
 						"usage/query.ts",
 						"usage/record.ts",
 						"usage/text-slots.ts"
-					]
-				},
-				{
-					"mode": "mixed",
-					"edgeCount": 2,
-					"files": [
-						"contract/index.ts",
-						"contract/slow.ts"
 					]
 				},
 				{

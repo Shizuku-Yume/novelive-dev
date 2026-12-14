@@ -9,6 +9,7 @@ import {
 } from '@novelive/format/model'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import { readSourceParagraphs } from '../../packages/creator/src/bible/editing'
 import {
 	type CreatorFrame,
@@ -18,7 +19,6 @@ import {
 } from '../../packages/creator/src/contract'
 import { DomainProject } from '../../packages/creator/src/domain'
 import { Project } from '../../packages/creator/src/project'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { SourceIndex } from '../../packages/creator/src/source-index'
 import { createTestCipher } from '../fixtures/test-cipher'
 

@@ -8,6 +8,7 @@ import {
 	projectFiles,
 } from '@novelive/format/model'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import {
 	type CreatorFrame,
 	validatedEvent,
@@ -18,7 +19,6 @@ import {
 } from '../../packages/creator/src/contract/events'
 import { ProjectEditor } from '../../packages/creator/src/editor/history'
 import { Project } from '../../packages/creator/src/project'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const volumeId = 'v0001'

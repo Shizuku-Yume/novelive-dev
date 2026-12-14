@@ -1,20 +1,72 @@
 import {
 	arr,
+	compile,
 	int,
+	lit,
 	nullable,
 	num,
 	obj,
 	oneOf,
 	opt,
+	type Schema,
+	type Static,
 	str,
+	union,
 } from '@earendil-works/pi-schema'
-import { entityId } from '@novelive/format/model'
-import { productionUsageSchema } from './queue'
+import { chapterStepSchema, entityId } from '@novelive/format/model'
+import { workVolumeLinkSchema } from './import'
+
+const text = str({ minLength: 1 })
+const count = int({ minimum: 0 })
+
+const usageFields = {
+	link: workVolumeLinkSchema,
+	at: count,
+	phase: union([
+		oneOf(['import', 'preview', 'synthesize', 'chat']),
+		chapterStepSchema,
+	]),
+	model: text,
+	costUsd: nullable(num({ minimum: 0 })),
+	provider: opt(str()),
+	connection: opt(str()),
+}
+
+export const productionUsageSchema = union([
+	obj({
+		...usageFields,
+		kind: lit('text'),
+		inputTokens: count,
+		outputTokens: count,
+		cacheReadTokens: count,
+		cacheWriteTokens: count,
+	}),
+	obj({ ...usageFields, kind: lit('image'), imageCount: count }),
+])
+export type ProductionUsage = Static<typeof productionUsageSchema>
 
 // 用量统计里读不了的工程只报机器原因：UI 按枚举本地化，
 // 后端绝不把简体中文句子写进 contract。
 export const unreadableProjectReasons = ['moved', 'unreadable'] as const
 export type UnreadableProjectReason = (typeof unreadableProjectReasons)[number]
+
+// App-scoped liveness signal for the usage panel (USG-2 / IPC-05): emitted
+// whenever a usage row is recorded, coalesced by the runtime within a few
+// seconds; `at` is the epoch-ms of the newest recorded row. Consumers refetch
+// `usage.list` / `usage.workSpend` on arrival — the event carries no rows.
+export const usageRecordedEventSchema = obj({
+	type: lit('usage.recorded'),
+	payload: obj({
+		workId: entityId,
+		at: int({ minimum: 0 }),
+	}),
+})
+export type UsageRecordedEvent = Static<typeof usageRecordedEventSchema>
+export const usageRecordedEvent = compile(usageRecordedEventSchema)
+
+export const usageEventSchemas = {
+	'usage.recorded': usageRecordedEventSchema,
+} as const satisfies Record<string, Schema>
 
 const spendBucket = {
 	inputTokens: int({ minimum: 0 }),

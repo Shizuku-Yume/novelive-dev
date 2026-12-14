@@ -590,6 +590,7 @@ describe('creator-contract-isolation', () => {
 		targetFiles?: Record<string, string>
 	}> = [
 		{ name: 'contract importing app', specifier: '../app' },
+		{ name: 'contract importing agent-runtime', specifier: '../agent-runtime' },
 		{ name: 'contract importing crew', specifier: '../crew' },
 		{ name: 'contract importing domain', specifier: '../domain' },
 		{ name: 'contract importing infra', specifier: '../infra/import' },
@@ -674,9 +675,9 @@ describe('creator-layer-dag', () => {
 			targetFiles: { 'packages/creator/src/usage/index.ts': '' },
 		},
 		{
-			name: 'config (infra) importing contract',
-			file: 'packages/creator/src/config/schema.ts',
-			specifier: '../contract',
+			name: 'config (infra) importing app',
+			file: 'packages/creator/src/config/resolve.ts',
+			specifier: '../app',
 		},
 		{
 			name: 'domain importing agent-runtime',
@@ -695,24 +696,9 @@ describe('creator-layer-dag', () => {
 			targetFiles: { 'packages/creator/src/import/index.ts': '' },
 		},
 		{
-			name: 'domain (share) importing contract',
-			file: 'packages/creator/src/share/installed.ts',
-			specifier: '../contract',
-		},
-		{
 			name: 'agent-runtime importing crew',
 			file: 'packages/creator/src/agent-runtime/runtime.ts',
 			specifier: '../crew',
-		},
-		{
-			name: 'agent-runtime importing contract',
-			file: 'packages/creator/src/agent-runtime/runtime.ts',
-			specifier: '../contract',
-		},
-		{
-			name: 'crew importing contract',
-			file: 'packages/creator/src/crew/tools/source.ts',
-			specifier: '../../contract',
 		},
 		{
 			name: 'crew importing app',
@@ -821,6 +807,25 @@ export { crew, contract }
 
 		expectClean(checkBoundaries({ rootDir }))
 	})
+
+	it('allows every creator layer to import the contract leaf and its shards', () => {
+		const rootDir = createFixture({
+			...creatorSkeleton,
+			'packages/creator/src/contract/config-schema.ts':
+				'export const configSchema = 1\n',
+			'packages/creator/src/config/index.ts': importFrom(
+				'../contract/config-schema',
+			),
+			'packages/creator/src/domain/project/index.ts':
+				importFrom('../../contract'),
+			'packages/creator/src/agent-runtime/runtime.ts':
+				importFrom('../contract'),
+			'packages/creator/src/crew/index.ts': importFrom('../contract'),
+			'packages/creator/src/app/runtime.ts': importFrom('../contract'),
+		})
+
+		expectClean(checkBoundaries({ rootDir }))
+	})
 })
 
 describe('creator-subdomain-index', () => {
@@ -852,7 +857,7 @@ describe('creator-subdomain-index', () => {
 		{
 			name: 'runtime importing config internals',
 			file: 'packages/creator/src/runtime.ts',
-			specifier: './config/preflight',
+			specifier: './config/store',
 		},
 		{
 			name: 'runtime importing models internals',
@@ -951,8 +956,8 @@ export { project, projectIndex, helper }
 			...creatorSkeleton,
 			'packages/creator/src/fs-error.ts': '',
 			'packages/creator/src/config/index.ts': '',
-			'packages/creator/src/config/resolve.ts': importFrom('./schema'),
-			'packages/creator/src/config/schema.ts': '',
+			'packages/creator/src/config/resolve.ts': importFrom('./catalog'),
+			'packages/creator/src/config/catalog.ts': '',
 			'packages/creator/src/models/index.ts': '',
 			'packages/creator/src/usage/index.ts': '',
 			'packages/creator/src/replay/index.ts': '',

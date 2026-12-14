@@ -15,7 +15,7 @@ import {
 	resolveImageCapabilities,
 	type TextConnection,
 } from '../models'
-import type { Registry } from '../registry'
+import type { CommandRegistryLike } from '../registry'
 import { usageConnections, usagePricing } from '../usage'
 import {
 	activeAnalysisStep,
@@ -94,7 +94,7 @@ function createStyleLibraryUsageRecorder(
 }
 
 export function registerStyleLibraryCommands(
-	registry: Registry,
+	registry: CommandRegistryLike,
 	deps: StyleLibraryDeps,
 ) {
 	const { dataDir, config, publish, strictReplayOptions } = deps

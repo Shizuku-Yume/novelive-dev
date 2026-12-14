@@ -6,6 +6,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type Schema,
 	type Static,
 	str,
 	union,
@@ -272,3 +273,19 @@ export const importCommands = {
 		]),
 	},
 }
+
+// IMP-3：导入长操作的阶段进度。scopeId 是新建工程的项目目录或加入系列的
+// 目标工程目录（事件打出去时还没有 workId 之外的稳定标识，目录就是当时
+// 唯一双方都确定的键）。
+export const importProgressEventSchema = obj({
+	type: lit('import.progress'),
+	payload: obj({
+		projectDir: text,
+		stage: oneOf(['read', 'parse', 'build', 'copy']),
+	}),
+})
+export type ImportProgressEvent = Static<typeof importProgressEventSchema>
+
+export const importEventSchemas = {
+	'import.progress': importProgressEventSchema,
+} as const satisfies Record<string, Schema>

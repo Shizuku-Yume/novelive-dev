@@ -31,7 +31,7 @@ import {
 	roleModelDefaults,
 } from '../../packages/creator/src/config'
 import { defaultConfig } from '../../packages/creator/src/config/resolve'
-import type { Config } from '../../packages/creator/src/config/schema'
+import type { Config } from '../../packages/creator/src/contract/config-schema'
 import {
 	ALL_CREW_TOOL_NAMES,
 	ALL_ROLE_DEFINITIONS,

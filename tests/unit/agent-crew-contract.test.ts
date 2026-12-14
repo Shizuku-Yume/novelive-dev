@@ -34,6 +34,10 @@ import {
 	createCrewAppRuntime,
 } from '../../packages/creator/src/app'
 import {
+	createCreatorRuntime,
+	createCrewModelResolver,
+} from '../../packages/creator/src/app/host'
+import {
 	apiKeyMasked,
 	createConfigStore,
 	roleModelDefaults,
@@ -62,10 +66,6 @@ import {
 	attachmentResponse,
 	noveliveResourceResponse,
 } from '../../packages/creator/src/host-runtime/cache'
-import {
-	createCreatorRuntime,
-	createCrewModelResolver,
-} from '../../packages/creator/src/runtime'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const state = vi.hoisted(() => ({

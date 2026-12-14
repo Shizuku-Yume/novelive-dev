@@ -21,7 +21,7 @@ import {
 	importJoinTargetSchema,
 	workVolumeLinkSchema,
 } from '../../packages/creator/src/contract/import'
-import { productionUsageSchema } from '../../packages/creator/src/contract/queue'
+import { productionUsageSchema } from '../../packages/creator/src/contract/usage'
 
 const ready = compile(importExtractionSchema)
 const volumes = [

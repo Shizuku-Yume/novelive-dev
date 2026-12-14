@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import {
 	bibleRevision,
 	getBible,
@@ -9,7 +10,6 @@ import { confirmBibleBatch } from '../../packages/creator/src/bible/editing/patc
 import { readBible } from '../../packages/creator/src/bible/patch'
 import type { CreatorFrame } from '../../packages/creator/src/contract'
 import { Project } from '../../packages/creator/src/project'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { formatVersion, projectFiles } from '../../packages/format/src/model'
 import { ref, scope, seed } from '../fixtures/project-schema/seed'
 import { tempdir } from '../fixtures/tempdir'

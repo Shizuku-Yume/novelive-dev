@@ -17,13 +17,13 @@ import {
 	projectFiles,
 } from '@novelive/format/model'
 import { afterEach, expect, test } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import { Project } from '../../packages/creator/src/project'
 import {
 	listLibrary,
 	relocateLibraryBinding,
 	removeLibraryBinding,
 } from '../../packages/creator/src/project/library'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { playerWorkId, seedPlayerProject } from '../fixtures/minimal-player'
 import { createTestCipher } from '../fixtures/test-cipher'
 

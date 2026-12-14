@@ -1,13 +1,13 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import {
 	type CreatorFrame,
 	creatorFrame,
 	type EventEnvelope,
 	validatedEvent,
 } from '../../packages/creator/src/contract'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { ref, seed } from '../fixtures/project-schema/seed'
 import { tempdir } from '../fixtures/tempdir'
 import { createTestCipher } from '../fixtures/test-cipher'

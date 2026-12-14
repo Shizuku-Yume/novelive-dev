@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createCreatorRuntime } from './app/host'
 import { type ConfigCipher, createAesGcmCipher } from './config'
 import {
 	type CreatorFrame,
@@ -6,7 +7,6 @@ import {
 	creatorCommandError,
 	heartbeatIntervalMs,
 } from './contract'
-import { createCreatorRuntime } from './runtime'
 
 export type CreatorTransportPort = {
 	on(event: 'message', listener: (message: { data: unknown }) => void): void

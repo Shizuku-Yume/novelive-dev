@@ -1,5 +1,3 @@
-export { catalogCapabilities, catalogModel, vendor } from './catalog'
-export { type ConfigCipher, createAesGcmCipher } from './cipher'
 export {
 	chatRoleResolutions,
 	connectionProblems,
@@ -16,22 +14,14 @@ export {
 	preflightProblemSchema,
 	preflightResultSchema,
 	preflightRoleSchema,
-} from './preflight'
-export { computePreflight } from './preflight-compute'
+} from '../contract/config-preflight'
 export {
 	applyReplacements,
 	type ImportRegexError,
 	type ImportRegexResult,
 	parseImportedRegexRules,
 	validateReplacementRegex,
-} from './replacements'
-export {
-	imageModel,
-	type ResolvedRoleBinding,
-	type ResolvedTextModel,
-	resolveRoleBinding,
-	textModel,
-} from './resolve'
+} from '../contract/config-replacements'
 export {
 	apiKeyMasked,
 	type ConfigError,
@@ -61,5 +51,15 @@ export {
 	type WriterReplacement,
 	type WriterSampling,
 	type WriterSettings,
-} from './schema'
+} from '../contract/config-schema'
+export { catalogCapabilities, catalogModel, vendor } from './catalog'
+export { type ConfigCipher, createAesGcmCipher } from './cipher'
+export { computePreflight } from './preflight-compute'
+export {
+	imageModel,
+	type ResolvedRoleBinding,
+	type ResolvedTextModel,
+	resolveRoleBinding,
+	textModel,
+} from './resolve'
 export { type ConfigStore, createConfigStore } from './store'

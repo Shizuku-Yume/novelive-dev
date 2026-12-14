@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { ProductionUsage } from '../contract/queue'
+import type { ProductionUsage } from '../contract/usage'
 import type { Project } from '../project'
 
 export type UsagePhase = ProductionUsage['phase']

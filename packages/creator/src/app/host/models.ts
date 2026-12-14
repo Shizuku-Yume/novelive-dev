@@ -1,15 +1,17 @@
-import type { ConfigStore } from './config'
-import type { Registry } from './registry'
-import { createReplayFetch, type ReplayOptions } from './replay'
+import type { ConfigStore } from '../../config'
+import { createReplayFetch, type ReplayOptions } from '../../replay'
+import type {
+	CapabilityHandlerModule,
+	CommandRegistryLike,
+	HostHandlerContext,
+} from './types'
 
 /**
- * Model probing and listing commands of the creator runtime: provider model
- * discovery, catalog enrichment, and connection tests. Extracted from
- * `runtime.ts`; the runtime passes its registry, config store, cache
- * directory and replay resolution down — no state lives here.
+ * Model probing and listing commands of the creator host runtime: provider
+ * model discovery, catalog enrichment, and connection tests.
  */
 export function registerModelCommands(
-	registry: Registry,
+	registry: CommandRegistryLike,
 	deps: {
 		config: ConfigStore
 		cacheDir: string
@@ -21,7 +23,7 @@ export function registerModelCommands(
 		apiKey: (await config.resolveProvider(providerId)).apiKey,
 	}))
 	registry.register('model.suggestCatalogCapabilities', async (model) => {
-		const { catalogCapabilities } = await import('./models')
+		const { catalogCapabilities } = await import('../../models')
 		return catalogCapabilities(model)
 	})
 	registry.register(
@@ -102,7 +104,7 @@ export function registerModelCommands(
 	registry.register(
 		'model.enrichModels',
 		async ({ providerId, models }, signal) => {
-			const { enrichModels } = await import('./models')
+			const { enrichModels } = await import('../../models')
 			const provider = await config.resolveProvider(providerId)
 			return enrichModels(models, {
 				providerBaseUrl: provider.baseUrl,
@@ -117,7 +119,7 @@ export function registerModelCommands(
 			signal,
 		) => {
 			const { testTextConnection, textConnectionImage, TextModelError } =
-				await import('./models')
+				await import('../../models')
 			const resolved =
 				providerId && modelId
 					? await config.resolveProviderModel(providerId, modelId)
@@ -157,7 +159,7 @@ export function registerModelCommands(
 		},
 	)
 	registry.register('model.testImage', async (payload, signal) => {
-		const { testImage } = await import('./models')
+		const { testImage } = await import('../../models')
 		const resolved =
 			payload.providerId && payload.modelId
 				? await config.resolveProviderModel(payload.providerId, payload.modelId)
@@ -174,4 +176,15 @@ export function registerModelCommands(
 			replay: strictReplayOptions(),
 		})
 	})
+}
+
+export const modelsHostModule: CapabilityHandlerModule<HostHandlerContext> = {
+	capability: 'models',
+	register(registry, ctx) {
+		registerModelCommands(registry, {
+			config: ctx.config,
+			cacheDir: ctx.cacheDir,
+			strictReplayOptions: () => ctx.strictReplayOptions(),
+		})
+	},
 }

@@ -1,7 +1,5 @@
-import { type UsageConnection, withTextSlot } from '../usage'
-import { catalogCapabilities } from './catalog'
-import { InvalidConfigError } from './preflight'
-import { validateReplacementRegex } from './replacements'
+import { InvalidConfigError } from '../contract/config-preflight'
+import { validateReplacementRegex } from '../contract/config-replacements'
 import {
 	type Config,
 	type ModelAssignments,
@@ -13,7 +11,9 @@ import {
 	type RoleModelBinding,
 	roleModelDefaults,
 	type TextSlot,
-} from './schema'
+} from '../contract/config-schema'
+import { type UsageConnection, withTextSlot } from '../usage'
+import { catalogCapabilities } from './catalog'
 export const defaultProduction: ProductionSettings = {
 	roleModels: {},
 	writer: {

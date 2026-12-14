@@ -1,4 +1,4 @@
-import type { Command } from './index'
+import type { Command } from './commands'
 
 /**
  * 快读命令的软超时白名单（唯一的一处定义）。这里的命令都只读本地状态、

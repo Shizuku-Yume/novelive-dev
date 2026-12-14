@@ -132,10 +132,13 @@ export const CREATOR_ROOT_FILE_LAYERS = new Map([
 
 const CREATOR_LAYER_ALLOWED_TARGETS = new Map([
 	['contract', new Set(['contract'])],
-	['infra', new Set(['infra'])],
-	['domain', new Set(['domain', 'infra'])],
-	['agent-runtime', new Set(['agent-runtime', 'domain', 'infra'])],
-	['crew', new Set(['crew', 'agent-runtime', 'domain', 'infra'])],
+	['infra', new Set(['infra', 'contract'])],
+	['domain', new Set(['domain', 'infra', 'contract'])],
+	['agent-runtime', new Set(['agent-runtime', 'domain', 'infra', 'contract'])],
+	[
+		'crew',
+		new Set(['crew', 'agent-runtime', 'domain', 'infra', 'contract']),
+	],
 	[
 		'app',
 		new Set(['app', 'contract', 'crew', 'agent-runtime', 'domain', 'infra']),

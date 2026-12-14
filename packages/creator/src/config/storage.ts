@@ -9,9 +9,9 @@ import {
 	writeFile,
 } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Config } from '../contract/config-schema'
 import { isFsError } from '../fs-error'
 import { type ConfigCipher, isDecryptError } from './cipher'
-import type { Config } from './schema'
 import { fileContainsLegacySecrets, mapKeys, migrateKeys } from './secrets'
 
 export async function backupEntries(userData: string): Promise<string[]> {

@@ -1,4 +1,3 @@
-import { catalogCapabilities } from './catalog'
 import {
 	chatRoleResolutions,
 	connectionProblems,
@@ -7,7 +6,14 @@ import {
 	type PreflightResult,
 	type PreflightRole,
 	type PreflightSlot,
-} from './preflight'
+} from '../contract/config-preflight'
+import {
+	type Config,
+	type ProductionRole,
+	roleModelDefaults,
+	type TextSlot,
+} from '../contract/config-schema'
+import { catalogCapabilities } from './catalog'
 import {
 	findProviderModel,
 	hasVision,
@@ -17,12 +23,6 @@ import {
 	resolveSlotBinding,
 	visionRoles,
 } from './resolve'
-import {
-	type Config,
-	type ProductionRole,
-	roleModelDefaults,
-	type TextSlot,
-} from './schema'
 
 /**
  * Pure preflight computation (CFG-1/CFG-2): resolves every production role,

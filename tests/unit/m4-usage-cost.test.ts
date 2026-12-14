@@ -356,7 +356,7 @@ test('text rows notify the usage.recorded listener with the row timestamp', asyn
 
 test('the creator runtime publishes one debounced usage.recorded event per burst', async () => {
 	const { createCreatorRuntime } = await import(
-		'../../packages/creator/src/runtime'
+		'../../packages/creator/src/app/host'
 	)
 	const { createAesGcmCipher } = await import(
 		'../../packages/creator/src/config'
@@ -422,7 +422,7 @@ test('the creator runtime publishes one debounced usage.recorded event per burst
 
 test('overlapping runtimes each fan out usage.recorded, and out-of-order shutdown keeps the survivor live', async () => {
 	const { createCreatorRuntime } = await import(
-		'../../packages/creator/src/runtime'
+		'../../packages/creator/src/app/host'
 	)
 	const { createAesGcmCipher } = await import(
 		'../../packages/creator/src/config'

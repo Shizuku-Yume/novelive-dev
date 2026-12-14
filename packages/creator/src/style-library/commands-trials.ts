@@ -4,7 +4,7 @@ import { obj, str } from '@earendil-works/pi-schema'
 import sharp from 'sharp'
 import { AgentRuntimeError } from '../agent-runtime'
 import { styleStepNameValues } from '../contract/style-library'
-import type { Registry } from '../registry'
+import type { CommandRegistryLike } from '../registry'
 import {
 	rankSpriteStyleReferences,
 	styleReferenceSelectionLimit,
@@ -33,7 +33,7 @@ const composeTrialPromptAsset = loadPrompt('style.compose-trial')
 const composeTrialOutput = obj({ prompt: str({ minLength: 1 }) })
 
 export function registerTrialCommands(
-	registry: Registry,
+	registry: CommandRegistryLike,
 	ctx: StyleCommandContext,
 ) {
 	const {

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
+import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import { createAesGcmCipher } from '../../packages/creator/src/config'
 import {
 	importTxtProject,
@@ -18,7 +19,6 @@ import {
 	reviseTxtProject,
 } from '../../packages/creator/src/import/wizard'
 import { Project } from '../../packages/creator/src/project'
-import { createCreatorRuntime } from '../../packages/creator/src/runtime'
 import { projectFiles } from '../../packages/format/src/model'
 
 const temporary: string[] = []
