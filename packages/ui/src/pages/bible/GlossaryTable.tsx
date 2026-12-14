@@ -3,13 +3,13 @@ import { memo, useId, useMemo, useState } from 'react'
 import { Card, CompactSelect, EmptyState, TextInput } from '../../components'
 import { glossaryCategoryLabel } from '../../format/bible-fields'
 import { scoped } from '../../i18n'
-import type { ConflictRenderProps } from './BibleProjectionView'
 import type { BibleGlossary } from './bibleHelpers'
 import { ConflictCompare } from './ConflictCompare'
 import { type EditableSaveResult, EditableText } from './EditableText'
 import { AskAgentButton, StatusChip } from './EntryChips'
 import styles from './GlossaryTable.module.css'
 import { OccurrenceExpandedRow, OccurrenceToggle } from './occurrences'
+import type { ConflictRenderProps } from './types'
 
 const t = scoped('bible')
 /** 条目内联冲突块：挂在卡片/行内部，渲染该条目的全部冲突对比 */

@@ -4,8 +4,13 @@ import { Button } from '../../../components/Button'
 import { Banner, ConfirmDialog } from '../../../components/Extended'
 import { Modal } from '../../../components/Modal'
 import { EmptyState } from '../../../components/Page'
+import {
+	assignedSlotsForModel,
+	formatLabel,
+	modelDisplayName,
+} from '../../../format/models'
 import { scoped } from '../../../i18n'
-import { formatLabel } from '../ModelFields'
+import { coreSlotLabels } from './core-slots'
 import { ModelListCard } from './ModelListCard'
 import styles from './ModelSettings.module.css'
 import { ProviderConnectionCard } from './ProviderConnectionCard'
@@ -14,11 +19,6 @@ import {
 	EditModelModal,
 	FetchModelsModal,
 } from './ProviderDialogs'
-import {
-	assignedSlotsForModel,
-	coreSlotLabels,
-	modelDisplayName,
-} from './presets'
 import { useProviders } from './useProviders'
 
 const t = scoped('settings')

@@ -2,6 +2,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../contract/errors'
+import { createPresetWorkflowSteps } from '../../crew'
 import { isFsError } from '../../fs-error'
 import { hasWorkStartedProduction, Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
@@ -225,6 +226,7 @@ async function importProject(
 				sourceFormat: primaryFormat,
 				volumeCount: writtenWorks.length,
 				illustrationCount: allIllustrations.length,
+				workflowSteps: createPresetWorkflowSteps('default'),
 			})
 		}
 		const result = await readImportWizard(opened)

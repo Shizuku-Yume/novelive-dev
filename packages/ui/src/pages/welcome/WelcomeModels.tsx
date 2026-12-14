@@ -12,18 +12,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { ErrorNotice } from '../../components/Feedback'
 import { Field, Select, TextInput } from '../../components/Form'
-import { msg, scoped } from '../../i18n'
-import {
-	ApiKeyInput,
-	formatLabel,
-	formatOptions,
-} from '../settings/ModelFields'
 import {
 	findAssignedModel,
+	formatLabel,
+	formatOptions,
 	resolveCatalogCapabilities,
 	toUpdateProviders,
-} from '../settings/models/presets'
-import { testError } from '../settings/test-error'
+} from '../../format/models'
+import { testError } from '../../format/test-error'
+import { ApiKeyInput } from '../../hooks/ApiKeyInput'
+import { msg, scoped } from '../../i18n'
 import styles from './WelcomePage.module.css'
 
 const t = scoped('welcome')

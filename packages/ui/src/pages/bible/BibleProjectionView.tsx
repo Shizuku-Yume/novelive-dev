@@ -87,29 +87,17 @@ import { Occurrences } from './occurrences'
 import { RelationList } from './RelationCard'
 import { SourceReferencesView } from './SourceReferencesView'
 import { TimelineView } from './TimelineView'
+import type { ConflictRenderProps } from './types'
 import { UndoToastStack } from './UndoToast'
 import {
 	assetAnchorFor,
 	assetMatchesStatusFilter,
 	canvasItemMatchesStatusFilter,
 } from './useBibleAssetsHub'
-import type {
-	BibleProjectionData,
-	ConflictItem,
-	IndexRow,
-} from './useBibleProjection'
+import type { BibleProjectionData, IndexRow } from './useBibleProjection'
 
 const t = scoped('bible')
 const emptyCanvasItems: readonly CanvasItemDto[] = []
-
-/** 一条冲突的内联渲染参数：各分类卡片/行接收后挂在受影响字段或条目内 */
-export interface ConflictRenderProps {
-	conflicts: readonly ConflictItem[]
-	pendingIds: ReadonlySet<string>
-	conflictFocusKey: string | undefined
-	onAdopt: (item: ConflictItem) => void
-	onKeepOriginal: (item: ConflictItem) => void
-}
 
 /** 三种工作台布局：三栏（角色/地点）、两栏（关系）、满幅（CG/画风/时间线/伏笔/骨架/术语/原文） */
 const layoutOf: Record<CategoryKey, 'three' | 'two' | 'full'> = {

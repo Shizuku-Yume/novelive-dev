@@ -1,5 +1,5 @@
+import type { LibraryWork } from '../hooks/useLibraryStore'
 import { msg } from '../i18n'
-import type { LibraryWork } from './library-store'
 
 /**
  * NAV-3 的「最近打开」记忆何时算 stale。这是领域判断而不是渲染细节，

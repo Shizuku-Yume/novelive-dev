@@ -1,0 +1,148 @@
+{
+	"version": 2,
+	"maxFileLines": 1500,
+	"metrics": {
+		"creator-layer-dag": 26,
+		"creator-contract-isolation": 0,
+		"creator-subdomain-index": 50,
+		"creator-cycle-static-edges": 0,
+		"creator-cycle-runtime-edges": 0,
+		"creator-cycle-dynamic-edges": 0,
+		"creator-cycle-all-edges": 72,
+		"creator-cycle-all-edge-files": 35,
+		"ui-layer-dag": 3,
+		"ui-feature-isolation": 0,
+		"ui-page-private-import": 12,
+		"ui-cross-page-private-import": 1,
+		"ui-shell-private-import": 7,
+		"ui-components-private-import": 227,
+		"ui-kit-private-import": 0,
+		"ui-cycle-runtime-edges": 0,
+		"ui-cycle-all-edges": 0,
+		"max-file-lines": 14
+	},
+	"oversizedFiles": [
+		{
+			"file": "packages/creator/src/app/runtime.ts",
+			"lines": 5215
+		},
+		{
+			"file": "packages/creator/src/crew/workflow/scheduler.ts",
+			"lines": 2990
+		},
+		{
+			"file": "packages/creator/src/crew/tools/art.ts",
+			"lines": 2810
+		},
+		{
+			"file": "packages/creator/src/crew/tools/source.ts",
+			"lines": 2350
+		},
+		{
+			"file": "packages/ui/src/pages/editor/editor.css",
+			"lines": 2298
+		},
+		{
+			"file": "packages/creator/src/domain/project/store.ts",
+			"lines": 2062
+		},
+		{
+			"file": "packages/ui/src/pages/bible/BiblePage.module.css",
+			"lines": 2059
+		},
+		{
+			"file": "packages/ui/src/pages/bible/useBibleProjection.ts",
+			"lines": 1882
+		},
+		{
+			"file": "packages/creator/src/crew/tools/bible.ts",
+			"lines": 1789
+		},
+		{
+			"file": "packages/creator/src/crew/tools/workflow.ts",
+			"lines": 1777
+		},
+		{
+			"file": "packages/creator/src/crew/workflow/asset-pool.ts",
+			"lines": 1708
+		},
+		{
+			"file": "packages/creator/src/runtime.ts",
+			"lines": 1667
+		},
+		{
+			"file": "packages/ui/src/pages/library/LibraryPage.tsx",
+			"lines": 1662
+		},
+		{
+			"file": "packages/ui/src/pages/bible/BibleProjectionView.tsx",
+			"lines": 1542
+		}
+	],
+	"cycles": {
+		"creator": {
+			"staticRuntime": [],
+			"dynamicRuntime": [],
+			"allEdge": [
+				{
+					"mode": "mixed",
+					"edgeCount": 66,
+					"files": [
+						"config/index.ts",
+						"config/preflight-compute.ts",
+						"config/providers.ts",
+						"config/resolve.ts",
+						"config/store.ts",
+						"config/views.ts",
+						"editor/history/storage.ts",
+						"models/catalog/billing.ts",
+						"models/catalog/index.ts",
+						"models/image/error.ts",
+						"models/image/index.ts",
+						"models/image/render.ts",
+						"models/index.ts",
+						"models/text/errors.ts",
+						"models/text/index.ts",
+						"models/text/model.ts",
+						"models/text/policy.ts",
+						"models/text/probe.ts",
+						"models/text/stream-budget.ts",
+						"models/text/stream.ts",
+						"project/index.ts",
+						"replay/faults.ts",
+						"replay/fetch.ts",
+						"replay/index.ts",
+						"replay/types.ts",
+						"usage/context.ts",
+						"usage/index.ts",
+						"usage/query.ts",
+						"usage/record.ts",
+						"usage/text-slots.ts"
+					]
+				},
+				{
+					"mode": "mixed",
+					"edgeCount": 2,
+					"files": [
+						"contract/index.ts",
+						"contract/slow.ts"
+					]
+				},
+				{
+					"mode": "mixed",
+					"edgeCount": 4,
+					"files": [
+						"style-library/status.ts",
+						"style-library/store.ts",
+						"style-library/types.ts"
+					]
+				}
+			]
+		},
+		"ui": {
+			"staticRuntime": [],
+			"dynamicRuntime": [],
+			"allEdge": []
+		}
+	}
+}

@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { projectFiles } from '@novelive/format/model'
-import type { Project } from '../project'
 import type {
 	IndexedParagraph,
 	SourceIndexParagraph,
+	SourceIndexProject,
 	SourceParagraphPage,
 	SourceParagraphPageOptions,
 	SourceParagraphRow,
@@ -114,7 +114,7 @@ export class SourceIndex {
 	}
 	/** Idempotent maintenance after import: reads the stored chapter text. */
 	async importChapter(
-		project: Project,
+		project: SourceIndexProject,
 		workId: string,
 		chapterId: string,
 		paragraphIds: readonly string[],

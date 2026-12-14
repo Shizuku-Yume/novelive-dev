@@ -32,11 +32,12 @@ import { CompactSelect } from '../../../components/Form'
 import { usePreflight } from '../../../components/ModelPreflightNotice'
 import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
+import { findAssignedModel, modelDisplayName } from '../../../format/models'
+import { type TestError, testError } from '../../../format/test-error'
 import { msg, scoped } from '../../../i18n'
 import { ImageResults } from '../SettingsPage'
-import { type TestError, testError } from '../test-error'
+import { coreSlotLabels } from './core-slots'
 import styles from './ModelSettings.module.css'
-import { coreSlotLabels, findAssignedModel, modelDisplayName } from './presets'
 
 const t = scoped('settings')
 

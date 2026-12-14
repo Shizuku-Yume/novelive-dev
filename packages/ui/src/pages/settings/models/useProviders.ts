@@ -11,9 +11,13 @@ import { AlertTriangle, Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../../../components/Toast'
 import { formatErrorText, humanizeError } from '../../../format/errors'
+import {
+	hasLegacyModels,
+	toUpdateProvider,
+	toUpdateProviders,
+} from '../../../format/models'
+import { type TestError, testError } from '../../../format/test-error'
 import { msg, scoped } from '../../../i18n'
-import { type TestError, testError } from '../test-error'
-import { hasLegacyModels, toUpdateProvider, toUpdateProviders } from './presets'
 
 /** 迁移报告里的生产角色名（与 RolesTab 的细分角色表同源）。 */
 const migrationRoleNames: Record<string, string> = {

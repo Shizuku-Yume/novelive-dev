@@ -1,3 +1,6 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type { ProjectDocument } from '@novelive/format/model'
+
 /**
  * Full-text index over every source paragraph of every work in the project.
  *
@@ -65,3 +68,14 @@ export interface SourceParagraphPage {
 }
 
 export type SourceIndexParagraph = { id: string; text: string }
+
+/**
+ * The slice of a project the index needs: the open database plus document
+ * and raw file reads. `Project` satisfies it structurally; declaring the
+ * shape here keeps source-index free of a back-edge into `project/`.
+ */
+export interface SourceIndexProject {
+	readonly database: DatabaseSync
+	read<T>(file: ProjectDocument<T>): Promise<T>
+	readFile(relative: string): Promise<Buffer>
+}

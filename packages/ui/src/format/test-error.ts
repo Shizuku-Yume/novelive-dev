@@ -1,12 +1,8 @@
 import type { CommandError } from '@novelive/creator/contract'
-import {
-	type HumanizedError,
-	humanizeError,
-	localizedMessage,
-} from '../../format/errors'
-import { msg, scoped } from '../../i18n'
+import { msg, scoped } from '../i18n'
+import { type HumanizedError, humanizeError, localizedMessage } from './errors'
 
-const t = scoped('settings')
+const t = scoped('format')
 
 export type TestError = HumanizedError & { code: CommandError['code'] }
 

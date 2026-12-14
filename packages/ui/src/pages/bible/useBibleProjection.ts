@@ -32,8 +32,8 @@ import type { AssetLabelInfo } from '../../format/asset'
 import { formatVolumeLabel } from '../../format/chapter'
 import type { HumanizedError } from '../../format/errors'
 import { useCachedQuery } from '../../hooks/useCachedQuery'
+import type { LibraryStore } from '../../hooks/useLibraryStore'
 import { scoped } from '../../i18n'
-import type { LibraryStore } from '../../shell/library-store'
 import { approvalNotice } from './approval-notice'
 import { bibleError } from './bible-error'
 import type {
@@ -59,6 +59,7 @@ import {
 	isBibleEntryCategory,
 } from './categories'
 import type { EditableSaveResult } from './EditableText'
+import type { ConflictField, ConflictItem } from './types'
 import {
 	assetMatchesStatusFilter,
 	type BibleCollectionKey,
@@ -71,28 +72,6 @@ import {
 import { formatConflictValue, labelFor } from './valueFormat'
 
 const t = scoped('bible')
-
-/** 冲突字段级差异：before 是已确认原值、after 是新提取值，均经人性化格式化 */
-export interface ConflictField {
-	key: string
-	label: string
-	before?: string
-	after?: string
-}
-
-/** 一条待决冲突（内联比较块的渲染单元）：全部展示字段已在 hook 内合成 */
-export interface ConflictItem {
-	key: string
-	proposalId: string
-	category: CategoryKey
-	entryId: string
-	entryTitle: string
-	op: 'add' | 'update' | 'delete' | 'none'
-	prompt: string
-	fields: ConflictField[]
-	canApprove: boolean
-	staleReason?: string
-}
 
 /** 索引行：左侧条目列表的统一行模型，绝不渲染内部 id */
 export interface IndexRow {

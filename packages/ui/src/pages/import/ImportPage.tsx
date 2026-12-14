@@ -20,10 +20,10 @@ import {
 } from '../../components/ModelPreflightNotice'
 import { Page } from '../../components/Page'
 import { type HumanizedError, humanizeError } from '../../format/errors'
+import { hasWorkingTextModel } from '../../format/models'
+import type { ShellOutletContext } from '../../hooks/shell-context'
 import { i18n, msg, scoped } from '../../i18n'
 import { crewRoute } from '../../routes/production'
-import type { ShellOutletContext } from '../../shell/AppShell'
-import { hasWorkingTextModel } from '../welcome/WelcomePage'
 import styles from './ImportPage.module.css'
 import { SortableSourceList } from './SortableSourceList'
 import {

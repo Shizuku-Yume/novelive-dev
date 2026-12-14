@@ -9,7 +9,6 @@ import {
 import { Button, SectionLabel, Spinner } from '../../components'
 import { Dropdown, type DropdownItem } from '../../components/Dropdown'
 import { scoped } from '../../i18n'
-import type { ConflictRenderProps } from './BibleProjectionView'
 import {
 	assetResourceUrl,
 	type BibleLocation,
@@ -27,6 +26,7 @@ import { type EditableSaveResult, EditableText } from './EditableText'
 import { AskAgentButton, LayerChip, StatusChip } from './EntryChips'
 import styles from './LocationCard.module.css'
 import { OtherFields } from './OtherFields'
+import type { ConflictRenderProps } from './types'
 
 const t = scoped('bible')
 

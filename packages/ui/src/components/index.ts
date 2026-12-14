@@ -50,6 +50,7 @@ export {
 	ColorInput,
 	CompactSelect,
 	Field,
+	PasswordInput,
 	Select,
 	Textarea,
 	TextInput,

@@ -1,4 +1,4 @@
-import { catalogCapabilities } from '../models'
+import { catalogCapabilities } from './catalog'
 import {
 	chatRoleResolutions,
 	connectionProblems,

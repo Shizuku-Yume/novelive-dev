@@ -19,15 +19,17 @@ import { Field, Select, TextInput } from '../../../components/Form'
 import { InfoTooltip } from '../../../components/InfoTooltip'
 import { Modal } from '../../../components/Modal'
 import { ScrollArea } from '../../../components/ScrollArea'
-import { scoped } from '../../../i18n'
-import { ApiKeyInput, formatOptions } from '../ModelFields'
-import { type TestError, testError } from '../test-error'
-import styles from './ModelSettings.module.css'
 import {
 	defaultImageMaxEdge,
 	defaultImageQuality,
+	formatLabel,
+	formatOptions,
 	resolveCatalogCapabilities,
-} from './presets'
+} from '../../../format/models'
+import { type TestError, testError } from '../../../format/test-error'
+import { ApiKeyInput } from '../../../hooks/ApiKeyInput'
+import { scoped } from '../../../i18n'
+import styles from './ModelSettings.module.css'
 
 const t = scoped('settings')
 
@@ -130,9 +132,9 @@ export function AddProviderModal({
 						<Select
 							aria-label={t('接入点格式')}
 							value={format}
-							options={formatOptions.map(([value, label]) => ({
+							options={formatOptions.map(([value]) => ({
 								value,
-								label: t(label),
+								label: formatLabel(value),
 							}))}
 							onChange={setFormat}
 						/>

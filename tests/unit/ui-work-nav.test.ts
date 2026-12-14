@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LibraryWork } from '../../packages/ui/src/shell/library-store'
+import type { LibraryWork } from '../../packages/ui/src/hooks/useLibraryStore'
 import {
 	packageMemoryStale,
 	parsePackageMemoryRef,

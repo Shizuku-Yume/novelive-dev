@@ -7,6 +7,7 @@ import {
 	type WorkSettings,
 } from '@novelive/format/model'
 import { ImportFailureError } from '../../contract/errors'
+import { createPresetWorkflowSteps } from '../../crew'
 import {
 	decodeTxt,
 	type HeadingRule,
@@ -107,6 +108,7 @@ export async function importTxt(
 			chapters: item.chapters,
 			sourceFormat: 'txt',
 			volumeCount: writtenWorks.length,
+			workflowSteps: createPresetWorkflowSteps('default'),
 		})
 	}
 	await project.write(projectFiles.importReport, report)

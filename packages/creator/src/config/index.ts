@@ -1,3 +1,4 @@
+export { catalogCapabilities, catalogModel, vendor } from './catalog'
 export { type ConfigCipher, createAesGcmCipher } from './cipher'
 export {
 	chatRoleResolutions,

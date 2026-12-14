@@ -4,7 +4,7 @@ import { Button } from '../../components'
 import { scoped } from '../../i18n'
 import styles from './BiblePage.module.css'
 import { type DiffSegment, diffSide, diffText } from './text-diff'
-import type { ConflictItem } from './useBibleProjection'
+import type { ConflictItem } from './types'
 
 const t = scoped('bible')
 

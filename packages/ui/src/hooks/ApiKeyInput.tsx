@@ -1,31 +1,8 @@
 import { AlertTriangle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Field, PasswordInput } from '../../components/Form'
-import { useToast } from '../../components/Toast'
-import { formatErrorText, humanizeError } from '../../format/errors'
-import { msg, scoped } from '../../i18n'
+import { Field, PasswordInput, useToast } from '../components'
+import { formatErrorText, humanizeError } from '../format/errors'
 
-const t = scoped('settings')
-
-export const themes = [
-	['light', msg('亮')],
-	['dark', msg('暗')],
-	['system', msg('跟随系统')],
-] as const
-
-const formats = [
-	['openai-completions', msg('OpenAI 兼容')],
-	['openai-responses', 'OpenAI Responses'],
-	['anthropic-messages', msg('Anthropic 格式')],
-] as const
-
-export const formatLabel = (format: string) => {
-	const hit = formats.find(([name]) => name === format)?.[1]
-	return hit ? t(hit) : t('未知格式')
-}
-
-/** 接入点格式下拉选项（welcome 与设置共用） */
-export const formatOptions = formats
 /** 创作端对已保存 API Key 的遮罩占位符：不是真实内容，不能被当成新 Key 保存。 */
 const savedKeyMask = '••••'
 

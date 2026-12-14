@@ -1,5 +1,5 @@
-import { catalogCapabilities } from '../models'
 import { type UsageConnection, withTextSlot } from '../usage'
+import { catalogCapabilities } from './catalog'
 import { InvalidConfigError } from './preflight'
 import { validateReplacementRegex } from './replacements'
 import {

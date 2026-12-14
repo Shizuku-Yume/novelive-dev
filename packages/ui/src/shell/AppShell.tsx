@@ -1,9 +1,7 @@
 import {
-	type CommandOutput,
 	type ConfigUpdate,
 	commandError,
 	crewSummaryEvent,
-	type MaskedConfig,
 	type RoleSummaryDto,
 } from '@novelive/creator/contract'
 import {
@@ -64,6 +62,8 @@ import { WorkSettingsDrawer } from '../features/crew'
 import { formatVolumeLabel } from '../format/chapter'
 import type { HumanizedError } from '../format/errors'
 import { formatWorkTitle, workTitlesFromList } from '../format/work'
+import type { SettingsHost, ShellOutletContext } from '../hooks/shell-context'
+import { type LibraryStore, useLibraryStore } from '../hooks/useLibraryStore'
 import { msg, scoped } from '../i18n'
 import { crewRoute, productionRoutes, workRoute } from '../routes/production'
 import styles from './AppShell.module.css'
@@ -72,7 +72,6 @@ import markLight from './brand/novelive-mark.svg'
 import markDark from './brand/novelive-mark-dark.svg'
 import { CreatorSlowNotice } from './CreatorSlowNotice'
 import { GlobalProductionQueue } from './GlobalProductionQueue'
-import { type LibraryStore, useLibraryStore } from './library-store'
 import {
 	runNavigationWithViewTransition,
 	shouldHandleNavClick,
@@ -543,24 +542,6 @@ function SidebarCrewSection({
 			</Collapse>
 		</>
 	)
-}
-export interface SettingsHost {
-	config: CommandOutput<'config.get'> | undefined
-	updateConfig(patch: ConfigUpdate): Promise<MaskedConfig>
-	resetConfig(): Promise<void>
-	migrateLegacyProviders(): Promise<MaskedConfig>
-}
-
-export interface ShellOutletContext extends SettingsHost {
-	agentOpen: boolean
-	openAgent(sessionId?: string): void
-	closeAgent(): void
-	/** 共享书库（CON-1）：全应用唯一一份 library.list 数据，事件驱动保持实时。 */
-	library: LibraryStore
-	/** 兼容别名：改动书库后让共享 store 立即重读。 */
-	refreshLibrary(): void
-	/** 打开「作品设置与导出」抽屉（默认当前作品，也可指定作品 ID）。 */
-	openWorkSettings(targetWorkId?: string): void
 }
 export function AppShell() {
 	const [config, setConfig] = useState<SettingsHost['config']>()

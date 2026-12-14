@@ -2,6 +2,7 @@ import { rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../contract/errors'
+import { createPresetWorkflowSteps } from '../../crew'
 import { Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
 import { backfillSourceIndex, SourceIndex } from '../../source-index'
@@ -182,6 +183,7 @@ async function reviseProject(
 			sourceFormat: report.format,
 			volumeCount: writtenWorks.length,
 			illustrationCount: selected.length,
+			workflowSteps: createPresetWorkflowSteps('default'),
 		})
 	}
 	const chapters = volumes.flatMap((volume) => volume.chapters)

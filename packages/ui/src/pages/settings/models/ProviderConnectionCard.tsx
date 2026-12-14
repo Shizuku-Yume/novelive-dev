@@ -2,8 +2,9 @@ import type { MaskedModelProvider } from '@novelive/creator/contract'
 import { Trash2 } from 'lucide-react'
 import { Button } from '../../../components/Button'
 import { Field, Select, TextInput } from '../../../components/Form'
+import { formatLabel, formatOptions } from '../../../format/models'
+import { ApiKeyInput } from '../../../hooks/ApiKeyInput'
 import { scoped } from '../../../i18n'
-import { ApiKeyInput, formatLabel, formatOptions } from '../ModelFields'
 import styles from './ModelSettings.module.css'
 import { type ProviderDraft, providerDraft } from './useProviders'
 
@@ -67,9 +68,9 @@ export function ProviderConnectionCard({
 						<Select
 							aria-label={t('接入点格式')}
 							value={draft.format}
-							options={formatOptions.map(([value, label]) => ({
+							options={formatOptions.map(([value]) => ({
 								value,
-								label: t(label),
+								label: formatLabel(value),
 							}))}
 							onChange={(format) => {
 								setDraft((prev) => (prev ? { ...prev, format } : prev))

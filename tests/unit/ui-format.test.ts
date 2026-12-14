@@ -34,13 +34,13 @@ import {
 	formatPath,
 	middleEllipsis,
 } from '../../packages/ui/src/format/path'
+import { testError } from '../../packages/ui/src/format/test-error'
 import { formatTime } from '../../packages/ui/src/format/time'
 import {
 	formatWorkTitle,
 	workTitlesFromList,
 } from '../../packages/ui/src/format/work'
 import { locales } from '../../packages/ui/src/locales'
-import { testError } from '../../packages/ui/src/pages/settings/test-error'
 
 describe('chapter labels', () => {
 	it('formats index and title together with half-width spaces', () => {

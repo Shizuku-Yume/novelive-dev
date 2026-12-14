@@ -2,7 +2,6 @@ import { ArrowLeftRight, Handshake } from 'lucide-react'
 import { type CSSProperties, memo, type ReactNode, useMemo } from 'react'
 import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
-import type { ConflictRenderProps } from './BibleProjectionView'
 import {
 	type BibleCharacter,
 	type BibleRelation,
@@ -17,6 +16,7 @@ import { type EditableSaveResult, EditableText } from './EditableText'
 import { AskAgentButton, LayerChip, StatusChip } from './EntryChips'
 import { OtherFields } from './OtherFields'
 import styles from './RelationCard.module.css'
+import type { ConflictRenderProps } from './types'
 
 const t = scoped('bible')
 /** 条目内联冲突块：挂在卡片/行内部，渲染该条目的全部冲突对比 */

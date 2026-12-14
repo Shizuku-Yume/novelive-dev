@@ -29,14 +29,13 @@ import {
 	type HumanizedError,
 	humanizeError,
 } from '../../format/errors'
+import { countConfiguredSlots, hasLegacyModels } from '../../format/models'
 import { formatPath, useHomeDir } from '../../format/path'
+import { type TestError, testError } from '../../format/test-error'
+import type { SettingsHost } from '../../hooks/shell-context'
 import { localeNames, locales, msg, scoped } from '../../i18n'
-import type { SettingsHost } from '../../shell/AppShell'
-import { themes } from './ModelFields'
-import { countConfiguredSlots, hasLegacyModels } from './models/presets'
 import { ProductionSettings } from './production/ProductionSettings'
 import styles from './SettingsPage.module.css'
-import { type TestError, testError } from './test-error'
 
 const t = scoped('settings')
 
@@ -44,6 +43,12 @@ const capabilities = [
 	['generate', msg('文生图')],
 	['transparent', msg('透明底')],
 	['edit', msg('图片编辑')],
+] as const
+
+const themes = [
+	['light', msg('亮')],
+	['dark', msg('暗')],
+	['system', msg('跟随系统')],
 ] as const
 
 /**

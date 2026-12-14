@@ -20,15 +20,15 @@ import { useTranslation } from 'react-i18next'
 import { Button, IconButton, Spinner } from '../../../components/Button'
 import { Chip, Tooltip } from '../../../components/Extended'
 import { Details } from '../../../components/Feedback'
-import { scoped } from '../../../i18n'
-import { ImageResults } from '../SettingsPage'
-import styles from './ModelSettings.module.css'
 import {
 	assignedSlotsForModel,
-	coreSlotLabels,
 	formatTokenCount,
 	modelDisplayName,
-} from './presets'
+} from '../../../format/models'
+import { scoped } from '../../../i18n'
+import { ImageResults } from '../SettingsPage'
+import { coreSlotLabels } from './core-slots'
+import styles from './ModelSettings.module.css'
 import type { ModelTestState, ProviderDraft } from './useProviders'
 
 const t = scoped('settings')

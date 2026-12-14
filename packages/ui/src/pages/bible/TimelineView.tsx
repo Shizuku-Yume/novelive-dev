@@ -2,7 +2,6 @@ import { Clock } from 'lucide-react'
 import { type HTMLAttributes, memo, type ReactNode, useId } from 'react'
 import { Card, EmptyState } from '../../components'
 import { scoped } from '../../i18n'
-import type { ConflictRenderProps } from './BibleProjectionView'
 import {
 	type BibleTimeline,
 	chapterText,
@@ -13,6 +12,7 @@ import { ConflictCompare } from './ConflictCompare'
 import { type EditableSaveResult, EditableText } from './EditableText'
 import { AskAgentButton } from './EntryChips'
 import styles from './TimelineView.module.css'
+import type { ConflictRenderProps } from './types'
 
 const t = scoped('bible')
 /** 条目内联冲突块：挂在卡片/行内部，渲染该条目的全部冲突对比 */

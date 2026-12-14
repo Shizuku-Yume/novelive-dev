@@ -15,7 +15,7 @@ import {
 } from '../../replay'
 import { recordImageUsage, SpendBudgetError } from '../../usage'
 import { imageDownloadUpstream } from './download'
-import { type ImageCapability, type ImageConfig, imageError } from './index'
+import { type ImageCapability, type ImageConfig, imageError } from './error'
 import { resolveImageCapabilities } from './size'
 
 export type ImageDimensions = { width: number; height: number }

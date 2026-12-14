@@ -1,4 +1,5 @@
 import type {
+	CommandOutput,
 	MaskedConfig,
 	MaskedModelProvider,
 	ModelProvider,
@@ -6,19 +7,13 @@ import type {
 	ProviderModel,
 	TextSlot,
 } from '@novelive/creator/contract'
-import { msg } from '../../../i18n'
+import { msg, scoped } from '../i18n'
+
+const t = scoped('format')
 
 export const defaultImageQuality: MaskedConfig['models']['image']['quality'] =
 	'high'
 export const defaultImageMaxEdge: MaskedConfig['models']['image']['nativeMaxEdge'] = 1536
-
-export const coreSlotLabels: Record<ModelSlot, string> = {
-	fast: msg('快速模型'),
-	main: msg('主模型'),
-	writing: msg('写作模型'),
-	visual: msg('视觉模型'),
-	image: msg('图片模型'),
-}
 
 export const textSlotOrder: readonly TextSlot[] = [
 	'fast',
@@ -151,4 +146,51 @@ export async function resolveCatalogCapabilities(
 		contextWindow: suggested.contextWindow,
 		vision: suggested.vision === true,
 	}
+}
+
+const formats = [
+	['openai-completions', msg('OpenAI 兼容')],
+	['openai-responses', 'OpenAI Responses'],
+	['anthropic-messages', msg('Anthropic 格式')],
+] as const
+
+export const formatLabel = (format: string) => {
+	const hit = formats.find(([name]) => name === format)?.[1]
+	return hit ? t(hit) : t('未知格式')
+}
+
+/** 接入点格式下拉选项（welcome 与设置共用） */
+export const formatOptions = formats
+
+// WLC-1：创作路径走完时没有任何可用文本模型，制作会在开始时失败——
+// 「完成，新建工程」不能装作一切就绪。有可用模型 = 任一文本角色已分配
+// 供应商模型（assignments）、任一制作组角色直接绑了供应商模型
+// （production.roleModels 的对象形绑定），或旧版 models 槽位填了模型与密钥。
+// 只数文本槽位（fast/main/writing/visual）：image 是出图模型，
+// 旧版迁移会自动填上它——只配过出图的人拿着它通过检查，
+// 制作却在第一个文本任务上失败，正是 WLC-1 要消除的死胡同。
+export function hasWorkingTextModel(
+	value: CommandOutput<'config.get'> | undefined,
+) {
+	if (!value || !('models' in value)) return false
+	const assigned = (['fast', 'main', 'writing', 'visual'] as const).some(
+		(slot) => {
+			const ref = value.assignments?.[slot]
+			return Boolean(ref?.providerId && ref?.modelId)
+		},
+	)
+	if (assigned) return true
+	// 制作组角色的直接绑定：槽位名（'main' 等字符串）由上面的 assignments
+	// 检查覆盖，这里只认 {providerId, modelId} 的对象形绑定。
+	const roleBound = Object.values(value.production?.roleModels ?? {}).some(
+		(binding) =>
+			typeof binding === 'object' &&
+			binding !== null &&
+			Boolean(binding.providerId && binding.modelId),
+	)
+	if (roleBound) return true
+	return (['main', 'fast', 'writing', 'visual'] as const).some((slot) => {
+		const entry = value.models?.[slot]
+		return Boolean(entry?.model && entry?.apiKeyMasked)
+	})
 }

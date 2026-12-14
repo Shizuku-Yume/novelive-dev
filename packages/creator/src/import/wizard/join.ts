@@ -1,6 +1,7 @@
 import { defaultWorkSettings, projectFiles } from '@novelive/format/model'
 import { type ImportErrorCode, ImportFailureError } from '../../contract/errors'
 import type { ExtractedBook, ImportJoined } from '../../contract/import'
+import { createPresetWorkflowSteps } from '../../crew'
 import { isFsError } from '../../fs-error'
 import { Project, ProjectError } from '../../project'
 import { joinSeriesVolumes } from '../../project/series'
@@ -135,6 +136,7 @@ export async function joinImportedVolumes(
 			settings: firstWork ? firstWork.settings : defaultWorkSettings(),
 			original: { extension: format === 'markdown' ? 'md' : format, bytes },
 		})),
+		createPresetWorkflowSteps('default'),
 		register && ((workIds) => register(workIds, project.root)),
 		options.signal,
 	)

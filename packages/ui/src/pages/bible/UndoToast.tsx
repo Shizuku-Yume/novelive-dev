@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button, TextInput } from '../../components'
 import { scoped } from '../../i18n'
+import type { ConflictItem } from './types'
 import styles from './UndoToast.module.css'
-import type { ConflictItem } from './useBibleProjection'
 
 const t = scoped('bible')
 

@@ -1,5 +1,4 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { WORKFLOW_PRESETS, type WorkflowPresetName } from '../../crew'
 import { ProjectStore, type WorkflowStep } from '../../domain/project'
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -11,22 +10,6 @@ const FORMAT_LABELS: Record<string, string> = {
 	pdf: 'PDF 文档',
 }
 
-function presetSteps(preset: WorkflowPresetName): WorkflowStep[] {
-	return WORKFLOW_PRESETS[preset].map((item) => ({
-		stepId: item.id,
-		role: item.role,
-		enabled: item.enabled,
-		gate: item.gate,
-		...(item.maxRetries !== undefined ? { maxRetries: item.maxRetries } : {}),
-		options: {
-			label: item.label,
-			...(item.maxReviewRounds !== undefined
-				? { maxReviewRounds: item.maxReviewRounds }
-				: {}),
-		},
-	}))
-}
-
 export interface SeedImportedWorkInput {
 	workId: string
 	volumeId: string
@@ -35,7 +18,9 @@ export interface SeedImportedWorkInput {
 	sourceFormat?: string
 	volumeCount?: number
 	illustrationCount?: number
-	preset?: WorkflowPresetName
+	preset?: 'default' | 'full_auto'
+	/** Evaluated workflow steps, produced by the caller (`createPresetWorkflowSteps`). */
+	workflowSteps: readonly WorkflowStep[]
 }
 
 export function seedImportedWorkInDomainDb(
@@ -43,7 +28,7 @@ export function seedImportedWorkInDomainDb(
 	input: SeedImportedWorkInput,
 ): void {
 	const store = new ProjectStore(database)
-	const preset: WorkflowPresetName = input.preset ?? 'default'
+	const preset = input.preset ?? 'default'
 	const existingWork = store.getWork(input.workId)
 	const normalizedFormat =
 		input.sourceFormat === 'markdown' ? 'md' : input.sourceFormat
@@ -84,7 +69,7 @@ export function seedImportedWorkInDomainDb(
 			workId: input.workId,
 			scopeKind: 'work',
 			scopeId: input.workId,
-			steps: presetSteps(preset),
+			steps: [...input.workflowSteps],
 			updatedBy: 'pipeline',
 		})
 	}

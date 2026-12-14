@@ -8,6 +8,7 @@ import {
 	projectFiles,
 	type WorkSettings,
 } from '@novelive/format/model'
+import type { WorkflowStep } from '../../domain/project'
 import { SourceIndex } from '../../source-index'
 import type { Project } from '../index'
 import { seedImportedWorkInDomainDb } from './crew-seed'
@@ -32,6 +33,7 @@ const pendingJoins = new Map<string, Promise<unknown>>()
 export async function joinSeriesVolumes(
 	project: Project,
 	books: readonly JoinBook[],
+	workflowSteps: readonly WorkflowStep[],
 	beforePublish?: (workIds: string[]) => Promise<void>,
 	signal?: AbortSignal,
 ) {
@@ -41,8 +43,8 @@ export async function joinSeriesVolumes(
 	// the promise it awaits, while the next join must start regardless of how
 	// the previous one settled.
 	const running = (previous ?? Promise.resolve()).then(
-		() => appendVolumes(project, books, beforePublish, signal),
-		() => appendVolumes(project, books, beforePublish, signal),
+		() => appendVolumes(project, books, workflowSteps, beforePublish, signal),
+		() => appendVolumes(project, books, workflowSteps, beforePublish, signal),
 	)
 	pendingJoins.set(project.root, running)
 	try {
@@ -87,6 +89,7 @@ function planVolume(book: JoinBook): PlannedVolume {
 async function appendVolumes(
 	project: Project,
 	books: readonly JoinBook[],
+	workflowSteps: readonly WorkflowStep[],
 	beforePublish?: (workIds: string[]) => Promise<void>,
 	signal?: AbortSignal,
 ) {
@@ -116,6 +119,7 @@ async function appendVolumes(
 				})),
 				sourceFormat: volume.book.original?.extension,
 				volumeCount: 1,
+				workflowSteps,
 			})
 		}
 		await beforePublish?.(volumes.map(({ workId }) => workId))

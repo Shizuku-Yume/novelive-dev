@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { type ProjectDocument, projectFiles } from '@novelive/format/model'
 import { isFsError } from '../fs-error'
-import type { Project } from '../project'
+import { indexOmittedSource } from './omitted'
 import { readChapterParagraphs, SourceIndex } from './store'
+import type { SourceIndexProject } from './types'
 
 /**
  * Repopulate the index for every chapter of every work in the project.
@@ -13,7 +14,9 @@ import { readChapterParagraphs, SourceIndex } from './store'
  * chapter files is async, so `Project.open` runs this once after upgrading.
  * It is idempotent and cheap to re-run after a crash.
  */
-export async function backfillSourceIndex(project: Project): Promise<void> {
+export async function backfillSourceIndex(
+	project: SourceIndexProject,
+): Promise<void> {
 	const series = await project.read(projectFiles.series)
 	const index = new SourceIndex(project.database)
 	for (const volumeId of series.volumeIds) {
@@ -51,11 +54,10 @@ export async function backfillSourceIndex(project: Project): Promise<void> {
 			}
 		}
 	}
-	const { indexOmittedSource } = await import('../import/wizard/omitted-source')
 	await indexOmittedSource(project)
 }
 async function readOptional(
-	project: Project,
+	project: SourceIndexProject,
 	path: string,
 ): Promise<string | undefined> {
 	try {
@@ -67,7 +69,7 @@ async function readOptional(
 }
 
 async function readOptionalDocument<T>(
-	project: Project,
+	project: SourceIndexProject,
 	file: ProjectDocument<T>,
 ): Promise<T | undefined> {
 	try {

@@ -31,7 +31,6 @@ import {
 	StatusChip,
 } from './BibleFields'
 import styles from './BiblePage.module.css'
-import type { ConflictRenderProps } from './BibleProjectionView'
 import {
 	assetResourceUrl,
 	type BibleCharacter,
@@ -47,6 +46,7 @@ import {
 import ownStyles from './CharacterDetail.module.css'
 import { ConflictCompare } from './ConflictCompare'
 import { type EditableSaveResult, EditableText } from './EditableText'
+import type { ConflictRenderProps } from './types'
 
 const t = scoped('bible')
 

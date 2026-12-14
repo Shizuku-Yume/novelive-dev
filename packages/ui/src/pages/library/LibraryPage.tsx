@@ -56,14 +56,14 @@ import { WorkCover } from '../../components/WorkCover'
 import { formatVolumeLabel } from '../../format/chapter'
 import { humanizeError } from '../../format/errors'
 import { formatPath, useHomeDir } from '../../format/path'
-import { scoped } from '../../i18n'
-import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
-import type { ShellOutletContext } from '../../shell/AppShell'
+import type { ShellOutletContext } from '../../hooks/shell-context'
 import type {
 	LibraryStore,
 	LibraryUnreadable,
 	LibraryWork,
-} from '../../shell/library-store'
+} from '../../hooks/useLibraryStore'
+import { scoped } from '../../i18n'
+import { crewRoute, productionRoutes, workRoute } from '../../routes/production'
 import styles from './LibraryPage.module.css'
 import { ImportPackage } from './share/ImportPackage'
 
