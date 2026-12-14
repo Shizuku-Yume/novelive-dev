@@ -23,7 +23,6 @@ export {
 export {
 	type ImportRegexError,
 	type ImportRegexResult,
-	parseImportedRegexRules,
 	validateReplacementRegex,
 } from './config-replacements'
 export {

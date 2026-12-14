@@ -10,7 +10,7 @@ import {
 
 const root = path.resolve(import.meta.dirname, '..')
 const uiRoot = 'packages/ui/src'
-const surfaces = ['features', 'pages', 'shell']
+const surfaces = ['features', 'pages', 'shell', 'hooks']
 const nativeControls = new Set(['button', 'input', 'select', 'textarea'])
 const inlineStyleProperty =
 	/^(?:(?:scroll-?)?(?:margin|padding)\w*(?:-[a-z]+)*|(?:row-?|column-?|grid(?:-?row|-?column)?-?)?gap|inset[\w-]*|top|right|bottom|left|font-?size|color|background[\w-]*|border[\w-]*|outline[\w-]*|(?:box|text)-?shadow|fill|stroke|\w+-?color)$/i
@@ -252,7 +252,7 @@ function fixedStyleValue(expression, scopes, dimension, seen = new Set()) {
 }
 
 const offsetProperty = /^(?:inset[\w-]*|top|right|bottom|left)$/i
-const sizingComponent = /^(?:Modal|Dialog|Drawer|Details)$/
+const sizingComponent = /^(?:Modal|Dialog|Drawer|Details|Skeleton)$/
 const isDimension = (name) =>
 	LAYOUT_DIMENSION_PROP_RE.test(name.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()))
 
@@ -622,20 +622,24 @@ export function checkAllowlist(violations, entries) {
 	return { rejected, stale: [...remaining] }
 }
 
+export function defaultJsxFiles() {
+	return globSync(
+		[
+			`${uiRoot}/main.tsx`,
+			`${uiRoot}/{${[...surfaces, 'dev'].join(',')}}/**/*.{ts,tsx,jsx}`,
+			`${uiRoot}/kit/**/*.{ts,tsx}`,
+		],
+		{ cwd: root },
+	)
+}
+
 export async function collectViolations(files = []) {
 	const cssFiles = files.length
 		? files.filter((file) => file.endsWith('.css'))
 		: [`${uiRoot}/**/*.css`]
 	const jsxFiles = files.length
 		? files.filter((file) => /\.[jt]sx?$/.test(file))
-		: globSync(
-				[
-					`${uiRoot}/main.tsx`,
-					`${uiRoot}/{${[...surfaces, 'dev'].join(',')}}/**/*.{ts,tsx,jsx}`,
-					`${uiRoot}/kit/**/*.{ts,tsx}`,
-				],
-				{ cwd: root },
-			)
+		: defaultJsxFiles()
 	const violations = []
 	if (cssFiles.length) {
 		const { results } = await stylelint.lint({

@@ -47,11 +47,13 @@ const guardUrl = new URL(
 )
 // Root tsc excludes JavaScript; load the .mjs CLI via URL as in the boundary guard tests.
 const {
+	defaultJsxFiles,
 	jsxViolations,
 	kitImportViolations,
 	kitIpcViolations,
 	checkAllowlist,
 }: {
+	defaultJsxFiles(): string[]
 	jsxViolations(file: string, code: string): DesignViolation[]
 	kitImportViolations(file: string, code: string): DesignViolation[]
 	kitIpcViolations(file: string, code: string): DesignViolation[]
@@ -563,6 +565,10 @@ describe('页面 JSX 设计门禁', () => {
 	it.each([
 		['shell/TitleBar', '<IconButton style={{ width: 36 }} />', 'width'],
 		['shell/ClosePromptModal', '<Modal width={440} />', 'width'],
+		['features/library/Library', '<Skeleton height={120} />', 'height'],
+		['hooks/useRegenerate', '<Modal width={460} />', 'width'],
+		['hooks/useRegenerate', '<Modal width={420} />', 'width'],
+		['hooks/useRegenerate', '<Modal width={560} />', 'width'],
 		[
 			'kit/feedback/Modal',
 			'<ScrollArea viewportStyle={{ padding: "8px 24px 20px" }} />',
@@ -611,6 +617,39 @@ describe('页面 JSX 设计门禁', () => {
 		expect(result).toHaveLength(1)
 		expect(result[0]).toMatchObject({ file, rule: inlineRule })
 		expect(result[0].message).toContain(`"${key}"`)
+	})
+
+	it('默认 JSX 扫描包含重新生成弹窗所在的 hook', () => {
+		expect(defaultJsxFiles()).toContain(
+			join('packages/ui/src/hooks/useRegenerate.tsx'),
+		)
+	})
+
+	it('KitCompositeViews 的三行骨架拦截固定宽高，满宽除外', () => {
+		const file = 'packages/ui/src/dev/KitCompositeViews.tsx'
+		const result = jsxViolations(
+			file,
+			`const view = <>
+			<Skeleton width="60%" height={16} />
+			<Skeleton width="100%" height={14} />
+			<Skeleton width="82%" height={14} />
+		</>`,
+		)
+		expect(
+			result.map(({ line, rule, message }) => [line, rule, message]),
+		).toEqual(
+			[
+				[2, 'width'],
+				[2, 'height'],
+				[3, 'height'],
+				[4, 'width'],
+				[4, 'height'],
+			].map(([line, key]) => [
+				line,
+				inlineRule,
+				expect.stringContaining(`"${key}" on <Skeleton>`),
+			]),
+		)
 	})
 
 	it('kit 固定宽高不能通过解构默认值、退场快照或样式对象展开绕过门禁', () => {

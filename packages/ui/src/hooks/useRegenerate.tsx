@@ -305,7 +305,7 @@ export function useRegenerate({
 				open={custom !== null}
 				title={t('带要求重绘')}
 				onClose={() => setCustom(null)}
-				width={460}
+				size="input"
 				footer={
 					<>
 						<Button variant="ghost" onClick={() => setCustom(null)}>
@@ -357,7 +357,7 @@ export function useRegenerate({
 					label: running?.target.label ?? '',
 				})}
 				onClose={stop}
-				width={420}
+				size="confirm"
 			>
 				{running ? (
 					<div className="regenerate-running">
@@ -388,7 +388,7 @@ export function useRegenerate({
 					label: picker?.target.label ?? '',
 				})}
 				onClose={() => setPicker(null)}
-				width={560}
+				size="wide"
 				closeDisabled={picking}
 			>
 				<p className="regenerate-picker-note">
@@ -396,8 +396,8 @@ export function useRegenerate({
 				</p>
 				<section className="editor-candidates-grid" aria-label={t('候选图片')}>
 					{picker?.candidates.map((candidate, index) => (
-						<button
-							type="button"
+						<Button
+							variant="unstyled"
 							className="editor-candidate-card"
 							key={candidate.id}
 							aria-label={t('选择版本 {{value}}', { value: index + 1 })}
@@ -439,7 +439,7 @@ export function useRegenerate({
 							<span className="editor-candidate-badge label-caps label-caps-zh">
 								{t('候选 {{value}}', { value: index + 1 })}
 							</span>
-						</button>
+						</Button>
 					))}
 				</section>
 			</Modal>

@@ -998,9 +998,9 @@ export function UsageFeedbackView({ lang }: ViewProps) {
 					</p>
 					<div className={styles.loadingBox}>
 						<SectionLabel>{copy.loadingHeading}</SectionLabel>
-						<Skeleton width="60%" height={16} />
-						<Skeleton width="100%" height={14} />
-						<Skeleton width="82%" height={14} />
+						<Skeleton width="title" height="title" />
+						<Skeleton />
+						<Skeleton width="tail" />
 						<LoadingState delay={0} text={copy.loadingText} />
 					</div>
 				</section>

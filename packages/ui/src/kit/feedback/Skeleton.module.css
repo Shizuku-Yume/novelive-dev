@@ -1,6 +1,7 @@
 .skeleton {
 	display: block;
 	width: 100%;
+	max-width: 100%;
 	height: var(--text-14);
 	background: linear-gradient(
 		90deg,

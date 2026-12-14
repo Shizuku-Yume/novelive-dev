@@ -18,7 +18,6 @@ export {
 export {
 	type ImportRegexError,
 	type ImportRegexResult,
-	parseImportedRegexRules,
 	validateReplacementRegex,
 } from '../contract/config-replacements'
 export {
@@ -51,7 +50,7 @@ export {
 	type WriterSampling,
 	type WriterSettings,
 } from '../contract/config-schema'
-export { applyReplacements } from '../infra/config'
+export { applyReplacements, parseImportedRegexRules } from '../infra/config'
 export { catalogCapabilities, catalogModel, vendor } from './catalog'
 export { type ConfigCipher, createAesGcmCipher } from './cipher'
 export { computePreflight } from './preflight-compute'

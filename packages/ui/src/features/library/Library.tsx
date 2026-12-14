@@ -130,7 +130,7 @@ export function Library({
 					aria-label={t('正在读取书库')}
 					data-testid="shell-skeleton"
 				>
-					<Skeleton height="var(--tile-grid-cell)" />
+					<Skeleton height="tile" />
 				</div>
 			) : store.status === 'error' ? (
 				<div role="alert">

@@ -180,6 +180,26 @@ describe('usePresence', () => {
 })
 
 describe('Modal & ConfirmDialog', () => {
+	it.each(['input', 'confirm', 'wide'] as const)(
+		'重新生成弹窗按 %s 选择尺寸，不写行内宽度',
+		async (size) => {
+			const { Modal } = await import('../../packages/ui/src/kit')
+			const view = await mount(
+				createElement(Modal, {
+					children: null,
+					open: true,
+					title: '重新生成',
+					onClose: () => {},
+					size,
+				}),
+			)
+			const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')
+			expect(dialog?.getAttribute('data-size')).toBe(size)
+			expect(dialog?.style.width).toBe('')
+			await view.unmount()
+		},
+	)
+
 	it('open 时挂载 portal 到 body，关闭后卸载', async () => {
 		const { Modal } = await import('../../packages/ui/src/kit')
 		const view = await mount(
@@ -190,7 +210,9 @@ describe('Modal & ConfirmDialog', () => {
 				onClose: () => {},
 			}),
 		)
-		expect(document.body.querySelector('[role="dialog"]')).toBeTruthy()
+		expect(
+			document.body.querySelector('[role="dialog"]')?.getAttribute('data-size'),
+		).toBe('default')
 		await view.unmount()
 		expect(document.body.querySelector('[role="dialog"]')).toBeFalsy()
 	})
@@ -917,11 +939,11 @@ describe('Extended 静态结构', () => {
 	it('Skeleton 宽高与 Slider 读数', async () => {
 		const { Skeleton, Slider } = await import('../../packages/ui/src/kit')
 		const skeletonView = await mount(
-			createElement(Skeleton, { width: 120, height: 10 }),
+			createElement(Skeleton, { width: 'tile', height: 'caption' }),
 		)
 		const bone = skeletonView.host.firstElementChild as HTMLElement
-		expect(bone.style.width).toBe('120px')
-		expect(bone.style.height).toBe('10px')
+		expect(bone.style.width).toBe('var(--tile-grid-cell)')
+		expect(bone.style.height).toBe('var(--text-10)')
 		await skeletonView.unmount()
 
 		const calls: number[] = []
@@ -1139,12 +1161,14 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 		vi.useFakeTimers()
 		try {
 			const { Skeleton } = await import('../../packages/ui/src/kit')
-			const instant = await mount(createElement(Skeleton, { height: 10 }))
+			const instant = await mount(
+				createElement(Skeleton, { height: 'caption' }),
+			)
 			expect(instant.host.firstElementChild).toBeTruthy()
 			await instant.unmount()
 
 			const view = await mount(
-				createElement(Skeleton, { height: 10, delay: 150 }),
+				createElement(Skeleton, { height: 'caption', delay: 150 }),
 			)
 			expect(view.host.firstElementChild).toBeNull()
 			await act(async () => {
@@ -1152,7 +1176,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 			})
 			const bone = view.host.firstElementChild as HTMLElement | null
 			expect(bone).toBeTruthy()
-			expect(bone?.style.height).toBe('10px')
+			expect(bone?.style.height).toBe('var(--text-10)')
 			await view.unmount()
 		} finally {
 			vi.useRealTimers()

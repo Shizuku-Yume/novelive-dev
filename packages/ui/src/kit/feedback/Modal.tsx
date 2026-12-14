@@ -9,9 +9,6 @@ import styles from './Modal.module.css'
 
 const t = scoped('kit')
 
-// hooks/useRegenerate 仍以数值选择这三个既有档位，不允许任意像素宽度。
-const legacySizes = { 420: 'confirm', 460: 'input', 560: 'wide' } as const
-
 export interface ModalProps {
 	open: boolean
 	title: string
@@ -19,8 +16,6 @@ export interface ModalProps {
 	children: ReactNode
 	footer?: ReactNode
 	size?: 'confirm' | 'compact' | 'input' | 'default' | 'wide'
-	/** @deprecated 新调用方使用 size。 */
-	width?: keyof typeof legacySizes
 	closeDisabled?: boolean
 	testId?: string
 }
@@ -31,8 +26,7 @@ export function Modal({
 	onClose,
 	children,
 	footer,
-	width,
-	size = width === undefined ? 'default' : legacySizes[width],
+	size = 'default',
 	closeDisabled = false,
 	testId,
 }: ModalProps) {

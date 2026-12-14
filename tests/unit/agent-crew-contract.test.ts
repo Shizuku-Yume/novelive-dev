@@ -44,6 +44,7 @@ import {
 import {
 	apiKeyMasked,
 	createConfigStore,
+	parseImportedRegexRules,
 	roleModelDefaults,
 } from '../../packages/creator/src/config'
 import {
@@ -465,6 +466,60 @@ test('配置校验保留已有可选字段，编剧输出只按序执行有效�
 			{ find: '新书', flags: '', replace: '初版' },
 		]),
 	).toBe('初版新书')
+})
+
+test('契约入口不再暴露外部正则转换', async () => {
+	expect(
+		await import('../../packages/creator/src/contract'),
+	).not.toHaveProperty('parseImportedRegexRules')
+})
+
+test('配置导入只转换 SillyTavern 显示规则，保留命中、禁用状态与跳过计数', () => {
+	const regex_scripts = [
+		{
+			scriptName: ' 标记 ',
+			findRegex: '/book/gi',
+			replaceString: '「{{match}}」',
+			placement: [2],
+		},
+		{ findRegex: 'book', replaceString: '隐藏', disabled: true },
+		{ findRegex: 'book', promptOnly: true },
+		{ findRegex: 'book', placement: [1] },
+		{ findRegex: '[' },
+	]
+	const result = parseImportedRegexRules(
+		JSON.stringify({ data: { extensions: { regex_scripts } } }),
+	)
+	expect(result).toEqual({
+		ok: true,
+		rules: [
+			{ name: '标记', find: 'book', flags: 'gi', replace: '「$&」' },
+			{ find: 'book', flags: 'g', replace: '隐藏', enabled: false },
+		],
+		skippedContext: 2,
+		skippedInvalid: 1,
+	})
+	if (!result.ok) throw new Error(result.error)
+	expect(applyReplacements('Book book', result.rules)).toBe('「Book」 「book」')
+})
+
+test('普通替换保留原文，导入失败明确区分格式与 JSON 错误', () => {
+	expect(
+		parseImportedRegexRules('{"find":"文","replace":"{{match}}"}'),
+	).toEqual({
+		ok: true,
+		rules: [{ find: '文', flags: 'g', replace: '{{match}}' }],
+		skippedContext: 0,
+		skippedInvalid: 0,
+	})
+	expect(parseImportedRegexRules('{')).toEqual({
+		ok: false,
+		error: 'invalid_json',
+	})
+	expect(parseImportedRegexRules('{}')).toEqual({
+		ok: false,
+		error: 'unrecognized_format',
+	})
 })
 
 describe('toCrewCommandError sanitization', () => {

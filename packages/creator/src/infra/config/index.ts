@@ -1,5 +1,7 @@
 import type { WriterReplacement } from '../../contract/config-schema'
 
+export { parseImportedRegexRules } from './import-regex'
+
 /** Compile a writer-preset output replacement rule into a `RegExp`. */
 function compileReplacementRegex(
 	rule: Pick<WriterReplacement, 'find' | 'flags'>,
