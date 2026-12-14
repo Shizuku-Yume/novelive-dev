@@ -1,72 +1,18 @@
-import { randomUUID } from 'node:crypto'
-import {
-	access,
-	mkdir,
-	readdir,
-	readFile,
-	rename,
-	rm,
-	writeFile,
-} from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { access, mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { compile, type Schema, type Validator } from '@earendil-works/pi-schema'
 import {
-	formatVersion,
 	type ProjectDocument,
 	projectFiles,
 	type Series,
-	workSchema,
 } from '@novelive/format/model'
 import { assertProjectPathContained } from './containment'
 import { openDomainDatabase } from './database'
 import { DomainProjectError, isFsError } from './errors'
+import { writeProjectFileAtomic } from './files'
 import { KeyedSerialLock } from './locks'
+import { openProjectCore, validateDomainDocument } from './recovery'
 import { ProjectStore } from './store'
-
-const validatorCache = new WeakMap<Schema<unknown>, Validator<unknown>>()
-
-function validateDocument<T>(file: ProjectDocument<T>, input: unknown): T {
-	if (input && typeof input === 'object') {
-		if (
-			'formatVersion' in input &&
-			typeof input.formatVersion === 'number' &&
-			input.formatVersion > formatVersion
-		) {
-			throw new DomainProjectError(
-				'invalid_document',
-				`Unsupported formatVersion ${input.formatVersion} in ${file.path}`,
-				file.path,
-			)
-		}
-		if (
-			file.schema === workSchema &&
-			'minReaderVersion' in input &&
-			typeof input.minReaderVersion === 'number' &&
-			input.minReaderVersion > formatVersion
-		) {
-			throw new DomainProjectError(
-				'invalid_document',
-				`Unsupported minReaderVersion ${input.minReaderVersion} in ${file.path}`,
-				file.path,
-			)
-		}
-	}
-	let validator = validatorCache.get(file.schema as Schema<unknown>)
-	if (!validator) {
-		validator = compile(file.schema as Schema<unknown>)
-		validatorCache.set(file.schema as Schema<unknown>, validator)
-	}
-	const result = validator.validate(input)
-	if (!result.ok) {
-		throw new DomainProjectError(
-			'invalid_document',
-			`Invalid document ${file.path}: ${JSON.stringify(result.errors)}`,
-			file.path,
-		)
-	}
-	return result.value as T
-}
 
 export class DomainProject {
 	readonly store: ProjectStore
@@ -78,7 +24,7 @@ export class DomainProject {
 		readonly database: DatabaseSync,
 	) {
 		this.store = new ProjectStore(database)
-		this.locks = new KeyedSerialLock()
+		this.locks = new KeyedSerialLock(root)
 	}
 
 	static async create(
@@ -86,7 +32,7 @@ export class DomainProject {
 		series: Series,
 	): Promise<DomainProject> {
 		const root = resolve(directory)
-		validateDocument(projectFiles.series, series)
+		validateDomainDocument(projectFiles.series, series)
 		await mkdir(root)
 		try {
 			const database = openDomainDatabase(
@@ -108,28 +54,7 @@ export class DomainProject {
 	}
 
 	static async open(directory: string): Promise<DomainProject> {
-		const root = resolve(directory)
-		const seriesAbs = await assertProjectPathContained(
-			root,
-			projectFiles.series.path,
-			'read',
-		)
-		const seriesRaw = await readFile(seriesAbs, 'utf8')
-		let seriesJson: unknown
-		try {
-			seriesJson = JSON.parse(seriesRaw)
-		} catch (cause) {
-			throw new DomainProjectError(
-				'invalid_document',
-				`Invalid JSON in ${projectFiles.series.path}`,
-				projectFiles.series.path,
-				{ cause },
-			)
-		}
-		validateDocument(projectFiles.series, seriesJson)
-
-		const dbPath = join(root, projectFiles.database)
-		const database = openDomainDatabase(dbPath, false)
+		const { root, database } = await openProjectCore(directory)
 		return new DomainProject(root, database)
 	}
 
@@ -146,7 +71,7 @@ export class DomainProject {
 				{ cause },
 			)
 		}
-		return validateDocument(file, parsed)
+		return validateDomainDocument(file, parsed)
 	}
 
 	async readOptional<T>(file: ProjectDocument<T>): Promise<T | undefined> {
@@ -164,7 +89,7 @@ export class DomainProject {
 		signal?: AbortSignal,
 	): Promise<void> {
 		const json = JSON.stringify(value, null, '\t')
-		validateDocument(file, JSON.parse(json))
+		validateDomainDocument(file, JSON.parse(json))
 		await this.writeFile(file.path, `${json}\n`, signal)
 	}
 
@@ -216,20 +141,7 @@ export class DomainProject {
 		value: string | Uint8Array,
 		signal?: AbortSignal,
 	): Promise<void> {
-		signal?.throwIfAborted()
-		const abs = await assertProjectPathContained(this.root, relative, 'write')
-		const parent = dirname(abs)
-		await mkdir(parent, { recursive: true })
-		signal?.throwIfAborted()
-		const temporary = join(parent, `.${randomUUID()}.tmp`)
-		try {
-			await writeFile(temporary, value, { flag: 'wx', signal })
-			signal?.throwIfAborted()
-			await rename(temporary, abs)
-		} catch (error) {
-			await rm(temporary, { force: true })
-			throw error
-		}
+		await writeProjectFileAtomic(this.root, relative, value, { signal })
 	}
 
 	async listDirectory(relative: string): Promise<string[]> {

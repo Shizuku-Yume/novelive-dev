@@ -1,27 +1,196 @@
+import { resolve } from 'node:path'
+
+export type LockableProject = {
+	readonly root: string
+}
+
+/**
+ * Per-resource edit locks (spec §4.9, audit R13): every lock slot is one
+ * chain of dependent operations, scoped by resolved project root + resource
+ * key. Both `DomainProject.locks` (`KeyedSerialLock(root)`) and
+ * `withResourceLock(project, ...)` share this per-root queue registry so
+ * editor operations on `Project` and crew/domain operations on `DomainProject`
+ * serialize strictly on the same resource.
+ *
+ * Shutdown uses `drainResourceLocks` to wait for in-flight resource locks to
+ * settle before closing the project database without imposing a global lock.
+ */
+const projectQueues = new Map<string, Map<string, Promise<void>>>()
+
+export const artRegistryResource = 'art-registry'
+
+export function chapterResourceLockKey(
+	workId: string,
+	chapterId: string,
+): string {
+	return `chapter:${workId}:${chapterId}`
+}
+
+export function assetResourceLockKey(workId: string, assetId: string): string {
+	return `asset:${workId}:${assetId}`
+}
+
+function getOrCreateRootQueues(rootKey: string): Map<string, Promise<void>> {
+	let queues = projectQueues.get(rootKey)
+	if (!queues) {
+		queues = new Map()
+		projectQueues.set(rootKey, queues)
+	}
+	return queues
+}
+
+function enqueue(
+	queues: Map<string, Promise<void>>,
+	key: string,
+	rootKey?: string,
+): { readonly previous: Promise<void>; readonly release: () => void } {
+	const previous = queues.get(key) ?? Promise.resolve()
+	// `reject` is never captured, so `held` cannot reject and every chain link
+	// is settlement-only; no link needs a rejection handler. A holder's own
+	// failure propagates to its caller through the lock promise, never through
+	// this queue.
+	const { promise: held, resolve: resolveHeld } = Promise.withResolvers<void>()
+	const chain = previous.then(() => held)
+	queues.set(key, chain)
+	const release = () => {
+		resolveHeld()
+		if (queues.get(key) === chain) {
+			queues.delete(key)
+			if (
+				rootKey !== undefined &&
+				queues.size === 0 &&
+				projectQueues.get(rootKey) === queues
+			) {
+				projectQueues.delete(rootKey)
+			}
+		}
+	}
+	return { previous, release }
+}
+
+function normalizeResources(
+	resources: string | readonly string[],
+): readonly string[] {
+	return Array.isArray(resources)
+		? [...new Set(resources as readonly string[])].sort()
+		: [resources as string]
+}
+
+function acquireResources<T>(
+	getQueues: () => Map<string, Promise<void>>,
+	keys: readonly string[],
+	run: () => Promise<T> | T,
+	rootKey?: string,
+): Promise<T> {
+	return (async function acquire(index: number): Promise<T> {
+		if (index >= keys.length) return await run()
+		const { previous, release } = enqueue(getQueues(), keys[index], rootKey)
+		await previous
+		try {
+			return await acquire(index + 1)
+		} finally {
+			release()
+		}
+	})(0)
+}
+
+async function drainQueueMap(
+	getQueues: () => Map<string, Promise<void>> | undefined,
+): Promise<void> {
+	while (true) {
+		const queues = getQueues()
+		if (!queues || queues.size === 0) return
+		const active = [...queues.values()]
+		await Promise.allSettled(active)
+	}
+}
+
 export class KeyedSerialLock {
-	private readonly queues = new Map<string, Promise<void>>()
+	private readonly rootKey?: string
+	private readonly localQueues?: Map<string, Promise<void>>
+
+	constructor(root?: string) {
+		if (root !== undefined) {
+			this.rootKey = resolve(root)
+		} else {
+			this.localQueues = new Map()
+		}
+	}
+
+	private currentQueues(): Map<string, Promise<void>> | undefined {
+		return this.rootKey !== undefined
+			? projectQueues.get(this.rootKey)
+			: this.localQueues
+	}
+
+	private writableQueues(): Map<string, Promise<void>> {
+		return this.rootKey !== undefined
+			? getOrCreateRootQueues(this.rootKey)
+			: (this.localQueues as Map<string, Promise<void>>)
+	}
 
 	isLocked(key: string): boolean {
-		return this.queues.has(key)
+		return this.currentQueues()?.has(key) ?? false
 	}
 
 	async withLock<T>(key: string, fn: () => Promise<T> | T): Promise<T> {
-		const previous = this.queues.get(key) ?? Promise.resolve()
-		const { promise: current, resolve: release } = Promise.withResolvers<void>()
-		const tail = previous.then(
-			() => current,
-			() => current,
+		const { previous, release } = enqueue(
+			this.writableQueues(),
+			key,
+			this.rootKey,
 		)
-		this.queues.set(key, tail)
-
 		await previous
 		try {
 			return await fn()
 		} finally {
 			release()
-			if (this.queues.get(key) === tail) {
-				this.queues.delete(key)
-			}
 		}
 	}
+
+	withLocks<T>(
+		keys: string | readonly string[],
+		fn: () => Promise<T> | T,
+	): Promise<T> {
+		const names = normalizeResources(keys)
+		return acquireResources(
+			() => this.writableQueues(),
+			names,
+			fn,
+			this.rootKey,
+		)
+	}
+
+	drain(): Promise<void> {
+		return drainQueueMap(() => this.currentQueues())
+	}
+}
+
+/**
+ * Runs `run` while holding the single-flight lock of one project resource,
+ * or — with an array — of several resources at once. Multi-resource
+ * acquisition is ordered by key, so concurrent operations locking overlapping
+ * sets cannot deadlock.
+ */
+export function withResourceLock<T>(
+	project: LockableProject,
+	resources: string | readonly string[],
+	run: () => Promise<T> | T,
+): Promise<T> {
+	const rootKey = resolve(project.root)
+	const names = normalizeResources(resources)
+	return acquireResources(
+		() => getOrCreateRootQueues(rootKey),
+		names,
+		run,
+		rootKey,
+	)
+}
+
+/**
+ * Waits for every in-flight and queued per-resource lock on `project` to
+ * settle before closing the project database.
+ */
+export function drainResourceLocks(project: LockableProject): Promise<void> {
+	const rootKey = resolve(project.root)
+	return drainQueueMap(() => projectQueues.get(rootKey))
 }
