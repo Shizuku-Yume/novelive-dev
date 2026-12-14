@@ -3,6 +3,7 @@ import type { CrewQueueSnapshotDto, ResumeRef } from '../../contract/queue'
 import type { InputRef } from '../../contract/refs'
 import { type DomainProject, DomainProjectError } from '../project'
 import { ExecutionStore } from './executions'
+import { productionOwnerJoin } from './requests'
 
 export type ProductionDemand = {
 	workId: string
@@ -104,8 +105,8 @@ export function resumeIntent(
 		if (
 			chapterId &&
 			!db
-				.prepare(`SELECT 1 FROM task_execution e LEFT JOIN session s ON s.session_id=e.session_id
-   WHERE e.work_id=? AND e.status='interrupted' AND (e.task_kind IS NOT NULL OR s.origin='pipeline')
+				.prepare(`SELECT 1 FROM task_execution e ${productionOwnerJoin}
+   WHERE e.work_id=? AND e.status='interrupted' AND owner.execution_id IS NOT NULL
    AND json_extract(e.input_ref,'$.chapterId')=?`)
 				.get(workId, chapterId)
 		)
@@ -149,9 +150,9 @@ export function assessTasks(project: DomainProject, workId: string) {
 		.all(workId) as unknown as DemandRow[]
 	// 会话尾轮由 session.retry 处理。制作执行的未知凭据不因继续、插队或清空事项而消失。
 	const unresolved = db
-		.prepare(`SELECT e.execution_id,e.task_kind,r.request_key,r.target_id FROM model_request r JOIN task_execution e USING(execution_id)
- LEFT JOIN session s ON s.session_id=e.session_id WHERE e.work_id=? AND e.status='interrupted'
- AND (e.task_kind IS NOT NULL OR s.origin='pipeline' OR e.session_id IS NULL)
+		.prepare(`SELECT owner.task_id,owner.task_kind,r.request_key,r.target_id FROM model_request r JOIN task_execution e USING(execution_id)
+ ${productionOwnerJoin} WHERE e.work_id=? AND e.status='interrupted'
+ AND owner.execution_id IS NOT NULL
  AND r.state IN ('unknown','requested','accepted') AND r.retry_approved_at IS NULL`)
 		.all(workId)
 	const runnable: ProductionDemand[] = []
@@ -166,9 +167,9 @@ export function assessTasks(project: DomainProject, workId: string) {
 		const inputRef = JSON.parse(row.inputRef) as InputRef
 		const unknown = unresolved.filter(
 			(r) =>
-				r.execution_id === row.executionId ||
-				(r.task_kind === null &&
-					(row.kind === 'production' || r.target_id === row.targetId)),
+				r.task_id === row.taskId ||
+				(row.kind === 'production' && r.task_kind === 'production') ||
+				(row.kind === 'asset' && r.target_id === row.targetId),
 		)
 		if (unknown.length) {
 			for (const r of unknown) blockingItemIds.add(String(r.request_key))

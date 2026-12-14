@@ -86,7 +86,8 @@ export function validateDecision(
 			kind === 'outline'
 				? outlineRevision(project, workId)
 				: targetKind === 'asset'
-					? project.store.getAsset(workId, id)?.revision
+					? (project.store.getAsset(workId, id)?.revision ??
+						(kind === 'change_visual' ? 0 : undefined))
 					: targetKind === 'chapter'
 						? project.store.getChapter(workId, id)?.revision
 						: targetKind === 'work' && id === workId

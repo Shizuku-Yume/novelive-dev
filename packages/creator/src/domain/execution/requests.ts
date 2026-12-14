@@ -1,7 +1,30 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { InputRef } from '../../contract/refs'
 import { type DomainProject, DomainProjectError } from '../project'
 import { ExecutionStore } from './executions'
+
+// 只有制作槽运行的调用链能把请求关联到本次生产执行，用户会话自身没有生产归属。
+const production = new AsyncLocalStorage<{
+	project: DomainProject
+	workId: string
+	executionId: string
+}>()
+export function duringProduction<T>(
+	project: DomainProject,
+	task: { workId: string; executionId: string },
+	run: () => T,
+) {
+	return production.run(
+		{ project, workId: task.workId, executionId: task.executionId },
+		run,
+	)
+}
+// 自身是队列任务，或在该次队列执行内启动的专业回合/绘图请求。
+export const productionOwnerJoin = `LEFT JOIN task_execution owner
+ ON owner.work_id=e.work_id AND owner.task_kind IS NOT NULL
+ AND owner.execution_id=CASE WHEN e.task_kind IS NOT NULL THEN e.execution_id
+ ELSE json_extract(e.input_ref,'$.productionExecutionId') END`
 
 export type ModelRequest = {
 	requestKey: string
@@ -58,6 +81,12 @@ export function startModelRequest(
 			})
 			executions.start(id)
 		}
+		const parent = production.getStore()
+		if (parent?.project === project && parent.executionId !== id)
+			project.database
+				.prepare(`UPDATE task_execution SET input_ref=json_set(input_ref,'$.productionExecutionId',?)
+ WHERE execution_id=? AND work_id=? AND task_kind IS NULL`)
+				.run(parent.executionId, id, parent.workId)
 		const { changes } = project.database
 			.prepare(
 				`INSERT INTO model_request (request_key, execution_id, target_id, state)

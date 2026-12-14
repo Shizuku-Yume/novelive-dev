@@ -33,6 +33,7 @@ import {
 	picture,
 	plan,
 	ref,
+	requireFormalWrite,
 	scene,
 	sceneId,
 	start,
@@ -632,13 +633,15 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 			initialOutfit.currentContent.contentId,
 		)
 		const styleAsset = p.store.getAsset(workId, 'main_visual')!
-		const newStyle = await h.call('bibleAssets.replaceUpload', {
-			workId,
-			assetId: 'main_visual',
-			targetRevision: styleAsset.revision,
-			kind: 'style',
-			dataBase64: (await picture('indigo')).toString('base64'),
-		})
+		const newStyle = await h
+			.call('bibleAssets.replaceUpload', {
+				workId,
+				assetId: 'main_visual',
+				targetRevision: styleAsset.revision,
+				kind: 'style',
+				dataBase64: (await picture('indigo')).toString('base64'),
+			})
+			.then(requireFormalWrite)
 		expect(newStyle.staleDependentAssetIds).toEqual([role])
 		expect(p.store.getAsset(workId, role)?.status).toBe('stale')
 		// 过期不拆毁既有可玩发布，也不能把过期造型当最新成果重发。
@@ -696,5 +699,272 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 			status: 'accepted',
 			publication_id: pub2.publication!.publicationId!,
 		})
+	})
+})
+
+it('G2 B2：人工试玩之前，次章优先不能改变首章资格', async () => {
+	await replayScenario(async (h, p) => {
+		await plan(h, p, { gate: true })
+		await h.call('workflow.chapter.setPriority', {
+			...second,
+			priority: true,
+			expectedRevision: 1,
+		})
+		await start(h)
+		expect((await h.item()).decisionRef.decisionKind).toBe('playtest')
+		expect((await h.call('workflow.publication', target)).playable).toBe(true)
+		expect((await h.call('workflow.publication', second)).published).toBe(false)
+		expect(
+			p.database
+				.prepare(
+					"SELECT count(*) n FROM workflow_step_state WHERE scope_id='ch-2'",
+				)
+				.get()?.n,
+		).toBe(0)
+	})
+})
+
+it('G2 B2：首章有必需缺图时，人工试玩不能被跳过', async () => {
+	await replayScenario(
+		async (h, p) => {
+			pending(p, 'cg-stone')
+			await scene(p, '@cg cg-stone\n: 雨落。 #1111')
+			await plan(h, p, { gate: true })
+			await start(h)
+			await failure(h, 'cg-stone')
+			expect((await h.call('workflow.publication', target)).playable).toBe(
+				false,
+			)
+			expect((await h.call('workflow.publication', second)).published).toBe(
+				false,
+			)
+		},
+		(p, _b, mode) => ({ ...artTransport(p, mode), offlineTurn: assistant }),
+	)
+})
+
+for (const action of ['placeholder', 'upload', 'retry', 'stopped'] as const) {
+	it('G2 B3：首章补齐后的门禁及生产需求 ' + action, async () => {
+		await replayScenario(
+			async (h, p) => {
+				const assetId = 'cg-stone'
+				pending(p, assetId)
+				await scene(p, '@cg cg-stone\n: 石桥灯火。 #1111')
+				await plan(h, p, { gate: true })
+				await start(h)
+				const { binding } = await failure(h, assetId)
+				if (action === 'stopped') await h.call('crew.stop', { workId })
+				if (action === 'retry') {
+					await h.call('workflow.asset.retry', { ...binding, mode: 'same' })
+					await h.idle()
+				} else if (action === 'upload') {
+					await h.call('bibleAssets.replaceUpload', {
+						...binding,
+						targetRevision: binding.expectedRevision,
+						kind: 'cg',
+						anchorId: chapterId,
+						dataBase64: (await picture('teal')).toString('base64'),
+					})
+				} else await h.call('workflow.asset.usePlaceholder', binding)
+				const current = await h.call('workflow.publication', target)
+				expect(current.playable).toBe(true)
+				const playtest = (await h.call('crew.items', { workId })).items.find(
+					(i) => i.decisionRef?.decisionKind === 'playtest',
+				)?.decisionRef
+				expect(playtest?.decisionKind).toBe('playtest')
+				const { receipt } = await h.call(
+					'session.proposal.resolve',
+					bindDecision(playtest!, { publicationId: current.publicationId! }),
+				)
+				expect(receipt.status).not.toBe('waiting')
+				const queue = await h.idle()
+				expect(
+					p.database
+						.prepare('SELECT resume_required FROM work WHERE work_id=?')
+						.get(workId)?.resume_required,
+				).toBe(0)
+				expect(
+					(await h.call('crew.items', { workId })).items.filter(
+						(i) => i.sourceKind === 'interruption',
+					),
+				).toEqual([])
+				if (action === 'stopped') {
+					expect(receipt.status).toBe('held')
+					expect(
+						queue.entries.find((e) => e.workId === workId)?.manualStop,
+					).toBe(true)
+					expect((await h.call('workflow.publication', second)).published).toBe(
+						false,
+					)
+					await h.call('crew.resume', { workId })
+					await h.idle()
+				}
+				expect((await h.call('workflow.publication', second)).published).toBe(
+					true,
+				)
+			},
+			(p, _b, mode) => {
+				let drawn = false
+				return {
+					...artTransport(p, mode, () => {
+						if (drawn) return 'draw'
+						drawn = true
+						return 'refuse'
+					}),
+					offlineTurn: assistant,
+				}
+			},
+		)
+	})
+}
+it('G2 B7 / S41：真实 CG 派发使用正式画风身份，画风变更标记旧图过期', async () => {
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 夜雨。 #1111')
+			await plan(h, p)
+			await start(h)
+			const style = p.store.getAsset(workId, 'main_visual')!
+			const image = p.store.getAsset(workId, assetId)!
+			expect(style.currentContent?.contentId).toMatch(/^[a-f0-9]{64}$/u)
+			expect(image.status).toBe('drawn')
+			expect(image.metadata.styleRef).toEqual(style.currentContent)
+			const attempt = p.database
+				.prepare('SELECT input_ref FROM asset_attempt WHERE asset_id=?')
+				.get(assetId)!
+			const frozen = JSON.parse(String(attempt.input_ref))
+			expect(frozen.styleRef).toEqual(style.currentContent)
+			expect(frozen.styleSnapshotRef?.contentId).not.toBe(
+				style.currentContent?.contentId,
+			)
+			const snapshotBytes = await p.readFile(frozen.styleSnapshotRef.path)
+			expect(createHash('sha256').update(snapshotBytes).digest('hex')).toBe(
+				frozen.styleSnapshotRef.contentId,
+			)
+			const changed = await h
+				.call('bibleAssets.replaceUpload', {
+					workId,
+					assetId: 'main_visual',
+					targetRevision: style.revision,
+					kind: 'style',
+					dataBase64: (await picture('magenta')).toString('base64'),
+				})
+				.then(requireFormalWrite)
+			expect(changed.staleDependentAssetIds).toContain(assetId)
+			expect(p.store.getAsset(workId, assetId)?.status).toBe('stale')
+		},
+		(p, _b, mode) => ({
+			...artTransport(p, mode, () => 'draw'),
+			offlineTurn: assistant,
+		}),
+	)
+})
+it('G2 B7 / S41：旧正式画风下生成的候选仅保留，不得写入', async () => {
+	await replayScenario(async (h, p) => {
+		const role = 'rin/coat/neutral'
+		await p.write(
+			projectFiles.character({ workId, volumeId, level: 'work' }, 'rin'),
+			{
+				formatVersion,
+				entries: [{ id: 'rin', name: '凛', aliases: [], status: 'confirmed' }],
+			},
+		)
+		const original = await adoptStyledCharacter(h, p, role, 'blue', 'rin')
+		const style = p.store.getAsset(workId, 'main_visual')!
+		const candidate = await registerPainterCandidate(p, {
+			workId,
+			volumeId,
+			assetId: role,
+			kind: 'character',
+			metadata: { characterId: 'rin' },
+			depicts: { characters: ['rin'] },
+			styleRef: style.currentContent,
+			imageData: await picture('navy'),
+		})
+		await h.call('bibleAssets.replaceUpload', {
+			workId,
+			assetId: 'main_visual',
+			targetRevision: style.revision,
+			kind: 'style',
+			dataBase64: (await picture('indigo')).toString('base64'),
+		})
+		await expect(
+			h.call('bibleAssets.adoptCandidate', {
+				workId,
+				assetId: role,
+				candidateId: candidate.candidate.candidateId,
+				targetRevision: candidate.asset.revision,
+			}),
+		).rejects.toThrow()
+		expect(p.store.getAsset(workId, role)?.currentContent).toEqual(
+			original.currentContent,
+		)
+		expect(
+			(
+				await h.call('bibleAssets.candidates', {
+					workId,
+					assetId: role,
+					groupId: candidate.candidate.groupId,
+				})
+			).candidates,
+		).toMatchObject([
+			{ candidateId: candidate.candidate.candidateId, state: 'pending' },
+		])
+	})
+})
+
+it('G2 B7 追加：新造型尚无正式图时，画风切换也必须拒绝旧方案', async () => {
+	await replayScenario(async (h, p) => {
+		const role = 'rin/coat/neutral'
+		const style = await h
+			.call('bibleAssets.replaceUpload', {
+				workId,
+				assetId: 'main_visual',
+				targetRevision: 0,
+				kind: 'style',
+				dataBase64: (await picture('green')).toString('base64'),
+			})
+			.then(requireFormalWrite)
+		const created = await registerPainterCandidate(p, {
+			workId,
+			volumeId,
+			assetId: role,
+			kind: 'character',
+			metadata: { characterId: 'rin' },
+			depicts: { characters: ['rin'] },
+			styleRef: style.currentContent,
+			imageData: await picture('blue'),
+		})
+		await h.call('bibleAssets.replaceUpload', {
+			workId,
+			assetId: 'main_visual',
+			targetRevision: style.asset.revision,
+			kind: 'style',
+			dataBase64: (await picture('indigo')).toString('base64'),
+		})
+		expect(p.store.getAsset(workId, role)?.revision).toBe(
+			created.asset.revision,
+		)
+		await expect(
+			h.call('bibleAssets.adoptCandidate', {
+				workId,
+				assetId: role,
+				candidateId: created.candidate.candidateId,
+				targetRevision: created.asset.revision,
+			}),
+		).rejects.toThrow()
+		expect(p.store.getAsset(workId, role)?.currentContent).toBeNull()
+		expect(
+			(
+				await h.call('bibleAssets.candidates', {
+					workId,
+					assetId: role,
+					groupId: created.candidate.groupId,
+				})
+			).candidates,
+		).toMatchObject([
+			{ candidateId: created.candidate.candidateId, state: 'pending' },
+		])
 	})
 })

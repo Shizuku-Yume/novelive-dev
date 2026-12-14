@@ -20,6 +20,7 @@ import {
 	assetCardLabelNamesFromBible,
 	contentRefForBytes,
 	listAssetReferences,
+	primaryStyle,
 	registerPainterCandidate,
 	trackImageRequest,
 } from '../../../domain/assets'
@@ -214,6 +215,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 
 			const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
 			const styleEntry = bible.style[0]
+			const styleRef =
+				params.kind === 'main-visual'
+					? null
+					: (primaryStyle(ctx.project, ctx.workId)?.currentContent ?? null)
 			const styleText = styleEntry
 				? [styleEntry.description, styleEntry.supplement?.trim()]
 						.filter(Boolean)
@@ -398,14 +403,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				}),
 			)
 			const snapshotPrefix = `${inputDir}/image-style`
-			const styleRef = styleEntry
-				? contentRefForBytes(snapshotPrefix, snapshot)
-				: null
-			if (styleRef) {
-				styleRef.path = `${snapshotPrefix}/${styleRef.contentId}.json`
-				if (!(await ctx.project.exists(styleRef.path))) {
-					await ctx.project.writeFile(styleRef.path, snapshot, signal)
-				}
+			const styleSnapshotRef = contentRefForBytes(snapshotPrefix, snapshot)
+			styleSnapshotRef.path = `${snapshotPrefix}/${styleSnapshotRef.contentId}.json`
+			if (!(await ctx.project.exists(styleSnapshotRef.path))) {
+				await ctx.project.writeFile(styleSnapshotRef.path, snapshot, signal)
 			}
 			const targetRevision =
 				ctx.project.store.getAsset(ctx.workId, params.assetId)?.revision ?? 0
@@ -419,7 +420,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					assetRevision: targetRevision,
 					...(resolvedBaseAssetId ? { baseAssetId: resolvedBaseAssetId } : {}),
 					...(baseRef ? { baseRef } : {}),
-					...(styleRef ? { styleRef, styleSnapshotRef: styleRef } : {}),
+					...(styleRef ? { styleRef } : {}),
+					styleSnapshotRef,
 					upstreamResultRefs: [],
 				},
 			})
@@ -432,7 +434,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					baseAssetId: resolvedBaseAssetId ?? undefined,
 					baseRef: baseRef ?? undefined,
 					styleRef: styleRef ?? undefined,
-					styleSnapshotRef: styleRef ?? undefined,
+					styleSnapshotRef,
 					upstreamResultRefs: [],
 				},
 			)

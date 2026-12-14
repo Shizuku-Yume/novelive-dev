@@ -315,7 +315,12 @@ export class CrewWorkflowScheduler {
 
 		try {
 			if (task?.kind === 'asset')
-				return await runSingleAsset(stepCtx, task, signal)
+				return await runSingleAsset(
+					stepCtx,
+					task,
+					(chapterId) => this.reviewPublication(workId, chapterId),
+					signal,
+				)
 			if (
 				task?.kind !== 'repair' &&
 				task?.kind !== 'visual' &&
@@ -466,7 +471,11 @@ export class CrewWorkflowScheduler {
 				const detail =
 					'所有章节已处理完毕，但存在待处理的占位美术资产或需人工确认项。'
 				this.emit({ type: 'work_needs_attention', workId, detail })
-				return { status: 'needs_attention', detail }
+				return {
+					status: 'needs_attention',
+					detail,
+					disposition: 'awaiting_assets',
+				}
 			}
 			this.emit({
 				type: 'work_completed',
@@ -496,7 +505,7 @@ export class CrewWorkflowScheduler {
 			chapterSeq: chapter.seq,
 		})
 		const ctx = this.createStepContext(project, this.getRuntime(workId))
-		return checkStepGate(
+		const outcome = checkStepGate(
 			ctx,
 			workId,
 			plan,
@@ -504,6 +513,9 @@ export class CrewWorkflowScheduler {
 			'ch1_playtest',
 			chapter,
 		)
+		this.queue.advance()
+		this.queue.publish()
+		return outcome
 	}
 	private createStepContext(
 		project: DomainProject,

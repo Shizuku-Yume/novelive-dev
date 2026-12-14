@@ -147,7 +147,11 @@ export function adaptationChapters(project: DomainProject, workId: string) {
 		.listChapters(workId)
 		.filter((c) => priority.has(c.chapterId))
 }
-export function orderedChapters(project: DomainProject, workId: string) {
+export function orderedChapters(
+	project: DomainProject,
+	workId: string,
+	chapters = adaptationChapters(project, workId),
+) {
 	const priorities = new Map(
 		project.database
 			.prepare(
@@ -156,7 +160,7 @@ export function orderedChapters(project: DomainProject, workId: string) {
 			.all(workId)
 			.map((r) => [String(r.chapter_id), Number(r.priority_order)]),
 	)
-	return adaptationChapters(project, workId).sort(
+	return chapters.sort(
 		(a, b) =>
 			(priorities.get(a.chapterId) ?? Infinity) -
 				(priorities.get(b.chapterId) ?? Infinity) || a.seq - b.seq,

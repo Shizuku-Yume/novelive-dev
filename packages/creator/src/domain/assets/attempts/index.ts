@@ -13,9 +13,16 @@ import {
 } from '../../execution'
 import { finishItem, upsertItem } from '../../items'
 import { type DomainProject, DomainProjectError } from '../../project'
+import { primaryStyle } from '../style'
+import {
+	activeAssetPath,
+	inspectionTarget,
+	type PendingTarget,
+} from '../targets'
 
 export type FrozenInput = InputRef & {
 	description: string
+	target?: PendingTarget
 	sceneId?: string
 	usage: string
 	planRevision: string
@@ -217,12 +224,17 @@ export function attemptIsCurrent(project: DomainProject, attempt: Attempt) {
 		: undefined
 	const asset = project.store.getAsset(workId, assetId)
 	return (
-		(!chapter ||
-			(chapter.revision === input.inputChapterRevision &&
+		(!input.chapterId ||
+			(chapter &&
+				chapter.revision === input.inputChapterRevision &&
 				(chapter.publication_id ?? undefined) === input.publicationId)) &&
 		(input.assetRevision === 0
 			? !asset || (asset.revision === 1 && asset.status === 'pending')
 			: asset?.revision === input.assetRevision) &&
+		((!attempt.requestKey && !input.styleSnapshotRef && !input.target) ||
+			(asset?.kind ?? input.target?.kind) === 'style' ||
+			primaryStyle(project, workId)?.currentContent?.contentId ===
+				input.styleRef?.contentId) &&
 		(!input.baseAssetId ||
 			project.store.getAsset(workId, input.baseAssetId)?.currentContent
 				?.contentId === input.baseRef?.contentId)
@@ -339,7 +351,7 @@ export function completeAttempt(
 		})
 		project.database
 			.prepare(
-				'UPDATE asset_resolution SET result_ref=? WHERE current_attempt_id=?',
+				`UPDATE asset_resolution SET result_ref=json_set(?,'$.expectedRevision',json_extract(result_ref,'$.expectedRevision')) WHERE current_attempt_id=?`,
 			)
 			.run(JSON.stringify(content), a.attemptId)
 		return done
@@ -372,6 +384,9 @@ export function registerInspectionFailure(
 		.get(workId, assetId, input.candidateId ?? null, revision)
 	if (!active && prior)
 		return getAttempt(project, workId, String(prior.attempt_id))
+	const frozen = asset
+		? { usage: asset.kind }
+		: (active?.input ?? inspectionTarget(project, workId, sessionId))
 	const attempt =
 		active ??
 		createAttempt(project, {
@@ -381,7 +396,7 @@ export function registerInspectionFailure(
 				description: input.visual,
 				assetId,
 				assetRevision: revision,
-				usage: asset?.kind ?? 'cg',
+				...frozen,
 				planRevision: input.planRevision ?? randomUUID(),
 				upstreamResultRefs: [],
 				contentRef: asset?.currentContent ?? undefined,
@@ -392,12 +407,47 @@ export function registerInspectionFailure(
 		new ExecutionStore(project).deliver(attempt.executionId, attempt.attemptId)
 	return result
 }
+// 修订 0 只描述空目标。认领前不建行，批准或重试时才把冻结的归属、绘制依据写入本作。
+export function failureTarget(project: DomainProject, a: Attempt) {
+	const { workId, assetId, input } = a
+	const existing = project.store.getAsset(workId, assetId)
+	if (existing) return existing
+	const work = project.store.getWork(workId)
+	if (
+		!work ||
+		input.assetRevision !== 0 ||
+		!input.target ||
+		input.assetId !== assetId ||
+		!attemptIsCurrent(project, a)
+	)
+		throw new DomainProjectError('conflict', '新画面的归属或依据已经更新。')
+	const { kind, anchorId } = input.target
+	const owner =
+		kind === 'cg'
+			? { chapterId: anchorId }
+			: kind === 'character'
+				? { characterId: anchorId }
+				: kind === 'location'
+					? { locationId: anchorId }
+					: {}
+	return {
+		workId,
+		assetId,
+		kind,
+		scopeLevel: 'work' as const,
+		scopeId: workId,
+		filePath: activeAssetPath(work.volumeId, workId, assetId),
+		revision: 0,
+		currentContent: null,
+		metadata: { ...owner, description: input.description },
+	}
+}
 export function validateFailure(project: DomainProject, b: FailureBinding) {
 	const a = getAttempt(project, b.workId, b.failedAttemptId)
-	const asset = project.store.getAsset(b.workId, b.assetId)
+	const asset = failureTarget(project, a)
 	const row = project.database
 		.prepare(
-			'SELECT status,failed_attempt_id FROM crew_item WHERE work_id=? AND item_id=?',
+			`SELECT status,failed_attempt_id,json_extract(target_ref,'$.revision') revision FROM crew_item WHERE work_id=? AND item_id=? AND source_kind='asset_failure'`,
 		)
 		.get(b.workId, b.itemId)
 	if (
@@ -405,7 +455,8 @@ export function validateFailure(project: DomainProject, b: FailureBinding) {
 		a.itemId !== b.itemId ||
 		row?.failed_attempt_id !== a.attemptId ||
 		row.status !== 'open' ||
-		asset?.revision !== b.expectedRevision
+		row.revision !== b.expectedRevision ||
+		asset.revision !== b.expectedRevision
 	)
 		throw new DomainProjectError('conflict', '素材或失败记录已更新。')
 	if (
@@ -423,11 +474,15 @@ export function validateFailure(project: DomainProject, b: FailureBinding) {
 export function selectedResolution(project: DomainProject, b: FailureBinding) {
 	const row = project.database
 		.prepare(
-			`SELECT r.item_id,r.choice,r.claim_id,r.current_attempt_id,r.result_ref,a.asset_id FROM asset_resolution r JOIN asset_attempt a ON a.attempt_id=r.failed_attempt_id WHERE r.work_id=? AND r.failed_attempt_id=?`,
+			`SELECT r.item_id,r.choice,r.claim_id,r.current_attempt_id,json_extract(r.result_ref,'$.expectedRevision') revision,a.asset_id FROM asset_resolution r JOIN asset_attempt a ON a.work_id=r.work_id AND a.item_id=r.item_id AND a.attempt_id=r.failed_attempt_id WHERE r.work_id=? AND r.failed_attempt_id=?`,
 		)
 		.get(b.workId, b.failedAttemptId)
 	if (!row) return
-	if (row.item_id !== b.itemId || row.asset_id !== b.assetId)
+	if (
+		row.item_id !== b.itemId ||
+		row.asset_id !== b.assetId ||
+		row.revision !== b.expectedRevision
+	)
 		throw new DomainProjectError('conflict', '此回执不属于该图。')
 	return {
 		choice: row.choice as ResolutionChoice,
@@ -447,18 +502,28 @@ export function claimFailure(
 ) {
 	const a = validateFailure(project, b)
 	const { claimId = randomUUID(), proposalId, currentAttemptId } = options
+	// 保存这次失效的改画面提案，迟到的批准和回执查询都不能按“同图最近一次”倒推。
+	const proposal =
+		proposalId ??
+		project.database
+			.prepare(`SELECT proposal_id FROM proposal
+ WHERE work_id=? AND item_id=? AND target_id=? AND target_revision=? AND action_kind='art.desensitize' AND status='pending'
+ AND json_extract(summary_json,'$.payload.failedAttemptId')=?`)
+			.get(b.workId, b.itemId, b.assetId, b.expectedRevision, b.failedAttemptId)
+			?.proposal_id
 	project.database
 		.prepare(
-			`INSERT INTO asset_resolution(work_id,item_id,failed_attempt_id,proposal_id,claim_id,choice,current_attempt_id) VALUES(?,?,?,?,?,?,?)`,
+			`INSERT INTO asset_resolution(work_id,item_id,failed_attempt_id,proposal_id,claim_id,choice,current_attempt_id,result_ref) VALUES(?,?,?,?,?,?,?,json_object('expectedRevision',?))`,
 		)
 		.run(
 			b.workId,
 			b.itemId,
 			b.failedAttemptId,
-			proposalId ?? null,
+			proposal ?? null,
 			claimId,
 			choice,
 			currentAttemptId ?? null,
+			b.expectedRevision,
 		)
 	project.database
 		.prepare(
@@ -476,7 +541,11 @@ export function retryDemand(
 	instruction?: string,
 ) {
 	const { workId, assetId, itemId } = a
-	const asset = project.store.getAsset(workId, assetId)!
+	const target = failureTarget(project, a)
+	const asset =
+		target.revision === 0
+			? project.store.upsertAsset({ ...target, status: 'pending', revision: 1 })
+			: target
 	const description =
 		mode === 'change_visual' ? instruction! : a.input.description
 	const input = {

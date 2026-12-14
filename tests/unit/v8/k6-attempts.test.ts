@@ -8,7 +8,9 @@ import {
 	inspect,
 	paint,
 	pending,
+	picture,
 	plan,
+	requireFormalWrite,
 	scene,
 	start,
 	upload,
@@ -16,7 +18,7 @@ import {
 } from '../../fixtures/v8-k6'
 import { workB } from '../../fixtures/work-packages/series'
 
-it('C21 / S38 / S39：两张失败图独立；原图与改画面只领一次，重试失败更换身份不换事项', async () => {
+it('G2 M5 / C21 / S38 / S39：两张失败图独立；原图与改画面只领一次，重试失败更换身份不换事项', async () => {
 	await replayScenario(
 		async (h, p) => {
 			for (const id of ['cg-bridge', 'cg-tree']) pending(p, id)
@@ -90,8 +92,35 @@ it('C21 / S38 / S39：两张失败图独立；原图与改画面只领一次，�
 				mode: 'same',
 			})
 			expect(first.choice).toBe('same')
+			// G2 M5：败方不再报冲突；可按胜出的处理身份查询实际进度，且不能伪造新的批准。
+			const late = await h.call(
+				'session.proposal.resolve',
+				bindDecision(ref, selection),
+			)
+			expect(late.receipt).toMatchObject({
+				decisionId: first.claimId,
+				itemId: old.itemId,
+				acceptedSelection: null,
+			})
+			expect(late.receipt.summary).toContain('原图重试')
+			const repeated = await h.call(
+				'session.proposal.resolve',
+				bindDecision(ref, selection),
+			)
+			expect(repeated.receipt.decisionId).toBe(first.claimId)
+			const read = await h.call('crew.decision', {
+				workId,
+				decisionId: first.claimId,
+			})
+			expect(read.summary).toContain('原图重试')
 			await expect(
-				h.call('session.proposal.resolve', bindDecision(ref, selection)),
+				h.call('crew.decision', { workId: workB, decisionId: first.claimId }),
+			).rejects.toThrow()
+			await expect(
+				h.call(
+					'session.proposal.resolve',
+					bindDecision(ref, { ...selection, failedAttemptId: 'wrong' }),
+				),
 			).rejects.toThrow()
 			expect(p.store.getProposal(ref.proposalId)?.status).toBe('expired')
 			expect(
@@ -145,12 +174,15 @@ it('C21 / S38 / S39：两张失败图独立；原图与改画面只领一次，�
 				right.binding,
 			)
 			const rightRef = right.item.decisionRef!
-			const uploaded = await upload(
-				h,
-				right.binding.assetId,
-				'teal',
-				right.binding.expectedRevision,
-			)
+			const uploaded = await h
+				.call('bibleAssets.replaceUpload', {
+					...right.binding,
+					kind: 'cg',
+					anchorId: 'ch-1',
+					targetRevision: right.binding.expectedRevision,
+					dataBase64: (await picture('teal')).toString('base64'),
+				})
+				.then(requireFormalWrite)
 			expect(p.store.getProposal(rightRef.proposalId)?.status).toBe('expired')
 			expect(
 				getAttempt(p, workId, right.binding.failedAttemptId),
@@ -185,17 +217,22 @@ it('C21 / S38 / S39：两张失败图独立；原图与改画面只领一次，�
 				attemptId: right.binding.failedAttemptId,
 				status: 'adopted',
 			})
-			await expect(
-				h.call(
-					'session.proposal.resolve',
-					bindDecision(rightRef, {
-						assetId: right.binding.assetId,
-						failedAttemptId: right.binding.failedAttemptId,
-						planRevision: getAttempt(p, workId, right.binding.failedAttemptId)
-							.input.planRevision,
-					}),
-				),
-			).rejects.toThrow()
+			const lateUpload = await h.call(
+				'session.proposal.resolve',
+				bindDecision(rightRef, {
+					assetId: right.binding.assetId,
+					failedAttemptId: right.binding.failedAttemptId,
+					planRevision: getAttempt(p, workId, right.binding.failedAttemptId)
+						.input.planRevision,
+				}),
+			)
+			expect(lateUpload.receipt.summary).toContain('上传')
+			expect(lateUpload.receipt.status).toBe('executed')
+			expect(
+				p.database
+					.prepare('SELECT count(*) n FROM decision WHERE proposal_id=?')
+					.get(rightRef.proposalId)?.n,
+			).toBe(0)
 			expect(
 				p.store.getAsset(workId, right.binding.assetId)?.currentContent,
 			).toEqual(uploaded.currentContent)
@@ -646,12 +683,13 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 			await h.settled()
 			const { item, binding } = await failure(h, assetId)
 			const proposalRef = item.decisionRef!
-			const adopted = await h.call('bibleAssets.adoptCandidate', {
-				workId,
-				assetId,
-				candidateId,
-				targetRevision: binding.expectedRevision,
-			})
+			const adopted = await h
+				.call('bibleAssets.adoptCandidate', {
+					...binding,
+					candidateId,
+					targetRevision: binding.expectedRevision,
+				})
+				.then(requireFormalWrite)
 			expect(p.store.getProposal(proposalRef.proposalId)?.status).toBe(
 				'expired',
 			)
@@ -673,16 +711,21 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 				status: 'adopted',
 			})
 			const failed = getAttempt(p, workId, binding.failedAttemptId)
-			await expect(
-				h.call(
-					'session.proposal.resolve',
-					bindDecision(proposalRef, {
-						assetId,
-						failedAttemptId: binding.failedAttemptId,
-						planRevision: failed.input.planRevision,
-					}),
-				),
-			).rejects.toThrow()
+			const lateAdoption = await h.call(
+				'session.proposal.resolve',
+				bindDecision(proposalRef, {
+					assetId,
+					failedAttemptId: binding.failedAttemptId,
+					planRevision: failed.input.planRevision,
+				}),
+			)
+			expect(lateAdoption.receipt.summary).toContain('采用')
+			expect(lateAdoption.receipt.status).toBe('executed')
+			expect(
+				p.database
+					.prepare('SELECT count(*) n FROM decision WHERE proposal_id=?')
+					.get(proposalRef.proposalId)?.n,
+			).toBe(0)
 			expect(p.store.getAsset(workId, assetId)?.currentContent).toEqual(
 				adopted.currentContent,
 			)
@@ -702,5 +745,395 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 				}
 			},
 		}),
+	)
+})
+
+it('G2 B1：画师复用手动会话，停止后的未知图片请求也不能再发', async () => {
+	let entered = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>()
+	let images: string[] = []
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			const { session } = await h.call('session.open', {
+				workId,
+				role: 'painter',
+				anchorKind: 'chapter',
+				anchorId: 'ch-1',
+			})
+			await plan(h, p)
+			await h.call('crew.start', { workId })
+			await entered.promise
+			const stopping = h.call('crew.stop', { workId })
+			try {
+				await expect
+					.poll(
+						() =>
+							p.database
+								.prepare('SELECT manual_stop FROM work WHERE work_id=?')
+								.get(workId)?.manual_stop,
+					)
+					.toBe(1)
+			} finally {
+				release.resolve()
+			}
+			await stopping
+			expect(images).toHaveLength(1)
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(images).toHaveLength(1)
+			expect(
+				p.database
+					.prepare(
+						'SELECT r.state,e.session_id FROM model_request r JOIN task_execution e USING(execution_id) WHERE r.target_id=?',
+					)
+					.all(assetId),
+			).toEqual([{ state: 'unknown', session_id: session.sessionId }])
+		},
+		(p, _b, mode) => {
+			entered = Promise.withResolvers<void>()
+			release = Promise.withResolvers<void>()
+			const transport = artTransport(
+				p,
+				mode,
+				() => 'draw',
+				async () => {
+					entered.resolve()
+					await release.promise
+				},
+			)
+			images = transport.requests
+			return { ...transport, offlineTurn: assistant }
+		},
+	)
+})
+
+it('G2 B4：未发请求即停止的单图重试必须按原尝试接续，不能空交付', async () => {
+	let entered = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>()
+	let images: string[] = []
+	let hold = false
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await start(h)
+			const { binding } = await failure(h, assetId)
+			hold = true
+			const retry = await h.call('workflow.asset.retry', {
+				...binding,
+				mode: 'same',
+			})
+			await entered.promise
+			const frozen = getAttempt(p, workId, retry.attemptId)
+			const stopping = h.call('crew.stop', { workId })
+			try {
+				await expect
+					.poll(
+						() =>
+							p.database
+								.prepare('SELECT manual_stop FROM work WHERE work_id=?')
+								.get(workId)?.manual_stop,
+					)
+					.toBe(1)
+			} finally {
+				hold = false
+				release.resolve()
+			}
+			await stopping
+			expect(getAttempt(p, workId, retry.attemptId)).toMatchObject({
+				status: 'interrupted',
+				requestKey: null,
+			})
+			expect(images).toHaveLength(1)
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(images).toHaveLength(2)
+			const resumed = getAttempt(p, workId, retry.attemptId)
+			expect(resumed).toMatchObject({
+				status: 'adopted',
+				taskId: frozen.taskId,
+				input: {
+					description: frozen.input.description,
+					planRevision: frozen.input.planRevision,
+					assetRevision: frozen.input.assetRevision,
+				},
+				requestKey: expect.any(String),
+			})
+			expect(
+				p.database
+					.prepare(
+						'SELECT status,execution_id FROM task_execution WHERE resumes_execution_id=? AND task_id=?',
+					)
+					.all(frozen.executionId, frozen.taskId),
+			).toEqual([{ status: 'delivered', execution_id: resumed.executionId }])
+			expect(
+				(await h.call('crew.item', { workId, itemId: binding.itemId })).status,
+			).toBe('resolved')
+			await h.restart()
+			expect(images).toHaveLength(2)
+		},
+		(p, _b, mode) => {
+			hold = false
+			entered = Promise.withResolvers<void>()
+			release = Promise.withResolvers<void>()
+			let first = true
+			const transport = artTransport(p, mode, () => {
+				if (!first) return 'draw'
+				first = false
+				return 'refuse'
+			})
+			images = transport.requests
+			return {
+				...transport,
+				offlineTurn: assistant,
+				beforeModel: async (_id, role) => {
+					if (hold && role === 'painter') {
+						entered.resolve()
+						await release.promise
+					}
+				},
+			}
+		},
+	)
+})
+it('G2 B5：新画面取代首个待批方案，批准的是刚刚展示的版本', async () => {
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await start(h)
+			const { item, binding } = await failure(h, assetId)
+			const prior = item.decisionRef!
+			expect(p.store.getProposal(prior.proposalId)?.status).toBe('pending')
+			const fresh = await h.call('workflow.asset.proposeVisual', {
+				...binding,
+				instruction: '改成提灯和石桥的远景。',
+			})
+			expect(fresh.item.decisionRef?.proposalId).toBe(fresh.proposalId)
+			expect(fresh.proposalId).not.toBe(prior.proposalId)
+			expect(p.store.getProposal(prior.proposalId)?.status).toBe('expired')
+			expect(
+				p.store
+					.listProposals(workId, { status: 'pending' })
+					.filter((row) => row.targetId === assetId)
+					.map((row) => row.proposalId),
+			).toEqual([fresh.proposalId])
+			const choice = {
+				assetId,
+				failedAttemptId: binding.failedAttemptId,
+				planRevision: fresh.planRevision,
+			}
+			await expect(
+				h.call('session.proposal.resolve', bindDecision(prior, choice)),
+			).rejects.toThrow()
+			await h.call(
+				'session.proposal.resolve',
+				bindDecision(fresh.item.decisionRef!, choice),
+			)
+			await h.idle()
+			expect(p.store.getAsset(workId, assetId)?.metadata.description).toBe(
+				fresh.proposedVisual,
+			)
+		},
+		(p, _b, mode) => ({ ...artTransport(p, mode), offlineTurn: assistant }),
+	)
+})
+it('G2 B6：原图重试已认领，通用上传不得覆盖胜出选择，重启后仍然回显', async () => {
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await start(h)
+			const { binding } = await failure(h, assetId)
+			const original = p.store.getAsset(workId, assetId)
+			await h.call('crew.stop', { workId })
+			const retry = await h.call('workflow.asset.retry', {
+				...binding,
+				mode: 'same',
+			})
+			const payload = {
+				...binding,
+				targetRevision: binding.expectedRevision,
+				anchorId: 'ch-1',
+				kind: 'cg' as const,
+				dataBase64: (await picture('gold')).toString('base64'),
+			}
+			const winning = {
+				choice: 'same',
+				claimId: retry.claimId,
+				attemptId: retry.attemptId,
+			}
+			const later = await h.call('bibleAssets.replaceUpload', payload)
+			expect(later).toMatchObject({ receipt: winning })
+			expect(p.store.getAsset(workId, assetId)).toEqual(original)
+			await expect(
+				h.call('bibleAssets.replaceUpload', { ...payload, itemId: 'wrong' }),
+			).rejects.toThrow()
+			const nextRevision = binding.expectedRevision + 1
+			await expect(
+				h.call('bibleAssets.replaceUpload', {
+					...payload,
+					targetRevision: nextRevision,
+					expectedRevision: nextRevision,
+				}),
+			).rejects.toThrow()
+			await h.restart()
+			expect(await h.call('bibleAssets.replaceUpload', payload)).toMatchObject({
+				receipt: winning,
+			})
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(getAttempt(p, workId, retry.attemptId).status).toBe('adopted')
+			const current = p.store.getAsset(workId, assetId)
+			expect(await h.call('bibleAssets.replaceUpload', payload)).toMatchObject({
+				receipt: { ...winning, status: 'adopted' },
+			})
+			expect(p.store.getAsset(workId, assetId)).toEqual(current)
+			expect(
+				(await h.call('crew.item', { workId, itemId: binding.itemId })).status,
+			).toBe('resolved')
+		},
+		(p, _b, mode) => {
+			let first = true
+			return {
+				...artTransport(p, mode, () => {
+					if (!first) return 'draw'
+					first = false
+					return 'refuse'
+				}),
+				offlineTurn: assistant,
+			}
+		},
+	)
+})
+
+for (const action of ['approve', 'retry', 'placeholder'] as const) {
+	it('G2 M4：修订 0 无正式图无候选的拒绘可以处理 ' + action, async () => {
+		await replayScenario(
+			async (h, p) => {
+				const assetId = 'cg-sensitive'
+				const { session } = await h.call('session.open', {
+					workId,
+					role: 'art_supervisor',
+					anchorKind: 'chapter',
+					anchorId: 'ch-1',
+				})
+				await h.call('session.send', {
+					workId,
+					sessionId: session.sessionId,
+					text: '请依据本章插图的石桥近景提出调整方案。',
+				})
+				await h.settled()
+				const { item, binding } = await failure(h, assetId)
+				expect(binding.expectedRevision).toBe(0)
+				expect(p.store.getAsset(workId, assetId)).toBeFalsy()
+				const attempt = getAttempt(p, workId, binding.failedAttemptId)
+				if (action === 'approve') {
+					const choice = bindDecision(item.decisionRef!, {
+						assetId,
+						failedAttemptId: binding.failedAttemptId,
+						planRevision: attempt.input.planRevision,
+					})
+					const approved = await h.call('session.proposal.resolve', choice)
+					expect(approved.proposal.status).toBe('approved')
+					expect(p.store.getAsset(workId, assetId)?.metadata.description).toBe(
+						'调整为带灯笼的远景',
+					)
+				} else if (action === 'retry') {
+					const receipt = await h.call('workflow.asset.retry', {
+						...binding,
+						mode: 'same',
+					})
+					await h.idle()
+					expect(getAttempt(p, workId, receipt.attemptId)).toMatchObject({
+						status: 'adopted',
+						input: { description: '石桥近景' },
+					})
+					expect(p.store.getAsset(workId, assetId)?.status).toBe('drawn')
+				} else {
+					const { receipt } = await h.call(
+						'workflow.asset.usePlaceholder',
+						binding,
+					)
+					expect(receipt.status).toBe('placeholder')
+					expect(p.store.getAsset(workId, assetId)).toMatchObject({
+						kind: 'cg',
+						status: 'placeholder',
+						metadata: { chapterId: 'ch-1' },
+					})
+				}
+				expect(
+					p.database
+						.prepare(
+							'SELECT count(*) n FROM asset_resolution WHERE failed_attempt_id=?',
+						)
+						.get(binding.failedAttemptId)?.n,
+				).toBe(1)
+			},
+			(p, _b, mode) => ({
+				...artTransport(p, mode, () => 'draw'),
+				offlineTurn: (n, body) => {
+					if (n === 1) return inspect('cg-sensitive')
+					const last = (
+						JSON.parse(body) as {
+							messages: { role: string; content: unknown }[]
+						}
+					).messages.at(-1)
+					const prompt = JSON.stringify(last?.content ?? '')
+					if (last?.role === 'user' && prompt.includes('art_inspect')) {
+						const candidate = prompt.match(/候选版本「([^」]+)」/u)?.[1]
+						if (!candidate) throw new Error('监修消息没有指明候选。')
+						return inspect('cg-sensitive', candidate, 'pass')
+					}
+					return assistant(n, body)
+				},
+			}),
+		)
+	})
+}
+
+it('G2 B6 追加：原修订未变化，未绑定失败的旧上传不能覆盖已认领的重试', async () => {
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 夜雨。 #1111')
+			await plan(h, p)
+			await start(h)
+			const { binding } = await failure(h, assetId)
+			await h.call('crew.stop', { workId })
+			const retry = await h.call('workflow.asset.retry', {
+				...binding,
+				mode: 'same',
+			})
+			const original = p.store.getAsset(workId, assetId)
+			await expect(
+				h.call('bibleAssets.replaceUpload', {
+					workId,
+					assetId,
+					targetRevision: binding.expectedRevision,
+					kind: 'cg',
+					anchorId: 'ch-1',
+					dataBase64: (await picture('gold')).toString('base64'),
+				}),
+			).rejects.toThrow()
+			expect(p.store.getAsset(workId, assetId)).toEqual(original)
+			expect(getAttempt(p, workId, retry.attemptId).status).toBe('queued')
+			expect(
+				(await h.call('workflow.asset.skip', binding)).receipt,
+			).toMatchObject({ choice: 'same', claimId: retry.claimId })
+		},
+		(p, _b, mode) => ({ ...artTransport(p, mode), offlineTurn: assistant }),
 	)
 })

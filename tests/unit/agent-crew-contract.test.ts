@@ -1338,6 +1338,8 @@ describe('crew app runtime command routing', () => {
 			filename: 'cafe.png',
 			dataBase64: await createPngBase64(200, 100, 50),
 		})
+		if (!('asset' in firstUpload))
+			throw new Error('应写入正式图，不能只返回认领回执。')
 		expect(firstUpload.asset.assetId).toBe('cafe')
 		expect(firstUpload.asset.revision).toBeGreaterThanOrEqual(1)
 		expect(
@@ -1352,6 +1354,8 @@ describe('crew app runtime command routing', () => {
 			targetRevision: firstRevision,
 			dataBase64: await createPngBase64(50, 100, 200),
 		})
+		if (!('asset' in secondUpload))
+			throw new Error('应写入正式图，不能只返回认领回执。')
 		expect(secondUpload.asset.revision).toBeGreaterThan(firstRevision)
 
 		const assetEvents = events.flatMap((entry) =>

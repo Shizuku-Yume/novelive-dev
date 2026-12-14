@@ -58,6 +58,12 @@ export function createContentPolicyProposal(input: {
 		)
 		.get(workId, failed.attemptId)
 	if (existing && !input.proposedVisual) return String(existing.proposal_id)
+	if (existing)
+		project.database
+			.prepare(`UPDATE proposal SET status='expired',resolved_at=?
+ WHERE work_id=? AND status='pending' AND action_kind='art.desensitize'
+ AND json_extract(summary_json,'$.payload.failedAttemptId')=?`)
+			.run(Date.now(), workId, failed.attemptId)
 	if (!input.failedAttemptId && failed.status !== 'failed')
 		failAttempt(project, failed, safeReason)
 	const previousVisual = failed.input.description

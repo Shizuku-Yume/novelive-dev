@@ -1,5 +1,9 @@
 import { projectFiles } from '@novelive/format/model'
-import type { CommandInput, CommandOutput } from '../../contract'
+import type {
+	CommandInput,
+	CommandOutput,
+	FailureBinding,
+} from '../../contract'
 import type { DomainProject } from '../../domain'
 import {
 	type AssetCandidateGroup,
@@ -9,6 +13,7 @@ import {
 	assetCardLabel,
 	assetUses,
 	biblePage,
+	claimFailure,
 	DomainProjectError,
 	type FormalAssetWriteResult,
 	getAssetCandidateGroup,
@@ -17,10 +22,12 @@ import {
 	pendingCandidatePage,
 	relatedPeople,
 	replaceAssetWithLocalUpload,
+	selectedResolution,
 	uploadAssetReference,
+	validateFailure,
 } from '../../domain'
 import { bibleCitations } from '../../domain/source'
-import { refreshAssetPublications } from './assets'
+import { receipt, refreshAssetPublications } from './assets'
 import { toBibleAssetDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -75,11 +82,102 @@ async function groupDto(
 	}
 }
 
+// 捕获的失败身份不能由同图最新事项代替。先读既有回执；真正提交时再和文件登记一起认领。
+class AlreadyChosen extends Error {}
+async function formalWrite(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	input: CommandInput<
+		'bibleAssets.replaceUpload' | 'bibleAssets.adoptCandidate'
+	>,
+	reason: 'uploaded' | 'adopted',
+	write: (guard: {
+		beforeRecord: () => { itemId: string; attemptId: string } | undefined
+		reviewedCandidateId?: string
+	}) => Promise<FormalAssetWriteResult>,
+) {
+	const {
+		workId,
+		assetId,
+		itemId,
+		failedAttemptId,
+		expectedRevision,
+		targetRevision,
+	} = input
+	let binding: FailureBinding | undefined
+	if (
+		itemId !== undefined ||
+		failedAttemptId !== undefined ||
+		expectedRevision !== undefined
+	) {
+		if (!itemId || !failedAttemptId || expectedRevision !== targetRevision)
+			throw new DomainProjectError(
+				'conflict',
+				'请核对这次失败对应的素材和修订。',
+			)
+		binding = { workId, assetId, itemId, failedAttemptId, expectedRevision }
+	}
+	async function submit() {
+		if (binding && selectedResolution(project, binding))
+			return { receipt: receipt(project, binding) }
+		const failed = binding ? validateFailure(project, binding) : undefined
+		let result: FormalAssetWriteResult
+		try {
+			result = await write({
+				reviewedCandidateId: failed?.candidateId ?? undefined,
+				beforeRecord() {
+					if (!binding) {
+						if (
+							project.database
+								.prepare(
+									`SELECT 1 FROM crew_item WHERE work_id=? AND source_kind='asset_failure' AND status IN ('open','in_progress') AND json_extract(target_ref,'$.id')=?`,
+								)
+								.get(workId, assetId)
+						)
+							throw new DomainProjectError(
+								'conflict',
+								'请从对应的失败事项处理这张图。',
+							)
+						return
+					}
+					if (selectedResolution(project, binding)) throw new AlreadyChosen()
+					claimFailure(
+						project,
+						binding,
+						reason === 'uploaded' ? 'upload' : 'candidate',
+					)
+					return { itemId: binding.itemId, attemptId: binding.failedAttemptId }
+				},
+			})
+		} catch (error) {
+			if (error instanceof AlreadyChosen && binding)
+				return { receipt: receipt(project, binding) }
+			throw error
+		}
+		const written = await finishFormalWrite(
+			ctx,
+			project,
+			result,
+			reason,
+			binding,
+		)
+		return binding
+			? { ...written, receipt: receipt(project, binding) }
+			: written
+	}
+	return binding
+		? project.locks.withLock(
+				`failure:${workId}:${binding.failedAttemptId}`,
+				submit,
+			)
+		: submit()
+}
 async function finishFormalWrite(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	result: FormalAssetWriteResult,
 	reason: 'uploaded' | 'adopted',
+	binding?: FailureBinding,
 ) {
 	const asset = await toBibleAssetDto(ctx, project, result.asset)
 	const refreshed = await refreshAssetPublications(
@@ -96,7 +194,13 @@ async function finishFormalWrite(
 			.prepare(
 				'UPDATE asset_resolution SET result_ref=? WHERE failed_attempt_id=?',
 			)
-			.run(JSON.stringify(refreshed), attemptId)
+			.run(
+				JSON.stringify({
+					...refreshed,
+					expectedRevision: binding?.expectedRevision,
+				}),
+				attemptId,
+			)
 		ctx.publishWorkEvent(asset.workId, {
 			type: 'workflow.assetChanged',
 			payload: {
@@ -347,18 +451,20 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 							'新素材需要指定素材类型。',
 						)
 					const imageData = Buffer.from(input.dataBase64, 'base64')
-					const result = await replaceAssetWithLocalUpload(project, {
-						anchorId: input.anchorId,
-						workId: input.workId,
-						volumeId: work.volumeId,
-						assetId: input.assetId,
-						kind,
-						targetRevision: input.targetRevision,
-						imageData,
-						actor: 'user',
-						...(input.note ? { note: input.note } : {}),
-					})
-					return finishFormalWrite(ctx, project, result, 'uploaded')
+					return formalWrite(ctx, project, input, 'uploaded', (guard) =>
+						replaceAssetWithLocalUpload(project, {
+							...guard,
+							anchorId: input.anchorId,
+							workId: input.workId,
+							volumeId: work.volumeId,
+							assetId: input.assetId,
+							kind,
+							targetRevision: input.targetRevision,
+							imageData,
+							actor: 'user',
+							...(input.note ? { note: input.note } : {}),
+						}),
+					)
 				}),
 			)
 
@@ -436,12 +542,14 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 							'找不到作品',
 							input.workId,
 						)
-					const result = await adoptFormalAssetCandidate(project, {
-						...input,
-						volumeId: work.volumeId,
-						actor: 'user',
-					})
-					return finishFormalWrite(ctx, project, result, 'adopted')
+					return formalWrite(ctx, project, input, 'adopted', (guard) =>
+						adoptFormalAssetCandidate(project, {
+							...guard,
+							...input,
+							volumeId: work.volumeId,
+							actor: 'user',
+						}),
+					)
 				}),
 			)
 		},

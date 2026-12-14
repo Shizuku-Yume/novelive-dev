@@ -29,6 +29,7 @@ import {
 import { publishChapter } from '../../../packages/creator/src/domain/publication'
 import { imageSmokeConfig } from '../../fixtures/image-models/smoke-config'
 import { createTestCipher } from '../../fixtures/test-cipher'
+import { requireFormalWrite } from '../../fixtures/v8-k6'
 import {
 	scope,
 	series,
@@ -90,7 +91,7 @@ function replace(
 		kind: assetId === coat ? 'character' : 'location',
 		anchorId: assetId === coat ? 'rin' : 'courtyard',
 		dataBase64: image.toString('base64'),
-	})
+	}).then(requireFormalWrite)
 }
 
 function readGroup(groupId: string) {
@@ -370,7 +371,9 @@ describe('正式素材与参考资料', () => {
 				targetRevision: adoption.targetRevision + 1,
 			}),
 		).rejects.toMatchObject({ code: 'invalid_state' })
-		const result = await call('bibleAssets.adoptCandidate', adoption)
+		const result = await call('bibleAssets.adoptCandidate', adoption).then(
+			requireFormalWrite,
+		)
 		expect(result.asset).toMatchObject({
 			assetId: night,
 			status: 'drawn',
@@ -557,7 +560,7 @@ describe('正式素材与参考资料', () => {
 			assetId: night,
 			candidateId: first.candidate.candidateId,
 			targetRevision: first.asset.revision,
-		})
+		}).then(requireFormalWrite)
 		const ref = { workId: workA, volumeId, chapterId }
 		await project.writeFile(
 			projectFiles.scene(ref, '12345678'),

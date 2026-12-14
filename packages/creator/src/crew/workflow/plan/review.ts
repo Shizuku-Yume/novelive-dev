@@ -4,7 +4,11 @@ import {
 	type UiCard,
 } from '../../../agent-runtime'
 import type { ContentRef, ObjectRef } from '../../../contract/refs'
-import { listAssetCandidates, volumeDisplayLabel } from '../../../domain/assets'
+import {
+	listAssetCandidates,
+	primaryStyle,
+	volumeDisplayLabel,
+} from '../../../domain/assets'
 import {
 	currentGate,
 	ensureGate,
@@ -121,10 +125,7 @@ function resultForVisual(
 
 export function visualAssets(project: DomainProject, workId: string) {
 	const assets = project.store.listAssets(workId)
-	const style =
-		assets.find(
-			(a) => a.kind === 'style' && a.metadata.primaryStyle === true,
-		) ?? assets.find((a) => a.kind === 'style')
+	const style = primaryStyle(project, workId, assets)
 	const outfits = assets.filter(
 		(a) =>
 			a.kind === 'character' &&

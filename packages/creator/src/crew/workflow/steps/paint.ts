@@ -5,6 +5,7 @@ import {
 	attemptIsCurrent,
 	failAttempt,
 	getAssetCandidate,
+	getAttempt,
 	listAssetCandidates,
 	transition,
 } from '../../../domain/assets'
@@ -291,6 +292,7 @@ export async function executeAssetBatch(
 export async function runSingleAsset(
 	ctx: StepExecutionContext,
 	demand: ProductionDemand,
+	reviewPublication: (chapterId: string) => void,
 	signal?: AbortSignal,
 ): Promise<WorkRunOutcome> {
 	const { workId, taskId } = demand
@@ -301,14 +303,36 @@ export async function runSingleAsset(
 	const { assetId, input } = a
 	const asset = project.store.getAsset(workId, assetId)
 	const volumeId = project.store.getWork(workId)!.volumeId
-	if (a.status !== 'queued' || !asset || !attemptIsCurrent(project, a)) {
+	const resume =
+		a.status === 'interrupted' &&
+		project.database
+			.prepare(`SELECT 1 FROM task_execution e
+ WHERE e.execution_id=? AND e.work_id=? AND e.task_id=? AND e.resumes_execution_id=? AND e.status='running'
+ AND (? IS NULL OR EXISTS(SELECT 1 FROM model_request WHERE request_key=? AND (state='rejected' OR retry_approved_at IS NOT NULL)))`)
+			.get(
+				demand.executionId,
+				workId,
+				taskId,
+				a.executionId,
+				a.requestKey,
+				a.requestKey,
+			)
+	if (
+		(a.status !== 'queued' && !resume) ||
+		!asset ||
+		!attemptIsCurrent(project, a)
+	) {
 		if (a.status === 'queued')
 			transition(project, a, 'superseded', {
 				error: '创作依据已经更新，原绘制不再执行。',
 			})
 		if (a.status === 'painting' || a.status === 'inspecting')
 			failAttempt(project, a, '绘制结果尚未核实。', 'unknown')
-		return { status: 'needs_attention', detail: '请核对这张图的最新结果。' }
+		return {
+			status: 'needs_attention',
+			disposition: 'not_dispatched',
+			detail: '请核对这张图的最新结果。',
+		}
 	}
 	const task = {
 		...assetRecordToPoolTask(asset, input.chapterId, input.skipInspection),
@@ -329,7 +353,16 @@ export async function runSingleAsset(
 		const detail =
 			batch.orderedResults[0]?.lastFeedback ?? '这次绘制没有可交付成果。'
 		ctx.emit({ type: 'work_needs_attention', workId, detail })
-		return { status: 'needs_attention', detail }
+		// 明确给出失败或占位成果的单图已执行；未派发、未知或提前退出都不能空交付。
+		const final = getAttempt(project, workId, a.attemptId)
+		return {
+			status: 'needs_attention',
+			detail,
+			disposition:
+				final.status === 'failed' || final.status === 'placeholder'
+					? 'awaiting_assets'
+					: 'not_dispatched',
+		}
 	}
 	for (const chapterId of referencedChapters(
 		project.database,
@@ -348,6 +381,7 @@ export async function runSingleAsset(
 			revision,
 			signal,
 		)
+		if (result.changed) reviewPublication(chapterId)
 		if (result.changed)
 			ctx.emit({
 				type: 'chapter_published',

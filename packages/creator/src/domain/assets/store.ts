@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { ProjectScope } from '@novelive/format/model'
+import { type ProjectScope, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import type { ContentRef } from '../../contract'
 
@@ -14,7 +14,6 @@ import {
 	type MessageFocus,
 } from '../project'
 import { resolveAssetAnchor } from '../sessions'
-import { claimFailure } from './attempts'
 import {
 	type AssetCandidate,
 	candidateFilesForTarget,
@@ -32,6 +31,8 @@ import {
 	upsertWorkAssetRegistryEntry,
 	withWorkAssetRegistryLock,
 } from './registry'
+import { primaryStyle } from './style'
+import { activeAssetPath } from './targets'
 import { convertToStandardWebp, DomainAssetError } from './webp'
 
 const REGISTRY_ASSET_ID_RE =
@@ -40,7 +41,7 @@ const REGISTRY_ASSET_ID_RE =
 type RegistryEntryType = AssetRegistryEntry['type']
 
 interface AssetTarget {
-	beforeRecord?: () => void
+	beforeRecord?: () => void | { itemId: string; attemptId: string }
 	reviewedCandidateId?: string
 	workId: string
 	volumeId: string
@@ -98,14 +99,6 @@ export function isBaseCostumeSprite(assetId: string, kind: AssetKind): boolean {
 	if (kind !== 'character') return false
 	const segments = assetId.split('/').filter(Boolean)
 	return segments.length === 2
-}
-
-function activeAssetPath(
-	volumeId: string,
-	workId: string,
-	assetId: string,
-): string {
-	return `volumes/${volumeId}/works/${workId}/assets/${assetId}.webp`
 }
 
 function toRegistryEntryType(kind: AssetKind): RegistryEntryType | undefined {
@@ -471,37 +464,41 @@ async function writeFormalAssetLocked(
 		files,
 		record() {
 			input.signal?.throwIfAborted()
-			input.beforeRecord?.()
-			let claimedFailure: { itemId: string; attemptId: string } | undefined
-			if (input.origin !== 'placeholder') {
-				const openFailure = project.database
-					.prepare(
-						`SELECT item_id,failed_attempt_id FROM crew_item
-						 WHERE work_id=? AND source_kind='asset_failure' AND status='open'
-						   AND failed_attempt_id IS NOT NULL AND json_extract(target_ref,'$.id')=?
-						 ORDER BY rowid DESC LIMIT 1`,
+			if (input.candidate) {
+				const candidate = input.candidate
+				const style = primaryStyle(project, input.workId)
+				// 单独指定的设定文档是绘图输入快照，不是主视觉。正式采用只比较派发时的主视觉身份。
+				const document = projectFiles.style({
+					level: 'work',
+					workId: input.workId,
+					volumeId: input.volumeId,
+				})
+				const styleRef =
+					candidate.styleRef?.path === document.path ? null : candidate.styleRef
+				if (
+					input.kind !== 'style' &&
+					style?.currentContent?.contentId !== styleRef?.contentId
+				)
+					throw new DomainAssetError(
+						'candidate_stale',
+						'正式画风已变，请按当前画风重绘。',
+						candidate.candidateId,
 					)
-					.get(input.workId, input.assetId) as
-					| { item_id: string; failed_attempt_id: string }
-					| undefined
-				if (openFailure) {
-					claimFailure(
-						project,
-						{
-							workId: input.workId,
-							itemId: openFailure.item_id,
-							assetId: input.assetId,
-							failedAttemptId: openFailure.failed_attempt_id,
-							expectedRevision: existing?.revision ?? 0,
-						},
-						input.origin === 'candidate' ? 'candidate' : 'upload',
+				metadata.styleRef = styleRef
+				if (candidate.styleRef && styleRef === null)
+					metadata.styleSnapshotRef = candidate.styleRef
+				if (
+					candidate.baseAssetId &&
+					project.store.getAsset(input.workId, candidate.baseAssetId)
+						?.currentContent?.contentId !== candidate.baseRef?.contentId
+				)
+					throw new DomainAssetError(
+						'candidate_stale',
+						'基准图已变，旧差分不能采用。',
+						candidate.candidateId,
 					)
-					claimedFailure = {
-						itemId: openFailure.item_id,
-						attemptId: openFailure.failed_attempt_id,
-					}
-				}
 			}
+			const claimedFailure = input.beforeRecord?.()
 			const asset = project.store.upsertAsset({
 				workId: input.workId,
 				assetId: input.assetId,
@@ -728,18 +725,7 @@ async function adoptFormalAssetCandidateLocked(
 				input.candidateId,
 			)
 		}
-		const reviewedCandidateId =
-			input.reviewedCandidateId ??
-			(project.database
-				.prepare(
-					`SELECT a.candidate_id FROM crew_item i JOIN asset_attempt a ON a.work_id=i.work_id AND a.attempt_id=i.failed_attempt_id
-					 WHERE i.work_id=? AND i.source_kind='asset_failure' AND i.status='open' AND json_extract(i.target_ref,'$.id')=?`,
-				)
-				.get(input.workId, input.assetId)?.candidate_id as
-				| string
-				| null
-				| undefined) ??
-			undefined
+		const reviewedCandidateId = input.reviewedCandidateId
 		if (
 			candidate.state !== 'pending' &&
 			!(
@@ -793,7 +779,6 @@ async function adoptFormalAssetCandidateLocked(
 			metadata: {
 				...input.metadata,
 				promptSummary: candidate.promptSummary,
-				styleRef: candidate.styleRef,
 				baseRef: candidate.baseRef,
 				inspectionSummary:
 					input.inspectionSummary ?? candidate.inspectionSummary,

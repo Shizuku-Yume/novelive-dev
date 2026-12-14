@@ -534,6 +534,7 @@ it('C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关�
 			baseAssetId: base,
 			groupId,
 			baseRef: original.currentContent,
+			styleRef: p.store.getAsset(workId, 'main_visual')?.currentContent,
 			imageData: await picture('black'),
 		})
 		await h.call('bibleAssets.adoptCandidate', {

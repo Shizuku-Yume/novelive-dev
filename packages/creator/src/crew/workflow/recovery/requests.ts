@@ -2,6 +2,7 @@ import type { RoleSessionRuntime } from '../../../agent-runtime'
 import {
 	ExecutionStore,
 	type ModelRequest,
+	productionOwnerJoin,
 	readModelRequest,
 	resolveModelRequest,
 } from '../../../domain/execution'
@@ -104,16 +105,13 @@ export function indexInterruptions(
 ) {
 	const db = project.database
 	const interrupted = db
-		.prepare(`SELECT e.execution_id,e.task_id,e.session_id,e.task_kind,e.input_ref,s.origin,r.request_key,r.verification_unavailable
-    FROM task_execution e LEFT JOIN session s ON s.session_id=e.session_id
+		.prepare(`SELECT e.execution_id,e.task_id,e.session_id,e.task_kind,e.input_ref,owner.task_id AS production_task,r.request_key,r.verification_unavailable
+    FROM task_execution e ${productionOwnerJoin}
     LEFT JOIN model_request r ON r.execution_id=e.execution_id AND r.state='unknown' AND r.retry_approved_at IS NULL
     WHERE e.work_id=? AND e.status='interrupted'`)
 		.all(workId)
 	for (const row of interrupted) {
-		const knownTask =
-			row.task_kind !== null ||
-			row.origin === 'pipeline' ||
-			row.session_id === null
+		const knownTask = row.production_task !== null
 		const unknown = row.request_key !== null
 		if (knownTask && running.has(String(row.execution_id)))
 			db.prepare(
@@ -144,9 +142,8 @@ export function indexInterruptions(
 			status: 'open',
 			priority: 2,
 			createdAt: Date.now(),
-			blockingScope:
-				unknown && knownTask ? (row.task_kind ? 'task' : 'production') : 'none',
-			blockedIds: [String(row.task_id)],
+			blockingScope: unknown && knownTask ? 'task' : 'none',
+			blockedIds: [String(row.production_task ?? row.task_id)],
 			target: { kind: 'execution', id: String(row.execution_id), revision: 1 },
 			reason,
 			impact: unknown ? '未核实交付前不会自动重发。' : '从本次执行继续。',
@@ -213,8 +210,8 @@ export async function requestExplicitRetry(
 		const valid = () =>
 			db
 				.prepare(`SELECT 1 FROM model_request r JOIN task_execution e USING(execution_id)
-  LEFT JOIN session s ON e.session_id=s.session_id WHERE e.work_id=? AND e.execution_id=? AND r.request_key=? AND r.state='unknown'
-  AND e.status='interrupted' AND r.retry_approved_at IS NULL AND (e.task_kind IS NOT NULL OR e.session_id IS NULL OR s.origin='pipeline')`)
+   ${productionOwnerJoin} WHERE e.work_id=? AND e.execution_id=? AND r.request_key=? AND r.state='unknown'
+  AND e.status='interrupted' AND r.retry_approved_at IS NULL AND owner.execution_id IS NOT NULL`)
 				.get(workId, executionId, requestKey)
 		const request = readModelRequest(project, requestKey)
 		if (!request || !valid())

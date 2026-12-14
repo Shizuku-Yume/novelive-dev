@@ -6,10 +6,12 @@ import type { CrewQueueSnapshotDto } from '../../contract/queue'
 import type { DecisionRef } from '../../contract/refs'
 import { gateMatches } from '../../crew'
 import {
+	assetClaimReceipt,
 	claimDecision,
 	conflict,
 	type Decision,
 	decisionReceipt,
+	lateAssetApproval,
 	oralDecision,
 	previousDecision,
 	proposalFor,
@@ -118,6 +120,21 @@ async function resolve(
 		let row = previousDecision(project, input)
 		if (!row) {
 			if (!options?.recordSource) verifySource(project, input)
+			if (selection && 'failedAttemptId' in selection) {
+				const receipt = lateAssetApproval(
+					project,
+					input,
+					toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+				)
+				if (receipt)
+					return {
+						proposal: toProposalDto(
+							project,
+							proposalFor(project, workId, proposalId),
+						),
+						receipt,
+					}
+			}
 			if (
 				selection &&
 				'baseRevisions' in selection &&
@@ -230,14 +247,13 @@ export async function tryOralDecision(
 			effectiveAt: 'now',
 			content: prepare(),
 		})
-	const { receipt } = await resolve(
+	await resolve(
 		ctx,
 		project,
 		{ ...command, sourceEntryId },
 		{ recordSource: record },
 	)
-	const saved = readDecision(project, workId, receipt.decisionId).input
-		.sourceEntryId
+	const saved = previousDecision(project, command)?.input.sourceEntryId
 	const entry =
 		project.store
 			.listSessionEntries(sessionId)
@@ -264,11 +280,15 @@ export const decisionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
 					const scheduler = ctx.ensureScheduler(input.workId, project)
-					return refresh(
-						ctx,
-						project,
-						readDecision(project, input.workId, input.decisionId),
-						toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
+					const queue = toCrewQueueSnapshotDto(scheduler.getQueueSnapshot())
+					return (
+						assetClaimReceipt(project, input.workId, input.decisionId, queue) ??
+						refresh(
+							ctx,
+							project,
+							readDecision(project, input.workId, input.decisionId),
+							queue,
+						)
 					)
 				}),
 			)

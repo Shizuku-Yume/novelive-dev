@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
+import type { CommandOutput } from '../../packages/creator/src/contract'
 import type { ArtImageEngine } from '../../packages/creator/src/crew'
 import {
 	type DomainProject,
@@ -30,6 +31,13 @@ export const picture = async (color: string) =>
 	sharp({ create: { width: 160, height: 90, channels: 3, background: color } })
 		.png()
 		.toBuffer()
+export function requireFormalWrite(
+	result: CommandOutput<'bibleAssets.replaceUpload'>,
+) {
+	if (!('asset' in result))
+		throw new Error('预期正式写入，却只收到了既有认领回执。')
+	return result
+}
 export const upload = async (
 	h: Harness,
 	assetId: string,
@@ -37,14 +45,16 @@ export const upload = async (
 	revision = 0,
 	kind: 'cg' | 'location' | 'character' | 'expression' = 'cg',
 ) =>
-	h.call('bibleAssets.replaceUpload', {
-		workId,
-		assetId,
-		anchorId: kind === 'cg' ? chapterId : assetId.split('/')[0],
-		targetRevision: revision,
-		kind,
-		dataBase64: (await picture(color)).toString('base64'),
-	})
+	h
+		.call('bibleAssets.replaceUpload', {
+			workId,
+			assetId,
+			anchorId: kind === 'cg' ? chapterId : assetId.split('/')[0],
+			targetRevision: revision,
+			kind,
+			dataBase64: (await picture(color)).toString('base64'),
+		})
+		.then(requireFormalWrite)
 export async function adoptStyledCharacter(
 	h: Harness,
 	p: DomainProject,
@@ -56,12 +66,14 @@ export async function adoptStyledCharacter(
 	if (!styleRef) {
 		const style = await prepareVisualResult({ project: p, workId, volumeId })
 		styleRef = (
-			await h.call('bibleAssets.adoptCandidate', {
-				workId,
-				assetId: 'main_visual',
-				candidateId: style.candidate.candidateId,
-				targetRevision: style.asset.revision,
-			})
+			await h
+				.call('bibleAssets.adoptCandidate', {
+					workId,
+					assetId: 'main_visual',
+					candidateId: style.candidate.candidateId,
+					targetRevision: style.asset.revision,
+				})
+				.then(requireFormalWrite)
 		).currentContent
 	}
 	if (!styleRef) throw new Error('测试画风未正式采用')
@@ -75,12 +87,14 @@ export async function adoptStyledCharacter(
 		depicts: { characters: [characterId] },
 		imageData: await picture(color),
 	})
-	return h.call('bibleAssets.adoptCandidate', {
-		workId,
-		assetId,
-		candidateId: candidate.candidate.candidateId,
-		targetRevision: candidate.asset.revision,
-	})
+	return h
+		.call('bibleAssets.adoptCandidate', {
+			workId,
+			assetId,
+			candidateId: candidate.candidate.candidateId,
+			targetRevision: candidate.asset.revision,
+		})
+		.then(requireFormalWrite)
 }
 export function pending(
 	p: DomainProject,
@@ -267,12 +281,16 @@ export function paint(assetId: string) {
 		mood: '平静清澈',
 	})
 }
-export function inspect(assetId: string, versionId?: string) {
+export function inspect(
+	assetId: string,
+	versionId?: string,
+	verdict: 'pass' | 'desensitize_proposal' = 'desensitize_proposal',
+) {
 	const detail = { pass: true, reason: '符合画面说明。' }
 	return kernelSse('art_inspect', {
 		assetId,
 		versionId,
-		verdict: 'desensitize_proposal',
+		verdict,
 		scores: { identity: 1, anchors: 1, description: 1, style: 1, artifacts: 1 },
 		styleItems: {
 			lineWeight: detail,
@@ -281,11 +299,15 @@ export function inspect(assetId: string, versionId?: string) {
 			fragmentTexture: detail,
 		},
 		failedChecks: [],
-		feedback: '请调整视觉构图。',
-		desensitizeProposal: {
-			reason: '近景不易辨认',
-			originalVisual: '石桥近景',
-			proposedVisual: '调整为带灯笼的远景',
-		},
+		...(verdict === 'pass'
+			? { feedback: '画面符合设定。' }
+			: {
+					feedback: '请调整视觉构图。',
+					desensitizeProposal: {
+						reason: '近景不易辨认',
+						originalVisual: '石桥近景',
+						proposedVisual: '调整为带灯笼的远景',
+					},
+				}),
 	})
 }

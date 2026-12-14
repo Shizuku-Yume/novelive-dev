@@ -9,6 +9,7 @@ import { finishItem, openItemIds } from '../items'
 import { type DomainProject, DomainProjectError } from '../project'
 import { checkBinding, conflict } from './validate'
 
+export { assetClaimReceipt, lateAssetApproval } from './asset-receipt'
 export { oralDecision } from './oral'
 export {
 	checkBinding,
@@ -87,8 +88,9 @@ export function previousDecision(
 	const { workId, proposalId, decisionId } = input
 	const row = findDecision(project, workId, 'proposal_id', proposalId)
 	const match = project.database
-		.prepare('SELECT work_id,proposal_id FROM decision WHERE decision_id=?')
-		.get(decisionId)
+		.prepare(`SELECT work_id,proposal_id FROM decision WHERE decision_id=?
+ UNION ALL SELECT work_id,proposal_id FROM asset_resolution WHERE claim_id=? AND choice!='change_visual'`)
+		.get(decisionId, decisionId)
 	if (match && (match.work_id !== workId || match.proposal_id !== proposalId))
 		conflict('此决定标识已经属于另一项成果。')
 	if (!row) return

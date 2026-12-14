@@ -853,3 +853,40 @@ it('S31：收到完成快照就关闭运行时，也必须等本轮真实图片�
 		expect(h.requests).toHaveLength(1)
 	})
 })
+
+it('G2 B1：制作复用先打开的资料员会话，重启继续不能重发未知请求', async () => {
+	await replayScenario(
+		async (h, p) => {
+			const { items } = await h.call('bibleAssets.sourcePage', { workId })
+			const { session } = await h.call('session.open', {
+				workId,
+				role: 'archivist',
+				anchorKind: 'import',
+				anchorId: items[0].anchor.importId,
+			})
+			await h.call('crew.start', { workId })
+			await h.idle()
+			expect(h.requests).toHaveLength(1)
+			const requests = () =>
+				p.database
+					.prepare(
+						`SELECT r.state,e.session_id FROM model_request r JOIN task_execution e USING(execution_id) WHERE e.work_id=?`,
+					)
+					.all(workId)
+			expect(requests()).toEqual([
+				{ state: 'unknown', session_id: session.sessionId },
+			])
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			const queue = await h.idle()
+			expect(h.requests).toHaveLength(1)
+			expect(requests()).toEqual([
+				{ state: 'unknown', session_id: session.sessionId },
+			])
+			expect(queue.entries.find((e) => e.workId === workId)).toMatchObject({
+				eligible: false,
+			})
+		},
+		() => ({ statuses: [503, 200] }),
+	)
+})

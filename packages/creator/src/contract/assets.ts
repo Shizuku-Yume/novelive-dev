@@ -12,6 +12,7 @@ import {
 	type Schema,
 	type Static,
 	str,
+	union,
 } from '@earendil-works/pi-schema'
 import {
 	assetRegistrySchema,
@@ -383,11 +384,21 @@ export const canvasCommands = {
 	},
 }
 
-const formalAssetWriteOutputSchema = obj({
-	asset: bibleAssetSchema,
-	currentContent: contentRefSchema,
-	staleDependentAssetIds: arr(str()),
-})
+// 成功写入仍携带正式图；若已由别的操作认领，可能尚未产图，只能返回真实回执。
+const failureContext = {
+	itemId: opt(failure.itemId),
+	failedAttemptId: opt(failure.failedAttemptId),
+	expectedRevision: opt(failure.expectedRevision),
+}
+const formalAssetWriteOutputSchema = union([
+	obj({
+		receipt: opt(obj(receipt)),
+		asset: bibleAssetSchema,
+		currentContent: contentRefSchema,
+		staleDependentAssetIds: arr(str()),
+	}),
+	obj({ receipt: obj(receipt) }),
+])
 
 export const bibleAssetsCommands = {
 	'bibleAssets.list': {
@@ -442,6 +453,7 @@ export const bibleAssetsCommands = {
 	},
 	'bibleAssets.replaceUpload': {
 		input: obj({
+			...failureContext,
 			anchorId: opt(nonEmptyId),
 			workId,
 			assetId: nonEmptyId,
@@ -484,6 +496,7 @@ export const bibleAssetsCommands = {
 	},
 	'bibleAssets.adoptCandidate': {
 		input: obj({
+			...failureContext,
 			workId,
 			assetId: nonEmptyId,
 			candidateId: nonEmptyId,

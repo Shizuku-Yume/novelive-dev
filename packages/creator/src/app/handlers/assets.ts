@@ -12,6 +12,7 @@ import {
 	claimFailure,
 	type DomainProject,
 	DomainProjectError,
+	failureTarget,
 	getAssetCandidate,
 	getAttempt,
 	replaceAssetWithLocalUpload,
@@ -69,7 +70,7 @@ export async function refreshAssetPublications(
 		missingRefs: [...new Set(publications.flatMap((p) => p.missingRefs))],
 	}
 }
-function receipt(project: DomainProject, input: FailureBinding) {
+export function receipt(project: DomainProject, input: FailureBinding) {
 	const resolution = selectedResolution(project, input)!
 	const attempt = getAttempt(project, input.workId, resolution.attemptId)
 	return {
@@ -116,7 +117,7 @@ async function local(
 				}
 			}
 			const a = validateFailure(project, input)
-			const asset = project.store.getAsset(workId, assetId)!
+			const asset = failureTarget(project, a)
 			const work = project.store.getWork(workId)!
 			const db = project.database
 			if (choice === 'skip') {
@@ -167,6 +168,7 @@ async function local(
 						: await replaceAssetWithLocalUpload(project, {
 								...target,
 								kind: asset.kind,
+								metadata: asset.metadata,
 								imageData: Buffer.from(details!.dataBase64!, 'base64'),
 								note: details?.note,
 							})
@@ -197,6 +199,7 @@ async function local(
 					assetId,
 					volumeId: work.volumeId,
 					kind: asset.kind,
+					metadata: asset.metadata,
 					targetRevision: expectedRevision,
 					bytes,
 					signal,
@@ -244,7 +247,7 @@ async function local(
 			}
 			db.prepare(
 				'UPDATE asset_resolution SET result_ref=? WHERE failed_attempt_id=?',
-			).run(JSON.stringify(result), a.attemptId)
+			).run(JSON.stringify({ ...result, expectedRevision }), a.attemptId)
 			const selectedReceipt = receipt(project, input)
 			ctx.publishWorkEvent(workId, {
 				type: 'workflow.assetChanged',
@@ -337,7 +340,7 @@ export const assetHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				const project = await ctx.openProjectForWork(input.workId)
 				const { workId, assetId, instruction } = input
 				const failed = validateFailure(project, input)
-				const asset = project.store.getAsset(workId, assetId)!
+				const asset = failureTarget(project, failed)
 				const previousVisual = failed.input.description
 				const candidate = failed.candidateId
 					? getAssetCandidate(project, failed.candidateId)

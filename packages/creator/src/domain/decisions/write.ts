@@ -3,6 +3,7 @@ import {
 	adoptFormalAssetCandidate,
 	candidateFilesForTarget,
 	decideAssetCandidateTarget,
+	failureTarget,
 	getAssetCandidate,
 	getAttempt,
 	retryDemand,
@@ -88,7 +89,15 @@ function recordOrdinary(
 		actionKind === 'batch_redraw' ||
 		actionKind === 'art.desensitize'
 	) {
-		const asset = project.store.getAsset(workId, targetId) ?? conflict()
+		const asset =
+			actionKind === 'art.desensitize' &&
+			typeof payload.failedAttemptId === 'string'
+				? failureTarget(
+						project,
+						getAttempt(project, workId, payload.failedAttemptId),
+					)
+				: (project.store.getAsset(workId, targetId) ?? conflict())
+		if (asset.assetId !== targetId) conflict()
 		const revised =
 			actionKind === 'batch_redraw'
 				? project.store.updateAssetStatus(workId, targetId, 'stale', {

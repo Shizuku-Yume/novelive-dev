@@ -56,6 +56,7 @@ export {
 	replaceAssetWithLocalUpload,
 	writeAssetPlaceholder,
 } from './store'
+export { primaryStyle } from './style'
 export {
 	convertToStandardWebp,
 	DomainAssetError,

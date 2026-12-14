@@ -2,6 +2,7 @@ import { sanitizeUserFacingError } from '../../agent-runtime'
 import type { CrewQueueSnapshotDto } from '../../contract/queue'
 import {
 	assessTasks,
+	duringProduction,
 	ExecutionStore,
 	intent,
 	type ProductionDemand,
@@ -31,6 +32,7 @@ export interface WorkRunOutcome {
 		| 'needs_attention'
 		| 'preempted'
 	detail?: string
+	disposition?: 'awaiting_assets' | 'not_dispatched'
 }
 export type WorkRunnerFn = (
 	workId: string,
@@ -347,7 +349,9 @@ export class ProductionSlotQueue {
 			this.publish()
 			let result: WorkRunOutcome
 			try {
-				result = await this.options.runner(workId, controller.signal, task)
+				result = await duringProduction(project, task, () =>
+					this.options.runner(workId, controller.signal, task),
+				)
 			} catch (error) {
 				result = {
 					status: 'needs_attention',
@@ -372,7 +376,10 @@ export class ProductionSlotQueue {
 						).run(result.detail ?? null, workId)
 					return
 				}
-				if (result.status === 'needs_attention' && task.kind !== 'asset') {
+				if (
+					result.status === 'needs_attention' &&
+					result.disposition !== 'awaiting_assets'
+				) {
 					store.interrupt(task.executionId, 'needs_attention')
 					indexInterruptions(project, workId)
 					db.prepare(
