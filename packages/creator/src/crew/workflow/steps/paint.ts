@@ -1,20 +1,26 @@
 import { sanitizeUserFacingError } from '../../../agent-runtime'
 import {
 	assetCardLabel,
+	assetInputChanged,
 	attemptForTask,
 	attemptIsCurrent,
 	failAttempt,
 	getAssetCandidate,
 	getAttempt,
 	listAssetCandidates,
-	transition,
 } from '../../../domain/assets'
 import {
 	ExecutionStore,
+	hasPendingDemand,
 	type ProductionDemand,
 } from '../../../domain/execution'
+import { adaptationChapters } from '../../../domain/outline'
 import { DomainProjectError } from '../../../domain/project'
-import { publishChapter, referencedChapters } from '../../../domain/publication'
+import {
+	currentPublicationId,
+	publishChapter,
+	referencedChapters,
+} from '../../../domain/publication'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -33,6 +39,7 @@ import type { WorkRunOutcome } from '../queue'
 import { isAbortError } from '../recovery'
 import {
 	assetRecordToPoolTask,
+	availableImageTasks,
 	checkStepGate,
 	collectPendingChapterAssets,
 	computeWorkflowStepHash,
@@ -265,7 +272,9 @@ export async function executeAssetBatch(
 			((inspectInput: AssetPoolInspectInput) =>
 				defaultInspectAsset(ctx, input.workId, input.volumeId, inspectInput)))
 
-	return ctx.assetPool.runBatch(input.tasks, {
+	// 自定义收集器与单图也使用相同的目标校验。
+	const tasks = availableImageTasks(ctx.project, input.workId, input.tasks)
+	return ctx.assetPool.runBatch(tasks, {
 		project: ctx.project,
 		workId: input.workId,
 		volumeId: input.volumeId,
@@ -292,7 +301,7 @@ export async function executeAssetBatch(
 export async function runSingleAsset(
 	ctx: StepExecutionContext,
 	demand: ProductionDemand,
-	reviewPublication: (chapterId: string) => void,
+	reviewPublication: (chapterId: string) => WorkRunOutcome | undefined,
 	signal?: AbortSignal,
 ): Promise<WorkRunOutcome> {
 	const { workId, taskId } = demand
@@ -317,15 +326,14 @@ export async function runSingleAsset(
 				a.requestKey,
 				a.requestKey,
 			)
-	if (
-		(a.status !== 'queued' && !resume) ||
-		!asset ||
-		!attemptIsCurrent(project, a)
-	) {
-		if (a.status === 'queued')
-			transition(project, a, 'superseded', {
-				error: '创作依据已经更新，原绘制不再执行。',
-			})
+	if (!asset || !attemptIsCurrent(project, a) || a.status === 'superseded') {
+		return {
+			status: 'needs_attention',
+			disposition: 'superseded',
+			detail: assetInputChanged,
+		}
+	}
+	if (a.status !== 'queued' && !resume) {
 		if (a.status === 'painting' || a.status === 'inspecting')
 			failAttempt(project, a, '绘制结果尚未核实。', 'unknown')
 		return {
@@ -359,11 +367,15 @@ export async function runSingleAsset(
 			status: 'needs_attention',
 			detail,
 			disposition:
-				final.status === 'failed' || final.status === 'placeholder'
-					? 'awaiting_assets'
-					: 'not_dispatched',
+				final.status === 'superseded'
+					? 'superseded'
+					: final.status === 'failed' || final.status === 'placeholder'
+						? 'awaiting_assets'
+						: 'not_dispatched',
 		}
 	}
+	let gate: WorkRunOutcome | undefined
+	let missingRequired = false
 	for (const chapterId of referencedChapters(
 		project.database,
 		workId,
@@ -381,8 +393,9 @@ export async function runSingleAsset(
 			revision,
 			signal,
 		)
-		if (result.changed) reviewPublication(chapterId)
-		if (result.changed)
+		if (result.publication.missingRefs.length) missingRequired = true
+		if (result.changed) {
+			gate = reviewPublication(chapterId) ?? gate
 			ctx.emit({
 				type: 'chapter_published',
 				workId,
@@ -390,8 +403,24 @@ export async function runSingleAsset(
 				seq: chapter.seq,
 				publication: result.publication,
 			})
+		}
 	}
-	ctx.emit({ type: 'work_completed', workId, needsAttention: false })
+	if (gate) return gate
+	// 单图只交付本目标。门禁、尚未发布的章和其余制作需求独立于这张图。
+	if (
+		missingRequired ||
+		adaptationChapters(project, workId).some(
+			(chapter) => !currentPublicationId(project, workId, chapter.chapterId),
+		) ||
+		project.database
+			.prepare(
+				"SELECT 1 FROM crew_item WHERE work_id=? AND status='open' AND blocking_scope='asset'",
+			)
+			.get(workId)
+	)
+		return { status: 'needs_attention', disposition: 'awaiting_assets' }
+	if (!hasPendingDemand(project, workId))
+		ctx.emit({ type: 'work_completed', workId, needsAttention: false })
 	return { status: 'done' }
 }
 

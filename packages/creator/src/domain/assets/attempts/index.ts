@@ -8,8 +8,10 @@ import type {
 import type { ContentRef, InputRef } from '../../../contract/refs'
 import {
 	ExecutionStore,
+	interruptedImageExecution,
 	type ProductionDemand,
 	productionDemand,
+	requestTask,
 } from '../../execution'
 import { finishItem, upsertItem } from '../../items'
 import { type DomainProject, DomainProjectError } from '../../project'
@@ -200,19 +202,62 @@ export function trackImageRequest(
 ) {
 	const attempt = currentAttempt(project, workId, assetId)
 	if (!attempt) return
-	const captured = {
-		...attempt.input,
-		baseAssetId: input.baseAssetId ?? attempt.input.baseAssetId,
-		baseRef: input.baseRef,
-		styleRef: input.styleRef,
-		styleSnapshotRef: input.styleSnapshotRef,
-	}
+	const captured = attempt.input.styleSnapshotRef
+		? attempt.input
+		: {
+				...attempt.input,
+				baseAssetId: input.baseAssetId ?? attempt.input.baseAssetId,
+				baseRef: input.baseRef,
+				styleRef: input.styleRef,
+				styleSnapshotRef: input.styleSnapshotRef,
+			}
 	project.database
 		.prepare(
-			'UPDATE asset_attempt SET request_key=?,input_ref=? WHERE attempt_id=?',
+			'UPDATE asset_attempt SET request_key=?,provider_ref=NULL,input_ref=? WHERE attempt_id=?',
 		)
 		.run(requestKey, JSON.stringify(captured), attempt.attemptId)
+	// 批次执行没有单一图片输入；单图首次取得实际快照时，同步本次执行，重启后沿用。
+	if (!attempt.input.styleSnapshotRef)
+		project.database
+			.prepare(
+				"UPDATE task_execution SET input_ref=? WHERE execution_id=? AND task_id=? AND task_kind='asset' AND status='running'",
+			)
+			.run(JSON.stringify(captured), attempt.executionId, attempt.taskId)
 }
+
+// 只恢复本次请求绑定的绘制；普通批次已经交付时，单独排回这张图，不重开整批。
+export function approveImageRetry(
+	project: DomainProject,
+	workId: string,
+	requestKey: string,
+	assetId: string,
+	ownerExecutionId: string,
+) {
+	const db = project.database
+	const row = db
+		.prepare(
+			"SELECT a.attempt_id,e.task_kind FROM asset_attempt a JOIN task_execution e ON e.execution_id=a.execution_id AND e.work_id=a.work_id WHERE a.work_id=? AND a.request_key=? AND a.asset_id=? AND a.execution_id=? AND a.status IN ('unknown','interrupted','painting')",
+		)
+		.get(workId, requestKey, assetId, ownerExecutionId)
+	if (!row) return
+	const a = getAttempt(project, workId, String(row.attempt_id))
+	db.prepare(
+		"UPDATE crew_item SET status='in_progress' WHERE work_id=? AND item_id=? AND failed_attempt_id=? AND source_kind='asset_failure' AND status='open'",
+	).run(workId, a.itemId, a.attemptId)
+	if (row.task_kind === 'asset') {
+		transition(project, a, 'interrupted')
+	} else {
+		const executionId = requestTask(project, {
+			...productionDemand(workId),
+			kind: 'asset',
+			targetId: assetId,
+			taskId: a.taskId,
+			inputRef: a.input,
+		})
+		transition(project, a, 'queued', { executionId })
+	}
+}
+
 export function attemptIsCurrent(project: DomainProject, attempt: Attempt) {
 	const { workId, assetId, input } = attempt
 	const chapter = input.chapterId
@@ -240,6 +285,68 @@ export function attemptIsCurrent(project: DomainProject, attempt: Attempt) {
 				?.contentId === input.baseRef?.contentId)
 	)
 }
+
+// 旧选择的回执始终指向原尝试。仍缺件时，用当前正式依据给同一事项一个新的处理身份。
+export const assetInputChanged = '创作依据已经更新，请重新处理这张图。'
+export function supersedeAssetTask(
+	project: DomainProject,
+	task: ProductionDemand,
+) {
+	const { workId, taskId, executionId } = task
+	const a = attemptForTask(project, workId, taskId)
+	if (!a) throw new DomainProjectError('not_found', '找不到要结清的绘制。')
+	const { assetId, itemId, sessionId, groupId, input } = a
+	const image =
+		a.requestKey &&
+		interruptedImageExecution(project, workId, assetId, a.requestKey)
+	if (image) new ExecutionStore(project).supersede(image)
+	transition(project, a, 'superseded', {
+		error: assetInputChanged,
+		executionId,
+	})
+	const asset = project.store.getAsset(workId, assetId)
+	if (!asset || (asset.currentContent && asset.status !== 'stale')) {
+		finishItem(project, workId, itemId, 'resolved')
+		return
+	}
+	const chapter = input.chapterId
+		? project.database
+				.prepare(
+					'SELECT revision,publication_id FROM chapter WHERE work_id=? AND chapter_id=?',
+				)
+				.get(workId, input.chapterId)
+		: undefined
+	const baseAssetId = asset.baseAssetId ?? input.baseAssetId
+	const next = createAttempt(project, {
+		workId,
+		assetId,
+		itemId,
+		sessionId,
+		groupId,
+		executionId,
+		input: {
+			...input,
+			assetRevision: asset.revision,
+			inputChapterRevision: chapter ? Number(chapter.revision) : undefined,
+			publicationId: chapter?.publication_id
+				? String(chapter.publication_id)
+				: undefined,
+			contentRef: asset.currentContent ?? undefined,
+			baseAssetId,
+			baseRef: baseAssetId
+				? (project.store.getAsset(workId, baseAssetId)?.currentContent ??
+					undefined)
+				: undefined,
+			styleRef:
+				asset.kind === 'style'
+					? undefined
+					: (primaryStyle(project, workId)?.currentContent ?? undefined),
+			styleSnapshotRef: undefined,
+		},
+	})
+	failAttempt(project, next, assetInputChanged)
+}
+
 export function requireCurrentAttempt(
 	project: DomainProject,
 	workId: string,

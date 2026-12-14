@@ -48,12 +48,48 @@ export function readModelRequest(
 		.get(requestKey) as ModelRequest | undefined
 }
 
+// 绘图归属可以是手动会话、常规制作或单图；相互排斥的是同作品的实际绘制目标。
+export function unverifiedImageRequests(
+	project: DomainProject,
+	workId: string,
+) {
+	const rows = project.database
+		.prepare(
+			"SELECT r.target_id, r.request_key FROM model_request r JOIN task_execution e USING(execution_id) WHERE e.work_id=? AND json_extract(e.input_ref,'$.assetId')=r.target_id AND r.state IN ('requested','accepted','unknown') AND r.retry_approved_at IS NULL",
+		)
+		.all(workId)
+	return new Map(rows.map((r) => [String(r.target_id), String(r.request_key)]))
+}
+
+// 请求授权只对应这一次实际绘图执行。真正再发时才接续它，保留原执行输入和前后关系。
+export function interruptedImageExecution(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+	requestKey: string,
+) {
+	const row = project.database
+		.prepare(
+			`SELECT e.execution_id FROM task_execution e JOIN model_request r USING(execution_id)
+		WHERE e.work_id=? AND r.target_id=? AND r.request_key=? AND e.task_kind IS NULL
+		AND e.status='interrupted' AND (r.retry_approved_at IS NOT NULL OR r.state='rejected')`,
+		)
+		.get(workId, assetId, requestKey)
+	return row ? String(row.execution_id) : undefined
+}
+
 export type ModelRequestInput = {
 	requestKey?: string
 	targetId: string
 } & (
 	| { executionId: string }
-	| { workId: string; sessionId?: string; inputRef: InputRef; taskId?: string }
+	| {
+			workId: string
+			sessionId?: string
+			inputRef: InputRef
+			taskId?: string
+			resumeImageRequestKey?: string
+	  }
 )
 
 export function startModelRequest(
@@ -71,7 +107,20 @@ export function startModelRequest(
 				requestKey,
 			)
 		const id = ownsExecution ? randomUUID() : input.executionId
-		if (ownsExecution) {
+		if (ownsExecution && input.resumeImageRequestKey) {
+			const previous = interruptedImageExecution(
+				project,
+				input.workId,
+				input.targetId,
+				input.resumeImageRequestKey,
+			)
+			if (!previous)
+				throw new DomainProjectError(
+					'conflict',
+					'该图片请求尚未获准接续，或已经接续。',
+				)
+			executions.resume(previous, id)
+		} else if (ownsExecution) {
 			executions.create({
 				taskId: input.taskId ?? randomUUID(),
 				executionId: id,

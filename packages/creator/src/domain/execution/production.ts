@@ -3,7 +3,7 @@ import type { CrewQueueSnapshotDto, ResumeRef } from '../../contract/queue'
 import type { InputRef } from '../../contract/refs'
 import { type DomainProject, DomainProjectError } from '../project'
 import { ExecutionStore } from './executions'
-import { productionOwnerJoin } from './requests'
+import { productionOwnerJoin, unverifiedImageRequests } from './requests'
 
 export type ProductionDemand = {
 	workId: string
@@ -67,6 +67,15 @@ export function requestTask(project: DomainProject, demand: ProductionDemand) {
 		if (intent(project, workId).manualStop) store.hold(executionId)
 		return executionId
 	})
+}
+export function hasPendingDemand(project: DomainProject, workId: string) {
+	return Boolean(
+		project.database
+			.prepare(
+				"SELECT 1 FROM task_execution WHERE work_id=? AND task_kind IS NOT NULL AND status IN ('queued','held','interrupted')",
+			)
+			.get(workId),
+	)
 }
 export function productionDemand(
 	workId: string,
@@ -155,6 +164,7 @@ export function assessTasks(project: DomainProject, workId: string) {
  AND owner.execution_id IS NOT NULL
  AND r.state IN ('unknown','requested','accepted') AND r.retry_approved_at IS NULL`)
 		.all(workId)
+	const unverified = unverifiedImageRequests(project, workId)
 	const runnable: ProductionDemand[] = []
 	const activeTaskIds: string[] = []
 	const blockingItemIds = new Set<string>()
@@ -171,7 +181,12 @@ export function assessTasks(project: DomainProject, workId: string) {
 				(row.kind === 'production' && r.task_kind === 'production') ||
 				(row.kind === 'asset' && r.target_id === row.targetId),
 		)
-		if (unknown.length) {
+		const image =
+			row.kind === 'asset' && row.targetId
+				? unverified.get(row.targetId)
+				: undefined
+		if (unknown.length || image) {
+			if (image) blockingItemIds.add(image)
 			for (const r of unknown) blockingItemIds.add(String(r.request_key))
 			reason = '模型结果不明，请先核对交付凭据。'
 			continue
@@ -258,11 +273,6 @@ export function startTask(project: DomainProject, demand: ProductionDemand) {
 			execution.status === 'interrupted'
 				? store.resume(execution.executionId)
 				: store.start(execution.executionId)
-		project.database
-			.prepare(
-				"UPDATE crew_item SET status='resolved' WHERE work_id=? AND source_kind='interruption' AND source_id=?",
-			)
-			.run(demand.workId, execution.executionId)
 		return { ...demand, executionId: started.executionId }
 	})
 }

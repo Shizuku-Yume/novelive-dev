@@ -1,3 +1,4 @@
+import { formatVersion, projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import { getAttempt } from '../../../packages/creator/src/domain'
 import { bindDecision, replayScenario } from '../../fixtures/crew-decisions'
@@ -14,6 +15,7 @@ import {
 	scene,
 	start,
 	upload,
+	volumeId,
 	workId,
 } from '../../fixtures/v8-k6'
 import { workB } from '../../fixtures/work-packages/series'
@@ -811,14 +813,30 @@ it('G2 B1：画师复用手动会话，停止后的未知图片请求也不能�
 	)
 })
 
-it('G2 B4：未发请求即停止的单图重试必须按原尝试接续，不能空交付', async () => {
+it('G2R2 N3 / G2 B4：未发请求即停止的单图重试必须按原尝试接续，不能空交付', async () => {
 	let entered = Promise.withResolvers<void>(),
 		release = Promise.withResolvers<void>()
 	let images: string[] = []
+	let styleReferences: Buffer[][] = []
 	let hold = false
 	await replayScenario(
 		async (h, p) => {
 			const assetId = 'cg-bridge'
+			const style = projectFiles.style({ workId, volumeId, level: 'work' })
+			const path = 'assets/frozen-style.png'
+			const reference = await picture('blue')
+			await p.writeFile(path, reference)
+			await p.write(style, {
+				formatVersion,
+				entries: [
+					{
+						id: 'style',
+						status: 'confirmed',
+						description: '水彩庭院',
+						references: [{ path, description: '旧水彩参考' }],
+					},
+				],
+			})
 			pending(p, assetId)
 			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
 			await plan(h, p)
@@ -851,11 +869,38 @@ it('G2 B4：未发请求即停止的单图重试必须按原尝试接续，不�
 				requestKey: null,
 			})
 			expect(images).toHaveLength(1)
+			const snapshot = frozen.input.styleSnapshotRef
+			if (!snapshot) throw new Error('未冻结绘制的画风输入。')
+			const bytes = await p.readFile(snapshot.path)
+			expect(images[0]).toContain('水彩庭院')
+			await p.writeFile(path, await picture('red'))
+			await p.write(style, {
+				formatVersion,
+				entries: [
+					{ id: 'style', status: 'confirmed', description: '更换后的水墨风' },
+				],
+			})
 			await h.restart()
 			await h.call('crew.resume', { workId })
 			await h.idle()
 			expect(images).toHaveLength(2)
 			const resumed = getAttempt(p, workId, retry.attemptId)
+			expect.soft(images[1]).toContain('水彩庭院')
+			expect(styleReferences).toEqual([[reference], [reference]])
+			expect.soft(images[1]).not.toContain('更换后的水墨风')
+			expect.soft(resumed.input.styleSnapshotRef).toEqual(snapshot)
+			expect(await p.readFile(snapshot.path)).toEqual(bytes)
+			const refs = p.database
+				.prepare(
+					"SELECT json_extract(input_ref,'$.styleSnapshotRef.contentId') AS digest FROM task_execution WHERE execution_id=? OR execution_id=(SELECT execution_id FROM model_request WHERE request_key=?)",
+				)
+				.all(resumed.executionId, resumed.requestKey)
+			expect
+				.soft(refs)
+				.toEqual([
+					{ digest: snapshot.contentId },
+					{ digest: snapshot.contentId },
+				])
 			expect(resumed).toMatchObject({
 				status: 'adopted',
 				taskId: frozen.taskId,
@@ -881,14 +926,24 @@ it('G2 B4：未发请求即停止的单图重试必须按原尝试接续，不�
 		},
 		(p, _b, mode) => {
 			hold = false
+			styleReferences = []
 			entered = Promise.withResolvers<void>()
 			release = Promise.withResolvers<void>()
 			let first = true
-			const transport = artTransport(p, mode, () => {
-				if (!first) return 'draw'
-				first = false
-				return 'refuse'
-			})
+			const transport = artTransport(
+				p,
+				mode,
+				() => {
+					if (!first) return 'draw'
+					first = false
+					return 'refuse'
+				},
+				async (_prompt, refs) => {
+					styleReferences.push(
+						refs.filter((r) => r.role === 'style').map((r) => r.bytes),
+					)
+				},
+			)
 			images = transport.requests
 			return {
 				...transport,
@@ -1135,5 +1190,83 @@ it('G2 B6 追加：原修订未变化，未绑定失败的旧上传不能覆盖�
 			).toMatchObject({ choice: 'same', claimId: retry.claimId })
 		},
 		(p, _b, mode) => ({ ...artTransport(p, mode), offlineTurn: assistant }),
+	)
+})
+
+it('G2R2 N3：正式画风改变后旧执行终结，旧选择仍回显，缺件交回新失败身份', async () => {
+	let images: string[] = []
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await start(h)
+			const { binding } = await failure(h, assetId)
+			await h.call('crew.stop', { workId })
+			const retry = await h.call('workflow.asset.retry', {
+				...binding,
+				mode: 'same',
+			})
+			const a = getAttempt(p, workId, retry.attemptId)
+			const style = p.store.getAsset(workId, 'main_visual')
+			if (!style) throw new Error('未采用主视觉。')
+			const changed = await h
+				.call('bibleAssets.replaceUpload', {
+					workId,
+					assetId: 'main_visual',
+					targetRevision: style.revision,
+					kind: 'style',
+					dataBase64: (await picture('magenta')).toString('base64'),
+				})
+				.then(requireFormalWrite)
+			await h.call('crew.resume', { workId })
+			const queue = await h.idle()
+			expect(getAttempt(p, workId, a.attemptId).status).toBe('superseded')
+			const executions = () =>
+				p.database
+					.prepare(
+						'SELECT status FROM task_execution WHERE task_id=? ORDER BY rowid',
+					)
+					.all(a.taskId)
+			expect.soft(executions()).toEqual([{ status: 'superseded' }])
+			expect
+				.soft(queue.entries.find((e) => e.workId === workId))
+				.toMatchObject({
+					resumeRequired: false,
+					resumeRefs: [],
+					state: 'needs_attention',
+				})
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect.soft(executions()).toEqual([{ status: 'superseded' }])
+			expect(images).toHaveLength(1)
+			expect(
+				(await h.call('workflow.asset.usePlaceholder', binding)).receipt,
+			).toMatchObject({
+				claimId: retry.claimId,
+				attemptId: retry.attemptId,
+				choice: 'same',
+				status: 'superseded',
+			})
+			const fresh = await failure(h, assetId)
+			expect(fresh.item.status).toBe('open')
+			expect(fresh.binding.itemId).toBe(binding.itemId)
+			expect(fresh.binding.failedAttemptId).not.toBe(binding.failedAttemptId)
+			expect(
+				getAttempt(p, workId, fresh.binding.failedAttemptId).input.styleRef,
+			).toEqual(changed.currentContent)
+			expect(
+				(await h.call('workflow.asset.usePlaceholder', fresh.binding)).receipt,
+			).toMatchObject({ choice: 'placeholder' })
+			await h.idle()
+			expect(images).toHaveLength(1)
+		},
+		(p, _b, mode) => {
+			const transport = artTransport(p, mode)
+			images = transport.requests
+			return { ...transport, offlineTurn: assistant }
+		},
 	)
 })

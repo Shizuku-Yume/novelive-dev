@@ -14,19 +14,24 @@ import {
 	sanitizeCardText,
 	type UiCard,
 } from '../../../agent-runtime'
+import type { ContentRef } from '../../../contract/refs'
 import {
 	assetCandidateDisplayLabel,
 	assetCardLabel,
 	assetCardLabelNamesFromBible,
 	contentRefForBytes,
+	currentAttempt,
 	listAssetReferences,
 	primaryStyle,
 	registerPainterCandidate,
 	trackImageRequest,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
-import { startModelRequest } from '../../../domain/execution'
-import type { AssetKind } from '../../../domain/project'
+import {
+	startModelRequest,
+	unverifiedImageRequests,
+} from '../../../domain/execution'
+import { type AssetKind, DomainProjectError } from '../../../domain/project'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf } from './directives'
 import { artError, translateArtError } from './errors'
@@ -136,8 +141,46 @@ function selectStyleRefsForKind(
 	}))
 }
 
+type StyleSnapshot = {
+	style: Style | null
+	references: { source: string; data: string }[]
+}
+
+async function readFrozenBytes(ctx: ArtToolsContext, ref: ContentRef) {
+	const bytes = await ctx.project.readFile(ref.path)
+	if (contentRefForBytes(ref.path, bytes).contentId !== ref.contentId)
+		throw new DomainProjectError(
+			'invalid_document',
+			'原绘制的参考资料与快照不一致。',
+		)
+	return bytes
+}
+
+async function saveStyleSnapshot(
+	ctx: ArtToolsContext,
+	style: Style | undefined,
+	refs: ArtPaintReference[],
+	signal?: AbortSignal,
+) {
+	const snapshot = Buffer.from(
+		JSON.stringify({
+			style: style ?? null,
+			references: refs.flatMap((ref) =>
+				ref.role === 'style' && ref.bytes
+					? [{ source: ref.path, data: ref.bytes.toString('base64') }]
+					: [],
+			),
+		} satisfies StyleSnapshot),
+	)
+	const prefix = `volumes/${ctx.volumeId}/works/${ctx.workId}/inputs/image-style`
+	const ref = contentRefForBytes(prefix, snapshot)
+	ref.path = `${prefix}/${ref.contentId}.json`
+	if (!(await ctx.project.exists(ref.path)))
+		await ctx.project.writeFile(ref.path, snapshot, signal)
+	return ref
+}
+
 export function createArtPaintTool(ctx: ArtToolsContext) {
-	const unsettledAssets = new Set<string>()
 	const artPaint = defineCrewTool<typeof artPaintSchema, ArtPaintDetails>({
 		name: 'art_paint',
 		label: '绘制美术候选图',
@@ -167,15 +210,6 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						referenceCount: 0,
 					},
 				)
-			}
-
-			if (unsettledAssets.has(params.assetId)) {
-				return artError<ArtPaintDetails>('该图的上一请求尚未核实。', {
-					assetId: params.assetId,
-					checkPassed: false,
-					requestUncertain: true,
-					referenceCount: 0,
-				})
 			}
 
 			const slotInputs = [
@@ -214,9 +248,21 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			}
 
 			const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
-			const styleEntry = bible.style[0]
-			const styleRef =
-				params.kind === 'main-visual'
+			const attempt = currentAttempt(ctx.project, ctx.workId, params.assetId)
+			const frozen = attempt?.input
+			const snapshot: StyleSnapshot | undefined = frozen?.styleSnapshotRef
+				? JSON.parse(
+						(await readFrozenBytes(ctx, frozen.styleSnapshotRef)).toString(
+							'utf8',
+						),
+					)
+				: undefined
+			const styleEntry = snapshot
+				? (snapshot.style ?? undefined)
+				: bible.style[0]
+			const styleRef = snapshot
+				? (frozen?.styleRef ?? null)
+				: params.kind === 'main-visual'
 					? null
 					: (primaryStyle(ctx.project, ctx.workId)?.currentContent ?? null)
 			const styleText = styleEntry
@@ -253,10 +299,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			const assembledRefs: ArtPaintReference[] = []
 			const styleLimit = Math.min(ctx.maxStyleReferences ?? 3, 3)
 
-			let resolvedBaseAssetId = params.baseAssetId
+			let resolvedBaseAssetId = snapshot
+				? frozen?.baseAssetId
+				: params.baseAssetId
 			if (derived) {
 				const baseAssetId =
-					params.baseAssetId ??
+					resolvedBaseAssetId ??
 					(params.kind === 'expression'
 						? `${assetPrefixOf(params.assetId)}/neutral`
 						: resolveLocationBaseAssetId(
@@ -266,10 +314,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							))
 				resolvedBaseAssetId = baseAssetId
 				const baseRecord = ctx.project.store.getAsset(ctx.workId, baseAssetId)
+				const baseSnapshot = snapshot ? frozen?.baseRef : undefined
 				const basePath =
+					baseSnapshot?.path ??
 					baseRecord?.filePath ??
 					defaultAssetFilePath(ctx.volumeId, ctx.workId, baseAssetId)
-				const baseBytes = await readOptionalProjectBytes(ctx.project, basePath)
+				const baseBytes = baseSnapshot
+					? await readFrozenBytes(ctx, baseSnapshot)
+					: await readOptionalProjectBytes(ctx.project, basePath)
 				if (!baseBytes) {
 					return artError<ArtPaintDetails>(
 						`未找到基准资产「${baseAssetId}」的图像文件，请先完成基准图绘制。`,
@@ -288,15 +340,34 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					bytes: baseBytes,
 				})
 			} else {
-				const styleRefs = selectStyleRefsForKind(
-					styleEntry,
-					params.kind,
-					styleLimit,
-				)
-				for (const ref of styleRefs) {
-					const bytes = await readOptionalProjectBytes(ctx.project, ref.path)
-					if (bytes) {
-						assembledRefs.push({ ...ref, bytes })
+				if (snapshot) {
+					for (const { source, data } of snapshot.references) {
+						const styleRef = styleEntry?.references?.find(
+							(ref) => ref.path === source,
+						)
+						if (!styleRef)
+							throw new DomainProjectError(
+								'invalid_document',
+								'原绘制快照中的画风参考不完整。',
+							)
+						assembledRefs.push({
+							path: source,
+							role: 'style',
+							label: styleRef.description,
+							bytes: Buffer.from(data, 'base64'),
+						})
+					}
+				} else {
+					const styleRefs = selectStyleRefsForKind(
+						styleEntry,
+						params.kind,
+						styleLimit,
+					)
+					for (const ref of styleRefs) {
+						const bytes = await readOptionalProjectBytes(ctx.project, ref.path)
+						if (bytes) {
+							assembledRefs.push({ ...ref, bytes })
+						}
 					}
 				}
 				if (character?.references?.[0]) {
@@ -391,30 +462,28 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					await ctx.project.writeFile(baseRef.path, baseImage.bytes, signal)
 				}
 			}
-			const snapshot = Buffer.from(
-				JSON.stringify({
-					style: styleEntry ?? null,
-					references: assembledRefs
-						.filter((ref) => ref.role === 'style' && ref.bytes)
-						.map((ref) => ({
-							source: ref.path,
-							data: ref.bytes?.toString('base64'),
-						})),
-				}),
-			)
-			const snapshotPrefix = `${inputDir}/image-style`
-			const styleSnapshotRef = contentRefForBytes(snapshotPrefix, snapshot)
-			styleSnapshotRef.path = `${snapshotPrefix}/${styleSnapshotRef.contentId}.json`
-			if (!(await ctx.project.exists(styleSnapshotRef.path))) {
-				await ctx.project.writeFile(styleSnapshotRef.path, snapshot, signal)
-			}
+			const styleSnapshotRef =
+				frozen?.styleSnapshotRef ??
+				(await saveStyleSnapshot(ctx, styleEntry, assembledRefs, signal))
 			const targetRevision =
 				ctx.project.store.getAsset(ctx.workId, params.assetId)?.revision ?? 0
 			signal?.throwIfAborted()
+			if (
+				unverifiedImageRequests(ctx.project, ctx.workId).has(params.assetId)
+			) {
+				return artError<ArtPaintDetails>('该图的上一请求尚未核实。', {
+					assetId: params.assetId,
+					checkPassed: false,
+					requestUncertain: true,
+					referenceCount: 0,
+				})
+			}
+
 			const request = startModelRequest(ctx.project, {
 				workId: ctx.workId,
 				sessionId: ctx.sessionId,
 				targetId: params.assetId,
+				resumeImageRequestKey: attempt?.requestKey ?? undefined,
 				inputRef: {
 					assetId: params.assetId,
 					assetRevision: targetRevision,
@@ -500,7 +569,6 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						!(error instanceof AgentRuntimeError) ||
 						error.code === 'network_error'
 					if (requestUncertain) {
-						unsettledAssets.add(params.assetId)
 						return artError<ArtPaintDetails>(
 							'图片请求结果尚未核实，请在确认后再处理。',
 							{
@@ -646,7 +714,6 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			} catch (error) {
 				request.interrupt('图片交付被中断')
 				if (signal?.aborted) throw error
-				unsettledAssets.add(params.assetId)
 				return artError<ArtPaintDetails>('图片交付未完成，请先核对这次交付。', {
 					assetId: params.assetId,
 					checkPassed: false,

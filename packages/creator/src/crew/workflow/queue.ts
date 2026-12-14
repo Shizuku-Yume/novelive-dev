@@ -1,9 +1,11 @@
 import { sanitizeUserFacingError } from '../../agent-runtime'
 import type { CrewQueueSnapshotDto } from '../../contract/queue'
+import { supersedeAssetTask } from '../../domain/assets'
 import {
 	assessTasks,
 	duringProduction,
 	ExecutionStore,
+	hasPendingDemand,
 	intent,
 	type ProductionDemand,
 	productionDemand,
@@ -32,7 +34,7 @@ export interface WorkRunOutcome {
 		| 'needs_attention'
 		| 'preempted'
 	detail?: string
-	disposition?: 'awaiting_assets' | 'not_dispatched'
+	disposition?: 'awaiting_assets' | 'not_dispatched' | 'superseded'
 }
 export type WorkRunnerFn = (
 	workId: string,
@@ -376,7 +378,10 @@ export class ProductionSlotQueue {
 						).run(result.detail ?? null, workId)
 					return
 				}
-				if (
+				if (result.disposition === 'superseded') {
+					store.supersede(task.executionId)
+					supersedeAssetTask(project, task)
+				} else if (
 					result.status === 'needs_attention' &&
 					result.disposition !== 'awaiting_assets'
 				) {
@@ -386,8 +391,7 @@ export class ProductionSlotQueue {
 						"UPDATE work SET status='needs_attention',resume_required=1,queue_reason=? WHERE work_id=?",
 					).run(result.detail ?? null, workId)
 					return
-				}
-				store.deliver(task.executionId, result.status)
+				} else store.deliver(task.executionId, result.status)
 				db.prepare(
 					'UPDATE work SET resume_chapter_id=NULL,queue_reason=? WHERE work_id=?',
 				).run(result.detail ?? null, workId)
@@ -400,12 +404,7 @@ export class ProductionSlotQueue {
 						).run(workId)
 					}
 				}
-				const outstanding = db
-					.prepare(
-						"SELECT 1 FROM task_execution WHERE work_id=? AND task_kind IS NOT NULL AND status IN ('queued','held','interrupted')",
-					)
-					.get(workId)
-				if (!outstanding)
+				if (!hasPendingDemand(project, workId))
 					db.prepare(
 						'UPDATE work SET production_requested=0,status=? WHERE work_id=?',
 					).run(

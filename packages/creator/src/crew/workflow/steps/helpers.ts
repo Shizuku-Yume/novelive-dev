@@ -3,6 +3,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { TextContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
 import { resolveInheritedBible } from '../../../domain/bible'
+import { unverifiedImageRequests } from '../../../domain/execution'
 import type {
 	AnchorKind,
 	AssetRecord,
@@ -213,6 +214,15 @@ export function assetRecordToPoolTask(
 	}
 }
 
+export function availableImageTasks(
+	project: DomainProject,
+	workId: string,
+	tasks: readonly AssetPoolTask[],
+) {
+	const blocked = unverifiedImageRequests(project, workId)
+	return tasks.filter((task) => !blocked.has(task.assetId))
+}
+
 export function collectPendingInitialVisualTasks(
 	project: DomainProject,
 	workId: string,
@@ -242,8 +252,12 @@ export function collectPendingInitialVisualTasks(
 	for (const asset of pending) {
 		includeWithBase(asset)
 	}
-	return Array.from(selected.values()).map((asset) =>
-		assetRecordToPoolTask(asset, undefined, skipInspection),
+	return availableImageTasks(
+		project,
+		workId,
+		Array.from(selected.values()).map((asset) =>
+			assetRecordToPoolTask(asset, undefined, skipInspection),
+		),
 	)
 }
 
@@ -278,8 +292,12 @@ export function collectPendingChapterAssets(
 		}
 	}
 
-	return Array.from(selected.values()).map((asset) =>
-		assetRecordToPoolTask(asset, chapter.chapterId, skipInspection),
+	return availableImageTasks(
+		project,
+		workId,
+		Array.from(selected.values()).map((asset) =>
+			assetRecordToPoolTask(asset, chapter.chapterId, skipInspection),
+		),
 	)
 }
 

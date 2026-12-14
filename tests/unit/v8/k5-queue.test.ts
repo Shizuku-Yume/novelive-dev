@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { getAttempt } from '../../../packages/creator/src/domain'
 import {
 	ExecutionStore,
 	productionDemand,
@@ -17,6 +18,15 @@ import {
 	replayScenario,
 	volumeId,
 } from '../../fixtures/crew-decisions'
+import {
+	artTransport,
+	assistant,
+	failure,
+	pending,
+	plan,
+	scene,
+	start,
+} from '../../fixtures/v8-k6'
 import { workB, workA as workId } from '../../fixtures/work-packages/series'
 
 function productionRows(project: DomainProject) {
@@ -888,5 +898,245 @@ it('G2 B1：制作复用先打开的资料员会话，重启继续不能重发�
 			})
 		},
 		() => ({ statuses: [503, 200] }),
+	)
+})
+
+it('G2R2 N1：停止中的改画面请求未核实，重启后 held 常规制作也不能重发', async () => {
+	let entered = Promise.withResolvers<void>()
+	let release = Promise.withResolvers<void>()
+	let images: string[] = []
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-garden'
+			pending(p, assetId)
+			await scene(p, '@cg cg-garden\n: 石桥笼在雨里。 #bbbb')
+			await plan(h, p)
+			await start(h)
+			const { item, binding } = await failure(h, assetId)
+			if (!item.decisionRef) throw new Error('未产出改画面提案。')
+			const old = getAttempt(p, workId, binding.failedAttemptId)
+			await h.call('crew.stop', { workId })
+			await h.call(
+				'session.proposal.resolve',
+				bindDecision(item.decisionRef, {
+					assetId,
+					failedAttemptId: binding.failedAttemptId,
+					planRevision: old.input.planRevision,
+				}),
+			)
+			await h.call('crew.start', { workId })
+			await entered.promise
+			const stopping = h.call('crew.stop', { workId })
+			try {
+				await expect
+					.poll(
+						() =>
+							p.database
+								.prepare('SELECT manual_stop FROM work WHERE work_id=?')
+								.get(workId)?.manual_stop,
+					)
+					.toBe(1)
+			} finally {
+				release.resolve()
+			}
+			await stopping
+			expect(productionRows(p)).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ kind: 'asset', status: 'interrupted' }),
+					expect.objectContaining({ kind: 'production', status: 'held' }),
+				]),
+			)
+			expect(images).toHaveLength(2)
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(images).toHaveLength(2)
+			expect(
+				p.database
+					.prepare(
+						'SELECT state,retry_approved_at FROM model_request WHERE target_id=? ORDER BY rowid',
+					)
+					.all(assetId),
+			).toEqual([
+				{ state: 'delivered', retry_approved_at: null },
+				{ state: 'unknown', retry_approved_at: null },
+			])
+			expect(p.store.getAsset(workId, assetId)?.status).not.toBe('drawn')
+		},
+		(p, _b, mode) => {
+			entered = Promise.withResolvers<void>()
+			release = Promise.withResolvers<void>()
+			const transport = artTransport(
+				p,
+				mode,
+				() => (images.length === 1 ? 'refuse' : 'draw'),
+				async () => {
+					if (images.length === 2) {
+						entered.resolve()
+						await release.promise
+					}
+				},
+			)
+			images = transport.requests
+			return { ...transport, offlineTurn: assistant }
+		},
+	)
+})
+
+it('G2R2 N1：手动画师会话中的原图请求未知，只有精确授权才接续这次尝试一次', async () => {
+	let images: string[] = []
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-storm'
+			pending(p, assetId)
+			await scene(p, '@cg cg-storm\n: 从远处传来雷声。 #aaaa')
+			const { session } = await h.call('session.open', {
+				workId,
+				role: 'painter',
+				anchorKind: 'chapter',
+				anchorId: 'ch-1',
+			})
+			await plan(h, p)
+			await start(h)
+			const { binding } = await failure(h, assetId)
+			const retry = await h.call('workflow.asset.retry', {
+				...binding,
+				mode: 'same',
+			})
+			await h.idle()
+			await h.restart()
+			const a = getAttempt(p, workId, retry.attemptId)
+			expect(a).toMatchObject({
+				status: 'unknown',
+				providerRef: 'pending-remote',
+			})
+			if (!a.requestKey) throw new Error('未记录未知图片的请求键。')
+			const row = p.database
+				.prepare(
+					"SELECT r.execution_id, e.session_id FROM model_request r JOIN task_execution e USING(execution_id) WHERE r.request_key=? AND r.target_id=? AND r.state='unknown'",
+				)
+				.get(a.requestKey, assetId)
+			expect(row?.session_id).toBe(session.sessionId)
+			const exact = {
+				workId,
+				executionId: String(row?.execution_id),
+				requestKey: a.requestKey,
+			}
+			await expect(
+				h.call('crew.request.retry', { ...exact, executionId: 'other' }),
+			).rejects.toThrow()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(images).toHaveLength(2)
+			await h.call('crew.request.retry', exact)
+			await h.idle()
+			expect(
+				p.database
+					.prepare(
+						'SELECT state,retry_approved_at FROM model_request WHERE request_key=?',
+					)
+					.get(exact.requestKey),
+			).toMatchObject({
+				state: 'unknown',
+				retry_approved_at: expect.any(Number),
+			})
+			expect(images).toHaveLength(3)
+			expect(getAttempt(p, workId, retry.attemptId)).toMatchObject({
+				status: 'adopted',
+				taskId: a.taskId,
+			})
+			expect(p.store.getAsset(workId, assetId)?.status).toBe('drawn')
+			expect(
+				(await h.call('crew.item', { workId, itemId: binding.itemId })).status,
+			).toBe('resolved')
+			await expect(h.call('crew.request.retry', exact)).rejects.toThrow()
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(images).toHaveLength(3)
+		},
+		(p, _b, mode) => {
+			const transport = artTransport(p, mode, () =>
+				images.length === 1
+					? 'refuse'
+					: images.length === 2
+						? 'unknown'
+						: 'draw',
+			)
+			images = transport.requests
+			return { ...transport, offlineTurn: assistant }
+		},
+	)
+})
+
+it('G2R2 N1：批次中两张图都未知，停止期间只授权一张，重启继续不能放开另一张', async () => {
+	let images: string[] = []
+	await replayScenario(
+		async (h, p) => {
+			for (const id of ['cg-left', 'cg-right']) pending(p, id)
+			await scene(p, '@cg cg-left\n: 雪。 #aaaa\n@cg cg-right\n: 雨。 #bbbb')
+			await plan(h, p)
+			await start(h)
+			const left = await failure(h, 'cg-left')
+			const right = await failure(h, 'cg-right')
+			const a = getAttempt(p, workId, left.binding.failedAttemptId)
+			const b = getAttempt(p, workId, right.binding.failedAttemptId)
+			expect([a.status, b.status]).toEqual(['unknown', 'unknown'])
+			if (!a.requestKey) throw new Error('未记录首张图的请求键。')
+			const request = readModelRequest(p, a.requestKey)
+			if (!request) throw new Error('未找到首张图的原始请求。')
+			await h.call('crew.stop', { workId })
+			await h.call('crew.request.retry', {
+				workId,
+				requestKey: request.requestKey,
+				executionId: request.executionId,
+			})
+			await h.restart()
+			expect(images).toHaveLength(2)
+			await h.call('crew.resume', { workId })
+			const after = await h.idle()
+			expect(images).toHaveLength(3)
+			expect(images[2]).toContain('cg-left')
+			const current = getAttempt(p, workId, a.attemptId)
+			expect(current.status).toBe('adopted')
+			expect(
+				p.database
+					.prepare(
+						'SELECT e.resumes_execution_id FROM task_execution e JOIN model_request r USING(execution_id) WHERE r.request_key=?',
+					)
+					.get(current.requestKey),
+			).toEqual({ resumes_execution_id: request.executionId })
+			expect(getAttempt(p, workId, b.attemptId)).toEqual(b)
+			expect((await failure(h, 'cg-right')).binding).toEqual(right.binding)
+			expect(
+				p.database
+					.prepare(
+						'SELECT state,retry_approved_at FROM model_request WHERE request_key=?',
+					)
+					.get(b.requestKey),
+			).toEqual({ state: 'unknown', retry_approved_at: null })
+			expect(
+				after.entries.find((e) => e.workId === workId)?.resumeRefs,
+			).toEqual([
+				expect.objectContaining({
+					requestKey: b.requestKey,
+					resultUnknown: true,
+				}),
+			])
+			expect(
+				(await h.call('crew.items', { workId })).items.filter(
+					(i) =>
+						i.sourceKind === 'interruption' &&
+						i.target.id === request.executionId,
+				),
+			).toEqual([])
+		},
+		(p, _b, mode) => {
+			const transport = artTransport(p, mode, () =>
+				images.length <= 2 ? 'unknown' : 'draw',
+			)
+			images = transport.requests
+			return { ...transport, offlineTurn: assistant }
+		},
 	)
 })

@@ -744,7 +744,7 @@ it('G2 B2：首章有必需缺图时，人工试玩不能被跳过', async () =>
 })
 
 for (const action of ['placeholder', 'upload', 'retry', 'stopped'] as const) {
-	it('G2 B3：首章补齐后的门禁及生产需求 ' + action, async () => {
+	it('G2R2 N2 / G2 B3：首章补齐后的门禁及生产需求 ' + action, async () => {
 		await replayScenario(
 			async (h, p) => {
 				const assetId = 'cg-stone'
@@ -772,12 +772,54 @@ for (const action of ['placeholder', 'upload', 'retry', 'stopped'] as const) {
 					(i) => i.decisionRef?.decisionKind === 'playtest',
 				)?.decisionRef
 				expect(playtest?.decisionKind).toBe('playtest')
+				if (action === 'retry') {
+					const before = await h.call('crew.queue', {})
+					expect((await h.call('workflow.publication', second)).published).toBe(
+						false,
+					)
+					expect(
+						(await h.call('crew.items', { workId })).items.find(
+							(i) => i.decisionRef?.decisionKind === 'playtest',
+						)?.status,
+					).toBe('open')
+					expect
+						.soft(before.entries.find((e) => e.workId === workId))
+						.toMatchObject({
+							state: 'waiting_confirm',
+							productionRequested: true,
+						})
+					expect
+						.soft(
+							h.events.filter(
+								(e) =>
+									e.type === 'crew.alert' &&
+									e.payload.workId === workId &&
+									(e.payload.kind === 'work_done' ||
+										e.payload.summary === '全部章节制作完成。'),
+							),
+						)
+						.toEqual([])
+				}
 				const { receipt } = await h.call(
 					'session.proposal.resolve',
 					bindDecision(playtest!, { publicationId: current.publicationId! }),
 				)
 				expect(receipt.status).not.toBe('waiting')
 				const queue = await h.idle()
+				if (action === 'retry') {
+					expect(queue.entries.find((e) => e.workId === workId)).toMatchObject({
+						state: 'done',
+						productionRequested: false,
+					})
+					expect(
+						h.events.filter(
+							(e) =>
+								e.type === 'crew.alert' &&
+								e.payload.workId === workId &&
+								e.payload.kind === 'work_done',
+						),
+					).toHaveLength(1)
+				}
 				expect(
 					p.database
 						.prepare('SELECT resume_required FROM work WHERE work_id=?')
@@ -967,4 +1009,102 @@ it('G2 B7 追加：新造型尚无正式图时，画风切换也必须拒绝旧�
 			{ candidateId: created.candidate.candidateId, state: 'pending' },
 		])
 	})
+})
+
+it('G2R2 N2：只补齐一张失败图，另一张仍缺件，不能进入 done 或通知全部完成', async () => {
+	await replayScenario(
+		async (h, p) => {
+			for (const id of ['cg-bridge', 'cg-tree']) pending(p, id)
+			await scene(
+				p,
+				'@cg cg-bridge\n: 雨落。 #aaaa\n@cg cg-tree\n: 风停。 #bbbb',
+			)
+			await plan(h, p)
+			await start(h)
+			const left = await failure(h, 'cg-bridge')
+			const right = await failure(h, 'cg-tree')
+			await h.call('workflow.asset.retry', { ...left.binding, mode: 'same' })
+			const queue = await h.idle()
+			expect(p.store.getAsset(workId, 'cg-bridge')?.status).toBe('drawn')
+			expect((await failure(h, 'cg-tree')).binding).toEqual(right.binding)
+			expect((await h.call('workflow.publication', target)).playable).toBe(
+				false,
+			)
+			expect
+				.soft(queue.entries.find((e) => e.workId === workId)?.state)
+				.toBe('needs_attention')
+			expect
+				.soft(
+					h.events.filter(
+						(e) =>
+							e.type === 'crew.alert' &&
+							e.payload.workId === workId &&
+							(e.payload.kind === 'work_done' ||
+								e.payload.summary === '全部章节制作完成。'),
+					),
+				)
+				.toEqual([])
+			const restarted = await h.restart()
+			expect(restarted.entries.find((e) => e.workId === workId)?.state).toBe(
+				'needs_attention',
+			)
+		},
+		(p, _b, mode) => {
+			let n = 0
+			return {
+				...artTransport(p, mode, () => (++n <= 2 ? 'refuse' : 'draw')),
+				offlineTurn: assistant,
+			}
+		},
+	)
+})
+
+it('G2R2 N2：最后一张必需图补齐后，已正式落盘的占位保留提醒，不阻止全作完成', async () => {
+	await replayScenario(
+		async (h, p) => {
+			for (const id of ['cg-bridge', 'cg-tree']) pending(p, id)
+			await scene(
+				p,
+				'@cg cg-bridge\n: 雨落。 #aaaa\n@cg cg-tree\n: 风停。 #bbbb',
+			)
+			await plan(h, p)
+			await start(h)
+			const left = await failure(h, 'cg-bridge')
+			const right = await failure(h, 'cg-tree')
+			await h.call('workflow.asset.usePlaceholder', right.binding)
+			await h.call('workflow.asset.retry', { ...left.binding, mode: 'same' })
+			const queue = await h.idle()
+			expect(await h.call('workflow.publication', target)).toMatchObject({
+				playable: true,
+				placeholderIds: ['cg-tree'],
+			})
+			expect((await h.call('workflow.publication', second)).playable).toBe(true)
+			expect(
+				await h.call('crew.item', { workId, itemId: right.binding.itemId }),
+			).toMatchObject({
+				sourceKind: 'placeholder',
+				status: 'open',
+				blockingScope: 'none',
+			})
+			expect(queue.entries.find((e) => e.workId === workId)).toMatchObject({
+				state: 'done',
+				productionRequested: false,
+			})
+			expect(
+				h.events.filter(
+					(e) =>
+						e.type === 'crew.alert' &&
+						e.payload.workId === workId &&
+						e.payload.kind === 'work_done',
+				),
+			).toHaveLength(1)
+		},
+		(p, _b, mode) => {
+			let n = 0
+			return {
+				...artTransport(p, mode, () => (++n <= 2 ? 'refuse' : 'draw')),
+				offlineTurn: assistant,
+			}
+		},
+	)
 })

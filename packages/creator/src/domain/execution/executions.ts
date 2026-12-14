@@ -113,6 +113,25 @@ export class ExecutionStore {
 			)
 	}
 
+	private closeInterruption(executionId: string) {
+		this.project.database
+			.prepare(
+				"UPDATE crew_item SET status='resolved' WHERE source_kind='interruption' AND source_id=? AND status='open' AND work_id=(SELECT work_id FROM task_execution WHERE execution_id=?)",
+			)
+			.run(executionId, executionId)
+	}
+
+	supersede(executionId: string) {
+		const { changes } = this.project.database
+			.prepare(
+				"UPDATE task_execution SET status='superseded',finished_at=? WHERE execution_id=? AND status IN ('running','interrupted')",
+			)
+			.run(Date.now(), executionId)
+		if (!changes)
+			throw new DomainProjectError('conflict', '本次执行已结束。', executionId)
+		this.closeInterruption(executionId)
+	}
+
 	interrupt(executionId: string, reason: string): void {
 		this.project.store.runInTransaction(() => {
 			const { changes } = this.project.database
@@ -194,6 +213,7 @@ export class ExecutionStore {
 				   'running', ?, execution_id, result_ref FROM task_execution WHERE execution_id = ?`,
 				)
 				.run(nextId, now, executionId)
+			this.closeInterruption(executionId)
 			return this.get(nextId)
 		})
 	}

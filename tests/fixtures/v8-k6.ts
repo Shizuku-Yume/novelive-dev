@@ -186,7 +186,10 @@ export function artTransport(
 	p: DomainProject,
 	mode: 'record' | 'strict',
 	choose: (prompt: string) => ResponseKind = () => 'refuse',
-	before?: (prompt: string) => Promise<void>,
+	before?: (
+		prompt: string,
+		references: Parameters<ArtImageEngine['renderImage']>[0]['references'],
+	) => Promise<void>,
 ) {
 	const requests: string[] = []
 	const fetchImage = createReplayFetch({
@@ -220,7 +223,7 @@ export function artTransport(
 		postprocessEnabled: false,
 		async renderImage(req) {
 			requests.push(req.prompt)
-			await before?.(req.prompt)
+			await before?.(req.prompt, req.references)
 			req.signal?.throwIfAborted()
 			const result = await fetchImage(
 				'https://offline.invalid/v1/images/generations',

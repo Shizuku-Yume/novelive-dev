@@ -1,4 +1,5 @@
 import type { RoleSessionRuntime } from '../../../agent-runtime'
+import { approveImageRetry } from '../../../domain/assets'
 import {
 	ExecutionStore,
 	type ModelRequest,
@@ -209,7 +210,7 @@ export async function requestExplicitRetry(
 	return project.locks.withLock(`request:${requestKey}`, async () => {
 		const valid = () =>
 			db
-				.prepare(`SELECT 1 FROM model_request r JOIN task_execution e USING(execution_id)
+				.prepare(`SELECT owner.execution_id AS owner_id FROM model_request r JOIN task_execution e USING(execution_id)
    ${productionOwnerJoin} WHERE e.work_id=? AND e.execution_id=? AND r.request_key=? AND r.state='unknown'
   AND e.status='interrupted' AND r.retry_approved_at IS NULL AND owner.execution_id IS NOT NULL`)
 				.get(workId, executionId, requestKey)
@@ -225,7 +226,8 @@ export async function requestExplicitRetry(
 				applyDelivery(project, workId, checked)
 				return 'delivered'
 			}
-			if (!valid())
+			const owner = valid()
+			if (!owner)
 				throw new DomainProjectError('conflict', '此请求已核实或已提交重试。')
 			// 只授权这个原请求的后继执行，不把旧请求的结果改写成已知拒绝。
 			db.prepare(
@@ -234,6 +236,13 @@ export async function requestExplicitRetry(
 			db.prepare(
 				"UPDATE crew_item SET status='resolved' WHERE work_id=? AND source_kind='request' AND source_id=?",
 			).run(workId, requestKey)
+			approveImageRetry(
+				project,
+				workId,
+				requestKey,
+				request.targetId,
+				String(owner.owner_id),
+			)
 			return 'retry'
 		})
 	})
