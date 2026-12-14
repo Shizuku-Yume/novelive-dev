@@ -16,3 +16,4 @@
 - 56 · `/queue` 是 56 为制作槽入口和 B3 跨页返回加的最简队列页（`features/queue/QueuePage.tsx`）；33 按原型整页替换，并保留 `production-queue-page` 的返回与滚动断言。
 - 56 · 「制作台」行常驻浅灰底（`features/studio/Crew.module.css:30`），33 接入 `/studio` 后改由 `SlidingIndicator` 表示选中。
 - 55 · `infra/config/index.ts` 的 `applyReplacements` 对编译失败的正则直接跳过（从 contract 原样搬来）；如果规则在保存时已经校验，47 精简时删掉这层 catch。
+- 58 · `agent-runtime/session/index.ts` 从原文读取、搜索工具结果中提取出处时，把 `citation` 当作可选，标题缺省时用「原文」；12 之后这两个工具总会带结构化出处，47 精简时去掉这两处可选。
