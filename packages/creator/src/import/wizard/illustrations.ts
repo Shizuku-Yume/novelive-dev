@@ -10,6 +10,7 @@ export interface WizardIllustration {
 	volume: number
 	chapter: number
 	paragraph?: number
+	position?: 'before' | 'after'
 	/** PNG data URL thumbnail; only the first few illustrations carry one. */
 	preview?: string
 }

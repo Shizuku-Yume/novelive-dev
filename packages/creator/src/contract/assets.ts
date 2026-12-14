@@ -26,6 +26,7 @@ import {
 	workId,
 } from '@novelive/format/model'
 import { contentRefSchema, nonEmptyId, uiCardFieldSchema } from './refs'
+import { bibleCitationSchema } from './source-commands'
 
 // 画布与设定集资产分片：canvas 快照、资产版本、bible 资产 DTO 与命令。
 
@@ -169,6 +170,7 @@ export const assetEventSchemas = {
 } as const satisfies Record<string, Schema>
 
 export const bibleAssetsListOutputSchema = obj({
+	citations: opt(arr(bibleCitationSchema)),
 	workId,
 	volumeId: entityId,
 	bible: obj({
@@ -293,34 +295,5 @@ export const bibleAssetsCommands = {
 	'bibleAssets.abandonCandidate': {
 		input: obj({ workId, groupId: nonEmptyId, assetId: nonEmptyId }),
 		output: assetCandidateGroupSchema,
-	},
-	'bibleAssets.sourcePage': {
-		input: obj({
-			workId,
-			chapterId: opt(entityId),
-			query: opt(str()),
-			cursor: opt(str()),
-			limit: opt(int({ minimum: 1, maximum: 50 })),
-		}),
-		output: obj({
-			workId,
-			chapters: arr(
-				obj({
-					chapterId: entityId,
-					title: str(),
-					seq: int({ minimum: 1 }),
-				}),
-			),
-			items: arr(
-				obj({
-					chapterId: entityId,
-					chapterTitle: str(),
-					paragraphId: nonEmptyId,
-					text: str(),
-					snippet: str(),
-				}),
-			),
-			nextCursor: nullable(str()),
-		}),
 	},
 }

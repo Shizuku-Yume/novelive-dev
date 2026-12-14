@@ -71,7 +71,10 @@ import {
 	DomainProject,
 	saveSceneScript,
 } from '../../packages/creator/src/domain'
-import { SourceIndex } from '../../packages/creator/src/source-index'
+import {
+	indexImportedSource,
+	SourceIndex,
+} from '../../packages/creator/src/domain/source'
 
 const VOLUME_ID = 'v1'
 const WORK_ID = '2c5944d1-f965-4db5-bfd9-ffb3863f041b'
@@ -787,7 +790,20 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				);
 			`)
 			const sourceIndex = new SourceIndex(project.database)
-			sourceIndex.updateChapter(WORK_ID, CHAPTER_1, paragraphs)
+			indexImportedSource(project.database, [
+				{
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					chapters: [
+						{ chapterId: CHAPTER_1, title: '星港', paragraphs },
+						{
+							chapterId: CHAPTER_2,
+							title: '第二章',
+							paragraphs: [{ id: 'p0001', text: '最后一段。' }],
+						},
+					],
+				},
+			])
 
 			const indexedBox = makeToolbox({
 				project,

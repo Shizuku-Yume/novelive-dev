@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
+import { auditedTransaction } from '../../domain/project'
 import { Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
-import { backfillSourceIndex, SourceIndex } from '../../source-index'
 import { type WrittenVolumeLayout, writeTxtLayout } from '../txt'
-import { indexOmittedSource } from '../wizard/omitted-source'
-import { applyLayout, readImportWizard } from './layout'
+
+import { applyLayout, readImportWizard, remapLayout } from './layout'
 import {
 	findingParagraphs,
 	firstSettings,
@@ -137,6 +137,29 @@ async function reviseProject(
 			signal,
 		})
 		checkAborted()
+		auditedTransaction(project.database, () => {
+			remapLayout(project.database, report.structure, layout, ids, writtenWorks)
+			for (const droppedId of ids.slice(volumes.length)) {
+				project.database
+					.prepare('DELETE FROM work WHERE work_id = ?')
+					.run(droppedId)
+			}
+			for (const item of writtenWorks) {
+				project.database
+					.prepare('DELETE FROM chapter WHERE work_id = ?')
+					.run(item.workId)
+				seedImportedWorkInDomainDb(project.database, {
+					workId: item.workId,
+					volumeId: item.volumeId,
+					title,
+					chapters: item.chapters,
+					sourceFormat: report.format,
+					volumeCount: writtenWorks.length,
+					illustrationCount: selected.length,
+					workflowSteps: createPresetWorkflowSteps('default'),
+				})
+			}
+		})
 	} catch (error) {
 		// 取消与失败共享同一条搬回路径：只要 volumes/source/chapters 被
 		// 搬开过就原样搬回——取消落进这个窗口时，工程内容与核对状态都
@@ -146,46 +169,11 @@ async function reviseProject(
 				await rm(path, { recursive: true, force: true })
 				await rename(previous, path)
 			}
-			await backfillSourceIndex(project).catch(() => {})
 		}
 		throw error
 	}
 	for (const [, previous] of staged)
 		await rm(previous, { recursive: true, force: true })
-	const sourceIndex = new SourceIndex(project.database)
-	for (const droppedId of ids.slice(volumes.length)) {
-		project.database
-			.prepare('DELETE FROM work WHERE work_id = ?')
-			.run(droppedId)
-		sourceIndex.removeWork(droppedId)
-	}
-	for (const item of writtenWorks) {
-		const keptIds = new Set(item.chapters.map((chapter) => chapter.chapterId))
-		project.database
-			.prepare('DELETE FROM chapter WHERE work_id = ?')
-			.run(item.workId)
-		const indexedChapters = project.database
-			.prepare(
-				'SELECT DISTINCT chapter_id FROM source_paragraph WHERE work_id = ?',
-			)
-			.all(item.workId) as Array<{ chapter_id: string }>
-		for (const row of indexedChapters) {
-			const chapterId = String(row.chapter_id)
-			if (!chapterId.startsWith('orig') && !keptIds.has(chapterId)) {
-				sourceIndex.removeChapter(item.workId, chapterId)
-			}
-		}
-		seedImportedWorkInDomainDb(project.database, {
-			workId: item.workId,
-			volumeId: item.volumeId,
-			title,
-			chapters: item.chapters,
-			sourceFormat: report.format,
-			volumeCount: writtenWorks.length,
-			illustrationCount: selected.length,
-			workflowSteps: createPresetWorkflowSteps('default'),
-		})
-	}
 	const chapters = volumes.flatMap((volume) => volume.chapters)
 	const starts = layout.chapters.map((chapter) => chapter.start)
 	const next: WizardReport = {
@@ -226,9 +214,6 @@ async function reviseProject(
 		title,
 		volumeIds: volumes.map((volume) => volume.volumeId),
 	})
-	// 删除的章节/分卷只影响编排顺序与展示内容；把未纳入展示目录的原书片段同步写入
-	// SourceIndex，保证后续通读、设定集整理与所有 Agent 始终掌握完整原文。
-	await indexOmittedSource(project)
 	// 核对完成：wizard 状态落盘，书库不再显示「导入尚未核对」。
 	await writeWizardState(project.root, { reviewed: true })
 	return readImportWizard(project)

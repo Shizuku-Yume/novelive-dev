@@ -344,7 +344,7 @@ export class SourceIndex {
 			.all(workId, ...chapterIds) as unknown as IndexedParagraph[]
 	}
 
-	private matchingRows(
+	matchingRows(
 		workId: string,
 		terms: readonly string[],
 		chapterIds: readonly string[] | undefined,
@@ -387,7 +387,7 @@ export class SourceIndex {
 		})
 	}
 
-	private snippet(text: string, terms: readonly string[]): string {
+	snippet(text: string, terms: readonly string[]): string {
 		const needle = terms[0]
 		const index = needle
 			? text.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase())

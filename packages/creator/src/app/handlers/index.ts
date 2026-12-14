@@ -9,6 +9,7 @@ import { canvasHandlerModule } from './canvas'
 import { crewHandlerModule } from './crew'
 import { proposalsHandlerModule } from './proposals'
 import { sessionsHandlerModule } from './sessions'
+import { sourceHandlerModule } from './source'
 import type {
 	CapabilityHandlerModule,
 	CommandRegistryLike,
@@ -51,6 +52,7 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		canvasHandlerModule,
 		workSettingsHandlerModule,
 		bibleAssetsHandlerModule,
+		sourceHandlerModule,
 	]
 
 export function registerCrewHandlers(

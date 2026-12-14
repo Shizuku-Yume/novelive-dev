@@ -76,6 +76,7 @@ const illustrationSchema = obj({
 	volume: start,
 	chapter: start,
 	paragraph: opt(start),
+	position: opt(oneOf(['before', 'after'])),
 })
 
 export const extractedBookSchema = union([
@@ -154,6 +155,7 @@ export const importWizardSchema = obj({
 			volume: start,
 			chapter: start,
 			paragraph: opt(start),
+			position: opt(oneOf(['before', 'after'])),
 			// Every illustration is imported; only the first few render a
 			// thumbnail, so preview is absent beyond the preview cap.
 			preview: opt(

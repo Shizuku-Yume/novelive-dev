@@ -28,11 +28,6 @@ import {
 	type WorkStatus,
 } from '../domain/project'
 import {
-	backfillSourceIndex,
-	markSourceIndexBackfilled,
-	needsSourceIndexBackfill,
-} from '../source-index'
-import {
 	hasWorkStartedProduction,
 	openProjectDatabase,
 	registerProjectWork,
@@ -237,17 +232,7 @@ export class Project {
 			}
 			throw error
 		}
-		const project = new Project(opened.root, opened.database)
-		try {
-			if (needsSourceIndexBackfill(project.database)) {
-				await backfillSourceIndex(project)
-				markSourceIndexBackfilled(project.database)
-			}
-			return project
-		} catch (error) {
-			project.close()
-			throw error
-		}
+		return new Project(opened.root, opened.database)
 	}
 
 	read<T>(file: ProjectDocument<T>): Promise<T> {

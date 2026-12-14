@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
+import { indexImportedSource } from '../../domain/source'
 import { isFsError } from '../../fs-error'
 import { hasWorkStartedProduction, Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
@@ -85,6 +86,7 @@ async function importProject(
 					volumes: combinedVolumes,
 				},
 				register,
+				parsedSources,
 			)
 			if (signal?.aborted) throw { code: 'cancelled', message: '已取消' }
 			progress?.('copy')
@@ -190,6 +192,19 @@ async function importProject(
 			allIllustrations.push(...imported.illustrations)
 			importFindings.push(...imported.findings)
 		}
+		indexImportedSource(
+			opened.database,
+			writtenWorks,
+			allIllustrations.map((image) => {
+				const sourceIndex = volumeOffsets.findLastIndex(
+					(start) => start <= image.volume,
+				)
+				return {
+					...image,
+					chapter: image.chapter - chapterOffsets[sourceIndex],
+				}
+			}),
+		)
 		const allChapters = structure.volumes.flatMap((volume) => volume.chapters)
 		const report: WizardReport = {
 			formatVersion,

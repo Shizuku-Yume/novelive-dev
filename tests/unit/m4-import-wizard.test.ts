@@ -19,13 +19,13 @@ import sharp from 'sharp'
 import { afterEach, expect, test } from 'vitest'
 import { importCommands } from '../../packages/creator/src/contract/import'
 import { DomainProject } from '../../packages/creator/src/domain'
+import { SourceIndex } from '../../packages/creator/src/domain/source'
 import {
 	importFileProject,
 	readImportWizard,
 	reviseTxtProject,
 } from '../../packages/creator/src/import/wizard'
 import { Project } from '../../packages/creator/src/project'
-import { SourceIndex } from '../../packages/creator/src/source-index'
 import { listUsage, workSpend } from '../../packages/creator/src/usage'
 import { projectFiles } from '../../packages/format/src/model'
 import {

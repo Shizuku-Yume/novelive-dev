@@ -3,6 +3,7 @@ export interface ExtractedIllustrationLocation {
 	volume: number
 	chapter: number
 	paragraph?: number
+	position?: 'before' | 'after'
 }
 
 export interface ExtractedChapter {

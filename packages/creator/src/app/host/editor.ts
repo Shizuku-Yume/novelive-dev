@@ -7,6 +7,7 @@ import { parseScript } from '@novelive/format/script'
 import sharp from 'sharp'
 import type { ConfigStore } from '../../config'
 import type { EventEnvelope } from '../../contract'
+import { SourceIndex } from '../../domain/source'
 import { isFsError } from '../../fs-error'
 import {
 	buildTextModel,
@@ -15,7 +16,6 @@ import {
 	postprocess,
 } from '../../models'
 import { Project } from '../../project'
-import { SourceIndex } from '../../source-index'
 import type { CrewAppRuntime } from '../runtime'
 import type {
 	CapabilityHandlerModule,

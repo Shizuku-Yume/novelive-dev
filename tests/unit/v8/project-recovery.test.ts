@@ -876,6 +876,8 @@ describe('schema fragment assembly', () => {
 			'usage',
 			'task_execution',
 			'model_request',
+			'source_anchor',
+			'source_location',
 			'asset_candidate_group',
 			'asset_candidate_target',
 			'asset_candidate',

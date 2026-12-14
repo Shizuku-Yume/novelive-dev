@@ -11,6 +11,7 @@ export interface ExtractedIllustrationAsset {
 	volume: number
 	chapter: number
 	paragraph?: number
+	position?: 'before' | 'after'
 	cachePath: string
 	image: Uint8Array
 	/** PNG data URL thumbnail; only the first few illustrations carry one. */
@@ -122,6 +123,7 @@ export async function extractBookIllustrations(
 				id,
 				volume: location.volume + volumeOffset,
 				chapter: location.chapter + chapterOffset,
+				...(location.position ? { position: location.position } : {}),
 				...(location.paragraph === undefined
 					? {}
 					: { paragraph: location.paragraph }),

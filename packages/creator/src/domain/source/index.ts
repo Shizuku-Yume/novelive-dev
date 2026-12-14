@@ -1,10 +1,23 @@
+export { bibleCitations, bindBibleCitations } from './bible'
 export {
-	backfillSourceIndex,
-	markSourceIndexBackfilled,
-	needsSourceIndexBackfill,
-} from './backfill'
+	captureCitation,
+	chapterCitation,
+	hasSource,
+	paragraphCitation,
+	readSourcePage,
+	resolveCitation,
+} from './citations'
 export {
-	indexOmittedSource,
+	type ImportedImage,
+	indexImportedSource,
+	originalAnchorIds,
+	remap,
+	remapChapters,
+	SourceError,
+	type SourcePlacement,
+	type SourceVolume,
+} from './layout'
+export {
 	OMITTED_CHAPTER_PREFIX,
 	type OmittedLayoutChapter,
 	type OmittedLayoutLike,

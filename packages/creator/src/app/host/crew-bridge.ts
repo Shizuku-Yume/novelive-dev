@@ -9,6 +9,7 @@ import {
 	type SourceIndexPort,
 	type WriterConfigStore,
 } from '../../crew'
+import { SourceIndex } from '../../domain/source'
 import {
 	buildTextModel,
 	catalogCapabilities,
@@ -21,7 +22,6 @@ import {
 	resolveImageCapabilities,
 } from '../../models'
 import type { ReplayOptions } from '../../replay'
-import { SourceIndex } from '../../source-index'
 import { usageConnections } from '../../usage'
 import type { CrewAppDependencies } from '../runtime'
 

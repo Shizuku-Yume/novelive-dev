@@ -8,6 +8,7 @@ import {
 	type UiCard,
 	type UiCardField,
 } from '../../agent-runtime'
+import type { SourceCitation } from '../../contract/source'
 import {
 	chapterDisplayLabel,
 	createDisplayTextResolver,
@@ -18,6 +19,7 @@ import {
 	DomainProjectError,
 } from '../../domain/project'
 import { readSceneScript } from '../../domain/script'
+import { hasSource, paragraphCitation } from '../../domain/source'
 
 export interface ReviewToolsContext {
 	project: DomainProject
@@ -38,6 +40,7 @@ export type ReviewIssueCategory =
 export type ReviewIssueSeverity = 'critical' | 'major' | 'minor'
 
 export interface ReviewIssue {
+	citation?: SourceCitation
 	category: ReviewIssueCategory
 	severity: ReviewIssueSeverity
 	sceneId?: string
@@ -243,6 +246,16 @@ async function attachLocationTags<T extends LocationTagInput>(
 	const resolved = await Promise.all(items.map((item) => resolve(item)))
 	return items.map((item, index) => ({
 		...item,
+		...(item.sourceParagraphId && hasSource(ctx.project.database, ctx.workId)
+			? {
+					citation: paragraphCitation(
+						ctx.project.database,
+						ctx.workId,
+						chapter.chapterId,
+						item.sourceParagraphId,
+					),
+				}
+			: {}),
 		...(resolved[index] !== undefined ? { location: resolved[index] } : {}),
 	}))
 }
@@ -286,6 +299,7 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 	for (const [idx, issue] of record.issues.slice(0, 4).entries()) {
 		const loc = formatLocationTag(issue)
 		fields.push({
+			...(issue.citation ? { citation: issue.citation } : {}),
 			label: `问题 ${idx + 1}（${CATEGORY_LABELS[issue.category]} · ${SEVERITY_LABELS[issue.severity]}）`,
 			value: sanitizeCardText(
 				`${loc}${issue.description}；建议：${issue.suggestion}`,

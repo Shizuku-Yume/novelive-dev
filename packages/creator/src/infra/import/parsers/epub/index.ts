@@ -562,6 +562,7 @@ export async function extractEpub(
 					volume,
 					chapter,
 					paragraph: Math.max(0, paragraph),
+					...(paragraph < 0 ? { position: 'before' as const } : {}),
 				}
 				book.illustrations.push(location)
 			}

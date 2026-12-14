@@ -4,9 +4,17 @@ import type { ImportErrorCode } from '../../contract/errors'
 import type { ExtractedBook, ImportJoined } from '../../contract/import'
 import { createPresetWorkflowSteps } from '../../crew'
 import { isFsError } from '../../fs-error'
+import {
+	type ExtractedIllustrationAsset,
+	extractBookIllustrations,
+} from '../../infra/import'
 import { Project, ProjectError } from '../../project'
 import { joinSeriesVolumes } from '../../project/series'
-import type { ImportProjectOptions, ImportWizardView } from '../bootstrap/types'
+import type {
+	ImportProjectOptions,
+	ImportWizardView,
+	ParsedSource,
+} from '../bootstrap/types'
 import { decodeTxt, parseTxt, TxtEncodingError } from '../txt'
 
 const invalid = (code: ImportErrorCode, message: string) =>
@@ -71,6 +79,7 @@ export async function joinImportedVolumes(
 	format: ImportWizardView['format'],
 	book?: ExtractedBook,
 	register?: RegisterImported,
+	sources?: readonly ParsedSource[],
 ): Promise<ImportJoined> {
 	if (!options.join) throw invalid('join_target_missing', '请选择要加入的系列')
 	using project = await openTarget(
@@ -129,14 +138,47 @@ export async function joinImportedVolumes(
 	// 取消贯穿加入写入（IMP-3/IPC-11）：joinSeriesVolumes 内部在每个
 	// 卷/章写边界检查信号，命中即整体回滚——新卷、series.json 与绑定
 	// 都不会留下半个结果。
+	const originals: {
+		format: ImportWizardView['format']
+		bytes: Uint8Array
+		images: ExtractedIllustrationAsset[]
+	}[] = []
+	for (const source of sources ?? []) {
+		const extracted = source.book
+			? await extractBookIllustrations(source.bytes, source.book, {
+					previewRemaining: 0,
+				})
+			: undefined
+		if (extracted?.findings.length)
+			throw invalid(
+				'illustration_mismatch',
+				extracted.findings.map((x) => x.note).join('；'),
+			)
+		for (const [v] of source.structure.volumes.entries()) {
+			originals.push({
+				format: source.format,
+				bytes: source.bytes,
+				images:
+					extracted?.illustrations.filter((img) => img.volume === v) ?? [],
+			})
+		}
+	}
 	const links = await joinSeriesVolumes(
 		project,
-		volumes.map((volume) => ({
-			...volume,
-			language,
-			settings: firstWork ? firstWork.settings : defaultWorkSettings(),
-			original: { extension: format === 'markdown' ? 'md' : format, bytes },
-		})),
+		volumes.map((volume, index) => {
+			const original = originals[index] ?? { format, bytes, images: [] }
+			return {
+				...volume,
+				language,
+				settings: firstWork ? firstWork.settings : defaultWorkSettings(),
+				original: {
+					extension:
+						original.format === 'markdown' ? ('md' as const) : original.format,
+					bytes: original.bytes,
+				},
+				images: original.images,
+			}
+		}),
 		createPresetWorkflowSteps('default'),
 		register && ((workIds) => register(workIds, project.root)),
 		options.signal,

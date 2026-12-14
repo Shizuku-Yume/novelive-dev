@@ -11,6 +11,7 @@ import {
 	str,
 	union,
 } from '@earendil-works/pi-schema'
+import { sourceCitationSchema } from './source'
 
 /**
  * 能力分片共用的基础件：实体/引用标识、角色与锚点枚举、结构化运行时错误、
@@ -137,6 +138,7 @@ export type StructuredRuntimeErrorDto = Static<
 >
 
 export const uiCardFieldSchema = obj({
+	citation: opt(sourceCitationSchema),
 	label: str(),
 	value: str(),
 })

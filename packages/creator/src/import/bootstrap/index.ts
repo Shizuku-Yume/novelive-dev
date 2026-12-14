@@ -1,10 +1,9 @@
 export {
-	indexOmittedSource,
 	OMITTED_CHAPTER_PREFIX,
 	type OmittedSourceSection,
 	omittedOriginalChapters,
 	projectOmittedSections,
-} from '../wizard/omitted-source'
+} from '../../domain/source'
 export {
 	discardImportDraft,
 	importFileProject,

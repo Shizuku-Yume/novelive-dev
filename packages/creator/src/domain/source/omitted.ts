@@ -1,7 +1,7 @@
 import { projectFiles } from '@novelive/format/model'
-import { isFsError } from '../fs-error'
-import type { TxtStructure } from '../infra/import'
-import { SourceIndex } from './store'
+import { isFsError } from '../../fs-error'
+import type { TxtStructure } from '../../infra/import'
+
 import type { SourceIndexProject } from './types'
 
 export interface OmittedLayoutRange {
@@ -53,6 +53,7 @@ function resolveRanges(
 export function omittedOriginalChapters(
 	structure: TxtStructure,
 	layout: OmittedLayoutLike,
+	onSection?: (indices: number[]) => void,
 ): OmittedSourceSection[] {
 	const originalChapters: { title: string; start: number; texts: string[] }[] =
 		[]
@@ -96,15 +97,18 @@ export function omittedOriginalChapters(
 	const sections: OmittedSourceSection[] = []
 	for (const original of originalChapters) {
 		const missing: string[] = []
+		const indices: number[] = []
 		let firstMissing = -1
 		for (let offset = 0; offset < original.texts.length; offset++) {
 			const p = original.start + offset
 			if (!covered[p]) {
 				if (firstMissing === -1) firstMissing = p
 				missing.push(original.texts[offset])
+				indices.push(p)
 			}
 		}
 		if (!missing.length) continue
+		onSection?.(indices)
 		sections.push({
 			id: `${OMITTED_CHAPTER_PREFIX}${String(sections.length + 1).padStart(4, '0')}`,
 			title: original.title,
@@ -131,54 +135,4 @@ export async function projectOmittedSections(
 	}
 	if (!report.structure || !report.layout) return []
 	return omittedOriginalChapters(report.structure, report.layout)
-}
-
-/**
- * 将被从编排目录中移除的原文片段写入 SQLite `SourceIndex`（章节 ID 为 `origNNNN`），
- * 使设定集合成、角色卡片写作及 Novelive Agent 的 `search_source` / `read_source`
- * 始终能检索和引用完整原文。
- */
-export async function indexOmittedSource(
-	project: SourceIndexProject,
-): Promise<void> {
-	const sections = await projectOmittedSections(project)
-	let series: { volumeIds: string[] }
-	try {
-		series = await project.read(projectFiles.series)
-	} catch (error) {
-		if (isFsError(error, 'ENOENT')) return
-		throw error
-	}
-	const index = new SourceIndex(project.database)
-	const volumeWorkIds: (string | undefined)[] = []
-	for (const volumeId of series.volumeIds) {
-		try {
-			const volume = await project.read(projectFiles.volume(volumeId))
-			const primaryWorkId = volume.workIds[0]
-			volumeWorkIds.push(primaryWorkId)
-			for (const workId of volume.workIds) {
-				index.removeChaptersByPrefix(workId, OMITTED_CHAPTER_PREFIX)
-			}
-		} catch (error) {
-			if (isFsError(error, 'ENOENT')) {
-				volumeWorkIds.push(undefined)
-				continue
-			}
-			throw error
-		}
-	}
-	for (const section of sections) {
-		const workId =
-			volumeWorkIds[section.volumeIndex] ??
-			volumeWorkIds.find((id): id is string => id !== undefined)
-		if (!workId) continue
-		index.updateChapter(
-			workId,
-			section.id,
-			section.paragraphs.map((text, idx) => ({
-				id: `p${String(idx + 1).padStart(4, '0')}`,
-				text,
-			})),
-		)
-	}
 }

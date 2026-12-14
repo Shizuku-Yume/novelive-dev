@@ -8,6 +8,7 @@ import {
 } from '@novelive/format/model'
 import { ImportFailureError } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
+import { indexImportedSource } from '../../domain/source'
 import {
 	decodeTxt,
 	type HeadingRule,
@@ -18,7 +19,6 @@ import {
 } from '../../infra/import'
 import type { Project } from '../../project'
 import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
-import { SourceIndex } from '../../source-index'
 
 export {
 	decodeTxt,
@@ -100,6 +100,7 @@ export async function importTxt(
 		language,
 		signal: options.signal,
 	})
+	indexImportedSource(project.database, writtenWorks)
 	for (const item of writtenWorks) {
 		seedImportedWorkInDomainDb(project.database, {
 			workId: item.workId,
@@ -192,11 +193,6 @@ export async function writeTxtLayout(
 			await project.writeFile(
 				projectFiles.chapterNotes(chapter.chapterId),
 				chapter.notes.join('\n') + (chapter.notes.length ? '\n' : ''),
-			)
-			new SourceIndex(project.database).updateChapter(
-				workId,
-				chapter.chapterId,
-				chapter.paragraphs,
 			)
 		}
 		result.push({

@@ -1,5 +1,5 @@
 import { arr, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
-import { formatVersion, projectFiles, type Work } from '@novelive/format/model'
+import { formatVersion, projectFiles } from '@novelive/format/model'
 import {
 	defineCrewTool,
 	recordExecutedAction,
@@ -14,6 +14,7 @@ import {
 	type ChapterRecord,
 	chapterResourceLockKey,
 } from '../../../domain/project'
+import { remapChapters } from '../../../domain/source'
 import {
 	errorCard,
 	errorResult,
@@ -130,56 +131,48 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 							})
 							const chapterDoc = await ctx.project.readOptional(chapterPath)
 							signal?.throwIfAborted()
-							// 先写章节文件（可中止的异步写），随后一次性完成同步数据库变更；
-							// 若中止发生在文件写入之后，先还原文件内容再抛出，避免半成品状态。
-							let chapterDocWritten = false
-							try {
-								if (chapterDoc) {
-									await ctx.project.write(
-										chapterPath,
-										{ ...chapterDoc, title: params.title },
-										signal,
-									)
-									chapterDocWritten = true
-								}
-								signal?.throwIfAborted()
-							} catch (error) {
-								if (chapterDocWritten && chapterDoc) {
-									await ctx.project
-										.write(chapterPath, chapterDoc)
-										.catch(() => {})
-								}
-								throw error
-							}
-							ctx.project.store.upsertChapter({
-								workId: ctx.workId,
-								chapterId: target.chapterId,
-								volumeId: target.volumeId,
-								title: params.title,
-								seq: target.seq,
-								status: target.status,
-								published: target.published,
-								revision: target.revision,
-							})
-							const workRevision = ctx.project.store.bumpWorkRevision(
-								ctx.workId,
-							)
+							const title = params.title
 							const summaryText = `已将章节「${previousTitle}」重命名为「${params.title}」。`
-							const { proposal } = recordExecutedAction(ctx.project, {
-								workId: ctx.workId,
-								sessionId: ctx.sessionId,
-								actionKind: 'source_edit_volumes:rename_chapter',
-								targetKind: 'work',
-								targetId: ctx.workId,
-								targetRevision: workRevision,
-								title: '章节重命名',
-								summary: summaryText,
-								change: {
-									kind: 'text',
-									before: previousTitle,
-									after: params.title,
-								},
-							})
+
+							const { proposal, workRevision } =
+								await ctx.project.withFileRollback(signal, async (files) => {
+									if (chapterDoc)
+										await files.write(chapterPath, { ...chapterDoc, title })
+									return ctx.project.store.runInTransaction(() => {
+										signal?.throwIfAborted()
+										ctx.project.store.upsertChapter({
+											workId: ctx.workId,
+											chapterId: target.chapterId,
+											volumeId: target.volumeId,
+											title,
+											seq: target.seq,
+											status: target.status,
+											published: target.published,
+											revision: target.revision,
+										})
+										remapChapters(ctx.project.database, ctx.workId)
+										const workRevision = ctx.project.store.bumpWorkRevision(
+											ctx.workId,
+										)
+										const { proposal } = recordExecutedAction(ctx.project, {
+											workId: ctx.workId,
+											sessionId: ctx.sessionId,
+											actionKind: 'source_edit_volumes:rename_chapter',
+											targetKind: 'work',
+											targetId: ctx.workId,
+											targetRevision: workRevision,
+											title: '章节重命名',
+											summary: summaryText,
+											change: {
+												kind: 'text',
+												before: previousTitle,
+												after: title,
+											},
+										})
+
+										return { proposal, workRevision }
+									})
+								})
 							return {
 								content: [{ type: 'text', text: summaryText }],
 								details: {
@@ -322,6 +315,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 									return ctx.project.store.runInTransaction(() => {
 										signal?.throwIfAborted()
 										resequenceChapters(ctx.project, ctx.workId, nextOrdered)
+										remapChapters(ctx.project.database, ctx.workId)
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -509,16 +503,14 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 									return ctx.project.store.runInTransaction(() => {
 										signal?.throwIfAborted()
 										resequenceChapters(ctx.project, ctx.workId, nextOrdered)
-										ctx.sourceIndex?.updateChapter?.(
-											ctx.workId,
-											target.chapterId,
-											firstHalf,
-										)
-										ctx.sourceIndex?.updateChapter?.(
-											ctx.workId,
+										remapChapters(ctx.project.database, ctx.workId, {
+											kind: 'split',
+											chapterId: target.chapterId,
 											newChapterId,
-											secondHalf,
-										)
+											offset: splitIndex,
+											firstIds: firstHalf.map((p) => p.id),
+											secondIds: secondHalf.map((p) => p.id),
+										})
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -699,15 +691,15 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											)
 											.run(ctx.workId, secondary.chapterId)
 										resequenceChapters(ctx.project, ctx.workId, remaining)
-										ctx.sourceIndex?.updateChapter?.(
-											ctx.workId,
-											primary.chapterId,
-											mergedParagraphs,
-										)
-										ctx.sourceIndex?.removeChapter?.(
-											ctx.workId,
-											secondary.chapterId,
-										)
+										remapChapters(ctx.project.database, ctx.workId, {
+											kind: 'merge',
+											chapterIds:
+												primaryIdx < secondaryIdx
+													? [primary.chapterId, secondary.chapterId]
+													: [secondary.chapterId, primary.chapterId],
+											primaryId: primary.chapterId,
+											ids: mergedParagraphs.map((p) => p.id),
+										})
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -770,56 +762,58 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 							.map((id) => byId.get(id))
 							.filter((item): item is ChapterRecord => item !== undefined)
 						signal?.throwIfAborted()
-						// 先更新工作文档（可中止的异步写），再一次性完成同步数据库排序；
-						// 若中止发生在文档写入之后，先还原文档内容再抛出，避免半成品状态。
-						let previousWorkDoc: Work | undefined
-						try {
-							previousWorkDoc = await updateWorkChapterIdsIfPresent(
-								ctx.project,
-								ctx.volumeId,
-								ctx.workId,
-								(ids) => {
-									const inVolume = new Set(ids)
-									const orderedInVolume = chapterOrder.filter((id) =>
-										inVolume.has(id),
-									)
-									return orderedInVolume.length === ids.length
-										? orderedInVolume
-										: [...ids]
-								},
-								signal,
-							)
-							signal?.throwIfAborted()
-						} catch (error) {
-							if (previousWorkDoc) {
-								await ctx.project
-									.write(
-										projectFiles.work(ctx.volumeId, ctx.workId),
-										previousWorkDoc,
-									)
-									.catch(() => {})
-							}
-							throw error
-						}
-						resequenceChapters(ctx.project, ctx.workId, nextOrdered, signal)
-
-						const workRevision = ctx.project.store.bumpWorkRevision(ctx.workId)
 						const summaryText = `已完成全书 ${nextOrdered.length} 个章节的顺序重排。`
-						const { proposal } = recordExecutedAction(ctx.project, {
-							workId: ctx.workId,
-							sessionId: ctx.sessionId,
-							actionKind: 'source_edit_volumes:reorder_chapters',
-							targetKind: 'work',
-							targetId: ctx.workId,
-							targetRevision: workRevision,
-							title: '重排章节顺序',
-							summary: summaryText,
-							change: {
-								kind: 'text',
-								before: allChapters.map((c) => c.title).join('、'),
-								after: nextOrdered.map((c) => c.title).join('、'),
-							},
-						})
+
+						const { proposal, workRevision } =
+							await ctx.project.withFileRollback(signal, async (files) => {
+								await updateWorkChapterIdsIfPresent(
+									ctx.project,
+									ctx.volumeId,
+									ctx.workId,
+									(ids) => {
+										const inVolume = new Set(ids)
+										const orderedInVolume = chapterOrder.filter((id) =>
+											inVolume.has(id),
+										)
+										return orderedInVolume.length === ids.length
+											? orderedInVolume
+											: [...ids]
+									},
+									signal,
+									files,
+								)
+
+								return ctx.project.store.runInTransaction(() => {
+									resequenceChapters(
+										ctx.project,
+										ctx.workId,
+										nextOrdered,
+										signal,
+									)
+
+									remapChapters(ctx.project.database, ctx.workId)
+									const workRevision = ctx.project.store.bumpWorkRevision(
+										ctx.workId,
+									)
+									const { proposal } = recordExecutedAction(ctx.project, {
+										workId: ctx.workId,
+										sessionId: ctx.sessionId,
+										actionKind: 'source_edit_volumes:reorder_chapters',
+										targetKind: 'work',
+										targetId: ctx.workId,
+										targetRevision: workRevision,
+										title: '重排章节顺序',
+										summary: summaryText,
+										change: {
+											kind: 'text',
+											before: allChapters.map((c) => c.title).join('、'),
+											after: nextOrdered.map((c) => c.title).join('、'),
+										},
+									})
+
+									return { proposal, workRevision }
+								})
+							})
 						return {
 							content: [{ type: 'text', text: summaryText }],
 							details: {

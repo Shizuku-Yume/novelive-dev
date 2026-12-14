@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
+import { SourceIndex } from '../../packages/creator/src/domain/source'
 import {
 	discardImportDraft,
 	importFileProject,
@@ -14,7 +15,6 @@ import {
 	validateLayout,
 } from '../../packages/creator/src/import/wizard'
 import { Project } from '../../packages/creator/src/project'
-import { SourceIndex } from '../../packages/creator/src/source-index'
 
 const fixture = new URL(
 	'../fixtures/source/txt/multivolume.txt',

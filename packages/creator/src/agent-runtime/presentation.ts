@@ -6,6 +6,7 @@ import type {
 } from '@earendil-works/pi-agent-core'
 import type { Schema, Static } from '@earendil-works/pi-schema'
 import type { CardChange } from '../contract/refs'
+import type { SourceCitation } from '../contract/source'
 import {
 	AgentRuntimeError,
 	classifyRuntimeError,
@@ -33,6 +34,7 @@ export type UiCardKind =
 	| 'compaction'
 
 export interface UiCardField {
+	citation?: SourceCitation
 	label: string
 	value: string
 }

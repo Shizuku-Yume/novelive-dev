@@ -1,6 +1,7 @@
 import { arr, int, obj, opt, str } from '@earendil-works/pi-schema'
 import { projectFiles } from '@novelive/format/model'
 import { defineCrewTool, sanitizeCardText } from '../../../agent-runtime'
+import { hasSource, paragraphCitation } from '../../../domain/source'
 import {
 	clampInt,
 	errorCard,
@@ -151,7 +152,17 @@ export function createSourceSearchTool(ctx: SourceToolsContext) {
 					details: {
 						ok: true,
 						query: params.query,
-						hits,
+						hits: hasSource(ctx.project.database, ctx.workId)
+							? hits.map((hit) => ({
+									...hit,
+									citation: paragraphCitation(
+										ctx.project.database,
+										ctx.workId,
+										hit.chapterId,
+										hit.paragraphId,
+									),
+								}))
+							: hits,
 						...(nextCursor ? { nextCursor } : {}),
 						totalReturned: hits.length,
 					},

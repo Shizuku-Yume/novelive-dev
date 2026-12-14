@@ -179,7 +179,7 @@ describe('agent-crew domain layer', () => {
 				.all() as Array<{ name: string }>
 			const tableNames = tableRows.map((row) => row.name)
 
-			expect(DOMAIN_CORE_TABLES).toHaveLength(15)
+			expect(DOMAIN_CORE_TABLES).toHaveLength(17)
 			for (const coreTable of DOMAIN_CORE_TABLES) {
 				expect(tableNames).toContain(coreTable)
 			}

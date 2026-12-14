@@ -32,7 +32,7 @@ import {
 	registerPainterCandidate,
 } from '../../packages/creator/src/domain/assets'
 import { assertProjectPathContained } from '../../packages/creator/src/domain/project/containment'
-import { SourceIndex } from '../../packages/creator/src/source-index'
+import { SourceIndex } from '../../packages/creator/src/domain/source'
 
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
 	const actual = await importOriginal()

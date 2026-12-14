@@ -3,9 +3,11 @@ import {
 	decodeTxt,
 	type EpubFinding,
 	type EpubNavigationMethod,
+	type ExtractedBook,
 	type ExtractedBookMetadata,
 	type ExtractedIllustrationLocation,
 	type ExtractedVolume,
+	extractBookIllustrations,
 	extractDocx,
 	extractEpub,
 	extractMarkdown,
@@ -16,6 +18,7 @@ import {
 	type TxtFinding,
 	type TxtVolume,
 } from '../../infra/import/parsers'
+import { indexImportedSource } from '../source'
 import type { DomainProject } from './project'
 
 export {
@@ -81,6 +84,7 @@ export interface ExtractBookInput {
 
 export type ExtractBookResult =
 	| {
+			book?: ExtractedBook
 			status: 'ready'
 			format: OriginalExtension
 			encoding?: TxtEncoding
@@ -190,6 +194,7 @@ export async function extractBookFromBuffer(
 		return {
 			status: 'ready',
 			format: 'epub',
+			book: extracted.book,
 			metadata: extracted.book.metadata,
 			volumes: toTxtVolumes(extracted.book.volumes),
 			findings: [],
@@ -207,6 +212,7 @@ export async function extractBookFromBuffer(
 		return {
 			status: 'ready',
 			format: 'docx',
+			book: extracted.book,
 			metadata: extracted.book.metadata,
 			volumes: toTxtVolumes(extracted.book.volumes),
 			findings: [],
@@ -276,33 +282,6 @@ export async function importSourceIntoProject(
 					title: chapter.title,
 					seq,
 				})
-				project.database.exec('BEGIN IMMEDIATE')
-				try {
-					project.database
-						.prepare(
-							'DELETE FROM source_paragraph WHERE work_id = ? AND chapter_id = ?',
-						)
-						.run(input.workId, chapter.chapterId)
-					const insertParagraph = project.database.prepare(
-						'INSERT INTO source_paragraph (work_id, chapter_id, paragraph_id, text) VALUES (?, ?, ?, ?)',
-					)
-					for (const paragraph of chapter.paragraphs) {
-						insertParagraph.run(
-							input.workId,
-							chapter.chapterId,
-							paragraph.id,
-							paragraph.text,
-						)
-					}
-					project.database.exec('COMMIT')
-				} catch (error) {
-					try {
-						project.database.exec('ROLLBACK')
-					} catch {
-						// Ignore rollback failure after an earlier SQL error.
-					}
-					throw error
-				}
 			}
 			chapters.push({
 				volumeId: volume.volumeId,
@@ -317,6 +296,21 @@ export async function importSourceIntoProject(
 		}
 	}
 
+	if (input.workId) {
+		const images = extracted.book
+			? await extractBookIllustrations(input.bytes, extracted.book)
+			: undefined
+		if (images) {
+			for (const illustration of images.illustrations)
+				await project.writeFile(illustration.cachePath, illustration.image)
+		}
+		const workId = input.workId
+		indexImportedSource(
+			project.database,
+			extracted.volumes.map((volume) => ({ ...volume, workId })),
+			images?.illustrations,
+		)
+	}
 	return {
 		status: 'ready',
 		format: extracted.format,

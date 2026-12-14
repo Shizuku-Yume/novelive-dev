@@ -91,6 +91,7 @@ import {
 	SESSION_STATUSES,
 	WORK_STATUSES,
 } from '../../packages/creator/src/domain/project'
+import { indexImportedSource } from '../../packages/creator/src/domain/source'
 import {
 	attachmentResponse,
 	noveliveResourceResponse,
@@ -1798,6 +1799,21 @@ describe('crew app runtime command routing', () => {
 			expect(cafeAfter?.name).toBe('新咖啡馆')
 			expect(cafeAfter?.status).toBe('confirmed')
 			expect(cafeAfter?.conflict).toBeUndefined()
+			indexImportedSource(project.database, [
+				{
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					chapters: [
+						{
+							chapterId: CHAPTER_ID,
+							title: '第一章',
+							paragraphs: ['第一段内容。', '第二段内容。', '第三段内容。'].map(
+								(text, i) => ({ id: 'p000' + (i + 1), text }),
+							),
+						},
+					],
+				},
+			])
 			const splitRes = await execTool('source_edit_volumes', 'sev-split', {
 				action: 'split_chapter',
 				chapterId: CHAPTER_ID,

@@ -10,7 +10,6 @@ export {
 	type ImportWizardView,
 	importFileProject,
 	importTxtProject,
-	indexOmittedSource,
 	isImportReviewPending,
 	isStoredVisualReference,
 	OMITTED_CHAPTER_PREFIX,

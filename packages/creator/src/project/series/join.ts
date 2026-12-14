@@ -8,8 +8,11 @@ import {
 	projectFiles,
 	type WorkSettings,
 } from '@novelive/format/model'
-import type { WorkflowStep } from '../../domain/project'
-import { SourceIndex } from '../../source-index'
+import type {
+	ExtractedIllustrationAsset,
+	WorkflowStep,
+} from '../../domain/project'
+import { indexImportedSource, SourceIndex } from '../../domain/source'
 import type { Project } from '../index'
 import { seedImportedWorkInDomainDb } from './crew-seed'
 
@@ -25,6 +28,7 @@ export type JoinBook = {
 		extension: 'txt' | 'epub' | 'md' | 'docx' | 'pdf'
 		bytes: Uint8Array
 	}
+	images?: readonly ExtractedIllustrationAsset[]
 	settings?: WorkSettings
 }
 
@@ -122,6 +126,31 @@ async function appendVolumes(
 				workflowSteps,
 			})
 		}
+		for (const { workId, volumeId, chapterIds, book } of volumes) {
+			indexImportedSource(
+				project.database,
+				[
+					{
+						workId,
+						volumeId,
+						chapters: book.chapters.map((chapter, i) => ({
+							chapterId: chapterIds[i],
+							title: chapter.title,
+							paragraphs: chapter.paragraphs.map((text, p) => ({
+								id: 'p' + String(p + 1).padStart(4, '0'),
+								text,
+							})),
+						})),
+					},
+				],
+				(book.images ?? []).map((image) => ({
+					...image,
+					volume: 0,
+					id: volumeId + '-' + image.id,
+					cachePath: joinedImagePath(volumeId, image.id),
+				})),
+			)
+		}
 		await beforePublish?.(volumes.map(({ workId }) => workId))
 		checkAborted()
 		await project.write(projectFiles.series, {
@@ -139,6 +168,9 @@ async function appendVolumes(
 		for (const { workId } of staged) {
 			project.database.prepare('DELETE FROM work WHERE work_id = ?').run(workId)
 			sourceIndex.removeWork(workId)
+			project.database
+				.prepare('DELETE FROM source_anchor WHERE source_work_id=?')
+				.run(workId)
 		}
 		await Promise.all(
 			staged.flatMap(({ volumeId, chapterIds }) =>
@@ -184,6 +216,10 @@ async function writeExclusive(
 	})
 }
 
+function joinedImagePath(volumeId: string, id: string) {
+	return `source/imports/${volumeId}/illustrations/${id}.png`
+}
+
 async function writeVolume(
 	project: Project,
 	{ book, volumeId, workId, chapterIds }: PlannedVolume,
@@ -220,16 +256,16 @@ async function writeVolume(
 			sceneIds: [],
 			cg: [],
 		})
-		new SourceIndex(project.database).updateChapter(
-			workId,
-			chapterId,
-			chapter.paragraphs.map((text, i) => ({
-				id: `p${String(i + 1).padStart(4, '0')}`,
-				text,
-			})),
-		)
 	}
 	checkAborted?.()
+	for (const image of book.images ?? []) {
+		checkAborted?.()
+		await writeExclusive(
+			project,
+			joinedImagePath(volumeId, image.id),
+			image.image,
+		)
+	}
 	if (book.original)
 		await writeExclusive(
 			project,

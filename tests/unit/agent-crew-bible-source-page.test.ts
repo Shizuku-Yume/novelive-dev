@@ -15,7 +15,7 @@ import {
 	commands,
 } from '../../packages/creator/src/contract'
 import { DomainProject } from '../../packages/creator/src/domain/project'
-import { SourceIndex } from '../../packages/creator/src/source-index'
+import { indexImportedSource } from '../../packages/creator/src/domain/source'
 
 const VOLUME_ID = 'v1'
 const WORK_ID = '2c5944d1-f965-4db5-bfd9-ffb3863f041b'
@@ -80,27 +80,36 @@ describe('bibleAssets.sourcePage', () => {
 
 	async function seedSourceParagraphs() {
 		await withProject((project) => {
-			project.database.exec(
-				`CREATE VIRTUAL TABLE IF NOT EXISTS source_paragraph USING fts5(
-					text,
-					work_id UNINDEXED,
-					chapter_id UNINDEXED,
-					paragraph_id UNINDEXED,
-					tokenize = 'trigram'
-				)`,
-			)
-			const index = new SourceIndex(project.database)
-			index.updateChapter(WORK_ID, CHAPTER_ONE, [
-				{ id: 'p1', text: '月光石在夜里发出微光，照亮了狭窄的山路。' },
-				{ id: 'p2', text: '她沿着山路走了很久，终于看见了远处的灯火。' },
+			indexImportedSource(project.database, [
 				{
-					id: 'p3',
-					text: `${'长夜漫漫，篝火旁的人们低声交谈着往事。'.repeat(12)}`,
+					volumeId: VOLUME_ID,
+					workId: WORK_ID,
+					chapters: [
+						{
+							chapterId: CHAPTER_ONE,
+							title: '第一章 初遇',
+							paragraphs: [
+								{ id: 'p1', text: '月光石在夜里发出微光，照亮了狭窄的山路。' },
+								{
+									id: 'p2',
+									text: '她沿着山路走了很久，终于看见了远处的灯火。',
+								},
+								{
+									id: 'p3',
+									text: `${'长夜漫漫，篝火旁的人们低声交谈着往事。'.repeat(12)}`,
+								},
+							],
+						},
+						{
+							chapterId: CHAPTER_TWO,
+							title: '第二章 追踪',
+							paragraphs: [
+								{ id: 'p4', text: '月光石的传说在村子里流传了许多年。' },
+								{ id: 'p5', text: '他终于明白，月光石并不只是一块石头。' },
+							],
+						},
+					],
 				},
-			])
-			index.updateChapter(WORK_ID, CHAPTER_TWO, [
-				{ id: 'p4', text: '月光石的传说在村子里流传了许多年。' },
-				{ id: 'p5', text: '他终于明白，月光石并不只是一块石头。' },
 			])
 		})
 	}

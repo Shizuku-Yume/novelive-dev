@@ -8,6 +8,7 @@ import {
 	chapterDisplayLabel,
 	paragraphDisplayLabel,
 } from '../../../domain/assets'
+import { hasSource, paragraphCitation } from '../../../domain/source'
 import {
 	clampInt,
 	errorCard,
@@ -289,7 +290,17 @@ export function createSourceReadTool(ctx: SourceToolsContext) {
 						returnedCount: selected.length,
 						hasMore,
 						...(nextOffset !== undefined ? { nextOffset } : {}),
-						paragraphs: selected,
+						paragraphs: hasSource(ctx.project.database, ctx.workId)
+							? selected.map((p) => ({
+									...p,
+									citation: paragraphCitation(
+										ctx.project.database,
+										ctx.workId,
+										chapterRecord.chapterId,
+										p.id,
+									),
+								}))
+							: selected,
 						noteCount: noteLines.length,
 						availableChapterIds,
 						volumeChapterIds,

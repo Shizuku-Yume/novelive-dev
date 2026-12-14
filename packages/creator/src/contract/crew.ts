@@ -23,6 +23,7 @@ import {
 	workStatusSchema,
 } from './refs'
 import { crewProposalSchema, sessionCommands } from './sessions'
+import { sourceCommands } from './source-commands'
 import {
 	crewRulesCommands,
 	workflowCommands,
@@ -199,4 +200,5 @@ export const crewCommands = {
 	...canvasCommands,
 	...workSettingsCommands,
 	...bibleAssetsCommands,
+	...sourceCommands,
 }

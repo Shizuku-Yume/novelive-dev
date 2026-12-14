@@ -18,8 +18,8 @@ import {
 	validatedEvent,
 } from '../../packages/creator/src/contract'
 import { DomainProject } from '../../packages/creator/src/domain'
+import { SourceIndex } from '../../packages/creator/src/domain/source'
 import { Project } from '../../packages/creator/src/project'
-import { SourceIndex } from '../../packages/creator/src/source-index'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const VOLUME_ID = 'v0001'

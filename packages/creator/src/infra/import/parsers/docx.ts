@@ -294,6 +294,7 @@ export async function extractDocx(
 			volume: typeof volume
 			chapter: (typeof volume.chapters)[number]
 			paragraph: number
+			position?: 'before'
 		}[] = []
 		let archived: string[] = []
 		let pendingNotes: string[] = []
@@ -383,6 +384,9 @@ export async function extractDocx(
 						volume,
 						chapter,
 						paragraph: Math.min(image.paragraph, paragraphs.length - 1),
+						...(image.paragraph < paragraphs.length
+							? { position: 'before' as const }
+							: {}),
 					})
 				pendingNotes = []
 			}
@@ -432,6 +436,7 @@ export async function extractDocx(
 						volume: volumes.indexOf(image.volume),
 						chapter: image.volume.chapters.indexOf(image.chapter),
 						paragraph: image.paragraph,
+						...(image.position ? { position: image.position } : {}),
 					})),
 				],
 			},

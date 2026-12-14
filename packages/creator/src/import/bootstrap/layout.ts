@@ -1,7 +1,16 @@
+import type { DatabaseSync } from 'node:sqlite'
 import { projectFiles, type WorkSettings } from '@novelive/format/model'
 import { ImportFailureError } from '../../app/import-errors'
+import {
+	omittedOriginalChapters,
+	originalAnchorIds,
+	remap,
+	SourceError,
+	type SourcePlacement,
+} from '../../domain/source'
 import type { TxtStructure, TxtVolume } from '../../infra/import'
 import { Project } from '../../project'
+import type { WrittenVolumeLayout } from '../txt'
 import { findingParagraphs, firstSettings, originals, workIds } from './state'
 import type {
 	ImportLayout,
@@ -198,4 +207,62 @@ export async function readImportParagraphs(
 		}
 	}
 	return { paragraphs: result }
+}
+
+// 修改向导目录时从首次导入的全书顺序取身份，不从新排出的章号、段号反推。
+export function remapLayout(
+	db: DatabaseSync,
+	structure: TxtStructure,
+	layout: ImportLayout,
+	oldWorkIds: string[],
+	works: WrittenVolumeLayout[],
+) {
+	const anchors = originalAnchorIds(db, oldWorkIds)
+	const sourceCount = originals(structure).reduce(
+		(n, c) => n + c.chapter.paragraphs.length,
+		0,
+	)
+	if (anchors.length !== sourceCount)
+		throw new SourceError('invalid_state', '原章段与导入记录不一致。')
+	let cursor = 0
+	const placements: SourcePlacement[] = []
+	for (const { workId, volumeId, chapters } of works) {
+		for (const [i, chapter] of chapters.entries()) {
+			const ids = resolvedChapterRanges(
+				layout.chapters,
+				cursor++,
+				anchors.length,
+			).flatMap((range) => anchors.slice(range.start, range.end))
+			placements.push({
+				workId,
+				volumeId,
+				chapterId: chapter.chapterId,
+				chapterTitle: chapter.title,
+				chapterSeq: i + 1,
+				paragraphs: chapter.paragraphs.map(({ id }, p) => ({
+					id,
+					anchorId: ids[p],
+				})),
+			})
+		}
+	}
+	const omitted: number[][] = []
+	const sections = omittedOriginalChapters(structure, layout, (indices) =>
+		omitted.push(indices),
+	)
+	for (const [i, section] of sections.entries()) {
+		const { volumeId, workId, chapters } = works[section.volumeIndex]
+		placements.push({
+			workId,
+			volumeId,
+			chapterId: section.id,
+			chapterTitle: section.title,
+			chapterSeq: chapters.length + i + 1,
+			paragraphs: omitted[i].map((index, p) => ({
+				anchorId: anchors[index],
+				id: 'p' + String(p + 1).padStart(4, '0'),
+			})),
+		})
+	}
+	remap(db, [...oldWorkIds, ...works.map((w) => w.workId)], placements)
 }

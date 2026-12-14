@@ -1,3 +1,4 @@
+import type { SourceCitation } from '../../../contract/source'
 import type { CrewRole, DomainProject } from '../../../domain/project'
 
 export interface SourceIndexPort {
@@ -32,12 +33,6 @@ export interface SourceIndexPort {
 	}>
 	hasChapter(workId: string, chapterId: string): boolean
 	chapterParagraphIds(workId: string, chapterId: string): string[]
-	updateChapter?(
-		workId: string,
-		chapterId: string,
-		paragraphs: readonly { id: string; text: string }[],
-	): void
-	removeChapter?(workId: string, chapterId: string): void
 }
 
 export interface SourceToolsContext {
@@ -50,6 +45,7 @@ export interface SourceToolsContext {
 }
 
 export interface SourceParagraphItem {
+	citation?: SourceCitation
 	id: string
 	text: string
 }
@@ -86,6 +82,7 @@ export interface SourceReadNotesDetails {
 }
 
 export interface SourceSearchHitItem {
+	citation?: SourceCitation
 	chapterId: string
 	paragraphId: string
 	text: string

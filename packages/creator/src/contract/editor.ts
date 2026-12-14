@@ -30,6 +30,7 @@ import {
 	timelineEntrySchema,
 	workSettingsSchema,
 } from '@novelive/format/model'
+import { sourceCitationSchema } from './source'
 
 const bibleProposalPayloadSchema = union([
 	obj({
@@ -111,8 +112,13 @@ const lineEdit = union([
 		block: arr(lineId, { minItems: 1, uniqueItems: true }),
 	}),
 ])
-const paragraph = obj({ id: paragraphId, text: str() })
+const paragraph = obj({
+	id: paragraphId,
+	text: str(),
+	citation: opt(sourceCitationSchema),
+})
 const scene = obj({
+	citation: opt(sourceCitationSchema),
 	sceneId,
 	sourceIds: arr(paragraphId, { uniqueItems: true }),
 	nvs: text,

@@ -20,6 +20,11 @@ import {
 	writeAuditedFile,
 } from '../../domain/project'
 import { commitSceneEdits, editChapterScripts } from '../../domain/script'
+import {
+	chapterCitation,
+	hasSource,
+	paragraphCitation,
+} from '../../domain/source'
 import { existing, isFsError } from '../../fs-error'
 import type { Project } from '../../project'
 import { discardAcceptedMarks, discardMark, pendingMarks } from '../marks'
@@ -355,9 +360,20 @@ export class ProjectEditor {
 			?.toString('utf8')
 			.trimEnd()
 			.split(/\r?\n\r?\n/)
+		const indexed = hasSource(project.database, workId)
 		const paragraphs = chapter.paragraphIds.map((id, index) => ({
 			id,
 			text: source ? source[index] : '',
+			...(indexed
+				? {
+						citation: paragraphCitation(
+							project.database,
+							workId,
+							chapterId,
+							id,
+						),
+					}
+				: {}),
 		}))
 		const scripts = await Promise.all(
 			chapter.sceneIds.map(async (sceneId) => ({
@@ -387,12 +403,23 @@ export class ProjectEditor {
 		const compiled = scripts.length ? compileEditorScript(scripts, options) : []
 		const scenes = scripts.map((script, index) => {
 			const { from, to } = compiled[index].scene.source
+			const sourceIds = chapter.paragraphIds.slice(
+				chapter.paragraphIds.indexOf(from),
+				chapter.paragraphIds.indexOf(to) + 1,
+			)
 			return {
 				...script,
-				sourceIds: chapter.paragraphIds.slice(
-					chapter.paragraphIds.indexOf(from),
-					chapter.paragraphIds.indexOf(to) + 1,
-				),
+				sourceIds,
+				...(indexed
+					? {
+							citation: chapterCitation(
+								project.database,
+								workId,
+								chapterId,
+								sourceIds,
+							),
+						}
+					: {}),
 			}
 		})
 		const content = {

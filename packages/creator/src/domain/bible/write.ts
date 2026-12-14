@@ -25,6 +25,7 @@ import {
 	DomainProjectError,
 	type MessageFocus,
 } from '../project'
+import { bindBibleCitations } from '../source'
 import {
 	type BibleCollectionName,
 	type GlossaryEntry,
@@ -195,7 +196,12 @@ export async function applyManualBibleEdit<C extends BibleCollectionName>(
 			const isSharedCollectionFile =
 				input.collection !== 'character' && input.collection !== 'location'
 			const runEdit = async (): Promise<ManualBibleEditResult<C>> => {
-				const validatedEntry = validateEntry(input.collection, input.entry)
+				const validatedEntry = bindBibleCitations(
+					project.database,
+					input.target.workId,
+					input.collection,
+					validateEntry(input.collection, input.entry),
+				)
 				let persisted: {
 					previousEntry?: BibleEntryByCollection[C]
 					changed: boolean
