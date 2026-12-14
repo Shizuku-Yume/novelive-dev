@@ -9,11 +9,7 @@ import {
 } from '../../../agent-runtime'
 import { proposalTargetDisplayLabel } from '../../../domain/assets'
 import type { ProposalTargetKind } from '../../../domain/project'
-import {
-	DISPATCH_ACTION_LABELS,
-	WORK_STATUS_LABELS,
-	workflowError,
-} from './helpers'
+import { DISPATCH_ACTION_LABELS, WORK_STATUS_LABELS } from './helpers'
 import { type WorkflowDispatchArgs, workflowDispatchSchema } from './params'
 import type {
 	WorkflowDispatchDetails,
@@ -185,10 +181,6 @@ export function createWorkflowDispatchTool(
 				const revision = work
 					? ctx.project.store.bumpWorkRevision(ctx.workId)
 					: 1
-				if (work) {
-					signal?.throwIfAborted()
-					ctx.project.store.updateWorkStatus(ctx.workId, 'done')
-				}
 				const title = '画布封版收尾'
 				const finalizeLabel =
 					params.scopeLabel !== undefined && params.scopeLabel.trim().length > 0
@@ -219,7 +211,7 @@ export function createWorkflowDispatchTool(
 					change: {
 						kind: 'text',
 						before: WORK_STATUS_LABELS[previousStatus],
-						after: WORK_STATUS_LABELS.done,
+						after: '当前画布已定稿',
 					},
 				})
 				return {

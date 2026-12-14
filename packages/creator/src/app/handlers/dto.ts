@@ -17,6 +17,7 @@ import {
 	type EffectiveWorkflowPlan,
 	getRoleDefinition,
 	listClearedGates,
+	manualChecks,
 	PAINTER_VARIANT_DEFAULT_SLOT,
 	type ProductionQueueSnapshot,
 	type WorkRoleModelOverrides,
@@ -431,14 +432,7 @@ export function toCrewQueueSnapshotDto(
 	return {
 		slotState: snapshot.slotState,
 		activeWorkId: snapshot.activeWorkId,
-		entries: snapshot.entries.map((entry) => ({
-			workId: entry.workId,
-			...(entry.title !== undefined ? { title: entry.title } : {}),
-			priority: entry.priority,
-			enqueuedAt: entry.enqueuedAt,
-			state: entry.state,
-			...(entry.reason !== undefined ? { reason: entry.reason } : {}),
-		})),
+		entries: snapshot.entries,
 	}
 }
 
@@ -454,6 +448,9 @@ export function toWorkflowPlanDto(
 		volumeId,
 		...(chapterId ? { chapterId } : {}),
 		preset: plan.preset,
+		planRevision: plan.planRevision,
+		sourceRevisions: plan.sourceRevisions,
+		manualChecks: manualChecks(plan),
 		batchingMode: plan.batchingMode,
 		steps: plan.steps.map((step) => ({
 			stepId: step.stepId,
@@ -464,6 +461,10 @@ export function toWorkflowPlanDto(
 			maxReviewRounds: step.maxReviewRounds,
 			batchingMode: step.batchingMode,
 			sourceScope: step.sourceScope,
+			pauseAfter: step.pauseAfter,
+			...(typeof step.options?.pauseNote === 'string'
+				? { pauseNote: step.options.pauseNote }
+				: {}),
 		})),
 		clearedGates: [...listClearedGates(project, workId)],
 	}

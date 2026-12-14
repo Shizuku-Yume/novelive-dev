@@ -15,6 +15,7 @@ import type {
 	CrewConfigLike,
 	CrewWorkflowScheduler,
 	CrewWorkflowSchedulerOptions,
+	VerifyRequest,
 	WorkRoleModelOverrides,
 	WriterConfigSnapshot,
 } from '../../crew'
@@ -34,6 +35,8 @@ export interface CrewResolvedModelTarget {
 
 export interface CrewAppDependencies {
 	cacheDir: string
+	listBoundWorkIds?: () => Promise<string[]>
+	verifyModelRequest?: VerifyRequest
 	resolveProjectDir: (workId: string) => Promise<string | null>
 	publishEvent: (envelope: EventEnvelope) => void
 	readCrewConfig?: () => Promise<CrewConfigLike>
@@ -98,6 +101,7 @@ export interface CrewHandlerContext {
 	readonly workTurns: Map<string, Set<WorkTurn>>
 	readonly workStops: Map<string, Promise<CommandOutput<'crew.stop'>>>
 	isClosed(): boolean
+	ensureRecovered(): Promise<void>
 	getScheduler(): CrewWorkflowScheduler | null
 	openProjectForWork(workId: string): Promise<DomainProject>
 	getRoleRuntime(workId: string, project: DomainProject): RoleSessionRuntime

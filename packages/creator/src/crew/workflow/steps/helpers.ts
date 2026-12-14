@@ -1,14 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { TextContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
-import {
-	persistUiCard,
-	sanitizeCardText,
-	type UiCard,
-	type UiCardField,
-} from '../../../agent-runtime'
-import { volumeDisplayLabel } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
 import type {
 	AnchorKind,
@@ -20,16 +13,11 @@ import type {
 	SessionRecord,
 } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
-import { findOrCreateProducerSession, roleDisplayName } from '../../tools'
+import { roleDisplayName } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
-import {
-	buildGateLabel,
-	buildGateSummary,
-	type EffectiveWorkflowPlan,
-	listClearedGates,
-	shouldPauseAfterStep,
-} from '../plan'
-import { assertHonestProvenance, PROVENANCE_BADGES } from '../provenance'
+import type { EffectiveWorkflowPlan } from '../plan'
+import { reviewGate } from '../plan/review'
+
 import type { WorkRunOutcome } from '../queue'
 import type {
 	FindOrCreateAnchoredSessionInput,
@@ -433,125 +421,6 @@ export async function computeWorkflowStepHash(
 	return computeStepInputHash(baseParts)
 }
 
-export function pauseAtStepGate(
-	ctx: StepExecutionContext,
-	workId: string,
-	stepId: string,
-	gateKey: string,
-	chapter?: ChapterRecord,
-): WorkRunOutcome {
-	const { project, emit } = ctx
-	const producerSession = findOrCreateProducerSession(project, workId)
-	const stepLabel = buildGateLabel(stepId, chapter)
-	const work = project.store.getWork(workId)
-
-	const title = `请确认：${stepLabel}`
-	const summary = buildGateSummary({
-		stepId,
-		workTitle: work?.title ?? '当前作品',
-		volumeLabel: volumeDisplayLabel(work?.volumeId ?? ''),
-		stepLabel,
-		...(chapter ? { chapter } : {}),
-	})
-	const fields: UiCardField[] = chapter
-		? [
-				{
-					label: '对应章节',
-					value: sanitizeCardText(`第 ${chapter.seq} 章「${chapter.title}」`),
-				},
-			]
-		: []
-
-	assertHonestProvenance(
-		'pipeline',
-		`${title}\n${summary}\n${fields.map((f) => f.value).join('\n')}`,
-	)
-
-	const existingPending = project.store
-		.listProposals(workId, {
-			sessionId: producerSession.sessionId,
-			status: 'pending',
-		})
-		.find(
-			(proposal) =>
-				proposal.actionKind === 'workflow.gate_approve' &&
-				proposal.targetId === gateKey,
-		)
-	const proposalId = existingPending?.proposalId ?? randomUUID()
-
-	const card: UiCard = {
-		cardId: proposalId,
-		kind: 'proposal',
-		status: 'pending_confirm',
-		title: sanitizeCardText(title),
-		summary: sanitizeCardText(summary),
-		fields,
-		badges: [PROVENANCE_BADGES.pipeline, '等待确认'],
-		actions: [
-			{
-				id: 'approve_gate',
-				label: '确认并继续',
-				kind: 'primary',
-				actionType: 'approve_proposal',
-				payload: { workId, stepId, gateKey, proposalId },
-			},
-		],
-	}
-
-	if (!existingPending) {
-		const cardEntry = persistUiCard(project, producerSession.sessionId, card, {
-			actor: 'system',
-			focus: chapter ? { kind: 'chapter', id: chapter.chapterId } : null,
-		})
-		project.store.createProposal({
-			proposalId,
-			workId,
-			sessionId: producerSession.sessionId,
-			entryId: cardEntry.entryId,
-			actionKind: 'workflow.gate_approve',
-			status: 'pending',
-			targetKind: 'workflow',
-			targetId: gateKey,
-			targetRevision: 1,
-			summary: {
-				title,
-				summary,
-				fields,
-				workId,
-				stepId,
-				gateKey,
-				stepLabel,
-				...(chapter ? { chapterId: chapter.chapterId } : {}),
-				payload: {
-					workId,
-					stepId,
-					gateKey,
-					stepLabel,
-					...(chapter ? { chapterId: chapter.chapterId } : {}),
-				},
-			},
-		})
-	}
-	project.store.updateSessionStatus(
-		producerSession.sessionId,
-		'waiting_confirm',
-	)
-	project.store.updateWorkStatus(workId, 'waiting_confirm')
-	emit({
-		type: 'gate_paused',
-		workId,
-		stepId,
-		gateKey,
-		...(chapter ? { chapterId: chapter.chapterId } : {}),
-		card,
-	})
-
-	return {
-		status: 'waiting_confirm',
-		detail: `已在「${stepLabel}」等待你的确认，确认后继续制作。`,
-	}
-}
-
 export function checkStepGate(
 	ctx: StepExecutionContext,
 	workId: string,
@@ -560,14 +429,7 @@ export function checkStepGate(
 	gateKey: string,
 	chapter?: ChapterRecord,
 ): WorkRunOutcome | undefined {
-	if (!shouldPauseAfterStep(plan, stepId)) {
-		return undefined
-	}
-	const cleared = listClearedGates(ctx.project, workId)
-	if (cleared.has(gateKey)) {
-		return undefined
-	}
-	return pauseAtStepGate(ctx, workId, stepId, gateKey, chapter)
+	return reviewGate(ctx, workId, plan, stepId, gateKey, chapter)
 }
 
 export function emitStepResult(

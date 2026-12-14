@@ -52,7 +52,18 @@ export const roleRuleSchema = obj({
 })
 export type RoleRuleDto = Static<typeof roleRuleSchema>
 
+export const manualChecksSchema = obj({
+	outline: bool(),
+	illustrations: bool(),
+	style: bool(),
+	characters: bool(),
+	firstChapter: bool(),
+})
 export const workflowStepSchema = obj({
+	pauseAfter: opt(bool()),
+	pauseNote: opt(str()),
+	confirmIllustrations: opt(bool()),
+	confirmCharacters: opt(bool()),
 	stepId: nonEmptyId,
 	role: crewRoleSchema,
 	enabled: bool(),
@@ -64,6 +75,8 @@ export const workflowStepSchema = obj({
 export type WorkflowStepDto = Static<typeof workflowStepSchema>
 
 export const resolvedWorkflowStepSchema = obj({
+	pauseAfter: bool(),
+	pauseNote: opt(str()),
 	stepId: nonEmptyId,
 	role: crewRoleSchema,
 	enabled: bool(),
@@ -76,6 +89,9 @@ export const resolvedWorkflowStepSchema = obj({
 export type ResolvedWorkflowStepDto = Static<typeof resolvedWorkflowStepSchema>
 
 export const workflowPlanSchema = obj({
+	planRevision: nonEmptyId,
+	sourceRevisions: arr(obj({ scope: nonEmptyId, revision: nonEmptyId })),
+	manualChecks: manualChecksSchema,
 	workId,
 	volumeId: entityId,
 	chapterId: opt(entityId),

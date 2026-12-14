@@ -25,6 +25,8 @@ import {
 	timelineEntrySchema,
 	workId,
 } from '@novelive/format/model'
+import { gatePartSchema, illustratedSourceSchema } from './items'
+import { outlineBaseSchema, outlineSelectionSchema } from './outline'
 import { contentRefSchema, nonEmptyId, uiCardFieldSchema } from './refs'
 import { bibleCitationSchema } from './source-commands'
 
@@ -70,6 +72,15 @@ export const canvasSnapshotSchema = obj({
 	title: str(),
 	summary: opt(str()),
 	items: arr(canvasItemSchema),
+	gateId: opt(nonEmptyId),
+	planRevision: opt(nonEmptyId),
+	requiredParts: opt(arr(gatePartSchema)),
+	activePart: opt(gatePartSchema),
+	draft: opt(nullable(outlineSelectionSchema)),
+	total: opt(int()),
+	nextCursor: opt(nullable(str())),
+	baseRevisions: opt(arr(outlineBaseSchema)),
+	illustrations: opt(arr(illustratedSourceSchema)),
 })
 export type CanvasSnapshotDto = Static<typeof canvasSnapshotSchema>
 
@@ -203,16 +214,11 @@ export const canvasCommands = {
 	'canvas.get': {
 		input: obj({
 			workId,
-			kind: canvasKindSchema,
-		}),
-		output: canvasSnapshotSchema,
-	},
-	'canvas.confirm': {
-		input: obj({
-			workId,
-			kind: canvasKindSchema,
-			selectedIds: opt(arr(nonEmptyId)),
-			note: opt(str()),
+			kind: opt(canvasKindSchema),
+			itemId: opt(nonEmptyId),
+			partId: opt(nonEmptyId),
+			cursor: opt(nonEmptyId),
+			limit: opt(int({ minimum: 1 })),
 		}),
 		output: canvasSnapshotSchema,
 	},

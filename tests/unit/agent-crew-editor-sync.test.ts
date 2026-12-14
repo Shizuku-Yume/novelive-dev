@@ -20,6 +20,7 @@ import {
 import { DomainProject } from '../../packages/creator/src/domain'
 import { SourceIndex } from '../../packages/creator/src/domain/source'
 import { Project } from '../../packages/creator/src/project'
+import { proposalInput } from '../fixtures/crew-decisions'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const VOLUME_ID = 'v0001'
@@ -318,24 +319,6 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 	it('creates downstream_chapter_rework confirm proposal & choice card on conflict and handles reject vs approve', async () => {
 		const { projectDir, dataDir } = await createDomainWorkFixture()
 
-		// Seed a running downstream director session anchored on CHAPTER_ID
-		let directorSessionId = ''
-		const seeded = await DomainProject.open(projectDir)
-		try {
-			const director = seeded.store.createSession({
-				workId: WORK_ID,
-				role: 'director',
-				anchorKind: 'chapter',
-				anchorId: CHAPTER_ID,
-				title: '导演 · 第一章',
-				status: 'running',
-				origin: 'pipeline',
-			})
-			directorSessionId = director.sessionId
-		} finally {
-			seeded.close()
-		}
-
 		const frames: CreatorFrame[] = []
 		const runtime = createCreatorRuntime({
 			dataDir,
@@ -359,6 +342,24 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 				signal,
 			)) as { session: SessionSummaryDto }
 			const producerSessionId = openedProducer.session.sessionId
+			// 工程启动现会恢复旧的在途执行；本例模拟的是启动后仍在执行的会话。
+			// Seed a running downstream director session anchored on CHAPTER_ID
+			let directorSessionId = ''
+			const seeded = await DomainProject.open(projectDir)
+			try {
+				const director = seeded.store.createSession({
+					workId: WORK_ID,
+					role: 'director',
+					anchorKind: 'chapter',
+					anchorId: CHAPTER_ID,
+					title: '导演 · 第一章',
+					status: 'running',
+					origin: 'pipeline',
+				})
+				directorSessionId = director.sessionId
+			} finally {
+				seeded.close()
+			}
 
 			await runtime.registry.run(
 				'session.subscribe',
@@ -436,8 +437,7 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 			await runtime.registry.run(
 				'session.proposal.resolve',
 				{
-					workId: WORK_ID,
-					proposalId: proposal1.proposalId,
+					...(await proposalInput(projectDir, WORK_ID, proposal1.proposalId)),
 					decision: 'reject',
 				},
 				signal,
@@ -487,9 +487,16 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 			await runtime.registry.run(
 				'session.proposal.resolve',
 				{
-					workId: WORK_ID,
-					proposalId: pendingProposal2.proposalId,
+					...(await proposalInput(
+						projectDir,
+						WORK_ID,
+						pendingProposal2.proposalId,
+					)),
 					decision: 'approve',
+					selection: {
+						batchId: pendingProposal2.proposalId,
+						choice: 'restart_new',
+					},
 				},
 				signal,
 			)
@@ -527,32 +534,6 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 	it('triggers downstream_chapter_rework choice card when a running painter session is anchored on a character/location used by the chapter', async () => {
 		const { projectDir, dataDir } = await createDomainWorkFixture()
 
-		const seeded = await DomainProject.open(projectDir)
-		try {
-			seeded.store.upsertAsset({
-				workId: WORK_ID,
-				assetId: ASSET_ID,
-				kind: 'character',
-				scopeLevel: 'work',
-				scopeId: WORK_ID,
-				filePath: `assets/${ASSET_ID}.webp`,
-				status: 'pending',
-				revision: 1,
-				metadata: { chapterId: CHAPTER_ID, characterId: 'rin' },
-			})
-			seeded.store.createSession({
-				workId: WORK_ID,
-				role: 'painter',
-				anchorKind: 'character',
-				anchorId: 'rin',
-				title: '画师 · 凛',
-				status: 'running',
-				origin: 'pipeline',
-			})
-		} finally {
-			seeded.close()
-		}
-
 		const runtime = createCreatorRuntime({
 			dataDir,
 			generation: 1,
@@ -573,6 +554,32 @@ describe('agent-crew editor sync, downstream conflict, asset.changed & source-in
 				signal,
 			)) as { session: SessionSummaryDto }
 			const producerSessionId = openedProducer.session.sessionId
+			// 工程启动现会恢复旧的在途执行；本例模拟的是启动后仍在执行的会话。
+			const seeded = await DomainProject.open(projectDir)
+			try {
+				seeded.store.upsertAsset({
+					workId: WORK_ID,
+					assetId: ASSET_ID,
+					kind: 'character',
+					scopeLevel: 'work',
+					scopeId: WORK_ID,
+					filePath: `assets/${ASSET_ID}.webp`,
+					status: 'pending',
+					revision: 1,
+					metadata: { chapterId: CHAPTER_ID, characterId: 'rin' },
+				})
+				seeded.store.createSession({
+					workId: WORK_ID,
+					role: 'painter',
+					anchorKind: 'character',
+					anchorId: 'rin',
+					title: '画师 · 凛',
+					status: 'running',
+					origin: 'pipeline',
+				})
+			} finally {
+				seeded.close()
+			}
 
 			const openedEditor = (await runtime.registry.run(
 				'editor.open',

@@ -47,14 +47,17 @@ export {
 	type WriterSettings,
 } from './config-schema'
 export * from './crew'
+export * from './decisions'
 export * from './drafts'
 export * from './editor'
 export * from './errors'
 export * from './events'
 export * from './import'
+export * from './items'
 export * from './library'
 export * from './models'
 export * from './novelive'
+export * from './outline'
 export {
 	type DesktopProgressApi,
 	installedProgressKey,

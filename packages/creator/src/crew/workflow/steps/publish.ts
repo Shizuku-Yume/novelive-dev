@@ -1,11 +1,8 @@
+import { adaptationChapters } from '../../../domain/outline'
 import type { ChapterRecord } from '../../../domain/project'
-import {
-	evaluateChapterPlan,
-	isStepEnabled,
-	listClearedGates,
-	shouldPauseAfterChapter1,
-} from '../plan'
-import { collectPendingChapterAssets } from './helpers'
+import { evaluateChapterPlan, isStepEnabled } from '../plan'
+import { currentCompletion } from '../plan/review'
+import { checkStepGate, collectPendingChapterAssets } from './helpers'
 import type {
 	StepExecutionContext,
 	StepExecutionInput,
@@ -26,8 +23,16 @@ export async function isChapterAlreadyPublishedAndSettled(
 	}
 	const chapterPlan = evaluateChapterPlan(project, workId, currentChapter)
 	if (
-		shouldPauseAfterChapter1(chapterPlan, currentChapter.seq) &&
-		!listClearedGates(project, workId).has('ch1_playtest')
+		chapterPlan.stepMap.ch1_playtest.enabled &&
+		chapterPlan.stepMap.ch1_playtest.gate === 'manual' &&
+		adaptationChapters(project, workId)[0]?.chapterId ===
+			currentChapter.chapterId &&
+		!currentCompletion(
+			project,
+			workId,
+			'ch1_playtest',
+			currentChapter.chapterId,
+		)
 	) {
 		return false
 	}
@@ -108,6 +113,22 @@ export const publishStepExecutor: StepExecutor = {
 			}
 		}
 
+		const plan = evaluateChapterPlan(ctx.project, workId, chapter)
+		if (
+			!chapterNeedsAttention &&
+			plan.stepMap.chapter_publish?.enabled &&
+			plan.stepMap.chapter_publish.pauseAfter
+		) {
+			const haltOutcome = checkStepGate(
+				ctx,
+				workId,
+				plan,
+				'chapter_publish',
+				`chapter_publish:${chapter.chapterId}`,
+				chapter,
+			)
+			if (haltOutcome) return { haltOutcome, needsAttention: false, ran: true }
+		}
 		return {
 			needsAttention: chapterNeedsAttention,
 			ran: true,

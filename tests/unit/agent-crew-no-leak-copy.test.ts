@@ -23,6 +23,7 @@ import type { EventEnvelope } from '../../packages/creator/src/contract'
 import type { CrewConfigLike } from '../../packages/creator/src/crew'
 import type { DomainProject } from '../../packages/creator/src/domain'
 import { bootstrapCrewProject } from '../../packages/creator/src/import/bootstrap'
+import { prepareVisualResult, proposalInput } from '../fixtures/crew-decisions'
 import { type Jsonish, scanDtoForLeaks } from './leak-scan'
 
 const SAMPLE_TXT = `第一章 雨夜初遇
@@ -207,6 +208,7 @@ describe('agent-crew 创作者文案：确认卡/时间线/预览不含内部措
 			volumeId: boot.volumeId,
 			summary: '两人在雨夜相遇，随后在天台告别。',
 		})
+		await prepareVisualResult(boot)
 		const projectDir = boot.project.root
 		boot.project.close()
 		openProjects.length = 0
@@ -357,11 +359,10 @@ describe('agent-crew 创作者文案：确认卡/时间线/预览不含内部措
 
 			// 批准后继续推进：下一道确认卡同样为创作者文案
 			const cursor = seenEvents.length
-			await call('session.proposal.resolve', {
-				workId: FIXED_WORK_ID,
-				proposalId: gateProp.proposalId,
-				decision: 'approve',
-			})
+			await call(
+				'session.proposal.resolve',
+				await proposalInput(projectDir, FIXED_WORK_ID, gateProp.proposalId),
+			)
 			const nextAlert = await waitForEvent(
 				(event) =>
 					event.type === 'crew.alert' && event.payload.kind === 'confirm',

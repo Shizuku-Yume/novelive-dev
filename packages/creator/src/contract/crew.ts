@@ -15,7 +15,10 @@ import {
 import { entityId, workId } from '@novelive/format/model'
 import { bibleAssetsCommands, canvasCommands } from './assets'
 import { roleModelBindingSchema } from './config-schema'
+import { decisionCommands } from './decisions'
 import { draftCommands } from './drafts'
+import { itemCommands } from './items'
+import { outlineCommands } from './outline'
 import { crewQueueSnapshotSchema, queueCommands } from './queue'
 import {
 	anchorKindSchema,
@@ -170,7 +173,7 @@ export const crewCoreCommands = {
 		}),
 	},
 	'crew.resume': {
-		input: obj({ workId }),
+		input: obj({ workId, chapterId: opt(entityId) }),
 		output: obj({
 			resumed: bool(),
 			workStatus: workStatusSchema,
@@ -199,6 +202,9 @@ export const crewCoreCommands = {
 // 聚合各能力分片的命令表——键位与拆分前内联定义完全一致。
 export const crewCommands = {
 	...crewCoreCommands,
+	...decisionCommands,
+	...itemCommands,
+	...outlineCommands,
 	...queueCommands,
 	...crewRulesCommands,
 	...sessionCommands,

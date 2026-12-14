@@ -1,0 +1,15 @@
+export {
+	adaptationChapters,
+	orderedChapters,
+	outlineEntries,
+	outlineRevision,
+	readOutline,
+	readOutlineDraft,
+	saveOutlineDraft,
+	validateBases,
+} from './read'
+export {
+	bumpOutlineRevision,
+	prepareOutline,
+	recordOutlineRedirects,
+} from './write'

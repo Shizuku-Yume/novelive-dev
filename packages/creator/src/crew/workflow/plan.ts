@@ -1,4 +1,8 @@
-import { sanitizeCardText } from '../../agent-runtime'
+import { latestGates } from '../../domain/gates'
+import { revisionOf } from './plan/policy'
+
+export { manualChecks } from './plan/policy'
+
 import type {
 	ChapterRecord,
 	CrewRole,
@@ -66,6 +70,8 @@ export interface ResolvedWorkflowStep extends WorkflowStep {
 }
 
 export interface EffectiveWorkflowPlan {
+	planRevision: string
+	sourceRevisions: { scope: string; revision: string }[]
 	workId: string
 	volumeId?: string
 	chapterId?: string
@@ -416,6 +422,11 @@ export function evaluateWorkflowPlan(
 		stepMap[step.stepId] = step
 	}
 	const plan: EffectiveWorkflowPlan = {
+		planRevision: revisionOf(steps),
+		sourceRevisions: layers.map((l) => ({
+			scope: l.scope,
+			revision: revisionOf(l.steps),
+		})),
 		workId: input.workId,
 		preset: detectPreset(steps),
 		batchingMode,
@@ -660,43 +671,28 @@ export function groupChaptersByVolume(
 	return groups
 }
 
+// 仅供现有步骤面板展示；调度从实例、输入和成果修订独立求值。
 export function listClearedGates(
 	project: DomainProject,
 	workId: string,
 ): Set<string> {
-	const work = project.store.getWork(workId)
-	const raw = work?.metadata?.clearedGates
-	if (!Array.isArray(raw)) {
-		return new Set<string>()
-	}
-	return new Set(raw.filter((item): item is string => typeof item === 'string'))
-}
-
-export function approveGate(
-	project: DomainProject,
-	workId: string,
-	gateKey: string,
-): void {
-	const work = project.store.getWork(workId)
-	if (!work) {
-		throw new Error(
-			`找不到作品「${sanitizeCardText(workId)}」，无法完成本次确认。`,
+	const steps = new Set<string>()
+	for (const gate of latestGates(project, workId)) {
+		if (gate.status !== 'completed') continue
+		const target = JSON.parse(gate.inputRef) as { revision: number }
+		const revision =
+			gate.scopeKind === 'chapter'
+				? project.store.getChapter(workId, gate.scopeId)?.revision
+				: project.store.getWork(workId)?.revision
+		if (revision !== target.revision) continue
+		steps.add(
+			gate.scopeKind === 'chapter' && gate.stepId !== 'ch1_playtest'
+				? `${gate.stepId}:${gate.scopeId}`
+				: gate.stepId,
 		)
 	}
-	const existing = listClearedGates(project, workId)
-	existing.add(gateKey)
-	project.store.upsertWork({
-		workId: work.workId,
-		volumeId: work.volumeId,
-		title: work.title,
-		status: work.status,
-		metadata: {
-			...work.metadata,
-			clearedGates: Array.from(existing),
-		},
-	})
+	return steps
 }
-
 const GATE_DISPLAY_LABELS: Record<string, string> = {
 	outline: '分卷与章节大纲',
 	illustrations: '原书插图筛选',

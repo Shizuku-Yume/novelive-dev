@@ -2,6 +2,7 @@ import {
 	arr,
 	bool,
 	int,
+	lit,
 	nullable,
 	obj,
 	oneOf,
@@ -9,11 +10,8 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
-import { workId } from '@novelive/format/model'
+import { entityId, workId } from '@novelive/format/model'
 import { nonEmptyId } from './refs'
-
-// 制作队列分片：单槽执行位 + 排队作品列表的快照与排队/插队命令。
-// （计价用量 schema 已归还 `./usage`——本文件只管 crew 队列。）
 
 export const queuedWorkStateSchema = oneOf([
 	'queued',
@@ -23,9 +21,21 @@ export const queuedWorkStateSchema = oneOf([
 	'needs_attention',
 	'done',
 ])
-
+export const resumeRefSchema = obj({
+	taskId: nonEmptyId,
+	executionId: nonEmptyId,
+	sessionId: nullable(str()),
+	tailEntryId: nullable(str()),
+	reason: nullable(str()),
+	lastResult: nullable(str()),
+	resumeRef: nullable(str()),
+	chapterId: opt(str()),
+	requestKey: opt(str()),
+	resultUnknown: opt(bool()),
+})
+export type ResumeRef = Static<typeof resumeRefSchema>
 export const crewQueueSnapshotSchema = obj({
-	slotState: oneOf(['idle', 'running', 'stopped', 'waiting_confirm']),
+	slotState: oneOf(['idle', 'running']),
 	activeWorkId: nullable(str()),
 	entries: arr(
 		obj({
@@ -35,21 +45,56 @@ export const crewQueueSnapshotSchema = obj({
 			enqueuedAt: int({ minimum: 0 }),
 			state: queuedWorkStateSchema,
 			reason: opt(str()),
+			order: int(),
+			manualStop: bool(),
+			eligible: bool(),
+			blockingItemIds: arr(nonEmptyId),
+			resumeRefs: arr(resumeRefSchema),
+			activeTaskIds: arr(nonEmptyId),
+			revision: int(),
+			resumeRequired: bool(),
+			productionRequested: bool(),
 		}),
 	),
 })
 export type CrewQueueSnapshotDto = Static<typeof crewQueueSnapshotSchema>
-
 export const queueCommands = {
-	'crew.queue': {
-		input: obj({}),
+	'crew.queue': { input: obj({}), output: crewQueueSnapshotSchema },
+	'crew.prioritize': {
+		input: obj({ workId, preemptActive: bool() }),
 		output: crewQueueSnapshotSchema,
 	},
-	'crew.prioritize': {
+	'crew.queue.reorder': {
 		input: obj({
 			workId,
-			preemptActive: opt(bool()),
+			afterWorkId: nullable(workId),
+			expectedRevision: int(),
 		}),
 		output: crewQueueSnapshotSchema,
 	},
+	'workflow.chapter.setPriority': {
+		input: obj({
+			workId,
+			chapterId: entityId,
+			priority: bool(),
+			expectedRevision: int(),
+		}),
+		output: obj({
+			workId,
+			chapterId: entityId,
+			priorityOrder: nullable(int()),
+			revision: int(),
+			queue: crewQueueSnapshotSchema,
+		}),
+	},
+	'crew.request.retry': {
+		input: obj({ workId, requestKey: nonEmptyId, executionId: nonEmptyId }),
+		output: crewQueueSnapshotSchema,
+	},
+}
+export const queueEventSchemas = {
+	'crew.queueChanged': obj({
+		type: lit('crew.queueChanged'),
+		payload: crewQueueSnapshotSchema,
+	}),
 }

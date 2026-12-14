@@ -201,7 +201,7 @@ export function scanDtoForLeaks(node: Jsonish): string[] {
 	)
 	const leaks: string[] = []
 	for (const { key, value } of scanned) {
-		// K2 的机读关联键只有在整个值恰为 UUID 时才不当作可见文字。
+		// K1、K2、K5 的机读关联键只有在整个值恰为 UUID 时才不当作可见文字。
 		if (
 			[
 				'lastEntryId',
@@ -210,6 +210,10 @@ export function scanDtoForLeaks(node: Jsonish): string[] {
 				'executionId',
 				'replyToEntryId',
 				'resumesExecutionId',
+				'gateId',
+				'partId',
+				'blockingItemIds',
+				'activeTaskIds',
 			].includes(key) &&
 			/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(
 				value,

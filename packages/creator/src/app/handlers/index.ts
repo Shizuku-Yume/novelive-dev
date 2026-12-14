@@ -7,7 +7,10 @@ import { registerCapabilityHandlers } from '../../registry'
 import { bibleAssetsHandlerModule } from './bible-assets'
 import { canvasHandlerModule } from './canvas'
 import { crewHandlerModule } from './crew'
-import { proposalsHandlerModule } from './proposals'
+import { decisionsHandlerModule } from './decisions'
+import { itemsHandlerModule } from './items'
+import { outlineHandlerModule } from './outline'
+import { queueHandlerModule } from './queue'
 import { sessionsHandlerModule } from './sessions'
 import { sourceHandlerModule } from './source'
 import type {
@@ -19,18 +22,20 @@ import type {
 import { workSettingsHandlerModule } from './work-settings'
 import { workflowHandlerModule } from './workflow'
 
+export { recoverDecisions, refreshQueueReceipts } from './decisions'
 export {
 	CREW_TOOL_DISPLAY_OPTIONS,
 	inferAssetKindFromId,
 	readWorkMemberOverrides,
 	resolveCardDisplayText,
 	stripRawErrorFromCard,
+	toCrewQueueSnapshotDto,
 } from './dto'
 export {
 	recordExternalAssetReplaced,
 	recordManualChapterSave,
 } from './external-sync'
-export { approveCrewProposal, executeProposalAction } from './proposals'
+export { publishItems } from './items'
 export type {
 	CapabilityHandlerModule,
 	CommandRegistryLike,
@@ -46,8 +51,11 @@ export type {
 export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerContext>[] =
 	[
 		crewHandlerModule,
+		itemsHandlerModule,
+		decisionsHandlerModule,
+		outlineHandlerModule,
+		queueHandlerModule,
 		sessionsHandlerModule,
-		proposalsHandlerModule,
 		workflowHandlerModule,
 		canvasHandlerModule,
 		workSettingsHandlerModule,

@@ -1,6 +1,13 @@
 /** Host runtime assembly: wires process-level services, transport event publishing, host capability handler modules, and embeds the crew app assembly (`../runtime.ts`). */
 import assert from 'node:assert/strict'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import {
+	mkdir,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { sweepCacheDir } from '../../cache-sweep'
 import { createConfigStore } from '../../config'
@@ -180,6 +187,18 @@ export function createCreatorRuntime(
 
 	const crewApp = createCrewAppRuntime({
 		cacheDir,
+		listBoundWorkIds: async () => {
+			const files = await existing(() =>
+				readdir(join(dataDir, 'projects'), { withFileTypes: true }),
+			)
+			return (files ?? [])
+				.filter(
+					(f) =>
+						f.isFile() && !f.name.startsWith('.') && !f.name.endsWith('.tmp'),
+				)
+				.map((f) => f.name)
+				.sort()
+		},
 		resolveProjectDir: async (workId) => {
 			const dir = await readBindingDir(workId)
 			return dir || null

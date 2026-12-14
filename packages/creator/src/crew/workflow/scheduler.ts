@@ -5,6 +5,7 @@ import {
 	type RunRoleSessionResult,
 } from '../../agent-runtime'
 import { anchorDisplayLabel } from '../../domain/assets'
+import { type ProductionDemand, stopIntent } from '../../domain/execution'
 import type { ChapterRecord, DomainProject } from '../../domain/project'
 import {
 	assembleRoleSession,
@@ -16,7 +17,6 @@ import {
 import type { WorkflowControlHooks } from '../tools'
 import { ConcurrentAssetPool } from './asset-pool'
 import {
-	approveGate,
 	DEFAULT_ASSET_CONCURRENCY,
 	evaluateWorkflowPlan,
 	gateDisplayLabel,
@@ -29,6 +29,7 @@ import {
 	type QueuedWorkEntry,
 	type WorkRunOutcome,
 } from './queue'
+import { selectableChapters } from './queue/selection'
 import {
 	createAbortedRuntimeError,
 	handleWorkRunFailure,
@@ -63,7 +64,6 @@ export type {
 	SchedulerEvent,
 }
 export {
-	approveGate,
 	computeStepInputHash,
 	findOrCreateAnchoredSession,
 	gateDisplayLabel,
@@ -94,14 +94,8 @@ export class CrewWorkflowScheduler {
 			options.assetPool ?? new ConcurrentAssetPool(this.assetConcurrency)
 		this.stepExecutors = options.stepExecutors ?? createDefaultStepExecutors()
 		this.queue = new ProductionSlotQueue({
-			runner: (workId, signal) => this.runWork(workId, signal),
-			autoAdvanceOnStop: options.autoAdvanceOnStop ?? false,
-			onWorkStatusChange: (workId, state) => {
-				const proj = this.getProject(workId)
-				if (proj.store.getWork(workId)) {
-					proj.store.updateWorkStatus(workId, state)
-				}
-			},
+			runner: (workId, signal, task) => this.runWork(workId, signal, task),
+			resolveProject: (id) => this.getProject(id),
 		})
 	}
 
@@ -132,13 +126,15 @@ export class CrewWorkflowScheduler {
 		return listClearedGates(this.getProject(workId), workId)
 	}
 
-	approveGate(workId: string, gateKey: string): void {
-		approveGate(this.getProject(workId), workId, gateKey)
-	}
-
 	enqueueWork(
 		workId: string,
-		options?: { title?: string; priority?: number; autoStart?: boolean },
+		options?: {
+			title?: string
+			priority?: number
+			autoStart?: boolean
+			demand?: ProductionDemand
+			front?: boolean
+		},
 	): QueuedWorkEntry {
 		return this.queue.enqueue(workId, options)
 	}
@@ -151,6 +147,7 @@ export class CrewWorkflowScheduler {
 	}
 
 	async hardStopWork(workId: string, reason?: string): Promise<boolean> {
+		stopIntent(this.getProject(workId), workId, reason)
 		return stopWorkExecution({
 			project: this.getProject(workId),
 			runtime: this.getRuntime(workId),
@@ -161,8 +158,8 @@ export class CrewWorkflowScheduler {
 		})
 	}
 
-	async resumeWork(workId: string): Promise<void> {
-		await this.queue.resume(workId)
+	async resumeWork(workId: string, chapterId?: string): Promise<void> {
+		await this.queue.resume(workId, chapterId)
 	}
 
 	getQueueSnapshot(): ProductionQueueSnapshot {
@@ -280,7 +277,11 @@ export class CrewWorkflowScheduler {
 		}
 	}
 
-	async runWork(workId: string, signal?: AbortSignal): Promise<WorkRunOutcome> {
+	async runWork(
+		workId: string,
+		signal?: AbortSignal,
+		task?: ProductionDemand,
+	): Promise<WorkRunOutcome> {
 		const project = this.getProject(workId)
 		const runtime = this.getRuntime(workId)
 		const work = project.store.getWork(workId)
@@ -300,35 +301,44 @@ export class CrewWorkflowScheduler {
 		const stepCtx = this.createStepContext(project, runtime)
 
 		try {
-			// Stage A: outline (archivist)
-			const outlineResult = await this.executeStep(stepCtx, {
-				stepId: 'outline',
-				workId,
-				volumeId: work.volumeId,
-				workTitle: work.title,
-				signal,
-			})
-			if (outlineResult.haltOutcome) {
-				return outlineResult.haltOutcome
+			if (
+				task?.kind !== 'repair' &&
+				task?.kind !== 'visual' &&
+				task?.kind !== 'batch'
+			) {
+				// Stage A: outline (archivist)
+				const outlineResult = await this.executeStep(stepCtx, {
+					stepId: 'outline',
+					workId,
+					volumeId: work.volumeId,
+					workTitle: work.title,
+					signal,
+				})
+				if (outlineResult.haltOutcome) {
+					return outlineResult.haltOutcome
+				}
 			}
+			if (task?.kind !== 'repair') {
+				// Stage B: first_chapter_visual (painter + art_supervisor)
+				const visualResult = await this.executeStep(stepCtx, {
+					stepId: 'first_chapter_visual',
+					workId,
+					volumeId: work.volumeId,
+					workTitle: work.title,
+					signal,
+				})
+				if (visualResult.needsAttention) {
+					anyNeedsAttention = true
+				}
+				if (visualResult.haltOutcome) {
+					return visualResult.haltOutcome
+				}
 
-			// Stage B: first_chapter_visual (painter + art_supervisor)
-			const visualResult = await this.executeStep(stepCtx, {
-				stepId: 'first_chapter_visual',
-				workId,
-				volumeId: work.volumeId,
-				workTitle: work.title,
-				signal,
-			})
-			if (visualResult.needsAttention) {
-				anyNeedsAttention = true
+				if (task?.kind === 'visual' || task?.kind === 'batch')
+					return { status: anyNeedsAttention ? 'needs_attention' : 'done' }
 			}
-			if (visualResult.haltOutcome) {
-				return visualResult.haltOutcome
-			}
-
 			// Stage C: Chapters pipeline (obeys plan.batchingMode)
-			const chapters = project.store.listChapters(workId)
+			const chapters = selectableChapters(project, workId, task)
 			if (chapters.length === 0) {
 				project.store.updateWorkStatus(workId, 'done')
 				this.emit({

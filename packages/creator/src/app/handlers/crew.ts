@@ -1,5 +1,5 @@
 import { createEmptyRoleSummaries } from '../../agent-runtime'
-import type { CommandOutput, RoleSummaryDto } from '../../contract'
+import type { RoleSummaryDto } from '../../contract'
 import {
 	CREW_ROLES,
 	type CrewRole,
@@ -7,6 +7,7 @@ import {
 	DomainProjectError,
 	type SessionRecord,
 } from '../../domain'
+import { adaptationChapters } from '../../domain/outline'
 import {
 	ALL_MEMBER_MODEL_ROLES,
 	readWorkMemberOverrides,
@@ -90,7 +91,7 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				}
 				const scheduler = ctx.ensureScheduler(input.workId, project)
 				const roles = computeRoleSummaries(ctx, project, input.workId)
-				const chapters = project.store.listChapters(input.workId)
+				const chapters = adaptationChapters(project, input.workId)
 				const pendingProposals = project.store
 					.listProposals(input.workId, { status: 'pending' })
 					.map((p) => toProposalDto(project, p))
@@ -115,145 +116,6 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
 					updatedAt: work.updatedAt,
 				}
-			}),
-		)
-
-		registry.register('crew.start', async (input) =>
-			ctx.withWorkTurn(input.workId, async ({ controller }) => {
-				const project = await ctx.openProjectForWork(input.workId)
-				controller.signal.throwIfAborted()
-				const work = project.store.getWork(input.workId)
-				if (!work) {
-					throw new DomainProjectError('not_found', '找不到作品', input.workId)
-				}
-				ctx.manuallyStoppedWorks.delete(input.workId)
-				const scheduler = ctx.ensureScheduler(input.workId, project)
-				scheduler.enqueueWork(input.workId, {
-					title: work.title,
-					...(input.priority !== undefined ? { priority: input.priority } : {}),
-					...(input.autoStart !== undefined
-						? { autoStart: input.autoStart }
-						: {}),
-				})
-				const updated = project.store.getWork(input.workId) ?? work
-				ctx
-					.getRoleRuntime(input.workId, project)
-					.publishWorkRoleSummary(input.workId)
-				return {
-					queued: true,
-					workStatus: updated.status,
-					queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
-				}
-			}),
-		)
-
-		registry.register('crew.stop', async (input) =>
-			ctx.runWrapped(async () => {
-				const { workId, reason } = input
-				const inProgress = ctx.workStops.get(workId)
-				if (inProgress) return inProgress
-				ctx.manuallyStoppedWorks.add(workId)
-				// Invalidate every turn in this work generation, including turns
-				// awaiting model, tool context, attachments or history setup.
-				const turns = [...(ctx.workTurns.get(workId) ?? [])]
-				const existingRuntime = ctx.runtimes.get(workId)
-				const activeRuns = existingRuntime?.registry.listActive(workId) ?? []
-				const stop = (async () => {
-					const project = await ctx.openProjectForWork(workId)
-					const scheduler = ctx.ensureScheduler(workId, project)
-					const runtime = ctx.getRoleRuntime(workId, project)
-					const [stoppedQueue] = await Promise.all([
-						scheduler.hardStopWork(workId, reason),
-						Promise.allSettled([
-							...turns.map((turn) => turn.settled),
-							...activeRuns.map((entry) => entry.runPromise),
-						]),
-					])
-					for (const turn of turns) {
-						if (!turn.sessionId) continue
-						const session = project.store.getSession(turn.sessionId)
-						if (session?.status === 'running' || session?.status === 'idle') {
-							project.store.updateSessionStatus(turn.sessionId, 'interrupted')
-						}
-					}
-					runtime.publishWorkRoleSummary(workId)
-					return {
-						stopped: stoppedQueue || turns.length > 0 || activeRuns.length > 0,
-						workStatus: project.store.getWork(workId)?.status ?? 'paused',
-						queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
-					} satisfies CommandOutput<'crew.stop'>
-				})()
-				ctx.workStops.set(workId, stop)
-				for (const turn of turns) turn.controller.abort()
-				existingRuntime?.abortWork(workId)
-				try {
-					return await stop
-				} finally {
-					ctx.workStops.delete(workId)
-				}
-			}),
-		)
-
-		registry.register('crew.resume', async (input) =>
-			ctx.withWorkTurn(input.workId, async ({ controller }) => {
-				const project = await ctx.openProjectForWork(input.workId)
-				controller.signal.throwIfAborted()
-				const work = project.store.getWork(input.workId)
-				if (!work) {
-					throw new DomainProjectError('not_found', '找不到作品', input.workId)
-				}
-				ctx.manuallyStoppedWorks.delete(input.workId)
-				const scheduler = ctx.ensureScheduler(input.workId, project)
-				const snapshotBefore = scheduler.getQueueSnapshot()
-				const inQueue = snapshotBefore.entries.some(
-					(e) => e.workId === input.workId,
-				)
-				if (inQueue) {
-					await scheduler.resumeWork(input.workId)
-				} else {
-					scheduler.enqueueWork(input.workId, {
-						title: work.title,
-						autoStart: true,
-					})
-				}
-				const updated = project.store.getWork(input.workId) ?? work
-				ctx
-					.getRoleRuntime(input.workId, project)
-					.publishWorkRoleSummary(input.workId)
-				return {
-					resumed: true,
-					workStatus: updated.status,
-					queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
-				}
-			}),
-		)
-
-		registry.register('crew.queue', async () =>
-			ctx.runWrapped(async () => {
-				const scheduler = ctx.getScheduler()
-				if (!scheduler) {
-					return {
-						slotState: 'idle' as const,
-						activeWorkId: null,
-						entries: [],
-					}
-				}
-				return toCrewQueueSnapshotDto(scheduler.getQueueSnapshot())
-			}),
-		)
-
-		registry.register('crew.prioritize', async (input) =>
-			ctx.runWrapped(async () => {
-				const project = await ctx.openProjectForWork(input.workId)
-				const work = project.store.getWork(input.workId)
-				const scheduler = ctx.ensureScheduler(input.workId, project)
-				await scheduler.switchPriorityWork(input.workId, {
-					...(work ? { title: work.title } : {}),
-					...(input.preemptActive !== undefined
-						? { preemptActive: input.preemptActive }
-						: {}),
-				})
-				return toCrewQueueSnapshotDto(scheduler.getQueueSnapshot())
 			}),
 		)
 

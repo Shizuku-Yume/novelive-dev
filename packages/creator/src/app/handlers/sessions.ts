@@ -47,6 +47,7 @@ import {
 	successorChapterId,
 	validateContext,
 } from '../../domain/sessions'
+import { tryOralDecision } from './decisions'
 import {
 	ANCHOR_KIND_LABELS,
 	defaultSessionTitle,
@@ -549,6 +550,22 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					validateContext(project, workId, sessionId, content)
 					const { text, focus, attachmentPaths, replyToEntryId } = content
 					const decisionRef = content.decisionRef ?? focus?.decisionRef
+					if (decisionRef) {
+						const local = await tryOralDecision(
+							ctx,
+							project,
+							workId,
+							sessionId,
+							content,
+							decisionRef,
+							() => {
+								signal.throwIfAborted()
+								if (draft) consumeDraft(project, draft)
+								return contentForStorage(content, input.mode)
+							},
+						)
+						if (local) return local
+					}
 					const images = await loadAttachmentImages(project, attachmentPaths)
 					signal.throwIfAborted()
 					const runtime = ctx.getRoleRuntime(workId, project)

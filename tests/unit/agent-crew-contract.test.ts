@@ -97,6 +97,7 @@ import {
 	noveliveResourceResponse,
 } from '../../packages/creator/src/host-runtime/cache'
 import { applyReplacements } from '../../packages/creator/src/infra/config'
+import { proposalInput, setupGate } from '../fixtures/crew-decisions'
 import { createTestCipher } from '../fixtures/test-cipher'
 
 const state = vi.hoisted(() => ({
@@ -222,7 +223,12 @@ describe('contract v2 command surface', () => {
 			'workflow.applyPreset',
 			'workflow.chapter.chain',
 			'canvas.get',
-			'canvas.confirm',
+			'crew.items',
+			'crew.item',
+			'crew.decision',
+			'crew.queue.reorder',
+			'workflow.chapter.setPriority',
+			'workflow.stage.get',
 			'workSettings.get',
 			'workSettings.save',
 			'bibleAssets.list',
@@ -885,7 +891,8 @@ describe('crew app runtime command routing', () => {
 				actionKind: options.actionKind,
 				targetKind: options.targetKind,
 				targetId: options.targetId,
-				targetRevision: 0,
+				targetRevision:
+					project.store.getChapter(WORK_ID, options.targetId)?.revision ?? 0,
 				summary: {
 					title: `提案 ${options.proposalId}`,
 					summary: '测试提案摘要',
@@ -1264,7 +1271,7 @@ describe('crew app runtime command routing', () => {
 		).toBe(true)
 	})
 
-	test('canvas.get/confirm track gate confirmation', async () => {
+	test('canvas.get tracks the proposal receipt', async () => {
 		const before = await call('canvas.get', {
 			workId: WORK_ID,
 			kind: 'outline',
@@ -1273,7 +1280,11 @@ describe('crew app runtime command routing', () => {
 		expect(before.items.length).toBe(1)
 		expect(compile(commands['canvas.get'].output).check(before)).toBe(true)
 
-		const confirmed = await call('canvas.confirm', {
+		await call(
+			'session.proposal.resolve',
+			await setupGate(projectRoot, WORK_ID, 'outline'),
+		)
+		const confirmed = await call('canvas.get', {
 			workId: WORK_ID,
 			kind: 'outline',
 		})
@@ -1368,104 +1379,79 @@ describe('crew app runtime command routing', () => {
 		)
 	})
 
-	test('session.proposal.resolve is atomic across approve and reject', async () => {
+	test('session.proposal.resolve uses the first decision once and rejects conflicting choices', async () => {
 		await seedProposal({
 			proposalId: 'proposal-approve',
 			actionKind: 'generic_confirm',
 			targetKind: 'chapter',
 			targetId: CHAPTER_ID,
 		})
+		const choice = await proposalInput(projectRoot, WORK_ID, 'proposal-approve')
+		const approved = await call('session.proposal.resolve', choice)
+		expect(approved.proposal.status).toBe('executed')
+		const duplicate = await call('session.proposal.resolve', choice)
+		expect(duplicate.receipt).toEqual(approved.receipt)
+		expect(
+			(
+				await callError('session.proposal.resolve', {
+					...choice,
+					decision: 'reject',
+				})
+			).code,
+		).toBe('proposal_conflict')
 		await seedProposal({
 			proposalId: 'proposal-reject',
 			actionKind: 'generic_confirm',
 			targetKind: 'chapter',
 			targetId: CHAPTER_ID,
 		})
-
-		const approved = await call('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'proposal-approve',
-			decision: 'approve',
-		})
-		expect(['approved', 'executed']).toContain(approved.proposal.status)
-
-		const duplicate = await callError('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'proposal-approve',
-			decision: 'approve',
-		})
-		expect(duplicate.code).toBe('proposal_conflict')
-
-		const rejected = await call('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'proposal-reject',
-			decision: 'reject',
+		const reject = {
+			...(await proposalInput(projectRoot, WORK_ID, 'proposal-reject')),
+			decision: 'reject' as const,
 			reason: '不需要',
-		})
-		expect(rejected.proposal.status).toBe('rejected')
-
-		const reReject = await callError('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'proposal-reject',
-			decision: 'reject',
-		})
-		expect(reReject.code).toBe('proposal_conflict')
-	})
-
-	test('workflow.gate_approve resolves gate via session.proposal.resolve and canvas.confirm clears stale pending proposal', async () => {
-		await seedProposal({
-			proposalId: 'gate-ch1-playtest',
-			actionKind: 'workflow.gate_approve',
-			targetKind: 'workflow',
-			targetId: 'ch1_playtest',
-		})
-
-		const resolved = await call('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'gate-ch1-playtest',
-			decision: 'approve',
-		})
-		expect(['approved', 'executed']).toContain(resolved.proposal.status)
-
-		const queueAfter = await call('crew.queue', {})
-		expect(queueAfter.entries.some((entry) => entry.workId === WORK_ID)).toBe(
-			true,
-		)
-
-		const checkProj = await DomainProject.open(projectRoot)
-		try {
-			expect(listClearedGates(checkProj, WORK_ID).has('ch1_playtest')).toBe(
-				true,
-			)
-		} finally {
-			checkProj.close()
 		}
-
-		await seedProposal({
-			proposalId: 'gate-outline-canvas',
-			actionKind: 'workflow.gate_approve',
-			targetKind: 'workflow',
-			targetId: 'outline',
-		})
-		const confirmed = await call('canvas.confirm', {
-			workId: WORK_ID,
-			kind: 'outline',
-		})
-		expect(confirmed.confirmed).toBe(true)
-
-		const checkProj2 = await DomainProject.open(projectRoot)
+		const rejected = await call('session.proposal.resolve', reject)
+		expect(rejected.proposal.status).toBe('rejected')
+		expect((await call('session.proposal.resolve', reject)).receipt).toEqual(
+			rejected.receipt,
+		)
+		expect(
+			(
+				await callError('session.proposal.resolve', {
+					...reject,
+					decision: 'approve',
+				})
+			).code,
+		).toBe('proposal_conflict')
+	})
+	test('workflow.gate_approve requires the current part, with no second command', async () => {
+		expect(Object.hasOwn(commands, ['canvas', 'confirm'].join('.'))).toBe(false)
+		const resolved = await call(
+			'session.proposal.resolve',
+			await setupGate(projectRoot, WORK_ID, 'ch1_playtest'),
+		)
+		expect(resolved.proposal.status).toBe('approved')
+		const queueAfter = await call('crew.queue', {})
+		expect(queueAfter.entries.some((e) => e.workId === WORK_ID)).toBe(true)
+		const outline = await setupGate(projectRoot, WORK_ID, 'outline')
+		await call('session.proposal.resolve', outline)
+		expect(
+			(await call('canvas.get', { workId: WORK_ID, kind: 'outline' }))
+				.confirmed,
+		).toBe(true)
+		const check = await DomainProject.open(projectRoot)
 		try {
-			expect(checkProj2.store.getProposal('gate-outline-canvas')?.status).toBe(
+			expect(listClearedGates(check, WORK_ID).has('ch1_playtest')).toBe(true)
+			expect(check.store.getProposal(outline.proposalId)?.status).toBe(
 				'approved',
 			)
-			expect(
-				checkProj2.store.listProposals(WORK_ID, { status: 'pending' }),
-			).toEqual([])
+			expect(check.store.listProposals(WORK_ID, { status: 'pending' })).toEqual(
+				[],
+			)
 		} finally {
-			checkProj2.close()
+			check.close()
 		}
 	})
-
 	test('art.desensitize approval resets asset to pending, saves desensitized guidance, and re-enqueues unless stopped', async () => {
 		const project = await DomainProject.open(projectRoot)
 		let sessionId = ''
@@ -1512,6 +1498,8 @@ describe('crew app runtime command routing', () => {
 					title: '确认降敏调整「alice/uniform/neutral」',
 					summary: '避免触发合规拦截',
 					payload: {
+						failedAttemptId: 'attempt-prop-desensitize-run',
+						planRevision: 'visual-v1',
 						assetId: 'alice/uniform/neutral',
 						reason: '避免触发合规拦截',
 						originalVisual: '原视觉描述',
@@ -1524,9 +1512,12 @@ describe('crew app runtime command routing', () => {
 		}
 
 		const resolved = await call('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'prop-desensitize-run',
-			decision: 'approve',
+			...(await proposalInput(projectRoot, WORK_ID, 'prop-desensitize-run')),
+			selection: {
+				assetId: 'alice/uniform/neutral',
+				failedAttemptId: 'attempt-prop-desensitize-run',
+				planRevision: 'visual-v1',
+			},
 		})
 		expect(['approved', 'executed']).toContain(resolved.proposal.status)
 
@@ -1575,6 +1566,8 @@ describe('crew app runtime command routing', () => {
 					title: '确认降敏调整「alice/uniform/neutral」',
 					summary: '再次调整',
 					payload: {
+						failedAttemptId: 'attempt-prop-desensitize-stopped',
+						planRevision: 'visual-v1',
 						assetId: 'alice/uniform/neutral',
 						proposedVisual: '纯背景意象构图',
 					},
@@ -1585,9 +1578,16 @@ describe('crew app runtime command routing', () => {
 		}
 
 		await call('session.proposal.resolve', {
-			workId: WORK_ID,
-			proposalId: 'prop-desensitize-stopped',
-			decision: 'approve',
+			...(await proposalInput(
+				projectRoot,
+				WORK_ID,
+				'prop-desensitize-stopped',
+			)),
+			selection: {
+				assetId: 'alice/uniform/neutral',
+				failedAttemptId: 'attempt-prop-desensitize-stopped',
+				planRevision: 'visual-v1',
+			},
 		})
 		const queueStopped = await call('crew.queue', {})
 		const entry = queueStopped.entries.find((e) => e.workId === WORK_ID)
@@ -1809,7 +1809,7 @@ describe('crew app runtime command routing', () => {
 							chapterId: CHAPTER_ID,
 							title: '第一章',
 							paragraphs: ['第一段内容。', '第二段内容。', '第三段内容。'].map(
-								(text, i) => ({ id: 'p000' + (i + 1), text }),
+								(text, i) => ({ id: `p000${i + 1}`, text }),
 							),
 						},
 					],
@@ -2090,7 +2090,10 @@ describe('crew app runtime command routing', () => {
 
 			// Work B enqueues and confirms a gate; must write to Work B's DB, never Work A's.
 			await callMulti('crew.start', { workId: workB, autoStart: false })
-			await callMulti('canvas.confirm', { workId: workB, kind: 'bible' })
+			await callMulti(
+				'session.proposal.resolve',
+				await setupGate(projectRootB, workB, 'bible'),
+			)
 
 			const checkA1 = await DomainProject.open(projectRoot)
 			const checkB1 = await DomainProject.open(projectRootB)
@@ -2105,7 +2108,10 @@ describe('crew app runtime command routing', () => {
 
 			// Evict Work A (closes the initial seedProject); Work B stays open and functional.
 			await multiRuntime.evictWork(WORK_ID)
-			await callMulti('canvas.confirm', { workId: workB, kind: 'outline' })
+			await callMulti(
+				'session.proposal.resolve',
+				await setupGate(projectRootB, workB, 'outline'),
+			)
 
 			const checkB2 = await DomainProject.open(projectRootB)
 			try {
@@ -2216,7 +2222,10 @@ describe('crew app runtime command routing', () => {
 			// The recreated scheduler serves live reads/writes on Work A's fresh project.
 			const overview = await callMulti('crew.overview', { workId: WORK_ID })
 			expect(overview.workId).toBe(WORK_ID)
-			await callMulti('canvas.confirm', { workId: WORK_ID, kind: 'bible' })
+			await callMulti(
+				'session.proposal.resolve',
+				await setupGate(projectRoot, WORK_ID, 'bible'),
+			)
 			const checkA = await DomainProject.open(projectRoot)
 			try {
 				expect(listClearedGates(checkA, WORK_ID).has('bible')).toBe(true)

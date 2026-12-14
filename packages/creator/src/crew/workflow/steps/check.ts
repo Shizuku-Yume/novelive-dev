@@ -1,14 +1,23 @@
 import { projectFiles } from '@novelive/format/model'
-import { assetCardLabel } from '../../../domain/assets'
+import {
+	adoptFormalAssetCandidate,
+	assetCardLabel,
+	listAssetCandidates,
+} from '../../../domain/assets'
+import {
+	currentGate,
+	gateParts,
+	importArchivistScreening,
+} from '../../../domain/gates'
 import type { DomainProject } from '../../../domain/project'
 import {
 	evaluateChapterPlan,
 	evaluateWorkflowPlan,
 	getStepRetryCap,
 	isStepEnabled,
-	listClearedGates,
-	shouldPauseAfterChapter1,
 } from '../plan'
+import { manualChecks } from '../plan/policy'
+import { currentCompletion, visualAssets } from '../plan/review'
 import {
 	checkStepGate,
 	collectPendingInitialVisualTasks,
@@ -16,7 +25,6 @@ import {
 	defaultSessionTitle,
 	emitStepResult,
 	findOrCreateAnchoredSession,
-	pauseAtStepGate,
 } from './helpers'
 import { runStyleVisualInspection } from './inspect'
 import { executeAssetBatch, runStyleVisualPaint } from './paint'
@@ -64,6 +72,20 @@ async function executeOutlineStep(
 		return { ran: false }
 	}
 
+	const prior = currentGate(ctx.project, workId, 'outline')
+	if (
+		prior &&
+		gateParts(ctx.project, prior).some(
+			(p) => p.kind === 'outline' && p.status === 'accepted',
+		) &&
+		(await hasPersistedOutline(ctx.project, volumeId))
+	) {
+		signal?.throwIfAborted()
+		await importArchivistScreening(ctx.project, workId, volumeId, signal)
+		signal?.throwIfAborted()
+		const haltOutcome = checkStepGate(ctx, workId, plan, 'outline', 'outline')
+		return { ran: false, haltOutcome }
+	}
 	const archivistSession = findOrCreateAnchoredSession(ctx.project, {
 		workId,
 		role: 'archivist',
@@ -169,6 +191,8 @@ async function executeOutlineStep(
 		}
 	}
 	plan = evaluateWorkflowPlan(ctx.project, { workId, volumeId })
+	await importArchivistScreening(ctx.project, workId, volumeId, signal)
+	signal?.throwIfAborted()
 	const gateOutcome = checkStepGate(ctx, workId, plan, 'outline', 'outline')
 	return {
 		...(gateOutcome ? { haltOutcome: gateOutcome } : {}),
@@ -190,18 +214,100 @@ async function executeFirstChapterVisualStep(
 		return { ran: false }
 	}
 
+	if (currentCompletion(ctx.project, workId, 'first_chapter_visual'))
+		return { ran: false }
 	let needsAttention = false
 	const skipInspection = !isStepEnabled(plan, 'chapter_inspect')
-	const initialTasks = ctx.options.collectInitialVisualTasks
+	const manual = manualChecks(plan)
+	const { project } = ctx
+	const pending = (id: string) =>
+		listAssetCandidates(project, workId, id).filter(
+			(c) =>
+				c.state === 'pending' &&
+				c.targetRevision === project.store.getAsset(workId, id)?.revision &&
+				(!skipInspection ? Boolean(c.inspectionSummary) : true),
+		)
+	const { style } = visualAssets(project, workId)
+	if (
+		!style ||
+		((!style.currentContent || style.status !== 'drawn') &&
+			!pending(style.assetId).length)
+	) {
+		const painted = await runStyleVisualPaint(ctx, {
+			workId,
+			volumeId,
+			workTitle,
+			plan,
+			signal,
+		})
+		if (painted.haltOutcome)
+			return { haltOutcome: painted.haltOutcome, ran: true }
+		if (!skipInspection) {
+			const haltOutcome = await runStyleVisualInspection(ctx, {
+				workId,
+				volumeId,
+				workTitle,
+				plan,
+				painterSessionId: painted.painterSessionId,
+				painterInputHash: painted.painterInputHash,
+				signal,
+			})
+			if (haltOutcome) return { haltOutcome, ran: true }
+		}
+	}
+	signal?.throwIfAborted()
+	const offered = visualAssets(project, workId)
+	const adopt = async (assetId: string, styleId?: string) => {
+		const best = pending(assetId).find((c) => c.styleRef?.contentId === styleId)
+		if (best)
+			await adoptFormalAssetCandidate(project, {
+				workId,
+				volumeId,
+				assetId,
+				candidateId: best.candidateId,
+				targetRevision: best.targetRevision,
+				signal,
+				actor: 'pipeline',
+			})
+	}
+	if (offered.style && !manual.style) await adopt(offered.style.assetId)
+	const first = checkStepGate(
+		ctx,
+		workId,
+		plan,
+		'first_chapter_visual',
+		'first_chapter_visual',
+	)
+	const gate = currentGate(project, workId, 'first_chapter_visual')
+	if (
+		!gate ||
+		!gateParts(project, gate).some(
+			(p) => p.kind === 'style' && p.status === 'accepted',
+		)
+	)
+		return { haltOutcome: first, ran: true }
+	const selected = visualAssets(project, workId).style?.currentContent
+	if (!manual.characters) {
+		for (const outfit of offered.outfits)
+			await adopt(outfit.assetId, selected?.contentId)
+	}
+	const requested = ctx.options.collectInitialVisualTasks
 		? await ctx.options.collectInitialVisualTasks({
-				project: ctx.project,
+				project,
 				workId,
 				volumeId,
 				plan,
 			})
-		: collectPendingInitialVisualTasks(ctx.project, workId, skipInspection)
+		: collectPendingInitialVisualTasks(project, workId, skipInspection)
+	const initialTasks = requested.filter(
+		(t) =>
+			t.kind !== 'illustration' &&
+			t.kind !== 'style' &&
+			!pending(t.assetId).some(
+				(c) => c.styleRef?.contentId === selected?.contentId,
+			),
+	)
 	signal?.throwIfAborted()
-
 	if (initialTasks.length > 0) {
 		const batch = await executeAssetBatch(ctx, {
 			workId,
@@ -230,48 +336,7 @@ async function executeFirstChapterVisualStep(
 		if (batch.needsAttention) {
 			needsAttention = true
 		}
-	} else {
-		const hasClearedVisualGate = listClearedGates(ctx.project, workId).has(
-			'first_chapter_visual',
-		)
-		const hasDrawnStyleAsset = ctx.project.store
-			.listAssets(workId, { kind: 'style' })
-			.some((asset) => asset.status === 'drawn')
-		if (!hasClearedVisualGate && !hasDrawnStyleAsset) {
-			const stylePaint = await runStyleVisualPaint(ctx, {
-				workId,
-				volumeId,
-				workTitle,
-				plan,
-				signal,
-			})
-			if (stylePaint.haltOutcome) {
-				return {
-					haltOutcome: stylePaint.haltOutcome,
-					ran: true,
-				}
-			}
-
-			if (!skipInspection) {
-				const inspectHalt = await runStyleVisualInspection(ctx, {
-					workId,
-					volumeId,
-					workTitle,
-					plan,
-					painterSessionId: stylePaint.painterSessionId,
-					painterInputHash: stylePaint.painterInputHash,
-					signal,
-				})
-				if (inspectHalt) {
-					return {
-						haltOutcome: inspectHalt,
-						ran: true,
-					}
-				}
-			}
-		}
 	}
-
 	plan = evaluateWorkflowPlan(ctx.project, { workId, volumeId })
 	const gateOutcome = checkStepGate(
 		ctx,
@@ -297,23 +362,20 @@ function executeChapter1PlaytestGate(
 		return { ran: false, needsAttention: chapterNeedsAttention }
 	}
 	const chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
-	if (shouldPauseAfterChapter1(chapterPlan, chapter.seq)) {
-		const cleared = listClearedGates(ctx.project, workId)
-		if (!cleared.has('ch1_playtest')) {
-			const outcome = pauseAtStepGate(
-				ctx,
-				workId,
-				'ch1_playtest',
-				'ch1_playtest',
-				chapter,
-			)
-			return {
-				haltOutcome: outcome,
-				needsAttention: chapterNeedsAttention,
-				ran: true,
-			}
+	const outcome = checkStepGate(
+		ctx,
+		workId,
+		chapterPlan,
+		'ch1_playtest',
+		'ch1_playtest',
+		chapter,
+	)
+	if (outcome)
+		return {
+			haltOutcome: outcome,
+			needsAttention: chapterNeedsAttention,
+			ran: true,
 		}
-	}
 	return { needsAttention: chapterNeedsAttention, ran: true }
 }
 

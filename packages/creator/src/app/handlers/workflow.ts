@@ -1,12 +1,35 @@
-import { applyWorkflowPreset, evaluateWorkflowPlan } from '../../crew'
+import {
+	applyWorkflowPreset,
+	evaluateWorkflowPlan,
+	retireChangedReviews,
+} from '../../crew'
 import {
 	chapterDisplayLabel,
+	type DomainProject,
 	DomainProjectError,
 	type WorkflowStep,
 } from '../../domain'
+import { intent, productionDemand } from '../../domain/execution'
+import { adaptationChapters } from '../../domain/outline'
 import { resolveAssetAnchor } from '../../domain/sessions'
 import { toSessionSummaryDto, toWorkflowPlanDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
+
+function refreshReview(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	workId: string,
+) {
+	if (!retireChangedReviews(project, workId)) return
+	const saved = intent(project, workId)
+	if (saved.productionRequested) {
+		const scheduler = ctx.ensureScheduler(workId, project)
+		scheduler.queue.enqueue(workId, {
+			front: true,
+			autoStart: Boolean(ctx.deps.resolveModel),
+		})
+	}
+}
 
 export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 	{
@@ -64,6 +87,16 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						gate: s.gate,
 						...(s.maxRetries !== undefined ? { maxRetries: s.maxRetries } : {}),
 						options: {
+							...(s.pauseAfter !== undefined
+								? { pauseAfter: s.pauseAfter }
+								: {}),
+							...(s.pauseNote !== undefined ? { pauseNote: s.pauseNote } : {}),
+							...(s.confirmIllustrations !== undefined
+								? { confirmIllustrations: s.confirmIllustrations }
+								: {}),
+							...(s.confirmCharacters !== undefined
+								? { confirmCharacters: s.confirmCharacters }
+								: {}),
 							...(s.maxReviewRounds !== undefined
 								? { maxReviewRounds: s.maxReviewRounds }
 								: {}),
@@ -79,6 +112,7 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						steps: normalizedSteps,
 						updatedBy: 'user',
 					})
+					refreshReview(ctx, project, input.workId)
 					const chapterId = input.scopeKind === 'chapter' ? scopeId : undefined
 					const chapter = chapterId
 						? project.store.getChapter(input.workId, chapterId)
@@ -120,6 +154,7 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						updatedBy: 'user',
 						...(input.batchingMode ? { batchingMode: input.batchingMode } : {}),
 					})
+					refreshReview(ctx, project, input.workId)
 					const chapterId = scopeKind === 'chapter' ? scopeId : undefined
 					const plan = evaluateWorkflowPlan(project, {
 						workId: input.workId,
@@ -150,6 +185,15 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							input.chapterId,
 						)
 					}
+					if (
+						!adaptationChapters(project, input.workId).some(
+							(c) => c.chapterId === input.chapterId,
+						)
+					)
+						throw new DomainProjectError(
+							'conflict',
+							'只作参考的章节不参与制作。',
+						)
 					const updated = project.store.updateChapterStatus(
 						input.workId,
 						input.chapterId,
@@ -159,8 +203,21 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					let queued = false
 					if (input.startProduction !== false) {
 						const scheduler = ctx.ensureScheduler(input.workId, project)
-						scheduler.enqueueWork(input.workId, { autoStart: true })
-						queued = true
+						const saved = intent(project, input.workId)
+						scheduler.enqueueWork(input.workId, {
+							autoStart: Boolean(ctx.deps.resolveModel),
+							demand: {
+								...productionDemand(input.workId, input.chapterId),
+								kind: 'repair',
+								targetId: input.chapterId,
+								inputRef: {
+									chapterId: input.chapterId,
+									inputChapterRevision: updated.revision,
+									upstreamResultRefs: [],
+								},
+							},
+						})
+						queued = !saved.manualStop
 					}
 					return {
 						workId: input.workId,

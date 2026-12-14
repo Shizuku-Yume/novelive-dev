@@ -11,6 +11,10 @@ import {
 	volumeDisplayLabel,
 } from '../../../domain/assets'
 import {
+	bumpOutlineRevision,
+	recordOutlineRedirects,
+} from '../../../domain/outline'
+import {
 	type ChapterRecord,
 	chapterResourceLockKey,
 } from '../../../domain/project'
@@ -151,6 +155,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											revision: target.revision,
 										})
 										remapChapters(ctx.project.database, ctx.workId)
+										bumpOutlineRevision(ctx.project, ctx.workId)
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -316,6 +321,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 										signal?.throwIfAborted()
 										resequenceChapters(ctx.project, ctx.workId, nextOrdered)
 										remapChapters(ctx.project.database, ctx.workId)
+										bumpOutlineRevision(ctx.project, ctx.workId)
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -511,6 +517,20 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											firstIds: firstHalf.map((p) => p.id),
 											secondIds: secondHalf.map((p) => p.id),
 										})
+										recordOutlineRedirects(
+											ctx.project,
+											ctx.workId,
+											new Map([
+												[
+													target.chapterId,
+													{
+														oldLabel: target.title,
+														successorIds: [target.chapterId, newChapterId],
+													},
+												],
+											]),
+										)
+										bumpOutlineRevision(ctx.project, ctx.workId)
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -526,7 +546,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											change: {
 												kind: 'text',
 												before: target.title,
-												after: target.title + '、' + createdRecord.title,
+												after: `${target.title}、${createdRecord.title}`,
 											},
 										})
 										return { proposal, workRevision }
@@ -700,6 +720,20 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											primaryId: primary.chapterId,
 											ids: mergedParagraphs.map((p) => p.id),
 										})
+										recordOutlineRedirects(
+											ctx.project,
+											ctx.workId,
+											new Map(
+												[primary, secondary].map((c) => [
+													c.chapterId,
+													{
+														oldLabel: c.title,
+														successorIds: [primary.chapterId],
+													},
+												]),
+											),
+										)
+										bumpOutlineRevision(ctx.project, ctx.workId)
 										const workRevision = ctx.project.store.bumpWorkRevision(
 											ctx.workId,
 										)
@@ -714,7 +748,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 											summary: summaryText,
 											change: {
 												kind: 'text',
-												before: primary.title + '、' + secondary.title,
+												before: `${primary.title}、${secondary.title}`,
 												after: mergedTitle,
 											},
 										})
@@ -792,6 +826,7 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 									)
 
 									remapChapters(ctx.project.database, ctx.workId)
+									bumpOutlineRevision(ctx.project, ctx.workId)
 									const workRevision = ctx.project.store.bumpWorkRevision(
 										ctx.workId,
 									)

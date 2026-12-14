@@ -188,9 +188,9 @@ export class ExecutionStore {
 			this.project.database
 				.prepare(
 					`INSERT INTO task_execution (
-				   execution_id, task_id, work_id, batch_id, session_id, tail_entry_id, input_ref,
-				   status, started_at, resumes_execution_id, result_ref
-				 ) SELECT ?, task_id, work_id, batch_id, session_id, tail_entry_id, input_ref,
+				   execution_id,task_id,task_kind,target_id,dependency_ids,work_id,batch_id,session_id,tail_entry_id,input_ref,
+                   status, started_at, resumes_execution_id, result_ref
+				 ) SELECT ?,task_id,task_kind,target_id,dependency_ids,work_id,batch_id,session_id,tail_entry_id,input_ref,
 				   'running', ?, execution_id, result_ref FROM task_execution WHERE execution_id = ?`,
 				)
 				.run(nextId, now, executionId)

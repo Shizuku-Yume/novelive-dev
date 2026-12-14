@@ -14,12 +14,15 @@ import { entityId } from '@novelive/format/model'
 
 import { assetEventSchemas } from './assets'
 import { crewEventSchemas } from './crew'
+import { decisionEventSchemas } from './decisions'
 import {
 	type CapabilityEventModule,
 	composeEventRegistry,
 } from './event-assembly'
 import { importEventSchemas } from './import'
+import { itemEventSchemas } from './items'
 import { libraryEventSchemas } from './library'
+import { queueEventSchemas } from './queue'
 import { sessionEventSchemas } from './sessions'
 import { styleLibraryEventSchemas } from './style-library'
 import { usageEventSchemas } from './usage'
@@ -135,6 +138,9 @@ export const CONTRACT_EVENT_MODULES = [
 	{ capability: 'config', events: configEventSchemas },
 	{ capability: 'usage', events: usageEventSchemas },
 	{ capability: 'styleLibrary', events: styleLibraryEventSchemas },
+	{ capability: 'decisions', events: decisionEventSchemas },
+	{ capability: 'items', events: itemEventSchemas },
+	{ capability: 'queue', events: queueEventSchemas },
 	{ capability: 'crew', events: crewEventSchemas },
 	{ capability: 'sessions', events: sessionEventSchemas },
 	{ capability: 'assets', events: assetEventSchemas },

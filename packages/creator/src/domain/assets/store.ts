@@ -603,6 +603,7 @@ export async function writeAssetPlaceholder(
 export async function adoptFormalAssetCandidate(
 	project: DomainProject,
 	input: Omit<AssetTarget, 'kind'> & {
+		onRecord?: () => void
 		candidateId: string
 		targetRevision?: number
 		inspectionSummary?: string

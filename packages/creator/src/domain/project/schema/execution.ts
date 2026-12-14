@@ -6,7 +6,7 @@ export const executionSchema: SchemaFragment = {
 	statements: [
 		`CREATE TABLE task_execution (
 			execution_id TEXT PRIMARY KEY,
-			task_id TEXT NOT NULL,
+			task_id TEXT NOT NULL, task_kind TEXT, dependency_ids TEXT NOT NULL DEFAULT '[]', target_id TEXT,
 			work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,
 			batch_id TEXT,
 			session_id TEXT REFERENCES session(session_id) ON DELETE SET NULL,
@@ -29,6 +29,7 @@ export const executionSchema: SchemaFragment = {
 			execution_id TEXT NOT NULL REFERENCES task_execution(execution_id) ON DELETE CASCADE,
 			target_id TEXT NOT NULL,
 			provider_ref TEXT,
+   retry_approved_at INTEGER,verification_unavailable INTEGER NOT NULL DEFAULT 0,
 			state TEXT NOT NULL CHECK (state IN ('requested','accepted','delivered','unknown','rejected')),
 			result_ref TEXT
 		) STRICT`,

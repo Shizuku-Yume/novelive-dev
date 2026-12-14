@@ -6,14 +6,22 @@ import {
 	DomainProjectError,
 	resolveInheritedBible,
 } from '../../domain'
-import { approveCrewProposal } from './proposals'
+import { getAssetCandidate } from '../../domain/assets'
+import {
+	currentGate,
+	gateParts,
+	illustrationSources,
+	readGate,
+} from '../../domain/gates'
+import { readItem } from '../../domain/items'
+import { readOutline } from '../../domain/outline'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
 async function buildCanvasSnapshot(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	workId: string,
-	kind: CommandInput<'canvas.get'>['kind'],
+	kind: NonNullable<CommandInput<'canvas.get'>['kind']>,
 ): Promise<CommandOutput<'canvas.get'>> {
 	const work = project.store.getWork(workId)
 	if (!work) {
@@ -171,47 +179,76 @@ export const canvasHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 			registry.register('canvas.get', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
-					return buildCanvasSnapshot(ctx, project, input.workId, input.kind)
-				}),
-			)
-
-			registry.register('canvas.confirm', async (input) =>
-				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const gateKey =
-						input.kind === 'visual_finalize'
-							? 'first_chapter_visual'
-							: input.kind
-					await approveCrewProposal(ctx, {
-						kind: 'canvas_gate',
-						project,
-						workId: input.workId,
-						gateKey,
-					})
-					if (input.kind === 'illustrations' && input.selectedIds) {
-						const selectedSet = new Set(input.selectedIds)
-						for (const asset of project.store.listAssets(input.workId, {
-							kind: 'illustration',
-						})) {
-							project.store.upsertAsset({
-								workId: asset.workId,
-								assetId: asset.assetId,
-								kind: asset.kind,
-								scopeLevel: asset.scopeLevel,
-								scopeId: asset.scopeId,
-								baseAssetId: asset.baseAssetId,
-								filePath: asset.filePath,
-								status: asset.status,
-								currentContent: asset.currentContent,
-								depicts: asset.depicts,
-								metadata: {
-									...asset.metadata,
-									selected: selectedSet.has(asset.assetId),
-								},
-							})
+					const { workId } = input
+					const item = input.itemId
+						? readItem(project, workId, input.itemId)
+						: undefined
+					if (item && !item.gateId)
+						throw new DomainProjectError('conflict', '此事项不属于审阅画布。')
+					const gate = item?.gateId
+						? readGate(project, workId, item.gateId)
+						: currentGate(
+								project,
+								workId,
+								input.kind === 'visual_finalize'
+									? 'first_chapter_visual'
+									: input.kind === 'illustrations'
+										? 'outline'
+										: (input.kind ?? 'outline'),
+							)
+					const parts = gate ? gateParts(project, gate) : []
+					const active = input.partId
+						? parts.find((p) => p.partId === input.partId)
+						: (parts.find((p) => p.status === 'ready') ?? parts.at(-1))
+					if (input.partId && !active)
+						throw new DomainProjectError('not_found', '找不到本次审阅的子项。')
+					const kind =
+						input.kind ??
+						(active?.kind === 'illustrations'
+							? 'illustrations'
+							: gate?.stepId === 'first_chapter_visual'
+								? 'visual_finalize'
+								: 'outline')
+					const base = await buildCanvasSnapshot(ctx, project, workId, kind)
+					const outline =
+						kind === 'outline' ? await readOutline(project, input) : undefined
+					for (const p of parts)
+						for (const candidate of p.candidates) {
+							const stored = getAssetCandidate(project, candidate.candidateId)
+							if (stored?.state === 'pending')
+								candidate.cachePath = await ctx.copyProjectImageToCache(
+									project,
+									stored.filePath,
+								)
 						}
+					return {
+						...base,
+						...(outline
+							? {
+									total: outline.total,
+									nextCursor: outline.nextCursor,
+									baseRevisions: outline.baseRevisions,
+									draft: outline.draft,
+									items: base.items.filter((i) =>
+										outline.chapters.some((c) => c.chapterId === i.chapterId),
+									),
+								}
+							: {}),
+						...(kind === 'illustrations'
+							? { illustrations: illustrationSources(project, workId) }
+							: {}),
+						...(gate
+							? {
+									gateId: gate.gateId,
+									planRevision: gate.planRevision,
+									requiredParts: parts,
+									activePart: active,
+									confirmed:
+										active?.status === 'accepted' ||
+										gate.status === 'completed',
+								}
+							: {}),
 					}
-					return buildCanvasSnapshot(ctx, project, input.workId, input.kind)
 				}),
 			)
 		},

@@ -5,8 +5,10 @@ import {
 	RoleSessionRuntime,
 } from '../agent-runtime'
 import type { CommandOutput } from '../contract'
-import { CrewWorkflowScheduler } from '../crew'
+import { CrewWorkflowScheduler, recoverProduction } from '../crew'
 import { type DomainProject, DomainProjectError } from '../domain'
+import { intent } from '../domain/execution'
+import { itemSequence } from '../domain/items'
 import { toCrewCommandError } from './command-errors'
 import {
 	type CrewAppDependencies,
@@ -16,9 +18,13 @@ import {
 	type CrewHandlerContext,
 	type CrewResolvedModelTarget,
 	collectCrewHandlers,
+	publishItems,
 	readWorkMemberOverrides,
+	recoverDecisions,
+	refreshQueueReceipts,
 	recordExternalAssetReplaced as runRecordExternalAssetReplaced,
 	recordManualChapterSave as runRecordManualChapterSave,
+	toCrewQueueSnapshotDto,
 	type WorkTurn,
 } from './handlers'
 import {
@@ -62,6 +68,9 @@ export class CrewAppRuntime {
 	private unsubSummary: (() => void) | null = null
 	private closed = false
 	private readonly handlerContext: CrewHandlerContext
+	private startup?: Promise<void>
+	private readonly restored = new Map<string, Promise<void>>()
+	private readonly itemSequences = new Map<string, number>()
 
 	constructor(deps: CrewAppDependencies) {
 		this.deps = deps
@@ -99,7 +108,16 @@ export class CrewAppRuntime {
 			workStops: this.workStops,
 			isClosed: () => this.closed,
 			getScheduler: () => this.scheduler,
-			openProjectForWork: (workId) => this.projectRegistry.openForWork(workId),
+			ensureRecovered: () => this.ensureRecovered(),
+			openProjectForWork: async (workId) => {
+				await this.ensureRecovered()
+				const project = await this.projectRegistry.openForWork(workId)
+				if (project.store.getWork(workId) && !this.restored.has(workId)) {
+					this.ensureScheduler(workId, project).queue.restore(workId)
+					await this.restoreWork(workId, project)
+				} else await this.restored.get(workId)
+				return project
+			},
 			getRoleRuntime: (workId, project) => this.getRoleRuntime(workId, project),
 			ensureScheduler: (workId, project) =>
 				this.ensureScheduler(workId, project),
@@ -113,6 +131,59 @@ export class CrewAppRuntime {
 				this.assetCache.copyProjectImageToCache(project, relativePath),
 			withWorkTurn: (workId, fn) => this.withWorkTurn(workId, fn),
 			runWrapped: (fn) => this.runWrapped(fn),
+		}
+	}
+
+	private restoreWork(workId: string, project: DomainProject) {
+		const pending = this.restored.get(workId)
+		if (pending) return pending
+		const task = (async () => {
+			this.itemSequences.set(workId, itemSequence(project, workId))
+			const runtime = this.getRoleRuntime(workId, project)
+			if (intent(project, workId).manualStop)
+				this.manuallyStoppedWorks.add(workId)
+			const scheduler = this.ensureScheduler(workId, project)
+			await recoverProduction(
+				project,
+				workId,
+				runtime,
+				this.deps.verifyModelRequest,
+			)
+			scheduler.queue.restore(workId)
+			await recoverDecisions(this.handlerContext, project, workId)
+		})()
+		this.restored.set(workId, task)
+		return task
+	}
+
+	private ensureRecovered() {
+		this.startup ??= (async () => {
+			const ids = (await this.deps.listBoundWorkIds?.()) ?? []
+			const bound = new Map<string, DomainProject>()
+			// 先还原所有作品的全局次序，再允许任一决定回队，最后才可取槽。
+			for (const id of new Set(ids)) {
+				const project = await this.projectRegistry.openForWork(id)
+				if (!project.store.getWork(id)) continue
+				this.ensureScheduler(id, project).queue.restore(id)
+				bound.set(id, project)
+			}
+			for (const [workId, project] of bound)
+				await this.restoreWork(workId, project)
+			if (this.deps.resolveModel) this.scheduler?.queue.advance()
+			this.scheduler?.queue.publish()
+		})()
+		return this.startup
+	}
+
+	private emitItemDeltas() {
+		for (const [id, seq] of this.itemSequences) {
+			const project = this.projectRegistry.getOpen(id)
+			if (!project) continue
+			const next = itemSequence(project, id)
+			if (next !== seq) {
+				this.itemSequences.set(id, next)
+				publishItems(this.handlerContext, project, id, seq)
+			}
 		}
 	}
 
@@ -220,6 +291,18 @@ export class CrewAppRuntime {
 			inspectAsset: this.deps.inspectAsset,
 			onEvent: (event) => this.schedulerEvents.handleEvent(event),
 		})
+		this.scheduler.subscribeQueue((snapshot) => {
+			const queue = toCrewQueueSnapshotDto(snapshot)
+			for (const entry of queue.entries) {
+				const current = this.resolveProject(entry.workId)
+				refreshQueueReceipts(this.handlerContext, current, entry.workId, queue)
+			}
+			this.emitItemDeltas()
+			this.handlerContext.publishWorkEvent(
+				queue.activeWorkId ?? queue.entries[0]?.workId ?? workId,
+				{ type: 'crew.queueChanged', payload: queue },
+			)
+		})
 		return this.scheduler
 	}
 
@@ -281,6 +364,8 @@ export class CrewAppRuntime {
 			return await fn()
 		} catch (error) {
 			throw toCrewCommandError(error)
+		} finally {
+			this.emitItemDeltas()
 		}
 	}
 
@@ -320,6 +405,8 @@ export class CrewAppRuntime {
 	}
 
 	async evictWork(workId: string): Promise<void> {
+		this.restored.delete(workId)
+		this.itemSequences.delete(workId)
 		this.manuallyStoppedWorks.delete(workId)
 		for (const [sessionId, sub] of this.subscribedSessions) {
 			if (sub.workId === workId) {
@@ -340,13 +427,16 @@ export class CrewAppRuntime {
 			}
 			await this.scheduler.queue.remove(workId)
 		}
-		this.schedulerEvents.clearWork(workId)
 		const runtime = this.runtimes.get(workId)
 		if (runtime) {
 			runtime.abortWork(workId)
 			this.runtimes.delete(workId)
 		}
-		await this.projectRegistry.evictWork(workId)
+		try {
+			await this.schedulerEvents.clearWork(workId)
+		} finally {
+			await this.projectRegistry.evictWork(workId)
+		}
 		if (this.scheduler) {
 			const snapshot = this.scheduler.getQueueSnapshot()
 			if (
@@ -379,21 +469,19 @@ export class CrewAppRuntime {
 		this.unsubSummary = null
 		this.streamBus.dispose()
 		this.eventProjector.clearAllTails()
-		this.schedulerEvents.clearAll()
-		this.assetCache.clear()
 
 		if (this.scheduler) {
-			const snapshot = this.scheduler.getQueueSnapshot()
-			await Promise.allSettled(
-				snapshot.entries.map((entry) =>
-					this.scheduler?.hardStopWork(entry.workId, '创作端正在关闭'),
-				),
-			)
+			await this.scheduler.queue.shutdown()
 			this.scheduler = null
 		}
 
-		this.runtimes.clear()
-		await this.projectRegistry.closeAll()
+		try {
+			await this.schedulerEvents.clearAll()
+		} finally {
+			this.assetCache.clear()
+			this.runtimes.clear()
+			await this.projectRegistry.closeAll()
+		}
 	}
 }
 

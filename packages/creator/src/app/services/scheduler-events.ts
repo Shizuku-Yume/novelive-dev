@@ -26,8 +26,8 @@ export interface CrewSchedulerEventService {
 	wrapPaintAsset(
 		paintAsset: NonNullable<CrewWorkflowSchedulerOptions['paintAsset']>,
 	): NonNullable<CrewWorkflowSchedulerOptions['paintAsset']>
-	clearWork(workId: string): void
-	clearAll(): void
+	clearWork(workId: string): Promise<void>
+	clearAll(): Promise<void>
 }
 
 export function createSchedulerEventService(
@@ -54,6 +54,8 @@ export function createSchedulerEventService(
 	): Promise<void> {
 		const previous = assetSnapshots.get(workId)
 		const currentAssets = project.store.listAssets(workId)
+		// 在异步复制开始前冻结本轮对照。工程释放后不可再访问旧连接或广播旧图。
+		captureAssetSnapshot(project, workId)
 		for (const asset of currentAssets) {
 			const prev = previous?.get(asset.assetId)
 			const changed =
@@ -78,6 +80,11 @@ export function createSchedulerEventService(
 				project,
 				asset.filePath,
 			)
+			if (
+				!assetSnapshots.has(workId) ||
+				options.getOpenProject(workId) !== project
+			)
+				return
 			options.eventProjector.publishWorkEvent(workId, {
 				type: 'asset.changed',
 				payload: {
@@ -90,7 +97,31 @@ export function createSchedulerEventService(
 				},
 			})
 		}
-		captureAssetSnapshot(project, workId)
+	}
+
+	// 事件回调本身是同步的，但工程释放必须等它已经发起的缓存写入结束。
+	const pending = new Map<string, Set<Promise<void>>>()
+	const errors = new Map<string, unknown[]>()
+	function scheduleProjection(project: DomainProject, workId: string) {
+		const jobs = pending.get(workId) ?? new Set<Promise<void>>()
+		pending.set(workId, jobs)
+		const job = flushAssetChanges(project, workId).catch((error) => {
+			const failures = errors.get(workId) ?? []
+			failures.push(error)
+			errors.set(workId, failures)
+		})
+		jobs.add(job)
+		void job.then(() => {
+			jobs.delete(job)
+			if (!jobs.size) pending.delete(workId)
+		})
+	}
+	async function drain(ids: string[]) {
+		await Promise.all(ids.flatMap((id) => [...(pending.get(id) ?? [])]))
+		const failures = ids.flatMap((id) => errors.get(id) ?? [])
+		for (const id of ids) errors.delete(id)
+		if (failures.length)
+			throw new AggregateError(failures, '图片缓存事件处理失败。')
 	}
 
 	function handleEvent(event: SchedulerEvent): void {
@@ -108,7 +139,7 @@ export function createSchedulerEventService(
 					proj &&
 					(event.role === 'painter' || event.role === 'art_supervisor')
 				) {
-					void flushAssetChanges(proj, event.workId)
+					scheduleProjection(proj, event.workId)
 				}
 				break
 			case 'gate_paused': {
@@ -166,7 +197,7 @@ export function createSchedulerEventService(
 				break
 			case 'work_completed':
 				if (proj) {
-					void flushAssetChanges(proj, event.workId)
+					scheduleProjection(proj, event.workId)
 				}
 				options.eventProjector.publishAlert(event.workId, {
 					kind: event.needsAttention ? 'attention' : 'work_done',
@@ -198,6 +229,7 @@ export function createSchedulerEventService(
 						proj,
 						outcome.filePath || asset?.filePath || '',
 					)
+					paintInput.signal?.throwIfAborted()
 					options.eventProjector.publishWorkEvent(
 						paintInput.painterSession.workId,
 						{
@@ -222,11 +254,13 @@ export function createSchedulerEventService(
 	return {
 		handleEvent,
 		wrapPaintAsset,
-		clearWork(workId: string): void {
+		clearWork(workId: string) {
 			assetSnapshots.delete(workId)
+			return drain([workId])
 		},
-		clearAll(): void {
+		clearAll() {
 			assetSnapshots.clear()
+			return drain([...new Set([...pending.keys(), ...errors.keys()])])
 		},
 	}
 }

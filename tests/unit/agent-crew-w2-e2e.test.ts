@@ -82,6 +82,11 @@ import {
 	scriptedDescription,
 	visionFor,
 } from '../fixtures/cassettes/style-library/provider'
+import {
+	prepareVisualResult,
+	proposalInput,
+	resolvePendingGate,
+} from '../fixtures/crew-decisions'
 import { kernelSse, kernelSseTurn, textSse } from '../fixtures/kernel-sse'
 import { collectDtoStrings, type Jsonish, scanDtoForLeaks } from './leak-scan'
 
@@ -1641,7 +1646,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				}
 
 				// Step 2: approve outline -> runs first_chapter_visual -> pauses at gate
-				scheduler.approveGate(boot.workId, 'outline')
+				await resolvePendingGate(boot.project, boot.workId, 'outline')
 				await scheduler.resumeWork(boot.workId)
 				await scheduler.waitForIdle(boot.workId)
 				expect(
@@ -1655,7 +1660,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				).toBe('drawn')
 
 				// Step 3: approve first_chapter_visual -> runs ch1 (writer -> reviewer revise -> writer -> reviewer pass -> director -> painter+supervisor -> publish) -> pauses at ch1_playtest
-				scheduler.approveGate(boot.workId, 'first_chapter_visual')
+				await resolvePendingGate(
+					boot.project,
+					boot.workId,
+					'first_chapter_visual',
+				)
 				await scheduler.resumeWork(boot.workId)
 				await scheduler.waitForIdle(boot.workId)
 				expect(
@@ -1678,7 +1687,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 
 				// Step 4: approve ch1_playtest -> auto-runs ch2 to publication
 				const eventCountBeforeCh2 = events.length
-				scheduler.approveGate(boot.workId, 'ch1_playtest')
+				await resolvePendingGate(boot.project, boot.workId, 'ch1_playtest')
 				await scheduler.resumeWork(boot.workId)
 				await scheduler.waitForIdle(boot.workId)
 
@@ -1943,6 +1952,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				volumeId: boot.volumeId,
 				summary: '雨夜相遇，两人结伴启程。',
 			})
+			await prepareVisualResult(boot)
 			const projectDir = boot.project.root
 			boot.project.close()
 
@@ -2134,33 +2144,34 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 
 				const outlineProp = await waitForGateProposal('outline', cursor)
 				cursor = seenEvents.length
-				await call('session.proposal.resolve', {
-					workId: FIXED_WORK_ID,
-					proposalId: outlineProp.proposalId,
-					decision: 'approve',
-				})
+				await call(
+					'session.proposal.resolve',
+					await proposalInput(
+						projectDir,
+						FIXED_WORK_ID,
+						outlineProp.proposalId,
+					),
+				)
 
 				const visualProp = await waitForGateProposal(
 					'first_chapter_visual',
 					cursor,
 				)
 				cursor = seenEvents.length
-				await call('session.proposal.resolve', {
-					workId: FIXED_WORK_ID,
-					proposalId: visualProp.proposalId,
-					decision: 'approve',
-				})
+				await call(
+					'session.proposal.resolve',
+					await proposalInput(projectDir, FIXED_WORK_ID, visualProp.proposalId),
+				)
 
 				const ch1Prop = await waitForGateProposal('ch1_playtest', cursor)
 				expect(ch1Prop.actionKind).toBe('workflow.gate_approve')
 				expect(ch1Prop.status).toBe('pending')
 				cursor = seenEvents.length
 
-				const resolved = await call('session.proposal.resolve', {
-					workId: FIXED_WORK_ID,
-					proposalId: ch1Prop.proposalId,
-					decision: 'approve',
-				})
+				const resolved = await call(
+					'session.proposal.resolve',
+					await proposalInput(projectDir, FIXED_WORK_ID, ch1Prop.proposalId),
+				)
 				expect(['approved', 'executed']).toContain(resolved.proposal.status)
 
 				await waitForEvent(
@@ -2552,6 +2563,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			const eventsA: SchedulerEvent[] = []
 			const stepLogA: string[] = []
 
+			await prepareVisualResult(bootA)
 			const schedulerA = new CrewWorkflowScheduler({
 				project: bootA.project,
 				resolveModel: () => makeModel(),
@@ -2692,7 +2704,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				),
 			).toBe(true)
 
-			schedulerA.approveGate(bootA.workId, 'chapter_write:ch0001')
+			await resolvePendingGate(
+				bootA.project,
+				bootA.workId,
+				'chapter_write:ch0001',
+			)
 			await schedulerA.resumeWork(bootA.workId)
 			await schedulerA.waitForIdle(bootA.workId)
 
@@ -2730,6 +2746,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				updatedBy: 'producer',
 			})
 			const batchOrder: string[] = []
+			await prepareVisualResult(bootBatch)
 			const schedulerBatch = new CrewWorkflowScheduler({
 				project: bootBatch.project,
 				resolveModel: () => makeModel(),
@@ -2793,6 +2810,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				summary: '雨夜相遇，两人结伴启程。',
 			})
 			const autoEvents: SchedulerEvent[] = []
+			await prepareVisualResult(bootAuto)
 			const schedulerAuto = new CrewWorkflowScheduler({
 				project: bootAuto.project,
 				resolveModel: () => makeModel(),
@@ -3481,9 +3499,15 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				),
 			).toBe(true)
 
+			// 队列遇阻不会擅自调模型。这里显式重算同一步，仅验证其输入摘要与复用边界。
+			await reuseScheduler.resumeWork(reuseBoot.workId)
+			expect(reuseScheduler.getQueueSnapshot().activeWorkId).toBeNull()
+			expect(outlineModelCalls).toBe(1)
 			// Run 2 (unchanged inputs): step_reused fires, model call count stays 1!
 			reuseEvents.length = 0
-			await reuseScheduler.resumeWork(reuseBoot.workId)
+			expect((await reuseScheduler.runWork(reuseBoot.workId)).status).toBe(
+				'waiting_confirm',
+			)
 			await reuseScheduler.waitForIdle(reuseBoot.workId)
 			expect(outlineModelCalls).toBe(1)
 			expect(
@@ -3498,7 +3522,9 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				true,
 			)
 			reuseEvents.length = 0
-			await reuseScheduler.resumeWork(reuseBoot.workId)
+			expect((await reuseScheduler.runWork(reuseBoot.workId)).status).toBe(
+				'waiting_confirm',
+			)
 			await reuseScheduler.waitForIdle(reuseBoot.workId)
 			expect(outlineModelCalls).toBe(2)
 			expect(
@@ -3512,7 +3538,9 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				reuseBoot.archivistSession.sessionId,
 				false,
 			)
-			await reuseScheduler.resumeWork(reuseBoot.workId)
+			expect((await reuseScheduler.runWork(reuseBoot.workId)).status).toBe(
+				'waiting_confirm',
+			)
 			await reuseScheduler.waitForIdle(reuseBoot.workId)
 			expect(outlineModelCalls).toBe(2)
 
@@ -3522,7 +3550,9 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				role: 'archivist',
 				text: '保留所有地名英文注记',
 			})
-			await reuseScheduler.resumeWork(reuseBoot.workId)
+			expect((await reuseScheduler.runWork(reuseBoot.workId)).status).toBe(
+				'waiting_confirm',
+			)
 			await reuseScheduler.waitForIdle(reuseBoot.workId)
 			expect(outlineModelCalls).toBe(3)
 		})

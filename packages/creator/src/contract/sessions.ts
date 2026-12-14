@@ -13,6 +13,7 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { workId } from '@novelive/format/model'
+import { decisionReceiptSchema, resolutionInputSchema } from './decisions'
 import { messageContent, messageContext, sessionDraftRefSchema } from './drafts'
 import {
 	anchorKindSchema,
@@ -289,14 +290,10 @@ export const sessionCommands = {
 		}),
 	},
 	'session.proposal.resolve': {
-		input: obj({
-			workId,
-			proposalId: nonEmptyId,
-			decision: oneOf(['approve', 'reject']),
-			reason: opt(str()),
-		}),
+		input: resolutionInputSchema,
 		output: obj({
 			proposal: crewProposalSchema,
+			receipt: decisionReceiptSchema,
 		}),
 	},
 	'session.attachment.upload': {

@@ -24,7 +24,6 @@ export {
 	defaultSessionTitle,
 	emitStepResult,
 	findOrCreateAnchoredSession,
-	pauseAtStepGate,
 } from './helpers'
 export {
 	defaultInspectAsset,
