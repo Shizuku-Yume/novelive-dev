@@ -1189,3 +1189,11 @@ User waivers of a `Check` or a review finding are recorded in the task file
 - **Because:** Dot 在云端运行，只看得到 GitHub 上的内容；开发文档不进发布仓库。
 - **Effort:** v8-rebuild
 - **Decided by:** user
+
+## 2026-12-15 - 关口与复核第 2 轮未过时由主会话按推荐推进
+
+- **Decided:** v8-rebuild 推进中不再向所有者询问流程内的选择。第 2 轮复核或关口仍有遗留时，主会话按推荐自行处理：遗留可以小范围修掉、又不和下一张卡的文件重叠，就开小返工卡并行推进，由主会话在本机复查修复差异和门禁实测，不再做第 3 轮评审，下游照常放行；其余情况下拦住下游，开返工卡。G1 第 2 轮遗留的 B1、B5 按此开 57，与 09 并行。
+- **Instead of:** 第 2 轮仍不通过时交给所有者决定（`runbook/gates.md`「返工」第 3 条）。
+- **Because:** 所有者要求按流程推进，不再逐项询问。
+- **Effort:** v8-rebuild
+- **Decided by:** user

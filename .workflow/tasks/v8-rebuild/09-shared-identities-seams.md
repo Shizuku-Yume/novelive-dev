@@ -6,6 +6,8 @@
 **Delivers:** 共同身份类型、`task_execution`、`model_request`、事务与提交后派发接缝
 **Files:** `packages/creator/src/contract/{refs,routes}.ts`, `packages/creator/src/domain/project/{tx,dispatch}*`, `packages/creator/src/domain/execution/**`（身份与表）, `packages/creator/src/agent-runtime/**`（请求身份透传）, `tests/unit/v8/seams.test.ts`, `packages/creator/src/domain/assets/**`, `packages/creator/src/crew/workflow/asset-pool/**`, `packages/creator/src/crew/tools/art/**`（采用与候选部分）, `packages/creator/src/contract/assets.ts`, `packages/creator/src/app/handlers/assets.ts`, `tests/unit/v8/assets-formal.test.ts`, `packages/creator/src/domain/project/{schema,stores}/**`（历史表）, `packages/creator/src/agent-runtime/proposals.ts`, `packages/creator/src/app/handlers/**`（撤销与恢复处理器）, `packages/creator/src/editor/{history,revisions}/**`, `packages/creator/src/domain/script/**`（接收编辑算法）, `packages/creator/src/contract/{sessions,editor,events,slow}.ts`, `packages/creator/src/crew/tools/**`（撤销）, 相关测试, `tests/unit/v8/no-history.test.ts`
 **Read first:** `.workflow/specs/v8-rebuild.md`「二」事务与恢复、三个身份；`.workflow/research/ux-direction-v7.md` K1 恢复顺序、K4「暂存、应用和影响」InputRef、K5「任务与接续」；`.workflow/research/v8-plan-review.md` 阻断 2；`.workflow/research/ux-direction-v7.md` K4「资料和图」；`.workflow/specs/v8-rebuild.md`「二」正式素材与参考资料分开；`.workflow/research/v8-plan-review.md` 阻断 2、重要问题「正式图与参考资料不可混写」；`.workflow/specs/v8-rebuild.md`「二」删除的机制；`.workflow/research/ux-direction-v7.md` K4 首段；`.workflow/research/v8-architecture-audit.md`「遗留物」
+**Base commit:** d5e10e0901343f2428e581ab23890ecc7a464b7a
+**Status:** active
 
 - [ ] 本任务由原 09、10、11 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] 契约类型：`ObjectRef{kind,id,revision,…}`、`Route{workId,view,…}`（UI 与 Desktop 深链共用）、`InputRef`、`ContentRef`、`DecisionRef`、候选组与发布引用
