@@ -1,6 +1,8 @@
 {
-	"切换到亮色主题": "Switch to light theme",
-	"切换到暗色主题": "Switch to dark theme",
+	"主题": "Theme",
+	"亮色": "Light",
 	"创作端已就绪": "Authoring service ready",
-	"创作端未就绪": "Authoring service not ready"
+	"创作端未就绪": "Authoring service not ready",
+	"暗色": "Dark",
+	"跟随系统": "System"
 }

@@ -9,13 +9,18 @@ import styles from './Modal.module.css'
 
 const t = scoped('kit')
 
+// hooks/useRegenerate 仍以数值选择这三个既有档位，不允许任意像素宽度。
+const legacySizes = { 420: 'confirm', 460: 'input', 560: 'wide' } as const
+
 export interface ModalProps {
 	open: boolean
 	title: string
 	onClose: () => void
 	children: ReactNode
 	footer?: ReactNode
-	width?: number
+	size?: 'confirm' | 'compact' | 'input' | 'default' | 'wide'
+	/** @deprecated 新调用方使用 size。 */
+	width?: keyof typeof legacySizes
 	closeDisabled?: boolean
 	testId?: string
 }
@@ -26,12 +31,13 @@ export function Modal({
 	onClose,
 	children,
 	footer,
-	width = 520,
+	width,
+	size = width === undefined ? 'default' : legacySizes[width],
 	closeDisabled = false,
 	testId,
 }: ModalProps) {
-	const { mounted, state } = usePresence(open, 180)
-	const shown = useRetained({ title, children, footer, width }, open)
+	const { mounted, state } = usePresence(open)
+	const shown = useRetained({ title, children, footer, size }, open)
 	const headingId = useId()
 
 	const onCloseRef = useRef(onClose)
@@ -60,7 +66,7 @@ export function Modal({
 				className={styles.panel}
 				data-state={state}
 				data-testid={testId}
-				style={{ width: shown.width }}
+				data-size={shown.size}
 			>
 				<div className={styles.header}>
 					<h2 id={headingId} className={`headline ${styles.title}`}>
@@ -74,8 +80,8 @@ export function Modal({
 					/>
 				</div>
 				<ScrollArea
-					style={{ flex: 1 }}
-					viewportStyle={{ padding: '8px 24px 20px' }}
+					className={styles.scroll}
+					viewportClassName={styles.viewport}
 				>
 					{shown.children}
 				</ScrollArea>

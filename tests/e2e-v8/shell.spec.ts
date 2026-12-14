@@ -23,39 +23,52 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 			try {
 				await page.emulateMedia({ reducedMotion })
 				await expect(
-					page.getByRole('heading', { name: '选择界面语言' }),
+					page.getByRole('heading', { name: '欢迎使用 Novelive' }),
 				).toBeVisible()
 				await page.getByRole('button', { name: /English/ }).click()
 				await expect(
-					page.getByRole('heading', { name: 'Choose an interface language' }),
+					page.getByRole('heading', { name: 'Welcome to Novelive' }),
 				).toBeVisible()
 				await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+				await expect(
+					page.getByRole('button', { name: /English/ }),
+				).toHaveAttribute('aria-pressed', 'true')
 				if (!english)
 					await page.getByRole('button', { name: /简体中文/ }).click()
-				if (reducedMotion === 'no-preference')
+				if (reducedMotion === 'no-preference') {
+					await expect(
+						page.getByRole('button', { name: '跳过引导' }),
+					).toBeEnabled()
 					await shootMatrix(app, page, 'welcome-language')
+				}
 				await page
-					.getByRole('button', { name: english ? 'Next' : '下一步' })
+					.getByRole('button', { name: english ? /^Continue$/ : /^继续$/ })
 					.click()
 				await expect(
 					page.getByRole('heading', {
-						name: english
-							? 'How will you use Novelive?'
-							: '你想怎样使用 Novelive？',
+						name: english ? 'Create or just play' : '创作还是只游玩',
 					}),
 				).toBeVisible()
 				await expect(page.getByText('模型配置', { exact: true })).toHaveCount(0)
-				if (reducedMotion === 'no-preference')
+				const play = page.getByRole('button', {
+					name: english ? 'Just play' : '只游玩',
+				})
+				await play.click()
+				await expect(play).toHaveAttribute('aria-pressed', 'true')
+				if (reducedMotion === 'no-preference') {
+					await expect(
+						page.getByRole('button', { name: '进入书库' }),
+					).toBeEnabled()
 					await shootMatrix(app, page, 'welcome-path')
-				await page
-					.getByRole('button', { name: english ? 'Just play' : '只游玩' })
-					.click()
+				}
 				await page
 					.getByRole('button', { name: english ? 'Open library' : '进入书库' })
 					.click()
 				await expect(
 					page.getByRole('heading', {
-						name: english ? 'Your library is empty' : '书库还是空的',
+						name: english
+							? 'Connect a model to get the crew started'
+							: '接上模型，制作组就能开工',
 					}),
 				).toBeVisible()
 				await expect(
@@ -79,13 +92,49 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 				)
 				if (reducedMotion === 'no-preference')
 					await shootMatrix(app, page, 'library-empty-play')
-				await page
-					.getByRole('button', {
-						name: english ? 'Notifications' : '通知',
-						exact: true,
-					})
+				const sidebar = page.getByTestId('shell-sidebar')
+				const bell = page.getByRole('button', {
+					name: english ? 'Notifications' : '通知',
+					exact: true,
+				})
+				const notice = page.getByTestId('shell-notifications')
+				const title = page.getByRole('heading', { level: 1 })
+				await expect(sidebar).toHaveCSS('border-radius', '20px')
+				await expect(sidebar.getByText('NOVELIVE')).toBeVisible()
+				await expect(sidebar.getByRole('tablist')).toBeVisible()
+				const themeTabs = sidebar.getByRole('tablist')
+				await themeTabs
+					.getByRole('tab', { name: english ? 'Dark' : '暗色' })
 					.click()
-				await expect(page.getByTestId('shell-notifications')).toBeVisible()
+				await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+				await themeTabs
+					.getByRole('tab', { name: english ? 'System' : '跟随系统' })
+					.click()
+				await expect(
+					themeTabs.getByRole('tab', { name: english ? 'System' : '跟随系统' }),
+				).toHaveAttribute('aria-selected', 'true')
+				await bell.click()
+				await expect(notice).toBeVisible()
+				await expect(
+					notice.getByText(english ? 'No notifications' : '暂无通知'),
+				).toBeVisible()
+				await expect
+					.poll(async () => {
+						const [sideBox, bellBox, noticeBox, titleBox] = await Promise.all([
+							sidebar.boundingBox(),
+							bell.boundingBox(),
+							notice.boundingBox(),
+							title.boundingBox(),
+						])
+						if (!sideBox || !bellBox || !noticeBox || !titleBox) return false
+						return (
+							noticeBox.x >= sideBox.x + sideBox.width &&
+							Math.abs(noticeBox.y - bellBox.y) <= 1 &&
+							(titleBox.x >= noticeBox.x + noticeBox.width ||
+								titleBox.y >= noticeBox.y + noticeBox.height)
+						)
+					})
+					.toBe(true)
 				if (reducedMotion === 'no-preference')
 					await shootMatrix(app, page, 'notifications-empty')
 				await page.keyboard.press('Escape')
@@ -192,9 +241,56 @@ test('真实工程：创建系列及多卷，打开会话宿主，Esc 按层返�
 			await expectLibrary()
 			await expect.poll(scrollTop).toBe(beforeSelection)
 
-			// 展开成员和截图用正常视口，避免依赖窄高窗口中的侧栏滚动。
-			await resizeV8Window(app, page, 1440, 900)
+			// 真实已登记的队列页与书库跨页，返回按钮和 Esc 都使用登记的父级。
+			const openQueue = sidebar.getByRole('button', {
+				name: '打开制作队列',
+				exact: true,
+			})
+			await openQueue.click()
+			await expect(page).toHaveURL(/#\/queue$/)
+			await expect(
+				page.getByRole('heading', { name: '制作队列', exact: true }),
+			).toBeVisible()
+			await page.getByRole('button', { name: '书库', exact: true }).click()
+			await expectLibrary()
+			await expect.poll(scrollTop).toBe(beforeSelection)
+			await openQueue.click()
+			await expect(page).toHaveURL(/#\/queue$/)
+			await page.keyboard.press('Escape')
+			await expectLibrary()
+			await expect.poll(scrollTop).toBe(beforeSelection)
+
+			// 700×500：只滚成员，固定的槽位和主题仍在侧栏内。
+			await resizeV8Window(app, page, 700, 500)
 			await sidebar.getByRole('button', { name: /空闲成员/ }).click()
+			const crewScroll = sidebar.getByTestId('studio-crew-scroll')
+			const slot = sidebar.getByTestId('shell-production-slot')
+			const theme = sidebar.getByRole('tablist', { name: '主题' })
+			await expect(crewScroll).toBeVisible()
+			expect(
+				await crewScroll.evaluate((el) => el.scrollHeight > el.clientHeight),
+			).toBe(true)
+			await expect(slot).toBeInViewport({ ratio: 1 })
+			await expect(theme).toBeInViewport({ ratio: 1 })
+			const fixedFooter = await Promise.all([
+				slot.boundingBox(),
+				theme.boundingBox(),
+			])
+			await crewScroll.hover()
+			await page.mouse.wheel(0, 340)
+			await expect
+				.poll(() => crewScroll.evaluate((el) => el.scrollTop))
+				.toBeGreaterThan(0)
+			expect(
+				await Promise.all([slot.boundingBox(), theme.boundingBox()]),
+			).toEqual(fixedFooter)
+			await shootMatrix(app, page, 'sidebar-small', {
+				viewports: [{ width: 700, height: 500, label: '700' }],
+			})
+
+			// 放大视口，完整展示成员列表与会话面板两组截图。
+			await resizeV8Window(app, page, 1440, 900)
+			await shootMatrix(app, page, 'studio-crew')
 			await sidebar.getByRole('button', { name: /制片/ }).click()
 			await expect(session).toBeVisible()
 			await expect(session.getByRole('heading', { name: /制片/ })).toBeVisible()

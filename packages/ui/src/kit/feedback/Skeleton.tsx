@@ -4,8 +4,8 @@ import styles from './Skeleton.module.css'
 
 /** 骨架屏（加载占位）；支持 delay 延迟显示，避免快速加载时的闪屏 */
 export function Skeleton({
-	width = '100%',
-	height = 14,
+	width,
+	height,
 	radius = 'var(--radius-control)',
 	delay = 0,
 	className,

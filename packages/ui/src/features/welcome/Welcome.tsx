@@ -1,14 +1,14 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { BookOpen, Clapperboard } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, PackageOpen, PenLine } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { localeNames, locales, setLocale } from '../../i18n'
-import { Button, Panel, ScrollArea, Stepper } from '../../kit'
+import { Button, Card, ScrollArea, Stepper } from '../../kit'
 import { completeOnboarding, type WelcomePath } from './api'
 import styles from './Welcome.module.css'
 
-export const welcomeRoute = { path: '/welcome', Component: Welcome }
+export const welcomeRoute = { path: '/welcome', Component: Welcome } as const
 
 export function Welcome({
 	ready,
@@ -25,12 +25,13 @@ export function Welcome({
 	const [step, setStep] = useState(0)
 	const [path, setPath] = useState<WelcomePath>('create')
 	const [saving, setSaving] = useState(false)
+	const descriptionId = useId()
 	const navigate = useNavigate()
-	const finish = async () => {
+	const finish = async (choice: WelcomePath) => {
 		setSaving(true)
 		try {
 			const language = locales.find((code) => code === i18n.language) ?? 'zh-CN'
-			const saved = await completeOnboarding(language, path)
+			const saved = await completeOnboarding(language, choice)
 			onConfig(saved)
 			navigate('/', { replace: true })
 		} finally {
@@ -38,73 +39,127 @@ export function Welcome({
 		}
 	}
 
+	useEffect(() => {
+		if (step === 0 || saving) return
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (
+				event.key !== 'Escape' ||
+				event.defaultPrevented ||
+				document.querySelector('[aria-modal="true"]:not([data-state="exit"])')
+			)
+				return
+			event.preventDefault()
+			setStep(0)
+		}
+		window.addEventListener('keydown', onKeyDown)
+		return () => window.removeEventListener('keydown', onKeyDown)
+	}, [step, saving])
+
+	const purpose = t('创作还是只游玩')
+	const choices = [
+		{
+			id: 'create',
+			icon: PenLine,
+			title: t('创作'),
+			detail: t('导入原文，由制作组改编为视觉小说。'),
+		},
+		{
+			id: 'play',
+			icon: PackageOpen,
+			title: t('只游玩'),
+			detail: t('导入作品包直接游玩，无需模型。'),
+		},
+	] as const
+
 	return (
-		<ScrollArea style={{ height: '100%' }} fade={false}>
+		<ScrollArea className={styles.scroll} fade={false}>
 			<div className={styles.welcome} data-testid="welcome">
 				<div className={styles.welcomeCard}>
 					<div className={styles.welcomeBrand}>
 						<img src={markLight} alt="" className={styles.lightMark} />
 						<img src={markDark} alt="" className={styles.darkMark} />
-						<span>Novelive</span>
+						<span>NOVELIVE</span>
 					</div>
-					<Panel className={styles.welcomePanel}>
+					<Card padding="none">
 						<Stepper
-							steps={[t('界面语言'), t('创作还是游玩')]}
+							className={styles.steps}
+							steps={[t('界面语言'), purpose]}
 							current={step}
 						/>
-						<h1>
-							{step === 0 ? t('选择界面语言') : t('你想怎样使用 Novelive？')}
-						</h1>
-						<fieldset
-							className={styles.options}
-							aria-label={step === 0 ? t('界面语言') : t('创作还是游玩')}
-						>
+						<div className={styles.body}>
+							<h1>{step === 0 ? t('欢迎使用 Novelive') : purpose}</h1>
+							{step === 0 && <p>{t('选择界面语言，随时可以在设置里改。')}</p>}
+							<fieldset
+								className={styles.options}
+								aria-label={step === 0 ? t('选择界面语言') : purpose}
+								disabled={saving}
+							>
+								{step === 0
+									? locales.map((code) => (
+											<Button
+												key={code}
+												variant="unstyled"
+												className={styles.option}
+												lang={code}
+												aria-label={localeNames[code]}
+												aria-describedby={`${descriptionId}-${code}`}
+												aria-pressed={i18n.language === code}
+												onClick={() => setLocale(code)}
+											>
+												<strong>{localeNames[code]}</strong>
+												<span id={`${descriptionId}-${code}`}>
+													{t('你好，欢迎来到 Novelive。', { lng: code })}
+												</span>
+											</Button>
+										))
+									: choices.map(({ id, icon: Icon, title, detail }) => (
+											<Button
+												key={id}
+												variant="unstyled"
+												className={styles.option}
+												aria-label={title}
+												aria-describedby={`${descriptionId}-${id}`}
+												aria-pressed={path === id}
+												onClick={() => setPath(id)}
+											>
+												<span className={styles.pedestal}>
+													<Icon
+														size={24}
+														strokeWidth={1.8}
+														aria-hidden="true"
+													/>
+												</span>
+												<strong>{title}</strong>
+												<span id={`${descriptionId}-${id}`}>{detail}</span>
+											</Button>
+										))}
+							</fieldset>
+						</div>
+						<div className={styles.footer}>
 							{step === 0 ? (
-								locales.map((code) => (
-									<Button
-										key={code}
-										className={styles.option}
-										aria-pressed={i18n.language === code}
-										onClick={() => setLocale(code)}
-									>
-										<span>
-											{localeNames[code]}
-											<small>
-												{t('你好，欢迎来到 Novelive。', { lng: code })}
-											</small>
-										</span>
-									</Button>
-								))
-							) : (
 								<>
 									<Button
-										icon={Clapperboard}
-										className={styles.option}
-										aria-pressed={path === 'create'}
-										onClick={() => setPath('create')}
+										variant="unstyled"
+										className={styles.back}
+										disabled={!ready || saving}
+										onClick={() => void finish('create')}
 									>
-										{t('创作')}
+										{t('跳过引导')}
 									</Button>
 									<Button
-										icon={BookOpen}
-										className={styles.option}
-										aria-pressed={path === 'play'}
-										onClick={() => setPath('play')}
+										variant="primary"
+										icon={ArrowRight}
+										disabled={saving}
+										onClick={() => setStep(1)}
 									>
-										{t('只游玩')}
+										{t('继续')}
 									</Button>
 								</>
-							)}
-						</fieldset>
-						<div className={styles.next}>
-							{step === 0 ? (
-								<Button variant="primary" onClick={() => setStep(1)}>
-									{t('下一步')}
-								</Button>
 							) : (
 								<>
 									<Button
-										variant="ghost"
+										variant="unstyled"
+										className={styles.back}
 										disabled={saving}
 										onClick={() => setStep(0)}
 									>
@@ -114,14 +169,14 @@ export function Welcome({
 										variant="primary"
 										disabled={!ready}
 										loading={saving}
-										onClick={() => void finish()}
+										onClick={() => void finish(path)}
 									>
 										{t('进入书库')}
 									</Button>
 								</>
 							)}
 						</div>
-					</Panel>
+					</Card>
 				</div>
 			</div>
 		</ScrollArea>

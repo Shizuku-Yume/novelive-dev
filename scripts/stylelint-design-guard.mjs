@@ -588,8 +588,8 @@ const noLiteralLayoutDimensionMessages = utils.ruleMessages(
 	},
 )
 
-const LAYOUT_DIMENSION_PROP_RE =
-	/^(?:width|height|min-width|min-height|max-width|max-height|flex-basis|grid-template-columns|aspect-ratio)$/i
+export const LAYOUT_DIMENSION_PROP_RE =
+	/^(?:(?:(?:min|max)-)?(?:width|height|inline-size|block-size)|flex-basis|grid-template-columns|aspect-ratio)$/i
 const MATH_DIMENSION_FN_RE = /^(?:calc|min|max|clamp)$/i
 const DIMENSION_NUMBER_RE =
 	/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?([a-zA-Z%]*)$/
@@ -650,7 +650,7 @@ function topLevelCommaIndex(text) {
 // Return the first offending literal dimension atom in a layout-size value, or
 // null. `ctx.math`/`ctx.mathHasVar` mark arithmetic functions where unitless
 // operands are allowed only when the expression derives from a var() Token.
-function literalLayoutDimension(value) {
+export function literalLayoutDimension(value) {
 	function checkAtom(atom, ctx) {
 		for (const piece of atom.split(/[*/]/)) {
 			if (!piece || piece === '+' || piece === '-') continue
@@ -780,7 +780,7 @@ const SELECTOR_CLASS_RE = /\.(-?[_a-zA-Z][-_a-zA-Z0-9]*)/g
 // descendant compound matching one of these always reaches into kit-internal
 // DOM (e.g. ".editor-subtitle-select select" into CompactSelect).
 const KIT_INTERNAL_ELEMENT_RE =
-	/(?:^|[\s>+~(|])(select|input|textarea|button)(?=$|[\s>+~.:#\[,)|])/i
+	/(?:^|[\s>+~(|])(select|input|textarea|button|svg)(?=$|[\s>+~.:#\[,)|])/i
 const KIT_INTERNAL_HOOK_RE =
 	/\[\s*role\s*=\s*["']?\s*(?:tablist|tab|switch|progressbar)\s*["']?(?:\s+[is])?\s*\]|\[\s*data-scroll-viewport(?:\s*=\s*[^\]]*)?\s*\]/i
 // Pseudos whose arguments describe other elements, not the matched compound:
@@ -844,7 +844,7 @@ function stripSkippedPseudos(text) {
 
 // Name of the kit-internal element/hook a selector reaches into via a
 // descendant compound, or null when it only styles its own classes.
-function internalControlTarget(selector) {
+function internalControlTarget(selector, rule) {
 	const tail = stripSkippedPseudos(selectorDescendantTail(selector))
 	if (!tail.trim()) return null
 	const hook = KIT_INTERNAL_HOOK_RE.exec(tail)
@@ -852,6 +852,16 @@ function internalControlTarget(selector) {
 	const element = KIT_INTERNAL_ELEMENT_RE.exec(
 		tail.replace(/\[[^\]]*\]/g, ' '),
 	)
+	// A local illustration may simply inherit its foreground. Transforms and
+	// geometry on descendant icons, however, belong to the primitive's API.
+	if (
+		element?.[1].toLowerCase() === 'svg' &&
+		rule.nodes.every((node) =>
+			node.type === 'comment' ||
+			(node.type === 'decl' && /^(fill|stroke)$/i.test(node.prop) &&
+				/^currentcolor$/i.test(node.value.trim())),
+		)
+	) return null
 	return element ? element[1] : null
 }
 
@@ -887,7 +897,7 @@ const noKitStyleOverrideRule = (primary) => (root, result) => {
 				}
 			}
 			if (!reported) {
-				const target = internalControlTarget(cleanSelector)
+				const target = internalControlTarget(cleanSelector, ruleNode)
 				if (target) {
 					utils.report({
 						ruleName: NO_KIT_STYLE_OVERRIDE_RULE,

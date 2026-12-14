@@ -97,7 +97,7 @@ export function SourceParagraphView({
 	sourceLinkTo?: string
 	onClose(): void
 }) {
-	const { mounted, state } = usePresence(open, 140)
+	const { mounted, state } = usePresence(open)
 
 	// Esc 关闭并归还焦点到锚元素。
 	useEffect(() => {

@@ -1,4 +1,4 @@
-import { Bell, type LucideIcon, Paperclip } from 'lucide-react'
+import { Bell, ChevronRight, type LucideIcon, Paperclip } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
@@ -8,13 +8,25 @@ import {
 	type CrewRoleId,
 	IconButton,
 	Popover,
+	SlidingIndicator,
+	WorkCover,
 } from '../kit'
 import { type AttachmentOrigin, attachToOrigin } from './attachment-origin'
+import markLight from './brand/novelive-mark.svg'
+import markDark from './brand/novelive-mark-dark.svg'
 import { useShellNavigation } from './navigation'
 import styles from './V8Shell.module.css'
 
 export type ShellNavItem = { path: string; label: ReactNode; icon: LucideIcon }
-export type CurrentWork = { workId: string; title: string; imported: boolean }
+export type CurrentWork = {
+	workId: string
+	title: string
+	imported: boolean
+	published: number
+	chapters: number
+	coverUrl?: string
+	volumeTitle?: string
+}
 type ShellContent = {
 	go: (to: string) => void
 	back: () => void
@@ -47,7 +59,7 @@ export function V8Shell({
 		work: CurrentWork,
 		openSession: (session: SessionHost) => void,
 	) => ReactNode
-	slot: ReactNode
+	slot: (go: (to: string) => void) => ReactNode
 	notifications?: ReactNode
 	themeControl: ReactNode
 	parent?: string
@@ -57,6 +69,8 @@ export function V8Shell({
 	const { pathname } = useLocation()
 	const { content, go, remember } = useShellNavigation()
 	const bell = useRef<HTMLButtonElement>(null)
+	const sidebar = useRef<HTMLElement>(null)
+	const navList = useRef<HTMLDivElement>(null)
 	const [alerts, setAlerts] = useState(false)
 	const [currentWork, setCurrentWork] = useState<CurrentWork>()
 	const [session, setSession] = useState<SessionHost>()
@@ -81,10 +95,22 @@ export function V8Shell({
 		return () => window.removeEventListener('keydown', keydown)
 	}, [alerts, currentWork, go, parent, session])
 	return (
-		<div className={styles.shell} data-testid="v8-shell">
-			<aside className={styles.sidebar} data-testid="shell-sidebar">
+		<div
+			className={styles.shell}
+			data-testid="v8-shell"
+			data-notifications-open={alerts || undefined}
+		>
+			<aside
+				ref={sidebar}
+				className={styles.sidebar}
+				data-testid="shell-sidebar"
+			>
 				<div className={styles.brand}>
-					<span className={styles.wordmark}>Novelive</span>
+					<span className={styles.wordmark}>
+						<img src={markLight} alt="" className={styles.lightMark} />
+						<img src={markDark} alt="" className={styles.darkMark} />
+						NOVELIVE
+					</span>
 					<IconButton
 						ref={bell}
 						icon={Bell}
@@ -94,25 +120,56 @@ export function V8Shell({
 					/>
 				</div>
 				<nav className={styles.navigation} aria-label={t('主导航')}>
-					{nav.map(({ path, label, icon }) => (
-						<ButtonLink
-							key={path}
-							className={styles.navButton}
-							icon={icon}
-							variant={pathname === path ? 'secondary' : 'ghost'}
-							aria-current={pathname === path ? 'page' : undefined}
-							to={path}
-							onClick={remember}
-						>
-							{label}
-						</ButtonLink>
-					))}
+					<div ref={navList} className={styles.navList}>
+						<SlidingIndicator
+							containerRef={navList}
+							activeSelector='[aria-current="page"]'
+						/>
+						{nav.map(({ path, label, icon }) => (
+							<ButtonLink
+								key={path}
+								className={styles.navButton}
+								icon={icon}
+								variant="unstyled"
+								aria-current={pathname === path ? 'page' : undefined}
+								to={path}
+								onClick={remember}
+							>
+								{label}
+							</ButtonLink>
+						))}
+					</div>
 					{currentWork && (
 						<section
 							className={styles.currentWork}
 							data-testid="shell-current-work"
 						>
-							<strong>{currentWork.title}</strong>
+							<h2 className={styles.sectionLabel}>{t('当前作品')}</h2>
+							<div className={styles.workCard}>
+								<WorkCover
+									size="sm"
+									seed={currentWork.workId}
+									title={currentWork.title}
+									coverUrl={currentWork.coverUrl}
+									surface="sidebar"
+								/>
+								<div className={styles.workName}>
+									<strong>{currentWork.title}</strong>
+									<span className={styles.workMeta}>
+										{currentWork.volumeTitle && (
+											<>{currentWork.volumeTitle} · </>
+										)}
+										{t('{{published}} / {{chapters}} 章', {
+											published: currentWork.published,
+											chapters: currentWork.chapters,
+										})}
+									</span>
+								</div>
+								<ChevronRight
+									className={styles.workChevron}
+									aria-hidden="true"
+								/>
+							</div>
 							{renderWork?.(currentWork, (target) => {
 								setMaximized(false)
 								setSession(target)
@@ -122,7 +179,7 @@ export function V8Shell({
 				</nav>
 				<div className={styles.footer}>
 					<div className={styles.slot} data-testid="shell-production-slot">
-						{slot}
+						{slot(go)}
 					</div>
 					{themeControl}
 				</div>
@@ -144,6 +201,10 @@ export function V8Shell({
 							workId: work.workId,
 							title: work.title,
 							imported: work.imported,
+							coverUrl: work.coverUrl,
+							volumeTitle: work.volumeTitle,
+							published: work.published,
+							chapters: work.chapters,
 						})
 					},
 				})}
@@ -151,12 +212,16 @@ export function V8Shell({
 			<Popover
 				open={alerts}
 				anchorRef={bell}
+				boundaryRef={sidebar}
+				placement="right-start"
 				onClose={closeAlerts}
 				title={t('通知')}
 				closeLabel={t('关闭')}
 				testId="shell-notifications"
 			>
-				{notifications ?? <p>{t('暂无通知')}</p>}
+				{notifications ?? (
+					<p className={styles.emptyNotifications}>{t('暂无通知')}</p>
+				)}
 			</Popover>
 			<ChatPanel
 				open={Boolean(session)}

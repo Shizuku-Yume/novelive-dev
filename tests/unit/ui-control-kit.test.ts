@@ -6,7 +6,7 @@ import '../fixtures/mini-dom'
 
 // DOM 全局就绪之后再加载 React 全家桶：静态 import 会在 DOM 注入之前求值
 // react-dom（canUseDOM 在模块加载时固定），因此这里用 top-level await 动态加载。
-const { act, createElement } = await import('react')
+const { act, createElement, useState } = await import('react')
 const { createRoot } = await import('react-dom/client')
 // 原语类名以 CSS Module 哈希为准：断言从模块本身取类名，不回声字面量。
 const { default: btnCss } = await import(
@@ -69,12 +69,19 @@ const pressEscape = async () => {
 	})
 }
 
+function setExitToken(ms: number) {
+	vi.stubGlobal('getComputedStyle', () => ({
+		getPropertyValue: (name: string) =>
+			name === '--dur-exit' ? `${ms}ms` : '',
+	}))
+}
+
 describe('usePresence', () => {
 	it('open=true 立即挂载并保持 enter', async () => {
 		const { usePresence } = await import('../../packages/ui/src/kit')
 		const states: string[] = []
 		function Probe() {
-			const { mounted, state } = usePresence(true, 200)
+			const { mounted, state } = usePresence(true)
 			states.push(`${mounted}:${state}`)
 			return null
 		}
@@ -83,13 +90,14 @@ describe('usePresence', () => {
 		await view.unmount()
 	})
 
-	it('关闭后进入 exit，exitMs 后卸载；重开取消卸载计时器', async () => {
+	it('关闭后按 --dur-exit 卸载；重开取消卸载计时器', async () => {
+		setExitToken(200)
 		vi.useFakeTimers()
 		try {
 			const { usePresence } = await import('../../packages/ui/src/kit')
 			const seen: string[] = []
 			function Probe({ open }: { open: boolean }) {
-				const { mounted, state } = usePresence(open, 200)
+				const { mounted, state } = usePresence(open)
 				seen.push(`${mounted}:${state}`)
 				return createElement('div', null, mounted ? state : 'gone')
 			}
@@ -127,7 +135,11 @@ describe('usePresence', () => {
 				root.render(createElement(Probe, { open: false }))
 			})
 			await act(async () => {
-				vi.advanceTimersByTime(250)
+				vi.advanceTimersByTime(199)
+			})
+			expect(host.textContent).toBe('exit')
+			await act(async () => {
+				vi.advanceTimersByTime(1)
 			})
 			expect(host.textContent).toBe('gone')
 			expect(seen).toContain('false:exit')
@@ -139,7 +151,34 @@ describe('usePresence', () => {
 			vi.useRealTimers()
 		}
 	})
+
+	it('减弱动效将 --dur-exit 归零，关闭时无需推进时钟就卸载遮罩', async () => {
+		setExitToken(0)
+		vi.useFakeTimers()
+		try {
+			const { Modal } = await import('../../packages/ui/src/kit')
+			function Harness() {
+				const [open, setOpen] = useState(true)
+				return createElement(Modal, {
+					open,
+					title: '关闭确认',
+					onClose: () => setOpen(false),
+					children: null,
+				})
+			}
+			await mount(createElement(Harness))
+			const overlay =
+				document.body.querySelector('[role="dialog"]')?.parentElement
+			expect(overlay).toBeTruthy()
+			await pressEscape()
+			expect(document.body.contains(overlay ?? null)).toBe(false)
+			expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+		} finally {
+			vi.useRealTimers()
+		}
+	})
 })
+
 describe('Modal & ConfirmDialog', () => {
 	it('open 时挂载 portal 到 body，关闭后卸载', async () => {
 		const { Modal } = await import('../../packages/ui/src/kit')
@@ -350,6 +389,7 @@ describe('Drawer', () => {
 	})
 
 	it('关闭后 140ms（--dur-exit 滑出时长）卸载，不再有旧的 24px 淡入遗存', async () => {
+		setExitToken(140)
 		vi.useFakeTimers()
 		try {
 			const { Drawer } = await import('../../packages/ui/src/kit')

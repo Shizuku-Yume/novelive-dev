@@ -14,7 +14,6 @@ import styles from './SelectionToolbar.module.css'
 const t = scoped('kit')
 const VIEWPORT_MARGIN = 8
 const ANCHOR_GAP = 8
-const EXIT_MS = 140
 
 export type SelectionToolbarMode = 'floating' | 'batch'
 
@@ -46,7 +45,7 @@ export function SelectionToolbar({
 	className,
 	testId,
 }: SelectionToolbarProps) {
-	const { mounted, state } = usePresence(open, EXIT_MS)
+	const { mounted, state } = usePresence(open)
 	const retainedX = useRetained(x, open)
 	const retainedY = useRetained(y, open)
 	const retainedCount = useRetained(count, open)

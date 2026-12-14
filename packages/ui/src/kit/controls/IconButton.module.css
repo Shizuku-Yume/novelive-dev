@@ -35,9 +35,22 @@
 	height: var(--icon-btn-header-size);
 }
 
+.iconSm,
+.iconWindow {
+	height: calc(var(--icon-btn-size) - var(--space-1));
+}
+
 .iconSm {
 	width: calc(var(--icon-btn-size) - var(--space-1));
-	height: calc(var(--icon-btn-size) - var(--space-1));
+}
+
+.iconWindow {
+	width: var(--window-btn-w);
+}
+
+/* 镜像仅作用于图标，不干扰按钮按下时的缩放。 */
+.mirror {
+	transform: scaleX(-1);
 }
 
 .iconSecondary {

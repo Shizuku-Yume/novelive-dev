@@ -36,7 +36,7 @@ export function ZoomImage({
 	testId,
 }: ZoomImageProps) {
 	const [zoomOpen, setZoomOpen] = useState(false)
-	const { mounted, state } = usePresence(zoomOpen, 140)
+	const { mounted, state } = usePresence(zoomOpen)
 
 	useEffect(() => {
 		if (!zoomOpen) return

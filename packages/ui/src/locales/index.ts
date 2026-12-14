@@ -41,66 +41,83 @@ import zhTW_welcome from './zh-TW/welcome.json'
 
 export const locales = ['zh-CN', 'zh-TW', 'en', 'ja'] as const
 export type Locale = (typeof locales)[number]
-export const namespaces = [
-	'format',
-	'hooks',
-	'kit',
-	'main',
-	'library',
-	'queue',
-	'settings',
-	'studio',
-	'welcome',
-	'shell',
-] as const
 
-export const resources = {
-	'zh-CN': {
-		format: zhCN_format,
-		hooks: zhCN_hooks,
-		kit: zhCN_kit,
-		main: zhCN_main,
-		library: zhCN_library,
-		queue: zhCN_queue,
-		settings: zhCN_settings,
-		studio: zhCN_studio,
-		welcome: zhCN_welcome,
-		shell: zhCN_shell,
-	},
-	'zh-TW': {
-		format: zhTW_format,
-		hooks: zhTW_hooks,
-		kit: zhTW_kit,
-		main: zhTW_main,
-		library: zhTW_library,
-		queue: zhTW_queue,
-		settings: zhTW_settings,
-		studio: zhTW_studio,
-		welcome: zhTW_welcome,
-		shell: zhTW_shell,
-	},
-	en: {
-		format: en_format,
-		hooks: en_hooks,
-		kit: en_kit,
-		main: en_main,
-		library: en_library,
-		queue: en_queue,
-		settings: en_settings,
-		studio: en_studio,
-		welcome: en_welcome,
-		shell: en_shell,
-	},
-	ja: {
-		format: ja_format,
-		hooks: ja_hooks,
-		kit: ja_kit,
-		main: ja_main,
-		library: ja_library,
-		queue: ja_queue,
-		settings: ja_settings,
-		studio: ja_studio,
-		welcome: ja_welcome,
-		shell: ja_shell,
-	},
-}
+type Catalog = Record<string, string>
+
+const catalogs = [
+	[
+		'format',
+		{
+			'zh-CN': zhCN_format,
+			'zh-TW': zhTW_format,
+			en: en_format,
+			ja: ja_format,
+		},
+	],
+	[
+		'hooks',
+		{ 'zh-CN': zhCN_hooks, 'zh-TW': zhTW_hooks, en: en_hooks, ja: ja_hooks },
+	],
+	['kit', { 'zh-CN': zhCN_kit, 'zh-TW': zhTW_kit, en: en_kit, ja: ja_kit }],
+	[
+		'main',
+		{ 'zh-CN': zhCN_main, 'zh-TW': zhTW_main, en: en_main, ja: ja_main },
+	],
+	[
+		'library',
+		{
+			'zh-CN': zhCN_library,
+			'zh-TW': zhTW_library,
+			en: en_library,
+			ja: ja_library,
+		},
+	],
+	[
+		'queue',
+		{ 'zh-CN': zhCN_queue, 'zh-TW': zhTW_queue, en: en_queue, ja: ja_queue },
+	],
+	[
+		'settings',
+		{
+			'zh-CN': zhCN_settings,
+			'zh-TW': zhTW_settings,
+			en: en_settings,
+			ja: ja_settings,
+		},
+	],
+	[
+		'studio',
+		{
+			'zh-CN': zhCN_studio,
+			'zh-TW': zhTW_studio,
+			en: en_studio,
+			ja: ja_studio,
+		},
+	],
+	[
+		'welcome',
+		{
+			'zh-CN': zhCN_welcome,
+			'zh-TW': zhTW_welcome,
+			en: en_welcome,
+			ja: ja_welcome,
+		},
+	],
+	[
+		'shell',
+		{ 'zh-CN': zhCN_shell, 'zh-TW': zhTW_shell, en: en_shell, ja: ja_shell },
+	],
+] as const satisfies readonly (readonly [string, Record<Locale, Catalog>])[]
+
+export const namespaces = catalogs.map(([namespace]) => namespace)
+export const resources = Object.fromEntries(
+	locales.map((locale) => [
+		locale,
+		Object.fromEntries(
+			catalogs.map(([namespace, translations]) => [
+				namespace,
+				translations[locale],
+			]),
+		),
+	]),
+)

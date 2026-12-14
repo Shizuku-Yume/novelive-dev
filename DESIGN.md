@@ -27,10 +27,11 @@
 - **共用外壳**：创作与「只游玩」共用同一个 248px（`--sidebar-w`）悬浮侧栏（距边 12px，圆角 20px `--radius-shell`，材质 `--surface-sunken`）与画风库入口。不按首次欢迎选择隐藏功能；导入作品与工程的功能差异仅由作品来源（只读安装包 vs 可编辑工程）决定。
 - **首次欢迎与书库入口**：首次启动全屏欢迎页仅两步（「界面语言」→「创作还是只游玩」，选择语言后立即切换全局文案），两路结束后均进入书库，不在欢迎页配置模型。未配置可用模型时点击「新建作品」，直接进入「设置 → 模型与供应商」，配好后带原有选择返回新建页。
 - **侧栏结构**：
-  - 顶部字标右侧放置唯一铃铛按钮，点击在原位锚定弹出通知浮层（宽 `380px` `--popover-notifications-w`、最高 `70vh` `--popover-notifications-max-h`、材质同侧栏，按作品分组展示 28px 封面、待确认数、24px 成员头像行与相对时间，已处理项折叠至组尾，底部提供「全部标为已读」），不在页头复制铃铛，不另设通知页面路由。
+  - 顶部字标右侧放置唯一铃铛按钮，点击在侧栏右侧向右展开通知浮层（`placement="right-start"`），顶边对齐铃铛，左缘离侧栏右边 8px（`boundaryRef`）；主标题避让，不被浮层遮挡（宽 `380px` `--popover-notifications-w`、最高 `70vh` `--popover-notifications-max-h`、材质同侧栏，按作品分组展示 28px 封面、待确认数、24px 成员头像行与相对时间，已处理项折叠至组尾，底部提供「全部标为已读」），不在页头复制铃铛，不另设通知页面路由。
   - 全局导航依次为：书库、画风库、用量、设置。
   - 当前作品分区依次为：当前作品卡、制作台（展开真实成员工作行并显示当前动作；空闲成员合并为一行；点击成员打开右侧该成员真实会话）、设定集、剧本、试玩。
-  - 底部固定全局制作槽状态卡（显示槽状态与占用作品，整卡直达制作队列）与主题切换。
+  - 底部固定全局制作槽状态卡（显示槽状态与占用作品，整卡直达制作队列）与亮色 / 暗色 / 跟随系统三段主题切换。小窗收缩时仅成员列表使用 `ScrollArea` 滚动，字标、导航、当前作品卡与底部固定。
+  - 对外壳子页面，父级随 Route 登记。返回按钮与 Esc 都走该父级，并恢复对应内容区滚动位置；已打开的覆盖层优先处理 Esc。
 - **取消导航下拉**：导航对象一律使用列表或目录，禁止在导航中使用下拉菜单；制作台看板、剧本、目录审阅与回看、播放器章节选择共用统一目录组件 `ChapterNav`（卷标题、章序号/章名/状态词、当前章展开场次，不另算章序）。
 - **右侧会话面板**：宽 392px（`--chat-width`）、距边缘 12px（`--chat-gap`）、内容最大宽 820px（`--chat-max-content`）、圆角 20px（`--radius-shell`），使用不透明实底（材质同侧栏）。面板覆盖在主区域或舞台上方，不挤压内容、不缩小舞台，圆角外无遮罩；最大化后铺满主区域，底色保持一致。
 - **窗口顶栏**：Windows / Linux 由应用自绘 36px（`--titlebar-height`）透明可拖动标题栏，右侧窗口按钮宽 46px（`--window-btn-w`），macOS 保留系统红绿灯；弹窗、抽屉与通知从顶栏下方开始，全屏时顶栏隐藏。
@@ -154,7 +155,7 @@
 - **`feedback` 反馈与浮层原语规格**：
   - `Modal`（导出别名 `Dialog`）：居中模态框，内置 `ScrollArea` 与进出场动画，全产品仅用于系列选择等必须中断的模态场景。
   - `Drawer`：侧滑抽屉，支持 `mode="overlay"`（遮罩覆盖层，可选 `closeOnScrim`）与 `mode="inline"`（流内侧栏）共用同一套壳、标题栏与 `ScrollArea`。
-  - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档，默认正文由 `ScrollArea` 承载；`closeLabel` 在页头右侧渲染关闭图标按钮，`footerAlign="center"` 居中底栏（如「全部标为已读」），暗色下浮层材质 `--surface-overlay`。
+  - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end | right-start"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档；通知采用 `right-start`、`boundaryRef` 对齐侧栏右缘，顶边沿用锚点，正文默认由带内边距的 `ScrollArea` 承载；`closeLabel` 在页头右侧渲染关闭图标按钮，`footerAlign="center"` 居中底栏（如「全部标为已读」），暗色下浮层材质 `--surface-overlay`。
   - `NoticeGroup` 与 `NoticeRow`：铃铛通知浮层内按作品分组的通知列表——`NoticeGroup` 组头放 28px 封面、作品名与 `--color-error` 待处理数，组间以 1px `--hairline` 分隔，`resolvedLabel` + `resolvedChildren` 以 `<details>` 渲染「已处理」折叠区；`NoticeRow` 每行最小高 `--kv-row-h`（44px）透明底、悬停 `--accent-wash`，前置 24px `RoleAvatar` 或自定义 `leading`，`unread` 仅微调字重 500（无状态圆点），`resolved` 弱化。
   - `ConfirmBar`：页内横条确认控件（左 `message` / `detail`，右 `extra` + 取消/确认按钮，支持 `busy` 加载态与 `danger` 危险变体）。
 - **`chat` 会话原语规格**：
@@ -164,7 +165,7 @@
   - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 为输入条上方可移除定位胶囊（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
   - `DecisionCard` 与 `ActionCard`：`DecisionCard` 为门禁/提案决策卡（`StatusTag` 状态 + 回执 `receipt` + 外部操作 `actions`）；`ActionCard` 为纯展示交付动作卡（`originLabel` + 文字前后差异 `beforeText / afterText` 或预览图 `beforeImage / afterImage`），不含撤销/还原控件。
 - **`compare` 比较与影响原语规格**：
-  - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），含 `pending / running / failed` 状态与重试。
+  - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），键盘焦点在按钮层显示独立焦点环而不覆盖选中描边，含 `pending / running / failed` 状态与重试。
   - `ImpactList`：上游改动影响范围与逐项处置列表，展示受影响项标题、类别标签（`tone="neutral | warning | danger"`）、受影响数量，并通过 `SegmentedTabs` 切换逐项处置策略（`dispositions` / `onDispositionChange`）。
 
 ### 2. 样式三层分工与门禁

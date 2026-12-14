@@ -343,6 +343,35 @@ describe('stylelint UI 红线守卫', () => {
 		expect(clean.warnings).toEqual([])
 	})
 
+	it('逻辑宽高和物理宽高共用 Token 规则，窗口图标不能由外层选择器变形', async () => {
+		const file = join(repoRoot, 'packages/ui/src/shell/TitleBar.module.css')
+		const result = await lintCss(
+			`
+			.player { inline-size: 36px; block-size: 36px; }
+			.frame { min-inline-size: 220px; max-block-size: min(440px, 100%); }
+			.layoutRegion { max-inline-size: 52vw; min-block-size: 38rem; }
+			.restore svg { transform: scaleX(-1); }
+			.iconWrap > svg { inline-size: var(--text-12); }
+			`,
+			file,
+		)
+		expect(
+			result.warnings.filter(
+				(w) => w.rule === 'novelive/no-literal-layout-dimension',
+			),
+		).toHaveLength(6)
+		expect(
+			result.warnings.filter(
+				(w) => w.rule === 'novelive/no-kit-style-override',
+			),
+		).toHaveLength(2)
+		const clean = await lintCss(
+			'.frame { min-inline-size: 0; max-block-size: 100%; inline-size: var(--titlebar-h); }',
+			file,
+		)
+		expect(clean.warnings).toEqual([])
+	})
+
 	it('拦截页面/特性层重定义或穿入 kit 版面与原语类选择器', async () => {
 		const bad = await lintCss(`
 			.card { padding: var(--space-4); }
@@ -529,6 +558,109 @@ describe('页面 JSX 设计门禁', () => {
 			rule: nativeRule,
 		})
 		expect(violation?.message).toContain(`<${tag}>`)
+	})
+
+	it.each([
+		['shell/TitleBar', '<IconButton style={{ width: 36 }} />', 'width'],
+		['shell/ClosePromptModal', '<Modal width={440} />', 'width'],
+		[
+			'kit/feedback/Modal',
+			'<ScrollArea viewportStyle={{ padding: "8px 24px 20px" }} />',
+			'padding',
+		],
+		['kit/feedback/Drawer', '<aside style={{ width: "380px" }} />', 'width'],
+		[
+			'kit/feedback/Feedback',
+			'<ScrollArea style={{ maxHeight: 220 }} />',
+			'maxHeight',
+		],
+		['kit/feedback/ShareDialog', '<Dialog width={560} />', 'width'],
+		[
+			'kit/feedback/ModelPreflightBanner',
+			'<Details maxHeight={160} />',
+			'maxHeight',
+		],
+		[
+			'features/library/View',
+			'<div style={{ minInlineSize: "12rem" }} />',
+			'minInlineSize',
+		],
+		[
+			'features/library/View',
+			'<div style={{ maxBlockSize: "calc(100% - 20px)" }} />',
+			'maxBlockSize',
+		],
+		[
+			'features/library/View',
+			'<div style={{ gridTemplateColumns: "120px 1fr" }} />',
+			'gridTemplateColumns',
+		],
+		[
+			'features/library/View',
+			'<div style={{ flexBasis: compact ? 210 : measured }} />',
+			'flexBasis',
+		],
+		[
+			'features/library/View',
+			'<div style={{ aspectRatio: "16 / 9" }} />',
+			'aspectRatio',
+		],
+	])('禁止 %s 的固定版面尺寸或内边距：%s', (path, jsx, key) => {
+		const file = `packages/ui/src/${path}.tsx`
+		const result = jsxViolations(file, `const view = ${jsx}`)
+		expect(result).toHaveLength(1)
+		expect(result[0]).toMatchObject({ file, rule: inlineRule })
+		expect(result[0].message).toContain(`"${key}"`)
+	})
+
+	it('kit 固定宽高不能通过解构默认值、退场快照或样式对象展开绕过门禁', () => {
+		const file = 'packages/ui/src/kit/feedback/Modal.tsx'
+		const result = jsxViolations(
+			file,
+			`
+			function Modal({ width = 520, maxHeight = 220 }) {
+				const shown = useRetained({ width }, open)
+				const style = { maxHeight, width: shown.width }
+				return <div style={{ ...style }} />
+			}
+			function Drawer({ width = 380 }) {
+				const shown = useRetained({ width }, open)
+				return <aside style={{ width: shown.width }} />
+			}
+		`,
+		)
+		expect(result.map((item) => item.rule)).toEqual([
+			inlineRule,
+			inlineRule,
+			inlineRule,
+		])
+		expect(result[0].message).toContain('"maxHeight"')
+		expect(result[1].message).toContain('"width"')
+		expect(result[2].message).toContain('"width"')
+	})
+
+	it('保留动态测量、滚动和拖动几何；kit 可以实现原生控件', () => {
+		const dynamic = `
+			const view = <>
+				<div style={{ width: rect.width, height: geom.height, top: drag.y, left: drag.x }} />
+				<div style={{ transform: translate, maxHeight: viewport.height - gap }} />
+				<div style={{ inlineSize: '100%', minBlockSize: 0, height: 'auto' }} />
+				<div style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }} />
+				<div style={{ width: 'var(--drawer-w)', flexBasis: 'calc(var(--pane-w-240) * 2)' }} />
+				<Modal size="compact" />
+				<ScrollArea viewportStyle={{ maxHeight: measuredHeight }} />
+			</>
+		`
+		expect(jsxViolations(feature, dynamic)).toEqual([])
+		expect(
+			jsxViolations(
+				'packages/ui/src/kit/layout/ScrollArea.tsx',
+				`
+			${dynamic}
+			const thumb = <button style={{ top: scrollTop, height: thumbHeight }} />
+		`,
+			),
+		).toEqual([])
 	})
 
 	it.each([

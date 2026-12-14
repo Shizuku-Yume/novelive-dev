@@ -1,8 +1,1 @@
-{
-	"packages/ui/src/shell/TitleBar.module.css": {
-		"task": 8,
-		"rules": {
-			"novelive/no-literal-layout-dimension": 1
-		}
-	}
-}
+{}

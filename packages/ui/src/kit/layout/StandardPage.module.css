@@ -16,8 +16,12 @@
 	max-width: var(--container-max);
 	margin-inline: auto;
 	margin-bottom: var(--space-6);
-	padding-top: var(--space-7);
-	padding-inline: var(--space-7);
+	padding-block-start: calc(
+		var(--space-7) +
+		var(--shell-title-block-offset, 0px)
+	);
+	padding-inline: calc(var(--space-7) + var(--shell-title-inline-offset, 0px))
+		var(--space-7);
 }
 
 .backRow {
@@ -71,7 +75,10 @@
 }
 
 @media (max-width: 1399px) {
-	.header,
+	.header {
+		padding-inline: calc(var(--space-5) + var(--shell-title-inline-offset, 0px))
+			var(--space-5);
+	}
 	.content {
 		padding-inline: var(--space-5);
 	}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { i18n, scoped } from '../../packages/ui/src/i18n'
-import { locales, namespaces } from '../../packages/ui/src/locales'
+import { locales, namespaces, resources } from '../../packages/ui/src/locales'
 import {
 	collect,
 	placeholders,
@@ -21,6 +21,10 @@ describe('M5 locales', () => {
 		)
 		expect([...namespaces].sort()).toEqual(Object.keys(messages).sort())
 		expect(locales).toEqual([sourceLocale, ...targetLocales])
+		for (const locale of locales)
+			expect(Object.keys(resources[locale]).sort()).toEqual(
+				[...namespaces].sort(),
+			)
 	})
 
 	it('keeps the source catalog identical to the source copy', () => {
@@ -76,8 +80,8 @@ describe('M5 locales', () => {
 			welcome: '选择界面语言',
 			library: '书库',
 			studio: '制作台',
-			queue: '制作槽',
-			settings: '切换到暗色主题',
+			queue: '制作队列',
+			settings: '跟随系统',
 		}
 		try {
 			for (const locale of locales) {

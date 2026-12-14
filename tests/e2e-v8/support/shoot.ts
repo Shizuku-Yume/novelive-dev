@@ -186,12 +186,16 @@ export async function shootMatrix(
 	app: ElectronApplication,
 	page: Page,
 	name: string,
-	opts?: { dir?: string; fullPage?: boolean },
+	opts?: {
+		dir?: string
+		fullPage?: boolean
+		viewports?: readonly { label: string; width: number; height: number }[]
+	},
 ): Promise<void> {
 	const dir = opts?.dir ?? process.env.NL_SHOTS_DIR
 	if (!dir) return
 	await mkdir(dir, { recursive: true })
-	for (const viewport of V8_VIEWPORTS) {
+	for (const viewport of opts?.viewports ?? V8_VIEWPORTS) {
 		await resizeV8Window(app, page, viewport.width, viewport.height)
 		for (const theme of V8_THEMES) {
 			await setTheme(page, theme)

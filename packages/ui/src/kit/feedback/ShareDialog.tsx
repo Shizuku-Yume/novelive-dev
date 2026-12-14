@@ -23,7 +23,7 @@ export function ShareDialog({
 				if (!busy) onClose()
 			}}
 			closeDisabled={busy}
-			width={560}
+			size="wide"
 			footer={actions}
 		>
 			<div className={styles.content}>{children}</div>

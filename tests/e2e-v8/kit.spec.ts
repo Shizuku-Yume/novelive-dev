@@ -1381,6 +1381,13 @@ test('kit data & feedback: directory, M3 notices, M5 NeedGrid, M7 1280 fit, 500-
 	expect(popBox.y + popBox.height).toBeLessThanOrEqual(viewportSize.height)
 	expect(Math.abs(popBox.width - 380)).toBeLessThanOrEqual(2)
 	expect(popBox.height).toBeLessThanOrEqual(900 * 0.7 + 2)
+	await expect(popover).toHaveCSS('border-radius', '16px')
+	const body = await boxOf(
+		'kit-popover-notifications',
+		'[data-scroll-viewport]',
+	)
+	expect(body.x - popBox.x).toBe(17) // 16px 正文内边距与 1px 外框
+	expect(popBox.x + popBox.width - (body.x + body.width)).toBe(17)
 	const popPaint = await readSurfacePaint('kit-popover-notifications')
 	expect(popPaint.alpha).toBe(1)
 	expect(popPaint.backdropFilter).toBe('none')
@@ -1453,6 +1460,33 @@ test('kit data & feedback: directory, M3 notices, M5 NeedGrid, M7 1280 fit, 500-
 	await expect(dialog).toBeVisible()
 	await page.keyboard.press('Escape')
 	await expect(dialog).toBeHidden()
+
+	// 同一轮点击后直接命中下层按钮，不让 Playwright 自动等待掩盖透明遮罩。
+	await page.emulateMedia({ reducedMotion: 'reduce' })
+	try {
+		await page.getByTestId('kit-dialog-trigger').click()
+		await expect(dialog).toBeVisible()
+		const trigger = await boxOf('kit-dialog-trigger')
+		const released = await dialog
+			.getByRole('button', { name: '先不发布' })
+			.evaluate(async (cancel: HTMLButtonElement, rect) => {
+				cancel.click()
+				await Promise.resolve()
+				const hit = document.elementFromPoint(
+					rect.x + rect.width / 2,
+					rect.y + rect.height / 2,
+				)
+				return {
+					unmounted: !document.querySelector('[data-testid="kit-dialog"]'),
+					interactive: Boolean(
+						hit?.closest('[data-testid="kit-dialog-trigger"]'),
+					),
+				}
+			}, trigger)
+		expect(released).toEqual({ unmounted: true, interactive: true })
+	} finally {
+		await page.emulateMedia({ reducedMotion: null })
+	}
 
 	// Drawer：打开与关闭钮关闭
 	await page.getByTestId('kit-drawer-trigger').click()
@@ -1687,18 +1721,35 @@ test('kit compare: B1 aspect ratios, M4 sunken pane, 1440 one-screen 4 cards & i
 	await expect(candBtn).toHaveAttribute('aria-pressed', 'false')
 	await candBtn.click()
 	await expect(candBtn).toHaveAttribute('aria-pressed', 'true')
-	const outline = await candBtn
-		.locator('[data-compare-image]')
-		.evaluate((el) => {
-			const cs = getComputedStyle(el)
-			return {
-				style: cs.outlineStyle,
-				width: Number.parseFloat(cs.outlineWidth),
-			}
-		})
+	const readOutline = (el: Element) => {
+		const cs = getComputedStyle(el)
+		return {
+			style: cs.outlineStyle,
+			width: Number.parseFloat(cs.outlineWidth),
+			offset: Number.parseFloat(cs.outlineOffset),
+			paint: cs.outline,
+		}
+	}
+	const image = candBtn.locator('[data-compare-image]')
+	const outline = await image.evaluate(readOutline)
 	expect(outline.style).toBe('solid')
 	expect(outline.width).toBeGreaterThanOrEqual(2)
 	await expect(candBtn.locator('[data-compare-image] svg')).toBeVisible()
+
+	// 焦点离开再返回：按钮焦点环必须在图片选中描边之外，两者同时保留。
+	await page.keyboard.press('Tab')
+	await expect(candBtn).not.toBeFocused()
+	const blurred = await candBtn.evaluate((el) => getComputedStyle(el).outline)
+	await page.keyboard.press('Shift+Tab')
+	await expect(candBtn).toBeFocused()
+	await expect(candBtn).toHaveAttribute('aria-pressed', 'true')
+	const focused = await candBtn.evaluate(readOutline)
+	expect(focused.paint).not.toBe(blurred)
+	expect(focused.style).toBe('solid')
+	expect(focused.width).toBeGreaterThanOrEqual(2)
+	expect(focused.offset).toBeGreaterThan(outline.offset + outline.width)
+	await expect(image).toHaveCSS('outline', outline.paint)
+	await expect(image).toHaveCSS('outline-offset', `${outline.offset}px`)
 
 	// ImpactList：逐项处置 SegmentedTabs 更新选中态
 	const impact1 = page

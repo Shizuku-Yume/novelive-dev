@@ -38,7 +38,7 @@ export function ConfirmDialog({
 			open={open}
 			title={title}
 			onClose={onCancel}
-			width={420}
+			size="confirm"
 			closeDisabled={busy}
 			footer={
 				<>

@@ -44,7 +44,7 @@ export function ModelPreflightBanner({
 			testId={testId}
 		>
 			{summary}
-			<Details summary={t('查看明细')} maxHeight={160}>
+			<Details summary={t('查看明细')} size="compact">
 				{details}
 			</Details>
 		</Banner>

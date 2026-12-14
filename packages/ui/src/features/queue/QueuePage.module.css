@@ -1,0 +1,19 @@
+.sections,
+.entries {
+	display: grid;
+	gap: var(--space-3);
+}
+
+.entries {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.entry {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding: var(--space-4);
+}

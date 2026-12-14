@@ -22,8 +22,31 @@ export function useShellNavigation() {
 			'[data-scroll-viewport]',
 		)
 		if (!areas) return
-		for (const [index, area] of Array.from(areas).entries())
-			area.scrollTop = saved?.get(area.dataset.testid ?? String(index)) ?? 0
+		const dispose: (() => void)[] = []
+		for (const [index, area] of Array.from(areas).entries()) {
+			const target = saved?.get(area.dataset.testid ?? String(index)) ?? 0
+			area.scrollTop = target
+			// 书库先渲染加载占位，再接真实列表；等内容撑开后恢复，而不是记住被浏览器钳制的 0。
+			if (area.scrollTop >= target || !area.firstElementChild) continue
+			const resize = new ResizeObserver(() => {
+				area.scrollTop = target
+				if (area.scrollTop >= target) stop()
+			})
+			const stop = () => {
+				resize.disconnect()
+				area.removeEventListener('wheel', stop)
+				area.removeEventListener('pointerdown', stop)
+				area.removeEventListener('keydown', stop)
+			}
+			resize.observe(area.firstElementChild)
+			area.addEventListener('wheel', stop, { passive: true })
+			area.addEventListener('pointerdown', stop, { passive: true })
+			area.addEventListener('keydown', stop)
+			dispose.push(stop)
+		}
+		return () => {
+			for (const stop of dispose) stop()
+		}
 	}, [pathname])
 	const go = useCallback(
 		(to: string) => {

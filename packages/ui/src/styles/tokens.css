@@ -331,7 +331,18 @@
 	--dur-sheet: 280ms;
 
 	/* 自绘窗口顶栏：桌面端非全屏时为 36px，浮层从它下方开始 */
+	--titlebar-h: 36px;
 	--titlebar-height: 0px;
+
+	/* 反馈层：按用途选档，不把页面传入的像素值写到 DOM。 */
+	--modal-confirm-w: var(--pane-w-420);
+	--modal-compact-w: 440px;
+	--modal-input-w: 460px;
+	--modal-default-w: 520px;
+	--modal-wide-w: 560px;
+	--drawer-w: 380px;
+	--details-compact-max-h: 160px;
+	--details-default-max-h: 220px;
 
 	/* 会话右侧覆盖面板 */
 	--chat-width: 392px;
@@ -379,6 +390,9 @@
 	--pane-w-export: var(--pane-w-340);
 	--pane-w-form: var(--pane-w-420);
 	--sidebar-w: 248px;
+	--shell-brand-mark: 22px;
+	--shell-work-card-h: 60px;
+	--shell-nav-row: 40px;
 	--popover-notifications-w: 380px;
 	--popover-notifications-max-h: 70vh;
 	--popover-source-w: 400px;
@@ -444,7 +458,7 @@
 }
 
 :root[data-titlebar] {
-	--titlebar-height: 36px;
+	--titlebar-height: var(--titlebar-h);
 }
 
 :root:lang(zh-TW) {

@@ -1,12 +1,16 @@
 {
 	"上一步": "Back",
-	"下一步": "Next",
-	"你好，欢迎来到 Novelive。": "Hello, welcome to Novelive.",
-	"你想怎样使用 Novelive？": "How will you use Novelive?",
+	"你好，欢迎来到 Novelive。": "Hello, and welcome to Novelive.",
 	"创作": "Create",
-	"创作还是游玩": "Create or play",
+	"创作还是只游玩": "Create or just play",
 	"只游玩": "Just play",
+	"导入作品包直接游玩，无需模型。": "Import a package and play right away. No model needed.",
+	"导入原文，由制作组改编为视觉小说。": "Import a novel and let the crew adapt it into a visual novel.",
+	"欢迎使用 Novelive": "Welcome to Novelive",
 	"界面语言": "Interface language",
+	"继续": "Continue",
+	"跳过引导": "Skip setup",
 	"进入书库": "Open library",
-	"选择界面语言": "Choose an interface language"
+	"选择界面语言": "Choose an interface language",
+	"选择界面语言，随时可以在设置里改。": "Choose a language. You can change it later in settings."
 }

@@ -121,6 +121,7 @@
 	width: min(100%, calc(var(--compare-image-h) * var(--ratio)));
 	min-width: 0;
 	padding: 0;
+	border-radius: var(--radius-media-tile);
 	text-align: center;
 }
 
@@ -202,24 +203,19 @@
 	overflow-wrap: anywhere;
 }
 
-/* ---- 状态：焦点环落在图框外圈；选中描边 + 高亮标签；未选中悬停淡描边 ---- */
+/* 保留按钮的全局焦点环，向外多让出图框选中描边的宽度与偏移。 */
 .option:focus-visible {
-	outline: none;
-}
-
-.option:focus-visible .image {
-	outline: var(--focus-ring-width) solid var(--focus-ring-color);
-	outline-offset: var(--focus-ring-offset);
+	outline-offset: calc(2 * var(--focus-ring-offset) + var(--focus-ring-width));
 }
 
 .option[aria-pressed="true"] .image {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
+	outline: var(--focus-ring-width) solid var(--color-primary);
+	outline-offset: var(--focus-ring-offset);
 }
 
 .option[aria-pressed="false"]:hover .image {
-	outline: 2px solid var(--accent-border-30);
-	outline-offset: 2px;
+	outline: var(--focus-ring-width) solid var(--accent-border-30);
+	outline-offset: var(--focus-ring-offset);
 }
 
 .option[aria-pressed="true"] .optionLabel {

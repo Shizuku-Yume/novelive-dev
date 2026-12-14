@@ -19,6 +19,3 @@ export const respondToWindowClose = (
 	choice: 'tray' | 'quit' | 'cancel',
 	remember: boolean,
 ) => window.novelive.host.closeAction?.respond(choice, remember)
-
-export const saveLanguage = (language: NonNullable<ConfigUpdate['language']>) =>
-	updateConfig({ language })

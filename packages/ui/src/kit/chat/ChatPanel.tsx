@@ -56,7 +56,7 @@ export function ChatPanel({
 	testId,
 	children,
 }: ChatPanelProps) {
-	const { mounted, state } = usePresence(open, 140)
+	const { mounted, state } = usePresence(open)
 	const shown = useRetained(
 		{
 			role,

@@ -17,8 +17,7 @@
 	-webkit-app-region: no-drag;
 }
 
-/* 窗口控件 = 共享 IconButton（36×26 由 size/style 给出）：只保留按下与关闭色，
-   尺寸/圆角/常规悬停由 nl-icon-btn 与 .icon 基座承担 */
+/* 尺寸、圆角和常规悬停由 IconButton 窗口控件档提供。 */
 .control:active {
 	background: var(--white-90);
 }
@@ -30,17 +29,12 @@
 	color: var(--color-on-error-container);
 }
 
-/* 还原图标做在 svg 上，与按钮的 :active 缩放互不干扰 */
-.restore svg {
-	transform: scaleX(-1);
-}
-
 /* 播放器铺满窗口：只在右上角浮一组控件，不占位也不拦截画面点击，移上去才出现 */
 .bar[data-player] {
 	position: fixed;
 	top: 0;
 	right: 0;
-	height: 36px;
+	height: var(--titlebar-h);
 	-webkit-app-region: no-drag;
 	opacity: 0;
 	transition: opacity var(--dur-base) var(--ease-out);

@@ -1,11 +1,11 @@
-import { Moon, Sun } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Monitor, Moon, Sun } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { hasWorkingTextModel } from '../../format/models'
-import { IconButton } from '../../kit'
+import { SegmentedTabs } from '../../kit'
 import { updateConfig } from './api'
 import styles from './CreatorStatus.module.css'
-import { useAppearance } from './useAppearance'
+import themeStyles from './ThemeControl.module.css'
+import { type ThemeMode, useAppearance } from './useAppearance'
 import { useSettingsConfig } from './useSettingsConfig'
 
 export function useSettings(syncLanguage: boolean) {
@@ -14,18 +14,7 @@ export function useSettings(syncLanguage: boolean) {
 		config,
 		syncLanguage,
 	)
-	const [systemDark, setSystemDark] = useState(
-		() => matchMedia('(prefers-color-scheme: dark)').matches,
-	)
-	useEffect(() => {
-		const query = matchMedia('(prefers-color-scheme: dark)')
-		const change = (event: MediaQueryListEvent) => setSystemDark(event.matches)
-		query.addEventListener('change', change)
-		return () => query.removeEventListener('change', change)
-	}, [])
-	const dark = theme === 'dark' || (theme === 'system' && systemDark)
-	const toggle = async () => {
-		const next = dark ? 'light' : 'dark'
+	const changeTheme = async (next: ThemeMode) => {
 		setTheme(next)
 		try {
 			setConfig(await updateConfig({ theme: next }))
@@ -37,26 +26,57 @@ export function useSettings(syncLanguage: boolean) {
 	return {
 		ready,
 		canFinishWelcome: ready && Boolean(config),
-		dark,
-		toggle,
+		theme,
+		changeTheme,
 		hasModel: hasWorkingTextModel(config),
 		acceptConfig: setConfig,
 	}
 }
 
 export function ThemeControl({
-	dark,
-	toggle,
+	theme,
+	changeTheme,
 }: {
-	dark: boolean
-	toggle: () => Promise<void>
+	theme: ThemeMode
+	changeTheme: (theme: ThemeMode) => Promise<void>
 }) {
 	const { t } = useTranslation('settings')
 	return (
-		<IconButton
-			icon={dark ? Sun : Moon}
-			label={dark ? t('切换到亮色主题') : t('切换到暗色主题')}
-			onClick={() => void toggle()}
+		<SegmentedTabs<ThemeMode>
+			fullWidth
+			size="sm"
+			ariaLabel={t('主题')}
+			value={theme}
+			onChange={(value) => void changeTheme(value)}
+			items={[
+				{
+					value: 'light',
+					label: (
+						<span className={themeStyles.label}>
+							<Sun className={themeStyles.icon} aria-hidden="true" />
+							{t('亮色')}
+						</span>
+					),
+				},
+				{
+					value: 'dark',
+					label: (
+						<span className={themeStyles.label}>
+							<Moon className={themeStyles.icon} aria-hidden="true" />
+							{t('暗色')}
+						</span>
+					),
+				},
+				{
+					value: 'system',
+					label: (
+						<span className={themeStyles.label}>
+							<Monitor className={themeStyles.icon} aria-hidden="true" />
+							{t('跟随系统')}
+						</span>
+					),
+				},
+			]}
 		/>
 	)
 }

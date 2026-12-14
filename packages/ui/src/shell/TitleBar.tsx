@@ -34,32 +34,26 @@ export function TitleBar() {
 					<IconButton
 						icon={Minus}
 						label={t('最小化窗口')}
-						size="sm"
+						size="window"
 						iconSize={15}
 						className={styles.control}
-						style={{ width: 36 }}
 						onClick={() => frame.minimize()}
 					/>
 					<IconButton
 						icon={state.maximized ? Copy : Square}
 						label={state.maximized ? t('还原窗口') : t('最大化窗口')}
-						size="sm"
+						size="window"
 						iconSize={state.maximized ? 13 : 12}
-						className={
-							state.maximized
-								? `${styles.control} ${styles.restore}`
-								: styles.control
-						}
-						style={{ width: 36 }}
+						className={styles.control}
+						mirrorIcon={state.maximized}
 						onClick={() => frame.toggleMaximize()}
 					/>
 					<IconButton
 						icon={X}
 						label={t('关闭窗口')}
-						size="sm"
+						size="window"
 						iconSize={16}
 						className={`${styles.control} ${styles.close}`}
-						style={{ width: 36 }}
 						onClick={() => frame.close()}
 					/>
 				</div>

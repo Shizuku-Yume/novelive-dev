@@ -13,7 +13,7 @@ export function ClosePromptModal() {
 		<Modal
 			open={open}
 			title={t('关闭 Novelive')}
-			width={440}
+			size="compact"
 			closeDisabled={busy}
 			onClose={() => respond('cancel')}
 			footer={

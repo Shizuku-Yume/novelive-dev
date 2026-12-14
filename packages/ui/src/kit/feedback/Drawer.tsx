@@ -18,7 +18,6 @@ export interface DrawerProps {
 	subtitle?: string
 	onClose: () => void
 	children: ReactNode
-	width?: number | string
 	mode?: DrawerMode
 	headerLead?: ReactNode
 	headerExtra?: ReactNode
@@ -38,7 +37,6 @@ export function Drawer({
 	subtitle,
 	onClose,
 	children,
-	width = 380,
 	mode = 'overlay',
 	headerLead,
 	headerExtra,
@@ -51,9 +49,9 @@ export function Drawer({
 	testId,
 	...dataAttributes
 }: DrawerProps) {
-	const { mounted, state } = usePresence(open, 140)
+	const { mounted, state } = usePresence(open)
 	const shown = useRetained(
-		{ title, subtitle, children, width, headerLead, headerExtra, footer },
+		{ title, subtitle, children, headerLead, headerExtra, footer },
 		open,
 	)
 	const headingId = useId()
@@ -125,7 +123,6 @@ export function Drawer({
 				data-mode={mode}
 				data-testid={testId}
 				className={panelClass}
-				style={{ width: shown.width }}
 			>
 				{panelContent}
 			</div>
@@ -136,7 +133,6 @@ export function Drawer({
 				data-mode={mode}
 				data-testid={testId}
 				className={panelClass}
-				style={{ width: shown.width }}
 			>
 				{panelContent}
 			</aside>

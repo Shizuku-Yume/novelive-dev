@@ -50,7 +50,7 @@ export function Details({
 	children,
 	open,
 	onToggle,
-	maxHeight = 220,
+	size = 'default',
 	className,
 	testId,
 }: {
@@ -58,7 +58,7 @@ export function Details({
 	children: ReactNode
 	open?: boolean
 	onToggle?: (open: boolean) => void
-	maxHeight?: number
+	size?: 'default' | 'compact'
 	className?: string
 	/** 锚到折叠按钮（toggle）上：e2e 点击/断言都用它。 */
 	testId?: string
@@ -71,7 +71,10 @@ export function Details({
 		onToggle?.(next)
 	}
 	return (
-		<div className={[styles.details, className].filter(Boolean).join(' ')}>
+		<div
+			className={[styles.details, className].filter(Boolean).join(' ')}
+			data-size={size}
+		>
 			<button
 				type="button"
 				className={styles.detailsToggle}
@@ -89,7 +92,7 @@ export function Details({
 				/>
 			</button>
 			<Collapse open={expanded}>
-				<ScrollArea className={styles.detailsScroll} style={{ maxHeight }}>
+				<ScrollArea className={styles.detailsScroll}>
 					<div className={styles.detailsBody}>{children}</div>
 				</ScrollArea>
 			</Collapse>

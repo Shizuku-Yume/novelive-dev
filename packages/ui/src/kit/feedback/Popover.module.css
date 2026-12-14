@@ -17,6 +17,7 @@
 	max-width: 100%;
 	overflow: hidden;
 	border: 1px solid var(--hairline);
+	border-radius: var(--radius-card);
 	/* 与侧栏同材质（sunken），实底不透明、无 backdrop-filter */
 	background: var(--surface-sunken);
 	box-shadow: var(--shadow-overlay);
@@ -38,18 +39,15 @@
 .surface[data-size="notifications"] {
 	width: var(--popover-notifications-w);
 	max-height: var(--popover-notifications-max-h);
-	border-radius: var(--radius-shell);
 }
 
 .surface[data-size="source"] {
 	width: var(--popover-source-w);
 	max-height: var(--popover-source-max-h);
-	border-radius: var(--radius-card);
 }
 
 .surface[data-size="auto"] {
 	max-height: var(--popover-notifications-max-h);
-	border-radius: var(--radius-card);
 }
 
 .surface[data-placement-y="below"] {
@@ -79,6 +77,10 @@
 .body {
 	flex: 1;
 	min-height: 0;
+}
+
+.surface[data-size="notifications"] .body {
+	padding: var(--space-2) var(--space-4) var(--space-4);
 }
 
 .footer {

@@ -1,13 +1,55 @@
+.emptyContent {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+}
 .empty {
-	display: grid;
-	justify-items: center;
-	gap: var(--space-4);
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
 	text-align: center;
-	padding-block: var(--space-7);
+	padding-block-end: calc(
+		clamp(var(--space-8) * 2, 25vh, var(--space-8) * 4) -
+		var(--space-7)
+	);
+}
+.empty h2 {
+	font-size: var(--text-22);
 }
 .empty p {
-	margin: 0;
+	margin-top: var(--space-2);
 	color: var(--color-on-surface-variant);
+}
+.roles {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	align-items: start;
+	gap: clamp(var(--space-3), 1.2vw, var(--space-5));
+	margin: 0 0 var(--space-6);
+	padding: 0;
+	list-style: none;
+}
+.roles li {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-3);
+	min-width: var(--space-8);
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+}
+.avatar {
+	background: var(--surface-sunken);
+	box-shadow: var(--shadow-chip);
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	margin-top: var(--space-5);
+	gap: var(--space-3);
 }
 .works {
 	display: grid;
@@ -22,9 +64,4 @@
 .workButton {
 	width: 100%;
 	justify-content: start;
-}
-.actions,
-.roles {
-	display: flex;
-	gap: var(--space-2);
 }

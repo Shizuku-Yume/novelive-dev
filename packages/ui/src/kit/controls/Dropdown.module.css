@@ -14,7 +14,7 @@
 }
 
 .menu[data-state="exit"] {
-	animation: fade-down-out 130ms var(--ease-out) forwards;
+	animation: fade-down-out var(--dur-exit) var(--ease-exit) forwards;
 }
 
 .item {

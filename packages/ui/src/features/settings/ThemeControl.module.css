@@ -1,0 +1,10 @@
+.label {
+	display: flex;
+	gap: var(--space-1);
+	align-items: center;
+}
+
+.icon {
+	inline-size: var(--text-12);
+	block-size: var(--text-12);
+}

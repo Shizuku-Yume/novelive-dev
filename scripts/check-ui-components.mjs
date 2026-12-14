@@ -3,6 +3,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import stylelint from 'stylelint'
 import ts from 'typescript'
+import {
+	LAYOUT_DIMENSION_PROP_RE,
+	literalLayoutDimension,
+} from './stylelint-design-guard.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const uiRoot = 'packages/ui/src'
@@ -67,7 +71,13 @@ function collectBindingNames(name, bindings) {
 		return
 	}
 	for (const element of name.elements) {
-		if (ts.isBindingElement(element)) collectBindingNames(element.name, bindings)
+		if (!ts.isBindingElement(element)) continue
+		if (ts.isIdentifier(element.name) && element.initializer) {
+			// A default is evidence for a fixed size, not proof that a DOM style is safe.
+			bindings.set(element.name.text, element)
+		} else {
+			collectBindingNames(element.name, bindings)
+		}
 	}
 }
 
@@ -180,6 +190,72 @@ function isResolvableExpression(value) {
 	)
 }
 
+function bindingOf(name, scopes) {
+	for (let i = scopes.length - 1; i >= 0; i--) {
+		if (scopes[i].has(name)) return scopes[i].get(name)
+	}
+}
+
+function propertyValue(property) {
+	if (ts.isPropertyAssignment(property)) return property.initializer
+	if (ts.isShorthandPropertyAssignment(property)) return property.name
+}
+
+// Trace literal sizes, not arbitrary runtime geometry. Reuse the CSS parser
+// for tokens, percentages, calc(), minmax(), etc. Measurements such as
+// rect.width or the scrollbar's geom.height are deliberately not evaluated.
+function fixedStyleValue(expression, scopes, dimension, seen = new Set()) {
+	if (!expression) return false
+	const value = unwrap(expression)
+	if (seen.has(value)) return false
+	seen.add(value)
+	const fixed = (node) => fixedStyleValue(node, scopes, dimension, seen)
+	if (ts.isNumericLiteral(value) || ts.isStringLiteralLike(value)) {
+		return dimension
+			? Boolean(literalLayoutDimension(value.text))
+			: !/^var\(.*\)$/.test(value.text)
+	}
+	if (ts.isPrefixUnaryExpression(value)) return fixed(value.operand)
+	if (ts.isConditionalExpression(value)) {
+		return fixed(value.whenTrue) || fixed(value.whenFalse)
+	}
+	if (ts.isBinaryExpression(value)) {
+		switch (value.operatorToken.kind) {
+			case ts.SyntaxKind.AmpersandAmpersandToken:
+				return fixed(value.right)
+			case ts.SyntaxKind.BarBarToken:
+			case ts.SyntaxKind.QuestionQuestionToken:
+				return fixed(value.left) || fixed(value.right)
+		}
+	}
+	if (ts.isIdentifier(value)) {
+		const binding = bindingOf(value.text, scopes)
+		if (!binding) return false
+		if (ts.isBindingElement(binding)) return dimension && fixed(binding.initializer)
+		return fixed(binding)
+	}
+	if (ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.expression)) {
+		const binding = bindingOf(value.expression.text, scopes)
+		if (!binding) return false
+		let object = unwrap(binding)
+		// A retained props snapshot preserves its fields for the exit transition.
+		if (ts.isCallExpression(object) && ts.isIdentifier(object.expression) &&
+			object.expression.text === 'useRetained' && object.arguments.length) {
+			object = unwrap(object.arguments[0])
+		}
+		if (ts.isObjectLiteralExpression(object)) {
+			const prop = object.properties.find((p) => p.name?.text === value.name.text)
+			return prop && fixed(propertyValue(prop))
+		}
+	}
+	return false
+}
+
+const offsetProperty = /^(?:inset[\w-]*|top|right|bottom|left)$/i
+const sizingComponent = /^(?:Modal|Dialog|Drawer|Details)$/
+const isDimension = (name) =>
+	LAYOUT_DIMENSION_PROP_RE.test(name.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()))
+
 const unverifiableStyleMessage =
 	'Cannot verify the inline "style" expression; move it to a stylesheet'
 
@@ -189,13 +265,14 @@ const unverifiableStyleMessage =
 // every part of the expression that cannot be proven free of forbidden
 // properties. Component `style` props may carry domain objects, so their
 // unverifiable expressions are not reported.
-function styleProperties(expression, scopes, strict, report, seen = new Set()) {
+function styleProperties(expression, context, seen = new Set()) {
+	const { scopes, strict, report, kit } = context
 	const value = unwrap(expression)
 	if (isHarmlessLiteral(value)) return
 	if (ts.isObjectLiteralExpression(value)) {
 		for (const property of value.properties) {
 			if (ts.isSpreadAssignment(property)) {
-				styleProperties(property.expression, scopes, strict, report, seen)
+				styleProperties(property.expression, context, seen)
 				continue
 			}
 			const propName = property.name
@@ -207,7 +284,12 @@ function styleProperties(expression, scopes, strict, report, seen = new Set()) {
 				ts.isNumericLiteral(name) ||
 				(ts.isIdentifier(name) && !computed)
 			) {
-				if (inlineStyleProperty.test(name.text)) {
+				const dimension = isDimension(name.text)
+				const fixedOnly = dimension || kit || offsetProperty.test(name.text)
+				if (
+					(dimension || inlineStyleProperty.test(name.text)) &&
+					(!fixedOnly || fixedStyleValue(propertyValue(property), scopes, dimension))
+				) {
 					report(name, `Move inline "${name.text}" styling to a stylesheet`)
 				}
 			} else if (strict) {
@@ -215,30 +297,27 @@ function styleProperties(expression, scopes, strict, report, seen = new Set()) {
 			}
 		}
 	} else if (ts.isConditionalExpression(value)) {
-		styleProperties(value.whenTrue, scopes, strict, report, seen)
-		styleProperties(value.whenFalse, scopes, strict, report, seen)
+		styleProperties(value.whenTrue, context, seen)
+		styleProperties(value.whenFalse, context, seen)
 	} else if (ts.isBinaryExpression(value)) {
 		switch (value.operatorToken.kind) {
 			case ts.SyntaxKind.AmpersandAmpersandToken:
-				styleProperties(value.right, scopes, strict, report, seen)
+				styleProperties(value.right, context, seen)
 				break
 			case ts.SyntaxKind.BarBarToken:
 			case ts.SyntaxKind.QuestionQuestionToken:
-				styleProperties(value.left, scopes, strict, report, seen)
-				styleProperties(value.right, scopes, strict, report, seen)
+				styleProperties(value.left, context, seen)
+				styleProperties(value.right, context, seen)
 				break
 		}
 	} else if (ts.isIdentifier(value)) {
-		let binding
-		for (let i = scopes.length - 1; i >= 0 && binding === undefined; i--) {
-			if (scopes[i].has(value.text)) binding = scopes[i].get(value.text)
-		}
+		const binding = bindingOf(value.text, scopes)
 		if (binding && !seen.has(binding)) {
 			seen.add(binding)
 			const target = unwrap(binding)
 			if (isHarmlessLiteral(target)) return
 			if (isResolvableExpression(target)) {
-				styleProperties(target, scopes, strict, report, seen)
+				styleProperties(target, context, seen)
 				return
 			}
 		}
@@ -254,6 +333,7 @@ export function jsxViolations(file, text) {
 	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
 	const violations = []
 	const scopes = []
+	const kit = kitFile.test(file)
 	function report(node, rule, message) {
 		const { line, character } = source.getLineAndCharacterOfPosition(
 			node.getStart(source),
@@ -263,10 +343,12 @@ export function jsxViolations(file, text) {
 	function checkStyle(expression, tag) {
 		// Only DOM elements take CSSStyleDeclaration; a component's `style` prop
 		// may carry a domain object, so unverifiable expressions are skipped there.
-		const strict = /^[a-z]/.test(tag)
-		styleProperties(expression, scopes, strict, (node, message) =>
-			report(node, 'novelive/no-inline-ui-style', message),
-		)
+		styleProperties(expression, {
+			scopes,
+			kit,
+			strict: !kit && /^[a-z]/.test(tag),
+			report: (node, message) => report(node, 'novelive/no-inline-ui-style', message),
+		})
 	}
 	function visit(node) {
 		const bindings = scopeBindings(node)
@@ -274,7 +356,7 @@ export function jsxViolations(file, text) {
 		if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
 			const tag = node.tagName.getText(source)
 			if (
-				nativeControls.has(tag) &&
+				!kit && nativeControls.has(tag) &&
 				!(tag === 'input' && isHiddenFileInput(node.attributes.properties))
 			) {
 				report(
@@ -283,9 +365,17 @@ export function jsxViolations(file, text) {
 					`Use a shared UI primitive instead of <${tag}>`,
 				)
 			}
-		} else if (ts.isJsxAttribute(node) && node.name.getText(source) === 'style') {
+		} else if (ts.isJsxAttribute(node)) {
+			const name = node.name.getText(source)
 			const value = attributeValue(node)
-			if (value) checkStyle(value, node.parent.parent.tagName.getText(source))
+			const tag = node.parent.parent.tagName.getText(source)
+			if ((name === 'style' || name === 'viewportStyle') && value) {
+				checkStyle(value, tag)
+			} else if (sizingComponent.test(tag) && isDimension(name) &&
+				fixedStyleValue(value, scopes, true)) {
+				report(node.name, 'novelive/no-inline-ui-style',
+					`Use a semantic size instead of a fixed "${name}" on <${tag}>`)
+			}
 		} else if (ts.isJsxSpreadAttribute(node)) {
 			// `<div {...{ style: {...} }}>` smuggles a style object through a spread.
 			const spread = unwrap(node.expression)
@@ -297,7 +387,7 @@ export function jsxViolations(file, text) {
 						ts.isIdentifier(name) || ts.isStringLiteralLike(name)
 							? name.text
 							: undefined
-					if (text === 'style') {
+					if (text === 'style' || text === 'viewportStyle') {
 						checkStyle(
 							property.initializer,
 							node.parent.parent.tagName.getText(source),
@@ -570,7 +660,6 @@ export async function collectViolations(files = []) {
 		const text = readFileSync(absolute, 'utf8')
 		if (kitFile.test(relative)) {
 			violations.push(...kitIpcViolations(relative, text))
-			continue
 		}
 		violations.push(...jsxViolations(relative, text))
 		if (importGuardFile.test(relative)) {

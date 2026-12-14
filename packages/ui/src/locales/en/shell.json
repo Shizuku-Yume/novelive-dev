@@ -1,4 +1,5 @@
 {
+	"{{published}} / {{chapters}} 章": "{{published}} / {{chapters}} chapters",
 	"主导航": "Main navigation",
 	"关闭": "Close",
 	"关闭 Novelive": "Close Novelive",
@@ -6,6 +7,7 @@
 	"关闭窗口时，要最小化到系统托盘还是直接退出程序？": "When closing the window, should Novelive minimize to the system tray or quit directly?",
 	"创作端响应异常缓慢。读取一直得不到回应，重新启动创作端通常可以恢复。": "The creator is responding abnormally slowly. Reads are going unanswered — restarting the creator usually recovers it.",
 	"取消": "Cancel",
+	"当前作品": "Current work",
 	"无法重新启动创作端": "Unable to restart authoring service",
 	"暂无通知": "No notifications",
 	"最大化窗口": "Maximize window",

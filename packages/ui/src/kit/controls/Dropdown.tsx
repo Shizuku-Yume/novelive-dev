@@ -38,7 +38,7 @@ export function Dropdown({
 	}>({ top: 0, right: 0, maxHeight: 0 })
 	const button = useRef<HTMLButtonElement>(null)
 	const menu = useRef<HTMLDivElement>(null)
-	const { mounted, state } = usePresence(open, 140)
+	const { mounted, state } = usePresence(open)
 
 	useEffect(() => {
 		if (!open) return

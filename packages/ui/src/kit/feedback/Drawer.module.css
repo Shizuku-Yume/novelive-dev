@@ -44,6 +44,7 @@
 	bottom: 0;
 	display: flex;
 	flex-direction: column;
+	width: var(--drawer-w);
 	max-width: var(--drawer-max-w);
 	min-height: 0;
 	overflow: clip;
@@ -112,6 +113,3 @@
 	padding: var(--space-3) var(--space-px-20);
 	border-top: 1px solid var(--hairline);
 }
-
-/* reduced-motion 由全局 token collapse 统一覆盖（base.css：animation-duration 归零，
-   入/退场即时落位；usePresence 的 JS 计时不受影响的兼容写法） */
