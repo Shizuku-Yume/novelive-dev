@@ -4,13 +4,15 @@ import type { CommandInput, RoleSummaryDto } from '../../contract'
 import {
 	CREW_ROLES,
 	type CrewRole,
+	createDisplayTextResolver,
 	type DomainProject,
 	DomainProjectError,
 } from '../../domain'
-import { boardOverview } from '../../domain/board'
+import { boardOverview, runningAction } from '../../domain/board'
 import { preferences, writePreferences } from '../../domain/settings'
 import {
 	ALL_MEMBER_MODEL_ROLES,
+	CREW_TOOL_DISPLAY_OPTIONS,
 	readWorkMemberOverrides,
 	toCrewQueueSnapshotDto,
 	toMemberModelBindingDto,
@@ -28,6 +30,11 @@ function computeRoleSummaries(
 	const liveActive = runtime.registry.listActive(workId)
 	const db = project.database
 	const empty = createEmptyRoleSummaries()
+	const resolve = createDisplayTextResolver(
+		project,
+		workId,
+		CREW_TOOL_DISPLAY_OPTIONS,
+	)
 	return CREW_ROLES.map((role) => {
 		const liveForRole = liveActive.filter((e) => e.role === role)
 		const totals = db
@@ -70,10 +77,15 @@ function computeRoleSummaries(
 		const latest = activeSessionId
 			? project.store.getSession(activeSessionId)
 			: current()
+		const action =
+			status === 'running' &&
+			activeSessionId &&
+			runningAction(project, workId, activeSessionId)
 		return {
 			role,
 			status,
 			activeSessionId,
+			...(action ? { detail: resolve(action) } : {}),
 			activities: latest ? [toSessionSummaryDto(project, latest)] : [],
 			activeCount,
 			pendingConfirmCount,

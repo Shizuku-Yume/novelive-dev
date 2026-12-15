@@ -2,13 +2,14 @@ import type {
 	CrewOverviewDto,
 	CrewQueueSnapshotDto,
 } from '@novelive/creator/contract'
-import { ChevronRight, CircleStop, Play } from 'lucide-react'
+import { ChevronRight, CircleStop, ListOrdered, Play } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import {
 	Button,
 	Card,
+	ConfirmDialog,
 	CREW_ROLE_META,
 	ErrorNotice,
 	ProgressMeter,
@@ -23,6 +24,7 @@ import {
 import type { LibrarySelection as CurrentWork } from '../library'
 import { display } from '../sessions'
 import { queueCommand } from './api'
+import { QueueChapters } from './QueueChapters'
 import styles from './QueuePage.module.css'
 import { useQueueSnapshot } from './QueueProvider'
 
@@ -52,6 +54,8 @@ function QueueRow({
 }) {
 	const { t } = useTranslation('queue')
 	const [info, setInfo] = useState<CrewOverviewDto>()
+	const [chapters, showChapters] = useState(false)
+	const [confirm, setConfirm] = useState<string>()
 	const [error, setError] = useState<HumanizedError>()
 	const { workId, state, reason } = row
 	useEffect(() => {
@@ -71,7 +75,15 @@ function QueueRow({
 			current = false
 		}
 	}, [row])
-	const member = info?.roles.find((role) => role.status === 'running')
+	const members = info?.roles.filter(
+		({ status, detail }) => status === 'running' && detail,
+	)
+	const unknown = row.resumeRefs.flatMap(
+		({ resultUnknown, executionId, requestKey, requestLabel }) =>
+			resultUnknown && requestKey
+				? [{ executionId, requestKey, requestLabel }]
+				: [],
+	)
 	const label = {
 		queued: t('排队中'),
 		running: t('制作中'),
@@ -83,13 +95,19 @@ function QueueRow({
 	const title = row.title ?? info?.title ?? t('未命名作品')
 	const stopped = state === 'paused' || row.manualStop
 	const failed = state === 'needs_attention' || state === 'waiting_confirm'
-	const resumeDetail = display(row.resumeRefs.find((ref) => ref.reason)?.reason)
-	const rawDetail =
-		display(reason) && display(reason) !== label[state]
-			? display(reason)
-			: resumeDetail && resumeDetail !== label[state]
-				? resumeDetail
-				: ''
+	const reasonText = reason && t(display(reason))
+	const rawDetail = unknown.length
+		? row.resumeAction === 'others' && t('未确认的请求不会重发。')
+		: [
+				reasonText !== label[state] && reasonText,
+				stopped && row.productionRequested && t('继续制作后执行'),
+				!reason && row.resumeRequired && t('制作中断，请继续制作。'),
+				!reason &&
+					row.resumeRefs.some((ref) => ref.reason === 'preempted') &&
+					t('已让出制作槽，等待继续'),
+			]
+				.filter(Boolean)
+				.join(' · ')
 	const go = () => {
 		if (info)
 			open({
@@ -102,9 +120,100 @@ function QueueRow({
 	}
 	const prioritize = (preemptActive: boolean) =>
 		run(() => queueCommand('crew.prioritize', { workId, preemptActive }))
+	const stop = (
+		<Button
+			size="sm"
+			icon={CircleStop}
+			disabled={busy}
+			onClick={() => run(() => queueCommand('crew.stop', { workId }))}
+		>
+			{t('立即停止')}
+		</Button>
+	)
+	const priorities = info && info.totals.total > 0 && state !== 'done' && (
+		<Button
+			variant="ghost"
+			size="sm"
+			icon={ListOrdered}
+			aria-expanded={chapters}
+			onClick={() => showChapters(!chapters)}
+		>
+			{t('章节优先')}
+		</Button>
+	)
+	const details = (
+		<>
+			{unknown.map(({ executionId, requestKey, requestLabel }, index) => {
+				const subject = [
+					title,
+					display(requestLabel),
+					unknown.length > 1 &&
+						t('第 {{number}} 次请求', { number: index + 1 }),
+				]
+					.filter(Boolean)
+					.join(' · ')
+				return (
+					<div
+						key={requestKey}
+						className={styles.request}
+						data-testid="queue-unknown"
+					>
+						<span className={styles.warn}>
+							{t('请求结果不明')} · {subject}
+						</span>
+						<Button
+							size="sm"
+							disabled={busy}
+							onClick={() => setConfirm(requestKey)}
+						>
+							{t('核对并重试')}
+						</Button>
+						<ConfirmDialog
+							open={confirm === requestKey}
+							title={t('确认重试这次请求？')}
+							message={
+								<>
+									{subject}
+									<br />
+									{t('将先核对交付凭据。若仍无法确认，重发请求可能重复计费。')}
+									{stopped && (
+										<>
+											<br />
+											{t('继续制作后执行')}
+										</>
+									)}
+								</>
+							}
+							confirmLabel={t('确认重试')}
+							busy={busy}
+							onCancel={() => setConfirm(undefined)}
+							onConfirm={() => {
+								setConfirm(undefined)
+								run(() =>
+									queueCommand('crew.request.retry', {
+										workId,
+										executionId,
+										requestKey,
+									}),
+								)
+							}}
+						/>
+					</div>
+				)
+			})}
+			{chapters && info && (
+				<QueueChapters
+					row={row}
+					volumeId={info.volumeId}
+					busy={busy}
+					run={run}
+				/>
+			)}
+		</>
+	)
 	if (active) {
 		return (
-			<Card className={styles.active}>
+			<Card className={styles.active} data-testid="queue-work">
 				<div className={styles.activeCover}>
 					<WorkCover seed={workId} title={title} compact size="fill" />
 				</div>
@@ -120,20 +229,24 @@ function QueueRow({
 						</Button>
 						<StatusWord>{label[state]}</StatusWord>
 					</div>
-					{member ? (
-						<div className={styles.line}>
+					{members?.map((member) => (
+						<div
+							key={member.role}
+							className={styles.line}
+							data-testid="queue-action"
+						>
 							<RoleAvatar role={member.role} size="sm" />
 							<span>
-								{[CREW_ROLE_META[member.role].label, display(member.detail)]
-									.filter(Boolean)
-									.join(' · ')}
+								{CREW_ROLE_META[member.role].label} ·{' '}
+								{t(display(member.detail), { ns: 'studio' })}
 							</span>
 						</div>
-					) : rawDetail ? (
+					))}
+					{rawDetail && (
 						<span className={styles.dim} data-testid="queue-reason">
 							{rawDetail}
 						</span>
-					) : null}
+					)}
 					{info && (
 						<div className={styles.progress}>
 							<ProgressMeter
@@ -150,20 +263,15 @@ function QueueRow({
 					{error && <ErrorNotice error={{ message: error.message }} />}
 				</div>
 				<div className={styles.activeAction}>
-					<Button
-						size="sm"
-						icon={CircleStop}
-						disabled={busy}
-						onClick={() => run(() => queueCommand('crew.stop', { workId }))}
-					>
-						{t('立即停止')}
-					</Button>
+					{priorities}
+					{stop}
 				</div>
+				{details}
 			</Card>
 		)
 	}
 	return (
-		<Card className={styles.entry}>
+		<Card className={styles.entry} data-testid="queue-work">
 			{handle}
 			<WorkCover seed={workId} title={title} size="sm" />
 			<div className={styles.identity}>
@@ -175,6 +283,7 @@ function QueueRow({
 				>
 					{title}
 				</Button>
+				{priorities}
 				{rawDetail && (
 					<span
 						className={failed ? styles.warn : styles.dim}
@@ -205,16 +314,17 @@ function QueueRow({
 				{label[state]}
 			</StatusWord>
 			<div className={styles.tools}>
-				{stopped ? (
+				{state === 'queued' && stop}
+				{row.resumeAction ? (
 					<Button
 						size="sm"
 						icon={Play}
 						disabled={busy}
 						onClick={() => run(() => queueCommand('crew.resume', { workId }))}
 					>
-						{t('继续制作')}
+						{row.resumeAction === 'others' ? t('继续其他任务') : t('继续制作')}
 					</Button>
-				) : state === 'queued' && row.eligible ? (
+				) : unknown.length ? null : state === 'queued' && row.eligible ? (
 					<>
 						{canMoveNext && (
 							<Button
@@ -226,7 +336,12 @@ function QueueRow({
 								{t('排到下一位')}
 							</Button>
 						)}
-						<Button size="sm" disabled={busy} onClick={() => prioritize(true)}>
+						<Button
+							size="sm"
+							title={t('中止当前制作，保留成果，原作品回到队列')}
+							disabled={busy}
+							onClick={() => prioritize(true)}
+						>
 							{t('立即切换')}
 						</Button>
 					</>
@@ -236,6 +351,7 @@ function QueueRow({
 					</Button>
 				)}
 			</div>
+			{details}
 		</Card>
 	)
 }
@@ -265,7 +381,9 @@ export function QueuePage({
 			setBusy(false)
 		}
 	}
-	const active = queue?.entries.find((row) => row.workId === queue.activeWorkId)
+	const active = queue?.entries.find(
+		(row) => row.state === 'running' && row.workId === queue.activeWorkId,
+	)
 	const rest = queue?.entries.filter((row) => row !== active) ?? []
 	const waiting = rest.filter(
 		(row) => row.state === 'queued' && !row.manualStop,

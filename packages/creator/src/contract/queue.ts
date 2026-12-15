@@ -31,6 +31,7 @@ export const resumeRefSchema = obj({
 	resumeRef: nullable(str()),
 	chapterId: opt(str()),
 	requestKey: opt(str()),
+	requestLabel: opt(str()),
 	resultUnknown: opt(bool()),
 })
 export type ResumeRef = Static<typeof resumeRefSchema>
@@ -53,6 +54,7 @@ export const crewQueueSnapshotSchema = obj({
 			activeTaskIds: arr(nonEmptyId),
 			revision: int(),
 			resumeRequired: bool(),
+			resumeAction: opt(oneOf(['all', 'others'])),
 			productionRequested: bool(),
 		}),
 	),

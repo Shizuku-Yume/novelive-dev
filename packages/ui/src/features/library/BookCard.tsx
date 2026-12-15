@@ -2,11 +2,11 @@ import { ChevronDown, ChevronUp, FolderOpen, Play, Share2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { humanizeError } from '../../format/errors'
 import {
 	Button,
 	Card,
 	Checkbox,
-	type CrewRoleId,
 	IconButton,
 	ListRow,
 	ProgressMeter,
@@ -16,6 +16,7 @@ import {
 	useToast,
 	WorkCover,
 } from '../../kit'
+import { display } from '../sessions'
 import {
 	type Book,
 	details,
@@ -31,14 +32,14 @@ function useBookStatus(
 	entry?: Entry,
 ): { label: string; tone: StatusWordTone; action?: string } {
 	const { t } = useTranslation('library')
-	const [role, setRole] = useState<CrewRoleId>()
+	const [action, setAction] = useState<string>()
 	const [stopped, setStopped] = useState('')
-	const [issue, fail] = useState(false)
+	const [issue, fail] = useState<string>()
 	useEffect(() => {
 		let active = true
 		setStopped('')
-		setRole(undefined)
-		fail(false)
+		setAction(undefined)
+		fail(undefined)
 		if (!entry || 'version' in book) return
 		const workId = book.workId
 		const refresh = async () => {
@@ -46,7 +47,9 @@ function useBookStatus(
 				const view = await window.novelive.call('crew.overview', { workId })
 					.promise
 				if (active)
-					setRole(view.roles.find((r) => r.status === 'running')?.role)
+					setAction(
+						view.roles.find((r) => r.status === 'running' && r.detail)?.detail,
+					)
 			} else if (entry.state === 'paused') {
 				const ref = entry.resumeRefs.find((r) => r.chapterId)
 				if (!ref) return
@@ -60,24 +63,16 @@ function useBookStatus(
 					)
 			}
 		}
-		void refresh().catch(() => {
-			if (active) fail(true)
+		void refresh().catch((cause) => {
+			if (active) fail(humanizeError(cause).message)
 		})
 		return () => {
 			active = false
 		}
 	}, [book, entry])
 	if ('version' in book) return { label: `v${book.version}`, tone: 'neutral' }
-	if (issue) return { label: t('无法读取制作进度'), tone: 'warning' }
-	const roleActions = {
-		producer: t('正在安排制作'),
-		archivist: t('正在整理设定'),
-		writer: t('正在改编剧本'),
-		reviewer: t('正在审稿'),
-		director: t('正在编排场景'),
-		painter: t('正在绘制素材'),
-		art_supervisor: t('正在检查画面'),
-	}
+	if (issue)
+		return { label: t('无法读取制作进度'), tone: 'warning', action: issue }
 	const finished = book.chapters > 0 && book.published >= book.chapters
 	if (entry) {
 		switch (entry.state) {
@@ -85,7 +80,7 @@ function useBookStatus(
 				return {
 					label: t('制作中'),
 					tone: 'accent',
-					action: role ? roleActions[role] : t('正在执行制作任务'),
+					action: action && t(display(action), { ns: 'studio' }),
 				}
 			case 'waiting_confirm':
 			case 'needs_attention':

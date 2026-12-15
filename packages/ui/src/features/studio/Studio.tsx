@@ -106,7 +106,6 @@ function BoardPage({
 	}, [state, data?.overview.workId])
 	const [filter, setFilter] = useState('all')
 	const [dialog, setDialog] = useState<Destination>()
-	const [priorities, setPriorities] = useState(new Set<string>())
 	const refresh = useCallback(() => setVersion((n) => n + 1), [])
 	useEffect(() => {
 		if (!data) return
@@ -272,8 +271,16 @@ function BoardPage({
 						? row.steps.some((s) => s.status === 'running')
 						: row.status === 'pending'),
 	)
-	const failed = rows.filter((row) =>
-		row.steps.some((step) => step.status === 'failed'),
+	const queued = overview.queue.entries.find((row) => row.workId === workId)
+	const unknownRefs =
+		queued?.resumeRefs.filter((ref) => ref.resultUnknown) ?? []
+	const unknown = unknownRefs.length > 0
+	const failed = rows.filter(
+		(row) =>
+			row.steps.some((step) => step.status === 'failed') &&
+			!unknownRefs.some(
+				(ref) => !ref.chapterId || ref.chapterId === row.chapterId,
+			),
 	)
 	const stopped = overview.controls.stopped || overview.controls.resumeRequired
 	const stop = overview.controls.requested && !stopped
@@ -298,6 +305,13 @@ function BoardPage({
 				latest.proposalId !== item.proposalId
 			) {
 				setError({ message: t('事项已变化，请重新选择。') })
+				return
+			}
+			if (
+				latest.sourceKind === 'request' &&
+				queued?.resumeRefs.some((ref) => ref.requestKey === latest.sourceId)
+			) {
+				go('/queue')
 				return
 			}
 			if (
@@ -367,7 +381,7 @@ function BoardPage({
 			? applicableStages.findLastIndex((stage) => stage.status === 'completed')
 			: -1
 	const hasThumbs = filtered.some((row) => Boolean(row.thumbnails[0]))
-	const showProductionControl = stop || stopped || preflight.ok
+	const showProductionControl = stop || (!unknown && (stopped || preflight.ok))
 	return (
 		<WorkbenchPage
 			title={heading}
@@ -496,15 +510,23 @@ function BoardPage({
 								)}
 							</Banner>
 						)}
-						{stopped && (
-							<Banner testId="studio-stopped">
-								{display(
-									overview.queue.entries.find((row) => row.workId === workId)
-										?.reason,
-									t('已停止'),
-								)}
-								· {t('继续制作后执行')}
+						{unknown ? (
+							<Banner
+								testId="studio-unknown"
+								action={
+									<Button size="sm" onClick={() => go('/queue')}>
+										{t('去制作队列')}
+									</Button>
+								}
+							>
+								{t('请求结果不明，请在制作队列核对。')}
 							</Banner>
+						) : (
+							stopped && (
+								<Banner testId="studio-stopped">
+									{display(queued?.reason, t('已停止'))}· {t('继续制作后执行')}
+								</Banner>
+							)
 						)}
 						{overview.preparation.length > 0 &&
 							overview.preparation.some(
@@ -640,15 +662,16 @@ function BoardPage({
 											key={chapterId}
 											row={row}
 											stopped={stopped}
+											canRetry={failed.includes(row)}
 											refresh={refresh}
-											priority={priorities.has(chapterId)}
-											setPriority={(value) =>
-												setPriorities((old) => {
-													const next = new Set(old)
-													if (value) next.add(chapterId)
-													else next.delete(chapterId)
-													return next
-												})
+											canResume={
+												stopped &&
+												!unknown &&
+												Boolean(
+													queued?.resumeRefs.some(
+														(ref) => ref.chapterId === chapterId,
+													),
+												)
 											}
 											show={setDialog}
 										/>

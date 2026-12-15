@@ -19,6 +19,7 @@ import {
 	type DomainProject,
 } from '../../domain'
 import { type AlertRequest, deliverAlerts } from '../../domain/alerts'
+import { runningAction } from '../../domain/board'
 import { sessionActivity, sessionIdentity } from './session-activity'
 
 /**
@@ -198,15 +199,24 @@ export function createCrewEventProjector(
 				)
 			: undefined
 		const sessions = project?.store.listSessions(event.workId) ?? []
-		const roles: RoleSummaryDto[] = CREW_ROLES.map((role) => ({
-			...event.roles[role],
-			activities:
-				project && resolve
-					? sessions
-							.filter((s) => s.role === role)
-							.map((s) => sessionActivity(project, s, resolve))
-					: [],
-		}))
+		const roles: RoleSummaryDto[] = CREW_ROLES.map((role) => {
+			const summary = event.roles[role]
+			const action =
+				project &&
+				summary.status === 'running' &&
+				summary.activeSessionId &&
+				runningAction(project, event.workId, summary.activeSessionId)
+			return {
+				...summary,
+				...(action && resolve ? { detail: resolve(action) } : {}),
+				activities:
+					project && resolve
+						? sessions
+								.filter((s) => s.role === role)
+								.map((s) => sessionActivity(project, s, resolve))
+						: [],
+			}
+		})
 		const payload: CrewSummaryEvent = {
 			type: 'crew.summary',
 			payload: {

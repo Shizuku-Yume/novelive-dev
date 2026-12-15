@@ -12,24 +12,25 @@ import {
 } from '../../kit'
 import { display, useSessions } from '../sessions'
 import { type Chapter, call } from './api'
+import { actionLabel } from './Crew'
 import s from './Studio.module.css'
 import type { Destination } from './StudioDialog'
 export function ChapterChain({
 	row,
-	priority,
-	setPriority,
+	canResume,
+	canRetry,
 	stopped,
 	refresh,
 	show,
 }: {
 	row: Chapter
-	priority: boolean
-	setPriority: (priority: boolean) => void
+	canResume: boolean
+	canRetry: boolean
 	stopped: boolean
 	refresh: () => void
 	show: (target: Destination) => void
 }) {
-	const { workId, chapterId, revision, title } = row
+	const { workId, chapterId, revision, title, priorityOrder } = row
 	const { open } = useSessions()
 	const { t } = useTranslation('studio')
 	const [chain, setChain] = useState<CommandOutput<'workflow.chapter.chain'>>()
@@ -120,7 +121,9 @@ export function ChapterChain({
 										</span>
 									)}
 									{step.action && (
-										<span className={s.stepAction}>{display(step.action)}</span>
+										<span className={s.stepAction}>
+											{actionLabel(step.action)}
+										</span>
 									)}
 									<StatusWord
 										tone={step.status === 'failed' ? 'danger' : 'neutral'}
@@ -145,7 +148,7 @@ export function ChapterChain({
 								data-testid="step-result"
 							>
 								{[
-									display(step.action),
+									actionLabel(step.action),
 									display(
 										step.lastResult,
 										step.status === 'failed' ? t('执行失败，请查看会话') : '',
@@ -194,7 +197,7 @@ export function ChapterChain({
 						</div>
 					)}
 					<div className={s.actions}>
-						{chain.steps.some((step) => step.status === 'failed') && (
+						{canRetry && (
 							<Button
 								icon={RotateCcw}
 								size="sm"
@@ -212,7 +215,7 @@ export function ChapterChain({
 								{t('重试本章')}
 							</Button>
 						)}
-						{(chain.resumeRefs.length > 0 || stopped) && (
+						{canResume && (
 							<Button
 								size="sm"
 								disabled={busy}
@@ -236,18 +239,17 @@ export function ChapterChain({
 							size="sm"
 							disabled={busy}
 							onClick={() =>
-								void act(async () => {
-									const result = await call('workflow.chapter.setPriority', {
+								void act(() =>
+									call('workflow.chapter.setPriority', {
 										workId,
 										chapterId,
 										expectedRevision: revision,
-										priority: !priority,
-									})
-									setPriority(result.priorityOrder !== null)
-								})
+										priority: priorityOrder === null,
+									}),
+								)
 							}
 						>
-							{priority ? t('取消优先') : t('优先制作')}
+							{priorityOrder === null ? t('优先制作') : t('取消优先')}
 						</Button>
 						<Button
 							icon={Brush}

@@ -66,6 +66,7 @@ const row = obj({
 	title: str(),
 	seq: int(),
 	revision: int(),
+	priorityOrder: nullable(int()),
 	status,
 	steps: arr(boardStepSchema),
 	paint: progress,

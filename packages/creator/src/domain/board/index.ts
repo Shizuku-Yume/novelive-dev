@@ -139,7 +139,7 @@ export function chaptersPage(
 		values.push(previous.seq, previous.chapter_id)
 	}
 	const page = db
-		.prepare(`SELECT c.chapter_id,p.publication_id,json_array_length(p.placeholder_ids) placeholders
+		.prepare(`SELECT c.chapter_id,c.priority_order,p.publication_id,json_array_length(p.placeholder_ids) placeholders
  FROM chapter c LEFT JOIN chapter_publication p ON p.publication_id=c.publication_id
  WHERE ${where.join(' AND ')} ORDER BY c.seq,c.chapter_id LIMIT ?`)
 		.all(...values, limit + 1)
@@ -190,6 +190,8 @@ export function chaptersPage(
 				seq,
 				status,
 				revision,
+				priorityOrder:
+					r.priority_order === null ? null : Number(r.priority_order),
 				published,
 				playable: published,
 				...(published ? { publicationId: String(r.publication_id) } : {}),
@@ -208,6 +210,25 @@ export function chaptersPage(
 		seq: projectionSeq(project, workId),
 	}
 }
+// 步骤跟随实际执行会话；单图任务不一定有章步骤，按进行中的绘制或监修记录展示。
+export function runningAction(
+	project: DomainProject,
+	workId: string,
+	sessionId: string,
+) {
+	const action = project.database
+		.prepare(`SELECT w.action FROM workflow_step_state w
+ JOIN task_execution e USING(work_id,execution_id)
+ WHERE w.work_id=? AND w.session_id=? AND w.status='running' AND e.status='running' AND w.action IS NOT NULL
+ UNION ALL SELECT CASE a.status WHEN 'painting' THEN '绘制素材' ELSE '检查画面' END FROM asset_attempt a
+ JOIN task_execution e USING(work_id,execution_id)
+ WHERE a.work_id=? AND e.status='running' AND
+ ((a.status='painting' AND a.session_id=?) OR (a.status='inspecting' AND a.supervisor_id=?))
+ LIMIT 1`)
+		.get(workId, sessionId, workId, sessionId, sessionId)
+	return action && String(action.action)
+}
+
 export function stepRows(
 	project: DomainProject,
 	chapter: ChapterRecord,

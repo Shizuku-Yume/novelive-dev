@@ -24,5 +24,21 @@
 	"立即切换": "Switch now",
 	"等待制作": "Queued",
 	"继续制作": "Resume",
-	"队列中有 {{count}} 部作品": "{{count}} works in queue"
+	"队列中有 {{count}} 部作品": "{{count}} works in queue",
+	"继续制作后执行": "Will run when production resumes",
+	"制作中断，请继续制作。": "Production was interrupted. Resume to continue.",
+	"已让出制作槽，等待继续": "Slot released. Waiting to resume.",
+	"章节优先": "Chapter priority",
+	"优先顺序 {{order}}": "Priority {{order}}",
+	"第 {{number}} 次请求": "Request {{number}}",
+	"请求结果不明": "Request outcome unknown",
+	"核对并重试": "Check and retry",
+	"确认重试这次请求？": "Retry this request?",
+	"将先核对交付凭据。若仍无法确认，重发请求可能重复计费。": "We’ll check the delivery receipt first. If delivery is still unconfirmed, resending the request may incur a second charge.",
+	"确认重试": "Confirm retry",
+	"中止当前制作，保留成果，原作品回到队列": "Stop the current work and return it to the queue, keeping completed results.",
+	"未确认的请求不会重发。": "Unconfirmed requests won’t be sent again.",
+	"继续其他任务": "Resume other tasks",
+	"优先制作": "Prioritize",
+	"取消优先": "Remove priority"
 }

@@ -166,6 +166,7 @@ export function assessTasks(project: DomainProject, workId: string) {
 		.all(workId)
 	const unverified = unverifiedImageRequests(project, workId)
 	const runnable: ProductionDemand[] = []
+	let resumable = false
 	const activeTaskIds: string[] = []
 	const blockingItemIds = new Set<string>()
 	let reason = state.reason
@@ -220,6 +221,17 @@ export function assessTasks(project: DomainProject, workId: string) {
 			continue
 		}
 		if (
+			inputRef.chapterId &&
+			db
+				.prepare(
+					'SELECT 1 FROM chapter WHERE work_id=? AND chapter_id=? AND participates_in_adaptation=0',
+				)
+				.get(workId, inputRef.chapterId)
+		)
+			continue
+		// 全作继续会清除停机和定章限制，不会解除未核对请求、前置依赖或门禁。
+		resumable = true
+		if (
 			row.status === 'held' ||
 			state.manualStop ||
 			(state.resumeRequired &&
@@ -230,15 +242,6 @@ export function assessTasks(project: DomainProject, workId: string) {
 			state.resumeChapterId &&
 			inputRef.chapterId &&
 			inputRef.chapterId !== state.resumeChapterId
-		)
-			continue
-		if (
-			inputRef.chapterId &&
-			db
-				.prepare(
-					'SELECT 1 FROM chapter WHERE work_id=? AND chapter_id=? AND participates_in_adaptation=0',
-				)
-				.get(workId, inputRef.chapterId)
 		)
 			continue
 		runnable.push({
@@ -253,6 +256,7 @@ export function assessTasks(project: DomainProject, workId: string) {
 	return {
 		state,
 		runnable,
+		resumable,
 		blockingItemIds: [...blockingItemIds],
 		activeTaskIds,
 		reason,
@@ -281,23 +285,30 @@ export function resumePoints(
 	project: DomainProject,
 	workId: string,
 ): ResumeRef[] {
-	const db = project.database
-	const store = new ExecutionStore(project)
-	return store.listResumeRefs(workId).map((ref) => {
-		const execution = store.get(ref.executionId)
-		const r = db
-			.prepare(
-				"SELECT request_key FROM model_request WHERE execution_id=? AND state='unknown' AND retry_approved_at IS NULL ORDER BY rowid DESC LIMIT 1",
-			)
-			.get(ref.executionId)
-		return {
+	// 和恢复、显式重试使用同一制作归属。独立对话的中断只属于会话，不是本作的恢复点。
+	const points =
+		project.database.prepare(`SELECT json_extract(e.input_ref,'$.chapterId') chapter_id,
+ r.request_key,coalesce(c.title,s.title) request_label
+ FROM task_execution e ${productionOwnerJoin}
+ LEFT JOIN model_request r ON r.execution_id=e.execution_id AND r.state='unknown' AND r.retry_approved_at IS NULL
+ LEFT JOIN chapter c ON c.work_id=e.work_id AND c.chapter_id=json_extract(e.input_ref,'$.chapterId')
+ LEFT JOIN session s ON s.work_id=e.work_id AND s.session_id=e.session_id
+ WHERE e.execution_id=? AND owner.execution_id IS NOT NULL ORDER BY r.rowid`)
+	return new ExecutionStore(project).listResumeRefs(workId).flatMap((ref) =>
+		points.all(ref.executionId).map((row) => ({
 			...ref,
-			...(execution.inputRef.chapterId
-				? { chapterId: execution.inputRef.chapterId }
+			...(row.chapter_id ? { chapterId: String(row.chapter_id) } : {}),
+			...(row.request_key
+				? {
+						requestKey: String(row.request_key),
+						resultUnknown: true,
+						...(row.request_label
+							? { requestLabel: String(row.request_label) }
+							: {}),
+					}
 				: {}),
-			...(r ? { requestKey: String(r.request_key), resultUnknown: true } : {}),
-		}
-	})
+		})),
+	)
 }
 export function queueEntry(
 	project: DomainProject,
@@ -307,6 +318,7 @@ export function queueEntry(
 	const {
 		state: s,
 		runnable,
+		resumable,
 		activeTaskIds,
 		blockingItemIds,
 		reason,
@@ -350,6 +362,9 @@ export function queueEntry(
 		state,
 		revision: s.revision,
 		resumeRequired: Boolean(s.resumeRequired),
+		...((s.manualStop || s.resumeRequired) && (!unknown || resumable)
+			? { resumeAction: unknown ? 'others' : 'all' }
+			: {}),
 		productionRequested: Boolean(s.productionRequested),
 		activeTaskIds,
 		blockingItemIds,
