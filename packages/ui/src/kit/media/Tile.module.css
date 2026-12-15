@@ -39,7 +39,11 @@
 	object-fit: contain;
 }
 .frame[data-tile-variant="portrait"] img,
-.frame[data-tile-variant="look"] img {
+.frame[data-tile-variant="look"] img,
+.frame[data-tile-variant="redraw"] img,
+.frame[data-tile-variant="thumb"] img,
+.frame[data-tile-variant="cover"] img,
+.frame[data-tile-variant="strip"][data-strip-aspect="cast"] img {
 	object-position: top;
 }
 

@@ -3,6 +3,7 @@
 .chip {
 	display: inline-flex;
 	align-items: center;
+	gap: var(--space-1);
 	padding: var(--space-px-3) var(--space-2);
 	border-radius: var(--radius-tag);
 	background: var(--color-surface-container-high);

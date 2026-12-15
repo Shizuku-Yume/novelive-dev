@@ -1,10 +1,12 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { Brush, ChevronDown, ChevronRight } from 'lucide-react'
+import { Brush, ChevronDown, ChevronUp } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
 	Button,
+	Chip,
+	KvRow,
 	NumberInput,
 	Pane,
 	SegmentedTabs,
@@ -13,6 +15,7 @@ import {
 	Textarea,
 	Tile,
 	TileGrid,
+	Tooltip,
 	WorkbenchPage,
 } from '../../kit'
 import {
@@ -179,7 +182,14 @@ function Choose({
 	const path = (id: string) =>
 		data.book.assets.find((a) => a.assetId === id)?.cachePath
 	function tile(id: string, name: string, rows: Target[]) {
-		const image = path(rows[0].targetId)
+		const cover =
+			view === 'chapter'
+				? (rows.find(
+						(r) =>
+							r.kind === 'location' || r.kind === 'cg' || r.kind === 'variant',
+					) ?? rows[0])
+				: rows[0]
+		const image = path(cover.targetId)
 		const num = rows.filter((r) => selected.has(r.targetId)).length
 		const all = num === rows.length
 		const detail = view === 'single' ? uses(rows[0]) : []
@@ -209,11 +219,18 @@ function Choose({
 					<Button
 						variant="ghost"
 						size="sm"
+						className={s.expandRow}
 						aria-expanded={expanded === id}
-						icon={expanded === id ? ChevronDown : ChevronRight}
 						onClick={() => expand(expanded === id ? undefined : id)}
 					>
-						{t('{{n}} / {{count}} 张', { n: num, count: rows.length })}
+						<span>
+							{t('{{n}} / {{count}} 张', { n: num, count: rows.length })}
+						</span>
+						{expanded === id ? (
+							<ChevronUp size={14} strokeWidth={1.8} aria-hidden="true" />
+						) : (
+							<ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
+						)}
 					</Button>
 				)}
 			</div>
@@ -221,6 +238,26 @@ function Choose({
 	}
 	const group = groups.find((x) => x.id === expanded)
 	const rows = preview?.frozenTargets ?? chosen
+	const touchedChapters = data.shape.chapters
+		.filter((c) =>
+			rows.some((r) => r.uses.some((u) => u.chapterId === c.chapterId)),
+		)
+		.map((c) => c.title)
+	const touchedCharacters = data.book.bible.character
+		.filter((ch) => rows.some((r) => r.characterIds.includes(ch.id)))
+		.map((ch) => ch.name)
+	const submitDisabled =
+		busy ||
+		!chosen.length ||
+		!reason.trim() ||
+		!count ||
+		!Number.isInteger(count) ||
+		count < 1
+	const submitHint = !chosen.length
+		? t('请先选择需要重画的图片')
+		: !reason.trim()
+			? t('请先填写或点选重画原因')
+			: ''
 	if (compare && batchId)
 		return (
 			<Compare
@@ -262,22 +299,17 @@ function Choose({
 							{t('重画候选')}
 						</Button>
 					)}
-					<Button
-						size="sm"
-						variant="primary"
-						icon={Brush}
-						disabled={
-							busy ||
-							!chosen.length ||
-							!reason.trim() ||
-							!count ||
-							!Number.isInteger(count) ||
-							count < 1
-						}
-						onClick={start}
-					>
-						{preview ? t('开始重画') : t('预览影响')}
-					</Button>
+					<Tooltip text={submitDisabled ? submitHint : ''}>
+						<Button
+							size="sm"
+							variant="primary"
+							icon={Brush}
+							disabled={submitDisabled}
+							onClick={start}
+						>
+							{preview ? t('开始重画') : t('预览影响')}
+						</Button>
+					</Tooltip>
 				</div>
 			}
 		>
@@ -328,21 +360,36 @@ function Choose({
 					{rows.length > 0 && (
 						<div className={s.section} data-testid="selected-pictures">
 							<h3>{t('已选图片')}</h3>
-							{rows.map((row) => (
-								<div key={row.targetId} className={s.head}>
-									<strong>{label(row.targetId)}</strong>
-									<span className={s.muted}>
-										{uses(row).join(' · ') || t('尚未引用')}
-									</span>
-									<Button
-										variant="ghost"
-										size="sm"
-										onClick={() => change([row], false)}
-									>
-										{t('移除')}
-									</Button>
-								</div>
-							))}
+							<div className={s.selectedGrid}>
+								{rows.map((row) => {
+									const src = path(row.targetId)
+									return (
+										<div key={row.targetId} className={s.selectedItem}>
+											<Tile
+												variant={
+													row.kind === 'character' || row.kind === 'expression'
+														? 'cover'
+														: 'thumb'
+												}
+												src={src ? thumbnail(src) : undefined}
+											/>
+											<span className={s.choiceMeta}>
+												<strong>{label(row.targetId)}</strong>
+												<span className={s.choiceSub}>
+													{uses(row).join(' · ') || t('尚未引用')}
+												</span>
+											</span>
+											<Button
+												variant="ghost"
+												size="sm"
+												onClick={() => change([row], false)}
+											>
+												{t('移除')}
+											</Button>
+										</div>
+									)
+								})}
+							</div>
 						</div>
 					)}
 				</div>
@@ -360,6 +407,20 @@ function Choose({
 							{t('清空')}
 						</Button>
 					</div>
+					{rows.length > 0 && (
+						<div className={s.kvGroup}>
+							{touchedChapters.length > 0 && (
+								<KvRow label={t('涉及章节')} align="start">
+									{touchedChapters.join(' · ')}
+								</KvRow>
+							)}
+							{touchedCharacters.length > 0 && (
+								<KvRow label={t('相关角色')} align="start">
+									{touchedCharacters.join(' · ')}
+								</KvRow>
+							)}
+						</div>
+					)}
 					{preview ? (
 						<div className={s.stack} data-testid="redraw-preview">
 							<strong>
@@ -375,14 +436,20 @@ function Choose({
 							<span className={s.muted}>
 								{t('共用图片仅画一次，采用前保留当前图。')}
 							</span>
-							<h3>{t('每张候选数')}</h3>
-							<NumberInput
-								min={1}
-								ariaLabel={t('每张候选数')}
-								value={count}
-								onChange={number}
-							/>
-							<h3>{t('重画原因')}</h3>
+							<KvRow label={t('每张候选数')}>
+								<NumberInput
+									min={1}
+									ariaLabel={t('每张候选数')}
+									value={count}
+									onChange={number}
+								/>
+							</KvRow>
+							<div className={s.head}>
+								<h3>{t('重画原因')}</h3>
+								{!reason.trim() && (
+									<span className={s.muted}>{t('请填写或点选')}</span>
+								)}
+							</div>
 							<div className={s.lineup}>
 								{[
 									t('画风不符'),
@@ -390,19 +457,20 @@ function Choose({
 									t('构图不合适'),
 									t('光影不自然'),
 								].map((x) => (
-									<Button
+									<Chip
 										key={x}
-										size="sm"
-										variant="ghost"
+										active={reason.trim() === x}
+										aria-pressed={reason.trim() === x}
 										onClick={() => edit(x)}
 									>
 										{x}
-									</Button>
+									</Chip>
 								))}
 							</div>
 							<Textarea
 								rows={3}
 								value={reason}
+								placeholder={t('告诉画师哪里需要调整…')}
 								aria-label={t('重画原因')}
 								onChange={edit}
 							/>
@@ -424,6 +492,12 @@ function Choose({
 												key={x.candidateId}
 												testId="redraw-source"
 												variant="strip"
+												stripAspect={
+													single?.kind === 'character' ||
+													single?.kind === 'expression'
+														? 'cast'
+														: 'scene'
+												}
 												src={x.cachePath && thumbnail(x.cachePath)}
 												ariaLabel={t('候选 {{n}}', { n: i + 1 })}
 												selected={x.candidateId === candidateId}
@@ -441,16 +515,6 @@ function Choose({
 							)}
 						</>
 					)}
-					<div className={s.section}>
-						{rows.map((x) => (
-							<div className={s.list} key={x.targetId}>
-								<strong>{label(x.targetId)}</strong>
-								<span className={s.muted}>
-									{uses(x).join(' · ') || t('尚未引用')}
-								</span>
-							</div>
-						))}
-					</div>
 				</div>
 			</Pane>
 		</WorkbenchPage>

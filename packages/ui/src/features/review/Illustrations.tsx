@@ -1,13 +1,16 @@
 import type { IllustratedSource } from '@novelive/creator/contract'
-import { Check } from 'lucide-react'
+import { Check, Pencil } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
+	Card,
+	IconButton,
 	Pane,
 	RoleAvatar,
 	TextInput,
 	Tile,
+	TileActions,
 	TileGrid,
 	WorkbenchPage,
 } from '../../kit'
@@ -20,7 +23,7 @@ import {
 	useJob,
 	useReviewDraft,
 } from './api'
-import { Impact } from './Impact'
+import { Impact, type ImpactChoice } from './Impact'
 import { References } from './References'
 import s from './Review.module.css'
 
@@ -43,14 +46,27 @@ export function IllustrationGrid({
 }) {
 	const { t } = useTranslation('review')
 	const [sources, set] = useState(new Map<string, string>())
+	const [orientations, setOrientations] = useState(
+		new Map<string, 'portrait' | 'landscape'>(),
+	)
 	const { fail } = useJob()
 	useEffect(() => {
 		let live = true
+		const measure = (url: string) => {
+			const { promise, resolve } = Promise.withResolvers<
+				'portrait' | 'landscape'
+			>()
+			const img = new Image()
+			img.onload = () =>
+				resolve(img.naturalHeight > img.naturalWidth ? 'portrait' : 'landscape')
+			img.onerror = () => resolve('landscape')
+			img.src = url
+			return promise
+		}
 		const source = async () => {
 			const paths = new Map<string, string>()
-			const ids = new Set(
-				data.canvas.illustrations?.map((x) => x.illustrationId),
-			)
+			const rows = data.canvas.illustrations ?? []
+			const ids = new Set(rows.map((x) => x.illustrationId))
 			let cursor: string | undefined
 			while (ids.size && live) {
 				const page = await call('bibleAssets.sourcePage', {
@@ -67,61 +83,97 @@ export function IllustrationGrid({
 				if (!page.nextCursor) break
 				cursor = page.nextCursor
 			}
-			if (live) set(paths)
+			const measured = new Map<string, 'portrait' | 'landscape'>()
+			await Promise.all(
+				rows.map(async (row) => {
+					const path =
+						paths.get(row.illustrationId) ??
+						data.canvas.items.find((x) => x.assetId === row.illustrationId)
+							?.cachePath
+					if (!path) return
+					measured.set(row.illustrationId, await measure(thumbnail(path)))
+				}),
+			)
+			if (live) {
+				set(paths)
+				setOrientations(measured)
+			}
 		}
 		void source().catch(fail)
 		return () => {
 			live = false
 		}
 	}, [workId, data, fail])
+	const entries = (data.canvas.illustrations ?? []).map((row, i) => ({
+		row,
+		index: i,
+		portrait: orientations.get(row.illustrationId) === 'portrait',
+	}))
+	const landscapeEntries = entries.filter((e) => !e.portrait)
+	const portraitEntries = entries.filter((e) => e.portrait)
+	const renderEntry = ({ row, index, portrait }: (typeof entries)[number]) => {
+		const choice =
+			choices?.find((c) => c.illustrationId === row.illustrationId) ?? row
+		const path =
+			sources.get(row.illustrationId) ??
+			data.canvas.items.find((x) => x.assetId === row.illustrationId)?.cachePath
+		const chapter = data.shape.chapters.find(
+			(c) => c.chapterId === row.chapterId,
+		)
+		const label = t('插图 {{n}}', { n: index + 1 })
+		return (
+			<div key={row.illustrationId} className={s.list}>
+				<Tile
+					variant={portrait ? 'portrait' : 'scene'}
+					testId="source-image"
+					src={path && thumbnail(path)}
+					alt={label}
+					ariaLabel={label}
+					selected={choices && choice.keep}
+					actions={
+						edit ? (
+							<TileActions>
+								<IconButton
+									icon={Pencil}
+									size="sm"
+									variant="secondary"
+									label={t('分类与说明')}
+									onClick={() => edit(choice)}
+								/>
+							</TileActions>
+						) : undefined
+					}
+					onClick={
+						change ? () => change({ ...choice, keep: !choice.keep }) : undefined
+					}
+					caption={
+						<strong>
+							{display(choice.note, label)} ·{' '}
+							{choice.keep ? t('保留') : t('排除')}
+						</strong>
+					}
+				/>
+				<span className={s.muted}>
+					{display(choice.category, t('未分类'))} · {chapter?.title}
+					{row.sceneIds.length > 0 &&
+						t(' · 使用 {{count}} 场', { count: row.sceneIds.length })}
+				</span>
+			</div>
+		)
+	}
 	return (
-		<TileGrid cell="scene" gap="lg">
-			{data.canvas.illustrations?.map((row, i) => {
-				const choice =
-					choices?.find((c) => c.illustrationId === row.illustrationId) ?? row
-				const path =
-					sources.get(row.illustrationId) ??
-					data.canvas.items.find((x) => x.assetId === row.illustrationId)
-						?.cachePath
-				const chapter = data.shape.chapters.find(
-					(c) => c.chapterId === row.chapterId,
-				)
-				const label = t('插图 {{n}}', { n: i + 1 })
-				return (
-					<div key={row.illustrationId} className={s.list}>
-						<Tile
-							variant="scene"
-							testId="source-image"
-							src={path && thumbnail(path)}
-							alt={label}
-							ariaLabel={label}
-							selected={choices && choice.keep}
-							onClick={
-								change
-									? () => change({ ...choice, keep: !choice.keep })
-									: undefined
-							}
-							caption={
-								<strong>
-									{display(choice.note, label)} ·{' '}
-									{choice.keep ? t('保留') : t('排除')}
-								</strong>
-							}
-						/>
-						<span className={s.muted}>
-							{display(choice.category, t('未分类'))} · {chapter?.title}
-							{row.sceneIds.length > 0 &&
-								t(' · 使用 {{count}} 场', { count: row.sceneIds.length })}
-						</span>
-						{edit && (
-							<Button size="sm" variant="ghost" onClick={() => edit(choice)}>
-								{t('分类与说明')}
-							</Button>
-						)}
-					</div>
-				)
-			})}
-		</TileGrid>
+		<div className={s.stack}>
+			{landscapeEntries.length > 0 && (
+				<TileGrid cell="scene" gap="lg">
+					{landscapeEntries.map(renderEntry)}
+				</TileGrid>
+			)}
+			{portraitEntries.length > 0 && (
+				<TileGrid cell="portrait" gap="lg">
+					{portraitEntries.map(renderEntry)}
+				</TileGrid>
+			)}
+		</div>
 	)
 }
 export function Illustrations({ data, workId, title, back }: ReviewProps) {
@@ -130,6 +182,7 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 	const rows = canvas.illustrations ?? []
 	const ref = item?.decisionRef
 	const [editing, edit] = useState<string>()
+	const [impactChoice, setImpactChoice] = useState<ImpactChoice>('finish_old')
 	const draft = useReviewDraft(
 		{
 			workId,
@@ -200,21 +253,42 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 							{t('放弃修改')}
 						</Button>
 					)}
-					{rows.length > 0 && (
-						<Button
-							size="sm"
-							variant="primary"
-							icon={Check}
-							disabled={
-								draft.busy ||
-								!draft.content ||
-								(revisit ? !draft.draftId : !ref)
-							}
-							onClick={revisit ? draft.inspect : confirm}
-						>
-							{revisit ? t('查看影响') : t('确认取舍')}
-						</Button>
-					)}
+					{rows.length > 0 &&
+						(revisit && draft.impact ? (
+							<Button
+								size="sm"
+								variant="primary"
+								icon={Check}
+								disabled={draft.busy || !draft.impact.diff.length}
+								onClick={() =>
+									void draft.run(async () => {
+										await draft.submit(
+											false,
+											draft.impact?.affectedTasks.length
+												? impactChoice
+												: undefined,
+										)
+										back()
+									})
+								}
+							>
+								{t('应用修改')}
+							</Button>
+						) : (
+							<Button
+								size="sm"
+								variant="primary"
+								icon={Check}
+								disabled={
+									draft.busy ||
+									!draft.content ||
+									(revisit ? !draft.draftId : !ref)
+								}
+								onClick={revisit ? draft.inspect : confirm}
+							>
+								{revisit ? t('查看影响') : t('确认取舍')}
+							</Button>
+						))}
 				</div>
 			}
 		>
@@ -224,6 +298,8 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 						<div className={s.lineup}>
 							<RoleAvatar role={'archivist' as const} size="md" />
 							<strong>{t('原书插图')}</strong>
+						</div>
+						<div className={s.lineup}>
 							<span className={s.muted}>
 								{t('保留 {{count}} 张，排除 {{rest}} 张', {
 									count: selected,
@@ -233,6 +309,7 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 							{rows.length > 0 && (
 								<Button
 									size="sm"
+									variant="ghost"
 									disabled={!draft.content}
 									onClick={() =>
 										update(
@@ -246,14 +323,14 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 									{selected === rows.length ? t('取消全选') : t('全选')}
 								</Button>
 							)}
+							<References
+								workId={workId}
+								assetId="main_visual"
+								revision={
+									data.book.assets.find((a) => a.kind === 'style')?.revision
+								}
+							/>
 						</div>
-						<References
-							workId={workId}
-							assetId="main_visual"
-							revision={
-								data.book.assets.find((a) => a.kind === 'style')?.revision
-							}
-						/>
 					</div>
 					{draft.impact && (
 						<Impact
@@ -261,24 +338,31 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 							scope={draft.impact}
 							draft={draft}
 							done={back}
+							inlineActions={false}
+							choice={impactChoice}
+							onChoiceChange={setImpactChoice}
 						/>
 					)}
 					{current && (
-						<div className={s.lineup}>
-							<TextInput
-								value={current.category}
-								aria-label={t('分类')}
-								onChange={(category) => change({ ...current, category })}
-							/>
-							<TextInput
-								value={current.note}
-								aria-label={t('说明')}
-								onChange={(note) => change({ ...current, note })}
-							/>
-							<Button size="sm" onClick={() => edit(undefined)}>
-								{t('完成')}
-							</Button>
-						</div>
+						<Card padding="compact">
+							<div className={s.lineup}>
+								<TextInput
+									value={current.category}
+									aria-label={t('分类')}
+									placeholder={t('分类')}
+									onChange={(category) => change({ ...current, category })}
+								/>
+								<TextInput
+									value={current.note}
+									aria-label={t('说明')}
+									placeholder={t('说明')}
+									onChange={(note) => change({ ...current, note })}
+								/>
+								<Button size="sm" onClick={() => edit(undefined)}>
+									{t('完成')}
+								</Button>
+							</div>
+						</Card>
 					)}
 					<div className={s.section}>
 						<IllustrationGrid

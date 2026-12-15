@@ -72,15 +72,18 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 			expect(new Set(failures.map((e) => e.itemId)).size).toBe(6)
 			expect(new Set(failures.map((e) => e.failedAttemptId)).size).toBe(6)
 			await b('素材出错').click()
-			await expect(b('挑选候选')).toBeVisible()
+			const pickCandidate = page.getByRole('button', {
+				name: /^挑选候选 · \d+$/,
+			})
+			await expect(pickCandidate).toBeVisible()
 			const actions = page.getByTestId('error-actions')
-			await expect(actions.getByRole('button')).toHaveCount(6)
+			await expect(actions.getByRole('button')).toHaveCount(5)
 			await expect(page.getByTestId('resolution')).toContainText(
 				'灯塔的光束方向',
 			)
 			await expect(page.getByTestId('failed-image')).toBeInViewport()
 			await shot('asset-error', undefined, async (width) => {
-				await expect(b('挑选候选')).toBeInViewport()
+				await expect(pickCandidate).toBeInViewport()
 				if (width < 1440) return
 				for (const viewport of ['error-content', 'error-actions']) {
 					expect(
@@ -101,7 +104,7 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 			}
 			const first = failures[0]
 			const initial = await asset(first.target.id)
-			await b('挑选候选').click()
+			await pickCandidate.click()
 			await expect(b('采用这张')).toBeEnabled()
 			await shot('asset-choice')
 			await b('采用这张').click()
@@ -659,7 +662,7 @@ test('35b · 采用出错立绘候选，过期筛选只续画派生表情', asyn
 				await draw(page, workId, base, 'character', true)
 				server.inspect = false
 				await b('素材出错').click()
-				await b('挑选候选').click()
+				await page.getByRole('button', { name: /^挑选候选 · \d+$/ }).click()
 				await b('采用这张').click()
 				await expect
 					.poll(async () => (await asset(base))?.revision)

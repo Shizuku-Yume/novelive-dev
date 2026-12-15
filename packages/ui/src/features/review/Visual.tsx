@@ -4,15 +4,29 @@ import type {
 	StyleDto,
 	WorkStyleReference,
 } from '@novelive/creator/contract'
-import { Check, MessageCircle, Pencil, X, ZoomIn } from 'lucide-react'
+import {
+	Brush,
+	Check,
+	MessageCircle,
+	Pencil,
+	Plus,
+	Sparkles,
+	X,
+	ZoomIn,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import {
 	Button,
+	Chip,
 	IconButton,
+	ImageLightbox,
+	KvRow,
 	Pane,
 	ReadingColumn,
+	StatusTag,
+	StatusWord,
 	Textarea,
 	TextInput,
 	Tile,
@@ -20,7 +34,6 @@ import {
 	TileGrid,
 	useToast,
 	WorkbenchPage,
-	ZoomImage,
 } from '../../kit'
 import { useSessions } from '../sessions'
 import { call, thumbnail } from '../studio'
@@ -58,6 +71,7 @@ export function Visual(props: VisualProps) {
 	const [source, setSource] = useState<string>()
 	const [selected, select] = useState<string>()
 	const [cards, show] = useState<{ id: string; url: string }[]>([])
+	const [thumbs, setThumbs] = useState(new Map<string, string>())
 	const parts =
 		data.canvas.requiredParts?.filter(
 			(p) => p.kind === (style ? 'style' : 'outfit'),
@@ -108,6 +122,37 @@ export function Visual(props: VisualProps) {
 			live = false
 		}
 	}, [active, fail])
+	useEffect(() => {
+		if (!style) return
+		const readyStyles =
+			data.library?.styles.filter((x) => x.status === 'ready') ?? []
+		if (!readyStyles.length) return
+		let live = true
+		void Promise.all(
+			readyStyles.map(async (item) => {
+				const first =
+					item.references.find((r) => r.sampleStatus === 'confirmed') ??
+					item.references[0]
+				if (!first) return undefined
+				const src = await call('styleLibrary.readFile', {
+					styleId: item.id,
+					file: first.file,
+				})
+				return [
+					item.id,
+					'data:' + src.mimeType + ';base64,' + src.bytesBase64,
+				] as const
+			}),
+		).then((pairs) => {
+			if (!live) return
+			const next = new Map<string, string>()
+			for (const pair of pairs) if (pair) next.set(pair[0], pair[1])
+			setThumbs(next)
+		}, fail)
+		return () => {
+			live = false
+		}
+	}, [style, data.library, fail])
 	function look(id: string) {
 		const gate = parts.find((p) => p.target.id === id)
 		const owner = data.book.bible.character.find(
@@ -119,6 +164,7 @@ export function Visual(props: VisualProps) {
 		return {
 			owner,
 			outfit,
+			gate,
 			label: [owner?.name ?? t('角色立绘'), outfit?.description]
 				.filter(Boolean)
 				.join(' · '),
@@ -136,7 +182,16 @@ export function Visual(props: VisualProps) {
 							aria-pressed={!active}
 							onClick={() => setSource('')}
 						>
-							{t('自由创作')}
+							<Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
+							<span className={s.choiceTitle}>{t('自由创作')}</span>
+							{!active && (
+								<Check
+									size={14}
+									strokeWidth={1.8}
+									className={s.choiceCheck}
+									aria-hidden="true"
+								/>
+							)}
 						</Button>
 						<h3>{t('画风库')}</h3>
 						{!library.length && (
@@ -144,24 +199,49 @@ export function Visual(props: VisualProps) {
 								{t('自由创作定稿后，可在回看时存入画风库。')}
 							</span>
 						)}
-						{library.map((x) => (
-							<Button
-								variant="unstyled"
-								className={s.choose}
-								key={x.id}
-								aria-pressed={x === active}
-								onClick={() => setSource(x.id)}
-							>
-								{x.name}
-							</Button>
-						))}
+						{library.map((x) => {
+							const refCount =
+								x.references.filter((r) => r.sampleStatus === 'confirmed')
+									.length || x.references.length
+							return (
+								<Button
+									variant="unstyled"
+									className={s.choose}
+									key={x.id}
+									aria-label={x.name}
+									aria-pressed={x === active}
+									onClick={() => setSource(x.id)}
+								>
+									<Tile variant="thumb" src={thumbs.get(x.id)} />
+									<span className={s.choiceMeta}>
+										<strong>{x.name}</strong>
+										<span className={s.choiceSub}>
+											{t('{{count}} 张参考', { count: refCount })}
+										</span>
+									</span>
+									{x === active && (
+										<Check
+											size={14}
+											strokeWidth={1.8}
+											className={s.choiceCheck}
+											aria-hidden="true"
+										/>
+									)}
+								</Button>
+							)
+						})}
 					</>
 				) : (
 					<>
 						{looks.map((id) => {
+							const info = look(id)
 							const image =
 								data.book.assets.find((a) => a.assetId === id)?.cachePath ??
 								parts.find((p) => p.target.id === id)?.candidates[0]?.cachePath
+							const statusText =
+								info.gate?.status === 'accepted' || data.revisit
+									? t('已采用')
+									: t('待确认')
 							return (
 								<Button
 									variant="unstyled"
@@ -171,7 +251,22 @@ export function Visual(props: VisualProps) {
 									onClick={() => select(id)}
 								>
 									<Tile variant="avatar" src={image && thumbnail(image)} />
-									{look(id).label}
+									<span className={s.choiceMeta}>
+										<strong>{info.owner?.name ?? t('角色立绘')}</strong>
+										<span className={s.choiceSub}>
+											{[info.outfit?.description, statusText]
+												.filter(Boolean)
+												.join(' · ')}
+										</span>
+									</span>
+									{id === assetId && (
+										<Check
+											size={14}
+											strokeWidth={1.8}
+											className={s.choiceCheck}
+											aria-hidden="true"
+										/>
+									)}
 								</Button>
 							)
 						})}
@@ -266,6 +361,8 @@ function VisualPart({
 	const [editing, setEditing] = useState(false)
 	const [zoom, setZoom] = useState<{ url: string; text: string }>()
 	const [tag, setTag] = useState('')
+	const [addingTag, setAddingTag] = useState(false)
+	const [feedbackOpen, setFeedbackOpen] = useState(false)
 	const label = style
 		? (active?.name ?? t('自由创作'))
 		: (look?.label ?? t('主要角色'))
@@ -425,14 +522,16 @@ function VisualPart({
 										{t('存入画风库')}
 									</Button>
 								)}
-								<Button
-									size="sm"
-									variant="primary"
-									disabled={!ready || (!candidate && !draft.draftId)}
-									onClick={draft.inspect}
-								>
-									{t('查看影响')}
-								</Button>
+								{!draft.impact && (
+									<Button
+										size="sm"
+										variant="primary"
+										disabled={!ready || (!candidate && !draft.draftId)}
+										onClick={draft.inspect}
+									>
+										{t('查看影响')}
+									</Button>
+								)}
 							</>
 						) : (
 							<Button
@@ -457,8 +556,18 @@ function VisualPart({
 					) : (
 						<>
 							<div className={s.head}>
-								<h2>{style ? title : label}</h2>
-								<span className={s.mark}>
+								<h2>{style ? title : (look?.owner?.name ?? t('主要角色'))}</h2>
+								<StatusTag
+									tone={
+										active
+											? 'active'
+											: style
+												? 'neutral'
+												: part?.status === 'accepted' || revisit
+													? 'success'
+													: 'warning'
+									}
+								>
 									{active
 										? t('参考：画风库 · {{name}}', { name: active.name })
 										: style
@@ -466,17 +575,30 @@ function VisualPart({
 											: part?.status === 'accepted' || revisit
 												? t('已采用')
 												: t('待确认')}
-								</span>
+								</StatusTag>
 							</div>
 							{!style && (
 								<>
-									<span>{look?.owner?.identity}</span>
-									<span>{look?.owner?.appearance?.description}</span>
+									{(look?.owner?.identity ||
+										look?.owner?.appearance?.description) && (
+										<div className={s.kvGroup}>
+											{look?.owner?.identity && (
+												<KvRow label={t('身份')} align="start">
+													{look.owner.identity}
+												</KvRow>
+											)}
+											{look?.owner?.appearance?.description && (
+												<KvRow label={t('外貌')} align="start">
+													{look.owner.appearance.description}
+												</KvRow>
+											)}
+										</div>
+									)}
 									<h3>{t('造型候选')}</h3>
 								</>
 							)}
 							<TileGrid
-								cell={style ? 'scene' : 'look'}
+								cell={style ? 'scene' : 'portrait'}
 								className={style ? s.samples : undefined}
 							>
 								{(style ? values.slice(0, 4) : values).map(({ id, url }, i) => {
@@ -484,7 +606,7 @@ function VisualPart({
 									return (
 										<Tile
 											key={id}
-											variant={style ? 'scene' : 'look'}
+											variant={style ? 'scene' : 'portrait'}
 											src={url}
 											alt={text}
 											caption={text}
@@ -509,19 +631,12 @@ function VisualPart({
 									)
 								})}
 							</TileGrid>
-							{zoom && (
-								<div className={s.stack}>
-									<div className={s.head}>
-										<strong>{zoom.text}</strong>
-										<IconButton
-											label={t('收起')}
-											icon={X}
-											onClick={() => setZoom(undefined)}
-										/>
-									</div>
-									<ZoomImage zoomable src={zoom.url} alt={zoom.text} />
-								</div>
-							)}
+							<ImageLightbox
+								open={Boolean(zoom)}
+								src={zoom?.url ?? ''}
+								alt={zoom?.text ?? ''}
+								onClose={() => setZoom(undefined)}
+							/>
 							{draft.impact && (
 								<Impact
 									draft={draft}
@@ -530,104 +645,225 @@ function VisualPart({
 									done={back}
 								/>
 							)}
-							<div
-								className={style ? [s.section, s.notes].join(' ') : s.section}
-							>
-								<div className={s.head}>
-									<h3>{style ? t('画风描述') : t('造型说明')}</h3>
-									<IconButton
-										label={editing ? t('完成') : t('编辑描述')}
-										icon={editing ? Check : Pencil}
-										onClick={() => setEditing(!editing)}
-										disabled={!ready}
-									/>
-								</div>
-								{editing ? (
-									<Textarea
-										value={description}
-										disabled={!ready}
-										aria-label={t('描述')}
-										onChange={(notes) => patchVisual({ notes })}
-									/>
-								) : (
-									<Button
-										variant="unstyled"
-										className={s.description}
-										onClick={() => setEditing(true)}
-										disabled={!ready}
-									>
-										{description || t('添加画面描述')}
-									</Button>
-								)}
-								{style && (
-									<>
-										<h3>{t('不要的写法')}</h3>
-										<div className={s.lineup}>
-											{tags.map((x) => (
-												<Button
-													variant="ghost"
-													size="sm"
-													key={x}
-													onClick={() =>
-														changeTags(tags.filter((token) => token !== x))
-													}
-												>
-													{x} ×
-												</Button>
-											))}
-										</div>
-										<div className={s.lineup}>
-											<div className={s.flex}>
+							{style ? (
+								<div className={[s.section, s.notes].join(' ')}>
+									<div className={s.head}>
+										<h3>{t('画风描述')}</h3>
+										<IconButton
+											label={editing ? t('完成') : t('编辑描述')}
+											icon={editing ? Check : Pencil}
+											onClick={() => setEditing(!editing)}
+											disabled={!ready}
+										/>
+									</div>
+									{editing ? (
+										<Textarea
+											value={description}
+											disabled={!ready}
+											aria-label={t('描述')}
+											onChange={(notes) => patchVisual({ notes })}
+										/>
+									) : (
+										<Button
+											variant="unstyled"
+											className={s.description}
+											onClick={() => setEditing(true)}
+											disabled={!ready}
+										>
+											{description || t('添加画面描述')}
+										</Button>
+									)}
+									<h3>{t('不要的写法')}</h3>
+									<div className={s.lineup}>
+										{tags.map((x) => (
+											<Chip
+												key={x}
+												onClick={() =>
+													changeTags(tags.filter((token) => token !== x))
+												}
+											>
+												{x}
+												<X size={12} strokeWidth={1.8} aria-hidden="true" />
+											</Chip>
+										))}
+										{addingTag ? (
+											<>
 												<TextInput
 													value={tag}
 													onChange={setTag}
 													aria-label={t('排除词')}
 													placeholder={t('排除词')}
 												/>
+												<Button
+													size="sm"
+													disabled={!tag.trim() || tags.includes(tag.trim())}
+													onClick={() => {
+														changeTags([...tags, tag.trim()])
+														setTag('')
+														setAddingTag(false)
+													}}
+												>
+													{t('添加')}
+												</Button>
+												<IconButton
+													icon={X}
+													size="sm"
+													label={t('取消')}
+													onClick={() => {
+														setTag('')
+														setAddingTag(false)
+													}}
+												/>
+											</>
+										) : (
+											<Chip onClick={() => setAddingTag(true)}>
+												<Plus size={12} strokeWidth={1.8} aria-hidden="true" />
+												{t('添加排除词')}
+											</Chip>
+										)}
+									</div>
+									{feedbackOpen ? (
+										<div className={s.lineup}>
+											<div className={s.flex}>
+												<TextInput
+													aria-label={t('修改意见')}
+													placeholder={t('修改意见')}
+													value={extra}
+													onChange={write}
+												/>
 											</div>
 											<Button
 												size="sm"
-												disabled={!tag.trim() || tags.includes(tag.trim())}
-												onClick={() => {
-													changeTags([...tags, tag.trim()])
-													setTag('')
-												}}
+												disabled={
+													!ready || (!description.trim() && !extra.trim())
+												}
+												onClick={feedback}
 											>
-												{t('添加')}
+												{t('带意见重出候选')}
+											</Button>
+											<Button
+												size="sm"
+												variant="ghost"
+												onClick={() => setFeedbackOpen(false)}
+											>
+												{t('取消')}
 											</Button>
 										</div>
-									</>
-								)}
-								{!style && (
-									<span className={s.muted}>
-										{t('美术监修')} ·{' '}
-										{part?.inspection === 'passed'
-											? t('已通过')
-											: part?.inspection === 'failed'
-												? t('未通过')
-												: part?.inspection === 'skipped'
-													? t('已跳过')
-													: t('待确认')}
-									</span>
-								)}
-								<div className={s.lineup}>
-									<div className={s.flex}>
-										<TextInput
-											aria-label={t('修改意见')}
-											placeholder={t('修改意见')}
-											value={extra}
-											onChange={write}
-										/>
-									</div>
-									<Button
-										size="sm"
-										disabled={!ready || (!description.trim() && !extra.trim())}
-										onClick={feedback}
-									>
-										{t('带意见重出候选')}
-									</Button>
+									) : (
+										<div className={s.lineup}>
+											<Button
+												size="sm"
+												icon={Brush}
+												disabled={!ready}
+												onClick={() => setFeedbackOpen(true)}
+											>
+												{t('带意见重出候选')}
+											</Button>
+										</div>
+									)}
 								</div>
-							</div>
+							) : (
+								<div className={s.section}>
+									<div className={s.kvGroup}>
+										<KvRow label={t('造型说明')} align="start">
+											{editing ? (
+												<div className={s.lineup}>
+													<div className={s.flex}>
+														<Textarea
+															value={description}
+															disabled={!ready}
+															aria-label={t('描述')}
+															onChange={(notes) => patchVisual({ notes })}
+														/>
+													</div>
+													<IconButton
+														label={t('完成')}
+														icon={Check}
+														onClick={() => setEditing(false)}
+														disabled={!ready}
+													/>
+												</div>
+											) : (
+												<div className={s.head}>
+													<Button
+														variant="unstyled"
+														className={s.description}
+														onClick={() => setEditing(true)}
+														disabled={!ready}
+													>
+														{description || t('添加画面描述')}
+													</Button>
+													<IconButton
+														label={t('编辑描述')}
+														icon={Pencil}
+														onClick={() => setEditing(true)}
+														disabled={!ready}
+													/>
+												</div>
+											)}
+										</KvRow>
+										<KvRow label={t('美术监修')}>
+											<div className={s.head}>
+												<StatusWord
+													tone={
+														part?.inspection === 'passed'
+															? 'success'
+															: part?.inspection === 'failed'
+																? 'danger'
+																: 'neutral'
+													}
+												>
+													{part?.inspection === 'passed'
+														? t('已通过')
+														: part?.inspection === 'failed'
+															? t('未通过')
+															: part?.inspection === 'skipped'
+																? t('已跳过')
+																: t('待确认')}
+												</StatusWord>
+												{!feedbackOpen && (
+													<Button
+														size="sm"
+														icon={Brush}
+														disabled={!ready}
+														onClick={() => setFeedbackOpen(true)}
+													>
+														{t('带意见重出候选')}
+													</Button>
+												)}
+											</div>
+										</KvRow>
+									</div>
+									{feedbackOpen && (
+										<div className={s.lineup}>
+											<div className={s.flex}>
+												<TextInput
+													aria-label={t('修改意见')}
+													placeholder={t('修改意见')}
+													value={extra}
+													onChange={write}
+												/>
+											</div>
+											<Button
+												size="sm"
+												disabled={
+													!ready || (!description.trim() && !extra.trim())
+												}
+												onClick={feedback}
+											>
+												{t('带意见重出候选')}
+											</Button>
+											<Button
+												size="sm"
+												variant="ghost"
+												onClick={() => setFeedbackOpen(false)}
+											>
+												{t('取消')}
+											</Button>
+										</div>
+									)}
+								</div>
+							)}
 						</>
 					)}
 				</ReadingColumn>

@@ -9,7 +9,7 @@ import {
 	BookOpen,
 	Check,
 	ChevronDown,
-	ChevronRight,
+	ChevronUp,
 	ListChecks,
 	MessageCircle,
 	Pencil,
@@ -18,9 +18,11 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
+	Card,
 	ChapterNav,
 	ConfirmDialog,
 	IconButton,
+	KvRow,
 	Pane,
 	ReadingColumn,
 	TextInput,
@@ -30,10 +32,12 @@ import { useSessions } from '../sessions'
 import { call } from '../studio'
 import { type ReviewProps, resolve, useReviewDraft } from './api'
 import { IllustrationGrid } from './Illustrations'
-import { Impact } from './Impact'
+import { Impact, type ImpactChoice } from './Impact'
 import s from './Review.module.css'
 import { previewVolumes } from './volumes'
 
+const CHAPTER_PREFIX =
+	/^(?:第[\d零一二三四五六七八九十百千万两]+[章节回卷]|chapter\s+\d+)/i
 type Chapter = OutlineSnapshot['chapters'][number]
 type Change = NonNullable<OutlineSelection['changes']>[number]
 type Paragraph = CommandOutput<'bibleAssets.sourcePage'>['items'][number]
@@ -106,6 +110,7 @@ export function Outline({
 	const [name, rename] = useState('')
 	const [split, point] = useState<Paragraph>()
 	const [discard, ask] = useState(false)
+	const [impactChoice, setImpactChoice] = useState<ImpactChoice>('finish_old')
 	const [paragraphs, show] = useState<Paragraph[]>([])
 	const [cursor, more] = useState<string | null>(null)
 	const outline = draft.content?.outline ?? shape.draft ?? base
@@ -257,7 +262,11 @@ export function Outline({
 		<WorkbenchPage
 			testId="outline"
 			title={reviewTitle}
-			context={title}
+			context={t('{{title}} · {{volumes}} 卷 · {{chapters}} 章', {
+				title,
+				volumes: grouped.length,
+				chapters: chapters.length,
+			})}
 			onBack={back}
 			backLabel={t('返回制作台')}
 			actions={
@@ -296,13 +305,36 @@ export function Outline({
 							</Button>
 						)}
 						{revisit ? (
-							<Button
-								size="sm"
-								disabled={!draft.draftId || draft.busy}
-								onClick={draft.inspect}
-							>
-								{t('查看影响')}
-							</Button>
+							draft.impact ? (
+								<Button
+									size="sm"
+									variant="primary"
+									icon={Check}
+									disabled={draft.busy || !draft.impact.diff.length}
+									onClick={() =>
+										void draft.run(async () => {
+											await draft.submit(
+												false,
+												draft.impact?.affectedTasks.length
+													? impactChoice
+													: undefined,
+											)
+											back()
+										})
+									}
+								>
+									{t('应用修改')}
+								</Button>
+							) : (
+								<Button
+									size="sm"
+									variant="primary"
+									disabled={!draft.draftId || draft.busy}
+									onClick={draft.inspect}
+								>
+									{t('查看影响')}
+								</Button>
+							)
 						) : ref ? (
 							<Button
 								size="sm"
@@ -338,9 +370,11 @@ export function Outline({
 					testId="directory"
 					volumes={grouped.map((v) => ({
 						...v,
-						chapters: v.chapters.map((c, i) => ({
+						chapters: v.chapters.map((c) => ({
 							...c,
-							numberLabel: String(i + 1).padStart(2, '0'),
+							numberLabel: CHAPTER_PREFIX.test(c.title.trim())
+								? ''
+								: String(c.seq).padStart(2, '0'),
 							excluded: !c.participatesInAdaptation,
 							status: !c.participatesInAdaptation
 								? t('仅参考')
@@ -375,11 +409,37 @@ export function Outline({
 					{imported ? (
 						<>
 							<h2>{t('原文与归属')}</h2>
-							<strong>{title}</strong>
-							<span>
-								{volume?.title} ·{' '}
-								{t('{{count}} 章', { count: chapters.length })}
-							</span>
+							<Card padding="compact">
+								<div className={s.head}>
+									<div className={s.lineup}>
+										<BookOpen size={16} strokeWidth={1.8} aria-hidden="true" />
+										<strong>{title}</strong>
+									</div>
+									<span className={s.muted}>
+										{t('{{chapters}} 章 · {{images}} 张插图', {
+											chapters: chapters.length,
+											images: data.canvas.illustrations?.length ?? 0,
+										})}
+									</span>
+								</div>
+							</Card>
+							<div className={s.kvGroup}>
+								<KvRow label={t('系列')}>
+									{data.work?.project?.seriesTitle || t('独立作品')}
+								</KvRow>
+								<KvRow label={t('所属卷')}>
+									{data.work?.project?.volumeTitle ||
+										volume?.title ||
+										t('未分卷')}
+								</KvRow>
+								<KvRow label={t('作品')}>{title}</KvRow>
+								<KvRow label={t('当前目录')}>
+									{t('{{chapters}} 章 · {{images}} 张插图', {
+										chapters: chapters.length,
+										images: data.canvas.illustrations?.length ?? 0,
+									})}
+								</KvRow>
+							</div>
 							<h3>{t('原书插图')}</h3>
 							<IllustrationGrid data={data} workId={workId} />
 						</>
@@ -418,7 +478,7 @@ export function Outline({
 											<Button
 												size="sm"
 												variant="ghost"
-												icon={volumes ? ChevronDown : ChevronRight}
+												icon={volumes ? ChevronUp : ChevronDown}
 												aria-expanded={volumes}
 												disabled={!editable}
 												onClick={() => expand(!volumes)}
@@ -511,49 +571,62 @@ export function Outline({
 									</div>
 								)}
 								{bulk && !source && (
-									<div className={s.stack}>
-										<strong>
-											{t('已选 {{count}} 章', { count: selected.size })}
-										</strong>
-										<div className={s.lineup}>
-											<Button
-												size="sm"
-												onClick={() => pick(volume.chapters, true)}
-											>
-												{t('全选本卷')}
-											</Button>
-											<Button size="sm" onClick={() => pick(chapters, true)}>
-												{t('选择全部章节')}
-											</Button>
-											<Button
-												size="sm"
-												disabled={!selected.size}
-												onClick={() => participate(true)}
-											>
-												{t('参与改编')}
-											</Button>
-											<Button
-												size="sm"
-												variant="primary"
-												disabled={!selected.size}
-												onClick={() => participate(false)}
-											>
-												{t('不参与改编')}
-											</Button>
-											{!revisit && (
+									<Card padding="compact">
+										<div className={s.stack}>
+											<div className={s.head}>
+												<strong>
+													{t('已选 {{count}} 章', { count: selected.size })}
+												</strong>
+												<Button
+													size="sm"
+													variant="ghost"
+													onClick={() => {
+														toggle(false)
+														check(new Set())
+													}}
+												>
+													{t('取消')}
+												</Button>
+											</div>
+											<div className={s.lineup}>
+												<Button
+													size="sm"
+													onClick={() => pick(volume.chapters, true)}
+												>
+													{t('全选本卷')}
+												</Button>
+												<Button size="sm" onClick={() => pick(chapters, true)}>
+													{t('选择全部章节')}
+												</Button>
 												<Button
 													size="sm"
 													disabled={!selected.size}
-													onClick={() => remove(false)}
+													onClick={() => participate(true)}
 												>
-													{actions.exclude}
+													{t('参与改编')}
 												</Button>
-											)}
+												<Button
+													size="sm"
+													disabled={!selected.size}
+													onClick={() => participate(false)}
+												>
+													{t('不参与改编')}
+												</Button>
+												{!revisit && (
+													<Button
+														size="sm"
+														disabled={!selected.size}
+														onClick={() => remove(false)}
+													>
+														{actions.exclude}
+													</Button>
+												)}
+											</div>
+											<span className={s.muted}>
+												{t('不参与改编的章节保留在原文中，只作制作参考。')}
+											</span>
 										</div>
-										<span className={s.muted}>
-											{t('不参与改编的章节保留在原文中，只作制作参考。')}
-										</span>
-									</div>
+									</Card>
 								)}
 								<div className={s.head}>
 									<h2>{chapter.title}</h2>
@@ -672,6 +745,9 @@ export function Outline({
 										scope={draft.impact}
 										data={data}
 										done={back}
+										inlineActions={false}
+										choice={impactChoice}
+										onChoiceChange={setImpactChoice}
 									/>
 								)}
 								<div className={s.section}>

@@ -4,8 +4,9 @@ import type {
 	FailureBinding,
 } from '@novelive/creator/contract'
 import {
-	ArrowLeft,
 	Check,
+	ChevronLeft,
+	Images,
 	MessageCircle,
 	Pencil,
 	RotateCcw,
@@ -16,6 +17,8 @@ import { Navigate } from 'react-router-dom'
 import {
 	Banner,
 	Button,
+	Card,
+	KvRow,
 	Pane,
 	Skeleton,
 	StatusWord,
@@ -48,19 +51,45 @@ export function Assets({
 	back: () => void
 }) {
 	return selectedWork && !selectedWork.imported ? (
-		<Page key={selectedWork.workId} workId={selectedWork.workId} back={back} />
+		<Page
+			key={selectedWork.workId}
+			workId={selectedWork.workId}
+			title={selectedWork.title}
+			back={back}
+		/>
 	) : (
 		<Navigate to="/" replace />
 	)
 }
-function Page({ workId, back }: { workId: string; back: () => void }) {
+function Page({
+	workId,
+	title,
+	back,
+}: {
+	workId: string
+	title: string
+	back: () => void
+}) {
 	const { t } = useTranslation('assets')
 	const { data, refresh, error } = usePictures(workId)
 	const [selected, select] = useState<CrewItem>()
 	const item = selected ?? data?.issues[0]
+	if (!error && data && item)
+		return (
+			<Detail
+				key={item.itemId + item.failedAttemptId}
+				item={item}
+				title={title}
+				data={data}
+				select={select}
+				refresh={refresh}
+				back={back}
+			/>
+		)
 	return (
 		<WorkbenchPage
 			title={t('素材出错')}
+			context={title}
 			testId="asset-error"
 			onBack={back}
 			backLabel={t('返回制作台')}
@@ -73,34 +102,27 @@ function Page({ workId, back }: { workId: string; back: () => void }) {
 				<Pane>
 					<Skeleton />
 				</Pane>
-			) : !item ? (
+			) : (
 				<Pane>
 					<div className={s.stack}>
 						{t('没有待处理的出错图片')}
 						<Button onClick={back}>{t('返回制作台')}</Button>
 					</div>
 				</Pane>
-			) : (
-				<Detail
-					key={item.itemId + item.failedAttemptId}
-					item={item}
-					data={data}
-					select={select}
-					refresh={refresh}
-					back={back}
-				/>
 			)}
 		</WorkbenchPage>
 	)
 }
 function Detail({
 	item,
+	title,
 	data,
 	select,
 	refresh,
 	back,
 }: {
 	item: CrewItem
+	title: string
 	data: PictureData
 	select: (row: CrewItem) => void
 	refresh: () => void
@@ -297,8 +319,28 @@ function Detail({
 		},
 	]
 	const side = buttons.find((b) => b.action === mode)
+	const assetAspect =
+		asset?.kind === 'character' || asset?.kind === 'expression'
+			? 'cast'
+			: 'scene'
+	const usageSummary =
+		used.join(' · ') ||
+		[chapter(item.chapterId), label(assetId)].filter(Boolean).join(' · ')
 	return (
-		<>
+		<WorkbenchPage
+			title={t('素材出错')}
+			context={[title, chapter(item.chapterId)].filter(Boolean).join(' · ')}
+			testId="asset-error"
+			onBack={back}
+			backLabel={t('返回制作台')}
+			actions={
+				!terminal && candidate && !choices ? (
+					<Button size="sm" icon={Images} onClick={() => change('candidate')}>
+						{t('挑选候选 · {{count}}', { count: candidates.length })}
+					</Button>
+				) : undefined
+			}
+		>
 			<Pane width={240} padding="compact">
 				<div className={s.aside}>
 					<h2>
@@ -316,7 +358,7 @@ function Detail({
 								key={x.itemId + x.failedAttemptId}
 								onClick={() => select(x)}
 							>
-								<Tile variant="avatar" src={path && thumbnail(path)} />
+								<Tile variant="thumb" src={path && thumbnail(path)} />
 								<span className={s.list}>
 									<strong>{label(x.target.id)}</strong>
 									{processing && x.itemId === itemId ? (
@@ -341,6 +383,7 @@ function Detail({
 							candidates.map((c, i) => (
 								<Tile
 									variant="strip"
+									stripAspect={assetAspect}
 									key={c.candidateId}
 									src={c.cachePath && thumbnail(c.cachePath)}
 									selected={c === candidate}
@@ -353,6 +396,7 @@ function Detail({
 							<>
 								<Tile
 									variant="strip"
+									stripAspect={assetAspect}
 									invalid={!terminal || !!error}
 									src={asset?.cachePath && thumbnail(asset.cachePath)}
 									caption={
@@ -393,14 +437,19 @@ function Detail({
 						</Banner>
 					)}
 					{plan ? (
-						<div className={s.stack} data-testid="visual-plan">
-							<h3>{t('原画面')}</h3>
-							<span>{display(plan.previousVisual, t('未提供原描述'))}</span>
-							<h3>{t('新方案')}</h3>
-							<span>
-								{display(plan.proposedVisual, t('方案内容不可显示，暂不采用'))}
-							</span>
-						</div>
+						<Card padding="compact" data-testid="visual-plan">
+							<div className={a.planRows}>
+								<KvRow label={t('原画面')} align="start">
+									{display(plan.previousVisual, t('未提供原描述'))}
+								</KvRow>
+								<KvRow label={t('新方案')} align="start">
+									{display(
+										plan.proposedVisual,
+										t('方案内容不可显示，暂不采用'),
+									)}
+								</KvRow>
+							</div>
+						</Card>
 					) : src ? (
 						<ZoomImage
 							zoomable
@@ -439,16 +488,22 @@ function Detail({
 				<div className={s.stack}>
 					{terminal ? (
 						<>
-							<StatusWord
-								tone={error ? 'danger' : processing ? 'accent' : 'neutral'}
-							>
+							<h2>
 								{error ? t('出错') : processing ? t('处理中') : t('已处理')}
-							</StatusWord>
-							{result && <span>{message}</span>}
+							</h2>
+							<span className={s.muted}>{message}</span>
+							<div className={s.list}>
+								<h3>{t('使用位置')}</h3>
+								<span className={s.muted}>{usageSummary}</span>
+							</div>
 							{next ? (
-								<Button onClick={() => select(next)}>{t('查看下一张')}</Button>
+								<Button variant="primary" onClick={() => select(next)}>
+									{t('查看下一张')}
+								</Button>
 							) : (
-								<Button onClick={back}>{t('返回制作台')}</Button>
+								<Button variant="primary" onClick={back}>
+									{t('返回制作台')}
+								</Button>
 							)}
 						</>
 					) : side && mode ? (
@@ -486,7 +541,7 @@ function Detail({
 							</Button>
 							<Button
 								size="sm"
-								icon={ArrowLeft}
+								icon={ChevronLeft}
 								onClick={() => {
 									change(undefined)
 									compare(undefined)
@@ -500,10 +555,9 @@ function Detail({
 						<>
 							<h2>{t('怎么处理')}</h2>
 							{buttons
-								.filter((b) =>
-									b.action === 'candidate'
-										? !!candidate
-										: available.includes(b.action),
+								.filter(
+									(b) =>
+										b.action !== 'candidate' && available.includes(b.action),
 								)
 								.map(({ action, title, detail }) => (
 									<div key={action} className={s.list}>
@@ -534,6 +588,6 @@ function Detail({
 					)}
 				</div>
 			</Pane>
-		</>
+		</WorkbenchPage>
 	)
 }

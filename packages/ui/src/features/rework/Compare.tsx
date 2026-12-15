@@ -9,7 +9,6 @@ import {
 	ProgressMeter,
 	StatusWord,
 	WorkbenchPage,
-	ZoomImage,
 } from '../../kit'
 import {
 	type Candidate,
@@ -111,6 +110,7 @@ export function Compare({
 			const current = asset?.cachePath
 			const failed = row.status === 'failed'
 			const pending = row.status === 'success'
+			const useCount = target?.uses.length ?? 0
 			return [
 				{
 					id,
@@ -121,7 +121,8 @@ export function Compare({
 							: asset?.kind === 'expression'
 								? 'expression'
 								: 'scene',
-					meta: t('{{count}} 场', { count: target?.uses.length ?? 0 }),
+					meta:
+						useCount > 0 ? t('{{count}} 场', { count: useCount }) : undefined,
 					detailLabel: t('使用位置'),
 					onOpenDetail: () => inspect(id),
 					status: failed ? 'failed' : pending ? 'pending' : 'running',
@@ -160,6 +161,33 @@ export function Compare({
 		},
 	)
 	const active = items.find((x) => x.id === detail)
+	const keepable = items.filter(
+		(x) => x.status === 'pending' && x.options.some((o) => o.id === 'current'),
+	)
+	const activeUses = active
+		? uses(data.targets.find((x) => x.targetId === active.id))
+		: []
+	const expandedItem: CandidateCompareItem | undefined = active && {
+		...active,
+		detailLabel: undefined,
+		onOpenDetail: undefined,
+		footer: (
+			<div className={s.stack}>
+				<h3>{t('使用位置')}</h3>
+				{activeUses.length > 0 ? (
+					<div className={s.usageGrid}>
+						{activeUses.map((entry) => (
+							<span key={entry} className={s.muted}>
+								{entry}
+							</span>
+						))}
+					</div>
+				) : (
+					<span className={s.muted}>{t('尚未引用')}</span>
+				)}
+			</div>
+		),
+	}
 	const chosen = items.filter(
 		(x) =>
 			x.status === 'pending' && x.options.some((o) => o.id === selected[x.id]),
@@ -198,32 +226,56 @@ export function Compare({
 			title={heading}
 			context={title}
 			onBack={active ? () => inspect(undefined) : back}
-			backLabel={active ? t('返回全部候选') : t('返回重画')}
+			backLabel={active ? t('返回') : t('返回重画')}
 			testId="comparison"
 			actions={
 				<div className={s.lineup}>
-					{running && (
-						<Button
-							size="sm"
-							disabled={busy}
-							onClick={() =>
-								void run(async () => {
-									await call('crew.rework.stop', { workId, batchId })
-									refresh((n) => n + 1)
-								})
-							}
-						>
-							{t('停止重画')}
+					{active ? (
+						<Button size="sm" onClick={() => inspect(undefined)}>
+							{t('返回全部候选')}
 						</Button>
-					)}
-					{errors.length > 0 && (
-						<Button
-							size="sm"
-							disabled={busy || running}
-							onClick={() => retry(errors)}
-						>
-							{t('只重试失败项')}
-						</Button>
+					) : (
+						<>
+							{running && (
+								<Button
+									size="sm"
+									disabled={busy}
+									onClick={() =>
+										void run(async () => {
+											await call('crew.rework.stop', { workId, batchId })
+											refresh((n) => n + 1)
+										})
+									}
+								>
+									{t('停止重画')}
+								</Button>
+							)}
+							{errors.length > 0 && (
+								<Button
+									size="sm"
+									disabled={busy || running}
+									onClick={() => retry(errors)}
+								>
+									{t('只重试失败项')}
+								</Button>
+							)}
+							{!running && keepable.length > 0 && (
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={busy}
+									onClick={() =>
+										select((old) => {
+											const next = { ...old }
+											for (const item of keepable) next[item.id] = 'current'
+											return next
+										})
+									}
+								>
+									{t('全部保留当前图')}
+								</Button>
+							)}
+						</>
 					)}
 					<Button
 						size="sm"
@@ -252,7 +304,9 @@ export function Compare({
 					)}
 					<CandidateCompare
 						testId="redraw-candidates"
-						items={active ? [active] : items}
+						layout={expandedItem ? 'single' : 'grid'}
+						zoomable
+						items={expandedItem ? [expandedItem] : items}
 						onSelect={(id, option) =>
 							select((old) => ({ ...old, [id]: option }))
 						}
@@ -269,19 +323,6 @@ export function Compare({
 							)
 						}
 					/>
-					{active && (
-						<div className={s.stack}>
-							<h3>{t('使用位置')}</h3>
-							{uses(data.targets.find((x) => x.targetId === active.id)).join(
-								' · ',
-							) || t('尚未引用')}
-							{active.options
-								.filter((o) => o.id === selected[active.id])
-								.map((o) => (
-									<ZoomImage key={o.id} src={o.src} alt={o.label} zoomable />
-								))}
-						</div>
-					)}
 				</div>
 			</Pane>
 		</WorkbenchPage>

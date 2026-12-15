@@ -122,21 +122,23 @@ export async function bible(workId: string) {
 }
 export async function readReview(workId: string, section: Section) {
 	const visual = section === 'style' || section === 'characters'
-	const [shape, items, flow, canvas, book, library] = await Promise.all([
-		outline(workId),
-		openItems(workId),
-		call('workflow.stage.get', { workId }),
-		call('canvas.get', {
-			workId,
-			kind: visual
-				? 'visual_finalize'
-				: section === 'import'
-					? 'illustrations'
-					: section,
-		}),
-		bible(workId),
-		section === 'style' ? call('styleLibrary.list', {}) : undefined,
-	])
+	const [shape, items, flow, canvas, book, library, libraryList] =
+		await Promise.all([
+			outline(workId),
+			openItems(workId),
+			call('workflow.stage.get', { workId }),
+			call('canvas.get', {
+				workId,
+				kind: visual
+					? 'visual_finalize'
+					: section === 'import'
+						? 'illustrations'
+						: section,
+			}),
+			bible(workId),
+			section === 'style' ? call('styleLibrary.list', {}) : undefined,
+			section === 'import' ? call('library.list', {}) : undefined,
+		])
 	const stage = flow.stages.find((x) => x.stepId === section)
 	const item = items.find(
 		(x) => x.gateId && decisionSection(x.decisionRef?.decisionKind) === section,
@@ -145,7 +147,8 @@ export async function readReview(workId: string, section: Section) {
 		stage?.status === 'completed' ||
 		stage?.status === 'skipped' ||
 		section === 'import'
-	return { shape, item, canvas, book, library, revisit, stage }
+	const work = libraryList?.works.find((w) => w.workId === workId)
+	return { shape, item, canvas, book, library, work, revisit, stage }
 }
 export type ReviewData = Awaited<ReturnType<typeof readReview>>
 export type ReviewProps = Workspace & { data: ReviewData; refresh: () => void }

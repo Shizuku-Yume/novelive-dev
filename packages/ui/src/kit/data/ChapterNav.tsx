@@ -506,7 +506,9 @@ export function ChapterNav({
 							onSelectChapter?.(chapter.chapterId, volume.volumeId)
 						}
 					>
-						<span className={styles.chapterNum}>{numText}</span>
+						{numText ? (
+							<span className={styles.chapterNum}>{numText}</span>
+						) : null}
 						<span className={styles.chapterTitle}>{chapter.title}</span>
 						{extra ? (
 							<span className={styles.chapterExtra}>{extra}</span>

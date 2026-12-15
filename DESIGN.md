@@ -168,7 +168,7 @@
   - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 为输入条上方可移除定位胶囊（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
   - `DecisionCard` 与 `ActionCard`：`DecisionCard` 为门禁/提案决策卡（`StatusTag` 按状态传 `statusTone` 区分着色 + 回执 `receipt` + 外部操作 `actions`）；`ActionCard` 为纯展示交付动作卡（`originLabel` + 文字前后差异 `beforeText / afterText` 或预览图 `beforeImage / afterImage`，单图模式自适应高度贴合 `--radius-media-tile` 圆角且上限 `--compare-image-h`），不含撤销/还原控件。
 - **`compare` 比较与影响原语规格**：
-  - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），键盘焦点在按钮层显示独立焦点环而不覆盖选中描边，含 `pending / running / failed` 状态与重试。
+  - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px，支持 `layout="single"` 单卡通栏详情态、`footer` 卡底扩展区与 `zoomable` 灯箱放大），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），键盘焦点在按钮层显示独立焦点环而不覆盖选中描边，含 `pending / running / failed` 状态与重试。
   - `ImpactList`：上游改动影响范围与逐项处置列表，展示受影响项标题、类别标签（`tone="neutral | warning | danger"`）、受影响数量，并通过 `SegmentedTabs` 切换逐项处置策略（`dispositions` / `onDispositionChange`）。
 
 ### 2. 样式三层分工与门禁

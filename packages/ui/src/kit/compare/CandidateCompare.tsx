@@ -1,8 +1,10 @@
-import { Check, ChevronRight, RotateCw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, ChevronRight, RotateCw, ZoomIn } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { scoped } from '../../i18n'
 import { StatusWord } from '../content/StatusWord'
 import { Button, Spinner } from '../controls/Button'
+import { IconButton } from '../controls/IconButton'
+import { ImageLightbox } from '../media/ZoomImage'
 import styles from './CandidateCompare.module.css'
 
 const t = scoped('kit')
@@ -32,11 +34,16 @@ export interface CandidateCompareItem {
 	readonly selectedOptionId?: string | null
 	readonly onRetry?: () => void
 	readonly retryLabel?: string
+	readonly footer?: ReactNode
 }
 
 export interface CandidateCompareProps {
 	items: readonly CandidateCompareItem[]
 	onSelect: (itemId: string, optionId: string) => void
+	/** 'grid' 为多列对比网格（默认），'single' 为单卡通栏详情态 */
+	layout?: 'grid' | 'single'
+	/** 开启后悬停/聚焦候选项浮现查看大图灯箱按钮 */
+	zoomable?: boolean
 	empty?: ReactNode
 	className?: string
 	testId?: string
@@ -48,10 +55,13 @@ export interface CandidateCompareProps {
 export function CandidateCompare({
 	items,
 	onSelect,
+	layout = 'grid',
+	zoomable = false,
 	empty,
 	className,
 	testId,
 }: CandidateCompareProps) {
+	const [lightbox, setLightbox] = useState<{ src: string; alt: string }>()
 	const classes = [styles.root, className].filter(Boolean).join(' ')
 	if (items.length === 0) {
 		return (
@@ -62,11 +72,32 @@ export function CandidateCompare({
 	}
 	return (
 		<div className={classes} data-testid={testId}>
-			<div className={styles.grid}>
+			<div className={layout === 'single' ? styles.single : styles.grid}>
 				{items.map((item) => (
-					<CompareCard key={item.id} item={item} onSelect={onSelect} />
+					<CompareCard
+						key={item.id}
+						item={item}
+						onSelect={onSelect}
+						onZoom={
+							zoomable
+								? (option) =>
+										setLightbox({
+											src: option.src,
+											alt: option.alt ?? `${item.label} · ${option.label}`,
+										})
+								: undefined
+						}
+					/>
 				))}
 			</div>
+			{zoomable ? (
+				<ImageLightbox
+					open={Boolean(lightbox)}
+					src={lightbox?.src ?? ''}
+					alt={lightbox?.alt ?? ''}
+					onClose={() => setLightbox(undefined)}
+				/>
+			) : null}
 		</div>
 	)
 }
@@ -74,9 +105,11 @@ export function CandidateCompare({
 function CompareCard({
 	item,
 	onSelect,
+	onZoom,
 }: {
 	item: CandidateCompareItem
 	onSelect: CandidateCompareProps['onSelect']
+	onZoom?: (option: CandidateOption) => void
 }) {
 	const aspect = item.aspect ?? 'portrait'
 	const running = item.status === 'running'
@@ -137,33 +170,41 @@ function CompareCard({
 				<div className={styles.pair}>
 					{item.options.map((option) => {
 						const selected = option.id === item.selectedOptionId
+						const alt = option.alt ?? `${item.label} · ${option.label}`
 						return (
-							<button
-								key={option.id}
-								type="button"
-								className={styles.option}
-								data-compare-option={option.id}
-								data-current={option.isCurrent || undefined}
-								aria-pressed={selected}
-								onClick={() => onSelect(item.id, option.id)}
-							>
-								<span className={styles.image} data-compare-image="">
-									<img
-										src={option.src}
-										alt={option.alt ?? `${item.label} · ${option.label}`}
-										decoding="async"
-									/>
-									{selected ? (
-										<span className={styles.check} aria-hidden="true">
-											<Check size={14} strokeWidth={1.8} aria-hidden="true" />
-										</span>
+							<div key={option.id} className={styles.optionWrap}>
+								<button
+									type="button"
+									className={styles.option}
+									data-compare-option={option.id}
+									data-current={option.isCurrent || undefined}
+									aria-pressed={selected}
+									onClick={() => onSelect(item.id, option.id)}
+								>
+									<span className={styles.image} data-compare-image="">
+										<img src={option.src} alt={alt} decoding="async" />
+										{selected ? (
+											<span className={styles.check} aria-hidden="true">
+												<Check size={14} strokeWidth={1.8} aria-hidden="true" />
+											</span>
+										) : null}
+									</span>
+									<span className={styles.optionLabel}>{option.label}</span>
+									{option.warning && !(failed && item.statusText) ? (
+										<span className={styles.warning}>{option.warning}</span>
 									) : null}
-								</span>
-								<span className={styles.optionLabel}>{option.label}</span>
-								{option.warning && !(failed && item.statusText) ? (
-									<span className={styles.warning}>{option.warning}</span>
+								</button>
+								{onZoom ? (
+									<IconButton
+										icon={ZoomIn}
+										size="sm"
+										variant="secondary"
+										label={t('查看大图')}
+										className={styles.zoomBtn}
+										onClick={() => onZoom(option)}
+									/>
 								) : null}
-							</button>
+							</div>
 						)
 					})}
 					{inlineFailed && (item.statusText || item.onRetry) ? (
@@ -183,6 +224,7 @@ function CompareCard({
 					) : null}
 				</div>
 			) : null}
+			{item.footer ? <div className={styles.footer}>{item.footer}</div> : null}
 		</section>
 	)
 }

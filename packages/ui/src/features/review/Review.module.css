@@ -70,18 +70,12 @@
 	display: grid;
 	grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
 	gap: var(--space-2);
-	line-height: 1.8;
-	font-size: var(--text-16);
+	line-height: 1.75;
+	font-size: var(--text-14);
 }
 .paragraph p {
 	margin: 0;
 	white-space: pre-wrap;
-}
-.mark {
-	border-radius: var(--radius-inset);
-	padding: var(--space-1) var(--space-2);
-	background: var(--surface-sunken);
-	font-size: var(--text-13);
 }
 .samples {
 	display: grid;
@@ -101,6 +95,11 @@
 	cursor: pointer;
 }
 .description {
+	background: transparent;
+	border: none;
+	padding: 0;
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
 	text-align: start;
 	white-space: pre-wrap;
 	cursor: text;
@@ -124,4 +123,58 @@
 .issue {
 	color: var(--color-error);
 	font-size: var(--text-13);
+}
+.choiceMeta {
+	display: grid;
+	gap: var(--space-px-2);
+	min-width: 0;
+	flex: 1;
+}
+.choiceTitle {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.choiceSub {
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-12);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.choiceCheck {
+	flex: none;
+	color: var(--color-primary);
+}
+.kvGroup {
+	display: grid;
+}
+.kvGroup > :not(:first-child) {
+	border-top: 1px solid var(--hairline);
+}
+.expandRow {
+	width: 100%;
+	justify-content: space-between;
+}
+.usageGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--pane-w-260), 1fr));
+	gap: var(--space-2) var(--space-4);
+}
+.selectedGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--pane-w-320), 1fr));
+	gap: var(--space-3);
+}
+.selectedItem {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-inset);
+	background: var(--surface-sunken);
 }

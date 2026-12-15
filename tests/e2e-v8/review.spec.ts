@@ -151,10 +151,12 @@ test('审阅与回看：目录、插图、画风、造型', async () => {
 				await b('取消全选').click()
 				await b('全选').click()
 				await b('插图 2').click()
+				await page.getByTestId('source-image').first().hover()
 				await b('分类与说明').first().click()
 				await page.getByLabel('分类', { exact: true }).fill('地点')
 				await page.getByLabel('说明', { exact: true }).fill('灯塔与海湾')
 				await b('完成').click()
+				await page.mouse.move(0, 0)
 				await shot('review-illustrations')
 				await b('上传参考图').click()
 				await page
@@ -212,6 +214,7 @@ test('审阅与回看：目录、插图、画风、造型', async () => {
 				await page
 					.getByLabel('描述', { exact: true })
 					.fill('低饱和的港口和偏冷的水彩夜色')
+				await b('添加排除词').click()
 				await page.getByLabel('排除词').fill('高饱和霓虹')
 				await b('添加').click()
 				await b('完成').click()
@@ -264,6 +267,7 @@ test('审阅与回看：目录、插图、画风、造型', async () => {
 				await stage('主要角色')
 				await expect(page.getByTestId('visual')).toContainText('回看主要角色')
 				await shot('revisit-characters')
+				await b('带意见重出候选').click()
 				await page.getByLabel('修改意见').fill('保留深色风衣')
 				await b('带意见重出候选').click()
 				await expect(page.getByTestId('selected-pictures')).toContainText(
@@ -304,6 +308,7 @@ test('审阅与回看：目录、插图、画风、造型', async () => {
 				await expect(page.getByTestId('visual')).toContainText(
 					'参考：画风库 · 雾港夜色',
 				)
+				await expect(page.getByText('已设为制作参考')).toHaveCount(0)
 				await shot('revisit-library')
 				await back()
 				await stage('导入')

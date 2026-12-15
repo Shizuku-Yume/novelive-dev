@@ -8,19 +8,29 @@ import { Button, ImpactList, SegmentedTabs } from '../../kit'
 import type { ReviewDraft, ReviewProps } from './api'
 import s from './Review.module.css'
 
+export type ImpactChoice = 'restart_new' | 'finish_old'
+
 export function Impact({
 	draft,
 	scope,
 	data,
 	done,
+	inlineActions = true,
+	choice: controlledChoice,
+	onChoiceChange,
 }: {
 	draft: ReviewDraft
 	scope: Scope
 	data: ReviewProps['data']
 	done: () => void
+	inlineActions?: boolean
+	choice?: ImpactChoice
+	onChoiceChange?: (next: ImpactChoice) => void
 }) {
 	const { t } = useTranslation('review')
-	const [choice, choose] = useState<'restart_new' | 'finish_old'>('finish_old')
+	const [localChoice, setLocalChoice] = useState<ImpactChoice>('finish_old')
+	const choice = controlledChoice ?? localChoice
+	const choose = onChoiceChange ?? setLocalChoice
 	const visual = !!draft.content?.visual
 	const affected = scope.affectedTasks.length > 0
 	const apply = (redraw: boolean) =>
@@ -93,23 +103,25 @@ export function Impact({
 					onChange={choose}
 				/>
 			)}
-			<div className={s.lineup}>
-				<Button
-					variant="primary"
-					disabled={draft.busy || !scope.diff.length}
-					onClick={() => apply(false)}
-				>
-					{visual ? t('只采用新依据，保留现有画面') : t('应用修改')}
-				</Button>
-				{visual && (
+			{inlineActions && (
+				<div className={s.lineup}>
 					<Button
-						disabled={draft.busy || !scope.assetIds.length}
-						onClick={() => apply(true)}
+						variant="primary"
+						disabled={draft.busy || !scope.diff.length}
+						onClick={() => apply(false)}
 					>
-						{t('重画列出范围')}
+						{visual ? t('只采用新依据，保留现有画面') : t('应用修改')}
 					</Button>
-				)}
-			</div>
+					{visual && (
+						<Button
+							disabled={draft.busy || !scope.assetIds.length}
+							onClick={() => apply(true)}
+						>
+							{t('重画列出范围')}
+						</Button>
+					)}
+				</div>
+			)}
 		</div>
 	)
 }

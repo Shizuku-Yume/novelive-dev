@@ -15,6 +15,12 @@
 	gap: var(--space-5);
 }
 
+.single {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-5);
+}
+
 /* ---- 单卡：raised 底 + glass 描边 + 微影 ---- */
 .card {
 	--ratio: 3 / 4;
@@ -73,6 +79,7 @@
 	display: inline-flex;
 	flex: none;
 	align-items: center;
+	margin-left: auto;
 	gap: var(--space-px-2);
 	padding: var(--space-1) var(--space-2);
 	border-radius: var(--radius-control);
@@ -82,6 +89,10 @@
 	transition:
 		color var(--dur-fast) var(--ease-out),
 		background var(--dur-fast) var(--ease-out);
+}
+
+.meta + .detail {
+	margin-left: 0;
 }
 
 .detail:hover {
@@ -108,34 +119,70 @@
 /* ---- 并排图对：按素材比例定宽（≤ 220 * ratio），绝不按卡宽裁切或单图铺满整卡 ---- */
 .pair {
 	display: flex;
-	align-items: flex-end;
+	align-items: flex-start;
 	gap: var(--space-4);
+	min-width: 0;
+}
+
+.optionWrap {
+	position: relative;
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	width: min(100%, calc(var(--compare-image-h) * var(--ratio)));
 	min-width: 0;
 }
 
 .option {
 	display: flex;
-	flex: 0 1 auto;
 	flex-direction: column;
 	align-items: stretch;
-	width: min(100%, calc(var(--compare-image-h) * var(--ratio)));
+	width: 100%;
 	min-width: 0;
 	padding: 0;
 	border-radius: var(--radius-media-tile);
 	text-align: center;
 }
 
+.zoomBtn {
+	position: absolute;
+	top: var(--space-2);
+	left: var(--space-2);
+	z-index: 2;
+	opacity: 0;
+	pointer-events: none;
+	background: var(--surface-overlay);
+	box-shadow: var(--shadow-raised);
+	transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.optionWrap:is(:hover, :focus-within) .zoomBtn,
+.zoomBtn:is(:hover, :focus-within) {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* 单图失败态与 .option 共享同一比例基宽与收缩权重，保证「保留当前图」与双图卡严格同尺 */
 .statusInline {
 	display: flex;
-	flex: 1 0 var(--kv-label-w-wide);
+	flex: 0 1 auto;
 	flex-direction: column;
 	align-items: flex-start;
 	justify-content: center;
 	align-self: center;
+	width: min(100%, calc(var(--compare-image-h) * var(--ratio)));
 	gap: var(--space-3);
 	min-width: 0;
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-13);
+}
+
+.footer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--hairline);
 }
 
 .image {
