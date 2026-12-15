@@ -122,6 +122,43 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 						errorMessage: '资产编号格式无效，应为有效的资产标识。',
 					})
 				}
+				const head = asset.id.split('/')[0]
+				if (
+					(asset.kind === 'character' || asset.kind === 'expression') &&
+					asset.characterId &&
+					asset.characterId !== head
+				) {
+					return artError<ArtDirectDetails>(
+						`角色编号「${asset.characterId}」与资产编号「${asset.id}」首段「${head}」不一致。`,
+						{
+							chapterId: params.chapterId,
+							sceneId: params.sceneId,
+							directivesApplied: 0,
+							sceneUpdated: false,
+							plannedAssetIds: [],
+							mergedExpressions: {},
+							errorMessage: '角色编号与资产编号首段不一致。',
+						},
+					)
+				}
+				if (
+					(asset.kind === 'location' || asset.kind === 'variant') &&
+					asset.locationId &&
+					asset.locationId !== head
+				) {
+					return artError<ArtDirectDetails>(
+						`地点编号「${asset.locationId}」与资产编号「${asset.id}」首段「${head}」不一致。`,
+						{
+							chapterId: params.chapterId,
+							sceneId: params.sceneId,
+							directivesApplied: 0,
+							sceneUpdated: false,
+							plannedAssetIds: [],
+							mergedExpressions: {},
+							errorMessage: '地点编号与资产编号首段不一致。',
+						},
+					)
+				}
 			}
 
 			for (const directive of params.directives) {
@@ -256,15 +293,28 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 
 			const plannedAssetIds: string[] = []
 			for (const asset of merged.newAssets) {
+				const [firstSeg, secondSeg] = asset.id.split('/')
+				const resolvedCharacterId =
+					asset.kind === 'character' || asset.kind === 'expression'
+						? (asset.characterId ?? firstSeg)
+						: asset.characterId
+				const resolvedOutfitId =
+					asset.kind === 'character' || asset.kind === 'expression'
+						? secondSeg
+						: undefined
+				const resolvedLocationId =
+					asset.kind === 'location' || asset.kind === 'variant'
+						? (asset.locationId ?? firstSeg)
+						: asset.locationId
 				const inferredBase =
 					asset.base ??
 					(asset.kind === 'expression'
 						? `${assetPrefixOf(asset.id)}/neutral`
-						: asset.kind === 'variant' && asset.locationId
+						: asset.kind === 'variant' && resolvedLocationId
 							? resolveLocationBaseAssetId(
 									ctx.project,
 									ctx.workId,
-									asset.locationId,
+									resolvedLocationId,
 								)
 							: undefined)
 				signal?.throwIfAborted()
@@ -279,8 +329,11 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					status: 'pending',
 					metadata: {
 						planned: true,
-						characterId: asset.characterId,
-						locationId: asset.locationId,
+						...(resolvedCharacterId
+							? { characterId: resolvedCharacterId }
+							: {}),
+						...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
+						...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
 						description: asset.description,
 						...(asset.reason ? { reason: asset.reason } : {}),
 						chapterId: params.chapterId,

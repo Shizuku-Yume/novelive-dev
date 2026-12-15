@@ -3,6 +3,7 @@ import type { Scene, ScriptLine, StageAction } from '@novelive/format/script'
 import { assetCardLabel } from '../../../domain/assets'
 import { ASSET_KIND_LABELS } from './labels'
 import type {
+	ArtPromptInput,
 	DirectiveInputItem,
 	ExistingAssetCandidate,
 	PlannedAssetInputItem,
@@ -11,7 +12,6 @@ import type {
 const THREE_SEGMENT_ID_RE = /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*){2}$/
 const TWO_SEGMENT_ID_RE = /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/
 const CG_ID_RE = /^cg-[a-z0-9][a-z0-9_-]*$/
-
 const normalizeDescription = (value: string): string =>
 	value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
 
@@ -190,6 +190,24 @@ export function validatePlannedAssetId(
 	}
 	return null
 }
+export function validatePaintAssetId(
+	id: string,
+	kind: ArtPromptInput['kind'],
+): string | null {
+	if (kind === 'main-visual') {
+		if (id !== 'main_visual' && id !== 'main-visual' && id !== 'style') {
+			return `资产编号「${id}」格式无效：主视觉必须使用 "main_visual"（请勿使用作品编号或自定义名称）。`
+		}
+		return null
+	}
+	if (kind === 'character') {
+		if (!TWO_SEGMENT_ID_RE.test(id) && !THREE_SEGMENT_ID_RE.test(id)) {
+			return `资产编号「${id}」格式无效：角色立绘基准必须为「角色/造型/表情」或「角色/造型」小写标识（如 jiang_xiaoman/default/neutral）。`
+		}
+		return null
+	}
+	return validatePlannedAssetId(id, kind)
+}
 export function applyDirectivesToScene(
 	scene: Scene,
 	directives: readonly DirectiveInputItem[],
@@ -197,13 +215,16 @@ export function applyDirectivesToScene(
 	const anchored = new Map<string, number>()
 	scene.lines.forEach((line, index) => {
 		if (line.type !== 'action' && line.id) {
-			anchored.set(line.id, index)
+			anchored.set(line.id.toLowerCase(), index)
 		}
 	})
 	const inserts = new Map<number, StageAction[]>()
 	for (const directive of directives) {
-		const at =
-			directive.afterLineId === '' ? -1 : anchored.get(directive.afterLineId)
+		const normalizedAfter = directive.afterLineId
+			.trim()
+			.replace(/^#/, '')
+			.toLowerCase()
+		const at = normalizedAfter === '' ? -1 : anchored.get(normalizedAfter)
 		if (at === undefined) {
 			throw new Error(
 				`锚点行号「${directive.afterLineId}」不存在于当前场景中。`,

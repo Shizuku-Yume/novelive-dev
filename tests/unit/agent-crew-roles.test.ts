@@ -1519,7 +1519,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 		it('discards a late image result after the painter session is stopped', async () => {
 			const { project } = await makeTempProject('late-image-stop')
-			const session = createRoleSession(project, 'painter', 'style', WORK_ID)
+			const session = createRoleSession(
+				project,
+				'painter',
+				'chapter',
+				CHAPTER_1,
+			)
 			const started = Promise.withResolvers<void>()
 			const finishImage = Promise.withResolvers<Buffer>()
 			const box = makeToolbox({

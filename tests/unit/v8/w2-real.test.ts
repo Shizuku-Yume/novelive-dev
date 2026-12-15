@@ -79,7 +79,9 @@ it('W2 本机真实模型：原创三章 TXT 经命令注册表制作、发布�
 		vi.stubGlobal('fetch', observe)
 		await using runtime = creator(join(root, 'application'))
 		const { call } = runtime
-		await configure(call, baseUrl, key)
+		await configure(call, baseUrl, key, {
+			fast: process.env.NL_REAL_FAST_MODEL,
+		})
 		const book = await call('import.file', {
 			sourcePath: resolve('tests/fixtures/real-short-book/short-book.txt'),
 			title: '纸鸢渡',

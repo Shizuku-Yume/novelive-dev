@@ -277,9 +277,10 @@ export async function registerPainterCandidate(
 						input.groupId ??
 						getActiveAssetCandidateGroup(project, input.workId) ??
 						createAssetCandidateGroup(project, input.workId, [input.assetId])
-					const asset =
-						project.store.getAsset(input.workId, input.assetId) ??
-						project.store.upsertAsset({
+					const existing = project.store.getAsset(input.workId, input.assetId)
+					let asset: AssetRecord
+					if (!existing) {
+						asset = project.store.upsertAsset({
 							workId: input.workId,
 							assetId: input.assetId,
 							kind: input.kind,
@@ -291,6 +292,33 @@ export async function registerPainterCandidate(
 							depicts: input.depicts,
 							metadata: input.metadata,
 						})
+					} else if (
+						input.metadata &&
+						(
+							['characterId', 'outfitId', 'locationId', 'chapterId'] as const
+						).some(
+							(key) =>
+								input.metadata?.[key] !== undefined &&
+								existing.metadata[key] === undefined,
+						)
+					) {
+						asset = project.store.upsertAsset({
+							workId: existing.workId,
+							assetId: existing.assetId,
+							kind: existing.kind,
+							scopeLevel: existing.scopeLevel,
+							scopeId: existing.scopeId,
+							baseAssetId: existing.baseAssetId,
+							filePath: existing.filePath,
+							status: existing.status,
+							currentContent: existing.currentContent,
+							revision: existing.revision,
+							depicts: existing.depicts,
+							metadata: { ...input.metadata, ...existing.metadata },
+						})
+					} else {
+						asset = existing
+					}
 					const candidate: AssetCandidate = {
 						candidateId,
 						groupId,

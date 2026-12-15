@@ -63,7 +63,12 @@ export const preset: WriterPreset = {
 	],
 }
 
-export async function configure(call: Call, baseUrl: string, apiKey: string) {
+export async function configure(
+	call: Call,
+	baseUrl: string,
+	apiKey: string,
+	models?: { fast?: string },
+) {
 	const providerId = 'w2'
 	const ref = (modelId: string) => ({ providerId, modelId })
 	const text = (id: string, contextWindow: number) => ({
@@ -75,8 +80,13 @@ export async function configure(call: Call, baseUrl: string, apiKey: string) {
 	})
 	const main = 'devin-swe-2-1',
 		writing = 'devin-swe-2',
-		fast = 'deepseek-v4.1-flash',
+		fast = models?.fast || 'deepseek-v4.1-flash',
 		image = 'gpt-image-2.6-sunburst'
+	const textModels = [
+		text(main, 256000),
+		text(writing, 65536),
+		...(fast !== main && fast !== writing ? [text(fast, 1000000)] : []),
+	]
 	await call('config.update', {
 		providers: [
 			{
@@ -87,9 +97,7 @@ export async function configure(call: Call, baseUrl: string, apiKey: string) {
 				baseUrl,
 				apiKey,
 				models: [
-					text(main, 256000),
-					text(writing, 65536),
-					text(fast, 1000000),
+					...textModels,
 					{
 						kind: 'image',
 						id: image,

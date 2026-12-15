@@ -15,6 +15,13 @@
 - **`mood`**：通过光线、色彩与视觉氛围呈现的情绪基调，而非抽象心理分析。
 - **`expressionCue`（仅表情差分必填）**：用**眉、眼、口的具体形态变化**描述目标表情（不写空泛情绪词）。表情差分**只修改眉、眼、口**，其余发型、服装、姿态与轮廓必须与基准立绘像素级对齐。
 
+## 1.5 资产编号与归属规范（调用 `art_paint` 必填）
+
+- **主视觉（`kind: "main-visual"`）**：`assetId` 固定使用 `main_visual`，绝不使用作品编号或自定义名称。
+- **角色立绘基准与表情差分（`character` / `expression`）**：`assetId` 必须使用 `角色ID/造型ID/表情ID`（如 `jiang_xiaoman/default/neutral`；基准立绘亦可用两段 `角色ID/造型ID`），首段与设定集角色 ID 一致。
+- **地点背景与变体（`location` / `variant`）**：`assetId` 必须使用 `地点ID/变体ID`（如 `workshop/day`），首段与设定集地点 ID 一致。
+- **章节事件 CG（`cg`）**：`assetId` 必须以 `cg-` 开头（如 `cg-bamboo-tube`），在非章节会话中绘制时必须传入所属 `chapterId`。
+
 ## 2. 构图与提示词红线
 
 1. **严禁填写画风词、质量词与负面提示词**

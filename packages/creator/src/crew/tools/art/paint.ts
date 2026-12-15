@@ -34,7 +34,7 @@ import {
 } from '../../../domain/execution'
 import { type AssetKind, DomainProjectError } from '../../../domain/project'
 import { roleDisplayName } from '../crew-sync'
-import { assetPrefixOf } from './directives'
+import { assetPrefixOf, validatePaintAssetId } from './directives'
 import { artError, translateArtError } from './errors'
 import {
 	defaultAssetFilePath,
@@ -80,7 +80,9 @@ const artPaintSchema = obj({
 	description: opt(str()),
 	baseAssetId: opt(str({ minLength: 1 })),
 	characterId: opt(str({ minLength: 1 })),
+	outfitId: opt(str({ minLength: 1 })),
 	locationId: opt(str({ minLength: 1 })),
+	chapterId: opt(str({ minLength: 1 })),
 	keep: opt(arr(str())),
 	retryNote: opt(str()),
 	quality: opt(oneOf(['standard', 'hd'] as const)),
@@ -248,10 +250,109 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					},
 				)
 			}
+			const idError = validatePaintAssetId(params.assetId, params.kind)
+			if (idError) {
+				return artError<ArtPaintDetails>(idError, {
+					assetId: params.assetId,
+					checkPassed: false,
+					referenceCount: 0,
+					errorMessage: idError,
+				})
+			}
 
-			const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
+			const existingAsset = ctx.project.store.getAsset(
+				ctx.workId,
+				params.assetId,
+			)
+			const session = ctx.project.store.getSession(ctx.sessionId)
 			const attempt = currentAttempt(ctx.project, ctx.workId, params.assetId)
 			const frozen = attempt?.input
+
+			const [firstSeg, secondSeg] = params.assetId.split('/')
+			let resolvedCharacterId: string | undefined
+			let resolvedOutfitId: string | undefined
+			let resolvedLocationId: string | undefined
+			let resolvedChapterId: string | undefined
+
+			if (params.kind === 'character' || params.kind === 'expression') {
+				if (params.characterId && params.characterId !== firstSeg) {
+					const msg = `角色编号「${params.characterId}」与资产编号「${params.assetId}」首段「${firstSeg}」不一致。`
+					return artError<ArtPaintDetails>(msg, {
+						assetId: params.assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage: '角色编号与资产编号首段不一致。',
+					})
+				}
+				if (params.outfitId && params.outfitId !== secondSeg) {
+					const msg = `造型编号「${params.outfitId}」与资产编号「${params.assetId}」次段「${secondSeg}」不一致。`
+					return artError<ArtPaintDetails>(msg, {
+						assetId: params.assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage: '造型编号与资产编号次段不一致。',
+					})
+				}
+				resolvedCharacterId =
+					params.characterId ??
+					(typeof existingAsset?.metadata.characterId === 'string'
+						? existingAsset.metadata.characterId
+						: undefined) ??
+					firstSeg
+				resolvedOutfitId =
+					params.outfitId ??
+					(typeof existingAsset?.metadata.outfitId === 'string'
+						? existingAsset.metadata.outfitId
+						: undefined) ??
+					secondSeg
+			} else if (params.kind === 'location' || params.kind === 'variant') {
+				if (params.locationId && params.locationId !== firstSeg) {
+					const msg = `地点编号「${params.locationId}」与资产编号「${params.assetId}」首段「${firstSeg}」不一致。`
+					return artError<ArtPaintDetails>(msg, {
+						assetId: params.assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage: '地点编号与资产编号首段不一致。',
+					})
+				}
+				resolvedLocationId =
+					params.locationId ??
+					(typeof existingAsset?.metadata.locationId === 'string'
+						? existingAsset.metadata.locationId
+						: undefined) ??
+					firstSeg
+			} else if (params.kind === 'cg') {
+				resolvedChapterId =
+					params.chapterId ??
+					(typeof existingAsset?.metadata.chapterId === 'string'
+						? existingAsset.metadata.chapterId
+						: undefined) ??
+					frozen?.chapterId ??
+					(session?.anchorKind === 'chapter' ? session.anchorId : undefined)
+				if (!resolvedChapterId) {
+					const msg =
+						'绘制事件 CG 必须归属具体章节：请在章节会话中绘制，或传入有效的 chapterId。'
+					return artError<ArtPaintDetails>(msg, {
+						assetId: params.assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage: msg,
+					})
+				}
+				if (!ctx.project.store.getChapter(ctx.workId, resolvedChapterId)) {
+					const msg = `找不到章节「${resolvedChapterId}」，请传入当前作品中已存在的章节编号。`
+					return artError<ArtPaintDetails>(msg, {
+						assetId: params.assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage: '找不到事件 CG 所属的章节，请核对章节编号。',
+					})
+				}
+				resolvedCharacterId = params.characterId
+				resolvedLocationId = params.locationId
+			}
+
+			const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
 			const snapshot: StyleSnapshot | undefined = frozen?.styleSnapshotRef
 				? JSON.parse(
 						(await readFrozenBytes(ctx, frozen.styleSnapshotRef)).toString(
@@ -280,24 +381,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				? (ctx.targetDimensions?.portrait ?? DEFAULT_PORTRAIT_DIMENSIONS)
 				: (ctx.targetDimensions?.landscape ?? DEFAULT_LANDSCAPE_DIMENSIONS)
 
-			const entityId =
-				params.characterId ??
-				(params.assetId.includes('/')
-					? params.assetId.split('/')[0]
-					: undefined)
-			const locationEntityId =
-				params.locationId ??
-				(params.kind === 'location' || params.kind === 'variant'
-					? params.assetId.split('/')[0]
-					: undefined)
-
-			const character = entityId
-				? bible.character.find((item) => item.id === entityId)
+			const character = resolvedCharacterId
+				? bible.character.find((item) => item.id === resolvedCharacterId)
 				: undefined
-			const location = locationEntityId
-				? bible.location.find((item) => item.id === locationEntityId)
+			const location = resolvedLocationId
+				? bible.location.find((item) => item.id === resolvedLocationId)
 				: undefined
-
 			const assembledRefs: ArtPaintReference[] = []
 			const styleLimit = Math.min(ctx.maxStyleReferences ?? 3, 3)
 
@@ -522,7 +611,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				inputRef: {
 					assetId: params.assetId,
 					assetRevision: targetRevision,
-					chapterId: frozen?.chapterId,
+					chapterId: frozen?.chapterId ?? resolvedChapterId,
 					inputChapterRevision: frozen?.inputChapterRevision,
 					chapterSnapshotRef: frozen?.chapterSnapshotRef,
 					...(resolvedBaseAssetId ? { baseAssetId: resolvedBaseAssetId } : {}),
@@ -712,8 +801,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					assetId: params.assetId,
 					kind: dbKind,
 					metadata: {
-						characterId: params.characterId,
-						locationId: params.locationId,
+						...(resolvedCharacterId
+							? { characterId: resolvedCharacterId }
+							: {}),
+						...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
+						...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
+						...(resolvedChapterId ? { chapterId: resolvedChapterId } : {}),
 					},
 					imageData: checkResult.png,
 					baseAssetId: resolvedBaseAssetId,

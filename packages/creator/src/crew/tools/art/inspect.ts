@@ -31,7 +31,7 @@ import {
 import type { ProposalRecord } from '../../../domain/project'
 import { withAssetWriteLock } from '../../../domain/script'
 import { findOrCreateProducerSession, roleDisplayName } from '../crew-sync'
-import { artError } from './errors'
+import { artError, translateArtError } from './errors'
 import { CHECK_LABELS } from './labels'
 import { generatePlaceholderWebp } from './technical-check'
 import type { ArtToolsContext } from './types'
@@ -197,29 +197,48 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							ctx.workId,
 							params.assetId,
 						)
-						await adoptFormalAssetCandidate(ctx.project, {
-							beforeRecord: () =>
-								requireCurrentAttempt(
-									ctx.project,
-									ctx.workId,
-									attempt?.attemptId,
+						try {
+							await adoptFormalAssetCandidate(ctx.project, {
+								beforeRecord: () =>
+									requireCurrentAttempt(
+										ctx.project,
+										ctx.workId,
+										attempt?.attemptId,
+									),
+								workId: ctx.workId,
+								volumeId: ctx.volumeId,
+								assetId: params.assetId,
+								candidateId: targetVersionId,
+								sessionId: ctx.sessionId,
+								actor: ctx.role,
+								inspectionSummary: sanitizeCardText(
+									params.feedback || '美术总监视觉验收通过。',
 								),
-							workId: ctx.workId,
-							volumeId: ctx.volumeId,
-							assetId: params.assetId,
-							candidateId: targetVersionId,
-							sessionId: ctx.sessionId,
-							actor: ctx.role,
-							inspectionSummary: sanitizeCardText(
-								params.feedback || '美术总监视觉验收通过。',
-							),
-							metadata: {
-								auditScores: params.scores,
-								styleItems: params.styleItems,
-							},
-							signal,
-						})
-
+								metadata: {
+									auditScores: params.scores,
+									styleItems: params.styleItems,
+								},
+								signal,
+							})
+						} catch (error) {
+							if (
+								signal?.aborted ||
+								(error instanceof Error && error.name === 'AbortError')
+							) {
+								throw error
+							}
+							const msg = translateArtError(
+								error,
+								'正式采用候选版本时发生异常，请核对资产归属与画风状态。',
+							)
+							return artError<ArtInspectDetails>(msg, {
+								assetId: params.assetId,
+								versionId: params.versionId,
+								verdict: params.verdict,
+								feedback: params.feedback,
+								errorMessage: msg,
+							})
+						}
 						return {
 							content: [
 								{

@@ -471,7 +471,7 @@ export async function runStyleVisualPaint(
 		volumeId,
 		session: painterSession,
 		prompt: {
-			text: `请完成作品「${workTitle}」（${workId}）的首章视觉定调与主视觉绘制（锚点 style:${workId}），先查询风格设定与参考图，再调用 art_paint 生成主视觉与首章基准美术资产。`,
+			text: `请完成作品「${workTitle}」的首章视觉定调与主视觉绘制：先查询画风设定与参考图，再调用 art_paint 绘制主视觉样张（assetId 固定填 "main_visual"，kind 填 "main-visual"）。角色立绘、地点背景与章节 CG 须待画风确认后按正式画风统一绘制，本轮只绘制主视觉。`,
 			displaySummary: `绘制「${workTitle}」主视觉与首章视觉定调资产`,
 		},
 		inputHash: painterHash,

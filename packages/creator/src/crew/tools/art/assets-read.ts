@@ -20,7 +20,6 @@ import {
 	type AssetRecord,
 	type AssetStatus,
 } from '../../../domain/project'
-import { artError } from './errors'
 import { workScope } from './helpers'
 import {
 	ASSET_KIND_LABELS,
@@ -66,23 +65,37 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 			async execute(_toolCallId, params: AssetsReadArgs) {
 				const limit = params.limit ?? 30
 				if (params.action === 'list_candidates') {
-					if (!params.assetId)
-						return artError<AssetsReadDetails>('请指定要核对候选图的资产。', {
-							action: 'list_candidates',
-							assets: [],
-							registryMatches: [],
-						})
-					const candidates = listAssetCandidates(
-						ctx.project,
-						ctx.workId,
-						params.assetId,
-					).filter((candidate) => candidate.state === 'pending')
+					const candidates = params.assetId
+						? listAssetCandidates(
+								ctx.project,
+								ctx.workId,
+								params.assetId,
+							).filter((candidate) => candidate.state === 'pending')
+						: ctx.project.store
+								.listAssets(ctx.workId, {
+									...(params.kind ? { kind: params.kind } : {}),
+								})
+								.flatMap((asset) =>
+									listAssetCandidates(
+										ctx.project,
+										ctx.workId,
+										asset.assetId,
+									).filter((candidate) => candidate.state === 'pending'),
+								)
+								.slice(0, limit)
 					const text =
 						candidates.length === 0
 							? '没有待核对候选图。'
-							: candidates
-									.map((candidate) => `候选图 ${candidate.candidateId}`)
-									.join('\n')
+							: params.assetId
+								? candidates
+										.map((candidate) => `候选图 ${candidate.candidateId}`)
+										.join('\n')
+								: candidates
+										.map(
+											(candidate) =>
+												`${candidate.assetId}：候选图 ${candidate.candidateId}`,
+										)
+										.join('\n')
 					return {
 						content: [{ type: 'text', text }],
 						details: {
@@ -148,10 +161,16 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 					filtered.length === 0 && registryMatches.length === 0
 						? '当前筛选条件下暂无美术资产记录。'
 						: filtered
-								.map(
-									(asset, idx) =>
-										`${idx + 1}. ${asset.assetId}（${ASSET_KIND_LABELS[asset.kind]}｜${ASSET_STATUS_LABELS[asset.status]}）`,
-								)
+								.map((asset, idx) => {
+									const pendingCount = listAssetCandidates(
+										ctx.project,
+										ctx.workId,
+										asset.assetId,
+									).filter((c) => c.state === 'pending').length
+									const candidateSuffix =
+										pendingCount > 0 ? `｜待审候选 ${pendingCount} 张` : ''
+									return `${idx + 1}. ${asset.assetId}（${ASSET_KIND_LABELS[asset.kind]}｜${ASSET_STATUS_LABELS[asset.status]}${candidateSuffix}）`
+								})
 								.join('\n') ||
 							registryMatches
 								.map(

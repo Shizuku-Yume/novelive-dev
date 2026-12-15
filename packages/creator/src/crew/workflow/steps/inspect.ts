@@ -1,6 +1,10 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { sanitizeUserFacingError } from '../../../agent-runtime'
-import { assetCardLabel } from '../../../domain/assets'
+import {
+	assetCardLabel,
+	listAssetCandidates,
+	primaryStyle,
+} from '../../../domain/assets'
 import { ExecutionStore } from '../../../domain/execution'
 import type {
 	AssetPoolInspectInput,
@@ -223,6 +227,29 @@ export async function runStyleVisualInspection(
 		sessionId: supervisorSession.sessionId,
 		origin: supervisorSession.origin,
 	})
+	const styleAsset = primaryStyle(ctx.project, workId)
+	const styleCandidate = styleAsset
+		? listAssetCandidates(ctx.project, workId, styleAsset.assetId)
+				.filter((candidate) => candidate.state === 'pending')
+				.at(-1)
+		: undefined
+	let imageBlock: ImageContent | undefined
+	if (styleCandidate?.filePath) {
+		try {
+			if (await ctx.project.exists(styleCandidate.filePath)) {
+				const bytes = await ctx.project.readFile(styleCandidate.filePath)
+				imageBlock = {
+					type: 'image',
+					data: bytes.toString('base64'),
+					mimeType: styleCandidate.filePath.endsWith('.png')
+						? 'image/png'
+						: 'image/webp',
+				}
+			}
+		} catch {
+			imageBlock = undefined
+		}
+	}
 	const inspectResult = await ctx.runRoleTurn({
 		project: ctx.project,
 		runtime: ctx.runtime,
@@ -230,8 +257,9 @@ export async function runStyleVisualInspection(
 		volumeId,
 		session: supervisorSession,
 		prompt: {
-			text: `请验收作品「${workTitle}」（${workId}）的主视觉与首章视觉定调候选资产，调用 assets_read 查看候选版本，并通过 art_inspect 提交验收结论。`,
+			text: `请验收作品「${workTitle}」的主视觉与首章视觉定调候选资产${styleAsset ? `（${styleAsset.assetId}）` : ''}，调用 assets_read 查看待核对候选版本，对照画风设定与候选图通过 art_inspect 提交验收结论。`,
 			displaySummary: `验收「${workTitle}」主视觉与首章视觉定调候选资产`,
+			...(imageBlock ? { images: [imageBlock] } : {}),
 		},
 		inputHash: inspectHash,
 		signal,
