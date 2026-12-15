@@ -79,7 +79,12 @@ export function PendingImages({
 			setBusy(false)
 		}
 	}
-	const caption = item.kind === 'formal' ? label : item.instruction
+	const caption = [
+		label,
+		item.kind === 'candidates' ? item.instruction : undefined,
+	]
+		.filter(Boolean)
+		.join(' · ')
 	const loading = kind === 'candidates' && !base
 	return (
 		<section className={s.stack} data-testid="pending-images">

@@ -16,6 +16,7 @@ import { humanizeError } from '../../format/errors'
 import {
 	Button,
 	ChapterNav,
+	Checkbox,
 	Dialog,
 	ErrorNotice,
 	IconButton,
@@ -25,6 +26,7 @@ import {
 	SortableDragHandle,
 	SortableList,
 	StatusWord,
+	TextInput,
 	useToast,
 	WorkbenchPage,
 } from '../../kit'
@@ -301,6 +303,9 @@ function Page({
 	const [items, setItems] = useState<Pending[]>([])
 	const [list, showList] = useState(false)
 	const [groups, setGroups] = useState<SceneGroup[]>([])
+	const [markName, setMarkName] = useState('')
+	const [markCss, setMarkCss] = useState('')
+	const [markPerChar, setMarkPerChar] = useState(false)
 	const ticket = useRef(0)
 	const refs = useRef(new Map<string, HTMLElement>())
 	const active = scenes.find((scene) => scene.sceneId === sceneId) ?? scenes[0]
@@ -598,7 +603,9 @@ function Page({
 						}
 					>
 						{t('待选结果')}
-						{items.length ? ' · ' + items.length : ''}
+						{items.length + editor.chapter.markSuggestions.length
+							? ` · ${items.length + editor.chapter.markSuggestions.length}`
+							: ''}
 					</Button>
 					<StatusWord tone={state === 'failed' ? 'danger' : 'neutral'}>
 						{state === 'failed'
@@ -768,6 +775,7 @@ function Page({
 				}
 			>
 				<div className={s.stack}>
+					{error && <ErrorNotice error={{ message: error }} />}
 					{!groups.length &&
 						!items.length &&
 						!editor.chapter.markSuggestions.length && (
@@ -794,6 +802,9 @@ function Page({
 						item.kind === 'candidates' ? (
 							<PendingImages
 								item={item}
+								label={
+									editor.speakerNames[item.assetId.split('/')[0]] ?? t('背景')
+								}
 								workId={workId}
 								key={item.pendingId}
 								done={() => {
@@ -814,15 +825,22 @@ function Page({
 						),
 					)}
 					{editor.chapter.markSuggestions.map((mark) => (
-						<div key={mark.id} className={s.tools}>
+						<div
+							key={mark.id}
+							className={s.tools}
+							data-testid="mark-suggestion"
+						>
 							<strong>
 								{t('标记提案')} · {mark.name}
 							</strong>
+							<span className={s.muted}>
+								{mark.perChar ? t('逐字生效') : t('整段生效')}
+							</span>
 							{(['accept', 'reject'] as const).map((decision) => (
 								<Button
 									key={decision}
+									disabled={busy}
 									onClick={() => {
-										showList(false)
 										run(async () => {
 											await call('editor.resolveMark', {
 												...at,
@@ -831,6 +849,7 @@ function Page({
 												suggestionId: mark.id,
 												decision,
 											})
+											showList(false)
 											reload()
 										})
 									}}
@@ -840,6 +859,59 @@ function Page({
 							))}
 						</div>
 					))}
+					<div className={s.stack} data-testid="propose-mark">
+						<h3>{t('新建标记提案')}</h3>
+						<div className={s.tools}>
+							<TextInput
+								className={s.detailField}
+								value={markName}
+								onChange={setMarkName}
+								aria-label={t('标记名')}
+								placeholder={t('标记名')}
+							/>
+							<TextInput
+								className={s.detailField}
+								value={markCss}
+								onChange={setMarkCss}
+								aria-label={t('标记样式')}
+								placeholder={t('标记样式')}
+							/>
+							<Checkbox
+								checked={markPerChar}
+								onChange={setMarkPerChar}
+								label={t('逐字生效')}
+							/>
+							<Button
+								size="sm"
+								disabled={
+									busy ||
+									!/^[a-z][a-z0-9_-]*$/.test(markName.trim()) ||
+									!markCss.trim()
+								}
+								onClick={() =>
+									run(async () => {
+										await call('editor.proposeMarks', {
+											...at,
+											marks: [
+												{
+													name: markName.trim(),
+													css: markCss.trim(),
+													perChar: markPerChar,
+												},
+											],
+										})
+										setMarkName('')
+										setMarkCss('')
+										setMarkPerChar(false)
+										showList(false)
+										reload()
+									})
+								}
+							>
+								{t('提交标记提案')}
+							</Button>
+						</div>
+					</div>
 				</div>
 			</Dialog>
 			<Dialog

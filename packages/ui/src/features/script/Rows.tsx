@@ -569,6 +569,11 @@ function Inspector({
 						<Button size="sm" onClick={() => tag('whisper')}>
 							{t('耳语')}
 						</Button>
+						{Object.keys(editor.settings.customMarks).map((name) => (
+							<Button key={name} size="sm" onClick={() => tag(name)}>
+								{name}
+							</Button>
+						))}
 						<Button
 							size="sm"
 							onClick={() => update({ body: plain(line.body) })}

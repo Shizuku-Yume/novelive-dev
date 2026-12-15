@@ -198,6 +198,122 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 			expect(
 				(await callCreator(page, 'editor.pendingResults', at)).results,
 			).toHaveLength(0)
+			await page.keyboard.press('Escape')
+
+			// R619 卷内图：经旧 editor.imageRevision / regenerateImage 产生背景与角色候选，并在待选结果采用与丢弃
+			const bgRev = await callCreator(page, 'editor.imageRevision', {
+				workId,
+				assetId: 'corridor/day',
+			})
+			const bgRegen = await callCreator(page, 'editor.regenerateImage', {
+				workId,
+				assetId: 'corridor/day',
+				expectedRevision: bgRev.revision,
+				instruction: '夜雨灯影',
+				count: 2,
+			})
+			expect(bgRegen.status).toBe('candidates')
+			const charRev = await callCreator(page, 'editor.imageRevision', {
+				workId,
+				assetId: 'alice/casual/neutral',
+			})
+			const charRegen = await callCreator(page, 'editor.regenerateImage', {
+				workId,
+				assetId: 'alice/casual/neutral',
+				expectedRevision: charRev.revision,
+				instruction: '柔光立绘',
+				count: 2,
+			})
+			expect(charRegen.status).toBe('candidates')
+			await ui.getByRole('button', { name: /待选结果/ }).click()
+			await expect(groups).toHaveCount(2)
+			const editorBg = groups.filter({ hasText: '夜雨灯影' })
+			const editorChar = groups.filter({ hasText: '柔光立绘' })
+			await expect(editorBg.locator('img')).toHaveCount(2)
+			await expect(editorChar.locator('img')).toHaveCount(2)
+			await expect
+				.poll(() =>
+					editorBg
+						.locator('img')
+						.evaluateAll((images) =>
+							images.every(
+								(i) => i instanceof HTMLImageElement && i.naturalWidth > 0,
+							),
+						),
+				)
+				.toBe(true)
+			await editorBg.getByRole('button', { name: '采用画面 1' }).click()
+			await expect(editorBg).toHaveCount(0)
+			expect(
+				(
+					await callCreator(page, 'editor.imageRevision', {
+						workId,
+						assetId: 'corridor/day',
+					})
+				).revision,
+			).not.toBe(bgRev.revision)
+			await ui.getByRole('button', { name: /待选结果/ }).click()
+			await expect(groups).toHaveCount(1)
+			await expect(editorChar).toBeVisible()
+			await editorChar.getByRole('button', { name: '放弃这组画面' }).click()
+			await expect(groups).toHaveCount(0)
+			expect(
+				(await callCreator(page, 'editor.pendingResults', at)).results,
+			).toHaveLength(0)
+
+			// R619 标记提案：界面提交 editor.proposeMarks、采用与拒绝并回读 customMarks
+			await ui.getByRole('button', { name: /待选结果/ }).click()
+			const markForm = page.getByTestId('propose-mark')
+			await markForm.getByLabel('标记名', { exact: true }).fill('glow')
+			await markForm
+				.getByLabel('标记样式', { exact: true })
+				.fill('color: #ffa;')
+			await markForm.getByLabel('逐字生效', { exact: true }).check()
+			await markForm
+				.getByRole('button', { name: '提交标记提案', exact: true })
+				.click()
+			await expect(
+				ui.getByRole('button', { name: '待选结果 · 1', exact: true }),
+			).toBeVisible()
+			await ui.getByRole('button', { name: /待选结果/ }).click()
+			const suggestion = page.getByTestId('mark-suggestion')
+			await expect(suggestion).toContainText('标记提案 · glow')
+			await expect(suggestion).toContainText('逐字生效')
+			await suggestion
+				.getByRole('button', { name: '采用', exact: true })
+				.click()
+			await expect
+				.poll(
+					async () =>
+						(await callCreator(page, 'editor.snapshot', at)).settings
+							.customMarks.glow,
+				)
+				.toEqual({ css: 'color: #ffa;', perChar: true })
+			expect((await board()).markSuggestions).toEqual([])
+			await ui.getByRole('button', { name: /待选结果/ }).click()
+			await markForm.getByLabel('标记名', { exact: true }).fill('fade')
+			await markForm
+				.getByLabel('标记样式', { exact: true })
+				.fill('opacity: 0.7;')
+			await markForm
+				.getByRole('button', { name: '提交标记提案', exact: true })
+				.click()
+			await expect(
+				ui.getByRole('button', { name: '待选结果 · 1', exact: true }),
+			).toBeVisible()
+			await ui.getByRole('button', { name: /待选结果/ }).click()
+			await expect(suggestion).toContainText('标记提案 · fade')
+			await suggestion
+				.getByRole('button', { name: '拒绝', exact: true })
+				.click()
+			await expect
+				.poll(async () => (await board()).markSuggestions.length)
+				.toBe(0)
+			const marksAfter = (await callCreator(page, 'editor.snapshot', at))
+				.settings.customMarks
+			expect(marksAfter).toEqual({
+				glow: { css: 'color: #ffa;', perChar: true },
+			})
 		} finally {
 			await gate.close()
 			await server.close()

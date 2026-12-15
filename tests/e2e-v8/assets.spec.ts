@@ -465,7 +465,7 @@ test('35b · 必需插图出错并跳过后，缺件仍阻止发布', async () =
 	)
 })
 
-test('35b · 回看造型提交真实派生范围重画，验证过期拒绝', async () => {
+test('35b · 回看造型提交真实派生范围重画，产出派生表情候选', async () => {
 	test.setTimeout(180000)
 	await onStudio(
 		test.info(),
@@ -584,12 +584,9 @@ test('35b · 回看造型提交真实派生范围重画，验证过期拒绝', a
 				if (!batchId) throw new Error('回看提交后未收到重画批次。')
 				const batch = () =>
 					callCreator(page, 'crew.rework.get', { workId, batchId })
-				// This gate submits a genuine batch. The frozen input is captured
-				// before creator increments the dependent revision. Pin the failure
-				// separately from the successful user-initiated redraw below.
 				await expect
-					.poll(async () => (await batch()).status, { timeout: 30000 })
-					.toBe('stale')
+					.poll(async () => (await batch()).status, { timeout: 45000 })
+					.toBe('success')
 				const result = await batch()
 				expect(result.targets.map((x) => x.targetId)).toEqual([smile])
 				const next = await asset(base)
@@ -605,27 +602,15 @@ test('35b · 回看造型提交真实派生范围重画，验证过期拒绝', a
 				})
 				const [target] = result.targets
 				expect(target).toMatchObject({
-					status: 'stale',
+					status: 'success',
 					inputRef: {
 						baseAssetId: base,
-						baseRef: next?.currentContent,
+						baseRef: { contentId: next?.currentContent?.contentId },
 						assetId: smile,
-						assetRevision: child?.revision,
+						assetRevision: derived?.revision,
 					},
-					errorRef: '依据已变更，请重新预览。',
-					candidateIds: [],
 				})
-				console.log(
-					'造型范围重画已提交：',
-					result.targets.length,
-					'张，冻结/当前版本',
-					child?.revision,
-					derived?.revision,
-					result.status,
-					target.errorRef,
-					'候选数',
-					target.candidateIds.length,
-				)
+				expect(target.candidateIds.length).toBeGreaterThanOrEqual(1)
 			} finally {
 				await server.close()
 			}

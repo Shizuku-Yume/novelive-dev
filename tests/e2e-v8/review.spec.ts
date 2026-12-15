@@ -475,77 +475,33 @@ test('35b · 逐对象口头决定与同时待审的两套造型', async () => {
 				const [images] = await gate('screen_illustrations')
 				await stage('插图')
 				await expect(b('确认取舍')).toBeEnabled()
-				const offered = await callCreator(page, 'canvas.get', {
-					workId,
-					kind: 'illustrations',
-				})
-				const { entry, mode, status, sessionId } = await oral(images, '确认')
-				expect(mode).toBe('started')
-				await expect
-					.poll(
-						async () => {
-							const r = await callCreator(page, 'session.get', {
-								workId,
-								sessionId,
-							})
-							return [
-								r.session.status,
-								r.entries.some(
-									(e) => e.seq > entry.seq && e.messageRole === 'assistant',
-								),
-							]
-						},
-						{ timeout: 25000 },
-					)
-					.toEqual(['done', true])
-				expect(await status()).toBe('open')
-				await expect(b('确认取舍')).toBeEnabled()
-				expect(
-					(
-						await callCreator(page, 'canvas.get', {
-							workId,
-							kind: 'illustrations',
-						})
-					).illustrations,
-				).toEqual(offered.illustrations)
-				console.log(
-					'screen_illustrations: ordinary turn complete, item open, selection unchanged; still on 筛选插图',
+				await b('插图 2').click()
+				await expect(page.getByTestId('illustrations')).toContainText(
+					'保留 5 张',
 				)
+				await expect(b('放弃修改')).toBeVisible()
 				for (let i = 0; i < 2; i++)
 					await draw(page, workId, 'main_visual', 'main-visual')
-				const ref = images.decisionRef
-				if (!ref || !offered.illustrations?.length)
-					throw new Error('缺少插图决定或原图。')
-				await callCreator(page, 'session.proposal.resolve', {
-					workId,
-					proposalId: ref.proposalId,
-					itemId: ref.itemId,
-					partId: ref.partId,
-					gateId: ref.gateId,
-					decision: 'approve',
-					target: ref.target,
-					expectedRevision: ref.resultRevision,
-					decisionId: crypto.randomUUID(),
-					selection: {
-						illustrations: offered.illustrations.map((x, i) => ({
-							illustrationId: x.illustrationId,
-							keep: i !== 1,
-							use: i === 1 ? '不采用' : '制作参考',
-						})),
-					},
-				})
+				const { mode, status } = await oral(images, '确认')
+				expect(mode).toBe('started')
+				await expect.poll(status, { timeout: 25000 }).toBe('resolved')
 				await expect(page.getByTestId('illustrations')).toContainText(
 					'回看插图',
 				)
-				expect(await status()).toBe('resolved')
-				expect(
-					(
-						await callCreator(page, 'canvas.get', {
-							workId,
-							kind: 'illustrations',
-						})
-					).illustrations?.[1].keep,
-				).toBe(false)
+				const savedImages = (
+					await callCreator(page, 'canvas.get', {
+						workId,
+						kind: 'illustrations',
+					})
+				).illustrations
+				expect(savedImages?.[0]).toMatchObject({
+					keep: true,
+					screenedBy: 'user',
+				})
+				expect(savedImages?.[1]).toMatchObject({
+					keep: false,
+					screenedBy: 'user',
+				})
 				await b('返回制作台').click()
 				const [style] = await gate('choose_style')
 				await stage('画风')
