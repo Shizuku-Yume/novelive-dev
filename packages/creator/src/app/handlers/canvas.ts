@@ -22,20 +22,21 @@ async function buildCanvasSnapshot(
 	project: DomainProject,
 	workId: string,
 	kind: NonNullable<CommandInput<'canvas.get'>['kind']>,
+	outline: CommandOutput<'workflow.outline.get'> | undefined,
 ): Promise<CommandOutput<'canvas.get'>> {
 	const work = project.store.getWork(workId)
 	if (!work) {
 		throw new DomainProjectError('not_found', '找不到作品', workId)
 	}
 	const clearedGates = listClearedGates(project, workId)
-	if (kind === 'outline') {
-		const chapters = project.store.listChapters(workId)
+	if (outline) {
+		const { chapters, total } = outline
 		return {
 			workId,
 			kind,
 			confirmed: clearedGates.has('outline'),
 			title: '分卷与章节大纲',
-			summary: `共 ${chapters.length} 章，请核对章节顺序与范围。`,
+			summary: `共 ${total} 章，请核对章节顺序与范围。`,
 			items: chapters.map((ch) => ({
 				itemId: ch.chapterId,
 				kind: 'chapter',
@@ -209,9 +210,15 @@ export const canvasHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 							: gate?.stepId === 'first_chapter_visual'
 								? 'visual_finalize'
 								: 'outline')
-					const base = await buildCanvasSnapshot(ctx, project, workId, kind)
 					const outline =
 						kind === 'outline' ? await readOutline(project, input) : undefined
+					const base = await buildCanvasSnapshot(
+						ctx,
+						project,
+						workId,
+						kind,
+						outline,
+					)
 					for (const p of parts)
 						for (const candidate of p.candidates) {
 							const stored = getAssetCandidate(project, candidate.candidateId)
@@ -229,9 +236,6 @@ export const canvasHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 									nextCursor: outline.nextCursor,
 									baseRevisions: outline.baseRevisions,
 									draft: outline.draft,
-									items: base.items.filter((i) =>
-										outline.chapters.some((c) => c.chapterId === i.chapterId),
-									),
 								}
 							: {}),
 						...(kind === 'illustrations'

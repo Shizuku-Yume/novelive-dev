@@ -150,8 +150,6 @@ export function structuralChanges(
 		const i = chapters.findIndex((c) => c.chapterId === change.chapterId)
 		if (i < 0) outlineConflict('找不到要调整的章节。')
 		const item = chapters[i]
-		if (item.published || item.status !== 'pending')
-			outlineConflict('本章已有制作记录，请先预览调整范围的影响。')
 		if (change.kind === 'splitVolume' || change.kind === 'moveBoundary') {
 			if (!i) outlineConflict('卷界不能位于第一章之前。')
 			const v = volumes.findIndex(
@@ -215,6 +213,8 @@ export function structuralChanges(
 				chapterId: change.newChapterId,
 				title: change.title,
 				revision: 1,
+				published: false,
+				status: 'pending',
 				paragraphs: renumber(item.paragraphs.slice(offset)),
 			}
 			item.paragraphs = item.paragraphs.slice(0, offset)
@@ -228,12 +228,8 @@ export function structuralChanges(
 				next.volumeId !== item.volumeId
 			)
 				outlineConflict('只能合并同卷相邻章节。')
-			if (
-				next.published ||
-				next.status !== 'pending' ||
-				next.participatesInAdaptation !== item.participatesInAdaptation
-			)
-				outlineConflict('请先核对两章的制作状态和改编范围。')
+			if (next.participatesInAdaptation !== item.participatesInAdaptation)
+				outlineConflict('请先核对两章的改编范围。')
 			redirect(item, [item.chapterId])
 			redirect(next, [item.chapterId])
 			item.paragraphs = renumber([...item.paragraphs, ...next.paragraphs])

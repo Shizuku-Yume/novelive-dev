@@ -131,6 +131,7 @@ export const outlineCommands = {
 	'workflow.outline.get': {
 		input: obj({
 			workId,
+			volumeId: opt(entityId),
 			cursor: opt(nonEmptyId),
 			limit: opt(int({ minimum: 1 })),
 		}),

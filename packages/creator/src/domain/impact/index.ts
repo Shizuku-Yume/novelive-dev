@@ -362,34 +362,44 @@ async function prepare(p: DomainProject, key: Key) {
 			) + '\n',
 		)
 	} else if (outline) {
-		layout = await prepareOutline(
-			p,
-			workId,
-			outline,
-			kind === 'review' && ownerId === 'outline' ? 'impact' : 'approval',
+		if (
+			kind !== 'review' ||
+			ownerId !== 'outline' ||
+			baseRevision !==
+				outline.baseRevisions.find((b) => b.workId === workId)?.outlineRevision
 		)
+			invalid('请使用本作品对应基版的目录回看草稿。')
+		layout = await prepareOutline(p, workId, outline, 'impact')
 		const own = layout.plans.get(workId)
 		const changed = own
-			? await outlineImpact(p, impact, own.before, own.after)
+			? await outlineImpact.measure(p, impact, own)
 			: new Set<string>()
 		for (const [id, plan] of layout.plans) {
-			add(id, plan.before, plan.after)
-			for (const [originalId, redirect] of plan.redirects)
-				for (const successorId of redirect.successorIds) {
-					successorMap.push({ originalId, successorId })
-					const current = plan.before.find((c) => c.chapterId === originalId)
-					targets.push({
-						originalId,
-						actualId: successorId,
-						status: current?.status ?? 'pending',
-						inputRef: {
-							chapterId: originalId,
-							inputChapterRevision: current?.revision,
-							upstreamResultRefs: [],
-						},
-						steps: ['chapter_write'],
-					})
-				}
+			const summary = (entries: typeof plan.before) =>
+				new Map(
+					entries.map(({ paragraphs, ...c }) => [
+						c.chapterId,
+						{ ...c, paragraphCount: paragraphs.length },
+					]),
+				)
+			const before = summary(plan.before),
+				after = summary(plan.after)
+			for (const chapterId of new Set([...before.keys(), ...after.keys()]))
+				add(`${id}:${chapterId}`, before.get(chapterId), after.get(chapterId))
+		}
+		for (const t of layout.queued) {
+			const original = t.inputRef.chapterId
+			if (!own || !original) continue
+			const ids = own.redirects.get(original)?.successorIds ?? [original]
+			add(
+				`queued:${t.executionId}`,
+				{ status: t.status, input: t.inputRef },
+				own.after
+					.filter(
+						(c) => c.participatesInAdaptation && ids.includes(c.chapterId),
+					)
+					.map((c) => ({ chapterId: c.chapterId, revision: c.revision })),
+			)
 		}
 		for (const [file, value] of layout.files)
 			if (!diff.length)
@@ -400,9 +410,13 @@ async function prepare(p: DomainProject, key: Key) {
 						: null,
 					value,
 				)
+		// 在途图可能尚未把结果挂到场次。按实际冻结的章输入匹配，
+		// 不把单纯衔接改变的章扩成重画。
+		const imageInputs = new Set(successorMap.map((t) => t.originalId))
+		for (const e of own?.effects ?? [])
+			if (e.participation) imageInputs.add(e.old.chapterId)
 		affected = (r) =>
-			(!!r.chapterId && changed.has(r.chapterId)) ||
-			successorMap.some((t) => t.originalId === r.chapterId)
+			!!r.chapterId && (r.assetId ? imageInputs : changed).has(r.chapterId)
 	} else if (illustrations) {
 		const rows = illustrationSources(p, workId)
 		if (
@@ -482,22 +496,27 @@ export async function applyDraft(
 				if (!isDeepStrictEqual(find(p, i), draft)) invalid('草稿在提交时改变。')
 				consumeDraft(p, draft)
 				const restart = new Set<string>()
-				// A restart has no successor for a chapter deliberately moved
-				// out of adaptation. Cancel its old work without enqueuing it again.
-				const excluded = new Set(
-					layout?.plans
-						.get(workId)
-						?.after.filter((c) => !c.participatesInAdaptation)
+				const own = layout?.plans.get(workId)
+				const included = new Set(
+					own?.after
+						.filter((c) => c.participatesInAdaptation)
 						.map((c) => c.chapterId),
 				)
-				for (const t of impact.affectedTasks) {
+				const scheduled = new Set<string>()
+				// 队列尚未消费输入，随目录改派；只有运行中的任务才需选择处置。
+				for (const t of [...impact.affectedTasks, ...(layout?.queued ?? [])]) {
 					const row = p.database
 						.prepare('SELECT status FROM task_execution WHERE execution_id=?')
 						.get(t.executionId)
 					if (row?.status !== t.status) invalid('在途任务已改变。')
-					const removing =
-						!!t.inputRef.chapterId && excluded.has(t.inputRef.chapterId)
-					if (choice !== 'restart_new') {
+					const original = t.inputRef.chapterId
+					const actual = original
+						? (own?.redirects.get(original)?.successorIds ?? [original]).filter(
+								(id) => !own || included.has(id),
+							)
+						: []
+					const removing = !!original && !actual.length
+					if (t.status === 'running' && choice !== 'restart_new') {
 						p.database
 							.prepare('INSERT OR IGNORE INTO detached_execution VALUES(?)')
 							.run(t.executionId)
@@ -513,6 +532,8 @@ export async function applyDraft(
 						cancel.push(stopTarget(p, workId, t.executionId))
 						if (removing) continue
 						if (t.inputRef.assetId) {
+							if (own && scheduled.has(t.inputRef.assetId)) continue
+							scheduled.add(t.inputRef.assetId)
 							const next = preview(p, {
 								workId,
 								actionKind: 'batch_redraw',
@@ -521,17 +542,28 @@ export async function applyDraft(
 								count: plan.count,
 								referenceIds: plan.referenceIds,
 							})
-							const id = createBatch(p, next)
+							const id = createBatch(
+								p,
+								own ? outlineImpact.bindImages(own, next, original) : next,
+							)
 							demands.push(...queueTargets(p, workId, id))
 							receipt.batchIds.push(id)
 							redraw.delete(t.inputRef.assetId)
 							continue
 						}
-						if (t.inputRef.chapterId) {
+						if (original) {
+							const ids = actual.filter(
+								(id) => !own || !scheduled.has(`${plan.actionKind}:${id}`),
+							)
+							if (!ids.length) continue
+							for (const id of ids) {
+								scheduled.add(`${plan.actionKind}:${id}`)
+								if (plan.actionKind === 'restage_chapter') restart.delete(id)
+							}
 							const next = preview(p, {
 								workId,
 								actionKind: plan.actionKind,
-								targets: [t.inputRef.chapterId],
+								targets: ids,
 								reason: plan.reason,
 							})
 							const id = createBatch(p, next)
@@ -539,13 +571,24 @@ export async function applyDraft(
 							receipt.batchIds.push(id)
 							continue
 						}
-					} else {
+					} else if (t.status === 'running') {
 						cancel.push(() => stopExecution(t.executionId))
 						if (t.sessionId) abortSessionIds.push(t.sessionId)
+					} else {
+						p.database
+							.prepare(
+								"UPDATE task_execution SET status='superseded',finished_at=? WHERE execution_id=?",
+							)
+							.run(Date.now(), t.executionId)
 					}
 					if (removing) continue
-					if (t.inputRef.assetId) redraw.add(t.inputRef.assetId)
-					else if (t.inputRef.chapterId) restart.add(t.inputRef.chapterId)
+					if (t.inputRef.assetId) {
+						if (!own || !scheduled.has(t.inputRef.assetId))
+							redraw.add(t.inputRef.assetId)
+					} else
+						for (const id of actual)
+							if (!own || !scheduled.has(`restage_chapter:${id}`))
+								restart.add(id)
 				}
 				for (const [actionKind, ids] of [
 					['restage_chapter', restart],
@@ -558,7 +601,12 @@ export async function applyDraft(
 						actionKind,
 						reason: '按正式应用后的新依据重新制作。',
 					})
-					const id = createBatch(p, plan)
+					const id = createBatch(
+						p,
+						own && actionKind === 'batch_redraw'
+							? outlineImpact.bindImages(own, plan)
+							: plan,
+					)
 					demands.push(...queueTargets(p, workId, id))
 					receipt.batchIds.push(id)
 				}

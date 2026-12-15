@@ -1,10 +1,17 @@
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import type { OutlineSelection } from '../../contract/outline'
 import type { ObjectRef } from '../../contract/refs'
+import type { TaskExecution } from '../execution'
 import { type DomainProject, validateDomainDocument } from '../project'
 import { recordAnchorRedirect } from '../sessions'
 import { remap, type SourcePlacement } from '../source'
 import { moveAfter, structuralChanges } from './changes'
+import {
+	chapterEffects,
+	checkProduction,
+	type OutlinePlan,
+	sourceChanged,
+} from './effects'
 import {
 	catalog,
 	type Entry,
@@ -75,13 +82,13 @@ async function chapterFiles(
 	after: Entry[],
 	home: string,
 ) {
+	const bodies = project.database.prepare(
+		'SELECT a.body FROM json_each(?) j JOIN source_anchor a ON a.anchor_id=j.value ORDER BY j.key',
+	)
 	for (const entry of after) {
 		const { chapterId, workId, volumeId, title, paragraphs } = entry
 		const old = before.find((c) => c.chapterId === chapterId)
-		const changed =
-			!old ||
-			old.paragraphs.length !== paragraphs.length ||
-			old.paragraphs.some((p, i) => p.anchorId !== paragraphs[i].anchorId)
+		const changed = !old || sourceChanged(old, entry)
 		if (!changed && old?.title === title && old.volumeId === volumeId) continue
 		const oldDoc = await project.readOptional(
 			projectFiles.chapter({
@@ -106,9 +113,12 @@ async function chapterFiles(
 				output,
 			)
 		if (changed && paragraphs.length) {
+			const text = bodies.all(JSON.stringify(paragraphs.map((p) => p.anchorId)))
+			if (text.length !== paragraphs.length)
+				outlineConflict('章节原段已改变，请核对目录。')
 			files.set(
 				projectFiles.chapterText(chapterId),
-				`${paragraphs.map((p) => p.text).join('\n\n')}\n`,
+				`${text.map((p) => p.body).join('\n\n')}\n`,
 			)
 			if (!old && !(await project.exists(projectFiles.chapterNotes(chapterId))))
 				files.set(projectFiles.chapterNotes(chapterId), '')
@@ -137,15 +147,8 @@ export async function prepareOutline(
 	const { volumes, works } = await catalog(project)
 	const initialVolumes = structuredClone(volumes)
 	const files = new Map<string, string | null>()
-	const plans = new Map<
-		string,
-		{
-			before: Entry[]
-			after: Entry[]
-			redirects: ReturnType<typeof structuralChanges>
-			title: string
-		}
-	>()
+	const plans = new Map<string, OutlinePlan>()
+	const queued: TaskExecution[] = []
 	for (const id of bases.keys()) {
 		const before = outlineEntries(project, id)
 		const work =
@@ -155,6 +158,8 @@ export async function prepareOutline(
 			before,
 			after: structuredClone(before),
 			redirects: new Map(),
+			effects: [],
+			assetRoutes: new Map(),
 			title: work.title,
 		})
 	}
@@ -231,17 +236,16 @@ export async function prepareOutline(
 		plan.after.sort(
 			(a, b) => (order.get(a.volumeId) ?? 0) - (order.get(b.volumeId) ?? 0),
 		)
-		for (const [i, c] of plan.after.entries()) {
-			c.seq = i + 1
-			const prev = plan.before.find((x) => x.chapterId === c.chapterId)
-			if (
-				prev &&
-				prev.participatesInAdaptation !== c.participatesInAdaptation &&
-				(entry !== 'impact' || id !== workId) &&
-				(prev.status !== 'pending' || prev.published)
-			)
-				outlineConflict('本章已有制作记录，请先预览改编范围变化的影响。')
-		}
+		for (const [i, c] of plan.after.entries()) c.seq = i + 1
+		plan.effects = chapterEffects(plan.before, plan.after, plan.redirects)
+		queued.push(
+			...checkProduction(
+				project,
+				id,
+				plan,
+				entry === 'impact' && id === workId,
+			),
+		)
 		const relevant = (list: typeof volumes) =>
 			list
 				.map((v, i) => ({ ...v, index: i }))
@@ -297,11 +301,23 @@ export async function prepareOutline(
 	return {
 		files,
 		plans,
+		queued,
 		record(): ObjectRef[] {
 			validateBases(project, workId, selection)
 			const writes: ObjectRef[] = []
 			const placements: SourcePlacement[] = []
 			for (const [id, plan] of plans) {
+				const changedRevisions = new Map<string, number>()
+				for (const { old, structural } of plan.effects) {
+					if (structural) changedRevisions.set(old.chapterId, old.revision + 1)
+					const current = project.store.getChapter(id, old.chapterId)
+					if (
+						current?.revision !== old.revision ||
+						current.published !== old.published ||
+						current.status !== old.status
+					)
+						outlineConflict('章节制作状态已改变，请重新预览目录。')
+				}
 				const old = sourceRows(project, id)
 				const used = new Set(
 					plan.after.flatMap((c) => c.paragraphs.map((p) => p.anchorId)),
@@ -325,9 +341,17 @@ export async function prepareOutline(
 					)
 				for (const prev of plan.before)
 					if (!plan.after.some((c) => c.chapterId === prev.chapterId)) {
-						project.database
-							.prepare('DELETE FROM chapter WHERE work_id=? AND chapter_id=?')
-							.run(id, prev.chapterId)
+						// 发布指针和冻结内容均依赖原章外键。合并不撤销旧发布。
+						if (prev.published || prev.status !== 'pending')
+							project.database
+								.prepare(
+									'UPDATE chapter SET participates_in_adaptation=0,priority_order=NULL,revision=revision+1 WHERE work_id=? AND chapter_id=?',
+								)
+								.run(id, prev.chapterId)
+						else
+							project.database
+								.prepare('DELETE FROM chapter WHERE work_id=? AND chapter_id=?')
+								.run(id, prev.chapterId)
 					}
 				for (const c of plan.after) {
 					const { chapterId, volumeId, title, seq, paragraphs } = c
@@ -337,13 +361,14 @@ export async function prepareOutline(
 						volumeId,
 						title,
 						seq,
+						revision: changedRevisions.get(chapterId),
 					})
 					project.database
 						.prepare(
 							'UPDATE chapter SET participates_in_adaptation=? WHERE work_id=? AND chapter_id=?',
 						)
 						.run(Number(c.participatesInAdaptation), id, chapterId)
-					if (!c.participatesInAdaptation)
+					if (!c.participatesInAdaptation && entry === 'approval')
 						project.database
 							.prepare(
 								"UPDATE task_execution SET status='superseded',finished_at=? WHERE work_id=? AND task_kind IS NOT NULL AND status IN ('queued','held') AND json_extract(input_ref,'$.chapterId')=?",

@@ -67,7 +67,6 @@ export function validateBases(
 export type Paragraph = SourceAnchor & {
 	anchorId: number
 	id: string
-	text: string
 }
 export type Entry = {
 	workId: string
@@ -84,7 +83,7 @@ export type Entry = {
 export function sourceRows(project: DomainProject, workId: string) {
 	const locations = project.database
 		.prepare(`SELECT l.anchor_id AS anchorId,l.chapter_id AS chapterId,l.volume_id AS volumeId,
- l.chapter_title AS title,l.chapter_seq AS seq,l.paragraph_id AS id,a.body AS text,a.source_work_id AS sourceWorkId,
+ l.chapter_title AS title,l.chapter_seq AS seq,l.paragraph_id AS id,a.source_work_id AS sourceWorkId,
  a.import_id AS importId,a.original_chapter_id AS originalChapterId,a.original_paragraph_id AS originalParagraphId
  FROM source_location l JOIN source_anchor a USING(anchor_id) WHERE l.work_id=? ORDER BY l.chapter_seq,l.paragraph_seq`)
 		.all(workId) as unknown as Array<
@@ -115,23 +114,47 @@ export function sourceRows(project: DomainProject, workId: string) {
 	return groups
 }
 
-export function outlineEntries(project: DomainProject, workId: string) {
+// 合章后旧发布仍以原章为外键。只退役不再指向自己的原章，
+// 不参与改编但仍在目录里的章（包括拆章后的原章）照常可见。
+const inOutline = `NOT EXISTS (
+ SELECT 1 FROM anchor_redirect d WHERE c.participates_in_adaptation=0
+ AND d.work_id=c.work_id AND d.kind='chapter' AND d.old_id=c.chapter_id
+ AND NOT EXISTS (SELECT 1 FROM json_each(d.successor_ids) WHERE value=c.chapter_id))`
+
+function chapterRows(
+	project: DomainProject,
+	workId: string,
+	volumeId?: string,
+	limit = -1,
+	start = 0,
+) {
+	const rows = project.database
+		.prepare(`SELECT c.chapter_id,c.volume_id,c.title,c.seq,c.revision,c.published,c.status,c.participates_in_adaptation
+ FROM chapter c WHERE c.work_id=? ${volumeId ? 'AND c.volume_id=?' : ''} AND ${inOutline}
+ ORDER BY c.seq,c.chapter_id LIMIT ? OFFSET ?`)
+		.all(workId, ...(volumeId ? [volumeId] : []), limit, start)
+	return rows.map((c) => ({
+		workId,
+		chapterId: String(c.chapter_id),
+		volumeId: String(c.volume_id),
+		title: String(c.title),
+		seq: Number(c.seq),
+		revision: Number(c.revision),
+		status: String(c.status),
+		published: c.published === 1,
+		participatesInAdaptation: c.participates_in_adaptation === 1,
+	}))
+}
+
+export function outlineEntries(
+	project: DomainProject,
+	workId: string,
+): Entry[] {
 	const groups = sourceRows(project, workId)
-	const sourceOnly = new Set(
-		project.database
-			.prepare(
-				'SELECT chapter_id FROM chapter WHERE work_id=? AND participates_in_adaptation=0',
-			)
-			.all(workId)
-			.map((row) => String(row.chapter_id)),
-	)
-	return project.store.listChapters(workId).map(
-		(c): Entry => ({
-			...c,
-			participatesInAdaptation: !sourceOnly.has(c.chapterId),
-			paragraphs: groups.get(c.chapterId)?.paragraphs ?? [],
-		}),
-	)
+	return chapterRows(project, workId).map((c) => ({
+		...c,
+		paragraphs: groups.get(c.chapterId)?.paragraphs ?? [],
+	}))
 }
 
 export function adaptationChapters(project: DomainProject, workId: string) {
@@ -259,16 +282,67 @@ export async function catalog(project: DomainProject) {
 
 export async function readOutline(
 	project: DomainProject,
-	input: { workId: string; cursor?: string; limit?: number },
+	input: { workId: string; volumeId?: string; cursor?: string; limit?: number },
 ): Promise<OutlineSnapshot> {
-	const { workId } = input
-	const entries = outlineEntries(project, workId)
-	const adapts = entries.filter((e) => e.participatesInAdaptation)
-	const start = Number(input.cursor ?? 0),
-		end = input.limit ? start + input.limit : entries.length
-	if (!Number.isSafeInteger(start) || start < 0)
+	const { workId, volumeId, limit = 40, cursor = '0' } = input
+	const start = Number(cursor)
+	if (!/^\d+$/.test(cursor) || !Number.isSafeInteger(start))
 		outlineConflict('请选择有效的目录位置。')
 	const shape = await catalog(project)
+	const db = project.database
+	const args = volumeId ? [workId, volumeId] : [workId]
+	const filter = volumeId ? 'AND c.volume_id=?' : ''
+	const total = Number(
+		db
+			.prepare(
+				`SELECT count(*) AS n FROM chapter c WHERE c.work_id=? ${filter} AND ${inOutline}`,
+			)
+			.get(...args)?.n,
+	)
+	const playerChapterIds = db
+		.prepare(
+			`SELECT c.chapter_id FROM chapter c WHERE c.work_id=? ${filter} AND c.participates_in_adaptation=1 ORDER BY c.seq,c.chapter_id`,
+		)
+		.all(...args)
+		.map((r) => String(r.chapter_id))
+	const page = chapterRows(project, workId, volumeId, limit, start)
+	// 先取章节页，再按该页身份查段数和首段。仅首段出处需要正文（UTF-16 偏移）。
+	const count = db.prepare(
+		'SELECT count(*) n FROM source_location WHERE work_id=? AND chapter_id=?',
+	)
+	const first = db.prepare(
+		'SELECT paragraph_id FROM source_location WHERE work_id=? AND chapter_id=? ORDER BY paragraph_seq LIMIT 1',
+	)
+	const chapters = page.map(({ status: _, ...c }) => {
+		const id = first.get(workId, c.chapterId)?.paragraph_id
+		return {
+			...c,
+			paragraphCount: Number(count.get(workId, c.chapterId)?.n),
+			...(id
+				? { citation: paragraphCitation(db, workId, c.chapterId, String(id)) }
+				: {}),
+		}
+	})
+	// 原目录只投影标题与身份，拆合原段表只在正式编排时装配。
+	const original = db
+		.prepare(
+			'SELECT original_outline IS NOT NULL AS saved FROM work WHERE work_id=?',
+		)
+		.get(workId)?.saved
+		? (db
+				.prepare(`SELECT w.work_id AS workId, j.value->>'$.chapterId' AS chapterId,
+ j.value->>'$.title' AS title,j.value->>'$.volumeId' AS volumeId,j.value->>'$.seq' AS seq
+ FROM work w, json_each(w.original_outline) j WHERE w.work_id=? ${volumeId ? "AND j.value->>'$.volumeId'=?" : ''}
+ LIMIT ? OFFSET ?`)
+				.all(...args, limit, start) as OutlineSnapshot['original'])
+		: page.map(({ workId, chapterId, title, volumeId, seq }) => ({
+				workId,
+				chapterId,
+				title,
+				volumeId,
+				seq,
+			}))
+	const end = start + page.length
 	return {
 		workId,
 		...shape,
@@ -276,54 +350,13 @@ export async function readOutline(
 			workId: w.workId,
 			outlineRevision: outlineRevision(project, w.workId),
 		})),
-		total: entries.length,
-		nextCursor: end < entries.length ? String(end) : null,
-		chapters: entries
-			.slice(start, end)
-			.map(
-				({
-					chapterId,
-					volumeId,
-					seq,
-					title,
-					revision,
-					published,
-					participatesInAdaptation,
-					paragraphs,
-				}) => ({
-					workId,
-					chapterId,
-					volumeId,
-					seq,
-					title,
-					revision,
-					published,
-					participatesInAdaptation,
-					paragraphCount: paragraphs.length,
-					...(paragraphs.length
-						? {
-								citation: paragraphCitation(
-									project.database,
-									workId,
-									chapterId,
-									paragraphs[0].id,
-								),
-							}
-						: {}),
-				}),
-			),
-		original: initialDivision(project, workId, entries).map(
-			({ workId, chapterId, title, volumeId, seq }) => ({
-				workId,
-				chapterId,
-				title,
-				volumeId,
-				seq,
-			}),
-		),
-		adaptationCount: adapts.length,
-		firstChapterId: adapts[0]?.chapterId ?? null,
-		playerChapterIds: adapts.map((c) => c.chapterId),
+		total,
+		nextCursor: end < total ? String(end) : null,
+		chapters,
+		original,
+		adaptationCount: playerChapterIds.length,
+		firstChapterId: playerChapterIds[0] ?? null,
+		playerChapterIds,
 		draft: readOutlineDraft(project, workId),
 	}
 }
