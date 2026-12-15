@@ -40,6 +40,7 @@ import {
 	presentCrewToolCall,
 	presentRuntimeErrorCard,
 	toPiAgentTool,
+	type UiCard,
 } from './presentation'
 import { approvePendingProposal, rejectPendingProposal } from './proposals'
 import { replyCitations } from './session'
@@ -895,9 +896,28 @@ export class RoleSessionRuntime {
 						!event.isError &&
 						hasProposalDetails(event.result)
 
-					let entrySeq: number | undefined
 					if (abortController.signal.aborted) return
-					if (!alreadyPersistedProposal) {
+					// Review writes its card together with the chapter focus. Publish that
+					// same entry instead of appending a second, unanchored tool card.
+					const receipt = event.result?.details as
+						| { persistedEntryId?: string; persistedEntrySeq?: number }
+						| undefined
+					const savedReview =
+						event.toolName === 'review_submit' &&
+						card.status !== 'error' &&
+						receipt?.persistedEntrySeq !== undefined
+							? this.project.store.sessions.getEntry(
+									options.sessionId,
+									receipt.persistedEntrySeq,
+								)
+							: undefined
+					const persistedReview =
+						savedReview?.kind === 'card' &&
+						savedReview.entryId === receipt?.persistedEntryId
+							? savedReview
+							: undefined
+					let entrySeq = persistedReview?.seq
+					if (!alreadyPersistedProposal && !persistedReview) {
 						const cardEntry = persistUiCard(
 							this.project,
 							options.sessionId,
@@ -910,7 +930,9 @@ export class RoleSessionRuntime {
 						sessionId: options.sessionId,
 						workId: existingSession.workId,
 						role: existingSession.role,
-						cards: [card],
+						cards: [
+							persistedReview ? (persistedReview.content.card as UiCard) : card,
+						],
 						...(entrySeq !== undefined ? { entrySeq } : {}),
 						updatedAt: Date.now(),
 					})

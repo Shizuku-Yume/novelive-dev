@@ -79,6 +79,7 @@ export interface ReviewSubmitDetails {
 	chapterId: string
 	record?: ReviewVerdictRecord
 	persistedEntryId?: string
+	persistedEntrySeq?: number
 	errorMessage?: string
 }
 
@@ -272,6 +273,19 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 	if (majorCount > 0) badges.push(`主要 ${majorCount} 项`)
 	if (minorCount > 0) badges.push(`轻微 ${minorCount} 项`)
 
+	const issueSummary =
+		record.issues.length === 0
+			? '未发现问题'
+			: `共 ${record.issues.length} 项（严重 ${criticalCount} / 主要 ${majorCount} / 轻微 ${minorCount}）`
+	// 结论已由标题展示，只去掉通过评语末尾独立的审批用语，保留正文和引文。
+	const comment = sanitizeCardText(record.summary)
+	const feedback =
+		record.verdict === 'pass'
+			? comment.replace(
+					/(?:^|[，,；;。])\s*(?:准予|同意|建议)放行[。！!]?$/u,
+					'',
+				)
+			: comment
 	const fields: UiCardField[] = [
 		{
 			label: '审校章节',
@@ -281,7 +295,7 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 		},
 		{
 			label: '问题统计',
-			value: `共 ${record.issues.length} 项（严重 ${criticalCount} / 主要 ${majorCount} / 轻微 ${minorCount}）`,
+			value: issueSummary,
 		},
 	]
 	if (record.fidelityScore !== undefined) {
@@ -313,7 +327,7 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 		title: sanitizeCardText(
 			`${record.chapterTitle}审校${record.verdict === 'pass' ? '通过' : '需修改'}`,
 		),
-		summary: sanitizeCardText(record.summary),
+		summary: feedback ? `${issueSummary}。审稿评语：${feedback}` : issueSummary,
 		fields,
 		badges,
 	}
@@ -402,14 +416,20 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				}
 
 				const card = buildReviewSubmitCard(record)
-				let persistedEntryId: string | undefined
+				let persistedEntry: Pick<
+					ReviewSubmitDetails,
+					'persistedEntryId' | 'persistedEntrySeq'
+				> = {}
 				if (ctx.project.store.getSession(ctx.sessionId)) {
 					signal?.throwIfAborted()
 					const entry = persistUiCard(ctx.project, ctx.sessionId, card, {
 						actor: 'reviewer',
 						focus: { kind: 'chapter', id: chapter.chapterId },
 					})
-					persistedEntryId = entry.entryId
+					persistedEntry = {
+						persistedEntryId: entry.entryId,
+						persistedEntrySeq: entry.seq,
+					}
 				}
 
 				const issueSummary =
@@ -431,7 +451,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 						ok: true,
 						chapterId: chapter.chapterId,
 						record,
-						...(persistedEntryId ? { persistedEntryId } : {}),
+						...persistedEntry,
 					},
 				}
 			} catch (error) {

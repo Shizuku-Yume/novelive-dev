@@ -18,6 +18,7 @@ import type {
 	Command,
 	CommandInput,
 	CommandOutput,
+	EventEnvelope,
 	SourceCitation,
 } from '../../../packages/creator/src/contract'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
@@ -86,10 +87,11 @@ function crew(mode: 'record' | 'strict', projectDir: string, workId: string) {
 	let done = Promise.withResolvers<void>()
 	let replayed = 0
 	const responses: Response[] = []
+	const events: EventEnvelope['event'][] = []
 	const app = createCrewAppRuntime({
 		cacheDir: join(root, mode, 'cache'),
 		resolveProjectDir: async () => projectDir,
-		publishEvent: () => {},
+		publishEvent: ({ event }) => events.push(event),
 		resolveModel: async () => ({
 			model: {
 				id: 'source',
@@ -127,7 +129,8 @@ function crew(mode: 'record' | 'strict', projectDir: string, workId: string) {
 	const registry = createRegistry()
 	app.register(registry)
 	async function turn(text: string, name: string, args: unknown) {
-		const review = name === 'review_submit'
+		const review =
+			name === 'review_submit' || name === 'review_return_to_writer'
 		const {
 			session: { sessionId },
 		} = await call(registry, 'session.open', {
@@ -139,14 +142,13 @@ function crew(mode: 'record' | 'strict', projectDir: string, workId: string) {
 				: (await call(registry, 'bibleAssets.sourcePage', { workId, limit: 1 }))
 						.items[0].anchor.importId,
 		})
+		const address = { workId, sessionId }
+		const from = events.length
+		if (review) await call(registry, 'session.subscribe', address)
 		done = Promise.withResolvers<void>()
 		if (mode === 'record')
 			responses.push(kernelSse(name, args), textSse('已处理。'))
-		const sent = await call(registry, 'session.send', {
-			workId,
-			sessionId,
-			text,
-		})
+		const sent = await call(registry, 'session.send', { ...address, text })
 		expect(sent.mode).toBe('started')
 		await done.promise
 		const { entries } = await call(registry, 'session.get', {
@@ -156,6 +158,32 @@ function crew(mode: 'record' | 'strict', projectDir: string, workId: string) {
 		expect(entries.at(-1)?.text, JSON.stringify(entries.slice(-3))).toBe(
 			'已处理。',
 		)
+		if (review) {
+			const latest = entries.findLast(
+				(entry) => entry.seq > sent.entry.seq && entry.card?.kind === 'review',
+			)
+			expect(latest?.card).toBeDefined()
+			await expect
+				.poll(() =>
+					events
+						.slice(from)
+						.flatMap((event) =>
+							event.type === 'session.delta' &&
+							event.payload.sessionId === sessionId
+								? (event.payload.cards ?? []).filter(
+										(card) =>
+											card.kind === 'review' && card.status !== 'running',
+									)
+								: [],
+						),
+				)
+				.toEqual([latest?.card])
+			await call(registry, 'session.unsubscribe', address)
+			const reopened = await call(registry, 'session.get', address)
+			expect(
+				reopened.entries.find((entry) => entry.entryId === latest?.entryId),
+			).toEqual(latest)
+		}
 		return entries
 	}
 	return {
@@ -310,7 +338,7 @@ it('C16 / S14：跨章原段边界和四类出处经真实资料员拆章、调�
 				const entries = await turn('核对第三段', 'review_submit', {
 					chapterId: chosen.chapterId,
 					verdict: 'revise',
-					summary: '原文有风。',
+					summary: '原文有风。守卫挥手放行，是后续情节的伏笔。',
 					issues: [
 						{
 							category: 'fidelity',
@@ -321,10 +349,102 @@ it('C16 / S14：跨章原段边界和四类出处经真实资料员拆章、调�
 						},
 					],
 				})
-				const review = entries
-					.flatMap((entry) => entry.card?.fields ?? [])
-					.find((field) => field.citation)?.citation
-				expect(review, JSON.stringify(entries)).toEqual(chosen.citation)
+				const cards = entries.filter((entry) => entry.card?.kind === 'review')
+				expect(cards).toHaveLength(1)
+				expect(cards[0]).toMatchObject({
+					actor: 'reviewer',
+					focus: { kind: 'chapter', id: chosen.chapterId },
+					card: {
+						status: 'warning',
+						title: expect.stringContaining('审校需修改'),
+						summary:
+							'共 1 项（严重 0 / 主要 1 / 轻微 0）。审稿评语：原文有风。守卫挥手放行，是后续情节的伏笔。',
+						fields: expect.arrayContaining([
+							expect.objectContaining({
+								citation: chosen.citation,
+								value: expect.stringContaining(
+									'原文提到了风；建议：保留吹风的描写',
+								),
+							}),
+						]),
+					},
+				})
+				const review = cards[0].card?.fields?.find(
+					(field) => field.citation,
+				)?.citation
+				expect(review).toEqual(chosen.citation)
+				await call(registry, 'session.open', {
+					workId,
+					role: 'writer',
+					anchorKind: 'chapter',
+					anchorId: chosen.chapterId,
+				})
+				const returned = await turn('退回修正', 'review_return_to_writer', {
+					chapterId: chosen.chapterId,
+					summary: '给开场保留一点风声。',
+					requiredFixes: [
+						{
+							sourceParagraphId: chosen.paragraphId,
+							issue: '少了风声',
+							guidance: '保留吹风的描写',
+						},
+					],
+				})
+				expect(
+					returned.filter((entry) => entry.card?.kind === 'review'),
+				).toHaveLength(2)
+				const sync = project.store
+					.listSessions(workId)
+					.filter(
+						(session) =>
+							session.role === 'writer' || session.role === 'producer',
+					)
+					.flatMap((session) =>
+						project.store
+							.listSessionEntries(session.sessionId)
+							.filter(
+								(entry) => entry.content.kind === 'review_return_to_writer',
+							)
+							.map((entry) => [session.role, entry.content.requiredFixes]),
+					)
+				expect(sync).toEqual(
+					expect.arrayContaining([
+						[
+							'writer',
+							[
+								expect.objectContaining({
+									issue: '少了风声',
+									guidance: '保留吹风的描写',
+								}),
+							],
+						],
+						[
+							'producer',
+							[
+								expect.objectContaining({
+									issue: '少了风声',
+									guidance: '保留吹风的描写',
+								}),
+							],
+						],
+					]),
+				)
+				const failed = await turn('提交不存在章节', 'review_submit', {
+					chapterId: 'ch9999',
+					verdict: 'pass',
+					summary: '不应覆盖已有结论。',
+					issues: [],
+				})
+				const afterFailure = failed.filter(
+					(entry) => entry.card?.kind === 'review',
+				)
+				expect(afterFailure).toHaveLength(3)
+				expect(afterFailure[0]).toEqual(cards[0])
+				expect(afterFailure.at(-1)?.card).toMatchObject({
+					status: 'error',
+					title: '提交审校结论失败',
+					summary: '找不到指定章节，无法提交审校结果。',
+				})
 				const bible = await call(registry, 'bibleAssets.list', { workId })
 				expect(
 					bible.citations?.map((ref) => ref.kind),
@@ -445,7 +565,7 @@ it('C16 / S14：跨章原段边界和四类出处经真实资料员拆章、调�
 					mergedTitle: '河畔',
 				})
 				await verify(fourth.chapterId, 'p0004', 2, '河畔')
-				check()
+				check(16)
 				expect(() => remap(project.database, [workId], [])).toThrow(/事务/)
 				expect(() =>
 					project.store.runInTransaction(() => {

@@ -198,7 +198,7 @@ test('S14 / S15：六卷查找、引用、四种出处经拆合调序后回到�
 			const review = await turn('核对雨声', 'review_submit', {
 				chapterId: chosen.chapterId,
 				verdict: 'revise',
-				summary: '原文有雨声。',
+				summary: '原文有雨声。守卫挥手放行，是下一幕的伏笔。',
 				issues: [
 					{
 						category: 'fidelity',
@@ -310,18 +310,30 @@ test('S14 / S15：六卷查找、引用、四种出处经拆合调序后回到�
 				.getByTestId('studio-crew-scroll')
 				.getByRole('button', { name: /审稿/ })
 				.click()
-			await expect(panel.getByTestId('timeline')).toContainText(
-				'核对雨声完成。',
-			)
-			await panel.getByTestId('source-link').first().click()
+			const reviewTimeline = panel.getByTestId('timeline')
+			const conclusion = reviewTimeline
+				.locator('[data-sender="system"]')
+				.filter({
+					hasText: '审校需修改',
+				})
+			const checkConclusion = async () => {
+				await expect(reviewTimeline).toContainText('核对雨声完成。')
+				await expect(conclusion).toHaveCount(1)
+				await expect(conclusion).toContainText(
+					'共 1 项（严重 0 / 主要 1 / 轻微 0）',
+				)
+				await expect(conclusion).toContainText(
+					'审稿评语：原文有雨声。守卫挥手放行，是下一幕的伏笔。',
+				)
+			}
+			await checkConclusion()
+			await conclusion.getByTestId('source-link').click()
 			await expect(marks).toHaveText(chosen.text)
 			await expect(
 				reader.getByRole('heading', { name: '雨声', exact: true }),
 			).toBeVisible()
 			await button('返回').click()
-			await expect(panel.getByTestId('timeline')).toContainText(
-				'核对雨声完成。',
-			)
+			await checkConclusion()
 			expect(replies).toHaveLength(0)
 		} finally {
 			server.close()
