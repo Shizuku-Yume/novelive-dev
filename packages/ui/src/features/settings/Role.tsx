@@ -6,31 +6,32 @@ import {
 	type RoleModelBinding,
 	roleModelDefaults,
 } from '@novelive/creator/contract'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	Banner,
 	Button,
-	Checkbox,
 	type CrewRoleId,
 	FollowGlobalField,
 	KvRow,
 	ListRow,
+	SegmentedTabs,
+	Select,
 	Spinner,
-	StatusTag,
 	Textarea,
 	Toggle,
 	useToast,
 } from '../../kit'
 import { call } from './api'
-import { stepName, toolName } from './labels'
+import { stepName, toolDescription, toolName } from './labels'
 import { Binding, bindingLabel } from './Models'
 import {
 	Count,
 	Group,
+	type HeaderSaveSpec,
 	type PreferencesProps,
-	Save,
 	Switch,
+	useHeaderSave,
 } from './Preferences'
 import s from './Preferences.module.css'
 
@@ -40,6 +41,7 @@ type RoleProps = PreferencesProps & {
 	workId?: string
 	role: CrewRoleId
 	local: boolean
+	onManagePresets?: () => void
 }
 export function Role(props: RoleProps) {
 	const { role, workId, local } = props
@@ -107,6 +109,7 @@ function RoleEditor({
 	variant,
 	steps,
 	onSaved,
+	onManagePresets,
 }: RoleProps & {
 	view?: View
 	variant?: View
@@ -119,6 +122,21 @@ function RoleEditor({
 	const [draft, set] = useState<Patch>({})
 	const [diff, setDiff] = useState<RoleModelBinding | null>()
 	const [fastDiff, setFastDiff] = useState<RoleModelBinding>()
+	const [writerPresets, setWriterPresets] =
+		useState<CommandOutput<'writer.presets.list'>>()
+	const [writerPreset, setWriterPreset] = useState<string>()
+	useEffect(() => {
+		if (role !== 'writer') return
+		let active = true
+		void call('writer.presets.list', local && workId ? { workId } : {}).then(
+			(result) => {
+				if (active) setWriterPresets(result)
+			},
+		)
+		return () => {
+			active = false
+		}
+	}, [role, local, workId])
 	const change = (patch: Patch) => set({ ...draft, ...patch })
 	const production = config.production
 	const prefs = production.roleSettings?.[role]
@@ -267,62 +285,93 @@ function RoleEditor({
 		set({})
 		setDiff(undefined)
 		setFastDiff(undefined)
+		setWriterPreset(undefined)
 	}
 	async function submit() {
-		if (local && workId && view) {
-			if (Object.keys(draft).length)
-				await call('crew.roleSettings.save', {
-					workId,
-					role,
-					revision: view.revision,
-					patch: draft,
-				})
-			if (diff !== undefined && variant) {
-				const latest = await call('crew.roleSettings.get', {
-					workId,
-					role: 'painterVariant',
-				})
-				await call('crew.roleSettings.save', {
-					workId,
-					role: 'painterVariant',
-					revision: latest.revision,
-					patch: { binding: diff },
-				})
-			}
-			toast(t('已保存'))
-		} else {
-			const patch: ConfigUpdate['production'] = {
-				roleModels: {
-					...(draft.binding ? { [role]: draft.binding } : {}),
-					...(diff ? { painterVariant: diff } : {}),
-				},
-				roleFastModels: {
-					...(draft.fastBinding ? { [role]: draft.fastBinding } : {}),
-					...(fastDiff ? { painterVariant: fastDiff } : {}),
-				},
-				roleSettings: {
-					[role]: {
-						promptAddition: draft.promptAddition ?? undefined,
-						responsibilities: draft.responsibilities ?? undefined,
-						toolPermissions: Object.fromEntries(
-							Object.entries(draft.toolPermissions ?? {}).filter(
-								([, v]) => v !== null,
-							),
-						),
+		const hasRoleChanges =
+			Object.keys(draft).length > 0 ||
+			diff !== undefined ||
+			fastDiff !== undefined
+		if (hasRoleChanges) {
+			if (local && workId && view) {
+				if (Object.keys(draft).length)
+					await call('crew.roleSettings.save', {
+						workId,
+						role,
+						revision: view.revision,
+						patch: draft,
+					})
+				if (diff !== undefined && variant) {
+					const latest = await call('crew.roleSettings.get', {
+						workId,
+						role: 'painterVariant',
+					})
+					await call('crew.roleSettings.save', {
+						workId,
+						role: 'painterVariant',
+						revision: latest.revision,
+						patch: { binding: diff },
+					})
+				}
+				toast(t('已保存'))
+			} else {
+				const patch: ConfigUpdate['production'] = {
+					roleModels: {
+						...(draft.binding ? { [role]: draft.binding } : {}),
+						...(diff ? { painterVariant: diff } : {}),
 					},
-				},
+					roleFastModels: {
+						...(draft.fastBinding ? { [role]: draft.fastBinding } : {}),
+						...(fastDiff ? { painterVariant: fastDiff } : {}),
+					},
+					roleSettings: {
+						[role]: {
+							promptAddition: draft.promptAddition ?? undefined,
+							responsibilities: draft.responsibilities ?? undefined,
+							toolPermissions: Object.fromEntries(
+								Object.entries(draft.toolPermissions ?? {}).filter(
+									([, v]) => v !== null,
+								),
+							),
+						},
+					},
+				}
+				await save({ production: patch })
 			}
-			await save({ production: patch })
+		}
+		if (role === 'writer' && writerPreset !== undefined) {
+			if (local && workId) {
+				await call('writer.presets.select', {
+					workId,
+					id: writerPreset || null,
+				})
+			} else if (writerPreset) {
+				await call('writer.presets.default', { id: writerPreset })
+			}
+			setWriterPresets(
+				await call('writer.presets.list', local && workId ? { workId } : {}),
+			)
+			if (!hasRoleChanges) toast(t('已保存'))
 		}
 		reset()
 		onSaved()
 	}
+	useHeaderSave({
+		dirty:
+			Object.keys(draft).length > 0 ||
+			diff !== undefined ||
+			fastDiff !== undefined ||
+			writerPreset !== undefined,
+		save: submit,
+		reset,
+	})
+	const currentPreset =
+		writerPreset ??
+		(local
+			? (writerPresets?.selectedId ?? '')
+			: (writerPresets?.defaultId ?? ''))
 	return (
 		<>
-			<div className={s.between}>
-				<StatusTag>{local ? t('本作自定') : t('全局')}</StatusTag>
-				<span className={s.muted}>{t('从下一次请求生效')}</span>
-			</div>
 			<Group title={t('模型')}>
 				{binding(role, false, t('模型绑定'))}
 				{binding(role, true, t('快速模型'))}
@@ -330,6 +379,46 @@ function RoleEditor({
 				{role === 'painter' &&
 					!local &&
 					binding('painterVariant', true, t('差分快速模型'))}
+				{role === 'writer' && writerPresets && (
+					<KvRow label={t('编剧预设')} labelWidth="wide">
+						<div className={s.end}>
+							{writerPresets.presets.length === 0 ? (
+								<>
+									<span className={s.muted}>{t('暂无预设')}</span>
+									{onManagePresets && (
+										<Button size="sm" onClick={onManagePresets}>
+											{t('管理预设')}
+										</Button>
+									)}
+								</>
+							) : !local && writerPresets.presets.length <= 4 ? (
+								<SegmentedTabs
+									size="sm"
+									ariaLabel={t('编剧预设')}
+									value={currentPreset}
+									items={writerPresets.presets.map((p) => ({
+										value: p.id,
+										label: p.name,
+									}))}
+									onChange={setWriterPreset}
+								/>
+							) : (
+								<Select
+									aria-label={t('编剧预设')}
+									value={currentPreset}
+									options={[
+										...(local ? [{ label: t('跟随全局'), value: '' }] : []),
+										...writerPresets.presets.map((p) => ({
+											label: p.name,
+											value: p.id,
+										})),
+									]}
+									onChange={setWriterPreset}
+								/>
+							)}
+						</div>
+					</KvRow>
+				)}
 			</Group>
 			{view ? (
 				<Group title={t('工具')}>
@@ -357,7 +446,13 @@ function RoleEditor({
 						return local ? (
 							<FollowGlobalField
 								key={name}
-								label={toolName(name)}
+								ariaLabel={toolName(name)}
+								label={
+									<span className={s.fieldLabelStack}>
+										<span>{toolName(name)}</span>
+										<span className={s.muted}>{toolDescription(name)}</span>
+									</span>
+								}
 								globalValue={global ? t('开启') : t('关闭')}
 								isCustom={current != null}
 								onModeChange={(own) => update(own ? global : null)}
@@ -365,7 +460,12 @@ function RoleEditor({
 								{toggle}
 							</FollowGlobalField>
 						) : (
-							<ListRow key={name} title={toolName(name)} trailing={toggle} />
+							<ListRow
+								key={name}
+								title={toolName(name)}
+								subtitle={toolDescription(name)}
+								trailing={toggle}
+							/>
 						)
 					})}
 				</Group>
@@ -400,7 +500,7 @@ function RoleEditor({
 						{editPrompt}
 					</FollowGlobalField>
 				) : (
-					<KvRow label={t('追加要求')} labelWidth="wide">
+					<KvRow label={t('追加要求')} labelWidth="wide" align="start">
 						{editPrompt}
 					</KvRow>
 				)}
@@ -423,11 +523,6 @@ function RoleEditor({
 					)}
 				</Group>
 			)}
-			<Save
-				save={submit}
-				reset={reset}
-				disabled={!Object.keys(draft).length && diff === undefined && !fastDiff}
-			/>
 		</>
 	)
 }
@@ -435,10 +530,44 @@ export function Materials({
 	workId,
 	config,
 	save,
-}: PreferencesProps & { workId?: string }) {
+	onSaveState,
+}: PreferencesProps & {
+	workId?: string
+	onSaveState?: (spec: HeaderSaveSpec | null) => void
+}) {
 	const { t } = useTranslation('settings')
 	const [tools, set] = useState<View['tools']>([])
 	const [draft, edit] = useState<Record<string, boolean>>({})
+	const draftRef = useRef(draft)
+	draftRef.current = draft
+	const saveRef = useRef(save)
+	saveRef.current = save
+	const dirty = Boolean(workId && Object.keys(draft).length > 0)
+	useEffect(() => {
+		if (!onSaveState) return
+		if (!workId) {
+			onSaveState(null)
+			return
+		}
+		onSaveState({
+			dirty,
+			reset: () => edit({}),
+			save: async () => {
+				await saveRef.current({
+					production: {
+						roleSettings: { writer: { toolPermissions: draftRef.current } },
+					},
+				})
+				edit({})
+			},
+		})
+	}, [onSaveState, workId, dirty])
+	useEffect(
+		() => () => {
+			onSaveState?.(null)
+		},
+		[onSaveState],
+	)
 	useEffect(() => {
 		const read = [
 			'source_read',
@@ -466,33 +595,29 @@ export function Materials({
 					? t('全局编剧权限，仅用于备料。正式落笔不调用工具。')
 					: t('创建作品后可读取职务工具与内置提示。')}
 			</Banner>
-			{tools.map((tool) => (
-				<Checkbox
-					key={tool.name}
-					label={toolName(tool.name)}
-					checked={
-						draft[tool.name] ??
-						config.production.roleSettings?.writer?.toolPermissions?.[
-							tool.name
-						] ??
-						true
-					}
-					onChange={(v) => edit({ ...draft, [tool.name]: v })}
-				/>
-			))}
-			{workId && (
-				<Save
-					disabled={!Object.keys(draft).length}
-					reset={() => edit({})}
-					save={async () => {
-						await save({
-							production: {
-								roleSettings: { writer: { toolPermissions: draft } },
-							},
-						})
-						edit({})
-					}}
-				/>
+			{tools.length > 0 && (
+				<Group title={t('备料工具')}>
+					{tools.map((tool) => (
+						<ListRow
+							key={tool.name}
+							title={toolName(tool.name)}
+							subtitle={toolDescription(tool.name)}
+							trailing={
+								<Toggle
+									aria-label={toolName(tool.name)}
+									on={
+										draft[tool.name] ??
+										config.production.roleSettings?.writer?.toolPermissions?.[
+											tool.name
+										] ??
+										true
+									}
+									onChange={(v) => edit({ ...draft, [tool.name]: v })}
+								/>
+							}
+						/>
+					))}
+				</Group>
 			)}
 		</div>
 	)

@@ -34,6 +34,12 @@
 	box-shadow: none;
 }
 
+.input::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+	appearance: none;
+	display: none;
+}
+
 .input::placeholder {
 	color: var(--color-outline);
 }

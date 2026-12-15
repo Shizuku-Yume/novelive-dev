@@ -76,10 +76,10 @@ test('C32–37 / R607 · 编剧预设、备料、排序与真实试写', async (
 				await button('文风说明').click()
 				await shot('writer-preset')
 				await tab('备料').click()
-				await expect(writer.getByRole('checkbox')).toHaveCount(8)
+				await expect(writer.getByRole('switch')).toHaveCount(8)
 				await expect(writer.getByText('编辑场景')).toHaveCount(0)
 				await writer
-					.getByRole('checkbox', { name: '检索原文', exact: true })
+					.getByRole('switch', { name: '检索原文', exact: true })
 					.click()
 				await button('保存').click()
 				await expect

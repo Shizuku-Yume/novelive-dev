@@ -25,6 +25,7 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 		if (!styleRef) throw new Error('没有定稿画风')
 		const server = await localCrew(page)
 		try {
+			const settings = page.getByTestId('settings')
 			const form = page.getByTestId('settings-content')
 			const nav = (name: string) => page.getByTestId('nav-' + name).click()
 			const tab = (name: string) => form.getByRole('tab', { name, exact: true })
@@ -37,7 +38,8 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			const combo = (name: string) =>
 				form.getByRole('combobox', { name, exact: true })
 			const dialog = page.getByRole('dialog')
-			const save = () => button('保存').click()
+			const save = () =>
+				settings.getByRole('button', { name: '保存', exact: true }).click()
 			const work = () => callCreator(page, 'workSettings.get', { workId })
 			const plan = () => callCreator(page, 'workflow.get', { workId })
 			const config = async () => {
@@ -126,12 +128,14 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 				await expect(tab(name)).toHaveAttribute('aria-selected', 'true')
 			}
 			await expect(form).toContainText('共 5 轮')
-			await page.getByTestId('flow-step-4').getByRole('button').first().click()
+			await page.getByTestId('flow-step-toggle-4').click()
 			await form.getByRole('spinbutton', { name: '返修上限' }).fill('2')
 			await expect(form).toContainText('共 3 轮')
 			await expect(form).toContainText('自定义')
-			await expect(form).not.toContainText('使用占位图')
-			await page.getByTestId('flow-step-6').getByRole('button').first().click()
+			await expect(page.getByTestId('flow-step-4')).not.toContainText(
+				'使用占位图',
+			)
+			await page.getByTestId('flow-step-toggle-6').click()
 			await tab('停止并等待').click()
 			await toggle('完成后停顿').click()
 			await text('停顿说明').fill('复查光影')
@@ -202,9 +206,6 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			await expect(form).toContainText('画风参考')
 			await expect(form).toContainText('暂无可用画风')
 			await form.locator('input[type=color]').fill('#236782')
-			const customMarks = form.getByRole('tab', { name: '本作自定' })
-			if ((await customMarks.getAttribute('aria-selected')) !== 'true')
-				await customMarks.click()
 			await text('标记名称').fill('强调')
 			await button('添加标记').click()
 			await text('样式声明').fill('font-weight: bold;')
@@ -249,13 +250,15 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			expect(reference.samples.length).toBeGreaterThan(0)
 			await shot('work-settings-style')
 			await nav('rules')
-			await text('规则内容').fill('保留支线')
 			await button('添加规则').click()
+			await text('规则内容').fill('保留支线')
+			await button('保存规则').click()
 			await expect(form).toContainText('保留支线')
+			await button('添加规则').click()
 			await combo('适用职务').selectOption('writer')
 			await combo('适用章节').selectOption({ index: 1 })
 			await text('规则内容').fill('首章保留提灯意象')
-			await button('添加规则').click()
+			await button('保存规则').click()
 			const rules = async () =>
 				(await callCreator(page, 'crew.rules.list', { workId })).rules
 			await expect.poll(rules).toHaveLength(2)
@@ -313,7 +316,7 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			const chapters = (await callCreator(page, 'crew.chapters', { workId }))
 				.rows
 			await combo('应用范围').selectOption(chapters[1].chapterId)
-			await page.getByTestId('flow-step-4').getByRole('button').first().click()
+			await page.getByTestId('flow-step-toggle-4').click()
 			await toggle('启用步骤').click()
 			await save()
 			await expect

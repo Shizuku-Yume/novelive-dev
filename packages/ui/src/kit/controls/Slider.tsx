@@ -8,6 +8,7 @@ export function Slider({
 	max = 100,
 	step = 1,
 	suffix,
+	showReadout = true,
 	disabled,
 	'aria-label': ariaLabel,
 	className,
@@ -18,6 +19,7 @@ export function Slider({
 	max?: number
 	step?: number
 	suffix?: string
+	showReadout?: boolean
 	disabled?: boolean
 	'aria-label'?: string
 	className?: string
@@ -35,10 +37,12 @@ export function Slider({
 				aria-label={ariaLabel}
 				onChange={(event) => onChange(Number(event.target.value))}
 			/>
-			<span className={styles.sliderReadout}>
-				{value}
-				{suffix}
-			</span>
+			{showReadout ? (
+				<span className={styles.sliderReadout}>
+					{value}
+					{suffix}
+				</span>
+			) : null}
 		</div>
 	)
 }

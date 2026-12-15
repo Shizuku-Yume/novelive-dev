@@ -8,6 +8,7 @@ import {
 	Info,
 	ListChecks,
 	Palette,
+	Plus,
 	Server,
 	Settings,
 	SlidersHorizontal,
@@ -28,6 +29,7 @@ import {
 	ReadingColumn,
 	RoleAvatar,
 	SectionLabel,
+	SegmentedTabs,
 	Spinner,
 	useToast,
 	WorkbenchPage,
@@ -43,7 +45,11 @@ import {
 } from './Creation'
 import { About, Advanced, General, PlayPreferences, Restore } from './General'
 import { Models } from './Models'
-import type { PreferencesProps } from './Preferences'
+import {
+	HeaderSaveActions,
+	HeaderSaveProvider,
+	type PreferencesProps,
+} from './Preferences'
 import s from './Preferences.module.css'
 import { Materials, Role } from './Role'
 import { Workflow } from './Workflow'
@@ -97,7 +103,14 @@ type Entry = {
 	keywords?: string
 	role?: CrewRoleId
 }
-function Editor({
+function Editor(props: Props & { config: MaskedConfig }) {
+	return (
+		<HeaderSaveProvider>
+			<EditorBody {...props} />
+		</HeaderSaveProvider>
+	)
+}
+function EditorBody({
 	config,
 	onConfig,
 	selectedWork,
@@ -115,6 +128,8 @@ function Editor({
 	const [section, select] = useState(
 		pathname === '/settings/models' ? 'models' : local ? 'work' : 'general',
 	)
+	const [modelsTab, setModelsTab] = useState<'providers' | 'slots'>('providers')
+	const [addingProvider, setAddingProvider] = useState(false)
 	const [query, search] = useState('')
 	const toast = useToast()
 	useEffect(() => {
@@ -140,7 +155,13 @@ function Editor({
 	if (pathname === '/settings/writer')
 		return (
 			<Writer
-				materials={<Materials {...props} workId={catalogWork} />}
+				materials={(onSaveState) => (
+					<Materials
+						{...props}
+						workId={catalogWork}
+						onSaveState={onSaveState}
+					/>
+				)}
 				workId={catalogWork}
 				back={back}
 			/>
@@ -201,7 +222,15 @@ function Editor({
 		{
 			title: t('制作'),
 			items: local
-				? [workflow]
+				? [
+						workflow,
+						{
+							id: 'writer',
+							label: t('编剧预设'),
+							icon: <Feather size={16} />,
+							keywords: t('正则 备料 文风 试写'),
+						},
+					]
 				: [
 						workflow,
 						{
@@ -256,20 +285,66 @@ function Editor({
 			.toLocaleLowerCase()
 			.includes(query.trim().toLocaleLowerCase())
 	const backToCreate = () => go('/create?resume=1')
+	const creatingBanner = creating ? (
+		<Banner
+			action={
+				<Button size="sm" onClick={backToCreate}>
+					{t('返回新建作品')}
+				</Button>
+			}
+		>
+			{t('配好模型后回到新建作品')}
+		</Banner>
+	) : undefined
 	return (
 		<WorkbenchPage
 			testId="settings"
 			title={creating ? t('模型与供应商') : local ? t('作品设置') : t('设置')}
-			context={local ? work?.title : undefined}
+			context={
+				section === 'models' && !creating
+					? t('模型与供应商')
+					: local
+						? work?.title
+						: undefined
+			}
 			onBack={creating ? backToCreate : local ? back : undefined}
 			backLabel={creating ? t('新建作品') : undefined}
+			tabs={
+				section === 'models' ? (
+					<SegmentedTabs
+						size="sm"
+						ariaLabel={t('模型与供应商')}
+						value={modelsTab}
+						onChange={setModelsTab}
+						items={[
+							{ value: 'providers', label: t('供应商') },
+							{ value: 'slots', label: t('角色模型') },
+						]}
+					/>
+				) : undefined
+			}
 			actions={
-				<ExpandableSearch
-					size="header"
-					ariaLabel={t('搜索设置')}
-					value={query}
-					onChange={search}
-				/>
+				<>
+					<ExpandableSearch
+						size="header"
+						ariaLabel={t('搜索设置')}
+						value={query}
+						onChange={search}
+					/>
+					{section === 'models' &&
+					modelsTab === 'providers' &&
+					config.providers.length > 0 ? (
+						<Button
+							variant="primary"
+							icon={Plus}
+							onClick={() => setAddingProvider(true)}
+						>
+							{t('添加供应商')}
+						</Button>
+					) : (
+						<HeaderSaveActions />
+					)}
+				</>
 			}
 		>
 			<Pane width={240} padding="compact" ariaLabel={t('设置导航')}>
@@ -309,67 +384,68 @@ function Editor({
 					<Banner>{t('没有匹配的设置，请换个关键词。')}</Banner>
 				)}
 			</Pane>
-			<Pane
-				key={section}
-				padding={section === 'models' ? 'compact' : 'default'}
-				testId="settings-content"
-			>
-				<ReadingColumn width={760} className={s.stack}>
-					{creating && (
-						<Banner
-							action={
-								<Button size="sm" onClick={backToCreate}>
-									{t('返回新建作品')}
-								</Button>
-							}
-						>
-							{t('配好模型后回到新建作品')}
-						</Banner>
-					)}
-					{section !== 'models' && (
-						<h2 className={s.title}>{current?.label}</h2>
-					)}
-					{section === 'general' && <General {...props} onReset={onConfig} />}
-					{section === 'advanced' && <Advanced {...props} />}
-					{section === 'models' && <Models {...props} />}
-					{section === 'about' && <About />}
-					{section === 'playback' && <PlayPreferences {...props} />}
-					{section === 'creation' && <Creation {...props} />}
-					{local && !work ? (
-						<Banner>{t('请从制作台选择要设置的作品。')}</Banner>
-					) : (
-						<>
-							{current?.role && (
-								<Role
-									{...props}
-									role={current.role}
-									workId={local ? work?.workId : catalogWork}
-									local={local}
-								/>
-							)}
-							{section === 'workflow' && (
-								<Workflow
-									{...props}
-									workId={local ? work?.workId : undefined}
-								/>
-							)}
-							{work && section === 'work' && (
-								<WorkPreferences
-									{...props}
-									work={work}
-									onSelectWork={onSelectWork}
-								/>
-							)}
-							{work && section === 'appearance' && (
-								<WorkAppearance {...props} workId={work.workId} />
-							)}
-							{work && section === 'rules' && (
-								<WorkRules workId={work.workId} />
-							)}
-						</>
-					)}
-				</ReadingColumn>
-			</Pane>
+			{section === 'models' ? (
+				<Models
+					{...props}
+					tab={modelsTab}
+					adding={addingProvider}
+					onAddingChange={setAddingProvider}
+					banner={creatingBanner}
+				/>
+			) : (
+				<Pane key={section} padding="default" testId="settings-content">
+					<ReadingColumn width={760} className={s.stack}>
+						{creatingBanner}
+						{current?.role ? (
+							<div className={s.roleHeader}>
+								<RoleAvatar role={current.role} size="md" decorative />
+								<h2 className={s.title}>{current.label}</h2>
+							</div>
+						) : (
+							<h2 className={s.title}>{current?.label}</h2>
+						)}
+						{section === 'general' && <General {...props} onReset={onConfig} />}
+						{section === 'advanced' && <Advanced {...props} />}
+						{section === 'about' && <About />}
+						{section === 'playback' && <PlayPreferences {...props} />}
+						{section === 'creation' && <Creation {...props} />}
+						{local && !work ? (
+							<Banner>{t('请从制作台选择要设置的作品。')}</Banner>
+						) : (
+							<>
+								{current?.role && (
+									<Role
+										{...props}
+										role={current.role}
+										workId={local ? work?.workId : catalogWork}
+										local={local}
+										onManagePresets={() => go('/settings/writer')}
+									/>
+								)}
+								{section === 'workflow' && (
+									<Workflow
+										{...props}
+										workId={local ? work?.workId : undefined}
+									/>
+								)}
+								{work && section === 'work' && (
+									<WorkPreferences
+										{...props}
+										work={work}
+										onSelectWork={onSelectWork}
+									/>
+								)}
+								{work && section === 'appearance' && (
+									<WorkAppearance {...props} workId={work.workId} />
+								)}
+								{work && section === 'rules' && (
+									<WorkRules workId={work.workId} />
+								)}
+							</>
+						)}
+					</ReadingColumn>
+				</Pane>
+			)}
 		</WorkbenchPage>
 	)
 }

@@ -1,13 +1,36 @@
 .stack,
 .group,
-.column {
+.column,
+.editorColumn {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);
 	min-width: 0;
 }
-.column {
+.column,
+.editorColumn {
 	height: 100%;
+}
+.editorColumn {
+	gap: 0;
+}
+.editorBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-5);
+	border-bottom: 1px solid var(--hairline);
+	flex: none;
+	flex-wrap: nowrap;
+}
+.editorBody {
+	padding: var(--space-4) var(--space-5);
+}
+.presetName {
+	flex: 1 1 var(--pane-w-240);
+	min-width: var(--kv-label-w-wide);
+	max-width: var(--pane-w-280);
 }
 .group {
 	gap: var(--space-2);
@@ -41,6 +64,57 @@
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	line-height: 1.6;
+	flex: none;
+}
+.blockHead {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.blockTitle {
+	flex: 1;
+	min-width: 0;
+	padding-inline: var(--space-2);
+}
+.regexRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.flagsInput {
+	width: var(--kv-label-w);
+	flex: none;
+}
+.sampleRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.sampleLabel {
+	min-width: var(--tile-strip-h);
+	flex: none;
+	font-size: var(--text-13);
+	font-weight: 500;
+	color: var(--color-on-surface-variant);
+}
+.sampleSlider {
+	flex: 1;
+	min-width: 0;
+}
+.sampleNumber {
+	width: var(--kv-label-w);
+	flex: none;
+}
+.resultBox {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	background: var(--surface-sunken);
+	border-radius: var(--radius-inset);
+	padding: var(--space-3);
 }
 .result {
 	white-space: pre-wrap;

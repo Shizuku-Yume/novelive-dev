@@ -63,3 +63,37 @@ export function toolName(name: string) {
 	}
 	return labels[name] ?? t('职务工具')
 }
+export function toolDescription(name: string) {
+	const descriptions: Record<string, string> = {
+		source_read: t('按章节和段落核对原作。'),
+		source_search: t('按词句定位原作中的出处。'),
+		source_read_notes: t('查看已整理的原文笔记。'),
+		source_edit_volumes: t('调整分卷结构与章节归属。'),
+		source_screen_illustrations: t('筛选原作插图并决定取舍。'),
+		bible_read: t('查看角色、地点与术语设定。'),
+		bible_search: t('按名称或关键词检索设定。'),
+		bible_write: t('新增或更新角色与世界设定。'),
+		bible_resolve_conflict: t('合并或裁定冲突的设定条目。'),
+		script_read_chapter: t('查看当前章已交付的剧本。'),
+		script_read_context: t('读取上一章结尾与下一章开头。'),
+		assets_read: t('查看已生成的立绘与场景素材。'),
+		art_direct: t('安排分镜、构图与演出调度。'),
+		art_paint: t('生成立绘、背景与剧情插图。'),
+		art_inspect: t('对照设定与画风验收画面。'),
+		edit_scene: t('修改单场台词、动作与调度。'),
+		review_submit: t('提交本轮审稿意见与结论。'),
+		review_return_to_writer: t('将未通过的剧本退回编剧返修。'),
+		rules_list: t('读取当前适用的创作规则。'),
+		rules_write: t('新增或更新作品创作规则。'),
+		crew_sync_report: t('向制作组同步当前进展摘要。'),
+		crew_propose_downstream: t('发起影响后续章节的修改提案。'),
+		writer_config_read: t('查看当前编剧预设与约束。'),
+		writer_config_write: t('更新编剧预设与文风配置。'),
+		workflow_read_plan: t('查看当前制作流程与步骤状态。'),
+		workflow_update_plan: t('调整流程步骤与门禁配置。'),
+		workflow_update_work_settings: t('修改作品级创作参数。'),
+		workflow_control: t('启动、暂停或推进制作流程。'),
+		workflow_dispatch: t('向其他制作组职务分派任务。'),
+	}
+	return descriptions[name] ?? t('用于该职务的协作工具。')
+}

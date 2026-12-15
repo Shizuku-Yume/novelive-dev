@@ -17,10 +17,12 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			}
 			const nav = async (name: string) =>
 				page.getByTestId('nav-' + name).click()
+			const settings = page.getByTestId('settings')
 			const form = page.getByTestId('settings-content')
 			const button = (name: string) =>
-				form.getByRole('button', { name, exact: true })
-			const tab = (name: string) => form.getByRole('tab', { name, exact: true })
+				settings.getByRole('button', { name, exact: true })
+			const tab = (name: string) =>
+				settings.getByRole('tab', { name, exact: true })
 			const spin = (name: string) =>
 				form.getByRole('spinbutton', { name, exact: true })
 			const save = async () => {
@@ -112,10 +114,10 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			await shot('settings')
 			await nav('playback')
 			await spin('自动播放倍率').fill('1.5')
-			await spin('每字毫秒数').fill('35')
+			await spin('文字速度').fill('35')
 			await spin('字号').fill('26')
 			await spin('对话框不透明度').fill('0.7')
-			await form.getByRole('switch', { name: '跳过已读' }).click()
+			await form.getByRole('switch', { name: '已读跳过' }).click()
 			await form.getByRole('switch', { name: '全屏' }).click()
 			await save()
 			await expect
@@ -225,7 +227,10 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			await dialog.getByLabel('最大输出').fill('4096')
 			await dialog.getByRole('button', { name: '确定' }).click()
 			await expect(dialog).toHaveCount(0)
-			await form.getByRole('button', { name: /青空/ }).click()
+			await settings
+				.getByTestId('provider-list')
+				.getByRole('button', { name: /青空/ })
+				.click()
 			await expect(form).toContainText('识图')
 			await expect(form).not.toContainText(/云端|兼容模式|offline-replaced/)
 			await shot('settings-providers')

@@ -74,11 +74,7 @@
 }
 .number {
 	width: var(--kv-label-w-wide);
-}
-.providers {
-	display: grid;
-	grid-template-columns: minmax(var(--kv-label-w-wide), 1fr) minmax(0, 3fr);
-	gap: var(--space-3);
+	flex: none;
 }
 .searchList {
 	max-height: var(--pane-w-320);
@@ -87,7 +83,145 @@
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
-.assigned {
-	flex: 1 1 var(--pane-w-320);
+.roleHeader {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.warnIcon {
+	color: var(--color-error);
+	flex: none;
+}
+.fetchList {
+	max-height: var(--pane-w-340);
+}
+.fetchRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding-block: var(--space-2);
+	border-bottom: 1px solid var(--hairline);
+}
+.fetchRow:last-child {
+	border-bottom: 0;
+}
+.fetchFooter {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+.slotRow {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-block: var(--space-3);
+}
+.slotMain {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4);
+}
+.slotMeta {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
 	min-width: 0;
+	flex: 1;
+}
+.slotIcon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--control-h);
+	height: var(--control-h);
+	flex: none;
+	border-radius: var(--radius-inset);
+	background: var(--surface-sunken);
+	color: var(--color-on-surface-variant);
+}
+.slotTitle {
+	font-size: var(--text-14);
+	font-weight: 700;
+	color: var(--color-on-surface);
+	line-height: 1.4;
+}
+.slotControls {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex: none;
+}
+.slotSelect {
+	width: var(--pane-w-280);
+}
+.slotTest {
+	min-width: var(--kv-label-w);
+	display: flex;
+	justify-content: flex-end;
+}
+.slotTags {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	padding-inline-start: calc(var(--control-h) + var(--space-3));
+}
+.stepHeader {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-width: 0;
+}
+.stepDetail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	background: var(--surface-sunken);
+	border-radius: var(--radius-inset);
+	padding: var(--space-3) var(--space-4);
+	margin: var(--space-1) 0 var(--space-3);
+}
+.gatesGrid {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4);
+	padding: var(--space-3) var(--space-4);
+}
+.gateItem {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-13);
+	font-weight: 500;
+	color: var(--color-on-surface);
+}
+.rangeCombo {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	width: 100%;
+}
+.rangeSlider {
+	flex: 1;
+	min-width: 0;
+}
+.fieldLabelStack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-px-2);
+	min-width: 0;
+}
+.markRow {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-block: var(--space-2);
+}
+.cardPad {
+	padding: var(--space-3) var(--space-4);
 }

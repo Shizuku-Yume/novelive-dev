@@ -1,6 +1,14 @@
 import type { ConfigUpdate, MaskedConfig } from '@novelive/creator/contract'
 import { Check, CircleAlert, RotateCcw } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useRef,
+	useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
@@ -9,6 +17,7 @@ import {
 	KvRow,
 	NumberInput,
 	SegmentedTabs,
+	Slider,
 	Toggle,
 	useToast,
 } from '../../kit'
@@ -19,6 +28,127 @@ export type PreferencesProps = {
 	save: (patch: ConfigUpdate) => Promise<void>
 }
 
+export type HeaderSaveSpec = {
+	dirty: boolean
+	disabled?: boolean
+	save: () => Promise<void>
+	reset: () => void
+}
+
+type HeaderSaveCtx = {
+	state: { active: boolean; dirty: boolean; disabled: boolean }
+	busy: boolean
+	register: (spec: HeaderSaveSpec | null) => void
+	triggerSave: () => void
+	triggerReset: () => void
+}
+
+const SaveContext = createContext<HeaderSaveCtx | null>(null)
+
+export function HeaderSaveProvider({ children }: { children: ReactNode }) {
+	const [state, setState] = useState({
+		active: false,
+		dirty: false,
+		disabled: true,
+	})
+	const handlersRef = useRef<{
+		save: () => Promise<void>
+		reset: () => void
+	} | null>(null)
+	const { busy, run } = useOperation()
+
+	const register = useCallback((spec: HeaderSaveSpec | null) => {
+		if (!spec) {
+			handlersRef.current = null
+			setState((prev) =>
+				prev.active ? { active: false, dirty: false, disabled: true } : prev,
+			)
+			return
+		}
+		handlersRef.current = { save: spec.save, reset: spec.reset }
+		const disabled = !spec.dirty || Boolean(spec.disabled)
+		setState((prev) =>
+			prev.active && prev.dirty === spec.dirty && prev.disabled === disabled
+				? prev
+				: { active: true, dirty: spec.dirty, disabled },
+		)
+	}, [])
+
+	const triggerSave = useCallback(() => {
+		const fn = handlersRef.current?.save
+		if (fn) void run(fn)
+	}, [run])
+
+	const triggerReset = useCallback(() => {
+		handlersRef.current?.reset()
+	}, [])
+
+	return (
+		<SaveContext.Provider
+			value={{ state, busy, register, triggerSave, triggerReset }}
+		>
+			{children}
+		</SaveContext.Provider>
+	)
+}
+
+export function useHeaderSave(spec: HeaderSaveSpec | null) {
+	const ctx = useContext(SaveContext)
+	const specRef = useRef(spec)
+	specRef.current = spec
+	const register = ctx?.register
+	const active = spec !== null
+	const dirty = spec?.dirty ?? false
+	const disabled = Boolean(spec?.disabled)
+	useEffect(() => {
+		if (!register) return
+		if (!active) {
+			register(null)
+			return
+		}
+		register({
+			dirty,
+			disabled,
+			save: () => specRef.current?.save() ?? Promise.resolve(),
+			reset: () => specRef.current?.reset(),
+		})
+	}, [register, active, dirty, disabled])
+	useEffect(
+		() => () => {
+			register?.(null)
+		},
+		[register],
+	)
+}
+
+export function HeaderSaveActions() {
+	const { t } = useTranslation('settings')
+	const ctx = useContext(SaveContext)
+	if (!ctx?.state.active) return null
+	return (
+		<>
+			{ctx.state.dirty && (
+				<Button
+					icon={RotateCcw}
+					variant="ghost"
+					disabled={ctx.busy}
+					onClick={ctx.triggerReset}
+				>
+					{t('还原')}
+				</Button>
+			)}
+			<Button
+				variant="primary"
+				loading={ctx.busy}
+				disabled={ctx.state.disabled}
+				icon={Check}
+				onClick={ctx.triggerSave}
+			>
+				{t('保存')}
+			</Button>
+		</>
+	)
+}
 export function Group({
 	title,
 	children,
@@ -119,6 +249,52 @@ export function Count({
 				}}
 			/>
 		</Row>
+	)
+}
+export function RangeCount({
+	label,
+	value,
+	min,
+	max,
+	step = 1,
+	suffix,
+	onChange,
+}: {
+	label: string
+	value: number
+	min: number
+	max: number
+	step?: number
+	suffix?: string
+	onChange: (n: number) => void
+}) {
+	return (
+		<KvRow labelWidth="wide" label={label}>
+			<div className={s.rangeCombo}>
+				<Slider
+					className={s.rangeSlider}
+					aria-label={label}
+					value={Math.min(max, Math.max(min, value))}
+					min={min}
+					max={max}
+					step={step}
+					showReadout={false}
+					onChange={onChange}
+				/>
+				<NumberInput
+					className={s.number}
+					ariaLabel={label}
+					value={value}
+					min={min}
+					max={max}
+					step={step}
+					suffix={suffix}
+					onChange={(v) => {
+						if (v !== undefined) onChange(v)
+					}}
+				/>
+			</div>
+		</KvRow>
 	)
 }
 export function useOperation() {

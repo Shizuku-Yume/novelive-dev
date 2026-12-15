@@ -11,14 +11,20 @@ import type {
 } from '@novelive/creator/contract'
 import {
 	Check,
+	Cpu,
 	Download,
+	Eye,
+	Feather,
+	Image,
+	KeyRound,
 	Pencil,
 	Plug,
 	Plus,
 	Server,
 	Trash2,
+	Zap,
 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
 import {
@@ -31,11 +37,13 @@ import {
 	ExpandableSearch,
 	Field,
 	IconButton,
-	KvRow,
 	ListRow,
 	Modal,
 	NumberInput,
+	Pane,
+	ReadingColumn,
 	ScrollArea,
+	SegmentedTabs,
 	Select,
 	StatusTag,
 	TextInput,
@@ -49,6 +57,7 @@ import {
 	Row,
 	Save,
 	Switch,
+	useHeaderSave,
 	useOperation,
 } from './Preferences'
 import s from './Preferences.module.css'
@@ -66,6 +75,32 @@ const slots = () => ({
 	visual: t('视觉模型'),
 	image: t('图片模型'),
 })
+const slotRoles = (): Record<ModelSlot, string> => ({
+	fast: t('资料员、画师差分'),
+	main: t('制片、审稿、导演、画师'),
+	writing: t('编剧'),
+	visual: t('美术监修'),
+	image: t('画师出图'),
+})
+const slotIcons: Record<ModelSlot, typeof Zap> = {
+	fast: Zap,
+	main: Cpu,
+	writing: Feather,
+	visual: Eye,
+	image: Image,
+}
+interface ModelOption {
+	ref: ModelRef
+	model: ProviderModel
+	group: string
+	label: string
+}
+function formatTokens(n: number) {
+	if (n >= 1_000_000)
+		return (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M'
+	if (n >= 1_000) return Math.round(n / 1_000) + 'K'
+	return String(n)
+}
 function providersOf(config: MaskedConfig): ModelProvider[] {
 	return config.providers.map(({ apiKeyMasked, apiKeyLength: _, ...p }) => ({
 		...p,
@@ -78,7 +113,7 @@ function modelName(m: ProviderModel) {
 function same(a: ModelRef | undefined | null, b: ModelRef) {
 	return a?.modelId === b.modelId && a.providerId === b.providerId
 }
-function list(config: MaskedConfig) {
+function list(config: MaskedConfig): ModelOption[] {
 	return config.providers.flatMap((p) =>
 		p.models.map((model) => ({
 			ref: { providerId: p.id, modelId: model.id },
@@ -147,16 +182,14 @@ export function Binding({
 		/>
 	)
 }
-function Test({
+function useModelTest({
 	model,
 	reference,
 	slot,
-	disabled,
 }: {
 	model: ProviderModel
 	reference: ModelRef
 	slot?: ModelSlot
-	disabled?: boolean
 }) {
 	const [message, set] = useState<string>()
 	const [images, setImages] = useState<CommandOutput<'model.testImage'>>()
@@ -166,33 +199,23 @@ function Test({
 		edit: t('图片编辑'),
 	}
 	const { busy, run } = useOperation()
-	return (
-		<div className={s.inline}>
-			<Button
-				size="sm"
-				variant="ghost"
-				icon={Plug}
-				loading={busy}
-				disabled={disabled}
-				onClick={() =>
-					void run(async () => {
-						set(undefined)
-						if (model.kind === 'image') {
-							setImages(undefined)
-							setImages(await call('model.testImage', reference))
-							return
-						} else
-							await call('model.testText', {
-								...reference,
-								slot: slot === 'image' ? undefined : slot,
-								vision: slot === 'visual',
-							})
-						set(t('通过'))
-					})
-				}
-			>
-				{t('测试')}
-			</Button>
+	const trigger = () =>
+		void run(async () => {
+			set(undefined)
+			if (model.kind === 'image') {
+				setImages(undefined)
+				setImages(await call('model.testImage', reference))
+				return
+			}
+			await call('model.testText', {
+				...reference,
+				slot: slot === 'image' ? undefined : slot,
+				vision: slot === 'visual',
+			})
+			set(t('通过'))
+		})
+	const tags = (
+		<>
 			{images &&
 				(Object.keys(labels) as (keyof typeof labels)[]).map((k) => {
 					const result = images[k]
@@ -208,9 +231,122 @@ function Test({
 					)
 				})}
 			{message && (
-				<StatusTag tone={message === t('通过') ? 'success' : 'error'}>
+				<StatusTag size="sm" tone={message === t('通过') ? 'success' : 'error'}>
 					{message}
 				</StatusTag>
+			)}
+		</>
+	)
+	return { busy, trigger, tags, hasTags: Boolean(images || message) }
+}
+function Test({
+	model,
+	reference,
+	slot,
+	disabled,
+}: {
+	model: ProviderModel
+	reference: ModelRef
+	slot?: ModelSlot
+	disabled?: boolean
+}) {
+	const { busy, trigger, tags } = useModelTest({ model, reference, slot })
+	return (
+		<div className={s.inline}>
+			<Button
+				size="sm"
+				variant="ghost"
+				icon={Plug}
+				loading={busy}
+				disabled={disabled}
+				onClick={trigger}
+			>
+				{t('测试')}
+			</Button>
+			{tags}
+		</div>
+	)
+}
+function SlotRow({
+	slot,
+	rows,
+	selected,
+	choice,
+	reason,
+	dirty,
+	onSelect,
+}: {
+	slot: ModelSlot
+	rows: ModelOption[]
+	selected: number
+	choice?: ModelOption
+	reason: (model: ProviderModel) => string
+	dirty: boolean
+	onSelect: (index: number) => void
+}) {
+	const Icon = slotIcons[slot]
+	const invalidReason = choice ? reason(choice.model) : ''
+	const test = useModelTest({
+		model: choice?.model ?? { id: '', name: '', kind: 'text' },
+		reference: choice?.ref ?? { providerId: '', modelId: '' },
+		slot,
+	})
+	return (
+		<div className={s.slotRow} data-testid={'slot-' + slot}>
+			<div className={s.slotMain}>
+				<div className={s.slotMeta}>
+					<span className={s.slotIcon} aria-hidden="true">
+						<Icon size={16} />
+					</span>
+					<div className={s.fieldLabelStack}>
+						<span className={s.slotTitle}>{slots()[slot]}</span>
+						<span className={s.muted}>{slotRoles()[slot]}</span>
+						{choice && !invalidReason && (
+							<span className={s.muted}>{choice.model.name}</span>
+						)}
+					</div>
+				</div>
+				<div className={s.slotControls}>
+					<Select
+						className={s.slotSelect}
+						aria-label={slots()[slot]}
+						options={[
+							{ label: t('未指定'), value: '-1' },
+							...rows.map(({ model, label, group }, i) => ({
+								value: String(i),
+								group,
+								label: label + (reason(model) ? ' · ' + reason(model) : ''),
+								disabled: !!reason(model),
+							})),
+						]}
+						value={String(selected)}
+						onChange={(id) => onSelect(Number(id))}
+					/>
+					<div className={s.slotTest}>
+						{choice && (
+							<Button
+								size="sm"
+								variant="ghost"
+								icon={Plug}
+								loading={test.busy}
+								disabled={!!invalidReason || dirty}
+								onClick={test.trigger}
+							>
+								{t('测试')}
+							</Button>
+						)}
+					</div>
+				</div>
+			</div>
+			{(test.hasTags || invalidReason) && (
+				<div className={s.slotTags}>
+					{invalidReason && (
+						<StatusTag size="sm" tone="warning">
+							{invalidReason}
+						</StatusTag>
+					)}
+					{test.tags}
+				</div>
 			)}
 		</div>
 	)
@@ -218,70 +354,46 @@ function Test({
 function Slots({ config, save }: PreferencesProps) {
 	const [draft, set] = useState<ModelAssignments>({})
 	const rows = list(config)
+	useHeaderSave({
+		dirty: Object.keys(draft).length > 0,
+		reset: () => set({}),
+		save: async () => {
+			await save({ assignments: { ...config.assignments, ...draft } })
+			set({})
+		},
+	})
 	return (
-		<>
-			<Group title={t('跨供应商分配')}>
-				{(Object.keys(slots()) as ModelSlot[]).map((slot) => {
-					const value = slot in draft ? draft[slot] : config.assignments[slot]
-					const selected = rows.findIndex((item) => same(value, item.ref))
-					const choice = rows[selected]
-					const reason = (model: ProviderModel) =>
-						slot === 'image'
-							? model.kind !== 'image'
-								? t('需要图片模型')
+		<Group title={t('跨供应商分配')}>
+			{(Object.keys(slots()) as ModelSlot[]).map((slot) => {
+				const value = slot in draft ? draft[slot] : config.assignments[slot]
+				const selected = rows.findIndex((item) => same(value, item.ref))
+				const choice = rows[selected]
+				const reason = (model: ProviderModel) =>
+					slot === 'image'
+						? model.kind !== 'image'
+							? t('需要图片模型')
+							: ''
+						: model.kind !== 'text'
+							? t('需要文本模型')
+							: slot === 'visual' && !model.vision
+								? t('需要识图能力')
 								: ''
-							: model.kind !== 'text'
-								? t('需要文字模型')
-								: slot === 'visual' && !model.vision
-									? t('需要识图能力')
-									: ''
-					return (
-						<KvRow key={slot} label={slots()[slot]} labelWidth="wide">
-							<div className={s.inline} data-testid={'slot-' + slot}>
-								<Select
-									className={s.assigned}
-									aria-label={slots()[slot]}
-									options={[
-										{ label: t('未指定'), value: '-1' },
-										...rows.map(({ model, label, group }, i) => ({
-											value: String(i),
-											group,
-											label:
-												label + (reason(model) ? ' · ' + reason(model) : ''),
-											disabled: !!reason(model),
-										})),
-									]}
-									value={String(selected)}
-									onChange={(id) =>
-										set({ ...draft, [slot]: rows[Number(id)]?.ref ?? null })
-									}
-								/>
-								{choice && (
-									<Test
-										key={selected}
-										model={choice.model}
-										reference={choice.ref}
-										slot={slot}
-										disabled={!!reason(choice.model) || slot in draft}
-									/>
-								)}
-								{choice && reason(choice.model) && (
-									<StatusTag tone="warning">{reason(choice.model)}</StatusTag>
-								)}
-							</div>
-						</KvRow>
-					)
-				})}
-			</Group>
-			<Save
-				disabled={!Object.keys(draft).length}
-				reset={() => set({})}
-				save={async () => {
-					await save({ assignments: { ...config.assignments, ...draft } })
-					set({})
-				}}
-			/>
-		</>
+				return (
+					<SlotRow
+						key={slot + ':' + selected}
+						slot={slot}
+						rows={rows}
+						selected={selected}
+						choice={choice}
+						reason={reason}
+						dirty={slot in draft}
+						onSelect={(index) =>
+							set({ ...draft, [slot]: rows[index]?.ref ?? null })
+						}
+					/>
+				)
+			})}
+		</Group>
 	)
 }
 function Connection({
@@ -388,6 +500,7 @@ function Fetch({
 }) {
 	const [query, search] = useState('')
 	const [ids, choose] = useState<string[]>([])
+	const [kinds, setKinds] = useState<Record<string, 'text' | 'image'>>({})
 	const { busy, run } = useOperation()
 	const filtered = available.filter((m) =>
 		(m.id + ' ' + (m.label ?? '')).toLowerCase().includes(query.toLowerCase()),
@@ -395,56 +508,64 @@ function Fetch({
 	return (
 		<Modal
 			open
-			size="picker"
+			size="default"
 			title={t('从接口获取')}
 			onClose={close}
 			closeDisabled={busy}
 			footer={
-				<Button
-					variant="primary"
-					loading={busy}
-					disabled={!ids.length}
-					onClick={() =>
-						void run(async () => {
-							const next = available
-								.filter((m) => ids.includes(m.id))
-								.map(({ id, label }) => ({
-									id,
-									name: id,
-									label,
-									kind: 'text' as const,
-								}))
-							await save(next)
-							close()
-						})
-					}
-				>
-					{t('添加所选')} · {ids.length}
-				</Button>
+				<div className={s.fetchFooter}>
+					<span className={s.muted}>
+						{provider.name} ·{' '}
+						{t('已选 {{count}} 个模型', { count: ids.length })}
+					</span>
+					<div className={s.inline}>
+						<Button variant="ghost" disabled={busy} onClick={close}>
+							{t('取消')}
+						</Button>
+						<Button
+							variant="primary"
+							loading={busy}
+							disabled={!ids.length}
+							onClick={() =>
+								void run(async () => {
+									const next = available
+										.filter((m) => ids.includes(m.id))
+										.map(({ id, label }) => ({
+											id,
+											name: id,
+											label,
+											kind: kinds[id] ?? ('text' as const),
+										}))
+									await save(next)
+									close()
+								})
+							}
+						>
+							{t('添加所选')}
+						</Button>
+					</div>
+				</div>
 			}
 		>
-			<div className={s.pair}>
-				<div className={s.group}>
-					<div className={s.between}>
-						<strong>{provider.name}</strong>
-						<ExpandableSearch
-							shortcut={false}
-							ariaLabel={t('搜索模型')}
-							value={query}
-							onChange={search}
-						/>
-					</div>
-					<ScrollArea className={s.searchList}>
-						<div className={s.stack}>
-							{filtered.map((m) => (
+			<div className={s.group}>
+				<div className={s.between}>
+					<strong>{provider.name}</strong>
+					<ExpandableSearch
+						shortcut={false}
+						ariaLabel={t('搜索模型')}
+						value={query}
+						onChange={search}
+					/>
+				</div>
+				<ScrollArea className={s.fetchList}>
+					{filtered.map((m) => {
+						const exists = provider.models.some((p) => p.id === m.id)
+						return (
+							<div key={m.id} className={s.fetchRow}>
 								<Checkbox
-									key={m.id}
 									label={m.label || m.id}
-									checked={
-										ids.includes(m.id) ||
-										provider.models.some((p) => p.id === m.id)
-									}
-									disabled={provider.models.some((p) => p.id === m.id)}
+									checked={ids.includes(m.id) || exists}
+									disabled={exists}
 									onChange={(enabled) =>
 										choose(
 											enabled
@@ -453,22 +574,29 @@ function Fetch({
 										)
 									}
 								/>
-							))}
-							{!filtered.length && (
-								<Banner>{t('没有可选模型，请更换关键词或手动添加。')}</Banner>
-							)}
-						</div>
-					</ScrollArea>
-				</div>
-				<div className={s.group}>
-					<strong>{t('已选模型')}</strong>
-					{ids.map((id) => (
-						<ListRow key={id} title={id} />
-					))}
-					<span className={s.muted}>
-						{t('按文字模型导入。图片模型请在添加后切换类型。')}
-					</span>
-				</div>
+								{exists ? (
+									<span className={s.muted}>{t('已添加')}</span>
+								) : (
+									<SegmentedTabs
+										size="sm"
+										ariaLabel={m.label || m.id}
+										value={kinds[m.id] ?? 'text'}
+										items={[
+											{ value: 'text', label: t('文本') },
+											{ value: 'image', label: t('图片') },
+										]}
+										onChange={(kind) =>
+											setKinds((prev) => ({ ...prev, [m.id]: kind }))
+										}
+									/>
+								)}
+							</div>
+						)
+					})}
+					{!filtered.length && (
+						<Banner>{t('没有可选模型，请更换关键词或手动添加。')}</Banner>
+					)}
+				</ScrollArea>
 			</div>
 		</Modal>
 	)
@@ -525,7 +653,7 @@ function ModelEditor({
 					<Choice
 						label={t('模型类型')}
 						value={v.kind}
-						options={{ text: t('文字'), image: t('图片') }}
+						options={{ text: t('文本'), image: t('图片') }}
 						onChange={(kind) =>
 							set({ id: v.id, name: v.name, label: v.label, kind })
 						}
@@ -666,7 +794,9 @@ function ProviderDetails({
 					</div>
 				}
 			>
-				<Connection provider={provider} save={update} />
+				<div className={s.cardPad}>
+					<Connection provider={provider} save={update} />
+				</div>
 			</Group>
 			<Group
 				title={
@@ -720,63 +850,79 @@ function ProviderDetails({
 						subtitle={t('从接口选择模型，或填写接口模型名。')}
 					/>
 				)}
-				{p.models.map((m) => (
-					<ListRow
-						key={m.id}
-						title={
-							<div className={s.inline}>
-								{modelName(m)}
-								<StatusTag size="sm">
-									{m.kind === 'text' ? t('文字') : t('图片')}
-								</StatusTag>
-								{m.vision && <StatusTag size="sm">{t('识图')}</StatusTag>}
-								{(Object.keys(slots()) as ModelSlot[])
-									.filter((slot) =>
-										same(config.assignments[slot], {
-											providerId: p.id,
-											modelId: m.id,
-										}),
-									)
-									.map((slot) => (
-										<StatusTag key={slot} size="sm" tone="active">
-											{slots()[slot]}
-										</StatusTag>
-									))}
-							</div>
-						}
-						subtitle={
-							m.kind === 'text'
-								? [
-										m.label && m.name,
-										t('上下文长度') + ' ' + (m.contextWindow ?? t('未知')),
-										t('最大输出') + ' ' + (m.maxOutputTokens ?? t('未知')),
-									]
-										.filter(Boolean)
-										.join(' · ')
-								: t('最长边') + ' ' + (m.nativeMaxEdge ?? 1536)
-						}
-						trailing={
-							<div className={s.inline}>
-								<Test
-									model={m}
-									reference={{ providerId: p.id, modelId: m.id }}
-								/>
-								<IconButton
-									size="sm"
-									icon={Pencil}
-									label={t('编辑模型')}
-									onClick={() => select(m)}
-								/>
-								<IconButton
-									size="sm"
-									icon={Trash2}
-									label={t('删除模型')}
-									onClick={() => ask(m)}
-								/>
-							</div>
-						}
-					/>
-				))}
+				{p.models.map((m) => {
+					const qualityLabel = {
+						low: t('低'),
+						medium: t('中'),
+						high: t('高'),
+					}[m.quality ?? 'high']
+					const subtitle =
+						m.kind === 'text'
+							? [
+									m.label && m.name,
+									m.contextWindow == null
+										? t('上下文未知 · 请在编辑中填写')
+										: t('上下文') + ' ' + formatTokens(m.contextWindow),
+									m.maxOutputTokens != null &&
+										t('最大输出') + ' ' + formatTokens(m.maxOutputTokens),
+								]
+									.filter(Boolean)
+									.join(' · ')
+							: [
+									m.label && m.name,
+									t('质量') + ' ' + qualityLabel,
+									t('长边上限') + ' ' + (m.nativeMaxEdge ?? 1536),
+								]
+									.filter(Boolean)
+									.join(' · ')
+					return (
+						<ListRow
+							key={m.id}
+							title={
+								<div className={s.inline}>
+									{modelName(m)}
+									<StatusTag size="sm">
+										{m.kind === 'text' ? t('文本') : t('图片')}
+									</StatusTag>
+									{m.vision && <StatusTag size="sm">{t('识图')}</StatusTag>}
+									{(Object.keys(slots()) as ModelSlot[])
+										.filter((slot) =>
+											same(config.assignments[slot], {
+												providerId: p.id,
+												modelId: m.id,
+											}),
+										)
+										.map((slot) => (
+											<StatusTag key={slot} size="sm" tone="active">
+												{slots()[slot]}
+											</StatusTag>
+										))}
+								</div>
+							}
+							subtitle={<span className="tabular-nums">{subtitle}</span>}
+							trailing={
+								<div className={s.inline}>
+									<Test
+										model={m}
+										reference={{ providerId: p.id, modelId: m.id }}
+									/>
+									<IconButton
+										size="sm"
+										icon={Pencil}
+										label={t('编辑模型')}
+										onClick={() => select(m)}
+									/>
+									<IconButton
+										size="sm"
+										icon={Trash2}
+										label={t('删除模型')}
+										onClick={() => ask(m)}
+									/>
+								</div>
+							}
+						/>
+					)
+				})}
 			</Group>
 			{fetched && (
 				<Fetch
@@ -822,81 +968,124 @@ function ProviderDetails({
 		</div>
 	)
 }
-export function Models(props: PreferencesProps) {
-	const { config, save } = props
-	const [tab, setTab] = useState<'providers' | 'slots'>('providers')
+export function Models({
+	config,
+	save,
+	tab,
+	adding,
+	onAddingChange,
+	banner,
+}: PreferencesProps & {
+	tab: 'providers' | 'slots'
+	adding: boolean
+	onAddingChange: (open: boolean) => void
+	banner?: ReactNode
+}) {
 	const [selected, select] = useState<string>()
-	const [newProvider, set] = useState<ModelProvider>()
 	const [remove, ask] = useState(false)
 	const { run, busy } = useOperation()
 	const active =
 		config.providers.find((p) => p.id === selected) ?? config.providers[0]
-	const add = (
-		<Button
-			icon={Plus}
-			onClick={() =>
-				set({
-					id: crypto.randomUUID(),
-					name: '',
-					format: 'openai-completions',
-					compat: 'auto',
-					baseUrl: '',
-					apiKey: '',
-					models: [],
-				})
-			}
-		>
-			{t('添加供应商')}
-		</Button>
-	)
+	const draftProvider: ModelProvider = {
+		id: crypto.randomUUID(),
+		name: '',
+		format: 'openai-completions',
+		compat: 'auto',
+		baseUrl: '',
+		apiKey: '',
+		models: [],
+	}
 	return (
 		<>
-			<div className={s.between}>
-				<Choice
-					label={t('模型与供应商')}
-					value={tab}
-					onChange={setTab}
-					options={{ providers: t('供应商'), slots: t('角色模型') }}
-				/>
-				{tab === 'providers' && active && add}
-			</div>
 			{tab === 'slots' ? (
-				<Slots {...props} />
+				<Pane key="models-slots" padding="default" testId="settings-content">
+					<ReadingColumn width={820} className={s.stack}>
+						{banner}
+						<Slots config={config} save={save} />
+					</ReadingColumn>
+				</Pane>
 			) : active ? (
-				<div className={s.providers}>
-					<div>
-						{config.providers.map((p) => (
-							<ListRow
-								key={p.id}
-								title={p.name}
-								subtitle={wireFormats[p.format]}
-								trailing={p.models.length}
-								selected={active.id === p.id}
-								onClick={() => select(p.id)}
+				<>
+					<Pane
+						width={240}
+						padding="compact"
+						ariaLabel={t('供应商')}
+						testId="provider-list"
+					>
+						{config.providers.map((p) => {
+							const hasUrlIssue =
+								!URL.canParse(p.baseUrl) ||
+								!['http:', 'https:'].includes(new URL(p.baseUrl).protocol)
+							return (
+								<ListRow
+									key={p.id}
+									title={p.name}
+									subtitle={wireFormats[p.format]}
+									trailing={
+										<div className={s.inline}>
+											{(p.apiKeyLength === 0 || hasUrlIssue) && (
+												<KeyRound
+													size={14}
+													className={s.warnIcon}
+													aria-label={t('需要检查密钥或地址')}
+												/>
+											)}
+											<span className="tabular-nums">{p.models.length}</span>
+										</div>
+									}
+									selected={active.id === p.id}
+									onClick={() => select(p.id)}
+								/>
+							)
+						})}
+					</Pane>
+					<Pane
+						key={'provider-' + active.id}
+						padding="default"
+						testId="settings-content"
+					>
+						<ReadingColumn width={820} className={s.stack}>
+							{banner}
+							<ProviderDetails
+								key={active.id}
+								config={config}
+								p={active}
+								save={save}
+								remove={() => ask(true)}
 							/>
-						))}
-					</div>
-					<ProviderDetails
-						key={active.id}
-						config={config}
-						p={active}
-						save={save}
-						remove={() => ask(true)}
-					/>
-				</div>
+						</ReadingColumn>
+					</Pane>
+				</>
 			) : (
-				<EmptyState
-					icon={Server}
-					title={t('接入第一个供应商')}
-					text={t('先填写接口与密钥，再从多个供应商中为制作组分配模型。')}
-					actions={add}
-				/>
+				<Pane key="models-empty" padding="default" testId="settings-content">
+					<ReadingColumn width={760} className={s.stack}>
+						{banner}
+						<EmptyState
+							icon={Server}
+							title={t('接入第一个供应商')}
+							text={t('先填写接口与密钥，再从多个供应商中为制作组分配模型。')}
+							actions={
+								<Button
+									variant="primary"
+									icon={Plus}
+									onClick={() => onAddingChange(true)}
+								>
+									{t('添加供应商')}
+								</Button>
+							}
+						/>
+					</ReadingColumn>
+				</Pane>
 			)}
-			{newProvider && (
-				<Modal open title={t('添加供应商')} onClose={() => set(undefined)}>
+			{adding && (
+				<Modal
+					open
+					title={t('添加供应商')}
+					onClose={() => onAddingChange(false)}
+				>
 					<Connection
-						provider={newProvider}
-						close={() => set(undefined)}
+						provider={draftProvider}
+						close={() => onAddingChange(false)}
 						save={async (p) => {
 							await save({ providers: [...providersOf(config), p] })
 							select(p.id)
@@ -913,6 +1102,7 @@ export function Models(props: PreferencesProps) {
 				onCancel={() => ask(false)}
 				onConfirm={() =>
 					void run(async () => {
+						if (!active) return
 						await save({
 							providers: providersOf(config).filter((p) => p.id !== active.id),
 						})

@@ -1,22 +1,22 @@
 import type { ConfigUpdate, MaskedConfig } from '@novelive/creator/contract'
-import { FolderOpen, Info } from 'lucide-react'
+import { FolderOpen, Info, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { localeNames } from '../../i18n'
-import { Banner, Button, ConfirmDialog, KvRow, ListRow } from '../../kit'
+import { Banner, Button, ConfirmDialog, ListRow } from '../../kit'
 import { about, chooseFolder, resetConfig } from './api'
 import {
 	Choice,
 	Count,
 	Group,
 	type PreferencesProps,
+	RangeCount,
 	Row,
-	Save,
 	Switch,
+	useHeaderSave,
 	useOperation,
 } from './Preferences'
 import s from './Preferences.module.css'
-
 export function Restore({
 	onReset,
 }: {
@@ -54,6 +54,14 @@ export function General({
 	const [draft, set] = useState<ConfigUpdate>({})
 	const alter = (patch: ConfigUpdate) => set({ ...draft, ...patch })
 	const current = { ...config, ...draft }
+	useHeaderSave({
+		dirty: Object.keys(draft).length > 0,
+		reset: () => set({}),
+		save: async () => {
+			await save(draft)
+			set({})
+		},
+	})
 	const labels = {
 		confirm: t('等待确认'),
 		attention: t('需要处理'),
@@ -114,11 +122,11 @@ export function General({
 				</div>
 			</Group>
 			<Group title={t('存储与恢复')}>
-				<KvRow label={t('作品文件夹')} labelWidth="wide">
-					<div className={s.between}>
-						<span className={s.muted}>
-							{current.projectDir || t('默认位置')}
-						</span>
+				<ListRow
+					leading={<FolderOpen size={16} />}
+					title={t('作品文件夹')}
+					subtitle={current.projectDir || t('默认位置')}
+					trailing={
 						<Button
 							icon={FolderOpen}
 							onClick={async () => {
@@ -128,28 +136,22 @@ export function General({
 						>
 							{t('更改')}
 						</Button>
-					</div>
-				</KvRow>
-				<KvRow label={t('重置配置')} labelWidth="wide">
-					<div className={s.between}>
-						<span className={s.muted}>{t('恢复默认值，不删除作品。')}</span>
+					}
+				/>
+				<ListRow
+					leading={<RotateCcw size={16} />}
+					title={t('重置配置')}
+					subtitle={t('恢复默认值，不删除作品。')}
+					trailing={
 						<Restore
 							onReset={(c) => {
 								set({})
 								onReset(c)
 							}}
 						/>
-					</div>
-				</KvRow>
+					}
+				/>
 			</Group>
-			<Save
-				disabled={!Object.keys(draft).length}
-				reset={() => set({})}
-				save={async () => {
-					await save(draft)
-					set({})
-				}}
-			/>
 		</>
 	)
 }
@@ -159,41 +161,59 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 	const v = draft ?? config.playerDefaults
 	const edit = (patch: MaskedConfig['playerDefaults']) =>
 		set({ ...v, ...patch })
+	useHeaderSave({
+		dirty: !!draft,
+		reset: () => set(undefined),
+		save: async () => {
+			await save({ playerDefaults: draft })
+			set(undefined)
+		},
+	})
 	return (
 		<>
 			<Group title={t('阅读节奏')}>
-				<Count
-					label={t('每字毫秒数')}
+				<RangeCount
+					label={t('文字速度')}
 					value={v?.textMillisecondsPerCharacter ?? 70}
+					min={0}
+					max={200}
+					step={5}
+					suffix={t('ms/字')}
 					onChange={(textMillisecondsPerCharacter) =>
 						edit({ textMillisecondsPerCharacter })
 					}
 				/>
-				<Count
+				<RangeCount
 					label={t('自动播放倍率')}
 					value={v?.autoPlaySpeedMultiplier ?? 1}
 					min={0.1}
+					max={3}
 					step={0.1}
+					suffix="×"
 					onChange={(autoPlaySpeedMultiplier) =>
 						edit({ autoPlaySpeedMultiplier })
 					}
 				/>
 				<Switch
-					label={t('跳过已读')}
+					label={t('已读跳过')}
 					on={v?.skipRead ?? false}
 					onChange={(skipRead) => edit({ skipRead })}
 				/>
 			</Group>
 			<Group title={t('画面')}>
-				<Count
+				<RangeCount
 					label={t('字号')}
 					value={v?.fontSize ?? 24}
-					min={1}
+					min={12}
+					max={40}
+					step={1}
+					suffix="px"
 					onChange={(fontSize) => edit({ fontSize })}
 				/>
-				<Count
+				<RangeCount
 					label={t('对话框不透明度')}
 					value={v?.dialogueOpacity ?? 0.9}
+					min={0}
 					max={1}
 					step={0.05}
 					onChange={(dialogueOpacity) => edit({ dialogueOpacity })}
@@ -204,14 +224,6 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 					onChange={(fullscreen) => edit({ fullscreen })}
 				/>
 			</Group>
-			<Save
-				disabled={!draft}
-				reset={() => set(undefined)}
-				save={async () => {
-					await save({ playerDefaults: draft })
-					set(undefined)
-				}}
-			/>
 		</>
 	)
 }
@@ -221,6 +233,14 @@ export function Advanced({ config, save }: PreferencesProps) {
 	const img = { ...config.models.image, ...draft.models?.image }
 	const edit = (patch: NonNullable<ConfigUpdate['models']>['image']) =>
 		set({ ...draft, models: { image: { ...draft.models?.image, ...patch } } })
+	useHeaderSave({
+		dirty: Object.keys(draft).length > 0,
+		reset: () => set({}),
+		save: async () => {
+			await save(draft)
+			set({})
+		},
+	})
 	return (
 		<>
 			<Group title={t('制作资源')}>
@@ -267,14 +287,6 @@ export function Advanced({ config, save }: PreferencesProps) {
 					/>
 				</Row>
 			</Group>
-			<Save
-				disabled={!Object.keys(draft).length}
-				reset={() => set({})}
-				save={async () => {
-					await save(draft)
-					set({})
-				}}
-			/>
 		</>
 	)
 }

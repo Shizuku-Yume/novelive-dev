@@ -6,12 +6,13 @@ import { SegmentedTabs } from './SegmentedTabs'
 const t = scoped('kit')
 
 /**
- * 「跟随全局（当前值）/ 本作自定」单控件（spec §9）：
- * 有全局来源的字段每项只有这一个控件——跟随态在选项里写当前全局值，
- * 切到「本作自定」后展开 children 里的本作控件。
+ * 「跟随全局 / 本作自定」单控件（spec §9）：
+ * 三列固定栅格：左标签、中固定宽 [跟随全局 | 本作自定] 分段控件、
+ * 右侧跟随态展示当前全局值（高对比度），切到「本作自定」后展开 children 里的本作控件。
  */
 export function FollowGlobalField({
 	label,
+	ariaLabel,
 	globalValue,
 	isCustom,
 	onModeChange,
@@ -22,7 +23,8 @@ export function FollowGlobalField({
 	testId,
 }: {
 	label: ReactNode
-	/** 当前全局生效值（写进跟随选项括号里） */
+	ariaLabel?: string
+	/** 当前全局生效值（跟随态显示在右侧列） */
 	globalValue: ReactNode
 	isCustom: boolean
 	onModeChange: (custom: boolean) => void
@@ -42,20 +44,13 @@ export function FollowGlobalField({
 				<span className={styles.label}>{label}</span>
 				<SegmentedTabs
 					size="sm"
-					ariaLabel={typeof label === 'string' ? label : undefined}
+					ariaLabel={
+						ariaLabel ?? (typeof label === 'string' ? label : undefined)
+					}
 					items={[
 						{
 							value: 'follow',
-							label: (
-								<>
-									{followLabel ?? t('跟随全局')}
-									<span className={styles.value}>
-										{t('（')}
-										{globalValue}
-										{t('）')}
-									</span>
-								</>
-							),
+							label: followLabel ?? t('跟随全局'),
 						},
 						{
 							value: 'custom',
@@ -65,6 +60,7 @@ export function FollowGlobalField({
 					value={mode}
 					onChange={(v) => onModeChange(v === 'custom')}
 				/>
+				<span className={styles.value}>{!isCustom ? globalValue : null}</span>
 			</div>
 			{isCustom ? <div className={styles.custom}>{children}</div> : null}
 		</div>

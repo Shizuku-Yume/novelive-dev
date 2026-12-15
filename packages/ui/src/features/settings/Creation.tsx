@@ -8,7 +8,7 @@ import {
 	type WorkSettingsV2Patch,
 	type WorkStyleReference,
 } from '@novelive/creator/contract'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Sparkles, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { localeNames } from '../../i18n'
@@ -24,6 +24,7 @@ import {
 	IconButton,
 	KvRow,
 	ListRow,
+	SegmentedTabs,
 	Select,
 	Spinner,
 	StatusTag,
@@ -39,7 +40,7 @@ import {
 	Choice,
 	Group,
 	type PreferencesProps,
-	Save,
+	useHeaderSave,
 	useOperation,
 } from './Preferences'
 import s from './Preferences.module.css'
@@ -110,7 +111,11 @@ function Fields({
 		const input = control(value, (next) => set({ ...draft, [key]: next }))
 		if (!work)
 			return (
-				<KvRow label={label} labelWidth="wide">
+				<KvRow
+					label={label}
+					labelWidth="wide"
+					align={key === 'requirements' ? 'start' : 'center'}
+				>
 					<div className={s.end}>{input}</div>
 				</KvRow>
 			)
@@ -247,19 +252,15 @@ function Fields({
 }
 export function Creation({ config, save }: PreferencesProps) {
 	const [draft, set] = useState<Values>({})
-	return (
-		<>
-			<Fields config={config} draft={draft} set={set} />
-			<Save
-				disabled={!Object.keys(draft).length}
-				reset={() => set({})}
-				save={async () => {
-					await save({ creationDefaults: draft })
-					set({})
-				}}
-			/>
-		</>
-	)
+	useHeaderSave({
+		dirty: Object.keys(draft).length > 0,
+		reset: () => set({}),
+		save: async () => {
+			await save({ creationDefaults: draft })
+			set({})
+		},
+	})
+	return <Fields config={config} draft={draft} set={set} />
 }
 function useWork(workId: string) {
 	const [work, load] = useState<Work>()
@@ -313,6 +314,46 @@ export function WorkPreferences({
 	useEffect(() => {
 		void call('writer.presets.list', { workId: entry.workId }).then(load)
 	}, [entry.workId])
+	const dirty =
+		Boolean(work && book) &&
+		(Object.keys(draft).length > 0 ||
+			title !== undefined ||
+			preset !== undefined)
+	const invalidTitle = Boolean(book && !(title ?? book.title).trim())
+	useHeaderSave(
+		work && book
+			? {
+					dirty,
+					disabled: invalidTitle,
+					reset: () => {
+						set({})
+						rename(undefined)
+						select(undefined)
+					},
+					save: async () => {
+						await save()
+						if (title !== undefined && title.trim() !== book.title) {
+							const result = await call('work.rename', {
+								workId: entry.workId,
+								expectedOutlineRevision: book.outlineRevision,
+								title: title.trim(),
+							})
+							updateBook({ ...book, ...result })
+							onSelectWork({ ...entry, title: result.title })
+							rename(undefined)
+						}
+						if (preset !== undefined) {
+							await call('writer.presets.select', {
+								workId: entry.workId,
+								id: preset || null,
+							})
+							load(await call('writer.presets.list', { workId: entry.workId }))
+							select(undefined)
+						}
+					},
+				}
+			: null,
+	)
 	if (!work || !book) return <Spinner />
 	return (
 		<>
@@ -339,40 +380,6 @@ export function WorkPreferences({
 				)}
 			</Group>
 			<Fields config={config} work={work} draft={draft} set={set} />
-			<Save
-				disabled={
-					!(title ?? book.title).trim() ||
-					(!Object.keys(draft).length &&
-						title === undefined &&
-						preset === undefined)
-				}
-				reset={() => {
-					set({})
-					rename(undefined)
-					select(undefined)
-				}}
-				save={async () => {
-					await save()
-					if (title !== undefined && title.trim() !== book.title) {
-						const result = await call('work.rename', {
-							workId: entry.workId,
-							expectedOutlineRevision: book.outlineRevision,
-							title: title.trim(),
-						})
-						updateBook({ ...book, ...result })
-						onSelectWork({ ...entry, title: result.title })
-						rename(undefined)
-					}
-					if (preset !== undefined) {
-						await call('writer.presets.select', {
-							workId: entry.workId,
-							id: preset || null,
-						})
-						load(await call('writer.presets.list', { workId: entry.workId }))
-						select(undefined)
-					}
-				}}
-			/>
 		</>
 	)
 }
@@ -400,6 +407,15 @@ export function WorkAppearance({
 			},
 		)
 	}, [workId])
+	useHeaderSave(
+		work
+			? {
+					dirty: Object.keys(draft).length > 0,
+					reset: () => set({}),
+					save,
+				}
+			: null,
+	)
 	if (!work) return <Spinner />
 	const accent =
 		draft.accent === undefined ? work.settings.accent : draft.accent
@@ -415,93 +431,18 @@ export function WorkAppearance({
 		})
 	return (
 		<>
-			<Group title={t('作品外观')}>
-				<KvRow label={t('主色')} labelWidth="wide">
-					<div className={s.between}>
-						<div className={s.inline}>
-							<ColorInput
-								aria-label={t('主色')}
-								value={accent ?? ''}
-								onChange={(accent) => set({ ...draft, accent })}
-							/>
-							{accent ?? t('从主视觉派生')}
-						</div>
-						<Button onClick={() => set({ ...draft, accent: null })}>
-							{t('恢复派生取色')}
-						</Button>
-					</div>
-				</KvRow>
-				<FollowGlobalField
-					label={t('自定义标记')}
-					globalValue={String(Object.keys(base).length)}
-					isCustom={
-						!draft.followGlobal?.includes('customMarks') &&
-						!!(draft.customMarks ?? work.overrides.customMarks)
-					}
-					onModeChange={(own) =>
-						set({
-							...draft,
-							customMarks: own ? marks : undefined,
-							followGlobal: own ? [] : ['customMarks'],
-						})
-					}
-				>
-					<div className={s.stack}>
-						{Object.entries(marks).map(([key, mark]) => (
-							<div className={s.group} key={key}>
-								<div className={s.between}>
-									<strong>{key}</strong>
-									<Checkbox
-										checked={mark.perChar}
-										label={t('逐字应用')}
-										onChange={(perChar) => update(key, { perChar })}
-									/>
-									<IconButton
-										icon={Trash2}
-										label={t('删除标记')}
-										onClick={() => {
-											const next = { ...marks }
-											delete next[key]
-											set({ ...draft, customMarks: next })
-										}}
-									/>
-								</div>
-								<Textarea
-									aria-label={t('样式声明')}
-									placeholder={t('填写 CSS 样式声明')}
-									value={mark.css}
-									onChange={(css) => update(key, { css })}
-								/>
-							</div>
-						))}
-						<div className={s.inline}>
-							<TextInput
-								className={s.grow}
-								aria-label={t('标记名称')}
-								value={name}
-								placeholder={t('标记名称')}
-								onChange={rename}
-							/>
-							<Button
-								icon={Plus}
-								disabled={!name.trim() || name.trim() in marks}
-								onClick={() => {
-									update(name.trim(), {})
-									rename('')
-								}}
-							>
-								{t('添加标记')}
-							</Button>
-						</div>
-					</div>
-				</FollowGlobalField>
-			</Group>
-			<Save
-				disabled={!Object.keys(draft).length}
-				reset={() => set({})}
-				save={save}
-			/>
 			<Group title={t('画风参考')}>
+				<ListRow
+					leading={<Sparkles size={16} />}
+					title={t('自由创作')}
+					subtitle={t('不绑定画风参考，由制作组按作品氛围自由发挥。')}
+					selected={!reference}
+					trailing={
+						!reference ? (
+							<StatusTag tone="success">{t('当前默认')}</StatusTag>
+						) : undefined
+					}
+				/>
 				{reference && (
 					<ListRow
 						title={reference.name}
@@ -509,6 +450,7 @@ export function WorkAppearance({
 							reference.description,
 							...reference.negativePrompts,
 						].join(' · ')}
+						selected
 						trailing={<StatusTag tone="success">{t('本作已选')}</StatusTag>}
 					/>
 				)}
@@ -557,12 +499,88 @@ export function WorkAppearance({
 					/>
 				)}
 			</Group>
+			<Group title={t('作品外观')}>
+				<KvRow label={t('主色')} labelWidth="wide">
+					<div className={s.between}>
+						<div className={s.inline}>
+							<ColorInput
+								aria-label={t('主色')}
+								value={accent ?? '#5a7a99'}
+								onChange={(accent) => set({ ...draft, accent })}
+							/>
+							<span className={s.muted}>{accent ?? t('从主视觉派生')}</span>
+						</div>
+						<Button
+							disabled={!accent}
+							onClick={() => set({ ...draft, accent: null })}
+						>
+							{t('恢复派生取色')}
+						</Button>
+					</div>
+				</KvRow>
+			</Group>
+			<Group title={t('自定义标记')}>
+				{Object.entries(marks).map(([key, mark]) => (
+					<div className={s.markRow} key={key}>
+						<div className={s.between}>
+							<strong>{key}</strong>
+							<div className={s.inline}>
+								<Checkbox
+									checked={mark.perChar}
+									label={t('逐字应用')}
+									onChange={(perChar) => update(key, { perChar })}
+								/>
+								<IconButton
+									icon={Trash2}
+									label={t('删除标记')}
+									onClick={() => {
+										const next = { ...marks }
+										delete next[key]
+										set({ ...draft, customMarks: next })
+									}}
+								/>
+							</div>
+						</div>
+						<Textarea
+							aria-label={t('样式声明')}
+							placeholder={t('填写 CSS 样式声明')}
+							value={mark.css}
+							onChange={(css) => update(key, { css })}
+						/>
+					</div>
+				))}
+				<div className={s.markRow}>
+					<div className={s.inline}>
+						<TextInput
+							className={s.grow}
+							aria-label={t('标记名称')}
+							value={name}
+							placeholder={t('标记名称')}
+							onChange={rename}
+						/>
+						<Button
+							icon={Plus}
+							disabled={!name.trim() || name.trim() in marks}
+							onClick={() => {
+								update(name.trim(), {})
+								rename('')
+							}}
+						>
+							{t('添加标记')}
+						</Button>
+					</div>
+				</div>
+			</Group>
 		</>
 	)
 }
 export function WorkRules({ workId }: { workId: string }) {
 	const { t } = useTranslation('settings')
 	const [rules, set] = useState<RoleRuleDto[]>([])
+	const [scopeFilter, setScopeFilter] = useState<'all' | 'work' | 'chapter'>(
+		'all',
+	)
+	const [adding, setAdding] = useState(false)
 	const [role, choose] = useState<RuleRoleDto>('all')
 	const [chapterId, select] = useState('')
 	const [text, edit] = useState('')
@@ -575,78 +593,123 @@ export function WorkRules({ workId }: { workId: string }) {
 	const label = (role: RuleRoleDto) =>
 		role === 'all' ? t('全组') : CREW_ROLE_META[role].label
 	const chapters = book?.chapters ?? []
+	const visibleRules = rules.filter((rule) =>
+		scopeFilter === 'all'
+			? true
+			: scopeFilter === 'work'
+				? !rule.scopeChapterId
+				: Boolean(rule.scopeChapterId),
+	)
 	return (
 		<>
-			<Group title={t('添加规则')}>
-				<div className={s.group}>
-					<div className={s.pair}>
-						<Field label={t('适用职务')}>
-							<Select
-								value={role}
-								options={ruleRoles.map((value) => ({
-									value,
-									label: label(value),
-								}))}
-								onChange={choose}
+			<div className={s.between}>
+				<SegmentedTabs
+					size="sm"
+					ariaLabel={t('规则范围')}
+					value={scopeFilter}
+					onChange={setScopeFilter}
+					items={[
+						{ value: 'all', label: t('全部') },
+						{ value: 'work', label: t('全作规则') },
+						{ value: 'chapter', label: t('章节规则') },
+					]}
+				/>
+				<Button
+					icon={Plus}
+					variant={adding ? 'ghost' : 'secondary'}
+					onClick={() => setAdding(!adding)}
+				>
+					{adding ? t('取消') : t('添加规则')}
+				</Button>
+			</div>
+			{adding && (
+				<Group title={t('新增规则')}>
+					<div className={s.cardPad}>
+						<div className={s.group}>
+							<div className={s.pair}>
+								<Field label={t('适用职务')}>
+									<Select
+										value={role}
+										options={ruleRoles.map((value) => ({
+											value,
+											label: label(value),
+										}))}
+										onChange={choose}
+									/>
+								</Field>
+								<Field label={t('适用章节')}>
+									<Select
+										value={chapterId}
+										options={[
+											{ value: '', label: t('全作') },
+											...chapters.map((c) => ({
+												label: c.title,
+												value: c.chapterId,
+											})),
+										]}
+										onChange={select}
+									/>
+								</Field>
+							</div>
+							<Textarea
+								aria-label={t('规则内容')}
+								placeholder={t('把首章修改或其他创作要求写成规则。')}
+								value={text}
+								onChange={edit}
 							/>
-						</Field>
-						<Field label={t('适用章节')}>
-							<Select
-								value={chapterId}
-								options={[
-									{ value: '', label: t('全作') },
-									...chapters.map((c) => ({
-										label: c.title,
-										value: c.chapterId,
-									})),
-								]}
-								onChange={select}
-							/>
-						</Field>
+							<div className={s.end}>
+								<Button
+									variant="ghost"
+									onClick={() => {
+										setAdding(false)
+										edit('')
+									}}
+								>
+									{t('取消')}
+								</Button>
+								<Button
+									variant="primary"
+									loading={busy}
+									disabled={!text.trim()}
+									onClick={() =>
+										void run(async () => {
+											const { rule } = await call('crew.rules.add', {
+												workId,
+												role,
+												scopeChapterId: chapterId || null,
+												text: text.trim(),
+											})
+											set([...rules, rule])
+											edit('')
+											setAdding(false)
+										})
+									}
+								>
+									{t('保存规则')}
+								</Button>
+							</div>
+						</div>
 					</div>
-					<Textarea
-						aria-label={t('规则内容')}
-						placeholder={t('把首章修改或其他创作要求写成规则。')}
-						value={text}
-						onChange={edit}
-					/>
-					<div className={s.end}>
-						<Button
-							variant="primary"
-							loading={busy}
-							disabled={!text.trim()}
-							onClick={() =>
-								void run(async () => {
-									const { rule } = await call('crew.rules.add', {
-										workId,
-										role,
-										scopeChapterId: chapterId || null,
-										text: text.trim(),
-									})
-									set([...rules, rule])
-									edit('')
-								})
-							}
-						>
-							{t('添加规则')}
-						</Button>
-					</div>
-				</div>
-			</Group>
+				</Group>
+			)}
 			<Group title={t('本作规则')}>
-				{!rules.length && (
-					<Banner>{t('暂无规则。选定职务或章节即可添加。')}</Banner>
+				{!visibleRules.length && (
+					<div className={s.cardPad}>
+						<Banner>{t('暂无规则。选定职务或章节即可添加。')}</Banner>
+					</div>
 				)}
-				{rules.map((rule) => (
+				{visibleRules.map((rule) => (
 					<ListRow
 						key={rule.ruleId}
 						title={rule.text}
-						subtitle={
-							label(rule.role) +
-							' · ' +
-							(chapters.find((c) => c.chapterId === rule.scopeChapterId)
-								?.title ?? t('全作'))
-						}
+						subtitle={[
+							label(rule.role),
+							chapters.find((c) => c.chapterId === rule.scopeChapterId)
+								?.title ?? t('全作'),
+							rule.sourceSessionId ? t('从首章修改学到') : null,
+						]
+							.filter(Boolean)
+							.join(' · ')}
 						trailing={
 							<div className={s.inline}>
 								<Toggle

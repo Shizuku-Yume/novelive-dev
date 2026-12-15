@@ -1,6 +1,4 @@
 {
-	"（": " (",
-	"）": ")",
 	"{{count}} 项待确认": "{{count}} pending confirmation",
 	"{{label}}：{{detail}}": "{{label}}: {{detail}}",
 	"{{published}} / {{total}} 章": "{{published}} / {{total}} chapters",
