@@ -111,22 +111,66 @@
 }
 .title {
 	width: 100%;
+	align-items: flex-start;
 	text-align: start;
 }
 .title strong {
 	display: block;
 	font-size: var(--text-16);
-	margin-block: var(--space-2);
+	margin-block: var(--space-1);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .title[aria-pressed="true"] strong,
 .series:hover {
 	color: var(--color-primary);
 }
+.metaRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.volumeLabel {
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.actionLine {
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.progressRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	margin-top: var(--space-2);
+}
+.meter {
+	flex: 1;
+	min-width: 0;
+}
+.progressLabel {
+	flex: none;
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+}
 .fill p,
-.title .lineup,
 .details .lineup {
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-13);
+}
+.excerpt {
+	font-size: var(--text-13);
+	color: var(--color-on-surface);
+	line-height: 1.5;
 }
 .book {
 	overflow-wrap: anywhere;
@@ -138,11 +182,12 @@
 .book[data-open] {
 	grid-column: 1 / -1;
 	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	align-items: stretch;
 }
 .summary {
-	display: grid;
-	justify-items: start;
-	align-content: start;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
 	gap: var(--space-3);
 	min-width: 0;
 }
@@ -152,6 +197,7 @@
 	height: var(--tile-style-h);
 	overflow: hidden;
 	border-radius: var(--radius-media-tile);
+	box-shadow: var(--shadow-chip);
 }
 .tools {
 	flex-wrap: wrap;
@@ -161,11 +207,28 @@
 	padding-inline-start: var(--space-5);
 	border-inline-start: 1px solid var(--hairline);
 	gap: var(--space-3);
+	align-content: start;
 }
-
+.chaptersScroll {
+	max-height: var(--details-compact-max-h);
+	border-top: 1px solid var(--hairline);
+}
+.chaptersList {
+	display: flex;
+	flex-direction: column;
+}
+.chapterRow {
+	min-height: var(--kv-row-h);
+	padding-inline: var(--space-2);
+}
+.chapterRow + .chapterRow {
+	border-top: 1px solid var(--hairline);
+}
 .bookActions {
 	display: flex;
 	justify-content: space-between;
+	align-items: center;
 	gap: var(--space-2);
 	width: 100%;
+	padding-inline-start: calc(var(--space-8) + var(--space-3));
 }

@@ -14,7 +14,7 @@
 - **按钮与玻璃材质**：次要按钮（`Button variant="secondary"`）与卡片共用 `--surface-raised`、`--glass-border` 与 `--shadow-glass`；`ghost` 按钮与侧栏/列表交互项悬停时叠加 `--accent-wash`。
 - **图标**：全界面与播放器统一使用 lucide 细线图标，线宽 1.8，不使用填充图标。
 - **语义圆角与图片三档圆角**：所有圆角引用语义 Token，禁止在样式中写物理圆角阶梯或硬编码 `px`：
-  - 界面五档：`--radius-shell`（20px，侧栏、工作台面板、会话面板、Modal、Drawer 前缘）、`--radius-card`（16px，Card、Banner、Popover、Toast、空态图标底框）、`--radius-inset`（12px，拖放区、嵌套子卡、导航项、列表行悬停、工作台内嵌区）、`--radius-control`（10px，按钮、输入框、分段容器、搜索框、步骤条；容器内激活项使用同心内衬圆角 `--radius-control-inset: 7px`）、`--radius-tag`（6px，Chip、StatusTag、角标、kbd）。
+  - 界面五档：`--radius-shell`（20px，侧栏、工作台面板、会话面板、Modal、Drawer 前缘）、`--radius-card`（16px，Card、Banner、Popover、Toast、空态图标底框）、`--radius-inset`（12px，拖放区、嵌套子卡、导航项、列表行悬停、工作台内嵌区）、`--radius-control`（10px，按钮、输入框、分段容器、搜索框；容器内激活项使用同心内衬圆角 `--radius-control-inset: 7px`）、`--radius-tag`（6px，Chip、StatusTag、角标、kbd；16px 复选框使用方角 `calc(var(--radius-tag) / 2)` = 3px 以区分圆形单选框）。
   - 图片三档：`--radius-media-hero`（`var(--radius-card)`，16px，主图与大图预览）、`--radius-media-tile`（`var(--radius-inset)`，12px，固定图格、缩略图、立绘、场景与画风样张）、`--radius-media-thumb`（`var(--radius-tag)`，6px，书库与通知小封面、微缩图）。
   - `--radius-full` 仅用于开关/单选圆点、圆形头像与进度条，禁止用于文字标签或胶囊按钮。
 - **图片呈现**：图片尺寸由容器固定比例决定，内部加 1px `--hairline` 内描边；图片说明写在图片下方，不在图片上贴字；选中态（如候选对比）使用高对比外圈描边与勾选标。正式全屏舞台按安全区铺满。
@@ -55,7 +55,7 @@
 - **T2 工作台页（`WorkbenchPage`）**：适用制作台、设定集、剧本、画风与审阅、素材出错、重画与候选、设置、作品设置、编剧预设、原文阅读器、回看。顶部为 64px（`--compact-head-h`）紧凑页头（`CompactHeader`）：二级页左侧「‹」图标按钮（36×36）紧邻 20px / 700 标题（`--text-20`）、13px 上下文辅助字、页内分段标签与右侧操作。下方是一整块悬浮工作台面板（`Panel`，圆角 20px `--radius-shell`、`--surface-sunken`、`--hairline` 边框、`--shadow-glass`），铺满剩余高度、底部留 12px。面板内部分列（`Pane`），列间以 1px `--hairline` 分隔、各自独立滚动：
   - 固定列宽取 Token：**240 / 260 / 280 / 300 / 320 / 340 / 420**（`--pane-w-240` 至 `--pane-w-420` 及其语义别名）。
   - 主列阅读宽度（`ReadingColumn`）取 Token：**720 / 760 / 820 / 880 / board**（原文阅读器 720、设置表单 760、剧本编辑器 820、画风审阅 880、看板 `--board-w: 1120px`）。
-  - 响应式断点：**1440px**（`collapseBelow={1440}`，新建作品双列分栏断点）与 **1600px**（`collapseBelow={1600}`，剧本与设定集角色右列在 `< 1600px` 时收起，主列通过 `collapsedAside` + `collapsedAsideBelow` 在顶部回流展示）。1280×800、1440×900、1920×1080 下均不得溢出；素材出错、重画候选、画风审阅、角色详情等一屏内容在 1440×900 下不滚动。
+  - 响应式断点：**1200px**（新建作品双列分栏断点，1280×800 下保持双列、主按钮在首屏内）、**1440px**（`collapseBelow={1440}`，工作台分栏断点）与 **1600px**（`collapseBelow={1600}`，剧本与设定集角色右列在 `< 1600px` 时收起，主列通过 `collapsedAside` + `collapsedAsideBelow` 在顶部回流展示）。1280×800、1440×900、1920×1080 下均不得溢出；素材出错、重画候选、画风审阅、角色详情等一屏内容在 1440×900 下不滚动。
 - **T3 舞台（`StageShell`）**：适用游玩与各章试玩，默认 `position: fixed; inset: 0` 全屏无顶栏、无遮罩；`contained` 模式用于画廊与容器内预览。
 
 交互与布局细则：
@@ -117,7 +117,7 @@
 | 分组 | 原语 | 关键规格 |
 | --- | --- | --- |
 | `layout` | `StandardPage`（T1）、`WorkbenchPage`（T2）、`CompactHeader`、`BackLink`、`Panel`、`Pane`、`ReadingColumn`、`StageShell`（T3）、`Page`、`PageAction`、`ScrollArea`、`OverlayScrollbar` | T1 居中限宽 1280px；T2 页头 64px + 单块圆角 20px 面板分列（240–420px）独立滚动，阅读宽 720–880px，1440/1600 两断点收起右列；滚轮不串区 + 16px 上下渐隐 |
-| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`PasswordInput`、`Toggle`、`Checkbox`、`RadioGroup`、`FileDrop`（需要真实路径时传 onPick 调宿主选择器，拖入仍走 onFiles）、`Stepper`、`FlowRail`、`FollowGlobalField`、`Dropdown` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定；`FlowRail` 步骤间以 `flex:1` `--hairline-strong` 横线连接，已完成步灰色 `circle-check`，当前步仅 700 字重无底色 |
+| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`PasswordInput`、`Toggle`、`Checkbox`、`RadioGroup`、`FileDrop`（需要真实路径时传 onPick 调宿主选择器，拖入仍走 onFiles）、`Stepper`、`FlowRail`、`FollowGlobalField`、`Dropdown` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`Checkbox` 16px 方角（`calc(var(--radius-tag) / 2)` = 3px）；`Stepper` 24px 圆形编号（`--stepper-dot-size`）+ 纯文字，无灰底外框；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定；`FlowRail` 步骤间以 `flex:1` `--hairline-strong` 横线连接，已完成步灰色 `circle-check`，当前步仅 700 字重无底色 |
 | `content` | `Card`、`ListRow`、`KvRow`、`SectionLabel`、`StatusWord`、`StatusTag`、`Chip`、`FocusChip`、`ProgressMeter`、`EmptyState`、`MetaLine`、`Collapse`、`ChapterStatusMark`、`StatusPill`、`Details`、`ElapsedTime` | `Card` 默认内边距 24px；`ListRow` 最小高 52px；`KvRow` 默认标签宽 88px（`wide` 140px）、最小高 44px；`ProgressMeter` 6px / 4px；`StatusWord` 与 `StatusTag` 分级使用（见下） |
 | `media` | `Tile`（`expression / portrait / scene / look / style / redraw / strip / cover / avatar`）、`TileGrid`、`TileActions`、`ZoomImage`、`RoleAvatar`、`RoleBadge`、`WorkCover`、`GradientCover`、`CrewCard` | 固定图格不随窗口放大；`TileActions` 仅悬停或键盘聚焦出现；`ZoomImage` 支持三种主图上限（420px/45vh、360px/40vh、剩余空间）与 `contain` |
 | `data` | `ChapterNav`、`VolumeList`、`NeedGrid`、`KpiGrid`、`SeriesChart`、`DataTable`、`SortableList`（含 `SortableDragHandle`）、`SelectionToolbar`、`Citation`、`Pagination` | `ChapterNav` 全产品唯一卷章场目录（看板/剧本/回看/播放器共用）；`SortableList` 统一拖动让位；`SelectionToolbar` 选区/批量操作栏；`NeedGrid` `auto-fit` 卡网格铺满整行不留空轨；`SeriesChart` 系列仅用 `--c1…--c6`、图例为 2–3px 圆角方块 |
@@ -137,7 +137,7 @@
   - `StageShell`（T3）：默认全屏 `position: fixed; inset: 0`（`--stage-frame` / `--stage-text`），`contained` 切换为容器内相对定位 `100% × 100%`。
   - `ScrollArea`：隐藏原生滚动条并挂接 `OverlayScrollbar`，支持 `direction`（`vertical` / `horizontal` / `both`）；视口设置 `overscroll-behavior: contain` 杜绝滚轮串区，默认开启 `fade` 16px 动态上下渐隐（`--scroll-fade-size`、`--fade-top` / `--fade-bottom` 及 `data-fade-top` / `data-fade-bottom`）。
 - **`media` 媒体原语规格**：
-  - `Tile`：9 种固定尺寸变体，图框统一 1px `--hairline` 内描边并标 `data-tile-frame` / `data-tile-variant`，说明文字置于图框下方不贴图：`expression`（120×120）、`portrait`（180×240）、`scene`（240×135，16:9）、`look`（90×120）、`style`（120×90）、`redraw`（160×120，4:3）、`strip`（高 64px，`stripAspect="scene" | "cast"`）、`cover`（默认 32px / `notice` 28px，`--radius-media-thumb`）、`avatar`（`sm` 24px / `md` 32px，`--radius-full`）；支持 `selected` 高对比选中外圈与 `invalid` 失效态。
+  - `Tile`：9 种固定尺寸变体，图框统一 1px `--hairline` 内描边并标 `data-tile-frame` / `data-tile-variant`，说明文字置于图框下方不贴图：`expression`（120×120）、`portrait`（180×240）、`scene`（240×135，16:9）、`look`（90×120）、`style`（120×90，说明文字居中、选中态加粗至 700 并提亮为 `--color-on-surface`）、`redraw`（160×120，4:3）、`strip`（高 64px，`stripAspect="scene" | "cast"`）、`cover`（默认 32px / `notice` 28px，`--radius-media-thumb`）、`avatar`（`sm` 24px / `md` 32px，`--radius-full`）；支持 `selected` 高对比选中外圈与 `invalid` 失效态。
   - `TileGrid`：固定列宽自适应网格（`repeat(auto-fill, var(--tile-*))`），支持 `cell="expression | portrait | scene | look | style | redraw"` 与 `gap="sm | md | lg"`，窗口拉宽仅增加列数不拉伸单格。
   - `TileActions`：图框右下角浮动操作组，常态透明且不可点，仅在图格 `:hover` 或 `:focus-within` 时浮现。
   - `ZoomImage`：主图预览组件，使用 `object-fit: contain` 与 `--radius-media-hero` 圆角，支持三种上限 `cap="default"`（`--image-max-h`）、`location`（`--image-location-max-h`）、`remaining`（按自身内容排布、仅受 `--image-error-max-h` 限高，不撑满剩余空间居中），并标记 `data-zoom-cap` 与图片 `data-zoom-img`，`zoomable` 开启点击放大。
@@ -153,7 +153,7 @@
   - `SelectionToolbar`：选区与多选操作栏，`mode="floating"` 为文本选区坐标浮条（`x / y` 视口边界避让），`mode="batch"` 为列表批量操作条（`count` / `onClear`）。
   - `Citation`：原文位置跳转引用按钮，可选附带一行静默摘录 `excerpt`。
 - **`feedback` 反馈与浮层原语规格**：
-  - `Modal`（导出别名 `Dialog`）：居中模态框，内置 `ScrollArea` 与进出场动画，全产品仅用于系列选择等必须中断的模态场景。
+  - `Modal`（导出别名 `Dialog`）：居中模态框，内置 `ScrollArea` 与进出场动画，提供 `confirm / compact / input / default / wide / picker` 六档语义宽度（`picker` 对应 `--modal-picker-w: 840px`，采用无内边距双列分栏壳以便左右列各自独立滚动），全产品仅用于系列选择等必须中断的模态场景。
   - `Drawer`：侧滑抽屉，支持 `mode="overlay"`（遮罩覆盖层，可选 `closeOnScrim`）与 `mode="inline"`（流内侧栏）共用同一套壳、标题栏与 `ScrollArea`。
   - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end | right-start"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档；通知采用 `right-start`、`boundaryRef` 对齐侧栏右缘，顶边沿用锚点，正文默认由带内边距的 `ScrollArea` 承载；`closeLabel` 在页头右侧渲染关闭图标按钮，`footerAlign="center"` 居中底栏（如「全部标为已读」），暗色下浮层材质 `--surface-overlay`。
   - `NoticeGroup` 与 `NoticeRow`：铃铛通知浮层内按作品分组的通知列表——`NoticeGroup` 组头放 28px 封面、作品名与 `--color-error` 待处理数，组间以 1px `--hairline` 分隔，`resolvedLabel` + `resolvedChildren` 以 `<details>` 渲染「已处理」折叠区；`NoticeRow` 每行最小高 `--kv-row-h`（44px）透明底、悬停 `--accent-wash`，前置 24px `RoleAvatar` 或自定义 `leading`，`unread` 仅微调字重 500（无状态圆点），`resolved` 弱化。
@@ -193,6 +193,7 @@
 | 内衬圆角 | `--radius-control-inset` | `calc(var(--radius-control) - var(--space-px-3))`（7px） | 分段控件等 10px 容器内激活项 |
 | 会话面板 | `--chat-width` / `--chat-gap` / `--chat-max-content` | `392px` / `var(--space-3)` / `820px` | 右侧覆盖面板宽、边距、消息最大宽 |
 | 外壳与浮层 | `--sidebar-w` / `--popover-notifications-w` / `--popover-notifications-max-h` / `--search-open-w` | `248px` / `380px` / `70vh` / `240px` | 侧栏、铃铛浮层、页头展开搜索 |
+| 选择弹窗 | `--modal-picker-w` | `840px` | 「加入已有系列」双列选择模态框宽 |
 | 固定图格 | `--tile-expression` / `--tile-grid-cell` | `120px` / `120px` | 表情格、通用图格列基宽 |
 | 固定图格 | `--tile-portrait-w` / `--tile-portrait-h` | `180px` / `240px` | 角色立绘 |
 | 固定图格 | `--tile-scene-w` / `--tile-scene-h` | `240px` / `135px` | 场景、画风样张、插图画廊（16:9） |

@@ -118,6 +118,7 @@ export function Library({
 	const [query, search] = useState('')
 	const [pending, ask] = useState<Removal[]>([])
 	const [busy, lock] = useState(false)
+	const [readCounts, setReadCounts] = useState<Record<string, number>>({})
 	const rail = useRef<HTMLDivElement>(null)
 	const shift = (direction: number) => {
 		const el = rail.current
@@ -148,6 +149,34 @@ export function Library({
 				: history.length
 		return rank(a) - rank(b)
 	})
+	const recentIds = recent
+		.slice(0, 12)
+		.map((book) => identity(book))
+		.join('\0')
+	useEffect(() => {
+		const progress = window.novelive.host.progress
+		if (!progress || !recentIds) return
+		let active = true
+		const ids = recentIds.split('\0')
+		void Promise.all(
+			ids.map(async (id) => {
+				try {
+					const saved = await progress.load(id)
+					return [
+						id,
+						new Set(saved?.read.map((p) => p.chapterId)).size,
+					] as const
+				} catch {
+					return [id, 0] as const
+				}
+			}),
+		).then((pairs) => {
+			if (active) setReadCounts(Object.fromEntries(pairs))
+		})
+		return () => {
+			active = false
+		}
+	}, [recentIds])
 
 	const select = (book: Book) => {
 		const next = [
@@ -377,31 +406,47 @@ export function Library({
 								viewportTestId="library-recent"
 							>
 								<div className={styles.recent}>
-									{recent.map((book) => (
-										<Card
-											key={identity(book)}
-											className={styles.mini}
-											padding="compact"
-											aria-label={t('最近打开 · {{title}}', {
-												title: book.title,
-											})}
-											onClick={() => select(book)}
-										>
-											<WorkCover
-												seed={book.title}
-												size="sm"
-												coverUrl={selection(book).coverUrl}
-											/>
-											<div className={styles.fill}>
-												<strong>{book.title}</strong>
-												<p>
-													{'version' in book
-														? `v${book.version}`
-														: book.project?.volumeTitle}
-												</p>
-											</div>
-										</Card>
-									))}
+									{recent.map((book) => {
+										const id = identity(book)
+										const vol =
+											'version' in book
+												? `v${book.version}`
+												: book.project?.volumeTitle &&
+														book.project.volumeTitle !== book.title
+													? book.project.volumeTitle
+													: undefined
+										const read = readCounts[id]
+										const progressLabel =
+											read === undefined
+												? undefined
+												: read > 0
+													? t('已读 {{count}} 章', { count: read })
+													: t('未读')
+										const subtitle =
+											[vol, progressLabel].filter(Boolean).join(' · ') ||
+											t('未读')
+										return (
+											<Card
+												key={id}
+												className={styles.mini}
+												padding="compact"
+												aria-label={t('最近打开 · {{title}}', {
+													title: book.title,
+												})}
+												onClick={() => select(book)}
+											>
+												<WorkCover
+													seed={book.title}
+													size="sm"
+													coverUrl={selection(book).coverUrl}
+												/>
+												<div className={styles.fill}>
+													<strong>{book.title}</strong>
+													<p>{subtitle}</p>
+												</div>
+											</Card>
+										)
+									})}
 								</div>
 							</ScrollArea>
 						</section>

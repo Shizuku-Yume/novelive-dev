@@ -52,6 +52,27 @@
 	width: var(--modal-wide-w);
 }
 
+.panel[data-size="picker"] {
+	width: var(--modal-picker-w);
+}
+
+.panel[data-size="picker"] .header {
+	border-bottom: 1px solid var(--hairline);
+	padding: var(--space-4) var(--space-5);
+}
+
+.panel[data-size="picker"] .footer {
+	border-top: 1px solid var(--hairline);
+	padding: var(--space-3) var(--space-5);
+}
+
+.pickerBody {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
 .scroll {
 	flex: 1;
 }

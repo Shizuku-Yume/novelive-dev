@@ -1,5 +1,13 @@
 import type { ShareProgress } from '@novelive/creator/contract'
-import { Download, FolderOpen, PackageOpen, Plus, X } from 'lucide-react'
+import {
+	ChevronDown,
+	ChevronRight,
+	Download,
+	FolderOpen,
+	PackageOpen,
+	Plus,
+	X,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -11,6 +19,7 @@ import {
 	IconButton,
 	SegmentedTabs,
 	StandardPage,
+	StatusWord,
 	TextInput,
 	useToast,
 	WorkCover,
@@ -65,11 +74,13 @@ function PackageWork({
 	work: w,
 	checked,
 	change,
+	project,
 	locked,
 }: {
 	work: Item
 	checked: boolean
 	change: (next: boolean) => void
+	project: boolean
 	locked: boolean
 }) {
 	const { t } = useTranslation('install')
@@ -102,8 +113,8 @@ function PackageWork({
 						})}
 					</p>
 				</div>
-				<div>
-					{w.relation === 'update' ? (
+				<div className={s.relation}>
+					{!project && w.relation === 'update' ? (
 						<Checkbox
 							checked={checked}
 							disabled={locked}
@@ -111,12 +122,14 @@ function PackageWork({
 							onChange={change}
 						/>
 					) : (
-						<span>{flags[w.relation]}</span>
+						<StatusWord tone={w.relation === 'update' ? 'accent' : 'neutral'}>
+							{flags[w.relation]}
+						</StatusWord>
 					)}
-					<p>
+					<p className="tabular-nums">
 						{w.relation !== 'new' &&
 							t('本地 {{version}} · ', { version: w.installedVersion })}
-						{t('包内 {{version}}', { version: w.work.version })}
+						{t('包内版本 {{version}}', { version: w.work.version })}
 					</p>
 				</div>
 			</div>
@@ -124,6 +137,7 @@ function PackageWork({
 				<Button
 					variant="ghost"
 					size="sm"
+					icon={open ? ChevronDown : ChevronRight}
 					aria-expanded={open}
 					onClick={() => setOpen(!open)}
 				>
@@ -346,7 +360,8 @@ export function Install({
 									key={w.work.workId}
 									work={w}
 									checked={p.approved.has(w.work.workId)}
-									locked={project || busy || !!p.done}
+									project={project}
+									locked={busy || !!p.done}
 									change={(next) => {
 										const approved = new Set(p.approved)
 										if (next) approved.add(w.work.workId)
@@ -393,7 +408,7 @@ export function Install({
 									}}
 								/>
 							</div>
-							<p>{t('以完整目录创建新工程，不会修改原工程或安装版。')}</p>
+							<p>{t('以完整目录创建新工程，不会修改原工程或已导入作品。')}</p>
 						</>
 					) : (
 						<>

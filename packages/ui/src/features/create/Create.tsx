@@ -3,6 +3,8 @@ import {
 	Book,
 	BookPlus,
 	CheckCircle,
+	ChevronDown,
+	ChevronRight,
 	FileText,
 	FileUp,
 	FolderOpen,
@@ -19,6 +21,7 @@ import { localeNames, locales } from '../../i18n'
 import {
 	Button,
 	Card,
+	CompactSelect,
 	FileDrop,
 	IconButton,
 	SegmentedTabs,
@@ -362,13 +365,17 @@ export function Create({ go, back }: Navigation) {
 												{...ctx.handleProps}
 												disabled={fieldDisabled}
 											/>
-											<FileText size={20} strokeWidth={1.8} />
+											<span className={s.fileIcon}>
+												<FileText size={18} strokeWidth={1.8} />
+											</span>
 											<div className={s.fill}>
 												<strong>{basename(path)}</strong>
 												{info && (
 													<p>
-														{info.format.toUpperCase()} ·{' '}
-														{info.encoding.toUpperCase()} ·{' '}
+														{info.format === 'markdown'
+															? 'Markdown'
+															: info.format.toUpperCase()}{' '}
+														· {info.encoding.toUpperCase()} ·{' '}
 														{/^[a-z]{2,3}(-[a-zA-Z]{2,4})?$/.test(info.language)
 															? languageNames.of(info.language)
 															: info.language}
@@ -395,7 +402,7 @@ export function Create({ go, back }: Navigation) {
 								<p role="alert">{t('无法读取原文，请检查文件和编码')}</p>
 							)}
 							{result?.status === 'encoding' && (
-								<>
+								<div className={s.candidates}>
 									<strong>{t('选择能正确显示原文的编码')}</strong>
 									{result.candidates.map((c) => (
 										<Button
@@ -406,17 +413,20 @@ export function Create({ go, back }: Navigation) {
 												update({ encoding: c.encoding as Encoding })
 											}
 										>
-											<strong>{c.encoding.toUpperCase()}</strong>{' '}
-											{c.preview.slice(0, 80)}
+											<strong>{c.encoding.toUpperCase()}</strong>
+											<span className={s.candidatePreview}>
+												{c.preview.slice(0, 80)}
+											</span>
 										</Button>
 									))}
-								</>
+								</div>
 							)}
 							<div className={s.lineup}>
 								{parsed && (
 									<Button
 										variant="ghost"
 										size="sm"
+										icon={preview ? ChevronDown : ChevronRight}
 										aria-expanded={preview}
 										onClick={() => expand(!preview)}
 									>
@@ -430,6 +440,7 @@ export function Create({ go, back }: Navigation) {
 								<Button
 									icon={Plus}
 									size="sm"
+									className={s.addFile}
 									disabled={fieldDisabled}
 									onClick={add}
 								>
@@ -544,9 +555,9 @@ export function Create({ go, back }: Navigation) {
 					)}
 					{owned && d.target && (
 						<div className={s.lineup}>
-							<strong>{d.target.title}</strong>
+							<strong className={s.fill}>{d.target.title}</strong>
 							{d.target.volumeCount !== undefined && (
-								<Select
+								<CompactSelect
 									aria-label={t('阅读顺序')}
 									disabled={fieldDisabled}
 									options={Array.from(

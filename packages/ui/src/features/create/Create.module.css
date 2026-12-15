@@ -1,12 +1,17 @@
 .layout {
 	display: grid;
 	align-items: start;
-	gap: var(--space-6);
+	gap: var(--space-5);
 	grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1200px) {
+	.layout {
+		grid-template-columns: minmax(0, 1fr) var(--pane-w-420);
+		gap: var(--space-5);
+	}
 }
 @media (min-width: 1440px) {
 	.layout {
-		grid-template-columns: minmax(0, 1fr) var(--pane-w-420);
 		gap: var(--space-7);
 	}
 }
@@ -14,7 +19,7 @@
 .settings {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--space-3);
 	min-width: 0;
 }
 .stack h2 {
@@ -26,7 +31,7 @@
 	font-size: var(--text-13);
 }
 .settings {
-	gap: var(--space-5);
+	gap: var(--space-4);
 }
 .lineup,
 .submit {
@@ -37,6 +42,20 @@
 }
 .submit {
 	justify-content: end;
+}
+.addFile {
+	margin-inline-start: auto;
+}
+.fileIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--nav-row-h);
+	height: var(--nav-row-h);
+	border-radius: var(--radius-inset);
+	background: var(--surface-sunken);
+	color: var(--color-on-surface-variant);
 }
 .fill {
 	flex: 1;
@@ -54,26 +73,67 @@
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: var(--space-3);
 }
-.kind,
-.candidate {
+.kind {
 	text-align: start;
 	background: var(--surface-raised);
-	padding: var(--space-4);
+	padding: var(--space-3);
 	border-radius: var(--radius-card);
 	box-shadow: var(--shadow-glass);
 	border: 1px solid var(--hairline);
 	display: grid;
-	gap: var(--space-2);
+	gap: var(--space-1);
 	overflow-wrap: anywhere;
 }
 .kind[aria-pressed="true"] {
 	border-color: var(--color-primary);
 	background: var(--surface-sunken);
 }
-.kind:hover,
-.candidate:hover {
+.kind:hover {
 	background: var(--surface-sunken);
 }
 .kind strong {
 	font-size: var(--text-14);
+}
+.candidates {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding-top: var(--space-2);
+	border-top: 1px solid var(--hairline);
+}
+.candidates > strong {
+	font-size: var(--text-13);
+	margin-bottom: var(--space-1);
+}
+.candidate {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	width: 100%;
+	min-width: 0;
+	padding: var(--space-2) var(--space-3);
+	border: 0;
+	border-radius: var(--radius-inset);
+	background: transparent;
+	text-align: start;
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+	transition: background var(--dur-fast) var(--ease-out);
+}
+.candidate:hover {
+	background: var(--surface-sunken);
+}
+.candidate strong {
+	flex: none;
+	min-width: var(--kv-label-w);
+	color: var(--color-on-surface);
+	font-family: var(--font-mono);
+	font-size: var(--text-13);
+}
+.candidatePreview {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }

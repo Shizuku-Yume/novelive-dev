@@ -1,88 +1,105 @@
-/* 步骤指示器（向导类流程）：编号/对勾 + 短连接线 */
+/* 步骤指示器（向导类流程）：圆形编号/对勾 + 纯文字 + 细连接线 */
 .stepper {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-3);
 }
 
 .stepperItem {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-3);
 }
 
 .step {
-	display: flex;
+	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-px-7) var(--space-px-14);
-	border: 1px solid var(--hairline-strong);
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+	transition: color var(--dur-base) var(--ease-out);
+}
+
+.stepCurrent {
+	color: var(--color-on-surface);
+	font-weight: 700;
+}
+
+.stepPassed {
+	color: var(--color-on-surface-variant);
+}
+
+.stepReachable {
+	color: var(--color-on-surface-variant);
+}
+
+.stepFuture {
+	color: var(--color-outline);
+}
+
+.stepButton {
 	border-radius: var(--radius-control);
+	font: inherit;
+	cursor: pointer;
+}
+
+.stepButton:hover {
+	color: var(--color-on-surface);
+}
+
+.stepButton:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
+}
+
+.stepIndex {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: var(--stepper-dot-size);
+	height: var(--stepper-dot-size);
+	border-radius: var(--radius-full);
+	font-size: var(--text-12);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
 	transition:
 		border-color var(--dur-base) var(--ease-out),
 		background var(--dur-base) var(--ease-out),
 		color var(--dur-base) var(--ease-out);
 }
 
-.stepCurrent {
-	/* 当前步骤是状态而非主操作：实心主色会和页面唯一主 CTA 抢注意力，
-	   改用 accent-wash 淡底 + 主色文字 + 一档描边。 */
-	border-color: var(--accent-border-30);
-	background: var(--accent-wash);
-	color: var(--color-primary);
-	font-weight: 700;
+.stepCurrent .stepIndex {
+	background: var(--color-primary);
+	color: var(--color-on-primary);
 }
 
-.stepPassed {
-	background: var(--accent-wash);
-	color: var(--color-primary);
-}
-
-.stepReachable {
-	background: var(--surface-sunken);
+.stepPassed .stepIndex {
+	background: var(--color-surface-container-highest);
 	color: var(--color-on-surface-variant);
 }
 
-.stepFuture {
-	background: var(--surface-sunken);
+.stepReachable .stepIndex {
+	background: var(--color-surface-container-high);
+	color: var(--color-on-surface-variant);
+}
+
+.stepFuture .stepIndex {
+	border: 1px solid var(--hairline-strong);
 	color: var(--color-outline);
 }
 
-.stepButton {
-	font: inherit;
-	cursor: pointer;
-}
-
-.stepButton:hover {
-	border-color: var(--accent-border-30);
-	background: var(--surface-raised);
-	color: var(--color-on-surface);
-}
-
-.stepButton:focus-visible {
-	outline: none;
-	box-shadow: var(--shadow-focus);
-}
-
-.stepIndex {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	/* 已完成用 ✓、未开始用数字：固定同宽，避免换到某一步时整条步骤条多出几像素而折行 */
-	min-width: var(--space-px-14);
-	font-size: var(--text-12);
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-}
-
 .connector {
-	width: var(--space-3);
+	width: var(--space-5);
 	height: var(--stepper-line-h);
-	background: var(--color-outline-variant);
+	background: var(--hairline);
 	transition: background var(--dur-base) var(--ease-out);
 }
 
 .connectorPassed {
-	background: var(--color-primary);
+	background: var(--hairline-strong);
 }

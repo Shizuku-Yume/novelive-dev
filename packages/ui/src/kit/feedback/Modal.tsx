@@ -15,7 +15,7 @@ export interface ModalProps {
 	onClose: () => void
 	children: ReactNode
 	footer?: ReactNode
-	size?: 'confirm' | 'compact' | 'input' | 'default' | 'wide'
+	size?: 'confirm' | 'compact' | 'input' | 'default' | 'wide' | 'picker'
 	closeDisabled?: boolean
 	testId?: string
 }
@@ -73,12 +73,16 @@ export function Modal({
 						onClick={onClose}
 					/>
 				</div>
-				<ScrollArea
-					className={styles.scroll}
-					viewportClassName={styles.viewport}
-				>
-					{shown.children}
-				</ScrollArea>
+				{shown.size === 'picker' ? (
+					<div className={styles.pickerBody}>{shown.children}</div>
+				) : (
+					<ScrollArea
+						className={styles.scroll}
+						viewportClassName={styles.viewport}
+					>
+						{shown.children}
+					</ScrollArea>
+				)}
 				{shown.footer ? (
 					<div className={styles.footer}>{shown.footer}</div>
 				) : null}

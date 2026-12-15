@@ -95,7 +95,7 @@ test('R:597–598 C05–06 S09/S11/S12 · 五格式、图数、编码、顺序�
 			await button('移除').click()
 		}
 		await choose(source, md, doc)
-		await expect(form).toContainText('MARKDOWN ·')
+		await expect(form).toContainText('Markdown ·')
 		await expect(form).toContainText('日语 · 雨')
 		await expect(button('移除')).toHaveCount(3)
 		await button('移除').last().click()
@@ -260,12 +260,16 @@ test('C03/C04 S11 · 按卷、顺位、共用角色与工程定位', async () =>
 		await expect(page.getByText('共用角色', { exact: true })).toBeVisible()
 		expect(view.totals).toMatchObject({ works: 2, volumes: 2 })
 		await expect(page.getByText('暂无共用角色')).toBeVisible()
-		for (const volume of view.volumes)
-			await expect(
-				page.getByRole('heading', {
-					name: `${volume.readingOrder} · ${volume.title}`,
-				}),
-			).toBeVisible()
+		let workOrder = 0
+		for (const volume of view.volumes) {
+			for (const work of volume.works) {
+				workOrder += 1
+				await expect(
+					page.getByText(`${volume.title} · 第 ${workOrder} 部`),
+				).toBeVisible()
+				await expect(page.getByText(work.title).first()).toBeVisible()
+			}
+		}
 		await shot('series')
 		await page.getByText('加入一部作品').click()
 		await expect(page.getByRole('textbox', { name: '工程位置' })).toHaveValue(

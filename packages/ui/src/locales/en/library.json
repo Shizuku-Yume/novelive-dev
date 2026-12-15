@@ -64,5 +64,10 @@
 	"正在绘制素材": "Drawing assets",
 	"正在检查画面": "Reviewing artwork",
 	"待确认": "Review needed",
-	"继续游玩": "Continue playing"
+	"继续游玩": "Continue playing",
+	"制作中": "In progress",
+	"已完成": "Completed",
+	"未读": "Unread",
+	"已读 {{count}} 章": "{{count}} read",
+	"等待确认": "Waiting for confirmation"
 }
