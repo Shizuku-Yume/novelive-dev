@@ -17,6 +17,8 @@ import {
 	SegmentedTabs,
 	Skeleton,
 	Textarea,
+	usePresence,
+	useRetained,
 	useToast,
 } from '../../kit'
 import { call, listen, openItems } from './api'
@@ -51,16 +53,21 @@ export function SessionsProvider({
 		},
 		[toast],
 	)
-	const target = request?.target
+	const visible = request !== undefined
+	const { mounted } = usePresence(visible)
+	const shown = useRetained(request, visible)
+	const target = shown?.target
 	const closeWork = useCallback(
 		(workId: string) =>
 			setRequest((old) => (old?.target.workId === workId ? undefined : old)),
 		[],
 	)
 	return (
-		<Context.Provider value={{ SourceLink, open, closeWork, active: target }}>
+		<Context.Provider
+			value={{ SourceLink, open, closeWork, active: request?.target }}
+		>
 			{children}
-			{target && (
+			{mounted && target && (
 				<Panel
 					key={[
 						target.workId,
@@ -72,7 +79,8 @@ export function SessionsProvider({
 						target.focus?.id,
 					].join(':')}
 					target={target}
-					writing={request.writing}
+					visible={visible}
+					writing={shown.writing}
 					close={() => setRequest(undefined)}
 				/>
 			)}
@@ -122,10 +130,12 @@ async function snapshot(workId: string, sessionId: string, limit: number) {
 function Panel({
 	target,
 	writing,
+	visible,
 	close,
 }: {
 	target: Target
 	writing?: Promise<string>
+	visible: boolean
 	close: () => void
 }) {
 	const { workId } = target
@@ -153,6 +163,7 @@ function Panel({
 		target: DecisionRef['target']
 	}>()
 	useEffect(() => {
+		if (!visible) return
 		let current = true
 		let id: string | undefined
 		const off = listen(({ event }) => {
@@ -188,9 +199,9 @@ function Panel({
 			if (id)
 				void call('session.unsubscribe', { workId, sessionId: id }).catch(fail)
 		}
-	}, [target, writing, workId, refresh, fail])
+	}, [visible, target, writing, workId, refresh, fail])
 	useEffect(() => {
-		if (!active) return
+		if (!visible || !active) return
 		let live = true
 		const timer = setTimeout(
 			() => {
@@ -212,7 +223,7 @@ function Panel({
 			live = false
 			clearTimeout(timer)
 		}
-	}, [workId, active, version, limit, fail])
+	}, [visible, workId, active, version, limit, fail])
 	const session = data?.detail.session
 	const role = session?.role ?? target.role
 	async function run(fn: () => Promise<void>, conflictHint?: string) {
@@ -282,7 +293,7 @@ function Panel({
 	)
 	return (
 		<ChatPanel
-			open
+			open={visible}
 			testId="shell-session"
 			title={CREW_ROLE_META[role].label}
 			role={role}
