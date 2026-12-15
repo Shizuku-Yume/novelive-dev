@@ -108,9 +108,11 @@ function App() {
 										!work.imported && (
 											<>
 												<Crew key={work.workId} workId={work.workId} />
-												<BibleLink />
-												<DocumentNav />
-												<PlayLink workId={work.workId} />
+												<div data-work-links="">
+													<BibleLink />
+													<DocumentNav />
+													<PlayLink workId={work.workId} />
+												</div>
 											</>
 										)
 									}
