@@ -3,7 +3,7 @@
 **Effort:** v8-rebuild
 **Blocked by:** 48
 **Covers:** W2
-**Files:** queue、scheduler、board、workflow、错误分类与直接消费者、相关回归测试
+**Files:** `packages/creator/src/app/handlers/{queue,board,workflow}.ts`, `packages/creator/src/crew/workflow/scheduler.ts`, `packages/creator/src/domain/board/**`, `packages/creator/src/agent-runtime/errors.ts`, `packages/creator/src/contract/refs.ts` 与故障投影及回归测试
 **Read first:** `.workflow/evidence/v8-rebuild/gates/G3.md`
 **Check:** `NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/k7-settings.test.ts tests/unit/v8/k7-workflow.test.ts tests/unit/v8/w2-loop.test.ts` → 相关回归全绿并复核原问题 (on base: 原检查未覆盖上述复核缺陷，见复核报告)
 **Base commit:** b09a8b9d35d27efd1451d420b780dce758e2ecb2
