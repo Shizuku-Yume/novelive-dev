@@ -1,9 +1,16 @@
 import { KitGallery } from '../dev/KitGallery'
+import { Create, Models } from '../features/create'
+import { Install } from '../features/install'
 import { libraryRoute } from '../features/library'
 import { queueRoute } from '../features/queue'
+import { Series } from '../features/series'
 import { welcomeRoute } from '../features/welcome'
 
 const registered = [
+	{ path: '/create', parent: '/', kind: 'create', Component: Create },
+	{ path: '/install', parent: '/', kind: 'install', Component: Install },
+	{ path: '/series', parent: '/', kind: 'series', Component: Series },
+	{ path: '/settings/models', parent: '/', kind: 'models', Component: Models },
 	{ ...libraryRoute, kind: 'library' },
 	{ ...queueRoute, kind: 'queue' },
 	{ ...welcomeRoute, kind: 'welcome' },

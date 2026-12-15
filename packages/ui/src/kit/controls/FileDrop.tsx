@@ -9,6 +9,7 @@ import styles from './FileDrop.module.css'
  */
 export function FileDrop({
 	onFiles,
+	onPick,
 	accept,
 	multiple = true,
 	disabled,
@@ -20,6 +21,8 @@ export function FileDrop({
 	testId,
 }: {
 	onFiles: (files: File[]) => void
+	/** Use the host file chooser when a durable filesystem path is required. */
+	onPick?: () => void
 	accept?: string
 	multiple?: boolean
 	disabled?: boolean
@@ -35,7 +38,9 @@ export function FileDrop({
 	const dragDepth = useRef(0)
 
 	const openPicker = () => {
-		if (!disabled) inputRef.current?.click()
+		if (disabled) return
+		if (onPick) onPick()
+		else inputRef.current?.click()
 	}
 	const emit = (list: FileList | null) => {
 		if (disabled || !list) return

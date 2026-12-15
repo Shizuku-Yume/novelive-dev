@@ -1,120 +1,281 @@
-import { LibraryBig, PackageOpen, Plus, Settings } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+	ChevronLeft,
+	ChevronRight,
+	LibraryBig,
+	ListChecks,
+	PackageOpen,
+	Plus,
+	Settings,
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { coverImageUrl } from '../../hooks/coverImage'
+import { useSearchParams } from 'react-router-dom'
 import {
 	Button,
+	Card,
+	ConfirmDialog,
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
-	Modal,
+	ExpandableSearch,
+	IconButton,
 	RoleAvatar,
+	ScrollArea,
+	SegmentedTabs,
+	SelectionToolbar,
 	Skeleton,
 	StandardPage,
+	useToast,
+	WorkCover,
 } from '../../kit'
-import { choosePackage, installPackage, readInstalled } from './api'
+import { onCreatorEvent, readInstalled } from './api'
+import { BookCard } from './BookCard'
+import {
+	type Book,
+	type Entry,
+	type Installed,
+	identity,
+	type Removal,
+	relocate,
+	remove,
+	selection,
+} from './books'
 import styles from './Library.module.css'
 import { type LibraryWork, useLibraryStore } from './useLibraryStore'
 
 export type LibrarySelection = Pick<
 	LibraryWork,
 	'workId' | 'title' | 'imported' | 'published' | 'chapters'
-> & {
-	coverUrl?: string
-	volumeTitle?: string
-}
-
-type Installed = NonNullable<Awaited<ReturnType<typeof readInstalled>>>
-type ImportPreview = NonNullable<Awaited<ReturnType<typeof choosePackage>>>
-
-function toSelection(work: LibraryWork | Installed[number]): LibrarySelection {
-	const { workId, title, published, chapters, mainVisual } = work
-	return {
-		workId,
-		title,
-		published,
-		chapters,
-		imported: 'imported' in work ? work.imported : true,
-		coverUrl: coverImageUrl(mainVisual),
-		volumeTitle: 'project' in work ? work.project?.volumeTitle : undefined,
-	}
-}
-
+> & { coverUrl?: string; volumeTitle?: string }
 function LibraryNavLabel() {
 	const { t } = useTranslation('library')
 	return <>{t('书库')}</>
 }
-
 export const libraryRoute = {
 	path: '/',
 	nav: { path: '/', icon: LibraryBig, label: <LibraryNavLabel /> },
 	Component: Library,
 } as const
 
+function useQueue(enabled: boolean) {
+	const [entries, set] = useState<Entry[]>([])
+	const [error, fail] = useState(false)
+	useEffect(() => {
+		if (!enabled) return
+		let active = true
+		const read = () =>
+			void window.novelive.call('crew.queue', {}).promise.then(
+				(snapshot) => {
+					if (active) {
+						set(snapshot.entries)
+						fail(false)
+					}
+				},
+				() => {
+					if (active) fail(true)
+				},
+			)
+		read()
+		const off = onCreatorEvent(({ event }) => {
+			if (event.type === 'crew.queueChanged') {
+				set(event.payload.entries)
+				fail(false)
+			}
+			if (event.type === 'crew.summary') read()
+		})
+		return () => {
+			active = false
+			off()
+		}
+	}, [enabled])
+	return { entries, error }
+}
 export function Library({
 	selectedWork,
 	onSelectWork,
 	play,
 	go,
-	createPath,
-	modelPath,
 	hasModel,
 }: {
 	selectedWork?: LibrarySelection
 	onSelectWork: (work: LibrarySelection) => void
 	play: boolean
 	go: (path: string) => void
-	createPath?: string
-	modelPath?: string
 	hasModel: boolean
 }) {
 	const { t } = useTranslation('library')
+	const toast = useToast()
 	const store = useLibraryStore()
-	const [installed, setInstalled] = useState<Installed>([])
-	const [preview, setPreview] = useState<ImportPreview>()
-	const [pending, setPending] = useState(false)
-	useEffect(() => {
-		let active = true
-		void readInstalled()?.then((works) => {
-			if (active) setInstalled(works)
-		})
-		return () => {
-			active = false
+	const queue = useQueue(store.status === 'ready' && store.works.length > 0)
+	const [params] = useSearchParams()
+	const [installed, set] = useState<Installed[]>([])
+	const [failed, fail] = useState(false)
+	const [tab, switchTo] = useState<'projects' | 'installed'>(
+		params.get('tab') === 'installed' ? 'installed' : 'projects',
+	)
+	const [details, expand] = useState(params.get('details') ?? '')
+	const [multi, manage] = useState(false)
+	const [marked, mark] = useState<string[]>([])
+	const [query, search] = useState('')
+	const [pending, ask] = useState<Removal[]>([])
+	const [busy, lock] = useState(false)
+	const rail = useRef<HTMLDivElement>(null)
+	const shift = (direction: number) => {
+		const el = rail.current
+		if (el) el.scrollBy({ left: direction * el.clientWidth })
+	}
+	const [history, remember] = useState<string[]>(() =>
+		JSON.parse(localStorage.getItem('novelive.recent') ?? '[]'),
+	)
+	const refresh = useCallback(async () => {
+		try {
+			set((await readInstalled()) ?? [])
+			fail(false)
+		} catch {
+			fail(true)
 		}
 	}, [])
-	const importWork = async () => {
-		if (!preview) return
-		setPending(true)
+	useEffect(() => {
+		void refresh()
+	}, [refresh])
+	const books: Book[] = [...store.works, ...installed]
+	const canSearch = books.length > 20
+	const term = canSearch ? query.trim().toLowerCase() : ''
+	const empty = !books.length && !store.unreadable.length
+	const recent = books.slice().sort((a, b) => {
+		const rank = (item: Book) =>
+			history.includes(identity(item))
+				? history.indexOf(identity(item))
+				: history.length
+		return rank(a) - rank(b)
+	})
+
+	const select = (book: Book) => {
+		const next = [
+			identity(book),
+			...history.filter((id) => id !== identity(book)),
+		].slice(0, 40)
+		remember(next)
+		rail.current?.scrollTo({ left: 0 })
+		localStorage.setItem('novelive.recent', JSON.stringify(next))
+		onSelectWork(selection(book))
+	}
+	const visible = (book: Book) =>
+		[
+			book.title,
+			...('project' in book
+				? [book.project?.seriesTitle, book.project?.volumeTitle]
+				: []),
+		].some((v) => v?.toLowerCase().includes(term))
+	const groups = new Map<string, LibraryWork[]>()
+	for (const work of store.works.filter(visible)) {
+		const key = work.project?.directory ?? work.workId
+		const list = groups.get(key) ?? []
+		list.push(work)
+		groups.set(key, list)
+	}
+	const packages = tab === 'installed'
+	const filtered = packages
+		? installed.filter(visible)
+		: [...groups.values()].flat()
+	const clear = () => {
+		mark([])
+		manage(false)
+	}
+	const request = (items: Book[], trash = false) => {
+		if (!trash) {
+			ask(
+				items.map((book) =>
+					'version' in book
+						? { workId: book.workId, version: book.version }
+						: { workId: book.workId },
+				),
+			)
+			return
+		}
+		// Trash is directory-scoped. Forget sibling bindings before moving that folder once.
+		const paths = new Set(
+			items.flatMap((b) =>
+				'project' in b && b.project ? [b.project.directory] : [],
+			),
+		)
+		ask(
+			[...paths].flatMap((path) => {
+				const siblings = store.works.filter(
+					(w) => w.project?.directory === path,
+				)
+				return siblings.map((w, i) => ({
+					workId: w.workId,
+					trash: i === siblings.length - 1,
+				}))
+			}),
+		)
+	}
+	const confirm = async () => {
+		lock(true)
 		try {
-			await installPackage(preview.packagePath)
-			setInstalled((await readInstalled()) ?? [])
-			setPreview(undefined)
+			for (const item of pending)
+				if (!(await remove(item)))
+					toast(t('已从书库移除，但未能移入回收站。文件仍在原处。'))
+		} catch {
+			toast(t('未能完成全部操作，请检查书库后重试'))
 		} finally {
-			setPending(false)
+			await Promise.all([refresh(), store.refresh()])
+			lock(false)
+			ask([])
+			clear()
 		}
 	}
-	const empty = !store.works.length && !installed.length
-	const actionPath = hasModel ? createPath : modelPath
-	const isSelected = (work: Pick<LibrarySelection, 'workId' | 'imported'>) =>
-		selectedWork?.workId === work.workId &&
-		selectedWork.imported === work.imported
+	const card = (book: Book) => {
+		const id = identity(book)
+		const checked = marked.includes(id)
+		return (
+			<BookCard
+				key={id}
+				book={book}
+				entry={
+					'version' in book
+						? undefined
+						: queue.entries.find((e) => e.workId === book.workId)
+				}
+				open={!multi && details === id}
+				toggle={() => expand(details === id ? '' : id)}
+				selected={
+					selectedWork?.workId === book.workId &&
+					selectedWork.imported === 'version' in book
+				}
+				multi={multi}
+				checked={checked}
+				manage={(trash) => request([book], trash)}
+				select={() =>
+					multi
+						? mark(
+								checked ? marked.filter((key) => key !== id) : [...marked, id],
+							)
+						: select(book)
+				}
+			/>
+		)
+	}
 	const importButton = (
 		<Button
 			icon={PackageOpen}
-			variant={play || !actionPath ? 'primary' : 'secondary'}
-			onClick={() => void choosePackage().then(setPreview)}
+			variant={empty && play ? 'primary' : 'secondary'}
+			onClick={() => go('/install')}
 		>
 			{t('导入作品包')}
 		</Button>
 	)
-	const mainButton = actionPath && (
+	const createButton = (
 		<Button
-			icon={hasModel ? Plus : Settings}
-			variant={play ? 'secondary' : 'primary'}
-			onClick={() => go(actionPath)}
+			icon={Plus}
+			variant={empty && play ? 'secondary' : 'primary'}
+			onClick={() => go('/create')}
 		>
-			{hasModel ? t('新建作品') : t('前往模型设置')}
+			{t('新建作品')}
 		</Button>
 	)
+	const trash = pending.some((item) => item.trash)
+	const uninstall = pending.some((item) => item.version !== undefined)
 	return (
 		<StandardPage
 			title={t('书库')}
@@ -122,6 +283,22 @@ export function Library({
 			scrollTestId="shell-content-scroll"
 			contentClassName={
 				empty && store.status === 'ready' ? styles.emptyContent : undefined
+			}
+			actions={
+				!empty && (
+					<>
+						{canSearch && (
+							<ExpandableSearch
+								size="header"
+								value={query}
+								onChange={search}
+								testId="library-search"
+							/>
+						)}
+						{importButton}
+						{createButton}
+					</>
+				)
 			}
 		>
 			{store.status === 'loading' ? (
@@ -132,10 +309,12 @@ export function Library({
 				>
 					<Skeleton height="tile" />
 				</div>
-			) : store.status === 'error' ? (
+			) : store.status === 'error' || failed ? (
 				<div role="alert">
 					{t('无法读取书库')}{' '}
-					<Button onClick={() => void store.refresh()}>{t('重试')}</Button>
+					<Button onClick={() => Promise.all([store.refresh(), refresh()])}>
+						{t('重试')}
+					</Button>
 				</div>
 			) : empty ? (
 				<section className={styles.empty}>
@@ -157,84 +336,224 @@ export function Library({
 					</h2>
 					{!hasModel && <p>{t('只想游玩？导入作品包就能开始，无需模型。')}</p>}
 					<div className={styles.actions}>
-						{mainButton}
+						{hasModel ? (
+							createButton
+						) : (
+							<Button
+								icon={Settings}
+								variant={play ? 'secondary' : 'primary'}
+								onClick={() => go('/settings/models')}
+							>
+								{t('前往模型设置')}
+							</Button>
+						)}
 						{importButton}
 					</div>
 				</section>
 			) : (
-				<>
-					{importButton}
-					{store.works.length > 0 && (
+				<div className={styles.stack}>
+					{!term && recent.length > 0 && (
 						<section>
-							<h2>{t('我的工程')}</h2>
-							<ul className={styles.works}>
-								{store.works.map((work) => (
-									<li key={work.workId}>
-										<Button
-											className={styles.workButton}
-											aria-pressed={isSelected(work)}
-											variant={isSelected(work) ? 'primary' : 'secondary'}
-											onClick={() => onSelectWork(toSelection(work))}
+							<div className={styles.lineup}>
+								<h2>{t('最近打开')}</h2>
+								<div>
+									<IconButton
+										icon={ChevronLeft}
+										disabled={recent.length <= 4}
+										label={t('上一组')}
+										onClick={() => shift(-1)}
+									/>
+									<IconButton
+										icon={ChevronRight}
+										label={t('下一组')}
+										disabled={recent.length <= 4}
+										onClick={() => shift(1)}
+									/>
+								</div>
+							</div>
+							<ScrollArea
+								direction="horizontal"
+								viewportRef={rail}
+								viewportTestId="library-recent"
+							>
+								<div className={styles.recent}>
+									{recent.map((book) => (
+										<Card
+											key={identity(book)}
+											className={styles.mini}
+											padding="compact"
+											aria-label={t('最近打开 · {{title}}', {
+												title: book.title,
+											})}
+											onClick={() => select(book)}
 										>
-											{work.title}
+											<WorkCover
+												seed={book.title}
+												size="sm"
+												coverUrl={selection(book).coverUrl}
+											/>
+											<div className={styles.fill}>
+												<strong>{book.title}</strong>
+												<p>
+													{'version' in book
+														? `v${book.version}`
+														: book.project?.volumeTitle}
+												</p>
+											</div>
+										</Card>
+									))}
+								</div>
+							</ScrollArea>
+						</section>
+					)}
+					<div className={styles.lineup}>
+						<SegmentedTabs
+							value={tab}
+							items={[
+								{ value: 'projects', label: t('我的工程') },
+								{ value: 'installed', label: t('导入的作品') },
+							]}
+							onChange={(value) => {
+								switchTo(value)
+								clear()
+								expand('')
+							}}
+						/>
+						<Button
+							icon={ListChecks}
+							variant="ghost"
+							onClick={() => (multi ? clear() : manage(true))}
+						>
+							{multi ? t('完成') : t('多选')}
+						</Button>
+					</div>
+					{queue.error && <p role="alert">{t('无法读取制作进度')}</p>}
+					{multi && (
+						<SelectionToolbar
+							open
+							mode="batch"
+							count={marked.length}
+							onClear={clear}
+						>
+							<Button size="sm" onClick={() => mark(filtered.map(identity))}>
+								{t('全选')}
+							</Button>
+							{!packages && (
+								<Button
+									size="sm"
+									disabled={!marked.length}
+									onClick={() =>
+										request(
+											store.works.filter((w) => marked.includes(identity(w))),
+											true,
+										)
+									}
+								>
+									{t('移入回收站')}
+								</Button>
+							)}
+							<Button
+								variant="danger"
+								size="sm"
+								disabled={!marked.length}
+								onClick={() =>
+									request(books.filter((w) => marked.includes(identity(w))))
+								}
+							>
+								{packages ? t('卸载') : t('移除工程')}
+							</Button>
+						</SelectionToolbar>
+					)}
+					{packages ? (
+						<div className={styles.works}>
+							{installed.filter(visible).map(card)}
+						</div>
+					) : (
+						<>
+							{store.unreadable.map((item) => (
+								<Card key={item.workId} className={styles.lineup}>
+									<strong>{item.title || t('失联工程')}</strong>
+									<p>{t('无法访问工程文件夹')}</p>
+									<Button
+										onClick={async () => {
+											try {
+												await relocate(item.workId)
+												await store.refresh()
+											} catch {
+												toast(t('文件夹中没有这部作品，请重新选择'))
+											}
+										}}
+									>
+										{t('重新定位')}
+									</Button>
+									<Button
+										variant="ghost"
+										onClick={() => ask([{ workId: item.workId }])}
+									>
+										{t('移除工程')}
+									</Button>
+								</Card>
+							))}
+							{[...groups].map(([key, list]) => (
+								<section key={key}>
+									{list[0].project && (
+										<Button
+											variant="unstyled"
+											className={styles.series}
+											aria-label={t('系列总览 · {{title}}', {
+												title: list[0].project.seriesTitle,
+											})}
+											onClick={() =>
+												go(`/series?work=${encodeURIComponent(list[0].workId)}`)
+											}
+										>
+											{list[0].project.seriesTitle}
+											<ChevronRight size={17} strokeWidth={1.8} />
 										</Button>
-									</li>
-								))}
-							</ul>
-						</section>
+									)}
+									<div className={styles.works}>
+										{list
+											.sort(
+												(a, b) =>
+													(a.project?.volumeIndex ?? 0) -
+													(b.project?.volumeIndex ?? 0),
+											)
+											.map(card)}
+									</div>
+								</section>
+							))}
+						</>
 					)}
-					{installed.length > 0 && (
-						<section>
-							<h2>{t('导入的作品')}</h2>
-							<ul className={styles.works}>
-								{installed.map((item) => {
-									const { workId, title, version } = item
-									const selected = isSelected({ workId, imported: true })
-									return (
-										<li key={workId}>
-											<Button
-												className={styles.workButton}
-												aria-pressed={selected}
-												variant={selected ? 'primary' : 'secondary'}
-												onClick={() => onSelectWork(toSelection(item))}
-											>
-												{title} · v{version}
-											</Button>
-										</li>
-									)
-								})}
-							</ul>
-						</section>
+					{!filtered.length && (packages || !store.unreadable.length) && (
+						<p>
+							{term
+								? t('没有匹配的作品')
+								: packages
+									? t('尚未导入作品包')
+									: t('尚未创建工程')}
+						</p>
 					)}
-				</>
+				</div>
 			)}
-			<Modal
-				open={Boolean(preview)}
-				title={t('导入作品包')}
-				onClose={() => setPreview(undefined)}
-				closeDisabled={pending}
-				footer={
-					<Button
-						variant="primary"
-						loading={pending}
-						disabled={!preview?.works.some((work) => work.relation === 'new')}
-						onClick={() => void importWork()}
-					>
-						{t('导入新作品')}
-					</Button>
+			<ConfirmDialog
+				open={pending.length > 0}
+				busy={busy}
+				danger
+				title={uninstall ? t('卸载') : trash ? t('移入回收站') : t('移除工程')}
+				message={
+					uninstall
+						? t('卸载所选作品，保留存档与已读记录。')
+						: trash
+							? t(
+									'整个工程文件夹将移入回收站，包含同一工程的全部 {{count}} 部作品。',
+									{ count: pending.length },
+								)
+							: t('仅从书库移除，保留工程文件。')
 				}
-			>
-				<ul>
-					{preview?.works.map((work) => (
-						<li key={work.work.workId}>
-							{work.title}
-							{work.relation === 'new'
-								? ''
-								: ` · ${t('已在书库中，本次不替换')}`}
-						</li>
-					))}
-				</ul>
-			</Modal>
+				onConfirm={confirm}
+				onCancel={() => ask([])}
+				confirmTestId="library-confirm"
+			/>
 		</StandardPage>
 	)
 }

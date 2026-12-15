@@ -8,8 +8,10 @@ export async function completeOnboarding(
 	language: NonNullable<ConfigUpdate['language']>,
 	path: WelcomePath,
 ) {
-	const saved = await window.novelive.call('config.update', { language })
-		.promise
+	const saved = await window.novelive.call('config.update', {
+		language,
+		purpose: path,
+	}).promise
 	await window.novelive.host.onboarding?.done()
 	localStorage.setItem(welcomePath, path)
 	return saved

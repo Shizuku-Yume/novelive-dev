@@ -1,3 +1,4 @@
+import { PackageNotice } from './features/install'
 // Global layers first: component modules must come later in the bundle so
 // their same-specificity rules (e.g. a menu's opaque background) override the
 // base utilities (.glass-panel) instead of being overridden by them.
@@ -78,6 +79,7 @@ function App() {
 					/>
 				) : (
 					<QueueProvider ready={settings.ready}>
+						<PackageNotice />
 						<V8Shell
 							nav={appRoutes.flatMap((item) =>
 								'nav' in item ? [item.nav] : [],
@@ -107,6 +109,7 @@ function App() {
 								) : (
 									<route.Component
 										go={go}
+										back={back}
 										hasModel={settings.hasModel}
 										play={isPlayOnly()}
 										selectedWork={currentWork}

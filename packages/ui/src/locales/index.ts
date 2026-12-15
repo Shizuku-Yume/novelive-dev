@@ -1,39 +1,51 @@
+import en_create from './en/create.json'
 import en_format from './en/format.json'
 import en_hooks from './en/hooks.json'
+import en_install from './en/install.json'
 import en_kit from './en/kit.json'
 import en_library from './en/library.json'
 import en_main from './en/main.json'
 import en_queue from './en/queue.json'
+import en_series from './en/series.json'
 import en_settings from './en/settings.json'
 import en_shell from './en/shell.json'
 import en_studio from './en/studio.json'
 import en_welcome from './en/welcome.json'
+import ja_create from './ja/create.json'
 import ja_format from './ja/format.json'
 import ja_hooks from './ja/hooks.json'
+import ja_install from './ja/install.json'
 import ja_kit from './ja/kit.json'
 import ja_library from './ja/library.json'
 import ja_main from './ja/main.json'
 import ja_queue from './ja/queue.json'
+import ja_series from './ja/series.json'
 import ja_settings from './ja/settings.json'
 import ja_shell from './ja/shell.json'
 import ja_studio from './ja/studio.json'
 import ja_welcome from './ja/welcome.json'
+import zhCN_create from './zh-CN/create.json'
 import zhCN_format from './zh-CN/format.json'
 import zhCN_hooks from './zh-CN/hooks.json'
+import zhCN_install from './zh-CN/install.json'
 import zhCN_kit from './zh-CN/kit.json'
 import zhCN_library from './zh-CN/library.json'
 import zhCN_main from './zh-CN/main.json'
 import zhCN_queue from './zh-CN/queue.json'
+import zhCN_series from './zh-CN/series.json'
 import zhCN_settings from './zh-CN/settings.json'
 import zhCN_shell from './zh-CN/shell.json'
 import zhCN_studio from './zh-CN/studio.json'
 import zhCN_welcome from './zh-CN/welcome.json'
+import zhTW_create from './zh-TW/create.json'
 import zhTW_format from './zh-TW/format.json'
 import zhTW_hooks from './zh-TW/hooks.json'
+import zhTW_install from './zh-TW/install.json'
 import zhTW_kit from './zh-TW/kit.json'
 import zhTW_library from './zh-TW/library.json'
 import zhTW_main from './zh-TW/main.json'
 import zhTW_queue from './zh-TW/queue.json'
+import zhTW_series from './zh-TW/series.json'
 import zhTW_settings from './zh-TW/settings.json'
 import zhTW_shell from './zh-TW/shell.json'
 import zhTW_studio from './zh-TW/studio.json'
@@ -45,6 +57,33 @@ export type Locale = (typeof locales)[number]
 type Catalog = Record<string, string>
 
 const catalogs = [
+	[
+		'series',
+		{
+			'zh-CN': zhCN_series,
+			'zh-TW': zhTW_series,
+			en: en_series,
+			ja: ja_series,
+		},
+	],
+	[
+		'install',
+		{
+			'zh-CN': zhCN_install,
+			'zh-TW': zhTW_install,
+			en: en_install,
+			ja: ja_install,
+		},
+	],
+	[
+		'create',
+		{
+			'zh-CN': zhCN_create,
+			'zh-TW': zhTW_create,
+			en: en_create,
+			ja: ja_create,
+		},
+	],
 	[
 		'format',
 		{
