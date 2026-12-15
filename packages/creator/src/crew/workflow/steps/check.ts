@@ -2,7 +2,9 @@ import { projectFiles } from '@novelive/format/model'
 import {
 	adoptFormalAssetCandidate,
 	assetCardLabel,
+	getAssetCandidate,
 	listAssetCandidates,
+	registerInspectionFailure,
 } from '../../../domain/assets'
 import {
 	currentGate,
@@ -17,7 +19,7 @@ import {
 	getStepRetryCap,
 	isStepEnabled,
 } from '../plan'
-import { manualChecks } from '../plan/policy'
+import { manualChecks, revisionOf } from '../plan/policy'
 import { currentCompletion, visualAssets } from '../plan/review'
 import {
 	checkStepGate,
@@ -228,32 +230,155 @@ async function executeFirstChapterVisualStep(
 				c.targetRevision === project.store.getAsset(workId, id)?.revision &&
 				(!skipInspection ? Boolean(c.inspectionSummary) : true),
 		)
-	const { style } = visualAssets(project, workId)
-	if (
-		!style ||
-		((!style.currentContent || style.status !== 'drawn') &&
-			!pending(style.assetId).length)
-	) {
-		const painted = await runStyleVisualPaint(ctx, {
-			workId,
-			volumeId,
-			workTitle,
-			plan,
-			signal,
-		})
-		if (painted.haltOutcome)
-			return { haltOutcome: painted.haltOutcome, ran: true }
-		if (!skipInspection) {
-			const haltOutcome = await runStyleVisualInspection(ctx, {
+	const styleReady = () => {
+		const current = visualAssets(project, workId).style
+		return Boolean(
+			current &&
+				((current.currentContent && current.status === 'drawn') ||
+					pending(current.assetId).length > 0),
+		)
+	}
+	if (!styleReady()) {
+		const maxRetries = getStepRetryCap(plan, 'first_chapter_visual')
+		const maxAttempts = Math.max(1, 1 + maxRetries)
+		let retryFeedback: string | undefined
+		let lastFailureDetail =
+			'主视觉未能通过美术验收，请核对画师与美术监修反馈后继续制作。'
+		let lastPainterSessionId: string | undefined
+		let lastCandidateId: string | undefined
+		let lastGroupId: string | undefined
+		let skipFailureRecord = false
+
+		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+			const existingStyle = visualAssets(project, workId).style
+			const rejectedCount = existingStyle
+				? listAssetCandidates(project, workId, existingStyle.assetId).filter(
+						(c) => c.state === 'rejected',
+					).length
+				: 0
+			const painted = await runStyleVisualPaint(ctx, {
 				workId,
 				volumeId,
 				workTitle,
 				plan,
-				painterSessionId: painted.painterSessionId,
-				painterInputHash: painted.painterInputHash,
+				attempt,
+				maxAttempts,
+				rejectedCount,
+				retryFeedback,
 				signal,
 			})
-			if (haltOutcome) return { haltOutcome, ran: true }
+			lastPainterSessionId = painted.painterSessionId
+			if (painted.haltOutcome)
+				return { haltOutcome: painted.haltOutcome, ran: true }
+
+			if (
+				painted.unsupported ||
+				painted.requestUncertain ||
+				painted.desensitizationRequired
+			) {
+				lastFailureDetail =
+					painted.errorMessage ??
+					(painted.unsupported
+						? '当前出图模型不支持主视觉生成规格。'
+						: painted.requestUncertain
+							? '主视觉图片请求结果尚未核实，请在确认后再处理。'
+							: '主视觉绘制触发内容安全策略拦截，需要确认降敏方案。')
+				if (painted.requestUncertain) skipFailureRecord = true
+				break
+			}
+
+			if (styleReady()) break
+
+			const currentStyle = visualAssets(project, workId).style
+			const uninspected = currentStyle
+				? listAssetCandidates(project, workId, currentStyle.assetId).filter(
+						(c) => c.state === 'pending' && !c.inspectionSummary,
+					)
+				: []
+			if (uninspected.length === 0) {
+				lastFailureDetail =
+					painted.errorMessage ??
+					'原画师未生成有效的主视觉候选图，请调整画面描述后重试。'
+				retryFeedback = lastFailureDetail
+				continue
+			}
+
+			if (!skipInspection) {
+				const inspected = await runStyleVisualInspection(ctx, {
+					workId,
+					volumeId,
+					workTitle,
+					plan,
+					painterSessionId: painted.painterSessionId,
+					painterInputHash: painted.painterInputHash,
+					attempt,
+					maxAttempts,
+					signal,
+				})
+				if (inspected.haltOutcome)
+					return { haltOutcome: inspected.haltOutcome, ran: true }
+				if (inspected.versionId) {
+					const candidate = getAssetCandidate(project, inspected.versionId)
+					if (candidate) {
+						lastCandidateId = candidate.candidateId
+						lastGroupId = candidate.groupId
+					}
+				}
+				if (styleReady()) break
+				if (inspected.verdict === 'desensitize_proposal') {
+					lastFailureDetail =
+						inspected.feedback || '主视觉需要创作者确认降敏方案后再继续绘制。'
+					skipFailureRecord = true
+					break
+				}
+				lastFailureDetail =
+					inspected.feedback ||
+					'主视觉候选图未通过美术验收，请根据设定集锚点调整后重绘。'
+				retryFeedback = lastFailureDetail
+			}
+		}
+
+		signal?.throwIfAborted()
+		if (!styleReady()) {
+			const failedStyle = visualAssets(project, workId).style
+			const latestRejected = failedStyle
+				? listAssetCandidates(project, workId, failedStyle.assetId)
+						.filter((c) => c.state === 'rejected')
+						.at(-1)
+				: undefined
+			const candidateId = lastCandidateId ?? latestRejected?.candidateId
+			const groupId = lastGroupId ?? latestRejected?.groupId
+			if (!skipFailureRecord && lastPainterSessionId) {
+				registerInspectionFailure(project, {
+					workId,
+					assetId: failedStyle?.assetId ?? 'main_visual',
+					sessionId: lastPainterSessionId,
+					reason: lastFailureDetail,
+					visual:
+						latestRejected?.promptSummary ??
+						(typeof failedStyle?.metadata.description === 'string'
+							? failedStyle.metadata.description
+							: `作品「${workTitle}」主视觉`),
+					candidateId,
+					groupId,
+					planRevision: revisionOf(
+						plan.stepMap.first_chapter_visual ?? {
+							stepId: 'first_chapter_visual',
+						},
+					),
+				})
+			}
+			ctx.project.store.updateWorkStatus(workId, 'needs_attention')
+			ctx.emit({
+				type: 'work_needs_attention',
+				workId,
+				detail: lastFailureDetail,
+			})
+			return {
+				haltOutcome: { status: 'needs_attention', detail: lastFailureDetail },
+				needsAttention: true,
+				ran: true,
+			}
 		}
 	}
 	signal?.throwIfAborted()

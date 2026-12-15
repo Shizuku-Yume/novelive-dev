@@ -8,6 +8,7 @@ import {
 	getAssetCandidate,
 	getAttempt,
 	listAssetCandidates,
+	primaryStyle,
 } from '../../../domain/assets'
 import {
 	ExecutionStore,
@@ -425,6 +426,16 @@ export async function runSingleAsset(
 	return { status: 'done' }
 }
 
+export interface StyleVisualPaintResult {
+	painterSessionId: string
+	painterInputHash: string
+	haltOutcome?: WorkRunOutcome
+	unsupported?: boolean
+	desensitizationRequired?: boolean
+	requestUncertain?: boolean
+	errorMessage?: string
+}
+
 export async function runStyleVisualPaint(
 	ctx: StepExecutionContext,
 	input: {
@@ -432,14 +443,19 @@ export async function runStyleVisualPaint(
 		volumeId: string
 		workTitle: string
 		plan: EffectiveWorkflowPlan
+		attempt?: number
+		maxAttempts?: number
+		rejectedCount?: number
+		retryFeedback?: string
 		signal?: AbortSignal
 	},
-): Promise<{
-	painterSessionId: string
-	painterInputHash: string
-	haltOutcome?: WorkRunOutcome
-}> {
+): Promise<StyleVisualPaintResult> {
 	const { workId, volumeId, workTitle, plan, signal } = input
+	const attempt = input.attempt ?? 1
+	const maxAttempts = input.maxAttempts ?? 1
+	const rejectedCount = input.rejectedCount ?? 0
+	const isRetry =
+		attempt > 1 || rejectedCount > 0 || Boolean(input.retryFeedback)
 	const painterSession = findOrCreateAnchoredSession(ctx.project, {
 		workId,
 		role: 'painter',
@@ -454,8 +470,18 @@ export async function runStyleVisualPaint(
 		volumeId,
 		role: 'painter',
 		plan,
+		...(isRetry
+			? {
+					extra: {
+						attempt,
+						rejectedCount,
+						retryFeedback: input.retryFeedback ?? '',
+					},
+				}
+			: {}),
 	})
 	signal?.throwIfAborted()
+	const sinceSeq = getLatestEntrySeq(ctx.project, painterSession.sessionId)
 	ctx.emit({
 		type: 'step_started',
 		workId,
@@ -464,6 +490,16 @@ export async function runStyleVisualPaint(
 		sessionId: painterSession.sessionId,
 		origin: painterSession.origin,
 	})
+	const promptText = isRetry
+		? [
+				`请继续完成作品「${workTitle}」的首章视觉定调与主视觉重绘（第 ${attempt}/${maxAttempts} 次尝试）：调用 art_paint 重新绘制主视觉样张（assetId 固定填 "main_visual"，kind 填 "main-visual"）。角色立绘、地点背景与章节 CG 须待画风确认后按正式画风统一绘制，本轮只绘制主视觉。`,
+				input.retryFeedback
+					? `上次美术验收/校验反馈（请务必针对性修正，保留已通过的构图与配色要素）：\n${input.retryFeedback}`
+					: undefined,
+			]
+				.filter(Boolean)
+				.join('\n')
+		: `请完成作品「${workTitle}」的首章视觉定调与主视觉绘制：先查询画风设定与参考图，再调用 art_paint 绘制主视觉样张（assetId 固定填 "main_visual"，kind 填 "main-visual"）。角色立绘、地点背景与章节 CG 须待画风确认后按正式画风统一绘制，本轮只绘制主视觉。`
 	const painterResult = await ctx.runRoleTurn({
 		project: ctx.project,
 		runtime: ctx.runtime,
@@ -471,8 +507,10 @@ export async function runStyleVisualPaint(
 		volumeId,
 		session: painterSession,
 		prompt: {
-			text: `请完成作品「${workTitle}」的首章视觉定调与主视觉绘制：先查询画风设定与参考图，再调用 art_paint 绘制主视觉样张（assetId 固定填 "main_visual"，kind 填 "main-visual"）。角色立绘、地点背景与章节 CG 须待画风确认后按正式画风统一绘制，本轮只绘制主视觉。`,
-			displaySummary: `绘制「${workTitle}」主视觉与首章视觉定调资产`,
+			text: promptText,
+			displaySummary: isRetry
+				? `重绘「${workTitle}」主视觉（第 ${attempt}/${maxAttempts} 次尝试）`
+				: `绘制「${workTitle}」主视觉与首章视觉定调资产`,
 		},
 		inputHash: painterHash,
 		signal,
@@ -494,9 +532,68 @@ export async function runStyleVisualPaint(
 			haltOutcome: { status: 'paused', detail: '首章视觉定调已中止。' },
 		}
 	}
+
+	const styleId = primaryStyle(ctx.project, workId)?.assetId ?? 'main_visual'
+	if (unverifiedImageRequests(ctx.project, workId).has(styleId)) {
+		return {
+			painterSessionId: painterSession.sessionId,
+			painterInputHash: painterHash,
+			requestUncertain: true,
+			errorMessage: '主视觉图片请求结果尚未核实，请在确认后再处理。',
+		}
+	}
+
+	let unsupported = false
+	let desensitizationRequired = false
+	let requestUncertain = false
+	let errorMessage: string | undefined
+	if (!painterResult.reused) {
+		const newEntries = ctx.project.store
+			.listSessionEntries(painterSession.sessionId)
+			.filter((entry) => entry.seq > sinceSeq)
+		for (let i = newEntries.length - 1; i >= 0; i--) {
+			const entry = newEntries[i]
+			if (entry.kind !== 'tool' || !isPlainRecord(entry.content.message))
+				continue
+			const rawMsg = entry.content.message
+			if (
+				rawMsg.role !== 'toolResult' ||
+				rawMsg.toolName !== 'art_paint' ||
+				!isPlainRecord(rawMsg.details)
+			)
+				continue
+			const details = rawMsg.details
+			if (rawMsg.isError !== true && details.checkPassed === true) {
+				unsupported = false
+				desensitizationRequired = false
+				requestUncertain = false
+				errorMessage = undefined
+				break
+			}
+			if (details.requestUncertain === true) requestUncertain = true
+			if (details.unsupported === true) unsupported = true
+			if (details.desensitizationRequired === true)
+				desensitizationRequired = true
+			if (!errorMessage) {
+				if (typeof details.issue === 'string' && details.issue.trim()) {
+					errorMessage = details.issue.trim()
+				} else if (
+					typeof details.errorMessage === 'string' &&
+					details.errorMessage.trim()
+				) {
+					errorMessage = details.errorMessage.trim()
+				}
+			}
+		}
+	}
+
 	return {
 		painterSessionId: painterSession.sessionId,
 		painterInputHash: painterHash,
+		...(unsupported ? { unsupported } : {}),
+		...(desensitizationRequired ? { desensitizationRequired } : {}),
+		...(requestUncertain ? { requestUncertain } : {}),
+		...(errorMessage ? { errorMessage } : {}),
 	}
 }
 

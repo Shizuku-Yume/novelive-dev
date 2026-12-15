@@ -180,6 +180,14 @@ export async function defaultInspectAsset(
 	}
 }
 
+export interface StyleVisualInspectionResult {
+	supervisorSessionId: string
+	haltOutcome?: WorkRunOutcome
+	verdict?: 'pass' | 'reject' | 'desensitize_proposal'
+	feedback?: string
+	versionId?: string
+}
+
 export async function runStyleVisualInspection(
 	ctx: StepExecutionContext,
 	input: {
@@ -189,9 +197,11 @@ export async function runStyleVisualInspection(
 		plan: EffectiveWorkflowPlan
 		painterSessionId: string
 		painterInputHash: string
+		attempt?: number
+		maxAttempts?: number
 		signal?: AbortSignal
 	},
-): Promise<WorkRunOutcome | undefined> {
+): Promise<StyleVisualInspectionResult> {
 	const {
 		workId,
 		volumeId,
@@ -201,6 +211,8 @@ export async function runStyleVisualInspection(
 		painterInputHash,
 		signal,
 	} = input
+	const attempt = input.attempt ?? 1
+	const maxAttempts = input.maxAttempts ?? 1
 	const supervisorSession = findOrCreateAnchoredSession(ctx.project, {
 		workId,
 		role: 'art_supervisor',
@@ -210,15 +222,26 @@ export async function runStyleVisualInspection(
 		title: defaultSessionTitle('art_supervisor', 'style'),
 		linkedSessionId: painterSessionId,
 	})
+	const styleAsset = primaryStyle(ctx.project, workId)
+	const pendingCandidates = styleAsset
+		? listAssetCandidates(ctx.project, workId, styleAsset.assetId).filter(
+				(candidate) =>
+					candidate.state === 'pending' && !candidate.inspectionSummary,
+			)
+		: []
 	const inspectHash = await computeWorkflowStepHash(ctx, {
 		stepId: 'first_chapter_visual:inspect',
 		workId,
 		volumeId,
 		role: 'art_supervisor',
 		plan,
-		extra: { painterInputHash },
+		extra: {
+			painterInputHash,
+			...(attempt > 1 ? { attempt } : {}),
+		},
 	})
 	signal?.throwIfAborted()
+	const sinceSeq = getLatestEntrySeq(ctx.project, supervisorSession.sessionId)
 	ctx.emit({
 		type: 'step_started',
 		workId,
@@ -227,29 +250,38 @@ export async function runStyleVisualInspection(
 		sessionId: supervisorSession.sessionId,
 		origin: supervisorSession.origin,
 	})
-	const styleAsset = primaryStyle(ctx.project, workId)
-	const styleCandidate = styleAsset
-		? listAssetCandidates(ctx.project, workId, styleAsset.assetId)
-				.filter((candidate) => candidate.state === 'pending')
-				.at(-1)
-		: undefined
-	let imageBlock: ImageContent | undefined
-	if (styleCandidate?.filePath) {
+	const images: ImageContent[] = []
+	for (const candidate of pendingCandidates) {
+		if (!candidate.filePath) continue
 		try {
-			if (await ctx.project.exists(styleCandidate.filePath)) {
-				const bytes = await ctx.project.readFile(styleCandidate.filePath)
-				imageBlock = {
+			if (await ctx.project.exists(candidate.filePath)) {
+				const bytes = await ctx.project.readFile(candidate.filePath)
+				images.push({
 					type: 'image',
 					data: bytes.toString('base64'),
-					mimeType: styleCandidate.filePath.endsWith('.png')
+					mimeType: candidate.filePath.endsWith('.png')
 						? 'image/png'
 						: 'image/webp',
-				}
+				})
 			}
 		} catch {
-			imageBlock = undefined
+			// Ignore unreadable candidate file; supervisor can still inspect remaining candidates.
 		}
 	}
+	const isRetry = attempt > 1
+	const multiCandidateNote =
+		pendingCandidates.length > 1
+			? `当前共有 ${pendingCandidates.length} 张未审候选（${pendingCandidates.map((c) => c.candidateId).join('、')}），请逐张对照后对通过的候选判 pass 或对不达标的候选判 reject。`
+			: undefined
+	const retryNote = isRetry
+		? `（第 ${attempt}/${maxAttempts} 次验收；若仍需重绘请将 retriesExhausted 设为 false，由流程统一控制重试次数）`
+		: undefined
+	const promptText = [
+		`请验收作品「${workTitle}」的主视觉与首章视觉定调候选资产${styleAsset ? `（${styleAsset.assetId}）` : ''}，调用 assets_read 查看待核对候选版本，对照画风设定与候选图通过 art_inspect 提交验收结论。${retryNote ?? ''}`,
+		multiCandidateNote,
+	]
+		.filter(Boolean)
+		.join('\n')
 	const inspectResult = await ctx.runRoleTurn({
 		project: ctx.project,
 		runtime: ctx.runtime,
@@ -257,9 +289,11 @@ export async function runStyleVisualInspection(
 		volumeId,
 		session: supervisorSession,
 		prompt: {
-			text: `请验收作品「${workTitle}」的主视觉与首章视觉定调候选资产${styleAsset ? `（${styleAsset.assetId}）` : ''}，调用 assets_read 查看待核对候选版本，对照画风设定与候选图通过 art_inspect 提交验收结论。`,
-			displaySummary: `验收「${workTitle}」主视觉与首章视觉定调候选资产`,
-			...(imageBlock ? { images: [imageBlock] } : {}),
+			text: promptText,
+			displaySummary: isRetry
+				? `验收「${workTitle}」主视觉重绘候选（第 ${attempt}/${maxAttempts} 次）`
+				: `验收「${workTitle}」主视觉与首章视觉定调候选资产`,
+			...(images.length > 0 ? { images } : {}),
 		},
 		inputHash: inspectHash,
 		signal,
@@ -275,9 +309,68 @@ export async function runStyleVisualInspection(
 		inspectResult.reused,
 	)
 	if (signal?.aborted) {
-		return { status: 'paused', detail: '首章视觉验收已中止。' }
+		return {
+			supervisorSessionId: supervisorSession.sessionId,
+			haltOutcome: { status: 'paused', detail: '首章视觉验收已中止。' },
+		}
 	}
-	return undefined
+
+	const newEntries = ctx.project.store
+		.listSessionEntries(supervisorSession.sessionId)
+		.filter((entry) => entry.seq > (inspectResult.reused ? 0 : sinceSeq))
+	for (let i = newEntries.length - 1; i >= 0; i--) {
+		const entry = newEntries[i]
+		if (entry.kind !== 'tool' || !isPlainRecord(entry.content.message)) continue
+		const rawMsg = entry.content.message
+		if (
+			rawMsg.role !== 'toolResult' ||
+			rawMsg.toolName !== 'art_inspect' ||
+			rawMsg.isError === true ||
+			!isPlainRecord(rawMsg.details)
+		)
+			continue
+		const details = rawMsg.details
+		if (styleAsset && details.assetId !== styleAsset.assetId) continue
+		const verdict =
+			details.verdict === 'pass' ||
+			details.verdict === 'reject' ||
+			details.verdict === 'desensitize_proposal'
+				? details.verdict
+				: undefined
+		if (!verdict) continue
+		const feedback =
+			typeof details.feedback === 'string' && details.feedback.trim().length > 0
+				? details.feedback.trim()
+				: undefined
+		const versionId =
+			typeof details.versionId === 'string' ? details.versionId : undefined
+		return {
+			supervisorSessionId: supervisorSession.sessionId,
+			verdict,
+			...(feedback ? { feedback } : {}),
+			...(versionId ? { versionId } : {}),
+		}
+	}
+
+	const latestStyle = primaryStyle(ctx.project, workId)
+	const latestRejected = latestStyle
+		? listAssetCandidates(ctx.project, workId, latestStyle.assetId)
+				.filter((candidate) => candidate.state === 'rejected')
+				.at(-1)
+		: undefined
+	const fallbackFeedback =
+		latestRejected?.inspectionSummary?.trim() ||
+		(typeof latestStyle?.metadata.inspectionSummary === 'string'
+			? latestStyle.metadata.inspectionSummary.trim()
+			: '') ||
+		extractTextFromAssistantMessage(inspectResult.lastAssistantMessage).trim()
+	return {
+		supervisorSessionId: supervisorSession.sessionId,
+		...(latestRejected
+			? { verdict: 'reject' as const, versionId: latestRejected.candidateId }
+			: {}),
+		...(fallbackFeedback ? { feedback: fallbackFeedback } : {}),
+	}
 }
 
 export const inspectStepExecutor: StepExecutor = {

@@ -16,7 +16,9 @@ import sharp from 'sharp'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
 	type ArtImageEngine,
+	checkStepExecutor,
 	createArtTools,
+	createPresetWorkflowSteps,
 	evaluateWorkflowPlan,
 	reviewGate,
 	runStyleVisualInspection,
@@ -29,10 +31,12 @@ import {
 } from '../../../packages/creator/src/crew/workflow'
 import {
 	DomainProject,
+	listAssetCandidates,
 	readSceneScript,
 	resolveInheritedAssetRegistry,
 	saveSceneScript,
 } from '../../../packages/creator/src/domain'
+import { listItems } from '../../../packages/creator/src/domain/items'
 
 const SERIES_ID = 'series-real-contract'
 const VOLUME_ID = 'vol01'
@@ -861,5 +865,288 @@ describe('Task 48 real-run contract fixes', () => {
 			const sessions = await findOrCreateAssetSessions(project, WORK_ID, task)
 			expect(sessions.anchor.anchorId).toBeTruthy()
 		}
+	})
+
+	it('first_chapter_visual retries main_visual with supervisor rejection feedback and distinct inputHashes, then opens style gate on pass', async () => {
+		const project = await createFixtureProject('style-reject-rework')
+		const turns: Array<{
+			role: string
+			text: string
+			inputHash?: string
+			imageCount: number
+		}> = []
+		let painterCall = 0
+		let supervisorCall = 0
+		const engine: ArtImageEngine = {
+			async renderImage() {
+				return { bytes: await makeOpaquePng(), mimeType: 'image/png' }
+			},
+		}
+		const fakeCtx = {
+			project,
+			runtime: {} as StepExecutionContext['runtime'],
+			options: {},
+			emit: () => {},
+			runRoleTurn: async (
+				input: Parameters<StepExecutionContext['runRoleTurn']>[0],
+			) => {
+				const text =
+					typeof input.prompt === 'string' ? input.prompt : input.prompt.text
+				const images =
+					typeof input.prompt === 'string' ? undefined : input.prompt.images
+				turns.push({
+					role: input.session.role,
+					text,
+					inputHash: input.inputHash,
+					imageCount: images?.length ?? 0,
+				})
+				if (input.session.role === 'painter') {
+					painterCall += 1
+					const painter = makeTools(
+						project,
+						'painter',
+						input.session.sessionId,
+						engine,
+					)
+					const painted = await painter.exec('art_paint', {
+						assetId: 'main_visual',
+						kind: 'main-visual',
+						subject:
+							painterCall === 1
+								? '暮色望风台与红鲤主鸢（初版）'
+								: '暮色望风台与齐耳短发江小满、红鲤主鸢（修正版）',
+						pose: 'none',
+						mood: '抒情静谧',
+					})
+					project.store.appendSessionEntry({
+						sessionId: input.session.sessionId,
+						kind: 'tool',
+						actor: 'painter',
+						content: {
+							message: {
+								role: 'toolResult',
+								toolName: 'art_paint',
+								isError: painted.isError === true,
+								details: painted.details,
+								content: painted.content,
+							},
+						},
+					})
+				} else if (input.session.role === 'art_supervisor') {
+					supervisorCall += 1
+					const supervisor = makeTools(
+						project,
+						'art_supervisor',
+						input.session.sessionId,
+					)
+					const latestCandidate = listAssetCandidates(
+						project,
+						WORK_ID,
+						'main_visual',
+					)
+						.filter((c) => c.state === 'pending')
+						.at(-1)
+					if (!latestCandidate) throw new Error('expected pending main_visual')
+					const inspected =
+						supervisorCall === 1
+							? await supervisor.exec('art_inspect', {
+									assetId: 'main_visual',
+									versionId: latestCandidate.candidateId,
+									verdict: 'reject',
+									scores: { ...PASS_SCORES, anchors: 0.4 },
+									styleItems: PASS_STYLE_ITEMS,
+									failedChecks: ['anchors'],
+									feedback:
+										'江小满设定为齐耳短发扎靛蓝布带，候选图画成长辫，请改为齐耳短发并体现十指青黛色。',
+									retriesExhausted: false,
+								})
+							: await supervisor.exec('art_inspect', {
+									assetId: 'main_visual',
+									versionId: latestCandidate.candidateId,
+									verdict: 'pass',
+									scores: PASS_SCORES,
+									styleItems: PASS_STYLE_ITEMS,
+									failedChecks: [],
+									feedback: '修正后锚点与画风全部达标。',
+								})
+					project.store.appendSessionEntry({
+						sessionId: input.session.sessionId,
+						kind: 'tool',
+						actor: 'art_supervisor',
+						content: {
+							message: {
+								role: 'toolResult',
+								toolName: 'art_inspect',
+								isError: inspected.isError === true,
+								details: inspected.details,
+								content: inspected.content,
+							},
+						},
+					})
+				}
+				return { reused: false }
+			},
+		} as unknown as StepExecutionContext
+
+		const result = await checkStepExecutor.execute(fakeCtx, {
+			workId: WORK_ID,
+			volumeId: VOLUME_ID,
+			workTitle: '纸鸢渡',
+			stepId: 'first_chapter_visual',
+		})
+
+		expect(painterCall).toBe(2)
+		expect(supervisorCall).toBe(2)
+		expect(result.needsAttention).toBeFalsy()
+		expect(result.haltOutcome?.status).toBe('waiting_confirm')
+		expect(project.store.getAsset(WORK_ID, 'main_visual')?.status).toBe('drawn')
+
+		const painterTurns = turns.filter((t) => t.role === 'painter')
+		const supervisorTurns = turns.filter((t) => t.role === 'art_supervisor')
+		expect(painterTurns[1].text).toContain('齐耳短发')
+		expect(painterTurns[1].inputHash).not.toBe(painterTurns[0].inputHash)
+		expect(supervisorTurns[1].inputHash).not.toBe(supervisorTurns[0].inputHash)
+		expect(supervisorTurns[0].imageCount).toBe(1)
+		expect(supervisorTurns[1].imageCount).toBe(1)
+	})
+
+	it('first_chapter_visual respects getStepRetryCap on exhaustion, records a recoverable asset_failure item, and attaches all uninspected style candidates', async () => {
+		const project = await createFixtureProject('style-retry-exhausted')
+		const customSteps = createPresetWorkflowSteps('default').map((step) =>
+			step.stepId === 'first_chapter_visual'
+				? { ...step, maxRetries: 1 }
+				: step,
+		)
+		project.store.upsertWorkflowPlan({
+			workId: WORK_ID,
+			scopeKind: 'work',
+			scopeId: WORK_ID,
+			steps: customSteps,
+			updatedBy: 'user',
+		})
+
+		let painterCall = 0
+		let supervisorCall = 0
+		const supervisorImageCounts: number[] = []
+		const engine: ArtImageEngine = {
+			async renderImage() {
+				return { bytes: await makeOpaquePng(), mimeType: 'image/png' }
+			},
+		}
+		const fakeCtx = {
+			project,
+			runtime: {} as StepExecutionContext['runtime'],
+			options: {},
+			emit: () => {},
+			runRoleTurn: async (
+				input: Parameters<StepExecutionContext['runRoleTurn']>[0],
+			) => {
+				const images =
+					typeof input.prompt === 'string' ? undefined : input.prompt.images
+				if (input.session.role === 'painter') {
+					painterCall += 1
+					const painter = makeTools(
+						project,
+						'painter',
+						input.session.sessionId,
+						engine,
+					)
+					// Attempt 1 paints 2 candidates to verify supervisor receives all uninspected candidates
+					const count = painterCall === 1 ? 2 : 1
+					for (let i = 0; i < count; i++) {
+						const painted = await painter.exec('art_paint', {
+							assetId: 'main_visual',
+							kind: 'main-visual',
+							subject: `暮色主视觉尝试 ${painterCall}-${i + 1}`,
+							pose: 'none',
+							mood: '抒情静谧',
+						})
+						project.store.appendSessionEntry({
+							sessionId: input.session.sessionId,
+							kind: 'tool',
+							actor: 'painter',
+							content: {
+								message: {
+									role: 'toolResult',
+									toolName: 'art_paint',
+									isError: painted.isError === true,
+									details: painted.details,
+									content: painted.content,
+								},
+							},
+						})
+					}
+				} else if (input.session.role === 'art_supervisor') {
+					supervisorCall += 1
+					supervisorImageCounts.push(images?.length ?? 0)
+					const supervisor = makeTools(
+						project,
+						'art_supervisor',
+						input.session.sessionId,
+					)
+					const pendings = listAssetCandidates(
+						project,
+						WORK_ID,
+						'main_visual',
+					).filter((c) => c.state === 'pending')
+					for (const cand of pendings) {
+						const inspected = await supervisor.exec('art_inspect', {
+							assetId: 'main_visual',
+							versionId: cand.candidateId,
+							verdict: 'reject',
+							scores: { ...PASS_SCORES, anchors: 0.35 },
+							styleItems: PASS_STYLE_ITEMS,
+							failedChecks: ['anchors'],
+							feedback: `第 ${supervisorCall} 轮仍缺少齐耳短发与青黛色手指锚点。`,
+							retriesExhausted: false,
+						})
+						project.store.appendSessionEntry({
+							sessionId: input.session.sessionId,
+							kind: 'tool',
+							actor: 'art_supervisor',
+							content: {
+								message: {
+									role: 'toolResult',
+									toolName: 'art_inspect',
+									isError: inspected.isError === true,
+									details: inspected.details,
+									content: inspected.content,
+								},
+							},
+						})
+					}
+				}
+				return { reused: false }
+			},
+		} as unknown as StepExecutionContext
+
+		const result = await checkStepExecutor.execute(fakeCtx, {
+			workId: WORK_ID,
+			volumeId: VOLUME_ID,
+			workTitle: '纸鸢渡',
+			stepId: 'first_chapter_visual',
+		})
+
+		// maxRetries: 1 => 1 initial + 1 retry = 2 attempts
+		expect(painterCall).toBe(2)
+		expect(supervisorCall).toBe(2)
+		expect(supervisorImageCounts).toEqual([2, 1])
+		expect(result.needsAttention).toBe(true)
+		expect(result.haltOutcome?.status).toBe('needs_attention')
+		expect(result.haltOutcome?.detail).toContain('第 2 轮仍缺少齐耳短发')
+		expect(project.store.getWork(WORK_ID)?.status).toBe('needs_attention')
+
+		const { items: openItems } = listItems(project, {
+			workId: WORK_ID,
+			status: 'open',
+		})
+		expect(
+			openItems.some(
+				(item) =>
+					item.sourceKind === 'asset_failure' &&
+					item.target.id === 'main_visual' &&
+					item.reason.includes('第 2 轮仍缺少齐耳短发'),
+			),
+		).toBe(true)
 	})
 })
