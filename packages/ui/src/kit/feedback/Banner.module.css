@@ -16,11 +16,15 @@
 .bannerWarning {
 	background: var(--color-warning-container);
 	color: var(--color-on-warning-container);
+	--details-toggle-color: var(--color-on-warning-container);
+	--details-toggle-hover: var(--color-on-warning-container);
 }
 
 .bannerError {
 	background: var(--color-error-container);
 	color: var(--color-on-error-container);
+	--details-toggle-color: var(--color-on-error-container);
+	--details-toggle-hover: var(--color-on-error-container);
 }
 
 .bannerSuccess {

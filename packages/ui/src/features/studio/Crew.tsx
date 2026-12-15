@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight, Clapperboard } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
 	Button,
 	CREW_ROLE_META,
@@ -16,6 +16,8 @@ import { useCrewRoles } from './useCrewRoles'
 export function Crew({ workId }: { workId: string }) {
 	const { t } = useTranslation('studio')
 	const snapshot = useCrewRoles(workId)
+	const { pathname } = useLocation()
+	const onStudio = pathname === '/studio'
 	const go = useNavigate()
 	const { open, closeWork } = useSessions()
 	useEffect(() => () => closeWork(workId), [closeWork, workId])
@@ -27,8 +29,8 @@ export function Crew({ workId }: { workId: string }) {
 		idle: t('空闲'),
 		running: t('制作中'),
 		waiting_confirm: t('待确认'),
-		error: t('出现错误'),
-		interrupted: t('已停止'),
+		error: t('出错'),
+		interrupted: t('已中断'),
 	}
 	return (
 		<div className={styles.crew}>
@@ -37,6 +39,8 @@ export function Crew({ workId }: { workId: string }) {
 				variant="unstyled"
 				icon={Clapperboard}
 				data-testid="open-studio"
+				data-active={onStudio ? 'true' : undefined}
+				aria-current={onStudio ? 'page' : undefined}
 				className={styles.heading}
 				onClick={() => go('/studio')}
 			>
@@ -56,7 +60,13 @@ export function Crew({ workId }: { workId: string }) {
 						>
 							<RoleAvatar role={role} size="sm" />
 							<span>{CREW_ROLE_META[role].label}</span>
-							<span className={styles.status}>{state[status]}</span>
+							<span
+								className={
+									status === 'error' ? styles.statusError : styles.status
+								}
+							>
+								{state[status]}
+							</span>
 						</Button>
 					))}
 					{idle.length > 0 && (

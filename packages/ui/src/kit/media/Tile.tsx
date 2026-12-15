@@ -10,9 +10,9 @@ export type TileVariant =
 	| 'style'
 	| 'redraw'
 	| 'strip'
+	| 'thumb'
 	| 'cover'
 	| 'avatar'
-
 export type TileStripAspect = 'scene' | 'cast'
 export type TileCoverSize = 'default' | 'notice'
 export type TileAvatarSize = 'sm' | 'md'

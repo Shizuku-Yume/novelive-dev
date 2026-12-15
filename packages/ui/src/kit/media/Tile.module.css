@@ -79,6 +79,12 @@
 	width: calc(var(--tile-strip-h) * 3 / 4);
 }
 
+.frame[data-tile-variant="thumb"] {
+	width: var(--tile-strip-h);
+	height: calc(var(--tile-strip-h) * 9 / 16);
+	border-radius: var(--radius-media-thumb);
+}
+
 .frame[data-tile-variant="cover"] {
 	width: var(--tile-cover-w);
 	height: calc(var(--tile-cover-w) * 4 / 3);

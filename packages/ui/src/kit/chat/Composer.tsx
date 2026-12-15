@@ -9,6 +9,7 @@ import {
 	type ChangeEvent,
 	type ClipboardEvent,
 	type KeyboardEvent,
+	type ReactNode,
 	useRef,
 } from 'react'
 import { scoped } from '../../i18n'
@@ -41,6 +42,10 @@ export interface ComposerProps {
 	attachLabel?: string
 	expandLabel?: string
 	collapseLabel?: string
+	variant?: 'default' | 'dock'
+	leading?: ReactNode
+	extraActions?: ReactNode
+	showAttach?: boolean
 	className?: string
 	testId?: string
 }
@@ -70,6 +75,10 @@ export function Composer({
 	attachLabel,
 	expandLabel,
 	collapseLabel,
+	variant = 'default',
+	leading,
+	extraActions,
+	showAttach = true,
 	className,
 	testId,
 }: ComposerProps) {
@@ -116,6 +125,7 @@ export function Composer({
 	return (
 		<div
 			className={[styles.composer, className].filter(Boolean).join(' ')}
+			data-variant={variant}
 			data-expanded={expanded ? 'true' : 'false'}
 			data-testid={testId}
 		>
@@ -138,12 +148,15 @@ export function Composer({
 				onChange={handleFiles}
 			/>
 			<div className={styles.line}>
-				<IconButton
-					icon={ImagePlus}
-					label={attachLabel ?? t('添加图片')}
-					disabled={disabled || !onAttachFiles}
-					onClick={() => fileInput.current?.click()}
-				/>
+				{leading ? <span className={styles.leading}>{leading}</span> : null}
+				{showAttach ? (
+					<IconButton
+						icon={ImagePlus}
+						label={attachLabel ?? t('添加图片')}
+						disabled={disabled || !onAttachFiles}
+						onClick={() => fileInput.current?.click()}
+					/>
+				) : null}
 				<span className={styles.textareaShell}>
 					<textarea
 						ref={field}
@@ -169,6 +182,7 @@ export function Composer({
 						onClick={() => onExpandedChange(!expanded)}
 					/>
 				) : null}
+				{extraActions}
 				{busy && onStop ? (
 					<IconButton
 						icon={CircleStop}

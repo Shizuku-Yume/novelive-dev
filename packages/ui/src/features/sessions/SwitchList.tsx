@@ -7,10 +7,11 @@ import {
 	RoleAvatar,
 	ScrollArea,
 	SessionListItem,
+	StatusWord,
 } from '../../kit'
 import { call } from './api'
 import { useSessions } from './host'
-import { display } from './presentation'
+import { display, stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
 
 async function list(workId: string) {
@@ -82,19 +83,37 @@ export function SwitchList({
 			)
 		return ''
 	}
+	const statusLabels = {
+		running: { text: t('运行中'), tone: 'accent' as const },
+		waiting_confirm: { text: t('待确认'), tone: 'warning' as const },
+		interrupted: { text: t('已中断'), tone: 'neutral' as const },
+		error: { text: t('出错'), tone: 'danger' as const },
+	}
 	function entry(row: SessionSummaryDto) {
 		const chapter = data?.volumes
 			.flatMap((v) => v.works)
 			.find((w) => w.workId === workId)
 			?.chapters.find((ch) => ch.chapterId === row.anchorId)
+		const roleLabel = CREW_ROLE_META[row.role].label
+		const badge =
+			row.status in statusLabels
+				? statusLabels[row.status as keyof typeof statusLabels]
+				: undefined
 		return (
 			<SessionListItem
 				key={row.sessionId}
 				leading={<RoleAvatar role={row.role} size="sm" />}
 				active={row.sessionId === sessionId}
-				title={CREW_ROLE_META[row.role].label}
-				subtitle={chapter?.title ?? display(row.title)}
+				title={roleLabel}
+				subtitle={
+					chapter?.title ?? stripRolePrefix(display(row.title), roleLabel)
+				}
 				currentAction={display(row.currentAction)}
+				status={
+					badge ? (
+						<StatusWord tone={badge.tone}>{badge.text}</StatusWord>
+					) : undefined
+				}
 				tone={
 					row.status === 'error'
 						? 'error'
@@ -109,7 +128,11 @@ export function SwitchList({
 		)
 	}
 	return (
-		<ScrollArea className={s.scroll} testId="session-list">
+		<ScrollArea
+			className={s.scroll}
+			viewportClassName={s.listViewport}
+			testId="session-list"
+		>
 			{error && (
 				<span role="alert" className={s.error}>
 					{error}

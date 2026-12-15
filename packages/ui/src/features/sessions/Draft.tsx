@@ -4,14 +4,21 @@ import {
 	type ObjectRef,
 	type SessionSummaryDto,
 } from '@novelive/creator/contract'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
 	type ChatAttachment,
 	Composer,
 	CREW_ROLE_META,
-	Dialog,
+	ImageLightbox,
 	SegmentedTabs,
 	useToast,
 } from '../../kit'
@@ -56,9 +63,13 @@ export function Draft({
 	quote,
 	clearQuote,
 	dock,
+	leading,
+	extraActions,
 	refresh,
 }: {
 	dock?: boolean
+	leading?: ReactNode
+	extraActions?: ReactNode
 	session: Pick<SessionSummaryDto, 'sessionId' | 'workId' | 'role' | 'status'>
 	target: Target
 	attempts: Map<string, string>
@@ -265,13 +276,23 @@ export function Draft({
 			fail,
 		)
 	}
+	const pageNames: Record<string, string> = {
+		studio: t('制作台'),
+		player: t('试玩'),
+		script: t('剧本'),
+		bible: t('设定集'),
+		queue: t('制作队列'),
+	}
+	const pageLabel = current.page?.view
+		? pageNames[current.page.view]
+		: undefined
 	const chips = [
-		...(current.page
+		...(pageLabel
 			? [
 					{
 						id: 'page',
 						kind: t('页面'),
-						label: current.page.view === 'studio' ? t('制作台') : t('当前页面'),
+						label: pageLabel,
 					},
 				]
 			: []),
@@ -336,6 +357,10 @@ export function Draft({
 				</small>
 			)}
 			<Composer
+				variant={dock ? 'dock' : 'default'}
+				leading={leading}
+				extraActions={extraActions}
+				showAttach={!dock}
 				testId={dock ? 'dock-compose' : 'session-compose'}
 				value={current.text ?? ''}
 				onChange={(text) => update({ ...current, text })}
@@ -345,7 +370,7 @@ export function Draft({
 					role: CREW_ROLE_META[recipient].label,
 				})}
 				expanded={expanded}
-				onExpandedChange={dock ? refresh : setExpanded}
+				onExpandedChange={dock ? undefined : setExpanded}
 				contextItems={dock ? chips.filter((chip) => chip.id !== 'page') : chips}
 				onRemoveContext={remove}
 				attachments={current.attachmentPaths?.map((id) => ({
@@ -365,15 +390,12 @@ export function Draft({
 				}}
 				onPreviewAttachment={setPreview}
 			/>
-			{preview && (
-				<Dialog
-					open
-					title={t('图片附件')}
-					onClose={() => setPreview(undefined)}
-				>
-					<img className={s.preview} alt={preview.name} src={preview.src} />
-				</Dialog>
-			)}
+			<ImageLightbox
+				open={Boolean(preview)}
+				src={preview?.src ?? ''}
+				alt={preview?.name ?? ''}
+				onClose={() => setPreview(undefined)}
+			/>
 		</>
 	)
 }

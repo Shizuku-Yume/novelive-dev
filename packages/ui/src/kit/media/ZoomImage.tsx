@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { scoped } from '../../i18n'
 import { IconButton } from '../controls/IconButton'
-import { usePresence } from '../motion/Motion'
+import { usePresence, useRetained } from '../motion/Motion'
 import styles from './ZoomImage.module.css'
 
 const t = scoped('kit')
@@ -24,6 +24,70 @@ export type ZoomImageProps = {
 	testId?: string
 }
 
+/** 全屏毛玻璃灯箱：圆角取 --radius-media-hero，点击遮罩或按 Esc 关闭。 */
+export function ImageLightbox({
+	open,
+	src,
+	alt,
+	onClose,
+}: {
+	open: boolean
+	src: string
+	alt: string
+	onClose: () => void
+}) {
+	const { mounted, state } = usePresence(open)
+	const shown = useRetained({ src, alt }, open)
+
+	useEffect(() => {
+		if (!open) return
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				event.preventDefault()
+				event.stopPropagation()
+				onClose()
+			}
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [open, onClose])
+
+	if (!mounted) return null
+	return createPortal(
+		<div
+			className={styles.lightbox}
+			data-state={state}
+			role="dialog"
+			aria-modal="true"
+			aria-label={shown.alt}
+			onClick={(event) => {
+				if (event.target === event.currentTarget) onClose()
+			}}
+			onKeyDown={(event) => {
+				if (event.key === 'Escape') {
+					event.preventDefault()
+					event.stopPropagation()
+					onClose()
+				}
+			}}
+		>
+			<ZoomImage
+				src={shown.src}
+				alt={shown.alt}
+				cap="default"
+				className={styles.lightboxZoom}
+			/>
+			<IconButton
+				icon={X}
+				label={t('关闭')}
+				onClick={onClose}
+				className={styles.lightboxClose}
+			/>
+		</div>,
+		document.body,
+	)
+}
+
 /** 主图：contain 呈现、三档高度上限（data-zoom-cap）与 1px hairline 内描边。 */
 export function ZoomImage({
 	src,
@@ -36,19 +100,6 @@ export function ZoomImage({
 	testId,
 }: ZoomImageProps) {
 	const [zoomOpen, setZoomOpen] = useState(false)
-	const { mounted, state } = usePresence(zoomOpen)
-
-	useEffect(() => {
-		if (!zoomOpen) return
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				event.stopPropagation()
-				setZoomOpen(false)
-			}
-		}
-		window.addEventListener('keydown', onKey)
-		return () => window.removeEventListener('keydown', onKey)
-	}, [zoomOpen])
 
 	const image = (
 		<img
@@ -83,26 +134,12 @@ export function ZoomImage({
 			{caption != null ? (
 				<figcaption className={styles.caption}>{caption}</figcaption>
 			) : null}
-			{mounted
-				? createPortal(
-						<div
-							className={styles.lightbox}
-							data-state={state}
-							role="dialog"
-							aria-modal="true"
-							aria-label={alt}
-						>
-							<img src={src} alt={alt} className={styles.lightboxImg} />
-							<IconButton
-								icon={X}
-								label={t('关闭')}
-								onClick={() => setZoomOpen(false)}
-								className={styles.lightboxClose}
-							/>
-						</div>,
-						document.body,
-					)
-				: null}
+			<ImageLightbox
+				open={zoomOpen}
+				src={src}
+				alt={alt}
+				onClose={() => setZoomOpen(false)}
+			/>
 		</figure>
 	)
 }

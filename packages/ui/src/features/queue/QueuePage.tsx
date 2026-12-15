@@ -17,6 +17,7 @@ import {
 	SortableDragHandle,
 	SortableList,
 	StandardPage,
+	StatusWord,
 	WorkCover,
 } from '../../kit'
 import type { LibrarySelection as CurrentWork } from '../library'
@@ -35,6 +36,7 @@ type Row = CrewQueueSnapshotDto['entries'][number]
 function QueueRow({
 	row,
 	active,
+	canMoveNext,
 	handle,
 	open,
 	run,
@@ -42,6 +44,7 @@ function QueueRow({
 }: {
 	row: Row
 	active?: boolean
+	canMoveNext?: boolean
 	handle?: ReactNode
 	open: (work: CurrentWork) => void
 	run: (command: () => Promise<unknown>) => void
@@ -70,18 +73,23 @@ function QueueRow({
 	}, [row])
 	const member = info?.roles.find((role) => role.status === 'running')
 	const label = {
-		queued: t('等待制作'),
+		queued: t('排队中'),
 		running: t('制作中'),
 		paused: t('已停止'),
 		waiting_confirm: t('待确认'),
-		needs_attention: t('需要处理'),
+		needs_attention: t('待确认'),
 		done: t('已完成'),
 	}
 	const title = row.title ?? info?.title ?? t('未命名作品')
 	const stopped = state === 'paused' || row.manualStop
 	const failed = state === 'needs_attention' || state === 'waiting_confirm'
-	const detail =
-		display(reason) || display(row.resumeRefs.find((ref) => ref.reason)?.reason)
+	const resumeDetail = display(row.resumeRefs.find((ref) => ref.reason)?.reason)
+	const rawDetail =
+		display(reason) && display(reason) !== label[state]
+			? display(reason)
+			: resumeDetail && resumeDetail !== label[state]
+				? resumeDetail
+				: ''
 	const go = () => {
 		if (info)
 			open({
@@ -94,15 +102,70 @@ function QueueRow({
 	}
 	const prioritize = (preemptActive: boolean) =>
 		run(() => queueCommand('crew.prioritize', { workId, preemptActive }))
+	if (active) {
+		return (
+			<Card className={styles.active}>
+				<div className={styles.activeCover}>
+					<WorkCover seed={workId} title={title} compact size="fill" />
+				</div>
+				<div className={styles.activeBody}>
+					<div className={styles.activeHead}>
+						<Button
+							variant="unstyled"
+							className={styles.name}
+							disabled={!info}
+							onClick={go}
+						>
+							{title}
+						</Button>
+						<StatusWord>{label[state]}</StatusWord>
+					</div>
+					{member ? (
+						<div className={styles.line}>
+							<RoleAvatar role={member.role} size="sm" />
+							<span>
+								{[CREW_ROLE_META[member.role].label, display(member.detail)]
+									.filter(Boolean)
+									.join(' · ')}
+							</span>
+						</div>
+					) : rawDetail ? (
+						<span className={styles.dim} data-testid="queue-reason">
+							{rawDetail}
+						</span>
+					) : null}
+					{info && (
+						<div className={styles.progress}>
+							<ProgressMeter
+								size="md"
+								value={info.totals.published}
+								max={info.totals.total}
+								ariaLabel={t('已发布')}
+							/>
+							<span className="tabular-nums">
+								{t('已发布 {{published}} / {{total}} 章', info.totals)}
+							</span>
+						</div>
+					)}
+					{error && <ErrorNotice error={{ message: error.message }} />}
+				</div>
+				<div className={styles.activeAction}>
+					<Button
+						size="sm"
+						icon={CircleStop}
+						disabled={busy}
+						onClick={() => run(() => queueCommand('crew.stop', { workId }))}
+					>
+						{t('立即停止')}
+					</Button>
+				</div>
+			</Card>
+		)
+	}
 	return (
-		<Card className={active ? styles.active : styles.entry}>
+		<Card className={styles.entry}>
 			{handle}
-			<WorkCover
-				seed={workId}
-				title={title}
-				size="sm"
-				className={active ? styles.cover : undefined}
-			/>
+			<WorkCover seed={workId} title={title} size="sm" />
 			<div className={styles.identity}>
 				<Button
 					variant="unstyled"
@@ -112,18 +175,12 @@ function QueueRow({
 				>
 					{title}
 				</Button>
-				{member && active && (
-					<div className={styles.line}>
-						<RoleAvatar role={member.role} size="sm" />
-						{CREW_ROLE_META[member.role].label} {display(member.detail)}
-					</div>
-				)}
-				{detail && (
+				{rawDetail && (
 					<span
 						className={failed ? styles.warn : styles.dim}
 						data-testid="queue-reason"
 					>
-						{detail}
+						{rawDetail}
 					</span>
 				)}
 				{error && <ErrorNotice error={{ message: error.message }} />}
@@ -136,21 +193,19 @@ function QueueRow({
 						max={info.totals.total}
 						ariaLabel={t('已发布')}
 					/>
-					<span>{t('{{published}} / {{total}} 章', info.totals)}</span>
+					<span className="tabular-nums">
+						{t('{{published}} / {{total}} 章', info.totals)}
+					</span>
 				</div>
 			)}
-			<span className={failed ? styles.warn : styles.dim}>{label[state]}</span>
-			<div className={styles.line}>
-				{active ? (
-					<Button
-						size="sm"
-						icon={CircleStop}
-						disabled={busy}
-						onClick={() => run(() => queueCommand('crew.stop', { workId }))}
-					>
-						{t('立即停止')}
-					</Button>
-				) : stopped ? (
+			<StatusWord
+				tone={failed ? 'danger' : 'neutral'}
+				className={styles.status}
+			>
+				{label[state]}
+			</StatusWord>
+			<div className={styles.tools}>
+				{stopped ? (
 					<Button
 						size="sm"
 						icon={Play}
@@ -161,24 +216,18 @@ function QueueRow({
 					</Button>
 				) : state === 'queued' && row.eligible ? (
 					<>
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={busy}
-							onClick={() => prioritize(false)}
-						>
-							{t('排到下一位')}
-						</Button>
+						{canMoveNext && (
+							<Button
+								variant="ghost"
+								size="sm"
+								disabled={busy}
+								onClick={() => prioritize(false)}
+							>
+								{t('排到下一位')}
+							</Button>
+						)}
 						<Button size="sm" disabled={busy} onClick={() => prioritize(true)}>
 							{t('立即切换')}
-						</Button>
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							onClick={() => run(() => queueCommand('crew.stop', { workId }))}
-						>
-							{t('立即停止')}
 						</Button>
 					</>
 				) : (
@@ -223,7 +272,7 @@ export function QueuePage({
 	)
 	const groups = [
 		{
-			title: t('需要处理'),
+			title: t('待确认'),
 			rows: rest.filter(
 				(row) =>
 					!row.manualStop &&
@@ -269,9 +318,12 @@ export function QueuePage({
 					)}
 					{waiting.length > 0 && (
 						<section>
-							<h2>
-								{t('等待制作')} · {waiting.length}
-							</h2>
+							<div className={styles.sectionHead}>
+								<h2>
+									{t('等待制作')} · {waiting.length}
+								</h2>
+								<StatusWord>{t('拖动调整顺序')}</StatusWord>
+							</div>
 							<SortableList
 								items={waiting}
 								getId={(row) => row.workId}
@@ -291,6 +343,7 @@ export function QueuePage({
 								renderItem={(row, { index, handleProps }) => (
 									<QueueRow
 										row={row}
+										canMoveNext={Boolean(active) || index > 0}
 										{...common}
 										handle={
 											<>
@@ -298,7 +351,7 @@ export function QueuePage({
 													{...handleProps}
 													label={t('拖动调整顺序')}
 												/>
-												<span className={styles.dim}>
+												<span className={`${styles.dim} tabular-nums`}>
 													{String(index + 1).padStart(2, '0')}
 												</span>
 											</>

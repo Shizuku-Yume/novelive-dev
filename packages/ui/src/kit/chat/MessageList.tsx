@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react'
+import { Check, RotateCcw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { scoped } from '../../i18n'
 import { Button } from '../controls/Button'
@@ -13,6 +13,8 @@ const t = scoped('kit')
 export interface ChatMessageItem {
 	readonly id: string
 	readonly sender: 'user' | 'assistant' | 'system'
+	/** system 条目的细分样式：tool 为左对齐带勾选图标的进度行 */
+	readonly kind?: 'tool'
 	readonly role?: CrewRoleId
 	readonly authorLabel?: string
 	/** 诚实来源标注，如「流程派发」「制片介入」 */
@@ -26,6 +28,7 @@ export interface ChatMessageItem {
 	/** 结构化卡片插槽：DecisionCard / ActionCard / 自定义节点 */
 	readonly slot?: ReactNode
 	readonly retryLabel?: string
+	readonly retryDisabled?: boolean
 	readonly onRetry?: () => void
 }
 
@@ -42,11 +45,27 @@ function metaLine(message: ChatMessageItem): string | null {
 	return parts.length > 0 ? parts.join(' · ') : null
 }
 
-function MessageTail({ message }: { message: ChatMessageItem }) {
+function MessageTail({
+	message,
+	label,
+}: {
+	message: ChatMessageItem
+	label?: string
+}) {
 	if (!(message.failed || message.interrupted) || !message.onRetry) return null
 	return (
-		<div className={styles.tail}>
-			<Button size="sm" icon={RotateCcw} onClick={message.onRetry}>
+		<div className={label ? styles.tailSpread : styles.tail}>
+			{label ? (
+				<span className={message.failed ? styles.tailError : styles.tailStatus}>
+					{label}
+				</span>
+			) : null}
+			<Button
+				size="sm"
+				icon={RotateCcw}
+				disabled={message.retryDisabled}
+				onClick={message.onRetry}
+			>
 				{message.retryLabel ?? t('重试')}
 			</Button>
 		</div>
@@ -74,13 +93,26 @@ function UserMessage({ message }: { message: ChatMessageItem }) {
 }
 
 function SystemMessage({ message }: { message: ChatMessageItem }) {
+	const summary = [message.originLabel, message.text]
+		.filter(Boolean)
+		.join(' · ')
+	const hasRetry = Boolean(
+		(message.failed || message.interrupted) && message.onRetry,
+	)
 	return (
 		<div className={styles.row} data-sender="system">
-			<p className={styles.system}>
-				{[message.originLabel, message.text].filter(Boolean).join(' · ')}
-			</p>
+			{summary && !hasRetry ? (
+				message.kind === 'tool' ? (
+					<p className={styles.tool}>
+						<Check size={14} strokeWidth={1.8} aria-hidden="true" />
+						<span>{summary}</span>
+					</p>
+				) : (
+					<p className={styles.system}>{summary}</p>
+				)
+			) : null}
 			{message.slot}
-			<MessageTail message={message} />
+			<MessageTail message={message} label={hasRetry ? summary : undefined} />
 		</div>
 	)
 }

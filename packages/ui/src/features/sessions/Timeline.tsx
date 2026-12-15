@@ -105,12 +105,24 @@ function Proposal({
 				result.queue.entries.some(
 					(entry) => entry.workId === result.workId && entry.manualStop,
 				)))
+	const statusTone = result
+		? result.decision === 'reject'
+			? 'neutral'
+			: 'success'
+		: proposal.status === 'pending'
+			? 'warning'
+			: proposal.status === 'approved' || proposal.status === 'executed'
+				? 'success'
+				: proposal.status === 'conflict' || proposal.status === 'expired'
+					? 'error'
+					: 'neutral'
 	return (
 		<DecisionCard
 			testId="decision"
 			title={display(proposal.title, t('提案'))}
 			detail={display(proposal.summary)}
 			status={result ? t('已处理') : statuses[proposal.status]}
+			statusTone={statusTone}
 			receipt={
 				result && (
 					<div data-testid="receipt">
@@ -127,7 +139,7 @@ function Proposal({
 				!result &&
 				decision &&
 				proposal.status === 'pending' && (
-					<div className={s.stack}>
+					<div className={s.decisionActions}>
 						<Textarea
 							rows={1}
 							placeholder={t('补充意见')}
@@ -222,9 +234,11 @@ export function Timeline({
 			id: 'previous',
 			sender: 'system',
 			slot: (
-				<Button variant="ghost" size="sm" onClick={more}>
-					{t('加载较早消息')}
-				</Button>
+				<div className={s.moreRow}>
+					<Button variant="ghost" size="sm" onClick={more}>
+						{t('加载较早消息')}
+					</Button>
+				</div>
 			),
 		})
 	const reads: SessionEntryDto[] = []
@@ -233,6 +247,7 @@ export function Timeline({
 		messages.push({
 			id: reads[0].entryId,
 			sender: 'system',
+			kind: 'tool',
 			text:
 				reads.length > 1
 					? t('查看了 {{count}} 项资料', { count: reads.length })
@@ -271,7 +286,19 @@ export function Timeline({
 				}),
 			})
 		const proposal = proposals.find((p) => p.entryId === entryId)
-		const text =
+		const change = card?.change
+		const err = card?.error
+		// Filter bare internal sync entries without user-facing cards or proposals.
+		if (
+			entry.kind === 'sync' &&
+			!proposal &&
+			!card &&
+			!err &&
+			!entry.isError &&
+			(!entry.syncSummary || /^同步更新$/u.test(entry.syncSummary.trim()))
+		)
+			continue
+		const rawText =
 			entry.messageRole === 'user'
 				? entry.text
 				: display(
@@ -282,22 +309,25 @@ export function Timeline({
 									entry.text ??
 									entry.displaySummary),
 					)
+		const text =
+			entry.kind === 'sync' && rawText && /^同步更新$/u.test(rawText.trim())
+				? ''
+				: rawText
 		const sender =
 			entry.messageRole === 'user'
 				? 'user'
 				: entry.messageRole === 'assistant' && !tool
 					? 'assistant'
 					: 'system'
-		const change = card?.change
-		const err = card?.error
 
 		const slot = proposal ? (
 			proposalCard(proposal)
 		) : err || entry.isError ? (
 			<ActionCard
 				title={display(err?.title, t('执行失败'))}
+				originLabel={originLabel}
 				summary={
-					<div className={s.stack}>
+					<div className={s.decisionActions}>
 						{display(err?.message, t('请检查设置后重试'))}{' '}
 						{display(err?.suggestion)}
 						<div className={s.actions}>
@@ -315,6 +345,7 @@ export function Timeline({
 		) : card && card.kind !== 'proposal' ? (
 			<ActionCard
 				title={display(card.title, t('交付'))}
+				originLabel={originLabel}
 				summary={display(card.summary)}
 				beforeText={change?.kind === 'text' ? (change.before ?? '') : undefined}
 				afterText={change?.kind === 'text' ? change.after : undefined}
@@ -328,19 +359,25 @@ export function Timeline({
 				}
 			/>
 		) : sender === 'assistant' && text ? (
-			<Button
-				variant="ghost"
-				size="sm"
-				onClick={() =>
-					quote({
-						body: text,
-						label: CREW_ROLE_META[role].label,
-						target: { kind: 'session_entry', id: entryId, revision: entry.seq },
-					})
-				}
-			>
-				{t('引用')}
-			</Button>
+			<div className={s.quoteRow}>
+				<Button
+					variant="ghost"
+					size="sm"
+					onClick={() =>
+						quote({
+							body: text,
+							label: CREW_ROLE_META[role].label,
+							target: {
+								kind: 'session_entry',
+								id: entryId,
+								revision: entry.seq,
+							},
+						})
+					}
+				>
+					{t('引用')}
+				</Button>
+			</div>
 		) : null
 		if (
 			!text &&
@@ -349,12 +386,14 @@ export function Timeline({
 			!entry.citations?.length
 		)
 			continue
+		const isToolProgress = sender === 'system' && tool && !slot && Boolean(text)
 		messages.push({
 			id: entryId,
 			sender,
+			kind: isToolProgress ? 'tool' : undefined,
 			role: sender === 'assistant' ? role : undefined,
 			text: entry.isError ? undefined : text,
-			originLabel,
+			originLabel: sender === 'system' && slot ? undefined : originLabel,
 			slot,
 			quote: entry.citations?.map((c) => c.excerpt).join(' · '),
 			attachments: entry.attachments?.map((a) => ({
@@ -396,11 +435,11 @@ export function Timeline({
 			id: 'tail',
 			sender: 'system',
 			text: session.status === 'error' ? t('执行失败') : t('已中断'),
-			slot: (
-				<Button disabled={busy} onClick={retry} size="sm">
-					{t('重试尾轮')}
-				</Button>
-			),
+			failed: session.status === 'error',
+			interrupted: session.status === 'interrupted',
+			retryLabel: t('重试尾轮'),
+			retryDisabled: busy,
+			onRetry: retry,
 		})
 	const lastId = entries.at(-1)?.entryId
 	const pinned = useRef(true)
@@ -439,6 +478,13 @@ export function Timeline({
 			testId="timeline"
 			messages={messages}
 			viewportTestId="message-scroll"
+			empty={
+				<p className={s.greeting}>
+					{role === 'producer'
+						? t('想改哪里？告诉我，我会和对应的成员一起处理。')
+						: t('想怎么调整？')}
+				</p>
+			}
 		/>
 	)
 }

@@ -3,7 +3,13 @@ import { ArrowUp, Brush, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
-import { Button, CREW_ROLE_META, RoleAvatar, Skeleton } from '../../kit'
+import {
+	Button,
+	CREW_ROLE_META,
+	RoleAvatar,
+	Skeleton,
+	StatusWord,
+} from '../../kit'
 import { display, useSessions } from '../sessions'
 import { type Chapter, call } from './api'
 import s from './Studio.module.css'
@@ -62,7 +68,7 @@ export function ChapterChain({
 		pending: t('未开始'),
 		running: t('进行中'),
 		completed: t('已完成'),
-		failed: t('失败'),
+		failed: t('出错'),
 		interrupted: t('已中断'),
 		disabled: t('已跳过'),
 		waiting: t('待确认'),
@@ -87,38 +93,39 @@ export function ChapterChain({
 			) : (
 				<>
 					<div className={s.steps}>
-						{chain.steps.map((step) => (
-							<div className={s.step} key={step.stepId}>
-								{step.role && (
-									<div className={s.actions}>
-										<RoleAvatar role={step.role} size="sm" />
-										{CREW_ROLE_META[step.role].label}
-									</div>
-								)}
-								<strong
-									className={step.status === 'failed' ? s.warning : s.muted}
+						{chain.steps.map((step) => {
+							const clickable = Boolean(step.sessionId && step.role)
+							return (
+								<Button
+									key={step.stepId}
+									variant="unstyled"
+									className={s.step}
+									disabled={!clickable}
+									onClick={() => {
+										if (!step.sessionId || !step.role) return
+										open({
+											workId,
+											role: step.role,
+											sessionId: step.sessionId,
+											focus,
+											page,
+										})
+									}}
 								>
-									{statuses[step.status]}
-								</strong>
-								{step.sessionId && step.role && (
-									<Button
-										variant="ghost"
-										size="sm"
-										onClick={() =>
-											open({
-												workId,
-												role: step.role ?? 'producer',
-												sessionId: step.sessionId,
-												focus,
-												page,
-											})
-										}
+									{step.role && (
+										<span className={s.stepRole}>
+											<RoleAvatar role={step.role} size="sm" />
+											<span>{CREW_ROLE_META[step.role].label}</span>
+										</span>
+									)}
+									<StatusWord
+										tone={step.status === 'failed' ? 'danger' : 'neutral'}
 									>
-										{t('查看会话')}
-									</Button>
-								)}
-							</div>
-						))}
+										{statuses[step.status]}
+									</StatusWord>
+								</Button>
+							)
+						})}
 					</div>
 					{chain.steps
 						.filter(

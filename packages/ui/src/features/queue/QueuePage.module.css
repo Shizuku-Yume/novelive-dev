@@ -1,6 +1,7 @@
 .sections,
 .sections section,
-.identity {
+.identity,
+.activeBody {
 	display: grid;
 	gap: var(--space-2);
 	min-width: 0;
@@ -12,29 +13,64 @@
 	font-size: var(--text-18);
 	margin: 0;
 }
+.sectionHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
 .entry,
 .active,
 .line,
-.progress {
+.progress,
+.tools {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
 	min-width: 0;
 }
-.entry,
-.active {
-	gap: var(--space-3);
+.entry {
+	gap: var(--space-4);
 	padding: var(--space-3) var(--space-4);
 }
 .active {
-	padding: var(--space-4);
+	gap: var(--space-5);
+	padding: var(--space-5);
 }
-.active .cover {
-	width: var(--space-7);
-	height: var(--space-8);
+.activeCover {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+	width: calc(var(--space-8) + var(--space-3));
+	height: calc((var(--space-8) + var(--space-3)) * 4 / 3);
+	border-radius: var(--radius-media-tile);
+	box-shadow: var(--shadow-chip);
+}
+.activeCover::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 1px var(--hairline);
+	pointer-events: none;
+}
+.activeBody {
+	flex: 1;
+	gap: var(--space-3);
+}
+.activeHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.activeAction {
+	flex: none;
+	align-self: center;
 }
 .identity {
-	flex: 1;
+	flex: 1 1 var(--pane-w-240);
 	gap: var(--space-1);
 	justify-items: start;
 	overflow-wrap: anywhere;
@@ -54,6 +90,17 @@
 }
 .progress > :first-child {
 	flex: 1;
+}
+.status {
+	flex: none;
+	min-width: var(--space-8);
+	text-align: center;
+}
+.tools {
+	flex: none;
+	min-width: calc(var(--space-7) * 4);
+	justify-content: flex-end;
+	flex-wrap: wrap;
 }
 .line,
 .progress,

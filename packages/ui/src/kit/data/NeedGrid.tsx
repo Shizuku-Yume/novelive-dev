@@ -40,7 +40,10 @@ export function NeedGrid({
 			data-testid={testId}
 		>
 			{heading ? <h2 className={styles.heading}>{heading}</h2> : null}
-			<div className={styles.grid}>
+			<div
+				className={styles.grid}
+				data-count={items.length === 1 ? 'single' : undefined}
+			>
 				{items.map((item) => (
 					<Card
 						key={item.id}

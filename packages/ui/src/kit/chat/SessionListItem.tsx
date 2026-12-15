@@ -85,24 +85,28 @@ export function SessionListItem({
 
 	const mainContent = (
 		<>
-			<div className={styles.head}>
-				{leading && <span className={styles.leading}>{leading}</span>}
-				<span className={styles.title}>{title}</span>
-				{statusNode && <span className={styles.status}>{statusNode}</span>}
-			</div>
-			{currentAction && <div className={styles.action}>{currentAction}</div>}
-			{subtitle && <div className={styles.subtitle}>{subtitle}</div>}
-			{(progress !== undefined || progressActive) && (
-				<div className={styles.progress}>
-					<ProgressMeter
-						value={progress}
-						size={progressHeight <= 4 ? 'sm' : 'md'}
-						active={progressActive}
-						ariaLabel={title}
-						tone="muted"
-					/>
-				</div>
-			)}
+			{leading && <span className={styles.leading}>{leading}</span>}
+			<span className={styles.body}>
+				<span className={styles.head}>
+					<span className={styles.title}>{title}</span>
+					{statusNode && <span className={styles.status}>{statusNode}</span>}
+				</span>
+				{currentAction && (
+					<span className={styles.action}>{currentAction}</span>
+				)}
+				{subtitle && <span className={styles.subtitle}>{subtitle}</span>}
+				{(progress !== undefined || progressActive) && (
+					<span className={styles.progress}>
+						<ProgressMeter
+							value={progress}
+							size={progressHeight <= 4 ? 'sm' : 'md'}
+							active={progressActive}
+							ariaLabel={title}
+							tone="muted"
+						/>
+					</span>
+				)}
+			</span>
 		</>
 	)
 

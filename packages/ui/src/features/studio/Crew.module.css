@@ -26,6 +26,15 @@
 .heading {
 	flex: none;
 	min-block-size: var(--shell-nav-row);
+	font-weight: 500;
+	background: transparent;
+}
+
+.heading:hover {
+	background: var(--accent-wash);
+}
+
+.heading[data-active="true"] {
 	font-weight: 700;
 	background: var(--color-surface-container-highest);
 }
@@ -52,7 +61,13 @@
 	color: var(--color-on-surface-variant);
 }
 
-.status {
+.status,
+.statusError {
 	margin-inline-start: auto;
 	text-align: end;
+}
+
+.statusError {
+	font-size: var(--text-12);
+	color: var(--color-error);
 }

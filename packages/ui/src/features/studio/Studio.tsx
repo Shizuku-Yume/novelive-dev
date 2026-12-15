@@ -21,6 +21,7 @@ import {
 	Button,
 	ChapterNav,
 	CREW_ROLE_META,
+	Details,
 	ErrorNotice,
 	FlowRail,
 	NeedGrid,
@@ -30,9 +31,10 @@ import {
 	ScrollArea,
 	SegmentedTabs,
 	Skeleton,
+	StatusWord,
+	Tile,
 	VolumeList,
 	WorkbenchPage,
-	WorkCover,
 } from '../../kit'
 import type { LibrarySelection as CurrentWork } from '../library'
 import { display, ProducerDock, useSessions } from '../sessions'
@@ -319,11 +321,48 @@ function BoardPage({
 	const broken =
 		crewRoles.find((role) => role === issue || 'chat-' + role === issue) ??
 		(issue === 'image' || issue === 'painterVariant' ? 'painter' : 'producer')
+	const brokenRoles = Array.from(
+		new Set(
+			preflight.roles
+				.filter((role) => role.problems.length > 0)
+				.map((role) =>
+					role.role === 'painterVariant'
+						? 'painter'
+						: crewRoles.find((id) => id === role.role),
+				)
+				.filter((id): id is CrewRoleDto => Boolean(id)),
+		),
+	)
+	const preflightDetails = formatPreflightSummary(preflight)
+	const preflightHeadline =
+		brokenRoles.length === 1
+			? t('「{{role}}」尚未完成模型配置', {
+					role: CREW_ROLE_META[brokenRoles[0]].label,
+				})
+			: brokenRoles.length > 1
+				? t('{{count}} 个职务尚未完成模型配置', {
+						count: brokenRoles.length,
+					})
+				: t('请检查模型设置')
+	const context =
+		volume?.title && volume.title !== overview.title
+			? `${overview.title} · ${volume.title}`
+			: overview.title
+	const applicableStages = stages.filter((stage) => stage.applicable)
+	const hasCurrentStage = applicableStages.some(
+		(stage) => stage.status === 'current',
+	)
+	const lastCompletedIndex =
+		!hasCurrentStage && preflight.ok
+			? applicableStages.findLastIndex((stage) => stage.status === 'completed')
+			: -1
+	const hasThumbs = filtered.some((row) => Boolean(row.thumbnails[0]))
+	const showProductionControl = stop || stopped || preflight.ok
 	return (
 		<WorkbenchPage
 			title={heading}
 			testId="studio"
-			context={[overview.title, volume?.title].filter(Boolean).join(' · ')}
+			context={context}
 			actions={
 				<div className={s.actions}>
 					<Button
@@ -351,42 +390,46 @@ function BoardPage({
 					>
 						{t('重画')}
 					</Button>
-					<Button
-						icon={stop ? CircleStop : Play}
-						disabled={busy}
-						size="sm"
-						data-testid="production-control"
-						onClick={() =>
-							void run(() =>
-								stop
-									? call('crew.stop', { workId })
-									: stopped
-										? call('crew.resume', { workId })
-										: call('crew.start', { workId, autoStart: true }),
-							)
-						}
-					>
-						{stop ? t('立即停止') : stopped ? t('继续制作') : t('开始制作')}
-					</Button>
+					{showProductionControl && (
+						<Button
+							variant={stop ? 'secondary' : 'primary'}
+							icon={stop ? CircleStop : Play}
+							disabled={busy}
+							size="sm"
+							data-testid="production-control"
+							onClick={() =>
+								void run(() =>
+									stop
+										? call('crew.stop', { workId })
+										: stopped
+											? call('crew.resume', { workId })
+											: call('crew.start', { workId, autoStart: true }),
+								)
+							}
+						>
+							{stop ? t('立即停止') : stopped ? t('继续制作') : t('开始制作')}
+						</Button>
+					)}
 				</div>
 			}
 			rail={
 				<FlowRail
 					ariaLabel={t('制作流程')}
-					items={stages
-						.filter((stage) => stage.applicable)
-						.map((stage) => ({
-							id: stage.stepId,
-							label: stageLabels[stage.stepId],
-							status: stageStatus[stage.status],
-							disabled: !stage.applicable || stage.status === 'future',
-							onClick: () =>
-								setDialog({
-									type: 'stage',
-									stage,
-									title: stageLabels[stage.stepId],
-								}),
-						}))}
+					items={applicableStages.map((stage, index) => ({
+						id: stage.stepId,
+						label: stageLabels[stage.stepId],
+						status:
+							index === lastCompletedIndex
+								? 'current'
+								: stageStatus[stage.status],
+						disabled: !stage.applicable || stage.status === 'future',
+						onClick: () =>
+							setDialog({
+								type: 'stage',
+								stage,
+								title: stageLabels[stage.stepId],
+							}),
+					}))}
 				/>
 			}
 		>
@@ -418,6 +461,8 @@ function BoardPage({
 								action={
 									<Button
 										size="sm"
+										variant={stopped ? 'secondary' : 'primary'}
+										icon={Settings}
 										onClick={() =>
 											open({ workId, role: broken, settings: true })
 										}
@@ -426,7 +471,12 @@ function BoardPage({
 									</Button>
 								}
 							>
-								{formatPreflightSummary(preflight) || t('请检查模型设置')}
+								{preflightHeadline}
+								{preflightDetails && (
+									<Details summary={t('查看明细')} size="compact">
+										{preflightDetails}
+									</Details>
+								)}
 							</Banner>
 						)}
 						{stopped && (
@@ -464,7 +514,13 @@ function BoardPage({
 									title: display(item.reason, t('需要处理')),
 									detail: display(
 										item.impact,
-										rows.find((row) => row.chapterId === item.chapterId)?.title,
+										display(item.ownerRoute.focus?.label) ||
+											rows.find(
+												(row) =>
+													row.chapterId ===
+													(item.chapterId ?? item.ownerRoute.chapterId),
+											)?.title ||
+											(item.proposalId ? t('打开会话查看提案并确认') : ''),
 									),
 									urgent: Boolean(item.failedAttemptId),
 								}))}
@@ -497,6 +553,7 @@ function BoardPage({
 							</div>
 							<ChapterNav
 								height="auto"
+								divided
 								testId="chapter-board"
 								activeChapterId={active}
 								onSelectChapter={(id) =>
@@ -528,21 +585,23 @@ function BoardPage({
 									return (
 										<span className={s.actions}>
 											{!!row.itemIds.length && (
-												<span className={s.warning}>{t('需要处理')}</span>
+												<StatusWord tone="danger">{t('需要处理')}</StatusWord>
 											)}
 											{step?.role && (
-												<>
+												<span className={s.activity}>
 													<RoleAvatar role={step.role} size="sm" />
 													{CREW_ROLE_META[step.role].label}
-												</>
+												</span>
 											)}
-											{row.thumbnails[0] && (
-												<WorkCover
-													seed={chapterId}
-													size="sm"
-													coverUrl={thumbnail(row.thumbnails[0].cachePath)}
+											{row.thumbnails[0] ? (
+												<Tile
+													variant="thumb"
+													src={thumbnail(row.thumbnails[0].cachePath)}
+													alt={row.title}
 												/>
-											)}
+											) : hasThumbs ? (
+												<span className={s.thumbSpacer} aria-hidden="true" />
+											) : null}
 										</span>
 									)
 								}}

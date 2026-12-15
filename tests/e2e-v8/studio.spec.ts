@@ -106,7 +106,7 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 			.poll(async () => (await queue()).map((entry) => entry.workId))
 			.toEqual(before.reverse())
 		await shot('queue-waiting')
-		await waiting.getByRole('button', { name: '立即停止' }).first().click()
+		await callCreator(page, 'crew.stop', { workId: before[0] })
 		await expect
 			.poll(async () =>
 				(await queue()).find((entry) => entry.workId === before[0]),
@@ -117,7 +117,7 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 				resumeRefs: [],
 				reason: '已停止',
 			})
-		await waiting.getByRole('button', { name: '立即停止' }).click()
+		await callCreator(page, 'crew.stop', { workId: before[1] })
 		await expect
 			.poll(async () => (await queue()).every((entry) => entry.manualStop))
 			.toBe(true)

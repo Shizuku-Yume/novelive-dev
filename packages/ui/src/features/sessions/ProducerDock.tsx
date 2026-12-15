@@ -1,8 +1,14 @@
-import { MessagesSquare } from 'lucide-react'
+import { ArrowUp, MessagesSquare } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
-import { Button, CREW_ROLE_IDS, IconButton, RoleAvatar } from '../../kit'
+import {
+	Banner,
+	Button,
+	CREW_ROLE_IDS,
+	IconButton,
+	RoleAvatar,
+} from '../../kit'
 import { Draft } from './Draft'
 import { locate, useSessions } from './host'
 import s from './Sessions.module.css'
@@ -32,17 +38,27 @@ export function ProducerDock({
 			live = false
 		}
 	}, [workId])
+	const avatar = <RoleAvatar role={CREW_ROLE_IDS[0]} size="sm" />
+	const openButton = (
+		<IconButton
+			icon={MessagesSquare}
+			label={t('打开制片会话')}
+			aria-keyshortcuts="Control+j Meta+j"
+			onClick={onOpen}
+		/>
+	)
 	return (
 		<div className={s.dock} data-testid="producer-composer">
-			<RoleAvatar role={CREW_ROLE_IDS[0]} size="sm" />
 			{error ? (
-				<span role="alert" className={s.error}>
-					{error}
-				</span>
+				<div role="alert" className={s.compose}>
+					<Banner kind="error">{error}</Banner>
+				</div>
 			) : id && active?.role !== 'producer' ? (
 				<div className={s.compose}>
 					<Draft
 						dock
+						leading={avatar}
+						extraActions={openButton}
 						target={{
 							workId,
 							role: 'producer',
@@ -59,16 +75,25 @@ export function ProducerDock({
 					/>
 				</div>
 			) : (
-				<Button size="sm" variant="ghost" onClick={onOpen}>
-					{t('和{{role}}说…', { role: t('制片') })}
-				</Button>
+				<div className={s.dockPlaceholder}>
+					{avatar}
+					<Button
+						size="sm"
+						variant="unstyled"
+						className={s.dockTrigger}
+						onClick={onOpen}
+					>
+						{t('和{{role}}说…', { role: t('制片') })}
+					</Button>
+					{openButton}
+					<IconButton
+						icon={ArrowUp}
+						variant="primary"
+						label={t('打开制片会话')}
+						onClick={onOpen}
+					/>
+				</div>
 			)}
-			<IconButton
-				icon={MessagesSquare}
-				label={t('打开制片会话')}
-				aria-keyshortcuts="Control+j Meta+j"
-				onClick={onOpen}
-			/>
 		</div>
 	)
 }

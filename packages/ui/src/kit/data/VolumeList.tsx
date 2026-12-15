@@ -64,7 +64,7 @@ export function VolumeList({
 							total: item.totalCount,
 						})
 					const works =
-						active && item.works && item.works.length > 0
+						active && item.works && item.works.length > 1
 							? item.works
 							: undefined
 					return (
@@ -75,7 +75,7 @@ export function VolumeList({
 								data-active={active || undefined}
 								aria-current={active || undefined}
 								aria-expanded={
-									item.works && item.works.length > 0 ? active : undefined
+									item.works && item.works.length > 1 ? active : undefined
 								}
 								onClick={() => onSelectVolume?.(item.volumeId)}
 							>

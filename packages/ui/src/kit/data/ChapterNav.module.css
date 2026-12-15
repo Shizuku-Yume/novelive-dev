@@ -66,6 +66,10 @@
 	min-width: 0;
 }
 
+.divided .chapterEntry {
+	border-top: 1px solid var(--hairline);
+}
+
 .chapterLine {
 	position: relative;
 	display: flex;

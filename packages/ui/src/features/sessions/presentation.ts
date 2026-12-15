@@ -10,3 +10,19 @@ export function display(value?: string | null, alternative = '') {
 		return alternative
 	return value
 }
+
+// Strip redundant leading role prefix (e.g. "编剧 · …") and duplicate chapter numbers ("第 2 章「第二章 …」").
+export function stripRolePrefix(value: string, roleLabel: string) {
+	let text = value.trim()
+	if (!text) return ''
+	if (roleLabel && text.startsWith(roleLabel)) {
+		const after = text.slice(roleLabel.length)
+		const match = after.match(/^\s*[·•:：\-—]\s*(.+)$/u)
+		if (match?.[1]) text = match[1]
+	}
+	const dupChapter = text.match(
+		/^第\s*\d+\s*章\s*[「『](第[^」』]+章[^」』]*)[」』]$/u,
+	)
+	if (dupChapter) text = dupChapter[1]
+	return text
+}

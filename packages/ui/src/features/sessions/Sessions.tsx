@@ -3,11 +3,12 @@ import type {
 	DecisionRef,
 	SessionSummaryDto,
 } from '@novelive/creator/contract'
-import { ArrowLeft, CircleStop, List, Settings } from 'lucide-react'
+import { ChevronLeft, CircleStop, List, Settings } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
+	Banner,
 	Button,
 	ChatPanel,
 	CREW_ROLE_META,
@@ -20,7 +21,7 @@ import {
 import { call, listen, openItems } from './api'
 import { Draft } from './Draft'
 import { Context, locate, type Target } from './host'
-import { display } from './presentation'
+import { display, stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
 import { SwitchList } from './SwitchList'
 import { Timeline } from './Timeline'
@@ -237,7 +238,7 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 				</>
 			) : (
 				<IconButton
-					icon={ArrowLeft}
+					icon={ChevronLeft}
 					label={t('返回会话')}
 					onClick={() => setView('chat')}
 				/>
@@ -252,7 +253,7 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 			role={role}
 			subtitle={
 				view === 'chat'
-					? display(session?.title)
+					? stripRolePrefix(display(session?.title), CREW_ROLE_META[role].label)
 					: view === 'list'
 						? t('切换会话')
 						: t('这个成员的设置')
@@ -278,9 +279,9 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 			}
 		>
 			{error && (
-				<span className={s.error} role="alert">
-					{error}
-				</span>
+				<div role="alert" className={s.bannerWrap}>
+					<Banner kind="error">{error}</Banner>
+				</div>
 			)}
 			{view === 'settings' ? (
 				<SettingsForm workId={workId} role={role} />

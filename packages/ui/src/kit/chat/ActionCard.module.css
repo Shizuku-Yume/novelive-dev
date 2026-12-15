@@ -73,6 +73,17 @@
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+	border-radius: inherit;
+}
+
+.compare[data-single="true"] .imageBox {
+	height: auto;
+	max-height: var(--compare-image-h);
+}
+
+.compare[data-single="true"] .imageBox img {
+	height: auto;
+	max-height: var(--compare-image-h);
 }
 
 .caption {

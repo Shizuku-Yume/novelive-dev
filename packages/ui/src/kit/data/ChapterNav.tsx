@@ -82,6 +82,8 @@ export interface ChapterNavProps {
 	virtualize?: boolean
 	/** 'fill' 内置 ScrollArea 占满父容器，'auto' 跟随外层滚动容器 */
 	height?: 'fill' | 'auto'
+	/** 章节行间展示 1px --hairline 分隔线（制作台看板用） */
+	divided?: boolean
 	className?: string
 	testId?: string
 }
@@ -175,6 +177,7 @@ export function ChapterNav({
 	emptyText,
 	virtualize,
 	height = 'auto',
+	divided = false,
 	className,
 	testId,
 }: ChapterNavProps) {
@@ -654,6 +657,7 @@ export function ChapterNav({
 	const rootClasses = [
 		styles.root,
 		height === 'fill' && styles.rootFill,
+		divided && styles.divided,
 		className,
 	]
 		.filter(Boolean)

@@ -34,14 +34,14 @@
 	align-items: center;
 	gap: var(--space-px-6);
 	padding: var(--space-px-3) 0;
-	color: var(--color-outline);
+	color: var(--details-toggle-color, var(--color-outline));
 	font-size: var(--text-12);
 	transition: color var(--dur-fast) var(--ease-out);
 	cursor: pointer;
 }
 
 .detailsToggle:hover {
-	color: var(--color-on-surface-variant);
+	color: var(--details-toggle-hover, var(--color-on-surface-variant));
 }
 
 .detailsScroll {

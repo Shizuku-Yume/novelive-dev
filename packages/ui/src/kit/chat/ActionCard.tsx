@@ -49,7 +49,12 @@ export function ActionCard({
 				) : null}
 			</div>
 			{hasImages ? (
-				<div className={styles.compare}>
+				<div
+					className={styles.compare}
+					data-single={
+						Boolean(beforeImage) !== Boolean(afterImage) ? 'true' : undefined
+					}
+				>
 					{beforeImage ? (
 						<figure className={styles.cell}>
 							<span className={styles.imageBox}>

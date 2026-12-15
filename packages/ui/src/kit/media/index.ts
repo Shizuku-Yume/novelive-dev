@@ -38,4 +38,9 @@ export {
 	type WorkCoverProps,
 	type WorkCoverSize,
 } from './WorkCover'
-export { ZoomImage, type ZoomImageCap, type ZoomImageProps } from './ZoomImage'
+export {
+	ImageLightbox,
+	ZoomImage,
+	type ZoomImageCap,
+	type ZoomImageProps,
+} from './ZoomImage'

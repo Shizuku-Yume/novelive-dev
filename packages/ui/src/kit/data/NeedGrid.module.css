@@ -21,6 +21,10 @@
 	gap: var(--space-4);
 }
 
+.grid[data-count="single"] {
+	grid-template-columns: minmax(0, var(--pane-w-420));
+}
+
 .card {
 	display: grid;
 	gap: var(--space-3);
