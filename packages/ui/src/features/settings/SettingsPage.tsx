@@ -259,11 +259,10 @@ function EditorBody({
 			.join(' ')
 			.toLocaleLowerCase()
 			.includes(query.trim().toLocaleLowerCase())
-	const backToCreate = () => go('/create?resume=1')
 	const creatingBanner = creating ? (
 		<Banner
 			action={
-				<Button size="sm" onClick={backToCreate}>
+				<Button size="sm" onClick={back}>
 					{t('返回新建作品')}
 				</Button>
 			}
@@ -282,7 +281,7 @@ function EditorBody({
 						? work?.title
 						: undefined
 			}
-			onBack={creating ? backToCreate : local ? back : undefined}
+			onBack={creating || local ? back : undefined}
 			backLabel={creating ? t('新建作品') : undefined}
 			tabs={
 				section === 'models' ? (

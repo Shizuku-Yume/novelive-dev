@@ -73,14 +73,23 @@ export const releaseSchema = obj({
 })
 export type Release = Static<typeof releaseSchema>
 export const releaseCheck = compile(releaseSchema)
+const importDetails = {
+	...details,
+	coverUrl: opt(str({ pattern: '^data:image/webp;base64,[A-Za-z0-9+/]+=*$' })),
+}
 const importWorks = arr(
 	union([
-		obj({ relation: lit('new'), work: packageWorkIdentity, title, ...details }),
+		obj({
+			relation: lit('new'),
+			work: packageWorkIdentity,
+			title,
+			...importDetails,
+		}),
 		obj({
 			relation: oneOf(['update', 'current', 'older']),
 			work: packageWorkIdentity,
 			title,
-			...details,
+			...importDetails,
 			installedVersion: releasedVersion,
 		}),
 	]),

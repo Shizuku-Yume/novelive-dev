@@ -100,7 +100,7 @@ export function Create({ go, back }: Navigation) {
 	}
 	const pathForSettings = () => {
 		sessionStorage.setItem(draftKey, JSON.stringify(d))
-		go('/settings/models?returnTo=/create')
+		go('/settings/models?returnTo=/create&resume=1')
 	}
 	useEffect(() => {
 		let active = true

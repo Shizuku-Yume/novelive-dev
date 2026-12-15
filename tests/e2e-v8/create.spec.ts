@@ -116,7 +116,9 @@ test('R:597–598 C05–06 S09/S11/S12 · 五格式、图数、编码、顺序�
 		await form.getByRole('textbox', { name: '改编要求' }).fill('保留开场')
 		await shot('import-detected')
 		await button('开始制作').click()
-		await expect(page).toHaveURL(/#\/settings\/models\?returnTo=\/create/)
+		await expect(page).toHaveURL(
+			/#\/settings\/models\?returnTo=\/create&resume=1$/,
+		)
 		await expect(
 			page.getByRole('heading', { name: '模型与供应商' }),
 		).toBeVisible()

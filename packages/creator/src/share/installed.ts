@@ -10,6 +10,7 @@ import {
 	writeFile,
 } from 'node:fs/promises'
 import { join } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 import { pipeline } from 'node:stream/promises'
 import { projectFiles } from '@novelive/format/model'
 import { packageUpdate } from '@novelive/format/package'
@@ -156,7 +157,18 @@ export class InstalledPackages {
 	async inspectPackage(path: string) {
 		const packageId = await digest(path)
 		using archive = await openPackage(path)
-		const works = this.inspect(archive)
+		const works = []
+		for (const entry of this.inspect(archive)) {
+			if (entry.coverRef === null) {
+				works.push(entry)
+				continue
+			}
+			const cover = await buffer(await archive.openEntry(entry.coverRef))
+			works.push({
+				...entry,
+				coverUrl: `data:image/webp;base64,${cover.toString('base64')}`,
+			})
+		}
 		this.inspections.set(
 			packageId,
 			works.flatMap((entry) =>

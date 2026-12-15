@@ -298,7 +298,9 @@ export function Library({
 		<Button
 			icon={Plus}
 			variant={empty && play ? 'secondary' : 'primary'}
-			onClick={() => go('/create')}
+			onClick={() =>
+				go(hasModel ? '/create' : '/settings/models?returnTo=/create')
+			}
 		>
 			{t('新建作品')}
 		</Button>

@@ -277,14 +277,15 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			).toBe(true)
 			await shot('settings-role-models')
 			await page.goto(
-				page.url().split('#')[0] + '#/settings/models?returnTo=/create',
+				page.url().split('#')[0] +
+					'#/settings/models?returnTo=/create&resume=1',
 			)
 			await expect(
 				page.getByRole('heading', { name: '模型与供应商' }),
 			).toBeVisible()
 			await expect(button('返回新建作品')).toBeVisible()
 			await page.getByRole('button', { name: '新建作品', exact: true }).click()
-			await expect(page).toHaveURL(/#\/create\?resume=1/)
+			await expect(page).toHaveURL(/#\/create\?resume=1$/)
 		} finally {
 			await server.close()
 		}

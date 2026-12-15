@@ -1,5 +1,12 @@
 import { Bell, ChevronRight, type LucideIcon, Paperclip } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AlertPopover } from '../features/alerts'
@@ -51,7 +58,7 @@ export function V8Shell({
 	slot,
 	notifications,
 	themeControl,
-	parent,
+	parent: routeParent,
 	render,
 }: {
 	nav: ShellNavItem[]
@@ -66,7 +73,14 @@ export function V8Shell({
 	render: (context: ShellContent) => ReactNode
 }) {
 	const { t } = useTranslation('shell')
-	const { pathname, state } = useLocation()
+	const { pathname, search, state } = useLocation()
+	const params = new URLSearchParams(search)
+	const parent =
+		pathname === '/settings/models' && params.get('returnTo') === '/create'
+			? params.has('resume')
+				? '/create?resume=1'
+				: '/create'
+			: routeParent
 	const navigate = useNavigate()
 	const returnToPlayer = pathname === '/script' && state?.fromPlayer === true
 	const { content, go, remember } = useShellNavigation()
@@ -86,7 +100,8 @@ export function V8Shell({
 				?.querySelector('[aria-current="page"]')
 				?.scrollIntoView({ block: 'nearest' })
 	}, [pathname])
-	useEffect(() => {
+	// 新页面一显示，Esc 就必须和该页的返回按钮使用同一父级。
+	useLayoutEffect(() => {
 		if (
 			pathname === '/player' ||
 			(!parent && !currentWork) ||

@@ -102,7 +102,12 @@ function PackageWork({
 		<section className={s.work}>
 			<div className={s.lineup}>
 				<div className={s.art}>
-					<WorkCover seed={w.work.workId} title={w.title} compact />
+					<WorkCover
+						seed={w.work.workId}
+						coverUrl={w.coverUrl}
+						title={w.title}
+						compact
+					/>
 				</div>
 				<div className={s.fill}>
 					<h3>{w.title}</h3>
