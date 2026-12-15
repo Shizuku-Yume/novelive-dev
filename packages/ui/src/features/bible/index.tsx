@@ -183,6 +183,47 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		data?.bible.location.find((c) => c.id === object) ?? data?.bible.location[0]
 	const style =
 		data?.bible.style.find((c) => c.id === object) ?? data?.bible.style[0]
+	const [library, setLibrary] = useState<{
+		name?: string
+		version: number
+	}>()
+	useEffect(() => {
+		setLibrary(undefined)
+		if (tab !== 'style' || !style) return
+		const source = style.source
+		if (source ? source.kind !== 'library' : style.noReferenceImage) return
+		let live = true
+		async function resolve() {
+			const reference = await call('styleLibrary.workReference', {
+				workId,
+			}).catch((error) => {
+				if (error?.code !== 'not_found') throw error
+				return undefined
+			})
+			if (source?.kind !== 'library') return reference
+			if (
+				reference?.styleId === source.styleId &&
+				reference.version === source.version
+			)
+				return reference
+			const { styles } = await call('styleLibrary.list', {})
+			return {
+				name: styles.find((item) => item.id === source.styleId)?.name,
+				version: source.version,
+			}
+		}
+		void resolve().then(
+			(value) => {
+				if (live) setLibrary(value)
+			},
+			(error) => {
+				if (live) fail(humanizeError(error).message)
+			},
+		)
+		return () => {
+			live = false
+		}
+	}, [workId, tab, style])
 	const artwork = data?.assets ?? []
 	const gallery = artwork.filter(
 		(a) => a.kind === 'illustration' || a.kind === 'cg',
@@ -631,7 +672,10 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							onClick={() => select(row.id)}
 						>
 							{thumb && <Tile variant="thumb" src={image(thumb)} />}
-							{row.name}
+							<span>
+								{row.name}
+								<small>{title(row.firstSeenChapter)}</small>
+							</span>
 						</Button>
 					)
 				})}
@@ -777,24 +821,45 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				sample: t('画风样张'),
 				none: t('纯文字'),
 			}
+			const scope = data.provenance.style[style.id]
+			const libraryLabel =
+				library &&
+				[origins.library, library.name, `v${library.version}`]
+					.filter(Boolean)
+					.join(' · ')
+			const kind =
+				style.source?.kind ?? (style.noReferenceImage ? 'none' : undefined)
+			const source = kind
+				? kind === 'library' && libraryLabel
+					? libraryLabel
+					: origins[kind]
+				: [
+						scope && levels()[scope],
+						!style.references?.length && t('未记录来源类型'),
+					]
+						.filter(Boolean)
+						.join(' · ')
 			return (
 				<>
 					<h2>{t('画风')}</h2>
-					<KvRow label={t('参考来源')}>
-						{style.source
-							? origins[style.source.kind]
-							: style.noReferenceImage
-								? t('纯文字')
-								: t('未记录来源')}
-						{style.source?.kind === 'library' && ' · ' + style.source.version}
-					</KvRow>
+					{!kind && libraryLabel ? (
+						<KvRow label={t('本作所选画风')}>{libraryLabel}</KvRow>
+					) : (
+						<KvRow label={t('参考来源')}>{source}</KvRow>
+					)}
 					<p>{style.description}</p>
 					{style.narration && <p>{style.narration}</p>}
 					{style.supplement && <p>{style.supplement}</p>}
 					{style.references?.map((r) => (
 						<KvRow
 							key={r.path}
-							label={r.origin === 'original' ? t('原书插图') : t('画风样张')}
+							label={
+								r.origin === 'original'
+									? t('原书插图')
+									: r.origin === 'sample'
+										? t('画风样张')
+										: t('参考图')
+							}
 						>
 							{r.description}
 						</KvRow>
@@ -1003,6 +1068,22 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			{(tab === 'gallery' || tab === 'pending') && art && (
 				<Pane width={300} contentClassName={s.main}>
 					<h2>{artName(art)}</h2>
+					{tab === 'gallery' && (
+						<>
+							{art.cachePath && (
+								<Tile
+									variant="scene"
+									fit="contain"
+									src={image(art.cachePath)}
+									alt={artName(art)}
+								/>
+							)}
+							<KvRow label={t('来源')}>
+								{levels()[art.provenance ?? art.scopeLevel]} ·{' '}
+								{art.kind === 'illustration' ? t('原书插图') : t('剧情插图')}
+							</KvRow>
+						</>
+					)}
 					<StatusWord>
 						{
 							{

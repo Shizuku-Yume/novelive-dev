@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { expect, type Locator, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { kernelSse, textSse } from '../fixtures/kernel-sse'
 import { picture } from './support/pictures'
 import { callCreator, publishV8Chapter } from './support/project'
@@ -27,7 +27,77 @@ async function fillsTile(button: Locator) {
 	const img = button.locator('img')
 	await expect(img).toBeVisible()
 	expect(await img.boundingBox()).toEqual(frame)
+	await expect(img).toHaveCSS('object-fit', 'contain')
 }
+async function withArchivist(
+	page: Page,
+	workId: string,
+	importId: string,
+	run: (
+		write: (
+			collection: string,
+			entry: { id: string } & Record<string, unknown>,
+		) => Promise<void>,
+	) => Promise<void>,
+) {
+	const replies: Response[] = []
+	const server = createServer(async (req, res) => {
+		req.resume()
+		const next = replies.shift()
+		if (!next) {
+			res.writeHead(500).end()
+			return
+		}
+		res
+			.writeHead(200, { 'Content-Type': 'text/event-stream' })
+			.end(await next.text())
+	})
+	try {
+		server.listen(0, '127.0.0.1')
+		await once(server, 'listening')
+		const address = server.address()
+		if (!address || typeof address === 'string')
+			throw new Error('No local reference endpoint')
+		await configureCrew(page, 'http://127.0.0.1:' + address.port)
+		const { session } = await callCreator(page, 'session.open', {
+			workId,
+			role: 'archivist',
+			anchorKind: 'import',
+			anchorId: importId,
+			origin: 'user',
+		})
+		const write = async (
+			collection: string,
+			entry: { id: string } & Record<string, unknown>,
+		) => {
+			const text = '已核对：' + entry.id
+			replies.push(
+				kernelSse('bible_write', { collection, entry }),
+				textSse(text),
+			)
+			await callCreator(page, 'session.send', {
+				workId,
+				sessionId: session.sessionId,
+				text: '核对设定：' + entry.id,
+			})
+			await expect
+				.poll(
+					async () =>
+						(
+							await callCreator(page, 'session.get', {
+								workId,
+								sessionId: session.sessionId,
+							})
+						).entries.at(-1)?.text,
+				)
+				.toBe(text)
+		}
+		await run(write)
+	} finally {
+		await server[Symbol.asyncDispose]()
+	}
+}
+
 test('R611–613 · 设定集、素材与出处', async () => {
 	await onStudio(
 		test.info(),
@@ -196,6 +266,15 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			})
 			await tab('插图')
 			await expect(pane.getByTestId('bible-picture').first()).toBeVisible()
+			const gallery = archivePage.locator('[data-pane-width="300"]')
+			const selected = pane.getByTestId('bible-picture').first().locator('img')
+			await expect(selected).toBeVisible()
+			const src = await selected.getAttribute('src')
+			ok(src)
+			await expect(gallery.getByRole('img')).toHaveAttribute('src', src)
+			await expect(gallery).toContainText('来源')
+			await expect(gallery).toContainText('本作品 · 剧情插图')
+			await expect(gallery.getByTestId('source-link')).toHaveCount(0)
 			await shot('bible-gallery')
 			await tab('画风')
 			await expect(pane).toContainText('参考来源')
@@ -205,6 +284,53 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			const sample = pane.locator('[data-tile-variant=scene]').first()
 			await expect(sample).toHaveCSS('width', '240px')
 			await expect(sample).toHaveCSS('height', '135px')
+			const styleRef = archive.assets.find(
+				(a) => a.kind === 'style',
+			)?.currentContent
+			ok(styleRef)
+			const saved = await callCreator(page, 'styleLibrary.createFromWork', {
+				workId,
+				styleRef,
+				name: '雾港夜雨水彩',
+			})
+			const adopted = await callCreator(page, 'styleLibrary.selectForWork', {
+				workId,
+				styleId: saved.id,
+			})
+			await tab('地点')
+			await tab('画风')
+			await expect(pane).toContainText('本作所选画风')
+			await expect(pane).toContainText(adopted.name)
+			await b('原文').click()
+			await expect(page.getByTestId('reader')).toBeVisible()
+			const { items } = await callCreator(page, 'bibleAssets.sourcePage', {
+				workId,
+			})
+			const { importId } = items[0].anchor
+			await withArchivist(page, workId, importId, async (write) => {
+				await write('style', {
+					...archive.bible.style[0],
+					source: {
+						kind: 'library',
+						styleId: adopted.styleId,
+						version: adopted.version,
+					},
+				})
+			})
+			const updated = await callCreator(page, 'bibleAssets.list', { workId })
+			expect(updated.bible.style[0].source).toEqual({
+				kind: 'library',
+				styleId: adopted.styleId,
+				version: adopted.version,
+			})
+			await b('设定集').click()
+			await tab('画风')
+			await expect(pane).toContainText('参考来源')
+			await expect(pane).toContainText(
+				`画风库 · ${adopted.name} · v${adopted.version}`,
+			)
+			await expect(pane).not.toContainText(adopted.styleId)
+			await expect(pane).not.toContainText('未记录来源')
 			await shot('bible-style')
 			await tab('世界与术语')
 			await expect(pane).toContainText('晨光启程')
@@ -323,58 +449,8 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 			).items
 			const first = source[0]
 			const chosen = source[1]
-			const replies: Response[] = []
-			const server = createServer(async (req, res) => {
-				req.resume()
-				const next = replies.shift()
-				if (!next) {
-					res.writeHead(500).end()
-					return
-				}
-				res
-					.writeHead(200, { 'Content-Type': 'text/event-stream' })
-					.end(await next.text())
-			})
-			try {
-				server.listen(0, '127.0.0.1')
-				await once(server, 'listening')
-				const address = server.address()
-				if (!address || typeof address === 'string')
-					throw new Error('No local reference endpoint')
-				await configureCrew(page, 'http://127.0.0.1:' + address.port)
-				const { session } = await callCreator(page, 'session.open', {
-					workId,
-					role: 'archivist',
-					anchorKind: 'import',
-					anchorId: first.anchor.importId,
-					origin: 'user',
-				})
-				const write = async (
-					collection: string,
-					entry: { id: string } & Record<string, unknown>,
-				) => {
-					const text = '已核对：' + entry.id
-					replies.push(
-						kernelSse('bible_write', { collection, entry }),
-						textSse(text),
-					)
-					await callCreator(page, 'session.send', {
-						workId,
-						sessionId: session.sessionId,
-						text: '核对设定：' + entry.id,
-					})
-					await expect
-						.poll(
-							async () =>
-								(
-									await callCreator(page, 'session.get', {
-										workId,
-										sessionId: session.sessionId,
-									})
-								).entries.at(-1)?.text,
-						)
-						.toBe(text)
-				}
+			const { importId } = first.anchor
+			await withArchivist(page, workId, importId, async (write) => {
 				const common = {
 					status: 'confirmed',
 					firstSeenChapter: first.chapterId,
@@ -426,6 +502,12 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 					description: '爱丽丝循着小猫的叫声寻找它。',
 					evidence: [at],
 				})
+				await write('location', {
+					...common,
+					id: 'hallway',
+					name: '雨夜长廊',
+					description: '窗边挂着一盏提灯。',
+				})
 				const archive = await callCreator(page, 'bibleAssets.list', { workId })
 				expect(archive.bible.relation).toContainEqual(
 					expect.objectContaining({
@@ -438,6 +520,10 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 					archive.citations?.find((row) => row.target.id === 'alice')?.citation,
 				).toEqual(chosen.citation)
 				await page.getByRole('button', { name: '设定集', exact: true }).click()
+				await page.getByRole('tab', { name: '地点' }).click()
+				const place = page.getByRole('button', { name: /雨夜长廊/ })
+				await expect(place.locator('small')).toHaveText('第一章 旧校舍走廊')
+				await page.getByRole('tab', { name: '角色' }).click()
 				const main = page.getByTestId('bible-main')
 				for (const value of ['Alice', '浅蓝', '圆框眼镜', '钥匙在门边'])
 					await expect(main).toContainText(value)
@@ -488,9 +574,7 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 				await expect(page.getByTestId('reader').locator('mark')).toHaveText(
 					chosen.text,
 				)
-			} finally {
-				await server[Symbol.asyncDispose]()
-			}
+			})
 		},
 		undefined,
 		{ libraryHost: true },
