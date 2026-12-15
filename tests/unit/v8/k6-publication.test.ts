@@ -15,6 +15,7 @@ import type {
 import {
 	type DomainProject,
 	getAttempt,
+	listAssetCandidates,
 	registerPainterCandidate,
 } from '../../../packages/creator/src/domain'
 import {
@@ -22,6 +23,7 @@ import {
 	snapshot,
 } from '../../../packages/creator/src/domain/publication'
 import { bindDecision, replayScenario } from '../../fixtures/crew-decisions'
+import { kernelSse } from '../../fixtures/kernel-sse'
 import { createTestCipher } from '../../fixtures/test-cipher'
 import {
 	adoptStyledCharacter,
@@ -29,6 +31,7 @@ import {
 	assistant,
 	chapterId,
 	failure,
+	inspect,
 	pending,
 	picture,
 	plan,
@@ -316,6 +319,115 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 			).toThrow('已发布的快照不可改写')
 		},
 		(p, _b, mode) => ({ ...artTransport(p, mode), offlineTurn: assistant }),
+	)
+})
+
+it('表情差分监修提前声称耗尽：按配置重绘，末次驳回仅由池写入占位并发布首章', async () => {
+	const base = 'rin/coat/neutral'
+	const expression = 'rin/coat/earnest'
+	const feedback = '表情差分未无损保留服装轮廓，必须重绘。'
+	await replayScenario(
+		async (h, p) => {
+			await p.write(
+				projectFiles.character({ workId, volumeId, level: 'work' }, 'rin'),
+				{
+					formatVersion,
+					entries: [
+						{ id: 'rin', name: '凛', aliases: [], status: 'confirmed' },
+					],
+				},
+			)
+			for (const assetId of [base, expression]) {
+				p.store.upsertAsset({
+					workId,
+					assetId,
+					kind: assetId === base ? 'character' : 'expression',
+					baseAssetId: assetId === base ? undefined : base,
+					scopeId: workId,
+					scopeLevel: 'work',
+					filePath: `assets/${assetId}.webp`,
+					metadata: { characterId: 'rin', outfitId: 'coat', chapterId },
+				})
+			}
+			await scene(p, `@show ${expression} left\nrin: 石桥灯火。 #1111`)
+			const configured = await plan(h, p, { inspect: true, gate: true })
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: configured.steps.map(({ stepId, role, enabled, gate }) => ({
+					stepId,
+					role,
+					enabled,
+					gate,
+					...(stepId === 'chapter_paint'
+						? { maxRetries: 1, failurePolicy: 'use_placeholder' as const }
+						: {}),
+				})),
+			})
+			await start(h)
+			expect(listAssetCandidates(p, workId, expression)).toMatchObject([
+				{ state: 'rejected', inspectionSummary: feedback },
+				{ state: 'rejected', inspectionSummary: feedback },
+			])
+			expect(p.store.getAsset(workId, expression)).toMatchObject({
+				status: 'placeholder',
+				revision: 2,
+			})
+			await using viewer = await host(p)
+			const published = await viewer.player()
+			expect(published.publication).toMatchObject({
+				published: true,
+				playable: true,
+				missingRefs: [],
+				placeholderIds: [expression],
+			})
+			compile(published)
+		},
+		(p, _b, mode) => ({
+			...artTransport(p, mode, () => 'draw', undefined, true),
+			offlineTurn(n, body) {
+				const last = JSON.parse(body).messages.at(-1)
+				if (last.role !== 'user') return assistant(n, body)
+				const prompt = JSON.stringify(last.content)
+				const assetId = prompt.match(/资产「([^」]+)」/u)?.[1]
+				if (assetId !== base && assetId !== expression)
+					return assistant(n, body)
+				if (prompt.includes('art_paint'))
+					return kernelSse('art_paint', {
+						assetId,
+						kind: assetId === base ? 'character' : 'expression',
+						subject: '穿外套的凛',
+						pose: '正面站立',
+						mood: '恳切',
+						expressionCue: '眉微蹙，直视前方',
+					})
+				const versionId = prompt.match(/候选版本「([^」]+)」/u)?.[1]
+				if (!versionId) return assistant(n, body)
+				if (assetId === base) return inspect(base, versionId, 'pass')
+				const ok = { pass: true, reason: '符合画风。' }
+				return kernelSse('art_inspect', {
+					assetId,
+					versionId,
+					verdict: 'reject',
+					retriesExhausted: true,
+					feedback,
+					failedChecks: ['identity'],
+					scores: {
+						identity: 0.3,
+						anchors: 1,
+						description: 1,
+						style: 1,
+						artifacts: 1,
+					},
+					styleItems: {
+						lineWeight: ok,
+						skin: ok,
+						shadowDepth: ok,
+						fragmentTexture: ok,
+					},
+				})
+			},
+		}),
 	)
 })
 

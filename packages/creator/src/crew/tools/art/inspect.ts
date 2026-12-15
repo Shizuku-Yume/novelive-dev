@@ -296,7 +296,11 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							auditScores: params.scores,
 							styleItems: params.styleItems,
 						}
-						if (params.retriesExhausted) {
+						// 池内只记录驳回。重试次数和失败策略由调度池裁定，不能提前改写正式图。
+						const placeholderGenerated =
+							params.retriesExhausted === true &&
+							!currentAttempt(ctx.project, ctx.workId, params.assetId)
+						if (placeholderGenerated) {
 							const placeholderKind =
 								existingAsset.kind === 'character' ||
 								existingAsset.kind === 'expression'
@@ -356,7 +360,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							content: [
 								{
 									type: 'text',
-									text: params.retriesExhausted
+									text: placeholderGenerated
 										? '已驳回该候选并写入需要处理的占位图。'
 										: `已驳回资产「${params.assetId}」的候选图：${feedback}`,
 								},
@@ -366,7 +370,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 								versionId: version.candidateId,
 								verdict: 'reject',
 								feedback: params.feedback,
-								placeholderGenerated: Boolean(params.retriesExhausted),
+								placeholderGenerated,
 							},
 						}
 					}
