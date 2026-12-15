@@ -4,6 +4,7 @@ import type { DraftRecord } from '../../contract'
 import type { Impact } from '../../contract/rework'
 import { resolveInheritedAssetRegistry } from '../assets'
 import { resolveInheritedBible } from '../bible'
+import { adaptationChapters } from '../outline'
 import { type DomainProject, validateDomainDocument } from '../project'
 import { replaceSceneRefs, sceneRefs } from '../publication'
 import { digest, invalid } from '../rework'
@@ -169,7 +170,7 @@ export async function prepareScript(
 			})
 			let ruleId: string | undefined
 			if (
-				p.store.listChapters(workId)[0]?.chapterId === chapterId &&
+				adaptationChapters(p, workId)[0]?.chapterId === chapterId &&
 				left !== right
 			) {
 				ruleId = digest([workId, chapterId, draft.draftId, left, right])

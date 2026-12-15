@@ -1,13 +1,21 @@
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import type { DraftContent } from '../../../packages/creator/src/contract'
 import {
 	productionDemand,
 	requestTask,
 } from '../../../packages/creator/src/domain/execution'
-import { type Harness, replayScenario } from '../../fixtures/crew-decisions'
+import {
+	crewHarness,
+	type Harness,
+	makeProject,
+	replayScenario,
+	setupGate,
+} from '../../fixtures/crew-decisions'
 import { kernelSse } from '../../fixtures/kernel-sse'
+import { tempdir } from '../../fixtures/tempdir'
 import {
 	adoptStyledCharacter,
 	artTransport,
@@ -54,9 +62,11 @@ async function prepareEdit(
 	h: Harness,
 	baseRevision: number,
 	content: DraftContent,
+	ownerId = chapterId,
 ) {
 	const { draft } = await h.call('crew.draft.put', {
 		...base,
+		ownerId,
 		baseRevision,
 		content,
 	})
@@ -111,6 +121,89 @@ it('草稿按章隔离，影响清单共用，首章写入和规则只执行一�
 		expect(p.store.listRoleRules(workId)).toHaveLength(1)
 		expect(chapterUpdates(h)).toEqual([])
 	}))
+
+it('G4/84：排除原第一章后，只有首个参与改编的章节会留下首章学习与真实改动引用', async () => {
+	const root = await tempdir('nl-k4-first-')
+	using p = await makeProject(join(root, 'book'), workId, 3)
+	const h = crewHarness(root, 'strict', new Map([[workId, p]]))
+	try {
+		const { baseRevisions } = await h.call('workflow.outline.get', { workId })
+		await h.call('session.proposal.resolve', {
+			...(await setupGate(p.root, workId, 'outline')),
+			selection: {
+				baseRevisions,
+				participation: [{ workId, chapterId, participatesInAdaptation: false }],
+			},
+		})
+		const outline = await h.call('workflow.outline.get', { workId })
+		expect(outline.firstChapterId).toBe('ch-2')
+		expect(outline.playerChapterIds).toEqual(['ch-2', 'ch-3'])
+		const apply = async (id: string, next: string) => {
+			const revision = p.store.getChapter(workId, id)?.revision
+			assert.isDefined(revision)
+			const args = await prepareEdit(h, revision, edit(initial, next), id)
+			const receipt = await h.call('editor.applyDraft', args)
+			expect(receipt.writes).toMatchObject([
+				{ kind: 'chapter', id, revision: revision + 1 },
+			])
+			const path = projectFiles.scene({ ...ref, chapterId: id }, sceneId)
+			expect((await p.readFile(path)).toString()).toContain(next)
+			return receipt
+		}
+		const rules = async () =>
+			(await h.call('crew.rules.list', { workId })).rules
+		const excluded = await apply(chapterId, '序章的雨声。')
+		const afterExcluded = await rules()
+		const next = '石桥边，雨已经停了。'
+		const learned = await apply('ch-2', next)
+		const later = await apply('ch-3', '第三章天晴。')
+		expect([excluded.ruleId, learned.ruleId, later.ruleId]).toStrictEqual([
+			undefined,
+			expect.any(String),
+			undefined,
+		])
+		expect(afterExcluded).toEqual([])
+		await h.restart()
+		const saved = await rules()
+		expect(saved).toMatchObject([
+			{
+				ruleId: learned.ruleId,
+				role: 'writer',
+				scopeChapterId: null,
+				firstChapterEdit: {
+					chapterId: 'ch-2',
+					revision: learned.writes[0].revision,
+				},
+			},
+		])
+		expect(saved[0].text).toContain(initial)
+		expect(saved[0].text).toContain(next)
+		assert.isDefined(saved[0].firstChapterEdit)
+		const { sessionId, entryId } = saved[0].firstChapterEdit
+		const { session, entries } = await h.call('session.get', {
+			workId,
+			sessionId,
+			aroundEntryId: entryId,
+			limit: 1,
+		})
+		expect(session).toMatchObject({
+			sessionId,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: 'ch-2',
+		})
+		expect(entries).toMatchObject([
+			{
+				entryId,
+				card: {
+					change: { kind: 'text', before: `: ${initial}`, after: `: ${next}` },
+				},
+			},
+		])
+	} finally {
+		await h.shutdown()
+	}
+})
 
 import {
 	type DomainProject,
