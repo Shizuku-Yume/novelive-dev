@@ -5,6 +5,8 @@
 **Covers:** W2, W3
 **Files:** `packages/creator/src/contract/{drafts,editor}.ts`、`packages/creator/src/domain/drafts/**`、`packages/creator/src/editor/**`、`packages/creator/src/app/handlers/{drafts,editor}.ts`、相关 `tests/unit/v8/*.test.ts`；界面改动只限 `packages/ui/src/features/{review,script}/**` 中消费这些契约的地方，以及 `tests/e2e-v8/{review,script-source}.spec.ts`
 **Read first:** `.workflow/evidence/v8-rebuild/35/acceptance-map.md`、`.workflow/evidence/v8-rebuild/37/acceptance-map.md`（R619 一节）；`.workflow/specs/v8-rebuild.md`「5」「6」
+**Base commit:** 9d129879b18faa6b7e1148902b7463ba22214d5e
+**Status:** active
 
 - [ ] 草稿结构化字段：插图草稿的每张图带 `category`、`note`；画风和造型草稿带 `notes`、`tags`、`extra`。界面不再把 JSON 塞进 `text` 字段，也不再从中读 JSON（`features/review/Illustrations.tsx`、`Visual.tsx`）
 - [ ] `editor.imageRevision` / `editor.regenerateImage` 能识别卷内（volume 注册表）的背景和角色图；目前 `editor/revisions/index.ts` 的 `imageState` 只查系列注册表，双卷作品会报「找不到这张图」
