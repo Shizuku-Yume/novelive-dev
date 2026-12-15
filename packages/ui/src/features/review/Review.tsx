@@ -1,3 +1,4 @@
+import type { DecisionRef } from '@novelive/creator/contract'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
@@ -21,11 +22,14 @@ export function Review({
 	selectedWork?: LibrarySelection
 	back: () => void
 }) {
-	const { pathname } = useLocation()
+	const { pathname, state } = useLocation()
+	const review: DecisionRef | undefined =
+		state?.review?.workId === selectedWork?.workId ? state?.review : undefined
 	const section = pathname.split('/').at(-1) as Section
 	return selectedWork && !selectedWork.imported ? (
 		<Page
-			key={selectedWork.workId + section}
+			key={selectedWork.workId + section + (review?.proposalId ?? '')}
+			review={review}
 			workId={selectedWork.workId}
 			title={selectedWork.title}
 			section={section}
@@ -36,12 +40,14 @@ export function Review({
 	)
 }
 function Page({
+	review,
 	workId,
 	title,
 	section,
 	back,
 }: {
 	workId: string
+	review?: DecisionRef
 	title: string
 	section: Section
 	back: () => void
@@ -56,7 +62,7 @@ function Page({
 	useEffect(() => {
 		let live = true
 		void version
-		void readReview(workId, section).then(
+		void readReview(workId, section, review).then(
 			(result) => {
 				if (live) {
 					set(result)
@@ -73,7 +79,7 @@ function Page({
 		return () => {
 			live = false
 		}
-	}, [workId, section, version, fail])
+	}, [workId, section, review, version, fail])
 	if (!data || error)
 		return (
 			<WorkbenchPage title={title} onBack={back}>

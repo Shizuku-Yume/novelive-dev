@@ -33,6 +33,7 @@ import { call } from '../studio'
 import { type ReviewProps, resolve, useReviewDraft } from './api'
 import { IllustrationGrid } from './Illustrations'
 import { Impact, type ImpactChoice } from './Impact'
+import { ProposalLink } from './ProposalLink'
 import s from './Review.module.css'
 import { previewVolumes } from './volumes'
 
@@ -273,6 +274,7 @@ export function Outline({
 				!imported &&
 				!source && (
 					<div className={s.actions}>
+						<ProposalLink decision={ref} item={data.item} draft={draft} />
 						<Button
 							size="sm"
 							variant="ghost"

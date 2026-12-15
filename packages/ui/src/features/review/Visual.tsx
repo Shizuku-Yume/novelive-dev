@@ -40,6 +40,7 @@ import { call, thumbnail } from '../studio'
 import { type ReviewProps, resolve, useJob, useReviewDraft } from './api'
 import { useCandidates } from './candidates'
 import { Impact } from './Impact'
+import { ProposalLink } from './ProposalLink'
 import { References } from './References'
 import s from './Review.module.css'
 
@@ -69,7 +70,9 @@ export function Visual(props: VisualProps) {
 	const { fail } = useJob()
 	const [reference, setRef] = useState<WorkStyleReference>()
 	const [source, setSource] = useState<string>()
-	const [selected, select] = useState<string>()
+	const [selected, select] = useState<string | undefined>(
+		data.review?.target.id,
+	)
 	const [cards, show] = useState<{ id: string; url: string }[]>([])
 	const [thumbs, setThumbs] = useState(new Map<string, string>())
 	const parts =
@@ -481,6 +484,7 @@ function VisualPart({
 			actions={
 				assetId && (
 					<div className={s.actions}>
+						<ProposalLink decision={ref} item={data.item} draft={draft} />
 						{draft.draftId && (
 							<Button
 								variant="ghost"

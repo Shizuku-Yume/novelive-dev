@@ -19,7 +19,7 @@ import {
 	WorkCover,
 } from '../../kit'
 import type { LibrarySelection } from '../library'
-import { useJob } from '../review'
+import { decisionSection, useJob } from '../review'
 import { display, useSessions } from '../sessions'
 import { call, onCreatorEvent, thumbnail } from '../studio'
 import { list, locate, markAll, type Notice, workCovers } from './api'
@@ -218,6 +218,7 @@ export function AlertTarget({
 	const [params] = useSearchParams()
 	const workId = params.get('workId') ?? ''
 	const alert = params.get('alert') ?? ''
+	const decision = params.get('decision') ?? undefined
 	const navigate = useNavigate()
 	const { open } = useSessions()
 	const labels = useLabels()
@@ -231,18 +232,37 @@ export function AlertTarget({
 		show(undefined)
 		group(undefined)
 		fail(undefined)
-		void locate(workId, alert).then(
-			({ work, result, item }) => {
+		void locate(workId, alert, decision).then(
+			({ work, status, route, item, ref, hasResult }) => {
 				if (!current) return
 				select.current(work)
-				const route = result.resultRoute ?? result.route
 				if (
-					result.status === 'pending' &&
+					status === 'pending' &&
 					(item?.status !== 'open' ||
 						item.workId !== workId ||
 						item.proposalId !== route.proposalId)
 				) {
 					show('superseded')
+					return
+				}
+				const section = decisionSection(ref?.decisionKind)
+				if (ref && section) {
+					navigate('/review/' + section, {
+						replace: true,
+						state: { review: ref },
+					})
+					return
+				}
+				if (ref?.decisionKind === 'playtest') {
+					navigate('/player', {
+						replace: true,
+						state: {
+							player: {
+								workId,
+								chapterId: ref.target.chapterId ?? ref.target.id,
+							},
+						},
+					})
 					return
 				}
 				if (item?.failedAttemptId) {
@@ -256,26 +276,28 @@ export function AlertTarget({
 					})
 					return
 				}
-				if (item?.groupId) {
+				if (status === 'pending' && item?.groupId) {
 					group(item.groupId)
 					return
 				}
-				if (result.status === 'published' && route.publicationRef) {
+				if (status === 'published' && route.publicationRef) {
 					navigate('/player', {
 						replace: true,
 						state: {
-							player: { workId, chapterId: route.publicationRef.chapterId },
+							player: route.chapterId
+								? { workId, chapterId: route.chapterId }
+								: { workId },
 						},
 					})
 					return
 				}
-				if (item || result.resultRoute) {
-					if (route.sessionId || route.role || item?.decisionRef) {
+				if (item || hasResult) {
+					if (route.sessionId || route.role || ref) {
 						open({
 							workId,
 							role: route.role ?? item?.ownerRoute.role ?? 'producer',
 							sessionId: route.sessionId,
-							decisionRef: item?.decisionRef,
+							decisionRef: ref,
 							proposalId: route.proposalId,
 							page: route,
 							focus: route.focus,
@@ -290,7 +312,7 @@ export function AlertTarget({
 					})
 					return
 				}
-				show(result.status)
+				show(status)
 			},
 			(reason) => {
 				if (current) fail(humanizeError(reason).message)
@@ -299,7 +321,7 @@ export function AlertTarget({
 		return () => {
 			current = false
 		}
-	}, [workId, alert, navigate, open])
+	}, [workId, alert, decision, navigate, open])
 	return (
 		<StandardPage
 			title={t('通知')}

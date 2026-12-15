@@ -24,6 +24,7 @@ import {
 	useReviewDraft,
 } from './api'
 import { Impact, type ImpactChoice } from './Impact'
+import { ProposalLink } from './ProposalLink'
 import { References } from './References'
 import s from './Review.module.css'
 
@@ -244,6 +245,7 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 			testId="illustrations"
 			actions={
 				<div className={s.lineup}>
+					<ProposalLink decision={ref} item={data.item} draft={draft} />
 					{draft.draftId && (
 						<Button
 							size="sm"

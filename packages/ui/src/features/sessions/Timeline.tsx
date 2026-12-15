@@ -3,6 +3,7 @@ import type {
 	CrewProposalDto,
 	DecisionRef,
 	DecisionSelection,
+	GatePart,
 	ObjectRef,
 	SessionEntryDto,
 } from '@novelive/creator/contract'
@@ -10,6 +11,7 @@ import { Quote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { humanizeError } from '../../format/errors'
 import {
 	ActionCard,
 	Button,
@@ -17,8 +19,10 @@ import {
 	CREW_ROLE_META,
 	DecisionCard,
 	Details,
+	ErrorNotice,
 	MessageList,
 	Textarea,
+	Tile,
 } from '../../kit'
 import { attachmentUrl, call, imageUrl } from './api'
 import type { Decisions, Target } from './host'
@@ -28,6 +32,147 @@ import s from './Sessions.module.css'
 
 type Run = (action: () => Promise<void>, conflictHint?: string) => void
 type Receipt = CommandOutput<'crew.decision'>
+
+type Approval = {
+	selection?: DecisionSelection
+	part?: GatePart
+	candidateId?: string
+}
+
+async function readApproval(
+	ref: DecisionRef,
+	keep: string,
+	skip: string,
+): Promise<Approval> {
+	const { workId, itemId, partId, decisionKind, resultRevision, target } = ref
+	if (decisionKind === 'outline') {
+		const { draft, baseRevisions } = await call('workflow.outline.get', {
+			workId,
+		})
+		return { selection: draft ?? { baseRevisions } }
+	}
+	const canvas = await call('canvas.get', { workId, itemId, partId })
+	const part = canvas.activePart
+	if (
+		part?.status !== 'ready' ||
+		part.proposalId !== ref.proposalId ||
+		part.resultRevision !== resultRevision
+	)
+		return {}
+	if (decisionKind === 'playtest')
+		return {
+			selection: part.publicationId
+				? { publicationId: part.publicationId }
+				: undefined,
+		}
+	const screening = decisionKind === 'screen_illustrations'
+	const { draft } = await call('crew.draft.get', {
+		workId,
+		kind: 'review',
+		partId,
+		ownerId: screening ? 'illustrations' : target.id,
+		baseRevision: screening ? resultRevision : target.revision,
+	})
+	if (screening && canvas.illustrations) {
+		const saved = new Map(
+			draft?.content.illustrations?.map((row) => [row.illustrationId, row]),
+		)
+		return {
+			selection: {
+				illustrations: canvas.illustrations.map((row) => {
+					const edit = saved.get(row.illustrationId)
+					const selected = edit?.selected ?? row.keep
+					return {
+						illustrationId: row.illustrationId,
+						keep: selected,
+						category: edit?.category ?? row.category,
+						note: edit?.note ?? row.note,
+						use: selected ? keep : skip,
+					}
+				}),
+			},
+		}
+	}
+	return {
+		part,
+		candidateId:
+			draft?.content.visual?.candidateId ??
+			ref.selectedCandidateId ??
+			part.candidates[0]?.candidateId,
+	}
+}
+
+function DecisionResult({ result }: { result: Receipt }) {
+	const { t } = useTranslation('sessions')
+	const go = useNavigate()
+	const { closeWork } = useSessions()
+	const { workId, decisionId, writes, queue, resultRoute } = result
+	const entry = queue.entries.find((row) => row.workId === workId)
+	// order is a persistent tie-breaker, not the current position after priority changes.
+	const waiting = queue.entries.filter(
+		(row) =>
+			row.state === 'queued' &&
+			row.eligible &&
+			row.workId !== queue.activeWorkId,
+	)
+	const position = waiting.findIndex((row) => row.workId === workId) + 1
+	const states = {
+		queued: position ? t('队列第 {{n}} 位', { n: position }) : t('等待调度'),
+		running: t('制作中'),
+		paused: t('已暂停'),
+		waiting_confirm: t('待确认'),
+		needs_attention: t('需要处理'),
+		done: t('制作完成'),
+	}
+	const held =
+		result.status === 'held' ||
+		(result.decision === 'approve' &&
+			result.status !== 'executed' &&
+			entry?.manualStop)
+	const kinds: Record<string, string> = {
+		gate_part: t('审阅决定'),
+		asset: t('素材'),
+		outline: t('目录'),
+		illustrations: t('插图取舍'),
+		work: t('作品'),
+		chapter: t('章节'),
+	}
+	const labels = Array.from(
+		new Set(writes.map((w) => kinds[w.kind]).filter(Boolean)),
+	)
+	return (
+		<div data-testid="receipt">
+			{held ? t('继续制作后执行') : display(result.summary, t('已处理'))} ·{' '}
+			{t('写入 {{count}} 项，待处理 {{left}} 项', {
+				count: writes.length,
+				left: result.remainingItemIds.length,
+			})}
+			{labels.length > 0 && ' · ' + labels.join(' / ')}
+			{entry && (
+				<div>
+					{t('制作队列')} ·{' '}
+					{entry.manualStop ? t('已停止') : states[entry.state]}
+				</div>
+			)}
+			<Button
+				size="sm"
+				variant="ghost"
+				onClick={() => {
+					closeWork(workId)
+					go(
+						'/notification?' +
+							new URLSearchParams({
+								workId: resultRoute.workId,
+								decision: decisionId,
+							}),
+					)
+				}}
+			>
+				{t('查看结果')}
+			</Button>
+		</div>
+	)
+}
 
 function Proposal({
 	proposal,
@@ -61,16 +206,56 @@ function Proposal({
 	const batch =
 		decision?.decisionKind === 'execute_batch' ||
 		decision?.decisionKind === 'downstream_chapter_rework'
+	const [approval, setApproval] = useState<Approval>()
+	const [error, fail] = useState<string>()
+	const [version, retry] = useState(0)
+	const [picked, pick] = useState<string>()
+	const needsChoice =
+		decision &&
+		[
+			'outline',
+			'screen_illustrations',
+			'choose_style',
+			'choose_outfit',
+			'playtest',
+		].includes(decision.decisionKind)
+	useEffect(() => {
+		if (!decision || !needsChoice || result) return
+		void version
+		let current = true
+		fail(undefined)
+		setApproval(undefined)
+		void readApproval(decision, t('制作参考'), t('不采用')).then(
+			(value) => {
+				if (current) setApproval(value)
+			},
+			(reason) => {
+				if (current) fail(humanizeError(reason).message)
+			},
+		)
+		return () => {
+			current = false
+		}
+	}, [decision, needsChoice, t, result, version])
+	const candidateId = picked ?? approval?.candidateId
+	const part = approval?.part
 	const selection: DecisionSelection | undefined =
-		batch && batchId
-			? {
-					batchId,
-					choice:
-						decision?.decisionKind === 'execute_batch'
-							? 'execute'
-							: 'restart_new',
-				}
+		part && candidateId && decision?.orderedCandidateIds?.includes(candidateId)
+			? { assetId: part.target.id, candidateId, styleRef: part.styleRef }
+			: batch && batchId
+				? {
+						batchId,
+						choice:
+							decision?.decisionKind === 'execute_batch'
+								? 'execute'
+								: 'restart_new',
+					}
+				: approval?.selection
+	const rows =
+		selection && 'illustrations' in selection
+			? selection.illustrations
 			: undefined
+	const kept = rows?.filter((row) => row.keep).length ?? 0
 	function resolve(choice: 'approve' | 'reject' | 'return') {
 		if (!decision) return
 		const {
@@ -101,18 +286,12 @@ function Proposal({
 			setResolved(response.receipt)
 		})
 	}
-	const held =
-		result &&
-		(result.status === 'held' ||
-			(result.decision === 'approve' &&
-				result.status !== 'executed' &&
-				result.queue.entries.some(
-					(entry) => entry.workId === result.workId && entry.manualStop,
-				)))
 	const statusTone = result
-		? result.decision === 'reject'
-			? 'neutral'
-			: 'success'
+		? result.status === 'unknown'
+			? 'error'
+			: result.decision !== 'approve'
+				? 'neutral'
+				: 'success'
 		: proposal.status === 'pending'
 			? 'warning'
 			: proposal.status === 'approved' || proposal.status === 'executed'
@@ -123,27 +302,69 @@ function Proposal({
 	return (
 		<DecisionCard
 			testId="decision"
-			title={display(proposal.title, t('提案'))}
-			detail={display(proposal.summary)}
-			status={result ? t('已处理') : statuses[proposal.status]}
-			statusTone={statusTone}
-			receipt={
-				result && (
-					<div data-testid="receipt">
-						{held ? t('继续制作后执行') : display(result.summary, t('已处理'))}{' '}
-						·{' '}
-						{t('写入 {{count}} 项，待处理 {{left}} 项', {
-							count: result.writes.length,
-							left: result.remainingItemIds.length,
-						})}
-					</div>
-				)
+			title={
+				<span data-proposal-id={proposal.proposalId}>
+					{display(proposal.title, t('提案'))}
+				</span>
 			}
+			detail={display(proposal.summary)}
+			status={
+				result
+					? result.status === 'unknown'
+						? t('结果不明')
+						: t('已处理')
+					: statuses[proposal.status]
+			}
+			statusTone={statusTone}
+			receipt={result && <DecisionResult result={result} />}
 			actions={
 				!result &&
 				decision &&
 				proposal.status === 'pending' && (
 					<div className={s.decisionActions}>
+						{error && (
+							<>
+								<ErrorNotice error={{ message: error }} />
+								<Button size="sm" onClick={() => retry((n) => n + 1)}>
+									{t('重试')}
+								</Button>
+							</>
+						)}
+						{approval && !selection && (
+							<ErrorNotice error={{ message: t('已变化') }} />
+						)}
+						{rows && (
+							<div>
+								{t('保留 {{count}} 张，排除 {{rest}} 张', {
+									count: kept,
+									rest: rows.length - kept,
+								})}
+							</div>
+						)}
+						{part && (
+							<div className={s.actions}>
+								{part.candidates.map((candidate, i) => {
+									const label = t('候选 {{n}}', { n: i + 1 })
+									return (
+										<Tile
+											variant="thumb"
+											key={candidate.candidateId}
+											src={
+												candidate.cachePath
+													? imageUrl(candidate.cachePath)
+													: undefined
+											}
+											caption={label}
+											ariaLabel={label}
+											selected={candidate.candidateId === candidateId}
+											onClick={
+												busy ? undefined : () => pick(candidate.candidateId)
+											}
+										/>
+									)
+								})}
+							</div>
+						)}
 						<Textarea
 							rows={1}
 							placeholder={t('补充意见')}
@@ -160,7 +381,9 @@ function Proposal({
 									disabled={
 										busy ||
 										(action === 'return' && !reason.trim()) ||
-										(action === 'approve' && batch && !selection)
+										(action === 'approve' &&
+											(batch || needsChoice) &&
+											!selection)
 									}
 									onClick={() => resolve(action)}
 								>
@@ -233,7 +456,13 @@ export function Timeline({
 			<Proposal
 				key={id}
 				proposal={proposal}
-				decision={items.find((item) => item.proposalId === id)?.decisionRef}
+				decision={
+					items.find((item) => item.proposalId === id)?.decisionRef ??
+					(target.decisionRef?.proposalId === id &&
+					items.some((item) => item.itemId === target.decisionRef?.itemId)
+						? target.decisionRef
+						: undefined)
+				}
 				receipt={receipts.get(id)}
 				busy={busy}
 				batchId={target.proposalId === id ? target.batchId : batches.get(id)}
@@ -518,9 +747,15 @@ export function Timeline({
 		})
 	const lastId = entries.at(-1)?.entryId
 	const pinned = useRef(true)
+	const focused = target.proposalId
 	useEffect(() => {
 		const viewport = document.querySelector('[data-testid="message-scroll"]')
 		if (!viewport) return
+		let destination = focused
+			? viewport
+					.querySelector('[data-proposal-id="' + CSS.escape(focused) + '"]')
+					?.closest('[data-testid="decision"]')
+			: undefined
 		let width = viewport.clientWidth
 		let height = viewport.clientHeight
 		const track = () => {
@@ -533,7 +768,12 @@ export function Timeline({
 		const observer = new ResizeObserver(() => {
 			width = viewport.clientWidth
 			height = viewport.clientHeight
-			if (pinned.current) viewport.scrollTop = viewport.scrollHeight
+			// The panel gets its final height only after the composer mounts.
+			if (destination && height) {
+				destination.scrollIntoView({ block: 'center' })
+				destination = undefined
+				track()
+			} else if (pinned.current) viewport.scrollTop = viewport.scrollHeight
 		})
 		observer.observe(viewport)
 		if (viewport.firstElementChild) observer.observe(viewport.firstElementChild)
@@ -542,7 +782,7 @@ export function Timeline({
 			observer.disconnect()
 			viewport.removeEventListener('scroll', track)
 		}
-	}, [])
+	}, [focused])
 	useEffect(() => {
 		const viewport = document.querySelector('[data-testid="message-scroll"]')
 		if (viewport && pinned.current && (lastId || delta))
