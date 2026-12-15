@@ -1,0 +1,46 @@
+# v8 重建 · 签收材料
+
+状态：实跑中，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
+
+## W1–W4
+
+| 范围 | 命令与结果 | 证据 |
+| --- | --- | --- |
+| W1 边界、类型、静态检查、测试 | `NL_REPLAY=strict pnpm check` 退出 0，140 个文件、1860 项；`pnpm build` 退出 0 | [检查](rc2/strict.log) · [构建](rc2/build.log) |
+| W2 离线闭环 | `NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/w2-loop.test.ts` 退出 0，25 项 | [回放](rc2/w2.log) |
+| W2 创作端真实检查点 | `NL_REAL=1 pnpm exec vitest run --testTimeout=0 tests/unit/v8/w2-real.test.ts`，任务 48 真实短篇首章发布，184 次请求逐笔核对，不代替打包版实跑 | [记录](../48/real.log) · [对账](../48/real/) |
+| W3 视觉与动效 | `NL_SHOTS_DIR=<50/shots> xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts tests/e2e-v8/parity.spec.ts`，4 项，88 屏 × 三档 × 亮暗主题 | [三联对照](../50/comparison.html) · [映射](../50/mapping.tsv) · [独立复核](../50/independent-review.md) · [正常动效](../50/shots/motion-normal.mp4) · [减弱动效](../50/shots/motion-reduced.mp4) |
+| W4 真实 Electron、离线模型 | `xvfb-run -a pnpm exec playwright test` 退出 0，12 项；指定完整截图目录并追加 `-c playwright.v8.config.ts` 退出 0，85 项（含四语扫描）。`rg -n 'novelive:port\|MessageChannelMain' tests/e2e tests/e2e-v8` 无匹配 | [默认](rc2/default.log) · [v8](rc2/v8.log) · [IPC 检查退出码](rc2/ipc.exit) |
+
+0.2.0 仅作近似界面的质感参照，不代表每个 v8 页面都有对应的旧版页面。动效录像为 1440×900 亮色，三档亮暗覆盖的是静态截图。
+
+## W5–W6 打包版
+
+`pnpm build && pnpm --filter @novelive/desktop package:linux`，AppImage `--appimage-extract`，启动解包后的 `novelive`。本机保留 [构建日志](rc2/build.log) 和 [SHA-256](rc2/sha256.txt)。模型凭据、书稿、应用档案及付费请求原文不随签收材料发布。
+
+每种原文在独立内存档案中执行，凭据由本机环境提供，清除 `NL_REPLAY`：
+
+```sh
+NL_REAL=1 NL_REAL_STOP_PROBE=1 NL_REAL_UNTIL=chapter1 \
+NL_REAL_FAST_MODEL=devin-swe-2 NL_REAL_STAGE_TIMEOUT_MS=3000000 \
+NL_REAL_APP="$EXTRACTED" NL_REAL_BOOK="$BOOK" NL_REAL_EVIDENCE="$EVIDENCE" \
+xvfb-run -a pnpm exec playwright test -c playwright.real.config.ts
+```
+
+原定快速模型 `deepseek-v4.1-flash` 未列在当前供应商模型目录中，实调 HTTP 400。短篇快速槽用 `devin-swe-2`，长篇用 `devin-swe-2-1`，不代表原模型得到验证。停止检查在画风交付后执行，停止中批准画风，观察 30 秒无新增请求，再继续并核实实际新请求；不测试取消已在计费的请求。截图遮挡输入和内容，结构化证据仅保留统计。离线演练不计入 W5、W6。
+
+### 带图短篇 EPUB
+
+`tests/fixtures/real-short-book/short-book.epub`，`epub3` 退出 0，3 项，17.7 分钟。导入三章及一张插图，确认三个造型；首章三场覆盖十段，试玩推进三句，已读记录和舞台主线均已核实。19 个会话无扫描命中，39 张遮挡截图。
+
+停止 30.23 秒期间请求数保持 21，恢复后增至 24。120 次请求逐笔匹配，12 张图；第 50–52 次为只读备料，第 53 次落笔不带工具，系统预设置首，temperature 0.47、top_p 0.73。场名替换顺序正确。
+
+[报告](real/epub/epub3/epub-KIZ5cd/report.json) · [请求](real/epub/epub3/epub-KIZ5cd/requests.json) · [会话](real/epub/epub3/epub-KIZ5cd/sessions.json)
+
+### 短篇 TXT
+
+`tests/fixtures/real-short-book/short-book.txt`，`txt7` 退出 0，3 项，16.8 分钟。三章无插图，确认三个造型，首章六场覆盖九段。试玩推进三句，已读和主线落盘，19 个会话无扫描命中，38 张遮挡截图。
+
+停止 30.26 秒期间请求数保持 20，恢复后增至 23。130 次请求逐笔匹配，13 张图。第 50–52 次只读备料，第 53 次落笔无工具，系统预设置首，temperature 0.47、top_p 0.73，场名替换顺序正确。
+
+[报告](real/txt/txt7/txt-iszBUe/report.json) · [请求](real/txt/txt7/txt-iszBUe/requests.json) · [会话](real/txt/txt7/txt-iszBUe/sessions.json)

@@ -1,0 +1,1981 @@
+{
+  "totals": {
+    "requestCount": 130,
+    "inputTokens": 337517,
+    "outputTokens": 63055,
+    "cacheReadTokens": 323488,
+    "imageCount": 13
+  },
+  "requests": [
+    {
+      "ordinal": 1,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 122,
+        "outputTokens": 57,
+        "cacheReadTokens": 3520
+      }
+    },
+    {
+      "ordinal": 2,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 181,
+        "outputTokens": 118,
+        "cacheReadTokens": 3584
+      }
+    },
+    {
+      "ordinal": 3,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 825,
+        "outputTokens": 63,
+        "cacheReadTokens": 3712
+      }
+    },
+    {
+      "ordinal": 4,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 684,
+        "outputTokens": 63,
+        "cacheReadTokens": 4480
+      }
+    },
+    {
+      "ordinal": 5,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 702,
+        "outputTokens": 762,
+        "cacheReadTokens": 5120
+      }
+    },
+    {
+      "ordinal": 6,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 733,
+        "outputTokens": 2909,
+        "cacheReadTokens": 5824
+      }
+    },
+    {
+      "ordinal": 7,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4291,
+        "outputTokens": 1252,
+        "cacheReadTokens": 6528
+      }
+    },
+    {
+      "ordinal": 8,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2348,
+        "outputTokens": 201,
+        "cacheReadTokens": 10816
+      }
+    },
+    {
+      "ordinal": 9,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 249,
+        "outputTokens": 64,
+        "cacheReadTokens": 13312
+      }
+    },
+    {
+      "ordinal": 10,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2115,
+        "outputTokens": 240,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 11,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 554,
+        "outputTokens": 171,
+        "cacheReadTokens": 2080
+      }
+    },
+    {
+      "ordinal": 12,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 731,
+        "outputTokens": 962,
+        "cacheReadTokens": 2592
+      }
+    },
+    {
+      "ordinal": 13,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 745,
+        "outputTokens": 1158,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 14,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 847,
+        "outputTokens": 293,
+        "cacheReadTokens": 3264
+      }
+    },
+    {
+      "ordinal": 15,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 535,
+        "outputTokens": 399,
+        "cacheReadTokens": 4064
+      }
+    },
+    {
+      "ordinal": 16,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4989,
+        "outputTokens": 270,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 17,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 574,
+        "outputTokens": 179,
+        "cacheReadTokens": 4928
+      }
+    },
+    {
+      "ordinal": 18,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 469,
+        "outputTokens": 682,
+        "cacheReadTokens": 5440
+      }
+    },
+    {
+      "ordinal": 19,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 644,
+        "outputTokens": 266,
+        "cacheReadTokens": 5856
+      }
+    },
+    {
+      "ordinal": 20,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 511,
+        "outputTokens": 319,
+        "cacheReadTokens": 6464
+      }
+    },
+    {
+      "ordinal": 21,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2260,
+        "outputTokens": 305,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 22,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2169,
+        "outputTokens": 248,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 23,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2232,
+        "outputTokens": 128,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 24,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 489,
+        "outputTokens": 299,
+        "cacheReadTokens": 2112
+      }
+    },
+    {
+      "ordinal": 25,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2570,
+        "outputTokens": 276,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 26,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 813,
+        "outputTokens": 1887,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 27,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 810,
+        "outputTokens": 1887,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 28,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2739,
+        "outputTokens": 363,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 29,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 837,
+        "outputTokens": 829,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 30,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3172,
+        "outputTokens": 216,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 31,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3483,
+        "outputTokens": 83,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 32,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 396,
+        "outputTokens": 186,
+        "cacheReadTokens": 2560
+      }
+    },
+    {
+      "ordinal": 33,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 356,
+        "outputTokens": 122,
+        "cacheReadTokens": 2912
+      }
+    },
+    {
+      "ordinal": 34,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4536,
+        "outputTokens": 305,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 35,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4585,
+        "outputTokens": 182,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 36,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 454,
+        "outputTokens": 79,
+        "cacheReadTokens": 4544
+      }
+    },
+    {
+      "ordinal": 37,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2946,
+        "outputTokens": 187,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 38,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 536,
+        "outputTokens": 804,
+        "cacheReadTokens": 4480
+      }
+    },
+    {
+      "ordinal": 39,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 387,
+        "outputTokens": 729,
+        "cacheReadTokens": 4960
+      }
+    },
+    {
+      "ordinal": 40,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3234,
+        "outputTokens": 58,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 41,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 585,
+        "outputTokens": 256,
+        "cacheReadTokens": 5312
+      }
+    },
+    {
+      "ordinal": 42,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4600,
+        "outputTokens": 251,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 43,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 558,
+        "outputTokens": 204,
+        "cacheReadTokens": 4960
+      }
+    },
+    {
+      "ordinal": 44,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 482,
+        "outputTokens": 281,
+        "cacheReadTokens": 5856
+      }
+    },
+    {
+      "ordinal": 45,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 367,
+        "outputTokens": 226,
+        "cacheReadTokens": 5472
+      }
+    },
+    {
+      "ordinal": 46,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5406,
+        "outputTokens": 176,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 47,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5657,
+        "outputTokens": 885,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 48,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 650,
+        "outputTokens": 304,
+        "cacheReadTokens": 5632
+      }
+    },
+    {
+      "ordinal": 49,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 6739,
+        "outputTokens": 229,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 50,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "round": "备料",
+      "toolsPresent": true,
+      "toolCount": 8,
+      "hasSourceRead": true,
+      "presetFirst": false,
+      "matched": true,
+      "usage": {
+        "role": "writer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2306,
+        "outputTokens": 418,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 51,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "round": "备料",
+      "toolsPresent": true,
+      "toolCount": 8,
+      "hasSourceRead": true,
+      "presetFirst": false,
+      "matched": true,
+      "usage": {
+        "role": "writer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1965,
+        "outputTokens": 132,
+        "cacheReadTokens": 2304
+      }
+    },
+    {
+      "ordinal": 52,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "round": "备料",
+      "toolsPresent": true,
+      "toolCount": 8,
+      "hasSourceRead": true,
+      "presetFirst": false,
+      "matched": true,
+      "usage": {
+        "role": "writer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 802,
+        "outputTokens": 1530,
+        "cacheReadTokens": 4224
+      }
+    },
+    {
+      "ordinal": 53,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "round": "落笔",
+      "toolsPresent": false,
+      "presetFirst": true,
+      "temperature": 0.47,
+      "topP": 0.73,
+      "matched": true,
+      "usage": {
+        "role": "writer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 8256,
+        "outputTokens": 1603,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 54,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2400,
+        "outputTokens": 76,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 55,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1064,
+        "outputTokens": 126,
+        "cacheReadTokens": 2336
+      }
+    },
+    {
+      "ordinal": 56,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1020,
+        "outputTokens": 456,
+        "cacheReadTokens": 3360
+      }
+    },
+    {
+      "ordinal": 57,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 252,
+        "outputTokens": 50,
+        "cacheReadTokens": 4320
+      }
+    },
+    {
+      "ordinal": 58,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1611,
+        "outputTokens": 918,
+        "cacheReadTokens": 4512
+      }
+    },
+    {
+      "ordinal": 59,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1108,
+        "outputTokens": 210,
+        "cacheReadTokens": 6080
+      }
+    },
+    {
+      "ordinal": 60,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "reviewer",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 403,
+        "outputTokens": 428,
+        "cacheReadTokens": 7136
+      }
+    },
+    {
+      "ordinal": 61,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "director",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2675,
+        "outputTokens": 223,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 62,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "director",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1348,
+        "outputTokens": 119,
+        "cacheReadTokens": 2624
+      }
+    },
+    {
+      "ordinal": 63,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "director",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 688,
+        "outputTokens": 6245,
+        "cacheReadTokens": 3936
+      }
+    },
+    {
+      "ordinal": 64,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "director",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4191,
+        "outputTokens": 356,
+        "cacheReadTokens": 3936
+      }
+    },
+    {
+      "ordinal": 65,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "director",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 474,
+        "outputTokens": 491,
+        "cacheReadTokens": 8064
+      }
+    },
+    {
+      "ordinal": 66,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "director",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 902,
+        "outputTokens": 532,
+        "cacheReadTokens": 8480
+      }
+    },
+    {
+      "ordinal": 67,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2173,
+        "outputTokens": 256,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 68,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2128,
+        "outputTokens": 132,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 69,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3422,
+        "outputTokens": 326,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 70,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3302,
+        "outputTokens": 276,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 71,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2194,
+        "outputTokens": 167,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 72,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3472,
+        "outputTokens": 248,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 73,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3912,
+        "outputTokens": 400,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 74,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 364,
+        "outputTokens": 281,
+        "cacheReadTokens": 2080
+      }
+    },
+    {
+      "ordinal": 75,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 1887,
+        "outputTokens": 1372,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 76,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 1915,
+        "outputTokens": 1372,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 77,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 1948,
+        "outputTokens": 1372,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 78,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2534,
+        "outputTokens": 348,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 79,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3985,
+        "outputTokens": 133,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 80,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4816,
+        "outputTokens": 449,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 81,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 539,
+        "outputTokens": 1158,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 82,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 541,
+        "outputTokens": 515,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 83,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3660,
+        "outputTokens": 198,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 84,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2359,
+        "outputTokens": 203,
+        "cacheReadTokens": 2048
+      }
+    },
+    {
+      "ordinal": 85,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 795,
+        "outputTokens": 111,
+        "cacheReadTokens": 3904
+      }
+    },
+    {
+      "ordinal": 86,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 11051,
+        "outputTokens": 630,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 87,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3978,
+        "outputTokens": 67,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 88,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 636,
+        "outputTokens": 1158,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 89,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 11323,
+        "outputTokens": 504,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 90,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2931,
+        "outputTokens": 414,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 91,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 583,
+        "outputTokens": 286,
+        "cacheReadTokens": 11264
+      }
+    },
+    {
+      "ordinal": 92,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 570,
+        "outputTokens": 258,
+        "cacheReadTokens": 11008
+      }
+    },
+    {
+      "ordinal": 93,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 457,
+        "outputTokens": 188,
+        "cacheReadTokens": 3392
+      }
+    },
+    {
+      "ordinal": 94,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 623,
+        "outputTokens": 1158,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 95,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4169,
+        "outputTokens": 117,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 96,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 10465,
+        "outputTokens": 455,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 97,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 502,
+        "outputTokens": 243,
+        "cacheReadTokens": 11520
+      }
+    },
+    {
+      "ordinal": 98,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 461,
+        "outputTokens": 196,
+        "cacheReadTokens": 11808
+      }
+    },
+    {
+      "ordinal": 99,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 482,
+        "outputTokens": 191,
+        "cacheReadTokens": 10432
+      }
+    },
+    {
+      "ordinal": 100,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 327,
+        "outputTokens": 189,
+        "cacheReadTokens": 10880
+      }
+    },
+    {
+      "ordinal": 101,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 399,
+        "outputTokens": 173,
+        "cacheReadTokens": 2400
+      }
+    },
+    {
+      "ordinal": 102,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 326,
+        "outputTokens": 144,
+        "cacheReadTokens": 2752
+      }
+    },
+    {
+      "ordinal": 103,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5158,
+        "outputTokens": 145,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 104,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5320,
+        "outputTokens": 254,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 105,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5682,
+        "outputTokens": 129,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 106,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3406,
+        "outputTokens": 436,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 107,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5703,
+        "outputTokens": 164,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 108,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5866,
+        "outputTokens": 647,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 109,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 624,
+        "outputTokens": 1158,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 110,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5110,
+        "outputTokens": 243,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 111,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1851,
+        "outputTokens": 731,
+        "cacheReadTokens": 5056
+      }
+    },
+    {
+      "ordinal": 112,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 6414,
+        "outputTokens": 265,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 113,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 6857,
+        "outputTokens": 319,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 114,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3354,
+        "outputTokens": 110,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 115,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1598,
+        "outputTokens": 378,
+        "cacheReadTokens": 2048
+      }
+    },
+    {
+      "ordinal": 116,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 584,
+        "outputTokens": 237,
+        "cacheReadTokens": 6848
+      }
+    },
+    {
+      "ordinal": 117,
+      "status": 200,
+      "complete": true,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 1,
+        "inputTokens": 2054,
+        "outputTokens": 1158,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 118,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3914,
+        "outputTokens": 246,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 119,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 442,
+        "outputTokens": 264,
+        "cacheReadTokens": 7392
+      }
+    },
+    {
+      "ordinal": 120,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 737,
+        "outputTokens": 161,
+        "cacheReadTokens": 3584
+      }
+    },
+    {
+      "ordinal": 121,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5179,
+        "outputTokens": 284,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 122,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5762,
+        "outputTokens": 1169,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 123,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 466,
+        "outputTokens": 192,
+        "cacheReadTokens": 3648
+      }
+    },
+    {
+      "ordinal": 124,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2382,
+        "outputTokens": 178,
+        "cacheReadTokens": 2048
+      }
+    },
+    {
+      "ordinal": 125,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 10088,
+        "outputTokens": 510,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 126,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 6580,
+        "outputTokens": 520,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 127,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 9106,
+        "outputTokens": 279,
+        "cacheReadTokens": 1536
+      }
+    },
+    {
+      "ordinal": 128,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 7157,
+        "outputTokens": 259,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 129,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1423,
+        "outputTokens": 260,
+        "cacheReadTokens": 6144
+      }
+    },
+    {
+      "ordinal": 130,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "art_supervisor",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 11109,
+        "outputTokens": 345,
+        "cacheReadTokens": 0
+      }
+    }
+  ]
+}

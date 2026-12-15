@@ -7,14 +7,14 @@
 **Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
 **Read first:** `.workflow/specs/v8-rebuild.md` W6；`.workflow/decisions.md` 2026-12-11「agent-crew 返工」(3)；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 51 的各行；`.workflow/specs/v8-rebuild.md` W5；`.workflow/specs/v8-rebuild.md` W1–W7；`/home/shizuku/Project/Novelive-worktrees/ac-integration/.workflow/tasks/agent-crew/24-owner-signoff-gate.md`（本任务取代它）
 **Base commit:** e86f611bd680a21d16c03d24b9a5003d2da7020b
-**Status:** blocked
+**Status:** active
 
 - [ ] 本任务由原 51、52、53 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
-- [ ] 把真实实跑入口改为接收 `NL_REAL_BOOK=<文件>`（TXT / EPUB / 样书共用），不再固定导入短篇；本任务用它分别跑 TXT 与 EPUB
-- [ ] 核对备料与落笔两轮的实际请求：落笔无工具、预设首段、采样参数
-- [ ] 停止与继续实测生效；全程截图；会话记录可读，无原始 JSON、英文推理或工具名
-- [ ] wire 共享真实实跑入口 （组内接线：在本任务内接通，并有断言覆盖）
-- [ ] 样书路径在切换到临时 `HOME` 之前解析为绝对路径；三次实跑的证据分目录存放，互不覆盖
+- [x] 把真实实跑入口改为接收 `NL_REAL_BOOK=<文件>`（TXT / EPUB / 样书共用），不再固定导入短篇；本任务用它分别跑 TXT 与 EPUB
+- [x] 核对备料与落笔两轮的实际请求：落笔无工具、预设首段、采样参数
+- [x] 停止与继续实测生效；全程截图；会话记录可读，无原始 JSON、英文推理或工具名
+- [x] wire 共享真实实跑入口 （组内接线：在本任务内接通，并有断言覆盖）
+- [x] 样书路径在切换到临时 `HOME` 之前解析为绝对路径；三次实跑的证据分目录存放，互不覆盖
 - [ ] 首卷首章可玩，会话记录可读；不得在缺书时声称通过
 - [ ] `owner-review.md`：W1–W6 每项的命令、结果与证据路径；每个界面 v8 原型 / 实装 / 0.2.0 三联对照；已知限制
 - [ ] 不写「通过 / GO / PASS」；所有者签收后由主会话记录签收，并把代码（不含开发文档与密文）推到发布仓库 `Shizuku-Yume/Novelive` 的 `main`
@@ -28,12 +28,8 @@
 2. （原 52）`ls ~/novelive-testbooks/` 非空时，对其中一本样书用第 1 条的命令再跑一次，`NL_REAL_BOOK=<样书绝对路径>`、`NL_REAL_EVIDENCE=.workflow/evidence/v8-rebuild/51/real/book`，在真实模型接口下跑通首卷首章并试玩；目录不存在或为空时任务标 `Status: blocked`（等书），W6 与签收包其余部分仍先做完、证据先整理好，但不归档、不写 merged (on base: fails：新界面与流程尚未落地)
 3. （原 53）依次运行并把日志留存到 `.workflow/evidence/v8-rebuild/51/`：`NL_REPLAY=strict pnpm check`（W1）、48 的 W2 闭环、47 的全部 E2E、50 的对照页与主会话复核结论（`50/independent-review.md`）、`51/real/{txt,epub,book}` 三处实跑证据 → 在 `.workflow/evidence/v8-rebuild/51/owner-review.md` 汇齐每项的命令、结果与证据路径，以及三联截图对照 (on base: fails：前置任务未完成)
 
-## Blocked
-
-指定 EPUB 的 CONTENTS 目录节点被当作第二卷，首卷只有封面和简介。85 修正后，在真实目录中将封面、简介标为不参与改编，核验首个参与章节是序章，保留全部原图。原定快速槽在供应商列表缺失且实调 400，使用所有者允许的 devin-swe-2，签收材料单列差异。
-
-86 修复审稿卡双写和审稿结论可读性，重打包后复验。
-
 ## Progress
 
 - 离线打包演练已覆盖停止中确认画风、30 秒静止、恢复、选造型、首章发布、会话检查与试玩进度。真实请求按独立目录留证，不能以离线结果代替。
+- 85、86 已合入，重新打包。W1 1860 项，W2 25 项，默认与 v8 Electron 分别 12、85 项；真实短篇 TXT、带图 EPUB 均已发布首章并试玩，详见 `51/owner-review.md`。原定快速模型未列在供应商目录中且返回 400，短篇用 devin-swe-2，样书用 devin-swe-2-1。
+- 指定样书实测一卷十章，封面简介保留为参考，序章为首个参与章节，17 张插图均可筛选。book4 在审稿返修后中断，未发布。

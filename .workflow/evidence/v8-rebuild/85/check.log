@@ -1,0 +1,12 @@
+Checked 2 files in 15ms. No fixes applied.
+$ tsc --noEmit
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-85
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  00:32:26
+   Duration  719ms (import 52%, tests 33%, transform 14%, worker 1%)
+
+1 volume, 10 chapters, 17 illustrations, prologue at #3
