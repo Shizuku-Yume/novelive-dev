@@ -47,7 +47,10 @@ export async function defaultInspectAsset(
 
 	let imageBlock: ImageContent | undefined
 	try {
-		if (await project.exists(input.filePath)) {
+		if (
+			input.task.metadata?.initialVisual === true ||
+			(await project.exists(input.filePath))
+		) {
 			const bytes = await project.readFile(input.filePath)
 			imageBlock = {
 				type: 'image',
@@ -55,7 +58,8 @@ export async function defaultInspectAsset(
 				mimeType: input.filePath.endsWith('.png') ? 'image/png' : 'image/webp',
 			}
 		}
-	} catch {
+	} catch (error) {
+		if (input.task.metadata?.initialVisual === true) throw error
 		imageBlock = undefined
 	}
 
@@ -226,7 +230,9 @@ export async function runStyleVisualInspection(
 	const pendingCandidates = styleAsset
 		? listAssetCandidates(ctx.project, workId, styleAsset.assetId).filter(
 				(candidate) =>
-					candidate.state === 'pending' && !candidate.inspectionSummary,
+					candidate.state === 'pending' &&
+					candidate.targetRevision === styleAsset.revision &&
+					!candidate.inspectionSummary,
 			)
 		: []
 	const inspectHash = await computeWorkflowStepHash(ctx, {
@@ -252,21 +258,14 @@ export async function runStyleVisualInspection(
 	})
 	const images: ImageContent[] = []
 	for (const candidate of pendingCandidates) {
-		if (!candidate.filePath) continue
-		try {
-			if (await ctx.project.exists(candidate.filePath)) {
-				const bytes = await ctx.project.readFile(candidate.filePath)
-				images.push({
-					type: 'image',
-					data: bytes.toString('base64'),
-					mimeType: candidate.filePath.endsWith('.png')
-						? 'image/png'
-						: 'image/webp',
-				})
-			}
-		} catch {
-			// Ignore unreadable candidate file; supervisor can still inspect remaining candidates.
-		}
+		const bytes = await ctx.project.readFile(candidate.filePath)
+		images.push({
+			type: 'image',
+			data: bytes.toString('base64'),
+			mimeType: candidate.filePath.endsWith('.png')
+				? 'image/png'
+				: 'image/webp',
+		})
 	}
 	const isRetry = attempt > 1
 	const multiCandidateNote =

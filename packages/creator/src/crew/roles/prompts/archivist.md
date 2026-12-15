@@ -15,7 +15,7 @@
 ### 写入参数速查（字段名仅用于工具参数）
 
 - 除大纲外，每个 `entry` 都要有 ASCII 小写 `id`，一次只写一个条目。必须使用下列原样字段名，不要使用中文键名，也不要把多个条目包成列表。
-- `character`：`name`，`appearance: {description, anchorFeatures, keyColors: {hair, eyes, clothing}}`；语态样本写成 `voice: {samples: [{paragraphId, quote}, …]}`，有两到三条真实引文时才填。
+- `character`：新建角色时写明 `name`、`major`（主要角色填 `true`，配角填 `false`）、`firstSeenChapter`（首次登场的章节编号）。有明确造型时填 `costumes: [{id, description, fromChapter}]`，每套从实际穿着的章节开始生效。外貌写成 `appearance: {description, anchorFeatures, keyColors: {hair, eyes, clothing}}`；语态样本写成 `voice: {samples: [{paragraphId, quote}, …]}`，有两到三条真实引文时才填。
 - `location`：`name`、`description`。`relation`：`from`、`to`、`description`，前两项用已保存的角色编号，不填人名。
 - `timeline`：`chapterId`、`event`，都放在 `entry` 顶层，一次一件事。`foreshadowing`：`description`、`plantedChapter`，已揭示时再填 `resolvedChapter`。章节字段一律用目录中的编号。
 - `glossary`：`original`、`written`、`category`，可另填 `pronunciation`、`note`。`style`：`description`，写本卷的画面基调。

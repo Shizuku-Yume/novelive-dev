@@ -43,7 +43,7 @@ import {
 	prepareVisualResult,
 	replayScenario,
 } from '../../fixtures/crew-decisions'
-import { kernelSse, kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
+import { kernelSse, textSse } from '../../fixtures/kernel-sse'
 import { journeyEpub, journeyTitle } from '../../fixtures/source/polish-journey'
 import { tempdir } from '../../fixtures/tempdir'
 import { createTestCipher } from '../../fixtures/test-cipher'
@@ -79,12 +79,10 @@ import {
 	textDispatch,
 } from '../../fixtures/v8-w2/recording'
 import { workB } from '../../fixtures/work-packages/series'
-import type { RequestBody } from '../../fixtures/writer-runtime'
 import { recorded, writerReply } from '../../fixtures/writer-runtime'
 
-// The W4 transport handles the seven roles. Only script the two specific model
-// outputs the stock two-chapter story lacks: a style + outfit, and heading + three
-// paragraphs. No replacement of registry, tools, workflow, storage or billing.
+// Use W4’s painter and supervisor as dispatched. Only the writer needs a
+// story-specific heading and three paragraphs for this source.
 async function offlineReply(
 	request: Request,
 	sent: Sent[],
@@ -93,33 +91,6 @@ async function offlineReply(
 	const wire = await capture(request)
 	sent.push(wire)
 	if (wire.kind === 'text') {
-		const body: RequestBody = await request.clone().json()
-		if (
-			wire.tools?.includes('art_paint') &&
-			body.messages.at(-1)?.role === 'user' &&
-			JSON.stringify(body.messages.at(-1)).includes('首章视觉定调')
-		) {
-			const common = {
-				subject: '手提小灯、穿深青色外套的爱丽丝',
-				pose: '正面半身，四周留白',
-				mood: '静谧的水彩动画',
-			}
-			return kernelSseTurn('先绘制主视觉和角色造型。', [
-				{
-					name: 'art_paint',
-					args: { ...common, assetId: 'main_visual', kind: 'main-visual' },
-				},
-				{
-					name: 'art_paint',
-					args: {
-						...common,
-						assetId: 'alice/casual/neutral',
-						kind: 'character',
-						characterId: 'alice',
-					},
-				},
-			])
-		}
 		if (wire.system?.includes('# 编剧（Writer）') && !wire.tools) {
 			return textSse(
 				'scene 暮雨石桥\nsource p0001-p0004\n\n: 细雨中，一只纸船从桥下漂过。 #0001\nalice: “纸船快漂远了。” #0002\nalice: “我们顺着岸边走吧。” #0003',
@@ -226,9 +197,40 @@ it('W2：从原书到首章发布，目录和插图分别批准、画风与造�
 			[true, 'user'],
 			[false, 'user'],
 		])
-		const style = await acceptVisual(call, await nextGate(call, workId))
+		const styleGate = await nextGate(call, workId)
+		const beforeStyle = await call('bibleAssets.list', {
+			workId,
+			domain: 'character',
+		})
+		expect(beforeStyle.bible.character).toContainEqual(
+			expect.objectContaining({ id: 'alice', major: true }),
+		)
+		expect(beforeStyle.assets).toHaveLength(0)
+		const style = await acceptVisual(call, styleGate)
 		expect(style.kind).toBe('style')
-		const outfit = await acceptVisual(call, await nextGate(call, workId))
+		const outfitGate = await nextGate(call, workId)
+		expect(outfitGate.decisionRef.decisionKind).toBe('choose_outfit')
+		expect(outfitGate.itemId).toBe(styleGate.itemId)
+		const pending = await call('bibleAssets.list', {
+			workId,
+			domain: 'character',
+		})
+		expect(pending.assets).toMatchObject([
+			{ assetId: 'alice/casual/neutral', status: 'pending', pendingCount: 1 },
+		])
+		expect(pending.assets[0].currentContent).toBeFalsy()
+		expect(
+			(await call('usage.list', { workId })).records.some(
+				(r) => r.usage.role === 'writer',
+			),
+		).toBe(false)
+		const outfit = await acceptVisual(call, outfitGate)
+		expect(outfit).toMatchObject({
+			characterId: 'alice',
+			outfitId: 'casual',
+			target: { id: 'alice/casual/neutral' },
+		})
+		expect(outfit.styleRef?.contentId).toBe(style.target.contentRef?.contentId)
 		expect(outfit.kind).toBe('outfit')
 		expect(outfit.partId).not.toBe(style.partId)
 		const player = await published(call, await nextGate(call, workId))

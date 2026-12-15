@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { UiCard } from '../../../agent-runtime'
 import {
 	assetCandidateDisplayLabel,
+	getAttempt,
 	isBaseCostumeSprite,
 	withAssetCandidateGroup,
 } from '../../../domain/assets'
+import { retainOutfitCandidate } from '../../../domain/gates'
 import type { DomainProject, SessionRecord } from '../../../domain/project'
 import {
 	adoptApprovedCandidate,
@@ -527,6 +529,30 @@ export async function executeImage(
 			}
 
 			if (approved) {
+				const active = task.currentAttemptId
+					? getAttempt(project, workId, task.currentAttemptId)
+					: undefined
+				if (active?.input.usage === 'choose_outfit') {
+					const candidate = retainOutfitCandidate(
+						project,
+						active,
+						versionId,
+						options.inspectAsset && !task.skipInspection
+							? sanitizeChineseFeedback(inspectFeedback, '造型候选已通过验收。')
+							: undefined,
+					)
+					return {
+						assetId: task.assetId,
+						kind: task.kind,
+						status: 'approved',
+						needsAttention: false,
+						attempts: attempt,
+						versionId,
+						filePath: candidate.filePath,
+						painterSessionId: painterSession.sessionId,
+						supervisorSessionId: supervisorSession.sessionId,
+					}
+				}
 				const safeInspectionSummary = sanitizeChineseFeedback(
 					inspectFeedback,
 					'美术视觉验收通过，已正式采用。',

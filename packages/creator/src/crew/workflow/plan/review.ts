@@ -16,8 +16,10 @@ import {
 	type GateIssuer,
 	gateParts,
 	illustrationSources,
+	initialOutfits,
 	latestGates,
 	offerResult,
+	outfitOwner,
 	type ReviewResult,
 	screenIllustrations,
 	supersedeGate,
@@ -32,6 +34,7 @@ import {
 } from '../../../domain/project'
 import { currentPublicationId } from '../../../domain/publication'
 import { findOrCreateProducerSession } from '../../tools'
+import { defaultAssetFilePath } from '../asset-pool/shared'
 import {
 	buildGateLabel,
 	buildGateSummary,
@@ -70,20 +73,13 @@ function resultForVisual(
 	)
 	const current = asset.currentContent
 	const captured = asset.metadata.styleRef as ContentRef | undefined
+	const manual = style ? policy.style : policy.characters
 	const ready =
-		candidates.length > 0 ||
+		(manual && candidates.length > 0) ||
 		(asset.status === 'drawn' &&
 			Boolean(current) &&
 			(style || captured?.contentId === styleRef?.contentId))
-	const [character, outfit] = asset.assetId.split('/')
-	const characterId =
-		typeof asset.metadata.characterId === 'string'
-			? asset.metadata.characterId
-			: character
-	const outfitId =
-		typeof asset.metadata.outfitId === 'string'
-			? asset.metadata.outfitId
-			: outfit
+	const { characterId, outfitId } = outfitOwner(asset)
 	if (!style && (!characterId || !outfitId))
 		throw new DomainProjectError(
 			'invalid_document',
@@ -91,7 +87,7 @@ function resultForVisual(
 		)
 	return {
 		kind: style ? 'style' : 'outfit',
-		manual: style ? policy.style : policy.characters,
+		manual,
 		label: style ? '首章视觉与画风定调' : '主要角色造型',
 		summary: style
 			? '画师已交付画风样张，请核对并确认本作画风。'
@@ -126,14 +122,7 @@ function resultForVisual(
 export function visualAssets(project: DomainProject, workId: string) {
 	const assets = project.store.listAssets(workId)
 	const style = primaryStyle(project, workId, assets)
-	const outfits = assets.filter(
-		(a) =>
-			a.kind === 'character' &&
-			!a.baseAssetId &&
-			a.metadata.initialVisual !== false &&
-			(!a.metadata.chapterId || a.metadata.initialVisual),
-	)
-	return { style, outfits }
+	return { style, ...initialOutfits(project, workId, assets) }
 }
 
 export function reviewGate(
@@ -303,10 +292,25 @@ export function reviewGate(
 			return syncGate(project, gate)
 		}
 		if (stepId === 'first_chapter_visual') {
-			const { style, outfits } = visualAssets(project, workId)
+			const { style, outfits, missing } = visualAssets(project, workId)
 			if (!style) return syncGate(project, gate, true)
 			const first = offer(resultForVisual(project, style, plan))
-			if (first.status === 'accepted')
+			if (first.status === 'accepted') {
+				for (const look of missing) {
+					const assetId = `${look.characterId}/${look.outfitId}/neutral`
+					outfits.push(
+						project.store.upsertAsset({
+							workId,
+							assetId,
+							kind: 'character',
+							scopeLevel: 'work',
+							scopeId: workId,
+							filePath: defaultAssetFilePath(work.volumeId, workId, assetId),
+							status: 'pending',
+							metadata: { ...look, initialVisual: true },
+						}),
+					)
+				}
 				for (const asset of outfits)
 					offer(
 						resultForVisual(
@@ -316,11 +320,8 @@ export function reviewGate(
 							style.currentContent ?? undefined,
 						),
 					)
-			return syncGate(
-				project,
-				gate,
-				first.status !== 'accepted' && outfits.length > 0,
-			)
+			}
+			return syncGate(project, gate)
 		}
 		const playtest = stepId === 'ch1_playtest'
 		offer({
@@ -395,9 +396,10 @@ export function gateMatches(project: DomainProject, gate: Gate) {
 	if (work.revision !== scope.revision) return false
 	const parts = gateParts(project, gate)
 	if (gate.status === 'completed' && gate.stepId === 'first_chapter_visual') {
-		const { style, outfits } = visualAssets(project, gate.workId)
+		const { style, outfits, missing } = visualAssets(project, gate.workId)
 		if (
 			!style ||
+			missing.length > 0 ||
 			!parts.some((p) => p.kind === 'style' && p.target.id === style.assetId) ||
 			outfits.some(
 				(a) =>

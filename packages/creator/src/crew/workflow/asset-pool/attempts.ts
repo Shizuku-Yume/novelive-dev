@@ -54,7 +54,14 @@ function freeze(
 				}
 			: {}),
 		...(ref ? { sceneId: String(ref.scene_id) } : {}),
-		usage: ref ? String(ref.usage) : task.kind,
+		usage:
+			task.kind === 'character' &&
+			task.metadata?.initialVisual === true &&
+			task.metadata.confirmOutfit === true
+				? 'choose_outfit'
+				: ref
+					? String(ref.usage)
+					: task.kind,
 		skipInspection: task.skipInspection || !options.inspectAsset,
 		baseAssetId,
 		baseRef: baseAssetId
@@ -239,6 +246,11 @@ export async function executeAssetTask(
 	let final: Attempt
 	if (context.signal?.aborted) {
 		final = transition(project, a, 'interrupted')
+	} else if (
+		result.status === 'approved' &&
+		a.input.usage === 'choose_outfit'
+	) {
+		final = transition(project, a, 'candidate')
 	} else if (result.status === 'approved' && asset?.currentContent) {
 		final = completeAttempt(project, a, asset.currentContent)
 	} else if (result.status !== 'placeholder' && !attemptIsCurrent(project, a)) {

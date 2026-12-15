@@ -39,6 +39,21 @@ import {
 	saveSceneScript,
 } from '../../../packages/creator/src/domain'
 import { listItems } from '../../../packages/creator/src/domain/items'
+import { noChapterModel, replayScenario } from '../../fixtures/crew-decisions'
+import {
+	artTransport,
+	chapterId,
+	plan,
+	start,
+	volumeId,
+	workId,
+} from '../../fixtures/v8-k6'
+import {
+	bo,
+	firstChapterCast,
+	offlineOutfitTurn,
+} from '../../fixtures/v8-w2/outfits'
+import { acceptVisual } from '../../fixtures/v8-w2/recording'
 
 const SERIES_ID = 'series-real-contract'
 const VOLUME_ID = 'vol01'
@@ -1282,5 +1297,192 @@ describe('Task 48 real-run contract fixes', () => {
 		expect(updated.source).toContain('@show jiang_xiaoman/default/neutral')
 		expect(updated.source).toContain(`#${lineIds[0]}`)
 		expect(updated.source).toContain(`#${lineIds[1]}`)
+	})
+})
+
+describe('71 首章主要角色造型', () => {
+	it('监修前中断：重启后验收原候选，不能再发一次出图请求', async () => {
+		let entered: PromiseWithResolvers<void>,
+			release: PromiseWithResolvers<void>,
+			images: string[]
+		await replayScenario(
+			async (h, p) => {
+				await plan(h, p, { paint: false, inspect: true })
+				const assetId = 'bo/default/neutral'
+				await p.write(projectFiles.character({ level: 'series' }, 'bo'), {
+					formatVersion,
+					entries: [bo],
+				})
+				await h.call('crew.start', { workId })
+				await entered.promise
+				const stop = h.call('crew.stop', { workId })
+				try {
+					await expect
+						.poll(
+							() =>
+								p.database
+									.prepare('SELECT manual_stop FROM work WHERE work_id=?')
+									.get(workId)?.manual_stop,
+						)
+						.toBe(1)
+				} finally {
+					release.resolve()
+				}
+				await stop
+				const initial = listAssetCandidates(p, workId, assetId)
+				expect(initial).toMatchObject([
+					{ state: 'pending', inspectionSummary: null },
+				])
+				await h.restart()
+				await h.call('crew.resume', { workId })
+				await h.idle()
+				expect(p.store.getChapter(workId, chapterId)?.published).toBe(true)
+				expect(listAssetCandidates(p, workId, assetId)).toMatchObject([
+					{ candidateId: initial[0].candidateId, state: 'adopted' },
+				])
+				expect(images).toHaveLength(1)
+			},
+			(p, _, mode) => {
+				entered = Promise.withResolvers<void>()
+				release = Promise.withResolvers<void>()
+				const transport = artTransport(p, mode, () => 'draw', undefined, true)
+				images = transport.requests
+				return {
+					imageEngine: transport.imageEngine,
+					offlineTurn: offlineOutfitTurn,
+					beforeModel: async (_, role) => {
+						if (role === 'art_supervisor') {
+							entered.resolve()
+							await release.promise
+						}
+					},
+				}
+			},
+		)
+	})
+
+	it.each([
+		{ scenario: '逐项人工选择，重启不重画', manual: true, cast: true },
+		{ scenario: '全自动仍生产、监修和采用', manual: false, cast: true },
+		{ scenario: '没有首章主要角色，直接继续', manual: true, cast: false },
+		{ scenario: '空设定集无造型任务', manual: true, cast: false, empty: true },
+	])('$scenario', async ({ manual, cast, empty }) => {
+		let images: string[]
+		await replayScenario(
+			async (h, p) => {
+				await plan(h, p, { paint: false, inspect: true })
+				if (manual)
+					await h.call('workflow.update', {
+						workId,
+						scopeKind: 'work',
+						steps: [
+							...noChapterModel,
+							{
+								stepId: 'outline',
+								role: 'archivist',
+								enabled: true,
+								gate: 'auto',
+							},
+							{
+								stepId: 'first_chapter_visual',
+								role: 'painter',
+								enabled: true,
+								gate: 'auto',
+								confirmCharacters: true,
+							},
+							{
+								stepId: 'ch1_playtest',
+								role: 'producer',
+								enabled: true,
+								gate: 'auto',
+							},
+						],
+					})
+				const scope = { level: 'work', volumeId, workId } as const
+				for (const person of empty ? [] : firstChapterCast(cast))
+					await p.write(projectFiles.character(scope, person.id), {
+						formatVersion,
+						entries: [person],
+					})
+				await start(h)
+				const ids = cast
+					? [
+							'bo/default/neutral',
+							'xiaoman/coat/neutral',
+							'xiaoman/shirt/neutral',
+						]
+					: []
+				const portraits = () =>
+					p.store.listAssets(workId, { kind: 'character' })
+				expect(
+					portraits()
+						.map((a) => a.assetId)
+						.sort(),
+				).toEqual(ids)
+				expect(images).toHaveLength(ids.length)
+				if (manual && cast) {
+					const gate = await h.item()
+					const view = await h.call('canvas.get', {
+						workId,
+						itemId: gate.itemId,
+					})
+					const parts =
+						view.requiredParts?.filter((p) => p.kind === 'outfit') ?? []
+					expect(new Set(parts.map((p) => p.proposalId)).size).toBe(ids.length)
+					expect(parts.map((p) => p.target.id).sort()).toEqual(ids)
+					expect(
+						p.database
+							.prepare(
+								"SELECT status FROM asset_attempt WHERE usage='choose_outfit'",
+							)
+							.all(),
+					).toEqual(ids.map(() => ({ status: 'candidate' })))
+					for (const part of parts) {
+						expect(part.status).toBe('ready')
+						expect(part.inspection).toBe('passed')
+						expect(part.candidates).toHaveLength(1)
+					}
+					expect(
+						portraits().every(
+							(a) => a.status === 'pending' && !a.currentContent,
+						),
+					).toBe(true)
+					for (const [index, id] of ids.entries()) {
+						expect(p.store.getChapter(workId, chapterId)?.published).toBe(false)
+						const next = await h.item()
+						const part = await acceptVisual(h.call, next)
+						expect(part.target.id).toBe(id)
+						await h.idle()
+						expect(portraits().filter((a) => a.currentContent)).toHaveLength(
+							index + 1,
+						)
+						if (index === 0) await h.restart()
+					}
+				}
+				expect(p.store.getChapter(workId, chapterId)?.published).toBe(true)
+				expect((await h.call('crew.items', { workId })).actionableCount).toBe(0)
+				expect(
+					p.database.prepare('SELECT status FROM asset_attempt').all(),
+				).toEqual(ids.map(() => ({ status: 'adopted' })))
+				const style = p.store.getAsset(workId, 'main_visual')?.currentContent
+				expect(style).toBeTruthy()
+				for (const asset of portraits()) {
+					expect(asset.status).toBe('drawn')
+					expect(asset.metadata.styleRef).toEqual(style)
+					expect(listAssetCandidates(p, workId, asset.assetId)).toMatchObject([
+						{ state: 'adopted', styleRef: style },
+					])
+				}
+				expect(images).toHaveLength(ids.length)
+			},
+			(p, _, mode) => {
+				const transport = artTransport(p, mode, () => 'draw', undefined, true)
+				images = transport.requests
+				return {
+					imageEngine: transport.imageEngine,
+					offlineTurn: offlineOutfitTurn,
+				}
+			},
+		)
 	})
 })

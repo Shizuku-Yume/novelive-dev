@@ -106,12 +106,48 @@ it('W2 本机真实模型：原创三章 TXT 经命令注册表制作、发布�
 				}),
 			)
 			let gate = await nextGate(call, workId)
+			// 这本短篇首章有人物，不能用「只批准画风」证明造型交付。
+			const firstChapter = outline.chapters[0]
+			const required: string[] = []
+			let cursor: string | null = null
+			do {
+				const page: CommandOutput<'bibleAssets.list'> = await call(
+					'bibleAssets.list',
+					{
+						workId,
+						volumeId: firstChapter.volumeId,
+						throughChapterId: firstChapter.chapterId,
+						domain: 'character',
+						...(cursor ? { cursor } : {}),
+					},
+				)
+				for (const person of page.bible.character.filter((c) => c.major)) {
+					const looks = person.costumes?.length
+						? person.costumes.map((c) => c.id)
+						: ['default']
+					for (const look of looks) required.push(`${person.id}/${look}`)
+				}
+				cursor = page.nextCursor
+			} while (cursor)
+			expect(required.length).toBeGreaterThan(0)
 			const accepted = []
 			while (gate.decisionRef.decisionKind !== 'playtest') {
+				expect(
+					(await call('usage.list', { workId })).records.some(
+						(r) => r.usage.role === 'writer',
+					),
+				).toBe(false)
 				accepted.push(await acceptVisual(call, gate))
 				gate = await nextGate(call, workId)
 			}
 			expect(accepted.map((part) => part.kind)).toContain('style')
+			expect(accepted[0].kind).toBe('style')
+			expect(
+				accepted
+					.slice(1)
+					.map((p) => `${p.characterId}/${p.outfitId}`)
+					.sort(),
+			).toEqual(required.sort())
 			const { publication } = await published(call, gate)
 			await save('publication.json', { workId, publication, accepted })
 		} finally {

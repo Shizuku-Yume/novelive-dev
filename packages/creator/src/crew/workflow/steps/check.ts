@@ -4,6 +4,7 @@ import {
 	assetCardLabel,
 	getAssetCandidate,
 	listAssetCandidates,
+	primaryStyle,
 	registerInspectionFailure,
 } from '../../../domain/assets'
 import {
@@ -231,7 +232,7 @@ async function executeFirstChapterVisualStep(
 				(!skipInspection ? Boolean(c.inspectionSummary) : true),
 		)
 	const styleReady = () => {
-		const current = visualAssets(project, workId).style
+		const current = primaryStyle(project, workId)
 		return Boolean(
 			current &&
 				((current.currentContent && current.status === 'drawn') ||
@@ -250,7 +251,7 @@ async function executeFirstChapterVisualStep(
 		let skipFailureRecord = false
 
 		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-			const existingStyle = visualAssets(project, workId).style
+			const existingStyle = primaryStyle(project, workId)
 			const rejectedCount = existingStyle
 				? listAssetCandidates(project, workId, existingStyle.assetId).filter(
 						(c) => c.state === 'rejected',
@@ -289,10 +290,13 @@ async function executeFirstChapterVisualStep(
 
 			if (styleReady()) break
 
-			const currentStyle = visualAssets(project, workId).style
+			const currentStyle = primaryStyle(project, workId)
 			const uninspected = currentStyle
 				? listAssetCandidates(project, workId, currentStyle.assetId).filter(
-						(c) => c.state === 'pending' && !c.inspectionSummary,
+						(c) =>
+							c.state === 'pending' &&
+							c.targetRevision === currentStyle.revision &&
+							!c.inspectionSummary,
 					)
 				: []
 			if (uninspected.length === 0) {
@@ -340,7 +344,7 @@ async function executeFirstChapterVisualStep(
 
 		signal?.throwIfAborted()
 		if (!styleReady()) {
-			const failedStyle = visualAssets(project, workId).style
+			const failedStyle = primaryStyle(project, workId)
 			const latestRejected = failedStyle
 				? listAssetCandidates(project, workId, failedStyle.assetId)
 						.filter((c) => c.state === 'rejected')
@@ -412,7 +416,7 @@ async function executeFirstChapterVisualStep(
 		)
 	)
 		return { haltOutcome: first, ran: true }
-	const selected = visualAssets(project, workId).style?.currentContent
+	const selected = primaryStyle(project, workId)?.currentContent
 	if (!manual.characters) {
 		for (const outfit of offered.outfits)
 			await adopt(outfit.assetId, selected?.contentId)
@@ -425,14 +429,27 @@ async function executeFirstChapterVisualStep(
 				plan,
 			})
 		: collectPendingInitialVisualTasks(project, workId, skipInspection)
-	const initialTasks = requested.filter(
-		(t) =>
-			t.kind !== 'illustration' &&
-			t.kind !== 'style' &&
-			!pending(t.assetId).some(
-				(c) => c.styleRef?.contentId === selected?.contentId,
-			),
-	)
+	const initialTasks = requested
+		.filter(
+			(t) =>
+				t.kind !== 'illustration' &&
+				t.kind !== 'style' &&
+				!pending(t.assetId).some(
+					(c) => c.styleRef?.contentId === selected?.contentId,
+				),
+		)
+		.map((task) =>
+			task.kind === 'character' && !task.baseAssetId
+				? {
+						...task,
+						metadata: {
+							...task.metadata,
+							initialVisual: true,
+							confirmOutfit: manual.characters,
+						},
+					}
+				: task,
+		)
 	signal?.throwIfAborted()
 	if (initialTasks.length > 0) {
 		const batch = await executeAssetBatch(ctx, {

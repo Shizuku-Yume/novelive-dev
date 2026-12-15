@@ -76,11 +76,27 @@ export async function defaultPaintAsset(
 		input.task.kind === 'character_expression' ||
 		input.task.kind === 'location_variant'
 
-	const existingVersionsBefore = new Set(
-		listAssetCandidates(project, workId, input.task.assetId).map(
-			(candidate) => candidate.candidateId,
-		),
-	)
+	const versions = listAssetCandidates(project, workId, input.task.assetId)
+	// 绘制已经落盘、监修尚未完成时，恢复同一候选，不重复发图像请求。
+	if (input.attempt === 1 && input.task.metadata?.initialVisual === true) {
+		const asset = project.store.getAsset(workId, input.task.assetId)
+		const style = primaryStyle(project, workId)?.currentContent
+		const candidate = versions.find(
+			(c) =>
+				c.state === 'pending' &&
+				c.targetRevision === asset?.revision &&
+				c.styleRef?.contentId === style?.contentId &&
+				!c.inspectionSummary,
+		)
+		if (candidate)
+			return {
+				ok: true,
+				versionId: candidate.candidateId,
+				filePath: candidate.filePath,
+				promptSummary: candidate.promptSummary ?? input.task.promptSummary,
+			}
+	}
+	const existingVersionsBefore = new Set(versions.map((c) => c.candidateId))
 	const executions = new ExecutionStore(project)
 	const priorInterruptedTurn = executions.interruptedTurn(
 		input.painterSession.sessionId,
@@ -94,6 +110,9 @@ export async function defaultPaintAsset(
 
 	const promptLines = [
 		`请调用 art_paint 工具绘制美术资产「${input.task.assetId}」（类型：${input.task.kind}，第 ${input.attempt}/${input.maxAttempts} 次尝试）。`,
+		input.task.metadata?.initialVisual === true
+			? '画风已确认。本轮只按指定角色和造型绘制这一张中性表情基准立绘，assetId 须与任务完全一致；不要重画主视觉或其他造型。'
+			: undefined,
 		input.task.baseAssetId
 			? `基准参考资产：${input.task.baseAssetId}`
 			: undefined,
@@ -481,6 +500,22 @@ export async function runStyleVisualPaint(
 			: {}),
 	})
 	signal?.throwIfAborted()
+	const style = primaryStyle(ctx.project, workId)
+	if (
+		attempt === 1 &&
+		style &&
+		listAssetCandidates(ctx.project, workId, style.assetId).some(
+			(c) =>
+				c.state === 'pending' &&
+				c.targetRevision === style.revision &&
+				!c.inspectionSummary,
+		)
+	) {
+		return {
+			painterSessionId: painterSession.sessionId,
+			painterInputHash: painterHash,
+		}
+	}
 	const sinceSeq = getLatestEntrySeq(ctx.project, painterSession.sessionId)
 	ctx.emit({
 		type: 'step_started',

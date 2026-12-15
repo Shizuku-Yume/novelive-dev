@@ -23,7 +23,7 @@ import { SourceIndex, sourceImportId } from '../../../domain/source'
 import { roleDisplayName } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
 import type { EffectiveWorkflowPlan } from '../plan'
-import { reviewGate } from '../plan/review'
+import { reviewGate, visualAssets } from '../plan/review'
 
 import type { WorkRunOutcome } from '../queue'
 import type {
@@ -234,36 +234,13 @@ export function collectPendingInitialVisualTasks(
 	workId: string,
 	skipInspection: boolean,
 ): AssetPoolTask[] {
-	const assets = project.store.listAssets(workId)
-	const pending = assets.filter(
-		(asset) =>
-			(asset.status === 'pending' || asset.status === 'stale') &&
-			(asset.kind === 'style' ||
-				asset.metadata.initialVisual === true ||
-				asset.metadata.stage === 'first_chapter_visual' ||
-				asset.metadata.chapterId === undefined),
-	)
-	const byId = new Map(assets.map((asset) => [asset.assetId, asset]))
-	const selected = new Map<string, AssetRecord>()
-	const includeWithBase = (asset: AssetRecord) => {
-		if (selected.has(asset.assetId)) return
-		selected.set(asset.assetId, asset)
-		if (asset.baseAssetId) {
-			const base = byId.get(asset.baseAssetId)
-			if (base && (base.status === 'pending' || base.status === 'stale')) {
-				includeWithBase(base)
-			}
-		}
-	}
-	for (const asset of pending) {
-		includeWithBase(asset)
-	}
+	const { outfits } = visualAssets(project, workId)
 	return availableImageTasks(
 		project,
 		workId,
-		Array.from(selected.values()).map((asset) =>
-			assetRecordToPoolTask(asset, undefined, skipInspection),
-		),
+		outfits
+			.filter((a) => a.status === 'pending' || a.status === 'stale')
+			.map((a) => assetRecordToPoolTask(a, undefined, skipInspection)),
 	)
 }
 

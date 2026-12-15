@@ -87,6 +87,7 @@ interface ArtInspectDetails {
 	verdict: ArtInspectArgs['verdict']
 	feedback: string
 	placeholderGenerated?: boolean
+	awaitingChoice?: boolean
 	proposal?: ProposalRecord
 	proposalTitle?: string
 	proposalSummary?: string
@@ -197,6 +198,38 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							ctx.workId,
 							params.assetId,
 						)
+						if (attempt?.input.usage === 'choose_outfit') {
+							requireCurrentAttempt(ctx.project, ctx.workId, attempt.attemptId)
+							if (
+								attempt.candidateId !== targetVersionId ||
+								version?.state !== 'pending'
+							) {
+								return artError<ArtInspectDetails>(
+									'请验收本次绘制的造型候选。',
+									{
+										assetId: params.assetId,
+										versionId: targetVersionId,
+										verdict: params.verdict,
+										feedback: params.feedback,
+									},
+								)
+							}
+							return {
+								content: [
+									{
+										type: 'text',
+										text: '造型候选已通过验收，等待创作者选择。',
+									},
+								],
+								details: {
+									assetId: params.assetId,
+									versionId: targetVersionId,
+									verdict: 'pass',
+									feedback: params.feedback,
+									awaitingChoice: true,
+								},
+							}
+						}
 						try {
 							await adoptFormalAssetCandidate(ctx.project, {
 								beforeRecord: () =>
@@ -568,7 +601,9 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 					status: passed ? 'success' : 'warning',
 					title: passed ? '美术验收通过' : '美术验收驳回',
 					summary: passed
-						? `资产「${details.assetLabel ?? assetCardLabel(details.assetId)}」版本已通过审核并正式采用。`
+						? details.awaitingChoice
+							? '造型候选已通过验收，等待创作者选择。'
+							: `资产「${details.assetLabel ?? assetCardLabel(details.assetId)}」版本已通过审核并正式采用。`
 						: details.placeholderGenerated
 							? `版本已驳回且重试耗尽，已生成占位图并标记资产为「需要处理」。`
 							: `版本已驳回：${sanitizeCardText(details.feedback)}`,

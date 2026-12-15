@@ -29,7 +29,7 @@ export const BIBLE_WRITE_FIELDS: Record<
 	string
 > = {
 	character:
-		'name；外貌填 appearance.description，视觉锚点和主色填在 appearance 内',
+		'name、major（主要角色 true，配角 false）、firstSeenChapter（首次登场章节编号）；外貌填 appearance.description，视觉锚点和主色填在 appearance 内；造型填 costumes 数组，每项含 id、description、fromChapter',
 	location: 'name、description',
 	relation: 'from、to（已保存的角色编号）、description',
 	timeline: 'chapterId（目录中的章节编号）、event（单个事件的文本）',

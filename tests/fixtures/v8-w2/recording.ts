@@ -149,6 +149,12 @@ export async function acceptVisual(call: Call, item: Review) {
 		throw new Error('没有可确认的画风或造型。')
 	expect(part.inspection).toBe('passed')
 	const pick = part.candidates[0]
+	if (part.kind === 'outfit') {
+		expect(decisionRef.decisionKind).toBe('choose_outfit')
+		expect(pick?.cachePath).toBeTruthy()
+		expect(part.styleRef?.contentId).toBeTruthy()
+		expect(part.target.contentRef).toBeUndefined()
+	}
 	const selection = pick
 		? {
 				assetId: pick.assetId,

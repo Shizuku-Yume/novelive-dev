@@ -2,16 +2,23 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { GatePart } from '../../contract/items'
 import type { ContentRef, DecisionRef, ObjectRef } from '../../contract/refs'
-import { getAssetCandidate } from '../assets'
+import {
+	completeAttempt,
+	getAssetCandidate,
+	getAttempt,
+	transition,
+} from '../assets'
 import { ExecutionStore } from '../execution'
 import { decisionRefFor, finishItem, upsertItem } from '../items'
 import { type DomainProject, DomainProjectError } from '../project'
+import { initialOutfits } from './visual'
 
 export {
 	illustrationSources,
 	importArchivistScreening,
 	screenIllustrations,
 } from './illustrations'
+export { initialOutfits, outfitOwner, retainOutfitCandidate } from './visual'
 
 export type Gate = {
 	gateId: string
@@ -419,24 +426,38 @@ export function commitGatePart(
 			)
 			.run(JSON.stringify(result), gate.gateId, ref.partId ?? null)
 	}
+	if (ref.decisionKind === 'choose_outfit') {
+		for (const id of ref.orderedCandidateIds ?? []) {
+			const row = project.database
+				.prepare(
+					"SELECT attempt_id FROM asset_attempt WHERE work_id=? AND asset_id=? AND candidate_id=? AND usage='choose_outfit' AND status='candidate'",
+				)
+				.get(gate.workId, ref.target.id, id)
+			if (!row) continue
+			const attempt = getAttempt(project, gate.workId, String(row.attempt_id))
+			if (adoptedRef && getAssetCandidate(project, id)?.state === 'adopted')
+				completeAttempt(project, attempt, adoptedRef)
+			else transition(project, attempt, 'superseded')
+		}
+	}
 	const parts = gateParts(project, gate)
-	const next =
-		(gate.stepId === 'outline' &&
-			parts.every((p) => p.kind === 'outline') &&
-			Boolean(
-				project.database
-					.prepare(
-						`SELECT 1 FROM source_location l JOIN source_anchor a USING(anchor_id) WHERE l.work_id=? AND json_array_length(a.images_json)>0 UNION SELECT 1 FROM asset WHERE work_id=? AND kind='illustration'`,
-					)
-					.get(gate.workId, gate.workId),
-			)) ||
-		(gate.stepId === 'first_chapter_visual' &&
-			parts.every((p) => p.kind === 'style') &&
-			Boolean(
-				project.database
-					.prepare("SELECT 1 FROM asset WHERE work_id=? AND kind='character'")
-					.get(gate.workId),
-			))
+	let next =
+		gate.stepId === 'outline' &&
+		parts.every((p) => p.kind === 'outline') &&
+		Boolean(
+			project.database
+				.prepare(
+					`SELECT 1 FROM source_location l JOIN source_anchor a USING(anchor_id) WHERE l.work_id=? AND json_array_length(a.images_json)>0 UNION SELECT 1 FROM asset WHERE work_id=? AND kind='illustration'`,
+				)
+				.get(gate.workId, gate.workId),
+		)
+	if (
+		gate.stepId === 'first_chapter_visual' &&
+		parts.every((p) => p.kind === 'style')
+	) {
+		const { outfits, missing } = initialOutfits(project, gate.workId)
+		next = outfits.length + missing.length > 0
+	}
 	const { ready } = syncGate(project, gate, next)
 	return !ready
 }
