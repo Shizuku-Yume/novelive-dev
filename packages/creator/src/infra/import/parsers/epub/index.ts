@@ -28,6 +28,10 @@ interface Marker {
 const chapterKeyword =
 	/^(?:第.{1,12}[章节回卷]|chapter\b|序|楔子|尾[聲声]|番外|后[記记])/i
 
+// The Markdown front-matter rule recognizes the same TOC titles. Here they
+// only classify a group label; they do not exclude content.
+const contentsHeading = /^(?:目录|目錄|目次|contents|table of contents)$/i
+
 function archivePath(path: string) {
 	if (!path || isUnsafeArchivePath(path))
 		throw new EpubImportError('invalid_epub', 'Unsafe EPUB archive path')
@@ -391,7 +395,7 @@ export async function extractEpub(
 							const marker = locate(item.path, href, title, volume)
 							if (marker) markers.push(marker)
 						}
-						if (nested && title) volume = title
+						if (nested && title && !contentsHeading.test(title)) volume = title
 					}
 					for (const child of children(node)) walk(child, volume)
 				}
