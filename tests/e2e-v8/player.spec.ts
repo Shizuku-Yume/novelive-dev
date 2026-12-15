@@ -179,6 +179,18 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 				.toBe(false)
 			await page.keyboard.press('Escape')
 			await button('章节').click()
+			const directory = page.getByTestId('play-chapters')
+			const activeScene = directory.locator(
+				'button[data-scene-id][aria-current]',
+			)
+			const activeChapter = directory.locator(
+				'button[aria-expanded][aria-current]',
+			)
+			await expect(
+				directory.getByText('雾港夜色', { exact: true }),
+			).toBeVisible()
+			await expect(activeChapter).toHaveText('第一章 旧校舍走廊已读')
+			await expect(activeScene).toContainText('雨夜走廊')
 			await expect(page.getByTestId('play-chapters')).toContainText('已读')
 			await expect(page.locator('.play-chapter-thumb')).toBeVisible()
 			await shot('player-chapters')
@@ -253,7 +265,46 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 				await expect(button('菜单')).toHaveCSS('color', 'rgb(10, 14, 19)')
 				await button('问制作组').hover()
 			})
+			await button('章节').click()
+			await expect(activeChapter).toContainText('第二章 雨中的提灯')
+			await expect(activeScene).toContainText('晨光庭院')
+			await directory.getByRole('button', { name: /旧校舍走廊/ }).click()
+			await expect(player).toHaveAttribute('data-mode', 'reread')
+			await expect(stage.locator('.nl-text-display')).toContainText('夜色沉沉')
+			await expect(stage.locator('.nl-player-text')).toHaveAttribute(
+				'data-text-finished',
+				'true',
+			)
+			await page.keyboard.press('PageDown')
+			await expect(player).toHaveAttribute('data-sentence-id', '0002')
+			await button('章节').click()
+			await expect(activeChapter).toContainText('第一章 旧校舍走廊')
+			await expect(activeScene).toContainText('雨夜走廊')
+			await shot('player-chapters-reread')
+			await activeScene.click()
+			await expect(player).toHaveAttribute('data-sentence-id', '0001')
+			await expect(stage.locator('.nl-text-display')).toContainText('夜色沉沉')
+			await expect(player).toHaveAttribute('data-mode', 'reread')
+			expect((await saved())?.mainline?.chapterId).toBe('ch0002')
 			await openInstalledSecondChapter(page, fixture, shot)
+			await button('章节').click()
+			await expect(
+				directory.getByText('雾港夜色', { exact: true }),
+			).toBeVisible()
+			await expect(activeChapter).toContainText('第二章 雨中的提灯')
+			await expect(activeScene).toContainText('晨光庭院')
+			await shot('player-chapters-installed')
+			await directory.getByRole('button', { name: /旧校舍走廊/ }).click()
+			await expect(player).toHaveAttribute('data-chapter-id', 'ch0001')
+			await expect(stage.locator('.nl-text-display')).toContainText('夜色沉沉')
+			await expect(button('问制作组')).toHaveCount(0)
+			await button('章节').click()
+			await expect(activeScene).toContainText('雨夜走廊')
+			await directory.getByRole('button', { name: /雨中的提灯/ }).click()
+			await expect(player).toHaveAttribute('data-chapter-id', 'ch0002')
+			await expect(stage.locator('.nl-text-display')).toContainText(
+				'清晨的阳光',
+			)
 		},
 		undefined,
 		{ libraryHost: true },

@@ -1,4 +1,5 @@
 import type { Publication } from '@novelive/creator/contract'
+import type { CompiledScene } from '@novelive/format/script'
 import type { SentenceRef } from '@novelive/player/contract'
 import type { PlayerControlsController } from './controller'
 import type { ProgressControlsProps } from './ProgressPanel'
@@ -25,7 +26,13 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	controller?: PlayerControlsController
 	surface: HTMLElement | null
 	chapters: ControlChapter[]
-	onChapter(chapterId: string): void
+	currentChapter: {
+		workId: string
+		chapterId: string
+		scenes: readonly CompiledScene[]
+	}
+	currentSceneId?: string
+	onChapter(target: string | SentenceRef): void
 	onLibrary?: () => void
 	/** PLY-1：手动挑对目录后提供「记住这个位置」（library.relocate）。 */
 	onRelocate?: () => void

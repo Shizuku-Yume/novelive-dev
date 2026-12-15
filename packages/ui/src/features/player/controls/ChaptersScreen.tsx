@@ -1,32 +1,61 @@
 import { scoped } from '../../../i18n'
 import { ChapterNav } from '../../../kit'
-import type { ControlChapter } from './control-types'
+import type { PlayerControlsProps } from './control-types'
 import { progressText } from './EndOverlays'
 
 const t = scoped('player')
+const chapterPrefix =
+	/^(?:第[\d零一二三四五六七八九十百千万两兩]+[章节節回卷话話]|chapter\s+\d+)/i
+
 export function ChaptersScreen({
 	chapters,
+	workTitle,
+	currentChapter,
+	currentSceneId,
 	chapterThumbs,
 	onChapter,
 	close,
-}: {
-	chapters: ControlChapter[]
+}: Pick<
+	PlayerControlsProps,
+	'chapters' | 'workTitle' | 'currentChapter' | 'currentSceneId' | 'onChapter'
+> & {
 	chapterThumbs: Record<string, string>
-	onChapter(chapterId: string): void
 	close(): void
 }) {
+	const scenes = currentChapter.scenes.flatMap(({ scene, beats }, index) => {
+		const sentenceId = beats.find((beat) => beat.line?.type === 'text')?.line
+			?.id
+		return scene.id && sentenceId
+			? [
+					{
+						sceneId: scene.id,
+						sentenceId,
+						title: scene.title,
+						index: index + 1,
+					},
+				]
+			: []
+	})
 	return (
 		<ChapterNav
 			height="auto"
 			testId="play-chapters"
+			activeChapterId={currentChapter.chapterId}
+			activeSceneId={currentSceneId}
 			volumes={[
 				{
-					volumeId: 'book',
-					title: t('章节'),
-					chapters: chapters.map((chapter, index) => ({
+					volumeId: currentChapter.workId,
+					title: workTitle ?? '',
+					chapters: chapters.map((chapter) => ({
 						chapterId: chapter.chapterId,
 						title: chapter.title,
-						numberLabel: String(index + 1),
+						numberLabel: chapterPrefix.test(chapter.title.trimStart())
+							? ''
+							: undefined,
+						scenes:
+							chapter.chapterId === currentChapter.chapterId
+								? scenes
+								: undefined,
 						excluded: !chapter.published,
 						status: chapter.published
 							? chapter.read
@@ -42,6 +71,12 @@ export function ChaptersScreen({
 					onChapter(id)
 					close()
 				}
+			}}
+			onSelectScene={(chapterId, sceneId) => {
+				const scene = scenes.find((item) => item.sceneId === sceneId)
+				if (!scene) return
+				onChapter({ chapterId, sceneId, sentenceId: scene.sentenceId })
+				close()
 			}}
 			renderExtra={({ chapterId }) =>
 				chapterThumbs[chapterId] && (

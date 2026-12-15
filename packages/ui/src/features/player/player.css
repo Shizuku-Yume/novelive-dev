@@ -148,7 +148,8 @@
 
 .play-play-actions:not([data-panel]) .play-action {
 	color: var(--stage-ink);
-	filter: drop-shadow(0 1px 2px var(--stage-ink-shadow));
+	filter: drop-shadow(0 0 1px var(--stage-ink-shadow))
+		drop-shadow(0 1px 2px var(--stage-ink-shadow));
 }
 
 .play-play-actions:not([data-panel]) .play-action:is(:hover, :focus-visible) {

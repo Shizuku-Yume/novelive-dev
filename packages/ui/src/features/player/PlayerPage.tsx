@@ -1079,6 +1079,12 @@ function Playback({
 					controller={control}
 					surface={host.current}
 					chapters={chapters}
+					currentChapter={loaded}
+					currentSceneId={
+						currentPosition?.chapterId === loaded.chapterId
+							? currentPosition.sceneId
+							: undefined
+					}
 					editorLinked={isProject}
 					onLibrary={() => navigate('/')}
 					onRelocate={
@@ -1112,8 +1118,12 @@ function Playback({
 								(direction === 'back' ? -1 : 1),
 						)
 					}
-					onChapter={(chapterId) =>
-						void loadProject(undefined, chapterId, 'select-chapter')
+					onChapter={(target) =>
+						void loadProject(
+							undefined,
+							target,
+							typeof target === 'string' ? 'select-chapter' : loaded.mode,
+						)
 					}
 					onEditor={edit}
 					waiting={

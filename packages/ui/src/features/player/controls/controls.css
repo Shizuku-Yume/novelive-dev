@@ -499,10 +499,10 @@ img.play-chapter-thumb {
 
 img.play-chapter-thumb {
 	flex: none;
-	width: calc(var(--tile-expression) - var(--space-2));
+	width: var(--tile-strip-h);
 	height: auto;
 	aspect-ratio: calc(var(--tile-scene-w) / var(--tile-scene-h));
-	border-radius: var(--radius-control);
+	border-radius: var(--radius-media-thumb);
 }
 
 .play-controls-screen .play-history-navigation .play-action {

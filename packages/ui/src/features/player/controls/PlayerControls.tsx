@@ -70,7 +70,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 						? t('读档')
 						: screen === 'history'
 							? t('历史记录')
-							: t('章节')
+							: t('章节选择')
 	const icon = renderIcon
 	const pageIcon =
 		screen === 'settings'
@@ -239,6 +239,9 @@ export function PlayerControls(props: PlayerControlsProps) {
 							) : (
 								<ChaptersScreen
 									chapters={chapters}
+									workTitle={workTitle}
+									currentChapter={props.currentChapter}
+									currentSceneId={props.currentSceneId}
 									chapterThumbs={chapterThumbs}
 									onChapter={onChapter}
 									close={() => setScreen(null)}
