@@ -509,11 +509,36 @@ test('35b · 逐对象口头决定与同时待审的两套造型', async () => {
 				})
 				await b('返回制作台').click()
 				const [style] = await gate('choose_style')
+				const visualParts = async () =>
+					(
+						await callCreator(page, 'canvas.get', {
+							workId,
+							kind: 'visual_finalize',
+						})
+					).requiredParts ?? []
 				await stage('画风')
 				await expect(b('确认画风')).toBeEnabled()
 				await callCreator(page, 'crew.stop', { workId })
 				const styleTurn = await oral(style, '选第二张')
-				await expect.poll(styleTurn.status).toBe('resolved')
+				// Style is accepted, but the stopped visual gate still owes outfits.
+				expect(await styleTurn.status()).toBe('in_progress')
+				const accepted = (await visualParts()).find(
+					(p) => p.partId === style.partId,
+				)
+				expect(accepted).toMatchObject({ kind: 'style', status: 'accepted' })
+				const second = accepted?.candidates[1]
+				if (!second) throw new Error('缺少第二张画风候选。')
+				const group = await callCreator(page, 'bibleAssets.candidateGroup', {
+					workId,
+					groupId: second.groupId,
+				})
+				const target = group.targets.find((t) => t.assetId === second.assetId)
+				expect(target?.candidates).toContainEqual(
+					expect.objectContaining({
+						candidateId: second.candidateId,
+						state: 'adopted',
+					}),
+				)
 				await expect(visual).toContainText('回看画风')
 				await b('返回制作台').click()
 				const ids = ['alice/casual/neutral', 'alice/rain/neutral']
@@ -531,16 +556,12 @@ test('35b · 逐对象口头决定与同时待审的两套造型', async () => {
 				}
 				await b('继续制作').click()
 				const [firstOutfit] = await gate('choose_outfit')
+				expect(firstOutfit.itemId).toBe(style.itemId)
 				await stage('主要角色')
 				await expect(b('采用造型')).toBeEnabled()
 				await callCreator(page, 'crew.stop', { workId })
 				const parts = async () =>
-					(
-						await callCreator(page, 'canvas.get', {
-							workId,
-							kind: 'visual_finalize',
-						})
-					).requiredParts?.filter((p) => p.kind === 'outfit') ?? []
+					(await visualParts()).filter((p) => p.kind === 'outfit')
 				const start = await parts()
 				const outfits = visual.getByRole('button', { name: /^爱丽丝/ })
 				await expect(outfits).toHaveCount(2)
