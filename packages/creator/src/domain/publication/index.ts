@@ -84,6 +84,80 @@ function structural(scenes: Scene[]) {
 		),
 	}))
 }
+// A full scene draft drops each deleted sentence's cues; a line edit keeps
+// them. In both cases preserve scene sources, the order and identities of the
+// surviving beats, and staging other than a change of expression.
+function draftStructure(scenes: Scene[], next: Scene[], dropCues = false) {
+	const portraits = new Map<string, string>()
+	return structural(
+		scenes.map((scene, i) => {
+			const kept = new Set(
+				next[i].lines.flatMap((line) =>
+					line.type === 'action' ? [] : [line.id],
+				),
+			)
+			const lines: Scene['lines'] = []
+			let cues: Scene['lines'] = []
+			for (const line of scene.lines) {
+				if (line.type === 'action') {
+					cues.push(line)
+					continue
+				}
+				const keep = kept.has(line.id)
+				if (keep || !dropCues) lines.push(...cues)
+				if (keep) lines.push(line)
+				cues = []
+			}
+			lines.push(...cues)
+			const normalized: Scene['lines'] = []
+			for (const line of lines) {
+				if (
+					line.type !== 'action' ||
+					(line.name !== 'show' && line.name !== 'face')
+				) {
+					if (
+						line.type === 'action' &&
+						['hide', 'costume', 'bg'].includes(line.name)
+					)
+						portraits.clear()
+					normalized.push(line)
+					continue
+				}
+				const look = String(line.args.asset).split('/').slice(0, -1).join('/')
+				if (line.name === 'show') {
+					const slot = String(line.args.slot)
+					// A one-line expression edit inserts a show and restores the
+					// inherited portrait on the following beat.
+					if (
+						portraits.get(slot) === look &&
+						line.args.transition === undefined &&
+						line.args.duration === undefined
+					)
+						continue
+					portraits.set(slot, look)
+				}
+				normalized.push({ ...line, args: { ...line.args, asset: look } })
+			}
+			return { ...scene, lines: normalized }
+		}),
+	)
+}
+
+function hasDownstream(
+	db: DatabaseSync,
+	ref: ChapterRef,
+	assets: FrozenAsset[],
+) {
+	// Check chapter work and dependent compiled IDs, including shorthand @face.
+	return db
+		.prepare(`SELECT 1 FROM task_execution WHERE work_id=? AND task_kind IS NOT NULL
+		AND status IN ('queued','held','running','interrupted') AND (
+			(json_extract(input_ref,'$.chapterId')=? AND json_extract(input_ref,'$.assetId') IS NULL)
+			OR json_extract(input_ref,'$.assetId') IN (SELECT value FROM json_each(?))
+		) LIMIT 1`)
+		.get(ref.workId, ref.chapterId, JSON.stringify(assets.map((a) => a.id)))
+}
+
 function projection(
 	project: DomainProject,
 	ref: ChapterRef,
@@ -103,7 +177,7 @@ function projection(
 			uses.filter((u) => u.sceneId === id),
 		)
 }
-type Policy = 'inspect' | 'production' | 'text' | 'asset'
+type Policy = 'inspect' | 'production' | 'text' | 'draft' | 'asset'
 export async function publishChapter(
 	project: DomainProject,
 	ref: ChapterRef,
@@ -184,7 +258,8 @@ export async function publishChapter(
 				),
 			}))
 			const script = skipped.size ? formatScript(scenes) : sources.join('\n\n')
-			if (policy === 'text') {
+			let textOnly = false
+			if (policy === 'text' || policy === 'draft') {
 				if (
 					!current ||
 					!isDeepStrictEqual(chapter.sceneIds, current.scene.chapter.sceneIds)
@@ -193,8 +268,28 @@ export async function publishChapter(
 				const previous = parseScript(current.scene.script, {
 					customMarks: Object.keys(current.scene.customMarks),
 				})
-				if (!isDeepStrictEqual(structural(scenes), structural(previous.scenes)))
+				textOnly = isDeepStrictEqual(
+					structural(scenes),
+					structural(previous.scenes),
+				)
+				if (policy === 'text' && !textOnly) return unchanged()
+				if (
+					policy === 'draft' &&
+					!['published', 'ready', 'needs_attention'].includes(row.status)
+				)
 					return unchanged()
+				if (!textOnly) {
+					const next = draftStructure(scenes, scenes)
+					if (
+						![true, false].some((drop) =>
+							isDeepStrictEqual(
+								next,
+								draftStructure(previous.scenes, scenes, drop),
+							),
+						)
+					)
+						return unchanged()
+				}
 			}
 			const speakerNames = Object.fromEntries(
 				bible.character.map((c) => [c.id, c.name]),
@@ -281,7 +376,7 @@ export async function publishChapter(
 				!compiled.scenes.some((s) => s.beats.some((b) => b.line)) ||
 				missing.size
 			) {
-				if (policy !== 'text')
+				if (policy !== 'text' && policy !== 'draft')
 					project.store.runInTransaction(() => {
 						projection(project, ref, revision, uses)
 						project.store.updateChapterStatus(
@@ -291,6 +386,12 @@ export async function publishChapter(
 						)
 					})
 				return unchanged()
+			}
+			if (policy === 'draft') {
+				// A redraw does not gate text that still uses the exact published
+				// assets. A chapter task, changed staging or changed inputs still do.
+				const frozen = textOnly && isDeepStrictEqual(assets, current?.assets)
+				if (hasDownstream(db, ref, frozen ? [] : assets)) return unchanged()
 			}
 			const scene: FrozenChapter = {
 				chapter,

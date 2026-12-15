@@ -27,7 +27,19 @@ export const impactHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 			const apply = (i: CommandInput<'editor.applyDraft'>) =>
 				ctx.runWrapped(async () => {
 					const p = await ctx.openProjectForWork(i.workId)
-					const { receipt, demands, abortSessionIds } = await applyDraft(p, i)
+					const { receipt, demands, abortSessionIds, update } =
+						await applyDraft(p, i)
+					if (update) {
+						ctx.publishWorkEvent(i.workId, {
+							type: 'chapter.changed',
+							payload: {
+								workId: i.workId,
+								...update,
+								revision: String(update.chapterRevision),
+								reason: 'republish',
+							},
+						})
+					}
 					if (abortSessionIds.length)
 						applySessionEffects(ctx, p, i.workId, {
 							front: false,

@@ -652,14 +652,20 @@ export async function applyDraft(
 	receipt.executions = executions(p, workId, () => true).filter((t) =>
 		demands.some((d) => d.executionId === t.executionId),
 	)
-	if (result) {
-		const { publication } = await publishChapter(
-			p,
-			result,
-			'text',
-			Number(receipt.writes[0].revision),
-		)
-		receipt.publicationId = publication.publicationId
-	}
-	return { receipt, demands, abortSessionIds }
+	if (!result) return { receipt, demands, abortSessionIds }
+	const { publication, changed } = await publishChapter(
+		p,
+		result,
+		'draft',
+		Number(receipt.writes[0].revision),
+	)
+	receipt.publicationId = publication.publicationId
+	const update = changed
+		? {
+				chapterId: result.chapterId,
+				chapterRevision: publication.chapterRevision,
+				publicationId: publication.publicationId!,
+			}
+		: undefined
+	return { receipt, demands, abortSessionIds, update }
 }

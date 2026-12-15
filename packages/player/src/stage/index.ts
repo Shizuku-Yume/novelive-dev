@@ -190,6 +190,7 @@ export async function mountPlayerStage(
 		onReady?: () => void,
 	) {
 		return (async () => {
+			if (destroyed || gen !== generation) return
 			renderer.complete()
 			await assets.sync([...stageAssets(state), ...stageAssets(next)], upcoming)
 			if (destroyed || gen !== generation) return
@@ -197,6 +198,9 @@ export async function mountPlayerStage(
 			state = structuredClone(next)
 			onReady?.()
 			await animation
+			// reset() completes the previous animation during play(). Its cleanup
+			// must not evict assets already requested by the new playback.
+			if (destroyed || gen !== generation) return
 			await assets.sync(stageAssets(state), upcoming)
 		})()
 	}

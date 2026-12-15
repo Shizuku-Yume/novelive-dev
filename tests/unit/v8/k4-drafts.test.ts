@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
-import { replayScenario } from '../../fixtures/crew-decisions'
+import type { DraftContent } from '../../../packages/creator/src/contract'
+import {
+	productionDemand,
+	requestTask,
+} from '../../../packages/creator/src/domain/execution'
+import { type Harness, replayScenario } from '../../fixtures/crew-decisions'
 import { kernelSse } from '../../fixtures/kernel-sse'
 import {
 	adoptStyledCharacter,
@@ -38,6 +43,28 @@ const edit = (previous: string, next: string) => ({
 	],
 })
 const initial = '灯下，雨声渐远。'
+
+function chapterUpdates(h: Harness) {
+	return h.events.flatMap((e) =>
+		e.type === 'chapter.changed' ? [e.payload] : [],
+	)
+}
+
+async function prepareEdit(
+	h: Harness,
+	baseRevision: number,
+	content: DraftContent,
+) {
+	const { draft } = await h.call('crew.draft.put', {
+		...base,
+		baseRevision,
+		content,
+	})
+	const key = { workId, draftId: draft.draftId }
+	const { impactRef } = await h.call('editor.previewImpact', key)
+	return { ...key, impactRef }
+}
+
 it('草稿按章隔离，影响清单共用，首章写入和规则只执行一次；无差异零写入', () =>
 	replayScenario(async (h, p) => {
 		const path = projectFiles.scene(ref, sceneId)
@@ -82,9 +109,13 @@ it('草稿按章隔离，影响清单共用，首章写入和规则只执行一�
 		).toMatchObject({ writes: [], executions: [], batchIds: [] })
 		expect(revision()).toBe(2)
 		expect(p.store.listRoleRules(workId)).toHaveLength(1)
+		expect(chapterUpdates(h)).toEqual([])
 	}))
 
-import { registerPainterCandidate } from '../../../packages/creator/src/domain'
+import {
+	type DomainProject,
+	registerPainterCandidate,
+} from '../../../packages/creator/src/domain'
 import { indexImportedSource } from '../../../packages/creator/src/domain/source'
 
 it('新场、移动和行一次提交；出处不重不漏，身份不随顺序改变，边界错时原稿保留', () =>
@@ -261,7 +292,71 @@ it('设置草稿只改选定作品；视觉审阅仅采用或按列出范围重�
 import {
 	currentPublicationId,
 	publishChapter,
+	snapshot,
 } from '../../../packages/creator/src/domain/publication'
+
+it('K4：文字交付只广播一次正式发布；重放、无差异与迟到的旧修订不能覆盖它', () =>
+	replayScenario(async (h, p) => {
+		const old = await publishChapter(p, ref, 'production', 1)
+		const args = await prepareEdit(h, 1, edit(initial, '雨停了。'))
+		expect(chapterUpdates(h)).toEqual([])
+		const applied = await h.call('editor.applyDraft', args)
+		const latest = await h.call('workflow.publication', { workId, chapterId })
+		expect(latest.publicationId).toBeTruthy()
+		expect(latest.publicationId).not.toBe(old.publication.publicationId)
+		expect(applied.publicationId).toBe(latest.publicationId)
+		expect(snapshot(p.database, workId, chapterId)?.scene.script).toContain(
+			'雨停了。 #aaaa',
+		)
+		await expect(h.call('editor.applyDraft', args)).rejects.toMatchObject({
+			code: 'proposal_conflict',
+		})
+		const same = await prepareEdit(h, 2, edit('雨停了。', '雨停了。'))
+		expect((await h.call('workflow.stage.apply', same)).writes).toEqual([])
+		expect((await publishChapter(p, ref, 'production', 1)).changed).toBe(false)
+		expect(currentPublicationId(p, workId, chapterId)).toBe(
+			latest.publicationId,
+		)
+		expect(chapterUpdates(h)).toEqual([
+			{
+				workId,
+				chapterId,
+				chapterRevision: 2,
+				revision: '2',
+				publicationId: latest.publicationId,
+				reason: 'republish',
+			},
+		])
+	}))
+
+it('K4：删句后冻结的剧本只含保留句；在途下游未完成不能提前切换', () =>
+	replayScenario(async (h, p) => {
+		await scene(p, ': 门响了。 #aaaa\n: 桥上有人。 #bbbb\n: 灯亮了。 #cccc')
+		const old = await publishChapter(p, ref, 'production', 1)
+		const remove = (lineId: string) => ({
+			edits: [{ sceneId, edit: { kind: 'delete' as const, lineId } }],
+		})
+		const first = await h.call(
+			'workflow.stage.apply',
+			await prepareEdit(h, 1, remove('bbbb')),
+		)
+		expect(first.publicationId).not.toBe(old.publication.publicationId)
+		const kept = snapshot(p.database, workId, chapterId)!
+		expect(kept.publication.publicationId).toBe(first.publicationId)
+		expect(kept.scene.script).toContain('灯亮了。 #cccc')
+		expect(kept.scene.script).not.toContain('#bbbb')
+		requestTask(p, productionDemand(workId, chapterId))
+		const next = await h.call(
+			'editor.applyDraft',
+			await prepareEdit(h, 2, remove('aaaa')),
+		)
+		expect(next.writes[0].revision).toBe(3)
+		expect(next.publicationId).toBe(first.publicationId)
+		expect(snapshot(p.database, workId, chapterId)).toEqual(kept)
+		expect(chapterUpdates(h).map((e) => e.publicationId)).toEqual([
+			first.publicationId,
+		])
+	}))
 
 for (const choice of ['finish_old', 'restart_new'] as const)
 	it(
@@ -397,27 +492,75 @@ for (const choice of ['finish_old', 'restart_new'] as const)
 			)
 		},
 	)
+async function portraits(h: Harness, p: DomainProject) {
+	const id = 'rin/coat/neutral',
+		face = 'rin/coat/smile'
+	await adoptStyledCharacter(h, p, id, 'navy', 'rin')
+	const candidate = await registerPainterCandidate(p, {
+		workId,
+		volumeId,
+		kind: 'expression',
+		assetId: face,
+		baseAssetId: id,
+		baseRef: p.store.getAsset(workId, id)!.currentContent!,
+		styleRef: p.store.getAsset(workId, 'main_visual')!.currentContent,
+		imageData: await picture('blue'),
+	})
+	await h.call('bibleAssets.adoptCandidate', {
+		workId,
+		assetId: face,
+		candidateId: candidate.candidate.candidateId,
+		targetRevision: candidate.asset.revision,
+	})
+	return { id, face }
+}
+
+it('K4：只换中间一句的继承表情，下一句复原；在途的共用图不能提前发布', () =>
+	replayScenario(async (h, p) => {
+		const { id, face } = await portraits(h, p)
+		await scene(
+			p,
+			`@show ${id} left\n: 雨停了。 #aaaa\n: 门响了。 #bbbb\n: 有人来了。 #cccc`,
+		)
+		const prior = await publishChapter(p, ref, 'production', 1)
+		const swap = (previous: string, next: string) => ({
+			edits: [
+				{
+					sceneId,
+					edit: { kind: 'expression' as const, lineId: 'bbbb', previous, next },
+				},
+			],
+		})
+		const first = await h.call(
+			'editor.applyDraft',
+			await prepareEdit(h, 1, swap(id, face)),
+		)
+		const frozen = snapshot(p.database, workId, chapterId)!
+		expect(first.publicationId).not.toBe(prior.publication.publicationId)
+		expect(frozen.scene.script).toContain(
+			`@show ${face} left\n: 门响了。 #bbbb\n@show ${id} left\n: 有人来了。 #cccc`,
+		)
+		requestTask(p, {
+			...productionDemand(workId),
+			kind: 'asset',
+			targetId: id,
+			inputRef: { chapterId: 'ch-2', assetId: id, upstreamResultRefs: [] },
+		})
+		const pending = await h.call(
+			'editor.applyDraft',
+			await prepareEdit(h, 2, swap(face, id)),
+		)
+		expect(pending.writes[0].revision).toBe(3)
+		expect(pending.publicationId).toBe(first.publicationId)
+		expect(snapshot(p.database, workId, chapterId)).toEqual(frozen)
+		expect(chapterUpdates(h).map((e) => e.publicationId)).toEqual([
+			first.publicationId,
+		])
+	}))
+
 it('演出动作、独立表情与台词按原段逐行提交', () =>
 	replayScenario(async (h, p) => {
-		const id = 'rin/coat/neutral',
-			face = 'rin/coat/smile'
-		await adoptStyledCharacter(h, p, id, 'navy', 'rin')
-		const candidate = await registerPainterCandidate(p, {
-			workId,
-			volumeId,
-			kind: 'expression',
-			assetId: face,
-			baseAssetId: id,
-			baseRef: p.store.getAsset(workId, id)!.currentContent!,
-			styleRef: p.store.getAsset(workId, 'main_visual')!.currentContent,
-			imageData: await picture('blue'),
-		})
-		await h.call('bibleAssets.adoptCandidate', {
-			workId,
-			assetId: face,
-			candidateId: candidate.candidate.candidateId,
-			targetRevision: candidate.asset.revision,
-		})
+		const { id, face } = await portraits(h, p)
 		await scene(p, '@show ' + id + ' left\n: 灯下，雨声渐远。 #aaaa')
 		const { draft } = await h.call('crew.draft.put', {
 			...base,
@@ -437,9 +580,18 @@ it('演出动作、独立表情与台词按原段逐行提交', () =>
 		})
 		await scene(p, '@show ' + id + ' left\n: 只改了这句。 #aaaa')
 		p.store.bumpChapterRevision(workId, chapterId)
+		const prior = await publishChapter(p, ref, 'production', 2)
+		expect(prior.changed).toBe(true)
 		const key = { workId, draftId: draft.draftId }
 		const impact = await h.call('editor.previewImpact', key)
-		await h.call('editor.applyDraft', { ...key, impactRef: impact.impactRef })
+		const applied = await h.call('editor.applyDraft', {
+			...key,
+			impactRef: impact.impactRef,
+		})
+		expect(applied.publicationId).not.toBe(prior.publication.publicationId)
+		const published = snapshot(p.database, workId, chapterId)!
+		expect(published.assets.map((a) => a.id)).toEqual([face])
+		expect(published.publication.publicationId).toBe(applied.publicationId)
 		const output = (
 			await p.readFile(projectFiles.scene(ref, sceneId))
 		).toString()
@@ -450,6 +602,32 @@ it('演出动作、独立表情与台词按原段逐行提交', () =>
 				.prepare('SELECT asset_id FROM chapter_asset_ref WHERE scene_id=?')
 				.get(sceneId)?.asset_id,
 		).toBe(face)
+
+		// The alternate portrait remains registered but its formal bytes are gone.
+		await p.removeFile(p.store.getAsset(workId, id)!.filePath)
+		const missing = await prepareEdit(h, 3, {
+			edits: [
+				{
+					sceneId,
+					edit: {
+						kind: 'expression',
+						lineId: 'aaaa',
+						previous: face,
+						next: id,
+					},
+				},
+			],
+		})
+		const held = await h.call('editor.applyDraft', missing)
+		expect(held.writes[0].revision).toBe(4)
+		expect(held.publicationId).toBe(applied.publicationId)
+		expect(
+			(await h.call('workflow.publication', { workId, chapterId })).missingRefs,
+		).toEqual([id])
+		expect(snapshot(p.database, workId, chapterId)).toEqual(published)
+		expect(chapterUpdates(h).map((e) => e.publicationId)).toEqual([
+			applied.publicationId,
+		])
 	}))
 
 it('回看目录用真实后继章替换原目标；只有应用才移动出处', () =>
@@ -533,6 +711,7 @@ it('K4 只采用勾选的场次改写，动作、独白、别名与标记保留�
 			impactRef: preview.impactRef,
 		})
 		expect(done.publicationId).toBe(pub)
+		expect(chapterUpdates(h)).toEqual([])
 		expect(
 			(await p.readFile(projectFiles.scene(ref, sceneId))).toString(),
 		).toEqual(nvs)
