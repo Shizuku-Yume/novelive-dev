@@ -281,6 +281,198 @@ test('G4-3 · 同场引用不输入即落盘，重开、追加、退回设置和
 	})
 })
 
+test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时默认编剧', async () => {
+	await onStudio(test.info(), async (page, { workId, secondWorkId }) => {
+		await publishV8Chapter(page, workId)
+		const { button, composer, field, close, draft, session } = discussion(
+			page,
+			workId,
+		)
+		const other = discussion(page, secondWorkId)
+		const panel = page.getByTestId('shell-session')
+		const toolbar = page.getByTestId('script-selection')
+		const line = page
+			.getByTestId('script')
+			.getByRole('textbox', { name: '第 2 行', exact: true })
+		const select = async (from: number, to: number, action: string) => {
+			await line.click()
+			await line.press('Home')
+			for (let i = 0; i < from; i++) await line.press('ArrowRight')
+			for (let i = from; i < to; i++) await line.press('Shift+ArrowRight')
+			await toolbar.getByRole('button', { name: action, exact: true }).click()
+		}
+		const draftText = '请保留门外的雨声'
+		const citation = (
+			excerpt: string,
+			startOffset: number,
+			endOffset: number,
+			chapterId = 'ch0001',
+		) => ({
+			excerpt,
+			startOffset,
+			endOffset,
+			target: { kind: 'sentence', chapterId, id: '0002' },
+		})
+		await button('剧本').click()
+		await expect(line).toHaveValue(/你终于来了/)
+		await select(1, 3, '问制作组')
+		await expect(
+			panel.getByRole('heading', { name: '制片', exact: true }),
+		).toBeVisible()
+		await expect(field).toBeFocused()
+		await expect(composer).toContainText('你终')
+		const producer = await session('producer', 'work', workId)
+		await field.fill(draftText)
+		await expect
+			.poll(async () => (await draft(producer))?.content.text)
+			.toBe(draftText)
+		const first = await draft(producer)
+		expect(first).toMatchObject({
+			ownerId: producer,
+			workId,
+			content: {
+				text: draftText,
+				page: { workId, view: 'script', chapterId: 'ch0001' },
+				focus: { kind: 'scene', chapterId: 'ch0001' },
+				citations: [citation('你终', 1, 3)],
+			},
+		})
+		const { sessions: writers } = await callCreator(page, 'session.list', {
+			workId,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: 'ch0001',
+		})
+		expect(writers).toHaveLength(1)
+		const writer = writers[0].sessionId
+		expect(await draft(writer)).toBeNull()
+
+		await select(3, 5, '引用到对话')
+		await expect(
+			panel.getByRole('heading', { name: '制片', exact: true }),
+		).toBeVisible()
+		await expect(field).toHaveValue(draftText)
+		await expect(composer).toContainText('于来')
+		const appended = await draft(producer)
+		expect(appended).toMatchObject({
+			draftId: first?.draftId,
+			ownerId: producer,
+			workId,
+			content: {
+				text: draftText,
+				page: first?.content.page,
+				focus: first?.content.focus,
+				citations: [first?.content.citations?.[0], citation('于来', 3, 5)],
+			},
+		})
+		expect(await draft(writer)).toBeNull()
+
+		const { volumes } = await callCreator(page, 'crew.series', { workId })
+		const second = volumes
+			.flatMap((v) => v.works)
+			.find((w) => w.workId === secondWorkId)
+		const next = second?.chapters[0]
+		if (!next) throw new Error('第二部作品没有章节')
+		const offline = await localCrew(page)
+		try {
+			await callCreator(page, 'workflow.applyPreset', {
+				workId: secondWorkId,
+				preset: 'full_auto',
+			})
+			await callCreator(page, 'crew.start', {
+				workId: secondWorkId,
+				autoStart: true,
+			})
+			await expect
+				.poll(
+					async () => {
+						const { chapter } = await callCreator(page, 'editor.snapshot', {
+							workId: secondWorkId,
+							chapterId: next.chapterId,
+						})
+						return chapter.scenes.map((s) => s.nvs).join('\n')
+					},
+					{ timeout: 75_000 },
+				)
+				.toContain('你终于来了')
+			await callCreator(page, 'crew.stop', { workId: secondWorkId })
+		} finally {
+			await offline.close()
+		}
+
+		// 剧本目录可直接选同系列另一部作品，会话面板仍打开。
+		const otherChapter = page.locator(
+			'[data-chapter-id="' + secondWorkId + ':' + next.chapterId + '"]',
+		)
+		await otherChapter
+			.getByRole('button', { name: new RegExp(next.title) })
+			.click()
+		await expect(otherChapter).toHaveAttribute('data-active', 'true')
+		await expect(line).toHaveValue(/你终于来了/)
+		await expect(field).toHaveValue(draftText)
+		await select(2, 4, '引用到对话')
+		await expect(
+			panel.getByRole('heading', { name: '编剧', exact: true }),
+		).toBeVisible()
+		await expect(field).toHaveValue('')
+		await expect(composer).toContainText('终于')
+		const otherWriter = await other.session('writer', 'chapter', next.chapterId)
+		const otherDraft = await other.draft(otherWriter)
+		expect(otherDraft).toMatchObject({
+			workId: secondWorkId,
+			ownerId: otherWriter,
+			content: {
+				page: {
+					workId: secondWorkId,
+					view: 'script',
+					chapterId: next.chapterId,
+				},
+				citations: [citation('终于', 2, 4, next.chapterId)],
+			},
+		})
+		expect(await draft(producer)).toEqual(appended)
+		expect(await draft(writer)).toBeNull()
+		await close()
+		await select(5, 6, '引用到对话')
+		await expect(
+			panel.getByRole('heading', { name: '编剧', exact: true }),
+		).toBeVisible()
+		await expect(composer).toContainText('了')
+		const defaultDraft = await other.draft(otherWriter)
+		expect(defaultDraft).toMatchObject({
+			draftId: otherDraft?.draftId,
+			content: {
+				citations: [
+					otherDraft?.content.citations?.[0],
+					citation('了', 5, 6, next.chapterId),
+				],
+			},
+		})
+
+		await select(1, 3, '问制作组')
+		await expect(
+			panel.getByRole('heading', { name: '制片', exact: true }),
+		).toBeVisible()
+		await expect(composer).toContainText('你终')
+		const otherProducer = await other.session('producer', 'work', secondWorkId)
+		const asked = await other.draft(otherProducer)
+		expect(asked).toMatchObject({
+			workId: secondWorkId,
+			ownerId: otherProducer,
+			content: { citations: [citation('你终', 1, 3, next.chapterId)] },
+		})
+		expect(await other.draft(otherWriter)).toEqual(defaultDraft)
+		expect(await draft(producer)).toEqual(appended)
+		await evidence('g4-82-routing', {
+			first,
+			appended,
+			otherDraft,
+			defaultDraft,
+			asked,
+		})
+	})
+})
+
 test('G4-3 · 设定选区可问可引用；只追加原文，不覆盖已有文字和焦点', async () => {
 	await onStudio(test.info(), async (page, { workId, projectDir }, shot) => {
 		await publishV8Chapter(page, workId, { artwork: true })

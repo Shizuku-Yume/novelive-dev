@@ -87,6 +87,27 @@
 	align-items: center;
 	gap: var(--space-1);
 }
+/* 会话仍覆盖工作台，只有剧本的可编辑内容避开浮层。宽屏下场景栏已占去部分遮挡区。 */
+.discussing .editor {
+	padding-inline-end: calc(var(--space-5) + var(--chat-width) + var(--chat-gap));
+}
+@media (min-width: 1600px) {
+	.discussing .editor {
+		padding-inline-end: calc(
+			var(--space-5) + var(--chat-width) + var(--chat-gap) - var(--pane-w-300)
+		);
+	}
+}
+@media (max-width: 1439px) {
+	.discussing > :has(> .directory) {
+		flex-direction: column;
+	}
+	.discussing .directory {
+		width: calc(100% - var(--chat-width) - var(--chat-gap));
+		height: 35%;
+		border-bottom: 1px solid var(--hairline);
+	}
+}
 .nav {
 	display: grid;
 	gap: var(--space-1);

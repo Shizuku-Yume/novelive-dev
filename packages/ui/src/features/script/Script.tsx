@@ -243,6 +243,7 @@ function Nav({
 	return (
 		<Pane
 			width={280}
+			className={s.directory}
 			padding="compact"
 			scroll={false}
 			collapseBelow={collapseBelow}
@@ -623,33 +624,31 @@ function Page({
 		quote: boolean,
 		range?: { from: number; to: number },
 	) {
-		discuss(
-			scene,
-			lines.flatMap((line) => {
-				const clean = plain(line.body)
-				const startOffset = range?.from ?? 0,
-					endOffset = range?.to ?? clean.length
-				const excerpt = clean.slice(startOffset, endOffset)
-				return excerpt
-					? [
-							{
-								label: scene.title,
-								excerpt,
-								startOffset,
-								endOffset,
-								target: {
-									kind: 'sentence',
-									chapterId,
-									sceneId: scene.sceneId,
-									id: line.id,
-									revision: key.baseRevision,
-								},
+		const citations = lines.flatMap((line) => {
+			const clean = plain(line.body)
+			const startOffset = range?.from ?? 0,
+				endOffset = range?.to ?? clean.length
+			const excerpt = clean.slice(startOffset, endOffset)
+			return excerpt
+				? [
+						{
+							label: scene.title,
+							excerpt,
+							startOffset,
+							endOffset,
+							target: {
+								kind: 'sentence',
+								chapterId,
+								sceneId: scene.sceneId,
+								id: line.id,
+								revision: key.baseRevision,
 							},
-						]
-					: []
-			}),
-			!quote,
-		)
+						},
+					]
+				: []
+		})
+		if (quote && session?.workId === workId) open({ ...session, citations })
+		else discuss(scene, citations, !quote)
 	}
 	async function check() {
 		const invalid = scenes.find(
@@ -844,6 +843,9 @@ function Page({
 			context={editor.chapter.title}
 			onBack={locationState?.fromPlayer ? back : undefined}
 			testId="script"
+			className={
+				session && !preview && !split && !rewrite ? s.discussing : undefined
+			}
 			actions={
 				<div className={s.actions}>
 					<Button
@@ -935,6 +937,7 @@ function Page({
 			/>
 			<Pane
 				viewportTestId="script-viewport"
+				contentClassName={s.editor}
 				collapsedAside={
 					!split && !rewrite && active && <SceneSource {...aside} compact />
 				}
