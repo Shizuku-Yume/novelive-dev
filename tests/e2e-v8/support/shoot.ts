@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
+	type CDPSession,
 	type ElectronApplication,
 	_electron as electron,
 	expect,
@@ -84,16 +85,29 @@ export async function launchV8Electron(
  *    Emulation.setDeviceMetricsOverride，让渲染视口与截图输出严格等于
  *    width×height——page.screenshot 拍的是可视视口，与窗口物理边界无关。
  */
+const cdpSessions = new WeakMap<Page, Promise<CDPSession>>()
+
+function getCdpSession(page: Page): Promise<CDPSession> {
+	let session = cdpSessions.get(page)
+	if (!session) {
+		session = page.context().newCDPSession(page)
+		page.once('close', () => cdpSessions.delete(page))
+		session.catch(() => cdpSessions.delete(page))
+		cdpSessions.set(page, session)
+	}
+	return session
+}
+
 export async function resizeV8Window(
 	app: ElectronApplication,
 	page: Page,
 	width: number,
 	height: number,
 ): Promise<void> {
-	const cdp = await page.context().newCDPSession(page)
-	// 清掉上一次调用可能留下的覆盖，让真实窗口尺寸先生效
+	const cdp = await getCdpSession(page)
+	// 复用同一 CDP 会话清理上一次覆盖，避免残留会话在 page.reload() 后重放旧尺寸
 	await cdp.send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
-	await app.evaluate(
+	const [contentWidth, contentHeight] = await app.evaluate(
 		({ BrowserWindow }, size) => {
 			const win = BrowserWindow.getAllWindows()[0]
 			if (win.isMaximized()) win.unmaximize()
@@ -102,17 +116,23 @@ export async function resizeV8Window(
 			// (0,0) 即清除最大尺寸约束，防止任何上限把大视口钳回屏幕内
 			win.setMaximumSize(0, 0)
 			win.setContentSize(size.width, size.height)
+			return win.getContentSize()
 		},
 		{ width, height },
 	)
-	const matched = await page
-		.waitForFunction(
-			([w, h]) => window.innerWidth === w && window.innerHeight === h,
-			[width, height],
-			{ timeout: 8_000 },
-		)
-		.then(() => true)
-		.catch(() => false)
+	// X11 下无边框窗口尺寸恰等于屏幕（如 xvfb 1280×800）时会被钳成 1279×799；
+	// 先看实际内容区尺寸，未达目标则直接走 CDP 覆盖，避免与延迟到达的 X11 尺寸竞态。
+	const matched =
+		contentWidth === width && contentHeight === height
+			? await page
+					.waitForFunction(
+						([w, h]) => window.innerWidth === w && window.innerHeight === h,
+						[width, height],
+						{ timeout: 8_000 },
+					)
+					.then(() => true)
+					.catch(() => false)
+			: false
 	if (!matched) {
 		await cdp.send('Emulation.setDeviceMetricsOverride', {
 			width,

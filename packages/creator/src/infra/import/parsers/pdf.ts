@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { dirname, join, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
 	GlobalWorkerOptions,
 	getDocument,
@@ -11,9 +12,48 @@ import type { ImportExtraction } from './types'
 
 const require = createRequire(import.meta.url)
 const pdfRoot = dirname(require.resolve('pdfjs-dist/package.json'))
+const pdfDirUrl = (name: string) =>
+	`${pathToFileURL(join(pdfRoot, name)).href}/`
 GlobalWorkerOptions.workerSrc = pathToFileURL(
 	join(pdfRoot, 'legacy/build/pdf.worker.mjs'),
 ).href
+
+// pdfjs-dist checks `process.type === 'browser'` for Node mode, so Electron's
+// utilityProcess (`process.type === 'utility'`) falls back to browser fetch
+// and fails to read local CMap/font/wasm assets. Read them via node:fs.
+class LocalBinaryDataFactory {
+	readonly #urls: Partial<
+		Record<'cMapUrl' | 'standardFontDataUrl' | 'wasmUrl', string>
+	>
+
+	constructor(urls: {
+		cMapUrl?: string | null
+		standardFontDataUrl?: string | null
+		wasmUrl?: string | null
+	}) {
+		this.#urls = {
+			cMapUrl: urls.cMapUrl ?? undefined,
+			standardFontDataUrl: urls.standardFontDataUrl ?? undefined,
+			wasmUrl: urls.wasmUrl ?? undefined,
+		}
+	}
+
+	async fetch({
+		kind,
+		filename,
+	}: {
+		kind: 'cMapUrl' | 'standardFontDataUrl' | 'wasmUrl'
+		filename: string
+	}): Promise<Uint8Array> {
+		const base = this.#urls[kind]
+		if (!base)
+			throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`)
+		const target = new URL(filename, base)
+		if (!target.href.startsWith(base))
+			throw new Error(`Invalid ${kind} asset path: ${filename}`)
+		return new Uint8Array(await readFile(fileURLToPath(target)))
+	}
+}
 
 interface Line {
 	text: string
@@ -152,9 +192,15 @@ function stripRunningEdges(lines: Line[]) {
 export async function extractPdf(bytes: Uint8Array): Promise<ImportExtraction> {
 	const task = getDocument({
 		data: Uint8Array.from(bytes),
-		cMapUrl: join(pdfRoot, 'cmaps') + sep,
-		standardFontDataUrl: join(pdfRoot, 'standard_fonts') + sep,
+		cMapUrl: pdfDirUrl('cmaps'),
+		standardFontDataUrl: pdfDirUrl('standard_fonts'),
+		wasmUrl: pdfDirUrl('wasm'),
+		BinaryDataFactory: LocalBinaryDataFactory,
 		useWorkerFetch: false,
+		disableFontFace: true,
+		useSystemFonts: false,
+		isOffscreenCanvasSupported: false,
+		isImageDecoderSupported: false,
 	})
 	try {
 		const document = await task.promise
