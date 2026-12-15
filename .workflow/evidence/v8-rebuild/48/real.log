@@ -1,0 +1,27 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-48-dot
+
+ ❯ tests/unit/v8/w2-real.test.ts (1 test | 1 failed) 761157ms
+   × W2 本机真实模型：原创三章 TXT 经命令注册表制作、发布首章并导出请求和会话 761156ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/v8/w2-real.test.ts > W2 本机真实模型：原创三章 TXT 经命令注册表制作、发布首章并导出请求和会话
+Error: 制作停在非审阅节点：[{"workId":"a88f688b-58b9-4dfb-9765-84e364254832","title":"纸鸢渡","order":1,"enqueuedAt":1797302794135,"priority":1,"eligible":false,"manualStop":false,"state":"needs_attention","revision":2,"resumeRequired":true,"productionRequested":true,"activeTaskIds":[],"blockingItemIds":[],"resumeRefs":[{"taskId":"61d78b71-b8c6-4bc6-876f-e2ba0e7ba3b3","executionId":"a254cdbb-2e97-4786-bf0a-dc45fcd694ae","sessionId":null,"tailEntryId":null,"reason":"needs_attention","lastResult":null,"resumeRef":"5ae22626-b09b-45a0-a8ea-2832796c9f54"}],"reason":"待审立绘缺少角色或造型归属。"},["制作中断"]]
+ ❯ tests/unit/v8/w2-real.test.ts:138:9
+    136|   )
+    137|  } catch (error) {
+    138|   throw new Error(redact(failureMessage(error)))
+       |         ^
+    139|  } finally {
+    140|   vi.unstubAllGlobals()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:46:32
+   Duration  762.41s (tests 100%)
+
+exit=1

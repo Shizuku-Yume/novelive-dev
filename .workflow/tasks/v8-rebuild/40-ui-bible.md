@@ -5,6 +5,8 @@
 **Covers:** W3, W4
 **Files:** `packages/ui/src/features/{bible}/**`, 对应 `packages/ui/src/locales/*/` 命名空间, `packages/ui/src/kit/**`（只增补缺失原语并同步 `DESIGN.md`）, `tests/e2e-v8/bible.spec.ts`, `packages/ui/src/features/{player}/**`, `tests/e2e-v8/player.spec.ts`, `packages/player/src/**`（仅为热更与图层定位所需）
 **Read first:** `.workflow/specs/v8-rebuild.md`「7」；`.workflow/research/ux-v8-brief.md` 三.11；`.workflow/research/ux-direction-v7.md` §8.1–8.2、§8.4；`.workflow/research/ux-v8-reality-audit.md` 设定集各节；`.workflow/research/v8-restore-map.md`；`.workflow/specs/v8-rebuild.md`「8」；`.workflow/research/ux-v8-brief.md` 三.7；`.workflow/research/ux-direction-v7.md` §11；`.workflow/research/../evidence/agent-crew/baseline-0.2.0/player-*.png`
+**Base commit:** 10d659f16bf378b5baea068014414276ed0ecabf
+**Status:** active
 
 - [ ] 本任务由原 40、41 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] wire kit 原语、外壳路由登记与 `tests/e2e-v8/support/` 工程夹具 from 05、06、08
