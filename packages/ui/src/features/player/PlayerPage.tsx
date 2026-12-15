@@ -129,12 +129,15 @@ export function PlayerPage() {
 function Playback({
 	workId: id,
 	version,
-	chapterId: requestedChapter,
+	chapterId,
+	position,
 }: {
 	workId: string
 	version?: number
 	chapterId?: string
+	position?: SentenceRef
 }) {
+	const requestedTarget = position ?? chapterId
 	const { active, open, closeWork } = useSessions()
 	const producerOpen = active?.workId === id
 	const progressId =
@@ -280,7 +283,7 @@ function Playback({
 	const loadProject = useCallback(
 		async (
 			directory?: string,
-			chapterId?: string,
+			target?: string | SentenceRef,
 			mode: PlaybackMode | 'select-chapter' = 'main',
 			waitForClick = false,
 			restore?: StageSnapshot,
@@ -293,6 +296,7 @@ function Playback({
 			) => SentenceRef | undefined,
 		) => {
 			if (!id || !progressId) return
+			const chapterId = typeof target === 'string' ? target : target?.chapterId
 			// 播放中途的失败（report: 'none'）不弹全屏错误层——播放器仍在运行，
 			// 全屏层会永久挡住菜单与舞台；只把人话错误存进 transientFailure，
 			// 由调用方以 toast 呈现。初始载入失败（report: 'block'）才用全屏层。
@@ -304,7 +308,7 @@ function Playback({
 						retry: () =>
 							void loadProject(
 								directory,
-								chapterId,
+								target,
 								mode,
 								waitForClick,
 								restore,
@@ -459,7 +463,10 @@ function Playback({
 					'novelive.recentWork',
 					version ? `package:${id}:${version}` : id,
 				)
-				const anchor = resolveStart?.(result.scenes, chapter.chapterId)
+				const anchor =
+					typeof target === 'object' && containsSentence(result.scenes, target)
+						? target
+						: resolveStart?.(result.scenes, chapter.chapterId)
 				setLoaded({
 					workId: id,
 					restore,
@@ -539,17 +546,17 @@ function Playback({
 	useEffect(() => {
 		void loadProject(
 			undefined,
-			requestedChapter,
-			requestedChapter ? 'select-chapter' : 'main',
+			requestedTarget,
+			requestedTarget ? 'select-chapter' : 'main',
 		)
-	}, [loadProject, requestedChapter])
+	}, [loadProject, requestedTarget])
 	async function openProject() {
 		const directory = await window.novelive.pickFolder()
 		if (directory)
 			await loadProject(
 				directory,
-				requestedChapter,
-				requestedChapter ? 'select-chapter' : 'main',
+				requestedTarget,
+				requestedTarget ? 'select-chapter' : 'main',
 			)
 	}
 	// PLY-1：手动挑对目录后「记住这个位置」——写回书库绑定（library.relocate，
@@ -1006,8 +1013,14 @@ function Playback({
 			page: { workId: id, view: 'player', chapterId: loaded?.chapterId },
 			focus,
 		})
-	const edit = (position?: SentenceRef) =>
+	const edit = (position?: SentenceRef) => {
+		// 剧本的返回按钮和 Esc 都回到这条历史记录；重读位置可能与主线进度不同。
+		navigate('/player', {
+			replace: true,
+			state: { player: { workId: id, chapterId: loaded?.chapterId, position } },
+		})
 		navigate('/script', { state: { position, fromPlayer: true } })
+	}
 	return (
 		<main
 			className="nl-player play-root"
