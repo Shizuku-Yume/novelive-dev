@@ -89,7 +89,7 @@ test('设置页凭据输入与截图遮罩只使用 dummy 数据', async () => {
 		await dialog.getByLabel('供应商名称').fill('仅用于凭据遮罩验证')
 		await dialog.getByLabel('接入点格式').selectOption('openai-completions')
 		const endpoint = dialog.getByLabel('接口地址')
-		const apiKey = dialog.getByLabel('API Key')
+		const apiKey = dialog.getByLabel('API 密钥')
 		await enterSecret(endpoint, url)
 		await enterSecret(apiKey, key)
 		const endpointBox = await endpoint.boundingBox()
