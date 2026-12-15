@@ -138,8 +138,10 @@ export function Reader({
 			live = false
 		}
 	}, [workId, citation, fail])
+	const atWorkId = at?.workId
+	const atChapterId = at?.chapterId
 	useEffect(() => {
-		if (!at) return
+		if (!atWorkId || !atChapterId) return
 		let live = true
 		setError(undefined)
 		setSelected(undefined)
@@ -158,20 +160,29 @@ export function Reader({
 			} while (cursor)
 			setRows(page)
 		}
-		void load(at).catch((reason) => {
+		void load({ workId: atWorkId, chapterId: atChapterId }).catch((reason) => {
 			if (live) fail(reason)
 		})
 		return () => {
 			live = false
 		}
-	}, [at, fail])
+	}, [atWorkId, atChapterId, fail])
 	useEffect(() => {
 		if (!rows) return
 		const target = body.current?.querySelector('mark') ?? body.current
 		target?.scrollIntoView({ block: hits.length ? 'center' : 'start' })
 	}, [rows, hits])
 	useEffect(() => {
-		const clear = () => setSelected(undefined)
+		const clear = (event: Event) => {
+			if (
+				event.target instanceof Node &&
+				body.current &&
+				!event.target.contains(body.current)
+			) {
+				return
+			}
+			setSelected(undefined)
+		}
 		const check = () =>
 			setSelected(
 				body.current?.contains(document.getSelection()?.anchorNode ?? null)
@@ -345,8 +356,12 @@ export function Reader({
 							request.current++
 							setQuery('')
 							setLookup(false)
-							setHits([])
-							setAt({ workId: c.workId, chapterId: c.original })
+							setHits((prev) => (prev.length ? [] : prev))
+							setAt((prev) =>
+								prev?.workId === c.workId && prev.chapterId === c.original
+									? prev
+									: { workId: c.workId, chapterId: c.original },
+							)
 						}
 					}}
 				/>

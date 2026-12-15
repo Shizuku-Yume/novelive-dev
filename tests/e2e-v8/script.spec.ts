@@ -5,7 +5,7 @@ import { localCrew, onStudio } from './support/studio'
 
 test('C16 / B10 / R617：文档编辑、独立字段合并、应用与可玩发布', async () => {
 	test.setTimeout(360000)
-	await onStudio(test.info(), async (page, { workId }, shot) => {
+	await onStudio(test.info(), async (page, { workId }, shot, resize) => {
 		page.setDefaultTimeout(15000)
 		await publishV8Chapter(page, workId)
 		const button = (name: string) =>
@@ -53,7 +53,7 @@ test('C16 / B10 / R617：文档编辑、独立字段合并、应用与可玩发�
 		).toBe(clean.rows[0].revision)
 		expect((await player()).publication).toEqual(original.publication)
 		expect(await queue()).toEqual(priorTasks)
-		await page.setViewportSize({ width: 1920, height: 1080 })
+		await resize(1920, 1080)
 		await expect(ui.getByTestId('scene-aside')).toBeVisible()
 		await expect(ui.getByTestId('scene-aside')).toContainText('爱丽丝')
 		await line(1).fill('细雨落在长廊尽头。')

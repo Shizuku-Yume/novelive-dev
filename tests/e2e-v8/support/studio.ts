@@ -25,11 +25,17 @@ type Shot = (
 	focalPoint?: Locator,
 	verify?: (width: number) => Promise<void>,
 ) => Promise<void>
+type Resize = (width: number, height: number) => Promise<void>
 // Desktop is the default. Cloud CI may supply the real dev-bridge URL and
 // Chromium executable. Both drivers use the identical renderer and assertions.
 export async function onStudio(
 	info: TestInfo,
-	run: (page: Page, fixture: Fixture, shot: Shot) => Promise<void>,
+	run: (
+		page: Page,
+		fixture: Fixture,
+		shot: Shot,
+		resize: Resize,
+	) => Promise<void>,
 	source?: ((root: string) => Promise<string>) | string,
 ) {
 	const url = process.env.NL_STUDIO_WEB
@@ -73,37 +79,45 @@ export async function onStudio(
 		await page.getByRole('button', { name: title, exact: true }).first().click()
 		await page.getByTestId('open-studio').click()
 		await expect(page.getByTestId('chapter-board')).toContainText('雨中的提灯')
-		await run(page, fixture, async (name, focalPoint, verify) => {
-			await expect(page.locator('body')).not.toContainText(
-				/\b[0-9a-f]{8}-[0-9a-f-]{27,}|\b(?:invalid_config|network_error|chapter_paint|model_stream_idle|asset_failure)\b|\{"[a-zA-Z]+":/,
-			)
+		const resize: Resize = (width, height) =>
+			'firstWindow' in app
+				? resizeV8Window(app, page, width, height)
+				: page.setViewportSize({ width, height })
+		await run(
+			page,
+			fixture,
+			async (name, focalPoint, verify) => {
+				await expect(page.locator('body')).not.toContainText(
+					/\b[0-9a-f]{8}-[0-9a-f-]{27,}|\b(?:invalid_config|network_error|chapter_paint|model_stream_idle|asset_failure)\b|\{"[a-zA-Z]+":/,
+				)
 
-			const dir = process.env.NL_SHOTS_DIR
-			if (!dir) return verify?.(await page.evaluate(() => innerWidth))
-			await mkdir(dir, { recursive: true })
-			for (const { width, height, label } of V8_VIEWPORTS) {
-				if ('firstWindow' in app) await resizeV8Window(app, page, width, height)
-				else await page.setViewportSize({ width, height })
-				for (const theme of V8_THEMES) {
-					await setTheme(page, theme)
-					await waitFontsAndImages(page)
-					await verify?.(width)
-					if (focalPoint) {
-						await focalPoint.scrollIntoViewIfNeeded()
-						await expect(focalPoint).toBeInViewport()
+				const dir = process.env.NL_SHOTS_DIR
+				if (!dir) return verify?.(await page.evaluate(() => innerWidth))
+				await mkdir(dir, { recursive: true })
+				for (const { width, height, label } of V8_VIEWPORTS) {
+					await resize(width, height)
+					for (const theme of V8_THEMES) {
+						await setTheme(page, theme)
+						await waitFontsAndImages(page)
+						await verify?.(width)
+						if (focalPoint) {
+							await focalPoint.scrollIntoViewIfNeeded()
+							await expect(focalPoint).toBeInViewport()
+						}
+						const image = await page.screenshot({
+							path: join(dir, name + '-' + label + '-' + theme + '.png'),
+							animations: 'disabled',
+							caret: 'hide',
+						})
+						expect(await sharp(image).metadata()).toMatchObject({
+							width,
+							height,
+						})
 					}
-					const image = await page.screenshot({
-						path: join(dir, name + '-' + label + '-' + theme + '.png'),
-						animations: 'disabled',
-						caret: 'hide',
-					})
-					expect(await sharp(image).metadata()).toMatchObject({
-						width,
-						height,
-					})
 				}
-			}
-		})
+			},
+			resize,
+		)
 		expect(errors).toEqual([])
 	} catch (reason) {
 		console.error(await page.locator('body').textContent(), errors)
