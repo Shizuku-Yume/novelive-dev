@@ -24,6 +24,8 @@ import {
 	publishItems,
 	readWorkMemberOverrides,
 	recoverDecisions,
+	recoverPlaceholderPublications,
+	recoverUndispatchedSessionTurns,
 	refreshQueueReceipts,
 	recordExternalAssetReplaced as runRecordExternalAssetReplaced,
 	recordManualChapterSave as runRecordManualChapterSave,
@@ -159,7 +161,14 @@ export class CrewAppRuntime {
 				this.deps.verifyModelRequest,
 			)
 			scheduler.queue.restore(workId)
+			await recoverPlaceholderPublications(this.handlerContext, project, workId)
 			await recoverDecisions(this.handlerContext, project, workId)
+			if (!this.manuallyStoppedWorks.has(workId))
+				await recoverUndispatchedSessionTurns(
+					this.handlerContext,
+					project,
+					workId,
+				)
 		})()
 		this.restored.set(workId, task)
 		return task

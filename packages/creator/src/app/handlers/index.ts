@@ -31,6 +31,7 @@ import { workSettingsHandlerModule } from './work-settings'
 import { workflowHandlerModule } from './workflow'
 import { writerHandlerModule } from './writer'
 
+export { recoverPlaceholderPublications } from './assets'
 export { recoverDecisions, refreshQueueReceipts } from './decisions'
 export {
 	CREW_TOOL_DISPLAY_OPTIONS,
@@ -45,6 +46,7 @@ export {
 	recordManualChapterSave,
 } from './external-sync'
 export { publishItems } from './items'
+export { recoverUndispatchedSessionTurns } from './sessions'
 export type {
 	CapabilityHandlerModule,
 	CommandRegistryLike,

@@ -30,6 +30,7 @@ import {
 	stopTarget,
 } from '../rework'
 import { prepareScript, stopExecution, withChapterWriteLock } from '../script'
+import { outlineImpact } from './outline'
 
 type Key = CommandInput<'editor.previewImpact'>
 function find(p: DomainProject, { workId, draftId }: Key) {
@@ -361,7 +362,16 @@ async function prepare(p: DomainProject, key: Key) {
 			) + '\n',
 		)
 	} else if (outline) {
-		layout = await prepareOutline(p, workId, outline)
+		layout = await prepareOutline(
+			p,
+			workId,
+			outline,
+			kind === 'review' && ownerId === 'outline' ? 'impact' : 'approval',
+		)
+		const own = layout.plans.get(workId)
+		const changed = own
+			? await outlineImpact(p, impact, own.before, own.after)
+			: new Set<string>()
 		for (const [id, plan] of layout.plans) {
 			add(id, plan.before, plan.after)
 			for (const [originalId, redirect] of plan.redirects)
@@ -390,7 +400,9 @@ async function prepare(p: DomainProject, key: Key) {
 						: null,
 					value,
 				)
-		affected = (r) => successorMap.some((t) => t.originalId === r.chapterId)
+		affected = (r) =>
+			(!!r.chapterId && changed.has(r.chapterId)) ||
+			successorMap.some((t) => t.originalId === r.chapterId)
 	} else if (illustrations) {
 		const rows = illustrationSources(p, workId)
 		if (
@@ -470,11 +482,21 @@ export async function applyDraft(
 				if (!isDeepStrictEqual(find(p, i), draft)) invalid('草稿在提交时改变。')
 				consumeDraft(p, draft)
 				const restart = new Set<string>()
+				// A restart has no successor for a chapter deliberately moved
+				// out of adaptation. Cancel its old work without enqueuing it again.
+				const excluded = new Set(
+					layout?.plans
+						.get(workId)
+						?.after.filter((c) => !c.participatesInAdaptation)
+						.map((c) => c.chapterId),
+				)
 				for (const t of impact.affectedTasks) {
 					const row = p.database
 						.prepare('SELECT status FROM task_execution WHERE execution_id=?')
 						.get(t.executionId)
 					if (row?.status !== t.status) invalid('在途任务已改变。')
+					const removing =
+						!!t.inputRef.chapterId && excluded.has(t.inputRef.chapterId)
 					if (choice !== 'restart_new') {
 						p.database
 							.prepare('INSERT OR IGNORE INTO detached_execution VALUES(?)')
@@ -489,6 +511,7 @@ export async function applyDraft(
 					) {
 						const { plan } = readBatch(p, workId, t.batchId)
 						cancel.push(stopTarget(p, workId, t.executionId))
+						if (removing) continue
 						if (t.inputRef.assetId) {
 							const next = preview(p, {
 								workId,
@@ -520,6 +543,7 @@ export async function applyDraft(
 						cancel.push(() => stopExecution(t.executionId))
 						if (t.sessionId) abortSessionIds.push(t.sessionId)
 					}
+					if (removing) continue
 					if (t.inputRef.assetId) redraw.add(t.inputRef.assetId)
 					else if (t.inputRef.chapterId) restart.add(t.inputRef.chapterId)
 				}

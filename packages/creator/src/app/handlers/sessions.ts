@@ -352,6 +352,62 @@ async function prepareSessionTurn(
 	}
 }
 
+/**
+ * A session send records the user message and execution together, before any
+ * model request. Only that never-started execution can be dispatched here.
+ */
+export async function recoverUndispatchedSessionTurns(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	workId: string,
+) {
+	if (!ctx.deps.resolveModel) return
+	const rows = project.database
+		.prepare(`SELECT e.execution_id,e.session_id,e.tail_entry_id
+			FROM task_execution e JOIN session_entry m
+			ON m.entry_id=e.tail_entry_id AND m.session_id=e.session_id
+			WHERE e.work_id=? AND e.status='queued' AND e.task_kind IS NULL
+			AND e.task_id=e.tail_entry_id AND m.execution_id=e.execution_id
+			AND m.kind='message' AND m.actor='user'
+			AND NOT EXISTS(SELECT 1 FROM model_request r WHERE r.execution_id=e.execution_id)
+			ORDER BY e.rowid`)
+		.all(workId)
+	for (const row of rows) {
+		const executionId = String(row.execution_id)
+		const sessionId = String(row.session_id)
+		try {
+			await ctx.withWorkTurn(workId, async (turn) => {
+				turn.sessionId = sessionId
+				const session = requireSession(project, workId, sessionId)
+				const entry = project.store
+					.listSessionEntries(sessionId)
+					.find((value) => value.entryId === row.tail_entry_id)
+				if (!entry || ctx.activeSessionTurns.has(sessionId)) return
+				const start = await prepareSessionTurn(
+					ctx,
+					project,
+					workId,
+					session,
+					turn,
+					{
+						focus: entry.focus,
+						fast: isPlainRecord(entry.content) && entry.content.fast === true,
+					},
+				)
+				await start(executionId)
+			})
+		} catch (error) {
+			// Keep the durable row queued if we cannot prepare this turn. Other
+			// sessions and the library must remain available without a model.
+			console.warn(
+				'Could not recover an undispatched session turn',
+				executionId,
+				error instanceof Error ? error.name : 'UnknownError',
+			)
+		}
+	}
+}
+
 function assertScope(input: CommandInput<'session.open'>) {
 	if (input.role === 'producer' || input.anchorKind !== 'rule_topic') return
 	const kinds = getRoleDefinition(input.role).supportedFocusKinds
@@ -728,7 +784,10 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								effectiveAt,
 								executionId,
 								taskId: live ? undefined : entryId,
-								content: contentForStorage(content, input.mode),
+								content: {
+									...contentForStorage(content, input.mode),
+									...(input.fast ? { fast: true } : {}),
+								},
 							})
 						},
 						dispatch: start,

@@ -276,6 +276,9 @@ export async function prepareWriterExecution(
 					: {}),
 				...(saved
 					? {
+							...(draft.context && draft.prevChapterId
+								? { contextChapterId: draft.prevChapterId }
+								: {}),
 							validatedOutputRef: {
 								chapterId: saved.chapterId,
 								sceneIds: saved.sceneIds,

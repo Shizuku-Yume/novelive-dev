@@ -32,6 +32,20 @@ export async function requestIdentity(
 	rebindIds = false,
 ) {
 	const ids: string[] = []
+	// Writer allocates fresh eight-hex scene IDs on import. Bind only IDs
+	// introduced by script_read_chapter, tool arguments and art_direct receipts, not
+	// arbitrary eight-hex content (colours, checksums or asset names).
+	const scenes: string[] = []
+	function sceneRefs(text: string) {
+		if (!scenes.length) return text
+		return text.replace(
+			/(--- 场景 |已完成场景「[^「」/]+\/|\\?"sceneId\\?"\s*:\s*\\?")([0-9a-f]{8})(?=：|」调度规划|\\?")/g,
+			(value, prefix, id) => {
+				const index = scenes.indexOf(id)
+				return index < 0 ? value : prefix + '[replay-scene-' + index + ']'
+			},
+		)
+	}
 	const url = new URL(request.url)
 	const secrets = [
 		request.headers.get('authorization')?.replace(/^\S+\s+/, ''),
@@ -58,7 +72,7 @@ export async function requestIdentity(
 			: text
 		for (const [index, id] of ids.entries())
 			text = text.replaceAll(id, `[replay-uuid-${index}]`)
-		return text
+		return sceneRefs(text)
 	}
 	const path = scrub(url.pathname + url.search)
 	const method = request.method
@@ -122,6 +136,17 @@ export async function requestIdentity(
 					) ?? [],
 				),
 			)
+		if (rebindIds) {
+			scenes.push(
+				...new Set(
+					Array.from(
+						canonical.matchAll(/--- 场景 ([0-9a-f]{8})：/g),
+						(match) => match[1],
+					),
+				),
+			)
+			canonical = sceneRefs(canonical)
+		}
 		canonical = canonical
 			.replace(
 				/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
@@ -136,9 +161,14 @@ export async function requestIdentity(
 		.digest('hex')
 		.slice(0, 16)
 	const restore = (text: string) =>
-		text.replace(
-			/\[replay-uuid-(\d+)\]/g,
-			(token, index) => ids[Number(index)] ?? token,
-		)
+		text
+			.replace(
+				/\[replay-scene-(\d+)\]/g,
+				(token, index) => scenes[Number(index)] ?? token,
+			)
+			.replace(
+				/\[replay-uuid-(\d+)\]/g,
+				(token, index) => ids[Number(index)] ?? token,
+			)
 	return { key, method, path, reqHash: hash(canonical), scrub, restore }
 }

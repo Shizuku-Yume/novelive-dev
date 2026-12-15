@@ -70,6 +70,55 @@ export async function refreshAssetPublications(
 		missingRefs: [...new Set(publications.flatMap((p) => p.missingRefs))],
 	}
 }
+async function finishPlaceholderPublication(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+	failedAttemptId: string,
+) {
+	const row = project.database
+		.prepare(`SELECT json_extract(result_ref,'$.expectedRevision') AS revision
+			FROM asset_resolution WHERE work_id=? AND failed_attempt_id=?
+			AND choice='placeholder' AND json_extract(result_ref,'$.publicationPending')=1`)
+		.get(workId, failedAttemptId)
+	if (!row) return
+	const result = await refreshAssetPublications(ctx, project, workId, assetId)
+	project.database
+		.prepare(`UPDATE asset_resolution SET result_ref=? WHERE work_id=? AND failed_attempt_id=?
+			AND json_extract(result_ref,'$.publicationPending')=1`)
+		.run(
+			JSON.stringify({ ...result, expectedRevision: row.revision }),
+			workId,
+			failedAttemptId,
+		)
+	return result
+}
+
+export async function recoverPlaceholderPublications(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	workId: string,
+) {
+	const rows = project.database
+		.prepare(`SELECT r.failed_attempt_id,a.asset_id FROM asset_resolution r
+			JOIN asset_attempt a ON a.work_id=r.work_id AND a.attempt_id=r.failed_attempt_id
+			WHERE r.work_id=? AND r.choice='placeholder'
+			AND json_extract(r.result_ref,'$.publicationPending')=1 ORDER BY r.rowid`)
+		.all(workId)
+	for (const row of rows) {
+		const id = String(row.failed_attempt_id)
+		await project.locks.withLock(`failure:${workId}:${id}`, () =>
+			finishPlaceholderPublication(
+				ctx,
+				project,
+				workId,
+				String(row.asset_id),
+				id,
+			),
+		)
+	}
+}
 export function receipt(project: DomainProject, input: FailureBinding) {
 	const resolution = selectedResolution(project, input)!
 	const attempt = getAttempt(project, input.workId, resolution.attemptId)
@@ -102,6 +151,14 @@ async function local(
 		async () => {
 			const selected = selectedResolution(project, input)
 			if (selected) {
+				if (selected.choice === 'placeholder')
+					await finishPlaceholderPublication(
+						ctx,
+						project,
+						workId,
+						assetId,
+						input.failedAttemptId,
+					)
 				const stored = project.database
 					.prepare(
 						'SELECT result_ref FROM asset_resolution WHERE failed_attempt_id=?',
@@ -209,6 +266,9 @@ async function local(
 					},
 					onRecord() {
 						db.prepare(
+							"UPDATE asset_resolution SET result_ref=json_set(result_ref,'$.publicationPending',1) WHERE work_id=? AND failed_attempt_id=?",
+						).run(workId, a.attemptId)
+						db.prepare(
 							"UPDATE asset_attempt SET status='placeholder',updated_at=? WHERE attempt_id=?",
 						).run(Date.now(), a.attemptId)
 						db.prepare(
@@ -234,20 +294,25 @@ async function local(
 					},
 				})
 			}
-			const result = await refreshAssetPublications(
-				ctx,
-				project,
-				workId,
-				assetId,
-			)
+			const result =
+				choice === 'placeholder'
+					? (await finishPlaceholderPublication(
+							ctx,
+							project,
+							workId,
+							assetId,
+							a.attemptId,
+						))!
+					: await refreshAssetPublications(ctx, project, workId, assetId)
 			if (choice === 'skip' && result.missingRefs.includes(assetId)) {
 				db.prepare(
 					`UPDATE crew_item SET source_kind='missing',status='open',reason='本章仍缺少必需的画面',impact='补齐后才能发布本稿。',actions='["replace"]',failed_attempt_id=NULL WHERE work_id=? AND item_id=?`,
 				).run(workId, itemId)
 			}
-			db.prepare(
-				'UPDATE asset_resolution SET result_ref=? WHERE failed_attempt_id=?',
-			).run(JSON.stringify({ ...result, expectedRevision }), a.attemptId)
+			if (choice !== 'placeholder')
+				db.prepare(
+					'UPDATE asset_resolution SET result_ref=? WHERE failed_attempt_id=?',
+				).run(JSON.stringify({ ...result, expectedRevision }), a.attemptId)
 			const selectedReceipt = receipt(project, input)
 			ctx.publishWorkEvent(workId, {
 				type: 'workflow.assetChanged',

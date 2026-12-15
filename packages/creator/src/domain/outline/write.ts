@@ -131,6 +131,7 @@ export async function prepareOutline(
 	project: DomainProject,
 	workId: string,
 	selection: OutlineSelection,
+	entry: 'approval' | 'impact' = 'approval',
 ) {
 	const bases = validateBases(project, workId, selection)
 	const { volumes, works } = await catalog(project)
@@ -236,6 +237,7 @@ export async function prepareOutline(
 			if (
 				prev &&
 				prev.participatesInAdaptation !== c.participatesInAdaptation &&
+				(entry !== 'impact' || id !== workId) &&
 				(prev.status !== 'pending' || prev.published)
 			)
 				outlineConflict('本章已有制作记录，请先预览改编范围变化的影响。')
