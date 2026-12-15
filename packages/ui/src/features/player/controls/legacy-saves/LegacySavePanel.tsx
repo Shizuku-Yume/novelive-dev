@@ -4,7 +4,8 @@ import type {
 	SaveSlot,
 } from '@novelive/player/contract'
 import { slotKey } from '@novelive/player/progress'
-import { useEffect, useMemo, useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatChapterLabel } from '../../../../format/chapter'
 import {
@@ -57,6 +58,12 @@ export function LegacySavePanel({
 	const [target, setTarget] = useState<DeleteTarget | null>(null)
 	const [confirmAll, setConfirmAll] = useState(false)
 	const [busy, setBusy] = useState(false)
+	const [expanded, setExpanded] = useState(false)
+	const panel = useRef<HTMLElement>(null)
+
+	useEffect(() => {
+		if (expanded) panel.current?.scrollIntoView({ block: 'nearest' })
+	}, [expanded])
 
 	useEffect(() => {
 		let active = true
@@ -163,67 +170,88 @@ export function LegacySavePanel({
 		setConfirmAll(false)
 	}
 
-	if (!groups.length && !error) return null
+	if (!groups.length) return error ? <ErrorNotice error={error} /> : null
 	return (
-		<section className={styles.legacySavesPanel} aria-label={t('旧版本存档')}>
-			<h3>{t('旧版本存档')}</h3>
-			<p className={styles.explanation}>
-				{t(
-					'这部作品已更新到新版本，这些存档无法在新版本中读取。删除它们不影响当前的阅读进度。',
-				)}
-			</p>
+		<section
+			ref={panel}
+			className={styles.legacySavesPanel}
+			aria-label={t('旧版本存档')}
+		>
 			{error && <ErrorNotice error={error} />}
-			{groups.map(({ version, saves }) => (
-				<section
-					key={version}
-					aria-label={t('旧版本的存档（版本 {{version}}）', { version })}
+			<h3>
+				<Button
+					size="sm"
+					variant="ghost"
+					icon={expanded ? ChevronDown : ChevronRight}
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
 				>
-					<h4>{t('旧版本的存档（版本 {{version}}）', { version })}</h4>
-					<ul>
-						{saves.map((entry) => {
-							const { slot, savedAt } = entry
-							const key = `${version}/${slotKey(slot)}`
-							const name =
-								slot.kind === 'quick'
-									? t('快速存档')
-									: t('存档 {{index}}', { index: slot.slot })
-							return (
-								<li className={`hover-row ${styles.legacySaveRow}`} key={key}>
-									<span className={styles.rowText}>
-										<span className={styles.rowTitle}>{name}</span>
-										<span className={styles.rowMeta}>{entryMeta(entry)}</span>
-									</span>
-									<time dateTime={savedAt}>{formatSaveTime(savedAt)}</time>
-									<span className="row-actions">
-										<Button
-											size="sm"
-											variant="ghost"
-											aria-label={t('删除版本 {{version}} 的{{name}}', {
-												version,
-												name,
-											})}
-											disabled={busy}
-											onClick={() => setTarget({ version, slot })}
+					{t('旧版本存档')}
+				</Button>
+			</h3>
+			{expanded && (
+				<>
+					<p className={styles.explanation}>
+						{t(
+							'这部作品已更新到新版本，这些存档无法在新版本中读取。删除它们不影响当前的阅读进度。',
+						)}
+					</p>
+					{groups.map(({ version, saves }) => (
+						<section
+							key={version}
+							aria-label={t('旧版本的存档（版本 {{version}}）', { version })}
+						>
+							<h4>{t('旧版本的存档（版本 {{version}}）', { version })}</h4>
+							<ul>
+								{saves.map((entry) => {
+									const { slot, savedAt } = entry
+									const key = `${version}/${slotKey(slot)}`
+									const name =
+										slot.kind === 'quick'
+											? t('快速存档')
+											: t('存档 {{index}}', { index: slot.slot })
+									return (
+										<li
+											className={`hover-row ${styles.legacySaveRow}`}
+											key={key}
 										>
-											{t('删除')}
-										</Button>
-									</span>
-								</li>
-							)
-						})}
-					</ul>
-				</section>
-			))}
-			{groups.length > 0 && (
-				<div className={styles.bulkRow}>
-					<Button
-						variant="ghost"
-						disabled={busy}
-						onClick={() => setConfirmAll(true)}
-					>
-						{t('全部删除')}
-					</Button>
-				</div>
+											<span className={styles.rowText}>
+												<span className={styles.rowTitle}>{name}</span>
+												<span className={styles.rowMeta}>
+													{entryMeta(entry)}
+												</span>
+											</span>
+											<time dateTime={savedAt}>{formatSaveTime(savedAt)}</time>
+											<span className="row-actions">
+												<Button
+													size="sm"
+													variant="ghost"
+													aria-label={t('删除版本 {{version}} 的{{name}}', {
+														version,
+														name,
+													})}
+													disabled={busy}
+													onClick={() => setTarget({ version, slot })}
+												>
+													{t('删除')}
+												</Button>
+											</span>
+										</li>
+									)
+								})}
+							</ul>
+						</section>
+					))}
+					<div className={styles.bulkRow}>
+						<Button
+							variant="ghost"
+							disabled={busy}
+							onClick={() => setConfirmAll(true)}
+						>
+							{t('全部删除')}
+						</Button>
+					</div>
+				</>
 			)}
 			{target !== null && (
 				<ConfirmBar

@@ -1,7 +1,9 @@
 .legacySavesPanel {
 	display: grid;
 	gap: var(--space-3);
-	padding-block-end: var(--space-3);
+	margin-top: var(--space-2);
+	padding-block: var(--space-2);
+	border-top: 1px solid var(--divider);
 }
 
 .legacySavesPanel :is(h3, h4, p, ul) {

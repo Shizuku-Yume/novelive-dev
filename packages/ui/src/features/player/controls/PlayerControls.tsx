@@ -53,19 +53,11 @@ export function PlayerControls(props: PlayerControlsProps) {
 		nextChapter,
 		onReplayChapter,
 		onProducer,
-		producerOpen,
+		onCloseProducer,
 	} = props
 	const state = usePlayerControlState(props)
-	const {
-		screen,
-		setScreen,
-		hidden,
-		settings,
-		auto,
-		notice,
-		chapterThumbs,
-		panel,
-	} = state
+	const { screen, setScreen, hidden, settings, auto, chapterThumbs, panel } =
+		state
 	const title =
 		screen === 'menu'
 			? t('系统菜单')
@@ -111,11 +103,6 @@ export function PlayerControls(props: PlayerControlsProps) {
 	) : null
 	return (
 		<>
-			{notice && !screen && (
-				<p className="play-progress-notice" role="status">
-					{notice}
-				</p>
-			)}
 			{!hidden && (
 				<EndOverlays
 					waiting={waiting}
@@ -132,8 +119,9 @@ export function PlayerControls(props: PlayerControlsProps) {
 					onReplayChapter={onReplayChapter}
 				/>
 			)}
-			{!hidden && !screen && !producerOpen && controller && (
+			{!hidden && !screen && controller && (
 				<QuickBar
+					onCloseProducer={onCloseProducer}
 					state={state}
 					settings={settings}
 					canSave={canSave}
@@ -164,7 +152,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 						onKeyDown={(event) => {
 							if (event.key === 'Tab') {
 								const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
-									'button:not(:disabled, [hidden], .play-page-close), input:not(:disabled), select:not(:disabled)',
+									'button:not(:disabled, [hidden], [tabindex="-1"]), input:not(:disabled), select:not(:disabled)',
 								)
 								const first = nodes[0]
 								const last = nodes[nodes.length - 1]
@@ -183,12 +171,12 @@ export function PlayerControls(props: PlayerControlsProps) {
 						) : (
 							<header className="play-page-header">
 								<Button
-									variant="unstyled"
-									className="play-action play-page-close"
-									aria-label={t('返回游戏')}
+									variant="ghost"
+									icon={ChevronLeft}
+									className="play-focus-initial"
 									onClick={() => setScreen(null)}
 								>
-									{icon(ChevronLeft)}
+									{t('返回游戏')}
 								</Button>
 								<h2>
 									{icon(pageIcon, 22)}
@@ -248,16 +236,6 @@ export function PlayerControls(props: PlayerControlsProps) {
 								/>
 							)}
 						</ScrollArea>
-						{screen !== 'menu' && (
-							<Button
-								variant="unstyled"
-								type="button"
-								className="play-action play-focus-initial"
-								onClick={() => setScreen('menu')}
-							>
-								{t('返回菜单')}
-							</Button>
-						)}
 					</section>
 				</div>
 			)}

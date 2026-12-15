@@ -31,18 +31,6 @@
 	gap: var(--space-2);
 }
 
-.play-progress-notice {
-	position: absolute;
-	top: var(--space-4);
-	left: var(--space-4);
-	z-index: 5;
-	pointer-events: none;
-	padding: var(--space-3);
-	background: var(--color-surface-container-low);
-	color: var(--color-on-surface);
-	font-family: var(--font-body);
-}
-
 .play-controls-backdrop {
 	position: fixed;
 	inset: 0;
@@ -223,10 +211,12 @@
 }
 
 .play-quick-bar {
+	--play-quick-inset: 7%;
+	--play-quick-ink: var(--stage-ink);
+	--play-quick-shadow: var(--stage-ink-shadow);
 	position: absolute;
-	right: 7%;
+	right: var(--play-quick-inset);
 	bottom: var(--space-3);
-	left: 7%;
 	z-index: 3;
 	display: flex;
 	align-items: center;
@@ -249,40 +239,42 @@
 	border: none;
 	border-radius: var(--radius-control);
 	background: transparent;
-	color: color-mix(in srgb, var(--stage-ink) 62%, transparent);
+	color: color-mix(in srgb, var(--play-quick-ink) 82%, transparent);
 	cursor: pointer;
 	transition:
 		color var(--dur-base) var(--ease-out),
 		background var(--dur-base) var(--ease-out);
 }
 
-.play-player-surface[data-dialogue-style="paper"] ~ .play-quick-bar {
-	right: calc((100% - min(88%, 1060px)) / 2 + 20px);
-	bottom: 32px;
-	left: auto;
+.play-qbtn .play-control-icon {
+	filter: drop-shadow(0 0 2px var(--play-quick-shadow));
 }
 
-.play-player-surface[data-dialogue-style="paper"] ~ .play-quick-bar .play-qbtn {
-	color: var(--color-on-surface-variant);
+.play-root[data-producer-open] .play-quick-bar {
+	right: max(var(--play-quick-inset), var(--play-chat-edge));
 }
 
-.play-qbtn:hover {
-	background: color-mix(in srgb, var(--stage-ink) 12%, transparent);
-	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
+/* 纸笺始终是浅色。字幕或无对话框的帧没有纸面，仍在舞台上用白色。 */
+.play-player-surface[data-dialogue-style="paper"]:has(
+		[data-kind="dialogue"],
+		[data-kind="inner"],
+		[data-kind="narration"]
+	)
+	~ .play-quick-bar {
+	--play-quick-ink: var(--stage-frame);
+	--play-quick-shadow: var(--stage-ink);
+	--play-quick-inset: calc((100% - min(88%, 1060px)) / 2 + var(--space-px-20));
+	bottom: var(--space-6);
 }
 
-/* 播放层在暗色画面上，焦点环用亮纸白（tokens 的 35% 墨色在暗底上不可见） */
+.play-qbtn:is(:hover, :focus-visible, [aria-pressed="true"]):not(:disabled) {
+	background: color-mix(in srgb, var(--play-quick-ink) 14%, transparent);
+	color: var(--play-quick-ink);
+}
+
 .play-qbtn:focus-visible {
-	background: color-mix(in srgb, var(--stage-ink) 12%, transparent);
-	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
-	outline: var(--focus-ring-width) solid
-		color-mix(in srgb, var(--stage-ink) 70%, transparent);
+	outline: var(--focus-ring-width) solid var(--play-quick-ink);
 	outline-offset: var(--focus-ring-offset);
-}
-
-.play-qbtn[aria-pressed="true"] {
-	background: color-mix(in srgb, var(--color-primary) 30%, transparent);
-	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
 }
 
 .play-qbtn:disabled {
@@ -331,7 +323,7 @@
 	width: var(--space-px-1);
 	height: var(--space-4);
 	margin: 0 var(--space-1);
-	background: color-mix(in srgb, var(--stage-ink) 20%, transparent);
+	background: color-mix(in srgb, var(--play-quick-ink) 30%, transparent);
 }
 
 .play-play-indicator {
@@ -370,6 +362,7 @@
 	gap: var(--space-1);
 	border-radius: var(--radius-shell);
 	box-shadow: var(--shadow-pop);
+	backdrop-filter: blur(16px);
 }
 
 .play-menu-title {
@@ -421,7 +414,7 @@
 
 .play-controls-screen {
 	align-items: stretch;
-	padding: var(--space-7) var(--space-6) var(--space-6);
+	padding: var(--space-5) var(--space-6) var(--space-4);
 	background-color: var(--veil-90);
 	background-image: var(--page-texture);
 	backdrop-filter: blur(20px);
@@ -459,19 +452,17 @@
 	letter-spacing: 0.06em;
 }
 
-.play-controls-panel .play-page-close {
-	width: var(--nav-row-h);
-	min-height: var(--nav-row-h);
-	justify-content: center;
-	padding: 0;
-	border-radius: 50%;
+/* 两行三列按场景图格限宽，分页跟在网格后一起卷动。 */
+.play-controls-screen
+	.play-controls-panel:is([data-screen="save"], [data-screen="load"]) {
+	width: min(calc(3 * var(--tile-scene-w) + 2 * var(--space-4)), 100%);
 }
 
 .play-controls-screen .play-save-grid .play-action {
 	min-height: 0;
 	padding: var(--space-2);
 	gap: var(--space-1);
-	border: var(--glass-border);
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-inset);
 	background: var(--white-90);
 	font-size: var(--text-14);
@@ -640,6 +631,7 @@ img.play-chapter-thumb {
 .play-controls-screen .play-controls-panel .play-save-grid .play-action {
 	padding: 0;
 	gap: 0;
+	align-items: stretch;
 	overflow: hidden;
 	border-radius: var(--radius-card);
 	background: var(--panel-70);
@@ -687,16 +679,12 @@ img.play-chapter-thumb {
 }
 
 .play-save-pages {
-	position: sticky;
-	bottom: 0;
-	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-2);
-	margin-top: var(--space-5);
-	padding-block: var(--space-2);
-	background: var(--veil-95);
+	margin-top: var(--space-3);
+	padding-block: var(--space-1);
 }
 
 .play-controls-screen .play-controls-panel .play-save-pages .play-action {
@@ -744,14 +732,15 @@ img.play-chapter-thumb {
 .play-controls-screen .play-controls-panel .play-quicksave-strip .play-action {
 	position: relative;
 	display: grid;
-	grid-template-columns: var(--composer-max-h) minmax(0, 1fr);
-	grid-template-rows: auto auto auto;
-	column-gap: var(--space-4);
+	grid-template-columns: var(--tile-expression) minmax(0, 1fr);
+	grid-template-rows: 1fr 1fr;
+	gap: var(--space-1) var(--space-4);
 	width: 100%;
 	min-height: 0;
 	padding: var(--space-2);
+	padding-right: calc(var(--space-8) + var(--space-2));
 	overflow: hidden;
-	border: var(--glass-border);
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-card);
 	background: var(--panel-70);
 	box-shadow: var(--shadow-glass);
@@ -771,7 +760,7 @@ img.play-chapter-thumb {
 	.play-controls-panel
 	.play-quicksave-strip
 	.play-save-empty {
-	grid-row: 1 / 4;
+	grid-row: 1 / 3;
 	width: 100%;
 	height: auto;
 	aspect-ratio: calc(var(--tile-scene-w) / var(--tile-scene-h));
@@ -817,6 +806,7 @@ img.play-chapter-thumb {
 	.play-controls-panel
 	.play-quicksave-strip
 	.play-save-meta {
+	align-self: start;
 	padding: 0;
 	color: var(--color-outline);
 	font-size: var(--text-12);
@@ -876,13 +866,13 @@ img.play-chapter-thumb {
 	padding: 0;
 	border: var(--glass-border);
 	border-radius: var(--radius-control);
-	background: var(--white-90);
+	background: var(--surface-overlay);
 	color: var(--color-on-surface);
 	cursor: pointer;
 }
 
 .play-save-action:hover {
-	background: var(--white-100, var(--white-90));
+	background: var(--surface-raised);
 	box-shadow: var(--shadow-pop);
 }
 

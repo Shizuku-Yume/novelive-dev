@@ -1,9 +1,15 @@
 import type { DecisionRef, MessageFocusDto } from '@novelive/creator/contract'
-import { Check, MessageCircle, NotebookPen, X } from 'lucide-react'
+import { Check, Layers, MessageCircle, NotebookPen, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
-import { Button, CREW_ROLE_META, IconButton, useToast } from '../../kit'
+import {
+	Button,
+	CREW_ROLE_META,
+	IconButton,
+	ScrollArea,
+	useToast,
+} from '../../kit'
 import { openItems } from '../sessions'
 
 const t = scoped('player')
@@ -186,53 +192,69 @@ export function PlayActions({
 		<div className="play-play-actions" data-panel={open || undefined}>
 			{open ? (
 				<>
-					<IconButton
-						className="play-action"
-						icon={X}
-						label={t('关闭会话')}
-						onClick={() => {
-							setLayerFocus(undefined)
-							close()
-						}}
-					/>
-					<Button
-						className="play-action"
-						size="sm"
-						variant="ghost"
-						onClick={() => {
-							setLayerFocus(undefined)
-							ask()
-						}}
-					>
-						{t('当前句')}
-					</Button>
-					{(layerFocus
-						? (['painter', 'art_supervisor'] as const)
-						: (['writer', 'director'] as const)
-					).map((role) => (
+					<div className="play-focus-row">
 						<Button
-							key={role}
-							className="play-action"
 							size="sm"
-							variant="ghost"
-							onClick={() => ask(layerFocus, role)}
+							variant={layerFocus ? 'ghost' : 'secondary'}
+							aria-pressed={!layerFocus}
+							onClick={() => {
+								setLayerFocus(undefined)
+								ask()
+							}}
 						>
-							{CREW_ROLE_META[role].label}
+							{t('当前句')}
 						</Button>
-					))}
-					{layers.length > 0 && <span>{t('舞台图层')}</span>}
-					{layers.map((layer) => (
-						<Button
-							key={layer.id}
-							className="play-action"
-							disabled={pendingLayer !== undefined}
-							variant="ghost"
+						<IconButton
 							size="sm"
-							onClick={() => void askLayer(layer)}
-						>
-							{layer.label}
-						</Button>
-					))}
+							icon={X}
+							label={t('关闭会话')}
+							onClick={() => {
+								setLayerFocus(undefined)
+								close()
+							}}
+						/>
+					</div>
+					<div className="play-focus-roles">
+						{(layerFocus
+							? (['painter', 'art_supervisor'] as const)
+							: (['writer', 'director'] as const)
+						).map((role) => (
+							<Button
+								key={role}
+								size="sm"
+								variant="ghost"
+								onClick={() => ask(layerFocus, role)}
+							>
+								{CREW_ROLE_META[role].label}
+							</Button>
+						))}
+					</div>
+					{layers.length > 0 && (
+						<>
+							<span className="play-layer-title">
+								<Layers size={14} strokeWidth={1.8} aria-hidden="true" />
+								{t('舞台图层')}
+							</span>
+							<ScrollArea>
+								<div className="play-layer-list">
+									{layers.map((layer) => (
+										<Button
+											key={layer.id}
+											disabled={pendingLayer !== undefined}
+											variant={
+												layerFocus?.id === layer.id ? 'secondary' : 'ghost'
+											}
+											aria-pressed={layerFocus?.id === layer.id}
+											size="sm"
+											onClick={() => void askLayer(layer)}
+										>
+											{layer.label}
+										</Button>
+									))}
+								</div>
+							</ScrollArea>
+						</>
+					)}
 				</>
 			) : (
 				<>

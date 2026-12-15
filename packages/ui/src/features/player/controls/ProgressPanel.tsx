@@ -335,7 +335,7 @@ export function ProgressPanel({
 					<Button
 						variant="unstyled"
 						type="button"
-						className="play-action play-save-action"
+						className="play-save-action"
 						// 存档网格里每个格子都带行内动作时 Tab 链会膨胀到数百站、
 						// 把分页与槽位本身淹没；菜单键盘契约要求分页少数几站可达、
 						// 网格末位循环回退落在槽位按钮上。行内动作因此不进 Tab 链
@@ -356,7 +356,7 @@ export function ProgressPanel({
 					<Button
 						variant="unstyled"
 						type="button"
-						className="play-action play-save-action"
+						className="play-save-action"
 						tabIndex={-1}
 						aria-label={t('删除存档')}
 						onClick={(event) => {
@@ -375,14 +375,6 @@ export function ProgressPanel({
 	return (
 		<>
 			{failure && <ErrorNotice error={failure} />}
-			{view === 'load' && legacySaves && (
-				<LegacySavePanel
-					key={workId}
-					workId={workId}
-					chapters={chapters}
-					actions={legacySaves}
-				/>
-			)}
 			{page === 0 && (
 				<div className="play-quicksave-strip">
 					<Button
@@ -518,6 +510,14 @@ export function ProgressPanel({
 					<ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
 				</Button>
 			</nav>
+			{view === 'load' && legacySaves && (
+				<LegacySavePanel
+					key={workId}
+					workId={workId}
+					chapters={chapters}
+					actions={legacySaves}
+				/>
+			)}
 			{deleteTarget !== null && (
 				<ConfirmBar
 					testId="delete-slot"

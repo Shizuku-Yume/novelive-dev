@@ -2,7 +2,8 @@
 	position: fixed;
 	inset: 0;
 	overflow: hidden;
-	background: var(--color-background);
+	background: var(--stage-frame);
+	--play-chat-edge: calc(var(--chat-width) + 2 * var(--chat-gap));
 	color: var(--color-on-surface);
 	font-family: var(--font-body);
 	/* 阅读字号的作品级默认：设置生效后由 JS 在 host 上覆写同名字段 */
@@ -103,12 +104,17 @@
 	animation: play-next-bob 1.5s ease-in-out infinite;
 }
 
-.play-player-surface[data-dialogue-style="paper"] ~ .play-next-glyph {
-	color: var(--color-primary);
-}
-
 .play-player-surface[data-ui-hidden="true"] ~ .play-next-glyph {
 	display: none;
+}
+
+.play-player-surface[data-dialogue-style="paper"]:has(
+		[data-kind="dialogue"],
+		[data-kind="inner"],
+		[data-kind="narration"]
+	)
+	~ .play-next-glyph {
+	color: var(--stage-frame);
 }
 
 @keyframes play-next-bob {
@@ -139,14 +145,60 @@
 	align-items: center;
 	gap: var(--space-2);
 }
-.play-play-actions .play-action:not(:hover) {
+
+.play-play-actions:not([data-panel]) .play-action {
 	color: var(--stage-ink);
 	filter: drop-shadow(0 1px 2px var(--stage-ink-shadow));
 }
+
+.play-play-actions:not([data-panel]) .play-action:is(:hover, :focus-visible) {
+	background: var(--stage-scrim);
+	color: var(--stage-ink);
+}
+
+/* 会话贴边工具组只占自己的浮层，不参与舞台布局。 */
 .play-play-actions[data-panel] {
-	right: auto;
-	left: var(--space-5);
-	top: var(--space-7);
+	right: var(--play-chat-edge);
+	top: var(--chat-gap);
 	flex-direction: column;
-	align-items: flex-start;
+	align-items: stretch;
+	max-height: var(--popover-source-max-h);
+	min-width: var(--tile-expression);
+	max-width: var(--tile-portrait-w);
+	padding: var(--space-2);
+	gap: var(--space-1);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-card);
+	background: var(--veil-90);
+	backdrop-filter: blur(12px);
+	box-shadow: var(--shadow-overlay);
+}
+
+.play-focus-row,
+.play-focus-roles {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-1);
+}
+
+.play-focus-roles {
+	flex-wrap: wrap;
+}
+
+.play-layer-title {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-3) var(--space-2) var(--space-1);
+	border-top: 1px solid var(--divider);
+	color: var(--color-on-surface);
+	font-size: var(--text-12);
+	font-weight: 500;
+}
+
+.play-layer-list {
+	display: grid;
+	gap: var(--space-1);
+	padding: var(--space-1);
 }

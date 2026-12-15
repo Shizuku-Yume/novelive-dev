@@ -1,5 +1,5 @@
 import type { PlayerSettings, SaveSlot } from '@novelive/player/contract'
-import { CircleAlert } from 'lucide-react'
+import { Check, CircleAlert } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
@@ -27,19 +27,14 @@ export function usePlayerControlState({
 	chapters,
 	awaitingClick,
 	onOverlayChange,
-	producerOpen,
+	onCloseProducer,
 }: PlayerControlsProps) {
+	const producerOpen = Boolean(onCloseProducer)
 	const [screen, setScreen] = useState<ControlScreen>(null)
 	const [hidden, setHidden] = useState(false)
 	const [settings, setSettings] = useState(defaultPlayerSettings)
 	const [auto, setAuto] = useState(false)
 	const [revision, setRevision] = useState(0)
-	const [notice, setNotice] = useState('')
-	useEffect(() => {
-		if (!notice) return
-		const timer = window.setTimeout(() => setNotice(''), 2000)
-		return () => window.clearTimeout(timer)
-	}, [notice])
 	const toast = useToast()
 	const toastError = useCallback(
 		(message: string) => toast(message, CircleAlert),
@@ -93,7 +88,7 @@ export function usePlayerControlState({
 	useEffect(() => {
 		if (!screen) return
 		// 打开任何面板都把焦点移进去（IPC-27 的无鼠标契约）：子屏幕优先落
-		// 在「返回菜单」——它是离开当前屏幕的导航锚点，键盘流从这里出发
+		// 在「返回游戏」——它是离开当前屏幕的导航锚点，键盘流从这里出发
 		// 循环；没有标记时退到第一个可用控件。
 		const root = panel.current
 		const initial = root?.querySelector<HTMLElement>(
@@ -102,7 +97,7 @@ export function usePlayerControlState({
 		const target =
 			initial ??
 			root?.querySelector<HTMLElement>(
-				'button:not(:disabled, [hidden], .play-page-close, .play-focus-skip), input:not(:disabled), select:not(:disabled)',
+				'button:not(:disabled, [hidden], .play-focus-skip), input:not(:disabled), select:not(:disabled)',
 			)
 		// 程序化聚焦不能触发 :focus-visible 的焦点卡片，
 		// 键盘导航仍由浏览器正常绘制焦点环。
@@ -125,7 +120,7 @@ export function usePlayerControlState({
 			controller,
 			settings,
 			auto,
-			!!screen || hidden || awaitingClick || Boolean(producerOpen),
+			!!screen || hidden || awaitingClick || producerOpen,
 		)
 	}, [
 		controller,
@@ -163,7 +158,10 @@ export function usePlayerControlState({
 		const context = (event: MouseEvent) => {
 			event.preventDefault()
 			if (hidden) setHidden(false)
-			else setScreen('menu')
+			else {
+				onCloseProducer?.()
+				setScreen('menu')
+			}
 		}
 		const click = (event: MouseEvent) => {
 			if (!hidden) return
@@ -179,7 +177,7 @@ export function usePlayerControlState({
 			surface?.removeEventListener('contextmenu', context)
 			window.removeEventListener('click', click, true)
 		}
-	}, [hidden, surface, producerOpen])
+	}, [hidden, surface, producerOpen, onCloseProducer])
 	useEffect(() => {
 		const sync = () =>
 			setSettings((value) => ({
@@ -245,14 +243,13 @@ export function usePlayerControlState({
 	async function slotAction(slot: Parameters<typeof onSave>[0], save: boolean) {
 		setScreen(null)
 		if (!save) stopPlayback()
-		setNotice('')
 		try {
 			const { promise, resolve } = Promise.withResolvers<void>()
 			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
 			await promise
 			if (save) await onSave(slot)
 			else await onLoad(slot)
-			setNotice(save ? t('存档成功') : t('读档完成'))
+			toast(save ? t('存档成功') : t('读档完成'), Check)
 		} catch (error) {
 			// 仅显示本地化提示，不把宿主路径或异常堆栈暴露给读者。
 			const humanized = humanizeError(error)
@@ -269,7 +266,6 @@ export function usePlayerControlState({
 		settings,
 		auto,
 		setAuto,
-		notice,
 		toastError,
 		chapterThumbs,
 		panel,
@@ -290,7 +286,6 @@ export interface PlayerControlState {
 	settings: PlayerSettings
 	auto: boolean
 	setAuto: (auto: boolean) => void
-	notice: string
 	toastError(message: string): void
 	chapterThumbs: Record<string, string>
 	panel: React.RefObject<HTMLElement | null>

@@ -33,6 +33,7 @@ export function renderIcon(Icon: LucideIcon, size = 18) {
 
 export function QuickBar({
 	state,
+	onCloseProducer,
 	settings,
 	canSave,
 	hasQuickSave,
@@ -40,6 +41,7 @@ export function QuickBar({
 	historyCursor,
 }: {
 	state: PlayerControlState
+	onCloseProducer?: () => void
 	settings: PlayerControlState['settings']
 	canSave: boolean
 	hasQuickSave: boolean
@@ -68,6 +70,7 @@ export function QuickBar({
 			disabled={options.disabled}
 			onClick={(event) => {
 				event.stopPropagation()
+				onCloseProducer?.()
 				action()
 			}}
 		>

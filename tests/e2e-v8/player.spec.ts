@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import { installedProgressKey } from '@novelive/creator/contract'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { emptyStage } from '../../packages/player/src/stage/state'
 import { hotPlayback } from './support/hot-playback'
 import { pictureServer } from './support/pictures'
@@ -11,6 +11,25 @@ import {
 } from './support/player-paths'
 import { callCreator, installV8Work, publishV8Chapter } from './support/project'
 import { onStudio } from './support/studio'
+
+async function checkSlots(page: Page) {
+	const slots = page.locator('.play-save-slot')
+	const pages = page.getByRole('navigation', { name: '存档分页' })
+	await expect(slots).toHaveCount(6)
+	await expect(pages).toBeInViewport({ ratio: 1 })
+	const lastRow = await slots.evaluateAll((items) =>
+		Math.max(...items.map((item) => item.getBoundingClientRect().bottom)),
+	)
+	expect(
+		await pages.evaluate((item) => item.getBoundingClientRect().top),
+	).toBeGreaterThan(lastRow)
+	await expect(
+		page.getByRole('button', { name: '返回游戏', exact: true }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: '返回菜单', exact: true }),
+	).toHaveCount(0)
+}
 
 test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 	test.setTimeout(300000)
@@ -55,11 +74,38 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 					(await saved())?.saves.some((entry) => entry.slot.kind === 'quick'),
 				)
 				.toBe(true)
+			await expect(
+				page.getByRole('status').filter({ hasText: '存档成功' }),
+			).toBeVisible()
 			await button('快读').click()
+			await expect(
+				page.getByRole('status').filter({ hasText: '读档完成' }),
+			).toBeVisible()
 			await expect(stage).toBeVisible()
 			await button('存档').click()
 			await expect(page.getByAltText('快速存档缩略图')).toBeVisible()
-			await shot('player-saves')
+			await expect(button('返回游戏')).toBeFocused()
+			const sixth = button('存入存档 6')
+			await sixth.click()
+			await expect
+				.poll(async () =>
+					(await saved())?.saves.some(
+						({ slot }) => slot.kind === 'manual' && slot.slot === 6,
+					),
+				)
+				.toBe(true)
+			await button('存档').click()
+			await expect(page.getByAltText('存档 6 缩略图')).toBeVisible()
+			await shot('player-saves', undefined, () => checkSlots(page))
+			await sixth.press('Delete')
+			await page
+				.getByTestId('delete-slot')
+				.getByRole('button', { name: '删除', exact: true })
+				.click()
+			await expect
+				.poll(async () => (await saved())?.saves.map(({ slot }) => slot))
+				.toEqual([{ kind: 'quick' }])
+			await expect(button('重命名存档')).toHaveCount(1)
 			await button('重命名存档').click()
 			const nickname = page.getByLabel('存档名称')
 			await nickname.fill('灯下')
@@ -145,8 +191,31 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect(page.getByTestId('session-compose')).toContainText(
 				'你终于来了',
 			)
-			await shot('player-chat')
+			const session = page.getByTestId('shell-session')
+			await shot('player-chat', undefined, async (width) => {
+				await expect(button('背景')).toBeVisible()
+				await expect(button('立绘')).toBeVisible()
+				await expect(button('菜单')).toBeEnabled()
+				const tools = page.locator('.play-play-actions')
+				const panelLeft = () =>
+					session.evaluate((el) => el.getBoundingClientRect().left)
+				const toolsRight = await tools.evaluate(
+					(el) => el.getBoundingClientRect().right,
+				)
+				await expect.poll(async () => (await panelLeft()) - toolsRight).toBe(12)
+				const menuRight = await button('菜单').evaluate(
+					(el) => el.getBoundingClientRect().right,
+				)
+				expect(menuRight).toBeLessThan(await panelLeft())
+				expect(menuRight).toBeLessThan(
+					await page
+						.locator('.nl-player-textbox')
+						.evaluate((el) => el.getBoundingClientRect().right),
+				)
+				expect(await stage.boundingBox()).toMatchObject({ x: 0, width })
+			})
 			await button('立绘').click()
+			await expect(button('立绘')).toHaveAttribute('aria-pressed', 'true')
 			await expect(page.getByTestId('session-compose')).toContainText('立绘')
 			await button('最大化').click()
 			await expect(page.getByTestId('shell-session')).toHaveAttribute(
@@ -157,6 +226,13 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await button('还原').click()
 			await button('关闭会话').click()
 			await expect(player).not.toHaveAttribute('data-producer-open', 'true')
+			await button('问制作组').click()
+			await expect(session).toBeVisible()
+			await button('记录').click()
+			await expect(session).toBeHidden()
+			await expect(history.last()).toContainText('你终于来了')
+			await button('返回游戏').click()
+			await expect(player).toHaveAttribute('data-sentence-id', '0002')
 			await button('去剧本').click()
 			const script = page.getByTestId('script')
 			await expect(script).toContainText('你终于来了')
@@ -166,6 +242,17 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await script.getByRole('button', { name: '返回', exact: true }).click()
 			await expect(player).toHaveAttribute('data-sentence-id', '0002')
 			await openFollowingProjectChapter(page, fixture.workId, shot)
+			await shot('player-hover', undefined, async () => {
+				await expect(player).toHaveCSS('background-color', 'rgb(10, 14, 19)')
+				await button('问制作组').hover()
+				await expect(button('问制作组')).toHaveCSS(
+					'color',
+					'rgb(255, 255, 255)',
+				)
+				await button('菜单').hover()
+				await expect(button('菜单')).toHaveCSS('color', 'rgb(10, 14, 19)')
+				await button('问制作组').hover()
+			})
 			await openInstalledSecondChapter(page, fixture, shot)
 		},
 		undefined,
@@ -281,13 +368,31 @@ test('S47 R625 · 目录包不可玩，升级后查看和清理旧版存档', as
 			await expect(card).toContainText('v2')
 			await card.getByRole('button', { name: '继续游玩', exact: true }).click()
 			await expect(page.locator('.nl-player-stage')).toBeVisible()
+			await page.getByRole('button', { name: '快存', exact: true }).click()
+			await expect(
+				page.getByRole('status').filter({ hasText: '存档成功' }),
+			).toBeVisible()
 			await page.getByRole('button', { name: '读档', exact: true }).click()
 			const previous = page.getByRole('region', {
 				name: '旧版本存档',
 				exact: true,
 			})
+			const toggle = previous.getByRole('button', {
+				name: '旧版本存档',
+				exact: true,
+			})
+			await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+			await expect(previous.getByText(/潮声入梦/)).toBeHidden()
+			const quick = page.getByRole('button', { name: '快速读档', exact: true })
+			await expect(quick).toBeEnabled()
+			await shot('player-active-saves', undefined, async () => {
+				await checkSlots(page)
+				await expect(toggle).toBeInViewport({ ratio: 1 })
+				await expect(quick).toBeInViewport({ ratio: 1 })
+			})
+			await toggle.click()
 			await expect(previous).toContainText('潮声入梦')
-			await shot('player-legacy')
+			await shot('player-legacy', previous)
 			const mainline = () =>
 				page.evaluate(
 					async (k) => (await window.novelive.host.progress?.load(k))?.mainline,
@@ -304,6 +409,12 @@ test('S47 R625 · 目录包不可玩，升级后查看和清理旧版存档', as
 				.click()
 			await expect.poll(legacy).toEqual([])
 			await expect(previous).toBeHidden()
+			expect(await mainline()).toEqual(before)
+			await expect(quick).toBeEnabled()
+			await quick.click()
+			await expect(
+				page.getByRole('status').filter({ hasText: '读档完成' }),
+			).toBeVisible()
 			expect(await mainline()).toEqual(before)
 		},
 		undefined,

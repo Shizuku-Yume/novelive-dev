@@ -460,7 +460,8 @@ function Page({
 	const [stack, setStack] = useState<Scene[][]>([])
 	const [error, setError] = useState<string>()
 	const [state, status] = useState<'saving' | 'saved' | 'failed'>('saved')
-	const target = useLocation().state?.position
+	const { state: locationState } = useLocation()
+	const target = locationState?.position
 	const arrival = target?.chapterId === chapterId ? target : undefined
 	const [sceneId, current] = useState<string>(
 		arrival?.sceneId ?? initial[0]?.sceneId,
@@ -841,6 +842,7 @@ function Page({
 		<WorkbenchPage
 			title={t('剧本')}
 			context={editor.chapter.title}
+			onBack={locationState?.fromPlayer ? back : undefined}
 			testId="script"
 			actions={
 				<div className={s.actions}>

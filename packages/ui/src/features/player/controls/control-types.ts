@@ -41,5 +41,5 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	onReplayChapter?: () => void
 	onOverlayChange?: (active: boolean) => void
 	onProducer?: () => void
-	producerOpen?: boolean
+	onCloseProducer?: () => void
 }

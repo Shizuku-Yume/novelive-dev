@@ -1122,7 +1122,9 @@ function Playback({
 					onReplayChapter={replayChapter}
 					onOverlayChange={setOverlayActive}
 					onProducer={isProject ? () => ask() : undefined}
-					producerOpen={isProject ? producerOpen : false}
+					onCloseProducer={
+						isProject && producerOpen ? () => closeWork(id) : undefined
+					}
 				/>
 			)}
 			{!loading && !loaded && !version && !loadError && !unplayable && (
