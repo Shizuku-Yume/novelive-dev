@@ -1,27 +1,10 @@
 
  RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-48-dot
 
- ❯ tests/unit/v8/w2-real.test.ts (1 test | 1 failed) 884089ms
-   × W2 本机真实模型：原创三章 TXT 经命令注册表制作、发布首章并导出请求和会话 884089ms
 
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  12:27:58
+   Duration  1301.71s (tests 100%)
 
- FAIL  tests/unit/v8/w2-real.test.ts > W2 本机真实模型：原创三章 TXT 经命令注册表制作、发布首章并导出请求和会话
-Error: 制作停在非审阅节点：[{"workId":"4a938e43-6c4e-4742-ac57-54947f21abb9","title":"纸鸢渡","order":1,"enqueuedAt":1797307001866,"priority":1,"eligible":false,"manualStop":false,"state":"needs_attention","revision":2,"resumeRequired":true,"productionRequested":true,"activeTaskIds":[],"blockingItemIds":["5c199715-0d0e-4fe4-b6a7-aef25b0b3345"],"resumeRefs":[{"taskId":"399005c2-490e-493a-ab1a-6d17f7767474","executionId":"3185bfd5-127c-4c1c-8f53-8ce060741d26","sessionId":"73672721-58c4-4f79-87e2-4949c2206397","tailEntryId":"99ff8c61-6930-4559-ab24-93b442f133e0","reason":"model_stream_idle","lastResult":"99ff8c61-6930-4559-ab24-93b442f133e0","resumeRef":"b3b54f0a-c794-429c-9a82-2ccc7118d0dd","chapterId":"ch0001","requestKey":"5c199715-0d0e-4fe4-b6a7-aef25b0b3345","resultUnknown":true},{"taskId":"29b40aa2-700e-463a-acd3-e797047584e0","executionId":"bdc63c7b-c5d1-4f61-a547-c937a20380c8","sessionId":null,"tailEntryId":null,"reason":"needs_attention","lastResult":null,"resumeRef":"5f9287f5-272a-4546-be1a-e1c60892b42d","chapterId":"ch0001"}],"reason":"模型结果不明，请核实或明确重试。"},["制作中断","模型结果不明"]]
- ❯ tests/unit/v8/w2-real.test.ts:138:9
-    136|   )
-    137|  } catch (error) {
-    138|   throw new Error(redact(failureMessage(error)))
-       |         ^
-    139|  } finally {
-    140|   vi.unstubAllGlobals()
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
-
-
- Test Files  1 failed (1)
-      Tests  1 failed (1)
-   Start at  11:56:40
-   Duration  885.41s (tests 100%)
-
-exit=1
+exit=0
