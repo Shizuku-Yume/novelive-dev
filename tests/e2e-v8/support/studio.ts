@@ -174,10 +174,15 @@ export async function onStudio(
 				)
 
 				const dir = process.env.NL_SHOTS_DIR
-				if (!dir) return verify?.(await page.evaluate(() => innerWidth))
-				await mkdir(dir, { recursive: true })
+				if (!dir && !verify) return
+				if (dir) await mkdir(dir, { recursive: true })
 				for (const { width, height, label } of V8_VIEWPORTS) {
 					await resize(width, height)
+					if (!dir) {
+						await waitFontsAndImages(page)
+						await verify?.(width)
+						continue
+					}
 					for (const theme of V8_THEMES) {
 						await setTheme(page, theme)
 						await waitFontsAndImages(page)
