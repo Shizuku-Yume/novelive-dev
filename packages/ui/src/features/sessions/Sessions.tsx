@@ -1,0 +1,414 @@
+import type {
+	CommandOutput,
+	DecisionRef,
+	SessionSummaryDto,
+} from '@novelive/creator/contract'
+import { ArrowLeft, CircleStop, List, Settings } from 'lucide-react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { humanizeError } from '../../format/errors'
+import {
+	Button,
+	ChatPanel,
+	CREW_ROLE_META,
+	IconButton,
+	ScrollArea,
+	SegmentedTabs,
+	Skeleton,
+	Textarea,
+} from '../../kit'
+import { call, listen, openItems } from './api'
+import { Draft } from './Draft'
+import { Context, locate, type Target } from './host'
+import { display } from './presentation'
+import s from './Sessions.module.css'
+import { SwitchList } from './SwitchList'
+import { Timeline } from './Timeline'
+
+export function SessionsProvider({ children }: { children: ReactNode }) {
+	const [target, setTarget] = useState<Target>()
+	const closeWork = useCallback(
+		(workId: string) =>
+			setTarget((old) => (old?.workId === workId ? undefined : old)),
+		[],
+	)
+	return (
+		<Context.Provider value={{ open: setTarget, closeWork, active: target }}>
+			{children}
+			{target && (
+				<Panel
+					key={[
+						target.workId,
+						target.role,
+						target.sessionId,
+						target.anchorId,
+						target.item?.itemId,
+						target.proposalId,
+						target.focus?.id,
+					].join(':')}
+					target={target}
+					close={() => setTarget(undefined)}
+				/>
+			)}
+		</Context.Provider>
+	)
+}
+
+type Receipt = CommandOutput<'crew.decision'>
+async function snapshot(workId: string, sessionId: string, limit: number) {
+	const [detail, items, history] = await Promise.all([
+		call('session.get', { workId, sessionId, limit }),
+		openItems(workId),
+		call('events.list', { scope: 'work', scopeId: workId, afterSeq: 0 }),
+	])
+	const receipts = new Map<string, Receipt>()
+	const batches = new Map<string, string>()
+	const painting = new Map<string, string>()
+	const ids = new Set<string>()
+	for (const { event } of history.events) {
+		if (event.type === 'crew.reworkChanged' && event.payload.proposalId)
+			batches.set(event.payload.proposalId, event.payload.batchId)
+		if (
+			event.type === 'crew.decisionChanged' &&
+			event.payload.workId === workId
+		)
+			ids.add(event.payload.decisionId)
+		if (event.type === 'workflow.assetChanged') {
+			const { attemptId, status, sessionId: owner, assetId } = event.payload
+			if (owner === sessionId && status === 'painting')
+				painting.set(attemptId, assetId)
+			else painting.delete(attemptId)
+		}
+	}
+	const relevant = new Set(
+		[...detail.proposals, ...detail.relatedProposals].map((p) => p.proposalId),
+	)
+	if (relevant.size)
+		await Promise.all(
+			[...ids].map(async (decisionId) => {
+				const receipt = await call('crew.decision', { workId, decisionId })
+				if (relevant.has(receipt.proposalId))
+					receipts.set(receipt.proposalId, receipt)
+			}),
+		)
+	return { detail, items, receipts, batches, painting }
+}
+function Panel({ target, close }: { target: Target; close: () => void }) {
+	const { workId } = target
+	const { t } = useTranslation('sessions')
+	const [view, setView] = useState<'list' | 'settings' | 'chat'>(
+		target.settings ? 'settings' : 'chat',
+	)
+	const [max, setMax] = useState(false)
+	const [data, setData] = useState<Awaited<ReturnType<typeof snapshot>>>()
+	const [error, setError] = useState<string>()
+	const [limit, setLimit] = useState(50)
+	const [delta, setDelta] = useState('')
+	const [active, setActive] = useState<string>()
+	const [version, setVersion] = useState(0)
+	const [busy, setBusy] = useState(false)
+	const refresh = useCallback(() => setVersion((n) => n + 1), [])
+	const fail = useCallback(
+		(reason: unknown) => setError(humanizeError(reason).message),
+		[],
+	)
+	const [quote, setQuote] = useState<{
+		label: string
+		body: string
+		target: DecisionRef['target']
+	}>()
+	useEffect(() => {
+		let current = true
+		let id: string | undefined
+		const off = listen(({ event }) => {
+			if (
+				event.type === 'session.delta' &&
+				event.payload.sessionId === id &&
+				event.payload.workId === workId
+			) {
+				const { textDelta, done, status, entrySeq } = event.payload
+				if (textDelta) setDelta((text) => text + textDelta)
+				if (status || done || entrySeq) refresh()
+			} else if (
+				(event.type === 'crew.decisionChanged' ||
+					event.type === 'crew.itemsChanged' ||
+					event.type === 'workflow.assetChanged' ||
+					event.type === 'crew.reworkChanged') &&
+				event.payload.workId === workId
+			)
+				refresh()
+		})
+		async function subscribe() {
+			const sessionId = await locate(target)
+			if (!current) return
+			id = sessionId
+			await call('session.subscribe', { workId, sessionId })
+			if (current) setActive(sessionId)
+		}
+		void subscribe().catch(fail)
+		return () => {
+			current = false
+			off()
+			if (id)
+				void call('session.unsubscribe', { workId, sessionId: id }).catch(fail)
+		}
+	}, [target, workId, refresh, fail])
+	useEffect(() => {
+		if (!active) return
+		let live = true
+		const timer = setTimeout(
+			() => {
+				snapshot(workId, active, limit).then(
+					(next) => {
+						if (live) {
+							setData(next)
+							if (next.detail.session.status !== 'running') setDelta('')
+						}
+					},
+					(reason) => {
+						if (live) fail(reason)
+					},
+				)
+			},
+			version ? 50 : 0,
+		)
+		return () => {
+			live = false
+			clearTimeout(timer)
+		}
+	}, [workId, active, version, limit, fail])
+	const session = data?.detail.session
+	const role = session?.role ?? target.role
+	async function run(fn: () => Promise<void>, conflictHint?: string) {
+		setError(undefined)
+		setBusy(true)
+		try {
+			await fn()
+		} catch (reason) {
+			if (
+				conflictHint &&
+				typeof reason === 'object' &&
+				reason &&
+				'code' in reason &&
+				reason.code === 'proposal_conflict'
+			)
+				setError(conflictHint)
+			else fail(reason)
+		} finally {
+			setBusy(false)
+			refresh()
+		}
+	}
+	const decisionRef =
+		target.decisionRef ??
+		data?.items.find(
+			(item) => item.proposalId && item.proposalId === target.proposalId,
+		)?.decisionRef
+	const header = (
+		<>
+			{view === 'chat' ? (
+				<>
+					{session?.status === 'running' && (
+						<IconButton
+							icon={CircleStop}
+							label={t('停止会话')}
+							disabled={busy}
+							onClick={() =>
+								void run(async () => {
+									const { aborted } = await call('session.abort', {
+										workId,
+										sessionId: session.sessionId,
+									})
+									if (!aborted) setError(t('会话已结束，未执行停止。'))
+								})
+							}
+						/>
+					)}
+					<IconButton
+						icon={List}
+						label={t('切换会话')}
+						onClick={() => setView('list')}
+					/>
+					<IconButton
+						icon={Settings}
+						label={t('这个成员的设置')}
+						onClick={() => setView('settings')}
+					/>
+				</>
+			) : (
+				<IconButton
+					icon={ArrowLeft}
+					label={t('返回会话')}
+					onClick={() => setView('chat')}
+				/>
+			)}
+		</>
+	)
+	return (
+		<ChatPanel
+			open
+			testId="shell-session"
+			title={CREW_ROLE_META[role].label}
+			role={role}
+			subtitle={
+				view === 'chat'
+					? display(session?.title)
+					: view === 'list'
+						? t('切换会话')
+						: t('这个成员的设置')
+			}
+			maximized={max}
+			onMaximizeChange={setMax}
+			onClose={close}
+			headerExtra={header}
+			footer={
+				view === 'chat' &&
+				data &&
+				session && (
+					<Draft
+						key={session.sessionId}
+						session={session}
+						target={{ ...target, decisionRef }}
+						attempts={data.painting}
+						quote={quote}
+						clearQuote={() => setQuote(undefined)}
+						refresh={refresh}
+					/>
+				)
+			}
+		>
+			{error && (
+				<span className={s.error} role="alert">
+					{error}
+				</span>
+			)}
+			{view === 'settings' ? (
+				<SettingsForm workId={workId} role={role} />
+			) : view === 'list' ? (
+				<SwitchList workId={workId} sessionId={active} />
+			) : data && session ? (
+				<Timeline
+					{...data}
+					target={target}
+					delta={delta}
+					run={run}
+					busy={busy}
+					more={() => setLimit((n) => n + 50)}
+					quote={setQuote}
+					settings={() => setView('settings')}
+				/>
+			) : (
+				!error && <Skeleton />
+			)}
+		</ChatPanel>
+	)
+}
+
+function SettingsForm({
+	workId,
+	role,
+}: Pick<SessionSummaryDto, 'workId' | 'role'>) {
+	const { t } = useTranslation('sessions')
+	const [settings, setSettings] =
+		useState<CommandOutput<'crew.roleSettings.get'>>()
+	const [slot, setSlot] = useState<
+		'fast' | 'main' | 'writing' | 'visual' | null
+	>()
+	const [prompt, setPrompt] = useState('')
+	const [saving, setSaving] = useState(false)
+	const [error, setError] = useState<string>()
+	const [saved, setSaved] = useState(false)
+	useEffect(() => {
+		call('crew.roleSettings.get', { workId, role }).then(
+			(value) => {
+				setSettings(value)
+				setPrompt(value.promptAddition)
+			},
+			(reason) => setError(humanizeError(reason).message),
+		)
+	}, [workId, role])
+	async function save() {
+		if (!settings) return
+		setSaving(true)
+		setError(undefined)
+		try {
+			setSettings(
+				await call('crew.roleSettings.save', {
+					workId,
+					role,
+					revision: settings.revision,
+					patch: {
+						promptAddition: prompt,
+						...(slot !== undefined ? { binding: slot } : {}),
+					},
+				}),
+			)
+			setSlot(undefined)
+			setSaved(true)
+		} catch (reason) {
+			setError(humanizeError(reason).message)
+		} finally {
+			setSaving(false)
+		}
+	}
+	return (
+		<ScrollArea className={s.scroll}>
+			<div className={s.stack} data-testid="member-settings">
+				{error && (
+					<span role="alert" className={s.error}>
+						{error}
+					</span>
+				)}
+				{settings && (
+					<>
+						<strong>{t('使用模型')}</strong>
+						<span>
+							{settings.effectiveBinding.actualModel ?? t('未分配模型')}
+						</span>
+						<SegmentedTabs
+							size="sm"
+							value={
+								slot === null
+									? 'inherit'
+									: (slot ??
+										(typeof settings.binding === 'string'
+											? settings.binding
+											: 'inherit'))
+							}
+							items={[
+								{ value: 'inherit', label: t('默认') },
+								{ value: 'main', label: t('主模型') },
+								{ value: 'fast', label: t('快速') },
+								{ value: 'writing', label: t('写作') },
+								{ value: 'visual', label: t('视觉') },
+							]}
+							onChange={(value) => {
+								setSlot(value === 'inherit' ? null : value)
+								setSaved(false)
+							}}
+						/>
+						<strong>{t('补充要求')}</strong>
+						<Textarea
+							value={prompt}
+							onChange={(value) => {
+								setPrompt(value)
+								setSaved(false)
+							}}
+							rows={4}
+						/>
+						<Button
+							disabled={
+								saving ||
+								(slot === undefined && prompt === settings.promptAddition)
+							}
+							onClick={() => void save()}
+						>
+							{t('保存')}
+						</Button>
+						{saved && <small>{t('已保存，下次请求生效')}</small>}
+					</>
+				)}
+			</div>
+		</ScrollArea>
+	)
+}

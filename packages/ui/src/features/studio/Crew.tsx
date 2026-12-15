@@ -1,27 +1,24 @@
 import { ChevronDown, ChevronRight, Clapperboard } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import {
 	Button,
 	CREW_ROLE_META,
-	type CrewRoleId,
 	ErrorNotice,
 	RoleAvatar,
 	ScrollArea,
 } from '../../kit'
+import { useSessions } from '../sessions'
 import styles from './Crew.module.css'
 import { useCrewRoles } from './useCrewRoles'
 
-export function Crew({
-	workId,
-	select,
-}: {
-	workId: string
-	select: (session: { role: CrewRoleId; title: string }) => void
-}) {
+export function Crew({ workId }: { workId: string }) {
 	const { t } = useTranslation('studio')
 	const snapshot = useCrewRoles(workId)
-	const [open, setOpen] = useState(true)
+	const go = useNavigate()
+	const { open, closeWork } = useSessions()
+	useEffect(() => () => closeWork(workId), [closeWork, workId])
 	const [expanded, setExpanded] = useState(false)
 	const roles = snapshot?.roles ?? []
 	const idle = roles.filter(({ status }) => status === 'idle')
@@ -39,22 +36,22 @@ export function Crew({
 				size="sm"
 				variant="unstyled"
 				icon={Clapperboard}
-				aria-expanded={open}
+				data-testid="open-studio"
 				className={styles.heading}
-				onClick={() => setOpen(!open)}
+				onClick={() => go('/studio')}
 			>
 				{t('制作台')}
 			</Button>
-			{open && (
+			{
 				<ScrollArea className={styles.list} viewportTestId="studio-crew-scroll">
 					{snapshot?.error && <ErrorNotice error={snapshot.error} />}
-					{working.map(({ role, status }) => (
+					{working.map(({ role, status, activeSessionId }) => (
 						<Button
 							key={role}
 							className={styles.crewButton}
 							variant="unstyled"
 							onClick={() =>
-								select({ role, title: CREW_ROLE_META[role].label })
+								open({ workId, role, sessionId: activeSessionId ?? undefined })
 							}
 						>
 							<RoleAvatar role={role} size="sm" />
@@ -76,13 +73,17 @@ export function Crew({
 						</Button>
 					)}
 					{expanded &&
-						idle.map(({ role, status }) => (
+						idle.map(({ role, status, activeSessionId }) => (
 							<Button
 								key={role}
 								className={styles.crewButton}
 								variant="unstyled"
 								onClick={() =>
-									select({ role, title: CREW_ROLE_META[role].label })
+									open({
+										workId,
+										role,
+										sessionId: activeSessionId ?? undefined,
+									})
 								}
 							>
 								<RoleAvatar role={role} size="sm" />
@@ -91,7 +92,7 @@ export function Crew({
 							</Button>
 						))}
 				</ScrollArea>
-			)}
+			}
 		</div>
 	)
 }

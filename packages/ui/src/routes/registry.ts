@@ -4,6 +4,7 @@ import { Install } from '../features/install'
 import { libraryRoute } from '../features/library'
 import { queueRoute } from '../features/queue'
 import { Series } from '../features/series'
+import { studioRoute } from '../features/studio'
 import { welcomeRoute } from '../features/welcome'
 
 const registered = [
@@ -12,6 +13,7 @@ const registered = [
 	{ path: '/series', parent: '/', kind: 'series', Component: Series },
 	{ path: '/settings/models', parent: '/', kind: 'models', Component: Models },
 	{ ...libraryRoute, kind: 'library' },
+	{ ...studioRoute, kind: 'studio' },
 	{ ...queueRoute, kind: 'queue' },
 	{ ...welcomeRoute, kind: 'welcome' },
 	{ path: '/__dev/kit', Component: KitGallery, kind: 'kit' },

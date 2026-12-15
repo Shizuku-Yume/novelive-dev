@@ -1,19 +1,70 @@
 .sections,
-.entries {
+.sections section,
+.identity {
 	display: grid;
-	gap: var(--space-3);
+	gap: var(--space-2);
+	min-width: 0;
 }
-
-.entries {
-	list-style: none;
-	padding: 0;
+.sections {
+	gap: var(--space-5);
+}
+.sections h2 {
+	font-size: var(--text-18);
 	margin: 0;
 }
-
-.entry {
+.entry,
+.active,
+.line,
+.progress {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.entry,
+.active {
 	gap: var(--space-3);
+	padding: var(--space-3) var(--space-4);
+}
+.active {
 	padding: var(--space-4);
+}
+.active .cover {
+	width: var(--space-7);
+	height: var(--space-8);
+}
+.identity {
+	flex: 1;
+	gap: var(--space-1);
+	justify-items: start;
+	overflow-wrap: anywhere;
+}
+.name {
+	color: var(--color-on-surface);
+	font-weight: 700;
+	text-align: start;
+	cursor: pointer;
+}
+.active .name {
+	font-size: var(--text-20);
+}
+.progress {
+	flex: 1;
+	white-space: nowrap;
+}
+.progress > :first-child {
+	flex: 1;
+}
+.line,
+.progress,
+.dim,
+.warn {
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+}
+.warn {
+	color: var(--color-error);
+}
+.line {
+	flex-wrap: wrap;
 }

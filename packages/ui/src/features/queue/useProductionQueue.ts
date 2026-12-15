@@ -27,6 +27,11 @@ export function useProductionQueue(ready: boolean) {
 			}
 		}
 		const off = onCreatorEvent(({ event }) => {
+			if (event.type === 'crew.queueChanged') {
+				revision++
+				setSnapshot({ queue: event.payload })
+				return
+			}
 			if (crewSummaryEvent.check(event) || crewAlertEvent.check(event))
 				void load()
 		})

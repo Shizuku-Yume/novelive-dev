@@ -84,6 +84,7 @@ export function V8Shell({
 			if (
 				event.key !== 'Escape' ||
 				event.defaultPrevented ||
+				document.querySelector('[data-testid="shell-session"]') ||
 				document.querySelector('[aria-modal="true"]:not([data-state="exit"])')
 			)
 				return
