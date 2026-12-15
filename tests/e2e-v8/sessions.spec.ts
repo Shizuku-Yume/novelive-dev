@@ -121,7 +121,7 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 				.poll(() => composer.evaluate((el) => el.clientHeight))
 				.toBeLessThanOrEqual(height / 2)
 			await action('收起输入框').click()
-			await shot('player-chat')
+			await shot('studio-writer-chat')
 			const background = await panel.evaluate(
 				(el) => getComputedStyle(el).backgroundColor,
 			)
@@ -130,7 +130,7 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 			expect(
 				await panel.evaluate((el) => getComputedStyle(el).backgroundColor),
 			).toBe(background)
-			await shot('player-chat-max')
+			await shot('studio-writer-chat-max')
 			await action('还原').click()
 			await action('切换会话').click()
 			await expect(panel.getByTestId('session-list')).toContainText('历史')

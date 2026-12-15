@@ -55,7 +55,7 @@ test('S14 / S15：六卷查找、引用、四种出处经拆合调序后回到�
 		await expect(reader.locator('[data-reading-width="720"]')).toBeVisible()
 		const paragraph = reader.locator('[data-paragraph]').nth(1)
 		await expect(paragraph).toHaveText(chosen.text)
-		await shot('bible-source')
+		await shot('source-reader')
 		await expect(reader.getByRole('searchbox')).toHaveCount(0)
 		await button('搜索全系列原文').click()
 		await expect(reader.getByRole('searchbox')).toBeFocused()

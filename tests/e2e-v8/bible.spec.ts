@@ -344,7 +344,7 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			await expect(
 				pane.getByText('第一章 旧校舍走廊', { exact: true }).first(),
 			).toHaveCSS('width', '140px')
-			await shot('bible-world')
+			await shot('bible-world-outline')
 			await b('译名表').click()
 			await expect(page.getByTestId('translations')).toContainText(
 				'爱丽丝随身携带的复古铜框提灯',
@@ -356,6 +356,7 @@ test('R611–613 · 设定集、素材与出处', async () => {
 				.getByTestId('source-link')
 				.first()
 			await expect(link).toBeVisible()
+			await shot('bible-world')
 			await link.click()
 			await expect(page.getByTestId('reader')).toContainText('提灯')
 			await page.keyboard.press('Escape')
@@ -391,6 +392,7 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			await expect(pane).toContainText('晨光启程')
 			await tab('待确认')
 			await expect(pane.getByTestId('bible-picture').first()).toBeVisible()
+			await expect(page.getByText('当前图：已确认')).toBeVisible()
 			await shot('bible-pending', undefined, async () => {
 				await fits(pane)
 				await expect(pane.locator('[data-tile-variant=portrait]')).toHaveCSS(

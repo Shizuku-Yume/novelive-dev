@@ -603,7 +603,10 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		<div className={s.side}>
 			{art && !!detail?.candidates.length && (
 				<section>
-					<h3>{t('新造型候选')}</h3>
+					<h3>
+						{t('新造型候选')}
+						{tab === 'pending' && <StatusWord>{t('待确认')}</StatusWord>}
+					</h3>
 					<div className={s.grid}>
 						{detail.candidates.map((c) => (
 							<Tile
@@ -1305,7 +1308,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					<StatusWord>
 						{
 							{
-								drawn: t('已确认'),
+								drawn: tab === 'pending' ? t('当前图：已确认') : t('已确认'),
 								pending: t('等待'),
 								stale: t('过期'),
 								placeholder: t('占位图'),

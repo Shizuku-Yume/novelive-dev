@@ -95,7 +95,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 					english ? 'Idle' : '空闲',
 				)
 				if (reducedMotion === 'no-preference')
-					await shootMatrix(app, page, 'library-empty-play')
+					await shootMatrix(app, page, 'shell-empty-play')
 				const sidebar = page.getByTestId('shell-sidebar')
 				const bell = page.getByRole('button', {
 					name: english ? 'Notifications' : '通知',
