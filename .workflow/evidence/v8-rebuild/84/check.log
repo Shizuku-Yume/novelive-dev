@@ -1,0 +1,113 @@
+Scope: all 7 workspace projects
+✓ Lockfile passes supply-chain policies (verified 4d ago)
+Lockfile is up to date, resolution step is skipped
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/shizuku/.local/share/pnpm/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Packages: +733
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 721, reused 721, downloaded 0, added 733, done
+Agent skills awaiting approval: pixi.js.
+Run "pnpm approve" to review them.
+apps/desktop postinstall$ node ../../tools/patch-sharp.mjs
+apps/desktop postinstall: Patched sharp for Electron (linux-x64)
+apps/desktop postinstall: Done
+
+devDependencies:
++ @biomejs/biome 2.6.8
++ @playwright/test 1.65.1
++ @types/node 24.19.2
++ js-tiktoken 1.0.21
++ openai 7.62.0
++ stylelint 18.1.0
++ tsx 4.21.0
++ typescript 5.9.3
++ vitest 5.1.1
+
+Done in 705ms using pnpm v12.21.0
+$ tsc --noEmit
+$ node scripts/check-boundaries.mjs
+=== Creator Layer Mapping ===
+  agent-runtime/              ->  agent-runtime
+  app/                        ->  app
+  bible/                      ->  domain
+  cache-copy.ts               ->  infra
+  cache-sweep.ts              ->  infra
+  config/                     ->  infra
+  containment.ts              ->  infra
+  contract/                   ->  contract
+  crew/                       ->  crew
+  domain/                     ->  domain
+  editor/                     ->  domain
+  entry.ts                    ->  app
+  events/                     ->  app
+  fs-error.ts                 ->  infra
+  host-runtime/               ->  app
+  import/                     ->  app
+  infra/                      ->  infra
+  models/                     ->  infra
+  project/                    ->  domain
+  registry.ts                 ->  app
+  replay/                     ->  infra
+  share/                      ->  domain
+  style-library/              ->  app
+  style-reference-ranking.ts  ->  domain
+  usage/                      ->  domain
+
+=== Dependency Cycles ===
+Creator static runtime cycles (0, 0 cyclic edges):
+  (none)
+Creator dynamic runtime cycles (0, 0 dynamic / 0 runtime cyclic edges):
+  (none)
+Creator all-edge cycles (2, 21 cyclic edges, 12 files):
+  1. [mixed] (9 files, 17 edges) config/index.ts -> config/preflight-compute.ts -> config/providers.ts -> config/resolve.ts -> config/store.ts -> config/views.ts -> usage/index.ts -> usage/record.ts -> usage/text-slots.ts
+  2. [mixed] (3 files, 4 edges) style-library/status.ts -> style-library/store.ts -> style-library/types.ts
+UI static runtime cycles (0, 0 cyclic edges):
+  (none)
+UI dynamic runtime cycles (0, 0 dynamic / 0 runtime cyclic edges):
+  (none)
+UI all-edge cycles (0, 0 cyclic edges):
+  (none)
+
+=== UI Cross-Page Private Imports ===
+  (none)
+
+=== Oversized Files (>1500 lines) ===
+  (none)
+
+=== Baseline Comparison (scripts/boundaries-baseline.json) ===
+  Metric                              Baseline  Actual  Status
+  ----------------------------------  --------  ------  ------
+  creator-unmapped-layer (hard)              0       0  OK
+  package-dag (hard)                         0       0  OK
+  no-cross-package-relative (hard)           0       0  OK
+  no-raw-json-contract (hard)                0       0  OK
+  unanalyzable-dynamic-import (hard)         0       0  OK
+  no-test-file-import (hard)                 0       0  OK
+  creator-layer-dag                         10      10  OK
+  creator-contract-isolation                 0       0  OK
+  creator-subdomain-index                   37      37  OK
+  creator-cycle-static-edges                 0       0  OK
+  creator-cycle-runtime-edges                0       0  OK
+  creator-cycle-dynamic-edges                0       0  OK
+  creator-cycle-all-edges                   21      21  OK
+  creator-cycle-all-edge-files              12      12  OK
+  ui-layer-dag                               0       0  OK
+  ui-feature-isolation                       0       0  OK
+  ui-page-private-import                     0       0  OK
+  ui-cross-page-private-import               0       0  OK
+  ui-shell-private-import                    0       0  OK
+  ui-components-private-import               0       0  OK
+  ui-kit-private-import                      0       0  OK
+  ui-cycle-runtime-edges                     0       0  OK
+  ui-cycle-all-edges                         0       0  OK
+  max-file-lines                             0       0  OK
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-84
+
+
+ Test Files  3 passed (3)
+      Tests  40 passed (40)
+   Start at  15:46:08
+   Duration  11.21s (tests 73%, transform 19%, import 8%)
+
