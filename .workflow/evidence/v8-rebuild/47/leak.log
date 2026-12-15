@@ -1,0 +1,15 @@
+
+Running 4 tests using 1 worker
+
+(node:1935282) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/leak.spec.ts:22:1 › W1 扫描对照：正常英文界面不是泄漏，机器词、数据和编号仍检出 (8ms)
+Downloading Electron binary...
+(node:1935312) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  2 tests/e2e-v8/leak.spec.ts:54:1 › W1 四语 · 真实两步欢迎、书库、制作和已发布作品的正常屏文案 (15.3s)
+  ✓  3 tests/e2e-v8/leak.spec.ts:173:1 › W1 四语 · 真生图失败与缺模型卡，不泄漏内部原因对象 (7.0s)
+  ✓  4 tests/e2e-v8/leak.spec.ts:224:1 › W1 四语 · 离线模型重复卡死，重读会话后的真实异常卡 (3.5s)
+
+  4 passed (29.0s)
+exit=0
