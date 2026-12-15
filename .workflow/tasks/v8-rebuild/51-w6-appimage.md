@@ -1,13 +1,13 @@
 # 51: 真实模型短篇、真书实跑与所有者签收包（W5、W6、W7）
 
 **Effort:** v8-rebuild
-**Blocked by:** 48, 50, 85, 86
+**Blocked by:** 48, 50, 85, 86, 87
 **Covers:** W1, W2, W3, W4, W5, W6, W7
 **Delivers:** 接收 `NL_REAL_BOOK` 的共享真实实跑入口
 **Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
 **Read first:** `.workflow/specs/v8-rebuild.md` W6；`.workflow/decisions.md` 2026-12-11「agent-crew 返工」(3)；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 51 的各行；`.workflow/specs/v8-rebuild.md` W5；`.workflow/specs/v8-rebuild.md` W1–W7；`/home/shizuku/Project/Novelive-worktrees/ac-integration/.workflow/tasks/agent-crew/24-owner-signoff-gate.md`（本任务取代它）
 **Base commit:** e86f611bd680a21d16c03d24b9a5003d2da7020b
-**Status:** active
+**Status:** blocked
 
 - [ ] 本任务由原 51、52、53 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [x] 把真实实跑入口改为接收 `NL_REAL_BOOK=<文件>`（TXT / EPUB / 样书共用），不再固定导入短篇；本任务用它分别跑 TXT 与 EPUB
@@ -33,3 +33,7 @@
 - 离线打包演练已覆盖停止中确认画风、30 秒静止、恢复、选造型、首章发布、会话检查与试玩进度。真实请求按独立目录留证，不能以离线结果代替。
 - 85、86 已合入，重新打包。W1 1860 项，W2 25 项，默认与 v8 Electron 分别 12、85 项；真实短篇 TXT、带图 EPUB 均已发布首章并试玩，详见 `51/owner-review.md`。原定快速模型未列在供应商目录中且返回 400，短篇用 devin-swe-2，样书用 devin-swe-2-1。
 - 指定样书实测一卷十章，封面简介保留为参考，序章为首个参与章节，17 张插图均可筛选。book4 在审稿返修后中断，未发布。
+
+## Blocked
+
+book5 返修后未发出新的审稿请求，提示剧本没有变化。87 修正审稿输入识别并验证返修链后再走样书，不绕过审稿。
