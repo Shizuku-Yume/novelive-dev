@@ -1,0 +1,10 @@
+
+Running 3 tests using 1 worker
+
+(node:1668884) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 (22.7s)
+  ✓  2 tests/e2e-v8/bible.spec.ts:192:1 › C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回读 (4.0s)
+  ✓  3 tests/e2e-v8/source.spec.ts:12:1 › S14 / S15：六卷查找、引用、四种出处经拆合调序后回到原段 (10.4s)
+
+  3 passed (38.5s)

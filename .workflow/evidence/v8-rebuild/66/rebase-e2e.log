@@ -1,0 +1,55 @@
+
+Running 14 tests using 1 worker
+
+(node:1613924) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/e2e-v8/assets.spec.ts:6:1 › C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真实重画批次 (33.6s)
+  ✓   2 tests/e2e-v8/assets.spec.ts:386:1 › 35b · 必需插图出错并跳过后，缺件仍阻止发布 (5.2s)
+  ✓   3 tests/e2e-v8/assets.spec.ts:471:1 › 35b · 回看造型提交真实派生范围重画，产出派生表情候选 (7.2s)
+  ✓   4 tests/e2e-v8/assets.spec.ts:626:1 › 35b · 采用出错立绘候选，过期筛选只续画派生表情 (8.4s)
+
+    创作端已就绪NOVELIVE书库设置当前作品雾港夜色第一卷 · 2 / 2 章制作台空闲 · 7设定集原文剧本试玩空闲队列中有 1 部作品亮色暗色跟随系统原文雾港夜色出处索引第一卷2 章01第一章 旧校舍走廊02第二章 雨中的提灯第二卷 海港灯影2 章01第一章 旧校舍走廊02第二章 雨中的提灯第一卷第一章 旧校舍走廊1爱丽丝提着复古铜框提灯，踏进旧校舍走廊。她在门边发现了一把钥匙。2她听到窗外的雨落在石阶上，从走廊尽头传来猫的叫声。
+  
+
+ []
+  ✘   5 tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 (35.7s)
+(node:1619365) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓   6 tests/e2e-v8/bible.spec.ts:192:1 › C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回读 (3.9s)
+  ✓   7 tests/e2e-v8/review.spec.ts:7:1 › 审阅与回看：目录、插图、画风、造型 (31.2s)
+session.send screen_illustrations started resolved
+session.send choose_style started resolved
+session.send choose_outfit started open
+session.send choose_outfit started resolved
+  ✓   8 tests/e2e-v8/review.spec.ts:400:1 › 35b · 逐对象口头决定与同时待审的两套造型 (8.4s)
+  ✓   9 tests/e2e-v8/review.spec.ts:598:1 › 35b · 从书库直达未核对作品，提交删卷、批量删除、移界与合卷 (5.3s)
+  ✓  10 tests/e2e-v8/script-source.spec.ts:6:1 › S14 / R618–619：原文分界、舞台、讨论、待选改写 (17.8s)
+  ✓  11 tests/e2e-v8/script-source.spec.ts:326:1 › 第 13 项：跨原段拖动相邻两场的终点和起点，重读暂存及正式稿 (3.0s)
+  ✓  12 tests/e2e-v8/script.spec.ts:6:1 › C16 / B10 / R617：文档编辑、独立字段合并、应用与可玩发布 (13.9s)
+  ✓  13 tests/e2e-v8/script.spec.ts:301:1 › B10：两行独立表情异步交错，分别先提交另一稿和当前稿 (7.1s)
+  ✓  14 tests/e2e-v8/source.spec.ts:12:1 › S14 / S15：六卷查找、引用、四种出处经拆合调序后回到原段 (9.1s)
+
+
+  1) tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 ────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 20000ms exceeded.
+    Call log:
+      - waiting for getByTestId('reader').getByRole('button', { name: '返回', exact: true })
+
+
+      162 | 				.getByTestId('reader')
+      163 | 				.getByRole('button', { name: '返回', exact: true })
+    > 164 | 				.click()
+          | 				 ^
+      165 | 			await expect(b('基于候选修改')).toBeVisible()
+      166 | 			await b('基于候选修改').click()
+      167 | 			await expect
+        at /home/shizuku/Project/Novelive-worktrees/v8-66/tests/e2e-v8/bible.spec.ts:164:6
+        at onStudio (/home/shizuku/Project/Novelive-worktrees/v8-66/tests/e2e-v8/support/studio.ts:168:3)
+        at /home/shizuku/Project/Novelive-worktrees/v8-66/tests/e2e-v8/bible.spec.ts:12:2
+
+    Error Context: ../../../../../tmp/v8-playwright/results-1613924-1797309167675/bible-R611–613-·-设定集、素材与出处/error-context.md
+
+  1 failed
+    tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 ─────────────────────────────────────────
+  13 passed (3.2m)
