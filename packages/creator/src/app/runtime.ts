@@ -11,7 +11,7 @@ import { type DomainProject, DomainProjectError } from '../domain'
 import { boardDelta, projectionSeq } from '../domain/board'
 import { intent } from '../domain/execution'
 import { itemSequence } from '../domain/items'
-import { bindRoleDefaults } from '../domain/settings'
+import { bindRoleDefaults, preferences } from '../domain/settings'
 import { toCrewCommandError } from './command-errors'
 import {
 	type CrewAppDependencies,
@@ -22,7 +22,6 @@ import {
 	type CrewResolvedModelTarget,
 	collectCrewHandlers,
 	publishItems,
-	readWorkMemberOverrides,
 	recoverDecisions,
 	recoverPlaceholderPublications,
 	recoverUndispatchedSessionTurns,
@@ -272,46 +271,41 @@ export class CrewAppRuntime {
 			}
 		}
 		const customPaintAsset = this.deps.paintAsset
+		const resolveTarget: NonNullable<CrewAppDependencies['resolveModel']> = (
+			role,
+			context,
+		) => {
+			if (!this.deps.resolveModel) {
+				throw new AgentRuntimeError({
+					code: 'invalid_state',
+					title: '模型解析未就绪',
+					message: '当前运行时尚未配置模型解析器，请在设置中完成模型配置。',
+					suggestion: '前往设置页配置文本与图像模型。',
+					actions: ['open_settings'],
+					retryable: false,
+				})
+			}
+			const current = preferences(
+				this.resolveProject(context.workId),
+				context.workId,
+			)
+			return this.deps.resolveModel(role, {
+				...context,
+				workOverrides: current.memberModelOverrides,
+				workFastOverrides: current.memberFastModelOverrides,
+				fast: context.isPainterVariant,
+			})
+		}
 		this.scheduler = new CrewWorkflowScheduler({
 			readWriterCatalog: this.deps.writerCatalog?.readWriterCatalog,
 			project,
 			resolveProject: (targetWorkId) => this.resolveProject(targetWorkId),
 			resolveRuntime: (targetWorkId, targetProject) =>
 				this.getRoleRuntime(targetWorkId, targetProject),
-			resolveModel: async (role, context) => {
-				if (!this.deps.resolveModel) {
-					throw new AgentRuntimeError({
-						code: 'invalid_state',
-						title: '模型解析未就绪',
-						message: '当前运行时尚未配置模型解析器，请在设置中完成模型配置。',
-						suggestion: '前往设置页配置文本与图像模型。',
-						actions: ['open_settings'],
-						retryable: false,
-					})
-				}
-				const proj = this.resolveProject(context.workId)
-				const work = proj.store.getWork(context.workId)
-				const overrides = readWorkMemberOverrides(work?.metadata)
-				const resolved = await this.deps.resolveModel(role, {
-					...context,
-					workOverrides: overrides,
-				})
-				return resolved.model
-			},
-			resolveApiKey: async (role, context) => {
-				if (!this.deps.resolveModel) return undefined
-				const proj = this.resolveProject(context.workId)
-				const work = proj.store.getWork(context.workId)
-				const overrides = readWorkMemberOverrides(work?.metadata)
-				const resolved = await this.deps.resolveModel(role, {
-					workId: context.workId,
-					sessionId: context.sessionId,
-					isPainterVariant: context.isPainterVariant,
-					stepBinding: context.stepBinding,
-					workOverrides: overrides,
-				})
-				return resolved.apiKey
-			},
+			resolveModel: async (role, context) =>
+				(await resolveTarget(role, context)).model,
+			resolveApiKey: async (role, context) =>
+				(await resolveTarget(role, context)).apiKey,
 			toolContextFactory: async (ctxInput) => {
 				const base = this.deps.toolContextFactory
 					? await this.deps.toolContextFactory(ctxInput)

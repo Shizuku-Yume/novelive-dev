@@ -6,10 +6,9 @@ import {
 	type RoleModelBinding,
 	roleModelDefaults,
 } from '@novelive/creator/contract'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-	Banner,
 	Button,
 	type CrewRoleId,
 	FollowGlobalField,
@@ -23,12 +22,16 @@ import {
 	useToast,
 } from '../../kit'
 import { call } from './api'
-import { stepName, toolDescription, toolName } from './labels'
+import {
+	stepName,
+	toolDescription,
+	toolName,
+	writerPresetOptions,
+} from './labels'
 import { Binding, bindingLabel } from './Models'
 import {
 	Count,
 	Group,
-	type HeaderSaveSpec,
 	type PreferencesProps,
 	Switch,
 	useHeaderSave,
@@ -53,18 +56,16 @@ export function Role(props: RoleProps) {
 	useEffect(() => {
 		let active = true
 		if (revision > 0) set(undefined)
-		if (workId) {
-			void call('crew.roleSettings.get', { role, workId }).then((v) => {
-				if (active) set(v)
+		void call('crew.roleSettings.get', { role, workId }).then((v) => {
+			if (active) set(v)
+		})
+		if (local && role === 'painter')
+			void call('crew.roleSettings.get', {
+				workId,
+				role: 'painterVariant',
+			}).then((v) => {
+				if (active) setVariant(v)
 			})
-			if (local && role === 'painter')
-				void call('crew.roleSettings.get', {
-					workId,
-					role: 'painterVariant',
-				}).then((v) => {
-					if (active) setVariant(v)
-				})
-		}
 		if (!local)
 			void call('workflow.presets.list', {}).then(({ presets }) => {
 				if (active)
@@ -84,8 +85,7 @@ export function Role(props: RoleProps) {
 			active = false
 		}
 	}, [workId, role, local, preset, revision])
-	if (workId && (!view || (local && role === 'painter' && !variant)))
-		return <Spinner />
+	if (!view || (local && role === 'painter' && !variant)) return <Spinner />
 	return (
 		<RoleEditor
 			{...props}
@@ -111,7 +111,7 @@ function RoleEditor({
 	onSaved,
 	onManagePresets,
 }: RoleProps & {
-	view?: View
+	view: View
 	variant?: View
 	steps?: View['responsibilities']
 	onSaved: () => void
@@ -121,7 +121,7 @@ function RoleEditor({
 	const [open, expand] = useState(false)
 	const [draft, set] = useState<Patch>({})
 	const [diff, setDiff] = useState<RoleModelBinding | null>()
-	const [fastDiff, setFastDiff] = useState<RoleModelBinding>()
+	const [fastDiff, setFastDiff] = useState<RoleModelBinding | null>()
 	const [writerPresets, setWriterPresets] =
 		useState<CommandOutput<'writer.presets.list'>>()
 	const [writerPreset, setWriterPreset] = useState<string>()
@@ -140,7 +140,7 @@ function RoleEditor({
 	const change = (patch: Patch) => set({ ...draft, ...patch })
 	const production = config.production
 	const prefs = production.roleSettings?.[role]
-	const localFields = local ? view?.overrides : undefined
+	const localFields = local ? view.overrides : undefined
 	const source = {
 		work: t('本作自定'),
 		global: t('全局'),
@@ -158,10 +158,10 @@ function RoleEditor({
 			key === 'painterVariant' ? (fast ? fastDiff : diff) : draft[field]
 		const own = pending === undefined ? (local ? data?.[field] : base) : pending
 		const resolved = fast ? data?.effectiveFastBinding : data?.effectiveBinding
-		const selected = own ?? base
+		const selected = local ? (own ?? base) : own
 		const update = (v: RoleModelBinding | null) => {
 			if (key === 'painterVariant') {
-				if (fast) setFastDiff(v ?? undefined)
+				if (fast) setFastDiff(v)
 				else setDiff(v)
 			} else change({ [field]: v })
 		}
@@ -169,15 +169,7 @@ function RoleEditor({
 			<Binding
 				config={config}
 				label={label}
-				empty={
-					local
-						? t('跟随全局')
-						: fast
-							? base
-								? undefined
-								: t('沿用常规模型')
-							: t('职务默认')
-				}
+				empty={local ? t('跟随全局') : fast ? t('沿用常规模型') : t('职务默认')}
 				value={selected}
 				change={(v) =>
 					update(v ?? (local || fast ? null : roleModelDefaults[key]))
@@ -240,7 +232,7 @@ function RoleEditor({
 			onChange={(promptAddition) => change({ promptAddition })}
 		/>
 	)
-	const duties = local ? (view?.responsibilities ?? []) : (steps ?? [])
+	const duties = local ? view.responsibilities : (steps ?? [])
 	const custom =
 		draft.responsibilities === undefined
 			? local
@@ -293,7 +285,7 @@ function RoleEditor({
 			diff !== undefined ||
 			fastDiff !== undefined
 		if (hasRoleChanges) {
-			if (local && workId && view) {
+			if (local && workId) {
 				if (Object.keys(draft).length)
 					await call('crew.roleSettings.save', {
 						workId,
@@ -301,7 +293,7 @@ function RoleEditor({
 						revision: view.revision,
 						patch: draft,
 					})
-				if (diff !== undefined && variant) {
+				if (diff !== undefined || fastDiff !== undefined) {
 					const latest = await call('crew.roleSettings.get', {
 						workId,
 						role: 'painterVariant',
@@ -310,7 +302,7 @@ function RoleEditor({
 						workId,
 						role: 'painterVariant',
 						revision: latest.revision,
-						patch: { binding: diff },
+						patch: { binding: diff, fastBinding: fastDiff },
 					})
 				}
 				toast(t('已保存'))
@@ -321,13 +313,19 @@ function RoleEditor({
 						...(diff ? { painterVariant: diff } : {}),
 					},
 					roleFastModels: {
-						...(draft.fastBinding ? { [role]: draft.fastBinding } : {}),
-						...(fastDiff ? { painterVariant: fastDiff } : {}),
+						...(draft.fastBinding !== undefined
+							? { [role]: draft.fastBinding }
+							: {}),
+						...(fastDiff !== undefined ? { painterVariant: fastDiff } : {}),
 					},
 					roleSettings: {
 						[role]: {
-							promptAddition: draft.promptAddition ?? undefined,
-							responsibilities: draft.responsibilities ?? undefined,
+							...(draft.promptAddition != null
+								? { promptAddition: draft.promptAddition }
+								: {}),
+							...(draft.responsibilities
+								? { responsibilities: draft.responsibilities }
+								: {}),
 							toolPermissions: Object.fromEntries(
 								Object.entries(draft.toolPermissions ?? {}).filter(
 									([, v]) => v !== null,
@@ -368,7 +366,7 @@ function RoleEditor({
 	const currentPreset =
 		writerPreset ??
 		(local
-			? (writerPresets?.selectedId ?? '')
+			? (writerPresets?.overrideId ?? '')
 			: (writerPresets?.defaultId ?? ''))
 	return (
 		<>
@@ -377,7 +375,6 @@ function RoleEditor({
 				{binding(role, true, t('快速模型'))}
 				{role === 'painter' && binding('painterVariant', false, t('差分模型'))}
 				{role === 'painter' &&
-					!local &&
 					binding('painterVariant', true, t('差分快速模型'))}
 				{role === 'writer' && writerPresets && (
 					<KvRow label={t('编剧预设')} labelWidth="wide">
@@ -406,13 +403,7 @@ function RoleEditor({
 								<Select
 									aria-label={t('编剧预设')}
 									value={currentPreset}
-									options={[
-										...(local ? [{ label: t('跟随全局'), value: '' }] : []),
-										...writerPresets.presets.map((p) => ({
-											label: p.name,
-											value: p.id,
-										})),
-									]}
+									options={writerPresetOptions(writerPresets, local)}
 									onChange={setWriterPreset}
 								/>
 							)}
@@ -420,74 +411,67 @@ function RoleEditor({
 					</KvRow>
 				)}
 			</Group>
-			{view ? (
-				<Group title={t('工具')}>
-					{view.tools.map((tool) => {
-						const name = tool.name
-						const global = prefs?.toolPermissions?.[name] ?? true
-						const current =
-							draft.toolPermissions?.[name] === undefined
-								? local
-									? localFields?.toolPermissions?.[name]
-									: global
-								: draft.toolPermissions[name]
-						const update = (value: boolean | null) =>
-							change({
-								toolPermissions: { ...draft.toolPermissions, [name]: value },
-							})
-						const toggle = (
-							<Toggle
-								key={name}
-								aria-label={toolName(name)}
-								on={current ?? global}
-								onChange={update}
-							/>
-						)
-						return local ? (
-							<FollowGlobalField
-								key={name}
-								ariaLabel={toolName(name)}
-								label={
-									<span className={s.fieldLabelStack}>
-										<span>{toolName(name)}</span>
-										<span className={s.muted}>{toolDescription(name)}</span>
-									</span>
-								}
-								globalValue={global ? t('开启') : t('关闭')}
-								isCustom={current != null}
-								onModeChange={(own) => update(own ? global : null)}
-							>
-								{toggle}
-							</FollowGlobalField>
-						) : (
-							<ListRow
-								key={name}
-								title={toolName(name)}
-								subtitle={toolDescription(name)}
-								trailing={toggle}
-							/>
-						)
-					})}
-				</Group>
-			) : (
-				<Banner>{t('创建作品后可读取职务工具与内置提示。')}</Banner>
-			)}
+			<Group title={t('工具')}>
+				{view.tools.map((tool) => {
+					const name = tool.name
+					const global = prefs?.toolPermissions?.[name] ?? true
+					const current =
+						draft.toolPermissions?.[name] === undefined
+							? local
+								? localFields?.toolPermissions?.[name]
+								: global
+							: draft.toolPermissions[name]
+					const update = (value: boolean | null) =>
+						change({
+							toolPermissions: { ...draft.toolPermissions, [name]: value },
+						})
+					const toggle = (
+						<Toggle
+							key={name}
+							aria-label={toolName(name)}
+							on={current ?? global}
+							onChange={update}
+						/>
+					)
+					return local ? (
+						<FollowGlobalField
+							key={name}
+							ariaLabel={toolName(name)}
+							label={
+								<span className={s.fieldLabelStack}>
+									<span>{toolName(name)}</span>
+									<span className={s.muted}>{toolDescription(name)}</span>
+								</span>
+							}
+							globalValue={global ? t('开启') : t('关闭')}
+							isCustom={current != null}
+							onModeChange={(own) => update(own ? global : null)}
+						>
+							{toggle}
+						</FollowGlobalField>
+					) : (
+						<ListRow
+							key={name}
+							title={toolName(name)}
+							subtitle={toolDescription(name)}
+							trailing={toggle}
+						/>
+					)
+				})}
+			</Group>
 			<Group title={t('提示词')}>
-				{view && (
-					<div className={s.group}>
-						<Button variant="ghost" onClick={() => expand(!open)}>
-							{t('内置提示（只读）')}
-						</Button>
-						{open && (
-							<div className={s.lines}>
-								{view.builtInPrompt.replace(
-									/\b[a-z]+(?:_[a-z0-9]+)+\b/g,
-									toolName,
-								)}
-							</div>
-						)}
-					</div>
-				)}
+				<div className={s.group}>
+					<Button variant="ghost" onClick={() => expand(!open)}>
+						{t('内置提示（只读）')}
+					</Button>
+					{open && (
+						<div className={s.lines}>
+							{view.builtInPrompt
+								.replaceAll('{{targetLanguage}}', t('按作品设置'))
+								.replace(/\b[a-z]+(?:_[a-z0-9]+)+\b/g, toolName)}
+						</div>
+					)}
+				</div>
 				{local ? (
 					<FollowGlobalField
 						label={t('追加要求')}
@@ -524,101 +508,5 @@ function RoleEditor({
 				</Group>
 			)}
 		</>
-	)
-}
-export function Materials({
-	workId,
-	config,
-	save,
-	onSaveState,
-}: PreferencesProps & {
-	workId?: string
-	onSaveState?: (spec: HeaderSaveSpec | null) => void
-}) {
-	const { t } = useTranslation('settings')
-	const [tools, set] = useState<View['tools']>([])
-	const [draft, edit] = useState<Record<string, boolean>>({})
-	const draftRef = useRef(draft)
-	draftRef.current = draft
-	const saveRef = useRef(save)
-	saveRef.current = save
-	const dirty = Boolean(workId && Object.keys(draft).length > 0)
-	useEffect(() => {
-		if (!onSaveState) return
-		if (!workId) {
-			onSaveState(null)
-			return
-		}
-		onSaveState({
-			dirty,
-			reset: () => edit({}),
-			save: async () => {
-				await saveRef.current({
-					production: {
-						roleSettings: { writer: { toolPermissions: draftRef.current } },
-					},
-				})
-				edit({})
-			},
-		})
-	}, [onSaveState, workId, dirty])
-	useEffect(
-		() => () => {
-			onSaveState?.(null)
-		},
-		[onSaveState],
-	)
-	useEffect(() => {
-		const read = [
-			'source_read',
-			'source_search',
-			'bible_read',
-			'bible_search',
-			'script_read_chapter',
-			'script_read_context',
-			'rules_list',
-			'writer_config_read',
-		]
-		if (!workId) return
-		let active = true
-		void call('crew.roleSettings.get', { role: 'writer', workId }).then((v) => {
-			if (active) set(v.tools.filter((tool) => read.includes(tool.name)))
-		})
-		return () => {
-			active = false
-		}
-	}, [workId])
-	return (
-		<div className={s.stack}>
-			<Banner>
-				{workId
-					? t('全局编剧权限，仅用于备料。正式落笔不调用工具。')
-					: t('创建作品后可读取职务工具与内置提示。')}
-			</Banner>
-			{tools.length > 0 && (
-				<Group title={t('备料工具')}>
-					{tools.map((tool) => (
-						<ListRow
-							key={tool.name}
-							title={toolName(tool.name)}
-							subtitle={toolDescription(tool.name)}
-							trailing={
-								<Toggle
-									aria-label={toolName(tool.name)}
-									on={
-										draft[tool.name] ??
-										config.production.roleSettings?.writer?.toolPermissions?.[
-											tool.name
-										] ??
-										true
-									}
-									onChange={(v) => edit({ ...draft, [tool.name]: v })}
-								/>
-							}
-						/>
-					))}
-				</Group>
-			)}
-		</div>
 	)
 }

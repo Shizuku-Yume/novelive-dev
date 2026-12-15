@@ -176,7 +176,7 @@ const rolePatchSchema = obj({
 })
 export type RoleSettingsPatch = Static<typeof rolePatchSchema>
 const roleView = obj({
-	workId,
+	workId: opt(workId),
 	role: memberRole,
 	revision: nonEmptyId,
 	planRevision: nonEmptyId,
@@ -204,7 +204,7 @@ const roleView = obj({
 export const settingsCommands = {
 	'crew.roleSettings.get': {
 		input: obj({
-			workId,
+			workId: opt(workId),
 			role: memberRole,
 			stepId: opt(nonEmptyId),
 			chapterId: opt(nonEmptyId),

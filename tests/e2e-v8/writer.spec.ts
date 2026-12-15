@@ -76,6 +76,14 @@ test('C32–37 / R607 · 编剧预设、备料、排序与真实试写', async (
 				await button('文风说明').click()
 				await shot('writer-preset')
 				await tab('备料').click()
+				const permission = async () =>
+					(
+						await callCreator(page, 'crew.roleSettings.get', {
+							workId,
+							role: 'writer',
+						})
+					).tools.find((t) => t.name === 'source_search')?.enabled
+				const before = await permission()
 				await expect(writer.getByRole('switch')).toHaveCount(8)
 				await expect(writer.getByText('编辑场景')).toHaveCount(0)
 				await writer
@@ -85,14 +93,18 @@ test('C32–37 / R607 · 编剧预设、备料、排序与真实试写', async (
 				await expect
 					.poll(
 						async () =>
-							(
-								await callCreator(page, 'crew.roleSettings.get', {
-									workId,
-									role: 'writer',
-								})
-							).tools.find((tool) => tool.name === 'source_search')?.enabled,
+							(await presets()).presets.find((p) => p.id === first?.id)
+								?.preparationTools,
 					)
-					.toBe(false)
+					.toHaveLength(7)
+				expect(
+					(await presets()).presets.find((p) => p.id === first?.id)
+						?.preparationTools,
+				).not.toContain('source_search')
+				expect(await permission()).toBe(before)
+				await expect(
+					writer.getByRole('switch', { name: '检索原文', exact: true }),
+				).not.toBeChecked()
 				await shot('writer-preset-materials')
 				await tab('正则').click()
 				await button('导入正则').click()
@@ -169,6 +181,80 @@ test('C32–37 / R607 · 编剧预设、备料、排序与真实试写', async (
 				expect(
 					(await presets()).presets.find((p) => p.id === first?.id),
 				).toEqual(JSON.parse(json))
+				const id = JSON.parse(json).id
+				const copy = await callCreator(page, 'writer.presets.copy', {
+					id,
+					name: '另一套预设',
+				})
+				await page.goto(page.url().split('#')[0] + '#/studio')
+				await page
+					.getByRole('button', { name: '作品设置', exact: true })
+					.click()
+				await page.getByRole('link', { name: '完整作品设置' }).click()
+				const nav = (name: string) =>
+					page.getByTestId('nav-role-' + name).click()
+				const select = page
+					.getByTestId('settings-content')
+					.getByRole('combobox', { name: '编剧预设', exact: true })
+				const save = () =>
+					page
+						.getByTestId('settings')
+						.getByRole('button', { name: '保存', exact: true })
+						.click()
+				await expect(select).toHaveValue('')
+				await expect(select.locator('option:checked')).toHaveText(
+					'跟随全局（短句与留白）',
+				)
+				await select.selectOption(id)
+				await save()
+				await expect
+					.poll(presets)
+					.toMatchObject({ defaultId: id, overrideId: id, selectedId: id })
+				const requirements = page.getByTestId('work-requirements')
+				await requirements.getByRole('tab', { name: '本作自定' }).click()
+				await requirements.getByRole('textbox').fill('保持分段。')
+				await save()
+				await expect
+					.poll(
+						async () =>
+							(await callCreator(page, 'workSettings.get', { workId }))
+								.overrides.requirements,
+					)
+					.toBe('保持分段。')
+				await callCreator(page, 'writer.presets.default', { id: copy.id })
+				await nav('writer')
+				await expect(select).toHaveValue(id)
+				await page.getByTestId('nav-work').click()
+				await expect(select).toHaveValue(id)
+				await nav('writer')
+				await expect(select).toHaveValue(id)
+				await select.selectOption('')
+				await save()
+				await expect.poll(presets).toMatchObject({
+					defaultId: copy.id,
+					overrideId: null,
+					selectedId: copy.id,
+				})
+				await expect(select.locator('option:checked')).toHaveText(
+					'跟随全局（另一套预设）',
+				)
+				await page.getByTestId('nav-work').click()
+				await expect(select).toHaveValue('')
+				await expect(select.locator('option:checked')).toHaveText(
+					'跟随全局（另一套预设）',
+				)
+				await shot('work-writer-follow', select)
+				await nav('writer')
+				await expect(select).toHaveValue('')
+				await select.selectOption(copy.id)
+				await save()
+				await expect.poll(presets).toMatchObject({
+					defaultId: copy.id,
+					overrideId: copy.id,
+					selectedId: copy.id,
+				})
+				await page.getByTestId('nav-work').click()
+				await expect(select).toHaveValue(copy.id)
 			} finally {
 				await server.close()
 			}

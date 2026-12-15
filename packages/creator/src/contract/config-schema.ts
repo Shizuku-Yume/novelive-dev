@@ -94,16 +94,19 @@ export {
 	roleModelBindingSchema,
 } from './settings'
 
-const roleModels = obj({
-	producer: opt(roleModelBindingSchema),
-	archivist: opt(roleModelBindingSchema),
-	writer: opt(roleModelBindingSchema),
-	reviewer: opt(roleModelBindingSchema),
-	director: opt(roleModelBindingSchema),
-	painter: opt(roleModelBindingSchema),
-	painterVariant: opt(roleModelBindingSchema),
-	art_supervisor: opt(roleModelBindingSchema),
-})
+function modelBindings<T extends Schema>(binding: T) {
+	return obj({
+		producer: opt(binding),
+		archivist: opt(binding),
+		writer: opt(binding),
+		reviewer: opt(binding),
+		director: opt(binding),
+		painter: opt(binding),
+		painterVariant: opt(binding),
+		art_supervisor: opt(binding),
+	})
+}
+const roleModels = modelBindings(roleModelBindingSchema)
 
 import { writerCatalogSchema } from './writer'
 
@@ -222,7 +225,12 @@ export const configUpdateSchema = obj({
 	...optionalFields(appFields),
 	providers: opt(arr(obj(providerFields(privateFields)))),
 	assignments: opt(modelAssignmentsSchema),
-	production: opt(obj(optionalFields(productionFields))),
+	production: opt(
+		obj({
+			...optionalFields(productionFields),
+			roleFastModels: opt(modelBindings(nullable(roleModelBindingSchema))),
+		}),
+	),
 	models: opt(
 		obj({
 			fast: opt(obj(optionalFields(fields.fast))),

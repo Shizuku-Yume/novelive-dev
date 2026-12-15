@@ -5,11 +5,11 @@ import type {
 } from '../../contract/config-schema'
 import type { RoleSettingsPatch } from '../../contract/settings'
 import {
-	assembleRoleTools,
 	buildRoleSystemPrompt,
 	type CrewConfigLike,
 	canRoleUseTool,
 	evaluateWorkflowPlan,
+	getRoleDefinition,
 	hasCrewModelVision,
 	resolveCrewRoleModel,
 	saveCheckedPlan,
@@ -26,6 +26,38 @@ import {
 } from '../../domain/settings'
 import { defaultBindingForMemberRole } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
+
+const toolDescriptions: Record<string, string> = {
+	source_read: '按章节和段落核对原作。',
+	source_search: '按词句定位原作中的出处。',
+	source_read_notes: '查看已整理的原文笔记。',
+	source_edit_volumes: '调整分卷结构与章节归属。',
+	source_screen_illustrations: '筛选原作插图并决定取舍。',
+	bible_read: '查看角色、地点与术语设定。',
+	bible_search: '按名称或关键词检索设定。',
+	bible_write: '新增或更新角色与世界设定。',
+	bible_resolve_conflict: '合并或裁定冲突的设定条目。',
+	script_read_chapter: '查看当前章已交付的剧本。',
+	script_read_context: '读取上一章结尾与下一章开头。',
+	assets_read: '查看已生成的立绘与场景素材。',
+	art_direct: '安排分镜、构图与演出调度。',
+	art_paint: '生成立绘、背景与剧情插图。',
+	art_inspect: '对照设定与画风验收画面。',
+	edit_scene: '修改单场台词、动作与调度。',
+	review_submit: '提交本轮审稿意见与结论。',
+	review_return_to_writer: '将未通过的剧本退回编剧返修。',
+	rules_list: '读取当前适用的创作规则。',
+	rules_write: '新增或更新作品创作规则。',
+	crew_sync_report: '向制作组同步当前进展摘要。',
+	crew_propose_downstream: '发起影响后续章节的修改提案。',
+	writer_config_read: '查看当前编剧预设与约束。',
+	writer_config_write: '更新编剧预设与文风配置。',
+	workflow_read_plan: '查看当前制作流程与步骤状态。',
+	workflow_update_plan: '调整流程步骤与门禁配置。',
+	workflow_update_work_settings: '修改作品级创作参数。',
+	workflow_control: '启动、暂停或推进制作流程。',
+	workflow_dispatch: '向其他制作组职务分派任务。',
+}
 
 type Request = CommandInput<'crew.roleSettings.get'>
 type View = CommandOutput<'crew.roleSettings.get'>
@@ -98,37 +130,38 @@ function resolveBinding(
 	}
 }
 function roleView(
-	project: DomainProject,
+	project: DomainProject | undefined,
 	input: Request,
 	config: CrewConfigLike,
 ): View {
 	const { workId, role: key } = input
 	const role = key === 'painterVariant' ? 'painter' : key
-	const volumeId = project.store.getWork(workId)!.volumeId
-	const prefs = preferences(project, workId)
+	const prefs = project && workId ? preferences(project, workId) : {}
 	const global = config.production?.roleSettings?.[role]
 	const local = prefs.roleOverrides?.[role]
 	const effective = rolePreference(global, local)
-	const plan = evaluateWorkflowPlan(project, {
-		workId,
-		volumeId,
-		chapterId: input.chapterId,
-	})
-	const step = input.stepId ? plan.stepMap[input.stepId] : undefined
+	const plan =
+		project && workId
+			? evaluateWorkflowPlan(project, {
+					workId,
+					volumeId: project.store.getWork(workId)!.volumeId,
+					chapterId: input.chapterId,
+				})
+			: undefined
+	const planRevision =
+		plan?.planRevision ??
+		settingsRevision(
+			{},
+			config.creationDefaults?.workflowPreset ?? 'default',
+			config.workflowPresets,
+		)
+	const step = input.stepId ? plan?.stepMap[input.stepId] : undefined
 	if (input.stepId && step?.role !== role)
 		throw { code: 'validation', message: '目标步骤不属于所选职务。' }
 	const stepBinding =
 		key === 'painterVariant'
 			? undefined
 			: (step?.options?.modelBinding as RoleModelBinding | undefined)
-	const tools = assembleRoleTools(role, {
-		project,
-		workId,
-		volumeId,
-		sessionId:
-			project.store.listSessions(workId).find((s) => s.role === role)
-				?.sessionId ?? '',
-	})
 	const own = Object.hasOwn
 	const binding = prefs.memberModelOverrides?.[key] ?? null
 	const fastBinding = prefs.memberFastModelOverrides?.[key] ?? null
@@ -136,8 +169,8 @@ function roleView(
 	return {
 		workId,
 		role: key,
-		revision: settingsRevision(prefs, plan.planRevision, config.production),
-		planRevision: plan.planRevision,
+		revision: settingsRevision(prefs, planRevision, config.production),
+		planRevision,
 		binding,
 		fastBinding,
 		effectiveBinding: resolveBinding(input, config, prefs, stepBinding),
@@ -156,27 +189,29 @@ function roleView(
 				: global?.promptAddition !== undefined
 					? 'global'
 					: 'default',
-		tools: tools.map((tool) => ({
-			name: tool.name,
-			description: tool.description,
-			enabled: effective.toolPermissions?.[tool.name] !== false,
-			source: own(local?.toolPermissions ?? {}, tool.name)
+		tools: getRoleDefinition(role).toolNames.map((name) => ({
+			name,
+			description: toolDescriptions[name],
+			enabled: effective.toolPermissions?.[name] !== false,
+			source: own(local?.toolPermissions ?? {}, name)
 				? 'work'
-				: own(global?.toolPermissions ?? {}, tool.name)
+				: own(global?.toolPermissions ?? {}, name)
 					? 'global'
 					: 'default',
 		})),
-		responsibilities: plan.steps
-			.filter((s) => s.role === role)
-			.map((s) => ({
-				stepId: s.stepId,
-				enabled: s.enabled,
-				maxReviewRounds: s.maxReviewRounds,
-				autoAccept:
-					s.options?.autoAccept === undefined
-						? s.gate === 'auto'
-						: s.options.autoAccept === true,
-			})),
+		responsibilities: plan
+			? plan.steps
+					.filter((s) => s.role === role)
+					.map((s) => ({
+						stepId: s.stepId,
+						enabled: s.enabled,
+						maxReviewRounds: s.maxReviewRounds,
+						autoAccept:
+							s.options?.autoAccept === undefined
+								? s.gate === 'auto'
+								: s.options.autoAccept === true,
+					}))
+			: (global?.responsibilities ?? []),
 		...(role === 'writer' && writer
 			? {
 					writer,
@@ -208,7 +243,7 @@ function modifiedBindings(
 }
 function applyRolePatch(
 	project: DomainProject,
-	input: Request,
+	input: CommandInput<'crew.roleSettings.save'>,
 	patch: RoleSettingsPatch,
 	config: CrewConfigLike,
 ) {
@@ -221,7 +256,7 @@ function applyRolePatch(
 		throw { code: 'validation', message: '只有编剧可设置编剧预设。' }
 	if (
 		key === 'painterVariant' &&
-		Object.keys(patch).some((key) => key !== 'binding')
+		Object.keys(patch).some((key) => key !== 'binding' && key !== 'fastBinding')
 	)
 		throw { code: 'validation', message: '画师差分是独立模型绑定。' }
 	if (patch.toolPermissions === null) delete next.toolPermissions
@@ -310,7 +345,9 @@ export const settingsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 		register(registry, ctx) {
 			registry.register('crew.roleSettings.get', (input) =>
 				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
+					const project = input.workId
+						? await ctx.openProjectForWork(input.workId)
+						: undefined
 					return roleView(
 						project,
 						input,

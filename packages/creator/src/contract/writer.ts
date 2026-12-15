@@ -13,6 +13,17 @@ import {
 import { entityId, workId } from '@novelive/format/model'
 import { writerSettings } from './settings'
 
+export const writerPreparationTools = [
+	'source_read',
+	'source_search',
+	'bible_read',
+	'bible_search',
+	'script_read_chapter',
+	'script_read_context',
+	'rules_list',
+	'writer_config_read',
+] as const
+
 const label = str({ minLength: 1 })
 const block = obj({
 	id: label,
@@ -37,6 +48,9 @@ export const writerPresetSchema = obj({
 	id: label,
 	name: label,
 	writerSettings,
+	preparationTools: opt(
+		arr(oneOf(writerPreparationTools), { uniqueItems: true }),
+	),
 	blocks: arr(block),
 })
 export const writerPreset = compile(writerPresetSchema)
@@ -68,6 +82,7 @@ export const writerCommands = {
 			presets: arr(writerPresetSchema),
 			defaultId: nullable(label),
 			selectedId: nullable(label),
+			overrideId: nullable(label),
 		}),
 	},
 	'writer.presets.save': {

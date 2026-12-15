@@ -13,6 +13,7 @@
 	"启用正则": "Enable regex",
 	"块名称": "Block name",
 	"备料": "Research",
+	"备料只使用本预设选中且编剧职务允许的只读工具。落笔不使用工具。": "Research uses only the read-only tools selected here and allowed for the writer. Drafting uses no tools.",
 	"备料笔记": "Research notes",
 	"复制": "Copy",
 	"完整剧本": "Full script",

@@ -1,6 +1,7 @@
-import type {
-	WriterReplacement,
-	WriterSampling,
+import {
+	type WriterReplacement,
+	type WriterSampling,
+	writerPreparationTools,
 } from '@novelive/creator/contract'
 import {
 	Check,
@@ -15,7 +16,7 @@ import {
 	Trash2,
 	Upload,
 } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
@@ -67,20 +68,12 @@ const keyed = (r: WriterReplacement): Rule => ({
 	...r,
 	key: crypto.randomUUID(),
 })
-export type MaterialsSaveSpec = {
-	dirty: boolean
-	disabled?: boolean
-	save: () => Promise<void>
-	reset: () => void
-}
 export function Writer({
-	materials,
+	toolName,
 	workId,
 	back,
 }: {
-	materials: (
-		onSaveState: (spec: MaterialsSaveSpec | null) => void,
-	) => ReactNode
+	toolName: (name: string) => string
 	workId?: string
 	back: () => void
 }) {
@@ -97,31 +90,6 @@ export function Writer({
 	const [result, show] = useState<Trial>()
 	const [error, fail] = useState('')
 	const [busy, mark] = useState(false)
-	const [materialsSaveState, setMaterialsSaveState] = useState({
-		active: false,
-		dirty: false,
-		disabled: true,
-	})
-	const materialsHandlersRef = useRef<{
-		save: () => Promise<void>
-		reset: () => void
-	} | null>(null)
-	const onMaterialsSave = useCallback((spec: MaterialsSaveSpec | null) => {
-		if (!spec) {
-			materialsHandlersRef.current = null
-			setMaterialsSaveState((prev) =>
-				prev.active ? { active: false, dirty: false, disabled: true } : prev,
-			)
-			return
-		}
-		materialsHandlersRef.current = { save: spec.save, reset: spec.reset }
-		const disabled = !spec.dirty || Boolean(spec.disabled)
-		setMaterialsSaveState((prev) =>
-			prev.active && prev.dirty === spec.dirty && prev.disabled === disabled
-				? prev
-				: { active: true, dirty: spec.dirty, disabled },
-		)
-	}, [])
 	const saved = catalog?.presets.find((p) => p.id === draft?.id)
 	const [dirty, touch] = useState(false)
 	const select = useCallback((p?: Preset) => {
@@ -281,21 +249,8 @@ export function Writer({
 			</div>
 		)
 	}
-	const inMaterials = mode === 'materials'
-	const headerDirty = inMaterials ? materialsSaveState.dirty : dirty
-	const headerDisabled = inMaterials
-		? !materialsSaveState.active || materialsSaveState.disabled
-		: !dirty || !!issue
-	const handleHeaderReset = () => {
-		if (inMaterials) materialsHandlersRef.current?.reset()
-		else select(saved)
-	}
+	const selectedTools = preset?.preparationTools ?? writerPreparationTools
 	const handleHeaderSave = () => {
-		if (inMaterials) {
-			const fn = materialsHandlersRef.current?.save
-			if (fn) void run(fn)
-			return
-		}
 		if (!preset) return
 		void run(async () => {
 			const p = await call('writer.presets.save', { preset })
@@ -312,12 +267,12 @@ export function Writer({
 			actions={
 				preset && (
 					<div className={s.inline}>
-						{headerDirty && (
+						{dirty && (
 							<Button
 								variant="ghost"
 								icon={RotateCcw}
 								disabled={busy}
-								onClick={handleHeaderReset}
+								onClick={() => select(saved)}
 							>
 								{t('还原')}
 							</Button>
@@ -326,7 +281,7 @@ export function Writer({
 							variant="primary"
 							loading={busy}
 							icon={Check}
-							disabled={headerDisabled}
+							disabled={!dirty || !!issue}
 							onClick={handleHeaderSave}
 						>
 							{t('保存')}
@@ -459,7 +414,35 @@ export function Writer({
 								{error && !file && <Banner kind="error">{error}</Banner>}
 								{issue && <Banner kind="warning">{issue}</Banner>}
 								{mode === 'materials' ? (
-									materials(onMaterialsSave)
+									<>
+										<Banner>
+											{t(
+												'备料只使用本预设选中且编剧职务允许的只读工具。落笔不使用工具。',
+											)}
+										</Banner>
+										{writerPreparationTools.map((name) => (
+											<ListRow
+												key={name}
+												title={toolName(name)}
+												trailing={
+													<Toggle
+														aria-label={toolName(name)}
+														on={selectedTools.includes(name)}
+														onChange={(on) =>
+															update({
+																preparationTools: writerPreparationTools.filter(
+																	(tool) =>
+																		tool === name
+																			? on
+																			: selectedTools.includes(tool),
+																),
+															})
+														}
+													/>
+												}
+											/>
+										))}
+									</>
 								) : mode === 'blocks' ? (
 									<>
 										<div className={s.between}>

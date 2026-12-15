@@ -337,6 +337,93 @@ it('C06/C07 · B03 · R:605 · S16 稀疏覆盖跟随全局，原色清空，计
 		})
 	}))
 
+it('69 · 空书库读取七职务目录和只读提示，单项清除全局快速绑定，不动差分与本作覆写', () =>
+	hostTest(async ({ call, create }) => {
+		await call('config.update', connections)
+		for (const role of crewRoles) {
+			const global = await call('crew.roleSettings.get', { role })
+			expect(global.workId).toBeUndefined()
+			expect(global.builtInPrompt.length).toBeGreaterThan(0)
+			expect(global.tools.length).toBeGreaterThan(0)
+			expect(global.tools.every((t) => t.description.length > 0)).toBe(true)
+		}
+		const global = await call('crew.roleSettings.get', { role: 'writer' })
+		expect(global.tools.find((t) => t.name === 'rules_write')).toMatchObject({
+			enabled: false,
+			source: 'global',
+		})
+		expect(global.effectiveFastBinding.actualModel).toBe('text-b')
+		expect((await call('library.list', {})).works).toEqual([])
+		await call('config.update', {
+			production: { roleFastModels: { painter: main, painterVariant: quick } },
+		})
+		const { workId } = await create()
+		const get = (role: 'writer' | 'painter' | 'painterVariant') =>
+			call('crew.roleSettings.get', { workId, role })
+		const local = await get('writer')
+		expect(local.builtInPrompt).toBe(global.builtInPrompt)
+		expect(local.tools).toEqual(global.tools)
+		const save = async (
+			role: 'writer' | 'painterVariant',
+			fastBinding: typeof main | null,
+		) =>
+			call('crew.roleSettings.save', {
+				workId,
+				role,
+				revision: (await get(role)).revision,
+				patch: { fastBinding },
+			})
+		await save('writer', main)
+		await save('painterVariant', main)
+		expect((await get('writer')).effectiveFastBinding).toMatchObject({
+			source: 'work',
+			actualModel: 'text-a',
+		})
+		expect((await get('painterVariant')).effectiveFastBinding).toMatchObject({
+			source: 'work',
+			actualModel: 'text-a',
+		})
+		await save('painterVariant', null)
+		expect((await get('painterVariant')).effectiveFastBinding).toMatchObject({
+			source: 'global',
+			actualModel: 'text-b',
+		})
+		expect((await get('painter')).effectiveFastBinding.actualModel).toBe(
+			'text-a',
+		)
+		await save('writer', null)
+		expect((await get('writer')).effectiveFastBinding).toMatchObject({
+			source: 'global',
+			actualModel: 'text-b',
+		})
+		await call('config.update', {
+			production: { roleFastModels: { writer: null } },
+		})
+		const current = await call('config.get', {})
+		expect(current).toMatchObject({
+			production: { roleFastModels: { painter: main, painterVariant: quick } },
+		})
+		if ('configError' in current) throw Error(current.configError.reason)
+		expect(current.production.roleFastModels).not.toHaveProperty('writer')
+		expect((await get('writer')).effectiveFastBinding).toMatchObject({
+			source: 'regular',
+			actualModel: 'text-a',
+		})
+		await call('config.update', {
+			production: { roleFastModels: { writer: quick, painterVariant: null } },
+		})
+		expect((await get('writer')).effectiveFastBinding).toMatchObject({
+			source: 'global',
+			actualModel: 'text-b',
+		})
+		expect((await get('painterVariant')).effectiveFastBinding.source).toBe(
+			'regular',
+		)
+		expect((await get('painter')).effectiveFastBinding.actualModel).toBe(
+			'text-a',
+		)
+	}))
+
 it('C31 · S10 七职务独立常规/快速选项，差分、跨供应商、预检、职责和能力回退', () =>
 	hostTest(async ({ create, call }) => {
 		const configured = await call('config.update', connections)
@@ -606,8 +693,15 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 				tools?: { function: { name: string } }[]
 				messages: unknown[]
 			}[] = []
+			let afterDispatch: (() => Promise<void>) | undefined
 			const observe = async (req: Request) => {
 				requests.push(await req.clone().json())
+				if (afterDispatch) {
+					const save = afterDispatch
+					afterDispatch = undefined
+					await save()
+					expect(req.signal.aborted).toBe(false)
+				}
 			}
 			let done = Promise.withResolvers<void>()
 			const frames: Response[] = []
@@ -736,6 +830,36 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 				expect((await call('crew.rules.list', { workId })).rules).toHaveLength(
 					0,
 				)
+				// 第一轮已发给乙，先保存新的快速绑定，再放行乙的工具调用响应。
+				const saveFast = async (fastBinding: typeof main | null) => {
+					const role = 'writer'
+					const { revision } = await call('crew.roleSettings.get', {
+						workId,
+						role,
+					})
+					await call('crew.roleSettings.save', {
+						workId,
+						role,
+						revision,
+						patch: { fastBinding },
+					})
+				}
+				const first = requests.length
+				afterDispatch = () => saveFast(main)
+				await turn('writer', '核实生效的规则。', 'rules_list', {}, true)
+				expect(requests.slice(first).map((r) => r.model)).toEqual([
+					'text-b',
+					'text-a',
+				])
+				expect(requests[first + 1].messages).toContainEqual(
+					expect.objectContaining({ role: 'tool' }),
+				)
+				afterDispatch = () => saveFast(null)
+				await turn('writer', '再次核实规则。', 'rules_list', {}, true)
+				expect(requests.slice(first + 2).map((r) => r.model)).toEqual([
+					'text-a',
+					'text-b',
+				])
 				const before = await call('workflow.get', { workId })
 				await turn('producer', '交办要求。', 'workflow_update_work_settings', {
 					requirements: own,

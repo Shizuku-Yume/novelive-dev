@@ -449,7 +449,7 @@ export function resolveCrewRoleModel(
 		: role
 	const binding =
 		options?.stepBinding ??
-		(options?.fast && !isPainterVariant
+		(options?.fast
 			? (options.workFastOverrides?.[roleKey] ??
 				config.production?.roleFastModels?.[roleKey])
 			: undefined) ??

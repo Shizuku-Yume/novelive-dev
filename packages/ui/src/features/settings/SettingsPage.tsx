@@ -14,7 +14,7 @@ import {
 	SlidersHorizontal,
 	Users,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import {
@@ -36,7 +36,7 @@ import {
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { Writer } from '../writer'
-import { call, updateConfig } from './api'
+import { updateConfig } from './api'
 import {
 	Creation,
 	WorkAppearance,
@@ -44,6 +44,7 @@ import {
 	WorkRules,
 } from './Creation'
 import { About, Advanced, General, PlayPreferences, Restore } from './General'
+import { toolName } from './labels'
 import { Models } from './Models'
 import {
 	HeaderSaveActions,
@@ -51,7 +52,7 @@ import {
 	type PreferencesProps,
 } from './Preferences'
 import s from './Preferences.module.css'
-import { Materials, Role } from './Role'
+import { Role } from './Role'
 import { Workflow } from './Workflow'
 
 function NavLabel() {
@@ -124,7 +125,6 @@ function EditorBody({
 	const creating = params.get('returnTo') === '/create'
 	const local = pathname === '/work-settings'
 	const work = selectedWork && !selectedWork.imported ? selectedWork : undefined
-	const [catalogWork, setWork] = useState(work?.workId)
 	const [section, select] = useState(
 		pathname === '/settings/models' ? 'models' : local ? 'work' : 'general',
 	)
@@ -132,19 +132,6 @@ function EditorBody({
 	const [addingProvider, setAddingProvider] = useState(false)
 	const [query, search] = useState('')
 	const toast = useToast()
-	useEffect(() => {
-		if (work) {
-			setWork(work.workId)
-			return
-		}
-		let active = true
-		void call('library.list', {}).then(({ works }) => {
-			if (active) setWork(works.find((w) => !w.imported)?.workId)
-		})
-		return () => {
-			active = false
-		}
-	}, [work])
 	const props: PreferencesProps = {
 		config,
 		save: async (patch) => {
@@ -153,19 +140,7 @@ function EditorBody({
 		},
 	}
 	if (pathname === '/settings/writer')
-		return (
-			<Writer
-				materials={(onSaveState) => (
-					<Materials
-						{...props}
-						workId={catalogWork}
-						onSaveState={onSaveState}
-					/>
-				)}
-				workId={catalogWork}
-				back={back}
-			/>
-		)
+		return <Writer toolName={toolName} workId={work?.workId} back={back} />
 	const crew: Entry[] = CREW_ROLE_IDS.map((role) => ({
 		id: 'role-' + role,
 		role,
@@ -416,8 +391,9 @@ function EditorBody({
 								{current?.role && (
 									<Role
 										{...props}
+										key={current.role}
 										role={current.role}
-										workId={local ? work?.workId : catalogWork}
+										workId={local ? work?.workId : undefined}
 										local={local}
 										onManagePresets={() => go('/settings/writer')}
 									/>

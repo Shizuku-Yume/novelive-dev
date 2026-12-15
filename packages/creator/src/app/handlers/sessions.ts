@@ -53,7 +53,6 @@ import {
 	defaultSessionTitle,
 	IMAGE_EXT_TO_MIME,
 	isPlainRecord,
-	readWorkMemberOverrides,
 	toProposalDto,
 	toSessionEntryDto,
 	toSessionSummaryDto,
@@ -104,7 +103,8 @@ async function prepareSessionTurn(
 	},
 ): Promise<(executionId: string) => Promise<void>> {
 	const { signal } = turn.controller
-	if (!ctx.deps.resolveModel) {
+	const resolveModel = ctx.deps.resolveModel
+	if (!resolveModel) {
 		throw new AgentRuntimeError({
 			code: 'invalid_state',
 			title: '模型配置未就绪',
@@ -116,19 +116,22 @@ async function prepareSessionTurn(
 	}
 	const work = project.store.getWork(workId)
 	const volumeId = work?.volumeId ?? 'vol-1'
-	const overrides = readWorkMemberOverrides(work?.metadata)
 	const prefs = preferences(project, workId)
 	const config = await ctx.deps.readCrewConfig?.()
 	const runtime = ctx.getRoleRuntime(workId, project)
 	const scheduler = ctx.ensureScheduler(workId, project)
 
-	const resolvedModel = await ctx.deps.resolveModel(session.role, {
-		workId,
-		sessionId: session.sessionId,
-		workOverrides: overrides,
-		workFastOverrides: prefs.memberFastModelOverrides,
-		fast: promptInput.fast,
-	})
+	const resolveNextModel = () => {
+		const current = preferences(project, workId)
+		return resolveModel(session.role, {
+			workId,
+			sessionId: session.sessionId,
+			workOverrides: current.memberModelOverrides,
+			workFastOverrides: current.memberFastModelOverrides,
+			fast: promptInput.fast,
+		})
+	}
+	const resolvedModel = await resolveNextModel()
 	signal.throwIfAborted()
 	const baseToolCtx = ctx.deps.toolContextFactory
 		? await ctx.deps.toolContextFactory({
@@ -318,6 +321,7 @@ async function prepareSessionTurn(
 		turn.run = runtime
 			.runSession({
 				sessionId: session.sessionId,
+				resolveNextModel,
 				model: resolvedModel.model,
 				apiKey: resolvedModel.apiKey,
 				systemPrompt: session.scopeRefs?.length

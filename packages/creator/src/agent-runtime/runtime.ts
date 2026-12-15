@@ -88,6 +88,7 @@ export interface RunRoleSessionOptions {
 	onStarted?: () => void
 	inputRef?: InputRef
 	model: Model<Api>
+	resolveNextModel?: () => Promise<ModelSwapTarget>
 	systemPrompt: string
 	tools: readonly CrewTool[]
 	prompt?:
@@ -663,13 +664,15 @@ export class RoleSessionRuntime {
 				const selected = await transformContext(messages, signal)
 				return options.injectMessages?.(selected) ?? selected
 			},
-			prepareNextTurn: () => {
+			prepareNextTurn: async () => {
 				abortController.signal.throwIfAborted()
-				const swap = this.registry.consumeModelSwap(options.sessionId)
+				const queued = this.registry.consumeModelSwap(options.sessionId)
+				const swap = queued ?? (await options.resolveNextModel?.())
 				if (!swap) return undefined
+				abortController.signal.throwIfAborted()
 				const previousProvider = activeModel.provider
 				activeModel = swap.model
-				if (swap.apiKey !== undefined) {
+				if (!queued || swap.apiKey !== undefined) {
 					activeApiKey = swap.apiKey
 				} else if (swap.model.provider !== previousProvider) {
 					activeApiKey = undefined

@@ -93,7 +93,9 @@ export function pruneAssignments(
 
 export function pruneRoleModels(
 	providers: ModelProvider[],
-	roleModels: ProductionSettings['roleModels'] | undefined,
+	roleModels:
+		| Partial<Record<ProductionRole, RoleModelBinding | null>>
+		| undefined,
 ): ProductionSettings['roleModels'] {
 	if (!roleModels) return {}
 	const next: ProductionSettings['roleModels'] = {}

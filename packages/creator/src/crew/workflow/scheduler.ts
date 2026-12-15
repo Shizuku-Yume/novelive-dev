@@ -809,21 +809,21 @@ export class CrewWorkflowScheduler {
 				step,
 				assembled.tools.map((t) => t.name),
 			)
-			const model = await this.options.resolveModel(session.role, {
-				stepBinding,
-				workId,
-				sessionId: session.sessionId,
-				isPainterVariant,
-			})
-			const apiKey = this.options.resolveApiKey
-				? await this.options.resolveApiKey(session.role, {
-						stepBinding,
-						workId,
-						sessionId: session.sessionId,
-						model,
-						isPainterVariant,
-					})
-				: undefined
+			const resolveNextModel = async () => {
+				const context = {
+					stepBinding,
+					workId,
+					sessionId: session.sessionId,
+					isPainterVariant,
+				}
+				const model = await this.options.resolveModel(session.role, context)
+				const apiKey = await this.options.resolveApiKey?.(session.role, {
+					...context,
+					model,
+				})
+				return { model, apiKey }
+			}
+			const { model, apiKey } = await resolveNextModel()
 
 			const since =
 				stepId === 'chapter_direct'
@@ -836,6 +836,7 @@ export class CrewWorkflowScheduler {
 				injectMessages: input.writing?.inject,
 				sessionId: session.sessionId,
 				model,
+				resolveNextModel,
 				systemPrompt,
 				tools: assembled.tools,
 				prompt: input.prompt,

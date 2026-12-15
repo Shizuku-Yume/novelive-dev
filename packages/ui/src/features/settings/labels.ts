@@ -1,3 +1,4 @@
+import type { CommandOutput } from '@novelive/creator/contract'
 import { scoped } from '../../i18n'
 
 const t = scoped('settings')
@@ -63,6 +64,7 @@ export function toolName(name: string) {
 	}
 	return labels[name] ?? t('职务工具')
 }
+
 export function toolDescription(name: string) {
 	const descriptions: Record<string, string> = {
 		source_read: t('按章节和段落核对原作。'),
@@ -95,5 +97,22 @@ export function toolDescription(name: string) {
 		workflow_control: t('启动、暂停或推进制作流程。'),
 		workflow_dispatch: t('向其他制作组职务分派任务。'),
 	}
-	return descriptions[name] ?? t('用于该职务的协作工具。')
+	return descriptions[name]
+}
+
+export function writerPresetOptions(
+	catalog: CommandOutput<'writer.presets.list'>,
+	local: boolean,
+) {
+	const options = catalog.presets.map((p) => ({ label: p.name, value: p.id }))
+	if (local) {
+		const current = catalog.presets.find((p) => p.id === catalog.defaultId)
+		options.unshift({
+			label: current
+				? t('跟随全局（{{name}}）', { name: current.name })
+				: t('跟随全局'),
+			value: '',
+		})
+	}
+	return options
 }

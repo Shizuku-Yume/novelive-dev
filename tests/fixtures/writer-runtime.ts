@@ -23,6 +23,7 @@ import { workA as workId } from './work-packages/series'
 export const draft = 'scene 雨夜\nsource p0001-p0001\n\n: 雨中，雨声。 #aaaa'
 export const notes = '笔记 p0001：雨中庭院。'
 export type RequestBody = {
+	model?: string
 	messages: { role: string; content: unknown }[]
 	tools?: { function: { name: string } }[]
 	temperature?: number

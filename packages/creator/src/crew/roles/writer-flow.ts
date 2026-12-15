@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { FinishTurn } from '@earendil-works/pi-agent-core'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import { createWriterScriptFinishTurnHook } from '../../agent-runtime'
+import type { CreationDefaults } from '../../contract/settings'
 import { type ResolvedBible, resolveInheritedBible } from '../../domain/bible'
 import type { DomainProject } from '../../domain/project'
 import {
@@ -10,6 +11,7 @@ import {
 	saveSceneScript,
 	validateSceneScript,
 } from '../../domain/script'
+import { effectiveWork, preferences } from '../../domain/settings'
 import { SourceIndex } from '../../domain/source'
 
 const SCENE_ID_RE = /^[0-9a-f]{8}$/
@@ -36,6 +38,7 @@ export type WriterReplacementRule =
 	import('../../contract/config-schema').WriterReplacement
 
 export interface BuildWriterDraftContextOptions {
+	creationDefaults?: CreationDefaults
 	sampleText?: string
 	sourceIds?: readonly string[]
 	workId: string
@@ -338,20 +341,29 @@ export async function buildWriterDraftContext(
 	const { workId, volumeId, chapterId } = options
 	const ref: ChapterRef = { workId, volumeId, chapterId }
 
-	const [workDoc, chapterDoc, rawChapterBytes, rawBible] = await Promise.all([
-		project.readOptional(projectFiles.work(volumeId, workId)),
-		project.readOptional(projectFiles.chapter(ref)),
-		options.sampleText !== undefined
-			? Buffer.from(options.sampleText)
-			: (await project.exists(projectFiles.chapterText(chapterId)))
-				? project.readFile(projectFiles.chapterText(chapterId))
-				: undefined,
-		resolveInheritedBible(project, { level: 'work', volumeId, workId }),
-	])
+	const [storedWork, chapterDoc, rawChapterBytes, rawBible] = await Promise.all(
+		[
+			project.readOptional(projectFiles.work(volumeId, workId)),
+			project.readOptional(projectFiles.chapter(ref)),
+			options.sampleText !== undefined
+				? Buffer.from(options.sampleText)
+				: (await project.exists(projectFiles.chapterText(chapterId)))
+					? project.readFile(projectFiles.chapterText(chapterId))
+					: undefined,
+			resolveInheritedBible(project, { level: 'work', volumeId, workId }),
+		],
+	)
 
 	const chapterRecord = project.store.getChapter(workId, chapterId)
 	const chapterTitle = chapterDoc?.title ?? chapterRecord?.title ?? chapterId
 
+	const workDoc = storedWork
+		? effectiveWork(
+				storedWork,
+				preferences(project, workId),
+				options.creationDefaults,
+			)
+		: undefined
 	const chapterSeqMap = new Map<string, number>()
 	if (workDoc?.chapterIds) {
 		workDoc.chapterIds.forEach((id, index) => {

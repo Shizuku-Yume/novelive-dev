@@ -35,7 +35,7 @@ import {
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { call } from './api'
-import { presetName } from './labels'
+import { presetName, writerPresetOptions } from './labels'
 import {
 	Choice,
 	Group,
@@ -283,7 +283,7 @@ function useWork(workId: string) {
 			toast(t('已保存'))
 		}
 	}
-	return { work, draft, set, save }
+	return { work, draft, set, save, load }
 }
 function useBook(workId: string) {
 	const [book, set] =
@@ -306,7 +306,7 @@ export function WorkPreferences({
 	onSelectWork: (work: LibrarySelection) => void
 }) {
 	const { t } = useTranslation('settings')
-	const { work, draft, set, save } = useWork(entry.workId)
+	const { work, draft, set, save, load: setWork } = useWork(entry.workId)
 	const { book, set: updateBook } = useBook(entry.workId)
 	const [title, rename] = useState<string>()
 	const [presets, load] = useState<CommandOutput<'writer.presets.list'>>()
@@ -347,6 +347,7 @@ export function WorkPreferences({
 								workId: entry.workId,
 								id: preset || null,
 							})
+							setWork(await call('workSettings.get', { workId: entry.workId }))
 							load(await call('writer.presets.list', { workId: entry.workId }))
 							select(undefined)
 						}
@@ -369,11 +370,8 @@ export function WorkPreferences({
 					<KvRow label={t('编剧预设')} labelWidth="wide">
 						<Select
 							aria-label={t('编剧预设')}
-							value={preset ?? presets.selectedId ?? ''}
-							options={[
-								{ label: t('跟随全局'), value: '' },
-								...presets.presets.map((p) => ({ label: p.name, value: p.id })),
-							]}
+							value={preset ?? presets.overrideId ?? ''}
+							options={writerPresetOptions(presets, true)}
 							onChange={select}
 						/>
 					</KvRow>

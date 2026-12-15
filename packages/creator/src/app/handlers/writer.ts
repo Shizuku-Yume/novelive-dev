@@ -60,10 +60,8 @@ export const writerHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 					? preferences(await ctx.openProjectForWork(workId), workId)
 							.writerPresetId
 					: undefined
-				return {
-					...c,
-					selectedId: c.presets.find((p) => p.id === id)?.id ?? c.defaultId,
-				}
+				const overrideId = c.presets.find((p) => p.id === id)?.id ?? null
+				return { ...c, overrideId, selectedId: overrideId ?? c.defaultId }
 			})
 			registry.register('writer.presets.save', ({ preset }) => save(preset))
 			registry.register('writer.presets.copy', async ({ id, name }) => {

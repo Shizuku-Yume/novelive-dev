@@ -9,17 +9,6 @@ import type {
 	WriterPreset,
 } from '../../contract/writer'
 
-export const preparationTools = [
-	'source_read',
-	'source_search',
-	'bible_read',
-	'bible_search',
-	'script_read_chapter',
-	'script_read_context',
-	'rules_list',
-	'writer_config_read',
-]
-
 export function selectedPreset(
 	catalog: WriterCatalog | undefined,
 	workPresetId: string | undefined,
@@ -33,6 +22,7 @@ export function selectedPreset(
 		id: preset?.id ?? 'builtin',
 		name: preset?.name ?? '编剧',
 		blocks: preset?.blocks ?? [],
+		preparationTools: preset?.preparationTools,
 		writerSettings: override ??
 			preset?.writerSettings ??
 			defaults ?? { style: '', constraints: '', replacements: [] },

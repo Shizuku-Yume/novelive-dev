@@ -189,6 +189,217 @@ it('C33 C34 C35 C36 C37 S21 S22 S23 · JSON 交换、选择、真实备料与试
 		expect((await call('crew.queue', {})).entries).toEqual([])
 	}))
 
+it('69 · 录制快速请求：本作覆写 → 跟随全局 → 单项清空沿用常规 → 再次跟随', () =>
+	recorded(
+		async ({ call, requests }) => {
+			const role = 'writer'
+			await call('config.update', {
+				models: {
+					fast: { model: 'quick' },
+					main: { model: 'regular' },
+					writing: { model: 'local' },
+				},
+				production: {
+					roleModels: { writer: 'main' },
+					roleFastModels: { writer: 'fast', painterVariant: 'writing' },
+				},
+			})
+			const get = () => call('crew.roleSettings.get', { workId, role })
+			const set = async (fastBinding: 'writing' | null) =>
+				call('crew.roleSettings.save', {
+					workId,
+					role,
+					revision: (await get()).revision,
+					patch: { fastBinding },
+				})
+			const {
+				session: { sessionId },
+			} = await call('session.open', {
+				workId,
+				role,
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+			})
+			const send = async (index: number, model: string) => {
+				expect((await get()).effectiveFastBinding.actualModel).toBe(model)
+				await call('session.send', {
+					workId,
+					sessionId,
+					text: '核对第' + index + '段',
+					fast: true,
+				})
+				await expect
+					.poll(
+						async () =>
+							(await call('session.get', { workId, sessionId })).entries.at(-1)
+								?.text,
+					)
+					.toBe('已核对' + index)
+				expect(requests[index - 1].body.model).toBe(model)
+			}
+			await set('writing')
+			await send(1, 'local')
+			await set(null)
+			await send(2, 'quick')
+			const cleared = await call('config.update', {
+				production: { roleFastModels: { writer: null } },
+			})
+			expect(cleared.production.roleFastModels).toEqual({
+				painterVariant: 'writing',
+			})
+			await send(3, 'regular')
+			await call('config.update', {
+				production: { roleFastModels: { writer: 'writing' } },
+			})
+			await send(4, 'local')
+			expect(requests).toHaveLength(4)
+		},
+		(_, n) => textSse('已核对' + n),
+	))
+
+it('69 · 同值显式选择保留来源，备料取预设与职务交集，试写、正式落笔、接续键使用生效设置', () =>
+	recorded(async ({ call, project, requests, configure, start }) => {
+		await configure()
+		const first: WriterPreset = {
+			...preset,
+			preparationTools: ['source_read', 'rules_list'],
+		}
+		const other: WriterPreset = {
+			...first,
+			id: 'rain-b',
+			preparationTools: ['source_read', 'script_read_context'],
+		}
+		await call('writer.presets.save', { preset: first })
+		await call('writer.presets.save', { preset: other })
+		const list = () => call('writer.presets.list', { workId })
+		const file = await call('writer.presets.export', { id: first.id })
+		expect(JSON.parse(file.json).preparationTools).toEqual(
+			first.preparationTools,
+		)
+		expect(await call('writer.presets.import', { json: file.json })).toEqual(
+			first,
+		)
+		await expect(
+			call('writer.presets.import', {
+				json: JSON.stringify({ ...first, preparationTools: ['rules_write'] }),
+			}),
+		).rejects.toMatchObject({ code: 'invalid_config' })
+		await call('writer.presets.default', { id: first.id })
+		expect(await list()).toMatchObject({
+			selectedId: first.id,
+			overrideId: null,
+		})
+		await call('writer.presets.select', { workId, id: first.id })
+		expect(await list()).toMatchObject({
+			selectedId: first.id,
+			overrideId: first.id,
+			defaultId: first.id,
+		})
+		await call('writer.presets.default', { id: other.id })
+		expect(await list()).toMatchObject({
+			selectedId: first.id,
+			overrideId: first.id,
+			defaultId: other.id,
+		})
+		await call('config.update', {
+			creationDefaults: { language: 'zh-CN', requirements: '保留前言。' },
+			production: {
+				roleSettings: { writer: { toolPermissions: { source_read: false } } },
+			},
+		})
+		const read = () => call('workSettings.get', { workId })
+		await call('workSettings.save', {
+			workId,
+			revision: (await read()).revision,
+			patch: {
+				followGlobal: [
+					'language',
+					'requirements',
+					'adaptation',
+					'stagingDensity',
+				],
+			},
+		})
+		const trial = async (p: WriterPreset) => {
+			const sessions = () =>
+				project.store.listSessions(workId, { role: 'writer' })
+			const seen = new Set(sessions().map((s) => s.sessionId))
+			const result = await call('writer.presets.test', {
+				workId,
+				chapterId,
+				preset: p,
+			})
+			expect(result.validation.ok).toBe(true)
+			const key = sessions().find((s) => !seen.has(s.sessionId))?.progress
+				?.inputKey
+			expect(key).toEqual(expect.any(String))
+			return key
+		}
+		const prior = await trial(first)
+		const creationDefaults = {
+			language: 'ja',
+			requirements: '保留雨声和脚步声。',
+			adaptation: 'condensed',
+			stagingDensity: 'aggressive',
+		} as const
+		await call('config.update', {
+			creationDefaults: { requirements: creationDefaults.requirements },
+		})
+		const changed = await trial(first)
+		expect(changed).not.toBe(prior)
+		await call('config.update', { creationDefaults })
+		expect((await read()).settings).toMatchObject(creationDefaults)
+		expect(await trial(first)).not.toBe(changed)
+		await trial({ ...first, preparationTools: [] })
+		await call('writer.presets.select', { workId, id: null })
+		expect(await list()).toMatchObject({
+			selectedId: other.id,
+			overrideId: null,
+		})
+		await call('writer.presets.default', { id: first.id })
+		expect(await list()).toMatchObject({
+			selectedId: first.id,
+			overrideId: null,
+		})
+		await call('writer.presets.default', { id: other.id })
+		const result = await start()
+		expect(result, JSON.stringify(result)).toMatchObject({ state: 'done' })
+		const notesRequests = requests
+			.map((r) => r.body)
+			.filter((r) => JSON.stringify(r.messages[0]).includes('Writer notes'))
+		const writing = requests
+			.map((r) => r.body)
+			.filter((r) => JSON.stringify(r.messages[0]).includes('# 编剧（Writer）'))
+		expect(
+			notesRequests.map((r) => r.tools?.map((t) => t.function.name)),
+		).toEqual([
+			['rules_list'],
+			['rules_list'],
+			['rules_list'],
+			undefined,
+			['script_read_context'],
+		])
+		expect(writing).toHaveLength(5)
+		expect(JSON.stringify(writing[0].messages[0])).toContain('保留前言。')
+		expect(JSON.stringify(writing[1].messages[0])).toContain('目标语言：zh-CN')
+		expect(JSON.stringify(writing[1].messages[0])).toContain(
+			creationDefaults.requirements,
+		)
+		for (const body of writing) expect(body).not.toHaveProperty('tools')
+		for (const body of writing.slice(2)) {
+			const prompt = JSON.stringify(body.messages[0])
+			expect(prompt).toContain('目标语言：ja')
+			expect(prompt).toContain('精炼紧凑')
+			expect(prompt).toContain('高密度')
+			expect(prompt).toContain(creationDefaults.requirements)
+			expect(prompt).not.toContain('保留前言。')
+		}
+		expect(
+			project.store.findSessionByAnchor(workId, 'writer', 'chapter', chapterId)
+				?.inputHash,
+		).toBeTruthy()
+	}))
+
 it('S22 · 多次不同的校验错误持续修正；整章交付后才记录复用凭据，同一任务与会话始终无工具落笔', () =>
 	recorded(
 		async ({ project, requests, call, configure, start }) => {
@@ -439,6 +650,60 @@ it('卡死后从写作接续点继续，不重复备料，不把笔记算成交�
 				),
 			).toHaveLength(1)
 			expect(requests.at(-1)?.body).not.toHaveProperty('tools')
+		},
+		(r, n) => (n === 3 || n === 4 ? textSse('同一不合格剧本') : writerReply(r)),
+	))
+
+it('69 · 正式落笔卡死后只改全局要求，接续须换键、重新备料并按新要求落笔', () =>
+	recorded(
+		async ({ call, project, requests, configure, start }) => {
+			await configure()
+			const read = () => call('workSettings.get', { workId })
+			await call('workSettings.save', {
+				workId,
+				revision: (await read()).revision,
+				patch: { followGlobal: ['requirements'] },
+			})
+			expect(await start()).toMatchObject({ state: 'needs_attention' })
+			const writer = () =>
+				project.store.findSessionByAnchor(
+					workId,
+					'writer',
+					'chapter',
+					chapterId,
+				)
+			const prior = writer()?.progress
+			expect(prior).toMatchObject({
+				phase: 'writing',
+				inputKey: expect.any(String),
+				notesRef: expect.any(String),
+			})
+			const requirements = '第二段改为只保留雨声。'
+			await call('config.update', { creationDefaults: { requirements } })
+			expect((await read()).settings.requirements).toBe(requirements)
+			await call('crew.resume', { workId })
+			await expect
+				.poll(async () => (await call('crew.queue', {})).activeWorkId, {
+					timeout: 10000,
+				})
+				.toBeNull()
+			const fresh = writer()
+			expect(fresh?.progress).toMatchObject({
+				phase: 'validated',
+				inputKey: expect.any(String),
+				notesRef: expect.any(String),
+			})
+			expect(fresh?.inputHash).toBeTruthy()
+			expect(fresh?.progress?.inputKey).not.toBe(prior?.inputKey)
+			expect(fresh?.progress?.notesRef).not.toBe(prior?.notesRef)
+			expect(
+				requests.filter((r) =>
+					JSON.stringify(r.body.messages[0]).includes('Writer notes'),
+				),
+			).toHaveLength(2)
+			const pen = requests.at(-1)?.body
+			expect(JSON.stringify(pen?.messages[0])).toContain(requirements)
+			expect(pen).not.toHaveProperty('tools')
 		},
 		(r, n) => (n === 3 || n === 4 ? textSse('同一不合格剧本') : writerReply(r)),
 	))

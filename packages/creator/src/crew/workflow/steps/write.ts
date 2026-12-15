@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ChapterRef } from '@novelive/format/model'
-import type { WriterComparison, WriterPreset } from '../../../contract/writer'
+import {
+	type WriterComparison,
+	type WriterPreset,
+	writerPreparationTools,
+} from '../../../contract/writer'
 import {
 	anchorDisplayLabel,
 	resolveInheritedAssetRegistry,
@@ -14,7 +18,7 @@ import {
 	buildWriterDraftContext,
 	createWriterChapterDraftHook,
 } from '../../roles'
-import { composeWriting, preparationTools, selectedPreset } from '../../writer'
+import { composeWriting, selectedPreset } from '../../writer'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
 import {
@@ -96,6 +100,7 @@ export async function prepareWriterExecution(
 			: undefined)
 	const draft = await buildWriterDraftContext(project, {
 		...ref,
+		creationDefaults: baseCtx.creationDefaults,
 		customMarks: baseCtx.customMarks
 			? Array.from(baseCtx.customMarks)
 			: undefined,
@@ -170,6 +175,7 @@ export async function prepareWriterExecution(
 	const key = computeStepInputHash({
 		inputHash: request.inputHash,
 		preset,
+		systemAddendum: draft.systemAddendum,
 		userPrompt,
 		sceneId,
 		preview: request.preview,
@@ -214,7 +220,7 @@ export async function prepareWriterExecution(
 		const prep = await ctx.runRoleTurn({
 			...common,
 			preparation: true,
-			allowedTools: preparationTools,
+			allowedTools: preset.preparationTools ?? writerPreparationTools,
 			prompt: {
 				text: [
 					`请为「${chapter.title}」备料，输出带出处的笔记。`,

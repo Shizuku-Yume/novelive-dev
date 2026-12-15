@@ -1,10 +1,44 @@
 import { expect, test } from '@playwright/test'
+import { withLibrary } from './support/library-window'
 import {
 	callCreator,
 	createV8Project,
 	publishV8Chapter,
 } from './support/project'
 import { localCrew, onStudio } from './support/studio'
+
+test('69 · 空书库直接读写全局职务，不借用作品', async () => {
+	await withLibrary(async ({ page, shot }) => {
+		const works = async () =>
+			(await callCreator(page, 'library.list', {})).works
+		expect(await works()).toEqual([])
+		await page.getByRole('link', { name: '设置', exact: true }).click()
+		await page.getByTestId('nav-role-writer').click()
+		const form = page.getByTestId('settings-content')
+		const tool = form.getByRole('switch', { name: '检索原文', exact: true })
+		await expect(tool).toBeChecked()
+		await tool.click()
+		await page
+			.getByTestId('settings')
+			.getByRole('button', { name: '保存', exact: true })
+			.click()
+		await expect
+			.poll(
+				async () =>
+					(
+						await callCreator(page, 'crew.roleSettings.get', { role: 'writer' })
+					).tools.find((t) => t.name === 'source_search')?.enabled,
+			)
+			.toBe(false)
+		await expect(tool).not.toBeChecked()
+		await form.getByRole('button', { name: '内置提示（只读）' }).click()
+		await expect(form).toContainText('编剧（Writer）')
+		await expect(form).toContainText('按作品设置')
+		await expect(form).not.toContainText('{{targetLanguage}}')
+		expect(await works()).toEqual([])
+		await shot('settings-empty-role')
+	})
+})
 
 test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、流程与作品设置', async () => {
 	test.setTimeout(420000)
@@ -97,8 +131,18 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			await expect(text('追加要求')).toHaveValue('对话要简短')
 			await expect(
 				combo('快速模型').getByRole('option', { name: '沿用常规模型' }),
-			).toHaveCount(0)
+			).toHaveCount(1)
 			await shot('settings-role-binding', combo('模型绑定'))
+			await combo('快速模型').selectOption({ label: '沿用常规模型' })
+			await save()
+			await expect
+				.poll(async () => (await config()).production.roleFastModels)
+				.toEqual({ painterVariant: 'fast' })
+			await expect(combo('快速模型').locator('option:checked')).toHaveText(
+				'沿用常规模型',
+			)
+			await expect(text('追加要求')).toHaveValue('对话要简短')
+			await expect(toggle('检索原文')).not.toBeChecked()
 			await nav('creation')
 			await tab('精简').click()
 			await tab('4K').click()
@@ -273,6 +317,33 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			await dialog.getByRole('button', { name: '确认' }).click()
 			await expect.poll(rules).toHaveLength(1)
 			await nav('role-writer')
+			const fastMode = (name: string) =>
+				form
+					.getByRole('tablist', { name: '快速模型', exact: true })
+					.getByRole('tab', { name })
+			const roleSettings = () =>
+				callCreator(page, 'crew.roleSettings.get', { workId, role: 'writer' })
+			await fastMode('本作自定').click()
+			await combo('快速模型').selectOption({ label: '快速模型' })
+			await save()
+			await expect.poll(roleSettings).toMatchObject({
+				fastBinding: 'fast',
+				effectiveFastBinding: { source: 'work' },
+			})
+			await expect(fastMode('本作自定')).toHaveAttribute(
+				'aria-selected',
+				'true',
+			)
+			await fastMode('跟随全局').click()
+			await save()
+			await expect.poll(roleSettings).toMatchObject({
+				fastBinding: null,
+				effectiveFastBinding: { source: 'regular' },
+			})
+			await expect(fastMode('跟随全局')).toHaveAttribute(
+				'aria-selected',
+				'true',
+			)
 			await form
 				.getByRole('tablist', { name: '追加要求' })
 				.getByRole('tab', { name: '本作自定' })
