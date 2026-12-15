@@ -147,34 +147,20 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 		return {
 			illustrationId: x.illustrationId,
 			keep: saved?.selected ?? x.keep,
-			category: x.category,
-			note: x.note,
+			category: saved?.category ?? x.category,
+			note: saved?.note ?? x.note,
 		}
 	})
 	const selected = choices.filter((x) => x.keep).length
-	const notes = draft.content?.text
-		? (JSON.parse(draft.content.text) as Record<
-				string,
-				{ category: string; note: string }
-			>)
-		: {}
-	for (const c of choices)
-		if (notes[c.illustrationId]) Object.assign(c, notes[c.illustrationId])
 	const current = choices.find((c) => c.illustrationId === editing)
 	function update(list: Choice[]) {
 		draft.change({
-			illustrations: list.map(({ illustrationId, keep }) => ({
+			illustrations: list.map(({ illustrationId, keep, category, note }) => ({
 				illustrationId,
 				selected: keep,
+				category,
+				note,
 			})),
-			text: JSON.stringify(
-				Object.fromEntries(
-					list.map((c) => [
-						c.illustrationId,
-						{ category: c.category, note: c.note },
-					]),
-				),
-			),
 		})
 	}
 	const change = (choice: Choice) =>

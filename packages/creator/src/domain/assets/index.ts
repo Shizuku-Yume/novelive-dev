@@ -40,8 +40,11 @@ export {
 } from './references'
 export {
 	type AssetRegistryEntry,
+	type AssetRegistryReader,
 	type ResolvedAssetRegistry,
+	type ResolvedWorkAsset,
 	resolveInheritedAssetRegistry,
+	resolveWorkAsset,
 	upsertWorkAssetRegistryEntry,
 	withWorkAssetRegistryLock,
 } from './registry'

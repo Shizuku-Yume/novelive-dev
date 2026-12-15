@@ -30,6 +30,7 @@ import {
 	timelineEntrySchema,
 	workSettingsSchema,
 } from '@novelive/format/model'
+import { decisionRefSchema } from './refs'
 import { sourceCitationSchema } from './source'
 
 const bibleProposalPayloadSchema = union([
@@ -123,6 +124,12 @@ const scene = obj({
 	sourceIds: arr(paragraphId, { uniqueItems: true }),
 	nvs: text,
 })
+export const proposedMarkSchema = obj({
+	name: str({ minLength: 1, pattern: '^[a-z][a-z0-9_-]*$' }),
+	css: str(),
+	perChar: bool(),
+})
+export type ProposedMarkDto = Static<typeof proposedMarkSchema>
 const markSuggestion = obj({
 	id: text,
 	name: text,
@@ -369,6 +376,22 @@ export const editorCommands = {
 			revision: revisionSchema,
 			confirmedCount: int({ minimum: 0 }),
 			skippedConflictIds: arr(text),
+		}),
+	},
+} as const
+
+export const markProposalCommands = {
+	'editor.proposeMarks': {
+		input: obj({
+			...chapterTarget,
+			marks: arr(proposedMarkSchema, { minItems: 1 }),
+			reason: opt(text),
+		}),
+		output: obj({
+			proposalId: text,
+			itemId: text,
+			decisionRef: decisionRefSchema,
+			markSuggestions: arr(markSuggestion),
 		}),
 	},
 } as const

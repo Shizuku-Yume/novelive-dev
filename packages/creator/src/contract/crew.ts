@@ -18,6 +18,7 @@ import { boardChangedSchema, boardCommands, boardSummary } from './board'
 import { roleModelBindingSchema } from './config-schema'
 import { decisionCommands } from './decisions'
 import { draftCommands } from './drafts'
+import { markProposalCommands } from './editor'
 import { itemCommands } from './items'
 import { outlineCommands } from './outline'
 import { publicationCommands } from './publication'
@@ -176,6 +177,7 @@ export const crewCommands = {
 	...crewCoreCommands,
 	...boardCommands,
 	...impactCommands,
+	...markProposalCommands,
 	...reworkCommands,
 	...decisionCommands,
 	...itemCommands,

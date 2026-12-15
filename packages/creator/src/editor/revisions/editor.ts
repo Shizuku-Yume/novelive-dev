@@ -1,17 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import {
-	type AssetRegistry,
-	formatVersion,
-	projectFiles,
-} from '@novelive/format/model'
+import { formatVersion, projectFiles } from '@novelive/format/model'
 import { compileEditorScript } from '@novelive/format/script'
 import type {
 	ChapterChangedEvent,
 	CommandInput,
 	CommandOutput,
 } from '../../contract'
+import { resolveInheritedAssetRegistry } from '../../domain/assets'
 import {
 	chapterResourceLockKey,
 	contentRevision,
@@ -19,7 +16,14 @@ import {
 	withResourceLock,
 	writeAuditedFile,
 } from '../../domain/project'
-import { commitSceneEdits, editChapterScripts } from '../../domain/script'
+import {
+	commitSceneEdits,
+	discardAcceptedMarks,
+	discardMark,
+	editChapterScripts,
+	pendingMarks,
+	syncMarkProposalAfterResolve,
+} from '../../domain/script'
 import {
 	chapterCitation,
 	hasSource,
@@ -27,7 +31,6 @@ import {
 } from '../../domain/source'
 import { existing, isFsError } from '../../fs-error'
 import type { Project } from '../../project'
-import { discardAcceptedMarks, discardMark, pendingMarks } from '../marks'
 import { settingsRevision } from '../rules'
 
 type Snapshot = CommandOutput<'editor.editLine'>
@@ -143,6 +146,7 @@ export class ProjectEditor {
 				// with the write-intent row in one atomic unit; the discard path runs
 				// alone and is itself a single-statement-critical sequence.
 				const record = () => {
+					let nextWorkRevision: number | undefined
 					if (accept) {
 						discardAcceptedMarks(project, workId, name)
 						new ProjectStore(db).sessions.recordChange({
@@ -161,7 +165,18 @@ export class ProjectEditor {
 						db.prepare(
 							'UPDATE work SET revision = revision + 1, updated_at = ? WHERE work_id = ?',
 						).run(Date.now(), workId)
+						nextWorkRevision = Number(
+							db
+								.prepare('SELECT revision FROM work WHERE work_id = ?')
+								.get(workId)?.revision ?? 0,
+						)
 					} else discardMark(project, workId, mark.id)
+					syncMarkProposalAfterResolve(db, workId, {
+						suggestionId: mark.id,
+						name,
+						accepted: accept,
+						nextWorkRevision,
+					})
 				}
 				if (accept) {
 					if (Object.hasOwn(model.settings.customMarks, name))
@@ -447,17 +462,17 @@ export class ProjectEditor {
 
 	private async resources() {
 		const { project, volumeId, workId } = this
-		const assets = new Map<string, AssetRegistry['entries'][number]>()
+		const { registry } = await resolveInheritedAssetRegistry(project, {
+			level: 'work',
+			volumeId,
+			workId,
+		})
 		const names = new Map<string, string>()
 		for (const scope of [
 			{ level: 'series' },
 			{ level: 'volume', volumeId },
 			{ level: 'work', volumeId, workId },
 		] as const) {
-			const registry = await existing(() =>
-				project.read(projectFiles.assetRegistry(scope)),
-			)
-			for (const entry of registry?.entries ?? []) assets.set(entry.id, entry)
 			const path = dirname(projectFiles.character(scope, 'character').path)
 			const files = await existing(() =>
 				readdir(join(project.root, path), { withFileTypes: true }),
@@ -472,7 +487,7 @@ export class ProjectEditor {
 			}
 		}
 		return {
-			assets: [...assets.values()],
+			assets: registry.entries,
 			speakerNames: Object.fromEntries(names),
 		}
 	}

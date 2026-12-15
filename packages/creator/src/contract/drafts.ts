@@ -73,11 +73,26 @@ export const draftContentSchema = obj({
 			sourceIds: arr(paragraphId, { minItems: 1, uniqueItems: true }),
 		}),
 	),
-	visual: opt(obj({ assetId: nonEmptyId, candidateId: nonEmptyId })),
+	visual: opt(
+		obj({
+			assetId: nonEmptyId,
+			candidateId: opt(nonEmptyId),
+			notes: opt(str()),
+			tags: opt(arr(str())),
+			extra: opt(str()),
+		}),
+	),
 	settings: opt(workSettingsSchema),
 	outline: opt(outlineSelectionSchema),
 	illustrations: opt(
-		arr(obj({ illustrationId: nonEmptyId, selected: bool() })),
+		arr(
+			obj({
+				illustrationId: nonEmptyId,
+				selected: bool(),
+				category: opt(str()),
+				note: opt(str()),
+			}),
+		),
 	),
 })
 export type DraftContent = Static<typeof draftContentSchema>

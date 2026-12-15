@@ -188,6 +188,7 @@ export function validateDecision(
 			'checkpoint',
 			'redo_chapter',
 			'resynthesize_volume',
+			'propose_marks',
 			'generic_confirm',
 		].includes(kind)
 	)

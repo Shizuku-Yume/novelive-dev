@@ -181,8 +181,11 @@ export function useReviewDraft(
 			live = false
 		}
 	}, [binding, initial, fail])
-	function change(value: DraftContent) {
-		const next = { ...last.current, ...value }
+	function change(
+		value: DraftContent | ((prev: DraftContent) => DraftContent),
+	) {
+		const patch = typeof value === 'function' ? value(last.current) : value
+		const next = { ...last.current, ...patch }
 		last.current = next
 		set(next)
 		preview(undefined)

@@ -56,6 +56,7 @@ interface AssetTarget {
 	focus?: MessageFocus
 	signal?: AbortSignal
 	metadata?: Record<string, unknown>
+	extraFiles?: ReadonlyMap<string, string | Uint8Array | null>
 }
 
 export type RegisterPainterCandidateInput = AssetTarget & {
@@ -365,6 +366,9 @@ async function writeFormalAssetLocked(
 	const files = new Map<string, string | Uint8Array | null>([
 		[activePath, input.bytes],
 	])
+	if (input.extraFiles) {
+		for (const [path, content] of input.extraFiles) files.set(path, content)
+	}
 	if (input.candidate) {
 		for (const path of candidateFilesForTarget(
 			project,
@@ -547,7 +551,6 @@ async function writeFormalAssetLocked(
 						.run(input.workId, claimedFailure.itemId)
 				}
 			}
-			input.onRecord?.()
 			if (input.candidate) {
 				decideAssetCandidateTarget(
 					project,
@@ -569,6 +572,7 @@ async function writeFormalAssetLocked(
 								? existing?.currentContent?.contentId
 								: undefined,
 						)
+			input.onRecord?.()
 			const syncEntries = project.store.emitSyncEntry({
 				workId: input.workId,
 				sessionId: input.sessionId,

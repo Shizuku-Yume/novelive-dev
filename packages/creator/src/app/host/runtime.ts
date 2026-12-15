@@ -296,7 +296,6 @@ export function createCreatorRuntime(
 		publish,
 		publishBibleChanged: emitBibleChanged,
 		publishChapterChanged: emitChapterChanged,
-		resolveProjectRegistry: resolveRegistry,
 	})
 
 	/**

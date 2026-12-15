@@ -1,4 +1,5 @@
 import type {
+	DraftContent,
 	GatePart,
 	StyleDto,
 	WorkStyleReference,
@@ -250,18 +251,18 @@ function VisualPart({
 		},
 		{},
 	)
-	const memo = draft.content?.text
-		? (JSON.parse(draft.content.text) as {
-				notes?: string
-				tags?: string[]
-				extra?: string
-			})
-		: {}
-	const extra = memo.extra ?? ''
-	const write = (extra: string) =>
-		draft.change({ text: JSON.stringify({ ...memo, extra }) })
-	const changeTags = (tags: string[]) =>
-		draft.change({ text: JSON.stringify({ ...memo, tags }) })
+	const visualDraft = draft.content?.visual
+	const extra = visualDraft?.extra ?? ''
+	const patchVisual = (patch: Partial<NonNullable<DraftContent['visual']>>) =>
+		draft.change((prev) => ({
+			visual: {
+				...prev.visual,
+				assetId,
+				...patch,
+			},
+		}))
+	const write = (nextExtra: string) => patchVisual({ extra: nextExtra })
+	const changeTags = (nextTags: string[]) => patchVisual({ tags: nextTags })
 	const [editing, setEditing] = useState(false)
 	const [zoom, setZoom] = useState<{ url: string; text: string }>()
 	const [tag, setTag] = useState('')
@@ -285,14 +286,18 @@ function VisualPart({
 		draft.content?.visual?.candidateId ??
 		(!revisit && options.length ? options[0].candidateId : undefined)
 	const description =
-		memo.notes ??
+		visualDraft?.notes ??
 		(style
 			? active?.userDescription ||
 				active?.generatedDescription ||
 				book.bible.style[0]?.description ||
 				''
 			: (look?.outfit?.description ?? ''))
-	const tags = memo.tags ?? active?.negativePrompts ?? []
+	const tags =
+		visualDraft?.tags ??
+		active?.negativePrompts ??
+		(style ? book.bible.style[0]?.negativePrompts : undefined) ??
+		[]
 	const ready = !!draft.content && !draft.busy
 	const heading = style
 		? revisit
@@ -423,7 +428,7 @@ function VisualPart({
 								<Button
 									size="sm"
 									variant="primary"
-									disabled={!ready || !candidate}
+									disabled={!ready || (!candidate && !draft.draftId)}
 									onClick={draft.inspect}
 								>
 									{t('查看影响')}
@@ -497,10 +502,7 @@ function VisualPart({
 											selected={!active && id === candidate}
 											onClick={
 												!active && id && ready
-													? () =>
-															draft.change({
-																visual: { assetId, candidateId: id },
-															})
+													? () => patchVisual({ candidateId: id })
 													: undefined
 											}
 										/>
@@ -545,11 +547,7 @@ function VisualPart({
 										value={description}
 										disabled={!ready}
 										aria-label={t('描述')}
-										onChange={(text) =>
-											draft.change({
-												text: JSON.stringify({ ...memo, notes: text }),
-											})
-										}
+										onChange={(notes) => patchVisual({ notes })}
 									/>
 								) : (
 									<Button

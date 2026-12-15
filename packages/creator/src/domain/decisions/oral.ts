@@ -6,7 +6,8 @@ import type {
 } from '../../contract/decisions'
 import type { DecisionRef } from '../../contract/refs'
 import { getAssetCandidate } from '../assets'
-import { gateParts, readGate } from '../gates'
+import { getDraft } from '../drafts'
+import { gateParts, illustrationSources, readGate } from '../gates'
 import { decisionRefFor } from '../items'
 import { readOutlineDraft } from '../outline'
 import type { DomainProject } from '../project'
@@ -120,6 +121,57 @@ export function oralDecision(
 				: (readOutlineDraft(project, workId) ?? {
 						baseRevisions: [{ workId, outlineRevision: target.revision }],
 					})
+		} else if (kind === 'screen_illustrations') {
+			const claimed = project.database
+				.prepare(
+					'SELECT selection FROM decision WHERE work_id=? AND proposal_id=?',
+				)
+				.get(workId, proposalId)
+			if (claimed) {
+				selection = claimed.selection
+					? (JSON.parse(String(claimed.selection)) as DecisionSelection)
+					: undefined
+			} else {
+				const draft =
+					getDraft(project, {
+						workId,
+						kind: 'review',
+						ownerId: 'illustrations',
+						baseRevision: expectedRevision,
+						partId,
+					}) ??
+					(partId
+						? getDraft(project, {
+								workId,
+								kind: 'review',
+								ownerId: 'illustrations',
+								baseRevision: expectedRevision,
+							})
+						: null)
+				const saved = new Map(
+					(draft?.content.illustrations ?? []).map((c) => [
+						c.illustrationId,
+						c,
+					]),
+				)
+				selection = {
+					illustrations: illustrationSources(project, workId).map((row) => {
+						const choice = saved.get(row.illustrationId)
+						const keep = choice?.selected ?? row.keep
+						return {
+							illustrationId: row.illustrationId,
+							keep,
+							use: keep
+								? row.use && row.use !== '不采用'
+									? row.use
+									: '制作参考'
+								: '不采用',
+							category: choice?.category ?? row.category,
+							note: choice?.note ?? row.note,
+						}
+					}),
+				}
+			}
 		} else if (kind === 'playtest' && gateId) {
 			const id = gateParts(project, readGate(project, workId, gateId)).find(
 				(p) => p.partId === partId,
@@ -133,6 +185,7 @@ export function oralDecision(
 				'checkpoint',
 				'redo_chapter',
 				'resynthesize_volume',
+				'propose_marks',
 				'generic_confirm',
 			].includes(kind)
 		)

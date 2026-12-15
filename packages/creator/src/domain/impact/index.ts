@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { projectFiles } from '@novelive/format/model'
+import { formatVersion, projectFiles } from '@novelive/format/model'
 import type { CommandInput, CommandOutput, DraftRecord } from '../../contract'
 import type { ContentRef, InputRef } from '../../contract/refs'
 import type { Impact } from '../../contract/rework'
@@ -8,6 +8,7 @@ import {
 	contentRefForBytes,
 	getAssetCandidate,
 } from '../assets'
+import { resolveInheritedBible } from '../bible'
 import { consumeDraft, getDraft } from '../drafts'
 import { ExecutionStore, type ProductionDemand } from '../execution'
 import { illustrationSources, screenIllustrations } from '../gates'
@@ -89,6 +90,7 @@ async function prepare(p: DomainProject, key: Key) {
 		content
 	const files = new Map<string, string | null>()
 	let script: Awaited<ReturnType<typeof prepareScript>> | undefined
+	let visualMetadata: Record<string, unknown> | undefined
 	let layout: Awaited<ReturnType<typeof prepareOutline>> | undefined
 	let affected: (input: InputRef) => boolean = () => false
 	const add = (field: string, before: unknown, after: unknown) => {
@@ -132,24 +134,173 @@ async function prepare(p: DomainProject, key: Key) {
 			.filter((t) => t.sharedUses.length)
 			.map((t) => ({ assetId: t.targetId, uses: t.sharedUses }))
 	} else if (visual) {
-		const { assetId, candidateId } = visual
+		const { assetId, candidateId, notes, tags, extra } = visual
 		const a = p.store.getAsset(workId, assetId)
-		const c = getAssetCandidate(p, candidateId)
-		if (
-			!a ||
-			!c ||
-			a.revision !== baseRevision ||
-			c.workId !== workId ||
-			c.assetId !== assetId ||
-			c.state !== 'pending' ||
-			c.targetRevision !== a.revision
-		)
-			invalid('候选或画面基版已更新。')
-		add(
-			assetId,
-			a.currentContent?.contentId,
-			contentRefForBytes(c.filePath, await p.readFile(c.filePath)).contentId,
-		)
+		if (!a || a.revision !== baseRevision) invalid('候选或画面基版已更新。')
+		if (candidateId) {
+			const c = getAssetCandidate(p, candidateId)
+			if (
+				!c ||
+				c.workId !== workId ||
+				c.assetId !== assetId ||
+				c.state !== 'pending' ||
+				c.targetRevision !== a.revision
+			)
+				invalid('候选或画面基版已更新。')
+			add(
+				assetId,
+				a.currentContent?.contentId,
+				contentRefForBytes(c.filePath, await p.readFile(c.filePath)).contentId,
+			)
+		}
+		const nextMetadata: Record<string, unknown> = { ...a.metadata }
+		if (notes !== undefined || tags !== undefined || extra !== undefined) {
+			const workScope = { level: 'work' as const, volumeId, workId }
+			const bible = await resolveInheritedBible(p, workScope)
+			if (a.kind === 'style') {
+				const currentStyle = bible.style[0]
+				const prevNotes =
+					currentStyle?.description ??
+					(typeof a.metadata.description === 'string'
+						? a.metadata.description
+						: undefined)
+				const prevTags =
+					currentStyle?.negativePrompts ??
+					(Array.isArray(a.metadata.negativePrompts)
+						? a.metadata.negativePrompts
+						: undefined)
+				const prevExtra =
+					currentStyle?.supplement ??
+					(typeof a.metadata.extra === 'string' ? a.metadata.extra : undefined)
+				if (notes !== undefined) {
+					add(`${assetId}.notes`, prevNotes, notes)
+					nextMetadata.description = notes
+					nextMetadata.notes = notes
+				}
+				if (tags !== undefined) {
+					add(`${assetId}.tags`, prevTags, tags)
+					nextMetadata.negativePrompts = tags
+					nextMetadata.tags = tags
+				}
+				if (extra !== undefined) {
+					add(`${assetId}.extra`, prevExtra, extra)
+					nextMetadata.supplement = extra
+					nextMetadata.extra = extra
+				}
+				const styleFile = projectFiles.style(workScope)
+				const localEntries = (await p.readOptional(styleFile))?.entries ?? []
+				const baseEntry = currentStyle ?? {
+					id: /^[a-z0-9][a-z0-9_-]*$/.test(assetId) ? assetId : 'main_visual',
+					status: 'confirmed' as const,
+					description: '',
+				}
+				const updatedStyle = {
+					...baseEntry,
+					...(notes !== undefined ? { description: notes } : {}),
+					...(tags !== undefined ? { negativePrompts: tags } : {}),
+					...(extra !== undefined ? { supplement: extra } : {}),
+				}
+				const idx = localEntries.findIndex((e) => e.id === updatedStyle.id)
+				const nextEntries =
+					idx === -1
+						? [...localEntries, updatedStyle]
+						: localEntries.map((e, i) => (i === idx ? updatedStyle : e))
+				files.set(
+					styleFile.path,
+					`${JSON.stringify(
+						validateDomainDocument(styleFile, {
+							formatVersion,
+							entries: nextEntries,
+						}),
+						null,
+						'\t',
+					)}\n`,
+				)
+			} else if (a.kind === 'character') {
+				const characterId =
+					typeof a.metadata.characterId === 'string'
+						? a.metadata.characterId
+						: assetId.split('/')[0]
+				const outfitId =
+					typeof a.metadata.outfitId === 'string'
+						? a.metadata.outfitId
+						: assetId.split('/')[1]
+				const character = bible.character.find((c) => c.id === characterId)
+				const outfit = outfitId
+					? character?.costumes?.find((c) => c.id === outfitId)
+					: undefined
+				const prevNotes =
+					outfit?.description ??
+					(typeof a.metadata.notes === 'string'
+						? a.metadata.notes
+						: typeof a.metadata.description === 'string'
+							? a.metadata.description
+							: undefined)
+				const prevTags = Array.isArray(a.metadata.tags)
+					? a.metadata.tags
+					: Array.isArray(a.metadata.negativePrompts)
+						? a.metadata.negativePrompts
+						: undefined
+				const prevExtra =
+					typeof a.metadata.extra === 'string' ? a.metadata.extra : undefined
+				if (notes !== undefined) {
+					add(`${assetId}.notes`, prevNotes, notes)
+					nextMetadata.description = notes
+					nextMetadata.notes = notes
+				}
+				if (tags !== undefined) {
+					add(`${assetId}.tags`, prevTags, tags)
+					nextMetadata.negativePrompts = tags
+					nextMetadata.tags = tags
+				}
+				if (extra !== undefined) {
+					add(`${assetId}.extra`, prevExtra, extra)
+					nextMetadata.extra = extra
+				}
+				if (character && outfit && notes !== undefined) {
+					const charFile = projectFiles.character(workScope, character.id)
+					const localEntries = (await p.readOptional(charFile))?.entries ?? []
+					const updatedCharacter = {
+						...character,
+						costumes: character.costumes?.map((c) =>
+							c.id === outfit.id ? { ...c, description: notes } : c,
+						),
+					}
+					const idx = localEntries.findIndex((e) => e.id === character.id)
+					const nextEntries =
+						idx === -1
+							? [...localEntries, updatedCharacter]
+							: localEntries.map((e, i) => (i === idx ? updatedCharacter : e))
+					files.set(
+						charFile.path,
+						`${JSON.stringify(
+							validateDomainDocument(charFile, {
+								formatVersion,
+								entries: nextEntries,
+							}),
+							null,
+							'\t',
+						)}\n`,
+					)
+				}
+			} else {
+				if (notes !== undefined) {
+					add(`${assetId}.notes`, a.metadata.notes, notes)
+					nextMetadata.description = notes
+					nextMetadata.notes = notes
+				}
+				if (tags !== undefined) {
+					add(`${assetId}.tags`, a.metadata.tags, tags)
+					nextMetadata.negativePrompts = tags
+					nextMetadata.tags = tags
+				}
+				if (extra !== undefined) {
+					add(`${assetId}.extra`, a.metadata.extra, extra)
+					nextMetadata.extra = extra
+				}
+			}
+		}
+		visualMetadata = nextMetadata
 		const style = a.kind === 'style' ? a.currentContent?.contentId : undefined
 		const dependencies = p.store
 			.listAssets(workId)
@@ -252,6 +403,10 @@ async function prepare(p: DomainProject, key: Key) {
 				rows.find((r) => r.illustrationId === c.illustrationId) ??
 				invalid('插图已改变。')
 			add(c.illustrationId, row.keep, c.selected)
+			if (c.category !== undefined)
+				add(`${c.illustrationId}.category`, row.category, c.category)
+			if (c.note !== undefined)
+				add(`${c.illustrationId}.note`, row.note, c.note)
 			if (row.keep !== c.selected) {
 				const used = p.database
 					.prepare(
@@ -270,7 +425,7 @@ async function prepare(p: DomainProject, key: Key) {
 			(t) => t.status === 'running',
 		)
 	impact.impactRef = digest([draft, impact, work.revision])
-	return { draft, impact, ref, script, files, layout }
+	return { draft, impact, ref, script, files, layout, visualMetadata }
 }
 export async function previewImpact(p: DomainProject, key: Key) {
 	return (await prepare(p, key)).impact
@@ -297,7 +452,8 @@ export async function applyDraft(
 		workId,
 		key.ownerId,
 		async () => {
-			const { draft, impact, ref, script, files, layout } = await prepare(p, i)
+			const { draft, impact, ref, script, files, layout, visualMetadata } =
+				await prepare(p, i)
 			if (impactRef !== impact.impactRef)
 				invalid('影响清单已变化，请对照新版重新预览。')
 			const { visual, illustrations, settings } = draft.content
@@ -387,20 +543,45 @@ export async function applyDraft(
 			if (visual) {
 				const a =
 					p.store.getAsset(workId, visual.assetId) ?? invalid('正式图已移除。')
-				const result = await adoptFormalAssetCandidate(p, {
-					workId,
-					volumeId: ref.volumeId,
-					...visual,
-					targetRevision: a.revision,
-					metadata: a.metadata,
-					onRecord: schedule,
-				})
-				receipt.writes.push({
-					kind: 'asset',
-					id: a.assetId,
-					revision: result.revision,
-					contentRef: result.currentContent,
-				})
+				const metadata = visualMetadata ?? a.metadata
+				if (visual.candidateId) {
+					const adopted = await adoptFormalAssetCandidate(p, {
+						workId,
+						volumeId: ref.volumeId,
+						assetId: visual.assetId,
+						candidateId: visual.candidateId,
+						targetRevision: a.revision,
+						metadata,
+						extraFiles: files.size ? files : undefined,
+						onRecord: schedule,
+					})
+					receipt.writes.push({
+						kind: 'asset',
+						id: a.assetId,
+						revision: adopted.revision,
+						contentRef: adopted.currentContent,
+					})
+				} else {
+					await commitDomainWrite(p, {
+						files,
+						record() {
+							const revised = p.store.upsertAsset({
+								...a,
+								revision: a.revision + 1,
+								metadata,
+							})
+							receipt.writes.push({
+								kind: 'asset',
+								id: a.assetId,
+								revision: revised.revision,
+								...(revised.currentContent
+									? { contentRef: revised.currentContent }
+									: {}),
+							})
+							schedule()
+						},
+					})
+				}
 			} else {
 				await commitDomainWrite(p, {
 					files: script?.files ?? layout?.files ?? files,
@@ -423,6 +604,10 @@ export async function applyDraft(
 									illustrations.map((c) => ({
 										illustrationId: c.illustrationId,
 										keep: c.selected,
+										...(c.category !== undefined
+											? { category: c.category }
+											: {}),
+										...(c.note !== undefined ? { note: c.note } : {}),
 									})),
 									'user',
 								)

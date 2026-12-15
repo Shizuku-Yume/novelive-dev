@@ -142,6 +142,8 @@ export function actionKindDisplayLabel(actionKind: string): string {
 			return '封版定稿'
 		case 'rules.write':
 			return '更新角色规则'
+		case 'propose_marks':
+			return '自定义标记提案'
 		case 'writer.config.write':
 			return '编剧配置'
 		case 'downstream_chapter_rework':

@@ -6,6 +6,7 @@ import { parseScript } from '@novelive/format/script'
 import sharp from 'sharp'
 import type { ConfigStore } from '../../config'
 import type { EventEnvelope } from '../../contract'
+import { resolveWorkAsset } from '../../domain/assets'
 import { isFsError } from '../../fs-error'
 import { imageRenderer, postprocess } from '../../models'
 import { Project } from '../../project'
@@ -15,7 +16,6 @@ import type {
 	CapabilityHandlerModule,
 	EditorSessionManager,
 	HostHandlerContext,
-	ResolveProjectRegistryFn,
 } from './types'
 
 // Lazy module loaders preserve original startup deferred loading of editor submodules.
@@ -56,7 +56,6 @@ export function createEditorSessionManager(deps: {
 	publish(envelope: EventEnvelope): void
 	publishBibleChanged: HostHandlerContext['publishBibleChanged']
 	publishChapterChanged: HostHandlerContext['publishChapterChanged']
-	resolveProjectRegistry: ResolveProjectRegistryFn
 }): EditorSessionManager {
 	const {
 		config,
@@ -66,7 +65,6 @@ export function createEditorSessionManager(deps: {
 		publish,
 		publishBibleChanged,
 		publishChapterChanged,
-		resolveProjectRegistry,
 	} = deps
 	const editorWorks = new Map<string, ReturnType<typeof openEditorWork>>()
 	const pendingChapterSyncs = new Map<string, Promise<void>>()
@@ -220,15 +218,15 @@ export function createEditorSessionManager(deps: {
 						throw { code: 'invalid_config', message: '配置无法读取' }
 					}
 					const work = await project.read(projectFiles.work(volumeId, workId))
-					const registry = await resolveProjectRegistry(project, {
-						level: 'work',
-						volumeId,
-						workId,
-					})
-					const entry = registry.entries.find((item) => item.id === assetId)
-					if (!entry) {
+					const resolved = await resolveWorkAsset(
+						project,
+						{ volumeId, workId },
+						assetId,
+					)
+					if (!resolved) {
 						throw { code: 'not_found', message: '找不到目标素材。' }
 					}
+					const entry = resolved.entry
 					const kind = entry.type
 					const portrait = kind === 'character' || kind === 'expression'
 					const targetSize =

@@ -1,3 +1,4 @@
+import { projectFiles } from '@novelive/format/model'
 import type { ObjectRef } from '../../contract/refs'
 import {
 	adoptFormalAssetCandidate,
@@ -8,6 +9,7 @@ import {
 	getAttempt,
 	retryDemand,
 } from '../assets'
+import { discardDraft } from '../drafts'
 import {
 	type ProductionDemand,
 	productionDemand,
@@ -26,8 +28,10 @@ import {
 	commitDomainWrite,
 	type DomainProject,
 	type ProposalRecord,
+	validateDomainDocument,
 } from '../project'
 import { approveBatch } from '../rework'
+import { discardAcceptedMarks, discardMark, type ProposedMark } from '../script'
 import type { Decision, QueueEffect } from './types'
 import { conflict, payloadFor, proposalFor } from './validate'
 
@@ -168,6 +172,32 @@ function recordOrdinary(
 			chapterId: targetId,
 			revision: c.revision,
 		})
+	} else if (actionKind === 'propose_marks') {
+		const marks = Array.isArray(payload.marks)
+			? (payload.marks as ProposedMark[])
+			: []
+		const chapterId =
+			typeof payload.chapterId === 'string' ? payload.chapterId : workId
+		for (const mark of marks) discardAcceptedMarks(project, workId, mark.name)
+		const names = marks.map((m) => m.name).join('、')
+		project.store.sessions.recordChange({
+			workId,
+			role: 'writer',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+			title: '接受标注',
+			summary: names,
+			change: {
+				kind: 'text',
+				before: '待确认',
+				after: `已接受：${names}`,
+			},
+		})
+		writes.push({
+			kind: 'work',
+			id: workId,
+			revision: project.store.bumpWorkRevision(workId),
+		})
 	}
 }
 
@@ -206,6 +236,20 @@ function recordGate(
 			: undefined
 	if (approved && selection && 'illustrations' in selection) {
 		screenIllustrations(project, workId, selection.illustrations, 'user')
+		discardDraft(project, {
+			workId,
+			kind: 'review',
+			ownerId: 'illustrations',
+			baseRevision: ref.resultRevision,
+			partId: ref.partId,
+		})
+		if (ref.partId)
+			discardDraft(project, {
+				workId,
+				kind: 'review',
+				ownerId: 'illustrations',
+				baseRevision: ref.resultRevision,
+			})
 		writes.push(target)
 	}
 	if (approved && asset?.currentContent)
@@ -297,6 +341,35 @@ export async function writeDecision(
 			? (options.prepared ?? (await prepareOutline(project, workId, selection)))
 			: undefined
 	const adopt = selection && 'candidateId' in selection ? selection : undefined
+	const markFiles = new Map<string, string | null>()
+	if (decision === 'approve' && p.actionKind === 'propose_marks') {
+		const payload = payloadFor(p)
+		const marks = Array.isArray(payload.marks)
+			? (payload.marks as ProposedMark[])
+			: []
+		if (!marks.length) conflict('标记提案内容为空。')
+		const workRecord = project.store.getWork(workId) ?? conflict()
+		const file = projectFiles.work(workRecord.volumeId, workId)
+		const workDoc = await project.read(file)
+		for (const mark of marks) {
+			if (Object.hasOwn(workDoc.settings.customMarks, mark.name))
+				conflict(`标记「${mark.name}」已存在，请刷新后再决定。`)
+		}
+		const nextCustomMarks = { ...workDoc.settings.customMarks }
+		for (const mark of marks)
+			nextCustomMarks[mark.name] = { css: mark.css, perChar: mark.perChar }
+		markFiles.set(
+			file.path,
+			`${JSON.stringify(
+				validateDomainDocument(file, {
+					...workDoc,
+					settings: { ...workDoc.settings, customMarks: nextCustomMarks },
+				}),
+				null,
+				'\t',
+			)}\n`,
+		)
+	}
 	options.validate()
 	const record = () => {
 		if (!adopt) options.validate()
@@ -306,12 +379,20 @@ export async function writeDecision(
 		else if (decision === 'approve' && !outline)
 			recordOrdinary(project, row, p, writes, effect)
 		if (outline) adjustOutline(project, writes)
-		if (decision !== 'approve')
+		if (decision !== 'approve') {
+			if (p.actionKind === 'propose_marks') {
+				const payload = payloadFor(p)
+				const ids = Array.isArray(payload.suggestionIds)
+					? (payload.suggestionIds as string[])
+					: []
+				for (const id of ids) discardMark(project, workId, id)
+			}
 			project.database
 				.prepare(
 					"UPDATE proposal SET status='rejected' WHERE proposal_id=? AND status='approved'",
 				)
 				.run(proposalId)
+		}
 		if (!ref.gateId && !effect.demand && ref.decisionKind !== 'change_visual')
 			finishItem(project, workId, ref.itemId, 'resolved', {
 				workId,
@@ -341,7 +422,10 @@ export async function writeDecision(
 			onRecord: record,
 		})
 	}
-	const files = outline?.files ?? new Map<string, string | null>()
+	const files = new Map<string, string | null>([
+		...(outline?.files ?? []),
+		...markFiles,
+	])
 	for (const id of groups)
 		for (const path of candidateFilesForTarget(
 			project,

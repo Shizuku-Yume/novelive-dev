@@ -1,10 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import {
-	type AssetRegistry,
-	type ImageJobResult,
-	projectFiles,
-} from '@novelive/format/model'
+import { type ImageJobResult, projectFiles } from '@novelive/format/model'
 import { formatScene, type Scene } from '@novelive/format/script'
 import type {
 	CommandInput,
@@ -16,6 +12,7 @@ import type {
 import {
 	DomainAssetError,
 	replaceAssetWithLocalUpload,
+	resolveWorkAsset,
 } from '../../domain/assets'
 import {
 	contentRevision,
@@ -114,7 +111,6 @@ type Hunk = RewriteProposal['hunks'][number]
 type StoredRewrite = { proposal: RewriteProposal; nvs: string }
 
 const candidateId = /^[0-9a-f-]{36}$/
-const registryFile = projectFiles.assetRegistry({ level: 'series' })
 const rewriteFile = (proposalId: string) =>
 	`source/production/rewrites/${proposalId}.json`
 const candidatePath = (assetId: string, id: string) =>
@@ -713,24 +709,22 @@ export class CreativeRevisions {
 	}
 
 	private async imageState(assetId: string) {
-		const registry = await existing(() => this.project.read(registryFile))
-		const entry: AssetRegistry['entries'][number] | undefined =
-			registry?.entries.find(({ id }) => id === assetId)
-		if (!entry) throw { code: 'not_found', message: '找不到这张图。' }
+		const resolved = await resolveWorkAsset(
+			this.project,
+			{ volumeId: this.editor.volumeId, workId: this.workId },
+			assetId,
+		)
+		if (!resolved) throw { code: 'not_found', message: '找不到这张图。' }
+		const { entry, assetRow, targetRevision } = resolved
 		const bytes = await existing(() => this.project.readFile(entry.path))
-		const row = this.project.database
-			.prepare(
-				'SELECT status, revision FROM asset WHERE work_id = ? AND asset_id = ?',
-			)
-			.get(this.workId, assetId)
 		const contentId = bytes
 			? createHash('sha256').update(bytes).digest('hex')
 			: null
 		return {
 			entry,
 			contentId,
-			targetRevision: Number(row?.revision ?? 0),
-			revision: contentRevision([this.workId, entry, contentId, row ?? null]),
+			targetRevision,
+			revision: contentRevision([this.workId, entry, contentId, assetRow]),
 		}
 	}
 }
