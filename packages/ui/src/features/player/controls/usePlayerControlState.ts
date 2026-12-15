@@ -6,6 +6,7 @@ import { scoped } from '../../../i18n'
 import { useToast } from '../../../kit'
 import type { ControlScreen, PlayerControlsProps } from './control-types'
 import { defaultPlayerSettings, schedulePlayback } from './controller'
+import { useDialogue } from './Dialogue'
 
 // Chromium（Electron）支持 focus({ focusVisible: false })，lib.dom 尚未收录，
 // 在此补齐类型，避免程序化聚焦把 :focus-visible 焦点环画进系统菜单。
@@ -24,6 +25,7 @@ export function usePlayerControlState({
 	onLoad,
 	controller,
 	surface,
+	editorLinked,
 	chapters,
 	awaitingClick,
 	onOverlayChange,
@@ -32,6 +34,15 @@ export function usePlayerControlState({
 	const producerOpen = Boolean(onCloseProducer)
 	const [screen, setScreen] = useState<ControlScreen>(null)
 	const [hidden, setHidden] = useState(false)
+	const { dialogue, setDialogue } = useDialogue(
+		surface,
+		controller,
+		editorLinked && !screen && !hidden && !awaitingClick,
+	)
+	const clearDialogue = useCallback(() => {
+		document.getSelection()?.removeAllRanges()
+		setDialogue(undefined)
+	}, [setDialogue])
 	const [settings, setSettings] = useState(defaultPlayerSettings)
 	const [auto, setAuto] = useState(false)
 	const [revision, setRevision] = useState(0)
@@ -120,7 +131,7 @@ export function usePlayerControlState({
 			controller,
 			settings,
 			auto,
-			!!screen || hidden || awaitingClick || producerOpen,
+			!!screen || hidden || awaitingClick || producerOpen || !!dialogue,
 		)
 	}, [
 		controller,
@@ -131,6 +142,7 @@ export function usePlayerControlState({
 		revision,
 		awaitingClick,
 		producerOpen,
+		dialogue,
 	])
 	useEffect(() => {
 		if (surface) surface.dataset.uiHidden = String(hidden)
@@ -144,6 +156,11 @@ export function usePlayerControlState({
 				return
 			}
 			if (event.key === 'Escape') {
+				if (dialogue) {
+					event.preventDefault()
+					clearDialogue()
+					return
+				}
 				if (
 					producerOpen ||
 					(event.target instanceof HTMLInputElement &&
@@ -177,7 +194,7 @@ export function usePlayerControlState({
 			surface?.removeEventListener('contextmenu', context)
 			window.removeEventListener('click', click, true)
 		}
-	}, [hidden, surface, producerOpen, onCloseProducer])
+	}, [hidden, surface, producerOpen, onCloseProducer, dialogue, clearDialogue])
 	useEffect(() => {
 		const sync = () =>
 			setSettings((value) => ({
@@ -259,6 +276,8 @@ export function usePlayerControlState({
 		}
 	}
 	return {
+		dialogue,
+		clearDialogue,
 		screen,
 		setScreen,
 		hidden,

@@ -4,7 +4,7 @@ import type {
 	CommandOutput,
 } from '@novelive/creator/contract'
 import { call } from '../source'
-export type Archive = CommandOutput<'bibleAssets.list'>
+export type Archive = CommandOutput<'bibleAssets.list'> & { revision: number }
 export type Art = BibleAssetDto
 export type Scope = Pick<
 	CommandInput<'bibleAssets.list'>,
@@ -14,7 +14,8 @@ export const image = (path?: string) =>
 	path ? window.novelive.resourceUrl(path) : undefined
 
 export async function readArchive(scope: Scope) {
-	const [data, world] = await Promise.all([
+	const [{ revision }, data, world] = await Promise.all([
+		call('crew.overview', { workId: scope.workId }),
 		call('bibleAssets.list', { ...scope, limit: 200 }),
 		call('bibleAssets.list', { ...scope, domain: 'world', limit: 1 }),
 	])
@@ -37,7 +38,7 @@ export async function readArchive(scope: Scope) {
 		data.citations = [...(data.citations ?? []), ...(page.citations ?? [])]
 		data.nextCursor = page.nextCursor
 	}
-	return data
+	return { ...data, revision }
 }
 
 export async function readArt(scope: Scope, asset: Art) {

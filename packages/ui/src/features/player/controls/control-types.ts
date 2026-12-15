@@ -1,3 +1,4 @@
+import type { Publication } from '@novelive/creator/contract'
 import type { SentenceRef } from '@novelive/player/contract'
 import type { PlayerControlsController } from './controller'
 import type { ProgressControlsProps } from './ProgressPanel'
@@ -6,6 +7,7 @@ export interface ControlChapter {
 	chapterId: string
 	title: string
 	published: boolean
+	publication?: Publication
 	progress: string
 	read: boolean
 }

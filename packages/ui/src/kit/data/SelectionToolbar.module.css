@@ -29,7 +29,11 @@
 	left: 0;
 	z-index: 40;
 	pointer-events: none;
-	transform: translate3d(var(--sel-x, 0px), var(--sel-y, 0px), 0);
+	transform: translate3d(
+		min(var(--sel-x, 0px), 100vw - var(--chat-overlay-inset, 0px) - 100%),
+		var(--sel-y, 0px),
+		0
+	);
 }
 
 .floatingSurface {

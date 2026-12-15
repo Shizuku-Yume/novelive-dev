@@ -45,6 +45,10 @@
 	position: absolute;
 }
 
+:root:has(.panel[data-maximized="false"]:not(.contained)) {
+	--chat-overlay-inset: calc(var(--chat-width) + 2 * var(--chat-gap));
+}
+
 /* 最大化：铺满主区域、去圆角；底色保持同一块 --surface-sunken */
 .panel[data-maximized="true"] {
 	inset: 0;

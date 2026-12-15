@@ -1,6 +1,7 @@
 import {
 	crewRoles,
 	type DraftContent,
+	type DraftKey,
 	type ObjectRef,
 	type SessionSummaryDto,
 } from '@novelive/creator/contract'
@@ -34,11 +35,13 @@ function enqueue(
 	task: () => Promise<void>,
 	fail: (reason: unknown) => void,
 ) {
-	const next = (updates.get(owner) ?? Promise.resolve()).then(task).catch(fail)
+	const pending = (updates.get(owner) ?? Promise.resolve()).then(task)
+	const next = pending.catch(fail)
 	updates.set(owner, next)
 	void next.then(() => {
 		if (updates.get(owner) === next) updates.delete(owner)
 	})
+	return pending
 }
 const hasContent = (content: DraftContent) =>
 	Boolean(
@@ -46,6 +49,45 @@ const hasContent = (content: DraftContent) =>
 			content.attachmentPaths?.length ||
 			content.citations?.length,
 	)
+function sessionKey(workId: string, ownerId: string) {
+	return { workId, ownerId, kind: 'session' as const, baseRevision: 0 }
+}
+
+async function readDraft(
+	key: DraftKey,
+	{ page, focus, decisionRef, replyToEntryId }: Target,
+): Promise<DraftContent> {
+	const { draft } = await call('crew.draft.get', key)
+	return draft && hasContent(draft.content)
+		? draft.content
+		: { page, focus, decisionRef, replyToEntryId }
+}
+
+// 在选区动作里写入，不等面板挂载。和文字、附件、发送共用同一条草稿队列。
+export async function appendCitations(
+	target: Target,
+	citations: NonNullable<DraftContent['citations']>,
+	fail: (reason: unknown) => void,
+) {
+	const sessionId = await locate(target)
+	const key = sessionKey(target.workId, sessionId)
+	await enqueue(
+		`${target.workId}:${sessionId}`,
+		async () => {
+			const content = await readDraft(key, target)
+			await call('crew.draft.put', {
+				...key,
+				content: {
+					...content,
+					citations: [...(content.citations ?? []), ...citations],
+				},
+			})
+		},
+		fail,
+	)
+	return sessionId
+}
+
 function readImage(file: File) {
 	return new Promise<string>((resolve, reject) => {
 		const reader = new FileReader()
@@ -60,6 +102,7 @@ export function Draft({
 	session,
 	target,
 	attempts,
+	focusInput,
 	quote,
 	clearQuote,
 	dock,
@@ -70,9 +113,11 @@ export function Draft({
 	dock?: boolean
 	leading?: ReactNode
 	extraActions?: ReactNode
-	session: Pick<SessionSummaryDto, 'sessionId' | 'workId' | 'role' | 'status'>
+	session: Pick<SessionSummaryDto, 'sessionId' | 'workId' | 'role' | 'status'> &
+		Partial<Pick<SessionSummaryDto, 'anchorKind' | 'anchorId' | 'scopeRefs'>>
 	target: Target
 	attempts: Map<string, string>
+	focusInput?: boolean
 	quote?: Quote
 	clearQuote?: () => void
 	refresh: () => void
@@ -81,15 +126,7 @@ export function Draft({
 	const { open } = useSessions()
 	const toast = useToast()
 	const { workId, sessionId, role } = session
-	const key = useMemo(
-		() => ({
-			workId,
-			kind: 'session' as const,
-			ownerId: sessionId,
-			baseRevision: 0,
-		}),
-		[workId, sessionId],
-	)
+	const key = useMemo(() => sessionKey(workId, sessionId), [workId, sessionId])
 	const owner = workId + ':' + sessionId
 	const [draft, setDraft] = useState<DraftContent>()
 	const [pending, setPending] = useState(false)
@@ -115,26 +152,8 @@ export function Draft({
 		enqueue(
 			owner,
 			async () => {
-				const { draft } = await call('crew.draft.get', key)
-				if (!live) return
-				const { page, focus, decisionRef, citations, replyToEntryId } =
-					initial.current
-				setDraft(
-					draft && hasContent(draft.content)
-						? {
-								...draft.content,
-								citations: [
-									...(draft.content.citations ?? []),
-									...(citations ?? []).filter(
-										(c) =>
-											!draft.content.citations?.some(
-												(prev) => JSON.stringify(prev) === JSON.stringify(c),
-											),
-									),
-								],
-							}
-						: { page, focus, decisionRef, citations, replyToEntryId },
-				)
+				const content = await readDraft(key, initial.current)
+				if (live) setDraft(content)
 			},
 			fail,
 		)
@@ -142,6 +161,15 @@ export function Draft({
 			live = false
 		}
 	}, [key, owner, fail])
+	const ready = !!draft
+	useEffect(() => {
+		if (ready && focusInput)
+			document
+				.querySelector<HTMLTextAreaElement>(
+					'[data-testid="session-compose"] textarea',
+				)
+				?.focus()
+	}, [ready, focusInput])
 	const update = useCallback(
 		(content: DraftContent, retarget = false) => {
 			setDraft(content)
@@ -248,12 +276,16 @@ export function Draft({
 				const id =
 					recipient === role
 						? sessionId
-						: await locate({
-								workId,
-								role: recipient,
-								focus: current.focus,
-								page: current.page,
-							})
+						: await locate(
+								{
+									workId,
+									role: recipient,
+									focus: current.focus,
+									page: current.page,
+									decisionRef: current.decisionRef,
+								},
+								session,
+							)
 				if (id === sessionId) {
 					const { draft: saved } = await call('crew.draft.put', {
 						...key,
@@ -320,7 +352,7 @@ export function Draft({
 		...(current.citations ?? []).map((citation, index) => ({
 			id: 'quote:' + index,
 			kind: 'citation' in citation ? t('选区') : t('引用'),
-			label: citation.excerpt,
+			label: `${citation.label} · ${citation.excerpt}`,
 		})),
 	]
 	function remove(id: string) {

@@ -6,6 +6,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { scoped } from '../../i18n'
 import { Button } from '../controls/Button'
 import { usePresence, useRetained } from '../motion/Motion'
@@ -94,7 +95,8 @@ export function SelectionToolbar({
 	if (!mounted) return null
 
 	if (mode === 'floating') {
-		return (
+		// 浮条使用视口坐标，避开会话时也不能被编辑区的滚动容器裁掉。
+		return createPortal(
 			<div
 				className={styles.floatingAnchor}
 				style={
@@ -121,7 +123,8 @@ export function SelectionToolbar({
 				>
 					{children}
 				</div>
-			</div>
+			</div>,
+			document.body,
 		)
 	}
 

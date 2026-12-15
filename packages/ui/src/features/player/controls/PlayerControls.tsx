@@ -12,6 +12,7 @@ import { Button, ScrollArea } from '../../../kit'
 import { ChaptersScreen } from './ChaptersScreen'
 import type { PlayerControlsProps } from './control-types'
 import './controls.css'
+import { DialogueActions } from './Dialogue'
 import { EndOverlays } from './EndOverlays'
 import { MenuScreen } from './MenuScreen'
 import { ProgressPanel } from './ProgressPanel'
@@ -103,6 +104,14 @@ export function PlayerControls(props: PlayerControlsProps) {
 	) : null
 	return (
 		<>
+			{state.dialogue && (
+				<DialogueActions
+					dialogue={state.dialogue}
+					workId={workId}
+					chapters={chapters}
+					close={state.clearDialogue}
+				/>
+			)}
 			{!hidden && (
 				<EndOverlays
 					waiting={waiting}

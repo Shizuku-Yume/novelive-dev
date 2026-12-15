@@ -136,5 +136,7 @@
 	"已确认本章": "Chapter approved",
 	"本章已经更新，请重新查看。": "This chapter has changed. Please review it again.",
 	"关闭会话": "Close chat",
-	"无法读取游玩设置": "Could not load playback preferences"
+	"无法读取游玩设置": "Could not load playback preferences",
+	"问这一句": "Ask about this line",
+	"引用到对话": "Quote in chat"
 }

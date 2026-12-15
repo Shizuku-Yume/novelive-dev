@@ -1,3 +1,9 @@
+.play-player-surface[data-select-dialogue] [data-text-finished] [data-glyph] {
+	pointer-events: auto;
+	user-select: text;
+	cursor: text;
+}
+
 .play-save-grid {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));

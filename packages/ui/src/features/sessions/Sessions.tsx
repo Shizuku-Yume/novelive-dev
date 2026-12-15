@@ -17,9 +17,10 @@ import {
 	SegmentedTabs,
 	Skeleton,
 	Textarea,
+	useToast,
 } from '../../kit'
 import { call, listen, openItems } from './api'
-import { Draft } from './Draft'
+import { appendCitations, Draft } from './Draft'
 import { Context, locate, type SessionLink, type Target } from './host'
 import { display, stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
@@ -33,16 +34,31 @@ export function SessionsProvider({
 	children: ReactNode
 	SourceLink: SessionLink
 }) {
-	const [target, setTarget] = useState<Target>()
+	const [request, setRequest] = useState<{
+		target: Target
+		writing?: Promise<string>
+	}>()
+	const toast = useToast()
+	const open = useCallback(
+		({ citations, ...target }: Target) => {
+			// 对外只保留目的地，返回来源页时不会重放已消费的选区动作。
+			const writing = citations?.length
+				? appendCitations(target, citations, (cause) =>
+						toast(humanizeError(cause).message),
+					)
+				: undefined
+			setRequest({ target, writing })
+		},
+		[toast],
+	)
+	const target = request?.target
 	const closeWork = useCallback(
 		(workId: string) =>
-			setTarget((old) => (old?.workId === workId ? undefined : old)),
+			setRequest((old) => (old?.target.workId === workId ? undefined : old)),
 		[],
 	)
 	return (
-		<Context.Provider
-			value={{ SourceLink, open: setTarget, closeWork, active: target }}
-		>
+		<Context.Provider value={{ SourceLink, open, closeWork, active: target }}>
 			{children}
 			{target && (
 				<Panel
@@ -56,7 +72,8 @@ export function SessionsProvider({
 						target.focus?.id,
 					].join(':')}
 					target={target}
-					close={() => setTarget(undefined)}
+					writing={request.writing}
+					close={() => setRequest(undefined)}
 				/>
 			)}
 		</Context.Provider>
@@ -102,7 +119,15 @@ async function snapshot(workId: string, sessionId: string, limit: number) {
 		)
 	return { detail, items, receipts, batches, painting }
 }
-function Panel({ target, close }: { target: Target; close: () => void }) {
+function Panel({
+	target,
+	writing,
+	close,
+}: {
+	target: Target
+	writing?: Promise<string>
+	close: () => void
+}) {
 	const { workId } = target
 	const { t } = useTranslation('sessions')
 	const [view, setView] = useState<'list' | 'settings' | 'chat'>(
@@ -113,7 +138,8 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 	const [error, setError] = useState<string>()
 	const [limit, setLimit] = useState(50)
 	const [delta, setDelta] = useState('')
-	const [active, setActive] = useState<string>()
+	const [subscribed, setSubscribed] = useState<{ id: string; target: Target }>()
+	const active = subscribed?.id
 	const [version, setVersion] = useState(0)
 	const [busy, setBusy] = useState(false)
 	const refresh = useCallback(() => setVersion((n) => n + 1), [])
@@ -148,11 +174,12 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 				refresh()
 		})
 		async function subscribe() {
-			const sessionId = await locate(target)
+			if (writing) setView('chat')
+			const sessionId = await (writing ?? locate(target))
 			if (!current) return
 			id = sessionId
 			await call('session.subscribe', { workId, sessionId })
-			if (current) setActive(sessionId)
+			if (current) setSubscribed({ id: sessionId, target })
 		}
 		void subscribe().catch(fail)
 		return () => {
@@ -161,7 +188,7 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 			if (id)
 				void call('session.unsubscribe', { workId, sessionId: id }).catch(fail)
 		}
-	}, [target, workId, refresh, fail])
+	}, [target, writing, workId, refresh, fail])
 	useEffect(() => {
 		if (!active) return
 		let live = true
@@ -272,12 +299,18 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
 			headerExtra={header}
 			footer={
 				view === 'chat' &&
+				subscribed?.target === target &&
 				data &&
 				session && (
 					<Draft
 						key={session.sessionId}
 						session={session}
 						target={{ ...target, decisionRef }}
+						focusInput={
+							Boolean(writing) ||
+							(target.page?.view === 'player' &&
+								target.focus?.kind === 'sentence')
+						}
 						attempts={data.painting}
 						quote={quote}
 						clearQuote={() => setQuote(undefined)}
