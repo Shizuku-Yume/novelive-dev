@@ -5,6 +5,8 @@
 **Covers:** W2
 **Files:** `tests/unit/v8/w2-loop.test.ts`, `tests/unit/v8/w2-real.test.ts`, `vitest.config.ts`（只在 `NL_REAL=1` 时收集实跑文件）, 检查点暴露的契约缺陷所在的 `packages/creator/src/**`, `tests/fixtures/v8-*/**`（录制）
 **Read first:** `.workflow/specs/v8-rebuild.md` W2；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 48 的各行
+**Base commit:** b8801f61ccefeda9c215aa9bf5c66c705518789e
+**Status:** active
 
 - [ ] 录制回放从新建工程跑到首章发布，经过目录（含不参与改编）、插图筛选、画风与造型子项、编剧两轮、审稿、导演、出图与监修
 - [ ] 竞合与断电：认领 / 写入 / 排队三点；原图重试与改画面同时提交；双作让槽与抢占、排队中停止、停止中批准、仅恢复会话、接续后再次重启

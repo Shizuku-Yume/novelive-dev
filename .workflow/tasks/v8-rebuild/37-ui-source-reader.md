@@ -6,6 +6,8 @@
 **Delivers:** 原文阅读器路由与 `Citation` 落点
 **Files:** `packages/ui/src/features/{source}/**`, 对应 `packages/ui/src/locales/*/` 命名空间, `packages/ui/src/kit/**`（只增补缺失原语并同步 `DESIGN.md`）, `tests/e2e-v8/source.spec.ts`, `packages/ui/src/features/{script}/**`, `tests/e2e-v8/script.spec.ts`, `tests/e2e-v8/script-source.spec.ts`
 **Read first:** `.workflow/specs/v8-rebuild.md`「7」原文；`.workflow/research/ux-v8-brief.md` 三.11 原文；`.workflow/research/ux-direction-v7.md` §8.3；`.workflow/research/v8-restore-map.md`；`.workflow/specs/v8-rebuild.md`「5」；`.workflow/research/ux-v8-brief.md` 三.6；`.workflow/research/ux-direction-v7.md` §7.1–7.3；`.workflow/research/ux-direction-v7.md` §7
+**Base commit:** b8801f61ccefeda9c215aa9bf5c66c705518789e
+**Status:** active
 
 - [ ] 本任务由原 37、38、39 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] wire kit 原语、外壳路由登记与 `tests/e2e-v8/support/` 工程夹具 from 05、06、08
