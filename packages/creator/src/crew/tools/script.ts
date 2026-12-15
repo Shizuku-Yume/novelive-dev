@@ -841,6 +841,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					actor: ctx.role,
 					expectedRevision: params.expectedRevision,
 					customMarks,
+					assignLineIds: true,
 					signal,
 					onRecord(saved, sceneIndex) {
 						if (sceneIndex >= 0) sceneLabel = `场景 ${sceneIndex + 1}`

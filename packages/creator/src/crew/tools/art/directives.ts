@@ -226,8 +226,17 @@ export function applyDirectivesToScene(
 			.toLowerCase()
 		const at = normalizedAfter === '' ? -1 : anchored.get(normalizedAfter)
 		if (at === undefined) {
+			const available = Array.from(anchored.keys())
+			const sample = available
+				.slice(0, 8)
+				.map((id) => `#${id}`)
+				.join('、')
+			const hint =
+				available.length > 0
+					? `可用行锚点：""（场首）或 ${sample}${available.length > 8 ? ` 等共 ${available.length} 个 4 位十六进制编号` : ''}（请填行尾 4 位编号，不要填台词正文）。`
+					: '当前场景暂无行锚点，仅可使用 ""（场首）。'
 			throw new Error(
-				`锚点行号「${directive.afterLineId}」不存在于当前场景中。`,
+				`锚点行号「${directive.afterLineId}」不存在于当前场景中。${hint}`,
 			)
 		}
 		const args: Record<string, string | number> =

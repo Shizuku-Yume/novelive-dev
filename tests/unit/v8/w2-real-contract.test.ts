@@ -19,6 +19,8 @@ import {
 	checkStepExecutor,
 	createArtTools,
 	createPresetWorkflowSteps,
+	createScriptTools,
+	createWriterChapterDraftHook,
 	evaluateWorkflowPlan,
 	reviewGate,
 	runStyleVisualInspection,
@@ -1148,5 +1150,137 @@ describe('Task 48 real-run contract fixes', () => {
 					item.reason.includes('第 2 轮仍缺少齐耳短发'),
 			),
 		).toBe(true)
+	})
+
+	it('writer plain-text NVS auto-assigns #xxxx line IDs on save so script_read_chapter & art_direct anchor directly, and bad afterLineId lists available anchors', async () => {
+		const project = await createFixtureProject('writer-line-ids')
+		const ref = { volumeId: VOLUME_ID, workId: WORK_ID, chapterId: CHAPTER_ID }
+		const savedSceneIds: string[] = []
+		const finishTurn = createWriterChapterDraftHook({
+			project,
+			ref,
+			knownCharacterIds: new Set(['jiang_xiaoman']),
+			paragraphIds: ['p0001', 'p0002'],
+			onSteerFix: () => {},
+			onSaved(saved) {
+				savedSceneIds.push(...saved.sceneIds)
+			},
+		})
+
+		const plainDraft = [
+			'scene 风镇',
+			'source p0001-p0002',
+			'',
+			': 人们把写给远方的信封进竹筒，系在纸鸢的尾巴上。',
+			'jiang_xiaoman: “师父，风起了。”',
+		].join('\n')
+
+		const decision = await finishTurn({
+			message: {
+				role: 'assistant',
+				content: [{ type: 'text', text: plainDraft }],
+				api: 'openai-completions',
+				provider: 'custom',
+				model: 'test',
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+				stopReason: 'stop',
+				timestamp: Date.now(),
+			},
+			toolResults: [],
+			context: { messages: [] },
+			newMessages: [],
+		})
+		expect(decision).toEqual({ action: 'end' })
+		expect(savedSceneIds).toHaveLength(1)
+		const sceneId = savedSceneIds[0]
+
+		// 1. script_read_chapter returns every dialogue/narration line with a 4-hex #xxxx anchor
+		const directorSession = project.store.createSession({
+			workId: WORK_ID,
+			role: 'director',
+			anchorKind: 'chapter',
+			anchorId: CHAPTER_ID,
+			title: '导演 · 第一章',
+			origin: 'pipeline',
+		})
+		const scriptTools = createScriptTools({
+			project,
+			workId: WORK_ID,
+			volumeId: VOLUME_ID,
+			role: 'director',
+			sessionId: directorSession.sessionId,
+		})
+		const readTool = scriptTools.find((t) => t.name === 'script_read_chapter')
+		if (!readTool) throw new Error('missing script_read_chapter')
+		const readRes = await readTool.execute('call-read', {
+			chapterId: CHAPTER_ID,
+		} as never)
+		expect(readRes.isError).toBeFalsy()
+		const readText = readFirstText(readRes)
+		const lineIds = Array.from(
+			readText.matchAll(/#([0-9a-f]{4})\b/g),
+			(m) => m[1],
+		)
+		expect(lineIds).toHaveLength(2)
+		expect(new Set(lineIds).size).toBe(2)
+
+		// 2. Wrong afterLineId (e.g. raw sentence text) returns actionable error listing available #xxxx anchors
+		const director = makeTools(project, 'director', directorSession.sessionId)
+		const badAnchor = await director.exec('art_direct', {
+			chapterId: CHAPTER_ID,
+			sceneId,
+			directives: [
+				{
+					afterLineId: '人们把写给远方的信封进竹筒，系在纸鸢的尾巴上。',
+					op: 'show',
+					asset: 'jiang_xiaoman/default/neutral',
+					slot: 'center',
+				},
+			],
+		})
+		expect(badAnchor.isError).toBe(true)
+		const badMsg = readFirstText(badAnchor)
+		expect(badMsg).toContain(`#${lineIds[0]}`)
+		expect(badMsg).toContain(`#${lineIds[1]}`)
+		expect(badMsg).toContain('""')
+
+		// 3. Valid auto-assigned #xxxx anchor succeeds in art_direct
+		const goodDirect = await director.exec('art_direct', {
+			chapterId: CHAPTER_ID,
+			sceneId,
+			directives: [
+				{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+				{
+					afterLineId: `#${lineIds[0]}`,
+					op: 'show',
+					asset: 'jiang_xiaoman/default/neutral',
+					slot: 'center',
+				},
+			],
+			newAssets: [
+				{
+					id: 'cangbo_workshop/day',
+					kind: 'location',
+					description: '纸鸢作坊日景',
+				},
+				{
+					id: 'jiang_xiaoman/default/neutral',
+					kind: 'character',
+					description: '江小满常服立绘',
+				},
+			],
+		})
+		expect(goodDirect.isError).toBeFalsy()
+		const updated = await readSceneScript(project, ref, sceneId)
+		expect(updated.source).toContain('@show jiang_xiaoman/default/neutral')
+		expect(updated.source).toContain(`#${lineIds[0]}`)
+		expect(updated.source).toContain(`#${lineIds[1]}`)
 	})
 })

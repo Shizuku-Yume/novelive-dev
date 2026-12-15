@@ -41,7 +41,10 @@ import {
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
 
 const directiveItemSchema = obj({
-	afterLineId: str(),
+	afterLineId: str({
+		description:
+			'锚点行号：填 "" 表示场景开头（第一句之前）；否则填 script_read_chapter 返回的剧本行尾 4 位十六进制编号（如 "a1b2" 或 "#a1b2"），不要填台词或旁白正文。',
+	}),
 	op: oneOf(['bg', 'show', 'hide', 'face', 'costume', 'cg'] as const),
 	asset: opt(str()),
 	slot: opt(oneOf(['left', 'center', 'right'] as const)),
@@ -263,6 +266,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							source: formatted,
 							actor: ctx.role,
 							customMarks: ctx.customMarks,
+							assignLineIds: true,
 							signal,
 						})
 						sceneUpdated = true

@@ -718,6 +718,7 @@ export function createWriterChapterDraftHook(
 					source: sceneText,
 					actor: 'writer',
 					customMarks: options.customMarks,
+					assignLineIds: true,
 					signal,
 				})
 				savedPaths.push(saved.path)

@@ -4,10 +4,12 @@ import {
 	projectFiles,
 } from '@novelive/format/model'
 import {
+	assignScriptIds,
 	type CompiledScene,
 	type CompileOptions,
 	compileScript,
 	type Diagnostic,
+	formatScript,
 	parseScript,
 	type Scene,
 } from '@novelive/format/script'
@@ -95,6 +97,8 @@ export interface SaveSceneScriptInput {
 	relatedAssetIds?: readonly string[]
 	focus?: MessageFocus
 	signal?: AbortSignal
+	/** 自动为缺少行尾 #xxxx 锚点的台词/旁白行分配稳定 4 位十六进制编号（保留已有编号与旧版同位编号）。 */
+	assignLineIds?: boolean
 	/** The tool records its change card and proposal in this same synchronous transaction. */
 	onRecord?: (saved: SaveSceneScriptResult, sceneIndex: number) => void
 }
@@ -120,6 +124,24 @@ function splitDiagnostics(diagnostics: readonly Diagnostic[]) {
 		}
 	}
 	return { errors, warnings }
+}
+function ensureSceneLineIds(
+	source: string,
+	parsedScenes: readonly Scene[],
+	previousSource?: string,
+	customMarks?: Iterable<string>,
+): string {
+	const missingId = parsedScenes.some((scene) =>
+		scene.lines.some((line) => line.type !== 'action' && !line.id),
+	)
+	if (!missingId) return source
+	const previous = previousSource
+		? parseScript(previousSource, {
+				customMarks: customMarks ? Array.from(customMarks) : undefined,
+			}).scenes
+		: []
+	const assigned = assignScriptIds(parsedScenes, { previous })
+	return formatScript(assigned.scenes)
 }
 
 export function validateSceneScript(
@@ -276,8 +298,18 @@ export function saveSceneScript(
 				{ diagnostics: validation.diagnostics },
 			)
 		}
+		const scenePath = projectFiles.scene(ref, sceneId)
+		const previousSource = await readSceneText(project, scenePath)
+		const persistedSource = input.assignLineIds
+			? ensureSceneLineIds(
+					source,
+					validation.scenes,
+					previousSource,
+					input.customMarks,
+				)
+			: source
 
-		const output = await saveDetached(project, ref, sceneId, source)
+		const output = await saveDetached(project, ref, sceneId, persistedSource)
 		if (output)
 			return {
 				...output,
@@ -292,10 +324,8 @@ export function saveSceneScript(
 					requiresProducerDecision: false,
 				},
 			}
-		const scenePath = projectFiles.scene(ref, sceneId)
-		const previousSource = await readSceneText(project, scenePath)
 
-		const files = new Map([[scenePath, source]])
+		const files = new Map([[scenePath, persistedSource]])
 		let sceneIndex = chapterDoc?.sceneIds.indexOf(sceneId) ?? -1
 		if (chapterDoc && sceneIndex < 0) {
 			const file = projectFiles.chapter(ref)
@@ -307,7 +337,7 @@ export function saveSceneScript(
 			files.set(file.path, `${JSON.stringify(next, null, '\t')}\n`)
 		}
 
-		const advance = chainDelivery(project, ref, sceneId, source, files)
+		const advance = chainDelivery(project, ref, sceneId, persistedSource, files)
 		return commitDomainWrite(project, {
 			files,
 			record() {
