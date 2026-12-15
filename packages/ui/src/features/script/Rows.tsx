@@ -8,12 +8,12 @@ import {
 	Trash2,
 	X,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
-	Dialog,
 	IconButton,
+	Popover,
 	SegmentedTabs,
 	SelectionToolbar,
 	SortableDragHandle,
@@ -22,15 +22,23 @@ import {
 	TextInput,
 } from '../../kit'
 import {
+	addMark,
 	allocate,
 	amend,
+	assetDisplayName,
 	assetUrl,
+	type CueLabels,
 	changeSpeaker,
 	type Editor,
+	formatCue,
+	type InlineMark,
 	inserted,
 	type Line,
+	parseMarks,
 	plain,
+	removeMark,
 	type Scene,
+	updatePlainText,
 } from './document'
 import s from './Script.module.css'
 
@@ -45,6 +53,24 @@ type Props = {
 	talk: (rows: Line[], quote: boolean, range?: Range) => void
 }
 type Action = 'insert' | 'speaker' | 'batch' | 'move' | 'stage'
+
+function useCueLabels(): CueLabels {
+	const { t } = useTranslation('script')
+	return {
+		bg: t('背景'),
+		action: t('演出指令'),
+		hide: t('退场'),
+		wait: (sec) => t('停顿 {{sec}} 秒', { sec }),
+		picture: (n) => t('画面 {{n}}', { n }),
+		expression: (n) => t('表情 {{n}}', { n }),
+		slots: {
+			left: t('左侧'),
+			center: t('中央'),
+			right: t('右侧'),
+		},
+	}
+}
+
 export function Rows({
 	editor,
 	scene,
@@ -62,10 +88,12 @@ export function Rows({
 	const [expanded, expand] = useState<string>()
 	const [range, highlight] = useState<Range>()
 	const fields = useRef(new Map<string, HTMLTextAreaElement>())
+	const anchorRef = useRef<HTMLElement | null>(null)
 	const last = useRef<string>('')
 	const current = lines.find((l) => l.id === id)
 	const picked = lines.filter((l) => selection.has(l.id))
-	function menu(next: Action, row?: Line) {
+	function menu(next: Action, row?: Line, anchor?: HTMLElement | null) {
+		if (anchor) anchorRef.current = anchor
 		setId(row?.id)
 		setAction(next)
 	}
@@ -129,34 +157,6 @@ export function Rows({
 	const text = lines.find((l) => l.id === range?.id)
 	return (
 		<>
-			<SelectionToolbar
-				mode="batch"
-				open={picked.length > 0}
-				count={picked.length}
-				testId="batch-lines"
-				onClear={() => select(new Set())}
-			>
-				<Button size="sm" variant="ghost" onClick={() => menu('batch')}>
-					{t('改说话人')}
-				</Button>
-				{scenes.length > 1 && (
-					<Button size="sm" variant="ghost" onClick={() => menu('move')}>
-						{t('移至场次')}
-					</Button>
-				)}
-				<Button size="sm" variant="ghost" onClick={() => talk(picked, false)}>
-					{t('问制作组')}
-				</Button>
-				<IconButton
-					size="sm"
-					label={t('删除选中行')}
-					icon={Trash2}
-					onClick={() => {
-						change(lines.filter((l) => !selection.has(l.id)))
-						select(new Set())
-					}}
-				/>
-			</SelectionToolbar>
 			<SortableList
 				items={lines}
 				testId="script-lines"
@@ -164,6 +164,8 @@ export function Rows({
 				onReorder={move}
 				renderItem={(line, { index, handleProps }) => {
 					const active = expanded === line.id
+					const displayBody =
+						line.kind === 'wait' ? line.body : parseMarks(line.body).text
 					const name =
 						line.kind === 'wait'
 							? t('停顿')
@@ -178,27 +180,21 @@ export function Rows({
 						>
 							<div className={s.grip}>
 								<SortableDragHandle {...handleProps} label={t('拖动台词')} />
-								<IconButton
-									icon={Plus}
-									size="sm"
-									label={t('在下方插入')}
-									onClick={() => menu('insert', line)}
-								/>
+								<Button
+									variant="unstyled"
+									className={s.index}
+									aria-pressed={selection.has(line.id)}
+									aria-label={t('选择第 {{n}} 行', { n: index + 1 })}
+									onClick={(e) => toggle(line, e.shiftKey)}
+								>
+									{selection.has(line.id) ? <Check size={14} /> : index + 1}
+								</Button>
 							</div>
-							<Button
-								variant="unstyled"
-								className={s.index}
-								aria-pressed={selection.has(line.id)}
-								aria-label={t('选择第 {{n}} 行', { n: index + 1 })}
-								onClick={(e) => toggle(line, e.shiftKey)}
-							>
-								{selection.has(line.id) ? <Check size={14} /> : index + 1}
-							</Button>
 							<Button
 								disabled={line.kind !== 'say'}
 								className={s.speaker}
 								variant="unstyled"
-								onClick={() => menu('speaker', line)}
+								onClick={(e) => menu('speaker', line, e.currentTarget)}
 							>
 								{line.alias || name}
 								{line.inner && <span>{t('独白')}</span>}
@@ -215,7 +211,7 @@ export function Rows({
 										line.kind === 'wait' ? t('秒数') : t('输入台词，@ 选择人物')
 									}
 									className={s.text}
-									value={line.body}
+									value={displayBody}
 									onFocus={() => {
 										focus(line)
 										if (expanded && expanded !== line.id) expand(undefined)
@@ -241,16 +237,25 @@ export function Rows({
 												: undefined,
 										)
 									}}
-									onChange={(body) => {
-										if (body.endsWith('@')) {
-											menu('speaker', line)
+									onChange={(nextPlain) => {
+										if (nextPlain.endsWith('@')) {
+											menu('speaker', line, fields.current.get(line.id))
 											return
 										}
-										const chunks = body.split(/\r?\n/)
-										if (chunks.length === 1) patch(line, { body })
-										else {
+										const chunks = nextPlain.split(/\r?\n/)
+										if (chunks.length === 1) {
+											const nextBody =
+												line.kind === 'wait'
+													? nextPlain
+													: updatePlainText(line.body, nextPlain)
+											patch(line, { body: nextBody })
+										} else {
 											const next = [...lines]
-											const block = [amend(line, { body: chunks[0] })]
+											const block = [
+												amend(line, {
+													body: updatePlainText(line.body, chunks[0]),
+												}),
+											]
 											for (const chunk of chunks.slice(1))
 												block.push(
 													inserted([...lines, ...block], line.speaker, chunk),
@@ -272,7 +277,7 @@ export function Rows({
 											insert(index + 1, line.speaker, line)
 										} else if (e.key === '@' && line.kind === 'say') {
 											e.preventDefault()
-											menu('speaker', line)
+											menu('speaker', line, e.currentTarget)
 										} else if (
 											e.altKey &&
 											(e.key === 'ArrowUp' || e.key === 'ArrowDown')
@@ -288,24 +293,34 @@ export function Rows({
 									}}
 								/>
 							</div>
-							<IconButton
-								icon={Settings2}
-								size="sm"
-								className={s.adjust}
-								aria-expanded={active}
-								label={t('编辑第 {{n}} 行细节', { n: index + 1 })}
-								onClick={() => {
-									focus(line)
-									expand(active ? undefined : line.id)
-								}}
-							/>
+							<div className={s.rowActions} data-expanded={active || undefined}>
+								<IconButton
+									icon={Plus}
+									size="sm"
+									label={t('在下方插入')}
+									onClick={(e) => menu('insert', line, e.currentTarget)}
+								/>
+								<IconButton
+									icon={Settings2}
+									size="sm"
+									className={s.adjust}
+									aria-expanded={active}
+									label={t('编辑第 {{n}} 行细节', { n: index + 1 })}
+									onClick={() => {
+										focus(line)
+										expand(active ? undefined : line.id)
+									}}
+								/>
+							</div>
 							{active && (
 								<Inspector
 									line={line}
 									editor={editor}
 									range={range?.id === line.id ? range : undefined}
-									update={(patch) =>
-										change(lines.map((l) => (l === line ? amend(l, patch) : l)))
+									update={(nextPatch) =>
+										change(
+											lines.map((l) => (l === line ? amend(l, nextPatch) : l)),
+										)
 									}
 									remove={() => {
 										change(lines.filter((l) => l !== line))
@@ -318,12 +333,48 @@ export function Rows({
 					)
 				}}
 			/>
+			<SelectionToolbar
+				mode="batch"
+				open={picked.length > 0}
+				count={picked.length}
+				testId="batch-lines"
+				onClear={() => select(new Set())}
+			>
+				<Button
+					size="sm"
+					variant="ghost"
+					onClick={(e) => menu('batch', undefined, e.currentTarget)}
+				>
+					{t('改说话人')}
+				</Button>
+				{scenes.length > 1 && (
+					<Button
+						size="sm"
+						variant="ghost"
+						onClick={(e) => menu('move', undefined, e.currentTarget)}
+					>
+						{t('移至场次')}
+					</Button>
+				)}
+				<Button size="sm" variant="ghost" onClick={() => talk(picked, false)}>
+					{t('问制作组')}
+				</Button>
+				<IconButton
+					size="sm"
+					label={t('删除选中行')}
+					icon={Trash2}
+					onClick={() => {
+						change(lines.filter((l) => !selection.has(l.id)))
+						select(new Set())
+					}}
+				/>
+			</SelectionToolbar>
 			<div className={s.insert}>
 				<Button
 					variant="ghost"
 					icon={Plus}
 					size="sm"
-					onClick={() => menu('insert')}
+					onClick={() => insert(lines.length, lines.at(-1)?.speaker ?? '')}
 				>
 					{t('插入行')}
 				</Button>
@@ -360,10 +411,12 @@ export function Rows({
 					{t('文字标记')}
 				</Button>
 			</SelectionToolbar>
-			<Dialog
+			<Popover
 				open={!!action}
 				onClose={() => setAction(undefined)}
-				size="compact"
+				anchorRef={anchorRef}
+				placement="bottom-start"
+				size="auto"
 				title={
 					action === 'move'
 						? t('移至场次')
@@ -373,15 +426,19 @@ export function Rows({
 								? t('演出与表情')
 								: t('说话人')
 				}
+				closeLabel={t('关闭')}
 				testId="line-menu"
 			>
-				<div className={s.stack}>
+				<div className={s.popoverMenu}>
 					{action === 'move' ? (
 						scenes
 							.filter((item) => item !== scene)
 							.map((target) => (
 								<Button
 									key={target.sceneId}
+									size="sm"
+									variant="ghost"
+									className={s.menuOption}
 									onClick={() => {
 										moveTo(picked, target)
 										select(new Set())
@@ -403,14 +460,31 @@ export function Rows({
 					) : (
 						<>
 							{Object.entries(editor.speakerNames).map(([key, value]) => (
-								<Button key={key} onClick={() => speaker(key)}>
+								<Button
+									key={key}
+									size="sm"
+									variant="ghost"
+									className={s.menuOption}
+									onClick={() => speaker(key)}
+								>
 									{value}
 								</Button>
 							))}
-							<Button onClick={() => speaker('')}>{t('旁白')}</Button>
+							<Button
+								size="sm"
+								variant="ghost"
+								className={s.menuOption}
+								onClick={() => speaker('')}
+							>
+								{t('旁白')}
+							</Button>
 							{action === 'insert' && current && (
 								<>
+									<div className={s.menuDivider} />
 									<Button
+										size="sm"
+										variant="ghost"
+										className={s.menuOption}
 										onClick={() =>
 											menu(
 												'stage',
@@ -421,6 +495,9 @@ export function Rows({
 										{t('演出与表情')}
 									</Button>
 									<Button
+										size="sm"
+										variant="ghost"
+										className={s.menuOption}
 										onClick={() => {
 											const next = [...lines]
 											next.splice(
@@ -439,10 +516,11 @@ export function Rows({
 						</>
 					)}
 				</div>
-			</Dialog>
+			</Popover>
 		</>
 	)
 }
+
 function Materials({
 	editor,
 	line,
@@ -453,6 +531,7 @@ function Materials({
 	add: (cue: string) => void
 }) {
 	const { t } = useTranslation('script')
+	const cueLabels = useCueLabels()
 	const [slot, setSlot] = useState('center')
 	const assets = editor.registry.entries.filter(
 		(a) =>
@@ -475,8 +554,9 @@ function Materials({
 				onChange={setSlot}
 			/>
 			<div className={s.materials}>
-				{assets.map((asset, i) => {
+				{assets.map((asset) => {
 					const bg = asset.type === 'location'
+					const label = assetDisplayName(editor, asset.id, cueLabels)
 					return (
 						<Button
 							className={s.assetChoice}
@@ -486,11 +566,10 @@ function Materials({
 								add(bg ? '@bg ' + asset.id : '@show ' + asset.id + ' ' + slot)
 							}
 						>
-							<img alt="" src={assetUrl(asset.path)} />
-							{bg ? t('背景') : editor.speakerNames[asset.id.split('/')[0]]} ·{' '}
-							{bg
-								? t('画面 {{n}}', { n: i + 1 })
-								: t('表情 {{n}}', { n: i + 1 })}
+							<span className={s.assetThumb}>
+								<img alt="" src={assetUrl(asset.path)} />
+							</span>
+							<span>{label}</span>
 						</Button>
 					)
 				})}
@@ -499,6 +578,7 @@ function Materials({
 		</>
 	)
 }
+
 function Inspector({
 	line,
 	editor,
@@ -515,118 +595,201 @@ function Inspector({
 	close: () => void
 }) {
 	const { t } = useTranslation('script')
+	const cueLabels = useCueLabels()
 	const [ruby, setRuby] = useState('')
 	const [amount, setAmount] = useState('1')
+	const aliasId = useId()
+	const rubyId = useId()
+	const amountId = useId()
+	const [rememberedSpeaker, setRememberedSpeaker] = useState(
+		line.speaker || Object.keys(editor.speakerNames)[0] || '',
+	)
+	const { text: plainText, marks } = parseMarks(line.body)
 	const from = range?.from ?? 0
-	const to = range?.to ?? line.body.length
-	function tag(name: string, value = '') {
-		const body =
-			line.body.slice(0, from) +
-			'{' +
-			name +
-			(value ? ' ' + value : '') +
-			'}' +
-			line.body.slice(from, to) +
-			'{/' +
-			name +
-			'}' +
-			line.body.slice(to)
-		update({ body })
+	const to = range?.to ?? plainText.length
+	const defaultSpeaker =
+		rememberedSpeaker || Object.keys(editor.speakerNames)[0] || ''
+	const speechKind = !line.speaker
+		? 'narration'
+		: line.inner
+			? 'inner'
+			: 'dialogue'
+
+	function applyMark(name: string, arg = '', point = false) {
+		const nextMark: InlineMark = point
+			? { name, arg, start: to, end: to, point: true }
+			: { name, arg, start: from, end: to }
+		update({ body: addMark(line.body, nextMark) })
 	}
+
+	function markLabel(mark: InlineMark) {
+		const partial =
+			!mark.point && (mark.start > 0 || mark.end < plainText.length)
+				? plainText.slice(mark.start, mark.end)
+				: ''
+		const base =
+			mark.name === 'em'
+				? t('强调')
+				: mark.name === 'whisper'
+					? t('耳语')
+					: mark.name === 'ruby'
+						? `${t('注音')} · ${mark.arg}`
+						: mark.name === 'speed'
+							? `${t('变速')} · ${mark.arg}×`
+							: mark.name === 'wait'
+								? t('停顿 {{sec}} 秒', { sec: mark.arg })
+								: mark.name
+		return partial ? `${base} · ${partial}` : base
+	}
+
 	return (
 		<div className={s.inspector} data-testid="line-inspector">
 			<div className={s.tools}>
-				{line.speaker && (
+				{line.kind === 'say' && (
 					<>
 						<SegmentedTabs
 							size="sm"
-							value={line.inner ? 'inner' : 'dialogue'}
+							value={speechKind}
 							items={[
 								{ value: 'dialogue', label: t('台词') },
 								{ value: 'inner', label: t('内心独白') },
+								{ value: 'narration', label: t('旁白') },
 							]}
-							onChange={(kind) => update({ inner: kind === 'inner' })}
+							onChange={(kind) => {
+								if (kind === 'narration') {
+									if (line.speaker) setRememberedSpeaker(line.speaker)
+									update({ speaker: '', inner: false, alias: '' })
+								} else {
+									const nextSpeaker = line.speaker || defaultSpeaker
+									update({
+										speaker: nextSpeaker,
+										inner: kind === 'inner',
+									})
+								}
+							}}
 						/>
-						<TextInput
-							className={s.detailField}
-							value={line.alias}
-							aria-label={t('显示名')}
-							placeholder={t('显示名')}
-							onChange={(alias) => update({ alias })}
-						/>
+						{line.speaker && (
+							<div className={s.inlineField}>
+								<label htmlFor={aliasId}>{t('显示名')}</label>
+								<TextInput
+									id={aliasId}
+									className={s.detailField}
+									value={line.alias}
+									aria-label={t('显示名')}
+									placeholder={t('显示名')}
+									onChange={(alias) => update({ alias })}
+								/>
+							</div>
+						)}
 					</>
 				)}
-				<IconButton label={t('删除这一行')} icon={Trash2} onClick={remove} />
-				<IconButton label={t('收起细节')} icon={X} onClick={close} />
+				<div className={s.inspectorClose}>
+					<IconButton
+						size="sm"
+						label={t('删除这一行')}
+						icon={Trash2}
+						onClick={remove}
+					/>
+					<IconButton
+						size="sm"
+						label={t('收起细节')}
+						icon={X}
+						onClick={close}
+					/>
+				</div>
 			</div>
 			{line.kind !== 'wait' && (
 				<>
 					<div className={s.tools}>
-						<span>{range ? t('选中文字') : t('整句')}</span>
-						<Button size="sm" onClick={() => tag('em')}>
+						<span className={s.fieldLabel}>
+							{range ? t('选中文字') : t('整句')}
+						</span>
+						<Button size="sm" onClick={() => applyMark('em')}>
 							{t('强调')}
 						</Button>
-						<Button size="sm" onClick={() => tag('whisper')}>
+						<Button size="sm" onClick={() => applyMark('whisper')}>
 							{t('耳语')}
 						</Button>
 						{Object.keys(editor.settings.customMarks).map((name) => (
-							<Button key={name} size="sm" onClick={() => tag(name)}>
+							<Button key={name} size="sm" onClick={() => applyMark(name)}>
 								{name}
 							</Button>
 						))}
-						<Button
-							size="sm"
-							onClick={() => update({ body: plain(line.body) })}
-						>
-							{t('清除标记')}
-						</Button>
+						{marks.length > 0 && (
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={() => update({ body: plain(line.body) })}
+							>
+								{t('清除标记')}
+							</Button>
+						)}
 					</div>
 					<div className={s.tools}>
-						<TextInput
-							className={s.detailField}
-							aria-label={t('读音')}
-							value={ruby}
-							onChange={setRuby}
-							placeholder={t('读音')}
-						/>
+						<div className={s.inlineField}>
+							<label htmlFor={rubyId}>{t('读音')}</label>
+							<TextInput
+								id={rubyId}
+								className={s.detailField}
+								aria-label={t('读音')}
+								value={ruby}
+								onChange={setRuby}
+								placeholder={t('读音')}
+							/>
+						</div>
 						<Button
 							size="sm"
 							disabled={!ruby.trim()}
-							onClick={() => tag('ruby', ruby.trim())}
+							onClick={() => {
+								applyMark('ruby', ruby.trim())
+								setRuby('')
+							}}
 						>
 							{t('注音')}
 						</Button>
-						<TextInput
-							className={s.detailField}
-							aria-label={t('倍速或秒数')}
-							value={amount}
-							onChange={setAmount}
-							inputMode="decimal"
-						/>
+						<div className={s.inlineField}>
+							<label htmlFor={amountId}>{t('倍速/秒数')}</label>
+							<TextInput
+								id={amountId}
+								className={s.numberField}
+								aria-label={t('倍速或秒数')}
+								value={amount}
+								onChange={setAmount}
+								inputMode="decimal"
+							/>
+						</div>
 						<Button
 							size="sm"
 							disabled={!(Number(amount) > 0)}
-							onClick={() => tag('speed', amount)}
+							onClick={() => applyMark('speed', amount)}
 						>
 							{t('变速')}
 						</Button>
 						<Button
 							size="sm"
 							disabled={!(Number(amount) > 0)}
-							onClick={() =>
-								update({
-									body:
-										line.body.slice(0, to) +
-										'{wait ' +
-										amount +
-										'}' +
-										line.body.slice(to),
-								})
-							}
+							onClick={() => applyMark('wait', amount, true)}
 						>
 							{t('停顿')}
 						</Button>
 					</div>
+					{marks.length > 0 && (
+						<div className={s.chipRow} data-testid="applied-marks">
+							<span className={s.fieldLabel}>{t('已应用标记')}</span>
+							{marks.map((mark, i) => (
+								<Button
+									key={`${mark.name}:${mark.arg}:${mark.start}:${mark.end}:${marks.slice(0, i + 1).filter((m) => m.name === mark.name && m.arg === mark.arg).length}`}
+									size="sm"
+									variant="secondary"
+									icon={X}
+									className={s.markChip}
+									onClick={() => update({ body: removeMark(line.body, i) })}
+								>
+									{markLabel(mark)}
+								</Button>
+							))}
+						</div>
+					)}
 				</>
 			)}
 			<details>
@@ -634,25 +797,24 @@ function Inspector({
 					<ChevronDown className={s.chevron} size={14} />
 					{t('演出与表情')}
 				</summary>
-				{line.actions.map((cue, i) =>
-					cue.startsWith('@') ? (
-						<Button
-							size="sm"
-							key={line.actions.slice(0, i + 1).join(' ')}
-							variant="ghost"
-							icon={X}
-							onClick={() =>
-								update({ actions: line.actions.filter((_, j) => j !== i) })
-							}
-						>
-							{cue.startsWith('@bg')
-								? t('背景')
-								: cue.startsWith('@show')
-									? t('表情')
-									: t('动作')}
-						</Button>
-					) : null,
-				)}
+				<div className={s.chipRow}>
+					{line.actions.map((cue, i) =>
+						cue.startsWith('@') ? (
+							<Button
+								size="sm"
+								key={line.actions.slice(0, i + 1).join(' ')}
+								variant="secondary"
+								icon={X}
+								className={s.markChip}
+								onClick={() =>
+									update({ actions: line.actions.filter((_, j) => j !== i) })
+								}
+							>
+								{formatCue(cue, editor, cueLabels)}
+							</Button>
+						) : null,
+					)}
+				</div>
 				<Materials
 					editor={editor}
 					line={line}

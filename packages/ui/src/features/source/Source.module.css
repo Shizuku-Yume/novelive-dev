@@ -26,6 +26,13 @@
 .list {
 	gap: var(--space-3);
 }
+.refRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-width: 0;
+}
 .paper {
 	padding: var(--space-5) 0 var(--space-7) var(--space-6);
 	overflow-wrap: anywhere;
@@ -55,15 +62,11 @@
 	font-variant-numeric: tabular-nums;
 }
 .paper mark {
+	padding: var(--space-px-1) var(--space-1);
 	color: var(--color-on-warning-container);
 	background: var(--color-warning-container);
 	border-radius: var(--radius-tag);
 }
 .illustration {
-	display: block;
-	max-width: 100%;
-	max-height: calc(var(--space-8) * 5);
 	margin: var(--space-6) auto;
-	object-fit: contain;
-	border-radius: var(--radius-media-tile);
 }

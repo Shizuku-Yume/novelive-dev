@@ -104,7 +104,7 @@ test('C16 / B10 / R617：文档编辑、独立字段合并、应用与可玩发�
 		await saved()
 		await concurrent('0001', ': 长廊有回声。', ': 有人从长廊经过。')
 		await button('应用修改').click()
-		const conflict = page.getByRole('dialog', { name: '正式稿已变化' })
+		const conflict = page.getByTestId('script-conflict')
 		for (const value of ['长廊有回声。', '长廊没有回声。', '有人从长廊经过。'])
 			await expect(conflict).toContainText(value)
 		await shot('script-conflict')

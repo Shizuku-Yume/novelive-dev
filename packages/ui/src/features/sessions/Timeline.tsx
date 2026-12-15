@@ -6,6 +6,7 @@ import type {
 	ObjectRef,
 	SessionEntryDto,
 } from '@novelive/creator/contract'
+import { Quote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -317,12 +318,11 @@ export function Timeline({
 				? ''
 				: rawText
 		const sender =
-			entry.messageRole === 'user'
+			entry.messageRole === 'user' && origin !== 'pipeline'
 				? 'user'
 				: entry.messageRole === 'assistant' && !tool
 					? 'assistant'
 					: 'system'
-
 		const slot = proposal ? (
 			proposalCard(proposal)
 		) : err || entry.isError ? (
@@ -361,11 +361,18 @@ export function Timeline({
 					change?.kind === 'image' ? imageUrl(change.after) : undefined
 				}
 			/>
-		) : sender === 'assistant' && text ? (
-			<div className={s.quoteRow}>
+		) : null
+		const quoteAction =
+			sender === 'assistant' &&
+			text &&
+			!proposal &&
+			!err &&
+			!entry.isError &&
+			!(card && card.kind !== 'proposal') ? (
 				<Button
 					variant="ghost"
 					size="sm"
+					icon={Quote}
 					onClick={() =>
 						quote({
 							body: text,
@@ -380,8 +387,7 @@ export function Timeline({
 				>
 					{t('引用')}
 				</Button>
-			</div>
-		) : null
+			) : undefined
 		if (
 			!text &&
 			!slot &&
@@ -397,6 +403,7 @@ export function Timeline({
 			role: sender === 'assistant' ? role : undefined,
 			text: entry.isError ? undefined : text,
 			originLabel: sender === 'system' && slot ? undefined : originLabel,
+			actions: quoteAction,
 			slot:
 				card?.fields?.some((f) => f.citation) ||
 				entry.citations?.some((c) => 'citation' in c) ? (

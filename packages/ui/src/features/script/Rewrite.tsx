@@ -3,11 +3,12 @@ import { Check, Sparkles } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
-import { Button, Checkbox, Dialog, ErrorNotice, Textarea } from '../../kit'
+import { Button, Checkbox, Drawer, ErrorNotice, Textarea } from '../../kit'
 import { call } from '../source'
 import { RenderText } from './Apply'
 import { type Editor, type Pending, pending, type Scene } from './document'
 import s from './Script.module.css'
+
 export function Rewrite({
 	editor,
 	initialPick,
@@ -86,17 +87,21 @@ export function Rewrite({
 		close()
 	}
 	return (
-		<Dialog
+		<Drawer
 			open
-			title={active ? t('待选结果') : t('改写本场')}
-			size={active ? 'wide' : 'input'}
-			onClose={close}
-			closeDisabled={working}
+			mode="inline"
+			title={active ? t('改写对照') : t('改写本场')}
+			subtitle={scene.title}
+			onClose={() => {
+				if (!working) close()
+			}}
 			testId="rewrite"
+			className={s.rewriteDrawer}
 			footer={
 				<div className={s.tools}>
 					{working ? (
 						<Button
+							size="sm"
 							disabled={!cancel.current}
 							onClick={() => cancel.current?.()}
 						>
@@ -104,11 +109,14 @@ export function Rewrite({
 						</Button>
 					) : active ? (
 						<>
-							<Button variant="ghost" onClick={() => run(discard)}>
+							<Button size="sm" variant="ghost" onClick={() => run(discard)}>
 								{t('放弃结果')}
 							</Button>
-							<Button onClick={close}>{t('稍后处理')}</Button>
+							<Button size="sm" onClick={close}>
+								{t('稍后处理')}
+							</Button>
 							<Button
+								size="sm"
 								variant="primary"
 								icon={Check}
 								disabled={!picked.size}
@@ -128,6 +136,7 @@ export function Rewrite({
 						</>
 					) : (
 						<Button
+							size="sm"
 							variant="primary"
 							icon={Sparkles}
 							disabled={!instruction.trim()}
@@ -141,24 +150,32 @@ export function Rewrite({
 		>
 			<div className={s.stack}>
 				{error && <ErrorNotice error={{ message: error }} />}
-				<h3>{scene.title}</h3>
 				{active ? (
 					<>
-						{choices.length > 1 &&
-							choices.map((item) => (
-								<Button
-									key={item.pendingId}
-									onClick={() => {
-										changeId(item.pendingId)
-										setPicked(new Set())
-									}}
-								>
-									{item.instruction}
-								</Button>
-							))}
-						<p>{active.instruction}</p>
+						{choices.length > 1 && (
+							<div className={s.tools}>
+								{choices.map((item) => (
+									<Button
+										key={item.pendingId}
+										size="sm"
+										variant={
+											item.pendingId === active.pendingId
+												? 'secondary'
+												: 'ghost'
+										}
+										onClick={() => {
+											changeId(item.pendingId)
+											setPicked(new Set())
+										}}
+									>
+										{item.instruction}
+									</Button>
+								))}
+							</div>
+						)}
+						<p className={s.muted}>{active.instruction}</p>
 						{active.proposal.hunks.map((h, i) => (
-							<div className={s.block} key={h.id}>
+							<div className={s.diffPair} key={h.id}>
 								<Checkbox
 									checked={picked.has(h.id)}
 									label={t('差异 {{n}}', { n: i + 1 })}
@@ -171,13 +188,13 @@ export function Rewrite({
 								/>
 								<div className={s.diff}>
 									<span>{t('原稿')}</span>
-									<div>
+									<div className={s.diffLines}>
 										<RenderText editor={editor} text={h.before.join('\n')} />
 									</div>
 								</div>
 								<div className={s.diff}>
 									<span>{t('改写')}</span>
-									<div>
+									<div className={s.diffLines}>
 										<RenderText editor={editor} text={h.after.join('\n')} />
 									</div>
 								</div>
@@ -202,6 +219,6 @@ export function Rewrite({
 					</>
 				)}
 			</div>
-		</Dialog>
+		</Drawer>
 	)
 }

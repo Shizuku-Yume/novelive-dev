@@ -27,6 +27,8 @@ export interface ImpactListProps {
 	items: readonly ImpactListItem[]
 	onDispositionChange?: (itemId: string, disposition: string) => void
 	empty?: ReactNode
+	/** 卡片表面层级：sunken（默认，嵌在抬起主列）或 raised（嵌在下沉侧列防沉中沉） */
+	tone?: 'sunken' | 'raised'
 	className?: string
 	testId?: string
 }
@@ -47,12 +49,14 @@ export function ImpactList({
 	items,
 	onDispositionChange,
 	empty,
+	tone = 'sunken',
 	className,
 	testId,
 }: ImpactListProps) {
 	return (
 		<section
 			className={[styles.root, className].filter(Boolean).join(' ')}
+			data-tone={tone}
 			data-testid={testId}
 		>
 			{heading != null || summary != null ? (

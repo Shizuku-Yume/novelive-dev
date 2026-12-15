@@ -60,6 +60,42 @@
 	white-space: nowrap;
 }
 
+.volumeToggle {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	padding: var(--space-1) var(--space-2);
+	margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--dur-press) var(--ease-out);
+}
+
+.volumeToggle:hover {
+	background: var(--accent-wash);
+}
+
+.volumeToggle:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
+}
+
+.volumeChevron {
+	flex: none;
+	color: var(--color-on-surface-variant);
+	transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.volumeChevronCollapsed {
+	transform: rotate(-90deg);
+}
+
 .chapterEntry {
 	display: flex;
 	flex-direction: column;

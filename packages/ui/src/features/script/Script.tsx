@@ -16,8 +16,6 @@ import { humanizeError } from '../../format/errors'
 import {
 	Button,
 	ChapterNav,
-	Checkbox,
-	Dialog,
 	ErrorNotice,
 	IconButton,
 	Pane,
@@ -26,7 +24,6 @@ import {
 	SortableDragHandle,
 	SortableList,
 	StatusWord,
-	TextInput,
 	useToast,
 	WorkbenchPage,
 } from '../../kit'
@@ -55,8 +52,10 @@ import {
 import {
 	compile,
 	content,
+	type Editor,
 	joinLines,
 	type Line,
+	lineText,
 	type Pending,
 	pending,
 	plain,
@@ -65,7 +64,7 @@ import {
 	sceneCandidates,
 	withSource,
 } from './document'
-import { PendingImages } from './PendingImages'
+import { PendingView } from './PendingImages'
 import { Preview } from './Preview'
 import { Rewrite } from './Rewrite'
 import { Rows } from './Rows'
@@ -90,6 +89,7 @@ export function Script({
 		/>
 	)
 }
+
 function Book({ workId, back }: { workId: string; back: () => void }) {
 	const { t } = useTranslation('script')
 	const target = useLocation().state?.position?.chapterId
@@ -128,7 +128,7 @@ function Book({ workId, back }: { workId: string; back: () => void }) {
 			back={back}
 		/>
 	) : (
-		<WorkbenchPage title={t('剧本')} onBack={back}>
+		<WorkbenchPage title={t('剧本')}>
 			<Pane>
 				{error ? (
 					<ErrorNotice error={{ message: error }} />
@@ -141,12 +141,14 @@ function Book({ workId, back }: { workId: string; back: () => void }) {
 		</WorkbenchPage>
 	)
 }
+
 type Place = {
 	at: Position
 	choose: (next: Position) => void
 	series: Series
 	back: () => void
 }
+
 function Chapter(props: Place) {
 	const { t } = useTranslation('script')
 	const { at, series, back, choose } = props
@@ -189,7 +191,7 @@ function Chapter(props: Place) {
 	}, [at, toast, version])
 	if (doc) return <Page {...props} doc={doc} reload={reload} />
 	return (
-		<WorkbenchPage title={t('剧本')} onBack={back}>
+		<WorkbenchPage title={t('剧本')}>
 			<Nav series={series} at={at} choose={choose} />
 			<Pane>
 				{error ? (
@@ -207,6 +209,7 @@ function Chapter(props: Place) {
 		</WorkbenchPage>
 	)
 }
+
 function Nav({
 	at,
 	choose,
@@ -216,6 +219,7 @@ function Nav({
 	jump,
 	reorder,
 	add,
+	collapseBelow,
 }: {
 	at: Position
 	choose: Place['choose']
@@ -225,19 +229,26 @@ function Nav({
 	jump?: (s: Scene) => void
 	reorder?: (scenes: Scene[]) => void
 	add?: () => void
+	collapseBelow?: 1440 | 1600
 }) {
 	const { t } = useTranslation('script')
 	const volumes = directory(series).map((v) => ({
 		...v,
 		chapters: v.chapters.map((ch) => ({
 			...ch,
-			status: ch.published ? t('已发布') : t('待制作'),
+			status: ch.published ? t('已发布') : t('等待'),
 			statusTone: ch.published ? ('success' as const) : ('neutral' as const),
 		})),
 	}))
 	return (
-		<Pane width={280} padding="compact" scroll={false}>
+		<Pane
+			width={280}
+			padding="compact"
+			scroll={false}
+			collapseBelow={collapseBelow}
+		>
 			<ChapterNav
+				height="fill"
 				volumes={volumes}
 				activeChapterId={chapterKey(at)}
 				onSelectChapter={(id) => {
@@ -272,7 +283,13 @@ function Nav({
 								)}
 							/>
 							{active && (
-								<Button size="sm" icon={Plus} variant="ghost" onClick={add}>
+								<Button
+									size="sm"
+									icon={Plus}
+									variant="ghost"
+									className={s.navAdd}
+									onClick={add}
+								>
 									{t('新增场次')}
 								</Button>
 							)}
@@ -283,7 +300,149 @@ function Nav({
 		</Pane>
 	)
 }
+
 type Conflict = { revision: number; current: Scene[] }
+
+function ConflictView({
+	editor,
+	base,
+	current,
+	draft,
+	busy,
+	error,
+	onBack,
+	onUseCurrent,
+	onRebaseDraft,
+}: {
+	editor: Editor
+	base: Scene[]
+	current: Scene[]
+	draft: Scene[]
+	busy: boolean
+	error?: string
+	onBack: () => void
+	onUseCurrent: () => void
+	onRebaseDraft: () => void
+}) {
+	const { t } = useTranslation('script')
+	const sceneIds = Array.from(
+		new Set([
+			...base.map((sc) => sc.sceneId),
+			...current.map((sc) => sc.sceneId),
+			...draft.map((sc) => sc.sceneId),
+		]),
+	)
+	function renderLineRow(line?: Line) {
+		if (!line) return <span className={s.muted}>{t('无')}</span>
+		const speaker =
+			line.alias ||
+			editor.speakerNames[line.speaker] ||
+			(line.kind === 'wait'
+				? t('停顿')
+				: line.kind === 'caption'
+					? t('字幕')
+					: t('旁白'))
+		return (
+			<div className={s.diffLine}>
+				<strong>{speaker}</strong> {plain(line.body)}
+			</div>
+		)
+	}
+
+	return (
+		<WorkbenchPage
+			title={t('正式稿已变化')}
+			context={editor.chapter.title}
+			onBack={busy ? undefined : onBack}
+			testId="script-conflict"
+			actions={
+				<div className={s.actions}>
+					<Button size="sm" disabled={busy} onClick={onUseCurrent}>
+						{t('改用现稿')}
+					</Button>
+					<Button
+						size="sm"
+						variant="primary"
+						loading={busy}
+						onClick={onRebaseDraft}
+					>
+						{t('以现稿为基准保留草稿')}
+					</Button>
+				</div>
+			}
+		>
+			<Pane>
+				<ReadingColumn width={820}>
+					{error && <ErrorNotice error={{ message: error }} />}
+					<h2 className={s.title}>{t('逐行对照')}</h2>
+					{sceneIds.map((sid, idx) => {
+						const bScene = base.find((sc) => sc.sceneId === sid)
+						const cScene = current.find((sc) => sc.sceneId === sid)
+						const dScene = draft.find((sc) => sc.sceneId === sid)
+						const title =
+							cScene?.title ?? dScene?.title ?? bScene?.title ?? t('场次')
+						const lineIds = Array.from(
+							new Set([
+								...(bScene?.lines.map((l) => l.id) ?? []),
+								...(cScene?.lines.map((l) => l.id) ?? []),
+								...(dScene?.lines.map((l) => l.id) ?? []),
+							]),
+						)
+						const changedIds = lineIds.filter((lid) => {
+							const bLine = bScene?.lines.find((l) => l.id === lid)
+							const cLine = cScene?.lines.find((l) => l.id === lid)
+							const dLine = dScene?.lines.find((l) => l.id === lid)
+							const bText = bLine ? lineText(bLine) : ''
+							const cText = cLine ? lineText(cLine) : ''
+							const dText = dLine ? lineText(dLine) : ''
+							return bText !== cText || bText !== dText || cText !== dText
+						})
+						if (!changedIds.length) return null
+						return (
+							<section key={sid} className={s.block}>
+								<div className={s.diffSceneHead}>
+									<h3>
+										{t('第 {{n}} 场', { n: idx + 1 })} · {title}
+									</h3>
+								</div>
+								<div className={s.diffList}>
+									{changedIds.map((lid) => {
+										const bLine = bScene?.lines.find((l) => l.id === lid)
+										const cLine = cScene?.lines.find((l) => l.id === lid)
+										const dLine = dScene?.lines.find((l) => l.id === lid)
+										return (
+											<div key={lid} className={s.diffPair}>
+												<div className={s.diff} data-kind="base">
+													<span>{t('本次基准')}</span>
+													<div className={s.diffLines}>
+														{renderLineRow(bLine)}
+													</div>
+												</div>
+												<div className={s.diff} data-kind="before">
+													<span>{t('现稿')}</span>
+													<div className={s.diffLines}>
+														{renderLineRow(cLine)}
+													</div>
+												</div>
+												<div className={s.diff} data-kind="after">
+													<span>{t('草稿')}</span>
+													<div className={s.diffLines}>
+														{renderLineRow(dLine)}
+													</div>
+												</div>
+											</div>
+										)
+									})}
+								</div>
+							</section>
+						)
+					})}
+				</ReadingColumn>
+			</Pane>
+		</WorkbenchPage>
+	)
+}
+
 function Page({
 	at,
 	choose,
@@ -317,9 +476,6 @@ function Page({
 	const [items, setItems] = useState<Pending[]>([])
 	const [list, showList] = useState(false)
 	const [groups, setGroups] = useState<SceneGroup[]>([])
-	const [markName, setMarkName] = useState('')
-	const [markCss, setMarkCss] = useState('')
-	const [markPerChar, setMarkPerChar] = useState(false)
 	const ticket = useRef(0)
 	const refs = useRef(new Map<string, HTMLElement>())
 	useEffect(() => {
@@ -380,14 +536,23 @@ function Page({
 				document.querySelector('[aria-modal="true"]')
 			)
 				return
-			if (event.key === 'Escape' && (preview || review || split)) {
+			if (
+				event.key === 'Escape' &&
+				(conflict || list || rewrite || review || preview || split)
+			) {
 				event.preventDefault()
-				if (review) showReview(undefined)
+				event.stopImmediatePropagation()
+				if (conflict) compare(undefined)
+				else if (list) showList(false)
+				else if (rewrite) showRewrite(undefined)
+				else if (review) showReview(undefined)
 				else if (preview) play(false)
 				else toggle(false)
 			}
 			if (
 				!busy &&
+				!conflict &&
+				!list &&
 				!review &&
 				!preview &&
 				(event.ctrlKey || event.metaKey) &&
@@ -460,9 +625,10 @@ function Page({
 		discuss(
 			scene,
 			lines.flatMap((line) => {
+				const clean = plain(line.body)
 				const startOffset = range?.from ?? 0,
-					endOffset = range?.to ?? line.body.length
-				const excerpt = plain(line.body.slice(startOffset, endOffset))
+					endOffset = range?.to ?? clean.length
+				const excerpt = clean.slice(startOffset, endOffset)
 				return excerpt
 					? [
 							{
@@ -488,7 +654,7 @@ function Page({
 		const invalid = scenes.find(
 			(scene) =>
 				!scene.lines.length ||
-				scene.lines.some((l) => l.kind !== 'wait' && !l.body.trim()),
+				scene.lines.some((l) => l.kind !== 'wait' && !plain(l.body).trim()),
 		)
 		if (invalid) {
 			jump(invalid)
@@ -555,18 +721,91 @@ function Page({
 		}
 		current(scene.sceneId)
 		showList(false)
+		toggle(false)
 		showRewrite(scene)
 	}
-	const aside = {
-		editor,
-		scenes,
-		scene: active,
-		split,
-		toggle: () => toggle(!split),
-		update,
-		rewrite: start,
-		quote: (id: string) => run(() => quote(id)),
-	}
+
+	if (conflict)
+		return (
+			<ConflictView
+				editor={editor}
+				base={base}
+				current={conflict.current}
+				draft={scenes}
+				busy={busy}
+				error={error}
+				onBack={() => {
+					compare(undefined)
+					setError(undefined)
+				}}
+				onUseCurrent={() =>
+					run(async () => {
+						await clear(at, key)
+						reload()
+					})
+				}
+				onRebaseDraft={() =>
+					run(async () => {
+						const target = keyFor(at, conflict.revision)
+						await write(
+							at,
+							target,
+							conflict.current,
+							content(conflict.current, scenes),
+						)
+						if (target.baseRevision !== key.baseRevision)
+							await call('crew.draft.discard', key)
+						reload()
+					})
+				}
+			/>
+		)
+
+	if (list)
+		return (
+			<PendingView
+				at={at}
+				editor={editor}
+				scenes={scenes}
+				groups={groups}
+				items={items}
+				busy={busy}
+				error={error}
+				onBack={() => {
+					showList(false)
+					setError(undefined)
+				}}
+				onRewrite={start}
+				onResolveMark={(suggestionId, decision) =>
+					run(async () => {
+						await call('editor.resolveMark', {
+							...at,
+							editorId: editor.editorId,
+							expectedRevision: editor.chapter.revision,
+							suggestionId,
+							decision,
+						})
+						showList(false)
+						reload()
+					})
+				}
+				onProposeMark={(mark) =>
+					run(async () => {
+						await call('editor.proposeMarks', {
+							...at,
+							marks: [mark],
+						})
+						showList(false)
+						reload()
+					})
+				}
+				onDone={() => {
+					showList(false)
+					reload()
+				}}
+			/>
+		)
+
 	if (review)
 		return (
 			<Apply
@@ -582,11 +821,26 @@ function Page({
 				}}
 			/>
 		)
+
+	const aside = {
+		editor,
+		scenes,
+		scene: active,
+		split,
+		toggle: () => {
+			if (!split) showRewrite(undefined)
+			toggle(!split)
+		},
+		selectScene: (nextId: string) => current(nextId),
+		update,
+		rewrite: start,
+		quote: (id: string) => run(() => quote(id)),
+	}
+
 	return (
 		<WorkbenchPage
 			title={t('剧本')}
 			context={editor.chapter.title}
-			onBack={back}
 			testId="script"
 			actions={
 				<div className={s.actions}>
@@ -604,7 +858,10 @@ function Page({
 						variant={split ? 'secondary' : 'ghost'}
 						icon={Columns2}
 						disabled={!active}
-						onClick={() => toggle(!split)}
+						onClick={() => {
+							if (!split) showRewrite(undefined)
+							toggle(!split)
+						}}
 					>
 						{t('原文对照')}
 					</Button>
@@ -642,7 +899,7 @@ function Page({
 					<Button
 						size="sm"
 						icon={Check}
-						variant="primary"
+						variant={rewrite ? 'secondary' : 'primary'}
 						disabled={!dirty || preview || state === 'saving'}
 						loading={busy}
 						onClick={() => run(check)}
@@ -659,6 +916,7 @@ function Page({
 				active={active}
 				scenes={scenes}
 				jump={jump}
+				collapseBelow={split || rewrite ? 1440 : undefined}
 				reorder={(next) =>
 					update(
 						next.map((item, index) =>
@@ -667,6 +925,7 @@ function Page({
 					)
 				}
 				add={() => {
+					showRewrite(undefined)
 					toggle(true)
 					if (active.sourceIds.length < 2)
 						setError(t('本场只有一段，请先调整相邻场次的分界。'))
@@ -674,7 +933,9 @@ function Page({
 			/>
 			<Pane
 				viewportTestId="script-viewport"
-				collapsedAside={!split && active && <SceneSource {...aside} compact />}
+				collapsedAside={
+					!split && !rewrite && active && <SceneSource {...aside} compact />
+				}
 			>
 				<ReadingColumn width={820}>
 					{error && <ErrorNotice error={{ message: error }} />}
@@ -770,8 +1031,7 @@ function Page({
 					</div>
 				</ReadingColumn>
 			</Pane>
-			{active && <SceneSource {...aside} />}
-			{rewrite && (
+			{rewrite ? (
 				<Rewrite
 					editor={editor}
 					scene={rewrite}
@@ -781,214 +1041,9 @@ function Page({
 					close={() => showRewrite(undefined)}
 					adopt={adopt}
 				/>
+			) : (
+				active && <SceneSource {...aside} />
 			)}
-			<Dialog
-				open={list}
-				title={t('待选结果')}
-				onClose={() => showList(false)}
-				size={
-					groups.length || items.some((item) => item.kind === 'candidates')
-						? 'wide'
-						: 'input'
-				}
-			>
-				<div className={s.stack}>
-					{error && <ErrorNotice error={{ message: error }} />}
-					{!groups.length &&
-						!items.length &&
-						!editor.chapter.markSuggestions.length && (
-							<p>{t('暂无待选结果。从场次标题旁开始改写。')}</p>
-						)}
-					{groups.map((group) => (
-						<PendingImages
-							item={group}
-							label={[
-								scenes.find((s) => s.sceneId === group.sceneId)?.title,
-								editor.speakerNames[group.assetId.split('/')[0]] ?? t('背景'),
-							]
-								.filter(Boolean)
-								.join(' · ')}
-							key={group.groupId + group.assetId}
-							workId={workId}
-							done={() => {
-								showList(false)
-								reload()
-							}}
-						/>
-					))}
-					{items.map((item) =>
-						item.kind === 'candidates' ? (
-							<PendingImages
-								item={item}
-								label={
-									editor.speakerNames[item.assetId.split('/')[0]] ?? t('背景')
-								}
-								workId={workId}
-								key={item.pendingId}
-								done={() => {
-									showList(false)
-									reload()
-								}}
-							/>
-						) : (
-							<Button
-								key={item.pendingId}
-								onClick={() => {
-									const scene = scenes.find((s) => s.sceneId === item.sceneId)
-									if (scene) start(scene, item.pendingId)
-								}}
-							>
-								{item.instruction}
-							</Button>
-						),
-					)}
-					{editor.chapter.markSuggestions.map((mark) => (
-						<div
-							key={mark.id}
-							className={s.tools}
-							data-testid="mark-suggestion"
-						>
-							<strong>
-								{t('标记提案')} · {mark.name}
-							</strong>
-							<span className={s.muted}>
-								{mark.perChar ? t('逐字生效') : t('整段生效')}
-							</span>
-							{(['accept', 'reject'] as const).map((decision) => (
-								<Button
-									key={decision}
-									disabled={busy}
-									onClick={() => {
-										run(async () => {
-											await call('editor.resolveMark', {
-												...at,
-												editorId: editor.editorId,
-												expectedRevision: editor.chapter.revision,
-												suggestionId: mark.id,
-												decision,
-											})
-											showList(false)
-											reload()
-										})
-									}}
-								>
-									{decision === 'accept' ? t('采用') : t('拒绝')}
-								</Button>
-							))}
-						</div>
-					))}
-					<div className={s.stack} data-testid="propose-mark">
-						<h3>{t('新建标记提案')}</h3>
-						<div className={s.tools}>
-							<TextInput
-								className={s.detailField}
-								value={markName}
-								onChange={setMarkName}
-								aria-label={t('标记名')}
-								placeholder={t('标记名')}
-							/>
-							<TextInput
-								className={s.detailField}
-								value={markCss}
-								onChange={setMarkCss}
-								aria-label={t('标记样式')}
-								placeholder={t('标记样式')}
-							/>
-							<Checkbox
-								checked={markPerChar}
-								onChange={setMarkPerChar}
-								label={t('逐字生效')}
-							/>
-							<Button
-								size="sm"
-								disabled={
-									busy ||
-									!/^[a-z][a-z0-9_-]*$/.test(markName.trim()) ||
-									!markCss.trim()
-								}
-								onClick={() =>
-									run(async () => {
-										await call('editor.proposeMarks', {
-											...at,
-											marks: [
-												{
-													name: markName.trim(),
-													css: markCss.trim(),
-													perChar: markPerChar,
-												},
-											],
-										})
-										setMarkName('')
-										setMarkCss('')
-										setMarkPerChar(false)
-										showList(false)
-										reload()
-									})
-								}
-							>
-								{t('提交标记提案')}
-							</Button>
-						</div>
-					</div>
-				</div>
-			</Dialog>
-			<Dialog
-				open={!!conflict}
-				title={t('正式稿已变化')}
-				onClose={() => compare(undefined)}
-				size="wide"
-			>
-				{conflict && (
-					<div className={s.stack}>
-						{[
-							[t('本次基准'), base],
-							[t('现稿'), conflict.current],
-							[t('草稿'), scenes],
-						].map(([label, rows]) => (
-							<div className={s.block} key={String(label)}>
-								<h3>{String(label)}</h3>
-								{(rows as Scene[]).map((row) => (
-									<p key={row.sceneId}>
-										{row.title} ·{' '}
-										{row.lines.map((l) => plain(l.body)).join(' ')}
-									</p>
-								))}
-							</div>
-						))}
-						<div className={s.tools}>
-							<Button
-								onClick={() =>
-									run(async () => {
-										await clear(at, key)
-										reload()
-									})
-								}
-							>
-								{t('改用现稿')}
-							</Button>
-							<Button
-								variant="primary"
-								onClick={() =>
-									run(async () => {
-										const target = keyFor(at, conflict.revision)
-										await write(
-											at,
-											target,
-											conflict.current,
-											content(conflict.current, scenes),
-										)
-										if (target.baseRevision !== key.baseRevision)
-											await call('crew.draft.discard', key)
-										reload()
-									})
-								}
-							>
-								{t('以现稿为基准保留草稿')}
-							</Button>
-						</div>
-					</div>
-				)}
-			</Dialog>
 		</WorkbenchPage>
 	)
 }

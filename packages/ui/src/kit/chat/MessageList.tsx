@@ -27,6 +27,8 @@ export interface ChatMessageItem {
 	readonly quote?: string
 	/** 结构化卡片插槽：DecisionCard / ActionCard / 自定义节点 */
 	readonly slot?: ReactNode
+	/** 悬停或键盘聚焦时浮现的行内操作（如成员回复的引用按钮） */
+	readonly actions?: ReactNode
 	readonly retryLabel?: string
 	readonly retryDisabled?: boolean
 	readonly onRetry?: () => void
@@ -86,7 +88,9 @@ function UserMessage({ message }: { message: ChatMessageItem }) {
 					<AttachmentStrip items={message.attachments} />
 				) : null}
 			</div>
-			{message.slot}
+			{message.slot ? (
+				<div className={styles.mineSlot}>{message.slot}</div>
+			) : null}
 			<MessageTail message={message} />
 		</div>
 	)
@@ -155,6 +159,9 @@ function AssistantMessage({ message }: { message: ChatMessageItem }) {
 						<AttachmentStrip items={message.attachments} />
 					) : null}
 					{message.slot}
+					{message.actions ? (
+						<div className={styles.actions}>{message.actions}</div>
+					) : null}
 					<MessageTail message={message} />
 				</div>
 			</div>

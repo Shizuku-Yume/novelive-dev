@@ -205,6 +205,225 @@ export const compile = (editor: Editor, scenes: Scene[]) =>
 	compileEditorScript(scenes.map(encode), options(editor))
 export const plain = (body: string) => body.replace(/\{\/?[a-z][^}]*\}/g, '')
 
+export type InlineMark = {
+	name: string
+	arg: string
+	start: number
+	end: number
+	point?: boolean
+}
+
+type OrderedMark = InlineMark & { order: number }
+
+const MARK_TOKEN_RE = /\{(\/?)([a-z][a-z0-9_-]*)(?:\s+([^}]*))?\}/g
+
+export function parseMarks(body: string): {
+	text: string
+	marks: InlineMark[]
+} {
+	let text = ''
+	const open: { name: string; arg: string; start: number; order: number }[] = []
+	const marks: OrderedMark[] = []
+	let cursor = 0
+	let order = 0
+	MARK_TOKEN_RE.lastIndex = 0
+	for (
+		let match = MARK_TOKEN_RE.exec(body);
+		match !== null;
+		match = MARK_TOKEN_RE.exec(body)
+	) {
+		text += body.slice(cursor, match.index)
+		cursor = match.index + match[0].length
+		const [, closing, name, rawArg = ''] = match
+		const arg = rawArg.trim()
+		if (!closing && name === 'wait') {
+			marks.push({
+				name,
+				arg,
+				start: text.length,
+				end: text.length,
+				point: true,
+				order: order++,
+			})
+		} else if (!closing) {
+			open.push({ name, arg, start: text.length, order: order++ })
+		} else {
+			for (let i = open.length - 1; i >= 0; i -= 1) {
+				if (open[i].name === name) {
+					const started = open.splice(i, 1)[0]
+					marks.push({
+						name: started.name,
+						arg: started.arg,
+						start: started.start,
+						end: text.length,
+						order: started.order,
+					})
+					break
+				}
+			}
+		}
+	}
+	text += body.slice(cursor)
+	marks.sort((a, b) => a.order - b.order)
+	return {
+		text,
+		marks: marks.map(({ order: _, ...mark }) => mark),
+	}
+}
+
+export function serializeMarks(
+	text: string,
+	marks: readonly InlineMark[],
+): string {
+	if (!marks.length) return text
+	const ordered: OrderedMark[] = marks.map((m, order) => ({
+		...m,
+		start: Math.max(0, Math.min(text.length, m.start)),
+		end: Math.max(0, Math.min(text.length, m.end)),
+		order,
+	}))
+	let out = ''
+	for (let pos = 0; pos <= text.length; pos += 1) {
+		const closing = ordered
+			.filter((m) => !m.point && m.end === pos)
+			.sort((a, b) => b.start - a.start || b.order - a.order)
+		for (const m of closing) out += `{/${m.name}}`
+		const points = ordered
+			.filter((m) => m.point && m.start === pos)
+			.sort((a, b) => a.order - b.order)
+		for (const m of points) out += `{${m.name}${m.arg ? ' ' + m.arg : ''}}`
+		const opening = ordered
+			.filter((m) => !m.point && m.start === pos)
+			.sort((a, b) => b.end - a.end || a.order - b.order)
+		for (const m of opening) out += `{${m.name}${m.arg ? ' ' + m.arg : ''}}`
+		if (pos < text.length) out += text[pos]
+	}
+	return out
+}
+
+export function updatePlainText(body: string, nextPlain: string): string {
+	if (!body.includes('{')) return nextPlain
+	const { text: oldPlain, marks } = parseMarks(body)
+	if (!marks.length) return nextPlain
+	let prefix = 0
+	while (
+		prefix < oldPlain.length &&
+		prefix < nextPlain.length &&
+		oldPlain[prefix] === nextPlain[prefix]
+	)
+		prefix += 1
+	let suffix = 0
+	while (
+		suffix < oldPlain.length - prefix &&
+		suffix < nextPlain.length - prefix &&
+		oldPlain[oldPlain.length - 1 - suffix] ===
+			nextPlain[nextPlain.length - 1 - suffix]
+	)
+		suffix += 1
+	const delta = nextPlain.length - oldPlain.length
+	const oldTail = oldPlain.length - suffix
+	const newTail = nextPlain.length - suffix
+	const shift = (pos: number) =>
+		pos <= prefix ? pos : pos >= oldTail ? pos + delta : Math.min(pos, newTail)
+	const adjusted: InlineMark[] = []
+	for (const mark of marks) {
+		if (mark.point) {
+			const at =
+				mark.start === oldPlain.length ? nextPlain.length : shift(mark.start)
+			adjusted.push({ ...mark, start: at, end: at })
+		} else if (mark.start === 0 && mark.end === oldPlain.length) {
+			if (nextPlain.length > 0)
+				adjusted.push({ ...mark, start: 0, end: nextPlain.length })
+		} else {
+			const start = shift(mark.start)
+			const end = shift(mark.end)
+			if (end > start) adjusted.push({ ...mark, start, end })
+		}
+	}
+	return serializeMarks(nextPlain, adjusted)
+}
+
+export function addMark(body: string, mark: InlineMark): string {
+	const { text, marks } = parseMarks(body)
+	return serializeMarks(text, [...marks, mark])
+}
+
+export function removeMark(body: string, index: number): string {
+	const { text, marks } = parseMarks(body)
+	return serializeMarks(
+		text,
+		marks.filter((_, i) => i !== index),
+	)
+}
+
+export type CueLabels = {
+	bg: string
+	action: string
+	hide: string
+	wait: (sec: string) => string
+	picture: (n: number) => string
+	expression: (n: number) => string
+	slots: Record<string, string>
+}
+
+export function assetDisplayName(
+	editor: Editor,
+	assetId: string,
+	labels: Pick<CueLabels, 'bg' | 'picture' | 'expression'>,
+): string {
+	const drawn = editor.registry.entries.filter((a) => a.status === 'drawn')
+	const entry = drawn.find((a) => a.id === assetId)
+	const speakerKey = assetId.split('/')[0]
+	const isBg = entry
+		? entry.type === 'location'
+		: !editor.speakerNames[speakerKey]
+	if (isBg) {
+		const bgs = drawn.filter((a) => a.type === 'location')
+		const idx = bgs.findIndex((a) => a.id === assetId)
+		return idx >= 0 ? `${labels.bg} · ${labels.picture(idx + 1)}` : labels.bg
+	}
+	const speaker = editor.speakerNames[speakerKey] ?? labels.bg
+	const exprs = drawn.filter(
+		(a) =>
+			(a.type === 'character' || a.type === 'expression') &&
+			a.id.startsWith(speakerKey + '/'),
+	)
+	const idx = exprs.findIndex((a) => a.id === assetId)
+	return idx >= 0
+		? `${speaker} · ${labels.expression(idx + 1)}`
+		: `${speaker} · ${labels.expression(1)}`
+}
+
+export function formatCue(
+	cue: string,
+	editor: Editor,
+	labels: CueLabels,
+): string {
+	const parts = cue.trim().split(/\s+/)
+	const head = parts[0]
+	if (head === '@bg' && parts[1])
+		return assetDisplayName(editor, parts[1], labels)
+	if (head === '@show' && parts[1]) {
+		const speakerKey = parts[1].split('/')[0]
+		const speaker = editor.speakerNames[speakerKey]
+		const exprs = editor.registry.entries.filter(
+			(a) =>
+				a.status === 'drawn' &&
+				(a.type === 'character' || a.type === 'expression') &&
+				a.id.startsWith(`${speakerKey}/`),
+		)
+		const idx = exprs.findIndex((a) => a.id === parts[1])
+		const expr = labels.expression(idx >= 0 ? idx + 1 : 1)
+		const slot = parts[2] ? labels.slots[parts[2]] : undefined
+		return [speaker, slot, expr].filter(Boolean).join(' · ')
+	}
+	if (head === '@hide' && parts[1]) {
+		const speaker = editor.speakerNames[parts[1]]
+		return speaker ? `${labels.hide} · ${speaker}` : labels.hide
+	}
+	if (head === '@wait' && parts[1]) return labels.wait(parts[1])
+	return labels.action
+}
 // Text-only changes can rebase through K4. Structural changes always retain all original
 // anchors and the numeric base revision. Never send the editor's content hash as that revision.
 export function content(base: Scene[], scenes: Scene[]): DraftContent {

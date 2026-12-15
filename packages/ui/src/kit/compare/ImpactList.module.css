@@ -11,6 +11,11 @@
 	background: var(--surface-sunken);
 }
 
+.root[data-tone="raised"] {
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-glass);
+}
+
 .head {
 	display: flex;
 	flex-direction: column;

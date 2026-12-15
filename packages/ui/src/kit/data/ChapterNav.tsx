@@ -1,4 +1,4 @@
-import { Clapperboard } from 'lucide-react'
+import { ChevronDown, Clapperboard } from 'lucide-react'
 import {
 	type CSSProperties,
 	type ReactNode,
@@ -84,6 +84,8 @@ export interface ChapterNavProps {
 	height?: 'fill' | 'auto'
 	/** 章节行间展示 1px --hairline 分隔线（制作台看板用） */
 	divided?: boolean
+	/** 允许点击卷头折叠/展开分卷（默认 false；多卷原文阅读器开启） */
+	collapsibleVolumes?: boolean
 	className?: string
 	testId?: string
 }
@@ -178,6 +180,7 @@ export function ChapterNav({
 	virtualize,
 	height = 'auto',
 	divided = false,
+	collapsibleVolumes = false,
 	className,
 	testId,
 }: ChapterNavProps) {
@@ -197,6 +200,33 @@ export function ChapterNav({
 		},
 		[expandedChapterIds, activeChapterId],
 	)
+	const [collapsedVolumes, setCollapsedVolumes] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	)
+	const canCollapseVolumes = collapsibleVolumes && volumes.length > 1
+	const toggleVolume = useCallback((volumeId: string) => {
+		setCollapsedVolumes((prev) => {
+			const next = new Set(prev)
+			if (next.has(volumeId)) next.delete(volumeId)
+			else next.add(volumeId)
+			return next
+		})
+	}, [])
+
+	useEffect(() => {
+		if (!activeChapterId) return
+		const owner = volumes.find((vol) =>
+			vol.chapters.some((ch) => ch.chapterId === activeChapterId),
+		)
+		if (owner) {
+			setCollapsedVolumes((prev) => {
+				if (!prev.has(owner.volumeId)) return prev
+				const next = new Set(prev)
+				next.delete(owner.volumeId)
+				return next
+			})
+		}
+	}, [activeChapterId, volumes])
 
 	const entries = useMemo<FlatEntry[]>(() => {
 		if (!shouldVirtualize) return []
@@ -207,6 +237,7 @@ export function ChapterNav({
 				key: `v:${volume.volumeId}`,
 				volume,
 			})
+			if (canCollapseVolumes && collapsedVolumes.has(volume.volumeId)) continue
 			for (let i = 0; i < volume.chapters.length; i += 1) {
 				const chapter = volume.chapters[i]
 				flat.push({
@@ -219,7 +250,7 @@ export function ChapterNav({
 			}
 		}
 		return flat
-	}, [shouldVirtualize, volumes])
+	}, [shouldVirtualize, volumes, canCollapseVolumes, collapsedVolumes])
 
 	const internalViewportRef = useRef<HTMLDivElement>(null)
 	const listRef = useRef<HTMLDivElement>(null)
@@ -372,6 +403,73 @@ export function ChapterNav({
 		computeVisibleRange(scrollTarget, prefixOffsets)
 	}, [shouldVirtualize, height, computeVisibleRange, prefixOffsets])
 
+	// 激活章变化或滚动区尺寸变化时同步滚入可见区（跨卷跳转、搜索命中或窄屏缩放不丢位置感）
+	useEffect(() => {
+		if (!activeChapterId) return
+		const scrollTarget =
+			height === 'fill'
+				? (internalViewportRef.current ?? window)
+				: findScrollContainer(listRef.current)
+		const sync = () => {
+			if (shouldVirtualize) {
+				const idx = entries.findIndex(
+					(e) =>
+						e.kind === 'chapter' && e.chapter.chapterId === activeChapterId,
+				)
+				if (idx < 0) return
+				const offsets = prefixOffsetsRef.current
+				const itemTop = offsets[idx] ?? 0
+				const itemBottom = offsets[idx + 1] ?? itemTop + CHAPTER_ROW_ESTIMATE
+				if (scrollTarget instanceof HTMLElement) {
+					const viewTop = scrollTarget.scrollTop
+					const viewBottom = viewTop + scrollTarget.clientHeight
+					if (itemTop < viewTop || itemBottom > viewBottom) {
+						const targetTop =
+							itemTop -
+							scrollTarget.clientHeight / 2 +
+							(itemBottom - itemTop) / 2
+						scrollTarget.scrollTop = Math.max(0, Math.round(targetTop))
+					}
+				}
+				computeVisibleRange(scrollTarget, offsets)
+				return
+			}
+			const el = listRef.current?.querySelector<HTMLElement>(
+				`[data-chapter-id="${CSS.escape(activeChapterId)}"]`,
+			)
+			if (!el) return
+			if (scrollTarget instanceof HTMLElement) {
+				const viewRect = scrollTarget.getBoundingClientRect()
+				const elRect = el.getBoundingClientRect()
+				if (elRect.top < viewRect.top || elRect.bottom > viewRect.bottom) {
+					const delta =
+						elRect.top -
+						viewRect.top -
+						scrollTarget.clientHeight / 2 +
+						elRect.height / 2
+					scrollTarget.scrollTop = Math.max(
+						0,
+						Math.round(scrollTarget.scrollTop + delta),
+					)
+				}
+			} else {
+				el.scrollIntoView({ block: 'center' })
+			}
+		}
+		const raf = window.requestAnimationFrame(sync)
+		let ro: ResizeObserver | null = null
+		if (scrollTarget instanceof HTMLElement) {
+			ro = new ResizeObserver(() => {
+				window.requestAnimationFrame(sync)
+			})
+			ro.observe(scrollTarget)
+		}
+		return () => {
+			window.cancelAnimationFrame(raf)
+			ro?.disconnect()
+		}
+	}, [activeChapterId, shouldVirtualize, entries, height, computeVisibleRange])
+
 	useEffect(() => {
 		if (!shouldVirtualize) return
 		const ro = new ResizeObserver((records) => {
@@ -433,6 +531,8 @@ export function ChapterNav({
 			selectable &&
 			volume.chapters.length > 0 &&
 			volume.chapters.every((c) => selectedChapterIds?.has(c.chapterId))
+		const collapsed =
+			canCollapseVolumes && collapsedVolumes.has(volume.volumeId)
 
 		return (
 			<div className={styles.volumeHeader} data-volume-id={volume.volumeId}>
@@ -442,10 +542,37 @@ export function ChapterNav({
 						onChange={(next) => onToggleSelectVolume(volume.volumeId, next)}
 					/>
 				) : null}
-				<h3 className={styles.volumeTitle}>{volume.title}</h3>
-				{volume.meta ? (
-					<span className={styles.volumeMeta}>{volume.meta}</span>
-				) : null}
+				{canCollapseVolumes ? (
+					<button
+						type="button"
+						className={styles.volumeToggle}
+						aria-expanded={!collapsed}
+						onClick={() => toggleVolume(volume.volumeId)}
+					>
+						<ChevronDown
+							size={14}
+							strokeWidth={1.8}
+							className={[
+								styles.volumeChevron,
+								collapsed && styles.volumeChevronCollapsed,
+							]
+								.filter(Boolean)
+								.join(' ')}
+							aria-hidden="true"
+						/>
+						<span className={styles.volumeTitle}>{volume.title}</span>
+						{volume.meta ? (
+							<span className={styles.volumeMeta}>{volume.meta}</span>
+						) : null}
+					</button>
+				) : (
+					<>
+						<h3 className={styles.volumeTitle}>{volume.title}</h3>
+						{volume.meta ? (
+							<span className={styles.volumeMeta}>{volume.meta}</span>
+						) : null}
+					</>
+				)}
 			</div>
 		)
 	}
@@ -642,16 +769,22 @@ export function ChapterNav({
 				data-virtualized="false"
 				data-total-chapters={totalChapters}
 			>
-				{volumes.map((volume) => (
-					<section key={volume.volumeId} className={styles.volumeSection}>
-						{renderVolumeHeader(volume)}
-						{volume.chapters.map((chapter, idx) => (
-							<div key={chapter.chapterId}>
-								{renderChapterEntry(volume, chapter, idx)}
-							</div>
-						))}
-					</section>
-				))}
+				{volumes.map((volume) => {
+					const collapsed =
+						canCollapseVolumes && collapsedVolumes.has(volume.volumeId)
+					return (
+						<section key={volume.volumeId} className={styles.volumeSection}>
+							{renderVolumeHeader(volume)}
+							{!collapsed
+								? volume.chapters.map((chapter, idx) => (
+										<div key={chapter.chapterId}>
+											{renderChapterEntry(volume, chapter, idx)}
+										</div>
+									))
+								: null}
+						</section>
+					)
+				})}
 			</div>
 		)
 	}

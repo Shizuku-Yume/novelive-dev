@@ -19,6 +19,7 @@ import {
 	SelectionToolbar,
 	Skeleton,
 	WorkbenchPage,
+	ZoomImage,
 } from '../../kit'
 import { useSessions } from '../sessions'
 import {
@@ -69,11 +70,13 @@ function Images({ row, side }: { row: Paragraph; side: 'before' | 'after' }) {
 		.sort((a, b) => a.order - b.order)
 		.map(({ cachePath, order }) =>
 			cachePath ? (
-				<img
+				<ZoomImage
 					key={order}
 					className={s.illustration}
 					src={window.novelive.resourceUrl(cachePath)}
 					alt={t('原文插图')}
+					cap="default"
+					zoomable
 				/>
 			) : (
 				<span key={order} className={s.meta}>
@@ -91,7 +94,7 @@ export function Reader({
 	workId: string
 	citation?: SourceCitation
 	visit?: (workId: string, citation: SourceCitation) => void
-	back: () => void
+	back?: () => void
 }) {
 	const { t } = useTranslation('source')
 	const { open } = useSessions()
@@ -222,9 +225,20 @@ export function Reader({
 			clearTimeout(timer)
 		}
 	}, [workId, query, fail])
-	const volumes = series ? directory(series) : []
+	const rawVolumes = series ? directory(series) : []
+	const volumes = rawVolumes.map((vol) => ({
+		...vol,
+		meta:
+			rawVolumes.length > 1
+				? t('{{count}} 章', { count: vol.chapters.length })
+				: undefined,
+	}))
 	const chapters = volumes.flatMap((vol) => vol.chapters)
 	const current = chapters.find((ch) => at && ch.chapterId === chapterKey(at))
+	const hitChapters = hits.filter(
+		(h, i) =>
+			hits.findIndex((other) => chapterKey(other) === chapterKey(h)) === i,
+	)
 	const names = {
 		evidence: t('设定依据'),
 		term: t('术语'),
@@ -348,8 +362,10 @@ export function Reader({
 		>
 			<Pane width={280} scroll={false} padding="compact">
 				<ChapterNav
+					height="fill"
 					volumes={volumes}
 					activeChapterId={at && chapterKey(at)}
+					collapsibleVolumes={volumes.length > 1}
 					onSelectChapter={(id) => {
 						const c = chapters.find((row) => row.chapterId === id)
 						if (c) {
@@ -443,18 +459,31 @@ export function Reader({
 							) : !refs.length ? (
 								<p>{t('本卷暂无出处。可在原文中选中文字查找。')}</p>
 							) : (
-								refs.map(({ kind, citation: ref, target, excerpt }) => (
-									<Citation
-										key={target.id + kind + JSON.stringify(ref)}
-										label={names[kind]}
-										excerpt={excerpt}
-										onClick={() =>
-											visit
-												? visit(at?.workId ?? workId, ref)
-												: void jump(at?.workId ?? workId, ref).catch(fail)
-										}
-									/>
-								))
+								refs.map(({ kind, citation: ref, target, excerpt }) => {
+									const anchor = ref.anchors[0]
+									const ch = anchor
+										? chapters.find(
+												(row) => row.original === anchor.originalChapterId,
+											)
+										: undefined
+									return (
+										<div
+											key={target.id + kind + JSON.stringify(ref)}
+											className={s.refRow}
+										>
+											<Citation
+												label={names[kind]}
+												excerpt={excerpt}
+												onClick={() =>
+													visit
+														? visit(at?.workId ?? workId, ref)
+														: void jump(at?.workId ?? workId, ref).catch(fail)
+												}
+											/>
+											{ch && <span className={s.meta}>{ch.title}</span>}
+										</div>
+									)
+								})
 							)}
 						</div>
 					) : (
@@ -466,28 +495,21 @@ export function Reader({
 								}
 							</div>
 							<h1>{current?.title}</h1>
-							{hits.length > 0 && (
+							{hitChapters.length > 1 && (
 								<div className={s.actions}>
-									{hits
-										.filter(
-											(h, i) =>
-												hits.findIndex(
-													(other) => chapterKey(other) === chapterKey(h),
-												) === i,
-										)
-										.map((h) => (
-											<Citation
-												key={chapterKey(h)}
-												label={
-													h.chapterTitle +
-													' · ' +
-													t('第 {{n}} 段', { n: h.paragraphSeq })
-												}
-												onClick={() =>
-													setAt({ workId: h.workId, chapterId: h.chapterId })
-												}
-											/>
-										))}
+									{hitChapters.map((h) => (
+										<Citation
+											key={chapterKey(h)}
+											label={
+												h.chapterTitle +
+												' · ' +
+												t('第 {{n}} 段', { n: h.paragraphSeq })
+											}
+											onClick={() =>
+												setAt({ workId: h.workId, chapterId: h.chapterId })
+											}
+										/>
+									))}
 								</div>
 							)}
 							{!rows && !error ? (

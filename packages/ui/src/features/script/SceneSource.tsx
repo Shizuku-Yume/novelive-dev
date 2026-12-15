@@ -1,10 +1,4 @@
-import {
-	BookOpen,
-	ChevronDown,
-	MessageSquareQuote,
-	Sparkles,
-	X,
-} from 'lucide-react'
+import { MessageSquareQuote, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -14,6 +8,7 @@ import {
 	SortableDragHandle,
 	SortableList,
 	TextInput,
+	Tile,
 } from '../../kit'
 import { SourceLink } from '../source'
 import {
@@ -34,6 +29,7 @@ type Props = {
 	scene: Scene
 	split: boolean
 	toggle: () => void
+	selectScene?: (sceneId: string) => void
 	update: (next: Scene[]) => void
 	rewrite: (scene: Scene) => void
 	quote: (id: string) => void
@@ -45,6 +41,7 @@ export function SceneSource({
 	scene,
 	split,
 	toggle,
+	selectScene,
 	update,
 	rewrite,
 	quote,
@@ -85,70 +82,90 @@ export function SceneSource({
 			citation={ref}
 		/>
 	) : null
-	const details = (
-		<>
-			<h3>{t('本场画面')}</h3>
-			{image ? (
-				<img
-					className={s.picture}
-					src={assetUrl(image.path)}
-					alt={scene.title}
-				/>
-			) : (
-				<p className={s.muted}>{t('本场尚未指定背景。')}</p>
-			)}
-			<h3>{t('出场角色')}</h3>
-			{actors.length ? (
-				actors.map((actor) => {
-					const portrait = registry.entries.find(
-						(a) => a.id.startsWith(actor + '/') && a.status === 'drawn',
-					)
-					return (
-						<div key={actor} className={s.tools}>
-							{portrait && (
-								<img
-									className={s.portrait}
-									src={assetUrl(portrait.path)}
-									alt=""
-								/>
-							)}
-							{speakerNames[actor]}
-						</div>
-					)
-				})
-			) : (
-				<p className={s.muted}>{t('本场暂无角色台词。')}</p>
-			)}
-		</>
-	)
+
 	if (compact)
 		return (
 			<div className={s.compact}>
-				<details>
-					<summary>
-						<ChevronDown className={s.chevron} size={14} />
-						{t('本场画面与角色')}
-					</summary>
-					{details}
-				</details>
-				{sourceLink}
-				<Button size="sm" variant="ghost" icon={BookOpen} onClick={toggle}>
-					{t('查看原文')}
-				</Button>
+				<div className={s.compactMedia}>
+					{image && (
+						<Tile
+							variant="strip"
+							stripAspect="scene"
+							src={assetUrl(image.path)}
+							alt={scene.title}
+						/>
+					)}
+					{actors.length > 0 && (
+						<div className={s.castStrip}>
+							{actors.map((actor) => {
+								const portrait = registry.entries.find(
+									(a) => a.id.startsWith(actor + '/') && a.status === 'drawn',
+								)
+								return (
+									<div key={actor} className={s.castItem}>
+										{portrait && (
+											<Tile
+												variant="avatar"
+												avatarSize="md"
+												src={assetUrl(portrait.path)}
+												alt={speakerNames[actor]}
+											/>
+										)}
+										<span>{speakerNames[actor]}</span>
+									</div>
+								)
+							})}
+						</div>
+					)}
+				</div>
+				{sourceLink && <div className={s.compactLink}>{sourceLink}</div>}
 			</div>
 		)
+
 	if (!split)
 		return (
 			<Pane width={300} collapseBelow={1600} testId="scene-aside">
 				<div className={s.stack}>
-					{details}
-					<Button size="sm" icon={BookOpen} onClick={toggle}>
-						{t('查看原文')}
-					</Button>
-					{sourceLink}
+					<h3>{t('本场画面')}</h3>
+					{image ? (
+						<Tile
+							variant="scene"
+							src={assetUrl(image.path)}
+							alt={scene.title}
+						/>
+					) : (
+						<p className={s.muted}>{t('本场尚未指定背景。')}</p>
+					)}
+					<h3>{t('出场角色')}</h3>
+					{actors.length ? (
+						<div className={s.castList}>
+							{actors.map((actor) => {
+								const portrait = registry.entries.find(
+									(a) => a.id.startsWith(actor + '/') && a.status === 'drawn',
+								)
+								return (
+									<div key={actor} className={s.castItem}>
+										{portrait && (
+											<Tile
+												variant="avatar"
+												avatarSize="md"
+												src={assetUrl(portrait.path)}
+												alt={speakerNames[actor]}
+											/>
+										)}
+										<span>{speakerNames[actor]}</span>
+									</div>
+								)
+							})}
+						</div>
+					) : (
+						<p className={s.muted}>{t('本场暂无角色台词。')}</p>
+					)}
+					{sourceLink && <div className={s.asideActions}>{sourceLink}</div>}
 				</div>
 			</Pane>
 		)
+
 	const from =
 		index === 0 ? start : start - scenes[index - 1].sourceIds.length + 1
 	const through =
@@ -225,10 +242,26 @@ export function SceneSource({
 					<h3>{t('原文对照')}</h3>
 					<IconButton icon={X} label={t('关闭对照')} onClick={toggle} />
 				</div>
+				{scenes.length > 1 && selectScene && (
+					<div className={s.narrowScenes}>
+						{scenes.map((item, i) => (
+							<Button
+								key={item.sceneId}
+								size="sm"
+								variant={item === scene ? 'secondary' : 'ghost'}
+								onClick={() => selectScene(item.sceneId)}
+							>
+								{t('第 {{n}} 场', { n: i + 1 })} · {item.title}
+							</Button>
+						))}
+					</div>
+				)}
 				{sourceLink}
-				<Button size="sm" icon={Sparkles} onClick={() => rewrite(scene)}>
-					{t('按原文改写')}
-				</Button>
+				<div className={s.asideActions}>
+					<Button size="sm" icon={Sparkles} onClick={() => rewrite(scene)}>
+						{t('按原文改写')}
+					</Button>
+				</div>
 				<SortableList
 					items={bounds}
 					getId={(item) => item}
@@ -283,19 +316,24 @@ export function SceneSource({
 							aria-label={t('新场名称')}
 							placeholder={t('新场名称')}
 						/>
-						<Button
-							variant="primary"
-							disabled={!name.trim()}
-							onClick={splitScene}
-						>
-							{t('新增场次')}
-						</Button>
+						<div className={s.asideActions}>
+							<Button
+								size="sm"
+								variant="secondary"
+								disabled={!name.trim()}
+								onClick={splitScene}
+							>
+								{t('新增场次')}
+							</Button>
+						</div>
 					</>
 				)}
 				{index < scenes.length - 1 && (
-					<Button size="sm" onClick={merge}>
-						{t('合并下一场')}
-					</Button>
+					<div className={s.asideActions}>
+						<Button size="sm" onClick={merge}>
+							{t('合并下一场')}
+						</Button>
+					</div>
 				)}
 			</div>
 		</Pane>

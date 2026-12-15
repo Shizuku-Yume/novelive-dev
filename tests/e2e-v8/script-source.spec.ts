@@ -182,8 +182,9 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 						),
 				)
 				.toBe(true)
+			await candidates.getByRole('button', { name: /画面 1/ }).click()
 			await shot('script-images')
-			await candidates.getByRole('button', { name: '采用画面 1' }).click()
+			await button('采用所选').click()
 			await expect(candidates).toHaveCount(0)
 			expect((await group()).decision).toBe('adopted')
 			await ui.getByRole('button', { name: /待选结果/ }).click()
@@ -242,7 +243,8 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 						),
 				)
 				.toBe(true)
-			await editorBg.getByRole('button', { name: '采用画面 1' }).click()
+			await editorBg.getByRole('button', { name: /画面 1/ }).click()
+			await button('采用所选').click()
 			await expect(editorBg).toHaveCount(0)
 			expect(
 				(

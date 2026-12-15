@@ -145,7 +145,7 @@
   - `ZoomImage` 与 `ImageLightbox`：主图预览组件，使用 `object-fit: contain` 与 `--radius-media-hero` 圆角，支持三种上限 `cap="default"`（`--image-max-h`）、`location`（`--image-location-max-h`）、`remaining`（按自身内容排布、仅受 `--image-error-max-h` 限高，不撑满剩余空间居中），并标记 `data-zoom-cap` 与图片 `data-zoom-img`，`zoomable` 开启点击放大；`ImageLightbox` 供附件等独立入口复用全屏毛玻璃灯箱（Esc 或点击遮罩关闭）。
   - `RoleAvatar`：七个制作组职务（`producer / archivist / writer / reviewer / director / painter / art_supervisor`）到 J 组哑光小生物占位头像的静态纯展示映射，提供 `sm`（24px）/ `md`（32px）/ `lg` 三档圆形头像（`--radius-full`）。
 - **`data` 数据原语规格**：
-  - `ChapterNav`：全产品唯一卷/章/场三级目录（`volumes`、`activeChapterId`、`activeSceneId`、`expandedChapterIds`），支持章节原样权威编号 `numberLabel`、不参与改编标记 `excluded`、多选（`selectable` / `selectedChapterIds`）、扩展槽（`renderExtra` / `renderActions` / `renderDetail`）、`divided` 章节行间 1px `--hairline` 分隔线与虚拟滚动窗口；卷标题 13px（`--text-13`）灰字，弱化文字（卷元信息、场次号/图标/元信息、排除行）一律 `--color-on-surface-variant`（≥4.5:1）、不叠透明度。
+  - `ChapterNav`：全产品唯一卷/章/场三级目录（`volumes`、`activeChapterId`、`activeSceneId`、`expandedChapterIds`），`activeChapterId` 变化时自动滚入可见区并展开所属卷，支持可选卷折叠（`collapsibleVolumes`）、章节原样权威编号 `numberLabel`、不参与改编标记 `excluded`、多选（`selectable` / `selectedChapterIds`）、扩展槽（`renderExtra` / `renderActions` / `renderDetail`）、`divided` 章节行间 1px `--hairline` 分隔线与虚拟滚动窗口；卷标题 13px（`--text-13`）灰字，弱化文字（卷元信息、场次号/图标/元信息、排除行）一律 `--color-on-surface-variant`（≥4.5:1）、不叠透明度。
   - `VolumeList`：制作台左列分卷列表，每卷含发布进度（`publishedCount / totalCount`）、待确认数（`pendingCount`）与嵌套作品导航 `works`（仅在 `activeVolumeId` 命中且 `works.length > 1` 时展开）。
   - `NeedGrid`：「需要你」待处理事项网格，卡片组合 `RoleAvatar`、职务名与标题/说明，支持 `urgent` 错误色强调；多卡以 `auto-fit` 铺满整行，单卡限宽 `--pane-w-420` 避免宽屏拉成通栏。
   - `KpiGrid`：指标卡网格（`auto-fit` 列），每卡仅标签 / 数值 / 明细三层文字，无彩色顶条。
@@ -162,14 +162,14 @@
   - `ConfirmBar`：页内横条确认控件（左 `message` / `detail`，右 `extra` + 取消/确认按钮，支持 `busy` 加载态与 `danger` 危险变体）。
 - **`chat` 会话原语规格**：
   - `ChatPanel`：右侧 392px（`--chat-width`）不透明实底覆盖面板、圆角外无遮罩；支持 `maximized` 同底色全屏铺满（内容限宽 `--chat-max-content` 居中）、`contained` 内联容器预览与 `overStage` 舞台顶距适配，边缘 `translateX` 进出且 `Esc` 关闭。
-  - `MessageList`：会话消息流，区分 `sender="user | assistant | system"`（system 支持 `kind="tool"` 左对齐带勾选图标的进度行），支持 `role` 头像、诚实来源标注 `originLabel`、引文 `quote`、附件、流式/中断/失败重试尾行（`.tail` / `.tailSpread`）及结构化卡片插槽 `slot`；滚动区右内边距预留 `--space-3` 避让悬浮滚动条；用户气泡内引文文字用 `--color-on-primary` 75%（亮/暗均 ≥4.5:1）。
+  - `MessageList`：会话消息流，区分 `sender="user | assistant | system"`（system 支持 `kind="tool"` 左对齐带勾选图标的进度行），支持 `role` 头像、诚实来源标注 `originLabel`、引文 `quote`、附件、悬停/聚焦行内操作 `actions`、流式/中断/失败重试尾行（`.tail` / `.tailSpread`）及结构化卡片插槽 `slot`（用户消息 `slot` 自动贴右对齐）；滚动区右内边距预留 `--space-3` 避让悬浮滚动条；用户气泡内引文文字用 `--color-on-primary` 75%（亮/暗均 ≥4.5:1）。
   - `SessionListItem`：会话切换列表项，左侧独立 `leading` 头像列 + 右侧 `.body` 纵排标题/状态/当前动作/副标题；`[data-active="true"]` 默认提供 `--color-surface-container-highest` 高亮底色、1px `--hairline` 内描边与 700 字重标题。
   - `Composer`：会话输入条，支持 `variant="default"`（面板卡片）与 `variant="dock"`（工作台底部一体式单行 `--surface-sunken` 输入条，可配 `leading` / `extraActions` / `showAttach`）；单行起自增长至 `--composer-max-h`（168px），`expanded` 在面板内向上展开 ≤ 50% 高且不推移面板边界；内置 `ContextChips`、`AttachmentStrip`、图片粘贴/选文件与 `OverlayScrollbar`，支持 `Enter` 发送、`Shift+Enter` 换行及输入法组合态保护。
   - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 为输入条上方可移除定位胶囊（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
   - `DecisionCard` 与 `ActionCard`：`DecisionCard` 为门禁/提案决策卡（`StatusTag` 按状态传 `statusTone` 区分着色 + 回执 `receipt` + 外部操作 `actions`）；`ActionCard` 为纯展示交付动作卡（`originLabel` + 文字前后差异 `beforeText / afterText` 或预览图 `beforeImage / afterImage`，单图模式自适应高度贴合 `--radius-media-tile` 圆角且上限 `--compare-image-h`），不含撤销/还原控件。
 - **`compare` 比较与影响原语规格**：
   - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px，支持 `layout="single"` 单卡通栏详情态、`footer` 卡底扩展区与 `zoomable` 灯箱放大），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），键盘焦点在按钮层显示独立焦点环而不覆盖选中描边，含 `pending / running / failed` 状态与重试。
-  - `ImpactList`：上游改动影响范围与逐项处置列表，展示受影响项标题、类别标签（`tone="neutral | warning | danger"`）、受影响数量，并通过 `SegmentedTabs` 切换逐项处置策略（`dispositions` / `onDispositionChange`）。
+  - `ImpactList`：上游改动影响范围与逐项处置列表，支持 `tone="sunken | raised"`（置于 sunken 右列内采用 `raised` 防止沉中沉），展示受影响项标题、类别标签（`tone="neutral | warning | danger"`）、受影响数量，并通过 `SegmentedTabs` 切换逐项处置策略（`dispositions` / `onDispositionChange`）。
 
 ### 2. 样式三层分工与门禁
 

@@ -154,10 +154,9 @@ export function DocumentNav() {
 }
 export function Source({
 	selectedWork,
-	back,
 }: {
 	selectedWork?: LibrarySelection
-	back: () => void
+	back?: () => void
 }) {
 	const visit = useSourceJump()
 	return selectedWork && !selectedWork.imported ? (
@@ -165,7 +164,6 @@ export function Source({
 			key={selectedWork.workId}
 			visit={visit}
 			workId={selectedWork.workId}
-			back={back}
 		/>
 	) : (
 		<Navigate to="/" replace />
