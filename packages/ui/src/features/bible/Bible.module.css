@@ -23,8 +23,7 @@
 .main {
 	gap: var(--space-3);
 }
-.index,
-.facts {
+.index {
 	gap: var(--space-2);
 }
 .index section {
@@ -32,9 +31,11 @@
 	gap: var(--space-1);
 	margin-top: var(--space-4);
 }
-.index h3,
 .main h3,
-.side h3 {
+.side h3,
+.index > h3,
+.index > section > h3,
+.index > nav > h3 {
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-13);
 	font-weight: 500;
@@ -64,9 +65,12 @@
 }
 .facts {
 	flex: 1;
+	gap: 0;
 }
 .entry {
 	display: flex;
+	width: 100%;
+	min-width: 0;
 	align-items: center;
 	gap: var(--space-3);
 	padding: var(--space-3);
@@ -79,6 +83,15 @@
 	display: block;
 	font-size: var(--text-12);
 	color: var(--color-on-surface-variant);
+}
+.volumeList {
+	max-height: calc(var(--row-h) * 3);
+}
+.chapterList {
+	max-height: calc(var(--chapter-row-h) * 4);
+}
+.entry:hover {
+	background: var(--accent-wash);
 }
 .grid {
 	align-items: flex-start;
@@ -93,21 +106,61 @@
 .art {
 	max-width: 100%;
 }
+.hero {
+	width: fit-content;
+	max-width: 100%;
+}
+.hero [data-zoom-img] {
+	margin-right: auto;
+}
+.art:has([data-tile-variant="portrait"]) {
+	width: var(--tile-portrait-w);
+}
 .art:has([data-tile-variant="expression"]) {
 	width: var(--tile-expression);
 }
 .art:has([data-tile-variant="scene"]) {
 	width: var(--tile-scene-w);
 }
+.mediaRow {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: var(--space-5);
+}
+.mediaRow > section {
+	min-width: 0;
+	max-width: 100%;
+}
+.referenceAction {
+	align-self: flex-start;
+}
+.references {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	align-items: flex-start;
+	min-width: 0;
+}
+.references > .tools {
+	width: 100%;
+}
+.note {
+	flex: 1 1 var(--tile-expression);
+	min-width: 0;
+}
 .side {
 	gap: var(--space-4);
 	font-size: var(--text-13);
 }
-@media (max-width: 1599px) {
-	.side {
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-5);
+.mediaRow > .side {
+	display: contents;
+}
+@media (max-height: 800px) {
+	.main {
+		gap: var(--space-2);
+	}
+	.art .hero [data-zoom-cap] [data-zoom-img] {
+		max-height: calc(var(--image-location-max-h) - var(--space-6));
 	}
 }

@@ -1,19 +1,20 @@
 import type { MessageFocusDto } from '@novelive/creator/contract'
-import { BookOpen, MessageCircle, Palette, Play } from 'lucide-react'
+import { BookOpen, Check, MessageCircle, Palette, Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
 import {
 	Button,
+	ChapterNav,
 	DataTable,
 	Details,
 	ErrorNotice,
 	ExpandableSearch,
 	KvRow,
 	Pane,
+	ScrollArea,
 	SegmentedTabs,
-	Select,
 	Skeleton,
 	StatusWord,
 	Tile,
@@ -106,6 +107,13 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 	const [error, fail] = useState<string>()
 	const [version, invalidate] = useState(0)
 	const [tab, show] = useState('people')
+	const wide = useMemo(() => window.matchMedia('(min-width: 1600px)'), [])
+	const [split, setSplit] = useState(wide.matches)
+	useEffect(() => {
+		const resize = () => setSplit(wide.matches)
+		wide.addEventListener('change', resize)
+		return () => wide.removeEventListener('change', resize)
+	}, [wide])
 	const [query, search] = useState('')
 	const [object, pick] = useState('')
 	const [world, part] = useState(0)
@@ -202,9 +210,9 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					)
 				: tab === 'style'
 					? artwork.filter((a) => a.kind === 'style')
-					: tab === 'world'
-						? []
-						: currentList
+					: tab === 'gallery' || tab === 'pending'
+						? currentList
+						: []
 	const art =
 		visual.find((a) => a.assetId === object) ??
 		visual.find((a) => !a.baseAssetId) ??
@@ -328,8 +336,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					citation={row.citation}
 				/>
 			))
-	const evidence = (entry: {
-		id: string
+	const history = (entry: {
 		conflict?: string
 		changes?: { chapterId: string; value: string }[]
 	}) => (
@@ -337,12 +344,12 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			{entry.conflict && (
 				<KvRow label={t('冲突')}>{display(entry.conflict, t('待确认'))}</KvRow>
 			)}
-			{citations(entry.id)}
 			{entry.changes?.length ? (
 				<Details summary={t('变化时间线')}>
 					{entry.changes.map((change) => (
 						<KvRow
 							key={[change.chapterId, change.value].join(':')}
+							labelWidth="wide"
 							label={title(change.chapterId)}
 						>
 							{change.value}
@@ -352,7 +359,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			) : null}
 		</>
 	)
-	const pictures = (rows: Art[], variant: 'scene' | 'expression' | 'style') => (
+	const pictures = (rows: Art[], variant: 'scene' | 'expression') => (
 		<div className={s.grid}>
 			{rows.map((a) => (
 				<ArtView
@@ -365,19 +372,25 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			))}
 		</div>
 	)
+	const upload = art && (
+		<References key={art.assetId} art={art} refresh={refresh} />
+	)
+	const referenceTiles = detail?.references.map((row) => (
+		<Tile
+			fit="contain"
+			key={row.referenceId}
+			variant="expression"
+			src={image(row.cachePath)}
+			caption={row.note || row.filename}
+			alt={t('参考图')}
+		/>
+	))
 	const references = art && (
-		<div className={s.tools}>
-			<References key={art.assetId} art={art} refresh={refresh} />
-			{detail?.references.map((row) => (
-				<Tile
-					fit="contain"
-					key={row.referenceId}
-					variant="expression"
-					src={image(row.cachePath)}
-					caption={row.note || row.filename}
-					alt={t('参考图')}
-				/>
-			))}
+		<div className={s.references}>
+			{upload}
+			{!!referenceTiles?.length && (
+				<div className={s.grid}>{referenceTiles}</div>
+			)}
 		</div>
 	)
 	const related =
@@ -386,7 +399,13 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				(rel) => rel.from === person.id || rel.to === person.id,
 			)) ||
 		[]
-	const aside = (
+	const hasAside =
+		!!detail?.candidates.length ||
+		(tab === 'people' && related.length > 0) ||
+		!!detail?.uses.length
+	const profile = tab === 'people' || tab === 'places'
+	const compact = profile && !split
+	const aside = hasAside && (
 		<div className={s.side}>
 			{art && !!detail?.candidates.length && (
 				<section>
@@ -396,7 +415,15 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							<Tile
 								fit="contain"
 								key={c.candidateId}
-								variant="expression"
+								variant={
+									art.kind === 'character'
+										? compact
+											? 'look'
+											: 'portrait'
+										: art.kind === 'expression'
+											? 'expression'
+											: 'scene'
+								}
 								src={image(c.cachePath)}
 								alt={t('基于候选修改')}
 								onClick={() =>
@@ -420,7 +447,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 									{names(id) ?? t('角色')}
 								</Button>
 								{row.description}
-								{evidence(row)}
+								{citations(row.id)}
+								{history(row)}
 							</div>
 						)
 					})}
@@ -445,6 +473,28 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			)}
 		</div>
 	)
+	const mediaRow = (label: string, variant: 'scene' | 'expression') => (
+		<>
+			{(visual.length > 0 || (compact && hasAside)) && (
+				<div className={s.mediaRow}>
+					{visual.length > 0 && (
+						<section>
+							<h3>{label}</h3>
+							{pictures(visual, variant)}
+						</section>
+					)}
+					{compact && aside}
+					{!!referenceTiles?.length && (
+						<section>
+							<h3>{t('参考图')}</h3>
+							<div className={s.grid}>{referenceTiles}</div>
+						</section>
+					)}
+				</div>
+			)}
+			{upload}
+		</>
+	)
 	const select = (id: string) => {
 		pick(id)
 		search('')
@@ -458,8 +508,9 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			onClick={() => select(c.id)}
 		>
 			<Tile
-				fit="contain"
+				fit="cover"
 				variant="avatar"
+				fallback={<span aria-hidden="true">{Array.from(c.name)[0]}</span>}
 				src={image(
 					artwork.find((a) => byOwner(a, c.id) && a.kind === 'character')
 						?.cachePath,
@@ -477,73 +528,113 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				x?.toLowerCase().includes(query.toLowerCase()),
 			),
 		) ?? []
+	const cutoff = (id: string) => {
+		if (id === through) return
+		setData(undefined)
+		setThrough(id)
+		select('')
+	}
 	const index = (
 		<Pane width={240} padding="compact" contentClassName={s.index}>
-			<Select
-				aria-label={t('分卷')}
-				value={workId}
-				options={
-					series?.volumes.flatMap((volume) =>
-						volume.works.map((w) => ({
-							value: w.workId,
-							label: volume.title || w.title,
-						})),
-					) ?? []
-				}
-				onChange={(id) => {
-					const vol = series?.volumes.find((v) =>
-						v.works.some((w) => w.workId === id),
-					)
-					const project = vol?.works.find((w) => w.workId === id)
-					if (!project || id === workId) return
-					setData(undefined)
-					onSelectWork({
-						workId: id,
-						imported: false,
-						title: project.title,
-						volumeTitle: vol?.title,
-						published: project.chapters.filter((c) => c.published).length,
-						chapters: project.chapters.length,
-					})
-					setThrough('')
-					select('')
-				}}
-			/>
-			<Select
-				aria-label={t('截至章节')}
-				value={through}
-				onChange={(value) => {
-					setData(undefined)
-					setThrough(value)
-					select('')
-				}}
-				options={[
-					{ value: '', label: t('全部章节') },
-					...chapters.map((ch) => ({
-						value: ch.chapterId,
-						label: t('截至 {{title}}', { title: ch.title }),
-					})),
-				]}
-			/>
+			{series && series.volumes.flatMap((v) => v.works).length > 1 && (
+				<nav aria-label={t('分卷')}>
+					<h3>{t('分卷')}</h3>
+					<ScrollArea className={s.volumeList}>
+						{series.volumes.flatMap((vol) =>
+							vol.works.map((project) => (
+								<Button
+									key={project.workId}
+									variant="unstyled"
+									className={s.entry}
+									aria-pressed={project.workId === workId}
+									onClick={() => {
+										if (project.workId === workId) return
+										setData(undefined)
+										onSelectWork({
+											workId: project.workId,
+											imported: false,
+											title: project.title,
+											volumeTitle: vol.title,
+											published: project.chapters.filter((c) => c.published)
+												.length,
+											chapters: project.chapters.length,
+										})
+										setThrough('')
+										select('')
+									}}
+								>
+									{vol.title && vol.title !== project.title
+										? [vol.title, project.title].join(' · ')
+										: project.title}
+								</Button>
+							)),
+						)}
+					</ScrollArea>
+				</nav>
+			)}
+			{volume && chapters.length > 0 && (
+				<nav aria-label={t('截至章节')}>
+					<ScrollArea className={s.chapterList}>
+						<ChapterNav
+							height="auto"
+							volumes={[
+								{
+									volumeId: volume.volumeId,
+									title: t('截至章节'),
+									meta: (
+										<Button
+											variant="ghost"
+											size="sm"
+											icon={through ? undefined : Check}
+											aria-pressed={!through}
+											onClick={() => cutoff('')}
+										>
+											{t('全部章节')}
+										</Button>
+									),
+									chapters: chapters.map(({ chapterId, title }) => ({
+										chapterId,
+										title,
+										numberLabel: '',
+									})),
+								},
+							]}
+							activeChapterId={through}
+							onSelectChapter={cutoff}
+						/>
+					</ScrollArea>
+				</nav>
+			)}
 			{tab === 'people' &&
-				[true, false].map((major) => (
-					<section key={String(major)}>
-						<h3>{major ? t('主要角色') : t('其他角色')}</h3>
-						{matches.filter((c) => !!c.major === major).map(personRow)}
-					</section>
-				))}
+				[true, false].map((major) => {
+					const group = matches.filter((c) => !!c.major === major)
+					return (
+						group.length > 0 && (
+							<section key={String(major)}>
+								<h3>{major ? t('主要角色') : t('其他角色')}</h3>
+								{group.map(personRow)}
+							</section>
+						)
+					)
+				})}
 			{tab === 'places' &&
-				body?.location.map((row) => (
-					<Button
-						variant="unstyled"
-						key={row.id}
-						className={s.entry}
-						aria-pressed={place?.id === row.id}
-						onClick={() => select(row.id)}
-					>
-						{row.name}
-					</Button>
-				))}
+				body?.location.map((row) => {
+					const thumb = artwork.find(
+						(a) => byOwner(a, row.id) && a.kind === 'location',
+					)?.cachePath
+					return (
+						<Button
+							variant="unstyled"
+							key={row.id}
+							className={s.entry}
+							aria-pressed={place?.id === row.id}
+							onClick={() => select(row.id)}
+						>
+							{thumb && <Tile variant="thumb" src={image(thumb)} />}
+							{row.name}
+						</Button>
+					)
+				})}
 			{tab === 'world' &&
 				worldSections().map((name, i) => (
 					<Button
@@ -572,7 +663,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						{t('画风')} {index + 1}
 					</Button>
 				))}
-			{(tab === 'pending' || tab === 'gallery') && (
+			{(tab === 'pending' || tab === 'gallery') && currentList.length > 0 && (
 				<h3>
 					{tabName} · {currentList.length}
 				</h3>
@@ -602,6 +693,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							<div className={s.tools}>
 								<h2>{c.name}</h2>
 								{status(c)}
+								{citations(c.id)}
 								{source && <span className={s.hint}>{levels()[source]}</span>}
 							</div>
 							{c.originalName && (
@@ -630,14 +722,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							)}
 						</div>
 					</div>
-					{evidence(c)}
-					<section>
-						<div className={s.tools}>
-							<h3>{t('造型与表情')}</h3>
-							{references}
-						</div>
-						{pictures(visual, 'expression')}
-					</section>
+					{history(c)}
+					{mediaRow(t('造型与表情'), 'expression')}
 					{!!c.addresses?.length && (
 						<KvRow label={t('称呼')}>
 							{c.addresses
@@ -669,7 +755,6 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					<div className={s.tools}>
 						<h2>{place.name}</h2>
 						{status(place)}
-						{references}
 					</div>
 					{art && (
 						<ArtView
@@ -680,11 +765,9 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						/>
 					)}
 					<p>{place.description}</p>
-					{evidence(place)}
-					<section>
-						<h3>{t('变体')}</h3>
-						{pictures(visual, 'scene')}
-					</section>
+					{citations(place.id)}
+					{history(place)}
+					{mediaRow(t('变体'), 'scene')}
 				</>
 			)
 		if (tab === 'style' && style) {
@@ -702,7 +785,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							? origins[style.source.kind]
 							: style.noReferenceImage
 								? t('纯文字')
-								: t('未核对')}
+								: t('未记录来源')}
 						{style.source?.kind === 'library' && ' · ' + style.source.version}
 					</KvRow>
 					<p>{style.description}</p>
@@ -716,14 +799,16 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							{r.description}
 						</KvRow>
 					))}
-					{pictures(visual, 'style')}
+					{pictures(visual, 'scene')}
 					{references}
-					{evidence(style)}
+					{citations(style.id)}
+					{history(style)}
 				</>
 			)
 		}
 		if (tab === 'world') {
-			if (world === 2)
+			if (world === 2) {
+				if (!body.glossary.length) return empty
 				return (
 					<DataTable
 						testId="translations"
@@ -760,6 +845,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						]}
 					/>
 				)
+			}
 			if (world === 1)
 				return body.glossary.length
 					? body.glossary.map((row) => (
@@ -769,16 +855,31 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 								</Button>
 								{row.note}
 								{citations(row.id, 'term')}
-								{evidence(row)}
+								{citations(row.id)}
+								{history(row)}
 							</section>
 						))
 					: empty
+			const hasOutline =
+				!!data.outline?.overview || !!data.outline?.chapters.length
+			if (
+				!hasOutline &&
+				!body.location.length &&
+				!body.relation.length &&
+				!body.timeline.length &&
+				!body.foreshadowing.length
+			)
+				return empty
 			return (
 				<>
-					<h2>{t('分卷大纲')}</h2>
+					{hasOutline && <h2>{t('分卷大纲')}</h2>}
 					{data.outline?.overview && <p>{data.outline.overview}</p>}
 					{data.outline?.chapters.map((c) => (
-						<KvRow key={c.chapterId} label={title(c.chapterId)}>
+						<KvRow
+							key={c.chapterId}
+							labelWidth="wide"
+							label={title(c.chapterId)}
+						>
 							{display(c.progress)}
 						</KvRow>
 					))}
@@ -792,15 +893,15 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							{c.description}
 						</KvRow>
 					))}
-					<h3>{t('时间线')}</h3>
+					{body.timeline.length > 0 && <h3>{t('时间线')}</h3>}
 					{body.timeline.map((c) => (
-						<KvRow key={c.id} label={title(c.chapterId)}>
+						<KvRow key={c.id} labelWidth="wide" label={title(c.chapterId)}>
 							{c.storyTime} {c.event}
 						</KvRow>
 					))}
-					<h3>{t('伏笔')}</h3>
+					{body.foreshadowing.length > 0 && <h3>{t('伏笔')}</h3>}
 					{body.foreshadowing.map((c) => (
-						<KvRow key={c.id} label={title(c.plantedChapter)}>
+						<KvRow key={c.id} labelWidth="wide" label={title(c.plantedChapter)}>
 							{c.description} {title(c.resolvedChapter)}
 						</KvRow>
 					))}
@@ -836,19 +937,26 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 								key={a.assetId}
 								name={artName(a)}
 								art={a}
-								variant="scene"
+								variant={
+									a.kind === 'character'
+										? 'portrait'
+										: a.kind === 'expression'
+											? 'expression'
+											: 'scene'
+								}
 								refresh={refresh}
 								selected={a.assetId === art?.assetId}
 								select={() => pick(a.assetId)}
 							/>
 						))}
 					</div>
-					{!currentList.length && !data.conflicts.length && empty}
+					{!currentList.length &&
+						(tab === 'gallery' || !data.conflicts.length) &&
+						empty}
 				</>
 			)
 		return empty
 	}
-	const profile = tab === 'people' || tab === 'places'
 	return (
 		<WorkbenchPage
 			testId="bible"
@@ -887,20 +995,11 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			}
 		>
 			{index}
-			<Pane
-				contentClassName={s.main}
-				viewportTestId="bible-main"
-				collapsedAside={profile ? aside : undefined}
-				collapsedAsideBelow={1600}
-			>
+			<Pane contentClassName={s.main} viewportTestId="bible-main">
 				{error && <ErrorNotice error={{ message: error }} onRetry={refresh} />}
 				{main()}
 			</Pane>
-			{profile && (
-				<Pane width={300} collapseBelow={1600}>
-					{aside}
-				</Pane>
-			)}
+			{profile && split && hasAside && <Pane width={300}>{aside}</Pane>}
 			{(tab === 'gallery' || tab === 'pending') && art && (
 				<Pane width={300} contentClassName={s.main}>
 					<h2>{artName(art)}</h2>

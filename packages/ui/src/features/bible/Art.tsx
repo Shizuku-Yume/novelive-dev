@@ -28,7 +28,7 @@ export function ArtView({
 	refresh,
 }: {
 	art: Art
-	variant: 'portrait' | 'expression' | 'scene' | 'location' | 'style'
+	variant: 'portrait' | 'expression' | 'scene' | 'location'
 	name: string
 	select?: () => void
 	selected?: boolean
@@ -75,7 +75,7 @@ export function ArtView({
 					selected={selected}
 					onClick={select ?? (src ? () => setZoom(true) : undefined)}
 					actions={actions}
-					caption={variant === 'portrait' ? undefined : name}
+					caption={variant === 'portrait' && !select ? undefined : name}
 					fallback={<BookImage />}
 				/>
 			)}
@@ -135,6 +135,7 @@ export function References({
 				onChange={choose}
 			/>
 			<TextInput
+				className={s.note}
 				aria-label={t('补充说明')}
 				placeholder={t('补充说明')}
 				value={note}
@@ -178,6 +179,7 @@ export function References({
 	) : (
 		<Button
 			variant="ghost"
+			className={s.referenceAction}
 			size="sm"
 			icon={Upload}
 			onClick={() => toggle(true)}

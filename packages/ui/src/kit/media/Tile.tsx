@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import styles from './Tile.module.css'
 
 export type TileVariant =
@@ -47,6 +47,24 @@ export type TileProps = {
 	testId?: string
 }
 
+function Avatar({
+	src,
+	alt,
+	fallback,
+}: Pick<TileProps, 'src' | 'alt' | 'fallback'>) {
+	const [unavailable, setUnavailable] = useState(false)
+	return unavailable ? (
+		fallback
+	) : (
+		<img
+			src={src}
+			alt={alt ?? ''}
+			decoding="async"
+			onError={() => setUnavailable(true)}
+		/>
+	)
+}
+
 /** 固定图格：尺寸全部取 --tile-* Token，不随窗口拉伸；caption 永远在图框下方。
     onClick 时整图渲染为 <button>（与 actions 平级，互不嵌套），焦点环显示在图框外圈。 */
 export function Tile({
@@ -68,11 +86,14 @@ export function Tile({
 	frameClassName,
 	testId,
 }: TileProps) {
-	const media = src ? (
-		<img src={src} alt={alt ?? ''} decoding="async" />
-	) : (
-		(fallback ?? null)
-	)
+	const media =
+		src && variant === 'avatar' && fallback != null ? (
+			<Avatar key={src} src={src} alt={alt} fallback={fallback} />
+		) : src ? (
+			<img src={src} alt={alt ?? ''} decoding="async" />
+		) : (
+			(fallback ?? null)
+		)
 	return (
 		<figure
 			className={[styles.tile, className].filter(Boolean).join(' ')}
