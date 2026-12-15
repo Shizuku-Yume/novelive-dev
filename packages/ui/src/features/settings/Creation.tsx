@@ -37,7 +37,7 @@ import {
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { call } from './api'
-import { useSettingsDraft } from './drafts'
+import { finishWorkSave, useSettingsDraft } from './drafts'
 import { presetName, writerPresetOptions } from './labels'
 import {
 	Choice,
@@ -283,14 +283,13 @@ function useWork(workId: string, section: 'work' | 'appearance') {
 	}, [workId])
 	async function save() {
 		if (pending) {
-			load(
-				await call('workSettings.save', {
-					workId,
-					revision: pending.revision,
-					patch: draft,
-				}),
-			)
-			reset()
+			const saved = await call('workSettings.save', {
+				workId,
+				revision: pending.revision,
+				patch: pending.patch,
+			})
+			load(saved)
+			finishWorkSave(workId, pending, saved.revision)
 			toast(t('已保存'))
 		}
 	}

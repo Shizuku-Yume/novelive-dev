@@ -203,6 +203,98 @@ test('G4-79 · 按页、职务、作品和章节保留未提交的设置，快�
 	)
 })
 
+test('G4-83 · 作品设置与外观分开保存，双向接续本窗口的修订但不跨过外部保存', async () => {
+	await onStudio(
+		test.info(),
+		async (page, { workId }) => {
+			const settings = page.getByTestId('settings')
+			const nav = (id: string) => page.getByTestId(`nav-${id}`).click()
+			const requirements = settings.getByRole('textbox', {
+				name: '改编要求',
+				exact: true,
+			})
+			const accent = settings.getByLabel('主色', { exact: true })
+			const button = (name: string) =>
+				settings.getByRole('button', { name, exact: true })
+			const read = () => callCreator(page, 'workSettings.get', { workId })
+			const save = async () => {
+				await button('保存').click()
+				await expect(button('还原')).toHaveCount(0)
+				return read()
+			}
+
+			await page.getByRole('button', { name: '作品设置', exact: true }).click()
+			await page.getByRole('link', { name: '完整作品设置' }).click()
+			const initial = await read()
+			await settings
+				.getByTestId('work-requirements')
+				.getByRole('tab', { name: '本作自定' })
+				.click()
+			await requirements.fill('保留雨声')
+			await nav('appearance')
+			await accent.fill('#294c78')
+			expect(await read()).toEqual(initial)
+			const colorOnly = await save()
+			expect(colorOnly.revision).not.toBe(initial.revision)
+			expect(colorOnly.settings.accent).toBe('#294c78')
+			expect(colorOnly.overrides).toEqual(initial.overrides)
+			await nav('work')
+			await expect(requirements).toHaveValue('保留雨声')
+			const both = await save()
+			expect(both.settings).toMatchObject({
+				requirements: '保留雨声',
+				accent: '#294c78',
+			})
+
+			await nav('appearance')
+			await accent.fill('#5c703a')
+			await nav('work')
+			await requirements.fill('保留潮声')
+			expect(await read()).toEqual(both)
+			const textOnly = await save()
+			expect(textOnly.revision).not.toBe(both.revision)
+			expect(textOnly.settings).toMatchObject({
+				requirements: '保留潮声',
+				accent: '#294c78',
+			})
+			await nav('appearance')
+			await expect(accent).toHaveValue('#5c703a')
+			const updated = await save()
+			expect(updated.settings).toMatchObject({
+				requirements: '保留潮声',
+				accent: '#5c703a',
+			})
+
+			// 另一处写入后，外观从新版本保存成功，也不能替旧的改编草稿跳过冲突。
+			await nav('work')
+			await requirements.fill('未提交的改编')
+			const external = await callCreator(page, 'workSettings.save', {
+				workId,
+				revision: updated.revision,
+				patch: { requirements: '外部改编' },
+			})
+			await nav('appearance')
+			await accent.fill('#903747')
+			const after = await save()
+			expect(after.revision).not.toBe(external.revision)
+			expect(after.settings).toMatchObject({
+				requirements: '外部改编',
+				accent: '#903747',
+			})
+			await nav('work')
+			await expect(requirements).toHaveValue('未提交的改编')
+			await button('保存').click()
+			await expect(
+				page.getByText('内容刚在别处更新过，请刷新后重试。', { exact: true }),
+			).toBeVisible()
+			await expect(requirements).toHaveValue('未提交的改编')
+			expect(await read()).toEqual(after)
+		},
+		undefined,
+		{ libraryHost: true },
+	)
+})
+
 // 只在环回地址提供模型协议响应。普通规则仍须经真实制片会话、工具权限和存储写入。
 async function memberRule(page: Page, workId: string, text: string) {
 	const requests: string[] = []

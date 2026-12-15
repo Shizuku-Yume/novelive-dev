@@ -53,12 +53,31 @@ export function discardGlobalDrafts() {
 		if (key.startsWith('global:')) drafts.delete(key)
 	notify()
 }
+function draftKey(field: keyof Drafts, workId?: string, owner?: string) {
+	return `${workId ?? 'global'}:${field}:${owner ?? ''}`
+}
+
+// 两页各自保存差量，却共用作品修订。仅接续本次成功写入的基线，不跨过外部改动。
+export function finishWorkSave(
+	workId: string,
+	submitted: Drafts['work'],
+	revision: string,
+) {
+	for (const section of ['work', 'appearance']) {
+		const key = draftKey('work', workId, section)
+		const draft = drafts.get(key) as Drafts['work'] | undefined
+		if (draft === submitted) drafts.delete(key)
+		else if (draft?.revision === submitted.revision)
+			drafts.set(key, { ...draft, revision })
+	}
+	notify()
+}
 export function useSettingsDraft<K extends keyof Drafts>(
 	field: K,
 	workId?: string,
 	owner?: string,
 ) {
-	const key = (workId ?? 'global') + ':' + field + ':' + (owner ?? '')
+	const key = draftKey(field, workId, owner)
 	const draft = useSyncExternalStore(
 		subscribe,
 		() => drafts.get(key) as Drafts[K] | undefined,
