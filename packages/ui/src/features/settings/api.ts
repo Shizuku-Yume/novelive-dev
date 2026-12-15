@@ -1,4 +1,8 @@
-import type { ConfigUpdate } from '@novelive/creator/contract'
+import type {
+	Command,
+	CommandInput,
+	ConfigUpdate,
+} from '@novelive/creator/contract'
 
 export const readConfig = () => window.novelive.call('config.get', {}).promise
 export const updateConfig = (patch: ConfigUpdate) =>
@@ -19,3 +23,13 @@ export const respondToWindowClose = (
 	choice: 'tray' | 'quit' | 'cancel',
 	remember: boolean,
 ) => window.novelive.host.closeAction?.respond(choice, remember)
+
+export const call = <K extends Command>(command: K, input: CommandInput<K>) =>
+	window.novelive.call(command, input).promise
+export const resetConfig = () => call('config.reset', {})
+export const chooseFolder = () => window.novelive.pickFolder()
+export const about = () => window.novelive.host.about
+export const onConfigChanged = (refresh: () => void) =>
+	window.novelive.on('event', ({ event }) => {
+		if (event.type === 'config.changed') refresh()
+	})

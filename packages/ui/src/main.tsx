@@ -113,7 +113,17 @@ function App() {
 									}
 									render={({ go, back, currentWork, selectWork }) => (
 										<SourceLanding>
-											{route.kind === 'queue' ? (
+											{route.kind === 'settings' ? (
+												<route.Component
+													key={route.path}
+													config={settings.config}
+													onConfig={settings.acceptConfig}
+													selectedWork={currentWork}
+													onSelectWork={selectWork}
+													go={go}
+													back={back}
+												/>
+											) : route.kind === 'queue' ? (
 												<route.Component
 													back={back}
 													onSelectWork={selectWork}

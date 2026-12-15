@@ -1,9 +1,6 @@
 {
 	"新建作品": "New work",
 	"书库": "Library",
-	"模型与供应商": "Models and providers",
-	"请检查文字与图片模型的配置": "Check your text and image model settings.",
-	"开始制作前，请先配置可用的模型。": "Configure your models before starting production.",
 	"正在读取": "Reading",
 	"正在解析": "Parsing",
 	"正在建立工程": "Creating project",
@@ -58,6 +55,5 @@
 	"自由创作": "Freeform",
 	"重试": "Retry",
 	"开始制作": "Start production",
-	"精修": "Refined",
-	"配好模型后回到新建作品": "Return to the new work after setting up models"
+	"精修": "Refined"
 }

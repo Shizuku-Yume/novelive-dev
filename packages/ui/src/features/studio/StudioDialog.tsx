@@ -2,7 +2,7 @@ import type { CommandOutput, CrewItem } from '@novelive/creator/contract'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
-import { Button, Checkbox, Dialog, Textarea } from '../../kit'
+import { Button, ButtonLink, Checkbox, Dialog, Textarea } from '../../kit'
 import { display, useSessions } from '../sessions'
 import { type Board, type Chapter, call } from './api'
 import s from './Studio.module.css'
@@ -142,6 +142,7 @@ export function StudioDialog({
 				)}
 				{target.type === 'settings' && (
 					<>
+						<ButtonLink to="/work-settings">{t('完整作品设置')}</ButtonLink>
 						<strong>{t('改编要求')}</strong>
 						<Textarea value={text} disabled={!settings} onChange={setText} />
 					</>

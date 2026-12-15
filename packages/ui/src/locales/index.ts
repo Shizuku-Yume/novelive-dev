@@ -17,6 +17,7 @@ import en_shell from './en/shell.json'
 import en_source from './en/source.json'
 import en_studio from './en/studio.json'
 import en_welcome from './en/welcome.json'
+import en_writer from './en/writer.json'
 import ja_assets from './ja/assets.json'
 import ja_create from './ja/create.json'
 import ja_format from './ja/format.json'
@@ -36,6 +37,7 @@ import ja_shell from './ja/shell.json'
 import ja_source from './ja/source.json'
 import ja_studio from './ja/studio.json'
 import ja_welcome from './ja/welcome.json'
+import ja_writer from './ja/writer.json'
 import zhCN_assets from './zh-CN/assets.json'
 import zhCN_create from './zh-CN/create.json'
 import zhCN_format from './zh-CN/format.json'
@@ -55,6 +57,7 @@ import zhCN_shell from './zh-CN/shell.json'
 import zhCN_source from './zh-CN/source.json'
 import zhCN_studio from './zh-CN/studio.json'
 import zhCN_welcome from './zh-CN/welcome.json'
+import zhCN_writer from './zh-CN/writer.json'
 import zhTW_assets from './zh-TW/assets.json'
 import zhTW_create from './zh-TW/create.json'
 import zhTW_format from './zh-TW/format.json'
@@ -74,6 +77,7 @@ import zhTW_shell from './zh-TW/shell.json'
 import zhTW_source from './zh-TW/source.json'
 import zhTW_studio from './zh-TW/studio.json'
 import zhTW_welcome from './zh-TW/welcome.json'
+import zhTW_writer from './zh-TW/writer.json'
 
 export const locales = ['zh-CN', 'zh-TW', 'en', 'ja'] as const
 export type Locale = (typeof locales)[number]
@@ -223,6 +227,15 @@ const catalogs = [
 	[
 		'shell',
 		{ 'zh-CN': zhCN_shell, 'zh-TW': zhTW_shell, en: en_shell, ja: ja_shell },
+	],
+	[
+		'writer',
+		{
+			'zh-CN': zhCN_writer,
+			'zh-TW': zhTW_writer,
+			en: en_writer,
+			ja: ja_writer,
+		},
 	],
 ] as const satisfies readonly (readonly [string, Record<Locale, Catalog>])[]
 

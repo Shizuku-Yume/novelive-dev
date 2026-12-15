@@ -60,36 +60,6 @@ import s from './Create.module.css'
 const draftKey = 'novelive.create.return'
 type Navigation = { go: (path: string) => void; back: () => void }
 
-// Settings owns provider editing. Keep the return target alive while that route is wired.
-export function Models({
-	go,
-	hasModel,
-}: {
-	go: (path: string) => void
-	hasModel: boolean
-}) {
-	const { t } = useTranslation('create')
-	const [params] = useSearchParams()
-	const creating = params.get('returnTo') === '/create'
-	const label = creating ? t('新建作品') : t('书库')
-	return (
-		<StandardPage
-			title={t('模型与供应商')}
-			parentLabel={label}
-			onBack={() => go(creating ? '/create?resume=1' : '/')}
-		>
-			<Card>
-				{creating && <strong>{t('配好模型后回到新建作品')}</strong>}
-				<p>
-					{hasModel
-						? t('请检查文字与图片模型的配置')
-						: t('开始制作前，请先配置可用的模型。')}
-				</p>
-			</Card>
-		</StandardPage>
-	)
-}
-
 const basename = (p: string) => p.split(/[\\/]/).pop() ?? ''
 function initial(restore: boolean): Draft {
 	const saved = restore && sessionStorage.getItem(draftKey)

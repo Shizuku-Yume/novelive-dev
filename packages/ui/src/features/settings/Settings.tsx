@@ -24,6 +24,7 @@ export function useSettings(syncLanguage: boolean) {
 		}
 	}
 	return {
+		config,
 		ready,
 		canFinishWelcome: ready && Boolean(config),
 		theme,

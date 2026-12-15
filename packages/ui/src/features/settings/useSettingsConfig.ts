@@ -1,6 +1,12 @@
 import type { CommandOutput } from '@novelive/creator/contract'
 import { useEffect, useState } from 'react'
-import { hostState, onCreatorDown, onCreatorReady, readConfig } from './api'
+import {
+	hostState,
+	onConfigChanged,
+	onCreatorDown,
+	onCreatorReady,
+	readConfig,
+} from './api'
 
 export function useSettingsConfig() {
 	const [config, setConfig] = useState<CommandOutput<'config.get'>>()
@@ -14,6 +20,7 @@ export function useSettingsConfig() {
 			const value = await readConfig()
 			if (active && revision === current) setConfig(value)
 		}
+		const offConfig = onConfigChanged(load)
 		const offReady = onCreatorReady(load)
 		const offDown = onCreatorDown(() => {
 			revision++
@@ -24,6 +31,7 @@ export function useSettingsConfig() {
 		})
 		return () => {
 			active = false
+			offConfig()
 			offReady()
 			offDown()
 		}
