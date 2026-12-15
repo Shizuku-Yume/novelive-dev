@@ -146,27 +146,27 @@ packages/creator/src/app/handlers/work-settings.ts:180:28 lint/style/useTemplate
     182 182 │                   ensureRevision(
   
 
-packages/creator/src/app/handlers/writer.ts:106:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+packages/creator/src/app/host/crew-bridge.ts:147:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━
 
   i Template literals are preferred over string concatenation.
   
-    104 │ 				} catch (error) {
-    105 │ 					if (!(error instanceof SyntaxError)) throw error
-  > 106 │ 					invalid('预设文件 JSON 无效：' + error.message)
-        │ 					        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    107 │ 				}
-    108 │ 				if (!writerPreset.check(value))
+    145 │ 				prefs().writerOverride ?? (await config.resolveWriterDefaults()),
+    146 │ 			update: (change, options) =>
+  > 147 │ 				ctx.project.locks.withLock('settings:' + ctx.workId, async () => {
+        │ 				                           ^^^^^^^^^^^^^^^^^^^^^^^^
+    148 │ 					const before = await writerConfigStore.read()
+    149 │ 					const next = change(before)
   
   i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
   
   i Unsafe fix: Use a template literal.
   
-    104 104 │           } catch (error) {
-    105 105 │             if (!(error instanceof SyntaxError)) throw error
-    106     │ - → → → → → invalid('预设文件·JSON·无效：'·+·error.message)
-        106 │ + → → → → → invalid(`预设文件·JSON·无效：${error.message}`)
-    107 107 │           }
-    108 108 │           if (!writerPreset.check(value))
+    145 145 │           prefs().writerOverride ?? (await config.resolveWriterDefaults()),
+    146 146 │         update: (change, options) =>
+    147     │ - → → → → ctx.project.locks.withLock('settings:'·+·ctx.workId,·async·()·=>·{
+        147 │ + → → → → ctx.project.locks.withLock(`settings:${ctx.workId}`,·async·()·=>·{
+    148 148 │             const before = await writerConfigStore.read()
+    149 149 │             const next = change(before)
   
 
 packages/creator/src/app/handlers/alerts.ts:51:15 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
@@ -487,7 +487,7 @@ packages/creator/src/app/host/config.ts:30:60 lint/style/noNonNullAssertion ━�
 
 The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
 Diagnostics not shown: 327.
-Checked 1251 files in 283ms. No fixes applied.
+Checked 1254 files in 562ms. No fixes applied.
 Found 173 warnings.
 Found 174 infos.
 $ vitest run
@@ -495,10 +495,10 @@ $ vitest run
  RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-42-dot
 
 
- Test Files  134 passed (134)
-      Tests  1789 passed (1789)
-   Start at  11:40:00
-   Duration  36.53s (tests 75%, import 16%, transform 9%)
+ Test Files  135 passed (135)
+      Tests  1795 passed (1795)
+   Start at  12:04:11
+   Duration  116.62s (tests 86%, import 10%, transform 3%)
 
 $ pnpm --filter @novelive/desktop build
 $ electron-vite build
@@ -514,63 +514,63 @@ out/main/chunks/hash-RwksDas4.js                                   0.50 kB
 out/main/chunks/headers-dI3nc1Mq.js                                0.67 kB
 out/main/chunks/github-copilot-headers-eBo5GwLf.js                 0.85 kB
 out/main/chunks/abort-signals-DeiSNi7A.js                          0.97 kB
-out/main/chunks/import-errors-BhnxbhAu.js                          1.10 kB
+out/main/chunks/import-errors-BJ0T14XY.js                          1.10 kB
 out/main/chunks/openrouter-cost-2NkAUD0d.js                        1.15 kB
-out/main/chunks/main-visual-BpeiOyKE.js                            1.36 kB
-out/main/chunks/typesafe-system-one-CUAtEF4X.js                    1.86 kB
-out/main/chunks/cloudflare-workers-ai-system-one-DKRj3T2W.js       2.59 kB
+out/main/chunks/main-visual-BJ2LNknJ.js                            1.36 kB
+out/main/chunks/typesafe-system-one-BQJujZ1s.js                    1.86 kB
+out/main/chunks/cloudflare-workers-ai-system-one-D1tS-TtE.js       2.59 kB
 out/main/chunks/provider-retry-WJkqjyes.js                         3.20 kB
 out/main/chunks/classifier-shared-CAWUuw1b.js                      3.48 kB
 out/main/chunks/accent-BdFxMic_.js                                 3.67 kB
 out/main/chunks/error-body-D_ycucCI.js                             3.67 kB
-out/main/chunks/rules-TM1o8h4l.js                                  3.81 kB
-out/main/chunks/illustrations-CVk_ngLY.js                          4.18 kB
-out/main/chunks/inspect-ZRMxTLme.js                                4.56 kB
+out/main/chunks/rules-Bwaz05kE.js                                  3.81 kB
+out/main/chunks/illustrations-Nd0G-cvz.js                          4.18 kB
+out/main/chunks/inspect-DeFoZRQQ.js                                4.56 kB
 out/main/chunks/system-one-shared-7P29Tsc1.js                      5.52 kB
-out/main/chunks/openrouter-images-CLGpowjt.js                      5.56 kB
-out/main/chunks/openai-decisions-Bak7NwkL.js                       6.28 kB
-out/main/chunks/sources-BtRZjBQi.js                                6.40 kB
-out/main/chunks/settings-DUFcv5ql.js                               7.48 kB
-out/main/chunks/project-R5HpZs5s.js                                9.57 kB
-out/main/chunks/multipart-parser-Bdren80D.js                      10.82 kB
-out/main/chunks/library-BvTMycdH.js                               11.56 kB
-out/main/chunks/pi-messages-DTenoQFy.js                           11.64 kB
-out/main/chunks/openai-responses-j0BDPbLF.js                      14.69 kB
-out/main/chunks/editor-BB9GOju_.js                                14.82 kB
-out/main/chunks/google-generative-ai-CRmEM3GY.js                  14.86 kB
-out/main/chunks/azure-openai-responses-CBvCpYEw.js                15.15 kB
-out/main/chunks/google-vertex-DIxxCjWP.js                         17.08 kB
-out/main/chunks/docx-BbwTObp2.js                                  19.59 kB
+out/main/chunks/openrouter-images-C4n2vEFt.js                      5.56 kB
+out/main/chunks/openai-decisions-fdf5dHcg.js                       6.28 kB
+out/main/chunks/sources-QnGbHhgI.js                                6.40 kB
+out/main/chunks/settings-Cz0gISYp.js                               7.48 kB
+out/main/chunks/project-BoilYtx8.js                                9.59 kB
+out/main/chunks/multipart-parser-CkTxTaph.js                      10.82 kB
+out/main/chunks/library-CVbhViVk.js                               11.56 kB
+out/main/chunks/pi-messages-C3PXwSkX.js                           11.64 kB
+out/main/chunks/editor-CKKDDgrR.js                                14.31 kB
+out/main/chunks/openai-responses-69pi7PA8.js                      14.69 kB
+out/main/chunks/google-generative-ai-DgrsMvh3.js                  14.86 kB
+out/main/chunks/azure-openai-responses-DqB1HrQT.js                15.15 kB
+out/main/chunks/google-vertex-Catqi892.js                         17.08 kB
+out/main/chunks/docx-Bf6RFhAG.js                                  19.59 kB
 out/main/chunks/transform-messages-BfG3QJnG.js                    22.40 kB
-out/main/chunks/revisions-CBb_oG0J.js                             23.32 kB
-out/main/chunks/join-Bo7WsSpj.js                                  25.52 kB
+out/main/chunks/revisions-BVtElkf1.js                             23.15 kB
+out/main/chunks/join-CNFqA1zN.js                                  25.52 kB
 out/main/chunks/streaming-json-6gNt-JGQ.js                        25.65 kB
-out/main/chunks/mistral-conversations-BOG6yITj.js                 26.67 kB
+out/main/chunks/mistral-conversations-CZcbXyCy.js                 26.67 kB
 out/main/chunks/openai-responses-shared-C9ZwCVQe.js               28.16 kB
-out/main/chunks/wizard-C8553d59.js                                39.47 kB
+out/main/chunks/wizard-Dqv03XoS.js                                39.47 kB
 out/main/chunks/index-H11Ra5xU.js                                 39.53 kB
-out/main/chunks/models-CvgtpfVv.js                                50.31 kB
-out/main/chunks/openai-completions-BJAh-HET.js                    50.39 kB
-out/main/chunks/openai-codex-responses-jPgyx_kq.js                53.20 kB
-out/main/chunks/node-wq81hzo0.js                                  90.21 kB
-out/main/chunks/markdown-Cs5VyCKU.js                             176.07 kB
-out/main/index.js                                                227.48 kB
-out/main/chunks/src-D0viKtks.js                                  241.22 kB
-out/main/chunks/anthropic-messages-C7U9eJCi.js                   570.57 kB
-out/main/chunks/chain-D3jOcJYw.js                                947.00 kB
+out/main/chunks/models-CXdj-TId.js                                50.31 kB
+out/main/chunks/openai-completions-DHqIRU_r.js                    50.39 kB
+out/main/chunks/openai-codex-responses-BLzDiBb-.js                53.20 kB
+out/main/chunks/node-JaimrLuv.js                                  90.21 kB
+out/main/chunks/markdown-D2DLQrR2.js                             176.07 kB
+out/main/index.js                                                227.76 kB
+out/main/chunks/src-CGykQdDF.js                                  241.22 kB
+out/main/chunks/anthropic-messages-TnyOgFfc.js                   570.57 kB
+out/main/chunks/chain-C1dm7Osx.js                                949.17 kB
 out/main/chunks/client-B_wyAP3K.js                               954.72 kB
-out/main/chunks/google-shared-D4_Yqt-b.js                      1,522.79 kB
-out/main/creator.js                                           10,376.83 kB
-✓ built in 6.22s
+out/main/chunks/google-shared-D06zfk2Q.js                      1,522.79 kB
+out/main/creator.js                                           10,395.51 kB
+✓ built in 16.14s
 vite v7.2.7 building ssr environment for production...
 transforming...
 ✓ 71 modules transformed.
 rendering chunks...
-out/preload/index.cjs  253.29 kB
-✓ built in 267ms
+out/preload/index.cjs  253.99 kB
+✓ built in 507ms
 vite v7.2.7 building client environment for production...
 transforming...
-✓ 3555 modules transformed.
+✓ 3556 modules transformed.
 rendering chunks...
 ../../apps/desktop/out/renderer/index.html                                                             0.48 kB
 ../../apps/desktop/out/renderer/assets/novelive-mark-FmVJrgOQ.svg                                      1.98 kB
@@ -579,8 +579,8 @@ rendering chunks...
 ../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-C1J5PCl_.woff2                    4.47 kB
 ../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-CUqMx5-1.woff2                    4.55 kB
 ../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-BLrFBAHj.woff2             4.65 kB
-../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-Cp8QQjQf.woff2             4.74 kB
 ../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DxwlvJEc.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-Cp8QQjQf.woff2             4.74 kB
 ../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-BoRV6lzK.woff2                         5.23 kB
 ../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-CHUG9PD8.woff2                         5.24 kB
 ../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-CM4qok81.woff2                         5.28 kB
@@ -652,19 +652,19 @@ rendering chunks...
 ../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-CaN3BSiH.woff              1,596.72 kB
 ../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-D4PLyfcv.woff              1,605.44 kB
 ../../apps/desktop/out/renderer/assets/index-CSPkUd7z.css                                              1.11 kB
-../../apps/desktop/out/renderer/assets/index-CwdSj8tB.css                                            258.88 kB
-../../apps/desktop/out/renderer/assets/CanvasPool-ImQcMa9a.js                                          6.30 kB
-../../apps/desktop/out/renderer/assets/getTexelRangeRects-CLKYqVpC.js                                 19.09 kB
-../../apps/desktop/out/renderer/assets/webworkerAll-NudVOZRR.js                                       34.30 kB
-../../apps/desktop/out/renderer/assets/CanvasRenderer-w1OsUxuD.js                                     44.13 kB
-../../apps/desktop/out/renderer/assets/BitmapFont-C_CfU-6G.js                                         95.63 kB
-../../apps/desktop/out/renderer/assets/browserAll-DggdT9xI.js                                        102.79 kB
-../../apps/desktop/out/renderer/assets/WebGPURenderer-DQ3iQifb.js                                    123.77 kB
-../../apps/desktop/out/renderer/assets/RenderTargetSystem-CaYUsz4_.js                                127.56 kB
-../../apps/desktop/out/renderer/assets/WebGLRenderer-tzGB7ElS.js                                     152.23 kB
-../../apps/desktop/out/renderer/assets/index-Bkao65TN.js                                             991.38 kB
-../../apps/desktop/out/renderer/assets/index-DaA_-C4n.js                                           2,551.39 kB
-✓ built in 4.09s
+../../apps/desktop/out/renderer/assets/index-qFVIbIlf.css                                            259.27 kB
+../../apps/desktop/out/renderer/assets/CanvasPool-C6oYuBSO.js                                          6.30 kB
+../../apps/desktop/out/renderer/assets/getTexelRangeRects-D6IWJOQ0.js                                 19.09 kB
+../../apps/desktop/out/renderer/assets/webworkerAll-DQDDHRNC.js                                       34.30 kB
+../../apps/desktop/out/renderer/assets/CanvasRenderer-BfdcOQdE.js                                     44.13 kB
+../../apps/desktop/out/renderer/assets/BitmapFont-Bp_CnMfE.js                                         95.63 kB
+../../apps/desktop/out/renderer/assets/browserAll-Cd58NB9s.js                                        102.79 kB
+../../apps/desktop/out/renderer/assets/WebGPURenderer-DwZ9J4Gl.js                                    123.77 kB
+../../apps/desktop/out/renderer/assets/RenderTargetSystem-B30W4j_y.js                                127.56 kB
+../../apps/desktop/out/renderer/assets/WebGLRenderer-CiNl-vPR.js                                     152.23 kB
+../../apps/desktop/out/renderer/assets/index-C58y0mm1.js                                             991.38 kB
+../../apps/desktop/out/renderer/assets/index-D_aqRPCQ.js                                           2,557.83 kB
+✓ built in 10.98s
 $ node scripts/check-boundaries.mjs
 === Creator Layer Mapping ===
   agent-runtime/              ->  agent-runtime

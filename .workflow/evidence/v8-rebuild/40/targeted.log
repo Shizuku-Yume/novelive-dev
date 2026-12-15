@@ -1,0 +1,53 @@
+
+Running 9 tests using 1 worker
+
+(node:1540231) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+Downloading Electron binary...
+(node:1540246) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+
+    创作端已就绪NOVELIVE书库当前作品雾港夜色第一卷 · 2 / 2 章制作台空闲 · 7设定集原文剧本试玩空闲队列中有 1 部作品亮色暗色跟随系统设定集雾港夜色角色地点插图画风世界与术语原文待确认让制作组改第一卷第二卷 海港灯影全部章节截至 第一章 旧校舍走廊截至 第二章 雨中的提灯主要角色爱丽丝第一章 旧校舍走廊其他角色新造型候选出现位置第一章 旧校舍走廊 · 1 场爱丽丝已确认本作品别名Alice身份雨夜提灯来到旧校舍的少女旅人性格冷静细致、温和坚定说话方式轻声细语但条理清晰外貌深色长风衣与暖白衬衣，金色及肩短发，手提复古提灯外形锚点金色及肩短发 · 深青色风衣 · 复古铜框提灯造型与表情上传参考资料深青色风衣配暖白内搭微微颔首露出浅笑新造型候选出现位置第一章 旧校舍走廊 · 1 场
+  
+
+ []
+  ✘  1 tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 (28.0s)
+(node:1541476) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  2 tests/e2e-v8/bible.spec.ts:192:1 › C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回读 (3.9s)
+  ✓  3 tests/e2e-v8/library.spec.ts:11:1 › S06–08 · 四语即时切换、两种用途、三种空态与免模型安装入口 (6.3s)
+  ✓  4 tests/e2e-v8/library.spec.ts:75:1 › C02/C03/C44 R:595–596 · 真实制作、目录、指定章、分享与失联重定位 (10.8s)
+  ✓  5 tests/e2e-v8/library.spec.ts:162:1 › 书库与系列各自超过 20 条才启用搜索，批量移除不删原文 (4.4s)
+  ✓  6 tests/e2e-v8/player.spec.ts:15:1 › S24 S25 · B15 · 首章试玩、后续章与安装作品 (42.7s)
+  ✓  7 tests/e2e-v8/player.spec.ts:176:1 › S43 · 只响应实际交付的当前发布和图层 (17.0s)
+  ✓  8 tests/e2e-v8/player.spec.ts:206:1 › S47 R625 · 目录包不可玩，升级后查看和清理旧版存档 (10.8s)
+  ✓  9 tests/e2e-v8/player.spec.ts:314:1 › S41 · 首章背景失败耗尽后，用正式落盘的占位进入真实门禁 (8.7s)
+
+
+  1) tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 ────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 7
+
+    Call Log:
+    - Timeout 20000ms exceeded while waiting on the predicate
+
+      46 | 			await expect
+      47 | 				.poll(() => pane.evaluate((el) => el.scrollHeight - el.clientHeight))
+    > 48 | 				.toBe(0)
+         | 				 ^
+      49 | 			await expect(pane.locator('[data-tile-variant="portrait"]')).toHaveCSS(
+      50 | 				'width',
+      51 | 				'180px',
+        at /home/shizuku/Project/Novelive-worktrees/v8-40-dot/tests/e2e-v8/bible.spec.ts:48:6
+        at onStudio (/home/shizuku/Project/Novelive-worktrees/v8-40-dot/tests/e2e-v8/support/studio.ts:95:3)
+        at /home/shizuku/Project/Novelive-worktrees/v8-40-dot/tests/e2e-v8/bible.spec.ts:12:2
+
+    Error Context: ../../../../../tmp/v8-playwright/results-1540231-1797307718004/bible-R611–613-·-设定集、素材与出处/error-context.md
+
+  1 failed
+    tests/e2e-v8/bible.spec.ts:11:1 › R611–613 · 设定集、素材与出处 ─────────────────────────────────────────
+  8 passed (2.2m)
+exit=1
