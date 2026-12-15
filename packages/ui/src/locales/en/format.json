@@ -185,6 +185,8 @@
 	"模型服务余额或额度不足，无法继续执行。": "The model service balance or quota is insufficient to continue.",
 	"模型没能给出正文结果，请重试。": "The model did not produce a result. Please try again.",
 	"模型用完了推理额度，未返回答案。请尝试其他模型。": "The model used up its reasoning budget and returned no answer. Try another model.",
+	"模型服务暂时不可用，请等待服务恢复或更换模型。": "Model service unavailable. Wait for service to resume or switch models.",
+	"模型请求过于频繁，请稍后再试或降低并发数。": "Too many requests. Wait a while or lower the concurrency limit.",
 	"模型请求的配置无效，请在设置中检查模型参数。": "The model request configuration is invalid. Check the model parameters in Settings.",
 	"模型输出陷入重复循环，已自动中止。": "The model output fell into a repetition loop and was aborted automatically.",
 	"模型返回了无法理解的回复，请重试。": "The model returned an unreadable response. Please try again.",

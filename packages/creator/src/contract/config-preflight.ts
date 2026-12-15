@@ -69,23 +69,21 @@ export const preflightRoleSchema = obj({
 })
 export type PreflightRole = Static<typeof preflightRoleSchema>
 
+export const preflightIssueSchema = obj({
+	role: str(),
+	stepId: opt(str()),
+	capability: str(),
+	code: str(),
+	settingRoute: str(),
+	actions: arr(str()),
+})
+export type PreflightIssue = Static<typeof preflightIssueSchema>
 export const preflightResultSchema = obj({
 	planRevision: opt(str()),
 	steps: opt(arr(preflightRoleSchema)),
-	problems: opt(
-		arr(
-			obj({
-				role: str(),
-				stepId: opt(str()),
-				capability: str(),
-				code: str(),
-				settingRoute: str(),
-				actions: arr(str()),
-			}),
-		),
-	),
+	problems: opt(arr(preflightIssueSchema)),
 	roles: arr(preflightRoleSchema),
-	// True when no role carries any problem.
+	// Scoped checks only block on the effective production steps; the global table reports every role.
 	ok: bool(),
 })
 export type PreflightResult = Static<typeof preflightResultSchema>

@@ -1,4 +1,5 @@
 import { getOverflowPatterns } from '@earendil-works/pi-ai'
+import type { FailureExecution } from '../contract/refs'
 
 export type RuntimeErrorCode =
 	| 'tool_loop_stall'
@@ -9,6 +10,8 @@ export type RuntimeErrorCode =
 	| 'insufficient_balance'
 	| 'content_policy'
 	| 'model_unsupported'
+	| 'rate_limited'
+	| 'service_unavailable'
 	| 'network_error'
 	| 'aborted'
 	| 'invalid_state'
@@ -19,9 +22,11 @@ export type RuntimeErrorAction =
 	| 'switch_model'
 	| 'open_settings'
 	| 'desensitize_confirm'
+	| 'verify_delivery'
 	| 'none'
 
 export interface StructuredRuntimeError {
+	execution?: FailureExecution
 	code: RuntimeErrorCode
 	title: string
 	message: string
@@ -131,20 +136,17 @@ const NETWORK_ERROR_CODES: Record<string, true> = {
 	UND_ERR_SOCKET: true,
 }
 
+const RATE_LIMIT = /rate[_ -]?limit|too many requests|限流|请求过于频繁/i
+const SERVICE_FAILURE =
+	/service[_ -]?unavailable|bad gateway|gateway timeout|overload|服务不可用|服务过载/i
+
 const NETWORK_ERROR_PATTERNS: readonly RegExp[] = [
 	/fetch failed/i,
 	/network[_ -]?error/i,
-	/connection (?:reset|refused|closed|terminated|dropped)/i,
+	/connection (?:error|reset|refused|closed|terminated|dropped)/i,
 	/socket hang up/i,
 	/timed? ?out/i,
 	/timeout/i,
-	/rate[_ -]?limit/i,
-	/too many requests/i,
-	/service[_ -]?unavailable/i,
-	/bad gateway/i,
-	/gateway timeout/i,
-	/overload/i,
-	/temporar(?:y|ily)/i,
 	/stream ended/i,
 	/unexpected eof/i,
 	/malformed server-sent event/i,
@@ -154,8 +156,6 @@ const NETWORK_ERROR_PATTERNS: readonly RegExp[] = [
 	/etimedout/i,
 	/网络/,
 	/超时/,
-	/限流/,
-	/服务不可用/,
 	/连接失败/,
 ]
 
@@ -247,17 +247,14 @@ function collectErrorInfo(
 	if (seen.has(error)) return
 	seen.add(error)
 
-	if (error instanceof Error) {
-		if (error.name) info.names.push(error.name)
-		if (error.message) {
-			info.messages.push(error.message)
-			const status = parseStatusFromMessage(error.message)
-			if (status !== undefined) info.statuses.push(status)
-		}
-	}
-
+	if (error instanceof Error && error.name) info.names.push(error.name)
 	const record = error as Record<string, unknown>
+	for (const key of ['status', 'statusCode']) {
+		const value = readRecordNumber(record, key)
+		if (value !== undefined) info.statuses.push(value)
+	}
 	for (const key of [
+		'message',
 		'code',
 		'type',
 		'reason',
@@ -265,15 +262,9 @@ function collectErrorInfo(
 		'errorMessage',
 	]) {
 		const value = readRecordString(record, key)
-		if (value) {
-			if (key === 'code' || key === 'type') info.codes.push(value)
-			info.messages.push(value)
-		}
-	}
-
-	for (const key of ['status', 'statusCode']) {
-		const value = readRecordNumber(record, key)
-		if (value !== undefined) info.statuses.push(value)
+		if (!value) continue
+		if (key === 'code' || key === 'type') info.codes.push(value)
+		collectErrorInfo(value, info, seen, depth + 1)
 	}
 
 	if ('cause' in record && record.cause !== undefined) {
@@ -429,20 +420,49 @@ export function classifyRuntimeError(error: unknown): StructuredRuntimeError {
 	}
 
 	if (
+		primaryStatus === 429 ||
+		(primaryStatus === undefined && RATE_LIMIT.test(combined))
+	) {
+		return {
+			code: 'rate_limited',
+			title: '模型请求过于频繁',
+			message: '模型服务暂时限制了请求频率。',
+			suggestion:
+				'请等限流解除，或在设置中降低并发数。核实本次请求未交付后再重试。',
+			actions: ['retry', 'open_settings'],
+			retryable: true,
+			...(details ? { details } : {}),
+		}
+	}
+
+	if (
+		(primaryStatus !== undefined && primaryStatus >= 500) ||
+		(primaryStatus === undefined && SERVICE_FAILURE.test(combined))
+	) {
+		return {
+			code: 'service_unavailable',
+			title: '模型服务暂时不可用',
+			message: '模型服务端未能完成响应。',
+			suggestion:
+				'请等待服务恢复或更换模型，先核对本次请求是否已交付，避免重复发送。',
+			actions: ['switch_model', 'retry'],
+			retryable: true,
+			...(details ? { details } : {}),
+		}
+	}
+
+	if (
 		hasNetworkCode ||
 		primaryStatus === 408 ||
 		primaryStatus === 409 ||
-		primaryStatus === 429 ||
-		(primaryStatus !== undefined && primaryStatus >= 500) ||
 		NETWORK_ERROR_PATTERNS.some((pattern) => pattern.test(combined))
 	) {
 		return {
 			code: 'network_error',
-			title: '网络连接或模型服务暂时异常',
-			message: '请求模型服务时出现网络波动、超时、限流或服务端临时故障。',
-			suggestion:
-				'请检查网络连接并稍后重试；若持续失败，可切换备用模型或服务节点。',
-			actions: ['retry', 'switch_model'],
+			title: '模型服务连接中断',
+			message: '连接模型服务时发生网络故障或超时。',
+			suggestion: '请检查网络连接和接口地址，核实本次请求未交付后再重试。',
+			actions: ['retry'],
 			retryable: true,
 			...(details ? { details } : {}),
 		}

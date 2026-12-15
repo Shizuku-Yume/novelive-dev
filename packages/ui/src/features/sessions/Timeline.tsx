@@ -9,12 +9,14 @@ import type {
 import { Quote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import {
 	ActionCard,
 	Button,
 	type ChatMessageItem,
 	CREW_ROLE_META,
 	DecisionCard,
+	Details,
 	MessageList,
 	Textarea,
 } from '../../kit'
@@ -199,7 +201,8 @@ export function Timeline({
 	settings,
 }: Props) {
 	const { t } = useTranslation('sessions')
-	const { SourceLink } = useSessions()
+	const { SourceLink, closeWork } = useSessions()
+	const go = useNavigate()
 	const { session, entries, proposals, relatedProposals } = detail
 	const { role, sessionId, workId, tailEntryId } = session
 	const messages: ChatMessageItem[] = []
@@ -213,8 +216,14 @@ export function Timeline({
 					interruptedExecutionId: session.executionId,
 				})
 		}, t('请核对交付凭据，只有当前未交付的尾轮可以重试。'))
+	const unverified = entries.some(
+		(e) =>
+			e.card?.error?.actions.includes('verify_delivery') &&
+			e.executionId === session.executionId,
+	)
 	const canRetry =
 		!!tailEntryId &&
+		!unverified &&
 		(session.status === 'error' || session.status === 'interrupted')
 	const seen = new Set<string>()
 	const proposalCard = (proposal: CrewProposalDto) => {
@@ -292,6 +301,9 @@ export function Timeline({
 		const proposal = proposals.find((p) => p.entryId === entryId)
 		const change = card?.change
 		const err = card?.error
+		const failedInput = err?.execution?.taskId
+			? entries.find((e) => e.entryId === err.execution?.taskId)
+			: undefined
 		// Filter bare internal sync entries without user-facing cards or proposals.
 		if (
 			entry.kind === 'sync' &&
@@ -333,12 +345,32 @@ export function Timeline({
 					<div className={s.decisionActions}>
 						{display(err?.message, t('请检查设置后重试'))}{' '}
 						{display(err?.suggestion)}
+						{err?.actions.includes('verify_delivery') && (
+							<Details summary={t('核对本次请求')} size="compact">
+								<div data-execution-id={err.execution?.executionId}>
+									{display(failedInput?.displaySummary ?? failedInput?.text)}
+								</div>
+								{t('交付情况未核实，请先核对服务商记录，避免重复发送。')}
+							</Details>
+						)}
 						<div className={s.actions}>
 							{(!err ||
 								err.actions.includes('open_settings') ||
 								err.actions.includes('switch_model')) && (
-								<Button size="sm" onClick={settings}>
-									{t('这个成员的设置')}
+								<Button
+									size="sm"
+									onClick={
+										err?.code === 'rate_limited'
+											? () => {
+													closeWork(workId)
+													go('/settings')
+												}
+											: settings
+									}
+								>
+									{err?.code === 'rate_limited'
+										? t('前往设置，调整制作高级选项')
+										: t('这个成员的设置')}
 								</Button>
 							)}
 						</div>

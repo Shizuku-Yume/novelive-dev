@@ -58,6 +58,8 @@
 	"补充要求": "Additional instructions",
 	"讨论": "Discuss",
 	"讨论本章": "Discuss chapter",
+	"请在「{{role}}」的职务设置中启用必需的交付工具": "Enable the required tool in the settings for {{role}}",
+	"请在模型与供应商设置中配置图片模型": "Configure an image model in Models and providers",
 	"请检查模型设置": "Check model settings.",
 	"进行中": "In progress",
 	"连续制作": "Production",

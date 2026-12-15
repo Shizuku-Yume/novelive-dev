@@ -26,6 +26,7 @@ import {
 } from '../../domain/settings'
 import { readProjectedSteps } from './board'
 import { toSessionSummaryDto, toWorkflowPlanDto } from './dto'
+import { requireProductionReady } from './preflight'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
 function refreshReview(
@@ -349,6 +350,11 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							'conflict',
 							'只作参考的章节不参与制作。',
 						)
+					if (input.startProduction !== false)
+						await requireProductionReady(ctx, project, {
+							workId: input.workId,
+							chapterId: input.chapterId,
+						})
 					const updated = project.store.updateChapterStatus(
 						input.workId,
 						input.chapterId,

@@ -53,7 +53,11 @@ export {
 export { applyReplacements, parseImportedRegexRules } from '../infra/config'
 export { catalogCapabilities, catalogModel, vendor } from './catalog'
 export { type ConfigCipher, createAesGcmCipher } from './cipher'
-export { computePreflight } from './preflight-compute'
+export {
+	computePreflight,
+	type PreflightScope,
+	toolProblems,
+} from './preflight-compute'
 export {
 	imageModel,
 	type ResolvedRoleBinding,

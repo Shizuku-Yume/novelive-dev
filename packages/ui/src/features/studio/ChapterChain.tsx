@@ -100,6 +100,7 @@ export function ChapterChain({
 									key={step.stepId}
 									variant="unstyled"
 									className={s.step}
+									title={display(step.lastResult)}
 									disabled={!clickable}
 									onClick={() => {
 										if (!step.sessionId || !step.role) return
@@ -117,6 +118,9 @@ export function ChapterChain({
 											<RoleAvatar role={step.role} size="sm" />
 											<span>{CREW_ROLE_META[step.role].label}</span>
 										</span>
+									)}
+									{step.action && (
+										<span className={s.stepAction}>{display(step.action)}</span>
 									)}
 									<StatusWord
 										tone={step.status === 'failed' ? 'danger' : 'neutral'}

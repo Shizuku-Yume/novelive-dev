@@ -1,10 +1,11 @@
-import { CHAPTER_PIPELINE_STEP_IDS, evaluateChapterPlan } from '../../crew'
+import { evaluateChapterPlan } from '../../crew'
 import {
 	type ChapterRecord,
 	createDisplayTextResolver,
 	type DomainProject,
 } from '../../domain'
 import { chaptersPage, stepRows } from '../../domain/board'
+import { latestCheck } from '../../domain/settings'
 import { CREW_TOOL_DISPLAY_OPTIONS } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -24,12 +25,16 @@ export function readProjectedSteps(
 			'SELECT chapter_id FROM chapter WHERE work_id=? AND participates_in_adaptation=1 ORDER BY seq,chapter_id LIMIT 1',
 		)
 		.get(workId)
-	const ids = [
-		...CHAPTER_PIPELINE_STEP_IDS,
-		'chapter_publish',
-		...(first?.chapter_id === chapter.chapterId ? ['ch1_playtest'] : []),
-	]
-	return stepRows(
+	// 调度按计划执行章节实例；发布和首章试玩是两个收尾步骤。
+	const ids = plan.steps
+		.filter(
+			(s) =>
+				s.options?.kind === 'custom_check' || s.stepId.startsWith('chapter_'),
+		)
+		.map((s) => s.stepId)
+	if (!plan.stepMap.chapter_publish) ids.push('chapter_publish')
+	if (first?.chapter_id === chapter.chapterId) ids.push('ch1_playtest')
+	const rows = stepRows(
 		project,
 		chapter,
 		ids.map((stepId) => {
@@ -42,6 +47,24 @@ export function readProjectedSteps(
 		}),
 		resolve,
 	)
+	return rows.map((row) => {
+		const step = plan.stepMap[row.stepId]
+		if (step?.options?.kind !== 'custom_check') return row
+		const action = resolve(String(step.options.requirement))
+		const receipt = latestCheck(project, workId, chapter.chapterId, step)
+		if (row.status === 'completed' && receipt?.verdict !== 'pass')
+			return {
+				stepId: step.stepId,
+				role: step.role,
+				status: 'pending' as const,
+				action,
+			}
+		return {
+			...row,
+			action,
+			...(receipt ? { lastResult: resolve(receipt.summary) } : {}),
+		}
+	})
 }
 export const boardHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 	capability: 'board',

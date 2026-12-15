@@ -11,6 +11,7 @@ import type {
 	SessionDeltaEvent,
 	StructuredRuntimeErrorDto,
 } from '../../contract'
+import type { FailureExecution } from '../../contract/refs'
 import { ALL_CREW_TOOL_NAMES } from '../../crew'
 import {
 	CREW_ROLES,
@@ -29,15 +30,83 @@ export const CREW_TOOL_DISPLAY_OPTIONS = {
 	toolLabel: crewToolDisplayLabel,
 } as const
 
-export function stripRawErrorFromCard(card: UiCard): UiCard {
+type ErrorContext = {
+	project: DomainProject
+	workId: string
+	sessionId: string
+	executionId?: string
+	taskId?: string
+}
+function failureExecution({
+	project,
+	workId,
+	sessionId,
+	executionId,
+	taskId,
+}: ErrorContext): FailureExecution | undefined {
+	if (!executionId) return
+	const request = project.database
+		.prepare(
+			'SELECT state FROM model_request WHERE execution_id=? AND target_id=? ORDER BY rowid DESC LIMIT 1',
+		)
+		.get(executionId, sessionId)
+	return {
+		workId,
+		sessionId,
+		executionId,
+		taskId,
+		resultUnknown: Boolean(
+			request && request.state !== 'rejected' && request.state !== 'delivered',
+		),
+	}
+}
+
+export function stripRawErrorFromCard(
+	card: UiCard,
+	ctx?: ErrorContext,
+): UiCard {
+	// 错误卡指向产生它的那次执行，而非重新打开会话时的最新一轮。
+	const execution =
+		card.kind === 'error' && card.error && ctx
+			? failureExecution(ctx)
+			: undefined
+	const unknown =
+		execution?.resultUnknown &&
+		(card.error?.code === 'network_error' ||
+			card.error?.code === 'service_unavailable' ||
+			card.error?.code === 'rate_limited')
+	const actions = card.actions?.map((action) => {
+		if (!execution) return action
+		const { workId, sessionId, executionId } = execution
+		return {
+			...action,
+			...(unknown && action.actionType === 'retry'
+				? {
+						actionType: 'verify_delivery' as const,
+						kind: 'secondary' as const,
+						id: 'error_verify_delivery',
+						label: '核对交付凭据',
+					}
+				: {}),
+			payload: {
+				...action.payload,
+				workId,
+				sessionId,
+				executionId,
+			},
+		}
+	})
 	const sanitizedError: StructuredRuntimeErrorDto | undefined = card.error
 		? {
 				code: card.error.code,
 				title: card.error.title,
 				message: card.error.message,
 				suggestion: card.error.suggestion,
-				actions: [...card.error.actions],
-				retryable: card.error.retryable,
+				actions: card.error.actions.map((a) =>
+					unknown && a === 'retry' ? 'verify_delivery' : a,
+				),
+				retryable: !unknown && card.error.retryable,
+				...(execution ? { execution } : {}),
 			}
 		: undefined
 	return {
@@ -50,7 +119,7 @@ export function stripRawErrorFromCard(card: UiCard): UiCard {
 		...(card.fields ? { fields: card.fields } : {}),
 		...(card.badges ? { badges: card.badges } : {}),
 		...(card.assetIds ? { assetIds: card.assetIds } : {}),
-		...(card.actions ? { actions: card.actions } : {}),
+		...(actions ? { actions } : {}),
 		...(sanitizedError ? { error: sanitizedError } : {}),
 	}
 }
@@ -158,8 +227,24 @@ export function createCrewEventProjector(
 					CREW_TOOL_DISPLAY_OPTIONS,
 				)
 			: undefined
+		const session = project?.store.getSession(delta.sessionId)
+		const identity =
+			project && session && resolveDisplay
+				? sessionIdentity(project, session, resolveDisplay, delta.entrySeq)
+				: undefined
 		const cards = delta.cards?.map((card) => {
-			const stripped = stripRawErrorFromCard(card)
+			const stripped = stripRawErrorFromCard(
+				card,
+				project && identity
+					? {
+							project,
+							workId: delta.workId,
+							sessionId: delta.sessionId,
+							executionId: identity.executionId,
+							taskId: identity.taskId,
+						}
+					: undefined,
+			)
 			return resolveDisplay
 				? resolveCardDisplayText(stripped, resolveDisplay)
 				: stripped
@@ -196,11 +281,6 @@ export function createCrewEventProjector(
 			textDelta = resolved.length > 0 ? resolved : undefined
 		}
 
-		const session = project?.store.getSession(delta.sessionId)
-		const identity =
-			project && session && resolveDisplay
-				? sessionIdentity(project, session, resolveDisplay, delta.entrySeq)
-				: undefined
 		const payload: SessionDeltaEvent = {
 			type: 'session.delta',
 			payload: {

@@ -130,6 +130,8 @@ export type ImportFailure = {
 
 /** Structured command error codes introduced for the Agent Crew v2 boundary. */
 export const crewErrorCodes = [
+	'rate_limited',
+	'service_unavailable',
 	'tool_loop_stall',
 	'model_stream_idle',
 	'model_repetition_stall',

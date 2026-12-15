@@ -184,6 +184,9 @@ function mapAgentRuntimeCode(code: string): CommandErrorCode {
 			return 'moderation'
 		case 'model_unsupported':
 			return 'unsupported'
+		case 'rate_limited':
+		case 'service_unavailable':
+			return code
 		case 'network_error':
 			return 'network'
 		case 'aborted':
@@ -229,10 +232,7 @@ function isStructuredCrewSourceError(error: unknown): boolean {
  * Maps AgentRuntimeError, RoleBoundaryError, DomainProjectError, DomainScriptError,
  * DomainAssetError, and unknown failures to sanitized CommandError payloads.
  */
-export function toCrewCommandError(error: unknown): {
-	code: CommandErrorCode
-	message: string
-} {
+export function toCrewCommandError(error: unknown): CommandError {
 	if (typeof error === 'object' && error !== null) {
 		const candidate = error as AgentRuntimeErrorLike & {
 			role?: unknown
@@ -370,6 +370,9 @@ export function toCrewCommandError(error: unknown): {
 			return {
 				code,
 				message: sanitizeCrewErrorMessage(rawMsg, fallbackForCode(code)),
+				...(commandError.check(error) && error.preflight
+					? { preflight: error.preflight }
+					: {}),
 			}
 		}
 	}

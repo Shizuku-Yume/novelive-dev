@@ -49,7 +49,10 @@ function hasSourceParagraphTable(
 export function createCrewModelResolver(
 	config: ConfigStore,
 ): NonNullable<CrewAppDependencies['resolveModel']> {
-	return async (role, context) => {
+	const resolve: NonNullable<CrewAppDependencies['resolveModel']> = async (
+		role,
+		context,
+	) => {
 		const current = await config.get()
 		if ('configError' in current) {
 			throw { code: 'invalid_config', message: '配置文件损坏，无法解析模型' }
@@ -119,6 +122,9 @@ export function createCrewModelResolver(
 			apiKey: connection.apiKey,
 		}
 	}
+	// 预检与派发绑定同一个配置源。readCrewConfig 只返回脱敏快照，不能验证密钥。
+	resolve.preflight = config.preflight
+	return resolve
 }
 
 export function createCrewToolContextFactory(deps: {

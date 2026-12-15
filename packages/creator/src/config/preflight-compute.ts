@@ -2,6 +2,7 @@ import {
 	chatRoleResolutions,
 	connectionProblems,
 	invalidEndpointUrl,
+	type PreflightIssue,
 	type PreflightProblem,
 	type PreflightResult,
 	type PreflightRole,
@@ -147,6 +148,7 @@ function textRoleRow(
 	})
 }
 export interface PreflightScope {
+	requireImage?: boolean
 	work?: WorkRoleModelOverrides
 	steps?: {
 		role: Exclude<ProductionRole, 'painterVariant'>
@@ -244,6 +246,21 @@ function imageRoleRow(config: Config): PreflightRole {
 	}
 }
 
+export function toolProblems(scope: PreflightScope) {
+	const problems: PreflightIssue[] = []
+	for (const step of scope.steps ?? [])
+		for (const capability of step.missingTools ?? [])
+			problems.push({
+				role: step.role,
+				stepId: step.stepId,
+				code: 'tool_disabled',
+				capability,
+				settingRoute: 'settings/crew/' + step.role,
+				actions: ['enable_tool'],
+			})
+	return problems
+}
+
 /**
  * The full preflight table: one row per production role (7 crew roles +
  * painterVariant), one per chat connection (5, `chat-`-prefixed), plus the
@@ -282,10 +299,13 @@ export function computePreflight(
 		stepId: step.stepId,
 	}))
 	const problems: NonNullable<PreflightResult['problems']> = []
-	for (const row of [
-		...roles.filter((r) => !r.role.startsWith('chat-')),
-		...steps,
-	]) {
+	const required = scope.steps
+		? [
+				...steps,
+				...roles.filter((r) => r.role === 'image' && scope.requireImage),
+			]
+		: roles.filter((r) => !r.role.startsWith('chat-'))
+	for (const row of required) {
 		for (const issue of row.problems)
 			problems.push({
 				role: row.role,
@@ -307,21 +327,14 @@ export function computePreflight(
 						: ['open_connection'],
 			})
 	}
-	for (const step of scope.steps ?? [])
-		for (const capability of step.missingTools ?? [])
-			problems.push({
-				role: step.role,
-				stepId: step.stepId,
-				code: 'tool_disabled',
-				capability,
-				settingRoute: 'settings/crew/' + step.role,
-				actions: ['enable_tool'],
-			})
+	problems.push(...toolProblems(scope))
 	return {
 		roles,
 		steps,
 		problems,
 		...(scope.planRevision ? { planRevision: scope.planRevision } : {}),
-		ok: problems.length === 0 && roles.every((r) => !r.problems.length),
+		ok:
+			problems.length === 0 &&
+			(scope.steps !== undefined || roles.every((r) => !r.problems.length)),
 	}
 }

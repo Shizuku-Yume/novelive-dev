@@ -50,6 +50,7 @@ export interface UiCardAction {
 		| 'switch_model'
 		| 'open_settings'
 		| 'navigate_session'
+		| 'verify_delivery'
 		| 'desensitize_confirm'
 	payload?: Record<string, string>
 }
@@ -233,6 +234,7 @@ const ERROR_ACTION_PRESENTATION: Record<
 	{ label: string; kind: UiCardAction['kind'] }
 > = {
 	retry: { label: '重试', kind: 'primary' },
+	verify_delivery: { label: '核对交付凭据', kind: 'secondary' },
 	switch_model: { label: '更换模型', kind: 'secondary' },
 	open_settings: { label: '前往设置', kind: 'secondary' },
 	desensitize_confirm: { label: '确认降敏调整', kind: 'danger' },

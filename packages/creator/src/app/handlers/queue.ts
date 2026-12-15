@@ -9,11 +9,15 @@ import {
 } from '../../domain/execution'
 import { DomainProjectError } from '../../domain/project'
 import { toCrewQueueSnapshotDto } from './dto'
+import { readPreflight, requireProductionReady } from './preflight'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
 export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 	capability: 'queue',
 	register(registry, ctx) {
+		registry.register('config.preflight', (input) =>
+			ctx.runWrapped(() => readPreflight(ctx, input)),
+		)
 		registry.register('crew.start', async (input) =>
 			ctx.withWorkTurn(input.workId, async ({ controller }) => {
 				const project = await ctx.openProjectForWork(input.workId)
@@ -25,6 +29,8 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				const saved = intent(project, input.workId)
 				if (saved.resumeRequired)
 					throw new DomainProjectError('conflict', '请从制作中断处继续。')
+				await requireProductionReady(ctx, project, { workId: input.workId })
+				controller.signal.throwIfAborted()
 				if (saved.manualStop) resumeIntent(project, input.workId)
 				ctx.manuallyStoppedWorks.delete(input.workId)
 				const scheduler = ctx.ensureScheduler(input.workId, project)
@@ -103,6 +109,8 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				if (!work) {
 					throw new DomainProjectError('not_found', '找不到作品', input.workId)
 				}
+				await requireProductionReady(ctx, project, input)
+				controller.signal.throwIfAborted()
 				const scheduler = ctx.ensureScheduler(input.workId, project)
 				await scheduler.resumeWork(input.workId, input.chapterId)
 				ctx.manuallyStoppedWorks.delete(input.workId)
@@ -137,6 +145,7 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 			ctx.runWrapped(async () => {
 				const project = await ctx.openProjectForWork(input.workId)
 				const work = project.store.getWork(input.workId)
+				await requireProductionReady(ctx, project, { workId: input.workId })
 				const scheduler = ctx.ensureScheduler(input.workId, project)
 				await scheduler.switchPriorityWork(input.workId, {
 					...(work ? { title: work.title } : {}),

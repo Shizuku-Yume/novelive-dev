@@ -91,11 +91,17 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 		await button('优先制作').click()
 		await button('取消优先').click()
 		await expect(button('优先制作')).toBeVisible()
-		await callCreator(page, 'crew.start', { workId, autoStart: false })
-		await callCreator(page, 'crew.start', {
-			workId: secondWorkId,
-			autoStart: false,
-		})
+		// Queue-only starts need the same local slots; publishV8Chapter later replaces them.
+		const queueServer = await localCrew(page)
+		try {
+			await callCreator(page, 'crew.start', { workId, autoStart: false })
+			await callCreator(page, 'crew.start', {
+				workId: secondWorkId,
+				autoStart: false,
+			})
+		} finally {
+			await queueServer.close()
+		}
 		await button('打开制作队列').click()
 		const waiting = page.getByTestId('waiting-works')
 		const handles = waiting.getByRole('button', { name: '拖动调整顺序' })

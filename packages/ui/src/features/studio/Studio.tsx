@@ -324,35 +324,36 @@ function BoardPage({
 				})
 		})
 	}
-	const issue =
-		preflight.roles.find((role) => role.problems.length)?.role ??
-		preflight.problems?.[0]?.role
-	const broken =
-		crewRoles.find((role) => role === issue || 'chat-' + role === issue) ??
-		(issue === 'image' || issue === 'painterVariant' ? 'painter' : 'producer')
-	const brokenRoles = Array.from(
-		new Set(
-			preflight.roles
-				.filter((role) => role.problems.length > 0)
-				.map((role) =>
-					role.role === 'painterVariant'
-						? 'painter'
-						: crewRoles.find((id) => id === role.role),
-				)
-				.filter((id): id is CrewRoleDto => Boolean(id)),
-		),
+	const issue = preflight.problems?.[0]
+	const broken = crewRoles.find((role) => role === issue?.role)
+	const brokenRoles = new Set(
+		preflight.problems
+			?.filter(
+				(problem) =>
+					problem.role !== 'image' && problem.code !== 'tool_disabled',
+			)
+			.map((problem) => problem.role),
 	)
-	const preflightDetails = formatPreflightSummary(preflight)
+	const preflightDetails = formatPreflightSummary({
+		...preflight,
+		roles: preflight.steps ?? [],
+	})
 	const preflightHeadline =
-		brokenRoles.length === 1
-			? t('「{{role}}」尚未完成模型配置', {
-					role: CREW_ROLE_META[brokenRoles[0]].label,
-				})
-			: brokenRoles.length > 1
-				? t('{{count}} 个职务尚未完成模型配置', {
-						count: brokenRoles.length,
+		issue?.role === 'image'
+			? t('请在模型与供应商设置中配置图片模型')
+			: issue?.code === 'tool_disabled' && broken
+				? t('请在「{{role}}」的职务设置中启用必需的交付工具', {
+						role: CREW_ROLE_META[broken].label,
 					})
-				: t('请检查模型设置')
+				: brokenRoles.size === 1 && broken
+					? t('「{{role}}」尚未完成模型配置', {
+							role: CREW_ROLE_META[broken].label,
+						})
+					: brokenRoles.size > 1
+						? t('{{count}} 个职务尚未完成模型配置', {
+								count: brokenRoles.size,
+							})
+						: t('请检查模型设置')
 	const context =
 		volume?.title && volume.title !== overview.title
 			? `${overview.title} · ${volume.title}`
@@ -399,7 +400,7 @@ function BoardPage({
 						<Button
 							variant={stop ? 'secondary' : 'primary'}
 							icon={stop ? CircleStop : Play}
-							disabled={busy}
+							disabled={busy || (!stop && !preflight.ok)}
 							size="sm"
 							data-testid="production-control"
 							onClick={() =>
@@ -476,9 +477,12 @@ function BoardPage({
 										size="sm"
 										variant={stopped ? 'secondary' : 'primary'}
 										icon={Settings}
-										onClick={() =>
-											open({ workId, role: broken, settings: true })
-										}
+										onClick={() => {
+											if (issue?.code === 'tool_disabled') go('/work-settings')
+											else if (broken)
+												open({ workId, role: broken, settings: true })
+											else go('/settings/models')
+										}}
 									>
 										{t('前往设置')}
 									</Button>

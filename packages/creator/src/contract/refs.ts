@@ -111,6 +111,8 @@ export const runtimeErrorCodes = [
 	'insufficient_balance',
 	'content_policy',
 	'model_unsupported',
+	'rate_limited',
+	'service_unavailable',
 	'network_error',
 	'aborted',
 	'invalid_state',
@@ -122,10 +124,20 @@ export const runtimeErrorActions = [
 	'switch_model',
 	'open_settings',
 	'desensitize_confirm',
+	'verify_delivery',
 	'none',
 ] as const
 
+const failureExecution = obj({
+	workId: nonEmptyId,
+	sessionId: nonEmptyId,
+	executionId: nonEmptyId,
+	taskId: opt(nonEmptyId),
+	resultUnknown: bool(),
+})
+export type FailureExecution = Static<typeof failureExecution>
 export const structuredRuntimeErrorSchema = obj({
+	execution: opt(failureExecution),
 	code: oneOf(runtimeErrorCodes),
 	title: str(),
 	message: str(),
@@ -155,6 +167,7 @@ export const uiCardActionSchema = obj({
 		'switch_model',
 		'open_settings',
 		'navigate_session',
+		'verify_delivery',
 		'desensitize_confirm',
 	]),
 	payload: opt(map(str())),

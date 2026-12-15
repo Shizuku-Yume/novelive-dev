@@ -42,6 +42,10 @@ type Entry = { message: string; hint?: string; countMessage?: string }
 const table: Record<AnyCode, Entry> = {
 	// 模型错误（issueKinds）
 	network: { message: msg('无法连接模型服务，请检查网络后重试。') },
+	rate_limited: { message: msg('模型请求过于频繁，请稍后再试或降低并发数。') },
+	service_unavailable: {
+		message: msg('模型服务暂时不可用，请等待服务恢复或更换模型。'),
+	},
 	auth: { message: msg('无法通过模型服务的验证，请检查设置中的密钥。') },
 	not_found: {
 		message: msg('无法找到所选模型，请在设置中检查模型配置。'),

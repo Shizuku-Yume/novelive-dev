@@ -8,10 +8,12 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
 	type Static,
 	str,
 	union,
 } from '@earendil-works/pi-schema'
+import { preflightIssueSchema } from './config-preflight'
 import { commandErrorCodes } from './errors'
 import { eventUnionSchema } from './events'
 
@@ -34,6 +36,7 @@ export const commandErrorSchema = obj({
 	// （全部派生自导出列表，禁止重复字面量）。
 	code: oneOf(commandErrorCodes),
 	message: str(),
+	preflight: opt(preflightIssueSchema),
 })
 
 export const eventsListCommand = {

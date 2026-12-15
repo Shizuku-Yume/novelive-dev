@@ -49,7 +49,7 @@ export interface CrewAppDependencies {
 	resolveProjectDir: (workId: string) => Promise<string | null>
 	publishEvent: (envelope: EventEnvelope) => void
 	readCrewConfig?: () => Promise<CrewConfigLike>
-	resolveModel?: (
+	resolveModel?: ((
 		role: CrewRole,
 		context: {
 			workId: string
@@ -60,7 +60,9 @@ export interface CrewAppDependencies {
 			stepBinding?: import('../../contract/config-schema').RoleModelBinding
 			fast?: boolean
 		},
-	) => Promise<CrewResolvedModelTarget>
+	) => Promise<CrewResolvedModelTarget>) & {
+		preflight?: import('../../config').ConfigStore['preflight']
+	}
 	toolContextFactory?: CrewWorkflowSchedulerOptions['toolContextFactory']
 	streamFn?: CrewWorkflowSchedulerOptions['streamFn']
 	fetch?: CrewWorkflowSchedulerOptions['fetch']
@@ -80,7 +82,7 @@ export interface CrewAppDependencies {
 	onSettingsSaved?: (workId: string) => void
 }
 
-export type CrewCommandName = keyof typeof crewCommands
+export type CrewCommandName = keyof typeof crewCommands | 'config.preflight'
 
 export type CrewCommandHandlers = {
 	[K in CrewCommandName]: (

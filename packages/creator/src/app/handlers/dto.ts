@@ -247,7 +247,13 @@ export function toSessionEntryDto(
 		return {
 			...base,
 			card: resolveCardDisplayText(
-				stripRawErrorFromCard(entry.content.card as unknown as UiCard),
+				stripRawErrorFromCard(entry.content.card as unknown as UiCard, {
+					project,
+					workId,
+					sessionId: entry.sessionId,
+					executionId: entry.executionId,
+					taskId: entry.taskId,
+				}),
 				resolveDisplay,
 			),
 		}
