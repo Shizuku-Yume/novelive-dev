@@ -30,7 +30,7 @@ type Shot = (
 export async function onStudio(
 	info: TestInfo,
 	run: (page: Page, fixture: Fixture, shot: Shot) => Promise<void>,
-	source?: (root: string) => Promise<string>,
+	source?: ((root: string) => Promise<string>) | string,
 ) {
 	const url = process.env.NL_STUDIO_WEB
 	const root = info.outputPath('studio')
@@ -47,19 +47,30 @@ export async function onStudio(
 		await expect(
 			page.getByRole('status').filter({ hasText: /创作端已就绪/ }),
 		).toHaveText(/创作端已就绪/, { timeout: 45000 })
+		// 同一个 dev-bridge 可以跨用例保留书库。独立场景按本次导入的
+		// 唯一书名进入，不把先前同名书的界面和新工作的契约读写混用。
+		const baseTitle = typeof source === 'string' ? source : '雾港夜色'
+		const sourceFn = typeof source === 'function' ? source : undefined
+		let title = baseTitle
+		if (url) {
+			const existing = await callCreator(page, 'library.list', {})
+			const names = new Set(existing.works.map((work) => work.title))
+			for (let i = 2; names.has(title); i++) title = `${baseTitle} ${i}`
+		}
 		const fixture = await createV8Project(
 			page,
 			root,
-			source ? await source(root) : undefined,
+			sourceFn ? await sourceFn(root) : undefined,
+			title,
 		)
 		const works = await callCreator(page, 'library.list', {})
 		expect(works.works.map((work) => work.workId)).toEqual(
 			expect.arrayContaining([fixture.workId, fixture.secondWorkId]),
 		)
-		await page
-			.getByRole('button', { name: '雾港夜色', exact: true })
-			.first()
-			.click()
+		expect(
+			works.works.filter((w) => w.title === title).map((w) => w.workId),
+		).toEqual([fixture.workId])
+		await page.getByRole('button', { name: title, exact: true }).first().click()
 		await page.getByTestId('open-studio').click()
 		await expect(page.getByTestId('chapter-board')).toContainText('雨中的提灯')
 		await run(page, fixture, async (name, focalPoint, verify) => {

@@ -13,6 +13,12 @@ import { HashRouter, Navigate, useLocation } from 'react-router-dom'
 import { ProductionSlot, QueueProvider, queueRoute } from './features/queue'
 import { SessionsProvider } from './features/sessions'
 import { CreatorStatus, ThemeControl, useSettings } from './features/settings'
+import {
+	DocumentNav,
+	SourceLanding,
+	SourceLink,
+	SourceProvider,
+} from './features/source'
 import { Crew } from './features/studio'
 import { isPlayOnly, welcomeRoute } from './features/welcome'
 import type { HumanizedError } from './format/errors'
@@ -81,53 +87,60 @@ function App() {
 				) : (
 					<QueueProvider ready={settings.ready}>
 						<PackageNotice />
-						<SessionsProvider>
-							<V8Shell
-								nav={appRoutes.flatMap((item) =>
-									'nav' in item ? [item.nav] : [],
-								)}
-								parent={'parent' in route ? route.parent : undefined}
-								slot={(go) => (
-									<ProductionSlot onOpen={() => go(queueRoute.path)} />
-								)}
-								themeControl={
-									<ThemeControl
-										theme={settings.theme}
-										changeTheme={settings.changeTheme}
-									/>
-								}
-								renderWork={(work) =>
-									!work.imported && (
-										<Crew key={work.workId} workId={work.workId} />
-									)
-								}
-								render={({ go, back, currentWork, selectWork }) =>
-									route.kind === 'queue' ? (
-										<route.Component
-											back={back}
-											onSelectWork={selectWork}
-											go={go}
+						<SourceProvider>
+							<SessionsProvider SourceLink={SourceLink}>
+								<V8Shell
+									nav={appRoutes.flatMap((item) =>
+										'nav' in item ? [item.nav] : [],
+									)}
+									parent={'parent' in route ? route.parent : undefined}
+									slot={(go) => (
+										<ProductionSlot onOpen={() => go(queueRoute.path)} />
+									)}
+									themeControl={
+										<ThemeControl
+											theme={settings.theme}
+											changeTheme={settings.changeTheme}
 										/>
-									) : route.kind === 'studio' ? (
-										<route.Component
-											key={currentWork?.workId}
-											work={currentWork}
-											back={back}
-											onSelectWork={selectWork}
-										/>
-									) : (
-										<route.Component
-											go={go}
-											back={back}
-											hasModel={settings.hasModel}
-											play={isPlayOnly()}
-											selectedWork={currentWork}
-											onSelectWork={selectWork}
-										/>
-									)
-								}
-							/>
-						</SessionsProvider>
+									}
+									renderWork={(work) =>
+										!work.imported && (
+											<>
+												<Crew key={work.workId} workId={work.workId} />
+												<DocumentNav />
+											</>
+										)
+									}
+									render={({ go, back, currentWork, selectWork }) => (
+										<SourceLanding>
+											{route.kind === 'queue' ? (
+												<route.Component
+													back={back}
+													onSelectWork={selectWork}
+													go={go}
+												/>
+											) : route.kind === 'studio' ? (
+												<route.Component
+													key={currentWork?.workId}
+													work={currentWork}
+													back={back}
+													onSelectWork={selectWork}
+												/>
+											) : (
+												<route.Component
+													go={go}
+													back={back}
+													hasModel={settings.hasModel}
+													play={isPlayOnly()}
+													selectedWork={currentWork}
+													onSelectWork={selectWork}
+												/>
+											)}
+										</SourceLanding>
+									)}
+								/>
+							</SessionsProvider>
+						</SourceProvider>
 					</QueueProvider>
 				)}
 			</div>

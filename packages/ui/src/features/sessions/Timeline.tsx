@@ -19,6 +19,7 @@ import {
 } from '../../kit'
 import { attachmentUrl, call, imageUrl } from './api'
 import type { Decisions, Target } from './host'
+import { useSessions } from './host'
 import { display } from './presentation'
 import s from './Sessions.module.css'
 
@@ -197,6 +198,7 @@ export function Timeline({
 	settings,
 }: Props) {
 	const { t } = useTranslation('sessions')
+	const { SourceLink } = useSessions()
 	const { session, entries, proposals, relatedProposals } = detail
 	const { role, sessionId, workId, tailEntryId } = session
 	const messages: ChatMessageItem[] = []
@@ -263,6 +265,7 @@ export function Timeline({
 			!entry.isError &&
 			!card?.change &&
 			!card?.error &&
+			!card?.fields?.some((f) => f.citation) &&
 			/^(?:查看|读取|查找|搜索|检索|已读)/.test(
 				entry.displaySummary ?? card?.summary ?? '',
 			)
@@ -394,8 +397,41 @@ export function Timeline({
 			role: sender === 'assistant' ? role : undefined,
 			text: entry.isError ? undefined : text,
 			originLabel: sender === 'system' && slot ? undefined : originLabel,
-			slot,
-			quote: entry.citations?.map((c) => c.excerpt).join(' · '),
+			slot:
+				card?.fields?.some((f) => f.citation) ||
+				entry.citations?.some((c) => 'citation' in c) ? (
+					<>
+						{slot}
+						{card?.fields?.map((f) =>
+							f.citation ? (
+								<SourceLink
+									key={f.label + JSON.stringify(f.citation)}
+									workId={workId}
+									label={display(f.label, t('引用'))}
+									excerpt={display(f.value)}
+									citation={f.citation}
+								/>
+							) : null,
+						)}
+						{entry.citations?.map((c) =>
+							'citation' in c ? (
+								<SourceLink
+									key={c.label + JSON.stringify(c.citation)}
+									workId={workId}
+									label={display(c.label, t('引用'))}
+									excerpt={c.excerpt}
+									citation={c.citation}
+								/>
+							) : null,
+						)}
+					</>
+				) : (
+					slot
+				),
+			quote: entry.citations
+				?.filter((c) => !('citation' in c))
+				.map((c) => c.excerpt)
+				.join(' · '),
 			attachments: entry.attachments?.map((a) => ({
 				id: a.relativePath,
 				name: t('图片附件'),

@@ -4,8 +4,9 @@ import type {
 	CrewItem,
 	CrewRoleDto,
 	DraftContent,
+	SourceCitation,
 } from '@novelive/creator/contract'
-import { createContext, useContext } from 'react'
+import { type ComponentType, createContext, useContext } from 'react'
 import { call } from './api'
 export type Target = Pick<
 	DraftContent,
@@ -21,7 +22,14 @@ export type Target = Pick<
 	batchId?: string
 	item?: CrewItem
 }
+export type SessionLink = ComponentType<{
+	workId: string
+	citation: SourceCitation
+	label: string
+	excerpt?: string
+}>
 type Host = {
+	SourceLink: SessionLink
 	active?: Target
 	open: (target: Target) => void
 	closeWork: (id: string) => void

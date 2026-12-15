@@ -1,0 +1,314 @@
+.stack,
+.list {
+	display: grid;
+	gap: var(--space-3);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.stack h3,
+.tools h3,
+.title {
+	margin: 0;
+	margin-inline-end: auto;
+	font-size: var(--text-18);
+	line-height: 1.5;
+}
+.stack h3,
+.tools h3 {
+	font-size: var(--text-16);
+}
+.tools,
+.actions,
+.compact,
+.boundary {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.tools,
+.compact {
+	flex-wrap: wrap;
+}
+.compact {
+	margin-inline: auto;
+	max-width: var(--reading-w-820);
+	padding-bottom: var(--space-2);
+	border-bottom: 1px solid var(--hairline);
+	font-size: var(--text-13);
+}
+.compact details {
+	margin-inline-end: auto;
+}
+.compact summary,
+.inspector summary {
+	cursor: pointer;
+	color: var(--color-on-surface-variant);
+}
+.compact summary,
+.inspector summary {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+.nav {
+	display: grid;
+	gap: var(--space-1);
+	margin-block: var(--space-1);
+}
+.nav .tools {
+	border-radius: var(--radius-control);
+	gap: 0;
+	flex-wrap: nowrap;
+}
+.nav .tools[data-current="true"] {
+	background: var(--color-surface-container-high);
+}
+.navScene {
+	flex: 1;
+	justify-content: flex-start;
+	min-width: 0;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+.block {
+	padding: var(--space-2) 0 var(--space-5);
+	margin-bottom: var(--space-4);
+	overflow-wrap: anywhere;
+}
+.block + .block {
+	border-top: 1px solid var(--hairline);
+	padding-top: var(--space-5);
+}
+.block > .tools {
+	margin-bottom: var(--space-4);
+}
+.muted,
+.diff > span,
+.paragraph > span,
+.inspector,
+.index {
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+}
+.diff {
+	display: grid;
+	grid-template-columns: var(--space-8) minmax(0, 1fr);
+	gap: var(--space-2);
+	font-size: var(--text-16);
+	line-height: 1.8;
+	margin-block: var(--space-3);
+	overflow-wrap: anywhere;
+}
+.diff strong {
+	font-weight: 500;
+}
+.speechRow {
+	display: grid;
+	align-items: start;
+	grid-template-columns: var(--space-8) var(--space-5) minmax(
+			var(--space-7),
+			var(--space-8)
+		) minmax(0, 1fr) var(--space-6);
+	border-radius: var(--radius-control);
+	min-width: 0;
+}
+.speechRow:hover,
+.speechRow:focus-within {
+	background: var(--surface-sunken);
+}
+.speechRow[data-selected="true"] {
+	background: var(--color-surface-container-high);
+}
+.grip,
+.adjust,
+.index {
+	opacity: 0;
+	transition: opacity var(--dur-fast) var(--ease-out);
+}
+.grip {
+	display: flex;
+	align-items: center;
+	height: var(--control-h);
+}
+.speaker,
+.index {
+	min-height: var(--control-h);
+	cursor: pointer;
+	background: transparent;
+	border: 0;
+	word-break: break-word;
+}
+.speaker {
+	text-align: right;
+	font-weight: 500;
+	font-size: var(--text-14);
+	padding-inline: var(--space-1) var(--space-3);
+	color: var(--color-on-surface);
+}
+.speaker span {
+	display: block;
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+}
+.sentence {
+	min-width: 0;
+}
+.sentence .text.text {
+	padding: var(--space-1) var(--space-2);
+	min-height: var(--control-h);
+	line-height: 1.8;
+	font-size: var(--text-16);
+	box-shadow: none;
+	border-color: transparent;
+	background: transparent;
+}
+.sentence .text.text:focus {
+	background: var(--surface-canvas);
+	box-shadow: var(--shadow-focus);
+}
+.adjust {
+	align-self: center;
+}
+.speechRow:hover :is(.grip, .adjust, .index),
+.speechRow:focus-within :is(.grip, .adjust, .index),
+.speechRow[data-selected="true"] .index,
+.adjust[aria-expanded="true"] {
+	opacity: 1;
+}
+.insert {
+	margin-left: calc(var(--space-8) + var(--space-5) + var(--space-8));
+	margin-top: var(--space-2);
+}
+.inspector {
+	grid-column: 2 / -1;
+	display: grid;
+	gap: var(--space-3);
+	padding: var(--space-3);
+	background: var(--surface-sunken);
+	border-radius: var(--radius-inset);
+}
+.detailField {
+	flex: 1;
+	min-width: var(--space-8);
+	max-width: var(--pane-w-240);
+}
+.inspector details[open] summary {
+	margin-bottom: var(--space-3);
+}
+.materials {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(100%, calc(var(--space-8) * 2)), 1fr)
+		);
+	gap: var(--space-2);
+	margin-block: var(--space-2);
+}
+.assetChoice {
+	background: var(--surface-raised);
+	color: var(--color-on-surface);
+	padding: var(--space-2);
+	font-size: var(--text-12);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-inset);
+	cursor: pointer;
+}
+.materials img,
+.picture {
+	display: block;
+	width: 100%;
+	--scene-ratio: 16 / 9;
+	aspect-ratio: var(--scene-ratio);
+	object-fit: cover;
+	border-radius: var(--radius-media-tile);
+}
+.materials img {
+	object-fit: contain;
+	margin-block-end: var(--space-1);
+}
+.portrait {
+	width: var(--space-6);
+	height: var(--space-6);
+	object-fit: cover;
+	object-position: top;
+	border-radius: var(--radius-media-thumb);
+}
+.paragraph {
+	font-size: var(--text-14);
+	line-height: 1.85;
+	user-select: text;
+	color: var(--color-on-surface-variant);
+}
+.paragraph > span {
+	margin-inline-end: var(--space-2);
+	user-select: none;
+}
+.paragraph[data-current="true"] {
+	color: var(--color-on-surface);
+}
+.boundary {
+	font-size: var(--text-13);
+	color: var(--color-success);
+	border-block: 1px solid var(--hairline);
+}
+.preview {
+	padding: var(--space-3);
+	border-radius: var(--radius-card);
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-overlay);
+}
+.playerViewport {
+	--scene-ratio: 16 / 9;
+	aspect-ratio: var(--scene-ratio);
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-media-hero);
+	background: var(--stage-frame);
+	color: var(--stage-ink);
+	margin-bottom: var(--space-3);
+}
+.playerViewport > div,
+.playerViewport canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.playerViewport > div > div:last-child {
+	position: absolute;
+	inset: auto 0 0;
+	padding: var(--space-6) var(--space-5) var(--space-4);
+	background: linear-gradient(transparent, var(--stage-scrim));
+	font-size: var(--text-16);
+	line-height: 1.8;
+}
+.playerViewport [data-kind="inner"] {
+	font-style: italic;
+}
+.preview strong {
+	font-size: var(--text-13);
+	margin-inline-end: auto;
+}
+.candidates {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(100%, var(--pane-w-240)), 1fr)
+		);
+	gap: var(--space-3);
+}
+.candidates img {
+	object-fit: contain;
+}
+.playerViewport > img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+.compact details:not([open]) .chevron,
+.inspector details:not([open]) .chevron {
+	transform: rotate(-90deg);
+}

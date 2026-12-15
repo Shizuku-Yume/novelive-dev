@@ -42,6 +42,7 @@ export async function createV8Project(
 	page: Page,
 	root: string,
 	illustrated?: string,
+	title = '雾港夜色',
 ) {
 	const projectDir = join(root, 'projects')
 	await mkdir(projectDir, { recursive: true })
@@ -50,11 +51,11 @@ export async function createV8Project(
 		await writeFile(path, content)
 		return path
 	}
-	const sourcePath = illustrated ?? (await read('雾港夜色', story))
+	const sourcePath = illustrated ?? (await read(title, story))
 	const first = await callCreator(page, 'import.file', {
 		sourcePath,
 		folder: projectDir,
-		title: '雾港夜色',
+		title,
 		encoding: 'utf-8',
 	})
 	if (first.status !== 'ready')

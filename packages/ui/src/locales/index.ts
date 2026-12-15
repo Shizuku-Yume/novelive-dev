@@ -9,10 +9,12 @@ import en_main from './en/main.json'
 import en_queue from './en/queue.json'
 import en_review from './en/review.json'
 import en_rework from './en/rework.json'
+import en_script from './en/script.json'
 import en_series from './en/series.json'
 import en_sessions from './en/sessions.json'
 import en_settings from './en/settings.json'
 import en_shell from './en/shell.json'
+import en_source from './en/source.json'
 import en_studio from './en/studio.json'
 import en_welcome from './en/welcome.json'
 import ja_assets from './ja/assets.json'
@@ -26,10 +28,12 @@ import ja_main from './ja/main.json'
 import ja_queue from './ja/queue.json'
 import ja_review from './ja/review.json'
 import ja_rework from './ja/rework.json'
+import ja_script from './ja/script.json'
 import ja_series from './ja/series.json'
 import ja_sessions from './ja/sessions.json'
 import ja_settings from './ja/settings.json'
 import ja_shell from './ja/shell.json'
+import ja_source from './ja/source.json'
 import ja_studio from './ja/studio.json'
 import ja_welcome from './ja/welcome.json'
 import zhCN_assets from './zh-CN/assets.json'
@@ -43,10 +47,12 @@ import zhCN_main from './zh-CN/main.json'
 import zhCN_queue from './zh-CN/queue.json'
 import zhCN_review from './zh-CN/review.json'
 import zhCN_rework from './zh-CN/rework.json'
+import zhCN_script from './zh-CN/script.json'
 import zhCN_series from './zh-CN/series.json'
 import zhCN_sessions from './zh-CN/sessions.json'
 import zhCN_settings from './zh-CN/settings.json'
 import zhCN_shell from './zh-CN/shell.json'
+import zhCN_source from './zh-CN/source.json'
 import zhCN_studio from './zh-CN/studio.json'
 import zhCN_welcome from './zh-CN/welcome.json'
 import zhTW_assets from './zh-TW/assets.json'
@@ -60,10 +66,12 @@ import zhTW_main from './zh-TW/main.json'
 import zhTW_queue from './zh-TW/queue.json'
 import zhTW_review from './zh-TW/review.json'
 import zhTW_rework from './zh-TW/rework.json'
+import zhTW_script from './zh-TW/script.json'
 import zhTW_series from './zh-TW/series.json'
 import zhTW_sessions from './zh-TW/sessions.json'
 import zhTW_settings from './zh-TW/settings.json'
 import zhTW_shell from './zh-TW/shell.json'
+import zhTW_source from './zh-TW/source.json'
 import zhTW_studio from './zh-TW/studio.json'
 import zhTW_welcome from './zh-TW/welcome.json'
 
@@ -98,6 +106,24 @@ const catalogs = [
 			'zh-TW': zhTW_review,
 			en: en_review,
 			ja: ja_review,
+		},
+	],
+	[
+		'script',
+		{
+			'zh-CN': zhCN_script,
+			'zh-TW': zhTW_script,
+			en: en_script,
+			ja: ja_script,
+		},
+	],
+	[
+		'source',
+		{
+			'zh-CN': zhCN_source,
+			'zh-TW': zhTW_source,
+			en: en_source,
+			ja: ja_source,
 		},
 	],
 	[

@@ -121,7 +121,18 @@ export function Draft({
 					initial.current
 				setDraft(
 					draft && hasContent(draft.content)
-						? draft.content
+						? {
+								...draft.content,
+								citations: [
+									...(draft.content.citations ?? []),
+									...(citations ?? []).filter(
+										(c) =>
+											!draft.content.citations?.some(
+												(prev) => JSON.stringify(prev) === JSON.stringify(c),
+											),
+									),
+								],
+							}
 						: { page, focus, decisionRef, citations, replyToEntryId },
 				)
 			},

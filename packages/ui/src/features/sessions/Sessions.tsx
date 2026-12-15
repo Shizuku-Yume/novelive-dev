@@ -20,13 +20,19 @@ import {
 } from '../../kit'
 import { call, listen, openItems } from './api'
 import { Draft } from './Draft'
-import { Context, locate, type Target } from './host'
+import { Context, locate, type SessionLink, type Target } from './host'
 import { display, stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
 import { SwitchList } from './SwitchList'
 import { Timeline } from './Timeline'
 
-export function SessionsProvider({ children }: { children: ReactNode }) {
+export function SessionsProvider({
+	children,
+	SourceLink,
+}: {
+	children: ReactNode
+	SourceLink: SessionLink
+}) {
 	const [target, setTarget] = useState<Target>()
 	const closeWork = useCallback(
 		(workId: string) =>
@@ -34,7 +40,9 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
 		[],
 	)
 	return (
-		<Context.Provider value={{ open: setTarget, closeWork, active: target }}>
+		<Context.Provider
+			value={{ SourceLink, open: setTarget, closeWork, active: target }}
+		>
 			{children}
 			{target && (
 				<Panel
