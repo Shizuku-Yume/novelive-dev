@@ -109,7 +109,8 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				if (!work) {
 					throw new DomainProjectError('not_found', '找不到作品', input.workId)
 				}
-				await requireProductionReady(ctx, project, input)
+				// 指定章节只决定优先顺序，不限制这轮制作的其他章节。
+				await requireProductionReady(ctx, project, input, { wholeWork: true })
 				controller.signal.throwIfAborted()
 				const scheduler = ctx.ensureScheduler(input.workId, project)
 				await scheduler.resumeWork(input.workId, input.chapterId)

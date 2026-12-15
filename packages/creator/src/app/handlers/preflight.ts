@@ -10,6 +10,7 @@ import {
 	getRoleDefinition,
 } from '../../crew'
 import { listAssetCandidates, primaryStyle } from '../../domain/assets'
+import { initialOutfits } from '../../domain/gates/visual'
 import {
 	type CrewRole,
 	type DomainProject,
@@ -24,6 +25,7 @@ import {
 import type { CrewHandlerContext } from './types'
 
 type Input = CommandInput<'config.preflight'> & { workId: string }
+type Options = { wholeWork?: boolean }
 
 // 已有可用样张只需确认，不应因缺少生图连接而阻塞一次纯文字续作。
 function needsInitialPaint(
@@ -47,6 +49,7 @@ function needsInitialPaint(
 		!pending(style.assetId).length
 	)
 		return true
+	if (initialOutfits(project, workId).missing.length > 0) return true
 	return collectPendingInitialVisualTasks(project, workId, !inspect).some(
 		(task) =>
 			task.kind !== 'style' &&
@@ -61,6 +64,7 @@ async function productionScope(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	input: Input,
+	{ wholeWork }: Options = {},
 ): Promise<PreflightScope> {
 	const { workId, chapterId } = input
 	const work = project.store.getWork(workId)
@@ -86,7 +90,8 @@ async function productionScope(
 	if (input.planRevision && input.planRevision !== target.planRevision)
 		throw { code: 'stale_revision', message: '流程已更新，请按最新版本预检。' }
 	// 未单独改过的同卷章节只解析一次。只作参考的章节没有制作职责。
-	const plans = chapterId
+	const singleChapter = chapterId && !wholeWork
+	const plans = singleChapter
 		? [target]
 		: project.database
 				.prepare(
@@ -190,8 +195,9 @@ export async function requireProductionReady(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	input: Input,
+	options?: Options,
 ) {
-	const scope = await productionScope(ctx, project, input)
+	const scope = await productionScope(ctx, project, input, options)
 	const check = ctx.deps.resolveModel?.preflight
 	// 直接注入的模型不使用配置仓库，但同样必须遵守本作工具许可。
 	const issue = check

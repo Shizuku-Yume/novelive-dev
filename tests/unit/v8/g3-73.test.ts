@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { formatVersion, projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import { classifyRuntimeError } from '../../../packages/creator/src/agent-runtime'
 import { createCreatorRuntime } from '../../../packages/creator/src/app'
@@ -10,6 +11,9 @@ import type {
 	CommandOutput,
 } from '../../../packages/creator/src/contract'
 import type { WorkflowStepDto } from '../../../packages/creator/src/contract/workflow'
+import { adoptFormalAssetCandidate } from '../../../packages/creator/src/domain/assets'
+import { initialOutfits } from '../../../packages/creator/src/domain/gates/visual'
+import { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
 	noChapterModel,
 	prepareVisualResult,
@@ -18,6 +22,7 @@ import {
 import { textSse } from '../../fixtures/kernel-sse'
 import { createTestCipher } from '../../fixtures/test-cipher'
 import { chapterId, start, volumeId, workId } from '../../fixtures/v8-k6'
+import { bo } from '../../fixtures/v8-w2/outfits'
 
 const text = { providerId: 'local', modelId: 'text' }
 const image = { providerId: 'local', modelId: 'image' }
@@ -162,6 +167,7 @@ it('73 · 开工和恢复都消费同一预检：图片、必需工具、章节�
 		for (const op of [
 			kickoff,
 			() => call('crew.resume', { workId, chapterId: a.chapterId }),
+			() => call('crew.resume', { workId, chapterId: b.chapterId }),
 			() => call('crew.resume', input),
 			() => call('crew.prioritize', { workId, preemptActive: true }),
 			() => call('workflow.chapter.retry', { workId, chapterId: a.chapterId }),
@@ -175,6 +181,131 @@ it('73 · 开工和恢复都消费同一预检：图片、必需工具、章节�
 		expect((await call('crew.chapters', input)).rows[0].revision).toBe(
 			a.revision,
 		)
+		await expect(
+			call('crew.resume', { workId, chapterId: 'missing-chapter' }),
+		).rejects.toMatchObject({
+			message: expect.stringContaining('目标章节不属于本作'),
+		})
+		expect(await queue()).toEqual(paused)
+		await expect(
+			call('workflow.chapter.retry', { workId, chapterId: b.chapterId }),
+		).resolves.toMatchObject({ chapterId: b.chapterId, queued: false })
+		const [unchangedA, retriedB] = (await call('crew.chapters', input)).rows
+		expect(unchangedA.revision).toBe(a.revision)
+		expect(retriedB.revision).toBeGreaterThan(b.revision)
+	} finally {
+		await runtime.shutdown()
+		await rm(root, { recursive: true, force: true })
+	}
+})
+
+it('71 + 73 · 已采用画风且关闭章节绘图，未登记的首章造型仍需图片模型', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'nl-g3-integration-'))
+	const runtime = createCreatorRuntime({
+		dataDir: join(root, 'app'),
+		generation: 1,
+		cipher: createTestCipher(),
+		keychainAvailable: true,
+	})
+	const call = <K extends Command>(name: K, input: CommandInput<K>) =>
+		runtime.registry.run(name, input, new AbortController().signal) as Promise<
+			CommandOutput<K>
+		>
+	try {
+		const sourcePath = join(root, '庭院.txt')
+		await writeFile(
+			sourcePath,
+			'第一章 雨夜\n\n灯下，雨声渐远。\n\n第二章 石桥\n\n风吹过庭院。',
+		)
+		const book = await call('import.file', {
+			sourcePath,
+			title: '庭院',
+			folder: root,
+			encoding: 'utf-8',
+		})
+		if (book.status !== 'ready') throw new Error(JSON.stringify(book))
+		const { workId, projectDir } = book
+		using p = await DomainProject.open(projectDir)
+		const work = p.store.getWork(workId)
+		if (!work) throw new Error('找不到已导入作品')
+		const vol = work.volumeId
+		const { asset, candidate } = await prepareVisualResult({
+			project: p,
+			workId,
+			volumeId: vol,
+		})
+		await adoptFormalAssetCandidate(p, {
+			workId,
+			volumeId: vol,
+			assetId: asset.assetId,
+			candidateId: candidate.candidateId,
+			targetRevision: asset.revision,
+		})
+		expect(p.store.getAsset(workId, 'main_visual')).toMatchObject({
+			status: 'drawn',
+			currentContent: expect.any(Object),
+		})
+		await call('workflow.applyPreset', { workId, preset: 'full_auto' })
+		await call('workflow.update', {
+			workId,
+			scopeKind: 'work',
+			steps: [
+				...noChapterModel.filter((s) => s.stepId !== 'chapter_paint'),
+				{
+					stepId: 'first_chapter_visual',
+					role: 'painter',
+					gate: 'manual',
+					enabled: true,
+				},
+				{
+					stepId: 'chapter_paint',
+					role: 'painter',
+					gate: 'auto',
+					enabled: false,
+				},
+				{
+					stepId: 'chapter_inspect',
+					role: 'art_supervisor',
+					gate: 'auto',
+					enabled: false,
+				},
+			],
+		})
+		await call('config.update', connections)
+		const input = { workId }
+		const queue = () => call('crew.queue', {})
+		expect(initialOutfits(p, workId).missing).toEqual([])
+		expect((await call('config.preflight', input)).ok).toBe(true)
+		expect(
+			(await call('crew.start', { workId, autoStart: false })).queued,
+		).toBe(true)
+		await call('crew.stop', input)
+		const paused = await queue()
+		await p.write(projectFiles.character({ level: 'series' }, 'bo'), {
+			formatVersion,
+			entries: [bo],
+		})
+		expect(initialOutfits(p, workId).missing).toMatchObject([
+			{ characterId: 'bo', outfitId: 'default' },
+		])
+		expect(p.store.getAsset(workId, 'bo/default/neutral')).toBeFalsy()
+		const report = await call('config.preflight', input)
+		expect(report.ok).toBe(false)
+		expect(report.problems?.[0]).toMatchObject({
+			role: 'image',
+			settingRoute: 'settings/models/image',
+		})
+		for (const op of [
+			() => call('crew.start', { workId, autoStart: false }),
+			() => call('crew.resume', input),
+		]) {
+			await expect(op()).rejects.toMatchObject({
+				code: 'invalid_config',
+				preflight: report.problems?.[0],
+			})
+			expect(await queue()).toEqual(paused)
+		}
+		expect(p.store.getAsset(workId, 'bo/default/neutral')).toBeFalsy()
 	} finally {
 		await runtime.shutdown()
 		await rm(root, { recursive: true, force: true })
