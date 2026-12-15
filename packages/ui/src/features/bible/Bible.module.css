@@ -20,6 +20,9 @@
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
+.main {
+	gap: var(--space-3);
+}
 .index,
 .facts {
 	gap: var(--space-2);
