@@ -49,6 +49,7 @@ export async function pictureServer(page: Page) {
 	let image = 0
 	const config = {
 		fail: 0,
+		rejectBackground: false,
 		hold: false,
 		inspect: false,
 		requiredCG: false,
@@ -66,8 +67,12 @@ export async function pictureServer(page: Page) {
 					await new Promise<void>((release) => {
 						config.release = release
 					})
-				if (config.fail > 0) {
-					config.fail--
+				if (
+					config.fail > 0 ||
+					(config.rejectBackground &&
+						raw.includes('Draw a location base background.'))
+				) {
+					if (config.fail > 0) config.fail--
 					res.writeHead(400, { 'content-type': 'application/json' }).end(
 						JSON.stringify({
 							error: {

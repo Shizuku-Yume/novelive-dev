@@ -185,7 +185,7 @@ export function BookCard({
 			await openChapter(book, chapterId)
 			select()
 			// 只传播放身份与指定章；脚本和存档不写进浏览器历史。
-			navigate('?', {
+			navigate('/player', {
 				state: {
 					player: {
 						workId: book.workId,

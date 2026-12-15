@@ -1,0 +1,152 @@
+.play-root {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	background: var(--color-background);
+	color: var(--color-on-surface);
+	font-family: var(--font-body);
+	/* 阅读字号的作品级默认：设置生效后由 JS 在 host 上覆写同名字段 */
+	--player-font-size: 30px;
+}
+
+.play-player-open {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-6);
+}
+
+.play-player-open-reason {
+	max-width: var(--pane-w-420);
+	margin: 0;
+	color: var(--stage-text);
+	font-size: var(--text-13);
+	text-align: center;
+	opacity: 0.85;
+}
+
+.play-enter-veil-loading {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: color-mix(in srgb, var(--stage-text) 72%, transparent);
+	font-size: var(--text-13);
+	letter-spacing: 0.08em;
+}
+
+.play-player-error {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-6);
+	background: color-mix(in srgb, var(--color-background) 72%, transparent);
+}
+
+.play-player-error-card {
+	width: min(calc(var(--pane-w-240) * 2), 100%);
+	max-height: 100%;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	padding: var(--space-5);
+	border-radius: var(--radius-inset);
+	background: var(--veil-95);
+	box-shadow: var(--shadow-pop);
+}
+
+.play-player-error-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	justify-content: center;
+	margin-top: var(--space-3);
+}
+
+/* ---------- 重看角标 ---------- */
+.play-reread-badge {
+	position: absolute;
+	top: var(--space-px-20);
+	left: var(--space-5);
+	z-index: 4;
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--stage-border);
+	border-radius: var(--radius-control);
+	background: var(--stage-scrim);
+	backdrop-filter: blur(6px);
+	color: color-mix(in srgb, var(--stage-text) 72%, transparent);
+	font-family: var(--font-display);
+	font-size: var(--text-11);
+	letter-spacing: 0.22em;
+	pointer-events: none;
+}
+
+/* ---------- 下一句提示 ---------- */
+.play-next-glyph {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 4;
+	display: inline-flex;
+	color: var(--stage-accent);
+	opacity: 0.7;
+	pointer-events: none;
+	animation: play-next-bob 1.5s ease-in-out infinite;
+}
+
+.play-player-surface[data-dialogue-style="paper"] ~ .play-next-glyph {
+	color: var(--color-primary);
+}
+
+.play-player-surface[data-ui-hidden="true"] ~ .play-next-glyph {
+	display: none;
+}
+
+@keyframes play-next-bob {
+	0%,
+	100% {
+		transform: translateY(0);
+		opacity: 0.7;
+	}
+	50% {
+		transform: translateY(4px);
+		opacity: 1;
+	}
+}
+
+/* ---------- 减弱动态 ---------- */
+@media (prefers-reduced-motion: reduce) {
+	.play-next-glyph {
+		animation: none;
+	}
+}
+
+.play-play-actions {
+	position: absolute;
+	top: var(--space-4);
+	right: var(--space-5);
+	z-index: 6;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.play-play-actions .play-action:not(:hover) {
+	color: var(--stage-ink);
+	filter: drop-shadow(0 1px 2px var(--stage-ink-shadow));
+}
+.play-play-actions[data-panel] {
+	right: auto;
+	left: var(--space-5);
+	top: var(--space-7);
+	flex-direction: column;
+	align-items: flex-start;
+}

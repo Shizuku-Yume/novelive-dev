@@ -95,7 +95,11 @@ export async function createV8Project(
 }
 
 /** 发布首章并保留两个真实分支供后续用例复用：第二章 CG 重试耗尽、立绘有未采用候选。 */
-export async function publishV8Chapter(page: Page, workId: string) {
+export async function publishV8Chapter(
+	page: Page,
+	workId: string,
+	options: { onPlaytest?: () => Promise<void>; artwork?: boolean } = {},
+) {
 	return withOfflineModels(async (urls) => {
 		const text = { providerId: 'v8-offline', modelId: 'w4-text-model' }
 		const image = { providerId: 'v8-offline-images', modelId: 'w4-image-model' }
@@ -146,12 +150,50 @@ export async function publishV8Chapter(page: Page, workId: string) {
 				image,
 			},
 		})
-		await callCreator(page, 'workflow.applyPreset', {
+		const plan = await callCreator(page, 'workflow.applyPreset', {
 			workId,
 			preset: 'full_auto',
 		})
+		if (options.onPlaytest)
+			await callCreator(page, 'workflow.update', {
+				workId,
+				scopeKind: 'work',
+				planRevision: plan.planRevision,
+				manualChecks: { ...plan.manualChecks, firstChapter: true },
+				steps: plan.steps
+					.filter((step) => step.stepId === 'ch1_playtest')
+					.map(({ stepId, role }) => ({
+						stepId,
+						role,
+						enabled: true,
+						gate: 'manual' as const,
+						pauseAfter: true,
+					})),
+			})
 		await callCreator(page, 'crew.start', { workId, autoStart: true })
 		try {
+			if (options.onPlaytest) {
+				await expect
+					.poll(
+						async () =>
+							(
+								await callCreator(page, 'crew.items', {
+									workId,
+									status: 'open',
+								})
+							).items.some(
+								(item) => item.decisionRef?.decisionKind === 'playtest',
+							),
+						{ timeout: 75_000 },
+					)
+					.toBe(true)
+				const opened = await callCreator(page, 'production.playerChapter', {
+					workId,
+					chapterId: 'ch0001',
+				})
+				expect(opened.publication?.publicationId).toBeTruthy()
+				await options.onPlaytest()
+			}
 			await expect
 				.poll(
 					async () => ({
@@ -249,5 +291,70 @@ export async function publishV8Chapter(page: Page, workId: string) {
 			candidateAssetId,
 			candidateId: candidate.candidateId,
 		}
-	})
+	}, options.artwork)
+}
+
+// Actual export and install of the generated work. The project remains intact,
+// and browser runs cross the same package codec as Electron.
+export function installV8Work(
+	page: Page,
+	projectRoot: string,
+	workId: string,
+	volumeId: string,
+	destination: string,
+	installedVersion?: number,
+) {
+	return page.evaluate(
+		async ({
+			projectRoot,
+			workId,
+			volumeId,
+			destination,
+			installedVersion,
+		}) => {
+			const { share, installed } = window.novelive.host
+			if (!share || !installed) throw new Error('Missing package host')
+			const preview = await share.call({
+				operation: 'previewExport',
+				projectRoot,
+				scope: { level: 'work', workId, volumeId },
+				includeSource: false,
+			})
+			if (!preview.ok) throw new Error(preview.error.message)
+			const exported = await share.call({
+				operation: 'export',
+				manifestId: preview.result.manifestId,
+				destination,
+				operationId: crypto.randomUUID(),
+			})
+			if (!exported.ok) throw new Error(exported.error.message)
+			const inspected = await share.call({
+				operation: 'inspectImport',
+				packagePath: destination,
+			})
+			if (!inspected.ok) throw new Error(inspected.error.message)
+			const result = await share.call({
+				operation: 'import',
+				packagePath: destination,
+				packageId: inspected.result.packageId,
+				approvedUpdates: installedVersion
+					? [
+							{
+								workId,
+								installedVersion,
+								incomingVersion: installedVersion + 1,
+							},
+						]
+					: [],
+				operationId: crypto.randomUUID(),
+			})
+			if (!result.ok) throw new Error(result.error.message)
+			const book = (await installed.list()).find(
+				(entry) => entry.workId === workId,
+			)
+			if (!book) throw new Error('Installed work not found')
+			return { book, outline: await installed.outline(workId, book.version) }
+		},
+		{ projectRoot, workId, volumeId, destination, installedVersion },
+	)
 }

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
 import {
 	Button,
@@ -79,13 +79,20 @@ export function Script({
 	selectedWork?: LibrarySelection
 	back: () => void
 }) {
+	const go = useNavigate()
+	const fromPlayer = useLocation().state?.fromPlayer
 	if (!selectedWork || selectedWork.imported) return <Navigate to="/" replace />
 	return (
-		<Book key={selectedWork.workId} workId={selectedWork.workId} back={back} />
+		<Book
+			key={selectedWork.workId}
+			workId={selectedWork.workId}
+			back={fromPlayer ? () => go(-1) : back}
+		/>
 	)
 }
 function Book({ workId, back }: { workId: string; back: () => void }) {
 	const { t } = useTranslation('script')
+	const target = useLocation().state?.position?.chapterId
 	const [series, setSeries] = useState<Series>()
 	const [at, choose] = useState<Position>()
 	const [error, setError] = useState<string>()
@@ -98,7 +105,10 @@ function Book({ workId, back }: { workId: string; back: () => void }) {
 				const chapters =
 					book.volumes.flatMap((v) => v.works).find((w) => w.workId === workId)
 						?.chapters ?? []
-				const first = chapters.find((c) => c.published) ?? chapters[0]
+				const first =
+					chapters.find((c) => c.chapterId === target) ??
+					chapters.find((c) => c.published) ??
+					chapters[0]
 				if (first) choose({ workId, chapterId: first.chapterId })
 			},
 			(reason) => {
@@ -108,7 +118,7 @@ function Book({ workId, back }: { workId: string; back: () => void }) {
 		return () => {
 			live = false
 		}
-	}, [workId])
+	}, [workId, target])
 	return series && at ? (
 		<Chapter
 			key={chapterKey(at)}
@@ -291,8 +301,12 @@ function Page({
 	const [stack, setStack] = useState<Scene[][]>([])
 	const [error, setError] = useState<string>()
 	const [state, status] = useState<'saving' | 'saved' | 'failed'>('saved')
-	const [sceneId, current] = useState(initial[0]?.sceneId)
-	const [lineId, focus] = useState<string>()
+	const target = useLocation().state?.position
+	const arrival = target?.chapterId === chapterId ? target : undefined
+	const [sceneId, current] = useState<string>(
+		arrival?.sceneId ?? initial[0]?.sceneId,
+	)
+	const [lineId, focus] = useState<string | undefined>(arrival?.sentenceId)
 	const [busy, wait] = useState(false)
 	const [split, toggle] = useState(false)
 	const [preview, play] = useState(false)
@@ -308,6 +322,10 @@ function Page({
 	const [markPerChar, setMarkPerChar] = useState(false)
 	const ticket = useRef(0)
 	const refs = useRef(new Map<string, HTMLElement>())
+	useEffect(() => {
+		if (arrival?.sceneId)
+			refs.current.get(arrival.sceneId)?.scrollIntoView({ block: 'start' })
+	}, [arrival?.sceneId])
 	const active = scenes.find((scene) => scene.sceneId === sceneId) ?? scenes[0]
 	const dirty = different(content(base, scenes))
 	const fail = useCallback(

@@ -35,6 +35,9 @@
 	object-fit: cover;
 }
 
+.frame[data-image-fit="contain"] img {
+	object-fit: contain;
+}
 .frame[data-tile-variant="portrait"] img,
 .frame[data-tile-variant="look"] img {
 	object-position: top;

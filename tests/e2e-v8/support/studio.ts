@@ -9,6 +9,7 @@ import {
 } from '@playwright/test'
 import sharp from 'sharp'
 import { startW4OfflineModelServer } from '../../e2e/support/agent-crew-w4-mock-server'
+import { openLibraryBrowser } from './library-window'
 import { callCreator, createV8Project } from './project'
 import {
 	launchV8Electron,
@@ -47,16 +48,22 @@ export async function onStudio(
 		download: Download,
 	) => Promise<void>,
 	source?: ((root: string) => Promise<string>) | string,
-	projectTitle?: string,
+	fourth?: string | { libraryHost?: boolean },
 ) {
+	const options = typeof fourth === 'object' && fourth !== null ? fourth : {}
+	const projectTitle = typeof fourth === 'string' ? fourth : undefined
 	const url = process.env.NL_STUDIO_WEB
 	const root = info.outputPath('studio')
 	await mkdir(root, { recursive: true })
-	const host = url
-		? await web(url)
-		: await launchV8Electron(join(root, 'profile'), join(root, 'home'), {
-				replay: 'off',
-			})
+	const chromiumPath = process.env.NL_CHROMIUM
+	const host =
+		options.libraryHost && chromiumPath
+			? await openLibraryBrowser(root, chromiumPath)
+			: url
+				? await web(url)
+				: await launchV8Electron(join(root, 'profile'), join(root, 'home'), {
+						replay: 'off',
+					})
 	const { app, page } = host
 	const errors: Error[] = []
 	page.on('pageerror', (reason) => errors.push(reason))
@@ -200,7 +207,8 @@ export async function onStudio(
 		await page.screenshot({ path: info.outputPath('failure.png') })
 		throw reason
 	} finally {
-		await app.close()
+		if ('close' in host && typeof host.close === 'function') await host.close()
+		else await app.close()
 	}
 }
 async function web(url: string) {

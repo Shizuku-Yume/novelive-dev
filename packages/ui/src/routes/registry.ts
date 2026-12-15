@@ -1,8 +1,10 @@
 import { KitGallery } from '../dev/KitGallery'
 import { Assets } from '../features/assets'
+import { Bible } from '../features/bible'
 import { Create } from '../features/create'
 import { Install } from '../features/install'
 import { libraryRoute } from '../features/library'
+import { PlayerPage } from '../features/player'
 import { queueRoute } from '../features/queue'
 import { Review } from '../features/review'
 import { Rework } from '../features/rework'
@@ -14,6 +16,8 @@ import { studioRoute } from '../features/studio'
 import { welcomeRoute } from '../features/welcome'
 
 const registered = [
+	{ path: '/player', kind: 'player', parent: '/', Component: PlayerPage },
+	{ path: '/bible', kind: 'bible', parent: '/studio', Component: Bible },
 	{ path: '/assets', kind: 'assets', parent: '/studio', Component: Assets },
 	{ path: '/redraw', kind: 'redraw', parent: '/studio', Component: Rework },
 	{

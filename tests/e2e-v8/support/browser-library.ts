@@ -33,9 +33,31 @@ api.host.installed = {
 	hasOpenFile: () => libraryHost('pending'),
 	takeOpenFile: () => libraryHost('take'),
 }
-api.host.progress = new Proxy({} as NonNullable<typeof api.host.progress>, {
-	get:
-		(_, operation: string) =>
-		(...args: unknown[]) =>
-			libraryHost(operation, ...args),
-})
+api.host.progress = {
+	load: (workId) => libraryHost('progress', { operation: 'load', workId }),
+	save: (workId, progress) =>
+		libraryHost('progress', { operation: 'save', workId, progress }),
+	saveSlot: (workId, slot, snapshot, rect) =>
+		libraryHost('progress', {
+			operation: 'saveSlot',
+			workId,
+			slot,
+			snapshot,
+			rect,
+		}),
+	thumbnail: (workId, slot) =>
+		libraryHost('progress', { operation: 'thumbnail', workId, slot }),
+	deleteSlot: (workId, slot) =>
+		libraryHost('progress', { operation: 'deleteSlot', workId, slot }),
+	renameSlot: (workId, slot, label) =>
+		libraryHost('progress', { operation: 'renameSlot', workId, slot, label }),
+	listLegacy: (workId) =>
+		libraryHost('progress', { operation: 'listLegacy', workId }),
+	deleteLegacy: (workId, version, slot) =>
+		libraryHost('progress', {
+			operation: 'deleteLegacy',
+			workId,
+			version,
+			slot,
+		}),
+}

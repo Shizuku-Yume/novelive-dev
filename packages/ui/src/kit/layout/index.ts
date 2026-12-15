@@ -21,5 +21,6 @@ export {
 	type ScrollDirection,
 } from './ScrollArea'
 export { StageShell, type StageShellProps } from './StageShell'
+export { StageSurface } from './StageSurface'
 export { StandardPage, type StandardPageProps } from './StandardPage'
 export { WorkbenchPage, type WorkbenchPageProps } from './WorkbenchPage'

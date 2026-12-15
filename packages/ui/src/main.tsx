@@ -1,3 +1,4 @@
+import { BibleLink, PlayLink } from './features/bible'
 import { PackageNotice } from './features/install'
 // Global layers first: component modules must come later in the bundle so
 // their same-specificity rules (e.g. a menu's opaque background) override the
@@ -68,7 +69,7 @@ function App() {
 
 	return (
 		<div className="nl-frame">
-			<TitleBar />
+			{route?.kind !== 'player' && <TitleBar />}
 			<ClosePromptModal />
 			<CreatorSlowNotice />
 			<CreatorStatus ready={settings.ready} />
@@ -107,13 +108,17 @@ function App() {
 										!work.imported && (
 											<>
 												<Crew key={work.workId} workId={work.workId} />
+												<BibleLink />
 												<DocumentNav />
+												<PlayLink workId={work.workId} />
 											</>
 										)
 									}
 									render={({ go, back, currentWork, selectWork }) => (
 										<SourceLanding>
-											{route.kind === 'settings' ? (
+											{route.kind === 'player' ? (
+												<route.Component />
+											) : route.kind === 'settings' ? (
 												<route.Component
 													key={route.path}
 													config={settings.config}

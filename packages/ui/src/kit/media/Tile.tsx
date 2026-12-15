@@ -20,6 +20,7 @@ export type TileAvatarSize = 'sm' | 'md'
 export type TileProps = {
 	variant: TileVariant
 	src?: string
+	fit?: 'cover' | 'contain'
 	alt?: string
 	/** 图格下方说明文字，永不叠加在图上。 */
 	caption?: ReactNode
@@ -50,6 +51,7 @@ export type TileProps = {
     onClick 时整图渲染为 <button>（与 actions 平级，互不嵌套），焦点环显示在图框外圈。 */
 export function Tile({
 	variant,
+	fit,
 	src,
 	alt,
 	caption,
@@ -79,6 +81,7 @@ export function Tile({
 			<span
 				className={[styles.frame, frameClassName].filter(Boolean).join(' ')}
 				data-tile-frame=""
+				data-image-fit={fit}
 				data-tile-variant={variant}
 				data-strip-aspect={stripAspect}
 				data-cover-size={coverSize}

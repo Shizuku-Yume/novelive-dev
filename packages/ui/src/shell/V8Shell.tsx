@@ -1,7 +1,7 @@
 import { Bell, ChevronRight, type LucideIcon, Paperclip } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
 	ButtonLink,
 	ChatPanel,
@@ -66,7 +66,9 @@ export function V8Shell({
 	render: (context: ShellContent) => ReactNode
 }) {
 	const { t } = useTranslation('shell')
-	const { pathname } = useLocation()
+	const { pathname, state } = useLocation()
+	const navigate = useNavigate()
+	const returnToPlayer = pathname === '/script' && state?.fromPlayer === true
 	const { content, go, remember } = useShellNavigation()
 	const bell = useRef<HTMLButtonElement>(null)
 	const sidebar = useRef<HTMLElement>(null)
@@ -79,7 +81,19 @@ export function V8Shell({
 	const closeSession = useCallback(() => setSession(undefined), [])
 	const attachment = session?.attachment
 	useEffect(() => {
-		if ((!parent && !currentWork) || alerts || session) return
+		if (pathname !== '/player')
+			sidebar.current
+				?.querySelector('[aria-current="page"]')
+				?.scrollIntoView({ block: 'nearest' })
+	}, [pathname])
+	useEffect(() => {
+		if (
+			pathname === '/player' ||
+			(!parent && !currentWork) ||
+			alerts ||
+			session
+		)
+			return
 		const keydown = (event: KeyboardEvent) => {
 			if (
 				event.key !== 'Escape' ||
@@ -89,12 +103,29 @@ export function V8Shell({
 			)
 				return
 			event.preventDefault()
-			if (parent) go(parent)
+			if (returnToPlayer) navigate(-1)
+			else if (parent) go(parent)
 			else setCurrentWork(undefined)
 		}
 		window.addEventListener('keydown', keydown)
 		return () => window.removeEventListener('keydown', keydown)
-	}, [alerts, currentWork, go, parent, session])
+	}, [
+		alerts,
+		currentWork,
+		go,
+		parent,
+		session,
+		pathname,
+		returnToPlayer,
+		navigate,
+	])
+	if (pathname === '/player')
+		return render({
+			go,
+			back: () => go('/'),
+			currentWork,
+			selectWork: setCurrentWork,
+		})
 	return (
 		<div
 			className={styles.shell}

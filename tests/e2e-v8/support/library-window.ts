@@ -35,6 +35,88 @@ export type LibraryWindow = {
 	pending?: string[]
 }
 
+// One creator profile serves both project cache and InstalledPackages artifacts.
+export async function openLibraryBrowser(
+	root: string,
+	executablePath: string,
+	firstRun = false,
+) {
+	const cleanup: Array<() => Promise<unknown>> = []
+	const close = async () => {
+		for (const step of cleanup.reverse()) await step()
+	}
+	try {
+		const dataDir = join(root, 'profile')
+		let src = ''
+		const server = await createServer({
+			configFile: false,
+			root: resolve('packages/ui'),
+			server: { host: '127.0.0.1', port: 0, fs: { allow: [resolve('.')] } },
+			plugins: [
+				react(),
+				{
+					name: 'library-e2e',
+					configureServer(server) {
+						server.middlewares.use((req, res, next) => {
+							if (req.url?.startsWith('/cache/'))
+								void serveResource(join(dataDir, 'cache'), req, res).catch(next)
+							else next()
+						})
+					},
+					transformIndexHtml: {
+						order: 'pre',
+						handler: () => [
+							{
+								tag: 'script',
+								attrs: { type: 'module', src },
+								injectTo: 'head-prepend',
+							},
+						],
+					},
+				},
+			],
+		})
+		await server.listen()
+		cleanup.push(() => server.close())
+		const url = server.resolvedUrls?.local[0]
+		if (!url) throw new Error('No Vite address')
+		const bridge = await startDevBridge({
+			wsPort: 0,
+			httpPort: 0,
+			origin: new URL(url).origin,
+			dataDir,
+		})
+		cleanup.push(() => bridge.close())
+		src = `${viteFileUrl(new URL('./browser-library.ts', import.meta.url))}?ws=${bridge.wsPort}`
+		const app = await chromium.launch({
+			executablePath,
+			args: [
+				'--no-sandbox',
+				'--disable-gpu',
+				'--disable-dev-shm-usage',
+				'--no-zygote',
+				'--single-process',
+			],
+		})
+		cleanup.push(() => app.close())
+		const page = await app.newPage({ viewport: { width: 1440, height: 900 } })
+		page.on('pageerror', (e) => console.error(e))
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') console.error(msg.text())
+		})
+		const { bindLibraryHost } = await import('./library-host')
+		const pending = await bindLibraryHost(page, dataDir, root)
+		await page.goto(url + (firstRun ? '#/welcome' : '#/'))
+		await expect(
+			page.getByRole('status').filter({ hasText: /创作端已就绪/ }),
+		).toHaveText(/创作端已就绪/, { timeout: 30000 })
+		return { app, page, pending, close }
+	} catch (error) {
+		await close()
+		throw error
+	}
+}
+
 export async function withLibrary(
 	run: (ctx: LibraryWindow) => Promise<void>,
 	firstRun = false,
@@ -47,72 +129,10 @@ export async function withLibrary(
 	try {
 		const executablePath = process.env.NL_CHROMIUM
 		if (executablePath) {
-			const dataDir = join(root, 'profile')
-			let src = ''
-			const server = await createServer({
-				configFile: false,
-				root: resolve('packages/ui'),
-				server: { host: '127.0.0.1', port: 0, fs: { allow: [resolve('.')] } },
-				plugins: [
-					react(),
-					{
-						name: 'library-e2e',
-						configureServer(server) {
-							server.middlewares.use((req, res, next) => {
-								if (req.url?.startsWith('/cache/'))
-									void serveResource(join(dataDir, 'cache'), req, res).catch(
-										next,
-									)
-								else next()
-							})
-						},
-						transformIndexHtml: {
-							order: 'pre',
-							handler: () => [
-								{
-									tag: 'script',
-									attrs: { type: 'module', src },
-									injectTo: 'head-prepend',
-								},
-							],
-						},
-					},
-				],
-			})
-			await server.listen()
-			clean.push(() => server.close())
-			const url = server.resolvedUrls?.local[0]
-			if (!url) throw new Error('No Vite address')
-			const bridge = await startDevBridge({
-				wsPort: 0,
-				httpPort: 0,
-				origin: new URL(url).origin,
-				dataDir,
-			})
-			clean.push(() => bridge.close())
-			src = `${viteFileUrl(new URL('./browser-library.ts', import.meta.url))}?ws=${bridge.wsPort}`
-			const browser = await chromium.launch({
-				executablePath,
-				args: [
-					'--no-sandbox',
-					'--disable-gpu',
-					'--disable-dev-shm-usage',
-					'--no-zygote',
-					'--single-process',
-				],
-			})
-			clean.push(() => browser.close())
-			page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-			page.on('pageerror', (e) => console.error(e))
-			page.on('console', (msg) => {
-				if (msg.type() === 'error') console.error(msg.text())
-			})
-			const { bindLibraryHost } = await import('./library-host')
-			pending = await bindLibraryHost(page, dataDir, root)
-			await page.goto(url + (firstRun ? '#/welcome' : '#/'))
-			await expect(
-				page.getByRole('status').filter({ hasText: /创作端已就绪/ }),
-			).toHaveText(/创作端已就绪/, { timeout: 30000 })
+			const browser = await openLibraryBrowser(root, executablePath, firstRun)
+			page = browser.page
+			pending = browser.pending
+			clean.push(browser.close)
 		} else {
 			const desktop = await launchV8Electron(
 				join(root, 'profile'),

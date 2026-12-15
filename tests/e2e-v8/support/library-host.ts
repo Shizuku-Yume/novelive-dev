@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rename } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import {
-	type DesktopProgressApi,
+	playerProgressRequest,
 	type ShareProgress,
 	type ShareRequest,
 	type ShareResponse,
@@ -15,6 +15,7 @@ import {
 	previewExport,
 } from '@novelive/creator/share/project'
 import { openPackage, PackageCodecError } from '@novelive/format/package/codec'
+import { slotKey } from '@novelive/player/progress'
 import type { Page } from '@playwright/test'
 import { FileProgressStore } from '../../../apps/desktop/src/save-data'
 import { packageProgressId } from '../../../apps/desktop/src/save-data/package-writes'
@@ -184,26 +185,50 @@ export async function bindLibraryHost(page: Page, data: string, root: string) {
 				case 'remove':
 					return library.uninstall(id, version, move)
 			}
-			const key = /^package:(\d+):([a-f0-9-]+)$/.exec(id)
+			if (op !== 'progress' || !playerProgressRequest.check(first))
+				throw new Error(`Invalid host operation: ${op}`)
+			const request = first
+			const key = /^package:(\d+):([a-f0-9-]+)$/.exec(request.workId)
 			if (key && !library.hasVersion(key[2], Number(key[1])))
 				throw new Error('Work version changed')
-			const work = key ? packageProgressId(key[2]) : id
-			if (op === 'save')
-				return store.save(work, second as Parameters<typeof store.save>[1])
-			if (op === 'load') return store.load(work)
-			if (op === 'listLegacy') return store.loadLegacySaves(work)
-			if (op === 'saveSlot') {
-				const [, slot, snapshot, clip] = args as Parameters<
-					DesktopProgressApi['saveSlot']
-				>
-				return store.saveSlot(
-					work,
-					slot,
-					snapshot,
-					await page.screenshot({ clip }),
-				)
+			const work = key ? packageProgressId(key[2]) : request.workId
+			switch (request.operation) {
+				case 'save':
+					return store.save(work, request.progress)
+				case 'load':
+					return store.load(work)
+				case 'listLegacy':
+					return store.loadLegacySaves(work)
+				case 'deleteLegacy':
+					return store.deleteLegacySave(work, request.version, request.slot)
+				case 'thumbnail': {
+					const save = (await store.load(work))?.saves.find(
+						(entry) => slotKey(entry.slot) === slotKey(request.slot),
+					)
+					if (!save) throw new Error('Save slot is empty')
+					return `data:image/webp;base64,${(await store.thumbnail(work, save)).toString('base64')}`
+				}
+				case 'deleteSlot':
+					return store.deleteSlot(work, request.slot)
+				case 'renameSlot':
+					return store.renameSlot(work, request.slot, request.label)
+				case 'saveSlot': {
+					const clip = request.rect
+					const viewport = page.viewportSize()
+					if (
+						!viewport ||
+						clip.x + clip.width > viewport.width ||
+						clip.y + clip.height > viewport.height
+					)
+						throw new Error('Capture rectangle is outside the viewport')
+					return store.saveSlot(
+						work,
+						request.slot,
+						request.snapshot,
+						await page.screenshot({ clip }),
+					)
+				}
 			}
-			throw new Error(`Unsupported host operation: ${op}`)
 		},
 	)
 	return files

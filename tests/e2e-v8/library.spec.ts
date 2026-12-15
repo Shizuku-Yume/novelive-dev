@@ -113,10 +113,16 @@ test('C02/C03/C44 R:595–596 · 真实制作、目录、指定章、分享与�
 		).toHaveCount(2)
 		await expect(first.getByText('未发布')).toHaveCount(0)
 		await shot('library-details')
+		const returnToBook = async () => {
+			await page.getByRole('button', { name: '菜单', exact: true }).click()
+			await page.getByRole('button', { name: '返回书库', exact: true }).click()
+			await first.getByText('简介与目录').click()
+		}
 		await first.getByText('继续游玩', { exact: true }).click()
 		await expect
 			.poll(() => page.evaluate(() => history.state?.usr?.player?.chapterId))
 			.toBe(published.chapterId)
+		await returnToBook()
 		await first
 			.getByRole('button', { name: '游玩', exact: true })
 			.last()
@@ -124,6 +130,7 @@ test('C02/C03/C44 R:595–596 · 真实制作、目录、指定章、分享与�
 		await expect
 			.poll(() => page.evaluate(() => history.state?.usr?.player?.chapterId))
 			.toBe(status.chapters[1].chapterId)
+		await returnToBook()
 		const destination = join(root, '分享.novelive')
 		await pick([destination], () => first.getByText('导出与分享').click(), true)
 		await expect(page.getByText('已导出作品包')).toBeVisible()
