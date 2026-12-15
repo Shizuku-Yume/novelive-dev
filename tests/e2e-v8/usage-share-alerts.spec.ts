@@ -1,0 +1,282 @@
+import { rename, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { withLibrary } from './support/library-window'
+import {
+	callCreator,
+	createV8Project,
+	publishV8Chapter,
+} from './support/project'
+
+test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本', async () => {
+	test.setTimeout(360000)
+	await withLibrary(async ({ page, root, pick, shot }) => {
+		const button = (name: string) =>
+			page.getByRole('button', { name, exact: true })
+		const tab = (name: string) =>
+			page.getByRole('tab', { name, exact: true }).click()
+		const { workId, secondWorkId, projectDir } = await createV8Project(
+			page,
+			root,
+		)
+		await publishV8Chapter(page, workId)
+		await page.getByRole('link', { name: '用量' }).click()
+		const usage = page.getByTestId('usage')
+		const table = usage.getByTestId('usage-detail')
+		const ledger = await callCreator(page, 'usage.list', {
+			groupBy: 'work',
+			interval: 'day',
+		})
+		const requests = ledger.records.map((r) => r.usage)
+		expect(requests.length).toBeGreaterThan(0)
+		expect(new Set(requests.map((r) => r.requestKey)).size).toEqual(
+			requests.length,
+		)
+		const today = new Date()
+		today.setHours(0, 0, 0, 0)
+		expect(ledger.buckets.every((b) => b.since === today.getTime())).toBe(true)
+		const kpis = usage.getByTestId('usage-kpis').locator('strong')
+		const metrics = [
+			'requestCount',
+			'inputTokens',
+			'outputTokens',
+			'cacheReadTokens',
+			'imageCount',
+		] as const
+		const values = metrics.map((k) =>
+			requests.reduce((total, x) => total + x[k], 0).toLocaleString('zh-CN'),
+		)
+		await expect(kpis).toHaveText(values)
+		await expect(usage).not.toContainText(/费用|金额|成本|价格|[$￥]/)
+		await expect(table).toContainText('雾港夜色')
+		await expect(usage).toContainText('未计入')
+		await expect(
+			usage.getByTestId('usage-chart').getByRole('button'),
+		).toHaveCount(7)
+		await expect(usage).not.toContainText(workId)
+		await shot('usage')
+		await table.getByText('雾港夜色').first().click()
+		await expect(table).toContainText('雨中的提灯')
+		await expect(table).toContainText('跨章')
+		const chapters = await callCreator(page, 'usage.list', {
+			workId,
+			groupBy: 'chapter',
+		})
+		expect(chapters.groups.filter((g) => g.groupKey === null)).toHaveLength(1)
+		await tab('模型')
+		const models = Array.from(new Set(requests.map((x) => x.model)))
+		for (const model of models) await expect(table).toContainText(model)
+		await tab('职务')
+		const roles = await callCreator(page, 'usage.list', {
+			workId,
+			groupBy: 'role',
+		})
+		await expect(table.locator('tbody tr')).toHaveCount(roles.groups.length)
+		await tab('自定义')
+		await usage.getByLabel('结束日期').fill('2020-01-01')
+		await expect(usage).toContainText('结束日期不能早于开始日期')
+		await usage.getByLabel('开始日期').fill('2020-01-01')
+		await expect(usage).toContainText('所选范围没有请求记录')
+		await tab('近 30 天')
+		await tab('按月')
+		await button('筛选用量').click()
+		await usage.getByLabel('筛选作品').selectOption(secondWorkId)
+		await expect(usage).toContainText('所选范围没有请求记录')
+		await usage.getByLabel('筛选作品').selectOption(workId)
+		await usage.getByLabel('筛选模型').selectOption(models[0])
+		const month = await callCreator(page, 'usage.list', {
+			workId,
+			model: models[0],
+			interval: 'month',
+		})
+		await expect(kpis.first()).toHaveText(
+			month.totals.requestCount.toLocaleString('zh-CN'),
+		)
+		await page.getByRole('link', { name: '书库' }).click()
+		await button('雾港夜色').first().click()
+		await page.getByTestId('open-studio').click()
+		await button('导出与分享').click()
+		const view = page.getByTestId('export')
+		await expect(view.getByTestId('release')).toHaveCount(1)
+		await tab('本卷')
+		await expect(view.getByTestId('release')).toHaveCount(1)
+		await tab('全系列')
+		await expect(view.getByTestId('release')).toHaveCount(2)
+		const chaptersUI = view.getByTestId('export-chapter')
+		await expect(chaptersUI.filter({ hasText: '含正文' })).toHaveCount(2)
+		await expect(chaptersUI.filter({ hasText: '仅目录' })).toHaveCount(2)
+		await expect(chaptersUI.filter({ hasText: '未发布' })).toHaveCount(2)
+		await expect(view).toContainText('字节')
+		await expect(view).not.toContainText('估算')
+		await view.getByRole('button', { name: '玩家看到的样子' }).click()
+		await expect(view).toContainText('尚不可游玩')
+		await view.getByRole('button', { name: '玩家看到的样子' }).click()
+		await view.getByRole('checkbox', { name: '附带原文' }).check()
+		await expect(view).toContainText('随包原文')
+		const output = join(root, '雾港.novelive')
+		await pick(
+			[join(root, 'not-created', '雾港.novelive')],
+			() => button('选择位置').click(),
+			true,
+		)
+		await button('导出作品包').click()
+		await expect(view).toContainText('无法写入作品包')
+		await pick([output], () => button('更改位置').click(), true)
+		// Observe the first real write; trigger the visible cancel control before
+		// the small offline archive finishes. No replacement of host or creator.
+		const firstProgress = page.evaluate(
+			() =>
+				new Promise<number | null>((resolve) => {
+					const off = window.novelive.host.share?.onProgress?.((event) => {
+						if (event.operation !== 'export') return
+						const button = Array.from(document.querySelectorAll('button')).find(
+							(b) => b.textContent === '取消导出',
+						)
+						if (!button) return
+						off?.()
+						button.click()
+						resolve(event.entriesTotal)
+					})
+				}),
+		)
+		await button('重试导出').click()
+		expect(await firstProgress).toBeGreaterThan(1)
+		await expect(view).toContainText('已取消导出')
+		await expect(stat(output)).rejects.toMatchObject({ code: 'ENOENT' })
+		await tab('本卷')
+		await expect(view.getByTestId('release')).toHaveCount(1)
+		await tab('全系列')
+		await expect(view.getByTestId('release')).toHaveCount(2)
+
+		await expect(button('导出作品包')).toBeEnabled()
+		await expect(view).not.toContainText(workId)
+		await shot('export')
+		await button('导出作品包').click()
+		await expect(view).toContainText('已导出作品包')
+		const actual = await page.evaluate(async (packagePath) => {
+			const check = await window.novelive.host.share?.call({
+				operation: 'inspectImport',
+				packagePath,
+			})
+			if (!check?.ok) throw new Error('未能读取作品包')
+			return check.result.works
+		}, output)
+		expect(actual.map((x) => x.work.workId)).toEqual([workId, secondWorkId])
+		for (const row of actual)
+			await expect(view).toContainText('v' + row.work.version)
+		expect(actual[0].chapters.map((c) => c.content)).toEqual([
+			'playable',
+			'playable',
+		])
+		expect(
+			actual[1].chapters.every((c) => c.content === 'directory_only'),
+		).toBe(true)
+		expect(actual[0].assetStats.sprite.bytes).toBeGreaterThan(0)
+		expect(actual[0].sourceEntries.length).toBeGreaterThan(0)
+		// C14: a freely produced work can still be saved to the style library.
+		const { assets } = await callCreator(page, 'bibleAssets.list', { workId })
+		const styleRef = assets.find((a) => a.kind === 'style')?.currentContent
+		if (!styleRef) throw new Error('没有已定稿画风')
+		const saved = await callCreator(page, 'styleLibrary.createFromWork', {
+			workId,
+			styleRef,
+			name: '雾港定稿',
+		})
+		expect(saved.status).toBe('ready')
+		await page.getByRole('link', { name: '画风库' }).click()
+		await expect(page.getByTestId('styles')).toContainText('雾港定稿')
+		await page.getByTestId('styles').getByText('雾港定稿').click()
+		await tab('样本')
+		await expect(page.getByTestId('style-samples')).toContainText('作品定稿')
+		await rename(projectDir, join(root, 'moved-project'))
+		const unreadable = await callCreator(page, 'usage.list', {})
+		expect(unreadable.unreadableProjects.map((p) => p.reason)).toContain(
+			'moved',
+		)
+		await page.getByRole('link', { name: '用量' }).click()
+		await expect(usage).toContainText('项目已移动或删除')
+		await expect(usage).not.toContainText(projectDir)
+	})
+})
+test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定位', async () => {
+	test.setTimeout(300000)
+	await withLibrary(async ({ page, root, shot }) => {
+		const { workId } = await createV8Project(page, root)
+		await publishV8Chapter(page, workId)
+		const read = () => callCreator(page, 'crew.alerts', { workId })
+		const original = await read()
+		const group = original.groups[0]
+		expect(original.unreadCount).toBeGreaterThan(0)
+		expect(group.pendingCount).toBeGreaterThan(0)
+		const bell = page.getByRole('button', { name: '通知', exact: true })
+		await bell.click()
+		const notices = page.getByTestId('shell-notifications')
+		await expect(notices).toContainText(group.title)
+		await expect(
+			notices.getByTestId('notice-row').filter({ visible: true }),
+		).toHaveCount(group.pending.length)
+		await expect(notices).not.toContainText(workId)
+		await shot('notifications')
+		expect(group.processed.length).toBeGreaterThan(0)
+		const summary = notices.locator('summary')
+		await summary.click()
+		await expect(
+			notices.getByTestId('notice-row').filter({ visible: true }),
+		).toHaveCount(group.pending.length + group.processed.length)
+		await expect(notices).toContainText('已发布')
+		await summary.click()
+		await notices.getByRole('button', { name: '全部标为已读' }).click()
+		await expect.poll(async () => (await read()).unreadCount).toBe(0)
+		expect((await read()).groups[0].pendingCount).toBe(group.pendingCount)
+		const items = (
+			await callCreator(page, 'crew.items', { workId, status: 'open' })
+		).items
+		const failure = items.find((i) => i.failedAttemptId)
+		expect(failure?.failedAttemptId).toBeTruthy()
+		expect(failure?.groupId).toBeTruthy()
+		const n = group.pending.findIndex(
+			(entry) => entry.itemId === failure?.itemId,
+		)
+		expect(n).toBeGreaterThanOrEqual(0)
+		await notices.getByTestId('notice-row').nth(n).click()
+		await expect(page.getByTestId('asset-error')).toBeVisible()
+		const state = () => page.evaluate(() => history.state.usr)
+		expect(await state()).toMatchObject({
+			itemId: failure?.itemId,
+			attemptId: failure?.failedAttemptId,
+			groupId: failure?.groupId,
+		})
+		const params = new URLSearchParams({
+			alert: group.pending[n].alertId,
+			target: '{}',
+			item: 'obsolete',
+		})
+		const enter = () =>
+			page.evaluate(
+				(hash) => {
+					location.hash = hash
+				},
+				'/work/' + workId + '/crew?' + params,
+			)
+		await page.getByRole('link', { name: '书库' }).click()
+		await enter()
+		await expect(page.getByTestId('asset-error')).toBeVisible()
+		expect(await state()).toMatchObject({
+			itemId: failure?.itemId,
+			attemptId: failure?.failedAttemptId,
+			groupId: failure?.groupId,
+		})
+		const published = group.processed.find(
+			(entry) =>
+				entry.kind === 'chapter_ready' &&
+				entry.route.publicationRef?.chapterId === 'ch0002',
+		)
+		if (!published) throw new Error('第二章缺少发布通知')
+		params.set('alert', published.alertId)
+		await enter()
+		await expect(page.locator('.nl-player')).toHaveAttribute(
+			'data-chapter-id',
+			'ch0002',
+		)
+	})
+})

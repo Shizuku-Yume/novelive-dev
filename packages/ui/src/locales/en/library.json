@@ -8,8 +8,6 @@
 	"继续核对": "Resume review",
 	"无法读取目录与阅读进度": "Cannot load chapters or reading progress",
 	"无法打开这一章，请检查发布状态": "Cannot open chapter. Check publication status.",
-	"已导出作品包": "Package exported",
-	"导出失败，请检查工程与目标位置": "Export failed. Check the project and destination.",
 	"已发布 {{count}} / {{total}} 章": "Published: {{count}} / {{total}} chapters",
 	"选择": "Select",
 	"简介与目录": "Overview and chapters",

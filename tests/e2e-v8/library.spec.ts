@@ -132,9 +132,18 @@ test('C02/C03/C44 R:595–596 · 真实制作、目录、指定章、分享与�
 			.toBe(status.chapters[1].chapterId)
 		await returnToBook()
 		const destination = join(root, '分享.novelive')
-		await pick([destination], () => first.getByText('导出与分享').click(), true)
+		await first.getByText('导出与分享').click()
+		await expect(page.getByTestId('export')).toContainText('作品包预览')
+		await pick(
+			[destination],
+			() => page.getByRole('button', { name: '选择位置' }).click(),
+			true,
+		)
+		await page.getByRole('button', { name: '导出作品包' }).click()
 		await expect(page.getByText('已导出作品包')).toBeVisible()
 		expect((await stat(destination)).size).toBeGreaterThan(0)
+		await page.getByRole('link', { name: '书库' }).click()
+		await first.getByText('简介与目录').click()
 		await first.getByText('在文件夹中显示').click()
 		if (!app) await expect(first).toContainText(fixture.projectDir)
 		const moved = join(root, '迁移后的工程')

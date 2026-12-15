@@ -1,3 +1,4 @@
+import { Alerts, notificationPath } from './features/alerts'
 import { BibleLink, PlayLink } from './features/bible'
 import { PackageNotice } from './features/install'
 // Global layers first: component modules must come later in the bundle so
@@ -57,7 +58,7 @@ declare global {
 }
 
 function App() {
-	const { pathname } = useLocation()
+	const { pathname, search, state } = useLocation()
 	const settings = useSettings(pathname !== welcomeRoute.path)
 	const toast = useToast()
 	const notify = useCallback(
@@ -65,6 +66,7 @@ function App() {
 		[toast],
 	)
 	useUnhandledRejectionNotice(notify)
+	const target = notificationPath(pathname, search)
 	const route = appRoutes.find((item) => item.path === pathname)
 
 	return (
@@ -75,7 +77,7 @@ function App() {
 			<CreatorStatus ready={settings.ready} />
 			<div className="nl-frame-body">
 				{!route ? (
-					<Navigate to="/" replace />
+					<Navigate to={target ?? '/'} replace />
 				) : route.kind === 'kit' ? (
 					<route.Component />
 				) : route.kind === 'welcome' ? (
@@ -91,10 +93,17 @@ function App() {
 						<SourceProvider>
 							<SessionsProvider SourceLink={SourceLink}>
 								<V8Shell
+									notifications={(close) => <Alerts close={close} />}
 									nav={appRoutes.flatMap((item) =>
 										'nav' in item ? [item.nav] : [],
 									)}
-									parent={'parent' in route ? route.parent : undefined}
+									parent={
+										route.kind === 'export' && state?.from === 'studio'
+											? '/studio'
+											: 'parent' in route
+												? route.parent
+												: undefined
+									}
 									slot={(go) => (
 										<ProductionSlot onOpen={() => go(queueRoute.path)} />
 									)}

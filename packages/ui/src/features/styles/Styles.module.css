@@ -1,0 +1,70 @@
+.catalog {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(100%, var(--library-card-min-w)), 1fr)
+		);
+	gap: var(--space-4);
+}
+.inlineGroup,
+.wrap,
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.head {
+	justify-content: space-between;
+}
+.wrap {
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.stack,
+.tight {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+}
+.tight {
+	gap: var(--space-2);
+}
+.columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-5);
+	align-items: start;
+}
+.stack h2,
+.catalog h2 {
+	font-size: var(--text-18);
+	overflow-wrap: anywhere;
+}
+.stack h3 {
+	font-size: var(--text-16);
+}
+.note,
+.stack p {
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+	overflow-wrap: anywhere;
+}
+.fill {
+	flex: 1;
+	min-width: 0;
+}
+.gallery {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-5);
+	align-items: flex-start;
+}
+.batch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+}

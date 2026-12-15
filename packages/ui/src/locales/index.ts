@@ -1,3 +1,4 @@
+import en_alerts from './en/alerts.json'
 import en_assets from './en/assets.json'
 import en_bible from './en/bible.json'
 import en_create from './en/create.json'
@@ -15,11 +16,15 @@ import en_script from './en/script.json'
 import en_series from './en/series.json'
 import en_sessions from './en/sessions.json'
 import en_settings from './en/settings.json'
+import en_share from './en/share.json'
 import en_shell from './en/shell.json'
 import en_source from './en/source.json'
 import en_studio from './en/studio.json'
+import en_styles from './en/styles.json'
+import en_usage from './en/usage.json'
 import en_welcome from './en/welcome.json'
 import en_writer from './en/writer.json'
+import ja_alerts from './ja/alerts.json'
 import ja_assets from './ja/assets.json'
 import ja_bible from './ja/bible.json'
 import ja_create from './ja/create.json'
@@ -37,11 +42,15 @@ import ja_script from './ja/script.json'
 import ja_series from './ja/series.json'
 import ja_sessions from './ja/sessions.json'
 import ja_settings from './ja/settings.json'
+import ja_share from './ja/share.json'
 import ja_shell from './ja/shell.json'
 import ja_source from './ja/source.json'
 import ja_studio from './ja/studio.json'
+import ja_styles from './ja/styles.json'
+import ja_usage from './ja/usage.json'
 import ja_welcome from './ja/welcome.json'
 import ja_writer from './ja/writer.json'
+import zhCN_alerts from './zh-CN/alerts.json'
 import zhCN_assets from './zh-CN/assets.json'
 import zhCN_bible from './zh-CN/bible.json'
 import zhCN_create from './zh-CN/create.json'
@@ -59,11 +68,15 @@ import zhCN_script from './zh-CN/script.json'
 import zhCN_series from './zh-CN/series.json'
 import zhCN_sessions from './zh-CN/sessions.json'
 import zhCN_settings from './zh-CN/settings.json'
+import zhCN_share from './zh-CN/share.json'
 import zhCN_shell from './zh-CN/shell.json'
 import zhCN_source from './zh-CN/source.json'
 import zhCN_studio from './zh-CN/studio.json'
+import zhCN_styles from './zh-CN/styles.json'
+import zhCN_usage from './zh-CN/usage.json'
 import zhCN_welcome from './zh-CN/welcome.json'
 import zhCN_writer from './zh-CN/writer.json'
+import zhTW_alerts from './zh-TW/alerts.json'
 import zhTW_assets from './zh-TW/assets.json'
 import zhTW_bible from './zh-TW/bible.json'
 import zhTW_create from './zh-TW/create.json'
@@ -81,9 +94,12 @@ import zhTW_script from './zh-TW/script.json'
 import zhTW_series from './zh-TW/series.json'
 import zhTW_sessions from './zh-TW/sessions.json'
 import zhTW_settings from './zh-TW/settings.json'
+import zhTW_share from './zh-TW/share.json'
 import zhTW_shell from './zh-TW/shell.json'
 import zhTW_source from './zh-TW/source.json'
 import zhTW_studio from './zh-TW/studio.json'
+import zhTW_styles from './zh-TW/styles.json'
+import zhTW_usage from './zh-TW/usage.json'
 import zhTW_welcome from './zh-TW/welcome.json'
 import zhTW_writer from './zh-TW/writer.json'
 
@@ -106,6 +122,33 @@ const catalogs = [
 			ja: ja_player,
 		},
 	],
+	[
+		'alerts',
+		{
+			'zh-CN': zhCN_alerts,
+			'zh-TW': zhTW_alerts,
+			en: en_alerts,
+			ja: ja_alerts,
+		},
+	],
+	[
+		'share',
+		{ 'zh-CN': zhCN_share, 'zh-TW': zhTW_share, en: en_share, ja: ja_share },
+	],
+	[
+		'usage',
+		{ 'zh-CN': zhCN_usage, 'zh-TW': zhTW_usage, en: en_usage, ja: ja_usage },
+	],
+	[
+		'styles',
+		{
+			'zh-CN': zhCN_styles,
+			'zh-TW': zhTW_styles,
+			en: en_styles,
+			ja: ja_styles,
+		},
+	],
+
 	[
 		'assets',
 		{

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import {
 	Banner,
 	Button,
@@ -27,6 +27,7 @@ import {
 	WorkbenchPage,
 	ZoomImage,
 } from '../../kit'
+import { ExpiredAttempt } from '../alerts'
 import type { LibrarySelection } from '../library'
 import { resolve, reviewStyles as s, useJob } from '../review'
 import { display, useSessions } from '../sessions'
@@ -73,7 +74,17 @@ function Page({
 	const { t } = useTranslation('assets')
 	const { data, refresh, error } = usePictures(workId)
 	const [selected, select] = useState<CrewItem>()
-	const item = selected ?? data?.issues[0]
+	const { state } = useLocation()
+	const item =
+		selected ??
+		(state?.itemId
+			? data?.issues.find(
+					(row) =>
+						row.itemId === state.itemId &&
+						row.failedAttemptId === state.attemptId &&
+						row.groupId === state.groupId,
+				)
+			: data?.issues[0])
 	if (!error && data && item)
 		return (
 			<Detail
@@ -105,7 +116,7 @@ function Page({
 			) : (
 				<Pane>
 					<div className={s.stack}>
-						{t('没有待处理的出错图片')}
+						{state?.itemId ? <ExpiredAttempt /> : t('没有待处理的出错图片')}
 						<Button onClick={back}>{t('返回制作台')}</Button>
 					</div>
 				</Pane>

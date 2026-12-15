@@ -60,7 +60,7 @@ export function V8Shell({
 		openSession: (session: SessionHost) => void,
 	) => ReactNode
 	slot: (go: (to: string) => void) => ReactNode
-	notifications?: ReactNode
+	notifications?: ReactNode | ((close: () => void) => ReactNode)
 	themeControl: ReactNode
 	parent?: string
 	render: (context: ShellContent) => ReactNode
@@ -251,9 +251,11 @@ export function V8Shell({
 				closeLabel={t('关闭')}
 				testId="shell-notifications"
 			>
-				{notifications ?? (
-					<p className={styles.emptyNotifications}>{t('暂无通知')}</p>
-				)}
+				{typeof notifications === 'function'
+					? notifications(closeAlerts)
+					: (notifications ?? (
+							<p className={styles.emptyNotifications}>{t('暂无通知')}</p>
+						))}
 			</Popover>
 			<ChatPanel
 				open={Boolean(session)}

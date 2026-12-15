@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import { formatPreflightSummary } from '../../hooks/usePreflight'
 import {
@@ -95,7 +95,15 @@ function BoardPage({
 	const [loadError, setLoadError] = useState<HumanizedError>()
 	const [version, setVersion] = useState(0)
 	const [busy, setBusy] = useState(false)
-	const [active, setActive] = useState<string>()
+	const { state } = useLocation()
+	const [active, setActive] = useState<string | undefined>(state?.chapterId)
+	useEffect(() => {
+		if (!data?.overview.workId || !state?.chapterId) return
+		setActive(state.chapterId)
+		document
+			.querySelector('[data-chapter-id="' + CSS.escape(state.chapterId) + '"]')
+			?.scrollIntoView({ block: 'nearest' })
+	}, [state, data?.overview.workId])
 	const [filter, setFilter] = useState('all')
 	const [dialog, setDialog] = useState<Destination>()
 	const [priorities, setPriorities] = useState(new Set<string>())
@@ -380,7 +388,7 @@ function BoardPage({
 						variant="ghost"
 						icon={Share2}
 						size="sm"
-						onClick={() => setDialog({ type: 'share', title: t('导出与分享') })}
+						onClick={() => go('/export', { state: { from: 'studio' } })}
 					>
 						{t('导出与分享')}
 					</Button>

@@ -1,0 +1,148 @@
+import type { StyleDto } from '@novelive/creator/contract'
+import { Eraser, Sparkles, Trash2, WandSparkles } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button, FileDrop, IconButton, Textarea } from '../../kit'
+import { useJob } from '../review'
+import { call, imageFile } from './api'
+import { type Kind, Kinds, Picture } from './Media'
+import s from './Styles.module.css'
+
+export function Trial({ style, locked }: { style: StyleDto; locked: boolean }) {
+	const { t } = useTranslation('styles')
+	const { run, busy } = useJob()
+	const [assetType, change] = useState<Kind>('sprite')
+	const [prompt, edit] = useState('')
+	const [ref, pick] = useState<File>()
+	const [characterDescription, describe] = useState('')
+	const disabled = busy || locked
+	const styleId = style.id
+	const request = {
+		styleId,
+		assetType,
+		characterDescription: characterDescription.trim() || undefined,
+	}
+	const compose = (mode: 'polish' | 'suggest') =>
+		void run(async () => {
+			const reply = await call('styleLibrary.composeTrialPrompt', {
+				...request,
+				mode,
+				prompt: mode === 'polish' ? prompt.trim() : undefined,
+			})
+			edit(reply.prompt)
+		})
+	return (
+		<div className={s.columns} data-testid="style-trial">
+			<div className={s.stack}>
+				<div className={s.head}>
+					<h2>{t('手动试画')}</h2>
+					<Kinds value={assetType} change={change} disabled={disabled} />
+				</div>
+				<p>{t('试画可跳过。结果不会进入样本，也不影响入库。')}</p>
+				<Textarea
+					rows={4}
+					value={prompt}
+					onChange={edit}
+					disabled={disabled}
+					aria-label={t('提示词')}
+					placeholder={t('写下想试画的画面，或让 AI 想一张。')}
+				/>
+				<div className={s.inlineGroup}>
+					<Button
+						icon={WandSparkles}
+						size="sm"
+						onClick={() => compose('polish')}
+						disabled={disabled || !prompt.trim()}
+					>
+						{t('AI 润色')}
+					</Button>
+					<Button
+						icon={Sparkles}
+						size="sm"
+						onClick={() => compose('suggest')}
+						disabled={disabled}
+					>
+						{t('AI 想一张')}
+					</Button>
+				</div>
+				{ref ? (
+					<div className={s.inlineGroup}>
+						{ref.name}
+						<IconButton
+							icon={Eraser}
+							label={t('清除人物参考')}
+							onClick={() => pick(undefined)}
+						/>
+					</div>
+				) : (
+					<FileDrop
+						title={t('人物参考（可选）')}
+						testId="trial-reference"
+						multiple={false}
+						disabled={disabled}
+						accept="image/png,image/jpeg,image/webp"
+						onFiles={(files) => pick(files[0])}
+					/>
+				)}
+				<Textarea
+					value={characterDescription}
+					onChange={describe}
+					disabled={disabled}
+					aria-label={t('人物描述')}
+					placeholder={t('人物描述（可选）')}
+				/>
+				<div>
+					<Button
+						disabled={disabled || !prompt.trim()}
+						onClick={() =>
+							void run(async () =>
+								call('styleLibrary.drawTrial', {
+									...request,
+									prompt: prompt.trim(),
+									characterReference: ref ? await imageFile(ref) : undefined,
+								}),
+							)
+						}
+					>
+						{busy ? t('正在处理') : t('生成试画')}
+					</Button>
+				</div>
+			</div>
+			<div className={s.stack}>
+				<h2>{t('试画结果')}</h2>
+				{!style.trials.length && (
+					<p>{t('调整提示词，点击生成试画后在这里查看。')}</p>
+				)}
+				{style.trials
+					.toSorted((a, b) => b.at - a.at)
+					.map((trial) => (
+						<div key={trial.id} className={s.tight}>
+							<Picture
+								styleId={styleId}
+								file={trial.file}
+								alt={t('试画结果')}
+								kind={trial.assetType}
+								large
+							/>
+							<div className={s.head}>
+								<p>{trial.prompt}</p>
+								<IconButton
+									icon={Trash2}
+									label={t('删除试画')}
+									disabled={disabled}
+									onClick={() =>
+										void run(() =>
+											call('styleLibrary.deleteTrial', {
+												styleId,
+												trialId: trial.id,
+											}),
+										)
+									}
+								/>
+							</div>
+						</div>
+					))}
+			</div>
+		</div>
+	)
+}

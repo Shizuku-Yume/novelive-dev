@@ -1,0 +1,379 @@
+import { type StyleDto, styleConfirmBlockers } from '@novelive/creator/contract'
+import { Palette, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+	Button,
+	Card,
+	ConfirmDialog,
+	EmptyState,
+	ErrorNotice,
+	ExpandableSearch,
+	IconButton,
+	Modal,
+	Pane,
+	SegmentedTabs,
+	Skeleton,
+	StandardPage,
+	StatusWord,
+	Textarea,
+	TextInput,
+	WorkbenchPage,
+} from '../../kit'
+import { useJob } from '../review'
+import { Analysis, Originals, Samples } from './Analysis'
+import { call, type Progress, useStyles } from './api'
+import { Description, Exclusions } from './Description'
+import { Picture } from './Media'
+import s from './Styles.module.css'
+import { Trial } from './Trial'
+
+function Label() {
+	const { t } = useTranslation('styles')
+	return <>{t('画风库')}</>
+}
+export const stylesRoute = {
+	path: '/styles',
+	nav: { path: '/styles', icon: Palette, label: <Label /> },
+	Component: Styles,
+} as const
+function Styles() {
+	const { t } = useTranslation('styles')
+	const navigate = useNavigate()
+	const { styles, error, refresh } = useStyles()
+	const [query, search] = useState('')
+	const [creating, create] = useState(false)
+	const visit = (id: string) =>
+		navigate('/styles/detail?' + new URLSearchParams({ id }))
+	const filtered = styles?.filter((x) =>
+		x.name.toLowerCase().includes(query.trim().toLowerCase()),
+	)
+	return (
+		<StandardPage
+			title={t('画风库')}
+			testId="styles"
+			actions={
+				<>
+					{styles && styles.length > 20 && (
+						<ExpandableSearch
+							value={query}
+							onChange={search}
+							placeholder={t('搜索画风')}
+						/>
+					)}
+					<Button variant="primary" icon={Plus} onClick={() => create(true)}>
+						{t('新建画风')}
+					</Button>
+				</>
+			}
+		>
+			{error ? (
+				<Button onClick={refresh}>
+					{error} · {t('重试')}
+				</Button>
+			) : !filtered ? (
+				<Skeleton />
+			) : !filtered.length ? (
+				<EmptyState
+					icon={Palette}
+					title={query ? t('没有匹配的画风') : t('建立自己的画风库')}
+					text={t(
+						'上传参考图，分析并确认样本。也可以先自由创作，再把定稿存到这里。',
+					)}
+					actions={
+						query ? (
+							<Button onClick={() => search('')}>{t('清空搜索')}</Button>
+						) : (
+							<Button onClick={() => navigate('/')}>{t('前往书库')}</Button>
+						)
+					}
+				/>
+			) : (
+				<div className={s.catalog}>
+					{filtered.map((style) => {
+						const sample =
+							style.references.find((r) => r.sampleStatus === 'confirmed') ??
+							style.references[0]
+						const running = Object.values(style.steps).some(
+							(step) => step.state === 'running',
+						)
+						return (
+							<Card
+								key={style.id}
+								className={s.inlineGroup}
+								onClick={() => visit(style.id)}
+							>
+								{sample ? (
+									<Picture
+										styleId={style.id}
+										file={sample.file}
+										kind={sample.assetType}
+										alt={style.name}
+										small
+										staticTile
+									/>
+								) : (
+									<Palette />
+								)}
+								<div className={s.tight}>
+									<h2>{style.name}</h2>
+									<StatusWord
+										tone={
+											style.status === 'ready'
+												? 'success'
+												: style.status === 'needs_attention'
+													? 'warning'
+													: 'neutral'
+										}
+									>
+										{style.status === 'ready'
+											? t('已入库')
+											: running
+												? t('正在分析')
+												: style.status === 'review'
+													? t('待确认')
+													: style.status === 'needs_attention'
+														? t('需要处理')
+														: t('待分析')}
+									</StatusWord>
+									<span className={s.note}>
+										{t('{{n}} 张样本', {
+											n: style.references.filter((r) => r.origin === 'sample')
+												.length,
+										})}
+									</span>
+								</div>
+							</Card>
+						)
+					})}
+				</div>
+			)}
+			{creating && <NewStyle close={() => create(false)} visit={visit} />}
+		</StandardPage>
+	)
+}
+function NewStyle({
+	close,
+	visit,
+}: {
+	close: () => void
+	visit: (id: string) => void
+}) {
+	const { t } = useTranslation('styles')
+	const { busy, run } = useJob()
+	const [name, set] = useState('')
+	const [userDescription, edit] = useState('')
+	const [negativePrompts, change] = useState<string[]>([])
+	return (
+		<Modal
+			open
+			title={t('新建画风')}
+			size="picker"
+			onClose={close}
+			closeDisabled={busy}
+			footer={
+				<Button
+					disabled={busy || !name.trim()}
+					variant="primary"
+					onClick={() =>
+						void run(async () => {
+							const style = await call('styleLibrary.create', {
+								name: name.trim(),
+								userDescription,
+								negativePrompts,
+							})
+							visit(style.id)
+						})
+					}
+				>
+					{t('创建并添加参考图')}
+				</Button>
+			}
+		>
+			<div className={s.columns}>
+				<div className={s.tight}>
+					<h3>{t('画风名称')}</h3>
+					<TextInput value={name} onChange={set} aria-label={t('画风名称')} />
+					<h3>{t('画法')}</h3>
+					<Textarea
+						rows={3}
+						aria-label={t('画法')}
+						value={userDescription}
+						onChange={edit}
+						placeholder={t('描述想要的线条、色调与光影。')}
+					/>
+				</div>
+				<Exclusions tags={negativePrompts} change={change} />
+			</div>
+		</Modal>
+	)
+}
+export function StyleDetail({ back }: { back: () => void }) {
+	const { t } = useTranslation('styles')
+	const [query] = useSearchParams()
+	const id = query.get('id') ?? ''
+	const { styles, progress, error } = useStyles(id)
+	const style = styles?.find((x) => x.id === id)
+	if (!style || error)
+		return (
+			<StandardPage title={t('画风库')} parentLabel={t('返回')} onBack={back}>
+				{styles || error ? (
+					<ErrorNotice error={{ message: error ?? t('画风已移除') }} />
+				) : (
+					<Skeleton />
+				)}
+			</StandardPage>
+		)
+	return <Detail key={id} style={style} progress={progress} back={back} />
+}
+type Tab = 'refs' | 'samples' | 'description' | 'trial'
+function Detail({
+	style,
+	progress,
+	back,
+}: {
+	style: StyleDto
+	progress?: Progress
+	back: () => void
+}) {
+	const { t } = useTranslation('styles')
+	const { busy, run } = useJob()
+	const [tab, change] = useState<Tab>('refs')
+	const [remove, ask] = useState(false)
+	const [name, rename] = useState<string>()
+	const [focus, select] = useState<string>()
+	const blockers = styleConfirmBlockers(style)
+	const running = Object.values(style.steps).some((x) => x.state === 'running')
+	const styleId = style.id
+	return (
+		<WorkbenchPage
+			title={style.name}
+			testId="style-detail"
+			onBack={back}
+			backLabel={t('返回画风库')}
+			tabs={
+				<SegmentedTabs
+					value={tab}
+					onChange={change}
+					size="sm"
+					items={[
+						{ value: 'refs', label: t('参考图') },
+						{ value: 'samples', label: t('样本') },
+						{ value: 'description', label: t('画风描述') },
+						{ value: 'trial', label: t('手动试画') },
+					]}
+				/>
+			}
+			actions={
+				<>
+					<IconButton
+						icon={Pencil}
+						label={t('重命名')}
+						onClick={() => rename(style.name)}
+					/>
+					<IconButton
+						icon={Trash2}
+						label={t('删除画风')}
+						onClick={() => ask(true)}
+						disabled={busy || running}
+					/>
+					{style.status === 'ready' ? (
+						<StatusWord tone="success">
+							{t('已入库')} v{style.version}
+						</StatusWord>
+					) : (
+						<Button
+							variant="primary"
+							disabled={busy || running || !!blockers.length}
+							onClick={() =>
+								void run(() => call('styleLibrary.confirm', { styleId }))
+							}
+						>
+							{t('确认入库')}
+						</Button>
+					)}
+				</>
+			}
+		>
+			<Pane>
+				<div className={s.stack}>
+					{tab !== 'trial' && (
+						<Analysis style={style} progress={progress} running={running} />
+					)}
+					{tab === 'refs' && (
+						<Originals
+							style={style}
+							locked={running}
+							focus={focus}
+							select={select}
+						/>
+					)}
+					{tab === 'samples' && (
+						<Samples
+							style={style}
+							locked={running}
+							visit={(id) => {
+								select(id)
+								change('refs')
+							}}
+						/>
+					)}
+					{tab === 'description' && (
+						<Description
+							key={style.generatedDescription}
+							style={style}
+							locked={running}
+						/>
+					)}
+					{tab === 'trial' && <Trial style={style} locked={running} />}
+				</div>
+			</Pane>
+			<ConfirmDialog
+				open={remove}
+				title={t('删除画风')}
+				danger
+				busy={busy}
+				message={t('将永久删除参考图、样本和试画，无法撤销。')}
+				onCancel={() => ask(false)}
+				onConfirm={() =>
+					void run(async () => {
+						await call('styleLibrary.deleteStyle', { styleId, trash: false })
+						back()
+					})
+				}
+			/>
+			<Modal
+				open={name !== undefined}
+				title={t('重命名')}
+				size="input"
+				onClose={() => rename(undefined)}
+				footer={
+					<Button
+						variant="primary"
+						disabled={busy || !name?.trim()}
+						onClick={() =>
+							void run(async () => {
+								if (name) {
+									await call('styleLibrary.rename', {
+										styleId,
+										name: name.trim(),
+									})
+									rename(undefined)
+								}
+							})
+						}
+					>
+						{t('保存')}
+					</Button>
+				}
+			>
+				<TextInput
+					value={name ?? ''}
+					onChange={rename}
+					aria-label={t('画风名称')}
+				/>
+			</Modal>
+		</WorkbenchPage>
+	)
+}

@@ -1,4 +1,5 @@
 import { KitGallery } from '../dev/KitGallery'
+import { AlertTarget } from '../features/alerts'
 import { Assets } from '../features/assets'
 import { Bible } from '../features/bible'
 import { Create } from '../features/create'
@@ -11,8 +12,11 @@ import { Rework } from '../features/rework'
 import { Script } from '../features/script'
 import { Series } from '../features/series'
 import { SettingsPage, settingsRoute } from '../features/settings'
+import { Share } from '../features/share'
 import { Source } from '../features/source'
 import { studioRoute } from '../features/studio'
+import { StyleDetail, stylesRoute } from '../features/styles'
+import { usageRoute } from '../features/usage'
 import { welcomeRoute } from '../features/welcome'
 
 const registered = [
@@ -75,6 +79,21 @@ const registered = [
 		Component: SettingsPage,
 	},
 	{ ...libraryRoute, kind: 'library' },
+	{ ...stylesRoute, kind: 'styles' },
+	{ ...usageRoute, kind: 'usage' },
+	{
+		path: '/styles/detail',
+		kind: 'style-detail',
+		parent: '/styles',
+		Component: StyleDetail,
+	},
+	{ path: '/export', kind: 'export', parent: '/', Component: Share },
+	{
+		path: '/notification',
+		kind: 'notification',
+		parent: '/',
+		Component: AlertTarget,
+	},
 	{ ...settingsRoute, kind: 'settings' },
 	{ ...studioRoute, kind: 'studio' },
 	{ ...queueRoute, kind: 'queue' },

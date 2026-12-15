@@ -11,7 +11,7 @@ export type Destination = { title: string } & (
 	| { type: 'need'; item: CrewItem }
 	| { type: 'retry'; failed: Chapter[] }
 	| { type: 'redo' | 'redraw'; row?: Chapter }
-	| { type: 'settings' | 'share' }
+	| { type: 'settings' }
 )
 export function StudioDialog({
 	target,
@@ -171,17 +171,6 @@ export function StudioDialog({
 						>
 							{t('与制片讨论')}
 						</Button>
-					</>
-				)}
-				{target.type === 'share' && (
-					<>
-						<strong>{t('可导出的已发布章节')}</strong>
-						{board.rows
-							.filter((row) => row.published)
-							.map((row) => (
-								<span key={row.chapterId}>{row.title}</span>
-							))}
-						<span className={s.muted}>{t('导出打包需在分享页完成')}</span>
 					</>
 				)}
 				{target.type === 'need' && (

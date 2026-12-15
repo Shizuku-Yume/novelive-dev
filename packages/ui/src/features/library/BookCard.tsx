@@ -23,7 +23,6 @@ import {
 	openChapter,
 	reveal,
 	selection,
-	shareBook,
 } from './books'
 import s from './Library.module.css'
 
@@ -198,13 +197,10 @@ export function BookCard({
 			toast(t('无法打开这一章，请检查发布状态'))
 		}
 	}
-	const share = async () => {
+	const share = () => {
 		if ('version' in book) return
-		try {
-			if (await shareBook(book)) toast(t('已导出作品包'))
-		} catch {
-			toast(t('导出失败，请检查工程与目标位置'))
-		}
+		select()
+		navigate('/export')
 	}
 	return (
 		<Card
