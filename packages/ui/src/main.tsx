@@ -143,6 +143,11 @@ function App() {
 													back={back}
 													onSelectWork={selectWork}
 												/>
+											) : route.kind === 'source' ? (
+												<route.Component
+													key={currentWork?.workId}
+													selectedWork={currentWork}
+												/>
 											) : (
 												<route.Component
 													go={go}
