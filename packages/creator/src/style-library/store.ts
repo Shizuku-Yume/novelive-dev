@@ -13,6 +13,7 @@ import { deriveStyleStatus } from './status'
 import {
 	type ParsedStyleRecord,
 	parseStyleRecord,
+	type StyleLibraryStore,
 	type StyleRecord,
 	type StyleReferenceMode,
 	type StyleReferenceRecord,
@@ -20,52 +21,7 @@ import {
 	styleStepNames,
 } from './types'
 
-/**
- * 画风库存储：`<userData>/styles/<styleId>/` 持久目录（不进 cache，
- * 缓存清理不碰）。`style.json` 是唯一事实来源，原子写（tmp + rename，
- * 同 config/store.ts 的做法）；originals/samples/trials 三个子目录
- * 存图片文件。契约见 `.workflow/evidence/visual-direction/task04/contract.md`。
- */
-
-export interface StyleLibraryStore {
-	list(): Promise<StyleRecord[]>
-	get(styleId: string): Promise<StyleRecord>
-	create(input: {
-		name: string
-		userDescription?: string
-		negativePrompts?: string[]
-		adopted?: {
-			bytes: Uint8Array
-			assetType: StyleReferenceRecord['assetType']
-		}[]
-	}): Promise<StyleRecord>
-	/**
-	 * 唯一写路径：调用方改字段，store 原子落盘。per-style 串行化，
-	 * 同一画风的并发命令不会写出撕裂的 style.json。
-	 */
-	update(
-		styleId: string,
-		mutate: (style: StyleRecord) => void,
-	): Promise<StyleRecord>
-	addReference(
-		styleId: string,
-		input: { fileName: string; bytes: Uint8Array },
-	): Promise<StyleRecord>
-	removeReference(styleId: string, referenceId: string): Promise<StyleRecord>
-	addTrial(
-		styleId: string,
-		input: {
-			trial: StyleTrial
-			imageBytes: Uint8Array
-			characterRefBytes?: Uint8Array
-		},
-	): Promise<StyleRecord>
-	/** 解析画风目录内相对路径为绝对路径；越界抛 not_found。 */
-	referenceFilePath(styleId: string, file: string): string
-	styleDir(styleId: string): string
-	/** 返回目录绝对路径；删除动作（回收站）由调用方做。 */
-	remove(styleId: string): Promise<string>
-}
+export type { StyleLibraryStore } from './types'
 
 export type StyleExportReference = {
 	referenceId: string
@@ -100,6 +56,12 @@ function notFound(message: string): never {
 	throw { code: 'not_found', message }
 }
 
+/**
+ * 画风库存储：`<userData>/styles/<styleId>/` 持久目录（不进 cache，
+ * 缓存清理不碰）。`style.json` 是唯一事实来源，原子写（tmp + rename，
+ * 同 config/store.ts 的做法）；originals/samples/trials 三个子目录
+ * 存图片文件。契约见 `.workflow/evidence/visual-direction/task04/contract.md`。
+ */
 export function createStyleLibraryStore(stylesDir: string): StyleLibraryStore {
 	// per-style promise 链：update/增删参考在同一张 style.json 上串行。
 	const chains = new Map<string, Promise<unknown>>()

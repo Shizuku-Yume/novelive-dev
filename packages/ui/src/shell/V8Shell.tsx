@@ -225,9 +225,7 @@ export function V8Shell({
 					)}
 				</nav>
 				<div className={styles.footer}>
-					<div className={styles.slot} data-testid="shell-production-slot">
-						{slot(go)}
-					</div>
+					<div data-testid="shell-production-slot">{slot(go)}</div>
 					{themeControl}
 				</div>
 			</aside>

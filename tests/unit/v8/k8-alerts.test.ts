@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { resolveCrewAlertDeepLink } from '../../../apps/desktop/src/main/notifications/deep-links'
 import {
 	notificationPolicy,
@@ -43,9 +43,9 @@ it('C25 S45 R:626 · 真实门禁、首章可玩、全量已读、完成后再�
 		).rejects.toBeDefined()
 		const page = await call('crew.alerts', { limit: 1 })
 		expect(page.unreadCount).toBe(2)
-		expect(page.nextCursor).toBeTruthy()
+		assert(page.nextCursor, '每页一条时应存在第二条通知')
 		expect(
-			(await call('crew.alerts', { limit: 1, cursor: page.nextCursor! }))
+			(await call('crew.alerts', { limit: 1, cursor: page.nextCursor }))
 				.nextCursor,
 		).toBeNull()
 		const notices = events.filter((e) => e.type === 'crew.alert')
@@ -64,7 +64,9 @@ it('C25 S45 R:626 · 真实门禁、首章可玩、全量已读、完成后再�
 			)
 			expect(url.searchParams.get('item')).toBe(payload.itemId ?? null)
 			expect(url.searchParams.get('alert')).toBe(payload.alertId)
-			expect(JSON.parse(url.searchParams.get('target')!)).toEqual(payload.route)
+			const target = url.searchParams.get('target')
+			assert.isNotNull(target, '通知深链缺少目标')
+			expect(JSON.parse(target)).toEqual(payload.route)
 			expect(() =>
 				resolveCrewAlertDeepLink({ ...payload, workId: workB }),
 			).toThrow()
@@ -77,11 +79,16 @@ it('C25 S45 R:626 · 真实门禁、首章可玩、全量已读、完成后再�
 		})
 		const item = (await call('crew.items', { workId })).items.find(
 			(i) => i.itemId === gate.itemId,
-		)!
+		)
+		assert(
+			item?.decisionRef?.decisionKind === 'playtest',
+			'确认通知须指向试玩决定',
+		)
+		assert(play.route.publicationRef, '首章就绪通知须指向具体发布')
 		await call(
 			'session.proposal.resolve',
-			bindDecision(item.decisionRef!, {
-				publicationId: play.route.publicationRef!.publicationId,
+			bindDecision(item.decisionRef, {
+				publicationId: play.route.publicationRef.publicationId,
 			}),
 		)
 		await expect
@@ -149,9 +156,11 @@ it('C25 · 投回的决定只显示该次取消结果，不能打开新决定', 
 		const [gate] = (await call('crew.alerts', { workId })).groups[0].pending
 		const item = (await call('crew.items', { workId })).items.find(
 			(i) => i.itemId === gate.itemId,
-		)!
+		)
+		assert(item?.decisionRef, '退回前通知应能定位原决定')
+		expect(item.decisionRef.proposalId).toBe(gate.proposalId)
 		await call('session.proposal.resolve', {
-			...bindDecision(item.decisionRef!),
+			...bindDecision(item.decisionRef),
 			decision: 'reject',
 			reason: '退回首章',
 		})
@@ -180,16 +189,19 @@ it('下游编剧请求中断时定位实际责任会话与具体章，不固定�
 			await configure()
 			const result = await start()
 			expect(result).toMatchObject({ state: 'needs_attention' })
-			const { sessionId } = project.store.findSessionByAnchor(
+			const writer = project.store.findSessionByAnchor(
 				workId,
 				'writer',
 				'chapter',
 				chapterId,
-			)!
+			)
+			assert(writer, '中断后应保留本章编剧会话')
+			const { sessionId } = writer
 			const items = await call('crew.items', { workId })
 			const group = (await call('crew.alerts', { workId })).groups[0]
 			expect(group, JSON.stringify(items)).toBeDefined()
-			const row = group.pending.find((a) => a.sessionId === sessionId)!
+			const row = group.pending.find((a) => a.sessionId === sessionId)
+			assert(row?.itemId, '中断通知必须指向编剧待办')
 			expect(row).toMatchObject({
 				kind: 'attention',
 				role: 'writer',
@@ -208,7 +220,7 @@ it('下游编剧请求中断时定位实际责任会话与具体章，不固定�
 								row.route.cardId,
 					),
 			).toBe(true)
-			finishItem(project, workId, row.itemId!, 'superseded', {
+			finishItem(project, workId, row.itemId, 'superseded', {
 				workId: workB,
 				view: 'review',
 			})

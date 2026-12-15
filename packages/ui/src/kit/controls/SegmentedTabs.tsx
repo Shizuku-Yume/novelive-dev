@@ -13,19 +13,11 @@ export interface SegmentedTabItem<T extends string> {
 	testId?: string
 }
 
-/** Props for the panel controlled by the tab `key` of the `SegmentedTabs` with this `id`. */
-export const tabPanel = (id: string, key: string) =>
-	({
-		id: `${id}-panel-${key}`,
-		role: 'tabpanel',
-		'aria-labelledby': `${id}-tab-${key}`,
-	}) as const
-
 /**
  * 分段控件（2–5 个选项的唯一正确写法；更多选项才用下拉）。
  * 外容器 36px / 内按钮 28px；选中块是 <SlidingIndicator> 的滑动底色，
  * tab 本体只过渡字色。键盘：←→ 在项间移动（跳过 disabled），Home/End 到两端。
- * 传入 `id` 时自动完成 tab ↔ tabpanel 的 aria 配对（配合导出的 tabPanel()）。
+ * 传入 `id` 时自动完成 tab ↔ tabpanel 的 aria 配对。
  */
 export function SegmentedTabs<T extends string>({
 	items,
@@ -44,7 +36,7 @@ export function SegmentedTabs<T extends string>({
 	size?: 'md' | 'sm'
 	fullWidth?: boolean
 	className?: string
-	/** 提供后与 tabPanel(id, key) 配对 aria-controls/labelledby */
+	/** 作为 tab 与 panel 元素 ID 的公共前缀 */
 	id?: string
 }) {
 	const baseId = useId()

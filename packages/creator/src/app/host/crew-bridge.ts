@@ -150,7 +150,7 @@ export function createCrewToolContextFactory(deps: {
 			read: async () =>
 				prefs().writerOverride ?? (await config.resolveWriterDefaults()),
 			update: (change, options) =>
-				ctx.project.locks.withLock('settings:' + ctx.workId, async () => {
+				ctx.project.locks.withLock(`settings:${ctx.workId}`, async () => {
 					const before = await writerConfigStore.read()
 					const next = change(before)
 					options?.signal?.throwIfAborted()

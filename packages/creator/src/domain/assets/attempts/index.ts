@@ -646,9 +646,11 @@ export function retryDemand(
 	project: DomainProject,
 	a: Attempt,
 	attemptId: string,
-	mode: 'same' | 'rephrase' | 'change_visual',
-	instruction?: string,
+	...request:
+		| [mode: 'same' | 'rephrase', instruction?: string]
+		| [mode: 'change_visual', instruction: string]
 ) {
+	const [mode, instruction] = request
 	const { workId, assetId, itemId } = a
 	const target = failureTarget(project, a)
 	const asset =
@@ -656,7 +658,7 @@ export function retryDemand(
 			? project.store.upsertAsset({ ...target, status: 'pending', revision: 1 })
 			: target
 	const description =
-		mode === 'change_visual' ? instruction! : a.input.description
+		mode === 'change_visual' ? instruction : a.input.description
 	const input = {
 		...a.input,
 		assetRevision: asset.revision,
@@ -689,14 +691,14 @@ export function retryDemand(
 	})
 	return demand
 }
-export function intervene(
+export function intervene<T>(
 	project: DomainProject,
 	workId: string,
 	sessionId: string,
 	id: string,
 	timing: 'interrupt_one' | 'next_image',
 	instruction: string,
-	record: () => void,
+	record: () => T,
 ) {
 	const a = getAttempt(project, workId, id)
 	if (
@@ -704,17 +706,18 @@ export function intervene(
 		!['queued', 'painting', 'inspecting'].includes(a.status)
 	)
 		throw new DomainProjectError('conflict', '当前会话中已没有这次绘制。')
-	const controller = controllers.get(id)
+	const controller =
+		timing === 'interrupt_one' ? controllers.get(id) : undefined
 	if (timing === 'interrupt_one' && !controller)
 		throw new DomainProjectError('conflict', '该图尚未开始绘制。')
-	project.store.runInTransaction(() => {
+	const result = project.store.runInTransaction(() => {
 		project.database
 			.prepare(
 				'UPDATE asset_attempt SET timing=?,instruction=? WHERE attempt_id=?',
 			)
 			.run(timing, instruction, id)
-		record()
+		return record()
 	})
-	if (timing === 'interrupt_one')
-		controller!.abort(new Error('仅中止所选绘制。'))
+	controller?.abort(new Error('仅中止所选绘制。'))
+	return result
 }

@@ -13,7 +13,6 @@ export {
 } from './DataTable'
 export { KpiGrid, type KpiGridItem, type KpiGridProps } from './KpiGrid'
 export { NeedGrid, type NeedGridItem, type NeedGridProps } from './NeedGrid'
-export { Pagination } from './Pagination'
 export {
 	SelectionToolbar,
 	type SelectionToolbarMode,

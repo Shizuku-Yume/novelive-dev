@@ -22,7 +22,9 @@ import {
 	toDbAssetKind,
 } from './shared'
 import type {
+	AssetPoolInspectInput,
 	AssetPoolInspectVerdict,
+	AssetPoolPaintInput,
 	AssetPoolPaintOutcome,
 	AssetPoolRunOptions,
 	AssetPoolTask,
@@ -45,12 +47,25 @@ export interface AssetTaskExecutionContext {
 	readonly tracker: AssetPoolConcurrencyTracker
 }
 
+type Attempt = ReturnType<typeof getAttempt>
+type RecordedPaint =
+	| (Extract<AssetPoolPaintOutcome, { ok: true }> & { attempt: Attempt })
+	| Extract<AssetPoolPaintOutcome, { ok: false }>
+type AttemptHooks = {
+	paint(input: AssetPoolPaintInput): Promise<RecordedPaint>
+	inspect?: (
+		attempt: Attempt,
+		input: AssetPoolInspectInput,
+	) => Promise<AssetPoolInspectVerdict>
+}
+
 export async function executeImage(
 	context: AssetTaskExecutionContext,
 	task: AssetPoolTask,
 	painterSession: SessionRecord,
 	supervisorSession: SessionRecord,
 	assetLabel: string,
+	hooks: AttemptHooks,
 ): Promise<AssetPoolTaskResult> {
 	const { project, workId, groupId, volumeId, signal, options, tracker } =
 		context
@@ -124,14 +139,14 @@ export async function executeImage(
 				assetLabel,
 			)
 
-			let paintOutcome: AssetPoolPaintOutcome
+			let paintOutcome: RecordedPaint
 			try {
 				paintOutcome = await withAssetCandidateGroup(
 					project,
 					workId,
 					groupId,
 					() =>
-						options.paintAsset({
+						hooks.paint({
 							task,
 							attempt,
 							maxAttempts,
@@ -336,7 +351,7 @@ export async function executeImage(
 			let approved = true
 			let inspectFeedback: string | undefined
 
-			if (options.inspectAsset && !task.skipInspection) {
+			if (hooks.inspect && !task.skipInspection) {
 				if (signal?.aborted) {
 					return {
 						assetId: task.assetId,
@@ -352,7 +367,7 @@ export async function executeImage(
 
 				let verdict: AssetPoolInspectVerdict
 				try {
-					verdict = await options.inspectAsset({
+					verdict = await hooks.inspect(paintOutcome.attempt, {
 						task,
 						versionId,
 						filePath: paintOutcome.filePath,

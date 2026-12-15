@@ -42,13 +42,15 @@ export const alertsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 					for (const { project, workId } of bound) {
 						const entries = page.filter((e) => e.workId === workId)
 						if (!entries.length) continue
+						const work = project.store.getWork(workId)
+						if (!work) continue
 						const pending = entries.filter(
 							(e) => e.status === 'pending' || e.status === 'in_progress',
 						)
 						const style = primaryStyle(project, workId)
 						groups.push({
 							workId,
-							title: project.store.getWork(workId)!.title,
+							title: work.title,
 							coverRef: style?.currentContent?.path ?? style?.filePath ?? null,
 							pendingCount: rows.filter(
 								(e) => e.workId === workId && e.status === 'pending',
@@ -64,7 +66,9 @@ export const alertsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 						groups,
 						unreadCount: rows.filter((e) => e.readAt === null).length,
 						nextCursor:
-							start + page.length < rows.length ? page.at(-1)!.alertId : null,
+							start + page.length < rows.length
+								? page[page.length - 1].alertId
+								: null,
 					}
 				}),
 			)

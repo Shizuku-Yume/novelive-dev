@@ -13,10 +13,14 @@ import {
 } from '@novelive/format/package/codec'
 
 import { isFsError } from '../fs-error'
-import { isProjectRelativePath, Project } from '../project'
-import { formatBinding } from '../project/binding'
-import { openProjectDatabase } from '../project/database'
-import { optionalFile, scopeLevels } from '../project/series/resolve'
+import {
+	formatBinding,
+	isProjectRelativePath,
+	openProjectDatabase,
+	optionalFile,
+	Project,
+	scopeLevels,
+} from '../project'
 import { extractPackageContained } from './extract'
 import { indexRelease } from './index-release'
 

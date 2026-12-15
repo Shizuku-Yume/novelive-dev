@@ -33,7 +33,7 @@ import {
 	type WorkflowStep,
 } from '../../domain/project'
 import { sourceImportId } from '../../domain/source'
-import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
+import { seedImportedWorkInDomainDb } from '../../project'
 import { detectSourceFormat, fileStem, folderName } from './sources'
 
 const SUPPORTED_FORMATS: readonly SourceFormat[] = [
@@ -400,7 +400,8 @@ export async function bootstrapCrewProject(
 		})
 		created = true
 
-		const owners = new Map<string, string>()
+		// 写章节和建立原文索引会按同一卷号两次取值，必须复用首次分配的作品。
+		const owners: Record<string, string> = {}
 		let importResult: ImportSourceResult
 		try {
 			importResult = await importSourceIntoProject(project, {
@@ -408,9 +409,8 @@ export async function bootstrapCrewProject(
 				bytes,
 				encoding: input.encoding,
 				workForVolume(volumeId, index) {
-					if (!owners.has(volumeId))
-						owners.set(volumeId, index === 0 ? workId : randomUUID())
-					return owners.get(volumeId)!
+					owners[volumeId] ??= index === 0 ? workId : randomUUID()
+					return owners[volumeId]
 				},
 				workId,
 				title,
@@ -451,13 +451,13 @@ export async function bootstrapCrewProject(
 			volumeIds,
 		})
 		for (const volume of volumes) {
+			const owner = owners[volume.volumeId]
 			await project.write(projectFiles.volume(volume.volumeId), {
 				formatVersion,
 				volumeId: volume.volumeId,
 				title: volume.title || title,
-				workIds: [owners.get(volume.volumeId)!],
+				workIds: [owner],
 			})
-			const owner = owners.get(volume.volumeId)!
 			if (owner !== workId)
 				seedImportedWorkInDomainDb(project.database, {
 					workId: owner,
@@ -488,7 +488,7 @@ export async function bootstrapCrewProject(
 			await project.write(
 				projectFiles.chapter({
 					volumeId: chapter.volumeId,
-					workId: owners.get(chapter.volumeId)!,
+					workId: owners[chapter.volumeId],
 					chapterId: chapter.chapterId,
 				}),
 				{

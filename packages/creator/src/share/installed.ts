@@ -22,13 +22,13 @@ import {
 	releaseCheck,
 	type ShareRequest,
 } from '../contract/share'
-import { Project } from '../project'
 import {
 	loadPlayerChapter,
 	loadPlayerCompilation,
 	loadPlayerStatus,
-} from '../project/player'
-import { optionalFile } from '../project/series/resolve'
+	optionalFile,
+	Project,
+} from '../project'
 import { extractPackageContained } from './extract'
 import { indexRelease } from './index-release'
 import { resolveInstalledMainVisuals } from './installed-visuals'

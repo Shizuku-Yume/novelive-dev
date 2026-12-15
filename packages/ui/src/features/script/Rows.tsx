@@ -303,7 +303,6 @@ export function Rows({
 								<IconButton
 									icon={Settings2}
 									size="sm"
-									className={s.adjust}
 									aria-expanded={active}
 									label={t('编辑第 {{n}} 行细节', { n: index + 1 })}
 									onClick={() => {

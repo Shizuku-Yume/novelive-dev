@@ -2,15 +2,8 @@ import { extname, join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { contentCopy } from '../../cache-copy'
 import { playerUnboundMessage } from '../../contract/errors'
-import { Project } from '../../project'
-import {
-	createPlayerLoadTracker,
-	loadPlayerChapter,
-	loadPlayerStatus,
-} from '../../project/player'
+import { loadPlayerChapter, loadPlayerStatus, Project } from '../../project'
 import type { CapabilityHandlerModule, HostHandlerContext } from './types'
-
-export { createPlayerLoadTracker }
 
 export const productionHostModule: CapabilityHandlerModule<HostHandlerContext> =
 	{

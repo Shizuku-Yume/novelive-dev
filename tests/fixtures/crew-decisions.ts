@@ -308,7 +308,9 @@ export function crewHarness(
 	const completed = Promise.withResolvers<void>()
 	const cacheDir = join(root, mode, 'cache')
 	const observe = async (req: Request) => {
-		requests.push(await req.clone().text())
+		const body = await req.clone().text()
+		const number = requests.push(body)
+		return { body, number }
 	}
 	const start = () => {
 		const app = createCrewAppRuntime({
@@ -360,14 +362,15 @@ export function crewHarness(
 				rebindIds: true,
 				fetch: async (input, init) => {
 					if (mode === 'strict') throw new Error('严格回放不得访问网络')
-					await observe(new Request(input, init))
-					const status = options.statuses?.[requests.length - 1] ?? 200
+					const { body, number } = await observe(new Request(input, init))
+					const status = options.statuses?.[number - 1] ?? 200
 					return status === 200
-						? (options.offlineTurn?.(requests.length, requests.at(-1)!) ??
-								textSse('已核对庭院。'))
+						? (options.offlineTurn?.(number, body) ?? textSse('已核对庭院。'))
 						: new Response('请求未完成', { status })
 				},
-				onReplay: observe,
+				onReplay: async (request) => {
+					await observe(request)
+				},
 			}),
 			onActiveChange: (_id, active) => {
 				if (active) settled = Promise.withResolvers<void>()

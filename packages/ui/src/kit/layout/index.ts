@@ -1,6 +1,5 @@
 export { BackLink, type BackLinkProps } from './BackLink'
 export { CompactHeader, type CompactHeaderProps } from './CompactHeader'
-export { Page, PageAction, type PageWidth } from './Page'
 export {
 	Pane,
 	type PaneBreakpoint,

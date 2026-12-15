@@ -15,11 +15,13 @@ import { IconButton } from '../controls/IconButton'
 import { ScrollArea } from '../layout/ScrollArea'
 import { useDelayedVisible } from '../motion/Motion'
 import { Banner } from './Banner'
-import styles from './Feedback.module.css'
+import detailsStyles from './Details.module.css'
+import styles from './ErrorNotice.module.css'
+import loadingStateStyles from './LoadingState.module.css'
 
 const t = scoped('kit')
 
-/** 路由链接渲染成与 Button 完全一致的按钮（nl-btn 变体 + 尺寸类） */
+/** 路由链接渲染成与 Button 完全一致的按钮（共用变体与尺寸类） */
 export function ButtonLink({
 	variant = 'secondary',
 	size,
@@ -72,12 +74,12 @@ export function Details({
 	}
 	return (
 		<div
-			className={[styles.details, className].filter(Boolean).join(' ')}
+			className={[detailsStyles.details, className].filter(Boolean).join(' ')}
 			data-size={size}
 		>
 			<button
 				type="button"
-				className={styles.detailsToggle}
+				className={detailsStyles.detailsToggle}
 				aria-expanded={expanded}
 				data-testid={testId}
 				onClick={toggle}
@@ -92,8 +94,8 @@ export function Details({
 				/>
 			</button>
 			<Collapse open={expanded}>
-				<ScrollArea className={styles.detailsScroll}>
-					<div className={styles.detailsBody}>{children}</div>
+				<ScrollArea className={detailsStyles.detailsScroll}>
+					<div className={detailsStyles.detailsBody}>{children}</div>
 				</ScrollArea>
 			</Collapse>
 		</div>
@@ -192,7 +194,9 @@ export function LoadingState({
 	return (
 		<p
 			role="status"
-			className={[styles.loading, className].filter(Boolean).join(' ')}
+			className={[loadingStateStyles.loading, className]
+				.filter(Boolean)
+				.join(' ')}
 			style={style}
 		>
 			<Spinner size={16} />

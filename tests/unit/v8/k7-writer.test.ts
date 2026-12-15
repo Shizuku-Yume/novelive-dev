@@ -1,5 +1,5 @@
 import { projectFiles } from '@novelive/format/model'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { parseImportedRegexRules } from '../../../packages/creator/src/config'
 import type {
 	WriterBlock,
@@ -413,7 +413,8 @@ it('S22 · 多次不同的校验错误持续修正；整章交付后才记录复
 				'writer',
 				'chapter',
 				chapterId,
-			)!
+			)
+			assert(writer, '已交付剧本应有对应的编剧会话')
 			expect(writer.progress).toMatchObject({
 				phase: 'validated',
 				notesRef: expect.any(String),
@@ -602,7 +603,8 @@ it('循环返回相同无效稿触发卡死，不把备料或旧稿当作成功'
 				'writer',
 				'chapter',
 				chapterId,
-			)!
+			)
+			assert(writer, '未交付的编剧会话应保留校验问题')
 			expect(writer.progress).toMatchObject({
 				phase: 'writing',
 				notesRef: expect.any(String),
@@ -630,7 +632,8 @@ it('卡死后从写作接续点继续，不重复备料，不把笔记算成交�
 				'writer',
 				'chapter',
 				chapterId,
-			)!
+			)
+			assert(writer, '继续写作需要原编剧会话')
 			const notesRef = writer.progress?.notesRef
 			expect(notesRef).toBeTruthy()
 			await call('crew.resume', { workId })
@@ -639,9 +642,9 @@ it('卡死后从写作接续点继续，不重复备料，不把笔记算成交�
 					timeout: 10000,
 				})
 				.toBeNull()
-			const fresh = project.store.getSession(writer.sessionId)!
+			const fresh = project.store.getSession(writer.sessionId)
 			expect(
-				fresh.progress,
+				fresh?.progress,
 				JSON.stringify((await call('crew.queue', {})).entries),
 			).toMatchObject({ phase: 'validated', notesRef })
 			expect(

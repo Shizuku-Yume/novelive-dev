@@ -646,7 +646,7 @@ describe('Toggle', () => {
 	})
 })
 
-describe('Checkbox & RadioGroup', () => {
+describe('Checkbox & SegmentedTabs', () => {
 	it('Checkbox 反映 checked 并回调新值', async () => {
 		const { Checkbox } = await import('../../packages/ui/src/kit')
 		const calls: boolean[] = []
@@ -668,50 +668,35 @@ describe('Checkbox & RadioGroup', () => {
 		await view.unmount()
 	})
 
-	it('RadioGroup 切换选中项并触发 onChange', async () => {
-		const { RadioGroup } = await import('../../packages/ui/src/kit')
-		let value = 'a'
+	it('SegmentedTabs 单选与键盘顺序始终只有一项激活，点击触发 onChange', async () => {
+		const { SegmentedTabs } = await import('../../packages/ui/src/kit')
 		const calls: string[] = []
 		function Harness() {
-			return createElement(RadioGroup, {
+			const [value, set] = useState('a')
+			return createElement(SegmentedTabs, {
 				value,
-				options: [
-					{ value: 'a' as const, label: '甲' },
-					{ value: 'b' as const, label: '乙' },
+				items: [
+					{ value: 'a', label: '甲' },
+					{ value: 'b', label: '乙' },
 				],
-				onChange: (next: string) => {
-					calls.push(next)
-					value = next
-					rerender()
+				onChange: (key: string) => {
+					calls.push(key)
+					set(key)
 				},
 			})
 		}
-		const host = document.createElement('div')
-		document.body.appendChild(host)
-		const root: Root = createRoot(host)
-		async function rerender() {
-			await act(async () => {
-				root.render(createElement(Harness))
-			})
-		}
-		await rerender()
-		expect(host.querySelector('[role="radiogroup"]')).toBeTruthy()
-		const radios = [
-			...host.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
-		]
-		expect(radios).toHaveLength(2)
-		expect(radios[0]?.checked).toBe(true)
-		await act(async () => {
-			radios[1]?.click()
-		})
+		const { host } = await mount(createElement(Harness))
+		expect(host.querySelector('[role="tablist"]')).toBeTruthy()
+		const tabs = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+		expect(tabs).toHaveLength(2)
+		expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+		expect(tabs[1].getAttribute('aria-selected')).toBe('false')
+		await act(async () => tabs[1].click())
 		expect(calls).toEqual(['b'])
-		expect(
-			host.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1],
-		).toBeTruthy()
-		await act(async () => {
-			root.unmount()
-		})
-		host.remove()
+		expect(tabs[0].getAttribute('aria-selected')).toBe('false')
+		expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+		expect(tabs[0].getAttribute('tabindex')).toBe('-1')
+		expect(tabs[1].getAttribute('tabindex')).toBe('0')
 	})
 })
 
@@ -773,7 +758,7 @@ describe('Select & CompactSelect', () => {
 })
 
 describe('Card', () => {
-	it('传 onClick 时带 nl-card-interactive、role=button，Enter/Space 激活', async () => {
+	it('传 onClick 时带交互样式、role=button，Enter/Space 激活', async () => {
 		const { Card } = await import('../../packages/ui/src/kit')
 		let clicks = 0
 		const view = await mount(
@@ -814,92 +799,108 @@ describe('Card', () => {
 	})
 })
 
-describe('StatusPill & ChapterStatusMark', () => {
-	it('StatusPill 渲染状态文案', async () => {
-		const { StatusPill } = await import('../../packages/ui/src/kit')
-		const view = await mount(createElement(StatusPill, { status: 'producing' }))
-		expect(view.host.textContent).toContain('制作中')
-		await view.unmount()
+describe('StatusWord、StatusTag 和 MetaLine', () => {
+	it('制作中以安静状态词显示，不附加标记或图标', async () => {
+		const { StatusWord } = await import('../../packages/ui/src/kit')
+		const { host } = await mount(
+			createElement(StatusWord, { tone: 'accent', children: '制作中' }),
+		)
+		expect(host.querySelector('[data-tone="accent"]')?.textContent).toBe(
+			'制作中',
+		)
+		expect(host.querySelector('svg')).toBeNull()
 	})
-
-	it('ChapterStatusMark：已发布为安静小字，attention 追加需要处理标记', async () => {
-		const { ChapterStatusMark } = await import('../../packages/ui/src/kit')
-		const view = await mount(
-			createElement(ChapterStatusMark, {
-				status: 'published',
-				attention: true,
+	it('已发布状态词与需要确认的标记独立显示', async () => {
+		const { StatusWord, StatusTag, ListRow } = await import(
+			'../../packages/ui/src/kit'
+		)
+		const { host } = await mount(
+			createElement(ListRow, {
+				title: '第一章',
+				subtitle: createElement(StatusWord, {
+					tone: 'success',
+					children: '已发布',
+				}),
+				trailing: createElement(StatusTag, {
+					tone: 'warning',
+					children: '待确认',
+				}),
 			}),
 		)
-		expect(view.host.textContent).toContain('已发布')
-		expect(view.host.textContent).toContain('需要处理')
-		await view.unmount()
-	})
-
-	it('ChapterStatusMark：waiting 用 StatusPill，不重复输出已发布小字', async () => {
-		const { ChapterStatusMark } = await import('../../packages/ui/src/kit')
-		const view = await mount(
-			createElement(ChapterStatusMark, { status: 'waiting' }),
+		expect(host.querySelector('[data-tone="success"]')?.textContent).toBe(
+			'已发布',
 		)
-		expect(view.host.textContent).toContain('等待')
-		expect(view.host.textContent).not.toContain('已发布')
-		await view.unmount()
+		expect(host.querySelector('[data-tone="warning"]')?.textContent).toBe(
+			'待确认',
+		)
+	})
+	it('排队中的章节不重复输出已发布状态', async () => {
+		const { StatusWord } = await import('../../packages/ui/src/kit')
+		const { host } = await mount(
+			createElement(StatusWord, { children: '排队中' }),
+		)
+		expect(host.textContent).toBe('排队中')
+		expect(host.textContent).not.toContain('已发布')
+	})
+	it('导入元数据不为缺省作者生成空分隔，分隔符不进朗读流', async () => {
+		const { MetaLine } = await import('../../packages/ui/src/kit')
+		const { host } = await mount(
+			createElement(MetaLine, {
+				separator: ' · ',
+				items: ['TXT', 'UTF-8', '中文', undefined],
+			}),
+		)
+		expect(host.textContent).toBe('TXT · UTF-8 · 中文')
+		expect(host.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2)
 	})
 })
 
-describe('Pagination', () => {
-	it('页码、边界禁用与翻页回调', async () => {
-		const { Pagination } = await import('../../packages/ui/src/kit')
-		const pages: number[] = []
-		const view = await mount(
-			createElement(Pagination, {
-				page: 2,
-				total: 5,
-				onChange: (next: number) => pages.push(next),
+describe('播放器实际存档分页', () => {
+	async function panel(view: 'save' | 'load') {
+		const { ProgressPanel } = await import(
+			'../../packages/ui/src/features/player/controls/ProgressPanel'
+		)
+		const picked = vi.fn()
+		const { host } = await mount(
+			createElement(ProgressPanel, {
+				workId: 'draft',
+				view,
+				progress: { mainline: null, read: [], saves: [] },
+				history: { entries: [], cursor: null },
+				onSlot: picked,
+				onHistory: vi.fn(),
+				onHistoryStep: vi.fn(),
+				onSave: vi.fn(),
+				onLoad: vi.fn(),
 			}),
 		)
-		expect(view.host.textContent).toContain('2 / 5')
-		const prev = view.host.querySelector(
-			'button[aria-label="上一页"]',
-		) as HTMLButtonElement
-		const next = view.host.querySelector(
-			'button[aria-label="下一页"]',
-		) as HTMLButtonElement
-		expect(prev.disabled).toBe(false)
-		expect(next.disabled).toBe(false)
-		await act(async () => {
-			prev.click()
-		})
-		await act(async () => {
-			next.click()
-		})
-		expect(pages).toEqual([1, 3])
-		await view.unmount()
+		const button = (label: string) =>
+			Array.from(host.querySelectorAll('button')).find(
+				(node) => node.getAttribute('aria-label') === label,
+			)
+		return { host, button, picked }
+	}
+	it('保存模式可以向后扩页、选中真实槽位，再返回第一页', async () => {
+		const { host, button, picked } = await panel('save')
+		expect(button('上一页')?.disabled).toBe(true)
+		expect(button('下一页')?.disabled).toBe(false)
+		expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('1')
+		await act(async () => button('下一页')?.click())
+		expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('2')
+		expect(button('上一页')?.disabled).toBe(false)
+		expect(button('下一页')?.disabled).toBe(false)
+		expect(button('存入存档 1')).toBeUndefined()
+		await act(async () => button('存入存档 7')?.click())
+		expect(picked).toHaveBeenCalledWith({ kind: 'manual', slot: 7 })
+		await act(async () => button('上一页')?.click())
+		expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('1')
+		expect(button('存入存档 1')).toBeTruthy()
 	})
-
-	it('第一页禁用上一页，最后一页禁用下一页', async () => {
-		const { Pagination } = await import('../../packages/ui/src/kit')
-		const first = await mount(
-			createElement(Pagination, { page: 1, total: 3, onChange: () => {} }),
-		)
-		expect(
-			(
-				first.host.querySelector(
-					'button[aria-label="上一页"]',
-				) as HTMLButtonElement
-			).disabled,
-		).toBe(true)
-		await first.unmount()
-		const last = await mount(
-			createElement(Pagination, { page: 3, total: 3, onChange: () => {} }),
-		)
-		expect(
-			(
-				last.host.querySelector(
-					'button[aria-label="下一页"]',
-				) as HTMLButtonElement
-			).disabled,
-		).toBe(true)
-		await last.unmount()
+	it('只有一页时读档前后都不能越界，空槽不可读', async () => {
+		const { button } = await panel('load')
+		expect(button('上一页')?.disabled).toBe(true)
+		expect(button('下一页')?.disabled).toBe(true)
+		expect(button('读取存档 1')?.disabled).toBe(true)
 	})
 })
 
@@ -1198,7 +1199,7 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 		await view.unmount()
 	})
 
-	it('ButtonLink 渲染链接并带 nl-btn 变体类', async () => {
+	it('ButtonLink 渲染链接并共用按钮变体类', async () => {
 		const { ButtonLink } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
@@ -1238,15 +1239,15 @@ describe('Feedback: ErrorNotice / LoadingState / Details / ButtonLink', () => {
 	})
 })
 
-describe('Page & EmptyState', () => {
-	it('Page 渲染标题与 actions 槽', async () => {
-		const { Page } = await import('../../packages/ui/src/kit')
+describe('StandardPage、WorkbenchPage 与 EmptyState', () => {
+	it('StandardPage 渲染标题与 actions 槽', async () => {
+		const { StandardPage } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const view = await mount(
 			createElement(
 				MemoryRouter,
 				null,
-				createElement(Page, {
+				createElement(StandardPage, {
 					title: '书库',
 					actions: createElement('button', { type: 'button' }, '主操作'),
 					children: createElement('p', null, '正文'),
@@ -1277,84 +1278,85 @@ describe('Page & EmptyState', () => {
 		await view.unmount()
 	})
 
-	it('Page width="full" 满幅：无居中宽度上限', async () => {
-		const { Page } = await import('../../packages/ui/src/kit')
-		const { MemoryRouter } = await import('react-router-dom')
-		const view = await mount(
-			createElement(
-				MemoryRouter,
-				null,
-				createElement(Page, {
-					title: '设定集',
-					width: 'full',
-					children: createElement('p', null, '正文'),
-				}),
-			),
+	it('WorkbenchPage 满幅工作台，无内联宽度限制，面板与紧凑标题分区', async () => {
+		const { WorkbenchPage } = await import('../../packages/ui/src/kit')
+		const { default: css } = await import(
+			'../../packages/ui/src/kit/layout/WorkbenchPage.module.css'
 		)
-		const section = view.host.querySelector('section') as HTMLElement
-		// 满幅工作台：外容器无居中上限（max-width 由 .pageFull 覆盖为 none，
-		// 不写内联样式；JSDOM 读不到 class 计算值，断言无内联上限即可）。
-		expect(section.style.maxWidth).toBe('')
-		expect(section.className).toContain('pageFull')
-		await view.unmount()
-	})
-
-	it('Page 非 full 宽度档仍带居中上限', async () => {
-		const { Page } = await import('../../packages/ui/src/kit')
-		const { MemoryRouter } = await import('react-router-dom')
-		const view = await mount(
-			createElement(
-				MemoryRouter,
-				null,
-				createElement(Page, {
-					title: '书库',
-					width: 'list',
-					children: createElement('p', null, '正文'),
-				}),
-			),
+		const { host } = await mount(
+			createElement(WorkbenchPage, {
+				title: '设定集',
+				panelTestId: 'panel',
+				testId: 'page',
+				children: '工作台正文',
+			}),
 		)
-		// 非 full 宽度档通过 pageWidthClass（pageList 等）在容器 section 上限制宽度并居中。
-		const section = view.host.querySelector('section')
-		expect(section?.className).toContain('pageList')
-		await view.unmount()
-	})
-
-	it('Page compactHeader 紧凑头部：收窄标题字号并隐藏 eyebrow/subtitle', async () => {
-		const { Page } = await import('../../packages/ui/src/kit')
-		const { MemoryRouter } = await import('react-router-dom')
-		const view = await mount(
-			createElement(
-				MemoryRouter,
-				null,
-				createElement(Page, {
-					title: '设定集',
-					eyebrow: '夜航',
-					subtitle: '不应渲染',
-					width: 'full',
-					compactHeader: true,
-					children: createElement('p', null, '正文'),
-				}),
-			),
+		const page = host.querySelector<HTMLElement>('[data-testid="page"]')
+		expect(page?.style.maxWidth).toBe('')
+		expect(page?.className).toContain(css.page)
+		expect(page?.className).toContain(css.bottomGap)
+		expect(page?.querySelector('[data-testid="panel"]')?.textContent).toBe(
+			'工作台正文',
 		)
-		expect(view.host.querySelector('h1')?.textContent).toBe('设定集')
-		// 紧凑头部是单行 64px 栏：eyebrow 与 subtitle 不渲染，display 大标题换成 headline
-		expect(view.host.textContent).not.toContain('不应渲染')
-		expect(view.host.textContent).not.toContain('夜航')
-		const h1 = view.host.querySelector('h1') as HTMLElement
-		expect(h1.className).toContain('headline')
-		expect(h1.className).not.toContain('display')
-		await view.unmount()
+		expect(page?.querySelector('header')?.textContent).not.toContain(
+			'工作台正文',
+		)
 	})
-
-	it('PageAction 渲染为 nl-btn-primary 链接', async () => {
-		const { PageAction } = await import('../../packages/ui/src/kit')
+	it('StandardPage 居中限宽内容区独立滚动，标题不在滚动视口内', async () => {
+		const { StandardPage } = await import('../../packages/ui/src/kit')
+		const { default: css } = await import(
+			'../../packages/ui/src/kit/layout/StandardPage.module.css'
+		)
+		const { host } = await mount(
+			createElement(StandardPage, {
+				title: '书库',
+				children: '内容',
+				scrollTestId: 'scroll',
+			}),
+		)
+		const viewport = host.querySelector('[data-testid="scroll"]')
+		expect(viewport?.getAttribute('data-direction')).toBe('vertical')
+		expect(viewport?.firstElementChild?.className).toContain(css.content)
+		expect(viewport?.textContent).toBe('内容')
+		expect(viewport?.querySelector('h1')).toBeNull()
+		expect(host.querySelector('header')?.className).toContain(css.header)
+	})
+	it('WorkbenchPage 紧凑页头显示上下文与可用返回动作', async () => {
+		const { WorkbenchPage } = await import('../../packages/ui/src/kit')
+		const { default: css } = await import(
+			'../../packages/ui/src/kit/layout/CompactHeader.module.css'
+		)
+		const goBack = vi.fn()
+		const { host } = await mount(
+			createElement(WorkbenchPage, {
+				title: '设定集',
+				context: '夜航',
+				onBack: goBack,
+				backLabel: '回到书库',
+			}),
+		)
+		const heading = host.querySelector('h1')
+		expect(heading?.textContent).toBe('设定集')
+		expect(heading?.className).toContain(css.title)
+		expect(heading?.className).not.toContain('display')
+		expect(host.querySelector('header')?.textContent).toContain('夜航')
+		await act(async () =>
+			host
+				.querySelector<HTMLButtonElement>('button[aria-label="回到书库"]')
+				?.click(),
+		)
+		expect(goBack).toHaveBeenCalledTimes(1)
+	})
+	it('ButtonLink 的主操作变体有图标并指向正确路由', async () => {
+		const { ButtonLink } = await import('../../packages/ui/src/kit')
 		const { MemoryRouter } = await import('react-router-dom')
 		const { Plus } = await import('lucide-react')
 		const view = await mount(
 			createElement(
 				MemoryRouter,
 				null,
-				createElement(PageAction, {
+				createElement(ButtonLink, {
+					variant: 'primary',
 					icon: Plus,
 					to: '/import',
 					children: '新建工程',
@@ -1365,12 +1367,14 @@ describe('Page & EmptyState', () => {
 		expect(link.className).toContain(btnCss.button)
 		expect(link.className).toContain(btnCss.primary)
 		expect(link.textContent).toContain('新建工程')
+		expect(link.querySelector('svg')).toBeTruthy()
+		expect(link.getAttribute('href')).toBe('/import')
 		await view.unmount()
 	})
 })
 
 describe('Form inputs CSS-only styling', () => {
-	it('TextInput/Textarea 不再内联合并样式对象，保留 nl-input 类', async () => {
+	it('TextInput/Textarea 不再内联合并样式对象，保留输入框模块类', async () => {
 		const { TextInput, Textarea } = await import('../../packages/ui/src/kit')
 		const inputView = await mount(
 			createElement(TextInput, { value: 'x', onChange: () => {} }),

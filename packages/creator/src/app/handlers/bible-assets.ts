@@ -118,8 +118,10 @@ async function formalWrite(
 		binding = { workId, assetId, itemId, failedAttemptId, expectedRevision }
 	}
 	async function submit() {
-		if (binding && selectedResolution(project, binding))
-			return { receipt: receipt(project, binding) }
+		if (binding) {
+			const selected = selectedResolution(project, binding)
+			if (selected) return { receipt: receipt(project, binding, selected) }
+		}
 		const failed = binding ? validateFailure(project, binding) : undefined
 		let result: FormalAssetWriteResult
 		try {
@@ -353,14 +355,14 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 					const asset = assetId
 						? project.store.getAsset(workId, assetId)
 						: undefined
-					if ((assetId && !asset) || (!asset && !objectId))
+					if (assetId && !asset)
 						throw new DomainProjectError(
 							'not_found',
-							assetId
-								? `找不到美术资产「${assetCardLabel(assetId)}」`
-								: '请选择设定对象。',
+							`找不到美术资产「${assetCardLabel(assetId)}」`,
 						)
-					const id = objectId ?? assetId!.split('/')[0]
+					const id = objectId ?? asset?.assetId.split('/')[0]
+					if (id === undefined)
+						throw new DomainProjectError('not_found', '请选择设定对象。')
 					const uses = assetId
 						? assetUses(project, workId, assetId, throughChapterId)
 						: []
@@ -392,31 +394,22 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 					if (more) groups.pop()
 					const candidateGroupIds = groups.map((g) => String(g.group_id))
 					const variants = assetId
-						? db
-								.prepare(
-									'SELECT asset_id FROM asset WHERE work_id=? AND base_asset_id=? ORDER BY asset_id',
-								)
-								.all(workId, assetId)
-								.map((r) => String(r.asset_id))
+						? project.store
+								.listAssets(workId, { baseAssetId: assetId })
 								.filter(
 									(a) =>
 										!throughChapterId ||
-										assetUses(project, workId, a, throughChapterId).length,
+										assetUses(project, workId, a.assetId, throughChapterId)
+											.length,
 								)
 						: []
 					return {
 						asset: asset ? await toBibleAssetDto(ctx, project, asset) : null,
 						candidateGroupIds,
-						nextCursor: more ? candidateGroupIds.at(-1)! : null,
+						nextCursor: more ? candidateGroupIds[limit - 1] : null,
 						uses,
 						variants: await Promise.all(
-							variants.map((v) =>
-								toBibleAssetDto(
-									ctx,
-									project,
-									project.store.getAsset(workId, v)!,
-								),
-							),
+							variants.map((variant) => toBibleAssetDto(ctx, project, variant)),
 						),
 						references: assetId
 							? await Promise.all(

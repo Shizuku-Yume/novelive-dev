@@ -28,13 +28,8 @@ function hash(seed: string) {
 }
 
 /** Palette index (0–5) derived from a stable seed; matches `data-palette`. */
-export function coverPalette(seed: string) {
+function coverPalette(seed: string) {
 	return hash(seed) % 6
-}
-
-/** Gradient token for a seed — the same gradient GradientCover paints. */
-export function coverGradient(seed: string) {
-	return `var(--cover-${coverPalette(seed)})`
 }
 
 /** CSS-drawn book cover; palette and motif are derived from a stable seed. */

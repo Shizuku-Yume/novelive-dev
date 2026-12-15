@@ -312,11 +312,11 @@ export async function confirmBibleBatch(
 				anchorKind: 'bible',
 				anchorId: input.volumeId,
 				title: '确认设定条目',
-				summary: '已确认 ' + confirmedCount + ' 条设定',
+				summary: `已确认 ${confirmedCount} 条设定`,
 				change: {
 					kind: 'text',
-					before: confirmedCount + ' 条候选',
-					after: confirmedCount + ' 条已确认',
+					before: `${confirmedCount} 条候选`,
+					after: `${confirmedCount} 条已确认`,
 				},
 			})
 		})

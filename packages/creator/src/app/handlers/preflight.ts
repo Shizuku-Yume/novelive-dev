@@ -10,7 +10,7 @@ import {
 	getRoleDefinition,
 } from '../../crew'
 import { listAssetCandidates, primaryStyle } from '../../domain/assets'
-import { initialOutfits } from '../../domain/gates/visual'
+import { initialOutfits } from '../../domain/gates'
 import {
 	type CrewRole,
 	type DomainProject,

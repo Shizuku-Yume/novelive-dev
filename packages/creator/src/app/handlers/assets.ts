@@ -40,7 +40,9 @@ export async function refreshAssetPublications(
 	)
 	const publications: Publication[] = []
 	for (const chapterId of affectedChapterIds) {
-		const chapter = project.store.getChapter(workId, chapterId)!
+		const chapter = project.store.getChapter(workId, chapterId)
+		if (!chapter)
+			throw new DomainProjectError('conflict', '更新发布期间章节已移除。')
 		const { publication, changed } = await publishChapter(
 			project,
 			chapter,
@@ -58,7 +60,7 @@ export async function refreshAssetPublications(
 					chapterId,
 					revision: String(chapter.revision),
 					chapterRevision: chapter.revision,
-					publicationId: publication.publicationId!,
+					publicationId: publication.publicationId,
 					reason: 'republish',
 				},
 			})
@@ -76,23 +78,41 @@ async function finishPlaceholderPublication(
 	workId: string,
 	assetId: string,
 	failedAttemptId: string,
+	expectedRevision: number,
+) {
+	const result = await refreshAssetPublications(ctx, project, workId, assetId)
+	project.database
+		.prepare(`UPDATE asset_resolution SET result_ref=? WHERE work_id=? AND failed_attempt_id=?
+			AND json_extract(result_ref,'$.publicationPending')=1`)
+		.run(
+			JSON.stringify({ ...result, expectedRevision }),
+			workId,
+			failedAttemptId,
+		)
+	return result
+}
+
+async function resumePlaceholderPublication(
+	ctx: CrewHandlerContext,
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+	failedAttemptId: string,
 ) {
 	const row = project.database
 		.prepare(`SELECT json_extract(result_ref,'$.expectedRevision') AS revision
 			FROM asset_resolution WHERE work_id=? AND failed_attempt_id=?
 			AND choice='placeholder' AND json_extract(result_ref,'$.publicationPending')=1`)
 		.get(workId, failedAttemptId)
-	if (!row) return
-	const result = await refreshAssetPublications(ctx, project, workId, assetId)
-	project.database
-		.prepare(`UPDATE asset_resolution SET result_ref=? WHERE work_id=? AND failed_attempt_id=?
-			AND json_extract(result_ref,'$.publicationPending')=1`)
-		.run(
-			JSON.stringify({ ...result, expectedRevision: row.revision }),
+	if (row)
+		await finishPlaceholderPublication(
+			ctx,
+			project,
 			workId,
+			assetId,
 			failedAttemptId,
+			Number(row.revision),
 		)
-	return result
 }
 
 export async function recoverPlaceholderPublications(
@@ -109,7 +129,7 @@ export async function recoverPlaceholderPublications(
 	for (const row of rows) {
 		const id = String(row.failed_attempt_id)
 		await project.locks.withLock(`failure:${workId}:${id}`, () =>
-			finishPlaceholderPublication(
+			resumePlaceholderPublication(
 				ctx,
 				project,
 				workId,
@@ -119,8 +139,13 @@ export async function recoverPlaceholderPublications(
 		)
 	}
 }
-export function receipt(project: DomainProject, input: FailureBinding) {
-	const resolution = selectedResolution(project, input)!
+export function receipt(
+	project: DomainProject,
+	input: FailureBinding,
+	resolution = selectedResolution(project, input),
+) {
+	if (!resolution)
+		throw new DomainProjectError('not_found', '找不到这张图的处理回执。')
 	const attempt = getAttempt(project, input.workId, resolution.attemptId)
 	return {
 		...resolution,
@@ -134,15 +159,13 @@ export function receipt(project: DomainProject, input: FailureBinding) {
 async function local(
 	ctx: CrewHandlerContext,
 	input: FailureBinding,
-	choice: 'placeholder' | 'skip' | 'upload' | 'candidate',
+	action:
+		| { choice: 'placeholder' | 'skip' }
+		| { choice: 'upload'; dataBase64: string; note?: string }
+		| { choice: 'candidate'; candidateId: string; groupId: string },
 	signal: AbortSignal,
-	details?: {
-		candidateId?: string
-		groupId?: string
-		dataBase64?: string
-		note?: string
-	},
 ) {
+	const { choice } = action
 	const project = await ctx.openProjectForWork(input.workId)
 	const { workId, itemId, assetId, expectedRevision } = input
 	const scheduler = ctx.ensureScheduler(workId, project)
@@ -152,7 +175,7 @@ async function local(
 			const selected = selectedResolution(project, input)
 			if (selected) {
 				if (selected.choice === 'placeholder')
-					await finishPlaceholderPublication(
+					await resumePlaceholderPublication(
 						ctx,
 						project,
 						workId,
@@ -166,7 +189,11 @@ async function local(
 					.get(input.failedAttemptId)?.result_ref
 				const result = stored ? JSON.parse(String(stored)) : undefined
 				return {
-					receipt: receipt(project, input),
+					receipt: receipt(
+						project,
+						input,
+						selected.choice === 'placeholder' ? undefined : selected,
+					),
 					affectedChapterIds: result?.affectedChapterIds ?? [],
 					publication: result?.publication ?? null,
 					publications: result?.publications ?? [],
@@ -175,7 +202,9 @@ async function local(
 			}
 			const a = validateFailure(project, input)
 			const asset = failureTarget(project, a)
-			const work = project.store.getWork(workId)!
+			const work = project.store.getWork(workId)
+			if (!work)
+				throw new DomainProjectError('not_found', '找不到待处理的作品。')
 			const db = project.database
 			if (choice === 'skip') {
 				project.store.runInTransaction(() => {
@@ -209,9 +238,8 @@ async function local(
 				}
 				if (
 					choice === 'candidate' &&
-					(!details?.candidateId ||
-						details.groupId !== a.groupId ||
-						getAssetCandidate(project, details.candidateId)?.groupId !==
+					(action.groupId !== a.groupId ||
+						getAssetCandidate(project, action.candidateId)?.groupId !==
 							a.groupId)
 				)
 					throw new DomainProjectError('conflict', '候选不属于这次失败的画面。')
@@ -219,15 +247,15 @@ async function local(
 					choice === 'candidate'
 						? await adoptFormalAssetCandidate(project, {
 								...target,
-								candidateId: details!.candidateId!,
+								candidateId: action.candidateId,
 								reviewedCandidateId: a.candidateId ?? undefined,
 							})
 						: await replaceAssetWithLocalUpload(project, {
 								...target,
 								kind: asset.kind,
 								metadata: asset.metadata,
-								imageData: Buffer.from(details!.dataBase64!, 'base64'),
-								note: details?.note,
+								imageData: Buffer.from(action.dataBase64, 'base64'),
+								note: action.note,
 							})
 				const cachePath = await ctx.copyProjectImageToCache(
 					project,
@@ -296,13 +324,14 @@ async function local(
 			}
 			const result =
 				choice === 'placeholder'
-					? (await finishPlaceholderPublication(
+					? await finishPlaceholderPublication(
 							ctx,
 							project,
 							workId,
 							assetId,
 							a.attemptId,
-						))!
+							expectedRevision,
+						)
 					: await refreshAssetPublications(ctx, project, workId, assetId)
 			if (choice === 'skip' && result.missingRefs.includes(assetId)) {
 				db.prepare(
@@ -340,8 +369,9 @@ export const assetHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				const { workId, assetId, itemId, failedAttemptId } = input
 				const scheduler = ctx.ensureScheduler(workId, project)
 				signal.throwIfAborted()
-				const demand = project.store.runInTransaction(() => {
-					if (selectedResolution(project, input)) return
+				const { demand, selected } = project.store.runInTransaction(() => {
+					const selected = selectedResolution(project, input)
+					if (selected) return { selected }
 					const id = randomUUID()
 					const original = claimFailure(project, input, input.mode, {
 						currentAttemptId: id,
@@ -356,9 +386,9 @@ export const assetHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					const scheduled = requestTask(project, demand)
 					if (scheduled !== demand.executionId)
 						throw new DomainProjectError('conflict', '该图已有待交付绘制。')
-					return demand
+					return { demand }
 				})
-				const chosen = receipt(project, input)
+				const chosen = receipt(project, input, selected)
 				if (demand) {
 					ctx.publishWorkEvent(workId, {
 						type: 'workflow.assetChanged',
@@ -389,16 +419,22 @@ export const assetHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 			}),
 		)
 		registry.register('workflow.asset.adoptCandidate', async (input, signal) =>
-			ctx.runWrapped(() => local(ctx, input, 'candidate', signal, input)),
+			ctx.runWrapped(() =>
+				local(ctx, input, { ...input, choice: 'candidate' }, signal),
+			),
 		)
 		registry.register('workflow.asset.replaceUpload', async (input, signal) =>
-			ctx.runWrapped(() => local(ctx, input, 'upload', signal, input)),
+			ctx.runWrapped(() =>
+				local(ctx, input, { ...input, choice: 'upload' }, signal),
+			),
 		)
 		registry.register('workflow.asset.usePlaceholder', async (input, signal) =>
-			ctx.runWrapped(() => local(ctx, input, 'placeholder', signal)),
+			ctx.runWrapped(() =>
+				local(ctx, input, { choice: 'placeholder' }, signal),
+			),
 		)
 		registry.register('workflow.asset.skip', async (input, signal) =>
-			ctx.runWrapped(() => local(ctx, input, 'skip', signal)),
+			ctx.runWrapped(() => local(ctx, input, { choice: 'skip' }, signal)),
 		)
 		registry.register('workflow.asset.proposeVisual', async (input, signal) =>
 			ctx.runWrapped(async () => {

@@ -10,7 +10,7 @@
 	inset: 0;
 	background: var(--overlay-scrim);
 }
-/* 真实边缘滑入/滑出：keyframes 定义在本模块内（base.css 的全局 drawer-in/out 是旧的 24px 淡入版本） */
+/* 真实边缘滑入/滑出：keyframes 定义在本模块内 */
 @keyframes drawer-edge-in {
 	from {
 		transform: translateX(100%);

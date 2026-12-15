@@ -3,7 +3,6 @@ import type { UiCardField } from '../../../agent-runtime'
 import type {
 	CrewRole,
 	DomainProject,
-	WorkflowGate,
 	WorkflowPlanRecord,
 	WorkflowStep,
 	WorkRecord,

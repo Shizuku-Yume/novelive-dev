@@ -11,7 +11,7 @@ import {
 	type Work,
 } from '@novelive/format/model'
 import sharp from 'sharp'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import {
 	createAesGcmCipher,
 	createConfigStore,
@@ -249,7 +249,8 @@ describe('crew.stop 工具写入栅栏', () => {
 		await project.writeFile(secondaryBody, '待合并正文。\n')
 		const controller = new AbortController()
 		const checkPath = vi.mocked(assertProjectPathContained)
-		const originalCheck = checkPath.getMockImplementation()!
+		const originalCheck = checkPath.getMockImplementation()
+		assert.isDefined(originalCheck, '停止前必须经过真实路径检查')
 		const removeFile = vi.spyOn(project, 'removeFile')
 		checkPath.mockImplementation(async (root, relative, mode) => {
 			const path = await originalCheck(root, relative, mode)
@@ -644,7 +645,8 @@ describe('crew.stop 工具写入栅栏', () => {
 		})
 		const controller = new AbortController()
 		const writes = vi.mocked(writeFile)
-		const originalWrite = writes.getMockImplementation()!
+		const originalWrite = writes.getMockImplementation()
+		assert.isDefined(originalWrite, '停止前必须真实写入临时配置')
 		writes.mockImplementation(async (path, data, options) => {
 			await originalWrite(path, data, options)
 			if (String(path).startsWith(join(root, 'config.json.tmp-')))

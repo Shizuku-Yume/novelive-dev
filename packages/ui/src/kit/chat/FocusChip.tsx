@@ -1,6 +1,5 @@
 import { type LucideIcon, X } from 'lucide-react'
 import { scoped } from '../../i18n'
-import chipStyles from '../content/Chip.module.css'
 import styles from './FocusChip.module.css'
 
 const t = scoped('kit')
@@ -50,15 +49,15 @@ export function FocusChip({
 				/>
 			)}
 			{category && <span className={styles.category}>{category}</span>}
-			<span className={styles.label}>{label}</span>
+			<span className={styles.label} title={label}>
+				{label}
+			</span>
 		</>
 	)
 
 	return (
 		<span
-			className={[chipStyles.chip, styles.chip, className]
-				.filter(Boolean)
-				.join(' ')}
+			className={[styles.chip, className].filter(Boolean).join(' ')}
 			data-active={active ? 'true' : 'false'}
 			data-testid={testId}
 		>

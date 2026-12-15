@@ -316,7 +316,7 @@ export function createWorkflowUpdatePlanTool(
 					summary: '正在校验步骤结构并保存工作流计划…',
 				}
 			}
-			const { plan, proposalId, preset, scopeLabel } = result.details
+			const { plan, preset, scopeLabel } = result.details
 			const manualSteps = plan.steps.filter((step) => step.gate === 'manual')
 			return {
 				kind: 'tool_result',

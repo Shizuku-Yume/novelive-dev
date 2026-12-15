@@ -45,11 +45,13 @@ test('S43 · 发布后的文字、表情与删句刷新打开的舞台', async (
 			async function apply(content: DraftContent, sentence: string) {
 				await expect(toast).toBeHidden()
 				const before = await read()
+				if (!before.publication?.publicationId)
+					throw new Error('修改剧本前没有可玩发布')
 				const { draft } = await callCreator(page, 'crew.draft.put', {
 					workId,
 					ownerId: at.chapterId,
 					kind: 'script',
-					baseRevision: before.publication!.chapterRevision,
+					baseRevision: before.publication.chapterRevision,
 					content,
 				})
 				const key = { workId, draftId: draft.draftId }
@@ -65,7 +67,7 @@ test('S43 · 发布后的文字、表情与删句刷新打开的舞台', async (
 				const after = await read()
 				const id = after.publication?.publicationId
 				if (!id) throw new Error('剧本交付后没有可玩发布')
-				expect(id).not.toBe(before.publication?.publicationId)
+				expect(id).not.toBe(before.publication.publicationId)
 				expect(receipt.publicationId).toBe(id)
 				expect(after.publication?.chapterRevision).toBe(
 					receipt.writes[0].revision,

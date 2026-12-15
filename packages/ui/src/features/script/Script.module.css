@@ -1,5 +1,4 @@
-.stack,
-.list {
+.stack {
 	display: grid;
 	gap: var(--space-3);
 	min-width: 0;
@@ -89,12 +88,19 @@
 }
 /* 会话仍覆盖工作台，只有剧本的可编辑内容避开浮层。宽屏下场景栏已占去部分遮挡区。 */
 .discussing .editor {
-	padding-inline-end: calc(var(--space-5) + var(--chat-width) + var(--chat-gap));
+	padding-inline-end: calc(
+		var(--space-5) +
+		var(--chat-width) +
+		var(--chat-gap)
+	);
 }
 @media (min-width: 1600px) {
 	.discussing .editor {
 		padding-inline-end: calc(
-			var(--space-5) + var(--chat-width) + var(--chat-gap) - var(--pane-w-300)
+			var(--space-5) +
+			var(--chat-width) +
+			var(--chat-gap) -
+			var(--pane-w-300)
 		);
 	}
 }
@@ -104,7 +110,7 @@
 	}
 	.discussing .directory {
 		width: calc(100% - var(--chat-width) - var(--chat-gap));
-		height: 35%;
+		height: var(--script-discussion-directory-h);
 		border-bottom: 1px solid var(--hairline);
 	}
 }
@@ -180,10 +186,6 @@
 .diff + .diff {
 	padding-top: var(--space-2);
 	border-top: 1px solid var(--hairline);
-}
-.diff[data-kind="after"] > span {
-	color: var(--color-on-surface);
-	font-weight: 500;
 }
 .diffLines {
 	display: grid;
@@ -589,4 +591,9 @@
 	.narrowScenes {
 		display: none;
 	}
+}
+
+.diff[data-kind="after"] > span {
+	color: var(--color-on-surface);
+	font-weight: 500;
 }

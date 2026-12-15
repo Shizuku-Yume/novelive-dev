@@ -42,21 +42,3 @@
 		var(--surface-sunken)
 	);
 }
-
-/* ---- PasswordInput：右侧为显隐开关预留的 28px + 偏移 ---- */
-.secretShell {
-	position: relative;
-	display: flex;
-	width: 100%;
-}
-
-.secretInput {
-	padding-right: calc(var(--icon-btn-size) + var(--space-3));
-}
-
-.secretToggle {
-	position: absolute;
-	top: 50%;
-	right: var(--space-px-6);
-	transform: translateY(-50%);
-}

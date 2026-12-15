@@ -159,7 +159,7 @@ export class ProjectEditor {
 							change: {
 								kind: 'text',
 								before: '待确认',
-								after: '已接受：' + name,
+								after: `已接受：${name}`,
 							},
 						})
 						db.prepare(

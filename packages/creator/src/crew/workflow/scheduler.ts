@@ -333,6 +333,7 @@ export class CrewWorkflowScheduler {
 				return await runSingleAsset(
 					stepCtx,
 					task,
+					work.volumeId,
 					(chapterId) => this.reviewPublication(workId, chapterId),
 					signal,
 				)
@@ -601,12 +602,11 @@ export class CrewWorkflowScheduler {
 			if (!step) return { needsAttention, haltOutcome: undefined }
 			const { stepId } = step
 			done.add(stepId)
-			const current = ctx.project.store.getChapter(workId, chapterId)!
 			const input: StepExecutionInput = {
 				stepId,
 				workId,
 				volumeId,
-				chapter: current,
+				chapter,
 				writerSession,
 				needsAttention,
 				paintStepRan,
@@ -667,7 +667,6 @@ export class CrewWorkflowScheduler {
 		)
 		if (visual.haltOutcome) return visual
 		chapterNeedsAttention = visual.needsAttention
-		chapter = ctx.project.store.getChapter(workId, chapter.chapterId)!
 		const publishResult = await this.executeStep(ctx, {
 			stepId: 'chapter_publish',
 			workId,

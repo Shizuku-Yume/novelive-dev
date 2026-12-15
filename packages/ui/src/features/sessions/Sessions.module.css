@@ -40,11 +40,6 @@
 	flex-wrap: wrap;
 	gap: var(--space-2);
 }
-.quoteRow {
-	display: flex;
-	align-items: center;
-	justify-content: flex-start;
-}
 .moreRow {
 	display: flex;
 	justify-content: center;

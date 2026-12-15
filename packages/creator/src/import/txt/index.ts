@@ -17,8 +17,7 @@ import {
 	type TxtStructure,
 	type TxtVolume,
 } from '../../infra/import'
-import type { Project } from '../../project'
-import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
+import { type Project, seedImportedWorkInDomainDb } from '../../project'
 
 export {
 	decodeTxt,

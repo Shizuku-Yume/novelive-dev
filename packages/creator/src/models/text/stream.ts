@@ -12,12 +12,12 @@ import {
 	isRetryableAssistantError,
 	retryDelayMs,
 } from '@earendil-works/pi-ai/utils/retry'
-import { createReplayFetch } from '../../replay/index.js'
 import {
 	beginContextUsage,
 	SpendBudgetError,
 	type UsageReceipt,
-} from '../../usage'
+} from '../../infra/usage'
+import { createReplayFetch } from '../../replay/index.js'
 import {
 	classify,
 	descriptions,

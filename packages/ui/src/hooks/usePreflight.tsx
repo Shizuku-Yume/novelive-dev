@@ -2,9 +2,11 @@ import type {
 	PreflightProblemKind,
 	PreflightResult,
 } from '@novelive/creator/contract'
+import { Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { msg, scoped } from '../i18n'
 import {
+	ButtonLink,
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
 	type CrewRoleId,
@@ -159,10 +161,19 @@ export function ModelPreflightNotice({
 		<ModelPreflightBanner
 			summary={headline}
 			details={summary}
-			ctaLabel={t('前往模型设置')}
-			ctaTo="/settings/models?tab=roles"
+			detailsLabel={t('查看明细')}
 			testId={testId}
-			ctaTestId={ctaTestId}
+			action={
+				<ButtonLink
+					size="sm"
+					variant="secondary"
+					to="/settings/models?tab=roles"
+					icon={Settings2}
+					data-testid={ctaTestId}
+				>
+					{t('前往模型设置')}
+				</ButtonLink>
+			}
 		/>
 	)
 }

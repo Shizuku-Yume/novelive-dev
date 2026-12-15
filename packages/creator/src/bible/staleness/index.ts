@@ -344,7 +344,7 @@ export async function keepStaleAsset(
 			anchorKind: 'work',
 			anchorId: input.workId,
 			title: '保留原图',
-			summary: '已保留 ' + assetIds.length + ' 张图',
+			summary: `已保留 ${assetIds.length} 张图`,
 			change: { kind: 'text', before: '待更新', after: '保留原图' },
 		})
 		project.database.exec('COMMIT')

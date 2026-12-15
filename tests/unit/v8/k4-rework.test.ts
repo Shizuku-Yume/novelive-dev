@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import type { CommandInput } from '../../../packages/creator/src/contract'
 import {
 	bindDecision,
@@ -54,7 +54,7 @@ it('指定数量、保留正式图、真实画师回放、状态事件与结果'
 				targets: [{ targetId: 'cg-bridge', status: 'success' }],
 			})
 			expect(result.targets[0].candidateIds).toHaveLength(2)
-			expect(p.store.getAsset(workId, 'cg-bridge')!.currentContent).toBeNull()
+			expect(p.store.getAsset(workId, 'cg-bridge')?.currentContent).toBeNull()
 			expect(
 				h.events.some(
 					(e) =>
@@ -188,9 +188,10 @@ it('共享图真实位置、跨筛选选择、冻结去重、部分失败与只�
 			await h.idle()
 			const batch = await h.call('crew.rework.get', key)
 			expect(batch.status, JSON.stringify(batch)).toBe('partial_failure')
-			const bridge = batch.targets.find((t) => t.targetId === 'cg-bridge')!
-			const tree = batch.targets.find((t) => t.targetId === 'cg-tree')!
-			expect(bridge.status).toBe('success')
+			const bridge = batch.targets.find((t) => t.targetId === 'cg-bridge')
+			const tree = batch.targets.find((t) => t.targetId === 'cg-tree')
+			assert(tree?.executionId, '失败的树图应有原始执行记录')
+			expect(bridge?.status).toBe('success')
 			expect(tree.status).toBe('failed')
 			await expect(
 				h.call('crew.rework.retryFailed', { ...key, targetIds: ['cg-bridge'] }),
@@ -205,9 +206,9 @@ it('共享图真实位置、跨筛选选择、冻结去重、部分失败与只�
 			expect(retried.targets.find((t) => t.targetId === 'cg-bridge')).toEqual(
 				bridge,
 			)
-			expect(
-				retried.targets.find((t) => t.targetId === 'cg-tree')!.executionId,
-			).not.toBe(tree.executionId)
+			const retry = retried.targets.find((t) => t.targetId === 'cg-tree')
+			assert(retry?.executionId, '重试应生成新执行')
+			expect(retry.executionId).not.toBe(tree.executionId)
 		},
 		(p, _, mode) => {
 			let first = true
@@ -248,13 +249,15 @@ it('单图改画面绑定失败与方案版本，批准前不启动，与原图�
 			})
 			expect(proposal.batchId).toBeUndefined()
 			const original = getAttempt(p, workId, b.failedAttemptId)
+			assert(proposal.planRevision, '改画面提案须保留原计划版本')
 			expect(proposal.planRevision).toBe(original.input.planRevision)
-			const ref = (await failure(h, 'cg-bridge')).item.decisionRef!
+			const ref = (await failure(h, 'cg-bridge')).item.decisionRef
+			assert(ref, '改画面后应有待决定的提案')
 			expect(ref.proposalId).toBe(proposal.proposalId)
 			const binding = {
 				assetId: b.assetId,
 				failedAttemptId: b.failedAttemptId,
-				planRevision: proposal.planRevision!,
+				planRevision: proposal.planRevision,
 			}
 			await expect(
 				h.call(
@@ -372,7 +375,8 @@ it('K1 提案不偷跑；按角色选择造型，按状态与地点保留原选�
 				targets: ['ren'],
 			})
 			expect(proposal.frozenTargets?.map((t) => t.targetId)).toEqual([id])
-			const key = { workId, batchId: proposal.batchId! }
+			assert(proposal.batchId, '角色重画提案应生成待执行批次')
+			const key = { workId, batchId: proposal.batchId }
 			expect((await h.call('crew.rework.get', key)).status).toBe('proposed')
 			expect(h.requests).toEqual([])
 			const { decisionRef } = await h.item()
@@ -433,7 +437,9 @@ it('参考附件身份、全身/脸部说明、候选数组与明确放弃，变
 			const key = await start(h, args)
 			await h.idle()
 			const results = await h.call('crew.rework.get', key)
-			const group = { workId, groupId: results.targets[0].groupId! }
+			const { groupId } = results.targets[0]
+			assert(groupId, '重画完成应生成候选组')
+			const group = { workId, groupId }
 			const pending = await h.call('bibleAssets.candidateGroup', group)
 			expect(pending.state).toBe('pending')
 			expect(pending.targets[0].candidates.map((c) => c.candidateId)).toEqual(
@@ -451,12 +457,16 @@ it('参考附件身份、全身/脸部说明、候选数组与明确放弃，变
 				workId,
 				itemId: proposed.proposalId,
 			})
+			assert(
+				item.decisionRef && proposed.batchId,
+				'修改素材前必须有可执行的提案和批次',
+			)
 			await upload(h, assetId, 'green', a.asset.revision)
 			await expect(
 				h.call(
 					'session.proposal.resolve',
-					bindDecision(item.decisionRef!, {
-						batchId: proposed.batchId!,
+					bindDecision(item.decisionRef, {
+						batchId: proposed.batchId,
 						choice: 'execute',
 					}),
 				),

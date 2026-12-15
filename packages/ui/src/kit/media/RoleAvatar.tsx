@@ -5,8 +5,8 @@ import role3 from './avatars/role3.webp'
 import role4 from './avatars/role4.webp'
 import role5 from './avatars/role5.webp'
 import role6 from './avatars/role6.webp'
+import { CREW_ROLE_META, type CrewRoleId } from './crewRoles'
 import styles from './RoleAvatar.module.css'
-import { CREW_ROLE_META, type CrewRoleId } from './RoleBadge'
 
 export type RoleAvatarSize = 'sm' | 'md' | 'lg'
 

@@ -16,7 +16,7 @@ import {
 } from '../contract/config-schema'
 import type { WriterCatalog } from '../contract/writer'
 import { isFsError } from '../fs-error'
-import { usageRoles } from '../usage'
+import { usageRoles } from '../infra/usage'
 import { type ConfigCipher, isDecryptError } from './cipher'
 import { computePreflight } from './preflight-compute'
 import { migrateLegacyProviders as migrateLegacyProvidersBody } from './providers'

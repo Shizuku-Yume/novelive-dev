@@ -96,15 +96,3 @@
 :global(:root[data-theme="dark"]) .danger:hover:not(:disabled) {
 	filter: brightness(1.08);
 }
-
-.spin {
-	display: inline-flex;
-	flex-shrink: 0;
-	animation: spin var(--dur-spin) linear infinite;
-}
-
-@keyframes spin {
-	to {
-		transform: rotate(360deg);
-	}
-}

@@ -404,7 +404,7 @@ export function ChapterNav({
 	}, [shouldVirtualize, height, computeVisibleRange, prefixOffsets])
 
 	// 激活章变化或滚动区尺寸变化时同步滚入可见区（跨卷跳转、搜索命中或窄屏缩放不丢位置感）
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!activeChapterId) return
 		const scrollTarget =
 			height === 'fill'
@@ -456,18 +456,23 @@ export function ChapterNav({
 				el.scrollIntoView({ block: 'center' })
 			}
 		}
-		const raf = window.requestAnimationFrame(sync)
-		let ro: ResizeObserver | null = null
-		if (scrollTarget instanceof HTMLElement) {
-			ro = new ResizeObserver(() => {
-				window.requestAnimationFrame(sync)
-			})
-			ro.observe(scrollTarget)
-		}
-		return () => {
-			window.cancelAnimationFrame(raf)
-			ro?.disconnect()
-		}
+		sync()
+		if (!(scrollTarget instanceof HTMLElement)) return
+		// 首次观察也会回调；尺寸未变时不能覆盖用户刚完成的滚动。
+		let width = scrollTarget.clientWidth
+		let viewportHeight = scrollTarget.clientHeight
+		const ro = new ResizeObserver(() => {
+			if (
+				width === scrollTarget.clientWidth &&
+				viewportHeight === scrollTarget.clientHeight
+			)
+				return
+			width = scrollTarget.clientWidth
+			viewportHeight = scrollTarget.clientHeight
+			sync()
+		})
+		ro.observe(scrollTarget)
+		return () => ro.disconnect()
 	}, [activeChapterId, shouldVirtualize, entries, height, computeVisibleRange])
 
 	useEffect(() => {

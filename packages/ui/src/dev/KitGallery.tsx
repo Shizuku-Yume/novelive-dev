@@ -2,6 +2,8 @@ import {
 	ArrowLeft,
 	CircleCheck,
 	Copy,
+	Eye,
+	EyeOff,
 	FileUp,
 	Inbox,
 	Pencil,
@@ -10,20 +12,17 @@ import {
 	Trash2,
 	X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { i18n, type Locale, locales } from '../i18n'
 import {
 	Button,
-	buttonClasses,
 	Card,
-	ChapterStatusMark,
 	Checkbox,
 	Chip,
 	Collapse,
 	ColorInput,
 	CompactSelect,
-	Dropdown,
 	EmptyState,
 	ExpandableSearch,
 	Field,
@@ -35,16 +34,14 @@ import {
 	ListRow,
 	MetaLine,
 	NumberInput,
-	PasswordInput,
+	Popover,
 	ProgressMeter,
-	RadioGroup,
 	ScrollArea,
 	SectionLabel,
 	SegmentedTabs,
 	Select,
 	Slider,
 	Spinner,
-	StatusPill,
 	StatusTag,
 	StatusWord,
 	Stepper,
@@ -147,6 +144,8 @@ export function KitGallery() {
 	const [selectedRow, setSelectedRow] = useState(0)
 	const [chip, setChip] = useState('role')
 	const [collapseOpen, setCollapseOpen] = useState(false)
+	const actions = useRef<HTMLButtonElement>(null)
+	const [actionsOpen, setActionsOpen] = useState(false)
 	const [lastAction, setLastAction] = useState('')
 
 	return (
@@ -400,14 +399,19 @@ export function KitGallery() {
 													title={row.title}
 													subtitle={row.subtitle}
 													trailing={
-														<ChapterStatusMark
-															status={
-																(
-																	['published', 'producing', 'waiting'] as const
-																)[index] ?? 'published'
-															}
-															attention={index === 2}
-														/>
+														index === 0 ? (
+															<StatusWord tone="success">
+																{copy.stPublished}
+															</StatusWord>
+														) : index === 1 ? (
+															<StatusWord tone="accent">
+																{copy.stProducing}
+															</StatusWord>
+														) : (
+															<StatusTag tone="warning">
+																{copy.stPending}
+															</StatusTag>
+														)
 													}
 													actions={
 														<IconButton
@@ -449,11 +453,6 @@ export function KitGallery() {
 											{copy.stAnalyzing}
 										</StatusTag>
 									</div>
-									<div className={styles.group}>
-										<StatusPill status="published" />
-										<StatusPill status="producing" />
-										<StatusPill status="waiting" />
-									</div>
 									<div className={styles.group} data-testid="kit-chips">
 										{(['role', 'scene', 'prop', 'world'] as const).map(
 											(value, index) => (
@@ -492,33 +491,45 @@ export function KitGallery() {
 										>
 											{collapseOpen ? copy.collapseHide : copy.collapseShow}
 										</Button>
-										<Dropdown
-											trigger={copy.moreActions}
-											label={copy.chapterActions}
-											className={buttonClasses('secondary', 'sm')}
-											triggerTestId="kit-dropdown"
-											items={[
-												{
-													label: copy.ddRename,
-													icon: Pencil,
-													testId: 'kit-dd-rename',
-													onSelect: () => setLastAction(copy.ddRename),
-												},
-												{
-													label: copy.ddCopy,
-													icon: Copy,
-													testId: 'kit-dd-copy',
-													onSelect: () => setLastAction(copy.ddCopy),
-												},
-												{
-													label: copy.ddDelete,
-													icon: Trash2,
-													danger: true,
-													testId: 'kit-dd-delete',
-													onSelect: () => setLastAction(copy.ddDelete),
-												},
-											]}
-										/>
+										<Button
+											ref={actions}
+											aria-label={copy.chapterActions}
+											aria-haspopup="dialog"
+											aria-expanded={actionsOpen}
+											size="sm"
+											data-testid="kit-actions"
+											onClick={() => setActionsOpen(!actionsOpen)}
+										>
+											{copy.moreActions}
+										</Button>
+										<Popover
+											anchorRef={actions}
+											open={actionsOpen}
+											onClose={() => setActionsOpen(false)}
+											size="auto"
+											ariaLabel={copy.chapterActions}
+											testId="kit-actions-popover"
+										>
+											<div className={styles.stack}>
+												{[
+													{ label: copy.ddRename, icon: Pencil },
+													{ label: copy.ddCopy, icon: Copy },
+													{ label: copy.ddDelete, icon: Trash2 },
+												].map(({ label, icon }) => (
+													<Button
+														key={label}
+														variant={icon === Trash2 ? 'danger' : 'ghost'}
+														icon={icon}
+														onClick={() => {
+															setLastAction(label)
+															setActionsOpen(false)
+														}}
+													>
+														{label}
+													</Button>
+												))}
+											</div>
+										</Popover>
 									</div>
 									<p className={styles.note} data-testid="kit-action-state">
 										{lastAction
@@ -656,10 +667,12 @@ export function KitGallery() {
 											</KvRow>
 											<KvRow label={copy.proofread}>
 												<div data-testid="kit-field-proofread">
-													<RadioGroup
+													<SegmentedTabs
+														ariaLabel={copy.proofread}
+														size="sm"
 														value={proofread}
 														onChange={setProofread}
-														options={[
+														items={[
 															{ value: 'verbatim', label: copy.proofVerbatim },
 															{ value: 'para', label: copy.proofPara },
 															{ value: 'digest', label: copy.proofDigest },
@@ -670,13 +683,25 @@ export function KitGallery() {
 											<KvRow label={copy.modelKey}>
 												<div data-testid="kit-field-secret">
 													<Field label={copy.modelKey} hint={copy.keyHint}>
-														<PasswordInput
-															value={secret}
-															onChange={setSecret}
-															visible={secretVisible}
-															onVisibleChange={setSecretVisible}
-															aria-label={copy.modelKey}
-														/>
+														<div className={styles.secret}>
+															<TextInput
+																type={secretVisible ? 'text' : 'password'}
+																value={secret}
+																onChange={setSecret}
+																aria-label={copy.modelKey}
+															/>
+															<IconButton
+																icon={secretVisible ? EyeOff : Eye}
+																label={
+																	secretVisible
+																		? copy.hideSecret
+																		: copy.showSecret
+																}
+																size="sm"
+																aria-pressed={secretVisible}
+																onClick={() => setSecretVisible(!secretVisible)}
+															/>
+														</div>
 													</Field>
 												</div>
 											</KvRow>

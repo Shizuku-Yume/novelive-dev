@@ -6,12 +6,6 @@
 	width: 100%;
 }
 
-.compactSelectShell {
-	position: relative;
-	display: inline-flex;
-	width: fit-content;
-}
-
 .select {
 	box-sizing: border-box;
 	display: inline-flex;
@@ -31,48 +25,23 @@
 	line-height: normal;
 }
 
-.compactSelect {
-	display: inline-flex;
-	align-items: center;
-	justify-content: space-between;
-	width: 100%;
-	padding: var(--space-px-7) calc(var(--space-px-10) + var(--space-px-20))
-		var(--space-px-7) var(--space-px-10);
-	border: 1px solid var(--hairline-strong);
-	border-radius: var(--radius-control);
-	background: var(--white-60);
-	color: var(--color-on-surface);
-	font-family: var(--font-body);
-	font-size: var(--text-13);
-	font-weight: 400;
-	line-height: normal;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.select:disabled,
-.compactSelect:disabled {
+.picker:disabled {
 	opacity: 0.6;
 	cursor: not-allowed;
 }
 
 /* 支持可定制 select 的环境（Electron / Chromium）改用自绘弹出列表；
    其他浏览器保留上面的 appearance。 */
-.select,
-.compactSelect,
-.select::picker(select),
-.compactSelect::picker(select) {
+.picker,
+.picker::picker(select) {
 	appearance: base-select;
 }
 
-.select::picker-icon,
-.compactSelect::picker-icon {
+.picker::picker-icon {
 	display: none;
 }
 
-.select::picker(select),
-.compactSelect::picker(select) {
+.picker::picker(select) {
 	max-height: min(var(--pane-w-320), var(--popover-notifications-max-h));
 	margin-block: var(--space-px-6);
 	padding: var(--space-px-6);
@@ -90,8 +59,7 @@
 		display var(--dur-fast) allow-discrete;
 }
 
-.select:open::picker(select),
-.compactSelect:open::picker(select) {
+.picker:open::picker(select) {
 	opacity: 1;
 	translate: 0 0;
 }
@@ -99,15 +67,13 @@
 /* 实底 chrome 不用 backdrop-filter（DESIGN.md）：picker 是不透明浮层，
    亮暗两套都直接画 --surface-overlay。 */
 @starting-style {
-	.select:open::picker(select),
-	.compactSelect:open::picker(select) {
+	.picker:open::picker(select) {
 		opacity: 0;
 		translate: 0 -4px;
 	}
 }
 
-.select option,
-.compactSelect option {
+.picker option {
 	display: flex;
 	align-items: center;
 	gap: var(--space-px-10);
@@ -121,28 +87,23 @@
 	transition: background var(--dur-fast) var(--ease-out);
 }
 
-.select option:hover,
-.select option:focus-visible,
-.compactSelect option:hover,
-.compactSelect option:focus-visible {
+.picker option:hover,
+.picker option:focus-visible {
 	outline: none;
 	background: var(--accent-wash);
 }
 
-.select option:checked,
-.compactSelect option:checked {
+.picker option:checked {
 	color: var(--color-primary);
 	font-weight: 700;
 }
 
-.select option:disabled,
-.compactSelect option:disabled {
+.picker option:disabled {
 	opacity: 0.5;
 	cursor: not-allowed;
 }
 
-.select optgroup,
-.compactSelect optgroup {
+.picker optgroup {
 	padding-top: var(--space-px-6);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-11);
@@ -150,20 +111,17 @@
 	letter-spacing: 0.04em;
 }
 
-.select optgroup:first-of-type,
-.compactSelect optgroup:first-of-type {
+.picker optgroup:first-of-type {
 	padding-top: var(--space-px-2);
 }
 
-.select optgroup option,
-.compactSelect optgroup option {
+.picker optgroup option {
 	font-weight: 400;
 	letter-spacing: normal;
 }
 
 /* 选中项行尾的对勾：lucide check 线稿，颜色跟随文字 */
-.select option::checkmark,
-.compactSelect option::checkmark {
+.picker option::checkmark {
 	order: 1;
 	width: var(--space-px-14);
 	height: var(--space-px-14);
@@ -178,23 +136,18 @@
 .chevron {
 	position: absolute;
 	top: 50%;
-	right: var(--space-px-10);
+	right: var(--chevron-inset, var(--space-px-10));
 	transform: translateY(-50%);
 	pointer-events: none;
 	color: var(--color-on-surface-variant);
 	transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.compactSelectShell .chevron {
-	right: var(--space-px-9);
-}
-
-.select:open + .chevron,
-.compactSelect:open + .chevron {
+.picker:open + .chevron {
 	transform: translateY(-50%) rotate(180deg);
 }
-:global(:root:not([data-theme="dark"])) .select,
-:global(:root:not([data-theme="dark"])) .compactSelect {
+
+:global(:root:not([data-theme="dark"])) .picker {
 	background: var(--surface-sunken);
 }
 

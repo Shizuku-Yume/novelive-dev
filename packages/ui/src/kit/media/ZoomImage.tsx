@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { scoped } from '../../i18n'
 import { IconButton } from '../controls/IconButton'
 import { usePresence, useRetained } from '../motion/Motion'
+import imageLightboxStyles from './ImageLightbox.module.css'
 import styles from './ZoomImage.module.css'
 
 const t = scoped('kit')
@@ -55,7 +56,7 @@ export function ImageLightbox({
 	if (!mounted) return null
 	return createPortal(
 		<div
-			className={styles.lightbox}
+			className={imageLightboxStyles.lightbox}
 			data-state={state}
 			role="dialog"
 			aria-modal="true"
@@ -75,13 +76,13 @@ export function ImageLightbox({
 				src={shown.src}
 				alt={shown.alt}
 				cap="default"
-				className={styles.lightboxZoom}
+				className={imageLightboxStyles.lightboxZoom}
 			/>
 			<IconButton
 				icon={X}
 				label={t('关闭')}
 				onClick={onClose}
-				className={styles.lightboxClose}
+				className={imageLightboxStyles.lightboxClose}
 			/>
 		</div>,
 		document.body,

@@ -19,7 +19,15 @@ import {
 	type Work,
 } from '@novelive/format/model'
 import sharp from 'sharp'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+	afterEach,
+	assert,
+	beforeEach,
+	describe,
+	expect,
+	test,
+	vi,
+} from 'vitest'
 import { installNotifications } from '../../apps/desktop/src/main/notifications'
 import {
 	inferAttentionRoleFromSnapshot,
@@ -2313,7 +2321,9 @@ describe('notification deep-link remapping', () => {
 				alert: 'a1',
 				item: 'i1',
 			})
-			expect(JSON.parse(url.searchParams.get('target')!)).toEqual(route)
+			const target = url.searchParams.get('target')
+			assert.isNotNull(target, '制作组深链应携带完整目标')
+			expect(JSON.parse(target)).toEqual(route)
 		}
 	})
 	test('chapter-ready and work-done links target player with distinct chapter targets', () => {
@@ -2336,7 +2346,9 @@ describe('notification deep-link remapping', () => {
 			expect(url.searchParams.get('chapter')).toBe(
 				kind === 'chapter_ready' ? CHAPTER_ID : null,
 			)
-			expect(JSON.parse(url.searchParams.get('target')!)).toEqual(route)
+			const target = url.searchParams.get('target')
+			assert.isNotNull(target, '游玩深链应携带完整目标')
+			expect(JSON.parse(target)).toEqual(route)
 		}
 	})
 

@@ -1,4 +1,4 @@
-/* 信息 Chip 与章节状态标记：--radius-tag 小胶囊，禁用 radius-full 文本胶囊 */
+/* 信息 Chip：--radius-tag 小胶囊，禁用 radius-full 文本胶囊 */
 
 .chip {
 	display: inline-flex;
@@ -25,27 +25,4 @@
 
 .chipInteractive {
 	cursor: pointer;
-}
-
-.statusMark {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-px-6);
-}
-
-.publishedQuiet {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-px-5);
-	font-size: var(--text-10);
-	font-weight: 500;
-	letter-spacing: 0.02em;
-	line-height: 1.2;
-	color: var(--color-outline);
-}
-
-.capsText {
-	font-weight: 500;
-	letter-spacing: 0.02em;
-	line-height: 1.2;
 }

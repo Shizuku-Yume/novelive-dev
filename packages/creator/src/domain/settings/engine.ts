@@ -130,12 +130,16 @@ export function createPresetWorkflowSteps(
 	if (preset !== 'default' && preset !== 'full_auto' && preset !== 'refined')
 		throw { code: 'validation', message: '找不到指定的流程预设。' }
 	const steps = WORKFLOW_PRESETS[preset === 'refined' ? 'default' : preset].map(
-		(item) => stepDefinitionToWorkflowStep(item, options?.batchingMode),
+		(item) => {
+			const step = stepDefinitionToWorkflowStep(item, options?.batchingMode)
+			if (preset === 'refined' && item.id === 'chapter_review') {
+				step.maxRetries = 4
+				step.options = { ...step.options, maxReviewRounds: 5 }
+			}
+			return step
+		},
 	)
 	if (preset === 'refined') {
-		const review = steps.find((s) => s.stepId === 'chapter_review')!
-		review.maxRetries = 4
-		review.options = { ...review.options, maxReviewRounds: 5 }
 		steps.push({
 			stepId: 'chapter_publish',
 			role: 'producer',
@@ -231,12 +235,14 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 	}[] = []
 	for (const layer of layers) {
 		const indexById = new Map(merged.map((row, i) => [row.stepId, i]))
-		for (const step of layer.steps) {
+		const layerSlots = layer.steps.map((step) => {
 			const existingIndex = indexById.get(step.stepId)
 			if (existingIndex === undefined) {
 				indexById.set(step.stepId, merged.length)
-				merged.push({ stepId: step.stepId, step, sourceScope: layer.scope })
-				continue
+				const index =
+					merged.push({ stepId: step.stepId, step, sourceScope: layer.scope }) -
+					1
+				return { source: step, index }
 			}
 			const base = merged[existingIndex]
 			const mergedStep: WorkflowStep = {
@@ -256,16 +262,19 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 				step: mergedStep,
 				sourceScope: layer.scope,
 			}
-		}
+			return { source: step, index: existingIndex }
+		})
 		if (layer.scope === 'preset') continue
 		// Relative order of standard steps is explicit; a sparse override cannot
 		// displace unmentioned dependencies. Insert checks next to their own anchors.
-		const list = layer.steps.filter(
-			(s) =>
-				s.stepId.startsWith('chapter_') || s.options?.kind === 'custom_check',
-		)
-		const ids = new Set(list.map((s) => s.stepId))
-		const slots = new Map(merged.map((m) => [m.stepId, m]))
+		const list = layerSlots
+			.filter(
+				({ source }) =>
+					source.stepId.startsWith('chapter_') ||
+					source.options?.kind === 'custom_check',
+			)
+			.map(({ source, index }) => ({ source, row: merged[index] }))
+		const ids = new Set(list.map(({ row }) => row.stepId))
 		if (CHAPTER_PIPELINE_STEP_IDS.every((id) => ids.has(id))) {
 			const rest = merged.filter(
 				(m) =>
@@ -273,32 +282,29 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 					m.step.options?.kind !== 'custom_check' &&
 					m.stepId !== 'chapter_publish',
 			)
-			merged.splice(
-				0,
-				merged.length,
-				...rest,
-				...list.map((s) => slots.get(s.stepId)!),
-			)
+			merged.splice(0, merged.length, ...rest, ...list.map(({ row }) => row))
 			continue
 		}
-		const standards = list.filter((s) => s.options?.kind !== 'custom_check')
+		const standards = list.filter(
+			({ source }) => source.options?.kind !== 'custom_check',
+		)
 		let i = 0
 		for (const [index, row] of merged.entries())
 			if (ids.has(row.stepId) && row.step.options?.kind !== 'custom_check')
-				merged[index] = slots.get(standards[i++].stepId)!
-		for (const [index, s] of list.entries()) {
+				merged[index] = standards[i++].row
+		for (const [index, { source: s, row }] of list.entries()) {
 			if (s.options?.kind !== 'custom_check') continue
 			const at = merged.findIndex((row) => row.stepId === s.stepId)
 			const previous = list[index - 1]
 			const next = list
 				.slice(index + 1)
-				.find((row) => row.options?.kind !== 'custom_check')
+				.find(({ source }) => source.options?.kind !== 'custom_check')
 			if (!previous && !next) continue
 			if (at >= 0) merged.splice(at, 1)
 			const target = merged.findIndex(
-				(row) => row.stepId === (previous ?? next).stepId,
+				(row) => row.stepId === (previous ?? next).row.stepId,
 			)
-			merged.splice(target + (previous ? 1 : 0), 0, slots.get(s.stepId)!)
+			merged.splice(target + (previous ? 1 : 0), 0, row)
 		}
 	}
 	return merged

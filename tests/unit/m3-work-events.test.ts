@@ -252,7 +252,7 @@ describe('runtime event publication', () => {
 				(frame) => frame.envelope.event.type === 'chapter.changed',
 			)
 			expect(changed).toBeDefined()
-			if (!changed || changed.envelope.event.type !== 'chapter.changed')
+			if (changed?.envelope.event.type !== 'chapter.changed')
 				throw new Error('chapter.changed missing')
 			expect(changed.envelope.scope).toBe('work')
 			expect(changed.envelope.scopeId).toBe(workId)

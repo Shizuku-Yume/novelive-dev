@@ -83,6 +83,9 @@ export type GalleryCopy = {
 	stIdle: string
 	stPainting: string
 	stPublished: string
+	stProducing: string
+	showSecret: string
+	hideSecret: string
 	stPending: string
 	stFailed: string
 	stAnalyzing: string
@@ -202,6 +205,9 @@ export const COPY: Record<Lang, GalleryCopy> = {
 		stIdle: '队列空',
 		stPainting: '绘制中',
 		stPublished: '已发布',
+		stProducing: '制作中',
+		showSecret: '显示',
+		hideSecret: '隐藏',
 		stPending: '待确认',
 		stFailed: '渲染失败',
 		stAnalyzing: '分析中',
@@ -324,6 +330,9 @@ export const COPY: Record<Lang, GalleryCopy> = {
 		stIdle: '佇列空',
 		stPainting: '繪製中',
 		stPublished: '已發布',
+		stProducing: '製作中',
+		showSecret: '顯示',
+		hideSecret: '隱藏',
 		stPending: '待確認',
 		stFailed: '渲染失敗',
 		stAnalyzing: '分析中',
@@ -460,6 +469,9 @@ export const COPY: Record<Lang, GalleryCopy> = {
 		stIdle: 'Queue Empty',
 		stPainting: 'Painting',
 		stPublished: 'Published',
+		stProducing: 'Producing',
+		showSecret: 'Show',
+		hideSecret: 'Hide',
 		stPending: 'Pending',
 		stFailed: 'Render Failed',
 		stAnalyzing: 'Analyzing',
@@ -583,6 +595,9 @@ export const COPY: Record<Lang, GalleryCopy> = {
 		stIdle: 'キュー空',
 		stPainting: '描画中',
 		stPublished: '公開済み',
+		stProducing: '制作中',
+		showSecret: '表示',
+		hideSecret: '非表示',
 		stPending: '要確認',
 		stFailed: 'レンダリング失敗',
 		stAnalyzing: '解析中',

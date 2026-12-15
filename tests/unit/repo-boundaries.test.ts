@@ -1,12 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,87 +11,17 @@ interface BoundaryViolation {
 	line: number
 	message: string
 	specifier?: string
-	category?: 'static-runtime' | 'dynamic-runtime' | 'all-edge'
-	kind?: 'static' | 'dynamic'
-	typeOnly?: boolean
-	mode?: 'pure-type-only' | 'mixed' | 'runtime-only'
-	edgeCount?: number
-	dynamicEdgeCount?: number
-	files?: string[]
-	crossPage?: boolean
 	lines?: number
 	limit?: number
-}
-
-interface CycleEntry {
-	category: 'static-runtime' | 'dynamic-runtime' | 'all-edge'
-	files: string[]
-	kind: 'static' | 'dynamic'
-	typeOnly: boolean
-	mode?: 'pure-type-only' | 'mixed' | 'runtime-only'
-	edgeCount: number
-	dynamicEdgeCount?: number
-	line: number
-}
-
-interface CycleGroup {
-	staticRuntime: CycleEntry[]
-	dynamicRuntime: CycleEntry[]
-	allEdge: CycleEntry[]
-}
-
-interface CreatorLayerRow {
-	entry: string
-	kind: 'dir' | 'file'
-	layer: string | null
-}
-
-interface BaselineComparisonRow {
-	metric: string
-	hard: boolean
-	baseline: number
-	actual: number
-	passed: boolean
 }
 
 interface BoundaryResult {
 	ok: boolean
 	violations: BoundaryViolation[]
-	creatorLayerTable: CreatorLayerRow[]
-	cycles: {
-		creator: CycleGroup
-		ui: CycleGroup
-		creatorAllEdgeCycleFiles: number
-	}
-	uiCrossPagePrivateImports: Array<{
-		file: string
-		line: number
-		fromPage: string
-		toPage: string
-		specifier: string
-	}>
-	oversizedFiles: Array<{ file: string; lines: number }>
-	metrics: Record<string, number>
-	hardRuleCounts: Record<string, number>
-	baseline: {
-		exists: boolean
-		path: string | null
-		comparison: BaselineComparisonRow[]
-	}
-	baselineFailures: BaselineComparisonRow[]
 }
 
 interface CheckBoundariesModule {
-	checkBoundaries(options?: {
-		rootDir?: string
-		baselinePath?: string
-		useBaseline?: boolean
-	}): BoundaryResult
-	MAX_FILE_LINES: number
-	TRACKED_METRICS: string[]
-	HARD_RULES: Set<string>
-	CREATOR_TOP_DIR_LAYERS: Map<string, string>
-	CREATOR_ROOT_FILE_LAYERS: Map<string, string>
+	checkBoundaries(options: { rootDir: string }): BoundaryResult
 }
 
 const scriptUrl = new URL('../../scripts/check-boundaries.mjs', import.meta.url)
@@ -140,17 +63,6 @@ function packageManifest(name: string): string {
 function importFrom(specifier: string): string {
 	return `import { value } from '${specifier}'
 `
-}
-
-function baselineJson(metrics: Record<string, number>): string {
-	const defaults = Object.fromEntries(
-		boundaryModule.TRACKED_METRICS.map((key) => [key, 0]),
-	)
-	return `${JSON.stringify(
-		{ version: 2, maxFileLines: 1500, metrics: { ...defaults, ...metrics } },
-		null,
-		'\t',
-	)}\n`
 }
 
 const creatorSkeleton: Record<string, string> = {
@@ -322,7 +234,7 @@ describe('package-dag', () => {
 			name: 'creator importing player',
 			packageDir: 'creator',
 			packageName: '@novelive/creator',
-			file: 'packages/creator/src/runtime.ts',
+			file: 'packages/creator/src/entry.ts',
 			specifier: '@novelive/player',
 		},
 		{
@@ -337,7 +249,7 @@ describe('package-dag', () => {
 			packageDir: 'ui',
 			packageName: '@novelive/ui',
 			file: 'packages/ui/src/main.ts',
-			specifier: '@novelive/creator/src/runtime',
+			specifier: '@novelive/creator/src/entry',
 		},
 		{
 			name: 'ui importing desktop',
@@ -416,6 +328,53 @@ import { workSchema } from '@novelive/format'
 	})
 })
 
+describe('desktop creator exports', () => {
+	const file = 'apps/desktop/src/main/index.ts'
+	const manifest = {
+		'apps/desktop/package.json': packageManifest('@novelive/desktop'),
+		'packages/creator/package.json': JSON.stringify({
+			name: '@novelive/creator',
+			exports: {
+				'./contract': './src/contract/index.ts',
+				'./host-runtime/cache': './src/host-runtime/cache.ts',
+				'./share/project': './src/share/project.ts',
+			},
+		}),
+	}
+	it('rejects unexported creator entry points including an unlisted sibling of a public module', () => {
+		const rootDir = createFixture({
+			...manifest,
+			[file]: `import '@novelive/creator'
+export { share } from '@novelive/creator/share/installed'
+const load = () => import('@novelive/creator/src/entry')
+type Internal = import('@novelive/creator/contract/refs').Ref`,
+		})
+		expectViolations(
+			checkBoundaries({ rootDir }),
+			[
+				'@novelive/creator',
+				'@novelive/creator/share/installed',
+				'@novelive/creator/src/entry',
+				'@novelive/creator/contract/refs',
+			].map((specifier, index) => ({
+				rule: 'package-dag',
+				file,
+				line: index + 1,
+				specifier,
+			})),
+		)
+	})
+	it('uses the creator manifest rather than a separate list of paths', () => {
+		const rootDir = createFixture({
+			...manifest,
+			[file]: `import '@novelive/creator/contract'
+import '@novelive/creator/host-runtime/cache'
+import '@novelive/creator/share/project'`,
+		})
+		expectClean(checkBoundaries({ rootDir }))
+	})
+})
+
 describe('creator-unmapped-layer', () => {
 	it('rejects an unmapped top-level directory in packages/creator/src', () => {
 		const rootDir = createFixture({
@@ -447,38 +406,30 @@ describe('creator-unmapped-layer', () => {
 		])
 	})
 
-	it('never exempts unmapped directories even when a baseline file exists', () => {
+	it('requires a layer even for an empty feature entry point', () => {
 		const rootDir = createFixture({
 			...creatorSkeleton,
 			'packages/creator/src/unmapped-feature/index.ts': '',
-			'scripts/boundaries-baseline.json': baselineJson({
-				'creator-unmapped-layer': 99,
-			}),
 		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(false)
-		expect(result.baselineFailures).toContainEqual(
-			expect.objectContaining({
-				metric: 'creator-unmapped-layer',
-				hard: true,
-				baseline: 0,
-				actual: 1,
-				passed: false,
-			}),
-		)
+		expectViolations(checkBoundaries({ rootDir }), [
+			{
+				rule: 'creator-unmapped-layer',
+				file: 'packages/creator/src/unmapped-feature',
+				line: 1,
+			},
+		])
 	})
 
-	it('does not let a src/runtime/ directory inherit runtime.ts root-file mapping', () => {
+	it('does not let a src/entry/ directory inherit entry.ts root-file mapping', () => {
 		const rootDir = createFixture({
 			...creatorSkeleton,
-			'packages/creator/src/runtime/index.ts': 'export const r = 1\n',
+			'packages/creator/src/entry/index.ts': 'export const r = 1\n',
 		})
 
 		expectViolations(checkBoundaries({ rootDir }), [
 			{
 				rule: 'creator-unmapped-layer',
-				file: 'packages/creator/src/runtime',
+				file: 'packages/creator/src/entry',
 				line: 1,
 			},
 		])
@@ -524,8 +475,6 @@ describe('creator-unmapped-layer', () => {
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.hardRuleCounts['creator-unmapped-layer']).toBe(1)
-		expect(result.metrics['max-file-lines']).toBe(1)
 		expect(result.violations).toEqual([
 			expect.objectContaining({
 				rule: 'creator-unmapped-layer',
@@ -534,6 +483,7 @@ describe('creator-unmapped-layer', () => {
 			}),
 			expect.objectContaining({
 				rule: 'max-file-lines',
+				line: 1501,
 				file: 'packages/creator/src/unmapped.d.ts',
 				lines: 1501,
 				limit: 1500,
@@ -555,8 +505,6 @@ describe('creator-unmapped-layer', () => {
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.hardRuleCounts['creator-unmapped-layer']).toBe(3)
-		expect(result.metrics['max-file-lines']).toBe(1)
 		expect(result.violations).toEqual([
 			expect.objectContaining({
 				rule: 'creator-unmapped-layer',
@@ -575,6 +523,7 @@ describe('creator-unmapped-layer', () => {
 			}),
 			expect.objectContaining({
 				rule: 'max-file-lines',
+				line: 1501,
 				file: 'packages/creator/src/dist/index.ts',
 				lines: 1501,
 				limit: 1500,
@@ -691,8 +640,8 @@ describe('creator-layer-dag', () => {
 		},
 		{
 			name: 'domain importing app',
-			file: 'packages/creator/src/source-index/backfill.ts',
-			specifier: '../import',
+			file: 'packages/creator/src/domain/source/backfill.ts',
+			specifier: '../../import',
 			targetFiles: { 'packages/creator/src/import/index.ts': '' },
 		},
 		{
@@ -855,43 +804,43 @@ describe('creator-subdomain-index', () => {
 			specifier: './handlers/work',
 		},
 		{
-			name: 'runtime importing config internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing config internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './config/store',
 		},
 		{
-			name: 'runtime importing models internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing models internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './models/text',
 		},
 		{
-			name: 'runtime importing usage internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing usage internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './usage/spend',
 		},
 		{
-			name: 'runtime importing replay internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing replay internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './replay/fetch',
 		},
 		{
-			name: 'runtime importing source-index internals',
-			file: 'packages/creator/src/runtime.ts',
-			specifier: './source-index/store',
+			name: 'entry importing domain/source internals',
+			file: 'packages/creator/src/entry.ts',
+			specifier: './domain/source/store',
 		},
 		{
-			name: 'runtime importing share internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing share internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './share/installed',
 		},
 		{
-			name: 'runtime importing bible internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing bible internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './bible/editing/patch',
 		},
 		{
-			name: 'runtime importing events internals',
-			file: 'packages/creator/src/runtime.ts',
+			name: 'entry importing events internals',
+			file: 'packages/creator/src/entry.ts',
 			specifier: './events/replay',
 		},
 		{
@@ -961,7 +910,7 @@ export { project, projectIndex, helper }
 			'packages/creator/src/models/index.ts': '',
 			'packages/creator/src/usage/index.ts': '',
 			'packages/creator/src/replay/index.ts': '',
-			'packages/creator/src/source-index/index.ts': '',
+			'packages/creator/src/domain/source/index.ts': '',
 			'packages/creator/src/share/index.ts': '',
 			'packages/creator/src/infra/import/index.ts': '',
 			'packages/creator/src/infra/import/parsers/index.ts': '',
@@ -970,12 +919,12 @@ export { project, projectIndex, helper }
 			'packages/creator/src/infra/import/parsers/epub/xml.ts': '',
 			'packages/creator/src/domain/project/index.ts':
 				importFrom('../../infra/import'),
-			'packages/creator/src/runtime.ts': `import { isFsError } from './fs-error'
+			'packages/creator/src/entry.ts': `import { isFsError } from './fs-error'
 import { config } from './config'
 import { models } from './models'
 import { usage } from './usage'
 import { replay } from './replay'
-import { sourceIndex } from './source-index'
+import { sourceIndex } from './domain/source'
 import { share } from './share'
 import { imp } from './infra/import'
 import { parsers } from './infra/import/parsers'
@@ -1055,29 +1004,20 @@ describe('SCC dependency cycles (creator-cycle and ui-cycle)', () => {
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['creator-cycle-static-edges']).toBe(2)
-		expect(result.metrics['creator-cycle-runtime-edges']).toBe(2)
-		expect(result.metrics['creator-cycle-dynamic-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-all-edges']).toBe(2)
-		expect(result.metrics['creator-cycle-all-edge-files']).toBe(2)
-		expect(result.cycles.creator.staticRuntime).toEqual([
-			expect.objectContaining({
-				category: 'static-runtime',
-				kind: 'static',
-				typeOnly: false,
-				edgeCount: 2,
-				files: ['config/a.ts', 'config/b.ts'],
-			}),
-		])
-		expect(result.cycles.creator.dynamicRuntime).toEqual([])
-		expect(result.violations).toContainEqual(
-			expect.objectContaining({
+		expectViolations(result, [
+			{
 				rule: 'creator-cycle',
-				category: 'static-runtime',
-				kind: 'static',
-				typeOnly: false,
-			}),
-		)
+				file: 'packages/creator/src/config/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/a.ts',
+				line: 1,
+				specifier: './b',
+			},
+		])
 	})
 
 	it('detects dynamic import() cycles in creator', () => {
@@ -1090,20 +1030,19 @@ describe('SCC dependency cycles (creator-cycle and ui-cycle)', () => {
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['creator-cycle-static-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-runtime-edges']).toBe(2)
-		expect(result.metrics['creator-cycle-dynamic-edges']).toBe(1)
-		expect(result.metrics['creator-cycle-all-edges']).toBe(2)
-		expect(result.cycles.creator.staticRuntime).toEqual([])
-		expect(result.cycles.creator.dynamicRuntime).toEqual([
-			expect.objectContaining({
-				category: 'dynamic-runtime',
-				kind: 'dynamic',
-				typeOnly: false,
-				edgeCount: 2,
-				dynamicEdgeCount: 1,
-				files: ['config/a.ts', 'config/b.ts'],
-			}),
+		expectViolations(result, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/a.ts',
+				line: 1,
+				specifier: './b',
+			},
 		])
 	})
 
@@ -1117,22 +1056,19 @@ describe('SCC dependency cycles (creator-cycle and ui-cycle)', () => {
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['creator-cycle-static-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-runtime-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-dynamic-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-all-edges']).toBe(2)
-		expect(result.metrics['creator-cycle-all-edge-files']).toBe(2)
-		expect(result.cycles.creator.staticRuntime).toEqual([])
-		expect(result.cycles.creator.dynamicRuntime).toEqual([])
-		expect(result.cycles.creator.allEdge).toEqual([
-			expect.objectContaining({
-				category: 'all-edge',
-				kind: 'static',
-				typeOnly: true,
-				mode: 'pure-type-only',
-				edgeCount: 2,
-				files: ['contract/a.ts', 'contract/b.ts'],
-			}),
+		expectViolations(result, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/a.ts',
+				line: 1,
+				specifier: './b',
+			},
 		])
 	})
 
@@ -1160,38 +1096,47 @@ export type D = { a: typeof a }
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.cycles.creator.staticRuntime).toEqual([
-			expect.objectContaining({
-				category: 'static-runtime',
-				edgeCount: 2,
-				files: ['config/a.ts', 'config/b.ts'],
-			}),
+		expectViolations(result, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/d.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/c.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/c.ts',
+				line: 2,
+				specifier: './d',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/b.ts',
+				line: 3,
+				specifier: './c',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/a.ts',
+				line: 1,
+				specifier: './b',
+			},
 		])
-		expect(result.cycles.creator.dynamicRuntime).toEqual([
-			expect.objectContaining({
-				category: 'dynamic-runtime',
-				edgeCount: 4,
-				dynamicEdgeCount: 1,
-				files: ['config/a.ts', 'config/b.ts', 'config/c.ts'],
-			}),
-		])
-		expect(result.cycles.creator.allEdge).toEqual([
-			expect.objectContaining({
-				category: 'all-edge',
-				mode: 'mixed',
-				typeOnly: false,
-				edgeCount: 6,
-				files: ['config/a.ts', 'config/b.ts', 'config/c.ts', 'config/d.ts'],
-			}),
-		])
-		expect(result.metrics['creator-cycle-static-edges']).toBe(2)
-		expect(result.metrics['creator-cycle-runtime-edges']).toBe(4)
-		expect(result.metrics['creator-cycle-dynamic-edges']).toBe(1)
-		expect(result.metrics['creator-cycle-all-edges']).toBe(6)
-		expect(result.metrics['creator-cycle-all-edge-files']).toBe(4)
 	})
 
-	it('increases creator-cycle-all-edges and fails ratchet when adding a type self-loop inside an existing cyclic file', () => {
+	it('reports every edge including a type self-loop inside an existing cyclic file', () => {
 		const baseFiles: Record<string, string> = {
 			...creatorSkeleton,
 			'packages/creator/src/contract/a.ts':
@@ -1200,8 +1145,20 @@ export type D = { a: typeof a }
 				"import type { A } from './a'\nexport type B = { a: A }\n",
 		}
 		const before = checkBoundaries({ rootDir: createFixture(baseFiles) })
-		expect(before.metrics['creator-cycle-all-edges']).toBe(2)
-		expect(before.metrics['creator-cycle-all-edge-files']).toBe(2)
+		expectViolations(before, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/a.ts',
+				line: 1,
+				specifier: './b',
+			},
+		])
 
 		const withSelfLoop = createFixture({
 			...baseFiles,
@@ -1209,27 +1166,33 @@ export type D = { a: typeof a }
 import type { A as SelfA } from './a'
 export type A = { b: B; self?: SelfA }
 `,
-			'scripts/boundaries-baseline.json': baselineJson({
-				'creator-cycle-all-edges': 2,
-				'creator-cycle-all-edge-files': 2,
-			}),
 		})
 
 		const after = checkBoundaries({ rootDir: withSelfLoop })
 		expect(after.ok).toBe(false)
-		expect(after.metrics['creator-cycle-all-edges']).toBe(3)
-		expect(after.baselineFailures).toEqual([
+		expectViolations(after, [
 			{
-				metric: 'creator-cycle-all-edges',
-				hard: false,
-				baseline: 2,
-				actual: 3,
-				passed: false,
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/a.ts',
+				line: 1,
+				specifier: './b',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/a.ts',
+				line: 2,
+				specifier: './a',
 			},
 		])
 	})
 
-	it('strictly decreases creator-cycle-all-edges and passes ratchet when splitting one SCC into two smaller SCCs', () => {
+	it('fails both before and after splitting an SCC and reports only its cyclic edges', () => {
 		// 1 SCC of 4 files: a <-> b (2 edges), c <-> d (2 edges), plus b -> c and d -> a (2 bridge edges) = 6 cyclic edges.
 		const mergedFiles: Record<string, string> = {
 			...creatorSkeleton,
@@ -1243,9 +1206,44 @@ export type A = { b: B; self?: SelfA }
 				"import type { C } from './c'\nimport type { A } from './a'\nexport type D = { c: C; a: A }\n",
 		}
 		const merged = checkBoundaries({ rootDir: createFixture(mergedFiles) })
-		expect(merged.cycles.creator.allEdge).toHaveLength(1)
-		expect(merged.metrics['creator-cycle-all-edges']).toBe(6)
-		expect(merged.metrics['creator-cycle-all-edge-files']).toBe(4)
+		expectViolations(merged, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/d.ts',
+				line: 1,
+				specifier: './c',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/d.ts',
+				line: 2,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/c.ts',
+				line: 1,
+				specifier: './d',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/b.ts',
+				line: 2,
+				specifier: './c',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/a.ts',
+				line: 1,
+				specifier: './b',
+			},
+		])
 
 		// Remove d -> a: splits into TWO SCCs {a, b} and {c, d} (SCC cardinality increases 1 -> 2),
 		// while cyclic edges strictly drop 6 -> 4 (both b -> c and d -> a are no longer cyclic)!
@@ -1253,18 +1251,35 @@ export type A = { b: B; self?: SelfA }
 			...mergedFiles,
 			'packages/creator/src/contract/d.ts':
 				"import type { C } from './c'\nexport type D = { c: C }\n",
-			'scripts/boundaries-baseline.json': baselineJson({
-				'creator-cycle-all-edges': 6,
-				'creator-cycle-all-edge-files': 4,
-			}),
 		})
 
 		const split = checkBoundaries({ rootDir: splitRoot })
-		expect(split.cycles.creator.allEdge).toHaveLength(2)
-		expect(split.metrics['creator-cycle-all-edges']).toBe(4)
-		expect(split.metrics['creator-cycle-all-edge-files']).toBe(4)
-		expect(split.ok).toBe(true)
-		expect(split.baselineFailures).toEqual([])
+		expectViolations(split, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/d.ts',
+				line: 1,
+				specifier: './c',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/c.ts',
+				line: 1,
+				specifier: './d',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/contract/a.ts',
+				line: 1,
+				specifier: './b',
+			},
+		])
 	})
 
 	it('detects mixed value + type-only cycles in ui', () => {
@@ -1280,20 +1295,31 @@ export type A = { b: B; self?: SelfA }
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['ui-cycle-runtime-edges']).toBe(0)
-		expect(result.metrics['ui-cycle-all-edges']).toBe(3)
-		expect(result.metrics['ui-layer-dag']).toBe(1)
-		expect(result.cycles.ui.staticRuntime).toEqual([])
-		expect(result.cycles.ui.dynamicRuntime).toEqual([])
-		expect(result.cycles.ui.allEdge).toEqual([
-			expect.objectContaining({
-				category: 'all-edge',
-				kind: 'static',
-				typeOnly: false,
-				mode: 'mixed',
-				edgeCount: 3,
-				files: ['features/crew/index.ts', 'shell/Shell.tsx', 'shell/index.ts'],
-			}),
+		expectViolations(result, [
+			{
+				rule: 'ui-layer-dag',
+				file: 'packages/ui/src/features/crew/index.ts',
+				line: 1,
+				specifier: '../../shell',
+			},
+			{
+				rule: 'ui-cycle',
+				file: 'packages/ui/src/shell/Shell.tsx',
+				line: 1,
+				specifier: '../features/crew',
+			},
+			{
+				rule: 'ui-cycle',
+				file: 'packages/ui/src/shell/index.ts',
+				line: 1,
+				specifier: './Shell',
+			},
+			{
+				rule: 'ui-cycle',
+				file: 'packages/ui/src/features/crew/index.ts',
+				line: 1,
+				specifier: '../../shell',
+			},
 		])
 	})
 
@@ -1306,16 +1332,20 @@ export type A = { b: B; self?: SelfA }
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['ui-cycle-runtime-edges']).toBe(2)
-		expect(result.metrics['ui-cycle-all-edges']).toBe(2)
-		expect(result.violations).toContainEqual(
-			expect.objectContaining({
+		expectViolations(result, [
+			{
 				rule: 'ui-cycle',
-				category: 'static-runtime',
-				kind: 'static',
-				typeOnly: false,
-			}),
-		)
+				file: 'packages/ui/src/features/crew/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'ui-cycle',
+				file: 'packages/ui/src/features/crew/a.ts',
+				line: 1,
+				specifier: './b',
+			},
+		])
 	})
 
 	it('allows acyclic diamond dependency graphs without false cycle positives', () => {
@@ -1333,7 +1363,7 @@ export { l, r }
 		expectClean(checkBoundaries({ rootDir }))
 	})
 
-	it('classifies import type = require() cycles as pure type-only all-edge cycles', () => {
+	it('detects import type = require() cycles', () => {
 		const rootDir = createFixture({
 			...creatorSkeleton,
 			'packages/creator/src/config/a.ts':
@@ -1344,61 +1374,36 @@ export { l, r }
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['creator-cycle-static-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-runtime-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-dynamic-edges']).toBe(0)
-		expect(result.metrics['creator-cycle-all-edges']).toBe(2)
-		expect(result.cycles.creator.staticRuntime).toEqual([])
-		expect(result.cycles.creator.dynamicRuntime).toEqual([])
-		expect(result.cycles.creator.allEdge).toEqual([
-			expect.objectContaining({
-				category: 'all-edge',
-				kind: 'static',
-				typeOnly: true,
-				mode: 'pure-type-only',
-				edgeCount: 2,
-				files: ['config/a.ts', 'config/b.ts'],
-			}),
+		expectViolations(result, [
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/b.ts',
+				line: 1,
+				specifier: './a',
+			},
+			{
+				rule: 'creator-cycle',
+				file: 'packages/creator/src/config/a.ts',
+				line: 1,
+				specifier: './b',
+			},
 		])
 	})
 })
 
-describe('unanalyzable-dynamic-import', () => {
-	it('rejects non-literal dynamic import expressions as a hard rule', () => {
+describe('dynamic imports', () => {
+	it('reports the actual forbidden layer import, not a separate rule about computed imports', () => {
 		const file = 'packages/creator/src/config/loader.ts'
 		const rootDir = createFixture({
 			...creatorSkeleton,
 			[file]: `export const loadA = (dynamicPath: string) => import(dynamicPath)
 export const loadB = (name: string) => import(\`./\${name}\`)
+export const loadC = () => import('../usage')
 `,
-			'scripts/boundaries-baseline.json': baselineJson({
-				'unanalyzable-dynamic-import': 99,
-			}),
+			'packages/creator/src/usage/index.ts': '',
 		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(false)
-		expect(result.hardRuleCounts['unanalyzable-dynamic-import']).toBe(2)
-		expect(result.baselineFailures).toContainEqual(
-			expect.objectContaining({
-				metric: 'unanalyzable-dynamic-import',
-				hard: true,
-				baseline: 0,
-				actual: 2,
-				passed: false,
-			}),
-		)
-		expect(result.violations).toEqual([
-			expect.objectContaining({
-				rule: 'unanalyzable-dynamic-import',
-				file,
-				line: 1,
-			}),
-			expect.objectContaining({
-				rule: 'unanalyzable-dynamic-import',
-				file,
-				line: 2,
-			}),
+		expectViolations(checkBoundaries({ rootDir }), [
+			{ rule: 'creator-layer-dag', file, line: 3, specifier: '../usage' },
 		])
 	})
 
@@ -1415,8 +1420,8 @@ export const b = () => import(\`./target\`)
 	})
 })
 
-describe('no-test-file-import', () => {
-	it('rejects a production import of ./reexport.test.ts as a hard rule even with a baseline', () => {
+describe('contract isolation through re-exports', () => {
+	it('rejects importing crew through ./reexport.test.ts', () => {
 		const file = 'packages/creator/src/contract/index.ts'
 		const rootDir = createFixture({
 			...creatorSkeleton,
@@ -1424,34 +1429,18 @@ describe('no-test-file-import', () => {
 			'packages/creator/src/contract/reexport.test.ts':
 				"export { crewValue } from '../crew'\n",
 			'packages/creator/src/crew/index.ts': 'export const crewValue = 1\n',
-			'scripts/boundaries-baseline.json': baselineJson({
-				'no-test-file-import': 99,
-			}),
 		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(false)
-		expect(result.hardRuleCounts['no-test-file-import']).toBe(1)
-		expect(result.baselineFailures).toContainEqual(
-			expect.objectContaining({
-				metric: 'no-test-file-import',
-				hard: true,
-				baseline: 0,
-				actual: 1,
-				passed: false,
-			}),
-		)
-		expect(result.violations).toEqual([
-			expect.objectContaining({
-				rule: 'no-test-file-import',
-				file,
+		expectViolations(checkBoundaries({ rootDir }), [
+			{
+				rule: 'creator-contract-isolation',
+				file: 'packages/creator/src/contract/reexport.test.ts',
 				line: 1,
-				specifier: './reexport.test.ts',
-			}),
+				specifier: '../crew',
+			},
 		])
 	})
 
-	it('rejects an extensionless production import of ./reexport.test resolving to reexport.test.ts even with a baseline', () => {
+	it('rejects importing crew through extensionless ./reexport.test', () => {
 		const file = 'packages/creator/src/contract/index.ts'
 		const rootDir = createFixture({
 			...creatorSkeleton,
@@ -1459,30 +1448,14 @@ describe('no-test-file-import', () => {
 			'packages/creator/src/contract/reexport.test.ts':
 				"export { crewValue } from '../crew'\n",
 			'packages/creator/src/crew/index.ts': 'export const crewValue = 1\n',
-			'scripts/boundaries-baseline.json': baselineJson({
-				'no-test-file-import': 99,
-			}),
 		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(false)
-		expect(result.hardRuleCounts['no-test-file-import']).toBe(1)
-		expect(result.baselineFailures).toContainEqual(
-			expect.objectContaining({
-				metric: 'no-test-file-import',
-				hard: true,
-				baseline: 0,
-				actual: 1,
-				passed: false,
-			}),
-		)
-		expect(result.violations).toEqual([
-			expect.objectContaining({
-				rule: 'no-test-file-import',
-				file,
+		expectViolations(checkBoundaries({ rootDir }), [
+			{
+				rule: 'creator-contract-isolation',
+				file: 'packages/creator/src/contract/reexport.test.ts',
 				line: 1,
-				specifier: './reexport.test',
-			}),
+				specifier: '../crew',
+			},
 		])
 	})
 
@@ -1508,7 +1481,6 @@ describe('ui cross-directory isolation', () => {
 		rule: string
 		file: string
 		specifier: string
-		crossPage?: boolean
 	}> = [
 		{
 			name: 'one feature importing another feature private module',
@@ -1523,18 +1495,16 @@ describe('ui cross-directory isolation', () => {
 			specifier: '../features/crew/internal/panel',
 		},
 		{
-			name: 'one page importing another page private module (cross-page)',
-			rule: 'ui-page-private-import',
-			file: 'packages/ui/src/pages/import/ImportPage.tsx',
+			name: 'a feature importing another screen directly',
+			rule: 'ui-feature-isolation',
+			file: 'packages/ui/src/features/create/Create.tsx',
 			specifier: '../welcome/WelcomePage',
-			crossPage: true,
 		},
 		{
-			name: 'shell importing a page private module',
-			rule: 'ui-page-private-import',
+			name: 'shell bypassing the welcome feature index',
+			rule: 'ui-feature-isolation',
 			file: 'packages/ui/src/shell/AppShell.tsx',
-			specifier: '../pages/welcome/WelcomePage',
-			crossPage: false,
+			specifier: '../features/welcome/WelcomePage',
 		},
 		{
 			name: 'entry file importing a shell private module',
@@ -1543,10 +1513,10 @@ describe('ui cross-directory isolation', () => {
 			specifier: './shell/AppShell',
 		},
 		{
-			name: 'page importing a components private module',
-			rule: 'ui-components-private-import',
-			file: 'packages/ui/src/pages/welcome/WelcomePage.tsx',
-			specifier: '../../components/Button',
+			name: 'a feature bypassing the controls group barrel',
+			rule: 'ui-kit-private-import',
+			file: 'packages/ui/src/features/welcome/WelcomePage.tsx',
+			specifier: '../../kit/controls/Button',
 		},
 		{
 			name: 'feature importing a kit private module',
@@ -1572,12 +1542,6 @@ describe('ui cross-directory isolation', () => {
 					specifier: testCase.specifier,
 				},
 			])
-			if (testCase.crossPage) {
-				expect(result.metrics['ui-cross-page-private-import']).toBe(1)
-				expect(result.uiCrossPagePrivateImports).toHaveLength(1)
-			} else if (testCase.rule === 'ui-page-private-import') {
-				expect(result.metrics['ui-cross-page-private-import']).toBe(0)
-			}
 		})
 	}
 
@@ -1595,19 +1559,20 @@ describe('ui cross-directory isolation', () => {
 		])
 	})
 
-	it('allows barrel imports and same-directory internal imports for features, pages, shell, components, and kit', () => {
+	it('allows barrel imports and same-directory internal imports for features, shell, and kit', () => {
 		const rootDir = createFixture({
 			...uiSkeleton,
-			'packages/ui/src/kit/index.ts': "export { Btn } from './Btn'\n",
+			'packages/ui/src/kit/index.ts':
+				"export { Btn } from './Btn'\nexport { Card } from './content'\n",
 			'packages/ui/src/kit/Btn.tsx': 'export const Btn = () => null\n',
-			'packages/ui/src/components/index.ts': "export { Card } from './Card'\n",
-			'packages/ui/src/components/Card.tsx':
-				"import { Btn } from '../kit'\nexport const Card = () => Btn\n",
-			'packages/ui/src/pages/welcome/index.ts':
+			'packages/ui/src/kit/content/index.ts': "export { Card } from './Card'\n",
+			'packages/ui/src/kit/content/Card.tsx':
+				"import { Btn } from '../Btn'\nexport const Card = () => Btn\n",
+			'packages/ui/src/features/welcome/index.ts':
 				"export { Welcome } from './Welcome'\n",
-			'packages/ui/src/pages/welcome/Welcome.tsx':
-				"import { Helper } from './Helper'\nimport { Card } from '../../components'\nexport const Welcome = () => [Helper, Card]\n",
-			'packages/ui/src/pages/welcome/Helper.tsx':
+			'packages/ui/src/features/welcome/Welcome.tsx':
+				"import { Helper } from './Helper'\nimport { Card } from '../../kit'\nexport const Welcome = () => [Helper, Card]\n",
+			'packages/ui/src/features/welcome/Helper.tsx':
 				'export const Helper = () => null\n',
 			'packages/ui/src/features/crew/View.tsx': `import { Editor } from '../editor'
 import { Header } from './components/Header'
@@ -1618,7 +1583,7 @@ export { Editor, Header, Btn }
 			'packages/ui/src/shell/index.ts':
 				"export { AppShell } from './AppShell'\n",
 			'packages/ui/src/shell/AppShell.tsx': `import { Crew } from '../features/crew'
-import { Welcome } from '../pages/welcome'
+import { Welcome } from '../features/welcome'
 export { Crew, Welcome }
 `,
 			'packages/ui/src/main.tsx': importFrom('./shell'),
@@ -1640,9 +1605,9 @@ describe('ui-layer-dag', () => {
 			specifier: '../kit',
 		},
 		{
-			name: 'kit importing components public barrel',
-			file: 'packages/ui/src/kit/Btn.tsx',
-			specifier: '../components',
+			name: 'styles importing the features public barrel',
+			file: 'packages/ui/src/styles/theme.ts',
+			specifier: '../features/crew',
 		},
 		{
 			name: 'kit importing features public barrel',
@@ -1650,9 +1615,9 @@ describe('ui-layer-dag', () => {
 			specifier: '../features/crew',
 		},
 		{
-			name: 'kit importing pages public barrel',
+			name: 'kit importing the welcome public barrel',
 			file: 'packages/ui/src/kit/Btn.tsx',
-			specifier: '../pages/welcome',
+			specifier: '../features/welcome',
 		},
 		{
 			name: 'kit importing shell public barrel',
@@ -1660,19 +1625,19 @@ describe('ui-layer-dag', () => {
 			specifier: '../shell',
 		},
 		{
-			name: 'components importing features public barrel',
-			file: 'packages/ui/src/components/Card.tsx',
-			specifier: '../features/crew',
+			name: 'a nested kit primitive importing features',
+			file: 'packages/ui/src/kit/content/Card.tsx',
+			specifier: '../../features/crew',
 		},
 		{
-			name: 'components importing pages public barrel',
-			file: 'packages/ui/src/components/Card.tsx',
-			specifier: '../pages/welcome',
-		},
-		{
-			name: 'components importing shell public barrel',
-			file: 'packages/ui/src/components/Card.tsx',
+			name: 'styles importing the shell public barrel',
+			file: 'packages/ui/src/styles/theme.ts',
 			specifier: '../shell',
+		},
+		{
+			name: 'a nested kit primitive importing shell',
+			file: 'packages/ui/src/kit/content/Card.tsx',
+			specifier: '../../shell',
 		},
 		{
 			name: 'features importing shell public barrel',
@@ -1680,8 +1645,8 @@ describe('ui-layer-dag', () => {
 			specifier: '../../shell',
 		},
 		{
-			name: 'pages importing shell public barrel',
-			file: 'packages/ui/src/pages/welcome/Welcome.tsx',
+			name: 'the welcome feature importing shell',
+			file: 'packages/ui/src/features/welcome/Welcome.tsx',
 			specifier: '../../shell',
 		},
 	]
@@ -1691,8 +1656,7 @@ describe('ui-layer-dag', () => {
 			const rootDir = createFixture({
 				...uiSkeleton,
 				'packages/ui/src/kit/index.ts': '',
-				'packages/ui/src/components/index.ts': '',
-				'packages/ui/src/pages/welcome/index.ts': '',
+				'packages/ui/src/features/welcome/index.ts': '',
 				'packages/ui/src/shell/index.ts': '',
 				[testCase.file]: importFrom(testCase.specifier),
 			})
@@ -1708,14 +1672,12 @@ describe('ui-layer-dag', () => {
 		})
 	}
 
-	it('allows valid downward UI layer imports (shell -> features/pages -> components/kit -> styles)', () => {
+	it('allows valid downward UI layer imports (shell -> features -> kit -> styles)', () => {
 		const rootDir = createFixture({
 			...uiSkeleton,
 			'packages/ui/src/styles/tokens.css': ':root {}\n',
 			'packages/ui/src/kit/index.ts':
 				"import '../styles/tokens.css'\nexport const Btn = 1\n",
-			'packages/ui/src/components/index.ts':
-				"import { Btn } from '../kit'\nexport const Card = Btn\n",
 			'packages/ui/src/features/crew/index.ts':
 				"import { Btn } from '../../kit'\nexport const Crew = Btn\n",
 			'packages/ui/src/shell/index.ts':
@@ -1747,141 +1709,28 @@ describe('max-file-lines', () => {
 			...creatorSkeleton,
 			...uiSkeleton,
 			'packages/creator/src/config/huge.ts': overTs,
-			'packages/ui/src/pages/editor/huge.css': overCss,
+			'packages/ui/src/features/editor/huge.css': overCss,
 		})
 
 		const result = checkBoundaries({ rootDir })
 		expect(result.ok).toBe(false)
-		expect(result.metrics['max-file-lines']).toBe(2)
-		expect(result.oversizedFiles).toEqual([
-			{ file: 'packages/ui/src/pages/editor/huge.css', lines: 1502 },
-			{ file: 'packages/creator/src/config/huge.ts', lines: 1501 },
-		])
 		expect(result.violations).toEqual([
 			expect.objectContaining({
 				rule: 'max-file-lines',
+				line: 1501,
 				file: 'packages/creator/src/config/huge.ts',
 				lines: 1501,
 				limit: 1500,
 			}),
 			expect.objectContaining({
 				rule: 'max-file-lines',
-				file: 'packages/ui/src/pages/editor/huge.css',
+				line: 1501,
+				file: 'packages/ui/src/features/editor/huge.css',
 				lines: 1502,
 				limit: 1500,
 			}),
 		])
 	})
-})
-
-describe('baseline ratchet', () => {
-	it('passes when actual counts are equal to or below baseline', () => {
-		const rootDir = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/config/resolve.ts': importFrom('../usage'),
-			'packages/creator/src/usage/index.ts': '',
-			'scripts/boundaries-baseline.json': baselineJson({
-				'creator-layer-dag': 2,
-			}),
-		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(true)
-		expect(result.metrics['creator-layer-dag']).toBe(1)
-		expect(result.baselineFailures).toEqual([])
-	})
-
-	it('fails when any tracked metric exceeds baseline', () => {
-		const rootDir = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/config/resolve.ts': importFrom('../usage'),
-			'packages/creator/src/config/store.ts': importFrom('../usage'),
-			'packages/creator/src/usage/index.ts': '',
-			'scripts/boundaries-baseline.json': baselineJson({
-				'creator-layer-dag': 1,
-			}),
-		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(false)
-		expect(result.metrics['creator-layer-dag']).toBe(2)
-		expect(result.baselineFailures).toEqual([
-			{
-				metric: 'creator-layer-dag',
-				hard: false,
-				baseline: 1,
-				actual: 2,
-				passed: false,
-			},
-		])
-	})
-
-	it('still fails on hard rules even when a baseline file is present', () => {
-		const rootDir = createFixture({
-			'packages/player/package.json': packageManifest('@novelive/player'),
-			'packages/player/src/index.ts': importFrom('@novelive/creator'),
-			'scripts/boundaries-baseline.json': baselineJson({
-				'package-dag': 5,
-			}),
-		})
-
-		const result = checkBoundaries({ rootDir })
-		expect(result.ok).toBe(false)
-		expect(result.baselineFailures).toContainEqual(
-			expect.objectContaining({
-				metric: 'package-dag',
-				hard: true,
-				baseline: 0,
-				actual: 1,
-				passed: false,
-			}),
-		)
-	})
-
-	const malformedBaselineCases: Array<{ name: string; content: string }> = [
-		{
-			name: 'negative metric value',
-			content: baselineJson({ 'creator-layer-dag': -1 }),
-		},
-		{
-			name: 'non-integer float metric value',
-			content: baselineJson({ 'creator-layer-dag': 1.5 }),
-		},
-		{
-			name: 'string metric value',
-			content: JSON.stringify({
-				version: 2,
-				metrics: {
-					...Object.fromEntries(
-						boundaryModule.TRACKED_METRICS.map((k) => [k, 0]),
-					),
-					'creator-layer-dag': '1',
-				},
-			}),
-		},
-		{
-			name: 'missing required metric key',
-			content: JSON.stringify({
-				version: 2,
-				metrics: { 'creator-layer-dag': 0 },
-			}),
-		},
-		{
-			name: 'non-object metrics field',
-			content: JSON.stringify({ version: 2, metrics: [] }),
-		},
-	]
-
-	for (const testCase of malformedBaselineCases) {
-		it(`throws a clear validation error on ${testCase.name}`, () => {
-			const rootDir = createFixture({
-				...creatorSkeleton,
-				'scripts/boundaries-baseline.json': testCase.content,
-			})
-
-			expect(() => checkBoundaries({ rootDir })).toThrow(/Invalid baseline/)
-		})
-	}
 })
 
 describe('no-raw-json-contract', () => {
@@ -2025,7 +1874,7 @@ describe('check-boundaries CLI', () => {
 		expect(cli.stderr).toContain('../../../player/src/contract/playback')
 	})
 
-	it('exits zero and prints required report sections for a valid root passed with --root=', () => {
+	it('exits zero without diagnostics for a valid root passed with --root=', () => {
 		const rootDir = createFixture({
 			'packages/creator/package.json': packageManifest('@novelive/creator'),
 			'packages/creator/src/app/runtime.ts': importFrom('../contract/playback'),
@@ -2038,147 +1887,15 @@ describe('check-boundaries CLI', () => {
 
 		expect(cli.error).toBeUndefined()
 		expect(cli.status).toBe(0)
-		expect(cli.stdout).toContain('=== Creator Layer Mapping ===')
-		expect(cli.stdout).toContain('=== Dependency Cycles ===')
-		expect(cli.stdout).toContain('=== UI Cross-Page Private Imports ===')
-		expect(cli.stdout).toContain('=== Oversized Files (>1500 lines) ===')
-		expect(cli.stdout).toContain('=== Baseline Comparison')
-	})
-
-	it('writes scripts/boundaries-baseline.json when invoked with --update-baseline', () => {
-		const rootDir = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/config/resolve.ts': importFrom('../usage'),
-			'packages/creator/src/usage/index.ts': '',
-		})
-
-		const cli = spawnSync(
-			process.execPath,
-			[scriptPath, '--root', rootDir, '--update-baseline'],
-			{ encoding: 'utf8' },
-		)
-
-		expect(cli.error).toBeUndefined()
-		expect(cli.status).toBe(0)
-		const baselinePath = join(rootDir, 'scripts/boundaries-baseline.json')
-		expect(existsSync(baselinePath)).toBe(true)
-		const parsed = JSON.parse(readFileSync(baselinePath, 'utf8'))
-		expect(parsed.metrics['creator-layer-dag']).toBe(1)
-	})
-
-	it('refuses --update-baseline and leaves existing baseline untouched when a metric regresses', () => {
-		const initialBaseline = baselineJson({ 'creator-layer-dag': 1 })
-		const rootDir = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/config/resolve.ts': importFrom('../usage'),
-			'packages/creator/src/config/store.ts': importFrom('../usage'),
-			'packages/creator/src/usage/index.ts': '',
-			'scripts/boundaries-baseline.json': initialBaseline,
-		})
-
-		const cli = spawnSync(
-			process.execPath,
-			[scriptPath, '--root', rootDir, '--update-baseline'],
-			{ encoding: 'utf8' },
-		)
-
-		expect(cli.error).toBeUndefined()
-		expect(cli.status).toBe(1)
-		expect(cli.stderr).toContain('Refusing to update')
-		expect(cli.stderr).toContain('creator-layer-dag')
-		const baselinePath = join(rootDir, 'scripts/boundaries-baseline.json')
-		expect(readFileSync(baselinePath, 'utf8')).toBe(initialBaseline)
-	})
-
-	it('refuses --update-baseline when a hard rule fails (with or without existing baseline)', () => {
-		const noBaselineRoot = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/orphan.ts': 'export const x = 1\n',
-		})
-		const cliInitial = spawnSync(
-			process.execPath,
-			[scriptPath, '--root', noBaselineRoot, '--update-baseline'],
-			{ encoding: 'utf8' },
-		)
-		expect(cliInitial.status).toBe(1)
-		expect(
-			existsSync(join(noBaselineRoot, 'scripts/boundaries-baseline.json')),
-		).toBe(false)
-
-		const existingBaseline = baselineJson({ 'creator-layer-dag': 2 })
-		const withBaselineRoot = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/orphan.ts': 'export const x = 1\n',
-			'scripts/boundaries-baseline.json': existingBaseline,
-		})
-		const cliExisting = spawnSync(
-			process.execPath,
-			[scriptPath, '--root', withBaselineRoot, '--update-baseline'],
-			{ encoding: 'utf8' },
-		)
-		expect(cliExisting.status).toBe(1)
-		expect(
-			readFileSync(
-				join(withBaselineRoot, 'scripts/boundaries-baseline.json'),
-				'utf8',
-			),
-		).toBe(existingBaseline)
-	})
-
-	it('accepts --update-baseline when actual metrics are strictly lower or equal to existing baseline', () => {
-		const rootDir = createFixture({
-			...creatorSkeleton,
-			'packages/creator/src/config/resolve.ts': importFrom('../usage'),
-			'packages/creator/src/usage/index.ts': '',
-			'scripts/boundaries-baseline.json': baselineJson({
-				'creator-layer-dag': 3,
-			}),
-		})
-
-		const lowerCli = spawnSync(
-			process.execPath,
-			[scriptPath, '--root', rootDir, '--update-baseline'],
-			{ encoding: 'utf8' },
-		)
-		expect(lowerCli.status).toBe(0)
-		const baselinePath = join(rootDir, 'scripts/boundaries-baseline.json')
-		expect(
-			JSON.parse(readFileSync(baselinePath, 'utf8')).metrics[
-				'creator-layer-dag'
-			],
-		).toBe(1)
-
-		const equalCli = spawnSync(
-			process.execPath,
-			[scriptPath, '--root', rootDir, '--update-baseline'],
-			{ encoding: 'utf8' },
-		)
-		expect(equalCli.status).toBe(0)
-		expect(
-			JSON.parse(readFileSync(baselinePath, 'utf8')).metrics[
-				'creator-layer-dag'
-			],
-		).toBe(1)
+		expect(cli.stderr).toBe('')
+		expect(cli.stdout).toBe('')
 	})
 })
 
 describe('real repository', () => {
-	it('passes the boundary check against scripts/boundaries-baseline.json with zero hard-rule violations', () => {
+	it('fails for any production boundary violation, without allowances', () => {
 		const result = checkBoundaries({ rootDir: repoRoot })
 		expect(result.ok).toBe(true)
-		expect(result.baseline.exists).toBe(true)
-		expect(result.baselineFailures).toEqual([])
-		expect(result.hardRuleCounts).toEqual({
-			'creator-unmapped-layer': 0,
-			'package-dag': 0,
-			'no-cross-package-relative': 0,
-			'no-raw-json-contract': 0,
-			'unanalyzable-dynamic-import': 0,
-			'no-test-file-import': 0,
-		})
-		expect(result.creatorLayerTable.length).toBeGreaterThan(0)
-		expect(result.creatorLayerTable.every((row) => row.layer !== null)).toBe(
-			true,
-		)
+		expect(result.violations).toEqual([])
 	})
 })

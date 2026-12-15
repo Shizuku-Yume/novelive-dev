@@ -1,16 +1,16 @@
+import {
+	listLibrary,
+	relocateLibraryBinding,
+	removeLibraryBinding,
+} from '../../project'
 import type { CapabilityHandlerModule, HostHandlerContext } from './types'
-
-const loadProjectLibrary = () => import('../../project/library')
 
 export const libraryHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 	capability: 'library',
 	register(registry, ctx) {
-		registry.register('library.list', async () =>
-			(await loadProjectLibrary()).listLibrary(ctx.dataDir),
-		)
+		registry.register('library.list', async () => listLibrary(ctx.dataDir))
 
 		registry.register('library.relocate', async ({ workId, directory }) => {
-			const { relocateLibraryBinding } = await loadProjectLibrary()
 			// 校验先行：目标文件夹确实装着这部作品才动内存里的会话与绑定。
 			const relocated = await relocateLibraryBinding(
 				ctx.dataDir,
@@ -31,7 +31,6 @@ export const libraryHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			if (!bindingTarget)
 				throw { code: 'not_found', message: '书库里没有这部作品' }
 			await ctx.evictWorkSessions(workId)
-			const { removeLibraryBinding } = await loadProjectLibrary()
 			await removeLibraryBinding(ctx.dataDir, workId)
 			// 绑定已忘：无论回收站步骤成败，书库成员已经变了。
 			ctx.publishLibraryChanged(workId)

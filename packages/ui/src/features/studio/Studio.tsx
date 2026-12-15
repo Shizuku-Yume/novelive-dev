@@ -21,9 +21,9 @@ import {
 	Button,
 	ChapterNav,
 	CREW_ROLE_META,
-	Details,
 	ErrorNotice,
 	FlowRail,
+	ModelPreflightBanner,
 	NeedGrid,
 	Pane,
 	ReadingColumn,
@@ -483,9 +483,11 @@ function BoardPage({
 							/>
 						)}
 						{!preflight.ok && (
-							<Banner
+							<ModelPreflightBanner
 								testId="preflight"
-								kind="warning"
+								summary={preflightHeadline}
+								details={preflightDetails}
+								detailsLabel={t('查看明细')}
 								action={
 									<Button
 										size="sm"
@@ -501,14 +503,7 @@ function BoardPage({
 										{t('前往设置')}
 									</Button>
 								}
-							>
-								{preflightHeadline}
-								{preflightDetails && (
-									<Details summary={t('查看明细')} size="compact">
-										{preflightDetails}
-									</Details>
-								)}
-							</Banner>
+							/>
 						)}
 						{unknown ? (
 							<Banner

@@ -191,7 +191,8 @@ export async function recorded(
 			if (!recording) throw new Error('严格回放意外访问了本地 HTTP 服务。')
 			const chunks: Buffer[] = []
 			for await (const chunk of req) chunks.push(chunk)
-			const path = req.url!
+			const path = req.url
+			if (!path) throw new Error('录制请求缺少 HTTP 路径。')
 			const body = path.includes('/images/')
 				? { messages: [] }
 				: JSON.parse(Buffer.concat(chunks).toString())

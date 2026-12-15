@@ -75,10 +75,6 @@
 	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;
 }
-.fill {
-	flex: 1;
-	min-width: 0;
-}
 .gallery {
 	display: flex;
 	flex-wrap: wrap;

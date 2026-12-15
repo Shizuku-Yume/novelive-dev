@@ -6,7 +6,11 @@ import type {
 	WriterSettings,
 } from '../../contract/config-schema'
 import type { CreationDefaults, RolePreference } from '../../contract/settings'
-import type { CrewRole, DomainProject } from '../project'
+import {
+	type CrewRole,
+	type DomainProject,
+	DomainProjectError,
+} from '../project'
 
 export interface Preferences {
 	settingsRevision?: number
@@ -28,18 +32,33 @@ export function writePreferences(
 	workId: string,
 	patch: Preferences,
 ) {
-	const work = project.store.getWork(workId)!
+	return commitPreferences(project, workId, patch).settingsRevision
+}
+export function commitPreferences(
+	project: DomainProject,
+	workId: string,
+	patch: Preferences,
+	baseline?: Preferences,
+) {
+	const work = project.store.getWork(workId)
+	if (!work) throw new DomainProjectError('not_found', '找不到作品。', workId)
+	const previous: Preferences = work.metadata
+	if (baseline && previous.settingsRevision !== baseline.settingsRevision)
+		throw { code: 'stale_revision', message: '作品设置已更新。' }
 	const metadata = {
 		...work.metadata,
 		...patch,
-		settingsRevision: (preferences(project, workId).settingsRevision ?? 0) + 1,
+		settingsRevision: (previous.settingsRevision ?? 0) + 1,
 	}
 	project.database
 		.prepare(
 			'UPDATE work SET metadata_json=?,revision=revision+1,updated_at=? WHERE work_id=?',
 		)
 		.run(JSON.stringify(metadata), Date.now(), workId)
-	return metadata.settingsRevision
+	return {
+		settingsRevision: metadata.settingsRevision,
+		workRevision: work.revision + 1,
+	}
 }
 export function settingsRevision(
 	prefs: Preferences,

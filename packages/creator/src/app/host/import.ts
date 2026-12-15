@@ -5,9 +5,7 @@ import type { CommandInput } from '../../contract'
 import { Project } from '../../project'
 import type { CapabilityHandlerModule, HostHandlerContext } from './types'
 
-// Lazy module loaders preserve original startup deferred loading of import wizard modules.
-const loadImportWizard = () => import('../../import/wizard')
-const loadImportJoin = () => import('../../import/wizard/join')
+const loadImport = () => import('../../import')
 
 export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 	capability: 'import',
@@ -16,13 +14,9 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 			payload: CommandInput<'import.file'>,
 			signal: AbortSignal,
 		) {
-			const { importFileProject } = await loadImportWizard()
+			const { importFileProject, readParse } = await loadImport()
 			const parsedSources = payload.parseRef
-				? await (await import('../../import/bootstrap/inspect')).readParse(
-						ctx.dataDir,
-						payload.parseRef,
-						signal,
-					)
+				? await readParse(ctx.dataDir, payload.parseRef, signal)
 				: undefined
 			const sourcePath = parsedSources?.[0].sourcePath ?? payload.sourcePath
 			if (!sourcePath)
@@ -117,39 +111,32 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 		}
 
 		registry.register('import.inspect', async (input, signal) =>
-			(await import('../../import/bootstrap/inspect')).inspectSources(
-				ctx.dataDir,
-				input,
-				signal,
-			),
+			(await loadImport()).inspectSources(ctx.dataDir, input, signal),
 		)
 		registry.register('import.discardParse', async ({ parseRef }) =>
-			(await import('../../import/bootstrap/inspect')).discardParse(
-				ctx.dataDir,
-				parseRef,
-			),
+			(await loadImport()).discardParse(ctx.dataDir, parseRef),
 		)
 		registry.register('import.file', (payload, signal) =>
 			importSource(payload, signal),
 		)
 		registry.register('import.target', async ({ projectDir }) => {
-			const { readImportTarget } = await loadImportJoin()
+			const { readImportTarget } = await loadImport()
 			return readImportTarget(projectDir)
 		})
 		// IMP-1：恢复核对向导——从工程目录重建 wizard 视图。
 		registry.register('import.resume', async ({ projectDir }) => {
-			const { resumeImportWizard } = await loadImportWizard()
+			const { resumeImportWizard } = await loadImport()
 			return resumeImportWizard(projectDir)
 		})
 		registry.register(
 			'import.readParagraphs',
 			async ({ projectDir, ranges }) => {
-				const { readImportParagraphs } = await loadImportWizard()
+				const { readImportParagraphs } = await loadImport()
 				return readImportParagraphs(projectDir, ranges)
 			},
 		)
 		registry.register('import.discard', async ({ projectDir }) => {
-			const { discardImportDraft } = await loadImportWizard()
+			const { discardImportDraft } = await loadImport()
 			return discardImportDraft(projectDir, async (dropped) => {
 				for (const workId of dropped) {
 					await ctx.evictWorkSessions(workId)
@@ -160,7 +147,7 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 		})
 		// IMP-7：加入系列前的只读结构预览。
 		registry.register('import.previewJoin', async (payload, signal) => {
-			const { previewJoinStructure } = await loadImportWizard()
+			const { previewJoinStructure } = await loadImport()
 			return previewJoinStructure({ ...payload, signal })
 		})
 		registry.register(
@@ -169,7 +156,7 @@ export const importHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 				{ projectDir, layout, selectedIllustrations, visualIdea },
 				signal,
 			) => {
-				const { reviseTxtProject } = await loadImportWizard()
+				const { reviseTxtProject } = await loadImport()
 				const released: string[] = []
 				const result = await reviseTxtProject(
 					projectDir,

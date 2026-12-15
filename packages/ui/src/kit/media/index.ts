@@ -1,7 +1,11 @@
 export {
+	CREW_ROLE_IDS,
+	CREW_ROLE_META,
+	type CrewRoleId,
+	type CrewRoleMeta,
+} from './crewRoles'
+export {
 	type CoverMotif,
-	coverGradient,
-	coverPalette,
 	GradientCover,
 } from './GradientCover'
 export {
@@ -9,15 +13,6 @@ export {
 	type RoleAvatarProps,
 	type RoleAvatarSize,
 } from './RoleAvatar'
-export {
-	CREW_ROLE_IDS,
-	CREW_ROLE_META,
-	type CrewRoleId,
-	type CrewRoleMeta,
-	RoleBadge,
-	type RoleBadgeProps,
-	type RoleBadgeSize,
-} from './RoleBadge'
 export {
 	Tile,
 	type TileAvatarSize,

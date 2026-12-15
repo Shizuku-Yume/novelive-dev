@@ -20,12 +20,10 @@
 	--color-on-primary-disabled: #626671;
 	--color-secondary-container: #eceef2;
 	--color-on-secondary-container: #555a66;
-	--color-tertiary-fixed: #eef0f4;
 
 	--color-on-surface: #14161a;
 	--color-on-surface-variant: #4a4e57;
 	--color-outline: #686d79;
-	--color-outline-variant: #cfd4dd;
 
 	/* 强调色 — 克制的陶红与苔绿 */
 	--color-error: #a94432;
@@ -38,32 +36,17 @@
 	--color-warning-container: #f5eedf;
 	--color-on-warning-container: #6a501d;
 
-	/* 制作组角色强调色：沿用 v3 色相，前景压暗到
-	   --surface-sunken 浅底上 ≥4.8:1（RoleBadge 字徽前景） */
-	--role-producer: #485980;
-	--role-archivist: #635439;
-	--role-writer: #35607a;
-	--role-reviewer: #854a53;
-	--role-director: #3f5e36;
-	--role-painter: #7e5320;
-	--role-art-supervisor: #635282;
-
 	/* 表面透明度阶梯 */
 	--white-90: rgba(255, 255, 255, 0.94);
 	--white-80: rgba(255, 255, 255, 0.86);
-	--white-70: rgba(244, 245, 247, 0.85);
 	--white-60: rgba(244, 245, 247, 0.72);
-	--white-55: rgba(244, 245, 247, 0.64);
 	--white-50: rgba(244, 245, 247, 0.56);
 	--white-45: rgba(244, 245, 247, 0.48);
 	--white-40: rgba(244, 245, 247, 0.4);
-	--white-35: rgba(244, 245, 247, 0.32);
 
-	--veil-80: rgba(255, 255, 255, 0.84);
 	--veil-90: rgba(255, 255, 255, 0.92);
 	--veil-95: rgba(255, 255, 255, 0.96);
 	--panel-70: #ffffff;
-	--panel-75: #ffffff;
 	--divider: rgba(20, 22, 26, 0.08);
 	--accent-wash: rgba(22, 24, 29, 0.06);
 	--accent-border-20: rgba(22, 24, 29, 0.18);
@@ -126,12 +109,10 @@
 	--color-on-primary-disabled: #a3a29b;
 	--color-secondary-container: #3a382f;
 	--color-on-secondary-container: #cbc6bd;
-	--color-tertiary-fixed: #3a352c;
 
 	--color-on-surface: #e4e3e0;
 	--color-on-surface-variant: #b3b2ab;
 	--color-outline: #8c8b84;
-	--color-outline-variant: #45443f;
 
 	--color-error: #dba08c;
 	--color-error-container: #45291f;
@@ -143,30 +124,16 @@
 	--color-warning-container: #3a3123;
 	--color-on-warning-container: #e6ce9c;
 
-	/* 制作组角色强调色（与原型 v3 一致） */
-	--role-producer: #9aaad0;
-	--role-archivist: #c9b48c;
-	--role-writer: #8fbbd4;
-	--role-reviewer: #d39aa2;
-	--role-director: #a5c79a;
-	--role-painter: #e0b27c;
-	--role-art-supervisor: #b3a3d6;
-
 	--white-90: rgba(255, 255, 255, 0.1);
 	--white-80: rgba(255, 255, 255, 0.08);
-	--white-70: rgba(255, 255, 255, 0.07);
 	--white-60: rgba(255, 255, 255, 0.06);
-	--white-55: rgba(255, 255, 255, 0.055);
 	--white-50: rgba(255, 255, 255, 0.05);
 	--white-45: rgba(255, 255, 255, 0.045);
 	--white-40: rgba(255, 255, 255, 0.04);
-	--white-35: rgba(255, 255, 255, 0.035);
 
-	--veil-80: rgba(14, 14, 16, 0.8);
 	--veil-90: rgba(14, 14, 16, 0.9);
 	--veil-95: rgba(18, 18, 21, 0.96);
 	--panel-70: rgba(22, 22, 26, 0.75);
-	--panel-75: rgba(22, 22, 26, 0.8);
 	--divider: rgba(255, 255, 255, 0.06);
 	--accent-wash: rgba(227, 225, 220, 0.08);
 	--accent-border-20: rgba(227, 225, 220, 0.2);
@@ -256,7 +223,6 @@
 	--text-24: 24px;
 	--text-28: 28px;
 	--text-32: 32px;
-	--text-36: 36px;
 
 	/* 字体 */
 	--font-display:
@@ -298,8 +264,6 @@
 	--radius-media-hero: var(--radius-card);
 	--radius-media-tile: var(--radius-inset);
 	--radius-media-thumb: var(--radius-tag);
-	/* 历史别名：未迁移页面仍引用 2xl，钉到 shell 保证视觉统一 */
-	--radius-2xl: var(--radius-shell);
 	--container-max: 1280px;
 
 	/* 间距：页面留白和区块间距统一从这里取 */
@@ -348,6 +312,7 @@
 	/* 会话右侧覆盖面板 */
 	--chat-width: 392px;
 	--chat-gap: var(--space-3);
+	--script-discussion-directory-h: 35%;
 	--chat-max-content: 820px;
 
 	/* 固定图块与主图上限 */
@@ -405,7 +370,6 @@
 	--reading-w-760: 760px;
 	--reading-w-820: 820px;
 	--reading-w-880: 880px;
-	--reading-w: var(--reading-w-820);
 	--board-w: 1120px;
 	--prose-max-w: 68ch;
 
@@ -433,14 +397,9 @@
 	--radio-size: 16px;
 	--color-swatch-size: 20px;
 	--slider-track-h: 4px;
-	--slider-thumb-size: 14px;
 	--stepper-dot-size: 24px;
 	--stepper-line-h: 1px;
-	--flow-rail-sep-w: 1px;
-	--flow-rail-sep-h: 12px;
 	--file-drop-min-h: 120px;
-	--spinner-size: 14px;
-	--spinner-size-lg: 20px;
 	--composer-max-h: 168px;
 	--chart-h: 300px;
 	--window-btn-w: 46px;
@@ -452,7 +411,6 @@
 	--scrollbar-size: 8px;
 	--scrollbar-thumb-size: 4px;
 	--scrollbar-thumb-hover-size: 5px;
-	--zoom-btn-size: 26px;
 	--progress-sheen-w: 45%;
 	--progress-indeterminate-w: 32%;
 	--caret-h: 1em;
@@ -488,12 +446,9 @@
 	--focus-ring-color: var(--accent-border-35);
 }
 
-/* 内容宽度（DESIGN.md 内容宽度）：表单/设置、列表、工作台上限。
-   Page 的 width="form|list|workbench" 从这里取值，页面不写散值。 */
+/* 播放器列表上限 */
 :root {
-	--page-width-form: 760px;
 	--page-width-list: 960px;
-	--page-width-workbench: 1200px;
 }
 
 /* 制片侧边抽屉宽：抽屉本体、Toast 避让、播放器快捷栏避让共用这一个值，
@@ -535,8 +490,6 @@
 		radial-gradient(ellipse at 80% 95%, rgba(0, 0, 0, 0.18), transparent 55%);
 	--cover-frame: rgba(255, 255, 255, 0.35);
 	--cover-motif: rgba(255, 255, 255, 0.8);
-	--cover-title: rgba(255, 255, 255, 0.92);
-	--cover-title-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 	--cover-author: rgba(255, 255, 255, 0.55);
 }
 
@@ -558,7 +511,6 @@
 	--space-px-28: 28px;
 	--space-px-44: 44px;
 	--space-px-46: 46px;
-	--dur-cover: 300ms;
 	--dur-spin: 1200ms;
 	--dur-blink: 1100ms;
 	--dur-sheen: 2400ms;

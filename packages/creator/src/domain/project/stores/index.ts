@@ -136,8 +136,11 @@ export class ProjectStore {
 		return this.works.getChapter(workId, chapterId)
 	}
 
-	listChapters(workId: string): ChapterRecord[] {
-		return this.works.listChapters(workId)
+	listChapters(
+		workId: string,
+		chapterIds?: readonly string[],
+	): ChapterRecord[] {
+		return this.works.listChapters(workId, chapterIds)
 	}
 
 	bumpChapterRevision(
@@ -174,6 +177,8 @@ export class ProjectStore {
 			status?: AssetStatus
 			scopeLevel?: AssetScopeLevel
 			scopeId?: string
+			assetIds?: readonly string[]
+			baseAssetId?: string
 		},
 	): AssetRecord[] {
 		return this.assets.listAssets(workId, filter)
@@ -282,6 +287,7 @@ export class ProjectStore {
 		filter?: {
 			status?: ProposalStatus
 			sessionId?: string
+			proposalIds?: readonly string[]
 		},
 	): ProposalRecord[] {
 		return this.proposals.listProposals(workId, filter)

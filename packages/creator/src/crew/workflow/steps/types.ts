@@ -65,7 +65,7 @@ export type SchedulerEvent =
 	  }
 	| {
 			type: 'chapter_published'
-			publication: import('../../../contract/publication').Publication
+			publication: import('../../../domain/publication').PublishedChapter
 			workId: string
 			chapterId: string
 			seq: number

@@ -90,11 +90,11 @@
 
 ## 排版与滚动
 
-- **字号阶梯**：仅使用 `--text-10`、`--text-11`、`--text-12`、`--text-13`、`--text-14`、`--text-16`、`--text-18`、`--text-20`、`--text-22`、`--text-24`、`--text-28`、`--text-32`、`--text-36` 整数步进。
-- **固定标题层级**：`.display` 36px（`--text-36`）、T1 页面主标题 32px / 700（`--text-32`）、`.headline` 24px（`--text-24`）、T2 工作台标题与卡片标题 20px / 700（`--text-20`）、区块标题 18px（`--text-18`）。
+- **字号阶梯**：仅使用 `--text-10`、`--text-11`、`--text-12`、`--text-13`、`--text-14`、`--text-16`、`--text-18`、`--text-20`、`--text-22`、`--text-24`、`--text-28`、`--text-32` 整数步进。
+- **固定标题层级**：T1 页面主标题 32px / 700（`--text-32`）、`.headline` 24px（`--text-24`）、T2 工作台标题与卡片标题 20px / 700（`--text-20`）、区块标题 18px（`--text-18`）。
 - **正文、控件与长文**：正文与输入框 14px（`--text-14`），按钮/次级文本/标签 12–13px（`--text-12` / `--text-13`），表格注脚与角标 10–11px；长文阅读 `.prose` 使用 14px / 1.75 倍行高 / 68ch。
 - **字体族与 CJK 真实字重**：展示标题用 `--font-display`（Manrope + Noto Sans SC/TC/JP），正文用 `--font-body`（Hanken Grotesk + Noto Sans SC/TC/JP），代码与原始数据用 `--font-mono`（文学台词与旁白禁用等宽字体）。中日文加载 400 / 500 / 700 三个真实字重，全局设置 `font-synthesis-weight: none`：**禁止浏览器合成假粗体，禁止使用 `font-weight: 600`**，中文不使用斜体。
-- **小标签与数字**：`.label-caps` 仅用于拉丁文（全大写 + 0.12em 字距）；中日文标签叠用 `.label-caps-zh`（500 字重、0.02em 微距、不大写）。计数、进度、指标数字统一加 `.tabular-nums` 等宽对齐。
+- **小标签与数字**：分区小标题用 `SectionLabel`（12px、500 字重、0.02em 微距）。计数、进度、指标数字统一加 `.tabular-nums` 等宽对齐。
 - **分区独立滚动与禁止系统滚动条**：全项目禁止出现系统默认滚动条。根窗口、侧栏、标题栏、页头固定，**仅内容分区独立滚动**（`<ScrollArea>` / `<Pane>`），通过 `overscroll-behavior: contain` 保证**滚轮不串区**；滚动容器上下边缘带 **16px 滚动渐隐**（`--scroll-fade-size: 16px`，动态计算 `--fade-top` / `--fade-bottom`）。多行输入框使用 `.nl-scroll-hidden` + `<OverlayScrollbar>`，播放器覆盖层同样屏蔽原生滚动条。
 
 ## 文案原则
@@ -118,13 +118,13 @@
 
 | 分组 | 原语 | 关键规格 |
 | --- | --- | --- |
-| `layout` | `StandardPage`（T1）、`WorkbenchPage`（T2）、`CompactHeader`、`BackLink`、`Panel`、`Pane`、`ReadingColumn`、`StageShell`（T3）、`Page`、`PageAction`、`ScrollArea`、`OverlayScrollbar` | T1 居中限宽 1280px；T2 页头 64px + 单块圆角 20px 面板分列（240–420px）独立滚动，阅读宽 720–880px，1440/1600 两断点收起右列；滚轮不串区 + 16px 上下渐隐 |
-| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`PasswordInput`、`Toggle`、`Checkbox`、`RadioGroup`、`FileDrop`（需要真实路径时传 onPick 调宿主选择器，拖入仍走 onFiles）、`Stepper`、`FlowRail`、`FollowGlobalField`、`Dropdown` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`Slider` 支持 `showReadout={false}`（与 `NumberInput` 组合时隐藏自带读数避免重复）；`Checkbox` 16px 方角（`calc(var(--radius-tag) / 2)` = 3px）；`Stepper` 24px 圆形编号（`--stepper-dot-size`）+ 纯文字，无灰底外框；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定；`FlowRail` 步骤间以 `flex:1` `--hairline-strong` 横线连接，已完成步灰色 `circle-check`，当前步仅 700 字重无底色 |
-| `content` | `Card`、`ListRow`、`KvRow`、`SectionLabel`、`StatusWord`、`StatusTag`、`Chip`、`FocusChip`、`ProgressMeter`、`EmptyState`、`MetaLine`、`Collapse`、`ChapterStatusMark`、`StatusPill`、`Details`、`ElapsedTime` | `Card` 默认内边距 24px；`ListRow` 最小高 52px；`KvRow` 默认标签宽 88px（`wide` 140px）、最小高 44px；`ProgressMeter` 6px / 4px；`StatusWord` 与 `StatusTag` 分级使用（见下） |
-| `media` | `Tile`（`expression / portrait / scene / look / style / redraw / strip / thumb / cover / avatar`）、`TileGrid`、`TileActions`、`ZoomImage`、`ImageLightbox`、`RoleAvatar`、`RoleBadge`、`WorkCover`、`GradientCover`、`CrewCard` | 固定图格不随窗口放大；`TileActions` 仅悬停或键盘聚焦出现；`ZoomImage` 与 `ImageLightbox` 支持三种主图上限（420px/45vh、360px/40vh、剩余空间）与 `contain` |
-| `data` | `ChapterNav`、`VolumeList`、`NeedGrid`、`KpiGrid`、`SeriesChart`、`DataTable`、`SortableList`（含 `SortableDragHandle`）、`SelectionToolbar`、`Citation`、`Pagination` | `ChapterNav` 全产品唯一卷章场目录（看板/剧本/回看/播放器共用，支持 `divided` 行间 hairline 分隔）；`SortableList` 统一拖动让位；`SelectionToolbar` 选区/批量操作栏；`NeedGrid` 卡片网格单卡限宽 `--pane-w-420`；`SeriesChart` 系列仅用 `--c1…--c6`、图例为 2–3px 圆角方块 |
-| `feedback` | `Toast`（`ToastProvider` / `useToast`）、`Banner`、`ModelPreflightBanner`、`Modal`（别名 `Dialog`）、`ConfirmDialog`、`ShareDialog`、`Drawer`、`Popover`、`NoticeGroup`、`NoticeRow`、`Tooltip`、`InfoTooltip`、`Skeleton`、`LoadingState`、`ErrorNotice`、`ButtonLink`、`ConfirmBar`、`SourceParagraphView` | 系列选择 `Modal` 为全产品唯一选择型模态；`Toast` 短时纯通知同文案刷新计时、新通知原地替换旧短时通知避免叠放且不丢弃持久动作通知；`Popover` 承接 380×70vh 铃铛通知浮层与 400px 原文浮层，页头可挂关闭按钮、底栏可居中；`NoticeGroup`/`NoticeRow` 按作品分组的透明通知行（28px 封面 + 44px 行）；`Drawer` 共用覆盖/流内两态 |
-| `chat` | `ChatPanel`、`MessageList`、`SessionListItem`、`Composer`、`ContextChips`、`DecisionCard`、`ActionCard`、`AttachmentStrip`、`CrewCard`、`FocusChip` | 右侧 392px 不透明覆盖、无遮罩、最大化同底色；`Composer` 面板内向上展开 ≤ 50%；`ActionCard` 纯展示文字差异或前后预览图 |
+| `layout` | `StandardPage`（T1）、`WorkbenchPage`（T2）、`CompactHeader`、`BackLink`、`Panel`、`Pane`、`ReadingColumn`、`StageShell`（T3）、`StageSurface`、`ScrollArea`、`OverlayScrollbar` | T1 居中限宽 1280px；T2 页头 64px + 单块圆角 20px 面板分列（240–420px）独立滚动，阅读宽 720–880px，1440/1600 两断点收起右列；滚轮不串区 + 16px 上下渐隐 |
+| `controls` | `Button`、`buttonClasses`、`IconButton`、`Spinner`、`SegmentedTabs`、`SlidingIndicator`、`ExpandableSearch`、`Field`、`TextInput`、`Textarea`、`NumberInput`、`Slider`、`ColorInput`、`Select`、`CompactSelect`、`Toggle`、`Checkbox`、`FileDrop`（需要真实路径时传 onPick 调宿主选择器，拖入仍走 onFiles）、`Stepper`、`FlowRail`、`FollowGlobalField` | `Button` `md` 36px / `sm` 30px；`IconButton` `md` 32px / `header` 36px / `sm` 28px；`SegmentedTabs` 容器 36px / 选项 28px；`Slider` 支持 `showReadout={false}`（与 `NumberInput` 组合时隐藏自带读数避免重复）；`Checkbox` 16px 方角（`calc(var(--radius-tag) / 2)` = 3px）；`Stepper` 24px 圆形编号（`--stepper-dot-size`）+ 纯文字，无灰底外框；`ExpandableSearch` >20 条出现，展开 240px 无边框；`FollowGlobalField` 单控件切换跟随/自定；`FlowRail` 步骤间以 `flex:1` `--hairline-strong` 横线连接，已完成步灰色 `circle-check`，当前步仅 700 字重无底色 |
+| `content` | `Card`、`ListRow`、`KvRow`、`SectionLabel`、`StatusWord`、`StatusTag`、`Chip`、`ProgressMeter`、`EmptyState`、`MetaLine`、`Collapse` | `Card` 默认内边距 24px；`ListRow` 最小高 52px；`KvRow` 默认标签宽 88px（`wide` 140px）、最小高 44px；`ProgressMeter` 6px / 4px；`StatusWord` 与 `StatusTag` 分级使用（见下） |
+| `media` | `Tile`（`expression / portrait / scene / look / style / redraw / strip / thumb / cover / avatar`）、`TileGrid`、`TileActions`、`ZoomImage`、`ImageLightbox`、`RoleAvatar`、`WorkCover`、`GradientCover` | 固定图格不随窗口放大；`TileActions` 仅悬停或键盘聚焦出现；`ZoomImage` 与 `ImageLightbox` 支持三种主图上限（420px/45vh、360px/40vh、剩余空间）与 `contain` |
+| `data` | `ChapterNav`、`VolumeList`、`NeedGrid`、`KpiGrid`、`SeriesChart`、`DataTable`、`SortableList`（含 `SortableDragHandle`）、`SelectionToolbar`、`Citation` | `ChapterNav` 全产品唯一卷章场目录（看板/剧本/回看/播放器共用，支持 `divided` 行间 hairline 分隔）；`SortableList` 统一拖动让位；`SelectionToolbar` 选区/批量操作栏；`NeedGrid` 卡片网格单卡限宽 `--pane-w-420`；`SeriesChart` 系列仅用 `--c1…--c6`、图例为 2–3px 圆角方块 |
+| `feedback` | `Toast`（`ToastProvider` / `useToast`）、`Banner`、`ModelPreflightBanner`、`Modal`（别名 `Dialog`）、`ConfirmDialog`、`Drawer`、`Popover`、`NoticeGroup`、`NoticeRow`、`Tooltip`、`Skeleton`、`LoadingState`、`Details`、`ErrorNotice`、`ButtonLink`、`ConfirmBar` | 系列选择 `Modal` 为全产品唯一选择型模态；`Toast` 短时纯通知同文案刷新计时、新通知原地替换旧短时通知避免叠放且不丢弃持久动作通知；`Popover` 承接 380×70vh 铃铛通知浮层与 400px 原文浮层，页头可挂关闭按钮、底栏可居中；`NoticeGroup`/`NoticeRow` 按作品分组的透明通知行（28px 封面 + 44px 行）；`Drawer` 共用覆盖/流内两态 |
+| `chat` | `ChatPanel`、`MessageList`、`SessionListItem`、`Composer`、`ContextChips`、`DecisionCard`、`ActionCard`、`AttachmentStrip`、`FocusChip` | 右侧 392px 不透明覆盖、无遮罩、最大化同底色；`Composer` 面板内向上展开 ≤ 50%；`ActionCard` 纯展示文字差异或前后预览图 |
 | `compare` | `CandidateCompare`、`ImpactList` | 候选比较卡 `minmax(440px, 1fr)`、图框随素材比例（3:4 / 1:1 / 16:9）限高 220px、选中外圈与勾标；`ImpactList` 展示 K4 影响范围与逐项处置 |
 
 - **`StatusWord` 与 `StatusTag` 用途区分**：
@@ -155,6 +155,8 @@
   - `SelectionToolbar`：选区与多选操作栏，`mode="floating"` 为文本选区坐标浮条（`x / y` 视口边界避让），`mode="batch"` 为列表批量操作条（`count` / `onClear`）。
   - `Citation`：原文位置跳转引用按钮，可选附带一行静默摘录 `excerpt`。
 - **`feedback` 反馈与浮层原语规格**：
+  - `ModelPreflightBanner`：使用调用方给出的预检摘要、可选的折叠明细与设置操作。制作台按实际问题进入本作设置、对应职务或模型设置。
+  - `LoadingState`：整页等待配置时使用带状态文案的加载指示，默认延迟 150ms，避免快速读取时闪烁。
   - `Modal`（导出别名 `Dialog`）：居中模态框，内置 `ScrollArea` 与进出场动画，提供 `confirm / compact / input / default / wide / picker` 六档语义宽度（`picker` 对应 `--modal-picker-w: 840px`，采用无内边距双列分栏壳以便左右列各自独立滚动），全产品仅用于系列选择等必须中断的模态场景。
   - `Drawer`：侧滑抽屉，支持 `mode="overlay"`（遮罩覆盖层，可选 `closeOnScrim`）与 `mode="inline"`（流内侧栏）共用同一套壳、标题栏与 `ScrollArea`。
   - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end | right-start"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档；通知采用 `right-start`、`boundaryRef` 对齐侧栏右缘，顶边沿用锚点，正文默认由带内边距的 `ScrollArea` 承载；`closeLabel` 在页头右侧渲染关闭图标按钮，`footerAlign="center"` 居中底栏（如「全部标为已读」），暗色下浮层材质 `--surface-overlay`。
@@ -165,7 +167,7 @@
   - `MessageList`：会话消息流，区分 `sender="user | assistant | system"`（system 支持 `kind="tool"` 左对齐带勾选图标的进度行），支持 `role` 头像、诚实来源标注 `originLabel`、引文 `quote`、附件、悬停/聚焦行内操作 `actions`、流式/中断/失败重试尾行（`.tail` / `.tailSpread`）及结构化卡片插槽 `slot`（用户消息 `slot` 自动贴右对齐）；滚动区右内边距预留 `--space-3` 避让悬浮滚动条；用户气泡内引文文字用 `--color-on-primary` 75%（亮/暗均 ≥4.5:1）。
   - `SessionListItem`：会话切换列表项，左侧独立 `leading` 头像列 + 右侧 `.body` 纵排标题/状态/当前动作/副标题；`[data-active="true"]` 默认提供 `--color-surface-container-highest` 高亮底色、1px `--hairline` 内描边与 700 字重标题。
   - `Composer`：会话输入条，支持 `variant="default"`（面板卡片）与 `variant="dock"`（工作台底部一体式单行 `--surface-sunken` 输入条，可配 `leading` / `extraActions` / `showAttach`）；单行起自增长至 `--composer-max-h`（168px），`expanded` 在面板内向上展开 ≤ 50% 高且不推移面板边界；内置 `ContextChips`、`AttachmentStrip`、图片粘贴/选文件与 `OverlayScrollbar`，支持 `Enter` 发送、`Shift+Enter` 换行及输入法组合态保护。
-  - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 为输入条上方可移除定位胶囊（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
+  - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 用 `FocusChip` 逐项渲染输入条上方可移除的定位标签（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
   - `DecisionCard` 与 `ActionCard`：`DecisionCard` 为门禁/提案决策卡（`StatusTag` 按状态传 `statusTone` 区分着色 + 回执 `receipt` + 外部操作 `actions`）；`ActionCard` 为纯展示交付动作卡（`originLabel` + 文字前后差异 `beforeText / afterText` 或预览图 `beforeImage / afterImage`，单图模式自适应高度贴合 `--radius-media-tile` 圆角且上限 `--compare-image-h`），不含撤销/还原控件。
 - **`compare` 比较与影响原语规格**：
   - `CandidateCompare`：重画候选对比卡片网格（`auto-fill` 最小列宽 `--compare-card-min-w` 440px，支持 `layout="single"` 单卡通栏详情态、`footer` 卡底扩展区与 `zoomable` 灯箱放大），图框跟随素材比例 `aspect="portrait | expression | scene"`（3:4 / 1:1 / 16:9）、限高 `--compare-image-h`（220px），当前图与候选图并排；单图失败态保持同档宽度不铺满卡宽，失败文字只显示一次；选中高对比外圈 + 右上勾标及图下标签（不叠图），键盘焦点在按钮层显示独立焦点环而不覆盖选中描边，含 `pending / running / failed` 状态与重试。
@@ -184,7 +186,7 @@
 1. **`novelive/no-literal-layout-dimension`**：`width`、`height`、`min-*`、`max-*`、`flex-basis`、`grid-template-columns`、`aspect-ratio` 中除 `0`、`100%`、`auto`、`fr`、`minmax(0,…)` 外的尺寸必须取自 Token（`repeat()`、`minmax()`、`calc()`、`min()` 内部数值同样取 Token）。
 2. **`novelive/no-kit-style-override`**：禁止 `features/**`、`shell/**` 新增或重定义版面模板类与原语类，禁止覆盖 kit 内部选择器。
 3. **`novelive/kit-import-only` 与 `novelive/no-kit-ipc`**：`features/**` 与 `shell/**` 只能从 `kit` 统一出口导入原语，禁止深层路径导入；`novelive/no-kit-ipc` 为永久不可豁免规则，禁止 kit 导入 `window.novelive` 或 `@novelive/creator/contract` 运行时命令。
-4. **原语使用率与文件行数**：`kit/index.ts` 导出的原语在终态必须均有真实屏幕引用；单个源文件不超过 1500 行；门禁豁免清单只减不增直至清空。
+4. **原语使用率与文件行数**：`kit/index.ts` 导出的原语必须在真实屏幕中直接或经组合原语使用，开发画廊、测试和未挂载的代码均不计入；单个源文件不超过 1500 行；门禁豁免清单保持为空。
 
 ### 3. 新增 Token 速查表（`styles/tokens.css`）
 
@@ -207,10 +209,11 @@
 | 主图与对比 | `--image-max-h` / `--image-location-max-h` / `--image-error-max-h` | `min(420px, 45vh)` / `min(360px, 40vh)` / `calc(100vh - 360px)` | 常规主图、地点主图、出错大图 |
 | 卡片网格 | `--library-card-min-w` / `--compare-card-min-w` / `--compare-image-h` | `360px` / `440px` / `220px` | 书库卡、重画候选比较卡与图高 |
 | 工作台列宽 | `--pane-w-240` / `260` / `280` / `300` / `320` / `340` / `420` | `240px`–`420px` | 对应别名 `--pane-w-index` / `error-actions` / `nav` / `aside` / `inspector` / `export` / `form` |
-| 阅读与看板 | `--reading-w-720` / `760` / `820` / `880`、`--reading-w`、`--board-w` | `720px` / `760px` / `820px` / `880px`、`var(--reading-w-820)`、`1120px` | 原文、表单、剧本、画风阅读宽与看板宽 |
+| 阅读与看板 | `--reading-w-720` / `760` / `820` / `880`、`--board-w` | `720px` / `760px` / `820px` / `880px`、`1120px` | 原文、表单、剧本、画风阅读宽与看板宽 |
 | 行高与控件 | `--row-h` / `--kv-row-h` / `--kv-label-w` / `--kv-label-w-wide` / `--chapter-row-h` / `--chapter-num-w` / `--compact-head-h` | `52px` / `44px` / `88px` / `140px` / `52px` / `22px` / `64px` | 列表行、标签值行、章节行、紧凑页头 |
 | 控件尺寸 | `--control-h` / `--control-h-sm` / `--control-h-tab` / `--icon-btn-size` / `--icon-btn-header-size` / `--nav-row-h` | `36px` / `30px` / `28px` / `32px` / `36px` / `40px` | 按钮、分段项、图标按钮、导航行 |
-| 表单与状态 | `--empty-icon-size` / `--progress-h` / `--progress-h-sm` / `--toggle-w` / `--toggle-h` / `--toggle-knob` / `--checkbox-size` / `--radio-size` / `--color-swatch-size` / `--slider-track-h` / `--slider-thumb-size` / `--stepper-dot-size` / `--stepper-line-h` / `--flow-rail-sep-w` / `--flow-rail-sep-h` / `--file-drop-min-h` / `--spinner-size` / `--spinner-size-lg` | `56px` / `6px` / `4px` / `38px` / `22px` / `16px` / `16px` / `16px` / `20px` / `4px` / `14px` / `24px` / `1px` / `1px` / `12px` / `120px` / `14px` / `20px` | 空态、进度条、开关、选框、滑杆、步骤条、流程轨、拖放区、加载圈 |
+| 表单与状态 | `--empty-icon-size` / `--progress-h` / `--progress-h-sm` / `--toggle-w` / `--toggle-h` / `--toggle-knob` / `--checkbox-size` / `--radio-size` / `--color-swatch-size` / `--slider-track-h` / `--stepper-dot-size` / `--stepper-line-h` / `--file-drop-min-h` | `56px` / `6px` / `4px` / `38px` / `22px` / `16px` / `16px` / `16px` / `20px` / `4px` / `24px` / `1px` / `120px` | 空态、进度条、开关、选框、滑杆、步骤条、流程轨、拖放区 |
+| 剧本讨论 | `--script-discussion-directory-h` | `35%` | 小于 1440px 且讨论面板已打开时，目录改排到编辑区上方，占工作台可用高度的 35% |
 | 图表与输入 | `--composer-max-h` / `--chart-h` / `--window-btn-w` | `168px` / `300px` / `46px` | 输入框自增长上限、用量图表高、窗口按钮宽 |
 | 系列与渐隐 | `--c1`…`--c6`（`--series-lightness`）、`--scroll-fade-size`（`--fade-top` / `--fade-bottom`） | `0.58`（亮）/ `0.72`（暗）、`16px` | 图表系列色、滚动区上下渐隐 |
 

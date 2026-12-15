@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises'
-import { isResponsesTerminal } from '../usage'
+import { isResponsesTerminal } from '../infra/usage'
 import type { ReplayFault } from './types'
 
 export function terminalSse(bytes: Buffer) {

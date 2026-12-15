@@ -41,7 +41,7 @@ const REGISTRY_ASSET_ID_RE =
 type RegistryEntryType = AssetRegistryEntry['type']
 
 interface AssetTarget {
-	beforeRecord?: () => void | { itemId: string; attemptId: string }
+	beforeRecord?: (() => void) | (() => { itemId: string; attemptId: string })
 	reviewedCandidateId?: string
 	workId: string
 	volumeId: string

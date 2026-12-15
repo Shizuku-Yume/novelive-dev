@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import styles from './Tile.module.css'
+import styles from './TileActions.module.css'
 
 export type TileActionsProps = {
 	children: ReactNode

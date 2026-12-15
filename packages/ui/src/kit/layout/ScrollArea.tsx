@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import overlayScrollbarStyles from './OverlayScrollbar.module.css'
 import styles from './ScrollArea.module.css'
 
 /**
@@ -172,7 +173,7 @@ export function OverlayScrollbar({
 		<div
 			ref={trackRef}
 			aria-hidden="true"
-			className={styles.track}
+			className={overlayScrollbarStyles.track}
 			data-overlay-scrollbar=""
 			data-active={scrolling || dragging ? 'true' : 'false'}
 			data-dragging={dragging ? 'true' : 'false'}
@@ -184,7 +185,7 @@ export function OverlayScrollbar({
 			}}
 		>
 			<div
-				className={styles.thumb}
+				className={overlayScrollbarStyles.thumb}
 				data-overlay-thumb=""
 				onPointerDown={onThumbPointerDown}
 				onPointerMove={onThumbPointerMove}

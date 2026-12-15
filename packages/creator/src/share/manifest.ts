@@ -21,7 +21,7 @@ import {
 import type { ExportPreview, Release } from '../contract/share'
 import { DomainProject, primaryStyle } from '../domain'
 import { snapshot } from '../domain/publication'
-import { optionalFile } from '../project/series/resolve'
+import { optionalFile } from '../project'
 
 type Selection = {
 	projectRoot: string

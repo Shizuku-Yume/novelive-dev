@@ -356,7 +356,7 @@ export function remapLayout(
 			chapterSeq: chapters.length + i + 1,
 			paragraphs: omitted[i].map((index, p) => ({
 				anchorId: anchors[index],
-				id: 'p' + String(p + 1).padStart(4, '0'),
+				id: `p${String(p + 1).padStart(4, '0')}`,
 			})),
 		})
 	}

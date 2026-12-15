@@ -21,7 +21,7 @@
 		"dev:web": "pnpm --filter @novelive/dev-bridge dev",
 		"build": "pnpm --filter @novelive/desktop build",
 		"typecheck": "tsc --noEmit",
-		"lint": "biome check && node scripts/check-ui-components.mjs",
+		"lint": "biome check --error-on-warnings && node scripts/check-ui-components.mjs",
 		"test": "vitest run",
 		"check:boundaries": "node scripts/check-boundaries.mjs",
 		"check": "pnpm check:boundaries && pnpm typecheck && pnpm lint && pnpm test",

@@ -3,7 +3,6 @@ export { ConfirmBar, type ConfirmBarProps } from './ConfirmBar'
 export { ConfirmDialog } from './ConfirmDialog'
 export { Drawer, type DrawerMode, type DrawerProps } from './Drawer'
 export { ButtonLink, Details, ErrorNotice, LoadingState } from './Feedback'
-export { InfoTooltip } from './InfoTooltip'
 export type { ModalProps as DialogProps } from './Modal'
 export { Modal, Modal as Dialog, type ModalProps } from './Modal'
 export { ModelPreflightBanner } from './ModelPreflightBanner'
@@ -19,9 +18,7 @@ export {
 	type PopoverProps,
 	type PopoverSize,
 } from './Popover'
-export { ShareDialog } from './ShareDialog'
 export { Skeleton } from './Skeleton'
-export { SourceParagraphView } from './SourceParagraphView'
 export {
 	type ToastAction,
 	type ToastFn,

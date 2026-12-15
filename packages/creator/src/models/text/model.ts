@@ -9,7 +9,11 @@ import {
 
 export { catalogCapabilities } from '../../config/index.js'
 
-import { inheritUsageIdentity, textUsageSlots, usageRoles } from '../../usage'
+import {
+	inheritUsageIdentity,
+	textUsageSlots,
+	usageRoles,
+} from '../../infra/usage'
 import { zeroCost } from './usage.js'
 
 type Settings = MaskedConfig['models']['fast']

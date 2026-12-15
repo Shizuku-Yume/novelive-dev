@@ -13,7 +13,7 @@ import type {
 	WorkflowStep,
 } from '../../domain/project'
 import { indexImportedSource, SourceIndex } from '../../domain/source'
-import type { Project } from '../index'
+import type { Project } from '../document'
 import { seedImportedWorkInDomainDb } from './crew-seed'
 
 export type JoinBook = {
@@ -157,7 +157,7 @@ async function appendVolumes(
 							chapterId: chapterIds[i],
 							title: chapter.title,
 							paragraphs: chapter.paragraphs.map((text, p) => ({
-								id: 'p' + String(p + 1).padStart(4, '0'),
+								id: `p${String(p + 1).padStart(4, '0')}`,
 								text,
 							})),
 						})),
@@ -166,7 +166,7 @@ async function appendVolumes(
 				(book.images ?? []).map((image) => ({
 					...image,
 					volume: 0,
-					id: volumeId + '-' + image.id,
+					id: `${volumeId}-${image.id}`,
 					cachePath: joinedImagePath(volumeId, image.id),
 				})),
 			)

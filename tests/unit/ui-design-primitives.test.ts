@@ -9,13 +9,16 @@ import '../fixtures/mini-dom'
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const {
+	ActionCard,
 	Button,
+	Card,
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
-	CrewCard,
+	DecisionCard,
 	Drawer,
 	FocusChip,
-	RoleBadge,
+	ProgressMeter,
+	RoleAvatar,
 	SessionListItem,
 	StatusTag,
 } = await import('../../packages/ui/src/kit')
@@ -23,7 +26,7 @@ const {
 const repoRoot = join(__dirname, '..', '..')
 const DEMO_PAGE_CSS = join(
 	repoRoot,
-	'packages/ui/src/pages/demo/Demo.module.css',
+	'packages/ui/src/features/demo/Demo.module.css',
 )
 const SCROLL_AREA_CSS = join(
 	repoRoot,
@@ -51,16 +54,11 @@ const {
 	jsxViolations,
 	kitImportViolations,
 	kitIpcViolations,
-	checkAllowlist,
 }: {
 	defaultJsxFiles(): string[]
 	jsxViolations(file: string, code: string): DesignViolation[]
 	kitImportViolations(file: string, code: string): DesignViolation[]
 	kitIpcViolations(file: string, code: string): DesignViolation[]
-	checkAllowlist(
-		violations: DesignViolation[],
-		entries: Record<string, { task: number; rules: Record<string, number> }>,
-	): { rejected: DesignViolation[]; stale: [string, number][] }
 } = await import(guardUrl.href)
 
 async function lintCss(code: string, codeFilename = DEMO_PAGE_CSS) {
@@ -454,6 +452,28 @@ describe('stylelint UI 红线守卫', () => {
 		expect(clean.warnings).toEqual([])
 	})
 
+	it('保护实际版面类和 ScrollArea、Tile、Pane 的内部钩子，不误伤 :has 布局条件', async () => {
+		const bad = await lintCss(`
+			.page { display: flex; }
+			:global(.button) { display: flex; }
+			:global(button) { outline: none; }
+			:global([data-overlay-thumb]) { display: none; }
+			.list > [data-overlay-scrollbar] { display: none; }
+			.photo [data-tile-frame] { opacity: 0.5; }
+			.col [data-pane-width] { overflow: hidden; }
+			.col [data-reading-width] { overflow: hidden; }
+		`)
+		expect(bad.errored).toBe(true)
+		expect(
+			bad.rules.filter((rule) => rule === 'novelive/no-kit-style-override'),
+		).toHaveLength(8)
+		const good = await lintCss(`
+			.art:has([data-tile-variant="portrait"]) { display: flex; }
+			:global([data-theme="dark"]) .lightMark { display: none; }
+		`)
+		expect(good.warnings).toEqual([])
+	})
+
 	it('合规的 Token CSS 零警告通过', async () => {
 		const clean = await lintCss(`
 			.surface {
@@ -542,8 +562,12 @@ describe('页面 JSX 设计门禁', () => {
 
 	it.each([
 		[feature, '<button>打开</button>', 'button'],
-		['packages/ui/src/pages/demo/Demo.tsx', '<input type="text" />', 'input'],
-		['packages/ui/src/pages/demo/nested/Demo.jsx', '<select />', 'select'],
+		[
+			'packages/ui/src/features/demo/Demo.tsx',
+			'<input type="text" />',
+			'input',
+		],
+		['packages/ui/src/features/demo/nested/Demo.jsx', '<select />', 'select'],
 		['packages/ui/src/shell/Demo.tsx', '<textarea />', 'textarea'],
 		[feature, '<input type="file" />', 'input'],
 		[feature, '<input hidden={false} type="file" />', 'input'],
@@ -566,9 +590,9 @@ describe('页面 JSX 设计门禁', () => {
 		['shell/TitleBar', '<IconButton style={{ width: 36 }} />', 'width'],
 		['shell/ClosePromptModal', '<Modal width={440} />', 'width'],
 		['features/library/Library', '<Skeleton height={120} />', 'height'],
-		['hooks/useRegenerate', '<Modal width={460} />', 'width'],
-		['hooks/useRegenerate', '<Modal width={420} />', 'width'],
-		['hooks/useRegenerate', '<Modal width={560} />', 'width'],
+		['hooks/usePreflight', '<Modal width={460} />', 'width'],
+		['hooks/usePreflight', '<Modal width={420} />', 'width'],
+		['hooks/usePreflight', '<Modal width={560} />', 'width'],
 		[
 			'kit/feedback/Modal',
 			'<ScrollArea viewportStyle={{ padding: "8px 24px 20px" }} />',
@@ -580,7 +604,7 @@ describe('页面 JSX 设计门禁', () => {
 			'<ScrollArea style={{ maxHeight: 220 }} />',
 			'maxHeight',
 		],
-		['kit/feedback/ShareDialog', '<Dialog width={560} />', 'width'],
+		['kit/feedback/ConfirmDialog', '<Dialog width={560} />', 'width'],
 		[
 			'kit/feedback/ModelPreflightBanner',
 			'<Details maxHeight={160} />',
@@ -619,9 +643,9 @@ describe('页面 JSX 设计门禁', () => {
 		expect(result[0].message).toContain(`"${key}"`)
 	})
 
-	it('默认 JSX 扫描包含重新生成弹窗所在的 hook', () => {
+	it('默认 JSX 扫描覆盖预检 hook', () => {
 		expect(defaultJsxFiles()).toContain(
-			join('packages/ui/src/hooks/useRegenerate.tsx'),
+			join('packages/ui/src/hooks/usePreflight.tsx'),
 		)
 	})
 
@@ -740,6 +764,11 @@ describe('页面 JSX 设计门禁', () => {
 			'function f() { if (on) { const s = { gap: 1 }; return <div style={s} /> } }',
 			['"gap"'],
 		],
+		// 在声明点解析尺寸，不能被使用点的同名参数遮蔽。
+		[
+			'const width = 440; const style = { width }; function render(width) { return <div style={style} /> }',
+			['"width"'],
+		],
 		// 通过展开属性夹带 style 对象
 		[
 			'const view = <div {...{ style: { paddingTop: 4 } }} />',
@@ -815,36 +844,15 @@ describe('页面 JSX 设计门禁', () => {
 		expect(violations).toEqual([])
 	})
 
-	it('仅放行同一文件和规则的现存数量，并拒绝已经干净的旧条目', () => {
-		const entries = { [feature]: { task: 16, rules: { [nativeRule]: 1 } } }
-		const legacy = jsxViolations(feature, 'const view = <button />')
-		expect(checkAllowlist(legacy, entries)).toEqual({ rejected: [], stale: [] })
-
-		const secondFile = 'packages/ui/src/shell/New.tsx'
-		const added = [
-			...jsxViolations(feature, 'const view = <div style={{ gap: 7 }} />'),
-			...jsxViolations(secondFile, 'const view = <button />'),
-			...jsxViolations(feature, 'const view = <textarea />'),
-		]
-		expect(checkAllowlist([...legacy, ...added], entries)).toEqual({
-			rejected: added,
-			stale: [],
-		})
-		expect(checkAllowlist([], entries)).toEqual({
-			rejected: [],
-			stale: [[`${feature} ${nativeRule}`, 1]],
-		})
-	})
-
-	it('只允许从 kit 出口导入，拦截 components 与 kit 深路径', () => {
-		const page = 'packages/ui/src/pages/demo/Demo.tsx'
+	it('只允许从 kit 出口导入，拦截直接、动态、再导出与类型深路径', () => {
+		const page = 'packages/ui/src/features/demo/Demo.tsx'
 		const violations = kitImportViolations(
 			page,
-			`import { Button } from '../../components'
-			import { Card } from '../../components/Card'
-			import { Dropdown } from '../../kit/controls/Dropdown'
-			export { Modal } from '../../components/Modal'
-			const load = () => import('../../components/Toast')`,
+			`import { Button } from '../../kit/controls/Button'
+			import type { CardProps } from '../../kit/content/Card'
+			type Size = import('../../kit/controls/Button').ButtonSize
+			export { Modal } from '../../kit/feedback/Modal'
+			const load = () => import('../../kit/feedback/Toast')`,
 		)
 		expect(violations).toHaveLength(5)
 		expect(violations.every((v) => v.rule === 'novelive/kit-import-only')).toBe(
@@ -866,14 +874,14 @@ describe('页面 JSX 设计门禁', () => {
 		expect(
 			kitImportViolations(
 				'packages/ui/src/dev/KitGallery.tsx',
-				`import { Button } from '../components'
+				`import { Button } from '../kit/controls/Button'
 				import { Card } from '../kit'`,
 			),
 		).toHaveLength(1)
 		expect(
 			kitImportViolations(
 				'packages/ui/src/main.tsx',
-				`import { ToastProvider } from './components/Toast'`,
+				`import { ToastProvider } from './kit/feedback/Toast'`,
 			),
 		).toHaveLength(1)
 	})
@@ -905,25 +913,33 @@ describe('页面 JSX 设计门禁', () => {
 		).toEqual([])
 	})
 
-	it('豁免条目接受任意正整数 task，拒绝非整数、非正数与永久规则', () => {
-		const file = 'packages/ui/src/shell/X.tsx'
-		const rule = 'novelive/kit-import-only'
-		const entry = (task: number) => ({
-			[file]: { task, rules: { [rule]: 1 } },
-		})
-		for (const task of [8, 16, 30, 47]) {
-			expect(() => checkAllowlist([], entry(task))).not.toThrow()
-		}
-		for (const task of [0, -3, 1.5, Number.NaN]) {
-			expect(() => checkAllowlist([], entry(task))).toThrow(
-				'Invalid design guard allowlist entry',
-			)
-		}
-		expect(() =>
-			checkAllowlist([], {
-				[file]: { task: 8, rules: { 'novelive/no-kit-ipc': 1 } },
-			}),
-		).toThrow('Invalid design guard allowance')
+	it('按实际导入项判定类型，命令的别名、再导出和 import() 类型也不能穿入 kit', () => {
+		const kit = 'packages/ui/src/kit/controls/Button.tsx'
+		const violations = kitIpcViolations(
+			kit,
+			`import { type Novelive, type Command as Cmd } from '@novelive/creator/contract'
+import { type CommandError, commands } from '@novelive/creator/contract'
+export { type CommandSpec as Spec } from '@novelive/creator/contract'
+type Output = import('@novelive/creator/contract').CommandOutput<'work.load'>
+type Input = import('@novelive/creator/contract').CommandInput<'work.load'>
+import type * as Contract from '@novelive/creator/contract'
+type Capability = Contract.CapabilityCommandModule
+type Registry = typeof import('@novelive/creator/contract').commands
+export type { MergedCommandSpecs } from '@novelive/creator/contract'
+import type { SoftTimeoutCommand } from '@novelive/creator/contract'`,
+		)
+		expect(violations.map((v) => v.line)).toEqual([1, 2, 3, 4, 5, 7, 8, 9, 10])
+		expect(violations.every((v) => v.rule === 'novelive/no-kit-ipc')).toBe(true)
+		expect(
+			kitIpcViolations(
+				kit,
+				`import { type Novelive, type CommandErrorCode } from '@novelive/creator/contract'
+export {type CommandError} from '@novelive/creator/contract'
+import type * as Contract from '@novelive/creator/contract'
+type Surface = Contract.Novelive
+type WindowState = import('@novelive/creator/contract').WindowState`,
+			),
+		).toEqual([])
 	})
 })
 
@@ -987,100 +1003,119 @@ describe('Phase-2 UI Primitives', () => {
 		await inlineView.unmount()
 	})
 
-	it('CrewCard: 渲染 info/task/confirm/error 四种卡片并支持键盘/点击交互与进度条', async () => {
-		const onCardClick = vi.fn()
+	it('会话交付卡明确来源与差异；确认与失败状态不混用，操作只触发一次', async () => {
 		const onApprove = vi.fn()
-		const view = await mount(
+		const { host } = await mount(
 			createElement(
 				'div',
 				null,
-				createElement(
-					CrewCard,
-					{
-						kind: 'info',
-						eyebrow: '资料员同步',
-						title: '设定集已更新',
-						subtitle: '新增 2 条角色条目',
-						badge: createElement(StatusTag, {
-							tone: 'success',
-							children: '已完成',
-						}),
-						testId: 'card-info',
-					},
-					'已自动关联第 3 章出场记录',
-				),
-				createElement(CrewCard, {
-					kind: 'task',
-					title: '生成第 1 章场景插画',
-					progress: 65,
-					progressActive: true,
-					onClick: onCardClick,
+				createElement(ActionCard, {
+					testId: 'delivery',
+					title: '设定集已更新',
+					originLabel: '资料员同步',
+					beforeText: '一位旅客',
+					afterText: '两位旅客',
+					summary: '已自动关联第 3 章出场记录',
+				}),
+				createElement(DecisionCard, {
+					testId: 'decision',
+					title: '确认重做整章演出',
+					detail: '此操作会覆盖当前人工微调',
+					status: '待确认',
+					statusTone: 'warning',
 					actions: createElement(
 						Button,
 						{ variant: 'primary', onClick: onApprove },
 						'查看候选',
 					),
-					testId: 'card-task',
 				}),
-				createElement(CrewCard, {
-					kind: 'confirm',
-					title: '确认重做整章演出',
-					subtitle: '此操作会覆盖当前人工微调',
-					testId: 'card-confirm',
-				}),
-				createElement(CrewCard, {
-					kind: 'error',
+				createElement(DecisionCard, {
+					testId: 'failure',
 					title: '视觉模型暂不可用',
-					subtitle: '请检查设置中的视觉模型配置',
-					testId: 'card-error',
+					detail: '请检查设置中的视觉模型配置',
+					status: '出错',
+					statusTone: 'error',
 				}),
 			),
 		)
-
-		const info = view.host.querySelector('[data-testid="card-info"]')
-		expect(info?.getAttribute('data-kind')).toBe('info')
+		const info = host.querySelector('[data-testid="delivery"]')
 		expect(info?.textContent).toContain('设定集已更新')
-		expect(info?.textContent).toContain('已完成')
+		expect(info?.textContent).toContain('资料员同步')
+		expect(info?.textContent).toContain('已自动关联第 3 章出场记录')
 		expect(info?.textContent).not.toMatch(/^\s*\{.*\}\s*$/)
-
-		const task = view.host.querySelector(
-			'[data-testid="card-task"]',
-		) as HTMLElement
-		expect(task.getAttribute('role')).toBe('button')
-		expect(task.querySelector('[role="progressbar"]')).toBeTruthy()
-
-		// 点击卡片本身触发 onClick；点击内部按钮不冒泡触发卡片 onClick
-		await act(async () => {
-			task.click()
-		})
-		expect(onCardClick).toHaveBeenCalledTimes(1)
-
-		const innerBtn = task.querySelector('button') as HTMLButtonElement
-		await act(async () => {
-			innerBtn.click()
-		})
+		expect(info?.querySelector('[data-side="before"]')?.textContent).toBe(
+			'一位旅客',
+		)
+		expect(info?.querySelector('[data-side="after"]')?.textContent).toBe(
+			'两位旅客',
+		)
+		expect(info?.querySelector('button')).toBeNull()
+		const decision = host.querySelector('[data-testid="decision"]')
+		expect(decision?.textContent).toContain('此操作会覆盖当前人工微调')
+		expect(decision?.querySelector('[data-tone="warning"]')?.textContent).toBe(
+			'待确认',
+		)
+		expect(decision?.querySelectorAll('button')).toHaveLength(1)
+		await act(async () => decision?.querySelector('button')?.click())
 		expect(onApprove).toHaveBeenCalledTimes(1)
-		expect(onCardClick).toHaveBeenCalledTimes(1)
+		const failure = host.querySelector('[data-testid="failure"]')
+		expect(failure?.textContent).toContain('请检查设置中的视觉模型配置')
+		expect(failure?.querySelector('[data-tone="error"]')?.textContent).toBe(
+			'出错',
+		)
+		expect(failure?.querySelector('button')).toBeNull()
+	})
 
+	it('任务卡展示实际进度，点击和键盘激活卡片与操作按钮互不干扰', async () => {
+		const onOpen = vi.fn()
+		const onAction = vi.fn()
+		const { host } = await mount(
+			createElement(
+				Card,
+				{ onClick: onOpen },
+				createElement(ProgressMeter, {
+					value: 65,
+					max: 100,
+					ariaLabel: '生成第 1 章场景插画',
+				}),
+				createElement(
+					Button,
+					{
+						onClick: (event) => {
+							event.stopPropagation()
+							onAction()
+						},
+					},
+					'查看候选',
+				),
+			),
+		)
+		const task = host.querySelector<HTMLElement>('[role="button"]')
+		expect(task?.getAttribute('tabindex')).toBe('0')
+		expect(
+			task
+				?.querySelector('[role="progressbar"]')
+				?.getAttribute('aria-valuenow'),
+		).toBe('65')
+		await act(async () => task?.click())
+		expect(onOpen).toHaveBeenCalledTimes(1)
+		const action = task?.querySelector('button')
 		await act(async () => {
-			task.dispatchEvent(
+			action?.dispatchEvent(
 				new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
 			)
+			action?.click()
 		})
-		expect(onCardClick).toHaveBeenCalledTimes(2)
-
-		expect(
-			view.host
-				.querySelector('[data-testid="card-confirm"]')
-				?.getAttribute('data-kind'),
-		).toBe('confirm')
-		expect(
-			view.host
-				.querySelector('[data-testid="card-error"]')
-				?.getAttribute('data-kind'),
-		).toBe('error')
-
-		await view.unmount()
+		expect(onAction).toHaveBeenCalledTimes(1)
+		expect(onOpen).toHaveBeenCalledTimes(1)
+		for (const key of ['Enter', ' ']) {
+			await act(async () => {
+				task?.dispatchEvent(
+					new KeyboardEvent('keydown', { key, bubbles: true }),
+				)
+			})
+		}
+		expect(onOpen).toHaveBeenCalledTimes(3)
 	})
 
 	it('StatusTag: 支持 5 种语义色调与 sm/md 尺寸且不包含圆点指示元素', async () => {
@@ -1247,56 +1282,57 @@ describe('Phase-2 UI Primitives', () => {
 		await view.unmount()
 	})
 
-	it('RoleBadge: 渲染全部 7 个制作组角色字徽与名称，支持 sm/md/lg、active 与 showLabel', async () => {
+	it('RoleAvatar：7 个职务分别使用真实头像与可访问名，支持三档、装饰和自定义文本', async () => {
 		expect(CREW_ROLE_IDS).toHaveLength(7)
-		const view = await mount(
+		const { host } = await mount(
 			createElement(
 				'div',
 				null,
-				...CREW_ROLE_IDS.map((role, idx) =>
-					createElement(RoleBadge, {
+				...CREW_ROLE_IDS.map((role, index) =>
+					createElement(RoleAvatar, {
 						key: role,
 						role,
-						size: idx === 0 ? 'sm' : idx === 1 ? 'lg' : 'md',
-						active: role === 'producer',
-						showLabel: role === 'writer',
-						testId: `role-${role}`,
+						size: index === 0 ? 'sm' : index === 1 ? 'lg' : 'md',
+						testId: 'role-' + role,
 					}),
 				),
+				createElement(RoleAvatar, {
+					role: 'writer',
+					decorative: true,
+					testId: 'decorative',
+				}),
+				createElement(RoleAvatar, {
+					role: 'reviewer',
+					alt: '本轮审稿',
+					testId: 'renamed',
+				}),
 			),
 		)
-
-		for (const role of CREW_ROLE_IDS) {
-			const el = view.host.querySelector(`[data-testid="role-${role}"]`)
-			expect(el).toBeTruthy()
+		const images = new Set<string>()
+		for (const [index, role] of CREW_ROLE_IDS.entries()) {
+			const el = host.querySelector('[data-testid="role-' + role + '"]')
 			expect(el?.getAttribute('data-role')).toBe(role)
-			const meta = CREW_ROLE_META[role]
-			expect(el?.textContent).toContain(meta.monogram)
-			if (role === 'writer') {
-				expect(el?.textContent).toContain(meta.label)
-				expect(el?.getAttribute('role')).toBeNull()
-			} else {
-				expect(el?.getAttribute('role')).toBe('img')
-				expect(el?.getAttribute('aria-label')).toBe(meta.label)
-			}
+			expect(el?.getAttribute('data-size')).toBe(
+				index === 0 ? 'sm' : index === 1 ? 'lg' : 'md',
+			)
+			const image = el?.querySelector('img')
+			expect(image?.getAttribute('alt')).toBe(CREW_ROLE_META[role].label)
+			expect(image?.getAttribute('aria-hidden')).toBeNull()
+			const src = image?.getAttribute('src')
+			expect(src).toBeTruthy()
+			if (src) images.add(src)
 		}
-
+		expect(images.size).toBe(7)
+		const decorative = host
+			.querySelector('[data-testid="decorative"]')
+			?.querySelector('img')
+		expect(decorative?.getAttribute('alt')).toBe('')
+		expect(decorative?.getAttribute('aria-hidden')).toBe('true')
 		expect(
-			view.host
-				.querySelector('[data-testid="role-producer"]')
-				?.getAttribute('data-active'),
-		).toBe('true')
-		expect(
-			view.host
-				.querySelector('[data-testid="role-producer"]')
-				?.getAttribute('data-size'),
-		).toBe('sm')
-		expect(
-			view.host
-				.querySelector('[data-testid="role-archivist"]')
-				?.getAttribute('data-size'),
-		).toBe('lg')
-
-		await view.unmount()
+			host
+				.querySelector('[data-testid="renamed"]')
+				?.querySelector('img')
+				?.getAttribute('alt'),
+		).toBe('本轮审稿')
 	})
 })

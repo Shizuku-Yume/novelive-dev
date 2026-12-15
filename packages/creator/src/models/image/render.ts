@@ -8,16 +8,16 @@ import OpenAI, { type APIPromise, toFile } from 'openai'
 import type { ImagesResponse } from 'openai/resources/images.mjs'
 import type { CommandError } from '../../contract'
 import {
+	beginContextUsage,
+	SpendBudgetError,
+	type UsageReceipt,
+} from '../../infra/usage'
+import {
 	createReplayFetch,
 	inheritSpendGuard,
 	isSpendGuardedFetch,
 	type ReplayOptions,
 } from '../../replay'
-import {
-	beginContextUsage,
-	SpendBudgetError,
-	type UsageReceipt,
-} from '../../usage'
 import { imageDownloadUpstream } from './download'
 import { type ImageCapability, type ImageConfig, imageError } from './error'
 import { resolveImageCapabilities } from './size'

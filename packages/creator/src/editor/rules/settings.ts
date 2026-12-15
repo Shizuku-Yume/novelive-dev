@@ -15,8 +15,7 @@ import {
 } from '../../domain/project'
 import { isFsError } from '../../fs-error'
 import { deriveAccentFromImage } from '../../models'
-import type { Project } from '../../project'
-import { resolveWorkMainVisualPath } from '../../project/series/main-visual'
+import { type Project, resolveWorkMainVisualPath } from '../../project'
 
 const validSettings = compile(workSettingsSchema)
 

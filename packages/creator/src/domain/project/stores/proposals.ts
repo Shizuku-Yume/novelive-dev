@@ -133,6 +133,7 @@ export class ProposalStore extends CapabilityStore {
 		filter?: {
 			status?: ProposalStatus
 			sessionId?: string
+			proposalIds?: readonly string[]
 		},
 	): ProposalRecord[] {
 		const clauses = ['work_id = ?']
@@ -145,9 +146,18 @@ export class ProposalStore extends CapabilityStore {
 			clauses.push('session_id = ?')
 			params.push(filter.sessionId)
 		}
+		const { proposalIds } = filter ?? {}
+		const order = proposalIds
+			? '(SELECT key FROM json_each(?) WHERE value=proposal_id)'
+			: 'created_at ASC, rowid ASC'
+		if (proposalIds) {
+			const ids = JSON.stringify(proposalIds)
+			clauses.push('proposal_id IN (SELECT value FROM json_each(?))')
+			params.push(ids, ids)
+		}
 		const rows = this.db
 			.prepare(
-				`SELECT * FROM proposal WHERE ${clauses.join(' AND ')} ORDER BY created_at ASC, rowid ASC`,
+				`SELECT * FROM proposal WHERE ${clauses.join(' AND ')} ORDER BY ${order}`,
 			)
 			.all(...params) as unknown as ProposalRow[]
 		return rows.map(mapProposal)

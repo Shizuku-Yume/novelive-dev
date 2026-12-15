@@ -1,8 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card } from '../content/Card'
+import { CREW_ROLE_META, type CrewRoleId } from '../media/crewRoles'
 import { RoleAvatar } from '../media/RoleAvatar'
-import { CREW_ROLE_META, type CrewRoleId } from '../media/RoleBadge'
 import styles from './NeedGrid.module.css'
 
 export interface NeedGridItem {

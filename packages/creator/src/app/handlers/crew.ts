@@ -3,7 +3,6 @@ import { createEmptyRoleSummaries } from '../../agent-runtime'
 import type { CommandInput, RoleSummaryDto } from '../../contract'
 import {
 	CREW_ROLES,
-	type CrewRole,
 	createDisplayTextResolver,
 	type DomainProject,
 	DomainProjectError,

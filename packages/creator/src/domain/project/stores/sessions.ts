@@ -292,7 +292,7 @@ export class SessionStore extends CapabilityStore {
 		return {
 			sessions: rows.map(mapSession),
 			groupCounts,
-			nextCursor: more ? rows.at(-1)!.session_id : null,
+			nextCursor: more ? rows[limit - 1].session_id : null,
 		}
 	}
 	timeline(input: CommandInput<'session.get'>) {
@@ -305,24 +305,24 @@ export class SessionStore extends CapabilityStore {
 			limit = 60,
 		} = input
 		let before = input.beforeSeq
-		if (aroundEntryId || cardId || proposalId) {
-			const anchor = aroundEntryId
-				? this.db
-						.prepare(
-							'SELECT seq FROM session_entry WHERE session_id=? AND entry_id=?',
-						)
-						.get(sessionId, aroundEntryId)
-				: cardId
-					? this.db
-							.prepare(
-								"SELECT seq FROM session_entry WHERE session_id=? AND kind='card' AND json_extract(content_json,'$.card.cardId')=?",
-							)
-							.get(sessionId, cardId)
-					: this.db
-							.prepare(
-								'SELECT e.seq FROM proposal p JOIN session_entry e ON e.entry_id=p.entry_id WHERE p.work_id=? AND p.session_id=? AND e.session_id=? AND p.proposal_id=?',
-							)
-							.get(workId, sessionId, sessionId, proposalId!)
+		const search = aroundEntryId
+			? {
+					sql: 'SELECT seq FROM session_entry WHERE session_id=? AND entry_id=?',
+					args: [sessionId, aroundEntryId],
+				}
+			: cardId
+				? {
+						sql: "SELECT seq FROM session_entry WHERE session_id=? AND kind='card' AND json_extract(content_json,'$.card.cardId')=?",
+						args: [sessionId, cardId],
+					}
+				: proposalId
+					? {
+							sql: 'SELECT e.seq FROM proposal p JOIN session_entry e ON e.entry_id=p.entry_id WHERE p.work_id=? AND p.session_id=? AND e.session_id=? AND p.proposal_id=?',
+							args: [workId, sessionId, sessionId, proposalId],
+						}
+					: undefined
+		if (search) {
+			const anchor = this.db.prepare(search.sql).get(...search.args)
 			if (!anchor)
 				throw new DomainProjectError('not_found', '本会话中没有这条记录。')
 			before = Math.max(limit + 1, Number(anchor.seq) + Math.ceil(limit / 2))

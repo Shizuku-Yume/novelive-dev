@@ -1,12 +1,12 @@
 import { extname, join } from 'node:path'
 import {
+	confirmBibleBatch,
 	getBible,
+	keepStaleAsset,
 	openBibleProject,
 	readSourceParagraphs,
-} from '../../bible/editing'
-import { confirmBibleBatch } from '../../bible/editing/patch'
-import { referenceSlotOf } from '../../bible/editing/sources'
-import { keepStaleAsset } from '../../bible/staleness'
+	referenceSlotOf,
+} from '../../bible'
 import { contentCopy } from '../../cache-copy'
 import type { CapabilityHandlerModule, HostHandlerContext } from './types'
 

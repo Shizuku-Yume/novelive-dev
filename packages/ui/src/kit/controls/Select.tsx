@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import type { CSSProperties, SelectHTMLAttributes } from 'react'
+import compact from './CompactSelect.module.css'
 import styles from './Select.module.css'
 
 export type SelectOption<T extends string> = {
@@ -96,7 +97,7 @@ export function Select<T extends string = string>({
 		>
 			<select
 				{...rest}
-				className={styles.select}
+				className={[styles.select, styles.picker].join(' ')}
 				value={value}
 				disabled={disabled}
 				onChange={(event) => onChange(event.target.value as T)}
@@ -129,14 +130,14 @@ export function CompactSelect<T extends string = string>({
 }) {
 	return (
 		<span
-			className={[styles.compactSelectShell, className]
+			className={[compact.compactSelectShell, className]
 				.filter(Boolean)
 				.join(' ')}
 			style={style}
 		>
 			<select
 				{...rest}
-				className={styles.compactSelect}
+				className={[compact.compactSelect, styles.picker].join(' ')}
 				value={value}
 				disabled={disabled}
 				onChange={(event) => onChange(event.target.value as T)}

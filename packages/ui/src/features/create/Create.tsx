@@ -24,6 +24,7 @@ import {
 	CompactSelect,
 	FileDrop,
 	IconButton,
+	MetaLine,
 	SegmentedTabs,
 	Select,
 	SortableDragHandle,
@@ -342,14 +343,21 @@ export function Create({ go, back }: Navigation) {
 												<strong>{basename(path)}</strong>
 												{info && (
 													<p>
-														{info.format === 'markdown'
-															? 'Markdown'
-															: info.format.toUpperCase()}{' '}
-														· {info.encoding.toUpperCase()} ·{' '}
-														{/^[a-z]{2,3}(-[a-zA-Z]{2,4})?$/.test(info.language)
-															? languageNames.of(info.language)
-															: info.language}
-														{info.author && ` · ${info.author}`}
+														<MetaLine
+															separator=" · "
+															items={[
+																info.format === 'markdown'
+																	? 'Markdown'
+																	: info.format.toUpperCase(),
+																info.encoding.toUpperCase(),
+																/^[a-z]{2,3}(-[a-zA-Z]{2,4})?$/.test(
+																	info.language,
+																)
+																	? languageNames.of(info.language)
+																	: info.language,
+																info.author,
+															]}
+														/>
 													</p>
 												)}
 											</div>

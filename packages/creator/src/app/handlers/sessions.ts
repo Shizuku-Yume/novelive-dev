@@ -239,7 +239,7 @@ async function prepareSessionTurn(
 									chapterId: chapter.chapterId,
 									revision: String(chapter.revision),
 									chapterRevision: chapter.revision,
-									publicationId: publication.publicationId!,
+									publicationId: publication.publicationId,
 									reason: 'republish',
 								},
 							})
@@ -490,9 +490,11 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const entries = page.entries.map((entry) =>
 						toSessionEntryDto(project, input.workId, entry),
 					)
-					const proposals = page.proposalIds.map((id) =>
-						toProposalDto(project, project.store.getProposal(id)!),
-					)
+					const proposals = project.store
+						.listProposals(input.workId, {
+							proposalIds: page.proposalIds,
+						})
+						.map((proposal) => toProposalDto(project, proposal))
 					return {
 						session: toSessionSummaryDto(project, session),
 						entries,
@@ -657,8 +659,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								? ('steered' as const)
 								: ('queued' as const)
 						const id = input.assetAttemptId
-						let entry: ReturnType<typeof toSessionEntryDto>
-						intervene(
+						const entry = intervene(
 							project,
 							workId,
 							sessionId,
@@ -682,12 +683,12 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 										summary: text ?? '单图意见',
 									},
 								})
-								entry = toSessionEntryDto(project, workId, saved)
+								return toSessionEntryDto(project, workId, saved)
 							},
 						)
 						return {
 							sessionId,
-							entry: entry!,
+							entry,
 							mode,
 							effectiveAt,
 							affectedAttemptId: id,

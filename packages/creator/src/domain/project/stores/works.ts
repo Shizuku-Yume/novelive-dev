@@ -247,12 +247,19 @@ export class WorkStore extends CapabilityStore {
 		return row ? mapChapter(row) : undefined
 	}
 
-	listChapters(workId: string): ChapterRecord[] {
+	listChapters(
+		workId: string,
+		chapterIds?: readonly string[],
+	): ChapterRecord[] {
+		const filter = chapterIds
+			? 'AND chapter_id IN (SELECT value FROM json_each(?))'
+			: ''
+		const args = chapterIds ? [workId, JSON.stringify(chapterIds)] : [workId]
 		const rows = this.db
 			.prepare(
-				'SELECT * FROM chapter WHERE work_id = ? ORDER BY seq ASC, chapter_id ASC',
+				`SELECT * FROM chapter WHERE work_id = ? ${filter} ORDER BY seq ASC, chapter_id ASC`,
 			)
-			.all(workId) as unknown as ChapterRow[]
+			.all(...args) as unknown as ChapterRow[]
 		return rows.map(mapChapter)
 	}
 

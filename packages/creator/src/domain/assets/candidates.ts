@@ -148,7 +148,7 @@ export function pendingCandidatePage(
 	if (more) rows.pop()
 	return {
 		candidates: rows.map(fromRow),
-		nextCursor: more ? rows.at(-1)!.candidateId : null,
+		nextCursor: more ? rows[limit - 1].candidateId : null,
 	}
 }
 export function createAssetCandidateGroup(

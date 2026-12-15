@@ -1,4 +1,5 @@
-import type { PreflightSlot, TextSlot } from '../config'
+import type { PreflightSlot } from '../../contract/config-preflight'
+import type { TextSlot } from '../../contract/config-schema'
 
 /** The slot values the usage table accepts: the four core text slots plus the image slot. */
 export type UsageSlot = TextSlot | 'image'

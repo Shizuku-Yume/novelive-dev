@@ -1,4 +1,4 @@
-/* 固定图格（Tile/TileGrid/TileActions 共用）：九档尺寸全部取 --tile-* Token，
+/* 固定图格：各档尺寸全部取 --tile-* Token，
    图格不随窗口拉伸；caption 渲染在图框下方；选中外圈描边 + 右上角勾选标。 */
 
 .tile {
@@ -161,34 +161,6 @@
 	color: var(--color-on-primary);
 }
 
-/* ---- 悬停操作区：平时隐藏，悬停/聚焦图格或自身时浮现 ---- */
-.tileActions {
-	position: absolute;
-	bottom: var(--space-2);
-	right: var(--space-2);
-	display: flex;
-	gap: var(--space-1);
-	z-index: 2;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity var(--dur-fast) var(--ease-out);
-}
-
-[data-tile-frame]:is(:hover, :focus-within) .tileActions,
-.tileActions:is(:hover, :focus-within) {
-	opacity: 1;
-	pointer-events: auto;
-}
-
-.tileActions :where(button) {
-	background: var(--surface-overlay);
-	box-shadow: var(--shadow-raised);
-}
-
-.tileActions :where(button):hover:not(:disabled) {
-	background: var(--color-surface-container-highest);
-}
-
 /* ---- 图框下方说明 ---- */
 .caption {
 	font-size: var(--text-12);
@@ -203,45 +175,4 @@
 .tile:has([data-tile-variant="style"][data-selected="true"]) .caption {
 	color: var(--color-on-surface);
 	font-weight: 700;
-}
-
-/* ---- TileGrid：auto-fill + 固定列宽 ---- */
-.grid {
-	--tile-grid-track: var(--tile-grid-cell);
-	display: grid;
-	grid-template-columns: repeat(auto-fill, var(--tile-grid-track));
-	justify-content: start;
-	gap: var(--space-3);
-}
-
-.grid[data-gap="sm"] {
-	gap: var(--space-2);
-}
-
-.grid[data-gap="lg"] {
-	gap: var(--space-4);
-}
-
-.grid[data-cell="expression"] {
-	--tile-grid-track: var(--tile-expression);
-}
-
-.grid[data-cell="portrait"] {
-	--tile-grid-track: var(--tile-portrait-w);
-}
-
-.grid[data-cell="scene"] {
-	--tile-grid-track: var(--tile-scene-w);
-}
-
-.grid[data-cell="look"] {
-	--tile-grid-track: var(--tile-look-w);
-}
-
-.grid[data-cell="style"] {
-	--tile-grid-track: var(--tile-style-w);
-}
-
-.grid[data-cell="redraw"] {
-	--tile-grid-track: var(--tile-redraw-w);
 }

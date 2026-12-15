@@ -198,7 +198,7 @@ export function createSchedulerEventService(
 						workId: event.workId,
 						chapterId: event.chapterId,
 						chapterRevision: event.publication.chapterRevision,
-						publicationId: event.publication.publicationId!,
+						publicationId: event.publication.publicationId,
 						revision: String(event.publication.chapterRevision),
 						reason: 'republish',
 					},

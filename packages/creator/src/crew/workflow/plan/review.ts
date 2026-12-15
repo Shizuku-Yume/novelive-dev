@@ -149,12 +149,16 @@ export function reviewGate(
 		stepId !== 'chapter_publish'
 	)
 		return
+	const playtest = stepId === 'ch1_playtest'
+	const publicationId =
+		playtest && chapterNow?.published
+			? currentPublicationId(project, workId, chapterNow.chapterId)
+			: undefined
 	if (
-		stepId === 'ch1_playtest' &&
-		(!chapterNow?.published ||
-			!currentPublicationId(project, workId, chapterNow.chapterId) ||
+		playtest &&
+		(!publicationId ||
 			!plan.stepMap.ch1_playtest.enabled ||
-			chapterNow.chapterId !==
+			chapterNow?.chapterId !==
 				adaptationChapters(project, workId)[0]?.chapterId)
 	)
 		return
@@ -323,7 +327,6 @@ export function reviewGate(
 			}
 			return syncGate(project, gate)
 		}
-		const playtest = stepId === 'ch1_playtest'
 		offer({
 			kind: playtest ? 'playtest' : 'checkpoint',
 			target: scope,
@@ -333,15 +336,7 @@ export function reviewGate(
 			ready: true,
 			label,
 			summary,
-			...(playtest
-				? {
-						publicationId: currentPublicationId(
-							project,
-							workId,
-							chapterNow!.chapterId,
-						),
-					}
-				: {}),
+			...(publicationId ? { publicationId } : {}),
 		})
 		return syncGate(project, gate)
 	})

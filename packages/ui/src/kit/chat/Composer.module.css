@@ -22,16 +22,6 @@
 	background: var(--surface-sunken);
 }
 
-.composer[data-variant="dock"] .line {
-	align-items: center;
-	gap: var(--space-2);
-}
-
-.composer[data-variant="dock"] .textarea {
-	min-height: var(--icon-btn-size);
-	padding-block: var(--space-px-5);
-}
-
 .leading {
 	flex: none;
 	display: inline-flex;
@@ -80,6 +70,16 @@
 	outline: none;
 	color: inherit;
 	line-height: 1.6;
+}
+
+.composer[data-variant="dock"] .line {
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.composer[data-variant="dock"] .textarea {
+	min-height: var(--icon-btn-size);
+	padding-block: var(--space-px-5);
 }
 
 /* 卡片已给聚焦反馈；输入本体不出现实线描边或聚焦晕影 */

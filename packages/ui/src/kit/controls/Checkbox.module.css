@@ -1,4 +1,4 @@
-/* 复选框 / 单选组：原生 input 铺满 label 视觉隐藏，焦点环画在紧邻的自绘框上 */
+/* 复选框：原生 input 铺满 label 视觉隐藏，焦点环画在紧邻的自绘框上 */
 .checkLabel {
 	position: relative;
 	display: inline-flex;
@@ -45,32 +45,7 @@
 	color: var(--color-on-primary);
 }
 
-.radioGroup {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-px-14);
-}
-
-.radioBox {
-	box-sizing: border-box;
-	display: inline-flex;
-	flex-shrink: 0;
-	width: var(--radio-size);
-	height: var(--radio-size);
-	border: 1px solid var(--color-outline);
-	border-radius: var(--radius-full);
-	background: var(--white-60);
-	transition:
-		border-color var(--dur-fast) var(--ease-out),
-		background var(--dur-fast) var(--ease-out);
-}
-
-.radioBoxActive {
-	border: var(--space-px-5) solid var(--color-primary);
-}
-
-.checkInput:focus-visible + .checkBox,
-.checkInput:focus-visible + .radioBox {
+.checkInput:focus-visible + .checkBox {
 	outline: var(--focus-ring-width) solid var(--focus-ring-color);
 	outline-offset: var(--focus-ring-offset);
 }

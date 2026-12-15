@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { createCreatorRuntime } from '../../../packages/creator/src/app'
 import type {
 	Command,
@@ -322,10 +322,12 @@ it('B04/B05 默认先核对目录和原图；全自动仍由资料员记录筛�
 						Array(5).fill(preset === 'default'),
 					)
 					if (preset === 'full_auto') {
+						const work = project.store.getWork(workId)
+						assert(work, '自动流程的导入副本应保留作品')
 						await prepareVisualResult({
 							project,
 							workId,
-							volumeId: project.store.getWork(workId)!.volumeId,
+							volumeId: work.volumeId,
 						})
 						await h.call('workflow.update', {
 							workId,
@@ -570,7 +572,8 @@ for (const failurePolicy of ['stop_and_wait', 'use_placeholder'] as const)
 			expect(
 				h.requests.some((raw) => lastText(raw).includes('art_paint')),
 			).toBe(true)
-			const asset = p.store.getAsset(workId, assetId)!
+			const asset = p.store.getAsset(workId, assetId)
+			assert(asset, '绘制失败后仍应保留素材记录')
 			const receipt = p.database
 				.prepare(
 					'SELECT placeholder_ref FROM asset WHERE work_id=? AND asset_id=?',
@@ -586,7 +589,8 @@ for (const failurePolicy of ['stop_and_wait', 'use_placeholder'] as const)
 				expect(p.store.getChapter(workId, chapterId)?.published).toBe(false)
 			} else {
 				expect(receipt).toBeTruthy()
-				const content = asset.currentContent!
+				const content = asset.currentContent
+				assert(content, '继续制作时应有可读的占位图')
 				expect(JSON.parse(String(receipt))).toEqual(content)
 				const data = await p.readFile(content.path)
 				expect(data.subarray(8, 12).toString()).toBe('WEBP')

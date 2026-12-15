@@ -11,6 +11,7 @@ import {
 	useState,
 } from 'react'
 import { scoped } from '../../i18n'
+import sortableDragHandleStyles from './SortableDragHandle.module.css'
 import styles from './SortableList.module.css'
 
 const t = scoped('kit')
@@ -57,7 +58,9 @@ export function SortableDragHandle({
 			title={ariaLabel}
 			disabled={disabled}
 			{...handleProps}
-			className={[styles.handle, className].filter(Boolean).join(' ')}
+			className={[sortableDragHandleStyles.handle, className]
+				.filter(Boolean)
+				.join(' ')}
 		>
 			<GripVertical size={15} strokeWidth={1.8} aria-hidden="true" />
 		</button>

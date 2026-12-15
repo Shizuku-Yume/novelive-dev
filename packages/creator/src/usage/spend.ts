@@ -1,21 +1,32 @@
-export {
-	chapterImageBudget,
-	noteReplayedImage,
-	settledChapterImageBudget,
-} from './spend-ledger'
 export type {
 	RunBudget,
 	SpendModelBilling,
 	SpendQuoteOptions,
-} from './spend-quote'
+} from '../infra/usage'
 export {
 	isResponsesTerminal,
 	quoteSpend,
 	requestedOutputTokens,
 	SpendBudgetError,
-} from './spend-quote'
+} from '../infra/usage'
+export {
+	chapterImageBudget,
+	noteReplayedImage,
+	settledChapterImageBudget,
+} from './spend-ledger'
 
 import type { DatabaseSync } from 'node:sqlite'
+import {
+	cap,
+	object,
+	observeUsage,
+	quoteSpend,
+	type RunBudget,
+	SpendBudgetError,
+	type SpendGuard,
+	softTokenLimit,
+	totalUsage,
+} from '../infra/usage'
 import {
 	includeLegacyReservations,
 	liveImageSpend,
@@ -25,31 +36,18 @@ import {
 	trackImageSpend,
 	waitForSettlement,
 } from './spend-ledger'
-import { observeUsage } from './spend-observe'
-import {
-	cap,
-	object,
-	quoteSpend,
-	type RunBudget,
-	SpendBudgetError,
-	softTokenLimit,
-	totalUsage,
-} from './spend-quote'
 
 function definiteRejection(status: number) {
 	return status >= 400 && status < 500 && status !== 408 && status !== 409
 }
 
-export function projectSpend(database: DatabaseSync, budget: RunBudget) {
+export function projectSpend(
+	database: DatabaseSync,
+	budget: RunBudget,
+): SpendGuard {
 	const runId = spendRunId(budget)
 	const stopped = budget.stopped
-	return async (
-		request: Request,
-		send: (
-			request: Request,
-			quote: Awaited<ReturnType<typeof quoteSpend>>,
-		) => Promise<Response>,
-	) => {
+	return async (request, send) => {
 		const tokenCap = cap(budget.tokens, 'tokens')
 		const imageCap = cap(budget.images, 'images')
 		const softLimit = softTokenLimit(tokenCap, budget.softFraction)

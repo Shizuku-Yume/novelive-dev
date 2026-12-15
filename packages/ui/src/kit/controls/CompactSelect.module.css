@@ -1,0 +1,26 @@
+.compactSelectShell {
+	--chevron-inset: var(--space-px-9);
+	position: relative;
+	display: inline-flex;
+	width: fit-content;
+}
+
+.compactSelect {
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding: var(--space-px-7) calc(var(--space-px-10) + var(--space-px-20))
+		var(--space-px-7) var(--space-px-10);
+	border: 1px solid var(--hairline-strong);
+	border-radius: var(--radius-control);
+	background: var(--white-60);
+	color: var(--color-on-surface);
+	font-family: var(--font-body);
+	font-size: var(--text-13);
+	font-weight: 400;
+	line-height: normal;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

@@ -7,6 +7,7 @@ import sharp from 'sharp'
 import type { ConfigStore } from '../../config'
 import type { EventEnvelope } from '../../contract'
 import { resolveWorkAsset } from '../../domain/assets'
+import type { CreativeRevisions, ProjectEditor } from '../../editor'
 import { isFsError } from '../../fs-error'
 import { imageRenderer, postprocess } from '../../models'
 import { Project } from '../../project'
@@ -18,27 +19,15 @@ import type {
 	HostHandlerContext,
 } from './types'
 
-// Lazy module loaders preserve original startup deferred loading of editor submodules.
-const loadProjectEditor = () => import('../../editor/revisions/editor')
-const loadEditorRevisions = () => import('../../editor/revisions')
-const loadEditorRules = () => import('../../editor/rules')
-const loadEditorSettings = () => import('../../editor/rules/settings')
+const loadEditor = () => import('../../editor')
 
 interface EditorSessionImpl {
 	editorWork(workId: string): Promise<{
 		project: Project
 		volumeId: string
-		editor: InstanceType<
-			Awaited<ReturnType<typeof loadProjectEditor>>['ProjectEditor']
-		>
+		editor: ProjectEditor
 	}>
-	revisionsFor(
-		workId: string,
-	): Promise<
-		InstanceType<
-			Awaited<ReturnType<typeof loadEditorRevisions>>['CreativeRevisions']
-		>
-	>
+	revisionsFor(workId: string): Promise<CreativeRevisions>
 	flushChapterSync(workId: string, chapterId: string): Promise<void>
 	flushAssetSync(workId: string, assetId: string): Promise<void>
 }
@@ -108,7 +97,7 @@ export function createEditorSessionManager(deps: {
 		// the sweep already deleted must be re-copied here rather than served
 		// as a broken reference.
 		await sweepDone
-		const { ProjectEditor } = await loadProjectEditor()
+		const { ProjectEditor } = await loadEditor()
 		const directory = await readBindingDir(workId)
 		if (!directory) {
 			throw { code: 'not_found', message: '工程中找不到这部作品' }
@@ -187,7 +176,7 @@ export function createEditorSessionManager(deps: {
 
 	async function revisionsFor(workId: string) {
 		const session = await editorWork(workId)
-		const { CreativeRevisions } = await loadEditorRevisions()
+		const { CreativeRevisions } = await loadEditor()
 		const { project, volumeId } = session
 		return new CreativeRevisions(
 			project,
@@ -515,17 +504,17 @@ export const editorHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 		)
 		registry.register('editor.saveRules', async (input) => {
 			const { project, volumeId } = await sessions.editorWork(input.workId)
-			const { saveRules } = await loadEditorRules()
+			const { saveRules } = await loadEditor()
 			return saveRules(project, volumeId, input)
 		})
 		registry.register('work.getSettings', async (input) => {
 			const { project, volumeId } = await sessions.editorWork(input.workId)
-			const { readSettings } = await loadEditorSettings()
+			const { readSettings } = await loadEditor()
 			return readSettings(project, volumeId, input)
 		})
 		registry.register('work.saveSettings', async (input) => {
 			const { project, volumeId } = await sessions.editorWork(input.workId)
-			const { saveSettings } = await loadEditorSettings()
+			const { saveSettings } = await loadEditor()
 			const saved = await saveSettings(project, volumeId, input)
 			// 与 config.update 相同：让在跑的制作会话换上新设置，还没开始的
 			// 任务按新设置执行（PRD-7，后台刷新，见 refreshProductionSettings）。
@@ -533,7 +522,7 @@ export const editorHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 		})
 		registry.register('work.restoreDerivedAccent', async (input) => {
 			const { project, volumeId } = await sessions.editorWork(input.workId)
-			const { restoreDerivedAccent } = await loadEditorSettings()
+			const { restoreDerivedAccent } = await loadEditor()
 			const saved = await restoreDerivedAccent(project, volumeId, input)
 			return saved
 		})

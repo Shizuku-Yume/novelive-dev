@@ -70,7 +70,7 @@ export function SessionListItem({
 	}
 
 	const toneClass = {
-		default: styles.toneDefault,
+		default: undefined,
 		warning: styles.toneWarning,
 		error: styles.toneError,
 	}[tone]

@@ -1,4 +1,4 @@
-import type { Project } from './index'
+import type { Project } from './document'
 
 export interface ChapterState {
 	status: string

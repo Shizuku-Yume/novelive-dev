@@ -166,6 +166,8 @@ export class AssetStore extends CapabilityStore {
 			status?: AssetStatus
 			scopeLevel?: AssetScopeLevel
 			scopeId?: string
+			assetIds?: readonly string[]
+			baseAssetId?: string
 		},
 	): AssetRecord[] {
 		const clauses = ['work_id = ?']
@@ -186,9 +188,21 @@ export class AssetStore extends CapabilityStore {
 			clauses.push('scope_id = ?')
 			params.push(filter.scopeId)
 		}
+		if (filter?.assetIds) {
+			clauses.push('asset_id IN (SELECT value FROM json_each(?))')
+			params.push(JSON.stringify(filter.assetIds))
+		}
+		if (filter?.baseAssetId !== undefined) {
+			clauses.push('base_asset_id = ?')
+			params.push(filter.baseAssetId)
+		}
+		const order =
+			filter?.assetIds || filter?.baseAssetId !== undefined
+				? 'asset_id ASC'
+				: 'created_at ASC, asset_id ASC'
 		const rows = this.db
 			.prepare(
-				`SELECT * FROM asset WHERE ${clauses.join(' AND ')} ORDER BY created_at ASC, asset_id ASC`,
+				`SELECT * FROM asset WHERE ${clauses.join(' AND ')} ORDER BY ${order}`,
 			)
 			.all(...params) as unknown as AssetRow[]
 		return rows.map(mapAsset)

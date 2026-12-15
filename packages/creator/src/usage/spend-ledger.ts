@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { isFsError } from '../fs-error'
-import { cap, object, quoteSpend, type RunBudget } from './spend-quote'
+import { cap, object, quoteSpend, type RunBudget } from '../infra/usage'
 
 export function spendLedger(database: DatabaseSync) {
 	database.exec(`CREATE TABLE IF NOT EXISTS spend_reservation (

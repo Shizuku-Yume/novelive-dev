@@ -25,12 +25,12 @@ import {
 	type CrewRoleId,
 	ExpandableSearch,
 	ListRow,
+	LoadingState,
 	Pane,
 	ReadingColumn,
 	RoleAvatar,
 	SectionLabel,
 	SegmentedTabs,
-	Spinner,
 	useToast,
 	WorkbenchPage,
 } from '../../kit'
@@ -76,7 +76,7 @@ type Props = {
 export function SettingsPage(props: Props) {
 	const { t } = useTranslation('settings')
 	const { config, onConfig } = props
-	if (!config) return <Spinner />
+	if (!config) return <LoadingState />
 	if ('configError' in config) {
 		return (
 			<WorkbenchPage title={t('设置')}>

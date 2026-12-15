@@ -130,8 +130,8 @@ function pairDiffLines(beforeText: string, afterText: string): DiffEntry[] {
 	for (let i = 0; i < beforeLines.length; i += 1) {
 		const b = beforeLines[i]
 		const id = LINE_ID_RE.exec(b)?.[1]
-		if (id && afterById.has(id)) {
-			const j = afterById.get(id)!
+		const j = id ? afterById.get(id) : undefined
+		if (j !== undefined) {
 			usedAfter.add(j)
 			if (b !== afterLines[j]) {
 				entries.push({

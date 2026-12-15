@@ -7,19 +7,19 @@ import {
 	DomainProjectError,
 } from '../project'
 export function projectionSeq(project: DomainProject, workId: string) {
-	return Number(
-		project.database
-			.prepare('SELECT projection_seq FROM work WHERE work_id=?')
-			.get(workId)!.projection_seq,
-	)
+	const row = project.database
+		.prepare('SELECT projection_seq FROM work WHERE work_id=?')
+		.get(workId)
+	if (!row) throw new DomainProjectError('not_found', '找不到作品。')
+	return Number(row.projection_seq)
 }
 export function totals(project: DomainProject, workId: string) {
-	const row = project.database
+	const [row] = project.database
 		.prepare(`SELECT count(*) AS total,count(p.publication_id) AS published,
  count(*) FILTER(WHERE c.status='needs_attention') AS attention,coalesce(sum(json_array_length(p.placeholder_ids)),0) AS placeholders
  FROM chapter c LEFT JOIN chapter_publication p ON p.publication_id=c.publication_id
  WHERE c.work_id=? AND c.participates_in_adaptation=1`)
-		.get(workId)!
+		.all(workId)
 	return {
 		total: Number(row.total),
 		published: Number(row.published),
@@ -53,9 +53,10 @@ export function boardOverview(project: DomainProject, workId: string) {
 	const db = project.database
 	const controls = db
 		.prepare(
-			'SELECT manual_stop,resume_required,production_requested FROM work WHERE work_id=?',
+			'SELECT manual_stop,resume_required,production_requested,projection_seq FROM work WHERE work_id=?',
 		)
-		.get(workId)!
+		.get(workId)
+	if (!controls) throw new DomainProjectError('not_found', '找不到作品。')
 	const preparation = db
 		.prepare(`SELECT step_id,scope_id,status FROM workflow_step_state WHERE work_id=? AND scope_id=?
  UNION ALL SELECT step_id,scope_id,status FROM workflow_gate WHERE work_id=? AND status!='superseded' AND scope_id=?`)
@@ -71,7 +72,7 @@ export function boardOverview(project: DomainProject, workId: string) {
 		]),
 	)
 	return {
-		seq: projectionSeq(project, workId),
+		seq: Number(controls.projection_seq),
 		totals: totals(project, workId),
 		actionableCount: Number(
 			db
@@ -145,8 +146,12 @@ export function chaptersPage(
 		.all(...values, limit + 1)
 	const more = page.length > limit
 	if (more) page.pop()
-	const rows = page.map((r) => {
-		const chapter = project.store.getChapter(workId, String(r.chapter_id))!
+	const chapters = project.store.listChapters(
+		workId,
+		page.map((r) => String(r.chapter_id)),
+	)
+	const rows = chapters.map((chapter, index) => {
+		const r = page[index]
 		const { chapterId, volumeId, title, status, seq, revision } = chapter
 		const published = Boolean(r.publication_id)
 		const itemIds = db
@@ -206,7 +211,7 @@ export function chaptersPage(
 	return {
 		rows,
 		total,
-		nextCursor: more ? String(page.at(-1)!.chapter_id) : null,
+		nextCursor: more ? String(page[limit - 1].chapter_id) : null,
 		seq: projectionSeq(project, workId),
 	}
 }

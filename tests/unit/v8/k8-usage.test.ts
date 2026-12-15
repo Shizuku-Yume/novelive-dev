@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { textSse } from '../../fixtures/kernel-sse'
 import { assistant, chapterId, pending, workId } from '../../fixtures/v8-k6'
 import { workB } from '../../fixtures/work-packages/series'
@@ -33,7 +33,9 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 			expect(
 				rows.filter((r) => r.role === 'writer').map((r) => r.chapterId),
 			).toEqual([chapterId, chapterId])
-			expect(rows.find((r) => r.role === 'archivist')).toMatchObject({
+			const archivist = rows.find((r) => r.role === 'archivist')
+			assert(archivist, '跨章用量应有资料员请求')
+			expect(archivist).toMatchObject({
 				chapterId: null,
 				inputTokens: 0,
 				outputTokens: 0,
@@ -75,7 +77,8 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 				]),
 			)
 			// 已交付的同一个 request_key 不能用新数字覆盖，重看成品也不产生下发。
-			const settled = rows.find((r) => r.cacheReadTokens > 0)!
+			const settled = rows.find((r) => r.cacheReadTokens > 0)
+			assert(settled, '重复记账前应有已结算的缓存读取记录')
 			project.store.recordUsage({
 				...settled,
 				workId,
@@ -93,7 +96,7 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 			const writer = rows.filter((r) => r.role === 'writer')
 			update.run(since, writer[0].requestKey)
 			update.run(until - 1, writer[1].requestKey)
-			update.run(until, rows.find((r) => r.role === 'archivist')!.requestKey)
+			update.run(until, archivist.requestKey)
 			for (const groupBy of ['work', 'model', 'chapter', 'role'] as const) {
 				const filter = {
 					workId,
@@ -173,7 +176,8 @@ it('C38 · 原画模型发送与收到张数分开，真实工具产生的图片
 				requestCount: requests.length,
 				imageCount: 1,
 			})
-			const image = report.records.find((r) => r.usage.kind === 'image')!.usage
+			const image = report.records.find((r) => r.usage.kind === 'image')?.usage
+			assert(image?.taskId, '图片请求应归到具体制作任务')
 			expect(image).toMatchObject({
 				chapterId,
 				role: 'painter',

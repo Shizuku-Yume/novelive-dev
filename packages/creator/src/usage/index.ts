@@ -1,6 +1,18 @@
 export {
-	clearUsageRecordedListener,
-	setUsageRecordedListener,
+	beginContextUsage,
+	estimateTokens,
+	inheritUsageIdentity,
+	reserveTokenFields,
+	textUsageSlots,
+	type UsageConnection,
+	type UsageReceipt,
+	type UsageSlot,
+	usageConnections,
+	usageRoles,
+	withTextSlot,
+} from '../infra/usage'
+export {
+	recordImageUsage,
 	usageMethods,
 	usagePhase,
 	withUsage,
@@ -9,12 +21,10 @@ export type { UnreadableProjectReason } from './contract.js'
 export { unreadableProjectReasons, usageCommands } from './contract.js'
 export { assetUsage, listUsage, workSpend } from './query.js'
 export {
-	beginContextUsage,
 	beginCrewUsage,
-	recordImageUsage,
-	type UsageReceipt,
+	clearUsageRecordedListener,
+	setUsageRecordedListener,
 } from './record.js'
-export { estimateTokens, reserveTokenFields } from './reservation.js'
 export type {
 	RunBudget,
 	SpendModelBilling,
@@ -30,14 +40,3 @@ export {
 	SpendBudgetError,
 	settledChapterImageBudget,
 } from './spend.js'
-export type {
-	UsageConnection,
-	UsageSlot,
-} from './text-slots.js'
-export {
-	inheritUsageIdentity,
-	textUsageSlots,
-	usageConnections,
-	usageRoles,
-	withTextSlot,
-} from './text-slots.js'

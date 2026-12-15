@@ -7,8 +7,7 @@ import {
 	type ExtractedIllustrationAsset,
 	extractBookIllustrations,
 } from '../../infra/import'
-import { Project, ProjectError } from '../../project'
-import { joinSeriesVolumes } from '../../project/series'
+import { joinSeriesVolumes, Project, ProjectError } from '../../project'
 import {
 	creationPlan,
 	seedPreferences,

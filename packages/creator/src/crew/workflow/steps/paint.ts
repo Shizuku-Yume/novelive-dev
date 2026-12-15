@@ -322,6 +322,7 @@ export async function executeAssetBatch(
 export async function runSingleAsset(
 	ctx: StepExecutionContext,
 	demand: ProductionDemand,
+	volumeId: string,
 	reviewPublication: (chapterId: string) => WorkRunOutcome | undefined,
 	signal?: AbortSignal,
 ): Promise<WorkRunOutcome> {
@@ -332,7 +333,6 @@ export async function runSingleAsset(
 		throw new DomainProjectError('conflict', '绘制与本次任务不符。')
 	const { assetId, input } = a
 	const asset = project.store.getAsset(workId, assetId)
-	const volumeId = project.store.getWork(workId)!.volumeId
 	const resume =
 		a.status === 'interrupted' &&
 		project.database
@@ -402,7 +402,9 @@ export async function runSingleAsset(
 		workId,
 		assetId,
 	)) {
-		const chapter = project.store.getChapter(workId, chapterId)!
+		const chapter = project.store.getChapter(workId, chapterId)
+		if (!chapter)
+			throw new DomainProjectError('conflict', '绘制期间章节已移除。')
 		const revision =
 			chapterId === input.chapterId
 				? Number(input.inputChapterRevision)

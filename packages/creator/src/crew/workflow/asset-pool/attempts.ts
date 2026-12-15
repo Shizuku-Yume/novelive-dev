@@ -29,7 +29,7 @@ function freeze(
 	const chapter = chapterId
 		? project.database
 				.prepare(
-					'SELECT revision,publication_id FROM chapter WHERE work_id=? AND chapter_id=?',
+					'SELECT chapter_id,revision,publication_id FROM chapter WHERE work_id=? AND chapter_id=?',
 				)
 				.get(workId, chapterId)
 		: undefined
@@ -38,7 +38,7 @@ function freeze(
 				.prepare(
 					'SELECT scene_id,usage FROM chapter_asset_ref WHERE work_id=? AND chapter_id=? AND asset_id=? ORDER BY scene_id LIMIT 1',
 				)
-				.get(workId, chapterId!, assetId)
+				.get(workId, chapter.chapter_id, assetId)
 		: undefined
 	return {
 		description: task.promptSummary ?? assetLabel,
@@ -151,10 +151,9 @@ export async function executeAssetTask(
 	}
 	const inspect = options.inspectAsset
 	const paint = options.paintAsset
-	const wrapped = {
-		...options,
-		async paintAsset(input: Parameters<typeof paint>[0]) {
-			const a = open()
+	const hooks = {
+		async paint(input: Parameters<typeof paint>[0]) {
+			let a = open()
 			const retryFeedback = [input.retryFeedback, a.instruction]
 				.filter(Boolean)
 				.join('\n')
@@ -169,10 +168,11 @@ export async function executeAssetTask(
 					candidate.assetId === assetId &&
 					candidate.workId === workId
 				) {
-					current = transition(project, a, 'painting', {
+					a = transition(project, a, 'painting', {
 						candidateId: candidate.candidateId,
 						groupId: candidate.groupId,
 					})
+					current = a
 					options.onImageEvent?.({
 						type: 'asset_candidate',
 						workId,
@@ -184,11 +184,11 @@ export async function executeAssetTask(
 					})
 				}
 			}
-			return result
+			return result.ok ? { ...result, attempt: a } : result
 		},
-		inspectAsset: inspect
-			? async (input: Parameters<typeof inspect>[0]) => {
-					const a = transition(project, current!, 'inspecting', {
+		inspect: inspect
+			? async (attempt: Attempt, input: Parameters<typeof inspect>[0]) => {
+					const a = transition(project, attempt, 'inspecting', {
 						candidateId: input.versionId,
 					})
 					current = a
@@ -204,11 +204,12 @@ export async function executeAssetTask(
 	let result: AssetPoolTaskResult
 	try {
 		result = await executeImage(
-			{ ...context, signal, options: wrapped },
+			{ ...context, signal },
 			task,
 			painterSession,
 			supervisorSession,
 			assetLabel,
+			hooks,
 		)
 	} catch (error) {
 		if (current) {

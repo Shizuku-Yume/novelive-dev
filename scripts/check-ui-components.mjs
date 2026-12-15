@@ -1,8 +1,8 @@
 import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import stylelint from 'stylelint'
 import ts from 'typescript'
+import { moduleSpecifier } from './check-boundaries.mjs'
 import {
 	LAYOUT_DIMENSION_PROP_RE,
 	literalLayoutDimension,
@@ -10,7 +10,6 @@ import {
 
 const root = path.resolve(import.meta.dirname, '..')
 const uiRoot = 'packages/ui/src'
-const surfaces = ['features', 'pages', 'shell', 'hooks']
 const nativeControls = new Set(['button', 'input', 'select', 'textarea'])
 const inlineStyleProperty =
 	/^(?:(?:scroll-?)?(?:margin|padding)\w*(?:-[a-z]+)*|(?:row-?|column-?|grid(?:-?row|-?column)?-?)?gap|inset[\w-]*|top|right|bottom|left|font-?size|color|background[\w-]*|border[\w-]*|outline[\w-]*|(?:box|text)-?shadow|fill|stroke|\w+-?color)$/i
@@ -45,8 +44,11 @@ function isHiddenFileInput(attributes) {
 		const initializer = attributeValue(prop)
 		const value = initializer && unwrap(initializer)
 		if (name === 'type') {
-			file =
-				Boolean(value && ts.isStringLiteralLike(value) && value.text.toLowerCase() === 'file')
+			file = Boolean(
+				value &&
+					ts.isStringLiteralLike(value) &&
+					value.text.toLowerCase() === 'file',
+			)
 		} else if (name === 'hidden') {
 			hidden =
 				!prop.initializer ||
@@ -62,114 +64,35 @@ function isHiddenFileInput(attributes) {
 	return file && hidden
 }
 
-// A style expression is allowed only when every property is statically proven
-// allowed. Same-file `const` bindings resolve through the scope chain; any other
-// binding (parameters, let/var, imports, destructuring) counts as unverifiable.
-function collectBindingNames(name, bindings) {
-	if (ts.isIdentifier(name)) {
-		bindings.set(name.text, null)
-		return
-	}
-	for (const element of name.elements) {
-		if (!ts.isBindingElement(element)) continue
-		if (ts.isIdentifier(element.name) && element.initializer) {
-			// A default is evidence for a fixed size, not proof that a DOM style is safe.
-			bindings.set(element.name.text, element)
-		} else {
-			collectBindingNames(element.name, bindings)
-		}
-	}
+const compilerOptions = {
+	module: ts.ModuleKind.ESNext,
+	moduleResolution: ts.ModuleResolutionKind.Bundler,
+	jsx: ts.JsxEmit.Preserve,
+	allowJs: true,
+	noLib: true,
+	noResolve: true,
+	types: [],
 }
 
-function collectDeclarationList(list, bindings, useInitializers) {
-	const isConst = (ts.getCombinedNodeFlags(list) & ts.NodeFlags.Const) !== 0
-	for (const declaration of list.declarations) {
-		if (ts.isIdentifier(declaration.name) && isConst && useInitializers) {
-			bindings.set(declaration.name.text, declaration.initializer ?? null)
-		} else {
-			collectBindingNames(declaration.name, bindings)
-		}
-	}
+function reference(checker, node) {
+	return ts.isShorthandPropertyAssignment(node.parent)
+		? checker.getShorthandAssignmentValueSymbol(node.parent)
+		: checker.getSymbolAtLocation(node)
 }
 
-function isFunctionLikeDeclaration(node) {
-	return (
-		ts.isFunctionDeclaration(node) ||
-		ts.isFunctionExpression(node) ||
-		ts.isArrowFunction(node) ||
-		ts.isMethodDeclaration(node) ||
-		ts.isConstructorDeclaration(node) ||
-		ts.isGetAccessorDeclaration(node) ||
-		ts.isSetAccessorDeclaration(node)
-	)
-}
-
-// Bindings declared directly inside a scope node; returns undefined for nodes
-// that do not introduce a scope.
-function scopeBindings(node) {
-	const bindings = new Map()
+// Let TypeScript resolve lexical scope, including shadowed names. Only
+// same-file const initializers are static; a destructuring default is
+// evidence for a fixed dimension, not proof that a DOM style is safe.
+function bindingOf(node, checker) {
+	const declaration = reference(checker, node)?.valueDeclaration
+	if (!declaration) return
+	if (ts.isBindingElement(declaration)) return declaration
 	if (
-		ts.isSourceFile(node) ||
-		ts.isModuleBlock(node) ||
-		ts.isBlock(node) ||
-		ts.isCaseClause(node) ||
-		ts.isDefaultClause(node)
+		ts.isVariableDeclaration(declaration) &&
+		ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const
 	) {
-		for (const statement of node.statements) {
-			if (ts.isVariableStatement(statement)) {
-				collectDeclarationList(statement.declarationList, bindings, true)
-			} else if (
-				(ts.isFunctionDeclaration(statement) ||
-					ts.isClassDeclaration(statement) ||
-					ts.isEnumDeclaration(statement)) &&
-				statement.name
-			) {
-				bindings.set(statement.name.text, null)
-			} else if (ts.isImportEqualsDeclaration(statement)) {
-				bindings.set(statement.name.text, null)
-			} else if (ts.isImportDeclaration(statement) && statement.importClause) {
-				const clause = statement.importClause
-				if (clause.name) bindings.set(clause.name.text, null)
-				if (clause.namedBindings) {
-					if (ts.isNamespaceImport(clause.namedBindings)) {
-						bindings.set(clause.namedBindings.name.text, null)
-					} else {
-						for (const specifier of clause.namedBindings.elements) {
-							bindings.set(specifier.name.text, null)
-						}
-					}
-				}
-			}
-		}
-		return bindings
+		return declaration.initializer
 	}
-	if (isFunctionLikeDeclaration(node)) {
-		for (const parameter of node.parameters) {
-			collectBindingNames(parameter.name, bindings)
-		}
-		return bindings
-	}
-	if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
-		if (ts.isVariableDeclarationList(node.initializer)) {
-			for (const declaration of node.initializer.declarations) {
-				collectBindingNames(declaration.name, bindings)
-			}
-		}
-		return bindings
-	}
-	if (ts.isForStatement(node)) {
-		if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
-			collectDeclarationList(node.initializer, bindings, true)
-		}
-		return bindings
-	}
-	if (ts.isCatchClause(node)) {
-		if (node.variableDeclaration) {
-			collectBindingNames(node.variableDeclaration.name, bindings)
-		}
-		return bindings
-	}
-	return undefined
 }
 
 function isHarmlessLiteral(value) {
@@ -190,12 +113,6 @@ function isResolvableExpression(value) {
 	)
 }
 
-function bindingOf(name, scopes) {
-	for (let i = scopes.length - 1; i >= 0; i--) {
-		if (scopes[i].has(name)) return scopes[i].get(name)
-	}
-}
-
 function propertyValue(property) {
 	if (ts.isPropertyAssignment(property)) return property.initializer
 	if (ts.isShorthandPropertyAssignment(property)) return property.name
@@ -204,12 +121,12 @@ function propertyValue(property) {
 // Trace literal sizes, not arbitrary runtime geometry. Reuse the CSS parser
 // for tokens, percentages, calc(), minmax(), etc. Measurements such as
 // rect.width or the scrollbar's geom.height are deliberately not evaluated.
-function fixedStyleValue(expression, scopes, dimension, seen = new Set()) {
+function fixedStyleValue(expression, checker, dimension, seen = new Set()) {
 	if (!expression) return false
 	const value = unwrap(expression)
 	if (seen.has(value)) return false
 	seen.add(value)
-	const fixed = (node) => fixedStyleValue(node, scopes, dimension, seen)
+	const fixed = (node) => fixedStyleValue(node, checker, dimension, seen)
 	if (ts.isNumericLiteral(value) || ts.isStringLiteralLike(value)) {
 		return dimension
 			? Boolean(literalLayoutDimension(value.text))
@@ -229,22 +146,32 @@ function fixedStyleValue(expression, scopes, dimension, seen = new Set()) {
 		}
 	}
 	if (ts.isIdentifier(value)) {
-		const binding = bindingOf(value.text, scopes)
+		const binding = bindingOf(value, checker)
 		if (!binding) return false
-		if (ts.isBindingElement(binding)) return dimension && fixed(binding.initializer)
+		if (ts.isBindingElement(binding))
+			return dimension && fixed(binding.initializer)
 		return fixed(binding)
 	}
-	if (ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.expression)) {
-		const binding = bindingOf(value.expression.text, scopes)
+	if (
+		ts.isPropertyAccessExpression(value) &&
+		ts.isIdentifier(value.expression)
+	) {
+		const binding = bindingOf(value.expression, checker)
 		if (!binding) return false
 		let object = unwrap(binding)
 		// A retained props snapshot preserves its fields for the exit transition.
-		if (ts.isCallExpression(object) && ts.isIdentifier(object.expression) &&
-			object.expression.text === 'useRetained' && object.arguments.length) {
+		if (
+			ts.isCallExpression(object) &&
+			ts.isIdentifier(object.expression) &&
+			object.expression.text === 'useRetained' &&
+			object.arguments.length
+		) {
 			object = unwrap(object.arguments[0])
 		}
 		if (ts.isObjectLiteralExpression(object)) {
-			const prop = object.properties.find((p) => p.name?.text === value.name.text)
+			const prop = object.properties.find(
+				(p) => p.name?.text === value.name.text,
+			)
 			return prop && fixed(propertyValue(prop))
 		}
 	}
@@ -254,7 +181,9 @@ function fixedStyleValue(expression, scopes, dimension, seen = new Set()) {
 const offsetProperty = /^(?:inset[\w-]*|top|right|bottom|left)$/i
 const sizingComponent = /^(?:Modal|Dialog|Drawer|Details|Skeleton)$/
 const isDimension = (name) =>
-	LAYOUT_DIMENSION_PROP_RE.test(name.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()))
+	LAYOUT_DIMENSION_PROP_RE.test(
+		name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+	)
 
 const unverifiableStyleMessage =
 	'Cannot verify the inline "style" expression; move it to a stylesheet'
@@ -266,7 +195,7 @@ const unverifiableStyleMessage =
 // properties. Component `style` props may carry domain objects, so their
 // unverifiable expressions are not reported.
 function styleProperties(expression, context, seen = new Set()) {
-	const { scopes, strict, report, kit } = context
+	const { checker, strict, report, kit } = context
 	const value = unwrap(expression)
 	if (isHarmlessLiteral(value)) return
 	if (ts.isObjectLiteralExpression(value)) {
@@ -288,7 +217,8 @@ function styleProperties(expression, context, seen = new Set()) {
 				const fixedOnly = dimension || kit || offsetProperty.test(name.text)
 				if (
 					(dimension || inlineStyleProperty.test(name.text)) &&
-					(!fixedOnly || fixedStyleValue(propertyValue(property), scopes, dimension))
+					(!fixedOnly ||
+						fixedStyleValue(propertyValue(property), checker, dimension))
 				) {
 					report(name, `Move inline "${name.text}" styling to a stylesheet`)
 				}
@@ -311,7 +241,7 @@ function styleProperties(expression, context, seen = new Set()) {
 				break
 		}
 	} else if (ts.isIdentifier(value)) {
-		const binding = bindingOf(value.text, scopes)
+		const binding = bindingOf(value, checker)
 		if (binding && !seen.has(binding)) {
 			seen.add(binding)
 			const target = unwrap(binding)
@@ -327,36 +257,34 @@ function styleProperties(expression, context, seen = new Set()) {
 	}
 }
 
-
 // Check properties written in a JSX style expression without evaluating application code.
 export function jsxViolations(file, text) {
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+	const host = ts.createCompilerHost(compilerOptions)
+	host.readFile = (name) => (name === file ? text : undefined)
+	const program = ts.createProgram([file], compilerOptions, host)
+	const source = program.getSourceFile(file)
+	const checker = program.getTypeChecker()
 	const violations = []
-	const scopes = []
 	const kit = kitFile.test(file)
-	function report(node, rule, message) {
-		const { line, character } = source.getLineAndCharacterOfPosition(
-			node.getStart(source),
-		)
-		violations.push({ file, line: line + 1, column: character + 1, rule, message })
-	}
+	const report = (node, rule, message) =>
+		reportViolation(source, violations, file, node, rule, message)
 	function checkStyle(expression, tag) {
 		// Only DOM elements take CSSStyleDeclaration; a component's `style` prop
 		// may carry a domain object, so unverifiable expressions are skipped there.
 		styleProperties(expression, {
-			scopes,
+			checker,
 			kit,
 			strict: !kit && /^[a-z]/.test(tag),
-			report: (node, message) => report(node, 'novelive/no-inline-ui-style', message),
+			report: (node, message) =>
+				report(node, 'novelive/no-inline-ui-style', message),
 		})
 	}
 	function visit(node) {
-		const bindings = scopeBindings(node)
-		if (bindings) scopes.push(bindings)
 		if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
 			const tag = node.tagName.getText(source)
 			if (
-				!kit && nativeControls.has(tag) &&
+				!kit &&
+				nativeControls.has(tag) &&
 				!(tag === 'input' && isHiddenFileInput(node.attributes.properties))
 			) {
 				report(
@@ -371,10 +299,16 @@ export function jsxViolations(file, text) {
 			const tag = node.parent.parent.tagName.getText(source)
 			if ((name === 'style' || name === 'viewportStyle') && value) {
 				checkStyle(value, tag)
-			} else if (sizingComponent.test(tag) && isDimension(name) &&
-				fixedStyleValue(value, scopes, true)) {
-				report(node.name, 'novelive/no-inline-ui-style',
-					`Use a semantic size instead of a fixed "${name}" on <${tag}>`)
+			} else if (
+				sizingComponent.test(tag) &&
+				isDimension(name) &&
+				fixedStyleValue(value, checker, true)
+			) {
+				report(
+					node.name,
+					'novelive/no-inline-ui-style',
+					`Use a semantic size instead of a fixed "${name}" on <${tag}>`,
+				)
 			}
 		} else if (ts.isJsxSpreadAttribute(node)) {
 			// `<div {...{ style: {...} }}>` smuggles a style object through a spread.
@@ -397,80 +331,63 @@ export function jsxViolations(file, text) {
 			}
 		}
 		ts.forEachChild(node, visit)
-		if (bindings) scopes.pop()
 	}
 	visit(source)
 	return violations
 }
 
-// Surfaces whose imports are restricted to the kit barrel.
-const importGuardFile =
-	/^packages\/ui\/src\/(?:(?:features|pages|shell|dev)\/|main\.tsx$)/
 const kitFile = /^packages\/ui\/src\/kit\/.+\.[jt]sx?$/
 const CONTRACT_MODULE = '@novelive/creator/contract'
-const CONTRACT_COMMAND_TYPES = new Set([
+const commandTypes = new Set([
 	'Command',
 	'CommandInput',
 	'CommandOutput',
+	'CommandSpec',
+	'CommandSpecMap',
+	'CapabilityCommandModule',
+	'MergedCommandSpecs',
+	'SoftTimeoutCommand',
+	'commands',
+	'CONTRACT_COMMAND_MODULES',
+	'composeCommandRegistry',
 ])
-const KIT_BARREL_RE = /^packages\/ui\/src\/kit(?:\/index)?$/
 
 function reportViolation(source, violations, file, node, rule, message) {
 	const { line, character } = source.getLineAndCharacterOfPosition(
 		node.getStart(source),
 	)
-	violations.push({ file, line: line + 1, column: character + 1, rule, message })
+	violations.push({
+		file,
+		line: line + 1,
+		column: character + 1,
+		rule,
+		message,
+	})
 }
 
-// Reject deep imports into kit and any import from the removed components/
-// directory. Only the kit barrel ("../../kit" or "../../kit/index") is allowed.
 export function kitImportViolations(file, text) {
 	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
 	const violations = []
-	const dir = path.posix.dirname(file)
-	function checkSpecifier(node, specifier) {
-		if (!specifier.startsWith('.')) return
-		const resolved = path.posix
-			.normalize(path.posix.join(dir, specifier))
-			.replace(/\/+$/, '')
-			.replace(/\.[jt]sx?$/, '')
-		if (KIT_BARREL_RE.test(resolved)) return
-		if (resolved.startsWith('packages/ui/src/kit/')) {
-			reportViolation(
-				source,
-				violations,
-				file,
-				node,
-				'novelive/kit-import-only',
-				`Deep import "${specifier}" bypasses the kit barrel; import primitives from the kit index`,
-			)
-		} else if (
-			resolved === 'packages/ui/src/components' ||
-			resolved.startsWith('packages/ui/src/components/')
-		) {
-			reportViolation(
-				source,
-				violations,
-				file,
-				node,
-				'novelive/kit-import-only',
-				`Import "${specifier}" targets the removed components/ directory; import primitives from the kit barrel`,
-			)
-		}
-	}
 	function visit(node) {
-		if (
-			ts.isImportDeclaration(node) ||
-			(ts.isExportDeclaration(node) && node.moduleSpecifier)
-		) {
-			const spec = node.moduleSpecifier
-			if (spec && ts.isStringLiteralLike(spec)) checkSpecifier(spec, spec.text)
-		} else if (
-			ts.isCallExpression(node) &&
-			node.expression.kind === ts.SyntaxKind.ImportKeyword
-		) {
-			const arg = node.arguments[0]
-			if (arg && ts.isStringLiteralLike(arg)) checkSpecifier(arg, arg.text)
+		const literal = moduleSpecifier(node)
+		if (literal?.text.startsWith('.')) {
+			const target = path.posix
+				.join(path.posix.dirname(file), literal.text)
+				.replace(/\.[jt]sx?$/, '')
+				.replace(/\/$/, '')
+			if (
+				target.startsWith(`${uiRoot}/kit/`) &&
+				target !== `${uiRoot}/kit/index`
+			) {
+				reportViolation(
+					source,
+					violations,
+					file,
+					literal,
+					'novelive/kit-import-only',
+					`Deep import "${literal.text}" bypasses kit/index.ts`,
+				)
+			}
 		}
 		ts.forEachChild(node, visit)
 	}
@@ -486,10 +403,7 @@ function isWindowOrGlobal(node) {
 	)
 }
 
-// Kit primitives stay pure-presentational: no window.novelive bridge access and
-// no runtime imports from @novelive/creator/contract (including the Command /
-// CommandInput / CommandOutput command types). Pure `import type` of other
-// names is tolerated for prop shapes.
+// Only pure, non-command contract types belong in presentational primitives.
 export function kitIpcViolations(file, text) {
 	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
 	const violations = []
@@ -502,80 +416,56 @@ export function kitIpcViolations(file, text) {
 			'novelive/no-kit-ipc',
 			message,
 		)
-	const RUNTIME_CONTRACT_MESSAGE =
-		'Kit must not import runtime values from @novelive/creator/contract; kit primitives stay pure-presentational'
-	const IPC_MESSAGE =
-		'Kit must not access window.novelive / globalThis.novelive; pass data and callbacks through props'
-
-	function checkCommandSpecifiers(node, elements) {
-		for (const element of elements) {
-			const name = (element.propertyName ?? element.name).text
-			if (CONTRACT_COMMAND_TYPES.has(name)) {
-				report(
-					node,
-					`Kit must not import contract command type "${name}"; kit primitives stay pure-presentational`,
-				)
-			}
+	const namespaces = new Set()
+	function checkName(name) {
+		if (commandTypes.has(name.text) || /Commands?$/.test(name.text)) {
+			report(name, `Kit must not import contract command "${name.text}"`)
+		}
+	}
+	function checkContract(node) {
+		const reason =
+			'Kit may only import non-command types from the creator contract'
+		if (ts.isImportTypeNode(node) && node.qualifier) {
+			checkName(node.qualifier)
+			return
+		}
+		const clause = ts.isImportDeclaration(node) ? node.importClause : node
+		const bindings = ts.isImportDeclaration(node)
+			? clause?.namedBindings
+			: node.exportClause
+		if (clause?.isTypeOnly && bindings && ts.isNamespaceImport(bindings)) {
+			namespaces.add(bindings.name.text)
+			return
+		}
+		if (!bindings?.elements?.length || clause.name) {
+			report(node, reason)
+			return
+		}
+		for (const item of bindings.elements) {
+			if (clause.isTypeOnly || item.isTypeOnly)
+				checkName(item.propertyName ?? item.name)
+			else report(item, reason)
 		}
 	}
 
 	function visit(node) {
-		if (
-			ts.isImportDeclaration(node) &&
-			ts.isStringLiteralLike(node.moduleSpecifier) &&
-			node.moduleSpecifier.text === CONTRACT_MODULE
-		) {
-			const clause = node.importClause
-			if (!clause || !clause.isTypeOnly) {
-				report(node, RUNTIME_CONTRACT_MESSAGE)
-			} else {
-				const named = clause.namedBindings
-				if (named && ts.isNamespaceImport(named)) {
-					report(node, RUNTIME_CONTRACT_MESSAGE)
-				} else if (named && ts.isNamedImports(named)) {
-					checkCommandSpecifiers(node, named.elements)
-				}
-			}
+		if (moduleSpecifier(node)?.text === CONTRACT_MODULE) {
+			checkContract(node)
+		} else if (ts.isQualifiedName(node) && namespaces.has(node.left.text)) {
+			checkName(node.right)
 		} else if (
-			ts.isExportDeclaration(node) &&
-			node.moduleSpecifier &&
-			ts.isStringLiteralLike(node.moduleSpecifier) &&
-			node.moduleSpecifier.text === CONTRACT_MODULE
+			(ts.isPropertyAccessExpression(node) &&
+				node.name.text === 'novelive' &&
+				isWindowOrGlobal(node.expression)) ||
+			(ts.isElementAccessExpression(node) &&
+				isWindowOrGlobal(node.expression) &&
+				ts.isStringLiteralLike(node.argumentExpression) &&
+				node.argumentExpression.text === 'novelive')
 		) {
-			if (
-				node.isTypeOnly &&
-				node.exportClause &&
-				ts.isNamedExports(node.exportClause)
-			) {
-				checkCommandSpecifiers(node, node.exportClause.elements)
-			} else {
-				report(node, RUNTIME_CONTRACT_MESSAGE)
-			}
-		} else if (ts.isCallExpression(node)) {
-			const arg = node.arguments[0]
-			if (
-				(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-					(ts.isIdentifier(node.expression) &&
-						node.expression.text === 'require')) &&
-				arg &&
-				ts.isStringLiteralLike(arg) &&
-				arg.text === CONTRACT_MODULE
-			) {
-				report(arg, RUNTIME_CONTRACT_MESSAGE)
-			}
-		} else if (
-			ts.isPropertyAccessExpression(node) &&
-			node.name.text === 'novelive' &&
-			isWindowOrGlobal(node.expression)
-		) {
-			report(node, IPC_MESSAGE)
-		} else if (
-			ts.isElementAccessExpression(node) &&
-			isWindowOrGlobal(node.expression) &&
-			ts.isStringLiteralLike(node.argumentExpression) &&
-			node.argumentExpression.text === 'novelive'
-		) {
-			report(node, IPC_MESSAGE)
+			report(
+				node,
+				'Kit must not access window.novelive / globalThis.novelive; pass data and callbacks through props',
+			)
 		}
 		ts.forEachChild(node, visit)
 	}
@@ -583,54 +473,84 @@ export function kitIpcViolations(file, text) {
 	return violations
 }
 
-const permanentRules = new Set([
-	'novelive/no-font-weight-600',
-	'novelive/no-native-scrollbar',
-	'novelive/no-pill-radius-full',
-	'novelive/no-status-dot',
-	'novelive/no-transition-all',
-	'novelive/no-kit-ipc',
-	'CssSyntaxError',
-])
-
-// Each legacy file gets only its existing count per rule, not a blanket exemption.
-export function checkAllowlist(violations, entries) {
-	const remaining = new Map()
-	for (const [file, { task, rules }] of Object.entries(entries)) {
-		if (
-			!Number.isSafeInteger(task) ||
-			task < 1 ||
-			Object.keys(rules).length === 0
-		) {
-			throw new Error(`Invalid design guard allowlist entry: ${file}`)
-		}
-		for (const [rule, count] of Object.entries(rules)) {
-			if (permanentRules.has(rule) || !Number.isSafeInteger(count) || count < 1) {
-				throw new Error(`Invalid design guard allowance: ${file} (${rule})`)
-			}
-			remaining.set(`${file} ${rule}`, count)
-		}
+// Start at the mounted UI, not all files importing the kit. Follow runtime
+// references through route entries, barrels, hooks and composed primitives.
+// Only JSX tags count: an unused import, a type or a namesake is not a screen.
+export function kitUsageViolations(src = path.join(root, uiRoot)) {
+	const names = globSync('**/*.{ts,tsx}', {
+		cwd: src,
+		exclude: ['dev/**'],
+	}).map((file) => path.join(src, file))
+	const program = ts.createProgram(names, compilerOptions)
+	const checker = program.getTypeChecker()
+	const entry = program.getSourceFile(path.join(src, 'main.tsx'))
+	const kit = program.getSourceFile(path.join(src, 'kit/index.ts'))
+	const rendered = new Set()
+	const seen = new Set()
+	const pending = []
+	function resolve(symbol) {
+		return symbol && symbol.flags & ts.SymbolFlags.Alias
+			? checker.getAliasedSymbol(symbol)
+			: symbol
 	}
-	const rejected = violations.filter(({ file, rule }) => {
-		const key = `${file} ${rule}`
-		const count = remaining.get(key)
-		if (count === undefined) return true
-		if (count === 1) remaining.delete(key)
-		else remaining.set(key, count - 1)
-		return false
-	})
-	return { rejected, stale: [...remaining] }
+	function visit(node) {
+		if (ts.isTypeNode(node)) return
+		if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+			rendered.add(resolve(checker.getSymbolAtLocation(node.tagName)))
+		}
+		if (ts.isIdentifier(node)) {
+			const symbol = reference(checker, node)
+			const declaration = resolve(symbol)?.valueDeclaration
+			if (
+				declaration &&
+				!seen.has(declaration) &&
+				(ts.isVariableDeclaration(declaration) ||
+					ts.isFunctionDeclaration(declaration))
+			) {
+				seen.add(declaration)
+				pending.push(declaration)
+			}
+		}
+		ts.forEachChild(node, visit)
+	}
+	for (const statement of entry.statements) {
+		if (ts.isExpressionStatement(statement) || ts.isIfStatement(statement))
+			visit(statement)
+	}
+	while (pending.length) visit(pending.pop())
+	const violations = []
+	for (const exported of checker.getExportsOfModule(
+		checker.getSymbolAtLocation(kit),
+	)) {
+		const component = resolve(exported)
+		if (
+			!/^[A-Z].*[a-z]/.test(exported.name) ||
+			!(component.flags & ts.SymbolFlags.Value) ||
+			rendered.has(component)
+		)
+			continue
+		const declaration = component.valueDeclaration
+		const source = declaration.getSourceFile()
+		const file = path.posix.join(
+			uiRoot,
+			path.relative(src, source.fileName).split(path.sep).join('/'),
+		)
+		reportViolation(
+			source,
+			violations,
+			file,
+			declaration,
+			'novelive/unused-kit-primitive',
+			`Kit primitive "${exported.name}" is not rendered by any production screen`,
+		)
+	}
+	return violations.sort(
+		(a, b) => a.file.localeCompare(b.file) || a.line - b.line,
+	)
 }
 
 export function defaultJsxFiles() {
-	return globSync(
-		[
-			`${uiRoot}/main.tsx`,
-			`${uiRoot}/{${[...surfaces, 'dev'].join(',')}}/**/*.{ts,tsx,jsx}`,
-			`${uiRoot}/kit/**/*.{ts,tsx}`,
-		],
-		{ cwd: root },
-	)
+	return globSync(`${uiRoot}/**/*.{ts,tsx,js,jsx}`, { cwd: root })
 }
 
 export async function collectViolations(files = []) {
@@ -648,7 +568,12 @@ export async function collectViolations(files = []) {
 			configFile: path.join(root, 'stylelint.config.mjs'),
 			ignoreDisables: true,
 		})
-		for (const { source, warnings, invalidOptionWarnings, deprecations } of results) {
+		for (const {
+			source,
+			warnings,
+			invalidOptionWarnings,
+			deprecations,
+		} of results) {
 			const file = path.relative(root, source).split(path.sep).join('/')
 			for (const { line, column, rule, text } of warnings) {
 				violations.push({ file, line, column, rule, message: text })
@@ -666,30 +591,18 @@ export async function collectViolations(files = []) {
 			violations.push(...kitIpcViolations(relative, text))
 		}
 		violations.push(...jsxViolations(relative, text))
-		if (importGuardFile.test(relative)) {
+		if (!kitFile.test(relative)) {
 			violations.push(...kitImportViolations(relative, text))
 		}
 	}
+	if (!files.length) violations.push(...kitUsageViolations())
 	return violations
 }
 
-async function main(files) {
-	const violations = await collectViolations(files)
-	const entries = files.length
-		? {}
-		: JSON.parse(
-				readFileSync(new URL('./design-guard-allowlist.json', import.meta.url), 'utf8'),
-			)
-	const { rejected, stale } = checkAllowlist(violations, entries)
-	for (const { file, line, column, rule, message } of rejected) {
+if (import.meta.main) {
+	const violations = await collectViolations(process.argv.slice(2))
+	for (const { file, line, column, rule, message } of violations) {
 		console.error(`${file}:${line}:${column}: ${rule}: ${message}`)
 	}
-	for (const [key, count] of stale) {
-		console.error(`Stale design guard allowance: ${key} (${count} unused); prune the allowlist`)
-	}
-	if (rejected.length || stale.length) process.exitCode = 1
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	await main(process.argv.slice(2))
+	if (violations.length) process.exitCode = 1
 }

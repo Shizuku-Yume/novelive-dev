@@ -1,5 +1,5 @@
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { getAttempt } from '../../../packages/creator/src/domain'
 import { bindDecision, replayScenario } from '../../fixtures/crew-decisions'
 import {
@@ -14,7 +14,6 @@ import {
 	requireFormalWrite,
 	scene,
 	start,
-	upload,
 	volumeId,
 	workId,
 } from '../../fixtures/v8-k6'
@@ -35,7 +34,10 @@ it('G2 M5 / C21 / S38 / S39：两张失败图独立；原图与改画面只领�
 			expect(h.requests.length).toBeGreaterThan(1)
 			expect(left.item.itemId).not.toBe(right.item.itemId)
 			expect(left.item.groupId).toBe(right.item.groupId)
-			expect(left.item.decisionRef?.decisionKind).toBe('change_visual')
+			assert(
+				left.item.decisionRef?.decisionKind === 'change_visual',
+				'左图失败后应能拒绝改画面',
+			)
 			const old = left.binding
 			const original = getAttempt(p, workId, old.failedAttemptId)
 			expect(original).toMatchObject({
@@ -47,16 +49,17 @@ it('G2 M5 / C21 / S38 / S39：两张失败图独立；原图与改画面只领�
 				},
 				groupId: left.item.groupId,
 			})
+			assert(original.requestKey, '失败的原图应能关联模型请求')
 			expect(
 				p.database
 					.prepare('SELECT state FROM model_request WHERE request_key=?')
-					.get(original.requestKey!),
+					.get(original.requestKey),
 			).toEqual({ state: 'delivered' })
 			await expect(
 				h.call('workflow.asset.retry', { ...old, workId: workB, mode: 'same' }),
 			).rejects.toThrow()
 			const rejection = {
-				...bindDecision(left.item.decisionRef!),
+				...bindDecision(left.item.decisionRef),
 				decision: 'reject' as const,
 			}
 			await h.call('session.proposal.resolve', rejection)
@@ -72,7 +75,8 @@ it('G2 M5 / C21 / S38 / S39：两张失败图独立；原图与改画面只领�
 				planRevision: original.input.planRevision,
 				proposedVisual: '改用雨幕中的远景石桥，保留提灯与人物轮廓。',
 			})
-			const ref = proposal.item.decisionRef!
+			const ref = proposal.item.decisionRef
+			assert(ref, '改画面提案应可直接决策')
 			expect(ref).toMatchObject({
 				itemId: old.itemId,
 				proposalId: proposal.proposalId,
@@ -175,7 +179,11 @@ it('G2 M5 / C21 / S38 / S39：两张失败图独立；原图与改画面只领�
 			expect((await failure(h, right.binding.assetId)).binding).toEqual(
 				right.binding,
 			)
-			const rightRef = right.item.decisionRef!
+			const rightRef = right.item.decisionRef
+			assert(
+				rightRef?.decisionKind === 'change_visual',
+				'上传前保留右图的原决策',
+			)
 			const uploaded = await h
 				.call('bibleAssets.replaceUpload', {
 					...right.binding,
@@ -273,14 +281,23 @@ it('S39：批准改画面与普通重试共用一个失败回执，改写措辞�
 			await start(h)
 			const { item, binding } = await failure(h, 'cg-garden')
 			const old = getAttempt(p, workId, binding.failedAttemptId)
-			const ref = item.decisionRef!
+			const ref = item.decisionRef
+			assert(ref?.decisionKind === 'change_visual', '失败图片应有改画面提案')
 			const choice = bindDecision(ref, {
 				assetId: binding.assetId,
 				failedAttemptId: binding.failedAttemptId,
 				planRevision: old.input.planRevision,
 			})
-			const proposal = p.store.getProposal(ref.proposalId)!
-			const payload = proposal.summary.payload as Record<string, unknown>
+			const proposal = p.store.getProposal(ref.proposalId)
+			assert(proposal?.status === 'pending', '批准前的改画面提案必须待决')
+			const payload = proposal.summary.payload
+			assert(
+				payload &&
+					typeof payload === 'object' &&
+					'proposedVisual' in payload &&
+					typeof payload.proposedVisual === 'string',
+				'提案必须包含新画面描述',
+			)
 			expect(payload).toMatchObject({
 				previousVisual: old.input.description,
 				failedAttemptId: old.attemptId,
@@ -387,10 +404,11 @@ it('S38：请求已受理而回执不明，重启与显式点击均不得再次�
 				providerRef: 'pending-remote',
 			})
 			expect(item.actions).toEqual(['verify'])
+			assert(a.requestKey, '待核实的远端请求必须有本地关联键')
 			expect(
 				p.database
 					.prepare('SELECT state FROM model_request WHERE request_key=?')
-					.get(a.requestKey!)?.state,
+					.get(a.requestKey)?.state,
 			).toBe('unknown')
 			const calls = h.requests.length
 			await h.restart()
@@ -428,8 +446,13 @@ it('S38 / R:613：只中止所选单图，下一张意见绑定另一尝试；�
 				)
 			try {
 				await expect.poll(() => running().length, { timeout: 5000 }).toBe(2)
-				const left = running().find((e) => e.assetId === 'cg-left')!
-				const right = running().find((e) => e.assetId === 'cg-right')!
+				const painting = running()
+				const left = painting.find((e) => e.assetId === 'cg-left')
+				const right = painting.find((e) => e.assetId === 'cg-right')
+				assert(
+					left?.sessionId && right?.sessionId,
+					'两张在绘图片都应绑定画师会话',
+				)
 				expect(left.sessionId).toBe(right.sessionId)
 				const { session: other } = await h.call('session.open', {
 					workId,
@@ -448,14 +471,14 @@ it('S38 / R:613：只中止所选单图，下一张意见绑定另一尝试；�
 				).rejects.toThrow()
 				const stopped = await h.call('session.send', {
 					workId,
-					sessionId: left.sessionId!,
+					sessionId: left.sessionId,
 					assetAttemptId: left.attemptId,
 					imageTiming: 'interrupt_one',
 					text: '只停左边这张。',
 				})
 				const later = await h.call('session.send', {
 					workId,
-					sessionId: right.sessionId!,
+					sessionId: right.sessionId,
 					assetAttemptId: right.attemptId,
 					imageTiming: 'next_image',
 					text: '下次保留桥上的石灯。',
@@ -572,8 +595,9 @@ it('C21 / R:610 / S43：直聊只发候选，在监修方保存新旧方案，�
 				decisionRef: { decisionKind: 'change_visual' },
 			})
 			const a = getAttempt(p, workId, binding.failedAttemptId)
+			assert(item.proposalId, '失败事项应指向改画面提案')
 			expect(
-				p.store.getProposal(item.proposalId!)?.summary.payload,
+				p.store.getProposal(item.proposalId)?.summary.payload,
 			).toMatchObject({
 				previousVisual: '石桥近景',
 				proposedVisual: '调整为带灯笼的远景',
@@ -611,7 +635,8 @@ it('C21 / R:610 / S43：直聊只发候选，在监修方保存新旧方案，�
 				status: 'adopted',
 				itemId: item.itemId,
 			})
-			const formal = p.store.getAsset(workId, assetId)!
+			const formal = p.store.getAsset(workId, assetId)
+			assert(formal?.currentContent, '采用候选应产生正式内容')
 			expect(
 				h.events.flatMap((e) =>
 					e.type === 'asset.changed' ? [e.payload] : [],
@@ -684,7 +709,11 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 			})
 			await h.settled()
 			const { item, binding } = await failure(h, assetId)
-			const proposalRef = item.decisionRef!
+			const proposalRef = item.decisionRef
+			assert(
+				proposalRef?.decisionKind === 'change_visual',
+				'采用候选前应有未决的改画面提案',
+			)
 			const adopted = await h
 				.call('bibleAssets.adoptCandidate', {
 					...binding,
@@ -967,13 +996,15 @@ it('G2 B5：新画面取代首个待批方案，批准的是刚刚展示的版�
 			await plan(h, p)
 			await start(h)
 			const { item, binding } = await failure(h, assetId)
-			const prior = item.decisionRef!
+			const prior = item.decisionRef
+			assert(prior, '生成新方案前应有旧提案')
 			expect(p.store.getProposal(prior.proposalId)?.status).toBe('pending')
 			const fresh = await h.call('workflow.asset.proposeVisual', {
 				...binding,
 				instruction: '改成提灯和石桥的远景。',
 			})
-			expect(fresh.item.decisionRef?.proposalId).toBe(fresh.proposalId)
+			assert(fresh.item.decisionRef, '新方案应有独立决策引用')
+			expect(fresh.item.decisionRef.proposalId).toBe(fresh.proposalId)
 			expect(fresh.proposalId).not.toBe(prior.proposalId)
 			expect(p.store.getProposal(prior.proposalId)?.status).toBe('expired')
 			expect(
@@ -992,7 +1023,7 @@ it('G2 B5：新画面取代首个待批方案，批准的是刚刚展示的版�
 			).rejects.toThrow()
 			await h.call(
 				'session.proposal.resolve',
-				bindDecision(fresh.item.decisionRef!, choice),
+				bindDecision(fresh.item.decisionRef, choice),
 			)
 			await h.idle()
 			expect(p.store.getAsset(workId, assetId)?.metadata.description).toBe(
@@ -1095,7 +1126,11 @@ for (const action of ['approve', 'retry', 'placeholder'] as const) {
 				expect(p.store.getAsset(workId, assetId)).toBeFalsy()
 				const attempt = getAttempt(p, workId, binding.failedAttemptId)
 				if (action === 'approve') {
-					const choice = bindDecision(item.decisionRef!, {
+					assert(
+						item.decisionRef?.decisionKind === 'change_visual',
+						'无正式图时也应能批准改画面',
+					)
+					const choice = bindDecision(item.decisionRef, {
 						assetId,
 						failedAttemptId: binding.failedAttemptId,
 						planRevision: attempt.input.planRevision,

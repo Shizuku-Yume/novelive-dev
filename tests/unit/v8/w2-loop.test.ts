@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { openPackage } from '@novelive/format/package/codec'
-import { expect, it, vi } from 'vitest'
+import { assert, expect, it, vi } from 'vitest'
 import { FileProgressStore } from '../../../apps/desktop/src/save-data'
 import { packageProgressId } from '../../../apps/desktop/src/save-data/package-writes'
 import type { CommandInput } from '../../../packages/creator/src/contract'
@@ -158,9 +158,10 @@ it('W2：从原书到首章发布，目录和插图分别批准、画风与造�
 			itemId: outline.itemId,
 			selection,
 		})
+		assert(outline.sessionId, '口头确认应发到目录门禁所在的会话')
 		const spoken = {
 			workId,
-			sessionId: outline.sessionId!,
+			sessionId: outline.sessionId,
 			decisionRef: outline.decisionRef,
 			text: '确认',
 		}
@@ -481,7 +482,8 @@ it.each([
 				.prepare(
 					'SELECT state,execution_ids,selection FROM decision WHERE decision_id=?',
 				)
-				.get(input.decisionId)!
+				.get(input.decisionId)
+			assert(interrupted, '断电前必须已写入决定')
 			expect(interrupted.state).toBe(state)
 			expect(JSON.parse(String(interrupted.selection))).toEqual(selection)
 			expect(p.store.getChapter(workId, chapterId)?.title).toBe(
@@ -580,14 +582,18 @@ it('S30：排队不抢占，立即切换等旧执行交槽，B 等确认时 A �
 					.prepare(
 						"SELECT execution_id,status FROM task_execution WHERE interrupt_reason='preempted'",
 					)
-					.get()!
+					.get()
+				assert(
+					typeof original?.execution_id === 'string',
+					'抢占后应留下原始执行标识',
+				)
 				expect(original.status).toBe('resumed')
 				expect(
 					p.database
 						.prepare(
 							'SELECT status FROM task_execution WHERE resumes_execution_id=?',
 						)
-						.all(original.execution_id!),
+						.all(original.execution_id),
 				).toEqual([{ status: 'delivered' }])
 				for (const e of h.events)
 					if (e.type === 'crew.queueChanged')
@@ -727,15 +733,18 @@ it('G2 m1 / S29：消息提交后断电，按原会话和执行派发一次', as
 			.listSessionEntries(session.sessionId)
 			.filter((entry) => entry.actor === 'user')
 		expect(saved).toHaveLength(1)
+		const { entryId } = saved[0]
 		const original = p.database
 			.prepare(
 				'SELECT execution_id,status,tail_entry_id FROM task_execution WHERE session_id=?',
 			)
 			.get(session.sessionId)
+		const executionId = original?.execution_id
+		assert(typeof executionId === 'string', '断电前消息须已关联待执行任务')
 		expect(original).toMatchObject({
 			execution_id: expect.any(String),
 			status: 'pending',
-			tail_entry_id: saved[0]!.entryId,
+			tail_entry_id: entryId,
 		})
 		expect(h.requests).toHaveLength(0)
 		await h.restart()
@@ -744,7 +753,7 @@ it('G2 m1 / S29：消息提交后断电，按原会话和执行派发一次', as
 				() =>
 					p.database
 						.prepare('SELECT status FROM task_execution WHERE execution_id=?')
-						.get(original!.execution_id!)?.status,
+						.get(executionId)?.status,
 			)
 			.toBe('delivered')
 		expect(h.requests).toHaveLength(1)
@@ -757,15 +766,13 @@ it('G2 m1 / S29：消息提交后断电，按原会话和执行派发一次', as
 					'SELECT execution_id,task_id FROM task_execution WHERE session_id=?',
 				)
 				.all(session.sessionId),
-		).toEqual([
-			{ execution_id: original!.execution_id, task_id: saved[0]!.entryId },
-		])
+		).toEqual([{ execution_id: executionId, task_id: entryId }])
 		expect(
 			p.store
 				.listSessionEntries(session.sessionId)
 				.filter((entry) => entry.actor === 'user')
 				.map((entry) => entry.entryId),
-		).toEqual([saved[0]!.entryId])
+		).toEqual([entryId])
 	})
 })
 
@@ -791,8 +798,12 @@ it('G2 m2 / S29：正式占位提交后断电，重启只补一次发布和原�
 			const resolution = p.database.prepare(
 				'SELECT claim_id,result_ref FROM asset_resolution WHERE failed_attempt_id=?',
 			)
-			const before = resolution.get(binding.failedAttemptId)!
-			expect(JSON.parse(String(before.result_ref))).toMatchObject({
+			const before = resolution.get(binding.failedAttemptId)
+			assert(
+				typeof before?.result_ref === 'string',
+				'正式占位应先持久化处理回执',
+			)
+			expect(JSON.parse(before.result_ref)).toMatchObject({
 				publicationPending: 1,
 			})
 			const formal = p.store.getAsset(workId, assetId)
@@ -1126,7 +1137,8 @@ it('S37：更新基准后，旧差分不能采用或消除过期标记', () =>
 				draftId: draft.draft.draftId,
 			}),
 		).rejects.toThrow()
-		const stale = p.store.getAsset(workId, assetId)!
+		const stale = p.store.getAsset(workId, assetId)
+		assert(stale, '画风更新后仍应保留旧素材')
 		expect(stale.status).toBe('stale')
 		await expect(
 			h.call('bibleAssets.adoptCandidate', {
@@ -1182,9 +1194,10 @@ it('S42：真实共享依赖去重、保留跨筛选选择；部分失败只重�
 			await h.idle()
 			const batch = await h.call('crew.rework.get', key)
 			expect(batch.status, JSON.stringify(batch)).toBe('partial_failure')
-			const bridge = batch.targets.find((t) => t.targetId === 'cg-bridge')!
-			const tree = batch.targets.find((t) => t.targetId === 'cg-tree')!
-			expect(bridge.status).toBe('success')
+			const bridge = batch.targets.find((t) => t.targetId === 'cg-bridge')
+			const tree = batch.targets.find((t) => t.targetId === 'cg-tree')
+			assert(tree?.executionId, '失败的树图应有原始执行记录')
+			expect(bridge?.status).toBe('success')
 			expect(tree.status).toBe('failed')
 			await expect(
 				h.call('crew.rework.retryFailed', { ...key, targetIds: ['cg-bridge'] }),
@@ -1199,9 +1212,9 @@ it('S42：真实共享依赖去重、保留跨筛选选择；部分失败只重�
 			expect(retried.targets.find((t) => t.targetId === 'cg-bridge')).toEqual(
 				bridge,
 			)
-			expect(
-				retried.targets.find((t) => t.targetId === 'cg-tree')!.executionId,
-			).not.toBe(tree.executionId)
+			const retry = retried.targets.find((t) => t.targetId === 'cg-tree')
+			assert(retry?.executionId, '重试应生成新执行')
+			expect(retry.executionId).not.toBe(tree.executionId)
 		},
 		(p, _, mode) => {
 			let first = true
@@ -1243,15 +1256,17 @@ it('C16：按原段切分，表情只落到所选演员图层，保留动作、�
 				],
 			},
 		)
-		await adoptStyledCharacter(h, p, body, 'teal', 'rin')
+		const portrait = await adoptStyledCharacter(h, p, body, 'teal', 'rin')
+		const styleRef = p.store.getAsset(workId, 'main_visual')?.currentContent
+		assert(styleRef, '表情派生应绑定已采用的画风')
 		const drawing = await registerPainterCandidate(p, {
 			workId,
 			volumeId,
 			assetId: face,
 			kind: 'expression',
 			baseAssetId: body,
-			baseRef: p.store.getAsset(workId, body)!.currentContent!,
-			styleRef: p.store.getAsset(workId, 'main_visual')!.currentContent,
+			baseRef: portrait.currentContent,
+			styleRef,
 			imageData: await picture('navy'),
 		})
 		await h.call('bibleAssets.adoptCandidate', {
@@ -1437,7 +1452,8 @@ it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章
 						before,
 						after,
 					)
-					const snapshot = input.inputRef.chapterSnapshotRef!
+					const snapshot = input.inputRef.chapterSnapshotRef
+					assert(snapshot, '制作中的任务应保留编辑前的章快照')
 					expect(input.inputRef.inputChapterRevision).toBe(1)
 					expect((await p.readFile(snapshot.path)).toString()).toContain(
 						firstLine,
@@ -1461,9 +1477,10 @@ it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章
 				.prepare(
 					"SELECT candidate_id,input_ref FROM asset_attempt WHERE asset_id='cg-stage' ORDER BY rowid",
 				)
-				.get()!
+				.get()
+			assert(typeof actual?.input_ref === 'string', '原稿候选必须保留绘制输入')
 			expect(actual.candidate_id).toBeTruthy()
-			expect(JSON.parse(String(actual.input_ref))).toMatchObject({
+			expect(JSON.parse(actual.input_ref)).toMatchObject({
 				inputChapterRevision: 1,
 				chapterSnapshotRef: { contentId: frozen },
 				styleSnapshotRef: { path: expect.any(String) },
@@ -1570,9 +1587,13 @@ it('S36 / restart_new：只重启被列出的在途图，用新章快照真正�
 				.prepare(
 					"SELECT input_ref,candidate_id FROM asset_attempt WHERE execution_id=? AND status='candidate'",
 				)
-				.get(execution)!
+				.get(execution)
+			assert(
+				typeof actual?.input_ref === 'string',
+				'重启后的新执行应记录实际绘制输入',
+			)
 			expect(actual.candidate_id).toBeTruthy()
-			const renewedInput = JSON.parse(String(actual.input_ref))
+			const renewedInput = JSON.parse(actual.input_ref)
 			expect(renewedInput.inputChapterRevision).toBe(2)
 			expect(
 				(await p.readFile(renewedInput.chapterSnapshotRef.path)).toString(),
@@ -1615,7 +1636,11 @@ it('S38 / S39：同类两图分别失败，同时提交原图与改画面，共�
 			expect(a.binding.failedAttemptId).not.toBe(b.binding.failedAttemptId)
 			const { binding } = a
 			const attempt = getAttempt(p, workId, binding.failedAttemptId)
-			const change = bindDecision(a.item.decisionRef!, {
+			assert(
+				a.item.decisionRef?.decisionKind === 'change_visual',
+				'原图重试应与改画面竞争同一失败事项',
+			)
+			const change = bindDecision(a.item.decisionRef, {
 				assetId: binding.assetId,
 				failedAttemptId: binding.failedAttemptId,
 				planRevision: attempt.input.planRevision,
@@ -1735,7 +1760,8 @@ it('C38 / S44：逐笔核对实际出站、只读备料和无工具落笔，缓�
 				),
 				'offline-text',
 			)
-			const cross = rows.find((r) => r.chapterId === null)!
+			const cross = rows.find((r) => r.chapterId === null)
+			assert(cross, '用量统计应能单列跨章请求')
 			expect(cross.role).toBe('archivist')
 			const writer = rows.filter((r) => r.role === 'writer')
 			expect(writer.map((r) => r.chapterId)).toEqual([chapterId, chapterId])
@@ -1810,9 +1836,11 @@ async function reviewAfterProduction(call: Call, workId: string) {
 	const original = { workId, chapterId: first.chapterId }
 	const saved = await call('production.playerChapter', original)
 	const images = (await call('canvas.get', { workId, kind: 'illustrations' }))
-		.illustrations!
+		.illustrations
+	assert(images?.length === 2, '回看前应有原书的两张插图')
 	const proposal = await call('workflow.outline.propose', { workId })
 	const item = await call('crew.item', { workId, itemId: proposal.itemId })
+	assert(item.decisionRef, '回看目录提案应有可提交的决定')
 	const selection = {
 		baseRevisions: before.baseRevisions,
 		moves: [
@@ -1826,10 +1854,7 @@ async function reviewAfterProduction(call: Call, workId: string) {
 	}
 	// A gate approval is not a signed review of the existing production.
 	await expect(
-		call(
-			'session.proposal.resolve',
-			bindDecision(item.decisionRef!, selection),
-		),
+		call('session.proposal.resolve', bindDecision(item.decisionRef, selection)),
 	).rejects.toThrow('请先预览改编范围变化的影响')
 	const stage = async (
 		ownerId: string,
@@ -1905,16 +1930,18 @@ async function reviewAfterProduction(call: Call, workId: string) {
 		first.chapterId,
 		second.chapterId,
 	])
+	assert(first.citation, '目录重排前应保留首章出处')
 	expect(
 		(
 			await call('source.resolveCitation', {
 				workId,
-				citation: first.citation!,
+				citation: first.citation,
 			})
 		).highlights[0].chapterId,
 	).toBe(first.chapterId)
 	const kept = (await call('canvas.get', { workId, kind: 'illustrations' }))
-		.illustrations!
+		.illustrations
+	assert(kept?.length === images.length, '取舍变更不应丢失插图')
 	for (const image of images)
 		expect(
 			kept.find((i) => i.illustrationId === image.illustrationId),
@@ -2098,10 +2125,11 @@ it('G3/20：真实注册表按修订验收标记提案，拒绝项不入库', as
 			{ id: expect.any(String), ...fade },
 		])
 		expect(pending.settings.customMarks).not.toHaveProperty('glow')
+		const [glowSuggestion, fadeSuggestion] = pending.chapter.markSuggestions
 		const request = { ...target, editorId: before.editorId }
 		const first = {
 			...request,
-			suggestionId: pending.chapter.markSuggestions[0]!.id,
+			suggestionId: glowSuggestion.id,
 			decision: 'accept' as const,
 		}
 		await expect(
@@ -2114,12 +2142,10 @@ it('G3/20：真实注册表按修订验收标记提案，拒绝项不入库', as
 			...first,
 			expectedRevision: pending.chapter.revision,
 		})
-		expect(accepted.markSuggestions).toEqual([
-			pending.chapter.markSuggestions[1],
-		])
+		expect(accepted.markSuggestions).toEqual([fadeSuggestion])
 		const second = {
 			...request,
-			suggestionId: pending.chapter.markSuggestions[1]!.id,
+			suggestionId: fadeSuggestion.id,
 			decision: 'reject' as const,
 		}
 		const rejected = await call('editor.resolveMark', {

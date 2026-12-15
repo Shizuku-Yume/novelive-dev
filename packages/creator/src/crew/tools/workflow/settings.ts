@@ -10,11 +10,11 @@ import {
 } from '../../../agent-runtime'
 import { commitDomainWrite, settingsChange } from '../../../domain/project'
 import {
+	commitPreferences,
 	effectiveWork,
 	evaluateWorkflowPlan,
 	preferences,
 	settingsRevision,
-	writePreferences,
 } from '../../../domain/settings'
 import {
 	ACCENT_HEX_RE,
@@ -135,24 +135,19 @@ export function createWorkflowUpdateWorkSettingsTool(
 					files: [[workFile.path, JSON.stringify(nextDoc, null, '\t') + '\n']],
 					record() {
 						signal?.throwIfAborted()
-						if (
-							preferences(ctx.project, ctx.workId).settingsRevision !==
-							baseline.settingsRevision
-						)
-							throw { code: 'stale_revision', message: '作品设置已更新。' }
-						writePreferences(ctx.project, ctx.workId, {
-							settingOverrides: overrides,
-						})
-						const targetRevision = ctx.project.store.getWork(
+						const { workRevision } = commitPreferences(
+							ctx.project,
 							ctx.workId,
-						)!.revision
+							{ settingOverrides: overrides },
+							baseline,
+						)
 						return recordExecutedAction(ctx.project, {
 							workId: ctx.workId,
 							sessionId: ctx.sessionId,
 							actionKind: 'workflow.update_work_settings',
 							targetKind: 'work',
 							targetId: ctx.workId,
-							targetRevision,
+							targetRevision: workRevision,
 							title: '更新作品设置',
 							summary,
 							change: settingsChange(
@@ -222,7 +217,7 @@ export function createWorkflowUpdateWorkSettingsTool(
 					summary: '正在校验参数并保存作品配置…',
 				}
 			}
-			const { settings, changedFields, proposalId } = result.details
+			const { settings, changedFields } = result.details
 			return {
 				kind: 'tool_result',
 				status: 'success',

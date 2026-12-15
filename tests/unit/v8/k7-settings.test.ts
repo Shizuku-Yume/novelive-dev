@@ -1,14 +1,7 @@
-import {
-	mkdir,
-	mkdtemp,
-	readdir,
-	readFile,
-	rm,
-	writeFile,
-} from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { createCreatorRuntime } from '../../../packages/creator/src/app'
 import type {
 	Command,
@@ -807,7 +800,8 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 				)
 				expect(allowed.model).toBe('text-a')
 				expect(JSON.stringify(allowed.messages)).toContain(own)
-				const tools = allowed.tools!.map((t) => t.function.name)
+				assert(allowed.tools, '编剧应收到本作可用的工具')
+				const tools = allowed.tools.map((t) => t.function.name)
 				expect(tools).toContain('writer_config_write')
 				expect(tools).not.toContain('bible_write')
 				expect(tools).not.toContain('rules_write')

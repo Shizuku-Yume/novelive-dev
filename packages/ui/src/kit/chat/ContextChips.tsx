@@ -1,8 +1,5 @@
-import { X } from 'lucide-react'
-import { scoped } from '../../i18n'
 import styles from './ContextChips.module.css'
-
-const t = scoped('kit')
+import { FocusChip } from './FocusChip'
 
 export interface ContextChipItem {
 	readonly id: string
@@ -34,22 +31,13 @@ export function ContextChips({
 			data-testid={testId}
 		>
 			{items.map((item) => (
-				<span key={item.id} className={styles.chip}>
-					{item.kind ? <span className={styles.kind}>{item.kind}</span> : null}
-					<span className={styles.label} title={item.label}>
-						{item.label}
-					</span>
-					{onRemove ? (
-						<button
-							type="button"
-							className={styles.remove}
-							aria-label={removeLabel ?? t('移除定位焦点')}
-							onClick={() => onRemove(item.id)}
-						>
-							<X size={12} strokeWidth={1.8} aria-hidden="true" />
-						</button>
-					) : null}
-				</span>
+				<FocusChip
+					key={item.id}
+					label={item.label}
+					category={item.kind}
+					removeLabel={removeLabel}
+					onRemove={onRemove ? () => onRemove(item.id) : undefined}
+				/>
 			))}
 		</div>
 	)

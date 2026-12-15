@@ -1,5 +1,5 @@
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import {
 	createAssetCandidateGroup,
 	registerPainterCandidate,
@@ -90,12 +90,13 @@ it('C08 / R:608：500 章按卷、状态与名称走不同游标；队列、展�
 		})
 		expect(search.total).toBe(3)
 		expect(search.rows.map((c) => c.seq)).toEqual([9, 222])
+		assert(search.nextCursor, '夜雨查询应有第 3 项')
 		expect(
 			(
 				await h.call('crew.chapters', {
 					workId,
 					query: '夜雨',
-					cursor: search.nextCursor!,
+					cursor: search.nextCursor,
 				})
 			).rows.map((c) => c.seq),
 		).toEqual([373])
@@ -249,10 +250,11 @@ it('C08 / C21 / R:608：录制回放完成出图和监修，再启动从门禁�
 			const restored = await h.call('crew.chapters', { workId })
 			expect(restored.rows).toEqual(page.rows)
 			expect(h.requests.length).toBe(count)
+			expect(item.proposalId).toBe(item.decisionRef.proposalId)
 			const timeline = await h.call('session.get', {
 				workId,
 				sessionId: item.sessionId,
-				proposalId: item.proposalId!,
+				proposalId: item.decisionRef.proposalId,
 				limit: 3,
 			})
 			expect(timeline.relatedProposals.map((p) => p.proposalId)).toContain(
@@ -360,10 +362,11 @@ it('K3：会话摘要和时间线按索引翻页，跨会话游标或锚点不�
 		})
 		expect(first.sessions).toHaveLength(13)
 		expect(first.groupCounts).toEqual([{ role: 'writer', count: 72 }])
+		assert(first.nextCursor, '72 个编剧会话应有下一页')
 		const next = await h.call('session.list', {
 			...list,
 			statuses: [...list.statuses],
-			cursor: first.nextCursor!,
+			cursor: first.nextCursor,
 		})
 		expect(
 			new Set([...first.sessions, ...next.sessions].map((s) => s.sessionId))
@@ -385,10 +388,11 @@ it('K3：会话摘要和时间线按索引翻页，跨会话游标或锚点不�
 		expect(recent.entries.map((e) => e.entryId)).toEqual(
 			records.slice(-9).map((e) => e.entryId),
 		)
+		assert.exists(recent.nextBeforeSeq, '最近 9 条之前还有记录')
 		const previous = await h.call('session.get', {
 			workId,
 			sessionId,
-			beforeSeq: recent.nextBeforeSeq!,
+			beforeSeq: recent.nextBeforeSeq,
 			limit: 4,
 		})
 		expect(previous.entries.map((e) => e.entryId)).toEqual(
@@ -563,7 +567,8 @@ it('C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关�
 		expect(facts.relations.map((r) => r.description)).toEqual([
 			'沿石桥同行的搭档',
 		])
-		const rin = facts.details!.bible.character[0]
+		assert(facts.details, '凛应有角色设定')
+		const rin = facts.details.bible.character[0]
 		expect(rin).toMatchObject({
 			name: '凛',
 			originalName: '凜',
@@ -629,11 +634,12 @@ it('C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关�
 				references: [{ path: 'garden.webp', description: '石桥构图' }],
 			},
 		])
+		assert(facts.asset?.assetId === person, '应上传至凛的原立绘')
 		for (const kind of ['full_body', 'face'] as const) {
 			await h.call('bibleAssets.uploadReference', {
 				workId,
 				assetId: person,
-				targetRevision: facts.asset!.revision,
+				targetRevision: facts.asset.revision,
 				referenceKind: kind,
 				filename: kind + '.png',
 				note: '保留银色发饰。',
@@ -648,13 +654,13 @@ it('C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关�
 			['full_body', '保留银色发饰。'],
 			['face', '保留银色发饰。'],
 		])
-		expect(afterRefs.asset?.revision).toBe(facts.asset!.revision)
+		expect(afterRefs.asset?.revision).toBe(facts.asset.revision)
 		expect(afterRefs.uses).toEqual(facts.uses)
 		expect(afterRefs.relations.map((r) => r.description)).toContain(
 			'沿石桥同行的搭档',
 		)
 		expect(afterRefs.details?.bible.character[0].id).toBe('rin')
-		expect(afterRefs.asset?.currentContent).toEqual(facts.asset!.currentContent)
+		expect(afterRefs.asset?.currentContent).toEqual(facts.asset.currentContent)
 		const pendingGroup = createAssetCandidateGroup(p, workId, [base])
 		const ids = []
 		for (const color of ['red', 'orange', 'green', 'purple', 'gold']) {
@@ -681,13 +687,13 @@ it('C17 / C18 / C20 / R:611 / R:612 / R:613：分卷、截至章节、真实关�
 				currentContent: original.currentContent,
 			},
 		])
-		expect(list.nextCursor).toBeTruthy()
+		assert(list.nextCursor, '应可翻页查看庭院变体')
 		const next = await h.call('bibleAssets.list', {
 			workId,
 			domain: 'assets',
 			query: 'courtyard',
 			limit: 1,
-			cursor: list.nextCursor!,
+			cursor: list.nextCursor,
 		})
 		expect(next.assets.map((a) => a.assetId)).toEqual([variant])
 		expect(next.nextCursor).toBeNull()

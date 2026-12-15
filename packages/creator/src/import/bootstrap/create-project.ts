@@ -4,8 +4,11 @@ import { formatVersion, projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../app/import-errors'
 import { indexImportedSource } from '../../domain/source'
 import { isFsError } from '../../fs-error'
-import { hasWorkStartedProduction, Project } from '../../project'
-import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
+import {
+	hasWorkStartedProduction,
+	Project,
+	seedImportedWorkInDomainDb,
+} from '../../project'
 import { assertContainedPath } from '../paths'
 import { writeTxtLayout } from '../txt'
 import {

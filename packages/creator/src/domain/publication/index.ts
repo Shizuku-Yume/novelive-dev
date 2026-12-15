@@ -178,13 +178,17 @@ function projection(
 		)
 }
 type Policy = 'inspect' | 'production' | 'text' | 'draft' | 'asset'
+export type PublishedChapter = Publication & { publicationId: string }
+type PublishResult =
+	| { changed: false; publication: Publication }
+	| { changed: true; publication: PublishedChapter }
 export async function publishChapter(
 	project: DomainProject,
 	ref: ChapterRef,
 	policy: Policy,
 	expectedRevision?: number,
 	signal?: AbortSignal,
-) {
+): Promise<PublishResult> {
 	const { volumeId, workId, chapterId } = ref
 	return withResourceLock(
 		project,
@@ -198,7 +202,7 @@ export async function publishChapter(
 			const current = snapshot(db, workId, chapterId)
 			const old = current?.publication
 			const missing = new Set<string>()
-			const unchanged = () => ({
+			const unchanged = (): PublishResult => ({
 				changed: false,
 				publication: {
 					...(old ?? {
@@ -408,7 +412,7 @@ export async function publishChapter(
 			)
 				return unchanged()
 			const publicationId = randomUUID()
-			const publication: Publication = {
+			const publication: PublishedChapter = {
 				publicationId,
 				chapterRevision: revision,
 				published: true,
@@ -418,7 +422,7 @@ export async function publishChapter(
 			}
 			return commitDomainWrite(project, {
 				files,
-				record() {
+				record(): PublishResult {
 					signal?.throwIfAborted()
 					const same = db
 						.prepare(

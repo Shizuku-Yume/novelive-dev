@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { compileScript } from '@novelive/format/script'
 import sharp from 'sharp'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { createCreatorRuntime } from '../../../packages/creator/src/app/host'
 import type {
 	Command,
@@ -200,7 +200,8 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 					placeholderIds: [assetId],
 				},
 			})
-			const old = result.publication!.publicationId!
+			const old = result.publication?.publicationId
+			assert(old, '占位发布应产生可绑定的发布标识')
 			expect(await h.call('workflow.asset.skip', binding)).toEqual(result)
 			const row = (
 				await h.call('crew.chapters', { workId, status: 'needs_attention' })
@@ -223,7 +224,8 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 			const placeholder = await viewer.player()
 			expect(placeholder.publication).toEqual(result.publication)
 			compile(placeholder)
-			const entry = placeholder.registry.entries.find((e) => e.id === assetId)!
+			const entry = placeholder.registry.entries.find((e) => e.id === assetId)
+			assert(entry, '播放器注册表应包含占位图')
 			const bytes = await readFile(join(viewer.runtime.cacheDir, entry.path))
 			expect(await sharp(bytes).metadata()).toMatchObject({
 				format: 'webp',
@@ -243,11 +245,11 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 				).contentId,
 			).toBe(hash)
 			const ref1 = await playtest()
-			expect(ref1?.decisionKind).toBe('playtest')
+			assert(ref1?.decisionKind === 'playtest', '占位发布应可试玩')
 			await expect(
 				h.call(
 					'session.proposal.resolve',
-					bindDecision(ref1!, { publicationId: '看错的发布' }),
+					bindDecision(ref1, { publicationId: '看错的发布' }),
 				),
 			).rejects.toThrow()
 			const replacement = await upload(
@@ -257,6 +259,7 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 				binding.expectedRevision + 1,
 			)
 			const current = await h.call('workflow.publication', target)
+			assert(current.publicationId, '替换占位图后应重新发布')
 			expect(current.publicationId).not.toBe(old)
 			expect(current.placeholderIds).toEqual([])
 			expect(
@@ -272,11 +275,12 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 			await expect(
 				h.call(
 					'session.proposal.resolve',
-					bindDecision(ref1!, { publicationId: old }),
+					bindDecision(ref1, { publicationId: old }),
 				),
 			).rejects.toThrow()
 			const ref2 = await playtest()
-			expect(ref2?.proposalId).not.toBe(ref1?.proposalId)
+			assert(ref2?.decisionKind === 'playtest', '替换占位图后应重新确认试玩')
+			expect(ref2.proposalId).not.toBe(ref1.proposalId)
 			const before = p.database
 				.prepare(
 					'SELECT attempt_id FROM asset_attempt WHERE work_id=? ORDER BY rowid',
@@ -284,7 +288,7 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 				.all(workId)
 			await h.call(
 				'session.proposal.resolve',
-				bindDecision(ref2!, { publicationId: current.publicationId! }),
+				bindDecision(ref2, { publicationId: current.publicationId }),
 			)
 			await h.idle()
 			expect(
@@ -308,8 +312,12 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 				.prepare(
 					'SELECT asset_refs FROM chapter_publication WHERE publication_id=?',
 				)
-				.get(old)!
-			expect(JSON.parse(String(previous.asset_refs))[0].contentId).toBe(hash)
+				.get(old)
+			assert(
+				typeof previous?.asset_refs === 'string',
+				'旧发布应保留冻结的占位图引用',
+			)
+			expect(JSON.parse(previous.asset_refs)[0].contentId).toBe(hash)
 			expect(() =>
 				p.database
 					.prepare(
@@ -478,7 +486,8 @@ it('S43：在实际舞台改句重编译，正式换表情才更新发布与热�
 		})
 		expect(revised.registry.entries).toEqual(initial.registry.entries)
 		expect(revised.script).toContain('雨已经停了。 #1111')
-		const styleRef = p.store.getAsset(workId, 'main_visual')!.currentContent!
+		const styleRef = p.store.getAsset(workId, 'main_visual')?.currentContent
+		assert(styleRef, '生成未采用候选时应绑定正式画风')
 		const unadopted = await registerPainterCandidate(p, {
 			workId,
 			volumeId,
@@ -615,10 +624,11 @@ it('S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交�
 					description: '雨后石桥的近景 · cg-late',
 				},
 			})
+			assert(attempt.groupId && attempt.candidateId, '迟到的旧稿应进入候选组')
 			const pendingGroup = await h.call('bibleAssets.candidates', {
 				workId,
 				assetId,
-				groupId: attempt.groupId!,
+				groupId: attempt.groupId,
 			})
 			expect(pendingGroup.candidates).toMatchObject([
 				{
@@ -631,7 +641,7 @@ it('S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交�
 				h.call('bibleAssets.adoptCandidate', {
 					workId,
 					assetId,
-					candidateId: attempt.candidateId!,
+					candidateId: attempt.candidateId,
 					targetRevision: 1,
 				}),
 			).rejects.toThrow()
@@ -655,7 +665,7 @@ it('S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交�
 					await h.call('bibleAssets.candidates', {
 						workId,
 						assetId,
-						groupId: attempt.groupId!,
+						groupId: attempt.groupId,
 					})
 				).candidates,
 			).toMatchObject([
@@ -733,9 +743,11 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 				(i) => i.decisionRef?.decisionKind === 'playtest',
 			)?.decisionRef
 		const ref1 = await playtest()
-		expect(ref1?.decisionKind).toBe('playtest')
+		assert(ref1?.decisionKind === 'playtest', '首章发布应可试玩')
 		await using viewer = await host(p)
 		const pub1 = await viewer.player()
+		const previousId = pub1.publication?.publicationId
+		assert(previousId, '首次试玩应绑定原造型发布')
 		expect(pub1.publication).toMatchObject({
 			published: true,
 			playable: true,
@@ -744,7 +756,8 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 		expect(pub1.registry.entries[0].path).toContain(
 			initialOutfit.currentContent.contentId,
 		)
-		const styleAsset = p.store.getAsset(workId, 'main_visual')!
+		const styleAsset = p.store.getAsset(workId, 'main_visual')
+		assert(styleAsset?.currentContent, '替换前应存在正式画风')
 		const newStyle = await h
 			.call('bibleAssets.replaceUpload', {
 				workId,
@@ -757,13 +770,11 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 		expect(newStyle.staleDependentAssetIds).toEqual([role])
 		expect(p.store.getAsset(workId, role)?.status).toBe('stale')
 		// 过期不拆毁既有可玩发布，也不能把过期造型当最新成果重发。
-		expect((await viewer.player()).publication?.publicationId).toBe(
-			pub1.publication?.publicationId,
-		)
+		expect((await viewer.player()).publication?.publicationId).toBe(previousId)
 		expect(await publishChapter(p, ref, 'production', 1)).toMatchObject({
 			changed: false,
 			publication: {
-				publicationId: pub1.publication?.publicationId,
+				publicationId: previousId,
 				missingRefs: [role],
 			},
 		})
@@ -779,9 +790,9 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 			metadata: { styleRef: newStyle.currentContent },
 		})
 		const pub2 = await viewer.player()
-		expect(pub2.publication?.publicationId).not.toBe(
-			pub1.publication?.publicationId,
-		)
+		const currentId = pub2.publication?.publicationId
+		assert(currentId, '更新造型后应发布新版本')
+		expect(currentId).not.toBe(previousId)
 		expect(pub2.registry.entries[0].path).toContain(
 			refreshedOutfit.currentContent.contentId,
 		)
@@ -789,16 +800,15 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 		await expect(
 			h.call(
 				'session.proposal.resolve',
-				bindDecision(ref1!, {
-					publicationId: pub1.publication!.publicationId!,
-				}),
+				bindDecision(ref1, { publicationId: previousId }),
 			),
 		).rejects.toThrow()
 		const ref2 = await playtest()
-		expect(ref2?.proposalId).not.toBe(ref1?.proposalId)
+		assert(ref2?.decisionKind === 'playtest', '新造型发布应重新确认试玩')
+		expect(ref2.proposalId).not.toBe(ref1.proposalId)
 		await h.call(
 			'session.proposal.resolve',
-			bindDecision(ref2!, { publicationId: pub2.publication!.publicationId! }),
+			bindDecision(ref2, { publicationId: currentId }),
 		)
 		await h.idle()
 		expect(
@@ -806,10 +816,10 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 				.prepare(
 					'SELECT status,publication_id FROM gate_part WHERE publication_id=?',
 				)
-				.get(pub2.publication!.publicationId!),
+				.get(currentId),
 		).toMatchObject({
 			status: 'accepted',
-			publication_id: pub2.publication!.publicationId!,
+			publication_id: currentId,
 		})
 	})
 })
@@ -880,10 +890,14 @@ for (const action of ['placeholder', 'upload', 'retry', 'stopped'] as const) {
 				} else await h.call('workflow.asset.usePlaceholder', binding)
 				const current = await h.call('workflow.publication', target)
 				expect(current.playable).toBe(true)
+				assert(current.publicationId, '首章可玩时应有发布标识')
 				const playtest = (await h.call('crew.items', { workId })).items.find(
 					(i) => i.decisionRef?.decisionKind === 'playtest',
 				)?.decisionRef
-				expect(playtest?.decisionKind).toBe('playtest')
+				assert(
+					playtest?.decisionKind === 'playtest',
+					'素材恢复后应可确认首章试玩',
+				)
 				if (action === 'retry') {
 					const before = await h.call('crew.queue', {})
 					expect((await h.call('workflow.publication', second)).published).toBe(
@@ -914,7 +928,7 @@ for (const action of ['placeholder', 'upload', 'retry', 'stopped'] as const) {
 				}
 				const { receipt } = await h.call(
 					'session.proposal.resolve',
-					bindDecision(playtest!, { publicationId: current.publicationId! }),
+					bindDecision(playtest, { publicationId: current.publicationId }),
 				)
 				expect(receipt.status).not.toBe('waiting')
 				const queue = await h.idle()
@@ -979,18 +993,20 @@ it('G2 B7 / S41：真实 CG 派发使用正式画风身份，画风变更标记�
 			await scene(p, '@cg cg-bridge\n: 夜雨。 #1111')
 			await plan(h, p)
 			await start(h)
-			const style = p.store.getAsset(workId, 'main_visual')!
-			const image = p.store.getAsset(workId, assetId)!
-			expect(style.currentContent?.contentId).toMatch(/^[a-f0-9]{64}$/u)
-			expect(image.status).toBe('drawn')
-			expect(image.metadata.styleRef).toEqual(style.currentContent)
+			const style = p.store.getAsset(workId, 'main_visual')
+			assert(style?.currentContent, '派发前应有正式画风')
+			const image = p.store.getAsset(workId, assetId)
+			expect(style.currentContent.contentId).toMatch(/^[a-f0-9]{64}$/u)
+			expect(image?.status).toBe('drawn')
+			expect(image?.metadata.styleRef).toEqual(style.currentContent)
 			const attempt = p.database
 				.prepare('SELECT input_ref FROM asset_attempt WHERE asset_id=?')
-				.get(assetId)!
-			const frozen = JSON.parse(String(attempt.input_ref))
+				.get(assetId)
+			assert(typeof attempt?.input_ref === 'string', '派发应冻结实际绘制输入')
+			const frozen = JSON.parse(attempt.input_ref)
 			expect(frozen.styleRef).toEqual(style.currentContent)
 			expect(frozen.styleSnapshotRef?.contentId).not.toBe(
-				style.currentContent?.contentId,
+				style.currentContent.contentId,
 			)
 			const snapshotBytes = await p.readFile(frozen.styleSnapshotRef.path)
 			expect(createHash('sha256').update(snapshotBytes).digest('hex')).toBe(
@@ -1025,7 +1041,8 @@ it('G2 B7 / S41：旧正式画风下生成的候选仅保留，不得写入', as
 			},
 		)
 		const original = await adoptStyledCharacter(h, p, role, 'blue', 'rin')
-		const style = p.store.getAsset(workId, 'main_visual')!
+		const style = p.store.getAsset(workId, 'main_visual')
+		assert(style?.currentContent, '候选图应绑定修改前的正式画风')
 		const candidate = await registerPainterCandidate(p, {
 			workId,
 			volumeId,

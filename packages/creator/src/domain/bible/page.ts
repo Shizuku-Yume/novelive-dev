@@ -153,7 +153,7 @@ export function biblePage(project: DomainProject, input: List) {
 		.all(...values, ...params, limit + 1) as unknown as Row[]
 	const more = page.length > limit
 	if (more) page.pop()
-	const last = page.at(-1)
+	const last = page[limit - 1]
 	const resolved: ResolvedBible = {
 		character: [],
 		location: [],
@@ -175,32 +175,34 @@ export function biblePage(project: DomainProject, input: List) {
 	const registry: AssetRegistry = { formatVersion, entries: [] }
 	const registryProvenance: BibleAssetsListOutput['registryProvenance'] = {}
 	const assets = []
-	for (const row of page) {
-		if (row.domain === 'asset') {
-			const asset = project.store.getAsset(workId, row.id)!
-			const reg = db
-				.prepare(
-					"SELECT body,scope FROM bible_object WHERE scope IN (?,?,?) AND domain='asset-registry' AND object_id=? ORDER BY length(scope) DESC LIMIT 1",
-				)
-				.get(...scopes, row.id)
-			if (reg) {
-				registry.entries.push(JSON.parse(String(reg.body)))
-				registryProvenance[row.id] = scopeName(String(reg.scope))
-			}
-			const pendingCount = Number(
-				db
-					.prepare(
-						`SELECT count(*) n FROM asset_candidate c JOIN asset_candidate_target t USING(work_id,asset_id,group_id) WHERE c.work_id=? AND c.asset_id=? AND t.decision='pending' AND c.state='pending'`,
-					)
-					.get(workId, row.id)?.n,
+	const artIds = page
+		.filter((row) => row.domain === 'asset')
+		.map((row) => row.id)
+	for (const asset of project.store.listAssets(workId, { assetIds: artIds })) {
+		const { assetId } = asset
+		const reg = db
+			.prepare(
+				"SELECT body,scope FROM bible_object WHERE scope IN (?,?,?) AND domain='asset-registry' AND object_id=? ORDER BY length(scope) DESC LIMIT 1",
 			)
-			assets.push({ asset, pendingCount })
-		} else {
-			const key = row.domain as BibleCollectionName
-			const body = visibleFields(project, workId, row.body, cutoff)
-			;(resolved[key] as Array<Record<string, unknown>>).push(body)
-			resolved.provenance[key][row.id] = scopeName(row.scope)
+			.get(...scopes, assetId)
+		if (reg) {
+			registry.entries.push(JSON.parse(String(reg.body)))
+			registryProvenance[assetId] = scopeName(String(reg.scope))
 		}
+		const pendingCount = Number(
+			db
+				.prepare(
+					`SELECT count(*) n FROM asset_candidate c JOIN asset_candidate_target t USING(work_id,asset_id,group_id) WHERE c.work_id=? AND c.asset_id=? AND t.decision='pending' AND c.state='pending'`,
+				)
+				.get(workId, assetId)?.n,
+		)
+		assets.push({ asset, pendingCount })
+	}
+	for (const row of page.filter((entry) => entry.domain !== 'asset')) {
+		const key = row.domain as BibleCollectionName
+		const body = visibleFields(project, workId, row.body, cutoff)
+		;(resolved[key] as Array<Record<string, unknown>>).push(body)
+		resolved.provenance[key][row.id] = scopeName(row.scope)
 	}
 	return {
 		work,
@@ -209,7 +211,7 @@ export function biblePage(project: DomainProject, input: List) {
 		registry,
 		registryProvenance,
 		assets,
-		nextCursor: more ? `${last!.domain}:${last!.id}` : null,
+		nextCursor: more ? `${last.domain}:${last.id}` : null,
 	}
 }
 export function assetUses(

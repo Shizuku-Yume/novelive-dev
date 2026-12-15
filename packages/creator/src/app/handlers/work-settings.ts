@@ -19,7 +19,7 @@ import {
 import {
 	effectiveWork,
 	ensureRevision,
-	preferences,
+	type Preferences,
 	settingsRevision,
 	writePreferences,
 } from '../../domain/settings'
@@ -31,7 +31,9 @@ function workSettings(
 	doc: Work,
 	config: CrewConfigLike,
 ): CommandOutput<'workSettings.get'> {
-	const prefs = preferences(project, workId)
+	const work = project.store.getWork(workId)
+	if (!work) throw new DomainProjectError('not_found', '找不到作品。', workId)
+	const prefs: Preferences = work.metadata
 	const current = effectiveWork(doc, prefs, config.creationDefaults)
 	const {
 		adaptation,
@@ -46,7 +48,7 @@ function workSettings(
 	} = current.settings
 	const plan = evaluateWorkflowPlan(project, {
 		workId,
-		volumeId: project.store.getWork(workId)!.volumeId,
+		volumeId: work.volumeId,
 	})
 	return {
 		revision: settingsRevision(prefs, plan.planRevision, [

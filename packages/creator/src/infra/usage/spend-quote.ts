@@ -1,6 +1,14 @@
 import sharp from 'sharp'
 import { reserveTokenFields } from './reservation'
 
+export type SpendGuard = (
+	request: Request,
+	send: (
+		request: Request,
+		quote: Awaited<ReturnType<typeof quoteSpend>>,
+	) => Promise<Response>,
+) => Promise<Response>
+
 export class SpendBudgetError extends Error {
 	readonly code = 'invalid_config'
 

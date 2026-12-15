@@ -76,13 +76,6 @@
 	width: var(--kv-label-w-wide);
 	flex: none;
 }
-.searchList {
-	max-height: var(--pane-w-320);
-}
-.long {
-	overflow-wrap: anywhere;
-	word-break: break-word;
-}
 .roleHeader {
 	display: flex;
 	align-items: center;

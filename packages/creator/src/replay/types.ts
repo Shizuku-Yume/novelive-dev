@@ -1,4 +1,4 @@
-import type { projectSpend } from '../usage'
+import type { SpendGuard } from '../infra/usage'
 
 export type ReplayMode = 'record' | 'replay' | 'strict'
 export type ReplayFault =
@@ -20,7 +20,7 @@ export interface ReplayOptions {
 	reuseRecorded?: boolean
 	reportMissing?: boolean
 	ignoreRecordedFailures?: boolean
-	spend?: ReturnType<typeof projectSpend>
+	spend?: SpendGuard
 	/**
 	 * Recording-harness CSV log path. When set, cassette recording appends
 	 * one row per POST with the reserved/quoted token and image counts so

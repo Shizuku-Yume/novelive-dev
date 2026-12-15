@@ -4,8 +4,7 @@ import { projectFiles } from '@novelive/format/model'
 import { ImportFailureError, importFailure } from '../../app/import-errors'
 import { createPresetWorkflowSteps } from '../../crew'
 import { auditedTransaction } from '../../domain/project'
-import { Project } from '../../project'
-import { seedImportedWorkInDomainDb } from '../../project/series/crew-seed'
+import { Project, seedImportedWorkInDomainDb } from '../../project'
 import { type WrittenVolumeLayout, writeTxtLayout } from '../txt'
 
 import {

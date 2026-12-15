@@ -12,7 +12,7 @@ import {
 	roleModelDefaults,
 	type TextSlot,
 } from '../contract/config-schema'
-import { type UsageConnection, withTextSlot } from '../usage'
+import { type UsageConnection, withTextSlot } from '../infra/usage'
 import { catalogCapabilities } from './catalog'
 export const defaultProduction: ProductionSettings = {
 	roleModels: {},

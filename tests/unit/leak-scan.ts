@@ -1,3 +1,11 @@
+import { readFileSync } from 'node:fs'
+import {
+	commandErrorCodes,
+	crewErrorCodes,
+	importErrorCodes,
+	shareErrorCodes,
+	stateErrorCodes,
+} from '../../packages/creator/src/contract/errors'
 import { ALL_CREW_TOOL_NAMES } from '../../packages/creator/src/crew/tools'
 
 export type Jsonish =
@@ -242,4 +250,81 @@ export function scanDtoForLeaks(node: Jsonish): string[] {
 		}
 	}
 	return leaks
+}
+
+export const renderedLocales = ['zh-CN', 'zh-TW', 'en', 'ja'] as const
+export type RenderedLocale = (typeof renderedLocales)[number]
+
+const renderedErrorCodes = new RegExp(
+	'\\b(?:' +
+		[
+			...new Set(
+				[
+					...commandErrorCodes,
+					...crewErrorCodes,
+					...importErrorCodes,
+					...stateErrorCodes,
+					...shareErrorCodes,
+				].filter((code) => code.includes('_')),
+			),
+			'ENOENT',
+			'EACCES',
+			'EPERM',
+			'ECONNREFUSED',
+			'ETIMEDOUT',
+			'SQLITE_\\w+',
+			'TypeError',
+			'SyntaxError',
+		].join('|') +
+		')\\b',
+	'u',
+)
+
+const renderedOnly = [
+	{
+		label: '未处理的错误栈',
+		re: /^\s*(?:Error|[A-Z][A-Za-z]+Error)\s*:\s+\S|^[ \t]+at\s+[\w.]+\s+\([^\r\n]+:\d+:\d+\)/mu,
+	},
+	{
+		label: '原始 JSON',
+		re: /\{\s*"[^"\r\n]+(?:"\s*:|"\s*$)|"(?:[^"\\\r\n]|\\.)+"\s*:|^\s*(?:\{\s*\}|\[\s*(?:"|\{|(?:true|false|null|-?\d+(?:\.\d+)?)(?=\s*[,\]])|\]))|(?:详情|詳情|詳細|Details)\s*[:：]\s*\[\s*(?:[\]"{]|true|false|null|-?\d)/mu,
+	},
+	{ label: '英文内部错误码', re: renderedErrorCodes },
+	{
+		label: '内部字段名',
+		re: /\b(?:attemptId|publicationId|requestKey|executionId|bindingRef|providerRef|sourceExecutionId|retry_approved_at|reasoning_content|tool_calls|tool_call_id)\b/u,
+	},
+	{
+		label: '内部路径或素材键',
+		re: /\b(?:cg|bg|asset)-ch\d{3,}(?:-[a-z\d]+)*\b|\b[a-z][a-z\d_-]+\/[a-z\d_-]+\/[a-z\d_-]+\b/u,
+	},
+] as const
+
+/**
+ * 对真实渲染的文本检查，不给可见文案应用 DTO 机读字段白名单。
+ * 英文界面可有正常英文句子；JSON、工具、内部字段、编号及错误码仍照查。
+ * 结果只输出规则和行号，避免把泄漏原值带进测试日志。
+ */
+export function scanRenderedCopy(text: string) {
+	const rules = [
+		...LEAK_FORBIDDEN_RES.filter(
+			({ label }) =>
+				label !== '资产键' && label !== '错误码' && label !== '英文成句',
+		),
+		...renderedOnly,
+		...LEAK_TOOL_NAME_RES,
+	]
+	return rules.flatMap(({ label, re }) => {
+		const match = re.exec(text)
+		return match
+			? [{ label, line: text.slice(0, match.index).split('\n').length }]
+			: []
+	})
+}
+
+// node --import tsx tests/unit/leak-scan.ts < rendered-copy.txt
+if (import.meta.main) {
+	const findings = scanRenderedCopy(readFileSync(0, 'utf8'))
+	for (const { label, line } of findings) console.error(`${line}: ${label}`)
+	process.exitCode = findings.length ? 1 : 0
 }

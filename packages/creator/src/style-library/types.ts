@@ -12,7 +12,6 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import type { RenderImage, TextConnection } from '../models'
-import type { StyleLibraryStore } from './store'
 
 /**
  * 画风库数据类型（style.json 的形状）与分析步骤的上下文接口。
@@ -327,6 +326,46 @@ export type StepProgress = (update: {
 export type UsageRecorder = {
 	text(model: string, usage: Usage, source?: object): void
 	image(model: string, imageCount: number, source?: object): void
+}
+
+export interface StyleLibraryStore {
+	list(): Promise<StyleRecord[]>
+	get(styleId: string): Promise<StyleRecord>
+	create(input: {
+		name: string
+		userDescription?: string
+		negativePrompts?: string[]
+		adopted?: {
+			bytes: Uint8Array
+			assetType: StyleReferenceRecord['assetType']
+		}[]
+	}): Promise<StyleRecord>
+	/**
+	 * 唯一写路径：调用方改字段，store 原子落盘。per-style 串行化，
+	 * 同一画风的并发命令不会写出撕裂的 style.json。
+	 */
+	update(
+		styleId: string,
+		mutate: (style: StyleRecord) => void,
+	): Promise<StyleRecord>
+	addReference(
+		styleId: string,
+		input: { fileName: string; bytes: Uint8Array },
+	): Promise<StyleRecord>
+	removeReference(styleId: string, referenceId: string): Promise<StyleRecord>
+	addTrial(
+		styleId: string,
+		input: {
+			trial: StyleTrial
+			imageBytes: Uint8Array
+			characterRefBytes?: Uint8Array
+		},
+	): Promise<StyleRecord>
+	/** 解析画风目录内相对路径为绝对路径；越界抛 not_found。 */
+	referenceFilePath(styleId: string, file: string): string
+	styleDir(styleId: string): string
+	/** 返回目录绝对路径；删除动作（回收站）由调用方做。 */
+	remove(styleId: string): Promise<string>
 }
 
 /**

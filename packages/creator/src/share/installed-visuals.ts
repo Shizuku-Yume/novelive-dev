@@ -5,8 +5,7 @@ import { projectFiles } from '@novelive/format/model'
 import { type CacheCopyMemo, contentCopy } from '../cache-copy'
 import { assertRealpathContained, isProjectRelativePath } from '../containment'
 import { existing } from '../fs-error'
-import { Project } from '../project'
-import { resolveWorkMainVisualPath } from '../project/series/main-visual'
+import { Project, resolveWorkMainVisualPath } from '../project'
 
 // 与 project/library.ts 同一种记忆化：`path:mtimeMs:size` 为键，
 // 未变化的主视觉绝不重读重哈希（列表随书库页轮询反复调用）。

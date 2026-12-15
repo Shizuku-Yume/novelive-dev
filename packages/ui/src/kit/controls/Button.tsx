@@ -1,6 +1,7 @@
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import styles from './Button.module.css'
+import spinnerStyles from './Spinner.module.css'
 
 export type ButtonVariant =
 	| 'primary'
@@ -46,7 +47,7 @@ export function Spinner({
 }) {
 	return (
 		<LoaderCircle
-			className={[styles.spin, className].filter(Boolean).join(' ')}
+			className={[spinnerStyles.spin, className].filter(Boolean).join(' ')}
 			size={size}
 			strokeWidth={1.8}
 			aria-hidden="true"

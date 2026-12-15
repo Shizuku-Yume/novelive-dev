@@ -197,6 +197,13 @@
 	margin: 0;
 }
 
+.secret {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--space-1);
+	align-items: center;
+}
+
 .group {
 	display: flex;
 	flex-wrap: wrap;

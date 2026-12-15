@@ -115,11 +115,11 @@ function getNormalizedPath(root, result) {
 }
 
 function isTokensFile(filePath) {
-	return /(?:^|\/)tokens\.css$/.test(filePath)
+	return /(?:^|\/)packages\/ui\/src\/styles\/tokens\.css$/.test(filePath)
 }
 
 function isAllowedScrollbarFile(filePath) {
-	return /(?:^|\/)packages\/ui\/src\/(?:styles\/base\.css|components\/ScrollArea\.module\.css|kit(?:\/[^/]+)*\/(?:ScrollArea|OverlayScrollbar)\.module\.css)$/.test(
+	return /(?:^|\/)packages\/ui\/src\/(?:styles\/base\.css|kit\/layout\/(?:ScrollArea|OverlayScrollbar)\.module\.css)$/.test(
 		filePath,
 	)
 }
@@ -685,7 +685,7 @@ export function literalLayoutDimension(value) {
 				if (found) return found
 			}
 		} else if (countItem) {
-			const found = checkFn(countItem, { math: false, mathHasVar: false })
+			const found = checkFn(countItem)
 			if (found) return found
 		}
 		for (let i = 1; i < items.length; i += 1) {
@@ -693,14 +693,14 @@ export function literalLayoutDimension(value) {
 			if (item.comma) continue
 			const found =
 				item.fn !== undefined
-					? checkFn(item, { math: false, mathHasVar: false })
+					? checkFn(item)
 					: checkAtoms(item.atoms, { math: false, mathHasVar: false })
 			if (found) return found
 		}
 		return null
 	}
 
-	function checkFn(item, ctx) {
+	function checkFn(item) {
 		if (item.fn === 'var') {
 			// The var() reference itself is the Token; only a fallback must pass.
 			const idx = topLevelCommaIndex(item.inner)
@@ -724,7 +724,7 @@ export function literalLayoutDimension(value) {
 		for (const item of parseDimensionLevel(text)) {
 			if (item.comma) continue
 			const found =
-				item.fn !== undefined ? checkFn(item, ctx) : checkAtoms(item.atoms, ctx)
+				item.fn !== undefined ? checkFn(item) : checkAtoms(item.atoms, ctx)
 			if (found) return found
 		}
 		return null
@@ -766,15 +766,15 @@ noLiteralLayoutDimensionRule.messages = noLiteralLayoutDimensionMessages
 const NO_KIT_STYLE_OVERRIDE_RULE = 'novelive/no-kit-style-override'
 const noKitStyleOverrideMessages = utils.ruleMessages(NO_KIT_STYLE_OVERRIDE_RULE, {
 	rejected: (selector, cls) =>
-		`Disallowed "${selector}"; page/feature styles must not redefine or reach into kit class ".${cls}"`,
+		`Disallowed "${selector}"; feature/shell styles must not redefine or reach into kit class ".${cls}"`,
 	rejectedElement: (selector, target) =>
-		`Disallowed "${selector}"; page/feature styles must not target kit-internal control "${target}"`,
+		`Disallowed "${selector}"; feature/shell styles must not target kit-internal control "${target}"`,
 })
 
 const KIT_OVERRIDE_SCOPE_RE =
-	/(?:^|\/)packages\/ui\/src\/(?:features|pages|shell)\//
+	/(?:^|\/)packages\/ui\/src\/(?:features|shell)\//
 const KIT_PROTECTED_CLASS_RE =
-	/^(?:standard|workbench|compact-head|panel|pane|main-pane|reading|stage|card|btn|ib|tabs|tile|tile-grid|tile-actions|chapter-nav|chapter-row|flow-rail|kv|row|nl-card|nl-btn|nl-input|nl-[a-z0-9][a-z0-9-]*)$/i
+	/^(?:page|standard|workbench|compact-head|panel|pane|main-pane|reading|stage|card|button|btn|ib|tabs|tile|tile-grid|tile-actions|chapter-nav|chapter-row|flow-rail|kv|row|nl-card|nl-btn|nl-input|nl-[a-z0-9][a-z0-9-]*)$/i
 const SELECTOR_CLASS_RE = /\.(-?[_a-zA-Z][-_a-zA-Z0-9]*)/g
 // Surfaces cannot render native controls (novelive/no-native-ui-control), so a
 // descendant compound matching one of these always reaches into kit-internal
@@ -782,7 +782,7 @@ const SELECTOR_CLASS_RE = /\.(-?[_a-zA-Z][-_a-zA-Z0-9]*)/g
 const KIT_INTERNAL_ELEMENT_RE =
 	/(?:^|[\s>+~(|])(select|input|textarea|button|svg)(?=$|[\s>+~.:#\[,)|])/i
 const KIT_INTERNAL_HOOK_RE =
-	/\[\s*role\s*=\s*["']?\s*(?:tablist|tab|switch|progressbar)\s*["']?(?:\s+[is])?\s*\]|\[\s*data-scroll-viewport(?:\s*=\s*[^\]]*)?\s*\]/i
+	/\[\s*role\s*=\s*["']?\s*(?:tablist|tab|switch|progressbar)\s*["']?(?:\s+[is])?\s*\]|\[\s*data-(?:scroll-viewport|overlay-scrollbar|overlay-thumb|tile-frame|tile-variant|pane-width|reading-width)(?:\s*=\s*[^\]]*)?\s*\]/i
 // Pseudos whose arguments describe other elements, not the matched compound:
 // ":has(...)"/":not(...)" never mean the compound itself is a control.
 const SKIP_PSEUDO_ARGS_RE = /^:(?:has|not)\(/i
@@ -845,10 +845,11 @@ function stripSkippedPseudos(text) {
 // Name of the kit-internal element/hook a selector reaches into via a
 // descendant compound, or null when it only styles its own classes.
 function internalControlTarget(selector, rule) {
-	const tail = stripSkippedPseudos(selectorDescendantTail(selector))
-	if (!tail.trim()) return null
-	const hook = KIT_INTERNAL_HOOK_RE.exec(tail)
+	const clean = stripSkippedPseudos(selector)
+	const hook = KIT_INTERNAL_HOOK_RE.exec(clean)
 	if (hook) return hook[0]
+	const tail = clean.startsWith(':global(') ? clean : selectorDescendantTail(clean)
+	if (!tail.trim()) return null
 	const element = KIT_INTERNAL_ELEMENT_RE.exec(
 		tail.replace(/\[[^\]]*\]/g, ' '),
 	)

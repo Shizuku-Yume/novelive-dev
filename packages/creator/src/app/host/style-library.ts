@@ -6,8 +6,10 @@ import {
 	primaryStyle,
 	replaceAssetWithLocalUpload,
 } from '../../domain'
-import { effectiveDescription } from '../../style-library'
-import { registerStyleLibraryCommands } from '../../style-library/commands'
+import {
+	effectiveDescription,
+	registerStyleLibraryCommands,
+} from '../../style-library'
 import type { CapabilityHandlerModule, HostHandlerContext } from './types'
 
 export const styleLibraryHostModule: CapabilityHandlerModule<HostHandlerContext> =

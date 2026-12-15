@@ -11,7 +11,6 @@ export {
 	ContextChips,
 	type ContextChipsProps,
 } from './ContextChips'
-export { CrewCard, type CrewCardKind, type CrewCardProps } from './CrewCard'
 export {
 	DecisionCard,
 	type DecisionCardProps,

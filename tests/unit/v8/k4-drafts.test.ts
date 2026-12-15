@@ -79,7 +79,7 @@ it('草稿按章隔离，影响清单共用，首章写入和规则只执行一�
 	replayScenario(async (h, p) => {
 		const path = projectFiles.scene(ref, sceneId)
 		const read = async () => (await p.readFile(path)).toString()
-		const revision = () => p.store.getChapter(workId, chapterId)!.revision
+		const revision = () => p.store.getChapter(workId, chapterId)?.revision
 		expect(revision()).toBe(1)
 		const { draft } = await h.call('crew.draft.put', {
 			...base,
@@ -326,11 +326,13 @@ it('设置草稿只改选定作品；视觉审阅仅采用或按列出范围重�
 		const file = projectFiles.work(volumeId, workId)
 		const doc = await p.read(file)
 		const settings = { ...doc.settings, requirements: '严格依原文。' }
+		const work = p.store.getWork(workId)
+		assert(work, '设置草稿必须绑定当前作品版本')
 		const { draft } = await h.call('crew.draft.put', {
 			workId,
 			ownerId: workId,
 			kind: 'settings',
-			baseRevision: p.store.getWork(workId)!.revision,
+			baseRevision: work.revision,
 			content: { settings },
 		})
 		const key = { workId, draftId: draft.draftId }
@@ -375,7 +377,7 @@ it('设置草稿只改选定作品；视觉审阅仅采用或按列出范围重�
 				redraw,
 			})
 			expect(done.batchIds).toHaveLength(Number(redraw))
-			expect(p.store.getAsset(workId, 'ren/neutral')!.status).toBe('stale')
+			expect(p.store.getAsset(workId, 'ren/neutral')?.status).toBe('stale')
 			if (!redraw)
 				await adoptStyledCharacter(h, p, 'ren/neutral', 'pink', 'ren')
 		}
@@ -434,7 +436,8 @@ it('K4：删句后冻结的剧本只含保留句；在途下游未完成不能�
 			await prepareEdit(h, 1, remove('bbbb')),
 		)
 		expect(first.publicationId).not.toBe(old.publication.publicationId)
-		const kept = snapshot(p.database, workId, chapterId)!
+		const kept = snapshot(p.database, workId, chapterId)
+		assert(kept, '删除中间句后应有可重读的发布')
 		expect(kept.publication.publicationId).toBe(first.publicationId)
 		expect(kept.scene.script).toContain('灯亮了。 #cccc')
 		expect(kept.scene.script).not.toContain('#bbbb')
@@ -481,20 +484,23 @@ for (const choice of ['finish_old', 'restart_new'] as const)
 						previewRef: preview.previewRef,
 						start: true,
 					})
-					const batch = { workId, batchId: start.batchId! }
+					assert(start.batchId, '立即执行应创建重画批次')
+					const batch = { workId, batchId: start.batchId }
 					await entered.promise
 					let initialId = '',
 						newBatch = ''
 					try {
 						const first = await h.call('crew.rework.get', batch)
-						const active = first.targets.find((t) => t.status === 'running')!
+						const active = first.targets.find((t) => t.status === 'running')
+						assert(active?.executionId, '冻结输入必须属于运行中的执行')
 						expect(active.targetId).toBe('cg-bridge')
-						initialId = active.executionId!
+						initialId = active.executionId
 						const input = active.inputRef
 						expect(input.inputChapterRevision).toBe(1)
 						expect(input.styleSnapshotRef?.contentId).toBeTruthy()
+						assert(input.chapterSnapshotRef, '重画执行应冻结原章文本')
 						expect(
-							(await p.readFile(input.chapterSnapshotRef!.path)).toString(),
+							(await p.readFile(input.chapterSnapshotRef.path)).toString(),
 						).toContain(initial)
 						for (const n of choice === 'finish_old' ? [1, 2] : [1]) {
 							const draft = await h.call('crew.draft.put', {
@@ -546,7 +552,8 @@ for (const choice of ['finish_old', 'restart_new'] as const)
 						JSON.stringify(done),
 					).toBe('success')
 					expect(currentPublicationId(p, workId, chapterId)).toBe(publication)
-					const target = done.targets.find((t) => t.targetId === 'cg-bridge')!
+					const target = done.targets.find((t) => t.targetId === 'cg-bridge')
+					assert(target, '结算后仍应保留石桥任务')
 					expect(target.status, JSON.stringify(target)).toBe(
 						choice === 'finish_old' ? 'success' : 'stopped',
 					)
@@ -563,7 +570,11 @@ for (const choice of ['finish_old', 'restart_new'] as const)
 								"SELECT input_ref FROM asset_attempt WHERE execution_id=? AND status='candidate'",
 							)
 							.get(initialId)
-						expect(JSON.parse(String(input!.input_ref))).toMatchObject({
+						assert(
+							typeof input?.input_ref === 'string',
+							'旧执行应留下候选图的输入记录',
+						)
+						expect(JSON.parse(input.input_ref)).toMatchObject({
 							inputChapterRevision: 1,
 							chapterSnapshotRef: target.inputRef.chapterSnapshotRef,
 						})
@@ -588,15 +599,17 @@ for (const choice of ['finish_old', 'restart_new'] as const)
 async function portraits(h: Harness, p: DomainProject) {
 	const id = 'rin/coat/neutral',
 		face = 'rin/coat/smile'
-	await adoptStyledCharacter(h, p, id, 'navy', 'rin')
+	const portrait = await adoptStyledCharacter(h, p, id, 'navy', 'rin')
+	const styleRef = p.store.getAsset(workId, 'main_visual')?.currentContent
+	assert(styleRef, '表情派生应绑定已采用的画风')
 	const candidate = await registerPainterCandidate(p, {
 		workId,
 		volumeId,
 		kind: 'expression',
 		assetId: face,
 		baseAssetId: id,
-		baseRef: p.store.getAsset(workId, id)!.currentContent!,
-		styleRef: p.store.getAsset(workId, 'main_visual')!.currentContent,
+		baseRef: portrait.currentContent,
+		styleRef,
 		imageData: await picture('blue'),
 	})
 	await h.call('bibleAssets.adoptCandidate', {
@@ -628,7 +641,9 @@ it('K4：只换中间一句的继承表情，下一句复原；在途的共用�
 			'editor.applyDraft',
 			await prepareEdit(h, 1, swap(id, face)),
 		)
-		const frozen = snapshot(p.database, workId, chapterId)!
+		const frozen = snapshot(p.database, workId, chapterId)
+		assert(frozen, '切换表情后应能重读发布脚本')
+		expect(frozen.publication.publicationId).toBe(first.publicationId)
 		expect(first.publicationId).not.toBe(prior.publication.publicationId)
 		expect(frozen.scene.script).toContain(
 			`@show ${face} left\n: 门响了。 #bbbb\n@show ${id} left\n: 有人来了。 #cccc`,
@@ -682,7 +697,8 @@ it('演出动作、独立表情与台词按原段逐行提交', () =>
 			impactRef: impact.impactRef,
 		})
 		expect(applied.publicationId).not.toBe(prior.publication.publicationId)
-		const published = snapshot(p.database, workId, chapterId)!
+		const published = snapshot(p.database, workId, chapterId)
+		assert(published, '编辑表情后应保留可玩发布')
 		expect(published.assets.map((a) => a.id)).toEqual([face])
 		expect(published.publication.publicationId).toBe(applied.publicationId)
 		const output = (
@@ -697,7 +713,9 @@ it('演出动作、独立表情与台词按原段逐行提交', () =>
 		).toBe(face)
 
 		// The alternate portrait remains registered but its formal bytes are gone.
-		await p.removeFile(p.store.getAsset(workId, id)!.filePath)
+		const alternate = p.store.getAsset(workId, id)
+		assert(alternate?.currentContent, '移除正式文件前替代立绘必须已采用')
+		await p.removeFile(alternate.filePath)
 		const missing = await prepareEdit(h, 3, {
 			edits: [
 				{
@@ -984,8 +1002,12 @@ it('S36：导演起步后两次应用，后继画师仍用同一原章和画风�
 					expect(impact.affectedTasks).toHaveLength(1)
 					const input = impact.affectedTasks[0].inputRef
 					expect(input.inputChapterRevision).toBe(1)
-					if (n === 1) snapshot = input.chapterSnapshotRef!.contentId
-					expect(input.chapterSnapshotRef?.contentId).toBe(snapshot)
+					assert(
+						input.chapterSnapshotRef?.contentId,
+						'在途任务必须引用冻结的章节快照',
+					)
+					if (n === 1) snapshot = input.chapterSnapshotRef.contentId
+					expect(input.chapterSnapshotRef.contentId).toBe(snapshot)
 					await h.call('editor.applyDraft', {
 						...key,
 						impactRef: impact.impactRef,

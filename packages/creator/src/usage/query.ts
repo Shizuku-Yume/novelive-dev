@@ -6,8 +6,7 @@ import type { CommandInput, CommandOutput } from '../contract'
 import type { CrewRoleDto } from '../contract/refs'
 import { aggregateUsage, sampleDirectory, sampleWorkId } from '../domain/usage'
 import { isFsError } from '../fs-error'
-import { Project } from '../project'
-import { parseBinding } from '../project/binding'
+import { Project, parseBinding } from '../project'
 import type { UsagePhase } from './context.js'
 
 const ROLE_TO_PHASE: Record<string, UsagePhase> = {

@@ -17,14 +17,18 @@ import {
 	validatedEvent,
 } from '../../contract'
 import { sampleWorkId } from '../../domain/usage'
-import { EventReplay } from '../../events/replay'
 import {
+	EventReplay,
 	publishBibleChanged,
 	publishChapterChanged,
-} from '../../events/work-events'
+} from '../../events'
 import { existing } from '../../fs-error'
-import { formatBinding, parseBinding } from '../../project/binding'
-import { resolveRegistry } from '../../project/series/resolve'
+import {
+	createPlayerLoadTracker,
+	formatBinding,
+	parseBinding,
+	resolveRegistry,
+} from '../../project'
 import { createRegistry } from '../../registry'
 import { createReplayFetch, type ReplayOptions } from '../../replay'
 import {
@@ -38,7 +42,6 @@ import {
 } from './crew-bridge'
 import { createEditorSessionManager } from './editor'
 import { registerHostHandlers } from './modules'
-import { createPlayerLoadTracker } from './production'
 import type {
 	CreatorRuntime,
 	CreatorRuntimeOptions,

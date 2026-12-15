@@ -4,7 +4,7 @@ import { dirname, extname, join } from 'node:path'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import { snapshot } from '../domain/publication'
 import { isFsError } from '../fs-error'
-import { Project } from './index'
+import { Project } from './document'
 import { chapterStates, isChapterPublished } from './publication'
 import { resolveBible, resolveRegistry } from './series/resolve'
 

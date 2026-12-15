@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
 import { productionOwnerJoin } from '../domain/execution'
 import {
 	type CrewRole,
@@ -6,8 +7,12 @@ import {
 	type RecordUsageInput,
 	UsageStore,
 } from '../domain/project'
-import { notifyRecorded, usageContext } from './context.js'
-import { usageConnections } from './text-slots.js'
+import {
+	type UsagePhase,
+	type UsageReceipt,
+	type UsageScope,
+	usageConnections,
+} from '../infra/usage'
 
 const PHASE_TO_ROLE: Record<string, CrewRole> = {
 	chat: 'producer',
@@ -19,13 +24,6 @@ const PHASE_TO_ROLE: Record<string, CrewRole> = {
 	draw: 'painter',
 	preview: 'art_supervisor',
 }
-export type UsageReceipt = (
-	counts: Pick<
-		RecordUsageInput,
-		'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'imageCount'
-	>,
-) => void
-
 function begin(
 	store: Pick<UsageStore, 'recordUsage'>,
 	identity: RecordUsageInput,
@@ -58,44 +56,79 @@ export function beginCrewUsage(
 	})
 }
 
-function contextIdentity(
-	model: string,
-	kind: 'text' | 'image',
-	source?: object,
-) {
-	const current = usageContext.getStore()
-	if (!current) return
-	const { workId, phase, project } = current
-	return {
-		store: new UsageStore(project.database),
-		identity: {
+export function scopedUsage(
+	database: DatabaseSync,
+	workId: string,
+	taskId: string,
+	phase: UsagePhase,
+): UsageScope {
+	const store = new UsageStore(database)
+	function identity(
+		currentPhase: UsagePhase,
+		model: string,
+		kind: RecordUsageInput['kind'],
+		source?: object,
+	): RecordUsageInput {
+		return {
 			requestKey: randomUUID(),
-			taskId: current.taskId,
+			taskId,
 			workId,
 			kind,
-			role: PHASE_TO_ROLE[phase],
+			role: PHASE_TO_ROLE[currentPhase],
 			model,
 			connection: (source && usageConnections.get(source)?.connection) ?? '',
+		}
+	}
+
+	return {
+		phase,
+		begin(currentPhase, model, kind, source) {
+			return begin(store, identity(currentPhase, model, kind, source))
+		},
+		recordImage(currentPhase, model, imageCount, source) {
+			const row = store.recordUsage({
+				...identity(currentPhase, model, 'image', source),
+				imageCount,
+			})
+			notifyRecorded(row.workId, row.createdAt)
 		},
 	}
 }
 
-export function beginContextUsage(
-	model: string,
-	kind: 'text' | 'image',
-	source?: object,
-) {
-	const context = contextIdentity(model, kind, source)
-	if (context) return begin(context.store, context.identity)
+/**
+ * Subscribers notified synchronously after every recorded usage row. Each
+ * live creator runtime installs its own (app-scoped, debounced downstream
+ * into the `usage.recorded` event); recording itself never depends on them
+ * — rows are the source of truth, the event is only the live-update signal.
+ * `at` is the row's own timestamp so a coalescing publisher can carry the
+ * newest one.
+ */
+type UsageRecordedListener = (row: { workId: string; at: number }) => void
+
+// A set rather than a single slot: recording happens deep in the pipeline
+// with no runtime handle, and overlapping runtimes in one process (eval
+// harness, unit tests) must each decide for themselves whether to publish —
+// a shutting-down runtime detaches only its own subscription and can never
+// strip the subscription a still-live runtime relies on.
+const usageRecordedListeners = new Set<UsageRecordedListener>()
+
+export function setUsageRecordedListener(listener: UsageRecordedListener) {
+	usageRecordedListeners.add(listener)
 }
 
-export function recordImageUsage(
-	model: string,
-	imageCount: number,
-	options?: { source?: object },
-) {
-	const context = contextIdentity(model, 'image', options?.source)
-	if (!context) return
-	const row = context.store.recordUsage({ ...context.identity, imageCount })
-	notifyRecorded(row.workId, row.createdAt)
+/** Detach exactly this runtime's own listener; every other subscriber fans on. */
+export function clearUsageRecordedListener(listener: UsageRecordedListener) {
+	usageRecordedListeners.delete(listener)
+}
+
+function notifyRecorded(workId: string, at: number) {
+	for (const listener of usageRecordedListeners) {
+		try {
+			listener({ workId, at })
+		} catch (error) {
+			// The listener is a notification convenience; a failing subscriber
+			// must never break the model call that just recorded its usage.
+			console.error('usage.recorded listener failed', error)
+		}
+	}
 }

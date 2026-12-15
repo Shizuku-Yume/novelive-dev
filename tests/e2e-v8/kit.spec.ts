@@ -193,8 +193,17 @@ test('kit controls: every primitive is interactive', async () => {
 	await expect(review).toBeChecked()
 
 	const proofread = page.getByTestId('kit-field-proofread')
-	await proofread.getByRole('radio', { name: '摘要浏览' }).click()
-	await expect(proofread.getByRole('radio', { name: '摘要浏览' })).toBeChecked()
+
+	const digest = proofread.getByRole('tab', { name: '摘要浏览' })
+	await expect(digest).toHaveAttribute('aria-selected', 'false')
+	await digest.click()
+	await expect(digest).toHaveAttribute('aria-selected', 'true')
+	await expect(digest).toBeFocused()
+	await digest.press('ArrowLeft')
+	await expect(digest).toHaveAttribute('aria-selected', 'false')
+	await page.keyboard.press('ArrowRight')
+	await expect(digest).toBeFocused()
+	await expect(digest).toHaveAttribute('aria-selected', 'true')
 
 	const secret = page.getByTestId('kit-field-secret').locator('input')
 	await secret.fill('sk-demo-0001')
@@ -247,9 +256,20 @@ test('kit controls: every primitive is interactive', async () => {
 	await scene.click()
 	await expect(scene).toHaveAttribute('aria-pressed', 'true')
 
-	// —— Dropdown ——
-	await page.getByTestId('kit-dropdown').click()
-	await page.getByTestId('kit-dd-copy').click()
+	// 更多操作从锚定浮层选择；执行和取消都要把焦点还回触发按钮。
+	const actions = page.getByTestId('kit-actions')
+	const popover = page.getByTestId('kit-actions-popover')
+	await actions.click()
+	await expect(popover).toBeVisible()
+	await popover.getByRole('button', { name: '复制预设' }).click()
+	await expect(page.getByTestId('kit-action-state')).toContainText('复制预设')
+	await expect(popover).toHaveCount(0)
+	await expect(actions).toBeFocused()
+	await actions.press('Enter')
+	await expect(popover).toBeVisible()
+	await page.keyboard.press('Escape')
+	await expect(popover).toHaveCount(0)
+	await expect(actions).toBeFocused()
 	await expect(page.getByTestId('kit-action-state')).toContainText('复制预设')
 
 	// —— 内容原语存在性 + minor（「已发布」统一用 circle-check，不再用星形） ——

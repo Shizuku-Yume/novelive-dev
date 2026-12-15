@@ -1,13 +1,48 @@
-/* 定位焦点标签：基础样式は Card.module.css の .chip と共有（同心 --radius-tag、
-   container-high 底色、text-11/500）。ここでは缩略图・分类前缀・独立移除按钮など
-   FocusChip 固有の部分だけを持つ。 */
-
 .chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-px-5);
 	max-width: 100%;
-	min-height: calc(var(--space-5) + var(--space-px-2));
+	min-height: var(--space-5);
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-tag);
+	background: var(--color-surface-container-low);
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-12);
+	line-height: 1.35;
+}
+
+.category {
+	flex: none;
+	font-size: var(--text-11);
+	color: var(--color-outline);
+}
+
+.label {
+	min-width: 0;
 	overflow: hidden;
-	/* クリック領域は内側の .body / .remove が持つため、外側の共有 chip padding は打ち消す */
-	padding: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.remove {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: var(--space-4);
+	height: var(--space-4);
+	margin-right: calc(0px - var(--space-1));
+	border-radius: calc(var(--radius-tag) - 2px);
+	color: var(--color-outline);
+	cursor: pointer;
+	transition:
+		background var(--dur-press) var(--ease-out),
+		color var(--dur-press) var(--ease-out);
+}
+
+.remove:hover {
+	background: var(--accent-wash);
+	color: var(--color-on-surface);
 }
 
 .chip[data-active="true"] {
@@ -21,7 +56,6 @@
 	align-items: center;
 	gap: var(--space-px-5);
 	min-width: 0;
-	padding: var(--space-px-3) var(--space-2);
 }
 
 .bodyInteractive:hover {
@@ -42,39 +76,5 @@
 }
 
 .chip[data-active="true"] .icon {
-	color: var(--color-on-surface);
-}
-
-.category {
-	flex: none;
-	font-size: var(--text-11);
-	color: var(--color-outline);
-}
-
-.label {
-	min-width: 0;
-	font-weight: 500;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.remove {
-	flex: none;
-	display: grid;
-	place-items: center;
-	width: var(--space-px-22);
-	height: var(--space-px-22);
-	margin: 0 var(--space-px-2);
-	border-radius: calc(var(--radius-tag) - 2px);
-	color: var(--color-outline);
-	cursor: pointer;
-	transition:
-		background var(--dur-press) var(--ease-out),
-		color var(--dur-press) var(--ease-out);
-}
-
-.remove:hover {
-	background: var(--accent-wash);
 	color: var(--color-on-surface);
 }

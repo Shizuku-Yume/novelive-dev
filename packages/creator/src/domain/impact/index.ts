@@ -729,7 +729,7 @@ export async function applyDraft(
 		? {
 				chapterId: result.chapterId,
 				chapterRevision: publication.chapterRevision,
-				publicationId: publication.publicationId!,
+				publicationId: publication.publicationId,
 			}
 		: undefined
 	return { receipt, demands, abortSessionIds, update }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sanitizeUserFacingError } from '../../../agent-runtime'
 import type { BoardStep } from '../../../contract/board'
 import { adaptationChapters } from '../../../domain/outline'
-import type { CrewRole } from '../../../domain/project'
+import { type CrewRole, DomainProjectError } from '../../../domain/project'
 import { currentPublicationId } from '../../../domain/publication'
 import { detached, freezeChain } from '../../../domain/script'
 import { evaluateWorkflowPlan } from '../plan'
@@ -19,19 +19,32 @@ export async function executeProjected(
 	input: StepExecutionInput,
 ) {
 	const { project } = ctx
-	const { chapter, workId, stepId, volumeId } = input
+	const { workId, stepId } = input
+	const chapterId = input.chapter?.chapterId
 	if (
 		stepId === 'ch1_playtest' &&
-		(!chapter ||
-			adaptationChapters(project, workId)[0]?.chapterId !== chapter.chapterId ||
-			!currentPublicationId(project, workId, chapter.chapterId))
+		(!chapterId ||
+			adaptationChapters(project, workId)[0]?.chapterId !== chapterId ||
+			!currentPublicationId(project, workId, chapterId))
 	)
 		return { ran: false }
-	const scopeId = chapter?.chapterId ?? workId
-	const work = project.store.getWork(workId)!
-	const revision = chapter
-		? project.store.getChapter(workId, scopeId)!.revision
-		: work.revision
+	const scopeId = chapterId ?? workId
+	const work = project.store.getWork(workId)
+	if (!work) throw new DomainProjectError('not_found', '未找到正在制作的作品。')
+	if (chapterId !== undefined) {
+		const chapter = project.store.getChapter(workId, chapterId)
+		if (!chapter)
+			throw new DomainProjectError(
+				'conflict',
+				stepId === 'chapter_publish'
+					? '发布前章节已移除。'
+					: '制作期间章节已移除。',
+			)
+		input = { ...input, chapter, volumeId: chapter.volumeId }
+	}
+	const { chapter, volumeId } = input
+	const revision = chapter?.revision ?? work.revision
+	const settingsRevision = work.revision
 	const plan = evaluateWorkflowPlan(project, {
 		workId,
 		volumeId,
@@ -54,7 +67,7 @@ export async function executeProjected(
 				stepId,
 				executionId,
 				plan.planRevision,
-				work.revision,
+				settingsRevision,
 				revision,
 				status,
 				role,

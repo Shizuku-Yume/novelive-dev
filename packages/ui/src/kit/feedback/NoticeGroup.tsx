@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
+import type { CrewRoleId } from '../media/crewRoles'
 import { RoleAvatar } from '../media/RoleAvatar'
-import type { CrewRoleId } from '../media/RoleBadge'
 import styles from './NoticeGroup.module.css'
+import noticeRowStyles from './NoticeRow.module.css'
 
 export interface NoticeGroupProps {
 	/** 28px 作品封面（如 <WorkCover size="notice" ... />） */
@@ -103,10 +104,10 @@ export function NoticeRow({
 	testId,
 }: NoticeRowProps) {
 	const classes = [
-		styles.row,
-		onClick && styles.interactive,
-		unread && styles.unread,
-		resolved && styles.resolved,
+		noticeRowStyles.row,
+		onClick && noticeRowStyles.interactive,
+		unread && noticeRowStyles.unread,
+		resolved && noticeRowStyles.resolved,
 		className,
 	]
 		.filter(Boolean)
@@ -115,9 +116,9 @@ export function NoticeRow({
 		leading ?? (role ? <RoleAvatar role={role} size="sm" decorative /> : null)
 	const content = (
 		<>
-			{lead ? <span className={styles.lead}>{lead}</span> : null}
-			<span className={styles.rowTitle}>{title}</span>
-			{time ? <span className={styles.time}>{time}</span> : null}
+			{lead ? <span className={noticeRowStyles.lead}>{lead}</span> : null}
+			<span className={noticeRowStyles.rowTitle}>{title}</span>
+			{time ? <span className={noticeRowStyles.time}>{time}</span> : null}
 		</>
 	)
 	if (onClick) {

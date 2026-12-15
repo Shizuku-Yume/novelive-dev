@@ -15,10 +15,12 @@ import {
 	saveCheckedPlan,
 } from '../../crew'
 import type { DomainProject, WorkflowStep } from '../../domain/project'
+import { DomainProjectError } from '../../domain/project'
 import {
 	editableStep,
 	ensureRevision,
 	normalizePlanInput,
+	type Preferences,
 	preferences,
 	rolePreference,
 	settingsRevision,
@@ -136,18 +138,21 @@ function roleView(
 ): View {
 	const { workId, role: key } = input
 	const role = key === 'painterVariant' ? 'painter' : key
-	const prefs = project && workId ? preferences(project, workId) : {}
+	let prefs: Preferences = {}
+	let plan: ReturnType<typeof evaluateWorkflowPlan> | undefined
+	if (project && workId) {
+		const work = project.store.getWork(workId)
+		if (!work) throw new DomainProjectError('not_found', '找不到作品。', workId)
+		prefs = work.metadata
+		plan = evaluateWorkflowPlan(project, {
+			workId,
+			volumeId: work.volumeId,
+			chapterId: input.chapterId,
+		})
+	}
 	const global = config.production?.roleSettings?.[role]
 	const local = prefs.roleOverrides?.[role]
 	const effective = rolePreference(global, local)
-	const plan =
-		project && workId
-			? evaluateWorkflowPlan(project, {
-					workId,
-					volumeId: project.store.getWork(workId)!.volumeId,
-					chapterId: input.chapterId,
-				})
-			: undefined
 	const planRevision =
 		plan?.planRevision ??
 		settingsRevision(
@@ -245,7 +250,6 @@ function applyRolePatch(
 	project: DomainProject,
 	input: CommandInput<'crew.roleSettings.save'>,
 	patch: RoleSettingsPatch,
-	config: CrewConfigLike,
 ) {
 	const { workId, role: key } = input
 	const role = key === 'painterVariant' ? 'painter' : key
@@ -364,7 +368,7 @@ export const settingsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							const config = (await ctx.deps.readCrewConfig?.()) ?? {}
 							const before = roleView(project, input, config)
 							ensureRevision(input.revision, before.revision)
-							applyRolePatch(project, input, input.patch, config)
+							applyRolePatch(project, input, input.patch)
 							const view = roleView(project, input, config)
 							ctx.publishWorkEvent(input.workId, {
 								type: 'crew.settingsChanged',

@@ -5,9 +5,8 @@ export {
 	buttonClasses,
 	Spinner,
 } from './Button'
-export { Checkbox, RadioGroup } from './Checkbox'
+export { Checkbox } from './Checkbox'
 export { ColorInput } from './ColorInput'
-export { Dropdown, type DropdownItem } from './Dropdown'
 export { ExpandableSearch } from './ExpandableSearch'
 export { Field } from './Field'
 export { FileDrop } from './FileDrop'
@@ -22,7 +21,6 @@ export { NumberInput } from './NumberInput'
 export {
 	type SegmentedTabItem,
 	SegmentedTabs,
-	tabPanel,
 } from './SegmentedTabs'
 export { CompactSelect, Select, type SelectOption } from './Select'
 export { Slider } from './Slider'
@@ -35,5 +33,5 @@ export {
 } from './SlidingIndicator'
 export { Stepper } from './Stepper'
 export { Textarea } from './Textarea'
-export { PasswordInput, TextInput } from './TextInput'
+export { TextInput } from './TextInput'
 export { Toggle } from './Toggle'
