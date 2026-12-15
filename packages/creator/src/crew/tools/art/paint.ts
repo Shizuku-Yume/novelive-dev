@@ -250,6 +250,25 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					},
 				)
 			}
+			const existingAsset = ctx.project.store.getAsset(
+				ctx.workId,
+				params.assetId,
+			)
+			const session = ctx.project.store.getSession(ctx.sessionId)
+			const attempt = currentAttempt(ctx.project, ctx.workId, params.assetId)
+			const frozen = attempt?.input
+			// 派生图的类型和基准由计划与本次冻结输入决定，不能随工具参数漂移。
+			let resolvedBaseAssetId =
+				frozen?.baseAssetId ?? existingAsset?.baseAssetId ?? params.baseAssetId
+			if (
+				existingAsset?.kind === 'variant' ||
+				existingAsset?.kind === 'expression'
+			) {
+				if (params.kind !== existingAsset.kind)
+					params = { ...params, kind: existingAsset.kind }
+			} else if (params.kind === 'location' && resolvedBaseAssetId) {
+				params = { ...params, kind: 'variant' }
+			}
 			const idError = validatePaintAssetId(params.assetId, params.kind)
 			if (idError) {
 				return artError<ArtPaintDetails>(idError, {
@@ -259,14 +278,6 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					errorMessage: idError,
 				})
 			}
-
-			const existingAsset = ctx.project.store.getAsset(
-				ctx.workId,
-				params.assetId,
-			)
-			const session = ctx.project.store.getSession(ctx.sessionId)
-			const attempt = currentAttempt(ctx.project, ctx.workId, params.assetId)
-			const frozen = attempt?.input
 
 			const [firstSeg, secondSeg] = params.assetId.split('/')
 			let resolvedCharacterId: string | undefined
@@ -390,9 +401,6 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			const assembledRefs: ArtPaintReference[] = []
 			const styleLimit = Math.min(ctx.maxStyleReferences ?? 3, 3)
 
-			let resolvedBaseAssetId = snapshot
-				? frozen?.baseAssetId
-				: params.baseAssetId
 			if (derived) {
 				const baseAssetId =
 					resolvedBaseAssetId ??
@@ -405,7 +413,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							))
 				resolvedBaseAssetId = baseAssetId
 				const baseRecord = ctx.project.store.getAsset(ctx.workId, baseAssetId)
-				const baseSnapshot = snapshot ? frozen?.baseRef : undefined
+				const baseSnapshot = frozen?.baseRef
 				const basePath =
 					baseSnapshot?.path ??
 					baseRecord?.filePath ??

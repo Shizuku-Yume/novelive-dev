@@ -325,7 +325,8 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				ctx.project.store.upsertAsset({
 					workId: ctx.workId,
 					assetId: asset.id,
-					kind: asset.kind,
+					kind:
+						asset.kind === 'location' && inferredBase ? 'variant' : asset.kind,
 					scopeLevel: 'work',
 					scopeId: ctx.workId,
 					baseAssetId: inferredBase,

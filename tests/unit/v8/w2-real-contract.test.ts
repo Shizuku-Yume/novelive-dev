@@ -28,6 +28,7 @@ import {
 	type StepExecutionContext,
 } from '../../../packages/creator/src/crew'
 import {
+	ConcurrentAssetPool,
 	collectPendingChapterAssets,
 	findOrCreateAssetSessions,
 } from '../../../packages/creator/src/crew/workflow'
@@ -882,6 +883,102 @@ describe('Task 48 real-run contract fixes', () => {
 			const sessions = await findOrCreateAssetSessions(project, WORK_ID, task)
 			expect(sessions.anchor.anchorId).toBeTruthy()
 		}
+	})
+
+	it('adopts a location with a planned base despite painter kind and base drift', async () => {
+		const project = await createFixtureProject('location-gate')
+		const day = 'cangbo_workshop/day'
+		const gate = 'cangbo_workshop/gate'
+		const session = project.store.createSession({
+			workId: WORK_ID,
+			role: 'director',
+			anchorKind: 'chapter',
+			anchorId: CHAPTER_ID,
+			title: '导演 · 第一章',
+			origin: 'pipeline',
+		})
+		const director = makeTools(project, 'director', session.sessionId)
+		const planned = await director.exec('art_direct', {
+			chapterId: CHAPTER_ID,
+			sceneId: SCENE_ID,
+			directives: [],
+			newAssets: [
+				{ id: gate, kind: 'location', base: day, description: '作坊大门' },
+				{ id: day, kind: 'location', description: '作坊日景' },
+			],
+		})
+		expect(planned.isError).toBeFalsy()
+		const chapter = project.store.getChapter(WORK_ID, CHAPTER_ID)
+		if (!chapter) throw new Error('expected fixture chapter')
+		const tasks = collectPendingChapterAssets(project, WORK_ID, chapter, false)
+		expect(tasks.find((t) => t.assetId === gate)).toMatchObject({
+			kind: 'variant',
+			baseAssetId: day,
+		})
+		const renderedBases: Buffer[] = []
+		const engine: ArtImageEngine = {
+			async renderImage({ references }) {
+				for (const ref of references)
+					if (ref.role === 'base') renderedBases.push(ref.bytes)
+				return { bytes: await makeOpaquePng(), mimeType: 'image/png' }
+			},
+		}
+		const batch = await new ConcurrentAssetPool(2).runBatch(tasks, {
+			project,
+			workId: WORK_ID,
+			maxRetries: 0,
+			async paintAsset({ task, painterSession }) {
+				const painter = makeTools(
+					project,
+					'painter',
+					painterSession.sessionId,
+					engine,
+				)
+				const { assetId } = task
+				const painted = await painter.exec('art_paint', {
+					assetId,
+					kind: 'location',
+					...(assetId === gate ? { baseAssetId: 'cangbo_workshop/dusk' } : {}),
+					subject: task.promptSummary,
+					pose: '正面全景',
+					mood: '明朗静谧',
+				})
+				const versionId = readVersionId(painted)
+				const [candidate] = listAssetCandidates(project, WORK_ID, assetId)
+				return { ok: true, versionId, filePath: candidate.filePath }
+			},
+			async inspectAsset({ task, versionId, supervisorSession }) {
+				const supervisor = makeTools(
+					project,
+					'art_supervisor',
+					supervisorSession.sessionId,
+				)
+				const inspected = await supervisor.exec('art_inspect', {
+					assetId: task.assetId,
+					versionId,
+					verdict: 'pass',
+					scores: PASS_SCORES,
+					styleItems: PASS_STYLE_ITEMS,
+					failedChecks: [],
+					feedback: '场景通过',
+				})
+				return inspected.isError
+					? { approved: false, feedback: readFirstText(inspected) }
+					: { approved: true }
+			},
+		})
+		expect(batch.startedOrder).toEqual([day, gate])
+		expect(batch.approvedAssetIds).toEqual(expect.arrayContaining([day, gate]))
+		const base = project.store.getAsset(WORK_ID, day)
+		if (!base?.currentContent) throw new Error('expected adopted day')
+		expect(renderedBases).toEqual([await project.readFile(base.filePath)])
+		expect(listAssetCandidates(project, WORK_ID, gate)).toMatchObject([
+			{
+				state: 'adopted',
+				baseAssetId: day,
+				baseRef: { contentId: base.currentContent.contentId },
+			},
+		])
 	})
 
 	it('first_chapter_visual retries main_visual with supervisor rejection feedback and distinct inputHashes, then opens style gate on pass', async () => {
