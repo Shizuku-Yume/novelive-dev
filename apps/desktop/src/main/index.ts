@@ -13,6 +13,7 @@ import {
 	protocol,
 	safeStorage,
 	screen,
+	session,
 	shell,
 	utilityProcess,
 } from 'electron'
@@ -567,6 +568,14 @@ app.whenReady().then(async () => {
 			response.headers.set('access-control-allow-origin', rendererOrigin)
 		}
 		return response
+	})
+	session.defaultSession.on('will-download', (_event, item) => {
+		if (item.getSavePath()) return
+		if (/\.json$/i.test(item.getFilename())) {
+			item.setSaveDialogOptions({
+				filters: [{ name: 'JSON', extensions: ['json'] }],
+			})
+		}
 	})
 	ipcMain.handle('novelive:state', () => appState())
 	ipcMain.handle('novelive:pick-folder', async () => {

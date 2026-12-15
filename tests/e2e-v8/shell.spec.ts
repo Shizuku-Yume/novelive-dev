@@ -86,7 +86,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 							name: english ? 'Main navigation' : '主导航',
 						})
 						.getByRole('link'),
-				).toHaveCount(1)
+				).toHaveText(english ? ['Library', 'Settings'] : ['书库', '设置'])
 				await expect(page.getByTestId('shell-production-slot')).toContainText(
 					english ? 'Idle' : '空闲',
 				)

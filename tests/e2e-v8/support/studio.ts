@@ -26,6 +26,15 @@ type Shot = (
 	verify?: (width: number) => Promise<void>,
 ) => Promise<void>
 type Resize = (width: number, height: number) => Promise<void>
+type Download = (
+	trigger: () => Promise<void>,
+) => Promise<{ fileName: string; path: string }>
+type PendingDownloadHost = {
+	__nlPendingDownload?: {
+		done: Promise<{ fileName: string; path: string }>
+		cancel(): void
+	}
+}
 // Desktop is the default. Cloud CI may supply the real dev-bridge URL and
 // Chromium executable. Both drivers use the identical renderer and assertions.
 export async function onStudio(
@@ -35,6 +44,7 @@ export async function onStudio(
 		fixture: Fixture,
 		shot: Shot,
 		resize: Resize,
+		download: Download,
 	) => Promise<void>,
 	source?: ((root: string) => Promise<string>) | string,
 	projectTitle?: string,
@@ -85,6 +95,69 @@ export async function onStudio(
 			'firstWindow' in app
 				? resizeV8Window(app, page, width, height)
 				: page.setViewportSize({ width, height })
+		const download: Download = async (trigger) => {
+			if (!('firstWindow' in app)) {
+				const [item] = await Promise.all([
+					page.waitForEvent('download'),
+					trigger(),
+				])
+				const path = await item.path()
+				if (!path) throw new Error('Playwright download produced no path')
+				return { fileName: item.suggestedFilename(), path }
+			}
+			const downloadDir = join(root, 'downloads')
+			await mkdir(downloadDir, { recursive: true })
+			await app.evaluate(({ session }, dir) => {
+				const { promise, resolve, reject } = Promise.withResolvers<{
+					fileName: string
+					path: string
+				}>()
+				const onDownload = (
+					_event: Electron.Event,
+					item: Electron.DownloadItem,
+				) => {
+					const fileName = item.getFilename()
+					const safeName = fileName.replace(/[\\/]/g, '_')
+					const dest = `${dir}/${Date.now()}-${safeName}`
+					item.setSavePath(dest)
+					item.once('done', (_doneEvent, status) => {
+						if (status === 'completed') resolve({ fileName, path: dest })
+						else reject(new Error(`Electron download failed: ${status}`))
+					})
+				}
+				const timer = setTimeout(() => {
+					session.defaultSession.off('will-download', onDownload)
+					reject(new Error('Timed out waiting for Electron download'))
+				}, 15_000)
+				session.defaultSession.once('will-download', onDownload)
+				;(globalThis as PendingDownloadHost).__nlPendingDownload = {
+					done: promise.finally(() => clearTimeout(timer)),
+					cancel: () => {
+						clearTimeout(timer)
+						session.defaultSession.off('will-download', onDownload)
+					},
+				}
+			}, downloadDir)
+			try {
+				await trigger()
+				return await app.evaluate(async () => {
+					const host = globalThis as PendingDownloadHost
+					const pending = host.__nlPendingDownload
+					delete host.__nlPendingDownload
+					if (!pending) throw new Error('Missing pending Electron download')
+					return await pending.done
+				})
+			} catch (error) {
+				await app
+					.evaluate(() => {
+						const host = globalThis as PendingDownloadHost
+						host.__nlPendingDownload?.cancel()
+						delete host.__nlPendingDownload
+					})
+					.catch(() => undefined)
+				throw error
+			}
+		}
 		await run(
 			page,
 			fixture,
@@ -119,6 +192,7 @@ export async function onStudio(
 				}
 			},
 			resize,
+			download,
 		)
 		expect(errors).toEqual([])
 	} catch (reason) {

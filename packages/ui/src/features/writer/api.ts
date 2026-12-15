@@ -192,7 +192,7 @@ export async function download(id: string) {
 	link.download = fileName
 	link.href = url
 	link.click()
-	URL.revokeObjectURL(url)
+	window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 export function prose(text: string) {
 	return text
