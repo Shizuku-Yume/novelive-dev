@@ -13,6 +13,8 @@ import {
 	type ProductionDemand,
 	unverifiedImageRequests,
 } from '../../../domain/execution'
+import { outlineActions } from '../../../domain/impact'
+import { currentPublicationId } from '../../../domain/publication'
 import {
 	controllers,
 	invalid,
@@ -21,12 +23,14 @@ import {
 } from '../../../domain/rework'
 import { freezeChain } from '../../../domain/script'
 import { findOrCreateAssetSessions } from '../asset-pool'
+import { executeProjected } from '../projection'
 import type { WorkRunOutcome } from '../queue'
 import {
 	assetRecordToPoolTask,
 	defaultPaintAsset,
 	findOrCreateAnchoredSession,
 	prepareWriterExecution,
+	publishStepExecutor,
 	type StepExecutionContext,
 } from '../steps'
 
@@ -243,6 +247,46 @@ async function roleWork(
 	invalid('本轮没有交付目标对应的成果。')
 }
 
+async function redoOutline(
+	ctx: StepExecutionContext,
+	plan: ReworkPreview,
+	t: ReworkTarget,
+	signal: AbortSignal,
+) {
+	const { project } = ctx
+	const { workId } = plan
+	const chapterId = t.targetId
+	let output: string | null = null
+	for (const step of plan.impact) {
+		signal.throwIfAborted()
+		const chapter =
+			project.store.getChapter(workId, chapterId) ??
+			invalid('找不到目录后继章。')
+		if (step === 'chapter_publish') {
+			const result = await executeProjected(ctx, publishStepExecutor, {
+				workId,
+				chapter,
+				volumeId: chapter.volumeId,
+				stepId: step,
+				signal,
+			})
+			if (result.needsAttention)
+				invalid('目录改编成果未能发布，请检查剧本和素材。')
+			if (result.ran)
+				output =
+					currentPublicationId(project, workId, chapterId) ??
+					invalid('当前修订没有可玩发布。')
+			return { output, halt: result.haltOutcome }
+		}
+		const actionKind = outlineActions[step]
+		// 拆出的新章尚无剧本；导演和审校从前一步实际交付的修订取快照。
+		const frozen = await freezeChain(project, chapter)
+		if (frozen) t.inputRef = frozen
+		output = await roleWork(ctx, { ...plan, actionKind }, t, signal)
+	}
+	return { output }
+}
+
 export async function runRework(
 	ctx: StepExecutionContext,
 	d: ProductionDemand,
@@ -281,6 +325,12 @@ export async function runRework(
 		if (!stillCurrent(p, plan, t)) {
 			finish.run('stale', null, '依据已变更，请重新预览。', taskId)
 			return { status: 'needs_attention', disposition: 'superseded' }
+		}
+		if (t.kind === 'outline') {
+			const { output, halt } = await redoOutline(ctx, plan, t, combined)
+			combined.throwIfAborted()
+			finish.run('success', output, null, taskId)
+			return halt ?? { status: 'done' }
 		}
 		if (t.inputRef.chapterId) {
 			const frozen = await freezeChain(p, {

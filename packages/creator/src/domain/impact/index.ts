@@ -32,6 +32,8 @@ import {
 import { prepareScript, stopExecution, withChapterWriteLock } from '../script'
 import { outlineImpact } from './outline'
 
+export { outlineActions } from './outline'
+
 type Key = CommandInput<'editor.previewImpact'>
 function find(p: DomainProject, { workId, draftId }: Key) {
 	const row = p.database
@@ -503,6 +505,7 @@ export async function applyDraft(
 						.map((c) => c.chapterId),
 				)
 				const scheduled = new Set<string>()
+				const delivered = own && outlineImpact.delivered(own, impact)
 				// 队列尚未消费输入，随目录改派；只有运行中的任务才需选择处置。
 				for (const t of [...impact.affectedTasks, ...(layout?.queued ?? [])]) {
 					const row = p.database
@@ -553,7 +556,9 @@ export async function applyDraft(
 						}
 						if (original) {
 							const ids = actual.filter(
-								(id) => !own || !scheduled.has(`${plan.actionKind}:${id}`),
+								(id) =>
+									!(delivered && outlineImpact.absorb(delivered, id, plan)) &&
+									(!own || !scheduled.has(`${plan.actionKind}:${id}`)),
 							)
 							if (!ids.length) continue
 							for (const id of ids) {
@@ -590,6 +595,18 @@ export async function applyDraft(
 							if (!own || !scheduled.has(`restage_chapter:${id}`))
 								restart.add(id)
 				}
+				if (own && delivered)
+					for (const c of own.after) {
+						const { chapterId } = c
+						const job = delivered.get(chapterId)
+						if (!job || !included.has(chapterId)) continue
+						if (job.steps.has('chapter_direct')) restart.delete(chapterId)
+						const plan = outlineImpact.deliveryPlan(p, workId, chapterId, job)
+						if (!plan) continue
+						const id = createBatch(p, plan)
+						demands.push(...queueTargets(p, workId, id))
+						receipt.batchIds.push(id)
+					}
 				for (const [actionKind, ids] of [
 					['restage_chapter', restart],
 					['batch_redraw', redraw],

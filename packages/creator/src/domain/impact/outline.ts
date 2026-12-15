@@ -3,7 +3,7 @@ import { parseScript } from '@novelive/format/script'
 import type { Impact, ReworkPreview } from '../../contract/rework'
 import type { OutlinePlan } from '../outline'
 import type { DomainProject } from '../project'
-import { digest, invalid, scope } from '../rework'
+import { digest, invalid, preview, scope } from '../rework'
 
 type Entry = OutlinePlan['before'][number]
 
@@ -64,7 +64,7 @@ async function measure(p: DomainProject, impact: Impact, plan: OutlinePlan) {
 			used.set(session.anchorId, session.progress.contextChapterId)
 	const changed = new Set<string>()
 	const stepsFor = p.database.prepare(
-		"SELECT step_id FROM workflow_step_state WHERE work_id=? AND scope_id=? AND status IN ('completed','running','waiting') ORDER BY step_id",
+		"SELECT step_id FROM workflow_step_state WHERE work_id=? AND scope_id=? AND status='completed' ORDER BY step_id",
 	)
 	const affected = new Map<string, Map<string, string>>()
 	const owner = new Map<number, string>()
@@ -171,4 +171,84 @@ function bindImages(own: OutlinePlan, batch: ReworkPreview, original?: string) {
 	return { ...next, previewRef: digest(next) }
 }
 
-export const outlineImpact = { measure, bindImages }
+// 以最终持有原段的章为单位合并已交付步骤。衔接的消费者是编剧，
+// 图片只走明确选中的重画清单，参与开关本身不要求重做剧本。
+export const outlineActions: Record<string, ReworkPreview['actionKind']> = {
+	chapter_write: 'redo_chapter',
+	chapter_review: 're_review_chapter',
+	chapter_direct: 'restage_chapter',
+}
+type Delivery = { steps: Set<string>; reasons: Set<string> }
+const reason = '按已确认的目录和新原段归属重做本章。'
+function delivered(own: OutlinePlan, impact: Impact) {
+	const work = new Map<string, Delivery>()
+	const structural = new Set(
+		own.effects.filter((e) => e.structural).map((e) => e.old.chapterId),
+	)
+	for (const { originalId, actualId, steps } of impact.targets) {
+		const next = work.get(actualId) ?? {
+			steps: new Set<string>(),
+			reasons: new Set([reason]),
+		}
+		if (steps.includes('continuity')) next.steps.add('chapter_write')
+		if (structural.has(originalId))
+			for (const step of steps) next.steps.add(step)
+		if (next.steps.size) work.set(actualId, next)
+	}
+	return work
+}
+
+// 同一后继的排队返工和本次重做不可各排一份，否则写稿后下一份会拿到过期修订。
+function absorb(
+	work: Map<string, Delivery>,
+	chapterId: string,
+	plan: ReworkPreview,
+) {
+	const job = work.get(chapterId)
+	if (plan.frozenTargets[0].kind === 'outline') {
+		const next = job ?? { steps: new Set<string>(), reasons: new Set<string>() }
+		for (const step of plan.impact) next.steps.add(step)
+		for (const line of plan.reason.split('\n')) next.reasons.add(line)
+		work.set(chapterId, next)
+		return true
+	}
+	if (
+		!job ||
+		![...job.steps].some((step) => outlineActions[step] === plan.actionKind)
+	)
+		return false
+	job.reasons.add(plan.reason)
+	return true
+}
+
+function deliveryPlan(
+	p: DomainProject,
+	workId: string,
+	chapterId: string,
+	{ steps, reasons }: Delivery,
+) {
+	const impact = [...Object.keys(outlineActions), 'chapter_publish'].filter(
+		(step) => steps.has(step),
+	)
+	if (!impact.length) return
+	const { previewRef: _, ...next } = preview(p, {
+		workId,
+		actionKind: 'redo_chapter',
+		targets: [chapterId],
+		reason: [...reasons].join('\n'),
+	})
+	next.frozenTargets[0].kind = 'outline'
+	next.impact = impact
+	next.usageRef.turns =
+		impact.filter((s) => s !== 'chapter_publish').length +
+		Number(steps.has('chapter_write'))
+	return { ...next, previewRef: digest(next) }
+}
+
+export const outlineImpact = {
+	measure,
+	bindImages,
+	delivered,
+	absorb,
+	deliveryPlan,
+}

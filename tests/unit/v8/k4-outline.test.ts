@@ -44,9 +44,11 @@ const releases = (h: Harness) =>
 	)
 
 function offlineTurn(n: number, raw: string) {
-	if (raw.includes('# 编剧（Writer）'))
-		return textSse('scene 旧桥\nsource p0001-p0001\n\n: 桥下的灯火。 #aaaa')
 	const last = JSON.parse(raw).messages.at(-1)
+	if (raw.includes('# 编剧（Writer）')) {
+		const end = JSON.stringify(last).includes('p0002:') ? 'p0002' : 'p0001'
+		return textSse(`scene 旧桥\nsource p0001-${end}\n\n: 桥下的灯火。 #aaaa`)
+	}
 	if (last.role !== 'tool' && JSON.stringify(last).includes('review_submit'))
 		return kernelSse('review_submit', {
 			chapterId,
@@ -75,6 +77,34 @@ async function produce(h: Harness, p: DomainProject) {
 	expect(saved.map((s) => s.playable)).toEqual([true, true])
 	return saved
 }
+async function publishedAgain(
+	h: Harness,
+	p: DomainProject,
+	batchId: string,
+	id: string,
+	end: string,
+) {
+	const { targets } = await h.call('crew.rework.get', { workId, batchId })
+	const release = await h.call('workflow.publication', {
+		workId,
+		chapterId: id,
+	})
+	expect(targets).toMatchObject([
+		{
+			targetId: id,
+			status: 'success',
+			outputRef: release.publicationId,
+			candidateIds: [],
+		},
+	])
+	expect(release.playable).toBe(true)
+	expect(release.chapterRevision).toBe(p.store.getChapter(workId, id)?.revision)
+	expect(snapshot(p.database, workId, id)?.scene.script).toContain(
+		`source p0001-${end}`,
+	)
+	return release
+}
+
 async function draft(
 	h: Harness,
 	outline: OutlineSelection,
@@ -126,7 +156,30 @@ it('72：已制作的调序与参与范围不能直接批准或借用别的回�
 				h.call('workflow.stage.apply', { ...apply, impactRef: 'wrong' }),
 			).rejects.toThrow('重新预览')
 			expect((await catalog(h)).playerChapterIds).toEqual([chapterId, other])
-			await h.call('workflow.stage.apply', apply)
+			const calls = h.requests.length
+			const moved = await h.call('workflow.stage.apply', apply)
+			expect(moved.executions).toMatchObject([
+				{ inputRef: { chapterId: other } },
+			])
+			expect(moved.batchIds).toHaveLength(1)
+			await h.idle()
+			expect(
+				(
+					await h.call('crew.rework.get', {
+						workId,
+						batchId: moved.batchIds[0],
+					})
+				).targets,
+			).toMatchObject([{ targetId: other, status: 'success' }])
+			expect(h.requests).toHaveLength(calls + 2)
+			const writer = p.store
+				.listSessions(workId, { role: 'writer', anchorKind: 'chapter' })
+				.find((s) => s.anchorId === other)
+			expect(writer?.progress?.validatedOutputRef).toMatchObject({
+				chapterId: other,
+				revision: saved[1].chapterRevision + 1,
+			})
+			expect(writer?.progress?.contextChapterId).toBeUndefined()
 			const next = await catalog(h)
 			expect(next.playerChapterIds).toEqual([other, chapterId])
 			const participation = {
@@ -192,8 +245,20 @@ it('72：两章交付后按实际后继合章再拆章，旧发布均可读，�
 				paragraphId: 'p0001',
 			})
 			expect((await catalog(h)).chapters).toEqual(old.chapters)
+			await h.call('crew.stop', { workId })
+			const calls = h.requests.length
 			const result = await h.call('workflow.stage.apply', apply)
-			expect(result.executions).toEqual([])
+			expect(result.batchIds).toHaveLength(1)
+			expect(result.executions).toMatchObject([
+				{
+					batchId: result.batchIds[0],
+					status: 'held',
+					inputRef: {
+						chapterId,
+						inputChapterRevision: old.chapters[0].revision + 1,
+					},
+				},
+			])
 			expect(await where()).toMatchObject({ chapterId, paragraphId: 'p0002' })
 			const joined = await catalog(h)
 			expect(joined.chapters).toMatchObject([
@@ -212,8 +277,22 @@ it('72：两章交付后按实际后继合章再拆章，旧发布均可读，�
 				),
 			).toEqual([chapterId])
 			expect(await releases(h)).toEqual(saved)
+			expect(h.requests).toHaveLength(calls)
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			const merged = await publishedAgain(
+				h,
+				p,
+				result.batchIds[0],
+				chapterId,
+				'p0002',
+			)
+			expect(merged.publicationId).not.toBe(saved[0].publicationId)
+			expect(await releases(h)).toEqual([merged, saved[1]])
+			expect(h.requests).toHaveLength(calls + 2)
+			const current = await catalog(h)
 			const split: OutlineSelection = {
-				baseRevisions: joined.baseRevisions,
+				baseRevisions: current.baseRevisions,
 				changes: [
 					{
 						workId,
@@ -235,7 +314,24 @@ it('72：两章交付后按实际后继合章再拆章，旧发布均可读，�
 				chapterId,
 				'bridge',
 			])
-			await h.call('workflow.stage.apply', next.apply)
+			await h.call('crew.stop', { workId })
+			const divided = await h.call('workflow.stage.apply', next.apply)
+			expect(divided.batchIds).toHaveLength(2)
+			expect(divided.executions).toMatchObject([
+				{
+					batchId: divided.batchIds[0],
+					status: 'held',
+					inputRef: {
+						chapterId,
+						inputChapterRevision: current.chapters[0].revision + 1,
+					},
+				},
+				{
+					batchId: divided.batchIds[1],
+					status: 'held',
+					inputRef: { chapterId: 'bridge', inputChapterRevision: 1 },
+				},
+			])
 			expect(await where()).toMatchObject({
 				chapterId: 'bridge',
 				paragraphId: 'p0001',
@@ -243,7 +339,7 @@ it('72：两章交付后按实际后继合章再拆章，旧发布均可读，�
 			expect((await catalog(h)).chapters).toMatchObject([
 				{
 					chapterId,
-					revision: joined.chapters[0].revision + 1,
+					revision: current.chapters[0].revision + 1,
 					paragraphCount: 1,
 				},
 				{
@@ -253,7 +349,28 @@ it('72：两章交付后按实际后继合章再拆章，旧发布均可读，�
 					revision: 1,
 				},
 			])
-			expect(await releases(h)).toEqual(saved)
+			expect(await releases(h)).toEqual([merged, saved[1]])
+			expect(snapshot(p.database, workId, 'bridge')).toBeUndefined()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			const left = await publishedAgain(
+				h,
+				p,
+				divided.batchIds[0],
+				chapterId,
+				'p0001',
+			)
+			const right = await publishedAgain(
+				h,
+				p,
+				divided.batchIds[1],
+				'bridge',
+				'p0001',
+			)
+			expect(left.publicationId).not.toBe(merged.publicationId)
+			expect(right.publicationId).not.toBe(left.publicationId)
+			expect(await releases(h)).toEqual([left, saved[1]])
+			expect(h.requests).toHaveLength(calls + 6)
 		},
 		() => ({ offlineTurn }),
 	))
@@ -277,7 +394,7 @@ it('72：合章重启只对存续章新修订派一个实际审校任务', async
 				start: true,
 			})
 			if (!batchId) throw new Error('未建立审校批次')
-			let restarted: string
+			let restarted: string, delivered: string
 			try {
 				await entered.promise
 				expect(
@@ -300,8 +417,9 @@ it('72：合章重启只对存续章新修订派一个实际审校任务', async
 					...apply,
 					choice: 'restart_new',
 				})
-				expect(receipt.batchIds).toHaveLength(1)
+				expect(receipt.batchIds).toHaveLength(2)
 				restarted = receipt.batchIds[0]
+				delivered = receipt.batchIds[1]
 				expect(receipt.executions).toMatchObject([
 					{
 						batchId: restarted,
@@ -310,7 +428,15 @@ it('72：合章重启只对存续章新修订派一个实际审校任务', async
 							inputChapterRevision: old.chapters[0].revision + 1,
 						},
 					},
+					{
+						batchId: delivered,
+						inputRef: {
+							chapterId,
+							inputChapterRevision: old.chapters[0].revision + 1,
+						},
+					},
 				])
+				expect(await releases(h)).toEqual(saved)
 			} finally {
 				release.resolve()
 			}
@@ -325,7 +451,8 @@ it('72：合章重启只对存续章新修订派一个实际审校任务', async
 				(await h.call('crew.rework.get', { workId, batchId: restarted }))
 					.targets,
 			).toMatchObject([{ targetId: chapterId, status: 'success' }])
-			expect(await releases(h)).toEqual(saved)
+			const merged = await publishedAgain(h, p, delivered, chapterId, 'p0002')
+			expect(await releases(h)).toEqual([merged, saved[1]])
 		},
 		() => {
 			entered = Promise.withResolvers<void>()
@@ -448,7 +575,7 @@ it.each(['restart_new', 'finish_old'] as const)(
 					start: true,
 				})
 				if (!batchId) throw new Error('未建立重画批次')
-				let restarted: string | undefined
+				let restarted: string | undefined, delivered: string
 				try {
 					await entered.promise
 					const { impact, apply } = await review(h, {
@@ -466,11 +593,21 @@ it.each(['restart_new', 'finish_old'] as const)(
 						...apply,
 						choice,
 					})
+					expect(await releases(h)).toEqual(saved)
+					delivered = receipt.batchIds[receipt.batchIds.length - 1]
+					const chapterTask = {
+						batchId: delivered,
+						inputRef: {
+							chapterId,
+							inputChapterRevision: old.chapters[0].revision + 1,
+						},
+					}
 					if (choice === 'finish_old') {
-						expect(receipt.batchIds).toEqual([])
-						expect(receipt.executions).toEqual([])
-					} else {
 						expect(receipt.batchIds).toHaveLength(1)
+						expect(receipt.executions).toMatchObject([chapterTask])
+						expect(receipt.executions[0].inputRef.assetId).toBeUndefined()
+					} else {
+						expect(receipt.batchIds).toHaveLength(2)
 						restarted = receipt.batchIds[0]
 						expect(receipt.executions).toMatchObject([
 							{
@@ -481,6 +618,7 @@ it.each(['restart_new', 'finish_old'] as const)(
 									inputChapterRevision: old.chapters[0].revision + 1,
 								},
 							},
+							chapterTask,
 						])
 					}
 				} finally {
@@ -503,7 +641,8 @@ it.each(['restart_new', 'finish_old'] as const)(
 					).toMatchObject([
 						{ targetId: assetId, status: 'success', inputRef: { chapterId } },
 					])
-				expect(await releases(h)).toEqual(saved)
+				const merged = await publishedAgain(h, p, delivered, chapterId, 'p0002')
+				expect(await releases(h)).toEqual([merged, saved[1]])
 			},
 			(p, _, mode) => {
 				entered = Promise.withResolvers<void>()
@@ -570,9 +709,23 @@ it('72：两章共图时只列移动场的图片，保留其他使用处及两�
 					targetIds: ['cg-home'],
 				}),
 			).rejects.toThrow('清单以外')
+			await h.call('crew.stop', { workId })
 			const receipt = await h.call('workflow.stage.apply', apply)
-			expect(receipt.executions).toEqual([])
+			expect(receipt.executions).toMatchObject([{ inputRef: { chapterId } }])
+			expect(receipt.executions[0].inputRef.assetId).toBeUndefined()
 			expect(await frozen()).toEqual(before)
+			const calls = h.requests.length
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			await publishedAgain(h, p, receipt.batchIds[0], chapterId, 'p0002')
+			expect(h.requests).toHaveLength(calls + 2)
+			expect(h.requests[calls]).toContain('输出带出处的笔记')
+			expect(h.requests[calls + 1]).toContain('原文段落范围：p0001-p0002')
+			expect(
+				p.database
+					.prepare('SELECT count(*) AS n FROM asset_attempt WHERE work_id=?')
+					.get(workId)?.n,
+			).toBe(0)
 		},
 		() => ({ offlineTurn }),
 	))
@@ -588,6 +741,7 @@ it('72：拆后原位合回，真实差异为空，不留中间后继、不增�
 				baseRevisions: old.baseRevisions,
 				changes: merge,
 			})
+			await h.call('crew.stop', { workId })
 			await h.call('workflow.stage.apply', joined.apply)
 			const current = await catalog(h)
 			const calls = h.requests.length
@@ -623,4 +777,200 @@ it('72：拆后原位合回，真实差异为空，不留中间后继、不增�
 			expect(h.requests).toHaveLength(calls)
 		},
 		() => ({ offlineTurn }),
+	))
+
+it('81：只改名、没有编剧消费旧衔接的已发布调序均不派工', () =>
+	replayScenario(
+		async (h, p) => {
+			await plan(h, p, { paint: false })
+			await start(h)
+			const saved = await releases(h)
+			expect(saved.map((r) => r.playable)).toEqual([true, true])
+			const count = h.requests.length
+			for (const edit of [
+				{
+					renames: [
+						{ kind: 'chapter' as const, workId, id: other, title: '雨后新桥' },
+					],
+				},
+				{
+					moves: [
+						{ kind: 'chapter' as const, workId, id: other, afterId: null },
+					],
+				},
+			]) {
+				const { impact, apply } = await review(h, {
+					baseRevisions: (await catalog(h)).baseRevisions,
+					...edit,
+				})
+				expect(impact).toMatchObject({
+					targets: [],
+					assetIds: [],
+					affectedTasks: [],
+				})
+				expect(await h.call('workflow.stage.apply', apply)).toMatchObject({
+					batchIds: [],
+					executions: [],
+				})
+			}
+			const next = await catalog(h)
+			expect(next.playerChapterIds).toEqual([other, chapterId])
+			expect(next.chapters[0].title).toBe('雨后新桥')
+			expect(await releases(h)).toEqual(saved)
+			expect(h.requests).toHaveLength(count)
+		},
+		() => ({ offlineTurn }),
+	))
+
+it('81：合章待办未开工又拆章，只在最终两个后继各执行一次', () =>
+	replayScenario(
+		async (h, p) => {
+			const saved = await produce(h, p)
+			const old = await catalog(h)
+			const before = old.chapters[1].citation
+			if (!before) throw new Error('缺少拆章的原段引用')
+			const calls = h.requests.length
+			await h.call('crew.stop', { workId })
+			const req = {
+				workId,
+				actionKind: 'redo_chapter' as const,
+				targets: [other],
+				reason: '保留旧桥的出处',
+			}
+			const { previewRef } = await h.call('crew.rework.preview', req)
+			const queued = await h.call('crew.rework.propose', {
+				...req,
+				previewRef,
+				start: true,
+			})
+			if (!queued.batchId) throw new Error('未建立编剧返工')
+			const joined = await review(h, {
+				baseRevisions: old.baseRevisions,
+				changes: merge,
+			})
+			const held = await h.call('workflow.stage.apply', joined.apply)
+			expect(held.executions).toMatchObject([
+				{ status: 'held', inputRef: { chapterId } },
+			])
+			expect(
+				(await h.call('crew.rework.get', { workId, batchId: queued.batchId }))
+					.status,
+			).toBe('stopped')
+			const divided = await review(h, {
+				baseRevisions: (await catalog(h)).baseRevisions,
+				changes: [
+					{
+						workId,
+						chapterId,
+						kind: 'split',
+						before,
+						newChapterId: 'bridge',
+						title: '新桥',
+					},
+				],
+			})
+			const final = await h.call('workflow.stage.apply', divided.apply)
+			expect(final.executions).toMatchObject([
+				{ status: 'held', inputRef: { chapterId } },
+				{ status: 'held', inputRef: { chapterId: 'bridge' } },
+			])
+			expect(
+				(await h.call('crew.rework.get', { workId, batchId: held.batchIds[0] }))
+					.status,
+			).toBe('stopped')
+			expect(await releases(h)).toEqual(saved)
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			await publishedAgain(h, p, final.batchIds[0], chapterId, 'p0001')
+			await publishedAgain(h, p, final.batchIds[1], 'bridge', 'p0001')
+			expect(h.requests).toHaveLength(calls + 4)
+			expect(h.requests[calls]).toContain(req.reason)
+		},
+		() => ({ offlineTurn }),
+	))
+
+it('81：合章后新稿漏段时真实校验失败，不用旧稿重发也不撤下原发布', () =>
+	replayScenario(
+		async (h, p) => {
+			const saved = await produce(h, p)
+			const { apply } = await review(h, {
+				baseRevisions: (await catalog(h)).baseRevisions,
+				changes: merge,
+			})
+			const { batchIds } = await h.call('workflow.stage.apply', apply)
+			await h.idle()
+			const batch = await h.call('crew.rework.get', {
+				workId,
+				batchId: batchIds[0],
+			})
+			expect(batch.targets).toMatchObject([
+				{
+					targetId: chapterId,
+					status: 'failed',
+					outputRef: null,
+					errorRef: expect.any(String),
+				},
+			])
+			expect(await releases(h)).toEqual(saved)
+		},
+		() => ({
+			offlineTurn: (n, raw) =>
+				raw.includes('# 编剧（Writer）')
+					? textSse('scene 旧桥\nsource p0001-p0001\n\n: 漏下第二段。 #aaaa')
+					: assistant(n, raw),
+		}),
+	))
+
+it('81：确实交付过演出才调导演，并把新稿上的演出一并发布，不自动绘图', () =>
+	replayScenario(
+		async (h, p) => {
+			await upload(h, 'cg-bridge', 'navy')
+			await plan(h, p, { paint: false })
+			const { steps } = await h.call('workflow.get', { workId })
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: steps.map(({ stepId, role, gate, enabled }) => ({
+					stepId,
+					role,
+					gate,
+					enabled: stepId === 'chapter_direct' || enabled,
+				})),
+			})
+			const queue = await start(h)
+			expect(queue.entries.find((e) => e.workId === workId)?.state).toBe('done')
+			const { impact, apply } = await review(h, {
+				baseRevisions: (await catalog(h)).baseRevisions,
+				changes: merge,
+			})
+			for (const t of impact.targets)
+				expect(t.steps).toContain('chapter_direct')
+			const { batchIds, executions } = await h.call(
+				'workflow.stage.apply',
+				apply,
+			)
+			expect(executions).toMatchObject([{ inputRef: { chapterId } }])
+			await h.idle()
+			await publishedAgain(h, p, batchIds[0], chapterId, 'p0002')
+			expect(snapshot(p.database, workId, chapterId)?.scene.script).toContain(
+				'cg-bridge',
+			)
+			expect(
+				p.database
+					.prepare('SELECT count(*) AS n FROM asset_attempt WHERE work_id=?')
+					.get(workId)?.n,
+			).toBe(0)
+		},
+		() => ({
+			offlineTurn: (n, raw) => {
+				const last = JSON.parse(raw).messages.at(-1)
+				if (last.role !== 'tool' && JSON.stringify(last).includes('art_direct'))
+					return kernelSse('art_direct', {
+						chapterId: JSON.stringify(last).includes(other) ? other : chapterId,
+						sceneId,
+						directives: [{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' }],
+					})
+				return offlineTurn(n, raw)
+			},
+		}),
 	))
