@@ -379,3 +379,358 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 		}
 	})
 })
+
+test('35b · 必需插图出错并跳过后，缺件仍阻止发布', async () => {
+	test.setTimeout(180000)
+	await onStudio(
+		test.info(),
+		async (page, { workId }) => {
+			const server = await pictureServer(page)
+			page.setDefaultTimeout(12000)
+			const b = (name: string) =>
+				page.getByRole('button', { name, exact: true })
+			try {
+				server.requiredCG = true
+				const assetId = 'cg-ch0002-dawn'
+				await callCreator(page, 'workflow.applyPreset', {
+					workId,
+					preset: 'full_auto',
+				})
+				await callCreator(page, 'workflow.update', {
+					workId,
+					scopeKind: 'chapter',
+					scopeId: 'ch0002',
+					steps: [
+						{
+							stepId: 'chapter_paint',
+							enabled: true,
+							role: 'painter',
+							gate: 'auto',
+							failurePolicy: 'stop_and_wait',
+							maxRetries: 0,
+						},
+					],
+				})
+				await callCreator(page, 'crew.start', { workId, autoStart: true })
+				const issue = async () =>
+					(
+						await callCreator(page, 'crew.items', { workId, status: 'open' })
+					).items.find((x) => x.target.id === assetId)
+				await expect
+					.poll(async () => (await issue())?.sourceKind, { timeout: 50000 })
+					.toBe('asset_failure')
+				const item = await issue()
+				if (!item?.failedAttemptId) throw new Error('未产生绘制失败。')
+				const published = () =>
+					callCreator(page, 'workflow.publication', {
+						workId,
+						chapterId: 'ch0002',
+					})
+				expect(
+					(
+						await callCreator(page, 'workflow.chapter.chain', {
+							workId,
+							chapterId: 'ch0002',
+						})
+					).scenes.flatMap((x) => x.assetIds),
+				).toContain(assetId)
+				expect((await published()).missingRefs).toContain(assetId)
+				await b('素材出错').click()
+				await b('跳过这张').click()
+				await expect(page.getByTestId('resolution')).toContainText(
+					'仍缺 1 张，暂不可发布',
+				)
+				expect(await published()).toMatchObject({
+					missingRefs: [assetId],
+					playable: false,
+					published: false,
+				})
+				expect(
+					await callCreator(page, 'crew.item', { workId, itemId: item.itemId }),
+				).toMatchObject({ sourceKind: 'missing', status: 'open' })
+				expect(
+					(
+						await callCreator(page, 'workflow.publication', {
+							workId,
+							chapterId: 'ch0001',
+						})
+					).playable,
+				).toBe(true)
+			} finally {
+				await server.close()
+			}
+		},
+		undefined,
+		'不可缺的晨光',
+	)
+})
+
+test('35b · 回看造型提交真实派生范围重画，验证过期拒绝', async () => {
+	test.setTimeout(180000)
+	await onStudio(
+		test.info(),
+		async (page, { workId }) => {
+			const server = await pictureServer(page)
+			page.setDefaultTimeout(30000)
+			page.on('console', (m) => {
+				if (m.type() === 'error') console.log(m.text().slice(0, 230))
+			})
+			try {
+				const b = (name: string) =>
+					page.getByRole('button', { name, exact: true })
+				const asset = async (assetId: string) =>
+					(await callCreator(page, 'bibleAssets.get', { workId, assetId }))
+						.asset
+				const base = 'alice/casual/neutral',
+					smile = 'alice/casual/smile'
+				const gate = async (kind: string) =>
+					await expect
+						.poll(
+							async () =>
+								(
+									await callCreator(page, 'crew.items', {
+										workId,
+										status: 'open',
+									})
+								).items.map((x) => x.decisionRef?.decisionKind),
+							{ timeout: 30000 },
+						)
+						.toContain(kind)
+				const stage = (name: string) =>
+					page
+						.getByRole('navigation', { name: '制作流程' })
+						.getByRole('button', { name, exact: true })
+						.click()
+				await callCreator(page, 'workflow.update', {
+					workId,
+					scopeKind: 'work',
+					steps: [
+						{
+							stepId: 'chapter_inspect',
+							enabled: false,
+							role: 'art_supervisor',
+							gate: 'auto',
+						},
+					],
+				})
+				await b('开始制作').click()
+				await gate('outline')
+				await draw(page, workId, 'main_visual', 'main-visual')
+				await stage('目录')
+				await b('确认目录').click()
+				await gate('choose_style')
+				await stage('画风')
+				await callCreator(page, 'crew.stop', { workId })
+				await b('确认画风').click()
+				await expect(page.getByTestId('studio')).toBeVisible()
+				await callCreator(page, 'bibleAssets.replaceUpload', {
+					workId,
+					assetId: base,
+					kind: 'character',
+					anchorId: 'alice',
+					targetRevision: 0,
+					dataBase64: (await picture('awu-standing')).toString('base64'),
+				})
+				await draw(page, workId, base, 'character')
+				await b('继续制作').click()
+				await gate('choose_outfit')
+				await stage('主要角色')
+				await b('采用造型').click()
+				await expect(page.getByTestId('studio')).toBeVisible()
+				await expect
+					.poll(
+						async () =>
+							(await callCreator(page, 'crew.chapters', { workId })).rows[0]
+								.published,
+						{ timeout: 45000 },
+					)
+					.toBe(true)
+				const old = await asset(base),
+					child = await asset(smile)
+				expect(child).toMatchObject({ baseAssetId: base, status: 'drawn' })
+				await draw(page, workId, base, 'character')
+				await page
+					.getByRole('navigation', { name: '制作流程' })
+					.getByRole('button', { name: '主要角色', exact: true })
+					.click()
+				await expect(page.getByTestId('visual')).toContainText('回看主要角色')
+				await b('候选 1').click()
+				await b('查看影响').click()
+				await expect(page.getByTestId('impact')).toContainText('涉及 1 张图片')
+				await expect(b('重画列出范围')).toBeEnabled()
+				const started = page.evaluate(
+					(workId) =>
+						new Promise<string | null>((done) => {
+							const timer = setTimeout(() => {
+								stop()
+								done(null)
+							}, 20000)
+							const stop = window.novelive.on('event', ({ event }) => {
+								if (
+									event.type === 'crew.reworkChanged' &&
+									event.payload.workId === workId
+								) {
+									clearTimeout(timer)
+									stop()
+									done(event.payload.batchId)
+								}
+							})
+						}),
+					workId,
+				)
+				await b('重画列出范围').click()
+				await expect(page.getByTestId('studio')).toBeVisible()
+				const batchId = await started
+				if (!batchId) throw new Error('回看提交后未收到重画批次。')
+				const batch = () =>
+					callCreator(page, 'crew.rework.get', { workId, batchId })
+				// This gate submits a genuine batch. The frozen input is captured
+				// before creator increments the dependent revision. Pin the failure
+				// separately from the successful user-initiated redraw below.
+				await expect
+					.poll(async () => (await batch()).status, { timeout: 30000 })
+					.toBe('stale')
+				const result = await batch()
+				expect(result.targets.map((x) => x.targetId)).toEqual([smile])
+				const next = await asset(base)
+				const derived = await asset(smile)
+				expect(next?.revision).toBe((old?.revision ?? 0) + 1)
+				expect(next?.currentContent?.contentId).not.toBe(
+					old?.currentContent?.contentId,
+				)
+				expect(derived).toMatchObject({
+					status: 'stale',
+					revision: (child?.revision ?? 0) + 1,
+					currentContent: child?.currentContent,
+				})
+				const [target] = result.targets
+				expect(target).toMatchObject({
+					status: 'stale',
+					inputRef: {
+						baseAssetId: base,
+						baseRef: next?.currentContent,
+						assetId: smile,
+						assetRevision: child?.revision,
+					},
+					errorRef: '依据已变更，请重新预览。',
+					candidateIds: [],
+				})
+				console.log(
+					'造型范围重画已提交：',
+					result.targets.length,
+					'张，冻结/当前版本',
+					child?.revision,
+					derived?.revision,
+					result.status,
+					target.errorRef,
+					'候选数',
+					target.candidateIds.length,
+				)
+			} finally {
+				await server.close()
+			}
+		},
+		undefined,
+		'微笑的派生范围',
+	)
+})
+
+test('35b · 采用出错立绘候选，过期筛选只续画派生表情', async () => {
+	test.setTimeout(200000)
+	await onStudio(
+		test.info(),
+		async (page, { workId }) => {
+			const server = await pictureServer(page)
+			page.setDefaultTimeout(12000)
+			page.on('console', (m) => {
+				if (m.type() === 'error') console.log(m.text().slice(0, 230))
+			})
+			try {
+				const b = (name: string) =>
+					page.getByRole('button', { name, exact: true })
+				const asset = async (assetId: string) =>
+					(await callCreator(page, 'bibleAssets.get', { workId, assetId }))
+						.asset
+				await callCreator(page, 'workflow.applyPreset', {
+					workId,
+					preset: 'full_auto',
+				})
+				await callCreator(page, 'crew.start', { workId, autoStart: true })
+				await expect
+					.poll(
+						async () =>
+							(await callCreator(page, 'crew.chapters', { workId })).rows.map(
+								(x) => x.published,
+							),
+						{ timeout: 65000 },
+					)
+					.toEqual([true, true])
+				const base = 'alice/casual/neutral',
+					smile = 'alice/casual/smile'
+				const old = await asset(base),
+					child = await asset(smile)
+				expect(child).toMatchObject({ baseAssetId: base, status: 'drawn' })
+				server.inspect = true
+				await draw(page, workId, base, 'character', true)
+				server.inspect = false
+				await b('素材出错').click()
+				await b('挑选候选').click()
+				await b('采用这张').click()
+				await expect
+					.poll(async () => (await asset(base))?.revision)
+					.toBe((old?.revision ?? 0) + 1)
+				await expect
+					.poll(async () => (await asset(smile))?.status)
+					.toBe('stale')
+				const stale = (
+					await callCreator(page, 'crew.rework.scope', { workId })
+				).targets.filter((x) => x.stale)
+				expect(stale.map((x) => x.targetId)).toEqual([smile])
+				await b('返回制作台').first().click()
+				await b('重画').click()
+				await page.getByRole('tab', { name: '单张' }).click()
+				await page.getByRole('tab', { name: '只看过期' }).click()
+				const tile = page.getByTestId('redraw-tile')
+				await expect(tile).toHaveCount(1)
+				await expect(tile).toContainText('爱丽丝')
+				await tile.getByRole('button').first().click()
+				await b('造型不一致').click()
+				await b('预览影响').click()
+				await b('开始重画').click()
+				await expect(page.getByTestId('comparison')).toBeVisible()
+				const batchId = await page.evaluate(
+					(id) => sessionStorage.getItem(`redraw:${id}`),
+					workId,
+				)
+				if (!batchId) throw new Error('缺少续画批次。')
+				const batch = () =>
+					callCreator(page, 'crew.rework.get', { workId, batchId })
+				expect((await batch()).targets.map((x) => x.targetId)).toEqual([smile])
+				await expect
+					.poll(async () => (await batch()).status, { timeout: 40000 })
+					.toBe('success')
+				await page
+					.locator('[data-compare-option]:not([data-current])')
+					.first()
+					.click()
+				await b('应用选择 · 1 张').click()
+				await expect
+					.poll(async () => (await asset(smile))?.status)
+					.toBe('drawn')
+				expect((await asset(smile))?.revision).toBeGreaterThan(
+					child?.revision ?? 0,
+				)
+				expect((await asset(base))?.revision).toBe((old?.revision ?? 0) + 1)
+				expect(
+					(
+						await callCreator(page, 'crew.rework.scope', { workId })
+					).targets.find((t) => t.targetId === smile)?.stale,
+				).toBe(false)
+			} finally {
+				await server.close()
+			}
+		},
+		undefined,
+		'造型续画',
+	)
+})

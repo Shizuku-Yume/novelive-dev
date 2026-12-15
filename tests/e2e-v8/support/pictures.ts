@@ -51,6 +51,7 @@ export async function pictureServer(page: Page) {
 		fail: 0,
 		hold: false,
 		inspect: false,
+		requiredCG: false,
 		requests: [] as string[],
 		release: () => {},
 	}
@@ -149,6 +150,35 @@ export async function pictureServer(page: Page) {
 				body: req.method === 'POST' ? new Uint8Array(bytes) : undefined,
 				redirect: 'error',
 			})
+			// Only the local W4 director response is varied. Use the real art_direct
+			// tool to reference the second chapter's CG instead of leaving it unused.
+			if (config.requiredCG && req.url.includes('/chat/completions')) {
+				const events = (await upstream.text()).split('\n').map((line) => {
+					if (!line.includes('cg-ch0002-dawn') || !line.includes('art_direct'))
+						return line
+					const event = JSON.parse(line.slice(6))
+					for (const part of event.choices[0].delta.tool_calls) {
+						const fn = part.function
+						if (fn.name !== 'art_direct') continue
+						const direct = JSON.parse(fn.arguments)
+						if (direct.chapterId !== 'ch0002') continue
+						direct.directives = [
+							{
+								afterLineId: direct.directives[0].afterLineId,
+								op: 'cg',
+								asset: 'cg-ch0002-dawn',
+							},
+						]
+						fn.arguments = JSON.stringify(direct)
+						config.fail = 8
+					}
+					return 'data: ' + JSON.stringify(event)
+				})
+				res
+					.writeHead(upstream.status, { 'content-type': 'text/event-stream' })
+					.end(events.join('\n'))
+				return
+			}
 			res
 				.writeHead(upstream.status, {
 					'content-type':

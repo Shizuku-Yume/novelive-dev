@@ -391,3 +391,399 @@ test('审阅与回看：目录、插图、画风、造型', async () => {
 		illustrated,
 	)
 })
+
+test('35b · 逐对象口头决定与同时待审的两套造型', async () => {
+	test.setTimeout(240000)
+	await onStudio(
+		test.info(),
+		async (page, { workId }) => {
+			const server = await pictureServer(page)
+			page.setDefaultTimeout(12000)
+			page.on('console', (m) => {
+				if (m.type() === 'error') console.log('error', m.text().slice(0, 240))
+			})
+			try {
+				const b = (name: string) =>
+					page.getByRole('button', { name, exact: true })
+				const stage = (name: string) =>
+					page
+						.getByRole('navigation', { name: '制作流程' })
+						.getByRole('button', { name, exact: true })
+						.click()
+				const pending = async () =>
+					(await callCreator(page, 'crew.items', { workId, status: 'open' }))
+						.items
+				const gate = async (kind: string, count = 1) => {
+					await expect
+						.poll(
+							async () =>
+								(await pending()).filter(
+									(i) => i.decisionRef?.decisionKind === kind,
+								).length,
+							{ timeout: 30000 },
+						)
+						.toBe(count)
+					return (await pending()).filter(
+						(i) => i.decisionRef?.decisionKind === kind,
+					)
+				}
+				const oral = async (
+					row: Awaited<ReturnType<typeof pending>>[number],
+					text: string,
+				) => {
+					const { sessionId, decisionRef } = row
+					if (!sessionId || !decisionRef) throw new Error('决定缺少会话归属。')
+					const { entry, mode } = await callCreator(page, 'session.send', {
+						workId,
+						sessionId,
+						decisionRef,
+						text,
+					})
+					expect(entry.text).toBe(text)
+					const status = async () =>
+						(
+							await callCreator(page, 'crew.item', {
+								workId,
+								itemId: row.itemId,
+							})
+						).status
+					console.log(
+						'session.send',
+						decisionRef.decisionKind,
+						mode,
+						await status(),
+					)
+					return { entry, mode, status, sessionId }
+				}
+				const visual = page.getByTestId('visual')
+				await callCreator(page, 'workflow.update', {
+					workId,
+					scopeKind: 'work',
+					steps: [
+						{
+							stepId: 'chapter_inspect',
+							enabled: false,
+							role: 'art_supervisor',
+							gate: 'auto',
+						},
+					],
+				})
+				await b('开始制作').click()
+				await gate('outline')
+				await stage('目录')
+				await b('确认目录').click()
+				const [images] = await gate('screen_illustrations')
+				await stage('插图')
+				await expect(b('确认取舍')).toBeEnabled()
+				const offered = await callCreator(page, 'canvas.get', {
+					workId,
+					kind: 'illustrations',
+				})
+				const { entry, mode, status, sessionId } = await oral(images, '确认')
+				expect(mode).toBe('started')
+				await expect
+					.poll(
+						async () => {
+							const r = await callCreator(page, 'session.get', {
+								workId,
+								sessionId,
+							})
+							return [
+								r.session.status,
+								r.entries.some(
+									(e) => e.seq > entry.seq && e.messageRole === 'assistant',
+								),
+							]
+						},
+						{ timeout: 25000 },
+					)
+					.toEqual(['done', true])
+				expect(await status()).toBe('open')
+				await expect(b('确认取舍')).toBeEnabled()
+				expect(
+					(
+						await callCreator(page, 'canvas.get', {
+							workId,
+							kind: 'illustrations',
+						})
+					).illustrations,
+				).toEqual(offered.illustrations)
+				console.log(
+					'screen_illustrations: ordinary turn complete, item open, selection unchanged; still on 筛选插图',
+				)
+				for (let i = 0; i < 2; i++)
+					await draw(page, workId, 'main_visual', 'main-visual')
+				const ref = images.decisionRef
+				if (!ref || !offered.illustrations?.length)
+					throw new Error('缺少插图决定或原图。')
+				await callCreator(page, 'session.proposal.resolve', {
+					workId,
+					proposalId: ref.proposalId,
+					itemId: ref.itemId,
+					partId: ref.partId,
+					gateId: ref.gateId,
+					decision: 'approve',
+					target: ref.target,
+					expectedRevision: ref.resultRevision,
+					decisionId: crypto.randomUUID(),
+					selection: {
+						illustrations: offered.illustrations.map((x, i) => ({
+							illustrationId: x.illustrationId,
+							keep: i !== 1,
+							use: i === 1 ? '不采用' : '制作参考',
+						})),
+					},
+				})
+				await expect(page.getByTestId('illustrations')).toContainText(
+					'回看插图',
+				)
+				expect(await status()).toBe('resolved')
+				expect(
+					(
+						await callCreator(page, 'canvas.get', {
+							workId,
+							kind: 'illustrations',
+						})
+					).illustrations?.[1].keep,
+				).toBe(false)
+				await b('返回制作台').click()
+				const [style] = await gate('choose_style')
+				await stage('画风')
+				await expect(b('确认画风')).toBeEnabled()
+				await callCreator(page, 'crew.stop', { workId })
+				const styleTurn = await oral(style, '选第二张')
+				await expect.poll(styleTurn.status).toBe('resolved')
+				await expect(visual).toContainText('回看画风')
+				await b('返回制作台').click()
+				const ids = ['alice/casual/neutral', 'alice/rain/neutral']
+				const expected = new Map<string, string>()
+				for (const assetId of ids) {
+					await callCreator(page, 'bibleAssets.replaceUpload', {
+						workId,
+						assetId,
+						kind: 'character',
+						anchorId: 'alice',
+						targetRevision: 0,
+						dataBase64: (await picture('awu-standing')).toString('base64'),
+					})
+					expected.set(assetId, await draw(page, workId, assetId, 'character'))
+				}
+				await b('继续制作').click()
+				const [firstOutfit] = await gate('choose_outfit')
+				await stage('主要角色')
+				await expect(b('采用造型')).toBeEnabled()
+				await callCreator(page, 'crew.stop', { workId })
+				const parts = async () =>
+					(
+						await callCreator(page, 'canvas.get', {
+							workId,
+							kind: 'visual_finalize',
+						})
+					).requiredParts?.filter((p) => p.kind === 'outfit') ?? []
+				const start = await parts()
+				const outfits = visual.getByRole('button', { name: /^爱丽丝/ })
+				await expect(outfits).toHaveCount(2)
+				for (const index of [1, 0]) {
+					await outfits.nth(index).click()
+					await expect(outfits.nth(index)).toHaveAttribute(
+						'aria-pressed',
+						'true',
+					)
+					await expect(b('候选 1')).toBeVisible()
+					await expect(b('候选 2')).toHaveCount(0)
+					await expect(b('采用造型')).toBeEnabled()
+				}
+				expect(start.map((x) => x.outfitId).sort()).toEqual(['casual', 'rain'])
+				for (const p of start) {
+					expect(p.status).toBe('ready')
+					expect(p.candidates.map((c) => c.candidateId)).toEqual([
+						expected.get(p.target.id),
+					])
+				}
+				expect(start.map((p) => p.target.id).sort()).toEqual(ids)
+				const first = await oral(firstOutfit, '选第一张')
+				// A workflow gate exposes only one actionable item. The first
+				// approval advances it to the remaining part without closing the gate.
+				await expect.poll(first.status).toBe('open')
+				const [remaining] = await gate('choose_outfit')
+				expect(remaining.itemId).toBe(firstOutfit.itemId)
+				expect(remaining.partId).not.toBe(firstOutfit.partId)
+				expect(remaining.decisionRef?.target.id).not.toBe(
+					firstOutfit.decisionRef?.target.id,
+				)
+
+				await expect(visual).toContainText('主要角色审阅')
+				expect(
+					(await parts())
+						.filter((p) => p.status === 'ready')
+						.map((p) => p.target.id),
+				).toEqual([remaining.decisionRef?.target.id])
+				const last = await oral(remaining, '选第一张')
+				await expect.poll(last.status).toBe('resolved')
+				await expect(visual).toContainText('回看主要角色')
+				expect((await parts()).map((part) => part.status)).toEqual([
+					'accepted',
+					'accepted',
+				])
+			} finally {
+				await server.close()
+			}
+		},
+		illustrated,
+		'海雾中的造型',
+	)
+})
+
+test('35b · 从书库直达未核对作品，提交删卷、批量删除、移界与合卷', async () => {
+	test.setTimeout(180000)
+	await onStudio(
+		test.info(),
+		async (page, { projectDir }) => {
+			const server = await pictureServer(page)
+			page.setDefaultTimeout(15000)
+			page.on('console', (m) => {
+				if (m.type() === 'error') console.log('error', m.text().slice(0, 240))
+			})
+			try {
+				const b = (name: string) =>
+					page.getByRole('button', { name, exact: true })
+				const title = '雾港目录校订'
+				const original = await callCreator(page, 'import.file', {
+					sourcePath: await illustrated(test.info().outputPath('studio')),
+					folder: projectDir,
+					title,
+					encoding: 'utf-8',
+				})
+				if (original.status !== 'ready') throw new Error('未生成待核对作品。')
+				const { workId } = original
+				expect(
+					(await callCreator(page, 'library.list', {})).works.find(
+						(w) => w.workId === workId,
+					)?.reviewPending,
+				).toBe(true)
+				await page.getByText('书库', { exact: true }).click()
+				const card = page.getByTestId('library-book').filter({ hasText: title })
+				await expect(card).toContainText('等待核对原文')
+				await card.getByRole('button', { name: '继续核对' }).click()
+				await expect(page.getByTestId('outline')).toContainText(title)
+				await expect(page.getByTestId('shell-current-work')).toContainText(
+					title,
+				)
+				const snapshot = () =>
+					callCreator(page, 'workflow.outline.get', { workId })
+				const before = await snapshot()
+				const ids = before.chapters.map((c) => c.chapterId)
+				expect(ids).toHaveLength(6)
+				await b('继续核对').click()
+				await expect(b('确认目录')).toBeEnabled()
+				await callCreator(page, 'crew.stop', { workId })
+				const directory = page.getByTestId('directory')
+				async function select(i: number) {
+					await directory
+						.getByText(before.chapters[i].title, { exact: true })
+						.click()
+				}
+				const split = async (label: string) => {
+					await b('从本章拆卷').click()
+					await page.getByLabel('新标题').fill(label)
+					await b('保存').click()
+					await expect(directory).toContainText(label)
+				}
+				await select(5)
+				await b('卷设置').click()
+				await split('附录卷')
+				await b('删除本卷').click()
+				await expect
+					.poll(async () =>
+						(await snapshot()).draft?.changes?.map((c) => c.kind),
+					)
+					.toEqual(['splitVolume', 'excludeVolume'])
+				await b('卷设置').click()
+				await b('批量选择').click()
+				for (const i of [3, 4])
+					await directory
+						.locator('[data-chapter-id]')
+						.nth(i)
+						.getByRole('checkbox')
+						.check()
+				await b('删除章节').click()
+				await expect
+					.poll(async () => (await snapshot()).draft?.changes?.at(-1))
+					.toMatchObject({ kind: 'exclude', chapterIds: ids.slice(3, 5) })
+				await b('确认目录').click()
+				await expect(page.getByTestId('studio')).toBeVisible()
+				const trimmed = await snapshot()
+				expect(trimmed.chapters.map((c) => c.chapterId)).toEqual(
+					ids.slice(0, 3),
+				)
+				expect(trimmed.volumes.map((v) => v.title)).not.toContain('附录卷')
+				expect(trimmed.original).toEqual(before.original)
+				expect(trimmed.draft).toBeNull()
+				async function panel(i: number) {
+					await page
+						.getByRole('navigation', { name: '制作流程' })
+						.getByRole('button', { name: '目录', exact: true })
+						.click()
+					// A structural change can invalidate the original gate. Re-enter
+					// the real review instead of treating an unconfirmed gate as completed.
+					await expect(b('卷设置')).toBeVisible()
+					if (await b('继续核对').isVisible()) {
+						await b('继续核对').click()
+						await expect(b('确认目录')).toBeEnabled()
+						await callCreator(page, 'crew.stop', { workId })
+						await b('确认目录').click()
+						await expect(page.getByTestId('studio')).toBeVisible()
+						await page
+							.getByRole('navigation', { name: '制作流程' })
+							.getByRole('button', { name: '目录', exact: true })
+							.click()
+					}
+					await expect(page.getByTestId('outline')).toContainText('回看目录')
+					await select(i)
+					await b('卷设置').click()
+				}
+				async function commit() {
+					await b('查看影响').click()
+					await expect(page.getByTestId('impact')).toBeVisible()
+					await b('应用修改').click()
+					await expect(page.getByTestId('studio')).toBeVisible()
+					return snapshot()
+				}
+				await panel(1)
+				await split('次卷')
+				const divided = await commit()
+				const left = trimmed.chapters[0].volumeId
+				const right = divided.volumes.find((v) => v.title === '次卷')?.volumeId
+				expect(right).toBeTruthy()
+				expect(divided.chapters.map((c) => c.volumeId)).toEqual([
+					left,
+					right,
+					right,
+				])
+				await panel(2)
+				await b('将卷界移到本章').click()
+				const moved = await commit()
+				expect(moved.chapters.map((c) => c.volumeId)).toEqual([
+					left,
+					left,
+					right,
+				])
+				await panel(0)
+				await b('与下卷合并').click()
+				const merged = await commit()
+				expect(merged.chapters.map((c) => c.volumeId)).toEqual([
+					left,
+					left,
+					left,
+				])
+				expect(merged.volumes.map((v) => v.volumeId)).not.toContain(right)
+				expect(merged.chapters.map((c) => c.chapterId)).toEqual(ids.slice(0, 3))
+				expect(merged.original).toEqual(before.original)
+			} finally {
+				await server.close()
+			}
+		},
+		undefined,
+		'分卷检查底本',
+	)
+})

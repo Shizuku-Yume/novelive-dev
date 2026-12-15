@@ -32,6 +32,7 @@ import { type ReviewProps, resolve, useReviewDraft } from './api'
 import { IllustrationGrid } from './Illustrations'
 import { Impact } from './Impact'
 import s from './Review.module.css'
+import { previewVolumes } from './volumes'
 
 type Chapter = OutlineSnapshot['chapters'][number]
 type Change = NonNullable<OutlineSelection['changes']>[number]
@@ -130,7 +131,7 @@ export function Outline({
 			live = false
 		}
 	}, [workId, chapterId, imported, fail])
-	const grouped = shape.volumes
+	const grouped = previewVolumes(shape.volumes, chapters, outline)
 		.map((v) => ({
 			...v,
 			title:

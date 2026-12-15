@@ -37,6 +37,7 @@ export async function onStudio(
 		resize: Resize,
 	) => Promise<void>,
 	source?: ((root: string) => Promise<string>) | string,
+	projectTitle?: string,
 ) {
 	const url = process.env.NL_STUDIO_WEB
 	const root = info.outputPath('studio')
@@ -55,7 +56,8 @@ export async function onStudio(
 		).toHaveText(/创作端已就绪/, { timeout: 45000 })
 		// 同一个 dev-bridge 可以跨用例保留书库。独立场景按本次导入的
 		// 唯一书名进入，不把先前同名书的界面和新工作的契约读写混用。
-		const baseTitle = typeof source === 'string' ? source : '雾港夜色'
+		const baseTitle =
+			projectTitle ?? (typeof source === 'string' ? source : '雾港夜色')
 		const sourceFn = typeof source === 'function' ? source : undefined
 		let title = baseTitle
 		if (url) {
