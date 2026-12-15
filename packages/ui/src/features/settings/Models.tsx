@@ -424,7 +424,7 @@ function Connection({
 		['http:', 'https:'].includes(new URL(v.baseUrl).protocol)
 	return (
 		<div className={s.group}>
-			<div className={s.pair}>
+			<div className={[s.pair, s.connectionFields].join(' ')}>
 				<Field label={t('供应商名称')}>
 					<TextInput value={v.name} onChange={(name) => edit({ name })} />
 				</Field>

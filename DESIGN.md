@@ -148,7 +148,7 @@
   - `ChapterNav`：全产品唯一卷/章/场三级目录（`volumes`、`activeChapterId`、`activeSceneId`、`expandedChapterIds`），`activeChapterId` 变化时自动滚入可见区并展开所属卷，支持可选卷折叠（`collapsibleVolumes`）、章节原样权威编号 `numberLabel`、不参与改编标记 `excluded`、多选（`selectable` / `selectedChapterIds`）、扩展槽（`renderExtra` / `renderActions` / `renderDetail`）、`divided` 章节行间 1px `--hairline` 分隔线与虚拟滚动窗口；卷标题 13px（`--text-13`）灰字，弱化文字（卷元信息、场次号/图标/元信息、排除行）一律 `--color-on-surface-variant`（≥4.5:1）、不叠透明度。
   - `VolumeList`：制作台左列分卷列表，每卷含发布进度（`publishedCount / totalCount`）、待确认数（`pendingCount`）与嵌套作品导航 `works`（仅在 `activeVolumeId` 命中且 `works.length > 1` 时展开）。
   - `NeedGrid`：「需要你」待处理事项网格，卡片组合 `RoleAvatar`、职务名与标题/说明，支持 `urgent` 错误色强调；多卡以 `auto-fit` 铺满整行，单卡限宽 `--pane-w-420` 避免宽屏拉成通栏。
-  - `KpiGrid`：指标卡网格（`auto-fit` 列），每卡仅标签 / 数值 / 明细三层文字，无彩色顶条。
+  - `KpiGrid`：指标卡网格（`auto-fit` 列），每卡仅标签 / 数值 / 明细三层文字，无彩色顶条。用量图表直接点指标卡切换，选中态以描边和 `aria-pressed` 标明，不再并列选择框。
   - `SeriesChart`：多系列用量图表（`kind="bar | stacked-bar | line"`，全宽 × `--chart-h`），系列色按序严格映射 `--c1..--c6`，悬停预览桶位读数，点击/键盘聚焦钉住；图例色块为 2–3px 圆角方块（`calc(var(--radius-tag) / 2)`），不用正圆避免误读为状态圆点。
   - `DataTable`：通用数据表，支持 `align="start | end"`、`numeric` 等宽数字、客户端可排序表头（`sortable` / `sortValue` 与 `aria-sort`）以及窄口横向 `ScrollArea` 收纳。
   - `SortableList`（与 `SortableDragHandle`）：统一指针拖动与键盘排序列表，拖动让位并通过 `onReorder(nextItems, fromIndex, toIndex)` 回传新顺序。
@@ -160,7 +160,7 @@
   - `Modal`（导出别名 `Dialog`）：居中模态框，内置 `ScrollArea` 与进出场动画，提供 `confirm / compact / input / default / wide / picker` 六档语义宽度（`picker` 对应 `--modal-picker-w: 840px`，采用无内边距双列分栏壳以便左右列各自独立滚动），全产品仅用于系列选择等必须中断的模态场景。
   - `Drawer`：侧滑抽屉，支持 `mode="overlay"`（遮罩覆盖层，可选 `closeOnScrim`）与 `mode="inline"`（流内侧栏）共用同一套壳、标题栏与 `ScrollArea`。
   - `Popover`：锚点浮层（`anchorRef`、`placement="bottom-start | bottom-end | top-start | top-end | right-start"`），提供 `size="notifications"`（380px × ≤70vh 铃铛通知浮层）、`source`（400px 原文引用浮层）与 `auto` 三档；通知采用 `right-start`、`boundaryRef` 对齐侧栏右缘，顶边沿用锚点，正文默认由带内边距的 `ScrollArea` 承载；`closeLabel` 在页头右侧渲染关闭图标按钮，`footerAlign="center"` 居中底栏（如「全部标为已读」），暗色下浮层材质 `--surface-overlay`。
-  - `NoticeGroup` 与 `NoticeRow`：铃铛通知浮层内按作品分组的通知列表——`NoticeGroup` 组头放 28px 封面、作品名与 `--color-error` 待处理数，组间以 1px `--hairline` 分隔，`resolvedLabel` + `resolvedChildren` 以 `<details>` 渲染「已处理」折叠区；`NoticeRow` 每行最小高 `--kv-row-h`（44px）透明底、悬停 `--accent-wash`，前置 24px `RoleAvatar` 或自定义 `leading`，`unread` 仅微调字重 500（无状态圆点），`resolved` 弱化。
+  - `NoticeGroup` 与 `NoticeRow`：铃铛通知浮层内按作品分组的通知列表——`NoticeGroup` 组头放 28px 封面、作品名与 `--color-error` 待处理数，组间以 1px `--hairline` 分隔，`resolvedLabel` + `resolvedChildren` 以 `<details>` 渲染「已处理」折叠区；`NoticeRow` 每行最小高 `--kv-row-h`（44px）透明底、悬停 `--accent-wash`，前置 24px `RoleAvatar` 或自定义 `leading`，标题最多两行且保留完整可访问名称，时间独立显示；`unread` 仅微调字重 500（无状态圆点），`resolved` 弱化。
   - `ConfirmBar`：页内横条确认控件（左 `message` / `detail`，右 `extra` + 取消/确认按钮，支持 `busy` 加载态与 `danger` 危险变体）。
 - **`chat` 会话原语规格**：
   - `ChatPanel`：右侧 392px（`--chat-width`）不透明实底覆盖面板、圆角外无遮罩；支持 `maximized` 同底色全屏铺满（内容限宽 `--chat-max-content` 居中）、`contained` 内联容器预览与 `overStage` 舞台顶距适配，边缘 `translateX` 进出且 `Esc` 关闭。

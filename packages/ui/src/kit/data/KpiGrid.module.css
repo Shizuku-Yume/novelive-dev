@@ -8,6 +8,10 @@
 			minmax(min(var(--tile-portrait-w), 100%), 1fr)
 		);
 	gap: var(--space-3);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
 }
 
 .card {
@@ -22,12 +26,30 @@
 	box-shadow: var(--shadow-glass);
 }
 
+.card[aria-pressed] {
+	cursor: pointer;
+	color: inherit;
+	text-align: start;
+}
+.card[aria-pressed]:hover {
+	background: var(--accent-wash);
+}
+.card[aria-pressed="true"] {
+	border-color: var(--color-primary);
+	background: var(--accent-wash);
+	color: var(--color-primary);
+}
+
 .label {
 	overflow: hidden;
 	font-size: var(--text-13);
 	color: var(--color-on-surface-variant);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.card[aria-pressed="true"] .label {
+	color: inherit;
 }
 
 .value {

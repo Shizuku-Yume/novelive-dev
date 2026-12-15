@@ -273,6 +273,11 @@ function Usage({ go }: { go: (path: string) => void }) {
 					<>
 						<KpiGrid
 							testId="usage-kpis"
+							selection={{
+								label: t('图表指标'),
+								value: metric,
+								onChange: setMetric,
+							}}
 							items={names.map((id) => ({
 								id,
 								label: metrics[id],
@@ -280,17 +285,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 							}))}
 						/>
 						<div className={s.tools}>
-							<h2>
-								<CompactSelect
-									aria-label={t('图表指标')}
-									value={metric}
-									onChange={setMetric}
-									options={names.map((value) => ({
-										value,
-										label: metrics[value],
-									}))}
-								/>
-							</h2>
+							<h2>{metrics[metric]}</h2>
 							{workId && (
 								<Button
 									variant="ghost"

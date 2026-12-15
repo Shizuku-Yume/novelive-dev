@@ -278,7 +278,7 @@ export function PlayActions({
 							size="sm"
 							variant="ghost"
 							icon={Check}
-							className="play-action"
+							className="play-action play-approve"
 							loading={saving}
 							onClick={() => void approve(gate)}
 						>

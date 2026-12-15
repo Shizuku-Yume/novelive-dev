@@ -1,4 +1,4 @@
-/* 单条通知行：44px 最小高、单行截断、悬停淡洗 */
+/* 单条通知行：44px 最小高、最多两行、悬停淡洗 */
 .row {
 	display: flex;
 	align-items: center;
@@ -32,12 +32,15 @@
 }
 
 .rowTitle {
+	display: -webkit-box;
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	font-size: var(--text-13);
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 
 .unread .rowTitle {

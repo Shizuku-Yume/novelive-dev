@@ -172,6 +172,29 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 				await expect(form.getByLabel('供应商名称')).toHaveValue(name)
 			}
 			await add('青空')
+			const format = form.getByLabel('接入点格式')
+			await expect(format.locator('option:checked')).toHaveText(
+				'OpenAI Chat Completions',
+			)
+			await shot('settings-connection', format, async (width) => {
+				const fit = await format.evaluate((el: HTMLSelectElement) => {
+					const style = getComputedStyle(el)
+					const context = document.createElement('canvas').getContext('2d')
+					if (!context) throw new Error('无法测量接入点格式文字')
+					context.font = style.font
+					return {
+						text: context.measureText(el.selectedOptions[0].text).width,
+						inner:
+							el.clientWidth -
+							Number.parseFloat(style.paddingLeft) -
+							Number.parseFloat(style.paddingRight),
+					}
+				})
+				expect(
+					fit.inner,
+					width + 'px 接入点格式可用宽度',
+				).toBeGreaterThanOrEqual(fit.text)
+			})
 			await button('测试连接').click()
 			await expect(button('连接正常')).toBeVisible()
 			expect(server.requests.some((r) => r.roleHint === 'models')).toBe(true)

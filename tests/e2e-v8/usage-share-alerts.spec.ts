@@ -1,4 +1,4 @@
-import { rename, stat } from 'node:fs/promises'
+import { rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { withLibrary } from './support/library-window'
@@ -48,6 +48,37 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 			requests.reduce((total, x) => total + x[k], 0).toLocaleString('zh-CN'),
 		)
 		await expect(kpis).toHaveText(values)
+		const grid = usage.getByRole('group', { name: '图表指标' })
+		const cards = grid.getByRole('button')
+		const chart = usage.getByTestId('usage-chart')
+		await expect(cards).toHaveCount(5)
+		await expect(usage.getByRole('combobox', { name: '图表指标' })).toHaveCount(
+			0,
+		)
+		const labels = ['调用次数', '输入 Token', '输出 Token', '缓存读取', '图片']
+		await expect(cards.first()).toHaveAttribute('aria-pressed', 'true')
+		for (const i of [1, 2, 3, 4, 0]) {
+			const card = cards.nth(i)
+			if (i === 1) await card.press('Space')
+			else await card.click()
+			await expect(grid.getByRole('button', { pressed: true })).toContainText(
+				labels[i],
+			)
+			const inactive = grid.getByRole('button', { pressed: false })
+			await expect(inactive).toHaveCount(4)
+			await expect(card).not.toHaveCSS(
+				'border-top-color',
+				await inactive
+					.first()
+					.evaluate((el) => getComputedStyle(el).borderTopColor),
+			)
+			await expect(
+				chart.getByRole('img', { name: labels[i], exact: true }),
+			).toBeVisible()
+			await expect(chart.getByRole('button').last()).toHaveAccessibleName(
+				new RegExp('雾港夜色 ' + values[i] + '$'),
+			)
+		}
 		await expect(usage).not.toContainText(/费用|金额|成本|价格|[$￥]/)
 		await expect(table).toContainText('雾港夜色')
 		await expect(usage).toContainText('未计入')
@@ -232,7 +263,15 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定位', async () => {
 	test.setTimeout(300000)
 	await withLibrary(async ({ app, page, root, shot }) => {
-		const { workId } = await createV8Project(page, root)
+		const chapter = '雨中的提灯和旧画背面那条在地图上早已消失的窄巷'
+		const source = join(root, '提灯.txt')
+		await writeFile(
+			source,
+			'第一章 旧校舍走廊\n\n爱丽丝走在旧校舍走廊，提灯照出门缝里的一把钥匙。\n窗外雨声大了起来，远处传来猫叫。\n\n第二章 ' +
+				chapter +
+				'\n\n爱丽丝用钥匙推开门，把提灯举到一幅旧画前。\n画框背后写着一个陌生的地址。\n',
+		)
+		const { workId } = await createV8Project(page, root, source)
 		await publishV8Chapter(page, workId)
 		const read = () => callCreator(page, 'crew.alerts', { workId })
 		const original = await read()
@@ -273,6 +312,37 @@ test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定�
 			notices.getByTestId('notice-row').filter({ visible: true }),
 		).toHaveCount(group.pending.length + group.processed.length)
 		await expect(notices).toContainText('已发布')
+		const row = notices
+			.getByTestId('notice-row')
+			.filter({ hasText: chapter })
+			.first()
+		const title = row.getByText(chapter)
+		await expect(row).toHaveAccessibleName(new RegExp(chapter))
+		await expect(title).toBeVisible()
+		await expect(notices).toHaveCSS('width', '380px')
+		expect(await title.getAttribute('title')).toBe(await title.textContent())
+		const bounds = await title.evaluate((element) => {
+			const time = element.nextElementSibling
+			if (!time || !element.parentElement) throw new Error('通知缺少相对时间')
+			const rect = element.getBoundingClientRect()
+			const stamp = time.getBoundingClientRect()
+			return {
+				lines: Math.round(
+					rect.height / Number.parseFloat(getComputedStyle(element).lineHeight),
+				),
+				separate: rect.right <= stamp.left,
+				time: time.textContent,
+				visible:
+					stamp.width > 0 &&
+					stamp.right <= element.parentElement.getBoundingClientRect().right,
+			}
+		})
+		expect(bounds).toMatchObject({
+			lines: 2,
+			separate: true,
+			visible: true,
+			time: expect.stringMatching(/\S/),
+		})
 		if (app) await resizeV8Window(app, page, 900, 360)
 		else await page.setViewportSize({ width: 900, height: 360 })
 		const body = notices.locator('[data-scroll-viewport]')

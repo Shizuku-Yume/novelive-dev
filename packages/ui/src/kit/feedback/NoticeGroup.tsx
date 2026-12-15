@@ -29,8 +29,8 @@ export interface NoticeRowProps {
 	role?: CrewRoleId
 	/** 自定义前置图标/头像（若传入则替代 role） */
 	leading?: ReactNode
-	/** 事项说明（单行截断） */
-	title: ReactNode
+	/** 事项说明（最多两行，悬停可看全文） */
+	title: string
 	/** 相对时间（右侧等宽数字） */
 	time?: ReactNode
 	/** 未读状态（微调字重 500，无状态圆点） */
@@ -117,7 +117,9 @@ export function NoticeRow({
 	const content = (
 		<>
 			{lead ? <span className={noticeRowStyles.lead}>{lead}</span> : null}
-			<span className={noticeRowStyles.rowTitle}>{title}</span>
+			<span className={noticeRowStyles.rowTitle} title={title}>
+				{title}
+			</span>
 			{time ? <span className={noticeRowStyles.time}>{time}</span> : null}
 		</>
 	)
