@@ -1,0 +1,19 @@
+
+Running 7 tests using 1 worker
+
+(node:1601917) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/assets.spec.ts:6:1 › C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真实重画批次 (32.2s)
+  ✓  2 tests/e2e-v8/assets.spec.ts:386:1 › 35b · 必需插图出错并跳过后，缺件仍阻止发布 (5.1s)
+  ✓  3 tests/e2e-v8/assets.spec.ts:471:1 › 35b · 回看造型提交真实派生范围重画，产出派生表情候选 (6.7s)
+  ✓  4 tests/e2e-v8/assets.spec.ts:626:1 › 35b · 采用出错立绘候选，过期筛选只续画派生表情 (7.4s)
+  ✓  5 tests/e2e-v8/review.spec.ts:7:1 › 审阅与回看：目录、插图、画风、造型 (27.9s)
+session.send screen_illustrations started resolved
+session.send choose_style started resolved
+session.send choose_outfit started open
+session.send choose_outfit started resolved
+  ✓  6 tests/e2e-v8/review.spec.ts:400:1 › 35b · 逐对象口头决定与同时待审的两套造型 (7.1s)
+  ✓  7 tests/e2e-v8/review.spec.ts:598:1 › 35b · 从书库直达未核对作品，提交删卷、批量删除、移界与合卷 (5.1s)
+
+  7 passed (1.5m)
+e2e_exit=0
