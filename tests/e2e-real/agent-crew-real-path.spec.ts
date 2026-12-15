@@ -292,11 +292,26 @@ async function gate(call: Call, workId: string, wire: Wire, timeout: number) {
 			wire.check()
 			const { entry, active } = await queueEntry(call, workId)
 			if (active || entry.eligible || wire.pending) return
-			requireFact(
-				!entry.manualStop && entry.state !== 'needs_attention',
-				'制作已中断或出错，未跳过未交付事项。',
-			)
 			const { items } = await call('crew.items', { workId, status: 'open' })
+			if (entry.manualStop || entry.state === 'needs_attention') {
+				const reasons = [
+					entry.reason,
+					...entry.resumeRefs.map((ref) => ref.reason),
+					...items.map((item) => item.reason),
+				].join('\n')
+				const cause = [
+					'未收到本轮审稿结论',
+					'本章审稿重复要求返修，但剧本没有变化',
+					'编剧未交付有效的返修剧本',
+					'未按顺序完整覆盖',
+					'剧本校验',
+					'请求超时',
+					'素材生成失败',
+				].find((label) => reasons.includes(label))
+				throw new Blocked(
+					`制作中断：${cause ?? entry.state}，待处理 ${items.length} 项，待恢复 ${entry.resumeRefs.length} 项。`,
+				)
+			}
 			const current = items.find(
 				(row): row is Review => !!row.decisionRef?.gateId,
 			)
