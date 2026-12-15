@@ -1,6 +1,7 @@
 # 47: 门禁终态、清旧与真实入口端到端（W1、W4）
 
 **Effort:** v8-rebuild
+**Status:** blocked
 **Blocked by:** 30, 35, 40, 42, 45, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81
 **Covers:** W1, W4
 **Files:** `scripts/boundaries-baseline.json`, `scripts/design-guard-allowlist.json`, `scripts/check-boundaries.mjs`, `scripts/check-ui-components.mjs`, `tests/e2e-v8/leak.spec.ts`, 全仓残留, `tests/e2e-v8/journey*.spec.ts`
@@ -27,3 +28,12 @@
 
 1. （原 47）`NL_REPLAY=strict pnpm check && pnpm build && xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts tests/e2e-v8/leak.spec.ts` → W1 全部条件成立：基线与豁免清单为空、所有目录归层、零依赖环、kit 原语全部有真实屏幕使用、lint 0 warning、无超过 1500 行的源文件；泄漏扫描遍历四种语言下各屏的真实渲染文案，零原始 JSON、内部字段名与英文错误码 (on base: fails：基线与豁免清单非空，`tests/e2e-v8/leak.spec.ts` 尚不存在)
 2. （原 49）`pnpm build && xvfb-run -a pnpm exec playwright test && xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts` → 全绿；`rg -n "novelive:port|MessageChannelMain" tests/e2e tests/e2e-v8` 只剩专门渲染异常卡片的一个 spec（文件头注明原因） (on base: fails：journey spec 尚不存在)
+
+## Blocked
+
+G4 第二轮仍有三个阻断项：剧本引用没有追加到当前制片草稿；同一作品跨页保存导致另一页草稿误报冲突；排除原首章后实际首章没有学习记录。复现和代码位置见 `.workflow/evidence/v8-rebuild/gates/G4-recheck.md`。按两轮上限停止放行，等待所有者决定。
+
+## Progress
+
+- Review: blocked (base 7fb72f6f) — G4 初审 11 项，见 `gates/G4.md`。
+- Review: blocked (base 30349c04) — 75–80 合并后 typecheck、边界、样式、构建、真实 Electron 13/13 通过（`accept-g4/joined.log`），独立复检仍有 #3、#8、#9，未放行 47。
