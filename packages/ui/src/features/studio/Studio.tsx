@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import { formatPreflightSummary } from '../../hooks/usePreflight'
 import {
@@ -89,6 +89,7 @@ function BoardPage({
 	const { workId } = work
 	const { t } = useTranslation('studio')
 	const { open } = useSessions()
+	const go = useNavigate()
 	const [data, setData] = useState<Board>()
 	const [error, setError] = useState<HumanizedError>()
 	const [loadError, setLoadError] = useState<HumanizedError>()
@@ -383,11 +384,7 @@ function BoardPage({
 					>
 						{t('导出与分享')}
 					</Button>
-					<Button
-						icon={Brush}
-						size="sm"
-						onClick={() => setDialog({ type: 'redraw', title: t('重画') })}
-					>
+					<Button icon={Brush} size="sm" onClick={() => go('/redraw')}>
 						{t('重画')}
 					</Button>
 					{showProductionControl && (
@@ -424,11 +421,19 @@ function BoardPage({
 								: stageStatus[stage.status],
 						disabled: !stage.applicable || stage.status === 'future',
 						onClick: () =>
-							setDialog({
-								type: 'stage',
-								stage,
-								title: stageLabels[stage.stepId],
-							}),
+							[
+								'import',
+								'outline',
+								'illustrations',
+								'style',
+								'characters',
+							].includes(stage.stepId)
+								? go('/review/' + stage.stepId)
+								: setDialog({
+										type: 'stage',
+										stage,
+										title: stageLabels[stage.stepId],
+									}),
 					}))}
 				/>
 			}
@@ -504,6 +509,13 @@ function BoardPage({
 										.join(' · ')}
 								</Banner>
 							)}
+						{needs.some((item) => item.sourceKind === 'asset_failure') && (
+							<div className={s.actions}>
+								<Button icon={Brush} onClick={() => go('/assets')}>
+									{t('素材出错')}
+								</Button>
+							</div>
+						)}
 						{needs.length > 0 && (
 							<NeedGrid
 								testId="needs"

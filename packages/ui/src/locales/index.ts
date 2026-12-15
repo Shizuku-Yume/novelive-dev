@@ -1,3 +1,4 @@
+import en_assets from './en/assets.json'
 import en_create from './en/create.json'
 import en_format from './en/format.json'
 import en_hooks from './en/hooks.json'
@@ -6,12 +7,15 @@ import en_kit from './en/kit.json'
 import en_library from './en/library.json'
 import en_main from './en/main.json'
 import en_queue from './en/queue.json'
+import en_review from './en/review.json'
+import en_rework from './en/rework.json'
 import en_series from './en/series.json'
 import en_sessions from './en/sessions.json'
 import en_settings from './en/settings.json'
 import en_shell from './en/shell.json'
 import en_studio from './en/studio.json'
 import en_welcome from './en/welcome.json'
+import ja_assets from './ja/assets.json'
 import ja_create from './ja/create.json'
 import ja_format from './ja/format.json'
 import ja_hooks from './ja/hooks.json'
@@ -20,12 +24,15 @@ import ja_kit from './ja/kit.json'
 import ja_library from './ja/library.json'
 import ja_main from './ja/main.json'
 import ja_queue from './ja/queue.json'
+import ja_review from './ja/review.json'
+import ja_rework from './ja/rework.json'
 import ja_series from './ja/series.json'
 import ja_sessions from './ja/sessions.json'
 import ja_settings from './ja/settings.json'
 import ja_shell from './ja/shell.json'
 import ja_studio from './ja/studio.json'
 import ja_welcome from './ja/welcome.json'
+import zhCN_assets from './zh-CN/assets.json'
 import zhCN_create from './zh-CN/create.json'
 import zhCN_format from './zh-CN/format.json'
 import zhCN_hooks from './zh-CN/hooks.json'
@@ -34,12 +41,15 @@ import zhCN_kit from './zh-CN/kit.json'
 import zhCN_library from './zh-CN/library.json'
 import zhCN_main from './zh-CN/main.json'
 import zhCN_queue from './zh-CN/queue.json'
+import zhCN_review from './zh-CN/review.json'
+import zhCN_rework from './zh-CN/rework.json'
 import zhCN_series from './zh-CN/series.json'
 import zhCN_sessions from './zh-CN/sessions.json'
 import zhCN_settings from './zh-CN/settings.json'
 import zhCN_shell from './zh-CN/shell.json'
 import zhCN_studio from './zh-CN/studio.json'
 import zhCN_welcome from './zh-CN/welcome.json'
+import zhTW_assets from './zh-TW/assets.json'
 import zhTW_create from './zh-TW/create.json'
 import zhTW_format from './zh-TW/format.json'
 import zhTW_hooks from './zh-TW/hooks.json'
@@ -48,6 +58,8 @@ import zhTW_kit from './zh-TW/kit.json'
 import zhTW_library from './zh-TW/library.json'
 import zhTW_main from './zh-TW/main.json'
 import zhTW_queue from './zh-TW/queue.json'
+import zhTW_review from './zh-TW/review.json'
+import zhTW_rework from './zh-TW/rework.json'
 import zhTW_series from './zh-TW/series.json'
 import zhTW_sessions from './zh-TW/sessions.json'
 import zhTW_settings from './zh-TW/settings.json'
@@ -61,6 +73,33 @@ export type Locale = (typeof locales)[number]
 type Catalog = Record<string, string>
 
 const catalogs = [
+	[
+		'assets',
+		{
+			'zh-CN': zhCN_assets,
+			'zh-TW': zhTW_assets,
+			en: en_assets,
+			ja: ja_assets,
+		},
+	],
+	[
+		'rework',
+		{
+			'zh-CN': zhCN_rework,
+			'zh-TW': zhTW_rework,
+			en: en_rework,
+			ja: ja_rework,
+		},
+	],
+	[
+		'review',
+		{
+			'zh-CN': zhCN_review,
+			'zh-TW': zhTW_review,
+			en: en_review,
+			ja: ja_review,
+		},
+	],
 	[
 		'series',
 		{

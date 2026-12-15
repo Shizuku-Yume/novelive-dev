@@ -1,0 +1,458 @@
+import type { CommandOutput } from '@novelive/creator/contract'
+import { Brush, ChevronDown, ChevronRight } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Navigate, useLocation } from 'react-router-dom'
+import {
+	Button,
+	NumberInput,
+	Pane,
+	SegmentedTabs,
+	Skeleton,
+	StatusWord,
+	Textarea,
+	Tile,
+	TileGrid,
+	WorkbenchPage,
+} from '../../kit'
+import {
+	type PictureData,
+	type Target,
+	useCandidates,
+	useLabels,
+	usePictures,
+} from '../assets'
+import type { LibrarySelection } from '../library'
+import {
+	References,
+	reviewStyles as s,
+	useJob,
+	type Workspace,
+} from '../review'
+import { call, thumbnail } from '../studio'
+import { Compare } from './Compare'
+
+type Origin = { assetId?: string; candidateId?: string; reason?: string }
+type View = 'chapter' | 'character' | 'location' | 'single'
+type Filter = 'all' | 'failed' | 'stale'
+export function Rework({
+	selectedWork,
+	back,
+}: {
+	selectedWork?: LibrarySelection
+	back: () => void
+}) {
+	return selectedWork && !selectedWork.imported ? (
+		<Page
+			key={selectedWork.workId}
+			workId={selectedWork.workId}
+			title={selectedWork.title}
+			back={back}
+		/>
+	) : (
+		<Navigate to="/" replace />
+	)
+}
+function Page(props: Workspace) {
+	const { workId } = props
+	const { t } = useTranslation('rework')
+	const { data, error, refresh } = usePictures(workId)
+	if (!data || error)
+		return (
+			<WorkbenchPage title={t('重画')} onBack={props.back}>
+				<Pane>
+					{error ? (
+						<Button onClick={refresh}>{t('读取失败，重试')}</Button>
+					) : (
+						<Skeleton />
+					)}
+				</Pane>
+			</WorkbenchPage>
+		)
+	return <Choose {...props} data={data} refresh={refresh} />
+}
+function Choose({
+	workId,
+	title,
+	back,
+	data,
+	refresh,
+}: Workspace & { data: PictureData; refresh: () => void }) {
+	const { t } = useTranslation('rework')
+	const { label, uses } = useLabels(data)
+	const { run, busy } = useJob()
+	const origin = useLocation().state as Origin | null
+	const [view, tab] = useState<View>(origin?.assetId ? 'single' : 'chapter')
+	const [filter, show] = useState<Filter>('all')
+	const [selected, set] = useState(
+		new Set(origin?.assetId ? [origin.assetId] : []),
+	)
+	const [expanded, expand] = useState<string>()
+	const [reason, edit] = useState(origin?.reason ?? '')
+	const [candidateId, pick] = useState(origin?.candidateId)
+	const [count, number] = useState<number | undefined>(1)
+	const [references, attach] = useState<string[]>([])
+	const storageKey = 'redraw:' + workId
+	const [batchId, remember] = useState(() => sessionStorage.getItem(storageKey))
+	const [compare, open] = useState(false)
+	const [preview, explain] = useState<CommandOutput<'crew.rework.preview'>>()
+	const chosen = data.targets.filter((x) => selected.has(x.targetId))
+	const single = chosen.length === 1 ? chosen[0] : undefined
+	const sources = useCandidates(
+		workId,
+		single?.targetId,
+		undefined,
+		single?.inputRef.assetRevision,
+	)
+	const matching = data.targets.filter((x) => filter === 'all' || x[filter])
+	const grouped = (id: string, label: string, rows: Target[]) => ({
+		id,
+		label,
+		rows,
+	})
+	const groups = (
+		view === 'chapter'
+			? data.shape.chapters.map((c) =>
+					grouped(
+						c.chapterId,
+						c.title,
+						matching.filter((x) =>
+							x.uses.some((u) => u.chapterId === c.chapterId),
+						),
+					),
+				)
+			: view === 'location'
+				? data.book.bible.location.map((x) =>
+						grouped(
+							x.id,
+							x.name,
+							matching.filter((a) => a.locationIds.includes(x.id)),
+						),
+					)
+				: view === 'character'
+					? data.book.bible.character.map((x) =>
+							grouped(
+								x.id,
+								x.name,
+								matching.filter((a) => a.characterIds.includes(x.id)),
+							),
+						)
+					: matching.map((x) => grouped(x.targetId, label(x.targetId), [x]))
+	).filter((x) => x.rows.length)
+	function change(rows: Target[], on: boolean) {
+		const ids = new Set(selected)
+		for (const x of rows)
+			if (on) ids.add(x.targetId)
+			else ids.delete(x.targetId)
+		set(ids)
+		pick(undefined)
+		attach([])
+		explain(undefined)
+	}
+	function start() {
+		void run(async () => {
+			const input = {
+				workId,
+				targets: chosen.map((x) => x.targetId),
+				count,
+				candidateId,
+				reason: reason.trim(),
+				actionKind: 'batch_redraw' as const,
+				referenceIds: references,
+			}
+			if (!preview) {
+				explain(await call('crew.rework.preview', input))
+				return
+			}
+			const plan = await call('crew.rework.propose', {
+				...input,
+				previewRef: preview.previewRef,
+				start: true,
+			})
+			if (!plan.batchId) throw new Error(t('未建立重画批次'))
+			sessionStorage.setItem(storageKey, plan.batchId)
+			remember(plan.batchId)
+			open(true)
+			explain(undefined)
+		})
+	}
+	const path = (id: string) =>
+		data.book.assets.find((a) => a.assetId === id)?.cachePath
+	function tile(id: string, name: string, rows: Target[]) {
+		const image = path(rows[0].targetId)
+		const num = rows.filter((r) => selected.has(r.targetId)).length
+		const all = num === rows.length
+		const detail = view === 'single' ? uses(rows[0]) : []
+		return (
+			<div key={id} className={s.list}>
+				<Tile
+					testId="redraw-tile"
+					variant="redraw"
+					src={image && thumbnail(image)}
+					caption={<strong>{name}</strong>}
+					selected={all}
+					ariaLabel={name}
+					onClick={() => change(rows, !all)}
+				/>
+				{view === 'single' ? (
+					<>
+						<span className={s.muted}>{detail.join(' · ')}</span>
+						{rows[0].failed ? (
+							<StatusWord tone="danger">{t('出错')}</StatusWord>
+						) : (
+							rows[0].stale && (
+								<StatusWord tone="warning">{t('过期')}</StatusWord>
+							)
+						)}
+					</>
+				) : (
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-expanded={expanded === id}
+						icon={expanded === id ? ChevronDown : ChevronRight}
+						onClick={() => expand(expanded === id ? undefined : id)}
+					>
+						{t('{{n}} / {{count}} 张', { n: num, count: rows.length })}
+					</Button>
+				)}
+			</div>
+		)
+	}
+	const group = groups.find((x) => x.id === expanded)
+	const rows = preview?.frozenTargets ?? chosen
+	if (compare && batchId)
+		return (
+			<Compare
+				workId={workId}
+				title={title}
+				data={data}
+				batchId={batchId}
+				back={() => {
+					open(false)
+					refresh()
+				}}
+			/>
+		)
+	return (
+		<WorkbenchPage
+			testId="redraw"
+			onBack={back}
+			backLabel={t('返回制作台')}
+			title={t('重画')}
+			context={title}
+			actions={
+				<div className={s.lineup}>
+					<SegmentedTabs
+						size="sm"
+						value={view}
+						items={[
+							{ value: 'chapter', label: t('按章节') },
+							{ value: 'character', label: t('按角色') },
+							{ value: 'location', label: t('按地点') },
+							{ value: 'single', label: t('单张') },
+						]}
+						onChange={(next) => {
+							tab(next)
+							expand(undefined)
+						}}
+					/>
+					{batchId && (
+						<Button size="sm" onClick={() => open(true)}>
+							{t('重画候选')}
+						</Button>
+					)}
+					<Button
+						size="sm"
+						variant="primary"
+						icon={Brush}
+						disabled={
+							busy ||
+							!chosen.length ||
+							!reason.trim() ||
+							!count ||
+							!Number.isInteger(count) ||
+							count < 1
+						}
+						onClick={start}
+					>
+						{preview ? t('开始重画') : t('预览影响')}
+					</Button>
+				</div>
+			}
+		>
+			<Pane>
+				<div className={s.paper}>
+					<div className={s.head}>
+						<h2>{view === 'single' ? t('全部图片') : title}</h2>
+						<SegmentedTabs
+							size="sm"
+							value={filter}
+							items={[
+								{ value: 'all', label: t('全部') },
+								{ value: 'stale', label: t('只看过期') },
+								{ value: 'failed', label: t('只看出错') },
+							]}
+							onChange={show}
+						/>
+					</div>
+					<TileGrid cell="redraw" gap="lg">
+						{groups.map((g) => tile(g.id, g.label, g.rows))}
+					</TileGrid>
+					{!groups.length && (
+						<span className={s.muted}>
+							{t('没有符合条件的图，请切换筛选或查看单张。')}
+						</span>
+					)}
+					{group && (
+						<div className={s.section}>
+							<h3>{group.label}</h3>
+							<TileGrid cell="redraw">
+								{group.rows.map((x) => (
+									<Tile
+										variant="redraw"
+										key={x.targetId}
+										src={
+											path(x.targetId)
+												? thumbnail(path(x.targetId) ?? '')
+												: undefined
+										}
+										caption={label(x.targetId)}
+										selected={selected.has(x.targetId)}
+										onClick={() => change([x], !selected.has(x.targetId))}
+									/>
+								))}
+							</TileGrid>
+						</div>
+					)}
+					{rows.length > 0 && (
+						<div className={s.section} data-testid="selected-pictures">
+							<h3>{t('已选图片')}</h3>
+							{rows.map((row) => (
+								<div key={row.targetId} className={s.head}>
+									<strong>{label(row.targetId)}</strong>
+									<span className={s.muted}>
+										{uses(row).join(' · ') || t('尚未引用')}
+									</span>
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => change([row], false)}
+									>
+										{t('移除')}
+									</Button>
+								</div>
+							))}
+						</div>
+					)}
+				</div>
+			</Pane>
+			<Pane width={300} viewportTestId="redraw-options">
+				<div className={s.stack}>
+					<div className={s.head}>
+						<h2>{t('将重画 {{count}} 张', { count: rows.length })}</h2>
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={!rows.length}
+							onClick={() => change(chosen, false)}
+						>
+							{t('清空')}
+						</Button>
+					</div>
+					{preview ? (
+						<div className={s.stack} data-testid="redraw-preview">
+							<strong>
+								{t('生成 {{count}} 张候选', { count: preview.usageRef.images })}
+							</strong>
+							<span>{preview.reason}</span>
+							<Button size="sm" onClick={() => explain(undefined)}>
+								{t('返回修改')}
+							</Button>
+						</div>
+					) : (
+						<>
+							<span className={s.muted}>
+								{t('共用图片仅画一次，采用前保留当前图。')}
+							</span>
+							<h3>{t('每张候选数')}</h3>
+							<NumberInput
+								min={1}
+								ariaLabel={t('每张候选数')}
+								value={count}
+								onChange={number}
+							/>
+							<h3>{t('重画原因')}</h3>
+							<div className={s.lineup}>
+								{[
+									t('画风不符'),
+									t('造型不一致'),
+									t('构图不合适'),
+									t('光影不自然'),
+								].map((x) => (
+									<Button
+										key={x}
+										size="sm"
+										variant="ghost"
+										onClick={() => edit(x)}
+									>
+										{x}
+									</Button>
+								))}
+							</div>
+							<Textarea
+								rows={3}
+								value={reason}
+								aria-label={t('重画原因')}
+								onChange={edit}
+							/>
+							{single && (
+								<References
+									key={single.targetId}
+									workId={workId}
+									assetId={single.targetId}
+									revision={single.inputRef.assetRevision}
+									onUpload={(id) => attach((old) => [...old, id])}
+								/>
+							)}
+							{sources.length > 0 && (
+								<>
+									<h3>{t('基于候选修改')}</h3>
+									<div className={s.lineup}>
+										{sources.map((x, i) => (
+											<Tile
+												key={x.candidateId}
+												testId="redraw-source"
+												variant="strip"
+												src={x.cachePath && thumbnail(x.cachePath)}
+												ariaLabel={t('候选 {{n}}', { n: i + 1 })}
+												selected={x.candidateId === candidateId}
+												onClick={() =>
+													pick(
+														x.candidateId === candidateId
+															? undefined
+															: x.candidateId,
+													)
+												}
+											/>
+										))}
+									</div>
+								</>
+							)}
+						</>
+					)}
+					<div className={s.section}>
+						{rows.map((x) => (
+							<div className={s.list} key={x.targetId}>
+								<strong>{label(x.targetId)}</strong>
+								<span className={s.muted}>
+									{uses(x).join(' · ') || t('尚未引用')}
+								</span>
+							</div>
+						))}
+					</div>
+				</div>
+			</Pane>
+		</WorkbenchPage>
+	)
+}

@@ -5,6 +5,7 @@
 	"停止于 {{title}}": "Stopped at {{title}}",
 	"已停止": "Stopped",
 	"等待核对原文": "Source review pending",
+	"继续核对": "Resume review",
 	"无法读取目录与阅读进度": "Cannot load chapters or reading progress",
 	"无法打开这一章，请检查发布状态": "Cannot open chapter. Check publication status.",
 	"已导出作品包": "Package exported",

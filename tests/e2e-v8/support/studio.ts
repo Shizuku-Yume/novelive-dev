@@ -20,12 +20,17 @@ import {
 } from './shoot'
 
 type Fixture = Awaited<ReturnType<typeof createV8Project>>
-type Shot = (name: string, focalPoint?: Locator) => Promise<void>
+type Shot = (
+	name: string,
+	focalPoint?: Locator,
+	verify?: (width: number) => Promise<void>,
+) => Promise<void>
 // Desktop is the default. Cloud CI may supply the real dev-bridge URL and
 // Chromium executable. Both drivers use the identical renderer and assertions.
 export async function onStudio(
 	info: TestInfo,
 	run: (page: Page, fixture: Fixture, shot: Shot) => Promise<void>,
+	source?: (root: string) => Promise<string>,
 ) {
 	const url = process.env.NL_STUDIO_WEB
 	const root = info.outputPath('studio')
@@ -42,7 +47,11 @@ export async function onStudio(
 		await expect(
 			page.getByRole('status').filter({ hasText: /创作端已就绪/ }),
 		).toHaveText(/创作端已就绪/, { timeout: 45000 })
-		const fixture = await createV8Project(page, root)
+		const fixture = await createV8Project(
+			page,
+			root,
+			source ? await source(root) : undefined,
+		)
 		const works = await callCreator(page, 'library.list', {})
 		expect(works.works.map((work) => work.workId)).toEqual(
 			expect.arrayContaining([fixture.workId, fixture.secondWorkId]),
@@ -53,13 +62,13 @@ export async function onStudio(
 			.click()
 		await page.getByTestId('open-studio').click()
 		await expect(page.getByTestId('chapter-board')).toContainText('雨中的提灯')
-		await run(page, fixture, async (name, focalPoint) => {
+		await run(page, fixture, async (name, focalPoint, verify) => {
 			await expect(page.locator('body')).not.toContainText(
 				/\b[0-9a-f]{8}-[0-9a-f-]{27,}|\b(?:invalid_config|network_error|chapter_paint|model_stream_idle|asset_failure)\b|\{"[a-zA-Z]+":/,
 			)
 
 			const dir = process.env.NL_SHOTS_DIR
-			if (!dir) return
+			if (!dir) return verify?.(await page.evaluate(() => innerWidth))
 			await mkdir(dir, { recursive: true })
 			for (const { width, height, label } of V8_VIEWPORTS) {
 				if ('firstWindow' in app) await resizeV8Window(app, page, width, height)
@@ -67,6 +76,7 @@ export async function onStudio(
 				for (const theme of V8_THEMES) {
 					await setTheme(page, theme)
 					await waitFontsAndImages(page)
+					await verify?.(width)
 					if (focalPoint) {
 						await focalPoint.scrollIntoViewIfNeeded()
 						await expect(focalPoint).toBeInViewport()

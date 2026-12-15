@@ -1,0 +1,127 @@
+.lineup,
+.head,
+.actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.head {
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+.actions {
+	gap: var(--space-1);
+}
+.stack,
+.list,
+.paper,
+.section,
+.aside {
+	display: grid;
+	min-width: 0;
+	align-content: start;
+	gap: var(--space-4);
+	overflow-wrap: anywhere;
+}
+.stack h2,
+.paper h2,
+.aside h2,
+.list h2,
+.section h2,
+.stack h3,
+.paper h3,
+.aside h3,
+.list h3,
+.section h3 {
+	font-size: var(--text-18);
+	margin: 0;
+}
+.stack h3,
+.aside h3,
+.paper h3,
+.section h3 {
+	font-size: var(--text-16);
+}
+.paper {
+	gap: var(--space-5);
+}
+.aside {
+	gap: var(--space-3);
+}
+.list {
+	gap: var(--space-2);
+}
+.muted,
+.note {
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+	line-height: 1.5;
+}
+.note {
+	white-space: pre-line;
+}
+.section {
+	padding-top: var(--space-5);
+	border-top: 1px solid var(--hairline);
+}
+.paragraph {
+	display: grid;
+	grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
+	gap: var(--space-2);
+	line-height: 1.8;
+	font-size: var(--text-16);
+}
+.paragraph p {
+	margin: 0;
+	white-space: pre-wrap;
+}
+.mark {
+	border-radius: var(--radius-inset);
+	padding: var(--space-1) var(--space-2);
+	background: var(--surface-sunken);
+	font-size: var(--text-13);
+}
+.samples {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+	max-width: calc(var(--tile-scene-w) * 2 + var(--space-4));
+}
+.choose {
+	display: flex;
+	min-width: 0;
+	align-items: center;
+	gap: var(--space-3);
+	width: 100%;
+	padding: var(--space-3);
+	border-radius: var(--radius-inset);
+	text-align: start;
+	cursor: pointer;
+}
+.description {
+	text-align: start;
+	white-space: pre-wrap;
+	cursor: text;
+	line-height: 1.6;
+}
+.choose:hover {
+	background: var(--color-surface-container-high);
+}
+.choose[aria-pressed="true"] {
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-chip);
+}
+.notes {
+	gap: var(--space-2);
+	padding-top: var(--space-3);
+}
+.flex {
+	flex: 1;
+	min-width: 0;
+}
+.issue {
+	color: var(--color-error);
+	font-size: var(--text-13);
+}

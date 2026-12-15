@@ -1,0 +1,289 @@
+import type { CommandOutput } from '@novelive/creator/contract'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+	Button,
+	CandidateCompare,
+	type CandidateCompareItem,
+	Pane,
+	ProgressMeter,
+	StatusWord,
+	WorkbenchPage,
+	ZoomImage,
+} from '../../kit'
+import {
+	type Candidate,
+	candidates,
+	type PictureData,
+	useLabels,
+} from '../assets'
+import { reviewStyles as s, useJob, type Workspace } from '../review'
+import { call, onCreatorEvent, thumbnail } from '../studio'
+
+type Batch = CommandOutput<'crew.rework.get'>
+type Row = Batch['targets'][number]
+export function Compare({
+	workId,
+	title,
+	back,
+	data,
+	batchId,
+}: Workspace & { data: PictureData; batchId: string }) {
+	const { t } = useTranslation('rework')
+	const { run, busy, fail } = useJob()
+	const { label, uses } = useLabels(data)
+	const [snapshot, set] = useState<{
+		batch: Batch
+		options: Map<string, Candidate[]>
+	}>()
+	const [selected, select] = useState<Record<string, string>>({})
+	const [detail, inspect] = useState<string>()
+	const [version, refresh] = useState(0)
+	useEffect(() => {
+		let live = true
+		let seq = version
+		const read = async () => {
+			const token = ++seq
+			const batch = await call('crew.rework.get', { workId, batchId })
+			const options = new Map<string, Candidate[]>()
+			await Promise.all(
+				batch.targets.map(async (row) => {
+					if (!row.groupId || !row.candidateIds.length) return
+					const state = await call('bibleAssets.candidateGroup', {
+						workId,
+						groupId: row.groupId,
+					})
+					if (
+						!state.targets.some(
+							(t) => t.assetId === row.targetId && t.decision === 'pending',
+						)
+					)
+						return
+					const list = await candidates(workId, row.targetId, row.groupId)
+					options.set(
+						row.targetId,
+						list.filter((c) => row.candidateIds.includes(c.candidateId)),
+					)
+				}),
+			)
+			if (live && seq === token) set({ batch, options })
+		}
+		const update = () => void read().catch(fail)
+		const stop = onCreatorEvent(({ event: { type, payload } }) => {
+			if (
+				type === 'crew.reworkChanged' &&
+				payload.workId === workId &&
+				payload.batchId === batchId
+			)
+				update()
+		})
+		update()
+		return () => {
+			live = false
+			stop()
+		}
+	}, [workId, batchId, fail, version])
+	const batch = snapshot?.batch
+	const rows = batch?.targets ?? []
+	const errors = rows.filter((x) => x.status === 'failed')
+	const running = rows.some((x) =>
+		['queued', 'running', 'proposed'].includes(x.status),
+	)
+	const finished = rows.filter((x) => x.status === 'success').length
+	const retry = (failed: Row[]) =>
+		void run(async () => {
+			await call('crew.rework.retryFailed', {
+				workId,
+				batchId,
+				targetIds: failed
+					.filter((x) => x.status === 'failed')
+					.map((x) => x.targetId),
+			})
+			refresh((n) => n + 1)
+		})
+	const items: CandidateCompareItem[] = rows.flatMap(
+		(row): CandidateCompareItem[] => {
+			const id = row.targetId
+			const target = data.targets.find((x) => x.targetId === id)
+			const asset = data.book.assets.find((a) => a.assetId === id)
+			const options = snapshot?.options.get(id) ?? []
+			if (row.status === 'success' && !options.length) return []
+			const current = asset?.cachePath
+			const failed = row.status === 'failed'
+			const pending = row.status === 'success'
+			return [
+				{
+					id,
+					label: label(id),
+					aspect:
+						asset?.kind === 'character'
+							? 'portrait'
+							: asset?.kind === 'expression'
+								? 'expression'
+								: 'scene',
+					meta: t('{{count}} 场', { count: target?.uses.length ?? 0 }),
+					detailLabel: t('使用位置'),
+					onOpenDetail: () => inspect(id),
+					status: failed ? 'failed' : pending ? 'pending' : 'running',
+					statusText: failed
+						? t('出错')
+						: row.status === 'stopped'
+							? t('已中断')
+							: row.status === 'stale'
+								? t('过期')
+								: pending
+									? undefined
+									: row.status === 'running'
+										? t('绘制中')
+										: t('排队中'),
+					onRetry: failed && !running && !busy ? () => retry([row]) : undefined,
+					options: [
+						...(current
+							? [
+									{
+										id: 'current',
+										label: t('保留当前图'),
+										src: thumbnail(current),
+										isCurrent: true,
+									},
+								]
+							: []),
+						...options.map((c, i) => ({
+							id: c.candidateId,
+							src: thumbnail(c.cachePath ?? ''),
+							label: t('候选 {{n}}', { n: i + 1 }),
+						})),
+					],
+					selectedOptionId: selected[id],
+				},
+			]
+		},
+	)
+	const active = items.find((x) => x.id === detail)
+	const chosen = items.filter(
+		(x) =>
+			x.status === 'pending' && x.options.some((o) => o.id === selected[x.id]),
+	)
+	function apply() {
+		void run(async () => {
+			for (const item of chosen) {
+				const assetId = item.id
+				const id = selected[assetId]
+				const groupId = rows.find((x) => x.targetId === assetId)?.groupId
+				const candidate = snapshot?.options
+					.get(assetId)
+					?.find((x) => x.candidateId === id)
+				if (id === 'current' && groupId)
+					await call('bibleAssets.abandonCandidate', {
+						workId,
+						assetId,
+						groupId,
+					})
+				else if (candidate)
+					await call('bibleAssets.adoptCandidate', {
+						workId,
+						assetId,
+						candidateId: id,
+						targetRevision: candidate.targetRevision,
+					})
+				else throw new Error(t('候选已变化，请重新选择'))
+				refresh((n) => n + 1)
+			}
+			select({})
+		})
+	}
+	const heading = t('重画候选')
+	return (
+		<WorkbenchPage
+			title={heading}
+			context={title}
+			onBack={active ? () => inspect(undefined) : back}
+			backLabel={active ? t('返回全部候选') : t('返回重画')}
+			testId="comparison"
+			actions={
+				<div className={s.lineup}>
+					{running && (
+						<Button
+							size="sm"
+							disabled={busy}
+							onClick={() =>
+								void run(async () => {
+									await call('crew.rework.stop', { workId, batchId })
+									refresh((n) => n + 1)
+								})
+							}
+						>
+							{t('停止重画')}
+						</Button>
+					)}
+					{errors.length > 0 && (
+						<Button
+							size="sm"
+							disabled={busy || running}
+							onClick={() => retry(errors)}
+						>
+							{t('只重试失败项')}
+						</Button>
+					)}
+					<Button
+						size="sm"
+						variant="primary"
+						disabled={busy || !chosen.length || running}
+						onClick={apply}
+					>
+						{t('应用选择 · {{count}} 张', { count: chosen.length })}
+					</Button>
+				</div>
+			}
+		>
+			<Pane tone="sunken">
+				<div className={s.stack}>
+					{running && (
+						<ProgressMeter
+							active
+							size="sm"
+							value={finished}
+							max={rows.length}
+							ariaLabel={heading}
+						/>
+					)}
+					{batch?.status === 'stopped' && (
+						<StatusWord tone="warning">{t('已中断')}</StatusWord>
+					)}
+					<CandidateCompare
+						testId="redraw-candidates"
+						items={active ? [active] : items}
+						onSelect={(id, option) =>
+							select((old) => ({ ...old, [id]: option }))
+						}
+						empty={
+							batch ? (
+								<div className={s.stack}>
+									{t('没有待选图片')}
+									<Button size="sm" onClick={back}>
+										{t('返回重画')}
+									</Button>
+								</div>
+							) : (
+								<ProgressMeter />
+							)
+						}
+					/>
+					{active && (
+						<div className={s.stack}>
+							<h3>{t('使用位置')}</h3>
+							{uses(data.targets.find((x) => x.targetId === active.id)).join(
+								' · ',
+							) || t('尚未引用')}
+							{active.options
+								.filter((o) => o.id === selected[active.id])
+								.map((o) => (
+									<ZoomImage key={o.id} src={o.src} alt={o.label} zoomable />
+								))}
+						</div>
+					)}
+				</div>
+			</Pane>
+		</WorkbenchPage>
+	)
+}

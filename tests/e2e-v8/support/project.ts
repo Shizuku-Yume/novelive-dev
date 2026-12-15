@@ -15,7 +15,11 @@ export function callCreator<K extends Command>(
 ): Promise<CommandOutput<K>> {
 	return page.evaluate(
 		({ command, payload }) =>
-			window.novelive.call(command, payload as CommandInput<K>).promise,
+			window.novelive
+				.call(command, payload as CommandInput<K>)
+				.promise.catch((e) => {
+					throw new Error(command + ' ' + JSON.stringify(e))
+				}),
 		{ command, payload },
 	)
 }
@@ -34,7 +38,11 @@ const story = `第一章 旧校舍走廊
 /** 在隔离档案里走真正的导入/制作调用；只有模型端点替换为仓库 W4 回放服务。
  * 要启动制作时用 launchV8Electron(..., { replay: 'off' })，只连接本机服务。
  */
-export async function createV8Project(page: Page, root: string) {
+export async function createV8Project(
+	page: Page,
+	root: string,
+	illustrated?: string,
+) {
 	const projectDir = join(root, 'projects')
 	await mkdir(projectDir, { recursive: true })
 	const read = async (name: string, content: string) => {
@@ -42,7 +50,7 @@ export async function createV8Project(page: Page, root: string) {
 		await writeFile(path, content)
 		return path
 	}
-	const sourcePath = await read('雾港夜色', story)
+	const sourcePath = illustrated ?? (await read('雾港夜色', story))
 	const first = await callCreator(page, 'import.file', {
 		sourcePath,
 		folder: projectDir,
@@ -59,7 +67,9 @@ export async function createV8Project(page: Page, root: string) {
 	const checked = await callCreator(page, 'import.revise', {
 		projectDir: first.projectDir,
 		layout,
-		selectedIllustrations: [],
+		selectedIllustrations: illustrated
+			? first.illustrations.map((x) => x.id)
+			: [],
 	})
 	if (checked.status !== 'ready')
 		throw new Error(`核对首卷：${JSON.stringify(checked)}`)

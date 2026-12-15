@@ -253,6 +253,17 @@ export function BookCard({
 					</div>
 				</Button>
 				<div className={s.bookActions}>
+					{!multi && !('version' in book) && book.reviewPending && (
+						<Button
+							size="sm"
+							onClick={() => {
+								select()
+								navigate('/review/outline')
+							}}
+						>
+							{t('继续核对')}
+						</Button>
+					)}
 					{multi ? (
 						<Checkbox label={t('选择')} checked={checked} onChange={select} />
 					) : (
