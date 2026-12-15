@@ -2,6 +2,7 @@ import type { ImageContent } from '@earendil-works/pi-ai'
 import { sanitizeUserFacingError } from '../../../agent-runtime'
 import {
 	assetCardLabel,
+	getAssetCandidate,
 	listAssetCandidates,
 	primaryStyle,
 } from '../../../domain/assets'
@@ -27,6 +28,7 @@ import {
 	getLatestEntrySeq,
 	isPlainRecord,
 } from './helpers'
+import { preparePortraitReview } from './portrait-review'
 import type {
 	StepExecutionContext,
 	StepExecutionInput,
@@ -45,22 +47,43 @@ export async function defaultInspectAsset(
 		return { approved: false, feedback: '美术验收已取消。' }
 	}
 
-	let imageBlock: ImageContent | undefined
-	try {
-		if (
-			input.task.metadata?.initialVisual === true ||
-			(await project.exists(input.filePath))
-		) {
-			const bytes = await project.readFile(input.filePath)
-			imageBlock = {
-				type: 'image',
-				data: bytes.toString('base64'),
-				mimeType: input.filePath.endsWith('.png') ? 'image/png' : 'image/webp',
+	const expression =
+		input.task.kind === 'expression' ||
+		input.task.kind === 'character_expression'
+	let images: ImageContent[] = []
+	let portraitNote: string | undefined
+	if (
+		expression ||
+		input.task.kind === 'character' ||
+		input.task.kind === 'character_base'
+	) {
+		const base = expression
+			? getAssetCandidate(project, input.versionId)?.baseRef
+			: undefined
+		const review = await preparePortraitReview(
+			await project.readFile(input.filePath),
+			base ? await project.readFile(base.path) : undefined,
+		)
+		images = review.images
+		portraitNote = review.note
+	} else {
+		try {
+			if (
+				input.task.metadata?.initialVisual === true ||
+				(await project.exists(input.filePath))
+			) {
+				const bytes = await project.readFile(input.filePath)
+				images.push({
+					type: 'image',
+					data: bytes.toString('base64'),
+					mimeType: input.filePath.endsWith('.png')
+						? 'image/png'
+						: 'image/webp',
+				})
 			}
+		} catch (error) {
+			if (input.task.metadata?.initialVisual === true) throw error
 		}
-	} catch (error) {
-		if (input.task.metadata?.initialVisual === true) throw error
-		imageBlock = undefined
 	}
 
 	const executions = new ExecutionStore(project)
@@ -79,6 +102,7 @@ export async function defaultInspectAsset(
 		input.task.promptSummary
 			? `预期画面说明：${input.task.promptSummary}`
 			: undefined,
+		portraitNote,
 		'请对照设定集与候选图像，调用 art_inspect 提交验收结论：',
 		'- 符合要求则 verdict 设为 pass；',
 		'- 存在偏差需重绘则 verdict 设为 reject，并将 retriesExhausted 设为 false（由调度池统一控制重试与占位回退）；',
@@ -97,7 +121,7 @@ export async function defaultInspectAsset(
 			prompt: {
 				text: promptText,
 				displaySummary: `验收美术资产「${assetCardLabel(input.task.assetId)}」候选版本`,
-				...(imageBlock ? { images: [imageBlock] } : {}),
+				...(images.length ? { images } : {}),
 			},
 			chapterId: input.task.chapterId,
 			signal: input.signal,

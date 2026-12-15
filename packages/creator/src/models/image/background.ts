@@ -33,7 +33,11 @@ export async function removeBackground(bytes: Buffer, signal?: AbortSignal) {
 		throw new MattingUnavailableError(cause)
 	})
 	const { model, Tensor } = await runtime
-	const source = sharp(bytes).toColourspace('srgb')
+	// An opaque RGBA response still has four bands. Feed RGB to the model
+	// and replace the old alpha rather than appending a fifth band.
+	const source = sharp(bytes)
+		.toColourspace('srgb')
+		.flatten({ background: '#fff' })
 	const { width, height } = await source.metadata()
 	const rgb = await source
 		.clone()
