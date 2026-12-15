@@ -29,4 +29,4 @@
 - 实现：本机 senior（`Rework65`，worktree `v8-65`），关闭 R1–R8 全部 2 blocking、5 major 与 3 minor。
 - 独立复检：全新 `design-advisor`（`Recheck65`）核查全部 132 张真实 Electron 截图，结论 **`PASS`**（`.workflow/evidence/v8-rebuild/65/recheck.md`：R1–R8 全部关闭，零新增 blocking/major）。
 - Check after: 3192984f3eb95b092d873e61bd8621270213bfe9 — `NL_REPLAY=strict pnpm check && pnpm build && pnpm check:boundaries && stylelint` 退 0（vitest 1795/1795）；真实 Electron 运行 `review.spec.ts` + `assets.spec.ts` 7/7 全绿，132 张截图写入 `.workflow/evidence/v8-rebuild/65/shots/`。
-- Review: `.workflow/evidence/v8-rebuild/65/recheck.md` — `Recheck65` 独立视觉复检 `PASS`。
+- Review: approved — `Recheck65` 独立视觉复检 `PASS`（`.workflow/evidence/v8-rebuild/65/recheck.md`）。
