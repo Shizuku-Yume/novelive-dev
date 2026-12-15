@@ -5,6 +5,8 @@
 **Covers:** W1, W4
 **Files:** `scripts/boundaries-baseline.json`, `scripts/design-guard-allowlist.json`, `scripts/check-boundaries.mjs`, `scripts/check-ui-components.mjs`, `tests/e2e-v8/leak.spec.ts`, 全仓残留, `tests/e2e-v8/journey*.spec.ts`
 **Read first:** `.workflow/specs/v8-rebuild.md` W1、「五」样式门禁、「六」；`.workflow/research/v8-architecture-audit.md`「门禁与违规」；`.workflow/research/v8-plan-review.md` 阻断 4（泄漏扫描）；`.workflow/specs/v8-rebuild.md` W4；`.workflow/research/ux-direction-v7.md`「验收边界与真实路径」；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 47 的各行；`/home/shizuku/Project/Novelive-worktrees/ac-integration/.workflow/tasks/agent-crew/23-e2e-on-real-creator-and-followups.md`（本任务取代它）
+**Base commit:** b1f5b562557be266f466d8f58682d66b91ef6a41
+**Status:** active
 
 - [ ] 本任务由原 47、49 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] 对照 `gates/G3.md` 核验 69、71–73 真实修复并取得独立复检结论；G4 通过后再执行最终门禁。
