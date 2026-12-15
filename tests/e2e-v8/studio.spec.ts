@@ -75,6 +75,13 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 			'雾港夜色',
 		)
 		await button('作品设置').click()
+		const requirements = page
+			.getByTestId('studio-detail')
+			.getByTestId('work-requirements')
+		await expect(
+			requirements.getByRole('tab', { name: '跟随全局' }),
+		).toHaveAttribute('aria-selected', 'true')
+		await requirements.getByRole('tab', { name: '本作自定' }).click()
 		await page
 			.getByTestId('studio-detail')
 			.getByRole('textbox')

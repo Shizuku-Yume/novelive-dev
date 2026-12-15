@@ -22,6 +22,7 @@ import {
 	useToast,
 } from '../../kit'
 import { call } from './api'
+import { useSettingsDraft } from './drafts'
 import {
 	stepName,
 	toolDescription,
@@ -119,12 +120,20 @@ function RoleEditor({
 	const { t } = useTranslation('settings')
 	const toast = useToast()
 	const [open, expand] = useState(false)
-	const [draft, set] = useState<Patch>({})
-	const [diff, setDiff] = useState<RoleModelBinding | null>()
-	const [fastDiff, setFastDiff] = useState<RoleModelBinding | null>()
+	const [pending, set] = useSettingsDraft('role', workId, role)
+	const {
+		patch: draft = {},
+		diff,
+		fastDiff,
+		revision = view.revision,
+	} = pending ?? {}
 	const [writerPresets, setWriterPresets] =
 		useState<CommandOutput<'writer.presets.list'>>()
-	const [writerPreset, setWriterPreset] = useState<string>()
+	const [selected, setWriterPreset] = useSettingsDraft(
+		'writerSelection',
+		workId,
+	)
+	const writerPreset = role === 'writer' ? selected : undefined
 	useEffect(() => {
 		if (role !== 'writer') return
 		let active = true
@@ -137,7 +146,8 @@ function RoleEditor({
 			active = false
 		}
 	}, [role, local, workId])
-	const change = (patch: Patch) => set({ ...draft, ...patch })
+	const change = (patch: Patch) =>
+		set({ ...pending, revision, patch: { ...draft, ...patch } })
 	const production = config.production
 	const prefs = production.roleSettings?.[role]
 	const localFields = local ? view.overrides : undefined
@@ -154,15 +164,15 @@ function RoleEditor({
 			: (production.roleModels[key] ?? roleModelDefaults[key])
 		const data = key === 'painterVariant' ? variant : view
 		const field = fast ? 'fastBinding' : 'binding'
-		const pending =
+		const bindingDraft =
 			key === 'painterVariant' ? (fast ? fastDiff : diff) : draft[field]
-		const own = pending === undefined ? (local ? data?.[field] : base) : pending
+		const own =
+			bindingDraft === undefined ? (local ? data?.[field] : base) : bindingDraft
 		const resolved = fast ? data?.effectiveFastBinding : data?.effectiveBinding
 		const selected = local ? (own ?? base) : own
 		const update = (v: RoleModelBinding | null) => {
 			if (key === 'painterVariant') {
-				if (fast) setFastDiff(v)
-				else setDiff(v)
+				set({ ...pending, revision, [fast ? 'fastDiff' : 'diff']: v })
 			} else change({ [field]: v })
 		}
 		const picker = (
@@ -274,10 +284,8 @@ function RoleEditor({
 		</div>
 	))
 	const reset = () => {
-		set({})
-		setDiff(undefined)
-		setFastDiff(undefined)
-		setWriterPreset(undefined)
+		set(undefined)
+		if (role === 'writer') setWriterPreset(undefined)
 	}
 	async function submit() {
 		const hasRoleChanges =
@@ -290,7 +298,7 @@ function RoleEditor({
 					await call('crew.roleSettings.save', {
 						workId,
 						role,
-						revision: view.revision,
+						revision,
 						patch: draft,
 					})
 				if (diff !== undefined || fastDiff !== undefined) {

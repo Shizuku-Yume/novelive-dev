@@ -30,6 +30,7 @@ import {
 	useToast,
 } from '../../kit'
 import { call } from './api'
+import { useSettingsDraft } from './drafts'
 import { presetName, stepName } from './labels'
 import { Binding, bindingLabel } from './Models'
 import {
@@ -204,14 +205,22 @@ function Plan({
 }: Props & { catalog: Catalog; plan?: WorkflowPlanDto; refresh: () => void }) {
 	const { t } = useTranslation('settings')
 	const toast = useToast()
-	const [name, select] = useState(
-		plan?.presetName ??
-			catalog.current ??
-			config.creationDefaults?.workflowPreset ??
-			'default',
+	const [pending, setPending] = useSettingsDraft(
+		'workflow',
+		workId,
+		plan?.chapterId,
 	)
-	const [draft, edit] = useState<WorkflowStepDto[]>()
-	const [presetChanged, mark] = useState(false)
+	const name =
+		pending?.preset ??
+		plan?.presetName ??
+		catalog.current ??
+		config.creationDefaults?.workflowPreset ??
+		'default'
+	const draft = pending?.steps
+	const presetChanged = pending?.preset !== undefined
+	const planRevision = pending?.planRevision ?? plan?.planRevision
+	const edit = (steps: WorkflowStepDto[]) =>
+		setPending({ ...pending, planRevision, steps })
 	const [expanded, show] = useState('')
 	const [newName, rename] = useState('')
 	const [modal, open] = useState(false)
@@ -226,21 +235,12 @@ function Plan({
 		keep_valid: t('保留有效结果'),
 		use_placeholder: t('使用占位图'),
 	}
-	const choose = (name: string) => {
-		select(name)
-		mark(true)
-		edit(undefined)
+	const choose = (preset: string) => {
+		setPending({ preset, planRevision })
 		show('')
 	}
 	const reset = () => {
-		select(
-			plan?.presetName ??
-				catalog.current ??
-				config.creationDefaults?.workflowPreset ??
-				'default',
-		)
-		mark(false)
-		edit(undefined)
+		setPending(undefined)
 		show('')
 	}
 	function add() {
@@ -266,7 +266,7 @@ function Plan({
 				workId,
 				name: label,
 				steps,
-				planRevision: plan?.chapterId ? undefined : plan?.planRevision,
+				planRevision: plan?.chapterId ? undefined : planRevision,
 			})
 		else
 			await save({
@@ -276,6 +276,7 @@ function Plan({
 				],
 				creationDefaults: { workflowPreset: label },
 			})
+		setPending(undefined)
 		refresh()
 	}
 	async function submit() {
@@ -290,7 +291,7 @@ function Plan({
 				workId,
 				scopeKind: plan?.chapterId ? ('chapter' as const) : ('work' as const),
 				scopeId: plan?.chapterId ?? workId,
-				planRevision: plan?.planRevision,
+				planRevision,
 			}
 			if (draft) {
 				const orderChanged =
@@ -314,6 +315,7 @@ function Plan({
 			} else await call('workflow.applyPreset', { ...scope, preset: name })
 			toast(t('已保存'))
 		}
+		setPending(undefined)
 		refresh()
 	}
 	const invalid = steps.some(

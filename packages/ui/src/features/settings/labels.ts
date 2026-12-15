@@ -1,7 +1,19 @@
-import type { CommandOutput } from '@novelive/creator/contract'
+import type {
+	CommandOutput,
+	ConfigErrorReason,
+} from '@novelive/creator/contract'
 import { scoped } from '../../i18n'
 
 const t = scoped('settings')
+export function configErrorLabel(reason: ConfigErrorReason) {
+	const reasons = {
+		invalid_json: t('配置文件格式错误。'),
+		invalid_fields: t('配置中有无效字段。'),
+		unreadable: t('无法读取配置文件。'),
+		decrypt_failed: t('无法解密配置文件。'),
+	}
+	return reasons[reason]
+}
 export function presetName(name: string) {
 	switch (name) {
 		case 'default':

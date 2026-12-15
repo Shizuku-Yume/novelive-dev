@@ -1,9 +1,15 @@
-import type { CommandOutput, CrewItem } from '@novelive/creator/contract'
+import type {
+	CommandOutput,
+	CrewItem,
+	MaskedConfig,
+	WorkSettingsV2Patch,
+} from '@novelive/creator/contract'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import { Button, ButtonLink, Checkbox, Dialog, Textarea } from '../../kit'
 import { display, useSessions } from '../sessions'
+import { configErrorLabel, RequirementsField } from '../settings'
 import { type Board, type Chapter, call } from './api'
 import s from './Studio.module.css'
 export type Destination = { title: string } & (
@@ -27,7 +33,11 @@ export function StudioDialog({
 	const { workId, controls } = board.overview
 	const [error, setError] = useState<string>()
 	const [busy, setBusy] = useState(false)
-	const [settings, setSettings] = useState<CommandOutput<'workSettings.get'>>()
+	const [settings, setSettings] = useState<{
+		work: CommandOutput<'workSettings.get'>
+		config: MaskedConfig
+	}>()
+	const [draft, setDraft] = useState<WorkSettingsV2Patch>({})
 	const [preview, setPreview] = useState<CommandOutput<'crew.rework.preview'>>()
 	const [text, setText] = useState('')
 	const [selected, setSelected] = useState(
@@ -35,13 +45,24 @@ export function StudioDialog({
 	)
 	useEffect(() => {
 		if (target.type !== 'settings') return
-		call('workSettings.get', { workId }).then(
-			(result) => {
-				setSettings(result)
-				setText(result.settings.requirements)
+		let active = true
+		void Promise.all([
+			call('workSettings.get', { workId }),
+			call('config.get', {}),
+		]).then(
+			([work, config]) => {
+				if (!active) return
+				if ('configError' in config)
+					setError(configErrorLabel(config.configError.reason))
+				else setSettings({ work, config })
 			},
-			(error) => setError(humanizeError(error).message),
+			(error) => {
+				if (active) setError(humanizeError(error).message)
+			},
 		)
+		return () => {
+			active = false
+		}
 	}, [target.type, workId])
 	async function submit() {
 		setBusy(true)
@@ -50,8 +71,8 @@ export function StudioDialog({
 			if (target.type === 'settings' && settings)
 				await call('workSettings.save', {
 					workId,
-					revision: settings.revision,
-					patch: { requirements: text },
+					revision: settings.work.revision,
+					patch: draft,
 				})
 			if (target.type === 'retry') {
 				for (const chapterId of selected) {
@@ -119,7 +140,9 @@ export function StudioDialog({
 						variant="primary"
 						disabled={
 							busy ||
-							(target.type === 'settings' ? !settings : !selected.length)
+							(target.type === 'settings'
+								? !settings || !Object.keys(draft).length
+								: !selected.length)
 						}
 						onClick={() => void submit()}
 					>
@@ -143,8 +166,14 @@ export function StudioDialog({
 				{target.type === 'settings' && (
 					<>
 						<ButtonLink to="/work-settings">{t('完整作品设置')}</ButtonLink>
-						<strong>{t('改编要求')}</strong>
-						<Textarea value={text} disabled={!settings} onChange={setText} />
+						{settings && (
+							<RequirementsField
+								{...settings}
+								label={t('改编要求')}
+								draft={draft}
+								set={setDraft}
+							/>
+						)}
 					</>
 				)}
 				{target.type === 'stage' && (

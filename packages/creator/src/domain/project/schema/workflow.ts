@@ -30,4 +30,10 @@ export const workflowSchema: SchemaFragment = {
 	) STRICT`,
 		'CREATE INDEX idx_role_rule_work_role ON role_rule(work_id, role, enabled)',
 	],
+	auxiliaryStatements: [
+		`CREATE TABLE IF NOT EXISTS role_rule_first_edit (
+			rule_id TEXT PRIMARY KEY REFERENCES role_rule(rule_id) ON DELETE CASCADE,
+			edit_ref TEXT NOT NULL CHECK(json_valid(edit_ref))
+		) STRICT`,
+	],
 }

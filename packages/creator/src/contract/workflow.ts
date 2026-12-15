@@ -58,6 +58,14 @@ export const roleRuleSchema = obj({
 	text: nonEmptyId,
 	enabled: bool(),
 	sourceSessionId: nullable(str()),
+	firstChapterEdit: opt(
+		obj({
+			chapterId: nonEmptyId,
+			revision: int({ minimum: 1 }),
+			sessionId: nonEmptyId,
+			entryId: nonEmptyId,
+		}),
+	),
 	createdAt: int({ minimum: 0 }),
 })
 export type RoleRuleDto = Static<typeof roleRuleSchema>

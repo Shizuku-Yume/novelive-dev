@@ -179,6 +179,7 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					text: input.text ?? existing.text,
 					enabled: input.enabled ?? existing.enabled,
 					sourceSessionId: existing.sourceSessionId ?? undefined,
+					firstChapterEdit: existing.firstChapterEdit,
 					now: existing.createdAt,
 				})
 				return { rule: toRoleRuleDto(next) }

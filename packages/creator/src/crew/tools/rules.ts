@@ -534,6 +534,7 @@ export function createRulesTools(ctx: RulesToolsContext): CrewTool[] {
 						text: nextText,
 						enabled: nextEnabled,
 						sourceSessionId: existing.sourceSessionId ?? ctx.sessionId,
+						firstChapterEdit: existing.firstChapterEdit,
 						now: existing.createdAt,
 					})
 					signal?.throwIfAborted()

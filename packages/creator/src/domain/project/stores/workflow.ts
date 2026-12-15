@@ -59,6 +59,7 @@ interface RoleRuleRow {
 	text: string
 	enabled: number
 	source_session_id: string | null
+	edit_ref: string | null
 	created_at: number
 }
 
@@ -74,6 +75,9 @@ function mapWorkflowPlan(row: WorkflowPlanRow): WorkflowPlanRecord {
 	}
 }
 
+const ruleQuery = `SELECT r.*, e.edit_ref FROM role_rule r
+    LEFT JOIN role_rule_first_edit e USING (rule_id)`
+
 function mapRoleRule(row: RoleRuleRow): RoleRuleRecord {
 	return {
 		ruleId: row.rule_id,
@@ -83,6 +87,7 @@ function mapRoleRule(row: RoleRuleRow): RoleRuleRecord {
 		text: row.text,
 		enabled: row.enabled === 1,
 		sourceSessionId: row.source_session_id,
+		...(row.edit_ref && { firstChapterEdit: JSON.parse(row.edit_ref) }),
 		createdAt: row.created_at,
 	}
 }
@@ -105,6 +110,7 @@ export interface AddRoleRuleInput {
 	text: string
 	enabled?: boolean
 	sourceSessionId?: string | null
+	firstChapterEdit?: RoleRuleRecord['firstChapterEdit']
 	now?: number
 }
 
@@ -251,28 +257,36 @@ export class WorkflowStore extends CapabilityStore {
 	// --- RoleRule ---
 
 	addRoleRule(input: AddRoleRuleInput): RoleRuleRecord {
-		const ruleId = input.ruleId ?? randomUUID()
-		const now = input.now ?? Date.now()
-		this.db
-			.prepare(
-				`INSERT INTO role_rule (
+		return this.transaction(() => {
+			const ruleId = input.ruleId ?? randomUUID()
+			const now = input.now ?? Date.now()
+			this.db
+				.prepare(
+					`INSERT INTO role_rule (
 					rule_id, work_id, role, scope_chapter_id, text, enabled, source_session_id, created_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			)
-			.run(
-				ruleId,
-				input.workId,
-				input.role,
-				input.scopeChapterId ?? null,
-				input.text,
-				(input.enabled ?? true) ? 1 : 0,
-				input.sourceSessionId ?? null,
-				now,
-			)
-		const row = this.db
-			.prepare('SELECT * FROM role_rule WHERE rule_id = ?')
-			.get(ruleId) as unknown as RoleRuleRow
-		return mapRoleRule(row)
+				)
+				.run(
+					ruleId,
+					input.workId,
+					input.role,
+					input.scopeChapterId ?? null,
+					input.text,
+					(input.enabled ?? true) ? 1 : 0,
+					input.sourceSessionId ?? null,
+					now,
+				)
+			if (input.firstChapterEdit)
+				this.db
+					.prepare(
+						'INSERT INTO role_rule_first_edit(rule_id, edit_ref) VALUES (?, ?)',
+					)
+					.run(ruleId, JSON.stringify(input.firstChapterEdit))
+			const row = this.db
+				.prepare(`${ruleQuery} WHERE rule_id = ?`)
+				.get(ruleId) as unknown as RoleRuleRow
+			return mapRoleRule(row)
+		})
 	}
 
 	listRoleRules(
@@ -294,7 +308,7 @@ export class WorkflowStore extends CapabilityStore {
 		}
 		const rows = this.db
 			.prepare(
-				`SELECT * FROM role_rule WHERE ${clauses.join(' AND ')} ORDER BY created_at ASC, rowid ASC`,
+				`${ruleQuery} WHERE ${clauses.join(' AND ')} ORDER BY created_at ASC, r.rowid ASC`,
 			)
 			.all(...params) as unknown as RoleRuleRow[]
 		return rows.map(mapRoleRule)
@@ -303,7 +317,7 @@ export class WorkflowStore extends CapabilityStore {
 	toggleRoleRule(ruleId: string, enabled?: boolean): RoleRuleRecord {
 		return this.transaction(() => {
 			const existing = this.db
-				.prepare('SELECT * FROM role_rule WHERE rule_id = ?')
+				.prepare(`${ruleQuery} WHERE rule_id = ?`)
 				.get(ruleId) as RoleRuleRow | undefined
 			if (!existing) {
 				throw new DomainProjectError(
@@ -324,7 +338,7 @@ export class WorkflowStore extends CapabilityStore {
 				.prepare('UPDATE role_rule SET enabled = ? WHERE rule_id = ?')
 				.run(nextEnabled, ruleId)
 			const updated = this.db
-				.prepare('SELECT * FROM role_rule WHERE rule_id = ?')
+				.prepare(`${ruleQuery} WHERE rule_id = ?`)
 				.get(ruleId) as unknown as RoleRuleRow
 			return mapRoleRule(updated)
 		})

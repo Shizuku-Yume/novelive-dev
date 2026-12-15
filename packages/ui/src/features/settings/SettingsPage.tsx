@@ -43,8 +43,9 @@ import {
 	WorkPreferences,
 	WorkRules,
 } from './Creation'
+import { useSettingsDraft } from './drafts'
 import { About, Advanced, General, PlayPreferences, Restore } from './General'
-import { toolName } from './labels'
+import { configErrorLabel, toolName } from './labels'
 import { Models } from './Models'
 import {
 	HeaderSaveActions,
@@ -77,18 +78,12 @@ export function SettingsPage(props: Props) {
 	const { config, onConfig } = props
 	if (!config) return <Spinner />
 	if ('configError' in config) {
-		const reasons = {
-			invalid_json: t('配置文件格式错误。'),
-			invalid_fields: t('配置中有无效字段。'),
-			unreadable: t('无法读取配置文件。'),
-			decrypt_failed: t('无法解密配置文件。'),
-		}
 		return (
 			<WorkbenchPage title={t('设置')}>
 				<Pane>
 					<ReadingColumn width={760}>
 						<Banner kind="error" action={<Restore onReset={onConfig} />}>
-							{reasons[config.configError.reason]}
+							{configErrorLabel(config.configError.reason)}
 						</Banner>
 					</ReadingColumn>
 				</Pane>
@@ -131,6 +126,7 @@ function EditorBody({
 	const [modelsTab, setModelsTab] = useState<'providers' | 'slots'>('providers')
 	const [addingProvider, setAddingProvider] = useState(false)
 	const [query, search] = useState('')
+	const [writerDraft, setWriterDraft] = useSettingsDraft('writer')
 	const toast = useToast()
 	const props: PreferencesProps = {
 		config,
@@ -140,7 +136,15 @@ function EditorBody({
 		},
 	}
 	if (pathname === '/settings/writer')
-		return <Writer toolName={toolName} workId={work?.workId} back={back} />
+		return (
+			<Writer
+				toolName={toolName}
+				workId={work?.workId}
+				back={back}
+				pending={writerDraft}
+				setPending={setWriterDraft}
+			/>
+		)
 	const crew: Entry[] = CREW_ROLE_IDS.map((role) => ({
 		id: 'role-' + role,
 		role,
@@ -367,7 +371,11 @@ function EditorBody({
 					banner={creatingBanner}
 				/>
 			) : (
-				<Pane key={section} padding="default" testId="settings-content">
+				<Pane
+					key={local ? work?.workId + section : section}
+					padding="default"
+					testId="settings-content"
+				>
 					<ReadingColumn width={760} className={s.stack}>
 						{creatingBanner}
 						{current?.role ? (

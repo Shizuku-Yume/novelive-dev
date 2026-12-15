@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { localeNames } from '../../i18n'
 import { Banner, Button, ConfirmDialog, ListRow } from '../../kit'
 import { about, chooseFolder, resetConfig } from './api'
+import { discardGlobalDrafts, useSettingsDraft } from './drafts'
 import {
 	Choice,
 	Count,
@@ -38,6 +39,7 @@ export function Restore({
 				onConfirm={() =>
 					void run(async () => {
 						onReset(await resetConfig())
+						discardGlobalDrafts()
 						set(false)
 					})
 				}
@@ -51,15 +53,15 @@ export function General({
 	onReset,
 }: PreferencesProps & { onReset: (config: MaskedConfig) => void }) {
 	const { t } = useTranslation('settings')
-	const [draft, set] = useState<ConfigUpdate>({})
+	const [draft = {}, set] = useSettingsDraft('general')
 	const alter = (patch: ConfigUpdate) => set({ ...draft, ...patch })
 	const current = { ...config, ...draft }
 	useHeaderSave({
 		dirty: Object.keys(draft).length > 0,
-		reset: () => set({}),
+		reset: () => set(undefined),
 		save: async () => {
 			await save(draft)
-			set({})
+			set(undefined)
 		},
 	})
 	const labels = {
@@ -145,7 +147,7 @@ export function General({
 					trailing={
 						<Restore
 							onReset={(c) => {
-								set({})
+								set(undefined)
 								onReset(c)
 							}}
 						/>
@@ -157,7 +159,7 @@ export function General({
 }
 export function PlayPreferences({ config, save }: PreferencesProps) {
 	const { t } = useTranslation('settings')
-	const [draft, set] = useState<MaskedConfig['playerDefaults']>()
+	const [draft, set] = useSettingsDraft('playback')
 	const v = draft ?? config.playerDefaults
 	const edit = (patch: MaskedConfig['playerDefaults']) =>
 		set({ ...v, ...patch })
@@ -229,16 +231,16 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 }
 export function Advanced({ config, save }: PreferencesProps) {
 	const { t } = useTranslation('settings')
-	const [draft, set] = useState<ConfigUpdate>({})
+	const [draft = {}, set] = useSettingsDraft('advanced')
 	const img = { ...config.models.image, ...draft.models?.image }
 	const edit = (patch: NonNullable<ConfigUpdate['models']>['image']) =>
 		set({ ...draft, models: { image: { ...draft.models?.image, ...patch } } })
 	useHeaderSave({
 		dirty: Object.keys(draft).length > 0,
-		reset: () => set({}),
+		reset: () => set(undefined),
 		save: async () => {
 			await save(draft)
-			set({})
+			set(undefined)
 		},
 	})
 	return (

@@ -158,7 +158,7 @@ export async function prepareScript(
 			}
 			const left = impact.diff.map((d) => d.before).join('\n'),
 				right = impact.diff.map((d) => d.after).join('\n')
-			p.store.sessions.recordChange({
+			const { sessionId, entryId } = p.store.sessions.recordChange({
 				workId,
 				role: 'writer',
 				anchorKind: 'chapter',
@@ -177,10 +177,14 @@ export async function prepareScript(
 					workId,
 					role: 'writer',
 					ruleId,
+					firstChapterEdit: {
+						chapterId,
+						revision: nextRevision,
+						sessionId,
+						entryId,
+					},
 					text:
-						'首章创作者修订示例（' +
-						impact.sceneIds.join('、') +
-						'）：将「' +
+						'首章创作者修订示例：将「' +
 						left +
 						'」调整为「' +
 						right +

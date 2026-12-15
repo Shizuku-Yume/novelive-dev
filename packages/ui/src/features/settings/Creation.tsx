@@ -1,4 +1,5 @@
 import {
+	type CardChange,
 	type CommandOutput,
 	commandError,
 	type MaskedConfig,
@@ -13,6 +14,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { localeNames } from '../../i18n'
 import {
+	ActionCard,
 	Banner,
 	Button,
 	Checkbox,
@@ -35,6 +37,7 @@ import {
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { call } from './api'
+import { useSettingsDraft } from './drafts'
 import { presetName, writerPresetOptions } from './labels'
 import {
 	Choice,
@@ -63,38 +66,15 @@ function defaults(config: MaskedConfig): Required<Values> {
 		...config.creationDefaults,
 	}
 }
-function Fields({
-	config,
-	work,
-	draft,
-	set,
-}: {
+type FieldProps = {
 	config: MaskedConfig
 	work?: Work
 	draft: WorkSettingsV2Patch
 	set: (patch: WorkSettingsV2Patch) => void
-}) {
-	const { t } = useTranslation('settings')
-	const [catalog, load] = useState<CommandOutput<'workflow.presets.list'>>()
-	useEffect(() => {
-		void call('workflow.presets.list', {}).then(load)
-	}, [])
+}
+function fieldRenderer({ config, work, draft, set }: FieldProps) {
 	const global = defaults(config)
-	const adaptation = {
-		faithful: t('忠实'),
-		balanced: t('均衡'),
-		condensed: t('精简'),
-	}
-	const density = {
-		loose: t('疏朗'),
-		standard: t('标准'),
-		aggressive: t('密集'),
-	}
-	const mode = {
-		chapter_by_chapter: t('逐章制作'),
-		write_volume_then_paint: t('全卷写完再画'),
-	}
-	function render<K extends keyof Values>(
+	return function render<K extends keyof Values>(
 		key: K,
 		label: string,
 		format: (v: Required<Values>[K]) => string,
@@ -143,6 +123,43 @@ function Fields({
 				{input}
 			</FollowGlobalField>
 		)
+	}
+}
+export function RequirementsField({
+	label,
+	...props
+}: FieldProps & { label: string }) {
+	const { t } = useTranslation('settings')
+	const render = fieldRenderer(props)
+	return render(
+		'requirements',
+		label,
+		(v) => v || t('无'),
+		(value, onChange) => (
+			<Textarea aria-label={label} value={value} onChange={onChange} />
+		),
+	)
+}
+function Fields(props: FieldProps) {
+	const render = fieldRenderer(props)
+	const { t } = useTranslation('settings')
+	const [catalog, load] = useState<CommandOutput<'workflow.presets.list'>>()
+	useEffect(() => {
+		void call('workflow.presets.list', {}).then(load)
+	}, [])
+	const adaptation = {
+		faithful: t('忠实'),
+		balanced: t('均衡'),
+		condensed: t('精简'),
+	}
+	const density = {
+		loose: t('疏朗'),
+		standard: t('标准'),
+		aggressive: t('密集'),
+	}
+	const mode = {
+		chapter_by_chapter: t('逐章制作'),
+		write_volume_then_paint: t('全卷写完再画'),
 	}
 	const bool = (key: 'fidelityReview' | 'styleReview', label: string) =>
 		render(
@@ -195,18 +212,7 @@ function Fields({
 						/>
 					),
 				)}
-				{render(
-					'requirements',
-					t('改编要求'),
-					(v) => v || t('无'),
-					(value, onChange) => (
-						<Textarea
-							aria-label={t('改编要求')}
-							value={value}
-							onChange={onChange}
-						/>
-					),
-				)}
+				<RequirementsField {...props} label={t('改编要求')} />
 			</Group>
 			<Group title={t('制作')}>
 				{render(
@@ -251,39 +257,44 @@ function Fields({
 	)
 }
 export function Creation({ config, save }: PreferencesProps) {
-	const [draft, set] = useState<Values>({})
+	const [draft = {}, set] = useSettingsDraft('creation')
 	useHeaderSave({
 		dirty: Object.keys(draft).length > 0,
-		reset: () => set({}),
+		reset: () => set(undefined),
 		save: async () => {
 			await save({ creationDefaults: draft })
-			set({})
+			set(undefined)
 		},
 	})
 	return <Fields config={config} draft={draft} set={set} />
 }
-function useWork(workId: string) {
+function useWork(workId: string, section: 'work' | 'appearance') {
 	const [work, load] = useState<Work>()
-	const [draft, set] = useState<WorkSettingsV2Patch>({})
+	const [pending, update] = useSettingsDraft('work', workId, section)
+	const draft = pending?.patch ?? {}
+	const set = (patch: WorkSettingsV2Patch) => {
+		if (work) update({ patch, revision: pending?.revision ?? work.revision })
+	}
+	const reset = () => update(undefined)
 	const { t } = useTranslation('settings')
 	const toast = useToast()
 	useEffect(() => {
 		void call('workSettings.get', { workId }).then(load)
 	}, [workId])
 	async function save() {
-		if (work && Object.keys(draft).length) {
+		if (pending) {
 			load(
 				await call('workSettings.save', {
 					workId,
-					revision: work.revision,
+					revision: pending.revision,
 					patch: draft,
 				}),
 			)
-			set({})
+			reset()
 			toast(t('已保存'))
 		}
 	}
-	return { work, draft, set, save, load }
+	return { work, draft, set, reset, save, load }
 }
 function useBook(workId: string) {
 	const [book, set] =
@@ -306,11 +317,19 @@ export function WorkPreferences({
 	onSelectWork: (work: LibrarySelection) => void
 }) {
 	const { t } = useTranslation('settings')
-	const { work, draft, set, save, load: setWork } = useWork(entry.workId)
+	const {
+		work,
+		draft,
+		set,
+		reset,
+		save,
+		load: setWork,
+	} = useWork(entry.workId, 'work')
 	const { book, set: updateBook } = useBook(entry.workId)
-	const [title, rename] = useState<string>()
+	const [renameDraft, rename] = useSettingsDraft('title', entry.workId)
+	const title = renameDraft?.text
 	const [presets, load] = useState<CommandOutput<'writer.presets.list'>>()
-	const [preset, select] = useState<string>()
+	const [preset, select] = useSettingsDraft('writerSelection', entry.workId)
 	useEffect(() => {
 		void call('writer.presets.list', { workId: entry.workId }).then(load)
 	}, [entry.workId])
@@ -326,22 +345,22 @@ export function WorkPreferences({
 					dirty,
 					disabled: invalidTitle,
 					reset: () => {
-						set({})
+						reset()
 						rename(undefined)
 						select(undefined)
 					},
 					save: async () => {
 						await save()
-						if (title !== undefined && title.trim() !== book.title) {
+						if (renameDraft && renameDraft.text.trim() !== book.title) {
 							const result = await call('work.rename', {
 								workId: entry.workId,
-								expectedOutlineRevision: book.outlineRevision,
-								title: title.trim(),
+								expectedOutlineRevision: renameDraft.revision,
+								title: renameDraft.text.trim(),
 							})
 							updateBook({ ...book, ...result })
 							onSelectWork({ ...entry, title: result.title })
-							rename(undefined)
 						}
+						rename(undefined)
 						if (preset !== undefined) {
 							await call('writer.presets.select', {
 								workId: entry.workId,
@@ -363,7 +382,12 @@ export function WorkPreferences({
 					<TextInput
 						aria-label={t('作品名称')}
 						value={title ?? book.title}
-						onChange={rename}
+						onChange={(text) =>
+							rename({
+								text,
+								revision: renameDraft?.revision ?? book.outlineRevision,
+							})
+						}
 					/>
 				</KvRow>
 				{presets && presets.presets.length > 0 && (
@@ -386,8 +410,8 @@ export function WorkAppearance({
 	config,
 }: PreferencesProps & { workId: string }) {
 	const { t } = useTranslation('settings')
-	const { work, draft, set, save } = useWork(workId)
-	const [name, rename] = useState('')
+	const { work, draft, set, reset, save } = useWork(workId, 'appearance')
+	const [name = '', rename] = useSettingsDraft('mark', workId)
 	const [reference, select] = useState<WorkStyleReference>()
 	const [styles, load] = useState<CommandOutput<'styleLibrary.list'>['styles']>(
 		[],
@@ -409,7 +433,10 @@ export function WorkAppearance({
 		work
 			? {
 					dirty: Object.keys(draft).length > 0,
-					reset: () => set({}),
+					reset: () => {
+						reset()
+						rename(undefined)
+					},
 					save,
 				}
 			: null,
@@ -561,7 +588,7 @@ export function WorkAppearance({
 							disabled={!name.trim() || name.trim() in marks}
 							onClick={() => {
 								update(name.trim(), {})
-								rename('')
+								rename(undefined)
 							}}
 						>
 							{t('添加标记')}
@@ -578,10 +605,11 @@ export function WorkRules({ workId }: { workId: string }) {
 	const [scopeFilter, setScopeFilter] = useState<'all' | 'work' | 'chapter'>(
 		'all',
 	)
-	const [adding, setAdding] = useState(false)
-	const [role, choose] = useState<RuleRoleDto>('all')
-	const [chapterId, select] = useState('')
-	const [text, edit] = useState('')
+	const [adding, setAdding] = useSettingsDraft('rule', workId)
+	const [source, showSource] = useState<{
+		entryId: string
+		change: CardChange
+	}>()
 	const [remove, ask] = useState<RoleRuleDto>()
 	const { book } = useBook(workId)
 	const { busy, run } = useOperation()
@@ -598,6 +626,95 @@ export function WorkRules({ workId }: { workId: string }) {
 				? !rule.scopeChapterId
 				: Boolean(rule.scopeChapterId),
 	)
+	const learned = visibleRules.filter((rule) => rule.firstChapterEdit)
+	const ordinary = visibleRules.filter((rule) => !rule.firstChapterEdit)
+	function ruleRow(rule: RoleRuleDto) {
+		const edit = rule.firstChapterEdit
+		const version =
+			edit &&
+			t('{{chapter}} · 第 {{revision}} 版', {
+				chapter:
+					chapters.find((c) => c.chapterId === edit.chapterId)?.title ??
+					t('首章'),
+				revision: edit.revision,
+			})
+		const current =
+			edit && source?.entryId === edit.entryId ? source.change : undefined
+		return (
+			<div key={rule.ruleId} data-testid={edit ? 'learned-rule' : 'work-rule'}>
+				<ListRow
+					title={<span className={s.lines}>{rule.text}</span>}
+					subtitle={[
+						label(rule.role),
+						chapters.find((c) => c.chapterId === rule.scopeChapterId)?.title ??
+							t('全作'),
+						version,
+					]
+						.filter(Boolean)
+						.join(' · ')}
+					trailing={
+						<div className={s.inline}>
+							{edit && (
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={busy}
+									onClick={() => {
+										if (current) {
+											showSource(undefined)
+											return
+										}
+										void run(async () => {
+											const { entries } = await call('session.get', {
+												workId,
+												sessionId: edit.sessionId,
+												aroundEntryId: edit.entryId,
+												limit: 1,
+											})
+											const change = entries[0]?.card?.change
+											if (!change) throw new Error(t('未找到这次修改的记录。'))
+											showSource({ entryId: edit.entryId, change })
+										})
+									}}
+								>
+									{current ? t('收起改动') : t('查看改动')}
+								</Button>
+							)}
+							<Toggle
+								aria-label={t('启用规则')}
+								on={rule.enabled}
+								onChange={(enabled) =>
+									void run(async () => {
+										const result = await call('crew.rules.update', {
+											workId,
+											ruleId: rule.ruleId,
+											enabled,
+										})
+										set(rules.map((r) => (r === rule ? result.rule : r)))
+									})
+								}
+							/>
+							<IconButton
+								icon={Trash2}
+								label={t('删除规则')}
+								onClick={() => ask(rule)}
+							/>
+						</div>
+					}
+				/>
+				{current && (
+					<ActionCard
+						testId="rule-change"
+						title={version}
+						beforeLabel={t('修改前')}
+						afterLabel={t('修改后')}
+						beforeText={current.before ?? ''}
+						afterText={current.after}
+					/>
+				)}
+			</div>
+		)
+	}
 	return (
 		<>
 			<div className={s.between}>
@@ -615,7 +732,11 @@ export function WorkRules({ workId }: { workId: string }) {
 				<Button
 					icon={Plus}
 					variant={adding ? 'ghost' : 'secondary'}
-					onClick={() => setAdding(!adding)}
+					onClick={() =>
+						setAdding(
+							adding ? undefined : { role: 'all', chapterId: '', text: '' },
+						)
+					}
 				>
 					{adding ? t('取消') : t('添加规则')}
 				</Button>
@@ -627,17 +748,17 @@ export function WorkRules({ workId }: { workId: string }) {
 							<div className={s.pair}>
 								<Field label={t('适用职务')}>
 									<Select
-										value={role}
+										value={adding.role}
 										options={ruleRoles.map((value) => ({
 											value,
 											label: label(value),
 										}))}
-										onChange={choose}
+										onChange={(role) => setAdding({ ...adding, role })}
 									/>
 								</Field>
 								<Field label={t('适用章节')}>
 									<Select
-										value={chapterId}
+										value={adding.chapterId}
 										options={[
 											{ value: '', label: t('全作') },
 											...chapters.map((c) => ({
@@ -645,41 +766,36 @@ export function WorkRules({ workId }: { workId: string }) {
 												value: c.chapterId,
 											})),
 										]}
-										onChange={select}
+										onChange={(chapterId) =>
+											setAdding({ ...adding, chapterId })
+										}
 									/>
 								</Field>
 							</div>
 							<Textarea
 								aria-label={t('规则内容')}
 								placeholder={t('把首章修改或其他创作要求写成规则。')}
-								value={text}
-								onChange={edit}
+								value={adding.text}
+								onChange={(text) => setAdding({ ...adding, text })}
 							/>
 							<div className={s.end}>
-								<Button
-									variant="ghost"
-									onClick={() => {
-										setAdding(false)
-										edit('')
-									}}
-								>
+								<Button variant="ghost" onClick={() => setAdding(undefined)}>
 									{t('取消')}
 								</Button>
 								<Button
 									variant="primary"
 									loading={busy}
-									disabled={!text.trim()}
+									disabled={!adding.text.trim()}
 									onClick={() =>
 										void run(async () => {
 											const { rule } = await call('crew.rules.add', {
 												workId,
-												role,
-												scopeChapterId: chapterId || null,
-												text: text.trim(),
+												role: adding.role,
+												scopeChapterId: adding.chapterId || null,
+												text: adding.text.trim(),
 											})
 											set([...rules, rule])
-											edit('')
-											setAdding(false)
+											setAdding(undefined)
 										})
 									}
 								>
@@ -690,50 +806,19 @@ export function WorkRules({ workId }: { workId: string }) {
 					</div>
 				</Group>
 			)}
-			<Group title={t('本作规则')}>
-				{!visibleRules.length && (
-					<div className={s.cardPad}>
-						<Banner>{t('暂无规则。选定职务或章节即可添加。')}</Banner>
-					</div>
-				)}
-				{visibleRules.map((rule) => (
-					<ListRow
-						key={rule.ruleId}
-						title={rule.text}
-						subtitle={[
-							label(rule.role),
-							chapters.find((c) => c.chapterId === rule.scopeChapterId)
-								?.title ?? t('全作'),
-							rule.sourceSessionId ? t('从首章修改学到') : null,
-						]
-							.filter(Boolean)
-							.join(' · ')}
-						trailing={
-							<div className={s.inline}>
-								<Toggle
-									aria-label={t('启用规则')}
-									on={rule.enabled}
-									onChange={(enabled) =>
-										void run(async () => {
-											const result = await call('crew.rules.update', {
-												workId,
-												ruleId: rule.ruleId,
-												enabled,
-											})
-											set(rules.map((r) => (r === rule ? result.rule : r)))
-										})
-									}
-								/>
-								<IconButton
-									icon={Trash2}
-									label={t('删除规则')}
-									onClick={() => ask(rule)}
-								/>
-							</div>
-						}
-					/>
-				))}
-			</Group>
+			{learned.length > 0 && (
+				<Group title={t('从首章修改学到')}>{learned.map(ruleRow)}</Group>
+			)}
+			{(ordinary.length > 0 || !learned.length) && (
+				<Group title={t('本作规则')}>
+					{!ordinary.length && (
+						<div className={s.cardPad}>
+							<Banner>{t('暂无规则。选定职务或章节即可添加。')}</Banner>
+						</div>
+					)}
+					{ordinary.map(ruleRow)}
+				</Group>
+			)}
 			<ConfirmDialog
 				danger
 				open={!!remove}

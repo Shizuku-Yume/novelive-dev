@@ -391,6 +391,7 @@ export function toRoleRuleDto(rule: RoleRuleRecord): RoleRuleDto {
 		text: rule.text,
 		enabled: rule.enabled,
 		sourceSessionId: rule.sourceSessionId,
+		...(rule.firstChapterEdit && { firstChapterEdit: rule.firstChapterEdit }),
 		createdAt: rule.createdAt,
 	}
 }

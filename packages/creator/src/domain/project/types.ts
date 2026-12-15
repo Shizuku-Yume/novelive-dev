@@ -17,6 +17,7 @@ import type {
 	SessionOriginDto as SessionOrigin,
 	SessionStatusDto as SessionStatus,
 } from '../../contract/sessions'
+import type { RoleRuleDto } from '../../contract/workflow'
 
 export {
 	anchorKinds as ANCHOR_KINDS,
@@ -235,6 +236,7 @@ export interface RoleRuleRecord {
 	text: string
 	enabled: boolean
 	sourceSessionId: string | null
+	firstChapterEdit?: RoleRuleDto['firstChapterEdit']
 	createdAt: number
 }
 

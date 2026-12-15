@@ -2,7 +2,6 @@ import type {
 	CommandOutput,
 	MaskedConfig,
 	MaskedModelProvider,
-	ModelAssignments,
 	ModelProvider,
 	ModelRef,
 	ModelSlot,
@@ -50,6 +49,7 @@ import {
 	useToast,
 } from '../../kit'
 import { call } from './api'
+import { useSettingsDraft } from './drafts'
 import {
 	Choice,
 	Group,
@@ -352,14 +352,14 @@ function SlotRow({
 	)
 }
 function Slots({ config, save }: PreferencesProps) {
-	const [draft, set] = useState<ModelAssignments>({})
+	const [draft = {}, set] = useSettingsDraft('slots')
 	const rows = list(config)
 	useHeaderSave({
 		dirty: Object.keys(draft).length > 0,
-		reset: () => set({}),
+		reset: () => set(undefined),
 		save: async () => {
 			await save({ assignments: { ...config.assignments, ...draft } })
-			set({})
+			set(undefined)
 		},
 	})
 	return (
@@ -405,7 +405,10 @@ function Connection({
 	save: (next: ModelProvider) => Promise<void>
 	close?: () => void
 }) {
-	const [draft, set] = useState<Partial<ModelProvider>>({})
+	const [stored, store] = useSettingsDraft('connection', undefined, provider.id)
+	const [adding, change] = useState<Partial<ModelProvider>>()
+	const draft = close ? adding : stored
+	const set = close ? change : store
 	const v = { ...provider, ...draft }
 	const edit = (patch: Partial<ModelProvider>) => set({ ...draft, ...patch })
 	const { busy, run } = useOperation()
@@ -474,10 +477,10 @@ function Connection({
 				)}
 				<Save
 					disabled={!valid || !dirty}
-					reset={() => set({})}
+					reset={() => set(undefined)}
 					save={async () => {
 						await save({ ...v, name: v.name.trim(), baseUrl: v.baseUrl.trim() })
-						set({})
+						set(undefined)
 						mark(false)
 						close?.()
 					}}

@@ -16,7 +16,7 @@ import {
 	Trash2,
 	Upload,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
@@ -39,6 +39,7 @@ import {
 	Slider,
 	SortableDragHandle,
 	SortableList,
+	Spinner,
 	StatusTag,
 	Textarea,
 	TextInput,
@@ -69,10 +70,14 @@ const keyed = (r: WriterReplacement): Rule => ({
 	key: crypto.randomUUID(),
 })
 export function Writer({
+	pending,
+	setPending,
 	toolName,
 	workId,
 	back,
 }: {
+	pending?: Preset
+	setPending: (next: Preset | undefined) => void
 	toolName: (name: string) => string
 	workId?: string
 	back: () => void
@@ -80,7 +85,9 @@ export function Writer({
 	const { t } = useTranslation('writer')
 	const toast = useToast()
 	const [catalog, set] = useState<Catalog>()
-	const [draft, edit] = useState<Preset>()
+	const [selected, edit] = useState<Preset>()
+	const restored = useRef(pending).current
+	const draft = pending ?? selected
 	const [rules, setRules] = useState<Rule[]>([])
 	const [active, expand] = useState('')
 	const [mode, change] = useState<'blocks' | 'materials' | 'regex'>('blocks')
@@ -91,27 +98,35 @@ export function Writer({
 	const [error, fail] = useState('')
 	const [busy, mark] = useState(false)
 	const saved = catalog?.presets.find((p) => p.id === draft?.id)
-	const [dirty, touch] = useState(false)
-	const select = useCallback((p?: Preset) => {
-		edit(p)
-		setRules(p?.writerSettings.replacements.map(keyed) ?? [])
-		expand(p?.blocks[0]?.id ?? '')
-		fail('')
-		show(undefined)
-		touch(false)
-	}, [])
+	const dirty = !!pending
+	const select = useCallback(
+		(p?: Preset, modified = false) => {
+			edit(p)
+			setRules(p?.writerSettings.replacements.map(keyed) ?? [])
+			expand(p?.blocks[0]?.id ?? '')
+			fail('')
+			show(undefined)
+			setPending(modified ? p : undefined)
+		},
+		[setPending],
+	)
 	useEffect(() => {
 		let active = true
 		void call('writer.presets.list', {}).then((c) => {
 			if (active) {
 				set(c)
-				select(c.presets.find((p) => p.id === c.defaultId) ?? c.presets[0])
+				select(
+					restored ??
+						c.presets.find((p) => p.id === c.defaultId) ??
+						c.presets[0],
+					!!restored,
+				)
 			}
 		})
 		return () => {
 			active = false
 		}
-	}, [select])
+	}, [select, restored])
 	async function run(job: () => Promise<void>) {
 		mark(true)
 		fail('')
@@ -136,8 +151,7 @@ export function Writer({
 	}
 	function update(patch: Partial<Preset>) {
 		if (!draft) return
-		edit({ ...draft, ...patch })
-		touch(true)
+		setPending({ ...draft, ...patch })
 		show(undefined)
 		fail('')
 	}
@@ -152,8 +166,7 @@ export function Writer({
 			})
 	}
 	function add() {
-		select(blank(t('新预设')))
-		touch(true)
+		select(blank(t('新预设')), true)
 		change('blocks')
 	}
 	async function importFile(input: File) {
@@ -175,6 +188,7 @@ export function Writer({
 		const imported = await call('writer.presets.import', { json })
 		await reload(imported.id)
 	}
+	if (!catalog) return <Spinner />
 	const sections = { blocks: t('落笔'), materials: t('备料'), regex: t('正则') }
 	const position = {
 		system_start: t('系统首段'),
