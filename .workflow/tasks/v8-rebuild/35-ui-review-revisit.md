@@ -5,6 +5,8 @@
 **Covers:** W3, W4
 **Files:** `packages/ui/src/features/{review}/**`, 对应 `packages/ui/src/locales/*/` 命名空间, `packages/ui/src/kit/**`（只增补缺失原语并同步 `DESIGN.md`）, `tests/e2e-v8/review.spec.ts`, `packages/ui/src/features/{assets,rework}/**`, `tests/e2e-v8/assets.spec.ts`
 **Read first:** `.workflow/specs/v8-rebuild.md`「3」「6」；`.workflow/research/ux-v8-brief.md` 三.5、三.8；`.workflow/research/ux-direction-v7.md` §4、§8.4；`.workflow/decisions.md` 2026-12-13「v7 复查后的六项取舍」(1)；`.workflow/research/v8-restore-map.md`；`.workflow/specs/v8-rebuild.md`「6」；`.workflow/research/ux-v8-brief.md` 三.9–10；`.workflow/research/ux-direction-v7.md` §9
+**Base commit:** 5896274a3bc08f1781f170d9361d0e182948d18b
+**Status:** active
 
 - [ ] 本任务由原 35、36 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [ ] wire kit 原语、外壳路由登记与 `tests/e2e-v8/support/` 工程夹具 from 05、06、08
