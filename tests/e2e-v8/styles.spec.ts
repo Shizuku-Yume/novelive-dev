@@ -74,7 +74,7 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			controls.hold = true
 			await button('开始分析').click()
 			await expect(button('暂停分析')).toBeEnabled()
-			await shot('style-analysis')
+			await shot('style-analysis-running')
 			await button('暂停分析').click()
 			await expect(button('继续分析')).toBeEnabled()
 			expect((await read()).steps.classify.state).toBe('pending')
@@ -84,6 +84,7 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			await expect(button('重试这一步')).toBeEnabled({ timeout: 40000 })
 			expect((await read()).steps.classify.state).toBe('failed')
 			await expect(button('确认入库')).toBeDisabled()
+			await shot('style-analysis')
 			controls.refuse = false
 			await button('重试这一步').click()
 			await expect

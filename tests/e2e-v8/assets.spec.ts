@@ -253,7 +253,25 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 			await expect(page.getByTestId('selected-pictures')).toContainText(
 				'雨中的提灯',
 			)
-			await shot('redraw')
+			const selected = page.getByTestId('selected-pictures')
+			await shot('redraw', undefined, async () => {
+				const remove = selected.getByRole('button', { name: '移除' })
+				const tops = await remove.evaluateAll((buttons) =>
+					buttons.map((button) => button.getBoundingClientRect().top),
+				)
+				expect(tops.length).toBeGreaterThan(1)
+				expect(tops[1]).toBe(tops[0])
+			})
+			const expand = page
+				.getByRole('button', { name: /^\d+ \/ \d+ 张$/ })
+				.first()
+			await expand.click()
+			await expect(expand).toHaveAttribute('aria-expanded', 'true')
+			await expect(
+				page.getByRole('button', { name: /旧校舍走廊/ }).first(),
+			).toBeVisible()
+			await shot('redraw-expanded')
+			await expand.click()
 			await tab('按角色')
 			await expect(tiles).not.toHaveCount(0)
 			await tab('按地点')
@@ -278,6 +296,7 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 				.click()
 			await page.getByLabel('每张候选数').fill('2')
 			await b('造型不一致').click()
+			await expect(selected.locator('img')).toHaveCSS('object-fit', 'contain')
 			await shot('redraw-candidate-source')
 			await b('预览影响').click()
 			await expect(page.getByTestId('redraw-preview')).toContainText(
@@ -293,7 +312,8 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 					(id) => available.find((a) => a.assetId === id)?.status === 'drawn',
 				)
 			expect(redraw.length).toBeGreaterThanOrEqual(2)
-			const ids = [...inputs]
+			if (!corridor) throw new Error('缺少跨章使用的走廊场景。')
+			const ids = [corridor.targetId, ...inputs]
 				.filter(
 					(id) => available.find((a) => a.assetId === id)?.status === 'drawn',
 				)
@@ -303,7 +323,7 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 			for (const id of ids)
 				await select(scope.targets.findIndex((x) => x.targetId === id))
 			await b('构图不合适').click()
-			await shot('redraw-options')
+			await shot('redraw-settings')
 			await b('预览影响').click()
 			server.fail = 1
 			await b('开始重画').click()
@@ -356,8 +376,16 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 					width >= 1920 ? 3 : 2,
 				)
 			})
-			await b('使用位置').nth(1).click()
-			await shot('redraw-expanded')
+			await cards
+				.filter({ hasText: '旧校舍走廊' })
+				.getByRole('button', { name: '使用位置' })
+				.click()
+			await expect(cards).toHaveCount(1)
+			await expect(
+				page.getByRole('heading', { name: '使用位置' }),
+			).toBeVisible()
+			await expect(cards).toContainText('雨中的提灯')
+			await shot('redraw-options')
 			await b('返回全部候选').click()
 			await b('应用选择 · 2 张').click()
 			await expect(cards).toHaveCount(ids.length - 2)

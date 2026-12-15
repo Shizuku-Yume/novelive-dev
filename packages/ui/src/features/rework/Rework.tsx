@@ -34,6 +34,11 @@ import {
 } from '../review'
 import { call, thumbnail } from '../studio'
 import { Compare } from './Compare'
+import layout from './Rework.module.css'
+
+function isCast(kind: Target['kind']) {
+	return kind === 'character' || kind === 'expression'
+}
 
 type Origin = { assetId?: string; candidateId?: string; reason?: string }
 type View = 'chapter' | 'character' | 'location' | 'single'
@@ -101,6 +106,7 @@ function Choose({
 	const [preview, explain] = useState<CommandOutput<'crew.rework.preview'>>()
 	const chosen = data.targets.filter((x) => selected.has(x.targetId))
 	const single = chosen.length === 1 ? chosen[0] : undefined
+	const castSource = single && isCast(single.kind)
 	const sources = useCandidates(
 		workId,
 		single?.targetId,
@@ -198,6 +204,7 @@ function Choose({
 				<Tile
 					testId="redraw-tile"
 					variant="redraw"
+					fit={isCast(cover.kind) ? 'contain' : 'cover'}
 					src={image && thumbnail(image)}
 					caption={<strong>{name}</strong>}
 					selected={all}
@@ -219,7 +226,7 @@ function Choose({
 					<Button
 						variant="ghost"
 						size="sm"
-						className={s.expandRow}
+						className={layout.expandRow}
 						aria-expanded={expanded === id}
 						onClick={() => expand(expanded === id ? undefined : id)}
 					>
@@ -343,6 +350,8 @@ function Choose({
 								{group.rows.map((x) => (
 									<Tile
 										variant="redraw"
+										fit={isCast(x.kind) ? 'contain' : 'cover'}
+										ariaLabel={label(x.targetId)}
 										key={x.targetId}
 										src={
 											path(x.targetId)
@@ -360,21 +369,20 @@ function Choose({
 					{rows.length > 0 && (
 						<div className={s.section} data-testid="selected-pictures">
 							<h3>{t('已选图片')}</h3>
-							<div className={s.selectedGrid}>
+							<div className={layout.selectedGrid}>
 								{rows.map((row) => {
 									const src = path(row.targetId)
 									return (
-										<div key={row.targetId} className={s.selectedItem}>
+										<div key={row.targetId} className={layout.selectedItem}>
 											<Tile
-												variant={
-													row.kind === 'character' || row.kind === 'expression'
-														? 'cover'
-														: 'thumb'
-												}
+												variant={isCast(row.kind) ? 'cover' : 'thumb'}
+												fit={isCast(row.kind) ? 'contain' : 'cover'}
 												src={src ? thumbnail(src) : undefined}
 											/>
 											<span className={s.choiceMeta}>
-												<strong>{label(row.targetId)}</strong>
+												<strong className={s.choiceTitle}>
+													{label(row.targetId)}
+												</strong>
 												<span className={s.choiceSub}>
 													{uses(row).join(' · ') || t('尚未引用')}
 												</span>
@@ -492,12 +500,8 @@ function Choose({
 												key={x.candidateId}
 												testId="redraw-source"
 												variant="strip"
-												stripAspect={
-													single?.kind === 'character' ||
-													single?.kind === 'expression'
-														? 'cast'
-														: 'scene'
-												}
+												stripAspect={castSource ? 'cast' : 'scene'}
+												fit={castSource ? 'contain' : 'cover'}
 												src={x.cachePath && thumbnail(x.cachePath)}
 												ariaLabel={t('候选 {{n}}', { n: i + 1 })}
 												selected={x.candidateId === candidateId}

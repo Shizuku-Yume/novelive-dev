@@ -18,6 +18,7 @@ import {
 } from '../assets'
 import { reviewStyles as s, useJob, type Workspace } from '../review'
 import { call, onCreatorEvent, thumbnail } from '../studio'
+import layout from './Rework.module.css'
 
 type Batch = CommandOutput<'crew.rework.get'>
 type Row = Batch['targets'][number]
@@ -175,7 +176,7 @@ export function Compare({
 			<div className={s.stack}>
 				<h3>{t('使用位置')}</h3>
 				{activeUses.length > 0 ? (
-					<div className={s.usageGrid}>
+					<div className={layout.usageGrid}>
 						{activeUses.map((entry) => (
 							<span key={entry} className={s.muted}>
 								{entry}

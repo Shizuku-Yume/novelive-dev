@@ -1,0 +1,21 @@
+.selectedGrid,
+.usageGrid {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(100%, var(--pane-w-300)), 1fr)
+		);
+	gap: var(--space-3) var(--space-5);
+}
+
+.selectedItem {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: var(--row-h);
+}
+
+.expandRow {
+	justify-content: space-between;
+}
