@@ -1,1 +1,7 @@
-export { Alerts, AlertTarget, ExpiredAttempt, notificationPath } from './Alerts'
+export {
+	AlertPopover,
+	Alerts,
+	AlertTarget,
+	ExpiredAttempt,
+	notificationPath,
+} from './Alerts'

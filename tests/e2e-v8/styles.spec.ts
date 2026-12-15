@@ -1,9 +1,16 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
+import sharp from 'sharp'
 import { referencePng } from '../fixtures/cassettes/style-library/images'
 import { withLibrary } from './support/library-window'
 import { callCreator, createV8Project } from './support/project'
 import { configureCrew } from './support/studio'
 import { withStyleProvider } from './support/style-provider'
+
+async function expectFrame(image: Locator, width: number, height: number) {
+	await expect(image).toHaveCSS('object-fit', 'contain')
+	await expect(image).toHaveCSS('width', `${width}px`)
+	await expect(image).toHaveCSS('height', `${height}px`)
+}
 
 test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认、排除条件和手动试画', async () => {
 	test.setTimeout(300000)
@@ -61,6 +68,8 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 				.poll(async () => (await read()).referenceMode)
 				.toBe('originals')
 			await expect(button('确认入库')).toBeDisabled()
+			await expectFrame(page.getByAltText('参考图 2'), 90, 120)
+			await expectFrame(page.getByAltText('参考图预览'), 180, 240)
 			await shot('style-detail')
 			controls.hold = true
 			await button('开始分析').click()
@@ -152,6 +161,22 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 				.locator('input')
 				.setInputFiles(await file('heroine'))
 			await prompt.fill('少女提灯走来')
+			await tab('场景')
+			const trial = page.getByTestId('style-trial')
+			for (const name of ['参考图', '画风描述']) {
+				await tab(name)
+				await expect(trial).not.toBeVisible()
+				await tab('手动试画')
+				await expect(trial.getByRole('tab', { name: '场景' })).toHaveAttribute(
+					'aria-selected',
+					'true',
+				)
+				await expect(prompt).toHaveValue('少女提灯走来')
+				await expect(trial.getByLabel('人物描述')).toHaveValue('雨衣少女')
+				await expect(trial).toContainText('heroine.png')
+			}
+			await shot('style-trial-draft')
+			await tab('立绘')
 			await button('AI 润色').click()
 			await expect(prompt).not.toHaveValue('少女提灯走来')
 			expect((await read()).trials).toHaveLength(0)
@@ -167,11 +192,61 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			})
 			expect(await samples()).toEqual(accepted)
 			await expect(button('删除试画')).toBeVisible()
+			await expectFrame(page.getByAltText('试画结果'), 180, 240)
 			await shot('style-trial')
 			await button('删除试画').click()
 			await expect.poll(async () => (await read()).trials.length).toBe(0)
+			const firstDetail = page.url()
+			await tab('剧情插画')
 			await page.getByRole('link', { name: '画风库' }).click()
 			await expect(page.getByTestId('styles')).toContainText('雾港水彩')
+			await button('新建画风').click()
+			await page.getByLabel('画风名称').fill('青岚原野')
+			await button('创建并添加参考图').click()
+			await expect(page.getByTestId('style-detail')).toContainText('青岚原野')
+			await tab('手动试画')
+			await expect(trial.getByRole('tab', { name: '立绘' })).toHaveAttribute(
+				'aria-selected',
+				'true',
+			)
+			await expect(prompt).toHaveValue('')
+			await expect(trial.getByLabel('人物描述')).toHaveValue('')
+			await expect(trial.getByTestId('trial-reference')).toBeVisible()
+			await expect(trial).not.toContainText('heroine.png')
+			await tab('参考图')
+			const scene = await file('meadow')
+			await page
+				.getByTestId('reference-files')
+				.locator('input')
+				.setInputFiles({
+					...scene,
+					buffer: await sharp(scene.buffer).rotate(90).png().toBuffer(),
+				})
+			await tab('场景')
+			await expectFrame(page.getByAltText('参考图预览'), 240, 135)
+			await shot('style-scene')
+			// 同一路由只换画风 ID，不经画廊卸载详情页。
+			await tab('手动试画')
+			await prompt.fill('林间薄雾')
+			await page.goto(firstDetail)
+			await expect(page.getByTestId('style-detail')).toContainText('雾港水彩')
+			await tab('手动试画')
+			await expect(prompt).toHaveValue('')
+			await expect(trial.getByTestId('trial-reference')).toBeVisible()
+			await page.getByRole('link', { name: '画风库' }).click()
+			const catalog = page.getByTestId('styles')
+			for (const name of ['雾港水彩', '青岚原野']) {
+				const image = catalog.getByAltText(name)
+				await expectFrame(image, 240, 135)
+				await expect(image).toHaveCSS('object-position', '50% 50%')
+				const bottom = await image.evaluate(
+					(el) => el.getBoundingClientRect().bottom,
+				)
+				const top = await catalog
+					.getByRole('heading', { name })
+					.evaluate((el) => el.getBoundingClientRect().top)
+				expect(top).toBeGreaterThan(bottom)
+			}
 			await shot('styles')
 		})
 	})

@@ -219,7 +219,7 @@ export function BookCard({
 				>
 					<div className={s.art}>
 						<WorkCover
-							seed={work.title}
+							seed={work.workId}
 							title={work.title}
 							coverUrl={work.coverUrl}
 							compact

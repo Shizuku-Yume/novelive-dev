@@ -165,7 +165,7 @@ function Contents({
 						>
 							<div className={s.art}>
 								<WorkCover
-									seed={work.title}
+									seed={work.workId}
 									compact
 									title={work.title}
 									coverUrl={coverOf(work.cover)}
@@ -265,7 +265,7 @@ function PickerPreview({ view }: { view: View }) {
 					<div key={work.workId} className={s.previewWork}>
 						<div className={s.previewCover}>
 							<WorkCover
-								seed={work.title}
+								seed={work.workId}
 								compact
 								title={work.title}
 								coverUrl={coverOf(work.cover)}

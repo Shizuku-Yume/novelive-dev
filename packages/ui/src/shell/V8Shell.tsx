@@ -2,12 +2,12 @@ import { Bell, ChevronRight, type LucideIcon, Paperclip } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { AlertPopover } from '../features/alerts'
 import {
 	ButtonLink,
 	ChatPanel,
 	type CrewRoleId,
 	IconButton,
-	Popover,
 	SlidingIndicator,
 	WorkCover,
 } from '../kit'
@@ -241,7 +241,7 @@ export function V8Shell({
 					},
 				})}
 			</main>
-			<Popover
+			<AlertPopover
 				open={alerts}
 				anchorRef={bell}
 				boundaryRef={sidebar}
@@ -256,7 +256,7 @@ export function V8Shell({
 					: (notifications ?? (
 							<p className={styles.emptyNotifications}>{t('暂无通知')}</p>
 						))}
-			</Popover>
+			</AlertPopover>
 			<ChatPanel
 				open={Boolean(session)}
 				role={session?.role}

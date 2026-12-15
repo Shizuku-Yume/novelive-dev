@@ -436,7 +436,7 @@ export function Library({
 												onClick={() => select(book)}
 											>
 												<WorkCover
-													seed={book.title}
+													seed={book.workId}
 													size="sm"
 													coverUrl={selection(book).coverUrl}
 												/>

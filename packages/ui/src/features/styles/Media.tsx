@@ -8,9 +8,9 @@ import {
 	Skeleton,
 	StatusWord,
 	Tile,
-	ZoomImage,
 } from '../../kit'
 import { call } from './api'
+import s from './Styles.module.css'
 
 export type Kind = StyleReferenceDto['assetType']
 export function Kinds({
@@ -42,21 +42,17 @@ export function Picture({
 	file,
 	alt,
 	kind,
-	large,
-	small,
+	size,
 	onClick,
 	selected,
-	staticTile,
 }: {
 	styleId: string
 	file: string
 	alt: string
 	kind: Kind
-	large?: boolean
-	small?: boolean
+	size?: 'thumb' | 'preview' | 'catalog'
 	onClick?: () => void
 	selected?: boolean
-	staticTile?: boolean
 }) {
 	const [src, set] = useState<string>()
 	const [error, fail] = useState<string>()
@@ -79,23 +75,28 @@ export function Picture({
 	}, [styleId, file])
 	if (error) return <StatusWord tone="danger">{error}</StatusWord>
 	if (!src) return <Skeleton />
-	if (large) return <ZoomImage src={src} alt={alt} zoomable />
+	if (size === 'catalog')
+		return <Tile variant="scene" fit="contain" src={src} alt={alt} />
+	const portrait = kind === 'sprite'
 	return (
 		<>
 			<Tile
 				variant={
-					small
-						? kind === 'sprite'
+					size === 'thumb'
+						? portrait
 							? 'look'
 							: 'style'
-						: kind === 'sprite'
+						: portrait
 							? 'portrait'
 							: 'scene'
 				}
+				fit="contain"
+				className={size === 'preview' ? s.preview : undefined}
+				frameClassName={size === 'preview' ? s.previewFrame : undefined}
 				src={src}
 				alt={alt}
 				selected={selected}
-				onClick={staticTile ? undefined : (onClick ?? (() => zoom(true)))}
+				onClick={onClick ?? (() => zoom(true))}
 			/>
 			<ImageLightbox
 				open={open}

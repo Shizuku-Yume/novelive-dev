@@ -1,5 +1,5 @@
 import { Bell, CheckCheck } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
@@ -11,6 +11,8 @@ import {
 	ErrorNotice,
 	NoticeGroup,
 	NoticeRow,
+	Popover,
+	type PopoverProps,
 	Skeleton,
 	StandardPage,
 	StatusWord,
@@ -43,26 +45,78 @@ function useLabels() {
 		published: t('已发布'),
 	}
 }
+const AlertGroups = createContext<Awaited<ReturnType<typeof list>>['groups']>(
+	[],
+)
+
+export function AlertPopover({ open, children, ...props }: PopoverProps) {
+	const { t } = useTranslation('alerts')
+	const { run, busy } = useJob()
+	const { data, error, mutate } = useCachedQuery(
+		open ? 'alerts:list' : null,
+		list,
+	)
+	useEffect(() => {
+		if (!open) return
+		return onCreatorEvent(({ event }) => {
+			if (event.type === 'crew.alert' || event.type === 'crew.itemsChanged')
+				void mutate()
+		})
+	}, [open, mutate])
+	return (
+		<Popover
+			{...props}
+			open={open}
+			footerAlign="center"
+			footer={
+				!error && data?.groups.length ? (
+					<Button
+						icon={CheckCheck}
+						variant="ghost"
+						size="sm"
+						disabled={busy || !data.unreadCount}
+						onClick={() =>
+							void run(async () => {
+								await markAll()
+								await mutate()
+							})
+						}
+					>
+						{t('全部标为已读')}
+					</Button>
+				) : null
+			}
+		>
+			{error ? (
+				<ErrorNotice error={{ message: humanizeError(error).message }} />
+			) : !data ? (
+				<Skeleton />
+			) : !data.groups.length ? (
+				<EmptyState
+					icon={Bell}
+					title={t('暂无通知')}
+					text={t('开始制作后，在这里查看待确认事项和发布消息。')}
+				/>
+			) : (
+				<AlertGroups.Provider value={data.groups}>
+					{children}
+				</AlertGroups.Provider>
+			)}
+		</Popover>
+	)
+}
+
 export function Alerts({ close }: { close: () => void }) {
 	const { t, i18n } = useTranslation('alerts')
 	const labels = useLabels()
 	const navigate = useNavigate()
-	const { run, busy } = useJob()
-	const notices = useCachedQuery('alerts:list', list)
+	const groups = useContext(AlertGroups)
 	const covers = useCachedQuery('alerts:art', workCovers)
 	const [now, tick] = useState(Date.now)
 	useEffect(() => {
 		const timer = setInterval(() => tick(Date.now()), 60000)
 		return () => clearInterval(timer)
 	}, [])
-	useEffect(
-		() =>
-			onCreatorEvent(({ event }) => {
-				if (event.type === 'crew.alert' || event.type === 'crew.itemsChanged')
-					void notices.mutate()
-			}),
-		[notices.mutate],
-	)
 	const relative = new Intl.RelativeTimeFormat(i18n.language, {
 		numeric: 'auto',
 		style: 'short',
@@ -119,25 +173,13 @@ export function Alerts({ close }: { close: () => void }) {
 			/>
 		)
 	}
-	const { data, error } = notices
-	if (error || covers.error)
+	if (covers.error)
 		return (
-			<ErrorNotice
-				error={{ message: humanizeError(error ?? covers.error).message }}
-			/>
-		)
-	if (!data) return <Skeleton />
-	if (!data.groups.length)
-		return (
-			<EmptyState
-				icon={Bell}
-				title={t('暂无通知')}
-				text={t('开始制作后，在这里查看待确认事项和发布消息。')}
-			/>
+			<ErrorNotice error={{ message: humanizeError(covers.error).message }} />
 		)
 	return (
 		<>
-			{data.groups.map((g) => (
+			{groups.map((g) => (
 				<NoticeGroup
 					key={g.workId}
 					testId="notice-group"
@@ -163,20 +205,6 @@ export function Alerts({ close }: { close: () => void }) {
 					{g.pending.map(row)}
 				</NoticeGroup>
 			))}
-			<Button
-				icon={CheckCheck}
-				variant="ghost"
-				size="sm"
-				disabled={busy || !data.unreadCount}
-				onClick={() =>
-					void run(async () => {
-						await markAll()
-						await notices.mutate()
-					})
-				}
-			>
-				{t('全部标为已读')}
-			</Button>
 		</>
 	)
 }

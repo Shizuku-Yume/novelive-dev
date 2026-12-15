@@ -8,13 +8,31 @@ import { call, imageFile } from './api'
 import { type Kind, Kinds, Picture } from './Media'
 import s from './Styles.module.css'
 
-export function Trial({ style, locked }: { style: StyleDto; locked: boolean }) {
+export function useTrialDraft() {
+	return {
+		job: useJob(),
+		kind: useState<Kind>('sprite'),
+		prompt: useState(''),
+		reference: useState<File>(),
+		description: useState(''),
+	}
+}
+
+export function Trial({
+	style,
+	locked,
+	draft,
+}: {
+	style: StyleDto
+	locked: boolean
+	draft: ReturnType<typeof useTrialDraft>
+}) {
 	const { t } = useTranslation('styles')
-	const { run, busy } = useJob()
-	const [assetType, change] = useState<Kind>('sprite')
-	const [prompt, edit] = useState('')
-	const [ref, pick] = useState<File>()
-	const [characterDescription, describe] = useState('')
+	const { run, busy } = draft.job
+	const [assetType, change] = draft.kind
+	const [prompt, edit] = draft.prompt
+	const [ref, pick] = draft.reference
+	const [characterDescription, describe] = draft.description
 	const disabled = busy || locked
 	const styleId = style.id
 	const request = {
@@ -122,7 +140,7 @@ export function Trial({ style, locked }: { style: StyleDto; locked: boolean }) {
 								file={trial.file}
 								alt={t('试画结果')}
 								kind={trial.assetType}
-								large
+								size="preview"
 							/>
 							<div className={s.head}>
 								<p>{trial.prompt}</p>

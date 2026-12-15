@@ -19,6 +19,7 @@ import {
 	StatusWord,
 	Textarea,
 	TextInput,
+	Tile,
 	WorkbenchPage,
 } from '../../kit'
 import { useJob } from '../review'
@@ -27,7 +28,7 @@ import { call, type Progress, useStyles } from './api'
 import { Description, Exclusions } from './Description'
 import { Picture } from './Media'
 import s from './Styles.module.css'
-import { Trial } from './Trial'
+import { Trial, useTrialDraft } from './Trial'
 
 function Label() {
 	const { t } = useTranslation('styles')
@@ -101,7 +102,8 @@ function Styles() {
 						return (
 							<Card
 								key={style.id}
-								className={s.inlineGroup}
+								padding="compact"
+								className={s.catalogCard}
 								onClick={() => visit(style.id)}
 							>
 								{sample ? (
@@ -110,11 +112,17 @@ function Styles() {
 										file={sample.file}
 										kind={sample.assetType}
 										alt={style.name}
-										small
-										staticTile
+										size="catalog"
 									/>
 								) : (
-									<Palette />
+									<Tile
+										variant="scene"
+										fallback={
+											<div className={s.placeholder}>
+												<Palette />
+											</div>
+										}
+									/>
 								)}
 								<div className={s.tight}>
 									<h2>{style.name}</h2>
@@ -240,6 +248,7 @@ function Detail({
 	const { t } = useTranslation('styles')
 	const { busy, run } = useJob()
 	const [tab, change] = useState<Tab>('refs')
+	const draft = useTrialDraft()
 	const [remove, ask] = useState(false)
 	const [name, rename] = useState<string>()
 	const [focus, select] = useState<string>()
@@ -326,7 +335,9 @@ function Detail({
 							locked={running}
 						/>
 					)}
-					{tab === 'trial' && <Trial style={style} locked={running} />}
+					{tab === 'trial' && (
+						<Trial style={style} locked={running} draft={draft} />
+					)}
 				</div>
 			</Pane>
 			<ConfirmDialog

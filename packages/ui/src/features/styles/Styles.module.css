@@ -2,9 +2,33 @@
 	display: grid;
 	grid-template-columns: repeat(
 			auto-fill,
-			minmax(min(100%, var(--library-card-min-w)), 1fr)
+			calc(
+				var(--tile-scene-w) +
+				var(--space-4) +
+				var(--space-4) +
+				var(--space-px-2)
+			)
 		);
 	gap: var(--space-4);
+}
+.catalogCard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.placeholder {
+	display: grid;
+	place-items: center;
+	height: 100%;
+	color: var(--color-on-surface-variant);
+}
+.preview {
+	place-self: center;
+	max-width: 100%;
+}
+.previewFrame {
+	max-width: 100%;
+	max-height: var(--image-max-h);
 }
 .inlineGroup,
 .wrap,

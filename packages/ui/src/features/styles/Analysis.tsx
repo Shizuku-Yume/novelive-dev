@@ -193,7 +193,7 @@ export function Originals({
 								file={r.file}
 								alt={t('参考图 {{n}}', { n: i + 1 })}
 								kind={r.assetType}
-								small
+								size="thumb"
 								onClick={() => select(r.id)}
 								selected={ref === r}
 							/>
@@ -205,7 +205,7 @@ export function Originals({
 							file={ref.file}
 							alt={t('参考图预览')}
 							kind={ref.assetType}
-							large
+							size="preview"
 						/>
 						<div className={s.stack}>
 							<KvRow label={t('素材类型')}>

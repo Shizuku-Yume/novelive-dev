@@ -7,6 +7,7 @@ import {
 	createV8Project,
 	publishV8Chapter,
 } from './support/project'
+import { resizeV8Window } from './support/shoot'
 
 test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本', async () => {
 	test.setTimeout(360000)
@@ -93,11 +94,29 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 			month.totals.requestCount.toLocaleString('zh-CN'),
 		)
 		await page.getByRole('link', { name: '书库' }).click()
+		const cover = page
+			.getByTestId('library-book')
+			.filter({ has: button('雾港夜色') })
+			.locator('[data-palette]')
+		await expect(cover).toBeVisible()
+		const palette = await cover.getAttribute('data-palette')
 		await button('雾港夜色').first().click()
 		await page.getByTestId('open-studio').click()
 		await button('导出与分享').click()
 		const view = page.getByTestId('export')
 		await expect(view.getByTestId('release')).toHaveCount(1)
+		expect(
+			await page
+				.getByTestId('shell-current-work')
+				.locator('[data-palette]')
+				.getAttribute('data-palette'),
+		).toBe(palette)
+		expect(
+			await view
+				.getByTestId('release')
+				.locator('[data-palette]')
+				.getAttribute('data-palette'),
+		).toBe(palette)
 		await tab('本卷')
 		await expect(view.getByTestId('release')).toHaveCount(1)
 		await tab('全系列')
@@ -151,6 +170,18 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		await expect(button('导出作品包')).toBeEnabled()
 		await expect(view).not.toContainText(workId)
 		await shot('export')
+		await button('通知').click()
+		const panel = page.getByTestId('shell-notifications')
+		expect(
+			await panel
+				.getByTestId('notice-group')
+				.filter({ hasText: '雾港夜色' })
+				.locator('[data-palette]')
+				.getAttribute('data-palette'),
+		).toBe(palette)
+		await shot('export-notifications')
+		await button('通知').click()
+		await expect(panel).not.toBeVisible()
 		await button('导出作品包').click()
 		await expect(view).toContainText('已导出作品包')
 		const actual = await page.evaluate(async (packagePath) => {
@@ -200,7 +231,7 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 })
 test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定位', async () => {
 	test.setTimeout(300000)
-	await withLibrary(async ({ page, root, shot }) => {
+	await withLibrary(async ({ app, page, root, shot }) => {
 		const { workId } = await createV8Project(page, root)
 		await publishV8Chapter(page, workId)
 		const read = () => callCreator(page, 'crew.alerts', { workId })
@@ -216,6 +247,24 @@ test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定�
 			notices.getByTestId('notice-row').filter({ visible: true }),
 		).toHaveCount(group.pending.length)
 		await expect(notices).not.toContainText(workId)
+		const book = page
+			.getByTestId('library-book')
+			.filter({ hasText: group.title })
+		const palette = await book
+			.locator('[data-palette]')
+			.getAttribute('data-palette')
+		expect(
+			await notices
+				.getByTestId('notice-group')
+				.filter({ hasText: group.title })
+				.locator('[data-palette]')
+				.getAttribute('data-palette'),
+		).toBe(palette)
+		const mark = notices.getByRole('button', { name: '全部标为已读' })
+		await expect(notices.locator('[data-align="center"]')).toContainText(
+			'全部标为已读',
+		)
+		await expect(mark).toBeEnabled()
 		await shot('notifications')
 		expect(group.processed.length).toBeGreaterThan(0)
 		const summary = notices.locator('summary')
@@ -224,9 +273,32 @@ test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定�
 			notices.getByTestId('notice-row').filter({ visible: true }),
 		).toHaveCount(group.pending.length + group.processed.length)
 		await expect(notices).toContainText('已发布')
+		if (app) await resizeV8Window(app, page, 900, 360)
+		else await page.setViewportSize({ width: 900, height: 360 })
+		const body = notices.locator('[data-scroll-viewport]')
+		await body.evaluate((el) => {
+			el.scrollTop = 0
+		})
+		await expect(mark).toBeInViewport()
+		const position = await mark.boundingBox()
+		const center = await notices.evaluate((el) => {
+			const { left, width } = el.getBoundingClientRect()
+			return left + width / 2
+		})
+		if (!position) throw new Error('通知底栏不可见')
+		expect(Math.abs(position.x + position.width / 2 - center)).toBeLessThan(1)
+		const delta = await body.evaluate((el) => {
+			el.scrollTop = el.scrollHeight
+			return el.scrollTop
+		})
+		expect(delta).toBeGreaterThan(0)
+		expect(await mark.boundingBox()).toEqual(position)
+		if (app) await resizeV8Window(app, page, 1440, 900)
+		else await page.setViewportSize({ width: 1440, height: 900 })
 		await summary.click()
 		await notices.getByRole('button', { name: '全部标为已读' }).click()
 		await expect.poll(async () => (await read()).unreadCount).toBe(0)
+		await expect(mark).toBeDisabled()
 		expect((await read()).groups[0].pendingCount).toBe(group.pendingCount)
 		const items = (
 			await callCreator(page, 'crew.items', { workId, status: 'open' })
