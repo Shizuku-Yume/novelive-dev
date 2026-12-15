@@ -9,6 +9,8 @@ export function publishItems(
 	after: number,
 ) {
 	const payload = itemDelta(project, workId, after)
+	for (const itemId of payload.changedIds)
+		ctx.publishAlert(workId, { kind: 'attention', itemId })
 	if (payload.seq !== after)
 		ctx.publishWorkEvent(workId, { type: 'crew.itemsChanged', payload })
 }

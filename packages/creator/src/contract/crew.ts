@@ -22,12 +22,7 @@ import { itemCommands } from './items'
 import { outlineCommands } from './outline'
 import { publicationCommands } from './publication'
 import { crewQueueSnapshotSchema, queueCommands } from './queue'
-import {
-	anchorKindSchema,
-	crewRoleSchema,
-	crewRoles,
-	workStatusSchema,
-} from './refs'
+import { crewRoleSchema, crewRoles, workStatusSchema } from './refs'
 import { impactCommands, reworkChangedSchema, reworkCommands } from './rework'
 import { seriesCommands } from './series'
 import { sessionCommands, sessionSummarySchema } from './sessions'
@@ -98,26 +93,13 @@ export const crewSummaryEventSchema = obj({
 export type CrewSummaryEvent = Static<typeof crewSummaryEventSchema>
 export const crewSummaryEvent = compile(crewSummaryEventSchema)
 
-export const crewAlertEventSchema = obj({
-	type: lit('crew.alert'),
-	payload: obj({
-		workId,
-		title: opt(str()),
-		kind: oneOf(['confirm', 'attention', 'chapter_ready', 'work_done']),
-		role: opt(crewRoleSchema),
-		sessionId: opt(str()),
-		anchorKind: opt(anchorKindSchema),
-		anchorId: opt(str()),
-		cardId: opt(str()),
-		proposalId: opt(str()),
-		chapterId: opt(str()),
-		chapterTitle: opt(str()),
-		assetId: opt(str()),
-		summary: opt(str()),
-	}),
-})
-export type CrewAlertEvent = Static<typeof crewAlertEventSchema>
-export const crewAlertEvent = compile(crewAlertEventSchema)
+import { alertCommands, crewAlertEventSchema } from './alerts'
+
+export {
+	type CrewAlertEvent,
+	crewAlertEvent,
+	crewAlertEventSchema,
+} from './alerts'
 
 export const crewEventSchemas = {
 	'crew.settingsChanged': settingsChangedSchema,
@@ -185,7 +167,10 @@ export const crewCoreCommands = {
 }
 
 // 聚合各能力分片的命令表——键位与拆分前内联定义完全一致。
+import { writerCommands } from './writer'
 export const crewCommands = {
+	...writerCommands,
+	...alertCommands,
 	...settingsCommands,
 	...seriesCommands,
 	...crewCoreCommands,

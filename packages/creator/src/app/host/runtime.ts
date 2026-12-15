@@ -16,6 +16,7 @@ import {
 	type EventEnvelope,
 	validatedEvent,
 } from '../../contract'
+import { sampleWorkId } from '../../domain/usage'
 import { EventReplay } from '../../events/replay'
 import {
 	publishBibleChanged,
@@ -43,6 +44,7 @@ import type {
 	CreatorRuntimeOptions,
 	HostHandlerContext,
 } from './types'
+import { sampleProject } from './writer-sample'
 
 /**
  * In-process creator host runtime: the same command registry the desktop
@@ -172,7 +174,10 @@ export function createCreatorRuntime(
 	}
 
 	const replayFetch = process.env.NL_REPLAY
-		? createReplayFetch(strictReplayOptions())
+		? createReplayFetch({
+				...strictReplayOptions(),
+				normalizeIds: process.env.NL_REPLAY_REBIND_IDS === '1',
+			})
 		: undefined
 
 	const crewApp = createCrewAppRuntime({
@@ -199,7 +204,7 @@ export function createCreatorRuntime(
 		},
 		resolveProjectDir: async (workId) => {
 			const dir = await readBindingDir(workId)
-			return dir || null
+			return dir || (workId === sampleWorkId ? sampleProject(dataDir) : null)
 		},
 		publishEvent: (envelope) => publish(envelope),
 		readCrewConfig: async () => {
@@ -209,6 +214,7 @@ export function createCreatorRuntime(
 			}
 			return current
 		},
+		writerCatalog: config,
 		readWriterConfig: () => config.resolveWriterDefaults(),
 		resolveModel: createCrewModelResolver(config),
 		...(replayFetch ? { fetch: replayFetch } : {}),

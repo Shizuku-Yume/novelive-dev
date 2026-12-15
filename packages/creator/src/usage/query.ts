@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { parseScript } from '@novelive/format/script'
 import type { CommandInput, CommandOutput } from '../contract'
+import type { CrewRoleDto } from '../contract/refs'
+import { aggregateUsage, sampleDirectory, sampleWorkId } from '../domain/usage'
 import { isFsError } from '../fs-error'
 import { Project } from '../project'
 import { parseBinding } from '../project/binding'
@@ -24,6 +26,8 @@ export async function listUsage(
 	filter?: UsageFilter,
 ): Promise<CommandOutput<'usage.list'>> {
 	const result: CommandOutput<'usage.list'> = {
+		...aggregateUsage([], filter),
+		...(filter?.workId ? { workId: filter.workId } : {}),
 		records: [],
 		staleAssets: [],
 		unreadableProjects: [],
@@ -32,8 +36,20 @@ export async function listUsage(
 	try {
 		names = await readdir(join(dataDir, 'projects'))
 	} catch (error) {
-		if (isFsError(error, 'ENOENT')) return result
-		throw error
+		if (!isFsError(error, 'ENOENT')) throw error
+		names = []
+	}
+	if (!filter?.workId || filter.workId === sampleWorkId) {
+		const directory = join(dataDir, sampleDirectory)
+		const exists = await readdir(dataDir).then(
+			(files) => files.includes(sampleDirectory),
+			(error: unknown) => {
+				if (isFsError(error, 'ENOENT')) return false
+				throw error
+			},
+		)
+		if (exists)
+			result.records.push(...(await projectUsage(directory, filter)).records)
 	}
 	const directories = new Set<string>()
 	// 绑定文件第二行是作品名：只有第一行是工程目录；整文件内容当路径
@@ -74,8 +90,10 @@ export async function listUsage(
 			})
 		}
 	}
-	result.records.sort((a, b) => b.usage.at - a.usage.at)
-	return result
+	result.records.sort(
+		(a, b) => b.usage.at - a.usage.at || a.id.localeCompare(b.id),
+	)
+	return { ...result, ...aggregateUsage(result.records, filter) }
 }
 
 async function projectUsage(directory: string, filter?: UsageFilter) {
@@ -92,10 +110,14 @@ async function projectUsage(directory: string, filter?: UsageFilter) {
 			const link = { seriesId: series.seriesId, volumeId, workId }
 			const rows = project.database
 				.prepare(
-					`SELECT * FROM usage WHERE work_id = ?${filter?.since !== undefined ? ' AND created_at >= ?' : ''} ORDER BY created_at, usage_id`,
+					`SELECT * FROM usage WHERE work_id = ? AND created_at >= ? AND created_at < ?
+						${filter?.model ? ' AND model = ?' : ''} ORDER BY created_at, request_key`,
 				)
 				.all(
-					...(filter?.since !== undefined ? [workId, filter.since] : [workId]),
+					workId,
+					filter?.since ?? 0,
+					filter?.until ?? Number.MAX_SAFE_INTEGER,
+					...(filter?.model ? [filter.model] : []),
 				)
 			for (const row of rows) {
 				const rawConnection =
@@ -112,28 +134,25 @@ async function projectUsage(directory: string, filter?: UsageFilter) {
 					at: Number(row.created_at),
 					phase: ROLE_TO_PHASE[String(row.role)] ?? 'chat',
 					model: String(row.model),
-					costUsd: row.cost_priced ? Number(row.cost_usd) : null,
+					requestKey: String(row.request_key),
+					chapterId: row.chapter_id === null ? null : String(row.chapter_id),
+					taskId: row.task_id === null ? null : String(row.task_id),
+					sessionId: row.session_id === null ? null : String(row.session_id),
+					role: row.role as CrewRoleDto,
 					...(providerName !== undefined ? { provider: providerName } : {}),
 					...(rawConnection !== undefined ? { connection: rawConnection } : {}),
 				}
-				const imageCount = Number(row.image_count ?? 0)
 				result.records.push({
-					id: String(row.usage_id),
-					usage:
-						imageCount > 0
-							? {
-									...common,
-									kind: 'image',
-									imageCount,
-								}
-							: {
-									...common,
-									kind: 'text',
-									inputTokens: Number(row.input_tokens),
-									outputTokens: Number(row.output_tokens),
-									cacheReadTokens: Number(row.cache_read_tokens),
-									cacheWriteTokens: Number(row.cache_write_tokens),
-								},
+					id: common.requestKey,
+					usage: {
+						...common,
+						kind: row.kind as 'text' | 'image',
+						requestCount: 1,
+						imageCount: Number(row.image_count),
+						inputTokens: Number(row.input_tokens),
+						outputTokens: Number(row.output_tokens),
+						cacheReadTokens: Number(row.cache_read_tokens),
+					},
 				})
 			}
 			for (const row of project.database
@@ -206,82 +225,9 @@ export async function assetUsage(
 	}
 }
 
-/**
- * Per-work spend totals across all time, grouped by production phase — the
- * small projection the production page reads for its live "已用" line. One
- * aggregate query per work instead of the row scan `usage.list` performs;
- * unpriced rows count into the token/image totals but never into cost.
- */
-export async function workSpend(
-	dataDir: string,
-	workId: string,
-): Promise<CommandOutput<'usage.workSpend'>> {
-	const empty = {
-		inputTokens: 0,
-		outputTokens: 0,
-		cacheReadTokens: 0,
-		cacheWriteTokens: 0,
-		imageCount: 0,
-		costUsd: null as number | null,
-	}
-	const result: CommandOutput<'usage.workSpend'> = {
-		workId,
-		totals: { ...empty },
-		byPhase: [],
-	}
-	const directory = await findProjectDirectory(dataDir, workId)
-	if (!directory) return result
-	using project = await Project.open(directory)
-	const rows = project.database
-		.prepare(
-			`SELECT role,
-				COALESCE(SUM(input_tokens), 0) AS input_tokens,
-				COALESCE(SUM(output_tokens), 0) AS output_tokens,
-				COALESCE(SUM(cache_read_tokens), 0) AS cache_read,
-				COALESCE(SUM(cache_write_tokens), 0) AS cache_write,
-				COALESCE(SUM(image_count), 0) AS images,
-				SUM(CASE WHEN cost_priced = 1 THEN cost_usd ELSE 0 END) AS priced_cost,
-				SUM(cost_priced) AS priced_rows
-			FROM usage WHERE work_id = ? GROUP BY role`,
-		)
-		.all(workId)
-	for (const row of rows) {
-		const role = String(row.role)
-		const bucket = {
-			phase: ROLE_TO_PHASE[role] ?? role,
-			inputTokens: Number(row.input_tokens),
-			outputTokens: Number(row.output_tokens),
-			cacheReadTokens: Number(row.cache_read),
-			cacheWriteTokens: Number(row.cache_write),
-			imageCount: Number(row.images),
-			costUsd: Number(row.priced_rows) > 0 ? Number(row.priced_cost) : null,
-		}
-		result.byPhase.push(bucket)
-		result.totals.inputTokens += bucket.inputTokens
-		result.totals.outputTokens += bucket.outputTokens
-		result.totals.cacheReadTokens += bucket.cacheReadTokens
-		result.totals.cacheWriteTokens += bucket.cacheWriteTokens
-		result.totals.imageCount += bucket.imageCount
-		if (bucket.costUsd !== null)
-			result.totals.costUsd = (result.totals.costUsd ?? 0) + bucket.costUsd
-	}
-	result.byPhase.sort((a, b) => a.phase.localeCompare(b.phase))
-	return result
-}
-
-/**
- * Resolve the project directory a work lives in from its binding. Returns
- * undefined when the binding is missing or unreadable — a work the library
- * cannot open has no readable spend either, and the caller renders zeros.
- */
-async function findProjectDirectory(dataDir: string, workId: string) {
-	try {
-		// 同 listUsage：绑定第二行是作品名，只有第一行是工程目录。
-		return parseBinding(
-			await readFile(join(dataDir, 'projects', workId), 'utf8'),
-		).directory
-	} catch (error) {
-		if (isFsError(error, 'ENOENT')) return undefined
-		throw error
-	}
+export function workSpend(dataDir: string, filter: UsageFilter | string) {
+	return listUsage(
+		dataDir,
+		typeof filter === 'string' ? { workId: filter } : filter,
+	)
 }

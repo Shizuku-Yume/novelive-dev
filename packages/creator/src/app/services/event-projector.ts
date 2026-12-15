@@ -5,7 +5,6 @@ import {
 	type UiCard,
 } from '../../agent-runtime'
 import type {
-	CrewAlertEvent,
 	CrewSummaryEvent,
 	EventEnvelope,
 	RoleSummaryDto,
@@ -18,6 +17,7 @@ import {
 	createDisplayTextResolver,
 	type DomainProject,
 } from '../../domain'
+import { type AlertRequest, deliverAlerts } from '../../domain/alerts'
 import { sessionActivity, sessionIdentity } from './session-activity'
 
 /**
@@ -96,10 +96,7 @@ export interface CrewEventProjector {
 	publishWorkEvent(workId: string, event: EventEnvelope['event']): void
 	publishSummaryEvent(event: GlobalCrewSummaryEvent): void
 	publishSessionDeltaEvent(delta: SessionDeltaPayload): void
-	publishAlert(
-		workId: string,
-		payload: Omit<CrewAlertEvent['payload'], 'workId'>,
-	): void
+	publishAlert(workId: string, payload: AlertRequest): void
 	clearSessionTail(sessionId: string): void
 	clearAllTails(): void
 }
@@ -235,18 +232,11 @@ export function createCrewEventProjector(
 		publishWorkEvent(delta.workId, payload)
 	}
 
-	function publishAlert(
-		workId: string,
-		payload: Omit<CrewAlertEvent['payload'], 'workId'>,
-	): void {
-		const event: CrewAlertEvent = {
-			type: 'crew.alert',
-			payload: {
-				...payload,
-				workId,
-			},
-		}
-		publishWorkEvent(workId, event)
+	function publishAlert(workId: string, payload: AlertRequest): void {
+		const project = options.getOpenProject(workId)
+		if (!project) throw new Error('发送通知时找不到作品。')
+		for (const delivery of deliverAlerts(project, workId, payload))
+			publishWorkEvent(workId, { type: 'crew.alert', payload: delivery })
 	}
 
 	return {

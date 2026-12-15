@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { CrewRole, UsageRecord, UsageSummaryRow } from '../types'
 import {
@@ -8,7 +7,10 @@ import {
 } from './common'
 
 interface UsageRow {
-	usage_id: string
+	request_key: string
+	kind: 'text' | 'image'
+	chapter_id: string | null
+	task_id: string | null
 	work_id: string
 	session_id: string | null
 	role: CrewRole
@@ -17,10 +19,7 @@ interface UsageRow {
 	input_tokens: number
 	output_tokens: number
 	cache_read_tokens: number
-	cache_write_tokens: number
 	image_count: number
-	cost_usd: number
-	cost_priced: number
 	created_at: number
 }
 
@@ -29,16 +28,16 @@ interface UsageAggregateRow {
 	input_tokens: number
 	output_tokens: number
 	cache_read_tokens: number
-	cache_write_tokens: number
 	image_count: number
-	cost_usd: number
-	unpriced_count: number
 	entry_count: number
 }
 
 function mapUsage(row: UsageRow): UsageRecord {
 	return {
-		usageId: row.usage_id,
+		requestKey: row.request_key,
+		kind: row.kind,
+		chapterId: row.chapter_id,
+		taskId: row.task_id,
 		workId: row.work_id,
 		sessionId: row.session_id,
 		role: row.role,
@@ -47,16 +46,18 @@ function mapUsage(row: UsageRow): UsageRecord {
 		inputTokens: row.input_tokens,
 		outputTokens: row.output_tokens,
 		cacheReadTokens: row.cache_read_tokens,
-		cacheWriteTokens: row.cache_write_tokens,
 		imageCount: row.image_count,
-		costUsd: row.cost_usd,
-		costPriced: row.cost_priced === 1,
 		createdAt: row.created_at,
 	}
 }
 
 export interface RecordUsageInput {
-	usageId?: string
+	requestKey: string
+	kind: 'text' | 'image'
+	chapterId?: string | null
+	taskId?: string | null
+	/** Dispatch creates the row; the first receipt fills its counters. */
+	pending?: boolean
 	workId: string
 	sessionId?: string | null
 	role: CrewRole
@@ -65,10 +66,7 @@ export interface RecordUsageInput {
 	inputTokens?: number
 	outputTokens?: number
 	cacheReadTokens?: number
-	cacheWriteTokens?: number
 	imageCount?: number
-	costUsd?: number
-	costPriced?: boolean
 	now?: number
 }
 
@@ -83,18 +81,24 @@ export class UsageStore extends CapabilityStore {
 	// --- Usage ---
 
 	recordUsage(input: RecordUsageInput): UsageRecord {
-		const usageId = input.usageId ?? randomUUID()
-		const now = input.now ?? Date.now()
 		this.db
 			.prepare(
 				`INSERT INTO usage (
-					usage_id, work_id, session_id, role, model, connection,
-					input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-					image_count, cost_usd, cost_priced, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					request_key, kind, chapter_id, task_id, settled, work_id, session_id, role,
+					model, connection, input_tokens, output_tokens, cache_read_tokens, image_count, created_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(request_key) DO UPDATE SET
+					input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens,
+					cache_read_tokens = excluded.cache_read_tokens, image_count = excluded.image_count,
+					settled = 1
+				WHERE usage.settled = 0 AND excluded.settled = 1 AND usage.work_id = excluded.work_id AND usage.kind = excluded.kind`,
 			)
 			.run(
-				usageId,
+				input.requestKey,
+				input.kind,
+				input.chapterId ?? null,
+				input.taskId ?? null,
+				input.pending ? 0 : 1,
 				input.workId,
 				input.sessionId ?? null,
 				input.role,
@@ -103,15 +107,12 @@ export class UsageStore extends CapabilityStore {
 				input.inputTokens ?? 0,
 				input.outputTokens ?? 0,
 				input.cacheReadTokens ?? 0,
-				input.cacheWriteTokens ?? 0,
 				input.imageCount ?? 0,
-				input.costUsd ?? 0,
-				input.costPriced ? 1 : 0,
-				now,
+				input.now ?? Date.now(),
 			)
 		const row = this.db
-			.prepare('SELECT * FROM usage WHERE usage_id = ?')
-			.get(usageId) as unknown as UsageRow
+			.prepare('SELECT * FROM usage WHERE request_key = ?')
+			.get(input.requestKey) as unknown as UsageRow
 		return mapUsage(row)
 	}
 
@@ -121,7 +122,7 @@ export class UsageStore extends CapabilityStore {
 	): UsageSummaryRow[] {
 		const groupExpr =
 			groupBy === 'day'
-				? "strftime('%Y-%m-%d', created_at / 1000, 'unixepoch')"
+				? "strftime('%Y-%m-%d', created_at / 1000, 'unixepoch', 'localtime')"
 				: groupBy === 'role'
 					? 'role'
 					: 'model'
@@ -132,10 +133,7 @@ export class UsageStore extends CapabilityStore {
 					COALESCE(SUM(input_tokens), 0) AS input_tokens,
 					COALESCE(SUM(output_tokens), 0) AS output_tokens,
 					COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
-					COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
 					COALESCE(SUM(image_count), 0) AS image_count,
-					COALESCE(SUM(cost_usd), 0) AS cost_usd,
-					COALESCE(SUM(CASE WHEN cost_priced = 0 THEN 1 ELSE 0 END), 0) AS unpriced_count,
 					COUNT(*) AS entry_count
 				FROM usage
 				WHERE work_id = ?
@@ -148,11 +146,8 @@ export class UsageStore extends CapabilityStore {
 			inputTokens: row.input_tokens,
 			outputTokens: row.output_tokens,
 			cacheReadTokens: row.cache_read_tokens,
-			cacheWriteTokens: row.cache_write_tokens,
 			imageCount: row.image_count,
-			costUsd: row.cost_usd,
-			unpricedCount: row.unpriced_count,
-			entryCount: row.entry_count,
+			requestCount: row.entry_count,
 		}))
 	}
 }

@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { Usage } from '@earendil-works/pi-ai'
-import type { CrewRole } from '../domain'
+import { productionOwnerJoin } from '../domain/execution'
+import {
+	type CrewRole,
+	type DomainProject,
+	type RecordUsageInput,
+	UsageStore,
+} from '../domain/project'
 import { notifyRecorded, usageContext } from './context.js'
-import { type UsageSlot, usageConnections, usagePricing } from './text-slots.js'
+import { usageConnections } from './text-slots.js'
 
 const PHASE_TO_ROLE: Record<string, CrewRole> = {
 	chat: 'producer',
@@ -14,80 +19,83 @@ const PHASE_TO_ROLE: Record<string, CrewRole> = {
 	draw: 'painter',
 	preview: 'art_supervisor',
 }
-/**
- * Record one text model call. `source` is the pi-ai model object the stream
- * ran on: slot, connection identity and the priced marker are read from the
- * metadata the config/model layers attach to it (see `usage/text-slots`).
- * Cost is the pi-ai usage cost total — catalog-derived or provider-reported
- * — and is only persisted when the model carried a real rate card; the
- * zero-cost fallback marks the row honestly unpriced.
- */
-export function recordTextUsage(
+export type UsageReceipt = (
+	counts: Pick<
+		RecordUsageInput,
+		'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'imageCount'
+	>,
+) => void
+
+function begin(
+	store: Pick<UsageStore, 'recordUsage'>,
+	identity: RecordUsageInput,
+): UsageReceipt {
+	const row = store.recordUsage({ ...identity, pending: true })
+	notifyRecorded(row.workId, row.createdAt)
+	return (counts) => {
+		store.recordUsage({ ...identity, ...counts })
+		notifyRecorded(row.workId, row.createdAt)
+	}
+}
+
+// Each nested production call belongs to the originating task. In particular,
+// do not infer a chapter from a list of references on a cross-chapter task.
+export function beginCrewUsage(
+	project: DomainProject,
+	input: RecordUsageInput,
+) {
+	const owner = project.database
+		.prepare(`SELECT coalesce(owner.task_id,e.task_id) AS task_id,
+		coalesce(json_extract(e.input_ref,'$.chapterId'),json_extract(owner.input_ref,'$.chapterId')) AS chapter_id
+		FROM model_request r JOIN task_execution e ON e.execution_id=r.execution_id
+		${productionOwnerJoin} WHERE r.request_key=? AND e.work_id=?`)
+		.get(input.requestKey, input.workId)
+	if (!owner) throw new Error('模型请求未关联到当前作品的执行。')
+	return begin(project.store, {
+		...input,
+		taskId: String(owner.task_id),
+		chapterId: owner.chapter_id === null ? null : String(owner.chapter_id),
+	})
+}
+
+function contextIdentity(
 	model: string,
-	usage: Usage,
-	_slot?: UsageSlot,
+	kind: 'text' | 'image',
 	source?: object,
 ) {
 	const current = usageContext.getStore()
 	if (!current) return
-	const { project, workId, phase } = current
-	const identity = (source && usageConnections.get(source)) ?? null
-	const priced = source ? (usagePricing.get(source) ?? false) : false
-	const at = Date.now()
-	project.database
-		.prepare(`INSERT INTO usage
-		(usage_id, work_id, session_id, role, model, connection, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, image_count, cost_usd, cost_priced, created_at)
-		VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`)
-		.run(
-			randomUUID(),
+	const { workId, phase, project } = current
+	return {
+		store: new UsageStore(project.database),
+		identity: {
+			requestKey: randomUUID(),
+			taskId: current.taskId,
 			workId,
-			PHASE_TO_ROLE[phase] ?? 'producer',
+			kind,
+			role: PHASE_TO_ROLE[phase],
 			model,
-			identity?.connection ?? '',
-			usage.input,
-			usage.output,
-			usage.cacheRead,
-			usage.cacheWrite,
-			priced ? usage.cost.total : 0,
-			priced ? 1 : 0,
-			at,
-		)
-	notifyRecorded(workId, at)
+			connection: (source && usageConnections.get(source)?.connection) ?? '',
+		},
+	}
 }
 
-/**
- * Record one image generation/edit batch. `costUsd` is the batch's catalog
- * price (pi-ai per-token rates applied to the token usage the endpoint
- * reported) when the model has a real rate card, `null` otherwise — image
- * rows are metered per image, so zero returned images means zero cost
- * either way (and no row is recorded).
- */
+export function beginContextUsage(
+	model: string,
+	kind: 'text' | 'image',
+	source?: object,
+) {
+	const context = contextIdentity(model, kind, source)
+	if (context) return begin(context.store, context.identity)
+}
+
 export function recordImageUsage(
 	model: string,
 	imageCount: number,
-	options?: { costUsd?: number | null; source?: object },
+	options?: { source?: object },
 ) {
-	const current = usageContext.getStore()
-	if (!current || !imageCount) return
-	const { project, workId, phase } = current
-	const identity =
-		(options?.source && usageConnections.get(options.source)) ?? null
-	const costUsd = options?.costUsd ?? null
-	const at = Date.now()
-	project.database
-		.prepare(`INSERT INTO usage
-		(usage_id, work_id, session_id, role, model, connection, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, image_count, cost_usd, cost_priced, created_at)
-		VALUES (?, ?, NULL, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)`)
-		.run(
-			randomUUID(),
-			workId,
-			PHASE_TO_ROLE[phase] ?? 'painter',
-			model,
-			identity?.connection ?? '',
-			imageCount,
-			costUsd ?? 0,
-			costUsd === null ? 0 : 1,
-			at,
-		)
-	notifyRecorded(workId, at)
+	const context = contextIdentity(model, 'image', options?.source)
+	if (!context) return
+	const row = context.store.recordUsage({ ...context.identity, imageCount })
+	notifyRecorded(row.workId, row.createdAt)
 }

@@ -6,7 +6,6 @@ import type {
 import type {
 	CommandInput,
 	CommandOutput,
-	CrewAlertEvent,
 	crewCommands,
 	EventEnvelope,
 	WriterSettings,
@@ -67,6 +66,10 @@ export interface CrewAppDependencies {
 	fetch?: CrewWorkflowSchedulerOptions['fetch']
 	paintAsset?: CrewWorkflowSchedulerOptions['paintAsset']
 	inspectAsset?: CrewWorkflowSchedulerOptions['inspectAsset']
+	writerCatalog?: Pick<
+		import('../../config').ConfigStore,
+		'readWriterCatalog' | 'updateWriterCatalog'
+	>
 	readWriterConfig?: () => Promise<WriterSettings>
 	onRestoreWriterConfig?: (
 		workId: string,
@@ -123,7 +126,7 @@ export interface CrewHandlerContext {
 	publishSessionDeltaEvent(delta: SessionDeltaPayload): void
 	publishAlert(
 		workId: string,
-		payload: Omit<CrewAlertEvent['payload'], 'workId'>,
+		payload: import('../../domain/alerts').AlertRequest,
 	): void
 	copyProjectImageToCache(
 		project: DomainProject,

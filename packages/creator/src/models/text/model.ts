@@ -9,12 +9,7 @@ import {
 
 export { catalogCapabilities } from '../../config/index.js'
 
-import {
-	inheritUsageIdentity,
-	textUsageSlots,
-	usagePricing,
-	usageRoles,
-} from '../../usage'
+import { inheritUsageIdentity, textUsageSlots, usageRoles } from '../../usage'
 import { zeroCost } from './usage.js'
 
 type Settings = MaskedConfig['models']['fast']
@@ -129,18 +124,6 @@ export function buildTextModel(config: TextConnection): Model<Format> {
 		compat,
 	}
 	inheritUsageIdentity(config, model)
-	// A catalog entry with all-zero rates is the unpriced fallback `zeroCost`
-	// in everything but object identity — treat both the same: without a real
-	// rate card the usage rows are honestly unpriced, and a reported zero cost
-	// is noise rather than information.
-	usagePricing.set(
-		model,
-		entry !== undefined &&
-			(entry.cost.input !== 0 ||
-				entry.cost.output !== 0 ||
-				entry.cost.cacheRead !== 0 ||
-				entry.cost.cacheWrite !== 0),
-	)
 	return model
 }
 

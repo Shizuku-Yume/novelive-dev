@@ -2709,7 +2709,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						stepLogA.push(`write:${ch}`)
 						return emitTextTurn(
 							model as Model<'openai-completions'>,
-							`scene 场景_${ch}\nsource p0001-p0001\n\nalice: 内容_${ch}。`,
+							`scene 场景_${ch}\nsource p0001-p0002\n\n: 内容_${ch}。`,
 						)
 					}
 					return emitTextTurn(model as Model<'openai-completions'>, 'ok')
@@ -2844,7 +2844,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						batchOrder.push(`write:${ch}`)
 						return emitTextTurn(
 							model as Model<'openai-completions'>,
-							`scene 场景_${ch}\nsource p0001-p0002\n\nalice: 台词_${ch}。`,
+							`scene 场景_${ch}\nsource p0001-p0002\n\n: 台词_${ch}。`,
 						)
 					}
 					return emitTextTurn(model as Model<'openai-completions'>, 'ok')
@@ -2923,7 +2923,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						const ch = allMsgText.includes('ch0002') ? 'ch0002' : 'ch0001'
 						return emitTextTurn(
 							model as Model<'openai-completions'>,
-							`scene 场景_${ch}\nsource p0001-p0002\n\nalice: 自动_${ch}。`,
+							`scene 场景_${ch}\nsource p0001-p0002\n\n: 自动_${ch}。`,
 						)
 					}
 					return emitTextTurn(model as Model<'openai-completions'>, 'ok')

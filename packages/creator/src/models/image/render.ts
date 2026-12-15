@@ -13,7 +13,11 @@ import {
 	isSpendGuardedFetch,
 	type ReplayOptions,
 } from '../../replay'
-import { recordImageUsage, SpendBudgetError } from '../../usage'
+import {
+	beginContextUsage,
+	SpendBudgetError,
+	type UsageReceipt,
+} from '../../usage'
 import { imageDownloadUpstream } from './download'
 import { type ImageCapability, type ImageConfig, imageError } from './error'
 import { resolveImageCapabilities } from './size'
@@ -24,6 +28,7 @@ export type ModelOptions = {
 	replay?: ReplayOptions
 	requestKey?: string
 	onAccepted?: (providerRef: string) => void
+	onDispatch?: () => UsageReceipt
 }
 export type RenderImage = ReturnType<typeof imageRenderer>
 
@@ -187,10 +192,19 @@ function imageRequest(
 		),
 	)
 	const metered = isSpendGuardedFetch(replay.fetch)
+	let receipt: UsageReceipt | undefined
 	const client = new OpenAI({
 		baseURL: config.baseUrl,
 		apiKey: config.apiKey,
-		fetch: Object.assign(replay.fetch, { Response }),
+		fetch: Object.assign(
+			inheritSpendGuard(replay.fetch, (input, init) => {
+				receipt =
+					options.onDispatch?.() ??
+					beginContextUsage(config.model, 'image', config)
+				return replay.fetch(input, init)
+			}),
+			{ Response },
+		),
 		timeout,
 		maxRetries: options.requestKey ? 0 : 2,
 	})
@@ -317,21 +331,13 @@ function imageRequest(
 			const providerRef = raw.headers.get('x-request-id')
 			if (providerRef) options.onAccepted?.(providerRef)
 			const response = await generation
-			// Image rows carry the connection identity the config layer attached
-			// to the resolved image config. Cost is priced when the endpoint
-			// reports token usage and the pi-ai catalog carries a matching
-			// per-token rate card (openrouter gemini-image class); endpoints
-			// that bill flat per image report neither, and their rows stay
-			// honestly unpriced instead of guessing.
-			recordImageUsage(
-				config.model,
-				response.data?.filter((image) => image.b64_json || image.url).length ??
-					0,
-				{
-					costUsd: imageBatchCost(config.model, response.usage),
-					source: config,
-				},
-			)
+			receipt?.({
+				imageCount:
+					response.data?.filter((image) => image.b64_json || image.url)
+						.length ?? 0,
+				inputTokens: response.usage?.input_tokens,
+				outputTokens: response.usage?.output_tokens,
+			})
 			const image = response.data?.[0] as
 				| {
 						b64_json?: string

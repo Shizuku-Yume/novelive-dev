@@ -175,22 +175,27 @@ async function roleWork(
 			)
 			.run(session.sessionId, ctx.executionId)
 	const before = p.store.listSessionEntries(session.sessionId).at(-1)?.seq ?? 0
-	const writer =
-		role === 'writer'
-			? await prepareWriterExecution(
-					ctx,
-					workId,
-					chapter ?? invalid('找不到返工章节。'),
-					session,
-				)
-			: undefined
+	if (role === 'writer') {
+		if (!chapter) invalid('找不到返工章节。')
+		const writer = await prepareWriterExecution(ctx, workId, chapter, session, {
+			signal,
+			instruction: `目标：${t.targetId}\n返工要求：${reason}`,
+			inputRef: t.inputRef,
+		})
+		signal.throwIfAborted()
+		const after =
+			p.store.getChapter(workId, chapter.chapterId) ??
+			invalid('返工章节已移除。')
+		if (writer.delivered && after.revision > chapter.revision)
+			return chapterId + ':' + after.revision
+		invalid('编剧未交付有效的本章剧本。')
+	}
 	const prompt =
-		writer?.userPrompt ??
-		(role === 'director'
+		role === 'director'
 			? '请用 art_direct 调整本章调度。'
 			: role === 'reviewer'
 				? '请用 review_submit 重新审校本章。'
-				: '请用 bible_write 只重新综合本卷大纲。')
+				: '请用 bible_write 只重新综合本卷大纲。'
 	await ctx.runRoleTurn({
 		project: p,
 		runtime,
@@ -200,18 +205,9 @@ async function roleWork(
 		session,
 		prompt: prompt + '\n目标：' + t.targetId + '\n返工要求：' + reason,
 		signal,
-		finishTurn: writer?.finishTurn,
-		systemAddendum: writer?.systemAddendum,
 		inputRef: t.inputRef,
 	})
 	signal.throwIfAborted()
-	if (writer && chapter) {
-		const after =
-			p.store.getChapter(workId, chapter.chapterId) ??
-			invalid('返工章节已移除。')
-		if (after.revision > chapter.revision)
-			return chapterId + ':' + after.revision
-	}
 	for (const entry of p.store.listSessionEntries(session.sessionId)) {
 		if (entry.seq <= before || entry.kind !== 'tool') continue
 		const msg = entry.content.message as {

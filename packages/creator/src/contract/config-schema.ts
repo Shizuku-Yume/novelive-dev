@@ -104,7 +104,11 @@ const roleModels = obj({
 	painterVariant: opt(roleModelBindingSchema),
 	art_supervisor: opt(roleModelBindingSchema),
 })
+
+import { writerCatalogSchema } from './writer'
+
 const productionFields = {
+	writerCatalog: opt(writerCatalogSchema),
 	roleFastModels: opt(roleModels),
 	roleSettings: opt(rolePreferencesSchema),
 	roleModels,

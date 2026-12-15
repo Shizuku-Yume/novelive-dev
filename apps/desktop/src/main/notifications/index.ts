@@ -11,6 +11,7 @@ import {
 	remapLegacyNotificationPath,
 	resolveCrewAlertDeepLink,
 } from './deep-links'
+import { notificationPolicy, readNotificationPreferences } from './preferences'
 
 export {
 	inferAttentionRoleFromSnapshot,
@@ -26,6 +27,13 @@ const titles = {
 	chapter: msg('新章已就绪'),
 } as const
 
+const labels = {
+	confirm: msg('第一章试玩'),
+	attention: msg('制作'),
+	chapter: msg('新章'),
+	done: msg('全部章节'),
+} as const
+
 export function cleanText(value: string) {
 	return value
 		.replace(/<[^>]*>/g, '')
@@ -37,6 +45,7 @@ export function installNotifications(
 	window: () => BrowserWindow | undefined,
 	show: () => void,
 	icon?: NativeImage,
+	dataDir?: string,
 ) {
 	const notifications = new Set<Notification>()
 	let waiting: string | undefined
@@ -51,11 +60,17 @@ export function installNotifications(
 			waiting = workId
 	}
 	ipcMain.on('novelive:player-waiting', onPlayerWaiting)
-	function notify(kind: keyof typeof titles, body: string, path: string) {
+	function notify(
+		kind: keyof typeof titles,
+		body: string,
+		path: string,
+		silent: boolean,
+	) {
 		if (!Notification.isSupported()) return
 		const notification = new Notification({
 			title: t(titles[kind]),
 			body: cleanText(body),
+			silent,
 			...(icon && process.platform !== 'darwin' ? { icon } : {}),
 		})
 		notifications.add(notification)
@@ -93,36 +108,45 @@ export function installNotifications(
 		const payload = input.payload
 		if (payload.workId.length > 1000 || (payload.title?.length ?? 0) > 1000)
 			return
+		if (
+			payload.route.workId !== payload.workId ||
+			payload.itemId !== payload.route.itemId
+		) {
+			console.error('Novelive dropped a mismatched notification target')
+			return
+		}
+		let policy: ReturnType<typeof notificationPolicy>
+		try {
+			policy = notificationPolicy(
+				payload.kind,
+				dataDir ? readNotificationPreferences(dataDir) : {},
+			)
+		} catch (error) {
+			console.error(
+				'Novelive could not read notification preferences',
+				error instanceof Error ? error.name : 'invalid config',
+			)
+			return
+		}
+		if (!policy.enabled) return
 		const title = payload.title ?? t('作品')
 		const path = resolveCrewAlertDeepLink(payload)
-		switch (payload.kind) {
-			case 'confirm':
-				notify(
-					'confirm',
-					`${title} · ${payload.summary ?? t('第一章试玩')}`,
-					path,
-				)
-				break
-			case 'attention':
-				notify('attention', `${title} · ${payload.summary ?? t('制作')}`, path)
-				break
-			case 'chapter_ready':
-				// The player-waiting case mirrors the snapshot diff: a creator
-				// sitting in the player with the work open is actively waiting for
-				// the next chapter, so the notification matters even focused.
-				if (waiting === payload.workId || !window()?.isFocused()) {
-					notify(
-						'chapter',
-						`${title} · ${payload.chapterTitle ?? payload.summary ?? t('新章')}`,
-						path,
-					)
-					if (waiting === payload.workId) waiting = undefined
-				}
-				break
-			case 'work_done':
-				notify('done', `${title} · ${payload.summary ?? t('全部章节')}`, path)
-				break
+		if (payload.kind === 'chapter_ready') {
+			if (waiting !== payload.workId && window()?.isFocused()) return
+			if (waiting === payload.workId) waiting = undefined
 		}
+		const kind =
+			payload.kind === 'chapter_ready'
+				? 'chapter'
+				: payload.kind === 'work_done'
+					? 'done'
+					: payload.kind
+		notify(
+			kind,
+			`${title} · ${payload.chapterTitle && kind === 'chapter' ? payload.chapterTitle : cleanText(payload.summary).trim() || t(labels[kind])}`,
+			path,
+			policy.silent,
+		)
 	}
 	ipcMain.on('novelive:crew-alert', onCrewAlert)
 	return () => {

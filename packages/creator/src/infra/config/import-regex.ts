@@ -43,6 +43,7 @@ interface ImportedRuleObject {
 	markdownOnly?: unknown
 	disabled?: unknown
 	enabled?: unknown
+	scope?: unknown
 }
 
 function asObject(value: unknown): ImportedRuleObject | undefined {
@@ -174,6 +175,9 @@ export function parseImportedRegexRules(jsonText: string): ImportRegexResult {
 					: true
 
 		rules.push({
+			...(item.scope === 'full_script' || item.scope === 'body'
+				? { scope: item.scope }
+				: {}),
 			...(name ? { name } : {}),
 			find,
 			flags,

@@ -876,6 +876,7 @@ describe('schema fragment assembly', () => {
 			'workflow_plan',
 			'role_rule',
 			'usage',
+			'crew_alert',
 			'task_execution',
 			'model_request',
 			'source_anchor',

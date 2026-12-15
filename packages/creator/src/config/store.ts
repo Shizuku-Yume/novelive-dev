@@ -14,6 +14,7 @@ import {
 	type TextSlot,
 	type WriterSettings,
 } from '../contract/config-schema'
+import type { WriterCatalog } from '../contract/writer'
 import { isFsError } from '../fs-error'
 import { usageRoles } from '../usage'
 import { type ConfigCipher, isDecryptError } from './cipher'
@@ -293,6 +294,31 @@ export function createConfigStore(
 				}
 				await write(next)
 				return mask(next, secretStorage)
+			})
+		},
+		async readWriterCatalog(): Promise<WriterCatalog> {
+			const current = requireConfig(await read())
+			return (
+				current.production?.writerCatalog ?? { presets: [], defaultId: null }
+			)
+		},
+		updateWriterCatalog(
+			change: (catalog: WriterCatalog) => WriterCatalog,
+		): Promise<WriterCatalog> {
+			return serialize(async () => {
+				const current = requireConfig(await readUnlocked())
+				const production = current.production ?? defaultProduction
+				const writerCatalog = change(
+					production.writerCatalog ?? { presets: [], defaultId: null },
+				)
+				const next = {
+					...current,
+					production: { ...production, writerCatalog },
+				}
+				if (!configValidator.check(next))
+					throw { code: 'invalid_config', message: '编剧预设无效。' }
+				await write(next)
+				return writerCatalog
 			})
 		},
 		updateWriter(

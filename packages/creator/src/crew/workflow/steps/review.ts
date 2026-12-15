@@ -5,7 +5,7 @@ import type {
 	ReviewReturnToWriterDetails,
 	ReviewSubmitDetails,
 } from '../../tools'
-import { evaluateChapterPlan, getStepReviewCap, isStepEnabled } from '../plan'
+import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
 import {
 	checkStepGate,
@@ -126,10 +126,7 @@ export const reviewStepExecutor: StepExecutor = {
 			return { ran: false }
 		}
 
-		const maxReviewRounds = Math.max(
-			1,
-			getStepReviewCap(chapterPlan, 'chapter_review'),
-		)
+		const rejectedInputs = new Set<string>()
 		const chapterAnchorLabel = await anchorDisplayLabel(
 			ctx.project,
 			workId,
@@ -159,7 +156,7 @@ export const reviewStepExecutor: StepExecutor = {
 			linkedSessionId: writerSession.sessionId,
 		})
 
-		for (let round = 1; round <= maxReviewRounds; round++) {
+		for (let round = 1; ; round++) {
 			if (signal?.aborted) {
 				return {
 					haltOutcome: { status: 'paused', detail: '章节审校步骤已中止。' },
@@ -214,7 +211,7 @@ export const reviewStepExecutor: StepExecutor = {
 				volumeId: chapter.volumeId,
 				session: reviewerSession,
 				prompt: {
-					text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round}/${maxReviewRounds} 轮审校）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对${chapterPlan.stepMap.chapter_review.options?.fidelityReview === false ? '' : '忠实度、'}${chapterPlan.stepMap.chapter_review.options?.styleReview === true ? '文风、' : ''}连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。`,
+					text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round} 轮审校）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对${chapterPlan.stepMap.chapter_review.options?.fidelityReview === false ? '' : '忠实度、'}${chapterPlan.stepMap.chapter_review.options?.styleReview === true ? '文风、' : ''}连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。`,
 					displaySummary: `审校第 ${chapter.seq} 章「${chapter.title}」剧本（第 ${round} 轮）`,
 				},
 				chapterId: chapter.chapterId,
@@ -251,14 +248,14 @@ export const reviewStepExecutor: StepExecutor = {
 			}
 			if (
 				!outcome ||
-				round >= maxReviewRounds ||
+				rejectedInputs.has(reviewHash) ||
 				!isStepEnabled(chapterPlan, 'chapter_write')
 			) {
 				const detail = !outcome
 					? '未收到本轮审稿结论，请核对审稿记录。'
 					: !isStepEnabled(chapterPlan, 'chapter_write')
 						? '审稿要求返修，但本章编剧步骤已关闭。'
-						: '本章审稿仍需返修，已达所设总轮数。'
+						: '本章审稿重复要求返修，但剧本没有变化。'
 				ctx.project.store.updateChapterStatus(
 					workId,
 					chapter.chapterId,
@@ -273,6 +270,7 @@ export const reviewStepExecutor: StepExecutor = {
 					session: reviewerSession,
 				}
 			}
+			rejectedInputs.add(reviewHash)
 			const revisionPrompt = formatReviewRevisionPrompt(chapter, outcome)
 			await runWriterRevision(ctx, {
 				workId,

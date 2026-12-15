@@ -335,6 +335,16 @@ describe('validatedEvent crew v2 events', () => {
 			payload: {
 				workId: WORK_ID,
 				kind: 'attention',
+				alertId: 'alert-1',
+				itemId: 'item-1',
+				createdAt: 123,
+				summary: '请查看本章',
+				route: {
+					view: 'session',
+					workId: WORK_ID,
+					itemId: 'item-1',
+					role: 'painter',
+				},
 				role: 'painter',
 				anchorKind: 'chapter',
 				anchorId: CHAPTER_ID,
@@ -2270,65 +2280,64 @@ describe('crew app runtime command routing', () => {
 // ---------------------------------------------------------------------------
 
 describe('notification deep-link remapping', () => {
-	test('confirm alerts target the producer main thread card, never /confirm', () => {
-		const link = resolveCrewAlertDeepLink({
-			workId: WORK_ID,
-			kind: 'confirm',
-			role: 'producer',
-			sessionId: 'sess-1',
-			cardId: 'card-9',
-			proposalId: 'prop-2',
-		})
-		expect(link).toBe(
-			`/work/${WORK_ID}/crew?role=producer&session=sess-1&card=card-9&proposal=prop-2`,
-		)
-		expect(link).not.toContain('/confirm')
-
-		const fallback = resolveCrewAlertDeepLink({
-			workId: WORK_ID,
-			kind: 'confirm',
-		})
-		expect(fallback).toBe(`/work/${WORK_ID}/crew?role=producer&card=confirm`)
-	})
-
-	test('attention alerts target the owning role anchored session', () => {
-		const link = resolveCrewAlertDeepLink({
-			workId: WORK_ID,
-			kind: 'attention',
-			role: 'painter',
-			anchorKind: 'chapter',
-			anchorId: CHAPTER_ID,
-		})
-		expect(link).toBe(
-			`/work/${WORK_ID}/crew?role=painter&anchor=chapter:${CHAPTER_ID}`,
-		)
-		expect(link).not.toContain('/production')
-		expect(link).not.toContain('/visual')
-
-		const chapterShortcut = resolveCrewAlertDeepLink({
-			workId: WORK_ID,
-			kind: 'attention',
-			role: 'writer',
-			chapterId: CHAPTER_ID,
-		})
-		expect(chapterShortcut).toContain('role=writer')
-		expect(chapterShortcut).toContain(`anchor=chapter:${CHAPTER_ID}`)
-	})
-
-	test('chapter-ready and work-done alerts target the player', () => {
-		expect(
-			resolveCrewAlertDeepLink({
+	test('confirm and attention links preserve the actual owner, anchor, card and proposal', () => {
+		for (const kind of ['confirm', 'attention'] as const) {
+			const route = {
 				workId: WORK_ID,
-				kind: 'chapter_ready',
-				chapterId: CHAPTER_ID,
-			}),
-		).toBe(`/work/${WORK_ID}/play?chapter=${CHAPTER_ID}`)
-		expect(
-			resolveCrewAlertDeepLink({ workId: WORK_ID, kind: 'chapter_ready' }),
-		).toBe(`/work/${WORK_ID}/play`)
-		expect(
-			resolveCrewAlertDeepLink({ workId: WORK_ID, kind: 'work_done' }),
-		).toBe(`/work/${WORK_ID}/play`)
+				view: 'session',
+				itemId: 'i1',
+				role: 'writer' as const,
+				sessionId: 'sess-1',
+				cardId: 'card-9',
+				proposalId: 'prop-2',
+				anchorKind: 'chapter' as const,
+				anchorId: CHAPTER_ID,
+			}
+			const link = resolveCrewAlertDeepLink({
+				workId: WORK_ID,
+				kind,
+				alertId: 'a1',
+				itemId: 'i1',
+				createdAt: 1,
+				summary: '校对',
+				route,
+			})
+			const url = new URL(link, 'https://offline.invalid')
+			expect(url.pathname).toBe(`/work/${WORK_ID}/crew`)
+			expect(Object.fromEntries(url.searchParams)).toMatchObject({
+				role: 'writer',
+				session: 'sess-1',
+				card: 'card-9',
+				proposal: 'prop-2',
+				anchor: 'chapter:' + CHAPTER_ID,
+				alert: 'a1',
+				item: 'i1',
+			})
+			expect(JSON.parse(url.searchParams.get('target')!)).toEqual(route)
+		}
+	})
+	test('chapter-ready and work-done links target player with distinct chapter targets', () => {
+		for (const kind of ['chapter_ready', 'work_done'] as const) {
+			const route = {
+				view: 'play',
+				workId: WORK_ID,
+				...(kind === 'chapter_ready' ? { chapterId: CHAPTER_ID } : {}),
+			}
+			const link = resolveCrewAlertDeepLink({
+				kind,
+				workId: WORK_ID,
+				alertId: 'a2',
+				createdAt: 2,
+				route,
+				summary: '已就绪',
+			})
+			const url = new URL(link, 'https://offline.invalid')
+			expect(url.pathname).toBe(`/work/${WORK_ID}/play`)
+			expect(url.searchParams.get('chapter')).toBe(
+				kind === 'chapter_ready' ? CHAPTER_ID : null,
+			)
+			expect(JSON.parse(url.searchParams.get('target')!)).toEqual(route)
+		}
 	})
 
 	test('snapshot deep links never produce legacy routes', () => {
@@ -2445,14 +2454,29 @@ describe('installNotifications crew alerts', () => {
 				workId: WORK_ID,
 				kind: 'confirm',
 				proposalId: 'prop-7',
+				itemId: 'i7',
+				alertId: 'a7',
+				createdAt: 7,
+				route: {
+					workId: WORK_ID,
+					view: 'session',
+					itemId: 'i7',
+					proposalId: 'prop-7',
+					role: 'producer',
+				},
 				summary: '批量重画 12 张图',
 			},
 		})
 		expect(state.shown.length).toBe(1)
 		state.shown[0]?.click()
-		expect(state.locations).toEqual([
-			`/work/${WORK_ID}/crew?role=producer&proposal=prop-7`,
-		])
+		const url = new URL(state.locations[0], 'https://offline.invalid')
+		expect(url.pathname).toBe(`/work/${WORK_ID}/crew`)
+		expect(Object.fromEntries(url.searchParams)).toMatchObject({
+			role: 'producer',
+			proposal: 'prop-7',
+			item: 'i7',
+			alert: 'a7',
+		})
 		uninstall()
 	})
 
@@ -2491,13 +2515,20 @@ describe('installNotifications crew alerts', () => {
 				kind: 'chapter_ready',
 				chapterId: CHAPTER_ID,
 				chapterTitle: '第一章',
+				alertId: 'a8',
+				createdAt: 8,
+				summary: '第一章已发布',
+				route: { workId: WORK_ID, view: 'play', chapterId: CHAPTER_ID },
 			},
 		})
 		expect(state.shown.length).toBe(1)
 		state.shown[0]?.click()
-		expect(state.locations).toEqual([
-			`/work/${WORK_ID}/play?chapter=${CHAPTER_ID}`,
-		])
+		const url = new URL(state.locations[0], 'https://offline.invalid')
+		expect(url.pathname).toBe(`/work/${WORK_ID}/play`)
+		expect(Object.fromEntries(url.searchParams)).toMatchObject({
+			alert: 'a8',
+			chapter: CHAPTER_ID,
+		})
 		uninstall()
 	})
 })

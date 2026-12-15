@@ -26,6 +26,7 @@ import {
 // 工作流分片：步骤/计划/作用域、角色规则、作品设置 v2 的 DTO 与命令。
 
 const writerReplacementDtoSchema = obj({
+	scope: opt(oneOf(['body', 'full_script'])),
 	name: opt(str()),
 	find: str({ minLength: 1 }),
 	flags: opt(str()),

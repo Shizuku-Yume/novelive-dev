@@ -31,6 +31,7 @@ import {
 	type RejectProposalResult,
 	type SessionRecord,
 } from '../domain/project'
+import { beginCrewUsage, type UsageReceipt } from '../usage'
 import { createCoreStreamFn, sumUsage } from './core-runner'
 import { AgentRuntimeError, classifyRuntimeError } from './errors'
 import { createRoleContextTransform } from './hooks'
@@ -70,6 +71,17 @@ export interface ModelSwapTarget {
 }
 
 export interface RunRoleSessionOptions {
+	taskId?: string
+	injectMessages?: (messages: AgentMessage[]) => AgentMessage[]
+	sampling?: import('../contract/config-schema').WriterSampling
+	checkpoint?: (
+		session: SessionRecord,
+		message?: AssistantMessage,
+	) => {
+		status: 'idle' | 'done' | 'error'
+		progress: Record<string, unknown>
+		inputHash: string | null
+	}
 	sessionId: string
 	executionId?: string
 	resumeExecutionId?: string
@@ -498,7 +510,7 @@ export class RoleSessionRuntime {
 			const executionId = randomUUID()
 			executions.create({
 				executionId,
-				taskId: randomUUID(),
+				taskId: options.taskId ?? randomUUID(),
 				workId: existingSession.workId,
 				sessionId: options.sessionId,
 				inputRef: options.inputRef ?? {
@@ -550,16 +562,58 @@ export class RoleSessionRuntime {
 		})
 
 		let activeRequest: ActiveModelRequest | undefined
+		let receipt: UsageReceipt | undefined
 		const streamFn: StreamFn = (model, context, callOptions) => {
 			const request = startModelRequest(this.project, {
 				executionId: execution.executionId,
 				targetId: options.sessionId,
 			})
 			activeRequest = request
+			const dispatch = () =>
+				beginCrewUsage(this.project, {
+					requestKey: request.requestKey,
+					kind: 'text',
+					workId: existingSession.workId,
+					sessionId: options.sessionId,
+					role: existingSession.role,
+					model: model.id,
+					connection: model.provider,
+				})
+			// A custom stream is itself a dispatch boundary. For provider SDKs
+			// wait until the request actually reaches the transport.
+			receipt = options.streamFn ? dispatch() : undefined
 			const transport = callOptions?.fetch ?? options.fetch ?? globalThis.fetch
-			return send(model, context, {
+			const sampling = options.sampling
+			// pi-ai folds mid-turn system messages into the leading prompt by
+			// default. OpenAI Chat Completions accepts them at their real depth.
+			const target =
+				options.injectMessages &&
+				model.api === 'openai-completions' &&
+				model.provider === 'openai'
+					? {
+							...model,
+							compat: { supportsMidConvoSystemMessages: true, ...model.compat },
+						}
+					: model
+			return send(target, context, {
 				...callOptions,
+				...(sampling?.temperature != null
+					? { temperature: sampling.temperature }
+					: {}),
+				...(sampling?.maxOutputTokens != null
+					? { maxTokens: Math.min(sampling.maxOutputTokens, model.maxTokens) }
+					: {}),
+				...(sampling?.topP != null
+					? {
+							samplingParams: {
+								...callOptions?.samplingParams,
+								[model.api.startsWith('google') ? 'topP' : 'top_p']:
+									sampling.topP,
+							},
+						}
+					: {}),
 				fetch: async (input, init) => {
+					receipt ??= dispatch()
 					const response = await transport(input, init)
 					// 认证被明确拒绝时才标记为未受理。超时、网关错误等不能据此重发。
 					if (response.status === 401 || response.status === 403)
@@ -605,7 +659,10 @@ export class RoleSessionRuntime {
 			sessionId: options.sessionId,
 			streamFn,
 			getApiKey: () => activeApiKey,
-			transformContext,
+			transformContext: async (messages, signal) => {
+				const selected = await transformContext(messages, signal)
+				return options.injectMessages?.(selected) ?? selected
+			},
 			prepareNextTurn: () => {
 				abortController.signal.throwIfAborted()
 				const swap = this.registry.consumeModelSwap(options.sessionId)
@@ -762,21 +819,10 @@ export class RoleSessionRuntime {
 					if (event.message.usage) {
 						usages.push(event.message.usage)
 						const usage = event.message.usage
-						const costUsd = usage.cost?.total ?? 0
-						const costPriced =
-							usage.cost?.totalFromProvider === true || costUsd > 0
-						this.project.store.recordUsage({
-							workId: existingSession.workId,
-							sessionId: options.sessionId,
-							role: existingSession.role,
-							model: event.message.model || activeModel.id,
-							connection: event.message.provider || activeModel.provider,
+						receipt?.({
 							inputTokens: usage.input,
 							outputTokens: usage.output,
 							cacheReadTokens: usage.cacheRead,
-							cacheWriteTokens: usage.cacheWrite,
-							costUsd,
-							costPriced,
 						})
 					}
 					this.streamBus.publishSessionDelta({
@@ -1014,11 +1060,28 @@ export class RoleSessionRuntime {
 			}
 
 			const latestSession = this.project.store.getSession(options.sessionId)
+			const point = options.checkpoint?.(
+				latestSession ?? existingSession,
+				lastAssistantMessage,
+			)
 			const finalStatus =
-				latestSession?.status === 'waiting_confirm' ? 'waiting_confirm' : 'done'
+				point?.status ??
+				(latestSession?.status === 'waiting_confirm'
+					? 'waiting_confirm'
+					: 'done')
 			this.project.store.runInTransaction(() => {
 				executions.deliver(execution.executionId)
-				if (finalStatus !== latestSession?.status)
+				if (point) {
+					this.project.store.setSessionInputHash(
+						options.sessionId,
+						point.inputHash,
+					)
+					this.project.store.updateSessionStatus(
+						options.sessionId,
+						finalStatus,
+						{ progress: point.progress },
+					)
+				} else if (finalStatus !== latestSession?.status)
 					this.project.store.updateSessionStatus(options.sessionId, finalStatus)
 			})
 
@@ -1027,7 +1090,7 @@ export class RoleSessionRuntime {
 				workId: existingSession.workId,
 				role: existingSession.role,
 				status: finalStatus,
-				done: true,
+				done: finalStatus === 'done' || finalStatus === 'waiting_confirm',
 				textEnd: true,
 				updatedAt: Date.now(),
 			})
@@ -1073,10 +1136,13 @@ export class RoleSessionRuntime {
 		error: AgentRuntimeError,
 	): void {
 		this.project.store.updateSessionStatus(sessionId, status)
-		const card = presentRuntimeErrorCard(
-			error,
-			status === 'interrupted' ? '会话已中止' : undefined,
-		)
+		const card = {
+			...presentRuntimeErrorCard(
+				error,
+				status === 'interrupted' ? '会话已中止' : undefined,
+			),
+			cardId: randomUUID(),
+		}
 		const cardEntry = persistUiCard(this.project, sessionId, card, {
 			actor: 'system',
 		})

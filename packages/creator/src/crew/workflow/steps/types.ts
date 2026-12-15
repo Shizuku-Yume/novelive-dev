@@ -125,6 +125,9 @@ export type DirectRoleChatResult =
 	  }
 
 export interface CrewWorkflowSchedulerOptions {
+	readWriterCatalog?: () => Promise<
+		import('../../../contract/writer').WriterCatalog
+	>
 	project: DomainProject
 	resolveProject?: (workId: string) => DomainProject
 	runtime?: RoleSessionRuntime
@@ -189,6 +192,10 @@ export interface CrewWorkflowSchedulerOptions {
 }
 
 export interface StepRunRoleTurnInput {
+	taskId?: string
+	checkpoint?: import('../../../agent-runtime').RunRoleSessionOptions['checkpoint']
+	writing?: ReturnType<typeof import('../../writer').composeWriting>
+	preparation?: boolean
 	stepId?: string
 	allowedTools?: readonly string[]
 	proposalOnly?: boolean

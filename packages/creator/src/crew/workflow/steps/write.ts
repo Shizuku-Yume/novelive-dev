@@ -1,24 +1,29 @@
-import type { AgentMessage, FinishTurn } from '@earendil-works/pi-agent-core'
-import { type ChapterRef, projectFiles } from '@novelive/format/model'
+import { randomUUID } from 'node:crypto'
+import type { AgentMessage } from '@earendil-works/pi-agent-core'
+import type { ChapterRef } from '@novelive/format/model'
+import type { WriterComparison, WriterPreset } from '../../../contract/writer'
 import {
 	anchorDisplayLabel,
 	resolveInheritedAssetRegistry,
 } from '../../../domain/assets'
-import { resolveInheritedBible } from '../../../domain/bible'
 import type { ChapterRecord, SessionRecord } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
+import { preferences } from '../../../domain/settings'
+import type { WriterDraftSaveResult } from '../../roles'
 import {
 	buildWriterDraftContext,
 	createWriterChapterDraftHook,
 } from '../../roles'
-import type { WriterReplacementRule } from '../../tools'
+import { composeWriting, preparationTools, selectedPreset } from '../../writer'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
 import {
 	checkStepGate,
+	computeStepInputHash,
 	computeWorkflowStepHash,
 	defaultSessionTitle,
 	emitStepResult,
+	extractTextFromAssistantMessage,
 	findOrCreateAnchoredSession,
 } from './helpers'
 import type {
@@ -28,19 +33,29 @@ import type {
 	StepExecutor,
 } from './types'
 
-export interface PreparedWriterExecution {
-	systemAddendum?: string
-	userPrompt: string
-	finishTurn: FinishTurn
-	wasDelivered: () => boolean
+export interface WriterRequest {
+	preset?: WriterPreset
+	sceneId?: string
+	sourceIds?: readonly string[]
+	sampleText?: string
+	instruction?: string
+	preview?: boolean
+	inputHash?: string
+	inputRef?: import('../../../contract/refs').InputRef
+	signal?: AbortSignal
+	onUsage?: (turn: number, input: number, output: number) => void
 }
+export type PreparedWriterExecution = Awaited<
+	ReturnType<typeof prepareWriterExecution>
+>
 
 export async function prepareWriterExecution(
 	ctx: StepExecutionContext,
 	workId: string,
 	chapter: ChapterRecord,
 	writerSession: SessionRecord,
-): Promise<PreparedWriterExecution> {
+	request: WriterRequest = {},
+) {
 	const { project, runtime, options } = ctx
 	const ref: ChapterRef = {
 		workId,
@@ -58,53 +73,47 @@ export async function prepareWriterExecution(
 			})
 		: { project, workId, volumeId: chapter.volumeId }
 
-	let writerStyle: string | undefined
-	let writerConstraints: string | undefined
-	let replacements: WriterReplacementRule[] | undefined
-	if (baseCtx.writerConfigStore) {
-		try {
-			const cfg = await baseCtx.writerConfigStore.read()
-			writerStyle = cfg.style
-			writerConstraints = cfg.constraints
-			replacements = cfg.replacements
-		} catch {
-			// Ignore unreadable writer config and proceed with defaults
-		}
-	}
-
-	let systemAddendum: string | undefined
-	let userPrompt = `请创作章节「${chapter.title}」（${chapter.chapterId}）的视觉小说剧本（.nvs 格式）。请结合设定集与前情提要，直接以纯文本输出完整可解析的 .nvs 剧本内容（以 scene <标题> 开头）。`
-
-	const chapterTextPath = projectFiles.chapterText(chapter.chapterId)
-	if (await project.exists(chapterTextPath)) {
-		try {
-			const draftCtx = await buildWriterDraftContext(project, {
-				workId,
-				volumeId: chapter.volumeId,
-				chapterId: chapter.chapterId,
-				customMarks: baseCtx.customMarks
-					? Array.from(baseCtx.customMarks)
-					: undefined,
-				writerStyle,
-				writerConstraints,
-			})
-			systemAddendum = draftCtx.systemAddendum
-			userPrompt = draftCtx.userPrompt
-		} catch {
-			// Fall back to prompt if source text cannot be loaded
-		}
-	}
-
-	const bible = await resolveInheritedBible(project, {
-		level: 'work',
-		volumeId: chapter.volumeId,
-		workId,
+	const { signal, sceneId } = request
+	const prefs = preferences(project, workId)
+	const preset =
+		request.preset ??
+		selectedPreset(
+			await options.readWriterCatalog?.(),
+			prefs.writerPresetId,
+			prefs.writerOverride,
+			await baseCtx.writerConfigStore?.read(),
+		)
+	const { style, constraints, replacements } = preset.writerSettings
+	const scripts = sceneId ? await readChapterScripts(project, ref) : undefined
+	const original = scripts?.scenes.find((s) => s.sceneId === sceneId)
+	if (sceneId && !original) throw new Error('所选场次不存在。')
+	const ids = scripts?.chapter.paragraphIds ?? []
+	const range = original?.parsed[0]?.source
+	const sourceIds =
+		request.sourceIds ??
+		(range
+			? ids.slice(ids.indexOf(range.from), ids.indexOf(range.to) + 1)
+			: undefined)
+	const draft = await buildWriterDraftContext(project, {
+		...ref,
+		customMarks: baseCtx.customMarks
+			? Array.from(baseCtx.customMarks)
+			: undefined,
+		writerStyle: style,
+		writerConstraints: constraints,
+		sampleText: request.sampleText,
+		sourceIds,
 	})
-	const knownCharacterIds =
-		bible.character.length > 0
-			? new Set(bible.character.map((c) => c.id))
-			: undefined
-
+	const knownCharacterIds = new Set(draft.revealedCharacterIds)
+	const userPrompt = [
+		draft.userPrompt,
+		original
+			? `仅重写以下选定场次，保持出处不变；只交付此场而不是整章：\n${original.source}`
+			: null,
+		request.instruction,
+	]
+		.filter(Boolean)
+		.join('\n\n')
 	const resolvedRegistry = await resolveInheritedAssetRegistry(project, {
 		level: 'work',
 		volumeId: chapter.volumeId,
@@ -120,7 +129,9 @@ export async function prepareWriterExecution(
 				])
 			: undefined
 
-	let delivered = false
+	let saved: WriterDraftSaveResult | undefined
+	let comparison: WriterComparison | undefined
+	let issues: string[] = []
 	const finishTurn = createWriterChapterDraftHook({
 		project,
 		ref,
@@ -128,6 +139,17 @@ export async function prepareWriterExecution(
 		knownCharacterIds,
 		knownAssetIds,
 		replacements,
+		sceneId,
+		paragraphIds: scripts?.chapter.paragraphIds ?? draft.paragraphIds,
+		trial: request.preview && !request.instruction,
+		onInvalid: (errors) => {
+			issues = errors
+		},
+		onPreview: request.preview
+			? (value) => {
+					comparison = value
+				}
+			: undefined,
 		onSteerFix: async (fixPrompt, signal) => {
 			// 内部修复提示只进入模型上下文（steer），不落会话条目，
 			// 会话 DTO 不下发这类面向模型的技术指令。
@@ -139,17 +161,135 @@ export async function prepareWriterExecution(
 			}
 			runtime.registry.steer(writerSession.sessionId, msg)
 		},
-		onSaved: () => {
-			delivered = true
+		onSaved: (value) => {
+			saved = value
 		},
 	})
 
-	return {
-		systemAddendum,
+	const { sessionId } = writerSession
+	const key = computeStepInputHash({
+		inputHash: request.inputHash,
+		preset,
 		userPrompt,
-		finishTurn,
-		wasDelivered: () => delivered,
+		sceneId,
+		preview: request.preview,
+	})
+	const point = writerSession.progress
+	const resume =
+		point?.phase === 'writing' &&
+		point.inputKey === key &&
+		typeof point.notesRef === 'string' &&
+		typeof point.taskId === 'string'
+	const taskId = resume ? String(point.taskId) : randomUUID()
+	const common = {
+		project,
+		runtime,
+		taskId,
+		inputRef: request.inputRef,
+		workId,
+		volumeId: chapter.volumeId,
+		session: writerSession,
+		chapterId: chapter.chapterId,
+		signal,
 	}
+	const progress = { taskId, inputKey: key }
+	let notesRef = resume ? String(point.notesRef) : undefined
+	let notes = ''
+	if (notesRef) {
+		const entry = project.store
+			.listSessionEntries(sessionId)
+			.find((e) => e.entryId === notesRef)
+		notes = extractTextFromAssistantMessage(
+			entry?.content.message as AgentMessage | undefined,
+		)
+		if (!notes) throw new Error('备料笔记已失效，请核对章节会话。')
+	} else {
+		signal?.throwIfAborted()
+		project.store.runInTransaction(() => {
+			project.store.setSessionInputHash(sessionId, null)
+			project.store.updateSessionStatus(sessionId, 'idle', {
+				progress: { ...progress, phase: 'preparing' },
+			})
+		})
+		const prep = await ctx.runRoleTurn({
+			...common,
+			preparation: true,
+			allowedTools: preparationTools,
+			prompt: {
+				text: [
+					`请为「${chapter.title}」备料，输出带出处的笔记。`,
+					draft.source,
+					draft.bible,
+					draft.context,
+					request.instruction,
+				]
+					.filter(Boolean)
+					.join('\n\n'),
+				displaySummary: `为第 ${chapter.seq} 章「${chapter.title}」备料`,
+			},
+			checkpoint: (session, message) => {
+				notes = extractTextFromAssistantMessage(message)
+				notesRef = session.lastEntryId
+				if (!notesRef || !notes) throw new Error('编剧未交付备料笔记。')
+				return {
+					status: 'idle',
+					inputHash: null,
+					progress: { ...progress, phase: 'writing', notesRef },
+				}
+			},
+		})
+		request.onUsage?.(1, prep.usage.input, prep.usage.output)
+	}
+	signal?.throwIfAborted()
+	const writing = composeWriting(preset, {
+		style,
+		constraints,
+		notes,
+		source: draft.source,
+		bible: draft.bible,
+		context: draft.context,
+	})
+	const result = await ctx.runRoleTurn({
+		...common,
+		allowedTools: [],
+		writing,
+		finishTurn,
+		prompt: {
+			text: userPrompt,
+			displaySummary: request.preview
+				? sceneId
+					? '改写所选场次'
+					: '试写一段剧本'
+				: request.instruction
+					? '按审校意见返修剧本'
+					: `创作第 ${chapter.seq} 章「${chapter.title}」剧本`,
+		},
+		systemAddendum: draft.systemAddendum,
+		checkpoint: () => ({
+			status: saved || comparison ? 'done' : 'error',
+			progress: {
+				...progress,
+				notesRef,
+				phase: saved ? 'validated' : comparison ? 'preview' : 'writing',
+				...(!saved && !comparison && issues.length
+					? { validationIssues: issues }
+					: {}),
+				...(saved
+					? {
+							validatedOutputRef: {
+								chapterId: saved.chapterId,
+								sceneIds: saved.sceneIds,
+								revision: saved.revision,
+							},
+						}
+					: {}),
+			},
+			inputHash: saved ? (request.inputHash ?? null) : null,
+		}),
+	})
+	request.onUsage?.(2, result.usage.input, result.usage.output)
+	signal?.throwIfAborted()
+	return { delivered: Boolean(saved), comparison }
 }
 
 export async function runWriterRevision(
@@ -163,28 +303,46 @@ export async function runWriterRevision(
 	},
 ): Promise<void> {
 	const { workId, chapter, writerSession, revisionPrompt, signal } = input
-	const { systemAddendum, finishTurn } = await prepareWriterExecution(
-		ctx,
-		workId,
-		chapter,
-		writerSession,
-	)
-	await ctx.runRoleTurn({
-		project: ctx.project,
-		runtime: ctx.runtime,
-		workId,
-		volumeId: chapter.volumeId,
-		session: writerSession,
-		prompt: {
-			text: revisionPrompt,
-			displaySummary: `按审校意见修改第 ${chapter.seq} 章「${chapter.title}」剧本`,
-		},
-		chapterId: chapter.chapterId,
-		systemAddendum,
-		finishTurn,
+	const current =
+		ctx.project.store.getSession(writerSession.sessionId) ?? writerSession
+	const result = await prepareWriterExecution(ctx, workId, chapter, current, {
+		instruction: revisionPrompt,
+		inputHash: await computeWorkflowStepHash(ctx, {
+			workId,
+			stepId: 'chapter_write',
+			chapterId: chapter.chapterId,
+			volumeId: chapter.volumeId,
+			role: 'writer',
+			plan: evaluateChapterPlan(ctx.project, workId, chapter),
+			extra: { revisionPrompt },
+		}),
 		signal,
 	})
-	signal?.throwIfAborted()
+	if (!result.delivered) throw new Error('编剧未交付有效的返修剧本。')
+}
+
+export async function previewWriting(
+	ctx: StepExecutionContext,
+	chapter: ChapterRecord,
+	request: WriterRequest,
+): Promise<WriterComparison> {
+	const session = ctx.project.store.createSession({
+		workId: chapter.workId,
+		role: 'writer',
+		anchorKind: 'chapter',
+		anchorId: `preview:${chapter.chapterId}:${randomUUID()}`,
+		origin: 'user',
+		title: request.sceneId ? '选场改写' : '编剧试写',
+	})
+	const result = await prepareWriterExecution(
+		ctx,
+		chapter.workId,
+		chapter,
+		session,
+		{ ...request, preview: true },
+	)
+	if (!result.comparison) throw new Error('编剧没有返回可校验的文本。')
+	return result.comparison
 }
 
 export const writeStepExecutor: StepExecutor = {
@@ -236,11 +394,9 @@ export const writeStepExecutor: StepExecutor = {
 		})
 		signal?.throwIfAborted()
 
-		const willReuse = canReusePipelineStep(
-			ctx.project,
-			writerSession,
-			inputHash,
-		)
+		const willReuse =
+			Boolean(writerSession.progress?.validatedOutputRef) &&
+			canReusePipelineStep(ctx.project, writerSession, inputHash)
 		if (!willReuse && chapter.status !== 'published') {
 			ctx.project.store.updateChapterStatus(
 				workId,
@@ -248,9 +404,6 @@ export const writeStepExecutor: StepExecutor = {
 				'writing',
 			)
 		}
-
-		const { systemAddendum, userPrompt, finishTurn, wasDelivered } =
-			await prepareWriterExecution(ctx, workId, chapter, writerSession)
 
 		signal?.throwIfAborted()
 		ctx.emit({
@@ -263,36 +416,18 @@ export const writeStepExecutor: StepExecutor = {
 			origin: writerSession.origin,
 		})
 
-		const writeResult = await ctx.runRoleTurn({
-			project: ctx.project,
-			runtime: ctx.runtime,
-			workId,
-			volumeId: chapter.volumeId,
-			session: writerSession,
-			prompt: {
-				text: userPrompt,
-				displaySummary: `创作第 ${chapter.seq} 章「${chapter.title}」剧本`,
-			},
-			chapterId: chapter.chapterId,
-			systemAddendum,
-			finishTurn,
-			inputHash,
-			signal,
-		})
+		const writeResult = willReuse
+			? undefined
+			: await prepareWriterExecution(ctx, workId, chapter, writerSession, {
+					inputHash,
+					signal,
+				})
 		signal?.throwIfAborted()
-
-		if (signal?.aborted) {
-			return {
-				haltOutcome: { status: 'paused', detail: '章节编剧步骤已中止。' },
-				ran: true,
-				session: writerSession,
-			}
-		}
 
 		const { scenes } = await readChapterScripts(ctx.project, chapter)
 		const hasValidScript =
 			scenes.length > 0 && scenes.every((scene) => scene.parsed.length > 0)
-		if (!hasValidScript || (!writeResult.reused && !wasDelivered())) {
+		if (!hasValidScript || (!willReuse && !writeResult?.delivered)) {
 			const detail = '编剧未交付有效的本章剧本，请检查编剧输出后重试。'
 			ctx.project.store.updateChapterStatus(
 				workId,
@@ -316,7 +451,7 @@ export const writeStepExecutor: StepExecutor = {
 			'writer',
 			writerSession.sessionId,
 			chapter.chapterId,
-			writeResult.reused,
+			willReuse,
 		)
 
 		chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)

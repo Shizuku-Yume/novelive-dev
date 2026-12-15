@@ -19,15 +19,6 @@ export type UsageConnection = {
 export const usageConnections = new WeakMap<object, UsageConnection>()
 
 /**
- * Whether the model a stream ran on carried a real catalog price (per-token
- * rates), attached where the catalog entry is known. Rows recorded for a
- * model without this marker are honestly unpriced: their cost columns stay
- * empty no matter what the provider reported, because there is no rate card
- * to interpret them against.
- */
-export const usagePricing = new WeakMap<object, boolean>()
-
-/**
  * Production/chat role a connection was resolved for, attached at the config
  * layer so a structured invalid-config throw deep in the pipeline can still
  * name the role (CFG-5). Slot alone cannot: several roles share one slot.

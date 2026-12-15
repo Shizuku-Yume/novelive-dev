@@ -28,7 +28,6 @@ function isAllowedLlmRole(role: string): boolean {
 	)
 }
 const DEFAULT_TOOL_STUB_THRESHOLD_CHARS = 600
-const DEFAULT_MAX_FIX_STEERS = 3
 const COMPACTION_SUMMARY_PREFIX = '[早期对话摘要]\n'
 
 export interface RoleContextTransformOptions {
@@ -52,6 +51,7 @@ export interface RoleContextTransformOptions {
 }
 
 export interface WriterFinishTurnOptions {
+	trial?: boolean
 	validateAndSaveNvs: (
 		text: string,
 		signal?: AbortSignal,
@@ -59,7 +59,6 @@ export interface WriterFinishTurnOptions {
 		{ ok: true; savedPath?: string } | { ok: false; errors: string[] }
 	>
 	onSteerFix: (fixPrompt: string, signal?: AbortSignal) => void | Promise<void>
-	maxFixSteers?: number
 }
 
 function countMessageBlocks(message: AgentMessage): {
@@ -624,8 +623,7 @@ export function createRoleContextTransform(
 export function createWriterScriptFinishTurnHook(
 	options: WriterFinishTurnOptions,
 ): FinishTurn {
-	const maxFixSteers = options.maxFixSteers ?? DEFAULT_MAX_FIX_STEERS
-	let fixSteerCount = 0
+	const invalidOutputs = new Set<string>()
 
 	return async (turn, signal) => {
 		signal?.throwIfAborted()
@@ -655,14 +653,15 @@ export function createWriterScriptFinishTurnHook(
 		const validation = await options.validateAndSaveNvs(text, signal)
 		signal?.throwIfAborted()
 		if (validation.ok) {
-			fixSteerCount = 0
+			invalidOutputs.clear()
 			return { action: 'end' }
 		}
 
-		if (fixSteerCount >= maxFixSteers) {
+		// Only repeated invalid output is stalled. Distinct corrections never consume a quota.
+		if (options.trial || invalidOutputs.has(text)) {
 			return { action: 'end' }
 		}
-		fixSteerCount += 1
+		invalidOutputs.add(text)
 
 		const errorLines = validation.errors.map(
 			(err, index) => `${index + 1}. ${err}`,

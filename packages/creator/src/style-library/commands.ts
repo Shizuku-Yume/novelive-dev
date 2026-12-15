@@ -16,7 +16,7 @@ import {
 	type TextConnection,
 } from '../models'
 import type { CommandRegistryLike } from '../registry'
-import { usageConnections, usagePricing } from '../usage'
+import { usageConnections } from '../usage'
 import {
 	activeAnalysisStep,
 	type RunnerDeps,
@@ -63,7 +63,6 @@ function createStyleLibraryUsageRecorder(
 	return (styleId) => ({
 		text(model: string, usage: Usage, source?: object) {
 			const identity = (source && usageConnections.get(source)) ?? null
-			const priced = source ? (usagePricing.get(source) ?? false) : false
 			append(styleId, {
 				kind: 'text',
 				model,
@@ -73,12 +72,10 @@ function createStyleLibraryUsageRecorder(
 					input: usage.input,
 					output: usage.output,
 					cacheRead: usage.cacheRead,
-					cacheWrite: usage.cacheWrite,
 				},
-				cost: priced ? usage.cost.total : null,
 			})
 		},
-		image(model, imageCount, costUsd, source) {
+		image(model, imageCount, source) {
 			if (!imageCount) return
 			const identity = (source && usageConnections.get(source)) ?? null
 			append(styleId, {
@@ -87,7 +84,6 @@ function createStyleLibraryUsageRecorder(
 				providerName: identity?.providerName ?? null,
 				connection: identity?.connection ?? null,
 				imageCount,
-				cost: costUsd ?? null,
 			})
 		},
 	})
@@ -180,7 +176,7 @@ export function registerStyleLibraryCommands(
 				replay: strictReplayOptions(),
 				signal,
 			})(prompt, refs, targetSize, transparent)
-			if ('bytes' in result) recordUsage.image(image.model, 1, null, image)
+			if ('bytes' in result) recordUsage.image(image.model, 1, image)
 			return result
 		}
 	}

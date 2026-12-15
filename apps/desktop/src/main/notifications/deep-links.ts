@@ -28,43 +28,26 @@ function anchorParam(anchorKind: string, anchorId: string): string {
 	return `${encodeURIComponent(anchorKind)}:${encodeURIComponent(anchorId)}`
 }
 
-/** Deep link for an explicit crew alert, routed by the alert kind. */
+// Contract for the shell: resolve (workId, alertId) again on click. The
+// serialized Route is a delivery snapshot, never authority to act on an item.
 export function resolveCrewAlertDeepLink(alert: CrewAlertPayload): string {
-	const id = encodeURIComponent(alert.workId)
-	switch (alert.kind) {
-		case 'confirm': {
-			// Producer main thread card: without an explicit card or proposal
-			// target the confirm card itself is what needs the creator.
-			let path = `/work/${id}/crew?role=producer`
-			if (alert.sessionId)
-				path += `&session=${encodeURIComponent(alert.sessionId)}`
-			if (alert.cardId) path += `&card=${encodeURIComponent(alert.cardId)}`
-			if (alert.proposalId)
-				path += `&proposal=${encodeURIComponent(alert.proposalId)}`
-			if (!alert.cardId && !alert.proposalId) path += '&card=confirm'
-			return path
-		}
-		case 'attention': {
-			// The owning role's anchored Session: an explicit anchor pair wins
-			// over the chapter/asset shortcuts the sender may also have set.
-			let path = `/work/${id}/crew?role=${encodeURIComponent(alert.role ?? 'producer')}`
-			if (alert.sessionId)
-				path += `&session=${encodeURIComponent(alert.sessionId)}`
-			if (alert.anchorKind && alert.anchorId)
-				path += `&anchor=${anchorParam(alert.anchorKind, alert.anchorId)}`
-			else if (alert.chapterId)
-				path += `&anchor=chapter:${encodeURIComponent(alert.chapterId)}`
-			else if (alert.assetId)
-				path += `&anchor=asset:${encodeURIComponent(alert.assetId)}`
-			return path
-		}
-		case 'chapter_ready':
-			return `/work/${id}/play${
-				alert.chapterId ? `?chapter=${encodeURIComponent(alert.chapterId)}` : ''
-			}`
-		case 'work_done':
-			return `/work/${id}/play`
-	}
+	const { route, alertId, workId, itemId } = alert
+	if (route.workId !== workId || route.itemId !== itemId)
+		throw new Error('Notification and route refer to different works or items.')
+	const params = new URLSearchParams({
+		alert: alertId,
+		target: JSON.stringify(route),
+	})
+	if (itemId) params.set('item', itemId)
+	if (route.role) params.set('role', route.role)
+	if (route.sessionId) params.set('session', route.sessionId)
+	if (route.cardId) params.set('card', route.cardId)
+	if (route.proposalId) params.set('proposal', route.proposalId)
+	if (route.chapterId) params.set('chapter', route.chapterId)
+	if (route.anchorKind && route.anchorId)
+		params.set('anchor', route.anchorKind + ':' + route.anchorId)
+	const path = route.view === 'play' ? 'play' : 'crew'
+	return `/work/${encodeURIComponent(workId)}/${path}?${params.toString()}`
 }
 
 /**

@@ -13,7 +13,11 @@ import {
 	retryDelayMs,
 } from '@earendil-works/pi-ai/utils/retry'
 import { createReplayFetch } from '../../replay/index.js'
-import { recordTextUsage, SpendBudgetError } from '../../usage'
+import {
+	beginContextUsage,
+	SpendBudgetError,
+	type UsageReceipt,
+} from '../../usage'
 import {
 	classify,
 	descriptions,
@@ -203,6 +207,7 @@ export function createTextStream(
 				})
 			}
 			let result: AssistantMessage
+			let receipt: UsageReceipt | undefined
 			const cacheRetention =
 				options?.cacheRetention === 'long' && !supportsLongCacheRetention(model)
 					? 'short'
@@ -240,6 +245,7 @@ export function createTextStream(
 								started: performance.now(),
 								firstTokenMs: null,
 							}
+						receipt = beginContextUsage(model.id, 'text', model)
 						const response = await fetch(input, init).catch((error) => {
 							if (httpAttempt) httpAttempt.transportFailedAt = performance.now()
 							if (error instanceof SpendBudgetError) spendError = error
@@ -312,17 +318,11 @@ export function createTextStream(
 				finishAttempt(spendError.code)
 				return fail(spendError.code, spendError.message, undefined, spendError)
 			}
-			// Failed transports report zero usage; recording those rows would
-			// write noise into the consumer-facing usage table, while a reply
-			// that actually carried billable usage must be attributed even when
-			// the stream then failed.
-			if (
-				result.usage.totalTokens +
-					result.usage.cacheRead +
-					result.usage.cacheWrite >
-				0
-			)
-				recordTextUsage(model.id, result.usage, undefined, model)
+			receipt?.({
+				inputTokens: result.usage.input,
+				outputTokens: result.usage.output,
+				cacheReadTokens: result.usage.cacheRead,
+			})
 			usage = usage ? sumUsage(usage, result.usage) : result.usage
 			const empty =
 				(result.stopReason === 'stop' || result.stopReason === 'length') &&

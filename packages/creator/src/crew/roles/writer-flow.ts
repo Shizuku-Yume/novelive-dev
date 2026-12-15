@@ -10,6 +10,7 @@ import {
 	saveSceneScript,
 	validateSceneScript,
 } from '../../domain/script'
+import { SourceIndex } from '../../domain/source'
 
 const SCENE_ID_RE = /^[0-9a-f]{8}$/
 const SCENE_HEADER_RE = /^scene(?:\s|$)/
@@ -28,15 +29,15 @@ const DENSITY_LABELS: Record<string, string> = {
 	aggressive: '高密度（可在适当时机辅以节奏与演出提示）',
 }
 
-export interface WriterReplacementRule {
-	name?: string
-	find: string
-	flags?: string
-	replace: string
-	enabled?: boolean
-}
+import { replaceDraft as applyDraftReplacements } from '../writer'
+
+export { applyDraftReplacements }
+export type WriterReplacementRule =
+	import('../../contract/config-schema').WriterReplacement
 
 export interface BuildWriterDraftContextOptions {
+	sampleText?: string
+	sourceIds?: readonly string[]
 	workId: string
 	volumeId: string
 	chapterId: string
@@ -47,6 +48,9 @@ export interface BuildWriterDraftContextOptions {
 }
 
 export interface WriterDraftContext {
+	source: string
+	bible: string
+	context: string
 	systemAddendum: string
 	userPrompt: string
 	chapterTitle: string
@@ -77,8 +81,12 @@ export interface CreateWriterChapterDraftHookOptions {
 	knownCharacterIds?: ReadonlySet<string>
 	knownAssetIds?: ReadonlySet<string>
 	replacements?: readonly WriterReplacementRule[]
-	maxFixSteers?: number
+	paragraphIds?: readonly string[]
+	sceneId?: string
+	trial?: boolean
+	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
 	onSaved?: (saved: WriterDraftSaveResult) => void
+	onInvalid?: (errors: string[]) => void
 }
 
 function formatParagraphId(index: number): string {
@@ -132,29 +140,6 @@ export function parseDraftScenes(rawAssistantText: string): ParsedDraftScenes {
 		scenes.push(`${current.join('\n').trimEnd()}\n`)
 	}
 	return { scenes, strippedFences }
-}
-
-export function applyDraftReplacements(
-	text: string,
-	replacements?: readonly WriterReplacementRule[],
-): string {
-	if (!replacements || replacements.length === 0) {
-		return text
-	}
-	let result = text
-	for (const rule of replacements) {
-		if (rule.enabled === false || !rule.find) {
-			continue
-		}
-		let regex: RegExp
-		try {
-			regex = new RegExp(rule.find, rule.flags ?? 'g')
-		} catch {
-			continue
-		}
-		result = result.replace(regex, rule.replace)
-	}
-	return result
 }
 
 async function resolvePreviousChapterId(
@@ -356,7 +341,11 @@ export async function buildWriterDraftContext(
 	const [workDoc, chapterDoc, rawChapterBytes, rawBible] = await Promise.all([
 		project.readOptional(projectFiles.work(volumeId, workId)),
 		project.readOptional(projectFiles.chapter(ref)),
-		project.readFile(projectFiles.chapterText(chapterId)),
+		options.sampleText !== undefined
+			? Buffer.from(options.sampleText)
+			: (await project.exists(projectFiles.chapterText(chapterId)))
+				? project.readFile(projectFiles.chapterText(chapterId))
+				: undefined,
 		resolveInheritedBible(project, { level: 'work', volumeId, workId }),
 	])
 
@@ -375,15 +364,37 @@ export async function buildWriterDraftContext(
 	const targetSeq = chapterSeqMap.get(chapterId) ?? chapterRecord?.seq
 	const bible = filterBibleForChapter(rawBible, chapterSeqMap, targetSeq)
 
+	const docParagraphIds =
+		options.sampleText !== undefined ? [] : (chapterDoc?.paragraphIds ?? [])
+	const indexed = rawChapterBytes
+		? []
+		: new SourceIndex(project.database).paragraphs(workId, [chapterId])
 	const rawText = rawChapterBytes
-		.toString('utf8')
+		?.toString('utf8')
 		.replace(/\r\n?/g, '\n')
 		.trimEnd()
-	const paragraphTexts = rawText.length > 0 ? rawText.split('\n\n') : []
-	const docParagraphIds = chapterDoc?.paragraphIds ?? []
-	const paragraphIds = paragraphTexts.map(
-		(_, index) => docParagraphIds[index] ?? formatParagraphId(index),
+	const all =
+		rawText === undefined
+			? indexed.map((row) => ({ id: row.paragraphId, text: row.text }))
+			: (rawText ? rawText.split('\n\n') : []).map((text, i) => ({
+					id: docParagraphIds[i] ?? formatParagraphId(i),
+					text,
+				}))
+	const ordered = docParagraphIds.length
+		? docParagraphIds.map((id) => all.find((p) => p.id === id))
+		: all
+	if (
+		ordered.some((p) => !p) ||
+		(docParagraphIds.length && all.length !== docParagraphIds.length)
 	)
+		throw new Error('本章原文与段落标识不对应。')
+	const selected = ordered.filter(
+		(p): p is NonNullable<typeof p> =>
+			p !== undefined &&
+			(!options.sourceIds || options.sourceIds.includes(p.id)),
+	)
+	const paragraphTexts = selected.map((p) => p.text)
+	const paragraphIds = selected.map((p) => p.id)
 
 	const targetLanguage = workDoc?.language ?? 'zh-CN'
 	const adaptation = workDoc?.settings.adaptation ?? 'balanced'
@@ -517,6 +528,9 @@ export async function buildWriterDraftContext(
 	].filter((section): section is string => section !== null)
 
 	return {
+		source: paragraphsBlock,
+		bible: promptSections[2],
+		context: prevTailLines.join('\n'),
 		systemAddendum: addendumParts.join('\n'),
 		userPrompt: promptSections.join('\n\n'),
 		chapterTitle,
@@ -566,23 +580,37 @@ export function createWriterChapterDraftHook(
 ): FinishTurn {
 	return createWriterScriptFinishTurnHook({
 		onSteerFix: options.onSteerFix,
-		maxFixSteers: options.maxFixSteers,
+		trial: options.trial,
 		validateAndSaveNvs: async (rawText, signal) => {
 			const replaced = applyDraftReplacements(rawText, options.replacements)
 			const parsed = parseDraftScenes(replaced)
-			if (parsed.scenes.length === 0) {
-				return {
-					ok: false,
-					errors: [
-						'输出中未检测到以 scene <标题> 开头的 .nvs 场景正文，请直接以纯文本输出完整剧本，不要包裹在工具参数或 JSON 中。',
-					],
-				}
-			}
-
 			const errors: string[] = []
 			const warnings: string[] = []
-
-			for (const [sceneIndex, sceneText] of parsed.scenes.entries()) {
+			if (!parsed.scenes.length)
+				errors.push('第 1 行：请直接输出以 scene <标题> 开头的完整 .nvs 剧本。')
+			let scenes = parsed.scenes
+			if (options.sceneId) {
+				const original = await readChapterScripts(options.project, options.ref)
+				const chosen = original.scenes.find(
+					(scene) => scene.sceneId === options.sceneId,
+				)
+				if (!chosen) throw new Error('所选场次不存在。')
+				if (scenes.length !== 1) errors.push('选场改写必须只交付一个场次。')
+				const source = validateSceneScript(scenes[0] ?? '').scenes[0]?.source
+				if (
+					!source ||
+					source.from !== chosen.parsed[0]?.source.from ||
+					source.to !== chosen.parsed[0]?.source.to
+				)
+					errors.push('改写场次的原文出处必须与原场一致。')
+				scenes = original.scenes.map((scene) =>
+					scene.sceneId === options.sceneId
+						? (parsed.scenes[0] ?? '')
+						: scene.source,
+				)
+			}
+			let covered = 0
+			for (const [sceneIndex, sceneText] of scenes.entries()) {
 				const sceneLabel = `第 ${sceneIndex + 1} 场`
 				const validation = validateSceneScript(sceneText, {
 					customMarks: options.customMarks,
@@ -600,6 +628,15 @@ export function createWriterChapterDraftHook(
 				}
 
 				for (const scene of validation.scenes) {
+					const ids = options.paragraphIds
+					if (ids?.length) {
+						const end = ids.indexOf(scene.source.to)
+						if (ids[covered] !== scene.source.from || end < covered)
+							errors.push(
+								`${sceneLabel}：原文出处不连续，预期从 ${ids[covered] ?? '章末'} 开始。`,
+							)
+						covered = end + 1
+					}
 					for (const line of scene.lines) {
 						if (
 							options.knownCharacterIds &&
@@ -636,7 +673,25 @@ export function createWriterChapterDraftHook(
 				}
 			}
 
+			if (
+				options.paragraphIds?.length &&
+				covered !== options.paragraphIds.length
+			)
+				errors.push('章末：原文没有按顺序完整覆盖。')
+			if (options.onPreview) {
+				options.onPreview({
+					beforeText: rawText,
+					afterText: replaced,
+					diff:
+						rawText === replaced
+							? '无变化'
+							: `- ${rawText.split('\n').join('\n- ')}\n+ ${replaced.split('\n').join('\n+ ')}`,
+					validation: { ok: errors.length === 0, issues: errors },
+				})
+				return errors.length ? { ok: false, errors } : { ok: true }
+			}
 			if (errors.length > 0) {
+				options.onInvalid?.(errors)
 				return { ok: false, errors }
 			}
 

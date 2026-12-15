@@ -19,7 +19,7 @@ import {
 	preferences,
 	rolePreference,
 } from '../../../domain/settings'
-import { sourceImportId } from '../../../domain/source'
+import { SourceIndex, sourceImportId } from '../../../domain/source'
 import { roleDisplayName } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
 import type { EffectiveWorkflowPlan } from '../plan'
@@ -173,6 +173,7 @@ export function extractTextFromAssistantMessage(
 		.trim()
 }
 
+import { selectedPreset } from '../../writer'
 export function getLatestEntrySeq(
 	project: DomainProject,
 	sessionId: string,
@@ -415,8 +416,27 @@ export async function computeWorkflowStepHash(
 		baseParts.sourceTextHash = sourceTextHash
 
 		if (stepId === 'chapter_write') {
-			if (baseCtx?.writerConfigStore)
-				baseParts.writerConfig = await baseCtx.writerConfigStore.read()
+			if (sourceTextHash === null) {
+				const indexed = new SourceIndex(project.database).paragraphs(workId, [
+					chapterId,
+				])
+				baseParts.sourceTextHash = hashUtf8(
+					JSON.stringify(
+						indexed.map(({ paragraphId, text }) => [paragraphId, text]),
+					),
+				)
+			}
+			const catalog = await options.readWriterCatalog?.()
+			baseParts.writerConfig = selectedPreset(
+				catalog,
+				prefs.writerPresetId,
+				prefs.writerOverride,
+				await baseCtx?.writerConfigStore?.read(),
+			)
+			const previous = project.store
+				.listChapters(workId)
+				.find((c) => c.seq === (chapter?.seq ?? 0) - 1)
+			if (previous) baseParts.priorRevision = previous.revision
 			const chapterDoc = await project.readOptional(
 				projectFiles.chapter({ workId, volumeId, chapterId }),
 			)

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
 import type { ProductionUsage } from '../contract/usage'
 import type { Project } from '../project'
 
@@ -8,6 +9,7 @@ export const usageContext = new AsyncLocalStorage<{
 	project: Project
 	workId: string
 	phase: UsagePhase
+	taskId: string
 }>()
 
 export function withUsage<T>(
@@ -22,7 +24,10 @@ export function withUsage<T>(
 			.get(workId)
 	)
 		return action()
-	return usageContext.run({ project, workId, phase }, action)
+	return usageContext.run(
+		{ project, workId, phase, taskId: randomUUID() },
+		action,
+	)
 }
 
 export function usagePhase<T>(phase: UsagePhase, action: () => T): T {

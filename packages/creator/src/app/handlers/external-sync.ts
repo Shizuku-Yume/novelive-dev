@@ -287,14 +287,9 @@ export async function recordManualChapterSave(
 		ctx.publishAlert(input.workId, {
 			kind: 'confirm',
 			title: card.title,
-			role: 'producer',
-			sessionId: producerSession.sessionId,
-			anchorKind: 'work',
-			anchorId: input.workId,
 			cardId: card.cardId,
 			proposalId,
 			chapterId: input.chapterId,
-			...(chapter ? { chapterTitle: chapter.title } : {}),
 			summary: card.summary,
 		})
 		return {

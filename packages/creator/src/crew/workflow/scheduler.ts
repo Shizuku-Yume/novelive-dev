@@ -73,6 +73,7 @@ import {
 } from './steps'
 import { customCheckExecutor } from './steps/check/custom'
 import { getLatestEntrySeq } from './steps/helpers'
+import { previewWriting, type WriterRequest } from './steps/write'
 
 export type {
 	CrewWorkflowSchedulerOptions,
@@ -531,6 +532,15 @@ export class CrewWorkflowScheduler {
 		this.queue.publish()
 		return outcome
 	}
+	async previewWriting(chapter: ChapterRecord, request: WriterRequest) {
+		const project = this.getProject(chapter.workId)
+		return previewWriting(
+			this.createStepContext(project, this.getRuntime(chapter.workId)),
+			chapter,
+			request,
+		)
+	}
+
 	private createStepContext(
 		project: DomainProject,
 		runtime: RoleSessionRuntime,
@@ -785,10 +795,16 @@ export class CrewWorkflowScheduler {
 				isPainterVariant,
 			})
 
-			const systemPrompt = input.systemAddendum
-				? `${assembled.systemPrompt}\n\n${input.systemAddendum}`
+			const builtIn = input.preparation
+				? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。'
 				: assembled.systemPrompt
-
+			const systemPrompt = [
+				input.writing?.prefix,
+				builtIn,
+				input.systemAddendum,
+			]
+				.filter(Boolean)
+				.join('\n\n')
 			requireCapability(
 				step,
 				assembled.tools.map((t) => t.name),
@@ -814,6 +830,10 @@ export class CrewWorkflowScheduler {
 					? getLatestEntrySeq(project, session.sessionId)
 					: 0
 			const result = await runtime.runSession({
+				taskId: input.taskId,
+				checkpoint: input.checkpoint,
+				sampling: input.writing?.sampling,
+				injectMessages: input.writing?.inject,
 				sessionId: session.sessionId,
 				model,
 				systemPrompt,

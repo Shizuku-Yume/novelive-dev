@@ -31,13 +31,8 @@ import {
 } from '../../domain/project'
 import { roleDisplayName } from './crew-sync'
 
-export interface WriterReplacementRule {
-	name?: string
-	find: string
-	flags?: string
-	replace: string
-	enabled?: boolean
-}
+export type WriterReplacementRule =
+	import('../../contract/config-schema').WriterReplacement
 
 export interface WriterSamplingConfig {
 	temperature?: number | null
@@ -112,23 +107,7 @@ export function validateRegexRule(find: string, flags?: string): string | null {
 	}
 }
 
-export function applyWriterReplacements(
-	text: string,
-	replacements: readonly WriterReplacementRule[],
-): string {
-	let result = text
-	for (const rule of replacements) {
-		if (rule.enabled === false || !rule.find) {
-			continue
-		}
-		if (validateRegexRule(rule.find, rule.flags) !== null) {
-			continue
-		}
-		const regex = new RegExp(rule.find, rule.flags ?? 'g')
-		result = result.replace(regex, rule.replace)
-	}
-	return result
-}
+export { replaceDraft as applyWriterReplacements } from '../writer'
 
 const rulesListSchema = obj({
 	role: opt(oneOf(RULE_ROLES)),
@@ -171,6 +150,7 @@ interface WriterConfigReadDetails {
 }
 
 const writerReplacementInputSchema = obj({
+	scope: opt(oneOf(['body', 'full_script'])),
 	name: opt(str()),
 	find: str({ minLength: 1 }),
 	flags: opt(str()),

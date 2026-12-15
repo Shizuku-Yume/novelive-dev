@@ -7,6 +7,7 @@
  * 必须满足外键依赖（被引用的表排在前面）；核心表语句放 `statements`，
  * 打开既有库也要确保存在的辅助表/索引放 `auxiliaryStatements`。
  */
+import { alertsSchema } from './alerts'
 import { assetCandidatesSchema } from './asset-candidates'
 import { assetsSchema } from './assets'
 import { decisionsSchema } from './decisions'
@@ -32,6 +33,7 @@ export const SCHEMA_FRAGMENTS: readonly SchemaFragment[] = [
 	proposalsSchema,
 	workflowSchema,
 	usageSchema,
+	alertsSchema,
 	executionSchema,
 	sourceSchema,
 	pendingSchema,

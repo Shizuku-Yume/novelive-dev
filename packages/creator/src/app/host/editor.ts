@@ -1,21 +1,15 @@
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { projectFiles } from '@novelive/format/model'
 import { parseScript } from '@novelive/format/script'
 import sharp from 'sharp'
 import type { ConfigStore } from '../../config'
 import type { EventEnvelope } from '../../contract'
-import { SourceIndex } from '../../domain/source'
 import { isFsError } from '../../fs-error'
-import {
-	buildTextModel,
-	createTextStream,
-	imageRenderer,
-	postprocess,
-} from '../../models'
+import { imageRenderer, postprocess } from '../../models'
 import { Project } from '../../project'
+import { withUsage } from '../../usage'
 import type { CrewAppRuntime } from '../runtime'
 import type {
 	CapabilityHandlerModule,
@@ -203,65 +197,21 @@ export function createEditorSessionManager(deps: {
 			session.editor,
 			{
 				rewriteScene: async (chapterId, scene, signal, events) => {
-					const connection = await config.resolveRoleModel('writer')
-					const work = await project.read(projectFiles.work(volumeId, workId))
-					const sourceIndex = new SourceIndex(project.database)
-					const sourceRows = sourceIndex.paragraphs(workId, [chapterId])
-					const byId = new Map(
-						sourceRows.map((row) => [row.paragraphId, row.text]),
-					)
-					const sourceText = scene.sourceIds
-						.map((id) => `${id}: ${byId.get(id) ?? ''}`)
-						.join('\n')
-					const prompt = [
-						`Rewrite the following NVS visual-novel scene in ${work.language}.`,
-						`Instruction: ${scene.instruction}`,
-						'',
-						'Source paragraphs:',
-						sourceText,
-						'',
-						'Current NVS scene:',
-						scene.nvs,
-						'',
-						'Output ONLY the rewritten NVS scene starting with `scene <title>` and `source <range>`.',
-					].join('\n')
-					const model = buildTextModel(connection)
-					const stream = createTextStream()(
-						model,
-						normalizeContext({
-							systemPrompt:
-								'You rewrite a single NVS visual novel scene according to instructions. Output valid NVS only.',
-							messages: [
-								{ role: 'user', content: prompt, timestamp: Date.now() },
-							],
-						}),
-						{ signal, apiKey: connection.apiKey },
-					)
-					let text = ''
-					let finalMessage:
-						| { usage?: { input?: number; output?: number } }
-						| undefined
-					for await (const ev of stream) {
-						if (ev.type === 'text_delta') text += ev.delta
-						if (ev.type === 'done') {
-							finalMessage = ev.message
-						}
-					}
-					events?.({
-						kind: 'request',
-						turn: 1,
-						input: finalMessage?.usage?.input ?? 0,
-						output: finalMessage?.usage?.output ?? 0,
+					const result = await crewApp.rewriteScene(workId, chapterId, {
+						sceneId: scene.sceneId,
+						sourceIds: scene.sourceIds,
+						instruction: scene.instruction,
+						signal,
+						onUsage: (turn, input, output) =>
+							events?.({ kind: 'request', turn, input, output }),
 					})
 					signal.throwIfAborted()
-					const parsed = parseScript(text.trim())
-					if (!parsed.scenes.length) {
+					if (!result.validation.ok)
 						throw {
 							code: 'invalid_config',
-							message: '重写未返回有效场景。',
+							message: result.validation.issues.join('\n'),
 						}
-					}
-					return parsed.scenes[0]
+					return parseScript(result.afterText.trim()).scenes[0]
 				},
 				redraw: async (assetId, target, signal) => {
 					const imageModel = await config.resolveImageModel()
@@ -294,13 +244,15 @@ export function createEditorSessionManager(deps: {
 						entry.depicts?.characters?.join(', ') ||
 						entry.depicts?.location ||
 						entry.id
-					const rendered = await render(
-						target.instruction
-							? `${basePrompt} (${target.instruction})`
-							: basePrompt,
-						[],
-						targetSize,
-						portrait,
+					const rendered = await withUsage(project, workId, 'draw', () =>
+						render(
+							target.instruction
+								? `${basePrompt} (${target.instruction})`
+								: basePrompt,
+							[],
+							targetSize,
+							portrait,
+						),
 					)
 					if ('error' in rendered) {
 						throw rendered.error

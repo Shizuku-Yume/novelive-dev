@@ -65,7 +65,12 @@ function createLanePool(limit: number) {
 export interface RevisionWorker {
 	rewriteScene(
 		chapterId: string,
-		scene: { sourceIds: readonly string[]; nvs: string; instruction: string },
+		scene: {
+			sceneId: string
+			sourceIds: readonly string[]
+			nvs: string
+			instruction: string
+		},
 		signal: AbortSignal,
 		events?: (event: RevisionAgentEvent) => void,
 	): Promise<Scene>
@@ -174,7 +179,12 @@ export class CreativeRevisions {
 			throw { code: 'not_found', message: '所选原文不属于这个场景。' }
 		const rewritten = await this.worker.rewriteScene(
 			request.chapterId,
-			{ sourceIds, nvs: before.scene.nvs, instruction: request.instruction },
+			{
+				sceneId: request.sceneId,
+				sourceIds,
+				nvs: before.scene.nvs,
+				instruction: request.instruction,
+			},
 			signal,
 			events,
 		)

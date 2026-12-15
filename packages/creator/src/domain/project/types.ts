@@ -239,7 +239,10 @@ export interface RoleRuleRecord {
 }
 
 export interface UsageRecord {
-	usageId: string
+	requestKey: string
+	kind: 'text' | 'image'
+	chapterId: string | null
+	taskId: string | null
 	workId: string
 	sessionId: string | null
 	role: CrewRole
@@ -248,10 +251,7 @@ export interface UsageRecord {
 	inputTokens: number
 	outputTokens: number
 	cacheReadTokens: number
-	cacheWriteTokens: number
 	imageCount: number
-	costUsd: number
-	costPriced: boolean
 	createdAt: number
 }
 
@@ -260,9 +260,6 @@ export interface UsageSummaryRow {
 	inputTokens: number
 	outputTokens: number
 	cacheReadTokens: number
-	cacheWriteTokens: number
 	imageCount: number
-	costUsd: number
-	unpricedCount: number
-	entryCount: number
+	requestCount: number
 }

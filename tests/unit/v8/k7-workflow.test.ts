@@ -487,7 +487,7 @@ for (const verdict of ['missing', 'revise', 'pass'] as const)
 				)
 				await start(h)
 				const input = h.requests.filter((raw) =>
-					lastText(raw).includes('第 1/1 轮审校'),
+					lastText(raw).includes('第 1 轮审校'),
 				)
 				expect(input).toHaveLength(verdict === 'pass' ? 2 : 1)
 				expect(status(p, 'chapter_review')).toBe(

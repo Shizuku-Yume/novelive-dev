@@ -147,35 +147,46 @@ describe('longform payloads', () => {
 		).toBe(true)
 	})
 
-	test('usage records measured counts and distinguishes zero cost from missing prices', () => {
+	test('usage records count every request without monetary or cache write fields', () => {
 		const usage = compile(productionUsageSchema)
 		const text = {
 			link,
-			at: 1_700_000_000_000,
-			phase: 'write',
-			model: 'text-model',
+			at: 1700000000000,
+			requestKey: 't',
 			kind: 'text',
+			phase: 'write',
+			role: 'writer',
+			model: 'text-model',
+			requestCount: 1,
+			chapterId: null,
+			taskId: null,
+			sessionId: null,
 			inputTokens: 100,
 			outputTokens: 30,
 			cacheReadTokens: 60,
-			cacheWriteTokens: 0,
-			costUsd: null,
+			imageCount: 0,
 		}
 		const image = {
-			link,
-			at: text.at,
-			phase: 'draw',
-			model: 'image-model',
+			...text,
+			requestKey: 'i',
 			kind: 'image',
+			phase: 'draw',
+			role: 'painter',
+			model: 'image-model',
 			imageCount: 2,
-			costUsd: 0,
 		}
 		expect(usage.check(text)).toBe(true)
 		expect(usage.check(image)).toBe(true)
-		expect(usage.check({ ...image, costUsd: 0.025 })).toBe(true)
-		expect(usage.check({ ...image, costUsd: -1 })).toBe(false)
-		expect(usage.check({ ...text, inputTokens: 0.5 })).toBe(false)
-		expect(usage.check({ ...image, outputTokens: 0 })).toBe(false)
+		for (const extra of [
+			{ costUsd: 0.025 },
+			{ costUsd: -1 },
+			{ costUsd: null },
+			{ cacheWriteTokens: 1 },
+			{ inputTokens: 0.5 },
+			{ imageCount: -1 },
+			{ requestKey: '' },
+		])
+			expect(usage.check({ ...image, ...extra })).toBe(false)
 	})
 })
 

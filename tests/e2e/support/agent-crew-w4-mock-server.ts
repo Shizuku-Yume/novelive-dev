@@ -334,6 +334,8 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 			else if (toolNames.includes('art_inspect')) roleHint = 'art_supervisor'
 			else if (toolNames.includes('review_submit')) roleHint = 'reviewer'
 			else if (toolNames.includes('art_direct')) roleHint = 'director'
+			else if (systemText.includes('# 编剧备料（Writer notes）'))
+				roleHint = 'writer_notes'
 			else if (
 				toolNames.includes('edit_scene') ||
 				(!toolNames.length &&
@@ -786,6 +788,13 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 				return
 			}
 
+			if (roleHint === 'writer_notes') {
+				writeSseText(
+					res,
+					'备料笔记：以 p0001 的场景开场，保留 p0002 的对话和人物身份。',
+				)
+				return
+			}
 			// 7. Writer
 			if (roleHint === 'writer') {
 				if (systemText.includes('ch0002') || allText.includes('ch0002')) {

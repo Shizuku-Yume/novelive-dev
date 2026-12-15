@@ -8,7 +8,12 @@ export {
 export type { UnreadableProjectReason } from './contract.js'
 export { unreadableProjectReasons, usageCommands } from './contract.js'
 export { assetUsage, listUsage, workSpend } from './query.js'
-export { recordImageUsage, recordTextUsage } from './record.js'
+export {
+	beginContextUsage,
+	beginCrewUsage,
+	recordImageUsage,
+	type UsageReceipt,
+} from './record.js'
 export { estimateTokens, reserveTokenFields } from './reservation.js'
 export type {
 	RunBudget,
@@ -33,7 +38,6 @@ export {
 	inheritUsageIdentity,
 	textUsageSlots,
 	usageConnections,
-	usagePricing,
 	usageRoles,
 	withTextSlot,
 } from './text-slots.js'

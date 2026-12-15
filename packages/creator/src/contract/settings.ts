@@ -33,6 +33,7 @@ export const writerReplacement = obj({
 	flags: opt(str()),
 	replace: str(),
 	enabled: opt(bool()),
+	scope: opt(oneOf(['body', 'full_script'])),
 })
 export const writerSampling = obj({
 	temperature: opt(nullable(num({ minimum: 0, maximum: 2 }))),

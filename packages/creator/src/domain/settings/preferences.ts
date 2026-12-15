@@ -15,6 +15,7 @@ export interface Preferences {
 	memberFastModelOverrides?: Partial<Record<ProductionRole, RoleModelBinding>>
 	roleOverrides?: Partial<Record<CrewRole, RolePreference>>
 	writerOverride?: WriterSettings
+	writerPresetId?: string
 }
 export function preferences(
 	project: DomainProject,

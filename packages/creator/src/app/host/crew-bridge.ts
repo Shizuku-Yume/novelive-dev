@@ -28,7 +28,7 @@ import {
 	resolveImageCapabilities,
 } from '../../models'
 import type { ReplayOptions } from '../../replay'
-import { usageConnections } from '../../usage'
+import { beginCrewUsage, usageConnections } from '../../usage'
 import type { CrewAppDependencies } from '../runtime'
 
 function hasSourceParagraphTable(
@@ -242,6 +242,18 @@ export function createCrewToolContextFactory(deps: {
 					signal: req.signal,
 					requestKey: req.requestKey,
 					onAccepted: req.onAccepted,
+					onDispatch: () =>
+						beginCrewUsage(ctx.project, {
+							requestKey: req.requestKey,
+							kind: 'image',
+							workId: ctx.workId,
+							sessionId: ctx.sessionId,
+							role: ctx.role,
+							model: effectiveImageConfig.model,
+							connection:
+								usageConnections.get(baseImageConfig)?.connection ??
+								effectiveImageConfig.baseUrl,
+						}),
 					replay: strictReplayOptions(),
 				})
 				const rendered = await render(
@@ -306,18 +318,6 @@ export function createCrewToolContextFactory(deps: {
 				}
 
 				req.signal?.throwIfAborted()
-				const connection =
-					usageConnections.get(baseImageConfig)?.connection ??
-					effectiveImageConfig.baseUrl
-				ctx.project.store.recordUsage({
-					workId: ctx.workId,
-					sessionId: ctx.sessionId,
-					role: ctx.role,
-					model: effectiveImageConfig.model,
-					connection,
-					imageCount: 1,
-				})
-
 				let workingBytes = rendered.bytes
 				if (req.transparent && !(await hasTransparency(workingBytes))) {
 					try {

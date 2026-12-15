@@ -264,6 +264,7 @@ export class CrewAppRuntime {
 		}
 		const customPaintAsset = this.deps.paintAsset
 		this.scheduler = new CrewWorkflowScheduler({
+			readWriterCatalog: this.deps.writerCatalog?.readWriterCatalog,
 			project,
 			resolveProject: (targetWorkId) => this.resolveProject(targetWorkId),
 			resolveRuntime: (targetWorkId, targetProject) =>
@@ -418,6 +419,25 @@ export class CrewAppRuntime {
 				handler as CrewCommandHandlers[CrewCommandName],
 			)
 		}
+	}
+
+	async rewriteScene(
+		workId: string,
+		chapterId: string,
+		request: Parameters<CrewWorkflowScheduler['previewWriting']>[1],
+	) {
+		const project = await this.handlerContext.openProjectForWork(workId)
+		const chapter = project.store.getChapter(workId, chapterId)
+		if (!chapter)
+			throw new DomainProjectError(
+				'not_found',
+				'找不到要改写的章节。',
+				chapterId,
+			)
+		return this.ensureScheduler(workId, project).previewWriting(
+			chapter,
+			request,
+		)
 	}
 
 	async recordManualChapterSave(input: {

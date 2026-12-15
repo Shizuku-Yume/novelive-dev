@@ -326,12 +326,7 @@ export type StepProgress = (update: {
  */
 export type UsageRecorder = {
 	text(model: string, usage: Usage, source?: object): void
-	image(
-		model: string,
-		imageCount: number,
-		costUsd?: number | null,
-		source?: object,
-	): void
+	image(model: string, imageCount: number, source?: object): void
 }
 
 /**

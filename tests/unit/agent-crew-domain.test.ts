@@ -179,7 +179,8 @@ describe('agent-crew domain layer', () => {
 				.all() as Array<{ name: string }>
 			const tableNames = tableRows.map((row) => row.name)
 
-			expect(DOMAIN_CORE_TABLES).toHaveLength(28)
+			expect(DOMAIN_CORE_TABLES).toHaveLength(29)
+			expect(DOMAIN_CORE_TABLES).toContain('crew_alert')
 			expect(DOMAIN_CORE_TABLES.slice(-9)).toEqual([
 				'workflow_gate',
 				'gate_part',
@@ -498,8 +499,8 @@ describe('agent-crew domain layer', () => {
 
 		it('records usage and summarizes by day, model, and role', async () => {
 			const { project } = await createProject('usage')
-			const day1 = Date.UTC(2026, 11, 1, 10, 0, 0)
-			const day2 = Date.UTC(2026, 11, 2, 12, 0, 0)
+			const day1 = new Date(2026, 11, 1, 10).getTime()
+			const day2 = new Date(2026, 11, 2, 12).getTime()
 
 			project.store.recordUsage({
 				workId: WORK_ID,
@@ -508,8 +509,8 @@ describe('agent-crew domain layer', () => {
 				connection: 'openai',
 				inputTokens: 1000,
 				outputTokens: 400,
-				costUsd: 0.05,
-				costPriced: true,
+				requestKey: 'r1',
+				kind: 'text',
 				now: day1,
 			})
 			project.store.recordUsage({
@@ -519,8 +520,8 @@ describe('agent-crew domain layer', () => {
 				connection: 'openai',
 				inputTokens: 500,
 				outputTokens: 200,
-				costUsd: 0.03,
-				costPriced: true,
+				requestKey: 'r2',
+				kind: 'text',
 				now: day1 + 1000,
 			})
 			project.store.recordUsage({
@@ -529,8 +530,8 @@ describe('agent-crew domain layer', () => {
 				model: 'imagen-4',
 				connection: 'google',
 				imageCount: 2,
-				costUsd: 0,
-				costPriced: false,
+				requestKey: 'r3',
+				kind: 'image',
 				now: day2,
 			})
 
@@ -541,36 +542,30 @@ describe('agent-crew domain layer', () => {
 					inputTokens: 1500,
 					outputTokens: 600,
 					cacheReadTokens: 0,
-					cacheWriteTokens: 0,
 					imageCount: 0,
-					costUsd: 0.08,
-					unpricedCount: 0,
-					entryCount: 2,
+					requestCount: 2,
 				},
 				{
 					groupKey: '2026-12-02',
 					inputTokens: 0,
 					outputTokens: 0,
 					cacheReadTokens: 0,
-					cacheWriteTokens: 0,
 					imageCount: 2,
-					costUsd: 0,
-					unpricedCount: 1,
-					entryCount: 1,
+					requestCount: 1,
 				},
 			])
 
 			const byModel = project.store.summarizeUsage(WORK_ID, 'model')
-			expect(byModel.map((row) => [row.groupKey, row.entryCount])).toEqual([
+			expect(byModel.map((row) => [row.groupKey, row.requestCount])).toEqual([
 				['gpt-5', 2],
 				['imagen-4', 1],
 			])
 
 			const byRole = project.store.summarizeUsage(WORK_ID, 'role')
-			expect(byRole.map((row) => [row.groupKey, row.costUsd])).toEqual([
-				['director', 0.03],
+			expect(byRole.map((row) => [row.groupKey, row.inputTokens])).toEqual([
+				['director', 500],
 				['painter', 0],
-				['writer', 0.05],
+				['writer', 1000],
 			])
 		})
 	})

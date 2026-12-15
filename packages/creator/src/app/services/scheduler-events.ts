@@ -181,9 +181,6 @@ export function createSchedulerEventService(
 					title: resolveGateText
 						? resolveGateText(event.card.title)
 						: event.card.title,
-					role: 'producer',
-					anchorKind: 'work',
-					anchorId: event.workId,
 					cardId: event.card.cardId,
 					...(event.card.cardId ? { proposalId: event.card.cardId } : {}),
 					...(event.chapterId ? { chapterId: event.chapterId } : {}),
@@ -209,7 +206,6 @@ export function createSchedulerEventService(
 				options.eventProjector.publishAlert(event.workId, {
 					kind: 'chapter_ready',
 					chapterId: event.chapterId,
-					...(chapter ? { chapterTitle: chapter.title } : {}),
 					summary: chapter
 						? `第 ${chapter.seq} 章「${chapter.title}」已发布，可以前往游玩。`
 						: '新章节已发布，可以前往游玩。',
@@ -219,8 +215,6 @@ export function createSchedulerEventService(
 			case 'work_needs_attention':
 				options.eventProjector.publishAlert(event.workId, {
 					kind: 'attention',
-					role: 'producer',
-					summary: event.detail,
 				})
 				break
 			case 'work_completed':

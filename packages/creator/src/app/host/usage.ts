@@ -5,8 +5,8 @@ export const usageHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 	capability: 'usage',
 	register(registry, ctx) {
 		registry.register('usage.list', (input) => listUsage(ctx.dataDir, input))
-		registry.register('usage.workSpend', ({ workId }) =>
-			workSpend(ctx.dataDir, workId),
+		registry.register('usage.workSpend', (input) =>
+			workSpend(ctx.dataDir, input),
 		)
 		registry.register('usage.assetRefs', async (input) => {
 			const { project } = await ctx.editorSessions.editorWork(input.workId)

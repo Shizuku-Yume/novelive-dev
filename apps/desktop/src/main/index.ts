@@ -467,6 +467,7 @@ app.whenReady().then(async () => {
 		() => library,
 		lifecycle.show,
 		appIcon,
+		app.getPath('userData'),
 	)
 	const checkUpdates = installUpdates({
 		window: () => library,

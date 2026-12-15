@@ -852,8 +852,8 @@ test('importFileProject initializes unified DomainProject project.db without edi
 		connection: 'Provider / Fast',
 		inputTokens: 120,
 		outputTokens: 45,
-		costUsd: 0.002,
-		costPriced: true,
+		requestKey: 'test-writer-request',
+		kind: 'text',
 		now: 123456,
 	})
 	domain.store.upsertAsset({
@@ -884,7 +884,7 @@ test('importFileProject initializes unified DomainProject project.db without edi
 		connection: 'Provider / Fast',
 		inputTokens: 120,
 		outputTokens: 45,
-		costUsd: 0.002,
+		requestCount: 1,
 	})
 	expect(usage.staleAssets).toEqual([
 		{ workId: result.workId, assetKey: 'hero/base' },
@@ -893,6 +893,6 @@ test('importFileProject initializes unified DomainProject project.db without edi
 	expect(spend.totals).toMatchObject({
 		inputTokens: 120,
 		outputTokens: 45,
-		costUsd: 0.002,
+		requestCount: 1,
 	})
 })

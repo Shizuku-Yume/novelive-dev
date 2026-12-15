@@ -4,6 +4,7 @@
  * one entry to `CREW_HANDLER_MODULES` below.
  */
 import { registerCapabilityHandlers } from '../../registry'
+import { alertsHandlerModule } from './alerts'
 import { assetHandlerModule } from './assets'
 import { bibleAssetsHandlerModule } from './bible-assets'
 import { boardHandlerModule } from './board'
@@ -28,6 +29,7 @@ import type {
 } from './types'
 import { workSettingsHandlerModule } from './work-settings'
 import { workflowHandlerModule } from './workflow'
+import { writerHandlerModule } from './writer'
 
 export { recoverDecisions, refreshQueueReceipts } from './decisions'
 export {
@@ -64,12 +66,14 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		reworkHandlerModule,
 		impactHandlerModule,
 		itemsHandlerModule,
+		alertsHandlerModule,
 		decisionsHandlerModule,
 		outlineHandlerModule,
 		queueHandlerModule,
 		publicationHandlerModule,
 		sessionsHandlerModule,
 		workflowHandlerModule,
+		writerHandlerModule,
 		canvasHandlerModule,
 		workSettingsHandlerModule,
 		bibleAssetsHandlerModule,

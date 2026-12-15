@@ -858,6 +858,7 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 				if (mode === 'record')
 					frames.push(
 						textSse('已核对庭院。'),
+						textSse('备料笔记：p0001 雨声。'),
 						textSse(
 							'scene 雨后\nsource p0001-p0001\n\n: 正式落笔在此。 #bbbb\n',
 						),
@@ -872,8 +873,15 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 				expect(requests.slice(callIndex).map((r) => r.model)).toEqual([
 					'text-a',
 					'text-b',
+					'text-b',
 				])
-				expect(requests.at(-1)?.tools ?? []).toEqual([])
+				expect(requests.at(-2)?.tools?.map((t) => t.function.name)).toContain(
+					'source_read',
+				)
+				expect(requests.at(-1)).not.toHaveProperty('tools')
+				expect(JSON.stringify(requests.at(-1)?.messages)).toContain(
+					'备料笔记：p0001 雨声。',
+				)
 				const chapter = await project.read(
 					projectFiles.chapter({ volumeId, workId, chapterId: 'ch-1' }),
 				)
