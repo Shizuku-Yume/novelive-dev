@@ -369,9 +369,10 @@ async function openLibrary() {
 		windowStateFile(),
 		screen.getAllDisplays().map((display) => display.bounds),
 	)
+	const available = screen.getPrimaryDisplay().workAreaSize
 	const window = new BrowserWindow({
-		width: saved?.width ?? 1080,
-		height: saved?.height ?? 720,
+		width: saved?.width ?? Math.min(1440, available.width),
+		height: saved?.height ?? Math.min(900, available.height),
 		...(saved?.x !== undefined ? { x: saved.x } : {}),
 		...(saved?.y !== undefined ? { y: saved.y } : {}),
 		...(icon ? { icon } : {}),

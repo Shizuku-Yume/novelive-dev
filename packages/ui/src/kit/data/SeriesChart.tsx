@@ -7,7 +7,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
-import { scoped } from '../../i18n'
+import { i18n, scoped } from '../../i18n'
 import styles from './SeriesChart.module.css'
 
 const t = scoped('kit')
@@ -30,10 +30,11 @@ export interface SeriesChartProps {
 	testId?: string
 }
 
-const PAD_TOP = 12
-const PAD_RIGHT = 12
-const PAD_BOTTOM = 24
-const PAD_LEFT = 48
+// SVG 和桶位按钮共用整张 300px 图框：24px 内距、顶部图例、左侧数轴。
+const PAD_TOP = 24 + 20 + 24 + 8
+const PAD_RIGHT = 24
+const PAD_BOTTOM = 24 + 32
+const PAD_LEFT = 24 + 64
 const TICKS = 4
 
 /** 0..max 的四等分「好看刻度」：单位取 10 的幂，上限进位到最近整刻度 */
@@ -124,6 +125,10 @@ export function SeriesChart({
 		const y = (value: number) => PAD_TOP + innerH - (value / max) * innerH
 		const x = (i: number) => PAD_LEFT + i * groupW
 
+		const compact = new Intl.NumberFormat(i18n.language, {
+			notation: 'compact',
+			maximumFractionDigits: 1,
+		})
 		const gridlines = Array.from({ length: TICKS + 1 }, (_, t) => {
 			const value = (max / TICKS) * t
 			const gy = y(value)
@@ -138,11 +143,11 @@ export function SeriesChart({
 					/>
 					<text
 						className={styles.tick}
-						x={PAD_LEFT - 8}
+						x={PAD_LEFT - 12}
 						y={gy + 4}
 						textAnchor="end"
 					>
-						{format(value)}
+						{value >= 10000 ? compact.format(value) : format(value)}
 					</text>
 				</g>
 			)
@@ -150,12 +155,12 @@ export function SeriesChart({
 
 		const labelStep = Math.max(1, Math.ceil(n / Math.floor(innerW / 56)))
 		const xLabels = buckets.map((b, i) =>
-			i % labelStep === 0 || i === n - 1 ? (
+			i % labelStep === 0 ? (
 				<text
 					key={b.id}
 					className={styles.tick}
 					x={x(i) + groupW / 2}
-					y={plot.h - 6}
+					y={plot.h - PAD_BOTTOM + 20}
 					textAnchor="middle"
 				>
 					{b.label}
@@ -191,8 +196,9 @@ export function SeriesChart({
 				</g>
 			))
 		} else if (kind === 'stacked-bar') {
-			const barW = Math.min(groupW * 0.6, 56)
+			const barW = Math.min(groupW * 0.58, 68)
 			marks = buckets.map((b, i) => {
+				const crown = series.findLastIndex((s) => s.values[i] > 0)
 				let acc = 0
 				return (
 					<g key={b.id}>
@@ -204,7 +210,9 @@ export function SeriesChart({
 							return (
 								<rect
 									key={s.id}
-									className={cls(j)}
+									className={
+										j === crown ? [cls(j), styles.crown].join(' ') : cls(j)
+									}
 									x={x(i) + (groupW - barW) / 2}
 									y={top}
 									width={barW}
@@ -254,7 +262,7 @@ export function SeriesChart({
 			data-testid={testId}
 		>
 			<div className={styles.head}>
-				{series.length > 1 ? (
+				{series.length ? (
 					<ul className={styles.legend}>
 						{series.map((s, i) => (
 							<li key={s.id} className={styles.legendItem}>
@@ -263,14 +271,20 @@ export function SeriesChart({
 									data-c={(i % 6) + 1}
 									aria-hidden="true"
 								/>
-								<span className={styles.legendLabel}>{s.label}</span>
+								<span className={styles.legendLabel} title={s.label}>
+									{s.label}
+								</span>
 							</li>
 						))}
 					</ul>
 				) : (
 					<span />
 				)}
-				<div className={`tabular-nums ${styles.readout}`} aria-live="polite">
+				<div
+					className={`tabular-nums ${styles.readout}`}
+					aria-live="polite"
+					data-multiple={(activeIndex >= 0 && series.length > 1) || undefined}
+				>
 					{readout}
 				</div>
 			</div>

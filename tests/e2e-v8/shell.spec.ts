@@ -53,17 +53,15 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 				const play = page.getByRole('button', {
 					name: english ? 'Just play' : '只游玩',
 				})
-				await play.click()
-				await expect(play).toHaveAttribute('aria-pressed', 'true')
-				if (reducedMotion === 'no-preference') {
-					await expect(
-						page.getByRole('button', { name: '进入书库' }),
-					).toBeEnabled()
+				const create = page.getByRole('button', {
+					name: english ? 'Create' : '创作',
+					exact: true,
+				})
+				await expect(create).toBeEnabled()
+				await expect(play).toBeEnabled()
+				if (reducedMotion === 'no-preference')
 					await shootMatrix(app, page, 'welcome-path')
-				}
-				await page
-					.getByRole('button', { name: english ? 'Open library' : '进入书库' })
-					.click()
+				await play.click()
 				await expect(
 					page.getByRole('heading', {
 						name: english
@@ -295,6 +293,11 @@ test('真实工程：创建系列及多卷，打开会话宿主，Esc 按层返�
 			// 放大视口，完整展示成员列表与会话面板两组截图。
 			await resizeV8Window(app, page, 1440, 900)
 			await shootMatrix(app, page, 'studio-crew')
+			await current.getByRole('link', { name: '打开雾港夜色的制作台' }).click()
+			await expect(page).toHaveURL(/#\/studio$/)
+			await expect(page.getByTestId('studio')).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expectLibrary()
 			await sidebar.getByRole('button', { name: /制片/ }).click()
 			await expect(session).toBeVisible()
 			await expect(session.getByRole('heading', { name: /制片/ })).toBeVisible()

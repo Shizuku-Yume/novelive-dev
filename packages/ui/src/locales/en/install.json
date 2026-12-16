@@ -51,5 +51,7 @@
 	"{{count}} / {{total}} 个文件": "{{count}} / {{total}} files",
 	"取消": "Cancel",
 	"导入为工程": "Import as project",
-	"安装作品包": "Install package"
+	"安装作品包": "Install package",
+	"支持同时选择多个 .novelive 文件": "Select one or more .novelive files",
+	"将安装": "To install"
 }

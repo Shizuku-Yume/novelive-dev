@@ -1,6 +1,6 @@
 import type { CommandOutput } from '@novelive/creator/contract'
 import { Brush, ChevronDown, ChevronUp } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
@@ -200,7 +200,7 @@ function Choose({
 		const all = num === rows.length
 		const detail = view === 'single' ? uses(rows[0]) : []
 		return (
-			<div key={id} className={s.list}>
+			<div className={s.list}>
 				<Tile
 					testId="redraw-tile"
 					variant="redraw"
@@ -243,7 +243,6 @@ function Choose({
 			</div>
 		)
 	}
-	const group = groups.find((x) => x.id === expanded)
 	const rows = preview?.frozenTargets ?? chosen
 	const touchedChapters = data.shape.chapters
 		.filter((c) =>
@@ -323,7 +322,16 @@ function Choose({
 			<Pane>
 				<div className={s.paper}>
 					<div className={s.head}>
-						<h2>{view === 'single' ? t('全部图片') : title}</h2>
+						<h2>
+							{
+								{
+									chapter: t('按章节'),
+									character: t('角色造型与表情'),
+									location: t('地点与变体'),
+									single: t('全部图片'),
+								}[view]
+							}
+						</h2>
 						<SegmentedTabs
 							size="sm"
 							value={filter}
@@ -335,36 +343,46 @@ function Choose({
 							onChange={show}
 						/>
 					</div>
-					<TileGrid cell="redraw" gap="lg">
-						{groups.map((g) => tile(g.id, g.label, g.rows))}
+					<TileGrid cell="redraw" gap="lg" className={layout.groups}>
+						{groups.map(({ id, label: name, rows }) => (
+							<Fragment key={id}>
+								{tile(id, name, rows)}
+								{expanded === id && (
+									<section
+										className={[s.section, layout.expanded].join(' ')}
+										ref={(section) =>
+											section?.scrollIntoView({ block: 'nearest' })
+										}
+									>
+										<h3>{name}</h3>
+										<TileGrid cell="redraw">
+											{rows.map((x) => {
+												const src = path(x.targetId)
+												return (
+													<Tile
+														variant="redraw"
+														fit={isCast(x.kind) ? 'contain' : 'cover'}
+														ariaLabel={label(x.targetId)}
+														key={x.targetId}
+														src={src && thumbnail(src)}
+														caption={label(x.targetId)}
+														selected={selected.has(x.targetId)}
+														onClick={() =>
+															change([x], !selected.has(x.targetId))
+														}
+													/>
+												)
+											})}
+										</TileGrid>
+									</section>
+								)}
+							</Fragment>
+						))}
 					</TileGrid>
 					{!groups.length && (
 						<span className={s.muted}>
 							{t('没有符合条件的图，请切换筛选或查看单张。')}
 						</span>
-					)}
-					{group && (
-						<div className={s.section}>
-							<h3>{group.label}</h3>
-							<TileGrid cell="redraw">
-								{group.rows.map((x) => (
-									<Tile
-										variant="redraw"
-										fit={isCast(x.kind) ? 'contain' : 'cover'}
-										ariaLabel={label(x.targetId)}
-										key={x.targetId}
-										src={
-											path(x.targetId)
-												? thumbnail(path(x.targetId) ?? '')
-												: undefined
-										}
-										caption={label(x.targetId)}
-										selected={selected.has(x.targetId)}
-										onClick={() => change([x], !selected.has(x.targetId))}
-									/>
-								))}
-							</TileGrid>
-						</div>
 					)}
 					{rows.length > 0 && (
 						<div className={s.section} data-testid="selected-pictures">
@@ -402,7 +420,11 @@ function Choose({
 					)}
 				</div>
 			</Pane>
-			<Pane width={300} viewportTestId="redraw-options">
+			<Pane
+				width={300}
+				viewportTestId="redraw-options"
+				className={layout.scopePane}
+			>
 				<div className={s.stack}>
 					<div className={s.head}>
 						<h2>{t('将重画 {{count}} 张', { count: rows.length })}</h2>
@@ -415,6 +437,9 @@ function Choose({
 							{t('清空')}
 						</Button>
 					</div>
+					{rows.length === 0 && (
+						<span className={s.muted}>{t('请先选择需要重画的图片')}</span>
+					)}
 					{rows.length > 0 && (
 						<div className={s.kvGroup}>
 							{touchedChapters.length > 0 && (
@@ -452,7 +477,7 @@ function Choose({
 									onChange={number}
 								/>
 							</KvRow>
-							<div className={s.head}>
+							<div className={[s.head, layout.reasonHead].join(' ')}>
 								<h3>{t('重画原因')}</h3>
 								{!reason.trim() && (
 									<span className={s.muted}>{t('请填写或点选')}</span>

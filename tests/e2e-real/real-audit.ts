@@ -163,6 +163,7 @@ export async function exportSessions(call: Call, workId: string, audit: Audit) {
 	await audit.save('sessions', sessions)
 	return {
 		count: sessions.length,
+		ids: [...seen],
 		entries: sessions.reduce((n, s) => n + s.entries.length, 0),
 		max: Math.max(0, ...sessions.map((s) => s.entries.length)),
 	}
@@ -193,10 +194,11 @@ export async function inspectSessions(
 			async () => ((await rows.count()) === sessions.count ? true : undefined),
 			'界面会话数与导出不一致。',
 		)
-		const row = rows.nth(index)
-		if ((await row.getAttribute('data-active')) === 'true')
-			await button('返回会话').click()
-		else await row.getByRole('button').click()
+		const row = list.getByTestId(`session-row-${sessions.ids[index]}`)
+		const group = row.locator('xpath=ancestor::*[@data-interactive="false"][1]')
+		if (await group.count())
+			await group.getByRole('button', { expanded: false }).click()
+		await row.getByRole('button').click()
 		await timeline.waitFor()
 		for (let n = 0; await button('加载较早消息').isVisible(); n++) {
 			requireFact(n < sessions.max, '会话早期记录未能全部展开。')

@@ -6,6 +6,7 @@ import {
 	type RoleModelBinding,
 	roleModelDefaults,
 } from '@novelive/creator/contract'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -13,7 +14,6 @@ import {
 	type CrewRoleId,
 	FollowGlobalField,
 	KvRow,
-	ListRow,
 	SegmentedTabs,
 	Select,
 	Spinner,
@@ -34,6 +34,7 @@ import {
 	Count,
 	Group,
 	type PreferencesProps,
+	Row,
 	Switch,
 	useHeaderSave,
 } from './Preferences'
@@ -60,7 +61,7 @@ export function Role(props: RoleProps) {
 		void call('crew.roleSettings.get', { role, workId }).then((v) => {
 			if (active) set(v)
 		})
-		if (local && role === 'painter')
+		if (role === 'painter')
 			void call('crew.roleSettings.get', {
 				workId,
 				role: 'painterVariant',
@@ -86,7 +87,7 @@ export function Role(props: RoleProps) {
 			active = false
 		}
 	}, [workId, role, local, preset, revision])
-	if (!view || (local && role === 'painter' && !variant)) return <Spinner />
+	if (!view || (role === 'painter' && !variant)) return <Spinner />
 	return (
 		<RoleEditor
 			{...props}
@@ -170,6 +171,23 @@ function RoleEditor({
 			bindingDraft === undefined ? (local ? data?.[field] : base) : bindingDraft
 		const resolved = fast ? data?.effectiveFastBinding : data?.effectiveBinding
 		const selected = local ? (own ?? base) : own
+		const provider = config.providers.find((p) => p.id === resolved?.providerId)
+		const current = resolved && (
+			<>
+				{t('当前生效：{{model}}', {
+					model: resolved.actualModel
+						? [provider?.name, resolved.actualModel].filter(Boolean).join(' · ')
+						: t('未指定'),
+				})}
+				{local && ' · ' + source[resolved.source]}
+				{resolved.fallbackReason && resolved.source !== 'regular' && (
+					<span className={s.problem}>
+						{' '}
+						· {t('绑定不可用，请检查模型能力与配置。')}
+					</span>
+				)}
+			</>
+		)
 		const update = (v: RoleModelBinding | null) => {
 			if (key === 'painterVariant') {
 				set({ ...pending, revision, [fast ? 'fastDiff' : 'diff']: v })
@@ -187,7 +205,7 @@ function RoleEditor({
 			/>
 		)
 		return local ? (
-			<div className={s.group}>
+			<div className={s.bindingSource}>
 				<FollowGlobalField
 					label={label}
 					globalValue={bindingLabel(config, base)}
@@ -204,28 +222,12 @@ function RoleEditor({
 				>
 					{picker}
 				</FollowGlobalField>
-				{resolved && (
-					<span className={s.muted}>
-						{source[resolved.source]} · {resolved.actualModel || t('未指定')}
-						{resolved.fallbackReason && resolved.source !== 'regular'
-							? ' · ' + t('绑定不可用，请检查模型能力与配置。')
-							: ''}
-					</span>
-				)}
+				<span className={s.muted}>{current}</span>
 			</div>
 		) : (
-			<KvRow labelWidth="wide" label={label}>
-				<div className={s.group}>
-					{picker}
-					{typeof selected === 'string' && (
-						<span className={s.muted}>
-							{config.assignments[selected]
-								? bindingLabel(config, config.assignments[selected])
-								: t('未指定')}
-						</span>
-					)}
-				</div>
-			</KvRow>
+			<Row label={label} description={current}>
+				<div className={s.bindingPicker}>{picker}</div>
+			</Row>
 		)
 	}
 	const globalPrompt = prefs?.promptAddition ?? ''
@@ -458,18 +460,24 @@ function RoleEditor({
 							{toggle}
 						</FollowGlobalField>
 					) : (
-						<ListRow
+						<Row
 							key={name}
-							title={toolName(name)}
-							subtitle={toolDescription(name)}
-							trailing={toggle}
-						/>
+							label={toolName(name)}
+							description={toolDescription(name)}
+						>
+							{toggle}
+						</Row>
 					)
 				})}
 			</Group>
 			<Group title={t('提示词')}>
-				<div className={s.group}>
-					<Button variant="ghost" onClick={() => expand(!open)}>
+				<div className={s.prompt}>
+					<Button
+						variant="ghost"
+						icon={open ? ChevronDown : ChevronRight}
+						aria-expanded={open}
+						onClick={() => expand(!open)}
+					>
 						{t('内置提示（只读）')}
 					</Button>
 					{open && (

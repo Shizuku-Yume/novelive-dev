@@ -54,5 +54,10 @@
 	"只重试失败项": "Retry failed only",
 	"重画": "Redraw",
 	"重画候选": "Redraw options",
-	"重画原因": "Reason for redraw"
+	"重画原因": "Reason for redraw",
+	"{{count}} 张候选": "{{count}} options",
+	"{{count}} 章": "{{count}} chapters",
+	"{{count}} 张图": "{{count}} images",
+	"角色造型与表情": "Character outfits and expressions",
+	"地点与变体": "Locations and variants"
 }

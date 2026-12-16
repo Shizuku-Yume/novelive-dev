@@ -9,13 +9,14 @@ import {
 	Card,
 	Checkbox,
 	ErrorNotice,
+	IconButton,
 	KvRow,
 	ProgressMeter,
 	ScrollArea,
 	SegmentedTabs,
 	Skeleton,
 	StandardPage,
-	StatusWord,
+	TextInput,
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import {
@@ -144,6 +145,9 @@ function Export({
 		})
 		if (response && !response.ok) fail(explain(response.error))
 	}
+	const books = preview?.manifest.volumes.flatMap((v) => v.works) ?? []
+	const chapters = books.reduce((sum, w) => sum + w.chapterCount, 0)
+	const playable = books.reduce((sum, w) => sum + w.playableCount, 0)
 	const refresh = () => reload((n) => n + 1)
 	return (
 		<StandardPage
@@ -157,9 +161,16 @@ function Export({
 				<p>{t('请在桌面版中打开工程后导出。')}</p>
 			) : (
 				<div className={s.split}>
-					<ScrollArea viewportTestId="manifest-scroll">
+					<ScrollArea
+						viewportTestId="manifest-scroll"
+						viewportClassName={s.inset}
+					>
 						{preview ? (
-							<Manifest preview={preview} visit={visit} />
+							<Manifest
+								preview={preview}
+								visit={visit}
+								chapterCount={chapters}
+							/>
 						) : failure ? (
 							<Button icon={RefreshCw} onClick={refresh}>
 								{t('刷新清单')}
@@ -168,7 +179,7 @@ function Export({
 							<Skeleton />
 						)}
 					</ScrollArea>
-					<ScrollArea>
+					<ScrollArea viewportClassName={s.inset}>
 						<Card className={s.stack}>
 							{result ? (
 								<>
@@ -207,39 +218,66 @@ function Export({
 								</>
 							) : (
 								<>
-									<h2>{t('导出范围')}</h2>
-									<SegmentedTabs
-										size="sm"
-										fullWidth
-										value={scope}
-										onChange={changeScope}
-										items={[
-											{ value: 'work', label: t('本作') },
-											{ value: 'volume', label: t('本卷') },
-											{ value: 'series', label: t('全系列') },
-										]}
-									/>
+									<h2>{t('导出选项')}</h2>
+									<div className={s.flow}>
+										<strong>{t('导出范围')}</strong>
+										<SegmentedTabs
+											fullWidth
+											ariaLabel={t('导出范围')}
+											value={scope}
+											onChange={changeScope}
+											items={[
+												{ value: 'work', label: t('本作') },
+												{ value: 'volume', label: t('本卷') },
+												{ value: 'series', label: t('全系列') },
+											]}
+										/>
+									</div>
 									<Checkbox
 										checked={includeSource}
 										onChange={include}
 										label={t('附带原文')}
 									/>
 									<p>
-										{t(
-											'默认仅分享可游玩内容和目录。请确认你有权分享原文与素材。',
-										)}
+										{includeSource
+											? t('请确认你有权分享随包原文与素材。')
+											: t(
+													'默认仅分享可游玩内容和目录。请确认你有权分享原文与素材。',
+												)}
 									</p>
-									<h3>{t('导出位置')}</h3>
-									{destination && <p>{destination}</p>}
-									<Button icon={FolderOpen} onClick={pick}>
-										{destination ? t('更改位置') : t('选择位置')}
-									</Button>
+									<div className={s.flow}>
+										<strong>{t('导出位置')}</strong>
+										<div className={s.destination}>
+											<TextInput
+												aria-label={t('导出位置')}
+												value={destination}
+												title={destination}
+												placeholder={t('选择位置')}
+												readOnly
+											/>
+											<IconButton
+												icon={FolderOpen}
+												label={destination ? t('更改位置') : t('选择位置')}
+												onClick={pick}
+											/>
+										</div>
+									</div>
 									{preview && (
-										<StatusWord>
-											{t('清单共 {{n}} 个文件', {
-												n: preview.manifest.entries.length,
-											})}
-										</StatusWord>
+										<div className={s.divider}>
+											<div className={s.spread}>
+												<span>{t('可游玩')}</span>
+												<span className="tabular-nums">
+													{t('{{n}} 章', {
+														n: [playable, chapters].join(' / '),
+													})}
+												</span>
+											</div>
+											<p>
+												{t('清单共 {{n}} 个文件', {
+													n: preview.manifest.entries.length,
+												})}
+											</p>
+										</div>
 									)}
 									<Button
 										variant="primary"

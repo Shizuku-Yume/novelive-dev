@@ -1,18 +1,103 @@
 .frame {
+	display: grid;
+	align-content: start;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+.index {
+	display: grid;
+	gap: var(--space-1);
+}
+
+.index h2,
+.frame h2,
+.actions h2 {
+	margin: 0;
+	font-size: var(--text-16);
+}
+
+.index h2 {
+	padding: var(--space-3);
+	margin-bottom: var(--space-1);
+}
+
+.index .issue {
+	min-height: var(--row-h);
+}
+
+.index .issue[aria-pressed="true"] {
+	background: var(--color-surface-container-highest);
+	box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.issueLocation {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.strip {
 	display: flex;
-	flex-direction: column;
+	flex-wrap: wrap;
 	gap: var(--space-3);
 	min-width: 0;
-	min-height: 0;
-	max-height: 100%;
+	padding: var(--space-1);
+}
+
+.mainPreview {
+	justify-self: start;
+	max-width: 100%;
 }
 
 .planRows {
 	display: grid;
-	gap: var(--space-2);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-5);
 }
 
-.planRows > :not(:first-child) {
-	padding-top: var(--space-2);
-	border-top: 1px solid var(--hairline);
+.planRows > div {
+	display: grid;
+	align-content: start;
+	gap: var(--space-2);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.actions {
+	display: grid;
+	align-content: start;
+	gap: var(--space-4);
+	overflow-wrap: anywhere;
+}
+
+.recovery {
+	display: grid;
+	gap: var(--space-3);
+	margin: var(--space-1) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.recovery li {
+	display: grid;
+	gap: var(--space-1);
+}
+
+.recoveryAction {
+	width: 100%;
+	min-height: calc(var(--control-h) + var(--space-1));
+	white-space: normal;
+	text-align: center;
+}
+
+@media (max-width: 1279px) {
+	.indexPane {
+		max-width: var(--asset-index-max);
+	}
+
+	.actionsPane {
+		max-width: var(--asset-actions-max);
+	}
 }

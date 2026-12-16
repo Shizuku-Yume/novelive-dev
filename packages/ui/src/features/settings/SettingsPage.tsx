@@ -1,18 +1,20 @@
 import type { CommandOutput, MaskedConfig } from '@novelive/creator/contract'
 import {
-	BookOpen,
+	ArrowRight,
 	ChevronRight,
 	Feather,
 	Folder,
+	Gamepad2,
 	Gauge,
 	Info,
 	ListChecks,
+	NotebookText,
 	Palette,
 	Plus,
 	Server,
 	Settings,
+	Settings2,
 	SlidersHorizontal,
-	Users,
 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -123,7 +125,9 @@ function EditorBody({
 	const [section, select] = useState(
 		pathname === '/settings/models' ? 'models' : local ? 'work' : 'general',
 	)
-	const [modelsTab, setModelsTab] = useState<'providers' | 'slots'>('providers')
+	const [modelsTab, setModelsTab] = useState<'providers' | 'slots'>(
+		params.get('tab') === 'roles' ? 'slots' : 'providers',
+	)
 	const [addingProvider, setAddingProvider] = useState(false)
 	const [query, search] = useState('')
 	const [writerDraft, setWriterDraft] = useSettingsDraft('writer')
@@ -160,7 +164,7 @@ function EditorBody({
 	}
 	const groups: { title: string; items: Entry[] }[] = [
 		{
-			title: '',
+			title: local ? t('本作') : '',
 			items: local
 				? [
 						{
@@ -178,7 +182,7 @@ function EditorBody({
 						{
 							id: 'rules',
 							label: t('作品规则'),
-							icon: <Users size={16} />,
+							icon: <NotebookText size={17} />,
 							keywords: t('章节 职务 全组'),
 						},
 					]
@@ -186,14 +190,33 @@ function EditorBody({
 						{
 							id: 'general',
 							label: t('通用'),
-							icon: <SlidersHorizontal size={16} />,
-							keywords: t('界面语言 主题 关闭窗口时 桌面通知 提示音 重置配置'),
+							icon: <Settings2 size={17} />,
+							keywords: [
+								t('界面语言 主题 关闭窗口时 桌面通知 提示音 重置配置'),
+								t('作品文件夹'),
+								t('每次询问'),
+								t('最小化到托盘'),
+								t('退出应用'),
+								t('等待确认'),
+								t('需要处理'),
+								t('新章就绪'),
+								t('制作完成'),
+							].join(' '),
 						},
 						{
 							id: 'models',
 							label: t('模型与供应商'),
 							icon: <Server size={16} />,
-							keywords: t('密钥 接口地址 角色模型 视觉模型'),
+							keywords: [
+								t('密钥 接口地址 角色模型 视觉模型'),
+								t('供应商名称'),
+								t('从接口获取'),
+								t('接入点格式'),
+								t('主模型'),
+								t('快速模型'),
+								t('写作模型'),
+								t('图片模型'),
+							].join(' '),
 						},
 					],
 		},
@@ -243,7 +266,7 @@ function EditorBody({
 							{
 								id: 'playback',
 								label: t('游玩'),
-								icon: <BookOpen size={16} />,
+								icon: <Gamepad2 size={17} />,
 								keywords: t('自动播放倍率 字号 全屏'),
 							},
 							{
@@ -266,7 +289,7 @@ function EditorBody({
 	const creatingBanner = creating ? (
 		<Banner
 			action={
-				<Button size="sm" onClick={back}>
+				<Button size="sm" icon={ArrowRight} onClick={back}>
 					{t('返回新建作品')}
 				</Button>
 			}
@@ -285,18 +308,34 @@ function EditorBody({
 						? work?.title
 						: undefined
 			}
-			onBack={creating || local ? back : undefined}
+			rail={creatingBanner}
+			onBack={pathname === '/settings/models' || local ? back : undefined}
 			backLabel={creating ? t('新建作品') : undefined}
 			tabs={
 				section === 'models' ? (
 					<SegmentedTabs
-						size="sm"
 						ariaLabel={t('模型与供应商')}
 						value={modelsTab}
 						onChange={setModelsTab}
 						items={[
-							{ value: 'providers', label: t('供应商') },
-							{ value: 'slots', label: t('角色模型') },
+							{
+								value: 'providers',
+								label: (
+									<>
+										<Server size={15} aria-hidden="true" />
+										{t('供应商')}
+									</>
+								),
+							},
+							{
+								value: 'slots',
+								label: (
+									<>
+										<SlidersHorizontal size={15} aria-hidden="true" />
+										{t('角色模型')}
+									</>
+								),
+							},
 						]}
 					/>
 				) : undefined
@@ -325,7 +364,12 @@ function EditorBody({
 				</>
 			}
 		>
-			<Pane width={240} padding="compact" ariaLabel={t('设置导航')}>
+			<Pane
+				width={240}
+				padding="none"
+				ariaLabel={t('设置导航')}
+				contentClassName={creating ? s.returnNav : s.settingsNav}
+			>
 				{groups.map((group) => {
 					const shown = group.items.filter(matches)
 					return (
@@ -341,8 +385,20 @@ function EditorBody({
 										key={item.id}
 										testId={'nav-' + item.id}
 										className={s.navItem}
-										leading={item.icon}
-										title={item.label}
+										leading={
+											<span className={item.role ? undefined : s.navGlyph}>
+												{item.icon}
+											</span>
+										}
+										title={
+											<span
+												className={
+													section === item.id ? s.navCurrent : s.navText
+												}
+											>
+												{item.label}
+											</span>
+										}
 										selected={section === item.id}
 										trailing={
 											item.id === 'writer' ? <ChevronRight size={14} /> : null
@@ -368,7 +424,7 @@ function EditorBody({
 					tab={modelsTab}
 					adding={addingProvider}
 					onAddingChange={setAddingProvider}
-					banner={creatingBanner}
+					onTabChange={setModelsTab}
 				/>
 			) : (
 				<Pane
@@ -376,8 +432,14 @@ function EditorBody({
 					padding="default"
 					testId="settings-content"
 				>
-					<ReadingColumn width={760} className={s.stack}>
-						{creatingBanner}
+					<ReadingColumn
+						width={760}
+						className={[
+							s.stack,
+							section === 'workflow' ? s.workflowContent : s.formContent,
+							!local && current?.role ? s.roleContent : '',
+						].join(' ')}
+					>
 						{current?.role ? (
 							<div className={s.roleHeader}>
 								<RoleAvatar role={current.role} size="md" decorative />
@@ -408,6 +470,7 @@ function EditorBody({
 								{section === 'workflow' && (
 									<Workflow
 										{...props}
+										onEditDefaults={() => select(local ? 'work' : 'creation')}
 										workId={local ? work?.workId : undefined}
 									/>
 								)}

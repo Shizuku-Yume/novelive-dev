@@ -37,10 +37,9 @@ export function ButtonLink({
 	to: string
 	children?: ReactNode
 }) {
-	const iconSize = size === 'sm' ? 13 : 16
 	return (
 		<Link {...rest} to={to} className={buttonClasses(variant, size, className)}>
-			{Icon && <Icon size={iconSize} strokeWidth={1.8} aria-hidden="true" />}
+			{Icon && <Icon size={16} strokeWidth={1.8} aria-hidden="true" />}
 			{children}
 		</Link>
 	)

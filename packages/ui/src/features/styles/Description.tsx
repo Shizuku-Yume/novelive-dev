@@ -1,9 +1,17 @@
 import type { StyleDto } from '@novelive/creator/contract'
 import { Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { msg } from '../../i18n'
-import { Button, Chip, IconButton, Textarea, TextInput } from '../../kit'
+import {
+	Button,
+	Chip,
+	Field,
+	IconButton,
+	ScrollArea,
+	Textarea,
+	TextInput,
+} from '../../kit'
 import { useJob } from '../review'
 import { call } from './api'
 import s from './Styles.module.css'
@@ -57,9 +65,11 @@ export function Exclusions({
 export function Description({
 	style,
 	locked,
+	children,
 }: {
 	style: StyleDto
 	locked: boolean
+	children: ReactNode
 }) {
 	const { t } = useTranslation('styles')
 	const { run, busy } = useJob()
@@ -68,47 +78,59 @@ export function Description({
 	const prefix = msg('画法：')
 	const separator = '\n' + msg('不要：')
 	const [painting, avoid] = style.generatedDescription.split(separator)
-	const [technique, generated] = useState(
-		painting.startsWith(prefix) ? painting.slice(prefix.length) : painting,
-	)
-	const [omissions, exclude] = useState(avoid ?? '')
-	const generatedDescription = omissions
-		? prefix + technique + separator + omissions
-		: technique
+	const [draft, edit] = useState<{
+		base: string
+		technique: string
+		omissions: string
+	}>()
+	const base = style.generatedDescription
+	if (draft && draft.base !== base) edit(undefined)
+	const technique =
+		draft?.technique ??
+		(painting.startsWith(prefix) ? painting.slice(prefix.length) : painting)
+	const omissions = draft?.omissions ?? avoid ?? ''
+	const generatedDescription = !draft
+		? base
+		: omissions
+			? prefix + technique + separator + omissions
+			: technique
 
 	const [negativePrompts, change] = useState(style.negativePrompts)
 	return (
-		<div className={s.stack}>
-			<div className={s.columns}>
+		<>
+			<ScrollArea className={s.scroll}>
 				<div className={s.tight}>
-					<h3>{t('画法')}</h3>
-					<Textarea
-						rows={6}
-						maxRows={10}
-						value={technique}
-						onChange={generated}
-						aria-label={t('画法')}
-						placeholder={t('分析后在这里调整线条、色调和光影。')}
-					/>
-					<h3>{t('补充说明')}</h3>
-					<Textarea
-						value={userDescription}
-						onChange={user}
-						aria-label={t('补充说明')}
-					/>
-				</div>
-				<div className={s.tight}>
-					<h3>{t('不要')}</h3>
-					<Textarea
-						rows={4}
-						value={omissions}
-						onChange={exclude}
-						aria-label={t('不要')}
-					/>
+					<h3>{t('画风描述')}</h3>
+					<Field label={t('画法')}>
+						<Textarea
+							rows={4}
+							maxRows={10}
+							value={technique}
+							onChange={(value) => edit({ base, technique: value, omissions })}
+							aria-label={t('画法')}
+							placeholder={t('分析后在这里调整线条、色调和光影。')}
+						/>
+					</Field>
+					<Field label={t('不要')}>
+						<Textarea
+							rows={2}
+							value={omissions}
+							onChange={(value) => edit({ base, technique, omissions: value })}
+							aria-label={t('不要')}
+						/>
+					</Field>
+					<Field label={t('补充说明')}>
+						<Textarea
+							rows={2}
+							value={userDescription}
+							onChange={user}
+							aria-label={t('补充说明')}
+						/>
+					</Field>
 					<Exclusions tags={negativePrompts} change={change} />
 				</div>
-			</div>
-			<div>
+			</ScrollArea>
+			<div className={s.detailActions}>
 				<Button
 					disabled={busy || locked}
 					onClick={() =>
@@ -124,7 +146,8 @@ export function Description({
 				>
 					{t('保存描述')}
 				</Button>
+				{children}
 			</div>
-		</div>
+		</>
 	)
 }

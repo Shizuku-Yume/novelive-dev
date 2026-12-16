@@ -72,20 +72,21 @@ export function SceneSource({
 	const image = registry.entries.find(
 		(a) => a.id === background && a.status === 'drawn',
 	)
+	const sourceRange = t('改编自第 {{from}} 至 {{to}} 段', {
+		from: start + 1,
+		to: end + 1,
+	})
 	const sourceLink = ref ? (
 		<SourceLink
-			label={t('改编自第 {{from}} 至 {{to}} 段', {
-				from: start + 1,
-				to: end + 1,
-			})}
+			label={compact ? t('查看原文') : sourceRange}
 			workId={workId}
 			citation={ref}
 		/>
 	) : null
 
 	if (compact)
-		return (
-			<div className={s.compact}>
+		return image || actors.length || sourceLink ? (
+			<div className={s.compact} data-testid="scene-media">
 				<div className={s.compactMedia}>
 					{image && (
 						<Tile
@@ -118,9 +119,14 @@ export function SceneSource({
 						</div>
 					)}
 				</div>
-				{sourceLink && <div className={s.compactLink}>{sourceLink}</div>}
+				{sourceLink && (
+					<div className={s.compactLink}>
+						{sourceLink}
+						<span className={s.muted}>{sourceRange}</span>
+					</div>
+				)}
 			</div>
-		)
+		) : null
 
 	if (!split)
 		return (
@@ -236,7 +242,7 @@ export function SceneSource({
 		)
 	}
 	return (
-		<Pane width={320} testId="source-split">
+		<Pane width={340} testId="source-split">
 			<div className={s.stack}>
 				<div className={s.tools}>
 					<h3>{t('原文对照')}</h3>
@@ -258,7 +264,12 @@ export function SceneSource({
 				)}
 				{sourceLink}
 				<div className={s.asideActions}>
-					<Button size="sm" icon={Sparkles} onClick={() => rewrite(scene)}>
+					<Button
+						size="sm"
+						className={s.rewriteFromSource}
+						icon={Sparkles}
+						onClick={() => rewrite(scene)}
+					>
 						{t('按原文改写')}
 					</Button>
 				</div>

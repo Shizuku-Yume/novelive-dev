@@ -1,4 +1,5 @@
 import type { CommandOutput } from '@novelive/creator/contract'
+import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -17,6 +18,7 @@ import {
 	useLabels,
 } from '../assets'
 import { reviewStyles as s, useJob, type Workspace } from '../review'
+import { display } from '../sessions'
 import { call, onCreatorEvent, thumbnail } from '../studio'
 import layout from './Rework.module.css'
 
@@ -111,7 +113,18 @@ export function Compare({
 			const current = asset?.cachePath
 			const failed = row.status === 'failed'
 			const pending = row.status === 'success'
-			const useCount = target?.uses.length ?? 0
+			const locations = target ? [...target.uses, ...target.sharedUses] : []
+			const chapters = new Set(locations.map((use) => use.chapterId))
+			const scenes = new Set(
+				locations.map((use) => JSON.stringify([use.chapterId, use.sceneId])),
+			)
+			const summary = [
+				options.length ? t('{{count}} 张候选', { count: options.length }) : '',
+				chapters.size ? t('{{count}} 章', { count: chapters.size }) : '',
+				scenes.size ? t('{{count}} 场', { count: scenes.size }) : '',
+			]
+				.filter(Boolean)
+				.join(' · ')
 			return [
 				{
 					id,
@@ -122,13 +135,12 @@ export function Compare({
 							: asset?.kind === 'expression'
 								? 'expression'
 								: 'scene',
-					meta:
-						useCount > 0 ? t('{{count}} 场', { count: useCount }) : undefined,
+					meta: summary || undefined,
 					detailLabel: t('使用位置'),
 					onOpenDetail: () => inspect(id),
 					status: failed ? 'failed' : pending ? 'pending' : 'running',
 					statusText: failed
-						? t('出错')
+						? display(row.errorRef, t('出错'))
 						: row.status === 'stopped'
 							? t('已中断')
 							: row.status === 'stale'
@@ -161,6 +173,20 @@ export function Compare({
 			]
 		},
 	)
+	const summaryItems = items.map((item) => {
+		const current = item.options.find((option) => option.isCurrent)
+		const candidate =
+			item.options.find(
+				(option) => !option.isCurrent && option.id === item.selectedOptionId,
+			) ?? item.options.find((option) => !option.isCurrent)
+		return {
+			...item,
+			options: [
+				...(current ? [current] : []),
+				...(candidate ? [candidate] : []),
+			],
+		}
+	})
 	const active = items.find((x) => x.id === detail)
 	const keepable = items.filter(
 		(x) => x.status === 'pending' && x.options.some((o) => o.id === 'current'),
@@ -225,14 +251,18 @@ export function Compare({
 	return (
 		<WorkbenchPage
 			title={heading}
-			context={title}
+			context={
+				items.length
+					? `${title} · ${t('{{count}} 张图', { count: items.length })}`
+					: title
+			}
 			onBack={active ? () => inspect(undefined) : back}
 			backLabel={active ? t('返回') : t('返回重画')}
 			testId="comparison"
 			actions={
 				<div className={s.lineup}>
 					{active ? (
-						<Button size="sm" onClick={() => inspect(undefined)}>
+						<Button variant="primary" onClick={() => inspect(undefined)}>
 							{t('返回全部候选')}
 						</Button>
 					) : (
@@ -276,16 +306,17 @@ export function Compare({
 									{t('全部保留当前图')}
 								</Button>
 							)}
+							<Button
+								size="sm"
+								icon={Check}
+								variant="primary"
+								disabled={busy || !chosen.length || running}
+								onClick={apply}
+							>
+								{t('应用选择 · {{count}} 张', { count: chosen.length })}
+							</Button>
 						</>
 					)}
-					<Button
-						size="sm"
-						variant="primary"
-						disabled={busy || !chosen.length || running}
-						onClick={apply}
-					>
-						{t('应用选择 · {{count}} 张', { count: chosen.length })}
-					</Button>
 				</div>
 			}
 		>
@@ -307,7 +338,7 @@ export function Compare({
 						testId="redraw-candidates"
 						layout={expandedItem ? 'single' : 'grid'}
 						zoomable
-						items={expandedItem ? [expandedItem] : items}
+						items={expandedItem ? [expandedItem] : summaryItems}
 						onSelect={(id, option) =>
 							select((old) => ({ ...old, [id]: option }))
 						}

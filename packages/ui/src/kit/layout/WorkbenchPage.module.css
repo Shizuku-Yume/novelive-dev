@@ -10,11 +10,12 @@
 }
 
 .bottomGap {
-	padding-bottom: var(--space-3);
+	padding-bottom: var(--workbench-bottom-gap, var(--space-3));
 }
 
 .rail {
 	flex: none;
+	min-height: var(--control-h);
 	margin-bottom: var(--space-3);
 }
 

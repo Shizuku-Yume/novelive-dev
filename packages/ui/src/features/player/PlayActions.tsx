@@ -1,59 +1,78 @@
 import type { DecisionRef, MessageFocusDto } from '@novelive/creator/contract'
-import { Check, Layers, MessageCircle, NotebookPen, X } from 'lucide-react'
+import { Check, MessageSquare, Pencil, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
-import {
-	Button,
-	CREW_ROLE_META,
-	IconButton,
-	ScrollArea,
-	useToast,
-} from '../../kit'
-import { openItems } from '../sessions'
+import { Button, CREW_ROLE_META, ScrollArea, useToast } from '../../kit'
+import { openItems, useSessions } from '../sessions'
 
 const t = scoped('player')
 
-export function PlayActions({
-	workId,
-	chapterId,
-	publicationId,
-	open,
-	ask,
-	close,
-	edit,
-	layers,
-}: {
+export interface PlaybackProject {
 	workId: string
 	chapterId: string
 	publicationId?: string | null
-	open: boolean
 	ask: (
 		focus?: MessageFocusDto,
 		role?: 'producer' | 'writer' | 'director' | 'painter' | 'art_supervisor',
 	) => void
-	close: () => void
-	edit: () => void
 	layers: MessageFocusDto[]
+	image: (id: string) => string | undefined
+}
+
+function hasLayer(layers: MessageFocusDto[], focus: MessageFocusDto) {
+	return layers.some(
+		(layer) =>
+			layer.assetId === focus.assetId &&
+			layer.chapterId === focus.chapterId &&
+			layer.sceneId === focus.sceneId &&
+			layer.sentenceId === focus.sentenceId,
+	)
+}
+
+/** 菜单和会话工具条共用发布与资产版本核验。 */
+export function LayerPicker({
+	project,
+	closeSheet,
+}: {
+	project: PlaybackProject
+	closeSheet?: () => void
 }) {
+	const { workId, chapterId, publicationId, layers, ask, image } = project
+	const { active: session } = useSessions()
+	const focus = session?.focus
+	const layerFocus =
+		session?.workId === workId &&
+		focus?.kind === 'asset' &&
+		hasLayer(layers, focus)
+			? focus
+			: undefined
 	const toast = useToast()
-	const [layerFocus, setLayerFocus] = useState<MessageFocusDto>()
-	const [gate, setGate] = useState<DecisionRef>()
-	const approved = useRef<string | undefined>(undefined)
-	const [saving, setSaving] = useState(false)
 	const [pendingLayer, setPendingLayer] = useState<string>()
-	const active = useRef({ open, workId, chapterId, publicationId, layers })
+	const active = useRef({
+		open: true,
+		workId,
+		chapterId,
+		publicationId,
+		layers,
+	})
 	useEffect(() => {
-		active.current = { open, workId, chapterId, publicationId, layers }
+		active.current = { open: true, workId, chapterId, publicationId, layers }
 		return () => {
 			active.current = { ...active.current, open: false }
 		}
-	}, [open, workId, chapterId, publicationId, layers])
+	}, [workId, chapterId, publicationId, layers])
 
-	async function askLayer(layer: MessageFocusDto) {
+	async function askLayer(
+		layer: MessageFocusDto,
+		role?: 'painter' | 'art_supervisor',
+	) {
 		const target = active.current
 		const { assetId } = layer
-		if (!assetId || !target.publicationId) return
+		if (!assetId || !target.publicationId) {
+			toast(t('本章已经更新，请重新查看。'))
+			return
+		}
 		setPendingLayer(assetId)
 		const current = () => {
 			const latest = active.current
@@ -62,12 +81,7 @@ export function PlayActions({
 				latest.workId === target.workId &&
 				latest.chapterId === target.chapterId &&
 				latest.publicationId === target.publicationId &&
-				latest.layers.some(
-					(item) =>
-						item.assetId === assetId &&
-						item.sceneId === layer.sceneId &&
-						item.sentenceId === layer.sentenceId,
-				)
+				hasLayer(latest.layers, layer)
 			)
 		}
 		try {
@@ -104,14 +118,103 @@ export function PlayActions({
 				objectRevision: asset.revision,
 				contentRef: asset.currentContent,
 			}
-			setLayerFocus(selected)
-			ask(selected)
+			closeSheet?.()
+			ask(selected, role)
 		} catch (error) {
 			if (current()) toast(humanizeError(error).message)
 		} finally {
 			setPendingLayer(undefined)
 		}
 	}
+
+	if (closeSheet)
+		return layers.length ? (
+			layers.map((layer) => {
+				const src = image(layer.id)
+				return (
+					<div className="play-layer-item" key={layer.id}>
+						{src && <img src={src} alt="" />}
+						<b>{layer.label}</b>
+						<Button
+							size="sm"
+							icon={Pencil}
+							disabled={!!pendingLayer}
+							onClick={() => void askLayer(layer, 'painter')}
+						>
+							{t('请画师修改')}
+						</Button>
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={MessageSquare}
+							disabled={!!pendingLayer}
+							onClick={() => void askLayer(layer, 'art_supervisor')}
+						>
+							{t('请美术监修检查')}
+						</Button>
+					</div>
+				)
+			})
+		) : (
+			<p>{t('当前画面没有可选图层。')}</p>
+		)
+	return (
+		<ScrollArea className="play-layer-scroll">
+			<section className="play-layer-list" aria-label={t('舞台图层')}>
+				<Button
+					variant="unstyled"
+					className="play-action"
+					aria-pressed={!layerFocus}
+					onClick={() => ask()}
+				>
+					{t('当前句')}
+				</Button>
+				{layers.map((layer) => (
+					<Button
+						key={layer.id}
+						disabled={!!pendingLayer}
+						variant="unstyled"
+						className="play-action"
+						aria-pressed={layerFocus?.id === layer.id}
+						onClick={() => void askLayer(layer)}
+					>
+						{layer.label}
+					</Button>
+				))}
+				{(layerFocus
+					? (['painter', 'art_supervisor'] as const)
+					: (['writer', 'director'] as const)
+				).map((role) => (
+					<Button
+						key={role}
+						variant="unstyled"
+						className="play-action"
+						onClick={() => ask(layerFocus, role)}
+					>
+						{CREW_ROLE_META[role].label}
+					</Button>
+				))}
+			</section>
+		</ScrollArea>
+	)
+}
+
+export function PlayActions({
+	project,
+	open,
+	close,
+	edit,
+}: {
+	project: PlaybackProject
+	open: boolean
+	close: () => void
+	edit: () => void
+}) {
+	const { workId, chapterId, publicationId, ask } = project
+	const toast = useToast()
+	const [gate, setGate] = useState<DecisionRef>()
+	const approved = useRef<string | undefined>(undefined)
+	const [saving, setSaving] = useState(false)
 	useEffect(() => {
 		let revision = 0
 		const refresh = () => {
@@ -188,95 +291,43 @@ export function PlayActions({
 			setSaving(false)
 		}
 	}
+
 	return (
 		<div className="play-play-actions" data-panel={open || undefined}>
 			{open ? (
 				<>
-					<div className="play-focus-row">
-						<Button
-							size="sm"
-							variant={layerFocus ? 'ghost' : 'secondary'}
-							aria-pressed={!layerFocus}
-							onClick={() => {
-								setLayerFocus(undefined)
-								ask()
-							}}
-						>
-							{t('当前句')}
-						</Button>
-						<IconButton
-							size="sm"
-							icon={X}
-							label={t('关闭会话')}
-							onClick={() => {
-								setLayerFocus(undefined)
-								close()
-							}}
-						/>
-					</div>
-					<div className="play-focus-roles">
-						{(layerFocus
-							? (['painter', 'art_supervisor'] as const)
-							: (['writer', 'director'] as const)
-						).map((role) => (
-							<Button
-								key={role}
-								size="sm"
-								variant="ghost"
-								onClick={() => ask(layerFocus, role)}
-							>
-								{CREW_ROLE_META[role].label}
-							</Button>
-						))}
-					</div>
-					{layers.length > 0 && (
-						<>
-							<span className="play-layer-title">
-								<Layers size={14} strokeWidth={1.8} aria-hidden="true" />
-								{t('舞台图层')}
-							</span>
-							<ScrollArea>
-								<div className="play-layer-list">
-									{layers.map((layer) => (
-										<Button
-											key={layer.id}
-											disabled={pendingLayer !== undefined}
-											variant={
-												layerFocus?.id === layer.id ? 'secondary' : 'ghost'
-											}
-											aria-pressed={layerFocus?.id === layer.id}
-											size="sm"
-											onClick={() => void askLayer(layer)}
-										>
-											{layer.label}
-										</Button>
-									))}
-								</div>
-							</ScrollArea>
-						</>
-					)}
+					<LayerPicker project={project} />
+					<Button
+						variant="unstyled"
+						className="play-action"
+						icon={X}
+						title={t('关闭会话')}
+						aria-label={t('关闭会话')}
+						onClick={close}
+					/>
 				</>
 			) : (
 				<>
-					<IconButton
+					<Button
+						variant="unstyled"
 						className="play-action"
-						icon={MessageCircle}
-						label={t('问制作组')}
-						onClick={() => {
-							setLayerFocus(undefined)
-							ask()
-						}}
+						icon={MessageSquare}
+						title={t('问制作组')}
+						aria-label={t('问制作组')}
+						onClick={() => ask()}
 					/>
-					<IconButton
+					<Button
+						variant="unstyled"
 						className="play-action"
-						icon={NotebookPen}
-						label={t('去剧本')}
+						icon={Pencil}
+						title={t('去剧本')}
+						aria-label={t('去剧本')}
 						onClick={edit}
 					/>
 					{gate && publicationId && (
 						<Button
+							variant="unstyled"
 							size="sm"
-							variant="ghost"
 							icon={Check}
 							className="play-action play-approve"
 							loading={saving}

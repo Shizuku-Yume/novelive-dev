@@ -6,12 +6,12 @@ import type {
 } from '@novelive/player/contract'
 import { slotKey } from '@novelive/player/progress'
 import {
-	BookmarkPlus,
 	ChevronLeft,
 	ChevronRight,
+	FolderOpen,
 	History,
 	Pencil,
-	Save,
+	Plus,
 	Trash2,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react'
@@ -28,6 +28,7 @@ import {
 	ConfirmBar,
 	EmptyState,
 	ErrorNotice,
+	IconButton,
 	TextInput,
 } from '../../../kit'
 import {
@@ -73,7 +74,7 @@ export function ProgressPanel({
 }: ProgressControlsProps & {
 	view: 'save' | 'load' | 'history'
 	chapters?: readonly HistoryChapter[]
-	onSlot(slot: SaveSlot): void
+	onSlot(slot: SaveSlot, save?: boolean): void
 }) {
 	const { i18n } = useTranslation()
 	/** 存档时间跟随 UI 语言，精确到分（不显示秒），与运行记录格式一致 */
@@ -283,9 +284,7 @@ export function ProgressPanel({
 			})
 		}
 	}
-	// 键盘可达的重命名/删除：行内动作按钮不进 Tab 链（存档网格会把分页
-	// 淹没在数百站里），聚焦槽位后改用文件管理器通用的 F2 重命名、
-	// Delete 删除——与悬停显现的行内按钮触发同一套流程（PLY-3，a11y）。
+	// 缩略图和文字读取按钮共用 F2、Delete 快捷键。
 	function slotKeyDown(slot: SaveSlot, entry: SaveEntry | undefined) {
 		return (event: KeyboardEvent<HTMLButtonElement>) => {
 			if (!entry) return
@@ -308,14 +307,70 @@ export function ProgressPanel({
 			}
 		}
 	}
-	function slotActions(slot: SaveSlot, entry: SaveEntry) {
-		if (!onDelete && !onRename) return null
+	function card(slot: SaveSlot, entry?: SaveEntry) {
 		const name = slotKey(slot)
-		if (editing === name)
+		const quick = slot.kind === 'quick'
+		const saveLabel = quick
+			? t('快速存档')
+			: t('存入存档 {{index}}', { index: slot.slot })
+		const readLabel = quick
+			? t('快速读档')
+			: t('读取存档 {{index}}', { index: slot.slot })
+		const caption = quick
+			? t('快速存档')
+			: t('存档 {{index}}', { index: slot.slot })
+		if (!entry)
 			return (
-				<span className="play-save-edit">
+				<Button
+					key={name}
+					variant="unstyled"
+					className={quick ? 'play-new-save' : 'play-new-save play-save-slot'}
+					disabled={view === 'load'}
+					aria-label={view === 'save' ? saveLabel : readLabel}
+					onClick={() => onSlot(slot)}
+				>
+					<Plus size={22} strokeWidth={1.8} aria-hidden="true" />
+					{quick
+						? view === 'save'
+							? caption
+							: t('暂无快速存档')
+						: view === 'save'
+							? t('新存档')
+							: t('空存档位')}
+				</Button>
+			)
+		const meta = slotMeta(entry)
+		const label = entry.label || (quick ? caption : meta)
+		return (
+			<article
+				key={name}
+				className={quick ? 'play-quicksave-strip' : 'play-save-slot'}
+			>
+				<Button
+					variant="unstyled"
+					className="play-save-thumb"
+					aria-label={readLabel}
+					title={`${caption} · ${meta}`}
+					onClick={() => onSlot(slot, false)}
+					onKeyDown={slotKeyDown(slot, entry)}
+				>
+					{thumbnails[name] ? (
+						<img
+							src={thumbnails[name]}
+							width={480}
+							height={270}
+							alt={
+								quick
+									? t('快速存档缩略图')
+									: t('存档 {{index}} 缩略图', { index: slot.slot })
+							}
+						/>
+					) : (
+						<FolderOpen size={22} strokeWidth={1.8} aria-hidden="true" />
+					)}
+				</Button>
+				{editing === name ? (
 					<TextInput
-						className="play-save-edit-input"
 						value={editLabel}
 						maxLength={60}
 						aria-label={t('存档名称')}
@@ -327,155 +382,98 @@ export function ProgressPanel({
 						}}
 						onBlur={() => void submitRename(slot)}
 					/>
-				</span>
-			)
-		return (
-			<span className="play-save-actions">
-				{onRename && (
-					<Button
-						variant="unstyled"
-						type="button"
-						className="play-save-action"
-						// 存档网格里每个格子都带行内动作时 Tab 链会膨胀到数百站、
-						// 把分页与槽位本身淹没；菜单键盘契约要求分页少数几站可达、
-						// 网格末位循环回退落在槽位按钮上。行内动作因此不进 Tab 链
-						// （指针可点）——键盘玩家改用文件管理器通用的 F2/Delete
-						// 快捷键在聚焦槽位上触发同一流程（见 slotKeyDown）。
-						tabIndex={-1}
-						aria-label={t('重命名存档')}
-						onClick={(event) => {
-							event.stopPropagation()
-							setEditing(name)
-							setEditLabel(entry.label ?? '')
-						}}
-					>
-						<Pencil size={13} strokeWidth={1.8} aria-hidden="true" />
-					</Button>
+				) : (
+					<b className="play-save-title" title={label}>
+						{label}
+					</b>
 				)}
-				{onDelete && (
+				<time dateTime={entry.savedAt}>{formatSaveTime(entry.savedAt)}</time>
+				<div className="play-save-actions">
 					<Button
-						variant="unstyled"
-						type="button"
-						className="play-save-action"
-						tabIndex={-1}
-						aria-label={t('删除存档')}
-						onClick={(event) => {
-							event.stopPropagation()
-							setDeleteTarget(slot)
-						}}
+						icon={FolderOpen}
+						size="sm"
+						onClick={() => onSlot(slot, false)}
+						onKeyDown={slotKeyDown(slot, entry)}
 					>
-						<Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
+						{t('读取')}
 					</Button>
-				)}
-			</span>
+					{view === 'save' && (
+						<Button size="sm" variant="ghost" onClick={() => onSlot(slot)}>
+							{t('覆盖保存')}
+						</Button>
+					)}
+					{onRename && (
+						<IconButton
+							icon={Pencil}
+							label={t('重命名存档')}
+							tabIndex={-1}
+							onClick={() => {
+								setEditing(name)
+								setEditLabel(entry.label ?? '')
+							}}
+						/>
+					)}
+					{onDelete && (
+						<IconButton
+							icon={Trash2}
+							label={t('删除存档')}
+							tabIndex={-1}
+							onClick={() => setDeleteTarget(slot)}
+						/>
+					)}
+				</div>
+			</article>
 		)
 	}
-	const quickSlot: SaveSlot = { kind: 'quick' }
+
 	const quickEntry = progress.saves.find((entry) => entry.slot.kind === 'quick')
+	const manual = Array.from({ length: slotsPerPage }, (_, offset) => {
+		const slot = { kind: 'manual', slot: start + offset + 1 } as const
+		const entry = progress.saves.find(
+			({ slot: saved }) => saved.kind === 'manual' && saved.slot === slot.slot,
+		)
+		return { slot, entry }
+	})
+	// 首个空位是「新存档」，其余空位仍可按原编号直接存入。
+	const [first, ...empty] = manual.filter((item) => !item.entry)
 	return (
-		<>
+		<div className="play-saves">
 			{failure && <ErrorNotice error={failure} />}
 			{page === 0 && (
-				<div className="play-quicksave-strip">
-					<Button
-						variant="unstyled"
-						type="button"
-						className="play-action play-focus-skip"
-						aria-label={view === 'save' ? t('快速存档') : t('快速读档')}
-						disabled={view === 'load' && !quickEntry}
-						onClick={() => onSlot(quickSlot)}
-						onKeyDown={slotKeyDown(quickSlot, quickEntry)}
-					>
-						{thumbnails[slotKey(quickSlot)] ? (
-							<img
-								src={thumbnails[slotKey(quickSlot)]}
-								width={480}
-								height={270}
-								alt={t('快速存档缩略图')}
-							/>
-						) : (
-							<span className="play-save-empty">
-								<BookmarkPlus size={22} strokeWidth={1.8} aria-hidden="true" />
-							</span>
-						)}
-						<span className="play-quicksave-badge">
-							<BookmarkPlus size={12} strokeWidth={1.8} aria-hidden="true" />
-							{t('快速')}
-						</span>
-						<span className="play-save-title">
-							{quickEntry
-								? [quickEntry.label, slotMeta(quickEntry)]
-										.filter(Boolean)
-										.join(' · ')
-								: view === 'save'
-									? t('快速存档')
-									: t('暂无快速存档')}
-						</span>
-						{quickEntry ? (
-							<time dateTime={quickEntry.savedAt}>
-								{formatSaveTime(quickEntry.savedAt)}
-							</time>
-						) : (
-							<span className="play-save-meta">—</span>
-						)}
-					</Button>
-					{quickEntry && slotActions(quickSlot, quickEntry)}
+				<>
+					<h3>{t('快速存档')}</h3>
+					<div className="play-save-grid">
+						{card({ kind: 'quick' }, quickEntry)}
+					</div>
+				</>
+			)}
+			<h3>{t('手动存档')}</h3>
+			<div className="play-save-grid">
+				{first && card(first.slot)}
+				{manual.map(({ slot, entry }) => entry && card(slot, entry))}
+			</div>
+			{empty.length > 0 && (
+				<div className="play-empty-slots">
+					{empty.map(({ slot }) => (
+						<Button
+							key={slot.slot}
+							className="play-save-slot"
+							size="sm"
+							variant="ghost"
+							disabled={view === 'load'}
+							icon={Plus}
+							aria-label={
+								view === 'save'
+									? t('存入存档 {{index}}', { index: slot.slot })
+									: t('读取存档 {{index}}', { index: slot.slot })
+							}
+							onClick={() => onSlot(slot)}
+						>
+							{t('存档 {{index}}', { index: slot.slot })}
+						</Button>
+					))}
 				</div>
 			)}
-			<div className="play-save-grid">
-				{Array.from({ length: slotsPerPage }, (_, offset) => {
-					const index = start + offset
-					const slot: SaveSlot = { kind: 'manual', slot: index + 1 }
-					const name = slotKey(slot)
-					const entry = progress.saves.find(
-						(entry) => slotKey(entry.slot) === name,
-					)
-					return (
-						<div key={name} className="play-save-slot">
-							<Button
-								className="play-action"
-								variant="unstyled"
-								type="button"
-								aria-label={
-									view === 'save'
-										? t('存入存档 {{index}}', { index: index + 1 })
-										: t('读取存档 {{index}}', { index: index + 1 })
-								}
-								disabled={view === 'load' && !entry}
-								onClick={() => onSlot(slot)}
-								onKeyDown={slotKeyDown(slot, entry)}
-							>
-								{thumbnails[name] ? (
-									<img
-										src={thumbnails[name]}
-										width={480}
-										height={270}
-										alt={t('存档 {{index}} 缩略图', { index: index + 1 })}
-									/>
-								) : (
-									<span className="play-save-empty">
-										<Save size={22} strokeWidth={1.8} aria-hidden="true" />
-									</span>
-								)}
-								<span className="play-save-title">
-									{entry ? slotMeta(entry) : t('空存档位')}
-								</span>
-								<span className="play-save-excerpt">
-									{entry?.label ?? t('存档 {{index}}', { index: index + 1 })}
-								</span>
-								{entry ? (
-									<time dateTime={entry.savedAt}>
-										{formatSaveTime(entry.savedAt)}
-									</time>
-								) : (
-									<span className="play-save-meta">—</span>
-								)}
-							</Button>
-							{entry && slotActions(slot, entry)}
-						</div>
-					)
-				})}
-			</div>
 			<nav className="play-save-pages" aria-label={t('存档分页')}>
 				<Button
 					variant="unstyled"
@@ -510,7 +508,7 @@ export function ProgressPanel({
 					<ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
 				</Button>
 			</nav>
-			{view === 'load' && legacySaves && (
+			{legacySaves && (
 				<LegacySavePanel
 					key={workId}
 					workId={workId}
@@ -531,6 +529,6 @@ export function ProgressPanel({
 					onCancel={() => setDeleteTarget(null)}
 				/>
 			)}
-		</>
+		</div>
 	)
 }

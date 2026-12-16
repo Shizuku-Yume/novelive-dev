@@ -3,6 +3,8 @@
 	position: relative;
 	display: inline-flex;
 	width: fit-content;
+	max-width: 100%;
+	min-width: 0;
 }
 
 .compactSelect {
@@ -12,9 +14,7 @@
 	width: 100%;
 	padding: var(--space-px-7) calc(var(--space-px-10) + var(--space-px-20))
 		var(--space-px-7) var(--space-px-10);
-	border: 1px solid var(--hairline-strong);
 	border-radius: var(--radius-control);
-	background: var(--white-60);
 	color: var(--color-on-surface);
 	font-family: var(--font-body);
 	font-size: var(--text-13);

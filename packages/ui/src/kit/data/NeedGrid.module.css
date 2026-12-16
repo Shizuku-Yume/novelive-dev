@@ -1,4 +1,4 @@
-/* 「需要你」事项网格：auto-fit 卡网格铺满整行、右侧不留空轨道，窄面板不溢出 */
+/* 「需要你」：单项保持卡片宽，多项最多三列，窄面板自动换行。 */
 
 .root {
 	display: flex;
@@ -15,19 +15,27 @@
 .grid {
 	display: grid;
 	grid-template-columns: repeat(
-			auto-fit,
-			minmax(min(var(--pane-w-260), 100%), 1fr)
+			auto-fill,
+			minmax(
+				min(
+					100%,
+					max(var(--pane-w-240), calc(100% / 3 - var(--space-4) * 2 / 3))
+				),
+				1fr
+			)
 		);
 	gap: var(--space-4);
 }
 
 .grid[data-count="single"] {
-	grid-template-columns: minmax(0, var(--pane-w-420));
+	grid-template-columns: minmax(0, var(--pane-w-340));
 }
 
 .card {
 	display: grid;
-	gap: var(--space-3);
+	gap: var(--space-4);
+	align-content: start;
+	text-align: start;
 }
 
 .top {
@@ -41,9 +49,8 @@
 .role {
 	flex: 1;
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	font-weight: 700;
+	overflow-wrap: anywhere;
 }
 
 .body {
@@ -53,8 +60,9 @@
 }
 
 .title {
-	font-weight: 500;
+	font-weight: 700;
 	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
 
 .title.urgent {
@@ -62,6 +70,8 @@
 }
 
 .detail {
+	margin: 0;
+	overflow-wrap: anywhere;
 	font-size: var(--text-13);
 	line-height: 1.6;
 	color: var(--color-on-surface-variant);

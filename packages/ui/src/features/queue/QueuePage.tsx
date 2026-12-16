@@ -2,7 +2,7 @@ import type {
 	CrewOverviewDto,
 	CrewQueueSnapshotDto,
 } from '@novelive/creator/contract'
-import { ChevronRight, CircleStop, ListOrdered, Play } from 'lucide-react'
+import { ChevronRight, CircleStop, ListOrdered, Moon, Play } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type HumanizedError, humanizeError } from '../../format/errors'
@@ -12,6 +12,7 @@ import {
 	ConfirmDialog,
 	CREW_ROLE_META,
 	ErrorNotice,
+	IconButton,
 	ProgressMeter,
 	RoleAvatar,
 	Skeleton,
@@ -95,11 +96,12 @@ function QueueRow({
 	const title = row.title ?? info?.title ?? t('未命名作品')
 	const stopped = state === 'paused' || row.manualStop
 	const failed = state === 'needs_attention' || state === 'waiting_confirm'
+	const status = stopped ? t('已停止') : label[state]
 	const reasonText = reason && t(display(reason))
 	const rawDetail = unknown.length
 		? row.resumeAction === 'others' && t('未确认的请求不会重发。')
 		: [
-				reasonText !== label[state] && reasonText,
+				reasonText !== status && reasonText,
 				stopped && row.productionRequested && t('继续制作后执行'),
 				!reason && row.resumeRequired && t('制作中断，请继续制作。'),
 				!reason &&
@@ -131,15 +133,14 @@ function QueueRow({
 		</Button>
 	)
 	const priorities = info && info.totals.total > 0 && state !== 'done' && (
-		<Button
-			variant="ghost"
+		<IconButton
 			size="sm"
+			variant={chapters ? 'secondary' : 'ghost'}
 			icon={ListOrdered}
+			label={t('章节优先')}
 			aria-expanded={chapters}
 			onClick={() => showChapters(!chapters)}
-		>
-			{t('章节优先')}
-		</Button>
+		/>
 	)
 	const details = (
 		<>
@@ -213,7 +214,7 @@ function QueueRow({
 	)
 	if (active) {
 		return (
-			<Card className={styles.active} data-testid="queue-work">
+			<Card className={styles.active} padding="none" data-testid="queue-work">
 				<div className={styles.activeCover}>
 					<WorkCover seed={workId} title={title} compact size="fill" />
 				</div>
@@ -227,7 +228,7 @@ function QueueRow({
 						>
 							{title}
 						</Button>
-						<StatusWord>{label[state]}</StatusWord>
+						<StatusWord>{status}</StatusWord>
 					</div>
 					{members?.map((member) => (
 						<div
@@ -271,50 +272,61 @@ function QueueRow({
 		)
 	}
 	return (
-		<Card className={styles.entry} data-testid="queue-work">
-			{handle}
-			<WorkCover seed={workId} title={title} size="sm" />
-			<div className={styles.identity}>
-				<Button
-					variant="unstyled"
-					className={styles.name}
-					disabled={!info}
-					onClick={go}
-				>
-					{title}
-				</Button>
-				{priorities}
-				{rawDetail && (
-					<span
-						className={failed ? styles.warn : styles.dim}
-						data-testid="queue-reason"
+		<Card className={styles.entry} padding="none" data-testid="queue-work">
+			<div className={styles.entryLead}>
+				{handle}
+				<WorkCover seed={workId} title={title} size="sm" />
+				<div className={styles.identity}>
+					<Button
+						variant="unstyled"
+						className={styles.name}
+						disabled={!info}
+						onClick={go}
 					>
-						{rawDetail}
-					</span>
-				)}
-				{error && <ErrorNotice error={{ message: error.message }} />}
-			</div>
-			{info && (
-				<div className={styles.progress}>
-					<ProgressMeter
-						size="sm"
-						value={info.totals.published}
-						max={info.totals.total}
-						ariaLabel={t('已发布')}
-					/>
-					<span className="tabular-nums">
-						{t('{{published}} / {{total}} 章', info.totals)}
-					</span>
+						{title}
+					</Button>
+					{rawDetail && (
+						<span
+							className={failed ? styles.warn : styles.dim}
+							data-testid="queue-reason"
+						>
+							{rawDetail}
+						</span>
+					)}
 				</div>
-			)}
+			</div>
+			<div className={styles.progress}>
+				{info && (
+					<>
+						<ProgressMeter
+							size="sm"
+							value={info.totals.published}
+							max={info.totals.total}
+							ariaLabel={t('已发布')}
+						/>
+						<span className="tabular-nums">
+							{t('{{published}} / {{total}} 章', info.totals)}
+						</span>
+					</>
+				)}
+			</div>
 			<StatusWord
-				tone={failed ? 'danger' : 'neutral'}
+				tone={failed && !stopped ? 'danger' : 'neutral'}
 				className={styles.status}
 			>
-				{label[state]}
+				{status}
 			</StatusWord>
 			<div className={styles.tools}>
-				{state === 'queued' && stop}
+				{priorities}
+				{state === 'queued' && (
+					<IconButton
+						size="sm"
+						icon={CircleStop}
+						label={t('立即停止')}
+						disabled={busy}
+						onClick={() => run(() => queueCommand('crew.stop', { workId }))}
+					/>
+				)}
 				{row.resumeAction ? (
 					<Button
 						size="sm"
@@ -351,6 +363,11 @@ function QueueRow({
 					</Button>
 				)}
 			</div>
+			{error && (
+				<div className={styles.chapters}>
+					<ErrorNotice error={{ message: error.message }} />
+				</div>
+			)}
 			{details}
 		</Card>
 	)
@@ -429,11 +446,19 @@ export function QueuePage({
 			) : (
 				<div className={styles.sections}>
 					{error && <ErrorNotice error={{ message: error.message }} />}
-					{active && (
+					{active ? (
 						<section aria-label={t('当前占用制作槽的作品')}>
 							<QueueRow row={active} key={active.workId} active {...common} />
 						</section>
-					)}
+					) : queue.slotState === 'idle' ? (
+						<Card className={styles.idle} padding="none">
+							<Moon size={16} aria-hidden="true" />
+							<strong>{t('制作组空闲')}</strong>
+							{!queue.entries.length && (
+								<span className={styles.dim}>{t('没有排队的作品')}</span>
+							)}
+						</Card>
+					) : null}
 					{waiting.length > 0 && (
 						<section>
 							<div className={styles.sectionHead}>
@@ -492,7 +517,6 @@ export function QueuePage({
 								</section>
 							),
 					)}
-					{!queue.entries.length && <p>{t('没有排队的作品')}</p>}
 				</div>
 			)}
 		</StandardPage>

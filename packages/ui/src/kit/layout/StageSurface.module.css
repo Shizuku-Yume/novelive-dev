@@ -1,12 +1,9 @@
 .surface {
-	--stage-dialogue-height: 24%;
-	--stage-paper-ratio: 88%;
-	--stage-paper-width: 1060px;
-	--stage-paper-height: 124px;
 	position: absolute;
 	inset: 0;
 	overflow: hidden;
 }
+
 .surface :global(.nl-player-stage),
 .surface :global(.nl-player-overlay) {
 	position: absolute;
@@ -27,17 +24,6 @@
 	pointer-events: none;
 }
 
-.surface :global(.nl-player-name) {
-	color: var(--color-primary);
-	font-weight: 700;
-	margin-bottom: var(--space-2);
-}
-
-.surface :global(.nl-player-textbox)[data-kind="inner"] {
-	font-style: normal;
-	color: var(--color-on-surface-variant);
-}
-
 .surface :global(.nl-player-caption) {
 	align-self: center;
 	padding: var(--space-6);
@@ -47,10 +33,6 @@
 
 .surface[data-ui-hidden="true"] :global(.nl-player-overlay) {
 	visibility: hidden;
-	opacity: 0;
-}
-.surface :global(.nl-player-stage) > div:first-child {
-	clip-path: none;
 }
 
 .surface :global(.nl-text-viewport) {
@@ -58,191 +40,117 @@
 	text-wrap: pretty;
 }
 
-/* ruby 注音凸出在基字字形上方，而 Chromium 不会为注音撑大行盒，
-   注音因此会越过翻页裁剪边界。给 ruby 元素更大的行高，把注音
-   收进自己的行盒内，让翻页裁剪始终把整行（含注音）留在窗口内；
-   普通行的 strut 仍是 1.8，不受此规则影响。 */
+/* 将注音也收进分页行盒，不裁掉凸出基字的 ruby。 */
 .surface :global(.nl-text-viewport) ruby {
 	line-height: 2;
 }
 
+/* 只让出会话旁的阅读区，不改变舞台、画布或底部渐变的宽度。
+   渲染器按文本盒的上下内边距计算可分页高度，长句可向上撑开。 */
 .surface :global(.nl-player-textbox) {
+	--dialogue-height: clamp(var(--tile-redraw-w), 24vh, var(--pane-w-280));
+	--fade-height: clamp(var(--space-7), 12vh, var(--tile-expression));
+	--dialogue-gap: 17%;
+	--dialogue-end: calc(var(--dialogue-gap) + var(--play-hud-end, 0px));
+	--footer-height: calc(
+		var(--control-h-sm) +
+		var(--space-3) +
+		var(--space-px-20)
+	);
+	--dialogue-alpha: calc(var(--player-dialogue-opacity) * 100%);
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	justify-content: flex-start;
 	width: 100%;
-	min-height: var(--stage-dialogue-height);
-	padding: 4.5vh 8% var(--space-8);
-	background: linear-gradient(
-		180deg,
-		transparent 0%,
-		color-mix(in srgb, var(--stage-scrim) 82%, var(--color-primary)) 28%,
-		color-mix(
-				in srgb,
-				var(--stage-frame) calc(var(--player-dialogue-opacity, 0.9) * 100%),
-				transparent
-			)
-			100%
+	min-height: calc(
+		var(--fade-height) +
+		var(--dialogue-height) +
+		var(--footer-height)
 	);
-	box-shadow: none;
-	color: color-mix(in srgb, var(--stage-ink) 90%, transparent);
-	font-family: var(--font-display);
-	font-size: var(--player-font-size);
-	line-height: 1.85;
-	text-shadow: 0 1px 2px
-		color-mix(in srgb, var(--stage-ink-shadow) 45%, transparent);
-	animation: nl-box-in 0.32s var(--ease-out) both;
+	padding: var(--fade-height) var(--dialogue-end) var(--footer-height)
+		var(--dialogue-gap);
+	background: linear-gradient(
+		to top,
+		color-mix(in srgb, var(--stage-frame) var(--dialogue-alpha), transparent),
+		color-mix(in srgb, var(--stage-scrim) var(--dialogue-alpha), transparent)
+			60%,
+		transparent
+	);
+	color: var(--stage-text);
 }
 
-.surface :global(.nl-player-textbox):has(:global(.nl-player-name))::after {
-	content: "";
-	position: absolute;
-	top: 15%;
-	left: 11%;
-	right: 11%;
-	height: var(--space-px-1);
-	background: linear-gradient(
-		90deg,
-		transparent,
-		color-mix(in srgb, var(--color-primary) 40%, transparent) 30%,
-		color-mix(in srgb, var(--color-primary) 40%, transparent) 70%,
-		transparent
+.surface[data-chat-open] :global(.nl-player-textbox) {
+	--dialogue-gap: max(
+		calc(17% - var(--play-hud-end) / 2),
+		calc((100% - var(--play-hud-end)) * 0.07)
 	);
 }
 
 .surface :global(.nl-player-name) {
+	position: relative;
 	align-self: flex-start;
-	margin-inline-start: 11%;
-	margin-bottom: var(--space-3);
-	padding: 0 var(--space-1) var(--space-1);
-	text-shadow:
-		0 1px 2px color-mix(in srgb, var(--stage-ink-shadow) 70%, transparent),
-		0 0 10px color-mix(in srgb, var(--stage-ink-shadow) 50%, transparent);
-	border-bottom: 2px solid var(--color-primary);
-	color: color-mix(in srgb, var(--stage-ink) 98%, transparent);
-	font-family: var(--font-display);
-	font-size: 0.72em;
+	padding-bottom: var(--space-px-6);
+	margin-bottom: var(--space-4);
+	border-bottom: 1px solid
+		color-mix(in srgb, var(--stage-text) 55%, transparent);
+	font-size: var(--text-20);
 	font-weight: 700;
-	letter-spacing: 0.16em;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
 
-.surface :global(.nl-player-textbox)[data-kind="inner"] {
-	color: color-mix(in srgb, var(--stage-ink) 86%, transparent);
-}
-
-.surface[data-dialogue-style="paper"] :global(.nl-player-overlay) {
-	padding-bottom: var(--space-5);
-}
-
-.surface[data-dialogue-style="paper"] :global(.nl-player-textbox) {
-	width: min(var(--stage-paper-ratio), var(--stage-paper-width));
-	min-height: var(--stage-paper-height);
-	padding: var(--space-px-28) var(--space-px-44) var(--space-px-46)
-		var(--space-7);
-	border: var(--glass-border);
-	border-radius: var(--radius-card);
-	background:
-		linear-gradient(
-			172deg,
-			color-mix(
-					in srgb,
-					color-mix(in srgb, var(--stage-ink) 90%, var(--stage-paper-tint)) 94%,
-					transparent
-				)
-				0%,
-			color-mix(
-					in srgb,
-					color-mix(in srgb, var(--stage-ink) 84%, var(--stage-paper-tint))
-						calc(min(var(--player-dialogue-opacity, 0.9) + 0.14, 0.98) * 100%),
-					transparent
-				)
-				100%
-		),
-		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.36 0 0 0 0 0.28 0 0 0 0.055 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-	backdrop-filter: blur(12px) saturate(1.1);
-	box-shadow:
-		inset 0 1px 0 var(--white-80),
-		var(--shadow-glass);
-	color: color-mix(in srgb, var(--stage-ink-shadow) 82%, transparent);
-	text-shadow: none;
-}
-
-.surface[data-dialogue-style="paper"] :global(.nl-text-viewport) {
+.surface :global(.nl-player-textbox) :global(.nl-text-viewport) {
+	--nl-text-line-height: 1.7;
 	width: 100%;
-	height: auto;
+	text-shadow: 0 1px 4px var(--stage-scrim);
 }
 
-/* 字幕卡视觉强调：正文的 1.2 倍，随 --player-font-size 设置按比例缩放
-   （原为写死的 1.5rem，绕过字号设置）。 */
+/* 字幕卡仍随阅读字号等比缩放。 */
 .surface :global(.nl-player-caption) :global(.nl-text-viewport) {
 	font-size: calc(var(--player-font-size) * 1.2);
 }
 
-.surface[data-dialogue-style="paper"] :global(.nl-text-layout) {
+.surface
+	:global(.nl-player-textbox)[data-kind="inner"]
+	:global(.nl-text-viewport) {
+	font-style: italic;
+}
+
+.surface[data-dialogue-style="paper"] :global(.nl-player-textbox) {
+	padding: calc(var(--fade-height) + var(--space-px-20))
+		calc(var(--dialogue-end) + var(--space-5))
+		calc(var(--footer-height) + var(--space-px-20))
+		calc(var(--dialogue-gap) + var(--space-5));
+	color: var(--color-on-surface);
+}
+
+.surface[data-dialogue-style="paper"] :global(.nl-player-textbox)::before {
+	content: "";
 	position: absolute;
-	inset: 0 0 auto;
-}
-
-.surface[data-dialogue-style="paper"] :global(.nl-text-window) {
-	position: relative;
-}
-
-.surface[data-dialogue-style="paper"] :global(.nl-player-textbox)::before,
-.surface[data-dialogue-style="paper"] :global(.nl-player-textbox)::after {
-	display: none;
+	inset: var(--fade-height) var(--dialogue-end) var(--footer-height)
+		var(--dialogue-gap);
+	border-radius: var(--radius-card);
+	background: color-mix(
+		in srgb,
+		var(--surface-raised) var(--dialogue-alpha),
+		transparent
+	);
+	box-shadow: var(--shadow-raised);
 }
 
 .surface[data-dialogue-style="paper"] :global(.nl-player-name) {
-	position: absolute;
-	top: -19px;
-	left: 26px;
-	padding: var(--space-px-7) var(--space-px-22) var(--space-px-6);
-	border: none;
-	border-radius: var(--radius-control);
-	background: var(--color-primary);
-	color: var(--color-on-primary);
-	font-size: 0.5em;
-	line-height: 1.5;
-	letter-spacing: 0.18em;
-	box-shadow: var(--shadow-pop);
+	border-bottom-color: var(--hairline-strong);
 }
 
 .surface[data-dialogue-style="paper"]
-	:global(.nl-player-textbox)[data-kind="inner"] {
-	color: color-mix(in srgb, var(--stage-ink-shadow) 62%, transparent);
+	:global(.nl-player-textbox)
+	:global(.nl-text-viewport) {
+	text-shadow: none;
 }
 
-@keyframes nl-box-in {
-	from {
-		opacity: 0;
+@media (max-width: 700px) {
+	.surface :global(.nl-player-textbox) {
+		--dialogue-gap: 9.52%;
+		--dialogue-height: var(--tile-expression);
 	}
-	to {
-		opacity: 1;
-	}
-}
-
-/* ---------- 浅色纸笺：内高光 + 纸张颗粒 ---------- */
-.surface[data-dialogue-style="paper"] :global(.nl-player-textbox) {
-	background-image:
-		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0 0.14 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-		linear-gradient(
-			172deg,
-			color-mix(
-					in srgb,
-					color-mix(in srgb, var(--stage-ink) 90%, var(--stage-paper-tint)) 94%,
-					transparent
-				)
-				0%,
-			color-mix(
-					in srgb,
-					color-mix(in srgb, var(--stage-ink) 84%, var(--stage-paper-tint))
-						calc(min(var(--player-dialogue-opacity, 0.9) + 0.14, 0.98) * 100%),
-					transparent
-				)
-				100%
-		);
-	box-shadow:
-		inset 0 1px 0 var(--white-80),
-		var(--shadow-pop);
 }

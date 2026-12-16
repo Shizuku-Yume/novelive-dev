@@ -4,6 +4,8 @@
 	display: flex;
 	flex-direction: column;
 	height: 100%;
+	width: min(calc(100% - var(--space-6)), var(--container-max));
+	margin-inline: auto;
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
@@ -11,17 +13,12 @@
 
 .header {
 	flex: none;
-	box-sizing: border-box;
-	width: 100%;
-	max-width: var(--container-max);
-	margin-inline: auto;
-	margin-bottom: var(--space-6);
+	margin-bottom: var(--space-7);
 	padding-block-start: calc(
 		var(--space-7) +
 		var(--shell-title-block-offset, 0px)
 	);
-	padding-inline: calc(var(--space-7) + var(--shell-title-inline-offset, 0px))
-		var(--space-7);
+	padding-inline-start: var(--shell-title-inline-offset, 0px);
 }
 
 .backRow {
@@ -30,6 +27,7 @@
 
 .headRow {
 	display: flex;
+	flex-wrap: var(--shell-heading-wrap, nowrap);
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-4);
@@ -41,14 +39,16 @@
 	font-family: var(--font-display);
 	font-size: var(--text-32);
 	font-weight: 700;
-	line-height: 1.35;
+	line-height: 1.4;
 }
 
 .actions {
 	display: flex;
+	flex-wrap: var(--shell-heading-wrap, nowrap);
+	max-width: 100%;
 	flex: none;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-3);
 }
 
 .scroll {
@@ -58,12 +58,7 @@
 }
 
 .content {
-	box-sizing: border-box;
-	width: 100%;
-	max-width: var(--container-max);
-	margin-inline: auto;
-	padding-inline: var(--space-7);
-	padding-bottom: var(--space-7);
+	min-width: 0;
 }
 
 .staticContent {
@@ -75,11 +70,24 @@
 }
 
 @media (max-width: 1399px) {
-	.header {
-		padding-inline: calc(var(--space-5) + var(--shell-title-inline-offset, 0px))
-			var(--space-5);
+	.page {
+		width: calc(100% - var(--space-7));
 	}
-	.content {
-		padding-inline: var(--space-5);
+}
+
+@media (max-width: 900px) {
+	.headRow,
+	.actions {
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-height: 600px) {
+	.header {
+		padding-block-start: calc(
+			var(--space-4) +
+			var(--shell-title-block-offset, 0px)
+		);
+		margin-bottom: var(--space-4);
 	}
 }

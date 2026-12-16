@@ -1,14 +1,7 @@
-import {
-	BookOpen,
-	ChevronLeft,
-	FolderOpen,
-	PencilLine,
-	Save,
-	ScrollText,
-	Settings2,
-} from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { scoped } from '../../../i18n'
 import { Button, ScrollArea } from '../../../kit'
+import { LayerPicker } from '../PlayActions'
 import { ChaptersScreen } from './ChaptersScreen'
 import type { PlayerControlsProps } from './control-types'
 import './controls.css'
@@ -23,6 +16,27 @@ import { usePlayerControlState } from './usePlayerControlState'
 export type { ControlChapter } from './control-types'
 
 const t = scoped('player')
+
+function place({ chapters, controller, currentChapter }: PlayerControlsProps) {
+	const position = controller?.frame().position
+	if (!position || currentChapter.chapterId !== position.chapterId) return
+	const chapter = chapters.findIndex(
+		(item) => item.chapterId === position.chapterId,
+	)
+	const scene = currentChapter.scenes.findIndex(
+		(item) => item.scene.id === position.sceneId,
+	)
+	if (chapter < 0 || scene < 0) return
+	const line = currentChapter.scenes[scene].beats
+		.filter((beat) => beat.line?.type === 'text')
+		.findIndex((beat) => beat.line?.id === position.sentenceId)
+	if (line < 0) return
+	return t('第 {{chapter}} 章 · 第 {{scene}} 场 · 第 {{line}} 句', {
+		chapter: chapter + 1,
+		scene: scene + 1,
+		line: line + 1,
+	})
+}
 
 export function PlayerControls(props: PlayerControlsProps) {
 	const {
@@ -41,7 +55,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 		onChapter,
 		onLibrary,
 		onEditor,
-		editorLinked,
+		project,
 		waiting,
 		awaitingClick,
 		onResume,
@@ -53,7 +67,6 @@ export function PlayerControls(props: PlayerControlsProps) {
 		reread = false,
 		nextChapter,
 		onReplayChapter,
-		onProducer,
 		onCloseProducer,
 	} = props
 	const state = usePlayerControlState(props)
@@ -61,47 +74,16 @@ export function PlayerControls(props: PlayerControlsProps) {
 		state
 	const title =
 		screen === 'menu'
-			? t('系统菜单')
+			? t('播放菜单')
 			: screen === 'settings'
-				? t('设置')
+				? t('游玩设置')
 				: screen === 'save'
-					? t('存档')
-					: screen === 'load'
-						? t('读档')
-						: screen === 'history'
-							? t('历史记录')
-							: t('章节选择')
-	const icon = renderIcon
-	const pageIcon =
-		screen === 'settings'
-			? Settings2
-			: screen === 'save'
-				? Save
-				: screen === 'load'
-					? FolderOpen
+					? t('存读档')
 					: screen === 'history'
-						? ScrollText
-						: BookOpen
-	const canSave =
-		!!window.novelive.host.progress && !!controller?.frame().position
-	const hasQuickSave = progress.saves.some(
-		(entry) => entry.slot.kind === 'quick',
-	)
-	const editorButton = editorLinked ? (
-		<Button
-			className="play-action"
-			variant="unstyled"
-			type="button"
-			disabled={!controller?.frame().position}
-			onClick={() => {
-				const position = controller?.frame().position
-				if (position) onEditor(position)
-			}}
-		>
-			{icon(PencilLine, 17)}
-			{t('在编辑器中打开这里')}
-		</Button>
-	) : null
+						? t('回看记录')
+						: screen === 'layers'
+							? t('选择图层')
+							: t('章节选择')
 	return (
 		<>
 			{state.dialogue && (
@@ -132,30 +114,25 @@ export function PlayerControls(props: PlayerControlsProps) {
 				<QuickBar
 					onCloseProducer={onCloseProducer}
 					state={state}
-					settings={settings}
-					canSave={canSave}
-					hasQuickSave={hasQuickSave}
-					onHistoryStep={onHistoryStep}
-					historyCursor={history.cursor}
+					onWorkPage={onWorkPage}
+					onLibrary={onLibrary}
 				/>
 			)}
 			{screen && (
-				<div
-					className={`play-controls-backdrop ${screen !== 'menu' ? 'play-controls-screen' : ''}`}
-				>
+				<div className="play-controls-backdrop">
 					<Button
 						variant="unstyled"
-						className="play-action play-controls-dismiss"
-						type="button"
+						className="play-controls-dismiss"
+						tabIndex={-1}
 						aria-label={t('关闭菜单')}
 						onClick={() => setScreen(null)}
 					/>
 					<section
 						ref={panel}
-						className={`play-controls-panel ${screen !== 'menu' ? 'play-controls-page' : ''}`}
+						className="play-controls-panel"
 						data-screen={screen}
 						role="dialog"
-						aria-modal={screen !== 'menu' || undefined}
+						aria-modal="true"
 						aria-label={title}
 						onClick={(event) => event.stopPropagation()}
 						onKeyDown={(event) => {
@@ -175,44 +152,49 @@ export function PlayerControls(props: PlayerControlsProps) {
 							}
 						}}
 					>
-						{screen === 'menu' ? (
-							<h2 className="play-menu-title">{workTitle || title}</h2>
-						) : (
-							<header className="play-page-header">
+						<header className="play-page-header">
+							<div className="play-page-context">
 								<Button
-									variant="ghost"
-									icon={ChevronLeft}
+									variant="unstyled"
 									className="play-focus-initial"
+									aria-label={t('返回游戏')}
 									onClick={() => setScreen(null)}
 								>
-									{t('返回游戏')}
+									{renderIcon(ChevronLeft, 14)}
+									{t('播放')}
 								</Button>
-								<h2>
-									{icon(pageIcon, 22)}
-									{title}
-								</h2>
-							</header>
-						)}
-						<ScrollArea style={{ flex: 1, minHeight: 0 }}>
+								<span>
+									{[workTitle, place(props)].filter(Boolean).join(' · ')}
+								</span>
+							</div>
+							<h1>{title}</h1>
+						</header>
+						<ScrollArea
+							key={screen}
+							className="play-pane"
+							viewportClassName="play-pane-content"
+						>
 							{screen === 'menu' ? (
 								<MenuScreen
 									state={state}
-									canSave={canSave}
-									hasQuickSave={hasQuickSave}
-									editorButton={editorButton}
-									onProducer={onProducer}
+									project={project}
+									controller={controller}
+									onEditor={onEditor}
 									onWorkPage={onWorkPage}
 									onLibrary={onLibrary}
 									onRelocate={onRelocate}
 									relocating={relocating}
 								/>
+							) : screen === 'layers' && project ? (
+								<LayerPicker
+									project={project}
+									closeSheet={() => setScreen(null)}
+								/>
 							) : screen === 'settings' ? (
 								<SettingsScreen state={state} settings={settings} />
-							) : screen === 'save' ||
-								screen === 'load' ||
-								screen === 'history' ? (
+							) : screen === 'save' || screen === 'history' ? (
 								<ProgressPanel
-									view={screen}
+									view={screen === 'save' && !state.canSave ? 'load' : screen}
 									workId={workId}
 									progress={progress}
 									history={history}
@@ -222,8 +204,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 									onLoad={onLoad}
 									onDelete={onDelete}
 									onRename={onRename}
-									onSlot={(slot) =>
-										void state.slotAction(slot, screen === 'save')
+									onSlot={(slot, save = screen === 'save') =>
+										void state.slotAction(slot, save)
 									}
 									onHistory={(index) => {
 										state.stopPlayback()

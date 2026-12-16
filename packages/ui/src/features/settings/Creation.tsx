@@ -250,6 +250,8 @@ function Fields(props: FieldProps) {
 						/>
 					),
 				)}
+			</Group>
+			<Group title={t('审稿')}>
 				{bool('fidelityReview', t('忠实度检查'))}
 				{bool('styleReview', t('文风审稿'))}
 			</Group>

@@ -1,21 +1,24 @@
 import {
-	BookmarkCheck,
-	BookmarkPlus,
-	BookOpen,
-	Clapperboard,
+	ChevronLeft,
 	EyeOff,
 	FastForward,
 	FolderOpen,
 	FolderSearch,
 	History,
-	LibraryBig,
-	LogOut,
+	Images,
+	Library,
+	List,
+	type LucideIcon,
+	MessageSquare,
+	Pencil,
 	Play,
 	Save,
-	Settings2,
+	SlidersHorizontal,
+	Zap,
 } from 'lucide-react'
 import { scoped } from '../../../i18n'
 import { Button, Toggle } from '../../../kit'
+import type { PlayerControlsProps } from './control-types'
 import { renderIcon } from './QuickBar'
 import type { PlayerControlState } from './usePlayerControlState'
 
@@ -23,193 +26,129 @@ const t = scoped('player')
 
 export function MenuScreen({
 	state,
-	canSave,
-	hasQuickSave,
-	editorButton,
-	onProducer,
+	project,
+	onEditor,
+	controller,
 	onWorkPage,
 	onLibrary,
 	onRelocate,
 	relocating,
-}: {
+}: Pick<
+	PlayerControlsProps,
+	| 'project'
+	| 'onEditor'
+	| 'controller'
+	| 'onWorkPage'
+	| 'onLibrary'
+	| 'onRelocate'
+	| 'relocating'
+> & {
 	state: PlayerControlState
-	canSave: boolean
-	hasQuickSave: boolean
-	editorButton: React.ReactNode
-	onProducer?: () => void
-	onWorkPage?: () => void
-	onLibrary?: () => void
-	onRelocate?: () => void
-	relocating?: boolean
 }) {
-	const icon = renderIcon
-	const switchRow = (
+	const { setScreen, canSave, hasQuickSave } = state
+	const position = controller?.frame().position
+	const row = (
 		label: string,
-		on: boolean,
-		change: (next: boolean) => void,
-		Icon?: typeof Play,
+		Icon: LucideIcon,
+		action: () => void,
+		disabled?: boolean,
 	) => (
-		<div className="play-control-row">
-			{Icon ? icon(Icon, 17) : null}
-			<span className="play-control-row-label">{label}</span>
-			<Toggle on={on} onChange={change} aria-label={label} />
-		</div>
+		<Button
+			className="play-menu-row"
+			variant="unstyled"
+			disabled={disabled}
+			onClick={action}
+		>
+			{renderIcon(Icon, 18)}
+			{label}
+		</Button>
 	)
+	function ask(role?: 'writer' | 'director') {
+		setScreen(null)
+		project?.ask(undefined, role)
+	}
 	return (
-		<>
-			<Button
-				className="play-action"
-				variant="unstyled"
-				type="button"
-				onClick={() => state.setScreen(null)}
-			>
-				{icon(Play, 17)}
-				{t('返回游戏')}
-			</Button>
-			<Button
-				className="play-action"
-				variant="unstyled"
-				type="button"
-				disabled={!canSave}
-				onClick={() => state.setScreen('save')}
-			>
-				{icon(Save, 17)}
-				{t('存档')}
-			</Button>
-			<Button
-				className="play-action"
-				variant="unstyled"
-				type="button"
-				onClick={() => state.setScreen('load')}
-			>
-				{icon(FolderOpen, 17)}
-				{t('读档')}
-			</Button>
-			<Button
-				className="play-action"
-				variant="unstyled"
-				type="button"
-				onClick={() => state.setScreen('history')}
-			>
-				{icon(History, 17)}
-				{t('历史记录')}
-			</Button>
-			<Button
-				className="play-action"
-				variant="unstyled"
-				type="button"
-				onClick={() => state.setScreen('chapters')}
-			>
-				{icon(BookOpen, 17)}
-				{t('章节')}
-			</Button>
-			<Button
-				className="play-action"
-				variant="unstyled"
-				type="button"
-				onClick={() => state.setScreen('settings')}
-			>
-				{icon(Settings2, 17)}
-				{t('设置')}
-			</Button>
-			{editorButton}
-			{onProducer && (
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					data-testid="player-menu-producer"
-					onClick={() => {
-						state.setScreen(null)
-						onProducer()
-					}}
-				>
-					{icon(Clapperboard, 17)}
-					{t('问制作组')}
-				</Button>
-			)}
-			{onRelocate && (
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					disabled={relocating}
-					onClick={onRelocate}
-				>
-					{icon(FolderSearch, 17)}
-					{relocating ? t('正在记住位置…') : t('记住这个工程位置')}
-				</Button>
-			)}
-			<hr className="play-menu-divider" />
-			{onWorkPage && (
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					onClick={onWorkPage}
-				>
-					{icon(LogOut, 17)}
-					{t('返回作品页')}
-				</Button>
+		<div className="play-menu">
+			{row(t('回看记录'), History, () => setScreen('history'))}
+			{row(t('存读档'), Save, () => setScreen('save'))}
+			{row(t('章节选择'), List, () => setScreen('chapters'))}
+			{row(t('游玩设置'), SlidersHorizontal, () => setScreen('settings'))}
+			{project && (
+				<>
+					<hr className="play-menu-divider" />
+					{row(t('选择图层'), Images, () => setScreen('layers'))}
+					<Button
+						className="play-menu-row"
+						variant="unstyled"
+						data-testid="player-menu-producer"
+						onClick={() => ask()}
+					>
+						{renderIcon(MessageSquare, 18)}
+						{t('问制作组')}
+					</Button>
+					{row(t('问编剧'), MessageSquare, () => ask('writer'))}
+					{row(t('问导演'), MessageSquare, () => ask('director'))}
+					{row(
+						t('去剧本修改'),
+						Pencil,
+						() => {
+							if (position) onEditor(position)
+						},
+						!position,
+					)}
+					{onRelocate &&
+						row(
+							relocating ? t('正在记住位置…') : t('记住这个工程位置'),
+							FolderSearch,
+							onRelocate,
+							relocating,
+						)}
+					{onWorkPage && row(t('返回制作台'), ChevronLeft, onWorkPage)}
+				</>
 			)}
 			{onLibrary && (
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					onClick={onLibrary}
-				>
-					{icon(LibraryBig, 17)}
-					{t('返回书库')}
-				</Button>
+				<>
+					<hr className="play-menu-divider" />
+					{row(t('返回书库'), Library, onLibrary)}
+				</>
 			)}
-			{(onWorkPage || onLibrary) && <hr className="play-menu-divider" />}
+			<hr className="play-menu-divider" />
 			<div className="play-menu-secondary">
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					disabled={!canSave}
-					onClick={() => void state.slotAction({ kind: 'quick' }, true)}
-				>
-					{icon(BookmarkPlus, 17)}
-					{t('快速存档')}
-				</Button>
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					disabled={!hasQuickSave}
-					onClick={() => void state.slotAction({ kind: 'quick' }, false)}
-				>
-					{icon(BookmarkCheck, 17)}
-					{t('快速读档')}
-				</Button>
-				{switchRow(
-					t('自动播放'),
-					state.auto,
-					() => state.setAuto(!state.auto),
-					Play,
+				{row(
+					t('快速存档'),
+					Zap,
+					() => void state.slotAction({ kind: 'quick' }, true),
+					!canSave,
 				)}
-				{switchRow(
-					t('跳过已读'),
-					state.settings.skipRead,
-					() => state.update('skipRead', !state.settings.skipRead),
-					FastForward,
+				{row(
+					t('快速读档'),
+					FolderOpen,
+					() => void state.slotAction({ kind: 'quick' }, false),
+					!hasQuickSave,
 				)}
-				<Button
-					className="play-action"
-					variant="unstyled"
-					type="button"
-					onClick={() => {
-						state.setScreen(null)
-						state.setHidden(true)
-					}}
-				>
-					{icon(EyeOff, 17)}
-					{t('隐藏界面')}
-				</Button>
+				<div className="play-menu-row">
+					{renderIcon(Play, 18)}
+					<span>{t('自动播放')}</span>
+					<Toggle
+						on={state.auto}
+						onChange={state.setAuto}
+						aria-label={t('自动播放')}
+					/>
+				</div>
+				<div className="play-menu-row">
+					{renderIcon(FastForward, 18)}
+					<span>{t('跳过已读')}</span>
+					<Toggle
+						on={state.settings.skipRead}
+						onChange={(on) => state.update('skipRead', on)}
+						aria-label={t('跳过已读')}
+					/>
+				</div>
+				{row(t('隐藏界面'), EyeOff, () => {
+					setScreen(null)
+					state.setHidden(true)
+				})}
 			</div>
-		</>
+		</div>
 	)
 }

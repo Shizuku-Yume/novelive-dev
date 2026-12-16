@@ -139,7 +139,6 @@ async function setup(page: Page, call: Call, wire: Wire, audit: Audit) {
 	await audit.shot(page, 'welcome')
 	await button(page, '继续').click()
 	await button(page, '创作').click()
-	await button(page, '进入书库').click()
 	await button(page, '前往模型设置').waitFor()
 	const library = await call('library.list', {})
 	requireFact(

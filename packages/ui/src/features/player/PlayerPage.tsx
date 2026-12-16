@@ -48,7 +48,7 @@ import { type ControlChapter, PlayerControls } from './controls/PlayerControls'
 import { containsSentence, restoredChapterMode } from './controls/position'
 import { useChapterWait } from './controls/useChapterWait'
 import { LoadSerializer } from './load-serializer'
-import { PlayActions } from './PlayActions'
+import { PlayActions, type PlaybackProject } from './PlayActions'
 import { nearby, stageLayers } from './position'
 import './player.css'
 import {
@@ -967,7 +967,10 @@ function Playback({
 		[version, listLegacy, deleteLegacy],
 	)
 	const isProject = !version && Boolean(id)
-	const currentSnapshot = latest.current
+	const currentSnapshot =
+		latest.current?.position.chapterId === loaded?.chapterId
+			? latest.current
+			: undefined
 	const currentPosition = currentSnapshot?.position
 	const currentChapterTitle = loaded
 		? chapters.find((chapter) => chapter.chapterId === loaded.chapterId)?.title
@@ -998,6 +1001,9 @@ function Playback({
 					...(currentChapterTitle ? { label: currentChapterTitle } : {}),
 				}
 			: undefined
+	const backdrop =
+		currentSnapshot?.stage.cg ?? currentSnapshot?.stage.background?.assetId
+	const scenePath = backdrop && assetPaths.current.get(backdrop)
 	const ask = (
 		focus = producerContextFocus,
 		role:
@@ -1012,7 +1018,26 @@ function Playback({
 			role,
 			page: { workId: id, view: 'player', chapterId: loaded?.chapterId },
 			focus,
+			playback: currentSnapshot && {
+				image: scenePath ? window.novelive.resourceUrl(scenePath) : undefined,
+				speaker: currentSnapshot.stage.text?.displayName,
+				line: rawSentenceText,
+			},
 		})
+	const project: PlaybackProject | undefined =
+		isProject && loaded
+			? {
+					workId: id,
+					chapterId: loaded.chapterId,
+					publicationId: loaded.publicationId,
+					ask,
+					layers: stageLayers(currentSnapshot),
+					image: (assetId) => {
+						const path = assetPaths.current.get(assetId)
+						return path && window.novelive.resourceUrl(path)
+					},
+				}
+			: undefined
 	const edit = (position?: SentenceRef) => {
 		// 剧本的返回按钮和 Esc 都回到这条历史记录；重读位置可能与主线进度不同。
 		navigate('/player', {
@@ -1050,6 +1075,7 @@ function Playback({
 		>
 			<StageSurface
 				className="play-player-surface"
+				data-chat-open={producerOpen || undefined}
 				hidden={!loaded}
 				ref={host}
 				onClickCapture={(event) => {
@@ -1080,12 +1106,8 @@ function Playback({
 					surface={host.current}
 					chapters={chapters}
 					currentChapter={loaded}
-					currentSceneId={
-						currentPosition?.chapterId === loaded.chapterId
-							? currentPosition.sceneId
-							: undefined
-					}
-					editorLinked={isProject}
+					currentSceneId={currentPosition?.sceneId}
+					project={project}
 					onLibrary={() => navigate('/')}
 					onRelocate={
 						!version && manualDirectory.current && id
@@ -1144,7 +1166,6 @@ function Playback({
 					}
 					onReplayChapter={replayChapter}
 					onOverlayChange={setOverlayActive}
-					onProducer={isProject ? () => ask() : undefined}
 					onCloseProducer={
 						isProject && producerOpen ? () => closeWork(id) : undefined
 					}
@@ -1247,17 +1268,13 @@ function Playback({
 					</div>
 				</div>
 			)}
-			{isProject && loaded && !overlayActive && (
+			{project && !overlayActive && (
 				<PlayActions
-					key={loaded.chapterId}
-					workId={id}
-					chapterId={loaded.chapterId}
-					publicationId={loaded.publicationId}
+					key={project.chapterId}
+					project={project}
 					open={producerOpen}
-					ask={ask}
 					close={() => closeWork(id)}
 					edit={() => edit(currentPosition)}
-					layers={stageLayers(currentSnapshot)}
 				/>
 			)}
 		</main>

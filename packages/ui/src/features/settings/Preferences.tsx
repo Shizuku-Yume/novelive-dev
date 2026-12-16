@@ -1,5 +1,5 @@
 import type { ConfigUpdate, MaskedConfig } from '@novelive/creator/contract'
-import { Check, CircleAlert, RotateCcw } from 'lucide-react'
+import { Check, CircleAlert, type LucideIcon, RotateCcw } from 'lucide-react'
 import {
 	createContext,
 	type ReactNode,
@@ -13,8 +13,6 @@ import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
 	Button,
-	Card,
-	KvRow,
 	NumberInput,
 	SegmentedTabs,
 	Slider,
@@ -159,9 +157,7 @@ export function Group({
 	return (
 		<section className={s.group}>
 			{title && <h3 className={s.heading}>{title}</h3>}
-			<Card padding="none" className={s.fields}>
-				{children}
-			</Card>
+			<div className={s.fields}>{children}</div>
 		</section>
 	)
 }
@@ -178,7 +174,6 @@ export function Choice<K extends string>({
 }) {
 	return (
 		<SegmentedTabs<K>
-			size="sm"
 			ariaLabel={label}
 			value={value}
 			items={(Object.keys(options) as K[]).map((key) => ({
@@ -191,28 +186,46 @@ export function Choice<K extends string>({
 }
 export function Row({
 	label,
+	icon: Icon,
+	description,
 	children,
 }: {
-	label: string
+	label: ReactNode
+	icon?: LucideIcon
+	description?: ReactNode
 	children: ReactNode
 }) {
 	return (
-		<KvRow labelWidth="wide" label={label}>
-			<div className={s.end}>{children}</div>
-		</KvRow>
+		<div className={s.settingRow}>
+			{Icon && (
+				<Icon
+					aria-hidden="true"
+					className={s.settingIcon}
+					size={17}
+					strokeWidth={1.8}
+				/>
+			)}
+			<div className={s.grow}>
+				<div className={s.settingName}>{label}</div>
+				{description && <div className={s.description}>{description}</div>}
+			</div>
+			{children}
+		</div>
 	)
 }
 export function Switch({
 	label,
+	icon,
 	on,
 	onChange,
 }: {
 	label: string
+	icon?: LucideIcon
 	on: boolean
 	onChange: (v: boolean) => void
 }) {
 	return (
-		<Row label={label}>
+		<Row label={label} icon={icon}>
 			<Toggle aria-label={label} on={on} onChange={onChange} />
 		</Row>
 	)
@@ -269,7 +282,7 @@ export function RangeCount({
 	onChange: (n: number) => void
 }) {
 	return (
-		<KvRow labelWidth="wide" label={label}>
+		<Row label={label}>
 			<div className={s.rangeCombo}>
 				<Slider
 					className={s.rangeSlider}
@@ -294,7 +307,7 @@ export function RangeCount({
 					}}
 				/>
 			</div>
-		</KvRow>
+		</Row>
 	)
 }
 export function useOperation() {
@@ -316,28 +329,31 @@ export function useOperation() {
 export function Save({
 	save,
 	reset,
-	disabled = false,
+	dirty,
+	valid,
 }: {
 	save: () => Promise<void>
 	reset: () => void
-	disabled?: boolean
+	dirty: boolean
+	valid: boolean
 }) {
 	const { t } = useTranslation('settings')
 	const { busy, run } = useOperation()
 	return (
 		<div className={s.end}>
 			<Button
-				icon={RotateCcw}
+				size="sm"
 				variant="ghost"
-				disabled={busy || disabled}
+				disabled={busy || !dirty}
 				onClick={reset}
 			>
 				{t('还原')}
 			</Button>
 			<Button
 				variant="primary"
+				size="sm"
 				loading={busy}
-				disabled={disabled}
+				disabled={!valid || !dirty}
 				icon={Check}
 				onClick={() => void run(save)}
 			>

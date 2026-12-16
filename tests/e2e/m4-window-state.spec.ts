@@ -27,6 +27,13 @@ test('M4 window bounds persist across launches and validate against the display'
 			env,
 		})
 		await first.firstWindow()
+		await expect
+			.poll(() =>
+				first.evaluate(({ BrowserWindow }) =>
+					BrowserWindow.getAllWindows()[0].getSize(),
+				),
+			)
+			.toEqual([1440, 900])
 		// Resize + move the window to a distinctive spot. The placement write
 		// is debounced in the app, and a freshly mapped frameless window's X11
 		// geometry settles asynchronously — under parallel load the initial

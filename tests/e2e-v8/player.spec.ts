@@ -82,7 +82,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 				page.getByRole('status').filter({ hasText: '读档完成' }),
 			).toBeVisible()
 			await expect(stage).toBeVisible()
-			await button('存档').click()
+			await button('存读档').click()
 			await expect(page.getByAltText('快速存档缩略图')).toBeVisible()
 			await expect(button('返回游戏')).toBeFocused()
 			const sixth = button('存入存档 6')
@@ -94,10 +94,10 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 					),
 				)
 				.toBe(true)
-			await button('存档').click()
+			await button('存读档').click()
 			await expect(page.getByAltText('存档 6 缩略图')).toBeVisible()
 			await shot('player-saves', undefined, () => checkSlots(page))
-			await sixth.press('Delete')
+			await button('读取存档 6').press('Delete')
 			await page
 				.getByTestId('delete-slot')
 				.getByRole('button', { name: '删除', exact: true })
@@ -126,7 +126,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 					),
 				)
 				.toBe(true)
-			await button('读档').click()
+			await button('存读档').click()
 			await expect(page.locator('.play-quicksave-strip')).toContainText('灯下')
 			await button('快速读档').press('Delete')
 			await page
@@ -169,11 +169,11 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 					dialogueStyle: 'paper',
 				})
 			await shot('player-options')
-			await page.getByRole('switch', { name: '全屏' }).click()
+			await button('进入全屏').click()
 			await expect
 				.poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
 				.toBe(true)
-			await page.getByRole('switch', { name: '全屏' }).click()
+			await button('退出全屏').click()
 			await expect
 				.poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
 				.toBe(false)
@@ -341,6 +341,72 @@ test('S43 · 只响应实际交付的当前发布和图层', async () => {
 	)
 })
 
+test('等待下一章时选择的立绘不会带入新章会话', async () => {
+	await onStudio(test.info(), async (page, { workId }) => {
+		const button = (name: string) =>
+			page.getByRole('button', { name, exact: true })
+		await publishV8Chapter(page, workId, {
+			artwork: true,
+			onPlaytest: async () => {
+				await button('试玩').click()
+				for (const sentence of ['0001', '0002']) {
+					await expect(page.locator('.nl-player')).toHaveAttribute(
+						'data-sentence-id',
+						sentence,
+					)
+					await expect(page.locator('.nl-player-text')).toHaveAttribute(
+						'data-text-finished',
+						'true',
+					)
+					await page.keyboard.press('PageDown')
+				}
+				await expect(
+					page.getByRole('heading', { name: /下一章.*雨中的提灯/ }),
+				).toBeVisible()
+				await button('问制作组').click()
+				await button('立绘').click()
+				const tools = page.getByRole('region', { name: '舞台图层' })
+				await expect(tools.getByRole('button', { name: '画师' })).toBeVisible()
+				const { items } = await callCreator(page, 'crew.items', {
+					workId,
+					status: 'open',
+				})
+				const ref = items.find(
+					(item) => item.decisionRef?.decisionKind === 'playtest',
+				)?.decisionRef
+				if (!ref) throw new Error('缺少首章试玩确认')
+				const { publicationId } = await callCreator(
+					page,
+					'workflow.publication',
+					{ workId, chapterId: 'ch0001' },
+				)
+				if (!publicationId) throw new Error('未找到首章发布记录')
+				await callCreator(page, 'session.proposal.resolve', {
+					workId,
+					proposalId: ref.proposalId,
+					gateId: ref.gateId,
+					itemId: ref.itemId,
+					partId: ref.partId,
+					target: ref.target,
+					expectedRevision: ref.resultRevision,
+					decision: 'approve',
+					selection: { publicationId },
+					decisionId: crypto.randomUUID(),
+				})
+				await expect(button('下一章已就绪，点击开始')).toBeVisible()
+				await expect(tools.getByRole('button', { name: '画师' })).toHaveCount(0)
+				await expect(
+					tools.getByRole('button', { name: '美术监修' }),
+				).toHaveCount(0)
+				await tools.getByRole('button', { name: '编剧' }).click()
+				await expect(page.getByTestId('session-compose')).toContainText(
+					'雨中的提灯',
+				)
+			},
+		})
+	})
+})
+
 test('S47 R625 · 目录包不可玩，升级后查看和清理旧版存档', async () => {
 	await onStudio(
 		test.info(),
@@ -423,7 +489,7 @@ test('S47 R625 · 目录包不可玩，升级后查看和清理旧版存档', as
 			await expect(
 				page.getByRole('status').filter({ hasText: '存档成功' }),
 			).toBeVisible()
-			await page.getByRole('button', { name: '读档', exact: true }).click()
+			await page.getByRole('button', { name: '存读档', exact: true }).click()
 			const previous = page.getByRole('region', {
 				name: '旧版本存档',
 				exact: true,

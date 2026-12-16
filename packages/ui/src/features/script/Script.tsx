@@ -920,7 +920,7 @@ function Page({
 				active={active}
 				scenes={scenes}
 				jump={jump}
-				collapseBelow={split || rewrite ? 1440 : undefined}
+				collapseBelow={split || rewrite ? 1600 : undefined}
 				reorder={(next) =>
 					update(
 						next.map((item, index) =>
@@ -935,13 +935,7 @@ function Page({
 						setError(t('本场只有一段，请先调整相邻场次的分界。'))
 				}}
 			/>
-			<Pane
-				viewportTestId="script-viewport"
-				contentClassName={s.editor}
-				collapsedAside={
-					!split && !rewrite && active && <SceneSource {...aside} compact />
-				}
-			>
+			<Pane viewportTestId="script-viewport" contentClassName={s.editor}>
 				<ReadingColumn width={820}>
 					{error && <ErrorNotice error={{ message: error }} />}
 					{!active && (
@@ -950,7 +944,11 @@ function Page({
 							<Button onClick={back}>{t('返回制作台')}</Button>
 						</div>
 					)}
-					<div inert={busy}>
+					<div
+						className={s.chapter}
+						data-inline-scenes={split || !!rewrite}
+						inert={busy}
+					>
 						{scenes.map((scene, index) => (
 							<section
 								key={scene.sceneId}
@@ -961,7 +959,7 @@ function Page({
 								}}
 								data-testid="scene"
 							>
-								<div className={s.tools}>
+								<header className={s.sceneHeader}>
 									<h2 className={s.title}>
 										{t('第 {{n}} 场', { n: index + 1 })} · {scene.title}
 									</h2>
@@ -981,7 +979,8 @@ function Page({
 									>
 										{t('讨论这一场')}
 									</Button>
-								</div>
+								</header>
+								<SceneSource {...aside} scene={scene} compact />
 								{preview && active === scene ? (
 									<Preview
 										editor={editor}

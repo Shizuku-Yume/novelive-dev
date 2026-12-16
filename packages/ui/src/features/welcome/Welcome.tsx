@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { localeNames, locales, setLocale } from '../../i18n'
-import { Button, Card, ScrollArea, Stepper } from '../../kit'
+import { Button, Card, ScrollArea, Spinner, Stepper } from '../../kit'
 import { completeOnboarding, type WelcomePath } from './api'
 import styles from './Welcome.module.css'
 
@@ -23,19 +23,19 @@ export function Welcome({
 }) {
 	const { t, i18n } = useTranslation('welcome')
 	const [step, setStep] = useState(0)
-	const [path, setPath] = useState<WelcomePath>('create')
-	const [saving, setSaving] = useState(false)
+	const [pending, setPending] = useState<WelcomePath>()
+	const saving = pending !== undefined
 	const descriptionId = useId()
 	const navigate = useNavigate()
 	const finish = async (choice: WelcomePath) => {
-		setSaving(true)
+		setPending(choice)
 		try {
 			const language = locales.find((code) => code === i18n.language) ?? 'zh-CN'
 			const saved = await completeOnboarding(language, choice)
 			onConfig(saved)
 			navigate('/', { replace: true })
 		} finally {
-			setSaving(false)
+			setPending(undefined)
 		}
 	}
 
@@ -92,7 +92,7 @@ export function Welcome({
 							<fieldset
 								className={styles.options}
 								aria-label={step === 0 ? t('选择界面语言') : purpose}
-								disabled={saving}
+								disabled={saving || (step === 1 && !ready)}
 							>
 								{step === 0
 									? locales.map((code) => (
@@ -119,15 +119,19 @@ export function Welcome({
 												className={styles.option}
 												aria-label={title}
 												aria-describedby={`${descriptionId}-${id}`}
-												aria-pressed={path === id}
-												onClick={() => setPath(id)}
+												aria-busy={pending === id}
+												onClick={() => void finish(id)}
 											>
 												<span className={styles.pedestal}>
-													<Icon
-														size={24}
-														strokeWidth={1.8}
-														aria-hidden="true"
-													/>
+													{pending === id ? (
+														<Spinner size={24} />
+													) : (
+														<Icon
+															size={24}
+															strokeWidth={1.8}
+															aria-hidden="true"
+														/>
+													)}
 												</span>
 												<strong>{title}</strong>
 												<span id={`${descriptionId}-${id}`}>{detail}</span>
@@ -156,24 +160,14 @@ export function Welcome({
 									</Button>
 								</>
 							) : (
-								<>
-									<Button
-										variant="unstyled"
-										className={styles.back}
-										disabled={saving}
-										onClick={() => setStep(0)}
-									>
-										{t('上一步')}
-									</Button>
-									<Button
-										variant="primary"
-										disabled={!ready}
-										loading={saving}
-										onClick={() => void finish(path)}
-									>
-										{t('进入书库')}
-									</Button>
-								</>
+								<Button
+									variant="unstyled"
+									className={styles.back}
+									disabled={saving}
+									onClick={() => setStep(0)}
+								>
+									{t('上一步')}
+								</Button>
 							)}
 						</div>
 					</Card>

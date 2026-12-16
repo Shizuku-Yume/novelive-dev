@@ -53,5 +53,8 @@
 	"原书插图": "Original illustrations",
 	"原样重试": "Retry as is",
 	"怎么处理": "How to proceed",
-	"占位图": "Placeholder"
+	"占位图": "Placeholder",
+	"第 {{n}} 场": "Scene {{n}}",
+	"本场画面": "In this scene",
+	"查看最新失败": "View latest failure"
 }

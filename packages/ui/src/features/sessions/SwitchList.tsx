@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
+	CREW_ROLE_IDS,
 	CREW_ROLE_META,
 	RoleAvatar,
 	ScrollArea,
@@ -29,9 +30,11 @@ async function list(workId: string) {
 export function SwitchList({
 	workId,
 	sessionId,
+	onReturn,
 }: {
 	workId: string
 	sessionId?: string
+	onReturn: () => void
 }) {
 	const { open } = useSessions()
 	const { t } = useTranslation('sessions')
@@ -42,13 +45,21 @@ export function SwitchList({
 			setError(humanizeError(reason).message),
 		)
 	}, [workId])
-	const groups = [
-		t('待处理或出错'),
-		t('运行中'),
-		t('已中断'),
-		t('历史'),
-		t('专项讨论'),
-	]
+	const chapters = new Map(
+		data?.volumes.flatMap((volume) =>
+			volume.works
+				.filter((work) => work.workId === workId)
+				.flatMap((work) =>
+					work.chapters.map(
+						(chapter) =>
+							[
+								chapter.chapterId,
+								{ title: chapter.title, volume: volume.title },
+							] as const,
+					),
+				),
+		),
+	)
 	const domains = {
 		style: t('画风'),
 		location: t('地点'),
@@ -56,53 +67,59 @@ export function SwitchList({
 		chapter: t('章节插图'),
 		cg: t('章节插图'),
 	}
-	function group(row: SessionSummaryDto) {
-		if (row.anchorKind === 'rule_topic') return groups[4]
-		if (
-			row.status === 'waiting_confirm' ||
-			row.status === 'error' ||
-			row.pendingConfirmCount
-		)
-			return groups[0]
-		if (row.status === 'running') return groups[1]
-		if (row.status === 'interrupted') return groups[2]
-		return groups[3]
-	}
 	function domain({ anchorKind, anchorId, role }: SessionSummaryDto) {
+		if (anchorKind === 'rule_topic') return t('专项讨论')
 		if (role === 'painter' || role === 'art_supervisor')
 			return domains[anchorKind as keyof typeof domains] ?? t('其他素材')
 		if (anchorKind === 'chapter')
-			return (
-				data?.volumes.find((volume) =>
-					volume.works.some(
-						(w) =>
-							w.workId === workId &&
-							w.chapters.some((ch) => ch.chapterId === anchorId),
-					),
-				)?.title ?? t('历史章节')
-			)
-		return ''
+			return chapters.get(anchorId)?.volume ?? t('历史章节')
+		return CREW_ROLE_META[role].label
+	}
+	// session.list 按更新时间倒序。每个职务保留最近会话，当前和有待办的对话始终在外面。
+	const recent: SessionSummaryDto[] = []
+	const history = new Map<string, SessionSummaryDto[]>()
+	const roles = new Set<SessionSummaryDto['role']>()
+	for (const row of data?.sessions ?? []) {
+		if (
+			recent.length < CREW_ROLE_IDS.length ||
+			!roles.has(row.role) ||
+			row.sessionId === sessionId ||
+			row.pendingConfirmCount ||
+			(row.status !== 'done' && row.status !== 'idle')
+		) {
+			recent.push(row)
+			roles.add(row.role)
+		} else {
+			const key = domain(row)
+			const section = history.get(key) ?? []
+			section.push(row)
+			history.set(key, section)
+		}
 	}
 	const statusLabels = {
+		done: { text: t('已交付'), tone: 'neutral' as const },
 		running: { text: t('运行中'), tone: 'accent' as const },
 		waiting_confirm: { text: t('待确认'), tone: 'warning' as const },
 		interrupted: { text: t('已中断'), tone: 'neutral' as const },
 		error: { text: t('出错'), tone: 'danger' as const },
 	}
 	function entry(row: SessionSummaryDto) {
-		const chapter = data?.volumes
-			.flatMap((v) => v.works)
-			.find((w) => w.workId === workId)
-			?.chapters.find((ch) => ch.chapterId === row.anchorId)
+		const chapter =
+			row.anchorKind === 'chapter' ? chapters.get(row.anchorId) : undefined
 		const roleLabel = CREW_ROLE_META[row.role].label
 		const badge =
-			row.status in statusLabels
-				? statusLabels[row.status as keyof typeof statusLabels]
-				: undefined
+			row.status === 'error'
+				? statusLabels.error
+				: row.pendingConfirmCount
+					? statusLabels.waiting_confirm
+					: row.status === 'idle'
+						? undefined
+						: statusLabels[row.status]
 		return (
 			<SessionListItem
 				key={row.sessionId}
-				leading={<RoleAvatar role={row.role} size="sm" />}
+				testId={`session-row-${row.sessionId}`}
+				leading={<RoleAvatar role={row.role} size="sm" decorative />}
 				active={row.sessionId === sessionId}
 				title={roleLabel}
 				subtitle={
@@ -122,48 +139,34 @@ export function SwitchList({
 							: 'default'
 				}
 				onClick={() =>
-					open({ workId, role: row.role, sessionId: row.sessionId })
+					row.sessionId === sessionId
+						? onReturn()
+						: open({ workId, role: row.role, sessionId: row.sessionId })
 				}
 			/>
 		)
 	}
 	return (
-		<ScrollArea
-			className={s.scroll}
-			viewportClassName={s.listViewport}
-			testId="session-list"
-		>
+		<ScrollArea className={s.scroll} testId="session-list">
 			{error && (
 				<span role="alert" className={s.error}>
 					{error}
 				</span>
 			)}
-			{groups.map((label) => {
-				const rows = data?.sessions.filter((row) => group(row) === label)
-				if (!rows?.length) return null
-				const sections = Array.from(new Set(rows.map(domain)))
-				return (
-					<section key={label} className={s.group}>
-						<h3>{label}</h3>
-						{sections.map((title) => {
-							const entries = rows
-								.filter((row) => domain(row) === title)
-								.map(entry)
-							return title ? (
-								<SessionListItem
-									key={title}
-									title={title}
-									collapsible
-									defaultExpanded
-									details={entries}
-								/>
-							) : (
-								entries
-							)
-						})}
-					</section>
-				)
-			})}
+			{recent.map(entry)}
+			{Array.from(history, ([title, rows]) => (
+				<SessionListItem
+					key={title}
+					title={`${title} · ${rows.length}`}
+					collapsible
+					details={rows.map(entry)}
+				/>
+			))}
+			{data && (
+				<div className={s.history}>
+					{t('会话历史 · {{n}}', { n: data.sessions.length })}
+				</div>
+			)}
 		</ScrollArea>
 	)
 }

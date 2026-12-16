@@ -25,3 +25,10 @@
 .tileActions :where(button):hover:not(:disabled) {
 	background: var(--color-surface-container-highest);
 }
+
+@media (hover: none), (pointer: coarse) {
+	.tileActions {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}

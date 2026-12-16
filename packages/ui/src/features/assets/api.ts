@@ -1,4 +1,4 @@
-import type { CommandOutput } from '@novelive/creator/contract'
+import type { CommandOutput, CrewItem } from '@novelive/creator/contract'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { bible, outline, useJob } from '../review'
@@ -121,4 +121,95 @@ export function useLabels(data: PictureData) {
 		})
 	}
 	return { chapter, label, uses }
+}
+
+type Scene = CommandOutput<'workflow.chapter.chain'>['scenes'][number]
+
+function issuePlacement(data: PictureData, item: CrewItem) {
+	const target = data.targets.find(
+		({ targetId }) => targetId === item.target.id,
+	)
+	const refs = target ? [...target.uses, ...target.sharedUses] : []
+	const chapterIds = new Set(refs.map(({ chapterId }) => chapterId))
+	const chapterId =
+		item.chapterId ??
+		item.ownerRoute.chapterId ??
+		item.ownerRoute.focus?.chapterId ??
+		(chapterIds.size === 1
+			? refs[0].chapterId
+			: chapterIds.size === 0
+				? target?.inputRef.chapterId
+				: undefined)
+	return { chapterId, refs }
+}
+
+export function useIssueLocations(data: PictureData, workId: string) {
+	const { t } = useTranslation('assets')
+	const { fail } = useJob()
+	const [chapters, set] = useState(new Map<string, Scene[]>())
+	useEffect(() => {
+		let live = true
+		const ids = new Set(
+			data.issues.map((item) => issuePlacement(data, item).chapterId),
+		)
+		void Promise.all(
+			data.shape.chapters
+				.filter(({ chapterId }) => ids.has(chapterId))
+				.map(async ({ chapterId }) => {
+					const { scenes } = await call('workflow.chapter.chain', {
+						workId,
+						chapterId,
+					})
+					return [chapterId, scenes] as const
+				}),
+		).then(
+			(rows) => {
+				if (live) set(new Map(rows))
+			},
+			(reason) => {
+				if (live) fail(reason)
+			},
+		)
+		return () => {
+			live = false
+		}
+	}, [data, fail, workId])
+
+	return (item: CrewItem) => {
+		const { refs, chapterId } = issuePlacement(data, item)
+		const chapter = data.shape.chapters.find(
+			(row) => row.chapterId === chapterId,
+		)
+		const sceneId = item.ownerRoute.focus?.sceneId
+		const scenes = chapterId ? chapters.get(chapterId) : undefined
+		const matched =
+			scenes?.flatMap((scene, index) =>
+				(
+					sceneId
+						? scene.sceneId === sceneId
+						: scene.assetIds.includes(item.target.id) ||
+							refs.some(
+								(use) =>
+									use.chapterId === chapterId && use.sceneId === scene.sceneId,
+							)
+				)
+					? [{ scene, number: index + 1 }]
+					: [],
+			) ?? []
+		const location = [
+			chapter?.title,
+			...(matched.length === 1
+				? [t('第 {{n}} 场', { n: matched[0].number })]
+				: matched.length > 1
+					? [t('{{count}} 场', { count: matched.length })]
+					: []),
+		]
+			.filter(Boolean)
+			.join(' · ')
+		return {
+			location,
+			chapterId,
+			sceneIds: matched.map(({ scene }) => scene.sceneId),
+		}
+	}
 }

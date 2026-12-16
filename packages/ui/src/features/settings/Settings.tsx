@@ -42,41 +42,22 @@ export function ThemeControl({
 	changeTheme: (theme: ThemeMode) => Promise<void>
 }) {
 	const { t } = useTranslation('settings')
+	const label = (Icon: typeof Sun, text: string) => (
+		<span className={themeStyles.label} title={text}>
+			<Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+			<span className={themeStyles.accessible}>{text}</span>
+		</span>
+	)
 	return (
 		<SegmentedTabs<ThemeMode>
 			fullWidth
-			size="sm"
 			ariaLabel={t('主题')}
 			value={theme}
 			onChange={(value) => void changeTheme(value)}
 			items={[
-				{
-					value: 'light',
-					label: (
-						<span className={themeStyles.label}>
-							<Sun className={themeStyles.icon} aria-hidden="true" />
-							{t('亮色')}
-						</span>
-					),
-				},
-				{
-					value: 'dark',
-					label: (
-						<span className={themeStyles.label}>
-							<Moon className={themeStyles.icon} aria-hidden="true" />
-							{t('暗色')}
-						</span>
-					),
-				},
-				{
-					value: 'system',
-					label: (
-						<span className={themeStyles.label}>
-							<Monitor className={themeStyles.icon} aria-hidden="true" />
-							{t('跟随系统')}
-						</span>
-					),
-				},
+				{ value: 'light', label: label(Sun, t('亮色')) },
+				{ value: 'dark', label: label(Moon, t('暗色')) },
+				{ value: 'system', label: label(Monitor, t('跟随系统')) },
 			]}
 		/>
 	)

@@ -21,8 +21,6 @@
 	"场景": "Scene",
 	"暂无通知": "No notifications",
 	"开始制作后，在这里查看待确认事项和发布消息。": "Once production starts, check here for approvals and releases.",
-	"{{n}} 待处理": "{{n}} pending",
-	"已处理 · {{n}}": "Handled · {{n}}",
 	"全部标为已读": "Mark all as read",
 	"通知": "Notifications",
 	"书库": "Library",
@@ -33,5 +31,9 @@
 	"画面 {{n}}": "Image {{n}}",
 	"采用所选图片": "Use selected image",
 	"原出图尝试已失效，请查看最新事项。": "That image attempt is no longer active. Check recent items.",
-	"本章审稿重复要求返修，但剧本没有变化。": "The reviewer requested changes again, but this chapter’s script hasn’t changed."
+	"本章审稿重复要求返修，但剧本没有变化。": "The reviewer requested changes again, but this chapter’s script hasn’t changed.",
+	"刚刚": "Just now",
+	"{{n}} 项待处理": "{{n}} pending",
+	"已处理与变更 · {{n}}": "Handled and updates · {{n}}",
+	"{{n}} 项待确认": "{{n}} awaiting confirmation"
 }

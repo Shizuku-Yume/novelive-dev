@@ -22,6 +22,7 @@ export type Target = Pick<
 	proposalId?: string
 	batchId?: string
 	item?: CrewItem
+	playback?: { image?: string; speaker?: string; line?: string }
 }
 export type SessionLink = ComponentType<{
 	workId: string

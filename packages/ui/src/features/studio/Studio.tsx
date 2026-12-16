@@ -47,6 +47,7 @@ import {
 	thumbnail,
 } from './api'
 import { ChapterChain } from './ChapterChain'
+import { actionLabel } from './Crew'
 import s from './Studio.module.css'
 import { type Destination, StudioDialog } from './StudioDialog'
 
@@ -397,7 +398,12 @@ function BoardPage({
 		!hasCurrentStage && preflight.ok
 			? applicableStages.findLastIndex((stage) => stage.status === 'completed')
 			: -1
-	const hasThumbs = filtered.some((row) => Boolean(row.thumbnails[0]))
+	const rowsById = new Map(rows.map((row) => [row.chapterId, row]))
+	const showAssets = needs.some((item) => item.sourceKind === 'asset_failure')
+	const preparing =
+		overview.preparation.some(({ status }) =>
+			['running', 'failed', 'waiting'].includes(status),
+		) && applicableStages.find((stage) => stage.status === 'current')
 	const showProductionControl = stop || (!unknown && (stopped || preflight.ok))
 	return (
 		<WorkbenchPage
@@ -500,6 +506,44 @@ function BoardPage({
 			<Pane scroll={false} padding="none">
 				<ScrollArea className={s.scroll} viewportTestId="board-scroll">
 					<ReadingColumn width="board" className={s.board}>
+						{needs.length > 0 && (
+							<NeedGrid
+								testId="needs"
+								heading={t('需要你')}
+								items={needs.map((item) => {
+									const role = owner(item)
+									const chapterId = item.chapterId ?? item.ownerRoute.chapterId
+									const chapter = chapterId
+										? rowsById.get(chapterId)
+										: undefined
+									const review = item.sourceKind === 'review_recovery'
+									return {
+										id: item.itemId,
+										proposalId: item.proposalId,
+										role,
+										roleLabel: chapter
+											? `${CREW_ROLE_META[role].label} · ${chapter.title}`
+											: undefined,
+										title: review
+											? reviewReason
+											: display(item.reason, t('需要处理')),
+										detail: review
+											? reviewImpact
+											: display(
+													item.impact,
+													item.proposalId
+														? t('打开会话查看提案并确认')
+														: display(item.ownerRoute.focus?.label),
+												),
+										urgent: review || Boolean(item.failedAttemptId),
+									}
+								})}
+								onSelect={(id) => {
+									const item = needs.find((item) => item.itemId === id)
+									if (item) visit(item)
+								}}
+							/>
+						)}
 						{(loadError || error) && (
 							<ErrorNotice
 								error={{ message: (loadError ?? error)?.message ?? '' }}
@@ -550,72 +594,24 @@ function BoardPage({
 								</Banner>
 							)
 						)}
-						{overview.preparation.length > 0 &&
-							overview.preparation.some(
-								(step) =>
-									step.status === 'running' ||
-									step.status === 'failed' ||
-									step.status === 'waiting',
-							) && (
-								<Banner>
-									{t('准备中')} ·{' '}
-									{stages
-										.filter((stage) => stage.status === 'current')
-										.map((stage) => stageLabels[stage.stepId])
-										.join(' · ')}
-								</Banner>
-							)}
-						{needs.some((item) => item.sourceKind === 'asset_failure') && (
-							<div className={s.actions}>
-								<Button icon={Brush} onClick={() => go('/assets')}>
-									{t('素材出错')}
-								</Button>
-							</div>
-						)}
-						{needs.length > 0 && (
-							<NeedGrid
-								testId="needs"
-								heading={t('需要你')}
-								items={needs.map((item) => ({
-									id: item.itemId,
-									proposalId: item.proposalId,
-									role: owner(item),
-									title:
-										item.sourceKind === 'review_recovery'
-											? [
-													rows.find((row) => row.chapterId === item.chapterId)
-														?.title,
-													reviewReason,
-												]
-													.filter(Boolean)
-													.join(' · ')
-											: display(item.reason, t('需要处理')),
-									detail:
-										item.sourceKind === 'review_recovery'
-											? reviewImpact
-											: display(
-													item.impact,
-													display(item.ownerRoute.focus?.label) ||
-														rows.find(
-															(row) =>
-																row.chapterId ===
-																(item.chapterId ?? item.ownerRoute.chapterId),
-														)?.title ||
-														(item.proposalId
-															? t('打开会话查看提案并确认')
-															: ''),
-												),
-									urgent: Boolean(item.failedAttemptId),
-								}))}
-								onSelect={(id) => {
-									const item = needs.find((item) => item.itemId === id)
-									if (item) visit(item)
-								}}
-							/>
+						{preparing && (
+							<p className={s.preparation}>
+								{t('准备中')} · {stageLabels[preparing.stepId]}
+							</p>
 						)}
 						<div className={s.chapters}>
 							<div className={s.title}>
 								<h2>{t('章节看板')}</h2>
+								{showAssets && (
+									<Button
+										icon={Brush}
+										variant="ghost"
+										size="sm"
+										onClick={() => go('/assets')}
+									>
+										{t('素材出错')}
+									</Button>
+								)}
 								<Button
 									icon={RotateCcw}
 									variant="ghost"
@@ -660,38 +656,49 @@ function BoardPage({
 									},
 								]}
 								renderExtra={({ chapterId }) => {
-									const row = filtered.find((r) => r.chapterId === chapterId)
+									const row = rowsById.get(chapterId)
 									if (!row) return null
 									const step = row.steps.find(
 										(step) => step.status === 'running',
 									)
+									const actor = step?.role && CREW_ROLE_META[step.role].label
+									const activity = [actor, actionLabel(step?.action)]
+										.filter(Boolean)
+										.join(' · ')
+									const art = row.thumbnails[0]
 									return (
-										<span className={s.actions}>
-											{!!row.itemIds.length && (
-												<StatusWord tone="danger">{t('需要处理')}</StatusWord>
-											)}
-											{step?.role && (
-												<span className={s.activity}>
-													<RoleAvatar role={step.role} size="sm" />
-													{CREW_ROLE_META[step.role].label}
-												</span>
-											)}
-											{row.thumbnails[0] ? (
-												<Tile
-													variant="thumb"
-													src={thumbnail(row.thumbnails[0].cachePath)}
-													alt={row.title}
-												/>
-											) : hasThumbs ? (
-												<span className={s.thumbSpacer} aria-hidden="true" />
-											) : null}
+										<span className={s.columns}>
+											<span className={s.flags}>
+												{row.itemIds.length > 0 &&
+													(row.published ||
+														row.status !== 'needs_attention') && (
+														<StatusWord tone="danger">
+															{t('需要处理')}
+														</StatusWord>
+													)}
+											</span>
+											<span className={s.activity}>
+												{step?.role && (
+													<>
+														<RoleAvatar role={step.role} size="sm" decorative />
+														<span title={activity}>{activity}</span>
+													</>
+												)}
+											</span>
+											<span className={s.thumbnail}>
+												{art && (
+													<Tile
+														variant="thumb"
+														src={thumbnail(art.cachePath)}
+														alt={row.title}
+													/>
+												)}
+											</span>
 										</span>
 									)
 								}}
 								renderDetail={({ chapterId, excluded }) => {
-									const row = filtered.find(
-										(row) => row.chapterId === chapterId,
-									)
+									const row = rowsById.get(chapterId)
 									if (!row) return null
 									if (excluded) return <span>{t('仅供参考，不参与改编')}</span>
 									return (

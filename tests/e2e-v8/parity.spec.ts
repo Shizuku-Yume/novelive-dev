@@ -36,12 +36,14 @@ test('W3 S03/S04 · 真实设定集出现位置、固定图格和正常/异常�
 			const bible = page.getByTestId('bible')
 			const main = bible.getByTestId('bible-main')
 			await expect(main).toContainText('爱丽丝')
+			await namedButton(page, '调整浏览范围').click()
 			const cutoff = bible
 				.getByRole('navigation', { name: '截至章节' })
 				.getByRole('button', { name: /旧校舍走廊/ })
 			await cutoff.click()
 			await expect(cutoff).toHaveAttribute('aria-current', 'true')
-			// 出现位置没有独立路由：它属于所选角色，窄屏在中栏，宽屏在右栏。
+			// 角色详情内的出场页签使用相同的真实素材消费记录。
+			await main.getByRole('tab', { name: '出场', exact: true }).click()
 			const heading = bible.getByRole('heading', {
 				name: '出现位置',
 				exact: true,
@@ -55,7 +57,7 @@ test('W3 S03/S04 · 真实设定集出现位置、固定图格和正常/异常�
 				await expect(section).toBeInViewport({ ratio: 1 })
 				await expect(
 					main.getByRole('heading', { name: '出现位置' }),
-				).toHaveCount(width < 1600 ? 1 : 0)
+				).toHaveCount(1)
 				await expect(bible.locator('[data-pane-width="300"]')).toBeVisible({
 					visible: width >= 1600,
 				})
@@ -65,9 +67,10 @@ test('W3 S03/S04 · 真实设定集出现位置、固定图格和正常/异常�
 					'width',
 					'180px',
 				)
-				await expect(
-					main.locator('[data-tile-variant="expression"]').first(),
-				).toHaveCSS('height', '120px')
+				await expect(main.locator('[data-tile-variant="portrait"]')).toHaveCSS(
+					'height',
+					'240px',
+				)
 				expect(
 					await main.evaluate((el) => el.scrollWidth - el.clientWidth),
 				).toBe(0)

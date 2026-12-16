@@ -14,7 +14,7 @@ import {
 } from 'react'
 import { scoped } from '../../i18n'
 import { IconButton } from '../controls/IconButton'
-import { OverlayScrollbar } from '../layout/ScrollArea'
+import { OverlayScrollbar, ScrollArea } from '../layout/ScrollArea'
 import { AttachmentStrip, type ChatAttachment } from './AttachmentStrip'
 import styles from './Composer.module.css'
 import { type ContextChipItem, ContextChips } from './ContextChips'
@@ -129,15 +129,22 @@ export function Composer({
 			data-expanded={expanded ? 'true' : 'false'}
 			data-testid={testId}
 		>
-			{contextItems && contextItems.length > 0 ? (
-				<ContextChips items={contextItems} onRemove={onRemoveContext} />
-			) : null}
-			{attachments && attachments.length > 0 ? (
-				<AttachmentStrip
-					items={attachments}
-					onRemove={onRemoveAttachment}
-					onPreview={onPreviewAttachment}
-				/>
+			{contextItems?.length || attachments?.length ? (
+				<ScrollArea
+					className={styles.extras}
+					viewportClassName={styles.extrasContent}
+				>
+					{contextItems && contextItems.length > 0 ? (
+						<ContextChips items={contextItems} onRemove={onRemoveContext} />
+					) : null}
+					{attachments && attachments.length > 0 ? (
+						<AttachmentStrip
+							items={attachments}
+							onRemove={onRemoveAttachment}
+							onPreview={onPreviewAttachment}
+						/>
+					) : null}
+				</ScrollArea>
 			) : null}
 			<input
 				ref={fileInput}

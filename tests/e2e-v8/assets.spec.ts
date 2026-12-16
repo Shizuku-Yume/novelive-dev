@@ -381,6 +381,9 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 				.getByRole('button', { name: '使用位置' })
 				.click()
 			await expect(cards).toHaveCount(1)
+			await expect(page.getByRole('button', { name: /应用选择/ })).toHaveCount(
+				0,
+			)
 			await expect(
 				page.getByRole('heading', { name: '使用位置' }),
 			).toBeVisible()

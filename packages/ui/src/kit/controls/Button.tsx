@@ -72,7 +72,6 @@ export function Button({
 	loading?: boolean
 	children?: ReactNode
 }) {
-	const iconSize = size === 'sm' ? 13 : 16
 	return (
 		<button
 			{...rest}
@@ -81,9 +80,9 @@ export function Button({
 			className={buttonClasses(variant, size, className)}
 		>
 			{loading ? (
-				<Spinner size={iconSize} />
+				<Spinner />
 			) : (
-				Icon && <Icon size={iconSize} strokeWidth={1.8} aria-hidden="true" />
+				Icon && <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
 			)}
 			{children}
 		</button>

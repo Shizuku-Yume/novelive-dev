@@ -176,6 +176,7 @@ export function Rows({
 						<div
 							className={s.speechRow}
 							data-selected={selection.has(line.id)}
+							data-narration={line.kind === 'say' && !line.speaker}
 							data-testid="script-line"
 						>
 							<div className={s.grip}>

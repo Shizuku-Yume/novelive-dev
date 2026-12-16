@@ -1,4 +1,9 @@
-import { ChartNoAxesCombined, SlidersHorizontal, X } from 'lucide-react'
+import {
+	ChartNoAxesCombined,
+	ChevronRight,
+	SlidersHorizontal,
+	X,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -187,6 +192,8 @@ function Usage({ go }: { go: (path: string) => void }) {
 		const i = byDate.get(bucket.since)
 		if (series && i !== undefined) series.values[i] += bucket[metric]
 	}
+	// 第六色同时表示合并的「其他」；表头排序不改变系列与用色的对应关系。
+	const colors = new Map(rows.map((row, i) => [row, Math.min(i + 1, 6)]))
 	const error = index.error ?? data.error ?? titles.error
 	return (
 		<StandardPage
@@ -271,57 +278,63 @@ function Usage({ go }: { go: (path: string) => void }) {
 					<Skeleton />
 				) : (
 					<>
-						<KpiGrid
-							testId="usage-kpis"
-							selection={{
-								label: t('图表指标'),
-								value: metric,
-								onChange: setMetric,
-							}}
-							items={names.map((id) => ({
-								id,
-								label: metrics[id],
-								value: number.format(result.totals[id]),
-							}))}
-						/>
-						<div className={s.tools}>
-							<h2>{metrics[metric]}</h2>
-							{workId && (
-								<Button
-									variant="ghost"
-									icon={X}
-									onClick={() => {
-										work('')
-										group('work')
-									}}
-								>
-									{title(workId)}
-								</Button>
-							)}
-							{model && (
-								<Button variant="ghost" icon={X} onClick={() => pick('')}>
-									{model}
-								</Button>
-							)}
-							<SegmentedTabs
-								size="sm"
-								value={interval}
-								onChange={setInterval}
-								items={[
-									{ value: 'day', label: t('按日') },
-									{ value: 'week', label: t('按周') },
-									{ value: 'month', label: t('按月') },
-								]}
-							/>
-							<SegmentedTabs
-								size="sm"
-								value={groupBy}
-								onChange={group}
-								items={(Object.keys(labels) as GroupBy[]).map((value) => ({
-									value,
-									label: labels[value],
+						<div className={s.controls}>
+							<KpiGrid
+								testId="usage-kpis"
+								selection={{
+									label: t('图表指标'),
+									value: metric,
+									onChange: setMetric,
+								}}
+								items={names.map((id) => ({
+									id,
+									label: metrics[id],
+									value: number.format(result.totals[id]),
 								}))}
 							/>
+							<div className={s.tools}>
+								<h2>{metrics[metric]}</h2>
+								{workId && (
+									<Button
+										size="sm"
+										variant="ghost"
+										icon={X}
+										onClick={() => {
+											work('')
+											group('work')
+										}}
+									>
+										<span className={s.filterLabel}>{title(workId)}</span>
+									</Button>
+								)}
+								{model && (
+									<Button
+										size="sm"
+										variant="ghost"
+										icon={X}
+										onClick={() => pick('')}
+									>
+										<span className={s.filterLabel}>{model}</span>
+									</Button>
+								)}
+								<SegmentedTabs
+									value={interval}
+									onChange={setInterval}
+									items={[
+										{ value: 'day', label: t('按日') },
+										{ value: 'week', label: t('按周') },
+										{ value: 'month', label: t('按月') },
+									]}
+								/>
+								<SegmentedTabs
+									value={groupBy}
+									onChange={group}
+									items={(Object.keys(labels) as GroupBy[]).map((value) => ({
+										value,
+										label: labels[value],
+									}))}
+								/>
+							</div>
 						</div>
 						{rows.length ? (
 							<>
@@ -334,6 +347,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 									valueFormatter={number.format}
 								/>
 								<DataTable
+									key={groupBy}
 									testId="usage-detail"
 									getRowId={key}
 									rows={rows}
@@ -351,7 +365,24 @@ function Usage({ go }: { go: (path: string) => void }) {
 										{
 											id: 'dimension',
 											header: labels[groupBy],
-											render: label,
+											render: (row) => (
+												<span className={s.dimension}>
+													<span
+														aria-hidden="true"
+														className={s.swatch}
+														data-c={colors.get(row)}
+													/>
+													{label(row)}
+													{groupBy === 'work' && row.groupKey && (
+														<ChevronRight
+															aria-hidden="true"
+															size={14}
+															strokeWidth={1.8}
+														/>
+													)}
+												</span>
+											),
+											sortValue: label,
 											sortable: true,
 										},
 										...names.map((id) => ({
@@ -361,7 +392,12 @@ function Usage({ go }: { go: (path: string) => void }) {
 											sortable: true,
 											sortValue: (row: Group) => row[id],
 											align: 'end' as const,
-											render: (row: Group) => number.format(row[id]),
+											render: (row: Group) =>
+												id === metric ? (
+													<strong>{number.format(row[id])}</strong>
+												) : (
+													number.format(row[id])
+												),
 										})),
 									]}
 								/>

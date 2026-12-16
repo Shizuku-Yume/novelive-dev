@@ -1,26 +1,30 @@
-import type { SaveSlot } from '@novelive/player/contract'
 import {
-	BookmarkCheck,
-	BookmarkPlus,
-	BookOpen,
 	EyeOff,
 	FastForward,
 	FolderOpen,
+	History,
+	List,
 	type LucideIcon,
+	Maximize2,
 	Menu,
+	Minimize2,
+	Pause,
 	Play,
 	Save,
-	ScrollText,
-	Settings2,
-	Undo2,
+	SkipBack,
+	SkipForward,
+	SlidersHorizontal,
+	X,
+	Zap,
 } from 'lucide-react'
 import { scoped } from '../../../i18n'
 import { Button } from '../../../kit'
+import type { PlayerControlsProps } from './control-types'
 import type { PlayerControlState } from './usePlayerControlState'
 
 const t = scoped('player')
 
-export function renderIcon(Icon: LucideIcon, size = 18) {
+export function renderIcon(Icon: LucideIcon, size = 16) {
 	return (
 		<Icon
 			className="play-control-icon"
@@ -34,19 +38,10 @@ export function renderIcon(Icon: LucideIcon, size = 18) {
 export function QuickBar({
 	state,
 	onCloseProducer,
-	settings,
-	canSave,
-	hasQuickSave,
-	onHistoryStep,
-	historyCursor,
-}: {
+	onWorkPage,
+	onLibrary,
+}: Pick<PlayerControlsProps, 'onCloseProducer' | 'onWorkPage' | 'onLibrary'> & {
 	state: PlayerControlState
-	onCloseProducer?: () => void
-	settings: PlayerControlState['settings']
-	canSave: boolean
-	hasQuickSave: boolean
-	onHistoryStep(direction: 'back' | 'forward'): void
-	historyCursor: number | null
 }) {
 	const quick = (
 		Icon: LucideIcon,
@@ -55,16 +50,13 @@ export function QuickBar({
 		options: {
 			pressed?: boolean
 			disabled?: boolean
-			end?: boolean
-			testId?: string
+			tip?: string
 		} = {},
 	) => (
 		<Button
 			variant="unstyled"
 			className="play-qbtn"
-			data-tip={label}
-			data-end={options.end || undefined}
-			data-testid={options.testId}
+			data-tip={options.tip ?? label}
 			aria-label={label}
 			aria-pressed={options.pressed}
 			disabled={options.disabled}
@@ -77,57 +69,73 @@ export function QuickBar({
 			{renderIcon(Icon)}
 		</Button>
 	)
-	const slotAction = (slot: SaveSlot, save: boolean) =>
-		void state.slotAction(slot, save)
+	const { settings, auto, setScreen, canSave, hasQuickSave } = state
+	const exit = onWorkPage ?? onLibrary
 	return (
 		<div className="play-quick-bar">
-			{quick(
-				BookmarkPlus,
-				t('快存'),
-				() => slotAction({ kind: 'quick' }, true),
-				{
-					disabled: !canSave,
-				},
-			)}
-			{quick(
-				BookmarkCheck,
-				hasQuickSave ? t('快读') : t('暂无快速存档'),
-				() => slotAction({ kind: 'quick' }, false),
-				{ disabled: !hasQuickSave },
-			)}
-			{quick(Save, t('存档'), () => state.setScreen('save'), {
-				disabled: !canSave,
-			})}
-			{quick(FolderOpen, t('读档'), () => state.setScreen('load'))}
+			<div className="play-qgroup">
+				{quick(SkipBack, t('上一句'), state.previous, {
+					disabled: !state.canGoBack,
+				})}
+				{quick(auto ? Pause : Play, t('自动'), () => state.setAuto(!auto), {
+					pressed: auto,
+				})}
+				{quick(
+					FastForward,
+					t('跳过已读'),
+					() => state.update('skipRead', !settings.skipRead),
+					{ pressed: settings.skipRead },
+				)}
+				{quick(SkipForward, t('下一句'), state.advance, {
+					disabled: !state.canAdvance,
+				})}
+			</div>
 			<span className="play-qsep" />
-			{quick(Play, t('自动'), () => state.setAuto(!state.auto), {
-				pressed: state.auto,
-			})}
-			{quick(
-				FastForward,
-				t('跳过'),
-				() => state.update('skipRead', !settings.skipRead),
-				{
-					pressed: settings.skipRead,
-				},
-			)}
+			<div className="play-qgroup">
+				{quick(
+					Zap,
+					t('快存'),
+					() => void state.slotAction({ kind: 'quick' }, true),
+					{
+						disabled: !canSave,
+						tip: t('快速存档'),
+					},
+				)}
+				{quick(
+					FolderOpen,
+					hasQuickSave ? t('快读') : t('暂无快速存档'),
+					() => void state.slotAction({ kind: 'quick' }, false),
+					{
+						disabled: !hasQuickSave,
+						tip: hasQuickSave ? t('快速读档') : t('暂无快速存档'),
+					},
+				)}
+				{quick(History, t('记录'), () => setScreen('history'), {
+					tip: t('回看记录'),
+				})}
+				{quick(Save, t('存读档'), () => setScreen('save'))}
+				{quick(List, t('章节'), () => setScreen('chapters'), {
+					tip: t('章节选择'),
+				})}
+				{quick(SlidersHorizontal, t('设置'), () => setScreen('settings'), {
+					tip: t('游玩设置'),
+				})}
+			</div>
 			<span className="play-qsep" />
-			{quick(
-				Undo2,
-				t('回滚'),
-				() => {
-					state.stopPlayback()
-					onHistoryStep('back')
-				},
-				{ disabled: !historyCursor },
-			)}
-			{quick(ScrollText, t('记录'), () => state.setScreen('history'))}
-			{quick(BookOpen, t('章节'), () => state.setScreen('chapters'))}
-			{quick(Settings2, t('设置'), () => state.setScreen('settings'))}
-
-			<span className="play-qsep" />
-			{quick(EyeOff, t('隐藏'), () => state.setHidden(true))}
-			{quick(Menu, t('菜单'), () => state.setScreen('menu'), { end: true })}
+			<div className="play-qgroup">
+				{quick(EyeOff, t('隐藏'), () => state.setHidden(true), {
+					tip: t('隐藏界面'),
+				})}
+				{quick(
+					settings.fullscreen ? Minimize2 : Maximize2,
+					settings.fullscreen ? t('退出全屏') : t('全屏'),
+					state.fullscreen,
+				)}
+				{quick(Menu, t('菜单'), () => setScreen('menu'), {
+					tip: t('播放菜单'),
+				})}
+				{exit && quick(X, onWorkPage ? t('返回制作台') : t('返回书库'), exit)}
+			</div>
 		</div>
 	)
 }

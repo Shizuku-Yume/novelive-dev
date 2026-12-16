@@ -83,6 +83,15 @@ export function SessionListItem({
 			</StatusTag>
 		) : null)
 
+	const chevron = hasDetails && (
+		<ChevronRight
+			size={14}
+			strokeWidth={1.8}
+			className={styles.chevron}
+			data-open={isExpanded ? 'true' : 'false'}
+			aria-hidden="true"
+		/>
+	)
 	const mainContent = (
 		<>
 			{leading && <span className={styles.leading}>{leading}</span>}
@@ -92,9 +101,15 @@ export function SessionListItem({
 					{statusNode && <span className={styles.status}>{statusNode}</span>}
 				</span>
 				{currentAction && (
-					<span className={styles.action}>{currentAction}</span>
+					<span className={styles.action} title={currentAction}>
+						{currentAction}
+					</span>
 				)}
-				{subtitle && <span className={styles.subtitle}>{subtitle}</span>}
+				{subtitle && (
+					<span className={styles.subtitle} title={subtitle}>
+						{subtitle}
+					</span>
+				)}
 				{(progress !== undefined || progressActive) && (
 					<span className={styles.progress}>
 						<ProgressMeter
@@ -126,7 +141,18 @@ export function SessionListItem({
 			data-testid={testId}
 		>
 			<div className={styles.row}>
-				{onClick ? (
+				{!onClick && hasDetails ? (
+					<button
+						type="button"
+						className={`${styles.main} ${styles.group} hover-row`}
+						aria-expanded={isExpanded}
+						aria-controls={detailsId}
+						onClick={toggleExpanded}
+					>
+						{chevron}
+						{mainContent}
+					</button>
+				) : onClick ? (
 					<button
 						type="button"
 						className={styles.main}
@@ -143,7 +169,7 @@ export function SessionListItem({
 						{mainContent}
 					</div>
 				)}
-				{hasDetails && (
+				{onClick && hasDetails && (
 					<button
 						type="button"
 						className={styles.toggle}
@@ -152,13 +178,7 @@ export function SessionListItem({
 						aria-label={isExpanded ? t('收起详情') : t('展开详情')}
 						onClick={toggleExpanded}
 					>
-						<ChevronRight
-							size={14}
-							strokeWidth={1.8}
-							className={styles.chevron}
-							data-open={isExpanded ? 'true' : 'false'}
-							aria-hidden="true"
-						/>
+						{chevron}
 					</button>
 				)}
 			</div>

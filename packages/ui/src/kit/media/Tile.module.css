@@ -16,6 +16,7 @@
 	align-items: center;
 	justify-content: center;
 	flex: none;
+	padding: 0;
 	overflow: hidden;
 	background: var(--color-surface-container);
 	border-radius: var(--radius-media-tile);
@@ -37,16 +38,21 @@
 	object-fit: cover;
 }
 
-.frame[data-image-fit="contain"] img {
+.frame[data-image-fit="contain"] img,
+.frame:where(:not([data-image-fit])):is(
+		[data-tile-variant="portrait"],
+		[data-tile-variant="look"],
+		[data-strip-aspect="cast"]
+	)
+	img {
 	object-fit: contain;
+	object-position: center;
 }
+
 .frame[data-tile-variant="avatar"] img,
-.frame[data-tile-variant="portrait"] img,
-.frame[data-tile-variant="look"] img,
 .frame[data-tile-variant="redraw"] img,
 .frame[data-tile-variant="thumb"] img,
-.frame[data-tile-variant="cover"] img,
-.frame[data-tile-variant="strip"][data-strip-aspect="cast"] img {
+.frame[data-tile-variant="cover"] img {
 	object-position: top;
 }
 

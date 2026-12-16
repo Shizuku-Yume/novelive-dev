@@ -34,7 +34,7 @@
 	min-width: 0;
 }
 .paper {
-	padding: var(--space-5) 0 var(--space-7) var(--space-6);
+	padding: var(--space-4) 0 var(--space-7) var(--space-6);
 	overflow-wrap: anywhere;
 	user-select: text;
 }
@@ -51,8 +51,8 @@
 .paper p {
 	position: relative;
 	white-space: pre-wrap;
-	line-height: 2;
-	font-size: var(--text-16);
+	line-height: 1.75;
+	font-size: var(--text-14);
 	margin: var(--space-4) 0;
 }
 .number {
@@ -69,4 +69,27 @@
 }
 .illustration {
 	margin: var(--space-6) auto;
+}
+
+.actions {
+	flex-wrap: wrap;
+}
+.layout {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+@media (max-width: 960px) {
+	.layout {
+		display: flex;
+		flex-direction: column;
+	}
+	.contents {
+		width: 100%;
+		height: calc(var(--chapter-row-h) * 3 + var(--space-5));
+	}
+	.paper {
+		padding-inline-start: var(--space-5);
+	}
 }

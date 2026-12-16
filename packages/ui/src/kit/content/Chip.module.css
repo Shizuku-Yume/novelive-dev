@@ -1,14 +1,14 @@
-/* 信息 Chip：--radius-tag 小胶囊，禁用 radius-full 文本胶囊 */
+/* 信息 Chip：--radius-tag 小标签，禁用 radius-full 文本胶囊 */
 
 .chip {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-px-3) var(--space-2);
+	padding: var(--space-px-2) var(--space-2);
 	border-radius: var(--radius-tag);
-	background: var(--color-surface-container-high);
+	background: var(--surface-sunken);
 	color: var(--color-on-surface-variant);
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	line-height: 1.35;
@@ -16,6 +16,11 @@
 	transition:
 		background var(--dur-press) var(--ease-out),
 		color var(--dur-press) var(--ease-out);
+}
+
+.chipInteractive:not(.chipActive):hover {
+	background: var(--accent-wash);
+	color: var(--color-primary);
 }
 
 .chipActive {

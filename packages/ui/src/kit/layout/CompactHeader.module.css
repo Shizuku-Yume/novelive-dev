@@ -2,10 +2,13 @@
 
 .header {
 	display: flex;
+	flex-wrap: var(--shell-heading-wrap, nowrap);
 	flex: none;
 	align-items: center;
 	gap: var(--space-4);
-	height: var(--compact-head-h);
+	min-height: var(--compact-head-h);
+	padding-inline-start: var(--shell-title-inline-offset, 0px);
+	margin-block-start: var(--shell-title-block-offset, 0px);
 	min-width: 0;
 }
 
@@ -14,7 +17,7 @@
 	font-family: var(--font-display);
 	font-size: var(--text-20);
 	font-weight: 700;
-	line-height: 1.35;
+	line-height: 1.4;
 	white-space: nowrap;
 }
 
@@ -41,13 +44,16 @@
 
 .actions {
 	display: flex;
+	flex-wrap: var(--shell-heading-wrap, nowrap);
+	max-width: 100%;
 	flex: none;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-4);
 }
 
 @media (max-width: 1399px) {
-	.header {
+	.header,
+	.actions {
 		gap: var(--space-3);
 	}
 }

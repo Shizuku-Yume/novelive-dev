@@ -30,8 +30,8 @@
 }
 
 .interactive:hover {
-	border-color: var(--white-90);
-	box-shadow: var(--shadow-pop);
+	background: var(--accent-wash);
+	color: var(--color-primary);
 }
 
 .interactive:active {

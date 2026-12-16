@@ -120,9 +120,16 @@ export function Library({
 	const [busy, lock] = useState(false)
 	const [readCounts, setReadCounts] = useState<Record<string, number>>({})
 	const rail = useRef<HTMLDivElement>(null)
+	const [canPage, setCanPage] = useState(false)
 	const shift = (direction: number) => {
 		const el = rail.current
-		if (el) el.scrollBy({ left: direction * el.clientWidth })
+		if (el) {
+			const limit = el.scrollWidth - el.clientWidth
+			const edge =
+				direction > 0 ? el.scrollLeft >= limit - 1 : el.scrollLeft <= 0
+			if (edge) el.scrollTo({ left: direction > 0 ? 0 : limit })
+			else el.scrollBy({ left: direction * el.clientWidth })
+		}
 	}
 	const [history, remember] = useState<string[]>(() =>
 		JSON.parse(localStorage.getItem('novelive.recent') ?? '[]'),
@@ -149,6 +156,17 @@ export function Library({
 				: history.length
 		return rank(a) - rank(b)
 	})
+	const recentCount =
+		store.status === 'ready' && !failed && !term ? recent.length : 0
+	useEffect(() => {
+		const el = rail.current
+		if (!el || !recentCount) return
+		const observer = new ResizeObserver(() =>
+			setCanPage(el.scrollWidth > el.clientWidth),
+		)
+		observer.observe(el)
+		return () => observer.disconnect()
+	}, [recentCount])
 	const recentIds = recent
 		.slice(0, 12)
 		.map((book) => identity(book))
@@ -196,16 +214,28 @@ export function Library({
 				: []),
 		].some((v) => v?.toLowerCase().includes(term))
 	const groups = new Map<string, LibraryWork[]>()
-	for (const work of store.works.filter(visible)) {
+	for (const work of store.works) {
 		const key = work.project?.directory ?? work.workId
 		const list = groups.get(key) ?? []
 		list.push(work)
 		groups.set(key, list)
 	}
+	const shelves = [...groups]
+		.map(([key, list]) => ({
+			key,
+			items: list
+				.sort(
+					(a, b) =>
+						(a.project?.volumeIndex ?? 0) - (b.project?.volumeIndex ?? 0),
+				)
+				.map((book, index) => ({ book, part: index + 1 }))
+				.filter(({ book }) => visible(book)),
+		}))
+		.filter(({ items }) => items.length)
 	const packages = tab === 'installed'
 	const filtered = packages
 		? installed.filter(visible)
-		: [...groups.values()].flat()
+		: shelves.flatMap(({ items }) => items.map(({ book }) => book))
 	const clear = () => {
 		mark([])
 		manage(false)
@@ -254,13 +284,14 @@ export function Library({
 			clear()
 		}
 	}
-	const card = (book: Book) => {
+	const card = (book: Book, part?: number) => {
 		const id = identity(book)
 		const checked = marked.includes(id)
 		return (
 			<BookCard
 				key={id}
 				book={book}
+				part={part}
 				entry={
 					'version' in book
 						? undefined
@@ -383,137 +414,142 @@ export function Library({
 				</section>
 			) : (
 				<div className={styles.stack}>
-					{!term && recent.length > 0 && (
-						<section>
-							<div className={styles.lineup}>
-								<h2>{t('最近打开')}</h2>
-								<div>
-									<IconButton
-										icon={ChevronLeft}
-										disabled={recent.length <= 4}
-										label={t('上一组')}
-										onClick={() => shift(-1)}
-									/>
-									<IconButton
-										icon={ChevronRight}
-										label={t('下一组')}
-										disabled={recent.length <= 4}
-										onClick={() => shift(1)}
-									/>
+					<div className={styles.shelfHead}>
+						{recentCount > 0 && (
+							<section className={styles.latest}>
+								<div className={styles.lineup}>
+									<h2>{t('最近打开')}</h2>
+									<div className={styles.arrows}>
+										<IconButton
+											icon={ChevronLeft}
+											disabled={!canPage}
+											label={t('上一组')}
+											onClick={() => shift(-1)}
+										/>
+										<IconButton
+											icon={ChevronRight}
+											label={t('下一组')}
+											disabled={!canPage}
+											onClick={() => shift(1)}
+										/>
+									</div>
 								</div>
-							</div>
-							<ScrollArea
-								direction="horizontal"
-								viewportRef={rail}
-								viewportTestId="library-recent"
+								<ScrollArea
+									direction="horizontal"
+									viewportClassName={styles.rail}
+									viewportRef={rail}
+									viewportTestId="library-recent"
+								>
+									<div className={styles.recent}>
+										{recent.map((book) => {
+											const id = identity(book)
+											const vol =
+												'version' in book
+													? `v${book.version}`
+													: book.project?.volumeTitle &&
+															book.project.volumeTitle !== book.title
+														? book.project.volumeTitle
+														: undefined
+											const read = readCounts[id]
+											const progressLabel =
+												read === undefined
+													? undefined
+													: read > 0
+														? t('已读 {{count}} 章', { count: read })
+														: t('未读')
+											const subtitle =
+												[vol, progressLabel].filter(Boolean).join(' · ') ||
+												t('未读')
+											return (
+												<Card
+													key={id}
+													className={styles.mini}
+													padding="none"
+													aria-label={t('最近打开 · {{title}}', {
+														title: book.title,
+													})}
+													onClick={() => select(book)}
+												>
+													<WorkCover
+														seed={book.workId}
+														size="sm"
+														className={styles.smallArt}
+														coverUrl={selection(book).coverUrl}
+													/>
+													<div className={styles.fill}>
+														<strong>{book.title}</strong>
+														<p>{subtitle}</p>
+													</div>
+												</Card>
+											)
+										})}
+									</div>
+								</ScrollArea>
+							</section>
+						)}
+						<div className={styles.lineup}>
+							<SegmentedTabs
+								value={tab}
+								items={[
+									{ value: 'projects', label: t('我的工程') },
+									{ value: 'installed', label: t('导入的作品') },
+								]}
+								onChange={(value) => {
+									switchTo(value)
+									clear()
+									expand('')
+								}}
+							/>
+							<Button
+								icon={ListChecks}
+								size="sm"
+								variant="ghost"
+								onClick={() => (multi ? clear() : manage(true))}
 							>
-								<div className={styles.recent}>
-									{recent.map((book) => {
-										const id = identity(book)
-										const vol =
-											'version' in book
-												? `v${book.version}`
-												: book.project?.volumeTitle &&
-														book.project.volumeTitle !== book.title
-													? book.project.volumeTitle
-													: undefined
-										const read = readCounts[id]
-										const progressLabel =
-											read === undefined
-												? undefined
-												: read > 0
-													? t('已读 {{count}} 章', { count: read })
-													: t('未读')
-										const subtitle =
-											[vol, progressLabel].filter(Boolean).join(' · ') ||
-											t('未读')
-										return (
-											<Card
-												key={id}
-												className={styles.mini}
-												padding="compact"
-												aria-label={t('最近打开 · {{title}}', {
-													title: book.title,
-												})}
-												onClick={() => select(book)}
-											>
-												<WorkCover
-													seed={book.workId}
-													size="sm"
-													coverUrl={selection(book).coverUrl}
-												/>
-												<div className={styles.fill}>
-													<strong>{book.title}</strong>
-													<p>{subtitle}</p>
-												</div>
-											</Card>
-										)
-									})}
-								</div>
-							</ScrollArea>
-						</section>
-					)}
-					<div className={styles.lineup}>
-						<SegmentedTabs
-							value={tab}
-							items={[
-								{ value: 'projects', label: t('我的工程') },
-								{ value: 'installed', label: t('导入的作品') },
-							]}
-							onChange={(value) => {
-								switchTo(value)
-								clear()
-								expand('')
-							}}
-						/>
-						<Button
-							icon={ListChecks}
-							variant="ghost"
-							onClick={() => (multi ? clear() : manage(true))}
-						>
-							{multi ? t('完成') : t('多选')}
-						</Button>
-					</div>
-					{queue.error && <p role="alert">{t('无法读取制作进度')}</p>}
-					{multi && (
-						<SelectionToolbar
-							open
-							mode="batch"
-							count={marked.length}
-							onClear={clear}
-						>
-							<Button size="sm" onClick={() => mark(filtered.map(identity))}>
-								{t('全选')}
+								{multi ? t('完成') : t('多选')}
 							</Button>
-							{!packages && (
+						</div>
+						{queue.error && <p role="alert">{t('无法读取制作进度')}</p>}
+						{multi && (
+							<SelectionToolbar
+								open
+								mode="batch"
+								count={marked.length}
+								onClear={clear}
+							>
+								<Button size="sm" onClick={() => mark(filtered.map(identity))}>
+									{t('全选')}
+								</Button>
+								{!packages && (
+									<Button
+										size="sm"
+										disabled={!marked.length}
+										onClick={() =>
+											request(
+												store.works.filter((w) => marked.includes(identity(w))),
+												true,
+											)
+										}
+									>
+										{t('移入回收站')}
+									</Button>
+								)}
 								<Button
+									variant="danger"
 									size="sm"
 									disabled={!marked.length}
 									onClick={() =>
-										request(
-											store.works.filter((w) => marked.includes(identity(w))),
-											true,
-										)
+										request(books.filter((w) => marked.includes(identity(w))))
 									}
 								>
-									{t('移入回收站')}
+									{packages ? t('卸载') : t('移除工程')}
 								</Button>
-							)}
-							<Button
-								variant="danger"
-								size="sm"
-								disabled={!marked.length}
-								onClick={() =>
-									request(books.filter((w) => marked.includes(identity(w))))
-								}
-							>
-								{packages ? t('卸载') : t('移除工程')}
-							</Button>
-						</SelectionToolbar>
-					)}
+							</SelectionToolbar>
+						)}
+					</div>
 					{packages ? (
 						<div className={styles.works}>
-							{installed.filter(visible).map(card)}
+							{installed.filter(visible).map((book) => card(book))}
 						</div>
 					) : (
 						<>
@@ -541,31 +577,27 @@ export function Library({
 									</Button>
 								</Card>
 							))}
-							{[...groups].map(([key, list]) => (
+							{shelves.map(({ key, items }) => (
 								<section key={key}>
-									{list[0].project && (
+									{items[0].book.project && (
 										<Button
 											variant="unstyled"
 											className={styles.series}
 											aria-label={t('系列总览 · {{title}}', {
-												title: list[0].project.seriesTitle,
+												title: items[0].book.project.seriesTitle,
 											})}
 											onClick={() =>
-												go(`/series?work=${encodeURIComponent(list[0].workId)}`)
+												go(
+													`/series?work=${encodeURIComponent(items[0].book.workId)}`,
+												)
 											}
 										>
-											{list[0].project.seriesTitle}
+											{items[0].book.project.seriesTitle}
 											<ChevronRight size={17} strokeWidth={1.8} />
 										</Button>
 									)}
 									<div className={styles.works}>
-										{list
-											.sort(
-												(a, b) =>
-													(a.project?.volumeIndex ?? 0) -
-													(b.project?.volumeIndex ?? 0),
-											)
-											.map(card)}
+										{items.map(({ book, part }) => card(book, part))}
 									</div>
 								</section>
 							))}

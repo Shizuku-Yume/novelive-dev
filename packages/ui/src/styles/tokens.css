@@ -404,6 +404,11 @@
 	--chart-h: 300px;
 	--window-btn-w: 46px;
 
+	/* 窄窗下为素材预览保留主列空间 */
+	--asset-index-max: 22%;
+	--asset-actions-max: 29%;
+	--redraw-scope-max: 38%;
+
 	/* 滚动渐隐与基础滚动条/指示器尺寸 */
 	--scroll-fade-size: 16px;
 	--fade-top: 0px;

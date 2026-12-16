@@ -585,23 +585,17 @@ test('kit T1 standard: page metrics, backlink & fixed tile frames', async () => 
 		await resizeV8Window(app, page, vp.width, vp.height)
 		await page.getByTestId('kit-view-standard').click()
 
-		// 标准页:标题区限宽 1280、居中、无横向溢出
-		const header = await boxOf('kit-t1-page', 'header')
-		expect(header.width).toBeLessThanOrEqual(1280)
-		expect(Math.round(header.width)).toBe(Math.min(1280, vp.width))
+		// 比较用户看见的标题、正文和右侧主操作，不约束留白来自哪层容器。
+		const body = await boxOf('kit-t1-body')
+		const title = await boxOf('kit-t1-page', 'h1')
+		const action = await boxOf('kit-t1-newlook')
+		expect(body.width).toBeLessThanOrEqual(1280)
+		expect(Math.abs(2 * body.x + body.width - vp.width)).toBeLessThanOrEqual(1)
+		expect(Math.abs(title.x - body.x)).toBeLessThanOrEqual(1)
+		expect(
+			Math.abs(action.x + action.width - (body.x + body.width)),
+		).toBeLessThanOrEqual(1)
 		await expectNoHorizontalOverflow('kit-t1-scroll')
-		// 标准页左右边距: 视口 ≥ 1400 时页头与正文区均为 48px
-		if (vp.width >= 1400) {
-			const headerEl = page.getByTestId('kit-t1-page').locator('header')
-			const contentEl = page
-				.getByTestId('kit-t1-scroll')
-				.locator(':scope > div')
-				.first()
-			await expect(headerEl).toHaveCSS('padding-left', '48px')
-			await expect(headerEl).toHaveCSS('padding-right', '48px')
-			await expect(contentEl).toHaveCSS('padding-left', '48px')
-			await expect(contentEl).toHaveCSS('padding-right', '48px')
-		}
 
 		// 标题 32px / 700;BackLink 13px
 		const h1 = page.getByTestId('kit-t1-page').locator('h1')

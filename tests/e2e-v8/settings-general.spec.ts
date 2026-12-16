@@ -213,7 +213,7 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			await dialog
 				.getByRole('checkbox', { name: 'w4-image-model', exact: true })
 				.click()
-			await dialog.getByRole('button', { name: '搜索模型' }).click()
+			await dialog.getByRole('searchbox', { name: '搜索模型' }).click()
 			await dialog.getByRole('searchbox').fill('text')
 			await expect(dialog.getByRole('checkbox')).toHaveCount(1)
 			await shot('settings-providers-fetch')

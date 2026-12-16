@@ -25,6 +25,7 @@ import {
 	FileDrop,
 	IconButton,
 	MetaLine,
+	ScrollArea,
 	SegmentedTabs,
 	Select,
 	SortableDragHandle,
@@ -310,12 +311,24 @@ export function Create({ go, back }: Navigation) {
 			testId="create-page"
 		>
 			<div className={s.layout}>
-				<section className={s.stack}>
+				<section
+					className={s.source}
+					data-series={d.ownership !== 'single' || undefined}
+				>
 					<h2>{t('原文')}</h2>
 					{!d.paths.length ? (
 						<FileDrop
-							title={t('拖入原文，或点击选择文件')}
-							description={t('支持多选 TXT、EPUB、Markdown、DOCX 和 PDF')}
+							className={s.dropZone}
+							title={
+								<strong className={s.dropTitle}>
+									{t('拖入原文，或点击选择文件')}
+								</strong>
+							}
+							description={
+								<span className={s.dropMeta}>
+									{t('支持多选 TXT、EPUB、Markdown、DOCX 和 PDF')}
+								</span>
+							}
 							accept=".txt,.md,.markdown,.pdf,.epub,.docx"
 							icon={<FileUp size={26} strokeWidth={1.8} />}
 							onFiles={(list) => files(list.map(pathFor))}
@@ -337,10 +350,10 @@ export function Create({ go, back }: Navigation) {
 												disabled={fieldDisabled}
 											/>
 											<span className={s.fileIcon}>
-												<FileText size={18} strokeWidth={1.8} />
+												<FileText size={22} strokeWidth={1.8} />
 											</span>
 											<div className={s.fill}>
-												<strong>{basename(path)}</strong>
+												<strong title={path}>{basename(path)}</strong>
 												{info && (
 													<p>
 														<MetaLine
@@ -399,10 +412,11 @@ export function Create({ go, back }: Navigation) {
 									))}
 								</div>
 							)}
-							<div className={s.lineup}>
+							<div className={s.fileActions}>
 								{parsed && (
 									<Button
-										variant="ghost"
+										variant="unstyled"
+										className={s.inspect}
 										size="sm"
 										icon={preview ? ChevronDown : ChevronRight}
 										aria-expanded={preview}
@@ -478,7 +492,9 @@ export function Create({ go, back }: Navigation) {
 							<TextInput
 								aria-label={t('工程位置')}
 								value={project ?? ''}
-								disabled={owned || fieldDisabled}
+								readOnly={owned}
+								title={project}
+								disabled={fieldDisabled}
 								onChange={(folder) => update({ folder })}
 							/>
 						</div>
@@ -496,7 +512,7 @@ export function Create({ go, back }: Navigation) {
 							}}
 						/>
 					</div>
-					<strong>{t('作品归属')}</strong>
+					<h2>{t('作品归属')}</h2>
 					<div className={s.kinds}>
 						{kinds.map(({ value, label, Icon, detail }) => (
 							<Button
@@ -510,13 +526,15 @@ export function Create({ go, back }: Navigation) {
 								}
 							>
 								<span className={s.lineup}>
-									<Icon size={18} strokeWidth={1.8} />
+									<Icon size={20} strokeWidth={1.8} />
 									{d.ownership === value && (
 										<CheckCircle size={16} strokeWidth={1.8} />
 									)}
 								</span>
 								<strong>{label}</strong>
-								<span>{detail}</span>
+								<span>
+									{value === 'join' && d.target ? d.target.title : detail}
+								</span>
 							</Button>
 						))}
 					</div>
@@ -533,7 +551,14 @@ export function Create({ go, back }: Navigation) {
 					)}
 					{owned && d.target && (
 						<div className={s.lineup}>
-							<strong className={s.fill}>{d.target.title}</strong>
+							<strong className={s.fill}>
+								{d.target.works === undefined
+									? d.target.title
+									: t('{{title}} · 已有 {{count}} 部', {
+											title: d.target.title,
+											count: d.target.works,
+										})}
+							</strong>
 							{d.target.volumeCount !== undefined && (
 								<CompactSelect
 									aria-label={t('阅读顺序')}
@@ -551,22 +576,26 @@ export function Create({ go, back }: Navigation) {
 							)}
 						</div>
 					)}
-					<strong>{t('改编要求')}</strong>
-					<Textarea
-						rows={3}
-						disabled={fieldDisabled}
-						aria-label={t('改编要求')}
-						placeholder={t('写下想保留的情节、人物称呼或叙事节奏。')}
-						value={d.requirements}
-						onChange={(requirements) => update({ requirements })}
-					/>
+					<div className={s.notes}>
+						<strong>{t('改编要求')}</strong>
+						<Textarea
+							rows={2}
+							className={s.requirements}
+							disabled={fieldDisabled}
+							aria-label={t('改编要求')}
+							placeholder={t('写下想保留的情节、人物称呼或叙事节奏。')}
+							value={d.requirements}
+							onChange={(requirements) => update({ requirements })}
+						/>
+					</div>
 				</section>
-				<section className={s.stack}>
+				<section className={s.options}>
 					<h2>{t('作品设置')}</h2>
-					<Card className={s.settings} padding="compact">
+					<Card className={s.settings} padding="none">
 						<div className={s.field}>
 							<strong>{t('改编方向')}</strong>
 							<SegmentedTabs
+								ariaLabel={t('改编方向')}
 								fullWidth
 								value={d.adaptation}
 								items={[
@@ -602,10 +631,14 @@ export function Create({ go, back }: Navigation) {
 								}))}
 							/>
 						</div>
-						<div className={s.field}>
+						<div
+							className={s.field}
+							data-many={presets.length > 3 || undefined}
+						>
 							<strong>{t('流程预设')}</strong>
 							{presets.length > 5 ? (
 								<Select
+									aria-label={t('流程预设')}
 									disabled={fieldDisabled}
 									value={d.preset}
 									options={presets}
@@ -613,44 +646,65 @@ export function Create({ go, back }: Navigation) {
 								/>
 							) : (
 								<SegmentedTabs
+									ariaLabel={t('流程预设')}
 									fullWidth
 									value={d.preset}
 									items={presets.map((p) => ({
 										...p,
+										label: (
+											<span className={s.presetName} title={p.label}>
+												{p.label}
+											</span>
+										),
 										disabled: fieldDisabled,
 									}))}
 									onChange={(preset) => update({ preset })}
 								/>
 							)}
 						</div>
-						<strong>{t('画风')}</strong>
-						<TileGrid cell="style">
-							<Tile
-								variant="style"
-								ariaLabel={t('自由创作')}
-								caption={t('自由创作')}
-								selected={!d.style}
-								fallback={<WandSparkles size={24} strokeWidth={1.8} />}
-								onClick={
-									fieldDisabled ? undefined : () => update({ style: undefined })
-								}
-							/>
-							{config?.styles.map((style) => (
-								<Tile
-									key={style.id}
-									variant="style"
-									src={style.url}
-									ariaLabel={style.name}
-									caption={style.name}
-									selected={d.style === style.id}
-									onClick={
-										fieldDisabled
-											? undefined
-											: () => update({ style: style.id })
-									}
-								/>
-							))}
-						</TileGrid>
+						<div className={s.styleSection}>
+							<strong>{t('画风')}</strong>
+							<ScrollArea className={s.styleScroll}>
+								<TileGrid cell="style" gap="sm" className={s.stylesGrid}>
+									<Tile
+										variant="style"
+										className={s.sample}
+										frameClassName={s.free}
+										ariaLabel={t('自由创作')}
+										caption={
+											<span className={s.sampleName}>{t('自由创作')}</span>
+										}
+										selected={!d.style}
+										fallback={<WandSparkles size={24} strokeWidth={1.8} />}
+										onClick={
+											fieldDisabled
+												? undefined
+												: () => update({ style: undefined })
+										}
+									/>
+									{config?.styles.map((style) => (
+										<Tile
+											key={style.id}
+											variant="style"
+											className={s.sample}
+											src={style.url}
+											ariaLabel={style.name}
+											caption={
+												<span className={s.sampleName} title={style.name}>
+													{style.name}
+												</span>
+											}
+											selected={d.style === style.id}
+											onClick={
+												fieldDisabled
+													? undefined
+													: () => update({ style: style.id })
+											}
+										/>
+									))}
+								</TileGrid>
+							</ScrollArea>
+						</div>
 					</Card>
 					{issue && <p role="alert">{issue}</p>}
 					<div className={s.submit}>
@@ -660,12 +714,13 @@ export function Create({ go, back }: Navigation) {
 							loading={busy}
 							disabled={
 								!config ||
-								!parsed ||
-								!d.title.trim() ||
-								!project?.trim() ||
-								(d.ownership === 'new' && !d.series.trim())
+								(d.paths.length > 0 &&
+									(!parsed ||
+										!d.title.trim() ||
+										!project?.trim() ||
+										(d.ownership === 'new' && !d.series.trim())))
 							}
-							onClick={submit}
+							onClick={d.paths.length ? submit : add}
 						>
 							{created ? t('重试') : t('开始制作')}
 						</Button>

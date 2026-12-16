@@ -40,6 +40,21 @@
 		color var(--dur-press) var(--ease-out);
 }
 
+.chip.context {
+	flex: 1 1 auto;
+	justify-content: space-between;
+	min-width: 0;
+	min-height: var(--icon-btn-size);
+	padding-inline: var(--space-2) 0;
+	font-size: var(--text-13);
+}
+
+.context .remove {
+	width: var(--icon-btn-size);
+	height: var(--icon-btn-size);
+	margin: 0;
+}
+
 .remove:hover {
 	background: var(--accent-wash);
 	color: var(--color-on-surface);

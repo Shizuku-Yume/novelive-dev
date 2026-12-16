@@ -1,6 +1,6 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { ChevronRight, FolderOpen, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, ChevronRight, FolderOpen, Plus } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { coverImageUrl } from '../../hooks/coverImage'
@@ -102,6 +102,39 @@ function coverOf(cover: View['cover']) {
 		: undefined
 }
 
+function PendingCount({ view }: { view: View }) {
+	const { t } = useTranslation('series')
+	const [total, setTotal] = useState<number>()
+	const [failed, setFailed] = useState(false)
+	useEffect(() => {
+		let active = true
+		// actionableCount counts all open items, independent of the page size.
+		const calls = view.volumes.flatMap((volume) =>
+			volume.works.map(({ workId }) =>
+				window.novelive.call('crew.items', { workId, limit: 1 }),
+			),
+		)
+		void Promise.all(calls.map((c) => c.promise)).then(
+			(results) => {
+				if (active)
+					setTotal(results.reduce((sum, r) => sum + r.actionableCount, 0))
+			},
+			() => {
+				if (active) setFailed(true)
+			},
+		)
+		return () => {
+			active = false
+			for (const call of calls) call.cancel()
+		}
+	}, [view])
+	return failed ? (
+		<span role="alert">{t('无法读取待确认项')}</span>
+	) : (
+		<strong className="tabular-nums">{total}</strong>
+	)
+}
+
 function Contents({
 	view,
 	entries,
@@ -124,7 +157,7 @@ function Contents({
 	return (
 		<div className={s.stack}>
 			<div className={s.stats}>
-				<div className={s.art}>
+				<div className={s.seriesArt}>
 					<WorkCover
 						seed={view.title}
 						title={view.title}
@@ -134,7 +167,6 @@ function Contents({
 				</div>
 				{[
 					[t('作品'), totals.works],
-					[t('总卷数'), totals.volumes],
 					[t('总章数'), totals.chapters],
 					[t('已发布'), totals.published],
 				].map(([label, value]) => (
@@ -143,101 +175,112 @@ function Contents({
 						<strong className="tabular-nums">{value}</strong>
 					</div>
 				))}
+				<div>
+					{t('待确认')}
+					<PendingCount view={view} />
+				</div>
 			</div>
-			<h2>{t('阅读顺序')}</h2>
-			<div className={s.worksGrid}>
-				{flatWorks.map(({ volume, work }, index) => {
-					const published = work.chapters.filter((c) => c.published).length
-					const total = work.chapters.length
-					const status = workStatus(
-						t,
-						published,
-						total,
-						entries.find((e) => e.workId === work.workId),
-						reviewMap.get(work.workId),
-					)
-					return (
-						<Card
-							key={work.workId}
-							className={s.workCard}
-							padding="compact"
-							onClick={open ? () => open(work.workId) : undefined}
-						>
-							<div className={s.art}>
-								<WorkCover
-									seed={work.workId}
-									compact
-									title={work.title}
-									coverUrl={coverOf(work.cover)}
-								/>
-							</div>
-							<div className={s.workBody}>
-								<div className={s.workTop}>
-									<span className={s.workOrder}>
-										{`${volume.title} · ${t('第 {{index}} 部', { index: index + 1 })}`}
-									</span>
-									<StatusWord tone={status.tone}>{status.label}</StatusWord>
-								</div>
-								<div className={s.workTitleRow}>
-									<strong className={s.workTitle}>{work.title}</strong>
-									{open && (
-										<ChevronRight
-											size={16}
-											strokeWidth={1.8}
-											aria-hidden="true"
-											className={s.chevron}
-										/>
-									)}
-								</div>
-								<div className={s.workProgress}>
-									<ProgressMeter
-										size="sm"
-										value={published}
-										max={total}
-										className={s.meter}
+			<section className={s.group}>
+				<h2>{t('阅读顺序')}</h2>
+				<div className={s.worksGrid}>
+					{flatWorks.map(({ volume, work }, index) => {
+						const published = work.chapters.filter((c) => c.published).length
+						const total = work.chapters.length
+						const status = workStatus(
+							t,
+							published,
+							total,
+							entries.find((e) => e.workId === work.workId),
+							reviewMap.get(work.workId),
+						)
+						return (
+							<Card
+								key={work.workId}
+								className={s.workCard}
+								padding="none"
+								onClick={open ? () => open(work.workId) : undefined}
+							>
+								<div className={s.art}>
+									<WorkCover
+										seed={work.workId}
+										compact
+										title={work.title}
+										coverUrl={coverOf(work.cover)}
+										imageClassName={s.workImage}
 									/>
-									<span className={`${s.progressLabel} tabular-nums`}>
-										{t('{{count}} / {{total}} 章', {
-											count: published,
-											total,
-										})}
-									</span>
 								</div>
-							</div>
-						</Card>
-					)
-				})}
-			</div>
-			<h2>{t('共用角色')}</h2>
-			{sharedCharacters.length ? (
-				<Card padding="compact" className={s.charactersCard}>
-					<div className={s.charactersGrid}>
-						{sharedCharacters.map((c) => {
-							const appearances = c.workIds
-								.map((id) => workTitleById.get(id))
-								.filter((title): title is string => Boolean(title))
-							return (
-								<div className={s.characterItem} key={c.characterId}>
-									<span className={s.charAvatar} aria-hidden="true">
-										{[...c.name][0] ?? '?'}
-									</span>
-									<div className={s.characterInfo}>
-										<strong>{c.name}</strong>
-										{appearances.length > 0 && (
-											<p className={s.characterWorks}>
-												{appearances.join(' · ')}
-											</p>
+								<div className={s.workBody}>
+									<div className={s.workTop}>
+										<span className={s.workOrder}>
+											{`${volume.title} · ${t('第 {{index}} 部', { index: index + 1 })}`}
+										</span>
+										<StatusWord tone={status.tone}>{status.label}</StatusWord>
+									</div>
+									<div className={s.workTitleRow}>
+										<strong className={s.workTitle} title={work.title}>
+											{work.title}
+										</strong>
+										{open && (
+											<ChevronRight
+												size={16}
+												strokeWidth={1.8}
+												aria-hidden="true"
+												className={s.chevron}
+											/>
 										)}
-										<p>{t('出场 {{count}} 部', { count: c.workCount })}</p>
+									</div>
+									<div className={s.workProgress}>
+										<ProgressMeter
+											size="sm"
+											value={published}
+											max={total}
+											className={s.meter}
+										/>
+										<span className={`${s.progressLabel} tabular-nums`}>
+											{t('{{count}} / {{total}} 章', {
+												count: published,
+												total,
+											})}
+										</span>
 									</div>
 								</div>
-							)
-						})}
-					</div>
+							</Card>
+						)
+					})}
+				</div>
+			</section>
+			<section className={s.group}>
+				<h2>{t('共用角色')}</h2>
+				<Card padding="none" className={s.charactersCard}>
+					{sharedCharacters.length ? (
+						<div className={s.charactersGrid}>
+							{sharedCharacters.map((c) => {
+								const appearances = c.workIds
+									.map((id) => workTitleById.get(id))
+									.filter((title): title is string => Boolean(title))
+								return (
+									<div className={s.characterItem} key={c.characterId}>
+										<span className={s.charAvatar} aria-hidden="true">
+											{[...c.name][0] ?? '?'}
+										</span>
+										<div className={s.characterInfo}>
+											<strong>{c.name}</strong>
+											{appearances.length > 0 && (
+												<p className={s.characterWorks}>
+													{appearances.join(' · ')}
+												</p>
+											)}
+											<p>{t('出场 {{count}} 部', { count: c.workCount })}</p>
+										</div>
+									</div>
+								)
+							})}
+						</div>
+					) : (
+						<p>{t('暂无共用角色')}</p>
+					)}
 				</Card>
-			) : (
-				<p>{t('暂无共用角色')}</p>
-			)}
+			</section>
 		</div>
 	)
 }
@@ -393,6 +436,9 @@ export function SeriesPicker({
 	)
 	const target = selected ?? options[0]
 	const { view, error } = useSeries(target?.workId)
+	const highlighted = useCallback((option: HTMLButtonElement | null) => {
+		option?.scrollIntoView({ block: 'nearest' })
+	}, [])
 	const choose = async () => {
 		const projectDir = await window.novelive.pickFolder()
 		if (!projectDir) return
@@ -426,6 +472,7 @@ export function SeriesPicker({
 					</Button>
 					<Button
 						variant="primary"
+						icon={Check}
 						disabled={!target || (!!target.workId && !view)}
 						onClick={() =>
 							target && select({ ...target, volumeCount: view?.totals.volumes })
@@ -461,16 +508,22 @@ export function SeriesPicker({
 									key={item.projectDir}
 									variant="unstyled"
 									className={s.option}
+									ref={
+										item.projectDir === target?.projectDir
+											? highlighted
+											: undefined
+									}
 									aria-pressed={item.projectDir === target?.projectDir}
 									onClick={() => setSelected(item)}
 								>
 									<WorkCover
 										size="sm"
+										className={s.optionArt}
 										seed={item.title}
 										coverUrl={item.coverUrl}
 									/>
 									<span className={s.optionInfo}>
-										<strong>{item.title}</strong>
+										<strong title={item.title}>{item.title}</strong>
 										<p className="tabular-nums">
 											{t('{{count}} 部 · {{total}} 章', {
 												count: item.works,
@@ -480,10 +533,12 @@ export function SeriesPicker({
 									</span>
 									{item.updated ? (
 										<span className={`${s.optionDate} tabular-nums`}>
-											{new Intl.DateTimeFormat(i18n.language, {
-												month: 'numeric',
-												day: 'numeric',
-											}).format(item.updated)}
+											{t('最近活动 {{date}}', {
+												date: new Intl.DateTimeFormat(i18n.language, {
+													month: 'numeric',
+													day: 'numeric',
+												}).format(item.updated),
+											})}
 										</span>
 									) : null}
 								</Button>

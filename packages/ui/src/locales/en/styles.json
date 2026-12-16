@@ -25,13 +25,11 @@
 	"待确认": "Needs review",
 	"需要处理": "Needs attention",
 	"待分析": "Not analyzed",
-	"{{n}} 张样本": "{{n}} samples",
 	"创建并添加参考图": "Create and add references",
 	"画风名称": "Style name",
 	"描述想要的线条、色调与光影。": "Describe your preferred linework, colors and lighting.",
 	"返回": "Back",
 	"画风已移除": "Style removed",
-	"返回画风库": "Back to styles",
 	"参考图": "References",
 	"样本": "Samples",
 	"画风描述": "Description",
@@ -103,5 +101,8 @@
 	"调整提示词，点击生成试画后在这里查看。": "Edit the prompt and generate a trial to see it here.",
 	"删除试画": "Delete trial",
 	"画法：": "Technique:",
-	"不要：": "Avoid:"
+	"不要：": "Avoid:",
+	"{{originals}} 张参考图 · {{confirmed}} 张已确认样本": "References: {{originals}} · Confirmed samples: {{confirmed}}",
+	"画风分析": "Style analysis",
+	"管理画风": "Manage style"
 }

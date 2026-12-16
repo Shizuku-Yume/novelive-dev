@@ -10,8 +10,9 @@
 	flex-direction: column;
 	gap: var(--space-2);
 	max-height: var(--composer-fill);
-	padding: var(--space-3);
-	border: 1px solid var(--hairline);
+	padding: var(--space-px-10);
+	border: 1px solid var(--glass-border);
+	box-shadow: var(--shadow-glass);
 	border-radius: var(--radius-card);
 	background: var(--surface-raised);
 	transition: border-color var(--dur-fast) var(--ease-out);
@@ -20,6 +21,22 @@
 .composer[data-variant="dock"] {
 	padding: var(--space-2) var(--space-3);
 	background: var(--surface-sunken);
+	border-color: var(--hairline);
+	box-shadow: none;
+}
+
+.extras {
+	max-height: calc(2 * var(--tile-strip-h) + var(--space-2));
+}
+
+.extrasContent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.extrasContent > * {
+	flex: none;
 }
 
 .leading {
@@ -42,8 +59,8 @@
 .line {
 	display: flex;
 	align-items: flex-end;
-	flex: 1;
-	min-height: 0;
+	flex: 1 1 auto;
+	min-height: var(--control-h);
 	gap: var(--space-1);
 }
 
@@ -53,6 +70,7 @@
 	flex: 1;
 	min-width: 0;
 	min-height: 0;
+	max-height: 100%;
 }
 
 .textarea {
@@ -74,12 +92,13 @@
 
 .composer[data-variant="dock"] .line {
 	align-items: center;
-	gap: var(--space-2);
+	min-height: var(--icon-btn-size);
+	gap: var(--space-3);
 }
 
 .composer[data-variant="dock"] .textarea {
 	min-height: var(--icon-btn-size);
-	padding-block: var(--space-px-5);
+	padding-block: var(--space-1);
 }
 
 /* 卡片已给聚焦反馈；输入本体不出现实线描边或聚焦晕影 */

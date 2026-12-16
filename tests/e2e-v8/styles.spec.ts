@@ -71,6 +71,11 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			await expectFrame(page.getByAltText('参考图 2'), 90, 120)
 			await expectFrame(page.getByAltText('参考图预览'), 180, 240)
 			await shot('style-detail')
+			const technique = page.getByLabel('画法', { exact: true })
+			await technique.fill('待分析')
+			await technique.clear()
+			const supplement = page.getByLabel('补充说明', { exact: true })
+			await supplement.fill('保留纸张纹理')
 			controls.hold = true
 			await button('开始分析').click()
 			await expect(button('暂停分析')).toBeEnabled()
@@ -113,15 +118,13 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			await expect
 				.poll(async () => (await samples()).length)
 				.toBe(before.length - 1)
-			await tab('画风描述')
-			await expect(page.getByLabel('画法', { exact: true })).not.toHaveValue('')
+			await expect(technique).not.toHaveValue('')
+			await expect(supplement).toHaveValue('保留纸张纹理')
 			await expect(page.getByLabel('不要', { exact: true })).toHaveValue(
 				/不要厚涂笔触/,
 			)
 			await page.getByLabel('不要', { exact: true }).fill('不要厚涂笔触')
-			await page
-				.getByLabel('画法', { exact: true })
-				.fill('淡蓝线条，柔和的灰绿阴影。')
+			await technique.fill('淡蓝线条，柔和的灰绿阴影。')
 			await page.getByLabel('排除要求').fill('粗黑轮廓')
 			await button('添加要求').click()
 			await button('保存描述').click()
@@ -164,7 +167,7 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			await prompt.fill('少女提灯走来')
 			await tab('场景')
 			const trial = page.getByTestId('style-trial')
-			for (const name of ['参考图', '画风描述']) {
+			for (const name of ['参考图', '样本']) {
 				await tab(name)
 				await expect(trial).not.toBeVisible()
 				await tab('手动试画')

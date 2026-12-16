@@ -118,16 +118,25 @@
 
 /* ---- 并排图对：按素材比例定宽（≤ 220 * ratio），绝不按卡宽裁切或单图铺满整卡 ---- */
 .pair {
-	display: flex;
-	align-items: flex-start;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: center;
+	justify-items: start;
 	gap: var(--space-4);
 	min-width: 0;
+}
+
+.single .pair {
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(min(100%, calc(var(--compare-image-h) * var(--ratio))), 1fr)
+		);
+	align-items: start;
 }
 
 .optionWrap {
 	position: relative;
 	display: flex;
-	flex: 0 1 auto;
 	flex-direction: column;
 	width: min(100%, calc(var(--compare-image-h) * var(--ratio)));
 	min-width: 0;
@@ -162,10 +171,9 @@
 	pointer-events: auto;
 }
 
-/* 单图失败态与 .option 共享同一比例基宽与收缩权重，保证「保留当前图」与双图卡严格同尺 */
+/* 失败说明与当前图分列；当前图沿用正常对比框的比例。 */
 .statusInline {
 	display: flex;
-	flex: 0 1 auto;
 	flex-direction: column;
 	align-items: flex-start;
 	justify-content: center;
@@ -175,6 +183,7 @@
 	min-width: 0;
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-13);
+	overflow-wrap: anywhere;
 }
 
 .footer {
@@ -215,6 +224,7 @@
 }
 
 .card[data-aspect="portrait"] .image img {
+	object-fit: contain;
 	object-position: top;
 }
 
@@ -239,7 +249,7 @@
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-13);
 	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 }
 
 .warning {

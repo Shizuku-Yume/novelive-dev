@@ -1,7 +1,15 @@
 import type { CommandOutput } from '@novelive/creator/contract'
+import { ImagePlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, FileDrop, SegmentedTabs, TextInput, Tile } from '../../kit'
+import {
+	Button,
+	FileDrop,
+	ImageLightbox,
+	SegmentedTabs,
+	TextInput,
+	Tile,
+} from '../../kit'
 import { call, thumbnail } from '../studio'
 import { useJob } from './api'
 import s from './Review.module.css'
@@ -12,15 +20,18 @@ export function References({
 	assetId,
 	revision = 0,
 	onUpload,
+	forLook = false,
 }: {
 	workId: string
 	assetId: string
 	revision?: number
 	onUpload?: (id: string) => void
+	forLook?: boolean
 }) {
 	const { t } = useTranslation('review')
 	const [list, set] = useState<Reference[]>([])
 	const [show, toggle] = useState(false)
+	const [preview, open] = useState<Reference>()
 	const [note, edit] = useState('')
 	const [kind, select] = useState<'full_body' | 'face' | 'other'>('other')
 	const { run, fail, busy } = useJob()
@@ -63,21 +74,47 @@ export function References({
 	}
 	return (
 		<div className={s.list}>
-			<div className={s.lineup}>
+			<div className={forLook ? s.lookRefs : s.lineup}>
 				{list.map((row) => (
 					<Tile
 						key={row.referenceId}
-						variant="strip"
+						variant={
+							forLook
+								? row.referenceKind === 'face'
+									? 'expression'
+									: 'look'
+								: 'strip'
+						}
 						stripAspect="cast"
+						fit="contain"
 						src={row.cachePath && thumbnail(row.cachePath)}
-						alt={t('参考图')}
+						alt={
+							row.referenceKind === 'face'
+								? t('脸部')
+								: row.referenceKind === 'full_body'
+									? t('全身')
+									: t('参考图')
+						}
 						caption={row.note}
+						onClick={row.cachePath ? () => open(row) : undefined}
 					/>
 				))}
-				<Button size="sm" aria-expanded={show} onClick={() => toggle(!show)}>
-					{t('上传参考图')}
+				<Button
+					size="sm"
+					icon={ImagePlus}
+					className={forLook ? s.upload : undefined}
+					aria-expanded={show}
+					onClick={() => toggle(!show)}
+				>
+					{forLook ? t('全身与脸部参考') : t('上传参考图')}
 				</Button>
 			</div>
+			<ImageLightbox
+				open={!!preview}
+				src={preview?.cachePath ? thumbnail(preview.cachePath) : ''}
+				alt={preview?.note || t('参考图')}
+				onClose={() => open(undefined)}
+			/>
 			{show && (
 				<>
 					<SegmentedTabs

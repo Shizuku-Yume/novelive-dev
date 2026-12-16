@@ -113,18 +113,16 @@ function App() {
 											changeTheme={settings.changeTheme}
 										/>
 									}
-									renderWork={(work) =>
-										!work.imported && (
-											<>
-												<Crew key={work.workId} workId={work.workId} />
-												<div data-work-links="">
-													<BibleLink />
-													<DocumentNav />
-													<PlayLink workId={work.workId} />
-												</div>
-											</>
-										)
-									}
+									renderWork={(work) => (
+										<>
+											<Crew key={work.workId} workId={work.workId} />
+											<div data-work-links="">
+												<BibleLink />
+												<DocumentNav />
+												<PlayLink workId={work.workId} />
+											</div>
+										</>
+									)}
 									render={({ go, back, currentWork, selectWork }) => (
 										<SourceLanding>
 											{route.kind === 'player' ? (

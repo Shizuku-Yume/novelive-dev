@@ -2,14 +2,10 @@
 	flex: 1;
 	min-height: 0;
 }
-.listViewport {
-	padding-inline-end: var(--space-3);
-}
 .bannerWrap {
 	flex: none;
 }
-.stack,
-.group {
+.stack {
 	display: grid;
 	gap: var(--space-2);
 	padding-block: var(--space-3);
@@ -32,7 +28,8 @@
 	line-height: 1.6;
 	overflow-wrap: anywhere;
 }
-.group h3 {
+.history {
+	padding: var(--space-3);
 	font-size: var(--text-13);
 	font-weight: 500;
 	color: var(--color-on-surface-variant);
@@ -52,11 +49,31 @@
 	display: flex;
 	justify-content: center;
 }
+.frame {
+	display: flex;
+	align-items: center;
+	gap: var(--space-5);
+	padding-bottom: var(--space-4);
+	border-bottom: 1px solid var(--hairline);
+	line-height: 1.75;
+	overflow-wrap: anywhere;
+}
+.frameText {
+	display: grid;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.frameText span {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
 .greeting {
-	margin: 0;
+	margin-block: var(--space-2);
 	font-size: var(--text-14);
 	line-height: 1.75;
-	color: var(--color-on-surface-variant);
+	color: var(--color-on-surface);
 }
 .dock {
 	display: flex;
@@ -69,12 +86,16 @@
 	flex: 1;
 	min-width: 0;
 }
+.dockAvatar {
+	width: calc(var(--tile-avatar-md) - var(--space-1));
+	height: calc(var(--tile-avatar-md) - var(--space-1));
+}
 .dockPlaceholder {
 	flex: 1;
 	min-width: 0;
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-3);
 	padding: var(--space-2) var(--space-3);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-card);

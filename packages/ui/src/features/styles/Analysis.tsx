@@ -50,12 +50,11 @@ export function Analysis({
 			pause(running)
 		})
 	return (
-		<div className={s.tight} data-testid="style-analysis">
+		<div className={s.analysis} data-testid="style-analysis">
 			<div className={s.batch}>
-				<Stepper
-					steps={[t('逐张分类'), t('描述画法'), t('制作样本')]}
-					current={done}
-				/>
+				<h3>
+					{t('画风分析')} · {done} / {steps.length}
+				</h3>
 				{done === 3 ? (
 					<StatusWord tone={ready ? 'success' : 'warning'}>
 						{ready ? t('分析完成') : t('请至少确认一张样本，再确认入库。')}
@@ -77,6 +76,10 @@ export function Analysis({
 					</Button>
 				)}
 			</div>
+			<Stepper
+				steps={[t('逐张分类'), t('描述画法'), t('制作样本')]}
+				current={done}
+			/>
 			{running && progress?.state === 'running' && (
 				<>
 					<ProgressMeter
@@ -115,6 +118,33 @@ export function Analysis({
 	)
 }
 type Props = { style: StyleDto; locked: boolean }
+export function ReferenceMode({ style, locked }: Props) {
+	const { t } = useTranslation('styles')
+	const { busy, run } = useJob()
+	const disabled = locked || busy
+	const styleId = style.id
+	return (
+		<div className={s.tight}>
+			<div className={s.batch}>
+				<h3>{t('创作时使用')}</h3>
+				<SegmentedTabs
+					size="sm"
+					value={style.referenceMode}
+					onChange={(mode) =>
+						void run(() =>
+							call('styleLibrary.setReferenceMode', { styleId, mode }),
+						)
+					}
+					items={[
+						{ value: 'samples', label: t('确认的样本'), disabled },
+						{ value: 'originals', label: t('原始参考图'), disabled },
+					]}
+				/>
+			</div>
+			<p>{t('作品包不含原图。即使使用原图，也需要确认至少一张样本。')}</p>
+		</div>
+	)
+}
 export function Originals({
 	style,
 	locked,
@@ -141,50 +171,8 @@ export function Originals({
 	}
 	return (
 		<div className={s.stack}>
-			<div className={s.columns}>
-				<FileDrop
-					title={t('上传参考图')}
-					testId="reference-files"
-					description={t('拖入图片后逐张检查分类，上传不等于入库。')}
-					disabled={disabled}
-					accept="image/png,image/jpeg,image/webp"
-					onFiles={(files) =>
-						void run(async () => {
-							for (const file of files) {
-								const result = await call('styleLibrary.uploadReference', {
-									styleId,
-									...(await imageFile(file)),
-								})
-								const last = result.references.findLast(
-									(r) => r.origin === 'original',
-								)
-								if (last) select(last.id)
-							}
-						})
-					}
-				/>
-				<div className={s.tight}>
-					<h3>{t('创作时使用')}</h3>
-					<div>
-						<SegmentedTabs
-							size="sm"
-							value={style.referenceMode}
-							onChange={(mode) =>
-								void run(() =>
-									call('styleLibrary.setReferenceMode', { styleId, mode }),
-								)
-							}
-							items={[
-								{ value: 'samples', label: t('确认的样本'), disabled },
-								{ value: 'originals', label: t('原始参考图'), disabled },
-							]}
-						/>
-					</div>
-					<p>{t('作品包不含原图。即使使用原图，也需要确认至少一张样本。')}</p>
-				</div>
-			</div>
-			{ref && (
-				<>
+			<div className={s.upload}>
+				{refs.length > 0 && (
 					<div className={s.wrap}>
 						{refs.map((r, i) => (
 							<Picture
@@ -199,7 +187,34 @@ export function Originals({
 							/>
 						))}
 					</div>
-					<div className={s.columns}>
+				)}
+				<div className={ref ? s.additional : undefined}>
+					<FileDrop
+						title={t('上传参考图')}
+						testId="reference-files"
+						description={!ref && t('拖入图片后逐张检查分类，上传不等于入库。')}
+						disabled={disabled}
+						accept="image/png,image/jpeg,image/webp"
+						onFiles={(files) =>
+							void run(async () => {
+								for (const file of files) {
+									const result = await call('styleLibrary.uploadReference', {
+										styleId,
+										...(await imageFile(file)),
+									})
+									const last = result.references.findLast(
+										(r) => r.origin === 'original',
+									)
+									if (last) select(last.id)
+								}
+							})
+						}
+					/>
+				</div>
+			</div>
+			{ref && (
+				<>
+					<div className={s.classify}>
 						<Picture
 							styleId={styleId}
 							file={ref.file}
@@ -207,7 +222,7 @@ export function Originals({
 							kind={ref.assetType}
 							size="preview"
 						/>
-						<div className={s.stack}>
+						<div className={s.classifiers}>
 							<KvRow label={t('素材类型')}>
 								<Kinds
 									value={ref.assetType}
@@ -347,43 +362,46 @@ export function Samples({
 						<Picture
 							styleId={style.id}
 							file={r.file}
+							size="sample"
 							alt={t('样本 {{n}}', { n: i + 1 })}
 							kind={r.assetType}
 						/>
-						<div className={s.inlineGroup}>
-							<span className={s.note}>
-								{r.sampleSource ? source[r.sampleSource] : t('样本')}
-							</span>
-							{origin && (
+						<div className={s.batch}>
+							<div className={s.wrap}>
+								<span className={s.note}>
+									{r.sampleSource ? source[r.sampleSource] : t('样本')}
+								</span>
+								{origin && (
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={() => visit(origin.id)}
+									>
+										{t('查看原图')}
+									</Button>
+								)}
+							</div>
+							<div className={s.wrap}>
+								{confirmed ? (
+									<StatusWord tone="success">{t('已确认')}</StatusWord>
+								) : (
+									<Button
+										size="sm"
+										disabled={locked || busy}
+										onClick={() => decide(r.id, true)}
+									>
+										{t('确认')}
+									</Button>
+								)}
 								<Button
 									size="sm"
 									variant="ghost"
-									onClick={() => visit(origin.id)}
-								>
-									{t('查看原图')}
-								</Button>
-							)}
-						</div>
-						<div className={s.inlineGroup}>
-							{confirmed ? (
-								<StatusWord tone="success">{t('已确认')}</StatusWord>
-							) : (
-								<Button
-									size="sm"
 									disabled={locked || busy}
-									onClick={() => decide(r.id, true)}
+									onClick={() => decide(r.id, false)}
 								>
-									{t('确认')}
+									{t('弃用')}
 								</Button>
-							)}
-							<Button
-								size="sm"
-								variant="ghost"
-								disabled={locked || busy}
-								onClick={() => decide(r.id, false)}
-							>
-								{t('弃用')}
-							</Button>
+							</div>
 						</div>
 					</div>
 				)

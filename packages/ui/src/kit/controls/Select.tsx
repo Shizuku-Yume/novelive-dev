@@ -104,7 +104,7 @@ export function Select<T extends string = string>({
 			>
 				{renderOptions(options)}
 			</select>
-			<SelectChevron size={15} />
+			<SelectChevron size={16} />
 		</span>
 	)
 }

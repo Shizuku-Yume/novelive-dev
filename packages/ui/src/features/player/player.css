@@ -7,7 +7,16 @@
 	color: var(--color-on-surface);
 	font-family: var(--font-body);
 	/* 阅读字号的作品级默认：设置生效后由 JS 在 host 上覆写同名字段 */
-	--player-font-size: 30px;
+	--player-font-size: var(--text-22);
+	--player-dialogue-opacity: 0.9;
+}
+
+.play-root[data-producer-open] {
+	--play-hud-end: calc(
+		var(--chat-width) +
+		var(--chat-gap) +
+		var(--space-px-20)
+	);
 }
 
 .play-player-open {
@@ -136,76 +145,94 @@
 	}
 }
 
+/* 工程入口只给图标和文字加局部阴影，不在舞台上铺底。 */
 .play-play-actions {
 	position: absolute;
 	top: var(--space-4);
-	right: var(--space-5);
+	right: var(--space-px-20);
 	z-index: 6;
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-px-6);
 }
 
-.play-play-actions:not([data-panel]) .play-action {
+.play-play-actions .play-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-px-6);
+	height: var(--icon-btn-size);
+	min-width: var(--icon-btn-size);
+	padding: 0;
+	border-radius: var(--radius-control);
+	color: var(--stage-text);
+	font-size: var(--text-13);
+	font-weight: 500;
+	filter: drop-shadow(0 0 1px var(--stage-scrim))
+		drop-shadow(0 0 1px var(--stage-scrim))
+		drop-shadow(0 1px 2px var(--stage-scrim));
+}
+
+.play-play-actions
+	.play-action:is(:hover, :focus-visible, [aria-pressed="true"]) {
+	background: color-mix(in srgb, var(--stage-text) 14%, transparent);
 	color: var(--stage-ink);
-	filter: drop-shadow(0 0 1px var(--stage-ink-shadow))
-		drop-shadow(0 1px 2px var(--stage-ink-shadow));
 }
 
-.play-play-actions:not([data-panel]) .play-approve {
-	filter: drop-shadow(0 0 1px var(--stage-ink-shadow))
-		drop-shadow(0 0 1px var(--stage-ink-shadow))
-		drop-shadow(0 1px 2px var(--stage-ink-shadow));
+.play-play-actions .play-action:disabled {
+	opacity: 0.5;
 }
 
-.play-play-actions:not([data-panel]) .play-action:is(:hover, :focus-visible) {
-	background: var(--stage-scrim);
-	color: var(--stage-ink);
+.play-play-actions .play-approve {
+	padding-inline: var(--space-3);
 }
 
-/* 会话贴边工具组只占自己的浮层，不参与舞台布局。 */
 .play-play-actions[data-panel] {
 	right: var(--play-chat-edge);
-	top: var(--chat-gap);
-	flex-direction: column;
-	align-items: stretch;
-	max-height: var(--popover-source-max-h);
-	min-width: var(--tile-expression);
-	max-width: var(--tile-portrait-w);
-	padding: var(--space-2);
-	gap: var(--space-1);
-	border: 1px solid var(--glass-border);
-	border-radius: var(--radius-card);
-	background: var(--veil-90);
-	backdrop-filter: blur(12px);
-	box-shadow: var(--shadow-overlay);
+	max-width: calc(100% - var(--play-chat-edge) - var(--space-4));
 }
 
-.play-focus-row,
-.play-focus-roles {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-1);
+.play-play-actions[data-panel] .play-action {
+	padding-inline: var(--space-2);
+	white-space: nowrap;
 }
 
-.play-focus-roles {
-	flex-wrap: wrap;
-}
-
-.play-layer-title {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-2) var(--space-1);
-	border-top: 1px solid var(--divider);
-	color: var(--color-on-surface);
-	font-size: var(--text-12);
-	font-weight: 500;
+.play-play-actions[data-panel] .play-action[aria-pressed="true"] {
+	box-shadow: inset 0 0 0 1px
+		color-mix(in srgb, var(--stage-text) 60%, transparent);
 }
 
 .play-layer-list {
-	display: grid;
-	gap: var(--space-1);
-	padding: var(--space-1);
+	display: flex;
+	align-items: center;
+	gap: var(--space-px-6);
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+.play-layer-scroll {
+	max-height: var(--popover-source-max-h);
+}
+
+.play-layer-item {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-px-14);
+	padding: var(--space-px-10);
+	margin-bottom: var(--space-3);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-inset);
+}
+
+.play-layer-item img {
+	width: calc(var(--space-7) * 2);
+	height: calc(var(--control-h-sm) * 2);
+	border-radius: var(--radius-inset);
+	object-fit: cover;
+	object-position: center 25%;
+}
+
+.play-layer-item b {
+	flex: 1;
 }

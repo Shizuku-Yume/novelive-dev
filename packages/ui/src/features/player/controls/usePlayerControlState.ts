@@ -1,6 +1,6 @@
 import type { PlayerSettings, SaveSlot } from '@novelive/player/contract'
 import { Check, CircleAlert } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
 import { useToast } from '../../../kit'
@@ -20,12 +20,16 @@ const t = scoped('player')
 
 export function usePlayerControlState({
 	workId,
+	currentChapter,
 	progress,
 	onSave,
 	onLoad,
+	history,
+	onHistoryStep,
+	ended,
 	controller,
 	surface,
-	editorLinked,
+	project,
 	chapters,
 	awaitingClick,
 	onOverlayChange,
@@ -37,7 +41,7 @@ export function usePlayerControlState({
 	const { dialogue, setDialogue } = useDialogue(
 		surface,
 		controller,
-		editorLinked && !screen && !hidden && !awaitingClick,
+		!!project && !screen && !hidden && !awaitingClick,
 	)
 	const clearDialogue = useCallback(() => {
 		document.getSelection()?.removeAllRanges()
@@ -45,6 +49,23 @@ export function usePlayerControlState({
 	}, [setDialogue])
 	const [settings, setSettings] = useState(defaultPlayerSettings)
 	const [auto, setAuto] = useState(false)
+	const canGoBack = Boolean(history.cursor) && !awaitingClick
+	const canAdvance = Boolean(controller) && !awaitingClick && !ended
+	const canSave = Boolean(
+		window.novelive.host.progress &&
+			controller?.frame().position?.chapterId === currentChapter.chapterId,
+	)
+	const hasQuickSave = progress.saves.some(
+		(entry) => entry.slot.kind === 'quick',
+	)
+	function previous() {
+		stopPlayback()
+		onHistoryStep('back')
+	}
+	function advance() {
+		stopPlayback()
+		controller?.advance(false)
+	}
 	const [revision, setRevision] = useState(0)
 	const toast = useToast()
 	const toastError = useCallback(
@@ -98,18 +119,10 @@ export function usePlayerControlState({
 	const panel = useRef<HTMLElement>(null)
 	useEffect(() => {
 		if (!screen) return
-		// 打开任何面板都把焦点移进去（IPC-27 的无鼠标契约）：子屏幕优先落
-		// 在「返回游戏」——它是离开当前屏幕的导航锚点，键盘流从这里出发
-		// 循环；没有标记时退到第一个可用控件。
-		const root = panel.current
-		const initial = root?.querySelector<HTMLElement>(
-			'.play-focus-initial:not(:disabled, [hidden])',
+		// 所有浮层从同一个返回锚点开始键盘导航。
+		const target = panel.current?.querySelector<HTMLElement>(
+			'.play-focus-initial',
 		)
-		const target =
-			initial ??
-			root?.querySelector<HTMLElement>(
-				'button:not(:disabled, [hidden], .play-focus-skip), input:not(:disabled), select:not(:disabled)',
-			)
 		// 程序化聚焦不能触发 :focus-visible 的焦点卡片，
 		// 键盘导航仍由浏览器正常绘制焦点环。
 		target?.focus({ focusVisible: false })
@@ -147,6 +160,54 @@ export function usePlayerControlState({
 	useEffect(() => {
 		if (surface) surface.dataset.uiHidden = String(hidden)
 	}, [hidden, surface])
+	const shortcut = useEffectEvent((event: KeyboardEvent) => {
+		if (
+			screen ||
+			producerOpen ||
+			dialogue ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.altKey ||
+			(event.target instanceof Element &&
+				event.target.closest(
+					'input, textarea, select, [contenteditable], [role=alertdialog]',
+				))
+		)
+			return
+		switch (event.key) {
+			case ' ':
+			case 'Enter':
+				if (
+					event.target instanceof Element &&
+					event.target.closest('button, a')
+				)
+					return
+				if (canAdvance) advance()
+				break
+			case 'ArrowRight':
+				if (canAdvance) advance()
+				break
+			case 'ArrowLeft':
+				if (canGoBack) previous()
+				break
+			case 'h':
+				if (!event.repeat) setHidden(true)
+				break
+			case 'f':
+				if (!event.repeat) void fullscreen()
+				break
+			case 'F5':
+				if (canSave && !event.repeat) void slotAction({ kind: 'quick' }, true)
+				break
+			case 'F9':
+				if (hasQuickSave && !event.repeat)
+					void slotAction({ kind: 'quick' }, false)
+				break
+			default:
+				return
+		}
+		event.preventDefault()
+	})
 	useEffect(() => {
 		const key = (event: KeyboardEvent) => {
 			if (hidden) {
@@ -170,7 +231,7 @@ export function usePlayerControlState({
 					return
 				event.preventDefault()
 				setScreen((value) => (value ? null : 'menu'))
-			}
+			} else shortcut(event)
 		}
 		const context = (event: MouseEvent) => {
 			event.preventDefault()
@@ -276,6 +337,12 @@ export function usePlayerControlState({
 		}
 	}
 	return {
+		canAdvance,
+		advance,
+		canGoBack,
+		previous,
+		canSave,
+		hasQuickSave,
 		dialogue,
 		clearDialogue,
 		screen,
@@ -295,21 +362,4 @@ export function usePlayerControlState({
 	}
 }
 
-export interface PlayerControlState {
-	screen: ControlScreen
-	setScreen: (
-		screen: ControlScreen | ((value: ControlScreen) => ControlScreen),
-	) => void
-	hidden: boolean
-	setHidden: (hidden: boolean) => void
-	settings: PlayerSettings
-	auto: boolean
-	setAuto: (auto: boolean) => void
-	toastError(message: string): void
-	chapterThumbs: Record<string, string>
-	panel: React.RefObject<HTMLElement | null>
-	update<K extends keyof PlayerSettings>(key: K, value: PlayerSettings[K]): void
-	fullscreen(): Promise<void>
-	stopPlayback(): void
-	slotAction(slot: SaveSlot, save: boolean): Promise<void>
-}
+export type PlayerControlState = ReturnType<typeof usePlayerControlState>

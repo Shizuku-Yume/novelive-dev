@@ -173,14 +173,20 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 			}
 			await expect(form).toContainText('共 5 轮')
 			await page.getByTestId('flow-step-toggle-4').click()
-			await form.getByRole('spinbutton', { name: '返修上限' }).fill('2')
+			await page
+				.getByTestId('flow-step-4')
+				.getByRole('spinbutton', { name: '返修上限' })
+				.fill('2')
 			await expect(form).toContainText('共 3 轮')
 			await expect(form).toContainText('自定义')
 			await expect(page.getByTestId('flow-step-4')).not.toContainText(
 				'使用占位图',
 			)
 			await page.getByTestId('flow-step-toggle-6').click()
-			await tab('停止并等待').click()
+			await page
+				.getByTestId('flow-step-6')
+				.getByRole('tab', { name: '等待', exact: true })
+				.click()
 			await toggle('完成后停顿').click()
 			await text('停顿说明').fill('复查光影')
 			await shot('settings-workflow', toggle('完成后停顿'))
@@ -388,7 +394,10 @@ test('C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、�
 				.rows
 			await combo('应用范围').selectOption(chapters[1].chapterId)
 			await page.getByTestId('flow-step-toggle-4').click()
-			await toggle('启用步骤').click()
+			await page
+				.getByTestId('flow-step-4')
+				.getByRole('switch', { name: '启用步骤' })
+				.click()
 			await save()
 			await expect
 				.poll(

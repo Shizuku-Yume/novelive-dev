@@ -38,7 +38,7 @@ export function ProducerDock({
 			live = false
 		}
 	}, [workId])
-	const avatar = <RoleAvatar role={CREW_ROLE_IDS[0]} size="sm" />
+	const avatar = <RoleAvatar role={CREW_ROLE_IDS[0]} className={s.dockAvatar} />
 	const openButton = (
 		<IconButton
 			icon={MessagesSquare}

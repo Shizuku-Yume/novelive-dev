@@ -5,7 +5,7 @@
 	gap: var(--space-3);
 	width: 100%;
 	min-height: var(--kv-row-h);
-	padding: var(--space-1) var(--space-2);
+	padding: var(--space-2);
 	border: 0;
 	border-radius: var(--radius-inset);
 	background: transparent;
@@ -36,7 +36,7 @@
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
-	font-size: var(--text-13);
+	font-size: var(--text-14);
 	line-height: 1.4;
 	overflow-wrap: anywhere;
 	-webkit-box-orient: vertical;
@@ -54,7 +54,7 @@
 .time {
 	flex: none;
 	color: var(--color-on-surface-variant);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }

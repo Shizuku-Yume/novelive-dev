@@ -1,6 +1,7 @@
 import type { Publication } from '@novelive/creator/contract'
 import type { CompiledScene } from '@novelive/format/script'
 import type { SentenceRef } from '@novelive/player/contract'
+import type { PlaybackProject } from '../PlayActions'
 import type { PlayerControlsController } from './controller'
 import type { ProgressControlsProps } from './ProgressPanel'
 
@@ -15,10 +16,10 @@ export interface ControlChapter {
 
 export type ControlScreen =
 	| 'menu'
+	| 'layers'
 	| 'settings'
 	| 'chapters'
 	| 'save'
-	| 'load'
 	| 'history'
 	| null
 
@@ -38,7 +39,7 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	onRelocate?: () => void
 	relocating?: boolean
 	onEditor(position: SentenceRef): void
-	editorLinked: boolean
+	project?: PlaybackProject
 	waiting?: ControlChapter
 	awaitingClick: boolean
 	onResume(): void
@@ -49,6 +50,5 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	nextChapter?: ControlChapter
 	onReplayChapter?: () => void
 	onOverlayChange?: (active: boolean) => void
-	onProducer?: () => void
 	onCloseProducer?: () => void
 }

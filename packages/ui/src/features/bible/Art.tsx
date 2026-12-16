@@ -9,7 +9,7 @@ import {
 	IconButton,
 	ImageLightbox,
 	SegmentedTabs,
-	TextInput,
+	Textarea,
 	Tile,
 	TileActions,
 	useToast,
@@ -28,7 +28,7 @@ export function ArtView({
 	refresh,
 }: {
 	art: Art
-	variant: 'portrait' | 'expression' | 'scene' | 'location'
+	variant: 'portrait' | 'look' | 'expression' | 'scene' | 'location'
 	name: string
 	select?: () => void
 	selected?: boolean
@@ -123,7 +123,7 @@ export function References({
 	const picker = useRef<HTMLInputElement>(null)
 	const toast = useToast()
 	return editing ? (
-		<div className={s.tools} data-testid="reference-options">
+		<div className={s.referenceForm} data-testid="reference-options">
 			<SegmentedTabs
 				size="sm"
 				value={kind}
@@ -134,22 +134,24 @@ export function References({
 				]}
 				onChange={choose}
 			/>
-			<TextInput
-				className={s.note}
+			<Textarea
+				rows={3}
 				aria-label={t('补充说明')}
 				placeholder={t('补充说明')}
 				value={note}
 				onChange={write}
 			/>
-			<Button
-				size="sm"
-				icon={Upload}
-				loading={pending}
-				onClick={() => picker.current?.click()}
-			>
-				{t('选择参考图')}
-			</Button>
-			<IconButton label={t('关闭')} icon={X} onClick={() => toggle(false)} />
+			<div className={s.tools}>
+				<Button
+					size="sm"
+					icon={Upload}
+					loading={pending}
+					onClick={() => picker.current?.click()}
+				>
+					{t('选择参考图')}
+				</Button>
+				<IconButton label={t('关闭')} icon={X} onClick={() => toggle(false)} />
+			</div>
 			<input
 				ref={picker}
 				type="file"

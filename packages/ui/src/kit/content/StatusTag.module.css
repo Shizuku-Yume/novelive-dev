@@ -25,7 +25,7 @@
 }
 
 .toneNeutral {
-	background: var(--color-surface-container-high);
+	background: var(--surface-sunken);
 	color: var(--color-on-surface-variant);
 }
 

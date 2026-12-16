@@ -1,5 +1,5 @@
 import { type StyleDto, styleConfirmBlockers } from '@novelive/creator/contract'
-import { Palette, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,7 +12,7 @@ import {
 	ExpandableSearch,
 	IconButton,
 	Modal,
-	Pane,
+	ScrollArea,
 	SegmentedTabs,
 	Skeleton,
 	StandardPage,
@@ -20,10 +20,9 @@ import {
 	Textarea,
 	TextInput,
 	Tile,
-	WorkbenchPage,
 } from '../../kit'
 import { useJob } from '../review'
-import { Analysis, Originals, Samples } from './Analysis'
+import { Analysis, Originals, ReferenceMode, Samples } from './Analysis'
 import { call, type Progress, useStyles } from './api'
 import { Description, Exclusions } from './Description'
 import { Picture } from './Media'
@@ -102,55 +101,71 @@ function Styles() {
 						return (
 							<Card
 								key={style.id}
-								padding="compact"
+								padding="none"
 								className={s.catalogCard}
 								onClick={() => visit(style.id)}
 							>
-								{sample ? (
-									<Picture
-										styleId={style.id}
-										file={sample.file}
-										kind={sample.assetType}
-										alt={style.name}
-										size="catalog"
-									/>
-								) : (
-									<Tile
-										variant="scene"
-										fallback={
-											<div className={s.placeholder}>
-												<Palette />
-											</div>
-										}
-									/>
-								)}
-								<div className={s.tight}>
-									<h2>{style.name}</h2>
-									<StatusWord
-										tone={
-											style.status === 'ready'
-												? 'success'
-												: style.status === 'needs_attention'
-													? 'warning'
-													: 'neutral'
-										}
-									>
-										{style.status === 'ready'
-											? t('已入库')
-											: running
-												? t('正在分析')
-												: style.status === 'review'
-													? t('待确认')
+								<div className={s.cover}>
+									<div className={s.scene}>
+										{sample ? (
+											<Picture
+												styleId={style.id}
+												file={sample.file}
+												kind={sample.assetType}
+												alt={style.name}
+												size="catalog"
+											/>
+										) : (
+											<Tile
+												variant="scene"
+												fallback={
+													<div className={s.placeholder}>
+														<Palette />
+													</div>
+												}
+											/>
+										)}
+									</div>
+								</div>
+								<div className={s.caption}>
+									<div className={s.head}>
+										<h2>{style.name}</h2>
+										<ChevronRight size={16} aria-hidden />
+									</div>
+									<div className={s.batch}>
+										<span className={s.note}>
+											{t(
+												'{{originals}} 张参考图 · {{confirmed}} 张已确认样本',
+												{
+													originals: style.references.filter(
+														(r) => r.origin === 'original',
+													).length,
+													confirmed: style.references.filter(
+														(r) => r.sampleStatus === 'confirmed',
+													).length,
+												},
+											)}
+										</span>
+										<StatusWord
+											tone={
+												style.status === 'ready'
+													? 'success'
 													: style.status === 'needs_attention'
-														? t('需要处理')
-														: t('待分析')}
-									</StatusWord>
-									<span className={s.note}>
-										{t('{{n}} 张样本', {
-											n: style.references.filter((r) => r.origin === 'sample')
-												.length,
-										})}
-									</span>
+														? 'warning'
+														: 'neutral'
+											}
+										>
+											{style.status === 'ready'
+												? t('已入库')
+												: running
+													? t('正在分析')
+													: style.status === 'review'
+														? t('待确认')
+														: style.status === 'needs_attention'
+															? t('需要处理')
+															: t('待分析')}
+										</StatusWord>
+									</div>
 								</div>
 							</Card>
 						)
@@ -235,7 +250,7 @@ export function StyleDetail({ back }: { back: () => void }) {
 		)
 	return <Detail key={id} style={style} progress={progress} back={back} />
 }
-type Tab = 'refs' | 'samples' | 'description' | 'trial'
+type Tab = 'refs' | 'samples' | 'trial'
 function Detail({
 	style,
 	progress,
@@ -256,90 +271,93 @@ function Detail({
 	const running = Object.values(style.steps).some((x) => x.state === 'running')
 	const styleId = style.id
 	return (
-		<WorkbenchPage
-			title={style.name}
+		<StandardPage
+			title={t('管理画风')}
 			testId="style-detail"
+			scroll={false}
 			onBack={back}
-			backLabel={t('返回画风库')}
-			tabs={
-				<SegmentedTabs
-					value={tab}
-					onChange={change}
-					size="sm"
-					items={[
-						{ value: 'refs', label: t('参考图') },
-						{ value: 'samples', label: t('样本') },
-						{ value: 'description', label: t('画风描述') },
-						{ value: 'trial', label: t('手动试画') },
-					]}
-				/>
-			}
+			parentLabel={t('画风库')}
 			actions={
-				<>
-					<IconButton
-						icon={Pencil}
-						label={t('重命名')}
-						onClick={() => rename(style.name)}
-					/>
-					<IconButton
-						icon={Trash2}
-						label={t('删除画风')}
-						onClick={() => ask(true)}
-						disabled={busy || running}
-					/>
-					{style.status === 'ready' ? (
-						<StatusWord tone="success">
-							{t('已入库')} v{style.version}
-						</StatusWord>
-					) : (
-						<Button
-							variant="primary"
-							disabled={busy || running || !!blockers.length}
-							onClick={() =>
-								void run(() => call('styleLibrary.confirm', { styleId }))
-							}
-						>
-							{t('确认入库')}
-						</Button>
-					)}
-				</>
+				style.status === 'ready' ? (
+					<StatusWord tone="success">
+						{t('已入库')} v{style.version}
+					</StatusWord>
+				) : (
+					<Button
+						variant="primary"
+						disabled={busy || running || !!blockers.length}
+						onClick={() =>
+							void run(() => call('styleLibrary.confirm', { styleId }))
+						}
+					>
+						{t('确认入库')}
+					</Button>
+				)
 			}
 		>
-			<Pane>
-				<div className={s.stack}>
-					{tab !== 'trial' && (
-						<Analysis style={style} progress={progress} running={running} />
-					)}
-					{tab === 'refs' && (
-						<Originals
-							style={style}
-							locked={running}
-							focus={focus}
-							select={select}
-						/>
-					)}
-					{tab === 'samples' && (
-						<Samples
-							style={style}
-							locked={running}
-							visit={(id) => {
-								select(id)
-								change('refs')
-							}}
-						/>
-					)}
-					{tab === 'description' && (
-						<Description
-							key={style.generatedDescription}
-							style={style}
-							locked={running}
-						/>
-					)}
-					{tab === 'trial' && (
-						<Trial style={style} locked={running} draft={draft} />
-					)}
+			<div className={s.detail}>
+				<div className={s.workspace}>
+					<SegmentedTabs
+						value={tab}
+						onChange={change}
+						items={[
+							{ value: 'refs', label: t('参考图') },
+							{ value: 'samples', label: t('样本') },
+							{ value: 'trial', label: t('手动试画') },
+						]}
+					/>
+					<ScrollArea className={s.scroll}>
+						<div className={s.stack}>
+							{tab !== 'trial' && (
+								<Analysis style={style} progress={progress} running={running} />
+							)}
+							{tab === 'refs' && (
+								<Originals
+									style={style}
+									locked={running}
+									focus={focus}
+									select={select}
+								/>
+							)}
+							{tab === 'samples' && (
+								<Samples
+									style={style}
+									locked={running}
+									visit={(id) => {
+										select(id)
+										change('refs')
+									}}
+								/>
+							)}
+							{tab === 'trial' && (
+								<Trial style={style} locked={running} draft={draft} />
+							)}
+						</div>
+					</ScrollArea>
 				</div>
-			</Pane>
+				<Card className={s.workspace} padding="compact">
+					<div className={s.head}>
+						<h2>{style.name}</h2>
+						<IconButton
+							icon={Pencil}
+							label={t('重命名')}
+							onClick={() => rename(style.name)}
+						/>
+					</div>
+					<ReferenceMode style={style} locked={running} />
+					<Description style={style} locked={running}>
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={Trash2}
+							onClick={() => ask(true)}
+							disabled={busy || running}
+						>
+							{t('删除画风')}
+						</Button>
+					</Description>
+				</Card>
+			</div>
 			<ConfirmDialog
 				open={remove}
 				title={t('删除画风')}
@@ -385,6 +403,6 @@ function Detail({
 					aria-label={t('画风名称')}
 				/>
 			</Modal>
-		</WorkbenchPage>
+		</StandardPage>
 	)
 }

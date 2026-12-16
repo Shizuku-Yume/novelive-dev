@@ -16,13 +16,12 @@ import {
 	Trash2,
 	Upload,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
 	Banner,
 	Button,
-	Card,
 	CompactSelect,
 	ConfirmDialog,
 	EmptyState,
@@ -83,6 +82,13 @@ export function Writer({
 	back: () => void
 }) {
 	const { t } = useTranslation('writer')
+	const wide = useMemo(() => window.matchMedia('(min-width: 1280px)'), [])
+	const [threeColumns, split] = useState(wide.matches)
+	useEffect(() => {
+		const resize = () => split(wide.matches)
+		wide.addEventListener('change', resize)
+		return () => wide.removeEventListener('change', resize)
+	}, [wide])
 	const toast = useToast()
 	const [catalog, set] = useState<Catalog>()
 	const [selected, edit] = useState<Preset>()
@@ -211,6 +217,7 @@ export function Writer({
 	const importButton = (
 		<Button
 			icon={Upload}
+			variant="ghost"
 			size="sm"
 			disabled={busy || dirty}
 			onClick={() => open('preset')}
@@ -263,6 +270,16 @@ export function Writer({
 			</div>
 		)
 	}
+	const toolNotes = {
+		source_read: t('按章节和段落核对原作。'),
+		source_search: t('按词句定位原作中的出处。'),
+		bible_read: t('查看角色、地点与术语设定。'),
+		bible_search: t('按名称或关键词检索设定。'),
+		script_read_chapter: t('查看当前章已交付的剧本。'),
+		script_read_context: t('读取上一章结尾与下一章开头。'),
+		rules_list: t('读取当前适用的创作规则。'),
+		writer_config_read: t('查看当前编剧预设与约束。'),
+	}
 	const selectedTools = preset?.preparationTools ?? writerPreparationTools
 	const handleHeaderSave = () => {
 		if (!preset) return
@@ -272,6 +289,74 @@ export function Writer({
 			toast(t('已保存'))
 		})
 	}
+	const tuning = preset && (
+		<div className={s.tuning}>
+			<div className={s.sampling}>
+				<h2 className={s.title}>{t('采样')}</h2>
+				{sampleField('temperature', t('温度'), 0, 2, 0.05, 0.75, 2)}
+				{sampleField('topP', t('核采样'), 0, 1, 0.05, 0.9, 1)}
+				{sampleField('maxOutputTokens', t('最大输出'), 1, 16384, 1, 1)}
+			</div>
+			<div className={s.group}>
+				<Field label={t('试写原文')}>
+					<Textarea
+						rows={4}
+						placeholder={t('输入准备改写的原文片段')}
+						value={sample}
+						onChange={(v) => {
+							write(v)
+							show(undefined)
+						}}
+					/>
+				</Field>
+				<Button
+					icon={Feather}
+					loading={busy}
+					disabled={!sample.trim() || !!issue}
+					onClick={() =>
+						void run(async () => {
+							show(undefined)
+							show(
+								await call('writer.presets.test', {
+									workId,
+									preset,
+									sampleText: sample.trim(),
+								}),
+							)
+						})
+					}
+				>
+					{t('试写')}
+				</Button>
+			</div>
+			{result && (
+				<div className={s.group} data-testid="trial">
+					<div className={s.inline}>
+						<RoleAvatar role={'writer' as const} size="sm" decorative />
+						<strong>{t('编剧')}</strong>
+					</div>
+					{mode === 'regex' && (
+						<div className={s.resultBox}>
+							<span className={s.muted}>{t('替换前')}</span>
+							<div className={s.result}>{prose(result.beforeText)}</div>
+						</div>
+					)}
+					<div className={s.resultBox}>
+						<span className={s.muted}>
+							{mode === 'regex' ? t('替换后') : t('试写结果')}
+						</span>
+						<div className={s.result}>{prose(result.afterText)}</div>
+					</div>
+					{!result.validation.ok &&
+						result.validation.issues.map((message, i) => (
+							<Banner key={message} kind="warning">
+								{t('校验问题 {{n}}', { n: i + 1 })} · {describeIssue(message)}
+							</Banner>
+						))}
+				</div>
+			)}
+		</div>
+	)
 	return (
 		<WorkbenchPage
 			title={t('编剧预设')}
@@ -306,12 +391,12 @@ export function Writer({
 		>
 			<Pane
 				width={240}
-				padding="compact"
+				padding="none"
 				scroll={false}
 				contentClassName={s.column}
 			>
 				<div className={s.between}>
-					<strong>{t('预设')}</strong>
+					<h2 className={s.title}>{t('预设')}</h2>
 					<Button size="sm" disabled={dirty || busy} icon={Plus} onClick={add}>
 						{t('新建')}
 					</Button>
@@ -320,7 +405,7 @@ export function Writer({
 					{catalog?.presets.map((item) => (
 						<ListRow
 							key={item.id}
-							title={item.name}
+							title={preset?.id === item.id ? preset.name : item.name}
 							leading={<Notebook size={16} />}
 							trailing={
 								item.id === catalog.defaultId ? (
@@ -332,9 +417,15 @@ export function Writer({
 							onClick={() => select(item)}
 						/>
 					))}
-					{preset && !saved && <ListRow title={preset.name} selected />}
+					{preset && !saved && (
+						<ListRow
+							title={preset.name}
+							leading={<Notebook size={16} />}
+							selected
+						/>
+					)}
 				</ScrollArea>
-				<div className={s.between}>
+				<div className={s.presetActions}>
 					<Button
 						variant="ghost"
 						size="sm"
@@ -373,10 +464,11 @@ export function Writer({
 						onClick={() => ask(true)}
 					/>
 				</div>
-				<div className={s.between}>
+				<div className={s.presetActions}>
 					{importButton}
 					<Button
 						size="sm"
+						variant="ghost"
 						icon={Download}
 						disabled={busy || dirty || !saved}
 						onClick={() => saved && void run(() => download(saved.id))}
@@ -415,7 +507,6 @@ export function Writer({
 								onChange={(name) => update({ name })}
 							/>
 							<SegmentedTabs
-								size="sm"
 								value={mode}
 								items={(Object.keys(sections) as (keyof typeof sections)[]).map(
 									(value) => ({ value, label: sections[value] }),
@@ -423,225 +514,225 @@ export function Writer({
 								onChange={change}
 							/>
 						</div>
+						{mode === 'blocks' && (
+							<div className={s.blockToolbar}>
+								<div className={s.between}>
+									<h2 className={s.title}>{t('落笔提示块')}</h2>
+									<Button
+										size="sm"
+										icon={Plus}
+										onClick={() => {
+											const b = blank('').blocks[0]
+											update({ blocks: [...preset.blocks, b] })
+											expand(b.id)
+										}}
+									>
+										{t('添加提示块')}
+									</Button>
+								</div>
+							</div>
+						)}
 						<ScrollArea className={s.list} viewportClassName={s.editorBody}>
 							<div className={s.stack}>
 								{error && !file && <Banner kind="error">{error}</Banner>}
 								{issue && <Banner kind="warning">{issue}</Banner>}
 								{mode === 'materials' ? (
-									<>
-										<Banner>
+									<section>
+										<h2 className={s.title}>{t('备料工具')}</h2>
+										<p className={s.hint}>
 											{t(
 												'备料只使用本预设选中且编剧职务允许的只读工具。落笔不使用工具。',
 											)}
-										</Banner>
+										</p>
 										{writerPreparationTools.map((name) => (
-											<ListRow
-												key={name}
-												title={toolName(name)}
-												trailing={
-													<Toggle
-														aria-label={toolName(name)}
-														on={selectedTools.includes(name)}
-														onChange={(on) =>
-															update({
-																preparationTools: writerPreparationTools.filter(
-																	(tool) =>
-																		tool === name
-																			? on
-																			: selectedTools.includes(tool),
-																),
-															})
-														}
-													/>
-												}
-											/>
+											<div className={s.material} key={name}>
+												<div className={s.materialText}>
+													<span>{toolName(name)}</span>
+													<span className={s.muted}>{toolNotes[name]}</span>
+												</div>
+												<Toggle
+													aria-label={toolName(name)}
+													on={selectedTools.includes(name)}
+													onChange={(on) =>
+														update({
+															preparationTools: writerPreparationTools.filter(
+																(tool) =>
+																	tool === name
+																		? on
+																		: selectedTools.includes(tool),
+															),
+														})
+													}
+												/>
+											</div>
 										))}
-									</>
+									</section>
 								) : mode === 'blocks' ? (
-									<>
-										<div className={s.between}>
-											<h2 className={s.title}>{t('落笔提示块')}</h2>
-											<Button
-												size="sm"
-												icon={Plus}
-												onClick={() => {
-													const b = blank('').blocks[0]
-													update({ blocks: [...preset.blocks, b] })
-													expand(b.id)
-												}}
-											>
-												{t('添加提示块')}
-											</Button>
-										</div>
-										<SortableList
-											items={preset.blocks}
-											getId={(b) => b.id}
-											onReorder={(blocks) => update({ blocks })}
-											testId="prompt-blocks"
-											renderItem={(b, ctx) => {
-												const isOpen = active === b.id
-												return (
-													<div className={s.item}>
-														<div className={s.blockHead}>
-															<SortableDragHandle
-																{...ctx.handleProps}
-																label={t('排序') + ' ' + b.name}
-															/>
-															<Toggle
-																aria-label={b.name}
-																on={b.enabled}
-																onChange={(enabled) =>
-																	changeBlock(b, { enabled })
-																}
-															/>
-															<ListRow
-																className={s.blockTitle}
-																title={b.name}
-																onClick={() => expand(isOpen ? '' : b.id)}
-															/>
+									<SortableList
+										items={preset.blocks}
+										getId={(b) => b.id}
+										onReorder={(blocks) => update({ blocks })}
+										testId="prompt-blocks"
+										renderItem={(b, ctx) => {
+											const isOpen = active === b.id
+											return (
+												<div className={isOpen ? s.active : s.block}>
+													<div className={s.blockHead}>
+														<SortableDragHandle
+															{...ctx.handleProps}
+															label={t('排序') + ' ' + b.name}
+														/>
+														<Toggle
+															aria-label={b.name}
+															on={b.enabled}
+															onChange={(enabled) =>
+																changeBlock(b, { enabled })
+															}
+														/>
+														<Button
+															variant="unstyled"
+															className={s.blockTitle}
+															aria-label={b.name}
+															aria-expanded={isOpen}
+															onClick={() => expand(isOpen ? '' : b.id)}
+														>
+															<span>{b.name}</span>
+															<span className={s.muted}>{roles[b.role]}</span>
 															<span className={s.muted}>
-																{roles[b.role]} · {position[b.position]}{' '}
-																{b.depth}
+																{position[b.position]} {b.depth}
 															</span>
-															<IconButton
-																size="sm"
-																icon={isOpen ? ChevronUp : ChevronDown}
-																label={isOpen ? t('收起') : t('展开')}
-																onClick={() => expand(isOpen ? '' : b.id)}
-															/>
-														</div>
-														{isOpen && (
-															<Card padding="compact" className={s.group}>
-																<div className={s.inline}>
-																	<TextInput
-																		className={s.grow}
-																		aria-label={t('块名称')}
-																		value={b.name}
-																		onChange={(name) =>
-																			changeBlock(b, { name })
-																		}
-																	/>
-																	<CompactSelect
-																		aria-label={t('内容来源')}
-																		value={b.source}
-																		options={(
-																			Object.keys(
-																				sources(),
-																			) as Block['source'][]
-																		).map((value) => ({
-																			value,
-																			label: sources()[value],
-																		}))}
-																		onChange={(source) =>
-																			changeBlock(b, { source, content: '' })
-																		}
-																	/>
-																	<IconButton
-																		icon={Trash2}
-																		label={t('删除提示块')}
-																		onClick={() =>
-																			update({
-																				blocks: preset.blocks.filter(
-																					(item) => item !== b,
-																				),
-																			})
-																		}
-																	/>
-																</div>
-																{b.source === 'custom' ? (
-																	<Textarea
-																		aria-label={t('提示内容')}
-																		rows={3}
-																		value={b.content}
-																		onChange={(content) =>
-																			changeBlock(b, { content })
-																		}
-																	/>
-																) : b.source === 'style' ||
-																	b.source === 'constraints' ? (
-																	<Textarea
-																		aria-label={sources()[b.source]}
-																		rows={3}
-																		value={w[b.source]}
-																		onChange={(value) =>
-																			update({
-																				writerSettings: {
-																					...w,
-																					[b.source]: value,
-																				},
-																			})
-																		}
-																	/>
-																) : (
-																	<span className={s.muted}>
-																		{t('编写时按来源自动插入。')}
-																	</span>
-																)}
-																<div className={s.inline}>
-																	<SegmentedTabs
-																		size="sm"
-																		value={b.role}
-																		items={[
-																			{ value: 'system', label: roles.system },
-																			{ value: 'user', label: roles.user },
-																		]}
-																		onChange={(role) =>
-																			changeBlock(b, {
-																				role,
-																				...(role === 'user' &&
-																				b.position === 'system_start'
-																					? { position: 'before_body' }
-																					: {}),
-																			})
-																		}
-																	/>
-																	<SegmentedTabs
-																		size="sm"
-																		value={b.position}
-																		items={(
-																			Object.keys(
-																				position,
-																			) as Block['position'][]
-																		).map((value) => ({
-																			value,
-																			label: position[value],
-																		}))}
-																		onChange={(position) =>
-																			changeBlock(b, {
-																				position,
-																				depth:
-																					position === 'message_depth'
-																						? (b.depth ?? 1)
-																						: undefined,
-																				...(position === 'system_start'
-																					? { role: 'system' }
-																					: {}),
-																			})
-																		}
-																	/>
-																</div>
-																{b.position === 'message_depth' && (
-																	<Field label={t('深度')}>
-																		<NumberInput
-																			value={b.depth}
-																			min={0}
-																			onChange={(depth) =>
-																				changeBlock(b, { depth })
-																			}
-																		/>
-																	</Field>
-																)}
-															</Card>
-														)}
+															{isOpen ? (
+																<ChevronUp size={14} />
+															) : (
+																<ChevronDown size={14} />
+															)}
+														</Button>
 													</div>
-												)
-											}}
-										/>
-									</>
+													{isOpen && (
+														<div className={s.expanded}>
+															<div className={s.inline}>
+																<TextInput
+																	className={s.grow}
+																	aria-label={t('块名称')}
+																	value={b.name}
+																	onChange={(name) => changeBlock(b, { name })}
+																/>
+																<CompactSelect
+																	aria-label={t('内容来源')}
+																	value={b.source}
+																	options={(
+																		Object.keys(sources()) as Block['source'][]
+																	).map((value) => ({
+																		value,
+																		label: sources()[value],
+																	}))}
+																	onChange={(source) =>
+																		changeBlock(b, { source, content: '' })
+																	}
+																/>
+																<IconButton
+																	icon={Trash2}
+																	label={t('删除提示块')}
+																	onClick={() =>
+																		update({
+																			blocks: preset.blocks.filter(
+																				(item) => item !== b,
+																			),
+																		})
+																	}
+																/>
+															</div>
+															{b.source === 'custom' ? (
+																<Textarea
+																	aria-label={t('提示内容')}
+																	rows={4}
+																	value={b.content}
+																	onChange={(content) =>
+																		changeBlock(b, { content })
+																	}
+																/>
+															) : b.source === 'style' ||
+																b.source === 'constraints' ? (
+																<Textarea
+																	aria-label={sources()[b.source]}
+																	rows={4}
+																	value={w[b.source]}
+																	onChange={(value) =>
+																		update({
+																			writerSettings: {
+																				...w,
+																				[b.source]: value,
+																			},
+																		})
+																	}
+																/>
+															) : (
+																<span className={s.muted}>
+																	{t('编写时按来源自动插入。')}
+																</span>
+															)}
+															<div className={s.inline}>
+																<SegmentedTabs
+																	size="sm"
+																	value={b.role}
+																	items={[
+																		{ value: 'system', label: roles.system },
+																		{ value: 'user', label: roles.user },
+																	]}
+																	onChange={(role) =>
+																		changeBlock(b, {
+																			role,
+																			...(role === 'user' &&
+																			b.position === 'system_start'
+																				? { position: 'before_body' }
+																				: {}),
+																		})
+																	}
+																/>
+																<SegmentedTabs
+																	size="sm"
+																	value={b.position}
+																	items={(
+																		Object.keys(position) as Block['position'][]
+																	).map((value) => ({
+																		value,
+																		label: position[value],
+																	}))}
+																	onChange={(position) =>
+																		changeBlock(b, {
+																			position,
+																			depth:
+																				position === 'message_depth'
+																					? (b.depth ?? 1)
+																					: undefined,
+																			...(position === 'system_start'
+																				? { role: 'system' }
+																				: {}),
+																		})
+																	}
+																/>
+															</div>
+															{b.position === 'message_depth' && (
+																<Field label={t('深度')}>
+																	<NumberInput
+																		value={b.depth}
+																		min={0}
+																		onChange={(depth) =>
+																			changeBlock(b, { depth })
+																		}
+																	/>
+																</Field>
+															)}
+														</div>
+													)}
+												</div>
+											)
+										}}
+									/>
 								) : (
 									<>
 										<div className={s.between}>
-											<h2 className={s.title}>{t('输出替换')}</h2>
+											<h2 className={s.title}>{t('正则规则')}</h2>
 											<div className={s.inline}>
 												<Button
 													size="sm"
@@ -685,7 +776,7 @@ export function Writer({
 											onReorder={(next) => replace(next)}
 											testId="regex-list"
 											renderItem={(rule, ctx) => (
-												<div className={s.item}>
+												<div className={s.rule}>
 													<div className={s.group}>
 														<div className={s.regexRow}>
 															<SortableDragHandle
@@ -765,77 +856,12 @@ export function Writer({
 									</>
 								)}
 							</div>
+							{!threeColumns && tuning}
 						</ScrollArea>
 					</>
 				)}
 			</Pane>
-			{preset && (
-				<Pane width={320} contentClassName={s.stack}>
-					<div className={s.group}>
-						<h2 className={s.title}>{t('采样')}</h2>
-						{sampleField('temperature', t('温度'), 0, 2, 0.05, 0.75, 2)}
-						{sampleField('topP', t('核采样'), 0, 1, 0.05, 0.9, 1)}
-						{sampleField('maxOutputTokens', t('最大输出'), 1, 16384, 1, 1)}
-					</div>
-					<Field label={t('试写原文')}>
-						<Textarea
-							rows={4}
-							placeholder={t('输入准备改写的原文片段')}
-							value={sample}
-							onChange={(v) => {
-								write(v)
-								show(undefined)
-							}}
-						/>
-					</Field>
-					<Button
-						icon={Feather}
-						loading={busy}
-						disabled={!sample.trim() || !!issue}
-						onClick={() =>
-							void run(async () => {
-								show(undefined)
-								show(
-									await call('writer.presets.test', {
-										workId,
-										preset,
-										sampleText: sample.trim(),
-									}),
-								)
-							})
-						}
-					>
-						{t('试写')}
-					</Button>
-					{result && (
-						<div className={s.group} data-testid="trial">
-							<div className={s.inline}>
-								<RoleAvatar role={'writer' as const} size="sm" decorative />
-								<strong>{t('编剧')}</strong>
-							</div>
-							{mode === 'regex' && (
-								<div className={s.resultBox}>
-									<span className={s.muted}>{t('替换前')}</span>
-									<div className={s.result}>{prose(result.beforeText)}</div>
-								</div>
-							)}
-							<div className={s.resultBox}>
-								<span className={s.muted}>
-									{mode === 'regex' ? t('替换后') : t('试写结果')}
-								</span>
-								<div className={s.result}>{prose(result.afterText)}</div>
-							</div>
-							{!result.validation.ok &&
-								result.validation.issues.map((message, i) => (
-									<Banner key={message} kind="warning">
-										{t('校验问题 {{n}}', { n: i + 1 })} ·{' '}
-										{describeIssue(message)}
-									</Banner>
-								))}
-						</div>
-					)}
-				</Pane>
-			)}
+			{threeColumns && tuning && <Pane width={320}>{tuning}</Pane>}
 			<Modal
 				open={!!file}
 				title={file === 'rules' ? t('导入正则') : t('导入预设')}

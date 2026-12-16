@@ -27,5 +27,7 @@
 	"待确认": "Review needed",
 	"排队中": "Queued",
 	"已完成": "Completed",
-	"已停止": "Stopped"
+	"已停止": "Stopped",
+	"无法读取待确认项": "Could not load pending items",
+	"最近活动 {{date}}": "Active {{date}}"
 }

@@ -37,13 +37,11 @@
 
 .sm {
 	height: var(--control-h-sm);
-	gap: var(--space-px-5);
 	padding-inline: var(--space-px-10);
 	font-size: var(--text-12);
 }
 
 .primary {
-	border: 1px solid var(--color-primary-container);
 	background: var(--color-primary);
 	box-shadow: var(--shadow-raised);
 	color: var(--color-on-primary);
@@ -55,7 +53,6 @@
 
 .primary:disabled {
 	opacity: 1;
-	border-color: var(--hairline-strong);
 	background: var(--color-primary-disabled);
 	box-shadow: none;
 	color: var(--color-on-primary-disabled);
@@ -65,15 +62,15 @@
 	border: 1px solid var(--glass-border);
 	background: var(--surface-raised);
 	box-shadow: var(--shadow-glass);
-	color: var(--color-primary);
+	color: var(--color-on-surface);
 }
 
 .secondary:hover:not(:disabled) {
 	background: var(--accent-wash);
+	color: var(--color-primary);
 }
 
 .ghost {
-	border: 1px solid transparent;
 	color: var(--color-on-surface-variant);
 }
 

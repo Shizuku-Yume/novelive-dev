@@ -117,6 +117,7 @@ function useBookStatus(
 
 export function BookCard({
 	book,
+	part,
 	entry,
 	open,
 	selected,
@@ -127,6 +128,7 @@ export function BookCard({
 	manage,
 }: {
 	book: Book
+	part?: number
 	entry?: Entry
 	open: boolean
 	selected: boolean
@@ -146,9 +148,11 @@ export function BookCard({
 
 	const work = selection(book)
 	const volumeLabel =
-		work.volumeTitle && work.volumeTitle !== work.title
-			? work.volumeTitle
-			: undefined
+		work.volumeTitle &&
+		[
+			work.volumeTitle,
+			t('第 {{index}} 部', { ns: 'series', index: part }),
+		].join(' · ')
 	const doneCount = 'version' in book ? book.playableCount : book.published
 	useEffect(() => {
 		if (!open) return
@@ -202,6 +206,7 @@ export function BookCard({
 			padding="compact"
 			className={s.book}
 			data-open={open || undefined}
+			data-marked={(multi && checked) || undefined}
 			data-testid="library-book"
 		>
 			<div className={s.summary}>
@@ -226,7 +231,11 @@ export function BookCard({
 							<StatusWord tone={status.tone}>{status.label}</StatusWord>
 						</div>
 						<strong>{work.title}</strong>
-						{status.action && <p className={s.actionLine}>{status.action}</p>}
+						<p className={s.actionLine}>
+							{status.action && status.action !== status.label
+								? status.action
+								: t('{{count}} 章可游玩', { count: doneCount })}
+						</p>
 						<div className={s.progressRow}>
 							<ProgressMeter
 								size="sm"
@@ -259,7 +268,8 @@ export function BookCard({
 						<Checkbox label={t('选择')} checked={checked} onChange={select} />
 					) : (
 						<Button
-							variant="ghost"
+							variant="unstyled"
+							className={s.disclosure}
 							size="sm"
 							icon={open ? ChevronUp : ChevronDown}
 							aria-expanded={open}
@@ -347,16 +357,21 @@ export function BookCard({
 							</Button>
 						)}
 					</div>
-					{directory && <p>{directory}</p>}
+					{directory && <p className={s.location}>{directory}</p>}
 					{data && data.chapters.length > 0 && (
 						<ScrollArea
 							className={s.chaptersScroll}
 							viewportClassName={s.chaptersList}
 						>
-							{data.chapters.map((ch) => (
+							{data.chapters.map((ch, index) => (
 								<ListRow
 									key={ch.chapterId}
 									className={s.chapterRow}
+									leading={
+										<span className={s.chapterNumber}>
+											{t('第 {{index}} 章', { ns: 'format', index: index + 1 })}
+										</span>
+									}
 									title={ch.title}
 									trailing={
 										ch.playable ? (

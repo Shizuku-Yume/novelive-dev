@@ -50,7 +50,7 @@ export function Picture({
 	file: string
 	alt: string
 	kind: Kind
-	size?: 'thumb' | 'preview' | 'catalog'
+	size?: 'thumb' | 'preview' | 'catalog' | 'sample'
 	onClick?: () => void
 	selected?: boolean
 }) {
@@ -77,7 +77,7 @@ export function Picture({
 	if (!src) return <Skeleton />
 	if (size === 'catalog')
 		return <Tile variant="scene" fit="contain" src={src} alt={alt} />
-	const portrait = kind === 'sprite'
+	const portrait = size !== 'sample' && kind === 'sprite'
 	return (
 		<>
 			<Tile

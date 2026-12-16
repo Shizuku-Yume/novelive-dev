@@ -1,16 +1,14 @@
-import type {
-	MessageFocusDto,
-	SessionCitation,
-} from '@novelive/creator/contract'
+import type { MessageFocusDto } from '@novelive/creator/contract'
 import {
 	BookOpen,
 	Check,
+	ChevronLeft,
 	MessageCircle,
 	Palette,
 	Play,
-	Quote,
+	SlidersHorizontal,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
@@ -21,11 +19,11 @@ import {
 	Details,
 	ErrorNotice,
 	ExpandableSearch,
+	IconButton,
 	KvRow,
 	Pane,
 	ScrollArea,
 	SegmentedTabs,
-	SelectionToolbar,
 	Skeleton,
 	StatusWord,
 	Tile,
@@ -45,6 +43,7 @@ import {
 	type Scope,
 } from './api'
 import s from './Bible.module.css'
+import { useBibleSelection } from './selection'
 
 const t = scoped('bible')
 
@@ -57,6 +56,15 @@ const sections = () => [
 	{ value: 'source', label: t('原文') },
 	{ value: 'pending', label: t('待确认') },
 ]
+const detailTabs = () =>
+	[
+		{ value: 'looks', label: t('造型与表情') },
+		{ value: 'archive', label: t('档案') },
+		{ value: 'appearances', label: t('出场') },
+		{ value: 'relations', label: t('关系') },
+		{ value: 'references', label: t('资料') },
+	] as const
+type DetailTab = ReturnType<typeof detailTabs>[number]['value']
 const worldSections = () => [t('世界观'), t('术语'), t('译名表')]
 const levels = () => ({
 	work: t('本作品'),
@@ -67,136 +75,6 @@ const byOwner = (entry: Art, id: string) => entry.assetId.split('/')[0] === id
 const withoutMarkup = (value: string) =>
 	value.replace(/\{\/?(?:ruby|speed|em)(?:[:= ][^}]*)?\}/g, '')
 type Person = Archive['bible']['character'][number]
-
-type Selected = {
-	focus: MessageFocusDto
-	citation: SessionCitation
-	x: number
-	y: number
-}
-
-function useBibleSelection(
-	data: Archive | undefined,
-	focus: MessageFocusDto,
-	through: string,
-) {
-	const fields = useRef(new WeakMap<Element, MessageFocusDto>())
-	const [selection, select] = useState<Selected>()
-	const { open, active } = useSessions()
-	const text = (value: string | undefined, field: string, object = focus) =>
-		value && (
-			<span
-				ref={(el) => {
-					if (el) fields.current.set(el, { ...object, field })
-				}}
-			>
-				{value}
-			</span>
-		)
-	useEffect(() => {
-		if (!data) return
-		const { revision, volumeId } = data
-		function changed() {
-			const selection = document.getSelection()
-			const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined
-			const element =
-				range?.startContainer instanceof Element
-					? range.startContainer
-					: range?.startContainer.parentElement
-			const subject = element && fields.current.get(element)
-			if (
-				!range ||
-				!element ||
-				!subject ||
-				!element.contains(range.endContainer) ||
-				!range.toString().trim()
-			) {
-				select(undefined)
-				return
-			}
-			const prefix = range.cloneRange()
-			prefix.selectNodeContents(element)
-			prefix.setEnd(range.startContainer, range.startOffset)
-			const startOffset = prefix.toString().length
-			const excerpt = range.toString()
-			const rect = range.getBoundingClientRect()
-			select({
-				focus: { ...subject, objectRevision: revision },
-				citation: {
-					label: [subject.label, subject.field].join(' · '),
-					excerpt,
-					startOffset,
-					endOffset: startOffset + excerpt.length,
-					target: {
-						kind: subject.kind,
-						id: subject.id,
-						revision,
-						volumeId,
-						chapterId: subject.chapterId,
-					},
-				},
-				x: rect.left + rect.width / 2,
-				y: rect.top,
-			})
-		}
-		document.addEventListener('selectionchange', changed)
-		window.addEventListener('resize', changed)
-		document.addEventListener('scroll', changed, true)
-		return () => {
-			document.removeEventListener('selectionchange', changed)
-			document.removeEventListener('scroll', changed, true)
-			window.removeEventListener('resize', changed)
-		}
-	}, [data])
-	function discuss(ask: boolean) {
-		if (!selection || !data) return
-		const { workId } = data
-		const conversation = !ask && active?.workId === workId ? active : undefined
-		const { focus, citation } = selection
-		open({
-			workId,
-			role: conversation?.role ?? 'producer',
-			sessionId: conversation?.sessionId,
-			anchorKind: conversation?.anchorKind,
-			anchorId: conversation?.anchorId,
-			focus,
-			page: { workId, view: 'bible', focus, chapterId: through || undefined },
-			citations: [citation],
-		})
-		document.getSelection()?.removeAllRanges()
-		select(undefined)
-	}
-	return {
-		text,
-		toolbar: (
-			<SelectionToolbar
-				open={!!selection}
-				x={selection?.x}
-				y={selection?.y}
-				testId="bible-selection"
-			>
-				<Button
-					size="sm"
-					variant="ghost"
-					icon={MessageCircle}
-					onMouseDown={(event) => event.preventDefault()}
-					onClick={() => discuss(true)}
-				>
-					{t('问制作组')}
-				</Button>
-				<Button
-					size="sm"
-					variant="ghost"
-					icon={Quote}
-					onMouseDown={(event) => event.preventDefault()}
-					onClick={() => discuss(false)}
-				>
-					{t('引用到对话')}
-				</Button>
-			</SelectionToolbar>
-		),
-	}
-}
 
 export function BibleLink() {
 	const go = useNavigate()
@@ -248,6 +126,9 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 	const [error, fail] = useState<string>()
 	const [version, invalidate] = useState(0)
 	const [tab, show] = useState('people')
+	const [subtab, showDetail] = useState<DetailTab>('looks')
+	const [range, showRange] = useState(false)
+	const detailsId = useId()
 	const wide = useMemo(() => window.matchMedia('(min-width: 1600px)'), [])
 	const [split, setSplit] = useState(wide.matches)
 	useEffect(() => {
@@ -365,10 +246,11 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			live = false
 		}
 	}, [workId, tab, style])
-	const artwork = data?.assets ?? []
-	const gallery = artwork.filter(
-		(a) => a.kind === 'illustration' || a.kind === 'cg',
-	)
+	const artwork = useMemo(() => data?.assets ?? [], [data])
+	const gallery = [
+		...artwork.filter((a) => a.kind === 'cg'),
+		...artwork.filter((a) => a.kind === 'illustration'),
+	]
 	const pending = artwork.filter(
 		(a) =>
 			a.pendingCount ||
@@ -397,8 +279,46 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						: []
 	const art =
 		visual.find((a) => a.assetId === object) ??
-		visual.find((a) => !a.baseAssetId) ??
-		visual[0]
+		(tab === 'people'
+			? (visual.find((a) => a.kind === 'character' && a.currentContent) ??
+				visual.find((a) => a.kind === 'character'))
+			: (visual.find((a) => !a.baseAssetId) ?? visual[0]))
+	const personAssets = useMemo(
+		() =>
+			tab === 'people' && person && (split || subtab === 'appearances')
+				? artwork.filter(
+						(a) =>
+							byOwner(a, person.id) &&
+							(a.kind === 'character' || a.kind === 'expression') &&
+							a !== art,
+					)
+				: [],
+		[art, artwork, person, tab, split, subtab],
+	)
+	const [otherUses, setOtherUses] = useState<Detail['uses']>([])
+	useEffect(() => {
+		setOtherUses([])
+		if (!personAssets.length) return
+		let live = true
+		void Promise.all(
+			personAssets.map((a) =>
+				call('bibleAssets.get', {
+					...scope,
+					assetId: a.assetId,
+				}),
+			),
+		).then(
+			(rows) => {
+				if (live) setOtherUses(rows.flatMap((r) => r.uses))
+			},
+			(reason) => {
+				if (live) fail(humanizeError(reason).message)
+			},
+		)
+		return () => {
+			live = false
+		}
+	}, [scope, personAssets])
 	const [detail, read] = useState<Detail>()
 	useEffect(() => {
 		read(undefined)
@@ -478,9 +398,26 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				chapterId: through || undefined,
 			},
 		})
+	const tabs = (
+		<SegmentedTabs
+			size="sm"
+			items={sections()}
+			value={tab}
+			onChange={(next) => {
+				show(next)
+				pick('')
+				search('')
+				showRange(false)
+			}}
+		/>
+	)
 	if (tab === 'source')
 		return (
-			<Source selectedWork={{ ...work, workId }} back={() => show('people')} />
+			<Source
+				selectedWork={work}
+				back={() => show('people')}
+				header={{ title: t('设定集'), tabs, discuss: t('让制作组改') }}
+			/>
 		)
 	const body = data?.bible
 	const names = (id: string) => body?.character.find((c) => c.id === id)?.name
@@ -553,7 +490,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			) : null}
 		</>
 	)
-	const pictures = (rows: Art[], variant: 'scene' | 'expression') => (
+	const pictures = (rows: Art[], variant: 'scene' | 'expression' | 'look') => (
 		<div className={s.grid}>
 			{rows.map((a) => (
 				<ArtView
@@ -573,7 +510,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		<Tile
 			fit="contain"
 			key={row.referenceId}
-			variant="expression"
+			variant={row.referenceKind === 'full_body' ? 'portrait' : 'expression'}
 			src={image(row.cachePath)}
 			caption={row.note || row.filename}
 			alt={t('参考图')}
@@ -593,96 +530,121 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				(rel) => rel.from === person.id || rel.to === person.id,
 			)) ||
 		[]
-	const hasAside =
-		!!detail?.candidates.length ||
-		(tab === 'people' && related.length > 0) ||
-		!!detail?.uses.length
 	const profile = tab === 'people' || tab === 'places'
 	const compact = profile && !split
+	const appearances = new Map<string, Set<string>>()
+	for (const { chapterId, sceneId } of [
+		...(detail?.uses ?? []),
+		...otherUses,
+	]) {
+		const scenes = appearances.get(chapterId)
+		if (scenes) scenes.add(sceneId)
+		else appearances.set(chapterId, new Set([sceneId]))
+	}
+	const occurrences = appearances.size > 0 && (
+		<section>
+			<h3>{t('出现位置')}</h3>
+			{Array.from(appearances, ([id, scenes]) => (
+				<div key={id}>
+					{title(id)} · {t('{{count}} 场', { count: scenes.size })}
+				</div>
+			))}
+		</section>
+	)
+	const avatar = (c: Person) => (
+		<Tile
+			fit="cover"
+			variant="avatar"
+			fallback={<span aria-hidden="true">{Array.from(c.name)[0]}</span>}
+			src={image(
+				artwork.find(
+					(a) =>
+						byOwner(a, c.id) && a.kind === 'expression' && a.currentContent,
+				)?.cachePath ??
+					artwork.find(
+						(a) =>
+							byOwner(a, c.id) && a.kind === 'character' && a.currentContent,
+					)?.cachePath,
+			)}
+		/>
+	)
+	const relations = related.length > 0 && (
+		<section>
+			<h3>{t('相关角色')}</h3>
+			{related.map((row) => {
+				const id = row.to === person?.id ? row.from : row.to
+				const character = body?.character.find((c) => c.id === id)
+				const relation: MessageFocusDto = {
+					kind: 'relation',
+					id: row.id,
+					label: [names(row.from), names(row.to)].join(' · '),
+				}
+				return (
+					<div key={row.id}>
+						<Button size="sm" variant="ghost" onClick={() => pick(id)}>
+							{character && avatar(character)}
+							{names(id) ?? t('角色')}
+						</Button>
+						{text(row.description, t('相关角色'), relation)}
+						{citations(row.id)}
+						{history(row, relation)}
+					</div>
+				)
+			})}
+		</section>
+	)
+	const candidates = art && !!detail?.candidates.length && (
+		<section>
+			<h3>
+				{t('新造型候选')}
+				{tab === 'pending' && <StatusWord>{t('待确认')}</StatusWord>}
+			</h3>
+			<div className={s.grid}>
+				{detail.candidates.map((c) => (
+					<Tile
+						fit="contain"
+						key={c.candidateId}
+						variant={
+							art.kind === 'character'
+								? 'look'
+								: art.kind === 'expression'
+									? 'expression'
+									: 'scene'
+						}
+						src={image(c.cachePath)}
+						alt={t('基于候选修改')}
+						onClick={() =>
+							go('/redraw', {
+								state: { assetId: art.assetId, candidateId: c.candidateId },
+							})
+						}
+					/>
+				))}
+			</div>
+		</section>
+	)
+	const sideRelations = tab === 'people' && subtab !== 'relations' && relations
+	const sideOccurrences =
+		(tab !== 'people' || subtab !== 'appearances') && occurrences
+	const hasAside = !!(candidates || sideRelations || sideOccurrences)
 	const aside = hasAside && (
 		<div className={s.side}>
-			{art && !!detail?.candidates.length && (
-				<section>
-					<h3>
-						{t('新造型候选')}
-						{tab === 'pending' && <StatusWord>{t('待确认')}</StatusWord>}
-					</h3>
-					<div className={s.grid}>
-						{detail.candidates.map((c) => (
-							<Tile
-								fit="contain"
-								key={c.candidateId}
-								variant={
-									art.kind === 'character'
-										? compact
-											? 'look'
-											: 'portrait'
-										: art.kind === 'expression'
-											? 'expression'
-											: 'scene'
-								}
-								src={image(c.cachePath)}
-								alt={t('基于候选修改')}
-								onClick={() =>
-									go('/redraw', {
-										state: { assetId: art.assetId, candidateId: c.candidateId },
-									})
-								}
-							/>
-						))}
-					</div>
-				</section>
-			)}
-			{tab === 'people' && related.length > 0 && (
-				<section>
-					<h3>{t('相关角色')}</h3>
-					{related.map((row) => {
-						const id = row.to === person?.id ? row.from : row.to
-						const relation: MessageFocusDto = {
-							kind: 'relation',
-							id: row.id,
-							label: [names(row.from), names(row.to)].join(' · '),
-						}
-						return (
-							<div key={row.id}>
-								<Button size="sm" variant="ghost" onClick={() => pick(id)}>
-									{names(id) ?? t('角色')}
-								</Button>
-								{text(row.description, t('相关角色'), relation)}
-								{citations(row.id)}
-								{history(row, relation)}
-							</div>
-						)
-					})}
-				</section>
-			)}
-			{detail && detail.uses.length > 0 && (
-				<section>
-					<h3>{t('出现位置')}</h3>
-					{Array.from(new Set(detail.uses.map((x) => x.chapterId)), (id) => (
-						<div key={id}>
-							{title(id)} ·{' '}
-							{t('{{count}} 场', {
-								count: new Set(
-									detail.uses
-										.filter((x) => x.chapterId === id)
-										.map((x) => x.sceneId),
-								).size,
-							})}
-						</div>
-					))}
-				</section>
-			)}
+			{candidates}
+			{sideRelations}
+			{sideOccurrences}
 		</div>
 	)
 	const mediaRow = (label: string, variant: 'scene' | 'expression') => (
 		<>
 			{(visual.length > 0 || (compact && hasAside)) && (
 				<div className={s.mediaRow}>
-					{visual.length > 0 && (
+					{visual.some((a) => a !== art) && (
 						<section>
 							<h3>{label}</h3>
-							{pictures(visual, variant)}
+							{pictures(
+								visual.filter((a) => a !== art),
+								variant,
+							)}
 						</section>
 					)}
 					{compact && aside}
@@ -709,19 +671,12 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			aria-pressed={c.id === person?.id}
 			onClick={() => select(c.id)}
 		>
-			<Tile
-				fit="cover"
-				variant="avatar"
-				fallback={<span aria-hidden="true">{Array.from(c.name)[0]}</span>}
-				src={image(
-					artwork.find((a) => byOwner(a, c.id) && a.kind === 'character')
-						?.cachePath,
-				)}
-			/>
-			<span>
-				{c.name}
+			{avatar(c)}
+			<span className={s.personLabel}>
+				<strong>{c.name}</strong>
 				<small>{title(c.firstSeenChapter)}</small>
 			</span>
+			{c.id === person?.id && <Check size={14} aria-hidden="true" />}
 		</Button>
 	)
 	const matches =
@@ -734,11 +689,43 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		if (id === through) return
 		setData(undefined)
 		setThrough(id)
-		select('')
+		search('')
 	}
 	const index = (
-		<Pane width={240} padding="compact" contentClassName={s.index}>
-			{series && series.volumes.flatMap((v) => v.works).length > 1 && (
+		<Pane
+			width={tab === 'pending' ? 300 : 240}
+			padding="compact"
+			className={s.indexPane}
+			contentClassName={s.index}
+		>
+			{range ? (
+				<Button
+					variant="ghost"
+					size="sm"
+					icon={ChevronLeft}
+					className={s.referenceAction}
+					onClick={() => showRange(false)}
+				>
+					{tab === 'people' ? t('角色列表') : tabName}
+				</Button>
+			) : (
+				<div className={s.cutoff}>
+					<span>
+						<strong>
+							{t('截至章节')} · {title(through) ?? t('全部章节')}
+						</strong>
+						{volume?.title && <small>{volume.title}</small>}
+					</span>
+					<IconButton
+						icon={SlidersHorizontal}
+						size="sm"
+						label={t('调整浏览范围')}
+						aria-expanded={false}
+						onClick={() => showRange(true)}
+					/>
+				</div>
+			)}
+			{range && series && series.volumes.flatMap((v) => v.works).length > 1 && (
 				<nav aria-label={t('分卷')}>
 					<h3>{t('分卷')}</h3>
 					<ScrollArea className={s.volumeList}>
@@ -774,7 +761,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					</ScrollArea>
 				</nav>
 			)}
-			{volume && chapters.length > 0 && (
+			{range && volume && chapters.length > 0 && (
 				<nav aria-label={t('截至章节')}>
 					<ScrollArea className={s.chapterList}>
 						<ChapterNav
@@ -807,7 +794,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					</ScrollArea>
 				</nav>
 			)}
-			{tab === 'people' &&
+			{!range &&
+				tab === 'people' &&
 				[true, false].map((major) => {
 					const group = matches.filter((c) => !!c.major === major)
 					return (
@@ -819,7 +807,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						)
 					)
 				})}
-			{tab === 'places' &&
+			{!range &&
+				tab === 'places' &&
 				body?.location.map((row) => {
 					const thumb = artwork.find(
 						(a) => byOwner(a, row.id) && a.kind === 'location',
@@ -840,7 +829,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						</Button>
 					)
 				})}
-			{tab === 'world' &&
+			{!range &&
+				tab === 'world' &&
 				worldSections().map((name, i) => (
 					<Button
 						variant="unstyled"
@@ -855,7 +845,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						{name}
 					</Button>
 				))}
-			{tab === 'style' &&
+			{!range &&
+				tab === 'style' &&
 				body?.style.map((row, index) => (
 					<Button
 						key={row.id}
@@ -868,12 +859,41 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						{t('画风')} {index + 1}
 					</Button>
 				))}
-			{(tab === 'pending' || tab === 'gallery') && currentList.length > 0 && (
-				<h3>
-					{tabName} · {currentList.length}
-				</h3>
-			)}
+			{!range && tab === 'style' && references}
+			{!range &&
+				(tab === 'pending' || tab === 'gallery') &&
+				currentList.length > 0 && (
+					<h3>
+						{tabName} · {currentList.length}
+					</h3>
+				)}
+			{!range &&
+				tab === 'pending' &&
+				currentList.map((a) => (
+					<Button
+						key={a.assetId}
+						variant="unstyled"
+						className={s.entry}
+						aria-pressed={a.assetId === art?.assetId}
+						onClick={() => pick(a.assetId)}
+					>
+						{artName(a)}
+					</Button>
+				))}
 		</Pane>
+	)
+	const artStatus = (entry: Art) => (
+		<StatusWord>
+			{
+				{
+					drawn: tab === 'pending' ? t('当前图：已确认') : t('已确认'),
+					pending: t('等待'),
+					stale: t('过期'),
+					placeholder: t('占位图'),
+					needs_attention: t('待确认'),
+				}[entry.status]
+			}
+		</StatusWord>
 	)
 	const main = () => {
 		if (!body || !data) return <Skeleton />
@@ -895,22 +915,34 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							<Tile variant="portrait" fallback={t('等待')} />
 						)}
 						<div className={s.facts}>
-							<div className={s.tools}>
+							<div className={s.identity}>
 								<h2>{text(c.name, t('角色'))}</h2>
-								{status(c)}
-								{citations(c.id)}
-								{source && <span className={s.hint}>{levels()[source]}</span>}
+								<div className={s.tools}>
+									{status(c)}
+									{title(c.firstSeenChapter) && (
+										<span className={s.hint}>{title(c.firstSeenChapter)}</span>
+									)}
+									{c.figure?.gender && (
+										<span className={s.hint}>
+											{t(c.figure.gender === 'female' ? '女' : '男')}
+										</span>
+									)}
+									{c.figure?.age && (
+										<span className={s.hint}>
+											{t(
+												{
+													child: '儿童',
+													teen: '青少年',
+													adult: '成年',
+													elder: '老年',
+												}[c.figure.age],
+											)}
+										</span>
+									)}
+									{citations(c.id)}
+									{source && <span className={s.hint}>{levels()[source]}</span>}
+								</div>
 							</div>
-							{c.originalName && (
-								<KvRow label={t('原文名')}>
-									{text(c.originalName, t('原文名'))}
-								</KvRow>
-							)}
-							{!!c.aliases.length && (
-								<KvRow label={t('别名')}>
-									{text(c.aliases.join(' · '), t('别名'))}
-								</KvRow>
-							)}
 							{c.identity && (
 								<KvRow label={t('身份')}>{text(c.identity, t('身份'))}</KvRow>
 							)}
@@ -929,69 +961,150 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 									{text(c.appearance.description, t('外貌'))}
 								</KvRow>
 							)}
-							{colors && (
-								<KvRow label={t('关键颜色')}>
-									{text(
-										[colors.hair, colors.eyes, colors.clothing].join(' · '),
-										t('关键颜色'),
-									)}
-								</KvRow>
-							)}
-							{!!c.appearance?.anchorFeatures?.length && (
-								<KvRow label={t('外形锚点')}>
-									{text(c.appearance.anchorFeatures.join(' · '), t('外形锚点'))}
-								</KvRow>
-							)}
 						</div>
 					</div>
-					{history(c)}
-					{mediaRow(t('造型与表情'), 'expression')}
-					{!!c.addresses?.length && (
-						<KvRow label={t('称呼')}>
-							{text(
-								c.addresses
-									.map((r) =>
-										[names(r.speakerId), r.name].filter(Boolean).join(' · '),
-									)
-									.join(' / '),
-								t('称呼'),
-							)}
-						</KvRow>
-					)}
-					{!!c.knows?.length && (
-						<KvRow label={t('已知事实')}>
-							{text(c.knows.map((x) => x.fact).join(' · '), t('已知事实'))}
-						</KvRow>
-					)}
-					{c.voice && (
-						<Details summary={t('语音例句')}>
-							{text(c.voice.notes, t('语音例句'))}
-							{c.voice.samples.map((x) => (
-								<p key={x.paragraphId}>
-									{text(withoutMarkup(x.quote), t('语音例句'))}
-								</p>
-							))}
-						</Details>
-					)}
+
+					<div className={s.detailBar}>
+						<SegmentedTabs
+							id={detailsId}
+							ariaLabel={t('角色详情')}
+							items={detailTabs()}
+							value={subtab}
+							onChange={showDetail}
+						/>
+					</div>
+					<div
+						className={subtab === 'archive' ? s.archive : s.detailBody}
+						role="tabpanel"
+						id={detailsId + '-panel-' + subtab}
+						aria-labelledby={detailsId + '-tab-' + subtab}
+					>
+						{subtab === 'looks' && (
+							<div className={s.wardrobe}>
+								<div className={s.trays}>
+									{visual.some(
+										(a) => a.kind === 'character' && a.currentContent,
+									) && (
+										<section>
+											<h3>{t('造型')}</h3>
+											{pictures(
+												visual.filter(
+													(a) => a.kind === 'character' && a.currentContent,
+												),
+												'look',
+											)}
+										</section>
+									)}
+									{visual.some(
+										(a) => a.kind === 'expression' && a.currentContent,
+									) && (
+										<section>
+											<h3>{t('表情')}</h3>
+											{pictures(
+												visual.filter(
+													(a) => a.kind === 'expression' && a.currentContent,
+												),
+												'expression',
+											)}
+										</section>
+									)}
+									{!visual.some((a) => a.currentContent) && empty}
+								</div>
+								{compact && candidates}
+							</div>
+						)}
+						{subtab === 'archive' && (
+							<>
+								<div>
+									{c.originalName && (
+										<KvRow label={t('原文名')}>
+											{text(c.originalName, t('原文名'))}
+										</KvRow>
+									)}
+									{!!c.aliases.length && (
+										<KvRow label={t('别名')}>
+											{text(c.aliases.join(' · '), t('别名'))}
+										</KvRow>
+									)}
+									{colors && (
+										<KvRow label={t('关键颜色')}>
+											{text(
+												[colors.hair, colors.eyes, colors.clothing].join(' · '),
+												t('关键颜色'),
+											)}
+										</KvRow>
+									)}
+									{!!c.appearance?.anchorFeatures?.length && (
+										<KvRow label={t('外形锚点')}>
+											{text(
+												c.appearance.anchorFeatures.join(' · '),
+												t('外形锚点'),
+											)}
+										</KvRow>
+									)}
+									{!!c.addresses?.length && (
+										<KvRow label={t('称呼')}>
+											{text(
+												c.addresses
+													.map((r) =>
+														[names(r.speakerId), r.name]
+															.filter(Boolean)
+															.join(' · '),
+													)
+													.join(' / '),
+												t('称呼'),
+											)}
+										</KvRow>
+									)}
+									{!!c.knows?.length && (
+										<KvRow label={t('已知事实')}>
+											{text(
+												c.knows.map((x) => x.fact).join(' · '),
+												t('已知事实'),
+											)}
+										</KvRow>
+									)}
+								</div>
+								<div>
+									{history(c)}
+									{c.voice && (
+										<Details summary={t('语音例句')}>
+											{text(c.voice.notes, t('语音例句'))}
+											{c.voice.samples.map((x) => (
+												<p key={x.paragraphId}>
+													{text(withoutMarkup(x.quote), t('语音例句'))}
+												</p>
+											))}
+										</Details>
+									)}
+								</div>
+							</>
+						)}
+						{subtab === 'appearances' && (occurrences || empty)}
+						{subtab === 'relations' && (relations || empty)}
+						{subtab === 'references' && (references || empty)}
+					</div>
 				</>
 			)
 		}
 		if (tab === 'places' && place)
 			return (
 				<>
-					<div className={s.tools}>
-						<h2>{text(place.name, t('地点'))}</h2>
-						{status(place)}
+					<div className={s.placeHero}>
+						{art && (
+							<ArtView
+								variant="location"
+								name={place.name}
+								art={art}
+								refresh={refresh}
+							/>
+						)}
+						<div>
+							<h2>{text(place.name, t('地点'))}</h2>
+							{status(place)}
+							<p>{text(place.description, t('地点'))}</p>
+						</div>
 					</div>
-					{art && (
-						<ArtView
-							variant="location"
-							name={place.name}
-							art={art}
-							refresh={refresh}
-						/>
-					)}
-					<p>{text(place.description, t('地点'))}</p>
 					{citations(place.id)}
 					{history(place)}
 					{mediaRow(t('变体'), 'scene')}
@@ -1030,6 +1143,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					) : (
 						<KvRow label={t('参考来源')}>{source}</KvRow>
 					)}
+					{pictures(visual, 'scene')}
+					<h3>{t('画风描述')}</h3>
 					<p>{text(style.description, t('画风'))}</p>
 					{style.narration && <p>{text(style.narration, t('画风'))}</p>}
 					{style.supplement && <p>{text(style.supplement, t('画风'))}</p>}
@@ -1047,8 +1162,16 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 							{text(r.description, t('参考图'))}
 						</KvRow>
 					))}
-					{pictures(visual, 'scene')}
-					{references}
+					{!!style.negativePrompts?.length && (
+						<section>
+							<h3>{t('不想要的写法')}</h3>
+							<ul className={s.notes}>
+								{style.negativePrompts.map((prompt) => (
+									<li key={prompt}>{prompt}</li>
+								))}
+							</ul>
+						</section>
+					)}
 					{citations(style.id)}
 					{history(style)}
 				</>
@@ -1058,41 +1181,46 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			if (world === 2) {
 				if (!body.glossary.length) return empty
 				return (
-					<DataTable
-						testId="translations"
-						ariaLabel={t('译名表')}
-						rows={body.glossary}
-						getRowId={(item) => item.id}
-						onRowClick={(row) => pick(row.id)}
-						columns={[
-							{
-								id: 'original',
-								header: t('原文'),
-								render: (row) => text(row.original, t('原文'), glossary(row)),
-							},
-							{
-								id: 'written',
-								header: t('译名'),
-								render: (row) => text(row.written, t('译名'), glossary(row)),
-							},
-							{
-								id: 'pronunciation',
-								header: t('注音'),
-								render: (row) =>
-									text(row.pronunciation, t('注音'), glossary(row)),
-							},
-							{
-								id: 'note',
-								header: t('备注'),
-								render: (row) => (
-									<>
-										{text(row.note, t('备注'), glossary(row))}
-										{citations(row.id, 'translation')}
-									</>
-								),
-							},
-						]}
-					/>
+					<>
+						<h2>{t('译名表')}</h2>
+						<DataTable
+							testId="translations"
+							ariaLabel={t('译名表')}
+							rows={body.glossary}
+							getRowId={(item) => item.id}
+							onRowClick={(row) => pick(row.id)}
+							columns={[
+								{
+									id: 'original',
+									header: t('原文'),
+									render: (row) => text(row.original, t('原文'), glossary(row)),
+								},
+								{
+									id: 'written',
+									header: t('译名'),
+									render: (row) => text(row.written, t('译名'), glossary(row)),
+								},
+								{
+									id: 'pronunciation',
+									header: t('注音'),
+									render: (row) =>
+										text(row.pronunciation, t('注音'), glossary(row)),
+								},
+								{
+									id: 'note',
+									header: t('备注'),
+									render: (row) => (
+										<>{text(row.note, t('备注'), glossary(row))}</>
+									),
+								},
+								{
+									id: 'citation',
+									header: t('出处'),
+									render: (row) => citations(row.id, 'translation'),
+								},
+							]}
+						/>
+					</>
 				)
 			}
 			if (world === 1)
@@ -1196,6 +1324,18 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		if (tab === 'gallery' || tab === 'pending')
 			return (
 				<>
+					{tab === 'gallery' && !range && (
+						<Button
+							variant="ghost"
+							size="sm"
+							icon={SlidersHorizontal}
+							className={s.referenceAction}
+							aria-label={t('调整浏览范围')}
+							onClick={() => showRange(true)}
+						>
+							{t('截至章节')} · {title(through) ?? t('全部章节')}
+						</Button>
+					)}
 					{tab === 'pending' &&
 						data.conflicts.map((row) => (
 							<div key={row.domain + row.id}>
@@ -1216,25 +1356,56 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 								{citations(row.id)}
 							</div>
 						))}
-					<div className={s.grid}>
-						{currentList.map((a) => (
-							<ArtView
-								key={a.assetId}
-								name={artName(a)}
-								art={a}
-								variant={
-									a.kind === 'character'
-										? 'portrait'
-										: a.kind === 'expression'
-											? 'expression'
-											: 'scene'
-								}
-								refresh={refresh}
-								selected={a.assetId === art?.assetId}
-								select={() => pick(a.assetId)}
-							/>
-						))}
-					</div>
+					{tab === 'gallery' &&
+						(['cg', 'illustration'] as const).map((kind) => {
+							const group = gallery.filter((a) => a.kind === kind)
+							return (
+								group.length > 0 && (
+									<section key={kind}>
+										<h3>{kind === 'cg' ? t('剧情插图') : t('原书插图')}</h3>
+										<div className={s.grid}>
+											{group.map((a) => (
+												<ArtView
+													key={a.assetId}
+													name={artName(a)}
+													art={a}
+													variant="scene"
+													refresh={refresh}
+													selected={a.assetId === art?.assetId}
+													select={() => pick(a.assetId)}
+												/>
+											))}
+										</div>
+									</section>
+								)
+							)
+						})}
+					{tab === 'pending' && art && (
+						<>
+							<div className={s.tools}>
+								<h2>{artName(art)}</h2>
+								{artStatus(art)}
+							</div>
+							<div className={s.comparison}>
+								<ArtView
+									art={art}
+									name={artName(art)}
+									refresh={refresh}
+									variant={
+										art.kind === 'character'
+											? 'portrait'
+											: art.kind === 'expression'
+												? 'expression'
+												: 'scene'
+									}
+								/>
+								{candidates}
+							</div>
+							{art.exception && <p>{display(art.exception, t('待确认'))}</p>}
+							{occurrences}
+							{references}
+						</>
+					)}
 					{!currentList.length &&
 						(tab === 'gallery' || !data.conflicts.length) &&
 						empty}
@@ -1247,17 +1418,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			testId="bible"
 			title={t('设定集')}
 			context={current?.title}
-			tabs={
-				<SegmentedTabs
-					size="sm"
-					items={sections()}
-					value={tab}
-					onChange={(next) => {
-						show(next)
-						select('')
-					}}
-				/>
-			}
+			tabs={tabs}
 			actions={
 				<>
 					{tab === 'people' && (body?.character.length ?? 0) > 20 && (
@@ -1270,7 +1431,6 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					<Button
 						icon={MessageCircle}
 						variant="primary"
-						size="sm"
 						disabled={!data}
 						onClick={() => ask()}
 					>
@@ -1279,47 +1439,45 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				</>
 			}
 		>
-			{index}
-			<Pane contentClassName={s.main} viewportTestId="bible-main">
-				{error && <ErrorNotice error={{ message: error }} onRetry={refresh} />}
-				{main()}
-			</Pane>
-			{toolbar}
-			{profile && split && hasAside && <Pane width={300}>{aside}</Pane>}
-			{(tab === 'gallery' || tab === 'pending') && art && (
-				<Pane width={300} contentClassName={s.main}>
-					<h2>{artName(art)}</h2>
-					{tab === 'gallery' && (
-						<>
-							{art.cachePath && (
-								<Tile
-									variant="scene"
-									fit="contain"
-									src={image(art.cachePath)}
-									alt={artName(art)}
-								/>
-							)}
-							<KvRow label={t('来源')}>
-								{levels()[art.provenance ?? art.scopeLevel]} ·{' '}
-								{art.kind === 'illustration' ? t('原书插图') : t('剧情插图')}
-							</KvRow>
-						</>
+			<div className={s.layout}>
+				{(tab !== 'gallery' || range) && index}
+				<Pane
+					padding="compact"
+					contentClassName={s.main}
+					viewportTestId="bible-main"
+				>
+					{error && (
+						<ErrorNotice error={{ message: error }} onRetry={refresh} />
 					)}
-					<StatusWord>
-						{
-							{
-								drawn: tab === 'pending' ? t('当前图：已确认') : t('已确认'),
-								pending: t('等待'),
-								stale: t('过期'),
-								placeholder: t('占位图'),
-								needs_attention: t('待确认'),
-							}[art.status]
-						}
-					</StatusWord>
-					{aside}
-					{references}
+					{main()}
 				</Pane>
-			)}
+				{profile && split && hasAside && <Pane width={300}>{aside}</Pane>}
+				{tab === 'gallery' && art && (
+					<Pane width={300} contentClassName={s.main}>
+						<h2>{artName(art)}</h2>
+						{tab === 'gallery' && (
+							<>
+								{art.cachePath && (
+									<Tile
+										variant="scene"
+										fit="contain"
+										src={image(art.cachePath)}
+										alt={artName(art)}
+									/>
+								)}
+								<KvRow label={t('来源')}>
+									{levels()[art.provenance ?? art.scopeLevel]} ·{' '}
+									{art.kind === 'illustration' ? t('原书插图') : t('剧情插图')}
+								</KvRow>
+							</>
+						)}
+						{artStatus(art)}
+						{aside}
+						{references}
+					</Pane>
+				)}
+			</div>
+			{toolbar}
 		</WorkbenchPage>
 	)
 }

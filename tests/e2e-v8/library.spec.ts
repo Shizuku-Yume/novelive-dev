@@ -24,9 +24,18 @@ test('S06–08 · 四语即时切换、两种用途、三种空态与免模型�
 		}
 		await shot('welcome')
 		await button('继续').click()
-		await expect(button('创作')).toHaveAttribute('aria-pressed', 'true')
+		await expect(button('创作')).toBeEnabled()
+		await expect(button('创作')).toHaveAccessibleDescription(
+			'导入原文，由制作组改编为视觉小说。',
+		)
+		await expect(button('只游玩')).toHaveAccessibleDescription(
+			'导入作品包直接游玩，无需模型。',
+		)
 		await shot('welcome-purpose')
-		await button('进入书库').click()
+		await button('创作').click()
+		await expect(
+			page.getByRole('heading', { name: '接上模型，制作组就能开工' }),
+		).toBeVisible()
 		await expect(button('前往模型设置')).toHaveClass(/primary/)
 		await expect(button('导入作品包')).toHaveClass(/secondary/)
 		await expect(
@@ -42,7 +51,6 @@ test('S06–08 · 四语即时切换、两种用途、三种空态与免模型�
 		})
 		await button('继续').click()
 		await button('只游玩').click()
-		await button('进入书库').click()
 		await expect(button('导入作品包')).toHaveClass(/primary/)
 		expect(await callCreator(page, 'config.get', {})).toMatchObject({
 			purpose: 'play',

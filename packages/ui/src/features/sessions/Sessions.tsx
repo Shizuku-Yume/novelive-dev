@@ -3,9 +3,10 @@ import type {
 	DecisionRef,
 	SessionSummaryDto,
 } from '@novelive/creator/contract'
-import { ChevronLeft, CircleStop, List, Settings } from 'lucide-react'
+import { CircleStop, List, Settings } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
 import {
 	Banner,
@@ -17,6 +18,7 @@ import {
 	SegmentedTabs,
 	Skeleton,
 	Textarea,
+	Tile,
 	usePresence,
 	useRetained,
 	useToast,
@@ -38,6 +40,7 @@ export function SessionsProvider({
 }) {
 	const [request, setRequest] = useState<{
 		target: Target
+		max: boolean
 		writing?: Promise<string>
 	}>()
 	const toast = useToast()
@@ -49,7 +52,7 @@ export function SessionsProvider({
 						toast(humanizeError(cause).message),
 					)
 				: undefined
-			setRequest({ target, writing })
+			setRequest((from) => ({ target, writing, max: from?.max ?? false }))
 		},
 		[toast],
 	)
@@ -80,6 +83,8 @@ export function SessionsProvider({
 					].join(':')}
 					target={target}
 					visible={visible}
+					max={shown.max}
+					setMax={(max) => setRequest((from) => from && { ...from, max })}
 					writing={shown.writing}
 					close={() => setRequest(undefined)}
 				/>
@@ -128,12 +133,16 @@ async function snapshot(workId: string, sessionId: string, limit: number) {
 	return { detail, items, receipts, batches, painting }
 }
 function Panel({
+	max,
+	setMax,
 	target,
 	writing,
 	visible,
 	close,
 }: {
 	target: Target
+	max: boolean
+	setMax: (max: boolean) => void
 	writing?: Promise<string>
 	visible: boolean
 	close: () => void
@@ -143,7 +152,7 @@ function Panel({
 	const [view, setView] = useState<'list' | 'settings' | 'chat'>(
 		target.settings ? 'settings' : 'chat',
 	)
-	const [max, setMax] = useState(false)
+	const overStage = useLocation().pathname === '/player'
 	const [data, setData] = useState<Awaited<ReturnType<typeof snapshot>>>()
 	const [error, setError] = useState<string>()
 	const [limit, setLimit] = useState(50)
@@ -253,42 +262,36 @@ function Panel({
 		)?.decisionRef
 	const header = (
 		<>
-			{view === 'chat' ? (
-				<>
-					{session?.status === 'running' && (
-						<IconButton
-							icon={CircleStop}
-							label={t('停止会话')}
-							disabled={busy}
-							onClick={() =>
-								void run(async () => {
-									const { aborted } = await call('session.abort', {
-										workId,
-										sessionId: session.sessionId,
-									})
-									if (!aborted) setError(t('会话已结束，未执行停止。'))
-								})
-							}
-						/>
-					)}
-					<IconButton
-						icon={List}
-						label={t('切换会话')}
-						onClick={() => setView('list')}
-					/>
-					<IconButton
-						icon={Settings}
-						label={t('这个成员的设置')}
-						onClick={() => setView('settings')}
-					/>
-				</>
-			) : (
+			{view === 'chat' && session?.status === 'running' && (
 				<IconButton
-					icon={ChevronLeft}
-					label={t('返回会话')}
-					onClick={() => setView('chat')}
+					icon={CircleStop}
+					label={t('停止会话')}
+					disabled={busy}
+					onClick={() =>
+						void run(async () => {
+							const { aborted } = await call('session.abort', {
+								workId,
+								sessionId: session.sessionId,
+							})
+							if (!aborted) setError(t('会话已结束，未执行停止。'))
+						})
+					}
 				/>
 			)}
+			<IconButton
+				icon={List}
+				label={view === 'list' ? t('返回会话') : t('切换会话')}
+				aria-pressed={view === 'list'}
+				variant={view === 'list' ? 'secondary' : 'ghost'}
+				onClick={() => setView(view === 'list' ? 'chat' : 'list')}
+			/>
+			<IconButton
+				icon={Settings}
+				label={view === 'settings' ? t('返回会话') : t('这个成员的设置')}
+				aria-pressed={view === 'settings'}
+				variant={view === 'settings' ? 'secondary' : 'ghost'}
+				onClick={() => setView(view === 'settings' ? 'chat' : 'settings')}
+			/>
 		</>
 	)
 	return (
@@ -297,12 +300,11 @@ function Panel({
 			testId="shell-session"
 			title={CREW_ROLE_META[role].label}
 			role={role}
+			overStage={overStage}
 			subtitle={
-				view === 'chat'
-					? stripRolePrefix(display(session?.title), CREW_ROLE_META[role].label)
-					: view === 'list'
-						? t('切换会话')
-						: t('这个成员的设置')
+				view === 'chat' &&
+				!target.focus &&
+				stripRolePrefix(display(session?.title), CREW_ROLE_META[role].label)
 			}
 			maximized={max}
 			onMaximizeChange={setMax}
@@ -335,10 +337,33 @@ function Panel({
 					<Banner kind="error">{error}</Banner>
 				</div>
 			)}
+			{view === 'chat' &&
+				overStage &&
+				max &&
+				target.page?.view === 'player' &&
+				target.focus?.label && (
+					<div className={s.frame}>
+						{target.playback?.image && (
+							<Tile
+								variant="scene"
+								src={target.playback.image}
+								alt={t('试玩定位')}
+							/>
+						)}
+						<div className={s.frameText}>
+							<strong>{target.playback?.speaker || t('试玩定位')}</strong>
+							<span>{target.playback?.line || target.focus.label}</span>
+						</div>
+					</div>
+				)}
 			{view === 'settings' ? (
 				<SettingsForm workId={workId} role={role} />
 			) : view === 'list' ? (
-				<SwitchList workId={workId} sessionId={active} />
+				<SwitchList
+					workId={workId}
+					sessionId={active}
+					onReturn={() => setView('chat')}
+				/>
 			) : data && session ? (
 				<Timeline
 					{...data}

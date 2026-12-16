@@ -3,8 +3,14 @@ import type {
 	CommandOutput,
 	SourceCitation,
 } from '@novelive/creator/contract'
-import { BookOpenText, MessageSquareQuote, Search, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+	BookOpenText,
+	MessageCircle,
+	MessageSquareQuote,
+	Search,
+	X,
+} from 'lucide-react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import {
@@ -85,16 +91,20 @@ function Images({ row, side }: { row: Paragraph; side: 'before' | 'after' }) {
 			),
 		)
 }
+export type ReaderHeader = { title: string; tabs: ReactNode; discuss: string }
+
 export function Reader({
 	workId,
 	citation,
 	visit,
 	back,
+	header,
 }: {
 	workId: string
 	citation?: SourceCitation
 	visit?: (workId: string, citation: SourceCitation) => void
 	back?: () => void
+	header?: ReaderHeader
 }) {
 	const { t } = useTranslation('source')
 	const { open } = useSessions()
@@ -235,6 +245,9 @@ export function Reader({
 	}))
 	const chapters = volumes.flatMap((vol) => vol.chapters)
 	const current = chapters.find((ch) => at && ch.chapterId === chapterKey(at))
+	const activeVolume = volumes.find(
+		(v) => current && v.chapters.includes(current),
+	)
 	const hitChapters = hits.filter(
 		(h, i) =>
 			hits.findIndex((other) => chapterKey(other) === chapterKey(h)) === i,
@@ -330,8 +343,9 @@ export function Reader({
 	}
 	return (
 		<WorkbenchPage
-			title={t('原文')}
-			context={series?.title}
+			title={header?.title ?? t('原文')}
+			tabs={header?.tabs}
+			context={header ? undefined : series?.title}
 			onBack={back}
 			testId="reader"
 			actions={
@@ -357,204 +371,235 @@ export function Reader({
 					>
 						{t('出处索引')}
 					</Button>
+					{header && (
+						<Button
+							size="sm"
+							variant="primary"
+							icon={MessageCircle}
+							disabled={!current}
+							onClick={() => {
+								if (!current) return
+								const { workId, original: chapterId, title } = current
+								const focus = {
+									kind: 'chapter' as const,
+									id: chapterId,
+									label: title,
+									chapterId,
+								}
+								open({
+									workId,
+									role: 'producer',
+									focus,
+									page: { workId, view: 'source', chapterId, focus },
+								})
+							}}
+						>
+							{header.discuss}
+						</Button>
+					)}
 				</div>
 			}
 		>
-			<Pane width={280} scroll={false} padding="compact">
-				<ChapterNav
-					height="fill"
-					volumes={volumes}
-					activeChapterId={at && chapterKey(at)}
-					collapsibleVolumes={volumes.length > 1}
-					onSelectChapter={(id) => {
-						const c = chapters.find((row) => row.chapterId === id)
-						if (c) {
-							request.current++
-							setQuery('')
-							setLookup(false)
-							setHits((prev) => (prev.length ? [] : prev))
-							setAt((prev) =>
-								prev?.workId === c.workId && prev.chapterId === c.original
-									? prev
-									: { workId: c.workId, chapterId: c.original },
-							)
-						}
-					}}
-				/>
-			</Pane>
-			<Pane viewportTestId="reader-viewport">
-				<ReadingColumn width={720}>
-					{error && <ErrorNotice error={{ message: error }} />}
-					{query.trim() ? (
-						<div className={s.list}>
-							<div className={s.actions}>
-								<h2>{t('搜索结果')}</h2>
-								<IconButton
-									icon={X}
-									label={t('结束搜索')}
-									onClick={() => setQuery('')}
-								/>
-							</div>
-							{!search ? (
-								<Skeleton />
-							) : !search.items.length ? (
-								<p>{t('没有找到相关段落。')}</p>
-							) : (
-								search.items.map((row) => (
-									<Citation
-										key={chapterKey(row) + row.paragraphId}
-										label={[
-											volumes.find((v) => v.volumeId === row.volumeId)?.title,
-											row.chapterTitle,
-											t('第 {{n}} 段', { n: row.paragraphSeq }),
-										].join(' · ')}
-										excerpt={row.snippet}
-										onClick={() =>
-											visit
-												? visit(row.workId, row.citation)
-												: void jump(row.workId, row.citation).catch(fail)
-										}
-									/>
-								))
-							)}
-							{search?.nextCursor && (
-								<Button
-									onClick={() =>
-										void call('bibleAssets.sourcePage', {
-											workId,
-											scope: 'series',
-											query: query.trim(),
-											cursor: search.nextCursor ?? undefined,
-											limit: 50,
-										}).then(
-											(page) =>
-												setSearch((prev) =>
-													prev === search
-														? {
-																...page,
-																items: search.items.concat(page.items),
-															}
-														: prev,
-												),
-											fail,
-										)
-									}
-								>
-									{t('更多结果')}
-								</Button>
-							)}
-						</div>
-					) : lookup ? (
-						<div className={s.list}>
-							<div className={s.actions}>
-								<h2>{t('出处索引')}</h2>
-								<IconButton
-									icon={X}
-									label={t('返回原文')}
-									onClick={() => setLookup(false)}
-								/>
-							</div>
-							{!refs ? (
-								<Skeleton />
-							) : !refs.length ? (
-								<p>{t('本卷暂无出处。可在原文中选中文字查找。')}</p>
-							) : (
-								refs.map(({ kind, citation: ref, target, excerpt }) => {
-									const anchor = ref.anchors[0]
-									const ch = anchor
-										? chapters.find(
-												(row) => row.original === anchor.originalChapterId,
-											)
-										: undefined
-									return (
-										<div
-											key={target.id + kind + JSON.stringify(ref)}
-											className={s.refRow}
-										>
-											<Citation
-												label={names[kind]}
-												excerpt={excerpt}
-												onClick={() =>
-													visit
-														? visit(at?.workId ?? workId, ref)
-														: void jump(at?.workId ?? workId, ref).catch(fail)
-												}
-											/>
-											{ch && <span className={s.meta}>{ch.title}</span>}
-										</div>
-									)
-								})
-							)}
-						</div>
-					) : (
-						<div className={s.paper} ref={body}>
-							<div className={s.meta}>
-								{
-									volumes.find((v) => current && v.chapters.includes(current))
-										?.title
-								}
-							</div>
-							<h1>{current?.title}</h1>
-							{hitChapters.length > 1 && (
+			<div className={s.layout}>
+				<Pane
+					width={280}
+					className={s.contents}
+					scroll={false}
+					padding="compact"
+				>
+					<ChapterNav
+						height="fill"
+						volumes={volumes}
+						activeChapterId={at && chapterKey(at)}
+						collapsibleVolumes={volumes.length > 1}
+						onSelectChapter={(id) => {
+							const c = chapters.find((row) => row.chapterId === id)
+							if (c) {
+								request.current++
+								setQuery('')
+								setLookup(false)
+								setHits((prev) => (prev.length ? [] : prev))
+								setAt((prev) =>
+									prev?.workId === c.workId && prev.chapterId === c.original
+										? prev
+										: { workId: c.workId, chapterId: c.original },
+								)
+							}
+						}}
+					/>
+				</Pane>
+				<Pane viewportTestId="reader-viewport">
+					<ReadingColumn width={720}>
+						{error && <ErrorNotice error={{ message: error }} />}
+						{query.trim() ? (
+							<div className={s.list}>
 								<div className={s.actions}>
-									{hitChapters.map((h) => (
+									<h2>{t('搜索结果')}</h2>
+									<IconButton
+										icon={X}
+										label={t('结束搜索')}
+										onClick={() => setQuery('')}
+									/>
+								</div>
+								{!search ? (
+									<Skeleton />
+								) : !search.items.length ? (
+									<p>{t('没有找到相关段落。')}</p>
+								) : (
+									search.items.map((row) => (
 										<Citation
-											key={chapterKey(h)}
-											label={
-												h.chapterTitle +
-												' · ' +
-												t('第 {{n}} 段', { n: h.paragraphSeq })
-											}
+											key={chapterKey(row) + row.paragraphId}
+											label={[
+												volumes.find((v) => v.volumeId === row.volumeId)?.title,
+												row.chapterTitle,
+												t('第 {{n}} 段', { n: row.paragraphSeq }),
+											].join(' · ')}
+											excerpt={row.snippet}
 											onClick={() =>
-												setAt({ workId: h.workId, chapterId: h.chapterId })
+												visit
+													? visit(row.workId, row.citation)
+													: void jump(row.workId, row.citation).catch(fail)
 											}
 										/>
-									))}
+									))
+								)}
+								{search?.nextCursor && (
+									<Button
+										onClick={() =>
+											void call('bibleAssets.sourcePage', {
+												workId,
+												scope: 'series',
+												query: query.trim(),
+												cursor: search.nextCursor ?? undefined,
+												limit: 50,
+											}).then(
+												(page) =>
+													setSearch((prev) =>
+														prev === search
+															? {
+																	...page,
+																	items: search.items.concat(page.items),
+																}
+															: prev,
+													),
+												fail,
+											)
+										}
+									>
+										{t('更多结果')}
+									</Button>
+								)}
+							</div>
+						) : lookup ? (
+							<div className={s.list}>
+								<div className={s.actions}>
+									<h2>{t('出处索引')}</h2>
+									<IconButton
+										icon={X}
+										label={t('返回原文')}
+										onClick={() => setLookup(false)}
+									/>
 								</div>
-							)}
-							{!rows && !error ? (
-								<Skeleton />
-							) : (
-								rows?.map((row) => {
-									const hit = hits.find(
-										(h) =>
-											chapterKey(row) === chapterKey(h) &&
-											h.paragraphId === row.paragraphId,
-									)
-									return (
-										<div key={row.paragraphId}>
-											<Images row={row} side="before" />
-											<p>
-												<span aria-hidden="true" className={s.number}>
-													{row.paragraphSeq}
-												</span>
-												<span
-													data-chapter={row.chapterId}
-													data-paragraph={row.paragraphId}
-												>
-													{hit ? (
-														<>
-															{row.text.slice(0, hit.startOffset)}
-															<mark>
-																{row.text.slice(hit.startOffset, hit.endOffset)}
-															</mark>
-															{row.text.slice(hit.endOffset)}
-														</>
-													) : (
-														row.text
-													)}
-												</span>
-											</p>
-											<Images row={row} side="after" />
-										</div>
-									)
-								})
-							)}
-							{rows && !rows.length && <p>{t('本章暂无原文。')}</p>}
-						</div>
-					)}
-				</ReadingColumn>
-			</Pane>
+								{!refs ? (
+									<Skeleton />
+								) : !refs.length ? (
+									<p>{t('本卷暂无出处。可在原文中选中文字查找。')}</p>
+								) : (
+									refs.map(({ kind, citation: ref, target, excerpt }) => {
+										const anchor = ref.anchors[0]
+										const ch = anchor
+											? chapters.find(
+													(row) => row.original === anchor.originalChapterId,
+												)
+											: undefined
+										return (
+											<div
+												key={target.id + kind + JSON.stringify(ref)}
+												className={s.refRow}
+											>
+												<Citation
+													label={names[kind]}
+													excerpt={excerpt}
+													onClick={() =>
+														visit
+															? visit(at?.workId ?? workId, ref)
+															: void jump(at?.workId ?? workId, ref).catch(fail)
+													}
+												/>
+												{ch && <span className={s.meta}>{ch.title}</span>}
+											</div>
+										)
+									})
+								)}
+							</div>
+						) : (
+							<div className={s.paper} ref={body}>
+								<div className={s.meta}>{activeVolume?.title}</div>
+								<h1>{current?.title}</h1>
+								{hitChapters.length > 1 && (
+									<div className={s.actions}>
+										{hitChapters.map((h) => (
+											<Citation
+												key={chapterKey(h)}
+												label={
+													h.chapterTitle +
+													' · ' +
+													t('第 {{n}} 段', { n: h.paragraphSeq })
+												}
+												onClick={() =>
+													setAt({ workId: h.workId, chapterId: h.chapterId })
+												}
+											/>
+										))}
+									</div>
+								)}
+								{!rows && !error ? (
+									<Skeleton />
+								) : (
+									rows?.map((row) => {
+										const hit = hits.find(
+											(h) =>
+												chapterKey(row) === chapterKey(h) &&
+												h.paragraphId === row.paragraphId,
+										)
+										return (
+											<div key={row.paragraphId}>
+												<Images row={row} side="before" />
+												<p>
+													<span aria-hidden="true" className={s.number}>
+														{row.paragraphSeq}
+													</span>
+													<span
+														data-chapter={row.chapterId}
+														data-paragraph={row.paragraphId}
+													>
+														{hit ? (
+															<>
+																{row.text.slice(0, hit.startOffset)}
+																<mark>
+																	{row.text.slice(
+																		hit.startOffset,
+																		hit.endOffset,
+																	)}
+																</mark>
+																{row.text.slice(hit.endOffset)}
+															</>
+														) : (
+															row.text
+														)}
+													</span>
+												</p>
+												<Images row={row} side="after" />
+											</div>
+										)
+									})
+								)}
+								{rows && !rows.length && <p>{t('本章暂无原文。')}</p>}
+							</div>
+						)}
+					</ReadingColumn>
+				</Pane>
+			</div>
 			<SelectionToolbar
 				open={!!selected}
 				x={selected?.x}

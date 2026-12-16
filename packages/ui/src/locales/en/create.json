@@ -55,5 +55,6 @@
 	"自由创作": "Freeform",
 	"重试": "Retry",
 	"开始制作": "Start production",
-	"精修": "Refined"
+	"精修": "Refined",
+	"{{title}} · 已有 {{count}} 部": "{{title}} · Works: {{count}}"
 }

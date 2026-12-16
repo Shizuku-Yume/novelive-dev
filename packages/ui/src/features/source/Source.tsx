@@ -12,7 +12,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Citation } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { useSessions } from '../sessions'
-import { Reader } from './Reader'
+import { Reader, type ReaderHeader } from './Reader'
 import s from './Source.module.css'
 
 type Jump = { workId: string; citation: SourceCitation; restore: () => void }
@@ -41,12 +41,15 @@ export function useSourceJump() {
 			'[data-testid="shell-session"] [data-scroll-viewport]',
 		)
 		const scroll = panel?.scrollTop
+		const origin = document.activeElement
 		if (active) closeWork(active.workId)
 		context.show({
 			workId,
 			citation,
 			restore: () => {
 				context.show(undefined)
+				if (!active && origin instanceof HTMLElement)
+					requestAnimationFrame(() => origin.focus({ preventScroll: true }))
 				if (active) {
 					open(active)
 					if (scroll !== undefined) {
@@ -155,9 +158,11 @@ export function DocumentNav() {
 export function Source({
 	selectedWork,
 	back,
+	header,
 }: {
 	selectedWork?: LibrarySelection
 	back?: () => void
+	header?: ReaderHeader
 }) {
 	const visit = useSourceJump()
 	return selectedWork && !selectedWork.imported ? (
@@ -166,6 +171,7 @@ export function Source({
 			visit={visit}
 			workId={selectedWork.workId}
 			back={back}
+			header={header}
 		/>
 	) : (
 		<Navigate to="/" replace />

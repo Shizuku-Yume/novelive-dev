@@ -16,16 +16,10 @@
 	flex-direction: column;
 	max-width: 100%;
 	overflow: hidden;
-	border: 1px solid var(--hairline);
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-card);
-	/* 与侧栏同材质（sunken），实底不透明、无 backdrop-filter */
-	background: var(--surface-sunken);
-	box-shadow: var(--shadow-overlay);
-}
-
-/* 暗色下浮层用更亮的 overlay 台阶与下沉面板拉开层级（原型 kit.css 同款规则） */
-:global(:root[data-theme="dark"]) .surface {
 	background: var(--surface-overlay);
+	box-shadow: var(--shadow-overlay);
 }
 
 .surface[data-state="enter"] {
@@ -37,6 +31,7 @@
 }
 
 .surface[data-size="notifications"] {
+	background: light-dark(var(--surface-sunken), var(--surface-overlay));
 	width: var(--popover-notifications-w);
 	max-height: var(--popover-notifications-max-h);
 }
@@ -77,6 +72,15 @@
 .body {
 	flex: 1;
 	min-height: 0;
+}
+
+.surface[data-size="notifications"] .header {
+	padding: var(--space-4) var(--space-4) var(--space-1) var(--space-5);
+}
+
+.surface[data-size="notifications"] .title {
+	font-family: var(--font-display);
+	font-size: var(--text-18);
 }
 
 .surface[data-size="notifications"] .body {

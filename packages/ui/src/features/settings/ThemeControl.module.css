@@ -1,10 +1,15 @@
 .label {
-	display: flex;
-	gap: var(--space-1);
-	align-items: center;
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: var(--control-h-tab);
 }
 
-.icon {
-	inline-size: var(--text-12);
-	block-size: var(--text-12);
+.accessible {
+	position: absolute;
+	width: var(--space-px-1);
+	height: var(--space-px-1);
+	overflow: hidden;
+	white-space: nowrap;
+	clip-path: inset(50%);
 }

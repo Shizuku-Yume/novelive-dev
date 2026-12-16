@@ -5,11 +5,13 @@ import type {
 	WorkStyleReference,
 } from '@novelive/creator/contract'
 import {
+	BookmarkPlus,
 	Brush,
 	Check,
 	MessageCircle,
 	Pencil,
 	Plus,
+	RotateCcw,
 	Sparkles,
 	X,
 	ZoomIn,
@@ -174,20 +176,100 @@ export function Visual(props: VisualProps) {
 		}
 	}
 	const aside = (
-		<Pane width={style ? 280 : 240} padding="compact">
-			<div className={s.stack}>
-				<h3>{style ? t('画风来源') : t('主要角色')}</h3>
-				{style ? (
-					<>
+		<div className={s.sources}>
+			<h3>{style ? t('画风来源') : t('主要角色')}</h3>
+			{style ? (
+				<>
+					<Button
+						variant="unstyled"
+						className={s.choose}
+						aria-pressed={!active}
+						onClick={() => setSource('')}
+					>
+						<Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
+						<span className={s.choiceTitle}>{t('自由创作')}</span>
+						{!active && (
+							<Check
+								size={14}
+								strokeWidth={1.8}
+								className={s.choiceCheck}
+								aria-hidden="true"
+							/>
+						)}
+					</Button>
+					<h3>{t('画风库')}</h3>
+					{!library.length && (
+						<span className={s.note}>
+							{t('自由创作定稿后，可在回看时存入画风库。')}
+						</span>
+					)}
+					{library.map((x) => {
+						const refCount =
+							x.references.filter((r) => r.sampleStatus === 'confirmed')
+								.length || x.references.length
+						return (
+							<Button
+								variant="unstyled"
+								className={s.choose}
+								key={x.id}
+								aria-label={x.name}
+								aria-pressed={x === active}
+								onClick={() => setSource(x.id)}
+							>
+								<Tile variant="thumb" src={thumbs.get(x.id)} />
+								<span className={s.choiceMeta}>
+									<strong>{x.name}</strong>
+									<span className={s.choiceSub}>
+										{t('{{count}} 张参考', { count: refCount })}
+									</span>
+								</span>
+								{x === active && (
+									<Check
+										size={14}
+										strokeWidth={1.8}
+										className={s.choiceCheck}
+										aria-hidden="true"
+									/>
+								)}
+							</Button>
+						)
+					})}
+				</>
+			) : (
+				looks.map((id) => {
+					const info = look(id)
+					const image =
+						data.book.assets.find((a) => a.assetId === id)?.cachePath ??
+						parts.find((p) => p.target.id === id)?.candidates[0]?.cachePath
+					const statusText =
+						info.gate?.status === 'accepted' || data.revisit
+							? t('已采用')
+							: t('待确认')
+					return (
 						<Button
 							variant="unstyled"
+							key={id}
+							title={info.label}
 							className={s.choose}
-							aria-pressed={!active}
-							onClick={() => setSource('')}
+							aria-pressed={id === assetId}
+							onClick={() => select(id)}
 						>
-							<Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
-							<span className={s.choiceTitle}>{t('自由创作')}</span>
-							{!active && (
+							<Tile variant="avatar" src={image && thumbnail(image)} />
+							<span className={s.choiceMeta}>
+								<strong>{info.owner?.name ?? t('角色立绘')}</strong>
+								<span className={s.lookSummary}>
+									{info.outfit?.description && (
+										<>
+											<span className={s.choiceTitle}>
+												{info.outfit.description}
+											</span>{' '}
+											·{' '}
+										</>
+									)}
+									{statusText}
+								</span>
+							</span>
+							{id === assetId && (
 								<Check
 									size={14}
 									strokeWidth={1.8}
@@ -196,95 +278,10 @@ export function Visual(props: VisualProps) {
 								/>
 							)}
 						</Button>
-						<h3>{t('画风库')}</h3>
-						{!library.length && (
-							<span className={s.note}>
-								{t('自由创作定稿后，可在回看时存入画风库。')}
-							</span>
-						)}
-						{library.map((x) => {
-							const refCount =
-								x.references.filter((r) => r.sampleStatus === 'confirmed')
-									.length || x.references.length
-							return (
-								<Button
-									variant="unstyled"
-									className={s.choose}
-									key={x.id}
-									aria-label={x.name}
-									aria-pressed={x === active}
-									onClick={() => setSource(x.id)}
-								>
-									<Tile variant="thumb" src={thumbs.get(x.id)} />
-									<span className={s.choiceMeta}>
-										<strong>{x.name}</strong>
-										<span className={s.choiceSub}>
-											{t('{{count}} 张参考', { count: refCount })}
-										</span>
-									</span>
-									{x === active && (
-										<Check
-											size={14}
-											strokeWidth={1.8}
-											className={s.choiceCheck}
-											aria-hidden="true"
-										/>
-									)}
-								</Button>
-							)
-						})}
-					</>
-				) : (
-					<>
-						{looks.map((id) => {
-							const info = look(id)
-							const image =
-								data.book.assets.find((a) => a.assetId === id)?.cachePath ??
-								parts.find((p) => p.target.id === id)?.candidates[0]?.cachePath
-							const statusText =
-								info.gate?.status === 'accepted' || data.revisit
-									? t('已采用')
-									: t('待确认')
-							return (
-								<Button
-									variant="unstyled"
-									key={id}
-									className={s.choose}
-									aria-pressed={id === assetId}
-									onClick={() => select(id)}
-								>
-									<Tile variant="avatar" src={image && thumbnail(image)} />
-									<span className={s.choiceMeta}>
-										<strong>{info.owner?.name ?? t('角色立绘')}</strong>
-										<span className={s.choiceSub}>
-											{[info.outfit?.description, statusText]
-												.filter(Boolean)
-												.join(' · ')}
-										</span>
-									</span>
-									{id === assetId && (
-										<Check
-											size={14}
-											strokeWidth={1.8}
-											className={s.choiceCheck}
-											aria-hidden="true"
-										/>
-									)}
-								</Button>
-							)
-						})}
-						{assetId && (
-							<References
-								key={assetId}
-								workId={workId}
-								assetId={assetId}
-								revision={asset?.revision}
-							/>
-						)}
-					</>
-				)}
-			</div>
-		</Pane>
+					)
+				})
+			)}
+		</div>
 	)
 	return (
 		<VisualPart
@@ -373,6 +370,7 @@ function VisualPart({
 		(x) => x.cachePath,
 	)
 	const current = asset?.cachePath
+	const showCurrentAside = !!current && !active && options.length > 0
 	const values = active
 		? cards
 		: [
@@ -380,7 +378,9 @@ function VisualPart({
 					id: c.candidateId,
 					url: thumbnail(c.cachePath ?? ''),
 				})),
-				...(current ? [{ id: '', url: thumbnail(current) }] : []),
+				...(current && !showCurrentAside
+					? [{ id: '', url: thumbnail(current) }]
+					: []),
 			]
 	const candidate =
 		draft.content?.visual?.candidateId ??
@@ -483,29 +483,17 @@ function VisualPart({
 			backLabel={t('返回制作台')}
 			actions={
 				assetId && (
-					<div className={s.actions}>
-						<ProposalLink decision={ref} item={data.item} draft={draft} />
-						{draft.draftId && (
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={() => void draft.run(draft.clear)}
-							>
-								{t('放弃修改')}
-							</Button>
-						)}
-						<Button
-							size="sm"
+					<div className={s.headerActions}>
+						<IconButton
+							label={t('跟画师说')}
+							size="header"
 							icon={MessageCircle}
-							variant="ghost"
 							onClick={discuss}
-						>
-							{t('跟画师说')}
-						</Button>
+						/>
 						{active ? (
 							<Button
-								size="sm"
 								variant="primary"
+								icon={Check}
 								disabled={!ready}
 								onClick={() =>
 									void draft.run(async () => {
@@ -520,26 +508,18 @@ function VisualPart({
 								{t('使用此参考')}
 							</Button>
 						) : revisit ? (
-							<>
-								{style && asset?.currentContent && (
-									<Button size="sm" onClick={store}>
-										{t('存入画风库')}
-									</Button>
-								)}
-								{!draft.impact && (
-									<Button
-										size="sm"
-										variant="primary"
-										disabled={!ready || (!candidate && !draft.draftId)}
-										onClick={draft.inspect}
-									>
-										{t('查看影响')}
-									</Button>
-								)}
-							</>
+							!draft.impact && (
+								<Button
+									variant="primary"
+									icon={Check}
+									disabled={!ready || (!candidate && !draft.draftId)}
+									onClick={draft.inspect}
+								>
+									{t('查看影响')}
+								</Button>
+							)
 						) : (
 							<Button
-								size="sm"
 								variant="primary"
 								icon={Check}
 								disabled={!ready || !ref || part?.status !== 'ready'}
@@ -552,40 +532,91 @@ function VisualPart({
 				)
 			}
 		>
-			{aside}
+			<Pane width={style ? 280 : 240} padding="compact">
+				{aside}
+				{!style && assetId && (
+					<section className={s.references}>
+						<h3>{t('参考资料')}</h3>
+						<References
+							key={assetId}
+							workId={workId}
+							assetId={assetId}
+							revision={asset?.revision}
+							forLook
+						/>
+					</section>
+				)}
+				{showCurrentAside && (
+					<section className={s.references}>
+						<h3>{t('当前图')}</h3>
+						<Tile
+							variant={style ? 'scene' : 'look'}
+							fit="contain"
+							src={thumbnail(current)}
+							alt={t('当前图')}
+							onClick={() =>
+								setZoom({ url: thumbnail(current), text: t('当前图') })
+							}
+						/>
+					</section>
+				)}
+				{assetId &&
+					((ref && data.item) ||
+						draft.draftId ||
+						(style && revisit && !active && asset?.currentContent)) && (
+						<div className={s.sideActions}>
+							<ProposalLink decision={ref} item={data.item} draft={draft} />
+							{style && revisit && !active && asset?.currentContent && (
+								<Button
+									size="sm"
+									icon={BookmarkPlus}
+									variant="ghost"
+									disabled={draft.busy}
+									onClick={store}
+								>
+									{t('存入画风库')}
+								</Button>
+							)}
+							{draft.draftId && (
+								<Button
+									variant="ghost"
+									size="sm"
+									icon={RotateCcw}
+									disabled={draft.busy}
+									onClick={() => void draft.run(draft.clear)}
+								>
+									{t('放弃修改')}
+								</Button>
+							)}
+						</div>
+					)}
+			</Pane>
 			<Pane>
-				<ReadingColumn width={880} className={style ? s.stack : s.paper}>
+				<ReadingColumn
+					width={style ? 880 : 820}
+					className={style ? s.styleReview : s.castReview}
+				>
 					{!assetId ? (
 						<span>{t('等待造型交付')}</span>
 					) : (
 						<>
-							<div className={s.head}>
-								<h2>{style ? title : (look?.owner?.name ?? t('主要角色'))}</h2>
-								<StatusTag
-									tone={
-										active
-											? 'active'
-											: style
-												? 'neutral'
-												: part?.status === 'accepted' || revisit
-													? 'success'
-													: 'warning'
-									}
-								>
-									{active
-										? t('参考：画风库 · {{name}}', { name: active.name })
-										: style
-											? t('自由创作')
-											: part?.status === 'accepted' || revisit
-												? t('已采用')
-												: t('待确认')}
-								</StatusTag>
-							</div>
-							{!style && (
-								<>
-									{(look?.owner?.identity ||
+							<div className={s.profile}>
+								<div className={s.head}>
+									<h2 className={s.flex}>
+										{style ? (active?.name ?? title) : label}
+									</h2>
+									{style && (
+										<StatusTag tone={active ? 'active' : 'neutral'}>
+											{active
+												? t('参考：画风库 · {{name}}', { name: active.name })
+												: t('自由创作')}
+										</StatusTag>
+									)}
+								</div>
+								{!style &&
+									(look?.owner?.identity ||
 										look?.owner?.appearance?.description) && (
-										<div className={s.kvGroup}>
+										<div>
 											{look?.owner?.identity && (
 												<KvRow label={t('身份')} align="start">
 													{look.owner.identity}
@@ -598,43 +629,56 @@ function VisualPart({
 											)}
 										</div>
 									)}
-									<h3>{t('造型候选')}</h3>
-								</>
-							)}
-							<TileGrid
-								cell={style ? 'scene' : 'portrait'}
-								className={style ? s.samples : undefined}
-							>
-								{(style ? values.slice(0, 4) : values).map(({ id, url }, i) => {
-									const text = id ? t('候选 {{n}}', { n: i + 1 }) : t('当前图')
-									return (
-										<Tile
-											key={id}
-											variant={style ? 'scene' : 'portrait'}
-											src={url}
-											alt={text}
-											caption={text}
-											actions={
-												<TileActions>
-													<IconButton
-														icon={ZoomIn}
-														size="sm"
-														variant="secondary"
-														label={t('查看大图')}
-														onClick={() => setZoom({ url, text })}
-													/>
-												</TileActions>
-											}
-											selected={!active && id === candidate}
-											onClick={
-												!active && id && ready
-													? () => patchVisual({ candidateId: id })
-													: undefined
-											}
-										/>
-									)
-								})}
-							</TileGrid>
+							</div>
+							<div className={style ? s.sampleGroup : s.candidateGroup}>
+								{!style && <h3>{t('造型候选')}</h3>}
+								<TileGrid
+									cell={style ? 'scene' : 'portrait'}
+									className={style ? s.samples : s.candidates}
+								>
+									{values.map(({ id, url }, i) => {
+										const text = id
+											? t('候选 {{n}}', { n: i + 1 })
+											: t('当前图')
+										return (
+											<Tile
+												key={id}
+												variant={style ? 'scene' : 'portrait'}
+												src={url}
+												alt={text}
+												fit={style ? 'cover' : 'contain'}
+												ariaLabel={text}
+												caption={
+													style ? undefined : (
+														<span className={s.caption}>{text}</span>
+													)
+												}
+												actions={
+													<TileActions>
+														<IconButton
+															icon={ZoomIn}
+															size="sm"
+															variant="secondary"
+															label={t('查看大图')}
+															onClick={() => setZoom({ url, text })}
+														/>
+													</TileActions>
+												}
+												selected={
+													!active && (id ? id === candidate : !candidate)
+												}
+												onClick={
+													active || !id
+														? () => setZoom({ url, text })
+														: ready
+															? () => patchVisual({ candidateId: id })
+															: undefined
+												}
+											/>
+										)
+									})}
+								</TileGrid>
+							</div>
 							<ImageLightbox
 								open={Boolean(zoom)}
 								src={zoom?.url ?? ''}
@@ -650,82 +694,90 @@ function VisualPart({
 								/>
 							)}
 							{style ? (
-								<div className={[s.section, s.notes].join(' ')}>
-									<div className={s.head}>
-										<h3>{t('画风描述')}</h3>
-										<IconButton
-											label={editing ? t('完成') : t('编辑描述')}
-											icon={editing ? Check : Pencil}
-											onClick={() => setEditing(!editing)}
-											disabled={!ready}
-										/>
-									</div>
-									{editing ? (
-										<Textarea
-											value={description}
-											disabled={!ready}
-											aria-label={t('描述')}
-											onChange={(notes) => patchVisual({ notes })}
-										/>
-									) : (
-										<Button
-											variant="unstyled"
-											className={s.description}
-											onClick={() => setEditing(true)}
-											disabled={!ready}
-										>
-											{description || t('添加画面描述')}
-										</Button>
-									)}
-									<h3>{t('不要的写法')}</h3>
-									<div className={s.lineup}>
-										{tags.map((x) => (
-											<Chip
-												key={x}
-												onClick={() =>
-													changeTags(tags.filter((token) => token !== x))
-												}
-											>
-												{x}
-												<X size={12} strokeWidth={1.8} aria-hidden="true" />
-											</Chip>
-										))}
-										{addingTag ? (
-											<>
-												<TextInput
-													value={tag}
-													onChange={setTag}
-													aria-label={t('排除词')}
-													placeholder={t('排除词')}
-												/>
-												<Button
-													size="sm"
-													disabled={!tag.trim() || tags.includes(tag.trim())}
-													onClick={() => {
-														changeTags([...tags, tag.trim()])
-														setTag('')
-														setAddingTag(false)
-													}}
-												>
-													{t('添加')}
-												</Button>
-												<IconButton
-													icon={X}
-													size="sm"
-													label={t('取消')}
-													onClick={() => {
-														setTag('')
-														setAddingTag(false)
-													}}
-												/>
-											</>
+								<>
+									<section className={s.artSection}>
+										<div className={s.head}>
+											<h3>{t('画风描述')}</h3>
+											<IconButton
+												label={editing ? t('完成') : t('编辑描述')}
+												icon={editing ? Check : Pencil}
+												onClick={() => setEditing(!editing)}
+												disabled={!ready}
+											/>
+										</div>
+										{editing ? (
+											<Textarea
+												value={description}
+												disabled={!ready}
+												aria-label={t('描述')}
+												onChange={(notes) => patchVisual({ notes })}
+											/>
 										) : (
-											<Chip onClick={() => setAddingTag(true)}>
-												<Plus size={12} strokeWidth={1.8} aria-hidden="true" />
-												{t('添加排除词')}
-											</Chip>
+											<Button
+												variant="unstyled"
+												className={s.description}
+												onClick={() => setEditing(true)}
+												disabled={!ready}
+											>
+												{description || t('添加画面描述')}
+											</Button>
 										)}
-									</div>
+									</section>
+									<section className={s.artSection}>
+										<h3>{t('不要的写法')}</h3>
+										<div className={s.lineup}>
+											{tags.map((x) => (
+												<Chip
+													key={x}
+													onClick={() =>
+														changeTags(tags.filter((token) => token !== x))
+													}
+												>
+													{x}
+													<X size={12} strokeWidth={1.8} aria-hidden="true" />
+												</Chip>
+											))}
+											{addingTag ? (
+												<>
+													<TextInput
+														value={tag}
+														onChange={setTag}
+														aria-label={t('排除词')}
+														placeholder={t('排除词')}
+													/>
+													<Button
+														size="sm"
+														disabled={!tag.trim() || tags.includes(tag.trim())}
+														onClick={() => {
+															changeTags([...tags, tag.trim()])
+															setTag('')
+															setAddingTag(false)
+														}}
+													>
+														{t('添加')}
+													</Button>
+													<IconButton
+														icon={X}
+														size="sm"
+														label={t('取消')}
+														onClick={() => {
+															setTag('')
+															setAddingTag(false)
+														}}
+													/>
+												</>
+											) : (
+												<Chip onClick={() => setAddingTag(true)}>
+													<Plus
+														size={12}
+														strokeWidth={1.8}
+														aria-hidden="true"
+													/>
+													{t('添加排除词')}
+												</Chip>
+											)}
+										</div>
+									</section>
 									{feedbackOpen ? (
 										<div className={s.lineup}>
 											<div className={s.flex}>
@@ -765,11 +817,11 @@ function VisualPart({
 											</Button>
 										</div>
 									)}
-								</div>
+								</>
 							) : (
-								<div className={s.section}>
-									<div className={s.kvGroup}>
-										<KvRow label={t('造型说明')} align="start">
+								<div className={s.artSection}>
+									<div>
+										<KvRow label={t('造型说明')}>
 											{editing ? (
 												<div className={s.lineup}>
 													<div className={s.flex}>
@@ -825,16 +877,42 @@ function VisualPart({
 																? t('已跳过')
 																: t('待确认')}
 												</StatusWord>
-												{!feedbackOpen && (
-													<Button
-														size="sm"
-														icon={Brush}
-														disabled={!ready}
-														onClick={() => setFeedbackOpen(true)}
-													>
-														{t('带意见重出候选')}
-													</Button>
-												)}
+												<div className={s.lineup}>
+													{!feedbackOpen && (
+														<Button
+															size="sm"
+															variant={
+																candidate && asset ? 'ghost' : 'secondary'
+															}
+															icon={Brush}
+															disabled={!ready}
+															onClick={() => setFeedbackOpen(true)}
+														>
+															{t('带意见重出候选')}
+														</Button>
+													)}
+													{candidate && asset && (
+														<Button
+															size="sm"
+															icon={Pencil}
+															disabled={!ready}
+															onClick={() =>
+																void draft.run(async () => {
+																	await draft.flush()
+																	navigate('/redraw', {
+																		state: {
+																			assetId,
+																			candidateId: candidate,
+																			reason: extra,
+																		},
+																	})
+																})
+															}
+														>
+															{t('基于这张修改')}
+														</Button>
+													)}
+												</div>
 											</div>
 										</KvRow>
 									</div>

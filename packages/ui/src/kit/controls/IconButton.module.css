@@ -16,7 +16,8 @@
 		transform var(--dur-fast) var(--ease-out);
 }
 
-.icon:hover:not(:disabled) {
+.icon:hover:not(:disabled),
+.icon[aria-pressed="true"]:not(:disabled) {
 	background: var(--accent-wash);
 	color: var(--color-primary);
 }
@@ -53,11 +54,11 @@
 	transform: scaleX(-1);
 }
 
-.iconSecondary {
+.icon.iconSecondary {
+	color: var(--color-on-surface);
 	border-color: var(--glass-border);
 	background: var(--surface-raised);
 	box-shadow: var(--shadow-glass);
-	color: var(--color-primary);
 }
 
 .iconPrimary {
@@ -66,7 +67,7 @@
 	color: var(--color-on-primary);
 }
 
-.iconPrimary:hover:not(:disabled) {
+.iconPrimary:is(:hover, [aria-pressed="true"]):not(:disabled) {
 	background: var(--color-primary-container);
 	color: var(--color-on-primary);
 }

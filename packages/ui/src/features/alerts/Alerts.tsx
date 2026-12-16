@@ -73,7 +73,6 @@ export function AlertPopover({ open, children, ...props }: PopoverProps) {
 					<Button
 						icon={CheckCheck}
 						variant="ghost"
-						size="sm"
 						disabled={busy || !data.unreadCount}
 						onClick={() =>
 							void run(async () => {
@@ -124,11 +123,13 @@ export function Alerts({ close }: { close: () => void }) {
 	function row(n: Notice) {
 		const minutes = Math.trunc((n.createdAt - now) / 60000)
 		const time =
-			minutes <= -1440
-				? relative.format(Math.trunc(minutes / 1440), 'day')
-				: minutes <= -60
-					? relative.format(Math.trunc(minutes / 60), 'hour')
-					: relative.format(minutes, 'minute')
+			minutes === 0
+				? t('刚刚')
+				: minutes <= -1440
+					? relative.format(Math.trunc(minutes / 1440), 'day')
+					: minutes <= -60
+						? relative.format(Math.trunc(minutes / 60), 'hour')
+						: relative.format(minutes, 'minute')
 		const step: Record<string, string> = {
 			asset_failure: t('出图失败'),
 			candidates: t('挑选候选图'),
@@ -152,12 +153,12 @@ export function Alerts({ close }: { close: () => void }) {
 							)
 		const parts = [
 			n.status === 'pending' ? undefined : labels[n.status],
+			step[n.stepId ?? ''],
 			n.chapterTitle,
+			summary,
 			n.route.focus?.kind === 'scene'
 				? display(n.route.focus.label, t('场景'))
 				: undefined,
-			step[n.stepId ?? ''],
-			summary,
 		]
 		return (
 			<NoticeRow
@@ -188,7 +189,12 @@ export function Alerts({ close }: { close: () => void }) {
 					title={g.title}
 					pendingLabel={
 						g.pendingCount
-							? t('{{n}} 待处理', { n: g.pendingCount })
+							? g.pending.filter(
+									(notice) =>
+										notice.status === 'pending' && notice.kind === 'confirm',
+								).length === g.pendingCount
+								? t('{{n}} 项待确认', { n: g.pendingCount })
+								: t('{{n}} 项待处理', { n: g.pendingCount })
 							: undefined
 					}
 					cover={
@@ -199,7 +205,7 @@ export function Alerts({ close }: { close: () => void }) {
 							coverUrl={covers.data?.get(g.workId)}
 						/>
 					}
-					resolvedLabel={t('已处理 · {{n}}', { n: g.processed.length })}
+					resolvedLabel={t('已处理与变更 · {{n}}', { n: g.processed.length })}
 					resolvedChildren={
 						g.processed.length ? g.processed.map(row) : undefined
 					}

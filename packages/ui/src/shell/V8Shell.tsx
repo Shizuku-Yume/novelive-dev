@@ -161,6 +161,7 @@ export function V8Shell({
 					<IconButton
 						ref={bell}
 						icon={Bell}
+						iconSize={18}
 						label={t('通知')}
 						aria-expanded={alerts}
 						onClick={() => setAlerts(!alerts)}
@@ -172,27 +173,39 @@ export function V8Shell({
 							containerRef={navList}
 							activeSelector='[aria-current="page"]'
 						/>
-						{nav.map(({ path, label, icon }) => (
+						{nav.map(({ path, label, icon: Icon }) => (
 							<ButtonLink
 								key={path}
 								className={styles.navButton}
-								icon={icon}
 								variant="unstyled"
 								aria-current={pathname === path ? 'page' : undefined}
 								to={path}
 								onClick={remember}
 							>
+								<Icon size={18} strokeWidth={1.8} aria-hidden="true" />
 								{label}
 							</ButtonLink>
 						))}
 					</div>
-					{currentWork && (
+					{currentWork && !currentWork.imported && (
 						<section
 							className={styles.currentWork}
 							data-testid="shell-current-work"
 						>
-							<h2 className={styles.sectionLabel}>{t('当前作品')}</h2>
-							<div className={styles.workCard}>
+							<h2 className={styles.sectionLabel}>
+								{nav.some(({ path }) => path === pathname)
+									? t('最近打开')
+									: t('当前作品')}
+							</h2>
+							<ButtonLink
+								variant="unstyled"
+								className={styles.workCard}
+								aria-label={t('打开{{title}}的制作台', {
+									title: currentWork.title,
+								})}
+								to="/studio"
+								onClick={remember}
+							>
 								<WorkCover
 									size="sm"
 									seed={currentWork.workId}
@@ -200,7 +213,7 @@ export function V8Shell({
 									coverUrl={currentWork.coverUrl}
 									surface="sidebar"
 								/>
-								<div className={styles.workName}>
+								<span className={styles.workName}>
 									<strong>{currentWork.title}</strong>
 									<span className={styles.workMeta}>
 										{currentWork.volumeTitle && (
@@ -211,12 +224,12 @@ export function V8Shell({
 											chapters: currentWork.chapters,
 										})}
 									</span>
-								</div>
+								</span>
 								<ChevronRight
 									className={styles.workChevron}
 									aria-hidden="true"
 								/>
-							</div>
+							</ButtonLink>
 							{renderWork?.(currentWork, (target) => {
 								setMaximized(false)
 								setSession(target)

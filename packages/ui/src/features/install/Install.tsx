@@ -100,7 +100,7 @@ function PackageWork({
 	}
 	return (
 		<section className={s.work}>
-			<div className={s.lineup}>
+			<div className={s.workInfo}>
 				<div className={s.art}>
 					<WorkCover
 						seed={w.work.workId}
@@ -109,7 +109,7 @@ function PackageWork({
 						compact
 					/>
 				</div>
-				<div className={s.fill}>
+				<div className={s.workTitle}>
 					<h3>{w.title}</h3>
 					<p>
 						{t('{{count}} 章 · {{playable}} 章可游玩', {
@@ -138,29 +138,37 @@ function PackageWork({
 					</p>
 				</div>
 			</div>
-			<div className={s.lineup}>
-				<Button
-					variant="ghost"
-					size="sm"
-					icon={open ? ChevronDown : ChevronRight}
-					aria-expanded={open}
-					onClick={() => setOpen(!open)}
-				>
-					{t('目录与素材')}
-				</Button>
-				<span>{w.playableCount ? t('安装后游玩') : t('安装后查看目录')}</span>
-			</div>
+			<Button
+				variant="unstyled"
+				className={s.disclosure}
+				size="sm"
+				icon={open ? ChevronDown : ChevronRight}
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				<span className={s.fill}>{t('目录与素材')}</span>
+				<StatusWord tone="neutral">
+					{w.playableCount ? t('安装后游玩') : t('安装后查看目录')}
+				</StatusWord>
+			</Button>
 			{open && (
 				<div className={s.details}>
-					{(Object.keys(labels) as Array<keyof typeof labels>).map((key) => (
-						<p key={key}>
-							{labels[key]} {stats[key].count} · {stats[key].bytes} B
-						</p>
-					))}
+					<div className={s.assets}>
+						{(Object.keys(labels) as Array<keyof typeof labels>).map((key) => (
+							<p key={key}>
+								{labels[key]} {stats[key].count} · {stats[key].bytes} B
+							</p>
+						))}
+					</div>
 					{w.chapters.map((ch) => (
-						<div key={ch.chapterId}>
-							{ch.title} ·{' '}
-							{ch.content === 'playable' ? t('可游玩') : t('仅目录')}
+						<div className={s.chapter} key={ch.chapterId}>
+							<span className={s.fill}>
+								{t('第 {{index}} 章', { ns: 'format', index: ch.order })} ·{' '}
+								{ch.title}
+							</span>
+							<StatusWord tone="neutral">
+								{ch.content === 'playable' ? t('可游玩') : t('仅目录')}
+							</StatusWord>
 						</div>
 					))}
 				</div>
@@ -223,10 +231,16 @@ export function Install({
 	}, [busy, location.key, entries, add])
 	const project = mode === 'project'
 	const waiting = packs.filter((p) => p.preview && !p.done)
-	const news = waiting.flatMap(
-		(p) => p.preview?.works.filter((w) => w.relation === 'new') ?? [],
-	).length
-	const updates = waiting.reduce((count, p) => count + p.approved.size, 0)
+	const selected = waiting.flatMap(
+		(p) =>
+			p.preview?.works.filter(
+				(w) =>
+					w.relation === 'new' ||
+					(w.relation === 'update' && p.approved.has(w.work.workId)),
+			) ?? [],
+	)
+	const updates = selected.filter((w) => w.relation === 'update').length
+	const playable = selected.reduce((sum, w) => sum + w.playableCount, 0)
 	const targets = waiting.filter(
 		(p) =>
 			project ||
@@ -296,52 +310,63 @@ export function Install({
 			onBack={back}
 			testId="install-page"
 		>
-			<div className={s.layout}>
+			<div className={packs.length ? s.layout : s.empty}>
 				<section className={s.stack}>
-					<div className={s.lineup}>
-						<h2>{t('包内作品')}</h2>
-						{packs.length > 0 && (
-							<>
-								<Button
-									disabled={busy}
-									size="sm"
-									icon={Plus}
-									onClick={async () => add(await choose())}
-								>
-									{t('添加作品包')}
-								</Button>
-								<Button
-									disabled={busy}
-									size="sm"
-									icon={FolderOpen}
-									onClick={async () => add(await choose(), true)}
-								>
-									{t('重新选择')}
-								</Button>
-							</>
-						)}
-					</div>
+					{packs.length > 0 && (
+						<div className={s.heading}>
+							<h2>{t('包内作品')}</h2>
+							<Button
+								disabled={busy}
+								size="sm"
+								icon={Plus}
+								onClick={async () => add(await choose())}
+							>
+								{t('添加作品包')}
+							</Button>
+							<Button
+								disabled={busy}
+								size="sm"
+								icon={FolderOpen}
+								onClick={async () => add(await choose(), true)}
+							>
+								{t('重新选择')}
+							</Button>
+						</div>
+					)}
 					{!packs.length && (
 						<FileDrop
-							title={t('拖入作品包，或点击选择文件')}
+							className={s.dropZone}
+							title={
+								<strong className={s.dropTitle}>
+									{t('拖入作品包，或点击选择文件')}
+								</strong>
+							}
+							description={
+								<span className={s.dropMeta}>
+									{t('支持同时选择多个 .novelive 文件')}
+								</span>
+							}
 							accept=".novelive"
 							disabled={busy}
-							icon={<PackageOpen size={26} strokeWidth={1.8} />}
+							icon={<PackageOpen size={32} strokeWidth={1.8} />}
 							onPick={async () => add(await choose())}
 							onFiles={(files) => void add(files.map(pathFor))}
 						/>
 					)}
+					{!packs.length && error && <p role="alert">{error}</p>}
 					{packs.map((p) => (
-						<Card key={p.path} padding="compact">
+						<Card key={p.path} padding="none" className={s.pack}>
 							<div className={s.name}>
 								<PackageOpen size={16} strokeWidth={1.8} />
-								<strong className={s.fill}>
+								<strong className={s.fill} title={p.path}>
 									{p.path.split(/[\\/]/).pop()}
 								</strong>
-								{p.done
-									? t('已完成')
-									: p.preview &&
-										t('{{count}} 部作品', { count: p.preview.works.length })}
+								<span className={s.packCount}>
+									{p.done
+										? t('已完成')
+										: p.preview &&
+											t('{{count}} 部作品', { count: p.preview.works.length })}
+								</span>
 								<IconButton
 									icon={X}
 									disabled={busy}
@@ -382,78 +407,101 @@ export function Install({
 						</Card>
 					))}
 				</section>
-				<Card className={s.stack}>
-					<h2>{t('导入方式')}</h2>
-					<SegmentedTabs
-						fullWidth
-						value={mode}
-						onChange={setMode}
-						items={[
-							{ value: 'install', label: t('安装到书库'), disabled: busy },
-							{ value: 'project', label: t('另存独立工程'), disabled: busy },
-						]}
-					/>
-					{project ? (
-						<>
-							<strong>{t('工程位置')}</strong>
-							<div className={s.lineup}>
-								<TextInput
-									aria-label={t('工程位置')}
-									value={folder}
-									disabled={busy}
-									onChange={setFolder}
-								/>
-								<IconButton
-									icon={FolderOpen}
-									disabled={busy}
-									label={t('选择文件夹')}
-									onClick={async () => {
-										const path = await destination()
-										if (path) setFolder(path)
-									}}
-								/>
+				{packs.length > 0 && (
+					<Card className={s.aside}>
+						<h2>{t('导入方式')}</h2>
+						<SegmentedTabs
+							fullWidth
+							value={mode}
+							onChange={setMode}
+							items={[
+								{ value: 'install', label: t('安装到书库'), disabled: busy },
+								{ value: 'project', label: t('另存独立工程'), disabled: busy },
+							]}
+						/>
+						{project ? (
+							<>
+								<div className={s.destination}>
+									<strong>{t('工程位置')}</strong>
+									<div className={s.lineup}>
+										<TextInput
+											aria-label={t('工程位置')}
+											value={folder}
+											title={folder}
+											className={s.fill}
+											disabled={busy}
+											onChange={setFolder}
+										/>
+										<IconButton
+											icon={FolderOpen}
+											disabled={busy}
+											label={t('选择文件夹')}
+											onClick={async () => {
+												const path = await destination()
+												if (path) setFolder(path)
+											}}
+										/>
+									</div>
+								</div>
+								<p>{t('以完整目录创建新工程，不会修改原工程或已导入作品。')}</p>
+							</>
+						) : (
+							<>
+								<div className={s.lineup}>
+									{t('将安装')}
+									<strong className="tabular-nums">
+										{t('{{count}} 部作品', { count: selected.length })}
+									</strong>
+								</div>
+								<div className={s.lineup}>
+									{t('可游玩')}
+									<strong className="tabular-nums">
+										{t('{{count}} 章', { ns: 'series', count: playable })}
+									</strong>
+								</div>
+								{updates > 0 && (
+									<p>
+										{t('{{count}} 部新作品', {
+											count: selected.length - updates,
+										})}{' '}
+										· {t('已选更新')}{' '}
+										{t('{{count}} 部作品', { count: updates })}
+									</p>
+								)}
+								<p>{t('新作品自动加入书库。只更新已勾选的作品，保留存档。')}</p>
+							</>
+						)}
+						{progress && (
+							<div role="status">
+								{stages[progress.stage]}{' '}
+								{progress.bytesDone !== null
+									? `${progress.bytesDone} / ${progress.bytesTotal ?? '…'} B`
+									: t('{{count}} / {{total}} 个文件', {
+											count: progress.entriesDone,
+											total: progress.entriesTotal ?? '…',
+										})}
 							</div>
-							<p>{t('以完整目录创建新工程，不会修改原工程或已导入作品。')}</p>
-						</>
-					) : (
-						<>
-							<div className={s.lineup}>
-								{t('待安装')}
-								<strong>{t('{{count}} 部新作品', { count: news })}</strong>
-							</div>
-							<div className={s.lineup}>
-								{t('已选更新')}
-								<strong>{t('{{count}} 部作品', { count: updates })}</strong>
-							</div>
-							<p>{t('新作品自动加入书库。只更新已勾选的作品，保留存档。')}</p>
-						</>
-					)}
-					{progress && (
-						<div role="status">
-							{stages[progress.stage]}{' '}
-							{progress.bytesDone !== null
-								? `${progress.bytesDone} / ${progress.bytesTotal ?? '…'} B`
-								: t('{{count}} / {{total}} 个文件', {
-										count: progress.entriesDone,
-										total: progress.entriesTotal ?? '…',
-									})}
-						</div>
-					)}
-					{error && <p role="alert">{error}</p>}
-					{running ? (
-						<Button onClick={cancel}>{t('取消')}</Button>
-					) : (
-						<Button
-							variant="primary"
-							icon={Download}
-							disabled={!targets.length || (project && !folder.trim())}
-							loading={busy}
-							onClick={submit}
-						>
-							{error ? t('重试') : project ? t('导入为工程') : t('安装作品包')}
-						</Button>
-					)}
-				</Card>
+						)}
+						{error && <p role="alert">{error}</p>}
+						{running ? (
+							<Button onClick={cancel}>{t('取消')}</Button>
+						) : (
+							<Button
+								variant="primary"
+								icon={Download}
+								disabled={!targets.length || (project && !folder.trim())}
+								loading={busy}
+								onClick={submit}
+							>
+								{error
+									? t('重试')
+									: project
+										? t('导入为工程')
+										: t('安装作品包')}
+							</Button>
+						)}
+					</Card>
+				)}
 			</div>
 		</StandardPage>
 	)

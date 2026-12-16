@@ -6,16 +6,20 @@ import type {
 import {
 	ArrowDown,
 	ArrowUp,
+	Book,
+	BookCopy,
 	BookOpen,
 	Check,
-	ChevronDown,
-	ChevronUp,
+	Columns2,
+	FileText,
 	ListChecks,
-	MessageCircle,
 	Pencil,
+	Sparkles,
+	Trash2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { formatChapterNumeral } from '../../format/chapter'
 import {
 	Button,
 	Card,
@@ -33,7 +37,7 @@ import { call } from '../studio'
 import { type ReviewProps, resolve, useReviewDraft } from './api'
 import { IllustrationGrid } from './Illustrations'
 import { Impact, type ImpactChoice } from './Impact'
-import { ProposalLink } from './ProposalLink'
+import { ProposalLink, ReturnForRevision } from './ProposalLink'
 import s from './Review.module.css'
 import { previewVolumes } from './volumes'
 
@@ -263,20 +267,22 @@ export function Outline({
 		<WorkbenchPage
 			testId="outline"
 			title={reviewTitle}
-			context={t('{{title}} · {{volumes}} 卷 · {{chapters}} 章', {
-				title,
-				volumes: grouped.length,
-				chapters: chapters.length,
-			})}
+			context={
+				imported
+					? title
+					: t('{{title}} · {{volumes}} 卷 · {{chapters}} 章', {
+							title,
+							volumes: grouped.length,
+							chapters: chapters.length,
+						})
+			}
 			onBack={back}
 			backLabel={t('返回制作台')}
 			actions={
 				!imported &&
 				!source && (
-					<div className={s.actions}>
-						<ProposalLink decision={ref} item={data.item} draft={draft} />
+					<div className={s.headerActions}>
 						<Button
-							size="sm"
 							variant="ghost"
 							icon={ListChecks}
 							disabled={!editable}
@@ -287,29 +293,12 @@ export function Outline({
 						>
 							{bulk ? t('取消批量') : t('批量选择')}
 						</Button>
-						{draft.draftId && (
-							<Button
-								size="sm"
-								variant="ghost"
-								onClick={() =>
-									void draft.run(async () => {
-										await draft.clear()
-										refresh()
-									})
-								}
-							>
-								{t('放弃修改')}
-							</Button>
-						)}
 						{!revisit && ref && (
-							<Button size="sm" variant="ghost" onClick={() => ask(true)}>
-								{t('放弃核对')}
-							</Button>
+							<ReturnForRevision decision={ref} draft={draft} back={back} />
 						)}
 						{revisit ? (
 							draft.impact ? (
 								<Button
-									size="sm"
 									variant="primary"
 									icon={Check}
 									disabled={draft.busy || !draft.impact.diff.length}
@@ -329,8 +318,8 @@ export function Outline({
 								</Button>
 							) : (
 								<Button
-									size="sm"
 									variant="primary"
+									icon={Check}
 									disabled={!draft.draftId || draft.busy}
 									onClick={draft.inspect}
 								>
@@ -339,7 +328,6 @@ export function Outline({
 							)
 						) : ref ? (
 							<Button
-								size="sm"
 								variant="primary"
 								disabled={draft.busy || !editable}
 								icon={Check}
@@ -349,7 +337,6 @@ export function Outline({
 							</Button>
 						) : (
 							<Button
-								size="sm"
 								variant="primary"
 								disabled={draft.busy}
 								onClick={() =>
@@ -366,55 +353,88 @@ export function Outline({
 				)
 			}
 		>
-			<Pane width={280} padding="compact">
-				<ChapterNav
-					height="auto"
-					testId="directory"
-					volumes={grouped.map((v) => ({
-						...v,
-						chapters: v.chapters.map((c) => ({
-							...c,
-							numberLabel: CHAPTER_PREFIX.test(c.title.trim())
-								? ''
-								: String(c.seq).padStart(2, '0'),
-							excluded: !c.participatesInAdaptation,
-							status: !c.participatesInAdaptation
-								? t('仅参考')
-								: c.published
-									? t('已发布')
-									: t('{{count}} 段', { count: c.paragraphCount }),
-						})),
-					}))}
-					activeChapterId={chapterId}
-					onSelectChapter={(id) => {
-						select(id)
-						begin(undefined)
-					}}
-					selectable={bulk}
-					selectedChapterIds={selected}
-					onToggleSelectChapter={(id, value) =>
-						pick(
-							chapters.filter((c) => c.chapterId === id),
-							value,
-						)
-					}
-					onToggleSelectVolume={(id, value) =>
-						pick(
-							chapters.filter((c) => c.volumeId === id),
-							value,
-						)
-					}
-				/>
+			<Pane width={280} padding="compact" scroll={false}>
+				<div className={s.directory}>
+					<ChapterNav
+						height="fill"
+						testId="directory"
+						volumes={grouped.map((v) => ({
+							...v,
+							chapters: v.chapters.map((c, order) => ({
+								...c,
+								numberLabel: CHAPTER_PREFIX.test(c.title.trim())
+									? ''
+									: formatChapterNumeral(order),
+								excluded: !c.participatesInAdaptation,
+								status: !c.participatesInAdaptation
+									? t('仅参考')
+									: c.published
+										? t('已发布')
+										: t('{{count}} 段', { count: c.paragraphCount }),
+							})),
+						}))}
+						activeChapterId={chapterId}
+						onSelectChapter={(id) => {
+							select(id)
+							begin(undefined)
+						}}
+						selectable={bulk}
+						selectedChapterIds={selected}
+						onToggleSelectChapter={(id, value) =>
+							pick(
+								chapters.filter((c) => c.chapterId === id),
+								value,
+							)
+						}
+						onToggleSelectVolume={(id, value) =>
+							pick(
+								chapters.filter((c) => c.volumeId === id),
+								value,
+							)
+						}
+					/>
+				</div>
+				{!imported && !source && (ref || draft.draftId) && (
+					<div className={s.sideActions}>
+						<ProposalLink decision={ref} item={data.item} draft={draft} />
+						{draft.draftId && (
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={() =>
+									void draft.run(async () => {
+										await draft.clear()
+										refresh()
+									})
+								}
+							>
+								{t('放弃修改')}
+							</Button>
+						)}
+						{!revisit && ref && (
+							<Button size="sm" variant="ghost" onClick={() => ask(true)}>
+								{t('放弃核对')}
+							</Button>
+						)}
+					</div>
+				)}
 			</Pane>
-			<Pane>
-				<ReadingColumn width={880} className={s.paper}>
+			<Pane
+				key={chapterId}
+				padding={imported ? 'default' : 'none'}
+				contentClassName={imported ? undefined : s.outlinePad}
+			>
+				<ReadingColumn
+					width={820}
+					className={imported ? s.paper : s.outlineBody}
+				>
 					{imported ? (
 						<>
 							<h2>{t('原文与归属')}</h2>
-							<Card padding="compact">
+							<Card>
 								<div className={s.head}>
 									<div className={s.lineup}>
-										<BookOpen size={16} strokeWidth={1.8} aria-hidden="true" />
+										<FileText size={16} strokeWidth={1.8} aria-hidden="true" />
 										<strong>{title}</strong>
 									</div>
 									<span className={s.muted}>
@@ -435,6 +455,20 @@ export function Outline({
 										t('未分卷')}
 								</KvRow>
 								<KvRow label={t('作品')}>{title}</KvRow>
+								{data.work?.project?.directory && (
+									<KvRow label={t('工程位置')}>
+										<span
+											className={s.path}
+											title={data.work.project.directory}
+										>
+											{data.work.project.directory
+												.split(/[\\/]/)
+												.filter(Boolean)
+												.slice(-2)
+												.join(' / ')}
+										</span>
+									</KvRow>
+								)}
 								<KvRow label={t('当前目录')}>
 									{t('{{chapters}} 章 · {{images}} 张插图', {
 										chapters: chapters.length,
@@ -450,14 +484,20 @@ export function Outline({
 							<>
 								<div className={s.head}>
 									<span className={s.muted}>
-										{volume?.title} ·{' '}
+										{CHAPTER_PREFIX.test(chapter.title.trim())
+											? volume.title
+											: t('第 {{volume}} 卷 · 第 {{chapter}} 章', {
+													volume: index + 1,
+													chapter: position + 1,
+												})}
+										{'　'}
 										{t('{{count}} 段', { count: chapter.paragraphCount })}
 									</span>
 									<div className={s.lineup}>
 										<Button
 											size="sm"
 											variant="ghost"
-											icon={MessageCircle}
+											icon={Sparkles}
 											onClick={() =>
 												open({
 													workId,
@@ -480,7 +520,7 @@ export function Outline({
 											<Button
 												size="sm"
 												variant="ghost"
-												icon={volumes ? ChevronUp : ChevronDown}
+												icon={Book}
 												aria-expanded={volumes}
 												disabled={!editable}
 												onClick={() => expand(!volumes)}
@@ -491,89 +531,98 @@ export function Outline({
 									</div>
 								</div>
 								{volumes && !source && (
-									<div className={s.lineup}>
-										<Button
-											size="sm"
-											onClick={() => openEditor('volume', volume.title)}
-										>
-											{t('卷改名')}
-										</Button>
-										<Button
-											size="sm"
-											disabled={!position}
-											onClick={() => openEditor('splitVolume')}
-										>
-											{actions.splitVolume}
-										</Button>
-										<Button
-											size="sm"
-											disabled={!nextVolume}
-											onClick={() =>
-												structure({
-													kind: 'mergeVolumes',
-													workId,
-													volumeId: volume.volumeId,
-													nextVolumeId: nextVolume.volumeId,
-												})
-											}
-										>
-											{actions.mergeVolumes}
-										</Button>
-										<Button
-											size="sm"
-											disabled={!position || (!index && !nextVolume)}
-											onClick={() =>
-												structure({
-													kind: 'moveBoundary',
-													workId,
-													volumeId: index
-														? volume.volumeId
-														: nextVolume.volumeId,
-													chapterId,
-												})
-											}
-										>
-											{actions.moveBoundary}
-										</Button>
-										<Button
-											size="sm"
-											onClick={() =>
-												participate(
-													!volume.chapters.some(
-														(c) => c.participatesInAdaptation,
-													),
-													true,
-												)
-											}
-										>
-											{volume.chapters.some((c) => c.participatesInAdaptation)
-												? t('整卷不参与改编')
-												: t('整卷参与改编')}
-										</Button>
-										{!revisit && (
-											<>
-												<Button size="sm" onClick={() => remove(true)}>
-													{actions.excludeVolume}
-												</Button>
-												<Button
-													size="sm"
-													onClick={() =>
-														draft.change({
-															outline: {
-																...base,
-																changes: [{ kind: 'restoreOriginal', workId }],
-															},
-														})
-													}
-												>
-													{actions.restoreOriginal}
-												</Button>
-											</>
-										)}
-									</div>
+									<Card padding="compact">
+										<div className={s.lineup}>
+											<Button
+												size="sm"
+												onClick={() => openEditor('volume', volume.title)}
+											>
+												{t('卷改名')}
+											</Button>
+											<Button
+												size="sm"
+												disabled={!position}
+												onClick={() => openEditor('splitVolume')}
+											>
+												{actions.splitVolume}
+											</Button>
+											<Button
+												size="sm"
+												disabled={!nextVolume}
+												onClick={() =>
+													structure({
+														kind: 'mergeVolumes',
+														workId,
+														volumeId: volume.volumeId,
+														nextVolumeId: nextVolume.volumeId,
+													})
+												}
+											>
+												{actions.mergeVolumes}
+											</Button>
+											<Button
+												size="sm"
+												disabled={!position || (!index && !nextVolume)}
+												onClick={() =>
+													structure({
+														kind: 'moveBoundary',
+														workId,
+														volumeId: index
+															? volume.volumeId
+															: nextVolume.volumeId,
+														chapterId,
+													})
+												}
+											>
+												{actions.moveBoundary}
+											</Button>
+											<Button
+												size="sm"
+												onClick={() =>
+													participate(
+														!volume.chapters.some(
+															(c) => c.participatesInAdaptation,
+														),
+														true,
+													)
+												}
+											>
+												{volume.chapters.some((c) => c.participatesInAdaptation)
+													? t('整卷不参与改编')
+													: t('整卷参与改编')}
+											</Button>
+											{!revisit && (
+												<>
+													<Button
+														size="sm"
+														variant="ghost"
+														icon={Trash2}
+														onClick={() => remove(true)}
+													>
+														{actions.excludeVolume}
+													</Button>
+													<Button
+														size="sm"
+														onClick={() =>
+															draft.change({
+																outline: {
+																	...base,
+																	changes: [
+																		{ kind: 'restoreOriginal', workId },
+																	],
+																},
+															})
+														}
+													>
+														{actions.restoreOriginal}
+													</Button>
+												</>
+											)}
+										</div>
+									</Card>
 								)}
 								{bulk && !source && (
-									<Card padding="compact">
+									<Card>
 										<div className={s.stack}>
 											<div className={s.head}>
 												<strong>
@@ -617,6 +666,8 @@ export function Outline({
 												{!revisit && (
 													<Button
 														size="sm"
+														variant="ghost"
+														icon={Trash2}
 														disabled={!selected.size}
 														onClick={() => remove(false)}
 													>
@@ -631,23 +682,41 @@ export function Outline({
 									</Card>
 								)}
 								<div className={s.head}>
-									<h2>{chapter.title}</h2>
+									<h2 className={s.flex}>{chapter.title}</h2>
 									{editable && !source && (
-										<IconButton
-											icon={Pencil}
-											label={t('改名')}
-											onClick={() => openEditor('chapter', chapter.title)}
-										/>
+										<div className={s.actions}>
+											<IconButton
+												icon={Pencil}
+												label={t('改名')}
+												onClick={() => openEditor('chapter', chapter.title)}
+											/>
+											{!revisit && !bulk && (
+												<IconButton
+													icon={Trash2}
+													label={actions.exclude}
+													onClick={() => remove(false)}
+												/>
+											)}
+										</div>
 									)}
 								</div>
 								{edit && !source && (
 									<div className={s.lineup}>
-										<TextInput
-											aria-label={t('新标题')}
-											value={name}
-											onChange={rename}
-											placeholder={t('新标题')}
-										/>
+										<div className={s.flex}>
+											<TextInput
+												onKeyDown={(event) => {
+													if (
+														event.key === 'Enter' &&
+														!event.nativeEvent.isComposing
+													)
+														save()
+												}}
+												aria-label={t('新标题')}
+												value={name}
+												onChange={rename}
+												placeholder={t('新标题')}
+											/>
+										</div>
 										<Button
 											size="sm"
 											disabled={!name.trim() || (edit === 'split' && !split)}
@@ -665,7 +734,7 @@ export function Outline({
 									</div>
 								)}
 								{!source && !bulk && editable && (
-									<div className={s.lineup}>
+									<div className={s.chapterActions}>
 										<Button
 											size="sm"
 											onClick={() =>
@@ -678,6 +747,7 @@ export function Outline({
 										</Button>
 										<Button
 											size="sm"
+											icon={Columns2}
 											disabled={chapter.paragraphCount < 2}
 											onClick={() => openEditor('split')}
 										>
@@ -685,6 +755,7 @@ export function Outline({
 										</Button>
 										<Button
 											size="sm"
+											icon={BookCopy}
 											disabled={!next}
 											onClick={() =>
 												structure({
@@ -697,23 +768,20 @@ export function Outline({
 										>
 											{actions.merge}
 										</Button>
-										{!revisit && (
-											<Button size="sm" onClick={() => remove(false)}>
-												{actions.exclude}
-											</Button>
-										)}
-										<IconButton
-											label={t('上移')}
-											icon={ArrowUp}
-											disabled={position === 0}
-											onClick={() => move(-1)}
-										/>
-										<IconButton
-											label={t('下移')}
-											icon={ArrowDown}
-											disabled={!next}
-											onClick={() => move(1)}
-										/>
+										<div className={s.move}>
+											<IconButton
+												label={t('上移')}
+												icon={ArrowUp}
+												disabled={position === 0}
+												onClick={() => move(-1)}
+											/>
+											<IconButton
+												label={t('下移')}
+												icon={ArrowDown}
+												disabled={!next}
+												onClick={() => move(1)}
+											/>
+										</div>
 									</div>
 								)}
 								{!source &&
@@ -752,9 +820,15 @@ export function Outline({
 										onChoiceChange={setImpactChoice}
 									/>
 								)}
-								<div className={s.section}>
+								<div className={s.stack}>
 									<div className={s.head}>
-										<h3>{source ? t('原文') : t('原文对照')}</h3>
+										<h3>
+											{source
+												? t('原文')
+												: edit === 'split'
+													? t('选择下一章的起始段落')
+													: t('原文对照')}
+										</h3>
 										<Button
 											variant="ghost"
 											size="sm"
@@ -769,7 +843,7 @@ export function Outline({
 											key={p.paragraphId + String(i)}
 											className={s.paragraph}
 										>
-											<span className={s.muted}>{i + 1}</span>
+											<span className={s.ordinal}>{i + 1}</span>
 											<p>{p.text}</p>
 											{edit === 'split' && i > 0 && !source && (
 												<Button

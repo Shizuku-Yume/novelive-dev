@@ -39,6 +39,7 @@ export function ChaptersScreen({
 	return (
 		<ChapterNav
 			height="auto"
+			className="play-chapters"
 			testId="play-chapters"
 			activeChapterId={currentChapter.chapterId}
 			activeSceneId={currentSceneId}
@@ -83,8 +84,8 @@ export function ChaptersScreen({
 					<img
 						className="play-chapter-thumb"
 						src={chapterThumbs[chapterId]}
-						width={112}
-						height={63}
+						width={52}
+						height={30}
 						alt=""
 					/>
 				)

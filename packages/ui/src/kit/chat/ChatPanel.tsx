@@ -106,13 +106,22 @@ export function ChatPanel({
 			data-testid={testId}
 		>
 			<header className={styles.header}>
-				{shown.role ? <RoleAvatar role={shown.role} size="md" /> : null}
+				{shown.role ? (
+					<RoleAvatar role={shown.role} size="md" decorative />
+				) : null}
 				<div className={styles.titleGroup}>
 					<h2 id={headingId} className={styles.title}>
 						{shown.title}
 					</h2>
 					{shown.subtitle ? (
-						<p className={styles.subtitle}>{shown.subtitle}</p>
+						<p
+							className={styles.subtitle}
+							title={
+								typeof shown.subtitle === 'string' ? shown.subtitle : undefined
+							}
+						>
+							{shown.subtitle}
+						</p>
 					) : null}
 				</div>
 				{shown.headerExtra}

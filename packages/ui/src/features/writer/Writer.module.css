@@ -1,5 +1,4 @@
 .stack,
-.group,
 .column,
 .editorColumn {
 	display: flex;
@@ -11,6 +10,10 @@
 .editorColumn {
 	height: 100%;
 }
+.column {
+	padding: var(--space-4) var(--space-3);
+	gap: var(--space-3);
+}
 .editorColumn {
 	gap: 0;
 }
@@ -19,21 +22,30 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3);
-	padding: var(--space-3) var(--space-5);
-	border-bottom: 1px solid var(--hairline);
+	padding: var(--space-5) var(--space-5) var(--space-2);
 	flex: none;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
+}
+.blockToolbar {
+	padding: var(--space-2) var(--space-5);
 }
 .editorBody {
 	padding: var(--space-4) var(--space-5);
 }
 .presetName {
-	flex: 1 1 var(--pane-w-240);
+	font-size: var(--text-20);
+	font-weight: 700;
+	flex: 1 1 var(--kv-label-w-wide);
 	min-width: var(--kv-label-w-wide);
 	max-width: var(--pane-w-280);
 }
-.group {
-	gap: var(--space-2);
+.group,
+.tuning,
+.sampling,
+.expanded {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
 }
 .list {
 	flex: 1;
@@ -47,8 +59,17 @@
 	min-width: 0;
 	flex-wrap: wrap;
 }
-.between {
+.between,
+.presetActions {
 	justify-content: space-between;
+}
+.presetActions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	border-top: 1px solid var(--hairline);
+	padding-top: var(--space-3);
 }
 .grow {
 	flex: 1;
@@ -64,7 +85,7 @@
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	line-height: 1.6;
-	flex: none;
+	overflow-wrap: anywhere;
 }
 .blockHead {
 	display: flex;
@@ -72,10 +93,63 @@
 	gap: var(--space-2);
 	min-width: 0;
 }
+
+.block,
+.rule {
+	border-bottom: 1px solid var(--hairline);
+}
+.block,
+.active {
+	padding-inline: var(--space-3);
+}
+.active {
+	background: var(--surface-sunken);
+	border-radius: var(--radius-inset);
+}
+.block:has(.blockTitle:hover) {
+	background: var(--accent-wash);
+	border-radius: var(--radius-inset);
+}
 .blockTitle {
 	flex: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--nav-row-h) var(--kv-label-w) auto;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--row-h);
+	text-align: left;
+	overflow-wrap: anywhere;
 	min-width: 0;
-	padding-inline: var(--space-2);
+}
+.blockTitle:focus-visible {
+	box-shadow: var(--shadow-focus);
+	border-radius: var(--radius-control);
+}
+.expanded {
+	padding: 0 var(--space-2) var(--space-4);
+}
+.hint {
+	margin-block: var(--space-3);
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+	line-height: 1.7;
+}
+.material {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4);
+	padding-block: var(--space-3);
+}
+.material + .material {
+	border-top: 1px solid var(--hairline);
+}
+.materialText {
+	display: grid;
+	gap: var(--space-1);
+}
+.rule {
+	padding-block: var(--space-3);
 }
 .regexRow {
 	display: flex;
@@ -84,7 +158,7 @@
 	min-width: 0;
 }
 .flagsInput {
-	width: var(--kv-label-w);
+	width: var(--tile-strip-h);
 	flex: none;
 }
 .sampleRow {
@@ -108,20 +182,50 @@
 	width: var(--kv-label-w);
 	flex: none;
 }
+
+.tuning {
+	gap: var(--space-5);
+}
+.sampling {
+	padding-bottom: var(--space-5);
+	border-bottom: 1px solid var(--hairline);
+}
 .resultBox {
-	display: flex;
-	flex-direction: column;
+	display: grid;
 	gap: var(--space-1);
-	background: var(--surface-sunken);
-	border-radius: var(--radius-inset);
-	padding: var(--space-3);
+}
+.resultBox + .resultBox {
+	border-top: 1px solid var(--hairline);
+	padding-top: var(--space-4);
 }
 .result {
 	white-space: pre-wrap;
 	line-height: 1.75;
 	overflow-wrap: anywhere;
 }
-.item {
-	border-bottom: 1px solid var(--hairline);
-	padding-block: var(--space-2);
+
+@media (max-width: 1399px) {
+	.editorBar {
+		padding: var(--space-4) var(--space-4) 0;
+	}
+	.editorBody {
+		padding: var(--space-4);
+	}
+	.block,
+	.active {
+		padding-inline: var(--space-1);
+	}
+	.blockTitle {
+		grid-template-columns: minmax(0, 1fr) var(--control-h) var(--tile-strip-h) auto;
+	}
+	.expanded {
+		padding-inline: 0;
+	}
+}
+@media (max-width: 1279px) {
+	.tuning {
+		margin-top: var(--space-5);
+		padding-top: var(--space-5);
+		border-top: 1px solid var(--hairline);
+	}
 }

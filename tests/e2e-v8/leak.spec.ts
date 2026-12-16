@@ -115,7 +115,7 @@ test('W1 四语 · 真实两步欢迎、书库、制作和已发布作品的正�
 				'welcome-purpose',
 				heading.filter({ hasText: copy('welcome', '创作还是只游玩') }),
 			)
-			await namedButton(page, copy('welcome', '进入书库')).click()
+			await namedButton(page, copy('welcome', '创作')).click()
 			await audit.take(locale, 'library', book)
 			await namedButton(book, '雾港夜色').click()
 			await expect(page.getByTestId('shell-current-work')).toContainText(

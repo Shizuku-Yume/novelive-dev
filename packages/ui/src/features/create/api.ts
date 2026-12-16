@@ -48,6 +48,7 @@ export const series = async (id: string) => {
 		seriesId: view.seriesId,
 		workId: id,
 		volumeCount: view.totals.volumes,
+		works: view.totals.works,
 	}
 }
 export async function settings() {

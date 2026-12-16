@@ -51,9 +51,11 @@ export function Impact({
 	}
 	return (
 		<div className={s.stack}>
+			{draft.content?.outline && <h3>{t('影响范围')}</h3>}
 			<ImpactList
+				tone={draft.content?.outline ? 'raised' : 'sunken'}
 				testId="impact"
-				heading={t('影响范围')}
+				heading={draft.content?.outline ? undefined : t('影响范围')}
 				summary={t('改动 {{edits}} 项，涉及 {{count}} 张图片', {
 					edits: scope.diff.length,
 					count: scope.assetIds.length,

@@ -1,5 +1,6 @@
 import styles from './ContextChips.module.css'
 import { FocusChip } from './FocusChip'
+import chip from './FocusChip.module.css'
 
 export interface ContextChipItem {
 	readonly id: string
@@ -33,6 +34,7 @@ export function ContextChips({
 			{items.map((item) => (
 				<FocusChip
 					key={item.id}
+					className={chip.context}
 					label={item.label}
 					category={item.kind}
 					removeLabel={removeLabel}

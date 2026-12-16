@@ -1,9 +1,24 @@
 import type { ConfigUpdate, MaskedConfig } from '@novelive/creator/contract'
-import { FolderOpen, Info, RotateCcw } from 'lucide-react'
+import {
+	ArrowUpRight,
+	BookOpen,
+	Check,
+	CircleAlert,
+	CircleCheck,
+	Contrast,
+	Folder,
+	FolderOpen,
+	Languages,
+	Monitor,
+	RefreshCw,
+	RotateCcw,
+	Settings,
+	Volume2,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { localeNames } from '../../i18n'
-import { Banner, Button, ConfirmDialog, ListRow } from '../../kit'
+import { i18n, localeNames } from '../../i18n'
+import { Banner, Button, ConfirmDialog } from '../../kit'
 import { about, chooseFolder, resetConfig } from './api'
 import { discardGlobalDrafts, useSettingsDraft } from './drafts'
 import {
@@ -28,7 +43,9 @@ export function Restore({
 	const { run, busy } = useOperation()
 	return (
 		<>
-			<Button onClick={() => set(true)}>{t('重置配置')}</Button>
+			<Button icon={RotateCcw} onClick={() => set(true)}>
+				{t('重置配置')}
+			</Button>
 			<ConfirmDialog
 				danger
 				open={open}
@@ -56,6 +73,7 @@ export function General({
 	const [draft = {}, set] = useSettingsDraft('general')
 	const alter = (patch: ConfigUpdate) => set({ ...draft, ...patch })
 	const current = { ...config, ...draft }
+	const { busy, run } = useOperation()
 	useHeaderSave({
 		dirty: Object.keys(draft).length > 0,
 		reset: () => set(undefined),
@@ -65,16 +83,16 @@ export function General({
 		},
 	})
 	const labels = {
-		confirm: t('等待确认'),
-		attention: t('需要处理'),
-		chapterReady: t('新章就绪'),
-		workDone: t('制作完成'),
-		sound: t('提示音'),
-	}
+		confirm: [t('等待确认'), Check],
+		attention: [t('需要处理'), CircleAlert],
+		chapterReady: [t('新章就绪'), BookOpen],
+		workDone: [t('制作完成'), CircleCheck],
+		sound: [t('提示音'), Volume2],
+	} as const
 	return (
 		<>
 			<Group title={t('界面')}>
-				<Row label={t('界面语言')}>
+				<Row icon={Languages} label={t('界面语言')}>
 					<Choice
 						label={t('界面语言')}
 						value={current.language}
@@ -82,7 +100,7 @@ export function General({
 						onChange={(language) => alter({ language })}
 					/>
 				</Row>
-				<Row label={t('主题')}>
+				<Row icon={Contrast} label={t('主题')}>
 					<Choice
 						label={t('主题')}
 						value={current.theme}
@@ -94,7 +112,7 @@ export function General({
 						onChange={(theme) => alter({ theme })}
 					/>
 				</Row>
-				<Row label={t('关闭窗口时')}>
+				<Row icon={Monitor} label={t('关闭窗口时')}>
 					<Choice
 						label={t('关闭窗口时')}
 						value={current.closeAction ?? 'ask'}
@@ -108,11 +126,12 @@ export function General({
 				</Row>
 			</Group>
 			<Group title={t('桌面通知')}>
-				<div className={s.pair}>
+				<div className={s.notificationGrid}>
 					{(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
 						<Switch
 							key={key}
-							label={labels[key]}
+							label={labels[key][0]}
+							icon={labels[key][1]}
 							on={current.notifications?.[key] ?? true}
 							onChange={(value) =>
 								alter({
@@ -124,35 +143,36 @@ export function General({
 				</div>
 			</Group>
 			<Group title={t('存储与恢复')}>
-				<ListRow
-					leading={<FolderOpen size={16} />}
-					title={t('作品文件夹')}
-					subtitle={current.projectDir || t('默认位置')}
-					trailing={
-						<Button
-							icon={FolderOpen}
-							onClick={async () => {
+				<Row
+					icon={Folder}
+					label={t('作品文件夹')}
+					description={current.projectDir || t('默认位置')}
+				>
+					<Button
+						icon={FolderOpen}
+						loading={busy}
+						onClick={() =>
+							void run(async () => {
 								const projectDir = await chooseFolder()
 								if (projectDir) alter({ projectDir })
-							}}
-						>
-							{t('更改')}
-						</Button>
-					}
-				/>
-				<ListRow
-					leading={<RotateCcw size={16} />}
-					title={t('重置配置')}
-					subtitle={t('恢复默认值，不删除作品。')}
-					trailing={
-						<Restore
-							onReset={(c) => {
-								set(undefined)
-								onReset(c)
-							}}
-						/>
-					}
-				/>
+							})
+						}
+					>
+						{t('更改')}
+					</Button>
+				</Row>
+				<Row
+					icon={Settings}
+					label={t('重置配置')}
+					description={t('恢复默认值，不删除作品。')}
+				>
+					<Restore
+						onReset={(c) => {
+							set(undefined)
+							onReset(c)
+						}}
+					/>
+				</Row>
 			</Group>
 		</>
 	)
@@ -201,6 +221,11 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 					on={v?.skipRead ?? false}
 					onChange={(skipRead) => edit({ skipRead })}
 				/>
+				<Switch
+					label={t('全屏')}
+					on={v?.fullscreen ?? false}
+					onChange={(fullscreen) => edit({ fullscreen })}
+				/>
 			</Group>
 			<Group title={t('画面')}>
 				<RangeCount
@@ -220,11 +245,14 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 					step={0.05}
 					onChange={(dialogueOpacity) => edit({ dialogueOpacity })}
 				/>
-				<Switch
-					label={t('全屏')}
-					on={v?.fullscreen ?? false}
-					onChange={(fullscreen) => edit({ fullscreen })}
-				/>
+				<Row label={t('对话框样式')}>
+					<Choice
+						label={t('对话框样式')}
+						value={v?.dialogueStyle === 'paper' ? 'paper' : 'soft'}
+						options={{ soft: t('柔边通栏'), paper: t('浅色纸笺') }}
+						onChange={(dialogueStyle) => edit({ dialogueStyle })}
+					/>
+				</Row>
 			</Group>
 		</>
 	)
@@ -306,29 +334,31 @@ export function About() {
 	}
 	return (
 		<>
-			<Group>
-				<ListRow
-					leading={<Info />}
-					title={t('Novelive')}
-					subtitle={version}
-					trailing={
-						<Button disabled={!host} onClick={() => host?.checkUpdates()}>
-							{t('检查更新')}
-						</Button>
-					}
-				/>
+			<Group title={t('Novelive')}>
+				<Row label={t('版本')} description={version}>
+					<Button
+						icon={RefreshCw}
+						disabled={!host}
+						onClick={() => host?.checkUpdates()}
+					>
+						{t('检查更新')}
+					</Button>
+				</Row>
+				<Row label={t('界面语言')}>
+					{localeNames[i18n.language as keyof typeof localeNames]}
+				</Row>
 			</Group>
 			<Group title={t('开放源代码')}>
 				{(Object.keys(links) as (keyof typeof links)[]).map((key) => (
-					<ListRow
-						key={key}
-						title={links[key]}
-						trailing={
-							<Button disabled={!host} onClick={() => host?.open(key)}>
-								{t('打开')}
-							</Button>
-						}
-					/>
+					<Row key={key} label={links[key]}>
+						<Button
+							icon={ArrowUpRight}
+							disabled={!host}
+							onClick={() => host?.open(key)}
+						>
+							{t('打开')}
+						</Button>
+					</Row>
 				))}
 			</Group>
 			{!host && (

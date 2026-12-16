@@ -20,7 +20,9 @@ const t = scoped('kit')
 const AUTO_VIRTUALIZE_THRESHOLD = 80
 const VOLUME_HEAD_ESTIMATE = 44
 const CHAPTER_ROW_ESTIMATE = 52
-const SCENE_ROW_ESTIMATE = 42
+const SCENE_ROW_ESTIMATE = 40
+const SCENE_ROW_GAP = 2
+const SCENE_LIST_PADDING = 8
 const DETAIL_ESTIMATE = 48
 const OVERSCAN = 8
 const INITIAL_WINDOW = 24
@@ -268,7 +270,11 @@ export function ChapterNav({
 			}
 			const sceneCount = entry.chapter.scenes?.length ?? 0
 			const sceneHeight =
-				sceneCount > 0 ? 8 + sceneCount * SCENE_ROW_ESTIMATE : 0
+				sceneCount > 0
+					? SCENE_LIST_PADDING +
+						sceneCount * SCENE_ROW_ESTIMATE +
+						(sceneCount - 1) * SCENE_ROW_GAP
+					: 0
 			const detailHeight = renderDetail ? DETAIL_ESTIMATE : 0
 			return CHAPTER_ROW_ESTIMATE + detailHeight + sceneHeight
 		},

@@ -6,10 +6,12 @@ import type {
 import {
 	Check,
 	ChevronLeft,
+	Image,
 	Images,
 	MessageCircle,
 	Pencil,
 	RotateCcw,
+	SkipForward,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +20,6 @@ import {
 	Banner,
 	Button,
 	Card,
-	KvRow,
 	Pane,
 	Skeleton,
 	StatusWord,
@@ -33,7 +34,13 @@ import { resolve, reviewStyles as s, useJob } from '../review'
 import { display, useSessions } from '../sessions'
 import { call, onCreatorEvent, thumbnail } from '../studio'
 import a from './Assets.module.css'
-import { type PictureData, useCandidates, useLabels, usePictures } from './api'
+import {
+	type PictureData,
+	useCandidates,
+	useIssueLocations,
+	useLabels,
+	usePictures,
+} from './api'
 
 type Action =
 	| 'same'
@@ -142,7 +149,8 @@ function Detail({
 	const { t } = useTranslation('assets')
 	const { open } = useSessions()
 	const { run, busy } = useJob()
-	const { label, chapter, uses } = useLabels(data)
+	const { label, uses } = useLabels(data)
+	const locate = useIssueLocations(data, item.workId)
 	const { workId, itemId, failedAttemptId, groupId, target } = item
 	const assetId = target.id
 	const asset = data.book.assets.find((a) => a.assetId === assetId)
@@ -152,7 +160,7 @@ function Detail({
 		groupId && item.actions.includes('choose_asset') ? assetId : undefined,
 		groupId,
 	)
-	const [chosen, pick] = useState<string>()
+	const [chosen, pick] = useState<string | null>()
 	const [mode, change] = useState<Action>()
 	const [text, edit] = useState('')
 	const [plan, compare] = useState<Proposal>()
@@ -165,18 +173,30 @@ function Detail({
 	)
 	const latest = data.issues.find((x) => x.itemId === itemId)
 	const candidate =
-		candidates.find((c) => c.candidateId === chosen) ?? candidates[0]
+		chosen === null
+			? undefined
+			: (candidates.find((c) => c.candidateId === chosen) ?? candidates[0])
 	const choices = mode === 'candidate'
-	const src = choices ? candidate?.cachePath : asset?.cachePath
-	const ids = new Set(picture?.uses.map((x) => x.chapterId + ':' + x.sceneId))
-	const strip = data.targets.filter(
-		(x) =>
-			x.targetId !== assetId &&
-			x.uses.some((u) => ids.has(u.chapterId + ':' + u.sceneId)),
-	)
+	const { location, sceneIds, chapterId } = locate(item)
+	const strip =
+		sceneIds.length === 1
+			? data.book.assets.filter(
+					(other) =>
+						other.assetId !== assetId &&
+						other.cachePath &&
+						data.targets
+							.find((x) => x.targetId === other.assetId)
+							?.uses.some(
+								(use) =>
+									use.chapterId === chapterId && use.sceneId === sceneIds[0],
+							),
+				)
+			: []
 	const used = uses(picture)
 	const available = item.actions
-	const next = data.issues.find((x) => x.failedAttemptId !== failedAttemptId)
+	const next = data.issues.find((x) => x.itemId !== itemId)
+	const renewed =
+		latest && latest.failedAttemptId !== failedAttemptId ? latest : undefined
 	const gone = !current && !processing && !busy && !result
 	const error = failed || (latest && latest.failedAttemptId !== failedAttemptId)
 	useEffect(
@@ -297,50 +317,67 @@ function Detail({
 				: gone
 					? t('本次处理已结束')
 					: display(item.reason, t('画师未能交付这张图'))
-	const buttons: { action: Action; title: string; detail: string }[] = [
+	const buttons = [
 		{
 			action: 'same',
+			icon: RotateCcw,
 			title: t('原样重试'),
 			detail: t('沿用原方案，只重画这张。'),
 		},
 		{
 			action: 'rephrase',
+			icon: MessageCircle,
 			title: t('换说法重试'),
 			detail: t('调整描述，不改变画面方案。'),
 		},
 		{
 			action: 'change_visual',
+			icon: Pencil,
 			title: t('改画面再画'),
 			detail: t('先比较新旧方案，同意后再画。'),
 		},
 		{
 			action: 'usePlaceholder',
+			icon: Image,
 			title: t('先用占位发布'),
 			detail: t('使用占位图继续检查，保留补图提醒。'),
 		},
 		{
 			action: 'skip',
+			icon: SkipForward,
 			title: t('跳过这张'),
 			detail: t('不写占位。缺少必需图片时不能发布。'),
 		},
 		{
 			action: 'candidate',
+			icon: Images,
 			title: t('挑选候选'),
 			detail: t('采用后替换当前图，继续制作相关图片。'),
 		},
-	]
+	] as const
 	const side = buttons.find((b) => b.action === mode)
 	const assetAspect =
 		asset?.kind === 'character' || asset?.kind === 'expression'
 			? 'cast'
 			: 'scene'
-	const usageSummary =
-		used.join(' · ') ||
-		[chapter(item.chapterId), label(assetId)].filter(Boolean).join(' · ')
+	const usageSummary = used.join(' · ') || location
+	const preview = asset?.cachePath ? (
+		<ZoomImage
+			zoomable
+			cap="remaining"
+			className={a.mainPreview}
+			src={thumbnail(asset.cachePath)}
+			alt={label(assetId)}
+			caption={choices ? t('原画面') : undefined}
+			testId="failed-image"
+		/>
+	) : (
+		<span className={s.muted}>{t('没有可预览的画面')}</span>
+	)
 	return (
 		<WorkbenchPage
-			title={t('素材出错')}
-			context={[title, chapter(item.chapterId)].filter(Boolean).join(' · ')}
+			title={plan ? t('改画面再画') : t('素材出错')}
+			context={location || title}
 			testId="asset-error"
 			onBack={back}
 			backLabel={t('返回制作台')}
@@ -352,8 +389,13 @@ function Detail({
 				) : undefined
 			}
 		>
-			<Pane width={240} padding="compact">
-				<div className={s.aside}>
+			<Pane
+				width={240}
+				padding="compact"
+				className={a.indexPane}
+				ariaLabel={t('出错图片')}
+			>
+				<div className={a.index}>
 					<h2>
 						{t('出错图片')} · {rows.length}
 					</h2>
@@ -361,21 +403,25 @@ function Detail({
 						const path = data.book.assets.find(
 							(y) => y.assetId === x.target.id,
 						)?.cachePath
+						const { location } = locate(x)
 						return (
 							<Button
 								variant="unstyled"
-								className={s.choose}
+								className={[s.choose, a.issue].join(' ')}
 								aria-pressed={x.failedAttemptId === failedAttemptId}
 								key={x.itemId + x.failedAttemptId}
 								onClick={() => select(x)}
 							>
 								<Tile variant="thumb" src={path && thumbnail(path)} />
-								<span className={s.list}>
-									<strong>{label(x.target.id)}</strong>
-									{processing && x.itemId === itemId ? (
+								<span className={s.choiceMeta}>
+									{location && (
+										<strong className={a.issueLocation} title={location}>
+											{location}
+										</strong>
+									)}
+									<span className={s.muted}>{label(x.target.id)}</span>
+									{processing && x.itemId === itemId && (
 										<StatusWord tone="accent">{t('处理中')}</StatusWord>
-									) : (
-										<span className={s.muted}>{chapter(x.chapterId)}</span>
 									)}
 								</span>
 							</Button>
@@ -386,23 +432,44 @@ function Detail({
 			<Pane viewportTestId="error-content">
 				<div className={a.frame}>
 					<div className={s.head}>
-						<h2>{choices ? t('挑选候选') : label(assetId)}</h2>
-						<span className={s.muted}>{chapter(item.chapterId)}</span>
+						<h2>
+							{choices
+								? t('挑选候选')
+								: sceneIds.length === 1
+									? t('本场画面')
+									: label(assetId)}
+						</h2>
+						{!choices && sceneIds.length === 1 && (
+							<span className={s.muted}>{label(assetId)}</span>
+						)}
 					</div>
-					<div className={s.lineup}>
+					<div className={a.strip}>
 						{choices ? (
-							candidates.map((c, i) => (
-								<Tile
-									variant="strip"
-									stripAspect={assetAspect}
-									key={c.candidateId}
-									src={c.cachePath && thumbnail(c.cachePath)}
-									selected={c === candidate}
-									onClick={() => pick(c.candidateId)}
-									ariaLabel={t('候选 {{n}}', { n: i + 1 })}
-									caption={t('候选 {{n}}', { n: i + 1 })}
-								/>
-							))
+							<>
+								{asset?.cachePath && (
+									<Tile
+										variant="strip"
+										stripAspect={assetAspect}
+										src={thumbnail(asset.cachePath)}
+										ariaLabel={t('原画面')}
+										caption={t('原画面')}
+										selected={chosen === null}
+										onClick={() => pick(null)}
+									/>
+								)}
+								{candidates.map((c, i) => (
+									<Tile
+										variant="strip"
+										stripAspect={assetAspect}
+										key={c.candidateId}
+										src={c.cachePath && thumbnail(c.cachePath)}
+										selected={c === candidate}
+										onClick={() => pick(c.candidateId)}
+										ariaLabel={t('候选 {{n}}', { n: i + 1 })}
+										caption={t('候选 {{n}}', { n: i + 1 })}
+									/>
+								))}
+							</>
 						) : (
 							<>
 								<Tile
@@ -416,61 +483,66 @@ function Detail({
 											: label(assetId)
 									}
 								/>
-								{strip.map((row) => {
-									const path = data.book.assets.find(
-										(a) => a.assetId === row.targetId,
-									)?.cachePath
-									return (
-										<Tile
-											variant="strip"
-											stripAspect={row.kind === 'character' ? 'cast' : 'scene'}
-											key={row.targetId}
-											src={path && thumbnail(path)}
-											caption={label(row.targetId)}
-										/>
-									)
-								})}
+								{strip.map(({ assetId: id, kind, cachePath }) => (
+									<Tile
+										variant="strip"
+										stripAspect={
+											kind === 'character' || kind === 'expression'
+												? 'cast'
+												: 'scene'
+										}
+										key={id}
+										src={cachePath && thumbnail(cachePath)}
+										caption={label(id)}
+									/>
+								))}
 							</>
 						)}
 					</div>
-					{!choices && (
-						<Banner
-							testId="resolution"
-							kind={
-								error || !terminal
-									? 'error'
-									: result?.missingRefs.length
-										? 'warning'
-										: 'info'
-							}
-						>
-							{message}
-						</Banner>
-					)}
-					{plan ? (
-						<Card padding="compact" data-testid="visual-plan">
-							<div className={a.planRows}>
-								<KvRow label={t('原画面')} align="start">
-									{display(plan.previousVisual, t('未提供原描述'))}
-								</KvRow>
-								<KvRow label={t('新方案')} align="start">
-									{display(
-										plan.proposedVisual,
-										t('方案内容不可显示，暂不采用'),
-									)}
-								</KvRow>
-							</div>
-						</Card>
-					) : src ? (
+					<Banner
+						testId="resolution"
+						kind={
+							error || !terminal
+								? 'error'
+								: result?.missingRefs.length
+									? 'warning'
+									: 'info'
+						}
+					>
+						{message}
+					</Banner>
+					{choices && candidate?.cachePath ? (
 						<ZoomImage
 							zoomable
 							cap="remaining"
-							src={thumbnail(src)}
-							alt={label(assetId)}
-							testId="failed-image"
+							className={a.mainPreview}
+							src={thumbnail(candidate.cachePath)}
+							alt={t('候选 {{n}}', { n: candidates.indexOf(candidate) + 1 })}
+							caption={t('候选 {{n}}', {
+								n: candidates.indexOf(candidate) + 1,
+							})}
 						/>
 					) : (
-						<span className={s.muted}>{t('没有可预览的画面')}</span>
+						preview
+					)}
+					{plan && (
+						<Card padding="compact" data-testid="visual-plan">
+							<div className={a.planRows}>
+								<div>
+									<strong>{t('原画面')}</strong>
+									<span>{display(plan.previousVisual, t('未提供原描述'))}</span>
+								</div>
+								<div>
+									<strong>{t('新方案')}</strong>
+									<span>
+										{display(
+											plan.proposedVisual,
+											t('方案内容不可显示，暂不采用'),
+										)}
+									</span>
+								</div>
+							</div>
+						</Card>
 					)}
 					<div className={s.head}>
 						<span className={s.muted}>
@@ -495,8 +567,12 @@ function Detail({
 					</div>
 				</div>
 			</Pane>
-			<Pane width={260} viewportTestId="error-actions">
-				<div className={s.stack}>
+			<Pane
+				width={260}
+				className={a.actionsPane}
+				viewportTestId="error-actions"
+			>
+				<div className={a.actions}>
 					{terminal ? (
 						<>
 							<h2>
@@ -507,12 +583,23 @@ function Detail({
 								<h3>{t('使用位置')}</h3>
 								<span className={s.muted}>{usageSummary}</span>
 							</div>
+							{renewed && error && (
+								<Button variant="primary" onClick={() => select(renewed)}>
+									{t('查看最新失败')}
+								</Button>
+							)}
 							{next ? (
-								<Button variant="primary" onClick={() => select(next)}>
+								<Button
+									variant={renewed && error ? 'secondary' : 'primary'}
+									onClick={() => select(next)}
+								>
 									{t('查看下一张')}
 								</Button>
 							) : (
-								<Button variant="primary" onClick={back}>
+								<Button
+									variant={renewed && error ? 'secondary' : 'primary'}
+									onClick={back}
+								>
 									{t('返回制作台')}
 								</Button>
 							)}
@@ -520,7 +607,13 @@ function Detail({
 					) : side && mode ? (
 						<>
 							<h2>{side.title}</h2>
-							<span>{side.detail}</span>
+							<span className={s.muted}>{side.detail}</span>
+							{usageSummary && (
+								<div className={s.list}>
+									<h3>{t('使用位置')}</h3>
+									<span className={s.muted}>{usageSummary}</span>
+								</div>
+							)}
 							{!choices && !plan && (
 								<Textarea
 									rows={4}
@@ -565,36 +658,31 @@ function Detail({
 					) : (
 						<>
 							<h2>{t('怎么处理')}</h2>
-							{buttons
-								.filter(
-									(b) =>
-										b.action !== 'candidate' && available.includes(b.action),
-								)
-								.map(({ action, title, detail }) => (
-									<div key={action} className={s.list}>
-										<Button
-											disabled={busy}
-											variant={action === 'same' ? 'primary' : 'secondary'}
-											icon={
-												action === 'same'
-													? RotateCcw
-													: action === 'change_visual'
-														? Pencil
-														: undefined
-											}
-											onClick={() =>
-												['candidate', 'rephrase', 'change_visual'].includes(
-													action,
-												)
-													? change(action)
-													: start(action)
-											}
-										>
-											{title}
-										</Button>
-										<span className={s.muted}>{detail}</span>
-									</div>
-								))}
+							<ul className={a.recovery}>
+								{buttons
+									.filter(
+										({ action }) =>
+											action !== 'candidate' && available.includes(action),
+									)
+									.map(({ action, title, detail, icon }) => (
+										<li key={action}>
+											<Button
+												className={a.recoveryAction}
+												disabled={busy}
+												variant={action === 'same' ? 'primary' : 'secondary'}
+												icon={icon}
+												onClick={() =>
+													action === 'rephrase' || action === 'change_visual'
+														? change(action)
+														: start(action)
+												}
+											>
+												{title}
+											</Button>
+											<span className={s.muted}>{detail}</span>
+										</li>
+									))}
+							</ul>
 						</>
 					)}
 				</div>

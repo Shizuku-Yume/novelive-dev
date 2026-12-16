@@ -7,6 +7,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { kernelSse, textSse } from '../fixtures/kernel-sse'
 import { picture } from './support/pictures'
 import { callCreator, publishV8Chapter } from './support/project'
+import { waitFontsAndImages } from './support/shoot'
 import { configureCrew, onStudio } from './support/studio'
 
 async function fits(viewport: Locator) {
@@ -119,8 +120,10 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			const pane = page.getByTestId('bible-main')
 			await b('设定集').click()
 			await expect(pane).toContainText('爱丽丝')
+			await tab('档案')
 			await expect(pane).toContainText('Alice')
 			await expect(pane).toContainText('金色及肩短发')
+			await tab('造型与表情')
 			await expect(page.getByRole('searchbox')).toHaveCount(0)
 			await expect(
 				page
@@ -134,13 +137,13 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			).toHaveCount(1)
 			for (const width of [1599, 1600]) {
 				await resize(width, 900)
-				await expect(pane.getByText('出现位置', { exact: true })).toHaveCount(
-					width < 1600 ? 1 : 0,
-				)
+				await expect(b('基于候选修改')).toBeInViewport({ ratio: 1 })
+				await tab('出场')
+				await expect(pane.getByText('出现位置', { exact: true })).toHaveCount(1)
 				await expect(
 					page.getByTestId('bible').getByText('出现位置', { exact: true }),
 				).toHaveCount(1)
-				await expect(b('基于候选修改')).toBeInViewport({ ratio: 1 })
+				await tab('造型与表情')
 				await fits(pane)
 			}
 			await resize(1440, 900)
@@ -151,9 +154,36 @@ test('R611–613 · 设定集、素材与出处', async () => {
 				'width',
 				'180px',
 			)
+			await expect(pane.locator('[data-tile-variant="portrait"]')).toHaveCSS(
+				'height',
+				'240px',
+			)
 			await expect(
-				pane.locator('[data-tile-variant="expression"]').first(),
+				pane.locator('[data-tile-variant="look"]').first(),
 			).toHaveCSS('height', '120px')
+			const expressions = archive.assets.filter(
+				(a) =>
+					a.kind === 'expression' &&
+					a.assetId.startsWith('alice/') &&
+					a.currentContent,
+			)
+			const expressionTiles = pane.locator('[data-tile-variant="expression"]')
+			await expect(expressionTiles).toHaveCount(expressions.length)
+			for (const tile of await expressionTiles.all()) {
+				await expect(tile).toHaveCSS('width', '120px')
+				await expect(tile).toHaveCSS('height', '120px')
+			}
+			const details = page.getByRole('tablist', { name: '角色详情' })
+			await expect(details.getByRole('tab')).toHaveText([
+				'造型与表情',
+				'档案',
+				'出场',
+				'关系',
+				'资料',
+			])
+			await details.getByRole('tab', { name: '造型与表情' }).press('ArrowRight')
+			await expect(details.getByRole('tab', { name: '档案' })).toBeFocused()
+			await tab('造型与表情')
 			const nav = (name: string) =>
 				page.getByRole('navigation', { name, exact: true })
 			const archivePage = page.getByTestId('bible')
@@ -179,9 +209,12 @@ test('R611–613 · 设定集、素材与出处', async () => {
 					const hero = await portrait.boundingBox()
 					ok(hero)
 					expect(box.y).toBeGreaterThanOrEqual(hero.y + hero.height)
+					await tab('出场')
 					await expect(
 						pane.getByText('出现位置', { exact: true }),
 					).toBeInViewport({ ratio: 1 })
+					await tab('造型与表情')
+					await waitFontsAndImages(page)
 				}
 				await expect(
 					page.getByTestId('bible').locator('[data-pane-width="300"]'),
@@ -196,17 +229,19 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			await replace.focus()
 			await expect(replace.locator('..')).toHaveCSS('opacity', '1')
 			await expect(hero.getByRole('button', { name: '重画这张' })).toBeVisible()
+			await tab('档案')
 			await shot('bible-profile')
 			await b('让制作组改').click()
 			await expect(page.getByTestId('shell-session')).toContainText('爱丽丝')
 			await page.keyboard.press('Escape')
 			await expect(page.getByTestId('shell-session')).toBeHidden()
+			await tab('资料')
 			await b('上传参考资料').click()
 			await page.getByLabel('补充说明').fill('脸部光影')
 			await tab('脸部')
 			await shot('bible-references', undefined, async () => {
 				await fits(pane)
-				const heading = pane.getByText('造型与表情', { exact: true })
+				const heading = pane.getByRole('tab', { name: '资料', exact: true })
 				const editor = page.getByTestId('reference-options')
 				const title = await heading.boundingBox()
 				const options = await editor.boundingBox()
@@ -248,10 +283,15 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			const place = archive.bible.location[0]
 			await expect(pane).toContainText(place.description)
 			await expect(pane.locator('[data-zoom-cap=location]')).toBeVisible()
-			await expect(pane.locator('[data-tile-variant=scene]').first()).toHaveCSS(
-				'width',
-				'240px',
+			const variants = archive.assets.filter(
+				(a) => a.kind === 'variant' && a.assetId.split('/')[0] === place.id,
 			)
+			const variantTiles = pane.locator('[data-tile-variant=scene]')
+			await expect(variantTiles).toHaveCount(variants.length)
+			for (const tile of await variantTiles.all()) {
+				await expect(tile).toHaveCSS('width', '240px')
+				await expect(tile).toHaveCSS('height', '135px')
+			}
 			await shot('bible-places', undefined, async () => {
 				await fits(pane)
 				const heading = await pane
@@ -259,7 +299,7 @@ test('R611–613 · 设定集、素材与出处', async () => {
 					.boundingBox()
 				const image = await pane.locator('[data-zoom-img]').boundingBox()
 				ok(image && heading)
-				expect(image.x).toBeCloseTo(heading.x, 0)
+				expect(image.x + image.width).toBeLessThanOrEqual(heading.x)
 				await expect(
 					archivePage.locator('[data-tile-variant=thumb] img').first(),
 				).toBeVisible()
@@ -267,7 +307,16 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			await tab('插图')
 			await expect(pane.getByTestId('bible-picture').first()).toBeVisible()
 			const gallery = archivePage.locator('[data-pane-width="300"]')
-			const selected = pane.getByTestId('bible-picture').first().locator('img')
+			const firstScene = pane.getByTestId('bible-picture').first()
+			await expect(firstScene.locator('[data-tile-variant=scene]')).toHaveCSS(
+				'width',
+				'240px',
+			)
+			await expect(firstScene.locator('[data-tile-variant=scene]')).toHaveCSS(
+				'height',
+				'135px',
+			)
+			const selected = firstScene.locator('img')
 			await expect(selected).toBeVisible()
 			const src = await selected.getAttribute('src')
 			ok(src)
@@ -362,6 +411,8 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			await page.keyboard.press('Escape')
 			await expect(page.getByTestId('translations')).toBeVisible()
 			await b('世界观').click()
+			await expect(nav('截至章节')).toHaveCount(0)
+			await b('调整浏览范围').click()
 			const firstChapter = nav('截至章节').getByRole('button', {
 				name: /旧校舍走廊/,
 			})
@@ -404,7 +455,9 @@ test('R611–613 · 设定集、素材与出处', async () => {
 			await tab('角色')
 			expect(archive.bible.relation).toHaveLength(0)
 			await expect(page.getByText('相关角色', { exact: true })).toHaveCount(0)
+			await tab('出场')
 			await expect(page.getByTestId('bible')).toContainText('出现位置')
+			await tab('造型与表情')
 			await expect(b('基于候选修改')).toBeVisible()
 			expect(candidateId).toBeTruthy()
 			await tab('原文')
@@ -414,6 +467,7 @@ test('R611–613 · 设定集、素材与出处', async () => {
 				.getByTestId('reader')
 				.getByRole('button', { name: '返回', exact: true })
 				.click()
+			await tab('造型与表情')
 			await expect(b('基于候选修改')).toBeVisible()
 			await b('基于候选修改').click()
 			await expect
@@ -444,7 +498,7 @@ test('R611–613 · 设定集、素材与出处', async () => {
 test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回读', async () => {
 	await onStudio(
 		test.info(),
-		async (page, { workId }, shot) => {
+		async (page, { workId }, shot, resize) => {
 			page.setDefaultTimeout(15000)
 			const source = (
 				await callCreator(page, 'bibleAssets.sourcePage', { workId })
@@ -527,11 +581,14 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 				await expect(place.locator('small')).toHaveText('第一章 旧校舍走廊')
 				await page.getByRole('tab', { name: '角色' }).click()
 				const main = page.getByTestId('bible-main')
+				const profile = (name: string) =>
+					main.getByRole('tab', { name, exact: true }).click()
+				await profile('关系')
+				await expect(main).toContainText('爱丽丝循着小猫的叫声寻找它。')
+				await resize(1080, 720)
+				await profile('档案')
 				for (const value of ['Alice', '浅蓝', '圆框眼镜', '钥匙在门边'])
 					await expect(main).toContainText(value)
-				await expect(page.getByTestId('bible')).toContainText(
-					'爱丽丝循着小猫的叫声寻找它。',
-				)
 				await main.getByText('变化时间线', { exact: true }).click()
 				await expect(main).toContainText('成为守钥人')
 				await expect(
@@ -549,10 +606,8 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 				await expect(avatar).toHaveText('爱')
 				await expect(avatar).toHaveCSS('align-items', 'center')
 				await expect(avatar).toHaveCSS('justify-content', 'center')
-				await expect(main.getByText('造型与表情', { exact: true })).toHaveCount(
-					0,
-				)
-				await shot('bible-relations', undefined, async (width) => {
+				await expect(main.locator('[data-tile-variant="look"]')).toHaveCount(0)
+				await shot('bible-archive', undefined, async () => {
 					await expect(
 						main.getByText(chosen.text, { exact: true }),
 					).toBeInViewport({ ratio: 1 })
@@ -565,13 +620,20 @@ test('C17 R611 R612 · 有据的关系和变化由资料员写入，按卷章回
 						'align-items',
 						'center',
 					)
+				})
+				await profile('关系')
+				await shot('bible-relations', undefined, async () => {
+					await expect(
+						main.getByText('爱丽丝循着小猫的叫声寻找它。'),
+					).toBeInViewport({ ratio: 1 })
 					await expect(main.getByText('相关角色', { exact: true })).toHaveCount(
-						width < 1600 ? 1 : 0,
+						1,
 					)
 					await expect(
 						page.getByTestId('bible').getByText('相关角色', { exact: true }),
 					).toHaveCount(1)
 				})
+				await profile('档案')
 				await main.getByTestId('source-link').last().click()
 				await expect(page.getByTestId('reader').locator('mark')).toHaveText(
 					chosen.text,
