@@ -1,6 +1,6 @@
 # v8 重建 · 签收材料
 
-状态：指定样书重跑仍在画风生成阶段中断，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
+状态：RC4 已收到指定样书的画风图，序章在第二轮返修后停下，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
 
 ## W1–W4
 
@@ -56,3 +56,11 @@ RC3 使用 `NL_REAL_FAST_MODEL=devin-swe-2-1`。一卷十章，封面和简介�
 [重跑报告](real/book/book7/book-wu7Wgq/report.json) · [请求](real/book/book7/book-wu7Wgq/requests.json) · [会话](real/book/book7/book-wu7Wgq/sessions.json)
 
 RC3 审稿返修另以打包版离线验证：仅改场名，两次写作、两次审稿，发布并试玩；等价重交，两次写作、一次审稿，按预期停机。此项不代替指定样书验收。
+
+### RC4 · 五分钟图片请求与样书复验
+
+`418e0501` 将生成、编辑和试画单次请求超时改为五分钟，下载时限不变。[静态检查和 122 项图片相关测试](rc4/image-check.log)；[打包版离线延迟首张图 95 秒](offline-rc4-slow.log)，收到图片并完成试玩。[RC4 校验和](rc4/sha256.txt)。
+
+`book8` 运行 16.9 分钟，105 次请求全部收到响应，生成一张画风图。停止 30.25 秒时保持 80 笔，继续后增至 81 笔。序章第一轮审稿为第 87–94 笔，返修后第 98–102 笔确有重新审稿。第二轮返修结束后系统判定稿件未变，停止制作，未发布。脱敏记录未保存稿件，不能据此判断第二次返修的实际差异。
+
+[报告](real/book/book8/book-IV0RGh/report.json) · [请求](real/book/book8/book-IV0RGh/requests.json) · [会话](real/book/book8/book-IV0RGh/sessions.json)

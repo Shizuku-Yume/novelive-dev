@@ -1,0 +1,11 @@
+Checked 3 files in 18ms. No fixes applied.
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive
+
+
+ Test Files  4 passed (4)
+      Tests  122 passed (122)
+   Start at  11:11:15
+   Duration  8.97s (tests 82%, transform 11%, import 7%)
+
+$ tsc --noEmit
