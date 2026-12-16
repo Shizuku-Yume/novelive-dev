@@ -7,7 +7,7 @@
 **Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
 **Read first:** `.workflow/specs/v8-rebuild.md` W6；`.workflow/decisions.md` 2026-12-11「agent-crew 返工」(3)；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 51 的各行；`.workflow/specs/v8-rebuild.md` W5；`.workflow/specs/v8-rebuild.md` W1–W7；`/home/shizuku/Project/Novelive-worktrees/ac-integration/.workflow/tasks/agent-crew/24-owner-signoff-gate.md`（本任务取代它）
 **Base commit:** e86f611bd680a21d16c03d24b9a5003d2da7020b
-**Status:** blocked
+**Status:** paused
 
 - [ ] 本任务由原 51、52、53 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [x] 把真实实跑入口改为接收 `NL_REAL_BOOK=<文件>`（TXT / EPUB / 样书共用），不再固定导入短篇；本任务用它分别跑 TXT 与 EPUB
@@ -16,7 +16,7 @@
 - [x] wire 共享真实实跑入口 （组内接线：在本任务内接通，并有断言覆盖）
 - [x] 样书路径在切换到临时 `HOME` 之前解析为绝对路径；三次实跑的证据分目录存放，互不覆盖
 - [x] 首卷首章可玩，会话记录可读；不得在缺书时声称通过
-- [ ] `owner-review.md`：W1–W6 每项的命令、结果与证据路径；每个界面 v8 原型 / 实装 / 0.2.0 三联对照；已知限制
+- [x] `owner-review.md`：W1–W6 每项的命令、结果与证据路径；每个界面 v8 原型 / 实装 / 0.2.0 三联对照；已知限制
 - [ ] 不写「通过 / GO / PASS」；所有者签收后由主会话记录签收，并把代码（不含开发文档与密文）推到发布仓库 `Shizuku-Yume/Novelive` 的 `main`
 - [x] C39、C40、C41、C42、C43、C45 由 k8-share、install、g4-library 复核；S21、S22 由 k7-writer 和打包版真实出网核对。
 
@@ -39,6 +39,5 @@
 
 - book9 完成：指定 EPUB 序章 27 段、5 场，119 笔请求与用量一致，6 张图片，15 个会话无命中，试玩推进 3 句并保存。88、89 已落地。
 
-## Blocked
-
-90 补齐复审跨自定义检查与导演前置的恢复行为，完成后待所有者签收。
+- Check after: RC7 严格检查 1869 项、W2 25 项、Electron 默认 12 项、v8 98 项，含复审恢复 13 项；解包后返修、发布、试玩、进度回读完成。真实短篇为 RC2，指定样书为 RC5，RC7 另验离线模型。证据见 `51/owner-review.md`。
+- 90 已完成，两项跨步骤交接经 Oracle 定向复核。等待 W7 所有者签收，未归档、未推发布仓库。

@@ -1,24 +1,24 @@
 # v8 重建 · 签收材料
 
-状态：指定样书序章已发布并试玩。复审跨步骤交接仍在复核，尚未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。路径相对本文件。
+状态：指定样书序章已发布并试玩，待所有者签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。路径相对本文件。
 
-当前安装包为 [RC6 校验和](rc6/sha256.txt)。验收范围为每本书首个参与改编的章节，不含整卷连续生成。三次真实模型记录来自不同候选包；RC6 另以真实 Electron 和离线供应商验证返修、人工确认与恢复。
+当前安装包为 [RC7 校验和](rc7/sha256.txt)。验收范围为每本书首个参与改编的章节，不含整卷连续生成。三次真实模型记录来自不同候选包；RC7 另以真实 Electron 和离线供应商验证返修、人工确认、恢复及试玩。
 
 ## W1–W4
 
 | 范围 | 命令与结果 | 证据 |
 | --- | --- | --- |
-| W1 边界、类型、静态检查、测试 | `NL_REPLAY=strict pnpm check` 退出 0，142 个文件、1869 项；`pnpm build` 退出 0 | [检查](rc6/strict.log) · [构建及定向交互](../89/final.log) |
-| W2 离线闭环 | `NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/w2-loop.test.ts` 退出 0，25 项 | [回放](rc6/w2.log) |
+| W1 边界、类型、静态检查、测试 | `NL_REPLAY=strict pnpm check` 退出 0，142 个文件、1869 项；`pnpm build` 退出 0 | [检查](rc7/strict.log) · [构建及定向交互](../90/check.log) |
+| W2 离线闭环 | `NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/w2-loop.test.ts` 退出 0，25 项 | [回放](rc7/w2.log) |
 | W2 创作端真实检查点 | `NL_REAL=1 pnpm exec vitest run --testTimeout=0 tests/unit/v8/w2-real.test.ts`，任务 48 真实短篇首章发布，184 次请求逐笔核对，不代替打包版实跑 | [记录](../48/real.log) · [对账](../48/real/) |
 | W3 视觉与动效 | `NL_SHOTS_DIR=<50/shots> xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts tests/e2e-v8/parity.spec.ts`，4 项，88 屏 × 三档 × 亮暗主题 | [三联对照](../50/comparison.html) · [映射](../50/mapping.tsv) · [独立复核](../50/independent-review.md) · [正常动效](../50/shots/motion-normal.mp4) · [减弱动效](../50/shots/motion-reduced.mp4) |
-| W4 真实 Electron、离线模型 | `xvfb-run -a pnpm exec playwright test` 退出 0，12 项；指定完整截图目录并追加 `-c playwright.v8.config.ts` 退出 0，96 项（含四语扫描）。`rg -n 'novelive:port\|MessageChannelMain' tests/e2e tests/e2e-v8` 无匹配 | [默认](rc6/default.log) · [v8](rc6/v8.log) · [IPC 检查退出码](rc6/ipc.exit) |
+| W4 真实 Electron、离线模型 | `xvfb-run -a pnpm exec playwright test` 退出 0，12 项；指定完整截图目录并追加 `-c playwright.v8.config.ts` 退出 0，98 项（含四语扫描）。`rg -n 'novelive:port\|MessageChannelMain' tests/e2e tests/e2e-v8` 无匹配 | [默认](rc7/default.log) · [v8](rc7/v8.log) · [IPC 检查退出码](rc7/ipc.exit) |
 
 0.2.0 仅作近似界面的质感参照，不代表每个 v8 页面都有对应的旧版页面。动效录像为 1440×900 亮色，三档亮暗覆盖的是静态截图。
 
 ## W5–W6 打包版
 
-`pnpm build && pnpm --filter @novelive/desktop package:linux`，AppImage `--appimage-extract`，启动解包后的 `novelive`。短篇实跑为 [RC2](rc2/sha256.txt)，样书为 [RC5](rc5/sha256.txt)，[RC6 打包日志](rc6/build.log)。模型凭据、书稿、应用档案及付费请求原文不随签收材料发布。
+`pnpm build && pnpm --filter @novelive/desktop package:linux`，AppImage `--appimage-extract`，启动解包后的 `novelive`。短篇实跑为 [RC2](rc2/sha256.txt)，样书为 [RC5](rc5/sha256.txt)，[RC7 打包日志](rc7/build.log)。模型凭据、书稿、应用档案及付费请求原文不随签收材料发布。
 
 每种原文在独立内存档案中执行，凭据由本机环境提供，清除 `NL_REPLAY`：
 
@@ -55,11 +55,13 @@ xvfb-run -a pnpm exec playwright test -c playwright.real.config.ts
 
 [报告](real/book/book9/book-5dXtFE/report.json) · [请求](real/book/book9/book-5dXtFE/requests.json) · [会话](real/book/book9/book-5dXtFE/sessions.json)
 
-### 返修与恢复 · RC6
+### 返修与恢复 · RC6–RC7
 
 独立离线对照：[修改场名](offline-final-title.log) 后二次审稿、发布、试玩；[仅重交同稿](offline-rc6-unchanged.log) 按预期停机，不把重复提交当成有效修改。`pnpm exec playwright test -c playwright.v8.config.ts tests/e2e-v8/review-resume.spec.ts` 的 11 条路径覆盖手改、编剧对话、仅暂存、并发修改、单章修复、显式重做、配置变化与复审前人工确认。复审不覆盖已应用的修订。
 
 [返修要求](../89/shots/review-resume-requirements-1440-light.png) · [复审确认](../89/shots/review-resume-approval-1440-dark.png) · [定向结果](../89/final.log)
+
+RC7 对同一审稿会话中的后续检查、导演前置两种自定义流程另做验证。应用后的台词与导演动作均保留，人工确认仍生效。共 [13 条原生恢复路径](../90/check.log)；[解包后改场名复审并试玩](offline-rc7-title.log)。85–88 按约定未单独评审，已由 Oracle 集中复核。89 的恢复问题由 90 补齐，Oracle 定向复核无阻塞；设计复核覆盖 12 张原生截图。
 
 ### 既往中断记录（不计入本次结果）
 
