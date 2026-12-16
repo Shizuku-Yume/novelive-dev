@@ -11,7 +11,8 @@
 	gap: var(--space-3);
 }
 .tools h2 {
-	font-size: var(--text-18);
+	font-size: var(--text-16);
+	font-weight: 700;
 	margin-inline-end: auto;
 }
 .note {

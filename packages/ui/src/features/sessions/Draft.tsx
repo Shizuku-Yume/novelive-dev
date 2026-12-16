@@ -385,7 +385,6 @@ export function Draft({
 			)}
 			{canInterrupt && (
 				<SegmentedTabs
-					size="sm"
 					items={[
 						{ value: 'interrupt_one', label: t('只打断这张') },
 						{ value: 'next_image', label: t('下一张生效') },
@@ -395,9 +394,9 @@ export function Draft({
 				/>
 			)}
 			{recipient !== role && (
-				<small>
+				<span className={s.hint}>
 					{t('发给{{role}}', { role: CREW_ROLE_META[recipient].label })}
-				</small>
+				</span>
 			)}
 			<Composer
 				variant={dock ? 'dock' : 'default'}

@@ -10,25 +10,17 @@
 	gap: var(--space-1);
 }
 
-.index h2,
-.frame h2,
-.actions h2 {
-	margin: 0;
-	font-size: var(--text-16);
-}
-
-.index h2 {
+.index > h2 {
 	padding: var(--space-3);
-	margin-bottom: var(--space-1);
+	font-size: var(--text-16);
+	font-weight: 700;
+	line-height: 1.4;
 }
 
-.index .issue {
-	min-height: var(--row-h);
-}
-
-.index .issue[aria-pressed="true"] {
-	background: var(--color-surface-container-highest);
-	box-shadow: inset 0 0 0 1px var(--hairline);
+.actions > h2 {
+	font-size: var(--text-20);
+	font-weight: 700;
+	line-height: 1.4;
 }
 
 .issueLocation {
@@ -43,7 +35,7 @@
 	flex-wrap: wrap;
 	gap: var(--space-3);
 	min-width: 0;
-	padding: var(--space-1);
+	padding-block: var(--space-1);
 }
 
 .mainPreview {
@@ -87,7 +79,9 @@
 
 .recoveryAction {
 	width: 100%;
-	min-height: calc(var(--control-h) + var(--space-1));
+	height: auto;
+	min-height: var(--control-h);
+	padding-block: var(--space-1);
 	white-space: normal;
 	text-align: center;
 }

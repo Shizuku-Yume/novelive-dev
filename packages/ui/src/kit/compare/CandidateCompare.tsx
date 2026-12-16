@@ -160,7 +160,7 @@ function CompareCard({
 						<span>{item.statusText}</span>
 					) : null}
 					{failed && item.onRetry ? (
-						<Button size="sm" icon={RotateCw} onClick={item.onRetry}>
+						<Button icon={RotateCw} onClick={item.onRetry}>
 							{item.retryLabel ?? t('重试')}
 						</Button>
 					) : null}
@@ -216,7 +216,7 @@ function CompareCard({
 								<StatusWord tone="danger">{item.statusText}</StatusWord>
 							) : null}
 							{item.onRetry ? (
-								<Button size="sm" icon={RotateCw} onClick={item.onRetry}>
+								<Button icon={RotateCw} onClick={item.onRetry}>
 									{item.retryLabel ?? t('重试')}
 								</Button>
 							) : null}

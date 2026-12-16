@@ -41,10 +41,12 @@ import { useSettingsDraft } from './drafts'
 import { presetName, stepName } from './labels'
 import { Binding, bindingLabel } from './Models'
 import {
+	Group,
 	type PreferencesProps,
 	useHeaderSave,
 	useOperation,
 } from './Preferences'
+import form from './Preferences.module.css'
 import s from './Workflow.module.css'
 
 type Catalog = CommandOutput<'workflow.presets.list'>
@@ -424,7 +426,6 @@ function Plan({
 					batchingMode: plan.batchingMode,
 				})
 			}
-			toast(t('已保存'))
 		}
 		setPending(undefined)
 		refresh()
@@ -539,7 +540,7 @@ function Plan({
 				data-open={isOpen}
 				data-testid={`flow-step-${index}`}
 			>
-				<div className={s.line}>
+				<div className={form.settingRow}>
 					{ctx && (
 						<SortableDragHandle
 							{...ctx.handleProps}
@@ -612,15 +613,13 @@ function Plan({
 						{!publication && !playtest && (
 							<div className={s.field}>
 								<span>{t('步骤模型')}</span>
-								<div className={s.binding}>
-									<Binding
-										label={t('步骤模型')}
-										config={config}
-										value={step.modelBinding}
-										empty={t('由职务决定')}
-										change={(modelBinding) => change({ modelBinding })}
-									/>
-								</div>
+								<Binding
+									label={t('步骤模型')}
+									config={config}
+									value={step.modelBinding}
+									empty={t('由职务决定')}
+									change={(modelBinding) => change({ modelBinding })}
+								/>
 							</div>
 						)}
 						{!publication && (
@@ -629,7 +628,6 @@ function Plan({
 									{outline ? t('目录') : visual ? t('画风') : t('完成方式')}
 								</span>
 								<SegmentedTabs
-									size="sm"
 									ariaLabel={t('完成方式')}
 									items={[
 										{ value: 'manual', label: t('手动确认') },
@@ -698,7 +696,6 @@ function Plan({
 									<span>{policies[allowed[0]]}</span>
 								) : (
 									<SegmentedTabs
-										size="sm"
 										ariaLabel={t('失败处理')}
 										items={allowed.map((value) => ({
 											value,
@@ -758,7 +755,6 @@ function Plan({
 						{ctx && (
 							<div className={s.actions}>
 								<Button
-									size="sm"
 									icon={Plus}
 									variant="ghost"
 									onClick={() => insert(index + 1)}
@@ -768,7 +764,6 @@ function Plan({
 								{custom && (
 									<>
 										<Button
-											size="sm"
 											variant="ghost"
 											icon={Copy}
 											onClick={() => insert(index + 1, step)}
@@ -776,7 +771,6 @@ function Plan({
 											{t('复制检查')}
 										</Button>
 										<Button
-											size="sm"
 											variant="ghost"
 											icon={Trash2}
 											disabled={!validOrder(removed)}
@@ -799,63 +793,55 @@ function Plan({
 
 	return (
 		<>
-			<div className={s.tools}>
-				<div className={s.bar}>
+			<div className={form.group}>
+				<div className={s.toolbar}>
 					{scope ? (
 						<div className={s.scope}>
 							<span>{t('应用范围')}</span>
 							{scope}
 						</div>
 					) : (
-						<span className={s.caption}>{t('全局默认')}</span>
+						<span className={form.muted}>{t('全局默认')}</span>
 					)}
-					<Button
-						size="sm"
-						variant="ghost"
-						icon={ArrowRight}
-						onClick={onEditDefaults}
-					>
-						{pace === 'write_volume_then_paint'
-							? t('全卷写完再画')
-							: t('逐章制作')}{' '}
-						· {workId ? t('作品设置') : t('创作默认')}
-					</Button>
-				</div>
-				<div className={s.bar}>
 					<div className={s.presets}>
 						<Presets catalog={catalog} value={name} onChange={choose} />
 						{pending?.steps && name !== 'custom' && (
 							<span className={s.changed}>{t('自定义')}</span>
 						)}
 					</div>
-					<Button
-						size="sm"
-						variant="ghost"
-						icon={Save}
-						disabled={!canName}
-						onClick={() => open(true)}
-					>
-						{t('另存预设')}
-					</Button>
+					<div className={form.inline}>
+						<Button variant="ghost" icon={ArrowRight} onClick={onEditDefaults}>
+							{pace === 'write_volume_then_paint'
+								? t('全卷写完再画')
+								: t('逐章制作')}{' '}
+							· {workId ? t('作品设置') : t('创作默认')}
+						</Button>
+						<Button
+							variant="ghost"
+							icon={Save}
+							disabled={!canName}
+							onClick={() => open(true)}
+						>
+							{t('另存预设')}
+						</Button>
+					</div>
 				</div>
 				{!pending && !chapter && catalog.differences?.length ? (
-					<div className={s.caption}>
+					<div className={form.muted}>
 						{t('与预设不同')} ·{' '}
 						{[...new Set(catalog.differences.map(stepName))].join(' · ')}
 					</div>
 				) : null}
 			</div>
 			{prep.length > 0 && (
-				<section className={s.group}>
-					<h3 className={s.heading}>{t('准备与首章')}</h3>
+				<Group title={t('准备与首章')}>
 					{prep.map((step) => renderStep(step))}
-				</section>
+				</Group>
 			)}
-			<section className={s.group}>
-				<header className={s.bar}>
-					<h3 className={s.heading}>{t('逐章制作')}</h3>
+			<section className={form.group}>
+				<header className={form.between}>
+					<h3 className={form.heading}>{t('逐章制作')}</h3>
 					<Button
-						size="sm"
 						icon={Plus}
 						onClick={() =>
 							insert(publish ? steps.indexOf(publish) : steps.length)
@@ -864,15 +850,17 @@ function Plan({
 						{t('添加自定义检查')}
 					</Button>
 				</header>
-				<SortableList
-					className={s.list}
-					items={pipeline}
-					getId={(step) => step.stepId}
-					onReorder={reorder}
-					ariaLabel={t('逐章制作')}
-					renderItem={renderStep}
-				/>
-				{publish && renderStep(publish)}
+				<div className={form.fields}>
+					<SortableList
+						className={s.list}
+						items={pipeline}
+						getId={(step) => step.stepId}
+						onReorder={reorder}
+						ariaLabel={t('逐章制作')}
+						renderItem={renderStep}
+					/>
+					{publish && renderStep(publish)}
+				</div>
 			</section>
 			<Modal
 				open={modal}

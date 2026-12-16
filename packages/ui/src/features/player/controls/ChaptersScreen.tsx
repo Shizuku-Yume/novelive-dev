@@ -4,8 +4,6 @@ import type { PlayerControlsProps } from './control-types'
 import { progressText } from './EndOverlays'
 
 const t = scoped('player')
-const chapterPrefix =
-	/^(?:第[\d零一二三四五六七八九十百千万两兩]+[章节節回卷话話]|chapter\s+\d+)/i
 
 export function ChaptersScreen({
 	chapters,
@@ -50,9 +48,6 @@ export function ChaptersScreen({
 					chapters: chapters.map((chapter) => ({
 						chapterId: chapter.chapterId,
 						title: chapter.title,
-						numberLabel: chapterPrefix.test(chapter.title.trimStart())
-							? ''
-							: undefined,
 						scenes:
 							chapter.chapterId === currentChapter.chapterId
 								? scenes

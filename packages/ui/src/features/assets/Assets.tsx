@@ -21,6 +21,7 @@ import {
 	Banner,
 	Button,
 	Card,
+	EmptyState,
 	Pane,
 	Skeleton,
 	StatusWord,
@@ -29,7 +30,6 @@ import {
 	WorkbenchPage,
 	ZoomImage,
 } from '../../kit'
-import { ExpiredAttempt } from '../alerts'
 import type { LibrarySelection } from '../library'
 import { resolve, reviewStyles as s, useJob } from '../review'
 import { useSessions } from '../sessions'
@@ -80,6 +80,7 @@ function Page({
 	back: () => void
 }) {
 	const { t } = useTranslation('assets')
+	const { t: alertText } = useTranslation('alerts')
 	const { data, refresh, error } = usePictures(workId)
 	const [selected, select] = useState<CrewItem>()
 	const { state } = useLocation()
@@ -123,10 +124,17 @@ function Page({
 				</Pane>
 			) : (
 				<Pane>
-					<div className={s.stack}>
-						{state?.itemId ? <ExpiredAttempt /> : t('没有待处理的出错图片')}
-						<Button onClick={back}>{t('返回制作台')}</Button>
-					</div>
+					<EmptyState
+						placement="page"
+						icon={Images}
+						title={t('素材出错')}
+						text={
+							state?.itemId
+								? alertText('原出图尝试已失效，请查看最新事项。')
+								: t('没有待处理的出错图片')
+						}
+						actions={<Button onClick={back}>{t('返回制作台')}</Button>}
+					/>
 				</Pane>
 			)}
 		</WorkbenchPage>
@@ -384,7 +392,7 @@ function Detail({
 			backLabel={t('返回制作台')}
 			actions={
 				!terminal && candidate && !choices ? (
-					<Button size="sm" icon={Images} onClick={() => change('candidate')}>
+					<Button icon={Images} onClick={() => change('candidate')}>
 						{t('挑选候选 · {{count}}', { count: candidates.length })}
 					</Button>
 				) : undefined
@@ -408,7 +416,7 @@ function Detail({
 						return (
 							<Button
 								variant="unstyled"
-								className={[s.choose, a.issue].join(' ')}
+								className={s.choose}
 								aria-pressed={x.failedAttemptId === failedAttemptId}
 								key={x.itemId + x.failedAttemptId}
 								onClick={() => select(x)}
@@ -551,7 +559,6 @@ function Detail({
 						</span>
 						<Button
 							icon={MessageCircle}
-							size="sm"
 							variant="ghost"
 							onClick={() =>
 								open({
@@ -645,7 +652,6 @@ function Detail({
 											: t('比较方案')}
 							</Button>
 							<Button
-								size="sm"
 								icon={ChevronLeft}
 								onClick={() => {
 									change(undefined)

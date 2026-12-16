@@ -4,15 +4,11 @@
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.stack h3,
-.tools h3,
-.title,
-.diffSceneHead h3,
-.inflightHead h3,
-.raisedCard h3 {
+.title {
 	margin: 0;
 	margin-inline-end: auto;
-	font-size: var(--text-18);
+	font-size: var(--text-20);
+	font-weight: 700;
 	line-height: 1.5;
 }
 .stack h3,
@@ -20,7 +16,11 @@
 .diffSceneHead h3,
 .inflightHead h3,
 .raisedCard h3 {
+	margin: 0;
+	margin-inline-end: auto;
 	font-size: var(--text-16);
+	font-weight: 700;
+	line-height: 1.5;
 }
 .tools,
 .actions,
@@ -87,7 +87,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	font-size: var(--text-13);
+	font-size: var(--text-14);
 	color: var(--color-on-surface);
 }
 .inspector summary {
@@ -162,13 +162,10 @@
 }
 .sceneHeader {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	flex-wrap: wrap;
 	gap: var(--space-2);
 	margin-block-end: var(--space-4);
-}
-.sceneHeader .title {
-	font-weight: 700;
 }
 .diffSceneHead {
 	margin-block-end: var(--space-3);
@@ -219,7 +216,7 @@
 		minmax(var(--space-7), var(--space-8))
 		minmax(0, 1fr)
 		var(--space-8);
-	min-block-size: calc(var(--space-px-28) + var(--space-4));
+	min-block-size: var(--row-h);
 	border-radius: var(--radius-control);
 	min-width: 0;
 }
@@ -326,7 +323,7 @@
 	align-items: center;
 	gap: var(--space-2);
 	min-width: 0;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	color: var(--color-on-surface-variant);
 }
 .inlineField > label {
@@ -334,13 +331,11 @@
 }
 .detailField {
 	flex: 1;
-	height: var(--control-h-sm);
 	min-width: var(--space-8);
 	max-width: var(--pane-w-240);
 }
 .numberField {
 	flex: none;
-	height: var(--control-h-sm);
 	width: var(--space-8);
 	text-align: center;
 	font-variant-numeric: tabular-nums;
@@ -366,7 +361,7 @@
 	background: var(--surface-raised);
 	color: var(--color-on-surface);
 	padding: var(--space-2);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-inset);
 	cursor: pointer;
@@ -521,6 +516,7 @@
 }
 .inflightTaskRow {
 	display: flex;
+	min-height: var(--row-h);
 	align-items: center;
 	gap: var(--space-3);
 	padding: var(--space-2) var(--space-3);
@@ -535,6 +531,7 @@
 	font-size: var(--text-13);
 }
 .inflightTaskMeta strong {
+	font-size: var(--text-14);
 	font-weight: 500;
 	color: var(--color-on-surface);
 }
@@ -583,6 +580,7 @@
 	line-height: 1.5;
 }
 .choiceBody strong {
+	font-size: var(--text-14);
 	font-weight: 500;
 	color: var(--color-on-surface);
 }

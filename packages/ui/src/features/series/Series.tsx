@@ -1,5 +1,5 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { Check, ChevronRight, FolderOpen, Plus } from 'lucide-react'
+import { Check, ChevronRight, FolderOpen, Plus, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -7,6 +7,7 @@ import { coverImageUrl } from '../../hooks/coverImage'
 import {
 	Button,
 	Card,
+	EmptyState,
 	ExpandableSearch,
 	Modal,
 	ProgressMeter,
@@ -251,8 +252,8 @@ function Contents({
 			</section>
 			<section className={s.group}>
 				<h2>{t('共用角色')}</h2>
-				<Card padding="none" className={s.charactersCard}>
-					{sharedCharacters.length ? (
+				{sharedCharacters.length ? (
+					<Card padding="none" className={s.charactersCard}>
 						<div className={s.charactersGrid}>
 							{sharedCharacters.map((c) => {
 								const appearances = c.workIds
@@ -276,10 +277,10 @@ function Contents({
 								)
 							})}
 						</div>
-					) : (
-						<p>{t('暂无共用角色')}</p>
-					)}
-				</Card>
+					</Card>
+				) : (
+					<EmptyState icon={Users} text={t('暂无共用角色')} />
+				)}
 			</section>
 		</div>
 	)
@@ -343,7 +344,7 @@ function PickerPreview({ view }: { view: View }) {
 						))}
 					</div>
 				) : (
-					<p>{t('暂无共用角色')}</p>
+					<EmptyState text={t('暂无共用角色')} />
 				)}
 			</div>
 		</div>
@@ -543,9 +544,7 @@ export function SeriesPicker({
 									) : null}
 								</Button>
 							))}
-							{!options.length && (
-								<p className={s.emptyList}>{t('没有匹配的系列')}</p>
-							)}
+							{!options.length && <EmptyState text={t('没有匹配的系列')} />}
 						</ScrollArea>
 					</div>
 					<ScrollArea className={s.pickerScroll} viewportClassName={s.preview}>

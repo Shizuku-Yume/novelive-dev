@@ -14,12 +14,13 @@ import {
 	FileText,
 	ListChecks,
 	Pencil,
+	RotateCcw,
 	Sparkles,
 	Trash2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatChapterNumeral } from '../../format/chapter'
+import { chapterPrefix } from '../../format/chapter'
 import {
 	Button,
 	Card,
@@ -41,8 +42,6 @@ import { ProposalLink, ReturnForRevision } from './ProposalLink'
 import s from './Review.module.css'
 import { previewVolumes } from './volumes'
 
-const CHAPTER_PREFIX =
-	/^(?:第[\d零一二三四五六七八九十百千万两]+[章节回卷]|chapter\s+\d+)/i
 type Chapter = OutlineSnapshot['chapters'][number]
 type Change = NonNullable<OutlineSelection['changes']>[number]
 type Paragraph = CommandOutput<'bibleAssets.sourcePage'>['items'][number]
@@ -360,11 +359,8 @@ export function Outline({
 						testId="directory"
 						volumes={grouped.map((v) => ({
 							...v,
-							chapters: v.chapters.map((c, order) => ({
+							chapters: v.chapters.map((c) => ({
 								...c,
-								numberLabel: CHAPTER_PREFIX.test(c.title.trim())
-									? ''
-									: formatChapterNumeral(order),
 								excluded: !c.participatesInAdaptation,
 								status: !c.participatesInAdaptation
 									? t('仅参考')
@@ -399,8 +395,8 @@ export function Outline({
 						<ProposalLink decision={ref} item={data.item} draft={draft} />
 						{draft.draftId && (
 							<Button
-								size="sm"
 								variant="ghost"
+								icon={RotateCcw}
 								onClick={() =>
 									void draft.run(async () => {
 										await draft.clear()
@@ -412,18 +408,14 @@ export function Outline({
 							</Button>
 						)}
 						{!revisit && ref && (
-							<Button size="sm" variant="ghost" onClick={() => ask(true)}>
+							<Button variant="ghost" onClick={() => ask(true)}>
 								{t('放弃核对')}
 							</Button>
 						)}
 					</div>
 				)}
 			</Pane>
-			<Pane
-				key={chapterId}
-				padding={imported ? 'default' : 'none'}
-				contentClassName={imported ? undefined : s.outlinePad}
-			>
+			<Pane key={chapterId}>
 				<ReadingColumn
 					width={820}
 					className={imported ? s.paper : s.outlineBody}
@@ -484,7 +476,7 @@ export function Outline({
 							<>
 								<div className={s.head}>
 									<span className={s.muted}>
-										{CHAPTER_PREFIX.test(chapter.title.trim())
+										{chapterPrefix.test(chapter.title)
 											? volume.title
 											: t('第 {{volume}} 卷 · 第 {{chapter}} 章', {
 													volume: index + 1,
@@ -495,7 +487,6 @@ export function Outline({
 									</span>
 									<div className={s.lineup}>
 										<Button
-											size="sm"
 											variant="ghost"
 											icon={Sparkles}
 											onClick={() =>
@@ -518,7 +509,6 @@ export function Outline({
 										</Button>
 										{!source && (
 											<Button
-												size="sm"
 												variant="ghost"
 												icon={Book}
 												aria-expanded={volumes}
@@ -534,20 +524,17 @@ export function Outline({
 									<Card padding="compact">
 										<div className={s.lineup}>
 											<Button
-												size="sm"
 												onClick={() => openEditor('volume', volume.title)}
 											>
 												{t('卷改名')}
 											</Button>
 											<Button
-												size="sm"
 												disabled={!position}
 												onClick={() => openEditor('splitVolume')}
 											>
 												{actions.splitVolume}
 											</Button>
 											<Button
-												size="sm"
 												disabled={!nextVolume}
 												onClick={() =>
 													structure({
@@ -561,7 +548,6 @@ export function Outline({
 												{actions.mergeVolumes}
 											</Button>
 											<Button
-												size="sm"
 												disabled={!position || (!index && !nextVolume)}
 												onClick={() =>
 													structure({
@@ -577,7 +563,6 @@ export function Outline({
 												{actions.moveBoundary}
 											</Button>
 											<Button
-												size="sm"
 												onClick={() =>
 													participate(
 														!volume.chapters.some(
@@ -594,7 +579,6 @@ export function Outline({
 											{!revisit && (
 												<>
 													<Button
-														size="sm"
 														variant="ghost"
 														icon={Trash2}
 														onClick={() => remove(true)}
@@ -602,7 +586,6 @@ export function Outline({
 														{actions.excludeVolume}
 													</Button>
 													<Button
-														size="sm"
 														onClick={() =>
 															draft.change({
 																outline: {
@@ -629,7 +612,6 @@ export function Outline({
 													{t('已选 {{count}} 章', { count: selected.size })}
 												</strong>
 												<Button
-													size="sm"
 													variant="ghost"
 													onClick={() => {
 														toggle(false)
@@ -640,24 +622,19 @@ export function Outline({
 												</Button>
 											</div>
 											<div className={s.lineup}>
-												<Button
-													size="sm"
-													onClick={() => pick(volume.chapters, true)}
-												>
+												<Button onClick={() => pick(volume.chapters, true)}>
 													{t('全选本卷')}
 												</Button>
-												<Button size="sm" onClick={() => pick(chapters, true)}>
+												<Button onClick={() => pick(chapters, true)}>
 													{t('选择全部章节')}
 												</Button>
 												<Button
-													size="sm"
 													disabled={!selected.size}
 													onClick={() => participate(true)}
 												>
 													{t('参与改编')}
 												</Button>
 												<Button
-													size="sm"
 													disabled={!selected.size}
 													onClick={() => participate(false)}
 												>
@@ -665,7 +642,6 @@ export function Outline({
 												</Button>
 												{!revisit && (
 													<Button
-														size="sm"
 														variant="ghost"
 														icon={Trash2}
 														disabled={!selected.size}
@@ -701,7 +677,7 @@ export function Outline({
 									)}
 								</div>
 								{edit && !source && (
-									<div className={s.lineup}>
+									<div className={s.editRow}>
 										<div className={s.flex}>
 											<TextInput
 												onKeyDown={(event) => {
@@ -718,17 +694,12 @@ export function Outline({
 											/>
 										</div>
 										<Button
-											size="sm"
 											disabled={!name.trim() || (edit === 'split' && !split)}
 											onClick={save}
 										>
 											{t('保存')}
 										</Button>
-										<Button
-											size="sm"
-											variant="ghost"
-											onClick={() => begin(undefined)}
-										>
+										<Button variant="ghost" onClick={() => begin(undefined)}>
 											{t('取消')}
 										</Button>
 									</div>
@@ -736,7 +707,6 @@ export function Outline({
 								{!source && !bulk && editable && (
 									<div className={s.chapterActions}>
 										<Button
-											size="sm"
 											onClick={() =>
 												participate(!chapter.participatesInAdaptation)
 											}
@@ -746,7 +716,6 @@ export function Outline({
 												: t('参与改编')}
 										</Button>
 										<Button
-											size="sm"
 											icon={Columns2}
 											disabled={chapter.paragraphCount < 2}
 											onClick={() => openEditor('split')}
@@ -754,7 +723,6 @@ export function Outline({
 											{actions.split}
 										</Button>
 										<Button
-											size="sm"
 											icon={BookCopy}
 											disabled={!next}
 											onClick={() =>
@@ -797,7 +765,6 @@ export function Outline({
 														)?.title}
 											</span>
 											<Button
-												size="sm"
 												variant="ghost"
 												onClick={() =>
 													change({
@@ -831,7 +798,6 @@ export function Outline({
 										</h3>
 										<Button
 											variant="ghost"
-											size="sm"
 											icon={BookOpen}
 											onClick={() => read(!source)}
 										>
@@ -847,7 +813,6 @@ export function Outline({
 											<p>{p.text}</p>
 											{edit === 'split' && i > 0 && !source && (
 												<Button
-													size="sm"
 													aria-pressed={p === split}
 													onClick={() => point(p)}
 												>

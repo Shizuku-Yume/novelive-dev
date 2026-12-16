@@ -20,7 +20,6 @@ import {
 	Spinner,
 	Textarea,
 	Toggle,
-	useToast,
 } from '../../kit'
 import { call } from './api'
 import { useSettingsDraft } from './drafts'
@@ -120,7 +119,6 @@ function RoleEditor({
 	onSaved: () => void
 }) {
 	const { t } = useTranslation('settings')
-	const toast = useToast()
 	const [pending, set] = useSettingsDraft('role', workId, role)
 	const {
 		patch: draft = {},
@@ -207,6 +205,7 @@ function RoleEditor({
 		return local ? (
 			<div className={s.bindingSource}>
 				<FollowGlobalField
+					className={s.formRow}
 					label={label}
 					globalValue={bindingLabel(config, base)}
 					isCustom={!!own}
@@ -301,7 +300,6 @@ function RoleEditor({
 						patch: { binding: diff, fastBinding: fastDiff },
 					})
 				}
-				toast(t('已保存'))
 			} else {
 				const patch: ConfigUpdate['production'] = {
 					roleModels: {
@@ -345,7 +343,6 @@ function RoleEditor({
 			setWriterPresets(
 				await call('writer.presets.list', local && workId ? { workId } : {}),
 			)
-			if (!hasRoleChanges) toast(t('已保存'))
 		}
 		reset()
 		onSaved()
@@ -373,20 +370,17 @@ function RoleEditor({
 				{role === 'painter' &&
 					binding('painterVariant', true, t('差分快速模型'))}
 				{role === 'writer' && writerPresets && (
-					<KvRow label={t('编剧预设')} labelWidth="wide">
+					<KvRow className={s.formRow} label={t('编剧预设')} labelWidth="wide">
 						<div className={s.end}>
 							{writerPresets.presets.length === 0 ? (
 								<>
 									<span className={s.muted}>{t('暂无预设')}</span>
 									{onManagePresets && (
-										<Button size="sm" onClick={onManagePresets}>
-											{t('管理预设')}
-										</Button>
+										<Button onClick={onManagePresets}>{t('管理预设')}</Button>
 									)}
 								</>
 							) : !local && writerPresets.presets.length <= 4 ? (
 								<SegmentedTabs
-									size="sm"
 									ariaLabel={t('编剧预设')}
 									value={currentPreset}
 									items={writerPresets.presets.map((p) => ({
@@ -439,6 +433,7 @@ function RoleEditor({
 					)
 					return local ? (
 						<FollowGlobalField
+							className={s.formRow}
 							key={name}
 							ariaLabel={toolName(name)}
 							label={
@@ -468,6 +463,7 @@ function RoleEditor({
 				<Group title={t('流程职责')}>
 					{local ? (
 						<FollowGlobalField
+							className={s.formRow}
 							label={t('职务职责')}
 							globalValue={t('流程预设')}
 							isCustom={custom != null}
@@ -520,7 +516,11 @@ export function RolePrompt({
 			<span className={s.muted}>
 				{current === builtInPrompt ? t('默认') : t('已修改')}
 			</span>
-			<Button icon={Pencil} size="sm" onClick={() => edit(current)}>
+			<Button
+				icon={Pencil}
+				size={compact ? 'sm' : 'md'}
+				onClick={() => edit(current)}
+			>
 				{t('编辑系统提示词')}
 			</Button>
 		</span>
@@ -530,6 +530,7 @@ export function RolePrompt({
 		<>
 			{view.workId && !compact ? (
 				<FollowGlobalField
+					className={s.formRow}
 					label={label}
 					globalValue={actions}
 					isCustom={custom}

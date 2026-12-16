@@ -87,6 +87,7 @@
 	box-shadow: none;
 	outline: none;
 	color: inherit;
+	font-size: var(--text-14);
 	line-height: 1.6;
 }
 

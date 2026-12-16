@@ -3,7 +3,7 @@
 	align-items: start;
 	gap: var(--space-7);
 	grid-template-columns: minmax(0, 1fr) var(--pane-w-form);
-	padding: var(--space-1) var(--space-1) var(--space-5);
+	padding-block-end: var(--space-5);
 	overflow-wrap: anywhere;
 }
 .source,
@@ -23,7 +23,8 @@
 	gap: var(--space-5);
 }
 .layout h2 {
-	font-size: var(--text-18);
+	font-size: var(--text-16);
+	font-weight: 700;
 	line-height: 1.4;
 }
 .layout p,
@@ -171,6 +172,7 @@
 	padding: var(--space-5) var(--space-4);
 }
 .settings .field {
+	min-height: var(--form-row-h);
 	grid-template-columns: minmax(0, 1fr);
 }
 .presetName {
@@ -210,7 +212,7 @@
 @media (min-width: 1200px) and (min-height: 760px) {
 	.options {
 		position: sticky;
-		top: var(--space-1);
+		top: 0;
 	}
 }
 @media (max-width: 1439px) {

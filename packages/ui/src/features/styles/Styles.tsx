@@ -49,23 +49,29 @@ function Styles() {
 	const filtered = styles?.filter((x) =>
 		x.name.toLowerCase().includes(query.trim().toLowerCase()),
 	)
+	const empty = !error && styles?.length === 0
+	const createButton = (
+		<Button variant="primary" icon={Plus} onClick={() => create(true)}>
+			{t('新建画风')}
+		</Button>
+	)
 	return (
 		<StandardPage
 			title={t('画风库')}
 			testId="styles"
 			actions={
-				<>
-					{styles && styles.length > 20 && (
-						<ExpandableSearch
-							value={query}
-							onChange={search}
-							placeholder={t('搜索画风')}
-						/>
-					)}
-					<Button variant="primary" icon={Plus} onClick={() => create(true)}>
-						{t('新建画风')}
-					</Button>
-				</>
+				!empty && (
+					<>
+						{styles && styles.length > 20 && (
+							<ExpandableSearch
+								value={query}
+								onChange={search}
+								placeholder={t('搜索画风')}
+							/>
+						)}
+						{createButton}
+					</>
+				)
 			}
 		>
 			{error ? (
@@ -76,16 +82,20 @@ function Styles() {
 				<Skeleton />
 			) : !filtered.length ? (
 				<EmptyState
+					placement={empty ? 'page' : 'inline'}
 					icon={Palette}
-					title={query ? t('没有匹配的画风') : t('建立自己的画风库')}
+					title={empty ? t('建立自己的画风库') : t('没有匹配的画风')}
 					text={t(
 						'上传参考图，分析并确认样本。也可以先自由创作，再把定稿存到这里。',
 					)}
 					actions={
-						query ? (
+						!empty ? (
 							<Button onClick={() => search('')}>{t('清空搜索')}</Button>
 						) : (
-							<Button onClick={() => navigate('/')}>{t('前往书库')}</Button>
+							<>
+								{createButton}
+								<Button onClick={() => navigate('/')}>{t('前往书库')}</Button>
+							</>
 						)
 					}
 				/>

@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:650619) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/player.spec.ts:410:1 › S47 R625 · 目录包不可玩，升级后查看和清理旧版存档 (15.3s)
+
+  1 passed (15.9s)

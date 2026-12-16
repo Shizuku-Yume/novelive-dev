@@ -505,7 +505,11 @@ function BoardPage({
 				/>
 			</Pane>
 			<Pane scroll={false} padding="none">
-				<ScrollArea className={s.scroll} viewportTestId="board-scroll">
+				<ScrollArea
+					className={s.scroll}
+					viewportClassName={s.boardViewport}
+					viewportTestId="board-scroll"
+				>
 					<ReadingColumn width="board" className={s.board}>
 						{needs.length > 0 && (
 							<NeedGrid
@@ -607,7 +611,6 @@ function BoardPage({
 									<Button
 										icon={Brush}
 										variant="ghost"
-										size="sm"
 										onClick={() => go('/assets')}
 									>
 										{t('素材出错')}
@@ -616,7 +619,6 @@ function BoardPage({
 								<Button
 									icon={RotateCcw}
 									variant="ghost"
-									size="sm"
 									disabled={busy || !failed.length}
 									onClick={() =>
 										setDialog({ type: 'retry', title: t('批量重试'), failed })
@@ -625,7 +627,6 @@ function BoardPage({
 									{t('批量重试')}
 								</Button>
 								<SegmentedTabs
-									size="sm"
 									value={filter}
 									items={tabs}
 									onChange={setFilter}

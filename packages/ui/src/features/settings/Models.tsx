@@ -267,7 +267,6 @@ function Test({
 		<>
 			<Button
 				className={slot ? s.slotTest : undefined}
-				size="sm"
 				variant="ghost"
 				icon={Plug}
 				loading={busy}
@@ -414,11 +413,7 @@ function Slots({
 		<>
 			{!rows.length && (
 				<Banner
-					action={
-						<Button size="sm" onClick={onProviders}>
-							{t('前往供应商')}
-						</Button>
-					}
+					action={<Button onClick={onProviders}>{t('前往供应商')}</Button>}
 				>
 					{t('请先添加供应商和模型。')}
 				</Banner>
@@ -526,7 +521,6 @@ function Connection({
 					<Button
 						variant="ghost"
 						icon={tested && !dirty ? Check : Plug}
-						size="sm"
 						loading={busy}
 						disabled={dirty}
 						onClick={() =>
@@ -875,7 +869,7 @@ function ProviderDetails({
 		await update({ ...provider, models: [...provider.models, ...additions] })
 	}
 	return (
-		<div className={s.stack}>
+		<div className={s.formContent}>
 			<section className={s.fields}>
 				<header className={s.providerHeading}>
 					<h3 className={s.heading}>{t('连接设置')}</h3>
@@ -891,7 +885,6 @@ function ProviderDetails({
 					<div className={s.listActions}>
 						{p.models.some((m) => m.kind === 'text') && (
 							<Button
-								size="sm"
 								variant="ghost"
 								loading={busy}
 								onClick={() =>
@@ -907,7 +900,6 @@ function ProviderDetails({
 							</Button>
 						)}
 						<Button
-							size="sm"
 							icon={Download}
 							disabled={busy}
 							onClick={() =>
@@ -924,7 +916,7 @@ function ProviderDetails({
 						>
 							{t('从接口获取')}
 						</Button>
-						<Button size="sm" icon={Plus} onClick={() => select('add')}>
+						<Button icon={Plus} onClick={() => select('add')}>
 							{t('手动添加模型')}
 						</Button>
 					</div>
@@ -1000,7 +992,7 @@ function ProviderDetails({
 				!hasWorkingTextModel(config) && (
 					<Banner
 						action={
-							<Button size="sm" onClick={onAssign} icon={ArrowRight}>
+							<Button onClick={onAssign} icon={ArrowRight}>
 								{t('前往角色模型')}
 							</Button>
 						}
@@ -1086,7 +1078,8 @@ export function Models({
 		<>
 			{tab === 'slots' ? (
 				<Pane key="models-slots" padding="default" testId="settings-content">
-					<ReadingColumn width={760} className={s.stack}>
+					<ReadingColumn width="form" className={s.formContent}>
+						<h2 className={s.title}>{t('角色模型')}</h2>
 						<Slots
 							config={config}
 							save={save}
@@ -1095,8 +1088,8 @@ export function Models({
 					</ReadingColumn>
 				</Pane>
 			) : active ? (
-				<Pane padding="none" scroll={false}>
-					<div className={s.providers}>
+				<Pane scroll={false}>
+					<ReadingColumn width="form" className={s.providers}>
 						<ScrollArea testId="provider-list">
 							<nav aria-label={t('供应商')}>
 								{config.providers.map((p) => {
@@ -1106,7 +1099,6 @@ export function Models({
 									return (
 										<ListRow
 											key={p.id}
-											className={s.providerItem}
 											title={
 												<span className={s.providerName}>
 													<strong className={s.providerTitle} title={p.name}>
@@ -1145,26 +1137,25 @@ export function Models({
 								onAssign={() => onTabChange('slots')}
 							/>
 						</ScrollArea>
-					</div>
+					</ReadingColumn>
 				</Pane>
 			) : (
-				<Pane key="models-empty" padding="default" testId="settings-content">
-					<div className={s.emptyProviders}>
-						<EmptyState
-							icon={Server}
-							title={t('接入第一个供应商')}
-							text={t('先填写接口与密钥，再从多个供应商中为制作组分配模型。')}
-							actions={
-								<Button
-									variant="primary"
-									icon={Plus}
-									onClick={() => onAddingChange(true)}
-								>
-									{t('添加供应商')}
-								</Button>
-							}
-						/>
-					</div>
+				<Pane key="models-empty" padding="none" testId="settings-content">
+					<EmptyState
+						placement="page"
+						icon={Server}
+						title={t('接入第一个供应商')}
+						text={t('先填写接口与密钥，再从多个供应商中为制作组分配模型。')}
+						actions={
+							<Button
+								variant="primary"
+								icon={Plus}
+								onClick={() => onAddingChange(true)}
+							>
+								{t('添加供应商')}
+							</Button>
+						}
+					/>
 				</Pane>
 			)}
 			{adding && (

@@ -6,8 +6,6 @@
 	--play-chat-edge: calc(var(--chat-width) + 2 * var(--chat-gap));
 	color: var(--color-on-surface);
 	font-family: var(--font-body);
-	/* 阅读字号的作品级默认：设置生效后由 JS 在 host 上覆写同名字段 */
-	--player-font-size: var(--text-22);
 	--player-dialogue-opacity: 0.9;
 }
 
@@ -51,11 +49,15 @@
 	letter-spacing: 0.08em;
 }
 
+.play-player-empty,
 .play-player-error {
 	position: absolute;
 	inset: 0;
 	z-index: 20;
 	display: flex;
+}
+
+.play-player-error {
 	align-items: center;
 	justify-content: center;
 	padding: var(--space-6);

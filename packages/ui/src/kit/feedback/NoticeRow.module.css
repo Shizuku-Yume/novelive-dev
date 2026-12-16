@@ -1,10 +1,10 @@
-/* 单条通知行：44px 最小高、最多两行、悬停淡洗 */
+/* 单条通知行：标准行高、最多两行、悬停淡洗 */
 .row {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
 	width: 100%;
-	min-height: var(--kv-row-h);
+	min-height: var(--row-h);
 	padding: var(--space-2);
 	border: 0;
 	border-radius: var(--radius-inset);

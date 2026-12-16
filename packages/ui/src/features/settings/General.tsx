@@ -232,7 +232,7 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 					label={t('字号')}
 					value={v?.fontSize ?? 24}
 					min={12}
-					max={40}
+					max={48}
 					step={1}
 					suffix="px"
 					onChange={(fontSize) => edit({ fontSize })}

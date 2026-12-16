@@ -8,12 +8,11 @@
 /* 高度随内容：min = rows 行，max = maxRows 行（--textarea-rows / --textarea-max-rows
    由 Textarea 写入），超出部分用 OverlayScrollbar 滚动。 */
 .textarea {
-	--textarea-line: calc(var(--text-13) * 1.6);
+	--textarea-line: calc(var(--text-14) * 1.6);
 	flex: 1;
 	min-width: 0;
 	height: auto;
 	padding: var(--space-px-10);
-	font-size: var(--text-13);
 	line-height: 1.6;
 	field-sizing: content;
 	min-height: calc(

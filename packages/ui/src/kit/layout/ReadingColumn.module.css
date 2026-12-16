@@ -26,6 +26,16 @@
 	max-width: var(--board-w);
 }
 
+.form {
+	max-width: var(--container-max);
+	margin-inline: 0;
+}
+
+.form:has([data-empty-placement="page"]) {
+	max-width: none;
+	min-height: 100%;
+}
+
 .fillHeight {
 	display: flex;
 	flex-direction: column;

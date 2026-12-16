@@ -37,7 +37,7 @@ type HeaderSaveCtx = {
 	state: { active: boolean; dirty: boolean; disabled: boolean }
 	busy: boolean
 	register: (spec: HeaderSaveSpec | null) => void
-	triggerSave: () => void
+	triggerSave: (onSaved: () => void) => void
 	triggerReset: () => void
 }
 
@@ -72,10 +72,17 @@ export function HeaderSaveProvider({ children }: { children: ReactNode }) {
 		)
 	}, [])
 
-	const triggerSave = useCallback(() => {
-		const fn = handlersRef.current?.save
-		if (fn) void run(fn)
-	}, [run])
+	const triggerSave = useCallback(
+		(onSaved: () => void) => {
+			const fn = handlersRef.current?.save
+			if (fn)
+				void run(async () => {
+					await fn()
+					onSaved()
+				})
+		},
+		[run],
+	)
 
 	const triggerReset = useCallback(() => {
 		handlersRef.current?.reset()
@@ -122,15 +129,22 @@ export function useHeaderSave(spec: HeaderSaveSpec | null) {
 export function HeaderSaveActions() {
 	const { t } = useTranslation('settings')
 	const ctx = useContext(SaveContext)
+	const [saved, setSaved] = useState(false)
 	if (!ctx?.state.active) return null
 	return (
 		<>
+			<span role="status" className={s.muted}>
+				{saved && !ctx.state.dirty && !ctx.busy && t('已保存')}
+			</span>
 			{ctx.state.dirty && (
 				<Button
 					icon={RotateCcw}
 					variant="ghost"
 					disabled={ctx.busy}
-					onClick={ctx.triggerReset}
+					onClick={() => {
+						setSaved(false)
+						ctx.triggerReset()
+					}}
 				>
 					{t('还原')}
 				</Button>
@@ -140,7 +154,7 @@ export function HeaderSaveActions() {
 				loading={ctx.busy}
 				disabled={ctx.state.disabled}
 				icon={Check}
-				onClick={ctx.triggerSave}
+				onClick={() => ctx.triggerSave(() => setSaved(true))}
 			>
 				{t('保存')}
 			</Button>
@@ -339,23 +353,26 @@ export function Save({
 }) {
 	const { t } = useTranslation('settings')
 	const { busy, run } = useOperation()
+	const [saved, setSaved] = useState(false)
 	return (
 		<div className={s.end}>
-			<Button
-				size="sm"
-				variant="ghost"
-				disabled={busy || !dirty}
-				onClick={reset}
-			>
+			<span role="status" className={s.muted}>
+				{saved && !dirty && !busy && t('已保存')}
+			</span>
+			<Button variant="ghost" disabled={busy || !dirty} onClick={reset}>
 				{t('还原')}
 			</Button>
 			<Button
 				variant="primary"
-				size="sm"
 				loading={busy}
 				disabled={!valid || !dirty}
 				icon={Check}
-				onClick={() => void run(save)}
+				onClick={() =>
+					void run(async () => {
+						await save()
+						setSaved(true)
+					})
+				}
 			>
 				{t('保存')}
 			</Button>

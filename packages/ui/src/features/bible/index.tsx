@@ -18,9 +18,9 @@ import {
 	ChapterNav,
 	DataTable,
 	Details,
+	EmptyState,
 	ErrorNotice,
 	ExpandableSearch,
-	IconButton,
 	KvRow,
 	Pane,
 	ScrollArea,
@@ -83,9 +83,7 @@ export function BibleLink() {
 	return (
 		<Button
 			icon={BookOpen}
-			size="sm"
-			variant="ghost"
-			className={s.link}
+			variant="navigation"
 			aria-current={pathname === '/bible' ? 'page' : undefined}
 			onClick={() => go('/bible')}
 		>
@@ -97,10 +95,8 @@ export function PlayLink({ workId }: { workId: string }) {
 	const go = useNavigate()
 	return (
 		<Button
-			className={s.link}
 			icon={Play}
-			size="sm"
-			variant="ghost"
+			variant="navigation"
 			onClick={() => go('/player', { state: { player: { workId } } })}
 		>
 			{t('试玩')}
@@ -401,7 +397,6 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		})
 	const tabs = (
 		<SegmentedTabs
-			size="sm"
 			items={sections()}
 			value={tab}
 			onChange={(next) => {
@@ -439,7 +434,9 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					: t('未核对')}
 		</StatusWord>
 	)
-	const empty = <p className={s.hint}>{t('当前范围内暂无记录。')}</p>
+	const noRecords = t('当前范围内暂无记录。')
+	const empty = <EmptyState placement="page" icon={BookOpen} text={noRecords} />
+	const emptySection = <p>{noRecords}</p>
 	const citations = (
 		id: string,
 		kind: 'term' | 'translation' | 'evidence' = 'evidence',
@@ -692,6 +689,23 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		setThrough(id)
 		search('')
 	}
+	const rangeControl = (
+		<Button
+			variant="unstyled"
+			className={s.cutoff}
+			aria-label={t('调整浏览范围')}
+			aria-expanded={false}
+			onClick={() => showRange(true)}
+		>
+			<span>
+				<strong>
+					{t('截至章节')} · {title(through) ?? t('全部章节')}
+				</strong>
+				{volume?.title && <small>{volume.title}</small>}
+			</span>
+			<SlidersHorizontal className={s.rangeIcon} size={16} aria-hidden="true" />
+		</Button>
+	)
 	const index = (
 		<Pane
 			width={tab === 'pending' ? 300 : 240}
@@ -710,21 +724,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 					{tab === 'people' ? t('角色列表') : tabName}
 				</Button>
 			) : (
-				<div className={s.cutoff}>
-					<span>
-						<strong>
-							{t('截至章节')} · {title(through) ?? t('全部章节')}
-						</strong>
-						{volume?.title && <small>{volume.title}</small>}
-					</span>
-					<IconButton
-						icon={SlidersHorizontal}
-						size="sm"
-						label={t('调整浏览范围')}
-						aria-expanded={false}
-						onClick={() => showRange(true)}
-					/>
-				</div>
+				rangeControl
 			)}
 			{range && series && series.volumes.flatMap((v) => v.works).length > 1 && (
 				<nav aria-label={t('分卷')}>
@@ -860,7 +860,6 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 						{t('画风')} {index + 1}
 					</Button>
 				))}
-			{!range && tab === 'style' && references}
 			{!range &&
 				(tab === 'pending' || tab === 'gallery') &&
 				currentList.length > 0 && (
@@ -1009,7 +1008,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 											)}
 										</section>
 									)}
-									{!visual.some((a) => a.currentContent) && empty}
+									{!visual.some((a) => a.currentContent) && emptySection}
 								</div>
 								{compact && candidates}
 							</div>
@@ -1081,9 +1080,9 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 								</div>
 							</>
 						)}
-						{subtab === 'appearances' && (occurrences || empty)}
-						{subtab === 'relations' && (relations || empty)}
-						{subtab === 'references' && (references || empty)}
+						{subtab === 'appearances' && (occurrences || emptySection)}
+						{subtab === 'relations' && (relations || emptySection)}
+						{subtab === 'references' && (references || emptySection)}
 					</div>
 				</>
 			)
@@ -1171,6 +1170,12 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 									<li key={prompt}>{prompt}</li>
 								))}
 							</ul>
+						</section>
+					)}
+					{references && (
+						<section>
+							<h3>{t('资料')}</h3>
+							{references}
 						</section>
 					)}
 					{citations(style.id)}
@@ -1325,18 +1330,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		if (tab === 'gallery' || tab === 'pending')
 			return (
 				<>
-					{tab === 'gallery' && !range && (
-						<Button
-							variant="ghost"
-							size="sm"
-							icon={SlidersHorizontal}
-							className={s.referenceAction}
-							aria-label={t('调整浏览范围')}
-							onClick={() => showRange(true)}
-						>
-							{t('截至章节')} · {title(through) ?? t('全部章节')}
-						</Button>
-					)}
+					{tab === 'gallery' && !range && rangeControl}
 					{tab === 'pending' &&
 						data.conflicts.map((row) => (
 							<div key={row.domain + row.id}>
@@ -1442,11 +1436,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		>
 			<div className={s.layout}>
 				{(tab !== 'gallery' || range) && index}
-				<Pane
-					padding="compact"
-					contentClassName={s.main}
-					viewportTestId="bible-main"
-				>
+				<Pane contentClassName={s.main} viewportTestId="bible-main">
 					{error && (
 						<ErrorNotice error={{ message: error }} onRetry={refresh} />
 					)}

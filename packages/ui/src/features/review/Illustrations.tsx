@@ -1,5 +1,5 @@
 import type { IllustratedSource } from '@novelive/creator/contract'
-import { Check, CheckCheck, Expand, Pencil, X } from 'lucide-react'
+import { Check, CheckCheck, Expand, Pencil, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { display } from '../../format/display'
@@ -13,6 +13,7 @@ import {
 	TextInput,
 	Tile,
 	TileActions,
+	TileGrid,
 	WorkbenchPage,
 	ZoomImage,
 } from '../../kit'
@@ -132,11 +133,12 @@ export function IllustrationGrid({
 	const images = useIllustrations(data, workId)
 	const [image, preview] = useState<SourceImage>()
 	return (
-		<div className={s.importGrid}>
+		<TileGrid cell="scene" gap="lg">
 			{images.map((photo) => (
 				<Tile
 					key={photo.id}
-					variant="style"
+					variant="scene"
+					fit="contain"
 					testId="source-image"
 					src={photo.url}
 					alt={photo.unreadable ? t('无法读取插图') : photo.label}
@@ -151,7 +153,7 @@ export function IllustrationGrid({
 				alt={image?.label ?? ''}
 				onClose={() => preview(undefined)}
 			/>
-		</div>
+		</TileGrid>
 	)
 }
 export function Illustrations({ data, workId, title, back }: ReviewProps) {
@@ -228,13 +230,13 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 		edit(modify)
 	}
 	function renderEntry(photo: SourceImage) {
-		const { id, url, label, portrait, row } = photo
+		const { id, url, label, row } = photo
 		const choice = choices.find((c) => c.illustrationId === id) ?? row
 		const note = display(choice.note, label)
 		return (
-			<div key={id} className={portrait ? s.vertical : s.landscape}>
+			<div key={id} className={s.plate}>
 				<Tile
-					variant={portrait ? 'look' : 'scene'}
+					variant="scene"
 					fit="contain"
 					testId="source-image"
 					src={url}
@@ -346,13 +348,13 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 				</div>
 			}
 		>
-			<Pane padding="none">
+			<Pane>
 				<div className={s.gallery}>
 					<div className={s.summary}>
 						<div className={s.lineup}>
 							<RoleAvatar role={'archivist' as const} size="md" />
 							<div className={s.summaryInfo}>
-								<strong>{screened ? t('资料员建议') : t('原书插图')}</strong>
+								<h2>{screened ? t('资料员建议') : t('原书插图')}</h2>
 								{screened && (
 									<span className={s.muted}>
 										{t('建议保留 {{count}} 张原图，作为制作参考。', {
@@ -369,7 +371,6 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 							</span>
 							{rows.length > 0 && (
 								<Button
-									size="sm"
 									variant="ghost"
 									icon={CheckCheck}
 									disabled={!draft.content}
@@ -393,6 +394,20 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 								}
 							/>
 						</div>
+						{(ref || draft.draftId) && (
+							<div className={s.lineup}>
+								<ProposalLink decision={ref} item={data.item} draft={draft} />
+								{draft.draftId && (
+									<Button
+										variant="ghost"
+										icon={RotateCcw}
+										onClick={() => void draft.run(draft.clear)}
+									>
+										{t('放弃修改')}
+									</Button>
+								)}
+							</div>
+						)}
 					</div>
 					{draft.impact && (
 						<Impact
@@ -406,31 +421,17 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 						/>
 					)}
 
-					<div className={s.plates}>
+					<TileGrid cell="scene" gap="lg">
 						{images.filter((photo) => !photo.portrait).map(renderEntry)}
 						{images.filter((photo) => photo.portrait).map(renderEntry)}
-					</div>
-					{(ref || draft.draftId) && (
-						<div className={s.lineup}>
-							<ProposalLink decision={ref} item={data.item} draft={draft} />
-							{draft.draftId && (
-								<Button
-									size="sm"
-									variant="ghost"
-									onClick={() => void draft.run(draft.clear)}
-								>
-									{t('放弃修改')}
-								</Button>
-							)}
-						</div>
-					)}
+					</TileGrid>
 				</div>
 			</Pane>
 			{focus && current && (
 				<Pane width={320} className={expanded ? undefined : s.wideInspector}>
 					<div className={s.stack}>
 						<div className={s.head}>
-							<h3 className={s.flex}>{display(current.note, focus.label)}</h3>
+							<h2 className={s.flex}>{display(current.note, focus.label)}</h2>
 							{expanded && (
 								<IconButton
 									label={t('收起详情')}
@@ -490,7 +491,6 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 						{!revisit &&
 							(editing ? (
 								<Button
-									size="sm"
 									onClick={() => {
 										edit(false)
 										expand(false)
@@ -500,7 +500,6 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 								</Button>
 							) : (
 								<Button
-									size="sm"
 									icon={Pencil}
 									disabled={!draft.content}
 									onClick={() => inspect(focus.id, true)}

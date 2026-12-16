@@ -1,0 +1,10 @@
+
+Running 3 tests using 1 worker
+
+(node:642863) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/settings-crew.spec.ts:10:1 › 69 · 空书库直接读写全局职务，不借用作品 (4.7s)
+  ✓  2 tests/e2e-v8/settings-crew.spec.ts:73:1 › C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、流程与作品设置 (25.3s)
+  ✓  3 tests/e2e-v8/settings-crew.spec.ts:468:1 › 92-5 · 流程检查的顺序、步骤模型、已存移除与本章覆盖 (5.7s)
+
+  3 passed (36.5s)

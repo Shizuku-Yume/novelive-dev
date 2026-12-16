@@ -15,13 +15,13 @@
 .sizeSm {
 	gap: var(--space-1);
 	padding: var(--space-px-2) var(--space-px-6);
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 }
 
 .sizeMd {
 	gap: var(--space-px-5);
 	padding: var(--space-px-3) var(--space-2);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 }
 
 .toneNeutral {

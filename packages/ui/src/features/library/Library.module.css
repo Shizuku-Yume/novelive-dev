@@ -1,36 +1,10 @@
-.emptyContent {
-	display: flex;
-	flex-direction: column;
-	min-height: 100%;
-}
-.empty {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	text-align: center;
-	padding-block-end: clamp(
-		calc(var(--space-8) * 2),
-		25vh,
-		calc(var(--space-8) * 4 + var(--space-2))
-	);
-}
-.empty h2 {
-	line-height: 1.4;
-	font-size: var(--text-22);
-}
-.empty p {
-	margin-top: var(--space-2);
-	color: var(--color-on-surface-variant);
-}
 .roles {
 	display: flex;
 	justify-content: center;
 	flex-wrap: wrap;
 	align-items: start;
 	gap: clamp(var(--space-3), 1.2vw, var(--space-5));
-	margin: 0 0 var(--space-6);
+	margin: 0 0 var(--space-5);
 	padding: 0;
 	list-style: none;
 }
@@ -39,7 +13,7 @@
 	justify-items: center;
 	gap: var(--space-3);
 	min-width: var(--space-8);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	color: var(--color-on-surface-variant);
 }
 .avatar {
@@ -50,26 +24,18 @@
 .avatar img {
 	object-position: 50% 40%;
 }
-.actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	margin-top: var(--space-5);
-	gap: var(--space-3);
-}
 .stack {
 	container-type: inline-size;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	gap: var(--space-6);
-	padding: var(--space-1) var(--space-2) var(--space-6);
+	padding-block-end: var(--space-6);
 }
 .shelfHead {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-3);
-	margin-inline: calc(-1 * var(--space-1));
 	margin-bottom: calc(var(--space-3) * -1);
 	background: var(--surface-canvas);
 }
@@ -79,9 +45,6 @@
 		top: 0;
 		z-index: 1;
 	}
-}
-.latest {
-	padding-inline: var(--space-1);
 }
 .arrows {
 	display: flex;
@@ -103,7 +66,7 @@
 }
 .stack h2,
 .series {
-	font-size: var(--text-18);
+	font-size: var(--text-16);
 	line-height: 1.4;
 	font-weight: 700;
 }
@@ -312,7 +275,7 @@
 	flex-direction: column;
 }
 .chaptersList .chapterRow {
-	min-height: var(--nav-row-h);
+	min-height: var(--row-h);
 	padding-block: var(--space-1);
 }
 .chapterNumber {
@@ -326,7 +289,7 @@
 	gap: var(--space-2);
 	width: 100%;
 	padding-inline-start: calc(var(--jacket) + var(--space-3));
-	min-height: var(--control-h-sm);
+	min-height: var(--control-h);
 	flex-wrap: wrap;
 }
 .disclosure {
@@ -334,7 +297,7 @@
 	align-items: center;
 	gap: var(--space-1);
 	padding: 0;
-	min-height: var(--control-h-sm);
+	min-height: var(--control-h);
 	color: var(--color-on-surface-variant);
 	font-size: var(--text-13);
 }

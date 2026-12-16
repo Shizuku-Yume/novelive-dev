@@ -225,7 +225,6 @@ function Choose({
 				) : (
 					<Button
 						variant="ghost"
-						size="sm"
 						className={layout.expandRow}
 						aria-expanded={expanded === id}
 						onClick={() => expand(expanded === id ? undefined : id)}
@@ -287,7 +286,6 @@ function Choose({
 			actions={
 				<div className={s.lineup}>
 					<SegmentedTabs
-						size="sm"
 						value={view}
 						items={[
 							{ value: 'chapter', label: t('按章节') },
@@ -301,13 +299,10 @@ function Choose({
 						}}
 					/>
 					{batchId && (
-						<Button size="sm" onClick={() => open(true)}>
-							{t('重画候选')}
-						</Button>
+						<Button onClick={() => open(true)}>{t('重画候选')}</Button>
 					)}
 					<Tooltip text={submitDisabled ? submitHint : ''}>
 						<Button
-							size="sm"
 							variant="primary"
 							icon={Brush}
 							disabled={submitDisabled}
@@ -333,7 +328,6 @@ function Choose({
 							}
 						</h2>
 						<SegmentedTabs
-							size="sm"
 							value={filter}
 							items={[
 								{ value: 'all', label: t('全部') },
@@ -355,7 +349,7 @@ function Choose({
 										}
 									>
 										<h3>{name}</h3>
-										<TileGrid cell="redraw">
+										<TileGrid cell="redraw" gap="lg">
 											{rows.map((x) => {
 												const src = path(x.targetId)
 												return (
@@ -407,7 +401,6 @@ function Choose({
 											</span>
 											<Button
 												variant="ghost"
-												size="sm"
 												onClick={() => change([row], false)}
 											>
 												{t('移除')}
@@ -430,7 +423,6 @@ function Choose({
 						<h2>{t('将重画 {{count}} 张', { count: rows.length })}</h2>
 						<Button
 							variant="ghost"
-							size="sm"
 							disabled={!rows.length}
 							onClick={() => change(chosen, false)}
 						>
@@ -460,7 +452,7 @@ function Choose({
 								{t('生成 {{count}} 张候选', { count: preview.usageRef.images })}
 							</strong>
 							<span>{preview.reason}</span>
-							<Button size="sm" onClick={() => explain(undefined)}>
+							<Button onClick={() => explain(undefined)}>
 								{t('返回修改')}
 							</Button>
 						</div>

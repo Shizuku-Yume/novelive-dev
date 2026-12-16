@@ -1,5 +1,5 @@
 .stack {
-	padding: var(--space-1) var(--space-1) var(--space-5);
+	padding-block-end: var(--space-5);
 	container-type: inline-size;
 	overflow-wrap: anywhere;
 }
@@ -14,10 +14,15 @@
 	min-width: 0;
 	align-content: start;
 }
-.stack h2,
+.group > h2 {
+	line-height: 1.4;
+	font-size: var(--text-16);
+	font-weight: 700;
+}
 .previewHead h2 {
 	line-height: 1.4;
-	font-size: var(--text-18);
+	font-size: var(--text-20);
+	font-weight: 700;
 }
 .stack p,
 .picker p,
@@ -196,9 +201,6 @@
 	.art {
 		--work-cover: calc(var(--space-8) * 3);
 	}
-	.workTitle {
-		font-size: var(--text-18);
-	}
 	.workBody {
 		gap: var(--space-3);
 	}
@@ -298,9 +300,6 @@
 	flex-direction: column;
 	padding: var(--space-3);
 }
-.emptyList {
-	padding: var(--space-3);
-}
 .option {
 	min-height: calc(var(--space-8) + var(--space-px-14));
 	flex: none;
@@ -397,7 +396,7 @@
 	box-shadow: var(--shadow-chip);
 }
 .previewWorkTitle {
-	font-size: var(--text-13);
+	font-size: var(--text-14);
 	color: var(--color-on-surface);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -430,7 +429,7 @@
 	text-align: center;
 }
 .previewChar strong {
-	font-size: var(--text-13);
+	font-size: var(--text-14);
 	color: var(--color-on-surface);
 }
 .previewChar p {

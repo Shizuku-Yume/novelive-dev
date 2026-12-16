@@ -431,7 +431,6 @@ export function Create({ go, back }: Navigation) {
 								)}
 								<Button
 									icon={Plus}
-									size="sm"
 									className={s.addFile}
 									disabled={fieldDisabled}
 									onClick={add}
@@ -451,7 +450,7 @@ export function Create({ go, back }: Navigation) {
 								<div role="status" className={s.lineup}>
 									{stage ? stages[stage] : t('正在处理')}
 									{cancel.current && (
-										<Button size="sm" onClick={() => cancel.current?.()}>
+										<Button onClick={() => cancel.current?.()}>
 											{t('取消')}
 										</Button>
 									)}

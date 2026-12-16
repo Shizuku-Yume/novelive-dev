@@ -1,0 +1,11 @@
+
+Running 4 tests using 1 worker
+
+(node:642802) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/settings-general.spec.ts:8:1 › R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位 (20.3s)
+  ✓  2 tests/e2e-v8/settings-general.spec.ts:375:1 › 92-3 · 改名重判图片能力，手选优先，不串图像参数 (5.5s)
+  ✓  3 tests/e2e-v8/settings-general.spec.ts:433:1 › Messages：私有模型不提供无效档位，目录模型可以保存最高档 (1.9s)
+  ✓  4 tests/e2e-v8/settings-general.spec.ts:485:1 › 92-3 · 换模型清掉不支持的思考量 (1.6s)
+
+  4 passed (30.0s)

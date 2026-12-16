@@ -181,6 +181,8 @@
 	--stage-text: #e8eef4;
 	--stage-accent: #8fb4d4;
 	--stage-frame: #0a0e13;
+	/* 舞台文字由游玩设置覆写，不跟随外壳的宽屏字号。 */
+	--player-font-size: 24px;
 	--stage-scrim: rgba(10, 14, 19, 0.72);
 
 	/* 默认对话框样式的固定墨色：独立于界面主题，作品可用自定义 CSS 覆盖 */
@@ -376,6 +378,7 @@
 	/* 行高、页头与控件尺寸 */
 	--row-h: 52px;
 	--kv-row-h: 44px;
+	--form-row-h: 56px;
 	--kv-label-w: 88px;
 	--kv-label-w-wide: 140px;
 	--chapter-row-h: 52px;
@@ -419,6 +422,35 @@
 	--progress-sheen-w: 45%;
 	--progress-indeterminate-w: 32%;
 	--caret-h: 1em;
+}
+
+/* 仅当横纵空间都充足时抬一档，固定图块、列宽和章节虚拟行不参与。 */
+@media (min-width: 1680px) and (min-height: 960px) {
+	:root {
+		--text-10: 11px;
+		--text-11: 12px;
+		--text-12: 13px;
+		--text-13: 14px;
+		--text-14: 16px;
+		--text-16: 18px;
+		--text-18: 20px;
+		--text-20: 22px;
+		--text-22: 24px;
+		--text-24: 26px;
+		--text-28: 30px;
+		--text-32: 34px;
+
+		--control-h: 40px;
+		--control-h-sm: 34px;
+		--control-h-tab: 32px;
+		--icon-btn-size: 36px;
+		--icon-btn-header-size: 40px;
+		--nav-row-h: 44px;
+		--shell-nav-row: 44px;
+		--row-h: 60px;
+		--kv-row-h: 52px;
+		--form-row-h: 64px;
+	}
 }
 
 :root[data-titlebar] {

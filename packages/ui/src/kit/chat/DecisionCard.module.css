@@ -20,7 +20,7 @@
 .title {
 	flex: 1;
 	min-width: min(calc(var(--space-5) * 8), 100%);
-	font-size: var(--text-14);
+	font-size: var(--text-16);
 	font-weight: 700;
 	line-height: 1.45;
 	color: var(--color-on-surface);
@@ -37,7 +37,7 @@
 .receipt {
 	padding-top: var(--space-1);
 	border-top: 1px solid var(--hairline);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.5;
 	color: var(--color-outline);
 }

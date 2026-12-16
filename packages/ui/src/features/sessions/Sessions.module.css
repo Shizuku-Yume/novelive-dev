@@ -5,12 +5,27 @@
 .bannerWrap {
 	flex: none;
 }
-.stack {
+.stack,
+.memberGroup {
 	display: grid;
-	gap: var(--space-2);
-	padding-block: var(--space-3);
+	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
+	gap: var(--space-3);
+	font-size: var(--text-14);
 	overflow-wrap: anywhere;
+}
+.stack {
+	gap: var(--space-4);
+	padding: var(--space-1);
+}
+.heading {
+	font-size: var(--text-16);
+	font-weight: 700;
+}
+.hint {
+	font-size: var(--text-13);
+	line-height: 1.6;
+	color: var(--color-on-surface-variant);
 }
 .decisionActions {
 	display: grid;
@@ -30,8 +45,8 @@
 }
 .history {
 	padding: var(--space-3);
-	font-size: var(--text-13);
-	font-weight: 500;
+	font-size: var(--text-16);
+	font-weight: 700;
 	color: var(--color-on-surface-variant);
 	margin: 0;
 }
@@ -41,6 +56,8 @@
 }
 .actions {
 	display: flex;
+	min-width: 0;
+	overflow-wrap: anywhere;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: var(--space-2);

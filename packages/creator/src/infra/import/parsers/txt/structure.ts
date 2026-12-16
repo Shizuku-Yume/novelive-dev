@@ -1,3 +1,5 @@
+import { headingNumber, headingOrdinal } from '@novelive/format/model'
+
 export const MAX_CHAPTER_CHARS = 20000
 export interface HeadingRule {
 	name: string
@@ -8,8 +10,6 @@ export interface HeadingRule {
 	auxiliary?: boolean
 	minimumHits?: number
 }
-const number =
-	'[0-9０-９零〇一二三四五六七八九十百千万兩两壹贰叁肆伍陆柒捌玖拾佰仟]+'
 export const headingRules: HeadingRule[] = [
 	{
 		name: 'toc',
@@ -20,14 +20,16 @@ export const headingRules: HeadingRule[] = [
 	},
 	{
 		name: 'volume',
-		pattern: new RegExp(`^(?:第\\s*${number}\\s*[卷部本]|[上中下][卷部]).*$`),
+		pattern: new RegExp(
+			`^(?:第\\s*${headingNumber}\\s*[卷部本]|[上中下][卷部]).*$`,
+		),
 		kind: 'volume',
 		example: '第一卷 风起',
 		enable: true,
 	},
 	{
 		name: 'numbered',
-		pattern: new RegExp(`^第\\s*${number}\\s*[章回节節折](?:.*)$`),
+		pattern: new RegExp(`^第\\s*${headingNumber}\\s*[章回节節折](?:.*)$`),
 		kind: 'chapter',
 		example: '第一章 门',
 		enable: true,
@@ -100,64 +102,10 @@ function ordinal(title: string) {
 		title.match(/^(?:chapter|ch\.|volume)\s+(\d+)\b/i)?.[1] ??
 		title.match(
 			new RegExp(
-				`^(?:第\\s*)?(${number})(?:\\s*[章回节節折卷部本]|[.、:：\\s]|$)`,
+				`^(?:第\\s*)?(${headingNumber})(?:\\s*[章回节節折卷部本]|[.、:：\\s]|$)`,
 			),
 		)?.[1]
-	if (!token) return
-	const normalized = token
-		.replace(/[０-９]/g, (digit) => String(digit.charCodeAt(0) - 0xff10))
-		.replace(
-			/[零〇兩两壹贰叁肆伍陆柒捌玖拾佰仟]/g,
-			(char) =>
-				(
-					({
-						零: '〇',
-						〇: '〇',
-						兩: '二',
-						两: '二',
-						壹: '一',
-						贰: '二',
-						叁: '三',
-						肆: '四',
-						伍: '五',
-						陆: '六',
-						柒: '七',
-						捌: '八',
-						玖: '九',
-						拾: '十',
-						佰: '百',
-						仟: '千',
-					}) as Record<string, string>
-				)[char],
-		)
-	if (/^\d+$/.test(normalized)) return Number(normalized)
-	if (/^[〇一二三四五六七八九]+$/.test(normalized))
-		return Number(
-			[...normalized]
-				.map((char) => '〇一二三四五六七八九'.indexOf(char))
-				.join(''),
-		)
-	let total = 0
-	let section = 0
-	let digit = 0
-	for (const char of normalized) {
-		const unit = (
-			{ 十: 10, 百: 100, 千: 1000, 万: 10000 } as Record<string, number>
-		)[char]
-		if (unit === 10000) {
-			total += (section + digit) * unit
-			section = 0
-			digit = 0
-		} else if (unit) {
-			section += (digit || 1) * unit
-			digit = 0
-		} else
-			digit =
-				char === '两' || char === '兩'
-					? 2
-					: Math.max('〇一二三四五六七八九'.indexOf(char), 0)
-	}
-	return total + section + digit
+	return token ? headingOrdinal(token) : undefined
 }
 
 export function parseTxt(

@@ -42,7 +42,7 @@ const kindTone: Record<ImpactTone, StatusTagTone> = {
 }
 
 /** K4 影响预览：sunken 容器 + hairline 分隔行；每行标题 / 类型标签 / 明细 /
-    受影响量，逐项处置用 SegmentedTabs(sm)（2–5 项，不用下拉）。 */
+    受影响量，逐项处置用 SegmentedTabs（2–5 项，不用下拉）。 */
 export function ImpactList({
 	heading,
 	summary,
@@ -111,7 +111,6 @@ export function ImpactList({
 								</div>
 								{hasDispositions ? (
 									<SegmentedTabs
-										size="sm"
 										className={styles.dispositions}
 										ariaLabel={item.title}
 										items={item.dispositions.map((option) => ({

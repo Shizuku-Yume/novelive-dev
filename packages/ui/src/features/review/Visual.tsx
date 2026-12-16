@@ -27,6 +27,7 @@ import {
 	KvRow,
 	Pane,
 	ReadingColumn,
+	ScrollArea,
 	StatusTag,
 	StatusWord,
 	Textarea,
@@ -218,7 +219,7 @@ export function Visual(props: VisualProps) {
 							>
 								<Tile variant="thumb" src={thumbs.get(x.id)} />
 								<span className={s.choiceMeta}>
-									<strong>{x.name}</strong>
+									<strong className={s.choiceTitle}>{x.name}</strong>
 									<span className={s.choiceSub}>
 										{t('{{count}} 张参考', { count: refCount })}
 									</span>
@@ -256,7 +257,9 @@ export function Visual(props: VisualProps) {
 						>
 							<Tile variant="avatar" src={image && thumbnail(image)} />
 							<span className={s.choiceMeta}>
-								<strong>{info.owner?.name ?? t('角色立绘')}</strong>
+								<strong className={s.choiceTitle}>
+									{info.owner?.name ?? t('角色立绘')}
+								</strong>
 								<span className={s.lookSummary}>
 									{info.outfit?.description && (
 										<>
@@ -532,34 +535,36 @@ function VisualPart({
 				)
 			}
 		>
-			<Pane width={style ? 280 : 240} padding="compact">
-				{aside}
-				{!style && assetId && (
-					<section className={s.references}>
-						<h3>{t('参考资料')}</h3>
-						<References
-							key={assetId}
-							workId={workId}
-							assetId={assetId}
-							revision={asset?.revision}
-							forLook
-						/>
-					</section>
-				)}
-				{showCurrentAside && (
-					<section className={s.references}>
-						<h3>{t('当前图')}</h3>
-						<Tile
-							variant={style ? 'scene' : 'look'}
-							fit="contain"
-							src={thumbnail(current)}
-							alt={t('当前图')}
-							onClick={() =>
-								setZoom({ url: thumbnail(current), text: t('当前图') })
-							}
-						/>
-					</section>
-				)}
+			<Pane width={style ? 280 : 240} padding="compact" scroll={false}>
+				<ScrollArea className={s.directory} fade>
+					{aside}
+					{!style && assetId && (
+						<section className={s.references}>
+							<h3>{t('参考资料')}</h3>
+							<References
+								key={assetId}
+								workId={workId}
+								assetId={assetId}
+								revision={asset?.revision}
+								forLook
+							/>
+						</section>
+					)}
+					{showCurrentAside && (
+						<section className={s.references}>
+							<h3>{t('当前图')}</h3>
+							<Tile
+								variant={style ? 'scene' : 'look'}
+								fit="contain"
+								src={thumbnail(current)}
+								alt={t('当前图')}
+								onClick={() =>
+									setZoom({ url: thumbnail(current), text: t('当前图') })
+								}
+							/>
+						</section>
+					)}
+				</ScrollArea>
 				{assetId &&
 					((ref && data.item) ||
 						draft.draftId ||
@@ -568,7 +573,6 @@ function VisualPart({
 							<ProposalLink decision={ref} item={data.item} draft={draft} />
 							{style && revisit && !active && asset?.currentContent && (
 								<Button
-									size="sm"
 									icon={BookmarkPlus}
 									variant="ghost"
 									disabled={draft.busy}
@@ -580,7 +584,6 @@ function VisualPart({
 							{draft.draftId && (
 								<Button
 									variant="ghost"
-									size="sm"
 									icon={RotateCcw}
 									disabled={draft.busy}
 									onClick={() => void draft.run(draft.clear)}
@@ -597,7 +600,7 @@ function VisualPart({
 					className={style ? s.styleReview : s.castReview}
 				>
 					{!assetId ? (
-						<span>{t('等待造型交付')}</span>
+						<span className={s.muted}>{t('等待造型交付')}</span>
 					) : (
 						<>
 							<div className={s.profile}>
@@ -746,7 +749,6 @@ function VisualPart({
 														placeholder={t('排除词')}
 													/>
 													<Button
-														size="sm"
 														disabled={!tag.trim() || tags.includes(tag.trim())}
 														onClick={() => {
 															changeTags([...tags, tag.trim()])
@@ -779,7 +781,7 @@ function VisualPart({
 										</div>
 									</section>
 									{feedbackOpen ? (
-										<div className={s.lineup}>
+										<div className={s.editRow}>
 											<div className={s.flex}>
 												<TextInput
 													aria-label={t('修改意见')}
@@ -789,7 +791,6 @@ function VisualPart({
 												/>
 											</div>
 											<Button
-												size="sm"
 												disabled={
 													!ready || (!description.trim() && !extra.trim())
 												}
@@ -798,7 +799,6 @@ function VisualPart({
 												{t('带意见重出候选')}
 											</Button>
 											<Button
-												size="sm"
 												variant="ghost"
 												onClick={() => setFeedbackOpen(false)}
 											>
@@ -808,7 +808,6 @@ function VisualPart({
 									) : (
 										<div className={s.lineup}>
 											<Button
-												size="sm"
 												icon={Brush}
 												disabled={!ready}
 												onClick={() => setFeedbackOpen(true)}
@@ -880,7 +879,6 @@ function VisualPart({
 												<div className={s.lineup}>
 													{!feedbackOpen && (
 														<Button
-															size="sm"
 															variant={
 																candidate && asset ? 'ghost' : 'secondary'
 															}
@@ -893,7 +891,6 @@ function VisualPart({
 													)}
 													{candidate && asset && (
 														<Button
-															size="sm"
 															icon={Pencil}
 															disabled={!ready}
 															onClick={() =>
@@ -917,7 +914,7 @@ function VisualPart({
 										</KvRow>
 									</div>
 									{feedbackOpen && (
-										<div className={s.lineup}>
+										<div className={s.editRow}>
 											<div className={s.flex}>
 												<TextInput
 													aria-label={t('修改意见')}
@@ -927,7 +924,6 @@ function VisualPart({
 												/>
 											</div>
 											<Button
-												size="sm"
 												disabled={
 													!ready || (!description.trim() && !extra.trim())
 												}
@@ -936,7 +932,6 @@ function VisualPart({
 												{t('带意见重出候选')}
 											</Button>
 											<Button
-												size="sm"
 												variant="ghost"
 												onClick={() => setFeedbackOpen(false)}
 											>

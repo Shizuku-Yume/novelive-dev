@@ -1,4 +1,4 @@
-/* 按钮与图标按钮：36/30px 两档高度，次按钮按原型 = raised 底 + hairline 描边 + 微影 */
+/* 按钮：常规与紧凑两档高度，次按钮按原型 = raised 底 + hairline 描边 + 微影 */
 
 .button {
 	display: inline-flex;
@@ -38,7 +38,6 @@
 .sm {
 	height: var(--control-h-sm);
 	padding-inline: var(--space-px-10);
-	font-size: var(--text-12);
 }
 
 .primary {
@@ -77,6 +76,41 @@
 .ghost:hover:not(:disabled) {
 	background: var(--accent-wash);
 	color: var(--color-primary);
+}
+
+.navigation {
+	position: relative;
+	z-index: 1;
+	justify-content: flex-start;
+	height: var(--shell-nav-row);
+	gap: var(--space-3);
+	padding-inline: var(--space-3);
+	border-radius: var(--radius-inset);
+	font-size: var(--text-14);
+	color: var(--color-on-surface-variant);
+}
+
+.navigation:hover:not([aria-current]) {
+	background: var(--accent-wash);
+}
+
+.navigation[aria-current] {
+	color: var(--color-on-surface);
+	font-weight: 700;
+}
+
+/* 主导航链接的选中底由 SlidingIndicator 绘制。 */
+button.navigation[aria-current] {
+	background: var(--color-surface-container-highest);
+	box-shadow: inset 0 0 0 var(--space-px-1) var(--hairline);
+}
+
+@media (max-height: 600px) {
+	.navigation {
+		padding-inline: var(--space-1);
+		gap: var(--space-1);
+		font-size: var(--text-13);
+	}
 }
 
 .danger {

@@ -14,6 +14,7 @@ import { humanizeError } from '../../format/errors'
 import {
 	Banner,
 	Button,
+	Card,
 	ChatPanel,
 	CREW_ROLE_META,
 	IconButton,
@@ -448,35 +449,43 @@ function SettingsForm({
 				)}
 				{settings && config && (
 					<>
-						<strong>{t('使用模型')}</strong>
-						<span>
-							{settings.effectiveBinding.actualModel ?? t('未分配模型')}
-						</span>
-						<Binding
-							config={config}
-							label={t('使用模型')}
-							value={
-								patch.binding === undefined ? settings.binding : patch.binding
-							}
-							empty={t('跟随全局')}
-							change={(binding) => change({ binding })}
-						/>
-						<RolePrompt
-							compact
-							view={settings}
-							globalPrompt={
-								config.production.roleSettings?.[role]?.systemPrompt
-							}
-							draft={patch.systemPrompt}
-							onChange={(systemPrompt) => change({ systemPrompt })}
-						/>
-						<Button
-							disabled={saving || !Object.keys(patch).length}
-							onClick={() => void save()}
-						>
-							{t('保存')}
-						</Button>
-						{saved && <small>{t('已保存，下次请求生效')}</small>}
+						<Card padding="compact" className={s.memberGroup}>
+							<strong className={s.heading}>{t('使用模型')}</strong>
+							<span>
+								{settings.effectiveBinding.actualModel ?? t('未分配模型')}
+							</span>
+							<Binding
+								config={config}
+								label={t('使用模型')}
+								value={
+									patch.binding === undefined ? settings.binding : patch.binding
+								}
+								empty={t('跟随全局')}
+								change={(binding) => change({ binding })}
+							/>
+						</Card>
+						<Card padding="compact" className={s.memberGroup}>
+							<RolePrompt
+								compact
+								view={settings}
+								globalPrompt={
+									config.production.roleSettings?.[role]?.systemPrompt
+								}
+								draft={patch.systemPrompt}
+								onChange={(systemPrompt) => change({ systemPrompt })}
+							/>
+						</Card>
+						<div className={s.actions}>
+							<Button
+								disabled={saving || !Object.keys(patch).length}
+								onClick={() => void save()}
+							>
+								{t('保存')}
+							</Button>
+							{saved && (
+								<span className={s.hint}>{t('已保存，下次请求生效')}</span>
+							)}
+						</div>
 					</>
 				)}
 			</div>

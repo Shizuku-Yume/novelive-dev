@@ -29,5 +29,7 @@
 }
 
 .chipInteractive {
+	min-height: var(--control-h);
+	font-size: var(--text-13);
 	cursor: pointer;
 }

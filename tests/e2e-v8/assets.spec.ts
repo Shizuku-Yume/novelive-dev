@@ -400,6 +400,20 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 			expect((await asset(adopted))?.revision).toBe(
 				(beforeDraw[ids.indexOf(adopted)]?.revision ?? 0) + 1,
 			)
+			await b('全部保留当前图').click()
+			await b(`应用选择 · ${ids.length - 2} 张`).click()
+			await expect(page.getByText('没有待选图片')).toBeInViewport()
+			await shot('redraw-empty', undefined, async () => {
+				const pane = await page
+					.getByTestId('comparison')
+					.locator('[data-pane-width="main"]')
+					.boundingBox()
+				const empty = await page.getByText('没有待选图片').boundingBox()
+				if (!pane || !empty) throw new Error('未显示重画空态')
+				expect(Math.abs((empty.y - pane.y) / pane.height - 0.5)).toBeLessThan(
+					0.1,
+				)
+			})
 			await b('返回重画').click()
 			server.hold = true
 			await b('预览影响').click()

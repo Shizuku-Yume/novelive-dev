@@ -60,7 +60,7 @@
 }
 
 .description {
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.5;
 	color: var(--color-on-surface-variant);
 }
@@ -76,6 +76,6 @@
 	background: var(--surface-raised);
 	box-shadow: var(--shadow-glass);
 	color: var(--color-primary);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 500;
 }

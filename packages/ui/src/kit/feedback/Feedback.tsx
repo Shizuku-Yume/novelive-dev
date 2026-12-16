@@ -143,7 +143,7 @@ export function ErrorNotice({
 					showRetry || onDismiss ? (
 						<>
 							{showRetry ? (
-								<Button size="sm" variant="ghost" onClick={onRetry}>
+								<Button variant="ghost" onClick={onRetry}>
 									{retryLabel ?? t('重试')}
 								</Button>
 							) : null}

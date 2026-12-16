@@ -1,4 +1,5 @@
 .lineup,
+.editRow,
 .head,
 .actions {
 	display: flex;
@@ -6,6 +7,9 @@
 	flex-wrap: wrap;
 	gap: var(--space-2);
 	min-width: 0;
+}
+.editRow {
+	min-height: var(--form-row-h);
 }
 .head {
 	justify-content: space-between;
@@ -24,21 +28,25 @@
 	gap: var(--space-4);
 	overflow-wrap: anywhere;
 }
-.stack h2,
-.paper h2,
-.list h2,
-.section h2,
-.stack h3,
-.paper h3,
-.list h3,
-.section h3 {
-	font-size: var(--text-18);
-	margin: 0;
+.paper > h2,
+.head > h2,
+.summaryInfo > h2 {
+	font-size: var(--text-20);
+	font-weight: 700;
+	line-height: 1.4;
 }
-.stack h3,
-.paper h3,
-.section h3 {
+.stack > h3,
+.paper > h3,
+.list > h3,
+.section > h3,
+.head > h3,
+.artSection > h3,
+.candidateGroup > h3,
+.sources > h3,
+.references > h3 {
 	font-size: var(--text-16);
+	font-weight: 700;
+	line-height: 1.4;
 }
 .paper {
 	gap: var(--space-5);
@@ -81,7 +89,9 @@
 	align-items: center;
 	gap: var(--space-3);
 	width: 100%;
-	padding: var(--space-3);
+	min-height: var(--row-h);
+	padding: var(--space-2) var(--space-3);
+	font-size: var(--text-14);
 	border-radius: var(--radius-inset);
 	text-align: start;
 	cursor: pointer;
@@ -103,15 +113,19 @@
 	background: var(--color-surface-container-high);
 }
 .choose[aria-pressed="true"] {
-	background: var(--surface-raised);
-	box-shadow: var(--shadow-chip);
+	background: var(--color-surface-container-highest);
+	box-shadow: inset 0 0 0 var(--space-px-1) var(--hairline);
 }
 .flex {
 	flex: 1;
 	min-width: 0;
 }
+.editRow > .flex {
+	flex-basis: var(--pane-w-240);
+}
 .choiceMeta {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-px-2);
 	min-width: 0;
 	flex: 1;
@@ -125,7 +139,7 @@
 }
 .choiceSub {
 	color: var(--color-on-surface-variant);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -144,7 +158,6 @@
 /* Review-local composition: shared reviewStyles also serve Assets and Rework. */
 .headerActions,
 .chapterActions,
-.sideActions,
 .move,
 .summary {
 	display: flex;
@@ -160,14 +173,13 @@
 	min-height: 0;
 }
 .sideActions {
-	flex-wrap: wrap;
+	display: grid;
+	flex: none;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-1);
 	border-top: var(--space-px-1) solid var(--hairline);
 	padding-top: var(--space-3);
 	margin-top: var(--space-3);
-}
-.outlinePad {
-	padding: var(--space-6) var(--space-7);
 }
 .outlineBody,
 .artSection,
@@ -177,30 +189,13 @@
 .profile,
 .gallery,
 .summaryInfo,
-.vertical,
-.landscape {
+.plate {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-4);
 	align-content: start;
 	min-width: 0;
 	overflow-wrap: anywhere;
-}
-.outlineBody h2,
-.profile h2,
-.outlineBody h3,
-.gallery h3,
-.artSection h3,
-.candidateGroup h3,
-.sources h3,
-.references h3 {
-	margin: 0;
-	font-family: var(--font-display);
-	font-size: var(--text-16);
-	line-height: 1.4;
-}
-.outlineBody h2 {
-	font-size: var(--text-18);
 }
 .path {
 	user-select: text;
@@ -218,30 +213,17 @@
 	line-height: 1.7;
 	overflow-wrap: anywhere;
 }
-.sources h3,
-.references h3 {
+.sources > h3,
+.references > h3 {
 	padding: var(--space-3);
-	color: var(--color-on-surface-variant);
-	font-size: var(--text-13);
 }
 .sources .note {
 	display: block;
 	padding-inline: var(--space-3);
 }
-.sources .choose {
-	min-height: var(--space-8);
-	padding-block: var(--space-2);
-}
-.sources .choose[aria-pressed="true"] {
-	background: var(--color-surface-container-highest);
-	box-shadow: inset 0 0 0 var(--space-px-1) var(--hairline);
-}
-.sources .choiceSub,
-.lookSummary {
-	font-size: var(--text-13);
-}
 .lookSummary {
 	display: flex;
+	font-size: var(--text-13);
 	align-items: center;
 	min-width: 0;
 	color: var(--color-on-surface-variant);
@@ -270,14 +252,8 @@
 	gap: var(--art-space);
 	line-height: 1.7;
 }
-.styleReview {
-	padding-block: var(--space-2);
-}
 .profile {
 	gap: var(--space-3);
-}
-.profile h2 {
-	font-size: var(--text-24);
 }
 .artSection,
 .candidateGroup {
@@ -306,10 +282,9 @@
 	text-align: center;
 }
 .gallery {
-	max-width: calc(var(--container-max) + var(--space-8) + var(--space-4));
+	max-width: var(--container-max);
 	margin-inline: auto;
-	padding: var(--space-6);
-	gap: var(--space-6);
+	gap: var(--space-5);
 }
 .summary {
 	justify-content: space-between;
@@ -320,28 +295,10 @@
 .summaryInfo {
 	gap: 0;
 }
-.importGrid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, var(--tile-style-w));
-	gap: var(--space-4) var(--space-3);
-	align-items: start;
-}
-.plates {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: start;
-	gap: var(--space-6) var(--space-4);
-}
-.landscape,
-.vertical {
-	width: var(--tile-scene-w);
+.plate {
 	gap: var(--space-1);
 }
-.vertical {
-	width: var(--tile-look-w);
-}
-.landscape strong,
-.vertical strong {
+.plate strong {
 	margin-top: var(--space-2);
 }
 .dropped {
@@ -368,27 +325,7 @@
 		display: none;
 	}
 }
-@media (min-width: 1600px) {
-	.styleReview,
-	.castReview {
-		--art-space: var(--space-7);
-		padding-block: var(--space-5);
-	}
-	.candidates {
-		gap: var(--space-7);
-	}
-	.samples {
-		gap: var(--space-5);
-		max-width: calc(var(--tile-scene-w) * 2 + var(--space-5));
-	}
-	.artSection .description {
-		font-size: var(--text-16);
-	}
-}
 @media (max-width: 1399px) {
-	.outlinePad {
-		padding: var(--space-5);
-	}
 	.candidates {
 		gap: var(--space-4);
 	}
@@ -397,6 +334,5 @@
 	.styleReview,
 	.castReview {
 		--art-space: var(--space-4);
-		padding-block: 0;
 	}
 }

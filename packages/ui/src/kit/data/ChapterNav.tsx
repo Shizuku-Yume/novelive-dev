@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { chapterNumberLabel, formatChapterNumeral } from '../../format/chapter'
 import { scoped } from '../../i18n'
 import { StatusWord, type StatusWordTone } from '../content/StatusWord'
 import { Checkbox } from '../controls/Checkbox'
@@ -596,8 +597,10 @@ export function ChapterNav({
 		const isActiveChapter = chapter.chapterId === activeChapterId
 		const isExpanded = isChapterExpanded(chapter.chapterId)
 		const isSelected = selectedChapterIds?.has(chapter.chapterId) ?? false
-		const numText =
-			chapter.numberLabel ?? String(indexInVolume + 1).padStart(2, '0')
+		const numText = chapterNumberLabel(
+			chapter.title,
+			chapter.numberLabel ?? formatChapterNumeral(indexInVolume),
+		)
 		const statusLabel =
 			chapter.status ?? (chapter.excluded ? t('仅参考') : undefined)
 		const statusTone: StatusWordTone = chapter.excluded

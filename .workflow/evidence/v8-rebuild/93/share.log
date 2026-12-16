@@ -1,0 +1,9 @@
+
+Running 2 tests using 1 worker
+
+(node:637462) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/usage-share-alerts.spec.ts:12:1 › C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本 (15.7s)
+  ✓  2 tests/e2e-v8/usage-share-alerts.spec.ts:263:1 › C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定位 (8.1s)
+
+  2 passed (24.9s)

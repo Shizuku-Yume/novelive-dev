@@ -84,16 +84,20 @@
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: space-between;
+	gap: var(--space-3);
 	padding: var(--space-px-20) var(--space-5) var(--space-3);
 }
 
 .header .title {
 	margin: 0;
-	font-size: var(--text-18);
+	font-size: var(--text-20);
+	font-weight: 700;
+	overflow-wrap: anywhere;
 }
 
 .footer {
 	display: flex;
+	flex: none;
 	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--space-3);

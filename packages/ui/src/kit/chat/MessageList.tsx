@@ -63,7 +63,6 @@ function MessageTail({
 				</span>
 			) : null}
 			<Button
-				size="sm"
 				icon={RotateCcw}
 				disabled={message.retryDisabled}
 				onClick={message.onRetry}

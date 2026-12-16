@@ -215,6 +215,9 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			await expect
 				.poll(async () => (await config()).providers[0].apiKeyLength)
 				.toBe('offline-replaced'.length)
+			await expect(
+				form.getByRole('status').filter({ hasText: '已保存' }),
+			).toBeVisible()
 			await button('从接口获取').click()
 			await dialog
 				.getByRole('checkbox', { name: 'w4-text-model', exact: true })

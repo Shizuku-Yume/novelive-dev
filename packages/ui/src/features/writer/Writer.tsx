@@ -40,7 +40,6 @@ import {
 	StatusTag,
 	TextInput,
 	Toggle,
-	useToast,
 } from '../../kit'
 import {
 	blank,
@@ -85,7 +84,6 @@ export function Writer({
 	const { t } = useTranslation('writer')
 	const anchor = useRef<HTMLButtonElement>(null)
 	const [picking, pick] = useState(false)
-	const toast = useToast()
 	const [catalog, set] = useState<Catalog>()
 	const [selected, edit] = useState<Preset>()
 	const restored = useRef(pending).current
@@ -254,13 +252,12 @@ export function Writer({
 	}
 	const selectedTools = preset?.preparationTools ?? writerPreparationTools
 	const addButton = (
-		<Button size="sm" disabled={dirty || busy} icon={Plus} onClick={add}>
+		<Button disabled={dirty || busy} icon={Plus} onClick={add}>
 			{t('新建')}
 		</Button>
 	)
 	const importButton = (
 		<Button
-			size="sm"
 			variant="ghost"
 			icon={Upload}
 			disabled={dirty || busy}
@@ -270,12 +267,13 @@ export function Writer({
 		</Button>
 	)
 	return (
-		<div className={s.stack} data-testid="writer">
+		<div className={preset && w ? s.stack : s.blank} data-testid="writer">
 			{error && !file && <Banner kind="error">{error}</Banner>}
 			{!preset || !w ? (
 				<EmptyState
+					placement="page"
 					icon={Feather}
-					text={t('写下第一份预设')}
+					title={t('写下第一份预设')}
 					actions={
 						<div className={s.inline}>
 							{addButton}
@@ -293,7 +291,6 @@ export function Writer({
 							run(async () => {
 								const p = await call('writer.presets.save', { preset })
 								await reload(p.id)
-								toast(t('已保存'))
 							})
 						}
 					/>
@@ -336,7 +333,6 @@ export function Writer({
 							<StatusTag>{t('默认')}</StatusTag>
 						) : (
 							<Button
-								size="sm"
 								variant="ghost"
 								disabled={busy || dirty || !saved}
 								onClick={() =>
@@ -400,44 +396,45 @@ export function Writer({
 						<PromptBlocks key={preset.id} preset={preset} update={update} />
 					)}
 					{mode === 'sampling' && (
-						<div className={s.group}>
+						<div className={s.fields}>
 							{sampleField('temperature', t('温度'), 0, 2, 0.05, 0.75, 2)}
 							{sampleField('topP', t('核采样'), 0, 1, 0.05, 0.9, 1)}
 							{sampleField('maxOutputTokens', t('最大输出'), 1, 65536, 1, 1)}
 						</div>
 					)}
 					{mode === 'materials' && (
-						<section>
+						<section className={s.group}>
 							<h2 className={s.title}>{t('备料工具')}</h2>
-							{writerPreparationTools.map((name) => (
-								<div className={s.material} key={name}>
-									<div className={s.materialText}>
-										<span>{toolName(name)}</span>
-										<span className={s.muted}>{toolNotes[name]}</span>
+							<div className={s.fields}>
+								{writerPreparationTools.map((name) => (
+									<div className={s.material} key={name}>
+										<div className={s.materialText}>
+											<span>{toolName(name)}</span>
+											<span className={s.muted}>{toolNotes[name]}</span>
+										</div>
+										<Toggle
+											aria-label={toolName(name)}
+											on={selectedTools.includes(name)}
+											onChange={(on) =>
+												update({
+													preparationTools: writerPreparationTools.filter(
+														(tool) =>
+															tool === name ? on : selectedTools.includes(tool),
+													),
+												})
+											}
+										/>
 									</div>
-									<Toggle
-										aria-label={toolName(name)}
-										on={selectedTools.includes(name)}
-										onChange={(on) =>
-											update({
-												preparationTools: writerPreparationTools.filter(
-													(tool) =>
-														tool === name ? on : selectedTools.includes(tool),
-												),
-											})
-										}
-									/>
-								</div>
-							))}
+								))}
+							</div>
 						</section>
 					)}
 					{mode === 'regex' && (
-						<>
+						<section className={s.group}>
 							<div className={s.between}>
 								<h2 className={s.title}>{t('正则规则')}</h2>
 								<div className={s.inline}>
 									<Button
-										size="sm"
 										variant="ghost"
 										icon={Upload}
 										onClick={() => open('rules')}
@@ -445,7 +442,6 @@ export function Writer({
 										{t('导入正则')}
 									</Button>
 									<Button
-										size="sm"
 										icon={Plus}
 										onClick={() =>
 											replace([
@@ -471,76 +467,71 @@ export function Writer({
 								onReorder={(next) => replace(next)}
 								testId="regex-list"
 								renderItem={(rule, ctx) => (
-									<div className={s.rule}>
-										<div className={s.group}>
-											<div className={s.regexRow}>
-												<SortableDragHandle
-													{...ctx.handleProps}
-													label={t('排序') + ' ' + rule.name}
-												/>
-												<Toggle
-													aria-label={t('启用正则')}
-													on={rule.enabled ?? true}
-													onChange={(enabled) => changeRule(rule, { enabled })}
-												/>
-												<TextInput
-													className={s.grow}
-													aria-label={t('规则名称')}
-													placeholder={t('规则名称')}
-													value={rule.name ?? ''}
-													onChange={(name) => changeRule(rule, { name })}
-												/>
-												<span className={s.muted}>{t('标志')}</span>
-												<TextInput
-													className={s.flagsInput}
-													aria-label={t('标志')}
-													value={rule.flags ?? 'g'}
-													onChange={(flags) => changeRule(rule, { flags })}
-												/>
-												<IconButton
-													icon={Trash2}
-													label={t('删除正则')}
-													onClick={() =>
-														replace(rules.filter((r) => r !== rule))
-													}
-												/>
-											</div>
-											<div className={s.regexRow}>
-												<TextInput
-													className={s.grow}
-													aria-label={t('匹配')}
-													placeholder={t('匹配')}
-													value={rule.find}
-													onChange={(find) => changeRule(rule, { find })}
-												/>
-												<span className={s.muted} aria-hidden="true">
-													→
-												</span>
-												<TextInput
-													className={s.grow}
-													aria-label={t('替换为')}
-													placeholder={t('替换为')}
-													value={rule.replace}
-													onChange={(replace) => changeRule(rule, { replace })}
-												/>
-												<SegmentedTabs
-													size="sm"
-													value={rule.scope ?? 'body'}
-													items={[
-														{ value: 'body', label: t('正文') },
-														{
-															value: 'full_script',
-															label: t('完整剧本'),
-														},
-													]}
-													onChange={(scope) => changeRule(rule, { scope })}
-												/>
-											</div>
+									<div className={s.fields}>
+										<div className={s.regexRow}>
+											<SortableDragHandle
+												{...ctx.handleProps}
+												label={t('排序') + ' ' + rule.name}
+											/>
+											<Toggle
+												aria-label={t('启用正则')}
+												on={rule.enabled ?? true}
+												onChange={(enabled) => changeRule(rule, { enabled })}
+											/>
+											<TextInput
+												className={s.grow}
+												aria-label={t('规则名称')}
+												placeholder={t('规则名称')}
+												value={rule.name ?? ''}
+												onChange={(name) => changeRule(rule, { name })}
+											/>
+											<span className={s.muted}>{t('标志')}</span>
+											<TextInput
+												className={s.flagsInput}
+												aria-label={t('标志')}
+												value={rule.flags ?? 'g'}
+												onChange={(flags) => changeRule(rule, { flags })}
+											/>
+											<IconButton
+												icon={Trash2}
+												label={t('删除正则')}
+												onClick={() => replace(rules.filter((r) => r !== rule))}
+											/>
+										</div>
+										<div className={s.regexRow}>
+											<TextInput
+												className={s.grow}
+												aria-label={t('匹配')}
+												placeholder={t('匹配')}
+												value={rule.find}
+												onChange={(find) => changeRule(rule, { find })}
+											/>
+											<span className={s.muted} aria-hidden="true">
+												→
+											</span>
+											<TextInput
+												className={s.grow}
+												aria-label={t('替换为')}
+												placeholder={t('替换为')}
+												value={rule.replace}
+												onChange={(replace) => changeRule(rule, { replace })}
+											/>
+											<SegmentedTabs
+												value={rule.scope ?? 'body'}
+												items={[
+													{ value: 'body', label: t('正文') },
+													{
+														value: 'full_script',
+														label: t('完整剧本'),
+													},
+												]}
+												onChange={(scope) => changeRule(rule, { scope })}
+											/>
 										</div>
 									</div>
 								)}
 							/>
-						</>
+						</section>
 					)}
 				</>
 			)}

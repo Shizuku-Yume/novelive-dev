@@ -7,6 +7,7 @@ export type ButtonVariant =
 	| 'primary'
 	| 'secondary'
 	| 'ghost'
+	| 'navigation'
 	| 'danger'
 	| 'unstyled'
 export type ButtonSize = 'md' | 'sm'
@@ -15,6 +16,7 @@ const variantClass: Record<ButtonVariant, string> = {
 	primary: styles.primary,
 	secondary: styles.secondary,
 	ghost: styles.ghost,
+	navigation: styles.navigation,
 	danger: styles.danger,
 	// unstyled 不附带任何控件库类名：播放器快捷栏、整卡热区这类由页面
 	// 自有样式完全接管外观的控件仍复用 Button 的类型/禁用/图标语义。
@@ -82,7 +84,13 @@ export function Button({
 			{loading ? (
 				<Spinner />
 			) : (
-				Icon && <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+				Icon && (
+					<Icon
+						size={variant === 'navigation' ? 18 : 16}
+						strokeWidth={1.8}
+						aria-hidden="true"
+					/>
+				)
 			)}
 			{children}
 		</button>

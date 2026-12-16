@@ -9,7 +9,7 @@ export const defaultPlayerSettings: PlayerSettings = {
 	textMillisecondsPerCharacter:
 		playerPlaybackDefaults.textMillisecondsPerCharacter,
 	autoPlaySpeedMultiplier: playerPlaybackDefaults.autoPlaySpeedMultiplier,
-	fontSize: 30,
+	fontSize: 24,
 	dialogueOpacity: 0.9,
 	dialogueStyle: 'soft',
 	skipRead: false,

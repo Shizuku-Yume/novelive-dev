@@ -178,7 +178,11 @@ export function ProgressPanel({
 			cancelled = true
 		}
 	}, [view, workId, progress.saves, start])
-	if (view === 'history')
+	if (view === 'history') {
+		if (!history.entries.length)
+			return (
+				<EmptyState placement="page" icon={History} text={t('暂无历史记录')} />
+			)
 		return (
 			<>
 				<div className="play-history-navigation">
@@ -204,47 +208,44 @@ export function ProgressPanel({
 						{t('前进一句')}
 					</Button>
 				</div>
-				{history.entries.length ? (
-					<div className="play-history-groups">
-						{historyGroups.map(({ chapterId, rows }) => (
-							<section
-								key={rows[0].key}
-								className="play-history-list"
-								aria-label={chapterLabelFor(chapterId)}
-							>
-								<h3 className="play-history-chapter">
-									{chapterLabelFor(chapterId)}
-								</h3>
-								{rows.map(({ snapshot, key, index }) => (
-									<Button
-										variant="unstyled"
-										type="button"
-										key={key}
-										className="play-action play-history-row"
-										aria-current={index === history.cursor ? 'step' : undefined}
-										onClick={() => onHistory(index)}
-									>
-										{snapshot.stage.text.displayName && (
-											<span className="play-history-speaker" aria-hidden="true">
-												{snapshot.stage.text.displayName}
-											</span>
-										)}
-										<span className="play-history-text">
-											<span className="play-history-index">{index + 1}.</span>{' '}
-											{snapshot.stage.text.content
-												.map((part) => (part.type === 'text' ? part.text : ''))
-												.join('')}
+				<div className="play-history-groups">
+					{historyGroups.map(({ chapterId, rows }) => (
+						<section
+							key={rows[0].key}
+							className="play-history-list"
+							aria-label={chapterLabelFor(chapterId)}
+						>
+							<h3 className="play-history-chapter">
+								{chapterLabelFor(chapterId)}
+							</h3>
+							{rows.map(({ snapshot, key, index }) => (
+								<Button
+									variant="unstyled"
+									type="button"
+									key={key}
+									className="play-action play-history-row"
+									aria-current={index === history.cursor ? 'step' : undefined}
+									onClick={() => onHistory(index)}
+								>
+									{snapshot.stage.text.displayName && (
+										<span className="play-history-speaker" aria-hidden="true">
+											{snapshot.stage.text.displayName}
 										</span>
-									</Button>
-								))}
-							</section>
-						))}
-					</div>
-				) : (
-					<EmptyState icon={History} text={t('暂无历史记录')} />
-				)}
+									)}
+									<span className="play-history-text">
+										<span className="play-history-index">{index + 1}.</span>{' '}
+										{snapshot.stage.text.content
+											.map((part) => (part.type === 'text' ? part.text : ''))
+											.join('')}
+									</span>
+								</Button>
+							))}
+						</section>
+					))}
+				</div>
 			</>
 		)
+	}
 	const slotMeta = (entry: SaveEntry) => {
 		const chapter = chapterLabelFor(entry.snapshot.position.chapterId)
 		const line = entry.snapshot.stage.text.content
@@ -329,14 +330,21 @@ export function ProgressPanel({
 					aria-label={view === 'save' ? saveLabel : readLabel}
 					onClick={() => onSlot(slot)}
 				>
-					<Plus size={22} strokeWidth={1.8} aria-hidden="true" />
-					{quick
-						? view === 'save'
-							? caption
-							: t('暂无快速存档')
-						: view === 'save'
-							? t('新存档')
-							: t('空存档位')}
+					{view === 'save' && (
+						<Plus size={22} strokeWidth={1.8} aria-hidden="true" />
+					)}
+					{quick ? (
+						view === 'save' ? (
+							caption
+						) : (
+							t('暂无快速存档')
+						)
+					) : (
+						<>
+							<strong>{caption}</strong>
+							<span>{view === 'save' ? t('新存档') : t('空存档位')}</span>
+						</>
+					)}
 				</Button>
 			)
 		const meta = slotMeta(entry)
@@ -384,6 +392,7 @@ export function ProgressPanel({
 					/>
 				) : (
 					<b className="play-save-title" title={label}>
+						{!quick && caption + ' · '}
 						{label}
 					</b>
 				)}
@@ -434,46 +443,19 @@ export function ProgressPanel({
 		)
 		return { slot, entry }
 	})
-	// 首个空位是「新存档」，其余空位仍可按原编号直接存入。
-	const [first, ...empty] = manual.filter((item) => !item.entry)
 	return (
 		<div className="play-saves">
 			{failure && <ErrorNotice error={failure} />}
 			{page === 0 && (
-				<>
+				<div className="play-quick-save">
 					<h3>{t('快速存档')}</h3>
-					<div className="play-save-grid">
-						{card({ kind: 'quick' }, quickEntry)}
-					</div>
-				</>
+					{card({ kind: 'quick' }, quickEntry)}
+				</div>
 			)}
 			<h3>{t('手动存档')}</h3>
 			<div className="play-save-grid">
-				{first && card(first.slot)}
-				{manual.map(({ slot, entry }) => entry && card(slot, entry))}
+				{manual.map(({ slot, entry }) => card(slot, entry))}
 			</div>
-			{empty.length > 0 && (
-				<div className="play-empty-slots">
-					{empty.map(({ slot }) => (
-						<Button
-							key={slot.slot}
-							className="play-save-slot"
-							size="sm"
-							variant="ghost"
-							disabled={view === 'load'}
-							icon={Plus}
-							aria-label={
-								view === 'save'
-									? t('存入存档 {{index}}', { index: slot.slot })
-									: t('读取存档 {{index}}', { index: slot.slot })
-							}
-							onClick={() => onSlot(slot)}
-						>
-							{t('存档 {{index}}', { index: slot.slot })}
-						</Button>
-					))}
-				</div>
-			)}
 			<nav className="play-save-pages" aria-label={t('存档分页')}>
 				<Button
 					variant="unstyled"

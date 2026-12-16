@@ -1,5 +1,5 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { Check } from 'lucide-react'
+import { Check, Images } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { display } from '../../format/display'
@@ -7,6 +7,7 @@ import {
 	Button,
 	CandidateCompare,
 	type CandidateCompareItem,
+	EmptyState,
 	Pane,
 	ProgressMeter,
 	StatusWord,
@@ -260,102 +261,99 @@ export function Compare({
 			backLabel={active ? t('返回') : t('返回重画')}
 			testId="comparison"
 			actions={
-				<div className={s.lineup}>
-					{active ? (
-						<Button variant="primary" onClick={() => inspect(undefined)}>
-							{t('返回全部候选')}
-						</Button>
-					) : (
-						<>
-							{running && (
-								<Button
-									size="sm"
-									disabled={busy}
-									onClick={() =>
-										void run(async () => {
-											await call('crew.rework.stop', { workId, batchId })
-											refresh((n) => n + 1)
-										})
-									}
-								>
-									{t('停止重画')}
-								</Button>
-							)}
-							{errors.length > 0 && (
-								<Button
-									size="sm"
-									disabled={busy || running}
-									onClick={() => retry(errors)}
-								>
-									{t('只重试失败项')}
-								</Button>
-							)}
-							{!running && keepable.length > 0 && (
-								<Button
-									size="sm"
-									variant="ghost"
-									disabled={busy}
-									onClick={() =>
-										select((old) => {
-											const next = { ...old }
-											for (const item of keepable) next[item.id] = 'current'
-											return next
-										})
-									}
-								>
-									{t('全部保留当前图')}
-								</Button>
-							)}
-							<Button
-								size="sm"
-								icon={Check}
-								variant="primary"
-								disabled={busy || !chosen.length || running}
-								onClick={apply}
-							>
-								{t('应用选择 · {{count}} 张', { count: chosen.length })}
+				items.length > 0 && (
+					<div className={s.lineup}>
+						{active ? (
+							<Button variant="primary" onClick={() => inspect(undefined)}>
+								{t('返回全部候选')}
 							</Button>
-						</>
-					)}
-				</div>
+						) : (
+							<>
+								{running && (
+									<Button
+										disabled={busy}
+										onClick={() =>
+											void run(async () => {
+												await call('crew.rework.stop', { workId, batchId })
+												refresh((n) => n + 1)
+											})
+										}
+									>
+										{t('停止重画')}
+									</Button>
+								)}
+								{errors.length > 0 && (
+									<Button
+										disabled={busy || running}
+										onClick={() => retry(errors)}
+									>
+										{t('只重试失败项')}
+									</Button>
+								)}
+								{!running && keepable.length > 0 && (
+									<Button
+										variant="ghost"
+										disabled={busy}
+										onClick={() =>
+											select((old) => {
+												const next = { ...old }
+												for (const item of keepable) next[item.id] = 'current'
+												return next
+											})
+										}
+									>
+										{t('全部保留当前图')}
+									</Button>
+								)}
+								<Button
+									icon={Check}
+									variant="primary"
+									disabled={busy || !chosen.length || running}
+									onClick={apply}
+								>
+									{t('应用选择 · {{count}} 张', { count: chosen.length })}
+								</Button>
+							</>
+						)}
+					</div>
+				)
 			}
 		>
 			<Pane tone="sunken">
-				<div className={s.stack}>
-					{running && (
-						<ProgressMeter
-							active
-							size="sm"
-							value={finished}
-							max={rows.length}
-							ariaLabel={heading}
-						/>
-					)}
-					{batch?.status === 'stopped' && (
-						<StatusWord tone="warning">{t('已中断')}</StatusWord>
-					)}
-					<CandidateCompare
-						testId="redraw-candidates"
-						layout={expandedItem ? 'single' : 'grid'}
-						zoomable
-						items={expandedItem ? [expandedItem] : summaryItems}
-						onSelect={(id, option) =>
-							select((old) => ({ ...old, [id]: option }))
-						}
-						empty={
-							batch ? (
-								<div className={s.stack}>
-									{t('没有待选图片')}
-									<Button size="sm" onClick={back}>
-										{t('返回重画')}
-									</Button>
-								</div>
-							) : (
-								<ProgressMeter />
-							)
-						}
+				{!batch ? (
+					<ProgressMeter />
+				) : !items.length ? (
+					<EmptyState
+						placement="page"
+						icon={Images}
+						title={heading}
+						text={t('没有待选图片')}
 					/>
-				</div>
+				) : (
+					<div className={s.stack}>
+						{running && (
+							<ProgressMeter
+								active
+								size="sm"
+								value={finished}
+								max={rows.length}
+								ariaLabel={heading}
+							/>
+						)}
+						{batch?.status === 'stopped' && (
+							<StatusWord tone="warning">{t('已中断')}</StatusWord>
+						)}
+						<CandidateCompare
+							testId="redraw-candidates"
+							layout={expandedItem ? 'single' : 'grid'}
+							zoomable
+							items={expandedItem ? [expandedItem] : summaryItems}
+							onSelect={(id, option) =>
+								select((old) => ({ ...old, [id]: option }))
+							}
+						/>
+					</div>
+				)}
 			</Pane>
 		</WorkbenchPage>
 	)

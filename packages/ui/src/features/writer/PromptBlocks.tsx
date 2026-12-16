@@ -56,11 +56,10 @@ export function PromptBlocks({
 	return (
 		<div className={s.group}>
 			<div className={s.inline}>
-				<Button size="sm" icon={Plus} onClick={() => add('custom')}>
+				<Button icon={Plus} onClick={() => add('custom')}>
 					{t('添加文本')}
 				</Button>
 				<Button
-					size="sm"
 					icon={BookPlus}
 					ref={anchor}
 					aria-expanded={inserting}
@@ -139,7 +138,6 @@ export function PromptBlocks({
 										(other) => other !== block && other.source === source,
 									)) && (
 									<IconButton
-										size="sm"
 										label={t('删除提示块')}
 										icon={Trash2}
 										onClick={() =>
@@ -149,7 +147,7 @@ export function PromptBlocks({
 								)}
 							</div>
 							{isOpen && (
-								<div className={s.inline}>
+								<div className={s.blockOptions}>
 									{source === 'custom' && (
 										<TextInput
 											className={s.blockName}
@@ -159,7 +157,6 @@ export function PromptBlocks({
 										/>
 									)}
 									<SegmentedTabs
-										size="sm"
 										value={role}
 										items={[
 											{ value: 'system', label: roles.system },
@@ -175,7 +172,6 @@ export function PromptBlocks({
 										}
 									/>
 									<SegmentedTabs
-										size="sm"
 										value={position}
 										items={(Object.keys(positions) as Block['position'][]).map(
 											(value) => ({ value, label: positions[value] }),

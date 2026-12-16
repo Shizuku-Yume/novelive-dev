@@ -13,9 +13,9 @@
 
 .header {
 	flex: none;
-	margin-bottom: var(--space-7);
+	margin-bottom: var(--space-5);
 	padding-block-start: calc(
-		var(--space-7) +
+		var(--space-6) +
 		var(--shell-title-block-offset, 0px)
 	);
 	padding-inline-start: var(--shell-title-inline-offset, 0px);
@@ -59,6 +59,7 @@
 
 .content {
 	min-width: 0;
+	min-height: 100%;
 }
 
 .staticContent {
@@ -69,25 +70,9 @@
 	overflow: hidden;
 }
 
-@media (max-width: 1399px) {
-	.page {
-		width: calc(100% - var(--space-7));
-	}
-}
-
 @media (max-width: 900px) {
 	.headRow,
 	.actions {
 		flex-wrap: wrap;
-	}
-}
-
-@media (max-height: 600px) {
-	.header {
-		padding-block-start: calc(
-			var(--space-4) +
-			var(--shell-title-block-offset, 0px)
-		);
-		margin-bottom: var(--space-4);
 	}
 }

@@ -1,4 +1,4 @@
-/* 分段控件：外高 36（sm 30）、内按钮 28（sm 24）、3px 内衬、sunken 底 + hairline；
+/* 分段控件：常规 3px 内衬、紧凑 2px 内衬、sunken 底 + hairline；
    选中块由 <SlidingIndicator> 滑动承担（--radius-control-inset 同心圆角）。 */
 .tabs {
 	position: relative;
@@ -17,6 +17,7 @@
 
 .sm {
 	height: var(--control-h-sm);
+	padding-block: var(--space-px-2);
 }
 
 .tab {
@@ -62,7 +63,6 @@
 .sm .tab {
 	min-height: calc(var(--control-h-tab) - var(--space-1));
 	padding-inline: var(--space-2);
-	font-size: var(--text-12);
 }
 
 .fullWidth {

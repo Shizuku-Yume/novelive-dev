@@ -8,6 +8,7 @@ import {
 	Button,
 	Card,
 	Checkbox,
+	EmptyState,
 	ErrorNotice,
 	IconButton,
 	KvRow,
@@ -158,13 +159,14 @@ function Export({
 			scroll={false}
 		>
 			{!host ? (
-				<p>{t('请在桌面版中打开工程后导出。')}</p>
+				<EmptyState
+					placement="page"
+					icon={Download}
+					text={t('请在桌面版中打开工程后导出。')}
+				/>
 			) : (
 				<div className={s.split}>
-					<ScrollArea
-						viewportTestId="manifest-scroll"
-						viewportClassName={s.inset}
-					>
+					<ScrollArea viewportTestId="manifest-scroll">
 						{preview ? (
 							<Manifest
 								preview={preview}
@@ -179,7 +181,7 @@ function Export({
 							<Skeleton />
 						)}
 					</ScrollArea>
-					<ScrollArea viewportClassName={s.inset}>
+					<ScrollArea>
 						<Card className={s.stack}>
 							{result ? (
 								<>

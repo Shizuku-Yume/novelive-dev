@@ -109,39 +109,39 @@ export function ChatPanel({
 				{shown.role ? (
 					<RoleAvatar role={shown.role} size="md" decorative />
 				) : null}
-				<div className={styles.titleGroup}>
-					<h2 id={headingId} className={styles.title}>
-						{shown.title}
-					</h2>
-					{shown.subtitle ? (
-						<p
-							className={styles.subtitle}
-							title={
-								typeof shown.subtitle === 'string' ? shown.subtitle : undefined
+				<h2 id={headingId} className={styles.title}>
+					{shown.title}
+				</h2>
+				<div className={styles.headerActions}>
+					{shown.headerExtra}
+					{onMaximizeChange ? (
+						<IconButton
+							icon={shown.maximized ? Minimize2 : Maximize2}
+							label={
+								shown.maximized
+									? (restoreLabel ?? t('还原'))
+									: (maximizeLabel ?? t('最大化'))
 							}
-						>
-							{shown.subtitle}
-						</p>
+							onClick={() => onMaximizeChange(!shown.maximized)}
+						/>
+					) : null}
+					{onClose ? (
+						<IconButton
+							icon={X}
+							label={closeLabel ?? t('关闭')}
+							onClick={onClose}
+						/>
 					) : null}
 				</div>
-				{shown.headerExtra}
-				{onMaximizeChange ? (
-					<IconButton
-						icon={shown.maximized ? Minimize2 : Maximize2}
-						label={
-							shown.maximized
-								? (restoreLabel ?? t('还原'))
-								: (maximizeLabel ?? t('最大化'))
+				{shown.subtitle ? (
+					<p
+						className={styles.subtitle}
+						title={
+							typeof shown.subtitle === 'string' ? shown.subtitle : undefined
 						}
-						onClick={() => onMaximizeChange(!shown.maximized)}
-					/>
-				) : null}
-				{onClose ? (
-					<IconButton
-						icon={X}
-						label={closeLabel ?? t('关闭')}
-						onClick={onClose}
-					/>
+					>
+						{shown.subtitle}
+					</p>
 				) : null}
 			</header>
 			{shown.children}

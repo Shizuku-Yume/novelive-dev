@@ -14,7 +14,7 @@
 .column {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
+	gap: var(--space-4);
 }
 
 .row {
@@ -27,6 +27,7 @@
 /* 中断 / 出错尾部：安静的一行重试按钮（用户消息改贴右缘，见 .mine 段覆盖） */
 .tail {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	align-self: flex-start;
 	gap: var(--space-2);
@@ -35,6 +36,7 @@
 
 .tailSpread {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-2);
@@ -43,9 +45,10 @@
 
 .tailStatus,
 .tailError {
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 500;
 	line-height: 1.4;
+	overflow-wrap: anywhere;
 }
 
 .tailStatus {
@@ -138,6 +141,7 @@
 
 .actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-1);
 	opacity: 0;
@@ -160,7 +164,7 @@
 	display: block;
 	padding-left: var(--space-2);
 	border-left: var(--space-px-2) solid var(--accent-border-30);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.5;
 	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;
@@ -178,7 +182,7 @@
 	align-self: center;
 	max-width: 100%;
 	margin: 0;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.5;
 	text-align: center;
 	color: var(--color-outline);
@@ -190,7 +194,7 @@
 	align-items: center;
 	gap: var(--space-2);
 	margin: 0;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.5;
 	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;

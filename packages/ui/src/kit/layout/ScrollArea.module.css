@@ -16,6 +16,17 @@
 	scrollbar-width: none;
 }
 
+/* Pane 直接放空态，StandardPage 多一层内容容器；只在整页空态时分配剩余高度。 */
+.viewport:has(> [data-empty-placement="page"]),
+.viewport > :has(> [data-empty-placement="page"]) {
+	display: flex;
+	flex-direction: column;
+}
+
+.viewport > :has(> [data-empty-placement="page"]) {
+	min-height: 100%;
+}
+
 .viewport[data-direction="horizontal"] {
 	overflow: auto hidden;
 }

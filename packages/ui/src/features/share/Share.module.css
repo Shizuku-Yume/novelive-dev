@@ -8,9 +8,6 @@
 	min-height: 0;
 	flex: 1;
 }
-.inset {
-	padding: var(--space-1);
-}
 .package,
 .sectionBody,
 .volume,
@@ -43,14 +40,16 @@
 	flex: 1;
 	min-width: 0;
 }
-.package h2,
 .stack h2 {
-	font-size: var(--text-18);
+	font-size: var(--text-20);
+	font-weight: 700;
 	line-height: 1.4;
 }
+.package h2,
 .package h3,
 .stats strong {
 	font-size: var(--text-16);
+	font-weight: 700;
 	line-height: 1.4;
 }
 .package p,
@@ -97,6 +96,8 @@
 .warning,
 .previewToggle {
 	padding: 0;
+	min-height: var(--control-h);
+	font-size: var(--text-13);
 }
 .warning {
 	color: var(--color-on-surface-variant);
@@ -128,7 +129,7 @@
 	padding: var(--space-2) var(--space-5);
 }
 .chapter {
-	min-height: var(--space-6);
+	min-height: var(--row-h);
 	font-size: var(--text-14);
 }
 .cover,
@@ -190,9 +191,6 @@
 	.playerCover {
 		width: var(--space-7);
 		height: var(--space-8);
-	}
-	.summary {
-		min-height: var(--control-h-sm);
 	}
 	.divider {
 		padding-top: var(--space-2);

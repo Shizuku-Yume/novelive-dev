@@ -12,6 +12,9 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 	await onStudio(info, async (page, { workId, secondWorkId }, shot) => {
 		const ui = page.getByTestId('studio')
 		const board = page.getByTestId('chapter-board')
+		await expect(
+			board.getByRole('button', { name: /旧校舍走廊/ }),
+		).toHaveAccessibleName(/^第一章 旧校舍走廊/)
 		const panel = page.getByTestId('shell-session')
 		const close = async () => {
 			await page.keyboard.press('Escape')

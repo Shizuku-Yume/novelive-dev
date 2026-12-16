@@ -32,7 +32,6 @@ import {
 	RoleAvatar,
 	SectionLabel,
 	SegmentedTabs,
-	useToast,
 	WorkbenchPage,
 } from '../../kit'
 import type { LibrarySelection } from '../library'
@@ -84,7 +83,7 @@ export function SettingsPage(props: Props) {
 		return (
 			<WorkbenchPage title={t('设置')}>
 				<Pane>
-					<ReadingColumn width={760}>
+					<ReadingColumn width="form">
 						<Banner kind="error" action={<Restore onReset={onConfig} />}>
 							{configErrorLabel(config.configError.reason)}
 						</Banner>
@@ -141,12 +140,10 @@ function EditorBody({
 	const [addingProvider, setAddingProvider] = useState(false)
 	const [query, search] = useState('')
 	const [writerDraft, setWriterDraft] = useSettingsDraft('writer')
-	const toast = useToast()
 	const props: PreferencesProps = {
 		config,
 		save: async (patch) => {
 			onConfig(await updateConfig(patch))
-			toast(t('已保存'))
 		},
 	}
 	const crew: Entry[] = CREW_ROLE_IDS.map((role) => ({
@@ -289,7 +286,7 @@ function EditorBody({
 	const creatingBanner = creating ? (
 		<Banner
 			action={
-				<Button size="sm" icon={ArrowRight} onClick={back}>
+				<Button icon={ArrowRight} onClick={back}>
 					{t('返回新建作品')}
 				</Button>
 			}
@@ -359,7 +356,9 @@ function EditorBody({
 							{t('添加供应商')}
 						</Button>
 					) : (
-						<HeaderSaveActions />
+						<HeaderSaveActions
+							key={section === 'models' ? modelsTab : section}
+						/>
 					)}
 				</>
 			}
@@ -428,22 +427,13 @@ function EditorBody({
 					padding="default"
 					testId="settings-content"
 				>
-					<ReadingColumn
-						width={760}
-						className={[
-							s.stack,
-							section === 'workflow' ? s.workflowContent : s.formContent,
-							!local && current?.role ? s.roleContent : '',
-						].join(' ')}
-					>
-						{current?.role ? (
-							<div className={s.roleHeader}>
-								<RoleAvatar role={current.role} size="md" decorative />
-								<h2 className={s.title}>{current.label}</h2>
-							</div>
-						) : (
-							<h2 className={s.title}>{current?.label}</h2>
-						)}
+					<ReadingColumn width="form" className={s.formContent}>
+						<h2 className={s.title}>
+							{current?.role && (
+								<RoleAvatar role={current.role} size="sm" decorative />
+							)}
+							{current?.label}
+						</h2>
 						{section === 'general' && <General {...props} onReset={onConfig} />}
 						{section === 'advanced' && <Advanced {...props} />}
 						{section === 'about' && <About />}

@@ -85,18 +85,17 @@
 }
 
 .drawerHeader .drawerTitle {
-	font-size: var(--text-18);
+	font-size: var(--text-20);
+	font-weight: 700;
 	overflow-wrap: anywhere;
 }
 
 .drawerSubtitle {
 	margin: var(--space-px-2) 0 0;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.4;
 	color: var(--color-on-surface-variant);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 }
 
 .drawerScroll {

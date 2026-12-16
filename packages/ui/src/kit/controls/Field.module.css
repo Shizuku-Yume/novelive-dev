@@ -5,7 +5,7 @@
 }
 
 .fieldLabel {
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 500;
 	letter-spacing: 0.02em;
 	line-height: 1.2;
@@ -13,6 +13,6 @@
 }
 
 .hint {
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	color: var(--color-outline);
 }

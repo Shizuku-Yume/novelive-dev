@@ -100,7 +100,6 @@ export function References({
 					/>
 				))}
 				<Button
-					size="sm"
 					icon={ImagePlus}
 					className={forLook ? s.upload : undefined}
 					aria-expanded={show}
@@ -118,7 +117,6 @@ export function References({
 			{show && (
 				<>
 					<SegmentedTabs
-						size="sm"
 						items={[
 							{ value: 'other', label: t('设定') },
 							{ value: 'full_body', label: t('全身') },

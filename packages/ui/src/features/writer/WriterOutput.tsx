@@ -108,7 +108,6 @@ export function WriterOutput({
 	return (
 		<div className={s.inline}>
 			<Button
-				size="sm"
 				icon={Eye}
 				disabled={disabled}
 				onClick={() => void run('preview', true)}
@@ -116,7 +115,6 @@ export function WriterOutput({
 				{t('预览编排')}
 			</Button>
 			<Button
-				size="sm"
 				icon={Feather}
 				disabled={disabled}
 				onClick={() => void run('trial', true)}
@@ -184,7 +182,7 @@ export function WriterOutput({
 							{preview.length === 0 && <Banner>{t('没有可插入的内容')}</Banner>}
 							{preview.map(({ role, content, order }) => (
 								<div key={order} className={s.resultBox}>
-									<strong>
+									<strong className={s.title}>
 										{order} · {roles[role]}
 									</strong>
 									<div className={s.result}>{content}</div>
@@ -196,7 +194,7 @@ export function WriterOutput({
 						<div className={s.group} data-testid="trial">
 							<div className={s.inline}>
 								<RoleAvatar role={'writer' as const} size="sm" decorative />
-								<strong>{t('编剧')}</strong>
+								<strong className={s.title}>{t('编剧')}</strong>
 							</div>
 							{regex && (
 								<div className={s.resultBox}>

@@ -141,7 +141,21 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 					await shootMatrix(app, page, 'notifications-empty')
 				await page.keyboard.press('Escape')
 				await expect(page.getByTestId('shell-notifications')).toHaveCount(0)
-				await resizeV8Window(app, page, 1440, 900)
+				// 单边达到阈值不放大；跨过两条边后，导航和主题分段一起换档。
+				const current = sidebar.locator('a[aria-current="page"]')
+				for (const [width, height, wide] of [
+					[1679, 960, false],
+					[1680, 959, false],
+					[1680, 960, true],
+					[1440, 900, false],
+				] as const) {
+					await resizeV8Window(app, page, width, height)
+					await expect(sidebar).toHaveCSS('width', '248px')
+					await expect(current).toHaveCSS('height', wide ? '44px' : '40px')
+					await expect(current).toHaveCSS('font-size', wide ? '16px' : '14px')
+					await expect(bell).toHaveCSS('height', wide ? '36px' : '32px')
+					await expect(themeTabs).toHaveCSS('height', wide ? '40px' : '36px')
+				}
 				const content = page.getByTestId('shell-content-scroll')
 				expect(
 					await content.evaluate((el) => el.scrollHeight <= el.clientHeight),

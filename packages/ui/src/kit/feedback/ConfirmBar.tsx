@@ -53,13 +53,12 @@ export function ConfirmBar({
 			{extra}
 			<div className={styles.actions}>
 				{onCancel ? (
-					<Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+					<Button variant="ghost" disabled={busy} onClick={onCancel}>
 						{cancelLabel ?? t('取消')}
 					</Button>
 				) : null}
 				<Button
 					variant={danger ? 'danger' : 'primary'}
-					size="sm"
 					loading={busy}
 					disabled={confirmDisabled}
 					onClick={onConfirm}

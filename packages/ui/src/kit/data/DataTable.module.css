@@ -22,7 +22,7 @@
 }
 
 .table td {
-	height: var(--space-7);
+	height: var(--row-h);
 	font-size: var(--text-14);
 	padding: var(--space-2) var(--space-3);
 	border-bottom: 1px solid var(--hairline);

@@ -17,7 +17,7 @@
 }
 
 .label {
-	font-size: var(--text-13);
+	font-size: var(--text-14);
 	font-weight: 500;
 	color: var(--color-on-surface-variant);
 	min-width: 0;

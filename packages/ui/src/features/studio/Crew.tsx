@@ -61,13 +61,10 @@ export function Crew({ workId }: { workId: string }) {
 	return (
 		<div className={styles.crew}>
 			<Button
-				size="sm"
-				variant="unstyled"
+				variant="navigation"
 				icon={Clapperboard}
 				data-testid="open-studio"
-				data-active={onStudio ? 'true' : undefined}
 				aria-current={onStudio ? 'page' : undefined}
-				className={styles.heading}
 				onClick={() => go('/studio')}
 			>
 				{t('制作台')}

@@ -1,10 +1,3 @@
-.link {
-	display: flex;
-	justify-content: flex-start;
-	width: 100%;
-	color: var(--color-on-surface-variant);
-}
-.link[aria-current="page"],
 .entry[aria-pressed="true"] {
 	background: var(--color-secondary-container);
 	color: var(--color-on-secondary-container);
@@ -20,9 +13,6 @@
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.main {
-	gap: var(--space-3);
-}
 .index {
 	gap: var(--space-2);
 }
@@ -34,19 +24,22 @@
 .main h3,
 .side h3,
 .index > h3,
-.index > section > h3,
-.index > nav > h3 {
-	color: var(--color-on-surface-variant);
-	font-size: var(--text-13);
-	font-weight: 500;
+.index > :where(section, nav) > h3 {
+	color: var(--color-on-surface);
+	font-size: var(--text-16);
+	font-weight: 700;
 	margin: 0 0 var(--space-2);
 }
+.index > h3,
+.index > :where(section, nav) > h3 {
+	padding-inline: var(--space-3);
+}
 .main h2 {
-	font-size: var(--text-24);
+	font-size: var(--text-20);
 	font-weight: 700;
 	margin: 0;
 }
-.main p {
+.main > p {
 	margin: 0;
 	line-height: 1.75;
 }
@@ -88,9 +81,11 @@
 	display: flex;
 	width: 100%;
 	min-width: 0;
+	min-height: var(--row-h);
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-3);
+	padding: var(--space-2) var(--space-3);
+	font-size: var(--text-14);
 	border-radius: var(--radius-control);
 	text-align: start;
 	color: var(--color-on-surface);
@@ -159,16 +154,12 @@
 	align-items: flex-start;
 	min-width: 0;
 }
-.side {
-	gap: var(--space-4);
-	font-size: var(--text-13);
-}
 .mediaRow > .side {
 	display: contents;
 }
 @media (max-height: 800px) {
 	.main {
-		gap: var(--space-2);
+		gap: var(--space-3);
 	}
 	.art .hero [data-zoom-cap] [data-zoom-img] {
 		max-height: calc(var(--image-location-max-h) - var(--space-6));
@@ -177,11 +168,24 @@
 
 .cutoff {
 	display: flex;
+	min-height: var(--row-h);
+	border-radius: var(--radius-control);
+	text-align: start;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-2);
 	padding: var(--space-2) var(--space-3);
-	font-size: var(--text-13);
+	font-size: var(--text-14);
+}
+.cutoff:hover {
+	background: var(--accent-wash);
+}
+.rangeIcon {
+	flex: none;
+}
+.main > .cutoff {
+	align-self: flex-start;
+	margin-inline-start: calc(-1 * var(--space-3));
 }
 .cutoff small {
 	display: block;

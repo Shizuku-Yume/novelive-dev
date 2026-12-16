@@ -16,7 +16,6 @@ import {
 	type PopoverProps,
 	Skeleton,
 	StandardPage,
-	StatusWord,
 	WorkCover,
 } from '../../kit'
 import type { LibrarySelection } from '../library'
@@ -344,6 +343,7 @@ export function AlertTarget({
 				<Group workId={workId} groupId={groupId} />
 			) : status ? (
 				<EmptyState
+					placement="page"
 					icon={Bell}
 					title={labels[status]}
 					text={t('这条通知无需再次处理，可到制作台查看最新进展。')}
@@ -371,7 +371,14 @@ function Group({ workId, groupId }: { workId: string; groupId: string }) {
 		return <ErrorNotice error={{ message: humanizeError(error).message }} />
 	if (!data) return <Skeleton />
 	const pending = data.targets.filter((x) => x.decision === 'pending')
-	if (!pending.length) return <StatusWord>{t('这组候选图已处理。')}</StatusWord>
+	if (!pending.length)
+		return (
+			<EmptyState
+				placement="page"
+				icon={Bell}
+				title={t('这组候选图已处理。')}
+			/>
+		)
 	return (
 		<>
 			{pending.map((target, n) => {

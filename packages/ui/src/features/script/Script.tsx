@@ -2,6 +2,7 @@ import type { DraftContent } from '@novelive/creator/contract'
 import {
 	Check,
 	Columns2,
+	FileText,
 	ListChecks,
 	MessageCircle,
 	PlayCircle,
@@ -16,6 +17,7 @@ import { humanizeError } from '../../format/errors'
 import {
 	Button,
 	ChapterNav,
+	EmptyState,
 	ErrorNotice,
 	IconButton,
 	Pane,
@@ -133,7 +135,11 @@ function Book({ workId, back }: { workId: string; back: () => void }) {
 				{error ? (
 					<ErrorNotice error={{ message: error }} />
 				) : series ? (
-					<p>{t('还没有章节，请先整理目录。')}</p>
+					<EmptyState
+						placement="page"
+						icon={FileText}
+						text={t('还没有章节，请先整理目录。')}
+					/>
 				) : (
 					<Skeleton />
 				)}
@@ -936,14 +942,16 @@ function Page({
 				}}
 			/>
 			<Pane viewportTestId="script-viewport" contentClassName={s.editor}>
+				{!active && (
+					<EmptyState
+						placement="page"
+						icon={FileText}
+						text={t('本章还没有剧本。请先在制作台完成编剧。')}
+						actions={<Button onClick={back}>{t('返回制作台')}</Button>}
+					/>
+				)}
 				<ReadingColumn width={820}>
 					{error && <ErrorNotice error={{ message: error }} />}
-					{!active && (
-						<div className={s.stack}>
-							<p>{t('本章还没有剧本。请先在制作台完成编剧。')}</p>
-							<Button onClick={back}>{t('返回制作台')}</Button>
-						</div>
-					)}
 					<div
 						className={s.chapter}
 						data-inline-scenes={split || !!rewrite}
@@ -964,7 +972,6 @@ function Page({
 										{t('第 {{n}} 场', { n: index + 1 })} · {scene.title}
 									</h2>
 									<Button
-										size="sm"
 										icon={Sparkles}
 										variant="ghost"
 										onClick={() => start(scene)}
@@ -972,7 +979,6 @@ function Page({
 										{t('改写本场')}
 									</Button>
 									<Button
-										size="sm"
 										icon={MessageCircle}
 										variant="ghost"
 										onClick={() => discuss(scene)}

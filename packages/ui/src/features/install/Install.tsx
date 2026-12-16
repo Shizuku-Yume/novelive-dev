@@ -15,6 +15,7 @@ import {
 	Button,
 	Card,
 	Checkbox,
+	EmptyState,
 	FileDrop,
 	IconButton,
 	SegmentedTabs,
@@ -141,7 +142,6 @@ function PackageWork({
 			<Button
 				variant="unstyled"
 				className={s.disclosure}
-				size="sm"
 				icon={open ? ChevronDown : ChevronRight}
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
@@ -310,14 +310,40 @@ export function Install({
 			onBack={back}
 			testId="install-page"
 		>
-			<div className={packs.length ? s.layout : s.empty}>
-				<section className={s.stack}>
-					{packs.length > 0 && (
+			{!packs.length ? (
+				<EmptyState
+					placement="page"
+					visual={
+						<div className={s.empty}>
+							<FileDrop
+								className={s.dropZone}
+								title={
+									<strong className={s.dropTitle}>
+										{t('拖入作品包，或点击选择文件')}
+									</strong>
+								}
+								description={
+									<span className={s.dropMeta}>
+										{t('支持同时选择多个 .novelive 文件')}
+									</span>
+								}
+								accept=".novelive"
+								disabled={busy}
+								icon={<PackageOpen size={32} strokeWidth={1.8} />}
+								onPick={async () => add(await choose())}
+								onFiles={(files) => void add(files.map(pathFor))}
+							/>
+							{error && <p role="alert">{error}</p>}
+						</div>
+					}
+				/>
+			) : (
+				<div className={s.layout}>
+					<section className={s.stack}>
 						<div className={s.heading}>
 							<h2>{t('包内作品')}</h2>
 							<Button
 								disabled={busy}
-								size="sm"
 								icon={Plus}
 								onClick={async () => add(await choose())}
 							>
@@ -325,89 +351,67 @@ export function Install({
 							</Button>
 							<Button
 								disabled={busy}
-								size="sm"
 								icon={FolderOpen}
 								onClick={async () => add(await choose(), true)}
 							>
 								{t('重新选择')}
 							</Button>
 						</div>
-					)}
-					{!packs.length && (
-						<FileDrop
-							className={s.dropZone}
-							title={
-								<strong className={s.dropTitle}>
-									{t('拖入作品包，或点击选择文件')}
-								</strong>
-							}
-							description={
-								<span className={s.dropMeta}>
-									{t('支持同时选择多个 .novelive 文件')}
-								</span>
-							}
-							accept=".novelive"
-							disabled={busy}
-							icon={<PackageOpen size={32} strokeWidth={1.8} />}
-							onPick={async () => add(await choose())}
-							onFiles={(files) => void add(files.map(pathFor))}
-						/>
-					)}
-					{!packs.length && error && <p role="alert">{error}</p>}
-					{packs.map((p) => (
-						<Card key={p.path} padding="none" className={s.pack}>
-							<div className={s.name}>
-								<PackageOpen size={16} strokeWidth={1.8} />
-								<strong className={s.fill} title={p.path}>
-									{p.path.split(/[\\/]/).pop()}
-								</strong>
-								<span className={s.packCount}>
-									{p.done
-										? t('已完成')
-										: p.preview &&
-											t('{{count}} 部作品', { count: p.preview.works.length })}
-								</span>
-								<IconButton
-									icon={X}
-									disabled={busy}
-									label={t('移除')}
-									onClick={() => setPacks(packs.filter((item) => item !== p))}
-								/>
-							</div>
-							{p.error && (
-								<div role="alert">
-									{p.error === 'unsupported_reader' ||
-									p.error === 'unsupported_format'
-										? t('不支持这个版本的作品包')
-										: t('无法查验作品包，请检查文件后重试')}
-									<Button disabled={busy} onClick={() => add([p.path])}>
-										{t('重试')}
-									</Button>
+						{packs.map((p) => (
+							<Card key={p.path} padding="none" className={s.pack}>
+								<div className={s.name}>
+									<PackageOpen size={16} strokeWidth={1.8} />
+									<strong className={s.fill} title={p.path}>
+										{p.path.split(/[\\/]/).pop()}
+									</strong>
+									<span className={s.packCount}>
+										{p.done
+											? t('已完成')
+											: p.preview &&
+												t('{{count}} 部作品', {
+													count: p.preview.works.length,
+												})}
+									</span>
+									<IconButton
+										icon={X}
+										disabled={busy}
+										label={t('移除')}
+										onClick={() => setPacks(packs.filter((item) => item !== p))}
+									/>
 								</div>
-							)}
-							{p.preview?.works.map((w) => (
-								<PackageWork
-									key={w.work.workId}
-									work={w}
-									checked={p.approved.has(w.work.workId)}
-									project={project}
-									locked={busy || !!p.done}
-									change={(next) => {
-										const approved = new Set(p.approved)
-										if (next) approved.add(w.work.workId)
-										else approved.delete(w.work.workId)
-										setPacks(
-											packs.map((item) =>
-												item === p ? { ...item, approved } : item,
-											),
-										)
-									}}
-								/>
-							))}
-						</Card>
-					))}
-				</section>
-				{packs.length > 0 && (
+								{p.error && (
+									<div role="alert">
+										{p.error === 'unsupported_reader' ||
+										p.error === 'unsupported_format'
+											? t('不支持这个版本的作品包')
+											: t('无法查验作品包，请检查文件后重试')}
+										<Button disabled={busy} onClick={() => add([p.path])}>
+											{t('重试')}
+										</Button>
+									</div>
+								)}
+								{p.preview?.works.map((w) => (
+									<PackageWork
+										key={w.work.workId}
+										work={w}
+										checked={p.approved.has(w.work.workId)}
+										project={project}
+										locked={busy || !!p.done}
+										change={(next) => {
+											const approved = new Set(p.approved)
+											if (next) approved.add(w.work.workId)
+											else approved.delete(w.work.workId)
+											setPacks(
+												packs.map((item) =>
+													item === p ? { ...item, approved } : item,
+												),
+											)
+										}}
+									/>
+								))}
+							</Card>
+						))}
+					</section>
 					<Card className={s.aside}>
 						<h2>{t('导入方式')}</h2>
 						<SegmentedTabs
@@ -501,8 +505,8 @@ export function Install({
 							</Button>
 						)}
 					</Card>
-				)}
-			</div>
+				</div>
+			)}
 		</StandardPage>
 	)
 }

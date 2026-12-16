@@ -176,8 +176,7 @@ export function V8Shell({
 						{nav.map(({ path, label, icon: Icon }) => (
 							<ButtonLink
 								key={path}
-								className={styles.navButton}
-								variant="unstyled"
+								variant="navigation"
 								aria-current={pathname === path ? 'page' : undefined}
 								to={path}
 								onClick={remember}

@@ -62,6 +62,7 @@ import {
 	ButtonLink,
 	EmptyState,
 	ErrorNotice,
+	Pane,
 	StageShell,
 	StageSurface,
 	useToast,
@@ -1198,9 +1199,10 @@ function Playback({
 				</div>
 			)}
 			{unplayable && (
-				<div className="play-player-error">
-					<div className="play-player-error-card nl-scroll-hidden">
+				<div className="play-player-empty">
+					<Pane>
 						<EmptyState
+							placement="page"
 							icon={Hourglass}
 							title={
 								unplayable === 'chapter'
@@ -1243,7 +1245,7 @@ function Playback({
 								</>
 							}
 						/>
-					</div>
+					</Pane>
 				</div>
 			)}
 			{loadError && (

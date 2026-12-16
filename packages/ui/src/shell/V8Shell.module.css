@@ -130,29 +130,6 @@
 	color: var(--color-on-surface-variant);
 }
 
-.navButton {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	min-block-size: var(--shell-nav-row);
-	padding-inline: var(--space-3);
-	border-radius: var(--radius-inset);
-	color: var(--color-on-surface-variant);
-	font-weight: 500;
-	text-decoration: none;
-}
-
-.navButton[aria-current] {
-	color: var(--color-on-surface);
-	font-weight: 700;
-}
-
-.navButton:hover:not([aria-current]) {
-	background-color: var(--accent-wash);
-}
-
 .footer {
 	flex: none;
 	gap: var(--space-2);
@@ -239,18 +216,8 @@
 		gap: var(--space-1);
 	}
 
-	.currentWork > [data-work-links] > div {
-		display: contents;
-	}
-
 	.sectionLabel {
 		padding: 0 var(--space-2);
-	}
-
-	.navButton {
-		padding-inline: var(--space-1);
-		gap: var(--space-1);
-		font-size: var(--text-12);
 	}
 
 	.workCard {

@@ -79,7 +79,7 @@ export function SettingsScreen({
 					? t('{{ms}} 毫秒/字', { ms: settings.textMillisecondsPerCharacter })
 					: t('即时'),
 			)}
-			{sliderRow(t('字号'), 'fontSize', 15, 48, 1, `${settings.fontSize}px`)}
+			{sliderRow(t('字号'), 'fontSize', 12, 48, 1, `${settings.fontSize}px`)}
 			{sliderRow(
 				t('对话框不透明度'),
 				'dialogueOpacity',

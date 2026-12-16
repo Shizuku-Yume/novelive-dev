@@ -12,6 +12,7 @@ import {
 	Card,
 	ConfirmDialog,
 	CREW_ROLE_META,
+	EmptyState,
 	ErrorNotice,
 	IconButton,
 	ProgressMeter,
@@ -124,7 +125,6 @@ function QueueRow({
 		run(() => queueCommand('crew.prioritize', { workId, preemptActive }))
 	const stop = (
 		<Button
-			size="sm"
 			icon={CircleStop}
 			disabled={busy}
 			onClick={() => run(() => queueCommand('crew.stop', { workId }))}
@@ -162,11 +162,7 @@ function QueueRow({
 						<span className={styles.warn}>
 							{t('请求结果不明')} · {subject}
 						</span>
-						<Button
-							size="sm"
-							disabled={busy}
-							onClick={() => setConfirm(requestKey)}
-						>
+						<Button disabled={busy} onClick={() => setConfirm(requestKey)}>
 							{t('核对并重试')}
 						</Button>
 						<ConfirmDialog
@@ -329,7 +325,6 @@ function QueueRow({
 				)}
 				{row.resumeAction ? (
 					<Button
-						size="sm"
 						icon={Play}
 						disabled={busy}
 						onClick={() => run(() => queueCommand('crew.resume', { workId }))}
@@ -341,7 +336,6 @@ function QueueRow({
 						{canMoveNext && (
 							<Button
 								variant="ghost"
-								size="sm"
 								disabled={busy}
 								onClick={() => prioritize(false)}
 							>
@@ -349,7 +343,6 @@ function QueueRow({
 							</Button>
 						)}
 						<Button
-							size="sm"
 							title={t('中止当前制作，保留成果，原作品回到队列')}
 							disabled={busy}
 							onClick={() => prioritize(true)}
@@ -358,7 +351,7 @@ function QueueRow({
 						</Button>
 					</>
 				) : (
-					<Button icon={ChevronRight} size="sm" disabled={!info} onClick={go}>
+					<Button icon={ChevronRight} disabled={!info} onClick={go}>
 						{failed ? t('去处理') : t('制作台')}
 					</Button>
 				)}
@@ -443,6 +436,16 @@ export function QueuePage({
 				<ErrorNotice error={{ message: snapshot.error.message }} />
 			) : !queue ? (
 				<Skeleton />
+			) : !queue.entries.length ? (
+				<>
+					{error && <ErrorNotice error={{ message: error.message }} />}
+					<EmptyState
+						placement="page"
+						icon={Moon}
+						title={queue.slotState === 'idle' ? t('制作组空闲') : undefined}
+						text={t('没有排队的作品')}
+					/>
+				</>
 			) : (
 				<div className={styles.sections}>
 					{error && <ErrorNotice error={{ message: error.message }} />}
@@ -454,9 +457,6 @@ export function QueuePage({
 						<Card className={styles.idle} padding="none">
 							<Moon size={16} aria-hidden="true" />
 							<strong>{t('制作组空闲')}</strong>
-							{!queue.entries.length && (
-								<span className={styles.dim}>{t('没有排队的作品')}</span>
-							)}
 						</Card>
 					) : null}
 					{waiting.length > 0 && (

@@ -33,7 +33,6 @@ import {
 	Textarea,
 	TextInput,
 	Toggle,
-	useToast,
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { call } from './api'
@@ -92,6 +91,7 @@ function fieldRenderer({ config, work, draft, set }: FieldProps) {
 		if (!work)
 			return (
 				<KvRow
+					className={s.formRow}
 					label={label}
 					labelWidth="wide"
 					align={key === 'requirements' ? 'start' : 'center'}
@@ -101,6 +101,7 @@ function fieldRenderer({ config, work, draft, set }: FieldProps) {
 			)
 		return (
 			<FollowGlobalField
+				className={s.formRow}
 				key={key}
 				testId={'work-' + key}
 				label={label}
@@ -278,8 +279,6 @@ function useWork(workId: string, section: 'work' | 'appearance') {
 		if (work) update({ patch, revision: pending?.revision ?? work.revision })
 	}
 	const reset = () => update(undefined)
-	const { t } = useTranslation('settings')
-	const toast = useToast()
 	useEffect(() => {
 		void call('workSettings.get', { workId }).then(load)
 	}, [workId])
@@ -292,7 +291,6 @@ function useWork(workId: string, section: 'work' | 'appearance') {
 			})
 			load(saved)
 			finishWorkSave(workId, pending, saved.revision)
-			toast(t('已保存'))
 		}
 	}
 	return { work, draft, set, reset, save, load }
@@ -379,7 +377,7 @@ export function WorkPreferences({
 	return (
 		<>
 			<Group>
-				<KvRow label={t('作品名称')} labelWidth="wide">
+				<KvRow className={s.formRow} label={t('作品名称')} labelWidth="wide">
 					<TextInput
 						aria-label={t('作品名称')}
 						value={title ?? book.title}
@@ -392,7 +390,7 @@ export function WorkPreferences({
 					/>
 				</KvRow>
 				{presets && presets.presets.length > 0 && (
-					<KvRow label={t('编剧预设')} labelWidth="wide">
+					<KvRow className={s.formRow} label={t('编剧预设')} labelWidth="wide">
 						<Select
 							aria-label={t('编剧预设')}
 							value={preset ?? presets.overrideId ?? ''}
@@ -526,7 +524,7 @@ export function WorkAppearance({
 				)}
 			</Group>
 			<Group title={t('作品外观')}>
-				<KvRow label={t('主色')} labelWidth="wide">
+				<KvRow className={s.formRow} label={t('主色')} labelWidth="wide">
 					<div className={s.between}>
 						<div className={s.inline}>
 							<ColorInput
@@ -644,6 +642,7 @@ export function WorkRules({ workId }: { workId: string }) {
 		return (
 			<div key={rule.ruleId} data-testid={edit ? 'learned-rule' : 'work-rule'}>
 				<ListRow
+					className={s.ruleRow}
 					title={<span className={s.lines}>{rule.text}</span>}
 					subtitle={[
 						label(rule.role),
@@ -657,7 +656,6 @@ export function WorkRules({ workId }: { workId: string }) {
 						<div className={s.inline}>
 							{edit && (
 								<Button
-									size="sm"
 									variant="ghost"
 									disabled={busy}
 									onClick={() => {
@@ -720,7 +718,6 @@ export function WorkRules({ workId }: { workId: string }) {
 		<>
 			<div className={s.between}>
 				<SegmentedTabs
-					size="sm"
 					ariaLabel={t('规则范围')}
 					value={scopeFilter}
 					onChange={setScopeFilter}

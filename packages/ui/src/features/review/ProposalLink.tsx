@@ -21,7 +21,6 @@ export function ProposalLink({
 	const { workId, proposalId } = decision
 	return (
 		<Button
-			size="sm"
 			variant="ghost"
 			icon={MessageSquareText}
 			disabled={draft.busy || !draft.content}

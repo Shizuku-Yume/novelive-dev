@@ -1,5 +1,5 @@
 /* K4 影响预览：sunken 容器（--radius-card + 1px hairline）+ hairline 分隔行；
-   行内标题/类型标签/明细/受影响量在左，逐项处置 SegmentedTabs(sm) 在右，窄行换行。 */
+   行内标题/类型标签/明细/受影响量在左，逐项处置 SegmentedTabs 在右，窄行换行。 */
 
 .root {
 	display: flex;
@@ -38,6 +38,8 @@
 
 .empty {
 	padding-block: var(--space-3);
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
 }
 
 /* ---- 分隔行 ---- */
@@ -51,6 +53,7 @@
 
 .row {
 	display: flex;
+	min-height: var(--row-h);
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2) var(--space-4);
@@ -64,7 +67,7 @@
 /* ---- 左槽：标题 + 类型标签 / 明细 / 受影响量 ---- */
 .body {
 	display: flex;
-	flex: 1;
+	flex: 1 1 var(--pane-w-240);
 	flex-direction: column;
 	gap: var(--space-1);
 	min-width: 0;
@@ -72,6 +75,7 @@
 
 .titleRow {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
 	min-width: 0;
@@ -86,7 +90,7 @@
 
 .detail {
 	margin: 0;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.6;
 	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;

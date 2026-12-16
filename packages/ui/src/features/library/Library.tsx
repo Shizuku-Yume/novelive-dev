@@ -16,6 +16,7 @@ import {
 	ConfirmDialog,
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
+	EmptyState,
 	ExpandableSearch,
 	IconButton,
 	RoleAvatar,
@@ -343,9 +344,6 @@ export function Library({
 			title={t('书库')}
 			testId="library-page"
 			scrollTestId="shell-content-scroll"
-			contentClassName={
-				empty && store.status === 'ready' ? styles.emptyContent : undefined
-			}
 			actions={
 				!empty && (
 					<>
@@ -379,44 +377,49 @@ export function Library({
 					</Button>
 				</div>
 			) : empty ? (
-				<section className={styles.empty}>
-					<ul className={styles.roles}>
-						{CREW_ROLE_IDS.map((role) => (
-							<li key={role}>
-								<RoleAvatar
-									role={role}
-									size="lg"
-									decorative
-									className={styles.avatar}
-								/>
-								<span>{CREW_ROLE_META[role].label}</span>
-							</li>
-						))}
-					</ul>
-					<h2>
-						{hasModel ? t('制作组已就位') : t('接上模型，制作组就能开工')}
-					</h2>
-					{!hasModel && <p>{t('只想游玩？导入作品包就能开始，无需模型。')}</p>}
-					<div className={styles.actions}>
-						{hasModel ? (
-							createButton
-						) : (
-							<Button
-								icon={Settings}
-								variant={play ? 'secondary' : 'primary'}
-								onClick={() => go('/settings/models')}
-							>
-								{t('前往模型设置')}
-							</Button>
-						)}
-						{importButton}
-					</div>
-				</section>
+				<EmptyState
+					placement="page"
+					visual={
+						<ul className={styles.roles}>
+							{CREW_ROLE_IDS.map((role) => (
+								<li key={role}>
+									<RoleAvatar
+										role={role}
+										size="lg"
+										decorative
+										className={styles.avatar}
+									/>
+									<span>{CREW_ROLE_META[role].label}</span>
+								</li>
+							))}
+						</ul>
+					}
+					title={hasModel ? t('制作组已就位') : t('接上模型，制作组就能开工')}
+					text={
+						hasModel ? undefined : t('只想游玩？导入作品包就能开始，无需模型。')
+					}
+					actions={
+						<>
+							{hasModel ? (
+								createButton
+							) : (
+								<Button
+									icon={Settings}
+									variant={play ? 'secondary' : 'primary'}
+									onClick={() => go('/settings/models')}
+								>
+									{t('前往模型设置')}
+								</Button>
+							)}
+							{importButton}
+						</>
+					}
+				/>
 			) : (
 				<div className={styles.stack}>
 					<div className={styles.shelfHead}>
 						{recentCount > 0 && (
-							<section className={styles.latest}>
+							<section>
 								<div className={styles.lineup}>
 									<h2>{t('最近打开')}</h2>
 									<div className={styles.arrows}>
@@ -502,7 +505,6 @@ export function Library({
 							/>
 							<Button
 								icon={ListChecks}
-								size="sm"
 								variant="ghost"
 								onClick={() => (multi ? clear() : manage(true))}
 							>
@@ -604,13 +606,15 @@ export function Library({
 						</>
 					)}
 					{!filtered.length && (packages || !store.unreadable.length) && (
-						<p>
-							{term
-								? t('没有匹配的作品')
-								: packages
-									? t('尚未导入作品包')
-									: t('尚未创建工程')}
-						</p>
+						<EmptyState
+							text={
+								term
+									? t('没有匹配的作品')
+									: packages
+										? t('尚未导入作品包')
+										: t('尚未创建工程')
+							}
+						/>
 					)}
 				</div>
 			)}

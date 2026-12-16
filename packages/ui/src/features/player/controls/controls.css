@@ -261,7 +261,7 @@
 
 .play-page-header h1 {
 	margin-top: var(--space-2);
-	font-size: var(--text-24);
+	font-size: var(--text-20);
 	font-weight: 700;
 	line-height: 1.4;
 }
@@ -285,6 +285,7 @@
 
 .play-focus-initial {
 	display: flex;
+	min-height: var(--control-h);
 	flex: none;
 	align-items: center;
 	gap: var(--space-1);
@@ -302,7 +303,7 @@
 }
 
 .play-pane-content {
-	padding: var(--space-px-20) var(--space-1) var(--space-8);
+	padding: var(--space-5) var(--space-1);
 }
 
 .play-menu {
@@ -313,11 +314,12 @@
 .play-menu-row {
 	display: flex;
 	align-items: center;
-	gap: var(--space-px-14);
-	padding: var(--space-3) var(--space-px-10);
+	min-height: var(--row-h);
+	gap: var(--space-3);
+	padding: var(--space-2) var(--space-3);
 	border-radius: var(--radius-inset);
 	text-align: left;
-	font-size: var(--text-16);
+	font-size: var(--text-14);
 	font-weight: 500;
 }
 
@@ -349,15 +351,11 @@ button.play-menu-row:hover:not(:disabled),
 }
 
 .play-menu-secondary .play-menu-row {
-	font-size: var(--text-14);
+	font-size: var(--text-13);
 }
 
 .play-control-icon {
 	flex: none;
-}
-
-.play-chapters {
-	padding-inline: var(--space-1);
 }
 
 img.play-chapter-thumb {
@@ -368,18 +366,12 @@ img.play-chapter-thumb {
 }
 
 /* 设置读数与滑轨分栏，实际毫秒值不替换滑杆的慢→快方向。 */
-.play-settings {
-	display: grid;
-	gap: var(--space-3);
-}
-
 .play-setting-row {
 	display: flex;
 	align-items: center;
 	gap: var(--space-4);
-	min-height: var(--chapter-row-h);
-	font-size: var(--text-13);
-	color: var(--color-on-surface-variant);
+	min-height: var(--form-row-h);
+	font-size: var(--text-14);
 }
 
 .play-setting-row + .play-setting-row {
@@ -397,6 +389,8 @@ img.play-chapter-thumb {
 
 .play-setting-value {
 	flex: none;
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
 	width: calc(var(--space-px-44) * 2);
 	text-align: right;
 	font-variant-numeric: tabular-nums;
@@ -408,6 +402,7 @@ img.play-chapter-thumb {
 }
 
 .play-history-navigation .play-action {
+	min-height: var(--control-h);
 	padding: var(--space-2) var(--space-px-6);
 	font-size: var(--text-13);
 }
@@ -417,10 +412,9 @@ img.play-chapter-thumb {
 }
 
 .play-history-chapter {
-	margin: var(--space-px-20) 0 var(--space-px-6);
-	color: var(--color-on-surface-variant);
-	font-size: var(--text-12);
-	font-weight: 500;
+	margin: var(--space-5) 0 var(--space-2);
+	font-size: var(--text-16);
+	font-weight: 700;
 }
 
 .play-history-row {
@@ -456,19 +450,19 @@ img.play-chapter-thumb {
 
 .play-saves h3 {
 	font-size: var(--text-16);
+	font-weight: 700;
 	line-height: 1.4;
 }
 
 .play-save-grid {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--space-4);
-	align-items: start;
-	line-height: 1.6;
+	grid-auto-rows: 1fr;
+	gap: var(--space-3) var(--space-4);
 	font-size: var(--text-13);
 }
 
-.play-save-grid article {
+.play-save-slot {
 	min-width: 0;
 }
 
@@ -513,19 +507,20 @@ img.play-chapter-thumb {
 
 .play-save-title {
 	display: block;
+	font-size: var(--text-14);
 	text-overflow: ellipsis;
 	overflow: hidden;
 	white-space: nowrap;
 }
 
-.play-save-grid time {
+.play-saves time {
 	display: block;
+	font-size: var(--text-12);
 	font-variant-numeric: tabular-nums;
 	color: var(--color-on-surface-variant);
 }
 
 .play-save-actions,
-.play-empty-slots,
 .play-save-pages {
 	display: flex;
 	align-items: center;
@@ -537,6 +532,48 @@ img.play-chapter-thumb {
 	margin-top: var(--space-px-6);
 }
 
+.play-save-slot.play-new-save {
+	min-height: 100%;
+}
+
+.play-new-save strong {
+	font-size: var(--text-14);
+	color: var(--color-on-surface);
+}
+
+.play-quick-save {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: var(--space-4);
+}
+
+.play-quicksave-strip {
+	display: grid;
+	grid-template-columns: var(--tile-expression) minmax(0, 1fr) auto;
+	column-gap: var(--space-4);
+	align-items: center;
+}
+
+.play-quicksave-strip .play-save-thumb {
+	grid-row: 1 / 3;
+	margin: 0;
+}
+
+.play-quicksave-strip .play-save-actions {
+	grid-row: 1 / 3;
+	grid-column: 3;
+	margin: 0;
+}
+
+.play-quick-save .play-new-save {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: auto;
+	min-height: var(--row-h);
+}
+
 .play-save-pages {
 	justify-content: center;
 	gap: var(--space-2);
@@ -546,10 +583,10 @@ img.play-chapter-thumb {
 	display: grid;
 	place-items: center;
 	min-width: var(--control-h);
-	min-height: var(--icon-btn-size);
+	min-height: var(--control-h);
 	padding-inline: var(--space-px-10);
 	border-radius: var(--radius-control);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 500;
 }
 
@@ -571,6 +608,19 @@ img.play-chapter-thumb {
 		left: 4%;
 		right: 4%;
 		flex-wrap: wrap;
+	}
+
+	.play-quick-save {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.play-quicksave-strip {
+		grid-template-columns: var(--tile-expression) minmax(0, 1fr);
+	}
+
+	.play-quicksave-strip .play-save-actions {
+		grid-column: 1 / -1;
+		grid-row: auto;
 	}
 
 	.play-save-grid {

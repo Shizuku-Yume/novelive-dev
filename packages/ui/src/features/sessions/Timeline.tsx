@@ -57,7 +57,6 @@ function ReviewNotes({
 					</Collapse>
 					<Button
 						variant="ghost"
-						size="sm"
 						aria-expanded={expanded}
 						onClick={() => setExpanded(!expanded)}
 					>
@@ -196,7 +195,6 @@ function DecisionResult({ result }: { result: Receipt }) {
 				</div>
 			)}
 			<Button
-				size="sm"
 				variant="ghost"
 				onClick={() => {
 					closeWork(workId)
@@ -366,9 +364,7 @@ function Proposal({
 						{error && (
 							<>
 								<ErrorNotice error={{ message: error }} />
-								<Button size="sm" onClick={() => retry((n) => n + 1)}>
-									{t('重试')}
-								</Button>
+								<Button onClick={() => retry((n) => n + 1)}>{t('重试')}</Button>
 							</>
 						)}
 						{approval && !selection && (
@@ -417,7 +413,6 @@ function Proposal({
 							{decision.allowedActions.map((action) => (
 								<Button
 									key={action}
-									size="sm"
 									variant={action === 'approve' ? 'primary' : 'secondary'}
 									disabled={
 										busy ||
@@ -517,7 +512,7 @@ export function Timeline({
 			sender: 'system',
 			slot: (
 				<div className={s.moreRow}>
-					<Button variant="ghost" size="sm" onClick={more}>
+					<Button variant="ghost" onClick={more}>
 						{t('加载较早消息')}
 					</Button>
 				</div>
@@ -660,7 +655,6 @@ export function Timeline({
 								err.actions.includes('open_settings') ||
 								err.actions.includes('switch_model')) && (
 								<Button
-									size="sm"
 									onClick={
 										err?.code === 'rate_limited'
 											? () => {
@@ -691,7 +685,6 @@ export function Timeline({
 							{reviewChapter && (
 								<Button
 									variant="primary"
-									size="sm"
 									onClick={() => {
 										closeWork(workId)
 										go('/script', {
@@ -728,7 +721,6 @@ export function Timeline({
 			!(card && card.kind !== 'proposal') ? (
 				<Button
 					variant="ghost"
-					size="sm"
 					icon={Quote}
 					onClick={() =>
 						quote({

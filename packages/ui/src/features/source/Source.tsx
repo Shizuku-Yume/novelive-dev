@@ -135,16 +135,14 @@ export function DocumentNav() {
 	const go = useNavigate()
 	const { pathname } = useLocation()
 	return (
-		<div className={s.links}>
+		<>
 			{[
 				{ path: '/source', icon: BookOpen, label: t('原文') },
 				{ path: '/script', icon: NotebookPen, label: t('剧本') },
 			].map(({ path, icon, label }) => (
 				<Button
 					key={path}
-					className={s.navButton}
-					size="sm"
-					variant="ghost"
+					variant="navigation"
 					icon={icon}
 					aria-current={path === pathname ? 'page' : undefined}
 					onClick={() => go(path)}
@@ -152,7 +150,7 @@ export function DocumentNav() {
 					{label}
 				</Button>
 			))}
-		</div>
+		</>
 	)
 }
 export function Source({

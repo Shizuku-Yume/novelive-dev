@@ -1,0 +1,9 @@
+
+Running 2 tests using 1 worker
+
+(node:635327) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/sessions.spec.ts:8:1 › C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执按会话归属 (24.2s)
+  ✓  2 tests/e2e-v8/studio.spec.ts:9:1 › C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回执 (27.5s)
+
+  2 passed (52.6s)

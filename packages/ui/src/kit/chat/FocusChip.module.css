@@ -8,21 +8,19 @@
 	border-radius: var(--radius-tag);
 	background: var(--color-surface-container-low);
 	color: var(--color-on-surface-variant);
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	line-height: 1.35;
 }
 
 .category {
 	flex: none;
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	color: var(--color-outline);
 }
 
 .label {
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 }
 
 .remove {
@@ -46,7 +44,6 @@
 	min-width: 0;
 	min-height: var(--icon-btn-size);
 	padding-inline: var(--space-2) 0;
-	font-size: var(--text-13);
 }
 
 .context .remove {
