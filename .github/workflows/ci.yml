@@ -44,10 +44,10 @@ jobs:
           pnpm install --frozen-lockfile
           node -e "require('electron')"
       - run: pnpm check
-      - name: Run Electron SQLite, sharp, player, fixed scene and Agent Crew specs under Xvfb
+      - name: Run Electron, player, library, crew sessions and package journeys under Xvfb
         run: |
-          xvfb-run -a pnpm test:e2e --grep 'renders the empty library and connects to a real creator|M1b fixed scene|M5 locales'
-          xvfb-run -a pnpm exec playwright test agent-crew
+          xvfb-run -a pnpm test:e2e --grep 'renders the empty library and connects to a real creator|M1b fixed scene'
+          xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts 'e2e-v8/(library|sessions|journey-package)\.spec\.ts$'
       - name: Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
