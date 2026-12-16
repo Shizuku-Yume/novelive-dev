@@ -12,6 +12,7 @@ import {
 	imageError,
 	unsupported,
 } from './error'
+import { imageRequestTimeoutMs } from './render'
 import { imageSize, resolveImageCapabilities } from './size'
 
 export { deriveAccentFromImage, deriveAccentFromPixels } from './accent'
@@ -100,7 +101,7 @@ export async function testImage(
 				apiKey: config.apiKey,
 				fetch,
 				maxRetries: 2,
-				timeout: 90000,
+				timeout: imageRequestTimeoutMs,
 			})
 			const { width, height } = imageSize(caps, config.nativeMaxEdge)
 			const common = {

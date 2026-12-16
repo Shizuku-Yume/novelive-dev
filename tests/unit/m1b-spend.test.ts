@@ -1166,14 +1166,14 @@ test.each([false, true])(
 				])
 			await beforeRenderSettles(admitted.promise, 'budget admission')
 			await setImmediate()
-			await vi.advanceTimersByTimeAsync(90_001)
+			await vi.advanceTimersByTimeAsync(300_001)
 			expect(send).not.toHaveBeenCalled()
 			expect(deadline).not.toHaveBeenCalled()
 			release.resolve()
 			await first
 			await beforeRenderSettles(dispatched.promise, 'provider dispatch')
-			expect(deadline).toHaveBeenCalledExactlyOnceWith(90_000)
-			await vi.advanceTimersByTimeAsync(90_000)
+			expect(deadline).toHaveBeenCalledExactlyOnceWith(300_000)
+			await vi.advanceTimersByTimeAsync(300_000)
 			if (timesOut) {
 				// The first timed-out attempt's reservation never settles (the
 				// provider may still bill it), so the SDK's automatic retry hits

@@ -22,6 +22,8 @@ import { imageDownloadUpstream } from './download'
 import { type ImageCapability, type ImageConfig, imageError } from './error'
 import { resolveImageCapabilities } from './size'
 
+export const imageRequestTimeoutMs = 5 * 60_000
+
 export type ImageDimensions = { width: number; height: number }
 export type ModelOptions = {
 	signal?: AbortSignal
@@ -149,7 +151,6 @@ function imageRequest(
 	downloadPositions: Map<string, number>,
 ) {
 	const seedream = resolveImageCapabilities(config.family).family === 'seedream'
-	const timeout = 90_000
 	const upstream = generationReplay?.fetch ?? globalThis.fetch
 	// One render invocation's metered dispatch accounting: the SDK retries
 	// transient failures behind its own backoff, so a refusal surfacing here
@@ -176,7 +177,10 @@ function imageRequest(
 					return upstream(
 						new Request(request, {
 							signal: AbortSignal.any(
-								[options.signal, AbortSignal.timeout(timeout)].filter(
+								[
+									options.signal,
+									AbortSignal.timeout(imageRequestTimeoutMs),
+								].filter(
 									(signal): signal is AbortSignal => signal !== undefined,
 								),
 							),
@@ -205,7 +209,7 @@ function imageRequest(
 			}),
 			{ Response },
 		),
-		timeout,
+		timeout: imageRequestTimeoutMs,
 		maxRetries: options.requestKey ? 0 : 2,
 	})
 	return async (
