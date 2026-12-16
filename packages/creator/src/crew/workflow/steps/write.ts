@@ -54,6 +54,23 @@ export type PreparedWriterExecution = Awaited<
 	ReturnType<typeof prepareWriterExecution>
 >
 
+// 每次角色运行只定位一次初始请求。校正和备料工具结果不改变现稿的位置。
+function anchorReviewDraft(reviewDraft: string) {
+	const base: AgentMessage = {
+		role: 'user',
+		content: reviewDraft,
+		timestamp: Date.now(),
+	}
+	let task: AgentMessage | undefined
+	return (messages: AgentMessage[]) => {
+		task ??= messages.findLast((m) => m.role === 'user')
+		const index = messages.findIndex((m) => m === task)
+		return index < 0
+			? messages
+			: [...messages.slice(0, index), base, ...messages.slice(index)]
+	}
+}
+
 export async function prepareWriterExecution(
 	ctx: StepExecutionContext,
 	workId: string,
@@ -99,28 +116,11 @@ export async function prepareWriterExecution(
 		(range
 			? ids.slice(ids.indexOf(range.from), ids.indexOf(range.to) + 1)
 			: undefined)
-	// 只随本次返修的请求发送现稿，不在会话历史里重复写入整章。校正轮
-	// 同样带上这份已落盘的基准，不以旧工具读数或校验失败的输出代替。
+	// 现稿只进入模型本轮上下文，不在会话历史重复落盘。
 	const { reviewDraft } = request
-	const revision =
-		reviewDraft === undefined
-			? undefined
-			: {
-					prefix: '',
-					sampling: undefined,
-					inject(messages: AgentMessage[]) {
-						const result = [...messages]
-						const index = result.findLastIndex((m) => m.role === 'user')
-						result.splice(index, 0, {
-							role: 'user',
-							content: reviewDraft,
-							timestamp: Date.now(),
-						})
-						return result
-					},
-				}
+	const revise = reviewDraft !== undefined
 	const draft = await buildWriterDraftContext(project, {
-		reviewRevision: Boolean(revision),
+		reviewRevision: revise,
 		...ref,
 		creationDefaults: baseCtx.creationDefaults,
 		customMarks: baseCtx.customMarks
@@ -169,6 +169,7 @@ export async function prepareWriterExecution(
 		sceneId,
 		paragraphIds: scripts?.chapter.paragraphIds ?? draft.paragraphIds,
 		trial: request.preview && !request.instruction,
+		reviewInstruction: revise ? request.instruction : undefined,
 		onInvalid: (errors) => {
 			issues = errors
 		},
@@ -243,7 +244,13 @@ export async function prepareWriterExecution(
 		const prep = await ctx.runRoleTurn({
 			...common,
 			preparation: true,
-			writing: revision,
+			writing: revise
+				? {
+						prefix: '',
+						sampling: undefined,
+						inject: anchorReviewDraft(reviewDraft),
+					}
+				: undefined,
 			allowedTools: preset.preparationTools ?? writerPreparationTools,
 			prompt: {
 				text: [
@@ -279,16 +286,17 @@ export async function prepareWriterExecution(
 		bible: draft.bible,
 		context: draft.context,
 	})
+	const injectReviewDraft = revise ? anchorReviewDraft(reviewDraft) : undefined
 	const result = await ctx.runRoleTurn({
 		...common,
 		allowedTools: [],
-		writing: revision
+		writing: injectReviewDraft
 			? {
 					...writing,
-					inject: (messages) => writing.inject(revision.inject(messages)),
+					inject: (messages) => writing.inject(injectReviewDraft(messages)),
 				}
 			: writing,
-		promptVars: revision ? { writerMode: 'revision' } : undefined,
+		promptVars: revise ? { writerMode: 'revision' } : undefined,
 		finishTurn,
 		prompt: {
 			text: userPrompt,
@@ -348,7 +356,7 @@ export async function runWriterRevision(
 	const result = await prepareWriterExecution(ctx, workId, chapter, current, {
 		instruction: revisionPrompt,
 		reviewDraft: [
-			'### 本轮返修的完整现稿（以此为准，场景与行号仅供定位）',
+			'### 本轮返修的完整现稿（返修前基准；场景与行号仅供定位）',
 			...scenes.map(
 				({ sceneId, parsed, source }) =>
 					`--- 场景 ${sceneId}：${parsed[0].title} ---\n${source.trimEnd()}`,

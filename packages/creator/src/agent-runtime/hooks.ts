@@ -52,6 +52,7 @@ export interface RoleContextTransformOptions {
 
 export interface WriterFinishTurnOptions {
 	trial?: boolean
+	reviewInstruction?: string
 	validateAndSaveNvs: (
 		text: string,
 		signal?: AbortSignal,
@@ -666,7 +667,9 @@ export function createWriterScriptFinishTurnHook(
 		const errorLines = validation.errors.map(
 			(err, index) => `${index + 1}. ${err}`,
 		)
-		const fixPrompt = `剧本（.nvs）校验未通过，请根据以下错误直接输出修正后的完整 .nvs 脚本内容：\n${errorLines.join('\n')}`
+		const fixPrompt = options.reviewInstruction
+			? `剧本（.nvs）校验未通过。只在上一份返修候选稿上修正下列校验错误，保留候选稿中已经改对的内容，不要回退到返修前的基准稿。直接输出修正后的完整 .nvs 正文。\n\n${options.reviewInstruction}\n\n校验错误：\n${errorLines.join('\n')}`
+			: `剧本（.nvs）校验未通过，请根据以下错误直接输出修正后的完整 .nvs 脚本内容：\n${errorLines.join('\n')}`
 		await options.onSteerFix(fixPrompt, signal)
 		return { action: 'continue' }
 	}

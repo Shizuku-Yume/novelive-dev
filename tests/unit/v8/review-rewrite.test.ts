@@ -1,7 +1,10 @@
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
-import { expect, it } from 'vitest'
-import { computeWorkflowStepHash } from '../../../packages/creator/src/crew/workflow/steps'
+import { assert, expect, it } from 'vitest'
+import {
+	computeWorkflowStepHash,
+	extractLatestReviewVerdict,
+} from '../../../packages/creator/src/crew/workflow/steps'
 import { readChapterScripts } from '../../../packages/creator/src/domain/script'
 import {
 	evaluateWorkflowPlan,
@@ -40,49 +43,166 @@ const equivalent = initial
 const fix1 = '把第三段归入首场，次场从第四段开始。'
 const fix2 = '将首场改名为潮声初起，保留台词。'
 
-const cases = [
+const renamed = shifted.replace('scene 潮声', 'scene 潮声初起')
+type Scenario = {
+	name: string
+	revisions: string[]
+	fixes: string[]
+	changed: boolean
+	repairs: number
+	submitFirst?: boolean
+	separate?: boolean
+	lastSubmitOnly?: boolean
+}
+const cases: Scenario[] = [
 	{
 		name: '仅改场名，须重新审稿后才发布',
 		revisions: [initial.replace('scene 潮声', 'scene 潮声初起')],
 		fixes: [fix2],
 		changed: true,
-		repair: false,
+		repairs: 0,
 	},
-	{
-		name: '仅改出处再仅改场名，第二次退回经校正后再审',
-		revisions: [shifted, shifted.replace('scene 潮声', 'scene 潮声初起')],
-		fixes: [fix1, fix2],
-		changed: true,
-		repair: true,
-	},
+	...[false, true].flatMap((submitFirst) =>
+		[false, true].map((separate) => ({
+			name:
+				(submitFirst ? '先提交' : '先退回') +
+				(separate ? '分包' : '同包') +
+				'，连续改出处、场名并校正后复审',
+			revisions: [shifted, renamed],
+			fixes: [fix1, fix2],
+			changed: true,
+			repairs: submitFirst && separate ? 2 : 1,
+			submitFirst,
+			separate,
+		})),
+	),
 	{
 		name: '等价重交只改行号和排版，仍停机且不再请求审稿',
 		revisions: [equivalent],
 		fixes: [fix1],
 		changed: false,
-		repair: true,
+		repairs: 1,
 	},
 	{
-		name: '首轮修正可复审，第二轮校正后原稿重交不发第三轮',
+		name: '二审仅提交，校正后原稿重交不发第三轮、复用不串首审退回单',
 		revisions: [shifted, shifted],
 		fixes: [fix1, fix2],
 		changed: false,
-		repair: true,
+		repairs: 1,
+		lastSubmitOnly: true,
 	},
 ]
-type Scenario = (typeof cases)[number]
 
-function offline({ revisions, fixes, repair }: Scenario) {
+const firstLocation = {
+	sceneId: '12345678',
+	lineId: 'ac01',
+	sourceParagraphId: 'p0003',
+}
+const secondLocation = {
+	sceneId: '87654321',
+	lineId: 'ac02',
+	sourceParagraphId: 'p0008',
+}
+const reviewSummary = (round: number) => `第 ${round} 轮审稿总评`
+const returnSummary = (round: number) => `第 ${round} 轮退回缘由`
+const extraFix = (round: number) => `第 ${round} 轮保留次场的入港时刻`
+const returnFix = (round: number) => `第 ${round} 轮保留首场的风向`
+const incomplete = (candidate: string, remaining: number) =>
+	candidate.replace('p0027', 'p00' + (27 - remaining))
+
+function reviewReplies(s: Scenario, index: number) {
+	const round = index + 1
+	const guidance = s.fixes[index]
+	const replies = [
+		() =>
+			kernelSseTurn('对照原文与现稿。', [
+				{ name: 'source_read', args: { chapterId, limit: 27 } },
+				{ name: 'script_read_chapter', args: { chapterId } },
+			]),
+	]
+	if (!guidance) {
+		replies.push(() =>
+			kernelSse('review_submit', {
+				chapterId,
+				verdict: 'pass',
+				summary: '已按要求修正。',
+				issues: [],
+			}),
+		)
+	} else {
+		const submit = {
+			name: 'review_submit',
+			args: {
+				chapterId,
+				verdict: 'revise',
+				summary: reviewSummary(round),
+				issues: [
+					{
+						...firstLocation,
+						category: 'fidelity',
+						severity: 'major',
+						description: '开场有误',
+						suggestion: guidance,
+					},
+					{
+						...secondLocation,
+						category: 'continuity',
+						severity: 'minor',
+						description: '核对次场',
+						suggestion: extraFix(round),
+					},
+				],
+			},
+		}
+		const sendBack = {
+			name: 'review_return_to_writer',
+			args: {
+				chapterId,
+				summary: returnSummary(round),
+				requiredFixes: [
+					{ ...firstLocation, issue: '开场有误', guidance },
+					{
+						...firstLocation,
+						sourceParagraphId: 'p0002',
+						issue: '核对首场风向',
+						guidance: returnFix(round),
+					},
+				],
+			},
+		}
+		if (s.lastSubmitOnly && round === s.fixes.length)
+			replies.push(() => kernelSse(submit.name, submit.args))
+		else {
+			const tools = s.submitFirst ? [submit, sendBack] : [sendBack, submit]
+			if (s.separate)
+				replies.push(
+					...tools.map(
+						({ name, args }) =>
+							() =>
+								kernelSse(name, args),
+					),
+				)
+			else replies.push(() => kernelSseTurn('退回修改。', tools))
+		}
+	}
+	replies.push(() => textSse('已提交本轮审稿。'))
+	return replies
+}
+
+function offline(s: Scenario) {
 	let notes = 0
 	let writes = 0
 	let reviews = 0
-	const drafts = [initial, ...revisions]
-	if (repair)
-		drafts.splice(
-			-1,
-			0,
-			'scene 需要校正\nsource p0001-p0002\n\n: 不完整的稿件。',
-		)
+	const drafts = [
+		initial,
+		...s.revisions.flatMap((draft) => [
+			...Array.from({ length: s.repairs }, (_, i) =>
+				incomplete(draft, s.repairs - i),
+			),
+			draft,
+		]),
+	]
+	const replies = [...s.fixes, undefined].flatMap((_, i) => reviewReplies(s, i))
 	return (_n: number, raw: string) => {
 		const { messages, tools } = JSON.parse(raw) as RequestBody
 		const system = JSON.stringify(messages[0])
@@ -91,48 +211,9 @@ function offline({ revisions, fixes, repair }: Scenario) {
 			return textSse('笔记 p0003：潮涨时风穿过灯塔。')
 		}
 		if (tools?.some((t) => t.function.name === 'review_submit')) {
-			const phase = reviews++ % 3
-			if (!phase)
-				return kernelSseTurn('对照原文与现稿。', [
-					{ name: 'source_read', args: { chapterId, limit: 27 } },
-					{ name: 'script_read_chapter', args: { chapterId } },
-				])
-			if (phase === 2) return textSse('已提交本轮审稿。')
-			const guidance = fixes[Math.floor(reviews / 3)]
-			if (guidance)
-				return kernelSseTurn('退回修改。', [
-					{
-						name: 'review_return_to_writer',
-						args: {
-							chapterId,
-							summary: '请校正开场。',
-							requiredFixes: [
-								{
-									sceneId: '12345678',
-									lineId: 'ac01',
-									sourceParagraphId: 'p0003',
-									issue: '开场有误',
-									guidance,
-								},
-							],
-						},
-					},
-					{
-						name: 'review_submit',
-						args: {
-							chapterId,
-							verdict: 'revise',
-							summary: '开场需要返修。',
-							issues: [],
-						},
-					},
-				])
-			return kernelSse('review_submit', {
-				chapterId,
-				verdict: 'pass',
-				summary: '已按要求修正。',
-				issues: [],
-			})
+			const reply = replies[reviews++]
+			if (!reply) throw new Error('多发了审稿请求')
+			return reply()
 		}
 		if (system.includes('Writer）')) {
 			const draft = drafts[writes++]
@@ -140,7 +221,7 @@ function offline({ revisions, fixes, repair }: Scenario) {
 			return textSse(draft)
 		}
 		if (system.includes('Archivist')) return textSse('目录已核对。')
-		throw new Error(`意外请求：${system.slice(0, 40)}`)
+		throw new Error('收到意外的离线请求')
 	}
 }
 
@@ -197,9 +278,9 @@ function latest(req: RequestBody) {
 }
 
 it.each(cases)(
-	'87：首个参与改编的是第三章（27段），$name',
+	'88：首个参与改编的是第三章（27段），$name',
 	async (scenario) => {
-		const { changed, revisions, fixes, repair } = scenario
+		const { changed, revisions, fixes, repairs } = scenario
 		const root = await tempdir('rewrite-')
 		for (const mode of ['record', 'strict'] as const) {
 			const p = await book(join(root, mode))
@@ -283,22 +364,59 @@ it.each(cases)(
 					initial,
 					...(changed ? revisions : revisions.slice(0, -1)),
 				]
-				expect(reviewers).toHaveLength(reviewed.length * 3)
+				let offset = 0
 				for (const [i, current] of reviewed.entries()) {
-					expect(latest(reviewers[i * 3])).toContain(`ch-3，第 ${i + 1} 轮审校`)
+					const round = i + 1
+					const length = reviewReplies(scenario, i).length
+					expect(latest(reviewers[offset])).toContain(
+						'ch-3，第 ' + round + ' 轮审校',
+					)
 					for (const scene of current.split('\n\nscene '))
-						expect(latest(reviewers[i * 3 + 1])).toContain(
+						expect(latest(reviewers[offset + 1])).toContain(
 							scene.replace('旧灯塔', '白灯塔'),
 						)
-					expect(latest(reviewers[i * 3 + 2])).toContain(
-						i < fixes.length ? '需修改' : '通过',
+					const verdictText = kernelRequestText({
+						messages: reviewers
+							.slice(offset + 2, offset + length)
+							.flatMap((r) =>
+								r.messages.slice(-2).filter((m) => m.role === 'tool'),
+							),
+					})
+					expect(verdictText).toContain(i < fixes.length ? '需修改' : '通过')
+					if (fixes[i]) {
+						expect(verdictText).toContain(fixes[i])
+						expect(verdictText).toContain(extraFix(round))
+						if (!(scenario.lastSubmitOnly && round === fixes.length))
+							expect(verdictText).toContain('修改要求：' + fixes[i])
+					}
+					offset += length
+				}
+				expect(reviewers).toHaveLength(offset)
+				if (scenario.lastSubmitOnly) {
+					const session = p.store.findSessionByAnchor(
+						workId,
+						'reviewer',
+						'chapter',
+						chapterId,
 					)
-					if (fixes[i])
-						expect(
-							kernelRequestText({
-								messages: reviewers[i * 3 + 2].messages.slice(-2),
-							}),
-						).toContain(`修改要求：${fixes[i]}`)
+					assert(session, '缺少审稿会话')
+					expect(session.status).toBe('done')
+					expect(session.inputHash).not.toBeNull()
+					const reused = extractLatestReviewVerdict(
+						p,
+						session.sessionId,
+						chapterId,
+						0,
+					)
+					expect(reused?.returnSummary).toBeUndefined()
+					expect(reused).toMatchObject({
+						verdict: 'revise',
+						summary: reviewSummary(2),
+						requiredFixes: [
+							{ ...firstLocation, guidance: fix2 },
+							{ ...secondLocation, guidance: extraFix(2) },
+						],
+					})
 				}
 				expect(saved.chapterRecord?.published).toBe(changed)
 				expect(saved.scenes[0].parsed[0].title).toBe(
@@ -313,7 +431,7 @@ it.each(cases)(
 				const writers = requests.filter((r) =>
 					JSON.stringify(r.messages[0]).includes('Writer）'),
 				)
-				expect(writers).toHaveLength(1 + fixes.length + Number(repair))
+				expect(writers).toHaveLength(1 + fixes.length * (1 + repairs))
 				const prep = requests.filter((r) =>
 					JSON.stringify(r.messages[0]).includes('Writer notes'),
 				)
@@ -326,17 +444,62 @@ it.each(cases)(
 				expect(latest(writers[0])).toContain('编写完整 .nvs 剧本初稿')
 				expect(kernelRequestText(writers[0])).not.toContain('writer:standard')
 				for (const [i, fix] of fixes.entries()) {
+					const round = i + 1
+					const first = 1 + i * (1 + repairs)
+					const writer = writers[first]
+					const hasReturn = !(scenario.lastSubmitOnly && round === fixes.length)
 					const now = reviewed[i]
-					for (const req of [prep[2 + i], writers[1 + i]]) {
-						const last = kernelRequestText({ messages: req.messages.slice(-2) })
-						expect(last).toContain(fix)
-						expect(last).toContain('场景 12345678 / 句 #ac01 / 原文 p0003')
+					for (let j = 0; j < repairs; j++) {
+						const correction = writers[first + 1 + j]
+						const messages = correction.messages.slice(-4 - j * 2)
+						const texts = messages.map((message) =>
+							kernelRequestText({ messages: [message] }),
+						)
+						const [base, task] = texts
+						const [candidate, reminder] = texts.slice(-2)
+						expect(messages.map((m) => m.role)).toEqual([
+							'user',
+							'user',
+							...Array.from({ length: j + 1 }, () => [
+								'assistant',
+								'user',
+							]).flat(),
+						])
+						expect(base).toContain('本轮返修的完整现稿')
+						expect(
+							kernelRequestText(correction).match(/本轮返修的完整现稿/g),
+						).toHaveLength(1)
+						expect(task).toContain(fix)
+						expect(candidate).toBe(incomplete(revisions[i], repairs - j))
+						expect(reminder).toContain('章末：原文没有按顺序完整覆盖')
+						expect(reminder).toContain('保留候选稿中已经改对的内容')
+						expect(reminder).toContain(fix)
+						expect(reminder).toContain(extraFix(round))
+						if (hasReturn) expect(reminder).toContain(returnFix(round))
+						expect(reminder).not.toContain('本轮返修的完整现稿')
+						for (const scene of now.split('\n\nscene '))
+							expect(base).toContain(scene.replace('旧灯塔', '白灯塔'))
+					}
+					for (const req of [prep[2 + i], writer]) {
+						const [base, task] = req.messages
+							.slice(-2)
+							.map((message) => kernelRequestText({ messages: [message] }))
+						expect(base).toContain('本轮返修的完整现稿')
 						expect(
 							kernelRequestText(req).match(/本轮返修的完整现稿/g),
 						).toHaveLength(1)
-						expect(last).toContain('p0027: 海岸日记第27段。')
 						for (const scene of now.split('\n\nscene '))
-							expect(last).toContain(scene.replace('旧灯塔', '白灯塔'))
+							expect(base).toContain(scene.replace('旧灯塔', '白灯塔'))
+						expect(task).toContain('p0027: 海岸日记第27段。')
+						expect(task).toContain('场景 12345678 / 句 #ac01 / 原文 p0003')
+						expect(task).toContain('场景 87654321 / 句 #ac02 / 原文 p0008')
+						expect(task.split(fix)).toHaveLength(2)
+						expect(task).toContain(extraFix(round))
+						expect(task).toContain(reviewSummary(round))
+						if (hasReturn) {
+							expect(task).toContain(returnSummary(round))
+							expect(task).toContain(returnFix(round))
+						}
 					}
 					expect(latest(prep[2 + i])).not.toContain('直接输出修正后的完整')
 				}
@@ -348,18 +511,6 @@ it.each(cases)(
 					expect(String(writer.messages[0].content)).toContain('本轮不开放工具')
 					expect(String(writer.messages[0].content)).toContain(
 						'NVS 剧本完整语法规范',
-					)
-				}
-				if (repair) {
-					const final = writers[writers.length - 1]
-					expect(latest(final)).toContain('章末：原文没有按顺序完整覆盖')
-					expect(kernelRequestText(final)).toContain('不完整的稿件')
-					expect(kernelRequestText(final)).toContain(fixes.at(-1))
-					expect(kernelRequestText(final)).toContain('风穿过白灯塔。 #ac01')
-					expect(kernelRequestText(final)).toContain(
-						revisions.length === 2
-							? 'source p0004-p0027'
-							: 'source p0003-p0027',
 					)
 				}
 			} finally {

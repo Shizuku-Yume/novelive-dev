@@ -88,6 +88,7 @@ export interface CreateWriterChapterDraftHookOptions {
 	paragraphIds?: readonly string[]
 	sceneId?: string
 	trial?: boolean
+	reviewInstruction?: string
 	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
 	onSaved?: (saved: WriterDraftSaveResult) => void
 	onInvalid?: (errors: string[]) => void
@@ -598,6 +599,7 @@ export function createWriterChapterDraftHook(
 	return createWriterScriptFinishTurnHook({
 		onSteerFix: options.onSteerFix,
 		trial: options.trial,
+		reviewInstruction: options.reviewInstruction,
 		validateAndSaveNvs: async (rawText, signal) => {
 			const replaced = applyDraftReplacements(rawText, options.replacements)
 			const parsed = parseDraftScenes(replaced)

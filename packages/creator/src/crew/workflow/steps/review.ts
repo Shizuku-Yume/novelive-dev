@@ -27,6 +27,7 @@ import { runWriterRevision } from './write'
 export interface ReviewRoundOutcome {
 	verdict: 'pass' | 'revise'
 	summary: string
+	returnSummary?: string
 	requiredFixes: ReviewRequiredFix[]
 }
 
@@ -38,10 +39,25 @@ export function extractLatestReviewVerdict(
 	chapterId: string,
 	sinceSeq: number,
 ): ReviewRoundOutcome | undefined {
-	let outcome: ReviewRoundOutcome | undefined
+	let submission: ReviewSubmitDetails['record']
+	let returned: ReviewReturnToWriterDetails | undefined
 	const entries = project.store.listSessionEntries(reviewerSessionId)
+	// 包括复用在内，只读最后一次实际审稿执行的回执；不能借上一轮的退回单。
+	const executionId = entries.findLast(
+		(entry) =>
+			entry.seq > sinceSeq &&
+			entry.kind === 'message' &&
+			entry.actor === 'assistant',
+	)?.executionId
+	if (!executionId) return undefined
+
 	for (const entry of entries) {
-		if (entry.seq <= sinceSeq || entry.kind !== 'tool') continue
+		if (
+			entry.seq <= sinceSeq ||
+			entry.executionId !== executionId ||
+			entry.kind !== 'tool'
+		)
+			continue
 		const message = entry.content.message
 		if (
 			!isPlainRecord(message) ||
@@ -53,33 +69,46 @@ export function extractLatestReviewVerdict(
 		)
 			continue
 		if (message.toolName === 'review_return_to_writer') {
-			const details = message.details as unknown as ReviewReturnToWriterDetails
-			outcome = {
-				verdict: 'revise',
-				summary: details.summary ?? '',
-				requiredFixes: details.requiredFixes ?? [],
-			}
+			returned = message.details as unknown as ReviewReturnToWriterDetails
 		} else if (message.toolName === 'review_submit') {
-			const { record } = message.details as unknown as ReviewSubmitDetails
-			if (!record) continue
-			const fixes: ReviewRequiredFix[] = record.issues.map((issue) => ({
+			submission = (message.details as unknown as ReviewSubmitDetails).record
+		}
+	}
+	if (!submission && !returned) return undefined
+
+	// 正式判定来自审稿结论，退回单补充须修改的条目与出处。
+	const verdict = submission?.verdict ?? 'revise'
+	const requiredFixes = new Map<string, ReviewRequiredFix>()
+	if (verdict === 'revise') {
+		for (const fix of [
+			...(returned?.requiredFixes ?? []),
+			...(submission?.issues.map((issue) => ({
 				sceneId: issue.sceneId,
 				lineId: issue.lineId,
 				sourceParagraphId: issue.sourceParagraphId,
 				issue: issue.description,
 				guidance: issue.suggestion,
-			}))
-			outcome = {
-				verdict: record.verdict,
-				summary: record.summary,
-				requiredFixes:
-					record.verdict === 'revise' && outcome?.requiredFixes.length
-						? outcome.requiredFixes
-						: fixes,
-			}
+			})) ?? []),
+		]) {
+			const key = JSON.stringify([
+				fix.sceneId,
+				fix.lineId,
+				fix.sourceParagraphId,
+				fix.issue,
+				fix.guidance,
+			])
+			if (!requiredFixes.has(key)) requiredFixes.set(key, fix)
 		}
 	}
-	return outcome
+	const summary = submission?.summary ?? returned?.summary ?? ''
+	return {
+		verdict,
+		summary,
+		...(returned?.summary && returned.summary !== summary
+			? { returnSummary: returned.summary }
+			: {}),
+		requiredFixes: [...requiredFixes.values()],
+	}
 }
 
 export function formatReviewRevisionPrompt(
@@ -99,6 +128,7 @@ export function formatReviewRevisionPrompt(
 	return [
 		`审校编辑对章节「${chapter.title}」（${chapter.chapterId}）提出了以下返修要求：`,
 		outcome.summary ? `总评：${outcome.summary}` : '',
+		outcome.returnSummary ? `退回说明：${outcome.returnSummary}` : '',
 		...fixLines,
 	]
 		.filter(Boolean)
