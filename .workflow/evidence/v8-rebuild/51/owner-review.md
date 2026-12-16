@@ -1,22 +1,22 @@
 # v8 重建 · 签收材料
 
-状态：实跑中，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
+状态：指定样书画风请求结果待核实，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
 
 ## W1–W4
 
 | 范围 | 命令与结果 | 证据 |
 | --- | --- | --- |
-| W1 边界、类型、静态检查、测试 | `NL_REPLAY=strict pnpm check` 退出 0，140 个文件、1860 项；`pnpm build` 退出 0 | [检查](rc2/strict.log) · [构建](rc2/build.log) |
-| W2 离线闭环 | `NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/w2-loop.test.ts` 退出 0，25 项 | [回放](rc2/w2.log) |
+| W1 边界、类型、静态检查、测试 | `NL_REPLAY=strict pnpm check` 退出 0，141 个文件、1865 项；`pnpm build` 退出 0 | [检查](rc3/strict.log) · [构建](rc3/build.log) |
+| W2 离线闭环 | `NL_REPLAY=strict pnpm exec vitest run tests/unit/v8/w2-loop.test.ts` 退出 0，25 项 | [回放](rc3/w2.log) |
 | W2 创作端真实检查点 | `NL_REAL=1 pnpm exec vitest run --testTimeout=0 tests/unit/v8/w2-real.test.ts`，任务 48 真实短篇首章发布，184 次请求逐笔核对，不代替打包版实跑 | [记录](../48/real.log) · [对账](../48/real/) |
 | W3 视觉与动效 | `NL_SHOTS_DIR=<50/shots> xvfb-run -a pnpm exec playwright test -c playwright.v8.config.ts tests/e2e-v8/parity.spec.ts`，4 项，88 屏 × 三档 × 亮暗主题 | [三联对照](../50/comparison.html) · [映射](../50/mapping.tsv) · [独立复核](../50/independent-review.md) · [正常动效](../50/shots/motion-normal.mp4) · [减弱动效](../50/shots/motion-reduced.mp4) |
-| W4 真实 Electron、离线模型 | `xvfb-run -a pnpm exec playwright test` 退出 0，12 项；指定完整截图目录并追加 `-c playwright.v8.config.ts` 退出 0，85 项（含四语扫描）。`rg -n 'novelive:port\|MessageChannelMain' tests/e2e tests/e2e-v8` 无匹配 | [默认](rc2/default.log) · [v8](rc2/v8.log) · [IPC 检查退出码](rc2/ipc.exit) |
+| W4 真实 Electron、离线模型 | `xvfb-run -a pnpm exec playwright test` 退出 0，12 项；指定完整截图目录并追加 `-c playwright.v8.config.ts` 退出 0，85 项（含四语扫描）。`rg -n 'novelive:port\|MessageChannelMain' tests/e2e tests/e2e-v8` 无匹配 | [默认](rc3/default.log) · [v8](rc3/v8.log) · [IPC 检查退出码](rc3/ipc.exit) |
 
 0.2.0 仅作近似界面的质感参照，不代表每个 v8 页面都有对应的旧版页面。动效录像为 1440×900 亮色，三档亮暗覆盖的是静态截图。
 
 ## W5–W6 打包版
 
-`pnpm build && pnpm --filter @novelive/desktop package:linux`，AppImage `--appimage-extract`，启动解包后的 `novelive`。本机保留 [构建日志](rc2/build.log) 和 [SHA-256](rc2/sha256.txt)。模型凭据、书稿、应用档案及付费请求原文不随签收材料发布。
+`pnpm build && pnpm --filter @novelive/desktop package:linux`，AppImage `--appimage-extract`，启动解包后的 `novelive`。短篇实跑为 [RC2](rc2/sha256.txt)，修正审稿返修后重新打包 [RC3](rc3/sha256.txt)，见 [构建日志](rc3/build.log)。模型凭据、书稿、应用档案及付费请求原文不随签收材料发布。
 
 每种原文在独立内存档案中执行，凭据由本机环境提供，清除 `NL_REPLAY`：
 
@@ -44,3 +44,11 @@ xvfb-run -a pnpm exec playwright test -c playwright.real.config.ts
 停止 30.26 秒期间请求数保持 20，恢复后增至 23。130 次请求逐笔匹配，13 张图。第 50–52 次只读备料，第 53 次落笔无工具，系统预设置首，temperature 0.47、top_p 0.73，场名替换顺序正确。
 
 [报告](real/txt/txt7/txt-iszBUe/report.json) · [请求](real/txt/txt7/txt-iszBUe/requests.json) · [会话](real/txt/txt7/txt-iszBUe/sessions.json)
+
+### 指定样书 EPUB
+
+RC3 使用 `NL_REAL_FAST_MODEL=devin-swe-2-1`。一卷十章，封面和简介仅作参考，首个参与章节为序章（27 段），17 张原图全部进入筛选。`book6` 退出 1：12 月 16 日 09:34–09:37（北京时间）画风生成期间，第 38 笔图片请求已发出，创作端在收到响应头之前断开。供应商是否交付及计费未知，未自动重发。记录到 38 笔出网、39 笔创作端用量，不以零张回图推断零计费。未到首章试玩。
+
+[报告](real/book/book6/book-wZegTs/report.json) · [请求](real/book/book6/book-wZegTs/requests.json) · [会话](real/book/book6/book-wZegTs/sessions.json)
+
+RC3 审稿返修另以打包版离线验证：仅改场名，两次写作、两次审稿，发布并试玩；等价重交，两次写作、一次审稿，按预期停机。此项不代替指定样书验收。

@@ -1,0 +1,3613 @@
+[
+  {
+    "ordinal": 1,
+    "role": "painter",
+    "status": "error",
+    "entries": [
+      {
+        "seq": 1,
+        "kind": "message",
+        "speaker": "user",
+        "isError": false,
+        "textLength": 29,
+        "summaryLength": 29,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 2,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 21
+      },
+      {
+        "seq": 3,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 4,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 5,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 6,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 7,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 8,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 9,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 16
+      },
+      {
+        "seq": 10,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 11,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 12,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 13,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 14,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 15,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 16,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 99,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 27629
+      },
+      {
+        "seq": 17,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 18,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 19,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 20,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      }
+    ]
+  },
+  {
+    "ordinal": 2,
+    "role": "producer",
+    "status": "idle",
+    "entries": [
+      {
+        "seq": 1,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 2,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 3,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 4,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 5,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 6,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 7,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 8,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 9,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 10,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 11,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 12,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 13,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 14,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 15,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 16,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 17,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 18,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 19,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 20,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 21,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 22,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 23,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 24,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 25,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 26,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 27,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 28,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 29,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 30,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 31,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 32,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 33,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 34,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 35,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 36,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 37,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 38,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 39,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 40,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 41,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 42,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 43,
+        "kind": "message",
+        "speaker": "user",
+        "isError": false,
+        "textLength": 11,
+        "summaryLength": 11,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 44,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 45,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 46,
+        "kind": "message",
+        "speaker": "user",
+        "isError": false,
+        "textLength": 11,
+        "summaryLength": 11,
+        "card": false,
+        "attachments": 0
+      }
+    ]
+  },
+  {
+    "ordinal": 3,
+    "role": "archivist",
+    "status": "done",
+    "entries": [
+      {
+        "seq": 1,
+        "kind": "message",
+        "speaker": "user",
+        "isError": false,
+        "textLength": 31,
+        "summaryLength": 31,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 2,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 12
+      },
+      {
+        "seq": 3,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 4,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 5,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 17
+      },
+      {
+        "seq": 6,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 7,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 8,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 9,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 10,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 32
+      },
+      {
+        "seq": 11,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 12,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 13,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 14,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 15,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 20
+      },
+      {
+        "seq": 16,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 17,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 18,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 19,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 20,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 21,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 22,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 23,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 24,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 17
+      },
+      {
+        "seq": 25,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 26,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 27,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 28,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 29,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 30,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 31,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 32,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 33,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 29
+      },
+      {
+        "seq": 34,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 35,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 36,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 37,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 38,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 39,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 40,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 41,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 42,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 19
+      },
+      {
+        "seq": 43,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 44,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 45,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 46,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 47,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 48,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 49,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 50,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 51,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 52,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 53,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 54,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 55,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 56,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 20
+      },
+      {
+        "seq": 57,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 58,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 59,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 60,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 61,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 62,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 63,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 64,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 65,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 14
+      },
+      {
+        "seq": 66,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 67,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 68,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 69,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 70,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 71,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 72,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 73,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 74,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 2
+      },
+      {
+        "seq": 75,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 76,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 77,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 78,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 79,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 80,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 81,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 82,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 83,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 84,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 85,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 86,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 87,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 88,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 17
+      },
+      {
+        "seq": 89,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 90,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 91,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 92,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 93,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 94,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 95,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 96,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 97,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 98,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 99,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 100,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 23
+      },
+      {
+        "seq": 101,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 102,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 103,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 104,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 105,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 106,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 107,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 108,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 109,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 1
+      },
+      {
+        "seq": 110,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 111,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 112,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 113,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 114,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 115,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 116,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 117,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 118,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 119,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 120,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 121,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 122,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 123,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 124,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 125,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 18
+      },
+      {
+        "seq": 126,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 127,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 128,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 129,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 130,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 22
+      },
+      {
+        "seq": 131,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 132,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 133,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 134,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 135,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 136,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 137,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 138,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 139,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 140,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 141,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 142,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 143,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 144,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 145,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 146,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 147,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 148,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 14
+      },
+      {
+        "seq": 149,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 150,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 151,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 152,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 153,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 154,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 155,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 156,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 157,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 158,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 13
+      },
+      {
+        "seq": 159,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 160,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 161,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 162,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 163,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 164,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 165,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 166,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 167,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 168,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 21,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 91776
+      },
+      {
+        "seq": 169,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 170,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 171,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 17,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 77407
+      },
+      {
+        "seq": 172,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 173,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 174,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 175,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 176,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 177,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 178,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 179,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 180,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 181,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 182,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 183,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 184,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 185,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 186,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 22
+      },
+      {
+        "seq": 187,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 188,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 189,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 190,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 19,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 45713
+      },
+      {
+        "seq": 191,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 192,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 193,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 194,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 195,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 196,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 197,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 198,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 199,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 200,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 201,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": true,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 202,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 203,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 204,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 205,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 206,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 207,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 208,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 22,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 39950
+      },
+      {
+        "seq": 209,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 210,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 211,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 212,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 213,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 214,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 215,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 216,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 217,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 218,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 219,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 220,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 221,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 222,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 223,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 224,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 225,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 226,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 227,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 228,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 229,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 230,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 231,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 232,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 233,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 234,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 235,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 236,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 15,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 28835
+      },
+      {
+        "seq": 237,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 238,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 239,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 240,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 241,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 242,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 243,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 244,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 245,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 246,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 247,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 248,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 249,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 250,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 251,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 252,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 253,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 254,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 255,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 256,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 257,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 258,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 259,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 260,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 261,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 262,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 263,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 264,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 265,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 266,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 267,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 1
+      },
+      {
+        "seq": 268,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 269,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 270,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 271,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 272,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 273,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 274,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 275,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 276,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 277,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 278,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 279,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 280,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 281,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 282,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 283,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 284,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 285,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 286,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 287,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 288,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 289,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 290,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 291,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 292,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 293,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 294,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 295,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 22
+      },
+      {
+        "seq": 296,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 297,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 298,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 299,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 300,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 301,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 302,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 303,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 304,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 305,
+        "kind": "sync",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 306,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 307,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 308,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0,
+        "thinkingMs": 19
+      },
+      {
+        "seq": 309,
+        "kind": "card",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": true,
+        "attachments": 0
+      },
+      {
+        "seq": 310,
+        "kind": "tool",
+        "speaker": "toolResult",
+        "isError": false,
+        "textLength": 0,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      },
+      {
+        "seq": 311,
+        "kind": "message",
+        "speaker": "assistant",
+        "isError": false,
+        "textLength": 108,
+        "summaryLength": 0,
+        "card": false,
+        "attachments": 0
+      }
+    ]
+  }
+]

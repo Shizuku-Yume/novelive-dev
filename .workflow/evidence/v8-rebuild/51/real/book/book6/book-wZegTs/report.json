@@ -1,0 +1,40 @@
+{
+  "status": "blocked",
+  "facts": {
+    "packaged": true,
+    "import": {
+      "format": "epub",
+      "short": false,
+      "illustrations": 17
+    },
+    "scope": {
+      "volumes": 1,
+      "chapters": 10,
+      "adapted": 8,
+      "excluded": 2,
+      "firstOrdinal": 3,
+      "firstParagraphs": 27
+    },
+    "illustrations": {
+      "imported": 17,
+      "offered": 17
+    },
+    "cleaned": true
+  },
+  "screenshots": [
+    "001-welcome.png",
+    "002-library-empty.png",
+    "003-models-masked.png",
+    "004-create.png",
+    "005-source-detected.png",
+    "006-production.png",
+    "007-outline.png",
+    "008-illustrations.png",
+    "009-blocked.png"
+  ],
+  "errors": [
+    "等待画风候选：上游连接或真实请求发送失败。创作端已关闭请求。"
+  ],
+  "pageErrors": 0,
+  "consoleErrors": 0
+}
