@@ -7,9 +7,8 @@
 **Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
 **Read first:** `.workflow/specs/v8-rebuild.md` W6；`.workflow/decisions.md` 2026-12-11「agent-crew 返工」(3)；`.workflow/research/v8-restore-map.md`「验收场景」中验收列为 51 的各行；`.workflow/specs/v8-rebuild.md` W5；`.workflow/specs/v8-rebuild.md` W1–W7；`/home/shizuku/Project/Novelive-worktrees/ac-integration/.workflow/tasks/agent-crew/24-owner-signoff-gate.md`（本任务取代它）
 **Base commit:** e86f611bd680a21d16c03d24b9a5003d2da7020b
-**Status:** paused
 
-- [ ] 本任务由原 51、52、53 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
+- [x] 本任务由原 51、52、53 合并而成（2026-12-14 计划修订），以下各项与 `## Check` 全部完成才算完成
 - [x] 把真实实跑入口改为接收 `NL_REAL_BOOK=<文件>`（TXT / EPUB / 样书共用），不再固定导入短篇；本任务用它分别跑 TXT 与 EPUB
 - [x] 核对备料与落笔两轮的实际请求：落笔无工具、预设首段、采样参数
 - [x] 停止与继续实测生效；全程截图；会话记录可读，无原始 JSON、英文推理或工具名
@@ -17,7 +16,7 @@
 - [x] 样书路径在切换到临时 `HOME` 之前解析为绝对路径；三次实跑的证据分目录存放，互不覆盖
 - [x] 首卷首章可玩，会话记录可读；不得在缺书时声称通过
 - [x] `owner-review.md`：W1–W6 每项的命令、结果与证据路径；每个界面 v8 原型 / 实装 / 0.2.0 三联对照；已知限制
-- [ ] 不写「通过 / GO / PASS」；所有者签收后由主会话记录签收，并把代码（不含开发文档与密文）推到发布仓库 `Shizuku-Yume/Novelive` 的 `main`
+- [x] 不写「通过 / GO / PASS」；所有者签收后由主会话记录签收，并把代码（不含开发文档与密文）推到发布仓库 `Shizuku-Yume/Novelive` 的 `main`
 - [x] C39、C40、C41、C42、C43、C45 由 k8-share、install、g4-library 复核；S21、S22 由 k7-writer 和打包版真实出网核对。
 
 ## Check
@@ -45,3 +44,6 @@
 - 93 已交付 RC10，统一窗口尺度、设置和空态定位，横向对照见 `93/`。打包版离线走通首章制作、试玩和进度回读，待所有者体验，未发布。
 - RC11 统一主标签和说明文字、略收宽屏字号与控件，书库与画风库切换保留已加载内容。打包版离线首章实跑通过，见 `94/`；待所有者体验，未发布。
 - RC12 精简常驻说明，保留实际异常和操作风险。打包版核对空用量页与重置确认，另有 12 项 Electron 场景通过；既有词典与导出分组断言问题见 `95/checks.log`。待所有者体验，未发布。
+- 2026-12-16 所有者明确签收并要求在正式仓库推送和发版。正式版 `v0.3.0` 已设为 Latest，双语说明英文在前。平台实测、标签和主线提交见 [签收记录](../../evidence/v8-rebuild/51/owner-review.md)。
+- Check after: 发布版 `pnpm check`、Electron 书库与制作组会话及作品包流程退出 0；解包 Linux 标签产物实跑 4 项，Windows NSIS 与 macOS DMG 各 4 项，覆盖许可、更新、离线游玩、选择性安装与迁移。
+- Review: pass (base 8c353118057a9e75314a81aacef6857d57714274, reviewer oracle)

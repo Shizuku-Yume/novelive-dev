@@ -1,8 +1,10 @@
 # v8 重建 · 签收材料
 
-状态：指定样书序章已发布并试玩，待所有者签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。路径相对本文件。
+状态：所有者于 2026-12-16 签收并授权发布。[Novelive 0.3.0 正式版](https://github.com/Shizuku-Yume/Novelive/releases/tag/v0.3.0) 已发布为 Latest。正式仓库仅同步公开内容，保留原仓库历史。下方证据路径相对本文件。
 
-当前体验包为 RC12：`apps/desktop/dist/Novelive-RC12-linux-x86_64.AppImage`。[校验和](../95/sha256.txt) · [检查与已知问题](../95/checks.log) · [空用量页](../95/shots/empty-usage.png) · [默认导出](../95/shots/export-default.png) · [附带原文](../95/shots/export-1440-light.png) · [重试确认](../95/shots/g4-unknown-1440-light.png)。打包版核对用量和重置确认，未向发布仓库推送。
+[标签 CI](https://github.com/Shizuku-Yume/Novelive/actions/runs/49835011982) 的 Linux 检查和 AppImage 构建完成，Windows、macOS 验收脚本仍指向旧测试，自动发布未执行。保留 `v0.3.0`（`772529e7`），仅修改测试与验收脚本后，[三平台打包与验证](https://github.com/Shizuku-Yume/Novelive/actions/runs/49838418441) 和 [正式主线 CI](https://github.com/Shizuku-Yume/Novelive/actions/runs/49839551994) 完成。Linux 使用标签产物，Windows 和 macOS 使用 `0c5f5d35` 产物。手动发布后核对了 11 个附件的摘要、三份更新元数据和英中双语说明。
+
+RC12：[校验和](../95/sha256.txt) · [操作结果](../95/checks.log) · [空用量页](../95/shots/empty-usage.png) · [默认导出](../95/shots/export-default.png) · [附带原文](../95/shots/export-1440-light.png) · [重试确认](../95/shots/g4-unknown-1440-light.png)。词典与导出分组的遗留问题已在 `8c353118` 修复，69 项单元与 5 项 Electron 场景完成。
 
 RC11：[校验和](../94/sha256.txt) · [操作结果](../94/checks.log) · [创作默认](../94/shots/scale-creation-2040-light.png) · [制作流程](../94/shots/scale-workflow-2040-light.png) · [打包版报告](../94/offline-smoke/txt-hE2YXh/report.json)。
 
