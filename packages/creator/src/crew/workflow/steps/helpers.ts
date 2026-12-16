@@ -285,7 +285,7 @@ export function collectPendingChapterAssets(
 }
 
 export async function computeWorkflowStepHash(
-	ctx: StepExecutionContext,
+	ctx: Pick<StepExecutionContext, 'project' | 'options'>,
 	input: {
 		stepId: string
 		workId: string
@@ -423,7 +423,24 @@ export async function computeWorkflowStepHash(
 						paragraphIds: chapterDoc.paragraphIds,
 					}
 				: { title: chapter?.title ?? chapterId }
-		} else if (stepId === 'chapter_review' || stepId === 'chapter_direct') {
+		} else if (stepId === 'chapter_review') {
+			const { scenes } = await readChapterScripts(project, {
+				workId,
+				volumeId,
+				chapterId,
+			})
+			// 按场次和行的顺序审稿。定位编号、排版坐标和导演补的动作不算返修。
+			baseParts.script = scenes.flatMap(({ parsed }) =>
+				parsed.map(({ title, source, lines }) => ({
+					title,
+					from: source.from,
+					to: source.to,
+					lines: lines
+						.filter((line) => line.type !== 'action')
+						.map(({ id: _id, line: _line, col: _col, ...body }) => body),
+				})),
+			)
+		} else if (stepId === 'chapter_direct') {
 			try {
 				const scripts = await readChapterScripts(project, {
 					workId,

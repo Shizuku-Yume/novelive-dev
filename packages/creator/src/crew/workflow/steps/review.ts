@@ -97,7 +97,7 @@ export function formatReviewRevisionPrompt(
 		return `${idx + 1}. ${loc ? `[${loc}] ` : ''}${fix.issue} -> 修改要求：${fix.guidance}`
 	})
 	return [
-		`审校编辑对章节「${chapter.title}」（${chapter.chapterId}）提出了修改意见，请根据以下要求修改本章节剧本（直接输出修正后的完整 .nvs 剧本正文，本轮不开放工具）：`,
+		`审校编辑对章节「${chapter.title}」（${chapter.chapterId}）提出了以下返修要求：`,
 		outcome.summary ? `总评：${outcome.summary}` : '',
 		...fixLines,
 	]

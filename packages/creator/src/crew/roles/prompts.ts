@@ -38,7 +38,14 @@ export function renderRolePrompt(
 	role: CrewRole,
 	vars?: Record<string, string | undefined>,
 ): string {
-	const template = loadRolePromptTemplate(role)
+	let template = loadRolePromptTemplate(role)
+	// 自动整章返修共用语法和改编纪律，但不用普通会话的改场、同步等工具指令。
+	if (role === 'writer') {
+		template = template.replace(
+			/<!-- writer:standard -->\r?\n([\s\S]*?)<!-- \/writer:standard -->\r?\n/g,
+			vars?.writerMode === 'revision' ? '' : '$1',
+		)
+	}
 	if (!vars) {
 		return template
 	}

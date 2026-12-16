@@ -43,6 +43,7 @@ export interface WriterRequest {
 	sourceIds?: readonly string[]
 	sampleText?: string
 	instruction?: string
+	reviewDraft?: string
 	preview?: boolean
 	inputHash?: string
 	inputRef?: import('../../../contract/refs').InputRef
@@ -98,7 +99,28 @@ export async function prepareWriterExecution(
 		(range
 			? ids.slice(ids.indexOf(range.from), ids.indexOf(range.to) + 1)
 			: undefined)
+	// 只随本次返修的请求发送现稿，不在会话历史里重复写入整章。校正轮
+	// 同样带上这份已落盘的基准，不以旧工具读数或校验失败的输出代替。
+	const { reviewDraft } = request
+	const revision =
+		reviewDraft === undefined
+			? undefined
+			: {
+					prefix: '',
+					sampling: undefined,
+					inject(messages: AgentMessage[]) {
+						const result = [...messages]
+						const index = result.findLastIndex((m) => m.role === 'user')
+						result.splice(index, 0, {
+							role: 'user',
+							content: reviewDraft,
+							timestamp: Date.now(),
+						})
+						return result
+					},
+				}
 	const draft = await buildWriterDraftContext(project, {
+		reviewRevision: Boolean(revision),
 		...ref,
 		creationDefaults: baseCtx.creationDefaults,
 		customMarks: baseCtx.customMarks
@@ -177,6 +199,7 @@ export async function prepareWriterExecution(
 		preset,
 		systemAddendum: draft.systemAddendum,
 		userPrompt,
+		reviewDraft,
 		sceneId,
 		preview: request.preview,
 	})
@@ -220,6 +243,7 @@ export async function prepareWriterExecution(
 		const prep = await ctx.runRoleTurn({
 			...common,
 			preparation: true,
+			writing: revision,
 			allowedTools: preset.preparationTools ?? writerPreparationTools,
 			prompt: {
 				text: [
@@ -258,7 +282,13 @@ export async function prepareWriterExecution(
 	const result = await ctx.runRoleTurn({
 		...common,
 		allowedTools: [],
-		writing,
+		writing: revision
+			? {
+					...writing,
+					inject: (messages) => writing.inject(revision.inject(messages)),
+				}
+			: writing,
+		promptVars: revision ? { writerMode: 'revision' } : undefined,
 		finishTurn,
 		prompt: {
 			text: userPrompt,
@@ -314,8 +344,16 @@ export async function runWriterRevision(
 	const { workId, chapter, writerSession, revisionPrompt, signal } = input
 	const current =
 		ctx.project.store.getSession(writerSession.sessionId) ?? writerSession
+	const { scenes } = await readChapterScripts(ctx.project, chapter)
 	const result = await prepareWriterExecution(ctx, workId, chapter, current, {
 		instruction: revisionPrompt,
+		reviewDraft: [
+			'### 本轮返修的完整现稿（以此为准，场景与行号仅供定位）',
+			...scenes.map(
+				({ sceneId, parsed, source }) =>
+					`--- 场景 ${sceneId}：${parsed[0].title} ---\n${source.trimEnd()}`,
+			),
+		].join('\n\n'),
 		inputHash: await computeWorkflowStepHash(ctx, {
 			workId,
 			stepId: 'chapter_write',

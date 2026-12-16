@@ -48,6 +48,7 @@ export interface BuildWriterDraftContextOptions {
 	customMarks?: readonly string[]
 	writerStyle?: string
 	writerConstraints?: string
+	reviewRevision?: boolean
 }
 
 export interface WriterDraftContext {
@@ -437,7 +438,9 @@ export async function buildWriterDraftContext(
 	const revealedCharacterIds = bible.character.map((char) => char.id)
 
 	const addendumParts = [
-		`## 本次整章初稿创作参数`,
+		options.reviewRevision
+			? '## 本次整章返修\n- 本轮不开放工具。按退回意见修改现稿，保留未涉及的内容。若校验未通过，请在返修结果上校正，重新输出完整 .nvs 正文。'
+			: '## 本次整章初稿创作参数',
 		`- 目标语言：${targetLanguage}（直接以此语言创作，严禁先写源语言再机翻）`,
 		`- 改编强度：${ADAPTATION_LABELS[adaptation] ?? adaptation}`,
 		`- 演出密度：${DENSITY_LABELS[density] ?? density}`,
@@ -525,7 +528,9 @@ export async function buildWriterDraftContext(
 			: '（无正文段落）'
 
 	const promptSections = [
-		`请为章节「${chapterTitle}」（\`${chapterId}\`）编写完整 .nvs 剧本初稿。`,
+		options.reviewRevision
+			? `请根据审校意见返修章节「${chapterTitle}」（\`${chapterId}\`），直接输出修正后的完整 .nvs 剧本。`
+			: `请为章节「${chapterTitle}」（\`${chapterId}\`）编写完整 .nvs 剧本初稿。`,
 		`### 基本要求\n- 目标语言：${targetLanguage}\n- 原文段落范围：${sourceRangeLabel}（共 ${paragraphIds.length} 段，须按顺序不重不漏全部覆盖）`,
 		`### 已揭示设定集摘要\n#### 角色（说话人请严格使用反引号内 ID）\n${characterSection}\n\n#### 地点\n${locationSection}\n\n#### 术语表\n${glossarySection}${
 			relationSection ? `\n\n#### 人物关系\n${relationSection}` : ''
