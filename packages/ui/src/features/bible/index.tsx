@@ -12,7 +12,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
-import { scoped } from '../../i18n'
+import { msg, scoped } from '../../i18n'
 import {
 	Button,
 	ChapterNav,
@@ -47,6 +47,12 @@ import s from './Bible.module.css'
 import { useBibleSelection } from './selection'
 
 const t = scoped('bible')
+const ageLabels = {
+	child: msg('儿童'),
+	teen: msg('青少年'),
+	adult: msg('成年'),
+	elder: msg('老年'),
+}
 
 const sections = () => [
 	{ value: 'people', label: t('角色') },
@@ -924,20 +930,11 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 									)}
 									{c.figure?.gender && (
 										<span className={s.hint}>
-											{t(c.figure.gender === 'female' ? '女' : '男')}
+											{c.figure.gender === 'female' ? t('女') : t('男')}
 										</span>
 									)}
 									{c.figure?.age && (
-										<span className={s.hint}>
-											{t(
-												{
-													child: '儿童',
-													teen: '青少年',
-													adult: '成年',
-													elder: '老年',
-												}[c.figure.age],
-											)}
-										</span>
+										<span className={s.hint}>{t(ageLabels[c.figure.age])}</span>
 									)}
 									{citations(c.id)}
 									{source && <span className={s.hint}>{levels()[source]}</span>}

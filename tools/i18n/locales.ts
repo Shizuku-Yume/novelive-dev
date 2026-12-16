@@ -45,6 +45,7 @@ export function collect(): Collected {
 	const messages: Record<string, Set<string>> = {}
 	const scopes: Collected['scopes'] = []
 	const stray: string[] = []
+	const hasText = (text: string) => cjk.test(text) && text.trim() !== ''
 	for (const file of sources.flatMap(files)) {
 		const text = readFileSync(file, 'utf8')
 		const ns = namespaceOf(file)
@@ -68,23 +69,52 @@ export function collect(): Collected {
 				const name = node.expression.text
 				const key = node.arguments[0].text
 				if (name === 't' || name === 'msg') {
-					messages[ns] ??= new Set()
-					messages[ns].add(key)
-					node.arguments.slice(1).forEach(visit)
+					let target = ns
+					const options = node.arguments[1]
+					if (
+						name === 't' &&
+						options &&
+						ts.isObjectLiteralExpression(options)
+					) {
+						for (const prop of options.properties) {
+							if (
+								ts.isPropertyAssignment(prop) &&
+								(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
+								prop.name.text === 'ns' &&
+								ts.isStringLiteralLike(prop.initializer)
+							)
+								target = prop.initializer.text
+						}
+					}
+					messages[target] ??= new Set()
+					messages[target].add(key)
+					for (let i = 1; i < node.arguments.length; i++)
+						visit(node.arguments[i])
 					return
 				}
 				if (name === 'scoped')
 					scopes.push({ file: where(node), scope: key, expected: ns })
 			}
 			if (
+				(ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) &&
+				ts.isNewExpression(node.parent) &&
+				ts.isIdentifier(node.parent.expression) &&
+				node.parent.expression.text === 'RegExp' &&
+				node.parent.arguments?.[0] === node
+			) {
+				// Skip the pattern itself, not expressions inside its interpolations.
+				ts.forEachChild(node, visit)
+				return
+			}
+			if (
 				(ts.isStringLiteralLike(node) || ts.isJsxText(node)) &&
-				cjk.test(node.text)
+				hasText(node.text)
 			)
 				stray.push(`${where(node)} ${node.text.trim()}`)
 			if (
 				ts.isTemplateExpression(node) &&
 				[node.head, ...node.templateSpans.map((span) => span.literal)].some(
-					(part) => cjk.test(part.text),
+					(part) => hasText(part.text),
 				)
 			)
 				stray.push(`${where(node)} ${node.getText()}`)

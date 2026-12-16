@@ -3,6 +3,7 @@ import { Check, CheckCheck, Expand, Pencil, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { display } from '../../format/display'
+import { msg } from '../../i18n'
 import {
 	Button,
 	IconButton,
@@ -29,6 +30,8 @@ import { Impact, type ImpactChoice } from './Impact'
 import { ProposalLink, ReturnForRevision } from './ProposalLink'
 import { References } from './References'
 import s from './Review.module.css'
+
+const unclassified = msg('未分类')
 
 type Choice = Pick<
 	IllustratedSource,
@@ -195,6 +198,7 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 	const selected = choices.filter((x) => x.keep).length
 	const focus = images.find((img) => img.id === selectedId) ?? images[0]
 	const current = choices.find((c) => c.illustrationId === focus?.id)
+	const isUnclassified = current?.category === unclassified
 	function update(list: Choice[]) {
 		draft.change({
 			illustrations: list.map(({ illustrationId, keep, category, note }) => ({
@@ -287,7 +291,7 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 				<span className={s.muted}>{photo.chapter}</span>
 				<span className={s.muted}>
 					{choice.keep ? t('保留') : t('排除')}
-					{choice.category && choice.category !== '未分类' && (
+					{choice.category && choice.category !== unclassified && (
 						<> · {display(choice.category, t('未分类'))}</>
 					)}
 					{row.sceneIds.length > 0 &&
@@ -464,13 +468,13 @@ export function Illustrations({ data, workId, title, back }: ReviewProps) {
 							<KvRow label={t('分类')}>
 								{editing ? (
 									<TextInput
-										value={current.category}
+										value={isUnclassified ? '' : current.category}
 										aria-label={t('分类')}
-										placeholder={t('分类')}
+										placeholder={isUnclassified ? t('未分类') : t('分类')}
 										onChange={(category) => change({ ...current, category })}
 									/>
 								) : (
-									display(current.category, t('未分类'))
+									display(isUnclassified ? '' : current.category, t('未分类'))
 								)}
 							</KvRow>
 							{(editing || current.note) && (

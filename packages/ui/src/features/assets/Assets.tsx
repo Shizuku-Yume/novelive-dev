@@ -80,7 +80,6 @@ function Page({
 	back: () => void
 }) {
 	const { t } = useTranslation('assets')
-	const { t: alertText } = useTranslation('alerts')
 	const { data, refresh, error } = usePictures(workId)
 	const [selected, select] = useState<CrewItem>()
 	const { state } = useLocation()
@@ -130,7 +129,7 @@ function Page({
 						title={t('素材出错')}
 						text={
 							state?.itemId
-								? alertText('原出图尝试已失效，请查看最新事项。')
+								? t('原出图尝试已失效，请查看最新事项。', { ns: 'alerts' })
 								: t('没有待处理的出错图片')
 						}
 						actions={<Button onClick={back}>{t('返回制作台')}</Button>}

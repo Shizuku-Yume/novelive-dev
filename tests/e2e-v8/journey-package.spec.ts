@@ -33,7 +33,7 @@ test('W4 / S08 S25 S47 C44 · 跨过仅目录的中间章，无模型安装、�
 		await page.getByTestId('open-studio').click()
 		const chapters = (await callCreator(page, 'crew.chapters', { workId })).rows
 		expect(chapters).toHaveLength(3)
-		const [first, , third] = chapters
+		const [first, second, third] = chapters
 		const server = await localCrew(page)
 		try {
 			const plan = await callCreator(page, 'workflow.applyPreset', {
@@ -95,11 +95,22 @@ test('W4 / S08 S25 S47 C44 · 跨过仅目录的中间章，无模型安装、�
 				.toBe(true)
 			await button('导出与分享').click()
 			const view = page.getByTestId('export')
-			const entries = view.getByTestId('export-chapter')
-			await expect(entries).toHaveCount(3)
-			await expect(entries.nth(0)).toContainText('含正文')
-			await expect(entries.nth(1)).toContainText('仅目录')
-			await expect(entries.nth(2)).toContainText('含正文')
+			const groups = view.getByTestId('release').locator('details')
+			await expect(view.getByTestId('export-chapter')).toHaveCount(3)
+			for (const { label, titles } of [
+				{ label: '含正文', titles: [`1 ${first.title}`, `3 ${third.title}`] },
+				{ label: '仅目录', titles: [`2 ${second.title}`] },
+			]) {
+				const group = groups.filter({
+					has: page.locator('summary').getByText(label, { exact: true }),
+				})
+				await group.locator('summary').click()
+				const rows = group.getByTestId('export-chapter').filter({
+					has: page.getByText(label, { exact: true }),
+					visible: true,
+				})
+				await expect(rows.locator(':scope > span')).toHaveText(titles)
+			}
 			await view.getByRole('checkbox', { name: '附带原文' }).check()
 			await expect(view).toContainText('随包原文')
 			const destination = join(root, '灯塔作品包.novelive')
