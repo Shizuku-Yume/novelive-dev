@@ -39,6 +39,7 @@ import {
 	until,
 } from './real-audit'
 import { Blocked, openWire, requireFact, type Wire } from './real-wire'
+import { reviewAudit } from './review-audit'
 import { observeStop, queueEntry } from './stop-probe'
 
 const button = (page: Page | Locator, name: string) =>
@@ -892,6 +893,14 @@ test('W5/W6 · 解包应用从真实原文制作到首卷首章试玩', async ()
 			audit.stage = '故障后导出会话'
 			try {
 				await exportSessions(call, workId, audit)
+			} catch (error) {
+				audit.failure(error)
+			}
+		}
+		if (call && workId && run && wire?.writing) {
+			audit.stage = '核对审稿读取与正式稿差异'
+			try {
+				audit.facts.reviews = await reviewAudit(run, call, workId)
 			} catch (error) {
 				audit.failure(error)
 			}
