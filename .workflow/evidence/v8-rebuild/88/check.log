@@ -1,0 +1,104 @@
+packages/creator/src/crew/workflow/steps/write.ts:67:17 lint/complexity/useIndexOf  FIXABLE  ━━━━━━━━━━
+
+  i Prefer Array#indexOf() over Array#findIndex() when looking for the index of an item.
+  
+    65 │ 	return (messages: AgentMessage[]) => {
+    66 │ 		task ??= messages.findLast((m) => m.role === 'user')
+  > 67 │ 		const index = messages.findIndex((m) => m === task)
+       │ 		              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    68 │ 		return index < 0
+    69 │ 			? messages
+  
+  i This callback only tests for equality against a single value. This value can be passed directly to indexOf() instead.
+  
+  i Unsafe fix: Replace Array#findIndex() with Array#indexOf()
+  
+     65  65 │     return (messages: AgentMessage[]) => {
+     66  66 │       task ??= messages.findLast((m) => m.role === 'user')
+     67     │ - → → const·index·=·messages.findIndex((m)·=>·m·===·task)
+         67 │ + → → const·index·=·messages.indexOf(task)
+     68  68 │       return index < 0
+     69  69 │         ? messages
+  
+
+tests/unit/v8/review-rewrite.test.ts:111:29 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    109 │ const returnFix = (round: number) => `第 ${round} 轮保留首场的风向`
+    110 │ const incomplete = (candidate: string, remaining: number) =>
+  > 111 │ 	candidate.replace('p0027', 'p00' + (27 - remaining))
+        │ 	                           ^^^^^^^^^^^^^^^^^^^^^^^^
+    112 │ 
+    113 │ function reviewReplies(s: Scenario, index: number) {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    109 109 │   const returnFix = (round: number) => `第 ${round} 轮保留首场的风向`
+    110 110 │   const incomplete = (candidate: string, remaining: number) =>
+    111     │ - → candidate.replace('p0027',·'p00'·+·(27·-·remaining))
+        111 │ + → candidate.replace('p0027',·`p00${27·-·remaining}`)
+    112 112 │   
+    113 113 │   function reviewReplies(s: Scenario, index: number) {
+  
+
+tests/unit/v8/review-rewrite.test.ts:372:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    370 │ 					const length = reviewReplies(scenario, i).length
+    371 │ 					expect(latest(reviewers[offset])).toContain(
+  > 372 │ 						'ch-3，第 ' + round + ' 轮审校',
+        │ 						^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    373 │ 					)
+    374 │ 					for (const scene of current.split('\n\nscene '))
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    370 370 │             const length = reviewReplies(scenario, i).length
+    371 371 │             expect(latest(reviewers[offset])).toContain(
+    372     │ - → → → → → → 'ch-3，第·'·+·round·+·'·轮审校',
+        372 │ + → → → → → → `ch-3，第·${round}·轮审校`,
+    373 373 │             )
+    374 374 │             for (const scene of current.split('\n\nscene '))
+  
+
+tests/unit/v8/review-rewrite.test.ts:390:38 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    388 │ 						expect(verdictText).toContain(extraFix(round))
+    389 │ 						if (!(scenario.lastSubmitOnly && round === fixes.length))
+  > 390 │ 							expect(verdictText).toContain('修改要求：' + fixes[i])
+        │ 							                              ^^^^^^^^^^^^^^^^^^^^^^^
+    391 │ 					}
+    392 │ 					offset += length
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    388 388 │               expect(verdictText).toContain(extraFix(round))
+    389 389 │               if (!(scenario.lastSubmitOnly && round === fixes.length))
+    390     │ - → → → → → → → expect(verdictText).toContain('修改要求：'·+·fixes[i])
+        390 │ + → → → → → → → expect(verdictText).toContain(`修改要求：${fixes[i]}`)
+    391 391 │             }
+    392 392 │             offset += length
+  
+
+Checked 5 files in 11ms. No fixes applied.
+Found 4 infos.
+$ tsc --noEmit
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-88
+
+
+ Test Files  6 passed (6)
+      Tests  112 passed (112)
+   Start at  11:56:09
+   Duration  29.91s (tests 78%, transform 15%, import 7%)
+

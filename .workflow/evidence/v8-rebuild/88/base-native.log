@@ -1,0 +1,10 @@
+
+Running 3 tests using 1 worker
+
+(node:178475) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../../tmp/tmp.sWFGWlECJi/88-3-output/reproducer/recovery.spec.ts:9:3 › 真实等价停机后：手改 (6.8s)
+  ✓  2 ../../../../tmp/tmp.sWFGWlECJi/88-3-output/reproducer/recovery.spec.ts:9:3 › 真实等价停机后：对话 (6.5s)
+  ✓  3 ../../../../tmp/tmp.sWFGWlECJi/88-3-output/reproducer/recovery.spec.ts:9:3 › 真实等价停机后：手改保留对照 (6.6s)
+
+  3 passed (20.8s)

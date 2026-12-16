@@ -1,0 +1,658 @@
+packages/creator/src/crew/workflow/steps/write.ts:71:17 lint/complexity/useIndexOf  FIXABLE  ━━━━━━━━━━
+
+  i Prefer Array#indexOf() over Array#findIndex() when looking for the index of an item.
+  
+    69 │ 	return (messages: AgentMessage[]) => {
+    70 │ 		task ??= messages.findLast((m) => m.role === 'user')
+  > 71 │ 		const index = messages.findIndex((m) => m === task)
+       │ 		              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    72 │ 		return index < 0
+    73 │ 			? messages
+  
+  i This callback only tests for equality against a single value. This value can be passed directly to indexOf() instead.
+  
+  i Unsafe fix: Replace Array#findIndex() with Array#indexOf()
+  
+     69  69 │     return (messages: AgentMessage[]) => {
+     70  70 │       task ??= messages.findLast((m) => m.role === 'user')
+     71     │ - → → const·index·=·messages.findIndex((m)·=>·m·===·task)
+         71 │ + → → const·index·=·messages.indexOf(task)
+     72  72 │       return index < 0
+     73  73 │         ? messages
+  
+
+packages/ui/src/features/alerts/Alerts.tsx:28:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    27 │ function path(workId: string, alert: string) {
+  > 28 │ 	return '/notification?' + new URLSearchParams({ workId, alert })
+       │ 	       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    29 │ }
+    30 │ export function notificationPath(pathname: string, search: string) {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     26  26 │   
+     27  27 │   function path(workId: string, alert: string) {
+     28     │ - → return·'/notification?'·+·new·URLSearchParams({·workId,·alert·})
+         28 │ + → return·`/notification?${new·URLSearchParams({·workId,·alert·})}`
+     29  29 │   }
+     30  30 │   export function notificationPath(pathname: string, search: string) {
+  
+
+packages/ui/src/features/alerts/Alerts.tsx:252:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    250 │ 				const section = decisionSection(ref?.decisionKind)
+    251 │ 				if (ref && section) {
+  > 252 │ 					navigate('/review/' + section, {
+        │ 					         ^^^^^^^^^^^^^^^^^^^^
+    253 │ 						replace: true,
+    254 │ 						state: { review: ref },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    250 250 │           const section = decisionSection(ref?.decisionKind)
+    251 251 │           if (ref && section) {
+    252     │ - → → → → → navigate('/review/'·+·section,·{
+        252 │ + → → → → → navigate(`/review/${section}`,·{
+    253 253 │               replace: true,
+    254 254 │               state: { review: ref },
+  
+
+packages/ui/src/features/alerts/Alerts.tsx:359:3 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    357 │ 	const { run, busy } = useJob()
+    358 │ 	const { data, error, mutate } = useCachedQuery(
+  > 359 │ 		'alerts:group:' + workId + ':' + groupId,
+        │ 		^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    360 │ 		() => call('bibleAssets.candidateGroup', { workId, groupId }),
+    361 │ 	)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    357 357 │     const { run, busy } = useJob()
+    358 358 │     const { data, error, mutate } = useCachedQuery(
+    359     │ - → → 'alerts:group:'·+·workId·+·':'·+·groupId,
+        359 │ + → → `alerts:group:${workId}:${groupId}`,
+    360 360 │       () => call('bibleAssets.candidateGroup', { workId, groupId }),
+    361 361 │     )
+  
+
+packages/ui/src/features/sessions/Timeline.tsx:191:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    189 │ 				left: result.remainingItemIds.length,
+    190 │ 			})}
+  > 191 │ 			{labels.length > 0 && ' · ' + labels.join(' / ')}
+        │ 			                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    192 │ 			{entry && (
+    193 │ 				<div>
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    189 189 │           left: result.remainingItemIds.length,
+    190 190 │         })}
+    191     │ - → → → {labels.length·>·0·&&·'···'·+·labels.join('·/·')}
+        191 │ + → → → {labels.length·>·0·&&·`···${labels.join('·/·')}`}
+    192 192 │         {entry && (
+    193 193 │           <div>
+  
+
+packages/ui/src/features/sessions/Timeline.tsx:597:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    595 │ 		if (thinkingDurationMs)
+    596 │ 			messages.push({
+  > 597 │ 				id: 'thought:' + entryId,
+        │ 				    ^^^^^^^^^^^^^^^^^^^^
+    598 │ 				sender: 'system',
+    599 │ 				text: t('思考 {{seconds}} 秒', {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    595 595 │       if (thinkingDurationMs)
+    596 596 │         messages.push({
+    597     │ - → → → → id:·'thought:'·+·entryId,
+        597 │ + → → → → id:·`thought:${entryId}`,
+    598 598 │           sender: 'system',
+    599 599 │           text: t('思考 {{seconds}} 秒', {
+  
+
+packages/ui/src/features/studio/ChapterChain.tsx:174:15 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    172 │ 					<div className={s.muted}>
+    173 │ 						{t('出图 {{paint}}，监修 {{inspect}}', {
+  > 174 │ 							paint: row.paint.done + ' / ' + row.paint.total,
+        │ 							       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    175 │ 							inspect: row.inspect.done + ' / ' + row.inspect.total,
+    176 │ 						})}
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    172 172 │             <div className={s.muted}>
+    173 173 │               {t('出图 {{paint}}，监修 {{inspect}}', {
+    174     │ - → → → → → → → paint:·row.paint.done·+·'·/·'·+·row.paint.total,
+        174 │ + → → → → → → → paint:·`${row.paint.done}·/·${row.paint.total}`,
+    175 175 │                 inspect: row.inspect.done + ' / ' + row.inspect.total,
+    176 176 │               })}
+  
+
+packages/ui/src/features/studio/ChapterChain.tsx:175:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    173 │ 						{t('出图 {{paint}}，监修 {{inspect}}', {
+    174 │ 							paint: row.paint.done + ' / ' + row.paint.total,
+  > 175 │ 							inspect: row.inspect.done + ' / ' + row.inspect.total,
+        │ 							         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    176 │ 						})}
+    177 │ 					</div>
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    173 173 │               {t('出图 {{paint}}，监修 {{inspect}}', {
+    174 174 │                 paint: row.paint.done + ' / ' + row.paint.total,
+    175     │ - → → → → → → → inspect:·row.inspect.done·+·'·/·'·+·row.inspect.total,
+        175 │ + → → → → → → → inspect:·`${row.inspect.done}·/·${row.inspect.total}`,
+    176 176 │               })}
+    177 177 │             </div>
+  
+
+packages/ui/src/features/studio/ChapterChain.tsx:199:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    197 │ 													sceneId,
+    198 │ 													chapterId,
+  > 199 │ 													label: title + ' · ' + label,
+        │ 													       ^^^^^^^^^^^^^^^^^^^^^
+    200 │ 												},
+    201 │ 											})
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    197 197 │                             sceneId,
+    198 198 │                             chapterId,
+    199     │ - → → → → → → → → → → → → → label:·title·+·'···'·+·label,
+        199 │ + → → → → → → → → → → → → → label:·`${title}···${label}`,
+    200 200 │                           },
+    201 201 │                         })
+  
+
+packages/ui/src/features/studio/Studio.tsx:104:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    102 │ 		setActive(state.chapterId)
+    103 │ 		document
+  > 104 │ 			.querySelector('[data-chapter-id="' + CSS.escape(state.chapterId) + '"]')
+        │ 			               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    105 │ 			?.scrollIntoView({ block: 'nearest' })
+    106 │ 	}, [state, data?.overview.workId])
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    102 102 │       setActive(state.chapterId)
+    103 103 │       document
+    104     │ - → → → .querySelector('[data-chapter-id="'·+·CSS.escape(state.chapterId)·+·'"]')
+        104 │ + → → → .querySelector(`[data-chapter-id="${CSS.escape(state.chapterId)}"]`)
+    105 105 │         ?.scrollIntoView({ block: 'nearest' })
+    106 106 │     }, [state, data?.overview.workId])
+  
+
+packages/ui/src/features/studio/Studio.tsx:477:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    475 │ 								'characters',
+    476 │ 							].includes(stage.stepId)
+  > 477 │ 								? go('/review/' + stage.stepId)
+        │ 								     ^^^^^^^^^^^^^^^^^^^^^^^^^
+    478 │ 								: setDialog({
+    479 │ 										type: 'stage',
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    475 475 │                   'characters',
+    476 476 │                 ].includes(stage.stepId)
+    477     │ - → → → → → → → → ?·go('/review/'·+·stage.stepId)
+        477 │ + → → → → → → → → ?·go(`/review/${stage.stepId}`)
+    478 478 │                   : setDialog({
+    479 479 │                       type: 'stage',
+  
+
+tests/e2e-v8/support/review-resume-models.ts:21:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    19 │ export const humanLine = '你终于来了。门边的钥匙在我这里。'
+    20 │ export const noteLine = '已核对本章修改要求并落盘指定台词。'
+  > 21 │ export const chat = '请先读现稿，然后只把本章第 2 行台词改成：' + humanLine
+       │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    22 │ export const newerLine = humanLine + '灯下还有一张纸条。'
+    23 │ export const concurrentChat = '请现在更新已落盘的台词：' + newerLine
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     19  19 │   export const humanLine = '你终于来了。门边的钥匙在我这里。'
+     20  20 │   export const noteLine = '已核对本章修改要求并落盘指定台词。'
+     21     │ - export·const·chat·=·'请先读现稿，然后只把本章第·2·行台词改成：'·+·humanLine
+         21 │ + export·const·chat·=·`请先读现稿，然后只把本章第·2·行台词改成：${humanLine}`
+     22  22 │   export const newerLine = humanLine + '灯下还有一张纸条。'
+     23  23 │   export const concurrentChat = '请现在更新已落盘的台词：' + newerLine
+  
+
+tests/e2e-v8/support/review-resume-models.ts:22:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    20 │ export const noteLine = '已核对本章修改要求并落盘指定台词。'
+    21 │ export const chat = '请先读现稿，然后只把本章第 2 行台词改成：' + humanLine
+  > 22 │ export const newerLine = humanLine + '灯下还有一张纸条。'
+       │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    23 │ export const concurrentChat = '请现在更新已落盘的台词：' + newerLine
+    24 │ export const rewrittenLine = '门边的钥匙在我这里。先看这张地图。'
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     20  20 │   export const noteLine = '已核对本章修改要求并落盘指定台词。'
+     21  21 │   export const chat = '请先读现稿，然后只把本章第 2 行台词改成：' + humanLine
+     22     │ - export·const·newerLine·=·humanLine·+·'灯下还有一张纸条。'
+         22 │ + export·const·newerLine·=·`${humanLine}灯下还有一张纸条。`
+     23  23 │   export const concurrentChat = '请现在更新已落盘的台词：' + newerLine
+     24  24 │   export const rewrittenLine = '门边的钥匙在我这里。先看这张地图。'
+  
+
+tests/e2e-v8/support/review-resume-models.ts:23:31 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    21 │ export const chat = '请先读现稿，然后只把本章第 2 行台词改成：' + humanLine
+    22 │ export const newerLine = humanLine + '灯下还有一张纸条。'
+  > 23 │ export const concurrentChat = '请现在更新已落盘的台词：' + newerLine
+       │                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    24 │ export const rewrittenLine = '门边的钥匙在我这里。先看这张地图。'
+    25 │ export const preReviewCheck = '核对人工改稿中的门边钥匙线索。'
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     21  21 │   export const chat = '请先读现稿，然后只把本章第 2 行台词改成：' + humanLine
+     22  22 │   export const newerLine = humanLine + '灯下还有一张纸条。'
+     23     │ - export·const·concurrentChat·=·'请现在更新已落盘的台词：'·+·newerLine
+         23 │ + export·const·concurrentChat·=·`请现在更新已落盘的台词：${newerLine}`
+     24  24 │   export const rewrittenLine = '门边的钥匙在我这里。先看这张地图。'
+     25  25 │   export const preReviewCheck = '核对人工改稿中的门边钥匙线索。'
+  
+
+tests/e2e-v8/support/review-resume-models.ts:89:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    87 │ 		try {
+    88 │ 			if (!req.url || !allowed.has(req.url))
+  > 89 │ 				throw new Error('Unexpected loopback route: ' + req.url)
+       │ 				                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    90 │ 			const raw = req.method === 'GET' ? undefined : await buffer(req)
+    91 │ 			const parsed =
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     87  87 │       try {
+     88  88 │         if (!req.url || !allowed.has(req.url))
+     89     │ - → → → → throw·new·Error('Unexpected·loopback·route:·'·+·req.url)
+         89 │ + → → → → throw·new·Error(`Unexpected·loopback·route:·${req.url}`)
+     90  90 │         const raw = req.method === 'GET' ? undefined : await buffer(req)
+     91  91 │         const parsed =
+  
+
+tests/e2e-v8/support/review-resume-models.ts:104:38 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    102 │ 			let current: Entry | undefined
+    103 │ 			let reply: Response | undefined
+  > 104 │ 			if (parsed && latestUser.includes('只读检查：' + preReviewCheck)) {
+        │ 			                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    105 │ 				if (kernel.tools.length) throw new Error('只读检查不应携带工具。')
+    106 │ 				current = {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    102 102 │         let current: Entry | undefined
+    103 103 │         let reply: Response | undefined
+    104     │ - → → → if·(parsed·&&·latestUser.includes('只读检查：'·+·preReviewCheck))·{
+        104 │ + → → → if·(parsed·&&·latestUser.includes(`只读检查：${preReviewCheck}`))·{
+    105 105 │           if (kernel.tools.length) throw new Error('只读检查不应携带工具。')
+    106 106 │           current = {
+  
+
+tests/e2e-v8/support/review-resume-models.ts:245:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    243 │ 								lineId,
+    244 │ 								newLine: standalone
+  > 245 │ 									? ': ' + replacement
+        │ 									  ^^^^^^^^^^^^^^^^^^
+    246 │ 									: 'alice: “' + replacement + '”',
+    247 │ 							},
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    243 243 │                   lineId,
+    244 244 │                   newLine: standalone
+    245     │ - → → → → → → → → → ?·':·'·+·replacement
+        245 │ + → → → → → → → → → ?·`:·${replacement}`
+    246 246 │                     : 'alice: “' + replacement + '”',
+    247 247 │                 },
+  
+
+tests/e2e-v8/support/review-resume-models.ts:246:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    244 │ 								newLine: standalone
+    245 │ 									? ': ' + replacement
+  > 246 │ 									: 'alice: “' + replacement + '”',
+        │ 									  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    247 │ 							},
+    248 │ 						],
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    244 244 │                   newLine: standalone
+    245 245 │                     ? ': ' + replacement
+    246     │ - → → → → → → → → → :·'alice:·“'·+·replacement·+·'”',
+        246 │ + → → → → → → → → → :·`alice:·“${replacement}”`,
+    247 247 │                 },
+    248 248 │               ],
+  
+
+tests/e2e-v8/support/review-resume-models.ts:268:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    266 │ 				}
+    267 │ 				if (phase > 4)
+  > 268 │ 					throw new Error('Unexpected extra pipeline writer request: ' + phase)
+        │ 					                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    269 │ 				const draft = latestUser.includes('返工要求：')
+    270 │ 					? revised.replace('你终于来了。', redoLine)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    266 266 │           }
+    267 267 │           if (phase > 4)
+    268     │ - → → → → → throw·new·Error('Unexpected·extra·pipeline·writer·request:·'·+·phase)
+        268 │ + → → → → → throw·new·Error(`Unexpected·extra·pipeline·writer·request:·${phase}`)
+    269 269 │           const draft = latestUser.includes('返工要求：')
+    270 270 │             ? revised.replace('你终于来了。', redoLine)
+  
+
+tests/e2e-v8/support/review-resume-models.ts:314:29 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    312 │ 	}
+    313 │ 	try {
+  > 314 │ 		await configureCrew(page, 'http://127.0.0.1:' + address.port)
+        │ 		                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    315 │ 		return {
+    316 │ 			events,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    312 312 │     }
+    313 313 │     try {
+    314     │ - → → await·configureCrew(page,·'http://127.0.0.1:'·+·address.port)
+        314 │ + → → await·configureCrew(page,·`http://127.0.0.1:${address.port}`)
+    315 315 │       return {
+    316 316 │         events,
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 3.
+Checked 36 files in 23ms. No fixes applied.
+Found 23 infos.
+$ tsc --noEmit
+$ node scripts/check-boundaries.mjs
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/v8-89
+
+
+ Test Files  9 passed (9)
+      Tests  107 passed (107)
+   Start at  13:05:33
+   Duration  34.11s (tests 86%, import 10%, transform 4%)
+
+$ pnpm --filter @novelive/desktop build
+$ electron-vite build
+vite v7.2.7 building ssr environment for production...
+transforming...
+✓ 1917 modules transformed.
+rendering chunks...
+out/main/chunks/sanitize-unicode-BvtkLirb.js                       0.18 kB
+out/main/chunks/session-resources-Cy7gaMpB.js                      0.27 kB
+out/main/chunks/openai-prompt-cache-COP8flKD.js                    0.35 kB
+out/main/chunks/node-CuXhTfv0.js                                   0.39 kB
+out/main/chunks/hash-RwksDas4.js                                   0.50 kB
+out/main/chunks/headers-dI3nc1Mq.js                                0.67 kB
+out/main/chunks/github-copilot-headers-eBo5GwLf.js                 0.85 kB
+out/main/chunks/abort-signals-DeiSNi7A.js                          0.97 kB
+out/main/chunks/openrouter-cost-2NkAUD0d.js                        1.15 kB
+out/main/chunks/typesafe-system-one-CMZz1amy.js                    1.86 kB
+out/main/chunks/cloudflare-workers-ai-system-one-BQW1k7Xr.js       2.59 kB
+out/main/chunks/provider-retry-WJkqjyes.js                         3.20 kB
+out/main/chunks/classifier-shared-CAWUuw1b.js                      3.48 kB
+out/main/chunks/accent-BdFxMic_.js                                 3.67 kB
+out/main/chunks/error-body-D_ycucCI.js                             3.67 kB
+out/main/chunks/system-one-shared-7P29Tsc1.js                      5.52 kB
+out/main/chunks/openrouter-images-DYqrEZqv.js                      5.56 kB
+out/main/chunks/openai-decisions-BJwWx_AR.js                       6.28 kB
+out/main/chunks/project-Dy6tMaGJ.js                                9.40 kB
+out/main/chunks/multipart-parser-Dq2LA7er.js                      10.82 kB
+out/main/chunks/pi-messages-Du8z4sgQ.js                           11.64 kB
+out/main/chunks/openai-responses-DYQXjkHt.js                      14.69 kB
+out/main/chunks/google-generative-ai-DpjULAYh.js                  14.86 kB
+out/main/chunks/azure-openai-responses-DAo2i9e5.js                15.15 kB
+out/main/chunks/google-vertex-0CqLe-_U.js                         17.08 kB
+out/main/chunks/transform-messages-BfG3QJnG.js                    22.40 kB
+out/main/chunks/streaming-json-6gNt-JGQ.js                        25.65 kB
+out/main/chunks/mistral-conversations-Dyx6O7wt.js                 26.67 kB
+out/main/chunks/openai-responses-shared-C9ZwCVQe.js               28.16 kB
+out/main/chunks/index-H11Ra5xU.js                                 39.53 kB
+out/main/chunks/editor-DMfYewAx.js                                44.17 kB
+out/main/chunks/models-C9OY_TuI.js                                50.31 kB
+out/main/chunks/openai-completions-CGdIT2jT.js                    50.39 kB
+out/main/chunks/openai-codex-responses-BpSVMZJt.js                53.20 kB
+out/main/chunks/import-DBKFdbNC.js                                70.55 kB
+out/main/chunks/node-Bd3HMIcj.js                                  90.21 kB
+out/main/chunks/markdown-Dj7nMS-y.js                             199.73 kB
+out/main/index.js                                                228.05 kB
+out/main/chunks/src-JpqVFMKY.js                                  241.22 kB
+out/main/chunks/anthropic-messages-Zm5FYlPm.js                   570.57 kB
+out/main/chunks/client-B_wyAP3K.js                               954.72 kB
+out/main/chunks/chain-D-4WfVbJ.js                                957.85 kB
+out/main/chunks/google-shared-Ds__I48i.js                      1,522.79 kB
+out/main/creator.js                                           10,491.69 kB
+✓ built in 6.96s
+vite v7.2.7 building ssr environment for production...
+transforming...
+✓ 71 modules transformed.
+rendering chunks...
+out/preload/index.cjs  255.32 kB
+✓ built in 292ms
+vite v7.2.7 building client environment for production...
+transforming...
+✓ 3629 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) /home/shizuku/Project/Novelive-worktrees/v8-89/packages/player/src/index.ts is dynamically imported by /home/shizuku/Project/Novelive-worktrees/v8-89/packages/ui/src/features/script/Preview.tsx but also statically imported by /home/shizuku/Project/Novelive-worktrees/v8-89/packages/ui/src/features/player/PlayerPage.tsx, dynamic import will not move module into another chunk.
+
+../../apps/desktop/out/renderer/index.html                                                             0.48 kB
+../../apps/desktop/out/renderer/assets/novelive-mark-FmVJrgOQ.svg                                      1.98 kB
+../../apps/desktop/out/renderer/assets/gallery-art-error-CGIv6SNH.svg                                  4.45 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-400-normal-DHb3EETF.woff2                    4.46 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-C1J5PCl_.woff2                    4.47 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-CUqMx5-1.woff2                    4.55 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-BLrFBAHj.woff2             4.65 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-Cp8QQjQf.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DxwlvJEc.woff2             4.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-BoRV6lzK.woff2                         5.23 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-CHUG9PD8.woff2                         5.24 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-CM4qok81.woff2                         5.28 kB
+../../apps/desktop/out/renderer/assets/gallery-art-portrait-DexO3vye.svg                               6.01 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-400-normal-D7E_mLGF.woff                     6.11 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-600-normal-lA7a_7Ok.woff                     6.14 kB
+../../apps/desktop/out/renderer/assets/manrope-vietnamese-700-normal-pt65Fn2Z.woff                     6.36 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-400-normal-C-iWyKLC.woff              6.50 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-600-normal-DHaFH8q1.woff              6.51 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-vietnamese-500-normal-DkDHNoXI.woff              6.54 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-600-normal-CF2i9ZRY.woff                          6.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-700-normal-DyfsrCpP.woff                          6.74 kB
+../../apps/desktop/out/renderer/assets/manrope-greek-400-normal-DuX9RsAR.woff                          6.77 kB
+../../apps/desktop/out/renderer/assets/gallery-art-scene-D4wYMu3L.svg                                  6.90 kB
+../../apps/desktop/out/renderer/assets/gallery-art-location-CGTDIDut.svg                               7.55 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-400-normal-BMzJvInZ.woff2                      7.84 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-700-normal-Dw_fZAg2.woff2                      7.85 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-600-normal-DvRl3Mj-.woff2                      7.87 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-700-normal-DYOwVNan.woff2                     8.28 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-400-normal-CMDvPJRp.woff2                     8.29 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-600-normal-_gBojHdJ.woff2                     8.30 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-400-normal-DR7lHpW4.woff2              9.05 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-600-normal-FY8kSObK.woff2              9.23 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-500-normal-DLb9JDK8.woff2              9.25 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-700-normal-7JNVKxyl.woff                      10.00 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-400-normal-Dvx59UGC.woff                      10.03 kB
+../../apps/desktop/out/renderer/assets/manrope-cyrillic-600-normal-It4mZcQk.woff                      10.06 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-600-normal-u5Pl7hTU.woff                     11.25 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-400-normal-C-X6QNXX.woff                     11.32 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-ext-700-normal-eVCcYqtJ.woff                     11.35 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-600-normal-DHIm05DD.woff              12.50 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-400-normal-DI-aIsWt.woff              12.55 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-ext-500-normal-BNvrJ0Ju.woff              12.60 kB
+../../apps/desktop/out/renderer/assets/role3-u-pNsyk8.webp                                            12.62 kB
+../../apps/desktop/out/renderer/assets/role0-D-RQMOt-.webp                                            13.24 kB
+../../apps/desktop/out/renderer/assets/role4-BI_sDRsT.webp                                            13.30 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-400-normal-BG6hkEXj.woff2                 13.46 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-600-normal-CIXX6EOa.woff2                 13.78 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-500-normal-DrDcrrxK.woff2                 13.80 kB
+../../apps/desktop/out/renderer/assets/role1-CeyWy9vw.webp                                            14.07 kB
+../../apps/desktop/out/renderer/assets/role2-DwDjPskK.webp                                            14.08 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-400-normal-PaqtzbVb.woff2                        14.11 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-600-normal-4f0koTD-.woff2                        14.17 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-700-normal-BZp_XxE4.woff2                        14.21 kB
+../../apps/desktop/out/renderer/assets/role5-8pDOBZ7W.webp                                            14.45 kB
+../../apps/desktop/out/renderer/assets/role6-DS8W3vd2.webp                                            15.17 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-400-normal-CjyVwvJV.woff                  17.24 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-600-normal-NEn2C4Q3.woff                  17.51 kB
+../../apps/desktop/out/renderer/assets/hanken-grotesk-latin-500-normal-Bo-NxEKf.woff                  17.52 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-400-normal-8tf8FM3T.woff                         18.29 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-600-normal-BqgrALkZ.woff                         18.38 kB
+../../apps/desktop/out/renderer/assets/manrope-latin-700-normal-DGRFkw-m.woff                         18.41 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-400-normal-ijqRPkq_.woff2    997.02 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-CI7IWX24.woff2  1,011.02 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-C8s0_Inz.woff2  1,021.01 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-C7ZJEbOP.woff2             1,132.96 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-Ba7eOkfT.woff2   1,142.55 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-DQLMyWIX.woff2             1,146.23 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-BUBp6yR1.woff2             1,158.22 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-z_irmif2.woff2   1,159.13 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-DoUziBww.woff2   1,172.24 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-400-normal-B_Fp4KPb.woff   1,363.92 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-500-normal-BC-pO_32.woff   1,373.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-tc-chinese-traditional-700-normal-tmC8TKCZ.woff   1,381.43 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-400-normal-CN8EQoOj.woff    1,564.08 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-500-normal-CtDGG6sn.woff    1,575.14 kB
+../../apps/desktop/out/renderer/assets/noto-sans-sc-chinese-simplified-700-normal-CDPtaw17.woff    1,586.93 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-400-normal-Cz5vNlQ5.woff              1,588.12 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-500-normal-CaN3BSiH.woff              1,596.72 kB
+../../apps/desktop/out/renderer/assets/noto-sans-jp-japanese-700-normal-D4PLyfcv.woff              1,605.44 kB
+../../apps/desktop/out/renderer/assets/index-B2R5-l-n.css                                            304.29 kB
+../../apps/desktop/out/renderer/assets/CanvasPool-r-YwmngC.js                                          6.30 kB
+../../apps/desktop/out/renderer/assets/getTexelRangeRects-CeaYbME9.js                                 19.09 kB
+../../apps/desktop/out/renderer/assets/webworkerAll-D_A16W7a.js                                       34.27 kB
+../../apps/desktop/out/renderer/assets/CanvasRenderer-CLMkA3FW.js                                     44.10 kB
+../../apps/desktop/out/renderer/assets/BitmapFont-hhUOx6LJ.js                                         95.60 kB
+../../apps/desktop/out/renderer/assets/browserAll-CUeoB6XJ.js                                        102.76 kB
+../../apps/desktop/out/renderer/assets/WebGPURenderer-B0CCSYfr.js                                    123.74 kB
+../../apps/desktop/out/renderer/assets/RenderTargetSystem-Dlfj1QMm.js                                127.56 kB
+../../apps/desktop/out/renderer/assets/WebGLRenderer-jIo_wedV.js                                     152.20 kB
+../../apps/desktop/out/renderer/assets/index-DDfq_vXw.js                                           4,065.59 kB
+✓ built in 4.85s
+
+Running 22 tests using 1 worker
+
+(node:255920) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/e2e-v8/g4-decisions.spec.ts:98:1 › G4 75 · 目录、插图草稿、画风和两套造型各按自己的条件提交，旧通知不转批下一项 (17.1s)
+  ✓   2 tests/e2e-v8/g4-decisions.spec.ts:366:1 › G4 75 · 试玩卡批准当前发布，章节就绪指定章，作品完成回到第一章已读位置 (9.6s)
+  ✓   3 tests/e2e-v8/g4-queue.spec.ts:6:1 › G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源 (11.1s)
+  ✓   4 tests/e2e-v8/g4-queue.spec.ts:279:1 › G4 4 / R608、609：只从有中断记录的章恢复，旧执行结清且相邻章不变 (4.0s)
+  ✓   5 tests/e2e-v8/journey-checkpoint.spec.ts:9:1 › W4 / S19 S20 · 发布首章才停候，重开原检查点，确认后才处理第二章 (9.0s)
+  ✓   6 tests/e2e-v8/journey-outfit.spec.ts:9:1 › W4 / S26 S28 · 切到另一造型、退回制作台跨页发送，仍只批准起草时的原提案 (11.3s)
+  ✓   7 tests/e2e-v8/review-resume.spec.ts:19:2 › 89：审稿等价停机后 手改 (10.0s)
+  ✓   8 tests/e2e-v8/review-resume.spec.ts:19:2 › 89：审稿等价停机后 编剧对话 (6.6s)
+  ✓   9 tests/e2e-v8/review-resume.spec.ts:19:2 › 89：审稿等价停机后 仅暂存（对照） (5.6s)
+  ✓  10 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-fix：单章 repair (3.5s)
+  ✓  11 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-fix：审稿请求中更新 (5.0s)
+  ✓  12 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-fix：明确重做 (4.9s)
+  ✓  13 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-fix：编剧规则 (5.2s)
+  ✓  14 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-fix：编剧预设 (5.3s)
+  ✓  15 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-fix：人工编剧门禁 (5.2s)
+  ✓  16 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-gate：复审前人工编剧确认 (5.2s)
+  ✓  17 tests/e2e-v8/review-resume.spec.ts:471:2 › 89-gate：复审前自定义检查确认 (5.1s)
+  ✓  18 tests/e2e-v8/sessions.spec.ts:8:1 › C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执按会话归属 (18.6s)
+  ✓  19 tests/e2e-v8/source.spec.ts:12:1 › S14 / S15：六卷查找、引用、四种出处经拆合调序后回到原段 (9.5s)
+  ✓  20 tests/e2e-v8/studio.spec.ts:9:1 › C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回执 (21.9s)
+  ✓  21 tests/e2e-v8/usage-share-alerts.spec.ts:12:1 › C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本 (9.8s)
+  ✓  22 tests/e2e-v8/usage-share-alerts.spec.ts:263:1 › C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定位 (6.3s)
+
+  22 passed (3.2m)
