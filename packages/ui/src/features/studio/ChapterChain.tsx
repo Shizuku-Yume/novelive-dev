@@ -17,6 +17,7 @@ import s from './Studio.module.css'
 import type { Destination } from './StudioDialog'
 export function ChapterChain({
 	row,
+	reviewRecovery,
 	canResume,
 	canRetry,
 	stopped,
@@ -24,6 +25,7 @@ export function ChapterChain({
 	show,
 }: {
 	row: Chapter
+	reviewRecovery: boolean
 	canResume: boolean
 	canRetry: boolean
 	stopped: boolean
@@ -74,6 +76,15 @@ export function ChapterChain({
 		disabled: t('已跳过'),
 		waiting: t('待确认'),
 	}
+	const resultText = (
+		step: NonNullable<typeof chain>['steps'][number],
+		fallback?: string,
+	) =>
+		reviewRecovery &&
+		step.stepId === 'chapter_review' &&
+		step.status === 'failed'
+			? t('本章审稿重复要求返修，但剧本没有变化。')
+			: display(step.lastResult, fallback)
 	const focus = {
 		kind: 'chapter',
 		id: chapterId,
@@ -101,7 +112,7 @@ export function ChapterChain({
 									key={step.stepId}
 									variant="unstyled"
 									className={s.step}
-									title={display(step.lastResult)}
+									title={resultText(step)}
 									disabled={!clickable}
 									onClick={() => {
 										if (!step.sessionId || !step.role) return
@@ -149,8 +160,8 @@ export function ChapterChain({
 							>
 								{[
 									actionLabel(step.action),
-									display(
-										step.lastResult,
+									resultText(
+										step,
 										step.status === 'failed' ? t('执行失败，请查看会话') : '',
 									),
 								]

@@ -275,7 +275,9 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 
 	const issueSummary =
 		record.issues.length === 0
-			? '未发现问题'
+			? record.verdict === 'pass'
+				? '未发现问题'
+				: ''
 			: `共 ${record.issues.length} 项（严重 ${criticalCount} / 主要 ${majorCount} / 轻微 ${minorCount}）`
 	// 结论已由标题展示，只去掉通过评语末尾独立的审批用语，保留正文和引文。
 	const comment = sanitizeCardText(record.summary)
@@ -286,32 +288,21 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 					'',
 				)
 			: comment
-	const fields: UiCardField[] = [
-		{
-			label: '审校章节',
-			value: sanitizeCardText(
-				`${record.chapterTitle}（v${record.chapterRevision}）`,
-			),
-		},
-		{
-			label: '问题统计',
-			value: issueSummary,
-		},
-	]
-	if (record.fidelityScore !== undefined) {
+	const fields: UiCardField[] = []
+	if (record.verdict === 'pass' && record.fidelityScore !== undefined) {
 		fields.push({
 			label: '忠实度评分',
 			value: `${Math.round(record.fidelityScore)} / 100`,
 		})
 	}
-	if (record.continuityScore !== undefined) {
+	if (record.verdict === 'pass' && record.continuityScore !== undefined) {
 		fields.push({
 			label: '连贯性评分',
 			value: `${Math.round(record.continuityScore)} / 100`,
 		})
 	}
-	for (const [idx, issue] of record.issues.slice(0, 4).entries()) {
-		const loc = formatLocationTag(issue)
+	for (const [idx, issue] of record.issues.entries()) {
+		const loc = issue.location ? `${issue.location} · ` : ''
 		fields.push({
 			...(issue.citation ? { citation: issue.citation } : {}),
 			label: `问题 ${idx + 1}（${CATEGORY_LABELS[issue.category]} · ${SEVERITY_LABELS[issue.severity]}）`,
@@ -327,7 +318,10 @@ function buildReviewSubmitCard(record: ReviewVerdictRecord): UiCard {
 		title: sanitizeCardText(
 			`${record.chapterTitle}审校${record.verdict === 'pass' ? '通过' : '需修改'}`,
 		),
-		summary: feedback ? `${issueSummary}。审稿评语：${feedback}` : issueSummary,
+		summary:
+			issueSummary && feedback
+				? `${issueSummary}。审稿评语：${feedback}`
+				: feedback || issueSummary,
 		fields,
 		badges,
 	}
@@ -572,7 +566,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				}))
 
 				const instructionsText = [
-					`审校已将章节「${chapter.title}」（v${targetRevision}）退回修改：${cleanSummary}`,
+					`「${chapter.title}」需要修改：${cleanSummary}`,
 					...cleanFixes.map(
 						(fix, idx) =>
 							`${idx + 1}. ${formatLocationTag(fix)}问题：${fix.issue}；修改要求：${fix.guidance}`,
@@ -641,23 +635,12 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 			}
 
 			const fixes = details.requiredFixes ?? []
-			const fields: UiCardField[] = [
-				{
-					label: '退回章节',
-					value: sanitizeCardText(
-						`${details.chapterTitle ?? '本章'}（v${details.chapterRevision ?? 1}）`,
-					),
-				},
-				{
-					label: '修改项数',
-					value: `共 ${fixes.length} 条必改项（已同步通知编剧与制片人）`,
-				},
-			]
-			for (const [idx, fix] of fixes.slice(0, 4).entries()) {
+			const fields: UiCardField[] = []
+			for (const [idx, fix] of fixes.entries()) {
 				fields.push({
 					label: `修改要求 ${idx + 1}`,
 					value: sanitizeCardText(
-						`${formatLocationTag(fix)}${fix.issue}；要求：${fix.guidance}`,
+						`${fix.location ? `${fix.location} · ` : ''}${fix.issue}；要求：${fix.guidance}`,
 					),
 				})
 			}

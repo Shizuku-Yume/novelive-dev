@@ -49,6 +49,7 @@ import {
 	recoverWorkflowSessionsOnStartup,
 	stopWorkExecution,
 } from './recovery'
+import { activeReviewRecovery, appliedReview } from './review-recovery'
 import { runRework } from './rework'
 import {
 	type CrewWorkflowSchedulerOptions,
@@ -177,8 +178,12 @@ export class CrewWorkflowScheduler {
 		})
 	}
 
-	async resumeWork(workId: string, chapterId?: string): Promise<void> {
-		await this.queue.resume(workId, chapterId)
+	async resumeWork(
+		workId: string,
+		chapterId?: string,
+		signal?: AbortSignal,
+	): Promise<boolean> {
+		return this.queue.resume(workId, chapterId, signal)
 	}
 
 	getQueueSnapshot(): ProductionQueueSnapshot {
@@ -323,6 +328,13 @@ export class CrewWorkflowScheduler {
 		let anyNeedsAttention = false
 		const stepCtx = this.createStepContext(project, runtime)
 		stepCtx.executionId = task?.executionId
+		stepCtx.productionTaskId = task?.taskId
+		stepCtx.reuseReviewedWrite = !task || task.kind === 'production'
+		const recovery =
+			task && (task.kind === 'production' || task.kind === 'repair')
+				? activeReviewRecovery(project, workId, task.taskId)
+				: undefined
+		if (recovery) stepCtx.appliedReview = appliedReview(recovery)
 
 		try {
 			if (task?.kind === 'batch') {
@@ -338,6 +350,7 @@ export class CrewWorkflowScheduler {
 					signal,
 				)
 			if (
+				!recovery &&
 				task?.kind !== 'repair' &&
 				task?.kind !== 'visual' &&
 				task?.kind !== 'batch'
@@ -354,7 +367,7 @@ export class CrewWorkflowScheduler {
 					return outlineResult.haltOutcome
 				}
 			}
-			if (task?.kind !== 'repair') {
+			if (!recovery && task?.kind !== 'repair') {
 				// Stage B: first_chapter_visual (painter + art_supervisor)
 				const visualResult = await this.executeStep(stepCtx, {
 					stepId: 'first_chapter_visual',
@@ -375,6 +388,17 @@ export class CrewWorkflowScheduler {
 			}
 			// Stage C: Chapters pipeline (obeys plan.batchingMode)
 			const chapters = selectableChapters(project, workId, task)
+			if (recovery) {
+				const index = chapters.findIndex(
+					(chapter) => chapter.chapterId === recovery.target.id,
+				)
+				if (index < 0)
+					throw new DomainProjectError(
+						'conflict',
+						'本章尚未满足继续复审的条件。',
+					)
+				chapters.unshift(...chapters.splice(index, 1))
+			}
 			if (chapters.length === 0) {
 				project.store.updateWorkStatus(workId, 'done')
 				this.emit({
@@ -591,6 +615,10 @@ export class CrewWorkflowScheduler {
 		let writerSession: StepExecutionInput['writerSession']
 		let paintStepRan = false
 		let needsAttention = false
+		const review =
+			phase === 'write' && ctx.appliedReview?.chapterId === chapterId
+				? ctx.appliedReview
+				: undefined
 		for (;;) {
 			signal?.throwIfAborted()
 			const plan = evaluateWorkflowPlan(ctx.project, {
@@ -598,6 +626,12 @@ export class CrewWorkflowScheduler {
 				volumeId,
 				chapterId,
 			})
+			if (
+				review &&
+				!done.has('chapter_review') &&
+				plan.stepMap.chapter_review?.enabled !== true
+			)
+				throw new DomainProjectError('conflict', '请先启用本章的审稿步骤。')
 			const step = phaseSteps(plan, phase).find((s) => !done.has(s.stepId))
 			if (!step) return { needsAttention, haltOutcome: undefined }
 			const { stepId } = step
@@ -610,6 +644,7 @@ export class CrewWorkflowScheduler {
 				writerSession,
 				needsAttention,
 				paintStepRan,
+				appliedReview: review,
 				signal,
 			}
 			const result: StepExecutionResult =
@@ -619,8 +654,17 @@ export class CrewWorkflowScheduler {
 			if (stepId === 'chapter_write') writerSession = result.session
 			if (stepId === 'chapter_paint') paintStepRan = Boolean(result.ran)
 			needsAttention ||= Boolean(result.needsAttention)
-			if (result.haltOutcome)
-				return { needsAttention, haltOutcome: result.haltOutcome }
+			const { haltOutcome } = result
+			if (haltOutcome)
+				return {
+					needsAttention,
+					haltOutcome:
+						haltOutcome.status === 'waiting_confirm' &&
+						review &&
+						!done.has('chapter_review')
+							? { ...haltOutcome, pendingReviewItemId: review.itemId }
+							: haltOutcome,
+				}
 		}
 	}
 
@@ -759,7 +803,7 @@ export class CrewWorkflowScheduler {
 				onResume: async (targetWorkId, reason) => {
 					await baseToolCtx.controlHooks?.onResume?.(targetWorkId, reason)
 					signal?.throwIfAborted()
-					await this.resumeWork(targetWorkId)
+					await this.resumeWork(targetWorkId, undefined, signal)
 				},
 				onPriorityChange: async (targetWorkId, priority, reason) => {
 					await baseToolCtx.controlHooks?.onPriorityChange?.(
@@ -828,6 +872,7 @@ export class CrewWorkflowScheduler {
 				stepId === 'chapter_direct'
 					? getLatestEntrySeq(project, session.sessionId)
 					: 0
+			input.verifyInput?.()
 			const result = await runtime.runSession({
 				taskId: input.taskId,
 				checkpoint: input.checkpoint,

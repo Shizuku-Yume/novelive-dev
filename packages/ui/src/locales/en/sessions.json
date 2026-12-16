@@ -95,5 +95,8 @@
 	"不采用": "Do not use",
 	"重试": "Retry",
 	"保留 {{count}} 张，排除 {{rest}} 张": "Keep {{count}}, exclude {{rest}}",
-	"候选 {{n}}": "Option {{n}}"
+	"候选 {{n}}": "Option {{n}}",
+	"展开其余 {{count}} 项": "Show {{count}} more",
+	"收起修改要求": "Show fewer changes",
+	"打开本章剧本": "Open chapter script"
 }

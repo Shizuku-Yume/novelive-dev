@@ -89,5 +89,9 @@
 	"发布本章": "Publishing this chapter",
 	"章末复核": "Reviewing the chapter ending",
 	"绘制素材": "Drawing assets",
-	"检查画面": "Inspecting artwork"
+	"检查画面": "Inspecting artwork",
+	"本章审稿重复要求返修，但剧本没有变化。": "The reviewer requested changes again, but this chapter’s script hasn’t changed.",
+	"查看审稿要求，应用本章修改后再复审。": "Check the reviewer’s notes, then apply your edits before resuming review.",
+	"请先应用实际修改，再继续复审。": "Apply changes to the script before resuming review.",
+	"继续复审": "Resume review"
 }

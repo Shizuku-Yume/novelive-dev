@@ -16,6 +16,7 @@ import {
 	ActionCard,
 	Button,
 	type ChatMessageItem,
+	Collapse,
 	CREW_ROLE_META,
 	DecisionCard,
 	Details,
@@ -29,6 +30,46 @@ import type { Decisions, Target } from './host'
 import { useSessions } from './host'
 import { display } from './presentation'
 import s from './Sessions.module.css'
+
+function ReviewNotes({
+	fields,
+}: {
+	fields: NonNullable<SessionEntryDto['card']>['fields']
+}) {
+	const { t } = useTranslation('sessions')
+	const [expanded, setExpanded] = useState(false)
+	const notes = [
+		...new Set(
+			fields
+				?.filter((field) => !field.citation)
+				.map((field) => display(field.value))
+				.filter(Boolean),
+		),
+	]
+	const note = (text: string) => <div key={text}>{text}</div>
+	return (
+		<>
+			{notes.slice(0, 3).map(note)}
+			{notes.length > 3 && (
+				<div>
+					<Collapse open={expanded}>
+						<div className={s.reviewNotes}>{notes.slice(3).map(note)}</div>
+					</Collapse>
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-expanded={expanded}
+						onClick={() => setExpanded(!expanded)}
+					>
+						{expanded
+							? t('收起修改要求')
+							: t('展开其余 {{count}} 项', { count: notes.length - 3 })}
+					</Button>
+				</div>
+			)}
+		</>
+	)
+}
 
 type Run = (action: () => Promise<void>, conflictHint?: string) => void
 type Receipt = CommandOutput<'crew.decision'>
@@ -496,8 +537,40 @@ export function Timeline({
 		})
 		reads.length = 0
 	}
+	const changes = new Map<string, SessionEntryDto[]>()
+	let latestReview: SessionEntryDto | undefined
+	if (role === 'reviewer' && session.anchorKind === 'chapter') {
+		for (const entry of entries) {
+			if (entry.card?.kind !== 'review') continue
+			latestReview = entry
+			if (entry.card.status !== 'warning') continue
+			const key = entry.executionId ?? entry.entryId
+			const group = changes.get(key)
+			if (group) group.push(entry)
+			else changes.set(key, [entry])
+		}
+	}
 	for (const entry of entries) {
-		const { card, entryId, origin, thinkingDurationMs } = entry
+		const { entryId, origin, thinkingDurationMs } = entry
+		let { card } = entry
+		const group =
+			card?.status === 'warning' && card.kind === 'review'
+				? changes.get(entry.executionId ?? entryId)
+				: undefined
+		if (group && group.length > 1 && card) {
+			if (group.at(-1) !== entry) continue
+			const summaries = new Set(group.map((row) => row.card?.summary))
+			card = {
+				...card,
+				title:
+					group.find((row) => row.actor === 'reviewer')?.card?.title ??
+					card.title,
+				summary: [...summaries].join(' '),
+				fields: group.flatMap((row) => row.card?.fields ?? []),
+			}
+		}
+		const reviewChapter =
+			group && entry === latestReview ? session.anchorId : undefined
 		const tool = entry.kind === 'tool' || entry.messageRole === 'toolResult'
 		if (
 			tool &&
@@ -610,7 +683,30 @@ export function Timeline({
 			<ActionCard
 				title={display(card.title, t('交付'))}
 				originLabel={originLabel}
-				summary={display(card.summary)}
+				summary={
+					group ? (
+						<div data-testid="review-instructions" className={s.reviewNotes}>
+							{display(card.summary)}
+							<ReviewNotes fields={card.fields} />
+							{reviewChapter && (
+								<Button
+									variant="primary"
+									size="sm"
+									onClick={() => {
+										closeWork(workId)
+										go('/script', {
+											state: { position: { chapterId: reviewChapter } },
+										})
+									}}
+								>
+									{t('打开本章剧本')}
+								</Button>
+							)}
+						</div>
+					) : (
+						display(card.summary)
+					)
+				}
 				beforeText={change?.kind === 'text' ? (change.before ?? '') : undefined}
 				afterText={change?.kind === 'text' ? change.after : undefined}
 				beforeImage={
@@ -715,7 +811,14 @@ export function Timeline({
 				sender: 'system',
 				slot: proposalCard(proposal),
 			})
-	if (target.item && !target.item.decisionRef)
+	if (
+		target.item &&
+		!target.item.decisionRef &&
+		!(
+			target.item.sourceKind === 'review_recovery' &&
+			latestReview?.card?.status === 'warning'
+		)
+	)
 		messages.push({
 			id: target.item.itemId,
 			sender: 'system',

@@ -275,15 +275,32 @@ function BoardPage({
 	const unknownRefs =
 		queued?.resumeRefs.filter((ref) => ref.resultUnknown) ?? []
 	const unknown = unknownRefs.length > 0
+	const reviewRecovery = needs.find(
+		(item) => item.sourceKind === 'review_recovery',
+	)
+	const reviewReason = t('本章审稿重复要求返修，但剧本没有变化。')
+	const reviewImpact = t('查看审稿要求，应用本章修改后再复审。')
 	const failed = rows.filter(
 		(row) =>
+			row.chapterId !== reviewRecovery?.chapterId &&
 			row.steps.some((step) => step.status === 'failed') &&
 			!unknownRefs.some(
 				(ref) => !ref.chapterId || ref.chapterId === row.chapterId,
 			),
 	)
-	const stopped = overview.controls.stopped || overview.controls.resumeRequired
+	const stopped =
+		overview.controls.stopped ||
+		overview.controls.resumeRequired ||
+		Boolean(reviewRecovery)
 	const stop = overview.controls.requested && !stopped
+	const resume = async () => {
+		const result = await call('crew.resume', {
+			workId,
+			chapterId: reviewRecovery?.chapterId,
+		})
+		if (!result.resumed)
+			setError({ message: t('请先应用实际修改，再继续复审。') })
+	}
 	function owner(item: CrewItem): CrewRoleDto {
 		return (
 			item.ownerRoute.role ??
@@ -422,12 +439,18 @@ function BoardPage({
 									stop
 										? call('crew.stop', { workId })
 										: stopped
-											? call('crew.resume', { workId })
+											? resume()
 											: call('crew.start', { workId, autoStart: true }),
 								)
 							}
 						>
-							{stop ? t('立即停止') : stopped ? t('继续制作') : t('开始制作')}
+							{stop
+								? t('立即停止')
+								: reviewRecovery
+									? t('继续复审')
+									: stopped
+										? t('继续制作')
+										: t('开始制作')}
 						</Button>
 					)}
 				</div>
@@ -519,7 +542,11 @@ function BoardPage({
 						) : (
 							stopped && (
 								<Banner testId="studio-stopped">
-									{display(queued?.reason, t('已停止'))}· {t('继续制作后执行')}
+									{reviewRecovery
+										? reviewReason
+										: display(queued?.reason, t('已停止'))}
+									{' · '}
+									{reviewRecovery ? reviewImpact : t('继续制作后执行')}
 								</Banner>
 							)
 						)}
@@ -551,18 +578,33 @@ function BoardPage({
 								heading={t('需要你')}
 								items={needs.map((item) => ({
 									id: item.itemId,
+									proposalId: item.proposalId,
 									role: owner(item),
-									title: display(item.reason, t('需要处理')),
-									detail: display(
-										item.impact,
-										display(item.ownerRoute.focus?.label) ||
-											rows.find(
-												(row) =>
-													row.chapterId ===
-													(item.chapterId ?? item.ownerRoute.chapterId),
-											)?.title ||
-											(item.proposalId ? t('打开会话查看提案并确认') : ''),
-									),
+									title:
+										item.sourceKind === 'review_recovery'
+											? [
+													rows.find((row) => row.chapterId === item.chapterId)
+														?.title,
+													reviewReason,
+												]
+													.filter(Boolean)
+													.join(' · ')
+											: display(item.reason, t('需要处理')),
+									detail:
+										item.sourceKind === 'review_recovery'
+											? reviewImpact
+											: display(
+													item.impact,
+													display(item.ownerRoute.focus?.label) ||
+														rows.find(
+															(row) =>
+																row.chapterId ===
+																(item.chapterId ?? item.ownerRoute.chapterId),
+														)?.title ||
+														(item.proposalId
+															? t('打开会话查看提案并确认')
+															: ''),
+												),
 									urgent: Boolean(item.failedAttemptId),
 								}))}
 								onSelect={(id) => {
@@ -656,6 +698,7 @@ function BoardPage({
 										<ChapterChain
 											key={chapterId}
 											row={row}
+											reviewRecovery={reviewRecovery?.chapterId === chapterId}
 											stopped={stopped}
 											canRetry={failed.includes(row)}
 											refresh={refresh}

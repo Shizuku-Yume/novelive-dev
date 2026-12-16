@@ -11,7 +11,10 @@ import {
 	resolveInheritedAssetRegistry,
 } from '../../../domain/assets'
 import type { ChapterRecord, SessionRecord } from '../../../domain/project'
-import { readChapterScripts } from '../../../domain/script'
+import {
+	readChapterScripts,
+	withChapterWriteLock,
+} from '../../../domain/script'
 import { preferences } from '../../../domain/settings'
 import type { WriterDraftSaveResult } from '../../roles'
 import {
@@ -21,6 +24,7 @@ import {
 import { composeWriting, selectedPreset } from '../../writer'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
+import { requireReviewVersion, reviewedWriter } from '../review-recovery'
 import {
 	checkStepGate,
 	computeStepInputHash,
@@ -417,7 +421,7 @@ export const writeStepExecutor: StepExecutor = {
 		}
 
 		signal?.throwIfAborted()
-		let chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
+		const chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
 
 		const writerAnchorLabel = await anchorDisplayLabel(
 			ctx.project,
@@ -439,6 +443,35 @@ export const writeStepExecutor: StepExecutor = {
 			return { ran: false, session: writerSession }
 		}
 
+		const finishWrite = (ran: boolean) => {
+			const haltOutcome = checkStepGate(
+				ctx,
+				workId,
+				evaluateChapterPlan(ctx.project, workId, chapter),
+				'chapter_write',
+				`chapter_write:${chapter.chapterId}`,
+				chapter,
+			)
+			return { haltOutcome, ran, session: writerSession }
+		}
+
+		if (input.appliedReview) {
+			requireReviewVersion(
+				ctx.project.store.getChapter(workId, chapter.chapterId),
+				input.appliedReview.revision,
+			)
+			emitStepResult(
+				ctx,
+				workId,
+				'chapter_write',
+				'writer',
+				writerSession.sessionId,
+				chapter.chapterId,
+				true,
+			)
+			return finishWrite(false)
+		}
+
 		const inputHash = await computeWorkflowStepHash(ctx, {
 			stepId: 'chapter_write',
 			workId,
@@ -449,9 +482,36 @@ export const writeStepExecutor: StepExecutor = {
 		})
 		signal?.throwIfAborted()
 
-		const willReuse =
+		const cachedWrite =
 			Boolean(writerSession.progress?.validatedOutputRef) &&
 			canReusePipelineStep(ctx.project, writerSession, inputHash)
+		const reviewed =
+			!cachedWrite && ctx.reuseReviewedWrite
+				? reviewedWriter(ctx.project, chapter, inputHash)
+				: undefined
+		const { chapterId } = chapter
+		const reviewedReuse =
+			reviewed &&
+			(await withChapterWriteLock(ctx.project, workId, chapterId, async () => {
+				const reviewHash = await computeWorkflowStepHash(ctx, {
+					stepId: 'chapter_review',
+					workId,
+					volumeId: chapter.volumeId,
+					chapterId,
+					role: 'reviewer',
+					plan: chapterPlan,
+				})
+				signal?.throwIfAborted()
+				requireReviewVersion(
+					ctx.project.store.getChapter(workId, chapterId),
+					chapter.revision,
+				)
+				return (
+					reviewed.progress?.reviewedReviewInputHash === reviewHash &&
+					canReusePipelineStep(ctx.project, reviewed, reviewHash)
+				)
+			}))
+		const willReuse = cachedWrite || Boolean(reviewedReuse)
 		if (!willReuse && chapter.status !== 'published') {
 			ctx.project.store.updateChapterStatus(
 				workId,
@@ -509,19 +569,11 @@ export const writeStepExecutor: StepExecutor = {
 			willReuse,
 		)
 
-		chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
-		const writeGate = checkStepGate(
-			ctx,
-			workId,
-			chapterPlan,
-			'chapter_write',
-			`chapter_write:${chapter.chapterId}`,
-			chapter,
-		)
-		return {
-			...(writeGate ? { haltOutcome: writeGate } : {}),
-			ran: true,
-			session: writerSession,
-		}
+		if (reviewedReuse)
+			requireReviewVersion(
+				ctx.project.store.getChapter(workId, chapterId),
+				chapter.revision,
+			)
+		return finishWrite(true)
 	},
 }

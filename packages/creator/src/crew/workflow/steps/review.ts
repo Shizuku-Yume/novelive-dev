@@ -1,5 +1,6 @@
 import { anchorDisplayLabel } from '../../../domain/assets'
 import type { ChapterRecord, DomainProject } from '../../../domain/project'
+import { withChapterWriteLock } from '../../../domain/script'
 import type {
 	ReviewRequiredFix,
 	ReviewReturnToWriterDetails,
@@ -7,6 +8,12 @@ import type {
 } from '../../tools'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
+import {
+	completeAppliedReview,
+	recordReviewRecovery,
+	requireReviewVersion,
+	reviewRecoveryReason,
+} from '../review-recovery'
 import {
 	checkStepGate,
 	computeWorkflowStepHash,
@@ -156,6 +163,13 @@ export const reviewStepExecutor: StepExecutor = {
 			return { ran: false }
 		}
 
+		const { chapterId } = chapter
+		let revision = input.appliedReview?.revision ?? chapter.revision
+		const currentChapter = () => ctx.project.store.getChapter(workId, chapterId)
+		const verifyVersion = () => {
+			signal?.throwIfAborted()
+			return requireReviewVersion(currentChapter(), revision)
+		}
 		const rejectedInputs = new Set<string>()
 		const chapterAnchorLabel = await anchorDisplayLabel(
 			ctx.project,
@@ -186,6 +200,16 @@ export const reviewStepExecutor: StepExecutor = {
 			linkedSessionId: writerSession.sessionId,
 		})
 
+		const writerInputHash =
+			input.appliedReview &&
+			(await computeWorkflowStepHash(ctx, {
+				stepId: 'chapter_write',
+				workId,
+				volumeId: chapter.volumeId,
+				chapterId,
+				role: 'writer',
+				plan: chapterPlan,
+			}))
 		for (let round = 1; ; round++) {
 			if (signal?.aborted) {
 				return {
@@ -200,15 +224,23 @@ export const reviewStepExecutor: StepExecutor = {
 				break
 			}
 
-			const reviewHash = await computeWorkflowStepHash(ctx, {
-				stepId: 'chapter_review',
+			const reviewHash = await withChapterWriteLock(
+				ctx.project,
 				workId,
-				volumeId: chapter.volumeId,
-				chapterId: chapter.chapterId,
-				role: 'reviewer',
-				plan: chapterPlan,
-			})
-			signal?.throwIfAborted()
+				chapterId,
+				async () => {
+					verifyVersion()
+					return computeWorkflowStepHash(ctx, {
+						stepId: 'chapter_review',
+						workId,
+						volumeId: chapter.volumeId,
+						chapterId,
+						role: 'reviewer',
+						plan: chapterPlan,
+					})
+				},
+			)
+			verifyVersion()
 
 			const willReuse = canReusePipelineStep(
 				ctx.project,
@@ -246,53 +278,111 @@ export const reviewStepExecutor: StepExecutor = {
 				},
 				chapterId: chapter.chapterId,
 				inputHash: reviewHash,
+				inputRef: {
+					chapterId,
+					inputChapterRevision: revision,
+					upstreamResultRefs: [],
+				},
+				verifyInput: verifyVersion,
 				signal,
 			})
-			signal?.throwIfAborted()
 
-			if (signal?.aborted) {
-				return {
-					haltOutcome: { status: 'paused', detail: '章节审校步骤已中止。' },
-					ran: true,
-					session: reviewerSession,
-				}
-			}
-
-			const outcome = extractLatestReviewVerdict(
+			// Network turns never hold the chapter lock. Only accept the tool
+			// verdict (including a reused one) against the captured revision.
+			const consumed = await withChapterWriteLock(
 				ctx.project,
-				reviewerSession.sessionId,
-				chapter.chapterId,
-				reviewResult.reused ? 0 : sinceSeq,
+				workId,
+				chapterId,
+				() => {
+					signal?.throwIfAborted()
+					const current = currentChapter()
+					if (current?.revision !== revision) {
+						const latest = ctx.project.store.getSession(
+							reviewerSession.sessionId,
+						)
+						if (
+							latest?.lastEntryId === reviewResult.session.lastEntryId &&
+							latest?.inputHash === reviewHash
+						)
+							ctx.project.store.setSessionInputHash(
+								reviewerSession.sessionId,
+								null,
+							)
+					}
+					const reviewed = requireReviewVersion(current, revision)
+					const outcome = extractLatestReviewVerdict(
+						ctx.project,
+						reviewerSession.sessionId,
+						chapterId,
+						reviewResult.reused ? 0 : sinceSeq,
+					)
+					if (outcome?.verdict !== 'pass') return { outcome }
+					emitStepResult(
+						ctx,
+						workId,
+						'chapter_review',
+						'reviewer',
+						reviewerSession.sessionId,
+						chapterId,
+						reviewResult.reused,
+					)
+					const gate = checkStepGate(
+						ctx,
+						workId,
+						evaluateChapterPlan(ctx.project, workId, reviewed),
+						'chapter_review',
+						`chapter_review:${chapterId}`,
+						reviewed,
+					)
+					if (
+						input.appliedReview &&
+						writerInputHash !== undefined &&
+						(!gate || gate.status === 'waiting_confirm')
+					)
+						completeAppliedReview(
+							ctx.project,
+							input.appliedReview,
+							reviewed,
+							reviewResult.session,
+							{ writerInputHash, reviewInputHash: reviewHash },
+						)
+					return {
+						result: {
+							...(gate ? { haltOutcome: gate } : {}),
+							ran: true,
+							session: reviewerSession,
+						},
+					}
+				},
 			)
-			if (outcome?.verdict === 'pass') {
-				emitStepResult(
-					ctx,
-					workId,
-					'chapter_review',
-					'reviewer',
-					reviewerSession.sessionId,
-					chapter.chapterId,
-					reviewResult.reused,
-				)
-				break
-			}
-			if (
-				!outcome ||
-				rejectedInputs.has(reviewHash) ||
-				!isStepEnabled(chapterPlan, 'chapter_write')
-			) {
+			if (consumed.result) return consumed.result
+			const { outcome } = consumed
+			const writerEnabled = isStepEnabled(chapterPlan, 'chapter_write')
+			const equivalent =
+				outcome && writerEnabled && rejectedInputs.has(reviewHash)
+			if (!outcome || equivalent || !writerEnabled) {
 				const detail = !outcome
 					? '未收到本轮审稿结论，请核对审稿记录。'
-					: !isStepEnabled(chapterPlan, 'chapter_write')
+					: !writerEnabled
 						? '审稿要求返修，但本章编剧步骤已关闭。'
-						: '本章审稿重复要求返修，但剧本没有变化。'
+						: reviewRecoveryReason
+				const itemId = equivalent
+					? await recordReviewRecovery(
+							ctx.project,
+							chapter,
+							reviewerSession.sessionId,
+							revision,
+							ctx.productionTaskId,
+							signal,
+						)
+					: undefined
 				ctx.project.store.updateChapterStatus(
 					workId,
 					chapter.chapterId,
 					'needs_attention',
 				)
 				ctx.project.store.updateWorkStatus(workId, 'needs_attention')
-				ctx.emit({ type: 'work_needs_attention', workId, detail })
+				ctx.emit({ type: 'work_needs_attention', workId, detail, itemId })
 				return {
 					haltOutcome: { status: 'needs_attention', detail },
 					needsAttention: true,
@@ -301,6 +391,7 @@ export const reviewStepExecutor: StepExecutor = {
 				}
 			}
 			rejectedInputs.add(reviewHash)
+			verifyVersion()
 			const revisionPrompt = formatReviewRevisionPrompt(chapter, outcome)
 			await runWriterRevision(ctx, {
 				workId,
@@ -309,6 +400,11 @@ export const reviewStepExecutor: StepExecutor = {
 				revisionPrompt,
 				signal,
 			})
+			const saved = ctx.project.store.getSession(writerSession.sessionId)
+				?.progress?.validatedOutputRef
+			if (!isPlainRecord(saved) || typeof saved.revision !== 'number')
+				throw new Error('未找到本轮编剧返修交付的剧本版本。')
+			revision = saved.revision
 		}
 
 		chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)

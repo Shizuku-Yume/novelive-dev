@@ -215,6 +215,7 @@ export function createSchedulerEventService(
 			case 'work_needs_attention':
 				options.eventProjector.publishAlert(event.workId, {
 					kind: 'attention',
+					itemId: event.itemId,
 				})
 				break
 			case 'work_completed':

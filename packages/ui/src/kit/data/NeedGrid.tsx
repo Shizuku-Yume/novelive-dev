@@ -7,6 +7,7 @@ import styles from './NeedGrid.module.css'
 
 export interface NeedGridItem {
 	readonly id: string
+	readonly proposalId?: string
 	/** 负责处理的制作组职务（头像 + 角色名） */
 	readonly role: CrewRoleId
 	/** 覆盖默认职务名 */
@@ -47,6 +48,7 @@ export function NeedGrid({
 				{items.map((item) => (
 					<Card
 						key={item.id}
+						data-proposal-id={item.proposalId}
 						padding="compact"
 						interactive
 						className={styles.card}

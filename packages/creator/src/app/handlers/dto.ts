@@ -279,13 +279,16 @@ export function toSessionEntryDto(
 				? resolveDisplay(entry.content.title)
 				: undefined
 		const syncSummary =
-			typeof entry.content.summary === 'string'
-				? entry.content.summary
-				: typeof entry.content.reason === 'string'
-					? entry.content.reason
-					: typeof entry.content.message === 'string'
-						? entry.content.message
-						: '同步更新'
+			syncKind === 'review_return_to_writer' &&
+			typeof entry.content.instructions === 'string'
+				? entry.content.instructions
+				: typeof entry.content.summary === 'string'
+					? entry.content.summary
+					: typeof entry.content.reason === 'string'
+						? entry.content.reason
+						: typeof entry.content.message === 'string'
+							? entry.content.message
+							: '同步更新'
 		return {
 			...base,
 			syncKind,

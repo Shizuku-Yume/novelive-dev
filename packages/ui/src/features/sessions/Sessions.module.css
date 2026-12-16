@@ -24,6 +24,14 @@
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
+.reviewNotes {
+	display: grid;
+	gap: var(--space-3);
+	font-size: var(--text-14);
+	color: var(--color-on-surface);
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
 .group h3 {
 	font-size: var(--text-13);
 	font-weight: 500;

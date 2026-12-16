@@ -113,14 +113,19 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				await requireProductionReady(ctx, project, input, { wholeWork: true })
 				controller.signal.throwIfAborted()
 				const scheduler = ctx.ensureScheduler(input.workId, project)
-				await scheduler.resumeWork(input.workId, input.chapterId)
-				ctx.manuallyStoppedWorks.delete(input.workId)
+				const resumed = await scheduler.resumeWork(
+					input.workId,
+					input.chapterId,
+					controller.signal,
+				)
+				controller.signal.throwIfAborted()
+				if (resumed) ctx.manuallyStoppedWorks.delete(input.workId)
 				const updated = project.store.getWork(input.workId) ?? work
 				ctx
 					.getRoleRuntime(input.workId, project)
 					.publishWorkRoleSummary(input.workId)
 				return {
-					resumed: true,
+					resumed,
 					workStatus: updated.status,
 					queue: toCrewQueueSnapshotDto(scheduler.getQueueSnapshot()),
 				}

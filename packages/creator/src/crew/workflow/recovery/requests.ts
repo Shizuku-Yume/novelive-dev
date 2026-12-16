@@ -9,6 +9,7 @@ import {
 } from '../../../domain/execution'
 import { upsertItem } from '../../../domain/items'
 import { type DomainProject, DomainProjectError } from '../../../domain/project'
+import { reviewRecoveryKind } from '../review-recovery'
 
 export type VerifyRequest = (input: {
 	workId: string
@@ -119,6 +120,15 @@ export function indexInterruptions(
 				"UPDATE work SET resume_required=1,status=CASE WHEN manual_stop THEN 'paused' ELSE 'needs_attention' END WHERE work_id=?",
 			).run(workId)
 		if (!knownTask && !unknown) continue
+		if (
+			!unknown &&
+			db
+				.prepare(
+					"SELECT 1 FROM crew_item JOIN json_each(blocked_ids) WHERE work_id=? AND source_kind=? AND status IN ('open','in_progress') AND value=?",
+				)
+				.get(workId, reviewRecoveryKind, row.task_id)
+		)
+			continue
 		const id = String(unknown ? row.request_key : row.execution_id)
 		const sessionId = row.session_id ? String(row.session_id) : undefined
 		const chapterId = (

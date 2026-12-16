@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { TextContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
@@ -22,10 +21,15 @@ import {
 import { SourceIndex, sourceImportId } from '../../../domain/source'
 import { roleDisplayName } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
+import {
+	canonicalizeValue,
+	computeStepInputHash,
+	hashUtf8,
+} from '../fingerprints'
 import type { EffectiveWorkflowPlan } from '../plan'
 import { reviewGate, visualAssets } from '../plan/review'
-
 import type { WorkRunOutcome } from '../queue'
+import { reviewScript } from '../review-script'
 import type {
 	FindOrCreateAnchoredSessionInput,
 	StepExecutionContext,
@@ -37,34 +41,11 @@ export function isPlainRecord(
 	return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function canonicalizeValue(value: unknown): unknown {
-	if (value === null || typeof value !== 'object') {
-		return value
-	}
-	if (Array.isArray(value)) {
-		return value.map((item) =>
-			item === undefined ? null : canonicalizeValue(item),
-		)
-	}
-	const record = value as Record<string, unknown>
-	const sorted: Record<string, unknown> = {}
-	for (const key of Object.keys(record).sort()) {
-		const field = record[key]
-		if (field !== undefined) {
-			sorted[key] = canonicalizeValue(field)
-		}
-	}
-	return sorted
-}
-
-export function computeStepInputHash(parts: Record<string, unknown>): string {
-	const canonical = JSON.stringify(canonicalizeValue(parts))
-	return createHash('sha256').update(canonical).digest('hex')
-}
-
-export function hashUtf8(text: string): string {
-	return createHash('sha256').update(text, 'utf8').digest('hex')
-}
+export {
+	canonicalizeValue,
+	computeStepInputHash,
+	hashUtf8,
+} from '../fingerprints'
 
 export function findOrCreateAnchoredSession(
 	project: DomainProject,
@@ -424,22 +405,11 @@ export async function computeWorkflowStepHash(
 					}
 				: { title: chapter?.title ?? chapterId }
 		} else if (stepId === 'chapter_review') {
-			const { scenes } = await readChapterScripts(project, {
+			baseParts.script = await reviewScript(project, {
 				workId,
 				volumeId,
 				chapterId,
 			})
-			// 按场次和行的顺序审稿。定位编号、排版坐标和导演补的动作不算返修。
-			baseParts.script = scenes.flatMap(({ parsed }) =>
-				parsed.map(({ title, source, lines }) => ({
-					title,
-					from: source.from,
-					to: source.to,
-					lines: lines
-						.filter((line) => line.type !== 'action')
-						.map(({ id: _id, line: _line, col: _col, ...body }) => body),
-				})),
-			)
 		} else if (stepId === 'chapter_direct') {
 			try {
 				const scripts = await readChapterScripts(project, {

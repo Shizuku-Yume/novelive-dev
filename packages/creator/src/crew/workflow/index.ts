@@ -14,5 +14,6 @@ export {
 	requestExplicitRetry,
 	type VerifyRequest,
 } from './recovery/requests'
+export { openReviewRecovery } from './review-recovery'
 export * from './scheduler'
 export * from './steps'

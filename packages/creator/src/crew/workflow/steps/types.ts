@@ -26,6 +26,7 @@ import type {
 } from '../asset-pool'
 import type { EffectiveWorkflowPlan } from '../plan'
 import type { WorkRunOutcome } from '../queue'
+import type { AppliedReview } from '../review-recovery'
 
 export type SchedulerEvent =
 	| import('../asset-pool').ImageEvent
@@ -84,6 +85,7 @@ export type SchedulerEvent =
 			type: 'work_needs_attention'
 			workId: string
 			detail: string
+			itemId?: string
 	  }
 
 export interface FindOrCreateAnchoredSessionInput {
@@ -218,6 +220,7 @@ export interface StepRunRoleTurnInput {
 	finishTurn?: FinishTurn
 	inputRef?: import('../../../contract/refs').InputRef
 	inputHash?: string
+	verifyInput?: () => void
 	isPainterVariant?: boolean
 	promptVars?: Record<string, string | undefined>
 	signal?: AbortSignal
@@ -232,6 +235,7 @@ export interface StepExecutionInput {
 	needsAttention?: boolean
 	paintStepRan?: boolean
 	writerSession?: SessionRecord
+	appliedReview?: AppliedReview
 	signal?: AbortSignal
 }
 
@@ -244,6 +248,9 @@ export interface StepExecutionResult {
 
 export interface StepExecutionContext {
 	executionId?: string
+	productionTaskId?: string
+	appliedReview?: AppliedReview
+	reuseReviewedWrite?: boolean
 	project: DomainProject
 	runtime: RoleSessionRuntime
 	assetPool: ConcurrentAssetPool

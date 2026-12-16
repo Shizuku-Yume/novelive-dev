@@ -18,6 +18,11 @@ import {
 import { type DomainProject, DomainProjectError } from '../../domain/project'
 import { duringChain } from '../../domain/script'
 import { indexInterruptions } from './recovery/requests'
+import {
+	carryAppliedReview,
+	openReviewRecovery,
+	resumeAppliedReview,
+} from './review-recovery'
 
 export type ProductionSlotState = CrewQueueSnapshotDto['slotState']
 export type QueuedWorkEntry = CrewQueueSnapshotDto['entries'][number]
@@ -35,6 +40,7 @@ export interface WorkRunOutcome {
 		| 'needs_attention'
 		| 'preempted'
 	detail?: string
+	pendingReviewItemId?: string
 	disposition?: 'awaiting_assets' | 'not_dispatched' | 'superseded'
 }
 export type WorkRunnerFn = (
@@ -60,6 +66,10 @@ export class ProductionSlotQueue {
 		(snapshot: ProductionQueueSnapshot) => void
 	>()
 	private readonly idleWaiters = new Set<Waiter>()
+	private readonly reviewResumes = new Set<{
+		workId: string
+		controller: AbortController
+	}>()
 	private active: Active | null = null
 	private sequence = 0
 	private closing = false
@@ -213,6 +223,8 @@ export class ProductionSlotQueue {
 	}
 	async hardStop(workId: string, reason?: string) {
 		const existed = this.works.has(workId)
+		for (const waiting of this.reviewResumes)
+			if (waiting.workId === workId) waiting.controller.abort()
 		const p = this.bind(workId)
 		stopIntent(p, workId, reason)
 		const active = this.active
@@ -225,9 +237,30 @@ export class ProductionSlotQueue {
 		this.publish()
 		return existed
 	}
-	async resume(workId: string, chapterId?: string) {
+	async resume(workId: string, chapterId?: string, signal?: AbortSignal) {
+		signal?.throwIfAborted()
 		const p = this.bind(workId)
-		resumeIntent(p, workId, chapterId)
+		const review = openReviewRecovery(p, workId, chapterId)
+		if (review) {
+			const waiting = { workId, controller: new AbortController() }
+			this.reviewResumes.add(waiting)
+			const recoverySignal = signal
+				? AbortSignal.any([signal, waiting.controller.signal])
+				: waiting.controller.signal
+			let resumed: boolean
+			try {
+				resumed = await resumeAppliedReview(p, review, recoverySignal)
+				recoverySignal.throwIfAborted()
+			} finally {
+				this.reviewResumes.delete(waiting)
+			}
+			if (!resumed) {
+				// The blocked chapter cannot run. A separately queued action can
+				// still proceed through the ordinary work-wide continue control.
+				if (chapterId || !assessTasks(p, workId).resumable) return false
+				resumeIntent(p, workId)
+			}
+		} else resumeIntent(p, workId, chapterId)
 		const remaining = assessTasks(p, workId)
 		if (
 			!remaining.runnable.length &&
@@ -238,6 +271,7 @@ export class ProductionSlotQueue {
 		this.projectStatus(workId)
 		this.advance()
 		this.publish()
+		return true
 	}
 	async remove(workId: string) {
 		if (this.active?.workId === workId)
@@ -403,7 +437,15 @@ export class ProductionSlotQueue {
 					'UPDATE work SET resume_chapter_id=NULL,queue_reason=? WHERE work_id=?',
 				).run(result.detail ?? null, workId)
 				if (result.status === 'waiting_confirm') {
-					requestTask(project, productionDemand(workId))
+					const continuation = requestTask(project, productionDemand(workId))
+					if (result.pendingReviewItemId)
+						carryAppliedReview(
+							project,
+							workId,
+							result.pendingReviewItemId,
+							task.taskId,
+							store.get(continuation).taskId,
+						)
 					if (!assessTasks(project, workId).blockingItemIds.length) {
 						// 未生成可识别事项时不能空转，也不能假定已经获准越过该步骤。
 						db.prepare(
