@@ -1,6 +1,6 @@
 # v8 重建 · 签收材料
 
-状态：指定样书画风请求结果待核实，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
+状态：指定样书重跑仍在画风生成阶段中断，未签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。下列路径相对本文件。用户指定的 EPUB 取代默认样书目录。
 
 ## W1–W4
 
@@ -50,5 +50,9 @@ xvfb-run -a pnpm exec playwright test -c playwright.real.config.ts
 RC3 使用 `NL_REAL_FAST_MODEL=devin-swe-2-1`。一卷十章，封面和简介仅作参考，首个参与章节为序章（27 段），17 张原图全部进入筛选。`book6` 退出 1：12 月 16 日 09:34–09:37（北京时间）画风生成期间，第 38 笔图片请求已发出，创作端在收到响应头之前断开。供应商是否交付及计费未知，未自动重发。记录到 38 笔出网、39 笔创作端用量，不以零张回图推断零计费。未到首章试玩。
 
 [报告](real/book/book6/book-wZegTs/report.json) · [请求](real/book/book6/book-wZegTs/requests.json) · [会话](real/book/book6/book-wZegTs/sessions.json)
+
+所有者授权不等待计费核实后，RC3 校验 SHA-256 一致，独立档案 `book7` 重跑 13.8 分钟，退出 1。目录和 17 张原图筛选完成，前 61 笔文本请求已收到响应；第 62 笔为首张图片，创作端在收到响应头前关闭连接。共记录 62 笔转发与 63 笔本机用量，未取得画风图，未到编剧、审稿和试玩。现有记录无法确认请求关闭原因。
+
+[重跑报告](real/book/book7/book-wu7Wgq/report.json) · [请求](real/book/book7/book-wu7Wgq/requests.json) · [会话](real/book/book7/book-wu7Wgq/sessions.json)
 
 RC3 审稿返修另以打包版离线验证：仅改场名，两次写作、两次审稿，发布并试玩；等价重交，两次写作、一次审稿，按预期停机。此项不代替指定样书验收。

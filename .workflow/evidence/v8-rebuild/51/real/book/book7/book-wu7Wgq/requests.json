@@ -1,0 +1,940 @@
+{
+  "totals": {
+    "requestCount": 63,
+    "inputTokens": 182870,
+    "outputTokens": 21066,
+    "cacheReadTokens": 3176768,
+    "imageCount": 0
+  },
+  "requests": [
+    {
+      "ordinal": 1,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3724,
+        "outputTokens": 189,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 2,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4049,
+        "outputTokens": 186,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 3,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 4567,
+        "outputTokens": 135,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 4,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 5469,
+        "outputTokens": 177,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 5,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 6269,
+        "outputTokens": 173,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 6,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 9389,
+        "outputTokens": 176,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 7,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 10843,
+        "outputTokens": 162,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 8,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 12320,
+        "outputTokens": 82,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 9,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 13698,
+        "outputTokens": 778,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 10,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 16819,
+        "outputTokens": 202,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 11,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3154,
+        "outputTokens": 215,
+        "cacheReadTokens": 16768
+      }
+    },
+    {
+      "ordinal": 12,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3055,
+        "outputTokens": 145,
+        "cacheReadTokens": 19872
+      }
+    },
+    {
+      "ordinal": 13,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2902,
+        "outputTokens": 209,
+        "cacheReadTokens": 22880
+      }
+    },
+    {
+      "ordinal": 14,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3245,
+        "outputTokens": 145,
+        "cacheReadTokens": 25728
+      }
+    },
+    {
+      "ordinal": 15,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3195,
+        "outputTokens": 82,
+        "cacheReadTokens": 28928
+      }
+    },
+    {
+      "ordinal": 16,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1446,
+        "outputTokens": 82,
+        "cacheReadTokens": 32064
+      }
+    },
+    {
+      "ordinal": 17,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 609,
+        "outputTokens": 211,
+        "cacheReadTokens": 33472
+      }
+    },
+    {
+      "ordinal": 18,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3181,
+        "outputTokens": 145,
+        "cacheReadTokens": 34048
+      }
+    },
+    {
+      "ordinal": 19,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3061,
+        "outputTokens": 145,
+        "cacheReadTokens": 37184
+      }
+    },
+    {
+      "ordinal": 20,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3177,
+        "outputTokens": 145,
+        "cacheReadTokens": 40192
+      }
+    },
+    {
+      "ordinal": 21,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2968,
+        "outputTokens": 145,
+        "cacheReadTokens": 43328
+      }
+    },
+    {
+      "ordinal": 22,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3008,
+        "outputTokens": 145,
+        "cacheReadTokens": 46240
+      }
+    },
+    {
+      "ordinal": 23,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2947,
+        "outputTokens": 82,
+        "cacheReadTokens": 49184
+      }
+    },
+    {
+      "ordinal": 24,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 344,
+        "outputTokens": 109,
+        "cacheReadTokens": 52096
+      }
+    },
+    {
+      "ordinal": 25,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1446,
+        "outputTokens": 82,
+        "cacheReadTokens": 52384
+      }
+    },
+    {
+      "ordinal": 26,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1435,
+        "outputTokens": 82,
+        "cacheReadTokens": 53792
+      }
+    },
+    {
+      "ordinal": 27,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1475,
+        "outputTokens": 82,
+        "cacheReadTokens": 55168
+      }
+    },
+    {
+      "ordinal": 28,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1404,
+        "outputTokens": 82,
+        "cacheReadTokens": 56608
+      }
+    },
+    {
+      "ordinal": 29,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 543,
+        "outputTokens": 90,
+        "cacheReadTokens": 57952
+      }
+    },
+    {
+      "ordinal": 30,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1635,
+        "outputTokens": 145,
+        "cacheReadTokens": 58432
+      }
+    },
+    {
+      "ordinal": 31,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3144,
+        "outputTokens": 200,
+        "cacheReadTokens": 60032
+      }
+    },
+    {
+      "ordinal": 32,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3176,
+        "outputTokens": 182,
+        "cacheReadTokens": 63136
+      }
+    },
+    {
+      "ordinal": 33,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3133,
+        "outputTokens": 82,
+        "cacheReadTokens": 66272
+      }
+    },
+    {
+      "ordinal": 34,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1290,
+        "outputTokens": 100,
+        "cacheReadTokens": 69344
+      }
+    },
+    {
+      "ordinal": 35,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1476,
+        "outputTokens": 145,
+        "cacheReadTokens": 70592
+      }
+    },
+    {
+      "ordinal": 36,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2768,
+        "outputTokens": 152,
+        "cacheReadTokens": 72032
+      }
+    },
+    {
+      "ordinal": 37,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1520,
+        "outputTokens": 82,
+        "cacheReadTokens": 74752
+      }
+    },
+    {
+      "ordinal": 38,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1449,
+        "outputTokens": 82,
+        "cacheReadTokens": 76224
+      }
+    },
+    {
+      "ordinal": 39,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1319,
+        "outputTokens": 82,
+        "cacheReadTokens": 77632
+      }
+    },
+    {
+      "ordinal": 40,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 642,
+        "outputTokens": 111,
+        "cacheReadTokens": 78912
+      }
+    },
+    {
+      "ordinal": 41,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1571,
+        "outputTokens": 82,
+        "cacheReadTokens": 79520
+      }
+    },
+    {
+      "ordinal": 42,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1660,
+        "outputTokens": 82,
+        "cacheReadTokens": 81056
+      }
+    },
+    {
+      "ordinal": 43,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1330,
+        "outputTokens": 67,
+        "cacheReadTokens": 82656
+      }
+    },
+    {
+      "ordinal": 44,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1135,
+        "outputTokens": 4212,
+        "cacheReadTokens": 83936
+      }
+    },
+    {
+      "ordinal": 45,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2932,
+        "outputTokens": 1025,
+        "cacheReadTokens": 85024
+      }
+    },
+    {
+      "ordinal": 46,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1283,
+        "outputTokens": 1073,
+        "cacheReadTokens": 87904
+      }
+    },
+    {
+      "ordinal": 47,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1419,
+        "outputTokens": 918,
+        "cacheReadTokens": 89152
+      }
+    },
+    {
+      "ordinal": 48,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1265,
+        "outputTokens": 563,
+        "cacheReadTokens": 90528
+      }
+    },
+    {
+      "ordinal": 49,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 823,
+        "outputTokens": 812,
+        "cacheReadTokens": 91744
+      }
+    },
+    {
+      "ordinal": 50,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1415,
+        "outputTokens": 423,
+        "cacheReadTokens": 92512
+      }
+    },
+    {
+      "ordinal": 51,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 813,
+        "outputTokens": 591,
+        "cacheReadTokens": 93888
+      }
+    },
+    {
+      "ordinal": 52,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1276,
+        "outputTokens": 624,
+        "cacheReadTokens": 94656
+      }
+    },
+    {
+      "ordinal": 53,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1326,
+        "outputTokens": 682,
+        "cacheReadTokens": 95872
+      }
+    },
+    {
+      "ordinal": 54,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1617,
+        "outputTokens": 564,
+        "cacheReadTokens": 97152
+      }
+    },
+    {
+      "ordinal": 55,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1138,
+        "outputTokens": 717,
+        "cacheReadTokens": 98720
+      }
+    },
+    {
+      "ordinal": 56,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2514,
+        "outputTokens": 544,
+        "cacheReadTokens": 98720
+      }
+    },
+    {
+      "ordinal": 57,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 1141,
+        "outputTokens": 326,
+        "cacheReadTokens": 101184
+      }
+    },
+    {
+      "ordinal": 58,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "archivist",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 664,
+        "outputTokens": 339,
+        "cacheReadTokens": 102272
+      }
+    },
+    {
+      "ordinal": 59,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 2120,
+        "outputTokens": 488,
+        "cacheReadTokens": 0
+      }
+    },
+    {
+      "ordinal": 60,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 921,
+        "outputTokens": 284,
+        "cacheReadTokens": 2080
+      }
+    },
+    {
+      "ordinal": 61,
+      "status": 200,
+      "complete": true,
+      "kind": "text",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 3213,
+        "outputTokens": 604,
+        "cacheReadTokens": 2944
+      }
+    },
+    {
+      "ordinal": 62,
+      "complete": false,
+      "kind": "image",
+      "matched": true,
+      "usage": {
+        "role": "painter",
+        "requestCount": 1,
+        "imageCount": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0
+      }
+    }
+  ]
+}
