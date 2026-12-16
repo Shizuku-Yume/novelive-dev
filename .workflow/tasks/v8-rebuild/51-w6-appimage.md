@@ -1,7 +1,7 @@
 # 51: 真实模型短篇、真书实跑与所有者签收包（W5、W6、W7）
 
 **Effort:** v8-rebuild
-**Blocked by:** 48, 50, 85, 86, 87, 88, 89, 90, 91
+**Blocked by:** 48, 50, 85, 86, 87, 88, 89, 90, 91, 92
 **Covers:** W1, W2, W3, W4, W5, W6, W7
 **Delivers:** 接收 `NL_REAL_BOOK` 的共享真实实跑入口
 **Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
