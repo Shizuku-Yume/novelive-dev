@@ -12,8 +12,12 @@ import {
 	roleModelDefaults,
 	type TextSlot,
 } from '../contract/config-schema'
+import {
+	providerTextConnection,
+	type ResolvedCrewTextModel,
+} from '../infra/config'
 import { type UsageConnection, withTextSlot } from '../infra/usage'
-import { catalogCapabilities } from './catalog'
+import { catalogCapabilities, textCapabilities } from './catalog'
 export const defaultProduction: ProductionSettings = {
 	roleModels: {},
 	writer: {
@@ -72,7 +76,29 @@ export function findProviderModel(
 export function isModelRef(
 	binding: RoleModelBinding | null | undefined,
 ): binding is ModelRef {
-	return typeof binding === 'object' && binding !== null
+	return (
+		typeof binding === 'object' && binding !== null && 'providerId' in binding
+	)
+}
+
+function validLevel(
+	hit: { provider: ModelProvider; model: ProviderModel },
+	level: ModelRef['thinkingLevel'],
+) {
+	return (
+		!level ||
+		textCapabilities(providerTextConnection(hit, level)).thinkingLevel !==
+			undefined
+	)
+}
+
+function pruneRef(
+	hit: { provider: ModelProvider; model: ProviderModel },
+	ref: ModelRef,
+): ModelRef {
+	return validLevel(hit, ref.thinkingLevel)
+		? ref
+		: { providerId: ref.providerId, modelId: ref.modelId }
 }
 
 export function pruneAssignments(
@@ -86,7 +112,8 @@ export function pruneAssignments(
 		if (!ref) continue
 		const hit = findProviderModel(providers, ref)
 		const expectedKind = slot === 'image' ? 'image' : 'text'
-		if (hit && hit.model.kind === expectedKind) next[slot] = ref
+		if (hit && hit.model.kind === expectedKind)
+			next[slot] = slot === 'image' ? ref : pruneRef(hit, ref)
 	}
 	return next
 }
@@ -96,6 +123,7 @@ export function pruneRoleModels(
 	roleModels:
 		| Partial<Record<ProductionRole, RoleModelBinding | null>>
 		| undefined,
+	assignments: ModelAssignments | undefined,
 ): ProductionSettings['roleModels'] {
 	if (!roleModels) return {}
 	const next: ProductionSettings['roleModels'] = {}
@@ -104,7 +132,11 @@ export function pruneRoleModels(
 		if (!binding) continue
 		if (isModelRef(binding)) {
 			const hit = findProviderModel(providers, binding)
-			if (hit && hit.model.kind === 'text') next[role] = binding
+			if (hit && hit.model.kind === 'text') next[role] = pruneRef(hit, binding)
+		} else if (typeof binding === 'object') {
+			const hit = findProviderModel(providers, assignments?.[binding.slot])
+			next[role] =
+				hit && !validLevel(hit, binding.thinkingLevel) ? binding.slot : binding
 		} else {
 			next[role] = binding
 		}
@@ -112,41 +144,28 @@ export function pruneRoleModels(
 	return next
 }
 
-export type ResolvedTextModel = Config['models']['fast'] & {
-	/** Provider-model vision capability; legacy visual slot implies it. */
-	vision?: boolean
-}
+export type ResolvedTextModel = ResolvedCrewTextModel
 
 function textModelFromProviderHit(
 	hit: { provider: ModelProvider; model: ProviderModel },
 	slot: TextSlot,
+	thinkingLevel?: ModelRef['thinkingLevel'],
 ): ResolvedTextModel {
 	const modelName = hit.model.label?.trim() || hit.model.name
-	return withTextSlot(
-		{
-			format: hit.provider.format,
-			compat: hit.provider.compat,
-			baseUrl: hit.provider.baseUrl,
-			apiKey: hit.provider.apiKey,
-			model: hit.model.name,
-			contextWindow: hit.model.contextWindow ?? null,
-			...(hit.model.maxOutputTokens !== undefined
-				? { maxOutputTokens: hit.model.maxOutputTokens }
-				: {}),
-			vision: Boolean(hit.model.vision),
-		},
-		slot,
-		{
-			providerName: hit.provider.name,
-			connection: `${hit.provider.name} / ${modelName}`,
-		},
-	)
+	return withTextSlot(providerTextConnection(hit, thinkingLevel), slot, {
+		providerName: hit.provider.name,
+		connection: `${hit.provider.name} / ${modelName}`,
+	})
 }
 
 export function textModel(config: Config, slot: TextSlot): ResolvedTextModel {
 	const hit = findProviderModel(config.providers, config.assignments?.[slot])
 	if (hit && hit.model.kind === 'text') {
-		return textModelFromProviderHit(hit, slot)
+		return textModelFromProviderHit(
+			hit,
+			slot,
+			config.assignments?.[slot]?.thinkingLevel,
+		)
 	}
 	const { models } = config
 	const legacy = (resolved: Config['models']['fast']): ResolvedTextModel =>
@@ -172,7 +191,7 @@ export function textModel(config: Config, slot: TextSlot): ResolvedTextModel {
 		}
 	}
 	if (slot === 'fast')
-		return withTextSlot(legacy(models.fast), slot, legacyUsage(models.fast))
+		return withTextSlot({ ...models.fast }, slot, legacyUsage(models.fast))
 	const { inheritFast, ...model } = models[slot]
 	if (!inheritFast) return withTextSlot(legacy(model), slot, legacyUsage(model))
 	const { format, compat, baseUrl, apiKey } = models.fast
@@ -261,29 +280,35 @@ export function resolveRoleBinding(
 			return {
 				slot: defaultSlot,
 				directRef: binding,
-				resolved: textModelFromProviderHit(hit, defaultSlot),
+				resolved: textModelFromProviderHit(
+					hit,
+					defaultSlot,
+					binding.thinkingLevel,
+				),
 				provider: { id: hit.provider.id, name: hit.provider.name },
 				modelLabel: hit.model.label?.trim() || undefined,
 				source: 'provider',
 			}
 		}
 	}
-	if (typeof binding === 'string' && binding !== defaultSlot) {
-		return resolveSlotBinding(config, binding)
-	}
-	if (role === 'art_supervisor') {
-		const effectiveSlot = resolveArtSupervisorSlot(config)
-		const bound = buildSlotBinding(config, effectiveSlot)
-		if (
-			effectiveSlot === 'main' &&
-			bound.resolved.vision === undefined &&
-			hasVision(bound.resolved)
-		) {
-			bound.resolved.vision = true
-		}
-		return bound
-	}
-	return resolveSlotBinding(config, defaultSlot)
+	const override = typeof binding === 'object' && 'slot' in binding
+	const slot = override
+		? binding.slot
+		: typeof binding === 'string'
+			? binding
+			: defaultSlot
+	const bound =
+		role === 'art_supervisor' && slot === 'visual'
+			? buildSlotBinding(config, resolveArtSupervisorSlot(config))
+			: resolveSlotBinding(config, slot)
+	if (
+		role === 'art_supervisor' &&
+		bound.slot === 'main' &&
+		hasVision(bound.resolved)
+	)
+		bound.resolved.vision = true
+	if (override) bound.resolved.thinkingLevel = binding.thinkingLevel
+	return bound
 }
 
 // Roles whose duties require image input; resolution validates the
@@ -310,24 +335,28 @@ export function requireVisionForRole(
 		)
 	return resolved
 }
+export function providerImageConnection(
+	defaults: Config['models']['image'],
+	{ provider, model }: { provider: ModelProvider; model: ProviderModel },
+): Config['models']['image'] {
+	return {
+		...defaults,
+		baseUrl: provider.baseUrl,
+		apiKey: provider.apiKey,
+		model: model.name,
+		quality: model.quality ?? defaults.quality,
+		nativeMaxEdge: model.nativeMaxEdge ?? defaults.nativeMaxEdge,
+		family: model.family,
+		resolution: model.resolution,
+	}
+}
+
 export function imageModel(config: Config): Config['models']['image'] {
 	const hit = findProviderModel(config.providers, config.assignments?.image)
 	if (hit && hit.model.kind === 'image') {
 		const modelName = hit.model.label?.trim() || hit.model.name
 		return withTextSlot(
-			{
-				...config.models.image,
-				baseUrl: hit.provider.baseUrl,
-				apiKey: hit.provider.apiKey,
-				model: hit.model.name,
-				...(hit.model.quality !== undefined
-					? { quality: hit.model.quality }
-					: {}),
-				...(hit.model.nativeMaxEdge !== undefined
-					? { nativeMaxEdge: hit.model.nativeMaxEdge }
-					: {}),
-				...(hit.model.family !== undefined ? { family: hit.model.family } : {}),
-			},
+			providerImageConnection(config.models.image, hit),
 			'image',
 			{
 				providerName: hit.provider.name,

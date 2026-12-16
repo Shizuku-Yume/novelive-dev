@@ -1,7 +1,6 @@
 import type { CommandOutput, MaskedConfig } from '@novelive/creator/contract'
 import {
 	ArrowRight,
-	ChevronRight,
 	Feather,
 	Folder,
 	Gamepad2,
@@ -52,7 +51,9 @@ import { Models } from './Models'
 import {
 	HeaderSaveActions,
 	HeaderSaveProvider,
+	type HeaderSaveSpec,
 	type PreferencesProps,
+	useHeaderSave,
 } from './Preferences'
 import s from './Preferences.module.css'
 import { Role } from './Role'
@@ -108,12 +109,15 @@ function Editor(props: Props & { config: MaskedConfig }) {
 		</HeaderSaveProvider>
 	)
 }
+function WriterSave(spec: HeaderSaveSpec) {
+	useHeaderSave(spec)
+	return null
+}
 function EditorBody({
 	config,
 	onConfig,
 	selectedWork,
 	onSelectWork,
-	go,
 	back,
 }: Props & { config: MaskedConfig }) {
 	const { t } = useTranslation('settings')
@@ -123,7 +127,13 @@ function EditorBody({
 	const local = pathname === '/work-settings'
 	const work = selectedWork && !selectedWork.imported ? selectedWork : undefined
 	const [section, select] = useState(
-		pathname === '/settings/models' ? 'models' : local ? 'work' : 'general',
+		pathname === '/settings/models'
+			? 'models'
+			: pathname === '/settings/writer'
+				? 'writer'
+				: local
+					? 'work'
+					: 'general',
 	)
 	const [modelsTab, setModelsTab] = useState<'providers' | 'slots'>(
 		params.get('tab') === 'roles' ? 'slots' : 'providers',
@@ -139,16 +149,6 @@ function EditorBody({
 			toast(t('已保存'))
 		},
 	}
-	if (pathname === '/settings/writer')
-		return (
-			<Writer
-				toolName={toolName}
-				workId={work?.workId}
-				back={back}
-				pending={writerDraft}
-				setPending={setWriterDraft}
-			/>
-		)
 	const crew: Entry[] = CREW_ROLE_IDS.map((role) => ({
 		id: 'role-' + role,
 		role,
@@ -400,13 +400,9 @@ function EditorBody({
 											</span>
 										}
 										selected={section === item.id}
-										trailing={
-											item.id === 'writer' ? <ChevronRight size={14} /> : null
-										}
 										onClick={() => {
 											search('')
-											if (item.id === 'writer') go('/settings/writer')
-											else select(item.id)
+											select(item.id)
 										}}
 									/>
 								))}
@@ -464,7 +460,16 @@ function EditorBody({
 										role={current.role}
 										workId={local ? work?.workId : undefined}
 										local={local}
-										onManagePresets={() => go('/settings/writer')}
+										onManagePresets={() => select('writer')}
+									/>
+								)}
+								{section === 'writer' && (
+									<Writer
+										toolName={toolName}
+										workId={local ? work?.workId : undefined}
+										pending={writerDraft}
+										setPending={setWriterDraft}
+										SaveActions={WriterSave}
 									/>
 								)}
 								{section === 'workflow' && (

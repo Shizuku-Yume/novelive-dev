@@ -86,6 +86,14 @@ export async function testImage(
 			}
 		return results
 	}
+	const caps = resolveImageCapabilities(
+		config.family,
+		config.model,
+		config.resolution,
+	)
+	const seedream = caps.family === 'seedream'
+	const quality = caps.family === 'openai' ? { quality: config.quality } : {}
+	const { width, height } = imageSize(caps, config.nativeMaxEdge)
 	const fetch = createReplayFetch(options.replay)
 	const download = createReplayFetch({
 		...options.replay,
@@ -94,8 +102,6 @@ export async function testImage(
 	for (const capability of ['generate', 'transparent', 'edit'] as const) {
 		try {
 			options.signal?.throwIfAborted()
-			const caps = resolveImageCapabilities(config.family)
-			const seedream = caps.family === 'seedream'
 			const client = new OpenAI({
 				baseURL: config.baseUrl,
 				apiKey: config.apiKey,
@@ -103,7 +109,6 @@ export async function testImage(
 				maxRetries: 2,
 				timeout: imageRequestTimeoutMs,
 			})
-			const { width, height } = imageSize(caps, config.nativeMaxEdge)
 			const common = {
 				model: config.model,
 				prompt: imagePrompts[capability],
@@ -140,7 +145,7 @@ export async function testImage(
 							{
 								...common,
 								n: 1,
-								quality: config.quality,
+								...quality,
 								image: await toFile(input, 'test.png', { type: 'image/png' }),
 							},
 							request,
@@ -149,7 +154,7 @@ export async function testImage(
 							{
 								...common,
 								n: 1,
-								quality: config.quality,
+								...quality,
 								...(capability === 'transparent'
 									? {
 											background: 'transparent' as const,

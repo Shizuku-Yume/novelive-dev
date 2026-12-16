@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
+import { display } from '../../format/display'
 import {
 	Banner,
 	Button,
@@ -31,7 +32,7 @@ import {
 import { ExpiredAttempt } from '../alerts'
 import type { LibrarySelection } from '../library'
 import { resolve, reviewStyles as s, useJob } from '../review'
-import { display, useSessions } from '../sessions'
+import { useSessions } from '../sessions'
 import { call, onCreatorEvent, thumbnail } from '../studio'
 import a from './Assets.module.css'
 import {

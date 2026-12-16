@@ -62,9 +62,24 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 				.poll(async () => (await draft(producerId))?.content.text)
 				.toBe('先整理本卷的建议')
 			await action('这个成员的设置').click()
-			await expect(panel.getByTestId('member-settings')).toContainText(
-				'使用模型',
-			)
+			const member = panel.getByTestId('member-settings')
+			await member
+				.getByRole('combobox', { name: '使用模型', exact: true })
+				.selectOption({ label: '主模型' })
+			await member
+				.getByRole('combobox', { name: '使用模型 · 思考量' })
+				.selectOption('high')
+			await member.getByRole('button', { name: '保存' }).click()
+			await expect(member).toContainText('已保存，下次请求生效')
+			expect(
+				(
+					await callCreator(page, 'crew.roleSettings.get', {
+						workId,
+						role: 'producer',
+					})
+				).binding,
+			).toEqual({ slot: 'main', thinkingLevel: 'high' })
+			await shot('member-settings', member)
 			await action('返回会话').click()
 			await expect(field).toHaveValue('先整理本卷的建议')
 			await field.press('Enter')

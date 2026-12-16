@@ -118,36 +118,6 @@ export function countConfiguredSlots(config: MaskedConfig): number {
 	return count
 }
 
-export interface CatalogCapabilities {
-	contextWindow: number | null
-	vision: boolean
-}
-
-/**
- * Resolves text-model capabilities from the pi-ai builtin catalog through the
- * creator runtime (explicit capability declaration, spec §2 — no model-name
- * guessing). `null` means the catalog cannot determine the capability; the
- * caller decides how to surface that (never a fabricated default).
- */
-export async function resolveCatalogCapabilities(
-	model: string,
-	format: ModelProvider['format'],
-): Promise<CatalogCapabilities> {
-	const suggested = await window.novelive.call(
-		'model.suggestCatalogCapabilities',
-		{
-			model: model.trim(),
-			format,
-			compat: 'auto',
-		},
-	).promise
-	if (suggested === null) return { contextWindow: null, vision: false }
-	return {
-		contextWindow: suggested.contextWindow,
-		vision: suggested.vision === true,
-	}
-}
-
 const formats = [
 	['openai-completions', msg('OpenAI 兼容')],
 	['openai-responses', 'OpenAI Responses'],
@@ -162,13 +132,7 @@ export const formatLabel = (format: string) => {
 /** 接入点格式下拉选项（welcome 与设置共用） */
 export const formatOptions = formats
 
-// WLC-1：创作路径走完时没有任何可用文本模型，制作会在开始时失败——
-// 「完成，新建工程」不能装作一切就绪。有可用模型 = 任一文本角色已分配
-// 供应商模型（assignments）、任一制作组角色直接绑了供应商模型
-// （production.roleModels 的对象形绑定），或旧版 models 槽位填了模型与密钥。
-// 只数文本槽位（fast/main/writing/visual）：image 是出图模型，
-// 旧版迁移会自动填上它——只配过出图的人拿着它通过检查，
-// 制作却在第一个文本任务上失败，正是 WLC-1 要消除的死胡同。
+// 带思考量的槽位仍依赖槽位分配，只有直接绑定的文本模型可独立用于创作。
 export function hasWorkingTextModel(
 	value: CommandOutput<'config.get'> | undefined,
 ) {
@@ -180,12 +144,10 @@ export function hasWorkingTextModel(
 		},
 	)
 	if (assigned) return true
-	// 制作组角色的直接绑定：槽位名（'main' 等字符串）由上面的 assignments
-	// 检查覆盖，这里只认 {providerId, modelId} 的对象形绑定。
 	const roleBound = Object.values(value.production?.roleModels ?? {}).some(
 		(binding) =>
 			typeof binding === 'object' &&
-			binding !== null &&
+			'providerId' in binding &&
 			Boolean(binding.providerId && binding.modelId),
 	)
 	if (roleBound) return true

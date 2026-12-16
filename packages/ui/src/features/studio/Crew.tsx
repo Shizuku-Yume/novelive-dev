@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Clapperboard } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { display } from '../../format/display'
 import { msg, scoped } from '../../i18n'
 import {
 	Button,
@@ -10,7 +11,7 @@ import {
 	RoleAvatar,
 	ScrollArea,
 } from '../../kit'
-import { display, useSessions } from '../sessions'
+import { useSessions } from '../sessions'
 import styles from './Crew.module.css'
 import { useCrewRoles } from './useCrewRoles'
 

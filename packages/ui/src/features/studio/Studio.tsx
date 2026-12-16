@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { display } from '../../format/display'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import { formatPreflightSummary } from '../../hooks/usePreflight'
 import {
@@ -37,7 +38,7 @@ import {
 	WorkbenchPage,
 } from '../../kit'
 import type { LibrarySelection as CurrentWork } from '../library'
-import { display, ProducerDock, useSessions } from '../sessions'
+import { ProducerDock, useSessions } from '../sessions'
 import {
 	type Board,
 	call,

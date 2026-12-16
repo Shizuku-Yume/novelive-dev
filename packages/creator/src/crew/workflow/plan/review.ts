@@ -186,7 +186,11 @@ export function reviewGate(
 			sessionId: producer.sessionId,
 			issue(result, proposalId) {
 				const title = sanitizeCardText(`请确认：${result.label}`)
-				const summary = sanitizeCardText(result.summary)
+				const step = plan.stepMap[stepId]
+				const note = step?.pauseAfter && step.options?.pauseNote
+				const summary = sanitizeCardText(
+					note ? `${result.summary}\n${note}` : result.summary,
+				)
 				const fields = chapterNow
 					? [
 							{

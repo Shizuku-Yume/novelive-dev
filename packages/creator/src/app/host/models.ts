@@ -1,4 +1,8 @@
 import type { ConfigStore } from '../../config'
+import type { CommandOutput } from '../../contract'
+import { thinkingLevels } from '../../contract/settings'
+import { catalogModel, supportedLevels } from '../../infra/config'
+import { extractOpenRouterCapabilities } from '../../models'
 import { createReplayFetch, type ReplayOptions } from '../../replay'
 import type {
 	CapabilityHandlerModule,
@@ -23,8 +27,17 @@ export function registerModelCommands(
 		apiKey: (await config.resolveProvider(providerId)).apiKey,
 	}))
 	registry.register('model.suggestCatalogCapabilities', async (model) => {
-		const { catalogCapabilities } = await import('../../models')
-		return catalogCapabilities(model)
+		const entry = catalogModel(model)
+		const defaults = supportedLevels(entry, model.format)
+		return {
+			contextWindow: entry?.contextWindow ?? null,
+			vision: entry?.input.includes('image') ? (true as const) : null,
+			available: entry
+				? defaults
+				: supportedLevels(undefined, model.format, [...thinkingLevels]),
+			defaults,
+			canDisable: entry?.thinkingLevelMap?.off !== null,
+		}
 	})
 	registry.register(
 		'model.fetchProviderModels',
@@ -85,7 +98,7 @@ export function registerModelCommands(
 					? (payload as { data: unknown[] }).data
 					: []
 			const seen = new Set<string>()
-			const models: { id: string; label?: string }[] = []
+			const models: CommandOutput<'model.fetchProviderModels'>['models'] = []
 			for (const item of rawList) {
 				if (!item || typeof item !== 'object' || !('id' in item)) continue
 				const id = typeof item.id === 'string' ? item.id.trim() : ''
@@ -95,7 +108,14 @@ export function registerModelCommands(
 					'display_name' in item && typeof item.display_name === 'string'
 						? item.display_name.trim()
 						: ''
-				models.push(display && display !== id ? { id, label: display } : { id })
+				const { matchedId: _, ...capabilities } = extractOpenRouterCapabilities(
+					{ ...item, id },
+				)
+				models.push({
+					id,
+					...(display && display !== id ? { label: display } : {}),
+					...capabilities,
+				})
 			}
 			models.sort((a, b) => a.id.localeCompare(b.id))
 			return { models }
@@ -108,6 +128,8 @@ export function registerModelCommands(
 			const provider = await config.resolveProvider(providerId)
 			return enrichModels(models, {
 				providerBaseUrl: provider.baseUrl,
+				format: provider.format,
+				compat: provider.compat,
 				signal,
 			})
 		},
@@ -115,7 +137,7 @@ export function registerModelCommands(
 	registry.register(
 		'model.testText',
 		async (
-			{ slot, providerId, modelId, vision, probeCapabilities },
+			{ slot, providerId, modelId, vision, probeCapabilities, thinkingLevel },
 			signal,
 		) => {
 			const { testTextConnection, textConnectionImage, TextModelError } =
@@ -131,6 +153,7 @@ export function registerModelCommands(
 			const model = resolved
 				? resolved.connection
 				: await config.resolveTextModel(targetSlot)
+			if (thinkingLevel !== undefined) model.thinkingLevel = thinkingLevel
 			const testVision = resolved
 				? (vision ?? resolved.vision)
 				: (vision ?? targetSlot === 'visual')

@@ -1,4 +1,4 @@
-import type { CrewRole } from '../../domain/project'
+import type { CrewRoleDto as CrewRole } from '../../contract/refs'
 
 export const EMBEDDED_ROLE_PROMPTS: Record<CrewRole, string> = {
 	producer:

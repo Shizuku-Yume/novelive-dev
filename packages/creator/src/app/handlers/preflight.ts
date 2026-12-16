@@ -154,6 +154,7 @@ async function productionScope(
 	}
 	return {
 		work: prefs.memberModelOverrides,
+		workFast: prefs.memberFastModelOverrides,
 		planRevision: target.planRevision,
 		steps: [...unique.values()],
 		requireImage,

@@ -19,7 +19,7 @@ import {
 	resolveCrewRoleModel,
 	type WorkRoleModelOverrides,
 } from '../infra/config'
-import { catalogCapabilities } from './catalog'
+import { textCapabilities } from './catalog'
 import {
 	findProviderModel,
 	hasVision,
@@ -92,12 +92,9 @@ function buildTextRoleRow(
 	},
 ): PreflightRole {
 	const { source, provider, modelLabel } = meta
-	const catalog = catalogCapabilities(resolved)
-	const contextWindow = resolved.contextWindow ?? catalog?.contextWindow ?? null
-	const effectiveContext =
-		contextWindow !== null && Number.isSafeInteger(contextWindow)
-			? contextWindow
-			: null
+	const { contextWindow, maxOutputTokens, thinkingLevel } =
+		textCapabilities(resolved)
+	const effectiveContext = resolved.model.trim() ? contextWindow : null
 	// Vision the wire reports is the connection capability: explicit
 	// declaration wins; absent one, the catalog entry is the only honest
 	// source (legacy visual slot implies vision by construction of textModel).
@@ -130,7 +127,9 @@ function buildTextRoleRow(
 				}
 			: {}),
 		vision,
-		contextWindow: effectiveContext as PreflightRole['contextWindow'],
+		contextWindow: effectiveContext,
+		...(effectiveContext ? { maxOutputTokens } : {}),
+		...(thinkingLevel ? { thinkingLevel } : {}),
 		problems,
 	}
 }
@@ -150,6 +149,7 @@ function textRoleRow(
 export interface PreflightScope {
 	requireImage?: boolean
 	work?: WorkRoleModelOverrides
+	workFast?: WorkRoleModelOverrides
 	steps?: {
 		role: Exclude<ProductionRole, 'painterVariant'>
 		stepId: string
@@ -162,20 +162,29 @@ function productionRoleRow(
 	config: Config,
 	role: string,
 	productionRole: ProductionRole,
-	work?: WorkRoleModelOverrides,
+	{ work, workFast }: PreflightScope,
 	stepBinding?: CrewRoleModelBinding,
 ): PreflightRole {
+	const fast = productionRole === 'painterVariant'
 	const model = resolveCrewRoleModel(
 		config,
 		productionRole === 'painterVariant' ? 'painter' : productionRole,
 		{
 			workOverrides: work,
+			workFastOverrides: workFast,
+			fast,
 			stepBinding,
-			isPainterVariant: productionRole === 'painterVariant',
+			isPainterVariant: fast,
 		},
 	)
+	const fastWork = fast ? workFast?.[productionRole] : undefined
+	const fastGlobal = fast
+		? config.production?.roleFastModels?.[productionRole]
+		: undefined
 	const binding =
 		stepBinding ??
+		fastWork ??
+		fastGlobal ??
 		work?.[productionRole] ??
 		config.production?.roleModels?.[productionRole]
 	const bound = model.ok
@@ -202,9 +211,9 @@ function productionRoleRow(
 	})
 	row.bindingSource = stepBinding
 		? 'step'
-		: work?.[productionRole]
+		: fastWork || (!fastGlobal && work?.[productionRole])
 			? 'work'
-			: config.production?.roleModels?.[productionRole]
+			: fastGlobal || config.production?.roleModels?.[productionRole]
 				? 'global'
 				: 'default'
 	if (!model.ok) {
@@ -212,7 +221,11 @@ function productionRoleRow(
 		if (!row.problems.length)
 			row.problems.push({ role, slot: row.slot, problem: 'vision_required' })
 	} else if (model.fallbackFrom) row.fallbackReason = 'slot_unavailable'
-	else if (binding && typeof binding === 'object' && !model.directRef)
+	else if (
+		typeof binding === 'object' &&
+		'providerId' in binding &&
+		!model.directRef
+	)
 		row.fallbackReason = 'binding_unavailable'
 	return row
 }
@@ -273,7 +286,7 @@ export function computePreflight(
 ): PreflightResult {
 	const roles: PreflightRole[] = []
 	for (const role of Object.keys(roleModelDefaults) as ProductionRole[]) {
-		roles.push(productionRoleRow(config, role, role, scope.work))
+		roles.push(productionRoleRow(config, role, role, scope))
 	}
 	for (const entry of chatRoleResolutions) {
 		roles.push(
@@ -283,7 +296,7 @@ export function computePreflight(
 						config,
 						entry.role,
 						entry.productionRole as ProductionRole,
-						scope.work,
+						scope,
 					),
 		)
 	}
@@ -293,7 +306,7 @@ export function computePreflight(
 			config,
 			step.role,
 			step.role,
-			scope.work,
+			scope,
 			step.modelBinding ?? undefined,
 		),
 		stepId: step.stepId,

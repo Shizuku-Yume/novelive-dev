@@ -20,7 +20,7 @@ import {
 } from '../../replay'
 import { imageDownloadUpstream } from './download'
 import { type ImageCapability, type ImageConfig, imageError } from './error'
-import { resolveImageCapabilities } from './size'
+import { imageSize, resolveImageCapabilities } from './size'
 
 export const imageRequestTimeoutMs = 5 * 60_000
 
@@ -150,7 +150,13 @@ function imageRequest(
 	generationPositions: Map<string, number>,
 	downloadPositions: Map<string, number>,
 ) {
-	const seedream = resolveImageCapabilities(config.family).family === 'seedream'
+	const caps = resolveImageCapabilities(
+		config.family,
+		config.model,
+		config.resolution,
+	)
+	const seedream = caps.family === 'seedream'
+	const quality = caps.family === 'openai' ? { quality: config.quality } : {}
 	const upstream = generationReplay?.fetch ?? globalThis.fetch
 	// One render invocation's metered dispatch accounting: the SDK retries
 	// transient failures behind its own backoff, so a refusal surfacing here
@@ -214,13 +220,21 @@ function imageRequest(
 	})
 	return async (
 		prompt: string,
-		refs: readonly Buffer[],
-		size: ImageDimensions,
+		references: readonly Buffer[],
+		target: ImageDimensions,
 		transparent: boolean,
 	): Promise<
 		| { bytes: Buffer }
 		| { error: CommandError; referenceModerated?: true; doNotRegenerate?: true }
 	> => {
+		const refs =
+			caps.native && references.length > caps.referenceLimit
+				? references.slice(0, caps.referenceLimit)
+				: references
+		// Editor redraws pass the final canvas, not an API request size.
+		const size = caps.native
+			? imageSize(caps, config.nativeMaxEdge, target.height > target.width)
+			: target
 		const capability: ImageCapability = refs.length
 			? 'edit'
 			: transparent
@@ -295,7 +309,7 @@ function imageRequest(
 										...parameters,
 										...output,
 										n: 1,
-										quality: config.quality,
+										...quality,
 										image: await Promise.all(
 											refs.map((ref, index) =>
 												toFile(ref, `ref-${index + 1}.png`, {
@@ -307,7 +321,7 @@ function imageRequest(
 									requestOptions,
 								)
 							: client.images.generate(
-									{ ...parameters, ...output, n: 1, quality: config.quality },
+									{ ...parameters, ...output, n: 1, ...quality },
 									requestOptions,
 								)
 					// APIPromise 在构造时就发出请求，拒绝只在兑现时抛出；必须在循环

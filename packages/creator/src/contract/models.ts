@@ -17,10 +17,17 @@ import {
 	maskedConfigSchema,
 	textCatalogSchema,
 } from './config-schema'
+import { thinkingLevelSchema, thinkingLevelsSchema } from './settings'
 import { commandErrorSchema } from './transport'
 
 // 模型与配置分片：config.*、model.*、debug.* 命令。
 const empty = obj({})
+const capabilities = {
+	contextWindow: opt(int({ minimum: 4096 })),
+	maxOutputTokens: opt(int({ minimum: 1 })),
+	thinkingLevels: opt(thinkingLevelsSchema),
+	vision: opt(bool()),
+}
 const imageCapability = union([
 	obj({ ok: lit(true), path: str(), thumbnail: str() }),
 	obj({ ok: lit(false), error: commandErrorSchema }),
@@ -48,17 +55,18 @@ export const configModelCommands = {
 	},
 	'model.suggestCatalogCapabilities': {
 		input: textCatalogSchema,
-		output: nullable(
-			obj({
-				contextWindow: nullable(int({ minimum: 4096 })),
-				vision: nullable(lit(true)),
-			}),
-		),
+		output: obj({
+			contextWindow: nullable(int({ minimum: 4096 })),
+			vision: nullable(lit(true)),
+			available: thinkingLevelsSchema,
+			defaults: thinkingLevelsSchema,
+			canDisable: bool(),
+		}),
 	},
 	'model.fetchProviderModels': {
 		input: obj({ providerId: str({ minLength: 1 }) }),
 		output: obj({
-			models: arr(obj({ id: str(), label: opt(str()) })),
+			models: arr(obj({ id: str(), label: opt(str()), ...capabilities })),
 		}),
 	},
 	'model.enrichModels': {
@@ -75,9 +83,7 @@ export const configModelCommands = {
 					matched: bool(),
 					matchedId: opt(str()),
 					sources: opt(arr(oneOf(['models.dev', 'openrouter', 'builtin']))),
-					contextWindow: opt(int({ minimum: 4096 })),
-					maxOutputTokens: opt(int({ minimum: 1 })),
-					vision: opt(bool()),
+					...capabilities,
 				}),
 			),
 			failedSources: opt(
@@ -96,6 +102,7 @@ export const configModelCommands = {
 			providerId: opt(str({ minLength: 1 })),
 			modelId: opt(str({ minLength: 1 })),
 			vision: opt(bool()),
+			thinkingLevel: opt(thinkingLevelSchema),
 			probeCapabilities: opt(bool()),
 		}),
 		output: obj({

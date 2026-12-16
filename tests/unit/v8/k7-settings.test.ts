@@ -131,7 +131,7 @@ const connections: CommandInput<'config.update'> = {
 		roleFastModels: { writer: quick },
 		roleSettings: {
 			writer: {
-				promptAddition: '使用常用字。',
+				systemPrompt: '使用常用字。',
 				toolPermissions: { rules_write: false },
 			},
 			reviewer: {
@@ -330,13 +330,17 @@ it('C06/C07 · B03 · R:605 · S16 稀疏覆盖跟随全局，原色清空，计
 		})
 	}))
 
-it('69 · 空书库读取七职务目录和只读提示，单项清除全局快速绑定，不动差分与本作覆写', () =>
+it('69 · 空书库读取七职务目录和系统提示模板，单项清除全局快速绑定，不动差分与本作覆写', () =>
 	hostTest(async ({ call, create }) => {
 		await call('config.update', connections)
 		for (const role of crewRoles) {
 			const global = await call('crew.roleSettings.get', { role })
 			expect(global.workId).toBeUndefined()
 			expect(global.builtInPrompt.length).toBeGreaterThan(0)
+			expect(global.systemPrompt).toBe(
+				role === 'writer' ? '使用常用字。' : global.builtInPrompt,
+			)
+			expect(global.promptSource).toBe(role === 'writer' ? 'global' : 'default')
 			expect(global.tools.length).toBeGreaterThan(0)
 			expect(global.tools.every((t) => t.description.length > 0)).toBe(true)
 		}
@@ -417,6 +421,49 @@ it('69 · 空书库读取七职务目录和只读提示，单项清除全局快�
 		)
 	}))
 
+it('92-8 · 本作可独立恢复内置或跟随全局，恢复默认不改工具权限', () =>
+	hostTest(async ({ call, create }) => {
+		await call('config.update', connections)
+		const { workId } = await create()
+		const role = 'writer'
+		const read = () => call('crew.roleSettings.get', { role, workId })
+		const inherited = await read()
+		expect(inherited.builtInPrompt).toContain('{{targetLanguage}}')
+		const reset = await call('crew.roleSettings.save', {
+			workId,
+			role,
+			revision: inherited.revision,
+			patch: { systemPrompt: inherited.builtInPrompt },
+		})
+		expect(reset.promptSource).toBe('default')
+		expect(reset.systemPrompt).toBe(inherited.builtInPrompt)
+		await call('config.update', {
+			production: {
+				roleSettings: { writer: { systemPrompt: '仅保留对白。' } },
+			},
+		})
+		const pinned = await read()
+		expect(pinned.systemPrompt).toBe(inherited.builtInPrompt)
+		const follow = await call('crew.roleSettings.save', {
+			workId,
+			role,
+			revision: pinned.revision,
+			patch: { systemPrompt: null },
+		})
+		expect(follow.overrides).not.toHaveProperty('systemPrompt')
+		expect(follow).toMatchObject({
+			promptSource: 'global',
+			systemPrompt: '仅保留对白。',
+		})
+		await call('config.update', {
+			production: { roleSettings: { writer: { systemPrompt: '' } } },
+		})
+		const restored = await read()
+		expect(restored.promptSource).toBe('default')
+		expect(restored.systemPrompt).toBe(inherited.builtInPrompt)
+		expect(restored.tools).toEqual(inherited.tools)
+	}))
+
 it('C31 · S10 七职务独立常规/快速选项，差分、跨供应商、预检、职责和能力回退', () =>
 	hostTest(async ({ create, call }) => {
 		const configured = await call('config.update', connections)
@@ -486,16 +533,17 @@ it('C31 · S10 七职务独立常规/快速选项，差分、跨供应商、预�
 			workId,
 			role: 'writer',
 			revision: writer.revision,
-			patch: { toolPermissions: { rules_write: true }, promptAddition: own },
+			patch: { toolPermissions: { rules_write: true }, systemPrompt: own },
 		})
 		expect(updated.promptSource).toBe('work')
+		expect(updated.systemPrompt).toBe(own)
 		expect(updated.builtInPrompt).toBe(writer.builtInPrompt)
 		await expect(
 			call('crew.roleSettings.save', {
 				workId,
 				role: 'writer',
 				revision: writer.revision,
-				patch: { promptAddition: '覆盖旧值' },
+				patch: { systemPrompt: '覆盖旧值' },
 			}),
 		).rejects.toMatchObject({ code: 'stale_revision' })
 		const cleared = await call('crew.roleSettings.save', {
@@ -503,14 +551,15 @@ it('C31 · S10 七职务独立常规/快速选项，差分、跨供应商、预�
 			role: 'writer',
 			revision: updated.revision,
 			patch: {
-				promptAddition: null,
+				systemPrompt: null,
 				toolPermissions: { rules_write: null },
 				binding: null,
 				fastBinding: null,
 			},
 		})
 		expect(cleared).toMatchObject({
-			promptAddition: '使用常用字。',
+			promptSource: 'global',
+			systemPrompt: '使用常用字。',
 			binding: null,
 			fastBinding: null,
 			effectiveFastBinding: { source: 'global', actualModel: 'text-b' },
@@ -790,7 +839,10 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 					workId,
 					role: 'writer',
 					revision: initial.revision,
-					patch: { binding: main, promptAddition: own },
+					patch: {
+						binding: main,
+						systemPrompt: `${own}目标语言：{{targetLanguage}}`,
+					},
 				})
 				const allowed = await turn(
 					'writer',
@@ -799,7 +851,14 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 					{ style: '本作独有文风。' },
 				)
 				expect(allowed.model).toBe('text-a')
-				expect(JSON.stringify(allowed.messages)).toContain(own)
+				const replaced = (messages: unknown[]) => {
+					const sent = JSON.stringify(messages)
+					expect(sent).toContain(`${own}目标语言：en`)
+					expect(sent).not.toContain('使用常用字。')
+					expect(sent).not.toContain('编剧（Writer）')
+					expect(sent).not.toContain('{{targetLanguage}}')
+				}
+				replaced(allowed.messages)
 				assert(allowed.tools, '编剧应收到本作可用的工具')
 				const tools = allowed.tools.map((t) => t.function.name)
 				expect(tools).toContain('writer_config_write')
@@ -997,6 +1056,7 @@ it('C32 · B03 · S10/S16 直聊按本作/快速绑定解析；拒绝越权调�
 					'source_read',
 				)
 				expect(requests.at(-1)).not.toHaveProperty('tools')
+				replaced(requests[callIndex + 2].messages)
 				expect(JSON.stringify(requests.at(-1)?.messages)).toContain(
 					'备料笔记：p0001 雨声。',
 				)

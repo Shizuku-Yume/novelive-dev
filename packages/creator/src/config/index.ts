@@ -50,8 +50,18 @@ export {
 	type WriterSampling,
 	type WriterSettings,
 } from '../contract/config-schema'
-export { applyReplacements, parseImportedRegexRules } from '../infra/config'
-export { catalogCapabilities, catalogModel, vendor } from './catalog'
+export {
+	applyReplacements,
+	catalogModel,
+	parseImportedRegexRules,
+	vendor,
+} from '../infra/config'
+export {
+	catalogCapabilities,
+	defaultContextWindow,
+	defaultMaxOutputTokens,
+	textCapabilities,
+} from './catalog'
 export { type ConfigCipher, createAesGcmCipher } from './cipher'
 export {
 	computePreflight,

@@ -5,6 +5,7 @@ import type {
 import { ChevronRight, CircleStop, ListOrdered, Moon, Play } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import {
 	Button,
@@ -23,7 +24,6 @@ import {
 	WorkCover,
 } from '../../kit'
 import type { LibrarySelection as CurrentWork } from '../library'
-import { display } from '../sessions'
 import { queueCommand } from './api'
 import { QueueChapters } from './QueueChapters'
 import styles from './QueuePage.module.css'

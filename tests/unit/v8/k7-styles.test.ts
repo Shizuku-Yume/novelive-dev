@@ -144,12 +144,8 @@ it('C12 B14 R:614–616 · 未配置失败、停止和重试，严格录制回�
 	await config.update({
 		models: {
 			visual: {
-				baseUrl: connection.baseUrl,
-				apiKey: connection.apiKey,
+				...connection,
 				model: visionFor('e2e').model,
-				format: 'openai-completions',
-				compat: 'auto',
-				contextWindow: 100000,
 				inheritFast: false,
 			},
 			image: {

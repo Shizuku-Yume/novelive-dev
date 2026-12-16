@@ -1,51 +1,45 @@
 import {
-	type BuiltinProvider,
-	getBuiltinModels,
-	getBuiltinProviders,
-} from '@earendil-works/pi-ai/providers/all'
-import type { MaskedConfig } from '../contract/config-schema'
+	catalogModel,
+	type ResolvedCrewTextModel,
+	supportedLevels,
+} from '../infra/config'
 
-type Settings = MaskedConfig['models']['fast']
+export const defaultContextWindow = 262_144
+export const defaultMaxOutputTokens = 65_536
 
-const vendors: Record<Exclude<Settings['compat'], 'auto'>, BuiltinProvider> = {
-	openai: 'openai',
-	deepseek: 'deepseek',
-	qwen: 'qwen-token-plan',
-	zhipu: 'zai',
-	openrouter: 'openrouter',
-	'anthropic-compat': 'anthropic',
-}
-
-export function vendor(config: Pick<Settings, 'format' | 'compat'>) {
-	return config.compat === 'auto'
-		? config.format === 'anthropic-messages'
-			? 'anthropic'
-			: 'openai'
-		: vendors[config.compat]
-}
-
-export function catalogModel(
-	config: Pick<Settings, 'model' | 'format' | 'compat'>,
-) {
-	const preferred = vendor(config)
-	const matches = [
-		preferred,
-		...getBuiltinProviders().filter((id) => id !== preferred),
-	].flatMap((id) =>
-		getBuiltinModels(id).filter((model) => model.id === config.model),
+export function textCapabilities(config: ResolvedCrewTextModel) {
+	const entry = catalogModel(config)
+	const contextWindow =
+		config.contextWindow ?? entry?.contextWindow ?? defaultContextWindow
+	const maxOutputTokens = Math.min(
+		contextWindow,
+		config.maxOutputTokens ?? entry?.maxTokens ?? defaultMaxOutputTokens,
+		entry?.maxTokens ?? contextWindow,
 	)
-	return (
-		matches.find(
-			(model) => model.provider === preferred && model.api === config.format,
-		) ??
-		matches.find((model) => model.provider === preferred) ??
-		matches.find((model) => model.api === config.format) ??
-		matches[0]
+	const thinkingLevels = supportedLevels(
+		entry,
+		config.format,
+		config.thinkingLevels,
 	)
+	const level = config.thinkingLevel
+	const thinkingLevel =
+		level &&
+		(level === 'off'
+			? thinkingLevels.length > 0 && entry?.thinkingLevelMap?.off !== null
+			: thinkingLevels.includes(level))
+			? level
+			: undefined
+	return {
+		entry,
+		contextWindow,
+		maxOutputTokens,
+		thinkingLevels,
+		thinkingLevel,
+	}
 }
 
 export function catalogCapabilities(
-	config: Pick<Settings, 'model' | 'format' | 'compat'>,
+	config: Pick<ResolvedCrewTextModel, 'model' | 'format' | 'compat'>,
 ): { contextWindow: number | null; vision: true | null } | null {
 	const entry = catalogModel(config)
 	if (!entry) return null

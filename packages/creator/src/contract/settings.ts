@@ -16,13 +16,29 @@ import {
 import { customMarksSchema, workId } from '@novelive/format/model'
 import { crewRoleSchema, crewRoles, nonEmptyId } from './refs'
 
+export const thinkingLevels = [
+	'minimal',
+	'low',
+	'medium',
+	'high',
+	'xhigh',
+	'max',
+] as const
+export const thinkingLevelsSchema = arr(oneOf(thinkingLevels), {
+	uniqueItems: true,
+})
+export const thinkingLevelSchema = oneOf(['off', ...thinkingLevels])
+const textSlotSchema = oneOf(['fast', 'main', 'writing', 'visual'])
+
 export const modelRefSchema = obj({
 	providerId: str({ minLength: 1 }),
 	modelId: str({ minLength: 1 }),
+	thinkingLevel: opt(thinkingLevelSchema),
 })
 
 export const roleModelBindingSchema = union([
-	oneOf(['fast', 'main', 'writing', 'visual']),
+	textSlotSchema,
+	obj({ slot: textSlotSchema, thinkingLevel: thinkingLevelSchema }),
 	modelRefSchema,
 ])
 export type RoleModelBinding = Static<typeof roleModelBindingSchema>
@@ -102,7 +118,7 @@ export const responsibilitiesSchema = arr(
 )
 export const rolePreferenceSchema = obj({
 	toolPermissions: opt(map(bool())),
-	promptAddition: opt(str()),
+	systemPrompt: opt(str()),
 	responsibilities: opt(responsibilitiesSchema),
 })
 export type RolePreference = Static<typeof rolePreferenceSchema>
@@ -162,7 +178,7 @@ const resolvedBinding = obj({
 	source: bindingSource,
 	actualModel: nullable(str()),
 	providerId: opt(str()),
-	slot: oneOf(['fast', 'main', 'writing', 'visual']),
+	slot: textSlotSchema,
 	capabilities: arr(oneOf(['text', 'vision'])),
 	fallbackReason: nullable(str()),
 })
@@ -170,7 +186,7 @@ const rolePatchSchema = obj({
 	binding: opt(nullable(roleModelBindingSchema)),
 	fastBinding: opt(nullable(roleModelBindingSchema)),
 	toolPermissions: opt(nullable(map(nullable(bool())))),
-	promptAddition: opt(nullable(str())),
+	systemPrompt: opt(nullable(str())),
 	responsibilities: opt(nullable(responsibilitiesSchema)),
 	writer: opt(nullable(writerSettings)),
 })
@@ -185,7 +201,7 @@ const roleView = obj({
 	effectiveBinding: resolvedBinding,
 	effectiveFastBinding: resolvedBinding,
 	builtInPrompt: str(),
-	promptAddition: str(),
+	systemPrompt: str(),
 	promptSource: bindingSource,
 	tools: arr(
 		obj({

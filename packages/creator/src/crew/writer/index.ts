@@ -30,7 +30,28 @@ export function selectedPreset(
 }
 
 type Sources = Record<Exclude<WriterBlock['source'], 'custom'>, string>
-export function composeWriting(preset: WriterPreset, sources: Sources) {
+function blockDepth(b: WriterBlock) {
+	return b.position === 'before_body'
+		? 1
+		: b.position === 'message_depth'
+			? (b.depth ?? 0)
+			: 0
+}
+
+export function composeWriting(
+	preset: WriterPreset,
+	draft: Pick<Sources, 'source' | 'bible' | 'context'>,
+	notes: string,
+) {
+	const { style, constraints } = preset.writerSettings
+	const sources: Sources = {
+		style,
+		constraints,
+		notes,
+		source: draft.source,
+		bible: draft.bible,
+		context: draft.context,
+	}
 	const active = preset.blocks
 		.filter((b) => b.enabled)
 		.map((b) => ({
@@ -42,20 +63,18 @@ export function composeWriting(preset: WriterPreset, sources: Sources) {
 		.filter((b) => b.position === 'system_start')
 		.map((b) => b.text)
 		.join('\n\n')
+	// 短上下文会把不同深度压到同一插槽；深的在前，等深保留预设顺序。
+	const inserts = active
+		.filter((b) => b.position !== 'system_start')
+		.sort((a, b) => blockDepth(b) - blockDepth(a))
 	return {
 		prefix,
 		sampling: preset.writerSettings.sampling,
 		inject(messages: AgentMessage[]) {
 			const slots = new Map<number, AgentMessage[]>()
-			for (const b of active) {
-				if (b.position === 'system_start') continue
-				const depth =
-					b.position === 'end'
-						? 0
-						: b.position === 'before_body'
-							? 1
-							: (b.depth ?? 0)
-				let i = Math.max(0, messages.length - depth)
+			const head = messages[0]?.role === 'system' ? 1 : 0
+			for (const b of inserts) {
+				let i = Math.max(head, messages.length - blockDepth(b))
 				// Preserve the provider's indivisible tool call/result pairs.
 				while (i > 0 && messages[i]?.role === 'toolResult') i--
 				const slot = slots.get(i) ?? []

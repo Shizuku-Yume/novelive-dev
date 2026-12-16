@@ -2,6 +2,7 @@ import type { IllustratedSource } from '@novelive/creator/contract'
 import { Check, CheckCheck, Expand, Pencil, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import {
 	Button,
 	IconButton,
@@ -15,7 +16,6 @@ import {
 	WorkbenchPage,
 	ZoomImage,
 } from '../../kit'
-import { display } from '../sessions'
 import { call, thumbnail } from '../studio'
 import {
 	type ReviewData,

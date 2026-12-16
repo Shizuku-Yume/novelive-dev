@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import { scoped } from '../../i18n'
 import {
@@ -30,7 +31,7 @@ import {
 	WorkbenchPage,
 } from '../../kit'
 import type { LibrarySelection } from '../library'
-import { display, useSessions } from '../sessions'
+import { useSessions } from '../sessions'
 import { call, type Series, Source, SourceLink } from '../source'
 import { ArtView, References } from './Art'
 import {

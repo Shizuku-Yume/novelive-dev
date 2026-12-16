@@ -15,6 +15,7 @@ export const connection: TextConnection = {
 	format: 'openai-completions',
 	model: 'offline-style-visual',
 	contextWindow: 100_000,
+	maxOutputTokens: 50_000,
 	baseUrl: 'https://relay.invalid/v1',
 	compat: 'auto',
 	apiKey: 'offline-placeholder',

@@ -1,4 +1,5 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
+import { compile } from '@earendil-works/pi-schema'
 import { looksLikeScriptText, type UiCard } from '../../agent-runtime'
 import type { DraftContent } from '../../contract'
 import {
@@ -10,6 +11,7 @@ import {
 	type SessionEntryDto,
 	type SessionSummaryDto,
 } from '../../contract'
+import { roleModelBindingSchema } from '../../contract/settings'
 import {
 	CREW_ROLE_MODEL_DEFAULTS,
 	type CrewProductionRoleKey,
@@ -82,6 +84,8 @@ export function defaultBindingForMemberRole(
 	return CREW_ROLE_MODEL_DEFAULTS[role]
 }
 
+const modelBinding = compile(roleModelBindingSchema)
+
 export function readWorkMemberOverrides(
 	metadata: Record<string, unknown> | undefined,
 ): WorkRoleModelOverrides {
@@ -92,22 +96,7 @@ export function readWorkMemberOverrides(
 	const out: WorkRoleModelOverrides = {}
 	for (const role of ALL_MEMBER_MODEL_ROLES) {
 		const val = raw[role]
-		if (
-			val === 'fast' ||
-			val === 'main' ||
-			val === 'writing' ||
-			val === 'visual'
-		) {
-			out[role] = val
-		} else if (
-			isPlainRecord(val) &&
-			typeof val.providerId === 'string' &&
-			val.providerId.length > 0 &&
-			typeof val.modelId === 'string' &&
-			val.modelId.length > 0
-		) {
-			out[role] = { providerId: val.providerId, modelId: val.modelId }
-		}
+		if (modelBinding.check(val)) out[role] = val
 	}
 	return out
 }

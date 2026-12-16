@@ -7,6 +7,7 @@ import type {
 	ModelSlot,
 	ProviderModel,
 	RoleModelBinding,
+	TextSlot,
 } from '@novelive/creator/contract'
 import { roleModelDefaults } from '@novelive/creator/contract'
 import {
@@ -30,9 +31,11 @@ import { useEffect, useRef, useState } from 'react'
 import { humanizeError } from '../../format/errors'
 import {
 	assignedSlotsForModel,
+	findAssignedModel,
 	formatTokenCount,
 	hasWorkingTextModel,
 	modelDisplayName,
+	textSlotOrder,
 	toUpdateProvider,
 	toUpdateProviders,
 } from '../../format/models'
@@ -41,7 +44,6 @@ import {
 	Banner,
 	Button,
 	Checkbox,
-	CompactSelect,
 	ConfirmDialog,
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
@@ -62,6 +64,8 @@ import {
 } from '../../kit'
 import { call } from './api'
 import { useSettingsDraft } from './drafts'
+import { ImageFields, ImageSummary, modelEntry, modelKind } from './ModelsImage'
+import { levelNames, ThinkingLevels, ThinkingSelect } from './ModelsThinking'
 import {
 	Choice,
 	type PreferencesProps,
@@ -86,15 +90,21 @@ const slots = () => ({
 	visual: t('视觉模型'),
 	image: t('图片模型'),
 })
+function target(value: RoleModelBinding) {
+	return typeof value === 'object' && 'slot' in value ? value.slot : value
+}
 function slotRoles(config: MaskedConfig, slot: ModelSlot) {
 	if (slot === 'image') return t('画师出图')
 	const names = CREW_ROLE_IDS.filter(
 		(role) =>
-			(config.production.roleModels[role] ?? roleModelDefaults[role]) === slot,
+			target(config.production.roleModels[role] ?? roleModelDefaults[role]) ===
+			slot,
 	).map((role) => CREW_ROLE_META[role].label)
 	if (
-		(config.production.roleModels.painterVariant ??
-			roleModelDefaults.painterVariant) === slot
+		target(
+			config.production.roleModels.painterVariant ??
+				roleModelDefaults.painterVariant,
+		) === slot
 	)
 		names.push(t('画师差分'))
 	return names.length ? names.join(t('、')) : t('未绑定职务')
@@ -108,6 +118,7 @@ const slotIcons: Record<ModelSlot, typeof Bot> = {
 }
 interface ModelOption {
 	ref: ModelRef
+	provider: MaskedModelProvider
 	model: ProviderModel
 	group: string
 	label: string
@@ -119,6 +130,7 @@ function list(config: MaskedConfig): ModelOption[] {
 	return config.providers.flatMap((p) =>
 		p.models.map((model) => ({
 			ref: { providerId: p.id, modelId: model.id },
+			provider: p,
 			model,
 			group: p.name,
 			label: p.name + ' · ' + modelDisplayName(model),
@@ -130,10 +142,17 @@ export function bindingLabel(
 	value: RoleModelBinding | null | undefined,
 ) {
 	if (!value) return t('沿用常规模型')
-	if (typeof value === 'string') return slots()[value]
-	return (
-		list(config).find((item) => same(value, item.ref))?.label ?? t('模型已移除')
-	)
+	const binding = target(value)
+	const direct =
+		typeof binding === 'string'
+			? undefined
+			: list(config).find((item) => same(binding, item.ref))
+	const name =
+		typeof binding === 'string'
+			? slots()[binding]
+			: (direct?.label ?? t('模型已移除'))
+	const level = typeof value === 'object' && value.thinkingLevel
+	return level ? name + ' · ' + t('思考量') + ' ' + levelNames()[level] : name
 }
 export function Binding({
 	config,
@@ -150,12 +169,12 @@ export function Binding({
 }) {
 	const candidates = list(config).filter((i) => i.model.kind === 'text')
 	const options: {
-		binding: RoleModelBinding | null
+		binding: TextSlot | ModelRef | null
 		label: string
 		group?: string
 	}[] = [
 		...(empty ? [{ binding: null, label: empty }] : []),
-		...(['fast', 'main', 'writing', 'visual'] as const).map((slot) => ({
+		...textSlotOrder.map((slot) => ({
 			binding: slot,
 			label: slots()[slot],
 			group: t('模型槽位'),
@@ -166,22 +185,49 @@ export function Binding({
 			group,
 		})),
 	]
-	const index = options.findIndex((i) =>
-		value && typeof value === 'object'
-			? typeof i.binding === 'object' && i.binding && same(value, i.binding)
-			: i.binding === (value ?? null),
+	const current = value ? target(value) : null
+	const index = options.findIndex(({ binding }) =>
+		current && typeof current === 'object'
+			? binding && typeof binding === 'object' && same(current, binding)
+			: current === binding,
 	)
+	const choice = options[index]?.binding
+	const selected =
+		typeof choice === 'string'
+			? findAssignedModel(config, choice)
+			: candidates.find((item) => same(choice, item.ref))
 	return (
-		<Select
-			aria-label={label}
-			value={String(index)}
-			options={options.map(({ label, group }, i) => ({
-				label,
-				value: String(i),
-				group,
-			}))}
-			onChange={(id) => change(options[Number(id)].binding)}
-		/>
+		<div className={s.bindingControls}>
+			<Select
+				aria-label={label}
+				value={String(index)}
+				options={options.map(({ label, group }, i) => ({
+					label,
+					value: String(i),
+					group,
+				}))}
+				onChange={(id) => change(options[Number(id)].binding)}
+			/>
+			{choice && selected && (
+				<ThinkingSelect
+					label={label}
+					model={selected.model}
+					provider={selected.provider}
+					value={
+						value && typeof value === 'object' ? value.thinkingLevel : undefined
+					}
+					change={(thinkingLevel) =>
+						change(
+							!thinkingLevel
+								? choice
+								: typeof choice === 'string'
+									? { slot: choice, thinkingLevel }
+									: { ...choice, thinkingLevel },
+						)
+					}
+				/>
+			)}
+		</div>
 	)
 }
 function Test({
@@ -212,8 +258,7 @@ function Test({
 				return
 			}
 			await call('model.testText', {
-				...reference,
-				slot: slot === 'image' ? undefined : slot,
+				...(slot && slot !== 'image' ? { slot } : reference),
 				vision: slot === 'visual',
 			})
 			setPassed(true)
@@ -272,6 +317,7 @@ function SlotRow({
 	rows,
 	selected,
 	choice,
+	thinkingLevel,
 	reason,
 	dirty,
 	onSelect,
@@ -281,9 +327,10 @@ function SlotRow({
 	rows: ModelOption[]
 	selected: number
 	choice?: ModelOption
+	thinkingLevel?: ModelRef['thinkingLevel']
 	reason: (model: ProviderModel) => string
 	dirty: boolean
-	onSelect: (index: number) => void
+	onSelect: (value: ModelRef | null) => void
 }) {
 	const Icon = slotIcons[slot]
 	const invalidReason = choice ? reason(choice.model) : ''
@@ -306,23 +353,39 @@ function SlotRow({
 					)}
 				</div>
 			</div>
-			<Select
-				aria-label={slots()[slot]}
-				title={choice?.label}
-				options={[
-					{ label: t('未指定'), value: '-1' },
-					...rows.map(({ model, label, group }, i) => ({
-						value: String(i),
-						group,
-						label: label + (reason(model) ? ' · ' + reason(model) : ''),
-						disabled: !!reason(model),
-					})),
-				]}
-				value={String(selected)}
-				onChange={(id) => onSelect(Number(id))}
-			/>
+			<div className={s.bindingControls}>
+				<Select
+					aria-label={slots()[slot]}
+					title={choice?.label}
+					options={[
+						{ label: t('未指定'), value: '-1' },
+						...rows.map(({ model, label, group }, i) => ({
+							value: String(i),
+							group,
+							label: label + (reason(model) ? ' · ' + reason(model) : ''),
+							disabled: !!reason(model),
+						})),
+					]}
+					value={String(selected)}
+					onChange={(id) => onSelect(rows[Number(id)]?.ref ?? null)}
+				/>
+				{choice && slot !== 'image' && (
+					<ThinkingSelect
+						label={slots()[slot]}
+						model={choice.model}
+						provider={choice.provider}
+						value={thinkingLevel}
+						change={(level) =>
+							onSelect(
+								level ? { ...choice.ref, thinkingLevel: level } : choice.ref,
+							)
+						}
+					/>
+				)}
+			</div>
 			{choice && (
 				<Test
+					key={thinkingLevel}
 					model={choice.model}
 					reference={choice.ref}
 					slot={slot}
@@ -343,7 +406,7 @@ function Slots({
 		dirty: Object.keys(draft).length > 0,
 		reset: () => set(undefined),
 		save: async () => {
-			await save({ assignments: { ...config.assignments, ...draft } })
+			await save({ assignments: draft })
 			set(undefined)
 		},
 	})
@@ -385,11 +448,10 @@ function Slots({
 							rows={rows}
 							selected={selected}
 							choice={choice}
+							thinkingLevel={value?.thinkingLevel}
 							reason={reason}
 							dirty={slot in draft}
-							onSelect={(index) =>
-								set({ ...draft, [slot]: rows[index]?.ref ?? null })
-							}
+							onSelect={(choice) => set({ ...draft, [slot]: choice })}
 						/>
 					)
 				})}
@@ -555,12 +617,13 @@ function Fetch({
 								void run(async () => {
 									const next = available
 										.filter((m) => ids.includes(m.id))
-										.map(({ id, label }) => ({
-											id,
-											name: id,
-											label,
-											kind: kinds[id] ?? ('text' as const),
-										}))
+										.map((entry) =>
+											modelEntry({
+												...entry,
+												name: entry.id,
+												kind: kinds[entry.id],
+											}),
+										)
 									await save(next)
 									close()
 								})
@@ -613,7 +676,7 @@ function Fetch({
 								) : (
 									<SegmentedTabs
 										ariaLabel={m.label || m.id}
-										value={kinds[m.id] ?? 'text'}
+										value={kinds[m.id] ?? modelKind(m.id)}
 										items={[
 											{ value: 'text', label: t('文本') },
 											{ value: 'image', label: t('图片') },
@@ -635,19 +698,37 @@ function Fetch({
 	)
 }
 function ModelEditor({
+	provider,
 	model,
 	save,
 	close,
 }: {
+	provider: MaskedModelProvider
 	model?: ProviderModel
 	save: (m: ProviderModel) => Promise<void>
 	close: () => void
 }) {
-	const [v, set] = useState<ProviderModel>(
-		model ?? { name: '', id: crypto.randomUUID(), kind: 'text' },
-	)
+	const [id] = useState(() => model?.id ?? crypto.randomUUID())
+	const [draft, set] = useState<Partial<ProviderModel>>({})
 	const { run, busy } = useOperation()
-	const edit = (patch: Partial<ProviderModel>) => set({ ...v, ...patch })
+	const name = draft.name ?? model?.name ?? ''
+	const v = modelEntry({
+		...(model?.name === name.trim() ? model : undefined),
+		...draft,
+		id,
+		name,
+		label: draft.label ?? model?.label,
+	})
+	const edit = (patch: Partial<ProviderModel>) => set({ ...draft, ...patch })
+	const rename = (name: string) => {
+		const {
+			quality: _quality,
+			nativeMaxEdge: _edge,
+			resolution: _resolution,
+			...rest
+		} = draft
+		set({ ...rest, name })
+	}
 	return (
 		<Modal
 			open
@@ -674,7 +755,7 @@ function ModelEditor({
 			<div className={s.stack}>
 				<div className={s.pair}>
 					<Field label={t('接口模型名')}>
-						<TextInput value={v.name} onChange={(name) => edit({ name })} />
+						<TextInput value={v.name} onChange={rename} />
 					</Field>
 					<Field label={t('显示名称')}>
 						<TextInput
@@ -688,9 +769,7 @@ function ModelEditor({
 						label={t('模型类型')}
 						value={v.kind}
 						options={{ text: t('文本'), image: t('图片') }}
-						onChange={(kind) =>
-							set({ id: v.id, name: v.name, label: v.label, kind })
-						}
+						onChange={(kind) => edit({ kind })}
 					/>
 				</Row>
 				{v.kind === 'text' ? (
@@ -704,6 +783,7 @@ function ModelEditor({
 							<Field label={t('上下文长度')}>
 								<NumberInput
 									value={v.contextWindow ?? undefined}
+									placeholder={capacity(defaultContext)}
 									min={4096}
 									onChange={(n) => edit({ contextWindow: n ?? null })}
 								/>
@@ -711,41 +791,29 @@ function ModelEditor({
 							<Field label={t('最大输出')}>
 								<NumberInput
 									value={v.maxOutputTokens ?? undefined}
+									placeholder={capacity(defaultOutput)}
 									min={1}
 									onChange={(n) => edit({ maxOutputTokens: n ?? null })}
 								/>
 							</Field>
 						</div>
+						<ThinkingLevels
+							provider={provider}
+							model={v}
+							change={(thinkingLevels) => edit({ thinkingLevels })}
+						/>
 					</>
 				) : (
-					<>
-						<Row label={t('图片质量')}>
-							<Choice
-								label={t('图片质量')}
-								value={v.quality ?? 'high'}
-								options={{ low: t('低'), medium: t('中'), high: t('高') }}
-								onChange={(quality) => edit({ quality })}
-							/>
-						</Row>
-						<Row label={t('最长边')}>
-							<CompactSelect
-								value={String(v.nativeMaxEdge ?? 1536)}
-								options={[1536, 2048, 2560, 2816, 3840].map((n) => ({
-									value: String(n),
-									label: String(n),
-								}))}
-								onChange={(n) =>
-									edit({
-										nativeMaxEdge: Number(n) as ProviderModel['nativeMaxEdge'],
-									})
-								}
-							/>
-						</Row>
-					</>
+					<ImageFields model={v} edit={edit} />
 				)}
 			</div>
 		</Modal>
 	)
+}
+const defaultContext = 262144
+const defaultOutput = 65536
+function capacity(n: number) {
+	return n % 1024 === 0 ? n / 1024 + 'K' : formatTokenCount(n)
 }
 function ProviderDetails({
 	config,
@@ -775,45 +843,35 @@ function ProviderDetails({
 		})
 	}
 	async function enrich(models: ProviderModel[]) {
-		const text = models.filter((m) => m.kind === 'text')
+		const text = models.filter(
+			(m) =>
+				m.kind === 'text' &&
+				(m.contextWindow == null ||
+					m.maxOutputTokens == null ||
+					m.thinkingLevels === undefined ||
+					m.vision === undefined),
+		)
 		if (!text.length) return models
 		const { results, failedSources } = await call('model.enrichModels', {
 			providerId: p.id,
 			models: text.map(({ id, name }) => ({ id, name })),
 		})
 		if (failedSources?.length) toast(t('部分信息源连接失败，请核对模型能力。'))
-		else if (!results.some((item) => item.matched))
-			toast(t('没有匹配的能力信息，请手动填写。'))
+		const byId = new Map(results.map((item) => [item.id, item]))
 		return models.map((model) => {
-			const hit = results.find((r) => r.id === model.id && r.matched)
-			return hit
-				? {
-						...model,
-						contextWindow: hit.contextWindow ?? model.contextWindow,
-						maxOutputTokens: hit.maxOutputTokens ?? model.maxOutputTokens,
-						vision: hit.vision ?? model.vision,
-					}
-				: model
+			const hit = byId.get(model.id)
+			if (!hit) return model
+			return {
+				...model,
+				contextWindow: model.contextWindow ?? hit.contextWindow,
+				maxOutputTokens: model.maxOutputTokens ?? hit.maxOutputTokens,
+				vision: model.vision ?? hit.vision,
+				thinkingLevels: model.thinkingLevels ?? hit.thinkingLevels,
+			}
 		})
 	}
 	async function add(models: ProviderModel[]) {
-		const additions = await Promise.all(
-			models.map(async (model) => {
-				if (model.kind === 'image') return model
-				const hint = await call('model.suggestCatalogCapabilities', {
-					model: model.name,
-					format: p.format,
-					compat: p.compat,
-				})
-				return hint
-					? {
-							...model,
-							contextWindow: model.contextWindow ?? hint.contextWindow,
-							vision: model.vision ?? hint.vision ?? undefined,
-						}
-					: model
-			}),
-		)
+		const additions = await enrich(models)
 		await update({ ...provider, models: [...provider.models, ...additions] })
 	}
 	return (
@@ -880,11 +938,6 @@ function ProviderDetails({
 					</div>
 				)}
 				{p.models.map((m) => {
-					const qualityLabel = {
-						low: t('低'),
-						medium: t('中'),
-						high: t('高'),
-					}[m.quality ?? 'high']
 					const assigned = assignedSlotsForModel(config, p.id, m.id)
 					return (
 						<div className={s.modelEntry} key={m.id}>
@@ -896,7 +949,7 @@ function ProviderDetails({
 									<StatusTag>
 										{m.kind === 'text' ? t('文本') : t('图片')}
 									</StatusTag>
-									{m.vision && (
+									{m.kind === 'text' && m.vision && (
 										<StatusTag>
 											<Eye size={12} aria-hidden="true" />
 											{t('识图')}
@@ -910,26 +963,17 @@ function ProviderDetails({
 									{m.label && m.label !== m.name && <span>{m.name}</span>}
 									{m.kind === 'text' ? (
 										<>
-											{m.contextWindow == null ? (
-												<span className={s.problem}>
-													{t('上下文未知 · 请在编辑中填写')}
-												</span>
-											) : (
-												<span>
-													{t('上下文')} {formatTokenCount(m.contextWindow)}
-												</span>
-											)}
-											{m.maxOutputTokens != null && (
-												<span>
-													{t('最大输出')} {formatTokenCount(m.maxOutputTokens)}
-												</span>
-											)}
+											<span>
+												{t('上下文')}{' '}
+												{capacity(m.contextWindow ?? defaultContext)}
+											</span>
+											<span>
+												{t('最大输出')}{' '}
+												{capacity(m.maxOutputTokens ?? defaultOutput)}
+											</span>
 										</>
 									) : (
-										<span>
-											{t('质量')} {qualityLabel} · {t('长边上限')}{' '}
-											{m.nativeMaxEdge ?? 1536}
-										</span>
+										<ImageSummary model={m} />
 									)}
 								</div>
 							</div>
@@ -974,17 +1018,20 @@ function ProviderDetails({
 			)}
 			{edit && (
 				<ModelEditor
+					provider={p}
 					model={edit === 'add' ? undefined : edit}
 					close={() => select(undefined)}
 					save={async (m) => {
 						if (edit === 'add') await add([m])
-						else
+						else {
+							const [updated] = await enrich([m])
 							await update({
 								...provider,
 								models: provider.models.map((old) =>
-									old.id === m.id ? m : old,
+									old.id === m.id ? updated : old,
 								),
 							})
+						}
 					}}
 				/>
 			)}

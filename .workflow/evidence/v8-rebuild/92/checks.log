@@ -1,0 +1,19 @@
+Electron / Playwright · playwright.v8.config.ts · isolated Xvfb, final passing invocation per case
+✓  1 tests/e2e-v8/settings-crew.spec.ts:10:1 › 69 · 空书库直接读写全局职务，不借用作品 (5.2s)
+✓  2 tests/e2e-v8/settings-crew.spec.ts:73:1 › C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、流程与作品设置 (24.0s)
+✓  3 tests/e2e-v8/settings-crew.spec.ts:468:1 › 92-5 · 流程检查的顺序、步骤模型、已存移除与本章覆盖 (5.1s)
+✓  1 tests/e2e-v8/g4-settings.spec.ts:9:1 › G4-79 · 按页、职务、作品和章节保留未提交的设置，快捷入口显式选择继承 (9.1s)
+✓  2 tests/e2e-v8/g4-settings.spec.ts:423:1 › G4-79 · 首章正式修改可追溯到改动；制片会话产生的普通规则不算学习 (9.8s)
+✓  1 tests/e2e-v8/leak.spec.ts:54:1 › W1 四语 · 真实两步欢迎、书库、制作和已发布作品的正常屏文案 (18.6s)
+✓  2 tests/e2e-v8/settings-general.spec.ts:375:1 › 92-3 · 改名重判图片能力，手选优先，不串图像参数 (4.0s)
+✓  3 tests/e2e-v8/settings-general.spec.ts:433:1 › Messages：私有模型不提供无效档位，目录模型可以保存最高档 (1.3s)
+✓  4 tests/e2e-v8/settings-general.spec.ts:485:1 › 92-3 · 换模型清掉不支持的思考量 (1.1s)
+✓  1 tests/e2e-v8/settings-general.spec.ts:8:1 › R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位 (16.5s)
+✓  1 tests/e2e-v8/sessions.spec.ts:8:1 › C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执按会话归属 (23.8s)
+✓  1 tests/e2e-v8/writer.spec.ts:6:1 › C32–37 / R607 · 编剧预设、备料、排序与真实试写 (13.8s)
+✓  2 tests/e2e-v8/writer.spec.ts:340:1 › 92-6 · 按未保存编排预览全文，空资料不补写、不调用模型 (5.3s)
+
+pnpm build: 0 | pnpm typecheck: 0 | pnpm lint: 0 | pnpm check:boundaries: 0 | stylelint: 0
+NL_REPLAY=strict pnpm exec vitest run tests/unit/m0-config.test.ts tests/unit/m0-model-catalog.test.ts tests/unit/m0-text.test.ts tests/unit/m0-image.test.ts tests/unit/m4-preflight.test.ts tests/unit/polish02-welcome.test.ts tests/unit/agent-crew-roles.test.ts tests/unit/agent-crew-contract.test.ts tests/unit/m1b-production-settings.test.ts tests/unit/v8/k7-settings.test.ts tests/unit/v8/k7-workflow.test.ts tests/unit/v8/k7-writer.test.ts tests/unit/v8/k7-styles.test.ts tests/unit/style-library.test.ts tests/unit/ui-format.test.ts tests/unit/image-profile.test.ts tests/unit/image-error-retry.test.ts tests/unit/agent-crew-runtime.test.ts tests/unit/v8/text-thinking.test.ts tests/unit/v8/w2-loop.test.ts
+468 passed. The catalog-only Messages case did not send an HTTP request; it is now covered in Electron by the Messages case above. Final wire-only run: wire.log.
+Existing m5-locales discrepancies reproduced separately at 02b5997b: locale-base.log. Changed namespaces: locale.log.

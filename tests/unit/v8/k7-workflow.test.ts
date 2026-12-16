@@ -293,6 +293,132 @@ it('C28/C29/C30 · S17 · B04 有效职责、五个独立门禁、返修次数�
 		).toEqual([])
 	}))
 
+// Use the live command handlers and inspect a fresh effective plan after each write.
+it('92-5 · applying a chapter preset uses its own defaults without covering preparation', () =>
+	hostTest(async ({ call, create }) => {
+		const { workId } = await create()
+		const chapters = (await call('crew.chapters', { workId })).rows
+		const chapterId = chapters[1].chapterId
+		const updated = await call('workflow.update', {
+			workId,
+			scopeKind: 'work',
+			steps: [
+				{ ...handsOff[0], gate: 'manual' },
+				{
+					...writer,
+					gate: 'manual',
+					autoAccept: false,
+					pauseAfter: true,
+					pauseNote: '全作复查',
+					modelBinding: { providerId: 'local', modelId: 'writer' },
+					maxRetries: 8,
+				},
+				{ ...paint, failurePolicy: 'stop_and_wait' },
+				{
+					stepId: 'chapter_publish',
+					role: 'producer',
+					enabled: true,
+					gate: 'auto',
+					pauseAfter: true,
+				},
+			],
+		})
+		for (const preset of ['full_auto', 'default'] as const) {
+			await call('workflow.applyPreset', {
+				workId,
+				scopeKind: 'chapter',
+				scopeId: chapterId,
+				preset,
+			})
+			const effective = await call('workflow.get', { workId, chapterId })
+			expect(effective.steps.slice(0, 3)).toEqual(updated.steps.slice(0, 3))
+			expect(
+				effective.steps.find((s) => s.stepId === writer.stepId),
+			).toMatchObject({
+				gate: 'auto',
+				autoAccept: true,
+				modelBinding: null,
+				pauseAfter: false,
+				pauseNote: '',
+				maxRetries: 3,
+				sourceScope: 'chapter',
+			})
+			expect(
+				effective.steps.find((s) => s.stepId === paint.stepId),
+			).toMatchObject({ failurePolicy: 'use_placeholder' })
+			expect(effective.steps.some((s) => s.stepId === 'chapter_publish')).toBe(
+				false,
+			)
+		}
+		expect((await call('workflow.get', { workId })).steps).toEqual(
+			updated.steps,
+		)
+		expect(
+			(await call('workflow.get', { workId, chapterId: chapters[0].chapterId }))
+				.steps,
+		).toEqual(updated.steps)
+	}))
+
+it('92-5 · sparse chapter edits keep an inherited check in place without owning the writer', () =>
+	hostTest(async ({ call, create }) => {
+		const { workId } = await create()
+		const chapterId = (await call('crew.chapters', { workId })).rows[1]
+			.chapterId
+		const workCheck = { ...first, modelBinding: 'fast' } as const
+		const original = await call('workflow.update', {
+			workId,
+			scopeKind: 'work',
+			steps: [writer, workCheck],
+		})
+		const chapterCheck = { ...first, requirement: '本章核查线索' }
+		const override = {
+			workId,
+			scopeKind: 'chapter',
+			scopeId: chapterId,
+		} as const
+		await call('workflow.update', { ...override, steps: [chapterCheck] })
+		await call('workflow.update', {
+			...override,
+			steps: [chapterCheck, { ...paint, failurePolicy: 'stop_and_wait' }],
+		})
+		const effective = await call('workflow.get', { workId, chapterId })
+		expect(effective.steps.map((s) => s.stepId)).toEqual(
+			original.steps.map((s) => s.stepId),
+		)
+		expect(
+			effective.steps
+				.filter((s) => s.sourceScope === 'chapter')
+				.map((s) => s.stepId),
+		).toEqual([first.stepId, paint.stepId])
+		expect(
+			effective.steps.find((s) => s.stepId === first.stepId),
+		).toMatchObject({
+			requirement: chapterCheck.requirement,
+			modelBinding: 'fast',
+			dependsOn: [writer.stepId],
+		})
+		expect(
+			effective.steps.find((s) => s.stepId === paint.stepId)?.failurePolicy,
+		).toBe('stop_and_wait')
+		await call('workflow.update', {
+			workId,
+			scopeKind: 'work',
+			steps: [
+				{ ...writer, pauseAfter: true, modelBinding: 'writing' },
+				workCheck,
+			],
+		})
+		expect(
+			(await call('workflow.get', { workId, chapterId })).steps.find(
+				(s) => s.stepId === writer.stepId,
+			),
+		).toMatchObject({
+			sourceScope: 'work',
+			pauseAfter: true,
+			modelBinding: 'writing',
+		})
+	}))
+
 it('B04/B05 默认先核对目录和原图；全自动仍由资料员记录筛选结论、采用画风并发布', () =>
 	hostTest(async ({ root, call }) => {
 		const sourcePath = join(root, '庭院.epub')
@@ -492,6 +618,7 @@ for (const verdict of ['missing', 'revise', 'pass'] as const)
 					lastText(raw).includes('第 1 轮审校'),
 				)
 				expect(input).toHaveLength(verdict === 'pass' ? 2 : 1)
+				expect(lastText(input[0])).toContain('计划共 1 轮')
 				expect(status(p, 'chapter_review')).toBe(
 					verdict === 'pass' ? 'completed' : 'failed',
 				)
@@ -536,6 +663,17 @@ it('S20 章末停顿在正式发布后产生真实检查点，不抢跑下一章
 		await start(h)
 		const checkpoint = await h.item()
 		expect(checkpoint.decisionRef.decisionKind).toBe('checkpoint')
+		const { entries } = await h.call('session.get', {
+			workId,
+			sessionId: checkpoint.sessionId,
+		})
+		expect(
+			entries.find(
+				(entry) =>
+					entry.card?.kind === 'proposal' &&
+					entry.card.status === 'pending_confirm',
+			)?.card?.summary,
+		).toContain('核对句尾')
 		expect(p.store.getChapter(workId, chapterId)?.published).toBe(true)
 		expect(p.store.getChapter(workId, 'ch-2')?.published).toBe(false)
 		expect(status(p, 'chapter_publish')).toBe('waiting')

@@ -7,11 +7,9 @@ import {
 	type ThinkingLevel,
 } from '@earendil-works/pi-agent-core'
 import type {
-	Api,
 	AssistantMessage,
 	CacheRetention,
 	ImageContent,
-	Model,
 	TextContent,
 	Usage,
 } from '@earendil-works/pi-ai'
@@ -31,6 +29,7 @@ import {
 	type RejectProposalResult,
 	type SessionRecord,
 } from '../domain/project'
+import type { BoundTextModel } from '../models'
 import { beginCrewUsage, type UsageReceipt } from '../usage'
 import { createCoreStreamFn, sumUsage } from './core-runner'
 import { AgentRuntimeError, classifyRuntimeError } from './errors'
@@ -66,7 +65,7 @@ import {
 } from './stream-bus'
 
 export interface ModelSwapTarget {
-	model: Model<Api>
+	model: BoundTextModel
 	apiKey?: string
 	thinkingLevel?: ThinkingLevel
 }
@@ -88,8 +87,11 @@ export interface RunRoleSessionOptions {
 	resumeExecutionId?: string
 	onStarted?: () => void
 	inputRef?: InputRef
-	model: Model<Api>
+	model: BoundTextModel
 	resolveNextModel?: () => Promise<ModelSwapTarget>
+	refreshRole?: () => Promise<
+		{ systemPrompt: string; tools: readonly CrewTool[] } | undefined
+	>
 	systemPrompt: string
 	tools: readonly CrewTool[]
 	prompt?:
@@ -531,10 +533,10 @@ export class RoleSessionRuntime {
 		this.publishWorkRoleSummary(existingSession.workId)
 
 		const toolMap = new Map<string, CrewTool>()
-		const piTools = options.tools.map((tool) => {
+		const mapTool = (tool: CrewTool) => {
 			toolMap.set(tool.name, tool)
 			return toPiAgentTool(tool)
-		})
+		}
 
 		let activeApiKey = options.apiKey
 		let activeModel = options.model
@@ -654,8 +656,9 @@ export class RoleSessionRuntime {
 			initialState: {
 				systemPrompt: options.systemPrompt,
 				model: options.model,
-				thinkingLevel: options.thinkingLevel ?? 'off',
-				tools: piTools,
+				thinkingLevel:
+					options.thinkingLevel ?? options.model.thinkingLevel ?? 'off',
+				tools: options.tools.map(mapTool),
 				messages: historyMessages,
 			},
 			sessionId: options.sessionId,
@@ -665,11 +668,19 @@ export class RoleSessionRuntime {
 				const selected = await transformContext(messages, signal)
 				return options.injectMessages?.(selected) ?? selected
 			},
-			prepareNextTurn: async () => {
+			prepareNextTurnWithContext: async ({ context }) => {
 				abortController.signal.throwIfAborted()
 				const queued = this.registry.consumeModelSwap(options.sessionId)
 				const swap = queued ?? (await options.resolveNextModel?.())
-				if (!swap) return undefined
+				const role = await options.refreshRole?.()
+				if (role) {
+					const first = context.messages[0]
+					if (first.role === 'system')
+						context.messages[0] = { ...first, content: role.systemPrompt }
+					toolMap.clear()
+					context.tools = role.tools.map(mapTool)
+				}
+				if (!swap) return role ? { context } : undefined
 				abortController.signal.throwIfAborted()
 				const previousProvider = activeModel.provider
 				activeModel = swap.model
@@ -679,10 +690,10 @@ export class RoleSessionRuntime {
 					activeApiKey = undefined
 				}
 				return {
+					context,
 					model: swap.model,
-					...(swap.thinkingLevel !== undefined
-						? { thinkingLevel: swap.thinkingLevel }
-						: {}),
+					thinkingLevel:
+						swap.thinkingLevel ?? swap.model.thinkingLevel ?? 'off',
 				}
 			},
 			afterToolCall: toolLoopGuard

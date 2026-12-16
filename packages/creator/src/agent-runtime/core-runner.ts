@@ -20,6 +20,7 @@ import {
 	type Usage,
 } from '@earendil-works/pi-ai'
 import { streamSimple } from '@earendil-works/pi-ai/compat'
+import type { BoundTextModel } from '../models'
 import { AgentRuntimeError, classifyRuntimeError } from './errors.js'
 import {
 	createToolLoopGuard,
@@ -153,7 +154,7 @@ export interface AgentToolDefinition
 }
 
 export interface CoreAgentRunOptions {
-	model: Model<Api>
+	model: BoundTextModel
 	systemPrompt: string
 	messages?: AgentMessage[]
 	prompt?: string | AgentMessage | AgentMessage[]
@@ -246,7 +247,8 @@ export async function runCoreAgent(
 		initialState: {
 			systemPrompt: options.systemPrompt,
 			model: options.model,
-			thinkingLevel: options.thinkingLevel ?? 'off',
+			thinkingLevel:
+				options.thinkingLevel ?? options.model.thinkingLevel ?? 'off',
 			tools: options.tools ?? [],
 			messages: options.messages ?? [],
 		},

@@ -2,6 +2,7 @@ import type { CommandOutput } from '@novelive/creator/contract'
 import { ArrowUp, Brush, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
 	Button,
@@ -10,7 +11,7 @@ import {
 	Skeleton,
 	StatusWord,
 } from '../../kit'
-import { display, useSessions } from '../sessions'
+import { useSessions } from '../sessions'
 import { type Chapter, call } from './api'
 import { actionLabel } from './Crew'
 import s from './Studio.module.css'

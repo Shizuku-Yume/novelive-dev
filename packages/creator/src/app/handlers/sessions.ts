@@ -182,7 +182,11 @@ async function prepareSessionTurn(
 		config,
 	})
 
-	const wrappedTools = assembled.tools.map((tool) => {
+	const scopedPrompt = (prompt: string) =>
+		session.scopeRefs?.length
+			? `${prompt}\n专项讨论范围：${session.scopeRefs.map((ref) => `${ref.kind} ${ref.id}（修订 ${ref.revision}）`).join('、')}`
+			: prompt
+	const wrapTool = (tool: (typeof assembled.tools)[number]) => {
 		if (
 			tool.name !== 'art_paint' &&
 			tool.name !== 'art_inspect' &&
@@ -311,7 +315,7 @@ async function prepareSessionTurn(
 				return result
 			},
 		}
-	})
+	}
 
 	return async (executionId) => {
 		const started = Promise.withResolvers<void>()
@@ -324,10 +328,16 @@ async function prepareSessionTurn(
 				resolveNextModel,
 				model: resolvedModel.model,
 				apiKey: resolvedModel.apiKey,
-				systemPrompt: session.scopeRefs?.length
-					? `${assembled.systemPrompt}\n专项讨论范围：${session.scopeRefs.map((ref) => `${ref.kind} ${ref.id}（修订 ${ref.revision}）`).join('、')}`
-					: assembled.systemPrompt,
-				tools: wrappedTools,
+				systemPrompt: scopedPrompt(assembled.systemPrompt),
+				tools: assembled.tools.map(wrapTool),
+				refreshRole: async () => {
+					const role = await assembled.refresh()
+					if (role)
+						return {
+							systemPrompt: scopedPrompt(role.systemPrompt),
+							tools: role.tools.map(wrapTool),
+						}
+				},
 				executionId,
 				onStarted: started.resolve,
 				resumeExecutionId: promptInput.resumeExecutionId,

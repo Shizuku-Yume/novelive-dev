@@ -6,7 +6,7 @@ import {
 	type RoleModelBinding,
 	roleModelDefaults,
 } from '@novelive/creator/contract'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { Pencil, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -14,6 +14,7 @@ import {
 	type CrewRoleId,
 	FollowGlobalField,
 	KvRow,
+	Modal,
 	SegmentedTabs,
 	Select,
 	Spinner,
@@ -120,7 +121,6 @@ function RoleEditor({
 }) {
 	const { t } = useTranslation('settings')
 	const toast = useToast()
-	const [open, expand] = useState(false)
 	const [pending, set] = useSettingsDraft('role', workId, role)
 	const {
 		patch: draft = {},
@@ -230,20 +230,6 @@ function RoleEditor({
 			</Row>
 		)
 	}
-	const globalPrompt = prefs?.promptAddition ?? ''
-	const addition =
-		draft.promptAddition !== undefined
-			? draft.promptAddition
-			: local
-				? localFields?.promptAddition
-				: globalPrompt
-	const editPrompt = (
-		<Textarea
-			aria-label={t('追加要求')}
-			value={addition ?? globalPrompt}
-			onChange={(promptAddition) => change({ promptAddition })}
-		/>
-	)
 	const duties = local ? view.responsibilities : (steps ?? [])
 	const custom =
 		draft.responsibilities === undefined
@@ -330,8 +316,8 @@ function RoleEditor({
 					},
 					roleSettings: {
 						[role]: {
-							...(draft.promptAddition != null
-								? { promptAddition: draft.promptAddition }
+							...(draft.systemPrompt != null
+								? { systemPrompt: draft.systemPrompt }
 								: {}),
 							...(draft.responsibilities
 								? { responsibilities: draft.responsibilities }
@@ -421,6 +407,14 @@ function RoleEditor({
 					</KvRow>
 				)}
 			</Group>
+			<Group>
+				<RolePrompt
+					view={view}
+					globalPrompt={prefs?.systemPrompt}
+					draft={draft.systemPrompt}
+					onChange={(systemPrompt) => change({ systemPrompt })}
+				/>
+			</Group>
 			<Group title={t('工具')}>
 				{view.tools.map((tool) => {
 					const name = tool.name
@@ -470,41 +464,6 @@ function RoleEditor({
 					)
 				})}
 			</Group>
-			<Group title={t('提示词')}>
-				<div className={s.prompt}>
-					<Button
-						variant="ghost"
-						icon={open ? ChevronDown : ChevronRight}
-						aria-expanded={open}
-						onClick={() => expand(!open)}
-					>
-						{t('内置提示（只读）')}
-					</Button>
-					{open && (
-						<div className={s.lines}>
-							{view.builtInPrompt
-								.replaceAll('{{targetLanguage}}', t('按作品设置'))
-								.replace(/\b[a-z]+(?:_[a-z0-9]+)+\b/g, toolName)}
-						</div>
-					)}
-				</div>
-				{local ? (
-					<FollowGlobalField
-						label={t('追加要求')}
-						globalValue={globalPrompt || t('无')}
-						isCustom={addition != null}
-						onModeChange={(own) =>
-							change({ promptAddition: own ? globalPrompt : null })
-						}
-					>
-						{editPrompt}
-					</FollowGlobalField>
-				) : (
-					<KvRow label={t('追加要求')} labelWidth="wide" align="start">
-						{editPrompt}
-					</KvRow>
-				)}
-			</Group>
 			{tasks.length > 0 && (
 				<Group title={t('流程职责')}>
 					{local ? (
@@ -523,6 +482,117 @@ function RoleEditor({
 					)}
 				</Group>
 			)}
+		</>
+	)
+}
+
+export function RolePrompt({
+	view,
+	globalPrompt,
+	draft,
+	onChange,
+	compact = false,
+}: {
+	view: View
+	globalPrompt?: string
+	draft?: string | null
+	onChange: (value: string | null) => void
+	compact?: boolean
+}) {
+	const { t } = useTranslation('settings')
+	const [editing, edit] = useState<string>()
+	const { builtInPrompt } = view
+	const inherited = globalPrompt || builtInPrompt
+	const custom =
+		(draft === undefined ? view.overrides.systemPrompt : draft) != null
+	const current =
+		draft === undefined
+			? view.systemPrompt
+			: draft === null
+				? inherited
+				: draft || builtInPrompt
+	const label = t('系统提示词')
+	const choose = (own: boolean) => {
+		if (own !== custom) onChange(own ? inherited : null)
+	}
+	const actions = (
+		<span className={s.end}>
+			<span className={s.muted}>
+				{current === builtInPrompt ? t('默认') : t('已修改')}
+			</span>
+			<Button icon={Pencil} size="sm" onClick={() => edit(current)}>
+				{t('编辑系统提示词')}
+			</Button>
+		</span>
+	)
+	const close = () => edit(undefined)
+	return (
+		<>
+			{view.workId && !compact ? (
+				<FollowGlobalField
+					label={label}
+					globalValue={actions}
+					isCustom={custom}
+					onModeChange={choose}
+				>
+					{actions}
+				</FollowGlobalField>
+			) : (
+				<Row label={label}>{actions}</Row>
+			)}
+			{compact && (
+				<SegmentedTabs
+					ariaLabel={label}
+					size="sm"
+					value={custom ? 'custom' : 'follow'}
+					items={[
+						{ value: 'follow', label: t('跟随全局') },
+						{ value: 'custom', label: t('本作自定') },
+					]}
+					onChange={(v) => choose(v === 'custom')}
+				/>
+			)}
+			<Modal
+				open={editing !== undefined}
+				title={t('编辑系统提示词')}
+				size="wide"
+				onClose={close}
+				footer={
+					<>
+						<div className={s.grow}>
+							<Button
+								variant="ghost"
+								icon={RotateCcw}
+								onClick={() => edit(builtInPrompt)}
+							>
+								{t('恢复默认')}
+							</Button>
+						</div>
+						<Button onClick={close}>{t('取消')}</Button>
+						<Button
+							variant="primary"
+							disabled={!editing?.trim()}
+							onClick={() => {
+								if (editing !== undefined && editing !== current)
+									onChange(
+										!view.workId && editing === builtInPrompt ? '' : editing,
+									)
+								close()
+							}}
+						>
+							{t('应用')}
+						</Button>
+					</>
+				}
+			>
+				<Textarea
+					aria-label={label}
+					value={editing ?? ''}
+					onChange={edit}
+					rows={14}
+					maxRows={20}
+				/>
+			</Modal>
 		</>
 	)
 }

@@ -11,6 +11,7 @@ import { Quote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
 	ActionCard,
@@ -28,7 +29,6 @@ import {
 import { attachmentUrl, call, imageUrl } from './api'
 import type { Decisions, Target } from './host'
 import { useSessions } from './host'
-import { display } from './presentation'
 import s from './Sessions.module.css'
 
 function ReviewNotes({

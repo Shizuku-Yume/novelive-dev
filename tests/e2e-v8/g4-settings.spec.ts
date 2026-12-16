@@ -42,9 +42,22 @@ test('G4-79 · 按页、职务、作品和章节保留未提交的设置，快�
 			await nav('workflow')
 			await tab('全自动').click()
 			await nav('role-writer')
-			await field('追加要求').fill('对白留白')
+			const editPrompt = button('编辑系统提示词')
+			const prompt = page.getByRole('dialog').getByRole('textbox')
+			const checkPrompt = async (value: string) => {
+				await editPrompt.click()
+				await expect(prompt).toHaveValue(value)
+				await button('取消').click()
+			}
+			await editPrompt.click()
+			const writerDefault = await prompt.inputValue()
+			await prompt.fill('对白留白')
+			await button('应用').click()
 			await nav('role-director')
-			await expect(field('追加要求')).toHaveValue('')
+			await checkPrompt(
+				(await callCreator(page, 'crew.roleSettings.get', { role: 'director' }))
+					.builtInPrompt,
+			)
 			await nav('creation')
 			await expect(field('改编要求')).toHaveValue(global)
 			await nav('workflow')
@@ -52,7 +65,7 @@ test('G4-79 · 按页、职务、作品和章节保留未提交的设置，快�
 			await action('还原')
 			await expect(tab('默认')).toHaveAttribute('aria-selected', 'true')
 			await nav('role-writer')
-			await expect(field('追加要求')).toHaveValue('对白留白')
+			await checkPrompt('对白留白')
 			expect((await config()).production.roleSettings).toEqual(
 				initial.production.roleSettings,
 			)
@@ -65,9 +78,9 @@ test('G4-79 · 按页、职务、作品和章节保留未提交的设置，快�
 				.poll(async () => (await config()).creationDefaults?.requirements)
 				.toBe(global)
 			await nav('role-writer')
-			await expect(field('追加要求')).toHaveValue('对白留白')
+			await checkPrompt('对白留白')
 			await action('还原')
-			await expect(field('追加要求')).toHaveValue('')
+			await checkPrompt(writerDefault)
 			expect((await config()).production.roleSettings).toEqual(
 				initial.production.roleSettings,
 			)
@@ -80,13 +93,15 @@ test('G4-79 · 按页、职务、作品和章节保留未提交的设置，快�
 			const content = writer.getByRole('textbox', { name: '提示内容' })
 			await writer.getByRole('button', { name: '新建' }).click()
 			await name.fill('雨声')
+			await button('系统提示词').click()
 			await content.fill('在对白前留一拍。')
-			await page.keyboard.press('Escape')
+			await nav('creation')
 			await nav('writer')
 			await expect(name).toHaveValue('雨声')
+			await button('系统提示词').click()
 			await expect(content).toHaveValue('在对白前留一拍。')
 			expect(await presets()).toEqual(baseline)
-			await writer.getByRole('button', { name: '还原' }).click()
+			await action('还原')
 
 			await studio()
 			const quick = page.getByTestId('studio-detail')
@@ -299,11 +314,27 @@ test('G4-83 · 作品设置与外观分开保存，双向接续本窗口的修�
 async function memberRule(page: Page, workId: string, text: string) {
 	const requests: string[] = []
 	const errors: unknown[] = []
+	const updatedPrompt = '规则已确认，只需简短答复。'
 	const provider = createServer(async (req, res) => {
 		try {
 			if (req.method !== 'POST' || req.url !== '/v1/chat/completions')
 				throw new Error('未预期的模型请求：' + req.url)
 			requests.push((await buffer(req)).toString())
+			if (requests.length === 1) {
+				const { revision } = await callCreator(page, 'crew.roleSettings.get', {
+					workId,
+					role: 'producer',
+				})
+				await callCreator(page, 'crew.roleSettings.save', {
+					workId,
+					role: 'producer',
+					revision,
+					patch: {
+						systemPrompt: updatedPrompt,
+						toolPermissions: { rules_list: false },
+					},
+				})
+			}
 			const result =
 				requests.length === 1
 					? kernelSse('rules_write', { action: 'add', targetRole: 'all', text })
@@ -321,6 +352,17 @@ async function memberRule(page: Page, workId: string, text: string) {
 		const addr = provider.address()
 		if (!addr || typeof addr === 'string') throw new Error('离线服务未启动')
 		await configureCrew(page, 'http://127.0.0.1:' + addr.port)
+		const producer = await callCreator(page, 'crew.roleSettings.get', {
+			workId,
+			role: 'producer',
+		})
+		const systemPrompt = '只负责登记本作的规则。'
+		await callCreator(page, 'crew.roleSettings.save', {
+			workId,
+			role: 'producer',
+			revision: producer.revision,
+			patch: { systemPrompt, binding: { slot: 'main', thinkingLevel: 'high' } },
+		})
 		const { session } = await callCreator(page, 'session.open', {
 			workId,
 			role: 'producer',
@@ -348,11 +390,26 @@ async function memberRule(page: Page, workId: string, text: string) {
 			})
 			.toEqual({ status: 'done', answered: true })
 		expect(requests).toHaveLength(2)
+		for (const [i, request] of requests.entries()) {
+			const { messages, reasoning_effort: effort } = JSON.parse(request)
+			expect(effort).toBe('high')
+			expect(messages[0].content).toContain(
+				i === 0 ? systemPrompt : updatedPrompt,
+			)
+			expect(messages[0].content).not.toContain(
+				producer.builtInPrompt.slice(0, 32),
+			)
+		}
 		expect(JSON.parse(requests[0]).tools).toContainEqual(
 			expect.objectContaining({
 				function: expect.objectContaining({ name: 'rules_write' }),
 			}),
 		)
+		const readRules = expect.objectContaining({
+			function: expect.objectContaining({ name: 'rules_list' }),
+		})
+		expect(JSON.parse(requests[0]).tools).toContainEqual(readRules)
+		expect(JSON.parse(requests[1]).tools).not.toContainEqual(readRules)
 		expect(JSON.parse(requests[1]).messages).toContainEqual(
 			expect.objectContaining({ role: 'tool', tool_call_id: 'call_fixture' }),
 		)

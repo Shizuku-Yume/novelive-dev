@@ -110,16 +110,6 @@ export async function prepareWriterExecution(
 			await baseCtx.writerConfigStore?.read(),
 		)
 	const { style, constraints, replacements } = preset.writerSettings
-	const scripts = sceneId ? await readChapterScripts(project, ref) : undefined
-	const original = scripts?.scenes.find((s) => s.sceneId === sceneId)
-	if (sceneId && !original) throw new Error('所选场次不存在。')
-	const ids = scripts?.chapter.paragraphIds ?? []
-	const range = original?.parsed[0]?.source
-	const sourceIds =
-		request.sourceIds ??
-		(range
-			? ids.slice(ids.indexOf(range.from), ids.indexOf(range.to) + 1)
-			: undefined)
 	// 现稿只进入模型本轮上下文，不在会话历史重复落盘。
 	const { reviewDraft } = request
 	const revise = reviewDraft !== undefined
@@ -133,16 +123,12 @@ export async function prepareWriterExecution(
 		writerStyle: style,
 		writerConstraints: constraints,
 		sampleText: request.sampleText,
-		sourceIds,
+		sceneId,
+		blocks: preset.blocks,
+		sourceIds: request.sourceIds,
 	})
 	const knownCharacterIds = new Set(draft.revealedCharacterIds)
-	const userPrompt = [
-		draft.userPrompt,
-		original
-			? `仅重写以下选定场次，保持出处不变；只交付此场而不是整章：\n${original.source}`
-			: null,
-		request.instruction,
-	]
+	const userPrompt = [draft.userPrompt, request.instruction]
 		.filter(Boolean)
 		.join('\n\n')
 	const resolvedRegistry = await resolveInheritedAssetRegistry(project, {
@@ -171,7 +157,7 @@ export async function prepareWriterExecution(
 		knownAssetIds,
 		replacements,
 		sceneId,
-		paragraphIds: scripts?.chapter.paragraphIds ?? draft.paragraphIds,
+		paragraphIds: draft.chapterParagraphIds ?? draft.paragraphIds,
 		trial: request.preview && !request.instruction,
 		reviewInstruction: revise ? request.instruction : undefined,
 		onInvalid: (errors) => {
@@ -203,6 +189,9 @@ export async function prepareWriterExecution(
 		inputHash: request.inputHash,
 		preset,
 		systemAddendum: draft.systemAddendum,
+		source: draft.source,
+		bible: draft.bible,
+		context: draft.context,
 		userPrompt,
 		reviewDraft,
 		sceneId,
@@ -282,24 +271,34 @@ export async function prepareWriterExecution(
 		request.onUsage?.(1, prep.usage.input, prep.usage.output)
 	}
 	signal?.throwIfAborted()
-	const writing = composeWriting(preset, {
-		style,
-		constraints,
-		notes,
-		source: draft.source,
-		bible: draft.bible,
-		context: draft.context,
-	})
+	const writing = composeWriting(preset, draft, notes)
 	const injectReviewDraft = revise ? anchorReviewDraft(reviewDraft) : undefined
+	// 备料的提问和工具结果已用来生成笔记，不再作为第二份原文/设定传给落笔。
+	// 首次定位本轮区间，之后的校正消息、返修现稿和更早会话保持原位。
+	const explicitNotes = preset.blocks.some((b) => b.source === 'notes')
+	let preparation: Set<AgentMessage> | undefined
 	const result = await ctx.runRoleTurn({
 		...common,
 		allowedTools: [],
-		writing: injectReviewDraft
-			? {
-					...writing,
-					inject: (messages) => writing.inject(injectReviewDraft(messages)),
+		writing: {
+			...writing,
+			inject(messages) {
+				if (!preparation) {
+					const task = messages.findLastIndex((m) => m.role === 'user')
+					const start = messages
+						.slice(0, task)
+						.findLastIndex((m) => m.role === 'user')
+					preparation = new Set(
+						messages.slice(start, explicitNotes ? task : task - 1),
+					)
 				}
-			: writing,
+				const omit = preparation
+				const base = messages.filter((m) => !omit.has(m))
+				return writing.inject(
+					injectReviewDraft ? injectReviewDraft(base) : base,
+				)
+			},
+		},
 		promptVars: revise ? { writerMode: 'revision' } : undefined,
 		finishTurn,
 		prompt: {

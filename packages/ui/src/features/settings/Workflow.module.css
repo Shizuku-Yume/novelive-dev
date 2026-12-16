@@ -1,0 +1,161 @@
+.tools,
+.group,
+.detail {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.tools,
+.detail {
+	gap: var(--space-2);
+}
+
+.bar,
+.actions,
+.line,
+.scope,
+.presets,
+.summary,
+.identity {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.bar,
+.actions {
+	flex-wrap: wrap;
+	justify-content: space-between;
+}
+
+.scope {
+	width: min(100%, var(--pane-w-340));
+	font-size: var(--text-13);
+	white-space: nowrap;
+}
+
+.presets {
+	flex: 1;
+}
+
+.changed {
+	color: var(--color-primary);
+	font-size: var(--text-13);
+	white-space: nowrap;
+}
+
+.heading {
+	margin: 0;
+	font-size: var(--text-16);
+	font-weight: 700;
+	line-height: var(--control-h-sm);
+}
+
+.list {
+	gap: 0;
+}
+
+.entry {
+	border-block-start: 1px solid var(--hairline);
+}
+
+.entry[data-open="true"] {
+	background: var(--surface-sunken);
+	border-radius: var(--radius-inset);
+	border-color: transparent;
+}
+
+.line {
+	padding-inline: var(--space-1) var(--space-3);
+	gap: var(--space-1);
+}
+
+.summary {
+	flex: 1;
+	min-height: var(--kv-row-h);
+	padding-inline: var(--space-1) var(--space-2);
+	text-align: start;
+	border-radius: var(--radius-inset);
+	font-size: var(--text-14);
+}
+
+.summary:hover,
+.summary[aria-expanded="true"] {
+	color: var(--color-primary);
+}
+
+.identity {
+	flex: 1;
+}
+
+.name,
+.brief {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.name {
+	font-weight: 500;
+}
+
+.job,
+.brief,
+.caption {
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+}
+
+.job {
+	flex: none;
+}
+
+.brief {
+	text-align: end;
+	max-width: min(100%, var(--pane-w-320));
+}
+
+.detail {
+	padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.field {
+	display: grid;
+	grid-template-columns: var(--kv-label-w-wide) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--space-3);
+	font-size: var(--text-13);
+	min-height: var(--control-h-sm);
+}
+
+.binding {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.number {
+	width: var(--kv-label-w);
+}
+
+.actions {
+	justify-content: flex-end;
+	border-block-start: 1px solid var(--hairline);
+	padding-block-start: var(--space-2);
+}
+
+@media (max-width: 1399px) {
+	.field {
+		grid-template-columns: calc(var(--kv-label-w) + var(--space-4)) minmax(
+				0,
+				1fr
+			);
+	}
+	.brief {
+		max-width: var(--pane-w-260);
+	}
+}

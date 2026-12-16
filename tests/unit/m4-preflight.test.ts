@@ -423,7 +423,7 @@ describe('structured invalid_config errors', () => {
 		)
 	})
 
-	test('context window falls back to the catalog entry before reporting missing_context', async () => {
+	test('preflight and the wire use catalog capacity before independent private-model defaults', async () => {
 		const config = store()
 		await config.update({
 			models: {
@@ -439,16 +439,24 @@ describe('structured invalid_config errors', () => {
 		})
 		const connection = await config.resolveRoleModel('writer')
 		expect(() => buildTextModel(connection)).not.toThrow()
-		// An unknown model without a manual window is missing_context.
+		// An unknown model without manual limits receives both defaults.
 		await config.update({
 			models: {
 				writing: { model: 'offline-private-model', contextWindow: null },
 			},
 		})
-		const unresolved = await config.resolveRoleModel('writer')
-		expect(() => buildTextModel(unresolved)).toThrow(
-			'invalid_config:problem=missing_context:role=writer:slot=writing',
-		)
+		const resolved = await config.resolveRoleModel('writer')
+		expect(buildTextModel(resolved)).toMatchObject({
+			contextWindow: 262_144,
+			maxTokens: 65_536,
+		})
+		expect(
+			(await config.preflight()).roles.find((row) => row.role === 'writer'),
+		).toMatchObject({
+			contextWindow: 262_144,
+			maxOutputTokens: 65_536,
+			problems: [],
+		})
 	})
 
 	test('vision_required resolution errors parse as machine strings carrying role and slot', async () => {

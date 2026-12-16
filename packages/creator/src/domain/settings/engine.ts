@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto'
 import type { WorkflowStepDto } from '../../contract/settings'
 import type { DomainProject, WorkflowScopeKind, WorkflowStep } from '../project'
 import {
+	defaultFailurePolicy,
 	editableStep,
 	normalizePlanInput,
 	persistPlan,
+	stepKind,
 	validateStepOrder,
 } from './plan'
 import { inheritedDuty } from './preferences'
@@ -150,15 +152,56 @@ export function createPresetWorkflowSteps(
 	}
 	return steps
 }
+// A preset is a definition, not a sparse edit. Persist its effective defaults
+// explicitly so a lower layer's options cannot reappear on this save or the next.
+export function withPresetDefaults(step: WorkflowStep): WorkflowStep {
+	const options = step.options ?? {}
+	const { maxRetries, maxReviewRounds, batchingMode, pauseAfter } = resolveStep(
+		step,
+		'preset',
+		'chapter_by_chapter',
+	)
+	const manual = step.gate === 'manual'
+	return {
+		...step,
+		maxRetries,
+		options: {
+			...options,
+			autoAccept: !manual,
+			modelBinding: options.modelBinding ?? null,
+			failurePolicy:
+				options.failurePolicy ?? defaultFailurePolicy(stepKind(step)),
+			pauseAfter,
+			pauseNote: options.pauseNote ?? '',
+			dependsOn: options.dependsOn ?? [],
+			maxReviewRounds,
+			batchingMode,
+			...(step.stepId === 'outline'
+				? { confirmIllustrations: options.confirmIllustrations ?? manual }
+				: {}),
+			...(step.stepId === 'first_chapter_visual'
+				? { confirmCharacters: options.confirmCharacters ?? manual }
+				: {}),
+		},
+	}
+}
+
 export function presetCatalog(
 	saved: { name: string; steps: WorkflowStepDto[] }[] = [],
 ) {
 	return [
 		...['default', 'full_auto', 'refined'].map((name) => ({
 			name,
-			steps: createPresetWorkflowSteps(name).map(editableStep),
+			steps: createPresetWorkflowSteps(name)
+				.map(withPresetDefaults)
+				.map(editableStep),
 		})),
-		...saved,
+		...saved.map(({ name, steps }) => ({
+			name,
+			steps: normalizePlanInput(steps).map((step) =>
+				editableStep(withPresetDefaults(step)),
+			),
+		})),
 	]
 }
 export function presetStepsByName(
@@ -242,7 +285,7 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 				const index =
 					merged.push({ stepId: step.stepId, step, sourceScope: layer.scope }) -
 					1
-				return { source: step, index }
+				return { source: step, index, inserted: true }
 			}
 			const base = merged[existingIndex]
 			const mergedStep: WorkflowStep = {
@@ -262,7 +305,7 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 				step: mergedStep,
 				sourceScope: layer.scope,
 			}
-			return { source: step, index: existingIndex }
+			return { source: step, index: existingIndex, inserted: false }
 		})
 		if (layer.scope === 'preset') continue
 		// Relative order of standard steps is explicit; a sparse override cannot
@@ -273,7 +316,11 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 					source.stepId.startsWith('chapter_') ||
 					source.options?.kind === 'custom_check',
 			)
-			.map(({ source, index }) => ({ source, row: merged[index] }))
+			.map(({ source, index, inserted }) => ({
+				source,
+				row: merged[index],
+				inserted,
+			}))
 		const ids = new Set(list.map(({ row }) => row.stepId))
 		if (CHAPTER_PIPELINE_STEP_IDS.every((id) => ids.has(id))) {
 			const rest = merged.filter(
@@ -292,8 +339,10 @@ function mergeLayerSteps(layers: PlanLayer[]): {
 		for (const [index, row] of merged.entries())
 			if (ids.has(row.stepId) && row.step.options?.kind !== 'custom_check')
 				merged[index] = standards[i++].row
-		for (const [index, { source: s, row }] of list.entries()) {
-			if (s.options?.kind !== 'custom_check') continue
+		// Existing checks keep their inherited position in a sparse layer.
+		// A complete chain above is the explicit ordering operation.
+		for (const [index, { source: s, row, inserted }] of list.entries()) {
+			if (!inserted || s.options?.kind !== 'custom_check') continue
 			const at = merged.findIndex((row) => row.stepId === s.stepId)
 			const previous = list[index - 1]
 			const next = list

@@ -1,6 +1,7 @@
 import type { SessionSummaryDto } from '@novelive/creator/contract'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
 	CREW_ROLE_IDS,
@@ -12,7 +13,7 @@ import {
 } from '../../kit'
 import { call } from './api'
 import { useSessions } from './host'
-import { display, stripRolePrefix } from './presentation'
+import { stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
 
 async function list(workId: string) {

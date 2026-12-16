@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import { access, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 import {
 	type ProjectDocument,
 	projectFiles,
@@ -52,6 +54,21 @@ export class DomainProject {
 			await rm(root, { recursive: true, force: true })
 			throw error
 		}
+	}
+
+	// 只读预览不运行恢复。冷库用 immutable 避免 SQLite 创建旁文件；
+	// 有 WAL 时必须读取其中已提交的更改，不能忽略它读旧快照。
+	static openReadOnly(directory: string): DomainProject {
+		const root = resolve(directory)
+		const path = join(root, projectFiles.database)
+		const wal = existsSync(`${path}-wal`)
+		if (wal && !existsSync(`${path}-shm`))
+			throw new DomainProjectError(
+				'conflict',
+				'工程日志需要恢复，请先打开作品。',
+			)
+		const file = wal ? path : `${pathToFileURL(path).href}?immutable=1`
+		return new DomainProject(root, new DatabaseSync(file, { readOnly: true }))
 	}
 
 	static async open(directory: string): Promise<DomainProject> {

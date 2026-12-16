@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { CREW_ROLES, type CrewRole } from '../../domain/project'
-import { EMBEDDED_ROLE_PROMPTS } from './prompts-embedded'
+import { EMBEDDED_ROLE_PROMPTS } from '../../infra/config'
 
 export { EMBEDDED_ROLE_PROMPTS }
 
@@ -37,8 +37,9 @@ export function loadRolePromptTemplate(role: CrewRole): string {
 export function renderRolePrompt(
 	role: CrewRole,
 	vars?: Record<string, string | undefined>,
+	systemPrompt?: string,
 ): string {
-	let template = loadRolePromptTemplate(role)
+	let template = systemPrompt || loadRolePromptTemplate(role)
 	// 自动整章返修共用语法和改编纪律，但不用普通会话的改场、同步等工具指令。
 	if (role === 'writer') {
 		template = template.replace(

@@ -1,8 +1,19 @@
 import {
+	type Api,
+	getSupportedThinkingLevels,
+	type Model,
+	type ThinkingLevel,
+} from '@earendil-works/pi-ai'
+import {
 	type BuiltinProvider,
 	getBuiltinModels,
 	getBuiltinProviders,
 } from '@earendil-works/pi-ai/providers/all'
+import type {
+	ModelRef,
+	ProviderModel,
+	RoleModelBinding,
+} from '../../contract/config-schema'
 import type { CrewRoleDto as CrewRole } from '../../contract/refs'
 
 export type CrewTextSlot = 'fast' | 'main' | 'writing' | 'visual'
@@ -21,12 +32,8 @@ export type CrewTextCompat =
 	| 'openrouter'
 	| 'anthropic-compat'
 
-export interface CrewModelRef {
-	providerId: string
-	modelId: string
-}
-
-export type CrewRoleModelBinding = CrewTextSlot | CrewModelRef
+export type CrewModelRef = ModelRef
+export type CrewRoleModelBinding = RoleModelBinding
 
 export interface CrewTextSlotConfig {
 	baseUrl: string
@@ -42,15 +49,7 @@ export interface CrewInheritedTextSlotConfig extends CrewTextSlotConfig {
 	inheritFast: boolean
 }
 
-export interface CrewProviderModel {
-	id: string
-	name: string
-	label?: string
-	kind: 'text' | 'image'
-	vision?: boolean
-	contextWindow?: number | null
-	maxOutputTokens?: number | null
-}
+export type CrewProviderModel = ProviderModel
 
 export interface CrewModelProvider {
 	id: string
@@ -104,6 +103,8 @@ export type WorkRoleModelOverrides = Partial<
 >
 
 export interface ResolvedCrewTextModel {
+	thinkingLevel?: ModelRef['thinkingLevel']
+	thinkingLevels?: ProviderModel['thinkingLevels']
 	baseUrl: string
 	model: string
 	format: CrewTextFormat
@@ -177,17 +178,6 @@ const COMPAT_VENDORS: Record<
 	'anthropic-compat': 'anthropic',
 }
 
-function isModelRef(
-	binding: CrewRoleModelBinding | null | undefined,
-): binding is CrewModelRef {
-	return (
-		typeof binding === 'object' &&
-		binding !== null &&
-		typeof binding.providerId === 'string' &&
-		typeof binding.modelId === 'string'
-	)
-}
-
 function findProviderModel(
 	providers: readonly CrewModelProvider[] | undefined,
 	ref: CrewModelRef | null | undefined,
@@ -248,49 +238,103 @@ function isSlotConfigured(config: CrewConfigLike, slot: CrewTextSlot): boolean {
 	return Boolean(legacy.model.trim())
 }
 
-function catalogSupportsVision(
-	model: Pick<ResolvedCrewTextModel, 'model' | 'format' | 'compat'>,
-): boolean {
-	if (!model.model.trim()) return false
-	const preferred: BuiltinProvider =
-		model.compat === 'auto'
-			? model.format === 'anthropic-messages'
-				? 'anthropic'
-				: 'openai'
-			: COMPAT_VENDORS[model.compat]
-	const matches = [
-		preferred,
-		...getBuiltinProviders().filter((id) => id !== preferred),
-	].flatMap((id) =>
-		getBuiltinModels(id).filter((entry) => entry.id === model.model),
-	)
-	const hit =
-		matches.find(
-			(entry) => entry.provider === preferred && entry.api === model.format,
-		) ??
-		matches.find((entry) => entry.provider === preferred) ??
-		matches.find((entry) => entry.api === model.format) ??
+type ModelKey = Pick<ResolvedCrewTextModel, 'model' | 'format' | 'compat'>
+
+export function vendor(config: Pick<ModelKey, 'format' | 'compat'>) {
+	return config.compat === 'auto'
+		? config.format === 'anthropic-messages'
+			? 'anthropic'
+			: 'openai'
+		: COMPAT_VENDORS[config.compat]
+}
+
+export function stripVendor(id: string): string {
+	return id.slice(id.indexOf('/') + 1)
+}
+
+const builtinModels: Model<Api>[] = getBuiltinProviders().flatMap((id) =>
+	getBuiltinModels(id),
+)
+
+// Enrichment and actual requests must agree on the same entry behind a relay.
+export function catalogModel(config: ModelKey): Model<Api> | undefined {
+	const raw = config.model.trim().toLowerCase()
+	if (!raw) return undefined
+	const preferred = vendor(config)
+	let matches = builtinModels.filter((m) => m.id.toLowerCase() === raw)
+	if (!matches.length) {
+		const bare = stripVendor(raw)
+		matches = builtinModels.filter(
+			(m) => stripVendor(m.id.toLowerCase()) === bare,
+		)
+	}
+	return (
+		matches.find((m) => m.provider === preferred && m.api === config.format) ??
+		matches.find((m) => m.provider === preferred) ??
+		matches.find((m) => m.api === config.format) ??
 		matches[0]
-	return Boolean(hit && Array.isArray(hit.input) && hit.input.includes('image'))
+	)
+}
+
+export const defaultThinkingLevels: ThinkingLevel[] = ['low', 'medium', 'high']
+
+export function supportedLevels(
+	entry: Model<Api> | undefined,
+	format: CrewTextFormat,
+	requested?: ThinkingLevel[],
+): ThinkingLevel[] {
+	const compat =
+		entry?.api === format && format === 'openai-completions'
+			? (entry as Model<'openai-completions'>).compat
+			: undefined
+	// A boolean thinking toggle is not a graded effort control. ant-ling
+	// carries the mapped effort in its own nested reasoning field.
+	if (
+		compat?.supportsReasoningEffort === false &&
+		compat.thinkingFormat !== 'ant-ling'
+	)
+		return []
+	const allowed = entry
+		? getSupportedThinkingLevels(entry).filter((level) => level !== 'off')
+		: undefined
+	const levels =
+		requested && allowed
+			? requested.filter((level) => allowed.includes(level))
+			: (requested ?? allowed ?? defaultThinkingLevels)
+	// Non-adaptive Messages uses token budgets; pi folds xhigh/max to high.
+	if (
+		format === 'anthropic-messages' &&
+		!(
+			entry?.api === format &&
+			(entry as Model<'anthropic-messages'>).compat?.forceAdaptiveThinking
+		)
+	)
+		return levels.filter((level) => level !== 'xhigh' && level !== 'max')
+	return levels
 }
 
 export function hasCrewModelVision(resolved: ResolvedCrewTextModel): boolean {
 	if (resolved.vision !== undefined) {
 		return resolved.vision === true
 	}
-	return catalogSupportsVision(resolved)
+	return catalogModel(resolved)?.input.includes('image') === true
 }
 
-function textModelFromProviderHit(hit: {
-	provider: CrewModelProvider
-	model: CrewProviderModel
-}): ResolvedCrewTextModel {
+export function providerTextConnection(
+	hit: {
+		provider: CrewModelProvider
+		model: CrewProviderModel
+	},
+	thinkingLevel?: ModelRef['thinkingLevel'],
+): ResolvedCrewTextModel {
 	return {
 		format: hit.provider.format,
 		compat: hit.provider.compat,
 		baseUrl: hit.provider.baseUrl,
 		apiKey: hit.provider.apiKey ?? '',
 		model: hit.model.name,
+		thinkingLevels: hit.model.thinkingLevels,
+		thinkingLevel,
 		contextWindow: hit.model.contextWindow ?? null,
 		...(hit.model.maxOutputTokens !== undefined
 			? { maxOutputTokens: hit.model.maxOutputTokens }
@@ -313,7 +357,10 @@ function buildSlotBinding(
 			role,
 			slot,
 			isPainterVariant,
-			resolved: textModelFromProviderHit(hit),
+			resolved: providerTextConnection(
+				hit,
+				config.assignments?.[slot]?.thinkingLevel,
+			),
 			provider: { id: hit.provider.id, name: hit.provider.name },
 			modelLabel: hit.model.label?.trim() || undefined,
 			source: 'provider',
@@ -358,12 +405,15 @@ function visionRequiredResult(): Extract<ResolvedCrewModelSlot, { ok: false }> {
 
 function resolveArtSupervisorBinding(
 	config: CrewConfigLike,
-	requestedBinding: CrewRoleModelBinding | undefined,
+	requestedBinding: CrewTextSlot | ModelRef | undefined,
 ): ResolvedCrewModelSlot {
-	if (isModelRef(requestedBinding)) {
+	if (typeof requestedBinding === 'object') {
 		const hit = findProviderModel(config.providers, requestedBinding)
 		if (hit && hit.model.kind === 'text') {
-			const resolved = textModelFromProviderHit(hit)
+			const resolved = providerTextConnection(
+				hit,
+				requestedBinding.thinkingLevel,
+			)
 			if (!hasCrewModelVision(resolved)) {
 				return visionRequiredResult()
 			}
@@ -456,6 +506,24 @@ export function resolveCrewRoleModel(
 		options?.workOverrides?.[roleKey] ??
 		config.production?.roleModels?.[roleKey]
 
+	const override = typeof binding === 'object' && 'slot' in binding
+	const selected = resolveBinding(
+		config,
+		role,
+		isPainterVariant,
+		override ? binding.slot : binding,
+	)
+	if (selected.ok && override)
+		selected.resolved.thinkingLevel = binding.thinkingLevel
+	return selected
+}
+
+function resolveBinding(
+	config: CrewConfigLike,
+	role: CrewRole,
+	isPainterVariant: boolean,
+	binding: CrewTextSlot | ModelRef | undefined,
+): ResolvedCrewModelSlot {
 	if (role === 'art_supervisor') {
 		return resolveArtSupervisorBinding(config, binding)
 	}
@@ -467,7 +535,7 @@ export function resolveCrewRoleModel(
 		? PAINTER_VARIANT_FALLBACK_CHAIN
 		: ROLE_MODEL_FALLBACK_CHAIN[role]
 
-	if (isModelRef(binding)) {
+	if (typeof binding === 'object') {
 		const hit = findProviderModel(config.providers, binding)
 		if (hit && hit.model.kind === 'text') {
 			return {
@@ -476,7 +544,7 @@ export function resolveCrewRoleModel(
 				slot: defaultSlot,
 				isPainterVariant,
 				directRef: binding,
-				resolved: textModelFromProviderHit(hit),
+				resolved: providerTextConnection(hit, binding.thinkingLevel),
 				provider: { id: hit.provider.id, name: hit.provider.name },
 				modelLabel: hit.model.label?.trim() || undefined,
 				source: 'provider',

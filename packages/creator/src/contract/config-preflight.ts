@@ -9,6 +9,7 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
+import { thinkingLevelSchema } from './settings'
 
 /**
  * Preflight: the effective model binding of every production role, chat role
@@ -65,6 +66,8 @@ export const preflightRoleSchema = obj({
 	vision: bool(),
 	// null = unknown (nothing configured and no catalog entry).
 	contextWindow: nullable(int({ minimum: 4096 })),
+	maxOutputTokens: opt(int({ minimum: 1 })),
+	thinkingLevel: opt(thinkingLevelSchema),
 	problems: arr(preflightProblemSchema),
 })
 export type PreflightRole = Static<typeof preflightRoleSchema>

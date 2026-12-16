@@ -2,6 +2,7 @@ import type { CommandOutput } from '@novelive/creator/contract'
 import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import {
 	Button,
 	CREW_ROLE_META,
@@ -15,7 +16,6 @@ import {
 	StatusWord,
 	WorkbenchPage,
 } from '../../kit'
-import { display } from '../sessions'
 import {
 	type CueLabels,
 	type Editor,

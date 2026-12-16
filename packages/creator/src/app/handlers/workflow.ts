@@ -25,6 +25,7 @@ import {
 	editableStep,
 	normalizePlanInput,
 	validateScope,
+	withPresetDefaults,
 } from '../../domain/settings'
 import { readProjectedSteps } from './board'
 import { toSessionSummaryDto, toWorkflowPlanDto } from './dto'
@@ -293,11 +294,24 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						input.scopeId ??
 						(scopeKind === 'volume' ? work.volumeId : input.workId)
 					const config = await ctx.deps.readCrewConfig?.()
+					const chapterId = scopeKind === 'chapter' ? scopeId : undefined
+					const firstChapter =
+						chapterId &&
+						adaptationChapters(project, input.workId)[0]?.chapterId ===
+							chapterId
 					const steps = presetStepsByName(
 						input.preset,
 						config?.workflowPresets,
 						input.batchingMode,
 					)
+						.filter(
+							(step) =>
+								!chapterId ||
+								step.stepId.startsWith('chapter_') ||
+								step.options?.kind === 'custom_check' ||
+								(firstChapter && step.stepId === 'ch1_playtest'),
+						)
+						.map(withPresetDefaults)
 					saveCheckedPlan(project, {
 						workId: input.workId,
 						scopeKind,
@@ -307,7 +321,6 @@ export const workflowHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						planRevision: input.planRevision,
 					})
 					refreshReview(ctx, project, input.workId)
-					const chapterId = scopeKind === 'chapter' ? scopeId : undefined
 					const plan = evaluateWorkflowPlan(project, {
 						workId: input.workId,
 						volumeId: work.volumeId,

@@ -209,6 +209,31 @@ describe('M0 configuration store', () => {
 		})
 	})
 
+	test('RC8 role instructions become editable without losing configured credentials', async () => {
+		const store = createConfigStore(userData, createTestCipher(), true)
+		await store.update({
+			models: { fast: { apiKey: 'local-test-only' } },
+			production: {
+				roleSettings: { writer: { toolPermissions: { source_search: false } } },
+			},
+		})
+		const config = JSON.parse(await readFile(path, 'utf8'))
+		config.production.roleSettings.writer.promptAddition = '对白简短。'
+		await writeFile(path, JSON.stringify(config))
+		const restored = await store.get()
+		if ('configError' in restored) throw new Error(restored.configError.reason)
+		expect(restored.production.roleSettings?.writer).toMatchObject({
+			systemPrompt: expect.stringMatching(/^# 编剧[\s\S]+对白简短。$/),
+			toolPermissions: { source_search: false },
+		})
+		expect((await store.resolveTextModel('fast')).apiKey).toBe(
+			'local-test-only',
+		)
+		expect(await readFile(path, 'utf8')).not.toMatch(
+			/promptAddition|local-test-only/,
+		)
+	})
+
 	test.each(['invalid JSON', 'invalid fields', 'authentication failure'])(
 		'preserves a broken file (%s), rejects updates, and backs it up before restoring defaults',
 		async (kind) => {

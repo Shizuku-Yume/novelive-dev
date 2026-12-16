@@ -165,7 +165,11 @@ export function registerStyleLibraryCommands(
 	): Promise<RenderImage | undefined> {
 		const image: ImageConfig = await config.resolveImageModel()
 		if (!image.model.trim() || !image.baseUrl.trim()) return undefined
-		const caps = resolveImageCapabilities(image.family)
+		const caps = resolveImageCapabilities(
+			image.family,
+			image.model,
+			image.resolution,
+		)
 		return async (prompt, refs, size, transparent) => {
 			const targetSize = imageSize(
 				caps,

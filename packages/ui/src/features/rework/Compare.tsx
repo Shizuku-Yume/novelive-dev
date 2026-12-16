@@ -2,6 +2,7 @@ import type { CommandOutput } from '@novelive/creator/contract'
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import {
 	Button,
 	CandidateCompare,
@@ -18,7 +19,6 @@ import {
 	useLabels,
 } from '../assets'
 import { reviewStyles as s, useJob, type Workspace } from '../review'
-import { display } from '../sessions'
 import { call, onCreatorEvent, thumbnail } from '../studio'
 import layout from './Rework.module.css'
 

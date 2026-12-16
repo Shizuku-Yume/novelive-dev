@@ -995,12 +995,8 @@ it('W2：无工程时，应用级画风库仍能严格回放分析、确认和�
 		await host.call('config.update', {
 			models: {
 				visual: {
-					baseUrl: connection.baseUrl,
-					apiKey: connection.apiKey,
+					...connection,
 					model: visionFor('e2e').model,
-					format: 'openai-completions',
-					compat: 'auto',
-					contextWindow: 100000,
 					inheritFast: false,
 				},
 				image: {

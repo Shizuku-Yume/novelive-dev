@@ -5,12 +5,12 @@ import type {
 } from '../../contract/config-schema'
 import type { RoleSettingsPatch } from '../../contract/settings'
 import {
-	buildRoleSystemPrompt,
 	type CrewConfigLike,
 	canRoleUseTool,
 	evaluateWorkflowPlan,
 	getRoleDefinition,
 	hasCrewModelVision,
+	loadRolePromptTemplate,
 	resolveCrewRoleModel,
 	saveCheckedPlan,
 } from '../../crew'
@@ -126,7 +126,9 @@ function resolveBinding(
 			? 'missing_model'
 			: model.fallbackFrom
 				? 'slot_unavailable'
-				: typeof binding === 'object' && !model.directRef
+				: typeof binding === 'object' &&
+						'providerId' in binding &&
+						!model.directRef
 					? 'binding_unavailable'
 					: null,
 	}
@@ -153,6 +155,8 @@ function roleView(
 	const global = config.production?.roleSettings?.[role]
 	const local = prefs.roleOverrides?.[role]
 	const effective = rolePreference(global, local)
+	const builtInPrompt = loadRolePromptTemplate(role)
+	const systemPrompt = effective.systemPrompt || builtInPrompt
 	const planRevision =
 		plan?.planRevision ??
 		settingsRevision(
@@ -186,14 +190,14 @@ function roleView(
 			stepBinding,
 			true,
 		),
-		builtInPrompt: buildRoleSystemPrompt(role),
-		promptAddition: effective.promptAddition ?? '',
+		builtInPrompt,
+		systemPrompt,
 		promptSource:
-			local?.promptAddition !== undefined
-				? 'work'
-				: global?.promptAddition !== undefined
-					? 'global'
-					: 'default',
+			systemPrompt === builtInPrompt
+				? 'default'
+				: local?.systemPrompt !== undefined
+					? 'work'
+					: 'global',
 		tools: getRoleDefinition(role).toolNames.map((name) => ({
 			name,
 			description: toolDescriptions[name],
@@ -278,9 +282,9 @@ function applyRolePatch(
 		if (Object.keys(permissions).length) next.toolPermissions = permissions
 		else delete next.toolPermissions
 	}
-	if (patch.promptAddition === null) delete next.promptAddition
-	else if (patch.promptAddition !== undefined)
-		next.promptAddition = patch.promptAddition
+	if (patch.systemPrompt === null) delete next.systemPrompt
+	else if (patch.systemPrompt !== undefined)
+		next.systemPrompt = patch.systemPrompt
 	let steps: WorkflowStep[] | undefined
 	if (patch.responsibilities !== undefined) {
 		const plan = evaluateWorkflowPlan(project, { workId })

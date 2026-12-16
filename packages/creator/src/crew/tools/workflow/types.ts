@@ -28,6 +28,7 @@ export interface WorkflowToolsContext {
 	}[]
 	roleModelId?: string
 	roleSettings?: import('../../../contract/config-schema').ProductionSettings['roleSettings']
+	readRoleSettings?: () => Promise<WorkflowToolsContext['roleSettings']>
 	creationDefaults?: import('../../../contract/settings').CreationDefaults
 	onPreferenceChange?: (
 		workId: string,

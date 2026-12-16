@@ -1287,12 +1287,8 @@ test('composeTrialPrompt replays polish and suggest modes via strict cassette an
 	await config.update({
 		models: {
 			visual: {
-				baseUrl: connection.baseUrl,
-				apiKey: connection.apiKey,
+				...connection,
 				model: trialVision.model,
-				format: 'openai-completions',
-				compat: 'auto',
-				contextWindow: 100_000,
 				inheritFast: false,
 			},
 		},
@@ -1908,12 +1904,8 @@ test('stopAnalysis waits for in-flight runner unwind so immediate drawTrial does
 	await config.update({
 		models: {
 			visual: {
-				baseUrl: connection.baseUrl,
-				apiKey: connection.apiKey,
+				...connection,
 				model: visionFor('review-retry-pass').model,
-				format: 'openai-completions',
-				compat: 'auto',
-				contextWindow: 100_000,
 				inheritFast: false,
 			},
 			image: {

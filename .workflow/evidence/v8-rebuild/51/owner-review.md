@@ -2,7 +2,9 @@
 
 状态：指定样书序章已发布并试玩，待所有者签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。路径相对本文件。
 
-当前体验包为 RC8：[校验和](../91/sha256.txt) · [原型与 Electron 对照](../91/comparison.html) · [操作结果](../91/checks.log) · [窗口恢复](../91/window.log) · [打包版报告](../91/offline-smoke/txt-o7icXP/report.json)。本机路径 `apps/desktop/dist/Novelive-RC8-linux-x86_64.AppImage`。未向发布仓库推送。验收范围为每本书首个参与改编的章节，不含整卷连续生成。真实模型结果沿用下列候选包的记录，RC8 单独用离线供应商从导入到发布、会话检查、试玩和保存进度。
+当前体验包为 RC9：`apps/desktop/dist/Novelive-RC9-linux-x86_64.AppImage`。[校验和](../92/sha256.txt) · [设置操作](../92/checks.log) · [设置实拍](../92/shots/) · [打包版报告](../92/offline-smoke/txt-jmST6y/report.json)。RC9 使用离线供应商从导入到首章发布、会话检查、试玩和进度保存。没有用真实供应商重跑，也没有向发布仓库推送。
+
+RC8：[校验和](../91/sha256.txt) · [原型与 Electron 对照](../91/comparison.html) · [操作结果](../91/checks.log) · [窗口恢复](../91/window.log) · [打包版报告](../91/offline-smoke/txt-o7icXP/report.json)。验收范围为每本书首个参与改编的章节，不含整卷连续生成。
 
 ## RC8 界面对照
 

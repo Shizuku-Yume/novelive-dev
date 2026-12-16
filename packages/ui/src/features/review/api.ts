@@ -8,9 +8,10 @@ import type {
 } from '@novelive/creator/contract'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import { useToast } from '../../kit'
-import { display, openItems } from '../sessions'
+import { openItems } from '../sessions'
 import { call, onCreatorEvent } from '../studio'
 
 export type Section =

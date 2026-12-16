@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { CrewTool } from '../../agent-runtime'
 import type { AnchorKind, CrewRole, MessageFocus } from '../../domain'
 import { preferences, rolePreference } from '../../domain/settings'
@@ -9,8 +10,8 @@ import {
 	resolveCrewRoleModel,
 	type WorkRoleModelOverrides,
 } from './model-resolver'
+import { renderRolePrompt } from './prompts'
 import {
-	buildRoleSystemPrompt,
 	formatMessageFocusContext,
 	getRoleDefinition,
 	isAnchorAllowedForRole,
@@ -40,6 +41,9 @@ export interface AssembledRoleSession {
 	definition: RoleDefinition
 	systemPrompt: string
 	tools: CrewTool[]
+	refresh: () => Promise<
+		Pick<AssembledRoleSession, 'systemPrompt' | 'tools'> | undefined
+	>
 	modelResolution?: ResolvedCrewModelSlot
 	focusContext?: string
 }
@@ -89,22 +93,24 @@ export function assembleRoleSession(
 		throw error
 	}
 
-	const local = preferences(input.context.project, input.context.workId)
-		.roleOverrides?.[input.role]
-	const prefs = rolePreference(
-		input.context.roleSettings?.[input.role] ??
-			input.config?.production?.roleSettings?.[input.role],
-		local,
+	const { project, workId, readRoleSettings } = input.context
+	const local = () => preferences(project, workId).roleOverrides?.[input.role]
+	const global =
+		input.context.roleSettings ?? input.config?.production?.roleSettings
+	let prefs = rolePreference(global?.[input.role], local())
+	const available = assembleRoleTools(input.role, input.context).filter(
+		(tool) => !input.allowedTools || input.allowedTools.includes(tool.name),
 	)
-	const builtIn = buildRoleSystemPrompt(input.role, input.promptVars)
-	const systemPrompt = prefs.promptAddition
-		? builtIn + '\n\n' + prefs.promptAddition
-		: builtIn
-	const tools = assembleRoleTools(input.role, input.context).filter(
-		(tool) =>
-			prefs.toolPermissions?.[tool.name] !== false &&
-			(!input.allowedTools || input.allowedTools.includes(tool.name)),
-	)
+	const current = () => ({
+		systemPrompt: renderRolePrompt(
+			input.role,
+			input.promptVars,
+			prefs.systemPrompt,
+		),
+		tools: available.filter(
+			(tool) => prefs.toolPermissions?.[tool.name] !== false,
+		),
+	})
 	const modelResolution = input.config
 		? resolveCrewRoleModel(input.config, input.role, {
 				workOverrides: input.workModelOverrides,
@@ -117,8 +123,18 @@ export function assembleRoleSession(
 
 	return {
 		definition,
-		systemPrompt,
-		tools,
+		...current(),
+		async refresh() {
+			const defaults = readRoleSettings ? await readRoleSettings() : global
+			const next = rolePreference(defaults?.[input.role], local())
+			if (
+				prefs.systemPrompt === next.systemPrompt &&
+				isDeepStrictEqual(prefs.toolPermissions, next.toolPermissions)
+			)
+				return
+			prefs = next
+			return current()
+		},
 		modelResolution,
 		focusContext,
 	}

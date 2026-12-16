@@ -1634,11 +1634,16 @@ describe('agent-crew runtime layer', () => {
 			const session = createSession(project, 'writer')
 			const runtime = new RoleSessionRuntime({ project })
 
-			const modelA = makeModel('model-alpha', 'provider-a')
+			const modelA = {
+				...makeModel('model-alpha', 'provider-a'),
+				reasoning: true,
+				thinkingLevel: 'high' as const,
+			}
 			const modelB = makeModel('model-beta', 'provider-b')
 			const observedCalls: Array<{
 				modelId: string
 				apiKey: string | undefined
+				reasoning: string | undefined
 				roles: string[]
 			}> = []
 
@@ -1671,6 +1676,7 @@ describe('agent-crew runtime layer', () => {
 				observedCalls.push({
 					modelId: m.id,
 					apiKey: opts?.apiKey,
+					reasoning: opts?.reasoning,
 					roles: context.messages.map((msg) => msg.role),
 				})
 				if (turn === 1) {
@@ -1703,11 +1709,13 @@ describe('agent-crew runtime layer', () => {
 			expect(observedCalls[0]).toEqual({
 				modelId: 'model-alpha',
 				apiKey: 'key-a',
+				reasoning: 'high',
 				roles: ['system', 'user'],
 			})
 			expect(observedCalls[1]).toEqual({
 				modelId: 'model-beta',
 				apiKey: 'key-b',
+				reasoning: undefined,
 				roles: ['system', 'user', 'assistant', 'toolResult'],
 			})
 		})

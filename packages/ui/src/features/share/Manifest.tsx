@@ -7,8 +7,8 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { display } from '../../format/display'
 import { Button, Card, ProgressMeter, StatusWord, WorkCover } from '../../kit'
-import { display } from '../sessions'
 import type { Preview, Warning } from './api'
 import s from './Share.module.css'
 

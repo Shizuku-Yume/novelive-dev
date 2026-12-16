@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { startW4OfflineModelServer } from '../e2e/support/agent-crew-w4-mock-server'
+import { withLibrary } from './support/library-window'
 import { callCreator } from './support/project'
 import { onStudio } from './support/studio'
 
@@ -177,6 +178,14 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 				'OpenAI Chat Completions',
 			)
 			await shot('settings-connection', format, async (width) => {
+				const nav = await settings
+					.getByRole('region', { name: '设置导航' })
+					.boundingBox()
+				const list = await settings.getByTestId('provider-list').boundingBox()
+				if (!nav || !list) throw new Error('找不到设置导航或供应商列表')
+				const gap = list.x - nav.x - nav.width
+				expect(gap).toBeGreaterThanOrEqual(0)
+				expect(gap, width + 'px 供应商列表和导航间距').toBeLessThanOrEqual(25)
 				const fit = await format.evaluate((el: HTMLSelectElement) => {
 					const style = getComputedStyle(el)
 					const context = document.createElement('canvas').getContext('2d')
@@ -224,6 +233,12 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 				'w4-image-model',
 				'w4-text-model',
 			])
+			expect(imported.find((m) => m.name === 'w4-text-model')).toMatchObject({
+				contextWindow: 262144,
+				maxOutputTokens: 65536,
+			})
+			await expect(form).toContainText('上下文 256K')
+			await expect(form).toContainText('最大输出 64K')
 			await button('编辑模型')
 				.nth(imported.findIndex((m) => m.name === 'w4-text-model'))
 				.click()
@@ -231,6 +246,14 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 			await dialog.getByRole('switch', { name: '识图' }).click()
 			await dialog.getByLabel('上下文长度').fill('128000')
 			await dialog.getByLabel('最大输出').fill('4096')
+			const advanced = dialog.getByRole('button', { name: '高级设置' })
+			await expect(advanced).toHaveAttribute('aria-expanded', 'false')
+			await advanced.click()
+			await dialog.getByRole('checkbox', { name: '最高', exact: true }).check()
+			await shot('settings-model-advanced')
+			await expect(
+				dialog.getByRole('checkbox', { name: '低', exact: true }),
+			).toBeChecked()
 			await dialog.getByRole('button', { name: '确定' }).click()
 			await expect(dialog).toHaveCount(0)
 			await button('编辑模型')
@@ -270,13 +293,38 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 				visual: '青空 · w4-text-model',
 				image: '青空 · w4-image-model',
 			}))
-				await slot(key).getByRole('combobox').selectOption({ label: value })
+				await slot(key)
+					.getByRole('combobox', { name: /^(快速|主|写作|视觉|图片)模型$/ })
+					.selectOption({ label: value })
+			await expect(slot('image').getByRole('combobox')).toHaveCount(1)
+			const thinking = slot('fast').getByRole('combobox', {
+				name: '快速模型 · 思考量',
+			})
+			await thinking.selectOption('max')
+			await expect(thinking.locator('option:checked')).toContainText('最高')
+			await slot('main')
+				.getByRole('combobox', { name: '主模型 · 思考量' })
+				.selectOption('off')
 			await save()
 			const c = await config()
 			expect(c.providers).toHaveLength(2)
+			expect(
+				c.providers[0].models.find((m) => m.name === 'w4-text-model'),
+			).toMatchObject({
+				contextWindow: 128000,
+				maxOutputTokens: 4096,
+				vision: true,
+				thinkingLevels: expect.arrayContaining(['max']),
+			})
+			const image = c.providers[0].models.find(
+				(m) => m.name === 'w4-image-model',
+			)
+			expect(image).toMatchObject({ kind: 'image' })
+			expect(image).not.toHaveProperty('contextWindow')
+			expect(image).not.toHaveProperty('thinkingLevels')
 			expect(c.assignments).toMatchObject({
-				fast: { providerId: c.providers[0].id },
-				main: { providerId: c.providers[1].id },
+				fast: { providerId: c.providers[0].id, thinkingLevel: 'max' },
+				main: { providerId: c.providers[1].id, thinkingLevel: 'off' },
 				writing: { providerId: c.providers[1].id },
 				visual: { providerId: c.providers[0].id },
 				image: { modelId: 'w4-image-model' },
@@ -312,5 +360,158 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 		} finally {
 			await server.close()
 		}
+	})
+})
+
+const localProvider = {
+	id: 'local',
+	name: '青空',
+	apiKey: '',
+	baseUrl: 'http://127.0.0.1:8110/v1',
+	format: 'openai-completions',
+	compat: 'auto',
+} as const
+
+test('92-3 · 改名重判图片能力，手选优先，不串图像参数', async () => {
+	await withLibrary(async ({ page, shot }) => {
+		await callCreator(page, 'config.update', {
+			providers: [{ ...localProvider, models: [] }],
+		})
+		await page.getByRole('link', { name: '设置', exact: true }).click()
+		await page.getByTestId('nav-models').click()
+		await page.getByRole('button', { name: '手动添加模型' }).click()
+		const dialog = page.getByRole('dialog')
+		const name = dialog.getByLabel('接口模型名')
+		const sizes = dialog.getByRole('tablist', { name: '分辨率' })
+		const edge = dialog.getByRole('tablist', { name: '最长边' })
+		await name.fill('seedream-4-5')
+		await expect(sizes.getByRole('tab')).toHaveText(['2K', '4K'])
+		await sizes.getByRole('tab', { name: '4K' }).click()
+		await shot('settings-seedream')
+		await name.fill('gpt-image-2.6-sunburst')
+		await expect(sizes).toHaveCount(0)
+		await expect(edge).toBeVisible()
+		await name.fill('nano-banana-2')
+		await expect(edge).toHaveCount(0)
+		await expect(dialog.getByText('图片质量')).toHaveCount(0)
+		await expect(sizes.getByRole('tab')).toHaveText(['1K', '512px', '2K', '4K'])
+		await expect(sizes.getByRole('tab', { name: '1K' })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		)
+		await shot('settings-banana')
+		await name.fill('gpt-4o')
+		await expect(dialog.getByLabel('上下文长度')).toBeVisible()
+		await dialog.getByRole('tab', { name: '图片' }).click()
+		await expect(dialog.getByLabel('上下文长度')).toHaveCount(0)
+		await name.fill('gpt-image-1')
+		await expect(edge).toHaveCount(0)
+		await name.fill('gpt-image-2')
+		await edge.getByRole('tab', { name: '2048' }).click()
+		await dialog.getByRole('tab', { name: '中', exact: true }).click()
+		await shot('settings-gpt-image')
+		await dialog.getByRole('button', { name: '确定' }).click()
+		await expect(dialog).toHaveCount(0)
+		const result = await callCreator(page, 'config.get', {})
+		if ('configError' in result) throw new Error(result.configError.reason)
+		const [image] = result.providers[0].models
+		expect(image).toMatchObject({
+			name: 'gpt-image-2',
+			kind: 'image',
+			family: 'openai',
+			quality: 'medium',
+			nativeMaxEdge: 2048,
+		})
+		expect(image).not.toHaveProperty('resolution')
+		expect(image).not.toHaveProperty('contextWindow')
+		await expect(page.getByTestId('settings-content')).toContainText(
+			'长边上限 2048',
+		)
+	})
+})
+
+test('Messages：私有模型不提供无效档位，目录模型可以保存最高档', async () => {
+	await withLibrary(async ({ page }) => {
+		await callCreator(page, 'config.update', {
+			providers: [
+				{
+					...localProvider,
+					format: 'anthropic-messages',
+					models: [
+						{ id: 'private', name: 'private-text', kind: 'text' },
+						{ id: 'opus', name: 'claude-opus-4-8', kind: 'text' },
+					],
+				},
+			],
+		})
+		await page.getByRole('link', { name: '设置', exact: true }).click()
+		await page.getByTestId('nav-models').click()
+		await page.getByRole('button', { name: '编辑模型' }).first().click()
+		const dialog = page.getByRole('dialog')
+		await dialog.getByRole('button', { name: '高级设置' }).click()
+		for (const name of ['低', '中', '高'])
+			await expect(
+				dialog.getByRole('checkbox', { name, exact: true }),
+			).toBeChecked()
+		await expect(
+			dialog.getByRole('checkbox', { name: /最高|极高/ }),
+		).toHaveCount(0)
+		await page.keyboard.press('Escape')
+		await page.getByRole('tab', { name: '角色模型' }).click()
+		const slot = page.getByTestId('slot-main')
+		const model = slot.getByRole('combobox', { name: '主模型', exact: true })
+		await model.selectOption({ label: '青空 · private-text' })
+		const picker = slot.getByRole('combobox', { name: '主模型 · 思考量' })
+		await expect(picker.locator('option')).toHaveText([
+			'思考量 · 自动',
+			'思考量 · 关闭',
+			'思考量 · 低',
+			'思考量 · 中',
+			'思考量 · 高',
+		])
+		await model.selectOption({ label: '青空 · claude-opus-4-8' })
+		await picker.selectOption('max')
+		await page.getByRole('button', { name: '保存', exact: true }).click()
+		await expect
+			.poll(async () => {
+				const config = await callCreator(page, 'config.get', {})
+				if ('configError' in config) throw new Error(config.configError.reason)
+				return config.assignments.main
+			})
+			.toEqual({ providerId: 'local', modelId: 'opus', thinkingLevel: 'max' })
+	})
+})
+
+test('92-3 · 换模型清掉不支持的思考量', async () => {
+	await withLibrary(async ({ page }) => {
+		await callCreator(page, 'config.update', {
+			providers: [
+				{
+					...localProvider,
+					models: [
+						{ id: 'old', name: '旧模型', kind: 'text' },
+						{ id: 'new', name: '新模型', kind: 'text', thinkingLevels: [] },
+					],
+				},
+			],
+		})
+		await page.getByRole('link', { name: '设置', exact: true }).click()
+		await page.getByTestId('nav-models').click()
+		await page.getByRole('tab', { name: '角色模型' }).click()
+		const slot = page.getByTestId('slot-main')
+		const picker = slot.getByRole('combobox', { name: '主模型', exact: true })
+		const thinking = slot.getByRole('combobox', { name: '主模型 · 思考量' })
+		await picker.selectOption({ label: '青空 · 旧模型' })
+		await thinking.selectOption('high')
+		await picker.selectOption({ label: '青空 · 新模型' })
+		await expect(thinking).toHaveCount(0)
+		await page.getByRole('button', { name: '保存', exact: true }).click()
+		await expect
+			.poll(async () => {
+				const result = await callCreator(page, 'config.get', {})
+				if ('configError' in result) throw new Error(result.configError.reason)
+				return result.assignments.main
+			})
+			.toEqual({ providerId: 'local', modelId: 'new' })
 	})
 })

@@ -28,7 +28,7 @@ import {
 	spendRefusals,
 	type TextModelErrorCode,
 } from './errors.js'
-import { supportsLongCacheRetention } from './model.js'
+import { type BoundTextModel, supportsLongCacheRetention } from './model.js'
 import type { RunExecution } from './policy.js'
 import { createStreamBudget } from './stream-budget.js'
 import { type ModelAttemptTrace, modelAttemptTrace } from './trace-context.js'
@@ -85,7 +85,7 @@ export function createTextStream(
 	policy: StreamPolicy = {},
 ): StreamFunction<Api, TextStreamOptions> {
 	const fetch = policy.fetch ?? createReplayFetch()
-	return (model, context, options) => {
+	return (model: BoundTextModel, context, options) => {
 		const output = createAssistantMessageEventStream()
 		const trace = modelAttemptTrace.getStore()
 		let httpAttempts = 0
@@ -219,6 +219,9 @@ export function createTextStream(
 				// rejections before the response starts) is delegated to pi-ai.
 				const stream = streamSimple(model, effectiveContext, {
 					...options,
+					reasoning:
+						options?.reasoning ??
+						(model.thinkingLevel === 'off' ? undefined : model.thinkingLevel),
 					...(cacheRetention !== undefined ? { cacheRetention } : {}),
 					maxTokens,
 					signal,

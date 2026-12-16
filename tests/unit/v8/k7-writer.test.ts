@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { assert, expect, it } from 'vitest'
 import { parseImportedRegexRules } from '../../../packages/creator/src/config'
@@ -5,6 +8,10 @@ import type {
 	WriterBlock,
 	WriterPreset,
 } from '../../../packages/creator/src/contract/writer'
+import {
+	sampleDirectory,
+	sampleWorkId,
+} from '../../../packages/creator/src/domain/usage'
 import { startW4OfflineModelServer } from '../../e2e/support/agent-crew-w4-mock-server'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
 import { chapterId, ref, sceneId, workId } from '../../fixtures/v8-k6'
@@ -122,6 +129,21 @@ it('C33 C34 C35 C36 C37 S21 S22 S23 · JSON 交换、选择、真实备料与试
 			role: 'writer',
 			text: '首章修改学习：沿用石桥。',
 		})
+		const layout = await call('writer.presets.preview', {
+			workId,
+			chapterId,
+			preset,
+		})
+		expect(layout.messages[0].content).toContain('首章修改学习：沿用石桥。')
+		expect(layout.messages[0].content).toContain('目标语言：en')
+		expect(
+			layout.messages.every(
+				(m) => Object.keys(m).sort().join() === 'content,role',
+			),
+		).toBe(true)
+		expect(JSON.stringify(layout)).not.toMatch(
+			/<role-rules>|ch-1|p0001|script_read_context|writer_config_read|不注入|笔记 p0001/,
+		)
 		const preview = await call('writer.presets.test', {
 			workId,
 			chapterId,
@@ -168,8 +190,33 @@ it('C33 C34 C35 C36 C37 S21 S22 S23 · JSON 交换、选择、真实备料与试
 		expect(line).toContain('### 已揭示设定集摘要')
 		expect(line).toContain('灯下，雨声渐远。')
 		expect(messages.indexOf('深二')).toBeGreaterThan(0)
-		expect(messages.indexOf('深二')).toBeLessThan(messages.indexOf(notes))
-		expect(messages.indexOf(notes)).toBeLessThan(messages.indexOf('深一甲'))
+		expect(messages.indexOf('深二')).toBeLessThan(messages.indexOf('深一甲'))
+		expect(messages.indexOf('深一甲')).toBeLessThan(messages.indexOf(notes))
+		expect(messages.filter((m) => m === notes)).toHaveLength(1)
+		expect(line.match(/灯下，雨声渐远。/g)).toHaveLength(1)
+		expect(line.match(/### 已揭示设定集摘要/g)).toHaveLength(1)
+		expect(messages.slice(1, 8)).toEqual([
+			'深二',
+			'p0001: 灯下，雨声渐远。',
+			'创作者专属文风',
+			'限制句长',
+			'深一甲',
+			'深一乙',
+			'深一系统',
+		])
+		expect(layout.messages.slice(1, 8).map((m) => m.content)).toEqual([
+			'深二',
+			'第 1 段: 灯下，雨声渐远。',
+			'创作者专属文风',
+			'限制句长',
+			'深一甲',
+			'深一乙',
+			'深一系统',
+		])
+		expect(layout.messages.map((m) => m.role)).toEqual(
+			pen.messages.filter((m) => m.content !== notes).map((m) => m.role),
+		)
+		expect(layout.messages.at(-1)?.content).toBe('末尾')
 		expect(messages.indexOf('深一甲') + 1).toBe(messages.indexOf('深一乙'))
 		expect(messages.indexOf('创作者专属文风') + 1).toBe(
 			messages.indexOf('限制句长'),
@@ -177,8 +224,8 @@ it('C33 C34 C35 C36 C37 S21 S22 S23 · JSON 交换、选择、真实备料与试
 		expect(messages.indexOf('深一乙') + 1).toBe(messages.indexOf('深一系统'))
 		expect(pen.messages[messages.indexOf('深一系统')].role).toBe('system')
 		expect(messages.slice(-2)).toEqual([notes, '末尾'])
-		expect(messages[0]).toContain('创作者专属文风')
-		expect(messages[0]).toContain('限制句长')
+		expect(line.match(/创作者专属文风/g)).toHaveLength(1)
+		expect(line.match(/限制句长/g)).toHaveLength(1)
 		expect(await project.readFile(scene)).toEqual(before)
 		expect((await call('usage.list', { workId })).totals.requestCount).toBe(2)
 		expect(
@@ -187,6 +234,105 @@ it('C33 C34 C35 C36 C37 S21 S22 S23 · JSON 交换、选择、真实备料与试
 				.every((s) => !s.inputHash && !s.progress?.validatedOutputRef),
 		).toBe(true)
 		expect((await call('crew.queue', {})).entries).toEqual([])
+	}))
+
+it('92-7 · 预览读未保存草稿、空资料、片段、选场，不创建样例工程或落笔会话；关闭来源不从备料历史漏回', () =>
+	recorded(async ({ call, project, requests, dataDir }) => {
+		const before = requests.length
+		const version = () => project.database.prepare('PRAGMA data_version').get()
+		const prior = version()
+		const db = join(project.root, projectFiles.database)
+		const files = await readdir(project.root)
+		const main = await readFile(db)
+		const wal = await readFile(`${db}-wal`)
+		const unsaved = {
+			...preset,
+			blocks: [block('未保存首段', 'system_start'), ...preset.blocks],
+		}
+		const empty = await call('writer.presets.preview', { preset: unsaved })
+		expect(empty.messages[0].content.startsWith('未保存首段')).toBe(true)
+		expect(empty.messages.some((m) => m.role === 'assistant')).toBe(false)
+		expect(JSON.stringify(empty)).not.toMatch(
+			/灯下|已揭示设定集摘要|笔记 p0001|上一章（/,
+		)
+		const sample = await call('writer.presets.preview', {
+			preset: unsaved,
+			sampleText: '原样输入。\r\n\r\n第二段。',
+		})
+		expect(sample.messages.map((m) => m.content)).toContain(
+			'第 1 段: 原样输入。\n\n第 2 段: 第二段。',
+		)
+		await expect(
+			call('writer.presets.preview', { preset, workId: sampleWorkId }),
+		).rejects.toMatchObject({ code: 'invalid_config' })
+		expect(existsSync(join(dataDir, sampleDirectory))).toBe(false)
+		const scene = await call('writer.presets.preview', {
+			preset,
+			workId,
+			chapterId,
+			sceneId,
+		})
+		expect(JSON.stringify(scene)).toContain('仅重写以下选定场次')
+		await expect(
+			call('writer.presets.preview', {
+				preset,
+				workId,
+				chapterId,
+				sceneId,
+				sampleText: '坏组合',
+			}),
+		).rejects.toMatchObject({ code: 'invalid_config' })
+		await expect(
+			call('writer.presets.preview', { preset, workId, chapterId: 'missing' }),
+		).rejects.toMatchObject({ code: 'invalid_config' })
+		const off = {
+			...unsaved,
+			blocks: unsaved.blocks.map((b) =>
+				b.source === 'custom' ? b : { ...b, enabled: false },
+			),
+		}
+		const hidden = await call('writer.presets.preview', {
+			preset: off,
+			workId,
+			chapterId,
+		})
+		const disabled =
+			/创作者专属文风|限制句长|灯下，雨声渐远|已揭示设定集摘要|笔记 p0001/
+		expect(JSON.stringify(hidden)).not.toMatch(disabled)
+		expect(requests).toHaveLength(before)
+		expect(project.store.listSessions(workId, { role: 'writer' })).toEqual([])
+		expect(version()).toEqual(prior)
+		expect(await readdir(project.root)).toEqual(files)
+		expect((await readFile(db)).equals(main)).toBe(true)
+		expect((await readFile(`${db}-wal`)).equals(wal)).toBe(true)
+		expect((await call('writer.presets.list', {})).presets).toEqual([])
+		await call('writer.presets.test', { preset: off, workId, chapterId })
+		expect(requests).toHaveLength(2)
+		expect(JSON.stringify(requests[0].body.messages)).toContain(
+			'灯下，雨声渐远。',
+		)
+		expect(JSON.stringify(requests[1].body.messages)).not.toMatch(disabled)
+		expect(requests[1].body.messages.map((m) => m.role)).toEqual(
+			hidden.messages.map((m) => m.role),
+		)
+	}))
+
+it('92-7 · 冷工程预览不创建 WAL、共享内存或执行恢复', () =>
+	recorded(async ({ call, project }) => {
+		const dir = project.root
+		project.close()
+		const db = join(dir, projectFiles.database)
+		const files = await readdir(dir)
+		const bytes = await readFile(db)
+		const view = await call('writer.presets.preview', {
+			workId,
+			chapterId,
+			preset,
+		})
+		expect(JSON.stringify(view)).toContain('灯下，雨声渐远。')
+		expect(await readdir(dir)).toEqual(files)
+		expect((await readFile(db)).equals(bytes)).toBe(true)
+		await call('writer.presets.test', { workId, chapterId, preset })
 	}))
 
 it('69 · 录制快速请求：本作覆写 → 跟随全局 → 单项清空沿用常规 → 再次跟随', () =>

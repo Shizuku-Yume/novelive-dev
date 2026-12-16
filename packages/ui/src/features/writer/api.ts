@@ -15,52 +15,54 @@ export type Catalog = CommandOutput<'writer.presets.list'>
 export const call = <K extends Command>(command: K, input: CommandInput<K>) =>
 	window.novelive.call(command, input).promise
 
+export const materials = [
+	'style',
+	'notes',
+	'bible',
+	'source',
+	'context',
+	'constraints',
+] as const
+export function newBlock(source: Block['source']): Block {
+	return {
+		id: crypto.randomUUID(),
+		name: sources()[source],
+		enabled: true,
+		source,
+		content: '',
+		role: source === 'source' ? 'user' : 'system',
+		position:
+			source === 'constraints'
+				? 'end'
+				: source === 'context'
+					? 'message_depth'
+					: 'before_body',
+		...(source === 'context' ? { depth: 1 } : {}),
+	}
+}
 export function blank(name: string): Preset {
-	const blocks: Block[] = [
-		{
-			source: 'custom',
-			name: t('系统提示词'),
-			position: 'system_start',
-			content: '',
-			role: 'system',
-			enabled: true,
-			id: crypto.randomUUID(),
-		},
-		...(
-			['style', 'notes', 'bible', 'source', 'context', 'constraints'] as const
-		).map(
-			(source): Block => ({
-				source,
-				name: sources()[source],
-				content: '',
-				role: source === 'source' ? 'user' : 'system',
-				position:
-					source === 'constraints'
-						? 'end'
-						: source === 'context'
-							? 'message_depth'
-							: 'before_body',
-				...(source === 'context' ? { depth: 1 } : {}),
-				enabled: true,
-				id: crypto.randomUUID(),
-			}),
-		),
-	]
 	return {
 		id: crypto.randomUUID(),
 		name,
-		blocks,
+		blocks: [
+			{
+				...newBlock('custom'),
+				name: t('系统提示词'),
+				position: 'system_start',
+			},
+			...materials.map(newBlock),
+		],
 		writerSettings: { style: '', constraints: '', replacements: [] },
 	}
 }
 export const sources = () => ({
-	custom: t('自定义'),
+	custom: t('文本提示'),
 	style: t('文风说明'),
 	constraints: t('输出约束'),
 	notes: t('备料笔记'),
 	bible: t('设定集'),
 	source: t('本章原文'),
-	context: t('相邻章节'),
+	context: t('上章结尾'),
 })
 export function validate(value: Preset) {
 	if (

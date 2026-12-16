@@ -160,25 +160,30 @@
 	width: calc(var(--pane-w-280) + var(--space-2));
 	min-width: 0;
 }
+.bindingControls,
+.levels {
+	display: flex;
+	min-width: 0;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+.bindingControls > :first-child {
+	flex: 1 1 var(--kv-label-w-wide);
+}
+.levels {
+	gap: var(--space-4);
+	padding-block-end: var(--space-2);
+}
 .bindingSource {
 	padding-block-end: var(--space-3);
 }
-.prompt {
-	display: grid;
-	gap: var(--space-3);
-	justify-items: start;
-	padding-block: var(--space-3);
-}
 .providers {
 	display: grid;
-	grid-template-columns: calc(var(--tile-portrait-w) + var(--space-2)) minmax(
-			0,
-			var(--reading-w-760)
-		);
+	grid-template-columns: var(--pane-w-240) minmax(0, 1fr);
 	grid-template-rows: minmax(0, 1fr);
 	flex: 1;
 	min-height: 0;
-	justify-content: center;
 	gap: var(--space-5);
 	padding: var(--space-5);
 }
@@ -317,9 +322,7 @@
 .slotRow {
 	display: grid;
 	align-items: center;
-	grid-template-columns: minmax(0, 1fr) calc(var(--pane-w-280) + var(--space-2)) var(
-			--space-8
-		);
+	grid-template-columns: minmax(0, 1fr) var(--pane-w-340) var(--space-8);
 	gap: var(--space-3);
 	min-height: calc(var(--row-h) * 2 - var(--space-1));
 	padding-block: var(--space-3);
@@ -340,72 +343,6 @@
 	border-radius: var(--radius-inset);
 	background: var(--surface-sunken);
 	color: var(--color-on-surface-variant);
-}
-.stepList {
-	gap: 0;
-}
-.stepColumns,
-.stepLabels {
-	display: grid;
-	grid-template-columns: minmax(var(--kv-label-w-wide), 1fr) var(--kv-row-h) calc(
-			var(--kv-label-w) +
-			var(--space-5)
-		) minmax(calc(var(--kv-label-w-wide) - var(--space-3)), 1.35fr) var(
-			--space-8
-		) calc(var(--kv-label-w-wide) - var(--space-1));
-	gap: var(--space-2);
-	align-items: center;
-	font-size: var(--text-13);
-	padding-block: var(--space-1);
-	min-height: calc(var(--empty-icon-size) + var(--space-px-1));
-	border-bottom: 1px solid var(--hairline);
-}
-.stepLabels {
-	color: var(--color-on-surface-variant);
-	min-height: var(--control-h);
-}
-.stepHeader,
-.stepToggle {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	min-width: 0;
-}
-.stepToggle {
-	flex: 1;
-	justify-content: space-between;
-	min-height: var(--control-h);
-	text-align: start;
-	overflow-wrap: anywhere;
-	font-weight: 500;
-}
-.stepToggle:hover {
-	color: var(--color-primary);
-}
-.stepDetail {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	background: var(--surface-sunken);
-	border-radius: var(--radius-inset);
-	padding: var(--space-3) var(--space-4);
-	margin: var(--space-1) 0 var(--space-3);
-}
-.gatesGrid {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	padding-block: var(--space-5);
-}
-.gateItem {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--text-13);
-	font-weight: 500;
-	color: var(--color-on-surface);
 }
 .rangeCombo {
 	display: flex;
@@ -452,10 +389,6 @@
 	.modelEntry {
 		padding-block: var(--space-3);
 	}
-	.stepColumns,
-	.stepLabels {
-		gap: var(--space-1);
-	}
 }
 @media (max-height: 850px) {
 	.navItem,
@@ -472,8 +405,5 @@
 	.settingRow {
 		min-height: var(--space-px-46);
 		padding-block: var(--space-1);
-	}
-	.gatesGrid {
-		padding-block: var(--space-3);
 	}
 }

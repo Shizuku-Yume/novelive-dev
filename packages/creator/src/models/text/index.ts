@@ -5,6 +5,7 @@ export {
 	textResultError,
 } from './errors.js'
 export {
+	type BoundTextModel,
 	buildTextModel,
 	catalogCapabilities,
 	supportsLongCacheRetention,

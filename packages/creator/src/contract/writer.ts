@@ -111,5 +111,13 @@ export const writerCommands = {
 		input: obj({ id: label }),
 		output: obj({ fileName: label, json: label }),
 	},
+	'writer.presets.preview': {
+		input: trial,
+		output: obj({
+			messages: arr(
+				obj({ role: oneOf(['system', 'user', 'assistant']), content: str() }),
+			),
+		}),
+	},
 	'writer.presets.test': { input: trial, output: comparison },
 }

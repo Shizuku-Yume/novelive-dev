@@ -2,6 +2,7 @@ import { Bell, CheckCheck } from 'lucide-react'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import { useCachedQuery } from '../../hooks/useCachedQuery'
 import {
@@ -20,7 +21,7 @@ import {
 } from '../../kit'
 import type { LibrarySelection } from '../library'
 import { decisionSection, useJob } from '../review'
-import { display, useSessions } from '../sessions'
+import { useSessions } from '../sessions'
 import { call, onCreatorEvent, thumbnail } from '../studio'
 import { list, locate, markAll, type Notice, workCovers } from './api'
 

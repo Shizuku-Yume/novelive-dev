@@ -14,8 +14,10 @@ import {
 	type TextSlot,
 	type WriterSettings,
 } from '../contract/config-schema'
+import { crewRoles } from '../contract/refs'
 import type { WriterCatalog } from '../contract/writer'
 import { isFsError } from '../fs-error'
+import { EMBEDDED_ROLE_PROMPTS, providerTextConnection } from '../infra/config'
 import { usageRoles } from '../infra/usage'
 import { type ConfigCipher, isDecryptError } from './cipher'
 import { computePreflight } from './preflight-compute'
@@ -25,6 +27,7 @@ import {
 	defaultProduction,
 	findProviderModel,
 	imageModel,
+	providerImageConnection,
 	pruneAssignments,
 	pruneRoleModels,
 	requireVisionForRole,
@@ -103,6 +106,27 @@ export function createConfigStore(
 			if (error instanceof SyntaxError) return configError('invalid_json')
 			throw error
 		}
+		let updatedPrompts = false
+		if (content.includes('"promptAddition"')) {
+			const roles = (
+				input as {
+					production?: {
+						roleSettings?: Record<
+							string,
+							{ promptAddition?: string; systemPrompt?: string }
+						>
+					}
+				} | null
+			)?.production?.roleSettings
+			for (const role of crewRoles) {
+				const pref = roles?.[role]
+				if (typeof pref?.promptAddition !== 'string') continue
+				if (pref.promptAddition)
+					pref.systemPrompt ??= `${EMBEDDED_ROLE_PROMPTS[role]}\n\n${pref.promptAddition}`
+				delete pref.promptAddition
+				updatedPrompts = true
+			}
+		}
 		if (!isValidStoredConfig(input)) return configError('invalid_fields')
 		let migrated: Config
 		let decrypted: Config
@@ -115,7 +139,7 @@ export function createConfigStore(
 			if (isDecryptError(error)) return configError('decrypt_failed')
 			throw error
 		}
-		if (migrated !== input) await write(decrypted)
+		if (migrated !== input || updatedPrompts) await write(decrypted)
 		if (migrated !== input || (await backupsContainLegacySecrets(userData)))
 			await migrateBackups(userData, cipher, isValidStoredConfig)
 		return decrypted
@@ -202,13 +226,19 @@ export function createConfigStore(
 						? pruneAssignments(nextProviders ?? [], mergedAssignments)
 						: current.assignments
 				const nextProduction =
-					production || (providers !== undefined && current.production)
+					production ||
+					((providers !== undefined || assignments !== undefined) &&
+						current.production)
 						? {
 								...currentProduction,
-								roleFastModels: pruneRoleModels(nextProviders ?? [], {
-									...currentProduction.roleFastModels,
-									...production?.roleFastModels,
-								}),
+								roleFastModels: pruneRoleModels(
+									nextProviders ?? [],
+									{
+										...currentProduction.roleFastModels,
+										...production?.roleFastModels,
+									},
+									nextAssignments,
+								),
 								roleSettings: {
 									...currentProduction.roleSettings,
 									...Object.fromEntries(
@@ -223,6 +253,10 @@ export function createConfigStore(
 													{
 														...prev,
 														...patch,
+														systemPrompt:
+															patch?.systemPrompt === ''
+																? undefined
+																: (patch?.systemPrompt ?? prev?.systemPrompt),
 														toolPermissions: {
 															...prev?.toolPermissions,
 															...patch?.toolPermissions,
@@ -233,10 +267,14 @@ export function createConfigStore(
 										),
 									),
 								},
-								roleModels: pruneRoleModels(nextProviders ?? [], {
-									...currentProduction.roleModels,
-									...production?.roleModels,
-								}),
+								roleModels: pruneRoleModels(
+									nextProviders ?? [],
+									{
+										...currentProduction.roleModels,
+										...production?.roleModels,
+									},
+									nextAssignments,
+								),
 								writer: production?.writer ?? currentProduction.writer,
 								textConcurrency:
 									production?.textConcurrency ??
@@ -440,37 +478,13 @@ export function createConfigStore(
 			if (hit.model.kind === 'image') {
 				return {
 					kind: 'image' as const,
-					connection: {
-						...config.models.image,
-						baseUrl: hit.provider.baseUrl,
-						apiKey: hit.provider.apiKey,
-						model: hit.model.name,
-						...(hit.model.quality !== undefined
-							? { quality: hit.model.quality }
-							: {}),
-						...(hit.model.nativeMaxEdge !== undefined
-							? { nativeMaxEdge: hit.model.nativeMaxEdge }
-							: {}),
-						...(hit.model.family !== undefined
-							? { family: hit.model.family }
-							: {}),
-					},
+					connection: providerImageConnection(config.models.image, hit),
 				}
 			}
 			return {
 				kind: 'text' as const,
 				vision: Boolean(hit.model.vision),
-				connection: {
-					format: hit.provider.format,
-					compat: hit.provider.compat,
-					baseUrl: hit.provider.baseUrl,
-					apiKey: hit.provider.apiKey,
-					model: hit.model.name,
-					contextWindow: hit.model.contextWindow ?? null,
-					...(hit.model.maxOutputTokens !== undefined
-						? { maxOutputTokens: hit.model.maxOutputTokens }
-						: {}),
-				},
+				connection: providerTextConnection(hit),
 			}
 		},
 		migrateLegacyProviders(): Promise<MaskedConfig> {

@@ -1,12 +1,15 @@
 import type {
+	CommandInput,
 	CommandOutput,
 	DecisionRef,
+	MaskedConfig,
 	SessionSummaryDto,
 } from '@novelive/creator/contract'
 import { CircleStop, List, Settings } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
 	Banner,
@@ -15,18 +18,17 @@ import {
 	CREW_ROLE_META,
 	IconButton,
 	ScrollArea,
-	SegmentedTabs,
 	Skeleton,
-	Textarea,
 	Tile,
 	usePresence,
 	useRetained,
 	useToast,
 } from '../../kit'
+import { Binding, configErrorLabel, RolePrompt } from '../settings'
 import { call, listen, openItems } from './api'
 import { appendCitations, Draft } from './Draft'
 import { Context, locate, type SessionLink, type Target } from './host'
-import { display, stripRolePrefix } from './presentation'
+import { stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
 import { SwitchList } from './SwitchList'
 import { Timeline } from './Timeline'
@@ -357,7 +359,7 @@ function Panel({
 					</div>
 				)}
 			{view === 'settings' ? (
-				<SettingsForm workId={workId} role={role} />
+				<SettingsForm key={role} workId={workId} role={role} />
 			) : view === 'list' ? (
 				<SwitchList
 					workId={workId}
@@ -389,18 +391,28 @@ function SettingsForm({
 	const { t } = useTranslation('sessions')
 	const [settings, setSettings] =
 		useState<CommandOutput<'crew.roleSettings.get'>>()
-	const [slot, setSlot] = useState<
-		'fast' | 'main' | 'writing' | 'visual' | null
-	>()
-	const [prompt, setPrompt] = useState('')
+	const [config, setConfig] = useState<MaskedConfig>()
+	type Patch = CommandInput<'crew.roleSettings.save'>['patch']
+	const [patch, setPatch] = useState<Patch>({})
 	const [saving, setSaving] = useState(false)
 	const [error, setError] = useState<string>()
 	const [saved, setSaved] = useState(false)
+	const change = (delta: Patch) => {
+		setPatch({ ...patch, ...delta })
+		setSaved(false)
+	}
 	useEffect(() => {
-		call('crew.roleSettings.get', { workId, role }).then(
-			(value) => {
-				setSettings(value)
-				setPrompt(value.promptAddition)
+		Promise.all([
+			call('crew.roleSettings.get', { workId, role }),
+			call('config.get', {}),
+		]).then(
+			([view, current]) => {
+				if ('configError' in current) {
+					setError(configErrorLabel(current.configError.reason))
+					return
+				}
+				setSettings(view)
+				setConfig(current)
 			},
 			(reason) => setError(humanizeError(reason).message),
 		)
@@ -415,13 +427,10 @@ function SettingsForm({
 					workId,
 					role,
 					revision: settings.revision,
-					patch: {
-						promptAddition: prompt,
-						...(slot !== undefined ? { binding: slot } : {}),
-					},
+					patch,
 				}),
 			)
-			setSlot(undefined)
+			setPatch({})
 			setSaved(true)
 		} catch (reason) {
 			setError(humanizeError(reason).message)
@@ -437,48 +446,32 @@ function SettingsForm({
 						{error}
 					</span>
 				)}
-				{settings && (
+				{settings && config && (
 					<>
 						<strong>{t('使用模型')}</strong>
 						<span>
 							{settings.effectiveBinding.actualModel ?? t('未分配模型')}
 						</span>
-						<SegmentedTabs
-							size="sm"
+						<Binding
+							config={config}
+							label={t('使用模型')}
 							value={
-								slot === null
-									? 'inherit'
-									: (slot ??
-										(typeof settings.binding === 'string'
-											? settings.binding
-											: 'inherit'))
+								patch.binding === undefined ? settings.binding : patch.binding
 							}
-							items={[
-								{ value: 'inherit', label: t('默认') },
-								{ value: 'main', label: t('主模型') },
-								{ value: 'fast', label: t('快速') },
-								{ value: 'writing', label: t('写作') },
-								{ value: 'visual', label: t('视觉') },
-							]}
-							onChange={(value) => {
-								setSlot(value === 'inherit' ? null : value)
-								setSaved(false)
-							}}
+							empty={t('跟随全局')}
+							change={(binding) => change({ binding })}
 						/>
-						<strong>{t('补充要求')}</strong>
-						<Textarea
-							value={prompt}
-							onChange={(value) => {
-								setPrompt(value)
-								setSaved(false)
-							}}
-							rows={4}
+						<RolePrompt
+							compact
+							view={settings}
+							globalPrompt={
+								config.production.roleSettings?.[role]?.systemPrompt
+							}
+							draft={patch.systemPrompt}
+							onChange={(systemPrompt) => change({ systemPrompt })}
 						/>
 						<Button
-							disabled={
-								saving ||
-								(slot === undefined && prompt === settings.promptAddition)
-							}
+							disabled={saving || !Object.keys(patch).length}
 							onClick={() => void save()}
 						>
 							{t('保存')}

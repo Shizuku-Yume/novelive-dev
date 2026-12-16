@@ -844,16 +844,16 @@ export class CrewWorkflowScheduler {
 				isPainterVariant,
 			})
 
-			const builtIn = input.preparation
-				? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。'
-				: assembled.systemPrompt
-			const systemPrompt = [
-				input.writing?.prefix,
-				builtIn,
-				input.systemAddendum,
-			]
-				.filter(Boolean)
-				.join('\n\n')
+			const promptFor = (rolePrompt: string) =>
+				[
+					input.writing?.prefix,
+					input.preparation
+						? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。'
+						: rolePrompt,
+					input.systemAddendum,
+				]
+					.filter(Boolean)
+					.join('\n\n')
 			requireCapability(
 				step,
 				assembled.tools.map((t) => t.name),
@@ -887,7 +887,19 @@ export class CrewWorkflowScheduler {
 				sessionId: session.sessionId,
 				model,
 				resolveNextModel,
-				systemPrompt,
+				systemPrompt: promptFor(assembled.systemPrompt),
+				refreshRole: async () => {
+					const role = await assembled.refresh()
+					if (!role) return
+					requireCapability(
+						step,
+						role.tools.map((tool) => tool.name),
+					)
+					return {
+						systemPrompt: promptFor(role.systemPrompt),
+						tools: role.tools,
+					}
+				},
 				tools: assembled.tools,
 				prompt: input.prompt,
 				apiKey,

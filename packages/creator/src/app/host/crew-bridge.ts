@@ -1,7 +1,7 @@
 import { migrateWorkSettings, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import { AgentRuntimeError } from '../../agent-runtime'
-import type { ConfigStore } from '../../config'
+import type { ConfigStore, ModelRef } from '../../config'
 import {
 	type ArtImageEngine,
 	type ArtImageRenderResult,
@@ -57,10 +57,7 @@ export function createCrewModelResolver(
 		if ('configError' in current) {
 			throw { code: 'invalid_config', message: '配置文件损坏，无法解析模型' }
 		}
-		const resolveDirectProvider = async (ref: {
-			providerId: string
-			modelId: string
-		}) => {
+		const resolveDirectProvider = async (ref: ModelRef) => {
 			const resolvedProvider = await config.resolveProviderModel(
 				ref.providerId,
 				ref.modelId,
@@ -86,6 +83,7 @@ export function createCrewModelResolver(
 			return {
 				model: buildTextModel({
 					...resolvedProvider.connection,
+					thinkingLevel: ref.thinkingLevel,
 					vision: modelSupportsVision,
 				}),
 				apiKey: resolvedProvider.connection.apiKey,
@@ -114,6 +112,7 @@ export function createCrewModelResolver(
 			}
 		}
 		const connection = await config.resolveTextModel(slotCheck.slot)
+		connection.thinkingLevel = slotCheck.resolved.thinkingLevel
 		if (slotCheck.resolved.vision && connection.vision === undefined) {
 			connection.vision = true
 		}
@@ -226,7 +225,11 @@ export function createCrewToolContextFactory(deps: {
 					...baseImageConfig,
 					quality: effectiveQuality,
 				}
-				const caps = resolveImageCapabilities(effectiveImageConfig.family)
+				const caps = resolveImageCapabilities(
+					effectiveImageConfig.family,
+					effectiveImageConfig.model,
+					effectiveImageConfig.resolution,
+				)
 				const portrait = req.height > req.width
 				const requestSize = imageSize(
 					caps,
@@ -369,6 +372,12 @@ export function createCrewToolContextFactory(deps: {
 			imageEngine,
 			writerConfigStore,
 			roleSettings: cfg.production.roleSettings,
+			readRoleSettings: async () => {
+				const current = await config.get()
+				if ('configError' in current)
+					throw { code: 'invalid_config', message: '配置不可读。' }
+				return current.production.roleSettings
+			},
 			roleModelId: JSON.stringify([
 				cfg.production.roleModels?.[ctx.role],
 				cfg.assignments,

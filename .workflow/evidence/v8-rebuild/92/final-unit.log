@@ -1,0 +1,26 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive
+
+ ❯ tests/unit/v8/text-thinking.test.ts (3 tests | 1 failed) 2190ms
+   × 92 · 私有 Messages 模型只列可发送的档位 257ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/v8/text-thinking.test.ts > 92 · 私有 Messages 模型只列可发送的档位
+AssertionError: expected 0 to be greater than 0
+ ❯ recorded tests/fixtures/writer-runtime.ts:239:27
+    237|    }
+    238|   }
+    239|   expect(requests.length).toBeGreaterThan(0)
+       |                           ^
+    240|  } finally {
+    241|   server.closeAllConnections()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 19 passed (20)
+      Tests  1 failed | 468 passed (469)
+   Start at  20:42:04
+   Duration  39.14s (tests 71%, import 15%, transform 14%)
+

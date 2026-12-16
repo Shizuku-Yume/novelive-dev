@@ -1,9 +1,9 @@
 import type { Api, ImageContent, Model } from '@earendil-works/pi-ai'
 import {
-	catalogModel,
 	connectionProblems,
 	InvalidConfigError,
-	type MaskedConfig,
+	type ResolvedTextModel,
+	textCapabilities,
 	vendor,
 } from '../../config/index.js'
 
@@ -16,13 +16,10 @@ import {
 } from '../../infra/usage'
 import { zeroCost } from './usage.js'
 
-type Settings = MaskedConfig['models']['fast']
-type Format = Settings['format']
-
-export type TextConnection = Omit<Settings, 'apiKeyMasked'> & {
-	apiKey: string
-	/** Provider-model vision capability, resolved at the config layer. */
-	vision?: boolean
+export type TextConnection = ResolvedTextModel
+type Format = TextConnection['format']
+export type BoundTextModel<T extends Api = Api> = Model<T> & {
+	thinkingLevel?: TextConnection['thinkingLevel']
 }
 
 export const textConnectionImage: ImageContent = {
@@ -31,22 +28,23 @@ export const textConnectionImage: ImageContent = {
 	data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
 }
 
-export function buildTextModel(config: TextConnection): Model<Format> {
+export function buildTextModel(config: TextConnection): BoundTextModel<Format> {
 	// Structured invalid-config problems (CFG-5): the first violation the
 	// connection carries is thrown with the machine problem kind plus the
 	// usage slot the connection was resolved for (when known), so the UI can
 	// name the broken role in the creator's language. No English sentences.
-	const entry = catalogModel(config)
-	const catalogContext = entry?.contextWindow
+	const {
+		entry,
+		contextWindow,
+		maxOutputTokens,
+		thinkingLevels,
+		thinkingLevel,
+	} = textCapabilities(config)
 	const problems = connectionProblems({
 		baseUrl: config.baseUrl,
 		model: config.model,
 		apiKey: config.apiKey,
-		contextWindow:
-			config.contextWindow ??
-			(catalogContext !== undefined && catalogContext > 0
-				? catalogContext
-				: null),
+		contextWindow,
 	})
 	if (problems.length) {
 		// 角色身份随解析后的连接对象携带（config 层在用前 stamp）；裸 slot
@@ -69,7 +67,6 @@ export function buildTextModel(config: TextConnection): Model<Format> {
 		if (!(error instanceof TypeError)) throw error
 		throw new InvalidConfigError({ problem: 'missing_url' })
 	}
-	const contextWindow = config.contextWindow ?? entry?.contextWindow
 	const provider = config.compat === 'auto' ? 'custom' : vendor(config)
 	// Relay and custom endpoints inherit the catalog compat of the configured
 	// wire format (strict mode, thinking format, token field); requiring a
@@ -85,20 +82,20 @@ export function buildTextModel(config: TextConnection): Model<Format> {
 	// An explicit `qwen` preset is the operator's wire-format choice and wins
 	// over the catalog entry: the token-plan endpoint only accepts the legacy
 	// `max_tokens` field regardless of which model sits behind it.
-	let compat: NonNullable<Model<Format>['compat']> | undefined =
-		config.compat === 'qwen' && config.format === 'openai-completions'
-			? {
-					supportsStore: false,
-					supportsDeveloperRole: false,
-					maxTokensField: 'max_tokens' as const,
-				}
-			: entry && entry.api === config.format
-				? entry.compat
-				: undefined
-	if (config.format === 'openai-completions')
+	let compat: Model<Format>['compat'] =
+		entry?.api === config.format ? entry.compat : undefined
+	if (config.format === 'openai-completions') {
 		compat = { ...compat, promptCacheKeyMode: 'enabled' }
+		if (config.compat === 'qwen')
+			compat = {
+				...compat,
+				supportsStore: false,
+				supportsDeveloperRole: false,
+				maxTokensField: 'max_tokens',
+			}
+	}
 	const normalizedUrl = url.href.replace(/\/$/, '')
-	const model: Model<Format> = {
+	const model: BoundTextModel<Format> = {
 		id: config.model,
 		name: entry?.name ?? config.model,
 		api: config.format,
@@ -109,22 +106,23 @@ export function buildTextModel(config: TextConnection): Model<Format> {
 				: normalizedUrl,
 		input: config.vision === true ? ['text', 'image'] : ['text'],
 		cost: entry?.cost ?? zeroCost,
-		reasoning: entry?.reasoning ?? false,
+		thinkingLevel,
+		// An unbound model is automatic. Enabling pi's reasoning controls
+		// without an effort would explicitly disable thinking on the wire.
+		reasoning: thinkingLevel !== undefined,
 		// The thinking-level map is a model capability, not a wire-format
 		// property: null entries mark levels the model cannot do at all (most
 		// importantly `off` for always-reasoning models), and pi-ai needs them
 		// on every API to avoid sending an unsupported effort. Relayed connections
 		// would otherwise lose the map whenever the catalog entry is compiled
 		// for a different wire format than the configured one.
-		thinkingLevelMap: entry?.thinkingLevelMap,
+		// Private models have no built-in map. pi needs explicit identities
+		// for xhigh/max, otherwise it silently clamps them to high.
+		thinkingLevelMap: entry
+			? entry.thinkingLevelMap
+			: Object.fromEntries(thinkingLevels.map((level) => [level, level])),
 		contextWindow,
-		maxTokens: Math.min(
-			contextWindow,
-			config.maxOutputTokens ??
-				entry?.maxTokens ??
-				Math.floor(contextWindow / 2),
-			entry?.maxTokens ?? contextWindow,
-		),
+		maxTokens: maxOutputTokens,
 		compat,
 	}
 	inheritUsageIdentity(config, model)

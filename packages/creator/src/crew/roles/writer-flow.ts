@@ -3,6 +3,7 @@ import type { FinishTurn } from '@earendil-works/pi-agent-core'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
 import { createWriterScriptFinishTurnHook } from '../../agent-runtime'
 import type { CreationDefaults } from '../../contract/settings'
+import type { WriterBlock, WriterPreset } from '../../contract/writer'
 import { type ResolvedBible, resolveInheritedBible } from '../../domain/bible'
 import type { DomainProject } from '../../domain/project'
 import {
@@ -13,6 +14,7 @@ import {
 } from '../../domain/script'
 import { effectiveWork, preferences } from '../../domain/settings'
 import { SourceIndex } from '../../domain/source'
+import { sampleWorkId } from '../../domain/usage'
 
 const SCENE_ID_RE = /^[0-9a-f]{8}$/
 const SCENE_HEADER_RE = /^scene(?:\s|$)/
@@ -37,7 +39,15 @@ export { applyDraftReplacements }
 export type WriterReplacementRule =
 	import('../../contract/config-schema').WriterReplacement
 
-export interface BuildWriterDraftContextOptions {
+interface WriterPromptOptions {
+	customMarks?: readonly string[]
+	blocks?: readonly WriterBlock[]
+	writerStyle?: string
+	writerConstraints?: string
+	reviewRevision?: boolean
+}
+
+export interface BuildWriterDraftContextOptions extends WriterPromptOptions {
 	creationDefaults?: CreationDefaults
 	sampleText?: string
 	sourceIds?: readonly string[]
@@ -45,10 +55,7 @@ export interface BuildWriterDraftContextOptions {
 	volumeId: string
 	chapterId: string
 	prevTailLines?: number
-	customMarks?: readonly string[]
-	writerStyle?: string
-	writerConstraints?: string
-	reviewRevision?: boolean
+	sceneId?: string
 }
 
 export interface WriterDraftContext {
@@ -59,6 +66,7 @@ export interface WriterDraftContext {
 	userPrompt: string
 	chapterTitle: string
 	paragraphIds: string[]
+	chapterParagraphIds?: string[]
 	revealedCharacterIds: string[]
 	prevChapterId?: string
 	targetLanguage: string
@@ -336,6 +344,14 @@ function filterBibleForChapter(
 	}
 }
 
+function textParagraphs(body: string, ids: readonly string[]) {
+	const raw = body.replace(/\r\n?/g, '\n').trimEnd()
+	return (raw ? raw.split('\n\n') : []).map((text, i) => ({
+		id: ids[i] ?? formatParagraphId(i),
+		text,
+	}))
+}
+
 export async function buildWriterDraftContext(
 	project: DomainProject,
 	options: BuildWriterDraftContextOptions,
@@ -378,22 +394,25 @@ export async function buildWriterDraftContext(
 	const targetSeq = chapterSeqMap.get(chapterId) ?? chapterRecord?.seq
 	const bible = filterBibleForChapter(rawBible, chapterSeqMap, targetSeq)
 
+	const scripts = options.sceneId
+		? await readChapterScripts(project, ref)
+		: undefined
+	const original = scripts?.scenes.find((s) => s.sceneId === options.sceneId)
+	if (options.sceneId && !original) throw new Error('所选场次不存在。')
+	const ids = scripts?.chapter.paragraphIds ?? []
+	const range = original?.parsed[0]?.source
+	const sourceIds =
+		options.sourceIds ??
+		(range
+			? ids.slice(ids.indexOf(range.from), ids.indexOf(range.to) + 1)
+			: undefined)
 	const docParagraphIds =
 		options.sampleText !== undefined ? [] : (chapterDoc?.paragraphIds ?? [])
-	const indexed = rawChapterBytes
-		? []
-		: new SourceIndex(project.database).paragraphs(workId, [chapterId])
-	const rawText = rawChapterBytes
-		?.toString('utf8')
-		.replace(/\r\n?/g, '\n')
-		.trimEnd()
-	const all =
-		rawText === undefined
-			? indexed.map((row) => ({ id: row.paragraphId, text: row.text }))
-			: (rawText ? rawText.split('\n\n') : []).map((text, i) => ({
-					id: docParagraphIds[i] ?? formatParagraphId(i),
-					text,
-				}))
+	const all = rawChapterBytes
+		? textParagraphs(rawChapterBytes.toString('utf8'), docParagraphIds)
+		: new SourceIndex(project.database)
+				.paragraphs(workId, [chapterId])
+				.map((row) => ({ id: row.paragraphId, text: row.text }))
 	const ordered = docParagraphIds.length
 		? docParagraphIds.map((id) => all.find((p) => p.id === id))
 		: all
@@ -404,23 +423,8 @@ export async function buildWriterDraftContext(
 		throw new Error('本章原文与段落标识不对应。')
 	const selected = ordered.filter(
 		(p): p is NonNullable<typeof p> =>
-			p !== undefined &&
-			(!options.sourceIds || options.sourceIds.includes(p.id)),
+			p !== undefined && (!sourceIds || sourceIds.includes(p.id)),
 	)
-	const paragraphTexts = selected.map((p) => p.text)
-	const paragraphIds = selected.map((p) => p.id)
-
-	const targetLanguage = workDoc?.language ?? 'zh-CN'
-	const adaptation = workDoc?.settings.adaptation ?? 'balanced'
-	const density = workDoc?.settings.stagingDensity ?? 'standard'
-	const workRequirements = workDoc?.settings.requirements?.trim() ?? ''
-	const workCustomMarks = workDoc?.settings.customMarks
-		? Object.keys(workDoc.settings.customMarks)
-		: []
-	const allCustomMarks = Array.from(
-		new Set([...workCustomMarks, ...(options.customMarks ?? [])]),
-	)
-
 	const prevChapterId = await resolvePreviousChapterId(
 		project,
 		workId,
@@ -436,28 +440,24 @@ export async function buildWriterDraftContext(
 			)
 		: []
 
-	const revealedCharacterIds = bible.character.map((char) => char.id)
+	return {
+		...formatDraft(options, {
+			settings: workDoc?.settings,
+			targetLanguage: workDoc?.language ?? 'zh-CN',
+			paragraphs: selected,
+			bible: workId === sampleWorkId ? '' : formatBible(bible),
+			context: prevTailLines.join('\n'),
+			chapterTitle,
+			chapterId: workId === sampleWorkId ? undefined : chapterId,
+			prevChapterId,
+			original: original?.source,
+		}),
+		chapterParagraphIds: scripts?.chapter.paragraphIds,
+		revealedCharacterIds: bible.character.map((char) => char.id),
+	}
+}
 
-	const addendumParts = [
-		options.reviewRevision
-			? '## 本次整章返修\n- 本轮不开放工具。按退回意见修改现稿，保留未涉及的内容。若校验未通过，请在返修结果上校正，重新输出完整 .nvs 正文。'
-			: '## 本次整章初稿创作参数',
-		`- 目标语言：${targetLanguage}（直接以此语言创作，严禁先写源语言再机翻）`,
-		`- 改编强度：${ADAPTATION_LABELS[adaptation] ?? adaptation}`,
-		`- 演出密度：${DENSITY_LABELS[density] ?? density}`,
-		allCustomMarks.length > 0
-			? `- 已登记自定义文本标记：${allCustomMarks.map((m) => `{${m}}…{/${m}}`).join('、')}`
-			: '- 已登记自定义文本标记：无',
-		options.writerStyle?.trim()
-			? `- 编剧文风偏好：${options.writerStyle.trim()}`
-			: null,
-		options.writerConstraints?.trim()
-			? `- 编剧额外约束：${options.writerConstraints.trim()}`
-			: null,
-		workRequirements ? `- 作品总体改编要求：${workRequirements}` : null,
-		`- 输出方式：直接以纯文本流式输出完整 .nvs 剧本（以 scene <标题> 开头，不要用工具参数包裹，不要加 Markdown 代码围栏，不要手写 #xxxx 行 ID）。`,
-	].filter((part): part is string => part !== null)
-
+function formatBible(bible: ResolvedBible) {
 	const characterSection =
 		bible.character.length > 0
 			? bible.character
@@ -516,44 +516,125 @@ export async function buildWriterDraftContext(
 					.join('\n')
 			: ''
 
-	const sourceRangeLabel =
-		paragraphIds.length > 0
-			? `${paragraphIds[0]}-${paragraphIds[paragraphIds.length - 1]}`
-			: '（本章暂无正文段落）'
+	return `### 已揭示设定集摘要\n#### 角色（说话人请严格使用反引号内 ID）\n${characterSection}\n\n#### 地点\n${locationSection}\n\n#### 术语表\n${glossarySection}${
+		relationSection ? `\n\n#### 人物关系\n${relationSection}` : ''
+	}${timelineSection ? `\n\n#### 时间线\n${timelineSection}` : ''}${
+		foreshadowingSection ? `\n\n#### 伏笔\n${foreshadowingSection}` : ''
+	}`
+}
 
-	const paragraphsBlock =
-		paragraphIds.length > 0
-			? paragraphIds
-					.map((pid, idx) => `${pid}: ${paragraphTexts[idx] ?? ''}`)
-					.join('\n\n')
-			: '（无正文段落）'
+export function sampleWriterDraft(
+	preset: WriterPreset,
+	sampleText?: string,
+	defaults?: CreationDefaults,
+): WriterDraftContext {
+	return {
+		...formatDraft(
+			{
+				blocks: preset.blocks,
+				writerStyle: preset.writerSettings.style,
+				writerConstraints: preset.writerSettings.constraints,
+			},
+			{
+				settings: defaults,
+				targetLanguage: defaults?.language ?? 'zh-CN',
+				paragraphs: textParagraphs(sampleText ?? '', []),
+				bible: '',
+				context: '',
+				chapterTitle: '编剧试写',
+			},
+		),
+		revealedCharacterIds: [],
+	}
+}
 
+function formatDraft(
+	options: WriterPromptOptions,
+	{
+		settings,
+		targetLanguage,
+		paragraphs,
+		bible,
+		context,
+		chapterTitle,
+		chapterId,
+		prevChapterId,
+		original,
+	}: {
+		settings?: CreationDefaults
+		targetLanguage: string
+		paragraphs: { id: string; text: string }[]
+		bible: string
+		context: string
+		chapterTitle: string
+		chapterId?: string
+		prevChapterId?: string
+		original?: string
+	},
+) {
+	// 有显式来源块时，其位置和开关是唯一依据；无该来源块的旧预设沿用正文默认位置。
+	const explicit = new Set(options.blocks?.map((b) => b.source))
+	const adaptation = settings?.adaptation ?? 'balanced'
+	const density = settings?.stagingDensity ?? 'standard'
+	const workRequirements = settings?.requirements?.trim()
+	const allCustomMarks = Array.from(
+		new Set([
+			...Object.keys(settings?.customMarks ?? {}),
+			...(options.customMarks ?? []),
+		]),
+	)
+	const addendumParts = [
+		options.reviewRevision
+			? '## 本次整章返修\n- 本轮不开放工具。按退回意见修改现稿，保留未涉及的内容。若校验未通过，请在返修结果上校正，重新输出完整 .nvs 正文。'
+			: '## 本次整章初稿创作参数',
+		`- 目标语言：${targetLanguage}（直接以此语言创作，严禁先写源语言再机翻）`,
+		`- 改编强度：${ADAPTATION_LABELS[adaptation] ?? adaptation}`,
+		`- 演出密度：${DENSITY_LABELS[density] ?? density}`,
+		allCustomMarks.length > 0
+			? `- 已登记自定义文本标记：${allCustomMarks.map((m) => `{${m}}…{/${m}}`).join('、')}`
+			: '- 已登记自定义文本标记：无',
+		!explicit.has('style') && options.writerStyle?.trim()
+			? `- 编剧文风偏好：${options.writerStyle.trim()}`
+			: null,
+		!explicit.has('constraints') && options.writerConstraints?.trim()
+			? `- 编剧额外约束：${options.writerConstraints.trim()}`
+			: null,
+		workRequirements ? `- 作品总体改编要求：${workRequirements}` : null,
+		`- 输出方式：直接以纯文本流式输出完整 .nvs 剧本（以 scene <标题> 开头，不要用工具参数包裹，不要加 Markdown 代码围栏，不要手写 #xxxx 行 ID）。`,
+	].filter((part): part is string => part !== null)
+
+	const paragraphIds = paragraphs.map((p) => p.id)
+	const source = paragraphs.map((p) => `${p.id}: ${p.text}`).join('\n\n')
+	const range = paragraphIds.length
+		? `${paragraphIds[0]}-${paragraphIds.at(-1)}`
+		: '（暂无正文段落）'
+	const title = chapterId
+		? `章节「${chapterTitle}」（\`${chapterId}\`）`
+		: '试写片段'
 	const promptSections = [
 		options.reviewRevision
-			? `请根据审校意见返修章节「${chapterTitle}」（\`${chapterId}\`），直接输出修正后的完整 .nvs 剧本。`
-			: `请为章节「${chapterTitle}」（\`${chapterId}\`）编写完整 .nvs 剧本初稿。`,
-		`### 基本要求\n- 目标语言：${targetLanguage}\n- 原文段落范围：${sourceRangeLabel}（共 ${paragraphIds.length} 段，须按顺序不重不漏全部覆盖）`,
-		`### 已揭示设定集摘要\n#### 角色（说话人请严格使用反引号内 ID）\n${characterSection}\n\n#### 地点\n${locationSection}\n\n#### 术语表\n${glossarySection}${
-			relationSection ? `\n\n#### 人物关系\n${relationSection}` : ''
-		}${timelineSection ? `\n\n#### 时间线\n${timelineSection}` : ''}${
-			foreshadowingSection ? `\n\n#### 伏笔\n${foreshadowingSection}` : ''
-		}`,
-		prevChapterId && prevTailLines.length > 0
-			? `### 上一章（${prevChapterId}）末尾衔接\n${prevTailLines.join('\n')}`
-			: null,
-		`### 本章原文段落（纯净正文，不含附注）\n${paragraphsBlock}`,
-		`### 输出格式提醒\n请直接输出纯文本 .nvs 剧本（不要包裹在 JSON 或 Markdown 代码块中）。`,
-	].filter((section): section is string => section !== null)
-
+			? `请根据审校意见返修${title}，直接输出修正后的完整 .nvs 剧本。`
+			: `请为${title}编写完整 .nvs 剧本初稿。`,
+		`### 基本要求\n- 目标语言：${targetLanguage}\n- 原文段落范围：${range}（共 ${paragraphIds.length} 段，须按顺序不重不漏全部覆盖）`,
+		!explicit.has('bible') && bible,
+		!explicit.has('context') &&
+			context &&
+			`### 上一章（${prevChapterId}）末尾衔接\n${context}`,
+		!explicit.has('source') &&
+			source &&
+			`### 本章原文段落（纯净正文，不含附注）\n${source}`,
+		'### 输出格式提醒\n请直接输出纯文本 .nvs 剧本（不要包裹在 JSON 或 Markdown 代码块中）。',
+		original &&
+			`仅重写以下选定场次，保持出处不变；只交付此场而不是整章：\n${original}`,
+	]
 	return {
-		source: paragraphsBlock,
-		bible: promptSections[2],
-		context: prevTailLines.join('\n'),
+		source,
+		bible,
+		context,
 		systemAddendum: addendumParts.join('\n'),
-		userPrompt: promptSections.join('\n\n'),
+		userPrompt: promptSections.filter(Boolean).join('\n\n'),
 		chapterTitle,
 		paragraphIds,
-		revealedCharacterIds,
 		...(prevChapterId ? { prevChapterId } : {}),
 		targetLanguage,
 	}

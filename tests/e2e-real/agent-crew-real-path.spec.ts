@@ -188,7 +188,10 @@ async function setup(page: Page, call: Call, wire: Wire, audit: Audit) {
 		visual: 'devin-swe-2-1',
 		image: 'gpt-image-2.6-sunburst',
 	})) {
-		const choice = page.getByTestId(`slot-${slot}`).locator('option:checked')
+		const choice = page
+			.getByTestId(`slot-${slot}`)
+			.locator('option:checked')
+			.filter({ hasText: ` · ${model}` })
 		await until(
 			async () =>
 				(await choice.textContent())?.trim().endsWith(` · ${model}`)

@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, FolderOpen, Play, Share2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
 	Button,
@@ -16,7 +17,6 @@ import {
 	useToast,
 	WorkCover,
 } from '../../kit'
-import { display } from '../sessions'
 import {
 	type Book,
 	details,
