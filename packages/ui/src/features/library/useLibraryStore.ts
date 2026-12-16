@@ -94,10 +94,22 @@ export function reconcileLibraryRows<T>(
 	return changed ? merged : (previous as T[])
 }
 
+// 返回书库时先显示上次成功读取的行，随后照常重读并按 workId 合并。
+let lastLibrary: Pick<LibraryStore, 'works' | 'unreadable'> | undefined
+
 export function useLibraryStore(): LibraryStore {
-	const [status, setStatus] = useState<LibraryStore['status']>('loading')
-	const [works, setWorks] = useState<LibraryWorks>([])
-	const [unreadable, setUnreadable] = useState<LibraryUnreadable>([])
+	const [status, setStatus] = useState<LibraryStore['status']>(
+		lastLibrary ? 'ready' : 'loading',
+	)
+	const [works, setWorks] = useState<LibraryWorks>(
+		() => lastLibrary?.works ?? [],
+	)
+	const [unreadable, setUnreadable] = useState<LibraryUnreadable>(
+		() => lastLibrary?.unreadable ?? [],
+	)
+	useEffect(() => {
+		if (status === 'ready') lastLibrary = { works, unreadable }
+	}, [status, works, unreadable])
 	const [error, setError] = useState<string | null>(null)
 	// 单实例事实源：同时最多一个在途请求；事件触发的新请求等它落地后再说，
 	// 避免书库行在并发响应间来回抖动。

@@ -145,6 +145,10 @@
 	text-overflow: ellipsis;
 	overflow: hidden;
 }
+[data-current="true"] > .navScene {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
+}
 .navAdd {
 	justify-content: flex-start;
 }
@@ -175,7 +179,6 @@
 .paragraph > span,
 .inspector,
 .index,
-.fieldLabel,
 .cueLine {
 	font-size: var(--text-13);
 	color: var(--color-on-surface-variant);
@@ -260,7 +263,7 @@
 }
 .speaker {
 	text-align: end;
-	font-weight: 700;
+	font-weight: 500;
 	font-size: var(--text-14);
 	padding-inline: var(--space-1) var(--space-2);
 	color: var(--color-on-surface);
@@ -285,11 +288,6 @@
 .sentence .text.text:focus {
 	background: var(--surface-raised);
 	box-shadow: var(--shadow-focus);
-}
-.speechRow[data-narration="true"] .speaker,
-.speechRow[data-narration="true"] .text.text {
-	font-weight: 400;
-	color: var(--color-on-surface-variant);
 }
 .speechRow:hover :is(.grip, .rowActions),
 .speechRow:focus-within :is(.grip, .rowActions),
@@ -328,6 +326,12 @@
 }
 .inlineField > label {
 	flex: none;
+}
+.inlineField > label,
+.fieldLabel {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
+	font-weight: 500;
 }
 .detailField {
 	flex: 1;

@@ -32,7 +32,7 @@
 	max-width: 100%;
 	font-size: var(--text-12);
 	line-height: 1.4;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 /* 前后对照：容器够宽两列、放不下自动单列（--pane-w-240 一档格子宽） */
@@ -92,7 +92,7 @@
 .caption {
 	font-size: var(--text-13);
 	line-height: 1.4;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;
 }
 
@@ -107,10 +107,10 @@
 }
 
 .paneLabel {
-	font-size: var(--text-13);
+	font-size: var(--text-14);
 	font-weight: 500;
 	line-height: 1.4;
-	color: var(--color-outline);
+	color: var(--color-on-surface);
 }
 
 .paneText {

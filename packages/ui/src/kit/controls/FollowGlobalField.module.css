@@ -17,17 +17,17 @@
 }
 
 .label {
+	color: var(--color-on-surface);
 	font-size: var(--text-14);
 	font-weight: 500;
-	color: var(--color-on-surface-variant);
 	min-width: 0;
 }
 
 .value {
-	font-size: var(--text-13);
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
 	font-weight: 400;
 	line-height: 1.5;
-	color: var(--color-on-surface-variant);
 	min-width: 0;
 	overflow-wrap: anywhere;
 }

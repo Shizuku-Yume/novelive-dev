@@ -12,6 +12,58 @@ async function expectFrame(image: Locator, width: number, height: number) {
 	await expect(image).toHaveCSS('height', `${height}px`)
 }
 
+test('书库与画风库互切：首帧就有正确的正文和新建入口', async () => {
+	await withLibrary(async ({ page }) => {
+		const library = '接上模型，制作组就能开工'
+		const empty = '建立自己的画风库'
+		const named = '清晨水彩'
+		await expect(page.getByRole('heading', { name: library })).toBeVisible()
+		const switchPage = async (name: string, expected: string) => {
+			const link = page.getByRole('link', { name, exact: true })
+			const frames = await link.evaluate(async (el) => {
+				const states = []
+				;(el as HTMLAnchorElement).click()
+				for (let i = 0; i < 6; i++) {
+					const { promise, resolve } = Promise.withResolvers<number>()
+					requestAnimationFrame(resolve)
+					await promise
+					const root = document.querySelector('main')
+					states.push({
+						title: root?.querySelector('h1')?.textContent,
+						body: root?.querySelector('[data-scroll-viewport] h2')?.textContent,
+						createInHeader: root
+							?.querySelector('header')
+							?.textContent?.includes('新建画风'),
+					})
+				}
+				return states
+			})
+			expect(frames.at(-1)?.title).toBe(name)
+			for (const frame of frames) {
+				if (frame.title === '书库') expect(frame.body).toBe(library)
+				else {
+					expect(frame.title).toBe('画风库')
+					expect(frame.body).toBe(expected)
+					expect(frame.createInHeader).toBe(expected === named)
+				}
+			}
+		}
+		await switchPage('画风库', empty)
+		await switchPage('书库', empty)
+		await switchPage('画风库', empty)
+		const style = await callCreator(page, 'styleLibrary.create', {
+			name: named,
+		})
+		await expect(page.getByRole('heading', { name: named })).toBeVisible()
+		await switchPage('书库', named)
+		await switchPage('画风库', named)
+		await callCreator(page, 'styleLibrary.deleteStyle', { styleId: style.id })
+		await expect(page.getByRole('heading', { name: empty })).toBeVisible()
+		await switchPage('书库', empty)
+		await switchPage('画风库', empty)
+	})
+})
+
 test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认、排除条件和手动试画', async () => {
 	test.setTimeout(300000)
 	await withStyleProvider(async (url, controls) => {

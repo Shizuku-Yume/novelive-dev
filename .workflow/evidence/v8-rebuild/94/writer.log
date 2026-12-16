@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:687578) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/writer.spec.ts:6:1 › C32–37 / R607 · 编剧预设、备料、排序与真实试写 (13.7s)
+
+  1 passed (14.4s)

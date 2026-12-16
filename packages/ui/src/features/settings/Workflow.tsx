@@ -801,7 +801,7 @@ function Plan({
 							{scope}
 						</div>
 					) : (
-						<span className={form.muted}>{t('全局默认')}</span>
+						<span className={form.settingName}>{t('全局默认')}</span>
 					)}
 					<div className={s.presets}>
 						<Presets catalog={catalog} value={name} onChange={choose} />

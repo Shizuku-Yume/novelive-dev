@@ -20,11 +20,14 @@
 }
 
 .label {
-	color: var(--color-on-surface-variant);
-	font-size: var(--text-13);
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
 	font-weight: 500;
 }
 
 .value {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
+	font-weight: 400;
 	min-width: 0;
 }

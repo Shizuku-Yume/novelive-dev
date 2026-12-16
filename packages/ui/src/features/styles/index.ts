@@ -1,1 +1,1 @@
-export { StyleDetail, stylesRoute } from './Styles'
+export { StyleDetail, StylesProvider, stylesRoute } from './Styles'

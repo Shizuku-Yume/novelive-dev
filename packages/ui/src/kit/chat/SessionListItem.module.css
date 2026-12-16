@@ -64,7 +64,7 @@ button.main {
 	flex: 1;
 	min-width: min(var(--kv-label-w), 100%);
 	font-size: var(--text-14);
-	font-weight: 700;
+	font-weight: 500;
 	line-height: 1.5;
 	color: var(--color-on-surface);
 	overflow-wrap: anywhere;
@@ -136,8 +136,12 @@ button.main {
 }
 
 .group .title {
-	color: inherit;
 	font-size: var(--text-16);
+}
+
+.group .title,
+.item[data-active="true"] .title {
+	font-weight: 700;
 }
 
 .details {

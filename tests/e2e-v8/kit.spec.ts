@@ -305,10 +305,10 @@ test('kit S03: no horizontal overflow & control metrics at 3 viewports', async (
 		expect(scrollOverflow, `${viewport.label} 滚动容器横向溢出`).toBe(false)
 
 		const wide = viewport.width >= 1680 && viewport.height >= 960
-		const control = wide ? 40 : 36
-		const icon = wide ? 36 : 32
+		const control = wide ? 38 : 36
+		const icon = wide ? 34 : 32
 		expect((await boxOf('kit-btn-primary')).height).toBe(control)
-		expect((await boxOf('kit-btn-sm')).height).toBe(wide ? 34 : 30)
+		expect((await boxOf('kit-btn-sm')).height).toBe(wide ? 32 : 30)
 		expect((await boxOf('kit-ib-md')).height).toBe(icon)
 		expect((await boxOf('kit-ib-md')).width).toBe(icon)
 		expect((await boxOf('kit-ib-header')).height).toBe(control)
@@ -316,10 +316,10 @@ test('kit S03: no horizontal overflow & control metrics at 3 viewports', async (
 		expect((await boxOf('kit-tabs-demo', '[role="tablist"]')).height).toBe(
 			control,
 		)
-		expect((await boxOf('kit-tab-all')).height).toBe(wide ? 32 : 28)
+		expect((await boxOf('kit-tab-all')).height).toBe(wide ? 30 : 28)
 		await expect(
 			page.getByTestId('kit-field-synopsis').locator('textarea'),
-		).toHaveCSS('font-size', wide ? '16px' : '14px')
+		).toHaveCSS('font-size', wide ? '15px' : '14px')
 
 		// Card 自带 24px 内边距
 		const cardPadding = await page
@@ -328,7 +328,7 @@ test('kit S03: no horizontal overflow & control metrics at 3 viewports', async (
 		expect(cardPadding).toBe(24)
 
 		expect((await boxOf('kit-row-1')).height).toBeGreaterThanOrEqual(
-			wide ? 60 : 52,
+			wide ? 56 : 52,
 		)
 
 		// KvRow 的 label 列固定 88（wrapper 的唯一子元素即行根）
@@ -337,7 +337,7 @@ test('kit S03: no horizontal overflow & control metrics at 3 viewports', async (
 			.locator(':scope > *')
 			.first()
 		const kvBox = await kv.boundingBox()
-		expect(kvBox?.height).toBeGreaterThanOrEqual(wide ? 52 : 44)
+		expect(kvBox?.height).toBeGreaterThanOrEqual(wide ? 48 : 44)
 		const labelWidth = await kv.evaluate(
 			(el) => el.firstElementChild?.getBoundingClientRect().width ?? 0,
 		)
@@ -612,7 +612,7 @@ test('kit T1 standard: page metrics, backlink & fixed tile frames', async () => 
 		await expectNoHorizontalOverflow('kit-t1-scroll')
 
 		const h1 = page.getByTestId('kit-t1-page').locator('h1')
-		await expect(h1).toHaveCSS('font-size', wide ? '34px' : '32px')
+		await expect(h1).toHaveCSS('font-size', wide ? '33px' : '32px')
 		await expect(h1).toHaveCSS('font-weight', '700')
 		const back = page.getByTestId('kit-t1-backlink')
 		await expect(back).toHaveCSS('font-size', wide ? '14px' : '13px')
@@ -680,7 +680,7 @@ test('kit T2 workbench: chrome metrics, scroll isolation & breakpoints', async (
 		expect((await boxOf('kit-t2-header')).height).toBe(64)
 		await expect(page.getByTestId('kit-t2-header').locator('h1')).toHaveCSS(
 			'font-size',
-			wide ? '22px' : '20px',
+			wide ? '21px' : '20px',
 		)
 
 		// M7：T2 外框 248 侧栏占位存在，且文档根与各列均无横向/纵向溢出
@@ -773,7 +773,7 @@ test('kit T2 workbench: chrome metrics, scroll isolation & breakpoints', async (
 			Math.abs((await boxOf('kit-pane-error-actions')).width - 260),
 		).toBeLessThanOrEqual(2)
 		const errActionBtn = await boxOf('kit-err-action-1')
-		expect(Math.round(errActionBtn.height)).toBe(wide ? 40 : 36)
+		expect(Math.round(errActionBtn.height)).toBe(wide ? 38 : 36)
 		expect(errActionBtn.width).toBeGreaterThanOrEqual(200)
 		await expect(
 			page.getByTestId('kit-err-action-1').locator('svg'),

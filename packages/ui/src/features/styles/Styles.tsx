@@ -1,6 +1,6 @@
 import { type StyleDto, styleConfirmBlockers } from '@novelive/creator/contract'
 import { ChevronRight, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { createContext, type ReactNode, useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -11,10 +11,10 @@ import {
 	ErrorNotice,
 	ExpandableSearch,
 	IconButton,
+	LoadingState,
 	Modal,
 	ScrollArea,
 	SegmentedTabs,
-	Skeleton,
 	StandardPage,
 	StatusWord,
 	Textarea,
@@ -23,11 +23,28 @@ import {
 } from '../../kit'
 import { useJob } from '../review'
 import { Analysis, Originals, ReferenceMode, Samples } from './Analysis'
-import { call, type Progress, useStyles } from './api'
+import { call, catalogCover, type Progress, useStyleCatalog } from './api'
 import { Description, Exclusions } from './Description'
-import { Picture } from './Media'
+import { CatalogPicture } from './Media'
 import s from './Styles.module.css'
 import { Trial, useTrialDraft } from './Trial'
+
+const Catalog = createContext<ReturnType<typeof useStyleCatalog> | null>(null)
+export function StylesProvider({
+	ready,
+	children,
+}: {
+	ready: boolean
+	children: ReactNode
+}) {
+	const catalog = useStyleCatalog(ready)
+	return <Catalog.Provider value={catalog}>{children}</Catalog.Provider>
+}
+function useStyles() {
+	const catalog = useContext(Catalog)
+	if (!catalog) throw new Error('StylesProvider')
+	return catalog
+}
 
 function Label() {
 	const { t } = useTranslation('styles')
@@ -49,7 +66,7 @@ function Styles() {
 	const filtered = styles?.filter((x) =>
 		x.name.toLowerCase().includes(query.trim().toLowerCase()),
 	)
-	const empty = !error && styles?.length === 0
+	const empty = styles?.length === 0
 	const createButton = (
 		<Button variant="primary" icon={Plus} onClick={() => create(true)}>
 			{t('新建画风')}
@@ -60,9 +77,11 @@ function Styles() {
 			title={t('画风库')}
 			testId="styles"
 			actions={
-				!empty && (
+				!error &&
+				styles &&
+				styles.length > 0 && (
 					<>
-						{styles && styles.length > 20 && (
+						{styles.length > 20 && (
 							<ExpandableSearch
 								value={query}
 								onChange={search}
@@ -75,11 +94,9 @@ function Styles() {
 			}
 		>
 			{error ? (
-				<Button onClick={refresh}>
-					{error} · {t('重试')}
-				</Button>
+				<ErrorNotice message={error} onRetry={refresh} />
 			) : !filtered ? (
-				<Skeleton />
+				<LoadingState delay={0} />
 			) : !filtered.length ? (
 				<EmptyState
 					placement={empty ? 'page' : 'inline'}
@@ -102,9 +119,7 @@ function Styles() {
 			) : (
 				<div className={s.catalog}>
 					{filtered.map((style) => {
-						const sample =
-							style.references.find((r) => r.sampleStatus === 'confirmed') ??
-							style.references[0]
+						const sample = catalogCover(style)
 						const running = Object.values(style.steps).some(
 							(step) => step.state === 'running',
 						)
@@ -118,13 +133,7 @@ function Styles() {
 								<div className={s.cover}>
 									<div className={s.scene}>
 										{sample ? (
-											<Picture
-												styleId={style.id}
-												file={sample.file}
-												kind={sample.assetType}
-												alt={style.name}
-												size="catalog"
-											/>
+											<CatalogPicture {...sample} alt={style.name} />
 										) : (
 											<Tile
 												variant="scene"
@@ -195,6 +204,7 @@ function NewStyle({
 }) {
 	const { t } = useTranslation('styles')
 	const { busy, run } = useJob()
+	const { created } = useStyles()
 	const [name, set] = useState('')
 	const [userDescription, edit] = useState('')
 	const [negativePrompts, change] = useState<string[]>([])
@@ -216,6 +226,7 @@ function NewStyle({
 								userDescription,
 								negativePrompts,
 							})
+							created(style)
 							visit(style.id)
 						})
 					}
@@ -246,19 +257,21 @@ export function StyleDetail({ back }: { back: () => void }) {
 	const { t } = useTranslation('styles')
 	const [query] = useSearchParams()
 	const id = query.get('id') ?? ''
-	const { styles, progress, error } = useStyles(id)
+	const { styles, progress, error, refresh } = useStyles()
 	const style = styles?.find((x) => x.id === id)
 	if (!style || error)
 		return (
 			<StandardPage title={t('画风库')} parentLabel={t('返回')} onBack={back}>
-				{styles || error ? (
-					<ErrorNotice error={{ message: error ?? t('画风已移除') }} />
+				{error ? (
+					<ErrorNotice message={error} onRetry={refresh} />
+				) : styles ? (
+					<ErrorNotice message={t('画风已移除')} />
 				) : (
-					<Skeleton />
+					<LoadingState delay={0} />
 				)}
 			</StandardPage>
 		)
-	return <Detail key={id} style={style} progress={progress} back={back} />
+	return <Detail key={id} style={style} progress={progress[id]} back={back} />
 }
 type Tab = 'refs' | 'samples' | 'trial'
 function Detail({
@@ -272,6 +285,7 @@ function Detail({
 }) {
 	const { t } = useTranslation('styles')
 	const { busy, run } = useJob()
+	const { removed } = useStyles()
 	const [tab, change] = useState<Tab>('refs')
 	const draft = useTrialDraft()
 	const [remove, ask] = useState(false)
@@ -378,6 +392,7 @@ function Detail({
 				onConfirm={() =>
 					void run(async () => {
 						await call('styleLibrary.deleteStyle', { styleId, trash: false })
+						removed(styleId)
 						back()
 					})
 				}

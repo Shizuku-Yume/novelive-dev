@@ -95,6 +95,7 @@
 }
 .workOrder {
 	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

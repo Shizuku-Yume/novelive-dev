@@ -44,6 +44,7 @@
 	padding-inline: 0;
 }
 .lines {
+	font-weight: 400;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	line-height: 1.75;
@@ -62,6 +63,8 @@
 	border-block-start: 1px solid var(--hairline);
 }
 .settingRow {
+	color: var(--color-on-surface);
+	font-weight: 400;
 	display: flex;
 	align-items: center;
 	min-height: var(--form-row-h);
@@ -73,7 +76,11 @@
 	min-height: var(--form-row-h);
 	justify-content: center;
 }
-.settingName {
+.settingName,
+.fieldLabelStack > strong,
+.markRow > .between > strong {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
 	font-weight: 500;
 }
 .settingIcon {
@@ -84,6 +91,7 @@
 .description,
 .modelSpecs {
 	font-size: var(--text-13);
+	font-weight: 400;
 	line-height: 1.6;
 	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;
@@ -249,7 +257,6 @@
 	display: flex;
 	flex-wrap: wrap;
 	column-gap: var(--space-3);
-	font-size: var(--text-12);
 }
 .modelEmpty {
 	text-align: center;

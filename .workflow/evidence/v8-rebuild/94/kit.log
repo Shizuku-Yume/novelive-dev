@@ -1,0 +1,15 @@
+
+Running 8 tests using 1 worker
+
+(node:684482) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-24 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e-v8/kit.spec.ts:291:1 › kit S03: no horizontal overflow & control metrics at 3 viewports (1.3s)
+  ✓  2 tests/e2e-v8/kit.spec.ts:359:1 › kit S04: fonts, keyboard, 4-language switch, AA contrast, copy hygiene (1.3s)
+  ✓  3 tests/e2e-v8/kit.spec.ts:592:1 › kit T1 standard: page metrics, backlink & fixed tile frames (1.1s)
+  ✓  4 tests/e2e-v8/kit.spec.ts:673:1 › kit T2 workbench: chrome metrics, scroll isolation & breakpoints (1.8s)
+  ✓  5 tests/e2e-v8/kit.spec.ts:888:1 › kit T2 error-fit: one-screen asset error layout at 1440 & M2 flush spacing at 1920 (148ms)
+  ✓  6 tests/e2e-v8/kit.spec.ts:1124:1 › kit data & feedback: directory, M3 notices, M5 NeedGrid, M7 1280 fit, 500-chapter virtualization & overlays (4.1s)
+  ✓  7 tests/e2e-v8/kit.spec.ts:1620:1 › kit compare: B1 aspect ratios, M4 sunken pane, 1440 one-screen 4 cards & impact dispositions (458ms)
+  ✓  8 tests/e2e-v8/kit.spec.ts:1800:1 › kit chat: 392px opaque overlay, M1 quote contrast, maximize, 50% composer cap, image paste & cards (1.7s)
+
+  8 passed (14.5s)

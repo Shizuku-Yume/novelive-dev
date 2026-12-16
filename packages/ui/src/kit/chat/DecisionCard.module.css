@@ -39,7 +39,7 @@
 	border-top: 1px solid var(--hairline);
 	font-size: var(--text-13);
 	line-height: 1.5;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .actions {

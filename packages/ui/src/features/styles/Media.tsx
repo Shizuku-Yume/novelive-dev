@@ -2,6 +2,7 @@ import type { StyleReferenceDto } from '@novelive/creator/contract'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
+import { useCachedQuery } from '../../hooks/useCachedQuery'
 import {
 	ImageLightbox,
 	SegmentedTabs,
@@ -37,6 +38,31 @@ export function Kinds({
 		/>
 	)
 }
+async function readPicture(styleId: string, file: string) {
+	const r = await call('styleLibrary.readFile', { styleId, file })
+	return `data:${r.mimeType};base64,${r.bytesBase64}`
+}
+
+export function CatalogPicture({
+	styleId,
+	file,
+	cacheKey,
+	alt,
+}: {
+	styleId: string
+	file: string
+	cacheKey: string
+	alt: string
+}) {
+	const { data, error } = useCachedQuery(cacheKey, () =>
+		readPicture(styleId, file),
+	)
+	if (error)
+		return <StatusWord tone="danger">{humanizeError(error).message}</StatusWord>
+	if (!data) return <Skeleton height="tile" />
+	return <Tile variant="scene" fit="contain" src={data} alt={alt} />
+}
+
 export function Picture({
 	styleId,
 	file,
@@ -50,7 +76,7 @@ export function Picture({
 	file: string
 	alt: string
 	kind: Kind
-	size?: 'thumb' | 'preview' | 'catalog' | 'sample'
+	size?: 'thumb' | 'preview' | 'sample'
 	onClick?: () => void
 	selected?: boolean
 }) {
@@ -61,9 +87,9 @@ export function Picture({
 		let current = true
 		set(undefined)
 		fail(undefined)
-		void call('styleLibrary.readFile', { styleId, file }).then(
+		void readPicture(styleId, file).then(
 			(r) => {
-				if (current) set('data:' + r.mimeType + ';base64,' + r.bytesBase64)
+				if (current) set(r)
 			},
 			(e) => {
 				if (current) fail(humanizeError(e).message)
@@ -75,8 +101,6 @@ export function Picture({
 	}, [styleId, file])
 	if (error) return <StatusWord tone="danger">{error}</StatusWord>
 	if (!src) return <Skeleton />
-	if (size === 'catalog')
-		return <Tile variant="scene" fit="contain" src={src} alt={alt} />
 	const portrait = size !== 'sample' && kind === 'sprite'
 	return (
 		<>

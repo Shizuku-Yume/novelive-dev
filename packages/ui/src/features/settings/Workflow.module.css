@@ -16,7 +16,6 @@
 
 .scope {
 	flex: 0 1 var(--pane-w-240);
-	font-size: var(--text-13);
 	white-space: nowrap;
 }
 
@@ -41,6 +40,7 @@
 }
 
 .summary {
+	color: var(--color-on-surface);
 	flex: 1;
 	min-height: var(--control-h);
 	text-align: start;
@@ -64,13 +64,16 @@
 	text-overflow: ellipsis;
 }
 
-.name {
+.name,
+.scope > span:first-child,
+.field > span:first-child {
 	font-weight: 500;
 }
 
 .job,
 .brief {
 	font-size: var(--text-13);
+	font-weight: 400;
 	color: var(--color-on-surface-variant);
 }
 
@@ -93,12 +96,18 @@
 	background: var(--surface-sunken);
 }
 
+.scope,
+.field {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
+	font-weight: 400;
+}
+
 .field {
 	display: grid;
 	grid-template-columns: var(--kv-label-w-wide) minmax(0, 1fr);
 	align-items: center;
 	gap: var(--space-3);
-	font-size: var(--text-14);
 	min-height: var(--form-row-h);
 }
 

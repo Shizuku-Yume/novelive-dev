@@ -42,12 +42,12 @@
 
 .rowTitle {
 	color: var(--color-on-surface);
-	font-weight: 700;
+	font-weight: 500;
 }
 
 .rowMeta {
 	overflow: hidden;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 	font-size: var(--text-12);
 	white-space: nowrap;
 	text-overflow: ellipsis;

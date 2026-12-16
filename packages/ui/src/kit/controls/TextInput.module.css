@@ -10,6 +10,7 @@
 	box-shadow: var(--shadow-glass);
 	color: var(--color-on-surface);
 	font-size: var(--text-14);
+	font-weight: 400;
 	transition:
 		border-color var(--dur-fast) var(--ease-out),
 		box-shadow var(--dur-fast) var(--ease-out),

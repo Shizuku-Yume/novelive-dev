@@ -112,6 +112,12 @@
 	display: grid;
 }
 
+.workName strong {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
+	font-weight: 500;
+}
+
 .workName strong,
 .workMeta {
 	overflow: hidden;

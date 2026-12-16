@@ -15,7 +15,7 @@
 .category {
 	flex: none;
 	font-size: var(--text-12);
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 
 .label {

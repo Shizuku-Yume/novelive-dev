@@ -136,6 +136,10 @@
 	min-height: var(--row-h);
 	font-size: var(--text-14);
 }
+.chapter > .fill {
+	color: var(--color-on-surface);
+	font-weight: 500;
+}
 .details {
 	display: grid;
 	gap: var(--space-3);

@@ -380,6 +380,7 @@ img.play-chapter-thumb {
 
 .play-setting-row > span:first-child {
 	flex: none;
+	font-weight: 500;
 	width: calc(var(--tile-expression) - var(--space-1));
 }
 
@@ -389,8 +390,8 @@ img.play-chapter-thumb {
 
 .play-setting-value {
 	flex: none;
-	font-size: var(--text-13);
-	color: var(--color-on-surface-variant);
+	font-size: var(--text-14);
+	color: var(--color-on-surface);
 	width: calc(var(--space-px-44) * 2);
 	text-align: right;
 	font-variant-numeric: tabular-nums;
@@ -508,6 +509,7 @@ img.play-chapter-thumb {
 .play-save-title {
 	display: block;
 	font-size: var(--text-14);
+	font-weight: 500;
 	text-overflow: ellipsis;
 	overflow: hidden;
 	white-space: nowrap;
@@ -538,6 +540,7 @@ img.play-chapter-thumb {
 
 .play-new-save strong {
 	font-size: var(--text-14);
+	font-weight: 500;
 	color: var(--color-on-surface);
 }
 

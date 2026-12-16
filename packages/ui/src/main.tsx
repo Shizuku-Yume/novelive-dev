@@ -22,6 +22,7 @@ import {
 	SourceProvider,
 } from './features/source'
 import { Crew } from './features/studio'
+import { StylesProvider } from './features/styles'
 import { isPlayOnly, welcomeRoute } from './features/welcome'
 import type { HumanizedError } from './format/errors'
 import { ToastProvider, useToast } from './kit'
@@ -69,7 +70,7 @@ function App() {
 	const target = notificationPath(pathname, search)
 	const route = appRoutes.find((item) => item.path === pathname)
 
-	return (
+	const frame = (
 		<div className="nl-frame">
 			{route?.kind !== 'player' && <TitleBar />}
 			<ClosePromptModal />
@@ -174,6 +175,18 @@ function App() {
 				)}
 			</div>
 		</div>
+	)
+	return (
+		<StylesProvider
+			ready={
+				settings.ready &&
+				(route?.kind === 'library' ||
+					route?.kind === 'styles' ||
+					route?.kind === 'style-detail')
+			}
+		>
+			{frame}
+		</StylesProvider>
 	)
 }
 

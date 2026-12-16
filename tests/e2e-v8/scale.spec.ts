@@ -1,13 +1,14 @@
 import { join } from 'node:path'
 import { expect, type Locator, test } from '@playwright/test'
 import { withLibrary } from './support/library-window'
-import { resizeV8Window, waitFontsAndImages } from './support/shoot'
+import { resizeV8Window, setTheme, waitFontsAndImages } from './support/shoot'
 
 async function metrics(item: Locator) {
 	await expect(item).toBeInViewport()
 	return item.evaluate((node) => {
 		const { x, y, width, height } = node.getBoundingClientRect()
-		return { x, y, width, height, font: getComputedStyle(node).fontSize }
+		const { fontSize: font, color, fontWeight: weight } = getComputedStyle(node)
+		return { x, y, width, height, font, color, weight }
 	})
 }
 
@@ -75,6 +76,8 @@ test('同一窗口切页，空态、设置标题和表单行不跳位', async ()
 			const nav = await metrics(page.getByRole('region', { name: '设置导航' }))
 			expect(general.x - nav.x - nav.width).toBeCloseTo(25, 0)
 			const language = await metrics(text('界面语言'))
+			expect(language.color).toBe(general.color)
+			expect(language.weight).toBe('500')
 			const pitch = (await metrics(text('主题'))).y - language.y
 			for (const [section, label] of [
 				['workflow', '制作流程'],
@@ -90,10 +93,38 @@ test('同一窗口切页，空态、设置标题和表单行不跳位', async ()
 				expect(title.y).toBeCloseTo(general.y, 0)
 				expect(title.font).toBe(general.font)
 				if (section === 'workflow') {
+					for (const name of ['全局默认', '大纲与资料']) {
+						await expect(text(name)).toHaveCSS('color', language.color)
+						await expect(text(name)).toHaveCSS('font-weight', language.weight)
+						await expect(text(name)).toHaveCSS('font-size', language.font)
+					}
 					const first = await metrics(text('大纲与资料'))
 					const second = await metrics(text('首章视觉'))
 					expect(first.font).toBe(language.font)
 					expect(Math.abs(second.y - first.y - pitch)).toBeLessThan(2)
+				}
+				if (section === 'creation' || section === 'workflow') {
+					await setTheme(page, 'dark')
+					const row = text(section === 'creation' ? '改编方向' : '大纲与资料')
+					await expect(row).toHaveCSS(
+						'color',
+						(await metrics(heading(label))).color,
+					)
+					await setTheme(page, 'light')
+				}
+				if (section === 'creation') {
+					for (const label of [
+						'改编方向',
+						'目标语言',
+						'改编要求',
+						'流程预设',
+						'忠实度检查',
+						'文风审稿',
+					]) {
+						await expect(text(label)).toHaveCSS('color', language.color)
+						await expect(text(label)).toHaveCSS('font-weight', language.weight)
+						await expect(text(label)).toHaveCSS('font-size', language.font)
+					}
 				}
 			}
 			await page.getByTestId('nav-models').click()

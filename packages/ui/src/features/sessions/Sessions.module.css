@@ -47,7 +47,7 @@
 	padding: var(--space-3);
 	font-size: var(--text-16);
 	font-weight: 700;
-	color: var(--color-on-surface-variant);
+	color: var(--color-on-surface);
 	margin: 0;
 }
 .error {

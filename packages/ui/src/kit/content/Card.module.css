@@ -1,6 +1,9 @@
 /* 内容卡片：raised 底 + hairline 描边 + 微影 */
 
 .card {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
+	font-weight: 400;
 	overflow: hidden;
 	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-card);

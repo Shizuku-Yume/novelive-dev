@@ -1,0 +1,152 @@
+{
+  "status": "awaiting-owner-review",
+  "facts": {
+    "packaged": true,
+    "import": {
+      "format": "txt",
+      "short": true,
+      "illustrations": 0
+    },
+    "scope": {
+      "volumes": 1,
+      "chapters": 3,
+      "adapted": 3,
+      "excluded": 0,
+      "firstOrdinal": 1,
+      "firstParagraphs": 9
+    },
+    "visual": {
+      "required": 1,
+      "accepted": 1,
+      "style": true
+    },
+    "stop": {
+      "boundary": "画风请求完成后、下一轮前",
+      "before": 8,
+      "samples": 61,
+      "stoppedMs": 30283,
+      "after": 8,
+      "resumed": 10
+    },
+    "publication": {
+      "scenes": 1,
+      "paragraphs": 9,
+      "replacementsInOrder": true,
+      "revision": 3,
+      "playable": true
+    },
+    "readability": [
+      {
+        "ordinal": 1,
+        "characters": 556,
+        "problems": []
+      },
+      {
+        "ordinal": 2,
+        "characters": 530,
+        "problems": []
+      },
+      {
+        "ordinal": 3,
+        "characters": 256,
+        "problems": []
+      },
+      {
+        "ordinal": 4,
+        "characters": 235,
+        "problems": []
+      },
+      {
+        "ordinal": 5,
+        "characters": 145,
+        "problems": []
+      },
+      {
+        "ordinal": 6,
+        "characters": 133,
+        "problems": []
+      },
+      {
+        "ordinal": 7,
+        "characters": 122,
+        "problems": []
+      },
+      {
+        "ordinal": 8,
+        "characters": 175,
+        "problems": []
+      },
+      {
+        "ordinal": 9,
+        "characters": 132,
+        "problems": []
+      },
+      {
+        "ordinal": 10,
+        "characters": 94,
+        "problems": []
+      },
+      {
+        "ordinal": 11,
+        "characters": 301,
+        "problems": []
+      }
+    ],
+    "playtest": {
+      "transitions": 3,
+      "progressStored": true
+    },
+    "wire": {
+      "matched": true,
+      "readOnlyPreparation": true,
+      "writingWithoutTools": true,
+      "presetFirst": true,
+      "sampling": true
+    },
+    "reviews": [
+      {
+        "verdict": "pass",
+        "issues": 0,
+        "changed": {
+          "titles": false,
+          "ranges": false,
+          "text": false
+        }
+      }
+    ],
+    "cleaned": true
+  },
+  "screenshots": [
+    "001-welcome.png",
+    "002-library-empty.png",
+    "003-models-masked.png",
+    "004-create.png",
+    "005-source-detected.png",
+    "006-production.png",
+    "007-outline.png",
+    "008-stopped.png",
+    "009-style.png",
+    "010-held-after-style.png",
+    "011-resumed.png",
+    "012-outfit.png",
+    "013-published.png",
+    "014-session.png",
+    "015-session.png",
+    "016-session.png",
+    "017-session.png",
+    "018-session.png",
+    "019-session.png",
+    "020-session.png",
+    "021-session.png",
+    "022-session.png",
+    "023-session.png",
+    "024-session.png",
+    "025-play-0.png",
+    "026-play-1.png",
+    "027-play-2.png",
+    "028-play-3.png"
+  ],
+  "errors": [],
+  "pageErrors": 0,
+  "consoleErrors": 0
+}

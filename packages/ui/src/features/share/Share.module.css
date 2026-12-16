@@ -132,6 +132,9 @@
 	min-height: var(--row-h);
 	font-size: var(--text-14);
 }
+.chapter > span {
+	font-weight: 500;
+}
 .cover,
 .playerCover {
 	width: calc(var(--empty-icon-size) * 3 / 4);

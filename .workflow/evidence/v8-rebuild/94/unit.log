@@ -1,0 +1,9 @@
+
+ RUN  v5.1.1 /home/shizuku/Project/Novelive
+
+
+ Test Files  4 passed (4)
+      Tests  169 passed (169)
+   Start at  22:18:54
+   Duration  985ms (tests 41%, import 38%, transform 20%, worker 1%)
+

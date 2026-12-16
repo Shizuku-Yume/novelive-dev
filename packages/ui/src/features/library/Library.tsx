@@ -7,9 +7,13 @@ import {
 	Plus,
 	Settings,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
+import {
+	invalidateCachedQuery,
+	useCachedQuery,
+} from '../../hooks/useCachedQuery'
 import {
 	Button,
 	Card,
@@ -33,7 +37,6 @@ import { BookCard } from './BookCard'
 import {
 	type Book,
 	type Entry,
-	type Installed,
 	identity,
 	type Removal,
 	relocate,
@@ -56,6 +59,11 @@ export const libraryRoute = {
 	nav: { path: '/', icon: LibraryBig, label: <LibraryNavLabel /> },
 	Component: Library,
 } as const
+
+const installedKey = 'library:installed'
+async function loadInstalled() {
+	return (await readInstalled()) ?? []
+}
 
 function useQueue(enabled: boolean) {
 	const [entries, set] = useState<Entry[]>([])
@@ -108,8 +116,12 @@ export function Library({
 	const store = useLibraryStore()
 	const queue = useQueue(store.status === 'ready' && store.works.length > 0)
 	const [params] = useSearchParams()
-	const [installed, set] = useState<Installed[]>([])
-	const [failed, fail] = useState(false)
+	const {
+		data: installed = [],
+		error: failed,
+		isLoading,
+		mutate: refresh,
+	} = useCachedQuery(installedKey, loadInstalled)
 	const [tab, switchTo] = useState<'projects' | 'installed'>(
 		params.get('tab') === 'installed' ? 'installed' : 'projects',
 	)
@@ -135,17 +147,6 @@ export function Library({
 	const [history, remember] = useState<string[]>(() =>
 		JSON.parse(localStorage.getItem('novelive.recent') ?? '[]'),
 	)
-	const refresh = useCallback(async () => {
-		try {
-			set((await readInstalled()) ?? [])
-			fail(false)
-		} catch {
-			fail(true)
-		}
-	}, [])
-	useEffect(() => {
-		void refresh()
-	}, [refresh])
 	const books: Book[] = [...store.works, ...installed]
 	const canSearch = books.length > 20
 	const term = canSearch ? query.trim().toLowerCase() : ''
@@ -279,6 +280,7 @@ export function Library({
 		} catch {
 			toast(t('未能完成全部操作，请检查书库后重试'))
 		} finally {
+			invalidateCachedQuery(installedKey)
 			await Promise.all([refresh(), store.refresh()])
 			lock(false)
 			ask([])
@@ -345,7 +347,8 @@ export function Library({
 			testId="library-page"
 			scrollTestId="shell-content-scroll"
 			actions={
-				!empty && (
+				!empty &&
+				!isLoading && (
 					<>
 						{canSearch && (
 							<ExpandableSearch
@@ -361,7 +364,7 @@ export function Library({
 				)
 			}
 		>
-			{store.status === 'loading' ? (
+			{store.status === 'loading' || isLoading ? (
 				<div
 					role="status"
 					aria-label={t('正在读取书库')}

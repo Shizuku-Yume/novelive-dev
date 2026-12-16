@@ -73,6 +73,7 @@
 }
 .stepAction {
 	min-width: 0;
+	color: var(--color-on-surface-variant);
 	overflow-wrap: anywhere;
 	white-space: normal;
 	display: -webkit-box;
@@ -86,7 +87,7 @@
 	gap: var(--space-1);
 	min-width: 0;
 	font-size: var(--text-14);
-	font-weight: 700;
+	font-weight: 500;
 	color: var(--color-on-surface);
 }
 .columns {
