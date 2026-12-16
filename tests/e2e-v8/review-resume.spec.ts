@@ -464,10 +464,19 @@ for (const exercise of [
 	'人工编剧门禁',
 	'复审前人工编剧确认',
 	'复审前自定义检查确认',
+	'同会话的复审后人工检查',
+	'导演前置人工确认',
 ] as const) {
 	const writerGate = exercise === '复审前人工编剧确认'
 	const customGate = exercise === '复审前自定义检查确认'
-	const title = (writerGate || customGate ? '89-gate：' : '89-fix：') + exercise
+	const afterReviewCheck = exercise === '同会话的复审后人工检查'
+	const directorFirst = exercise === '导演前置人工确认'
+	const title =
+		(afterReviewCheck || directorFirst
+			? '90：'
+			: writerGate || customGate
+				? '89-gate：'
+				: '89-fix：') + exercise
 	test(title, async () => {
 		await onStudio(
 			test.info(),
@@ -660,6 +669,180 @@ for (const exercise of [
 
 					const appliedRevision = await applyByWriter(chat, humanLine)
 					const beforeReview = provider.events.length
+					if (afterReviewCheck || directorFirst) {
+						const director = {
+							stepId: 'chapter_direct',
+							role: 'director',
+							enabled: true,
+							gate: 'manual',
+						} as const
+						const reviewer = {
+							stepId: 'chapter_review',
+							role: 'reviewer',
+							enabled: true,
+							gate: 'manual',
+						} as const
+						const check = {
+							stepId: 'check-after-review',
+							kind: 'custom_check',
+							role: 'reviewer',
+							enabled: true,
+							gate: 'manual',
+							requirement: preReviewCheck,
+						} as const
+						const steps = afterReviewCheck
+							? [reviewer, check, director]
+							: [director, reviewer]
+						const currentPlan = await callCreator(page, 'workflow.update', {
+							workId,
+							scopeKind: 'chapter',
+							scopeId: at.chapterId,
+							planRevision: plan.planRevision,
+							steps,
+						})
+						expect(
+							currentPlan.steps
+								.filter((step) => steps.some((s) => s.stepId === step.stepId))
+								.map((step) => step.stepId),
+						).toEqual(steps.map((step) => step.stepId))
+						const approve = async (
+							gate: Awaited<ReturnType<typeof openCheckpoint>>,
+						) => {
+							await gate.card
+								.getByRole('button', { name: '同意', exact: true })
+								.click()
+							await expect
+								.poll(
+									async () =>
+										(
+											await callCreator(page, 'crew.item', {
+												workId,
+												itemId: gate.itemId,
+											})
+										).status,
+								)
+								.toBe('resolved')
+							await page.keyboard.press('Escape')
+							await expect(panel).toHaveCount(0)
+						}
+						const expectedTurn = (role: 'reviewer' | 'director') => [
+							{ role, phase: 0, status: 200 },
+							{ role, phase: 1, status: 200, sawHuman: true },
+							{ role, phase: 2, status: 200 },
+						]
+						await production.click()
+						const firstGate = await openCheckpoint(
+							page,
+							at,
+							directorFirst ? '舞台分镜' : '忠实度审校',
+						)
+						expect(provider.events.slice(beforeReview)).toMatchObject(
+							expectedTurn(directorFirst ? 'director' : 'reviewer'),
+						)
+						if (directorFirst) {
+							expect(firstGate.revision).toBe(appliedRevision + 1)
+							const staged = (await snapshot()).scenes[0].nvs
+							expect(staged).toContain(humanLine)
+							expect(staged).toContain('@show alice/casual/neutral')
+							expect(requestReviews(beforeReview)).toHaveLength(0)
+						} else {
+							expect(firstGate.revision).toBe(appliedRevision)
+							expect(requestReviews(beforeReview)).toHaveLength(3)
+							await approve(firstGate)
+						}
+						const gate = afterReviewCheck
+							? await openCheckpoint(page, at, '制作步骤')
+							: firstGate
+						if (afterReviewCheck) {
+							const current = await chain()
+							const reviewerSession = current.reviewer?.sessionId
+							expect(reviewerSession).toBeTruthy()
+							expect(
+								current.steps.find((s) => s.stepId === check.stepId),
+							).toMatchObject({ status: 'waiting', sessionId: reviewerSession })
+							expect(
+								provider.events
+									.slice(beforeReview)
+									.filter((e) => e.role === 'pre-review-check'),
+							).toEqual([
+								{ role: 'pre-review-check', sawHuman: true, status: 200 },
+							])
+						}
+						const beforeApproval = provider.events.length
+						const pending = await item()
+						await approve(gate)
+						const endStep = afterReviewCheck ? director.stepId : reviewer.stepId
+						await expect
+							.poll(
+								async () => {
+									const current = await chain()
+									const qs = await queue()
+									return (
+										qs.active === null &&
+										(current.steps.find((step) => step.stepId === endStep)
+											?.status === 'waiting' ||
+											requestWrites(beforeApproval).length > 0 ||
+											qs.work?.state === 'needs_attention')
+									)
+								},
+								{ timeout: 45_000 },
+							)
+							.toBe(true)
+						const final = (await snapshot()).scenes[0].nvs
+						const completed = await item()
+						const requests = provider.events.slice(beforeApproval)
+						await test.info().attach('review-continuity', {
+							body: JSON.stringify({
+								appliedRevision,
+								gateRevision: gate.revision,
+								chapterRevision: (await row()).revision,
+								hasAppliedLine: final.includes(humanLine),
+								hasDirectorAction: final.includes('@show alice/casual/neutral'),
+								pending: pending.status,
+								completed: completed.status,
+								ownerTransferred:
+									JSON.stringify(pending.blockedIds) !==
+									JSON.stringify(recovery.blockedIds),
+								steps: (await chain()).steps.map(
+									({ stepId, status, inputRevision }) => ({
+										stepId,
+										status,
+										inputRevision,
+									}),
+								),
+								requests,
+							}),
+							contentType: 'application/json',
+						})
+						expect({
+							writer: requestWrites(beforeApproval).length,
+							hasAppliedLine: final.includes(humanLine),
+						}).toEqual({ writer: 0, hasAppliedLine: true })
+						const next = await openCheckpoint(
+							page,
+							at,
+							afterReviewCheck ? '舞台分镜' : '忠实度审校',
+						)
+						expect(next.revision).toBe(appliedRevision + 1)
+						expect(final).toContain('@show alice/casual/neutral')
+						expect((await row()).published).toBe(false)
+						expect(requests).toMatchObject(
+							expectedTurn(afterReviewCheck ? 'director' : 'reviewer'),
+						)
+						expect(completed).toMatchObject({
+							status: 'resolved',
+							resultRoute: {
+								resultRef: {
+									revision: directorFirst
+										? appliedRevision + 1
+										: appliedRevision,
+								},
+							},
+						})
+						if (directorFirst)
+							expect(pending.blockedIds).not.toEqual(recovery.blockedIds)
+						return
+					}
 					if (writerGate || customGate) {
 						await callCreator(page, 'workflow.update', {
 							workId,

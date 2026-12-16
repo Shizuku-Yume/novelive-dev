@@ -183,8 +183,19 @@ export async function resumeAppliedReview(
 				finishItem(project, workId, itemId, 'open')
 			return false
 		}
+		const reviewer =
+			latest.sessionId && project.store.getSession(latest.sessionId)
+		if (!reviewer)
+			throw new DomainProjectError('not_found', '找不到本次复审的审稿会话。')
 		project.store.runInTransaction(() => {
 			resumeIntent(project, workId)
+			project.store.updateSessionStatus(reviewer.sessionId, reviewer.status, {
+				progress: {
+					...reviewer.progress,
+					reviewAcceptedRevision: chapter.revision,
+					reviewAcceptedScriptHash: script,
+				},
+			})
 			finishItem(
 				project,
 				workId,
@@ -201,16 +212,73 @@ export type AppliedReview = {
 	itemId: string
 	chapterId: string
 	revision: number
+	inputRevision: number
+	scriptHash: string
 }
 
-export function appliedReview(item: CrewItem): AppliedReview {
+export function appliedReview(
+	project: DomainProject,
+	item: CrewItem,
+): AppliedReview {
 	const revision = item.resultRoute?.resultRef?.revision
-	if (typeof revision !== 'number')
+	const reviewer = item.sessionId
+		? project.store.getSession(item.sessionId)
+		: undefined
+	const scriptHash = reviewer?.progress?.reviewAcceptedScriptHash
+	if (
+		typeof revision !== 'number' ||
+		typeof scriptHash !== 'string' ||
+		reviewer?.progress?.reviewAcceptedRevision !== revision
+	)
 		throw new DomainProjectError(
 			'invalid_document',
 			'找不到本次复审使用的剧本版本。',
 		)
-	return { itemId: item.itemId, chapterId: item.target.id, revision }
+	return {
+		itemId: item.itemId,
+		chapterId: item.target.id,
+		revision,
+		inputRevision: revision,
+		scriptHash,
+	}
+}
+
+export function pendingAppliedReview(
+	project: DomainProject,
+	workId: string,
+	review: AppliedReview,
+) {
+	const item = readItem(project, workId, review.itemId)
+	return (
+		item.status === 'in_progress' &&
+		item.resultRoute?.resultRef?.revision === review.revision
+	)
+}
+
+// Staging can advance the revision without changing what the author accepted.
+export async function bindAppliedReview(
+	project: DomainProject,
+	chapter: ChapterRef,
+	review: AppliedReview,
+	signal?: AbortSignal,
+): Promise<AppliedReview> {
+	const { workId, chapterId } = chapter
+	return withChapterWriteLock(project, workId, chapterId, async () => {
+		signal?.throwIfAborted()
+		const current = project.store.getChapter(workId, chapterId)
+		if (!current)
+			throw new DomainProjectError('not_found', '找不到本次复审的章节。')
+		if (current.revision === review.revision) return review
+		const scriptHash = await reviewScriptFingerprint(project, current)
+		signal?.throwIfAborted()
+		requireReviewVersion(
+			project.store.getChapter(workId, chapterId),
+			current.revision,
+		)
+		if (scriptHash !== review.scriptHash)
+			requireReviewVersion(current, review.revision)
+		return { ...review, inputRevision: current.revision }
+	})
 }
 
 export function requireReviewVersion(
@@ -257,19 +325,24 @@ export function completeAppliedReview(
 	})
 }
 
-export function reviewedWriter(
+// A signed recovered review is independent of the next turn in the same session.
+export function completedReview(
 	project: DomainProject,
 	chapter: ChapterRecord,
-	writerInputHash: string,
 ) {
 	const { workId, chapterId } = chapter
 	const item = recoveryItem(project, workId, 'resolved', chapterId)
 	if (!item?.sessionId) return
-	const reviewer = project.store.getSession(item.sessionId)
+	const { sessionId } = item
+	const reviewer = project.store.getSession(sessionId)
+	const progress = reviewer?.progress
+	const writerInputHash = progress?.reviewedWriterInputHash
+	const reviewInputHash = progress?.reviewedReviewInputHash
 	if (
-		reviewer?.progress?.reviewedRecoveryRevision ===
+		progress?.reviewedRecoveryRevision ===
 			item.resultRoute?.resultRef?.revision &&
-		reviewer?.progress?.reviewedWriterInputHash === writerInputHash
+		typeof writerInputHash === 'string' &&
+		typeof reviewInputHash === 'string'
 	)
-		return reviewer
+		return { sessionId, writerInputHash, reviewInputHash }
 }

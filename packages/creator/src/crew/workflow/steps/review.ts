@@ -10,6 +10,7 @@ import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
 import {
 	completeAppliedReview,
+	completedReview,
 	recordReviewRecovery,
 	requireReviewVersion,
 	reviewRecoveryReason,
@@ -164,7 +165,7 @@ export const reviewStepExecutor: StepExecutor = {
 		}
 
 		const { chapterId } = chapter
-		let revision = input.appliedReview?.revision ?? chapter.revision
+		let revision = input.appliedReview?.inputRevision ?? chapter.revision
 		const currentChapter = () => ctx.project.store.getChapter(workId, chapterId)
 		const verifyVersion = () => {
 			signal?.throwIfAborted()
@@ -200,6 +201,33 @@ export const reviewStepExecutor: StepExecutor = {
 			linkedSessionId: writerSession.sessionId,
 		})
 
+		const receipt =
+			!input.appliedReview && ctx.reuseReviewedWrite
+				? completedReview(ctx.project, chapter)
+				: undefined
+		const finishReview = (
+			reviewed: ChapterRecord,
+			reused: boolean,
+		): StepExecutionResult => {
+			emitStepResult(
+				ctx,
+				workId,
+				'chapter_review',
+				'reviewer',
+				reviewerSession.sessionId,
+				chapterId,
+				reused,
+			)
+			const haltOutcome = checkStepGate(
+				ctx,
+				workId,
+				evaluateChapterPlan(ctx.project, workId, reviewed),
+				'chapter_review',
+				`chapter_review:${chapterId}`,
+				reviewed,
+			)
+			return { haltOutcome, ran: true, session: reviewerSession }
+		}
 		const writerInputHash =
 			input.appliedReview &&
 			(await computeWorkflowStepHash(ctx, {
@@ -242,11 +270,13 @@ export const reviewStepExecutor: StepExecutor = {
 			)
 			verifyVersion()
 
-			const willReuse = canReusePipelineStep(
-				ctx.project,
-				reviewerSession,
-				reviewHash,
-			)
+			const reuseReceipt =
+				round === 1 &&
+				receipt?.sessionId === reviewerSession.sessionId &&
+				receipt.reviewInputHash === reviewHash
+			const willReuse =
+				reuseReceipt ||
+				canReusePipelineStep(ctx.project, reviewerSession, reviewHash)
 			if (!willReuse && chapter.status !== 'published') {
 				ctx.project.store.updateChapterStatus(
 					workId,
@@ -265,6 +295,11 @@ export const reviewStepExecutor: StepExecutor = {
 				chapterId: chapter.chapterId,
 				origin: reviewerSession.origin,
 			})
+
+			if (reuseReceipt)
+				return withChapterWriteLock(ctx.project, workId, chapterId, () =>
+					finishReview(verifyVersion(), true),
+				)
 
 			const reviewResult = await ctx.runRoleTurn({
 				project: ctx.project,
@@ -317,27 +352,12 @@ export const reviewStepExecutor: StepExecutor = {
 						reviewResult.reused ? 0 : sinceSeq,
 					)
 					if (outcome?.verdict !== 'pass') return { outcome }
-					emitStepResult(
-						ctx,
-						workId,
-						'chapter_review',
-						'reviewer',
-						reviewerSession.sessionId,
-						chapterId,
-						reviewResult.reused,
-					)
-					const gate = checkStepGate(
-						ctx,
-						workId,
-						evaluateChapterPlan(ctx.project, workId, reviewed),
-						'chapter_review',
-						`chapter_review:${chapterId}`,
-						reviewed,
-					)
+					const result = finishReview(reviewed, reviewResult.reused)
 					if (
 						input.appliedReview &&
 						writerInputHash !== undefined &&
-						(!gate || gate.status === 'waiting_confirm')
+						(!result.haltOutcome ||
+							result.haltOutcome.status === 'waiting_confirm')
 					)
 						completeAppliedReview(
 							ctx.project,
@@ -346,13 +366,7 @@ export const reviewStepExecutor: StepExecutor = {
 							reviewResult.session,
 							{ writerInputHash, reviewInputHash: reviewHash },
 						)
-					return {
-						result: {
-							...(gate ? { haltOutcome: gate } : {}),
-							ran: true,
-							session: reviewerSession,
-						},
-					}
+					return { result }
 				},
 			)
 			if (consumed.result) return consumed.result

@@ -24,7 +24,7 @@ import {
 import { composeWriting, selectedPreset } from '../../writer'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
-import { requireReviewVersion, reviewedWriter } from '../review-recovery'
+import { completedReview, requireReviewVersion } from '../review-recovery'
 import {
 	checkStepGate,
 	computeStepInputHash,
@@ -458,7 +458,7 @@ export const writeStepExecutor: StepExecutor = {
 		if (input.appliedReview) {
 			requireReviewVersion(
 				ctx.project.store.getChapter(workId, chapter.chapterId),
-				input.appliedReview.revision,
+				input.appliedReview.inputRevision,
 			)
 			emitStepResult(
 				ctx,
@@ -487,11 +487,11 @@ export const writeStepExecutor: StepExecutor = {
 			canReusePipelineStep(ctx.project, writerSession, inputHash)
 		const reviewed =
 			!cachedWrite && ctx.reuseReviewedWrite
-				? reviewedWriter(ctx.project, chapter, inputHash)
+				? completedReview(ctx.project, chapter)
 				: undefined
 		const { chapterId } = chapter
 		const reviewedReuse =
-			reviewed &&
+			reviewed?.writerInputHash === inputHash &&
 			(await withChapterWriteLock(ctx.project, workId, chapterId, async () => {
 				const reviewHash = await computeWorkflowStepHash(ctx, {
 					stepId: 'chapter_review',
@@ -506,10 +506,7 @@ export const writeStepExecutor: StepExecutor = {
 					ctx.project.store.getChapter(workId, chapterId),
 					chapter.revision,
 				)
-				return (
-					reviewed.progress?.reviewedReviewInputHash === reviewHash &&
-					canReusePipelineStep(ctx.project, reviewed, reviewHash)
-				)
+				return reviewed.reviewInputHash === reviewHash
 			}))
 		const willReuse = cachedWrite || Boolean(reviewedReuse)
 		if (!willReuse && chapter.status !== 'published') {

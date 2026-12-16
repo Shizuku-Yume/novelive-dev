@@ -49,7 +49,12 @@ import {
 	recoverWorkflowSessionsOnStartup,
 	stopWorkExecution,
 } from './recovery'
-import { activeReviewRecovery, appliedReview } from './review-recovery'
+import {
+	activeReviewRecovery,
+	appliedReview,
+	bindAppliedReview,
+	pendingAppliedReview,
+} from './review-recovery'
 import { runRework } from './rework'
 import {
 	type CrewWorkflowSchedulerOptions,
@@ -334,7 +339,7 @@ export class CrewWorkflowScheduler {
 			task && (task.kind === 'production' || task.kind === 'repair')
 				? activeReviewRecovery(project, workId, task.taskId)
 				: undefined
-		if (recovery) stepCtx.appliedReview = appliedReview(recovery)
+		if (recovery) stepCtx.appliedReview = appliedReview(project, recovery)
 
 		try {
 			if (task?.kind === 'batch') {
@@ -615,22 +620,20 @@ export class CrewWorkflowScheduler {
 		let writerSession: StepExecutionInput['writerSession']
 		let paintStepRan = false
 		let needsAttention = false
-		const review =
-			phase === 'write' && ctx.appliedReview?.chapterId === chapterId
-				? ctx.appliedReview
-				: undefined
+		const accepted =
+			ctx.appliedReview?.chapterId === chapterId ? ctx.appliedReview : undefined
 		for (;;) {
 			signal?.throwIfAborted()
+			const review =
+				accepted && pendingAppliedReview(ctx.project, workId, accepted)
+					? accepted
+					: undefined
 			const plan = evaluateWorkflowPlan(ctx.project, {
 				workId,
 				volumeId,
 				chapterId,
 			})
-			if (
-				review &&
-				!done.has('chapter_review') &&
-				plan.stepMap.chapter_review?.enabled !== true
-			)
+			if (review && plan.stepMap.chapter_review?.enabled !== true)
 				throw new DomainProjectError('conflict', '请先启用本章的审稿步骤。')
 			const step = phaseSteps(plan, phase).find((s) => !done.has(s.stepId))
 			if (!step) return { needsAttention, haltOutcome: undefined }
@@ -644,7 +647,10 @@ export class CrewWorkflowScheduler {
 				writerSession,
 				needsAttention,
 				paintStepRan,
-				appliedReview: review,
+				appliedReview:
+					review && (stepId === 'chapter_write' || stepId === 'chapter_review')
+						? await bindAppliedReview(ctx.project, chapter, review, signal)
+						: undefined,
 				signal,
 			}
 			const result: StepExecutionResult =
@@ -661,7 +667,7 @@ export class CrewWorkflowScheduler {
 					haltOutcome:
 						haltOutcome.status === 'waiting_confirm' &&
 						review &&
-						!done.has('chapter_review')
+						pendingAppliedReview(ctx.project, workId, review)
 							? { ...haltOutcome, pendingReviewItemId: review.itemId }
 							: haltOutcome,
 				}
