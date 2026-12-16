@@ -118,6 +118,7 @@ export async function defaultInspectAsset(
 			workId,
 			volumeId,
 			session: input.supervisorSession,
+			handoffFrom: input.painterSession.sessionId,
 			prompt: {
 				text: promptText,
 				displaySummary: `验收美术资产「${assetCardLabel(input.task.assetId)}」候选版本`,
@@ -311,6 +312,7 @@ export async function runStyleVisualInspection(
 		workId,
 		volumeId,
 		session: supervisorSession,
+		handoffFrom: painterSessionId,
 		prompt: {
 			text: promptText,
 			displaySummary: isRetry

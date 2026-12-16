@@ -5,7 +5,11 @@ import type {
 	MessageFocus,
 	SessionRecord,
 } from '../../domain/project'
-import { readAnchorRedirect, sessionExecution } from '../../domain/sessions'
+import {
+	isChildSession,
+	readAnchorRedirect,
+	sessionExecution,
+} from '../../domain/sessions'
 
 export function sanitizeFocus(
 	focus: MessageFocus | null,
@@ -38,16 +42,18 @@ export function sessionIdentity(
 	const execution = sessionExecution(project, session.sessionId)
 	const focus = sanitizeFocus(entry?.focus ?? null)
 	if (focus?.label) focus.label = resolve(focus.label)
-	const active =
-		execution?.status === 'running' &&
-		!entry?.executionId &&
-		entry?.kind !== 'sync'
+	// 交接行属于发起它的执行。重试会话尾轮时，必须与本会话的中断记录配对。
+	const ownExecution =
+		(seq === undefined && execution?.status === 'interrupted') ||
+		(execution?.status === 'running' &&
+			!entry?.executionId &&
+			entry?.kind !== 'sync')
 	return {
 		origin: entry?.origin ?? session.origin,
 		executorRole: entry?.executorRole ?? session.role,
 		focus,
-		taskId: active ? execution.taskId : entry?.taskId,
-		executionId: active ? execution.executionId : entry?.executionId,
+		taskId: ownExecution ? execution.taskId : entry?.taskId,
+		executionId: ownExecution ? execution.executionId : entry?.executionId,
 		effectiveAt: entry?.effectiveAt,
 		entryId: entry?.entryId,
 		tailEntryId: execution?.tailEntryId ?? undefined,
@@ -82,6 +88,9 @@ export function sessionActivity(
 		scopeRefs: session.scopeRefs,
 		linkedSessionId: session.linkedSessionId,
 		title: resolve(session.title),
+		...(isChildSession(session.sessionId)
+			? { delegation: { summary: resolve(session.title) } }
+			: {}),
 		status: session.status,
 		steered: session.steered,
 		lastEntryId: entryId,

@@ -3,6 +3,7 @@ import type { TextContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
 import { resolveInheritedBible } from '../../../domain/bible'
 import { unverifiedImageRequests } from '../../../domain/execution'
+import { outlineRevision } from '../../../domain/outline'
 import type {
 	AnchorKind,
 	AssetRecord,
@@ -364,6 +365,7 @@ export async function computeWorkflowStepHash(
 				}
 			}),
 		)
+		baseParts.outlineRevision = outlineRevision(project, workId)
 		baseParts.chapters = chapterSummaries
 	} else if (chapterId) {
 		const chapter = project.store.getChapter(workId, chapterId)

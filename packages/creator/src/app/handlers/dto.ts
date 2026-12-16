@@ -11,6 +11,7 @@ import {
 	type SessionEntryDto,
 	type SessionSummaryDto,
 } from '../../contract'
+import { handoffSchema } from '../../contract/sessions'
 import { roleModelBindingSchema } from '../../contract/settings'
 import {
 	CREW_ROLE_MODEL_DEFAULTS,
@@ -47,6 +48,7 @@ import {
 	sessionActivity,
 	stripRawErrorFromCard,
 } from '../services'
+import { toolActivity } from './tool-activity'
 import type { CrewHandlerContext } from './types'
 
 export {
@@ -84,6 +86,7 @@ export function defaultBindingForMemberRole(
 	return CREW_ROLE_MODEL_DEFAULTS[role]
 }
 
+const handoff = compile(handoffSchema)
 const modelBinding = compile(roleModelBindingSchema)
 
 export function readWorkMemberOverrides(
@@ -196,6 +199,7 @@ export function toSessionEntryDto(
 	project: DomainProject,
 	workId: string,
 	entry: SessionEntryRecord,
+	image?: Parameters<typeof toolActivity>[5],
 ): SessionEntryDto {
 	const focus = sanitizeFocus(entry.focus)
 	const resolveDisplay = createDisplayTextResolver(
@@ -261,6 +265,10 @@ export function toSessionEntryDto(
 	}
 
 	if (entry.kind === 'sync') {
+		const link = entry.content.handoff
+		if (handoff.check(link)) {
+			base.handoff = { ...link, summary: resolveDisplay(link.summary) }
+		}
 		const syncKind =
 			typeof entry.content.kind === 'string' ? entry.content.kind : 'sync'
 		const syncTitle =
@@ -290,14 +298,27 @@ export function toSessionEntryDto(
 		(entry.kind === 'message' || entry.kind === 'tool') &&
 		isPlainRecord(entry.content.message)
 	) {
+		const message = entry.content.message
+		if (entry.kind === 'tool' || message.role === 'toolResult') {
+			const isError = message.isError === true
+			const activity =
+				!isError &&
+				typeof message.toolName === 'string' &&
+				isPlainRecord(message.details)
+					? toolActivity(
+							project,
+							workId,
+							message.toolName,
+							message.details,
+							resolveDisplay,
+							image,
+						)
+					: undefined
+			return { ...base, messageRole: 'toolResult', isError, activity }
+		}
 		const dto: SessionEntryDto = {
 			...base,
-			...extractTextFromPiMessage(workId, entry.content.message),
-		}
-		if (entry.kind === 'tool') {
-			// 工具结果原文面向模型，界面展示走工具卡；不下发以免带出英文或内部标识。
-			delete dto.text
-			return dto
+			...extractTextFromPiMessage(workId, message),
 		}
 		const displaySummary =
 			typeof entry.content.displaySummary === 'string'

@@ -411,11 +411,19 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 					.poll(async () => (await reread()).session.status)
 					.toBe('error')
 				// A 400 is *not* proof that a model request was never accepted.
-				await expect(timeline).toContainText('执行失败')
+				await expect(timeline).toContainText('HTTP 400')
 				const unknown = (await reread()).session
+				if (!unknown.tailEntryId) throw new Error('缺少未交付的消息')
 				const count = requestCount
-				await action('重试尾轮').click()
-				await expect(panel.getByRole('alert')).toContainText('交付凭据')
+				await expect(action('重试尾轮')).toHaveCount(0)
+				await expect(
+					callCreator(page, 'session.retry', {
+						workId: secondWorkId,
+						sessionId: other.sessionId,
+						tailEntryId: unknown.tailEntryId,
+						interruptedExecutionId: unknown.executionId,
+					}),
+				).rejects.toThrow(/交付凭据/)
 				expect(requestCount).toBe(count)
 				expect((await reread()).session.tailEntryId).toBe(unknown.tailEntryId)
 				// Only an explicitly rejected request may be resumed; use the real 401 branch.

@@ -11,6 +11,7 @@ import {
 } from '../../contract'
 import {
 	assembleRoleSession,
+	childHandoff,
 	getRoleDefinition,
 	isAnchorAllowedForRole,
 	RoleBoundaryError,
@@ -37,6 +38,7 @@ import {
 import { commitDomainWrite, deleteAttachment } from '../../domain/project'
 import { publishChapter } from '../../domain/publication'
 import {
+	assertParentSession,
 	hasMessage,
 	readAnchorRedirect,
 	requireSession,
@@ -57,6 +59,7 @@ import {
 	toSessionEntryDto,
 	toSessionSummaryDto,
 } from './dto'
+import { activityImages } from './tool-activity'
 import type {
 	CapabilityHandlerModule,
 	CrewHandlerContext,
@@ -148,11 +151,14 @@ async function prepareSessionTurn(
 	)
 	signal.throwIfAborted()
 	const assembled = assembleRoleSession({
+		onChildStarted: childHandoff(project, runtime, session.sessionId),
 		role: session.role,
 		anchorKind: session.anchorKind,
 		anchorId: session.anchorId,
 		context: {
 			...baseToolCtx,
+			manualImagePool:
+				session.role === 'painter' ? scheduler.assetPool : undefined,
 			project,
 			workId,
 			volumeId,
@@ -186,8 +192,13 @@ async function prepareSessionTurn(
 		session.scopeRefs?.length
 			? `${prompt}\n专项讨论范围：${session.scopeRefs.map((ref) => `${ref.kind} ${ref.id}（修订 ${ref.revision}）`).join('、')}`
 			: prompt
+	let refreshSourceReview: (() => void) | undefined
 	const wrapTool = (tool: (typeof assembled.tools)[number]) => {
+		const source =
+			tool.name === 'source_edit_volumes' ||
+			tool.name === 'source_screen_illustrations'
 		if (
+			!source &&
 			tool.name !== 'art_paint' &&
 			tool.name !== 'art_inspect' &&
 			tool.name !== 'edit_scene'
@@ -203,6 +214,13 @@ async function prepareSessionTurn(
 				onUpdate?: Parameters<typeof tool.execute>[3],
 			) => {
 				toolSignal?.throwIfAborted()
+				const review =
+					source &&
+					!refreshSourceReview &&
+					isPlainRecord(params) &&
+					params.action !== 'list'
+						? scheduler.beforeSourceEdit(workId)
+						: undefined
 				const before =
 					isPlainRecord(params) && typeof params.assetId === 'string'
 						? project.store.getAsset(workId, params.assetId)
@@ -213,10 +231,12 @@ async function prepareSessionTurn(
 					toolSignal,
 					onUpdate,
 				)
-				toolSignal?.throwIfAborted()
 				const details = isPlainRecord(result?.details)
 					? result.details
 					: undefined
+				if (review && details?.workRevision !== undefined)
+					refreshSourceReview = review
+				toolSignal?.throwIfAborted()
 				if (tool.name === 'edit_scene' && result?.isError !== true) {
 					const id =
 						typeof details?.chapterId === 'string'
@@ -357,6 +377,8 @@ async function prepareSessionTurn(
 				signal,
 			})
 			.then(() => undefined)
+			// 工具已落盘的修改不依赖最后一句回复是否成功。同一轮只核对一次。
+			.finally(() => refreshSourceReview?.())
 			.finally(() => {
 				ctx.activeSessionTurns.delete(session.sessionId)
 				const anyRunning = runtime.registry.listActive(workId).length > 0
@@ -497,9 +519,15 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						)
 					}
 					const page = project.store.sessions.timeline(input)
-					const entries = page.entries.map((entry) =>
-						toSessionEntryDto(project, input.workId, entry),
+					const images = activityImages(
+						project,
+						input.workId,
+						ctx.copyProjectImageToCache,
 					)
+					const entries = page.entries.map((entry) =>
+						toSessionEntryDto(project, input.workId, entry, images.add),
+					)
+					await images.load()
 					const proposals = project.store
 						.listProposals(input.workId, {
 							proposalIds: page.proposalIds,
@@ -640,6 +668,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const { workId, sessionId } = input
 					const project = await ctx.openProjectForWork(workId)
 					signal.throwIfAborted()
+					assertParentSession(sessionId)
 					const session = requireSession(project, workId, sessionId)
 					turn.sessionId = sessionId
 					const draft = input.draft
@@ -858,6 +887,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					turn.controller.signal.throwIfAborted()
 					turn.sessionId = sessionId
 					const previous = retryableTail(project, input)
+					assertParentSession(sessionId)
 					const session = requireSession(project, workId, sessionId)
 					const runtime = ctx.getRoleRuntime(workId, project)
 					const focus = project.store

@@ -25,6 +25,7 @@ import {
 	uiCardSchema,
 } from './refs'
 import { messageFocusSchema } from './routes'
+import { sourceCitationSchema } from './source'
 
 export const sessionStatuses = [
 	'idle',
@@ -84,6 +85,7 @@ export const sessionSummarySchema = obj({
 	anchorKind: anchorKindSchema,
 	anchorId: nonEmptyId,
 	linkedSessionId: nullable(str()),
+	delegation: opt(obj({ summary: str({ minLength: 1 }) })),
 	title: str(),
 	status: sessionStatusSchema,
 	origin: sessionOriginSchema,
@@ -102,7 +104,39 @@ export const sessionAttachmentDtoSchema = obj({
 	name: opt(str()),
 })
 
+const handoffEndpoint = obj({ role: crewRoleSchema, sessionId: nonEmptyId })
+export const handoffSchema = obj({
+	kind: oneOf(['dispatch', 'report', 'proposal', 'workflow']),
+	from: handoffEndpoint,
+	to: handoffEndpoint,
+	summary: str({ minLength: 1, pattern: '\\S' }),
+})
+const toolActivitySchema = obj({
+	kind: oneOf(['read', 'write', 'sync']),
+	cardKind: opt(
+		oneOf([
+			'tool_result',
+			'sync_notice',
+			'review',
+			'asset_preview',
+			'proposal',
+		]),
+	),
+	title: str(),
+	proposalId: opt(nonEmptyId),
+	rows: arr(
+		obj({
+			label: str(),
+			value: opt(str()),
+			citation: opt(sourceCitationSchema),
+			cachePath: opt(str()),
+		}),
+	),
+})
+
 export const sessionEntrySchema = obj({
+	handoff: opt(handoffSchema),
+	activity: opt(toolActivitySchema),
 	requestedMode: opt(requestedModeSchema),
 	...messageContext,
 	...activityFields,
@@ -191,6 +225,7 @@ export const sessionCommands = {
 	'session.list': {
 		input: obj({
 			workId,
+			linkedSessionId: opt(nonEmptyId),
 			role: opt(crewRoleSchema),
 			status: opt(sessionStatusSchema),
 			statuses: opt(arr(sessionStatusSchema)),

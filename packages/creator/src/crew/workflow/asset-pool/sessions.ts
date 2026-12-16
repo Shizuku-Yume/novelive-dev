@@ -56,6 +56,7 @@ export async function findOrCreateAssetSessions(
 	workId: string,
 	task: AssetPoolTask,
 	signal?: AbortSignal,
+	busyPainters?: Set<string>,
 ): Promise<AssetPoolSessions> {
 	signal?.throwIfAborted()
 	const anchor = resolveAssetSessionAnchor(task, workId)
@@ -66,12 +67,21 @@ export async function findOrCreateAssetSessions(
 		anchor.anchorId,
 	)
 	signal?.throwIfAborted()
-	let painterSession = project.store.findSessionByAnchor(
-		workId,
-		'painter',
-		anchor.anchorKind,
-		anchor.anchorId,
-	)
+	// 同锚点不等于同一画面。角色轮次以会话为锁；重试优先续用这张图的原会话。
+	const prior = project.database
+		.prepare(
+			'SELECT session_id FROM asset_attempt WHERE work_id=? AND asset_id=? ORDER BY rowid DESC LIMIT 1',
+		)
+		.get(workId, task.assetId)
+	const painters = project.store
+		.listSessions(workId, { role: 'painter', ...anchor })
+		.filter(
+			(session) =>
+				!busyPainters?.has(session.sessionId) && session.status !== 'running',
+		)
+	let painterSession =
+		painters.find((session) => session.sessionId === prior?.session_id) ??
+		painters.sort((a, b) => b.updatedAt - a.updatedAt)[0]
 	if (!painterSession) {
 		painterSession = project.store.createSession({
 			workId,
@@ -89,11 +99,9 @@ export async function findOrCreateAssetSessions(
 		anchorKind: anchor.anchorKind,
 		anchorId: anchor.anchorId,
 	})
-	let supervisorSession =
-		supervisorCandidates.find(
-			(session) => session.linkedSessionId === painterSession.sessionId,
-		) ??
-		supervisorCandidates.find((session) => session.linkedSessionId === null)
+	let supervisorSession = supervisorCandidates.find(
+		(session) => session.linkedSessionId === painterSession.sessionId,
+	)
 
 	if (!supervisorSession) {
 		supervisorSession = project.store.createSession({
@@ -108,6 +116,7 @@ export async function findOrCreateAssetSessions(
 		})
 	}
 
+	busyPainters?.add(painterSession.sessionId)
 	return {
 		anchor,
 		painterSession,

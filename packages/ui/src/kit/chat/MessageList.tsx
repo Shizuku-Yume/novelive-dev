@@ -6,6 +6,7 @@ import { ScrollArea } from '../layout/ScrollArea'
 import type { CrewRoleId } from '../media/crewRoles'
 import { RoleAvatar } from '../media/RoleAvatar'
 import { AttachmentStrip, type ChatAttachment } from './AttachmentStrip'
+import { Markdown } from './Markdown'
 import styles from './MessageList.module.css'
 
 const t = scoped('kit')
@@ -82,7 +83,7 @@ function UserMessage({ message }: { message: ChatMessageItem }) {
 				{message.quote ? (
 					<span className={styles.quote}>{message.quote}</span>
 				) : null}
-				{message.text}
+				{message.text && <Markdown text={message.text} />}
 				{message.attachments && message.attachments.length > 0 ? (
 					<AttachmentStrip items={message.attachments} />
 				) : null}
@@ -139,16 +140,10 @@ function AssistantMessage({ message }: { message: ChatMessageItem }) {
 						<span className={styles.quote}>{message.quote}</span>
 					) : null}
 					{message.text || streaming ? (
-						<div
-							className={[
-								'prose',
-								styles.text,
-								streaming ? 'ink-shimmer' : null,
-							]
-								.filter(Boolean)
-								.join(' ')}
-						>
-							{message.text}
+						<div className={styles.reply}>
+							{message.text && (
+								<Markdown text={message.text} streaming={streaming} />
+							)}
 							{streaming ? (
 								<span className="typing-caret" aria-hidden="true" />
 							) : null}
@@ -169,7 +164,7 @@ function AssistantMessage({ message }: { message: ChatMessageItem }) {
 }
 
 /** 会话消息流：ScrollArea 独立滚动 + 16px 上下渐隐；
-    用户消息右缘主色气泡，成员消息左缘正文排印，
+    用户消息右缘主色气泡，成员消息左缘纸面气泡，
     流式以 typing-caret / ink-shimmer 标示（不用圆点），出错/中断尾部给重试按钮。 */
 export function MessageList({
 	messages,

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createRoleContextTransform } from '../../agent-runtime'
+import { dropLegacyWriterSampling } from '../../config'
 import type { CommandInput, CommandOutput } from '../../contract'
 import { validateReplacementRegex } from '../../contract/config-replacements'
 import {
@@ -215,6 +216,7 @@ export const writerHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 					if (!(error instanceof SyntaxError)) throw error
 					invalid('预设文件 JSON 无效：' + error.message)
 				}
+				dropLegacyWriterSampling((value as WriterPreset | null)?.writerSettings)
 				if (!writerPreset.check(value))
 					invalid('文件须包含单份预设的标识、名称、编剧设置和提示块。')
 				return save(value)

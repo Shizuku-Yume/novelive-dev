@@ -8,7 +8,7 @@ import type {
 import { CircleStop, List, Settings } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
@@ -26,9 +26,11 @@ import {
 	useToast,
 } from '../../kit'
 import { Binding, configErrorLabel, RolePrompt } from '../settings'
+import { advanceActivity, type LiveActivity } from './activity-model'
 import { call, listen, openItems } from './api'
 import { appendCitations, Draft } from './Draft'
 import { Context, locate, type SessionLink, type Target } from './host'
+import { itemEntry, itemProposal, openItemAction } from './ItemCard'
 import { stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
 import { SwitchList } from './SwitchList'
@@ -46,9 +48,19 @@ export function SessionsProvider({
 		max: boolean
 		writing?: Promise<string>
 	}>()
+	const [positions] = useState(() => new Map<string, number>())
 	const toast = useToast()
+	const go = useNavigate()
 	const open = useCallback(
 		({ citations, ...target }: Target) => {
+			if (target.item) {
+				target.sessionId ??= target.item.sessionId
+				if (!target.sessionId) {
+					setRequest(undefined)
+					openItemAction(go, target.item)
+					return
+				}
+			}
 			// 对外只保留目的地，返回来源页时不会重放已消费的选区动作。
 			const writing = citations?.length
 				? appendCitations(target, citations, (cause) =>
@@ -57,7 +69,7 @@ export function SessionsProvider({
 				: undefined
 			setRequest((from) => ({ target, writing, max: from?.max ?? false }))
 		},
-		[toast],
+		[toast, go],
 	)
 	const visible = request !== undefined
 	const { mounted } = usePresence(visible)
@@ -85,6 +97,7 @@ export function SessionsProvider({
 						target.focus?.id,
 					].join(':')}
 					target={target}
+					positions={positions}
 					visible={visible}
 					max={shown.max}
 					setMax={(max) => setRequest((from) => from && { ...from, max })}
@@ -97,24 +110,44 @@ export function SessionsProvider({
 }
 
 type Receipt = CommandOutput<'crew.decision'>
-async function snapshot(workId: string, sessionId: string, limit: number) {
+async function snapshot(target: Target, sessionId: string, limit: number) {
+	const { workId } = target
 	const [detail, items, history] = await Promise.all([
 		call('session.get', { workId, sessionId, limit }),
 		openItems(workId),
 		call('events.list', { scope: 'work', scopeId: workId, afterSeq: 0 }),
 	])
+	// 从尾页沿游标补到原卡，保留它之后的真实消息；不把历史提案再拼到尾部。
+	const proposalId = itemProposal(target)
+	const item = items.find(
+		(i) => i.itemId === target.item?.itemId && i.sessionId === sessionId,
+	)
+	while (
+		detail.nextBeforeSeq &&
+		(proposalId
+			? !detail.proposals.some((p) => p.proposalId === proposalId)
+			: item &&
+				(item.ownerRoute.cardId ||
+					item.failedAttemptId ||
+					item.sourceKind === 'review_recovery') &&
+				!itemEntry(detail.entries, item))
+	) {
+		const page = await call('session.get', {
+			workId,
+			sessionId,
+			beforeSeq: detail.nextBeforeSeq,
+			limit: 50,
+		})
+		detail.entries.unshift(...page.entries)
+		detail.proposals.unshift(...page.proposals)
+		detail.nextBeforeSeq = page.nextBeforeSeq
+	}
 	const receipts = new Map<string, Receipt>()
 	const batches = new Map<string, string>()
 	const painting = new Map<string, string>()
-	const ids = new Set<string>()
 	for (const { event } of history.events) {
 		if (event.type === 'crew.reworkChanged' && event.payload.proposalId)
 			batches.set(event.payload.proposalId, event.payload.batchId)
-		if (
-			event.type === 'crew.decisionChanged' &&
-			event.payload.workId === workId
-		)
-			ids.add(event.payload.decisionId)
 		if (event.type === 'workflow.assetChanged') {
 			const { attemptId, status, sessionId: owner, assetId } = event.payload
 			if (owner === sessionId && status === 'painting')
@@ -125,25 +158,26 @@ async function snapshot(workId: string, sessionId: string, limit: number) {
 	const relevant = new Set(
 		[...detail.proposals, ...detail.relatedProposals].map((p) => p.proposalId),
 	)
-	if (relevant.size)
-		await Promise.all(
-			[...ids].map(async (decisionId) => {
-				const receipt = await call('crew.decision', { workId, decisionId })
-				if (relevant.has(receipt.proposalId))
-					receipts.set(receipt.proposalId, receipt)
-			}),
-		)
+	if (relevant.size) {
+		const page = await call('crew.decisions', {
+			workId,
+			proposalIds: [...relevant],
+		})
+		for (const receipt of page) receipts.set(receipt.proposalId, receipt)
+	}
 	return { detail, items, receipts, batches, painting }
 }
 function Panel({
 	max,
 	setMax,
 	target,
+	positions,
 	writing,
 	visible,
 	close,
 }: {
 	target: Target
+	positions: Map<string, number>
 	max: boolean
 	setMax: (max: boolean) => void
 	writing?: Promise<string>
@@ -160,6 +194,7 @@ function Panel({
 	const [error, setError] = useState<string>()
 	const [limit, setLimit] = useState(50)
 	const [delta, setDelta] = useState('')
+	const [activity, setActivity] = useState<LiveActivity>({})
 	const [subscribed, setSubscribed] = useState<{ id: string; target: Target }>()
 	const active = subscribed?.id
 	const [version, setVersion] = useState(0)
@@ -185,19 +220,30 @@ function Panel({
 				event.payload.workId === workId
 			) {
 				const { textDelta, done, status, entrySeq } = event.payload
-				if (textDelta) setDelta((text) => text + textDelta)
+				if (entrySeq || done) setDelta('')
+				else if (textDelta) setDelta((text) => text + textDelta)
+				if (
+					entrySeq ||
+					done ||
+					status ||
+					event.payload.thinkingDurationMs ||
+					event.payload.cards
+				)
+					setActivity((old) => advanceActivity(old, event.payload))
 				if (status || done || entrySeq) refresh()
 			} else if (
 				(event.type === 'crew.decisionChanged' ||
 					event.type === 'crew.itemsChanged' ||
 					event.type === 'workflow.assetChanged' ||
+					event.type === 'asset.changed' ||
+					event.type === 'crew.boardChanged' ||
 					event.type === 'crew.reworkChanged') &&
 				event.payload.workId === workId
 			)
 				refresh()
 		})
 		async function subscribe() {
-			if (writing) setView('chat')
+			if (writing || target.item || itemProposal(target)) setView('chat')
 			const sessionId = await (writing ?? locate(target))
 			if (!current) return
 			id = sessionId
@@ -217,11 +263,14 @@ function Panel({
 		let live = true
 		const timer = setTimeout(
 			() => {
-				snapshot(workId, active, limit).then(
+				snapshot(target, active, limit).then(
 					(next) => {
 						if (live) {
 							setData(next)
-							if (next.detail.session.status !== 'running') setDelta('')
+							if (next.detail.session.status !== 'running') {
+								setDelta('')
+								setActivity({})
+							}
 						}
 					},
 					(reason) => {
@@ -235,7 +284,7 @@ function Panel({
 			live = false
 			clearTimeout(timer)
 		}
-	}, [visible, workId, active, version, limit, fail])
+	}, [visible, target, active, version, limit, fail])
 	const session = data?.detail.session
 	const role = session?.role ?? target.role
 	async function run(fn: () => Promise<void>, conflictHint?: string) {
@@ -301,7 +350,7 @@ function Panel({
 		<ChatPanel
 			open={visible}
 			testId="shell-session"
-			title={CREW_ROLE_META[role].label}
+			title={session?.delegation ? t('子助手') : CREW_ROLE_META[role].label}
 			role={role}
 			overStage={overStage}
 			subtitle={
@@ -315,6 +364,7 @@ function Panel({
 			headerExtra={header}
 			footer={
 				view === 'chat' &&
+				!session?.delegation &&
 				subscribed?.target === target &&
 				data &&
 				session && (
@@ -371,10 +421,12 @@ function Panel({
 				<Timeline
 					{...data}
 					target={target}
+					positions={positions}
 					delta={delta}
+					activity={activity}
 					run={run}
 					busy={busy}
-					more={() => setLimit((n) => n + 50)}
+					more={() => setLimit(data.detail.entries.length + 50)}
 					quote={setQuote}
 					settings={() => setView('settings')}
 				/>

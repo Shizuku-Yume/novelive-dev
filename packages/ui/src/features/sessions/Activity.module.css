@@ -1,0 +1,62 @@
+.activity,
+.toggle,
+.resultLine > div {
+	min-width: 0;
+}
+.toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	min-height: var(--control-h-sm);
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	cursor: pointer;
+	text-align: start;
+	font-size: var(--text-13);
+	line-height: 1.5;
+}
+.toggle:hover,
+.toggle[aria-expanded="true"] {
+	color: var(--color-on-surface);
+}
+.toggle > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.arrow {
+	flex: none;
+	transition: transform var(--dur-fast) var(--ease-enter);
+}
+.toggle[aria-expanded="true"] .arrow {
+	transform: rotate(90deg);
+}
+.detail,
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	overflow-wrap: anywhere;
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+	line-height: 1.6;
+}
+.detail {
+	padding-block: var(--space-1);
+	padding-inline-start: var(--space-5);
+	gap: var(--space-3);
+}
+.resultLine {
+	display: flex;
+	gap: var(--space-2);
+	align-items: flex-start;
+}
+.resultLine span,
+.part strong {
+	color: var(--color-on-surface);
+}

@@ -214,6 +214,7 @@ export class SessionStore extends CapabilityStore {
 			.prepare(
 				`SELECT * FROM session
 				WHERE work_id = ? AND role = ? AND anchor_kind = ? AND anchor_id = ?
+				AND session_id NOT GLOB 'child:*'
 				ORDER BY updated_at DESC, created_at DESC, rowid DESC
 				LIMIT 1`,
 			)
@@ -236,6 +237,10 @@ export class SessionStore extends CapabilityStore {
 		} = input
 		const where = ['work_id=?']
 		const params: SQLInputValue[] = [workId]
+		if (input.linkedSessionId) {
+			where.push("session_id GLOB 'child:*' AND linked_session_id=?")
+			params.push(input.linkedSessionId)
+		} else where.push("session_id NOT GLOB 'child:*'")
 		if (volumeId) {
 			where.push('work_id IN (SELECT work_id FROM work WHERE volume_id=?)')
 			params.push(volumeId)
@@ -368,6 +373,7 @@ export class SessionStore extends CapabilityStore {
 	listSessions(
 		workId: string,
 		filter?: {
+			includeChildren?: boolean
 			role?: CrewRole
 			status?: SessionStatus
 			anchorKind?: AnchorKind
@@ -376,6 +382,7 @@ export class SessionStore extends CapabilityStore {
 	): SessionRecord[] {
 		const clauses = ['work_id = ?']
 		const params: SQLInputValue[] = [workId]
+		if (!filter?.includeChildren) clauses.push("session_id NOT GLOB 'child:*'")
 		if (filter?.role) {
 			clauses.push('role = ?')
 			params.push(filter.role)

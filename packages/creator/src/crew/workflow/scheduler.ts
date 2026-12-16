@@ -5,7 +5,9 @@ import {
 	type RunRoleSessionResult,
 } from '../../agent-runtime'
 import { anchorDisplayLabel } from '../../domain/assets'
+import { executionReturn } from '../../domain/decisions'
 import { type ProductionDemand, stopIntent } from '../../domain/execution'
+import { retireStartedProposals } from '../../domain/gates'
 import {
 	type ChapterRecord,
 	type DomainProject,
@@ -15,6 +17,7 @@ import { currentPublicationId } from '../../domain/publication'
 import { effectiveWork, preferences } from '../../domain/settings'
 import {
 	assembleRoleSession,
+	delegationPrompt,
 	formatMessageFocusContext,
 	getRoleDefinition,
 	isAnchorAllowedForRole,
@@ -22,6 +25,7 @@ import {
 } from '../roles'
 import type { WorkflowControlHooks } from '../tools'
 import { ConcurrentAssetPool } from './asset-pool'
+import { childHandoff, workflowHandoffs } from './handoff'
 import {
 	DEFAULT_ASSET_CONCURRENCY,
 	evaluateWorkflowPlan,
@@ -35,6 +39,7 @@ import {
 	requireCapability,
 	verifyDirect,
 } from './plan/dispatch'
+import { beforeSourceEdit } from './plan/review'
 import { executeProjected } from './projection'
 import {
 	type ProductionQueueSnapshot,
@@ -331,7 +336,7 @@ export class CrewWorkflowScheduler {
 
 		project.store.updateWorkStatus(workId, 'running')
 		let anyNeedsAttention = false
-		const stepCtx = this.createStepContext(project, runtime)
+		const stepCtx = this.createStepContext(project, runtime, task)
 		stepCtx.executionId = task?.executionId
 		stepCtx.productionTaskId = task?.taskId
 		stepCtx.reuseReviewedWrite = !task || task.kind === 'production'
@@ -342,6 +347,16 @@ export class CrewWorkflowScheduler {
 		if (recovery) stepCtx.appliedReview = appliedReview(project, recovery)
 
 		try {
+			if (task?.kind === 'return' || task?.kind === 'visual') {
+				const back = executionReturn(project, workId, task.executionId)
+				if (
+					!back ||
+					(task.kind === 'visual' &&
+						project.store.getAsset(workId, back.ref.target.id)?.revision !==
+							task.inputRef.assetRevision)
+				)
+					return { status: 'needs_attention', disposition: 'superseded' }
+			}
 			if (task?.kind === 'batch') {
 				const run = await runRework(stepCtx, task, signal)
 				if (run) return run
@@ -539,6 +554,13 @@ export class CrewWorkflowScheduler {
 		}
 	}
 
+	beforeSourceEdit(workId: string) {
+		return beforeSourceEdit(
+			{ project: this.getProject(workId), emit: (event) => this.emit(event) },
+			workId,
+		)
+	}
+
 	reviewPublication(workId: string, chapterId: string) {
 		const project = this.getProject(workId)
 		const chapter = project.store.getChapter(workId, chapterId)
@@ -574,14 +596,16 @@ export class CrewWorkflowScheduler {
 	private createStepContext(
 		project: DomainProject,
 		runtime: RoleSessionRuntime,
+		task?: ProductionDemand,
 	): StepExecutionContext {
+		const started = workflowHandoffs(project, task)
 		return {
 			project,
 			runtime,
 			assetPool: this.assetPool,
 			assetConcurrency: this.assetConcurrency,
 			options: this.options,
-			runRoleTurn: (turnInput) => this.runRoleTurn(turnInput),
+			runRoleTurn: (input) => this.runRoleTurn(input, () => started(input)),
 			emit: (event) => this.emit(event),
 		}
 	}
@@ -753,6 +777,7 @@ export class CrewWorkflowScheduler {
 
 	private async runRoleTurn(
 		input: StepRunRoleTurnInput,
+		onStarted?: () => void,
 	): Promise<RunRoleSessionResult> {
 		const {
 			project,
@@ -823,6 +848,7 @@ export class CrewWorkflowScheduler {
 			}
 
 			const assembled = assembleRoleSession({
+				onChildStarted: childHandoff(project, runtime, session.sessionId),
 				allowedTools:
 					input.proposalOnly || input.finishTurn ? [] : input.allowedTools,
 				role: session.role,
@@ -830,6 +856,11 @@ export class CrewWorkflowScheduler {
 				anchorId: session.anchorId,
 				context: {
 					...baseToolCtx,
+					// 只给直调的主视觉领槽。无章节的批内造型也会推断出定调步骤，但已由 runBatch 持槽。
+					manualImagePool:
+						input.stepId === 'first_chapter_visual'
+							? this.assetPool
+							: undefined,
 					project,
 					workId,
 					volumeId,
@@ -844,11 +875,12 @@ export class CrewWorkflowScheduler {
 				isPainterVariant,
 			})
 
-			const promptFor = (rolePrompt: string) =>
+			const promptFor = (rolePrompt: string, tools: typeof assembled.tools) =>
 				[
 					input.writing?.prefix,
 					input.preparation
-						? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。'
+						? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。' +
+							delegationPrompt(session.role, tools)
 						: rolePrompt,
 					input.systemAddendum,
 				]
@@ -880,14 +912,14 @@ export class CrewWorkflowScheduler {
 					: 0
 			input.verifyInput?.()
 			const result = await runtime.runSession({
+				onStarted,
 				taskId: input.taskId,
 				checkpoint: input.checkpoint,
-				sampling: input.writing?.sampling,
 				injectMessages: input.writing?.inject,
 				sessionId: session.sessionId,
 				model,
 				resolveNextModel,
-				systemPrompt: promptFor(assembled.systemPrompt),
+				systemPrompt: promptFor(assembled.systemPrompt, assembled.tools),
 				refreshRole: async () => {
 					const role = await assembled.refresh()
 					if (!role) return
@@ -896,7 +928,7 @@ export class CrewWorkflowScheduler {
 						role.tools.map((tool) => tool.name),
 					)
 					return {
-						systemPrompt: promptFor(role.systemPrompt),
+						systemPrompt: promptFor(role.systemPrompt, role.tools),
 						tools: role.tools,
 					}
 				},
@@ -912,6 +944,8 @@ export class CrewWorkflowScheduler {
 				inputHash: input.inputHash,
 				signal,
 			})
+			if (session.role === 'producer' || session.role === 'archivist')
+				retireStartedProposals(project, workId)
 			if (stepId === 'chapter_direct' && input.chapterId && !signal?.aborted)
 				verifyDirect(
 					project,

@@ -240,7 +240,6 @@ export async function prepareWriterExecution(
 			writing: revise
 				? {
 						prefix: '',
-						sampling: undefined,
 						inject: anchorReviewDraft(reviewDraft),
 					}
 				: undefined,

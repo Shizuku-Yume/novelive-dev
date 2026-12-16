@@ -1,4 +1,4 @@
-/* 右侧会话面板：392px 不透明 sunken 实底（同侧栏材质，无 backdrop、
+/* 右侧会话面板：默认 392px 可调宽 不透明 sunken 实底（同侧栏材质，无 backdrop、
    圆角外无遮罩）；最大化铺满同底色，内容限宽 --chat-max-content 居中；
    translateX 边缘滑入/滑出，不动 width/height。 */
 
@@ -57,10 +57,47 @@
 	padding: var(--space-5);
 }
 
-/* 常态下 100% < 820px 恒成立，等于无约束；最大化后内容收进 820px 居中 */
-.panel > * {
+/* 最大化后内容收进 820px 居中 */
+.panel > :not(.resize) {
 	width: min(100%, var(--chat-max-content));
 	margin-inline: auto;
+}
+
+.resize {
+	margin: 0;
+	border: 0;
+	position: absolute;
+	inset-block: var(--radius-shell);
+	left: calc(-1 * var(--space-px-6));
+	width: var(--space-3);
+	display: grid;
+	place-items: center;
+	cursor: ew-resize;
+	touch-action: none;
+	user-select: none;
+	-webkit-app-region: no-drag;
+}
+
+.resize::before {
+	content: "";
+	width: var(--space-px-3);
+	height: var(--space-px-44);
+	background: var(--color-outline);
+	border-radius: var(--radius-tag);
+	transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.resize:is(:hover, :focus-visible, :active)::before {
+	background: var(--color-primary);
+}
+
+.resize:focus-visible {
+	outline: none;
+}
+
+.resize:focus-visible::before {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
 }
 
 .enter {
