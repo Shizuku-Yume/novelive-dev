@@ -1,7 +1,7 @@
 # 51: 真实模型短篇、真书实跑与所有者签收包（W5、W6、W7）
 
 **Effort:** v8-rebuild
-**Blocked by:** 48, 50, 85, 86, 87, 88, 89, 90
+**Blocked by:** 48, 50, 85, 86, 87, 88, 89, 90, 91
 **Covers:** W1, W2, W3, W4, W5, W6, W7
 **Delivers:** 接收 `NL_REAL_BOOK` 的共享真实实跑入口
 **Files:** `.workflow/evidence/v8-rebuild/51/**`, `tests/e2e-real/**`（TXT 与 EPUB 各自从真实导入入口进入）, `.workflow/evidence/v8-rebuild/51/**`, `.workflow/evidence/v8-rebuild/51/**`（只写证据与评审包，不改产品代码；发现问题另开返工任务）
@@ -40,4 +40,4 @@
 - book9 完成：指定 EPUB 序章 27 段、5 场，119 笔请求与用量一致，6 张图片，15 个会话无命中，试玩推进 3 句并保存。88、89 已落地。
 
 - Check after: RC7 严格检查 1869 项、W2 25 项、Electron 默认 12 项、v8 98 项，含复审恢复 13 项；解包后返修、发布、试玩、进度回读完成。真实短篇为 RC2，指定样书为 RC5，RC7 另验离线模型。证据见 `51/owner-review.md`。
-- 90 已完成，两项跨步骤交接经 Oracle 定向复核。等待 W7 所有者签收，未归档、未推发布仓库。
+- RC7 未签收。91 按冻结原型校正界面与常用操作，替换界面对照和体验包后再交所有者。
