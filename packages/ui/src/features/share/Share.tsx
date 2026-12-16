@@ -240,13 +240,9 @@ function Export({
 										onChange={include}
 										label={t('附带原文')}
 									/>
-									<p>
-										{includeSource
-											? t('请确认你有权分享随包原文与素材。')
-											: t(
-													'默认仅分享可游玩内容和目录。请确认你有权分享原文与素材。',
-												)}
-									</p>
+									{includeSource && (
+										<p>{t('请确认你有权分享随包原文与素材。')}</p>
+									)}
 									<div className={s.flow}>
 										<strong>{t('导出位置')}</strong>
 										<div className={s.destination}>

@@ -161,11 +161,7 @@ export function General({
 						{t('更改')}
 					</Button>
 				</Row>
-				<Row
-					icon={Settings}
-					label={t('重置配置')}
-					description={t('恢复默认值，不删除作品。')}
-				>
+				<Row icon={Settings} label={t('重置配置')}>
 					<Restore
 						onReset={(c) => {
 							set(undefined)

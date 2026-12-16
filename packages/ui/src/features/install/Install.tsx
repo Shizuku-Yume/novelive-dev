@@ -424,31 +424,28 @@ export function Install({
 							]}
 						/>
 						{project ? (
-							<>
-								<div className={s.destination}>
-									<strong>{t('工程位置')}</strong>
-									<div className={s.lineup}>
-										<TextInput
-											aria-label={t('工程位置')}
-											value={folder}
-											title={folder}
-											className={s.fill}
-											disabled={busy}
-											onChange={setFolder}
-										/>
-										<IconButton
-											icon={FolderOpen}
-											disabled={busy}
-											label={t('选择文件夹')}
-											onClick={async () => {
-												const path = await destination()
-												if (path) setFolder(path)
-											}}
-										/>
-									</div>
+							<div className={s.destination}>
+								<strong>{t('工程位置')}</strong>
+								<div className={s.lineup}>
+									<TextInput
+										aria-label={t('工程位置')}
+										value={folder}
+										title={folder}
+										className={s.fill}
+										disabled={busy}
+										onChange={setFolder}
+									/>
+									<IconButton
+										icon={FolderOpen}
+										disabled={busy}
+										label={t('选择文件夹')}
+										onClick={async () => {
+											const path = await destination()
+											if (path) setFolder(path)
+										}}
+									/>
 								</div>
-								<p>{t('以完整目录创建新工程，不会修改原工程或已导入作品。')}</p>
-							</>
+							</div>
 						) : (
 							<>
 								<div className={s.lineup}>
@@ -472,7 +469,6 @@ export function Install({
 										{t('{{count}} 部作品', { count: updates })}
 									</p>
 								)}
-								<p>{t('新作品自动加入书库。只更新已勾选的作品，保留存档。')}</p>
 							</>
 						)}
 						{progress && (

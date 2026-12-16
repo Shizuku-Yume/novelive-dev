@@ -459,7 +459,6 @@ export function WorkAppearance({
 				<ListRow
 					leading={<Sparkles size={16} />}
 					title={t('自由创作')}
-					subtitle={t('不绑定画风参考，由制作组按作品氛围自由发挥。')}
 					selected={!reference}
 					trailing={
 						!reference ? (

@@ -100,7 +100,7 @@ function QueueRow({
 	const status = stopped ? t('已停止') : label[state]
 	const reasonText = reason && t(display(reason))
 	const rawDetail = unknown.length
-		? row.resumeAction === 'others' && t('未确认的请求不会重发。')
+		? null
 		: [
 				reasonText !== status && reasonText,
 				stopped && row.productionRequested && t('继续制作后执行'),

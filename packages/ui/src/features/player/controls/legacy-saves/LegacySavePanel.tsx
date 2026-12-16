@@ -192,9 +192,7 @@ export function LegacySavePanel({
 			{expanded && (
 				<>
 					<p className={styles.explanation}>
-						{t(
-							'这部作品已更新到新版本，这些存档无法在新版本中读取。删除它们不影响当前的阅读进度。',
-						)}
+						{t('这些存档无法在当前版本中读取。')}
 					</p>
 					{groups.map(({ version, saves }) => (
 						<section
@@ -257,7 +255,7 @@ export function LegacySavePanel({
 				<ConfirmBar
 					testId="delete-legacy"
 					message={t('删除这个存档？')}
-					detail={t('删除后无法恢复。删除旧版本的存档不影响当前的阅读进度。')}
+					detail={t('删除后无法恢复。')}
 					confirmLabel={t('删除')}
 					danger
 					busy={busy}
@@ -269,9 +267,7 @@ export function LegacySavePanel({
 			)}
 			{confirmAll && (
 				<ConfirmBar
-					message={t(
-						'确定要删除全部旧版本的存档吗？删除后无法恢复，但不影响当前的阅读进度。',
-					)}
+					message={t('确定要删除全部旧版本的存档吗？删除后无法恢复。')}
 					confirmLabel={t('全部删除')}
 					danger
 					busy={busy}

@@ -253,13 +253,10 @@ export function StudioDialog({
 				)}
 				{preview && (
 					<p data-testid="rework-preview">
-						{t(
-							'目标 {{count}} 项，后续影响 {{impact}} 项。确认前不会替换现有成果。',
-							{
-								count: preview.frozenTargets.length,
-								impact: preview.impact.length,
-							},
-						)}
+						{t('目标 {{count}} 项，后续影响 {{impact}} 项。', {
+							count: preview.frozenTargets.length,
+							impact: preview.impact.length,
+						})}
 					</p>
 				)}
 			</div>

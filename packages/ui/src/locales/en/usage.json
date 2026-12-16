@@ -33,6 +33,5 @@
 	"所选范围没有请求记录": "No requests in this range",
 	"调整筛选条件，或在制作后回来查看。": "Change your filters or check back after production.",
 	"前往书库": "Open library",
-	"跨章请求只计一次。未计入无法读取用量记录的工程。": "Cross-chapter requests count once. Projects with unreadable usage records are excluded.",
 	"未命名工程": "Untitled project"
 }

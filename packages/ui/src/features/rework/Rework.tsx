@@ -458,9 +458,6 @@ function Choose({
 						</div>
 					) : (
 						<>
-							<span className={s.muted}>
-								{t('共用图片仅画一次，采用前保留当前图。')}
-							</span>
 							<KvRow label={t('每张候选数')}>
 								<NumberInput
 									min={1}

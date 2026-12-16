@@ -43,7 +43,7 @@
 	"演出中": "Directing",
 	"画风": "Art style",
 	"目录": "Outline",
-	"目标 {{count}} 项，后续影响 {{impact}} 项。确认前不会替换现有成果。": "Targets: {{count}}. Downstream effects: {{impact}}. Current work stays until you approve.",
+	"目标 {{count}} 项，后续影响 {{impact}} 项。": "Targets: {{count}}. Downstream effects: {{impact}}.",
 	"空闲": "Idle",
 	"空闲 · {{count}}": "Idle · {{count}}",
 	"空闲成员（{{count}}）": "Idle crew ({{count}})",

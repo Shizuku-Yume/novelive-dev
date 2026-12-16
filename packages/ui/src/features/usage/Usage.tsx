@@ -412,9 +412,6 @@ function Usage({ go }: { go: (path: string) => void }) {
 								}
 							/>
 						)}
-						<p className={s.note}>
-							{t('跨章请求只计一次。未计入无法读取用量记录的工程。')}
-						</p>
 						{result.unreadableProjects.map((p) => (
 							<p className={s.note} key={p.projectId}>
 								{p.title ?? t('未命名工程')} ·{' '}

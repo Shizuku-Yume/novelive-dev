@@ -81,7 +81,6 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		}
 		await expect(usage).not.toContainText(/费用|金额|成本|价格|[$￥]/)
 		await expect(table).toContainText('雾港夜色')
-		await expect(usage).toContainText('未计入')
 		await expect(
 			usage.getByTestId('usage-chart').getByRole('button'),
 		).toHaveCount(7)

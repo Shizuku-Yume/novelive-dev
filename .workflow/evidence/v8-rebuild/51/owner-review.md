@@ -2,7 +2,9 @@
 
 状态：指定样书序章已发布并试玩，待所有者签收。开发仓库 `Shizuku-Yume/novelive-dev`；发布仓库未更新。路径相对本文件。
 
-当前体验包为 RC11：`apps/desktop/dist/Novelive-RC11-linux-x86_64.AppImage`。[校验和](../94/sha256.txt) · [操作结果](../94/checks.log) · [创作默认](../94/shots/scale-creation-2040-light.png) · [制作流程](../94/shots/scale-workflow-2040-light.png) · [打包版报告](../94/offline-smoke/txt-hE2YXh/report.json)。书库与画风库往返在空库、新建和删除后逐帧核对。打包版使用离线模型从导入到首章发布、试玩和进度保存，未向发布仓库推送。
+当前体验包为 RC12：`apps/desktop/dist/Novelive-RC12-linux-x86_64.AppImage`。[校验和](../95/sha256.txt) · [检查与已知问题](../95/checks.log) · [空用量页](../95/shots/empty-usage.png) · [默认导出](../95/shots/export-default.png) · [附带原文](../95/shots/export-1440-light.png) · [重试确认](../95/shots/g4-unknown-1440-light.png)。打包版核对用量和重置确认，未向发布仓库推送。
+
+RC11：[校验和](../94/sha256.txt) · [操作结果](../94/checks.log) · [创作默认](../94/shots/scale-creation-2040-light.png) · [制作流程](../94/shots/scale-workflow-2040-light.png) · [打包版报告](../94/offline-smoke/txt-hE2YXh/report.json)。
 
 RC10：[校验和](../93/sha256.txt) · [操作结果](../93/checks.log) · [实拍](../93/shots/) · [打包版报告](../93/offline-smoke/txt-0nTUW8/report.json)。
 

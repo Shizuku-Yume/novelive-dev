@@ -680,7 +680,7 @@ function Page({
 		const result = await prepare(at, doc, scenes)
 		if (result.conflict) compare(result.conflict)
 		else if (result.review) showReview(result.review)
-		else toast(t('没有差异，不会派发任务。'))
+		else toast(t('没有变化'))
 	}
 	async function confirm(choice?: Decision) {
 		if (!review) return
@@ -691,7 +691,7 @@ function Page({
 			choice,
 		})
 		if (!receipt.writes.length) {
-			setError(t('没有差异，不会派发任务。'))
+			setError(t('没有变化'))
 			return
 		}
 		applied(at)

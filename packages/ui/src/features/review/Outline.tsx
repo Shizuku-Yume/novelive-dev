@@ -651,9 +651,6 @@ export function Outline({
 													</Button>
 												)}
 											</div>
-											<span className={s.muted}>
-												{t('不参与改编的章节保留在原文中，只作制作参考。')}
-											</span>
 										</div>
 									</Card>
 								)}

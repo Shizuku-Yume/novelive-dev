@@ -141,7 +141,6 @@ export function ReferenceMode({ style, locked }: Props) {
 					]}
 				/>
 			</div>
-			<p>{t('作品包不含原图。即使使用原图，也需要确认至少一张样本。')}</p>
 		</div>
 	)
 }
@@ -192,7 +191,6 @@ export function Originals({
 					<FileDrop
 						title={t('上传参考图')}
 						testId="reference-files"
-						description={!ref && t('拖入图片后逐张检查分类，上传不等于入库。')}
 						disabled={disabled}
 						accept="image/png,image/jpeg,image/webp"
 						onFiles={(files) =>

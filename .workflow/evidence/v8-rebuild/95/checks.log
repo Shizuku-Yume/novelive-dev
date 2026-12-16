@@ -1,0 +1,26 @@
+RC12 · 界面提示
+pnpm typecheck / pnpm lint / pnpm check:boundaries / pnpm --filter @novelive/desktop package:linux: exit 0
+sha256sum -c sha256.txt: OK
+RC12 AppImage: isolated packaged profile, empty usage without footer
+RC12 AppImage: reset warning inside confirmation only; Escape cancelled
+Export: default / include source / exclude source: permission reminder hidden / visible / hidden
+Baseline and current catalog discrepancies identical (source locations normalized): 64
+usage, share, install, styles, rework, review, settings, player, studio, script, queue 23 changed keys × 4 languages in sync
+
+pnpm exec playwright test -c playwright.v8.config.ts （按文件与场景筛选）
+✓  1 tests/e2e-v8/usage-share-alerts.spec.ts:12:1 › C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本 (11.0s)
+✓  1 tests/e2e-v8/styles.spec.ts:67:1 › C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认、排除条件和手动试画 (13.2s)
+✓  1 tests/e2e-v8/install.spec.ts:44:1 › C41–44 S48 R:595、623 · 实包四种版本关系、勾选、迁移、卸载、另存 (8.5s)
+✓  1 tests/e2e-v8/settings-general.spec.ts:8:1 › R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位 (17.8s)
+✓  1 tests/e2e-v8/settings-crew.spec.ts:73:1 › C06–07,13,28–32 / B03–04 / R605–606 / S16–19,23 · 制作组、流程与作品设置 (20.8s)
+✓  1 tests/e2e-v8/player.spec.ts:410:1 › S47 R625 · 目录包不可玩，升级后查看和清理旧版存档 (17.3s)
+✓  1 tests/e2e-v8/script.spec.ts:6:1 › C16 / B10 / R617：文档编辑、独立字段合并、应用与可玩发布 (14.6s)
+✓  1 tests/e2e-v8/g4-queue.spec.ts:6:1 › G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源 (13.1s)
+✓  1 tests/e2e-v8/studio.spec.ts:9:1 › C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回执 (24.0s)
+✓  1 tests/e2e-v8/review.spec.ts:7:1 › 审阅与回看：目录、插图、画风、造型 (32.2s)
+✓  1 tests/e2e-v8/assets.spec.ts:6:1 › C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真实重画批次 (41.3s)
+✓  1 tests/e2e-v8/review-resume.spec.ts:480:2 › 89-fix：明确重做 (5.2s)
+
+既有问题：
+tests/unit/m5-locales.test.ts: 2 passed, 5 failed. 基线 55d65b36 与当前版本分别执行 collect() 并比较文案、命名空间、四语键和值、占位符。忽略源码行号后差异清单一致。
+tests/e2e-v8/journey-package.spec.ts:101：预期第 2 个 DOM 条目为「仅目录」，实际为第 3 章「含正文」。基线 Manifest.tsx:96 按含正文、仅目录分组；该场景含正文为第 1、3 章，仅目录为第 2 章。该用例未到后续安装步骤。

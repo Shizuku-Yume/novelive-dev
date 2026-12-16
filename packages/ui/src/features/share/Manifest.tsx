@@ -1,10 +1,5 @@
 import type { Release } from '@novelive/creator/contract'
-import {
-	ArrowUpRight,
-	ChevronDown,
-	ChevronRight,
-	CircleCheck,
-} from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { display } from '../../format/display'
@@ -178,41 +173,29 @@ export function Manifest({
 	const covers = new Map(library.map((w) => [w.workId, w.coverUrl]))
 	return (
 		<div className={s.package}>
-			<Card className={s.sectionBody} padding="none">
-				{manifest.warnings.length ? (
-					<>
-						<h2>{t('导出前检查')}</h2>
-						{manifest.warnings.map((w, i) => (
-							<div
-								key={[w.workId, w.chapterId, w.assetId, w.reason].join(':')}
-								className={s.inlineGroup}
+			{manifest.warnings.length > 0 && (
+				<Card className={s.sectionBody} padding="none">
+					<h2>{t('导出前检查')}</h2>
+					{manifest.warnings.map((w, i) => (
+						<div
+							key={[w.workId, w.chapterId, w.assetId, w.reason].join(':')}
+							className={s.inlineGroup}
+						>
+							<StatusWord tone="warning">{names[w.reason]}</StatusWord>
+							<Button
+								variant="unstyled"
+								className={s.warning}
+								onClick={() => visit(w)}
 							>
-								<StatusWord tone="warning">{names[w.reason]}</StatusWord>
-								<Button
-									variant="unstyled"
-									className={s.warning}
-									onClick={() => visit(w)}
-								>
-									<span>
-										{display(w.title, t('查看第 {{n}} 项', { n: i + 1 }))}
-									</span>
-									<ArrowUpRight
-										size={16}
-										strokeWidth={1.8}
-										aria-hidden="true"
-									/>
-								</Button>
-							</div>
-						))}
-					</>
-				) : (
-					<div className={s.inlineGroup}>
-						<CircleCheck size={20} strokeWidth={1.8} aria-hidden="true" />
-						<strong className={s.grow}>{t('导出检查通过')}</strong>
-						<p>{t('没有缺失、过期或占位素材。')}</p>
-					</div>
-				)}
-			</Card>
+								<span>
+									{display(w.title, t('查看第 {{n}} 项', { n: i + 1 }))}
+								</span>
+								<ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" />
+							</Button>
+						</div>
+					))}
+				</Card>
+			)}
 			<Card className={s.sectionBody} padding="none">
 				<div className={s.spread}>
 					<h2>{t('作品包预览')}</h2>

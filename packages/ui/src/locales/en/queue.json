@@ -38,7 +38,6 @@
 	"将先核对交付凭据。若仍无法确认，重发请求可能重复计费。": "We’ll check the delivery receipt first. If delivery is still unconfirmed, resending the request may incur a second charge.",
 	"确认重试": "Confirm retry",
 	"中止当前制作，保留成果，原作品回到队列": "Stop the current work and return it to the queue, keeping completed results.",
-	"未确认的请求不会重发。": "Unconfirmed requests won’t be sent again.",
 	"继续其他任务": "Resume other tasks",
 	"优先制作": "Prioritize",
 	"取消优先": "Remove priority"

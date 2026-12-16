@@ -134,7 +134,6 @@ export function Trial({
 						</Button>
 					</div>
 				</div>
-				<p>{t('试画可跳过。结果不会进入样本，也不影响入库。')}</p>
 			</div>
 			<div className={s.history}>
 				<h3>{t('试画结果')}</h3>

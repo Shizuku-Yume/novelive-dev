@@ -399,7 +399,7 @@ export function Apply({
 							</section>
 						)
 					})}
-					{!impact.diff.length && <p>{t('没有差异，不会派发任务。')}</p>}
+					{!impact.diff.length && <p>{t('没有变化')}</p>}
 				</ReadingColumn>
 			</Pane>
 			<Pane width={active ? 420 : 340}>
