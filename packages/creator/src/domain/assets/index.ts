@@ -59,7 +59,13 @@ export {
 	replaceAssetWithLocalUpload,
 	writeAssetPlaceholder,
 } from './store'
-export { primaryStyle } from './style'
+export {
+	bindWorkStyleLoader,
+	primaryStyle,
+	resolveWorkImageStyle,
+	type WorkStyleLoader,
+	workVisualIdea,
+} from './style'
 export {
 	convertToStandardWebp,
 	DomainAssetError,

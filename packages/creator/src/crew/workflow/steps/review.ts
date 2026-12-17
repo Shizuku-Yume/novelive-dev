@@ -1,3 +1,4 @@
+import { continuationExecutionIds } from '../../../agent-runtime'
 import { anchorDisplayLabel } from '../../../domain/assets'
 import type { ChapterRecord, DomainProject } from '../../../domain/project'
 import { withChapterWriteLock } from '../../../domain/script'
@@ -54,7 +55,7 @@ export function extractLatestReviewVerdict(
 	let returned: ReviewReturnToWriterDetails | undefined
 	const downstream = new Set<string>()
 	const entries = project.store.listSessionEntries(reviewerSessionId)
-	// 包括复用在内，只读最后一次实际审稿执行的回执；不能借上一轮的退回单。
+	// 只认最后一轮及它实际接续的回执，不能借上一轮的退回单。
 	const executionId = entries.findLast(
 		(entry) =>
 			entry.seq > sinceSeq &&
@@ -62,11 +63,12 @@ export function extractLatestReviewVerdict(
 			entry.actor === 'assistant',
 	)?.executionId
 	if (!executionId) return undefined
+	const turn = continuationExecutionIds(project, reviewerSessionId, executionId)
 
 	for (const entry of entries) {
 		if (
-			entry.seq <= sinceSeq ||
-			entry.executionId !== executionId ||
+			!entry.executionId ||
+			!turn.has(entry.executionId) ||
 			entry.kind !== 'tool'
 		)
 			continue
@@ -386,6 +388,11 @@ export const reviewStepExecutor: StepExecutor = {
 						chapterId,
 						reviewResult.reused ? 0 : sinceSeq,
 					)
+					if (!outcome)
+						ctx.project.store.setSessionInputHash(
+							reviewerSession.sessionId,
+							null,
+						)
 					if (outcome?.verdict !== 'pass') return { outcome }
 					const result = finishReview(reviewed, reviewResult.reused)
 					if (

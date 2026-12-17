@@ -604,7 +604,7 @@ it('S19 自定义检查未明确给出结论则按本步重试，上限后不发
 		expect(status(p, first.stepId)).toBe('failed')
 	}))
 
-for (const verdict of ['missing', 'revise', 'pass'] as const)
+for (const verdict of ['missing', 'revise', 'pass', '补交'] as const)
 	it('C28 零次返修仍执行一次审稿，按本轮实交结论判定：' + verdict, () =>
 		replayScenario(
 			async (h, p) => {
@@ -619,25 +619,28 @@ for (const verdict of ['missing', 'revise', 'pass'] as const)
 				const input = h.requests.filter((raw) =>
 					lastText(raw).includes('第 1 轮审校'),
 				)
-				expect(input).toHaveLength(verdict === 'pass' ? 2 : 1)
+				const approved = verdict === 'pass' || verdict === '补交'
+				expect(input).toHaveLength(approved ? 2 : 1)
 				expect(lastText(input[0])).toContain('计划共 1 轮')
 				expect(status(p, 'chapter_review')).toBe(
-					verdict === 'pass' ? 'completed' : 'failed',
+					approved ? 'completed' : 'failed',
 				)
-				expect(p.store.getChapter(workId, chapterId)?.published).toBe(
-					verdict === 'pass',
-				)
+				expect(p.store.getChapter(workId, chapterId)?.published).toBe(approved)
 			},
 			() => ({
 				offlineTurn(_n, raw) {
 					const prompt = lastText(raw)
-					if (prompt.includes('轮审校') && verdict !== 'missing')
+					if (
+						verdict === '补交'
+							? prompt.includes('调用 review_submit 补交')
+							: prompt.includes('轮审校') && verdict !== 'missing'
+					)
 						return kernelSseTurn('核实本章。', [
 							{
 								name: 'review_submit',
 								args: {
 									chapterId: prompt.includes('ch-2') ? 'ch-2' : chapterId,
-									verdict,
+									verdict: verdict === '补交' ? 'pass' : verdict,
 									summary: '已与原文核对。',
 									issues: [],
 								},

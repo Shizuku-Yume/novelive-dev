@@ -101,7 +101,9 @@ export async function executeImage(
 		let retryFeedback: string | undefined
 		let lastFailureReason = '出图或视觉验收未通过，请检查并重新生成。'
 
+		let attempted = 0
 		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+			attempted = attempt
 			if (signal?.aborted) {
 				return {
 					assetId: task.assetId,
@@ -192,6 +194,12 @@ export async function executeImage(
 			}
 
 			if (!paintOutcome.ok) {
+				// 无效图片不是暂时故障；直接按本章策略处理，不原样重发。
+				if (paintOutcome.invalidImage) {
+					lastFailureReason =
+						paintOutcome.errorMessage ?? '图片服务未接受这张图。'
+					break
+				}
 				if (paintOutcome.requestUncertain || paintOutcome.retryExhausted) {
 					return {
 						assetId: task.assetId,
@@ -667,7 +675,7 @@ export async function executeImage(
 				kind: task.kind,
 				status: 'aborted' as const,
 				needsAttention: false,
-				attempts: maxAttempts,
+				attempts: attempted,
 				baseAssetId: task.baseAssetId,
 				painterSessionId: painterSession.sessionId,
 				supervisorSessionId: supervisorSession.sessionId,
@@ -680,7 +688,7 @@ export async function executeImage(
 				kind: task.kind,
 				status: 'needs_attention',
 				needsAttention: true,
-				attempts: maxAttempts,
+				attempts: attempted,
 				lastFeedback: lastFailureReason,
 				painterSessionId: painterSession.sessionId,
 				supervisorSessionId: supervisorSession.sessionId,
@@ -692,8 +700,8 @@ export async function executeImage(
 			task,
 			painterSession,
 			assetLabel,
-			attempts: maxAttempts,
-			maxAttempts,
+			attempts: attempted,
+			maxAttempts: attempted === maxAttempts ? maxAttempts : undefined,
 			reason: lastFailureReason,
 			signal,
 		})

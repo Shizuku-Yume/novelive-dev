@@ -13,6 +13,7 @@ import {
 	defineCrewTool,
 	isContentPolicyMessage,
 	sanitizeCardText,
+	sanitizeUserFacingError,
 	type UiCard,
 } from '../../../agent-runtime'
 import type { ContentRef } from '../../../contract/refs'
@@ -28,7 +29,9 @@ import {
 	listAssetReferences,
 	primaryStyle,
 	registerPainterCandidate,
+	resolveWorkImageStyle,
 	trackImageRequest,
+	workVisualIdea,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
 import {
@@ -41,7 +44,7 @@ import {
 import { type AssetKind, DomainProjectError } from '../../../domain/project'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
-import { artError, translateArtError } from './errors'
+import { artError } from './errors'
 import {
 	defaultAssetFilePath,
 	manualPaintBase,
@@ -109,6 +112,7 @@ interface ArtPaintDetails {
 	unsupported?: boolean
 	requestUncertain?: boolean
 	retryExhausted?: boolean
+	invalidImage?: boolean
 	localDeliveryPending?: boolean
 	issue?: string
 	referenceCount: number
@@ -136,7 +140,8 @@ function selectStyleRefsForKind(
 	const matching = wantedAssetType
 		? refs.filter((ref) => !ref.assetType || ref.assetType === wantedAssetType)
 		: refs
-	const pool = matching.length > 0 ? matching : refs
+	const pool =
+		matching.length || style?.source?.kind === 'library' ? matching : refs
 
 	// 主视觉优先作为第一张风格参考，其余补充风格参考紧随其后（默认最多 3 张：主视觉 + 2 张补充参考）
 	const sorted = [...pool].sort((a, b) => {
@@ -406,7 +411,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				resolvedLocationId = params.locationId
 			}
 
-			const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
+			const scope = workScope(ctx)
+			const bible = await resolveInheritedBible(ctx.project, scope)
 			const snapshot: StyleSnapshot | undefined = frozen?.styleSnapshotRef
 				? JSON.parse(
 						(await readFrozenBytes(ctx, frozen.styleSnapshotRef)).toString(
@@ -414,9 +420,22 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						),
 					)
 				: undefined
-			const styleEntry = snapshot
+			// 旧作品导入时只记下库 ID。用户明确重试主视觉时，补齐原来漏掉的样本。
+			const missingSelection =
+				retry &&
+				params.kind === 'main-visual' &&
+				snapshot &&
+				!snapshot.references.length &&
+				!snapshot.style?.source &&
+				workVisualIdea(ctx.project, ctx.workId)?.styleId
+			const useSnapshot = snapshot && !missingSelection
+			const styleEntry = useSnapshot
 				? (snapshot.style ?? undefined)
-				: bible.style[0]
+				: await resolveWorkImageStyle(
+						ctx.project,
+						scope,
+						snapshot?.style ?? bible.style[0],
+					)
 			const styleRef = snapshot
 				? (frozen?.styleRef ?? null)
 				: params.kind === 'main-visual'
@@ -529,7 +548,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				}
 			}
 			if (!derived) {
-				if (snapshot) {
+				if (useSnapshot) {
 					const sources = selectStyleRefsForKind(
 						styleEntry,
 						params.kind,
@@ -564,9 +583,17 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					)
 					for (const ref of styleRefs) {
 						const bytes = await readOptionalProjectBytes(ctx.project, ref.path)
-						if (bytes) {
-							assembledRefs.push({ ...ref, bytes })
-						}
+						if (bytes) assembledRefs.push({ ...ref, bytes })
+						else if (styleEntry?.source?.kind === 'library')
+							return artError<ArtPaintDetails>(
+								'作品的画风样本缺失，请在作品设置中重新选择画风。',
+								{
+									assetId: params.assetId,
+									checkPassed: false,
+									referenceCount: 0,
+									retryExhausted: true,
+								},
+							)
 					}
 				}
 				if (
@@ -807,7 +834,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				try {
 					const imageInput: Omit<
 						ArtImageRenderRequest,
-						'onAccepted' | 'onRefusal' | 'onRefusedRetry'
+						'onAccepted' | 'onRefusal' | 'onRefusedRetry' | 'onUncertainRetry'
 					> = {
 						requestKey: activeRequest.requestKey,
 						checkpoint: async (image) => {
@@ -865,23 +892,31 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						if (!fresh)
 							throw new DomainProjectError('conflict', '缺少本次绘图请求。')
 						let generating = fresh
+						const restart = (message: string, uncertain: boolean) => {
+							generating = ctx.project.store.runInTransaction(() => {
+								generating.interrupt(message)
+								if (uncertain) generating.allowImageReplay()
+								const next = startRequest(generating.requestKey)
+								track(next.requestKey)
+								return next
+							})
+							fresh = generating
+							activeRequest = generating
+							return generating.requestKey
+						}
 						rendered = await ctx.imageEngine.renderImage({
 							...imageInput,
 							onAccepted: (providerRef) => generating.accept(providerRef),
 							onRefusal: () => generating.reject(),
-							onRefusedRetry: () => {
-								const previous = generating.requestKey
-								generating.reject()
-								generating.interrupt('图片服务明确限流，未受理绘制。')
-								generating = startRequest(previous)
-								fresh = generating
-								activeRequest = generating
-								track(generating.requestKey)
-								return generating.requestKey
-							},
+							onRefusedRetry: (message) => restart(message, false),
+							onUncertainRetry: (message) => restart(message, true),
 						})
 					}
 				} catch (error) {
+					if (signal?.aborted) {
+						activeRequest.interrupt('绘图已停止，未核实的请求需先核对结果。')
+						throw error
+					}
 					const rawMessage =
 						error instanceof Error ? error.message : String(error)
 					const knownPolicy = isContentPolicyMessage(rawMessage)
@@ -891,7 +926,13 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							error.code !== 'network_error')
 					)
 						fresh?.reject()
-					activeRequest.interrupt('图片请求未交付')
+					const diagnostic =
+						error instanceof AgentRuntimeError
+							? sanitizeUserFacingError(error, '图片请求未交付。')
+							: undefined
+					activeRequest.interrupt(
+						diagnostic ? `绘图：${diagnostic}` : '图片请求未交付。',
+					)
 					if (knownPolicy) {
 						return {
 							content: [
@@ -919,41 +960,43 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							targetRevision,
 							activeRequest.requestKey,
 						)?.available
-					)
-						return artError<ArtPaintDetails>(
-							'已保留这次绘图结果，可继续下载或处理，不会重新生成。',
-							{
-								assetId: params.assetId,
-								checkPassed: false,
-								localDeliveryPending: true,
-								referenceCount: assembledRefs.length,
-							},
-						)
+					) {
+						const message =
+							(diagnostic ?? '') +
+							'已保留这次绘图结果，可继续下载或处理，不会重新生成。'
+						return artError<ArtPaintDetails>(message, {
+							assetId: params.assetId,
+							checkPassed: false,
+							localDeliveryPending: true,
+							errorMessage: message,
+							referenceCount: assembledRefs.length,
+						})
+					}
 					const requestUncertain =
 						!(error instanceof AgentRuntimeError) ||
 						error.code === 'network_error'
 					if (requestUncertain) {
 						return artError<ArtPaintDetails>(
-							'图片请求结果尚未核实，请在确认后再处理。',
+							diagnostic ??
+								'还没收到图片，无法确认服务商是否已出图。请到制作队列核对。',
 							{
 								assetId: params.assetId,
 								checkPassed: false,
 								requestUncertain: true,
+								errorMessage: diagnostic,
 								referenceCount: assembledRefs.length,
 							},
 						)
 					}
-					const errMsg = translateArtError(
-						error,
-						'调用生图模型失败，请稍后重试或检查模型配置。',
-					)
+					const errMsg = diagnostic ?? '调用生图模型失败。'
 					return artError<ArtPaintDetails>(errMsg, {
 						assetId: params.assetId,
 						checkPassed: false,
 						issue: errMsg,
+						errorMessage: diagnostic,
+						invalidImage: error.code === 'invalid_output',
 						retryExhausted:
-							error instanceof AgentRuntimeError &&
-							error.code === 'rate_limited',
+							!error.structured.retryable || error.code === 'rate_limited',
 						referenceCount: assembledRefs.length,
 					})
 				}
@@ -961,28 +1004,21 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				signal?.throwIfAborted()
 				if (rendered.refusal) {
 					activeRequest.deliver('refused')
-					return {
-						content: [
-							{
-								type: 'text',
-								text: `资产「${params.assetId}」触发内容审核拒绝，需由美术总监提交降敏确认提案并经创作者同意后再重绘。`,
-							},
-						],
-						details: {
+					const cause = sanitizeUserFacingError(
+						rendered.refusalReason,
+						'图片触发内容审核拒绝。',
+					)
+					return artError<ArtPaintDetails>(
+						`${cause}需由美术总监提交降敏方案并经创作者确认后再重绘。`,
+						{
 							assetId: params.assetId,
 							checkPassed: false,
 							desensitizationRequired: true,
-							issue: rendered.refusalReason
-								? translateArtError(
-										rendered.refusalReason,
-										'触发内容审核拒绝，需要创作者确认降敏调整。',
-									)
-								: '触发内容审核拒绝，需要创作者确认降敏调整。',
+							issue: cause,
 							referenceCount: assembledRefs.length,
-							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」触发内容审核拒绝，需提交降敏确认提案并经创作者同意后再重绘。`,
+							errorMessage: `${cause}需提交降敏方案并经创作者确认后再重绘。`,
 						},
-						isError: true,
-					}
+					)
 				}
 
 				let workingBytes = rendered.bytes
@@ -1138,7 +1174,11 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					status: details?.desensitizationRequired ? 'warning' : 'error',
 					title: details?.desensitizationRequired
 						? '需要降敏确认'
-						: '资产绘制未通过',
+						: details?.requestUncertain
+							? '未收到绘图结果'
+							: details?.localDeliveryPending
+								? '绘图结果待处理'
+								: '资产绘制未通过',
 					summary: sanitizeCardText(
 						details?.errorMessage ?? '出图或技术校验未能完成。',
 					),

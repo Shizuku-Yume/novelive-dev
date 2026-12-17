@@ -63,7 +63,8 @@ export interface ArtImageRenderRequest {
 	requestKey: string
 	onAccepted(providerRef: string): void
 	onRefusal?(): void
-	onRefusedRetry?(): string
+	onRefusedRetry?(message: string): string
+	onUncertainRetry?(message: string): string
 	resumeImage?: never
 	checkpoint?(image: { url: string } | { bytes: Buffer }): Promise<void>
 	prompt: string
@@ -82,12 +83,17 @@ export interface ArtImageRenderRequest {
 
 type ArtImageResumeRequest = Omit<
 	ArtImageRenderRequest,
-	'resumeImage' | 'onAccepted' | 'onRefusal' | 'onRefusedRetry'
+	| 'resumeImage'
+	| 'onAccepted'
+	| 'onRefusal'
+	| 'onRefusedRetry'
+	| 'onUncertainRetry'
 > & {
 	resumeImage: { url: string } | { bytes: Buffer }
 	onAccepted?: never
 	onRefusal?: never
 	onRefusedRetry?: never
+	onUncertainRetry?: never
 }
 
 export interface ArtImageRenderResult {

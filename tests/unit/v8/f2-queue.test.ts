@@ -80,8 +80,11 @@ it.each(['原步骤', '已交付的画师子执行', '旧工程缺少父标记',
 	async (history) => {
 		let images: string[] = []
 		let verifications = 0
+		const steer = '主视觉 main_visual 请保留桥边灯光。'
+		let harness: Harness
 		await replayScenario(
 			async (h, p) => {
+				harness = h
 				await visualPlan(h)
 				const initial = await start(h)
 				const db = p.database
@@ -130,16 +133,32 @@ it.each(['原步骤', '已交付的画师子执行', '旧工程缺少父标记',
 						reason: 'no_receipt',
 					}),
 				])
+				const painter = db
+					.prepare(`SELECT execution_id,status,interrupt_reason FROM task_execution
+					WHERE session_id=? AND json_extract(input_ref,'$.productionExecutionId')=?
+					AND execution_id<>?`)
+					.get(point.sessionId, parent, point.executionId)
+				expect(painter).toMatchObject({
+					status: 'interrupted',
+					interrupt_reason: 'art_paint_terminal',
+				})
+				expect(
+					h.requests.filter((body) =>
+						JSON.parse(body).tools?.some(
+							(tool: { function: { name: string } }) =>
+								tool.function.name === 'art_paint',
+						),
+					),
+				).toHaveLength(1)
 				// 仅构造旧库留下的归属形态。父制作、画师回合和图像请求均来自真实调度。
 				if (history === '已交付的画师子执行') {
-					const turn = db
-						.prepare(`SELECT execution_id FROM task_execution WHERE session_id=? AND status='delivered'
-					AND json_extract(input_ref,'$.productionExecutionId')=?`)
-						.get(point.sessionId, parent)
-					if (!turn) throw new Error('画师回合没有交付')
+					if (!painter) throw new Error('缺少画师回合')
+					db.prepare(
+						"UPDATE task_execution SET status='delivered',finished_at=? WHERE execution_id=?",
+					).run(Date.now(), painter.execution_id)
 					db.prepare(
 						"UPDATE task_execution SET input_ref=json_set(input_ref,'$.productionExecutionId',?) WHERE execution_id=?",
-					).run(turn.execution_id, point.executionId)
+					).run(painter.execution_id, point.executionId)
 					db.prepare(
 						`UPDATE crew_item SET actions='["review"]',owner_route=json_set(owner_route,'$.view','session'),blocking_scope='none' WHERE item_id=?`,
 					).run(point.requestKey)
@@ -196,6 +215,7 @@ it.each(['原步骤', '已交付的画师子执行', '旧工程缺少父标记',
 				])
 				await h.idle()
 				expect(images).toHaveLength(2)
+				if (history === '原步骤') expect(h.requests[sent]).toContain(steer)
 				expect(store.get(parent).status).toBe('resumed')
 				expect(store.get(String(step()?.execution_id)).resumesExecutionId).toBe(
 					parent,
@@ -231,7 +251,23 @@ it.each(['原步骤', '已交付的画师子执行', '旧工程缺少父标记',
 					mode,
 					() => 'draw',
 					async () => {
-						if (images.length === 1) throw new Error('断网，未收到凭据。')
+						if (images.length !== 1) return
+						if (history === '原步骤') {
+							const session = p.store
+								.listSessions(workId)
+								.find(
+									(row) => row.role === 'painter' && row.status === 'running',
+								)
+							if (!session) throw new Error('缺少正在作画的会话')
+							const reply = await harness.call('session.send', {
+								workId,
+								sessionId: session.sessionId,
+								mode: 'steer',
+								text: steer,
+							})
+							expect(reply.mode).toBe('steered')
+						}
+						throw new Error('断网，未收到凭据。')
 					},
 				)
 				images = transport.requests

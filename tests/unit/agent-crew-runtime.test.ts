@@ -1152,11 +1152,17 @@ describe('agent-crew runtime layer', () => {
 										status === 503
 											? 'Service unavailable'
 											: status === 429
-												? 'Too many requests'
+												? 'Quota exceeded'
 												: 'Unauthorized',
 								},
 							}),
-							{ status, headers: { 'content-type': 'application/json' } },
+							{
+								status,
+								headers: {
+									'content-type': 'application/json',
+									...(status === 429 ? { 'retry-after': '1' } : {}),
+								},
+							},
 						),
 				)
 				const count = status === 401 || status === 403 ? 1 : 3
