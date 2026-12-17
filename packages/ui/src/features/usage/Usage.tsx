@@ -315,6 +315,11 @@ function Usage({ go }: { go: (path: string) => void }) {
 									value: number.format(metricValue(result.totals, id)),
 								}))}
 							/>
+							{result.records.some(({ usage }) => usage.unreported) && (
+								<StatusWord>
+									{t('部分请求未返回用量，已计入调用次数。')}
+								</StatusWord>
+							)}
 							<div className={s.tools}>
 								<h2>{metrics[metric]}</h2>
 								{workId && (

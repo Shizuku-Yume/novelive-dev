@@ -51,6 +51,9 @@ type Entry = { message: string; hint?: string; countMessage?: string }
 
 // 新增 kind/code 时此处会类型报错，必须补上本地化文案。
 const table: Record<AnyCode, Entry> = {
+	image_delivery_unknown: {
+		message: msg('未收到图片，服务商可能已经生成。再次发送可能重复计费。'),
+	},
 	// 模型错误（issueKinds）
 	network: { message: msg('无法连接模型服务，请检查网络后重试。') },
 	rate_limited: { message: msg('模型请求过于频繁，请稍后再试或降低并发数。') },
@@ -410,14 +413,7 @@ export function humanizeError(input: unknown): HumanizedError {
 			detail
 		) {
 			const message = modelIdleMessage(detail)
-			if (message) {
-				return {
-					message,
-					hint: t('请先核对服务商记录和用量，再决定是否重新生成。', {
-						ns: 'sessions',
-					}),
-				}
-			}
+			if (message) return { message }
 		}
 		if (typeof record.kind === 'string') {
 			// 制作章节 issue 的形状是 {kind, detail}，detail 就是抛出时的

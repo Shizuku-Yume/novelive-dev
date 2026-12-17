@@ -11,7 +11,9 @@ import {
 	writeFile,
 } from 'node:fs/promises'
 import { join } from 'node:path'
+import { legacySaveGroups, workProgress } from '@novelive/creator/contract'
 import {
+	corruptProgressMarker,
 	type LegacySaveGroup,
 	type PlaybackBeat,
 	type ProgressMigrationInput,
@@ -29,6 +31,21 @@ import sharp from 'sharp'
 import { isFsError } from '../main/fs-error'
 
 type ProgressFile = WorkProgress & { legacySaves?: readonly LegacySaveGroup[] }
+
+function parseProgress(raw: string): ProgressMigrationResult {
+	let file: ProgressFile
+	try {
+		file = JSON.parse(raw) as ProgressFile
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) throw error
+		throw new Error(corruptProgressMarker)
+	}
+	if (!file || typeof file !== 'object') throw new Error(corruptProgressMarker)
+	const { legacySaves = [], ...progress } = file
+	if (!workProgress.check(progress) || !legacySaveGroups.check(legacySaves))
+		throw new Error(corruptProgressMarker)
+	return { progress, legacySaves }
+}
 type StoredMigration = Omit<
 	ProgressMigrationInput,
 	'positions' | 'progress' | 'legacySaves'
@@ -97,14 +114,41 @@ export class FileProgressStore implements ProgressStore {
 
 	private async read(workId: string): Promise<ProgressMigrationResult | null> {
 		try {
-			const { legacySaves = [], ...progress } = JSON.parse(
+			return parseProgress(
 				await readFile(join(this.directory(workId), 'progress.json'), 'utf8'),
-			) as ProgressFile
-			return { progress, legacySaves }
+			)
 		} catch (error) {
 			if (isFsError(error, 'ENOENT')) return null
 			throw error
 		}
+	}
+
+	rebuild(workId: string): Promise<void> {
+		return this.enqueueWrite(workId, async () => {
+			const directory = this.directory(workId)
+			const original = await readFile(join(directory, 'progress.json'))
+			try {
+				parseProgress(original.toString('utf8'))
+				throw new Error('Progress no longer needs rebuilding')
+			} catch (error) {
+				if (
+					!(error instanceof Error) ||
+					error.message !== corruptProgressMarker
+				)
+					throw error
+			}
+			await writeFile(
+				join(directory, `progress-corrupt-${randomUUID()}.json`),
+				original,
+				{
+					flag: 'wx',
+				},
+			)
+			await this.write(workId, {
+				progress: { mainline: null, read: [], saves: [] },
+				legacySaves: [],
+			})
+		})
 	}
 
 	private async write(

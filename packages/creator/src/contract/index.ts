@@ -62,6 +62,7 @@ export * from './outline'
 export {
 	type DesktopProgressApi,
 	installedProgressKey,
+	legacySaveGroups,
 	playerProgressRequest,
 	workProgress,
 	workProgressSchema,

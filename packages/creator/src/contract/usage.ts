@@ -29,6 +29,7 @@ const counters = {
 
 export const productionUsageSchema = obj({
 	...counters,
+	unreported: opt(lit(true)),
 	requestKey: text,
 	kind: oneOf(['text', 'image']),
 	link: workVolumeLinkSchema,

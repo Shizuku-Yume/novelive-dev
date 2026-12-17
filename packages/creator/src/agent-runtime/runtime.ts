@@ -32,7 +32,7 @@ import {
 } from '../domain/project'
 import { assertParentSession, isChildSession } from '../domain/sessions'
 import type { BoundTextModel } from '../models'
-import { beginCrewUsage, type UsageReceipt } from '../usage'
+import { beginCrewUsage, usageConnections } from '../usage'
 import { childRunner } from './children'
 import { createCoreStreamFn, sumUsage } from './core-runner'
 import {
@@ -71,6 +71,8 @@ import {
 	type RoleSummarySnapshot,
 	type RoleSummaryStatus,
 } from './stream-bus'
+
+import { recoverTextStream } from './text-recovery'
 
 export interface ModelSwapTarget {
 	model: BoundTextModel
@@ -493,17 +495,64 @@ export class RoleSessionRuntime {
 			)
 		}
 
+		const executions = new ExecutionStore(this.project)
+		const previous = options.resumeExecutionId
+			? executions.get(options.resumeExecutionId)
+			: undefined
+		const entries =
+			previous &&
+			options.prompt === undefined &&
+			options.initialMessages === undefined
+				? this.project.store.listSessionEntries(options.sessionId)
+				: undefined
+		if (entries && previous) {
+			// 插话先落库，回答后落库。只在模型上下文里把未消费的输入移到回答之后。
+			const end = entries.findLastIndex((e) => e.entryId === previous.resultRef)
+			const answer = entries[end]
+			const through = answer?.content.inputThroughSeq
+			if (typeof through === 'number') {
+				const pending = entries.findIndex(
+					(e) =>
+						e.seq > through &&
+						e.seq < answer.seq &&
+						e.taskId === previous.taskId &&
+						e.actor === 'user' &&
+						(e.effectiveAt === 'next_turn' || e.effectiveAt === 'after_turn'),
+				)
+				if (pending !== -1) {
+					entries.splice(end, 1)
+					entries.splice(pending, 0, answer)
+				}
+			}
+		}
 		const historyMessages =
 			options.initialMessages ??
-			(await loadSessionMessages(this.project, options.sessionId))
-		if (options.resumeExecutionId) {
-			// 失败消息留在时间线，不把未交付的助手尾句当作模型回答。
-			const last = historyMessages.at(-1)
-			if (
-				last?.role === 'assistant' &&
-				(last.stopReason === 'error' || last.stopReason === 'aborted')
-			)
+			(await loadSessionMessages(this.project, entries ?? options.sessionId))
+		if (previous) {
+			// 失败记录只留在时间线，不能成为 pi.continue 的最后一条回复。
+			while (true) {
+				const tail = historyMessages.at(-1)
+				if (
+					tail?.role !== 'assistant' ||
+					(tail.stopReason !== 'error' && tail.stopReason !== 'aborted')
+				)
+					break
 				historyMessages.pop()
+			}
+			if (
+				entries &&
+				(historyMessages.at(-1)?.role === 'assistant' ||
+					(previous.interruptReason === 'aborted' && !options.executionId))
+			) {
+				throw new AgentRuntimeError({
+					code: 'invalid_state',
+					title: '没有待继续的会话消息',
+					message: '当前会话没有可继续的输入。',
+					suggestion: '请发送一条新消息。',
+					actions: ['none'],
+					retryable: false,
+				})
+			}
 		}
 
 		if (options.signal?.aborted) {
@@ -518,7 +567,6 @@ export class RoleSessionRuntime {
 		}
 
 		const generation = this.registry.nextGeneration(options.sessionId)
-		const executions = new ExecutionStore(this.project)
 		const execution = this.project.store.runInTransaction(() => {
 			this.project.store.updateSessionStatus(options.sessionId, 'running')
 			if (options.inputHash !== undefined)
@@ -595,6 +643,7 @@ export class RoleSessionRuntime {
 		let lastAssistantMessage: AssistantMessage | undefined
 		const usages: Usage[] = []
 		const toolArgsByCallId = new Map<string, unknown>()
+		const completedToolCalls = new Set<string>()
 
 		const send = createCoreStreamFn({
 			streamFn: options.streamFn,
@@ -605,82 +654,62 @@ export class RoleSessionRuntime {
 			stallGuard: options.stallGuard === false ? false : stallGuardConfig,
 		})
 
-		let receivedText = false
 		let modelFailure: AgentRuntimeError | undefined
-		let transportCause: unknown
-		let responseStatus: number | undefined
+		let streamFailure: AgentRuntimeError | undefined
+		let inputThroughSeq: number | undefined
 		let activeRequest: ActiveModelRequest | undefined
-		let receipt: UsageReceipt | undefined
-		const streamFn: StreamFn = (model, context, callOptions) => {
+		const streamFn: StreamFn = (model, originalContext, callOptions) => {
 			for (const tool of toolMap.values())
 				tool.onModelInput?.(
 					model.input.includes('image'),
-					context.messages
+					originalContext.messages
 						.filter((m) => m.role === 'toolResult')
 						.filter((m) => m.toolName === tool.name && !m.isError),
 				)
-			const request = startModelRequest(this.project, {
-				executionId: execution.executionId,
-				targetId: options.sessionId,
-			})
-			activeRequest = request
-			transportCause = undefined
-			responseStatus = undefined
-			const dispatch = () =>
-				beginCrewUsage(this.project, {
-					requestKey: request.requestKey,
-					kind: 'text',
-					workId: existingSession.workId,
-					sessionId: options.sessionId,
-					role: existingSession.role,
-					model: model.id,
-					connection: model.provider,
-				})
-			// A custom stream is itself a dispatch boundary. For provider SDKs
-			// wait until the request actually reaches the transport.
-			receipt = options.streamFn ? dispatch() : undefined
-			const transport = callOptions?.fetch ?? options.fetch ?? globalThis.fetch
-			// pi-ai folds mid-turn system messages into the leading prompt by
-			// default. OpenAI Chat Completions accepts them at their real depth.
-			const target =
-				options.injectMessages &&
-				model.api === 'openai-completions' &&
-				model.provider === 'openai'
-					? {
-							...model,
-							compat: { supportsMidConvoSystemMessages: true, ...model.compat },
-						}
-					: model
-			return send(target, context, {
-				...callOptions,
-				fetch: async (input, init) => {
-					receipt ??= dispatch()
-					// SDK 会把底层超时、断连等折成同一个 Connection error。
-					const response = await transport(input, init).catch(
-						(cause: unknown) => {
-							transportCause = cause
-							throw cause
-						},
-					)
-					if (!response.ok) responseStatus = response.status
-					// 认证被明确拒绝时才标记为未受理。超时、网关错误等不能据此重发。
-					if (response.status === 401 || response.status === 403)
-						request.reject()
-					return response
+			return recoverTextStream({
+				send,
+				fetch: options.fetch,
+				custom: !!options.streamFn,
+				keepSystemDepth: !!options.injectMessages,
+				keepToolResult: (id) => completedToolCalls.has(id),
+				contextWindow: () =>
+					options.contextWindowTokens ?? activeModel.contextWindow,
+				start: () => {
+					activeRequest = startModelRequest(this.project, {
+						executionId: execution.executionId,
+						targetId: options.sessionId,
+					})
+					return activeRequest
 				},
-				maxRetries: 0,
-				headers: {
-					...callOptions?.headers,
-					'Idempotency-Key': request.requestKey,
+				dispatch: (request) =>
+					beginCrewUsage(this.project, {
+						requestKey: request.requestKey,
+						kind: 'text',
+						workId: existingSession.workId,
+						sessionId: options.sessionId,
+						role: existingSession.role,
+						model: model.id,
+						connection:
+							usageConnections.get(activeModel)?.connection ?? model.provider,
+					}),
+				recordUsage: (usage) => usages.push(usage),
+				recovery: (recovery) => {
+					if (recovery.state === 'retrying') {
+						thinkingMs = 0
+						thinkingStartedAt = undefined
+					}
+					this.streamBus.publishSessionDelta({
+						workId: existingSession.workId,
+						sessionId: options.sessionId,
+						role: existingSession.role,
+						recovery,
+						updatedAt: Date.now(),
+					})
 				},
-				onResponse: async (response, target) => {
-					const receipt =
-						response.headers['x-request-id'] ?? response.headers['request-id']
-					if (receipt && response.status >= 200 && response.status < 300)
-						request.accept(receipt)
-					await callOptions?.onResponse?.(response, target)
+				failure: (error) => {
+					streamFailure = error
 				},
-			})
+			})(model, originalContext, callOptions)
 		}
 
 		const transformContext = createRoleContextTransform({
@@ -709,6 +738,15 @@ export class RoleSessionRuntime {
 			streamFn,
 			getApiKey: () => activeApiKey,
 			transformContext: async (messages, signal) => {
+				// 在传输重试之外记录这次模型输入的边界，不依赖毫秒时间戳排序。
+				if (options.continueExisting)
+					inputThroughSeq = Number(
+						this.project.database
+							.prepare(
+								'SELECT coalesce(max(seq),0) AS seq FROM session_entry WHERE session_id=?',
+							)
+							.get(options.sessionId)?.seq,
+					)
 				const selected = await transformContext(messages, signal)
 				return options.injectMessages?.(selected) ?? selected
 			},
@@ -789,7 +827,6 @@ export class RoleSessionRuntime {
 			if (modelFailure) return
 			if (event.type === 'message_start') {
 				if (event.message.role === 'assistant') {
-					receivedText = false
 					thinkingMs = 0
 					thinkingStartedAt = undefined
 					// 新一条助手消息开始：冲刷上一轮可能滞留的正文尾部，
@@ -807,7 +844,6 @@ export class RoleSessionRuntime {
 			if (event.type === 'message_update') {
 				const amEvent = event.assistantMessageEvent
 				if (amEvent.type === 'text_delta') {
-					receivedText ||= amEvent.delta.length > 0
 					this.streamBus.publishSessionDelta({
 						sessionId: options.sessionId,
 						workId: existingSession.workId,
@@ -863,21 +899,9 @@ export class RoleSessionRuntime {
 						)
 					} else if (event.message.stopReason === 'error') {
 						modelFailure =
+							streamFailure ??
 							getStreamStallError(event.message) ??
-							new AgentRuntimeError(
-								classifyRuntimeError(
-									{
-										status: responseStatus,
-										errorMessage: event.message.errorMessage,
-										rawStopReason: event.message.rawStopReason,
-										cause: transportCause,
-									},
-									receivedText ||
-										event.message.content.some(
-											(block) => block.type === 'text' && block.text.length > 0,
-										),
-								),
-							)
+							new AgentRuntimeError(classifyRuntimeError(event.message))
 					}
 					if (thinkingStartedAt !== undefined) {
 						thinkingMs += Date.now() - thinkingStartedAt
@@ -901,6 +925,7 @@ export class RoleSessionRuntime {
 							: event.message,
 						{
 							actor: 'assistant',
+							inputThroughSeq,
 							citations:
 								event.message.stopReason === 'stop'
 									? replyCitations(agent.state.messages)
@@ -916,15 +941,6 @@ export class RoleSessionRuntime {
 						abortController.signal,
 					)
 					if (abortController.signal.aborted) return
-					if (event.message.usage) {
-						usages.push(event.message.usage)
-						const usage = event.message.usage
-						receipt?.({
-							inputTokens: usage.input,
-							outputTokens: usage.output,
-							cacheReadTokens: usage.cacheRead,
-						})
-					}
 					this.streamBus.publishSessionDelta({
 						sessionId: options.sessionId,
 						workId: existingSession.workId,
@@ -975,6 +991,7 @@ export class RoleSessionRuntime {
 			}
 
 			if (event.type === 'tool_execution_end') {
+				completedToolCalls.add(event.toolCallId)
 				const args = toolArgsByCallId.get(event.toolCallId)
 				toolArgsByCallId.delete(event.toolCallId)
 				const crewTool = toolMap.get(event.toolName)

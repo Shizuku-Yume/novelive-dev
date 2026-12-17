@@ -40,6 +40,7 @@ import {
 	runStructuredOutput,
 	type SessionDeltaPayload,
 	sanitizeCardText,
+	setNetworkOnline,
 	type UiCard,
 } from '../../packages/creator/src/agent-runtime'
 import { wrapStreamWithStallGuard } from '../../packages/creator/src/agent-runtime/stall-guard'
@@ -949,6 +950,390 @@ describe('agent-crew runtime layer', () => {
 		})
 	})
 
+	describe('text request continuation', () => {
+		function attempts(project: DomainProject, id: string) {
+			return project.database
+				.prepare(
+					'SELECT r.request_key, r.state, r.retry_approved_at, r.provider_ref, u.settled FROM model_request r LEFT JOIN usage u USING(request_key) WHERE r.target_id=? ORDER BY r.rowid',
+				)
+				.all(id)
+		}
+
+		it.each(['text', 'tool'] as const)(
+			'resumes a partial %s stream and an empty reply without rerunning a completed tool',
+			async (partial) => {
+				const { project } = await createProject('text-continuation')
+				const session = createSession(project, 'archivist')
+				const streamBus = new CrewStreamBus({ deltaIntervalMs: 0 })
+				const frames: SessionDeltaPayload[] = []
+				streamBus.subscribeSession(session.sessionId, (delta) =>
+					frames.push(delta),
+				)
+				const runtime = new RoleSessionRuntime({ project, streamBus })
+				const execute = vi.fn(async () => ({
+					content: [{ type: 'text' as const, text: '读取成果' }],
+					details: {},
+				}))
+				const tool = defineCrewTool({
+					name: 'read_record',
+					label: '读取记录',
+					description: '读取记录',
+					parameters: obj({}),
+					present: () => ({
+						kind: 'tool_result',
+						status: 'success',
+						title: '读取记录',
+						summary: '读取成果',
+					}),
+					execute,
+				})
+				const keys: string[] = []
+				const countToolResults: number[] = []
+				const fetch: typeof globalThis.fetch = async (_input, init) => {
+					keys.push(new Headers(init?.headers).get('idempotency-key') ?? '')
+					const body = JSON.parse(String(init?.body)) as {
+						messages: { role: string }[]
+					}
+					countToolResults.push(
+						body.messages.filter((m) => m.role === 'tool').length,
+					)
+					if (keys.length === 1) return kernelSse(tool.name, {})
+					if (keys.length === 2) {
+						const delta =
+							partial === 'text'
+								? { content: '残缺内容' }
+								: {
+										tool_calls: [
+											{
+												index: 0,
+												id: 'incomplete',
+												type: 'function',
+												function: { name: tool.name, arguments: '{"arg":' },
+											},
+										],
+									}
+						const frame = new TextEncoder().encode(
+							`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`,
+						)
+						return new Response(
+							new ReadableStream({
+								start(controller) {
+									controller.enqueue(frame)
+									setTimeout(
+										() => controller.error(new Error('fixture response lost')),
+										25,
+									)
+								},
+							}),
+							{
+								headers: {
+									'content-type': 'text/event-stream',
+									'x-request-id': 'req_cut',
+								},
+							},
+						)
+					}
+					if (keys.length === 3) return textSse('')
+					return textSse('唯一完整回答')
+				}
+				const result = await runtime.runSession({
+					sessionId: session.sessionId,
+					model: makeModel('continuation-test'),
+					apiKey: 'fixture',
+					systemPrompt: '你是资料员。',
+					tools: [tool],
+					prompt: '核对已有资料。',
+					fetch,
+				})
+				streamBus.flushNow()
+				expect(execute).toHaveBeenCalledTimes(1)
+				expect(countToolResults).toEqual([0, 1, 1, 1])
+				expect(new Set(keys).size).toBe(4)
+				expect(keys.every(Boolean)).toBe(true)
+				expect(result.lastAssistantMessage?.content).toEqual([
+					{ type: 'text', text: '唯一完整回答' },
+				])
+				expect(
+					frames.flatMap(({ recovery }) => (recovery ? [recovery.state] : [])),
+				).toEqual(['retrying', 'retrying', 'recovered'])
+				expect(
+					frames.find(({ recovery }) => recovery?.state === 'retrying')
+						?.recovery?.code,
+				).toBe('invalid_output')
+				expect(attempts(project, session.sessionId)).toEqual([
+					expect.objectContaining({ state: 'delivered', settled: 1 }),
+					expect.objectContaining({
+						state: 'unknown',
+						retry_approved_at: expect.any(Number),
+						provider_ref: 'req_cut',
+						settled: 0,
+					}),
+					expect.objectContaining({
+						state: 'unknown',
+						retry_approved_at: expect.any(Number),
+						settled: 1,
+					}),
+					expect.objectContaining({ state: 'delivered', settled: 1 }),
+				])
+			},
+		)
+
+		it.each([503, 429, 401, 403])(
+			'settles HTTP %s according to actual replay eligibility',
+			async (status) => {
+				const { project } = await createProject('text-exhausted')
+				const session = createSession(project, 'archivist')
+				const runtime = new RoleSessionRuntime({ project })
+				const fetch = vi.fn<typeof globalThis.fetch>(
+					async () =>
+						new Response(
+							JSON.stringify({
+								error: {
+									message:
+										status === 503
+											? 'Service unavailable'
+											: status === 429
+												? 'Too many requests'
+												: 'Unauthorized',
+								},
+							}),
+							{ status, headers: { 'content-type': 'application/json' } },
+						),
+				)
+				const count = status === 401 || status === 403 ? 1 : 3
+				await expect(
+					runtime.runSession({
+						sessionId: session.sessionId,
+						model: makeModel(),
+						apiKey: 'fixture',
+						systemPrompt: '资料员。',
+						tools: [],
+						prompt: '核读。',
+						fetch,
+					}),
+				).rejects.toMatchObject({
+					code:
+						status === 503
+							? 'service_unavailable'
+							: status === 429
+								? 'rate_limited'
+								: 'auth_failed',
+					structured: {
+						diagnostic: { attempts: count, phase: 'first' },
+						...(status === 403
+							? { message: '当前账号无权访问所选模型或接口。' }
+							: {}),
+						...(status === 401
+							? { message: expect.stringContaining('API 密钥无效') }
+							: {}),
+					},
+				})
+				expect(fetch).toHaveBeenCalledTimes(count)
+				expect(attempts(project, session.sessionId)).toEqual(
+					Array.from({ length: count }, () =>
+						expect.objectContaining({
+							state: status === 503 ? 'unknown' : 'rejected',
+							retry_approved_at: count === 1 ? null : expect.any(Number),
+							settled: 0,
+						}),
+					),
+				)
+			},
+		)
+
+		it.each([
+			{ reason: 'content_filter', state: 'rejected', code: 'content_policy' },
+			{ reason: 'refusal', state: 'rejected', code: 'content_policy' },
+			{ reason: 'unrecognized_reason', state: 'unknown', code: 'unknown' },
+			{
+				reason: 'insufficient_quota',
+				state: 'rejected',
+				code: 'insufficient_balance',
+				envelope: true,
+			},
+			{
+				reason: 'unsupported_parameter',
+				state: 'rejected',
+				code: 'model_unsupported',
+				envelope: true,
+			},
+		])(
+			'settles HTTP 200 $reason without replay',
+			async ({ reason, state, code, envelope }) => {
+				const { project } = await createProject('text-nonreplayable')
+				const session = createSession(project, 'archivist')
+				const runtime = new RoleSessionRuntime({ project })
+				const body = envelope
+					? {
+							error: {
+								code: reason,
+								param: 'temperature',
+								message: 'fixture-private-value',
+							},
+						}
+					: {
+							choices: [
+								{
+									index: 0,
+									delta:
+										reason === 'refusal'
+											? { refusal: 'fixture-private-value' }
+											: {},
+									finish_reason: reason === 'refusal' ? 'stop' : reason,
+								},
+							],
+						}
+				const fetch = vi.fn<typeof globalThis.fetch>(
+					async () =>
+						new Response(`data: ${JSON.stringify(body)}\n\ndata: [DONE]\n\n`, {
+							headers: {
+								'content-type': 'text/event-stream',
+								'x-request-id': 'req_refusal',
+							},
+						}),
+				)
+				await expect(
+					runtime.runSession({
+						sessionId: session.sessionId,
+						model: makeModel(),
+						apiKey: 'fixture',
+						systemPrompt: '资料员。',
+						tools: [],
+						prompt: '核读。',
+						fetch,
+					}),
+				).rejects.toMatchObject({
+					code,
+					structured: {
+						diagnostic: { attempts: 1 },
+						...(reason === 'unsupported_parameter'
+							? {
+									message: '所选模型不支持请求参数 temperature。',
+									details: { parameter: 'temperature' },
+								}
+							: {}),
+					},
+				})
+				expect(fetch).toHaveBeenCalledTimes(1)
+				expect(attempts(project, session.sessionId)[0]).toMatchObject({
+					state,
+					provider_ref: 'req_refusal',
+					retry_approved_at: null,
+				})
+			},
+		)
+
+		it('corrects an explicitly malformed result instead of resending identical input', async () => {
+			const { project } = await createProject('text-format-correction')
+			const session = createSession(project, 'archivist')
+			const runtime = new RoleSessionRuntime({ project })
+			const fetch = vi
+				.fn<typeof globalThis.fetch>()
+				.mockImplementationOnce(
+					async () =>
+						new Response(
+							(await textSse('暂态').text()).replace(
+								'"finish_reason":"stop"',
+								'"finish_reason":"invalid_output"',
+							),
+							{ headers: { 'content-type': 'text/event-stream' } },
+						),
+				)
+				.mockImplementationOnce(async () => textSse('完整结果。'))
+			await runtime.runSession({
+				sessionId: session.sessionId,
+				model: makeModel(),
+				apiKey: 'fixture',
+				systemPrompt: '资料员。',
+				tools: [],
+				prompt: '核读。',
+				fetch,
+			})
+			expect(fetch).toHaveBeenCalledTimes(2)
+			expect(String(fetch.mock.calls[1][1]?.body)).toContain(
+				'上次输出未通过格式校验',
+			)
+		})
+
+		it('retains the complete text unit and requests only the missing continuation', async () => {
+			const { project } = await createProject('text-unit-continuation')
+			const session = createSession(project, 'archivist')
+			const runtime = new RoleSessionRuntime({ project })
+			const fetch = vi
+				.fn<typeof globalThis.fetch>()
+				.mockImplementationOnce(
+					async () =>
+						new Response(
+							(await textSse('完整一段。\n\n未结束').text()).replace(
+								'"finish_reason":"stop"',
+								'"finish_reason":"length"',
+							),
+							{ headers: { 'content-type': 'text/event-stream' } },
+						),
+				)
+				.mockImplementationOnce(async () => textSse('补交下一段。'))
+			const result = await runtime.runSession({
+				sessionId: session.sessionId,
+				model: makeModel(),
+				apiKey: 'fixture',
+				systemPrompt: '资料员。',
+				tools: [],
+				prompt: '核读。',
+				fetch,
+			})
+			expect(fetch).toHaveBeenCalledTimes(2)
+			expect(String(fetch.mock.calls[1][1]?.body)).toContain('完整一段。')
+			expect(String(fetch.mock.calls[1][1]?.body)).not.toContain('未结束')
+			expect(result.lastAssistantMessage?.content).toEqual([
+				{ type: 'text', text: '完整一段。\n\n补交下一段。' },
+			])
+		})
+
+		it('waits for the online event and sends nothing after stopping that wait', async () => {
+			const { project } = await createProject('text-offline')
+			const session = createSession(project, 'archivist')
+			const streamBus = new CrewStreamBus()
+			const waiting = Promise.withResolvers<void>()
+			streamBus.subscribeSession(session.sessionId, ({ recovery }) => {
+				if (recovery?.state === 'retrying') waiting.resolve()
+			})
+			const runtime = new RoleSessionRuntime({ project, streamBus })
+			const controller = new AbortController()
+			const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+				throw Object.assign(new TypeError('fetch failed'), {
+					code: 'ENETUNREACH',
+				})
+			})
+			setNetworkOnline(false)
+			try {
+				const result = expect(
+					runtime.runSession({
+						sessionId: session.sessionId,
+						model: makeModel(),
+						apiKey: 'fixture',
+						systemPrompt: '资料员。',
+						tools: [],
+						prompt: '核读。',
+						fetch,
+						signal: controller.signal,
+					}),
+				).rejects.toMatchObject({ code: 'aborted' })
+				await waiting.promise
+				controller.abort()
+				await result
+				setNetworkOnline(true)
+				expect(fetch).toHaveBeenCalledTimes(1)
+				expect(attempts(project, session.sessionId)[0]).toMatchObject({
+					state: 'unknown',
+					retry_approved_at: expect.any(Number),
+					settled: 0,
+				})
+			} finally {
+				setNetworkOnline(true)
+			}
+		})
+	})
+
 	describe('5. stall guard — model output stall detection', () => {
 		it('aborts with model_stream_idle when stream hangs mid-stream', async () => {
 			const model = makeModel()
@@ -1197,6 +1582,171 @@ describe('agent-crew runtime layer', () => {
 	})
 
 	describe('6. project-bound RoleSessionRuntime + LiveSessionRegistry', () => {
+		it('retries a manual tail after two failures without forwarding either failed assistant message', async () => {
+			const { project, root } = await createProject('repeat-manual-tail')
+			const { sessionId } = createSession(project, 'archivist')
+			const sends = vi
+				.fn<typeof globalThis.fetch>()
+				.mockImplementationOnce(async () => new Response(null, { status: 401 }))
+				.mockImplementationOnce(async () => new Response(null, { status: 401 }))
+				.mockImplementationOnce(async () => textSse('已恢复'))
+			const prompt = '核对资料，不要重启会话'
+			const options = {
+				sessionId,
+				model: makeModel(),
+				apiKey: 'fixture',
+				systemPrompt: '资料员',
+				tools: [],
+				fetch: sends,
+			}
+			const runtime = new RoleSessionRuntime({ project })
+			await expect(
+				runtime.runSession({ ...options, prompt }),
+			).rejects.toMatchObject({ code: 'auth_failed' })
+			const first = new ExecutionStore(project).interruptedTurn(sessionId)
+			expect(first).toBeDefined()
+			await expect(
+				runtime.runSession({ ...options, resumeExecutionId: first }),
+			).rejects.toMatchObject({ code: 'auth_failed' })
+			const second = new ExecutionStore(project).interruptedTurn(sessionId)
+			expect(second).toBeDefined()
+			const reopened = await reopenProject(root)
+			await expect(
+				new RoleSessionRuntime({ project: reopened }).runSession({
+					...options,
+					resumeExecutionId: second,
+				}),
+			).resolves.toMatchObject({ session: { status: 'done' } })
+			expect(sends).toHaveBeenCalledTimes(3)
+			const wire = sends.mock.calls.map(
+				([, init]) => JSON.parse(String(init?.body)).messages,
+			)
+			expect(wire[2]).toEqual(wire[0])
+			const recorded = await loadSessionMessages(reopened, sessionId)
+			expect(
+				recorded.filter(
+					(m) => m.role === 'assistant' && m.stopReason === 'error',
+				),
+			).toHaveLength(2)
+		})
+
+		it.each(['pending', 'retried', 'consumed', 'stopped'] as const)(
+			'reopens an out-of-order manual steer only when it is %s and eligible',
+			async (kind) => {
+				const { project, root } = await createProject(`reopen-steer-${kind}`)
+				const { sessionId } = createSession(project, 'archivist')
+				const runtime = new RoleSessionRuntime({ project })
+				const entering = Promise.withResolvers<void>()
+				const release = Promise.withResolvers<void>()
+				const initial = '先整理目录。'
+				const steer = '补充：只保留第一章。'
+				const options = {
+					sessionId,
+					model: makeModel(),
+					apiKey: 'fixture',
+					systemPrompt: '资料员',
+					tools: [],
+				}
+				const fetch = vi
+					.fn<typeof globalThis.fetch>()
+					.mockImplementationOnce(async () => {
+						entering.resolve()
+						await release.promise
+						return kind === 'retried'
+							? new Response(null, { status: 503 })
+							: textSse('目录已整理。')
+					})
+					.mockImplementationOnce(async () =>
+						textSse(kind === 'retried' ? '目录已整理。' : '已按插话处理。'),
+					)
+				const run = runtime.runSession({
+					...options,
+					prompt: initial,
+					continueExisting: true,
+					fetch,
+					refreshRole: async () => {
+						if (kind === 'pending' || kind === 'retried')
+							throw new Error('fixture: stop before next dispatch')
+						if (kind === 'stopped') runtime.abort(sessionId)
+						return undefined
+					},
+					finishTurn: async () => {
+						if (kind === 'consumed' && fetch.mock.calls.length === 2)
+							throw new Error('fixture: stop after reply was committed')
+						return undefined
+					},
+				})
+				await entering.promise
+				// Match the real session.send live path: the user entry is durable
+				// before Pi receives it in its in-memory steering queue.
+				const input: AgentMessage = {
+					role: 'user',
+					timestamp: Date.now(),
+					content: [{ type: 'text', text: steer }],
+				}
+				const queued = project.store.appendSessionEntry({
+					sessionId,
+					kind: 'message',
+					actor: 'user',
+					origin: 'user',
+					effectiveAt: 'next_turn',
+					now: input.timestamp + 1,
+					content: { format: 'pi-message-v1', context: {}, message: input },
+				})
+				expect(
+					runtime.registry.steer(sessionId, {
+						...input,
+						timestamp: queued.createdAt,
+					}),
+				).toBe(true)
+				release.resolve()
+				await expect(run).rejects.toBeInstanceOf(AgentRuntimeError)
+				expect(fetch).toHaveBeenCalledTimes(
+					kind === 'pending' || kind === 'stopped' ? 1 : 2,
+				)
+				const resumeExecutionId = new ExecutionStore(project).interruptedTurn(
+					sessionId,
+				)
+				expect(resumeExecutionId).toBeDefined()
+				const reopened = await reopenProject(root)
+				const before = loadSessionTimeline(reopened, sessionId)
+				const answer = before.find((entry) => entry.actor === 'assistant')
+				expect(answer?.seq).toBeGreaterThan(queued.seq)
+				const resumedFetch = vi.fn<typeof globalThis.fetch>(async () =>
+					textSse('已继续。'),
+				)
+				const retry = new RoleSessionRuntime({ project: reopened }).runSession({
+					...options,
+					resumeExecutionId,
+					fetch: resumedFetch,
+				})
+				if (kind === 'pending' || kind === 'retried') {
+					await expect(retry).resolves.toMatchObject({
+						session: { status: 'done' },
+					})
+					expect(resumedFetch).toHaveBeenCalledTimes(1)
+					const messages = JSON.parse(
+						String(resumedFetch.mock.calls[0][1]?.body),
+					).messages
+					expect(messages.at(-2)).toMatchObject({
+						role: 'assistant',
+						content: '目录已整理。',
+					})
+					expect(messages.at(-1)).toMatchObject({
+						role: 'user',
+						content: [{ type: 'text', text: steer }],
+					})
+					expect(JSON.stringify(messages).split(steer)).toHaveLength(2)
+				} else {
+					await expect(retry).rejects.toBeInstanceOf(AgentRuntimeError)
+					expect(resumedFetch).not.toHaveBeenCalled()
+				}
+				expect(
+					loadSessionTimeline(reopened, sessionId).slice(0, before.length),
+				).toEqual(before)
+			},
+		)
+
 		it('supports native steer() mid-run with focus persistence and LLM context injection', async () => {
 			const { project } = await createProject('steer')
 			const session = createSession(project, 'writer', {

@@ -133,9 +133,13 @@ export const workProgressSchema = obj({
 	saves: arr(entry),
 })
 export const workProgress = compile(workProgressSchema)
+export const legacySaveGroups = compile(
+	arr(obj({ version: int({ minimum: 1 }), saves: arr(entry) })),
+)
 export const playerProgressRequest = compile(
 	union([
 		obj({ operation: lit('load'), workId: id }),
+		obj({ operation: lit('rebuild'), workId: id }),
 		obj({ operation: lit('save'), workId: id, progress: workProgressSchema }),
 		obj({ operation: lit('thumbnail'), workId: id, slot }),
 		obj({ operation: lit('listLegacy'), workId: id }),
@@ -172,6 +176,7 @@ export const installedProgressKey = (workId: string, version: number) =>
 
 export interface DesktopProgressApi {
 	load(workId: string): Promise<WorkProgress | null>
+	rebuild?(workId: string): Promise<void>
 	save(workId: string, progress: WorkProgress): Promise<void>
 	saveSlot(
 		workId: string,

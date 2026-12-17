@@ -38,6 +38,7 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 			expect(archivist).toMatchObject({
 				chapterId: null,
 				inputTokens: 0,
+				unreported: true,
 				outputTokens: 0,
 			})
 			const db = project.database

@@ -308,7 +308,7 @@ const idleProgress = {
 	tool: '新的工具参数',
 } as const
 
-function emptyUsage(): Usage {
+export function emptyUsage(): Usage {
 	return {
 		input: 0,
 		output: 0,

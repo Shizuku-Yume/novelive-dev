@@ -1,3 +1,4 @@
+export { setNetworkOnline } from './connectivity'
 export {
 	type AgentToolDefinition,
 	type ConcurrencyPool,

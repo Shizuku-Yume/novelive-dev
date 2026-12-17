@@ -46,6 +46,7 @@ export function failureDisplay(entry: SessionEntryDto) {
 		target: display(error?.target),
 		step: display(error?.step),
 		statusCode: error?.statusCode,
+		details: business ? undefined : error?.diagnostic,
 		message: reason === title ? '' : diagnostic(reason),
 		suggestion:
 			suggestion === title || suggestion === reason

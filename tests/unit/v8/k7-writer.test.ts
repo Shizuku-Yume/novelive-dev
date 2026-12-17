@@ -3,11 +3,13 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { assert, expect, it } from 'vitest'
+import { persistAgentMessage } from '../../../packages/creator/src/agent-runtime'
 import { parseImportedRegexRules } from '../../../packages/creator/src/config'
 import type {
 	WriterBlock,
 	WriterPreset,
 } from '../../../packages/creator/src/contract/writer'
+import { ExecutionStore } from '../../../packages/creator/src/domain/execution'
 import { writePreferences } from '../../../packages/creator/src/domain/settings'
 import {
 	sampleDirectory,
@@ -961,5 +963,69 @@ it('备料长笔记断点按原引用恢复一次，校正保留本轮候选而�
 				: n === 3 || n === 4
 					? textSse(invalid)
 					: writerReply(r),
+	)
+})
+
+it('R02c：备料跨执行接续后按 notesRef 落笔，保留接续中的首条插话', () => {
+	const steer = '这一段保留庭院落雨的声音。'
+	return recorded(
+		async ({ call, project, requests, configure, start }) => {
+			await configure()
+			expect(await start()).toMatchObject({ state: 'needs_attention' })
+			const writer = project.store.findSessionByAnchor(
+				workId,
+				'writer',
+				'chapter',
+				chapterId,
+			)
+			assert(writer)
+			const broken = project.database
+				.prepare(
+					"SELECT execution_id FROM task_execution WHERE session_id=? AND status='interrupted'",
+				)
+				.get(writer.sessionId)
+			assert(broken)
+			const executions = new ExecutionStore(project)
+			const original = String(broken.execution_id)
+			// 恢复实际运行过的备料：进程在第一次接续收到插话后、下一请求前退出。
+			const mid = executions.resume(original)
+			await persistAgentMessage(
+				project,
+				writer.sessionId,
+				{
+					role: 'user',
+					content: steer,
+					timestamp: Date.now(),
+				},
+				{ executionId: mid.executionId, taskId: mid.taskId },
+			)
+			executions.interrupt(mid.executionId, 'process_exit')
+			await call('crew.resume', { workId })
+			await expect
+				.poll(async () => (await call('crew.queue', {})).activeWorkId)
+				.toBeNull()
+			const progress = project.store.getSession(writer.sessionId)?.progress
+			expect(progress).toMatchObject({ phase: 'validated', taskId: mid.taskId })
+			const note = project.store
+				.listSessionEntries(writer.sessionId)
+				.find((entry) => entry.entryId === progress?.notesRef)
+			expect(note?.executionId).toBeTruthy()
+			expect(note?.executionId).not.toBe(original)
+			expect(executions.get(String(note?.executionId))).toMatchObject({
+				taskId: mid.taskId,
+				resumesExecutionId: mid.executionId,
+			})
+			const pen = requests.at(-1)?.body
+			expect(pen).not.toHaveProperty('tools')
+			expect(JSON.stringify(pen?.messages).split(notes)).toHaveLength(2)
+			expect(JSON.stringify(pen?.messages).split(steer)).toHaveLength(2)
+			expect(requests).toHaveLength(5)
+		},
+		(r, n) => {
+			if (n === 2)
+				return kernelSse('source_read', { chapterId, offset: 0, limit: 2 })
+			if (n === 3) return new Response('请求未完成', { status: 401 })
+			return writerReply(r)
+		},
 	)
 })

@@ -48,6 +48,9 @@ interface ExternalAssetRef {
 }
 
 export interface PersistMessageOptions {
+	inputThroughSeq?: number
+	executionId?: string
+	taskId?: string
 	citations?: SessionCitation[]
 	request?: ActiveModelRequest
 	actor?: string
@@ -299,10 +302,15 @@ export async function persistAgentMessage(
 			sessionId,
 			kind: message.role === 'toolResult' ? 'tool' : 'message',
 			actor: options?.actor ?? defaultActorForMessage(message),
+			executionId: options?.executionId,
+			taskId: options?.taskId,
 			focus: options?.focus ?? null,
 			content: {
 				format: PI_MESSAGE_FORMAT,
 				message: externalizedMessage,
+				...(options?.inputThroughSeq !== undefined
+					? { inputThroughSeq: options.inputThroughSeq }
+					: {}),
 				...(options?.citations?.length
 					? { context: { citations: options.citations } }
 					: {}),
@@ -486,6 +494,13 @@ export async function recoverInterruptedSession(
 	const synthesizedToolCallIds: string[] = []
 
 	for (const tc of dangling) {
+		const original = project.database
+			.prepare(`SELECT e.execution_id,e.task_id FROM session_entry e
+			JOIN json_each(e.content_json,'$.message.content') p
+			WHERE e.session_id=? AND e.actor='assistant' AND p.type='object'
+			AND json_extract(p.value,'$.type')='toolCall' AND json_extract(p.value,'$.id')=?
+			ORDER BY e.seq DESC LIMIT 1`)
+			.get(sessionId, tc.id)
 		const syntheticResult: ToolResultMessage = {
 			role: 'toolResult',
 			toolCallId: tc.id,
@@ -505,6 +520,12 @@ export async function recoverInterruptedSession(
 			syntheticResult,
 			{
 				actor: 'system',
+				executionId:
+					typeof original?.execution_id === 'string'
+						? original.execution_id
+						: undefined,
+				taskId:
+					typeof original?.task_id === 'string' ? original.task_id : undefined,
 				now: timestamp,
 			},
 			signal,

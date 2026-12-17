@@ -67,7 +67,7 @@ export type PreparedWriterExecution = Awaited<
 >
 
 // 每次角色运行只定位一次初始请求。校正和备料工具结果不改变现稿的位置。
-function anchorReviewDraft(reviewDraft: string) {
+function anchorReviewDraft(reviewDraft: string, instruction: string) {
 	const base: AgentMessage = {
 		role: 'user',
 		content: reviewDraft,
@@ -75,7 +75,18 @@ function anchorReviewDraft(reviewDraft: string) {
 	}
 	let task: AgentMessage | undefined
 	return (messages: AgentMessage[]) => {
-		task ??= messages.findLast((m) => m.role === 'user')
+		task ??=
+			messages.find((message) => {
+				if (message.role !== 'user') return false
+				return (
+					(typeof message.content === 'string'
+						? message.content
+						: message.content
+								.filter((part) => part.type === 'text')
+								.map((part) => part.text)
+								.join('')) === instruction
+				)
+			}) ?? messages.findLast((m) => m.role === 'user')
 		const index = messages.findIndex((m) => m === task)
 		return index < 0
 			? messages
@@ -83,7 +94,7 @@ function anchorReviewDraft(reviewDraft: string) {
 	}
 }
 
-// 备料和各次落笔共用任务，但只有第一次执行能交付笔记。
+// 备料和落笔共用任务；以笔记断点所在的备料执行及其前序为准。
 async function writerInput(
 	project: DomainProject,
 	sessionId: string,
@@ -91,9 +102,28 @@ async function writerInput(
 	ref?: string,
 ) {
 	const entries = project.store.sessions.listTaskMessages(sessionId, taskId)
-	const prep = entries[0]?.executionId
+	const executions = new Map(
+		project.database
+			.prepare(`SELECT execution_id,resumes_execution_id FROM task_execution
+			WHERE session_id=? AND task_id=?`)
+			.all(sessionId, taskId)
+			.map((row) => [String(row.execution_id), row.resumes_execution_id]),
+	)
+	const preparation = new Set<string>()
+	let prep =
+		ref === undefined
+			? entries.at(-1)?.executionId
+			: entries.find((e) => e.entryId === ref)?.executionId
+	while (prep && executions.has(prep) && !preparation.has(prep)) {
+		preparation.add(prep)
+		const previous = executions.get(prep)
+		prep = typeof previous === 'string' ? previous : undefined
+	}
 	const replies = entries.filter(
-		(e) => e.executionId === prep && e.actor === 'assistant',
+		(e) =>
+			e.executionId &&
+			preparation.has(e.executionId) &&
+			e.actor === 'assistant',
 	)
 	const end =
 		ref === undefined
@@ -109,11 +139,12 @@ async function writerInput(
 		const notes = extractTextFromAssistantMessage(message)
 		if (!notes) break
 		if (looksLikeScriptText(notes)) continue
-		// 每次执行的首条用户消息是派发正文；后续才是创作者的插话。
+		// 新派发的第一条用户消息是正文；接续不会重发正文，首条也是插话。
 		const dispatched = new Set<string>()
 		const steers = entries.filter((e) => {
 			if (e.actor !== 'user' || !e.executionId) return false
-			if (dispatched.has(e.executionId)) return true
+			if (executions.get(e.executionId) || dispatched.has(e.executionId))
+				return true
 			dispatched.add(e.executionId)
 			return false
 		})
@@ -240,8 +271,7 @@ export async function prepareWriterExecution(
 	})
 
 	const { sessionId } = writerSession
-	const key = computeStepInputHash({
-		inputHash: request.inputHash,
+	const semanticInput = {
 		preset,
 		systemAddendum: draft.systemAddendum,
 		source: draft.source,
@@ -251,14 +281,19 @@ export async function prepareWriterExecution(
 		reviewDraft,
 		sceneId,
 		preview: request.preview,
+	}
+	const key = computeStepInputHash({
+		inputHash: request.inputHash,
+		...semanticInput,
 	})
+	const semanticKey = computeStepInputHash(semanticInput)
 	const point = writerSession.progress
 	const resume =
 		point?.phase === 'writing' &&
-		point.inputKey === key &&
+		(point.inputKey === key || point.semanticKey === semanticKey) &&
 		typeof point.notesRef === 'string' &&
 		typeof point.taskId === 'string'
-	const taskId = resume ? String(point.taskId) : randomUUID()
+	let taskId = resume ? String(point.taskId) : randomUUID()
 	const common = {
 		project,
 		runtime,
@@ -270,7 +305,7 @@ export async function prepareWriterExecution(
 		chapterId: chapter.chapterId,
 		signal,
 	}
-	const progress = { taskId, inputKey: key }
+	const progress = { taskId, inputKey: key, semanticKey }
 	let prior = resume ? String(point.notesRef) : undefined
 	if (!resume) {
 		signal?.throwIfAborted()
@@ -280,6 +315,15 @@ export async function prepareWriterExecution(
 				progress: { ...progress, phase: 'preparing' },
 			})
 		})
+		const preparationPrompt = [
+			`请为「${chapter.title}」备料，输出带出处的笔记。`,
+			draft.source,
+			draft.bible,
+			draft.context,
+			request.instruction,
+		]
+			.filter(Boolean)
+			.join('\n\n')
 		const prep = await ctx.runRoleTurn({
 			...common,
 			preparation: true,
@@ -287,20 +331,12 @@ export async function prepareWriterExecution(
 			writing: revise
 				? {
 						prefix: '',
-						inject: anchorReviewDraft(reviewDraft),
+						inject: anchorReviewDraft(reviewDraft, preparationPrompt),
 					}
 				: undefined,
 			allowedTools: preset.preparationTools ?? writerPreparationTools,
 			prompt: {
-				text: [
-					`请为「${chapter.title}」备料，输出带出处的笔记。`,
-					draft.source,
-					draft.bible,
-					draft.context,
-					request.instruction,
-				]
-					.filter(Boolean)
-					.join('\n\n'),
+				text: preparationPrompt,
 				displaySummary: `为第 ${chapter.seq} 章「${chapter.title}」备料`,
 			},
 			checkpoint: (_, message) => {
@@ -310,10 +346,13 @@ export async function prepareWriterExecution(
 				const last = project.store.sessions.getEntry(sessionId)
 				if (
 					last?.actor === 'assistant' &&
-					last.taskId === taskId &&
+					last.taskId &&
 					!looksLikeScriptText(text)
-				)
+				) {
+					// A resumed preparation retains the execution's original task id.
+					taskId = common.taskId = progress.taskId = last.taskId
 					prior = last.entryId
+				}
 				return {
 					status: 'idle',
 					inputHash: null,
@@ -337,7 +376,9 @@ export async function prepareWriterExecution(
 		})
 	signal?.throwIfAborted()
 	const writing = composeWriting(preset, draft, notes)
-	const injectReviewDraft = revise ? anchorReviewDraft(reviewDraft) : undefined
+	const injectReviewDraft = revise
+		? anchorReviewDraft(reviewDraft, userPrompt)
+		: undefined
 	// 旧预设默认带一次笔记；显式来源（含关闭）完全交给预设编排。
 	const initialMessages = steers
 	if (!preset.blocks.some((b) => b.source === 'notes'))
