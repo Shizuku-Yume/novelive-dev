@@ -4,10 +4,9 @@ import type {
 	DecisionRef,
 	DecisionSelection,
 	GatePart,
-	ObjectRef,
+	SessionCitation,
 	SessionEntryDto,
 } from '@novelive/creator/contract'
-import { Quote } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -24,8 +23,9 @@ import {
 	ErrorNotice,
 	MessageList,
 	Textarea,
-	Tile,
+	ZoomTile,
 } from '../../kit'
+import { offerQuote } from '../../TextMenu'
 import { Activity, type ActivityPart, cardActivity } from './Activity'
 import { activityCompanions, type LiveActivity } from './activity-model'
 import { attachmentUrl, call, imageUrl } from './api'
@@ -514,7 +514,7 @@ function Proposal({
 								{part.candidates.map((candidate, i) => {
 									const label = t('候选 {{n}}', { n: i + 1 })
 									return (
-										<Tile
+										<ZoomTile
 											variant="thumb"
 											key={candidate.candidateId}
 											src={
@@ -582,7 +582,7 @@ type Props = Decisions & {
 	more: () => void
 	busy: boolean
 	run: Run
-	quote: (quote: { label: string; body: string; target: ObjectRef }) => void
+	quote: (quote: SessionCitation) => void
 	settings: () => void
 }
 export function Timeline({
@@ -1020,32 +1020,6 @@ export function Timeline({
 		) : (
 			content
 		)
-		const quoteAction =
-			!session.delegation &&
-			sender === 'assistant' &&
-			text &&
-			!proposal &&
-			!err &&
-			!entry.isError &&
-			!(card && card.kind !== 'proposal') ? (
-				<Button
-					variant="ghost"
-					icon={Quote}
-					onClick={() =>
-						quote({
-							body: text,
-							label: CREW_ROLE_META[role].label,
-							target: {
-								kind: 'session_entry',
-								id: entryId,
-								revision: entry.seq,
-							},
-						})
-					}
-				>
-					{t('引用')}
-				</Button>
-			) : undefined
 		if (
 			!text &&
 			!slot &&
@@ -1063,7 +1037,28 @@ export function Timeline({
 			role: sender === 'assistant' ? role : undefined,
 			text: failure ? undefined : text,
 			originLabel: sender === 'system' && slot ? undefined : originLabel,
-			actions: quoteAction,
+			onTextMenu:
+				!session.delegation &&
+				sender !== 'system' &&
+				!card &&
+				!proposal &&
+				!failure
+					? (event) =>
+							offerQuote(event, (excerpt, startOffset) =>
+								quote({
+									label:
+										sender === 'user' ? t('我') : CREW_ROLE_META[role].label,
+									target: {
+										kind: 'session_entry',
+										id: entryId,
+										revision: entry.seq,
+									},
+									excerpt,
+									startOffset,
+									endOffset: startOffset + excerpt.length,
+								}),
+							)
+					: undefined,
 			slot:
 				card?.fields?.some((f) => f.citation) ||
 				entry.citations?.some((c) => 'citation' in c) ? (

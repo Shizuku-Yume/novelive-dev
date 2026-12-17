@@ -1,8 +1,8 @@
 import type {
 	CommandInput,
 	CommandOutput,
-	DecisionRef,
 	MaskedConfig,
+	SessionCitation,
 	SessionSummaryDto,
 } from '@novelive/creator/contract'
 import { CircleStop, List, Settings } from 'lucide-react'
@@ -20,10 +20,10 @@ import {
 	IconButton,
 	ScrollArea,
 	Skeleton,
-	Tile,
 	usePresence,
 	useRetained,
 	useToast,
+	ZoomTile,
 } from '../../kit'
 import { Binding, configErrorLabel, RolePrompt } from '../settings'
 import { advanceActivity, type LiveActivity } from './activity-model'
@@ -204,11 +204,7 @@ function Panel({
 		(reason: unknown) => setError(humanizeError(reason).message),
 		[],
 	)
-	const [quote, setQuote] = useState<{
-		label: string
-		body: string
-		target: DecisionRef['target']
-	}>()
+	const [quote, setQuote] = useState<SessionCitation>()
 	useEffect(() => {
 		if (!visible) return
 		let current = true
@@ -405,7 +401,7 @@ function Panel({
 				target.focus?.label && (
 					<div className={s.frame}>
 						{target.playback?.image && (
-							<Tile
+							<ZoomTile
 								variant="scene"
 								src={target.playback.image}
 								alt={t('试玩定位')}

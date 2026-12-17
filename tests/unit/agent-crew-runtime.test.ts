@@ -7,6 +7,7 @@ import {
 	createAssistantMessageEventStream,
 	type ImageContent,
 	type Model,
+	normalizeContext,
 	type TextContent,
 	type ToolCall,
 	type ToolResultMessage,
@@ -41,7 +42,9 @@ import {
 	sanitizeCardText,
 	type UiCard,
 } from '../../packages/creator/src/agent-runtime'
+import { wrapStreamWithStallGuard } from '../../packages/creator/src/agent-runtime/stall-guard'
 import { createCrewAppRuntime } from '../../packages/creator/src/app'
+import { toCrewCommandError } from '../../packages/creator/src/app/command-errors'
 import {
 	type AnchorKind,
 	type CrewRole,
@@ -992,6 +995,136 @@ describe('agent-crew runtime layer', () => {
 			const err = caught as AgentRuntimeError
 			expect(err.code).toBe('model_stream_idle')
 			expect(err.structured.actions).toEqual(['retry', 'switch_model'])
+		})
+
+		describe('5-minute stream idle window', () => {
+			beforeEach(() => vi.useFakeTimers())
+			afterEach(() => vi.useRealTimers())
+
+			function guardedStream(signal?: AbortSignal) {
+				const model = makeModel()
+				const upstream = createAssistantMessageEventStream()
+				const partial = makePendingMessage(model)
+				const onStall = vi.fn()
+				const streamFn = vi.fn<StreamFn>(() => upstream)
+				const output = wrapStreamWithStallGuard(streamFn, { onStall })(
+					model,
+					normalizeContext({ messages: [] }),
+					{ signal },
+				)
+				upstream.push({ type: 'start', partial })
+				return { upstream, partial, output, onStall, streamFn }
+			}
+
+			it.each([
+				['first', '首个有效输出'],
+				['thinking', '新的思考进展'],
+				['text', '新的正文'],
+				['tool', '新的工具参数'],
+			] as const)(
+				'reports the %s phase without counting empty deltas',
+				async (phase, label) => {
+					const { upstream, partial, output, onStall, streamFn } =
+						guardedStream()
+					partial.responseId = 'reply-1'
+					if (phase !== 'first') {
+						const block = phase === 'tool' ? 'toolcall' : phase
+						upstream.push({ type: `${block}_start`, contentIndex: 0, partial })
+						upstream.push({
+							type: `${block}_delta`,
+							contentIndex: 0,
+							partial,
+							delta: '片段',
+						})
+					}
+					await vi.advanceTimersByTimeAsync(299_999)
+					expect(onStall).not.toHaveBeenCalled()
+					for (const type of [
+						'text_delta',
+						'thinking_delta',
+						'toolcall_delta',
+					] as const)
+						upstream.push({ type, contentIndex: 0, delta: '', partial })
+					await vi.advanceTimersByTimeAsync(1)
+					expect(onStall).toHaveBeenCalledExactlyOnceWith(
+						expect.objectContaining({
+							code: 'model_stream_idle',
+							structured: expect.objectContaining({
+								details: { phase, idleTimeoutMs: 300_000 },
+							}),
+						}),
+					)
+					const event = await (await output).result()
+					expect(event).toMatchObject({
+						stopReason: 'error',
+						responseId: 'reply-1',
+					})
+					expect(toCrewCommandError(onStall.mock.calls[0][0])).toEqual({
+						code: 'model_stream_idle',
+						message: `连续5分钟未收到${label}，已中止本次请求。`,
+					})
+					expect(streamFn).toHaveBeenCalledTimes(1)
+				},
+			)
+
+			it('permits a live stream beyond five minutes and counts actual block transitions', async () => {
+				const { upstream, partial, output, onStall, streamFn } = guardedStream()
+				await vi.advanceTimersByTimeAsync(100_000)
+				for (const [index, block] of (
+					['thinking', 'text', 'toolcall'] as const
+				).entries()) {
+					upstream.push({
+						type: `${block}_start`,
+						contentIndex: index,
+						partial,
+					})
+					await vi.advanceTimersByTimeAsync(240_000)
+					upstream.push({
+						type: `${block}_delta`,
+						contentIndex: index,
+						delta: '进展',
+						partial,
+					})
+					await vi.advanceTimersByTimeAsync(240_000)
+				}
+				upstream.push({
+					type: 'done',
+					reason: 'toolUse',
+					message: {
+						...partial,
+						stopReason: 'toolUse',
+						content: [
+							{ type: 'text', text: '完成' },
+							{
+								type: 'toolCall',
+								id: 'test-call',
+								name: 'test_tool',
+								arguments: {},
+							},
+						],
+					},
+				})
+				expect(await (await output).result()).toMatchObject({
+					stopReason: 'toolUse',
+				})
+				expect(onStall).not.toHaveBeenCalled()
+				expect(streamFn).toHaveBeenCalledTimes(1)
+			})
+
+			it('keeps user cancellation distinct from idle even while waiting for the provider', async () => {
+				const controller = new AbortController()
+				const { upstream, output, onStall, streamFn } = guardedStream(
+					controller.signal,
+				)
+				await vi.advanceTimersByTimeAsync(299_999)
+				controller.abort()
+				const result = await (await output).result()
+				expect(result.stopReason).toBe('aborted')
+				expect(streamFn.mock.calls[0][2]?.signal?.aborted).toBe(true)
+				await vi.advanceTimersByTimeAsync(1)
+				expect(onStall).not.toHaveBeenCalled()
+				upstream.end()
+			})
 		})
 
 		it('aborts with model_repetition_stall when stream outputs a repeated phrase 6+ times', async () => {

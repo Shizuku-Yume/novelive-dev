@@ -40,12 +40,18 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		const metrics = [
 			'requestCount',
 			'inputTokens',
-			'outputTokens',
 			'cacheReadTokens',
+			'outputTokens',
 			'imageCount',
 		] as const
 		const values = metrics.map((k) =>
-			requests.reduce((total, x) => total + x[k], 0).toLocaleString('zh-CN'),
+			requests
+				.reduce(
+					(total, x) =>
+						total + x[k] + (k === 'inputTokens' ? x.cacheReadTokens : 0),
+					0,
+				)
+				.toLocaleString('zh-CN'),
 		)
 		await expect(kpis).toHaveText(values)
 		const grid = usage.getByRole('group', { name: '图表指标' })
@@ -55,7 +61,13 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		await expect(usage.getByRole('combobox', { name: '图表指标' })).toHaveCount(
 			0,
 		)
-		const labels = ['调用次数', '输入 Token', '输出 Token', '缓存读取', '图片']
+		const labels = [
+			'调用次数',
+			'总输入 Token',
+			'其中缓存读取',
+			'输出 Token',
+			'图片',
+		]
 		await expect(cards.first()).toHaveAttribute('aria-pressed', 'true')
 		for (const i of [1, 2, 3, 4, 0]) {
 			const card = cards.nth(i)
@@ -81,6 +93,9 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		}
 		await expect(usage).not.toContainText(/费用|金额|成本|价格|[$￥]/)
 		await expect(table).toContainText('雾港夜色')
+		const workRow = table.getByRole('row').filter({ hasText: '雾港夜色' })
+		await expect(workRow.getByRole('cell').nth(2)).toHaveText(values[1])
+		await expect(workRow.getByRole('cell').nth(3)).toHaveText(values[2])
 		await expect(
 			usage.getByTestId('usage-chart').getByRole('button'),
 		).toHaveCount(7)

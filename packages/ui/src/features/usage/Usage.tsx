@@ -67,6 +67,12 @@ function midnight(day: string, after = false) {
 type GroupBy = NonNullable<Filter['groupBy']>
 type Metric = keyof Report['totals']
 
+function metricValue(counts: Report['totals'], metric: Metric) {
+	return metric === 'inputTokens'
+		? counts.inputTokens + counts.cacheReadTokens
+		: counts[metric]
+}
+
 function Usage({ go }: { go: (path: string) => void }) {
 	const { t, i18n } = useTranslation('usage')
 	const [range, setRange] = useState<'7' | '14' | '30' | 'custom'>('7')
@@ -137,13 +143,24 @@ function Usage({ go }: { go: (path: string) => void }) {
 	}
 	const metrics = {
 		requestCount: t('调用次数'),
-		inputTokens: t('输入 Token'),
+		inputTokens: t('总输入 Token'),
+		cacheReadTokens: t('其中缓存读取'),
 		outputTokens: t('输出 Token'),
-		cacheReadTokens: t('缓存读取'),
 		imageCount: t('图片'),
 	}
 	const names = Object.keys(metrics) as Metric[]
 	const number = new Intl.NumberFormat(i18n.language)
+	const totalInput = result && metricValue(result.totals, 'inputTokens')
+	const cacheShare =
+		result && totalInput
+			? (result.totals.cacheReadTokens / totalInput).toLocaleString(
+					i18n.language,
+					{
+						style: 'percent',
+						maximumFractionDigits: 1,
+					},
+				)
+			: undefined
 	const date = new Intl.DateTimeFormat(
 		i18n.language,
 		interval === 'month'
@@ -165,7 +182,9 @@ function Usage({ go }: { go: (path: string) => void }) {
 				: (titles.data?.get(g.workId ?? '')?.get(g.groupKey) ?? t('未命名章'))
 		return workId ? chapter : title(g.workId) + ' · ' + chapter
 	}
-	const rows = [...(result?.groups ?? [])].sort((a, b) => b[metric] - a[metric])
+	const rows = [...(result?.groups ?? [])].sort(
+		(a, b) => metricValue(b, metric) - metricValue(a, metric),
+	)
 	// Creator omits periods without requests. Keep them on the calendar axis,
 	// using local dates to preserve DST and partial weeks/months.
 	const times: number[] = []
@@ -190,7 +209,8 @@ function Usage({ go }: { go: (path: string) => void }) {
 	for (const bucket of result?.buckets ?? []) {
 		const series = chart.find((c) => c.id === key(bucket)) ?? chart[5]
 		const i = byDate.get(bucket.since)
-		if (series && i !== undefined) series.values[i] += bucket[metric]
+		if (series && i !== undefined)
+			series.values[i] += metricValue(bucket, metric)
 	}
 	// 第六色同时表示合并的「其他」；表头排序不改变系列与用色的对应关系。
 	const colors = new Map(rows.map((row, i) => [row, Math.min(i + 1, 6)]))
@@ -288,8 +308,11 @@ function Usage({ go }: { go: (path: string) => void }) {
 								}}
 								items={names.map((id) => ({
 									id,
-									label: metrics[id],
-									value: number.format(result.totals[id]),
+									label:
+										id === 'cacheReadTokens' && cacheShare
+											? `${metrics[id]} · ${cacheShare}`
+											: metrics[id],
+									value: number.format(metricValue(result.totals, id)),
 								}))}
 							/>
 							<div className={s.tools}>
@@ -390,13 +413,13 @@ function Usage({ go }: { go: (path: string) => void }) {
 											header: metrics[id],
 											numeric: true,
 											sortable: true,
-											sortValue: (row: Group) => row[id],
+											sortValue: (row: Group) => metricValue(row, id),
 											align: 'end' as const,
 											render: (row: Group) =>
 												id === metric ? (
-													<strong>{number.format(row[id])}</strong>
+													<strong>{number.format(metricValue(row, id))}</strong>
 												) : (
-													number.format(row[id])
+													number.format(metricValue(row, id))
 												),
 										})),
 									]}

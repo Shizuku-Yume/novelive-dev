@@ -29,6 +29,17 @@ export interface HumanizedError {
 	detail?: string
 }
 
+const modelIdleDiagnostics = new Set([
+	msg('连续5分钟未收到首个有效输出，已中止本次请求。'),
+	msg('连续5分钟未收到新的思考进展，已中止本次请求。'),
+	msg('连续5分钟未收到新的正文，已中止本次请求。'),
+	msg('连续5分钟未收到新的工具参数，已中止本次请求。'),
+])
+
+export function modelIdleMessage(message: string) {
+	return modelIdleDiagnostics.has(message) ? t(message) : undefined
+}
+
 type AnyCode =
 	| IssueKind
 	| ProjectErrorCode
@@ -393,6 +404,21 @@ export function humanizeError(input: unknown): HumanizedError {
 			typeof record.count === 'number' && Number.isFinite(record.count)
 				? record.count
 				: undefined
+		if (
+			(record.kind === 'model_stream_idle' ||
+				record.code === 'model_stream_idle') &&
+			detail
+		) {
+			const message = modelIdleMessage(detail)
+			if (message) {
+				return {
+					message,
+					hint: t('请先核对服务商记录和用量，再决定是否重新生成。', {
+						ns: 'sessions',
+					}),
+				}
+			}
+		}
 		if (typeof record.kind === 'string') {
 			// 制作章节 issue 的形状是 {kind, detail}，detail 就是抛出时的
 			// message——结构化 invalid_config 的机器串同样藏在这里。

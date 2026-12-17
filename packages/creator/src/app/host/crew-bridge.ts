@@ -162,8 +162,8 @@ export function createCrewStyleReader(
 					() =>
 						sharp(path)
 							.resize({
-								width: 240,
-								height: 160,
+								width: 1280,
+								height: 1280,
 								fit: 'inside',
 								withoutEnlargement: true,
 							})
