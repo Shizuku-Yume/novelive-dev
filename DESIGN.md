@@ -170,9 +170,9 @@
   - `NoticeGroup` 与 `NoticeRow`：铃铛通知浮层内按作品分组的通知列表——`NoticeGroup` 组头放 28px 封面、作品名与 `--color-error` 待处理数，组间以 1px `--hairline` 分隔，`resolvedLabel` + `resolvedChildren` 以 `<details>` 渲染「已处理」折叠区；`NoticeRow` 每行最小高 `--kv-row-h`（44px）透明底、悬停 `--accent-wash`，前置 24px `RoleAvatar` 或自定义 `leading`，标题最多两行且保留完整可访问名称，时间独立显示；`unread` 仅微调字重 500（无状态圆点），`resolved` 弱化。
   - `ConfirmBar`：页内横条确认控件（左 `message` / `detail`，右 `extra` + 取消/确认按钮，支持 `busy` 加载态与 `danger` 危险变体）。
 - **`chat` 会话原语规格**：
-  - `ChatPanel`：右侧不透明实底覆盖面板，支持左缘调宽、同底色最大化（内容限宽 `--chat-max-content` 居中）、内联预览和舞台顶距适配。Esc 先关闭最上层菜单。
-  - `MessageList`：模型回复为左侧纸面气泡，用户消息为右侧主色气泡。两侧均可选择和复制文字，流式与完成态使用同一套 Markdown 排版。表格、代码块独立横向滚动。思考用时、工具和常规进展用无底色的图标折叠行；交接行显示双方头像、动作和概述。仅决定、成果和需要处理的异常使用卡片。上翻时新消息不抢位置。
-  - `SessionListItem`：会话切换列表项，左侧独立 `leading` 头像列 + 右侧 `.body` 纵排标题/状态/当前动作/副标题；`[data-active="true"]` 默认提供 `--color-surface-container-highest` 高亮底色、1px `--hairline` 内描边与 700 字重标题。
+  - `ChatPanel`：右侧不透明实底覆盖面板，支持左缘调宽、同底色最大化（正文限宽 `--chat-max-content` 居中，滚动条靠面板右缘）、内联预览和舞台顶距适配。左上头像悬停轻微放大，点击切换成员。右侧列表只切换当前成员在本作中的会话。Esc 先关闭最上层菜单。
+  - `MessageList`：模型回复为左侧纸面气泡，用户消息为右侧主色气泡。两侧均可选择和复制文字，流式与完成态使用同一套 Markdown 排版。表格、代码块独立横向滚动。连续思考、工具和常规进展合为无底色折叠组，组内按项查看；有公开思考摘要才可展开阅读，仅有用时不重复展示毫秒。交接行显示双方头像、动作和概述。仅决定、成果和需要处理的异常使用卡片。上翻时新消息不抢位置。
+  - `SessionListItem`：成员列表以头像、职务辨认成员；会话历史以任务和对象为标题，按更新时间倒序，已完成会话仍可打开。`[data-active="true"]` 使用 `--color-surface-container-highest` 高亮底色、1px `--hairline` 内描边与 700 字重标题。
   - `Composer`：会话输入条，支持 `variant="default"`（面板卡片）与 `variant="dock"`（工作台底部一体式单行 `--surface-sunken` 输入条，可配 `leading` / `extraActions` / `showAttach`）；单行起自增长至 `--composer-max-h`（168px），`expanded` 在面板内向上展开 ≤ 50% 高且不推移面板边界；内置 `ContextChips`、`AttachmentStrip`、图片粘贴/选文件与 `OverlayScrollbar`，支持 `Enter` 发送、`Shift+Enter` 换行及输入法组合态保护。
   - `ContextChips` 与 `AttachmentStrip`：`ContextChips` 用 `FocusChip` 逐项渲染输入条上方可移除的定位标签（`--radius-tag`，可选 `kind` 分类前缀）；`AttachmentStrip` 为固定 64px（`--tile-strip-h`）方格缩略图条，悬停/键盘聚焦浮出移除按钮，支持 `onPreview` 点击预览。
   - `DecisionCard` 与 `ActionCard`：`DecisionCard` 为门禁/提案决策卡（`StatusTag` 按状态传 `statusTone` 区分着色 + 回执 `receipt` + 外部操作 `actions`）；`ActionCard` 为纯展示交付动作卡（`originLabel` + 文字前后差异 `beforeText / afterText` 或预览图 `beforeImage / afterImage`，单图模式自适应高度贴合 `--radius-media-tile` 圆角且上限 `--compare-image-h`），不含撤销/还原控件。

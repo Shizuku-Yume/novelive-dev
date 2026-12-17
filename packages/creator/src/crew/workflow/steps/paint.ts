@@ -23,6 +23,7 @@ import {
 	publishChapter,
 	referencedChapters,
 } from '../../../domain/publication'
+import { defaultSessionTitle } from '../../../domain/session-title'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -45,7 +46,6 @@ import {
 	checkStepGate,
 	collectPendingChapterAssets,
 	computeWorkflowStepHash,
-	defaultSessionTitle,
 	emitStepResult,
 	findOrCreateAnchoredSession,
 	getLatestEntrySeq,

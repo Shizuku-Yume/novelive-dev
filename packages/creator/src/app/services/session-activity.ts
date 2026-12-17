@@ -1,10 +1,12 @@
 import { looksLikeScriptText } from '../../agent-runtime'
 import type { SessionEntryDto, SessionSummaryDto } from '../../contract'
+import { getRoleDefinition, roleDisplayName } from '../../crew'
 import type {
 	DomainProject,
 	MessageFocus,
 	SessionRecord,
 } from '../../domain/project'
+import { historicalSessionTitle } from '../../domain/session-title'
 import {
 	isChildSession,
 	readAnchorRedirect,
@@ -72,6 +74,17 @@ export function sessionActivity(
 		session.anchorKind,
 		session.anchorId,
 	)
+	const child = isChildSession(session.sessionId)
+	const { title, role, anchorId } = session
+	const displayTitle = resolve(
+		!child &&
+			(title === getRoleDefinition(role).title ||
+				title === roleDisplayName(role) ||
+				title === role ||
+				title === `返工：${anchorId}`)
+			? historicalSessionTitle(project, session, redirect?.oldLabel)
+			: title,
+	)
 	const resolved = session.lastPreview
 		? resolve(session.lastPreview)
 		: undefined
@@ -87,10 +100,8 @@ export function sessionActivity(
 		anchorId: session.anchorId,
 		scopeRefs: session.scopeRefs,
 		linkedSessionId: session.linkedSessionId,
-		title: resolve(session.title),
-		...(isChildSession(session.sessionId)
-			? { delegation: { summary: resolve(session.title) } }
-			: {}),
+		title: displayTitle,
+		...(child ? { delegation: { summary: displayTitle } } : {}),
 		status: session.status,
 		steered: session.steered,
 		lastEntryId: entryId,

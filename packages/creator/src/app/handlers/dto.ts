@@ -1,6 +1,10 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { compile } from '@earendil-works/pi-schema'
-import { looksLikeScriptText, type UiCard } from '../../agent-runtime'
+import {
+	looksLikeScriptText,
+	sanitizeCardText,
+	type UiCard,
+} from '../../agent-runtime'
 import type { DraftContent } from '../../contract'
 import {
 	type CrewQueueSnapshotDto,
@@ -18,7 +22,6 @@ import {
 	type CrewProductionRoleKey,
 	type CrewRoleModelBinding,
 	type EffectiveWorkflowPlan,
-	getRoleDefinition,
 	listClearedGates,
 	manualChecks,
 	PAINTER_VARIANT_DEFAULT_SLOT,
@@ -30,7 +33,6 @@ import {
 	type AssetRecord,
 	actionKindDisplayLabel,
 	CREW_ROLES,
-	type CrewRole,
 	createDisplayTextResolver,
 	type DomainProject,
 	type ProposalRecord,
@@ -121,6 +123,79 @@ export function toMemberModelBindingDto(
 		effectiveBinding: effectiveBinding as RoleModelBinding,
 		overridden: workOverride !== null,
 	}
+}
+
+// Pi 的流式 thinking_delta 不区分来源。收尾及重开时按这条消息自身的协议、
+// 通道标记读取，不下发回放签名，也不把通用 thinking 当作摘要。
+function thinkingSummary(
+	message: Record<string, unknown>,
+	resolve: (text: string) => string,
+): string | undefined {
+	const { api, content } = message
+	const responses = api === 'openai-responses'
+	if (
+		message.role !== 'assistant' ||
+		(!responses && api !== 'openai-completions') ||
+		!Array.isArray(content)
+	)
+		return
+
+	const visible = (part: unknown): part is Record<string, unknown> =>
+		isPlainRecord(part) &&
+		!part.redacted &&
+		!part.private &&
+		!part.encrypted &&
+		(part.visibility === undefined || part.visibility === 'public')
+	const parts: string[] = []
+	function add(value: unknown) {
+		if (typeof value !== 'string') return
+		const text = resolve(value).trim()
+		if (!text || sanitizeCardText(text) !== text || looksLikeScriptText(text))
+			return
+		// 一条摘要可能跨多个自然段。只隐藏未解析的标识，不丢掉整段说明。
+		if (
+			/[{}\\]|(?:^|\s|[「（(])\/\S+|:\/\//u.test(text) ||
+			/\b(?:bearer\s+|sk-|authorization|api[-_ ]?key\b|(?:key|secret|password|token)\s*[:=])|(?:密钥|令牌)\s*[:：=]/iu.test(
+				text,
+			)
+		)
+			return
+		parts.push(text.replace(/\b(?:\w+_\w+|[a-zA-Z]+Id)\b/gu, '…'))
+	}
+	for (const block of content) {
+		if (!visible(block) || block.type !== 'thinking') continue
+		const signature = block.thinkingSignature
+		if (!responses && signature === 'reasoning_content') {
+			add(block.thinking)
+			continue
+		}
+		if (
+			typeof signature !== 'string' ||
+			!signature.startsWith(responses ? '{' : '[')
+		)
+			continue
+		let item: unknown
+		try {
+			item = JSON.parse(signature)
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error
+			continue // 不透明签名没有可读摘要。
+		}
+		if (responses) {
+			if (!visible(item) || item.type !== 'reasoning') continue
+			item = item.summary
+		}
+		if (!Array.isArray(item)) continue
+		for (const part of item) {
+			if (
+				!visible(part) ||
+				part.type !== (responses ? 'summary_text' : 'reasoning.summary')
+			)
+				continue
+			add(responses ? part.text : part.summary)
+		}
+	}
+	return parts.join('\n\n') || undefined
 }
 
 function extractTextFromPiMessage(
@@ -286,6 +361,16 @@ export function toSessionEntryDto(
 						: typeof entry.content.message === 'string'
 							? entry.content.message
 							: '同步更新'
+		if (syncKind === 'image_instruction' && entry.actor === 'user') {
+			const text = resolveDisplay(syncSummary)
+			return {
+				...base,
+				syncKind,
+				messageRole: 'user',
+				text,
+				syncSummary: text,
+			}
+		}
 		return {
 			...base,
 			syncKind,
@@ -335,6 +420,8 @@ export function toSessionEntryDto(
 				? '剧本草稿已提交，等待校验与落盘。'
 				: resolved
 		}
+		const summary = thinkingSummary(message, resolveDisplay)
+		if (summary) dto.thinkingSummary = summary
 		const thinkingDurationMs = entry.content.thinkingDurationMs
 		if (typeof thinkingDurationMs === 'number' && thinkingDurationMs > 0) {
 			dto.thinkingDurationMs = thinkingDurationMs
@@ -511,28 +598,6 @@ export const ANCHOR_KIND_LABELS: Record<AnchorKind, string> = {
 	location: '场景',
 	cg: '插画',
 	rule_topic: '规则主题',
-}
-
-export function defaultSessionTitle(
-	role: CrewRole,
-	anchorKind: AnchorKind,
-	anchorLabel: string,
-): string {
-	const title = getRoleDefinition(role).title
-	switch (anchorKind) {
-		case 'work':
-		case 'import':
-		case 'style':
-			return title
-		case 'character':
-			return `${title} · 角色「${anchorLabel}」`
-		case 'location':
-			return `${title} · 场景「${anchorLabel}」`
-		case 'cg':
-			return `${title} · 插画「${anchorLabel}」`
-		default:
-			return `${title} · ${anchorLabel}`
-	}
 }
 
 export function collectChapterRelatedAssetIds(

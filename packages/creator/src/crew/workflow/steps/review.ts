@@ -1,6 +1,7 @@
 import { anchorDisplayLabel } from '../../../domain/assets'
 import type { ChapterRecord, DomainProject } from '../../../domain/project'
 import { withChapterWriteLock } from '../../../domain/script'
+import { defaultSessionTitle } from '../../../domain/session-title'
 import type {
 	ReviewRequiredFix,
 	ReviewReturnToWriterDetails,
@@ -18,7 +19,6 @@ import {
 import {
 	checkStepGate,
 	computeWorkflowStepHash,
-	defaultSessionTitle,
 	emitStepResult,
 	findOrCreateAnchoredSession,
 	getLatestEntrySeq,

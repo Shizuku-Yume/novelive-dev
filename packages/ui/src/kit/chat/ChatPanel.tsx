@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { scoped } from '../../i18n'
+import { Button } from '../controls/Button'
 import { IconButton } from '../controls/IconButton'
 import type { CrewRoleId } from '../media/crewRoles'
 import { RoleAvatar } from '../media/RoleAvatar'
@@ -23,6 +24,8 @@ export interface ChatPanelProps {
 	onMaximizeChange?: (maximized: boolean) => void
 	onClose?: () => void
 	role?: CrewRoleId
+	onSwitchRole?: () => void
+	switchingRole?: boolean
 	title: ReactNode
 	subtitle?: ReactNode
 	headerExtra?: ReactNode
@@ -137,6 +140,8 @@ export function ChatPanel({
 	onMaximizeChange,
 	onClose,
 	role,
+	onSwitchRole,
+	switchingRole,
 	title,
 	subtitle,
 	headerExtra,
@@ -154,6 +159,8 @@ export function ChatPanel({
 	const shown = useRetained(
 		{
 			role,
+			onSwitchRole,
+			switchingRole,
 			title,
 			subtitle,
 			headerExtra,
@@ -183,6 +190,9 @@ export function ChatPanel({
 	}, [open, onClose])
 
 	if (!mounted) return null
+	const avatar = shown.role && (
+		<RoleAvatar role={shown.role} size="md" decorative />
+	)
 
 	const panel = (
 		<aside
@@ -201,9 +211,20 @@ export function ChatPanel({
 		>
 			{!contained && !shown.maximized && <ResizeHandle />}
 			<header className={styles.header}>
-				{shown.role ? (
-					<RoleAvatar role={shown.role} size="md" decorative />
-				) : null}
+				{avatar && shown.onSwitchRole ? (
+					<Button
+						variant="unstyled"
+						className={styles.roleSwitch}
+						aria-label={t('切换角色')}
+						aria-pressed={shown.switchingRole}
+						title={t('切换角色')}
+						onClick={shown.onSwitchRole}
+					>
+						{avatar}
+					</Button>
+				) : (
+					avatar
+				)}
 				<h2 id={headingId} className={styles.title}>
 					{shown.title}
 				</h2>

@@ -362,6 +362,39 @@ export class SessionStore extends CapabilityStore {
 			proposalIds: proposals.map((p) => String(p.proposal_id)),
 		}
 	}
+	// 净化后取满一页即停；空摘要不占名额，游标走 (session_id, seq) 索引。
+	*turnMessages(sessionId: string, beforeSeq?: number) {
+		const args: SQLInputValue[] = [sessionId]
+		if (beforeSeq !== undefined) args.push(beforeSeq)
+		const rows = this.db
+			.prepare(
+				`SELECT m.*, h.entry_id AS handoff_id, h.content_json -> '$.handoff' AS handoff
+			FROM session_entry m
+			LEFT JOIN session_entry h ON h.session_id=m.session_id AND h.seq=m.seq-1
+				AND h.kind='sync' AND h.execution_id=m.execution_id AND m.execution_id<>''
+			WHERE m.session_id=? ${beforeSeq !== undefined ? 'AND m.seq<?' : ''}
+				AND ((m.kind='message' AND json_extract(m.content_json,'$.message.role')='user'
+					AND ((m.origin='user' AND m.actor='user') OR json_type(m.content_json,'$.displaySummary')='text'))
+					OR (m.kind='sync' AND m.origin='user' AND m.actor='user'
+						AND json_extract(m.content_json,'$.kind')='image_instruction'))
+			ORDER BY m.seq DESC`,
+			)
+			.iterate(...args) as unknown as Iterable<
+			SessionEntryRow & {
+				handoff_id: string | null
+				handoff: string | null
+			}
+		>
+		for (const row of rows) {
+			yield {
+				entry: mapSessionEntry(row),
+				origin: row.origin,
+				handoffId: row.handoff_id,
+				handoff: parseJsonValue<unknown>(row.handoff),
+			}
+		}
+	}
+
 	preview(sessionId: string) {
 		const row = this.db
 			.prepare(`SELECT * FROM session_entry WHERE session_id=? AND kind!='tool'

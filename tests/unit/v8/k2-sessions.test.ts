@@ -265,6 +265,7 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 	it('C01 / B02 作品、职务、真实对象决定会话；制片始终一条主线，专项范围不可偷换；拆合在同一事务保留历史', async () => {
 		await exercise(async ({ call, project, requests }) => {
 			const { session: main } = await call('session.open', producer)
+			expect(main.title).toBe('制片主线')
 			for (const anchorKind of [
 				'character',
 				'location',
@@ -303,6 +304,7 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 				call('session.open', { ...writer, anchorId: 'nonexistent' }),
 			).rejects.toThrow()
 			const { session: original } = await call('session.open', writer)
+			expect(original.title).toBe('第 1 章「雨中庭院」')
 			expect(
 				(
 					await call('session.open', {
@@ -330,12 +332,13 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 			const scopeRefs = [{ kind: 'chapter', id: chapterId, revision: 7 }]
 			const { session: special } = await call('session.open', {
 				...topic,
+				title: '对白节奏',
 				scopeRefs,
 			})
 			expect(special.scopeRefs).toEqual(scopeRefs)
 			expect(
-				(await call('session.open', { ...topic, scopeRefs })).session.sessionId,
-			).toBe(special.sessionId)
+				(await call('session.open', { ...topic, scopeRefs })).session,
+			).toMatchObject({ sessionId: special.sessionId, title: '对白节奏' })
 			await expect(
 				call('session.open', {
 					...topic,
@@ -396,6 +399,34 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 		})
 	})
 
+	it('旧会话按原对象补出主题，列表和详情一致且不改存档', async () => {
+		await exercise(async ({ project, call, requests }) => {
+			const { sessionId } = project.store.createSession({
+				workId,
+				role: 'reviewer',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+				title: '审稿',
+				origin: 'pipeline',
+			})
+			const { sessions } = await call('session.list', { workId })
+			const { session } = await call('session.get', { workId, sessionId })
+			expect(session.title).toBe('第 1 章「雨中庭院」')
+			expect(sessions.find((s) => s.sessionId === sessionId)?.title).toBe(
+				session.title,
+			)
+			expect(project.store.getSession(sessionId)?.title).toBe('审稿')
+			const opened = await call('session.open', {
+				workId,
+				role: 'archivist',
+				anchorKind: 'volume',
+				anchorId: volumeId,
+			})
+			expect(opened.session.title).toContain(volume.title)
+			expect(requests).toEqual([])
+		})
+	})
+
 	it('C01 素材池、正式写入、章节链和角色页按同一结构化资产身份定位，不截取素材键', async () => {
 		await exercise(async ({ project, call }) => {
 			const task = {
@@ -404,8 +435,22 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 				kind: 'expression' as const,
 				chapterId,
 			}
+			await project.write(projectFiles.character(scope, task.characterId), {
+				formatVersion,
+				entries: [
+					{
+						id: task.characterId,
+						name: '小雨',
+						aliases: [],
+						status: 'confirmed',
+						firstSeenChapter: chapterId,
+					},
+				],
+			})
 			const { painterSession, supervisorSession } =
 				await findOrCreateAssetSessions(project, workId, task)
+			expect(painterSession.title).toBe('角色立绘：小雨')
+			expect(supervisorSession.title).toBe('角色立绘验收：小雨')
 			expect(painterSession).toMatchObject({
 				anchorKind: 'character',
 				anchorId: 'actual',
@@ -471,6 +516,18 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 			expect(registry.entries).toContainEqual(
 				expect.objectContaining({ id: task.assetId, depicts: stored?.depicts }),
 			)
+			const old = project.store.createSession({
+				workId,
+				role: 'painter',
+				origin: 'pipeline',
+				anchorKind: 'character',
+				anchorId: task.characterId,
+				title: '原画师',
+			})
+			expect(
+				(await call('session.get', { workId, sessionId: old.sessionId }))
+					.session.title,
+			).toBe(painterSession.title)
 			// 继承登记里明确的多人图不能被单一会话归属覆盖。
 			const depicts = { characters: ['actual', 'guest'] }
 			const groupId = 'actors/scene/group'

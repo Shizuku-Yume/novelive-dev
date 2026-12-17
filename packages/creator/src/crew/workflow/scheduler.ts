@@ -4,7 +4,6 @@ import {
 	RoleSessionRuntime,
 	type RunRoleSessionResult,
 } from '../../agent-runtime'
-import { anchorDisplayLabel } from '../../domain/assets'
 import { executionReturn } from '../../domain/decisions'
 import { type ProductionDemand, stopIntent } from '../../domain/execution'
 import { retireStartedProposals } from '../../domain/gates'
@@ -14,6 +13,7 @@ import {
 	DomainProjectError,
 } from '../../domain/project'
 import { currentPublicationId } from '../../domain/publication'
+import { titleForAnchor } from '../../domain/session-title'
 import { effectiveWork, preferences } from '../../domain/settings'
 import {
 	assembleRoleSession,
@@ -69,7 +69,6 @@ import {
 	type DirectRoleChatInput,
 	type DirectRoleChatResult,
 	defaultAnchorForRole,
-	defaultSessionTitle,
 	type FindOrCreateAnchoredSessionInput,
 	findOrCreateAnchoredSession,
 	findStepExecutor,
@@ -247,11 +246,14 @@ export class CrewWorkflowScheduler {
 		}
 		const title =
 			input.title ??
-			defaultSessionTitle(
+			(await titleForAnchor(
+				project,
+				input.workId,
 				input.role,
 				anchorKind,
-				await anchorDisplayLabel(project, input.workId, anchorKind, anchorId),
-			)
+				anchorId,
+				input.focus?.label,
+			))
 		input.signal?.throwIfAborted()
 
 		const session = findOrCreateAnchoredSession(project, {

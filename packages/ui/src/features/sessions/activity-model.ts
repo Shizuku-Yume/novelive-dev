@@ -15,7 +15,7 @@ export function advanceActivity(
 	const card = event.cards?.at(-1)
 	if (card) return card.status === 'running' ? { card } : {}
 	if (event.entrySeq) return {}
-	if (event.thinkingDurationMs)
+	if (event.thinkingDurationMs !== undefined)
 		return { thinkingDurationMs: event.thinkingDurationMs }
 	return previous
 }

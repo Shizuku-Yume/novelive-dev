@@ -696,25 +696,26 @@ export function Timeline({
 		})
 		parts = []
 	}
-	function add(part: ActivityPart) {
-		if (parts[0]?.kind !== part.kind || part.kind === 'thinking') flush()
-		parts.push(part)
-	}
-	function thought(id: string, duration: number, summary?: string) {
-		const elapsed = t('思考 {{seconds}} 秒', {
-			seconds: Math.ceil(duration / 1000),
-		})
-		add({
+
+	function thought(
+		id: string,
+		duration?: number,
+		summary?: string,
+		live = false,
+	) {
+		const text = displayReply(summary).trim()
+		if (duration === undefined && !text) return
+		parts.push({
 			id: `thought:${id}`,
 			kind: 'thinking',
-			title: elapsed,
-			rows: [
-				{
-					label: t('思考用时'),
-					value: t('{{count}} 毫秒', { count: duration }),
-				},
-				...(summary ? [{ label: t('当前活动'), value: summary }] : []),
-			],
+			title:
+				duration === undefined
+					? t('思考')
+					: t('思考 {{seconds}} 秒', {
+							seconds: Math.ceil(duration / 1000),
+						}),
+			summary: text,
+			live,
 		})
 	}
 	const changes = new Map<string, SessionEntryDto[]>()
@@ -731,7 +732,8 @@ export function Timeline({
 		}
 	}
 	for (const [index, entry] of entries.entries()) {
-		const { entryId, origin, thinkingDurationMs } = entry
+		const { entryId, origin, thinkingDurationMs, thinkingSummary } = entry
+		if (entry.executionId !== entries[index - 1]?.executionId) flush()
 		if (entry.handoff) {
 			flush()
 			messages.push({
@@ -779,14 +781,14 @@ export function Timeline({
 			group && entry === latestReview ? session.anchorId : undefined
 		const tool = entry.kind === 'tool' || entry.messageRole === 'toolResult'
 		if (companions.hidden.has(entryId)) continue
-		if (thinkingDurationMs)
-			thought(entryId, thinkingDurationMs, entry.focus?.label)
+		if (thinkingSummary || thinkingDurationMs !== undefined)
+			thought(entryId, thinkingDurationMs, thinkingSummary)
 		if (entry.activity) {
 			const { proposalId } = entry.activity
 			const diff = proposalId ? companions.changes.get(proposalId) : undefined
 			if (diff && proposalId) seen.add(proposalId)
 			const change = diff?.change
-			add({
+			parts.push({
 				...entry.activity,
 				id: entryId,
 				extra:
@@ -822,7 +824,7 @@ export function Timeline({
 				card.kind === 'tool_result' ||
 				card.kind === 'sync_notice')
 		) {
-			add(cardActivity(entryId, card))
+			parts.push(cardActivity(entryId, card))
 			continue
 		}
 		if (
@@ -833,15 +835,15 @@ export function Timeline({
 			!/^同步更新$/u.test(entry.syncSummary.trim()) &&
 			entry.syncKind === 'crew_sync_report'
 		) {
-			add({
+			parts.push({
 				id: entryId,
 				kind: 'sync',
+				layout: 'fields',
 				title: entry.syncTitle || t('同步进展'),
 				rows: [{ label: entry.syncSummary }],
 			})
 			continue
 		}
-		flush()
 		const originLabel =
 			origin === 'producer'
 				? t('制片介入')
@@ -862,6 +864,7 @@ export function Timeline({
 		// Filter bare internal sync entries without user-facing cards or proposals.
 		if (
 			entry.kind === 'sync' &&
+			entry.messageRole !== 'user' &&
 			!proposal &&
 			!card &&
 			!err &&
@@ -896,7 +899,10 @@ export function Timeline({
 										entry.displaySummary),
 						)
 		const text =
-			entry.kind === 'sync' && rawText && /^同步更新$/u.test(rawText.trim())
+			entry.kind === 'sync' &&
+			entry.messageRole !== 'user' &&
+			rawText &&
+			/^同步更新$/u.test(rawText.trim())
 				? ''
 				: rawText
 		const sender =
@@ -1045,6 +1051,8 @@ export function Timeline({
 			!entry.citations?.length
 		)
 			continue
+		// 只有真正渲染的发言或卡片才截断过程；纯工具调用消息不占行。
+		flush()
 		const isToolProgress = sender === 'system' && tool && !slot && Boolean(text)
 		messages.push({
 			id: entryId,
@@ -1096,17 +1104,19 @@ export function Timeline({
 			})),
 		})
 	}
-	flush()
 	for (const proposal of [...proposals, ...relatedProposals])
-		if (!seen.has(proposal.proposalId))
+		if (!seen.has(proposal.proposalId)) {
+			flush()
 			messages.push({
 				id: proposal.proposalId,
 				sender: 'system',
 				slot: proposalCard(proposal),
 			})
+		}
 	// 有实际会话但当时没落错误卡（如进程被终止），由仍有效的事项提供操作。
 	for (const item of current) {
 		if (linked.get(item)) continue
+		flush()
 		messages.push({
 			id: item.itemId,
 			sender: 'system',
@@ -1118,14 +1128,16 @@ export function Timeline({
 		})
 	}
 	if (session.status === 'running') {
-		if (activity?.thinkingDurationMs)
-			thought('stream', activity.thinkingDurationMs, session.currentAction)
-		if (activity?.card) add(cardActivity('running', activity.card))
-		flush()
+		if (session.executionId !== entries.at(-1)?.executionId) flush()
+		if (activity?.thinkingDurationMs !== undefined)
+			thought('stream', activity.thinkingDurationMs, undefined, true)
+		if (activity?.card)
+			parts.push({ ...cardActivity('running', activity.card), live: true })
 	}
+	flush()
 	if (
 		session.status === 'running' &&
-		((!activity?.card && !activity?.thinkingDurationMs) || delta)
+		((!activity?.card && activity?.thinkingDurationMs === undefined) || delta)
 	)
 		messages.push({
 			id: 'stream',
@@ -1155,13 +1167,17 @@ export function Timeline({
 		if (!viewport) return
 		const key = `${workId}:${sessionId}`
 		const focused = itemProposal(target)
-		let anchor = focused
-			? viewport
-					.querySelector(`[data-proposal-id="${CSS.escape(focused)}"]`)
-					?.closest('[data-testid="decision"]')
-			: focusItem
-				? destination.current
-				: null
+		let anchor = target.turn
+			? viewport.querySelector(
+					`[data-message-id="${CSS.escape(target.turn.entryId)}"]`,
+				)
+			: focused
+				? viewport
+						.querySelector(`[data-proposal-id="${CSS.escape(focused)}"]`)
+						?.closest('[data-testid="decision"]')
+				: focusItem
+					? destination.current
+					: null
 		let restore = anchor ? undefined : positions.get(key)
 		pinned.current = restore === undefined && !anchor
 		let layout = ''

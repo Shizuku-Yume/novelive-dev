@@ -21,6 +21,9 @@
 }
 
 .panel {
+	--chat-inset: var(--space-4);
+	--chat-gutter: max(var(--chat-inset), (100% - var(--chat-max-content)) / 2);
+
 	position: fixed;
 	z-index: 20;
 	inset: var(--titlebar-height) var(--chat-gap) var(--chat-gap) auto;
@@ -28,7 +31,7 @@
 	flex-direction: column;
 	width: min(var(--chat-width), 100% - 2 * var(--chat-gap));
 	gap: var(--space-4);
-	padding: var(--space-4);
+	padding-block: var(--chat-inset);
 	border: 1px solid var(--hairline);
 	border-radius: var(--radius-shell);
 	background: var(--surface-sunken);
@@ -51,16 +54,21 @@
 
 /* 最大化：铺满主区域、去圆角；底色保持同一块 --surface-sunken */
 .panel[data-maximized="true"] {
+	--chat-inset: var(--space-5);
+
 	inset: 0;
 	width: auto;
 	border-radius: 0;
-	padding: var(--space-5);
 }
 
-/* 最大化后内容收进 820px 居中 */
-.panel > :not(.resize) {
-	width: min(100%, var(--chat-max-content));
+/* 直接子项共用同一居中栏；ScrollArea 铺满面板，留白放在视口内，滚条贴边。 */
+.panel > :not(.resize, :has(> [data-scroll-viewport])) {
+	width: calc(100% - 2 * var(--chat-gutter));
 	margin-inline: auto;
+}
+
+.panel > * > [data-scroll-viewport] {
+	padding-inline: var(--chat-gutter);
 }
 
 .resize {
@@ -116,6 +124,24 @@
 	gap: var(--space-1) var(--space-2);
 	padding-bottom: var(--space-3);
 	border-bottom: 1px solid var(--hairline);
+}
+
+.roleSwitch {
+	display: inline-flex;
+	flex: none;
+	border: 0;
+	border-radius: 50%;
+	padding: 0;
+	background: transparent;
+	cursor: pointer;
+	transition: transform var(--dur-fast) var(--ease-out);
+}
+.roleSwitch:is(:hover, :focus-visible) {
+	transform: scale(1.08);
+}
+.roleSwitch:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: var(--focus-ring-offset);
 }
 
 .headerActions {

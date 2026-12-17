@@ -94,6 +94,7 @@ export function SessionsProvider({
 						target.anchorId,
 						target.item?.itemId,
 						target.proposalId,
+						target.turn?.entryId,
 						target.focus?.id,
 					].join(':')}
 					target={target}
@@ -124,19 +125,21 @@ async function snapshot(target: Target, sessionId: string, limit: number) {
 	)
 	while (
 		detail.nextBeforeSeq &&
-		(proposalId
-			? !detail.proposals.some((p) => p.proposalId === proposalId)
-			: item &&
-				(item.ownerRoute.cardId ||
-					item.failedAttemptId ||
-					item.sourceKind === 'review_recovery') &&
-				!itemEntry(detail.entries, item))
+		(target.turn
+			? detail.nextBeforeSeq > target.turn.seq
+			: proposalId
+				? !detail.proposals.some((p) => p.proposalId === proposalId)
+				: item &&
+					(item.ownerRoute.cardId ||
+						item.failedAttemptId ||
+						item.sourceKind === 'review_recovery') &&
+					!itemEntry(detail.entries, item))
 	) {
 		const page = await call('session.get', {
 			workId,
 			sessionId,
 			beforeSeq: detail.nextBeforeSeq,
-			limit: 50,
+			limit: target.turn ? detail.nextBeforeSeq - target.turn.seq : 50,
 		})
 		detail.entries.unshift(...page.entries)
 		detail.proposals.unshift(...page.proposals)
@@ -186,7 +189,7 @@ function Panel({
 }) {
 	const { workId } = target
 	const { t } = useTranslation('sessions')
-	const [view, setView] = useState<'list' | 'settings' | 'chat'>(
+	const [view, setView] = useState<'list' | 'roles' | 'settings' | 'chat'>(
 		target.settings ? 'settings' : 'chat',
 	)
 	const overStage = useLocation().pathname === '/player'
@@ -243,7 +246,12 @@ function Panel({
 				refresh()
 		})
 		async function subscribe() {
-			if (writing || target.item || itemProposal(target)) setView('chat')
+			// 相同目标重新打开时 Panel 不会重挂载，也要退出切换列表。
+			setView(
+				target.settings && !writing && !target.item && !itemProposal(target)
+					? 'settings'
+					: 'chat',
+			)
 			const sessionId = await (writing ?? locate(target))
 			if (!current) return
 			id = sessionId
@@ -352,6 +360,8 @@ function Panel({
 			testId="shell-session"
 			title={session?.delegation ? t('子助手') : CREW_ROLE_META[role].label}
 			role={role}
+			switchingRole={view === 'roles'}
+			onSwitchRole={() => setView(view === 'roles' ? 'chat' : 'roles')}
 			overStage={overStage}
 			subtitle={
 				view === 'chat' &&
@@ -411,8 +421,11 @@ function Panel({
 				)}
 			{view === 'settings' ? (
 				<SettingsForm key={role} workId={workId} role={role} />
-			) : view === 'list' ? (
+			) : view === 'list' || view === 'roles' ? (
 				<SwitchList
+					key={view}
+					view={view}
+					role={role}
 					workId={workId}
 					sessionId={active}
 					onReturn={() => setView('chat')}

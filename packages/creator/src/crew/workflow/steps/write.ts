@@ -15,6 +15,7 @@ import {
 	readChapterScripts,
 	withChapterWriteLock,
 } from '../../../domain/script'
+import { defaultSessionTitle } from '../../../domain/session-title'
 import { preferences } from '../../../domain/settings'
 import type { WriterDraftSaveResult } from '../../roles'
 import {
@@ -29,7 +30,6 @@ import {
 	checkStepGate,
 	computeStepInputHash,
 	computeWorkflowStepHash,
-	defaultSessionTitle,
 	emitStepResult,
 	extractTextFromAssistantMessage,
 	findOrCreateAnchoredSession,

@@ -1,5 +1,6 @@
 import { anchorDisplayLabel } from '../../../domain/assets'
 import type { DomainProject } from '../../../domain/project'
+import { defaultSessionTitle } from '../../../domain/session-title'
 import { resolveAssetAnchor } from '../../../domain/sessions'
 import { toDbAssetKind } from './shared'
 import type {
@@ -7,42 +8,6 @@ import type {
 	AssetPoolSessions,
 	AssetPoolTask,
 } from './types'
-
-function buildPainterSessionTitle(
-	anchor: AssetPoolSessionAnchor,
-	anchorLabel: string,
-): string {
-	switch (anchor.anchorKind) {
-		case 'style':
-			return '主视觉与画风定调（原画）'
-		case 'character':
-			return `角色立绘：${anchorLabel}`
-		case 'location':
-			return `场景背景：${anchorLabel}`
-		case 'chapter':
-			return `章节插画 CG：${anchorLabel}`
-		default:
-			return `美术绘制：${anchorLabel}`
-	}
-}
-
-function buildSupervisorSessionTitle(
-	anchor: AssetPoolSessionAnchor,
-	anchorLabel: string,
-): string {
-	switch (anchor.anchorKind) {
-		case 'style':
-			return '主视觉与画风定调（视觉验收）'
-		case 'character':
-			return `角色立绘验收：${anchorLabel}`
-		case 'location':
-			return `场景背景验收：${anchorLabel}`
-		case 'chapter':
-			return `章节插画验收：${anchorLabel}`
-		default:
-			return `美术验收：${anchorLabel}`
-	}
-}
 
 export function resolveAssetSessionAnchor(
 	task: AssetPoolTask,
@@ -88,7 +53,7 @@ export async function findOrCreateAssetSessions(
 			role: 'painter',
 			anchorKind: anchor.anchorKind,
 			anchorId: anchor.anchorId,
-			title: buildPainterSessionTitle(anchor, anchorLabel),
+			title: defaultSessionTitle('painter', anchor.anchorKind, anchorLabel),
 			status: 'idle',
 			origin: 'pipeline',
 		})
@@ -110,7 +75,11 @@ export async function findOrCreateAssetSessions(
 			anchorKind: anchor.anchorKind,
 			anchorId: anchor.anchorId,
 			linkedSessionId: painterSession.sessionId,
-			title: buildSupervisorSessionTitle(anchor, anchorLabel),
+			title: defaultSessionTitle(
+				'art_supervisor',
+				anchor.anchorKind,
+				anchorLabel,
+			),
 			status: 'idle',
 			origin: 'pipeline',
 		})

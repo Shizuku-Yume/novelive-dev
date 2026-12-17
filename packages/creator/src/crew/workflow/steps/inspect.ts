@@ -7,6 +7,7 @@ import {
 	primaryStyle,
 } from '../../../domain/assets'
 import { ExecutionStore } from '../../../domain/execution'
+import { defaultSessionTitle } from '../../../domain/session-title'
 import type {
 	AssetPoolInspectInput,
 	AssetPoolInspectVerdict,
@@ -21,7 +22,6 @@ import { isAbortError } from '../recovery'
 import {
 	checkStepGate,
 	computeWorkflowStepHash,
-	defaultSessionTitle,
 	emitStepResult,
 	extractTextFromAssistantMessage,
 	findOrCreateAnchoredSession,

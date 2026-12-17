@@ -48,7 +48,7 @@ export interface CrewToolsetContext
 	readTextConcurrency?: () => Promise<number>
 }
 
-export const ALL_CREW_TOOL_NAMES: readonly string[] = [
+export const ALL_CREW_TOOL_NAMES = [
 	'source_read',
 	'source_read_notes',
 	'source_search',

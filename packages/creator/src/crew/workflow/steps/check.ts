@@ -15,6 +15,7 @@ import {
 } from '../../../domain/gates'
 import { outlineEntries, outlineRevision } from '../../../domain/outline'
 import type { DomainProject } from '../../../domain/project'
+import { defaultSessionTitle } from '../../../domain/session-title'
 import { sourceImportId } from '../../../domain/source'
 import {
 	evaluateChapterPlan,
@@ -28,7 +29,6 @@ import {
 	checkStepGate,
 	collectPendingInitialVisualTasks,
 	computeWorkflowStepHash,
-	defaultSessionTitle,
 	emitStepResult,
 	findOrCreateAnchoredSession,
 } from './helpers'

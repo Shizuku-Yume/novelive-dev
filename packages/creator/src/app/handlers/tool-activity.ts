@@ -1,6 +1,7 @@
 import { sanitizeCardText } from '../../agent-runtime'
 import type { SessionEntryDto } from '../../contract'
 import {
+	type ALL_CREW_TOOL_NAMES,
 	ASSET_KIND_LABELS,
 	ASSET_STATUS_LABELS,
 	type BibleReadDetails,
@@ -58,7 +59,12 @@ import type { CrewHandlerContext } from './types'
 
 type Activity = NonNullable<SessionEntryDto['activity']>
 type Row = Activity['rows'][number]
-type View = { title: string; rows: Row[] }
+type View = Pick<Activity, 'title' | 'layout' | 'rows'>
+type ToolName = (typeof ALL_CREW_TOOL_NAMES)[number]
+type Projection = (
+	details: Record<string, unknown>,
+	context: Context,
+) => Activity | undefined
 type Context = {
 	chapter: (id: string) => string
 	image?: (row: Row, asset: AssetRecord | AssetCandidate) => void
@@ -88,6 +94,7 @@ function readSource(d: SourceReadDetails, c: Context): View {
 	if (!d.chapterId) {
 		const ids = d.availableChapterIds ?? []
 		return {
+			layout: 'list',
 			title: `查看目录 · ${ids.length} 章`,
 			rows: [
 				row('本卷', `${d.volumeChapterIds?.length ?? 0} 章`),
@@ -96,17 +103,29 @@ function readSource(d: SourceReadDetails, c: Context): View {
 		}
 	}
 	const ps = d.paragraphs ?? []
-	const span = ps.length ? range(ps[0].id, ps[ps.length - 1].id) : '无正文'
+	const span = ps.length
+		? range(ps[0].id, ps[ps.length - 1].id)
+		: '当前范围无正文'
 	return {
+		layout: 'source',
 		title: `读取「${d.title}」 · ${span}`,
 		rows: [
-			row(span, `${ps.length} 段`),
+			row(
+				span,
+				[
+					`${ps.length} 段`,
+					d.noteCount && `全章 ${d.noteCount} 条批注`,
+					d.hasMore && '还有下页',
+				]
+					.filter(Boolean)
+					.join(' · '),
+			),
 			...ps.map((p) => row(paragraphDisplayLabel(p.id), p.text, p.citation)),
 		],
 	}
 }
 
-function illustrations(d: SourceScreenIllustrationsDetails): View {
+function illustrations(d: SourceScreenIllustrationsDetails, c: Context): View {
 	const labels = { keep: '保留', reject: '排除', pending: '待筛选' }
 	const categories = {
 		character: '角色',
@@ -115,28 +134,45 @@ function illustrations(d: SourceScreenIllustrationsDetails): View {
 		style: '画风',
 		other: '其他',
 	}
-	const items = d.illustrations ?? (d.updatedEntry ? [d.updatedEntry] : [])
-	return {
-		title:
-			d.action === 'list'
-				? `查看原作插图 · ${items.length} 张`
-				: d.action === 'assign'
-					? '已分配原作插图'
-					: '已排除原作插图',
-		rows: items.map((item, i) =>
-			row(
-				`插图 ${i + 1} · ${labels[item.decision]}`,
-				[
-					'category' in item && item.category && categories[item.category],
-					d.targetEntityName,
-					'note' in item && item.note,
-					'chapterTitle' in item && item.chapterTitle,
-					'problem' in item && item.problem,
-				]
-					.filter(Boolean)
-					.join(' · '),
+	if (d.action === 'list') {
+		const items = d.illustrations ?? []
+		return {
+			layout: 'list',
+			title: `查看原作插图 · ${items.length} 张${d.nextOffset !== undefined ? ' · 还有下页' : ''}`,
+			rows: items.map((item, i) =>
+				row(
+					`插图 ${i + 1} · ${labels[item.decision]}`,
+					[
+						item.chapterTitle,
+						item.paragraphId && paragraphDisplayLabel(item.paragraphId),
+						item.screenedBy === 'user' && '创作者已核对',
+						item.problem,
+					]
+						.filter(Boolean)
+						.join(' · '),
+				),
 			),
-		),
+		}
+	}
+	const item = d.updatedEntry
+	return {
+		layout: 'changes',
+		title: item?.decision === 'reject' ? '已排除原作插图' : '已保留原作插图',
+		rows: item
+			? [
+					row(
+						labels[item.decision],
+						[
+							item.chapterId && c.chapter(item.chapterId),
+							item.category && categories[item.category],
+							d.targetEntityName,
+							item.note,
+						]
+							.filter(Boolean)
+							.join(' · '),
+					),
+				]
+			: [],
 	}
 }
 
@@ -151,11 +187,32 @@ function readBible(d: BibleReadDetails, c: Context): View {
 		}
 		if (digest) rows.push(row('分卷摘要', digest.summary))
 	}
-	for (const item of d.entries ?? []) {
+	const entries = d.entries ?? []
+	const single = entries.length === 1 && d.collection !== 'all' && d.total === 1
+	for (const item of entries) {
 		const entry = item.entry as BibleEntryByCollection[BibleCollectionName]
 		const name = entryDisplayLabel(item.collection, entry, {
 			chapterLabel: c.chapter,
 		})
+		if (item.collection === 'character' && single) {
+			const character = entry as BibleEntryByCollection['character']
+			rows.push(
+				row('角色', name),
+				row('来源', SCOPE_LEVEL_LABELS[item.provenance]),
+			)
+			if (character.aliases.length)
+				rows.push(row('别名', character.aliases.join('、')))
+			if (character.identity) rows.push(row('身份', character.identity))
+			if (character.personality) rows.push(row('性格', character.personality))
+			if (character.speech) rows.push(row('说话方式', character.speech))
+			if (character.appearance?.description)
+				rows.push(row('外貌', character.appearance.description))
+			for (const costume of character.costumes ?? [])
+				rows.push(row('造型', costume.description))
+			for (const expression of character.expressions ?? [])
+				rows.push(row('表情', expression.description))
+			continue
+		}
 		const summary = entrySummaryText(item.collection, entry)
 		rows.push(
 			row(
@@ -166,7 +223,11 @@ function readBible(d: BibleReadDetails, c: Context): View {
 			),
 		)
 	}
-	return { title: `查看${COLLECTION_LABELS[d.collection]}`, rows }
+	return {
+		layout: single || d.collection === 'outline' ? 'fields' : 'list',
+		title: `查看${COLLECTION_LABELS[d.collection]}${d.hasMore ? ' · 还有下页' : ''}`,
+		rows,
+	}
 }
 
 type Assets = {
@@ -190,7 +251,11 @@ function assets(d: Assets, c: Context): View {
 				? { cachePath: `production/${style.thumbnailKey}.webp` }
 				: {}),
 		}))
-		return { title: `查看画风库 · ${rows.length} 种`, rows }
+		return {
+			layout: rows.some((r) => r.cachePath) ? 'media' : 'list',
+			title: `查看画风库 · ${rows.length} 种`,
+			rows,
+		}
 	}
 	if (d.action === 'list_candidates') {
 		const rows = (d.candidates ?? []).map((candidate, i) => {
@@ -201,7 +266,11 @@ function assets(d: Assets, c: Context): View {
 			c.image?.(result, candidate)
 			return result
 		})
-		return { title: `待核对候选图 · ${rows.length} 张`, rows }
+		return {
+			layout: rows.length ? 'media' : 'list',
+			title: `待核对候选图 · ${rows.length} 张`,
+			rows,
+		}
 	}
 	const rows = d.assets.map((asset) => {
 		const { metadata, kind } = asset
@@ -215,7 +284,7 @@ function assets(d: Assets, c: Context): View {
 				.filter(Boolean)
 				.join(' · '),
 		)
-		if (kind === 'style' && asset.currentContent) c.image?.(result, asset)
+		if (asset.currentContent) c.image?.(result, asset)
 		return result
 	})
 	const ids = new Set(d.assets.map((asset) => asset.assetId))
@@ -235,6 +304,7 @@ function assets(d: Assets, c: Context): View {
 			)
 	}
 	return {
+		layout: d.assets.some((a) => a.currentContent) ? 'media' : 'list',
 		title: scope(
 			d.action === 'search' ? '搜索美术资产' : '查看美术资产',
 			rows.length,
@@ -243,19 +313,43 @@ function assets(d: Assets, c: Context): View {
 	}
 }
 
-function steps(items: WorkflowStep[]) {
-	return items.map((step, i) =>
+function steps(items: WorkflowStep[]): Row[] {
+	return items.map((step, i) => ({
+		label: stepLabel(step),
+		step: {
+			index: i + 1,
+			role: roleDisplayName(step.role),
+			gate: !step.enabled
+				? '已停用'
+				: step.gate === 'manual'
+					? '手动确认'
+					: '自动',
+		},
+	}))
+}
+
+function settingsRows(settings: ReadPlanDetails['settings']): Row[] {
+	if (!settings) return []
+	const adaptation = {
+		faithful: '忠实还原',
+		balanced: '平衡改编',
+		condensed: '精简节奏',
+	}
+	const density = { loose: '舒缓', standard: '标准', aggressive: '紧凑' }
+	const rows = [
 		row(
-			`${i + 1}. ${stepLabel(step)}`,
-			roleDisplayName(step.role) +
-				' · ' +
-				(!step.enabled
-					? '已停用'
-					: step.gate === 'manual'
-						? '手动确认'
-						: '自动'),
+			'改编与调度',
+			`${adaptation[settings.adaptation]} · ${density[settings.density]}`,
 		),
-	)
+		row('语言与分辨率', `${settings.targetLanguage} · ${settings.resolution}`),
+	]
+	if (settings.requirements) rows.push(row('创作要求', settings.requirements))
+	if (settings.accentColor) rows.push(row('主色调', settings.accentColor))
+	if (settings.customMarks)
+		rows.push(
+			row('自定义标注样式', `${Object.keys(settings.customMarks).length} 种`),
+		)
+	return rows
 }
 
 function configuration(config: WriterConfigSnapshot) {
@@ -318,17 +412,26 @@ export const toolActivities = {
 		}
 		return {
 			kind: 'read',
+			layout: 'list',
 			title,
 			rows: [row(summary), ...fields.map((f) => row(f.label, f.value))],
 		}
 	},
 	source_read: adapt('read', readSource),
-	source_read_notes: adapt('read', (d: SourceReadNotesDetails) => ({
-		title: `查看「${d.title}」批注`,
-		rows: (d.notes ?? []).map((text, i) => row(`批注 ${i + 1}`, text)),
-	})),
+	source_read_notes: adapt('read', (d: SourceReadNotesDetails) => {
+		const notes = d.notes ?? []
+		const start = (d.nextOffset ?? d.totalNotes ?? notes.length) - notes.length
+		return {
+			layout: 'source',
+			title: `查看「${d.title}」批注${d.hasMore ? ' · 还有下页' : ''}`,
+			rows: notes.map((text, i) => row(`批注 ${start + i + 1}`, text)),
+		}
+	}),
 	source_search: adapt('read', (d: SourceSearchDetails, c) => ({
-		title: scope('搜索原文', d.hits?.length ?? 0),
+		layout: 'source',
+		title:
+			scope('搜索原文', d.hits?.length ?? 0) +
+			(d.nextCursor ? ' · 还有下页' : ''),
 		rows: (d.hits ?? []).map((h) =>
 			row(
 				`${c.chapter(h.chapterId)} · ${paragraphDisplayLabel(h.paragraphId)}`,
@@ -338,6 +441,7 @@ export const toolActivities = {
 		),
 	})),
 	source_edit_volumes: adapt('write', (d: SourceEditVolumesDetails, c) => ({
+		layout: 'changes',
 		title: (
 			{
 				rename_chapter: '重命名章节',
@@ -356,12 +460,22 @@ export const toolActivities = {
 	source_screen_illustrations: adapt('write', illustrations),
 	bible_read: adapt('read', readBible),
 	bible_search: adapt('read', (d: BibleSearchDetails) => ({
+		layout: 'list',
 		title: scope('搜索设定集', d.totalMatches ?? 0),
 		rows: (d.hits ?? []).map((hit) =>
-			row(`${COLLECTION_LABELS[hit.collection]} · ${hit.label}`, hit.summary),
+			row(
+				`${COLLECTION_LABELS[hit.collection]} · ${hit.label}`,
+				[
+					SCOPE_LEVEL_LABELS[hit.provenance],
+					hit.summary !== hit.label && hit.summary,
+				]
+					.filter(Boolean)
+					.join(' · '),
+			),
 		),
 	})),
 	bible_write: adapt('write', (d: BibleWriteDetails) => ({
+		layout: 'changes',
 		title:
 			(d.changed === false ? '设定未变化 · ' : '写入设定 · ') +
 			COLLECTION_LABELS[d.collection],
@@ -379,6 +493,7 @@ export const toolActivities = {
 		],
 	})),
 	bible_resolve_conflict: adapt('write', (d: BibleResolveConflictDetails) => ({
+		layout: 'changes',
 		title: {
 			keep_existing: '保留原设定',
 			adopt_incoming: '采用新设定',
@@ -387,6 +502,7 @@ export const toolActivities = {
 		rows: [row(COLLECTION_LABELS[d.collection], d.summaryText)],
 	})),
 	script_read_chapter: adapt('read', (d: ScriptReadChapterDetails) => ({
+		layout: 'list',
 		title: `读取「${d.title}」剧本`,
 		rows: (d.scenes ?? []).map((scene) =>
 			row(
@@ -403,6 +519,7 @@ export const toolActivities = {
 		),
 	})),
 	script_read_context: adapt('read', (d: ScriptReadContextDetails) => ({
+		layout: 'fields',
 		title: `核对「${d.title}」前后文`,
 		rows: [d.previousChapter, d.nextChapter].flatMap((ch, i) =>
 			ch
@@ -416,6 +533,7 @@ export const toolActivities = {
 		),
 	})),
 	edit_scene: adapt('write', (d: EditSceneDetails, c) => ({
+		layout: 'changes',
 		title: `编辑场景 · ${d.chapterTitle ?? c.chapter(d.chapterId)}`,
 		rows: [
 			row(d.sceneLabel ?? sceneDisplayLabel(d.sceneId), d.summaryText),
@@ -423,10 +541,12 @@ export const toolActivities = {
 		],
 	})),
 	review_submit: adapt('write', (d: ReviewSubmitDetails) => ({
+		layout: 'report',
 		title: d.record?.verdict === 'pass' ? '审稿通过' : '审稿需修改',
 		rows: d.record
 			? [
 					row(d.record.chapterTitle, `${d.record.issues.length} 项问题`),
+					row('审稿结论', d.record.summary),
 					...d.record.issues.map((issue) =>
 						row(
 							issue.location ?? '修改建议',
@@ -440,10 +560,14 @@ export const toolActivities = {
 	review_return_to_writer: adapt(
 		'write',
 		(d: ReviewReturnToWriterDetails, c) => ({
+			layout: 'report',
 			title: `退回编剧 · ${d.chapterTitle ?? c.chapter(d.chapterId)}`,
-			rows: (d.requiredFixes ?? []).map((f) =>
-				row(f.location ?? '修改要求', `${f.issue} · ${f.guidance}`),
-			),
+			rows: [
+				...(d.summary ? [row('退回原因', d.summary)] : []),
+				...(d.requiredFixes ?? []).map((f) =>
+					row(f.location ?? '修改要求', `${f.issue} · ${f.guidance}`),
+				),
+			],
 		}),
 	),
 	assets_read: adapt('read', assets),
@@ -455,10 +579,12 @@ export const toolActivities = {
 				sceneId: string
 				directivesApplied: number
 				plannedAssetIds: string[]
+				mergedExpressions: Record<string, string>
 				sceneUpdated: boolean
 			},
 			c,
 		) => ({
+			layout: 'changes',
 			title: `编排分镜 · ${c.chapter(d.chapterId)}`,
 			rows: [
 				row(
@@ -468,10 +594,17 @@ export const toolActivities = {
 						: '场景未变化',
 				),
 				...d.plannedAssetIds.map((id) => row('待绘制', assetCardLabel(id))),
+				...Object.entries(d.mergedExpressions).map(([from, to]) =>
+					row(
+						'同义表情合并',
+						`${assetCardLabel(from)} → ${assetCardLabel(to)}`,
+					),
+				),
 			],
 		}),
 	),
 	art_paint: adapt('write', (d: Paint, c) => ({
+		layout: 'media',
 		title: d.checkPassed ? '候选图通过技术校验' : '候选图未通过技术校验',
 		rows: [
 			picture(d, c),
@@ -482,6 +615,7 @@ export const toolActivities = {
 		],
 	})),
 	art_inspect: adapt('write', (d: Inspect, c) => ({
+		layout: 'report',
 		title: d.awaitingChoice
 			? '等待选择候选图'
 			: d.placeholderGenerated
@@ -494,36 +628,36 @@ export const toolActivities = {
 		rows: [picture(d, c), row('验收意见', d.feedback)],
 	})),
 	workflow_read_plan: adapt('read', (d: ReadPlanDetails, c) => ({
+		layout: 'steps',
 		title: `查看制作流程 · ${d.chapterId ? c.chapter(d.chapterId) : '本作'}`,
 		rows: [
 			...(d.workStatus
 				? [row('作品状态', WORK_STATUS_LABELS[d.workStatus])]
 				: []),
 			...steps(d.steps),
+			...settingsRows(d.settings),
 		],
 	})),
 	workflow_update_plan: adapt('write', (d: UpdatePlanDetails) => ({
+		layout: 'steps',
 		title: `更新制作流程 · ${d.scopeLabel}`,
 		rows: steps(d.plan?.steps ?? []),
 	})),
 	workflow_update_work_settings: adapt(
 		'write',
 		(d: UpdateWorkSettingsDetails) => ({
+			layout: 'changes',
 			title: '更新作品设置',
 			rows: [
-				row('已修改', d.changedFields.join('、')),
-				...(d.settings
-					? [
-							row(
-								'语言与分辨率',
-								`${d.settings.targetLanguage} · ${d.settings.resolution}`,
-							),
-						]
+				...(d.changedFields.length
+					? [row('已修改', d.changedFields.join('、'))]
 					: []),
+				...settingsRows(d.settings),
 			],
 		}),
 	),
 	workflow_control: adapt('write', (d: WorkflowControlDetails) => ({
+		layout: 'changes',
 		title: {
 			pause: '已暂停制作',
 			resume: '已恢复制作',
@@ -536,6 +670,7 @@ export const toolActivities = {
 		],
 	})),
 	workflow_dispatch: adapt('write', (d: WorkflowDispatchDetails) => ({
+		layout: 'changes',
 		title: d.title,
 		rows: [
 			row(d.mode === 'executed' ? '执行结果' : '确认内容', d.summary),
@@ -543,6 +678,7 @@ export const toolActivities = {
 		],
 	})),
 	rules_list: adapt('read', (d: { rules: RoleRuleRecord[] }, c) => ({
+		layout: 'list',
 		title: scope('查看长期规则', d.rules.length),
 		rows: d.rules.map((r) =>
 			row(
@@ -565,6 +701,7 @@ export const toolActivities = {
 			targetRole: RuleRole
 			summaryText: string
 		}) => ({
+			layout: 'changes',
 			title: {
 				add: '新增长期规则',
 				update: '修改长期规则',
@@ -575,20 +712,25 @@ export const toolActivities = {
 		}),
 	),
 	writer_config_read: adapt('read', (d: { config: WriterConfigSnapshot }) => ({
+		layout: 'fields',
 		title: '查看编剧配置',
 		rows: configuration(d.config),
 	})),
 	writer_config_write: adapt(
 		'write',
 		(d: { config: WriterConfigSnapshot; changedFields: string[] }) => ({
+			layout: 'changes',
 			title: '更新编剧配置',
 			rows: [
-				row('已修改', d.changedFields.join('、')),
+				...(d.changedFields.length
+					? [row('已修改', d.changedFields.join('、'))]
+					: []),
 				...configuration(d.config),
 			],
 		}),
 	),
 	crew_delegate: adapt('read', (d: { children: ChildInfo[] }) => ({
+		layout: 'report',
 		title: scope('子助手核对', d.children.length),
 		rows: d.children.map(({ summary, error, coverage }) =>
 			row(
@@ -608,6 +750,7 @@ export const toolActivities = {
 			summary: string
 			changedTargets: string[]
 		}) => ({
+			layout: 'fields',
 			title: `${roleDisplayName(d.actorRole)}已同步进展`,
 			rows: [
 				row(d.focusLabel ?? '进展', d.summary),
@@ -623,6 +766,7 @@ export const toolActivities = {
 			proposal: ProposalRecord
 			fields: { label: string; value: string }[]
 		}) => ({
+			layout: 'changes',
 			title: d.title,
 			rows: [
 				row('返工提议', d.summary),
@@ -630,7 +774,7 @@ export const toolActivities = {
 			],
 		}),
 	),
-}
+} satisfies Record<ToolName, Projection>
 
 export function toolActivity(
 	project: DomainProject,
@@ -671,7 +815,7 @@ export function toolActivity(
 	}
 	const clean = (value: string) =>
 		resolve(sanitizeCardText(value)).replace(
-			/(?:\b(?:Bearer\s+\S+|sk-[\w-]+)|(?:[A-Za-z]:[\\/]|\/(?:home|tmp|Users|var|private)\/|(?:volumes|attachments|candidates)\/)[^\s，。；」]+)/giu,
+			/(?:\b(?:Bearer\s+\S+|sk-[\w-]+)|(?:[A-Za-z]:[\\/]|\/(?:home|tmp|Users|var|private)\/|(?:volumes|attachments|candidates|assets|production|crew)\/)[^\s，。；」]+)/giu,
 			'…',
 		)
 	view.title = clean(view.title)

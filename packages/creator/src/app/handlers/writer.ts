@@ -129,7 +129,7 @@ async function previewMessages(
 					text
 						.replace(/\bp\d{4,}\b/g, paragraphDisplayLabel)
 						.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (name) =>
-							CREW_TOOL_DISPLAY_OPTIONS.toolNames.includes(name)
+							CREW_TOOL_DISPLAY_OPTIONS.toolNames.some((tool) => tool === name)
 								? (CREW_TOOL_DISPLAY_OPTIONS.toolLabel(name) ?? '对应工具')
 								: name,
 						)

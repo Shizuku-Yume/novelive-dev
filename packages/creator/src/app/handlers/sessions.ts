@@ -17,7 +17,6 @@ import {
 	RoleBoundaryError,
 } from '../../crew'
 import {
-	anchorDisplayLabel,
 	type DomainProject,
 	DomainProjectError,
 	getAssetCandidate,
@@ -37,6 +36,7 @@ import {
 } from '../../domain/drafts'
 import { commitDomainWrite, deleteAttachment } from '../../domain/project'
 import { publishChapter } from '../../domain/publication'
+import { titleForAnchor } from '../../domain/session-title'
 import {
 	assertParentSession,
 	hasMessage,
@@ -52,13 +52,13 @@ import { refreshAssetPublications } from './assets'
 import { tryOralDecision } from './decisions'
 import {
 	ANCHOR_KIND_LABELS,
-	defaultSessionTitle,
 	IMAGE_EXT_TO_MIME,
 	isPlainRecord,
 	toProposalDto,
 	toSessionEntryDto,
 	toSessionSummaryDto,
 } from './dto'
+import { sessionTurns } from './session-turns'
 import { activityImages } from './tool-activity'
 import type {
 	CapabilityHandlerModule,
@@ -507,6 +507,20 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 				}),
 			)
 
+			registry.register('session.turns', async (input) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					const session = project.store.getSession(input.sessionId)
+					if (session?.workId !== input.workId)
+						throw new DomainProjectError(
+							'not_found',
+							'找不到会话',
+							input.sessionId,
+						)
+					return sessionTurns(project, input)
+				}),
+			)
+
 			registry.register('session.get', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
@@ -585,11 +599,14 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						requireSession(project, workId, input.linkedSessionId)
 					const title =
 						input.title ??
-						defaultSessionTitle(
+						(await titleForAnchor(
+							project,
+							workId,
 							role,
 							anchorKind,
-							await anchorDisplayLabel(project, workId, anchorKind, anchorId),
-						)
+							anchorId,
+							input.focus?.label,
+						))
 					const focus =
 						input.focus ??
 						(role === 'producer' &&

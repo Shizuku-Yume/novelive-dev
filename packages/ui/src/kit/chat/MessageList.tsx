@@ -77,7 +77,7 @@ function MessageTail({
 function UserMessage({ message }: { message: ChatMessageItem }) {
 	const meta = metaLine(message)
 	return (
-		<div className={styles.row} data-sender="user">
+		<div className={styles.row} data-sender="user" data-message-id={message.id}>
 			<div className={styles.mine}>
 				{meta ? <small className={styles.mineMeta}>{meta}</small> : null}
 				{message.quote ? (
@@ -104,7 +104,11 @@ function SystemMessage({ message }: { message: ChatMessageItem }) {
 		(message.failed || message.interrupted) && message.onRetry,
 	)
 	return (
-		<div className={styles.row} data-sender="system">
+		<div
+			className={styles.row}
+			data-sender="system"
+			data-message-id={message.id}
+		>
 			{summary && !hasRetry ? (
 				message.kind === 'tool' ? (
 					<p className={styles.tool}>

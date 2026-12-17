@@ -1,0 +1,36 @@
+.history {
+	margin-top: var(--space-3);
+	border-top: 1px solid var(--hairline);
+}
+.history h3 {
+	margin: var(--space-4) var(--space-3) var(--space-1);
+	font-size: var(--text-14);
+	font-weight: 700;
+}
+.turn {
+	width: 100%;
+	display: grid;
+	gap: var(--space-1);
+	padding: var(--space-2) var(--space-3);
+	text-align: start;
+	border-radius: var(--radius-inset);
+	font-size: var(--text-14);
+	line-height: 1.5;
+}
+.meta {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-12);
+	color: var(--color-on-surface-variant);
+}
+.meta time {
+	margin-inline-start: auto;
+}
+.label {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}

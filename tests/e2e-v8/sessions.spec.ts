@@ -115,6 +115,10 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 				)
 				.toBe(1)
 			await close()
+			await board.getByRole('button', { name: /旧校舍走廊/ }).click()
+			await page.getByRole('button', { name: '讨论本章' }).click()
+			await field.fill('走廊里的钥匙')
+			await close()
 			await board.getByRole('button', { name: /雨中的提灯/ }).click()
 			await page.getByRole('button', { name: '讨论本章' }).click()
 			await expect(field).toBeVisible()
@@ -148,15 +152,27 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 			await shot('studio-writer-chat-max')
 			await action('还原').click()
 			await action('切换会话').click()
-			await expect(panel.getByTestId('session-list')).toContainText('历史')
-			await expect(panel.getByTestId('session-list')).toContainText(
-				'雨中的提灯',
-			)
+			const history = panel.getByTestId('session-list')
+			await expect(history).toContainText('会话历史 · 2')
+			await expect(history.getByRole('button')).toHaveText([
+				/雨中的提灯/,
+				/旧校舍走廊/,
+			])
+			await expect(
+				history.getByTestId(`session-row-${producerId}`),
+			).toHaveCount(0)
 			await shot('sessions')
-			await panel
-				.getByTestId('session-list')
-				.getByRole('button', { name: /制片/ })
-				.first()
+			await history.getByRole('button', { name: /旧校舍走廊/ }).click()
+			await expect(field).toHaveValue('走廊里的钥匙')
+			await action('切换角色').click()
+			const roles = panel.getByTestId('session-roles')
+			await expect(roles.getByRole('button')).toHaveCount(7)
+			await roles.getByTestId('session-role-writer').getByRole('button').click()
+			await expect(field).toHaveValue('走廊里的钥匙')
+			await action('切换角色').click()
+			await roles
+				.getByTestId('session-role-producer')
+				.getByRole('button')
 				.click()
 			await expect(timeline).toContainText('制片统筹已核对')
 			await expect(field).toHaveValue('')
