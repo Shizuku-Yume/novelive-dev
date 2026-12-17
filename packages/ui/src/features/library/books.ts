@@ -117,17 +117,21 @@ export async function reveal(directory: string) {
 	if (!show) return directory
 	await show({ root: directory, path: '.' })
 }
-export type Removal = { workId: string; version?: number; trash?: boolean }
-export async function remove({ workId, version, trash }: Removal) {
+export type Removal = {
+	workId: string
+	version?: number
+	projectDirectory?: string
+}
+export async function remove({ workId, version, projectDirectory }: Removal) {
 	if (version !== undefined) {
 		const installed = window.novelive.host.installed
 		if (!installed) throw new Error('Missing installed library')
 		await installed.remove(workId, version)
-		return true
+		return [installedProgressKey(workId, version)]
 	}
 	const result = await window.novelive.call('library.remove', {
 		workId,
-		trash: !!trash,
+		deleteProject: projectDirectory,
 	}).promise
-	return !trash || result.trashed
+	return result.removedWorkIds
 }
