@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
-import { AgentRuntimeError, forSessionModel } from '../../agent-runtime'
+import {
+	AgentRuntimeError,
+	bindQueuedInput,
+	forSessionModel,
+} from '../../agent-runtime'
 import {
 	type CommandInput,
 	type DraftContent,
@@ -425,7 +429,7 @@ async function prepareSessionTurn(
 								focus: promptInput.focus,
 							},
 						}
-					: { continueExisting: true }),
+					: {}),
 				streamFn: ctx.deps.streamFn,
 				fetch: ctx.deps.fetch,
 				chapterId:
@@ -941,6 +945,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 									},
 									content,
 								)
+								bindQueuedInput(message, saved.entryId)
 								const delivered =
 									runtime.registry.get(sessionId) === live &&
 									(mode === 'follow_up'

@@ -7,6 +7,7 @@ import type {
 	Usage,
 } from '@earendil-works/pi-ai'
 import type { ActiveModelRequest } from '../domain/execution'
+import { isResponsesTerminal, object, validTokenCount } from '../infra/usage'
 import type { UsageReceipt } from '../usage'
 import {
 	AgentRuntimeError,
@@ -131,6 +132,16 @@ function emptyTextReply() {
 	})
 }
 
+function reportsZeroTokens(usage: unknown) {
+	if (!usage) return false
+	const fields = object(usage)
+	return (
+		fields.total_tokens === 0 ||
+		((fields.prompt_tokens ?? fields.input_tokens) === 0 &&
+			(fields.completion_tokens ?? fields.output_tokens) === 0)
+	)
+}
+
 export async function sendAttempt(
 	hooks: TextAttemptHooks,
 	model: Parameters<StreamFn>[0],
@@ -161,6 +172,40 @@ export async function sendAttempt(
 					compat: { supportsMidConvoSystemMessages: true, ...model.compat },
 				}
 			: model
+	let failedUsage: Record<string, unknown> | undefined
+	let reportedZero = false
+	let zeroAnthropicInput = false
+	// Pi normalizes missing usage to zeros. Only raw provider fields can prove zero.
+	const observeUsage = (payload: unknown) => {
+		const frame = object(payload)
+		if (model.api === 'anthropic-messages') {
+			if (frame.type === 'message_start')
+				zeroAnthropicInput =
+					object(object(frame.message).usage).input_tokens === 0
+			else if (frame.type === 'message_delta') {
+				const usage = object(frame.usage)
+				reportedZero ||=
+					usage.output_tokens === 0 &&
+					(usage.input_tokens === 0 ||
+						(usage.input_tokens == null && zeroAnthropicInput))
+			} else if (frame.type === 'message')
+				reportedZero ||= reportsZeroTokens(frame.usage)
+		} else if (model.api === 'openai-responses') {
+			if (isResponsesTerminal(frame.type)) {
+				const usage = object(frame.response).usage
+				reportedZero ||= reportsZeroTokens(usage)
+				// Pi throws on response.failed before copying the provider's counters.
+				if (frame.type === 'response.failed' && usage)
+					failedUsage = object(usage)
+			} else if (frame.object === 'response')
+				reportedZero ||= reportsZeroTokens(frame.usage)
+		} else if (model.api === 'openai-completions') {
+			reportedZero ||= reportsZeroTokens(
+				frame.usage ??
+					(Array.isArray(frame.choices) && frame.choices[0]?.usage),
+			)
+		}
+	}
 	const stream = await hooks.send(target, context, {
 		...options,
 		maxRetries: 0,
@@ -181,7 +226,9 @@ export async function sendAttempt(
 				response.headers.get('content-type')?.includes('application/json')
 			) {
 				try {
-					rejection = providerRejection(await response.clone().json(), status)
+					const payload: unknown = await response.clone().json()
+					observeUsage(payload)
+					rejection = providerRejection(payload, status)
 				} catch (error) {
 					if (!(error instanceof SyntaxError)) throw error
 					// The SDK handles malformed JSON on the original response.
@@ -200,6 +247,7 @@ export async function sendAttempt(
 			return response
 		},
 		onProviderStreamEvent: async (event, target) => {
+			observeUsage(event)
 			rejection ??= providerRejection(event, status)
 			await options?.onProviderStreamEvent?.(event, target)
 		},
@@ -259,10 +307,32 @@ export async function sendAttempt(
 					: undefined)
 	const refused = !!error && isExplicitRefusal(error.code)
 	if (refused) request?.rejectText()
-	const usage = message.usage
+	let usage = message.usage
+	if (failedUsage) {
+		const { input_tokens: input, output_tokens: output } = failedUsage
+		const details = object(failedUsage.input_tokens_details)
+		const cacheRead = details.cached_tokens ?? 0
+		const cacheWrite = details.cache_write_tokens ?? 0
+		if (
+			validTokenCount(input) &&
+			validTokenCount(output) &&
+			validTokenCount(cacheRead) &&
+			validTokenCount(cacheWrite)
+		) {
+			usage = {
+				...usage,
+				input: Math.max(0, input - cacheRead - cacheWrite),
+				output,
+				cacheRead,
+				cacheWrite,
+				totalTokens: input + output,
+			}
+		}
+	}
 	if (
 		(!request || receipt) &&
-		(usage.totalTokens > 0 ||
+		(reportedZero ||
+			usage.totalTokens > 0 ||
 			usage.input > 0 ||
 			usage.output > 0 ||
 			usage.cacheRead > 0 ||

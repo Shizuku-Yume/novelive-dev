@@ -151,7 +151,9 @@ export function Library({
 	const [query, search] = useState('')
 	const [pending, ask] = useState<Removal[]>([])
 	const [busy, lock] = useState(false)
-	const [readCounts, setReadCounts] = useState<Record<string, number>>({})
+	const [readCounts, setReadCounts] = useState<Record<string, number | null>>(
+		{},
+	)
 	const rail = useRef<HTMLDivElement>(null)
 	const [canPage, setCanPage] = useState(false)
 	const shift = (direction: number) => {
@@ -207,7 +209,7 @@ export function Library({
 						new Set(saved?.read.map((p) => p.chapterId)).size,
 					] as const
 				} catch {
-					return [id, 0] as const
+					return [id, null] as const
 				}
 			}),
 		).then((pairs) => {
@@ -493,9 +495,11 @@ export function Library({
 											const progressLabel =
 												read === undefined
 													? undefined
-													: read > 0
-														? t('已读 {{count}} 章', { count: read })
-														: t('未读')
+													: read === null
+														? t('阅读进度无法读取')
+														: read > 0
+															? t('已读 {{count}} 章', { count: read })
+															: t('未读')
 											const subtitle =
 												[vol, progressLabel].filter(Boolean).join(' · ') ||
 												t('未读')

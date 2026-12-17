@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ChapterRef } from '@novelive/format/model'
 import {
+	continuationEntries,
 	loadSessionMessages,
 	looksLikeScriptText,
 } from '../../../agent-runtime'
@@ -109,11 +110,11 @@ async function writerInput(
 			.all(sessionId, taskId)
 			.map((row) => [String(row.execution_id), row.resumes_execution_id]),
 	)
+	const noteEntry =
+		ref === undefined ? undefined : entries.find((e) => e.entryId === ref)
 	const preparation = new Set<string>()
 	let prep =
-		ref === undefined
-			? entries.at(-1)?.executionId
-			: entries.find((e) => e.entryId === ref)?.executionId
+		ref === undefined ? entries.at(-1)?.executionId : noteEntry?.executionId
 	while (prep && executions.has(prep) && !preparation.has(prep)) {
 		preparation.add(prep)
 		const previous = executions.get(prep)
@@ -125,25 +126,22 @@ async function writerInput(
 			preparation.has(e.executionId) &&
 			e.actor === 'assistant',
 	)
-	const end =
-		ref === undefined
-			? replies.length - 1
-			: replies.findIndex((e) => e.entryId === ref)
-	// 旧版可能把插话后额外输出的剧本当作笔记。只在同次备料里往前找。
-	for (let i = end; i >= 0; i--) {
-		const entry = replies[i]
+	// 附加答复不是新的备料。选本次备料中第一份已完整写入的笔记。
+	for (const entry of replies) {
+		if (noteEntry && entry.seq > noteEntry.seq) break
 		const [message] = await loadSessionMessages(project, [entry])
-		if (message?.role !== 'assistant') break
-		if (message.stopReason === 'toolUse') continue
-		if (message.stopReason !== 'stop') break
+		if (message?.role !== 'assistant' || message.stopReason !== 'stop') continue
 		const notes = extractTextFromAssistantMessage(message)
-		if (!notes) break
-		if (looksLikeScriptText(notes)) continue
-		// 新派发的第一条用户消息是正文；接续不会重发正文，首条也是插话。
+		if (!notes || looksLikeScriptText(notes)) continue
 		const dispatched = new Set<string>()
-		const steers = entries.filter((e) => {
+		const { ordered } = continuationEntries(entries)
+		const steers = ordered.filter((e) => {
 			if (e.actor !== 'user' || !e.executionId) return false
-			if (executions.get(e.executionId) || dispatched.has(e.executionId))
+			if (
+				e.content.queuedForModel === true ||
+				executions.get(e.executionId) ||
+				dispatched.has(e.executionId)
+			)
 				return true
 			dispatched.add(e.executionId)
 			return false
@@ -154,11 +152,6 @@ async function writerInput(
 			steers: await loadSessionMessages(project, steers),
 		}
 	}
-	throw new Error(
-		ref === undefined
-			? '编剧未交付备料笔记。'
-			: '备料笔记已失效，请核对章节会话。',
-	)
 }
 
 export async function prepareWriterExecution(
@@ -288,12 +281,28 @@ export async function prepareWriterExecution(
 	})
 	const semanticKey = computeStepInputHash(semanticInput)
 	const point = writerSession.progress
+	const matching = point?.inputKey === key || point?.semanticKey === semanticKey
+	const knownTask =
+		matching && typeof point.taskId === 'string' ? point.taskId : undefined
 	const resume =
 		point?.phase === 'writing' &&
-		(point.inputKey === key || point.semanticKey === semanticKey) &&
-		typeof point.notesRef === 'string' &&
-		typeof point.taskId === 'string'
-	let taskId = resume ? String(point.taskId) : randomUUID()
+		knownTask &&
+		typeof point.notesRef === 'string'
+	let taskId =
+		resume || (matching && point?.phase === 'preparing')
+			? (knownTask ?? randomUUID())
+			: randomUUID()
+	let prior = resume ? String(point.notesRef) : undefined
+	let prepared: Awaited<ReturnType<typeof writerInput>>
+	if (matching && point?.phase === 'preparing' && knownTask) {
+		const latest = project.database
+			.prepare(`SELECT status FROM task_execution
+			WHERE session_id=? AND task_id=? ORDER BY rowid DESC LIMIT 1`)
+			.get(sessionId, knownTask)
+		if (latest?.status === 'delivered')
+			prepared = await writerInput(project, sessionId, knownTask)
+	}
+
 	const common = {
 		project,
 		runtime,
@@ -306,8 +315,7 @@ export async function prepareWriterExecution(
 		signal,
 	}
 	const progress = { taskId, inputKey: key, semanticKey }
-	let prior = resume ? String(point.notesRef) : undefined
-	if (!resume) {
+	if (!prior && !prepared) {
 		signal?.throwIfAborted()
 		project.store.runInTransaction(() => {
 			project.store.setSessionInputHash(sessionId, null)
@@ -339,20 +347,13 @@ export async function prepareWriterExecution(
 				text: preparationPrompt,
 				displaySummary: `为第 ${chapter.seq} 章「${chapter.title}」备料`,
 			},
-			checkpoint: (_, message) => {
-				const text = extractTextFromAssistantMessage(message)
-				if (message?.stopReason !== 'stop' || !text)
-					throw new Error('编剧未交付完整备料笔记。')
+			checkpoint: async () => {
 				const last = project.store.sessions.getEntry(sessionId)
-				if (
-					last?.actor === 'assistant' &&
-					last.taskId &&
-					!looksLikeScriptText(text)
-				) {
-					// A resumed preparation retains the execution's original task id.
-					taskId = common.taskId = progress.taskId = last.taskId
-					prior = last.entryId
-				}
+				if (!last?.taskId) throw new Error('编剧未交付完整备料笔记。')
+				// 续答成功时，备料笔记可能已由前一次执行交付。
+				taskId = common.taskId = progress.taskId = last.taskId
+				prepared = await writerInput(project, sessionId, taskId)
+				prior = prepared?.notesRef
 				return {
 					status: 'idle',
 					inputHash: null,
@@ -363,13 +364,11 @@ export async function prepareWriterExecution(
 			},
 		})
 		request.onUsage?.(1, prep.usage.input, prep.usage.output)
+		if (!prepared) throw new Error('编剧未交付完整备料笔记。')
 	}
-	const { notes, notesRef, steers } = await writerInput(
-		project,
-		sessionId,
-		taskId,
-		prior,
-	)
+	prepared ??= await writerInput(project, sessionId, taskId, prior)
+	if (!prepared) throw new Error('备料笔记已失效，请核对章节会话。')
+	const { notes, notesRef, steers } = prepared
 	if (notesRef !== prior)
 		project.store.updateSessionStatus(sessionId, 'idle', {
 			progress: { ...progress, phase: 'writing', notesRef },

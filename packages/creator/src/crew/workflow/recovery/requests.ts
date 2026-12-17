@@ -1,4 +1,8 @@
-import type { RoleSessionRuntime } from '../../../agent-runtime'
+import {
+	continuationEntries,
+	continuationExecutionIds,
+	type RoleSessionRuntime,
+} from '../../../agent-runtime'
 import { approveImageRetry, assetCardLabel } from '../../../domain/assets'
 import {
 	ExecutionStore,
@@ -65,6 +69,20 @@ function applyDelivery(
 	db.prepare(
 		"UPDATE crew_item SET status='resolved' WHERE work_id=? AND source_kind='request' AND source_id=? AND status='open'",
 	).run(workId, requestKey)
+	const execution = new ExecutionStore(project).get(executionId)
+	if (execution.sessionId === targetId) {
+		const scope = continuationExecutionIds(project, targetId, executionId)
+		const { unconsumed } = continuationEntries(
+			project.store.listSessionEntries(targetId),
+			scope,
+		)
+		if (
+			unconsumed.some(
+				(entry) => entry.executionId && scope.has(entry.executionId),
+			)
+		)
+			return
+	}
 	// 文本回合的请求回执可能只证明模型发出了工具调用。工具结果即使已落盘，
 	// 也要留给原回合接续；只有该请求自己的最终助手回复才算交付。
 	const delivered = db
@@ -76,9 +94,6 @@ function applyDelivery(
   SELECT 1 FROM session_entry m WHERE m.entry_id=? AND m.session_id=task_execution.session_id
   AND m.execution_id=task_execution.execution_id AND m.kind='message' AND m.actor='assistant'
   AND json_extract(m.content_json,'$.message.stopReason')='stop'
-  AND NOT EXISTS (SELECT 1 FROM session_entry u WHERE u.session_id=m.session_id AND u.task_id=m.task_id
-    AND u.actor='user' AND u.effective_at IN ('next_turn','after_turn')
-    AND u.seq>coalesce(json_extract(m.content_json,'$.inputThroughSeq'),m.seq))
  ))
  RETURNING session_id,task_kind`)
 		.get(

@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
 	AgentRuntimeError,
 	approvePendingProposal,
+	bindQueuedInput,
 	CrewStreamBus,
 	createEmptyRoleSummaries,
 	createProposalTool,
@@ -959,6 +960,64 @@ describe('agent-crew runtime layer', () => {
 				.all(id)
 		}
 
+		it.each([
+			[undefined, 0, 0, 0, 0],
+			[{ total_tokens: 0 }, 1, 0, 0, 0],
+			[
+				{
+					input_tokens: 12,
+					output_tokens: 2,
+					input_tokens_details: { cached_tokens: 5 },
+				},
+				1,
+				7,
+				2,
+				5,
+			],
+		] as const)(
+			'preserves usage on failed Responses events: %j',
+			async (usage, settled, input, output, cached) => {
+				const { project } = await createProject('responses-failed-usage')
+				const { sessionId } = createSession(project, 'archivist')
+				const frame = {
+					type: 'response.failed',
+					response: {
+						status: 'failed',
+						error: { code: 'invalid_api_key', message: 'Invalid API key' },
+						usage,
+					},
+				}
+				await expect(
+					new RoleSessionRuntime({ project }).runSession({
+						sessionId,
+						model: { ...makeModel(), api: 'openai-responses' },
+						apiKey: 'fixture',
+						systemPrompt: '资料员',
+						tools: [],
+						prompt: '核读',
+						fetch: async () =>
+							new Response(`data: ${JSON.stringify(frame)}\n\n`, {
+								headers: { 'content-type': 'text/event-stream' },
+							}),
+					}),
+				).rejects.toMatchObject({ code: 'auth_failed' })
+				expect(
+					project.database
+						.prepare(
+							'SELECT settled, input_tokens, output_tokens, cache_read_tokens FROM usage WHERE session_id=?',
+						)
+						.all(sessionId),
+				).toEqual([
+					{
+						settled,
+						input_tokens: input,
+						output_tokens: output,
+						cache_read_tokens: cached,
+					},
+				])
+			},
+		)
+
 		it.each(['text', 'tool'] as const)(
 			'resumes a partial %s stream and an empty reply without rerunning a completed tool',
 			async (partial) => {
@@ -1662,7 +1721,6 @@ describe('agent-crew runtime layer', () => {
 				const run = runtime.runSession({
 					...options,
 					prompt: initial,
-					continueExisting: true,
 					fetch,
 					refreshRole: async () => {
 						if (kind === 'pending' || kind === 'retried')
@@ -1694,10 +1752,16 @@ describe('agent-crew runtime layer', () => {
 					content: { format: 'pi-message-v1', context: {}, message: input },
 				})
 				expect(
-					runtime.registry.steer(sessionId, {
-						...input,
-						timestamp: queued.createdAt,
-					}),
+					runtime.registry.steer(
+						sessionId,
+						bindQueuedInput(
+							{
+								...input,
+								timestamp: queued.createdAt,
+							},
+							queued.entryId,
+						),
+					),
 				).toBe(true)
 				release.resolve()
 				await expect(run).rejects.toBeInstanceOf(AgentRuntimeError)
@@ -1746,6 +1810,143 @@ describe('agent-crew runtime layer', () => {
 				).toEqual(before)
 			},
 		)
+
+		it('reopens the still-unanswered second steer after its tool receipt and the first steer answer', async () => {
+			const { project, root } = await createProject('tool-two-steers')
+			const { sessionId } = createSession(project, 'archivist')
+			const runtime = new RoleSessionRuntime({ project })
+			const requests: Array<
+				{
+					role: string
+					content: unknown
+					tool_call_id?: string
+					tool_calls?: { id: string }[]
+				}[]
+			> = []
+			const A = '插话 A：检查目录。'
+			const B = '插话 B：保留序章。'
+			const C = '请求途中插话 C：跳过后记。'
+			const tool = defineCrewTool({
+				name: 'read_index',
+				label: '读取目录',
+				description: '读取目录',
+				parameters: obj({}),
+				present: () => ({
+					kind: 'tool_result',
+					status: 'success',
+					title: '读取目录',
+					summary: '目录已读取',
+				}),
+				execute: async () => {
+					expect((await runtime.steer(sessionId, A)).deliveredLive).toBe(true)
+					expect((await runtime.followUp(sessionId, B)).deliveredLive).toBe(
+						true,
+					)
+					return {
+						content: [{ type: 'text', text: '实际工具回执' }],
+						details: {},
+					}
+				},
+			})
+			const execute = vi.spyOn(tool, 'execute')
+			const options = {
+				sessionId,
+				model: makeModel(),
+				apiKey: 'fixture',
+				systemPrompt: '资料员',
+				tools: [tool],
+			}
+			const fetch: typeof globalThis.fetch = async (_input, init) => {
+				requests.push(
+					JSON.parse(String(init?.body)).messages.filter(
+						(m: { role: string }) => m.role !== 'system',
+					),
+				)
+				if (requests.length === 3)
+					expect((await runtime.steer(sessionId, C)).deliveredLive).toBe(true)
+				switch (requests.length) {
+					case 1:
+						return kernelSse('read_index', {})
+					case 2:
+						return textSse('插话 A 已回答。')
+					// The same in-flight logical request exhausts both transport retries.
+					case 3:
+					case 4:
+					case 5:
+						throw Object.assign(new TypeError('fetch failed'), {
+							cause: { code: 'ECONNRESET' },
+						})
+					case 6:
+						return textSse('插话 B 已回答。')
+					default:
+						return textSse('插话 C 已回答。')
+				}
+			}
+			await expect(
+				runtime.runSession({ ...options, fetch, prompt: '最初任务。' }),
+			).rejects.toBeInstanceOf(AgentRuntimeError)
+			expect(requests).toHaveLength(5)
+			const resumeExecutionId = new ExecutionStore(project).interruptedTurn(
+				sessionId,
+			)
+			expect(resumeExecutionId).toBeDefined()
+			const before = loadSessionTimeline(project, sessionId)
+			const idx = (actor: string) =>
+				before.findIndex(
+					(entry) =>
+						entry.actor === actor &&
+						(entry.kind === 'tool' || entry.kind === 'message'),
+				)
+			expect(idx('assistant')).toBeLessThan(
+				before.findIndex((entry) => entry.content.queuedForModel === true),
+			)
+			expect(
+				before.findIndex((entry) => entry.content.queuedForModel === true),
+			).toBeLessThan(idx('tool'))
+
+			const reopened = await reopenProject(root)
+			await expect(
+				new RoleSessionRuntime({ project: reopened }).runSession({
+					...options,
+					fetch,
+					resumeExecutionId,
+				}),
+			).resolves.toMatchObject({ session: { status: 'done' } })
+			expect(requests).toHaveLength(7)
+			expect(requests[1].map((m) => m.role)).toEqual([
+				'user',
+				'assistant',
+				'tool',
+				'user',
+			])
+			expect(JSON.stringify(requests[1])).not.toContain(B)
+			for (const request of requests.slice(3, 6))
+				expect(request).toEqual(requests[2])
+			expect(requests[5].map((m) => m.role)).toEqual([
+				'user',
+				'assistant',
+				'tool',
+				'user',
+				'assistant',
+				'user',
+			])
+			expect(requests[5][2].tool_call_id).toBe(
+				requests[5][1].tool_calls?.[0].id,
+			)
+			expect(requests[5][4].content).toBe('插话 A 已回答。')
+			for (const text of ['最初任务。', '实际工具回执', A, B])
+				expect(JSON.stringify(requests[5]).split(text)).toHaveLength(2)
+			expect(JSON.stringify(requests[5])).not.toContain(C)
+			expect(requests[6].at(-2)).toMatchObject({
+				role: 'assistant',
+				content: '插话 B 已回答。',
+			})
+			expect(JSON.stringify(requests[6].at(-1))).toContain(C)
+			expect(execute).toHaveBeenCalledTimes(1)
+			expect(
+				loadSessionTimeline(reopened, sessionId).slice(0, before.length),
+			).toEqual(before)
+		})
 
 		it('supports native steer() mid-run with focus persistence and LLM context injection', async () => {
 			const { project } = await createProject('steer')
@@ -2589,7 +2790,7 @@ describe('agent-crew runtime layer', () => {
 	})
 
 	describe('9. crash recovery with dangling toolCall + Agent.continue()', () => {
-		it('recovers running session with dangling toolCall and resumes via continueExisting', async () => {
+		it('recovers running session with dangling toolCall and resumes with the tool receipt', async () => {
 			const { project } = await createProject('crash-recovery')
 			const session = createSession(project, 'writer', { status: 'running' })
 			const runtime = new RoleSessionRuntime({ project })
@@ -2674,7 +2875,6 @@ describe('agent-crew runtime layer', () => {
 
 			const resumed = await runtime.runSession({
 				sessionId: session.sessionId,
-				continueExisting: true,
 				model: makeModel(),
 				systemPrompt: '你是编剧。',
 				tools: [],
@@ -3003,6 +3203,84 @@ describe('agent-crew runtime layer', () => {
 			expect(reloaded).toHaveLength(3)
 			expect(reloaded[1].role).toBe('assistant')
 			expect(reloaded[2].role).toBe('toolResult')
+		})
+
+		it('keeps steers and complete tool pairs after compaction and a failed fourth request', async () => {
+			const { project, root } = await createProject('compact-steering')
+			const { sessionId } = createSession(project, 'archivist')
+			const runtime = new RoleSessionRuntime({ project })
+			let turn = 0
+			const tool = defineCrewTool({
+				name: 'record_step',
+				label: '记录',
+				description: '记录',
+				parameters: obj({}),
+				present: () => ({
+					kind: 'tool_result',
+					status: 'success',
+					title: '记录',
+					summary: '记录完成',
+				}),
+				execute: async () => {
+					if (turn === 1 || turn === 3)
+						await runtime.steer(sessionId, `插话${turn}`)
+					return {
+						content: [
+							{ type: 'text', text: `回执${turn}` + '长内容'.repeat(80) },
+						],
+						details: {},
+					}
+				},
+			})
+			const model = makeModel()
+			const options = {
+				sessionId,
+				model,
+				apiKey: 'fixture',
+				systemPrompt: '核读',
+				tools: [tool],
+			}
+			await expect(
+				runtime.runSession({
+					...options,
+					prompt: '原文'.repeat(600),
+					contextWindowTokens: 400,
+					streamFn: () => {
+						turn++
+						if (turn === 4) throw new Error('Invalid API key')
+						return emitToolCallTurn(model, [
+							{ id: `call-${turn}`, name: 'record_step', arguments: {} },
+						])
+					},
+				}),
+			).rejects.toBeInstanceOf(AgentRuntimeError)
+			const resumeExecutionId = new ExecutionStore(project).interruptedTurn(
+				sessionId,
+			)
+			const reopened = await reopenProject(root)
+			let sent: readonly AgentMessage[] = []
+			await new RoleSessionRuntime({ project: reopened }).runSession({
+				...options,
+				resumeExecutionId,
+				streamFn: (_, ctx) => {
+					sent = ctx.messages.filter((m) => m.role !== 'system')
+					return emitTextTurn(model, '收到')
+				},
+			})
+			expect(sent.map((m) => m.role)).toEqual([
+				'user',
+				'user',
+				'assistant',
+				'toolResult',
+				'assistant',
+				'toolResult',
+				'user',
+			])
+			expect(JSON.stringify(sent[0])).toContain('早期对话摘要')
+			expect(JSON.stringify(sent[1])).toContain('插话1')
+			expect(sent[3]).toMatchObject({ toolCallId: 'call-2' })
+			expect(sent[5]).toMatchObject({ toolCallId: 'call-3' })
+			expect(JSON.stringify(sent[6])).toContain('插话3')
 		})
 
 		it('preserves all kept tail messages across multi-turn Tier 2 compaction in RoleSessionRuntime.runSession', async () => {

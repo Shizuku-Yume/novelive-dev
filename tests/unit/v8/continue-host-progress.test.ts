@@ -30,6 +30,7 @@ test('corrupt progress is not auto-overwritten and is rebuilt only after an exac
 		const empty = { mainline: null, read: [], saves: [] }
 		const malformed = JSON.stringify({ ...empty, legacySaves: [null] })
 		await writeFile(file, malformed)
+		await expect(store.load(workId)).rejects.toThrow(corruptProgressMarker)
 		await expect(store.save(workId, empty)).rejects.toThrow(
 			corruptProgressMarker,
 		)

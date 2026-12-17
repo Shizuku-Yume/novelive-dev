@@ -947,6 +947,8 @@ export class CrewWorkflowScheduler {
 				taskId: input.taskId,
 				checkpoint: input.checkpoint,
 				initialMessages: continuation?.messages ?? input.initialMessages,
+				pendingInput: continuation?.pending,
+				replayFirst: continuation?.replayFirst,
 				resumeExecutionId: continuation?.executionId,
 				injectMessages: input.writing?.inject,
 				sessionId: session.sessionId,

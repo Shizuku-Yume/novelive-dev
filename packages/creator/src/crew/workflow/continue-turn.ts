@@ -1,6 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
-import { loadSessionMessages } from '../../agent-runtime'
+import {
+	continuationExecutionIds,
+	loadContinuationTranscript,
+	loadSessionMessages,
+	queuedInputId,
+	recoverInterruptedSession,
+} from '../../agent-runtime'
 import { currentProductionExecutionId } from '../../domain/execution'
 import type { StepRunRoleTurnInput } from './steps/types'
 
@@ -62,6 +68,7 @@ export async function continuationFor(
 		const {
 			productionExecutionId: _production,
 			workflowRecoveryKey,
+			modelInputIds: _modelInputs,
 			...refs
 		} = JSON.parse(String(raw))
 		return { key: workflowRecoveryKey, refs }
@@ -81,14 +88,10 @@ export async function continuationFor(
 		const candidate = inputOf(row.ref)
 		if (candidate.key && candidate.key !== recoveryKey) break
 		if (identity && !isDeepStrictEqual(candidate.refs, identity.refs)) continue
-		const scope = new Set(
-			project.database
-				.prepare(`WITH RECURSIVE turns(id) AS (
-			SELECT ? UNION ALL SELECT e.resumes_execution_id FROM task_execution e
-			JOIN turns t ON t.id=e.execution_id WHERE e.work_id=? AND e.session_id=?
-		) SELECT id FROM turns WHERE id IS NOT NULL`)
-				.all(row.id, workId, session.sessionId)
-				.map((r) => String(r.id)),
+		const scope = continuationExecutionIds(
+			project,
+			session.sessionId,
+			String(row.id),
 		)
 		const history = sessionEntries.filter(
 			(e) => e.executionId && scope.has(e.executionId),
@@ -117,19 +120,27 @@ export async function continuationFor(
 			.filter((turn) => turn.initialSeq !== oldestSeq)
 			.map((turn) => turn.initialSeq),
 	)
-	const entries = sessionEntries.filter(
-		(entry) =>
-			entry.executionId &&
-			matches.some((turn) => turn.scope.has(entry.executionId ?? '')) &&
-			!duplicates.has(entry.seq),
+	await recoverInterruptedSession(project, session.sessionId)
+	const scope = new Set(matches.flatMap((turn) => [...turn.scope]))
+	const entries = project.store
+		.listSessionEntries(session.sessionId)
+		.filter(
+			(entry) =>
+				entry.executionId &&
+				scope.has(entry.executionId) &&
+				!duplicates.has(entry.seq),
+		)
+	const { messages, pending, replayFirst } = await loadContinuationTranscript(
+		project,
+		entries,
+		scope,
+		matches[0].executionId,
 	)
-	const messages = (await loadSessionMessages(project, entries)).filter(
-		(message) =>
-			message.role !== 'assistant' ||
-			!['aborted', 'error'].includes(message.stopReason),
-	)
+
 	return {
 		executionId: matches[0].executionId,
+		pending,
+		replayFirst,
 		replaced: matches
 			.slice(1)
 			.filter((turn) => !turn.replaced)
@@ -139,8 +150,8 @@ export async function continuationFor(
 				(message) =>
 					!messages.some(
 						(prior) =>
-							prior.timestamp === message.timestamp &&
-							isDeepStrictEqual(prior, message),
+							queuedInputId(message) !== undefined &&
+							queuedInputId(prior) === queuedInputId(message),
 					),
 			),
 			...messages,

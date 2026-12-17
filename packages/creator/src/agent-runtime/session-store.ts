@@ -18,7 +18,7 @@ import {
 	saveAttachment,
 } from '../domain/project'
 import type { UiCard } from './presentation'
-import { hydrateSessionContext } from './session'
+import { bindQueuedInput, hydrateSessionContext } from './session'
 
 export const LARGE_TEXT_REF_THRESHOLD = 8192
 
@@ -48,7 +48,8 @@ interface ExternalAssetRef {
 }
 
 export interface PersistMessageOptions {
-	inputThroughSeq?: number
+	modelInputIds?: readonly string[]
+	effectiveAt?: SessionEntryRecord['effectiveAt']
 	executionId?: string
 	taskId?: string
 	citations?: SessionCitation[]
@@ -281,6 +282,9 @@ function defaultActorForMessage(message: AgentMessage): string {
 	}
 }
 
+// 消息在模型里的顺序与会话时间线不同，尤其是工具执行期间的插话。
+export const storedMessageSeq = new WeakMap<AgentMessage, number>()
+
 export async function persistAgentMessage(
 	project: DomainProject,
 	sessionId: string,
@@ -305,11 +309,12 @@ export async function persistAgentMessage(
 			executionId: options?.executionId,
 			taskId: options?.taskId,
 			focus: options?.focus ?? null,
+			effectiveAt: options?.effectiveAt,
 			content: {
 				format: PI_MESSAGE_FORMAT,
 				message: externalizedMessage,
-				...(options?.inputThroughSeq !== undefined
-					? { inputThroughSeq: options.inputThroughSeq }
+				...(options?.modelInputIds?.length
+					? { modelInputIds: options.modelInputIds }
 					: {}),
 				...(options?.citations?.length
 					? { context: { citations: options.citations } }
@@ -324,6 +329,7 @@ export async function persistAgentMessage(
 			...(options?.now !== undefined ? { now: options.now } : {}),
 		})
 		options?.request?.deliver(entry.entryId)
+		storedMessageSeq.set(message, entry.seq)
 		return entry
 	})
 }
@@ -359,6 +365,7 @@ export function persistCompactionEntry(
 	input: {
 		summary: string
 		compactedUpToSeq: number
+		retainedSeqs?: number[]
 		droppedCount: number
 		actor?: string
 		now?: number
@@ -372,6 +379,9 @@ export function persistCompactionEntry(
 			format: COMPACTION_FORMAT,
 			summary: input.summary,
 			compactedUpToSeq: input.compactedUpToSeq,
+			...(input.retainedSeqs?.length
+				? { retainedSeqs: input.retainedSeqs }
+				: {}),
 			droppedCount: input.droppedCount,
 		},
 		...(input.now !== undefined ? { now: input.now } : {}),
@@ -391,6 +401,7 @@ export async function loadSessionMessages(
 		seq: number
 		summary: string
 		compactedUpToSeq: number
+		retainedSeqs?: Set<number>
 		createdAt: number
 	} | null = null
 
@@ -406,6 +417,9 @@ export async function loadSessionMessages(
 				seq: entry.seq,
 				summary,
 				compactedUpToSeq,
+				retainedSeqs: Array.isArray(entry.content.retainedSeqs)
+					? new Set(entry.content.retainedSeqs)
+					: undefined,
 				createdAt: entry.createdAt,
 			}
 		}
@@ -428,15 +442,22 @@ export async function loadSessionMessages(
 
 	const minSeq = latestCompaction ? latestCompaction.compactedUpToSeq : 0
 	for (const entry of entries) {
-		if (entry.seq <= minSeq) continue
+		if (entry.seq <= minSeq && !latestCompaction?.retainedSeqs?.has(entry.seq))
+			continue
 		if (entry.kind !== 'message' && entry.kind !== 'tool') continue
 		const rawMessage = entry.content.message
 		if (!isPlainRecord(rawMessage)) continue
+		const message = hydrateSessionContext(
+			await hydrateAgentMessage(project, rawMessage),
+			entry,
+		)
+		storedMessageSeq.set(message, entry.seq)
 		messages.push(
-			hydrateSessionContext(
-				await hydrateAgentMessage(project, rawMessage),
-				entry,
-			),
+			entry.actor === 'user' &&
+				(entry.effectiveAt === 'next_turn' ||
+					entry.effectiveAt === 'after_turn')
+				? bindQueuedInput(message, entry.entryId)
+				: message,
 		)
 	}
 

@@ -34,6 +34,10 @@ import { assertParentSession, isChildSession } from '../domain/sessions'
 import type { BoundTextModel } from '../models'
 import { beginCrewUsage, usageConnections } from '../usage'
 import { childRunner } from './children'
+import {
+	continuationExecutionIds,
+	loadContinuationTranscript,
+} from './continuation-transcript'
 import { createCoreStreamFn, sumUsage } from './core-runner'
 import {
 	AgentRuntimeError,
@@ -50,7 +54,7 @@ import {
 	type UiCard,
 } from './presentation'
 import { approvePendingProposal, rejectPendingProposal } from './proposals'
-import { replyCitations } from './session'
+import { bindQueuedInput, queuedInputId, replyCitations } from './session'
 import {
 	canReuseSessionStep,
 	loadSessionMessages,
@@ -80,18 +84,24 @@ export interface ModelSwapTarget {
 	thinkingLevel?: ThinkingLevel
 }
 
+interface SessionCheckpoint {
+	status: 'idle' | 'done' | 'error'
+	progress: Record<string, unknown>
+	inputHash: string | null
+}
+
 export interface RunRoleSessionOptions {
 	initialMessages?: AgentMessage[]
+	replayFirst?: AgentMessage
+	pendingInput?: Awaited<
+		ReturnType<typeof loadContinuationTranscript>
+	>['pending']
 	taskId?: string
 	injectMessages?: (messages: AgentMessage[]) => AgentMessage[]
 	checkpoint?: (
 		session: SessionRecord,
 		message?: AssistantMessage,
-	) => {
-		status: 'idle' | 'done' | 'error'
-		progress: Record<string, unknown>
-		inputHash: string | null
-	}
+	) => SessionCheckpoint | Promise<SessionCheckpoint>
 	sessionId: string
 	executionId?: string
 	resumeExecutionId?: string
@@ -113,7 +123,6 @@ export interface RunRoleSessionOptions {
 				/** 创作者可读的中文摘要；合约下发的展示文本，与发给模型的 text 分开。 */
 				displaySummary?: string
 		  }
-	continueExisting?: boolean
 	thinkingLevel?: ThinkingLevel
 	apiKey?: string
 	streamFn?: StreamFn
@@ -499,60 +508,43 @@ export class RoleSessionRuntime {
 		const previous = options.resumeExecutionId
 			? executions.get(options.resumeExecutionId)
 			: undefined
-		const entries =
+		const transcript =
+			options.initialMessages === undefined
+				? await loadContinuationTranscript(
+						this.project,
+						this.project.store.listSessionEntries(options.sessionId),
+						previous
+							? continuationExecutionIds(
+									this.project,
+									options.sessionId,
+									previous.executionId,
+								)
+							: undefined,
+						previous?.executionId,
+					)
+				: undefined
+		const historyMessages =
+			options.initialMessages ?? transcript?.messages ?? []
+		const pendingInput = options.pendingInput ?? transcript?.pending ?? []
+		const replayFirst = options.replayFirst ?? transcript?.replayFirst
+		let deferPending = replayFirst !== undefined
+		if (
 			previous &&
 			options.prompt === undefined &&
-			options.initialMessages === undefined
-				? this.project.store.listSessionEntries(options.sessionId)
-				: undefined
-		if (entries && previous) {
-			// 插话先落库，回答后落库。只在模型上下文里把未消费的输入移到回答之后。
-			const end = entries.findLastIndex((e) => e.entryId === previous.resultRef)
-			const answer = entries[end]
-			const through = answer?.content.inputThroughSeq
-			if (typeof through === 'number') {
-				const pending = entries.findIndex(
-					(e) =>
-						e.seq > through &&
-						e.seq < answer.seq &&
-						e.taskId === previous.taskId &&
-						e.actor === 'user' &&
-						(e.effectiveAt === 'next_turn' || e.effectiveAt === 'after_turn'),
-				)
-				if (pending !== -1) {
-					entries.splice(end, 1)
-					entries.splice(pending, 0, answer)
-				}
-			}
-		}
-		const historyMessages =
-			options.initialMessages ??
-			(await loadSessionMessages(this.project, entries ?? options.sessionId))
-		if (previous) {
-			// 失败记录只留在时间线，不能成为 pi.continue 的最后一条回复。
-			while (true) {
-				const tail = historyMessages.at(-1)
-				if (
-					tail?.role !== 'assistant' ||
-					(tail.stopReason !== 'error' && tail.stopReason !== 'aborted')
-				)
-					break
-				historyMessages.pop()
-			}
-			if (
-				entries &&
-				(historyMessages.at(-1)?.role === 'assistant' ||
-					(previous.interruptReason === 'aborted' && !options.executionId))
-			) {
-				throw new AgentRuntimeError({
-					code: 'invalid_state',
-					title: '没有待继续的会话消息',
-					message: '当前会话没有可继续的输入。',
-					suggestion: '请发送一条新消息。',
-					actions: ['none'],
-					retryable: false,
-				})
-			}
+			((options.initialMessages === undefined &&
+				previous.interruptReason === 'aborted' &&
+				!options.executionId) ||
+				(historyMessages.at(-1)?.role === 'assistant' &&
+					pendingInput.length === 0))
+		) {
+			throw new AgentRuntimeError({
+				code: 'invalid_state',
+				title: '没有待继续的会话消息',
+				message: '当前会话没有可继续的输入。',
+				suggestion: '请发送一条新消息。',
+				actions: ['none'],
+				retryable: false,
+			})
 		}
 
 		if (options.signal?.aborted) {
@@ -656,7 +648,12 @@ export class RoleSessionRuntime {
 
 		let modelFailure: AgentRuntimeError | undefined
 		let streamFailure: AgentRuntimeError | undefined
-		let inputThroughSeq: number | undefined
+		let modelInputIds: string[] = []
+		const completedInputs = new Set<string>()
+		for (const message of historyMessages) {
+			const id = queuedInputId(message)
+			if (id) completedInputs.add(id)
+		}
 		let activeRequest: ActiveModelRequest | undefined
 		const streamFn: StreamFn = (model, originalContext, callOptions) => {
 			for (const tool of toolMap.values())
@@ -675,6 +672,12 @@ export class RoleSessionRuntime {
 				contextWindow: () =>
 					options.contextWindowTokens ?? activeModel.contextWindow,
 				start: () => {
+					if (modelInputIds.length > 0)
+						this.project.database
+							.prepare(
+								"UPDATE task_execution SET input_ref=json_set(input_ref,'$.modelInputIds',json(?)) WHERE execution_id=?",
+							)
+							.run(JSON.stringify(modelInputIds), execution.executionId)
 					activeRequest = startModelRequest(this.project, {
 						executionId: execution.executionId,
 						targetId: options.sessionId,
@@ -725,6 +728,13 @@ export class RoleSessionRuntime {
 			toolDisplayLabel: (name) => toolMap.get(name)?.label,
 		})
 
+		const enqueuePending = () => {
+			for (const { mode, message } of pendingInput) {
+				if (message === replayFirst) continue
+				if (mode === 'after_turn') agent.followUp(message)
+				else agent.steer(message)
+			}
+		}
 		const agent: Agent = new Agent({
 			initialState: {
 				systemPrompt: options.systemPrompt,
@@ -738,17 +748,18 @@ export class RoleSessionRuntime {
 			streamFn,
 			getApiKey: () => activeApiKey,
 			transformContext: async (messages, signal) => {
-				// 在传输重试之外记录这次模型输入的边界，不依赖毫秒时间戳排序。
-				if (options.continueExisting)
-					inputThroughSeq = Number(
-						this.project.database
-							.prepare(
-								'SELECT coalesce(max(seq),0) AS seq FROM session_entry WHERE session_id=?',
-							)
-							.get(options.sessionId)?.seq,
-					)
+				if (deferPending) {
+					deferPending = false
+					enqueuePending()
+				}
 				const selected = await transformContext(messages, signal)
-				return options.injectMessages?.(selected) ?? selected
+				const input = options.injectMessages?.(selected) ?? selected
+				modelInputIds = []
+				for (const message of input) {
+					const id = queuedInputId(message)
+					if (id && !completedInputs.has(id)) modelInputIds.push(id)
+				}
+				return input
 			},
 			prepareNextTurnWithContext: async ({ context }) => {
 				abortController.signal.throwIfAborted()
@@ -925,7 +936,7 @@ export class RoleSessionRuntime {
 							: event.message,
 						{
 							actor: 'assistant',
-							inputThroughSeq,
+							modelInputIds,
 							citations:
 								event.message.stopReason === 'stop'
 									? replyCitations(agent.state.messages)
@@ -941,6 +952,8 @@ export class RoleSessionRuntime {
 						abortController.signal,
 					)
 					if (abortController.signal.aborted) return
+					if (!modelFailure && event.message.stopReason !== 'aborted')
+						for (const id of modelInputIds) completedInputs.add(id)
 					this.streamBus.publishSessionDelta({
 						sessionId: options.sessionId,
 						workId: existingSession.workId,
@@ -1194,7 +1207,7 @@ export class RoleSessionRuntime {
 			}
 
 			const latestSession = this.project.store.getSession(options.sessionId)
-			const point = options.checkpoint?.(
+			const point = await options.checkpoint?.(
 				latestSession ?? existingSession,
 				lastAssistantMessage,
 			)
@@ -1250,6 +1263,8 @@ export class RoleSessionRuntime {
 			abortController,
 		}
 		this.registry.register(options.sessionId, liveEntry)
+		if (replayFirst) agent.steer(replayFirst)
+		else enqueuePending()
 		options.onStarted?.()
 		const runPromise = executeRun().catch((error: unknown) => {
 			executions.interrupt(
@@ -1339,6 +1354,7 @@ export class RoleSessionRuntime {
 			message,
 			{
 				actor: 'user',
+				effectiveAt: 'next_turn',
 				focus,
 				...(typeof input === 'object' && input.displaySummary !== undefined
 					? { displaySummary: input.displaySummary }
@@ -1347,7 +1363,10 @@ export class RoleSessionRuntime {
 			signal,
 		)
 		signal?.throwIfAborted()
-		const deliveredLive = this.registry.steer(sessionId, message)
+		const deliveredLive = this.registry.steer(
+			sessionId,
+			bindQueuedInput(message, entry.entryId),
+		)
 		this.streamBus.publishSessionDelta({
 			sessionId,
 			workId: session.workId,
@@ -1389,6 +1408,7 @@ export class RoleSessionRuntime {
 			message,
 			{
 				actor: 'user',
+				effectiveAt: 'after_turn',
 				focus,
 				...(typeof input === 'object' && input.displaySummary !== undefined
 					? { displaySummary: input.displaySummary }
@@ -1397,7 +1417,10 @@ export class RoleSessionRuntime {
 			signal,
 		)
 		signal?.throwIfAborted()
-		const deliveredLive = this.registry.followUp(sessionId, message)
+		const deliveredLive = this.registry.followUp(
+			sessionId,
+			bindQueuedInput(message, entry.entryId),
+		)
 		this.streamBus.publishSessionDelta({
 			sessionId,
 			workId: session.workId,

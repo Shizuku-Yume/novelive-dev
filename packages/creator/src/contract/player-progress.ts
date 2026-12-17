@@ -119,17 +119,29 @@ const snapshot = obj({
 		]),
 	),
 })
-const entry = obj({
+const saveFields = {
 	slot,
 	savedAt: str(),
-	snapshot,
 	thumbnailRef: str({ pattern: '^[a-f0-9]{64}\\.webp$' }),
 	// 存档昵称（PLY-3）：可选，写入时裁剪长度，界面缺省回退「存档 N」。
 	label: opt(str({ maxLength: 60 })),
-})
-export const workProgressSchema = obj({
+}
+const entry = obj({ ...saveFields, snapshot })
+const progressFields = {
 	mainline: nullable(position),
 	read: arr(position),
+}
+// 更新作品包时按句子位置重建舞台，旧舞台不必具备新版的全部演出字段。
+export const migrationProgress = compile(
+	obj({
+		...progressFields,
+		saves: arr(
+			obj({ ...saveFields, snapshot: obj({ position }, { open: true }) }),
+		),
+	}),
+)
+export const workProgressSchema = obj({
+	...progressFields,
 	saves: arr(entry),
 })
 export const workProgress = compile(workProgressSchema)

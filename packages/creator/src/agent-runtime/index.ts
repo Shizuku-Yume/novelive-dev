@@ -1,5 +1,10 @@
 export { setNetworkOnline } from './connectivity'
 export {
+	continuationEntries,
+	continuationExecutionIds,
+	loadContinuationTranscript,
+} from './continuation-transcript'
+export {
 	type AgentToolDefinition,
 	type ConcurrencyPool,
 	type CoreAgentRunOptions,
@@ -59,7 +64,7 @@ export {
 	type RunRoleSessionOptions,
 	type RunRoleSessionResult,
 } from './runtime'
-export { forSessionModel } from './session'
+export { bindQueuedInput, forSessionModel, queuedInputId } from './session'
 export {
 	canReuseSessionStep,
 	findDanglingToolCalls,

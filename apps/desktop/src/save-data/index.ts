@@ -11,7 +11,11 @@ import {
 	writeFile,
 } from 'node:fs/promises'
 import { join } from 'node:path'
-import { legacySaveGroups, workProgress } from '@novelive/creator/contract'
+import {
+	legacySaveGroups,
+	migrationProgress,
+	workProgress,
+} from '@novelive/creator/contract'
 import {
 	corruptProgressMarker,
 	type LegacySaveGroup,
@@ -32,7 +36,10 @@ import { isFsError } from '../main/fs-error'
 
 type ProgressFile = WorkProgress & { legacySaves?: readonly LegacySaveGroup[] }
 
-function parseProgress(raw: string): ProgressMigrationResult {
+function parseProgress(
+	raw: string,
+	schema: typeof workProgress | typeof migrationProgress = workProgress,
+): ProgressMigrationResult {
 	let file: ProgressFile
 	try {
 		file = JSON.parse(raw) as ProgressFile
@@ -42,7 +49,7 @@ function parseProgress(raw: string): ProgressMigrationResult {
 	}
 	if (!file || typeof file !== 'object') throw new Error(corruptProgressMarker)
 	const { legacySaves = [], ...progress } = file
-	if (!workProgress.check(progress) || !legacySaveGroups.check(legacySaves))
+	if (!schema.check(progress) || !legacySaveGroups.check(legacySaves))
 		throw new Error(corruptProgressMarker)
 	return { progress, legacySaves }
 }
@@ -66,7 +73,17 @@ function migratedProgress(
 	const positions = chapters.flatMap((chapter) =>
 		chapter.flatMap(({ cue }) => (cue.kind === 'text' ? [cue.position] : [])),
 	)
-	return migrateProgress({ ...update, ...stored, positions }, chapters)
+	const migrated = migrateProgress(
+		{ ...update, ...stored, positions },
+		chapters,
+	)
+	// 不可定位的旧槽会原样归档，写入前连同重建后的槽一起校验。
+	if (
+		!workProgress.check(migrated.progress) ||
+		!legacySaveGroups.check(migrated.legacySaves)
+	)
+		throw new Error(corruptProgressMarker)
+	return migrated
 }
 
 export class FileProgressStore implements ProgressStore {
@@ -112,10 +129,14 @@ export class FileProgressStore implements ProgressStore {
 		return (await this.read(workId))?.progress ?? null
 	}
 
-	private async read(workId: string): Promise<ProgressMigrationResult | null> {
+	private async read(
+		workId: string,
+		schema: typeof workProgress | typeof migrationProgress = workProgress,
+	): Promise<ProgressMigrationResult | null> {
 		try {
 			return parseProgress(
 				await readFile(join(this.directory(workId), 'progress.json'), 'utf8'),
+				schema,
 			)
 		} catch (error) {
 			if (isFsError(error, 'ENOENT')) return null
@@ -221,7 +242,7 @@ export class FileProgressStore implements ProgressStore {
 	migrate(input: StoredMigration): Promise<ProgressMigrationResult> {
 		const update = structuredClone(input)
 		return this.enqueueWrite(update.workId, async () => {
-			const stored = await this.read(update.workId)
+			const stored = await this.read(update.workId, migrationProgress)
 			if (!stored)
 				return {
 					progress: { mainline: null, read: [], saves: [] },
@@ -244,7 +265,7 @@ export class FileProgressStore implements ProgressStore {
 			for (const update of updates) {
 				const { workId, fromVersion, toVersion } = update
 				this.checkWritable(workId)
-				const stored = await this.read(workId)
+				const stored = await this.read(workId, migrationProgress)
 				if (!stored) continue
 				backups.push({ workId, fromVersion, toVersion, stored })
 				migrated.push([workId, migratedProgress(update, stored)])

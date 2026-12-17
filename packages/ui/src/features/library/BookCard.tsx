@@ -315,19 +315,25 @@ export function BookCard({
 					{data && (
 						<>
 							<p className={s.excerpt}>{data.excerpt || t('暂无简介')}</p>
-							<div className={s.lineup}>
-								<span>
-									{data.last
-										? t('最近阅读 · {{title}}', { title: data.last.title })
-										: t('尚未阅读')}
-								</span>
-								<span className="tabular-nums">
-									{t('已读 {{count}} / {{total}} 章', {
-										count: data.read,
-										total: data.chapters.length,
-									})}
-								</span>
-							</div>
+							{data.progressCorrupt ? (
+								<p role="status">
+									{t('存档已损坏。进入播放器后可备份并重建。')}
+								</p>
+							) : (
+								<div className={s.lineup}>
+									<span>
+										{data.last
+											? t('最近阅读 · {{title}}', { title: data.last.title })
+											: t('尚未阅读')}
+									</span>
+									<span className="tabular-nums">
+										{t('已读 {{count}} / {{total}} 章', {
+											count: data.read,
+											total: data.chapters.length,
+										})}
+									</span>
+								</div>
+							)}
 						</>
 					)}
 					<div className={s.tools}>

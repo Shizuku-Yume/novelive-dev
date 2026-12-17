@@ -1,4 +1,6 @@
 {
+	"存档已损坏。进入播放器后可备份并重建。": "The save is corrupted. Open the player to back it up and rebuild it.",
+	"阅读进度无法读取": "Reading progress unavailable",
 	"无法读取制作进度": "Cannot load production progress",
 	"排队中": "Queued",
 	"停止于 {{title}}": "Stopped at {{title}}",

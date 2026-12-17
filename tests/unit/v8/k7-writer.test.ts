@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { assert, expect, it } from 'vitest'
@@ -16,6 +17,13 @@ import {
 	sampleWorkId,
 } from '../../../packages/creator/src/domain/usage'
 import { startW4OfflineModelServer } from '../../e2e/support/agent-crew-w4-mock-server'
+import {
+	crewHarness,
+	makeProject,
+	noChapterModel,
+	prepareVisualResult,
+	volumeId,
+} from '../../fixtures/crew-decisions'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
 import { chapterId, ref, sceneId, workId } from '../../fixtures/v8-k6'
 import {
@@ -1029,3 +1037,177 @@ it('R02c：备料跨执行接续后按 notesRef 落笔，保留接续中的首�
 		},
 	)
 })
+
+it('备料误交剧本后可立即继续，重新取得笔记再落笔', () =>
+	recorded(
+		async ({ call, project, requests, configure, start }) => {
+			await configure()
+			expect(await start()).toMatchObject({ state: 'needs_attention' })
+			await call('crew.resume', { workId })
+			await expect
+				.poll(async () => (await call('crew.queue', {})).activeWorkId)
+				.toBeNull()
+			expect(
+				project.store.findSessionByAnchor(
+					workId,
+					'writer',
+					'chapter',
+					chapterId,
+				)?.progress,
+			).toMatchObject({ phase: 'validated' })
+			expect(requests).toHaveLength(4)
+			expect(JSON.stringify(requests[3].body.messages)).toContain(notes)
+		},
+		(r, n) => (n === 2 ? textSse(draft) : writerReply(r)),
+	))
+
+it.each(['0.3.2', '0.3.3'])(
+	'%s 补答 401 重开后使用原备料笔记，不重发备料并正常落笔',
+	async (version) => {
+		const root = await mkdtemp(join(tmpdir(), 'writer-followup-401-'))
+		const project = await makeProject(join(root, 'book'), workId, 1)
+		const entered = Promise.withResolvers<void>()
+		const release = Promise.withResolvers<void>()
+		const followUp = '插话：保留窗外的雨声。'
+		const h = crewHarness(root, 'record', new Map([[workId, project]]), {
+			statuses: [200, 200, 401, 200, 200],
+			offlineTurn(number) {
+				if (number === 1) return textSse('已核对原文。')
+				if (number === 2) {
+					const real = textSse(notes)
+					return new Response(
+						new ReadableStream({
+							async start(controller) {
+								entered.resolve()
+								await release.promise
+								controller.enqueue(new Uint8Array(await real.arrayBuffer()))
+								controller.close()
+							},
+						}),
+						{ headers: real.headers },
+					)
+				}
+				return textSse(number === 4 ? '收到，落笔会保留雨声。' : draft)
+			},
+		})
+		try {
+			await prepareVisualResult({ project, workId, volumeId })
+			await h.call('workflow.applyPreset', { workId, preset: 'full_auto' })
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: [
+					{ stepId: 'outline', role: 'archivist', enabled: true, gate: 'auto' },
+					{
+						stepId: 'first_chapter_visual',
+						role: 'painter',
+						enabled: true,
+						gate: 'auto',
+					},
+					{
+						stepId: 'ch1_playtest',
+						role: 'producer',
+						enabled: true,
+						gate: 'auto',
+					},
+					...noChapterModel.map((step) => ({
+						...step,
+						enabled: step.stepId === 'chapter_write',
+					})),
+					{
+						stepId: 'chapter_inspect',
+						role: 'art_supervisor',
+						enabled: false,
+						gate: 'auto',
+					},
+				],
+			})
+			await h.call('crew.start', { workId })
+			await Promise.race([
+				entered.promise,
+				h.idle().then(() => {
+					throw new Error('编剧尚未开始备料，队列已停止。')
+				}),
+			])
+			const writer = project.store.findSessionByAnchor(
+				workId,
+				'writer',
+				'chapter',
+				chapterId,
+			)
+			assert(writer)
+			try {
+				expect(
+					await h.call('session.send', {
+						workId,
+						sessionId: writer.sessionId,
+						text: followUp,
+						mode: 'follow_up',
+					}),
+				).toMatchObject({ effectiveAt: 'after_turn' })
+			} finally {
+				release.resolve()
+			}
+			await h.idle()
+			expect(h.requests).toHaveLength(3)
+			const saved = project.store
+				.listSessionEntries(writer.sessionId)
+				.find(
+					(entry) =>
+						entry.actor === 'assistant' &&
+						JSON.stringify(entry.content.message).includes(notes),
+				)
+			assert(saved)
+			if (version === '0.3.2') {
+				project.database
+					.prepare(
+						`UPDATE session_entry SET content_json=json_remove(content_json, '$.queuedForModel', '$.modelInputIds') WHERE session_id=?`,
+					)
+					.run(writer.sessionId)
+				project.database
+					.prepare(
+						`UPDATE task_execution SET input_ref=json_remove(input_ref,'$.modelInputIds') WHERE session_id=?`,
+					)
+					.run(writer.sessionId)
+			}
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(h.requests).toHaveLength(5)
+			const resumed = JSON.parse(h.requests[3]).messages
+			expect(
+				resumed
+					.filter((entry: { role: string }) => entry.role !== 'system')
+					.map((entry: { role: string }) => entry.role),
+			).toEqual(['user', 'assistant', 'user'])
+			expect(resumed).toEqual(JSON.parse(h.requests[2]).messages)
+			expect(JSON.stringify(resumed).split(notes)).toHaveLength(2)
+			expect(JSON.stringify(resumed).split(followUp)).toHaveLength(2)
+			expect(
+				JSON.stringify(JSON.parse(h.requests[4]).messages).split(notes),
+			).toHaveLength(2)
+			expect(
+				project.store.getSession(writer.sessionId)?.progress,
+			).toMatchObject({
+				phase: 'validated',
+				notesRef: saved.entryId,
+			})
+			expect(
+				project.store
+					.listSessionEntries(writer.sessionId)
+					.filter((entry) => entry.actor === 'user')
+					.map((entry) => entry.content.displaySummary ?? entry.effectiveAt),
+			).toEqual([
+				expect.stringContaining('备料'),
+				'after_turn',
+				expect.stringContaining('创作'),
+			])
+		} finally {
+			release.resolve()
+			await h.shutdown()
+			project.close()
+			await rm(root, { recursive: true, force: true })
+		}
+	},
+	15000,
+)
