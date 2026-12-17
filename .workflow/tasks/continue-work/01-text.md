@@ -3,11 +3,11 @@
 **Effort:** continue-work
 **Blocked by:** None
 **Covers:** W1
-**Files:** packages/creator/src/{agent-runtime/**（除 children.ts、session-store.ts）,models/text/**,domain/execution/requests.ts,domain/usage/**,app/services/event-projector.ts,contract/{refs,sessions}.ts}，tests/unit/{agent-crew-runtime,agent-crew-w2-e2e}.test.ts 及 tests/unit/v8/continue-text*.test.ts
+**Files:** packages/creator/src/{agent-runtime/**,usage/**,domain/project/stores/usage.ts,contract/usage.ts}、packages/ui/src/{features/usage/**,locales/*/usage.json}、tests/unit/{agent-crew-runtime,v8/k8-usage}.test.ts、tests/e2e-v8/usage-share-alerts.spec.ts
 **Read first:** .workflow/specs/continue-work.md、.workflow/standards.md、DESIGN.md
 **Check:** `NL_REPLAY=strict pnpm exec vitest run tests/unit/agent-crew-runtime.test.ts` → 既有相关用例与本项恢复行为通过（on base: passes，14 文件合跑 199 项；新增故障由 W1 在集成时另验）
-**Base commit:** ae489cfbed5176a666772436a4531adf90c28e7d
-**Status:** blocked
+**Base commit:** 59b21f4cecc210789385f4307c86b1a87158acb2
+**Status:** active
 
 - [ ] 由集成端接通 apps/desktop/src/preload/index.ts → packages/creator/src/contract/transport.ts → packages/creator/src/entry.ts → agent-runtime 的 setNetworkOnline，按代传递断网与重连，tools/dev-bridge/src/server.ts 不采信外部网页的全局网络声明。
 - [ ] 真实 RoleSessionRuntime 首响、思考、正文、工具参数断流与空/临时错误按规格重试；放在单请求流层，pi 只收一次 start 和最终终态，保留实时流；隔离上次尝试的 delta、超时器、用量、响应编号和失败凭据；停止不重发。多个工具轮中仅失败那次重试，不能重跑 agent.prompt。
@@ -22,10 +22,4 @@
 - Check after: 57 项通过；实机与定向检查见 `.workflow/evidence/continue-work/checks.txt`（unit、workflow）。
 - Review: blocked (base ae489cfbed5176a666772436a4531adf90c28e7d) — 连续中断的尾句、插话和未报告用量。
 - Review: blocked (base ae489cfbed5176a666772436a4531adf90c28e7d) — 在一次回复期间连续插两条话，第一条被模型消费、第二条尚未消费时断开，最大序号不能证明两条都已消费；工具调用和工具回执之间也不能插入用户输入。仅含未报告请求的分组仍显示 0。
-- 工作分支：`wip/continue-work-recovery`。第二轮复核未通过，未合入开发主线。
-
-## Blocked
-
-在一次回复期间连续插两条话，第一条被模型消费、第二条尚未消费时断开，最大序号不能证明两条都已消费；工具调用和工具回执之间也不能插入用户输入。仅含未报告请求的分组仍显示 0。
-
-重新规划：按实际进入本次模型输入的消息标识保存消费边界；以完整工具调用与回执为单位重排，未消费的插话留到其后。按分组与总计区分未报告和真实的零。
+- 按用户指示重开。与 02 同一人处理插话消费和工具顺序，独立核对未上报、真实零值及混合分组的用量页。原检查外补跑 k8-usage 和 Electron。
