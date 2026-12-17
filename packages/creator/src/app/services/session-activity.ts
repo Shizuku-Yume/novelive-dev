@@ -9,6 +9,7 @@ import type {
 import { historicalSessionTitle } from '../../domain/session-title'
 import {
 	isChildSession,
+	isManualSession,
 	readAnchorRedirect,
 	sessionExecution,
 } from '../../domain/sessions'
@@ -78,6 +79,7 @@ export function sessionActivity(
 	const { title, role, anchorId } = session
 	const displayTitle = resolve(
 		!child &&
+			!isManualSession(session.sessionId) &&
 			(title === getRoleDefinition(role).title ||
 				title === roleDisplayName(role) ||
 				title === role ||

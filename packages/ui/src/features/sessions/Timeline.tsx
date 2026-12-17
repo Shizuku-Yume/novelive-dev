@@ -1167,17 +1167,13 @@ export function Timeline({
 		if (!viewport) return
 		const key = `${workId}:${sessionId}`
 		const focused = itemProposal(target)
-		let anchor = target.turn
-			? viewport.querySelector(
-					`[data-message-id="${CSS.escape(target.turn.entryId)}"]`,
-				)
-			: focused
-				? viewport
-						.querySelector(`[data-proposal-id="${CSS.escape(focused)}"]`)
-						?.closest('[data-testid="decision"]')
-				: focusItem
-					? destination.current
-					: null
+		let anchor = focused
+			? viewport
+					.querySelector(`[data-proposal-id="${CSS.escape(focused)}"]`)
+					?.closest('[data-testid="decision"]')
+			: focusItem
+				? destination.current
+				: null
 		let restore = anchor ? undefined : positions.get(key)
 		pinned.current = restore === undefined && !anchor
 		let layout = ''

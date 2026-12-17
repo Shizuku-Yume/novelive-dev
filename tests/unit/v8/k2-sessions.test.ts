@@ -16,6 +16,7 @@ import type {
 import { findOrCreateAssetSessions } from '../../../packages/creator/src/crew/workflow/asset-pool/sessions'
 import { ExecutionStore } from '../../../packages/creator/src/domain/execution'
 import {
+	CREW_ROLES,
 	DomainProject,
 	listAttachments,
 } from '../../../packages/creator/src/domain/project'
@@ -262,6 +263,110 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 			expect(sent.entry.citations).toEqual([object])
 		})
 	})
+	it('独立对话：七职务空白创建，不接制作回执，不占制片主线或任务锚点', async () => {
+		await exercise(async ({ call, project, requests, settled }) => {
+			for (const role of CREW_ROLES) {
+				const { session } = await call('session.create', { workId, role })
+				expect(session).toMatchObject({
+					...producer,
+					role,
+					title: '新会话',
+					status: 'idle',
+					focus: null,
+					linkedSessionId: null,
+				})
+				if (role !== 'producer')
+					await expect(
+						call('session.open', { ...producer, role }),
+					).rejects.toThrow()
+			}
+			const { sessions } = await call('session.list', { workId })
+			expect(sessions).toHaveLength(CREW_ROLES.length)
+			expect(requests).toHaveLength(0)
+			expect(
+				project.store.emitSyncEntry({
+					workId,
+					targetRole: 'writer',
+					actor: 'director',
+					alsoNotifyProducer: true,
+					summary: { summary: '制作回执' },
+				}),
+			).toEqual([])
+			const main = await call('session.open', producer)
+			expect(main.created).toBe(true)
+			const script = {
+				workId,
+				role: 'writer',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+			} as const
+			const task = await call('session.open', script)
+			for (const { sessionId } of sessions) {
+				const address = { workId, sessionId }
+				expect((await call('session.get', address)).entries).toEqual([])
+				await call('session.send', { ...address, text: '聊聊故事的开场。' })
+				await settled()
+				expect((await call('session.get', address)).session.status).toBe('done')
+			}
+			expect(requests).toHaveLength(CREW_ROLES.length)
+			expect((await call('session.open', producer)).session.sessionId).toBe(
+				main.session.sessionId,
+			)
+			expect((await call('session.open', script)).session.sessionId).toBe(
+				task.session.sessionId,
+			)
+		})
+	})
+
+	it('独立对话：同一职务按首次实发内容命名，图片、后续追问和历史互不串线', async () => {
+		await exercise(async ({ call, requests, settled }) => {
+			const create = async () => {
+				const { session } = await call('session.create', {
+					workId,
+					role: 'writer',
+				})
+				return { workId, sessionId: session.sessionId }
+			}
+			const a = await create()
+			await expect(
+				call('session.send', {
+					...a,
+					text: '未发送',
+					replyToEntryId: 'missing',
+				}),
+			).rejects.toThrow()
+			expect((await call('session.get', a)).session.title).toBe('新会话')
+			await call('session.send', { ...a, text: '编剧。把雨声改成钟声', focus })
+			await settled()
+			const b = await create()
+			expect(b.sessionId).not.toBe(a.sessionId)
+			expect((await call('session.get', b)).session.focus).toBeNull()
+			const file = await call('session.attachment.upload', {
+				workId,
+				filename: 'rain.png',
+				dataBase64: image,
+			})
+			await call('session.send', { ...b, attachmentPaths: [file.relativePath] })
+			await settled()
+			expect(requests[1]).toContain(image)
+			expect(requests[1]).not.toContain('把雨声改成钟声')
+			await call('session.send', { ...a, text: '延长三秒' })
+			await settled()
+			expect(requests[2]).toContain('把雨声改成钟声')
+			expect(requests[2]).not.toContain(image)
+			const { sessions } = await call('session.list', {
+				workId,
+				role: 'writer',
+			})
+			expect(sessions.find((s) => s.sessionId === a.sessionId)?.title).toBe(
+				'编剧',
+			)
+			expect(sessions.find((s) => s.sessionId === b.sessionId)?.title).toBe(
+				'图片讨论',
+			)
+		})
+	})
+
 	it('C01 / B02 作品、职务、真实对象决定会话；制片始终一条主线，专项范围不可偷换；拆合在同一事务保留历史', async () => {
 		await exercise(async ({ call, project, requests }) => {
 			const { session: main } = await call('session.open', producer)

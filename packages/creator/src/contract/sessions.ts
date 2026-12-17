@@ -115,6 +115,7 @@ const toolActivitySchema = obj({
 	kind: oneOf(['read', 'write', 'sync']),
 	layout: oneOf([
 		'steps',
+		'outline',
 		'media',
 		'source',
 		'list',
@@ -137,7 +138,14 @@ const toolActivitySchema = obj({
 		obj({
 			label: str(),
 			value: opt(str()),
-			step: opt(obj({ index: int({ minimum: 1 }), role: str(), gate: str() })),
+			language: opt(str()),
+			step: opt(
+				obj({
+					index: int({ minimum: 1 }),
+					role: crewRoleSchema,
+					gate: oneOf(['manual', 'auto', 'disabled']),
+				}),
+			),
 			citation: opt(sourceCitationSchema),
 			cachePath: opt(str()),
 		}),
@@ -253,25 +261,9 @@ export const sessionCommands = {
 			nextCursor: nullable(str()),
 		}),
 	},
-	'session.turns': {
-		input: obj({
-			workId,
-			sessionId: nonEmptyId,
-			beforeSeq: opt(int({ minimum: 1 })),
-			limit: opt(int({ minimum: 1 })),
-		}),
-		output: obj({
-			turns: arr(
-				obj({
-					entryId: nonEmptyId,
-					seq: int({ minimum: 1 }),
-					createdAt: int({ minimum: 0 }),
-					origin: sessionOriginSchema,
-					label: str(),
-				}),
-			),
-			nextBeforeSeq: nullable(int()),
-		}),
+	'session.create': {
+		input: obj({ workId, role: crewRoleSchema }),
+		output: obj({ session: sessionSummarySchema }),
 	},
 	'session.get': {
 		input: obj({

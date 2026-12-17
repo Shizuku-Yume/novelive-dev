@@ -10,10 +10,12 @@ import {
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { display } from '../../format/display'
-import { Button, Collapse, Tile } from '../../kit'
+import { formatLanguage } from '../../format/language'
+import { Button, Collapse, CREW_ROLE_META, Tile } from '../../kit'
 import s from './Activity.module.css'
 import { imageUrl } from './api'
 import { useSessions } from './host'
+import { compactChapterLabel } from './presentation'
 
 type Result = NonNullable<SessionEntryDto['activity']>
 type Card = NonNullable<SessionEntryDto['card']>
@@ -53,65 +55,6 @@ const icons = {
 	tool: Wrench,
 }
 
-function Results({
-	workId,
-	layout,
-	rows,
-}: {
-	workId: string
-	layout: Result['layout']
-	rows: Row[]
-}) {
-	const { t } = useTranslation('sessions')
-	const { SourceLink } = useSessions()
-	return (
-		<div className={s.results} data-layout={layout}>
-			{Array.from(rows.entries(), ([position, row]) => {
-				const { label, value, step, cachePath, citation } = row
-				if (layout === 'steps' && step)
-					return (
-						<div key={position} className={s.step}>
-							<span className={s.index}>{step.index}</span>
-							<span className={s.label}>{label}</span>
-							<span className={s.role}>{display(step.role)}</span>
-							<span className={s.gate}>{display(step.gate)}</span>
-						</div>
-					)
-				return (
-					<div
-						key={position}
-						className={s.result}
-						data-image={cachePath ? true : undefined}
-						data-reference={citation ? true : undefined}
-					>
-						{cachePath && (
-							<Tile
-								variant="thumb"
-								fit="contain"
-								alt={label}
-								src={imageUrl(cachePath)}
-							/>
-						)}
-						<div className={s.copy} data-pair={Boolean(value && label)}>
-							<div className={s.label}>
-								{label}
-								{citation && (
-									<SourceLink
-										workId={workId}
-										label={t('查看原文')}
-										citation={citation}
-									/>
-								)}
-							</div>
-							{value && <div className={s.value}>{value}</div>}
-						</div>
-					</div>
-				)
-			})}
-		</div>
-	)
-}
-
 function Disclosure({
 	open,
 	toggle,
@@ -139,6 +82,168 @@ function Disclosure({
 	)
 }
 
+function Fold({
+	title,
+	expandedTitle,
+	children,
+}: {
+	title: string
+	expandedTitle?: string
+	children: () => ReactNode
+}) {
+	const [open, setOpen] = useState(false)
+	return (
+		<>
+			<Disclosure open={open} toggle={() => setOpen(!open)}>
+				{open && expandedTitle ? expandedTitle : title}
+			</Disclosure>
+			<Collapse open={open}>{open && children()}</Collapse>
+		</>
+	)
+}
+
+function Excerpt({ text }: { text: string }) {
+	const { t } = useTranslation('sessions')
+	const [open, setOpen] = useState(false)
+	const start = text.match(/^.{0,72}/u)?.[0] ?? ''
+	const long = start.length < text.length
+	return (
+		<div className={s.value} data-long={long}>
+			{long && !open ? `${start}…` : text}
+			{long && (
+				<Disclosure open={open} toggle={() => setOpen(!open)}>
+					{open ? t('收起') : t('展开全文')}
+				</Disclosure>
+			)}
+		</div>
+	)
+}
+
+function Results({
+	workId,
+	layout,
+	rows,
+}: {
+	workId: string
+	layout: Result['layout']
+	rows: Row[]
+}) {
+	const { t } = useTranslation('sessions')
+	const { SourceLink } = useSessions()
+	const gates = {
+		manual: t('手动确认'),
+		auto: t('自动'),
+		disabled: t('已停用'),
+	}
+	function render(
+		{ label, value, language, step, cachePath, citation }: Row,
+		position: number,
+	) {
+		if (step)
+			return (
+				<div key={step.index} className={s.step}>
+					<span className={s.index}>{step.index}</span>
+					<span className={s.label}>{label}</span>
+					<span className={s.meta}>
+						{CREW_ROLE_META[step.role].label} · {gates[step.gate]}
+					</span>
+				</div>
+			)
+		return (
+			<div
+				key={position}
+				className={s.result}
+				data-image={cachePath ? true : undefined}
+				data-reference={citation ? true : undefined}
+			>
+				{cachePath && (
+					<Tile
+						variant="thumb"
+						fit="contain"
+						alt={label}
+						src={imageUrl(cachePath)}
+					/>
+				)}
+				<div className={s.copy}>
+					<div className={s.label}>
+						{label}
+						{citation && (
+							<SourceLink
+								workId={workId}
+								label={t('查看原文')}
+								citation={citation}
+							/>
+						)}
+					</div>
+					{value && (
+						<Excerpt
+							text={language ? `${formatLanguage(language)} · ${value}` : value}
+						/>
+					)}
+				</div>
+			</div>
+		)
+	}
+
+	function content() {
+		if (layout === 'steps') {
+			const first = rows.findIndex((row) => row.step)
+			if (first < 0) return rows.map(render)
+			const steps = rows.filter((row) => row.step)
+			const manual = steps.filter((row) => row.step?.gate === 'manual')
+			const settings = rows.slice(first + steps.length)
+			return (
+				<>
+					{rows.slice(0, first).map(render)}
+					<div className={s.summary}>
+						<span>{t('手动确认 {{count}} 项', { count: manual.length })}</span>
+						{manual.map((row) => row.label).join(' · ')}
+					</div>
+					<Fold title={t('全部 {{count}} 步', { count: steps.length })}>
+						{() => steps.map(render)}
+					</Fold>
+					{settings.length > 0 && (
+						<Fold title={t('更多设置')}>{() => settings.map(render)}</Fold>
+					)}
+				</>
+			)
+		}
+
+		function item(row: Row, index: number) {
+			if (layout === 'outline' && index > 0 && row.value)
+				return (
+					<Fold key={index} title={row.label}>
+						{() => <div className={s.chapter}>{row.value}</div>}
+					</Fold>
+				)
+			return render(row, index)
+		}
+
+		// 大纲首项是概述，后面依序显示章标题及可选的卷摘要。
+		const limit = 4
+		return (
+			<>
+				{rows.slice(0, limit).map(item)}
+				{rows.length > limit && (
+					<Fold
+						title={t('查看其余 {{count}} 项', { count: rows.length - limit })}
+						expandedTitle={t('收起')}
+					>
+						{() =>
+							rows.slice(limit).map((row, index) => item(row, index + limit))
+						}
+					</Fold>
+				)}
+			</>
+		)
+	}
+	return (
+		<div className={s.results} data-layout={layout}>
+			{content()}
+		</div>
+	)
+}
+
 function Operation({
 	workId,
 	part,
@@ -152,17 +257,16 @@ function Operation({
 }) {
 	const { t } = useTranslation('sessions')
 	const Icon = icons[part.kind]
-	const title = display(part.title)
+	const title = compactChapterLabel(display(part.title))
 	let body: ReactNode
-	let preview: string | undefined
+	let empty = false
 	if (part.kind === 'thinking') {
-		preview = part.summary
-		if (preview) body = <div className={s.thought}>{preview}</div>
+		if (part.summary) body = <div className={s.thought}>{part.summary}</div>
 	} else {
 		const rows = part.rows
 			.map((row) => ({
 				...row,
-				label: display(row.label),
+				label: compactChapterLabel(display(row.label)),
 				value: display(row.value),
 			}))
 			.filter(
@@ -170,10 +274,6 @@ function Operation({
 					row.label || row.value || row.citation || row.cachePath || row.step,
 			)
 		if (rows.length || part.extra) {
-			if (part.layout === 'source')
-				preview = rows.find((row) => row.citation)?.value
-			else if (part.layout !== 'media')
-				preview = rows[0]?.value || rows[0]?.label
 			body = (
 				<>
 					<Results workId={workId} layout={part.layout} rows={rows} />
@@ -181,7 +281,7 @@ function Operation({
 				</>
 			)
 		} else if (part.kind === 'read') {
-			preview = t('没有匹配结果')
+			empty = true
 		}
 	}
 	const heading = (
@@ -189,9 +289,7 @@ function Operation({
 			<Icon className={s.icon} size={14} strokeWidth={1.8} aria-hidden="true" />
 			<span className={s.caption}>
 				<span className={part.live ? 'ink-shimmer' : s.name}>{title}</span>
-				{!open && preview && !title.includes(preview) && (
-					<span className={s.preview}>{preview}</span>
-				)}
+				{empty && <span className={s.empty}>{t('没有匹配结果')}</span>}
 			</span>
 		</>
 	)

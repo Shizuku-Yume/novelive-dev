@@ -518,11 +518,13 @@ it('S38 / R:613：只中止所选单图，下一张意见绑定另一尝试；�
 					[stopped, '只停左边这张。'],
 					[later, '下次保留桥上的石灯。'],
 				] as const) {
-					const { turns } = await h.call('session.turns', { workId, sessionId })
-					expect(turns[0]).toMatchObject({
-						entryId: entry.entryId,
+					const { entries } = await h.call('session.get', { workId, sessionId })
+					expect(
+						entries.find((e) => e.entryId === entry.entryId),
+					).toMatchObject({
 						origin: 'user',
-						label,
+						messageRole: 'user',
+						text: label,
 					})
 				}
 			} finally {

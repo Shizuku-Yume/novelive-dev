@@ -94,7 +94,6 @@ export function SessionsProvider({
 						target.anchorId,
 						target.item?.itemId,
 						target.proposalId,
-						target.turn?.entryId,
 						target.focus?.id,
 					].join(':')}
 					target={target}
@@ -125,21 +124,19 @@ async function snapshot(target: Target, sessionId: string, limit: number) {
 	)
 	while (
 		detail.nextBeforeSeq &&
-		(target.turn
-			? detail.nextBeforeSeq > target.turn.seq
-			: proposalId
-				? !detail.proposals.some((p) => p.proposalId === proposalId)
-				: item &&
-					(item.ownerRoute.cardId ||
-						item.failedAttemptId ||
-						item.sourceKind === 'review_recovery') &&
-					!itemEntry(detail.entries, item))
+		(proposalId
+			? !detail.proposals.some((p) => p.proposalId === proposalId)
+			: item &&
+				(item.ownerRoute.cardId ||
+					item.failedAttemptId ||
+					item.sourceKind === 'review_recovery') &&
+				!itemEntry(detail.entries, item))
 	) {
 		const page = await call('session.get', {
 			workId,
 			sessionId,
 			beforeSeq: detail.nextBeforeSeq,
-			limit: target.turn ? detail.nextBeforeSeq - target.turn.seq : 50,
+			limit: 50,
 		})
 		detail.entries.unshift(...page.entries)
 		detail.proposals.unshift(...page.proposals)
@@ -383,6 +380,7 @@ function Panel({
 						session={session}
 						target={{ ...target, decisionRef }}
 						focusInput={
+							target.focusInput ||
 							Boolean(writing) ||
 							(target.page?.view === 'player' &&
 								target.focus?.kind === 'sentence')
@@ -428,6 +426,8 @@ function Panel({
 					role={role}
 					workId={workId}
 					sessionId={active}
+					busy={busy}
+					run={run}
 					onReturn={() => setView('chat')}
 				/>
 			) : data && session ? (

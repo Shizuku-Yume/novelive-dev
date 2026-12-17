@@ -57,7 +57,7 @@ it('制片核对流程、目录、原文和人物，重开后只展示结果并�
 			expect(plan.rows[0].step).toBeUndefined()
 			expect(plan.rows[1]).toMatchObject({
 				label: '卷大纲与资料整理',
-				step: { index: 1, role: '资料整理员', gate: '手动确认' },
+				step: { index: 1, role: 'archivist', gate: 'manual' },
 			})
 			expect(directory.rows.some((r) => r.label.includes('雨中庭院 1'))).toBe(
 				true,

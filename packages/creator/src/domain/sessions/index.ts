@@ -9,6 +9,7 @@ export {
 	assertParentSession,
 	hasMessage,
 	isChildSession,
+	isManualSession,
 	requireSession,
 	retryableTail,
 	sessionExecution,

@@ -76,7 +76,7 @@
 	text-overflow: ellipsis;
 }
 
-.preview {
+.empty {
 	margin-inline-start: var(--space-2);
 	color: var(--color-on-surface-variant);
 }
@@ -99,21 +99,39 @@
 }
 
 .thought,
+.chapter,
 .value {
 	white-space: pre-wrap;
 }
 
-.thought {
-	max-width: var(--prose-max-w);
+.thought,
+.chapter,
+.value[data-long="true"] {
+	color: var(--color-on-surface);
+	font-size: var(--text-14);
 	line-height: 1.75;
+	max-width: var(--prose-max-w);
 }
 
 .results {
-	container-type: inline-size;
+	max-width: var(--prose-max-w);
+}
+
+.results .line {
+	font-size: var(--text-13);
+	color: var(--color-on-surface-variant);
+}
+
+.results .line:hover {
+	color: var(--color-on-surface);
+}
+
+.chapter {
+	padding-block: var(--space-1) var(--space-3);
 }
 
 .result,
-.step {
+.summary {
 	padding-block: var(--space-1);
 }
 
@@ -122,39 +140,47 @@
 	white-space: pre-wrap;
 }
 
-.step,
-.results[data-layout="fields"] .copy[data-pair="true"],
-.results[data-layout="steps"] .copy[data-pair="true"] {
-	display: grid;
+.summary,
+.results[data-layout="fields"] .copy,
+.results[data-layout="steps"] .copy,
+.results[data-layout="list"] .copy,
+.results[data-layout="source"] :where(.result:not([data-reference])) .copy {
+	display: flex;
 	align-items: baseline;
-	gap: var(--space-px-2) var(--space-2);
-	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+	flex-wrap: wrap;
+	column-gap: var(--space-2);
+}
+
+.summary span {
+	color: var(--color-on-surface);
+	font-weight: 500;
+}
+
+.value[data-long="true"] {
+	flex-basis: 100%;
+	margin-block-start: var(--space-1);
 }
 
 .step {
-	grid-template-columns: var(--chapter-num-w) minmax(0, 1fr) var(--kv-label-w) var(
-			--kv-label-w
-		);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	padding-block: var(--space-1);
+	padding-inline-start: var(--chapter-num-w);
 }
 
 .index {
+	width: var(--chapter-num-w);
+	margin-inline-start: calc(-1 * var(--chapter-num-w));
 	color: var(--color-outline);
 }
 
-.gate {
-	text-align: end;
+.step .label {
+	padding-inline-end: var(--space-2);
 }
 
-@container (width < 340px) {
-	.step {
-		grid-template-columns: var(--chapter-num-w) minmax(0, 1fr) minmax(0, 1fr);
-	}
-	.step .label {
-		grid-column: 2 / -1;
-	}
-	.role {
-		grid-column: 2;
-	}
+.meta {
+	font-size: var(--text-13);
 }
 
 .result[data-image] {
@@ -168,29 +194,20 @@
 	padding-block: var(--space-2);
 }
 
-.results[data-layout="source"] > :where([data-reference]) .value,
+.results[data-layout="source"] :where([data-reference]) .value,
 .results[data-layout="report"] .value {
 	font-size: var(--text-14);
 	line-height: 1.75;
 	margin-block-start: var(--space-1);
 }
 
-.results[data-layout="source"] > :where([data-reference]) .value {
+.results[data-layout="source"] :where([data-reference]) .value {
 	padding-inline-start: var(--space-2);
 	border-inline-start: var(--space-px-2) solid var(--accent-border-30);
 }
 
-.results[data-layout="source"] > :where(:not([data-reference])) .copy,
-.results[data-layout="list"] .copy {
-	display: flex;
-	align-items: baseline;
-	flex-wrap: wrap;
-	column-gap: var(--space-2);
-}
-
 .results[data-layout="list"] .result + .result,
-.results[data-layout="report"] .result + .result,
-.step + .step {
+.results[data-layout="report"] .result + .result {
 	border-block-start: 1px solid var(--hairline);
 }
 

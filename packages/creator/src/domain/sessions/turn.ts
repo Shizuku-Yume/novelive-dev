@@ -9,6 +9,10 @@ export function isChildSession(sessionId: string) {
 	return sessionId.startsWith('child:')
 }
 
+export function isManualSession(sessionId: string) {
+	return sessionId.startsWith('manual:')
+}
+
 export function assertParentSession(sessionId: string) {
 	if (isChildSession(sessionId))
 		throw new DomainProjectError('conflict', '子助手会话只读。请在原会话继续。')

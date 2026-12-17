@@ -155,9 +155,12 @@ export function findOrCreateProducerSession(
 	workId: string,
 	now?: number,
 ): SessionRecord {
-	const existing =
-		project.store.findSessionByAnchor(workId, 'producer', 'work', workId) ??
-		project.store.listSessions(workId, { role: 'producer' }).at(-1)
+	const existing = project.store.findSessionByAnchor(
+		workId,
+		'producer',
+		'work',
+		workId,
+	)
 	if (existing) {
 		return existing
 	}

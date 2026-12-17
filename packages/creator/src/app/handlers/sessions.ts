@@ -17,6 +17,7 @@ import {
 	RoleBoundaryError,
 } from '../../crew'
 import {
+	assetSessions,
 	type DomainProject,
 	DomainProjectError,
 	getAssetCandidate,
@@ -36,10 +37,11 @@ import {
 } from '../../domain/drafts'
 import { commitDomainWrite, deleteAttachment } from '../../domain/project'
 import { publishChapter } from '../../domain/publication'
-import { titleForAnchor } from '../../domain/session-title'
+import { manualSessionTitle, titleForAnchor } from '../../domain/session-title'
 import {
 	assertParentSession,
 	hasMessage,
+	isManualSession,
 	readAnchorRedirect,
 	requireSession,
 	resolveSessionAnchor,
@@ -58,7 +60,6 @@ import {
 	toSessionEntryDto,
 	toSessionSummaryDto,
 } from './dto'
-import { sessionTurns } from './session-turns'
 import { activityImages } from './tool-activity'
 import type {
 	CapabilityHandlerModule,
@@ -507,17 +508,19 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 				}),
 			)
 
-			registry.register('session.turns', async (input) =>
+			registry.register('session.create', async ({ workId, role }) =>
 				ctx.runWrapped(async () => {
-					const project = await ctx.openProjectForWork(input.workId)
-					const session = project.store.getSession(input.sessionId)
-					if (session?.workId !== input.workId)
-						throw new DomainProjectError(
-							'not_found',
-							'找不到会话',
-							input.sessionId,
-						)
-					return sessionTurns(project, input)
+					const project = await ctx.openProjectForWork(workId)
+					const session = project.store.createSession({
+						sessionId: `manual:${randomUUID()}`,
+						workId,
+						role,
+						anchorKind: 'work',
+						anchorId: workId,
+						title: '新会话',
+						origin: 'user',
+					})
+					return { session: toSessionSummaryDto(project, session) }
 				}),
 			)
 
@@ -581,7 +584,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const project = await ctx.openProjectForWork(input.workId)
 					assertScope(input)
 					const { workId, role } = input
-					const { anchorKind, anchorId } = await resolveSessionAnchor(
+					const { anchorKind, anchorId, assetId } = await resolveSessionAnchor(
 						project,
 						input,
 					)
@@ -619,12 +622,18 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								}
 							: undefined)
 					return project.store.runInTransaction(() => {
-						const existing = project.store.findSessionByAnchor(
-							workId,
-							role,
-							anchorKind,
-							anchorId,
-						)
+						const pair = assetId
+							? assetSessions(project, workId, assetId, anchorKind, anchorId)
+							: undefined
+						const existing =
+							pair && (role === 'painter' || role === 'art_supervisor')
+								? pair[role]
+								: project.store.findSessionByAnchor(
+										workId,
+										role,
+										anchorKind,
+										anchorId,
+									)
 						const redirect =
 							!existing &&
 							readAnchorRedirect(project, workId, anchorKind, anchorId)
@@ -659,7 +668,10 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								anchorId,
 								title,
 								scopeRefs,
-								linkedSessionId: input.linkedSessionId,
+								linkedSessionId:
+									role === 'art_supervisor'
+										? (pair?.painter?.sessionId ?? input.linkedSessionId)
+										: input.linkedSessionId,
 								origin: input.origin ?? 'user',
 							})
 						const summary = toSessionSummaryDto(project, session)
@@ -700,6 +712,15 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					validateContext(project, workId, sessionId, content)
 					const { text, focus, attachmentPaths, replyToEntryId } = content
 					const decisionRef = content.decisionRef ?? focus?.decisionRef
+					const recordContent = () => {
+						if (draft) consumeDraft(project, draft)
+						if (!session.lastEntryId && isManualSession(sessionId))
+							project.store.sessions.nameFromFirstMessage(
+								sessionId,
+								manualSessionTitle(content),
+							)
+						return contentForStorage(content, input.mode)
+					}
 					if (input.assetAttemptId || input.imageTiming) {
 						if (!input.assetAttemptId || !input.imageTiming || decisionRef)
 							throw new DomainProjectError(
@@ -723,7 +744,6 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							input.imageTiming,
 							text ?? '',
 							() => {
-								if (draft) consumeDraft(project, draft)
 								const saved = project.store.appendSessionEntry({
 									sessionId,
 									kind: 'sync',
@@ -733,7 +753,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 									replyToEntryId,
 									effectiveAt,
 									content: {
-										...contentForStorage(content, input.mode),
+										...recordContent(),
 										kind: 'image_instruction',
 										assetAttemptId: id,
 										summary: text ?? '单图意见',
@@ -760,8 +780,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							decisionRef,
 							() => {
 								signal.throwIfAborted()
-								if (draft) consumeDraft(project, draft)
-								return contentForStorage(content, input.mode)
+								return recordContent()
 							},
 						)
 						if (local) return local
@@ -831,7 +850,6 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								]
 							: undefined,
 						record() {
-							if (draft) consumeDraft(project, draft)
 							if (live) project.store.markSessionSteered(sessionId, true)
 							return project.store.appendSessionEntry({
 								entryId,
@@ -846,7 +864,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 								executionId,
 								taskId: live ? undefined : entryId,
 								content: {
-									...contentForStorage(content, input.mode),
+									...recordContent(),
 									...(input.fast ? { fast: true } : {}),
 								},
 							})

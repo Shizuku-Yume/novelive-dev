@@ -16,7 +16,7 @@ export type Target = Pick<
 	workId: string
 	role: CrewRoleDto
 	sessionId?: string
-	turn?: { entryId: string; seq: number }
+	focusInput?: boolean
 	anchorKind?: AnchorKindDto
 	anchorId?: string
 	settings?: boolean

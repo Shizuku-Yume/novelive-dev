@@ -1,9 +1,11 @@
 import type { CrewRoleDto, SessionSummaryDto } from '@novelive/creator/contract'
-import { useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import {
+	Button,
 	CREW_ROLE_META,
 	ExpandableSearch,
 	RoleAvatar,
@@ -16,7 +18,6 @@ import { call } from './api'
 import { useSessions } from './host'
 import { stripRolePrefix } from './presentation'
 import s from './Sessions.module.css'
-import { TurnHistory } from './TurnHistory'
 
 async function roles(workId: string) {
 	const { roles } = await call('crew.overview', { workId })
@@ -49,7 +50,7 @@ async function history(workId: string, role: CrewRoleDto) {
 function topic(session: SessionSummaryDto) {
 	const label = CREW_ROLE_META[session.role].label
 	const title = stripRolePrefix(display(session.title), label)
-	if (title && title !== label) return title
+	if (title) return title
 	return (
 		display(session.lastTextPreview) ||
 		display(session.focus?.label) ||
@@ -62,15 +63,19 @@ export function SwitchList({
 	workId,
 	role,
 	sessionId,
+	busy,
+	run,
 	onReturn,
 }: {
 	view: 'list' | 'roles'
 	workId: string
 	role: CrewRoleDto
 	sessionId?: string
+	busy: boolean
+	run: (action: () => Promise<void>) => void
 	onReturn: () => void
 }) {
-	const { open } = useSessions()
+	const { open, active } = useSessions()
 	const { t, i18n } = useTranslation('sessions')
 	const [members, setMembers] =
 		useState<
@@ -83,6 +88,21 @@ export function SwitchList({
 	const [sessions, setSessions] = useState<SessionSummaryDto[]>()
 	const [query, setQuery] = useState('')
 	const [error, setError] = useState<string>()
+	const follow = useRef(false)
+	useLayoutEffect(() => {
+		if (!active) return
+		return () => {
+			follow.current = false
+		}
+	}, [active])
+	function create() {
+		follow.current = true
+		run(async () => {
+			const { session } = await call('session.create', { workId, role })
+			if (follow.current)
+				open({ workId, role, sessionId: session.sessionId, focusInput: true })
+		})
+	}
 	useEffect(() => {
 		const fail = (reason: unknown) => setError(humanizeError(reason).message)
 		if (view === 'roles') roles(workId).then(setMembers, fail)
@@ -106,7 +126,7 @@ export function SwitchList({
 		timeStyle: 'short',
 		hourCycle: 'h23',
 	})
-	return (
+	const list = (
 		<ScrollArea
 			className={s.scroll}
 			testId={view === 'roles' ? 'session-roles' : 'session-list'}
@@ -135,14 +155,6 @@ export function SwitchList({
 					}
 				/>
 			))}
-			{sessions && (
-				<div className={`${s.history} ${s.actions}`}>
-					{t('会话历史 · {{n}}', { n: sessions.length })}
-					{sessions.length > 20 && (
-						<ExpandableSearch size="header" value={query} onChange={setQuery} />
-					)}
-				</div>
-			)}
 			{sessions?.map((row) => {
 				const title = topic(row)
 				if (search && !title.toLocaleLowerCase().includes(search)) return null
@@ -174,9 +186,23 @@ export function SwitchList({
 					/>
 				)
 			})}
-			{sessions && sessionId && !search && (
-				<TurnHistory workId={workId} sessionId={sessionId} role={role} />
-			)}
 		</ScrollArea>
+	)
+	if (view === 'roles') return list
+	return (
+		<>
+			<div className={s.actions}>
+				<strong className={s.historyTitle}>
+					{sessions && t('会话历史 · {{n}}', { n: sessions.length })}
+				</strong>
+				<Button variant="primary" icon={Plus} loading={busy} onClick={create}>
+					{t('新建会话')}
+				</Button>
+				{sessions && sessions.length > 20 && (
+					<ExpandableSearch size="header" value={query} onChange={setQuery} />
+				)}
+			</div>
+			{list}
+		</>
 	)
 }

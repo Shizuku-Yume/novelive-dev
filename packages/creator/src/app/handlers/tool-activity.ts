@@ -181,11 +181,22 @@ function readBible(d: BibleReadDetails, c: Context): View {
 	if (d.outline) {
 		const { skeleton, digest } = d.outline
 		if (skeleton) {
-			rows.push(row('分卷大纲', skeleton.overview))
+			rows.push(
+				row(
+					d.collection === 'outline' ? '概述' : '分卷大纲',
+					skeleton.overview,
+				),
+			)
 			for (const chapter of skeleton.chapters)
 				rows.push(row(c.chapter(chapter.chapterId), chapter.progress))
 		}
 		if (digest) rows.push(row('分卷摘要', digest.summary))
+		if (d.collection === 'outline' && skeleton)
+			return {
+				layout: 'outline',
+				title: `查看分卷大纲 · ${skeleton.chapters.length} 章`,
+				rows,
+			}
 	}
 	const entries = d.entries ?? []
 	const single = entries.length === 1 && d.collection !== 'all' && d.total === 1
@@ -318,12 +329,8 @@ function steps(items: WorkflowStep[]): Row[] {
 		label: stepLabel(step),
 		step: {
 			index: i + 1,
-			role: roleDisplayName(step.role),
-			gate: !step.enabled
-				? '已停用'
-				: step.gate === 'manual'
-					? '手动确认'
-					: '自动',
+			role: step.role,
+			gate: step.enabled ? step.gate : 'disabled',
 		},
 	}))
 }
@@ -341,14 +348,18 @@ function settingsRows(settings: ReadPlanDetails['settings']): Row[] {
 			'改编与调度',
 			`${adaptation[settings.adaptation]} · ${density[settings.density]}`,
 		),
-		row('语言与分辨率', `${settings.targetLanguage} · ${settings.resolution}`),
+		{
+			label: '语言与分辨率',
+			language: settings.targetLanguage,
+			value: settings.resolution,
+		},
 	]
 	if (settings.requirements) rows.push(row('创作要求', settings.requirements))
 	if (settings.accentColor) rows.push(row('主色调', settings.accentColor))
-	if (settings.customMarks)
-		rows.push(
-			row('自定义标注样式', `${Object.keys(settings.customMarks).length} 种`),
-		)
+	const markCount = settings.customMarks
+		? Object.keys(settings.customMarks).length
+		: 0
+	if (markCount) rows.push(row('自定义标注样式', `${markCount} 种`))
 	return rows
 }
 
@@ -822,6 +833,7 @@ export function toolActivity(
 	for (const item of view.rows) {
 		item.label = clean(item.label)
 		if (item.value) item.value = clean(item.value)
+		if (item.language) item.language = clean(item.language)
 	}
 	return view
 }

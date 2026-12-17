@@ -214,7 +214,7 @@ export class SessionStore extends CapabilityStore {
 			.prepare(
 				`SELECT * FROM session
 				WHERE work_id = ? AND role = ? AND anchor_kind = ? AND anchor_id = ?
-				AND session_id NOT GLOB 'child:*'
+				AND session_id NOT GLOB 'child:*' AND session_id NOT GLOB 'manual:*'
 				ORDER BY updated_at DESC, created_at DESC, rowid DESC
 				LIMIT 1`,
 			)
@@ -362,37 +362,13 @@ export class SessionStore extends CapabilityStore {
 			proposalIds: proposals.map((p) => String(p.proposal_id)),
 		}
 	}
-	// 净化后取满一页即停；空摘要不占名额，游标走 (session_id, seq) 索引。
-	*turnMessages(sessionId: string, beforeSeq?: number) {
-		const args: SQLInputValue[] = [sessionId]
-		if (beforeSeq !== undefined) args.push(beforeSeq)
-		const rows = this.db
+
+	nameFromFirstMessage(sessionId: string, title: string) {
+		this.db
 			.prepare(
-				`SELECT m.*, h.entry_id AS handoff_id, h.content_json -> '$.handoff' AS handoff
-			FROM session_entry m
-			LEFT JOIN session_entry h ON h.session_id=m.session_id AND h.seq=m.seq-1
-				AND h.kind='sync' AND h.execution_id=m.execution_id AND m.execution_id<>''
-			WHERE m.session_id=? ${beforeSeq !== undefined ? 'AND m.seq<?' : ''}
-				AND ((m.kind='message' AND json_extract(m.content_json,'$.message.role')='user'
-					AND ((m.origin='user' AND m.actor='user') OR json_type(m.content_json,'$.displaySummary')='text'))
-					OR (m.kind='sync' AND m.origin='user' AND m.actor='user'
-						AND json_extract(m.content_json,'$.kind')='image_instruction'))
-			ORDER BY m.seq DESC`,
+				'UPDATE session SET title=? WHERE session_id=? AND last_entry_id IS NULL',
 			)
-			.iterate(...args) as unknown as Iterable<
-			SessionEntryRow & {
-				handoff_id: string | null
-				handoff: string | null
-			}
-		>
-		for (const row of rows) {
-			yield {
-				entry: mapSessionEntry(row),
-				origin: row.origin,
-				handoffId: row.handoff_id,
-				handoff: parseJsonValue<unknown>(row.handoff),
-			}
-		}
+			.run(title, sessionId)
 	}
 
 	preview(sessionId: string) {
@@ -691,19 +667,19 @@ export class SessionStore extends CapabilityStore {
 						...(input.anchorId ? { anchorId: input.anchorId } : {}),
 					})
 					for (const session of sessions) {
-						targetSessionIds.add(session.sessionId)
+						if (!session.sessionId.startsWith('manual:'))
+							targetSessionIds.add(session.sessionId)
 					}
 				}
 			}
 
 			if (input.alsoNotifyProducer) {
-				const workProducer =
-					this.findSessionByAnchor(
-						input.workId,
-						'producer',
-						'work',
-						input.workId,
-					) ?? this.listSessions(input.workId, { role: 'producer' }).at(-1)
+				const workProducer = this.findSessionByAnchor(
+					input.workId,
+					'producer',
+					'work',
+					input.workId,
+				)
 				if (workProducer) {
 					targetSessionIds.add(workProducer.sessionId)
 				}

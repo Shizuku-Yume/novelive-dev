@@ -153,7 +153,7 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 			await action('还原').click()
 			await action('切换会话').click()
 			const history = panel.getByTestId('session-list')
-			await expect(history).toContainText('会话历史 · 2')
+			await expect(panel).toContainText('会话历史 · 2')
 			await expect(history.getByRole('button')).toHaveText([
 				/雨中的提灯/,
 				/旧校舍走廊/,
@@ -479,5 +479,36 @@ test('C01 / R620 / S24 / B07 / B08：按对象讨论，草稿、附件和回执�
 		} finally {
 			await server.close()
 		}
+	})
+})
+
+test('新建同角色会话，切回时各自保留草稿和定位', async () => {
+	await onStudio(test.info(), async (page) => {
+		const panel = page.getByTestId('shell-session')
+		const field = panel.getByTestId('session-compose').getByRole('textbox')
+		const action = (name: string | RegExp) =>
+			panel.getByRole('button', { name })
+		await page
+			.getByTestId('chapter-board')
+			.getByRole('button', { name: /雨中的提灯/ })
+			.click()
+		await page.getByRole('button', { name: '讨论本章' }).click()
+		await field.fill('画框背后的线索')
+		await action('切换会话').click()
+		await action('新建会话').click()
+		await expect(field).toBeFocused()
+		await expect(field).toHaveValue('')
+		await expect(action('移除定位焦点')).toHaveCount(0)
+		await field.fill('另一条故事线')
+		await action('切换会话').click()
+		await expect(action(/新会话/)).toHaveAttribute('aria-current', 'true')
+		await action(/雨中的提灯/).click()
+		await expect(field).toHaveValue('画框背后的线索')
+		await expect(panel.getByTestId('session-compose')).toContainText(
+			'雨中的提灯',
+		)
+		await action('切换会话').click()
+		await action(/新会话/).click()
+		await expect(field).toHaveValue('另一条故事线')
 	})
 })

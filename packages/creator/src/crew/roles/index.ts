@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { CrewTool } from '../../agent-runtime'
 import type { AnchorKind, CrewRole, MessageFocus } from '../../domain'
+import { isManualSession } from '../../domain/sessions'
 import { preferences, rolePreference } from '../../domain/settings'
 import {
 	type CrewToolsetContext,
@@ -66,7 +67,11 @@ export function assembleRoleSession(
 	input: AssembleRoleSessionInput,
 ): AssembledRoleSession {
 	const definition = getRoleDefinition(input.role)
-	if (!isAnchorAllowedForRole(input.role, input.anchorKind)) {
+	const manualWork =
+		isManualSession(input.context.sessionId) &&
+		input.anchorKind === 'work' &&
+		input.anchorId === input.context.workId
+	if (!manualWork && !isAnchorAllowedForRole(input.role, input.anchorKind)) {
 		const error = new RoleBoundaryError(
 			input.role,
 			'write_domain',

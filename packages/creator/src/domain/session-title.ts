@@ -1,4 +1,5 @@
 import { projectFiles } from '@novelive/format/model'
+import type { DraftContent } from '../contract/drafts'
 import {
 	anchorDisplayLabel,
 	assetDisplayLabel,
@@ -11,6 +12,13 @@ import type {
 	DomainProject,
 	SessionRecord,
 } from './project'
+
+export function manualSessionTitle(content: DraftContent) {
+	const text = content.text?.trim()
+	if (!text) return content.attachmentPaths?.length ? '图片讨论' : '引用讨论'
+	const first = text.split(/[。！？!?\r\n]|\.(?=\s|$)/u, 1)[0] || text
+	return Array.from(first.trim().replace(/\s+/gu, ' ')).slice(0, 24).join('')
+}
 
 export function defaultSessionTitle(
 	role: CrewRole,
