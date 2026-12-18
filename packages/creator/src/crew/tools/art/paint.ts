@@ -1234,7 +1234,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								? `${details.width} × ${details.height}`
 								: '默认尺寸',
 					},
-					{ label: '技术校验', value: '通过（分辨率/安全区/边缘达标）' },
+					{ label: '技术校验', value: '通过' },
 					{
 						label: '候选版本',
 						value: assetCandidateDisplayLabel(

@@ -5,7 +5,6 @@ import {
 	hasEnoughTransparency,
 	MAX_EDGE_CONTACT_RATIO,
 	measureOpaqueBounds,
-	passesSafeAreaCheck,
 	readRgbaPixels,
 	restoreExpressionCrown,
 } from './raster'
@@ -109,8 +108,6 @@ export async function runDeterministicImageChecks(
 				return { ok: false, issue: '差分图主体外框偏离基准图。' }
 			}
 		}
-	} else if (!options.variant && !(await passesSafeAreaCheck(png))) {
-		return { ok: false, issue: '主体未达到中央 4:3 安全区的 70% 阈值。' }
 	}
 
 	return {
