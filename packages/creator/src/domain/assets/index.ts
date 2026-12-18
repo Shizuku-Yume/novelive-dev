@@ -3,15 +3,16 @@ export {
 	type AssetCandidate,
 	type AssetCandidateGroup,
 	abandonAssetCandidateTarget,
-	candidateFilesForTarget,
+	candidateNumbers,
+	candidatePage,
 	createAssetCandidateGroup,
 	decideAssetCandidateTarget,
 	getAssetCandidate,
 	getAssetCandidateGroup,
 	listAssetCandidates,
 	listOpenAssetCandidateGroups,
-	pendingCandidatePage,
 	rejectAssetCandidate,
+	rejectCandidateByUser,
 	withAssetCandidateGroup,
 } from './candidates'
 export {

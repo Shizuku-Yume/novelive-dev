@@ -952,7 +952,9 @@ export class RoleSessionRuntime {
 							? {
 									...event.message,
 									stopReason: 'error',
-									content: [],
+									content: event.message.content.filter(
+										(block) => block.type !== 'toolCall',
+									),
 									errorMessage: modelFailure.message,
 									diagnostics: undefined,
 									rawStopReason: undefined,

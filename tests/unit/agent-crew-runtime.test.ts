@@ -1687,12 +1687,18 @@ describe('agent-crew runtime layer', () => {
 				([, init]) => JSON.parse(String(init?.body)).messages,
 			)
 			expect(wire[2]).toEqual(wire[0])
-			const recorded = await loadSessionMessages(reopened, sessionId)
-			expect(
-				recorded.filter(
-					(m) => m.role === 'assistant' && m.stopReason === 'error',
-				),
-			).toHaveLength(2)
+			const failed = reopened.store
+				.listSessionEntries(sessionId)
+				.filter((entry) => {
+					const message = entry.content.message as
+						| { role?: string; stopReason?: string }
+						| undefined
+					return message?.role === 'assistant' && message.stopReason === 'error'
+				})
+			expect(failed).toHaveLength(2)
+			expect(await loadSessionMessages(reopened, sessionId)).not.toContainEqual(
+				expect.objectContaining({ role: 'assistant', stopReason: 'error' }),
+			)
 		})
 
 		it.each(['pending', 'retried', 'consumed', 'stopped'] as const)(

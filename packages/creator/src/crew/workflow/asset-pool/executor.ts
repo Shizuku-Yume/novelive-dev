@@ -475,6 +475,7 @@ export async function executeImage(
 							title: '需要降敏确认',
 							summary: `资产「${assetLabel}」触发内容合规审核，需创作者确认降敏调整方案：${safeFeedback}`,
 							assetIds: [task.assetId],
+							candidateIds: [versionId],
 						}
 						writeSupervisorCard(
 							project,
@@ -519,6 +520,7 @@ export async function executeImage(
 						title: '美术验收驳回',
 						summary: `资产「${assetLabel}」第 ${attempt} 次候选图未通过验收：${safeFeedback}`,
 						assetIds: [task.assetId],
+						candidateIds: [versionId],
 						fields: [
 							{
 								label: '资产',

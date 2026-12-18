@@ -1,5 +1,13 @@
-import { continuationExecutionIds } from '../../../agent-runtime'
+import {
+	continuationExecutionIds,
+	persistUiCard,
+	sanitizeCardText,
+	type UiCard,
+} from '../../../agent-runtime'
 import { anchorDisplayLabel } from '../../../domain/assets'
+import { executionReturn } from '../../../domain/decisions'
+import { ensureGate, offerResult, syncGate } from '../../../domain/gates'
+import { finishItem } from '../../../domain/items'
 import type { ChapterRecord, DomainProject } from '../../../domain/project'
 import { withChapterWriteLock } from '../../../domain/script'
 import { defaultSessionTitle } from '../../../domain/session-title'
@@ -8,7 +16,8 @@ import type {
 	ReviewReturnToWriterDetails,
 	ReviewSubmitDetails,
 } from '../../tools'
-import { evaluateChapterPlan, isStepEnabled } from '../plan'
+import { evaluateChapterPlan, getStepReviewCap, isStepEnabled } from '../plan'
+import { revisionOf } from '../plan/policy'
 import { canReusePipelineStep } from '../recovery'
 import { pendingReviewBatch, rebaseReviewBatches } from '../review-downstream'
 import {
@@ -176,6 +185,93 @@ export function formatReviewRevisionPrompt(
 		.join('\n')
 }
 
+function offerVerdict(
+	ctx: StepExecutionContext,
+	chapter: ChapterRecord,
+	plan: ReturnType<typeof evaluateChapterPlan>,
+	sessionId: string,
+	instruction: string,
+	summary: string,
+	writerInputHash: string,
+	reviewInputHash: string,
+	appliedReviewItemId?: string,
+): StepExecutionResult['haltOutcome'] {
+	const { project } = ctx
+	const { workId, chapterId, revision } = chapter
+	const target = { kind: 'chapter', id: chapterId, chapterId, revision }
+	const title = '审稿裁决'
+	let card: UiCard | undefined
+	const part = project.store.runInTransaction(() => {
+		const gate = ensureGate(
+			project,
+			workId,
+			'chapter_review',
+			revisionOf(plan.stepMap.chapter_review),
+			target,
+		)
+		const part = offerResult(
+			project,
+			gate,
+			{
+				kind: 'review_verdict',
+				decisionKind: 'checkpoint',
+				label: title,
+				summary,
+				manual: true,
+				ready: true,
+				inspection: 'skipped',
+				target,
+			},
+			{
+				sessionId,
+				issue(_part, proposalId) {
+					card = {
+						kind: 'proposal',
+						status: 'pending_confirm',
+						cardId: proposalId,
+						title,
+						summary: sanitizeCardText(summary),
+					}
+					const entry = persistUiCard(project, sessionId, card, {
+						focus: { kind: 'chapter', id: chapterId },
+					})
+					return {
+						entryId: entry.entryId,
+						summary: {
+							title,
+							summary: card.summary,
+							stepId: 'chapter_review',
+							chapterId,
+							verdict: {
+								instruction,
+								reviewerSessionId: sessionId,
+								writerInputHash,
+								reviewInputHash,
+							},
+						},
+					}
+				},
+			},
+		)
+		syncGate(project, gate)
+		// 核对后的复审已经结束，后续选择只从新的裁决卡继续。
+		if (appliedReviewItemId)
+			finishItem(project, workId, appliedReviewItemId, 'resolved')
+		return part
+	})
+	if (part.status === 'accepted') return
+	project.store.updateWorkStatus(workId, 'waiting_confirm')
+	if (card)
+		ctx.emit({
+			type: 'gate_paused',
+			workId,
+			stepId: 'chapter_review',
+			gateKey: `chapter_review:${chapterId}`,
+			chapterId,
+			card,
+		})
+	return { status: 'waiting_confirm', detail: '等待你裁决本章的审稿意见。' }
+}
 export const reviewStepExecutor: StepExecutor = {
 	id: 'chapter_review',
 
@@ -187,11 +283,24 @@ export const reviewStepExecutor: StepExecutor = {
 		ctx: StepExecutionContext,
 		input: StepExecutionInput,
 	): Promise<StepExecutionResult> {
-		const { chapter, workId, signal } = input
+		const { workId, signal } = input
+		if (!input.chapter) {
+			return { ran: false }
+		}
+		const returned = executionReturn(ctx.project, workId, ctx.executionId)
+		const repair =
+			returned?.effect.demand?.kind === 'repair' &&
+			returned.ref.target.id === input.chapter.chapterId
+		const chapter = repair
+			? ctx.project.store.getChapter(workId, input.chapter.chapterId)
+			: input.chapter
 		if (!chapter) {
 			return { ran: false }
 		}
-
+		const returnedVerdict =
+			repair &&
+			returned.ref.decisionKind === 'checkpoint' &&
+			ctx.project.store.getProposal(returned.ref.proposalId)?.summary.verdict
 		let chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
 		if (!isStepEnabled(chapterPlan, 'chapter_review')) {
 			return { ran: false }
@@ -252,6 +361,8 @@ export const reviewStepExecutor: StepExecutor = {
 				chapterId,
 				reused,
 			)
+			if (reused && receipt?.adjudicated)
+				return { ran: true, session: reviewerSession }
 			const haltOutcome = checkStepGate(
 				ctx,
 				workId,
@@ -262,16 +373,15 @@ export const reviewStepExecutor: StepExecutor = {
 			)
 			return { haltOutcome, ran: true, session: reviewerSession }
 		}
-		const writerInputHash =
-			input.appliedReview &&
-			(await computeWorkflowStepHash(ctx, {
+		const writerInputHash = () =>
+			computeWorkflowStepHash(ctx, {
 				stepId: 'chapter_write',
 				workId,
 				volumeId: chapter.volumeId,
 				chapterId,
 				role: 'writer',
 				plan: chapterPlan,
-			}))
+			})
 		for (let round = 1; ; round++) {
 			if (signal?.aborted) {
 				return {
@@ -286,6 +396,9 @@ export const reviewStepExecutor: StepExecutor = {
 				break
 			}
 
+			const limit = returnedVerdict
+				? 1
+				: getStepReviewCap(chapterPlan, 'chapter_review')
 			const reviewHash = await withChapterWriteLock(
 				ctx.project,
 				workId,
@@ -345,7 +458,7 @@ export const reviewStepExecutor: StepExecutor = {
 				// 复审只查当前稿，旧稿和历次结论留在会话时间线。
 				initialMessages: [],
 				prompt: {
-					text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round} 轮审校，计划共 ${chapterPlan.stepMap.chapter_review.maxReviewRounds} 轮）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对${chapterPlan.stepMap.chapter_review.options?.fidelityReview === false ? '' : '忠实度、'}${chapterPlan.stepMap.chapter_review.options?.styleReview === true ? '文风、' : ''}连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。达到计划轮数不是通过条件。`,
+					text: `请审校章节「${chapter.title}」（${chapter.chapterId}，第 ${round} 轮审校，计划共 ${limit} 轮）：先调用 source_read 与 script_read_chapter 对照原文与剧本，核对${chapterPlan.stepMap.chapter_review.options?.fidelityReview === false ? '' : '忠实度、'}${chapterPlan.stepMap.chapter_review.options?.styleReview === true ? '文风、' : ''}连贯性、术语与剧本格式，然后调用 review_submit 提交结论；如需编剧修改，请同时调用 review_return_to_writer 说明具体修改项。达到计划轮数不是通过条件。`,
 					displaySummary: `审校第 ${chapter.seq} 章「${chapter.title}」剧本（第 ${round} 轮）`,
 				},
 				chapterId: chapter.chapterId,
@@ -365,7 +478,7 @@ export const reviewStepExecutor: StepExecutor = {
 				ctx.project,
 				workId,
 				chapterId,
-				() => {
+				async () => {
 					signal?.throwIfAborted()
 					const current = currentChapter()
 					if (current?.revision !== revision) {
@@ -397,7 +510,6 @@ export const reviewStepExecutor: StepExecutor = {
 					const result = finishReview(reviewed, reviewResult.reused)
 					if (
 						input.appliedReview &&
-						writerInputHash !== undefined &&
 						(!result.haltOutcome ||
 							result.haltOutcome.status === 'waiting_confirm')
 					)
@@ -406,7 +518,10 @@ export const reviewStepExecutor: StepExecutor = {
 							input.appliedReview,
 							reviewed,
 							reviewResult.session,
-							{ writerInputHash, reviewInputHash: reviewHash },
+							{
+								writerInputHash: await writerInputHash(),
+								reviewInputHash: reviewHash,
+							},
 						)
 					return { result }
 				},
@@ -418,6 +533,27 @@ export const reviewStepExecutor: StepExecutor = {
 					? outcome.downstreamProposalIds
 					: undefined
 			const writerEnabled = isStepEnabled(chapterPlan, 'chapter_write')
+			if (
+				outcome &&
+				(chapterPlan.stepMap.chapter_review.gate === 'manual' ||
+					(!downstream && round >= limit))
+			) {
+				const inputHash = await writerInputHash()
+				const haltOutcome = offerVerdict(
+					ctx,
+					verifyVersion(),
+					chapterPlan,
+					reviewerSession.sessionId,
+					formatReviewRevisionPrompt(chapter, outcome),
+					[outcome.summary, ...outcome.requiredFixes.map((f) => f.guidance)]
+						.filter(Boolean)
+						.join('\n'),
+					inputHash,
+					reviewHash,
+					input.appliedReview?.itemId,
+				)
+				return { haltOutcome, ran: true, session: reviewerSession }
+			}
 			const equivalent =
 				outcome && writerEnabled && rejectedInputs.has(reviewHash)
 			if (!outcome || downstream || equivalent || !writerEnabled) {

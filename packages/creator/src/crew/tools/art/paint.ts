@@ -29,6 +29,7 @@ import {
 	listAssetReferences,
 	primaryStyle,
 	registerPainterCandidate,
+	rejectAssetCandidate,
 	resolveWorkImageStyle,
 	trackImageRequest,
 	workVisualIdea,
@@ -55,7 +56,7 @@ import {
 import {
 	buildAppearanceLock,
 	compileArtPrompt,
-	stripNegativePhrasing,
+	stripNegativePhrasingDetailed,
 } from './prompt'
 import { runDeterministicImageChecks } from './technical-check'
 import type {
@@ -68,9 +69,6 @@ import type {
 
 const DEFAULT_PORTRAIT_DIMENSIONS = { width: 1024, height: 1536 } as const
 const DEFAULT_LANDSCAPE_DIMENSIONS = { width: 1920, height: 1080 } as const
-
-const EXPLICIT_NEGATIVE_HEADER_RE =
-	/(?:^|\n|\s)(?:negative\s*prompt\s*:|负面提示词\s*[:：]|反向提示词\s*[:：]|--no\s+)/i
 
 const artPaintSchema = obj({
 	assetId: str({ minLength: 1 }),
@@ -115,6 +113,7 @@ interface ArtPaintDetails {
 	invalidImage?: boolean
 	localDeliveryPending?: boolean
 	issue?: string
+	droppedReferences?: string[]
 	referenceCount: number
 	errorMessage?: string
 }
@@ -252,22 +251,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				params.mood,
 				params.expressionCue ?? '',
 			]
-			if (slotInputs.some((slot) => EXPLICIT_NEGATIVE_HEADER_RE.test(slot))) {
-				return artError<ArtPaintDetails>(
-					'绘制槽位中不得包含负面提示词指令（如 negative prompt / 负面提示词），请改用正面画面描述。',
-					{
-						assetId: params.assetId,
-						checkPassed: false,
-						referenceCount: 0,
-						errorMessage:
-							'绘制描述中不得包含负面提示词指令，请改用正面画面描述。',
-					},
-				)
-			}
+			const strippedSlots = slotInputs.map(stripNegativePhrasingDetailed)
+			const removedNegatives = strippedSlots.flatMap((slot) => slot.removed)
 			if (
-				stripNegativePhrasing(params.subject).length === 0 ||
-				stripNegativePhrasing(params.pose).length === 0 ||
-				stripNegativePhrasing(params.mood).length === 0
+				strippedSlots[0].text.length === 0 ||
+				strippedSlots[1].text.length === 0 ||
+				strippedSlots[4].text.length === 0
 			) {
 				return artError<ArtPaintDetails>(
 					'剔除否定表述后主体、动作或氛围槽位为空，请补充明确的正面视觉描述。',
@@ -277,6 +266,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						referenceCount: 0,
 					},
 				)
+			}
+			params = {
+				...params,
+				subject: strippedSlots[0].text,
+				pose: strippedSlots[1].text,
+				camera: strippedSlots[2].text || undefined,
+				lighting: strippedSlots[3].text || undefined,
+				mood: strippedSlots[4].text,
+				expressionCue: strippedSlots[5].text || undefined,
 			}
 			const existingAsset = ctx.project.store.getAsset(
 				ctx.workId,
@@ -472,7 +470,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				(!sourceCandidate ||
 					sourceCandidate.workId !== ctx.workId ||
 					sourceCandidate.assetId !== params.assetId ||
-					sourceCandidate.state !== 'pending')
+					!(await ctx.project.exists(sourceCandidate.filePath)))
 			)
 				throw new Error('候选来源已变更。')
 			const designatedRefs = listAssetReferences(
@@ -484,6 +482,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					!frozen?.referenceIds ||
 					frozen.referenceIds.includes(ref.referenceId),
 			)
+			const droppedReferences: { path: string; label: string }[] = []
 			const requiredCount =
 				(derived || resolvedBaseAssetId ? 1 : 0) +
 				(sourceCandidate ? 1 : 0) +
@@ -493,9 +492,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					'invalid_document',
 					`本次绘制需要 ${requiredCount} 张必选参考图，超出当前模型 ${limit} 张参考上限，请减少指定的候选或参考附件。`,
 				)
+			const styleWanted = Math.min(ctx.maxStyleReferences ?? 3, 3)
 			const styleLimit = Math.min(
-				ctx.maxStyleReferences ?? 3,
-				3,
+				styleWanted,
 				Math.max(0, limit - requiredCount),
 			)
 
@@ -559,6 +558,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								snapshot.references.filter((ref) => ref.source === r.path),
 							)
 						: snapshot.references
+					for (const { source } of selected.slice(styleLimit, styleWanted)) {
+						droppedReferences.push({
+							path: source,
+							label:
+								styleEntry?.references?.find((ref) => ref.path === source)
+									?.description ?? source,
+						})
+					}
 					for (const { source, data } of selected.slice(0, styleLimit)) {
 						const styleRef = styleEntry?.references?.find(
 							(ref) => ref.path === source,
@@ -579,9 +586,11 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					const styleRefs = selectStyleRefsForKind(
 						styleEntry,
 						params.kind,
-						styleLimit,
+						styleWanted,
 					)
-					for (const ref of styleRefs) {
+					for (const ref of styleRefs.slice(styleLimit))
+						droppedReferences.push({ path: ref.path, label: ref.label })
+					for (const ref of styleRefs.slice(0, styleLimit)) {
 						const bytes = await readOptionalProjectBytes(ctx.project, ref.path)
 						if (bytes) assembledRefs.push({ ...ref, bytes })
 						else if (styleEntry?.source?.kind === 'library')
@@ -596,26 +605,29 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							)
 					}
 				}
-				if (
-					character?.references?.[0] &&
-					assembledRefs.length + requiredCount < limit
-				) {
+				if (character?.references?.[0]) {
 					const idRef = character.references[0]
-					const bytes = await readOptionalProjectBytes(ctx.project, idRef.path)
-					if (bytes) {
-						assembledRefs.push({
+					if (assembledRefs.length + requiredCount < limit) {
+						const bytes = await readOptionalProjectBytes(
+							ctx.project,
+							idRef.path,
+						)
+						if (bytes) {
+							assembledRefs.push({
+								path: idRef.path,
+								role: 'identity',
+								label: `${character.id} character design reference`,
+								bytes,
+							})
+						}
+					} else {
+						droppedReferences.push({
 							path: idRef.path,
-							role: 'identity',
 							label: `${character.id} character design reference`,
-							bytes,
 						})
 					}
 				}
-				if (
-					params.kind === 'cg' &&
-					location &&
-					assembledRefs.length + requiredCount < limit
-				) {
+				if (params.kind === 'cg' && location) {
 					const baseLocationId = resolveLocationBaseAssetId(
 						ctx.project,
 						ctx.workId,
@@ -629,13 +641,20 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						location.references?.[0]?.path ??
 						baseLocationRecord?.filePath ??
 						defaultAssetFilePath(ctx.volumeId, ctx.workId, baseLocationId)
-					const bytes = await readOptionalProjectBytes(ctx.project, locPath)
-					if (bytes) {
-						assembledRefs.push({
+					if (assembledRefs.length + requiredCount < limit) {
+						const bytes = await readOptionalProjectBytes(ctx.project, locPath)
+						if (bytes) {
+							assembledRefs.push({
+								path: locPath,
+								role: 'location',
+								label: `${location.name} location reference`,
+								bytes,
+							})
+						}
+					} else {
+						droppedReferences.push({
 							path: locPath,
-							role: 'location',
 							label: `${location.name} location reference`,
-							bytes,
 						})
 					}
 				}
@@ -1046,60 +1065,40 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						variant: params.kind === 'variant',
 					},
 				)
+				const droppedRefLabels = droppedReferences.map((ref) => ref.label)
 
-				if (!checkResult.ok || !checkResult.png) {
-					if (resumeKey) activeRequest.interrupt('本地图片内容未通过技术校验。')
-					else activeRequest.deliver('technical_check_failed')
-					return {
-						content: [
-							{
-								type: 'text',
-								text: `资产「${params.assetId}」技术校验未通过：${checkResult.issue ?? '图像规范检查失败。'}`,
-							},
-						],
-						details: {
-							assetId: params.assetId,
-							checkPassed: false,
-							unsupported: checkResult.unsupported,
-							issue: checkResult.issue,
-							referenceCount: assembledRefs.length,
-							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」技术校验未通过：${checkResult.issue ?? '图像规范检查失败。'}`,
-						},
-						isError: true,
-					}
-				}
-
-				signal?.throwIfAborted()
 				const dbKind: AssetKind =
 					params.kind === 'main-visual' ? 'style' : params.kind
-				const registered = await registerPainterCandidate(ctx.project, {
-					workId: ctx.workId,
-					volumeId: ctx.volumeId,
-					assetId: params.assetId,
-					kind: dbKind,
-					metadata: {
-						...(resolvedCharacterId
-							? { characterId: resolvedCharacterId }
-							: {}),
-						...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
-						...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
-						...(resolvedChapterId ? { chapterId: resolvedChapterId } : {}),
-					},
-					imageData: checkResult.png,
-					baseAssetId: resolvedBaseAssetId,
-					sessionId: ctx.sessionId,
-					promptSummary: sanitizeCardText(
-						`${params.subject}；${params.pose}；${params.mood}`,
-					),
-					baseRef,
-					styleRef,
-					targetRevision,
-					onRecord: (candidate) => activeRequest.deliver(candidate.candidateId),
-					actor: ctx.role,
-					signal,
-				})
-
-				if (checkpointWritten) {
+				const registerCandidate = (imageData: Buffer) =>
+					registerPainterCandidate(ctx.project, {
+						workId: ctx.workId,
+						volumeId: ctx.volumeId,
+						assetId: params.assetId,
+						kind: dbKind,
+						metadata: {
+							...(resolvedCharacterId
+								? { characterId: resolvedCharacterId }
+								: {}),
+							...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
+							...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
+							...(resolvedChapterId ? { chapterId: resolvedChapterId } : {}),
+						},
+						imageData,
+						baseAssetId: resolvedBaseAssetId,
+						sessionId: ctx.sessionId,
+						promptSummary: sanitizeCardText(
+							`${params.subject}；${params.pose}；${params.mood}`,
+						),
+						baseRef,
+						styleRef,
+						targetRevision,
+						onRecord: (candidate) =>
+							activeRequest.deliver(candidate.candidateId),
+						actor: ctx.role,
+						signal,
+					})
+				const dropCheckpoint = async () => {
+					if (!checkpointWritten) return
 					for (const suffix of ['.bytes', '.url']) {
 						try {
 							await ctx.project.removeFile(
@@ -1117,11 +1116,58 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					}
 				}
 
+				if (!checkResult.ok) {
+					const rejected = checkResult.png
+						? (await registerCandidate(checkResult.png)).candidate.candidateId
+						: undefined
+					if (rejected) {
+						rejectAssetCandidate(
+							ctx.project,
+							rejected,
+							`技术检查：${checkResult.issue}`,
+						)
+						await dropCheckpoint()
+					} else if (resumeKey) {
+						activeRequest.interrupt('本地图片内容未通过技术校验。')
+					} else {
+						activeRequest.deliver('technical_check_failed')
+					}
+					return {
+						content: [
+							{
+								type: 'text',
+								text: `资产「${params.assetId}」技术校验未通过：${checkResult.issue}${rejected ? `已保留为候选 ${rejected}（标记为技术检查未过），创作者仍可采用。` : ''}`,
+							},
+						],
+						details: {
+							assetId: params.assetId,
+							checkPassed: false,
+							unsupported: checkResult.unsupported,
+							issue: checkResult.issue,
+							referenceCount: assembledRefs.length,
+							...(rejected ? { versionId: rejected } : {}),
+							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」技术校验未通过：${checkResult.issue}`,
+						},
+						isError: true,
+					}
+				}
+
+				signal?.throwIfAborted()
+				const registered = await registerCandidate(checkResult.png)
+				await dropCheckpoint()
+
 				return {
 					content: [
 						{
 							type: 'text',
-							text: `已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。`,
+							text:
+								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。` +
+								(removedNegatives.length
+									? `\n已剔除负面表述：${removedNegatives.join('；')}。`
+									: '') +
+								(droppedRefLabels.length
+									? `\n超出参考图上限，已省略：${droppedRefLabels.join('、')}。`
+									: ''),
 						},
 					],
 					details: {
@@ -1135,6 +1181,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						height: checkResult.height,
 						checkPassed: true,
 						referenceCount: assembledRefs.length,
+						...(droppedRefLabels.length
+							? { droppedReferences: droppedRefLabels }
+							: {}),
 					},
 				}
 			} catch (error) {
@@ -1183,6 +1232,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						details?.errorMessage ?? '出图或技术校验未能完成。',
 					),
 					assetIds: [args.assetId],
+					...(details?.versionId ? { candidateIds: [details.versionId] } : {}),
 					fields: [
 						{ label: '资产', value: assetCardLabel(args.assetId) },
 						...(details?.unsupported
@@ -1222,6 +1272,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				title: '候选图绘制完成',
 				summary: `资产「${details.assetLabel ?? assetCardLabel(details.assetId)}」已通过技术校验并登记候选版本。`,
 				assetIds: [details.assetId],
+				candidateIds: details.versionId ? [details.versionId] : [],
 				fields: [
 					{
 						label: '资产',
@@ -1244,6 +1295,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							details.versionId,
 						),
 					},
+					...(details.droppedReferences?.length
+						? [
+								{
+									label: '省略的参考图',
+									value: details.droppedReferences.join('、'),
+								},
+							]
+						: []),
 				],
 			}
 		},

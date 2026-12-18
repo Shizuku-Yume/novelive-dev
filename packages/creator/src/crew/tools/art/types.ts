@@ -34,15 +34,16 @@ export interface ArtPromptInput {
 	firstReference?: number
 }
 
-export interface ArtTechnicalCheckResult {
-	ok: boolean
-	png?: Buffer
-	width?: number
-	height?: number
-	issue?: string
-	unsupported?: boolean
-	crownRestored?: boolean
-}
+// 未通过的图只要能解码就带回 png：成果先登记为候选，检查只决定状态和原因。
+export type ArtTechnicalCheckResult =
+	| {
+			ok: true
+			png: Buffer
+			width: number
+			height: number
+			crownRestored: boolean
+	  }
+	| { ok: false; issue: string; png?: Buffer; unsupported?: boolean }
 
 export interface VisualAuditScores {
 	identity: number
