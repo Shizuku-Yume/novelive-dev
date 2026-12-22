@@ -19,6 +19,7 @@ import {
 import type { ContentRef } from '../../../contract/refs'
 import {
 	assetCandidateDisplayLabel,
+	chapterDisplayLabel,
 	contentRefForBytes,
 	currentAttempt,
 	type FrozenInput,
@@ -33,7 +34,7 @@ import {
 	workAssetLabel,
 	workVisualIdea,
 } from '../../../domain/assets'
-import { resolveInheritedBible } from '../../../domain/bible'
+import { assetUses, resolveInheritedBible } from '../../../domain/bible'
 import {
 	approvedPaint,
 	imageDeliveryCheckpoint,
@@ -73,7 +74,16 @@ const DEFAULT_PORTRAIT_DIMENSIONS = { width: 1024, height: 1536 } as const
 const DEFAULT_LANDSCAPE_DIMENSIONS = { width: 1920, height: 1080 } as const
 
 const artPaintSchema = obj({
-	assetId: str({ minLength: 1 }),
+	assetId: str({
+		minLength: 1,
+		description:
+			'素材编号：立绘「角色/造型/表情」，地点「地点/变体」，事件图「cg-名字」。重画已有编号，采用后所有用到它的场次一起换；只想给某一场换图时另起变体编号（如 loot_house/gloomy），采用后再用 edit_scene 在那一场写 @bg loot_house/gloomy。',
+	}),
+	name: opt(
+		str({
+			description: '新编号必填：给创作者看的中文短名，如「赃物库·杀机」。',
+		}),
+	),
 	kind: oneOf([
 		'character',
 		'expression',
@@ -117,6 +127,8 @@ interface ArtPaintDetails {
 	issue?: string
 	droppedReferences?: string[]
 	referenceCount: number
+	/** 正在用这张图的章节；采用新图后一起换。 */
+	usedIn?: string[]
 	errorMessage?: string
 }
 
@@ -1079,6 +1091,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						assetId: params.assetId,
 						kind: dbKind,
 						metadata: {
+							...(params.name?.trim() ? { name: params.name.trim() } : {}),
 							...(resolvedCharacterId
 								? { characterId: resolvedCharacterId }
 								: {}),
@@ -1158,6 +1171,13 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				signal?.throwIfAborted()
 				const registered = await registerCandidate(checkResult.png)
 				await dropCheckpoint()
+				const usedIn = [
+					...new Set(
+						assetUses(ctx.project, ctx.workId, params.assetId).map((use) =>
+							chapterDisplayLabel(ctx.project, ctx.workId, use.chapterId),
+						),
+					),
+				]
 
 				return {
 					content: [
@@ -1165,6 +1185,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							type: 'text',
 							text:
 								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。图已直接显示在本对话里，创作者可以当场采用或放弃。` +
+								(usedIn.length
+									? `\n采用后这些章节里的同一张图会一起换：${usedIn.join('、')}。创作者只想改其中一场时，另起变体编号重画。`
+									: '') +
 								(removedNegatives.length
 									? `\n已剔除负面表述：${removedNegatives.join('；')}。`
 									: '') +
@@ -1180,6 +1203,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						assetLabel: workAssetLabel(ctx.project, ctx.workId, params.assetId),
 						height: checkResult.height,
 						checkPassed: true,
+						usedIn,
 						referenceCount: assembledRefs.length,
 						...(droppedRefLabels.length
 							? { droppedReferences: droppedRefLabels }
@@ -1273,7 +1297,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				kind: 'asset_preview',
 				status: 'success',
 				title: '画好一张候选',
-				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」新画了一张。`,
+				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」新画了一张。${details.usedIn?.length ? `采用后会一起换掉${details.usedIn.join('、')}里的这张图。` : ''}`,
 				assetIds: [details.assetId],
 				candidateIds: details.versionId ? [details.versionId] : [],
 				fields: [

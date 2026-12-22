@@ -973,7 +973,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 			expect(() =>
 				assertHonestProvenance(
 					'pipeline',
-					'资料员已整理好「测试作品」第 1 卷的分卷与章节大纲，请在画布里核对后继续。',
+					'资料员已整理好「测试作品」第 1 卷的分卷与章节大纲，请核对后继续。',
 				),
 			).not.toThrow()
 		})

@@ -37,7 +37,8 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 			const chosen = candidateId
 				? candidates.find((c) => c.candidateId === candidateId)
 				: (candidates.findLast((c) => c.state === 'pending') ??
-					candidates.findLast((c) => c.state === 'rejected'))
+					candidates.findLast((c) => c.state === 'adopted') ??
+					candidates.at(-1))
 			if (!chosen || !ctx.adoptCandidate)
 				return artError<AssetsAdoptDetails>(
 					chosen

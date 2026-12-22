@@ -60,7 +60,7 @@ function CardCandidates({
 				asset.status !== 'placeholder' &&
 				!shown.some((c) => c.state === 'adopted') && (
 					<ZoomTile
-						variant={cast ? 'look' : 'style'}
+						variant={cast ? 'look' : 'strip'}
 						fit="contain"
 						src={imageUrl(asset.cachePath)}
 						alt={t('正在用')}

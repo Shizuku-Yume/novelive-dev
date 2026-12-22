@@ -1,7 +1,11 @@
 import { isIP } from 'node:net'
 
 /** 连不上或服务短暂不可用、还没产出内容时，逐次多等一会儿再连，不把抖动推给创作者。 */
-export const reconnectDelays = [500, 2000, 5000, 12_000, 30_000]
+export const reconnectDelays = (
+	process.env.NL_RECONNECT_MS ?? '500,2000,5000,12000,30000'
+)
+	.split(',')
+	.map(Number)
 
 let reconnect: ReturnType<typeof Promise.withResolvers<void>> | undefined
 

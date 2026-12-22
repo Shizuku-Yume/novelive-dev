@@ -270,7 +270,6 @@ describe('agent-crew 创作者文案：确认卡/时间线/预览不含内部措
 			expect(alert.payload.title).not.toMatch(INTERNAL_WORDING_RE)
 			expect(alert.payload.summary).toContain('资料员')
 			expect(alert.payload.summary).toContain('大纲')
-			expect(alert.payload.summary).toContain('画布')
 			expect(alert.payload.summary).not.toMatch(INTERNAL_WORDING_RE)
 			scanAll('确认告警', [alert.payload])
 
