@@ -7,6 +7,7 @@ import {
 	measureOpaqueBounds,
 	readRgbaPixels,
 	restoreExpressionCrown,
+	translucentRatio,
 } from './raster'
 import type { ArtTechnicalCheckResult } from './types'
 
@@ -114,6 +115,13 @@ export async function runDeterministicImageChecks(
 				usable: true,
 			}
 		}
+		if (translucentRatio(raster) > 0.15)
+			return {
+				ok: false,
+				issue: '人物身上大片半透明，会透出背景；请重画成不透明的人物。',
+				png,
+				usable: true,
+			}
 		if (options.cutAtKnees && frame.bottom < raster.height * 0.9)
 			return {
 				ok: false,

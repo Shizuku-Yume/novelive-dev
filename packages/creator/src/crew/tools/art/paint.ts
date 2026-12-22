@@ -45,6 +45,7 @@ import {
 } from '../../../domain/execution'
 import { readOriginal } from '../../../domain/illustrations'
 import { type AssetKind, DomainProjectError } from '../../../domain/project'
+import { prepareLlmImage } from '../../../models'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
 import { artError } from './errors'
@@ -222,6 +223,7 @@ async function saveStyleSnapshot(
 }
 
 export function createArtPaintTool(ctx: ArtToolsContext) {
+	let vision = false
 	const artPaint = defineCrewTool<typeof artPaintSchema, ArtPaintDetails>({
 		name: 'art_paint',
 		label: '绘制美术候选图',
@@ -230,6 +232,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 		parameters: artPaintSchema,
 		executionMode: 'sequential',
 		replay: 'never',
+		onModelInput(supportsImages) {
+			vision = supportsImages
+		},
 		async execute(_toolCallId, params: ArtPaintArgs, signal) {
 			if (ctx.role !== 'painter' && ctx.role !== 'producer') {
 				return artError<ArtPaintDetails>(
@@ -1199,12 +1204,22 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					),
 				]
 
+				// 只在创作者的对话里带图：流程里的图另有监修验收。垫中灰底，抠坏的地方才看得出来。
+				const seen =
+					vision && ctx.adoptCandidate
+						? await prepareLlmImage(checkResult.png, {
+								maxEdge: 768,
+								flattenAlpha: true,
+								background: '#8c9098',
+							})
+						: undefined
+
 				return {
 					content: [
 						{
 							type: 'text',
 							text:
-								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。图已直接显示在本对话里，创作者可以当场采用或放弃。` +
+								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。` +
 								(usedIn.length
 									? `\n采用后这些章节里的同一张图会一起换：${usedIn.join('、')}。创作者只想改其中一场时，另起变体编号重画。`
 									: '') +
@@ -1213,8 +1228,20 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 									: '') +
 								(droppedRefLabels.length
 									? `\n超出参考图上限，已省略：${droppedRefLabels.join('、')}。`
+									: '') +
+								(seen
+									? '\n附图就是成品（灰底是为了看清抠图垫的，实际透明；立绘按规格只画到膝上）。对照创作者这次的要求看一眼：明显不符就按原要求再画一次，还不行就如实说哪里没做到；没看到的不要说做到了。'
 									: ''),
 						},
+						...(seen
+							? [
+									{
+										type: 'image' as const,
+										mimeType: seen.mimeType,
+										data: seen.bytes.toString('base64'),
+									},
+								]
+							: []),
 					],
 					details: {
 						assetId: params.assetId,

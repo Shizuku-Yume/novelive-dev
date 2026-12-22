@@ -53,6 +53,18 @@ export function measureOpaqueBounds({ data, width, height }: RasterPixels) {
 	return { left, right, top, bottom }
 }
 
+/** 主体里半透明像素的占比。描边抗锯齿只有百分之几，抠坏的身体会成片透光。 */
+export function translucentRatio({ data }: RasterPixels) {
+	let subject = 0
+	let translucent = 0
+	for (let i = 3; i < data.length; i += 4) {
+		if (data[i] <= 10) continue
+		subject++
+		if (data[i] < 230) translucent++
+	}
+	return subject ? translucent / subject : 0
+}
+
 export function edgeContactCount(
 	{ data, width, height }: RasterPixels,
 	edge: 'top' | 'left' | 'right',

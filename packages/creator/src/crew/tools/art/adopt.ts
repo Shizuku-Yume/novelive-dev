@@ -65,7 +65,7 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 										.map((id) => `${label(id)}（${id}）`)
 										.join(
 											'、',
-										)}。告诉创作者，并问要不要按新图重画；同意后逐张调用 art_paint。`
+										)}。创作者已经要求一起换的，直接逐张调用 art_paint 重画；没提到的，问一句要不要按新图重画。`
 								: ''
 						}`,
 					},

@@ -34,7 +34,7 @@ const assetsReadSchema = obj({
 	assetId: opt(str({ minLength: 1 })),
 	kind: opt(oneOf(ASSET_KINDS)),
 	status: opt(oneOf(ASSET_STATUSES)),
-	query: opt(str()),
+	query: opt(str({ description: '按编号、名称或描述里的字查找。' })),
 	limit: opt(int({ minimum: 1, maximum: 100 })),
 })
 
@@ -91,6 +91,15 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 						details: { ...base, styles },
 					}
 				}
+				const needle = params.query?.trim().toLowerCase() ?? ''
+				const matches = ({
+					assetId,
+					metadata: { name, description },
+				}: AssetRecord) =>
+					[assetId, name, description].some(
+						(text) =>
+							typeof text === 'string' && text.toLowerCase().includes(needle),
+					)
 				if (params.action === 'list_candidates') {
 					const candidates = params.assetId
 						? listAssetCandidates(
@@ -102,6 +111,7 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 								.listAssets(ctx.workId, {
 									...(params.kind ? { kind: params.kind } : {}),
 								})
+								.filter(matches)
 								.flatMap((asset) =>
 									listAssetCandidates(
 										ctx.project,
@@ -144,21 +154,9 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 							assetId === params.assetId ||
 							baseAssetId === params.assetId,
 					)
-				const needle = params.query?.trim().toLowerCase() ?? ''
 				const filtered =
-					params.action === 'search' && needle.length > 0
-						? allAssets
-								.filter((asset) => {
-									const desc =
-										typeof asset.metadata.description === 'string'
-											? asset.metadata.description.toLowerCase()
-											: ''
-									return (
-										asset.assetId.toLowerCase().includes(needle) ||
-										desc.includes(needle)
-									)
-								})
-								.slice(0, limit)
+					needle.length > 0
+						? allAssets.filter(matches).slice(0, limit)
 						: allAssets.slice(0, limit)
 
 				const inherited = await resolveInheritedAssetRegistry(
@@ -173,7 +171,7 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 						if (params.status && entry.status !== params.status) {
 							return false
 						}
-						if (params.action === 'search' && needle.length > 0) {
+						if (needle.length > 0) {
 							return (
 								entry.id.toLowerCase().includes(needle) ||
 								entry.aliases.some((alias) =>
@@ -203,7 +201,8 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 									).filter((c) => c.state === 'pending').length
 									const candidateSuffix =
 										pendingCount > 0 ? `｜待审候选 ${pendingCount} 张` : ''
-									return `${idx + 1}. ${asset.assetId}（${ASSET_KIND_LABELS[asset.kind]}｜${ASSET_STATUS_LABELS[asset.status]}${candidateSuffix}）`
+									const { name } = asset.metadata
+									return `${idx + 1}. ${asset.assetId}（${name ? `${name}｜` : ''}${ASSET_KIND_LABELS[asset.kind]}｜${ASSET_STATUS_LABELS[asset.status]}${candidateSuffix}）`
 								})
 								.join('\n') ||
 							registryMatches
