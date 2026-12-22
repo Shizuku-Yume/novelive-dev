@@ -69,7 +69,7 @@ function locationText(l: Location) {
 
 const styleText = (bible: ResolvedBible) =>
 	bible.style.length > 0 &&
-	`### 画风\n${bible.style.map((s) => s.description).join('\n')}`
+	`### 画风（以这段为准，之前对话里的别的画风已作废）\n${bible.style.map((s) => s.description).join('\n')}`
 
 /** 画师与监修共用：画风，加上这张图里会出现的角色和地点。 */
 export async function assetBrief(
