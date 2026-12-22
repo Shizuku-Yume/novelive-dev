@@ -643,7 +643,7 @@ function BoardPage({
 								}
 							/>
 						)}
-						{onlyText?.requestKey ? (
+						{onlyText?.requestKey && !stopped ? (
 							<Banner
 								testId="studio-unknown"
 								action={

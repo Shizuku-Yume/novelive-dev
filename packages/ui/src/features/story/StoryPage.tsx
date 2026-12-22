@@ -1,5 +1,5 @@
 import type { StoryRunHead, StoryWorld } from '@novelive/creator/contract'
-import { BookOpen } from 'lucide-react'
+import { BookOpen, Hourglass } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -88,21 +88,39 @@ function Story({ work }: { work: StoryWork }) {
 	const leave = () => navigate(-1)
 	if (error)
 		return (
-			<EmptyState
-				placement="page"
-				icon={BookOpen}
-				text={humanizeError(error).message}
-				actions={
-					<>
+			<div className={s.notice}>
+				<EmptyState
+					placement="page"
+					icon={BookOpen}
+					text={humanizeError(error).message}
+					actions={
+						<>
+							<Button variant="ghost" onClick={leave}>
+								{t('返回')}
+							</Button>
+							<Button variant="primary" onClick={() => retry((n) => n + 1)}>
+								{t('重试')}
+							</Button>
+						</>
+					}
+				/>
+			</div>
+		)
+	if (world && !world.chapters.some((c) => c.scenes.length))
+		return (
+			<div className={s.notice}>
+				<EmptyState
+					placement="page"
+					icon={Hourglass}
+					title={t('本作品还没有可供游玩的章节', { ns: 'player' })}
+					text={t('等待第一章发布。', { ns: 'player' })}
+					actions={
 						<Button variant="ghost" onClick={leave}>
 							{t('返回')}
 						</Button>
-						<Button variant="primary" onClick={() => retry((n) => n + 1)}>
-							{t('重试')}
-						</Button>
-					</>
-				}
-			/>
+					}
+				/>
+			</div>
 		)
 	if (world && run)
 		return (

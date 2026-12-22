@@ -4,6 +4,12 @@
 	font-family: var(--font-body);
 }
 
+.notice {
+	display: grid;
+	height: 100%;
+	place-items: center;
+}
+
 /* ---------- 头像：从膝上立绘的顶部取脸 ---------- */
 .portrait {
 	position: relative;

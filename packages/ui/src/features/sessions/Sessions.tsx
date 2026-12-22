@@ -79,6 +79,11 @@ export function SessionsProvider({
 		},
 		[toast, go],
 	)
+	const creating = useLocation().pathname === '/create'
+	useEffect(() => {
+		// 新建作品时，另一部作品的会话不该盖在表单上。
+		if (creating) setRequest(undefined)
+	}, [creating])
 	const visible = request !== undefined
 	const { mounted } = usePresence(visible)
 	const shown = useRetained(request, visible)

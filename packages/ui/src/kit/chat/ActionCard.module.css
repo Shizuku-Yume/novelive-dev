@@ -133,6 +133,11 @@
 	white-space: pre-wrap;
 }
 
+.pane[data-side="before"] .paneText {
+	text-decoration: line-through;
+	text-decoration-color: var(--color-outline);
+}
+
 .summary {
 	font-size: var(--text-14);
 	line-height: 1.75;
