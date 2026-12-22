@@ -1,5 +1,6 @@
 import { projectFiles } from '@novelive/format/model'
 import { anchorDisplayLabel, chapterHeading } from '../../../domain/assets'
+import type { ChapterRecord, DomainProject } from '../../../domain/project'
 import { defaultSessionTitle } from '../../../domain/session-title'
 import { effectiveWork, preferences } from '../../../domain/settings'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
@@ -22,6 +23,25 @@ const densityGuide = {
 	loose: '演出从简：表情只在情绪转折处换，不画新 CG。',
 	standard: '演出适中：主要角色每场换两三次表情，全章一张 CG 左右。',
 	aggressive: '演出饱满：表情每隔几句就跟着情绪换，全章两到三张 CG。',
+}
+
+/** 首次编排与返工重排用同一份资料，返工时再附上创作者的要求。 */
+export async function directPrompt(
+	project: DomainProject,
+	{ workId, volumeId, chapterId, title }: ChapterRecord,
+	request?: string,
+) {
+	const work = await project.readOptional(projectFiles.work(volumeId, workId))
+	const density = work
+		? effectiveWork(work, preferences(project, workId)).settings.stagingDensity
+		: 'standard'
+	return [
+		request
+			? `创作者要求重排章节「${title}」（${chapterId}）的演出：${request}\n台词不动。剧本、角色造型、地点和已有素材都附在下面，直接调用 art_direct：每场用 replaceScene: true 提交一次完整指令，各场尽量在同一轮里一起提交，缺的背景、造型和表情登记成新素材。`
+			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用 art_direct：每场提交一次，各场尽量在同一轮里一起提交，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。重排已有场景时用 replaceScene: true 一次提交完整指令。`,
+		`全部提交后用一两句话说明本章的演出重点即可。\n${densityGuide[density]}`,
+		await directBrief(project, { workId, volumeId, chapterId }),
+	].join('\n\n')
 }
 
 const directionTools = [
@@ -104,13 +124,6 @@ export const directStepExecutor: StepExecutor = {
 			origin: directorSession.origin,
 		})
 
-		const work = await ctx.project.readOptional(
-			projectFiles.work(chapter.volumeId, workId),
-		)
-		const density = work
-			? effectiveWork(work, preferences(ctx.project, workId)).settings
-					.stagingDensity
-			: 'standard'
 		const directResult = await ctx.runRoleTurn({
 			project: ctx.project,
 			runtime: ctx.runtime,
@@ -119,7 +132,7 @@ export const directStepExecutor: StepExecutor = {
 			session: directorSession,
 			allowedTools: directionTools,
 			prompt: {
-				text: `请完成章节「${chapter.title}」（${chapter.chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用 art_direct：每场提交一次，各场尽量在同一轮里一起提交，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。重排已有场景时用 replaceScene: true 一次提交完整指令。全部提交后用一两句话说明本章的演出重点即可。\n${densityGuide[density]}\n\n${await directBrief(ctx.project, { workId, volumeId: chapter.volumeId, chapterId: chapter.chapterId })}`,
+				text: await directPrompt(ctx.project, chapter),
 				displaySummary: `编排${chapterHeading(chapter)}舞台分镜与图清单`,
 			},
 			chapterId: chapter.chapterId,

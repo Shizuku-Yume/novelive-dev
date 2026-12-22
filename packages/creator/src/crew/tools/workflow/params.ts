@@ -94,18 +94,26 @@ export const workflowControlSchema = obj({
 export type WorkflowControlArgs = Static<typeof workflowControlSchema>
 
 export const workflowDispatchSchema = obj({
-	actionKind: oneOf([
-		'redo_chapter',
-		'resynthesize_volume',
-		'batch_redraw',
-		'finalize_canvas',
-	] as const),
+	actionKind: oneOf(
+		[
+			'redo_chapter',
+			'restage_chapter',
+			'resynthesize_volume',
+			'batch_redraw',
+			'finalize_canvas',
+		] as const,
+		{
+			description:
+				'redo_chapter 编剧重写整章；restage_chapter 台词不动，由导演重排整章的背景、站位、表情、换装与 CG，并补画新素材；resynthesize_volume 重新整理整卷设定；batch_redraw 批量重画；finalize_canvas 收尾。',
+		},
+	),
 	targetKind: opt(oneOf(PROPOSAL_TARGET_KINDS)),
 	targetId: str({ minLength: 1 }),
 	reason: str({
 		minLength: 1,
 		pattern: '\\S',
-		description: '请说明交给成员的任务或收尾原因，供创作者查看。',
+		description:
+			'交给成员的任务，创作者和成员都会看到：把创作者的具体要求写全，不要只写「按要求调整」。',
 	}),
 	scopeLabel: opt(str()),
 	affectedCount: opt(int({ minimum: 1 })),

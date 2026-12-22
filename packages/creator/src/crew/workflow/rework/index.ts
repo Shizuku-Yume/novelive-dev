@@ -34,6 +34,7 @@ import {
 	publishStepExecutor,
 	type StepExecutionContext,
 } from '../steps'
+import { directPrompt } from '../steps/direct'
 
 async function redraw(
 	ctx: StepExecutionContext,
@@ -197,11 +198,12 @@ async function roleWork(
 		invalid('编剧未交付有效的本章剧本。')
 	}
 	const prompt =
-		role === 'director'
-			? '先读取本章现有分镜，再用 art_direct 调整调度。整场重排时传 replaceScene: true 和本场完整指令。'
-			: role === 'reviewer'
-				? '请用 review_submit 重新审校本章。'
-				: '请用 bible_write 只重新综合本卷大纲。'
+		role === 'director' && chapter
+			? await directPrompt(p, chapter, reason)
+			: (role === 'reviewer'
+					? '请用 review_submit 重新审校本章。'
+					: '请用 bible_write 只重新综合本卷大纲。') +
+				`\n目标：${t.targetId}\n返工要求：${reason}`
 	await ctx.runRoleTurn({
 		project: p,
 		runtime,
@@ -209,7 +211,7 @@ async function roleWork(
 		volumeId,
 		chapterId,
 		session,
-		prompt: prompt + '\n目标：' + t.targetId + '\n返工要求：' + reason,
+		prompt,
 		signal,
 		inputRef: t.inputRef,
 	})

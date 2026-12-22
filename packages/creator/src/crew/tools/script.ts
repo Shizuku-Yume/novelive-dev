@@ -1,6 +1,7 @@
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import { arr, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { projectFiles } from '@novelive/format/model'
+import { parseScript } from '@novelive/format/script'
 import {
 	defineCrewTool,
 	recordExecutedAction,
@@ -11,7 +12,9 @@ import {
 import {
 	chapterDisplayLabel,
 	createDisplayTextResolver,
+	resolveInheritedAssetRegistry,
 	scriptLabeler,
+	workAssetLabel,
 } from '../../domain/assets'
 import {
 	type CrewRole,
@@ -19,6 +22,7 @@ import {
 	DomainProjectError,
 	isFsError,
 } from '../../domain/project'
+import { sceneRefs } from '../../domain/publication'
 import {
 	DomainScriptError,
 	type DownstreamConflict,
@@ -30,6 +34,11 @@ import {
 } from '../../domain/script'
 import { takePage } from './page'
 import { applyLineEdits, lineEditFields } from './script-edit'
+
+const assetRefs = (source: string) =>
+	(source ? parseScript(source).scenes : []).flatMap((scene) =>
+		sceneRefs(scene, '').map((use) => use.assetId),
+	)
 
 export interface ScriptToolsContext {
 	project: DomainProject
@@ -652,6 +661,9 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				}
 
 				let nextSource: string
+				const chapterScene = (
+					await readChapterScripts(ctx.project, ref)
+				).scenes.find((s) => s.sceneId === params.sceneId)
 				if (params.mode === 'replace_lines') {
 					if (!params.edits || params.edits.length === 0) {
 						const msg = '按句修改模式必须提供至少一条修改指令。'
@@ -725,6 +737,41 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 						diagnostics: diagItems,
 						errorMessage: msg,
 					})
+				}
+
+				// 编剧先写、导演后补图；制片改的是成稿，引用没画的图会直接露馅。
+				if (ctx.role === 'producer') {
+					const before = new Set(assetRefs(chapterScene?.source ?? ''))
+					const { registry } = await resolveInheritedAssetRegistry(
+						ctx.project,
+						{ level: 'work', volumeId, workId: ctx.workId },
+					)
+					const drawn = new Set(
+						registry.entries.flatMap((e) =>
+							e.status === 'pending' ? [] : e.id,
+						),
+					)
+					const missing = [
+						...new Set(
+							assetRefs(nextSource).filter(
+								(id) => !before.has(id) && !drawn.has(id),
+							),
+						),
+					]
+					if (missing.length > 0) {
+						const names = missing
+							.map((id) => workAssetLabel(ctx.project, ctx.workId, id))
+							.join('、')
+						return errorResult(
+							`没有改动：${names}（${missing.join('、')}）还没有可用的图。只缺一两张就先 art_paint 画好并采用，再写进剧本；整章的表情、背景或造型都要调，就用 workflow_dispatch 的 restage_chapter 交给导演。`,
+							{
+								ok: false,
+								chapterId: params.chapterId,
+								sceneId: params.sceneId,
+								errorMessage: `${names}还没有可用的图，这处没有改。`,
+							},
+						)
+					}
 				}
 
 				let proposalId: string | undefined

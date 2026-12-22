@@ -299,6 +299,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				ctx.workId,
 				params.assetId,
 			)
+			// 编号本身已说明画的是什么，类型填错时按编号来。
+			const [, second, third] = params.assetId.split('/')
+			if (third && params.kind !== 'character' && params.kind !== 'expression')
+				params = {
+					...params,
+					kind: third === 'neutral' ? 'character' : 'expression',
+				}
+			else if (second && !third && params.kind === 'cg')
+				params = { ...params, kind: 'location' }
 			const session = ctx.project.store.getSession(ctx.sessionId)
 			const attempt = currentAttempt(ctx.project, ctx.workId, params.assetId)
 			// 同一制作尝试只发一张。显式重试会带入它获准接续的原请求键。

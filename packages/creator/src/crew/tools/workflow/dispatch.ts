@@ -50,13 +50,15 @@ export function createWorkflowDispatchTool(
 					throw new Error('请填写创作者可读的任务概要。')
 				if (
 					params.actionKind === 'redo_chapter' ||
+					params.actionKind === 'restage_chapter' ||
 					params.actionKind === 'resynthesize_volume' ||
 					params.actionKind === 'batch_redraw'
 				) {
 					const actionLabel = DISPATCH_ACTION_LABELS[params.actionKind]
 					const targetKind: ProposalTargetKind =
 						params.targetKind ??
-						(params.actionKind === 'redo_chapter'
+						(params.actionKind === 'redo_chapter' ||
+						params.actionKind === 'restage_chapter'
 							? 'chapter'
 							: params.actionKind === 'resynthesize_volume'
 								? 'work'
@@ -91,6 +93,12 @@ export function createWorkflowDispatchTool(
 							label: '同意之后',
 							value:
 								'编剧重写，接着审稿、排演出、配图，做好后自动替换。在那之前旧版照常可玩。',
+						})
+					if (params.actionKind === 'restage_chapter')
+						fields.push({
+							label: '同意之后',
+							value:
+								'台词不动。导演重排背景、站位和表情，画师补画新素材，做好后自动替换。在那之前旧版照常可玩。',
 						})
 					if (params.affectedCount !== undefined) {
 						fields.push({
