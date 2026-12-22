@@ -105,13 +105,19 @@ function extractText(content: unknown): string {
 		.join('\n')
 }
 
-function flattenMessages(messages: readonly ChatMessage[] = []): {
+function flattenMessages(received: readonly ChatMessage[] = []): {
 	systemText: string
 	lastUserText: string
 	toolMessages: string[]
 	allText: string
 	toolResultCount: number
 } {
+	// 工具回执里的图由协议另放进一条 user 消息，不是新的指令。
+	const messages = received.filter(
+		({ role, content }) =>
+			role !== 'user' ||
+			!extractText(content).startsWith('Attached image(s) from tool result:'),
+	)
 	const systemText = messages
 		.filter((m) => m.role === 'system')
 		.map((m) => extractText(m.content))
