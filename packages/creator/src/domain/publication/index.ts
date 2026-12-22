@@ -90,6 +90,28 @@ function structural(scenes: Scene[]) {
 		),
 	}))
 }
+// 删掉带演出的句子是创作者的意思；新句子或原本带演出的句子没了演出，才算丢。
+function lostStaging(scene: Scene, previous?: Scene) {
+	if (!previous || scene.lines.some((line) => line.type === 'action'))
+		return false
+	const staged = new Map<string, boolean>()
+	let cue = false
+	for (const line of previous.lines) {
+		if (line.type === 'action') {
+			cue = true
+			continue
+		}
+		staged.set(line.id, cue)
+		cue = false
+	}
+	return (
+		previous.lines.some((line) => line.type === 'action') &&
+		scene.lines.some(
+			(line) => line.type !== 'action' && staged.get(line.id) !== false,
+		)
+	)
+}
+
 function hasDownstream(
 	db: DatabaseSync,
 	ref: ChapterRef,
@@ -219,17 +241,18 @@ export async function publishChapter(
 					isDeepStrictEqual(chapter.sceneIds, current.scene.chapter.sceneIds) &&
 					isDeepStrictEqual(structural(scenes), structural(previous.scenes))
 				// 整场改写丢光了背景和立绘：等导演重排，不让玩家看黑屏。
-				const staged = (scene?: Scene) =>
-					scene?.lines.some((line) => line.type === 'action')
-				const bare = chapter.sceneIds.find(
-					(id, i) =>
-						!staged(scenes[i]) &&
-						staged(previous.scenes[current.scene.chapter.sceneIds.indexOf(id)]),
+				const bare = scenes.find((scene, i) =>
+					lostStaging(
+						scene,
+						previous.scenes[
+							current.scene.chapter.sceneIds.indexOf(chapter.sceneIds[i])
+						],
+					),
 				)
 				if (bare)
 					return {
 						...unchanged(),
-						problem: `场景「${scenes[chapter.sceneIds.indexOf(bare)].title}」没有背景和立绘了，要重排演出`,
+						problem: `场景「${bare.title}」没有背景和立绘了，要重排演出`,
 					}
 				if (
 					(policy === 'draft' || !textOnly) &&

@@ -294,7 +294,7 @@ test('C16 / B10 / R617：文档编辑、独立字段合并、应用与可玩发�
 			(await callCreator(page, 'editor.snapshot', at)).chapter.scenes[0].nvs,
 		).toContain('这把钥匙归你。')
 		expect(await draft()).toBeNull()
-		expect((await player()).script).toBe(ready.script)
+		expect((await player()).script).toContain('这把钥匙归你。')
 	})
 })
 
