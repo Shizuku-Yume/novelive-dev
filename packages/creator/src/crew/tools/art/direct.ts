@@ -8,6 +8,7 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
+import type { Character } from '@novelive/format/model'
 import {
 	formatScript,
 	prepareStageEdit,
@@ -131,6 +132,55 @@ interface ArtDirectDetails {
 	plannedAssetIds: string[]
 	mergedExpressions: Record<string, string>
 	errorMessage?: string
+}
+
+/** 表情挂在没有立绘的造型上时改挂到已有造型，免得多画出一套不存在的衣服。 */
+function rebaseExpressions(
+	params: ArtDirectArgs,
+	assetIds: string[],
+	characters: readonly Character[],
+) {
+	const planned = params.newAssets ?? []
+	const outfits = (character: string) => [
+		...new Set([
+			...[...assetIds, ...planned.map((a) => a.id)]
+				.map((id) => id.split('/'))
+				.filter(([head, , face]) => head === character && face === 'neutral')
+				.map(([, outfit]) => outfit),
+			...(characters.find((c) => c.id === character)?.costumes ?? []).map(
+				(c) => c.id,
+			),
+		]),
+	]
+	const renamed = new Map<string, string>()
+	for (const { id, kind } of planned) {
+		const [character, outfit, face] = id.split('/')
+		if (kind !== 'expression' || !face) continue
+		const known = outfits(character)
+		if (!known.length || known.includes(outfit)) continue
+		const target = known.includes('default') ? 'default' : known[0]
+		renamed.set(id, `${character}/${target}/${face}`)
+	}
+	const rename = <T extends string | undefined>(id: T) =>
+		(id && renamed.get(id)) || id
+	return {
+		explicitMerges:
+			params.merges &&
+			Object.fromEntries(
+				Object.entries(params.merges).map(([from, to]) => [
+					rename(from),
+					rename(to),
+				]),
+			),
+		directives: params.directives.map((d) => ({
+			...d,
+			asset: rename(d.asset),
+		})),
+		newAssets: planned.map((a) => {
+			const id = renamed.get(a.id)
+			return id ? { ...a, id, base: undefined } : a
+		}),
+	}
 }
 
 export function createArtDirectTool(ctx: ArtToolsContext) {
@@ -268,9 +318,11 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 			]
 
 			const merged = mergeSynonymousExpressions({
-				directives: params.directives,
-				newAssets,
-				explicitMerges: params.merges,
+				...rebaseExpressions(
+					params,
+					existingCandidates.map((a) => a.id),
+					bible.character,
+				),
 				existingAssets: existingCandidates,
 				bibleCharacters: bible.character,
 			})

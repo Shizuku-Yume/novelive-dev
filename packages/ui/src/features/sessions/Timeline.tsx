@@ -21,6 +21,7 @@ import {
 	Details,
 	ErrorNotice,
 	IconButton,
+	KvRow,
 	MessageList,
 	Textarea,
 	ZoomTile,
@@ -355,7 +356,18 @@ function Proposal({
 					{display(proposal.title, t('提案'))}
 				</span>
 			}
-			detail={display(proposal.summary)}
+			detail={
+				<>
+					{display(proposal.summary)}
+					{!result &&
+						proposal.status === 'pending' &&
+						proposal.fields?.map(({ label, value }) => (
+							<KvRow key={label} label={display(label)}>
+								{display(value)}
+							</KvRow>
+						))}
+				</>
+			}
 			status={
 				result?.status === 'unknown'
 					? [choice, t('没拿到结果')].filter(Boolean).join(' · ')

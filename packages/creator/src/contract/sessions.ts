@@ -231,8 +231,8 @@ export const sessionDeltaEventSchema = obj({
 		recovery: opt(
 			obj({
 				state: oneOf(['retrying', 'recovered'] as const),
-				attempt: int({ minimum: 1, maximum: 2 }),
-				limit: int({ minimum: 2, maximum: 2 }),
+				attempt: int({ minimum: 1 }),
+				limit: int({ minimum: 1 }),
 				code: str(),
 			}),
 		),

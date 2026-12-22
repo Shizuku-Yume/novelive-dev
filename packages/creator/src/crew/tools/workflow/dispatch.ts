@@ -82,7 +82,6 @@ export function createWorkflowDispatchTool(
 								)
 					const summary = deps.resolveDisplayText(reason)
 					const fields: UiCardField[] = [
-						{ label: '调度动作', value: actionLabel },
 						{
 							label: '作用范围',
 							value: sanitizeCardText(targetLabel),

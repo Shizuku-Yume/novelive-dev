@@ -2044,7 +2044,8 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						description: 'gentle smile with bright eyes',
 					},
 					{
-						id: 'lin/default/warm_smile',
+						// 造型编号写错的表情改挂到已有造型
+						id: 'lin/neutral/warm_smile',
 						kind: 'expression',
 						characterId: 'lin',
 						name: '  Gentle   Smile With Bright Eyes ',

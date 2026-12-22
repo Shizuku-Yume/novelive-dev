@@ -33,12 +33,17 @@ function examples(world: World, id: string) {
 	).join('\n')
 }
 
-/** 他在每章第一次开口的那一段，原样当开场白。 */
+/** 每章挑他真正参与的一场，从他第一次开口的那一段当开场白；只插过一两句话的场次留到没得选时。 */
 function greetings(world: World, id: string) {
 	const names = new Map(world.bible.character.map((c) => [c.id, c.name]))
 	const seen = new Set<string>()
 	const found: string[] = []
-	for (const { chapterId, lines } of world.scenes) {
+	const talkative = world.scenes.filter(
+		({ lines }) => lines.filter((line) => isLine(line, id)).length >= 3,
+	)
+	for (const { chapterId, lines } of talkative.length
+		? talkative
+		: world.scenes) {
 		if (seen.has(chapterId) || found.length === GREETINGS) continue
 		const at = lines.findIndex((line) => isLine(line, id))
 		if (at < 0) continue
