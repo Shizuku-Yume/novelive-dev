@@ -15,6 +15,8 @@ export interface HeadingRule {
 	enable: boolean
 	auxiliary?: boolean
 	minimumHits?: number
+	/** 容易和正文里的列举混淆：没有别的章节标题时才用。 */
+	fallback?: boolean
 }
 export const headingRules: HeadingRule[] = [
 	{
@@ -54,6 +56,25 @@ export const headingRules: HeadingRule[] = [
 		example: '1 门',
 		enable: true,
 		minimumHits: 3,
+	},
+	{
+		name: 'sections',
+		pattern:
+			/^[一二三四五六七八九十百]{1,5}(?:[、.．:：\s]\s*[^。！？!?，,]{1,30})?$/,
+		kind: 'chapter',
+		example: '一',
+		enable: true,
+		minimumHits: 2,
+		fallback: true,
+	},
+	{
+		name: 'roman',
+		pattern: /^[IVXL]{1,7}(?:\.(?:\s+\S.{0,60})?)?$/,
+		kind: 'chapter',
+		example: 'II.',
+		enable: true,
+		minimumHits: 2,
+		fallback: true,
 	},
 	{
 		name: 'auxiliary',
@@ -138,7 +159,11 @@ export function parseTxt(
 		.filter((rule) => rule.kind === 'chapter' && !rule.auxiliary)
 		.map((rule) => ({ rule, hits: hits(rule) }))
 		.filter(({ rule, hits }) => hits.length >= (rule.minimumHits ?? 1))
-		.sort((a, b) => b.hits.length - a.hits.length)
+		.sort(
+			(a, b) =>
+				Number(a.rule.fallback ?? false) - Number(b.rule.fallback ?? false) ||
+				b.hits.length - a.hits.length,
+		)
 	const main = ranked[0]
 	const chapterLines = new Set(main?.hits ?? [])
 	for (const rule of rules.filter((rule) => rule.auxiliary))
