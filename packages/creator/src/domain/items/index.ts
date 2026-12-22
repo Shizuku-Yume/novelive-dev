@@ -144,7 +144,6 @@ function mapItem(
 			}
 		}
 	} else if (active && sourceKind === 'asset_failure') {
-		// 同一张图只有一个核对入口；未知交付须转到原请求，不能直接走素材重画。
 		const attempt = db
 			.prepare(`SELECT a.session_id,a.execution_id,a.status,a.request_key FROM asset_attempt a
    LEFT JOIN asset s USING(work_id,asset_id)
@@ -155,10 +154,6 @@ function mapItem(
 			.get(workId, target.id, itemId, row.failed_attempt_id, target.revision)
 		if (!attempt) actions = []
 		else if (!ref) {
-			if (attempt.status === 'unknown') {
-				route.view = 'queue'
-				route.requestKey = String(attempt.request_key)
-			}
 			executionId = String(attempt.execution_id)
 			if (attempt.session_id) sessionId = String(attempt.session_id)
 		}

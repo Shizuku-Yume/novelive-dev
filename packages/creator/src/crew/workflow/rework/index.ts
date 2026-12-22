@@ -81,7 +81,7 @@ async function redraw(
 		while (outputs.length < plan.count) {
 			signal.throwIfAborted()
 			if (unverifiedImageRequests(p, workId).has(assetId))
-				invalid('画面请求尚未核实。')
+				invalid('这张图还有一次绘制没有结果，请先继续制作。')
 			const controller = new AbortController()
 			const attempt = createAttempt(p, {
 				workId,

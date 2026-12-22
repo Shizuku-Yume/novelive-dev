@@ -414,7 +414,7 @@ export function queueTargets(
 			t.inputRef.assetId &&
 			unverifiedImageRequests(p, workId).has(t.targetId)
 		)
-			invalid('该图有尚未核实的请求。')
+			invalid('这张图还有一次绘制没有结果，请先继续制作。')
 		const d = {
 			...productionDemand(workId),
 			batchId,

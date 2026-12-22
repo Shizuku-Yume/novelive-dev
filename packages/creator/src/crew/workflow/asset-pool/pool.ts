@@ -88,7 +88,7 @@ export class ConcurrentAssetPool {
 				)
 					throw new DomainProjectError(
 						'conflict',
-						'基准图请求尚未核实，不能绘制差分。',
+						'基准图还没有结果，暂时不能画差分。',
 					)
 				await this.configure()
 				return this.sharedPool.run(AsyncLocalStorage.bind(draw), { signal })
@@ -239,7 +239,7 @@ export class ConcurrentAssetPool {
 							needsAttention: true,
 							attempts: 0,
 							baseAssetId: task.baseAssetId,
-							lastFeedback: `基准资产「${labelAsset(task.baseAssetId)}」尚未核实或采用，请先处理基准图。`,
+							lastFeedback: `基准资产「${labelAsset(task.baseAssetId)}」还没有定稿，先处理基准图。`,
 						})
 					}
 					if (baseResult.status !== 'approved') {
@@ -398,7 +398,8 @@ export class ConcurrentAssetPool {
 					needsAttention: true,
 					attempts: 0,
 					baseAssetId: task.baseAssetId,
-					lastFeedback: '画面正在绘制或有关请求尚未核实，本次未重复发起。',
+					lastFeedback:
+						'画面还在绘制，或上一次绘制没有结果；继续制作时会重新画。',
 				})
 			}
 

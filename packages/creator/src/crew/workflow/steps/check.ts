@@ -403,7 +403,7 @@ async function executeFirstChapterVisualStep(
 					(painted.unsupported
 						? '当前出图模型不支持主视觉生成规格。'
 						: painted.requestUncertain
-							? '主视觉图片请求结果尚未核实，请在确认后再处理。'
+							? '主视觉没有拿到结果，继续制作会重新画。'
 							: painted.localDeliveryPending
 								? '主视觉结果已保留，请继续本地交付。'
 								: painted.retryExhausted

@@ -10,6 +10,7 @@ import {
 	pendingRequests,
 	readModelRequest,
 	recoveryEntries,
+	releaseStrayImages,
 	resolveModelRequest,
 } from '../../../domain/execution'
 import { finishItem, upsertItem } from '../../../domain/items'
@@ -24,39 +25,26 @@ export type VerifyRequest = (input: {
 }) => Promise<string | undefined>
 
 // 查凭据不发模型请求。供应方不可达也不能当作未受理或让整个书库打不开。
-async function verifyReceipt(
+function verifyReceipt(
 	project: DomainProject,
 	workId: string,
-	request: ModelRequest,
+	{ requestKey, targetId }: ModelRequest,
 	verify?: VerifyRequest,
 ) {
-	const { requestKey, targetId } = request
-	let unavailable = false
-	const checked = await resolveModelRequest(
+	return resolveModelRequest(
 		project,
 		requestKey,
-		verify
-			? async (providerRef) => {
-					try {
-						return (
-							(
-								await verify({ workId, requestKey, providerRef, targetId })
-							)?.trim() || undefined
-						)
-					} catch {
-						unavailable = true
-						return undefined
-					}
-				}
-			: undefined,
+		verify &&
+			(async (providerRef) => {
+				const receipt = await verify({
+					workId,
+					requestKey,
+					providerRef,
+					targetId,
+				}).catch(() => undefined)
+				return receipt?.trim() || undefined
+			}),
 	)
-	if (checked.state === 'unknown')
-		project.database
-			.prepare(
-				'UPDATE model_request SET verification_unavailable=? WHERE request_key=?',
-			)
-			.run(Number(unavailable), requestKey)
-	return checked
 }
 
 function applyDelivery(
@@ -133,6 +121,7 @@ export function indexInterruptions(
 	running: ReadonlySet<string> = new Set(),
 ) {
 	const db = project.database
+	releaseStrayImages(project, workId)
 	for (const id of running) {
 		db.prepare(`UPDATE work SET resume_required=1,status=CASE WHEN manual_stop THEN 'paused' ELSE 'needs_attention' END
 		WHERE work_id=? AND EXISTS(SELECT 1 FROM task_execution WHERE work_id=? AND execution_id=? AND status='interrupted' AND task_kind IS NOT NULL)`).run(
@@ -189,10 +178,7 @@ export function indexInterruptions(
 					ref.requestLabel,
 					ref.requestKind === 'text'
 						? '上次回复未完成'
-						: (ref.requestDetail ??
-							(request.row.unavailable
-								? '暂时无法核实供应方凭据，模型结果不明'
-								: '模型结果不明')),
+						: (ref.requestDetail ?? '没有拿到结果'),
 				]
 					.filter(Boolean)
 					.join(' · ')
@@ -201,9 +187,7 @@ export function indexInterruptions(
 			? '从本次执行继续。'
 			: ref.requestKind === 'text'
 				? '继续时保留之前的成果，只补未完成的回复。'
-				: ref.reason === 'unbound_image'
-					? '未找到原制作任务，确认后只解除这张图的重试限制。'
-					: '未核实交付前不会自动重发。'
+				: '继续制作会重新画这一张。'
 		upsertItem(project, {
 			workId,
 			itemId: id,

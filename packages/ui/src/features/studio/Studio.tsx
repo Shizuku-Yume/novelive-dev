@@ -49,7 +49,6 @@ import {
 } from './api'
 import { ChapterChain } from './ChapterChain'
 import { actionLabel } from './Crew'
-import { queueTarget } from './queueTarget'
 import s from './Studio.module.css'
 import { type Destination, StudioDialog } from './StudioDialog'
 
@@ -281,11 +280,12 @@ function BoardPage({
 	const queued = overview.queue.entries.find((row) => row.workId === workId)
 	const unknownRefs =
 		queued?.resumeRefs.filter((ref) => ref.resultUnknown) ?? []
-	const unknown = unknownRefs.length > 0
 	const onlyText =
-		unknownRefs.length === 1 && unknownRefs[0]?.requestKind === 'text'
+		unknownRefs.length > 0 &&
+		unknownRefs.every((ref) => ref.requestKind === 'text')
 			? unknownRefs[0]
 			: undefined
+	const lostImages = onlyText ? 0 : unknownRefs.length
 	const reviewRecovery = needs.find(
 		(item) => item.sourceKind === 'review_recovery',
 	)
@@ -307,6 +307,7 @@ function BoardPage({
 	const stopped =
 		overview.controls.stopped ||
 		overview.controls.resumeRequired ||
+		lostImages > 0 ||
 		Boolean(reviewRecovery)
 	const stop = overview.controls.requested && !stopped
 	const resume = async () => {
@@ -418,8 +419,7 @@ function BoardPage({
 	// 停在确认点时没有可停的任务，也不能绕过确认重新开始。
 	const awaiting =
 		queued?.state === 'waiting_confirm' && !queued.activeTaskIds.length
-	const showProductionControl =
-		!awaiting && (stop || (!unknown && (stopped || preflight.ok)))
+	const showProductionControl = !awaiting && (stop || stopped || preflight.ok)
 	return (
 		<WorkbenchPage
 			title={heading}
@@ -627,46 +627,43 @@ function BoardPage({
 								}
 							/>
 						)}
-						{unknown ? (
+						{onlyText?.requestKey ? (
 							<Banner
 								testId="studio-unknown"
 								action={
 									<Button
 										size="sm"
+										disabled={busy}
 										onClick={() => {
-											if (onlyText?.requestKey) {
-												const { requestKey, executionId } = onlyText
-												void run(async () => {
-													await call('crew.request.retry', {
+											const { requestKey, executionId } = onlyText
+											if (requestKey)
+												void run(() =>
+													call('crew.request.retry', {
 														workId,
 														requestKey,
 														executionId,
-													})
-												})
-											} else go(queueTarget(workId, unknownRefs))
+													}),
+												)
 										}}
 									>
-										{onlyText
-											? t('继续文字请求', { ns: 'queue' })
-											: t('去制作队列')}
+										{t('继续这条回复', { ns: 'queue' })}
 									</Button>
 								}
 							>
-								{onlyText
-									? t(
-											'只继续未交付的文字请求，已完成内容会保留。重发可能产生额外用量。',
-											{ ns: 'sessions' },
-										)
-									: t('请求结果不明，请在制作队列核对。')}
+								{t('有一条回复中断了，已完成的内容会保留。')}
 							</Banner>
 						) : (
 							stopped && (
-								<Banner testId="studio-stopped">
-									{reviewRecovery
-										? reviewReason
-										: display(queued?.reason, t('已停止'))}
-									{' · '}
-									{reviewRecovery ? reviewImpact : t('继续制作后执行')}
+								<Banner
+									testId={lostImages ? 'studio-unknown' : 'studio-stopped'}
+								>
+									{lostImages
+										? t('{{count}} 张图没拿到结果，继续制作会重新画。', {
+												count: lostImages,
+											})
+										: reviewRecovery
+											? `${reviewReason} · ${reviewImpact}`
+											: `${display(queued?.reason, t('已停止'))} · ${t('继续制作后执行')}`}
 								</Banner>
 							)
 						)}
@@ -794,7 +791,6 @@ function BoardPage({
 											refresh={refresh}
 											canResume={
 												stopped &&
-												!unknown &&
 												Boolean(
 													queued?.resumeRefs.some(
 														(ref) => ref.chapterId === chapterId,

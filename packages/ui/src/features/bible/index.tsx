@@ -1,4 +1,5 @@
 import type { MessageFocusDto } from '@novelive/creator/contract'
+import { lookName } from '@novelive/format/model'
 import {
 	BookOpen,
 	Check,
@@ -347,17 +348,17 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 		const ownerPlace = data?.bible.location.find((p) => p.id === owner)
 		if (a.kind === 'expression')
 			return (
-				ownerPerson?.expressions?.find((x) => x.id === pose)?.description ??
+				lookName(ownerPerson?.expressions?.find((x) => x.id === pose) ?? {}) ||
 				t('表情')
 			)
 		if (a.kind === 'character')
 			return (
-				ownerPerson?.costumes?.find((x) => x.id === look)?.description ??
+				lookName(ownerPerson?.costumes?.find((x) => x.id === look) ?? {}) ||
 				t('立绘')
 			)
 		if (a.kind === 'location' || a.kind === 'variant')
 			return (
-				ownerPlace?.variants?.find((x) => x.id === look)?.description ??
+				lookName(ownerPlace?.variants?.find((x) => x.id === look) ?? {}) ||
 				t('地点')
 			)
 		if (a.kind === 'style') return t('画风')

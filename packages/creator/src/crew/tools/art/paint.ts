@@ -38,6 +38,7 @@ import {
 	approvedPaint,
 	imageDeliveryCheckpoint,
 	pendingStyleImageDeliveryKey,
+	releaseStrayImages,
 	startModelRequest,
 	unverifiedImageRequests,
 } from '../../../domain/execution'
@@ -775,6 +776,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				ctx.project.store.getAsset(ctx.workId, params.assetId)?.revision ??
 				0
 			signal?.throwIfAborted()
+			releaseStrayImages(ctx.project, ctx.workId)
 			const unverifiedKey = unverifiedImageRequests(
 				ctx.project,
 				ctx.workId,
@@ -828,7 +830,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					}
 				else
 					return artError<ArtPaintDetails>(
-						'这次图片请求的本地成果已缺失，请核对后再处理。',
+						'这张图下载好的文件不见了，请重新画。',
 						{
 							assetId: params.assetId,
 							checkPassed: false,
@@ -838,12 +840,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					)
 			}
 			if (unverifiedKey && unverifiedKey !== resumeKey) {
-				return artError<ArtPaintDetails>('该图的上一请求尚未核实。', {
-					assetId: params.assetId,
-					checkPassed: false,
-					requestUncertain: true,
-					referenceCount: 0,
-				})
+				return artError<ArtPaintDetails>(
+					'这张图上一次绘制还没有结果，继续制作时会重新画。',
+					{
+						assetId: params.assetId,
+						checkPassed: false,
+						requestUncertain: true,
+						referenceCount: 0,
+					},
+				)
 			}
 
 			const startRequest = (previous?: string) =>
@@ -980,7 +985,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					}
 				} catch (error) {
 					if (signal?.aborted) {
-						activeRequest.interrupt('绘图已停止，未核实的请求需先核对结果。')
+						activeRequest.interrupt('绘图已停止，继续制作时会重新画。')
 						throw error
 					}
 					const rawMessage =

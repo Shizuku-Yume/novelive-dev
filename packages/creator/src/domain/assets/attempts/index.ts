@@ -493,17 +493,14 @@ export function failAttempt(
 			chapterId: chapterId ?? undefined,
 			groupId: groupId ?? undefined,
 			failedAttemptId: attemptId,
-			actions:
-				status === 'unknown'
-					? ['verify']
-					: [
-							'same',
-							'rephrase',
-							'change_visual',
-							'usePlaceholder',
-							'skip',
-							...(attempt.candidateId ? ['choose_asset'] : []),
-						],
+			actions: [
+				'same',
+				'rephrase',
+				'change_visual',
+				'usePlaceholder',
+				'skip',
+				...(attempt.candidateId ? ['choose_asset'] : []),
+			],
 		})
 		return attempt
 	})
@@ -647,17 +644,6 @@ export function validateFailure(project: DomainProject, b: FailureBinding) {
 		asset.revision !== b.expectedRevision
 	)
 		throw new DomainProjectError('conflict', '素材或失败记录已更新。')
-	if (
-		!hasLocalImageDelivery(project, a, asset.revision) &&
-		(a.status === 'unknown' ||
-			(a.requestKey &&
-				project.database
-					.prepare(
-						"SELECT 1 FROM model_request WHERE request_key=? AND state IN ('requested','accepted','unknown')",
-					)
-					.get(a.requestKey)))
-	)
-		throw new DomainProjectError('conflict', '上次请求尚未核实，不能重新发送。')
 	return a
 }
 export function selectedResolution(project: DomainProject, b: FailureBinding) {
@@ -691,6 +677,13 @@ export function claimFailure(
 ) {
 	const a = validateFailure(project, b)
 	const { claimId = randomUUID(), proposalId, currentAttemptId } = options
+	// 选了处理方式，就不再等上次没拿到结果的请求。
+	if (a.requestKey)
+		project.database
+			.prepare(
+				"UPDATE model_request SET retry_approved_at=? WHERE request_key=? AND state='unknown'",
+			)
+			.run(Date.now(), a.requestKey)
 	// 保存这次失效的改画面提案，迟到的批准和回执查询都不能按“同图最近一次”倒推。
 	const proposal =
 		proposalId ??

@@ -7,7 +7,6 @@ import {
 	type ReactNode,
 	type RefObject,
 	useEffect,
-	useId,
 	useRef,
 	useState,
 } from 'react'
@@ -20,7 +19,6 @@ import { useCachedQuery } from '../../hooks/useCachedQuery'
 import {
 	Button,
 	Card,
-	ConfirmDialog,
 	CREW_ROLE_META,
 	EmptyState,
 	ErrorNotice,
@@ -77,10 +75,8 @@ function QueueRow({
 	const { t } = useTranslation('queue')
 	const [info, setInfo] = useState<CrewOverviewDto>()
 	const [chapters, showChapters] = useState(false)
-	const [confirm, setConfirm] = useState<string>()
 	const [error, setError] = useState<HumanizedError>()
 	const { workId, state, reason } = row
-	const requestId = useId()
 	useEffect(() => {
 		let current = true
 		queueCommand('crew.overview', { workId: row.workId }).then(
@@ -111,9 +107,11 @@ function QueueRow({
 		selected &&
 		target.requestKey !== null &&
 		!unknown.some((item) => item.requestKey === target.requestKey)
-	const reviewKey = staleTarget
-		? undefined
-		: (target.requestKey ?? unknown[0]?.requestKey)
+	const reviewKey = unknown.find(
+		({ requestKey, requestKind }) =>
+			requestKind === 'text' &&
+			(target.requestKey === null || target.requestKey === requestKey),
+	)?.requestKey
 	const locateWork =
 		selected && !reviewKey ? { ref: target.work, tabIndex: -1 } : undefined
 	const label = {
@@ -177,107 +175,32 @@ function QueueRow({
 			{staleTarget && (
 				<ErrorNotice error={{ message: t('这条请求已不再待处理。') }} />
 			)}
-			{unknown.map(
-				(
-					{
-						executionId,
-						requestKey,
-						requestLabel,
-						requestDetail,
-						reason,
-						requestKind,
-					},
-					index,
-				) => {
-					const text = requestKind === 'text'
-					const unbound = reason === 'unbound_image'
-					const warning = text
-						? t(
-								'继续会保留已完成的工作，仅重发未交付的文字请求，可能产生额外用量。',
-							)
-						: unbound
-							? t(
-									'未找到原制作任务。确认后只解除这张图的重试限制，不会自动重发。再次绘制可能重复计费。',
-								)
-							: reason === 'no_receipt'
-								? t('没有可查询的供应方凭据。重发请求可能重复计费。')
-								: t('请先核对服务商记录；确认重发可能重复计费。')
-					const descriptionId = `${requestId}-${index}`
-					const subject = [
-						title,
-						display(requestLabel),
-						unknown.length > 1 &&
-							t('第 {{number}} 次请求', { number: index + 1 }),
-					]
-						.filter(Boolean)
-						.join(' · ')
-					return (
-						<div
-							key={requestKey}
-							className={styles.request}
-							data-testid="queue-unknown"
-						>
-							<span className={styles.warn} id={descriptionId}>
-								{requestDetail
-									? [
-											unknown.length > 1 ? subject : display(requestLabel),
-											requestDetail,
-										]
-											.filter(Boolean)
-											.join(' · ')
-									: `${text ? warning : t('请求结果不明')} · ${subject}`}
-							</span>
+			{unknown.map((ref) => {
+				const { executionId, requestKey, requestKind } = ref
+				const text = requestKind === 'text'
+				return (
+					<div
+						key={requestKey}
+						className={styles.request}
+						data-testid="queue-unknown"
+					>
+						<span className={styles.warn}>
+							{[
+								display(ref.requestLabel),
+								ref.requestDetail ?? (text ? t('回复中断') : t('没有拿到结果')),
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+						{text && (
 							<Button
 								ref={
 									selected && reviewKey === requestKey
 										? target.button
 										: undefined
 								}
-								aria-describedby={descriptionId}
 								disabled={busy}
-								onClick={() => {
-									if (text)
-										run(() =>
-											queueCommand('crew.request.retry', {
-												workId,
-												executionId,
-												requestKey,
-											}),
-										)
-									else setConfirm(requestKey)
-								}}
-							>
-								{text
-									? t('继续文字请求')
-									: unbound
-										? t('核对并解锁')
-										: t('核对并重试')}
-							</Button>
-							<ConfirmDialog
-								open={confirm === requestKey}
-								title={
-									unbound
-										? t('确认解除这张图的重试限制？')
-										: t('确认重试这次请求？')
-								}
-								message={
-									<>
-										{subject}
-										<br />
-										{warning}
-										{stopped && !unbound && (
-											<>
-												<br />
-												{t('继续制作后执行')}
-											</>
-										)}
-									</>
-								}
-								confirmLabel={unbound ? t('确认解锁') : t('确认重试')}
-								busy={busy}
-								onCancel={() => setConfirm(undefined)}
-								onConfirm={() => {
-									setConfirm(undefined)
+								onClick={() =>
 									run(() =>
 										queueCommand('crew.request.retry', {
 											workId,
@@ -285,12 +208,14 @@ function QueueRow({
 											requestKey,
 										}),
 									)
-								}}
-							/>
-						</div>
-					)
-				},
-			)}
+								}
+							>
+								{t('继续这条回复')}
+							</Button>
+						)}
+					</div>
+				)
+			})}
 			{chapters && info && (
 				<QueueChapters
 					row={row}
@@ -422,7 +347,7 @@ function QueueRow({
 						onClick={() => run(() => queueCommand('crew.stop', { workId }))}
 					/>
 				)}
-				{row.resumeAction ? (
+				{row.canResume ? (
 					<Button
 						icon={Play}
 						disabled={busy}
@@ -444,9 +369,9 @@ function QueueRow({
 							})
 						}
 					>
-						{row.resumeAction === 'others' ? t('继续其他任务') : t('继续制作')}
+						{t('继续制作')}
 					</Button>
-				) : unknown.length ? null : state === 'queued' && row.eligible ? (
+				) : state === 'queued' && row.eligible ? (
 					<>
 						{canMoveNext && (
 							<Button

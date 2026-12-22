@@ -200,7 +200,7 @@ export async function defaultInspectAsset(
 			return {
 				approved: false,
 				requestUncertain: true,
-				feedback: '美术验收请求结果尚未核实。',
+				feedback: '美术监修的回复中断了。',
 			}
 		}
 		const assistantText = extractTextFromAssistantMessage(
@@ -221,7 +221,7 @@ export async function defaultInspectAsset(
 			return {
 				approved: false,
 				requestUncertain: true,
-				feedback: '美术验收请求结果尚未核实。',
+				feedback: '美术监修的回复中断了。',
 			}
 		}
 		return {

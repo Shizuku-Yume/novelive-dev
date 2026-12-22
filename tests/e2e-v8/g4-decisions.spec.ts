@@ -628,7 +628,7 @@ test('G4 75 · 试玩卡批准当前发布，章节就绪指定章，作品完�
 	)
 })
 
-test('F23 · 制作中断指向本作待核对请求的会话卡，查看队列不重发', async () => {
+test('F23 · 停在出图时，从会话卡点继续就重画这一张', async () => {
 	await onStudio(
 		test.info(),
 		async (page, { workId }) => {
@@ -664,24 +664,21 @@ test('F23 · 制作中断指向本作待核对请求的会话卡，查看队列�
 				const panel = page.getByTestId('shell-session')
 				const action = panel
 					.locator(`[data-item-id="${request.itemId}"]`)
-					.getByRole('button', { name: '去制作队列' })
+					.getByRole('button', { name: '继续制作' })
 				await expect(action).toBeInViewport({ ratio: 1 })
-				await action.click()
-				await expect(
-					page
-						.getByTestId('queue-unknown')
-						.getByRole('button', { name: '核对并重试' }),
-				).toBeVisible()
-				await expect(page.getByTestId('shell-session')).toHaveCount(0)
-				expect(
-					await page.evaluate(() =>
-						Object.fromEntries(
-							new URLSearchParams(location.hash.split('?')[1]),
-						),
-					),
-				).toEqual({ workId, requestKey: ref.requestKey })
-				await expect(page.getByRole('dialog')).toHaveCount(0)
 				expect(server.requests).toHaveLength(count)
+				server.holdNextImages(true)
+				await action.click()
+				await server.waitForHeldImage(50_000)
+				expect(
+					(
+						await callCreator(page, 'crew.item', {
+							workId,
+							itemId: request.itemId,
+						})
+					).status,
+				).toBe('resolved')
+				await expect(page.getByRole('dialog')).toHaveCount(0)
 			} finally {
 				server.releaseHeldImages()
 				await server.close()

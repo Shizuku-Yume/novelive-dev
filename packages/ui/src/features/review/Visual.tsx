@@ -4,10 +4,12 @@ import type {
 	StyleDto,
 	WorkStyleReference,
 } from '@novelive/creator/contract'
+import { lookName } from '@novelive/format/model'
 import {
 	BookmarkPlus,
 	Brush,
 	Check,
+	CheckCheck,
 	MessageCircle,
 	Pencil,
 	Plus,
@@ -172,7 +174,7 @@ export function Visual(props: VisualProps) {
 			owner,
 			outfit,
 			gate,
-			label: [owner?.name ?? t('角色立绘'), outfit?.description]
+			label: [owner?.name ?? t('角色立绘'), outfit && lookName(outfit)]
 				.filter(Boolean)
 				.join(' · '),
 		}
@@ -262,10 +264,10 @@ export function Visual(props: VisualProps) {
 									{info.owner?.name ?? t('角色立绘')}
 								</strong>
 								<span className={s.lookSummary}>
-									{info.outfit?.description && (
+									{info.outfit && (
 										<>
 											<span className={s.choiceTitle}>
-												{info.outfit.description}
+												{lookName(info.outfit)}
 											</span>{' '}
 											·{' '}
 										</>
@@ -333,6 +335,12 @@ function VisualPart({
 	const asset = book.assets.find((a) => a.assetId === assetId)
 	const ref =
 		!revisit && part?.status === 'ready' ? part.decisionRef : undefined
+	const waiting =
+		style || revisit
+			? []
+			: (data.canvas.requiredParts?.filter(
+					(p) => p.kind === 'outfit' && p.status === 'ready',
+				) ?? [])
 	const revision = asset?.revision ?? 0
 	const { rows: assetCandidates } = useCandidates(
 		workId,
@@ -438,14 +446,41 @@ function VisualPart({
 					? { assetId, candidateId: candidate, styleRef: part?.styleRef }
 					: undefined,
 			)
-			if (
-				style ||
-				data.canvas.requiredParts?.every(
-					(p) => p.status !== 'ready' || p === part,
+			const next = waiting.find((p) => p !== part)?.decisionRef
+			if (next)
+				navigate('/review/characters', {
+					replace: true,
+					state: { review: next },
+				})
+			else back()
+		})
+	}
+	// 每套造型沿用各自页面里已选的候选，没动过的取推荐的第一张。
+	function acceptAll() {
+		void draft.run(async () => {
+			await draft.flush()
+			for (const p of waiting) {
+				if (!p.decisionRef) continue
+				const id = p.target.id
+				const saved = await call('crew.draft.get', {
+					workId,
+					kind: 'review',
+					ownerId: id,
+					baseRevision:
+						book.assets.find((a) => a.assetId === id)?.revision ?? 0,
+					partId: p.partId,
+				})
+				const candidateId =
+					saved.draft?.content.visual?.candidateId ??
+					p.candidates.find((c) => c.cachePath)?.candidateId
+				await resolve(
+					p.decisionRef,
+					candidateId
+						? { assetId: id, candidateId, styleRef: p.styleRef }
+						: undefined,
 				)
-			)
-				back()
-			else refresh()
+			}
+			back()
 		})
 	}
 	function feedback() {
@@ -525,14 +560,25 @@ function VisualPart({
 								</Button>
 							)
 						) : (
-							<Button
-								variant="primary"
-								icon={Check}
-								disabled={!ready || !ref || part?.status !== 'ready'}
-								onClick={accept}
-							>
-								{style ? t('确认画风') : t('采用造型')}
-							</Button>
+							<>
+								{waiting.length > 1 && (
+									<Button
+										icon={CheckCheck}
+										disabled={!ready}
+										onClick={acceptAll}
+									>
+										{t('全部采用（{{count}}）', { count: waiting.length })}
+									</Button>
+								)}
+								<Button
+									variant="primary"
+									icon={Check}
+									disabled={!ready || !ref || part?.status !== 'ready'}
+									onClick={accept}
+								>
+									{style ? t('确认画风') : t('采用造型')}
+								</Button>
+							</>
 						)}
 					</div>
 				)

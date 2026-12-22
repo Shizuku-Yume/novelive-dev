@@ -88,28 +88,6 @@ function DecisionResult({
 		<div data-testid="receipt">
 			<DecisionHistory result={result} proposal={proposal} />
 			{held && <div>{t('继续制作后执行')}</div>}
-			{result.status === 'unknown' && (
-				<Button
-					onClick={() => {
-						const unknown = entry?.resumeRefs.filter(
-							(ref) =>
-								ref.resultUnknown &&
-								result.executionIds.includes(ref.executionId),
-						)
-						const requestKey =
-							unknown?.length === 1 ? unknown[0].requestKey : undefined
-						closeWork(workId)
-						go(
-							'/queue?' +
-								new URLSearchParams(
-									requestKey ? { workId, requestKey } : { workId },
-								),
-						)
-					}}
-				>
-					{t('去制作队列', { ns: 'studio' })}
-				</Button>
-			)}
 			<Button
 				variant="ghost"
 				onClick={() => {
@@ -380,7 +358,7 @@ function Proposal({
 			detail={display(proposal.summary)}
 			status={
 				result?.status === 'unknown'
-					? [choice, t('结果不明')].filter(Boolean).join(' · ')
+					? [choice, t('没拿到结果')].filter(Boolean).join(' · ')
 					: (choice ?? statuses[proposal.status])
 			}
 			statusTone={statusTone}
@@ -534,6 +512,20 @@ export function Timeline({
 				(e.card?.error?.execution?.executionId ?? e.executionId) ===
 					currentExecution,
 		)
+	const resumeProduction = async (chapterId?: string) => {
+		const result = await call('crew.resume', { workId, chapterId })
+		if (!result.resumed) {
+			const reason = result.queue.entries.find(
+				(row) => row.workId === workId,
+			)?.reason
+			throw {
+				code: 'invalid_config',
+				message: reason
+					? display(reason)
+					: t('未能继续制作，请检查此步骤的待办或当前状态。'),
+			}
+		}
+	}
 	const retrySession = () =>
 		run(async () => {
 			if (tailEntryId)
@@ -811,29 +803,25 @@ export function Timeline({
 						item.sourceKind === 'interruption' || item.sourceKind === 'request',
 				))
 		const requestKeys = attached.flatMap((item) =>
-			item.sourceKind === 'request'
-				? [item.sourceId]
-				: item.ownerRoute.requestKey
-					? [item.ownerRoute.requestKey]
-					: [],
+			item.sourceKind === 'request' ? [item.sourceId] : [],
 		)
 		const queueRef =
 			queueEntry?.resumeRefs.find(
 				(ref) =>
 					ref.requestKey !== undefined && requestKeys.includes(ref.requestKey),
 			) ?? queueEntry?.resumeRefs.find((ref) => ref.executionId === executionId)
-		const blocked = Boolean(
-			queueRef?.resultUnknown || err?.actions.includes('verify_delivery'),
-		)
 		const textRequest =
-			blocked && queueRef?.requestKind === 'text' && queueRef.requestKey
+			queueRef?.resultUnknown &&
+			queueRef.requestKind === 'text' &&
+			queueRef.requestKey
 				? { requestKey: queueRef.requestKey, executionId: queueRef.executionId }
 				: undefined
 		const production =
-			attached.some((item) => item.sourceKind === 'interruption') ||
-			(Boolean(queueRef) &&
-				!queueRef?.requestKey &&
-				queueEntry?.productionRequested === true)
+			attached.some(
+				(item) =>
+					item.sourceKind === 'interruption' || item.sourceKind === 'request',
+			) ||
+			(Boolean(queueRef) && queueEntry?.productionRequested === true)
 		const resumeChapter =
 			queueRef?.chapterId ??
 			attached.find((item) => item.chapterId)?.chapterId ??
@@ -846,36 +834,13 @@ export function Timeline({
 						await call('crew.request.retry', { workId, ...textRequest })
 					})
 			: production
-				? () =>
-						run(async () => {
-							const result = await call('crew.resume', {
-								workId,
-								chapterId: resumeChapter,
-							})
-							if (!result.resumed) {
-								const reason = result.queue.entries.find(
-									(row) => row.workId === workId,
-								)?.reason
-								throw {
-									code: 'invalid_config',
-									message: reason
-										? display(reason)
-										: t('未能继续制作，请检查此步骤的待办或当前状态。'),
-								}
-							}
-						})
+				? () => run(() => resumeProduction(resumeChapter))
 				: canRetry
 					? retrySession
 					: undefined
 		const canContinue =
-			live &&
-			continueWork &&
-			(!blocked || textRequest) &&
-			(production || textRequest || failure?.retry)
+			live && continueWork && (production || textRequest || failure?.retry)
 
-		const failedInput = err?.execution?.taskId
-			? entries.find((e) => e.entryId === err.execution?.taskId)
-			: undefined
 		// Filter bare internal sync entries without user-facing cards or proposals.
 		if (
 			entry.kind === 'sync' &&
@@ -971,11 +936,7 @@ export function Timeline({
 							<div>{display(attached.find((item) => item.impact)?.impact)}</div>
 						)}
 						{textRequest && (
-							<div>
-								{t(
-									'只继续未交付的文字请求，已完成内容会保留。重发可能产生额外用量。',
-								)}
-							</div>
+							<div>{t('只补中断的回复，已完成的内容会保留。')}</div>
 						)}
 						{failure.details && (
 							<Details summary={t('恢复详情')} size="compact">
@@ -1039,14 +1000,6 @@ export function Timeline({
 							</Details>
 						)}
 
-						{blocked && !textRequest && (
-							<Details summary={t('核对本次请求')} size="compact">
-								<div data-execution-id={executionId}>
-									{display(failedInput?.displaySummary ?? failedInput?.text)}
-								</div>
-								{t('交付情况未核实，请先核对服务商记录，避免重复发送。')}
-							</Details>
-						)}
 						<div className={s.actions}>
 							{canContinue && (
 								<Button
@@ -1058,7 +1011,6 @@ export function Timeline({
 								</Button>
 							)}
 							{failure.settings &&
-								(!blocked || textRequest || err?.code === 'auth_failed') &&
 								(err?.actions.includes('switch_model') &&
 								err.code !== 'auth_failed' &&
 								continueWork ? (
@@ -1180,7 +1132,6 @@ export function Timeline({
 							key={item.itemId}
 							item={item}
 							attached={Boolean(content)}
-							verifiedDetails={err?.actions.includes('verify_delivery')}
 						/>
 					))}
 			</div>
@@ -1303,6 +1254,11 @@ export function Timeline({
 												requestKey: item.sourceId,
 											})
 										})
+								: undefined
+						}
+						resumeWork={
+							item.sourceKind === 'request' && !pendingText
+								? () => run(() => resumeProduction(item.chapterId))
 								: undefined
 						}
 						busy={busy}

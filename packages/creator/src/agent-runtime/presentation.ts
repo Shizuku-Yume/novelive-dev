@@ -54,7 +54,6 @@ export interface UiCardAction {
 		| 'switch_model'
 		| 'open_settings'
 		| 'navigate_session'
-		| 'verify_delivery'
 		| 'desensitize_confirm'
 	payload?: Record<string, string>
 }
@@ -253,7 +252,6 @@ const ERROR_ACTION_PRESENTATION: Record<
 	{ label: string; kind: UiCardAction['kind'] }
 > = {
 	retry: { label: '重试', kind: 'primary' },
-	verify_delivery: { label: '核对交付凭据', kind: 'secondary' },
 	switch_model: { label: '更换模型', kind: 'secondary' },
 	open_settings: { label: '前往设置', kind: 'secondary' },
 	desensitize_confirm: { label: '确认降敏调整', kind: 'danger' },
@@ -338,15 +336,13 @@ function toolFailure(
 			`${operation}未完成，请核对目标和输入。`,
 		),
 		suggestion: uncertain
-			? '请先在制作队列核对这张图的交付情况，不要重复发送。'
+			? '继续制作时会重新画这一张。'
 			: card.summary.includes('请')
 				? ''
 				: '请核对操作目标和输入内容后再处理。',
-		actions: uncertain
-			? ['verify_delivery']
-			: card.actions?.some((a) => a.actionType === 'desensitize_confirm')
-				? ['desensitize_confirm']
-				: [],
+		actions: card.actions?.some((a) => a.actionType === 'desensitize_confirm')
+			? ['desensitize_confirm']
+			: [],
 		retryable: false,
 	}
 }

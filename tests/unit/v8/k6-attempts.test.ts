@@ -393,7 +393,7 @@ it('S39：批准改画面与普通重试共用一个失败回执，改写措辞�
 	)
 })
 
-it('S38：请求已受理而回执不明，重启与显式点击均不得再次发图', async () => {
+it('S38：请求已受理而没有结果，重启不重发，选「重试」立即重画', async () => {
 	let images: string[] = []
 	await replayScenario(
 		async (h, p) => {
@@ -407,7 +407,7 @@ it('S38：请求已受理而回执不明，重启与显式点击均不得再次�
 				status: 'unknown',
 				providerRef: 'pending-remote',
 			})
-			expect(item.actions).toEqual(['verify'])
+			expect(item.actions).toContain('same')
 			assert(a.requestKey, '待核实的远端请求必须有本地关联键')
 			expect(
 				p.database
@@ -416,18 +416,16 @@ it('S38：请求已受理而回执不明，重启与显式点击均不得再次�
 			).toBe('unknown')
 			const calls = h.requests.length
 			await h.restart()
-			await expect(
-				h.call('workflow.asset.retry', { ...binding, mode: 'same' }),
-			).rejects.toThrow()
-			await h.idle()
 			expect(h.requests).toHaveLength(calls)
-			expect(images).toHaveLength(1)
-			expect(
-				p.database.prepare('SELECT count(*) n FROM asset_resolution').get()?.n,
-			).toBe(0)
+			await h.call('workflow.asset.retry', { ...binding, mode: 'same' })
+			await h.idle()
+			expect(images).toHaveLength(2)
+			expect(p.store.getAsset(workId, 'cg-storm')?.status).toBe('drawn')
 		},
 		(p, _b, mode) => {
-			const transport = artTransport(p, mode, () => 'unknown')
+			const transport = artTransport(p, mode, () =>
+				images.length === 1 ? 'unknown' : 'draw',
+			)
 			images = transport.requests
 			return { ...transport, offlineTurn: assistant }
 		},
@@ -819,7 +817,7 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 	)
 })
 
-it('G2 B1：画师复用手动会话，停止后的未知图片请求也不能再发', async () => {
+it('G2 B1：画师复用手动会话，停止后点继续会重画没有结果的图', async () => {
 	let entered = Promise.withResolvers<void>(),
 		release = Promise.withResolvers<void>()
 	let images: string[] = []
@@ -853,16 +851,20 @@ it('G2 B1：画师复用手动会话，停止后的未知图片请求也不能�
 			await stopping
 			expect(images).toHaveLength(1)
 			await h.restart()
+			expect(images).toHaveLength(1)
 			await h.call('crew.resume', { workId })
 			await h.idle()
-			expect(images).toHaveLength(1)
+			expect(images).toHaveLength(2)
 			expect(
 				p.database
 					.prepare(
 						'SELECT r.state,e.session_id FROM model_request r JOIN task_execution e USING(execution_id) WHERE r.target_id=?',
 					)
 					.all(assetId),
-			).toEqual([{ state: 'unknown', session_id: session.sessionId }])
+			).toEqual([
+				{ state: 'unknown', session_id: session.sessionId },
+				{ state: 'delivered', session_id: session.sessionId },
+			])
 		},
 		(p, _b, mode) => {
 			entered = Promise.withResolvers<void>()

@@ -25,7 +25,15 @@ export const paragraphRefSchema = obj(
 	open,
 )
 const voiceSample = obj({ paragraphId, quote: str() }, open)
-const shape = obj({ id: entityId, description: str() }, open)
+// `name` 是给人看的短名（「运动服」），`description` 是给画师看的完整描述。
+const shape = obj({ id: entityId, name: opt(str()), description: str() }, open)
+
+/** 造型、表情、地点变体的展示名。旧条目没有短名时，取描述的第一小句。 */
+export function lookName(look: { name?: string; description?: string }) {
+	if (look.name?.trim()) return look.name.trim()
+	const text = look.description?.split(/[，。；、,;.\n]/u)[0].trim() ?? ''
+	return text.length > 14 ? `${text.slice(0, 13)}…` : text
+}
 const reference = obj({ path: str(), description: str() }, open)
 const gender = oneOf(['male', 'female'])
 const age = oneOf(['child', 'teen', 'adult', 'elder'])
@@ -82,7 +90,12 @@ const characterFields = {
 	costumes: opt(
 		arr(
 			obj(
-				{ id: entityId, description: str(), fromChapter: opt(entityId) },
+				{
+					id: entityId,
+					name: opt(str()),
+					description: str(),
+					fromChapter: opt(entityId),
+				},
 				open,
 			),
 		),

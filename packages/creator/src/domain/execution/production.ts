@@ -236,7 +236,7 @@ export function assessTasks(
 		if (unknown.length || image) {
 			if (image) blockingItemIds.add(image)
 			for (const r of unknown) blockingItemIds.add(r.row.requestKey)
-			reason = '模型结果不明，请先核对交付凭据。'
+			reason = '有请求没拿到结果，继续制作会重新发送。'
 			continue
 		}
 		const deps = JSON.parse(row.dependencies) as string[]
@@ -390,7 +390,6 @@ export function queueEntry(
 	const {
 		state: s,
 		runnable,
-		resumable,
 		preempted,
 		activeTaskIds,
 		blockingItemIds,
@@ -419,7 +418,7 @@ export function queueEntry(
 	const detail = s.manualStop
 		? (s.reason ?? '已停止')
 		: unknown
-			? '模型结果不明，请核实或明确重试。'
+			? '有画面没拿到结果，继续制作会重新画。'
 			: s.resumeRequired
 				? (s.reason ?? '制作中断，请继续制作。')
 				: reason
@@ -434,9 +433,7 @@ export function queueEntry(
 		state,
 		revision: s.revision,
 		resumeRequired: Boolean(s.resumeRequired),
-		...((s.manualStop || s.resumeRequired) && (!unknown || resumable)
-			? { resumeAction: unknown ? 'others' : 'all' }
-			: {}),
+		canResume: Boolean(s.manualStop || s.resumeRequired || unknown),
 		productionRequested: Boolean(s.productionRequested),
 		activeTaskIds,
 		blockingItemIds,

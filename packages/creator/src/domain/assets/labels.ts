@@ -1,4 +1,4 @@
-import { headingNumber } from '@novelive/format/model'
+import { headingNumber, lookName } from '@novelive/format/model'
 /**
  * 创作者可见的美术资产/章节等内部标识的展示名解析。
  * 卡片标题、摘要、字段与时间线文案一律使用这里的中文标签，
@@ -149,13 +149,13 @@ export function assetCardLabelNamesFromBible(bible: {
 	character: readonly {
 		id: string
 		name?: string
-		costumes?: readonly { id: string; description?: string }[]
-		expressions?: readonly { id: string; description?: string }[]
+		costumes?: readonly { id: string; name?: string; description?: string }[]
+		expressions?: readonly { id: string; name?: string; description?: string }[]
 	}[]
 	location: readonly {
 		id: string
 		name?: string
-		variants?: readonly { id: string; description?: string }[]
+		variants?: readonly { id: string; name?: string; description?: string }[]
 	}[]
 }): AssetCardLabelNames {
 	const characters: Record<string, string> = {}
@@ -168,14 +168,10 @@ export function assetCardLabelNamesFromBible(bible: {
 			characters[character.id] = character.name
 		}
 		for (const costume of character.costumes ?? []) {
-			if (costume.description) {
-				costumes[`${character.id}/${costume.id}`] = costume.description
-			}
+			costumes[`${character.id}/${costume.id}`] = lookName(costume)
 		}
 		for (const expression of character.expressions ?? []) {
-			if (expression.description) {
-				expressions[`${character.id}/${expression.id}`] = expression.description
-			}
+			expressions[`${character.id}/${expression.id}`] = lookName(expression)
 		}
 	}
 	for (const location of bible.location) {
@@ -183,9 +179,7 @@ export function assetCardLabelNamesFromBible(bible: {
 			locations[location.id] = location.name
 		}
 		for (const variant of location.variants ?? []) {
-			if (variant.description) {
-				variants[`${location.id}/${variant.id}`] = variant.description
-			}
+			variants[`${location.id}/${variant.id}`] = lookName(variant)
 		}
 	}
 	return { characters, costumes, expressions, locations, variants }

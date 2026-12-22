@@ -183,7 +183,7 @@ it.each(['原步骤', '已交付的画师子执行', '旧工程缺少父标记',
 					resumeRequired: true,
 					resumeRefs: [point],
 				})
-				expect(restored?.resumeAction).toBeUndefined()
+				expect(restored?.canResume).toBe(true)
 				expect(
 					await h.call('crew.item', { workId, itemId: point.requestKey }),
 				).toMatchObject({
@@ -193,7 +193,6 @@ it.each(['原步骤', '已交付的画师子执行', '旧工程缺少父标记',
 					target: { id: point.executionId },
 				})
 				const sent = h.requests.length
-				expect((await h.call('crew.resume', { workId })).resumed).toBe(false)
 				await h.call('crew.prioritize', { workId, preemptActive: true })
 				await h.idle()
 				expect(store.get(parent).status).toBe('interrupted')
@@ -331,53 +330,20 @@ it('F2：同一制作的两个未知请求逐个核对，释放一条不能提�
 	})
 })
 
-it('F2：孤图在无排队记录的重启作品也可核对，只解除原图限制，不捏造制作任务', async () => {
+it('F2：没有制作任务的图断了，不进队列，也不拦下一次绘制', async () => {
 	await replayScenario(async (h, p) => {
-		expect((await h.call('crew.queue', {})).entries).toHaveLength(0)
-		const requests = ['cg-bridge', 'cg-garden'].map((targetId) => {
-			const request = startModelRequest(p, {
-				workId,
-				targetId,
-				inputRef: { assetId: targetId, upstreamResultRefs: [] },
-			})
-			request.interrupt('断网')
-			return {
-				workId,
-				requestKey: request.requestKey,
-				executionId: request.executionId,
-			}
-		})
-		const live = await h.call('crew.queue', {})
-		expect(live.entries[0].resumeRefs).toHaveLength(2)
-		const queue = await h.restart()
-		expect(queue.entries[0]).toMatchObject({
-			productionRequested: false,
-			eligible: false,
-			resumeRefs: requests.map(({ requestKey }) => ({
-				requestKey,
-				reason: 'unbound_image',
-			})),
-		})
-		expect((await h.call('crew.resume', { workId })).resumed).toBe(false)
-		await h.call('crew.prioritize', { workId, preemptActive: true })
-		await h.call('crew.request.retry', requests[1])
-		expect(unverifiedImageRequests(p, workId)).toEqual(
-			new Map([['cg-bridge', requests[0].requestKey]]),
-		)
-		await h.restart()
-		expect(
-			p.database
-				.prepare(
-					'SELECT task_kind FROM task_execution WHERE task_kind IS NOT NULL',
-				)
-				.all(),
-		).toHaveLength(0)
-		expect(h.requests).toHaveLength(0)
-		await expect(h.call('crew.request.retry', requests[1])).rejects.toThrow()
+		startModelRequest(p, {
+			workId,
+			targetId: 'cg-bridge',
+			inputRef: { assetId: 'cg-bridge', upstreamResultRefs: [] },
+		}).interrupt('断网')
+		expect((await h.restart()).entries).toHaveLength(0)
+		expect(unverifiedImageRequests(p, workId).size).toBe(0)
+		expect((await h.call('crew.items', { workId })).items).toEqual([])
 	})
 })
 
-it('F2：批准一次后再断网，新图有新请求身份；继续、重启和旧授权都不能再派发', async () => {
+it('F2：批准一次后再断网，新图有新请求身份；重启和旧授权不再派发，点继续再画一次', async () => {
 	let images: string[] = []
 	await replayScenario(
 		async (h, p) => {
@@ -399,10 +365,10 @@ it('F2：批准一次后再断网，新图有新请求身份；继续、重启�
 			).toBe(before.executionId)
 			await expect(h.call('crew.request.retry', first)).rejects.toThrow()
 			await h.restart()
-			expect((await h.call('crew.resume', { workId })).resumed).toBe(false)
-			const queue = await h.idle()
-			expect(queue.entries[0].resumeRefs).toEqual([again])
 			expect(images).toHaveLength(2)
+			expect((await h.call('crew.resume', { workId })).resumed).toBe(true)
+			await h.idle()
+			expect(images).toHaveLength(3)
 		},
 		(p, _, mode) => {
 			const transport = artTransport(p, mode, () => 'unknown')
@@ -431,7 +397,7 @@ it('F2：同作其他章先中断，确认只接续请求所属制作，不放�
 		)
 		request.interrupt('断网')
 		const first = await h.restart()
-		expect(first.entries[0].resumeAction).toBe('others')
+		expect(first.entries[0].canResume).toBe(true)
 		await h.call('crew.request.retry', {
 			workId,
 			requestKey: request.requestKey,

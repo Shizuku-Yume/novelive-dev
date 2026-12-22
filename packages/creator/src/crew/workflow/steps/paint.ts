@@ -201,7 +201,7 @@ export async function defaultPaintAsset(
 				return {
 					ok: false,
 					requestUncertain: true,
-					errorMessage: paintReason(details) ?? '图片请求结果尚未核实。',
+					errorMessage: paintReason(details) ?? '没有拿到绘制结果。',
 				}
 			}
 			if (
@@ -264,7 +264,7 @@ export async function defaultPaintAsset(
 			return {
 				ok: false,
 				requestUncertain: true,
-				errorMessage: '画师请求结果尚未核实。',
+				errorMessage: '画师的回复中断了。',
 			}
 		}
 
@@ -281,7 +281,7 @@ export async function defaultPaintAsset(
 			return {
 				ok: false,
 				requestUncertain: true,
-				errorMessage: '画师请求结果尚未核实。',
+				errorMessage: '画师的回复中断了。',
 			}
 		}
 		return {
@@ -379,7 +379,7 @@ export async function runSingleAsset(
 	}
 	if (a.status !== 'queued' && !resume) {
 		if (a.status === 'painting' || a.status === 'inspecting')
-			failAttempt(project, a, '绘制结果尚未核实。', 'unknown')
+			failAttempt(project, a, '没有拿到绘制结果。', 'unknown')
 		return {
 			status: 'needs_attention',
 			disposition: 'not_dispatched',
@@ -650,7 +650,7 @@ export async function runStyleVisualPaint(
 
 	if (unverifiedImageRequests(ctx.project, workId).has(styleId)) {
 		requestUncertain = true
-		errorMessage ??= '主视觉图片请求结果尚未核实，请在确认后再处理。'
+		errorMessage ??= '主视觉没有拿到结果，继续制作会重新画。'
 	}
 
 	return {

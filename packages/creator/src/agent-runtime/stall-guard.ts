@@ -429,7 +429,7 @@ export function wrapStreamWithStallGuard(
 						code: 'model_stream_idle',
 						title: '模型响应超时',
 						message: `连续${duration}未收到${idleProgress[phase]}，已中止本次请求。`,
-						suggestion: '请先核对服务商记录和用量，再决定是否重新生成。',
+						suggestion: '可以直接继续；重新生成会多用一次额度。',
 						actions: ['retry', 'switch_model'],
 						retryable: true,
 						details: { idleTimeoutMs, phase },

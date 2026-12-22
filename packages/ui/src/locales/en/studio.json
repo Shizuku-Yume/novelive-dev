@@ -74,7 +74,6 @@
 	"素材出错": "Asset errors",
 	"完整作品设置": "All work settings",
 	"去制作队列": "Go to queue",
-	"请求结果不明，请在制作队列核对。": "Request outcome unknown. Check the production queue.",
 	"卷大纲与资料整理": "Organizing outline and references",
 	"首章视觉与画风定调": "Setting the first chapter’s art direction",
 	"第一章试玩验收": "Reviewing the first chapter playtest",
@@ -95,5 +94,7 @@
 	"查看审稿要求，应用本章修改后再复审。": "Check the reviewer’s notes, then apply your edits before resuming review.",
 	"请先应用实际修改，再继续复审。": "Apply the changes before resuming review.",
 	"继续复审": "Resume review",
-	"已刷新作品设置，并保留你的输入。核对后再保存。": "Work settings refreshed. Your input was kept. Review the settings and save again."
+	"已刷新作品设置，并保留你的输入。核对后再保存。": "Work settings refreshed. Your input was kept. Review the settings and save again.",
+	"有一条回复中断了，已完成的内容会保留。": "A reply was interrupted. Finished work is kept.",
+	"{{count}} 张图没拿到结果，继续制作会重新画。": "Images without a result: {{count}}. Continue production to redraw them."
 }

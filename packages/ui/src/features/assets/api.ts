@@ -1,4 +1,5 @@
 import type { CommandOutput, CrewItem } from '@novelive/creator/contract'
+import { lookName } from '@novelive/format/model'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useJob } from '../../hooks/useJob'
@@ -88,12 +89,13 @@ export function useLabels(data: PictureData) {
 		const [base, look, pose] = id.split('/')
 		const owner = book.bible.character.find((c) => c.id === base)
 		const place = book.bible.location.find((c) => c.id === base)
-		const detail =
-			owner?.costumes?.find((c) => c.id === look)?.description ??
-			place?.variants?.find((v) => v.id === look)?.description
+		const variant =
+			owner?.costumes?.find((c) => c.id === look) ??
+			place?.variants?.find((v) => v.id === look)
+		const detail = variant && lookName(variant)
 		const expression =
 			kind === 'expression'
-				? owner?.expressions?.find((x) => x.id === pose)?.description
+				? lookName(owner?.expressions?.find((x) => x.id === pose) ?? {})
 				: undefined
 		const num =
 			targets
@@ -102,7 +104,7 @@ export function useLabels(data: PictureData) {
 		return [
 			owner?.name ?? place?.name,
 			detail,
-			expression ?? kinds[kind ?? ''] ?? t('画面'),
+			(expression || kinds[kind ?? '']) ?? t('画面'),
 			num > 1 ? num : undefined,
 		]
 			.filter(Boolean)

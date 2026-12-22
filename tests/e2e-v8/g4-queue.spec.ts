@@ -80,7 +80,7 @@ test('G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源
 					.poll(() => entry())
 					.toMatchObject({
 						manualStop: true,
-						resumeAction: 'all',
+						canResume: true,
 						eligible: false,
 						resumeRefs: [],
 						activeTaskIds: [],
@@ -198,89 +198,35 @@ test('G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源
 					requestKey: expect.any(String),
 					resultUnknown: true,
 				})
-				expect((await entry()).resumeAction).toBeUndefined()
 				const count = server.requests.length
 				server.releaseHeldImages()
 				const unknown = first.getByTestId('queue-unknown')
 				await expect(unknown).toHaveCount(1)
+				await expect(unknown).toContainText('主视觉')
 				await expect(unknown).not.toContainText(request.executionId)
 				await expect(unknown).not.toContainText(itemId)
 				await expect(
 					first.getByRole('button', { name: '继续制作' }),
-				).toHaveCount(0)
+				).toBeVisible()
 				await page.getByTestId('open-studio').click()
-				await expect(page.getByTestId('studio-unknown')).toBeVisible()
-				await expect(button('核对并重试')).toHaveCount(0)
-				await button('去制作队列').click()
-				const review = unknown.getByRole('button', { name: '核对并重试' })
-				await expect(unknown).toContainText('主视觉')
-				// F2/F11：从制作台的真实 HashRouter 路由定位，不激活重试，也不清除停止。
-				const locate = async (id: string, key?: string) => {
-					const params = new URLSearchParams({ workId: id })
-					if (key) params.set('requestKey', key)
-					const hash = `#/queue?${params.toString()}`
-					await page.evaluate((value) => {
-						window.location.hash = value
-					}, hash)
-					await page.waitForURL((url) => url.hash === hash)
-				}
-				const dialog = page.getByRole('dialog')
-				const before = await queue()
-				await locate(workId, itemId)
-				await expect(review).toBeFocused()
-				await expect(review).toBeInViewport()
-				await expect(dialog).toHaveCount(0)
-				await locate(secondWorkId)
-				await expect(
-					second
-						.locator('[tabindex="-1"]')
-						.filter({ has: button('第二卷 海港灯影') }),
-				).toBeFocused()
-				await locate(workId, 'no-such-request')
-				await expect(first.getByText('这条请求已不再待处理。')).toBeVisible()
-				await expect(review).not.toBeFocused()
-				await expect(dialog).toHaveCount(0)
-				await locate(workId)
-				await expect(review).toBeFocused()
-				await expect(dialog).toHaveCount(0)
-				expect(await queue()).toEqual(before)
-				expect(server.requests).toHaveLength(count)
-				await review.click()
-				await expect(dialog).toContainText('重复计费')
-				await expect(dialog).toContainText('继续制作后执行')
+				await expect(page.getByTestId('studio-unknown')).toContainText(
+					'1 张图没拿到结果',
+				)
+				await expect(page.getByTestId('production-control')).toHaveText(
+					'继续制作',
+				)
+				await button('打开制作队列').click()
 				await shot('g4-unknown')
-				await dialog.getByRole('button', { name: '取消' }).click()
-				await expect(dialog).toHaveCount(0)
-				expect((await entry()).resumeRefs).toContainEqual(request)
-				expect((await getRequest()).status).toBe('open')
 				expect(server.requests).toHaveLength(count)
-				await unknown.getByRole('button', { name: '核对并重试' }).click()
-				await dialog.getByRole('button', { name: '确认重试' }).click()
-				await expect(unknown).toHaveCount(0)
-				expect((await getRequest()).status).toBe('resolved')
-				await locate(workId, itemId)
-				await expect(first.getByText('这条请求已不再待处理。')).toBeVisible()
-				await expect(dialog).toHaveCount(0)
-				expect(server.requests).toHaveLength(count)
-				await locate(workId)
 				const held = await entry()
 				expect(held).toMatchObject({
 					manualStop: true,
-					resumeAction: 'all',
+					canResume: true,
 					eligible: false,
 					state: 'paused',
 					activeTaskIds: [],
 				})
-				expect(
-					held.resumeRefs.some((ref) => ref.requestKey === request.requestKey),
-				).toBe(false)
-				await expect(first).toContainText('继续制作后执行')
-				expect(server.requests).toHaveLength(count)
 				expect((await queue()).activeWorkId).toBeNull()
-				await expect(
-					first.getByRole('button', { name: '继续制作' }),
-				).toBeVisible()
-				await shot('g4-held')
 				const images = () =>
 					server.requests.filter((r) => r.roleHint === 'image')
 				const beforeRetry = images().length
