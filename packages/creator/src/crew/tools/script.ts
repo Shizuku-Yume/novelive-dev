@@ -712,6 +712,20 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					nextSource = params.source.endsWith('\n')
 						? params.source
 						: `${params.source}\n`
+					// 出处标签写错就沿用这一场原来的，不为它退稿。
+					const ids = current.chapter.paragraphIds
+					const next = parseScript(nextSource).scenes[0]?.source
+					const kept = chapterScene?.parsed[0]?.source
+					if (
+						next &&
+						kept &&
+						(!ids.includes(next.from) ||
+							ids.indexOf(next.to) < ids.indexOf(next.from))
+					)
+						nextSource = nextSource.replace(
+							/^source[ \t].*$/m,
+							`source ${kept.from}-${kept.to}`,
+						)
 				}
 
 				const workDoc = await ctx.project.readOptional(

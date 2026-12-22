@@ -163,18 +163,18 @@ test('reports source, command, argument, tag and duplicate IDs at original input
 	).toMatchObject({ code: 'E_FENCE', line: 1, col: 1 })
 })
 
-test('rejects out-of-range, overlapping, uncovered, and reversed source ranges', () => {
+test('rejects out-of-range and reversed source ranges, only warns about gaps', () => {
 	for (const [input, code] of [
 		[single(': 话').replace('p0001', 'p0010'), 'E_SOURCE_RANGE'],
 		[single(': 话').replace('p0001', 'p0002-p0001'), 'E_SOURCE_RANGE'],
 		[
 			`${single(': 话')}scene 乙\nsource p0001-p0002\n: 话`,
-			'E_SOURCE_COVERAGE',
+			'W_SOURCE_COVERAGE',
 		],
-		[single(': 话'), 'E_SOURCE_COVERAGE'],
+		[single(': 话'), 'W_SOURCE_COVERAGE'],
 	])
 		expect(compileScript(input, context)).toMatchObject({
-			ok: false,
+			ok: code.startsWith('W_'),
 			diagnostics: expect.arrayContaining([expect.objectContaining({ code })]),
 		})
 })

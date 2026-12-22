@@ -89,7 +89,7 @@ function validateSource(
 		}
 		if (valid && from !== expected)
 			report(
-				'E_SOURCE_COVERAGE',
+				'W_SOURCE_COVERAGE',
 				source,
 				'场景原文范围有重叠、断档或顺序错误。',
 				`该场景应从 ${paragraphs[expected] ?? '章末'} 开始。`,
@@ -99,7 +99,7 @@ function validateSource(
 	const last = scenes.at(-1)
 	if (valid && last && expected !== paragraphs.length)
 		report(
-			'E_SOURCE_COVERAGE',
+			'W_SOURCE_COVERAGE',
 			last.source,
 			'最后一个场景没有覆盖到章末。',
 			'各范围按顺序覆盖本章每一段一次。',

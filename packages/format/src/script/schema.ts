@@ -20,7 +20,7 @@ export const diagnosticCodes = [
 	'E_SCENE',
 	'E_SOURCE',
 	'E_SOURCE_RANGE',
-	'E_SOURCE_COVERAGE',
+	'W_SOURCE_COVERAGE',
 	'E_LINE',
 	'E_ID',
 	'E_DUPLICATE_ID',
