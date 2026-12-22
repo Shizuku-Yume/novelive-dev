@@ -97,8 +97,11 @@ function QueueRow({
 	const members = info?.roles.filter(
 		({ status, detail }) => status === 'running' && detail,
 	)
+	// 整部作品能继续时，断开的回复跟着「继续制作」接上，不单列。
 	const unknown = row.resumeRefs.flatMap((ref) =>
-		ref.resultUnknown && ref.requestKey
+		ref.resultUnknown &&
+		ref.requestKey &&
+		!(ref.requestKind === 'text' && row.canResume)
 			? [{ ...ref, requestKey: ref.requestKey }]
 			: [],
 	)
@@ -106,7 +109,7 @@ function QueueRow({
 	const staleTarget =
 		selected &&
 		target.requestKey !== null &&
-		!unknown.some((item) => item.requestKey === target.requestKey)
+		!row.resumeRefs.some((ref) => ref.requestKey === target.requestKey)
 	const reviewKey = unknown.find(
 		({ requestKey, requestKind }) =>
 			requestKind === 'text' &&

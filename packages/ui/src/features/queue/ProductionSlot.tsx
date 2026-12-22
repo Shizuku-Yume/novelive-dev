@@ -17,6 +17,8 @@ export function ProductionSlot({ onOpen }: { onOpen: () => void }) {
 	const active = queue?.entries.find(
 		({ workId }) => workId === queue.activeWorkId,
 	)
+	const pending =
+		queue?.entries.filter(({ state }) => state !== 'done').length ?? 0
 	const state = {
 		idle: { label: t('空闲'), icon: Moon },
 		running: { label: t('制作中'), icon: Loader },
@@ -43,9 +45,9 @@ export function ProductionSlot({ onOpen }: { onOpen: () => void }) {
 					{queue && (
 						<span className={styles.detail}>
 							{active?.title ??
-								(queue.entries.length
+								(pending
 									? t('队列中有 {{count}} 部作品', {
-											count: queue.entries.length,
+											count: pending,
 										})
 									: t('没有排队的作品'))}
 						</span>
