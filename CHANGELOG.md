@@ -34,6 +34,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When you clearly ask for a rewrite, restage or redraw, work starts right away without another confirmation card.
 - Adding, splitting or removing lines and switching pictures now shows up in the player right away as long as every picture is available. If a change has to wait, the producer tells you why. Previously only rewording an existing line went live.
 - Ask for a character, place or term to be renamed and it changes across the whole script and story bible in seconds, without rewriting any chapter. A new name in the story bible also shows on the name plate of published chapters and in exports.
+- A character whose name has not been revealed keeps the name the book uses at that point ("the silver-haired girl") on name plates and in narration, until the source gives it. For finished works, tell the producer and that stretch changes in one go.
 - Attach a picture and say "draw her like this", "use this layout" or "in this style": the picture now goes to the image model itself. Previously the producer could see it but the drawing could not use it.
 - Say "not this one" to discard a new picture, or "go back to the one before" to restore any earlier version, including pictures drawn in a previous art style.
 - When a step fails, the crew is told so explicitly and no longer reports it as done.
@@ -134,6 +135,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 你明确要求的重写、重排、重画，说完就开工，不再多点一次确认。
 - 加句、拆句、删句或换画面，只要用到的图都有，播放器里马上就是改后的样子；需要等的，制片会说明原因。以前只有改字词才会直接生效。
 - 让制片给角色、地点或术语改名，全书剧本和设定集几秒内一起换好，不用重写章节。在设定集里改了名字，已发布章节的名牌和导出的作品包也会跟着变。
+- 名字还没揭晓的角色，在原文报出姓名之前一直用当时的叫法（“银发少女”），人物名牌和旁白都不剧透。已经做好的作品跟制片说一声，那一段的叫法会一次换好。
 - 在对话里附一张图，说“照这张画她”“按这个构图”“用这种画法”，图会直接交给绘图模型。以前只有制片看得见，画图时用不上。
 - 说“这张不要”就放弃新图，说“换回之前那张”就能找回以前任何一张，换过画风的旧图也可以。
 - 有步骤没做成时会明确告诉成员，不再把失败说成已经办好。
