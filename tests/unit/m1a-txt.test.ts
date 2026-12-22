@@ -134,7 +134,11 @@ test('bare digits need three hits, highest-hit rule wins, and volumes alone beco
 test('短篇只用数字分节时按节成章，已有章标题时留在正文', () => {
 	const titles = (text: string) =>
 		parseTxt(text).volumes.flatMap((v) => v.chapters.map((c) => c.title))
-	expect(titles('一\n甲。\n二\n乙。\n三\n丙。')).toEqual(['一', '二', '三'])
+	expect(titles('一\n甲。\n二\n乙。\n三\n丙。')).toEqual([
+		'第一章',
+		'第二章',
+		'第三章',
+	])
 	expect(titles('I.\nfirst\nII.\nsecond')).toEqual(['I.', 'II.'])
 	expect(titles('第一章 门\n一\n甲。\n二\n乙。\n三\n丙。')).toEqual([
 		'第一章 门',

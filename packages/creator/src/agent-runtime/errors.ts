@@ -299,6 +299,8 @@ export function classifyLengthLimit(
 export function classifyRuntimeError(
 	error: unknown,
 	receivedText = false,
+	/** 我们没有取消时填 false：供应商正文里的 canceled 是它自己断了。 */
+	cancellable = true,
 ): StructuredRuntimeError {
 	if (error instanceof AgentRuntimeError) {
 		return error.structured
@@ -326,7 +328,10 @@ export function classifyRuntimeError(
 		primaryStatus === 504 ||
 		(!networkCode && TIMEOUT.test(combined))
 
+	// 带状态码就是服务端答复，不是我们取消的。
 	if (
+		cancellable &&
+		primaryStatus === undefined &&
 		!networkCode &&
 		!timedOut &&
 		(info.names.includes('AbortError') ||
@@ -535,7 +540,8 @@ export function classifyRuntimeError(
 
 	if (
 		networkCode ||
-		NETWORK_ERROR_PATTERNS.some((pattern) => pattern.test(combined))
+		NETWORK_ERROR_PATTERNS.some((pattern) => pattern.test(combined)) ||
+		(!cancellable && ABORT_PATTERNS.some((pattern) => pattern.test(combined)))
 	) {
 		return {
 			code: 'network_error',

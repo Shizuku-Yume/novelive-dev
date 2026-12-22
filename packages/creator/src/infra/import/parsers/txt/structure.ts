@@ -315,7 +315,14 @@ export function parseTxt(
 			if (seenChapters.has(title))
 				finding('duplicate-chapter', i, '本卷重复章标题')
 			seenChapters.add(title)
-			current = { title, line: i + 1, body: [] }
+			current = {
+				// 光一个“一”当章名，在界面和对话里都认不出是章。
+				title: /^[一二三四五六七八九十百]+$/.test(title)
+					? `第${title}章`
+					: title,
+				line: i + 1,
+				body: [],
+			}
 			explicitChapter = true
 		} else current.body.push(lines[i])
 	}

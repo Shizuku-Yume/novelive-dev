@@ -463,6 +463,14 @@ it('73 · 429 限流、503 服务故障和断网不可混为一类，额度不�
 			new Error('fetch failed', { cause: { code: 'ECONNRESET' } }),
 		),
 	).toMatchObject({ code: 'network_error', actions: ['retry'] })
+	// 中转站自己断开时也说 canceled，不能当成用户取消而放弃重试。
+	expect(
+		classifyRuntimeError({ status: 502, errorMessage: 'context canceled' }),
+	).toMatchObject({ code: 'service_unavailable', statusCode: 502 })
+	expect(
+		classifyRuntimeError(new Error('stream aborted'), false, false).code,
+	).toBe('network_error')
+	expect(classifyRuntimeError(new Error('aborted')).code).toBe('aborted')
 })
 
 it('73 · 临时故障只在本次回复内重试，耗尽后卡片指向原执行，401 等用户处理', () =>
