@@ -110,6 +110,8 @@ export function imageBatchCost(
 	return null
 }
 
+class EmptyImageResponse extends Error {}
+
 export function imageRenderer(
 	config: ImageConfig,
 	options: ModelOptions,
@@ -282,7 +284,7 @@ function imageRequest(
 			const attempt = dispatches ? `已发送 ${dispatches} 次。` : ''
 			const next =
 				resultUnknown && (stage === 'request' || stage === 'response')
-					? '请先核对服务商记录。'
+					? '重新画会再发一次请求。'
 					: ''
 			const message =
 				stage === 'download'
@@ -290,7 +292,9 @@ function imageRequest(
 					: stage === 'checkpoint'
 						? '图片已返回，但保存本地交付凭据失败。'
 						: stage === 'response' && failure.code === 'internal'
-							? '图片服务已响应，但响应为空或无法解析，未取得可交付图片。'
+							? error instanceof EmptyImageResponse
+								? '图片服务答复了，但没有给出图片。'
+								: '图片传到一半断了，没有收完整。'
 							: `${failure.message.replace(/。$/, '')}${http}。`
 			return {
 				code: stage === 'download' ? 'network' : failure.code,
@@ -433,7 +437,7 @@ function imageRequest(
 					const body = await generation
 					// 服务答复了却没给图，和断线一样补发一次。
 					if (!body?.data?.some((d) => d.b64_json || d.url || 'error' in d))
-						throw new Error('Empty image response')
+						throw new EmptyImageResponse()
 					if (providerRef) options.onAccepted?.(providerRef)
 					break
 				} catch (error) {
@@ -450,9 +454,9 @@ function imageRequest(
 					const uncertain =
 						dispatches > beforeDispatch &&
 						options.onUncertainRetry &&
-						// 答复了却没有图，多半再发也一样，只补一次。
+						// 答复了却没有图，多半再发也一样，只补一次；传到一半断了照常重发。
 						(stage === 'response'
-							? !resent
+							? !resent || !(error instanceof EmptyImageResponse)
 							: failure.code === 'network' && temporaryImageFailure(error))
 					if (retries > 0 && (refused || uncertain)) {
 						retries--
@@ -531,7 +535,7 @@ function imageRequest(
 				await options.checkpointUrl?.(image.url)
 				return await downloadImage(image.url)
 			}
-			throw new Error('Empty image response')
+			throw new EmptyImageResponse()
 		} catch (error) {
 			if (replay.failure) throw replay.failure
 			if (

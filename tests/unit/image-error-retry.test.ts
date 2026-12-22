@@ -263,7 +263,7 @@ it('resends once when the service answers without an image', async () => {
 		doNotRegenerate: true,
 	})
 	expect(seen).toEqual(['first', 'second'])
-	expect(reasons).toEqual([expect.stringContaining('响应为空')])
+	expect(reasons).toEqual([expect.stringContaining('没有给出图片')])
 })
 
 it('keeps resending through gateway failures within the retry setting', async () => {

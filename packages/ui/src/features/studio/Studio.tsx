@@ -212,8 +212,14 @@ function BoardPage({
 		)
 	const { overview, series, stages, rows, preflight } = data
 	// 点一次「继续制作」就能接上的，合成一条提示，不逐项列卡。
+	const unknownRefs =
+		overview.queue.entries
+			.find((row) => row.workId === workId)
+			?.resumeRefs.filter((ref) => ref.resultUnknown) ?? []
 	const resumable = (item: CrewItem) =>
 		item.sourceKind === 'interruption' ||
+		(item.sourceKind === 'asset_failure' &&
+			unknownRefs.some((ref) => ref.sessionId === item.sessionId)) ||
 		(item.sourceKind === 'request' && item.actions.includes('retry'))
 	const needs = data.needs.filter((item) => !resumable(item))
 	const cut = new Set(
@@ -289,8 +295,6 @@ function BoardPage({
 						: row.status === 'pending'),
 	)
 	const queued = overview.queue.entries.find((row) => row.workId === workId)
-	const unknownRefs =
-		queued?.resumeRefs.filter((ref) => ref.resultUnknown) ?? []
 	const onlyText =
 		unknownRefs.length > 0 &&
 		unknownRefs.every((ref) => ref.requestKind === 'text')
@@ -322,6 +326,8 @@ function BoardPage({
 		lostImages > 0 ||
 		Boolean(reviewRecovery)
 	const stop = overview.controls.requested && !stopped
+	// 没有要人处理的事、流程又在跑：缺的图正在补，不是出了错。
+	const redrawing = stop && !needs.length && queued?.state === 'running'
 	const resume = async () => {
 		const result = await call('crew.resume', {
 			workId,
@@ -711,7 +717,7 @@ function BoardPage({
 										{t('素材出错')}
 									</Button>
 								)}
-								{failed.length > 0 && !halted.length && (
+								{failed.length > 0 && !halted.length && !redrawing && (
 									<Button
 										icon={RotateCcw}
 										variant="ghost"
@@ -749,7 +755,9 @@ function BoardPage({
 												? states.published
 												: stopped && cut.has(row.chapterId)
 													? t('已中断')
-													: states[row.status],
+													: redrawing && row.status === 'needs_attention'
+														? t('制作中')
+														: states[row.status],
 											statusTone:
 												stopped && cut.has(row.chapterId)
 													? 'danger'
