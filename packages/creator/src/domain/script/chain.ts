@@ -91,19 +91,16 @@ export function chainInput(
 			: {}),
 	}
 }
+const isDetached = ({ p, executionId }: Active) =>
+	!!p.database
+		.prepare('SELECT 1 FROM detached_execution WHERE execution_id=?')
+		.get(executionId)
 export function detached(
 	p: DomainProject,
 	ref: { workId: string; chapterId?: string },
 ) {
 	const current = active.getStore()
-	if (!current || !chainInput(p, ref)) return
-	if (
-		!p.database
-			.prepare('SELECT 1 FROM detached_execution WHERE execution_id=?')
-			.get(current.executionId)
-	)
-		return
-	return current
+	if (current && chainInput(p, ref) && isDetached(current)) return current
 }
 export function frozenScene(p: DomainProject, ref: ChapterRef, id: string) {
 	const chain = detached(p, ref)
@@ -145,9 +142,17 @@ export async function freezeChain(p: DomainProject, ref: ChapterRef) {
 	const chain = active.getStore()
 	if (!chain || chain.p !== p || chain.workId !== ref.workId) return
 	const { workId, volumeId, chapterId } = ref
-	if (chain.input.chapterId === chapterId && chain.input.chapterSnapshotRef) {
-		if (chain.snapshot) return chain.input
-		const frozen = chain.input.chapterSnapshotRef
+	const initial = p.store.getChapter(workId, chapterId)?.revision
+	const frozen =
+		chain.input.chapterId === chapterId
+			? chain.input.chapterSnapshotRef
+			: undefined
+	if (frozen && chain.snapshot) return chain.input
+	// 停下来的时候可能换过立绘或画风：剧本没动就按现在的重新取一份，免得画完也用不上。
+	if (
+		frozen &&
+		(chain.input.inputChapterRevision !== initial || isDetached(chain))
+	) {
 		const bytes = await p.readFile(frozen.path)
 		if (contentRefForBytes(frozen.path, bytes).contentId !== frozen.contentId)
 			throw new DomainProjectError(
@@ -159,7 +164,6 @@ export async function freezeChain(p: DomainProject, ref: ChapterRef) {
 	}
 	const chapter = await p.readOptional(projectFiles.chapter(ref))
 	if (!chapter?.sceneIds.length) return
-	const initial = p.store.getChapter(workId, chapterId)?.revision
 	const prefix = 'volumes/' + volumeId + '/works/' + workId + '/inputs'
 	async function keep(dir: string, bytes: Buffer, ext = 'json') {
 		const value = contentRefForBytes(prefix, bytes)

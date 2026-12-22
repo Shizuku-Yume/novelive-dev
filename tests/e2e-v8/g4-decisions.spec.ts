@@ -657,9 +657,12 @@ test('F23 · 停在出图时，从会话卡点继续就重画这一张', async (
 				if (!request) throw new Error('未投影到本作待办')
 				const count = server.requests.length
 				expect(request.sessionId).toBe(ref.sessionId)
+				// 断开的事项不再占一张卡，从成员那里照样能找到这一张。
+				await expect(page.getByTestId('needs')).toBeHidden()
 				await page
-					.getByTestId('needs')
-					.getByText(request.reason, { exact: true })
+					.locator('aside')
+					.getByRole('button', { name: /画师/ })
+					.first()
 					.click()
 				const panel = page.getByTestId('shell-session')
 				const action = panel

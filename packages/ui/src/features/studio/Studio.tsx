@@ -216,16 +216,12 @@ function BoardPage({
 		item.sourceKind === 'interruption' ||
 		(item.sourceKind === 'request' && item.actions.includes('retry'))
 	const needs = data.needs.filter((item) => !resumable(item))
-	const halted = [
-		...new Set(
-			data.needs
-				.filter(resumable)
-				.flatMap(
-					({ chapterId }) =>
-						rows.find((row) => row.chapterId === chapterId)?.title ?? [],
-				),
-		),
-	]
+	const cut = new Set(
+		data.needs.filter(resumable).map(({ chapterId }) => chapterId),
+	)
+	const halted = rows
+		.filter((row) => cut.has(row.chapterId))
+		.map((row) => row.title)
 	const volumes = series.volumes.map((volume) => {
 		const chapters = volume.works
 			.flatMap((w) => w.chapters)
@@ -715,7 +711,7 @@ function BoardPage({
 										{t('素材出错')}
 									</Button>
 								)}
-								{failed.length > 0 && (
+								{failed.length > 0 && !halted.length && (
 									<Button
 										icon={RotateCcw}
 										variant="ghost"
