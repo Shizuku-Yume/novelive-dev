@@ -649,7 +649,7 @@ export function createWriterScriptFinishTurnHook(
 			(err, index) => `${index + 1}. ${err}`,
 		)
 		const fixPrompt = validation.scenes?.length
-			? `剧本校验未通过，其余场次已保留。请只重新输出下列场次的完整内容（每场从 scene 行开始，source 范围不变），不要输出其他场次：\n${validation.scenes.join('\n')}\n\n校验错误：\n${errorLines.join('\n')}`
+			? `剧本校验未通过，合格的场次已保留。请只输出下列部分的完整内容（每场从 scene 行开始；重写的场次 source 范围不变），不要输出其他场次：\n${validation.scenes.join('\n')}\n\n校验错误：\n${errorLines.join('\n')}`
 			: `剧本校验未通过，请根据以下错误直接输出修正后的完整 .nvs 剧本：\n${errorLines.join('\n')}`
 		await options.onSteerFix(fixPrompt, signal)
 		return { action: 'continue' }

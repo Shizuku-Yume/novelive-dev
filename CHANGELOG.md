@@ -19,6 +19,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - The reviewer writes its line fixes straight into the script. Only problems that need new writing go back to the writer, who changes the affected lines instead of rewriting the chapter. If the first draft fails a check, only the broken scenes are rewritten.
 - Original illustrations are screened a page at a time.
 - While one chapter's pictures are being drawn, the writer already starts the next chapter.
+- When scene source ranges overlap or a passage is missing from the first draft, the app aligns the ranges and asks the writer only for the missing passage.
+- Main characters can be approved all at once. Approving one look moves on to the next.
 
 #### Fewer stops over small things
 
@@ -26,6 +28,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When a character look or key visual is still sent back after all retries, you get every candidate with the supervisor's notes and can pick one or ask for a redraw. Production used to stop there with nothing to choose.
 - Story bible entries are no longer refused because of how the model names their IDs, and an inspection with the image ID in the wrong field is accepted.
 - If the image service answers without an image, the request is sent once more automatically.
+- Images left without a result, for example after you stop production mid-drawing, are redrawn when you select **Continue production**. The step that made you check each request with your provider first is gone.
+- Backgrounds are drawn as empty places for characters to stand in, and are no longer sent back for missing crowds. Expressions are judged only by eyes, brows and mouth.
 - A model that the provider has removed or renamed is now reported as such.
 
 #### Characters that look like the book
@@ -60,6 +64,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 审稿的逐句改法直接写进剧本，只有需要重新编写的问题才交回编剧。编剧只改有问题的句子，不再重写整章；初稿检查不过时也只重写出错的场次。
 - 原书插图按页成批筛选。
 - 上一章还在画图时，编剧就开始写下一章。
+- 初稿的场次段号有重叠时由程序对齐，漏写一段时只补这一段，不再整章重写。
+- 主要角色可以一次全部采用；采用一套后自动跳到下一套。
 
 #### 小问题不再叫停制作
 
@@ -67,6 +73,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 角色造型或主视觉退满次数后，会把全部候选连同监修意见交给你，可以直接选一张，也可以退回重画。以前会停在那里，没有东西可选。
 - 设定条目不再因为编号写法被拒收；验收时把图片编号填错位置也能识别。
 - 图片服务有响应却没给图时，会自动补发一次。
+- 出图时停下、或断线后没拿到结果的图，点**继续制作**就会重画，不再要求你先去服务商那里逐张核对。
+- 背景按给角色站的空场来画，不再因为没画人群被反复退回；表情只看眉、眼、口。
 - 模型被供应商下架或改名时，会直接说明找不到该模型。
 
 #### 角色长得像原著
@@ -80,7 +88,6 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - 审稿最后一轮只剩小意见时不再停下来等你裁决，只有严重问题才会问你。
 - 目录、主视觉、角色造型和首章试玩各确认一次即可，之后再改目录不会要求重新确认。
-
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
 - 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。

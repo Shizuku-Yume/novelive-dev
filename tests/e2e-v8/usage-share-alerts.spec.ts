@@ -177,7 +177,7 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		await expect(chaptersUI.filter({ hasText: '含正文' })).toHaveCount(2)
 		await expect(chaptersUI.filter({ hasText: '仅目录' })).toHaveCount(2)
 		await expect(chaptersUI.filter({ hasText: '未发布' })).toHaveCount(2)
-		await expect(view).toContainText(/\d KB|\d MB/)
+		await expect(view).toContainText(/\d (?:kB|MB)/)
 		await expect(view).not.toContainText('估算')
 		await view.getByRole('button', { name: '玩家看到的样子' }).click()
 		await expect(view).toContainText('尚不可游玩')

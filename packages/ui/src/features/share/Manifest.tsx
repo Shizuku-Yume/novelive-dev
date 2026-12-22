@@ -72,12 +72,14 @@ function Artwork({ books }: { books: Release[] }) {
 								n: count.format(stats.reduce((sum, v) => sum + v.count, 0)),
 							})}
 						</strong>
-						<p>
-							{formatBytes(
-								stats.reduce((sum, v) => sum + v.bytes, 0),
-								i18n.language,
-							)}
-						</p>
+						{stats.some((v) => v.count > 0) && (
+							<p>
+								{formatBytes(
+									stats.reduce((sum, v) => sum + v.bytes, 0),
+									i18n.language,
+								)}
+							</p>
+						)}
 					</div>
 				)
 			})}

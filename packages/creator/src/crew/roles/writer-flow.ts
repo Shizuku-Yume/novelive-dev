@@ -128,7 +128,13 @@ function stripOuterCodeFences(rawText: string): {
 	return { text: normalized, strippedFences: false }
 }
 
-const SCENE_SOURCE_RE = /^source\s+(\S+?)(?:-(\S+))?\s*$/m
+const SCENE_SOURCE_RE = /^source[ \t]+(\S+?)(?:-(\S+))?[ \t]*$/m
+
+function sceneRange(scene: string, paragraphIds: readonly string[]) {
+	const match = SCENE_SOURCE_RE.exec(scene)
+	const from = match ? paragraphIds.indexOf(match[1]) : -1
+	return { from, to: match?.[2] ? paragraphIds.indexOf(match[2]) : from }
+}
 
 /** 把只重写了几场的回复并回上一份草稿，按原文范围替换对应场次。 */
 export function mergeDraftScenes(
@@ -136,15 +142,10 @@ export function mergeDraftScenes(
 	scenes: readonly string[],
 	paragraphIds: readonly string[],
 ): string[] {
-	const range = (scene: string) => {
-		const match = SCENE_SOURCE_RE.exec(scene)
-		const from = match ? paragraphIds.indexOf(match[1]) : -1
-		return {
-			scene,
-			from,
-			to: match?.[2] ? paragraphIds.indexOf(match[2]) : from,
-		}
-	}
+	const range = (scene: string) => ({
+		scene,
+		...sceneRange(scene, paragraphIds),
+	})
 	const next = scenes.map(range)
 	if (next.some((row) => row.from < 0 || row.to < row.from)) return [...scenes]
 	const kept = held
@@ -153,6 +154,51 @@ export function mergeDraftScenes(
 	return [...kept, ...next]
 		.sort((a, b) => a.from - b.from)
 		.map((row) => row.scene)
+}
+
+// 长章里标段号常差几段，剧情并没有漏。差得多才算漏写。
+const sourceSlip = (paragraphs: number) =>
+	Math.min(8, Math.floor(paragraphs / 25))
+
+/**
+ * 按各场的起始段对齐原文范围：重叠归后一场，零星几段并入前一场。
+ * 剩下成片没写到的范围放进 `missing`；起始段认不出或顺序颠倒时返回 undefined。
+ */
+export function alignDraftSources(
+	scenes: readonly string[],
+	paragraphIds: readonly string[],
+): { scenes: string[]; missing: string[] } | undefined {
+	const ranges = scenes.map((scene) => sceneRange(scene, paragraphIds))
+	if (
+		!ranges.length ||
+		ranges.some(
+			(row, i) =>
+				row.from < 0 ||
+				row.to < row.from ||
+				(i > 0 && row.from <= ranges[i - 1].from),
+		)
+	)
+		return
+	const slip = sourceSlip(paragraphIds.length)
+	const missing: string[] = []
+	const label = (from: number, to: number) =>
+		`${paragraphIds[from]}-${paragraphIds[to]}`
+	if (ranges[0].from > slip) missing.push(label(0, ranges[0].from - 1))
+	else ranges[0].from = 0
+	for (const [i, row] of ranges.entries()) {
+		const end = (ranges[i + 1]?.from ?? paragraphIds.length) - 1
+		if (end - row.to > slip) missing.push(label(row.to + 1, end))
+		else row.to = end
+	}
+	return {
+		missing,
+		scenes: scenes.map((scene, i) =>
+			scene.replace(
+				SCENE_SOURCE_RE,
+				`source ${label(ranges[i].from, ranges[i].to)}`,
+			),
+		),
+	}
 }
 
 export function parseDraftScenes(rawAssistantText: string): ParsedDraftScenes {
@@ -727,6 +773,13 @@ export function createWriterChapterDraftHook(
 			if (held && options.paragraphIds?.length)
 				scenes = mergeDraftScenes(held, scenes, options.paragraphIds)
 			held = undefined
+			const aligned =
+				!options.sceneId && options.paragraphIds?.length
+					? alignDraftSources(scenes, options.paragraphIds)
+					: undefined
+			if (aligned) scenes = aligned.scenes
+			const missing = aligned?.missing ?? []
+			errors.push(...missing.map((range) => `原文 ${range} 没有写到。`))
 			const failing = new Set<number>()
 			let broken = !scenes.length
 			if (options.sceneId) {
@@ -771,7 +824,7 @@ export function createWriterChapterDraftHook(
 
 				for (const scene of validation.scenes) {
 					const ids = options.paragraphIds
-					if (ids?.length) {
+					if (ids?.length && !aligned) {
 						const end = ids.indexOf(scene.source.to)
 						if (ids[covered] !== scene.source.from || end < covered) {
 							broken = true
@@ -821,6 +874,7 @@ export function createWriterChapterDraftHook(
 
 			if (
 				options.paragraphIds?.length &&
+				!aligned &&
 				covered !== options.paragraphIds.length
 			) {
 				broken = true
@@ -846,12 +900,15 @@ export function createWriterChapterDraftHook(
 				return {
 					ok: false,
 					errors,
-					scenes: [...failing].map((index) =>
-						scenes[index]
-							.split('\n')
-							.filter((line) => /^(?:scene|source)\s/.test(line))
-							.join('｜'),
-					),
+					scenes: [
+						...[...failing].map((index) =>
+							scenes[index]
+								.split('\n')
+								.filter((line) => /^(?:scene|source)\s/.test(line))
+								.join('｜'),
+						),
+						...missing.map((range) => `补写原文 ${range}，按需要分场`),
+					],
 				}
 			}
 

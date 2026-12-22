@@ -13,7 +13,8 @@ export const ART_SPRITE_LIGHTING =
 const KIND_DESCRIPTIONS: Record<ArtPromptInput['kind'], string> = {
 	character: 'Draw a costume base sprite.',
 	expression: '',
-	location: 'Draw a location base background.',
+	location:
+		'Draw a location base background: the place itself, unoccupied, as a stage for characters added later.',
 	cg: 'Draw a full scene illustration.',
 	variant: 'Edit only the specified conditions in the base background.',
 	'main-visual':
