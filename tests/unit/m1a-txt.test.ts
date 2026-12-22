@@ -191,6 +191,11 @@ test('splits long chapters only at paragraph boundaries and reports indivisible 
 			.map((paragraph) => paragraph.text)
 			.join(''),
 	).toBe(paragraph + paragraph)
+	// 英文一章两万多字母只有四千来词，不拆。
+	const english = parseTxt(
+		`Chapter 1\n${'It was a dark and stormy night.\n'.repeat(900)}`,
+	)
+	expect(english.volumes[0].chapters.map((c) => c.title)).toEqual(['Chapter 1'])
 	expect(parseTxt('字'.repeat(MAX_CHAPTER_CHARS + 1)).findings[0].code).toBe(
 		'oversized-paragraph',
 	)

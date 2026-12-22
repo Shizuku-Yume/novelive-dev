@@ -205,7 +205,8 @@ test('R:597–598 C05–06 S09/S11/S12 · 五格式、图数、编码、顺序�
 				})
 			})
 			await button('开始制作').click()
-			await expect(page.getByTestId('library-page')).toBeVisible()
+			// 导入后直接进这部作品的制作台。
+			await expect(page).toHaveURL(/#\/studio$/)
 			expect(
 				await page.evaluate(() => sessionStorage.getItem('stages')),
 			).toContain('build')
@@ -226,6 +227,9 @@ test('R:597–598 C05–06 S09/S11/S12 · 五格式、图数、编码、顺序�
 			const initialSeries = await callCreator(page, 'crew.series', {
 				workId: book.workId,
 			})
+			await page.evaluate(() => {
+				location.hash = '#/'
+			})
 			await button('新建作品').click()
 			await choose(epub)
 			await expect(title).toHaveValue('海边')
@@ -236,7 +240,8 @@ test('R:597–598 C05–06 S09/S11/S12 · 五格式、图数、编码、顺序�
 			const order = page.getByRole('combobox', { name: '阅读顺序' })
 			await order.selectOption('2')
 			await button('开始制作').click()
-			await expect(page.getByTestId('library-page')).toBeVisible()
+			// 导入后直接进这部作品的制作台。
+			await expect(page).toHaveURL(/#\/studio$/)
 			const joined = await callCreator(page, 'crew.series', {
 				workId: book.workId,
 			})

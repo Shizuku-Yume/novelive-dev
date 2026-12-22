@@ -163,5 +163,12 @@ export async function start(workId: string, title: string) {
 			title,
 			expectedOutlineRevision: work.outlineRevision,
 		}).promise
-	return window.novelive.call('crew.start', { workId }).promise
+	await window.novelive.call('crew.start', { workId }).promise
+	return {
+		workId,
+		title: title || work.title,
+		imported: false,
+		published: 0,
+		chapters: work.chapters.length,
+	}
 }

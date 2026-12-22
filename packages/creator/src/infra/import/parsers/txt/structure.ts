@@ -1,6 +1,12 @@
 import { headingNumber, headingOrdinal } from '@novelive/format/model'
 
 export const MAX_CHAPTER_CHARS = 20000
+
+/** 篇幅按汉字折算：拉丁字母约四个抵一个汉字，英文章节不会因字母多被拆开。 */
+export function textSize(text: string) {
+	const latin = text.match(/[ -\u024f]/g)?.length ?? 0
+	return text.length - Math.floor((latin * 3) / 4)
+}
 export interface HeadingRule {
 	name: string
 	pattern: RegExp
@@ -204,13 +210,13 @@ export function parseTxt(
 		const chunks: string[][] = [[]]
 		let size = 0
 		for (const paragraph of paragraphs) {
-			if (size && size + 2 + paragraph.length > MAX_CHAPTER_CHARS) {
+			if (size && size + 2 + textSize(paragraph) > MAX_CHAPTER_CHARS) {
 				chunks.push([])
 				size = 0
 			}
 			chunks[chunks.length - 1].push(paragraph)
-			size += paragraph.length + (size ? 2 : 0)
-			if (paragraph.length > MAX_CHAPTER_CHARS)
+			size += textSize(paragraph) + (size ? 2 : 0)
+			if (textSize(paragraph) > MAX_CHAPTER_CHARS)
 				finding(
 					'oversized-paragraph',
 					current.line - 1,
