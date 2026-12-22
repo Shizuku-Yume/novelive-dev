@@ -86,12 +86,14 @@ function readableLine(line: string, label: Labeler) {
 			: `〔${kind}〕`
 	}
 	if (/^(?:scene|source)\s/.test(text)) return ''
-	const spoken = /^([\w-]*)(?:\s+as\s+([^:]+))?:\s*(.*)$/.exec(text)
+	const spoken = /^([\w-]*)(\s+\(inner\))?(?:\s+as\s+([^:]+))?:\s*(.*)$/.exec(
+		text,
+	)
 	if (!spoken) return text
-	const [, id, alias, body] = spoken
+	const [, id, inner, alias, body] = spoken
 	const words = body.replace(/\{[^}]*\}/g, '')
 	if (!id) return words
-	return `${alias?.trim() ?? label(id)}：${words}`
+	return `${alias?.trim() ?? label(id)}${inner ? '（独白）' : ''}：${words}`
 }
 
 // 只保留有差异的可读行，不保留 NVS 指令、行标识或可执行逆补丁。
