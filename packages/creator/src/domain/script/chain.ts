@@ -58,6 +58,17 @@ export async function duringChain<T>(
 	}
 }
 
+/** 与当前章并行的下一章：沿用同一次执行，但不共用已冻结的本章输入。 */
+export function besideChain<T>(run: () => Promise<T>) {
+	const current = active.getStore()
+	return current
+		? active.run(
+				{ ...current, input: { upstreamResultRefs: [] }, snapshot: undefined },
+				run,
+			)
+		: run()
+}
+
 export function chainInput(
 	p: DomainProject,
 	ref: { workId: string; chapterId?: string },

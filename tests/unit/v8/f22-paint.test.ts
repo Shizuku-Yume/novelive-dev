@@ -635,3 +635,62 @@ it('F28：手动 CG 占用唯一槽时，首章主视觉先锁定目标、等空
 		},
 	)
 })
+
+it('上一章还在出图时就开始写下一章，两章各自发布', async () => {
+	let images: string[], release: PromiseWithResolvers<void>
+	await replayScenario(
+		async (h, p) => {
+			pending(p, 'cg-bridge')
+			await scene(p, '@cg cg-bridge\n: 桥。 #aaaa')
+			await plan(h, p)
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'chapter',
+				scopeId: 'ch-2',
+				steps: [
+					{
+						stepId: 'chapter_write',
+						role: 'writer',
+						enabled: true,
+						gate: 'auto',
+					},
+				],
+			})
+			await h.call('crew.start', { workId })
+			try {
+				await expect.poll(() => images.length, { timeout: 5000 }).toBe(1)
+				await expect
+					.poll(
+						() => h.requests.some((r) => r.includes('（`ch-2`）编写完整')),
+						{
+							timeout: 5000,
+						},
+					)
+					.toBe(true)
+				expect(p.store.getChapter(workId, chapterId)?.published).toBe(false)
+			} finally {
+				release.resolve()
+			}
+			await h.idle()
+			for (const id of [chapterId, 'ch-2'])
+				expect(p.store.getChapter(workId, id)?.published).toBe(true)
+		},
+		(p, _, mode) => {
+			release = Promise.withResolvers<void>()
+			const transport = artTransport(
+				p,
+				mode,
+				() => 'draw',
+				() => release.promise,
+			)
+			images = transport.requests
+			return {
+				...transport,
+				offlineTurn: (n, raw) =>
+					raw.includes('编写完整 .nvs')
+						? textSse('scene 雨后\nsource p0001-p0001\n\n: 雨停了。')
+						: assistant(n, raw),
+			}
+		},
+	)
+})

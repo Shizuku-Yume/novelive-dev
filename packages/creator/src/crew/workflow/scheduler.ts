@@ -18,6 +18,7 @@ import {
 	DomainProjectError,
 } from '../../domain/project'
 import { currentPublicationId } from '../../domain/publication'
+import { besideChain } from '../../domain/script'
 import { titleForAnchor } from '../../domain/session-title'
 import { effectiveWork, preferences } from '../../domain/settings'
 import {
@@ -38,6 +39,7 @@ import {
 	gateDisplayLabel,
 	groupChaptersByVolume,
 	listClearedGates,
+	shouldPauseAfterStep,
 } from './plan'
 import {
 	dispatchRole,
@@ -103,6 +105,27 @@ export {
 	findOrCreateAnchoredSession,
 	gateDisplayLabel,
 	listClearedGates,
+}
+
+type WriteAhead = Promise<
+	{ ok: true; outcome?: WorkRunOutcome } | { ok: false; error: unknown }
+>
+
+// 本章做完要等创作者看的，不抢跑下一章。
+function pausesBeforeNext(
+	project: DomainProject,
+	workId: string,
+	chapter: ChapterRecord,
+) {
+	const plan = evaluateWorkflowPlan(project, {
+		workId,
+		volumeId: chapter.volumeId,
+		chapterId: chapter.chapterId,
+	})
+	return [
+		...phaseSteps(plan, 'visual').map((s) => s.stepId),
+		'chapter_publish',
+	].some((stepId) => shouldPauseAfterStep(plan, stepId))
 }
 
 export class CrewWorkflowScheduler {
@@ -500,37 +523,82 @@ export class CrewWorkflowScheduler {
 					}
 				}
 			} else {
-				for (const chapter of chapters) {
-					if (signal?.aborted) {
-						return { status: 'paused', detail: '制作流程已中止。' }
+				// 上一章画图时先写下一章，最多领先一章。
+				let ahead: { chapterId: string; done: WriteAhead } | undefined
+				const stop = new AbortController()
+				const aheadSignal = signal
+					? AbortSignal.any([signal, stop.signal])
+					: stop.signal
+				try {
+					for (const [index, chapter] of chapters.entries()) {
+						if (signal?.aborted) {
+							return { status: 'paused', detail: '制作流程已中止。' }
+						}
+						if (
+							await isChapterAlreadyPublishedAndSettled(
+								stepCtx,
+								workId,
+								chapter,
+							)
+						) {
+							continue
+						}
+						if (ahead?.chapterId !== chapter.chapterId) {
+							const outcome = await this.runChapterWriteAndReview(
+								stepCtx,
+								workId,
+								chapter,
+								signal,
+							)
+							if (outcome) return outcome
+						} else {
+							const written = await ahead.done
+							if (!written.ok) throw written.error
+							if (written.outcome) return written.outcome
+						}
+						const next = chapters[index + 1]
+						ahead =
+							next &&
+							next.volumeId === chapter.volumeId &&
+							!stepCtx.appliedReview &&
+							!pausesBeforeNext(project, workId, chapter) &&
+							!(await isChapterAlreadyPublishedAndSettled(
+								stepCtx,
+								workId,
+								next,
+							))
+								? {
+										chapterId: next.chapterId,
+										done: besideChain(() =>
+											this.runChapterWriteAndReview(
+												stepCtx,
+												workId,
+												next,
+												aheadSignal,
+											),
+										).then(
+											(outcome) => ({ ok: true as const, outcome }),
+											(error: unknown) => ({ ok: false as const, error }),
+										),
+									}
+								: undefined
+						const paintOutcome = await this.runChapterDirectPaintAndPublish(
+							stepCtx,
+							workId,
+							chapter,
+							signal,
+						)
+						if (paintOutcome.haltOutcome) {
+							return paintOutcome.haltOutcome
+						}
+						if (paintOutcome.needsAttention) {
+							anyNeedsAttention = true
+							if (paintOutcome.detail) problems.push(paintOutcome.detail)
+						}
 					}
-					if (
-						await isChapterAlreadyPublishedAndSettled(stepCtx, workId, chapter)
-					) {
-						continue
-					}
-					const writeOutcome = await this.runChapterWriteAndReview(
-						stepCtx,
-						workId,
-						chapter,
-						signal,
-					)
-					if (writeOutcome) {
-						return writeOutcome
-					}
-					const paintOutcome = await this.runChapterDirectPaintAndPublish(
-						stepCtx,
-						workId,
-						chapter,
-						signal,
-					)
-					if (paintOutcome.haltOutcome) {
-						return paintOutcome.haltOutcome
-					}
-					if (paintOutcome.needsAttention) {
-						anyNeedsAttention = true
-						if (paintOutcome.detail) problems.push(paintOutcome.detail)
-					}
+				} finally {
+					stop.abort()
+					await ahead?.done
 				}
 			}
 
