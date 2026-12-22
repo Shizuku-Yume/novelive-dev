@@ -31,10 +31,14 @@ export async function pictureServer(page: Page) {
 		['awu-standing', 'awu-candidate-2', 'awu-candidate-3'].map(async (name) =>
 			(
 				await sharp(await picture(name))
-					.resize(708, 1280, { fit: 'contain', background: '#00000000' })
+					.resize(708, 1280, {
+						fit: 'contain',
+						position: 'bottom',
+						background: '#00000000',
+					})
 					.extend({
-						top: 128,
-						bottom: 128,
+						top: 256,
+						bottom: 0,
 						left: 158,
 						right: 158,
 						background: '#00000000',

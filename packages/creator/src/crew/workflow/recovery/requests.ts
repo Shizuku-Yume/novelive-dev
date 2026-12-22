@@ -136,9 +136,10 @@ export function indexInterruptions(
 	const activeKeys = new Set(pending.map(({ row }) => row.requestKey))
 	for (const item of db
 		.prepare(`SELECT source_id FROM crew_item WHERE work_id=? AND status='open'
-			AND source_kind='request' AND EXISTS (
-				SELECT 1 FROM model_request r WHERE r.request_key=crew_item.source_id
-				AND (r.state IN ('delivered','rejected') OR r.retry_approved_at IS NOT NULL OR r.result_ref='local-image-delivery')
+			AND source_kind='request' AND NOT EXISTS (
+				SELECT 1 FROM model_request r JOIN task_execution e USING(execution_id)
+				WHERE r.request_key=crew_item.source_id AND e.status='running'
+				AND r.state NOT IN ('delivered','rejected') AND r.retry_approved_at IS NULL
 			)`)
 		.all(workId)) {
 		const key = String(item.source_id)
