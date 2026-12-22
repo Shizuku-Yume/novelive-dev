@@ -284,8 +284,8 @@ export const assetChangedEvent = compile(assetChangedEventSchema)
 
 export const assetEventSchemas = {
 	'asset.changed': assetChangedEventSchema,
-	'asset.candidateCreated': obj({
-		type: lit('asset.candidateCreated'),
+	'asset.candidatesChanged': obj({
+		type: lit('asset.candidatesChanged'),
 		payload: obj({
 			workId,
 			assetId: nonEmptyId,

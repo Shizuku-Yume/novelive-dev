@@ -594,7 +594,7 @@ it('C21 / R:610 / S43：直聊只发候选，在监修方保存新旧方案，�
 			})
 			await h.settled()
 			const candidates = h.events.flatMap((e) =>
-				e.type === 'asset.candidateCreated' ? [e.payload] : [],
+				e.type === 'asset.candidatesChanged' ? [e.payload] : [],
 			)
 			expect(candidates).toHaveLength(1)
 			const { candidateId, groupId } = candidates[0]
@@ -730,8 +730,8 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 				text: '请画灯笼。',
 			})
 			await h.settled()
-			const created = h.events.find((e) => e.type === 'asset.candidateCreated')
-			if (created?.type !== 'asset.candidateCreated')
+			const created = h.events.find((e) => e.type === 'asset.candidatesChanged')
+			if (created?.type !== 'asset.candidatesChanged')
 				throw new Error('缺少候选事件')
 			const { candidateId } = created.payload
 			const { session: supervisor } = await h.call('session.open', {

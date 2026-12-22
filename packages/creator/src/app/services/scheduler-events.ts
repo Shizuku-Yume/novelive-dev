@@ -135,7 +135,7 @@ export function createSchedulerEventService(
 			case 'asset_candidate': {
 				const { type: _, ...payload } = event
 				options.eventProjector.publishWorkEvent(event.workId, {
-					type: 'asset.candidateCreated',
+					type: 'asset.candidatesChanged',
 					payload,
 				})
 				break

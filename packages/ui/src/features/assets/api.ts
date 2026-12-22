@@ -59,7 +59,7 @@ export function usePictures(workId: string) {
 					(type === 'crew.itemsChanged' ||
 						type === 'workflow.assetChanged' ||
 						type === 'asset.changed' ||
-						type === 'asset.candidateCreated') &&
+						type === 'asset.candidatesChanged') &&
 					payload.workId === workId
 				)
 					refresh()

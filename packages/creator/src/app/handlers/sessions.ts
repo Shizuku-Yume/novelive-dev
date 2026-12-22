@@ -285,6 +285,7 @@ async function prepareSessionTurn(
 			!source &&
 			tool.name !== 'art_paint' &&
 			tool.name !== 'art_inspect' &&
+			tool.name !== 'assets_adopt' &&
 			tool.name !== 'edit_scene' &&
 			tool.name !== 'text_replace'
 		) {
@@ -393,9 +394,11 @@ async function prepareSessionTurn(
 				if (assetId) {
 					const asset = project.store.getAsset(workId, assetId)
 					if (
-						tool.name === 'art_paint' &&
+						details &&
 						result?.isError !== true &&
-						details?.checkPassed === true
+						(tool.name === 'art_paint'
+							? details.checkPassed === true
+							: details.discarded === true)
 					) {
 						if (!asset)
 							throw new DomainProjectError(
@@ -411,7 +414,7 @@ async function prepareSessionTurn(
 							: undefined
 						if (version)
 							ctx.publishWorkEvent(workId, {
-								type: 'asset.candidateCreated',
+								type: 'asset.candidatesChanged',
 								payload: {
 									workId,
 									assetId,

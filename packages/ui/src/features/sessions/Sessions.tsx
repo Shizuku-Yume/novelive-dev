@@ -269,7 +269,8 @@ function Panel({
 				if (status || done || entrySeq) refresh()
 			} else if (event.type === 'crew.queueChanged') refresh()
 			else if (
-				(event.type === 'crew.decisionChanged' ||
+				(event.type === 'asset.candidatesChanged' ||
+					event.type === 'crew.decisionChanged' ||
 					event.type === 'crew.itemsChanged' ||
 					event.type === 'workflow.assetChanged' ||
 					event.type === 'asset.changed' ||
@@ -277,7 +278,10 @@ function Panel({
 					event.type === 'crew.reworkChanged') &&
 				event.payload.workId === workId
 			) {
-				if (event.type === 'asset.changed')
+				if (
+					event.type === 'asset.changed' ||
+					event.type === 'asset.candidatesChanged'
+				)
 					void refreshAssetCandidates(workId, event.payload.assetId)
 				refresh()
 			}

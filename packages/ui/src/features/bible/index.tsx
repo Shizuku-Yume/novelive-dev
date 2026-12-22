@@ -177,7 +177,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			if (
 				(event.type === 'asset.changed' ||
 					event.type === 'bible.changed' ||
-					event.type === 'asset.candidateCreated') &&
+					event.type === 'asset.candidatesChanged') &&
 				event.payload.workId === workId
 			)
 				refresh()

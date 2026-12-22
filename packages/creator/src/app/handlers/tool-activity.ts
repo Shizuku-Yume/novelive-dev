@@ -637,7 +637,7 @@ export const toolActivities = {
 	),
 	assets_adopt: adapt('write', (d: AssetsAdoptDetails, c) => ({
 		layout: 'media',
-		title: `已换上新图 · ${c.asset(d.assetId)}`,
+		title: `${d.discarded ? '已放弃' : '已换上新图'} · ${c.asset(d.assetId)}`,
 		rows: [
 			picture(d, c),
 			...(d.staleAssetIds ?? []).map((id) => row('照旧图画的', c.asset(id))),

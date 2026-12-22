@@ -1,6 +1,10 @@
-import { obj, opt, str } from '@earendil-works/pi-schema'
+import { bool, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineCrewTool } from '../../../agent-runtime'
-import { listAssetCandidates, workAssetLabel } from '../../../domain/assets'
+import {
+	listAssetCandidates,
+	rejectCandidateByUser,
+	workAssetLabel,
+} from '../../../domain/assets'
 import { artError } from './errors'
 import type { ArtToolsContext } from './types'
 import { usageNote } from './usage-note'
@@ -10,8 +14,11 @@ const schema = obj({
 	candidateId: opt(
 		str({
 			minLength: 1,
-			description: '不填时采用最新画好的那张。',
+			description: '不填时指最新画好的那张。',
 		}),
+	),
+	discard: opt(
+		bool({ description: '创作者说不要这张时填 true：放弃它，继续用原来的。' }),
 	),
 })
 
@@ -19,6 +26,7 @@ export interface AssetsAdoptDetails {
 	assetId: string
 	versionId?: string
 	staleAssetIds?: string[]
+	discarded?: boolean
 	errorMessage?: string
 }
 
@@ -29,27 +37,51 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 		name: 'assets_adopt',
 		label: '采用候选图',
 		description:
-			'把一张候选图换成正在使用的图。创作者说「就用这张」「换成新的」时直接调用；没有表态时不要替对方选。',
+			'把一张候选图换成正在使用的图，或放弃它。创作者说「就用这张」「换成新的」或「这张不要」时直接调用；没有表态时不要替对方选。',
 		parameters: schema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, { assetId, candidateId }) {
+		async execute(_toolCallId, { assetId, candidateId, discard }) {
 			const candidates = listAssetCandidates(ctx.project, ctx.workId, assetId)
 			const chosen = candidateId
 				? candidates.find((c) => c.candidateId === candidateId)
 				: (candidates.findLast((c) => c.state === 'pending') ??
-					candidates.findLast((c) => c.state === 'adopted') ??
-					candidates.at(-1))
+					(discard
+						? undefined
+						: (candidates.findLast((c) => c.state === 'adopted') ??
+							candidates.at(-1))))
 			if (!chosen || !ctx.adoptCandidate)
 				return artError<AssetsAdoptDetails>(
 					chosen
 						? '当前会话不能更换正在使用的图。'
-						: `「${label(assetId)}」没有可以采用的候选图。`,
+						: `「${label(assetId)}」没有${discard ? '待选' : '可以采用'}的候选图。`,
 					{ assetId },
 				)
+			if (discard && chosen.state !== 'adopted') {
+				rejectCandidateByUser(ctx.project, {
+					workId: ctx.workId,
+					assetId,
+					candidateId: chosen.candidateId,
+				})
+				return {
+					content: [{ type: 'text', text: '已放弃这张，正在用的图没有变。' }],
+					details: {
+						assetId,
+						versionId: chosen.candidateId,
+						discarded: true,
+					},
+				}
+			}
 			if (chosen.state === 'adopted')
 				return {
-					content: [{ type: 'text', text: '这张已经在用了。' }],
+					content: [
+						{
+							type: 'text',
+							text: discard
+								? '这张正在用。要换回以前的图，先用 assets_read 的 list_candidates 找到那张，再采用它。'
+								: '这张已经在用了。',
+						},
+					],
 					details: { assetId, versionId: chosen.candidateId },
 				}
 			const { staleDependentAssetIds } = await ctx.adoptCandidate(
@@ -87,7 +119,10 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 				status: status === 'error' || result?.isError ? 'error' : status,
 				title: '采用候选图',
 				summary:
-					result?.details?.errorMessage ?? `「${label(args.assetId)}」已换上。`,
+					result?.details?.errorMessage ??
+					(args.discard
+						? `「${label(args.assetId)}」的新图已放弃。`
+						: `「${label(args.assetId)}」已换上。`),
 			}
 		},
 	})

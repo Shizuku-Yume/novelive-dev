@@ -10,6 +10,7 @@ import type { ProjectScope } from '@novelive/format/model'
 import { defineCrewTool, sanitizeCardText } from '../../../agent-runtime'
 import {
 	type AssetCandidate,
+	candidateNumbers,
 	listAssetCandidates,
 	resolveInheritedAssetRegistry,
 	workAssetLabel,
@@ -54,13 +55,24 @@ interface AssetsReadDetails {
 	errorMessage?: string
 }
 
+/** 换下来的图没有验收意见：它是以前用过的那张，随时能换回。 */
+function candidateNote({ state, inspectionSummary }: AssetCandidate) {
+	return state === 'pending'
+		? '待选'
+		: !inspectionSummary
+			? '以前用过'
+			: inspectionSummary.startsWith('用户放弃')
+				? '已放弃'
+				: `监修退回：${inspectionSummary}`
+}
+
 export function createAssetsReadTool(ctx: ArtToolsContext) {
 	const assetsRead = defineCrewTool<typeof assetsReadSchema, AssetsReadDetails>(
 		{
 			name: 'assets_read',
 			label: '查询美术资产',
 			description:
-				'查询当前作品及继承资产库中的立绘、背景、CG 清单与当前状态。用 list_styles 查看应用画风库，可按名称搜索。',
+				'查询当前作品及继承资产库中的立绘、背景、CG 清单与当前状态。list_candidates 填 assetId 时列出这张图画过的所有版本（含以前用过的），创作者要换回旧图时从中找，再用 assets_adopt 采用。用 list_styles 查看应用画风库，可按名称搜索。',
 			parameters: assetsReadSchema,
 			executionMode: 'parallel',
 			replay: 'safe',
@@ -102,11 +114,10 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 					)
 				if (params.action === 'list_candidates') {
 					const candidates = params.assetId
-						? listAssetCandidates(
-								ctx.project,
-								ctx.workId,
-								params.assetId,
-							).filter((candidate) => candidate.state === 'pending')
+						? listAssetCandidates(ctx.project, ctx.workId, params.assetId)
+								.filter((candidate) => candidate.state !== 'adopted')
+								.toReversed()
+								.slice(0, limit)
 						: ctx.project.store
 								.listAssets(ctx.workId, {
 									...(params.kind ? { kind: params.kind } : {}),
@@ -120,12 +131,20 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 									).filter((candidate) => candidate.state === 'pending'),
 								)
 								.slice(0, limit)
+					const numbers = params.assetId
+						? candidateNumbers(ctx.project, ctx.workId, params.assetId)
+						: new Map<string, number>()
 					const text =
 						candidates.length === 0
-							? '没有待核对候选图。'
+							? params.assetId
+								? '没有别的候选图。'
+								: '没有待核对候选图。'
 							: params.assetId
 								? candidates
-										.map((candidate) => `候选图 ${candidate.candidateId}`)
+										.map(
+											(candidate) =>
+												`候选图 ${candidate.candidateId}（候选 ${numbers.get(candidate.candidateId)}，${candidateNote(candidate)}）`,
+										)
 										.join('\n')
 								: candidates
 										.map(
