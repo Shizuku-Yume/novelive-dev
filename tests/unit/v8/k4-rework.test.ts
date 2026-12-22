@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { assert, expect, it } from 'vitest'
 import type { CommandInput } from '../../../packages/creator/src/contract'
 import { currentPublicationId } from '../../../packages/creator/src/domain/publication'
@@ -77,6 +78,7 @@ it('指定数量、保留正式图、真实画师回放、状态事件与结果'
 import { projectFiles } from '@novelive/format/model'
 import {
 	getAttempt,
+	listAssetCandidates,
 	registerPainterCandidate,
 } from '../../../packages/creator/src/domain'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
@@ -190,43 +192,99 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 			},
 		}),
 	))
-it('整本重画：已发布的图全部换新并重新发布，剧本不动，同一张图只画一次', () =>
-	replayScenario(
+it('重画整章：先换立绘，表情照新立绘画，剧本不动，重新发布', () => {
+	const base = 'rin/coat/neutral'
+	const face = 'rin/coat/earnest'
+	let repainting = false
+	return replayScenario(
 		async (h, p) => {
-			await upload(h, 'cg-bridge', 'navy')
-			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			repainting = false
+			await p.write(
+				projectFiles.character({ workId, volumeId, level: 'work' }, 'rin'),
+				{
+					formatVersion: 1,
+					entries: [
+						{ id: 'rin', name: '凛', aliases: [], status: 'confirmed' },
+					],
+				},
+			)
+			for (const assetId of [base, face])
+				p.store.upsertAsset({
+					workId,
+					assetId,
+					kind: assetId === base ? 'character' : 'expression',
+					baseAssetId: assetId === base ? undefined : base,
+					scopeId: workId,
+					scopeLevel: 'work',
+					filePath: `assets/${assetId}.webp`,
+					metadata: { characterId: 'rin', outfitId: 'coat', chapterId },
+				})
+			const asset = (id: string) => {
+				const found = p.store.getAsset(workId, id)
+				assert(found?.currentContent)
+				return found
+			}
+			await scene(p, `@show ${face} left\nrin: 石桥灯火。 #1111`)
 			await plan(h, p)
 			await produce(h)
 			const before = currentPublicationId(p, workId, chapterId)
-			const old = p.store.getAsset(workId, 'cg-bridge')?.currentContent
+			const old = asset(base).currentContent
 			const revision = p.store.getChapter(workId, chapterId)?.revision
-			assert(before && old)
-			const key = await start(h, {
-				...req,
-				actionKind: 'repaint',
-				targets: [chapterId],
-			})
+			assert(before)
+			repainting = true
+			await start(h, { ...req, actionKind: 'repaint', targets: [chapterId] })
 			await h.idle()
-			expect(await h.call('crew.rework.get', key)).toMatchObject({
-				status: 'success',
-			})
-			const asset = p.store.getAsset(workId, 'cg-bridge')
-			expect(asset?.status).toBe('drawn')
-			expect(asset?.currentContent?.contentId).not.toBe(old.contentId)
+			expect(asset(base).currentContent).not.toEqual(old)
+			expect(asset(base).status).toBe('drawn')
+			expect(asset(face).status).toBe('drawn')
+			expect(
+				listAssetCandidates(p, workId, face).at(-1)?.baseRef?.contentId,
+			).toBe(asset(base).currentContent?.contentId)
 			expect(currentPublicationId(p, workId, chapterId)).not.toBe(before)
 			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(revision)
 		},
-		(p, _, mode) => {
-			const art = artTransport(p, mode, () => 'draw')
-			return {
-				imageEngine: art.imageEngine,
-				offlineTurn: (_n, body) => {
-					const last = JSON.parse(body).messages.at(-1)
-					return last.role === 'tool' ? textSse('完成。') : paint('cg-bridge')
+		(p, _, mode) => ({
+			imageEngine: {
+				async renderImage(request) {
+					const drawn = await artTransport(
+						p,
+						mode,
+						() => 'draw',
+						undefined,
+						true,
+					).imageEngine.renderImage(request)
+					// 重画出来的图要和原来的不一样，才看得出表情照的是哪张。
+					return repainting
+						? {
+								...drawn,
+								bytes: await sharp(drawn.bytes)
+									.negate({ alpha: false })
+									.png()
+									.toBuffer(),
+							}
+						: drawn
 				},
-			}
-		},
-	))
+			},
+			offlineTurn: (_n, body) => {
+				const last = JSON.parse(body).messages.at(-1)
+				const assetId = JSON.stringify(last.content).match(
+					/资产「([^」]+)」/u,
+				)?.[1]
+				return last.role === 'user' && assetId
+					? kernelSse('art_paint', {
+							assetId,
+							kind: assetId === base ? 'character' : 'expression',
+							subject: '穿外套的凛',
+							pose: '正面站立',
+							mood: '恳切',
+							expressionCue: '眉微蹙，直视前方',
+						})
+					: textSse('完成。')
+			},
+		}),
+	)
+})
+
 it('重排断在半路：任务留着，继续后接着做完，会话里不露给模型的指令', () => {
 	let down = true
 	return replayScenario(

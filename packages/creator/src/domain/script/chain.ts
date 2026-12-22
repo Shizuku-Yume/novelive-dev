@@ -176,7 +176,12 @@ export async function freezeChain(p: DomainProject, ref: ChapterRef) {
 	const assets = p.store.listAssets(workId)
 	const bases: Snapshot['bases'] = {}
 	for (const a of assets) {
-		if (!a.currentContent || !['character', 'location'].includes(a.kind))
+		// 过期的基准会在这条链里先重画，差分要照新的画。
+		if (
+			!a.currentContent ||
+			a.status === 'stale' ||
+			!['character', 'location'].includes(a.kind)
+		)
 			continue
 		const bytes = await p.readFile(a.currentContent.path)
 		const copy = await keep('image-base', bytes, 'webp')
