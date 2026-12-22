@@ -309,7 +309,7 @@ export function PlayView({
 						</div>
 					)}
 			</div>
-			{/* 点过的按钮不留住焦点，接着按空格还是下一句。 */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: 点过的按钮不留住焦点，接着按空格还是下一句 */}
 			<header className={s.top} onMouseDown={(event) => event.preventDefault()}>
 				<div>
 					<strong>

@@ -131,7 +131,7 @@ export function Panel({
 									src={window.novelive.resourceUrl(
 										pictureOf(beat.picture)?.path ?? '',
 									)}
-									alt={beat.text}
+									alt={t('这一幕的画')}
 								/>
 							)}
 						</li>
