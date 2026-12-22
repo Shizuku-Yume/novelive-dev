@@ -27,6 +27,9 @@
 .package .sectionBody {
 	padding: var(--space-4);
 }
+.package .people {
+	justify-content: space-between;
+}
 .stack {
 	gap: var(--space-4);
 }

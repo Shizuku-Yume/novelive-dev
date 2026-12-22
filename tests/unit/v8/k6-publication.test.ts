@@ -442,6 +442,98 @@ it('表情差分监修一直不过：按配置重绘后先用最后一张并发�
 	)
 })
 
+it('立绘两次都超出画面：先用画好的图并发布，不落占位图', async () => {
+	const assetId = 'rom/rags/neutral'
+	await replayScenario(
+		async (h, p) => {
+			await p.write(
+				projectFiles.character({ workId, volumeId, level: 'work' }, 'rom'),
+				{
+					formatVersion,
+					entries: [
+						{ id: 'rom', name: '罗姆', aliases: [], status: 'confirmed' },
+					],
+				},
+			)
+			p.store.upsertAsset({
+				workId,
+				assetId,
+				kind: 'character',
+				scopeId: workId,
+				scopeLevel: 'work',
+				filePath: `assets/${assetId}.webp`,
+				metadata: { characterId: 'rom', outfitId: 'rags', chapterId },
+			})
+			await scene(p, `@show ${assetId} left\nrom: 有事？ #1111`)
+			const configured = await plan(h, p, { gate: true })
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: configured.steps.map(({ stepId, role, enabled, gate }) => ({
+					stepId,
+					role,
+					enabled,
+					gate,
+					...(stepId === 'chapter_paint'
+						? { maxRetries: 1, failurePolicy: 'use_placeholder' as const }
+						: {}),
+				})),
+			})
+			await start(h)
+			expect(listAssetCandidates(p, workId, assetId)).toMatchObject([
+				{ state: 'rejected' },
+				{ state: 'adopted' },
+			])
+			await using viewer = await host(p)
+			expect((await viewer.player()).publication).toMatchObject({
+				published: true,
+				missingRefs: [],
+				placeholderIds: [],
+			})
+		},
+		() => ({
+			imageEngine: {
+				async renderImage({ width, height }) {
+					const bytes = await sharp({
+						create: { width, height, channels: 4, background: '#00000000' },
+					})
+						.composite([
+							{
+								input: {
+									create: {
+										width,
+										height: Math.floor(height / 2),
+										channels: 4,
+										background: '#598db7',
+									},
+								},
+								gravity: 'south',
+							},
+						])
+						.png()
+						.toBuffer()
+					return { bytes, mimeType: 'image/png' }
+				},
+			},
+			offlineTurn(n, body) {
+				const last = JSON.parse(body).messages.at(-1)
+				if (
+					last.role === 'user' &&
+					JSON.stringify(last.content).includes(`资产「${assetId}」`)
+				)
+					return kernelSse('art_paint', {
+						assetId,
+						kind: 'character',
+						subject: '高大的罗姆',
+						pose: '正面站立',
+						mood: '沉稳',
+					})
+				return assistant(n, body)
+			},
+		}),
+	)
+})
+
 it('S43：在实际舞台改句重编译，正式换表情才更新发布与热换资源；R:596 指定第二章', async () => {
 	await replayScenario(async (h, p) => {
 		const role = 'rin/coat/neutral'

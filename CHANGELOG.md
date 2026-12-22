@@ -27,7 +27,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - The art supervisor only sends back images that are clearly wrong. Minor color or accessory differences are passed on to you as notes. Transparent backgrounds are checked by the app and are no longer misread as leftover background.
 - When a character look or key visual is still sent back after all retries, you get every candidate with the supervisor's notes and can pick one or ask for a redraw. Production used to stop there with nothing to choose.
 - Story bible entries are no longer refused because of how the model names their IDs, and an inspection with the image ID in the wrong field is accepted.
-- If the image service answers without an image, the request is sent once more automatically.
+- If the image service answers without an image, the request is sent once more automatically. Gateway errors and dropped connections are resent up to your **Image retries** setting instead of only once.
 - Images left without a result, for example after you stop production mid-drawing, are redrawn when you select **Continue production**. The step that made you check each request with your provider first is gone.
 - Backgrounds are drawn as empty places for characters to stand in, and are no longer sent back for missing crowds. Expressions are judged only by eyes, brows and mouth.
 - A model that the provider has removed or renamed is now reported as such.
@@ -37,6 +37,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - The archivist now looks at the book's illustrations after saving the story bible, notes who is in each picture, and fills in hair, eyes and clothing from what it sees.
 - Portraits use the character's own artwork from the book as a reference, cropped automatically. Color illustrations set the drawing style. Previously the illustrations were screened but never used for drawing.
 - Event illustrations and the key visual use the approved portrait of everyone who appears in them.
+- The story bible shows the book's own illustrations: all of them under **Illustrations**, and the matching ones on each character and location.
 - Story bible characters now include identity, personality and speech, with quotes from the book, and the writer works from them.
 
 #### Chapters that reach the player
@@ -47,9 +48,13 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Chapters where a passer-by speaks (a shopkeeper, a thug, a guard) can now be published. Such characters do not need a story bible entry: the script gives them a display name. Previously the chapter finished but could never be played, with no reason shown. When a chapter cannot be published for another reason, the studio now says why.
 - **Continue** picks up the approved script instead of rewriting the chapter, even if settings or the story bible changed in between. It also resends a text reply that was cut off and draws the images that failed last time.
 - A drawing the art supervisor kept sending back is used for now instead of a gray placeholder, with the supervisor's note attached. You can swap it at any time.
-- Portraits are no longer rejected because a tail, hair or sleeve touches the edge of the canvas.
+- Portraits are no longer rejected because a tail, hair or sleeve touches the edge of the canvas. When a large character or a weapon runs past the edge, it is redrawn once and then used as is.
 - When the image service is rate-limited or temporarily unavailable, the app waits longer between attempts. Those requests were never accepted, so you no longer have to confirm each image before continuing.
 - New characters, places and illustrations carry readable names everywhere, and chapters whose title already has a number are no longer numbered twice.
+
+#### Talk to the characters
+
+- **Export & Share** has a new **Cards and lorebook** tab. It exports each character as a PNG card and the whole story bible as a lorebook, ready to import into SillyTavern. Greetings and example dialogue come from your published chapters.
 
 ### 简体中文
 
@@ -72,7 +77,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 美术监修只退回明显画错的图，配饰、颜色的小偏差写成意见交给你。背景透不透明由程序检查，不会再被误看成残留背景。
 - 角色造型或主视觉退满次数后，会把全部候选连同监修意见交给你，可以直接选一张，也可以退回重画。以前会停在那里，没有东西可选。
 - 设定条目不再因为编号写法被拒收；验收时把图片编号填错位置也能识别。
-- 图片服务有响应却没给图时，会自动补发一次。
+- 图片服务有响应却没给图时，会自动补发一次；网关错误和断线按**生图失败重试数**补发，不再只试一次就停。
 - 出图时停下、或断线后没拿到结果的图，点**继续制作**就会重画，不再要求你先去服务商那里逐张核对。
 - 背景按给角色站的空场来画，不再因为没画人群被反复退回；表情只看眉、眼、口。
 - 模型被供应商下架或改名时，会直接说明找不到该模型。
@@ -82,6 +87,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 资料员保存设定后会看一遍原书插图，记下每张图画的是谁，并按图补全发型、瞳色和衣着。
 - 画立绘时自动从原书插图裁出这个角色的原画当参考，彩色插图用来定画风。以前插图只筛选，画图时并没有用上。
 - 事件图和主视觉会带上画面里每个人已定稿的立绘。
+- 设定集能看到原书插图：**插图**页列出全部，角色和地点页列出画着它的那几张。
 - 设定集里的角色新增身份、性格和说话方式，附原文例句，编剧照着写。
 
 #### 做完的章节真的能玩
@@ -91,9 +97,13 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
 - 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。
-- 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。
+- 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。体型高大的角色或长武器超出画面时重画一次，仍然如此就直接用上，不再换成灰色占位图。
 - 图片服务限流或暂时不可用时，会拉长每次重试的间隔。这类请求没有被受理，不再要求你逐张确认后才能继续。
 - 新出场的人物、地点和插画都有看得懂的名字；标题自带编号的章节不再重复编号。
+
+#### 和角色对话
+
+- **导出与分享**新增**角色卡与世界书**：每个角色导出一张带设定的 PNG 角色卡，整部作品的设定导出成世界书，可以直接导入 SillyTavern。开场白和示例对话取自已发布的章节。
 
 ## [0.3.4] - 2026-12-18
 

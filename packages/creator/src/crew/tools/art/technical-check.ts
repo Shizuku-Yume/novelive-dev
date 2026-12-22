@@ -87,8 +87,10 @@ export async function runDeterministicImageChecks(
 			}
 			frame = measureOpaqueBounds(raster)
 		}
+		if (frame.right < 0) {
+			return { ok: false, issue: '立绘是空白的。', png }
+		}
 		if (
-			frame.right < 0 ||
 			(frame.top === 0 &&
 				edgeContactCount(raster, 'top') >
 					raster.width * MAX_EDGE_CONTACT_RATIO) ||
@@ -99,7 +101,12 @@ export async function runDeterministicImageChecks(
 				edgeContactCount(raster, 'right') >
 					raster.height * MAX_EDGE_CONTACT_RATIO)
 		) {
-			return { ok: false, issue: '立绘主体缺失，或头部、侧面超出画布。', png }
+			return {
+				ok: false,
+				issue: '人物的头部或侧面超出画面，请画小一些并留出边距。',
+				png,
+				usable: true,
+			}
 		}
 		if (base) {
 			const original = measureOpaqueBounds(base)
@@ -110,7 +117,12 @@ export async function runDeterministicImageChecks(
 						0.02,
 			)
 			if (misaligned) {
-				return { ok: false, issue: '差分图主体外框偏离基准图。', png }
+				return {
+					ok: false,
+					issue: '人物的大小或位置和基准图对不齐。',
+					png,
+					usable: true,
+				}
 			}
 		}
 	}

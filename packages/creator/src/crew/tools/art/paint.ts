@@ -1176,7 +1176,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						rejectAssetCandidate(
 							ctx.project,
 							rejected,
-							`技术检查：${checkResult.issue}`,
+							`${checkResult.usable ? '构图' : '技术检查'}：${checkResult.issue}`,
 						)
 						await dropCheckpoint()
 					} else if (resumeKey) {

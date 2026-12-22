@@ -43,7 +43,14 @@ export type ArtTechnicalCheckResult =
 			height: number
 			crownRestored: boolean
 	  }
-	| { ok: false; issue: string; png?: Buffer; unsupported?: boolean }
+	| {
+			ok: false
+			issue: string
+			png?: Buffer
+			unsupported?: boolean
+			/** 图本身能用，只是取景不理想：重画机会用完后照样采用。 */
+			usable?: boolean
+	  }
 
 export interface VisualAuditScores {
 	identity: number

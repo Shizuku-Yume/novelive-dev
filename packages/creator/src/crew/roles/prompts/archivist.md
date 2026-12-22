@@ -17,7 +17,7 @@
 ### 写入参数速查（字段名仅用于工具参数）
 
 - 除大纲外，每项都要有稳定的 `id`，用简短英文或条目名都行，更新时沿用同一个。单条用 `entry`，同一 `collection` 的多条记录优先一次放进 `entries` 数组，只补交失败项。使用下列原样字段名。
-- `character`：新建角色时写明 `name`、`major`（主要角色填 `true`，配角填 `false`）、`firstSeenChapter`（正文里首次登场的章节编号，简介、人物介绍和后记不算）。`identity` 写身份来历，`personality` 写性格与行事方式，`speech` 写说话方式（语气、自称、口头禅、对谁怎么称呼），各一两句。有明确造型时填 `costumes: [{id, name, description, fromChapter}]`，`name` 是 2–6 字的短名（如「运动服」「白袍」），每套从实际穿着的章节开始生效。外貌写成 `appearance: {description, anchorFeatures, keyColors: {hair, eyes, clothing}}`，`description` 依次写年龄体型、发型发色、瞳色、逐件衣着配饰，`anchorFeatures` 只放看得见的特征，原文没写的颜色填「未明确」；语态样本写成 `voice: {samples: [{paragraphId, quote}, …]}`，有两到三条真实引文时才填，`paragraphId` 使用原文工具返回的段号字符串，不是数字。
+- `character`：新建角色时写明 `name`、`aliases`（原文里对他的其他称呼：名、昵称、化名、外号，没有就填空数组）、`major`（主要角色填 `true`，配角填 `false`）、`firstSeenChapter`（正文里首次登场的章节编号，简介、人物介绍和后记不算）。`identity` 写身份来历，`personality` 写性格与行事方式，`speech` 写说话方式（语气、自称、口头禅、对谁怎么称呼），各一两句。有明确造型时填 `costumes: [{id, name, description, fromChapter}]`，`name` 是 2–6 字的短名（如「运动服」「白袍」），每套从实际穿着的章节开始生效。外貌写成 `appearance: {description, anchorFeatures, keyColors: {hair, eyes, clothing}}`，`description` 依次写年龄体型、发型发色、瞳色、逐件衣着配饰，`anchorFeatures` 只放看得见的特征，原文没写的颜色填「未明确」；语态样本写成 `voice: {samples: [{paragraphId, quote}, …]}`，有两到三条真实引文时才填，`paragraphId` 使用原文工具返回的段号字符串，不是数字。
 - `location`：`name`、`description`。`relation`：`from`、`to`、`description`，前两项用已保存的角色编号，不填人名。
 - `timeline`：每项用 `chapterId` 和 `event` 记录一件事。`foreshadowing`：`description`、`plantedChapter`，已揭示时再填 `resolvedChapter`。章节字段一律用目录中的编号。
 - `glossary`：`original`、`written`、`category`，可另填 `pronunciation`、`note`。`style`：`description`，三到五句写怎么画：线条粗细、上色方式、明暗层次、整体配色和细节密度，选一种与故事气质相称的插画画法；不写剧情、人物和场景内容。
