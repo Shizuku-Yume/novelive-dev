@@ -32,6 +32,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - You can give one scene its own version of a background; the picture used elsewhere stays the same.
 - Ask for a different art style ("too dark, make it ink wash") and the producer rewrites the style, paints a sample for you, then redraws the whole book once you agree. Portraits come first, then expressions; each chapter switches over when it is ready. You can also redraw one chapter, or one character everywhere.
 - When you clearly ask for a rewrite, restage or redraw, work starts right away without another confirmation card.
+- Adding, splitting or removing lines and switching pictures now shows up in the player right away as long as every picture is available. If a change has to wait, the producer tells you why. Previously only rewording an existing line went live.
 
 #### A producer that does the work
 
@@ -65,6 +66,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - If the image service answers without an image, the request is sent once more automatically. Gateway errors and dropped connections are resent up to your **Image retries** setting instead of only once.
 - After you continue, the **Production interrupted** notices from the last session disappear.
 - When production stops partway, the studio shows one line naming the chapters instead of a card for each interrupted step.
+- A work you stopped has a single **Continue production** button in the studio and the queue, and the sidebar no longer counts finished works as queued.
+- The script page opens on the first adapted chapter instead of failing on a title page. **Enter the story** says so when nothing is published yet.
 - Images left without a result, for example after you stop production mid-drawing, are redrawn when you select **Continue production**. The step that made you check each request with your provider first is gone.
 - Backgrounds are drawn as empty places for characters to stand in, and are no longer sent back for missing crowds. Expressions are judged only by eyes, brows and mouth.
 - A model that the provider has removed or renamed is now reported as such.
@@ -125,6 +128,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 可以只给某一场换背景，其他地方用的那张不受影响。
 - 说一句“太黑了，换成水墨淡彩”，制片会改好画风描述，先画一张样张给你看；你认可后整本重画。先换立绘，再照新立绘画表情，做好一章换一章。也可以只重画一章，或某个角色的全部立绘。
 - 你明确要求的重写、重排、重画，说完就开工，不再多点一次确认。
+- 加句、拆句、删句或换画面，只要用到的图都有，播放器里马上就是改后的样子；需要等的，制片会说明原因。以前只有改字词才会直接生效。
 
 #### 制片真的能干活
 
@@ -175,6 +179,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
 - 继续制作后，上次留下的“制作中断”提示会一并消失。
 - 制作停在半路时，制作台只用一行写明停在哪几章，不再给每个断开的步骤各摆一张卡。
+- 停下的作品在制作台和队列里都只留一个**继续制作**，左下角不再把做完的作品算进队列。
+- 剧本页从第一个改编的章节打开，不再停在书名页报错；还没有章节发布时，**进入故事**会直接说明。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
 - 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。
 - 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。体型高大的角色或长武器超出画面时重画一次，仍然如此就直接用上，不再换成灰色占位图。
