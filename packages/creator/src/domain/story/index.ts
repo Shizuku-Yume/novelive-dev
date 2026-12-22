@@ -71,6 +71,9 @@ export function describeStory(
 ): Omit<StoryWorld, 'assets'> {
 	const counts = lineCounts(world)
 	const chapters = Map.groupBy(world.scenes, (s) => s.chapterId)
+	// 主角是一路都在的人，不一定是话最多的人。
+	const scenesOf = (id: string) =>
+		world.scenes.filter((s) => s.lines.some((l) => l.speaker === id)).length
 	return {
 		title: world.title,
 		roles: world.bible.character
@@ -81,7 +84,11 @@ export function describeStory(
 				...(c.identity ? { identity: c.identity } : {}),
 				lineCount: counts.get(c.id) ?? 0,
 			}))
-			.sort((a, b) => b.lineCount - a.lineCount),
+			.sort(
+				(a, b) =>
+					scenesOf(b.characterId) - scenesOf(a.characterId) ||
+					b.lineCount - a.lineCount,
+			),
 		chapters: [...chapters].map(([chapterId, scenes]) => ({
 			chapterId,
 			title: chapterTitle(chapterId),
