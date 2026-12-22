@@ -3,6 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 export default defineConfig({
 	test: {
 		testTimeout: 30_000,
+		setupFiles: ['tests/setup.ts'],
 		exclude: [
 			...configDefaults.exclude,
 			...(process.env.NL_REAL === '1' ? [] : ['tests/unit/v8/w2-real.test.ts']),
