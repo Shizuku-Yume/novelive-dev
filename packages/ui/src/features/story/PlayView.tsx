@@ -309,7 +309,8 @@ export function PlayView({
 						</div>
 					)}
 			</div>
-			<header className={s.top}>
+			{/* 点过的按钮不留住焦点，接着按空格还是下一句。 */}
+			<header className={s.top} onMouseDown={(event) => event.preventDefault()}>
 				<div>
 					<strong>
 						{(play?.diverged && memo?.where) || scene?.title || chapter?.title}

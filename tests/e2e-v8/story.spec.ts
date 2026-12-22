@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { expect, test } from '@playwright/test'
+import sharp from 'sharp'
 import { textSse } from '../fixtures/kernel-sse'
 import { callCreator, installV8Work, publishV8Chapter } from './support/project'
 import { configureCrew, onStudio } from './support/studio'
@@ -21,9 +22,26 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 		]
 		const server = createServer(async (req, res) => {
 			const body = (await buffer(req)).toString()
+			if (req.url?.includes('/images/')) {
+				const image = await sharp({
+					create: { width: 320, height: 180, channels: 3, background: '#357' },
+				})
+					.png()
+					.toBuffer()
+				res
+					.writeHead(200, { 'content-type': 'application/json' })
+					.end(
+						JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }),
+					)
+				return
+			}
 			const turn = body.includes('#可以')
 			if (turn) turns.push(body)
-			const text = turn ? replies.shift() : '无'
+			const text = turn
+				? replies.shift()
+				: body.includes('主体：')
+					? '主体：两个人在码头'
+					: '无'
 			res
 				.writeHead(text ? 200 : 500, { 'content-type': 'text/event-stream' })
 				.end(text && (await textSse(text).text()))
@@ -54,6 +72,9 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			await options.getByRole('button', { name: '先看看，让事情继续' }).click()
 			await expect(line).toContainText('你是谁？')
 			await listen()
+			// 画下来的这一幕留在回看里，往下走就收起。
+			await page.getByRole('button', { name: '画下这一幕' }).click()
+			await expect(page.getByText('正在画这一幕…')).toBeHidden()
 			await options.getByRole('button', { name: '我叫小林' }).click()
 			await expect(line).toContainText('小林，跟我来。')
 			await listen()
@@ -61,6 +82,7 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 
 			await page.getByRole('button', { name: '回看与现状' }).click()
 			const panel = page.getByTestId('story-panel')
+			await expect(panel.getByRole('img')).toHaveCount(1)
 			await panel.getByText('我', { exact: true }).click()
 			await expect(panel).toContainText('提灯')
 			await panel.getByText('回看', { exact: true }).click()
