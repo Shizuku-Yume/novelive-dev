@@ -312,7 +312,7 @@ function followUp(p: DomainProject, plan: ReworkPreview, t: ReworkTarget) {
 	if (disputed) return
 	if (plan.actionKind === 'redo_chapter')
 		return { chapterId, done: ['chapter_write'] }
-	if (plan.actionKind === 'restage_chapter')
+	if (plan.actionKind === 'restage_chapter' || plan.repaintIds)
 		return {
 			chapterId,
 			done: ['chapter_write', 'chapter_review', 'chapter_direct'],
@@ -371,6 +371,11 @@ export async function runRework(
 			combined.throwIfAborted()
 			finish.run('success', output, null, taskId)
 			return { outcome: halt ?? { status: 'done' } }
+		}
+		// 图已经标成过期，剩下的交给配图步骤。
+		if (plan.repaintIds) {
+			finish.run('success', null, null, taskId)
+			return { outcome: { status: 'done' }, next: followUp(p, plan, t) }
 		}
 		if (t.inputRef.chapterId) {
 			const frozen = await freezeChain(p, {

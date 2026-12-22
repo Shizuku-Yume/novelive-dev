@@ -195,6 +195,10 @@ export function actionKindDisplayLabel(actionKind: string): string {
 			return '重整设定与队列'
 		case 'batch_redraw':
 			return '批量重绘'
+		case 'repaint':
+			return '重画画面'
+		case 'restage_chapter':
+			return '重排演出'
 		case 'art.desensitize':
 			return '画面降敏调整'
 		case 'workflow.gate_approve':

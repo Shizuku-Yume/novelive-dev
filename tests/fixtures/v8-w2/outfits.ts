@@ -60,7 +60,7 @@ export function offlineOutfitTurn(n: number, raw: string) {
 				// 画师编的造型编号不作数，画哪张由任务锁定。
 				assetId: paint[1].replace(/\/[^/]+\//u, '/made_up/'),
 				kind: 'character',
-				subject: prompt.match(/画面描述要点：(.+)/u)?.[1],
+				subject: prompt.match(/画面描述要点（色调、明暗和笔法以下面的画风为准）：(.+)/u)?.[1],
 				pose: '自然站立',
 				mood: '平和',
 			})

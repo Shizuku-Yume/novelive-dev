@@ -237,10 +237,23 @@ export function collectPendingChapterAssets(
 		}
 	}
 
+	// 前面章节登记、本章也用到的图，过期后同样要画。
+	const used = new Set(
+		project.database
+			.prepare(
+				'SELECT asset_id FROM chapter_asset_ref WHERE work_id=? AND chapter_id=?',
+			)
+			.all(workId, chapter.chapterId)
+			.map((row) => String(row.asset_id)),
+	)
 	for (const asset of assets) {
 		if (!drawable(asset)) continue
 		const metaChapterId = asset.metadata.chapterId
-		if (metaChapterId === chapter.chapterId || metaChapterId === undefined) {
+		if (
+			metaChapterId === chapter.chapterId ||
+			metaChapterId === undefined ||
+			used.has(asset.assetId)
+		) {
 			includeWithBase(asset)
 		}
 	}

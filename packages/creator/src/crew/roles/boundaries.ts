@@ -44,7 +44,6 @@ export const ROLE_TOOL_NAMES: Readonly<Record<CrewRole, readonly string[]>> = {
 		'rules_write',
 		'writer_config_read',
 		'writer_config_write',
-		'crew_propose_downstream',
 	],
 	archivist: [
 		'source_read',

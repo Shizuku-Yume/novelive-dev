@@ -132,7 +132,7 @@ export async function defaultPaintAsset(
 			? `基准参考资产：${input.task.baseAssetId}`
 			: undefined,
 		input.task.promptSummary
-			? `画面描述要点：${input.task.promptSummary}`
+			? `画面描述要点（色调、明暗和笔法以下面的画风为准）：${input.task.promptSummary}`
 			: undefined,
 		input.retryFeedback
 			? `上次验收/校验反馈（请务必针对性修正）：${input.retryFeedback}`

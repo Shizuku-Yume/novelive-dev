@@ -837,7 +837,11 @@ export class CrewWorkflowScheduler {
 	}> {
 		let chapterNeedsAttention = false
 
-		if (currentPublicationId(ctx.project, workId, chapter.chapterId)) {
+		// 重画时剧本没变、发布也还在，仍要接着配图。
+		if (
+			!finished &&
+			currentPublicationId(ctx.project, workId, chapter.chapterId)
+		) {
 			const plan = evaluateWorkflowPlan(ctx.project, {
 				workId,
 				volumeId: chapter.volumeId,

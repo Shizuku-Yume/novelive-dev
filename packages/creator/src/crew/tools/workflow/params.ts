@@ -74,12 +74,22 @@ const customMarkInputSchema = obj({
 })
 
 export const updateWorkSettingsSchema = obj({
-	requirements: opt(str()),
+	requirements: opt(
+		str({
+			description:
+				'给编剧的改编要求：取舍、文风、称呼。画面风格不写在这里，改设定集的画风。',
+		}),
+	),
 	adaptation: opt(oneOf(['faithful', 'balanced', 'condensed'] as const)),
 	density: opt(oneOf(['loose', 'standard', 'aggressive'] as const)),
 	targetLanguage: opt(str({ minLength: 1 })),
 	resolution: opt(oneOf(['2K', '4K'] as const)),
-	accentColor: opt(str({ minLength: 1 })),
+	accentColor: opt(
+		str({
+			minLength: 1,
+			description: '播放器界面的主题色，如 #6B8F8A；不影响画面。',
+		}),
+	),
 	customMarks: opt(map(customMarkInputSchema)),
 })
 
@@ -116,23 +126,33 @@ export const workflowDispatchSchema = obj({
 			'redo_chapter',
 			'restage_chapter',
 			'resynthesize_volume',
-			'batch_redraw',
+			'repaint',
 			'finalize_canvas',
 		] as const,
 		{
 			description:
-				'redo_chapter 编剧重写整章；restage_chapter 台词不动，由导演重排整章的背景、站位、表情、换装与 CG，并补画新素材；resynthesize_volume 重新整理整卷设定；batch_redraw 批量重画；finalize_canvas 收尾。',
+				'redo_chapter 编剧重写整章；restage_chapter 台词不动，由导演重排整章的背景、站位、表情、换装与 CG，并补画新素材；repaint 剧本和演出不动，按现在的画风和设定重画一章、整本或一个角色的图，画好自动换上；resynthesize_volume 重新整理整卷设定；finalize_canvas 收尾。',
 		},
 	),
-	targetKind: opt(oneOf(PROPOSAL_TARGET_KINDS)),
+	targetKind: opt(
+		oneOf(PROPOSAL_TARGET_KINDS, {
+			description: 'repaint 整本重画时填 work，其余不用填。',
+		}),
+	),
 	targetId: str({
 		minLength: 1,
-		description: '一次只对应一章、一卷或一项；涉及几章就分别调用几次。',
+		description:
+			'章节编号；一次只对应一章，涉及几章就分别调用几次。整本或整卷填作品编号。',
 	}),
 	asked: opt(
 		bool({
 			description:
-				'只用于 restage_chapter：创作者刚才明确要求重排这一章时填 true，直接开工；由你提议的不填，先发确认卡。',
+				'创作者刚才明确要求做这件事时填 true，直接开工；由你提议的不填，先发确认卡。',
+		}),
+	),
+	characterId: opt(
+		str({
+			description: '只用于 repaint：只重画这个角色的立绘和表情。',
 		}),
 	),
 	reason: str({
@@ -142,7 +162,6 @@ export const workflowDispatchSchema = obj({
 			'交给成员的任务，创作者和成员都会看到：把创作者的具体要求写全，不要只写「按要求调整」。',
 	}),
 	scopeLabel: opt(str()),
-	affectedCount: opt(int({ minimum: 1 })),
 })
 
 export type WorkflowDispatchArgs = Static<typeof workflowDispatchSchema>

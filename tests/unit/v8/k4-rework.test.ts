@@ -190,6 +190,43 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 			},
 		}),
 	))
+it('整本重画：已发布的图全部换新并重新发布，剧本不动，同一张图只画一次', () =>
+	replayScenario(
+		async (h, p) => {
+			await upload(h, 'cg-bridge', 'navy')
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await produce(h)
+			const before = currentPublicationId(p, workId, chapterId)
+			const old = p.store.getAsset(workId, 'cg-bridge')?.currentContent
+			const revision = p.store.getChapter(workId, chapterId)?.revision
+			assert(before && old)
+			const key = await start(h, {
+				...req,
+				actionKind: 'repaint',
+				targets: [chapterId],
+			})
+			await h.idle()
+			expect(await h.call('crew.rework.get', key)).toMatchObject({
+				status: 'success',
+			})
+			const asset = p.store.getAsset(workId, 'cg-bridge')
+			expect(asset?.status).toBe('drawn')
+			expect(asset?.currentContent?.contentId).not.toBe(old.contentId)
+			expect(currentPublicationId(p, workId, chapterId)).not.toBe(before)
+			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(revision)
+		},
+		(p, _, mode) => {
+			const art = artTransport(p, mode, () => 'draw')
+			return {
+				imageEngine: art.imageEngine,
+				offlineTurn: (_n, body) => {
+					const last = JSON.parse(body).messages.at(-1)
+					return last.role === 'tool' ? textSse('完成。') : paint('cg-bridge')
+				},
+			}
+		},
+	))
 it('重排断在半路：任务留着，继续后接着做完，会话里不露给模型的指令', () => {
 	let down = true
 	return replayScenario(
