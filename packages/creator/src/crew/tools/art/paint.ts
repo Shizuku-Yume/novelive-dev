@@ -43,7 +43,11 @@ import {
 	unverifiedImageRequests,
 } from '../../../domain/execution'
 import { readOriginal } from '../../../domain/illustrations'
-import { type AssetKind, DomainProjectError } from '../../../domain/project'
+import {
+	type AssetKind,
+	DomainProjectError,
+	readAttachment,
+} from '../../../domain/project'
 import { prepareLlmImage } from '../../../models'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
@@ -107,6 +111,12 @@ const artPaintSchema = obj({
 	chapterId: opt(str({ minLength: 1 })),
 	keep: opt(arr(str())),
 	retryNote: opt(str()),
+	attachedAs: opt(
+		oneOf(['look', 'composition', 'style'] as const, {
+			description:
+				'创作者在对话里附了图、要照着画时必填，附的图会一起交给绘图模型：look 照图里人物或景物的样子；composition 只照构图和姿势；style 照画法和配色。',
+		}),
+	),
 	quality: opt(oneOf(['standard', 'hd'] as const)),
 })
 
@@ -220,6 +230,46 @@ async function saveStyleSnapshot(
 	ref.path = `${prefix}/${ref.contentId}.json`
 	await savePaintInput(ctx, ref.path, snapshot, signal)
 	return ref
+}
+
+const ATTACHED: Record<
+	NonNullable<ArtPaintArgs['attachedAs']>,
+	Pick<ArtPaintReference, 'role' | 'label'>
+> = {
+	look: {
+		role: 'identity',
+		label:
+			'design reference supplied by the creator: follow the look of its subject closely; take the drawing style only from the style references',
+	},
+	composition: {
+		role: 'location',
+		label:
+			'layout reference supplied by the creator: take only the composition, camera angle and pose from it, never its people, colors or drawing style',
+	},
+	style: { role: 'style', label: '创作者给的画风参考' },
+}
+
+/** 创作者最近一次附在这个对话里的图。 */
+async function attachedReferences(
+	ctx: ArtToolsContext,
+	as: NonNullable<ArtPaintArgs['attachedAs']>,
+): Promise<ArtPaintReference[]> {
+	for (const entry of ctx.project.store
+		.listSessionEntries(ctx.sessionId)
+		.toReversed()) {
+		const context = entry.content.context as
+			| { attachmentPaths?: string[] }
+			| undefined
+		if (!context?.attachmentPaths?.length) continue
+		return Promise.all(
+			context.attachmentPaths.map(async (path) => ({
+				...ATTACHED[as],
+				path,
+				bytes: await readAttachment(ctx.project, path),
+			})),
+		)
+	}
+	return []
 }
 
 export function createArtPaintTool(ctx: ArtToolsContext) {
@@ -513,10 +563,21 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					frozen.referenceIds.includes(ref.referenceId),
 			)
 			const droppedReferences: { path: string; label: string }[] = []
+			const attached = params.attachedAs
+				? await attachedReferences(ctx, params.attachedAs)
+				: []
+			if (params.attachedAs && (derived || !attached.length))
+				return artError<ArtPaintDetails>(
+					derived
+						? '表情和变体照正在用的那张画，不能直接照附图画。先照附图重画立绘或场景本身，采用后再画它们。'
+						: '这个对话里没有找到附图，请创作者先把图附上。',
+					{ assetId: params.assetId, checkPassed: false, referenceCount: 0 },
+				)
 			const requiredCount =
 				(derived || resolvedBaseAssetId ? 1 : 0) +
 				(sourceCandidate ? 1 : 0) +
-				designatedRefs.length
+				designatedRefs.length +
+				attached.length
 			if (requiredCount > limit)
 				throw new DomainProjectError(
 					'invalid_document',
@@ -691,6 +752,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					bytes: await ctx.project.readFile(sourceCandidate.filePath),
 				})
 			}
+			if (params.attachedAs === 'style') assembledRefs.unshift(...attached)
+			else assembledRefs.push(...attached)
 			for (const ref of designatedRefs) {
 				assembledRefs.push({
 					path: ref.filePath,
