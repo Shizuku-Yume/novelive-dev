@@ -15,6 +15,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Once you leave the original, the model plays everyone else and the world. It keeps track of the time and place, who is present, what each person thinks of you, what you carry and what has happened.
 - Go back to any line and take another path. The storyline you left is kept, and you can return to it later.
 - It uses the writer's model and your existing artwork, so there is nothing extra to set up.
+- Works you installed from a `.novelive` file can be entered too. Your storylines are kept outside the work, so updating or removing it does not lose them.
 
 #### Say it and it's done
 
@@ -29,6 +30,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - The conversation stays at the latest message while pictures load.
 - Asking for a chapter to be rewritten now carries it all the way: review, staging, pictures, then the new version replaces the old one, which stays playable until then. Previously only the text was rewritten and nothing changed in the player.
 - You can give one scene its own version of a background; the picture used elsewhere stays the same.
+- Ask for a different art style ("too dark, make it ink wash") and the producer rewrites the style, paints a sample for you, then redraws the whole book once you agree. Portraits come first, then expressions; each chapter switches over when it is ready. You can also redraw one chapter, or one character everywhere.
+- When you clearly ask for a rewrite, restage or redraw, work starts right away without another confirmation card.
 
 #### A producer that does the work
 
@@ -61,6 +64,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Story bible entries are no longer refused because of how the model names their IDs, and an inspection with the image ID in the wrong field is accepted.
 - If the image service answers without an image, the request is sent once more automatically. Gateway errors and dropped connections are resent up to your **Image retries** setting instead of only once.
 - After you continue, the **Production interrupted** notices from the last session disappear.
+- When production stops partway, the studio shows one line naming the chapters instead of a card for each interrupted step.
 - Images left without a result, for example after you stop production mid-drawing, are redrawn when you select **Continue production**. The step that made you check each request with your provider first is gone.
 - Backgrounds are drawn as empty places for characters to stand in, and are no longer sent back for missing crowds. Expressions are judged only by eyes, brows and mouth.
 - A model that the provider has removed or renamed is now reported as such.
@@ -104,6 +108,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 和原作岔开后，模型来演其他所有人和这个世界，并记得时间地点、谁在场、每个人怎么看你、你带着什么、发生过什么。
 - 可以回到任意一句，另走一条。原来那条会留着，以后还能接着走。
 - 用的是编剧的模型和已有的画面，不用另外配置。
+- 导入的 `.novelive` 作品包也能走进去玩。走过的故事线单独保存，更新或移除作品包都不会丢。
 
 #### 说一句就办成
 
@@ -118,6 +123,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 图片加载时对话停在最新一条。
 - 让制片重写一整章，会接着审稿、排演出、配图，做好后自动换上；在那之前旧版照常可玩。以前只改了文字，播放器里什么都没变。
 - 可以只给某一场换背景，其他地方用的那张不受影响。
+- 说一句“太黑了，换成水墨淡彩”，制片会改好画风描述，先画一张样张给你看；你认可后整本重画。先换立绘，再照新立绘画表情，做好一章换一章。也可以只重画一章，或某个角色的全部立绘。
+- 你明确要求的重写、重排、重画，说完就开工，不再多点一次确认。
 
 #### 制片真的能干活
 
@@ -167,6 +174,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 目录、主视觉、角色造型和首章试玩各确认一次即可，之后再改目录不会要求重新确认。
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
 - 继续制作后，上次留下的“制作中断”提示会一并消失。
+- 制作停在半路时，制作台只用一行写明停在哪几章，不再给每个断开的步骤各摆一张卡。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
 - 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。
 - 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。体型高大的角色或长武器超出画面时重画一次，仍然如此就直接用上，不再换成灰色占位图。
