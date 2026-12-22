@@ -115,6 +115,7 @@ export async function saveDetached(
 	ref: ChapterRef,
 	id: string,
 	text: string,
+	removed: readonly string[] = [],
 ) {
 	const chain = detached(p, ref)
 	if (!chain?.snapshot) return
@@ -131,6 +132,12 @@ export async function saveDetached(
 	const previousSource = frozenScene(p, ref, id)
 	await p.writeFile(path, text)
 	chain.snapshot.scripts[id] = text
+	const { chapter } = chain.snapshot
+	if (removed.length)
+		chain.snapshot.chapter = {
+			...chapter,
+			sceneIds: chapter.sceneIds.filter((row) => !removed.includes(row)),
+		}
 	return {
 		path,
 		previousSource,
@@ -262,6 +269,7 @@ export function chainDelivery(
 	id: string,
 	nvs: string,
 	files: Map<string, string>,
+	removed: readonly string[] = [],
 ) {
 	const chain = active.getStore()
 	if (!chain?.snapshot || !chainInput(p, ref)) return
@@ -269,11 +277,11 @@ export function chainDelivery(
 		...chain.snapshot,
 		scripts: { ...chain.snapshot.scripts, [id]: nvs },
 	}
-	if (!snapshot.chapter.sceneIds.includes(id))
-		snapshot.chapter = {
-			...snapshot.chapter,
-			sceneIds: [...snapshot.chapter.sceneIds, id],
-		}
+	const sceneIds = snapshot.chapter.sceneIds.filter(
+		(row) => !removed.includes(row),
+	)
+	if (!sceneIds.includes(id)) sceneIds.push(id)
+	snapshot.chapter = { ...snapshot.chapter, sceneIds }
 	const data = JSON.stringify(snapshot)
 	const chapterSnapshotRef = contentRefForBytes('', Buffer.from(data))
 	chapterSnapshotRef.path = `volumes/${ref.volumeId}/works/${ref.workId}/inputs/chapter/${chapterSnapshotRef.contentId}.json`

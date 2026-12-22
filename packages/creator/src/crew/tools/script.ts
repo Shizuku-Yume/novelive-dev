@@ -27,13 +27,16 @@ import {
 	DomainScriptError,
 	type DownstreamConflict,
 	readChapterScripts,
-	readSceneScript,
 	saveSceneScript,
 	scriptChange,
 	validateSceneScript,
 } from '../../domain/script'
 import { takePage } from './page'
-import { applyLineEdits, lineEditFields } from './script-edit'
+import {
+	type EditableScene,
+	editChapterLines,
+	lineEditFields,
+} from './script-edit'
 
 const assetRefs = (source: string) =>
 	(source ? parseScript(source).scenes : []).flatMap((scene) =>
@@ -661,9 +664,12 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				}
 
 				let nextSource: string
-				const chapterScene = (
-					await readChapterScripts(ctx.project, ref)
-				).scenes.find((s) => s.sceneId === params.sceneId)
+				const current = await readChapterScripts(ctx.project, ref)
+				let chapterScene = current.scenes.find(
+					(s) => s.sceneId === params.sceneId,
+				)
+				// 删空的场并进了相邻的场时，写的是相邻那一场。
+				let into: EditableScene | undefined
 				if (params.mode === 'replace_lines') {
 					if (!params.edits || params.edits.length === 0) {
 						const msg = '按句修改模式必须提供至少一条修改指令。'
@@ -674,15 +680,11 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							errorMessage: msg,
 						})
 					}
-					const existing = await readSceneScript(
-						ctx.project,
-						ref,
+					const applied = editChapterLines(
+						current.scenes.map(({ sceneId, source }) => ({ sceneId, source })),
+						current.chapter.paragraphIds,
 						params.sceneId,
-					)
-					const applied = applyLineEdits(
-						existing.source,
 						params.edits,
-						params.sceneId,
 					)
 					if (!applied.ok) {
 						return errorResult(applied.message, {
@@ -692,7 +694,11 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							errorMessage: lineEditErrorCardMessage(applied.message),
 						})
 					}
-					nextSource = applied.source
+					nextSource = applied.scene.source
+					if (applied.scene.removed) into = applied.scene
+					const edited = applied.scene.removed?.[0] ?? applied.scene.sceneId
+					params = { ...params, sceneId: edited }
+					chapterScene = current.scenes.find((s) => s.sceneId === edited)
 				} else {
 					if (!params.source || params.source.trim().length === 0) {
 						const msg = '整场替换模式必须提供完整的剧本内容。'
@@ -739,7 +745,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					})
 				}
 
-				if (nextSource === chapterScene?.source) {
+				if (!into && nextSource === chapterScene?.source) {
 					const msg = '这几句现稿本来就是这样，没有改动。'
 					return errorResult(msg, {
 						ok: false,
@@ -751,7 +757,9 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 
 				// 编剧先写、导演后补图；制片改的是成稿，引用没画的图会直接露馅。
 				if (ctx.role === 'producer') {
-					const before = new Set(assetRefs(chapterScene?.source ?? ''))
+					const before = new Set(
+						current.scenes.flatMap((s) => assetRefs(s.source)),
+					)
 					const { registry } = await resolveInheritedAssetRegistry(
 						ctx.project,
 						{ level: 'work', volumeId, workId: ctx.workId },
@@ -791,8 +799,9 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				let summaryText = ''
 				const saveResult = await saveSceneScript(ctx.project, {
 					ref,
-					sceneId: params.sceneId,
+					sceneId: into?.sceneId ?? params.sceneId,
 					source: nextSource,
+					removed: into?.removed,
 					actor: ctx.role,
 					expectedRevision: chapterRecord?.revision,
 					customMarks,
@@ -810,10 +819,14 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 								? resolveDisplayText(sanitizeCardText(params.summary))
 								: `已保存${sceneLabel}的剧本修改（章节版本升至 v${saved.revision}）${hasConflict ? `；注意：下游「${conflictRoles}」正在运行中，请通知制片人协调衔接` : ''}。`
 
-						const sceneTitle = /^scene[ \t]+(.+)$/m.exec(nextSource)?.[1].trim()
+						const sceneTitle = /^scene[ \t]+(.+)$/m
+							.exec(into ? (chapterScene?.source ?? '') : nextSource)?.[1]
+							.trim()
 						change = scriptChange(
-							saved.previousSource ?? '',
-							nextSource,
+							into
+								? (chapterScene?.source ?? '')
+								: (saved.previousSource ?? ''),
+							into ? '' : nextSource,
 							scriptLabeler(ctx.project, ctx.workId),
 						)
 						proposalId = recordExecutedAction(ctx.project, {
@@ -847,6 +860,9 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				const textParts = [
 					summaryText,
 					// 说改了什么以这里为准，不以自己的打算为准。
+					...(into
+						? ['这一场的句子删完了，场次已并进相邻的场，不用补写。']
+						: []),
 					`实际改动（向创作者说明时以此为准）：\n原：${change?.before || '（无）'}\n现：${change?.after || '（无）'}`,
 				]
 				if (warningMessages.length > 0) {

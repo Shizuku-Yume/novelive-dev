@@ -1,0 +1,63 @@
+import { projectFiles } from '@novelive/format/model'
+import { expect, it } from 'vitest'
+import { createScriptTools } from '../../../packages/creator/src/crew/tools/script'
+import {
+	readChapterScripts,
+	saveSceneScript,
+} from '../../../packages/creator/src/domain/script'
+import { replayScenario } from '../../fixtures/crew-decisions'
+import { chapterId, ref, sceneId, volumeId, workId } from '../../fixtures/v8-k6'
+
+it('一场删空就并进相邻的场，场次写错时按句子编号找', () =>
+	replayScenario(async (h, p) => {
+		const chapter = await p.read(projectFiles.chapter(ref))
+		await p.write(projectFiles.chapter(ref), {
+			...chapter,
+			paragraphIds: ['p0001', 'p0002', 'p0003'],
+			sceneIds: [sceneId],
+		})
+		const save = (id: string, source: string) =>
+			saveSceneScript(p, { ref, sceneId: id, source, actor: 'writer' })
+		await save(sceneId, 'scene 前\nsource p0001-p0001\n\n: 甲。 #1111\n')
+		await save(
+			'0000000b',
+			'scene 重复\nsource p0002-p0003\n\n@wait 1\n: 甲。 #2222\n',
+		)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'producer',
+			anchorKind: 'work',
+			anchorId: workId,
+		})
+		const tools = createScriptTools({
+			project: p,
+			workId,
+			volumeId,
+			role: 'producer',
+			sessionId: session.sessionId,
+		})
+		const tool = tools.find((t) => t.name === 'edit_scene')
+		if (!tool) throw new Error('edit_scene missing')
+		const edit = (
+			edits: { lineId: string; newLine?: string; remove?: boolean }[],
+		) =>
+			tool.execute('edit', {
+				chapterId,
+				sceneId,
+				mode: 'replace_lines',
+				edits,
+			})
+		await edit([{ lineId: '#2222', newLine: ': 乙。' }])
+		const moved = await readChapterScripts(p, ref)
+		expect(moved.scenes[1].source).toContain(': 乙。 #2222')
+
+		const removed = { lineId: '#2222', remove: true }
+		expect((await edit([removed])).details).toMatchObject({ ok: true })
+		const { scenes } = await readChapterScripts(p, ref)
+		expect(scenes.map((s) => s.source)).toEqual([
+			'scene 前\nsource p0001-p0003\n\n: 甲。 #1111\n',
+		])
+		expect(
+			(await edit([{ lineId: '#1111', remove: true }])).details,
+		).toMatchObject({ ok: false })
+	}))

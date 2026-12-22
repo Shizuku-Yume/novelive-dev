@@ -1,5 +1,6 @@
 import { arr, bool, opt, str } from '@earendil-works/pi-schema'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
+import { parseScript } from '@novelive/format/script'
 import type { CrewRole, DomainProject } from '../../domain/project'
 import {
 	readChapterScripts,
@@ -142,6 +143,66 @@ export function applyLineEdits(
 	}
 }
 
+export interface EditableScene {
+	sceneId: string
+	source: string
+	/** 正文删空后并进这一场的场次。 */
+	removed?: string[]
+}
+
+const hasText = (source: string) =>
+	parseScript(source).scenes.some((scene) =>
+		scene.lines.some((line) => line.type === 'text'),
+	)
+
+/**
+ * 在本章里改几句，直接更新 `scenes`，返回落笔的那一场。
+ * 句子编号写对、场次写错时按句子找；一场的正文删空了就把它并进相邻的场，
+ * 不留空场：空场会被审稿当成漏写，再补回来又成了重复。
+ */
+export function editChapterLines(
+	scenes: EditableScene[],
+	paragraphIds: readonly string[],
+	sceneId: string,
+	edits: readonly EditSceneOperation[],
+): { ok: true; scene: EditableScene } | { ok: false; message: string } {
+	const holds = (scene: EditableScene, op: EditSceneOperation) => {
+		const mark = ` #${op.lineId.trim().replace(/^#/, '').toLowerCase()}`
+		return scene.source.split('\n').some((line) => line.endsWith(mark))
+	}
+	const named = scenes.find((scene) => scene.sceneId === sceneId)
+	const elsewhere = scenes.filter((scene) =>
+		edits.every((op) => holds(scene, op)),
+	)
+	const scene =
+		elsewhere.length === 1 && !edits.some((op) => named && holds(named, op))
+			? elsewhere[0]
+			: named
+	if (!scene) return { ok: false, message: `本章没有场景「${sceneId}」。` }
+	const applied = applyLineEdits(scene.source, edits, scene.sceneId)
+	if (!applied.ok) return applied
+	const index = scenes.indexOf(scene)
+	if (!hasText(scene.source) || hasText(applied.source)) {
+		scene.source = applied.source
+		return { ok: true, scene }
+	}
+	const into = scenes[index - 1] ?? scenes[index + 1]
+	if (!into) return { ok: false, message: '这一章只有这一场，不能删空。' }
+	const gone = parseScript(scene.source).scenes[0].source
+	const kept = parseScript(into.source).scenes[0].source
+	const at = (id: string) => paragraphIds.indexOf(id)
+	const from = at(gone.from) < at(kept.from) ? gone.from : kept.from
+	const to = at(gone.to) > at(kept.to) ? gone.to : kept.to
+	into.source = into.source.replace(/^source[ \t].*$/m, `source ${from}-${to}`)
+	into.removed = [
+		...(into.removed ?? []),
+		...(scene.removed ?? []),
+		scene.sceneId,
+	]
+	scenes.splice(index, 1)
+	return { ok: true, scene: into }
+}
+
 /** 审稿附带的逐句改法，已定位到场次。 */
 export interface SceneLineFix extends EditSceneOperation {
 	sceneId: string
@@ -156,35 +217,42 @@ async function applyFixes(
 	ref: ChapterRef,
 	fixes: readonly SceneLineFix[],
 ) {
-	const { scenes } = await readChapterScripts(project, ref)
+	const { scenes, chapter } = await readChapterScripts(project, ref)
+	const rows: EditableScene[] = scenes.map(({ sceneId, source }) => ({
+		sceneId,
+		source,
+	}))
 	const work = await project.readOptional(
 		projectFiles.work(ref.volumeId, ref.workId),
 	)
 	const customMarks = Object.keys(work?.settings.customMarks ?? {})
 	const errors: string[] = []
-	const changed: { sceneId: string; source: string }[] = []
+	const changed = new Set<EditableScene>()
 	for (const [sceneId, edits] of Map.groupBy(fixes, (fix) => fix.sceneId)) {
-		const scene = scenes.find((row) => row.sceneId === sceneId)
-		if (!scene) {
-			errors.push(`本章没有场景「${sceneId}」。`)
-			continue
-		}
-		const next = applyLineEdits(scene.source, edits, sceneId)
+		const next = editChapterLines(rows, chapter.paragraphIds, sceneId, edits)
 		if (!next.ok) {
 			errors.push(next.message)
 			continue
 		}
-		const checked = validateSceneScript(next.source, { customMarks })
+		const checked = validateSceneScript(next.scene.source, { customMarks })
 		if (!checked.ok)
 			errors.push(
 				...checked.errors.map(
 					(e) => `场景「${sceneId}」改后第 ${e.line} 行：${e.message}`,
 				),
 			)
-		else if (next.source !== scene.source)
-			changed.push({ sceneId, source: next.source })
+		changed.add(next.scene)
 	}
-	return { errors, changed, customMarks }
+	const before = new Map(scenes.map((s) => [s.sceneId, s.source]))
+	return {
+		errors,
+		changed: rows.filter(
+			(row) =>
+				changed.has(row) &&
+				(row.removed || row.source !== before.get(row.sceneId)),
+		),
+		customMarks,
+	}
 }
 
 export async function checkLineFixes(
@@ -219,11 +287,12 @@ export async function saveLineFixes(
 ) {
 	const { errors, changed, customMarks } = await applyFixes(project, ref, fixes)
 	if (errors.length) throw new Error(errors.join('；'))
-	for (const { sceneId, source } of changed)
+	for (const { sceneId, source, removed } of changed)
 		await saveSceneScript(project, {
 			ref,
 			sceneId,
 			source,
+			removed,
 			actor,
 			customMarks,
 			assignLineIds: true,

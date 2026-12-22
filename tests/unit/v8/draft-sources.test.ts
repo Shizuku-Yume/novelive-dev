@@ -35,3 +35,19 @@ it('成片漏写时只补漏掉的范围，补回后与已写的场次接上', (
 	expect(again?.scenes).toHaveLength(3)
 	expect(alignDraftSources([scene(50, 60), scene(1, 49)], ids)).toBeUndefined()
 })
+
+it('出处标短了但正文写到了后面时只改标签，不要求补写重复的场', () => {
+	const texts = ids.map((id, i) =>
+		i % 2 ? `「这是${id}里独有的一句对白${id}」` : `${id}的旁白，写着${id}。`,
+	)
+	const written = `scene 交涉\nsource p0001-p0030\n\n${texts
+		.slice(0, 60)
+		.map((text) => `: ${text.replace(/[「」]/g, '')}`)
+		.join('\n')}\n`
+	const aligned = alignDraftSources([written, scene(61, 100)], ids, texts)
+	expect(aligned?.missing).toEqual([])
+	expect(sources(aligned?.scenes ?? [])).toEqual([
+		'source p0001-p0060',
+		'source p0061-p0100',
+	])
+})

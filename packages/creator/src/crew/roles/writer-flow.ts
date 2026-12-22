@@ -68,6 +68,7 @@ export interface WriterDraftContext {
 	userPrompt: string
 	chapterTitle: string
 	paragraphIds: string[]
+	paragraphTexts: string[]
 	chapterParagraphIds?: string[]
 	revealedCharacterIds: string[]
 	prevChapterId?: string
@@ -96,6 +97,8 @@ export interface CreateWriterChapterDraftHookOptions {
 	knownAssetIds?: ReadonlySet<string>
 	replacements?: readonly WriterReplacementRule[]
 	paragraphIds?: readonly string[]
+	/** 与 paragraphIds 一一对应，用来核对出处标签和正文是否一致。 */
+	paragraphTexts?: readonly string[]
 	sceneId?: string
 	trial?: boolean
 	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
@@ -181,6 +184,38 @@ export function mergeDraftScenes(
 const sourceSlip = (paragraphs: number) =>
 	Math.min(8, Math.floor(paragraphs / 25))
 
+const letterPairs = (text: string) => {
+	const letters = text.replace(/[^\p{L}\p{N}]/gu, '')
+	return new Set(
+		Array.from(letters.slice(1), (letter, i) => letters[i] + letter),
+	)
+}
+
+/** 出处标少了、正文其实写到了哪一段：逐段找相近的句子，过半都在就算写过。 */
+function writtenUntil(
+	scene: string,
+	texts: readonly string[],
+	from: number,
+	end: number,
+) {
+	const lines = scene.split('\n').slice(2).map(letterPairs)
+	let [seen, total, until] = [0, 0, from - 1]
+	for (let i = from; i <= end; i += 1) {
+		const pairs = letterPairs(texts[i] ?? '')
+		if (pairs.size < 4) continue
+		total += 1
+		const written = lines.some((line) => {
+			let shared = 0
+			for (const pair of pairs) if (line.has(pair)) shared += 1
+			return shared * 2 >= pairs.size
+		})
+		if (!written) continue
+		seen += 1
+		if (seen * 2 >= total) until = i
+	}
+	return until
+}
+
 /**
  * 按各场的起始段对齐原文范围：重叠归后一场，零星几段并入前一场。
  * 剩下成片没写到的范围放进 `missing`；起始段认不出或顺序颠倒时返回 undefined。
@@ -188,6 +223,7 @@ const sourceSlip = (paragraphs: number) =>
 export function alignDraftSources(
 	scenes: readonly string[],
 	paragraphIds: readonly string[],
+	texts: readonly string[] = [],
 ): { scenes: string[]; missing: string[] } | undefined {
 	const ranges = scenes.map((scene) => sceneRange(scene, paragraphIds))
 	if (
@@ -208,6 +244,8 @@ export function alignDraftSources(
 	else ranges[0].from = 0
 	for (const [i, row] of ranges.entries()) {
 		const end = (ranges[i + 1]?.from ?? paragraphIds.length) - 1
+		if (end - row.to > slip)
+			row.to = writtenUntil(scenes[i], texts, row.to + 1, end)
 		if (end - row.to > slip) missing.push(label(row.to + 1, end))
 		else row.to = end
 	}
@@ -801,6 +839,7 @@ function formatDraft(
 		userPrompt: promptSections.filter(Boolean).join('\n\n'),
 		chapterTitle,
 		paragraphIds,
+		paragraphTexts: paragraphs.map((p) => p.text),
 		...(prevChapterId ? { prevChapterId } : {}),
 		targetLanguage,
 	}
@@ -861,7 +900,11 @@ export function createWriterChapterDraftHook(
 			held = undefined
 			const aligned =
 				!options.sceneId && options.paragraphIds?.length
-					? alignDraftSources(scenes, options.paragraphIds)
+					? alignDraftSources(
+							scenes,
+							options.paragraphIds,
+							options.paragraphTexts,
+						)
 					: undefined
 			if (aligned) scenes = aligned.scenes
 			const missing = aligned?.missing ?? []
