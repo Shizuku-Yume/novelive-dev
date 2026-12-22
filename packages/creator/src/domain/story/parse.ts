@@ -86,13 +86,15 @@ function record(line: string, v: StoryVocabulary): StoryStep[] {
 				.map((x) => x.trim())
 			const person = find(v, name)
 			if (!person || !view || person.id === v.me.id) return []
+			const shift = Number.parseInt(change.replace('＋', '+'), 10) || 0
 			return [
 				{
 					type: 'attitude',
 					characterId: person.id,
+					// 正在动手的人不会“多了几分好感”。
 					change: Math.max(
 						-3,
-						Math.min(3, Number.parseInt(change.replace('＋', '+'), 10) || 0),
+						Math.min(/[敌仇]/.test(relation) ? 0 : 3, shift),
 					),
 					relation,
 					view,
@@ -125,6 +127,12 @@ function record(line: string, v: StoryVocabulary): StoryStep[] {
 	return []
 }
 
+/** 旁白是玩家的眼睛：模型偶尔写成“你”，引号里别人的话不动。 */
+const asMe = (text: string) =>
+	text.replace(/“[^”]*”|「[^」]*」|你/g, (part) =>
+		part === '你' ? '我' : part,
+	)
+
 /** 模型写的一行 → 界面能直接执行的步骤；认不出的编号丢掉，不拖住演出。 */
 export function parseStoryLine(raw: string, v: StoryVocabulary): StoryStep[] {
 	const line = raw.trim().replace(/^[-*]\s+/, '')
@@ -134,7 +142,7 @@ export function parseStoryLine(raw: string, v: StoryVocabulary): StoryStep[] {
 	const spoken = /^([^：:]{1,20})[：:]\s*(.+)$/.exec(line)
 	const label = spoken?.[1].replace(/[（(].*$/, '').trim()
 	if (!spoken || !label || label === '旁白')
-		return [{ type: 'say', text: spoken?.[2] ?? line }]
+		return [{ type: 'say', text: asMe(spoken?.[2] ?? line) }]
 	// 玩家的话只能由玩家说。
 	if (label === v.me.name || label === '我') return []
 	const person = find(v, label)

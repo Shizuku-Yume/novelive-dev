@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parseStoryLine } from '../../../packages/creator/src/domain/story'
+import {
+	parseStoryLine,
+	storyMessages,
+} from '../../../packages/creator/src/domain/story'
 import {
 	newRun,
 	record,
@@ -39,6 +42,30 @@ describe('互动故事', () => {
 				text: '你是谁？',
 			},
 		])
+	})
+
+	it('旁白里的“你”是我，引号里别人的话不动', () => {
+		expect(parse('旁白：他朝你走来，喊道：“你站住！”')).toEqual([
+			{ type: 'say', text: '他朝我走来，喊道：“你站住！”' },
+		])
+	})
+
+	it('同一个人纠缠满五轮才催着了结，换了人重新算', () => {
+		const now = { cast: [], facts: [], items: [], people: [] }
+		const role = { name: '菜月昴' }
+		const round = (name: string) => [
+			{ me: true as const, text: '让开！' },
+			{ name, text: '休想。' },
+		]
+		const last = (names: string[]) =>
+			storyMessages(
+				role,
+				[...names.flatMap(round), { me: true, text: '再来！' }],
+				now,
+			).at(-1)?.content
+		expect(last(Array(5).fill('大块头'))).toContain('大块头已经来回了 5 轮')
+		expect(last(Array(4).fill('大块头'))).not.toContain('来回')
+		expect(last([...Array(5).fill('大块头'), '老妇'])).not.toContain('来回')
 	})
 
 	it('不存在的素材和表情不上台', () => {

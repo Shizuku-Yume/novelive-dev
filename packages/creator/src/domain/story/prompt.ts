@@ -97,6 +97,29 @@ ${scenes
 	.map((s) => `## ${s.sceneId}\n${transcript(world, s.lines).slice(0, 1500)}`)
 	.join('\n\n')}`
 
+/** 连着几轮都在和谁打交道。追打、对峙拖久了就没意思，得有个结果。 */
+function entangled(beats: readonly StoryBeat[]) {
+	let turns = 0
+	let names: Set<string> | undefined
+	let voices = new Set<string>()
+	for (const beat of beats.toReversed()) {
+		if (!beat.me) {
+			if (beat.name) voices.add(beat.name)
+			continue
+		}
+		// 刚说完的这句还没有人回应。
+		if (!turns && !names && !voices.size) continue
+		const still = names
+			? new Set([...names].filter((name) => voices.has(name)))
+			: voices
+		if (!still.size) break
+		names = still
+		turns++
+		voices = new Set()
+	}
+	return { turns, names: [...(names ?? [])] }
+}
+
 /** 岔开以来的对话：玩家说的和别人演的轮流来，最后附上眼下的舞台与记事。 */
 export function storyMessages(
 	role: StoryRole,
@@ -118,6 +141,10 @@ export function storyMessages(
 	if (messages.at(-1)?.role !== 'user')
 		messages.push({ role: 'user', content: turn })
 	else if (opening) messages[messages.length - 1].content += `\n${turn}`
+	const { turns, names } = entangled(beats)
+	if (turns >= 5 && !opening)
+		messages[messages.length - 1].content +=
+			`\n（和${names.join('、')}已经来回了 ${turns} 轮。如果还在追打、对峙、盘问或僵持，这次必须有个了结：得手、落败、受伤、被人打断都行，然后这些人退场，换成新的局面。如果是同行或谈心，就让本章的下一件事现在找上门。）`
 	const notes = [
 		`台上：${cast.map((c) => `${c.name}（${c.id}）`).join('、') || '没有别人'}`,
 		`背景：${background ?? '无'}`,

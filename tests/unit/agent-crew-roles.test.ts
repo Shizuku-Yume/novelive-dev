@@ -3081,6 +3081,22 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					},
 				],
 			})
+			// 本章登场，名字到第三章才揭晓。
+			await project.write(projectFiles.character(scope, 'keeper'), {
+				formatVersion,
+				entries: [
+					{
+						id: 'keeper',
+						status: 'confirmed',
+						name: '沈砚',
+						aliases: [],
+						firstSeenChapter: CHAPTER_2,
+					},
+				],
+			})
+			new SourceIndex(project.database).updateChapter(WORK_ID, 'ch3', [
+				{ id: 'p0001', text: '「我叫沈砚。」守塔人说。' },
+			])
 			await project.write(projectFiles.character(scope, 'secret_boss'), {
 				formatVersion,
 				entries: [
@@ -3108,6 +3124,8 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(draftCtx.userPrompt).not.toContain('绝密批注')
 			expect(draftCtx.userPrompt).toContain('林晚')
 			expect(draftCtx.revealedCharacterIds).toContain('lin')
+			expect(draftCtx.userPrompt).toMatch(/沈砚｜称呼：读者此时还不知道/)
+			expect(draftCtx.userPrompt).not.toMatch(/林晚｜称呼/)
 			expect(draftCtx.userPrompt).toContain('港口归于寂静')
 			expect(draftCtx.revealedCharacterIds).not.toContain('secret_boss')
 			expect(draftCtx.userPrompt).not.toContain('secret_boss')
