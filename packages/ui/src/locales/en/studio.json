@@ -96,5 +96,7 @@
 	"继续复审": "Resume review",
 	"已刷新作品设置，并保留你的输入。核对后再保存。": "Work settings refreshed. Your input was kept. Review the settings and save again.",
 	"有一条回复中断了，已完成的内容会保留。": "A reply was interrupted. Finished work is kept.",
-	"{{count}} 张图没拿到结果，继续制作会重新画。": "Images without a result: {{count}}. Continue production to redraw them."
+	"{{count}} 张图没拿到结果，继续制作会重新画。": "Images without a result: {{count}}. Continue production to redraw them.",
+	"{{chapters}}停在半路，继续制作会接着做。": "{{chapters}} stopped partway. Continue production to pick up from there.",
+	"「{{title}}」": "“{{title}}” "
 }

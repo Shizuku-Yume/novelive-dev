@@ -210,7 +210,22 @@ function BoardPage({
 				</Pane>
 			</WorkbenchPage>
 		)
-	const { overview, series, stages, rows, needs, preflight } = data
+	const { overview, series, stages, rows, preflight } = data
+	// 点一次「继续制作」就能接上的，合成一条提示，不逐项列卡。
+	const resumable = (item: CrewItem) =>
+		item.sourceKind === 'interruption' ||
+		(item.sourceKind === 'request' && item.actions.includes('retry'))
+	const needs = data.needs.filter((item) => !resumable(item))
+	const halted = [
+		...new Set(
+			data.needs
+				.filter(resumable)
+				.flatMap(
+					({ chapterId }) =>
+						rows.find((row) => row.chapterId === chapterId)?.title ?? [],
+				),
+		),
+	]
 	const volumes = series.volumes.map((volume) => {
 		const chapters = volume.works
 			.flatMap((w) => w.chapters)
@@ -662,10 +677,21 @@ function BoardPage({
 								<Banner
 									testId={lostImages ? 'studio-unknown' : 'studio-stopped'}
 								>
-									{lostImages
-										? t('{{count}} 张图没拿到结果，继续制作会重新画。', {
-												count: lostImages,
-											})
+									{lostImages || halted.length
+										? [
+												halted.length &&
+													t('{{chapters}}停在半路，继续制作会接着做。', {
+														chapters: halted
+															.map((title) => t('「{{title}}」', { title }))
+															.join(''),
+													}),
+												lostImages &&
+													t('{{count}} 张图没拿到结果，继续制作会重新画。', {
+														count: lostImages,
+													}),
+											]
+												.filter(Boolean)
+												.join(' ')
 										: reviewRecovery
 											? `${reviewReason} · ${reviewImpact}`
 											: `${display(queued?.reason, t('已停止'))} · ${t('继续制作后执行')}`}
@@ -742,22 +768,22 @@ function BoardPage({
 									const activity = [actor, actionLabel(step?.action)]
 										.filter(Boolean)
 										.join(' · ')
+									const own = needs.filter((item) =>
+										row.itemIds.includes(item.itemId),
+									)
+									const flag = own.length
+										? own.some((item) => !item.proposalId)
+											? t('需要处理')
+											: t('待确认')
+										: stopped && row.itemIds.length > 0 && t('已中断')
 									const art = row.thumbnail
 									return (
 										<span className={s.columns}>
 											<span className={s.flags}>
-												{row.itemIds.length > 0 &&
+												{flag &&
 													(row.published ||
 														row.status !== 'needs_attention') && (
-														<StatusWord tone="danger">
-															{needs.some(
-																(item) =>
-																	row.itemIds.includes(item.itemId) &&
-																	!item.proposalId,
-															)
-																? t('需要处理')
-																: t('待确认')}
-														</StatusWord>
+														<StatusWord tone="danger">{flag}</StatusWord>
 													)}
 											</span>
 											<span className={s.activity}>
