@@ -906,11 +906,16 @@ it('81：合章后新稿漏段时真实校验失败，不用旧稿重发也不�
 			expect(batch.targets).toMatchObject([
 				{
 					targetId: chapterId,
-					status: 'failed',
+					status: 'queued',
 					outputRef: null,
 					errorRef: expect.any(String),
 				},
 			])
+			// 留着任务等人点继续，不会作废。
+			expect((await h.call('crew.queue', {})).entries[0]).toMatchObject({
+				state: 'needs_attention',
+				canResume: true,
+			})
 			expect(await releases(h)).toEqual(saved)
 		},
 		() => ({

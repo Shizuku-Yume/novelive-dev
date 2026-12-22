@@ -409,6 +409,9 @@ export class CrewWorkflowScheduler {
 							'first_chapter_visual',
 							'first_chapter_visual',
 						)
+					const { status, detail } = run.outcome
+					if (status === 'needs_attention' && detail)
+						this.emit({ type: 'work_needs_attention', workId, detail })
 					return run.outcome
 				}
 				if (next && chapter) {

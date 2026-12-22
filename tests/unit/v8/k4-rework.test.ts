@@ -186,6 +186,53 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 			},
 		}),
 	))
+it('重排断在半路：任务留着，继续后接着做完，会话里不露给模型的指令', () => {
+	let down = true
+	return replayScenario(
+		async (h, p) => {
+			await h.call('workflow.applyPreset', { workId, preset: 'full_auto' })
+			const key = await start(h, {
+				...req,
+				actionKind: 'restage_chapter',
+				targets: [chapterId],
+			})
+			await h.idle()
+			expect((await h.call('crew.queue', {})).entries[0]).toMatchObject({
+				state: 'needs_attention',
+				canResume: true,
+			})
+			down = false
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(await h.call('crew.rework.get', key)).toMatchObject({
+				status: 'success',
+			})
+			const director = p.store
+				.listSessions(workId)
+				.find((s) => s.role === 'director')
+			const { entries } = await h.call('session.get', {
+				workId,
+				sessionId: director?.sessionId ?? '',
+			})
+			expect(JSON.stringify(entries)).not.toContain('replaceScene')
+		},
+		() => ({
+			offlineTurn: (_, body) => {
+				if (down) return new Response(null, { status: 401 })
+				const last = JSON.parse(body).messages.at(-1)
+				return last.role === 'tool'
+					? textSse('完成。')
+					: kernelSse('art_direct', {
+							chapterId,
+							sceneId,
+							replaceScene: true,
+							directives: [],
+						})
+			},
+		}),
+	)
+})
+
 it('共享图真实位置、跨筛选选择、冻结去重、部分失败与只重试失败项', () =>
 	replayScenario(
 		async (h, p) => {

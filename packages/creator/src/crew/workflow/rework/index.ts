@@ -1,5 +1,6 @@
 import type { ReworkPreview, ReworkTarget } from '../../../contract/rework'
 import {
+	chapterHeading,
 	createAssetCandidateGroup,
 	createAttempt,
 	duringAttempt,
@@ -199,11 +200,18 @@ async function roleWork(
 	}
 	const prompt =
 		role === 'director' && chapter
-			? await directPrompt(p, chapter, reason)
-			: (role === 'reviewer'
-					? '请用 review_submit 重新审校本章。'
-					: '请用 bible_write 只重新综合本卷大纲。') +
-				`\n目标：${t.targetId}\n返工要求：${reason}`
+			? {
+					text: await directPrompt(p, chapter, reason),
+					displaySummary: `重排${chapterHeading(chapter)}的演出：${reason}`,
+				}
+			: {
+					text:
+						(role === 'reviewer'
+							? '请用 review_submit 重新审校本章。'
+							: '请用 bible_write 只重新综合本卷大纲。') +
+						`\n目标：${t.targetId}\n返工要求：${reason}`,
+					displaySummary: `${role === 'reviewer' ? '重新审校本章' : '重新整理大纲'}：${reason}`,
+				}
 	await ctx.runRoleTurn({
 		project: p,
 		runtime,
@@ -380,7 +388,16 @@ export async function runRework(
 		return { outcome: { status: 'done' }, next: followUp(p, plan, t) }
 	} catch (e) {
 		const detail = e instanceof Error ? e.message : String(e)
-		finish.run(signal?.aborted ? 'queued' : 'failed', null, detail, taskId)
+		// 剧本和演出断在半路，和普通制作一样留着任务，点继续就接着做；图片批次在对比页逐张重试。
+		const resumable =
+			!t.inputRef.assetId && !signal?.aborted && !controller.signal.aborted
+		finish.run(
+			signal?.aborted || resumable ? 'queued' : 'failed',
+			null,
+			detail,
+			taskId,
+		)
+		if (resumable) return { outcome: { status: 'needs_attention', detail } }
 		return {
 			outcome: {
 				status: signal?.aborted ? 'paused' : 'needs_attention',
