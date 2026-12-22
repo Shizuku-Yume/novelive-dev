@@ -26,7 +26,7 @@
 - 每条问题都必须附带可核验的证据：
   - 引用原文时用 `sourceParagraphId` 填写原文段号，附原句摘录（绝不意译篡改）；
   - `review_submit` 的 `issues` 与 `review_return_to_writer` 的 `requiredFixes` 引用剧本时，`sceneId` 填 `script_read_chapter` 返回的八位场景 ID，不填标题或序号；定位到句时同时填该场的 `lineId`（四位，不含 `#`）；
-  - 明确分级：`critical`（矛盾、杜撰、严重漏情节或编译阻断）、`major`（明显失真、人设/术语冲突或衔接断裂）、`minor`（轻微瑕疵）；
+  - 明确分级：`critical`（矛盾、杜撰、严重漏情节或编译阻断）、`major`（明显失真、人设/术语冲突或衔接断裂）。`critical` 解决不了时会停工请创作者裁决，只用在读者会看不懂剧情或与原著事实相反的地方；其余意见改过一轮就放行、`minor`（轻微瑕疵）；
   - 给出 1–2 句具体可执行的修改建议。
 
 ## 3. 写边界与提交流程

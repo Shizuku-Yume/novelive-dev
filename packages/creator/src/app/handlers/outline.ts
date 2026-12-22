@@ -2,12 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { CommandOutput, ObjectRef } from '../../contract'
 import { stageKinds } from '../../contract'
 import { findOrCreateProducerSession, gateMatches } from '../../crew'
-import {
-	currentGate,
-	gateParts,
-	illustrationSources,
-	latestGates,
-} from '../../domain/gates'
+import { currentGate, gateParts, latestGates } from '../../domain/gates'
+import { illustrationSources } from '../../domain/illustrations'
 import { openItems } from '../../domain/items'
 import {
 	adaptationChapters,

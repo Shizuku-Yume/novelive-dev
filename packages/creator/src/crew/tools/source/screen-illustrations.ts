@@ -15,15 +15,12 @@ import {
 	recordExecutedAction,
 	sanitizeCardText,
 } from '../../../agent-runtime'
-import {
-	assetCardLabel,
-	assetCardLabelNamesFromBible,
-} from '../../../domain/assets'
+import { illustrationSubjectSchema } from '../../../contract/items'
 import { resolveInheritedBible } from '../../../domain/bible'
 import {
 	applyArchivistScreening,
 	illustrationFiles,
-} from '../../../domain/gates'
+} from '../../../domain/illustrations'
 import { prepareLlmImage } from '../../../models'
 import {
 	clampInt,
@@ -72,7 +69,7 @@ type ImageReceipt = {
 const choice = {
 	decision: opt(oneOf(['keep', 'reject'])),
 	category: opt(oneOf(['character', 'location', 'cg', 'style', 'other'])),
-	targetEntityId: opt(str({ minLength: 1 })),
+	subjects: opt(arr(illustrationSubjectSchema)),
 	chapterId: opt(str({ minLength: 1 })),
 	note: opt(str()),
 }
@@ -121,32 +118,44 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 			throw new ScreeningError('淘汰与保留不能同时提交。')
 		const decision =
 			params.decision ?? (params.action === 'reject' ? 'reject' : 'keep')
-		const targetEntityId = params.targetEntityId
-		const targetEntityName = targetEntityId
+		const bible = params.subjects?.length
 			? await resolveInheritedBible(project, {
 					level: 'work',
 					volumeId,
 					workId,
-				}).then(
-					(bible) =>
-						bible.character.find((e) => e.id === targetEntityId)?.name ??
-						bible.location.find((e) => e.id === targetEntityId)?.name ??
-						assetCardLabel(targetEntityId, assetCardLabelNamesFromBible(bible)),
-				)
+				})
 			: undefined
+		const known = new Map(
+			[...(bible?.character ?? []), ...(bible?.location ?? [])].map((e) => [
+				e.id,
+				e.name,
+			]),
+		)
+		// 只收设定集里有的人和地点；框反了就当整图。
+		const subjects = params.subjects
+			?.filter(({ id }) => known.has(id))
+			.map(({ id, box }) =>
+				box && box.right > box.left && box.bottom > box.top
+					? { id, box }
+					: { id },
+			)
+		const subjectNames = (subjects ?? []).map(({ id }) => known.get(id) ?? id)
+		const unknown = (params.subjects ?? [])
+			.filter(({ id }) => !known.has(id))
+			.map(({ id }) => id)
 		const entry: IllustrationScreeningEntry = {
 			illustrationId: id,
 			cachePath: receipt.cachePath,
 			visualDigest: receipt.visualDigest,
 			decision,
 			category: params.category,
-			targetEntityId,
+			subjects,
 			chapterId: receipt.item.chapterId,
 			note: params.note,
 			updatedAt: Date.now(),
 		}
 		const actionLabel = decision === 'keep' ? '保留并归类' : '淘汰'
-		const summaryText = `已将 1 张原作插图标记为${actionLabel}${targetEntityName ? `（关联对象：${targetEntityName}）` : ''}。`
+		const summaryText = `已将 1 张原作插图标记为${actionLabel}${subjectNames.length ? `（画的是：${subjectNames.join('、')}）` : ''}。${unknown.length ? `设定集里没有 ${unknown.join('、')}，未记录。` : ''}`
 		const result = await project.locks.withLock(path, async () => {
 			const raw = await readOptionalText(project, path)
 			const store: ScreeningStoreDocument =
@@ -200,7 +209,7 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 				})
 			})
 		})
-		return { entry, targetEntityName, summaryText, ...result }
+		return { entry, subjectNames, summaryText, ...result }
 	}
 
 	const sourceScreenIllustrationsTool = defineCrewTool<
@@ -210,7 +219,7 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 		name: 'source_screen_illustrations',
 		label: '筛选原作插图',
 		description:
-			'list 按当前章节列出原图（offset 从 0 开始，每页最多 8 张；传 illustrationId 可单独复看）。看完一页，下一轮用一次 assign 把本页全部结论放进 items（每项写 illustrationId、decision 及归类），并在同一轮 list 下一页，不必逐张重读清单。不凭顺序、标题或旧描述猜图；无视觉、缺图或无法判断就留待人工核对。',
+			'list 按当前章节列出原图（offset 从 0 开始，每页最多 8 张；传 illustrationId 可单独复看）。看完一页，下一轮用一次 assign 把本页全部结论放进 items（每项写 illustrationId、decision、category、subjects 和一句 note），并在同一轮 list 下一页，不必逐张重读清单。不凭顺序、标题或旧描述猜图；subjects 列出图里认得出的角色或地点：id 用设定集编号，box 是该人物全身或可见部分在整图中的位置，top、left、bottom、right 按 0–1000 归一，整图都是它就省略。之后画立绘会按 box 裁出原画当参考，认不准的不要填。无视觉、缺图或无法判断就留待人工核对。',
 		parameters: sourceScreenIllustrationsParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -439,12 +448,12 @@ export function createSourceScreenIllustrationsTool(ctx: SourceToolsContext) {
 				status: details.failedCount ? 'warning' : 'success',
 				title: '已更新插图筛选结果',
 				summary: `保留 ${kept} 张，淘汰 ${updated.length - kept} 张${details.failedCount ? `，${details.failedCount} 张未保存` : ''}。`,
-				fields: updated.map(({ entry, targetEntityName }) => ({
+				fields: updated.map(({ entry, subjectNames }) => ({
 					label: entry.decision === 'reject' ? '淘汰' : '保留',
 					value: sanitizeCardText(
 						[
 							entry.category && ILLUSTRATION_CATEGORY_LABELS[entry.category],
-							targetEntityName,
+							subjectNames.join('、'),
 							entry.note,
 						]
 							.filter(Boolean)

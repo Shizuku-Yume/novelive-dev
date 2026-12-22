@@ -227,9 +227,9 @@ it('F1：插图退回只重筛原图，不重开目录，不直接进入画风',
 				},
 			},
 			offlineTurn(n) {
-				if (n === 2)
-					return kernelSse('source_screen_illustrations', { action: 'list' })
 				if (n === 3)
+					return kernelSse('source_screen_illustrations', { action: 'list' })
+				if (n === 4)
 					return kernelSse('source_screen_illustrations', {
 						action: 'reject',
 						illustrationId: 'plate',
@@ -494,15 +494,15 @@ it('F26：直聊制片删章、资料员同轮筛两图只替换各自待审卡�
 		(p, _, mode) => ({
 			imageEngine: artTransport(p, mode, () => 'draw').imageEngine,
 			offlineTurn(n) {
-				if (n === 2)
+				if (n === 3)
 					return kernelSse('source_edit_volumes', {
 						action: 'exclude_chapters',
 						chapters: [{ volumeId, chapterId: 'ch-1', title: '雨中庭院 1' }],
 					})
-				if (n === 3) midEditExpiry = expireStalePendingProposals(p, workId)
+				if (n === 4) midEditExpiry = expireStalePendingProposals(p, workId)
 				const name = 'source_screen_illustrations'
-				if (n === 4) return kernelSse(name, { action: 'list' })
-				if (n === 7)
+				if (n === 5) return kernelSse(name, { action: 'list' })
+				if (n === 8)
 					return kernelSseTurn('原样重存。', [
 						{
 							name: 'source_edit_volumes',
@@ -514,7 +514,7 @@ it('F26：直聊制片删章、资料员同轮筛两图只替换各自待审卡�
 						},
 						{ name, args: { action: 'list' } },
 					])
-				if (n === 5 || n === 8)
+				if (n === 6 || n === 9)
 					return kernelSseTurn(
 						'核对原图。',
 						ids.map((illustrationId) => ({

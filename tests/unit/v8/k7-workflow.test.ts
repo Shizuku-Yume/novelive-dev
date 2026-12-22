@@ -619,10 +619,10 @@ for (const verdict of ['missing', 'revise', 'pass', '补交'] as const)
 				const input = h.requests.filter((raw) =>
 					lastText(raw).includes('请审校章节'),
 				)
-				const approved = verdict === 'pass' || verdict === '补交'
+				const approved = verdict !== 'missing'
 				expect(input).toHaveLength(approved ? 2 : 1)
 				expect(status(p, 'chapter_review')).toBe(
-					approved ? 'completed' : verdict === 'revise' ? 'waiting' : 'failed',
+					approved ? 'completed' : 'failed',
 				)
 				expect(p.store.getChapter(workId, chapterId)?.published).toBe(approved)
 			},
@@ -949,7 +949,17 @@ it('W3/W4 · 二审仍退回，接受现稿发布；试玩意见只返修本章�
 									chapterId,
 									verdict,
 									summary: '核对庭院里的声音。',
-									issues: [],
+									issues:
+										verdict === 'pass'
+											? []
+											: [
+													{
+														category: 'fidelity',
+														severity: 'critical',
+														description: '钟声与原文相反。',
+														suggestion: '按原文改。',
+													},
+												],
 								},
 							},
 						])

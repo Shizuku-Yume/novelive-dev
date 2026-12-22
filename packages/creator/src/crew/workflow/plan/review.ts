@@ -18,7 +18,6 @@ import {
 	type Gate,
 	type GateIssuer,
 	gateParts,
-	illustrationSources,
 	initialOutfits,
 	latestGates,
 	offerResult,
@@ -28,6 +27,7 @@ import {
 	supersedeGate,
 	syncGate,
 } from '../../../domain/gates'
+import { illustrationSources } from '../../../domain/illustrations'
 import { adaptationChapters, outlineRevision } from '../../../domain/outline'
 import {
 	type AssetRecord,

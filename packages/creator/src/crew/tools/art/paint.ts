@@ -7,7 +7,7 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
-import type { Style } from '@novelive/format/model'
+import type { Character, Style } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
 	defineCrewTool,
@@ -41,6 +41,7 @@ import {
 	startModelRequest,
 	unverifiedImageRequests,
 } from '../../../domain/execution'
+import { originalFigure, readOriginal } from '../../../domain/illustrations'
 import { type AssetKind, DomainProjectError } from '../../../domain/project'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
@@ -122,10 +123,12 @@ function selectStyleRefsForKind(
 	kind: ArtPromptInput['kind'],
 	limit: number,
 ): ArtPaintReference[] {
-	const refs = style?.references ?? []
-	if (refs.length === 0) {
-		return []
-	}
+	const isMain = (ref: { description: string }) =>
+		ref.description.includes('主视觉')
+	// 重画主视觉不拿旧主视觉当画风，否则越改越像原来那张。
+	const refs = (style?.references ?? []).filter(
+		(ref) => kind !== 'main-visual' || !isMain(ref),
+	)
 	const wantedAssetType =
 		kind === 'character' || kind === 'expression'
 			? 'sprite'
@@ -142,13 +145,7 @@ function selectStyleRefsForKind(
 		matching.length || style?.source?.kind === 'library' ? matching : refs
 
 	// 主视觉优先作为第一张风格参考，其余补充风格参考紧随其后（默认最多 3 张：主视觉 + 2 张补充参考）
-	const sorted = [...pool].sort((a, b) => {
-		const aIsMain =
-			a.path.includes('main-visual') || a.description.includes('主视觉')
-		const bIsMain =
-			b.path.includes('main-visual') || b.description.includes('主视觉')
-		return Number(bIsMain) - Number(aIsMain)
-	})
+	const sorted = [...pool].sort((a, b) => Number(isMain(b)) - Number(isMain(a)))
 
 	return sorted.slice(0, limit).map((ref) => ({
 		path: ref.path,
@@ -208,6 +205,60 @@ async function saveStyleSnapshot(
 	ref.path = `${prefix}/${ref.contentId}.json`
 	await savePaintInput(ctx, ref.path, snapshot, signal)
 	return ref
+}
+
+const MAX_DEPICTED = 4
+
+function mentionedCharacters(characters: Character[], text: string) {
+	return characters
+		.filter((c) =>
+			[c.name, ...c.aliases].some((name) => name && text.includes(name)),
+		)
+		.sort((a, b) => Number(b.major ?? false) - Number(a.major ?? false))
+		.slice(0, MAX_DEPICTED)
+}
+
+/** 角色长什么样：已定稿的立绘优先，其次创作者给的参考，最后是原书插图里的原画。 */
+async function designReference(
+	ctx: ArtToolsContext,
+	character: Character,
+	params: ArtPaintArgs,
+): Promise<ArtPaintReference | undefined> {
+	const { project, workId } = ctx
+	const role = 'identity' as const
+	if (params.kind !== 'character') {
+		const looks = project.store
+			.listAssets(workId, { kind: 'character' })
+			.filter(
+				(a) =>
+					!a.baseAssetId &&
+					a.currentContent &&
+					a.assetId.startsWith(`${character.id}/`),
+			)
+		const look =
+			looks.find((a) => a.assetId.split('/')[1] === params.outfitId) ?? looks[0]
+		const path = look?.currentContent?.path
+		const bytes = path && (await readOptionalProjectBytes(project, path))
+		if (path && bytes)
+			return { path, role, label: `${character.name} design reference`, bytes }
+	}
+	const given = character.references?.[0]?.path
+	const bytes = given && (await readOptionalProjectBytes(project, given))
+	if (given && bytes)
+		return {
+			path: given,
+			role,
+			label: `${character.name} design reference`,
+			bytes,
+		}
+	const original = await originalFigure(project, workId, character.id)
+	if (!original) return
+	return {
+		path: original.path,
+		role,
+		label: `${character.name} design reference, cropped from the original book; ignore lettering, background and other people in it${original.color ? '' : '; it is monochrome, so take colors from the description'}`,
+		bytes: await readOriginal(project, original.path, original.box),
+	}
 }
 
 export function createArtPaintTool(ctx: ArtToolsContext) {
@@ -457,6 +508,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			const location = resolvedLocationId
 				? bible.location.find((item) => item.id === resolvedLocationId)
 				: undefined
+			// 事件图和主视觉按画面说明认人，每人带一张自己的定稿或原画。
+			const depicted = character
+				? [character]
+				: params.kind === 'cg' || params.kind === 'main-visual'
+					? mentionedCharacters(
+							bible.character,
+							[params.subject, params.pose, params.description].join('\n'),
+						)
+					: []
 			const assembledRefs: ArtPaintReference[] = []
 			const limit = (await ctx.imageEngine.getReferenceLimit?.()) ?? Infinity
 			// 推断或指定的基准、用户选定的原候选与指定参考附件是必选参考，先占模型上限；
@@ -590,7 +650,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					for (const ref of styleRefs.slice(styleLimit))
 						droppedReferences.push({ path: ref.path, label: ref.label })
 					for (const ref of styleRefs.slice(0, styleLimit)) {
-						const bytes = await readOptionalProjectBytes(ctx.project, ref.path)
+						const bytes =
+							styleEntry?.source?.kind === 'illustration'
+								? await readOriginal(ctx.project, ref.path)
+								: await readOptionalProjectBytes(ctx.project, ref.path)
 						if (bytes) assembledRefs.push({ ...ref, bytes })
 						else if (styleEntry?.source?.kind === 'library')
 							return artError<ArtPaintDetails>(
@@ -604,27 +667,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							)
 					}
 				}
-				if (character?.references?.[0]) {
-					const idRef = character.references[0]
-					if (assembledRefs.length + requiredCount < limit) {
-						const bytes = await readOptionalProjectBytes(
-							ctx.project,
-							idRef.path,
-						)
-						if (bytes) {
-							assembledRefs.push({
-								path: idRef.path,
-								role: 'identity',
-								label: `${character.id} character design reference`,
-								bytes,
-							})
-						}
-					} else {
-						droppedReferences.push({
-							path: idRef.path,
-							label: `${character.id} character design reference`,
-						})
-					}
+				for (const figure of depicted) {
+					const ref = await designReference(ctx, figure, params)
+					if (!ref) continue
+					if (assembledRefs.length + requiredCount < limit)
+						assembledRefs.push(ref)
+					else droppedReferences.push({ path: ref.path, label: ref.label })
 				}
 				if (params.kind === 'cg' && location) {
 					const baseLocationId = resolveLocationBaseAssetId(
@@ -700,7 +748,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					expressionCue: params.expressionCue,
 				},
 				references: assembledRefs,
-				characters: character ? [character] : [],
+				characters: depicted,
 				characterDescriptionFallback: character
 					? buildAppearanceLock(character)
 					: undefined,

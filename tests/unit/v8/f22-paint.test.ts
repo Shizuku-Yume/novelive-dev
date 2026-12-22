@@ -583,7 +583,7 @@ it('F28：手动 CG 占用唯一槽时，首章主视觉先锁定目标、等空
 			const manual = () => listAssetCandidates(project, workId, 'cg-bridge')
 			if (mode === 'record')
 				await expect.poll(() => active, { timeout: 5000 }).toBe(1)
-			else await expect.poll(() => manual().length).toBe(1)
+			else await expect.poll(() => manual().length, { timeout: 5000 }).toBe(1)
 			const done = start()
 			try {
 				if (mode === 'record') {

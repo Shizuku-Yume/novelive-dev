@@ -385,6 +385,10 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 
 			// 2. Archivist
 			if (roleHint === 'archivist') {
+				if (lastUserText.includes('现在核对')) {
+					writeSseText(res, '原书插图已看过，留给创作者核对。')
+					return
+				}
 				if (toolResultCount === 0) {
 					writeSseToolCalls(res, [
 						{

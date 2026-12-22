@@ -8,12 +8,13 @@ import {
 	registerInspectionFailure,
 	workAssetLabel,
 } from '../../../domain/assets'
+import { resolveInheritedBible } from '../../../domain/bible'
 import { executionReturn, reviewContent } from '../../../domain/decisions'
+import { currentGate, gateParts } from '../../../domain/gates'
 import {
-	currentGate,
-	gateParts,
+	illustrationSources,
 	importArchivistScreening,
-} from '../../../domain/gates'
+} from '../../../domain/illustrations'
 import { outlineEntries, outlineRevision } from '../../../domain/outline'
 import type { DomainProject } from '../../../domain/project'
 import { defaultSessionTitle } from '../../../domain/session-title'
@@ -48,6 +49,37 @@ export function buildOutlinePrompt(
 	title: string,
 ): string {
 	return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后用一两句话告诉创作者整理了什么、还缺什么，然后结束。`
+}
+
+async function screeningPrompt(
+	project: DomainProject,
+	{
+		workId,
+		volumeId,
+		workTitle,
+	}: { workId: string; volumeId: string; workTitle: string },
+) {
+	const pending = illustrationSources(project, workId).filter(
+		(i) => !i.screenedBy,
+	).length
+	if (!pending) return
+	const bible = await resolveInheritedBible(project, {
+		level: 'work',
+		volumeId,
+		workId,
+	})
+	return {
+		text: [
+			`设定已保存。现在核对「${workTitle}」的原书插图，还有 ${pending} 张没看。`,
+			'用 source_screen_illustrations 分页看图，每页用一次 assign 交全部结论：能给画师当参考的保留，纯文字页、广告和空白页淘汰。认得出的角色和地点填进 subjects 并框出位置，立绘会照这些原画来画。',
+			'全部看完后用 bible_write 补一次设定：按图写清主要角色的发型、发色、瞳色和逐件衣着配饰，图与文字不一致时以图为准；有彩图时把画风条目的 description 改写成这些彩图的画法。最后用一两句话告诉创作者看出了什么。',
+			`可用编号：${[...bible.character, ...bible.location].map((e) => `${e.id}（${e.name}）`).join('、')}`,
+			bible.style[0] && `画风条目编号：${bible.style[0].id}`,
+		]
+			.filter(Boolean)
+			.join('\n'),
+		displaySummary: `核对「${workTitle}」的 ${pending} 张原书插图`,
+	}
 }
 
 /** 大纲骨架和分卷摘要均已落盘且非空，才能打开目录确认卡。 */
@@ -216,6 +248,30 @@ async function executeOutlineStep(
 			needsAttention: true,
 			ran: true,
 			session: archivistSession,
+		}
+	}
+	// 设定先存好，看图时才认得出画的是谁。
+	const { input: modelInput } = await ctx.options.resolveModel('archivist', {
+		workId,
+		sessionId: archivistSession.sessionId,
+	})
+	if (!back && modelInput.includes('image')) {
+		const prompt = await screeningPrompt(ctx.project, {
+			workId,
+			volumeId,
+			workTitle,
+		})
+		if (prompt) {
+			await ctx.runRoleTurn({
+				project: ctx.project,
+				runtime: ctx.runtime,
+				workId,
+				volumeId,
+				session: archivistSession,
+				prompt,
+				signal,
+			})
+			signal?.throwIfAborted()
 		}
 	}
 	plan = evaluateWorkflowPlan(ctx.project, { workId, volumeId })

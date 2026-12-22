@@ -55,6 +55,8 @@ export interface ReviewRoundOutcome {
 	requiredFixes: ReviewRequiredFix[]
 	/** 审稿已给出改法、由程序直接写入的句子。 */
 	lineFixes: SceneLineFix[]
+	/** 还有没解决的严重问题，不能带着往下做。 */
+	critical: boolean
 	downstreamProposalIds: string[]
 }
 
@@ -167,6 +169,9 @@ export function extractLatestReviewVerdict(
 			: {}),
 		requiredFixes: [...requiredFixes.values()],
 		lineFixes,
+		critical: submission
+			? submission.issues.some((i) => i.severity === 'critical' && !i.fix)
+			: true,
 		downstreamProposalIds: [...downstream],
 	}
 }
@@ -482,6 +487,22 @@ export const reviewStepExecutor: StepExecutor = {
 			ran: true,
 			session: reviewerSession,
 		})
+		// 现稿就此过审；没改的意见留在审稿会话里，重跑时不再审同一份稿。
+		const settle = async (reviewHash: string): Promise<StepExecutionResult> => {
+			const { store } = ctx.project
+			store.updateSessionStatus(reviewerSession.sessionId, 'done', {
+				progress: {
+					...store.getSession(reviewerSession.sessionId)?.progress,
+					fixedReviewHash: reviewHash,
+				},
+			})
+			return {
+				...(await withChapterWriteLock(ctx.project, workId, chapterId, () =>
+					pass(verifyVersion(), reviewHash, false),
+				)),
+				ran: true,
+			}
+		}
 		for (let round = 1; ; round++) {
 			if (signal?.aborted) {
 				return {
@@ -642,24 +663,7 @@ export const reviewStepExecutor: StepExecutor = {
 					!outcome.requiredFixes.length &&
 					!outcome.downstreamProposalIds.length
 				) {
-					ctx.project.store.updateSessionStatus(
-						reviewerSession.sessionId,
-						'done',
-						{
-							progress: {
-								...ctx.project.store.getSession(reviewerSession.sessionId)
-									?.progress,
-								fixedReviewHash: reviewHash,
-							},
-						},
-					)
-					const hash = reviewHash
-					return {
-						...(await withChapterWriteLock(ctx.project, workId, chapterId, () =>
-							pass(verifyVersion(), hash, false),
-						)),
-						ran: true,
-					}
+					return settle(reviewHash)
 				}
 			}
 			const downstream =
@@ -668,7 +672,9 @@ export const reviewStepExecutor: StepExecutor = {
 					: undefined
 			const writerEnabled = isStepEnabled(chapterPlan, 'chapter_write')
 			if (outcome && (manual || (!downstream && round >= limit)))
-				return verdictCard(outcome, reviewHash)
+				return manual || outcome.critical
+					? verdictCard(outcome, reviewHash)
+					: settle(reviewHash)
 			const equivalent =
 				outcome && writerEnabled && rejectedInputs.has(reviewHash)
 			if (!outcome || downstream || equivalent || !writerEnabled) {
@@ -716,13 +722,15 @@ export const reviewStepExecutor: StepExecutor = {
 				revisionPrompt,
 				signal,
 			})
-			// 编剧认为不用改：把双方的理由交给创作者定，不再来回送审。
+			// 编剧认为不用改：不再来回送审，只有严重问题才请创作者定。
 			if (saved.revision === revision)
-				return verdictCard(
-					outcome,
-					reviewHash,
-					saved.reply && `编剧说明：${saved.reply}`,
-				)
+				return outcome.critical
+					? verdictCard(
+							outcome,
+							reviewHash,
+							saved.reply && `编剧说明：${saved.reply}`,
+						)
+					: settle(reviewHash)
 			// 后续纯文本轮也会推进章节版本，只跟随本次任务收过回执的待批卡。
 			if (pending.size && saved.revision > revision) {
 				requireReviewVersion(currentChapter(), saved.revision)

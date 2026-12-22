@@ -27,7 +27,17 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - If the image service answers without an image, the request is sent once more automatically.
 - A model that the provider has removed or renamed is now reported as such.
 
+#### Characters that look like the book
+
+- The archivist now looks at the book's illustrations after saving the story bible, notes who is in each picture, and fills in hair, eyes and clothing from what it sees.
+- Portraits use the character's own artwork from the book as a reference, cropped automatically. Color illustrations set the drawing style. Previously the illustrations were screened but never used for drawing.
+- Event illustrations and the key visual use the approved portrait of everyone who appears in them.
+- Story bible characters now include identity, personality and speech, with quotes from the book, and the writer works from them.
+
 #### Chapters that reach the player
+
+- Production no longer stops for a ruling when the reviewer still has minor notes after the last round. It asks you only about serious problems.
+- The outline, key visual, character looks and first-chapter playtest are confirmed once. Changing the chapter list later no longer asks for them again.
 
 - Chapters where a passer-by speaks (a shopkeeper, a thug, a guard) can now be published. Such characters do not need a story bible entry: the script gives them a display name. Previously the chapter finished but could never be played, with no reason shown. When a chapter cannot be published for another reason, the studio now says why.
 - **Continue** picks up the approved script instead of rewriting the chapter, even if settings or the story bible changed in between. It also resends a text reply that was cut off and draws the images that failed last time.
@@ -57,7 +67,17 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 图片服务有响应却没给图时，会自动补发一次。
 - 模型被供应商下架或改名时，会直接说明找不到该模型。
 
+#### 角色长得像原著
+
+- 资料员保存设定后会看一遍原书插图，记下每张图画的是谁，并按图补全发型、瞳色和衣着。
+- 画立绘时自动从原书插图裁出这个角色的原画当参考，彩色插图用来定画风。以前插图只筛选，画图时并没有用上。
+- 事件图和主视觉会带上画面里每个人已定稿的立绘。
+- 设定集里的角色新增身份、性格和说话方式，附原文例句，编剧照着写。
+
 #### 做完的章节真的能玩
+
+- 审稿最后一轮只剩小意见时不再停下来等你裁决，只有严重问题才会问你。
+- 目录、主视觉、角色造型和首章试玩各确认一次即可，之后再改目录不会要求重新确认。
 
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。

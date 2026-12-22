@@ -8,6 +8,7 @@ import {
 	resolveWorkImageStyle,
 } from '../assets'
 import { resolveInheritedBible } from '../bible'
+import { readOriginal } from '../illustrations'
 import { type DomainProject, DomainProjectError } from '../project'
 
 type Snapshot = {
@@ -180,7 +181,11 @@ export async function freezeChain(p: DomainProject, ref: ChapterRef) {
 		if (await p.exists(ref.path))
 			references.push({
 				source: ref.path,
-				data: (await p.readFile(ref.path)).toString('base64'),
+				data: (
+					await (style?.source?.kind === 'illustration'
+						? readOriginal(p, ref.path)
+						: p.readFile(ref.path))
+				).toString('base64'),
 			})
 		else if (style?.source?.kind === 'library')
 			throw new DomainProjectError(

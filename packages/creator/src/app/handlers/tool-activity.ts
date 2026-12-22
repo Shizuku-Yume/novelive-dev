@@ -159,13 +159,13 @@ function illustrations(d: SourceScreenIllustrationsDetails, c: Context): View {
 	return {
 		layout: 'changes',
 		title: `筛选原作插图 · ${updated.length} 张${d.failedCount ? ` · ${d.failedCount} 张未保存` : ''}`,
-		rows: updated.map(({ entry, targetEntityName }) =>
+		rows: updated.map(({ entry, subjectNames }) =>
 			row(
 				labels[entry.decision],
 				[
 					entry.chapterId && c.chapter(entry.chapterId),
 					entry.category && categories[entry.category],
-					targetEntityName,
+					subjectNames.join('、'),
 					entry.note,
 				]
 					.filter(Boolean)

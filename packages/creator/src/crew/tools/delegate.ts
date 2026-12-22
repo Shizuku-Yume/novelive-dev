@@ -133,6 +133,12 @@ export function createDelegateTool(scope?: DelegateScope) {
 						...(tasks[index].chapterId
 							? [
 									'用 source_read 读取指定章全文；返回提示有下一页时，按 offset 读到章末。',
+									...(scope.project.store.getSession(scope.sessionId)?.role ===
+									'archivist'
+										? [
+												'除交办内容外，按这几项摘录，本章没有的省略：每个出场人物的身份、性格表现、说话特点（附一两句原话和段号）、发型发色瞳色与衣着；地点的样子；人物之间的称呼与关系变化；专有名词的写法；伏笔。外貌、衣着和地点照抄原句，不要概括成「黑发女性」这类短语。',
+											]
+										: []),
 								]
 							: []),
 					].join('\n')

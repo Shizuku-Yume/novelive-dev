@@ -7,6 +7,7 @@ import {
 	workAssetLabel,
 } from '../../../domain/assets'
 import { ExecutionStore } from '../../../domain/execution'
+import { originalFigure, readOriginal } from '../../../domain/illustrations'
 import { defaultSessionTitle } from '../../../domain/session-title'
 import type {
 	AssetPoolInspectInput,
@@ -69,6 +70,23 @@ export async function defaultInspectAsset(
 		)
 		images = review.images
 		portraitNote = review.note
+		// 首张立绘对着原书插图验收，换脸换发色当场能看出来。
+		const original =
+			!base &&
+			(await originalFigure(project, workId, input.task.assetId.split('/')[0]))
+		if (original) {
+			images.push({
+				type: 'image',
+				mimeType: 'image/webp',
+				data: (
+					await readOriginal(project, original.path, original.box)
+				).toString('base64'),
+			})
+			portraitNote = [
+				portraitNote,
+				`最后一张附图是原书插图里的同一角色${original.color ? '' : '（黑白，颜色以设定为准）'}，发型、五官和服装要对得上；画法、姿势和取景不必相同。`,
+			].join('\n')
+		}
 	} else {
 		try {
 			if (

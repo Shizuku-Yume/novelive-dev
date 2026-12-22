@@ -491,9 +491,17 @@ function formatBible(bible: ResolvedBible) {
 					.map((c) => {
 						const aliases =
 							c.aliases.length > 0 ? `（别名：${c.aliases.join('、')}）` : ''
-						const voiceNotes = c.voice?.notes ? `｜口吻：${c.voice.notes}` : ''
-						const personality = c.personality ? `｜性格：${c.personality}` : ''
-						return `- \`${c.id}\` ${c.name}${aliases}${personality}${voiceNotes}`
+						const speech = [c.speech, c.voice?.notes].filter(Boolean).join('；')
+						return [
+							`- \`${c.id}\` ${c.name}${aliases}`,
+							c.identity && `身份：${c.identity}`,
+							c.personality && `性格：${c.personality}`,
+							speech && `口吻：${speech}`,
+							c.voice?.samples.length &&
+								`原话：${c.voice.samples.map(({ quote }) => `「${quote}」`).join('')}`,
+						]
+							.filter(Boolean)
+							.join('｜')
 					})
 					.join('\n')
 			: '（暂无已登记角色；若本章全为旁白，仅使用 `: ` 行。）'

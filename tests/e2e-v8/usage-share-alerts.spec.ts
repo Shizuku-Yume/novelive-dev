@@ -149,9 +149,9 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		const cover = page
 			.getByTestId('library-book')
 			.filter({ has: button('雾港夜色') })
-			.locator('[data-palette]')
+			.getByTestId('work-cover-image')
 		await expect(cover).toBeVisible()
-		const palette = await cover.getAttribute('data-palette')
+		const coverSrc = await cover.getAttribute('src')
 		await button('雾港夜色').first().click()
 		await page.getByTestId('open-studio').click()
 		await button('导出与分享').click()
@@ -160,15 +160,15 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		expect(
 			await page
 				.getByTestId('shell-current-work')
-				.locator('[data-palette]')
-				.getAttribute('data-palette'),
-		).toBe(palette)
+				.getByTestId('work-cover-image')
+				.getAttribute('src'),
+		).toBe(coverSrc)
 		expect(
 			await view
 				.getByTestId('release')
-				.locator('[data-palette]')
-				.getAttribute('data-palette'),
-		).toBe(palette)
+				.getByTestId('work-cover-image')
+				.getAttribute('src'),
+		).toBe(coverSrc)
 		await tab('本卷')
 		await expect(view.getByTestId('release')).toHaveCount(1)
 		await tab('全系列')
@@ -228,9 +228,9 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 			await panel
 				.getByTestId('notice-group')
 				.filter({ hasText: '雾港夜色' })
-				.locator('[data-palette]')
-				.getAttribute('data-palette'),
-		).toBe(palette)
+				.getByTestId('work-cover-image')
+				.getAttribute('src'),
+		).toBe(coverSrc)
 		await shot('export-notifications')
 		await button('通知').click()
 		await expect(panel).not.toBeVisible()
@@ -310,16 +310,16 @@ test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定�
 		const book = page
 			.getByTestId('library-book')
 			.filter({ hasText: group.title })
-		const palette = await book
-			.locator('[data-palette]')
-			.getAttribute('data-palette')
+		const coverSrc = await book
+			.getByTestId('work-cover-image')
+			.getAttribute('src')
 		expect(
 			await notices
 				.getByTestId('notice-group')
 				.filter({ hasText: group.title })
-				.locator('[data-palette]')
-				.getAttribute('data-palette'),
-		).toBe(palette)
+				.getByTestId('work-cover-image')
+				.getAttribute('src'),
+		).toBe(coverSrc)
 		const mark = notices.getByRole('button', { name: '全部标为已读' })
 		await expect(notices.locator('[data-align="center"]')).toContainText(
 			'全部标为已读',

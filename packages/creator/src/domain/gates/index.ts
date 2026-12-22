@@ -13,13 +13,6 @@ import { decisionRefFor, finishItem, upsertItem } from '../items'
 import { type DomainProject, DomainProjectError } from '../project'
 import { initialOutfits } from './visual'
 
-export {
-	applyArchivistScreening,
-	illustrationFiles,
-	illustrationSources,
-	importArchivistScreening,
-	screenIllustrations,
-} from './illustrations'
 export { initialOutfits, outfitOwner, retainOutfitCandidate } from './visual'
 
 export type Gate = {

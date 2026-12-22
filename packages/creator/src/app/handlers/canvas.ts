@@ -7,12 +7,8 @@ import {
 	workAssetLabel,
 } from '../../domain'
 import { getAssetCandidate } from '../../domain/assets'
-import {
-	currentGate,
-	gateParts,
-	illustrationFiles,
-	readGate,
-} from '../../domain/gates'
+import { currentGate, gateParts, readGate } from '../../domain/gates'
+import { illustrationFiles } from '../../domain/illustrations'
 import { readItem } from '../../domain/items'
 import { readOutline } from '../../domain/outline'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'

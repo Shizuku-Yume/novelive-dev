@@ -201,7 +201,7 @@ it('编剧本来就要改时，写不进去的改法一并交给他，不打回�
 	)
 })
 
-it('编剧认为不用改时把双方理由交给创作者，不来回送审', () =>
+it('严重问题编剧认为不用改时，把双方理由交给创作者，不来回送审', () =>
 	recorded(
 		async ({ call, configure, start, requests }) => {
 			await configure({ review: true })
@@ -219,6 +219,23 @@ it('编剧认为不用改时把双方理由交给创作者，不来回送审', (
 				sessionId: sessions[0].sessionId,
 			})
 			expect(JSON.stringify(detail)).toContain('原文没有石桥。')
+		},
+		(r) => {
+			if (reviewing(r))
+				return verdict({
+					verdict: 'revise',
+					issues: [{ ...issue, severity: 'critical' }],
+				})
+			return revising(r) ? textSse('原文没有石桥。') : writerReply(r)
+		},
+	))
+
+it('没有严重问题时编剧认为不用改就继续制作，不停工', () =>
+	recorded(
+		async ({ configure, start, requests }) => {
+			await configure({ review: true })
+			expect(await start()).toMatchObject({ state: 'done' })
+			expect(requests.filter(reviewing)).toHaveLength(1)
 		},
 		(r) => {
 			if (reviewing(r)) return verdict({ verdict: 'revise', issues: [issue] })

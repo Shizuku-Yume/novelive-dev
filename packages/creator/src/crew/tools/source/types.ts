@@ -1,3 +1,4 @@
+import type { IllustratedSource } from '../../../contract/items'
 import type { SourceCitation } from '../../../contract/source'
 import type { CrewRole, DomainProject } from '../../../domain/project'
 
@@ -123,7 +124,7 @@ export interface IllustrationScreeningEntry {
 	cachePath?: string
 	decision: IllustrationDecision
 	category?: IllustrationCategory
-	targetEntityId?: string
+	subjects?: IllustratedSource['subjects']
 	chapterId?: string
 	note?: string
 	updatedAt: number
@@ -143,7 +144,7 @@ export interface IllustrationListItem {
 
 export interface ScreenedIllustration {
 	entry: IllustrationScreeningEntry
-	targetEntityName?: string
+	subjectNames: string[]
 	summaryText: string
 	proposalId: string
 	workRevision: number

@@ -980,7 +980,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					action: 'assign',
 					illustrationId: 'ill-01',
 					category: 'location',
-					targetEntityId: 'starport',
+					subjects: [{ id: 'starport' }],
 				},
 			)
 			expect(getDetails<{ ok: boolean }>(assignIll).ok).toBe(true)
