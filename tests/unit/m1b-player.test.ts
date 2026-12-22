@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { afterEach, expect, test, vi } from 'vitest'
 import { playerProgressRequest } from '../../packages/creator/src/contract/player-progress'
+import { deriveAccentFromImage } from '../../packages/creator/src/models/image'
 import { Project } from '../../packages/creator/src/project'
 import { listLibrary } from '../../packages/creator/src/project/library'
 import {
