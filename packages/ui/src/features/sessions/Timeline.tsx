@@ -31,7 +31,7 @@ import { activityCompanions, type LiveActivity } from './activity-model'
 import { attachmentUrl, call, imageUrl } from './api'
 import { type Approval, readApproval } from './approval'
 import { DecisionHistory } from './DecisionHistory'
-import { EntryResults, hasEntryResults } from './EntryResults'
+import { CurrentPicture, EntryResults, hasEntryResults } from './EntryResults'
 import { failureDisplay } from './failureDisplay'
 import { Handoff } from './Handoff'
 import type { Decisions, Target } from './host'
@@ -385,6 +385,10 @@ function Proposal({
 									rest: rows.length - kept,
 								})}
 							</div>
+						)}
+						{(decision.decisionKind === 'accept_style' ||
+							decision.decisionKind === 'accept_outfit') && (
+							<CurrentPicture workId={workId} assetId={decision.target.id} />
 						)}
 						{part && (
 							<div className={s.actions}>

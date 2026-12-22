@@ -1,4 +1,11 @@
-import { ChevronDown, ChevronUp, FolderOpen, Play, Share2 } from 'lucide-react'
+import {
+	ChevronDown,
+	ChevronUp,
+	Clapperboard,
+	FolderOpen,
+	Play,
+	Share2,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -281,6 +288,22 @@ export function BookCard({
 							{t('简介与目录')}
 						</Button>
 					)}
+					{!multi &&
+						!('version' in book) &&
+						!book.reviewPending &&
+						doneCount < book.chapters && (
+							<Button
+								variant="ghost"
+								size="sm"
+								icon={Clapperboard}
+								onClick={() => {
+									select()
+									navigate('/studio')
+								}}
+							>
+								{t('去制作台')}
+							</Button>
+						)}
 					{!multi && doneCount > 0 && (
 						<Button
 							variant="ghost"

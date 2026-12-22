@@ -2,6 +2,7 @@ import type { SessionEntryDto } from '@novelive/creator/contract'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
 import { useCachedQuery } from '../../hooks/useCachedQuery'
 import { Details, ErrorNotice, Spinner, ZoomTile } from '../../kit'
@@ -13,6 +14,43 @@ import s from './Sessions.module.css'
 
 export const hasEntryResults = (entry: SessionEntryDto) =>
 	Boolean(entry.scriptDraft || entry.card?.candidateIds?.length)
+
+function useCardAsset(workId: string, assetId: string) {
+	return useCachedQuery(
+		JSON.stringify(['card-asset', workId, assetId]),
+		async () =>
+			(
+				await window.novelive.call('bibleAssets.get', {
+					workId,
+					assetId,
+					limit: 1,
+				}).promise
+			).asset,
+	)
+}
+
+/** 待确认的就是现用图时，直接摆在确认卡里。 */
+export function CurrentPicture({
+	workId,
+	assetId,
+}: {
+	workId: string
+	assetId: string
+}) {
+	const { data: asset } = useCardAsset(workId, assetId)
+	if (!asset?.cachePath) return null
+	const cast = asset.kind === 'character' || asset.kind === 'expression'
+	const label = display(asset.name)
+	return (
+		<ZoomTile
+			variant={cast ? 'portrait' : 'scene'}
+			fit={cast ? 'contain' : undefined}
+			src={imageUrl(asset.cachePath)}
+			alt={label}
+			ariaLabel={label}
+		/>
+	)
+}
 
 function CardCandidates({
 	workId,
@@ -27,17 +65,7 @@ function CardCandidates({
 	const navigate = useNavigate()
 	const { closeWork } = useSessions()
 	const { rows, error, isLoading, refresh } = useCandidates(workId, assetId)
-	const { data: asset, mutate } = useCachedQuery(
-		JSON.stringify(['card-asset', workId, assetId]),
-		async () =>
-			(
-				await window.novelive.call('bibleAssets.get', {
-					workId,
-					assetId,
-					limit: 1,
-				}).promise
-			).asset,
-	)
+	const { data: asset, mutate } = useCardAsset(workId, assetId)
 	// 在对话里口头采用后，“正在用”也要跟着换。
 	const adopted = rows.findLast((c) => c.state === 'adopted')?.candidateId
 	useEffect(() => {

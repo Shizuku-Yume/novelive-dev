@@ -182,10 +182,6 @@ const table: Record<AnyCode, Entry> = {
 		message: msg('无法按当前的分卷加入已有系列。'),
 		hint: msg('请调整分卷设置。'),
 	},
-	project_folder_exists: {
-		message: msg('无法创建工程文件夹，同名文件夹已存在。'),
-		hint: msg('请换一个位置或作品名。'),
-	},
 	invalid_join_target: {
 		message: msg('无法加入，所选文件夹不是有效的工程。'),
 	},

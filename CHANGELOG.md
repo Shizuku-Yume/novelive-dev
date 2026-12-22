@@ -16,6 +16,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Expressions can be switched before a line is spoken, and several edits to the same line are combined instead of refused.
 - A dropped connection is retried for about a minute before you are asked to do anything.
 - The conversation stays at the latest message while pictures load.
+- Asking for a chapter to be rewritten now carries it all the way: review, staging, pictures, then the new version replaces the old one, which stays playable until then. Previously only the text was rewritten and nothing changed in the player.
+- You can give one scene its own version of a background; the picture used elsewhere stays the same.
 
 #### A producer that does the work
 
@@ -31,6 +33,14 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When scene source ranges overlap or a passage is missing from the first draft, the app aligns the ranges and asks the writer only for the missing passage.
 - A character's expressions are drawn at the same time instead of one after another, and are no longer sent back for tiny differences from the base portrait.
 - Main characters can be approved all at once. Approving one look moves on to the next.
+
+#### Bringing in a new book
+
+- Starting a new project opens its studio right away.
+- Novels in another language get proper names in your target language. The original names are kept as aliases.
+- Title pages, copyright pages, blurbs and afterwords are marked as reference only. They stay in the chapter list, and one click brings them back.
+- English and other Latin-script chapters are no longer split in two for having many letters.
+- A folder with the same name no longer blocks the import; the new project gets a number.
 
 #### Fewer stops over small things
 
@@ -84,6 +94,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 表情可以在开口之前换好；同一句的几处修改会合在一起，不再整单退回。
 - 连接断开时自动重连约一分钟，仍然不行才来问你。
 - 图片加载时对话停在最新一条。
+- 让制片重写一整章，会接着审稿、排演出、配图，做好后自动换上；在那之前旧版照常可玩。以前只改了文字，播放器里什么都没变。
+- 可以只给某一场换背景，其他地方用的那张不受影响。
 
 #### 制片真的能干活
 
@@ -99,6 +111,14 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 初稿的场次段号有重叠时由程序对齐，漏写一段时只补这一段，不再整章重写。
 - 同一角色的各个表情同时画，不再一张等一张；和基准立绘的细微出入也不再被退回。
 - 主要角色可以一次全部采用；采用一套后自动跳到下一套。
+
+#### 导入新书
+
+- 新建作品后直接进入它的制作台。
+- 外文小说的人名、地名会按目标语言定好译名，原文名留作别名。
+- 书名页、版权页、简介、后记自动标为仅供参考，仍留在目录里，点一下就能改回。
+- 英文等字母文字的章节不再因为字母多被拆成两章。
+- 已有同名文件夹时不再拦住导入，新工程自动加序号。
 
 #### 小问题不再叫停制作
 

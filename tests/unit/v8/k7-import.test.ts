@@ -436,7 +436,7 @@ it('S11 导入后真实 Creator 注册表启动目录门禁，离线录制再严
 		}
 	}))
 
-it('reopens the same completed import after reconnect without rereading the source or replacing a same-name project', () =>
+it('reopens the same completed import after reconnect; another same-name import gets a numbered folder', () =>
 	hostTest(async ({ root, call, host }) => {
 		const sourcePath = join(root, 'recover-source.txt')
 		await writeFile(sourcePath, body)
@@ -466,12 +466,15 @@ it('reopens the same completed import after reconnect without rereading the sour
 					...payload,
 					seriesId: '6d53ae10-bbfa-429a-9fbd-17f17fd5561d',
 				}),
-			).toMatchObject({ status: 'error', code: 'project_folder_exists' })
+			).toMatchObject({
+				status: 'ready',
+				projectDir: `${first.projectDir} (2)`,
+			})
 			expect(
 				(await reopened.call('library.list', {})).works.map(
 					(work) => work.workId,
 				),
-			).toEqual(first.workIds)
+			).toEqual(expect.arrayContaining(first.workIds))
 		} finally {
 			await reopened.host.shutdown()
 		}
