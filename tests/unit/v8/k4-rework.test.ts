@@ -738,4 +738,13 @@ it('换基准后，旧差分不得成为正式图或清除过期标记；地点�
 			}),
 		).rejects.toThrow()
 		expect(p.store.getAsset(workId, assetId)?.status).toBe('stale')
+		// 换回原来那张基准：差分重新对得上，不用重画。
+		await upload(
+			h,
+			base,
+			'navy',
+			p.store.getAsset(workId, base)?.revision ?? 0,
+			'location',
+		)
+		expect(p.store.getAsset(workId, assetId)?.status).toBe('drawn')
 	}))

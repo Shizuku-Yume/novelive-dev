@@ -189,9 +189,23 @@ function markDependentAssetsStale(
 		}
 	}
 	const staleDependentAssetIds: string[] = []
+	const current = project.store.getAsset(workId, assetId)?.currentContent
 	for (const dependent of dependents) {
 		if (dependent.assetId === assetId) continue
 		if (dependent.status === 'placeholder' || dependent.status === 'pending') {
+			continue
+		}
+		// 换回了它原本照着画的那张：重新对得上，不用重画。
+		const drawnFrom = dependent.metadata.baseRef as ContentRef | undefined
+		if (
+			dependent.baseAssetId === assetId &&
+			drawnFrom &&
+			drawnFrom.contentId === current?.contentId
+		) {
+			if (dependent.status === 'stale')
+				project.store.updateAssetStatus(workId, dependent.assetId, 'drawn', {
+					bumpRevision: true,
+				})
 			continue
 		}
 		project.store.updateAssetStatus(workId, dependent.assetId, 'stale', {
