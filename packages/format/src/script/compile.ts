@@ -180,15 +180,13 @@ function compileAction(
 			const asset = resolve(input, ['character', 'expression'], slot)
 			if (asset) {
 				const [character, costume] = asset.id.split('/')
-				// Only an authoring edit moves an existing portrait. Playback retains
-				// the literal slot semantics of already published scripts.
-				if (stage.relocations && line.line === 0) {
-					const old = slots.filter(
-						(s) => s !== slot && cast.get(s)?.assetId === asset.id,
-					)
-					if (old.length) stage.relocations.set(line, old)
-					for (const s of old) cast.delete(s)
-				}
+				// 同一个人只站一处：换位置登场时，原来的位置空出来。
+				const old = slots.filter(
+					(s) => s !== slot && cast.get(s)?.character === character,
+				)
+				if (old.length && stage.relocations && line.line === 0)
+					stage.relocations.set(line, old)
+				for (const s of old) cast.delete(s)
 				cast.set(slot, { character, costume, assetId: asset.id })
 			}
 			break

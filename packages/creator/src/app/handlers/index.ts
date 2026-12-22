@@ -21,6 +21,7 @@ import { seriesHandlerModule } from './series'
 import { sessionsHandlerModule } from './sessions'
 import { settingsHandlerModule } from './settings'
 import { sourceHandlerModule } from './source'
+import { storyHandlerModule } from './story'
 import { tavernHandlerModule } from './tavern'
 import type {
 	CapabilityHandlerModule,
@@ -65,6 +66,7 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		crewHandlerModule,
 		seriesHandlerModule,
 		tavernHandlerModule,
+		storyHandlerModule,
 		settingsHandlerModule,
 		boardHandlerModule,
 		reworkHandlerModule,

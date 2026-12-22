@@ -12,7 +12,7 @@ const isLine = (line: SpokenLine, id: string) =>
 	!line.narration && line.speaker === id
 
 /** 剧本里别人说一句、他接一句的真实对话，均匀取几组。 */
-function examples(world: World, id: string) {
+export function examples(world: World, id: string) {
 	const found: string[] = []
 	for (const { lines } of world.scenes)
 		for (let i = 1; i < lines.length; i++) {

@@ -398,8 +398,7 @@ function Proposal({
 								})}
 							</div>
 						)}
-						{(decision.decisionKind === 'accept_style' ||
-							decision.decisionKind === 'accept_outfit') && (
+						{/^accept_(style|outfit)$/.test(decision.decisionKind) && (
 							<CurrentPicture workId={workId} assetId={decision.target.id} />
 						)}
 						{part && (

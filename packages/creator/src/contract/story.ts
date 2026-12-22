@@ -1,0 +1,216 @@
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	map,
+	nullable,
+	num,
+	obj,
+	oneOf,
+	opt,
+	type Schema,
+	type Static,
+	str,
+	union,
+	unknown,
+} from '@earendil-works/pi-schema'
+import { entityId, workId } from '@novelive/format/model'
+import { nonEmptyId } from './refs'
+
+const sceneId = str({ pattern: '^[0-9a-f]{8}$' })
+const lineId = str({ pattern: '^[0-9a-f]{4}$' })
+const text = str({ minLength: 1 })
+const count = int({ minimum: 0 })
+
+/** 玩家在故事里是谁：原作人物，或自己写的一个。 */
+export const storyRole = obj({
+	characterId: opt(entityId),
+	name: str({ minLength: 1, maxLength: 40 }),
+	about: opt(str({ maxLength: 600 })),
+})
+export type StoryRole = Static<typeof storyRole>
+
+/** 从原作的哪一句岔开；没有 `lineId` 时整场都没播。 */
+const storyAnchor = obj({
+	chapterId: entityId,
+	sceneId,
+	lineId: opt(lineId),
+})
+export type StoryAnchor = Static<typeof storyAnchor>
+
+const storyScene = obj({
+	sceneId,
+	title: str(),
+	/** 有台词的人物和句数，用来给每个角色挑开局。 */
+	cast: map(count),
+	background: opt(str()),
+	sprites: arr(str()),
+	/** 一句“眼下的麻烦”，和 1–5 的张力。 */
+	hook: opt(str()),
+	heat: opt(int({ minimum: 1, maximum: 5 })),
+})
+
+const storyWorld = obj({
+	title: str(),
+	roles: arr(
+		obj({
+			characterId: entityId,
+			name: str(),
+			identity: opt(str()),
+			lineCount: count,
+		}),
+	),
+	chapters: arr(
+		obj({ chapterId: entityId, title: str(), scenes: arr(storyScene) }),
+	),
+	places: arr(obj({ name: str(), about: str() })),
+	assets: arr(
+		obj({
+			id: text,
+			kind: oneOf(['character', 'expression', 'location', 'variant', 'cg']),
+			path: text,
+			stature: opt(num({ minimum: 0 })),
+		}),
+	),
+})
+export type StoryWorld = Static<typeof storyWorld>
+
+/** 模型写出的一行，解析后逐条推给界面。 */
+export const storyStep = union([
+	obj({
+		type: lit('say'),
+		characterId: opt(str()),
+		name: opt(str()),
+		text,
+	}),
+	obj({ type: lit('bg'), assetId: text }),
+	obj({ type: lit('cg'), assetId: nullable(text) }),
+	obj({ type: lit('show'), characterId: text }),
+	obj({ type: lit('hide'), characterId: text }),
+	obj({ type: lit('face'), characterId: text, face: text }),
+	obj({
+		type: lit('act'),
+		characterId: text,
+		motion: oneOf(['shake', 'jump', 'nod']),
+	}),
+	obj({ type: lit('present'), characterIds: arr(str()) }),
+	obj({ type: lit('where'), text }),
+	obj({ type: lit('fact'), text }),
+	obj({
+		type: lit('attitude'),
+		characterId: text,
+		change: int({ minimum: -3, maximum: 3 }),
+		relation: str(),
+		view: text,
+	}),
+	obj({ type: lit('gain'), name: text, note: str() }),
+	obj({ type: lit('lose'), name: text }),
+	obj({ type: lit('self'), text }),
+	obj({ type: lit('goal'), text }),
+	obj({ type: lit('ending'), text }),
+	obj({ type: lit('choices'), choices: arr(text, { maxItems: 4 }) }),
+])
+export type StoryStep = Static<typeof storyStep>
+
+/** 岔开以来的一句：我说的，或别人演的；没有名字的是旁白。 */
+const storyBeat = obj({
+	me: opt(lit(true)),
+	name: opt(text),
+	text,
+})
+export type StoryBeat = Static<typeof storyBeat>
+
+/** 眼下台上的样子和记下来的事。 */
+const storyNow = obj({
+	cast: arr(obj({ id: text, name: text })),
+	background: opt(text),
+	facts: arr(text),
+	items: arr(text),
+	people: arr(obj({ name: text, relation: str(), view: text })),
+})
+export type StoryNow = Static<typeof storyNow>
+
+const runHead = {
+	runId: str({ pattern: '^[0-9a-f-]{36}$' }),
+	role: storyRole,
+	title: str(),
+	last: str(),
+	diverged: bool(),
+	updatedAt: count,
+}
+export const storyRun = obj({
+	...runHead,
+	/** 界面自己的回放记录，后端只负责存取。 */
+	state: unknown(),
+})
+export type StoryRun = Static<typeof storyRun>
+const runHeadSchema = obj(runHead)
+export type StoryRunHead = Static<typeof runHeadSchema>
+
+export const storyCommands = {
+	'story.world': { input: obj({ workId }), output: storyWorld },
+	'story.hooks': {
+		input: obj({ workId }),
+		output: obj({
+			hooks: arr(
+				obj({
+					sceneId,
+					hook: str(),
+					heat: int({ minimum: 1, maximum: 5 }),
+				}),
+			),
+		}),
+	},
+	/** 把一场戏的旁白换成玩家的第一人称；逐行经 `story.view` 事件推出。 */
+	'story.view': {
+		input: obj({
+			workId,
+			streamId: nonEmptyId,
+			role: storyRole,
+			chapterId: entityId,
+			sceneId,
+		}),
+		output: obj({ lines: map(str()) }),
+	},
+	/** 岔开后的一轮：逐行经 `story.step` 事件推出，返回即本轮写完。 */
+	'story.turn': {
+		input: obj({
+			workId,
+			streamId: nonEmptyId,
+			role: storyRole,
+			anchor: storyAnchor,
+			chapterId: entityId,
+			beats: arr(storyBeat),
+			now: storyNow,
+		}),
+		output: obj({ steps: count }),
+	},
+	'story.runs': {
+		input: obj({ workId }),
+		output: obj({ runs: arr(runHeadSchema) }),
+	},
+	'story.load': {
+		input: obj({ workId, runId: runHead.runId }),
+		output: storyRun,
+	},
+	'story.save': {
+		input: obj({ workId, run: storyRun }),
+		output: obj({}),
+	},
+	'story.remove': {
+		input: obj({ workId, runId: runHead.runId }),
+		output: obj({}),
+	},
+}
+
+export const storyEventSchemas = {
+	'story.step': obj({
+		type: lit('story.step'),
+		payload: obj({ streamId: nonEmptyId, step: storyStep }),
+	}),
+	'story.view': obj({
+		type: lit('story.view'),
+		payload: obj({ streamId: nonEmptyId, lineId: str(), text }),
+	}),
+} as const satisfies Record<string, Schema>

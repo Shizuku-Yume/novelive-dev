@@ -18,6 +18,7 @@ export {
 	createSchedulerEventService,
 } from './scheduler-events'
 export { sanitizeFocus, sessionActivity } from './session-activity'
+export { type StoryRequest, tell } from './story-teller'
 export {
 	createWorkProjectRegistry,
 	type WorkProjectRegistry,

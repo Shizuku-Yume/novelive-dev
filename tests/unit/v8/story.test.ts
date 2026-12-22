@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { parseStoryLine } from '../../../packages/creator/src/domain/story'
+import {
+	newRun,
+	record,
+	remember,
+	rewind,
+} from '../../../packages/ui/src/features/story/run'
+
+const vocabulary = {
+	me: { id: 'subaru', name: '菜月昴' },
+	cast: [
+		{ id: 'subaru', name: '菜月昴', faces: ['neutral'], portrait: true },
+		{
+			id: 'emilia',
+			name: '爱蜜莉雅',
+			alias: '银发少女',
+			faces: ['neutral', 'smile'],
+			portrait: true,
+		},
+	],
+	backgrounds: new Set(['alley/day']),
+	cgs: new Set<string>(),
+}
+const parse = (line: string) => parseStoryLine(line, vocabulary)
+
+describe('互动故事', () => {
+	it('模型不能替玩家说话', () => {
+		expect(parse('菜月昴：我投降。')).toEqual([])
+		expect(parse('我：好吧')).toEqual([])
+	})
+
+	it('没报过姓名的人保留称呼，仍认得是谁', () => {
+		expect(parse('银发少女（皱眉）：「你是谁？」')).toEqual([
+			{
+				type: 'say',
+				characterId: 'emilia',
+				name: '银发少女',
+				text: '你是谁？',
+			},
+		])
+	})
+
+	it('不存在的素材和表情不上台', () => {
+		expect(parse('@bg castle/night')).toEqual([])
+		expect(parse('@face emilia angry')).toEqual([])
+		expect(parse('@face 银发少女 smile')).toEqual([
+			{ type: 'face', characterId: 'emilia', face: 'smile' },
+		])
+	})
+
+	it('换个说法重提旧事只留一条，不同的事都留下', () => {
+		const facts = ['塑料袋及部分食物散落', '昴把徽章交给菲鲁特']
+		remember(facts, '我的塑料袋及部分食物散落在地')
+		remember(facts, '昴把徽章交给爱蜜莉雅')
+		expect(facts).toEqual([
+			'我的塑料袋及部分食物散落在地',
+			'昴把徽章交给菲鲁特',
+			'昴把徽章交给爱蜜莉雅',
+		])
+	})
+
+	it('回到自己说话之前，恢复当时的记事，原来那条不变', () => {
+		const run = newRun(
+			{ characterId: 'subaru', name: '菜月昴' },
+			{ chapterId: 'ch1', sceneId: 's1' },
+		)
+		const { state } = run
+		const cursor = { chapterId: 'ch1', sceneId: 's1', beat: 1 }
+		record(state, { text: '混混逼近。', cursor })
+		state.anchor = { chapterId: 'ch1', sceneId: 's1' }
+		state.divergedAt = 1
+		record(state, { me: true, name: '菜月昴', text: '快跑！' })
+		state.memo.facts.push('我喊了人')
+		record(state, { text: '有人回头。' })
+
+		const back = rewind(run, 1)
+		expect(back.runId).not.toBe(run.runId)
+		expect(back.state).toMatchObject({ cursor, memo: { facts: [] } })
+		expect(back.state.beats).toHaveLength(1)
+		expect(back.state.anchor).toBeUndefined()
+		expect(state.beats).toHaveLength(3)
+	})
+})

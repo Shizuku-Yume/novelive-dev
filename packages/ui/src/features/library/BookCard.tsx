@@ -24,6 +24,7 @@ import {
 	useToast,
 	WorkCover,
 } from '../../kit'
+import { StoryLink } from '../story'
 import {
 	type Book,
 	details,
@@ -304,6 +305,9 @@ export function BookCard({
 								{t('去制作台')}
 							</Button>
 						)}
+					{!multi && doneCount > 0 && !('version' in book) && (
+						<StoryLink workId={book.workId} onOpen={select} />
+					)}
 					{!multi && doneCount > 0 && (
 						<Button
 							variant="ghost"

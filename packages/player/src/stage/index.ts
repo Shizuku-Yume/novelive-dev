@@ -29,7 +29,7 @@ import {
 
 export { AssetWindow, lookahead } from './assets'
 export { PixiStage } from './renderer'
-export { direct, emptyStage, stageAssets } from './state'
+export { direct, emptyStage, slotX, stageAssets } from './state'
 
 function samePosition(
 	a: StageSnapshot['position'],
@@ -93,6 +93,11 @@ export async function mountStage(
 		restartText,
 		thumbnail: (visibleHeight = 1) => renderer.thumbnail(visibleHeight),
 		complete: () => renderer.complete(),
+		gesture: (...gesture: Parameters<PixiStage['gesture']>) =>
+			renderer.gesture(...gesture),
+		set breathing(value: boolean) {
+			renderer.breathing = value
+		},
 		async destroy() {
 			disposed = true
 			renderer.destroy()

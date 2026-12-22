@@ -67,6 +67,9 @@ export class PixiStage {
 	private time = 0
 	private observer: ResizeObserver | undefined
 	private canvasFilter = 'none'
+	private portraits = new Map<string, Container>()
+	/** 立绘随呼吸极轻地起伏。 */
+	breathing = false
 
 	async mount(host: HTMLElement) {
 		await this.app.init({
@@ -165,6 +168,7 @@ export class PixiStage {
 		const pictures = new Container()
 		this.world.addChildAt(pictures, this.world.getChildIndex(old) + 1)
 		this.pictures = pictures
+		this.portraits.clear()
 		const image = (id: string, layer: Container, portrait = false) => {
 			const sprite = new Sprite(assets.get(id))
 			sprite.anchor.set(0.5, portrait ? 1 : 0.5)
@@ -183,6 +187,7 @@ export class PixiStage {
 			const portrait = new Container()
 			pictures.addChild(portrait)
 			portrait.position.set(item.transform.x, item.transform.y)
+			this.portraits.set(item.assetId.split('/')[0], portrait)
 			const sprite = image(item.assetId, portrait, true)
 			stand(sprite, item, assets)
 			const prior = previous?.sprites[slot as keyof typeof slotX]
@@ -329,6 +334,26 @@ export class PixiStage {
 		)
 	}
 
+	/** 台上某个人的小动作：发抖、吓一跳、点头。 */
+	gesture(character: string, motion: 'shake' | 'jump' | 'nod') {
+		const portrait = this.portraits.get(character)
+		if (!portrait || portrait.destroyed) return
+		const { x, y } = portrait
+		this.animate(
+			motion === 'nod' ? 0.6 : 0.45,
+			(p) => {
+				if (portrait.destroyed) return
+				if (motion === 'shake') portrait.x = x + Math.sin(p * 25) * 7 * (1 - p)
+				else
+					portrait.y =
+						y + Math.sin(p * Math.PI) * (motion === 'jump' ? -16 : 13)
+			},
+			() => {
+				if (!portrait.destroyed) portrait.position.set(x, y)
+			},
+		)
+	}
+
 	private drawMask() {
 		this.masks.clear()
 		const mask = this.state?.mask
@@ -436,6 +461,10 @@ export class PixiStage {
 		if (this.state?.camera.motion === 'sway')
 			this.world.rotation = Math.sin(this.time * 1.5) * 0.008
 		else this.world.rotation = 0
+		if (this.breathing)
+			for (const portrait of this.portraits.values())
+				if (!portrait.destroyed)
+					portrait.scale.y = 1 + (1 + Math.sin(this.time * 1.25)) * 0.0018
 		for (const tween of [...this.tweens]) {
 			tween.elapsed += seconds
 			const p = Math.min(1, tween.elapsed / tween.duration)
