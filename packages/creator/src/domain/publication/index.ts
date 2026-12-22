@@ -90,65 +90,6 @@ function structural(scenes: Scene[]) {
 		),
 	}))
 }
-// A full scene draft drops each deleted sentence's cues; a line edit keeps
-// them. In both cases preserve scene sources, the order and identities of the
-// surviving beats, and staging other than a change of expression.
-function draftStructure(scenes: Scene[], next: Scene[], dropCues = false) {
-	const portraits = new Map<string, string>()
-	return structural(
-		scenes.map((scene, i) => {
-			const kept = new Set(
-				next[i].lines.flatMap((line) =>
-					line.type === 'action' ? [] : [line.id],
-				),
-			)
-			const lines: Scene['lines'] = []
-			let cues: Scene['lines'] = []
-			for (const line of scene.lines) {
-				if (line.type === 'action') {
-					cues.push(line)
-					continue
-				}
-				const keep = kept.has(line.id)
-				if (keep || !dropCues) lines.push(...cues)
-				if (keep) lines.push(line)
-				cues = []
-			}
-			lines.push(...cues)
-			const normalized: Scene['lines'] = []
-			for (const line of lines) {
-				if (
-					line.type !== 'action' ||
-					(line.name !== 'show' && line.name !== 'face')
-				) {
-					if (
-						line.type === 'action' &&
-						['hide', 'costume', 'bg'].includes(line.name)
-					)
-						portraits.clear()
-					normalized.push(line)
-					continue
-				}
-				const look = String(line.args.asset).split('/').slice(0, -1).join('/')
-				if (line.name === 'show') {
-					const slot = String(line.args.slot)
-					// A one-line expression edit inserts a show and restores the
-					// inherited portrait on the following beat.
-					if (
-						portraits.get(slot) === look &&
-						line.args.transition === undefined &&
-						line.args.duration === undefined
-					)
-						continue
-					portraits.set(slot, look)
-				}
-				normalized.push({ ...line, args: { ...line.args, asset: look } })
-			}
-			return { ...scene, lines: normalized }
-		}),
-	)
-}
-
 function hasDownstream(
 	db: DatabaseSync,
 	ref: ChapterRef,
@@ -270,36 +211,31 @@ export async function publishChapter(
 			const script = skipped.size ? formatScript(scenes) : sources.join('\n\n')
 			let textOnly = false
 			if (policy === 'text' || policy === 'draft') {
-				if (
-					!current ||
-					!isDeepStrictEqual(chapter.sceneIds, current.scene.chapter.sceneIds)
-				)
-					return unchanged()
+				if (!current) return unchanged()
 				const previous = parseScript(current.scene.script, {
 					customMarks: Object.keys(current.scene.customMarks),
 				})
-				textOnly = isDeepStrictEqual(
-					structural(scenes),
-					structural(previous.scenes),
+				textOnly =
+					isDeepStrictEqual(chapter.sceneIds, current.scene.chapter.sceneIds) &&
+					isDeepStrictEqual(structural(scenes), structural(previous.scenes))
+				// 整场改写丢光了背景和立绘：等导演重排，不让玩家看黑屏。
+				const staged = (scene?: Scene) =>
+					scene?.lines.some((line) => line.type === 'action')
+				const bare = chapter.sceneIds.find(
+					(id, i) =>
+						!staged(scenes[i]) &&
+						staged(previous.scenes[current.scene.chapter.sceneIds.indexOf(id)]),
 				)
-				if (policy === 'text' && !textOnly) return unchanged()
+				if (bare)
+					return {
+						...unchanged(),
+						problem: `场景「${scenes[chapter.sceneIds.indexOf(bare)].title}」没有背景和立绘了，要重排演出`,
+					}
 				if (
-					policy === 'draft' &&
+					(policy === 'draft' || !textOnly) &&
 					!['published', 'ready', 'needs_attention'].includes(row.status)
 				)
 					return unchanged()
-				if (!textOnly) {
-					const next = draftStructure(scenes, scenes)
-					if (
-						![true, false].some((drop) =>
-							isDeepStrictEqual(
-								next,
-								draftStructure(previous.scenes, scenes, drop),
-							),
-						)
-					)
-						return unchanged()
-				}
 			}
 			const speakerNames = withExtraSpeakers(
 				Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
@@ -405,9 +341,8 @@ export async function publishChapter(
 						: '剧本没有正文'
 				return { ...unchanged(), problem }
 			}
-			if (policy === 'draft') {
-				// A redraw does not gate text that still uses the exact published
-				// assets. A chapter task, changed staging or changed inputs still do.
+			if (policy === 'draft' || (policy === 'text' && !textOnly)) {
+				// 画面齐全的改稿直接上线；这一章还有在途制作或用到的图正在重画时，等它们一起交付。
 				const frozen = textOnly && isDeepStrictEqual(assets, current?.assets)
 				if (hasDownstream(db, ref, frozen ? [] : assets)) return unchanged()
 			}

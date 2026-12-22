@@ -331,13 +331,21 @@ async function prepareSessionTurn(
 									: undefined
 					const chapter = id ? project.store.getChapter(workId, id) : undefined
 					if (chapter) {
-						const { publication, changed } = await publishChapter(
+						const outcome = await publishChapter(
 							project,
 							chapter,
 							'text',
 							chapter.revision,
 							toolSignal,
 						)
+						const { publication, changed } = outcome
+						if (publication.published)
+							result.content.push({
+								type: 'text',
+								text: changed
+									? '游玩里已经是改后的样子。'
+									: `剧本已改，但游玩里还是旧版：${outcome.problem ?? '这一章还有制作没做完，做完会一起换上'}。`,
+							})
 						if (changed) {
 							republished.add(chapter.chapterId)
 							ctx.publishWorkEvent(workId, {

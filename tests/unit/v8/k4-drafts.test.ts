@@ -821,12 +821,9 @@ it('K4 只采用勾选的场次改写，动作、独白、别名与标记保留�
 			...key,
 			impactRef: preview.impactRef,
 		})
-		expect(done.publicationId).toBeNull()
-		expect(
-			snapshot(p.database, workId, chapterId)?.publication.publicationId,
-		).toBe(pub)
-		expect(currentPublicationId(p, workId, chapterId)).toBeUndefined()
-		expect(chapterUpdates(h)).toEqual([])
+		// 画面齐全的改写直接上线，不用再走一遍制作。
+		expect(done.publicationId).not.toBe(pub)
+		expect(currentPublicationId(p, workId, chapterId)).toBe(done.publicationId)
 		expect(
 			(await p.readFile(projectFiles.scene(ref, sceneId))).toString(),
 		).toEqual(nvs)

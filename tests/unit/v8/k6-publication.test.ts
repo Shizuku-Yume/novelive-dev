@@ -787,7 +787,7 @@ it('S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交�
 			await expect
 				.poll(() => p.store.getChapter(workId, chapterId)?.revision)
 				.toBe(4)
-			// 结构性改稿不能走纯文字重编译覆盖当前可玩发布，需待本稿交付齐备再原子切换。
+			// 这一章还有中断的制作没续完：改稿等它一起交付，不先换掉当前可玩的版本。
 			expect((await viewer.player()).publication?.publicationId).toBe(latest)
 			const switched = await publishChapter(p, ref, 'production', 4)
 			expect(switched.changed).toBe(true)
