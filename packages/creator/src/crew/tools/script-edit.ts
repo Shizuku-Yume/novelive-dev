@@ -87,7 +87,11 @@ export function applyLineEdits(
 		if (lineIndex === undefined) {
 			return {
 				ok: false,
-				message: `在场景「${sceneId}」中找不到句子编号「#${normalizedId}」，请先读取最新剧本确认编号。`,
+				message: `在场景「${sceneId}」中找不到句子编号「#${normalizedId}」。这一场现有：\n${[
+					...indexByLineId,
+				]
+					.map(([id, i]) => `#${id} ${rawLines[i].slice(0, 24)}`)
+					.join('\n')}`,
 			}
 		}
 		const prior = opsByIndex.get(lineIndex)
