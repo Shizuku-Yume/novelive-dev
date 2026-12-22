@@ -55,6 +55,22 @@ it('改名换掉台词、显示名和设定，不碰编号、别名与原名，�
 			aliases: ['Rem'],
 			identity: '雷姆 is a maid.',
 		})
+		// 只换某一句之前的叫法：没写显示名的台词补上名牌，换回去时去掉。
+		const tool = createTextReplaceTool({
+			project: p,
+			workId,
+			volumeId,
+			role: 'producer',
+			sessionId: session.sessionId,
+		})
+		const before = { chapterId, sceneId, lineId: '#2222' }
+		await tool.execute('hide', { find: '雷姆', replace: '女仆', before })
+		expect((await p.readFile(path)).toString()).toBe(
+			'scene 女仆 的早晨\nsource p0001-p0001\n\nrem as 女仆: Remember me. #1111\nrem (inner) as 雷姆 的影子: 我是 雷姆。 #2222\n: 雷姆走了。 #3333\n',
+		)
+		expect((await p.read(file)).entries[0]).toMatchObject({ name: '雷姆' })
+		await tool.execute('show', { find: '女仆', replace: '雷姆', before })
+		expect((await p.readFile(path)).toString()).toContain('\nrem: Remember')
 		const played = await loadPlayerChapter(p.root, workId, p.root)
 		expect(played.speakerNames.rem).toBe('雷姆')
 	}))

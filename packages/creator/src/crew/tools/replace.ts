@@ -20,6 +20,21 @@ import {
 import { COLLECTION_LABELS } from './bible/constants'
 import type { ScriptToolsContext } from './script'
 
+const place = (description: string) =>
+	opt(
+		obj(
+			{
+				chapterId: str({ minLength: 1 }),
+				sceneId: opt(str({ description: '场景编号；不填就是这一章开头。' })),
+				lineId: opt(
+					str({ description: '句子编号，如 #a1b2；不填就是这一场开头。' }),
+				),
+			},
+			{ description },
+		),
+	)
+type Place = { chapterId: string; sceneId?: string; lineId?: string }
+
 const schema = obj({
 	find: str({ minLength: 1, description: '现在的写法，逐字匹配。' }),
 	replace: str({ description: '换成的写法；填空字符串就是删掉。' }),
@@ -28,6 +43,8 @@ const schema = obj({
 			description: '只换这几章；不填就是全书。',
 		}),
 	),
+	from: place('从这里开始换（含这一句）。'),
+	before: place('换到这里为止（不含这一句），比如报出真名的那句。'),
 	bible: opt(
 		bool({ description: '设定集里也一起换，默认换；只改台词时填 false。' }),
 	),
@@ -61,17 +78,29 @@ function matcher(find: string) {
 	)
 }
 
-/** 只换场名、显示名、台词和旁白，不动说话人编号与演出指令。 */
-function replaceInScene(source: string, swap: (text: string) => string) {
+/**
+ * 只换场名、显示名、台词和旁白，不动说话人编号与演出指令。
+ * 名牌默认显示设定里的名字：设定不跟着改时，给他的台词写上换过的显示名。
+ */
+function replaceInScene(
+	source: string,
+	swap: (text: string) => string,
+	names: ReadonlyMap<string, string>,
+	[from, to]: readonly [number, number],
+) {
 	return source
 		.split('\n')
-		.map((line) => {
+		.map((line, index) => {
+			if (index < from || index >= to) return line
 			const [, title] = /^scene[ \t]+(.+)$/.exec(line) ?? []
 			if (title) return `scene ${swap(title)}`
 			if (/^\s*$|^source\s|^@(?!caption\b)/.test(line)) return line
 			const [, head, alias = '', colon, body, id = ''] = LINE.exec(line) ?? []
 			if (head === undefined || (!colon && !head.startsWith('@'))) return line
-			return `${head}${swap(alias)}${colon}${swap(body)}${id}`
+			const name = names.get(head.replace(/\s+\(inner\)$/, ''))
+			let shown = swap(alias || (name ? ` as ${name}` : ''))
+			if (shown === ` as ${name}`) shown = ''
+			return `${head}${shown}${colon}${swap(body)}${id}`
 		})
 		.join('\n')
 }
@@ -103,7 +132,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 		name: 'text_replace',
 		label: '全书替换文字',
 		description:
-			'把一个称呼、人名、地名、译名或用词在剧本和设定集里统一换成另一个，直接生效，不重写章节。改名、统一译名时用这个，不要逐句改，也不要派重写。原文不受影响。同一个人有几种叫法时，每种叫法各换一次。',
+			'把一个称呼、人名、地名、译名或用词在剧本和设定集里统一换成另一个，直接生效，不重写章节。改名、统一译名时用这个，不要逐句改，也不要派重写。原文不受影响。同一个人有几种叫法时，每种叫法各换一次。只改一段剧情里的称呼（真名揭晓前用外号、即位后改称陛下）时填 chapterIds、from 或 before，人物名牌会一起换，设定集不动。',
 		parameters: schema,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -124,16 +153,60 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 			const chapters: TextReplaceDetails['chapters'] = []
 			const before: string[] = []
 			const after: string[] = []
+			const all = project.store.listChapters(workId)
+			const order = (at: Place) => {
+				const index = all.findIndex((c) => c.chapterId === at.chapterId)
+				if (index < 0) throw new Error(`没有「${at.chapterId}」这一章。`)
+				return index
+			}
+			const first = params.from ? order(params.from) : 0
+			const last = params.before ? order(params.before) : all.length
 			const only = params.chapterIds && new Set(params.chapterIds)
-			for (const chapter of project.store.listChapters(workId)) {
+			const partial = !!only || !!params.from || !!params.before
+			const names = new Map<string, string>()
+			if (partial || params.bible === false) {
+				const { character } = await resolveInheritedBible(project, {
+					level: 'work',
+					volumeId,
+					workId,
+				})
+				for (const { id, name } of character) names.set(id, name)
+			}
+			for (const [index, chapter] of all.entries()) {
+				if (index < first || index > last) continue
 				if (only && !only.has(chapter.chapterId)) continue
 				const ref = { volumeId, workId, chapterId: chapter.chapterId }
 				const doc = await project.readOptional(projectFiles.chapter(ref))
 				if (!doc?.sceneIds.length) continue
 				const start = hits
 				const { scenes } = await readChapterScripts(project, ref)
-				for (const { sceneId, source } of scenes) {
-					const next = replaceInScene(source, swap)
+				// 起止点落在这一章的第几场第几行；[场, 行]。
+				const locate = (at: Place): [number, number] => {
+					if (!at.sceneId) return [0, 0]
+					const scene = scenes.findIndex((s) => s.sceneId === at.sceneId)
+					const id = at.lineId?.replace(/^#?/, ' #')
+					const line =
+						scene >= 0 && id
+							? scenes[scene].source
+									.split('\n')
+									.findIndex((text) => text.endsWith(id))
+							: 0
+					if (scene < 0 || line < 0)
+						throw new Error('起止位置找不到，请先读这一章，填现稿里的编号。')
+					return [scene, line]
+				}
+				const opens =
+					params.from && index === first ? locate(params.from) : [0, 0]
+				const closes =
+					params.before && index === last
+						? locate(params.before)
+						: [scenes.length, 0]
+				for (const [i, { sceneId, source }] of scenes.entries()) {
+					if (i < opens[0] || i > closes[0]) continue
+					const next = replaceInScene(source, swap, names, [
+						i === opens[0] ? opens[1] : 0,
+						i === closes[0] ? closes[1] : Number.POSITIVE_INFINITY,
+					])
 					if (next === source) continue
 					await saveSceneScript(project, {
 						ref,
@@ -161,7 +234,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					})
 			}
 			const entries: TextReplaceDetails['entries'] = []
-			if (params.bible !== false && !only) {
+			if (params.bible !== false && !partial) {
 				const target = { volumeId, workId }
 				const bible = await resolveInheritedBible(project, {
 					level: 'work',

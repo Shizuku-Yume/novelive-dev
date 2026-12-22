@@ -739,6 +739,16 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					})
 				}
 
+				if (nextSource === chapterScene?.source) {
+					const msg = '这几句现稿本来就是这样，没有改动。'
+					return errorResult(msg, {
+						ok: false,
+						chapterId: params.chapterId,
+						sceneId: params.sceneId,
+						errorMessage: msg,
+					})
+				}
+
 				// 编剧先写、导演后补图；制片改的是成稿，引用没画的图会直接露馅。
 				if (ctx.role === 'producer') {
 					const before = new Set(assetRefs(chapterScene?.source ?? ''))

@@ -50,13 +50,11 @@ export function callings(world: World, anchor: StoryAnchor) {
 			if (l.speaker && !l.narration && (again || !called.has(l.speaker)))
 				called.set(l.speaker, labelOf(world, l))
 	}
-	for (const s of world.scenes.slice(Math.max(0, index - 3), index))
-		learn(s.lines, true)
+	for (const s of world.scenes.slice(0, index)) learn(s.lines, true)
 	learn(scene.lines.slice(0, line), true)
 	// 还没开口的人，看他第一次出声时剧本怎么称呼。
 	learn(scene.lines.slice(line), false)
-	for (const s of world.scenes.slice(index + 1, index + 3))
-		learn(s.lines, false)
+	for (const s of world.scenes.slice(index + 1)) learn(s.lines, false)
 	return called
 }
 
