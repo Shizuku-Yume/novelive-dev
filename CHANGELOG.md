@@ -54,6 +54,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When scene source ranges overlap or a passage is missing from the first draft, the app aligns the ranges and asks the writer only for the missing passage.
 - When the draft already contains a passage but labels it with the wrong range, only the label is corrected. Previously the passage was written a second time and the reviewer sent the chapter back again and again.
 - A character's expressions are drawn at the same time instead of one after another, and are no longer sent back for tiny differences from the base portrait.
+- Expressions are only checked against their base portrait. Big characters whose portrait reaches the edge no longer have every expression sent back as "too large". If an expression cannot be drawn, the neutral portrait is shown instead of a gray placeholder.
 - Main characters can be approved all at once. Approving one look moves on to the next.
 
 #### Bringing in a new book
@@ -160,6 +161,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 初稿的场次段号有重叠时由程序对齐，漏写一段时只补这一段，不再整章重写。
 - 初稿其实写到了、只是段号标短时，只改段号。以前会把那一段再写一遍，审稿因为重复反复退回。
 - 同一角色的各个表情同时画，不再一张等一张；和基准立绘的细微出入也不再被退回。
+- 表情只和自己的基准立绘比对。体型大、立绘顶到画面边缘的角色，表情不再因为“超出画面”被全部退回。表情实在画不出来时先用常态立绘，不再是灰色占位图。
 - 主要角色可以一次全部采用；采用一套后自动跳到下一套。
 
 #### 导入新书

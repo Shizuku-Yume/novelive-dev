@@ -3372,7 +3372,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					return (
 						card?.status === 'warning' &&
 						card.title.includes('占位图') &&
-						card.summary.includes('资产「插画」') &&
+						card.summary.includes('「插画」') &&
 						!card.summary.includes('cg-opening')
 					)
 				}),

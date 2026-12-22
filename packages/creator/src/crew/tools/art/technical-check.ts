@@ -1,5 +1,6 @@
 import sharp from 'sharp'
 import {
+	clearStrayPixels,
 	edgeContactCount,
 	hasCheckerboardBackground,
 	hasEnoughTransparency,
@@ -70,11 +71,23 @@ export async function runDeterministicImageChecks(
 			return { ok: false, issue: '全透明像素不足，未能正确抠除背景。', png }
 		}
 		const raster = await readRgbaPixels(png)
+		const { width, height } = raster
+		const encode = () =>
+			sharp(raster.data, { raw: { width, height, channels: 4 } })
+				.png()
+				.toBuffer()
 		if (hasCheckerboardBackground(raster)) {
 			return { ok: false, issue: '立绘绘制了棋盘格背景。', png }
 		}
-		let frame = measureOpaqueBounds(raster)
 		const base = options.base ? await readRgbaPixels(options.base) : undefined
+		if (
+			base &&
+			base.width === width &&
+			base.height === height &&
+			clearStrayPixels(raster, base)
+		)
+			png = await encode()
+		let frame = measureOpaqueBounds(raster)
 		if (
 			base &&
 			!options.variant &&
@@ -84,11 +97,7 @@ export async function runDeterministicImageChecks(
 			restoreExpressionCrown(raster, base)
 		) {
 			crownRestored = true
-			png = await sharp(raster.data, {
-				raw: { width: raster.width, height: raster.height, channels: 4 },
-			})
-				.png()
-				.toBuffer()
+			png = await encode()
 			if (!(await hasEnoughTransparency(png))) {
 				return { ok: false, issue: '全透明像素不足，未能正确抠除背景。', png }
 			}
@@ -97,16 +106,18 @@ export async function runDeterministicImageChecks(
 		if (frame.right < 0) {
 			return { ok: false, issue: '立绘是空白的。', png }
 		}
+		// 表情照已定稿的基准画，只看对不对得齐；基准本来就顶边时不能再要求画小。
 		if (
-			(frame.top === 0 &&
+			!base &&
+			((frame.top === 0 &&
 				edgeContactCount(raster, 'top') >
 					raster.width * MAX_EDGE_CONTACT_RATIO) ||
-			(frame.left === 0 &&
-				edgeContactCount(raster, 'left') >
-					raster.height * MAX_EDGE_CONTACT_RATIO) ||
-			(frame.right === raster.width - 1 &&
-				edgeContactCount(raster, 'right') >
-					raster.height * MAX_EDGE_CONTACT_RATIO)
+				(frame.left === 0 &&
+					edgeContactCount(raster, 'left') >
+						raster.height * MAX_EDGE_CONTACT_RATIO) ||
+				(frame.right === raster.width - 1 &&
+					edgeContactCount(raster, 'right') >
+						raster.height * MAX_EDGE_CONTACT_RATIO))
 		) {
 			return {
 				ok: false,
@@ -140,9 +151,8 @@ export async function runDeterministicImageChecks(
 			if (misaligned) {
 				return {
 					ok: false,
-					issue: '人物的大小或位置和基准图对不齐。',
+					issue: '人物的大小或位置和基准图对不齐，请保持原样只改表情。',
 					png,
-					usable: true,
 				}
 			}
 		}

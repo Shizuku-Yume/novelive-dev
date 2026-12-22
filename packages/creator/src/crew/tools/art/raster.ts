@@ -65,6 +65,47 @@ export function translucentRatio({ data }: RasterPixels) {
 	return subject ? translucent / subject : 0
 }
 
+/**
+ * 表情沿用基准的轮廓：离轮廓较远的零星像素是画外杂线，清掉。
+ * 清掉的多说明整个人画偏了，保持原样交给对齐检查。
+ */
+export function clearStrayPixels(raster: RasterPixels, base: RasterPixels) {
+	const { width, height, data } = raster
+	const reach = Math.ceil(width * 0.02)
+	const spread = (from: Uint8Array, length: number, step: number) => {
+		const out = new Uint8Array(from.length)
+		const lines = from.length / length
+		for (let line = 0; line < lines; line++) {
+			const start = step === 1 ? line * length : line
+			let last = -reach - 1
+			for (let i = 0; i < length; i++) {
+				if (from[start + i * step]) last = i
+				if (i - last <= reach) out[start + i * step] = 1
+			}
+			last = length + reach
+			for (let i = length - 1; i >= 0; i--) {
+				if (from[start + i * step]) last = i
+				if (last - i <= reach) out[start + i * step] = 1
+			}
+		}
+		return out
+	}
+	const solid = new Uint8Array(width * height)
+	for (let i = 0; i < solid.length; i++)
+		solid[i] = Number(base.data[i * 4 + 3] >= 128)
+	const near = spread(spread(solid, width, 1), height, width)
+	const stray: number[] = []
+	let opaque = 0
+	for (let i = 0; i < near.length; i++) {
+		if (!data[i * 4 + 3]) continue
+		opaque++
+		if (!near[i]) stray.push(i)
+	}
+	if (!stray.length || stray.length > opaque * 0.03) return false
+	for (const i of stray) data[i * 4 + 3] = 0
+	return true
+}
+
 export function edgeContactCount(
 	{ data, width, height }: RasterPixels,
 	edge: 'top' | 'left' | 'right',
