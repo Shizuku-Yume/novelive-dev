@@ -377,6 +377,7 @@ function VisualPart({
 	const [tag, setTag] = useState('')
 	const [addingTag, setAddingTag] = useState(false)
 	const [feedbackOpen, setFeedbackOpen] = useState(false)
+	const [redrawing, setRedrawing] = useState<string>()
 	const label = style
 		? (active?.name ?? t('自由创作'))
 		: (look?.label ?? t('主要角色'))
@@ -501,6 +502,22 @@ function VisualPart({
 				navigate('/redraw', {
 					state: { assetId, candidateId: candidate, reason },
 				})
+		})
+	}
+	// 没画出来的这张不用再填意见、看影响，直接交给画师。
+	function redraw() {
+		void draft.run(async () => {
+			await draft.flush()
+			const input = {
+				workId,
+				actionKind: 'batch_redraw' as const,
+				targets: [assetId],
+				count: 1,
+				reason: description || t('上次没有画出来，请重新画。'),
+			}
+			const { previewRef } = await call('crew.rework.preview', input)
+			await call('crew.rework.propose', { ...input, previewRef, start: true })
+			setRedrawing(assetId)
 		})
 	}
 	function store() {
@@ -685,6 +702,23 @@ function VisualPart({
 							</div>
 							<div className={style ? s.sampleGroup : s.candidateGroup}>
 								{!style && <h3>{t('造型候选')}</h3>}
+								{!style && !values.length && (
+									<div className={s.head}>
+										<p className={s.note}>
+											{redrawing === assetId
+												? t('画师正在画，画好会出现在这里。')
+												: t('这套造型还没画出来。')}
+										</p>
+										<Button
+											variant="primary"
+											icon={Brush}
+											disabled={!ready || redrawing === assetId}
+											onClick={redraw}
+										>
+											{t('重新画')}
+										</Button>
+									</div>
+								)}
 								<TileGrid
 									cell={style ? 'scene' : 'portrait'}
 									className={style ? s.samples : s.candidates}
@@ -907,62 +941,64 @@ function VisualPart({
 												</div>
 											)}
 										</KvRow>
-										<KvRow label={t('美术监修')}>
-											<div className={s.head}>
-												<StatusWord
-													tone={
-														part?.inspection === 'passed'
-															? 'success'
+										{values.length > 0 && (
+											<KvRow label={t('美术监修')}>
+												<div className={s.head}>
+													<StatusWord
+														tone={
+															part?.inspection === 'passed'
+																? 'success'
+																: part?.inspection === 'failed'
+																	? 'danger'
+																	: 'neutral'
+														}
+													>
+														{part?.inspection === 'passed'
+															? t('已通过')
 															: part?.inspection === 'failed'
-																? 'danger'
-																: 'neutral'
-													}
-												>
-													{part?.inspection === 'passed'
-														? t('已通过')
-														: part?.inspection === 'failed'
-															? t('未通过')
-															: part?.inspection === 'skipped'
-																? t('已跳过')
-																: t('待确认')}
-												</StatusWord>
-												<div className={s.lineup}>
-													{!feedbackOpen && (
-														<Button
-															variant={
-																candidate && asset ? 'ghost' : 'secondary'
-															}
-															icon={Brush}
-															disabled={!ready}
-															onClick={() => setFeedbackOpen(true)}
-														>
-															{t('带意见重出候选')}
-														</Button>
-													)}
-													{candidate && asset && (
-														<Button
-															icon={Pencil}
-															disabled={!ready}
-															onClick={() =>
-																void draft.run(async () => {
-																	await draft.flush()
-																	navigate('/redraw', {
-																		state: {
-																			assetId,
-																			candidateId: candidate,
-																			reason: extra,
-																		},
+																? t('未通过')
+																: part?.inspection === 'skipped'
+																	? t('已跳过')
+																	: t('待确认')}
+													</StatusWord>
+													<div className={s.lineup}>
+														{!feedbackOpen && (
+															<Button
+																variant={
+																	candidate && asset ? 'ghost' : 'secondary'
+																}
+																icon={Brush}
+																disabled={!ready}
+																onClick={() => setFeedbackOpen(true)}
+															>
+																{t('带意见重出候选')}
+															</Button>
+														)}
+														{candidate && asset && (
+															<Button
+																icon={Pencil}
+																disabled={!ready}
+																onClick={() =>
+																	void draft.run(async () => {
+																		await draft.flush()
+																		navigate('/redraw', {
+																			state: {
+																				assetId,
+																				candidateId: candidate,
+																				reason: extra,
+																			},
+																		})
 																	})
-																})
-															}
-														>
-															{t('基于这张修改')}
-														</Button>
-													)}
+																}
+															>
+																{t('基于这张修改')}
+															</Button>
+														)}
+													</div>
 												</div>
-											</div>
-											{note && <p className={s.note}>{note}</p>}
-										</KvRow>
+												{note && <p className={s.note}>{note}</p>}
+											</KvRow>
+										)}
 									</div>
 									{feedbackOpen && (
 										<div className={s.editRow}>

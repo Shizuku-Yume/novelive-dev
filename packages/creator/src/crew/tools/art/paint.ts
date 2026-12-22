@@ -242,6 +242,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				)
 			}
 
+			if (ctx.paintAssetId && params.assetId !== ctx.paintAssetId) {
+				params = {
+					...params,
+					assetId: ctx.paintAssetId,
+					characterId: undefined,
+					outfitId: undefined,
+					locationId: undefined,
+				}
+			}
 			if (!ctx.imageEngine) {
 				return artError<ArtPaintDetails>(
 					'当前会话未挂载出图引擎，无法生成美术资产。',
@@ -1211,7 +1220,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					},
 				}
 			} catch (error) {
-				activeRequest.interrupt('图片交付被中断')
+				const cause = signal?.aborted
+					? '图片交付被中断'
+					: sanitizeUserFacingError(error, '图片已画好，保存时出错。')
+				activeRequest.interrupt(cause)
 				if (signal?.aborted) throw error
 				if (
 					imageDeliveryCheckpoint(
@@ -1223,7 +1235,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					)?.available
 				)
 					return artError<ArtPaintDetails>(
-						'已保留这次绘图结果，可继续处理，不会重新生成。',
+						`${cause}已保留这次绘图结果，可继续处理，不会重新生成。`,
 						{
 							assetId: params.assetId,
 							checkPassed: false,
@@ -1240,6 +1252,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			}
 		},
 		present(args, result, context): UiCard {
+			const assetId =
+				result?.details?.assetId ?? ctx.paintAssetId ?? args.assetId
 			if (context.status === 'error' || result?.isError) {
 				const details = result?.details
 				return {
@@ -1255,12 +1269,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					summary: sanitizeCardText(
 						details?.errorMessage ?? '出图或技术校验未能完成。',
 					),
-					assetIds: [args.assetId],
+					assetIds: [assetId],
 					...(details?.versionId ? { candidateIds: [details.versionId] } : {}),
 					fields: [
 						{
 							label: '资产',
-							value: workAssetLabel(ctx.project, ctx.workId, args.assetId),
+							value: workAssetLabel(ctx.project, ctx.workId, assetId),
 						},
 						...(details?.unsupported
 							? [{ label: '模型能力', value: '当前模型不支持透明底通道' }]
@@ -1274,7 +1288,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 										label: '确认降敏调整',
 										kind: 'danger',
 										actionType: 'desensitize_confirm',
-										payload: { assetId: args.assetId },
+										payload: { assetId },
 									},
 								],
 							}
@@ -1287,8 +1301,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					kind: 'asset_preview',
 					status: 'running',
 					title: '正在绘制美术资产',
-					summary: `正在组装参考图并绘制「${workAssetLabel(ctx.project, ctx.workId, args.assetId)}」…`,
-					assetIds: [args.assetId],
+					summary: `正在组装参考图并绘制「${workAssetLabel(ctx.project, ctx.workId, assetId)}」…`,
+					assetIds: [assetId],
 				}
 			}
 

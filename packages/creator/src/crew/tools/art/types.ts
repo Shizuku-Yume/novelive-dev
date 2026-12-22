@@ -139,6 +139,8 @@ export interface ArtToolsContext {
 	role: CrewRole
 	sessionId: string
 	imageEngine?: ArtImageEngine
+	/** 流程派的活只画这一张，忽略模型填的编号。 */
+	paintAssetId?: string
 	/** 仅创作者的对话提供：把候选图登记为正在使用，并更新受影响的章节。 */
 	adoptCandidate?(
 		assetId: string,

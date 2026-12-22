@@ -205,6 +205,8 @@ export interface StepRunRoleTurnInput {
 	allowedTools?: readonly string[]
 	/** 其中任一工具交付后本轮就结束，不再让模型总结。 */
 	deliverWith?: readonly string[]
+	/** 本轮只画这一张：由程序锁定，不看模型填的编号。 */
+	paintAssetId?: string
 	proposalOnly?: boolean
 	project: DomainProject
 	runtime: RoleSessionRuntime

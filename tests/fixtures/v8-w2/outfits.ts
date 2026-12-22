@@ -57,7 +57,8 @@ export function offlineOutfitTurn(n: number, raw: string) {
 		const paint = prompt.match(/美术资产「([^」]+)」/)
 		if (paint)
 			return kernelSse('art_paint', {
-				assetId: paint[1],
+				// 画师编的造型编号不作数，画哪张由任务锁定。
+				assetId: paint[1].replace(/\/[^/]+\//u, '/made_up/'),
 				kind: 'character',
 				subject: prompt.match(/画面描述要点：(.+)/u)?.[1],
 				pose: '自然站立',

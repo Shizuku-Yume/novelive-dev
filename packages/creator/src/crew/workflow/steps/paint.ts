@@ -146,6 +146,7 @@ export async function defaultPaintAsset(
 			session: input.painterSession,
 			allowedTools: paintTools,
 			deliverWith: ['art_paint'],
+			paintAssetId: input.task.assetId,
 			prompt: {
 				text: promptLines.join('\n'),
 				displaySummary: `绘制美术资产「${workAssetLabel(ctx.project, workId, input.task.assetId)}」`,
@@ -578,6 +579,7 @@ export async function runStyleVisualPaint(
 		session: painterSession,
 		allowedTools: paintTools,
 		deliverWith: ['art_paint'],
+		paintAssetId: 'main_visual',
 		prompt: {
 			text: promptText,
 			displaySummary: isRetry

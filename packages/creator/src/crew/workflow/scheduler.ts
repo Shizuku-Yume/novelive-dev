@@ -971,6 +971,7 @@ export class CrewWorkflowScheduler {
 				anchorId: session.anchorId,
 				context: {
 					...baseToolCtx,
+					paintAssetId: input.paintAssetId,
 					// 只给直调的主视觉领槽。无章节的批内造型也会推断出定调步骤，但已由 runBatch 持槽。
 					manualImagePool:
 						input.stepId === 'first_chapter_visual'
