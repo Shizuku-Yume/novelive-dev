@@ -19,7 +19,6 @@ import {
 import type { ContentRef } from '../../../contract/refs'
 import {
 	assetCandidateDisplayLabel,
-	chapterDisplayLabel,
 	contentRefForBytes,
 	currentAttempt,
 	type FrozenInput,
@@ -34,7 +33,7 @@ import {
 	workAssetLabel,
 	workVisualIdea,
 } from '../../../domain/assets'
-import { assetUses, resolveInheritedBible } from '../../../domain/bible'
+import { resolveInheritedBible } from '../../../domain/bible'
 import {
 	approvedPaint,
 	imageDeliveryCheckpoint,
@@ -70,6 +69,7 @@ import type {
 	ArtPromptInput,
 	ArtToolsContext,
 } from './types'
+import { usageNote } from './usage-note'
 
 const DEFAULT_PORTRAIT_DIMENSIONS = { width: 1024, height: 1536 } as const
 const DEFAULT_LANDSCAPE_DIMENSIONS = { width: 1920, height: 1080 } as const
@@ -374,27 +374,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						errorMessage: '角色编号与资产编号首段不一致。',
 					})
 				}
-				if (params.outfitId && params.outfitId !== secondSeg) {
-					const msg = `造型编号「${params.outfitId}」与资产编号「${params.assetId}」次段「${secondSeg}」不一致。`
-					return artError<ArtPaintDetails>(msg, {
-						assetId: params.assetId,
-						checkPassed: false,
-						referenceCount: 0,
-						errorMessage: '造型编号与资产编号次段不一致。',
-					})
-				}
 				resolvedCharacterId =
 					params.characterId ??
 					(typeof existingAsset?.metadata.characterId === 'string'
 						? existingAsset.metadata.characterId
 						: undefined) ??
 					firstSeg
-				resolvedOutfitId =
-					params.outfitId ??
-					(typeof existingAsset?.metadata.outfitId === 'string'
-						? existingAsset.metadata.outfitId
-						: undefined) ??
-					secondSeg
+				// 画的是哪一套以图的编号为准。
+				resolvedOutfitId = secondSeg ?? params.outfitId
 			} else if (params.kind === 'location' || params.kind === 'variant') {
 				if (params.locationId && params.locationId !== firstSeg) {
 					const msg = `地点编号「${params.locationId}」与资产编号「${params.assetId}」首段「${firstSeg}」不一致。`
@@ -1196,13 +1183,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				signal?.throwIfAborted()
 				const registered = await registerCandidate(checkResult.png)
 				await dropCheckpoint()
-				const usedIn = [
-					...new Set(
-						assetUses(ctx.project, ctx.workId, params.assetId).map((use) =>
-							chapterDisplayLabel(ctx.project, ctx.workId, use.chapterId),
-						),
-					),
-				]
+				const { usedIn, unused } = usageNote(ctx, params.assetId)
 
 				// 只在创作者的对话里带图：流程里的图另有监修验收。垫中灰底，抠坏的地方才看得出来。
 				const seen =
@@ -1222,7 +1203,9 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。` +
 								(usedIn.length
 									? `\n采用后这些章节里的同一张图会一起换：${usedIn.join('、')}。创作者只想改其中一场时，另起变体编号重画。`
-									: '') +
+									: unused && ctx.adoptCandidate
+										? `\n${unused}`
+										: '') +
 								(removedNegatives.length
 									? `\n已剔除负面表述：${removedNegatives.join('；')}。`
 									: '') +

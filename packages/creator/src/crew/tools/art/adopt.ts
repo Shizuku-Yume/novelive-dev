@@ -3,6 +3,7 @@ import { defineCrewTool } from '../../../agent-runtime'
 import { listAssetCandidates, workAssetLabel } from '../../../domain/assets'
 import { artError } from './errors'
 import type { ArtToolsContext } from './types'
+import { usageNote } from './usage-note'
 
 const schema = obj({
 	assetId: str({ minLength: 1 }),
@@ -55,11 +56,12 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 				assetId,
 				chosen.candidateId,
 			)
+			const { unused } = usageNote(ctx, assetId)
 			return {
 				content: [
 					{
 						type: 'text',
-						text: `已采用「${label(assetId)}」的新图，游玩和预览都已换上。${
+						text: `已采用「${label(assetId)}」的新图${unused ? `。${unused}` : '，游玩和预览都已换上。'}${
 							staleDependentAssetIds.length > 2
 								? `\n还有 ${staleDependentAssetIds.length} 张是照旧图画的。创作者已经要求一起换的，直接用 workflow_dispatch 的 repaint 一起重画（只涉及一个角色就填 characterId）；没提到的，问一句要不要重画。`
 								: staleDependentAssetIds.length

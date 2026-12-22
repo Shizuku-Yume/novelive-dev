@@ -9,6 +9,7 @@ import {
 	unknown,
 } from '@earendil-works/pi-schema'
 import {
+	type Character,
 	formatVersion,
 	projectFiles,
 	type VolumeDigest,
@@ -22,6 +23,7 @@ import {
 import { volumeDisplayLabel } from '../../../domain/assets'
 import {
 	applyManualBibleEdit,
+	assetUses,
 	BibleEntryValidationError,
 	resolveInheritedBible,
 } from '../../../domain/bible'
@@ -69,6 +71,33 @@ const bibleWriteParams = obj({
 	targetScope: opt(oneOf(['work', 'volume', 'series'])),
 	summary: opt(str()),
 })
+
+/** 删掉的造型还有立绘在台上时提醒：换衣服要沿用原编号，否则场次里仍是旧的一套。 */
+function retiredLooks(
+	{ project, workId }: Pick<BibleToolsContext, 'project' | 'workId'>,
+	before: unknown,
+	after: unknown,
+) {
+	const looks = (entry: unknown) => {
+		const { id, costumes } = (entry ?? {}) as Partial<Character>
+		return (costumes ?? []).map((c) => `${id}/${c.id}/`)
+	}
+	const kept = new Set(looks(after))
+	const inUse = looks(before).filter(
+		(look) =>
+			!kept.has(look) &&
+			project.store
+				.listAssets(workId)
+				.some(
+					(a) =>
+						a.assetId.startsWith(look) &&
+						assetUses(project, workId, a.assetId).length,
+				),
+	)
+	return inUse.length
+		? `\n注意：场次里还在用原来的造型 ${inUse.map((look) => look.split('/')[1]).join('、')}。只是改样子，就把说明写回原编号再重画；真要换成另一套，还得让导演重排用到它的章节。`
+		: ''
+}
 
 export function createBibleWriteTool(
 	ctx: BibleToolsContext,
@@ -428,6 +457,7 @@ export function createBibleWriteTool(
 					}
 				}
 				signal?.throwIfAborted()
+				const replaced = retiredLooks(ctx, result.previousEntry, result.entry)
 				const change = entryChange(label, result.previousEntry, result.entry)
 				const { proposal } = recordExecutedAction(ctx.project, {
 					workId: ctx.workId,
@@ -448,7 +478,7 @@ export function createBibleWriteTool(
 							text: `已保存${COLLECTION_LABELS[collection]}条目「${label}」（${result.entry.id}），无需再次提交。\n${
 								ctx.role === 'archivist'
 									? progress
-									: `实际改动：\n原：${change.before || '（无）'}\n现：${change.after}`
+									: `实际改动：\n原：${change.before || '（无）'}\n现：${change.after}${replaced}`
 							}`,
 						},
 					],
