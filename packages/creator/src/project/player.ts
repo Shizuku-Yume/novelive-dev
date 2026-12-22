@@ -6,6 +6,7 @@ import {
 	projectFiles,
 	type Work,
 } from '@novelive/format/model'
+import { withStature } from '../domain/assets'
 import { snapshot } from '../domain/publication'
 import { isFsError } from '../fs-error'
 import { deriveAccentFromImage } from '../models'
@@ -214,7 +215,10 @@ async function readPlayerResources(
 	])
 	const characters = bible.character.map(({ id, name }) => [id, name] as const)
 	return {
-		registry,
+		registry: {
+			...registry,
+			entries: withStature(registry.entries, bible.character),
+		},
 		speakers: characters.map(([id]) => id),
 		speakerNames: Object.fromEntries(characters),
 	}
@@ -298,7 +302,19 @@ export function loadPlayerChapter(
 			? ([
 					frozen.scene,
 					{
-						registry: { entries: frozen.assets },
+						registry: {
+							// 身高比例跟着当前设定走，改完不用重新发布。
+							entries: withStature(
+								frozen.assets,
+								(
+									await resolveBible(project, {
+										level: 'work',
+										volumeId,
+										workId,
+									})
+								).character,
+							),
+						},
 						speakers: frozen.scene.speakers,
 						speakerNames: frozen.scene.speakerNames,
 					},

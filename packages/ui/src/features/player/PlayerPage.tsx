@@ -153,6 +153,7 @@ function Playback({
 	const chapterOrder = useRef<string[]>([])
 	const sentenceOrder = useRef(new Map<string, number>())
 	const assetPaths = useRef(new Map<string, string>())
+	const assetStatures = useRef(new Map<string, number | undefined>())
 	const assetRevisions = useRef(new Map<string, number>())
 	const playerStage = useRef<{
 		key: string
@@ -183,6 +184,7 @@ function Playback({
 		mode: PlaybackMode
 		scenes: CompiledScene[]
 		paths: Map<string, string>
+		statures: Map<string, number | undefined>
 		speakerNames: Record<string, string>
 		customMarks: WorkSettings['customMarks']
 		accent?: string
@@ -549,6 +551,9 @@ function Playback({
 					paths: new Map(
 						registry.entries.map((entry) => [entry.id, entry.path]),
 					),
+					statures: new Map(
+						registry.entries.map((entry) => [entry.id, entry.stature]),
+					),
 					speakerNames,
 					customMarks,
 					accent,
@@ -694,6 +699,7 @@ function Playback({
 			})
 		let restoring = !!loaded.restore
 		assetPaths.current = loaded.paths
+		assetStatures.current = loaded.statures
 		const surface = host.current
 		const key = progressId ?? ''
 		// 渲染舞台（DOM＋WebGL＋纹理缓存）每个 progressId 只创建一次；
@@ -711,6 +717,7 @@ function Playback({
 						if (revision === undefined) return base
 						return `${base}${base.includes('?') ? '&' : '?'}v=${revision}`
 					},
+					stature: (asset) => assetStatures.current.get(asset),
 				}),
 			}
 		const entry = playerStage.current

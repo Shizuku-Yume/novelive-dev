@@ -12,7 +12,7 @@ import {
 	Texture,
 } from 'pixi.js'
 import { AdjustmentFilter, GlitchFilter } from 'pixi-filters'
-import type { StageState } from '../contract/stage'
+import type { SpriteState, StageState } from '../contract/stage'
 import type { AssetWindow } from './assets'
 import { slotX } from './state'
 import { captureThumbnail } from './thumbnail'
@@ -29,6 +29,27 @@ function eased(progress: number, name: string) {
 	if (name === 'ease-in') return progress * progress
 	if (name === 'ease-out') return 1 - (1 - progress) ** 2
 	return progress * progress * (3 - 2 * progress)
+}
+
+/**
+ * 立绘都从膝上画满整幅，同台时靠身高比例分大小：成年人略小于满幅，给更高的人留出余地；
+ * 不到半人高的角色画的是全身，悬在画面中段，不沉到对话框后面。
+ */
+export function figure(stature: number | undefined) {
+	if (stature === undefined) return { scale: 1, lift: 0 }
+	const scale =
+		stature >= 1
+			? Math.min(1, 0.94 + (stature - 1) * 0.2)
+			: 0.94 * (0.35 + 0.65 * stature)
+	return { scale, lift: stature < 0.5 ? 150 : 0 }
+}
+
+function stand(sprite: Sprite, item: SpriteState, assets: AssetWindow) {
+	const { scale, lift } = figure(assets.stature(item.assetId))
+	sprite.position.set(0, 0 - lift)
+	sprite.scale.x *= item.transform.scaleX * scale
+	sprite.scale.y *= item.transform.scaleY * scale
+	sprite.rotation = item.transform.rotation
 }
 
 export class PixiStage {
@@ -163,10 +184,7 @@ export class PixiStage {
 			pictures.addChild(portrait)
 			portrait.position.set(item.transform.x, item.transform.y)
 			const sprite = image(item.assetId, portrait, true)
-			sprite.position.set(0, 0)
-			sprite.scale.x *= item.transform.scaleX
-			sprite.scale.y *= item.transform.scaleY
-			sprite.rotation = item.transform.rotation
+			stand(sprite, item, assets)
 			const prior = previous?.sprites[slot as keyof typeof slotX]
 			const portraitChange = actions.find(
 				(action) =>
@@ -180,10 +198,7 @@ export class PixiStage {
 				!instant
 			) {
 				const outgoing = image(prior.assetId, portrait, true)
-				outgoing.position.set(0, 0)
-				outgoing.scale.x *= prior.transform.scaleX
-				outgoing.scale.y *= prior.transform.scaleY
-				outgoing.rotation = prior.transform.rotation
+				stand(outgoing, prior, assets)
 				portrait.setChildIndex(outgoing, portrait.getChildIndex(sprite))
 				this.animate(
 					Number(portraitChange.args.duration),

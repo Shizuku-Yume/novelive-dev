@@ -46,6 +46,7 @@ const BIBLE_FIELD_LABELS: Record<string, string> = {
 	originalName: '原文名',
 	aliases: '别名',
 	identity: '身份',
+	stature: '身高比例',
 	personality: '性格',
 	speech: '口癖',
 	figure: '人物标签',

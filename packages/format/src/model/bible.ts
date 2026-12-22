@@ -3,6 +3,7 @@ import {
 	bool,
 	int,
 	lit,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -58,6 +59,8 @@ const characterFields = {
 	major: opt(bool()),
 	addresses: opt(arr(obj({ speakerId: entityId, name: str() }, open))),
 	identity: opt(str()),
+	/** 身高相对普通成年人的比例；播放器按它摆立绘大小。 */
+	stature: opt(num({ minimum: 0.05, maximum: 3 })),
 	personality: opt(str()),
 	speech: opt(str()),
 	appearance: opt(

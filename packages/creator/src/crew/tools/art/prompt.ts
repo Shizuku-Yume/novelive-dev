@@ -152,7 +152,11 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			: []
 	const framing =
 		input.kind === 'character'
-			? `Center the character from the top of the head to above the knees, with the legs cut by the bottom edge above the knees. ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
+			? `${
+					(characters[0]?.stature ?? 1) < 0.5
+						? 'Center the whole body of this small character, from the top of the head to the feet or tail; nothing is cut by any edge.'
+						: 'Center the character from the top of the head to above the knees, with the legs cut by the bottom edge above the knees.'
+				} ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
 			: input.kind === 'variant'
 				? `Keep everything else aligned to Image ${firstReference}: ${keep.join('；')}.`
 				: `Keep the subject in the central 4:3 safe area of the 16:9 canvas; extend only the surroundings to the left and right.${input.kind === 'location' ? ' Show an empty scene without people.' : ''}`

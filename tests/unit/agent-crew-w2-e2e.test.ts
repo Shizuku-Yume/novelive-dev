@@ -3299,28 +3299,29 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				boot.project.store.getAsset(boot.workId, 'alice/casual/happy')?.status,
 			).toBe('drawn')
 
-			// Verify 1:1 linked painter + art_supervisor review cards
-			const alicePainter = boot.project.store.findSessionByAnchor(
-				boot.workId,
-				'painter',
-				'character',
-				'alice',
+			// 同一角色的表情同时画，各用一对画师与监修会话。
+			const supervisors = boot.project.store.listSessions(boot.workId, {
+				role: 'art_supervisor',
+				anchorKind: 'character',
+				anchorId: 'alice',
+			})
+			const painters = boot.project.store
+				.listSessions(boot.workId, {
+					role: 'painter',
+					anchorKind: 'character',
+					anchorId: 'alice',
+				})
+				.map((session) => session.sessionId)
+			expect(supervisors.map((s) => s.linkedSessionId).sort()).toEqual(
+				painters.sort(),
 			)
-			const aliceSupervisor = boot.project.store.findSessionByAnchor(
-				boot.workId,
-				'art_supervisor',
-				'character',
-				'alice',
-			)
-			expect(alicePainter).toBeDefined()
-			expect(aliceSupervisor?.linkedSessionId).toBe(alicePainter?.sessionId)
-			const supCards = loadSessionTimeline(
-				boot.project,
-				aliceSupervisor?.sessionId ?? '',
-			).filter((e) => e.kind === 'card')
 			expect(
-				supCards.some((c) =>
-					JSON.stringify(c.content.card).includes('笑容弧度略僵硬'),
+				supervisors.some(({ sessionId }) =>
+					loadSessionTimeline(boot.project, sessionId).some(
+						(e) =>
+							e.kind === 'card' &&
+							JSON.stringify(e.content.card).includes('笑容弧度略僵硬'),
+					),
 				),
 			).toBe(true)
 

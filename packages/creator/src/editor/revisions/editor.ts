@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { formatVersion, projectFiles } from '@novelive/format/model'
+import {
+	type Character,
+	formatVersion,
+	projectFiles,
+} from '@novelive/format/model'
 import {
 	compileEditorScript,
 	parseScript,
@@ -15,6 +19,7 @@ import type {
 import {
 	plannedAssetName,
 	resolveInheritedAssetRegistry,
+	withStature,
 } from '../../domain/assets'
 import {
 	chapterResourceLockKey,
@@ -481,6 +486,7 @@ export class ProjectEditor {
 			workId,
 		})
 		const names = new Map<string, string>()
+		const characters: Character[] = []
 		for (const scope of [
 			{ level: 'series' },
 			{ level: 'volume', volumeId },
@@ -496,11 +502,14 @@ export class ProjectEditor {
 				const { entries } = await project.read(
 					projectFiles.character(scope, file.name.slice(0, -5)),
 				)
-				for (const { id, name } of entries) names.set(id, name)
+				for (const entry of entries) {
+					names.set(entry.id, entry.name)
+					characters.push(entry)
+				}
 			}
 		}
 		return {
-			assets: registry.entries,
+			assets: withStature(registry.entries, characters),
 			characterNames: Object.fromEntries(names),
 		}
 	}

@@ -57,6 +57,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Smoother pictures
 
+- Characters now stand at their own height. The archivist records how tall each one is, and the player sizes portraits to match: a child is shorter, a giant fills the frame, and a palm-sized spirit floats in mid-air. To change it, tell the producer; published chapters follow right away.
 - Each chapter on the board shows its own event illustration or location instead of the same picture. **Start production** disappears once every chapter is published.
 - Pictures fade in when they finish loading, and move slightly closer when you point at one you can open. Portraits stand on a soft stage light instead of flat gray.
 
@@ -114,6 +115,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 图片更细腻
 
+- 立绘按角色身高显示大小：资料员会记下每个人的身高比例，孩子矮一些，巨汉占满画面，巴掌大的精灵浮在半空。想调整就告诉制片，已发布的章节也会跟着变。
 - 章节看板的缩略图用本章自己的插画或地点，不再每章同一张。全部章节发布后不再显示**开始制作**。
 - 图片加载完淡入，可点开的图悬停时轻微推近；立绘脚下有一层柔和的台光，不再贴在平板灰底上。
 

@@ -20,6 +20,8 @@ import {
 } from '@novelive/format/package/codec'
 import type { ExportPreview, Release } from '../contract/share'
 import { DomainProject, primaryStyle } from '../domain'
+import { withStature } from '../domain/assets'
+import { resolveInheritedBible } from '../domain/bible'
 import { snapshot } from '../domain/publication'
 import { optionalFile } from '../project'
 
@@ -140,6 +142,11 @@ async function freezeWork(
 		sourceEntries: [],
 	}
 	const registry = new Map<string, AssetRegistry['entries'][number]>()
+	const { character: characters } = await resolveInheritedBible(project, {
+		level: 'work',
+		volumeId,
+		workId,
+	})
 	const counted = new Set<string>()
 	function adopt(
 		path: string,
@@ -190,7 +197,8 @@ async function freezeWork(
 			}),
 		)
 		if (!frozen) continue
-		const { scene, publication, assets } = frozen
+		const { scene, publication } = frozen
+		const assets = withStature(frozen.assets, characters)
 		const { chapter, script, speakers, speakerNames, customMarks } = scene
 		const refs: (typeof assets)[number][] = []
 		const contents = new Map<string, Buffer>()
@@ -273,7 +281,7 @@ async function freezeWork(
 		)
 	}
 	const local = await project.readOptional(projectFiles.assetRegistry(scope))
-	for (const entry of local?.entries ?? []) {
+	for (const entry of withStature(local?.entries ?? [], characters)) {
 		const active = project.store.getAsset(workId, entry.id)
 		if (
 			!active?.currentContent ||
