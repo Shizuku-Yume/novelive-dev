@@ -224,4 +224,6 @@ export interface CardAnswer {
 	/** 选图时是第几张，从 1 数。 */
 	pick?: number
 	reason?: string
+	/** 这件事就是创作者刚才要求的，不必等他再看一遍卡。 */
+	asked?: boolean
 }

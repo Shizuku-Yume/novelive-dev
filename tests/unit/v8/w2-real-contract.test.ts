@@ -151,7 +151,7 @@ async function makeTransparentSpritePng(
 			{
 				input: subject,
 				left: Math.floor(width * 0.27),
-				top: Math.floor(height * 0.14),
+				top: height - Math.floor(height * 0.72),
 			},
 		])
 		.png()

@@ -38,7 +38,7 @@ function getPortraitPng(): Promise<Buffer> {
 		const width = 1024
 		const height = 1536
 		const raw = Buffer.alloc(width * height * 4, 0)
-		for (let y = 200; y < 1336; y += 1) {
+		for (let y = 200; y < height; y += 1) {
 			for (let x = 200; x < 824; x += 1) {
 				const offset = (y * width + x) * 4
 				raw[offset] = 74

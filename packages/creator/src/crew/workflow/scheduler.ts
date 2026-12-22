@@ -29,7 +29,7 @@ import {
 	isAnchorAllowedForRole,
 	RoleBoundaryError,
 } from '../roles'
-import type { WorkflowControlHooks } from '../tools'
+import { chapterStagingReview, type WorkflowControlHooks } from '../tools'
 import { ConcurrentAssetPool } from './asset-pool'
 import { continuationFor, retainedDirectReceipt } from './continue-turn'
 import { childHandoff, workflowHandoffs } from './handoff'
@@ -1074,7 +1074,8 @@ export class CrewWorkflowScheduler {
 				const directing = stepId === 'chapter_direct'
 				const tool = directing ? 'art_direct' : 'review_submit'
 				let reminded = false
-				finishTurn = ({ message, toolResults, newMessages }) => {
+				let reviewed = false
+				finishTurn = async ({ message, toolResults, newMessages }) => {
 					if (reminded || message.stopReason !== 'stop' || toolResults.length)
 						return
 					const submitted = (messages: typeof newMessages) =>
@@ -1093,8 +1094,23 @@ export class CrewWorkflowScheduler {
 					if (
 						submitted(newMessages) ||
 						(continuation && submitted(continuation.messages))
-					)
-						return
+					) {
+						// 各场是并行提交的，排完整章才看得出谁不该在台上；只请导演回看一次。
+						if (!directing || reviewed) return
+						reviewed = true
+						const doubts = await chapterStagingReview(project, {
+							volumeId: input.volumeId,
+							workId,
+							chapterId,
+						})
+						if (!doubts.length) return
+						runtime.registry.steer(session.sessionId, {
+							role: 'user',
+							content: `整章排完了，再看一眼这几处。该改的场次用 art_direct 加 replaceScene: true 重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`,
+							timestamp: Date.now(),
+						})
+						return { action: 'continue' }
+					}
 					if (
 						message.content.some(
 							(part) =>

@@ -21,7 +21,7 @@ import type {
 
 const densityGuide = {
 	loose: '演出从简：表情只在情绪转折处换，不画新 CG。',
-	standard: '演出适中：主要角色每场换两三次表情，全章一张 CG 左右。',
+	standard: '演出适中：在场的主要角色每场换两三次表情，全章一张 CG 左右。',
 	aggressive: '演出饱满：表情每隔几句就跟着情绪换，全章两到三张 CG。',
 }
 

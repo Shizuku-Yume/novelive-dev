@@ -125,7 +125,16 @@ export const workflowDispatchSchema = obj({
 		},
 	),
 	targetKind: opt(oneOf(PROPOSAL_TARGET_KINDS)),
-	targetId: str({ minLength: 1 }),
+	targetId: str({
+		minLength: 1,
+		description: '一次只对应一章、一卷或一项；涉及几章就分别调用几次。',
+	}),
+	asked: opt(
+		bool({
+			description:
+				'只用于 restage_chapter：创作者刚才明确要求重排这一章时填 true，直接开工；由你提议的不填，先发确认卡。',
+		}),
+	),
 	reason: str({
 		minLength: 1,
 		pattern: '\\S',

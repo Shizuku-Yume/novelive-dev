@@ -3134,6 +3134,9 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 							'scene 控制室微光',
 							'source p0001-p0001',
 							'unknown_speaker: 雷达灯在闪烁。',
+							'lin as 母亲: 你在做什么？',
+							'lin: 看灯。',
+							'lin as 母亲: 早点睡。',
 						].join('\n'),
 					)
 				}
@@ -3177,6 +3180,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(turn).toBe(2)
 			expect(turn2SawRepairSteer).toBe(true)
 			expect(steeredPrompts).toHaveLength(1)
+			expect(steeredPrompts[0]).toContain('「母亲」')
 			expect(steeredPrompts[0]).toMatch(/[\u4e00-\u9fff]/)
 			expect(steeredPrompts[0]).not.toMatch(/\bE_[A-Z_]+\b/)
 			expect(runRes.session.status).toBe('done')
