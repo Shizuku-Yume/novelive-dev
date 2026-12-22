@@ -381,7 +381,7 @@ function imageRequest(
 			})
 			let retries = options.confirmedTransientRetries ?? 0
 			let refusals = 0
-			let retriedUncertain = false
+			let resent = false
 			let transientRetries =
 				refs.length && !options.requestKey ? transientParameterRetries : 0
 			// 下发语句从不携带流式参数，重载解析恒落在非流式的
@@ -449,10 +449,11 @@ function imageRequest(
 					signal?.throwIfAborted()
 					const uncertain =
 						dispatches > beforeDispatch &&
-						!retriedUncertain &&
 						options.onUncertainRetry &&
-						(stage === 'response' ||
-							(failure.code === 'network' && temporaryImageFailure(error)))
+						// 答复了却没有图，多半再发也一样，只补一次。
+						(stage === 'response'
+							? !resent
+							: failure.code === 'network' && temporaryImageFailure(error))
 					if (retries > 0 && (refused || uncertain)) {
 						retries--
 						const retryAfter =
@@ -462,7 +463,7 @@ function imageRequest(
 						await delay(
 							retryAfter > 0 && Number.isFinite(retryAfter)
 								? retryAfter * 1000
-								: refused
+								: refused || resent
 									? // 限流和故障多按分钟计，没给等待时间时逐次拉长。
 										5000 * 3 ** refusals++
 									: 500,
@@ -471,10 +472,9 @@ function imageRequest(
 						)
 						signal?.throwIfAborted()
 						if (uncertain && options.onUncertainRetry) {
-							retriedUncertain = true
+							resent = true
 							requestKey = options.onUncertainRetry(
-								diagnose(error, failure, false).message +
-									'原请求可能已受理或计费，已补发。',
+								diagnose(error, failure, false).message + '已自动补发。',
 							)
 						} else if (options.onRefusedRetry) {
 							requestKey = options.onRefusedRetry(

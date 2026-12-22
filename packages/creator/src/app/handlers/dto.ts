@@ -670,7 +670,9 @@ export async function toBibleAssetDto(
 	provenance?: 'series' | 'volume' | 'work',
 ) {
 	const cachePath = await ctx.copyProjectImageToCache(project, asset.filePath)
+	const name = asset.metadata?.name
 	return {
+		...(typeof name === 'string' && name.trim() ? { name: name.trim() } : {}),
 		assetId: asset.assetId,
 		workId: asset.workId,
 		kind: asset.kind,

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 import {
 	type AgentRuntimeError,
@@ -70,6 +71,9 @@ function recentText(project: DomainProject, sessionId: string, count: number) {
 		.map((text) => text.slice(0, 600))
 		.join('\n')
 }
+
+// 章节发布和随后的停顿前后脚到，合成一句说。
+const settleMs = 500
 
 interface ProducerVoiceDeps {
 	resolveModel?: (
@@ -199,9 +203,10 @@ export function createProducerVoice(deps: ProducerVoiceDeps) {
 			.sort((a, b) => b.updatedAt - a.updatedAt)[0]?.sessionId
 		const done = (async () => {
 			// 同一步常连着发几条事件，等它们到齐再说。
-			await Promise.resolve()
-			while (news.length && !controller.signal.aborted)
+			while (news.length && !controller.signal.aborted) {
+				await delay(settleMs, undefined, { signal: controller.signal })
 				await speak(runtime, workId, news.splice(0), latest, controller.signal)
+			}
 		})()
 			.catch((error: AgentRuntimeError) => {
 				if (!controller.signal.aborted)

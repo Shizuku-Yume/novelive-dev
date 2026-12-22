@@ -170,13 +170,16 @@ export function Visual(props: VisualProps) {
 		const outfit = owner?.costumes?.find(
 			(x) => x.id === (gate?.outfitId ?? id.split('/')[1]),
 		)
+		const name =
+			owner?.name ??
+			data.book.assets.find((a) => a.assetId === id)?.name ??
+			t('角色立绘')
 		return {
 			owner,
 			outfit,
 			gate,
-			label: [owner?.name ?? t('角色立绘'), outfit && lookName(outfit)]
-				.filter(Boolean)
-				.join(' · '),
+			name,
+			label: [name, outfit && lookName(outfit)].filter(Boolean).join(' · '),
 		}
 	}
 	const aside = (
@@ -260,9 +263,7 @@ export function Visual(props: VisualProps) {
 						>
 							<Tile variant="avatar" src={image && thumbnail(image)} />
 							<span className={s.choiceMeta}>
-								<strong className={s.choiceTitle}>
-									{info.owner?.name ?? t('角色立绘')}
-								</strong>
+								<strong className={s.choiceTitle}>{info.name}</strong>
 								<span className={s.lookSummary}>
 									{info.outfit && (
 										<>

@@ -265,3 +265,32 @@ it('resends once when the service answers without an image', async () => {
 	expect(seen).toEqual(['first', 'second'])
 	expect(reasons).toEqual([expect.stringContaining('响应为空')])
 })
+
+it('keeps resending through gateway failures within the retry setting', async () => {
+	const answer = await sharp({
+		create: { width: 8, height: 8, channels: 3, background: '#335577' },
+	})
+		.png()
+		.toBuffer()
+	const seen: (string | null)[] = []
+	const fetch: typeof globalThis.fetch = async (input, init) => {
+		seen.push(new Request(input, init).headers.get('x-client-request-id'))
+		return seen.length < 3
+			? new Response('bad gateway', { status: 502 })
+			: Response.json({ data: [{ b64_json: answer.toString('base64') }] })
+	}
+	vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
+	try {
+		let n = 0
+		const render = imageRenderer(base, {
+			requestKey: 'k0',
+			confirmedTransientRetries: 2,
+			onUncertainRetry: () => `k${++n}`,
+			replay: { fetch },
+		})
+		await render('draw once', [], size, false)
+		expect(seen).toEqual(['k0', 'k1', 'k2'])
+	} finally {
+		vi.useRealTimers()
+	}
+})

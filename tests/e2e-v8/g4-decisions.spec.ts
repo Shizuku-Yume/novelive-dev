@@ -669,15 +669,18 @@ test('F23 · 停在出图时，从会话卡点继续就重画这一张', async (
 				expect(server.requests).toHaveLength(count)
 				server.holdNextImages(true)
 				await action.click()
-				await server.waitForHeldImage(50_000)
-				expect(
-					(
-						await callCreator(page, 'crew.item', {
-							workId,
-							itemId: request.itemId,
-						})
-					).status,
-				).toBe('resolved')
+				await expect
+					.poll(
+						async () =>
+							(
+								await callCreator(page, 'crew.item', {
+									workId,
+									itemId: request.itemId,
+								})
+							).status,
+					)
+					.toBe('resolved')
+				await expect.poll(() => server.requests.length).toBeGreaterThan(count)
 				await expect(page.getByRole('dialog')).toHaveCount(0)
 			} finally {
 				server.releaseHeldImages()

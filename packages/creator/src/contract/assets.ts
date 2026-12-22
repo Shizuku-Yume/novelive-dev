@@ -130,6 +130,8 @@ const assetReferenceSchema = obj({
 export const bibleAssetSchema = obj({
 	pendingCount: opt(int()),
 	exception: opt(str()),
+	/** 登记素材时起的短名，如「王都巷弄·白日」。 */
+	name: opt(str()),
 	assetId: nonEmptyId,
 	workId,
 	kind: oneOf([

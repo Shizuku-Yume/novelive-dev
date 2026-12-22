@@ -114,6 +114,7 @@
 }
 
 .frame[data-tile-variant="avatar"] {
+	background: var(--color-surface-container-high);
 	width: var(--tile-avatar-md);
 	height: var(--tile-avatar-md);
 	border-radius: var(--radius-full);
