@@ -191,9 +191,7 @@ export function reviewGate(
 		? project.store.getChapter(workId, chapter.chapterId)
 		: undefined
 	const policy = manualChecks(plan)
-	const special = ['outline', 'first_chapter_visual', 'ch1_playtest'].includes(
-		stepId,
-	)
+	const special = onceSteps.has(stepId)
 	if (
 		!special &&
 		!shouldPauseAfterStep(plan, stepId) &&
@@ -213,9 +211,8 @@ export function reviewGate(
 				adaptationChapters(project, workId)[0]?.chapterId)
 	)
 		return
-	// 首章只用来定调，通过一次即可；之后改稿不再拦下后续章节。
 	if (
-		playtest &&
+		special &&
 		currentCompletion(project, workId, stepId, chapterNow?.chapterId)
 	)
 		return
@@ -457,9 +454,19 @@ export function reviewGate(
 	return
 }
 
+// 通过后不再重审：之后的改动都是创作者自己的决定，新造型按普通素材出图。
+const onceSteps = new Set(['outline', 'first_chapter_visual', 'ch1_playtest'])
+
 export function gateMatches(project: DomainProject, gate: Gate) {
 	const work = project.store.getWork(gate.workId)
 	if (!work) return false
+	if (gate.status === 'completed' && onceSteps.has(gate.stepId)) {
+		if (gate.stepId !== 'first_chapter_visual') return true
+		// 画风先过、造型后补进同一道门禁：造型也定过才算完。
+		if (gateParts(project, gate).some((p) => p.kind === 'outfit')) return true
+		const { outfits, missing } = visualAssets(project, gate.workId)
+		return outfits.length === 0 && missing.length === 0
+	}
 	const scope = JSON.parse(gate.inputRef) as ObjectRef
 	const chapter =
 		gate.scopeKind === 'chapter'
@@ -476,7 +483,6 @@ export function gateMatches(project: DomainProject, gate: Gate) {
 	)
 		return false
 	if (gate.stepId === 'ch1_playtest') {
-		if (gate.status === 'completed') return true
 		const id = currentPublicationId(project, gate.workId, gate.scopeId)
 		return Boolean(
 			id &&
@@ -487,19 +493,6 @@ export function gateMatches(project: DomainProject, gate: Gate) {
 	if (gate.scopeKind === 'chapter') return chapter?.revision === scope.revision
 	if (work.revision !== scope.revision) return false
 	const parts = gateParts(project, gate)
-	if (gate.status === 'completed' && gate.stepId === 'first_chapter_visual') {
-		const { style, outfits, missing } = visualAssets(project, gate.workId)
-		if (
-			!style ||
-			missing.length > 0 ||
-			!parts.some((p) => p.kind === 'style' && p.target.id === style.assetId) ||
-			outfits.some(
-				(a) =>
-					!parts.some((p) => p.kind === 'outfit' && p.target.id === a.assetId),
-			)
-		)
-			return false
-	}
 	return parts.every((p) => {
 		if (p.kind === 'outline')
 			return p.resultRef?.revision === outlineRevision(project, work.workId)

@@ -655,7 +655,7 @@ it.each([
 	},
 )
 
-it('B04：等画风时关掉人工确认，继续采用并生产，不沿用旧提案或跨修订放行同一张画风', async () => {
+it('B04：等画风时关掉人工确认，继续采用并生产，不沿用旧提案', async () => {
 	await replayScenario(async (h, p) => {
 		const old = await styleGate(h, p)
 		const styleStep = {
@@ -696,14 +696,6 @@ it('B04：等画风时关掉人工确认，继续采用并生产，不沿用旧�
 			status: 'completed',
 			results: [{ revision: asset.revision, contentRef: asset.currentContent }],
 		})
-		const changed = p.store.updateAssetStatus(workId, asset.assetId, 'drawn', {
-			bumpRevision: true,
-		})
-		expect(changed.currentContent).toEqual(asset.currentContent)
-		expect(changed.revision).toBe(asset.revision + 1)
-		expect(
-			(await h.call('workflow.stage.get', { workId })).stages[3].status,
-		).not.toBe('completed')
 		expect(h.requests).toHaveLength(1)
 	})
 })
