@@ -1,4 +1,5 @@
 import type { CrewTool } from '../../../agent-runtime'
+import { createAssetsAdoptTool } from './adopt'
 import { createAssetsReadTool } from './assets-read'
 import { createArtDirectTool } from './direct'
 import { createArtInspectTool } from './inspect'
@@ -11,9 +12,16 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 	const artPaint = createArtPaintTool(ctx)
 	const artInspect = createArtInspectTool(ctx)
 
-	return [assetsRead, artDirect, artPaint, artInspect] as CrewTool[]
+	return [
+		assetsRead,
+		createAssetsAdoptTool(ctx),
+		artDirect,
+		artPaint,
+		artInspect,
+	] as CrewTool[]
 }
 
+export type { AssetsAdoptDetails } from './adopt'
 export { mergeSynonymousExpressions } from './directives'
 export { depictedCharacters, designReference, mentions } from './figures'
 export {

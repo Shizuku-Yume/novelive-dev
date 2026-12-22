@@ -110,6 +110,8 @@ const NETWORK_ERROR_CODES: Record<string, string> = {
 	EHOSTUNREACH: '无法连接服务器',
 	ENETUNREACH: '网络不可达',
 	UND_ERR_SOCKET: '连接已断开',
+	UND_ERR_CONNECT_TIMEOUT: '连接超时',
+	ETIMEDOUT: '连接超时',
 }
 
 const RATE_LIMIT = /rate[_ -]?limit|too many requests|限流|请求过于频繁/i
@@ -320,7 +322,9 @@ export function classifyRuntimeError(
 		Object.hasOwn(NETWORK_ERROR_CODES, code),
 	)
 	const timedOut =
-		primaryStatus === 408 || primaryStatus === 504 || TIMEOUT.test(combined)
+		primaryStatus === 408 ||
+		primaryStatus === 504 ||
+		(!networkCode && TIMEOUT.test(combined))
 
 	if (
 		!networkCode &&

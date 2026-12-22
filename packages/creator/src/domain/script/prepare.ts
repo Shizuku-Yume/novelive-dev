@@ -6,7 +6,11 @@ import {
 } from '@novelive/format/script'
 import type { DraftRecord } from '../../contract'
 import type { Impact } from '../../contract/rework'
-import { plannedAssetName, resolveInheritedAssetRegistry } from '../assets'
+import {
+	plannedAssetName,
+	resolveInheritedAssetRegistry,
+	scriptLabeler,
+} from '../assets'
 import { resolveInheritedBible } from '../bible'
 import { adaptationChapters } from '../outline'
 import { type DomainProject, validateDomainDocument } from '../project'
@@ -114,7 +118,11 @@ export async function prepareScript(
 			nvs = next.get(id)
 		if (prev === nvs) continue
 		files.set(projectFiles.scene(ref, id), nvs ?? null)
-		const change = scriptChange(prev ?? '', nvs ?? '')
+		const change = scriptChange(
+			prev ?? '',
+			nvs ?? '',
+			scriptLabeler(p, ref.workId),
+		)
 		const actual =
 			change.before === change.after
 				? { before: prev ?? '', after: nvs ?? '' }

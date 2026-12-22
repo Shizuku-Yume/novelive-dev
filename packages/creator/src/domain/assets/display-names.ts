@@ -91,7 +91,7 @@ export function plannedAssetName(
  * 资产键 → 展示名：先用登记时起的名字，再查设定集；都没有时返回中文占位词。
  */
 export function workAssetLabel(
-	project: DomainProject,
+	project: Pick<DomainProject, 'database'>,
 	workId: string,
 	assetId: string,
 ): string {
@@ -114,6 +114,34 @@ export function workAssetLabel(
 			location: named('location'),
 		}),
 	)
+}
+
+/** 剧本里的说话人：设定集的名字，其次登记路人时起的名字。 */
+function speakerLabel(
+	project: Pick<DomainProject, 'database'>,
+	workId: string,
+	id: string,
+) {
+	const row = project.database
+		.prepare(`SELECT json_extract(b.body,'$.name') AS name FROM work w JOIN bible_object b ON b.scope IN
+			('', 'volumes/' || w.volume_id || '/', 'volumes/' || w.volume_id || '/works/' || w.work_id || '/')
+			WHERE w.work_id=? AND b.domain='character' AND b.object_id=?
+			ORDER BY length(b.scope) DESC LIMIT 1`)
+		.get(workId, id)
+	return row?.name
+		? String(row.name)
+		: (plannedAssetName(project, workId, id) ?? '角色')
+}
+
+/** 剧本改动对照里的编号换成名字：带斜杠的是素材，其余是说话人。 */
+export function scriptLabeler(
+	project: Pick<DomainProject, 'database'>,
+	workId: string,
+) {
+	return (id: string) =>
+		id.includes('/') || id.startsWith('cg-')
+			? workAssetLabel(project, workId, id)
+			: speakerLabel(project, workId, id)
 }
 
 /** 提案目标等按类型给出展示名；查不到时退回目标类型的通用中文词。 */

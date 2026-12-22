@@ -28,6 +28,7 @@ export {
 	plannedAssetName,
 	proposalTargetDisplayLabel,
 	sceneDisplayLabel,
+	scriptLabeler,
 	volumeDisplayLabel,
 	workAssetLabel,
 } from './display-names'

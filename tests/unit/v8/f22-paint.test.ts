@@ -1,6 +1,7 @@
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import { assert, expect, it } from 'vitest'
+import { persistUiCard } from '../../../packages/creator/src/agent-runtime'
 import {
 	type AssetPoolRunOptions,
 	ConcurrentAssetPool,
@@ -515,6 +516,19 @@ it('W1：立绘技术检查未过也登记为候选并保留文件，创作者�
 			expect(c.inspectionSummary).toMatch(/^技术检查：/u)
 			expect(await p.exists(c.filePath)).toBe(true)
 		}
+		// 被退回的图要跟着卡片到对话里，创作者才看得见。
+		const card = tool.present?.(args, results[0], {
+			toolName: tool.name,
+			toolCallId: 'opaque-1',
+			status: 'error',
+		})
+		assert(card)
+		persistUiCard(p, session.sessionId, card, { actor: 'tool' })
+		const { entries } = await h.call('session.get', {
+			workId,
+			sessionId: session.sessionId,
+		})
+		expect(entries.at(-1)?.card?.candidateIds).toEqual([ids[0]])
 		await h.call('bibleAssets.adoptCandidate', {
 			workId,
 			assetId: args.assetId,

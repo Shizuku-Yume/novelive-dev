@@ -298,6 +298,7 @@ function BoardPage({
 		: t('查看审稿要求，应用本章修改后再复审。')
 	const failed = rows.filter(
 		(row) =>
+			row.status !== 'published' &&
 			row.chapterId !== reviewRecovery?.chapterId &&
 			row.steps.some((step) => step.status === 'failed') &&
 			!unknownRefs.some(

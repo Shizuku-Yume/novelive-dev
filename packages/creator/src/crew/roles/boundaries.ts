@@ -31,6 +31,7 @@ export const ROLE_TOOL_NAMES: Readonly<Record<CrewRole, readonly string[]>> = {
 		'script_read_context',
 		'edit_scene',
 		'assets_read',
+		'assets_adopt',
 		'art_paint',
 		'workflow_read_plan',
 		'workflow_update_plan',
@@ -111,6 +112,7 @@ export const ROLE_TOOL_NAMES: Readonly<Record<CrewRole, readonly string[]>> = {
 	],
 	painter: [
 		'assets_read',
+		'assets_adopt',
 		'art_paint',
 		'bible_read',
 		'rules_list',

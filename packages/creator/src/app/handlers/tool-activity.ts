@@ -4,6 +4,7 @@ import {
 	type ALL_CREW_TOOL_NAMES,
 	ASSET_KIND_LABELS,
 	ASSET_STATUS_LABELS,
+	type AssetsAdoptDetails,
 	type BibleReadDetails,
 	type BibleResolveConflictDetails,
 	type BibleSearchDetails,
@@ -395,7 +396,10 @@ type Inspect = {
 	awaitingChoice?: boolean
 	placeholderGenerated?: boolean
 }
-function picture(d: Paint | Inspect, c: Context) {
+function picture(
+	d: { assetId: string; versionId?: string; assetLabel?: string },
+	c: Context,
+) {
 	const result = row(d.assetLabel ?? c.asset(d.assetId))
 	const candidate = d.versionId && c.candidate(d.versionId)
 	if (candidate && candidate.assetId === d.assetId) c.image?.(result, candidate)
@@ -545,6 +549,7 @@ export const toolActivities = {
 	edit_scene: adapt('write', (d: EditSceneDetails, c) => ({
 		layout: 'changes',
 		title: `编辑场景 · ${d.chapterTitle ?? c.chapter(d.chapterId)}`,
+		position: { chapterId: d.chapterId, sceneId: d.sceneId },
 		rows: [
 			row(d.sceneLabel ?? sceneDisplayLabel(d.sceneId), d.summaryText),
 			...(d.warningMessages ?? []).map((w) => row('提醒', w)),
@@ -610,6 +615,14 @@ export const toolActivities = {
 			],
 		}),
 	),
+	assets_adopt: adapt('write', (d: AssetsAdoptDetails, c) => ({
+		layout: 'media',
+		title: `已换上新图 · ${c.asset(d.assetId)}`,
+		rows: [
+			picture(d, c),
+			...(d.staleAssetIds ?? []).map((id) => row('照旧图画的', c.asset(id))),
+		],
+	})),
 	art_paint: adapt('write', (d: Paint, c) => ({
 		layout: 'media',
 		title: d.checkPassed ? '候选图通过技术校验' : '候选图未通过技术校验',

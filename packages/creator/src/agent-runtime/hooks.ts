@@ -10,12 +10,10 @@ import type {
 	UserMessage,
 } from '@earendil-works/pi-ai'
 import { createDisplayTextResolver } from '../domain/assets'
-import { runningAction } from '../domain/board'
-import { listItems } from '../domain/items'
-import { adaptationChapters } from '../domain/outline'
-import type { ChapterStatus, CrewRole, DomainProject } from '../domain/project'
-import { queuedInputId } from './session'
+import type { CrewRole, DomainProject } from '../domain/project'
+import { queuedInputId, rewriteMessage } from './session'
 import { persistCompactionEntry, storedMessageSeq } from './session-store'
+import { producerState, workIndex } from './work-state'
 
 const CHARS_PER_TOKEN = 2.5
 const IMAGE_TOKENS_ESTIMATE = 1000
@@ -221,71 +219,33 @@ function buildRoleRulesBody(
 	return `当前生效的角色规则：\n${lines.join('\n')}`
 }
 
-const WORK_STATUS: Record<string, string> = {
-	idle: '未开始',
-	running: '制作中',
-	paused: '已暂停',
-	waiting_confirm: '等待创作者确认',
-	needs_attention: '需要处理',
-	done: '已完成',
-}
-const CHAPTER_STATUS: Record<ChapterStatus, string> = {
-	pending: '未开始',
-	writing: '编剧中',
-	reviewing: '审稿中',
-	directing: '编排演出中',
-	illustrating: '出图中',
-	ready: '待发布',
-	published: '已发布',
-	needs_attention: '需要处理',
-}
-
-/** 制片回答“现在到哪了、卡在哪”所需的状态，由程序直接给出。 */
-export function producerState(project: DomainProject, workId: string): string {
-	const work = project.store.getWork(workId)
-	const chapters = adaptationChapters(project, workId)
-	const counts = new Map<ChapterStatus, number>()
-	for (const { status } of chapters)
-		counts.set(status, (counts.get(status) ?? 0) + 1)
-	const running = project.store
-		.listSessions(workId)
-		.filter((s) => s.status === 'running' && s.role !== 'producer')
-	const { items, actionableCount } = listItems(project, { workId, limit: 8 })
-	return [
-		work && `作品：${work.title}（${WORK_STATUS[work.status] ?? work.status}）`,
-		`章节：共 ${chapters.length} 章${[...counts].map(([k, n]) => `，${CHAPTER_STATUS[k]} ${n} 章`).join('')}`,
-		`正在进行：${
-			running
-				.slice(-6)
-				.map((s) => {
-					const action = runningAction(project, workId, s.sessionId)
-					return `${s.title}${action ? `（${action}）` : ''}`
-				})
-				.join('；') || '无'
-		}`,
-		actionableCount
-			? `需要创作者处理（${actionableCount} 项）：\n${items.map((i) => `- ${i.reason}${i.impact ? `；影响：${i.impact}` : ''}`).join('\n')}`
-			: '需要创作者处理：无',
+function appendState(
+	messages: AgentMessage[],
+	{ project, workId, role, sessionId }: RoleContextTransformOptions,
+) {
+	// 流程派的活已写明编号；创作者开口说的“第二章”要靠目录对上。
+	// 编剧会话固定在一章，上下文版式由创作者的预设决定，不往里加。
+	const producer = role === 'producer'
+	if (role === 'writer') return
+	if (!producer && project.store.getSession(sessionId)?.origin === 'pipeline')
+		return
+	const last = messages.at(-1)
+	if (last?.role !== 'user' && last?.role !== 'toolResult') return
+	const text = [
+		producer && producerState(project, workId),
+		workIndex(project, workId),
 	]
 		.filter(Boolean)
 		.join('\n')
-}
-
-function appendState(
-	messages: AgentMessage[],
-	{ project, workId }: { project: DomainProject; workId: string },
-) {
-	const last = messages.at(-1)
-	if (last?.role !== 'user' && last?.role !== 'toolResult') return
-	const state: TextContent = {
-		type: 'text',
-		text: `<current-state>\n${producerState(project, workId)}\n</current-state>`,
-	}
+	if (!text) return
 	const content =
 		typeof last.content === 'string'
 			? [{ type: 'text' as const, text: last.content }]
 			: last.content
-	messages[messages.length - 1] = { ...last, content: [...content, state] }
+	messages[messages.length - 1] = rewriteMessage(last, [
+		...content,
+		{ type: 'text', text: `<current-state>\n${text}\n</current-state>` },
+	])
 }
 
 function stubOldToolResults(
@@ -597,7 +557,7 @@ export function createRoleContextTransform(
 		}
 
 		// 状态每次请求都会变，附在最后一条消息上才不会让前面的提示缓存失效。
-		if (options.role === 'producer') appendState(working, options)
+		appendState(working, options)
 		return working
 	}
 }

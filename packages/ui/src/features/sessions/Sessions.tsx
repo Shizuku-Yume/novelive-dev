@@ -32,6 +32,7 @@ import {
 	useToast,
 	ZoomTile,
 } from '../../kit'
+import { refreshAssetCandidates } from '../candidates'
 import { Binding, configErrorLabel, RolePrompt } from '../settings'
 import { advanceActivity, type LiveActivity } from './activity-model'
 import { call, listen, openItems } from './api'
@@ -270,8 +271,11 @@ function Panel({
 					event.type === 'crew.boardChanged' ||
 					event.type === 'crew.reworkChanged') &&
 				event.payload.workId === workId
-			)
+			) {
+				if (event.type === 'asset.changed')
+					void refreshAssetCandidates(workId, event.payload.assetId)
 				refresh()
+			}
 		})
 		async function subscribe() {
 			// 相同目标重新打开时 Panel 不会重挂载，也要退出切换列表。

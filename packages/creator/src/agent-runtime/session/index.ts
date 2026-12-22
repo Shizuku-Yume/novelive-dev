@@ -22,6 +22,19 @@ export function queuedInputId(message: AgentMessage) {
 	return queuedInputs.get(message)
 }
 
+/** 改写消息内容时保留它的身份，否则续跑会当成没送达而重发。 */
+export function rewriteMessage<T extends AgentMessage>(
+	message: T,
+	content: T extends { content: infer C } ? C : never,
+): T {
+	const next = { ...message, content }
+	const id = queuedInputs.get(message)
+	if (id) queuedInputs.set(next, id)
+	const cited = messageCitations.get(message)
+	if (cited) messageCitations.set(next, cited)
+	return next
+}
+
 export function replyCitations(messages: readonly AgentMessage[]) {
 	const start = messages.findLastIndex((message) => message.role === 'user')
 	// 自动制作指令也使用 pi 的 user 角色，只有创作者的会话消息携带引用上下文。

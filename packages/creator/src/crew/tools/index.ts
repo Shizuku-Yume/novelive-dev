@@ -65,6 +65,7 @@ export const ALL_CREW_TOOL_NAMES = [
 	'review_submit',
 	'review_return_to_writer',
 	'assets_read',
+	'assets_adopt',
 	'art_direct',
 	'art_paint',
 	'art_inspect',

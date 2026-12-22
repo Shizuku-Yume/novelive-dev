@@ -7,7 +7,7 @@ import {
 } from '@earendil-works/pi-ai'
 import type { SessionDeltaEvent } from '../contract/sessions'
 import { usageConnections } from '../usage'
-import { waitForNetwork, waitUntil } from './connectivity'
+import { reconnectDelays, waitForNetwork, waitUntil } from './connectivity'
 import {
 	AgentRuntimeError,
 	classifyRuntimeError,
@@ -15,11 +15,14 @@ import {
 } from './errors'
 import { sanitizeUserFacingError } from './presentation'
 import { emptyUsage } from './stall-guard'
-
 import { sendAttempt, type TextAttemptHooks } from './text-attempt'
 import { planRecovery } from './text-recovery-plan'
 
 const textRetryLimit = 2
+const outages = new Set<RuntimeErrorCode>([
+	'network_error',
+	'service_unavailable',
+])
 // Once a connection is rate limited, release retries one at a time. A
 // different provider/endpoint does not wait on this connection.
 const throttled = new Map<
@@ -152,7 +155,8 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 			let maxTokens = callOptions?.maxTokens
 			let previousCode: RuntimeErrorCode | undefined
 			let prefix = ''
-			for (let attempt = 0; attempt <= textRetryLimit; attempt++) {
+			let limit = textRetryLimit
+			for (let attempt = 0; attempt <= limit; attempt++) {
 				if (attempt > 0) await waitForNetwork(model.baseUrl, signal)
 				let release = await takeTextProviderSlot(provider, signal)
 				try {
@@ -172,7 +176,7 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 							hooks.recovery?.({
 								state: 'recovered',
 								attempt,
-								limit: textRetryLimit,
+								limit,
 								code: previousCode,
 							})
 						output.push({
@@ -193,10 +197,15 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 					// Explicit HTTP refusals are settled at the transport. This
 					// operation only marks the remaining ambiguous text receipts.
 					if (plan.replayable) result.request?.allowTextReplay()
-					const delay = Math.max(result.retryDelay, 250 * 2 ** attempt)
+					const outage = outages.has(error.code) && result.phase === 'first'
+					limit = outage ? reconnectDelays.length : textRetryLimit
+					const delay = Math.max(
+						result.retryDelay,
+						outage ? reconnectDelays[attempt] : 250 * 2 ** attempt,
+					)
 					if (error.code === 'rate_limited')
 						throttleTextProvider(provider, delay)
-					if (attempt === textRetryLimit || !plan.context) {
+					if (attempt >= limit || !plan.context) {
 						return fail(
 							message,
 							'error',
@@ -241,7 +250,7 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 					hooks.recovery?.({
 						state: 'retrying',
 						attempt: attempt + 1,
-						limit: textRetryLimit,
+						limit,
 						code: error.code,
 					})
 					release?.()

@@ -28,7 +28,6 @@ export {
 	createWriterScriptFinishTurnHook,
 	estimateMessageChars,
 	estimateTokensFromMessages,
-	producerState,
 	type RoleContextTransformOptions,
 	type WriterFinishTurnOptions,
 } from './hooks'
@@ -104,3 +103,4 @@ export {
 	type StructuredRunOptions,
 	type StructuredRunResult,
 } from './structured'
+export { producerState } from './work-state'

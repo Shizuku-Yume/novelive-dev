@@ -1,10 +1,13 @@
 import type { SessionEntryDto } from '@novelive/creator/contract'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
-import { Details, ErrorNotice, Spinner } from '../../kit'
+import { useCachedQuery } from '../../hooks/useCachedQuery'
+import { Details, ErrorNotice, Spinner, ZoomTile } from '../../kit'
 import { CandidateList, useCandidates } from '../candidates'
 import { AutoImageReview } from '../settings'
+import { imageUrl } from './api'
 import { useSessions } from './host'
 import s from './Sessions.module.css'
 
@@ -24,7 +27,24 @@ function CardCandidates({
 	const navigate = useNavigate()
 	const { closeWork } = useSessions()
 	const { rows, error, isLoading, refresh } = useCandidates(workId, assetId)
+	const { data: asset, mutate } = useCachedQuery(
+		JSON.stringify(['card-asset', workId, assetId]),
+		async () =>
+			(
+				await window.novelive.call('bibleAssets.get', {
+					workId,
+					assetId,
+					limit: 1,
+				}).promise
+			).asset,
+	)
+	// 在对话里口头采用后，“正在用”也要跟着换。
+	const adopted = rows.findLast((c) => c.state === 'adopted')?.candidateId
+	useEffect(() => {
+		if (adopted) void mutate()
+	}, [adopted, mutate])
 	const shown = rows.filter((c) => ids.includes(c.candidateId))
+	const cast = asset?.kind === 'character' || asset?.kind === 'expression'
 	if (error)
 		return <ErrorNotice error={{ message: humanizeError(error).message }} />
 	if (isLoading) return <Spinner />
@@ -34,6 +54,20 @@ function CardCandidates({
 			workId={workId}
 			assetId={assetId}
 			rows={shown}
+			large={cast ? 'portrait' : 'scene'}
+			aside={
+				asset?.cachePath &&
+				asset.status !== 'placeholder' &&
+				!shown.some((c) => c.state === 'adopted') && (
+					<ZoomTile
+						variant={cast ? 'look' : 'style'}
+						fit="contain"
+						src={imageUrl(asset.cachePath)}
+						alt={t('正在用')}
+						caption={t('正在用')}
+					/>
+				)
+			}
 			afterWrite={refresh}
 			testId="card-candidates"
 			redraw={(c) => {

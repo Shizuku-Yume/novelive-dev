@@ -12,16 +12,48 @@ const NORMALIZED_LINE_ID_RE = /^[0-9a-f]{4}$/
 
 /** 逐句改法：替换本句、在其后插入、删除本句。编剧、制片与审稿共用。 */
 export const lineEditFields = {
-	newLine: opt(str()),
-	insertAfter: opt(arr(str())),
+	newLine: opt(
+		str({
+			description: '替换本句，写成与剧本相同的格式。',
+		}),
+	),
+	insertBefore: opt(
+		arr(
+			str({
+				description:
+					'插在本句之前的一行或多行。要在开口前换表情，把 @face 写在这里。',
+			}),
+		),
+	),
+	insertAfter: opt(arr(str({ description: '插在本句之后的一行或多行。' }))),
 	remove: opt(bool()),
 }
 
 export interface EditSceneOperation {
 	lineId: string
 	newLine?: string
+	insertBefore?: string[]
 	insertAfter?: string[]
 	remove?: boolean
+}
+
+function splitLines(text: string) {
+	return text
+		.split('\n')
+		.map((line) => line.replace(LINE_ID_SUFFIX_RE, '').trim())
+		.filter(Boolean)
+}
+
+/** 同一句拆成几条改时合在一起：演出指令都留，正文以后写的为准。 */
+function joinNewLines(prior?: string, next?: string) {
+	if (prior === undefined || next === undefined) return next ?? prior
+	const lines = splitLines(prior)
+	return [
+		...(splitLines(next).some((line) => !line.startsWith('@'))
+			? lines.filter((line) => line.startsWith('@'))
+			: lines),
+		next,
+	].join('\n')
 }
 
 export function applyLineEdits(
@@ -58,13 +90,17 @@ export function applyLineEdits(
 				message: `在场景「${sceneId}」中找不到句子编号「#${normalizedId}」，请先读取最新剧本确认编号。`,
 			}
 		}
-		if (opsByIndex.has(lineIndex)) {
-			return {
-				ok: false,
-				message: `同一句「#${normalizedId}」在单次请求中只能修改一次，请合并操作后重试。`,
-			}
-		}
-		opsByIndex.set(lineIndex, { ...op, lineId: normalizedId })
+		const prior = opsByIndex.get(lineIndex)
+		opsByIndex.set(lineIndex, {
+			lineId: normalizedId,
+			newLine: joinNewLines(prior?.newLine, op.newLine),
+			insertBefore: [
+				...(prior?.insertBefore ?? []),
+				...(op.insertBefore ?? []),
+			],
+			insertAfter: [...(prior?.insertAfter ?? []), ...(op.insertAfter ?? [])],
+			remove: prior?.remove || op.remove,
+		})
 	}
 
 	const nextLines: string[] = []
@@ -75,26 +111,25 @@ export function applyLineEdits(
 			continue
 		}
 
+		for (const inserted of op.insertBefore ?? [])
+			nextLines.push(...splitLines(inserted))
+
 		if (op.remove) {
 			// Skip original line when removing
 		} else if (op.newLine !== undefined) {
-			const trimmed = op.newLine.replace(/\r?\n/g, ' ').trimEnd()
-			const existingSuffix = LINE_ID_SUFFIX_RE.exec(trimmed)
-			if (existingSuffix) {
-				const base = trimmed.slice(0, existingSuffix.index).trimEnd()
-				nextLines.push(`${base} #${op.lineId}`)
-			} else {
-				nextLines.push(`${trimmed} #${op.lineId}`)
-			}
+			// 一句可以连着写演出指令和正文；编号留给最后一行正文。
+			const lines = splitLines(op.newLine)
+			const own = lines.findLastIndex((line) => !line.startsWith('@'))
+			for (const [index, line] of lines.entries())
+				nextLines.push(index === own ? `${line} #${op.lineId}` : line)
+			// 只写了演出指令：放在本句之前，原句不丢。
+			if (own < 0) nextLines.push(rawLines[i])
 		} else {
 			nextLines.push(rawLines[i])
 		}
 
-		if (op.insertAfter && op.insertAfter.length > 0) {
-			for (const inserted of op.insertAfter) {
-				nextLines.push(inserted.replace(/\r?\n/g, ' ').trimEnd())
-			}
-		}
+		for (const inserted of op.insertAfter ?? [])
+			nextLines.push(...splitLines(inserted))
 	}
 
 	return {

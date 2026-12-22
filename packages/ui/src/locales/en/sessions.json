@@ -151,5 +151,7 @@
 	"回到最新": "Jump to latest",
 	"只补中断的回复，已完成的内容会保留。": "Only the interrupted reply is resent. Finished work is kept.",
 	"可以直接继续；重新生成会多用一次额度。": "You can continue right away. Generating again uses one more request.",
-	"没拿到结果": "No result"
+	"没拿到结果": "No result",
+	"去剧本": "Go to script",
+	"正在用": "In use"
 }

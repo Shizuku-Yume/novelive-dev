@@ -46,11 +46,7 @@ import {
 	isOutlineReady,
 	normalizeBibleEntryPayload,
 } from './helpers'
-import {
-	entryDisplayLabel,
-	entryLabelResolvers,
-	entrySummaryText,
-} from './labels'
+import { entryChange, entryDisplayLabel, entryLabelResolvers } from './labels'
 import type {
 	BibleToolDeps,
 	BibleToolsContext,
@@ -363,7 +359,7 @@ export function createBibleWriteTool(
 								targetKind: 'work',
 								targetId: ctx.workId,
 								targetRevision: workRevision,
-								title: `更新${COLLECTION_LABELS[collection]}设定`,
+								title: `改设定 · ${COLLECTION_LABELS[collection]}`,
 								summary: summaryText,
 								change: { kind: 'text', before: null, after: summaryText },
 							}).proposal.proposalId
@@ -425,6 +421,7 @@ export function createBibleWriteTool(
 					}
 				}
 				signal?.throwIfAborted()
+				const change = entryChange(label, result.previousEntry, result.entry)
 				const { proposal } = recordExecutedAction(ctx.project, {
 					workId: ctx.workId,
 					sessionId: ctx.sessionId,
@@ -434,33 +431,18 @@ export function createBibleWriteTool(
 					targetRevision: result.workRevision,
 					title: `更新${COLLECTION_LABELS[collection]}设定`,
 					summary: summaryText,
-					change: {
-						kind: 'text',
-						before: result.previousEntry
-							? entryDisplayLabel(
-									collection,
-									result.previousEntry,
-									entryLabelResolvers(ctx, resolved),
-								) +
-								'：' +
-								entrySummaryText(collection, result.previousEntry)
-							: '',
-						after:
-							entryDisplayLabel(
-								collection,
-								result.entry,
-								entryLabelResolvers(ctx, resolved),
-							) +
-							'：' +
-							entrySummaryText(collection, result.entry),
-					},
+					change,
 				})
 
 				return {
 					content: [
 						{
 							type: 'text',
-							text: `已保存${COLLECTION_LABELS[collection]}条目「${label}」（${result.entry.id}），无需再次提交。\n${progress}`,
+							text: `已保存${COLLECTION_LABELS[collection]}条目「${label}」（${result.entry.id}），无需再次提交。\n${
+								ctx.role === 'archivist'
+									? progress
+									: `实际改动：\n原：${change.before || '（无）'}\n现：${change.after}`
+							}`,
 						},
 					],
 					details: {

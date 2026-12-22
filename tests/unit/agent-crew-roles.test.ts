@@ -3276,6 +3276,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					],
 				},
 				assets_read: { action: 'list' },
+				assets_adopt: { assetId: 'rin/coat/neutral' },
 				art_direct: {
 					chapterId: CHAPTER_1,
 					sceneId: '00000001',
@@ -3489,6 +3490,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					assets: [],
 					registryMatches: [],
 				},
+				assets_adopt: { assetId: 'rin/coat/neutral', versionId: 'v1' },
 				art_direct: {
 					chapterId: CHAPTER_1,
 					sceneId: '00000001',

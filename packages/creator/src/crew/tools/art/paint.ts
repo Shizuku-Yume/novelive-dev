@@ -1164,7 +1164,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						{
 							type: 'text',
 							text:
-								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。` +
+								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。图已直接显示在本对话里，创作者可以当场采用或放弃。` +
 								(removedNegatives.length
 									? `\n已剔除负面表述：${removedNegatives.join('；')}。`
 									: '') +
@@ -1272,8 +1272,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			return {
 				kind: 'asset_preview',
 				status: 'success',
-				title: '候选图绘制完成',
-				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」已通过技术校验并登记候选版本。`,
+				title: '画好一张候选',
+				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」新画了一张。`,
 				assetIds: [details.assetId],
 				candidateIds: details.versionId ? [details.versionId] : [],
 				fields: [

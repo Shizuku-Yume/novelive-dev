@@ -6,7 +6,7 @@ import type {
 	SessionCitation,
 	SessionEntryDto,
 } from '@novelive/creator/contract'
-import { ArrowDown } from 'lucide-react'
+import { ArrowDown, ArrowUpRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -690,33 +690,57 @@ export function Timeline({
 		if (thinkingSummary || thinkingDurationMs !== undefined)
 			thought(entryId, thinkingDurationMs, thinkingSummary)
 		if (entry.activity && !hasResults) {
-			const { proposalId } = entry.activity
+			const { proposalId, position } = entry.activity
 			const diff = proposalId ? companions.changes.get(proposalId) : undefined
 			if (diff && proposalId) seen.add(proposalId)
 			const change = diff?.change
+			const result = diff && change && (
+				<ActionCard
+					title={display(diff.title)}
+					link={
+						position && (
+							<Button
+								variant="ghost"
+								icon={ArrowUpRight}
+								onClick={() => {
+									closeWork(workId)
+									go('/script', { state: { position } })
+								}}
+							>
+								{t('去剧本')}
+							</Button>
+						)
+					}
+					summary={display(diff.summary)}
+					beforeText={
+						change.kind === 'text' ? (change.before ?? '') : undefined
+					}
+					afterText={change.kind === 'text' ? change.after : undefined}
+					beforeImage={
+						change.kind === 'image' && change.before
+							? imageUrl(change.before)
+							: undefined
+					}
+					afterImage={
+						change.kind === 'image' ? imageUrl(change.after) : undefined
+					}
+				/>
+			)
+			// 创作者当面交代的改动直接摆出来；流程里的留在折叠记录中。
+			const shown = origin === 'user' && result
 			parts.push({
 				...entry.activity,
 				id: entryId,
-				extra:
-					diff && change ? (
-						<ActionCard
-							title={display(diff.title)}
-							summary={display(diff.summary)}
-							beforeText={
-								change.kind === 'text' ? (change.before ?? '') : undefined
-							}
-							afterText={change.kind === 'text' ? change.after : undefined}
-							beforeImage={
-								change.kind === 'image' && change.before
-									? imageUrl(change.before)
-									: undefined
-							}
-							afterImage={
-								change.kind === 'image' ? imageUrl(change.after) : undefined
-							}
-						/>
-					) : undefined,
+				extra: shown ? undefined : result,
 			})
+			if (shown) {
+				flush()
+				messages.push({
+					id: `${entryId}:change`,
+					sender: 'system',
+					slot: result,
+				})
+			}
 			continue
 		}
 		if (
@@ -1352,8 +1376,14 @@ export function Timeline({
 		}
 		let width = viewport.clientWidth
 		let height = viewport.clientHeight
+		let content = viewport.scrollHeight
 		const track = () => {
-			if (width !== viewport.clientWidth || height !== viewport.clientHeight)
+			// 图片加载等撑开内容时也会触发 scroll，不是用户往上翻。
+			if (
+				width !== viewport.clientWidth ||
+				height !== viewport.clientHeight ||
+				content !== viewport.scrollHeight
+			)
 				return
 			if (anchor) return
 			const left = viewport.scrollHeight - viewport.scrollTop - height
@@ -1378,6 +1408,7 @@ export function Timeline({
 		const observer = new ResizeObserver(() => {
 			width = viewport.clientWidth
 			height = viewport.clientHeight
+			content = viewport.scrollHeight
 			// 输入区和候选图分批布局。只响应卡片自身及之前的尺寸变化，
 			// 不随尾部新消息重定位；用户翻阅后归还滚动控制。
 			if (anchor && height) {

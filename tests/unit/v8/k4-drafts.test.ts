@@ -196,7 +196,7 @@ it('G4/84：排除原第一章后，只有首个参与改编的章节会留下�
 			{
 				entryId,
 				card: {
-					change: { kind: 'text', before: `: ${initial}`, after: `: ${next}` },
+					change: { kind: 'text', before: initial, after: next },
 				},
 			},
 		])

@@ -134,6 +134,8 @@ const toolActivitySchema = obj({
 	),
 	title: str(),
 	proposalId: opt(nonEmptyId),
+	/** 改动所在的场，界面据此跳到剧本。 */
+	position: opt(obj({ chapterId: nonEmptyId, sceneId: nonEmptyId })),
 	rows: arr(
 		obj({
 			label: str(),

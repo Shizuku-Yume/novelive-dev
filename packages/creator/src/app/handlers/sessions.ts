@@ -55,6 +55,7 @@ import {
 } from '../../domain/sessions'
 import { effectiveWork, preferences } from '../../domain/settings'
 import { refreshAssetPublications } from './assets'
+import { adoptCandidate } from './bible-assets'
 import { tryOralDecision } from './decisions'
 import {
 	ANCHOR_KIND_LABELS,
@@ -219,6 +220,21 @@ async function prepareSessionTurn(
 		anchorId: session.anchorId,
 		context: {
 			...baseToolCtx,
+			async adoptCandidate(assetId: string, candidateId: string) {
+				const written = await adoptCandidate(ctx, project, {
+					workId,
+					assetId,
+					candidateId,
+					targetRevision:
+						project.store.getAsset(workId, assetId)?.revision ?? 0,
+				})
+				return {
+					staleDependentAssetIds:
+						'staleDependentAssetIds' in written
+							? written.staleDependentAssetIds
+							: [],
+				}
+			},
 			manualImagePool:
 				session.role === 'painter' || session.role === 'producer'
 					? scheduler.assetPool

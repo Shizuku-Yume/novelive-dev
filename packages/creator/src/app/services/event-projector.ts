@@ -116,6 +116,7 @@ export function stripRawErrorFromCard(
 		...(card.fields ? { fields: card.fields } : {}),
 		...(card.badges ? { badges: card.badges } : {}),
 		...(card.assetIds ? { assetIds: card.assetIds } : {}),
+		...(card.candidateIds ? { candidateIds: card.candidateIds } : {}),
 		...(actions ? { actions } : {}),
 		...(sanitizedError ? { error: sanitizedError } : {}),
 	}

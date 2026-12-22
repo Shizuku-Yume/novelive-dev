@@ -139,6 +139,11 @@ export interface ArtToolsContext {
 	role: CrewRole
 	sessionId: string
 	imageEngine?: ArtImageEngine
+	/** 仅创作者的对话提供：把候选图登记为正在使用，并更新受影响的章节。 */
+	adoptCandidate?(
+		assetId: string,
+		candidateId: string,
+	): Promise<{ staleDependentAssetIds: string[] }>
 	manualImagePool?: {
 		runManual<T>(
 			project: DomainProject,

@@ -80,9 +80,9 @@ test('C21–C24、R610/613、S38–40、S42：同类失败、六种处理、真�
 			)
 			await expect(page.getByTestId('failed-image')).toBeInViewport()
 			const stripImage = page
-				.getByTestId('error-content')
-				.locator('[data-tile-variant="strip"] button:has(img)')
+				.getByTestId('failed-image')
 				.first()
+				.locator('button:has(img)')
 			const original = await stripImage.locator('img').getAttribute('src')
 			if (!original) throw new Error('素材缩略图缺少图源')
 			await stripImage.press('Space')

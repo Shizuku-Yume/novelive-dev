@@ -133,10 +133,17 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 						},
 					}
 				}
-				const allAssets = ctx.project.store.listAssets(ctx.workId, {
-					...(params.kind ? { kind: params.kind } : {}),
-					...(params.status ? { status: params.status } : {}),
-				})
+				const allAssets = ctx.project.store
+					.listAssets(ctx.workId, {
+						...(params.kind ? { kind: params.kind } : {}),
+						...(params.status ? { status: params.status } : {}),
+					})
+					.filter(
+						({ assetId, baseAssetId }) =>
+							!params.assetId ||
+							assetId === params.assetId ||
+							baseAssetId === params.assetId,
+					)
 				const needle = params.query?.trim().toLowerCase() ?? ''
 				const filtered =
 					params.action === 'search' && needle.length > 0

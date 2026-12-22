@@ -41,6 +41,8 @@ export interface ActionCardProps {
 	title: ReactNode
 	/** 诚实来源标注，如「流程派发」「制片介入」 */
 	originLabel?: string
+	/** 标题右侧的去向按钮，如「去剧本」 */
+	link?: ReactNode
 	summary?: ReactNode
 	/** 文字交付：改前 / 改后两栏 */
 	beforeText?: string
@@ -59,6 +61,7 @@ export interface ActionCardProps {
 export function ActionCard({
 	title,
 	originLabel,
+	link,
 	summary,
 	beforeText,
 	afterText,
@@ -82,6 +85,7 @@ export function ActionCard({
 				{originLabel ? (
 					<span className={styles.origin}>{originLabel}</span>
 				) : null}
+				{link}
 			</div>
 			{hasImages ? (
 				<div

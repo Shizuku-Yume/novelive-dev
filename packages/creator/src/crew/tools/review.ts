@@ -455,7 +455,11 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 						if (!fix) return issue
 						if (issue.sceneId && issue.lineId && writable.has(index++))
 							return issue
-						const wording = [fix.newLine, ...(fix.insertAfter ?? [])]
+						const wording = [
+							fix.newLine,
+							...(fix.insertBefore ?? []),
+							...(fix.insertAfter ?? []),
+						]
 							.filter(Boolean)
 							.join('\n')
 						return wording

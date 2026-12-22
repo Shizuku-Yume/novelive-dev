@@ -11,6 +11,7 @@ import {
 import {
 	chapterDisplayLabel,
 	createDisplayTextResolver,
+	scriptLabeler,
 } from '../../domain/assets'
 import {
 	type CrewRole,
@@ -727,6 +728,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				}
 
 				let proposalId: string | undefined
+				let change: ReturnType<typeof scriptChange> | undefined
 				let sceneLabel = '对应场景'
 				let conflictRoles = ''
 				let summaryText = ''
@@ -751,6 +753,12 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 								? resolveDisplayText(sanitizeCardText(params.summary))
 								: `已保存${sceneLabel}的剧本修改（章节版本升至 v${saved.revision}）${hasConflict ? `；注意：下游「${conflictRoles}」正在运行中，请通知制片人协调衔接` : ''}。`
 
+						const sceneTitle = /^scene[ \t]+(.+)$/m.exec(nextSource)?.[1].trim()
+						change = scriptChange(
+							saved.previousSource ?? '',
+							nextSource,
+							scriptLabeler(ctx.project, ctx.workId),
+						)
 						proposalId = recordExecutedAction(ctx.project, {
 							workId: ctx.workId,
 							sessionId: ctx.sessionId,
@@ -758,9 +766,17 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							targetKind: 'chapter',
 							targetId: params.chapterId,
 							targetRevision: saved.revision,
-							title: '编辑剧本场景',
+							title: `改稿 · ${[
+								chapterRecord?.title ??
+									chapterDisplayLabel(
+										ctx.project,
+										ctx.workId,
+										params.chapterId,
+									),
+								sceneTitle ?? sceneLabel,
+							].join(' · ')}`,
 							summary: summaryText,
-							change: scriptChange(saved.previousSource ?? '', nextSource),
+							change,
 						}).proposal.proposalId
 					},
 				})
@@ -771,7 +787,11 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				const hasConflict =
 					saveResult.downstreamConflict.requiresProducerDecision
 
-				const textParts = [summaryText]
+				const textParts = [
+					summaryText,
+					// 说改了什么以这里为准，不以自己的打算为准。
+					`实际改动（向创作者说明时以此为准）：\n原：${change?.before || '（无）'}\n现：${change?.after || '（无）'}`,
+				]
 				if (warningMessages.length > 0) {
 					textParts.push(`格式提醒：${warningMessages.join('；')}`)
 				}

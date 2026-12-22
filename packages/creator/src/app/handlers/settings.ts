@@ -46,6 +46,7 @@ const toolDescriptions: Record<string, string> = {
 	script_read_context: '读取上一章结尾与下一章开头。',
 	assets_read: '查看已生成的立绘与场景素材。',
 	art_direct: '安排分镜、构图与演出调度。',
+	assets_adopt: '把候选图换成正在使用的图。',
 	art_paint: '生成立绘、背景与剧情插图。',
 	art_inspect: '对照设定与画风验收画面。',
 	edit_scene: '修改单场台词、动作与调度。',
