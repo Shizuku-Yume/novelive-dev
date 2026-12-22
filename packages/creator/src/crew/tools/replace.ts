@@ -220,7 +220,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					for (const [i, line] of next.split('\n').entries()) {
 						if (line === old[i] || before.length >= 4) continue
 						const change = scriptChange(old[i], line, label)
-						if (!change.before) continue
+						if (change.before === change.after) continue
 						const at = Math.max(change.before.search(pattern), 0)
 						before.push(excerpt(change.before, at, find.length))
 						after.push(excerpt(change.after, at, replace.length))
@@ -312,7 +312,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 				targetKind: 'work',
 				targetId: workId,
 				targetRevision: project.store.getWork(workId)?.revision ?? 1,
-				title: `全书替换 · ${find} → ${replace || '（删去）'}`,
+				title: `${partial ? '换叫法' : '全书替换'} · ${find} → ${replace || '（删去）'}`,
 				summary,
 				change: {
 					kind: 'text',

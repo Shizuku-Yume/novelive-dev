@@ -79,11 +79,12 @@ export function SessionsProvider({
 		},
 		[toast, go],
 	)
-	const creating = useLocation().pathname === '/create'
+	const { pathname } = useLocation()
 	useEffect(() => {
-		// 新建作品时，另一部作品的会话不该盖在表单上。
-		if (creating) setRequest(undefined)
-	}, [creating])
+		// 书库、设置这些页面不属于哪部作品，会话留着只会盖住右边的按钮。
+		if (/^\/(?:create|library|settings|styles|usage)?(?:\/|$)/.test(pathname))
+			setRequest(undefined)
+	}, [pathname])
 	const visible = request !== undefined
 	const { mounted } = usePresence(visible)
 	const shown = useRetained(request, visible)
