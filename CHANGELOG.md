@@ -33,6 +33,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Ask for a different art style ("too dark, make it ink wash") and the producer rewrites the style, paints a sample for you, then redraws the whole book once you agree. Portraits come first, then expressions; each chapter switches over when it is ready. You can also redraw one chapter, or one character everywhere.
 - When you clearly ask for a rewrite, restage or redraw, work starts right away without another confirmation card.
 - Adding, splitting or removing lines and switching pictures now shows up in the player right away as long as every picture is available. If a change has to wait, the producer tells you why. Previously only rewording an existing line went live.
+- Ask for a character, place or term to be renamed and it changes across the whole script and story bible in seconds, without rewriting any chapter. A new name in the story bible also shows on the name plate of published chapters and in exports.
 
 #### A producer that does the work
 
@@ -129,6 +130,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 说一句“太黑了，换成水墨淡彩”，制片会改好画风描述，先画一张样张给你看；你认可后整本重画。先换立绘，再照新立绘画表情，做好一章换一章。也可以只重画一章，或某个角色的全部立绘。
 - 你明确要求的重写、重排、重画，说完就开工，不再多点一次确认。
 - 加句、拆句、删句或换画面，只要用到的图都有，播放器里马上就是改后的样子；需要等的，制片会说明原因。以前只有改字词才会直接生效。
+- 让制片给角色、地点或术语改名，全书剧本和设定集几秒内一起换好，不用重写章节。在设定集里改了名字，已发布章节的名牌和导出的作品包也会跟着变。
 
 #### 制片真的能干活
 

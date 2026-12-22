@@ -20,7 +20,7 @@ import {
 } from '@novelive/format/package/codec'
 import type { ExportPreview, Release } from '../contract/share'
 import { DomainProject, primaryStyle } from '../domain'
-import { withStature } from '../domain/assets'
+import { withNames, withStature } from '../domain/assets'
 import { resolveInheritedBible } from '../domain/bible'
 import { snapshot } from '../domain/publication'
 import { optionalFile } from '../project'
@@ -274,7 +274,7 @@ async function freezeWork(
 					placeholderIds: item.placeholderIds,
 					assets: refs,
 					speakers,
-					speakerNames,
+					speakerNames: withNames(speakerNames, characters),
 					customMarks,
 				},
 			}),

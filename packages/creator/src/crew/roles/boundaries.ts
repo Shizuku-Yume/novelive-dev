@@ -30,6 +30,7 @@ export const ROLE_TOOL_NAMES: Readonly<Record<CrewRole, readonly string[]>> = {
 		'script_read_chapter',
 		'script_read_context',
 		'edit_scene',
+		'text_replace',
 		'assets_read',
 		'assets_adopt',
 		'art_paint',

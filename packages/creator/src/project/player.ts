@@ -6,7 +6,7 @@ import {
 	projectFiles,
 	type Work,
 } from '@novelive/format/model'
-import { withStature } from '../domain/assets'
+import { withNames, withStature } from '../domain/assets'
 import { snapshot } from '../domain/publication'
 import { isFsError } from '../fs-error'
 import { deriveAccentFromImage } from '../models'
@@ -298,25 +298,18 @@ export function loadPlayerChapter(
 		if (chapterId === undefined || !selected?.published)
 			throw { code: 'unpublished', message: '章节尚未发布' }
 		const frozen = snapshot(project.database, workId, chapterId)
+		const characters = frozen
+			? (await resolveBible(project, { level: 'work', volumeId, workId }))
+					.character
+			: []
 		const [{ chapter, script }, { registry, speakers, speakerNames }] = frozen
 			? ([
 					frozen.scene,
 					{
-						registry: {
-							// 身高比例跟着当前设定走，改完不用重新发布。
-							entries: withStature(
-								frozen.assets,
-								(
-									await resolveBible(project, {
-										level: 'work',
-										volumeId,
-										workId,
-									})
-								).character,
-							),
-						},
+						// 身高比例和名字跟着当前设定走，改完不用重新发布。
+						registry: { entries: withStature(frozen.assets, characters) },
 						speakers: frozen.scene.speakers,
-						speakerNames: frozen.scene.speakerNames,
+						speakerNames: withNames(frozen.scene.speakerNames, characters),
 					},
 				] as const)
 			: await Promise.all([

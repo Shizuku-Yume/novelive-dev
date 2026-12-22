@@ -3305,6 +3305,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				},
 				assets_read: { action: 'list' },
 				assets_adopt: { assetId: 'rin/coat/neutral' },
+				text_replace: { find: '凛', replace: '铃' },
 				art_direct: {
 					chapterId: CHAPTER_1,
 					scenes: [{ sceneId: '00000001', directives: [] }],
@@ -3518,6 +3519,14 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					registryMatches: [],
 				},
 				assets_adopt: { assetId: 'rin/coat/neutral', versionId: 'v1' },
+				text_replace: {
+					find: '凛',
+					replace: '铃',
+					count: 1,
+					chapterIds: [CHAPTER_1],
+					chapters: [{ chapterId: CHAPTER_1, title: '第一章', count: 1 }],
+					entries: [],
+				},
 				art_direct: {
 					chapterId: CHAPTER_1,
 					scenes: [

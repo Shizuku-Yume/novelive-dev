@@ -189,6 +189,8 @@ export function actionKindDisplayLabel(actionKind: string): string {
 		return '原作插图筛选'
 	}
 	switch (actionKind) {
+		case 'text_replace':
+			return '全书替换'
 		case 'redo_chapter':
 			return '重做章节'
 		case 'resynthesize_volume':

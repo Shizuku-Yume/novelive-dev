@@ -28,6 +28,7 @@ import {
 	type SourceScreenIllustrationsDetails,
 	type SourceSearchDetails,
 	stepLabel,
+	type TextReplaceDetails,
 	type UpdatePlanDetails,
 	type UpdateWorkSettingsDetails,
 	WORK_STATUS_LABELS,
@@ -555,6 +556,16 @@ export const toolActivities = {
 			row(d.sceneLabel ?? sceneDisplayLabel(d.sceneId), d.summaryText),
 			...(d.warningMessages ?? []).map((w) => row('提醒', w)),
 		],
+	})),
+	text_replace: adapt('write', (d: TextReplaceDetails) => ({
+		layout: 'changes',
+		title: `「${d.find}」→「${d.replace}」`,
+		rows: d.count
+			? [
+					...d.chapters.map((c) => row(c.title, `${c.count} 处`)),
+					...d.entries.map((e) => row(e.name, e.collection)),
+				]
+			: [row('没有找到', d.find)],
 	})),
 	review_submit: adapt('write', (d: ReviewSubmitDetails) => ({
 		layout: 'report',

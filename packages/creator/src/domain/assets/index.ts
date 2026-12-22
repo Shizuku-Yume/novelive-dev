@@ -53,6 +53,7 @@ export {
 	resolveInheritedAssetRegistry,
 	resolveWorkAsset,
 	upsertWorkAssetRegistryEntry,
+	withNames,
 	withStature,
 	withWorkAssetRegistryLock,
 } from './registry'

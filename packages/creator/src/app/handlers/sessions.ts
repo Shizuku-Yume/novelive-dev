@@ -31,6 +31,7 @@ import {
 	type SessionRecord,
 	saveAttachment,
 } from '../../domain'
+import { chapterDisplayLabel } from '../../domain/assets'
 import {
 	attachToDraft,
 	consumeDraft,
@@ -284,7 +285,8 @@ async function prepareSessionTurn(
 			!source &&
 			tool.name !== 'art_paint' &&
 			tool.name !== 'art_inspect' &&
-			tool.name !== 'edit_scene'
+			tool.name !== 'edit_scene' &&
+			tool.name !== 'text_replace'
 		) {
 			return tool
 		}
@@ -320,48 +322,68 @@ async function prepareSessionTurn(
 				if (review && details?.workRevision !== undefined)
 					refreshSourceReview = review
 				toolSignal?.throwIfAborted()
-				if (tool.name === 'edit_scene' && result?.isError !== true) {
-					const id =
-						typeof details?.chapterId === 'string'
-							? details.chapterId
-							: isPlainRecord(params) && typeof params.chapterId === 'string'
-								? params.chapterId
-								: session.anchorKind === 'chapter'
-									? session.anchorId
-									: undefined
-					const chapter = id ? project.store.getChapter(workId, id) : undefined
-					if (chapter) {
-						const outcome = await publishChapter(
-							project,
-							chapter,
-							'text',
-							chapter.revision,
-							toolSignal,
+				const replaced = details?.chapterIds
+				const editedIds =
+					result?.isError === true
+						? []
+						: tool.name === 'text_replace' && Array.isArray(replaced)
+							? replaced.map(String)
+							: tool.name === 'edit_scene'
+								? [
+										typeof details?.chapterId === 'string'
+											? details.chapterId
+											: isPlainRecord(params) &&
+													typeof params.chapterId === 'string'
+												? params.chapterId
+												: session.anchorKind === 'chapter'
+													? session.anchorId
+													: '',
+									]
+								: []
+				const behind: string[] = []
+				let live = false
+				for (const id of editedIds) {
+					const chapter = project.store.getChapter(workId, id)
+					if (!chapter) continue
+					const outcome = await publishChapter(
+						project,
+						chapter,
+						'text',
+						chapter.revision,
+						toolSignal,
+					)
+					const { publication, changed } = outcome
+					if (!publication.published) continue
+					if (!changed) {
+						behind.push(
+							`${chapterDisplayLabel(project, workId, id)}：${outcome.problem ?? '还有制作没做完，做完会一起换上'}`,
 						)
-						const { publication, changed } = outcome
-						if (publication.published)
-							result.content.push({
-								type: 'text',
-								text: changed
-									? '游玩里已经是改后的样子。'
-									: `剧本已改，但游玩里还是旧版：${outcome.problem ?? '这一章还有制作没做完，做完会一起换上'}。`,
-							})
-						if (changed) {
-							republished.add(chapter.chapterId)
-							ctx.publishWorkEvent(workId, {
-								type: 'chapter.changed',
-								payload: {
-									workId,
-									chapterId: chapter.chapterId,
-									revision: String(chapter.revision),
-									chapterRevision: chapter.revision,
-									publicationId: publication.publicationId,
-									reason: 'republish',
-								},
-							})
-						}
+						continue
 					}
+					live = true
+					republished.add(chapter.chapterId)
+					ctx.publishWorkEvent(workId, {
+						type: 'chapter.changed',
+						payload: {
+							workId,
+							chapterId: chapter.chapterId,
+							revision: String(chapter.revision),
+							chapterRevision: chapter.revision,
+							publicationId: publication.publicationId,
+							reason: 'republish',
+						},
+					})
 				}
+				if (behind.length)
+					result.content.push({
+						type: 'text',
+						text: `剧本已改，但游玩里还是旧版。${behind.join('；')}。`,
+					})
+				else if (live)
+					result.content.push({
+						type: 'text',
+						text: '游玩里已经是改后的样子。',
+					})
 				const assetId =
 					typeof details?.assetId === 'string'
 						? details.assetId

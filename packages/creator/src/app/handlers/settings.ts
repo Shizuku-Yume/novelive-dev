@@ -50,6 +50,7 @@ const toolDescriptions: Record<string, string> = {
 	art_paint: '生成立绘、背景与剧情插图。',
 	art_inspect: '对照设定与画风验收画面。',
 	edit_scene: '修改单场台词、动作与调度。',
+	text_replace: '在剧本和设定里统一换掉一个称呼或用词。',
 	review_submit: '提交本轮审稿意见与结论。',
 	review_return_to_writer: '将未通过的剧本退回编剧返修。',
 	rules_list: '读取当前适用的创作规则。',

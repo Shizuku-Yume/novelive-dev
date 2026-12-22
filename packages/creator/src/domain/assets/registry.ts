@@ -82,6 +82,20 @@ export function withStature<T extends AssetRegistry['entries'][number]>(
 	})
 }
 
+/** 名牌跟着当前设定走；没有建设定的路人沿用发布时的名字。 */
+export function withNames(
+	published: Readonly<Record<string, string>>,
+	characters: readonly Character[],
+): Record<string, string> {
+	const current = new Map(characters.map((c) => [c.id, c.name]))
+	return Object.fromEntries(
+		Object.entries(published).map(([id, name]) => [
+			id,
+			current.get(id) ?? name,
+		]),
+	)
+}
+
 export async function resolveInheritedAssetRegistry(
 	project: AssetRegistryReader,
 	scope: ProjectScope,
