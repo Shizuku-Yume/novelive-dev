@@ -1,0 +1,86 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { buffer } from 'node:stream/consumers'
+import { expect, test } from '@playwright/test'
+import { textSse } from '../fixtures/kernel-sse'
+import { callCreator, publishV8Chapter } from './support/project'
+import { configureCrew, onStudio } from './support/studio'
+
+test('走进故事：自己写的人开场，说话后故事接着走，回头另走一条，退出后能接上', async () => {
+	await onStudio(test.info(), async (page, { workId }) => {
+		await publishV8Chapter(page, workId)
+		const { bible } = await callCreator(page, 'bibleAssets.list', { workId })
+		const alice = bible.character[0].name
+		const turns: string[] = []
+		const replies = [
+			`${alice}：「你是谁？」\n#时地 夜 · 码头\n#记 ${alice}见到了我\n#可以 我叫小林|（后退一步）|你又是谁`,
+			`${alice}：「小林，跟我来。」\n#得 提灯：她递给我的\n#可以 好|不去|（点头）`,
+			`${alice}：「那就算了。」\n#可以 等等|再见|（转身）`,
+		]
+		const server = createServer(async (req, res) => {
+			const body = (await buffer(req)).toString()
+			const turn = body.includes('#可以')
+			if (turn) turns.push(body)
+			const text = turn ? replies.shift() : '无'
+			res
+				.writeHead(text ? 200 : 500, { 'content-type': 'text/event-stream' })
+				.end(text && (await textSse(text).text()))
+		})
+		server.listen(0, '127.0.0.1')
+		await once(server, 'listening')
+		try {
+			const address = server.address()
+			if (!address || typeof address === 'string')
+				throw new Error('离线模型未启动')
+			await configureCrew(page, `http://127.0.0.1:${address.port}`)
+			await page.getByRole('button', { name: '进入故事' }).click()
+			await page.getByRole('radio', { name: '自己写一个' }).click()
+			await page.getByRole('textbox', { name: '名字' }).fill('小林')
+			await page.getByTestId('story-scene').first().click()
+
+			const line = page.getByTestId('story-line')
+			const options = page.getByTestId('story-options')
+			const input = page.getByRole('textbox', { name: '说话或行动' })
+			// 一直往下点，直到轮到我。
+			const listen = () =>
+				expect(async () => {
+					if (!(await options.isVisible())) await line.click()
+					await expect(options).toBeVisible({ timeout: 300 })
+				}).toPass()
+			await listen()
+			// 原作播完了，也总有一个能点的去处。
+			await options.getByRole('button', { name: '先看看，让事情继续' }).click()
+			await expect(line).toContainText('你是谁？')
+			await listen()
+			await options.getByRole('button', { name: '我叫小林' }).click()
+			await expect(line).toContainText('小林，跟我来。')
+			await listen()
+			expect(turns[1]).toContain('我叫小林')
+
+			await page.getByRole('button', { name: '回看与现状' }).click()
+			const panel = page.getByTestId('story-panel')
+			await panel.getByText('我', { exact: true }).click()
+			await expect(panel).toContainText('提灯')
+			await panel.getByText('回看', { exact: true }).click()
+			await panel.getByRole('button', { name: /你是谁？/ }).click()
+			await expect(line).toContainText('你是谁？')
+			await listen()
+			await input.fill('（转身就走）')
+			await input.press('Enter')
+			await expect(line).toContainText('那就算了。')
+			await listen()
+			// 另走一条时，被退掉的那段不能再影响后面。
+			expect(turns[2]).not.toContain('跟我来')
+			expect(turns[2]).not.toContain('提灯：')
+
+			await page.getByRole('button', { name: '换个开局' }).click()
+			await page.getByTestId('story-resume').click()
+			await expect(line).toContainText('那就算了。')
+			const { runs } = await callCreator(page, 'story.runs', { workId })
+			expect(runs).toHaveLength(2)
+			expect(turns).toHaveLength(3)
+		} finally {
+			server.close()
+		}
+	})
+})

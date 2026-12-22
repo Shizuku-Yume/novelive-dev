@@ -379,6 +379,17 @@ export function PlayView({
 									<span>{next.title}</span>
 								</Button>
 							)}
+							{(play.diverged || play.finished) &&
+								!next &&
+								!play.run.state.choices.length && (
+									<Button
+										variant="unstyled"
+										className={s.option}
+										onClick={() => say('')}
+									>
+										<span>{t('先看看，让事情继续')}</span>
+									</Button>
+								)}
 							{play.run.state.choices.map((choice) => (
 								<div key={choice} className={s.choice}>
 									<Button
