@@ -70,7 +70,7 @@ export async function pictureServer(page: Page) {
 				if (
 					config.fail > 0 ||
 					(config.rejectBackground &&
-						raw.includes('Draw a location base background.'))
+						raw.includes('Draw a location base background'))
 				) {
 					if (config.fail > 0) config.fail--
 					res.writeHead(400, { 'content-type': 'application/json' }).end(

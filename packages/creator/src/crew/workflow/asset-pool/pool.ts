@@ -29,7 +29,6 @@ import {
 } from './types'
 
 const targetLock = (workId: string, id: string) => `image-asset:${workId}:${id}`
-const chainLock = (workId: string, id: string) => `image-chain:${workId}:${id}`
 
 export class ConcurrentAssetPool {
 	private readonly defaultConcurrency: number
@@ -78,22 +77,19 @@ export class ConcurrentAssetPool {
 				'conflict',
 				'这张画面已在绘制中，请勿重复发起。',
 			)
-		return project.locks.withLocks(
-			[target, chainLock(workId, baseAssetId ?? assetId)],
-			async () => {
-				signal?.throwIfAborted()
-				if (
-					baseAssetId &&
-					unverifiedImageRequests(project, workId).has(baseAssetId)
+		return project.locks.withLock(target, async () => {
+			signal?.throwIfAborted()
+			if (
+				baseAssetId &&
+				unverifiedImageRequests(project, workId).has(baseAssetId)
+			)
+				throw new DomainProjectError(
+					'conflict',
+					'基准图还没有结果，暂时不能画差分。',
 				)
-					throw new DomainProjectError(
-						'conflict',
-						'基准图还没有结果，暂时不能画差分。',
-					)
-				await this.configure()
-				return this.sharedPool.run(AsyncLocalStorage.bind(draw), { signal })
-			},
-		)
+			await this.configure()
+			return this.sharedPool.run(AsyncLocalStorage.bind(draw), { signal })
+		})
 	}
 
 	async runBatch(
@@ -288,12 +284,8 @@ export class ConcurrentAssetPool {
 				})
 			}
 
-			// 同一基准的差分先排队，再占共享槽。独立造型和同章插画各自持有会话对。
-			return project.locks
-				.withLock(chainLock(workId, task.baseAssetId ?? task.assetId), () =>
-					runInPool(task, assetLabel),
-				)
-				.then(settle)
+			// 基准图定稿后，它的差分一起画；画的途中换了基准图，采用时会判过期。
+			return runInPool(task, assetLabel).then(settle)
 		}
 
 		const runInPool = async (

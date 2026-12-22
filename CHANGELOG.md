@@ -20,6 +20,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Original illustrations are screened a page at a time.
 - While one chapter's pictures are being drawn, the writer already starts the next chapter.
 - When scene source ranges overlap or a passage is missing from the first draft, the app aligns the ranges and asks the writer only for the missing passage.
+- A character's expressions are drawn at the same time instead of one after another, and are no longer sent back for tiny differences from the base portrait.
 - Main characters can be approved all at once. Approving one look moves on to the next.
 
 #### Fewer stops over small things
@@ -70,6 +71,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 原书插图按页成批筛选。
 - 上一章还在画图时，编剧就开始写下一章。
 - 初稿的场次段号有重叠时由程序对齐，漏写一段时只补这一段，不再整章重写。
+- 同一角色的各个表情同时画，不再一张等一张；和基准立绘的细微出入也不再被退回。
 - 主要角色可以一次全部采用；采用一套后自动跳到下一套。
 
 #### 小问题不再叫停制作
