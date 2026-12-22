@@ -10,6 +10,7 @@ import {
 } from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
 import {
+	castAfter,
 	formatScript,
 	prepareStageEdit,
 	type Scene,
@@ -45,6 +46,20 @@ import {
 	workScope,
 } from './helpers'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
+
+/** 从上一场一直站到这场结束，本场却没台词也没指令的人：多半是忘了退场。 */
+function lingering({ lines }: Scene, cast: ReadonlySet<string>) {
+	const active = new Set(
+		lines.flatMap((line) =>
+			line.type === 'text'
+				? (line.speaker ?? [])
+				: line.type === 'action'
+					? Object.values(line.args).map((arg) => String(arg).split('/')[0])
+					: [],
+		),
+	)
+	return [...cast].filter((id) => !active.has(id))
+}
 
 /** 台词不少、却从头到尾没换过表情的说话人。 */
 function expressionless({ lines }: Scene) {
@@ -340,6 +355,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 			let sceneUpdated = false
 			let clearedDirectives = 0
 			let flat: string[] = []
+			let idle: string[] = []
 			if (merged.directives.length > 0 || params.replaceScene === true) {
 				const ref = {
 					volumeId: ctx.volumeId,
@@ -404,9 +420,19 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							nextScene,
 							[...assets.values()],
 						)
-						flat = expressionless(arranged).map(
-							(id) => bible.character.find((c) => c.id === id)?.name ?? id,
-						)
+						const nameOf = (id: string) =>
+							bible.character.find((c) => c.id === id)?.name ?? id
+						flat = expressionless(arranged).map(nameOf)
+						idle = lingering(
+							arranged,
+							castAfter(
+								[
+									...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
+									arranged,
+								],
+								[...assets.values()],
+							),
+						).map(nameOf)
 						const formatted = formatScript([arranged])
 						signal?.throwIfAborted()
 						await saveSceneScript(ctx.project, {
@@ -523,6 +549,9 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
 				flat.length > 0
 					? `${flat.join('、')} 在本场台词不少，却始终是常态。情绪有起伏就重排本场，补上表情；确实平淡可以不改。`
+					: '',
+				idle.length > 0
+					? `${idle.join('、')} 从上一场留在台上，本场没有台词也没有动作。剧情里已经离开的，在本场开头补一条 hide；还在场就不用改。`
 					: '',
 			]
 				.filter(Boolean)

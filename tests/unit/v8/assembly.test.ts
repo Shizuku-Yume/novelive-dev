@@ -366,6 +366,8 @@ describe('real contract assembly', () => {
 				'session.delta',
 				'asset.changed',
 				'crew.alert',
+				'story.view',
+				'story.step',
 			].sort(),
 		)
 	})

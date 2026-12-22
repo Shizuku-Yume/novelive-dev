@@ -8,8 +8,19 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
+#### Step into the story
+
+- Any project with published chapters now has **Enter the story**. Pick a character from the book, or write your own, then choose the scene to start from.
+- The original plays first, told through your character's eyes. When it is your turn, keep the original line or say and do something else. You can also cut in at any moment.
+- Once you leave the original, the model plays everyone else and the world. It keeps track of the time and place, who is present, what each person thinks of you, what you carry and what has happened.
+- Go back to any line and take another path. The storyline you left is kept, and you can return to it later.
+- It uses the writer's model and your existing artwork, so there is nothing extra to set up.
+
 #### Say it and it's done
 
+- Tell the producer "chapter one is fine, carry on", "the second one" or "too gray, redo it", and it confirms or returns the waiting card for you. It can only answer cards that were already there when you spoke.
+- Ask the producer to restage a whole chapter. The lines stay as they are; the director rearranges backgrounds, positions, expressions and outfits, and missing pictures are drawn.
+- The director changes expressions with the mood, uses night versions for night scenes, and switches portraits when someone changes clothes.
 - Pictures drawn during a conversation now appear in it, next to the one in use. Select **Use this image**, or just tell the producer "use this one".
 - When you ask for a change, the conversation shows what changed: old and new lines, character settings field by field, and a link to that scene in the script.
 - The producer knows your chapter titles and character names, so "the second chapter" means the one you see.
@@ -86,8 +97,19 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### 简体中文
 
+#### 走进故事
+
+- 有已发布章节的工程都多了**进入故事**。选一个书里的人物，或者自己写一个，再挑从哪一场开始。
+- 先照原作播放，用你扮演的人的眼睛看。轮到你时，可以照原作说，也可以说别的、做别的；中途随时能插话。
+- 和原作岔开后，模型来演其他所有人和这个世界，并记得时间地点、谁在场、每个人怎么看你、你带着什么、发生过什么。
+- 可以回到任意一句，另走一条。原来那条会留着，以后还能接着走。
+- 用的是编剧的模型和已有的画面，不用另外配置。
+
 #### 说一句就办成
 
+- 跟制片说“第一章没问题，接着做”“就第二张”“太灰了，重画”，它会替你把等着的那张卡确认或退回。只能点你说这句话之前就有的卡。
+- 可以让制片把整章演出重排一遍。台词不动，由导演重新安排背景、站位、表情和换装，缺的图会补画。
+- 导演会让表情跟着情绪变，夜戏用夜景，换了衣服就换立绘。
 - 对话里画的图直接显示在对话中，旁边放着正在用的那张。点**采用这张**，或者跟制片说一声“就用这张”。
 - 让制片改东西后，对话里直接摆出改了什么：台词新旧对照、设定逐项对照，并能一键去剧本看那一场。
 - 制片认得章节标题和角色名字，“第二章”就是你看到的第二章。

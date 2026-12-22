@@ -5,7 +5,7 @@ import {
 	type ResolvedBible,
 	resolveInheritedBible,
 } from '../../../domain/bible'
-import type { DomainProject } from '../../../domain/project'
+import type { AssetRecord, DomainProject } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
 import { buildWriterDraftContext } from '../../roles'
 import { mentions } from '../../tools'
@@ -120,6 +120,54 @@ export async function mainVisualBrief(
 	)
 }
 
+/** 素材编号看不出画了什么：带上名字；背景、CG 和造型再带一句画面。 */
+function assetText(id: string, asset: AssetRecord | undefined) {
+	const { name, description } = asset?.metadata ?? {}
+	const pictured =
+		typeof description === 'string' && asset?.kind !== 'expression'
+			? description.slice(0, 60)
+			: ''
+	const about = [name, pictured].filter(Boolean).join('：')
+	return about ? `${id}（${about}）` : id
+}
+
+/** 前几章演完时各人穿的造型和所在的地方，接着排才不会穿帮。 */
+async function lastLooks(project: DomainProject, ref: ChapterRef) {
+	const chapters = project.store.listChapters(ref.workId)
+	const at = chapters.findIndex((c) => c.chapterId === ref.chapterId)
+	const outfits = new Map<string, string>()
+	let background = ''
+	for (const { chapterId, volumeId } of chapters.slice(
+		Math.max(0, at - 3),
+		at,
+	)) {
+		const { scenes } = await readChapterScripts(project, {
+			workId: ref.workId,
+			volumeId,
+			chapterId,
+		})
+		for (const line of scenes.flatMap((s) =>
+			s.parsed.flatMap((p) => p.lines),
+		)) {
+			if (line.type !== 'action') continue
+			const asset = String(line.args.asset ?? '')
+			if (line.name === 'bg') background = asset
+			if (['show', 'face', 'costume'].includes(line.name)) {
+				const [character, outfit] = asset.split('/')
+				if (outfit) outfits.set(character, outfit)
+			}
+		}
+	}
+	if (!outfits.size && !background) return
+	return [
+		'### 上一章结束时（没写换装就沿用，时间按本章剧情走）',
+		background && `背景：${background}`,
+		`造型：${[...outfits].map(([id, outfit]) => `${id} 穿 ${outfit}`).join('；')}`,
+	]
+		.filter(Boolean)
+		.join('\n')
+}
+
 /** 导演：现稿、可用素材、角色造型与地点。 */
 export async function directBrief(project: DomainProject, ref: ChapterRef) {
 	const scope = {
@@ -127,22 +175,26 @@ export async function directBrief(project: DomainProject, ref: ChapterRef) {
 		volumeId: ref.volumeId,
 		workId: ref.workId,
 	} as const
-	const [bible, { registry }, script] = await Promise.all([
+	const [bible, { registry }, script, looks] = await Promise.all([
 		resolveInheritedBible(project, scope),
 		resolveInheritedAssetRegistry(project, scope),
 		chapterScriptText(project, ref),
+		lastLooks(project, ref),
 	])
-	const known = new Set(registry.entries.map((e) => e.id))
+	const known = new Map<string, AssetRecord | undefined>(
+		registry.entries.map((e) => [e.id, undefined]),
+	)
 	for (const asset of project.store.listAssets(ref.workId))
-		known.add(asset.assetId)
+		known.set(asset.assetId, asset)
 	return join(
 		bible.character.length > 0 &&
 			`### 角色\n${bible.character.map(characterText).join('\n')}`,
 		bible.location.length > 0 &&
 			`### 地点\n${bible.location.map(locationText).join('\n')}`,
 		known.size > 0
-			? `### 已登记素材（优先复用）\n${[...known].join('\n')}`
+			? `### 已登记素材（优先复用）\n${[...known].map(([id, asset]) => assetText(id, asset)).join('\n')}`
 			: '### 已登记素材\n暂无，本章用到的背景、立绘与 CG 都要列进新素材。',
+		looks,
 		script,
 	)
 }

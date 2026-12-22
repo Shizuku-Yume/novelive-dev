@@ -16,6 +16,8 @@ type Report = (
 ) => void
 type Sprite = { character: string; costume: string; assetId: string }
 type Stage = {
+	/** 正盖着一张 CG。 */
+	cg?: boolean
 	cast: Map<Slot, Sprite>
 	location?: string
 	relocations?: Map<StageAction, Slot[]>
@@ -171,7 +173,8 @@ function compileAction(
 			break
 		}
 		case 'cg':
-			if (input !== 'none') resolve(input, ['cg'])
+			stage.cg = input !== 'none'
+			if (stage.cg) resolve(input, ['cg'])
 			break
 		case 'fg':
 			if (input !== 'none') resolve(input)
@@ -242,11 +245,25 @@ function compileScene(
 	const beats: Beat[] = []
 	let actions: CompiledAction[] = []
 	let seenBg = false
+	// 上一场的 CG 还盖着，本场也没写怎么收：开始摆背景或立绘时随之退出。
+	let carried =
+		stage.cg && !scene.lines.some((l) => l.type === 'action' && l.name === 'cg')
 	for (const line of scene.lines) {
 		if (line.type === 'action') {
 			const prevLocation = stage.location
 			const compiled = compileAction(line, stage, find, report)
 			actions.push(compiled)
+			if (carried && (line.name === 'bg' || line.name === 'show')) {
+				carried = stage.cg = false
+				actions.push({
+					type: 'action',
+					line: line.line,
+					col: line.col,
+					name: 'cg',
+					args: { asset: 'none', transition: 'none', duration: 0 },
+					assets: [],
+				})
+			}
 			// 换地点清场：本场首个合法 `@bg` 指向与上一场不同的 location 时，
 			// 当前舞台上的立绘随背景一起退场（见 work-format「槽位规则」）。
 			if (line.name === 'bg' && !seenBg && compiled.assets.length > 0) {
@@ -296,6 +313,15 @@ function compileScene(
 	}
 	if (actions.length) beats.push({ actions, advance: { kind: 'auto' } })
 	return { scene, beats }
+}
+
+/** 演完这几场后还站在台上的人。 */
+export function castAfter(scenes: readonly Scene[], assets: readonly Asset[]) {
+	const stage: Stage = { cast: new Map() }
+	const find = lookup(assets)
+	for (const scene of scenes)
+		compileScene(scene, stage, find, undefined, () => {})
+	return new Set([...stage.cast.values()].map((s) => s.character))
 }
 
 // Validate only the stage track, with the same cross-scene cast and background

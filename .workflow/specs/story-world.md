@@ -1,7 +1,7 @@
 # 把做完的小说变成可以互动的世界
 
 **Status:** in progress
-**Priority:** medium
+**Priority:** normal
 
 ## What this is for
 
