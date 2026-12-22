@@ -31,6 +31,8 @@ export interface Beat {
 	/** 只有照原作播出的句子才有：读完它之后该播哪一拍。 */
 	cursor?: Cursor
 	lineId?: string
+	/** 玩家让画下的这一幕。 */
+	picture?: string
 	chapterId: string
 }
 

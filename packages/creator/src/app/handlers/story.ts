@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { projectFiles } from '@novelive/format/model'
+import sharp from 'sharp'
 import type { StoryRole } from '../../contract/story'
+import { compileArtPrompt } from '../../crew/tools'
 import type { DomainProject } from '../../domain/project'
 import { DomainProjectError } from '../../domain/project'
 import { preferences } from '../../domain/settings'
@@ -7,7 +10,9 @@ import {
 	describeStory,
 	hooksPrompt,
 	listRuns,
+	parsePicture,
 	parseStoryLine,
+	picturePrompt,
 	readRun,
 	readStory,
 	removeRun,
@@ -141,13 +146,16 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						return path ? [{ ...asset, path }] : []
 					}),
 				)
+				const pictures = await Promise.all(
+					(await shelf.pictures()).map((id) => pictureOf(shelf, id)),
+				)
 				return {
 					...describeStory(
 						source,
 						(id) => project.store.getChapter(ref.workId, id)?.title ?? '',
 						hooks,
 					),
-					assets: assets.flat(),
+					assets: [...assets.flat(), ...pictures.flat()],
 				}
 			}),
 		)
@@ -321,6 +329,106 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						signal,
 					})
 					return { steps }
+				}),
+		)
+
+		const pictureOf = async (shelf: StoryShelf, id: string) => {
+			const path = await ctx.copyProjectImageToCache(
+				shelf,
+				shelf.pictureFile(id),
+			)
+			return path ? [{ id, kind: 'cg' as const, path }] : []
+		}
+		registry.register(
+			'story.paint',
+			({ role, beats, now, looks, ...input }, signal) =>
+				ctx.runWrapped(async () => {
+					if (!ctx.deps.drawPicture)
+						throw new DomainProjectError('not_found', '还没有配置图片模型。')
+					using opened = await open(input)
+					const { project, ref, shelf } = opened
+					const { world, assets } = await readStory(project, ref)
+					const byId = new Map(assets.map((a) => [a.id, a]))
+					const cast = world.bible.character.flatMap((c) => {
+						const look = looks.find((id) => id.split('/')[0] === c.id)
+						return look ? [{ id: c.id, name: c.name, look, card: c }] : []
+					})
+					const scenery = byId.get(now.background ?? '')
+					let reply = ''
+					await ask(opened, `story-paint:${ref.workId}`, {
+						systemPrompt: '你为视觉小说构思插图，只输出要求的几行。',
+						messages: [
+							{
+								role: 'user',
+								content: picturePrompt(
+									role,
+									beats,
+									now,
+									scenery?.description ?? '',
+									cast,
+								),
+							},
+						],
+						onLine: (line) => {
+							reply += `${line}\n`
+						},
+						signal,
+					})
+					const { people, ...slots } = parsePicture(reply)
+					if (!slots.subject)
+						throw new DomainProjectError(
+							'conflict',
+							'没想好这一幕怎么画，请再试一次。',
+						)
+					const drawn = cast.filter((c) => people.includes(c.id)).slice(0, 3)
+					// 现成的插画最能说明这部作品怎么画；没有就看眼前的场景。
+					const sample = assets.find((a) => a.kind === 'cg') ?? scenery
+					const wanted = [
+						{ asset: sample, role: 'style', label: 'style reference' },
+						{
+							asset: scenery === sample ? undefined : scenery,
+							role: 'location',
+							label: 'place where this happens',
+						},
+						...drawn.map((c) => ({
+							asset: byId.get(c.look),
+							role: 'identity' as const,
+							label: `design of ${c.name}`,
+						})),
+					] as const
+					const references = await Promise.all(
+						wanted.flatMap(({ asset, role, label }) =>
+							asset
+								? [
+										project.readFile(asset.filePath).then((bytes) => ({
+											path: asset.filePath,
+											role,
+											label,
+											bytes,
+										})),
+									]
+								: [],
+						),
+					)
+					const bytes = await ctx.deps.drawPicture(project, ref.workId, {
+						prompt: compileArtPrompt({
+							kind: 'cg',
+							description: slots.subject,
+							style: world.bible.style.map((x) => x.description).join('\n'),
+							slots,
+							references,
+							characters: drawn.map((c) => c.card),
+						}),
+						references: references.map((r) => r.bytes),
+						signal: signal ?? new AbortController().signal,
+					})
+					const id = `story-${randomUUID()}`
+					await shelf.savePicture(
+						id,
+						await sharp(bytes).webp({ quality: 90 }).toBuffer(),
+					)
+					const [picture] = await pictureOf(shelf, id)
+					return picture
 				}),
 		)
 

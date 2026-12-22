@@ -726,6 +726,10 @@
 	white-space: nowrap;
 }
 
+.picture {
+	margin: var(--space-1) var(--space-3) var(--space-3);
+}
+
 .fork {
 	display: flex;
 	align-items: center;

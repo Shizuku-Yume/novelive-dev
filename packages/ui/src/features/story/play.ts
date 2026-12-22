@@ -30,6 +30,7 @@ const t = scoped('story')
 export type Note =
 	| { kind: 'warmer' | 'colder'; characterId: string }
 	| { kind: 'gain' | 'lose'; name: string }
+	| { kind: 'picture' }
 
 export interface Gesture {
 	characterId: string
@@ -47,6 +48,8 @@ interface PlayOptions {
 		gestures: Gesture[],
 	) => void
 	note: (note: Note) => void
+	/** 新画好的插图，之后按编号就能取到。 */
+	picture: (asset: StoryWorld['assets'][number]) => void
 	failed: (error: unknown) => void
 }
 
@@ -86,6 +89,7 @@ export class Play {
 	/** 模型正在写，而写好的都已经看完。 */
 	waiting = false
 	busy = false
+	painting = false
 	error: unknown
 	/** 原作播完了。 */
 	finished = false
@@ -139,6 +143,7 @@ export class Play {
 	/** 点一下：下一句。 */
 	async advance() {
 		if (this.turn || this.closed || this.stepping || this.error) return
+		this.putAway()
 		this.stepping = true
 		try {
 			if (this.diverged) this.perform()
@@ -352,6 +357,7 @@ export class Play {
 		this.request?.cancel()
 		this.queue = []
 		this.error = undefined
+		this.putAway()
 		if (!state.anchor) {
 			state.anchor = {
 				chapterId: state.cursor.chapterId,
@@ -610,6 +616,56 @@ export class Play {
 		}
 	}
 
+	// —— 插图 ——
+
+	/** 画下眼前这一幕；画着的时候照样往下玩。 */
+	async paint() {
+		const { run } = this
+		const beat = run.state.beats.at(-1)
+		if (!beat || this.painting) return
+		this.painting = true
+		this.o.changed()
+		const me = run.role.characterId
+		const portrait = me && this.portraitOf(me)
+		const looks = onStage(run.state.stage).map((c) => c.assetId)
+		try {
+			const picture = await api.paint({
+				...this.o.work,
+				role: run.role,
+				beats: run.state.beats.slice(-12).map(({ me, name, text }) => ({
+					...(me ? { me } : {}),
+					...(name ? { name } : {}),
+					text,
+				})),
+				now: told(run, this.nameOf).now,
+				looks:
+					portrait && !looks.some((id) => id.startsWith(`${me}/`))
+						? [...looks, portrait]
+						: looks,
+			})
+			this.o.picture(picture)
+			beat.picture = picture.id
+			if (this.run === run && this.current === beat && !this.closed) {
+				run.state.stage.cg = picture.id
+				this.draw([fade('bg')])
+			} else this.o.note({ kind: 'picture' })
+			this.save(run)
+		} catch (error) {
+			if (!this.closed) this.o.failed(error)
+		} finally {
+			this.painting = false
+			this.o.changed()
+		}
+	}
+
+	/** 看完画，往下走时收起来。 */
+	private putAway() {
+		const { stage } = this.state
+		if (!stage.cg?.startsWith('story-')) return
+		stage.cg = null
+		this.o.show(stage, [fade('bg')], [])
+	}
+
 	// —— 公共 ——
 
 	private listen(actions: CompiledAction[] = []) {
@@ -628,24 +684,24 @@ export class Play {
 		this.o.show(this.state.stage, [], [])
 	}
 
-	save() {
-		const { beats } = this.state
+	save(run = this.run) {
+		const { beats, start, anchor } = run.state
 		if (!beats.length) return
 		void api
 			.save(this.o.work, {
-				runId: this.run.runId,
-				role: this.run.role,
+				runId: run.runId,
+				role: run.role,
 				title:
 					this.o.world.chapters
 						.flatMap((c) => c.scenes)
-						.find((s) => s.sceneId === this.state.start.sceneId)?.title ?? '',
+						.find((s) => s.sceneId === start.sceneId)?.title ?? '',
 				last: (
-					(this.diverged && beats.findLast((b) => b.me)?.text) ||
+					(anchor && beats.findLast((b) => b.me)?.text) ||
 					beats[beats.length - 1].text
 				).slice(0, 80),
-				diverged: this.diverged,
+				diverged: !!anchor,
 				updatedAt: Date.now(),
-				state: this.state,
+				state: run.state,
 			} satisfies StoryRun)
 			.catch(this.o.failed)
 	}

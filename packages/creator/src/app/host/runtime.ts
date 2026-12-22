@@ -47,6 +47,7 @@ import {
 } from './crew-bridge'
 import { createEditorSessionManager } from './editor'
 import { registerHostHandlers } from './modules'
+import { createPictureRenderer } from './picture'
 import type {
 	CreatorRuntime,
 	CreatorRuntimeOptions,
@@ -243,6 +244,7 @@ export function createCreatorRuntime(
 		writerCatalog: config,
 		readWriterConfig: () => config.resolveWriterDefaults(),
 		resolveModel: createCrewModelResolver(config),
+		drawPicture: createPictureRenderer(config, strictReplayOptions),
 		...(replayFetch ? { fetch: replayFetch } : {}),
 		toolContextFactory: createCrewToolContextFactory({
 			listStyles: createCrewStyleReader(styleStore, cacheDir),

@@ -28,5 +28,17 @@ export async function listRuns(shelf: StoryShelf): Promise<StoryRunHead[]> {
 export const saveRun = (shelf: StoryShelf, run: StoryRun) =>
 	shelf.write(file(run.runId), run)
 
-export const removeRun = (shelf: StoryShelf, runId: string) =>
-	shelf.remove(file(runId))
+/** 删掉一条走法；只有它用到的插图一起删，岔出去的别的线还在用的留下。 */
+export async function removeRun(shelf: StoryShelf, runId: string) {
+	await shelf.remove(file(runId))
+	const pictures = await shelf.pictures()
+	if (!pictures.length) return
+	const left = await Promise.all(
+		(await listRuns(shelf)).map((run) =>
+			shelf.read(file(run.runId)).then(JSON.stringify),
+		),
+	)
+	for (const id of pictures)
+		if (!left.some((text) => text?.includes(id)))
+			await shelf.remove(`${id}.webp`)
+}

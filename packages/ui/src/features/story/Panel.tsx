@@ -8,6 +8,7 @@ import {
 	IconButton,
 	ProgressMeter,
 	SegmentedTabs,
+	ZoomTile,
 } from '../../kit'
 import { Portrait } from './Portrait'
 import type { Play } from './play'
@@ -51,6 +52,7 @@ export function Panel({
 	world,
 	runs,
 	portraitOf,
+	pictureOf,
 	onBack,
 	onSwitch,
 	onRemove,
@@ -62,6 +64,7 @@ export function Panel({
 	world: StoryWorld
 	runs: StoryRunHead[]
 	portraitOf: (id: string) => StoryWorld['assets'][number] | undefined
+	pictureOf: (id: string) => StoryWorld['assets'][number] | undefined
 	onBack: (index: number) => void
 	onSwitch: (runId: string) => void
 	onRemove: (runId: string) => void
@@ -121,6 +124,16 @@ export function Panel({
 								{beat.name && <strong>{beat.name}</strong>}
 								<span>{beat.text}</span>
 							</Button>
+							{beat.picture && pictureOf(beat.picture) && (
+								<ZoomTile
+									variant="scene"
+									className={s.picture}
+									src={window.novelive.resourceUrl(
+										pictureOf(beat.picture)?.path ?? '',
+									)}
+									alt={beat.text}
+								/>
+							)}
 						</li>
 					))}
 				</ol>

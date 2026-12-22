@@ -1,4 +1,4 @@
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { access, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { existing } from '../../fs-error'
 import { writeProjectFileAtomic } from '../project'
@@ -11,7 +11,7 @@ export class StoryShelf {
 	private readonly directory: string
 
 	constructor(
-		private readonly root: string,
+		readonly root: string,
 		workId: string,
 	) {
 		this.directory = `stories/${workId}`
@@ -31,6 +31,33 @@ export class StoryShelf {
 			JSON.stringify(value),
 			{ signal },
 		)
+	}
+
+	/** 玩家让画的插图：和走法放在一起，跟着作品走。 */
+	async savePicture(id: string, bytes: Uint8Array) {
+		await writeProjectFileAtomic(this.root, this.pictureFile(id), bytes)
+		return this.pictureFile(id)
+	}
+
+	pictureFile(id: string) {
+		return `${this.directory}/${id}.webp`
+	}
+
+	async pictures() {
+		return (await this.names()).flatMap((name) =>
+			/^story-[0-9a-f-]{36}\.webp$/.test(name) ? name.slice(0, -5) : [],
+		)
+	}
+
+	exists(path: string) {
+		return access(join(this.root, path)).then(
+			() => true,
+			() => false,
+		)
+	}
+
+	readFile(path: string) {
+		return readFile(join(this.root, path))
 	}
 
 	async names() {

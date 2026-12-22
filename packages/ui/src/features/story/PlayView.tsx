@@ -6,6 +6,7 @@ import {
 	ChevronDown,
 	ChevronsRight,
 	LogOut,
+	Paintbrush,
 	PanelRight,
 	PencilLine,
 	UserRound,
@@ -85,6 +86,7 @@ export function PlayView({
 	const [visible, setVisible] = useState(
 		() => localStorage.getItem(selfKey) !== 'hidden',
 	)
+	const [pictures, setPictures] = useState<StoryWorld['assets']>([])
 	const [seen, setSeen] = useState<StageState>()
 	const self = useRef(visible)
 	self.current = visible
@@ -150,6 +152,10 @@ export function PlayView({
 						() => live && setNotes((all) => all.filter((n) => n.id !== id)),
 						3600,
 					)
+				},
+				picture: (asset) => {
+					paths.set(asset.id, asset)
+					if (live) setPictures((all) => [...all, asset])
 				},
 				failed: fail,
 			})
@@ -238,6 +244,8 @@ export function PlayView({
 				return t('得到 {{name}}', { name: note.name })
 			case 'lose':
 				return t('失去 {{name}}', { name: note.name })
+			case 'picture':
+				return t('刚才那一幕画好了，在「回看」里')
 			case 'warmer':
 				return t('{{name}}对你多了几分好感', {
 					name: play?.nameOf(note.characterId),
@@ -318,6 +326,13 @@ export function PlayView({
 				)}
 				<IconButton
 					className={s.tool}
+					icon={Paintbrush}
+					label={t('画下这一幕')}
+					disabled={!beat || play?.waiting || play?.painting}
+					onClick={() => void play?.paint()}
+				/>
+				<IconButton
+					className={s.tool}
 					icon={PanelRight}
 					label={t('回看与现状')}
 					aria-expanded={panel}
@@ -334,6 +349,11 @@ export function PlayView({
 				/>
 			</header>
 			<div className={s.notes} aria-live="polite">
+				{play?.painting && (
+					<p>
+						<span className="ink-shimmer">{t('正在画这一幕…')}</span>
+					</p>
+				)}
 				{notes.map((note) => (
 					<p key={note.id}>{noteText(note)}</p>
 				))}
@@ -507,6 +527,9 @@ export function PlayView({
 					world={world}
 					runs={runs}
 					portraitOf={portraitOf}
+					pictureOf={(id) =>
+						[...pictures, ...world.assets].find((a) => a.id === id)
+					}
 					onBack={(index) => {
 						openPanel(false)
 						play.back(index)

@@ -36,6 +36,8 @@ export const api = {
 	},
 	save: (work: StoryWork, run: StoryRun) =>
 		window.novelive.call('story.save', { ...work, run }).promise,
+	paint: (input: CommandInput<'story.paint'>) =>
+		window.novelive.call('story.paint', input).promise,
 	remove: (work: StoryWork, runId: string) =>
 		window.novelive.call('story.remove', { ...work, runId }).promise,
 

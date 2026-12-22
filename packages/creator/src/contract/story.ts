@@ -52,6 +52,13 @@ const storyScene = obj({
 	heat: opt(int({ minimum: 1, maximum: 5 })),
 })
 
+const storyAsset = obj({
+	id: text,
+	kind: oneOf(['character', 'expression', 'location', 'variant', 'cg']),
+	path: text,
+	stature: opt(num({ minimum: 0 })),
+})
+
 const storyWorld = obj({
 	title: str(),
 	roles: arr(
@@ -66,14 +73,7 @@ const storyWorld = obj({
 		obj({ chapterId: entityId, title: str(), scenes: arr(storyScene) }),
 	),
 	places: arr(obj({ name: str(), about: str() })),
-	assets: arr(
-		obj({
-			id: text,
-			kind: oneOf(['character', 'expression', 'location', 'variant', 'cg']),
-			path: text,
-			stature: opt(num({ minimum: 0 })),
-		}),
-	),
+	assets: arr(storyAsset),
 })
 export type StoryWorld = Static<typeof storyWorld>
 
@@ -191,6 +191,18 @@ export const storyCommands = {
 			opening: opt(text),
 		}),
 		output: obj({ steps: count }),
+	},
+	/** 把眼下这一幕画成插图，留在这部作品的故事里。 */
+	'story.paint': {
+		input: obj({
+			...storyWork,
+			role: storyRole,
+			beats: arr(storyBeat),
+			now: storyNow,
+			/** 台上每个人正穿着的立绘。 */
+			looks: arr(text),
+		}),
+		output: storyAsset,
 	},
 	'story.runs': {
 		input: obj(storyWork),
