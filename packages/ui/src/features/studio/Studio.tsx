@@ -747,7 +747,13 @@ function BoardPage({
 											numberLabel: String(row.seq).padStart(2, '0'),
 											status: row.published
 												? states.published
-												: states[row.status],
+												: stopped && cut.has(row.chapterId)
+													? t('已中断')
+													: states[row.status],
+											statusTone:
+												stopped && cut.has(row.chapterId)
+													? 'danger'
+													: undefined,
 											excluded:
 												chapters.find((c) => c.chapterId === row.chapterId)
 													?.participatesInAdaptation === false,
@@ -771,7 +777,7 @@ function BoardPage({
 										? own.some((item) => !item.proposalId)
 											? t('需要处理')
 											: t('待确认')
-										: stopped && row.itemIds.length > 0 && t('已中断')
+										: undefined
 									const art = row.thumbnail
 									return (
 										<span className={s.columns}>

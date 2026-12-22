@@ -1332,7 +1332,7 @@ export function Timeline({
 			slot: !delta && (
 				<Waiting
 					{...{ workId, sessionId }}
-					since={entries.at(-1)?.createdAt ?? session.createdAt}
+					since={Math.max(entries.at(-1)?.createdAt ?? 0, session.updatedAt)}
 				/>
 			),
 		})

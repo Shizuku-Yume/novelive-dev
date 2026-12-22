@@ -141,7 +141,10 @@ interface ArtDirectDetails extends Omit<SceneDetails, 'sceneId'> {
 	>[]
 }
 
-/** 表情挂在没有立绘的造型上时改挂到已有造型，免得多画出一套不存在的衣服。 */
+/**
+ * 表情挂在没有立绘的造型上时改挂到已有造型，免得多画出一套不存在的衣服。
+ * 只有一套造型的角色，指令里写错造型编号也照这一套来。
+ */
 function rebaseExpressions(
 	params: SceneArgs,
 	assetIds: string[],
@@ -167,6 +170,13 @@ function rebaseExpressions(
 		if (!known.length || known.includes(outfit)) continue
 		const target = known.includes('default') ? 'default' : known[0]
 		renamed.set(id, `${character}/${target}/${face}`)
+	}
+	for (const { asset } of params.directives) {
+		const [character, outfit, face] = asset?.split('/') ?? []
+		if (!asset || !face || renamed.has(asset)) continue
+		const known = outfits(character)
+		if (known.length === 1 && known[0] !== outfit)
+			renamed.set(asset, `${character}/${known[0]}/${face}`)
 	}
 	const rename = <T extends string | undefined>(id: T) =>
 		(id && renamed.get(id)) || id

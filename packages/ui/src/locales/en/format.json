@@ -312,5 +312,15 @@
 	"黑白": "Monochrome",
 	"默认": "Default",
 	"未收到图片，服务商可能已经生成。再次发送可能重复计费。": "No image arrived. The provider may already have generated it and could charge again if you resend.",
-	"身高比例": "Relative height"
+	"身高比例": "Relative height",
+	"读原文": "Reading the source",
+	"定画风": "Setting the art style",
+	"等你试玩": "Waiting for your playtest",
+	"写剧本": "Writing the script",
+	"对照原文": "Checking against the source",
+	"排分镜": "Staging scenes",
+	"画图": "Painting",
+	"检查画面": "Inspecting artwork",
+	"发布本章": "Publishing this chapter",
+	"章末复核": "Reviewing the chapter ending"
 }

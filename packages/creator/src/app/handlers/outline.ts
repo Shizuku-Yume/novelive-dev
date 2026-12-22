@@ -106,8 +106,10 @@ function stages(
 						? playtest
 							? playtest.status === 'completed'
 							: Boolean(first?.published)
-						: matching.length > 0 &&
-							matching.every((p) => p.status === 'accepted'))
+						: // 造型确认过就往下走；后面新出场的人不把进度拉回来。
+							(stepId === 'characters' && visual?.status === 'completed') ||
+							(matching.length > 0 &&
+								matching.every((p) => p.status === 'accepted')))
 			const status = !applicable
 				? 'skipped'
 				: done

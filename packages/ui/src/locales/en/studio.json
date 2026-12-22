@@ -74,9 +74,6 @@
 	"素材出错": "Asset errors",
 	"完整作品设置": "All work settings",
 	"去制作队列": "Go to queue",
-	"发布本章": "Publishing this chapter",
-	"章末复核": "Reviewing the chapter ending",
-	"检查画面": "Inspecting artwork",
 	"本章审稿重复要求返修，但剧本没有变化。": "The reviewer requested changes again, but this chapter’s script hasn’t changed.",
 	"本章有待处理的舞台或画面返工。": "This chapter needs staging or artwork changes.",
 	"请在制片会话确认返工，应用修改后继续复审。": "Confirm the changes in the producer’s chat. Resume review once the changes are applied.",
@@ -87,12 +84,5 @@
 	"有一条回复中断了，已完成的内容会保留。": "A reply was interrupted. Finished work is kept.",
 	"{{count}} 张图没拿到结果，继续制作会重新画。": "Images without a result: {{count}}. Continue production to redraw them.",
 	"{{chapters}}停在半路，继续制作会接着做。": "{{chapters}} stopped partway. Continue production to pick up from there.",
-	"「{{title}}」": "“{{title}}” ",
-	"读原文": "Reading the source",
-	"定画风": "Setting the art style",
-	"等你试玩": "Waiting for your playtest",
-	"写剧本": "Writing the script",
-	"对照原文": "Checking against the source",
-	"排分镜": "Staging scenes",
-	"画图": "Painting"
+	"「{{title}}」": "“{{title}}” "
 }
