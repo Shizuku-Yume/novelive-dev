@@ -8,7 +8,11 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
-import { formatScript, prepareStageEdit } from '@novelive/format/script'
+import {
+	formatScript,
+	prepareStageEdit,
+	type Scene,
+} from '@novelive/format/script'
 import {
 	defineCrewTool,
 	sanitizeCardText,
@@ -40,6 +44,24 @@ import {
 	workScope,
 } from './helpers'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
+
+/** 台词不少、却从头到尾没换过表情的说话人。 */
+function expressionless({ lines }: Scene) {
+	const spoken = new Map<string, number>()
+	const expressive = new Set<string>()
+	for (const line of lines) {
+		if (line.type === 'text' && line.speaker)
+			spoken.set(line.speaker, (spoken.get(line.speaker) ?? 0) + 1)
+		if (line.type === 'action')
+			for (const arg of Object.values(line.args)) {
+				const [character, , expression] = String(arg).split('/')
+				if (expression && expression !== 'neutral') expressive.add(character)
+			}
+	}
+	return [...spoken].flatMap(([id, n]) =>
+		n >= 6 && !expressive.has(id) ? id : [],
+	)
+}
 
 const directiveItemSchema = obj({
 	afterLineId: str({
@@ -265,6 +287,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 
 			let sceneUpdated = false
 			let clearedDirectives = 0
+			let flat: string[] = []
 			if (merged.directives.length > 0 || params.replaceScene === true) {
 				const ref = {
 					volumeId: ctx.volumeId,
@@ -328,6 +351,9 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							index,
 							nextScene,
 							[...assets.values()],
+						)
+						flat = expressionless(arranged).map(
+							(id) => bible.character.find((c) => c.id === id)?.name ?? id,
 						)
 						const formatted = formatScript([arranged])
 						signal?.throwIfAborted()
@@ -443,6 +469,9 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					: `已校验 ${merged.directives.length} 条舞台指令；`,
 				`登记待绘制资产 ${plannedAssetIds.length} 项；`,
 				mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
+				flat.length > 0
+					? `${flat.join('、')} 在本场台词不少，却始终是常态。情绪有起伏就重排本场，补上表情；确实平淡可以不改。`
+					: '',
 			]
 				.filter(Boolean)
 				.join('')
