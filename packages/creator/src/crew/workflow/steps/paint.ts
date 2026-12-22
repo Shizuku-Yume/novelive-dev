@@ -165,6 +165,7 @@ export async function defaultPaintAsset(
 			.filter((entry) => entry.seq > sinceSeq)
 
 		let lastIssue: string | undefined
+		let failedVersion: string | undefined
 		for (let i = newEntries.length - 1; i >= 0; i--) {
 			const entry = newEntries[i]
 			if (entry.kind !== 'tool' || !isPlainRecord(entry.content.message)) {
@@ -235,6 +236,8 @@ export async function defaultPaintAsset(
 				}
 			}
 			lastIssue ??= paintReason(details)
+			if (typeof details.versionId === 'string')
+				failedVersion = details.versionId
 		}
 
 		// Fallback check: recover the actual new candidate if the tool response is absent.
@@ -272,6 +275,7 @@ export async function defaultPaintAsset(
 			ok: false,
 			errorMessage:
 				lastIssue ?? '原画师未生成有效的候选图像，请调整提示词后重试。',
+			...(failedVersion ? { versionId: failedVersion } : {}),
 		}
 	} catch (error) {
 		if (isAbortError(error, input.signal)) {

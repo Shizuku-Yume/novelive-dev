@@ -154,7 +154,7 @@ export function chaptersPage(
 			.filter((i) => i.chapterId === chapterId)
 			.map((i) => i.itemId)
 		const assets = db
-			.prepare(`SELECT r.asset_id,a.file_path,a.status,a.current_content_json,t.status AS attempt,t.candidate_id,t.supervisor_id,json_extract(t.input_ref,'$.skipInspection') skip
+			.prepare(`SELECT r.asset_id,a.file_path,a.kind,json_extract(a.metadata_json,'$.chapterId') home,a.status,a.current_content_json,t.status AS attempt,t.candidate_id,t.supervisor_id,json_extract(t.input_ref,'$.skipInspection') skip
  FROM (SELECT DISTINCT asset_id FROM chapter_asset_ref WHERE work_id=? AND chapter_id=? UNION SELECT asset_id FROM asset_attempt WHERE work_id=? AND chapter_id=?) r
  LEFT JOIN asset a ON a.work_id=? AND a.asset_id=r.asset_id
  LEFT JOIN asset_attempt t ON t.rowid=(SELECT rowid FROM asset_attempt WHERE work_id=a.work_id AND asset_id=a.asset_id ORDER BY created_at DESC,rowid DESC LIMIT 1)
@@ -175,9 +175,13 @@ export function chaptersPage(
 				if (a.attempt === 'adopted') inspect.done++
 			}
 		}
-		const pictures = assets
-			.filter((a) => a.current_content_json)
-			.map((a) => ({ assetId: String(a.asset_id), path: String(a.file_path) }))
+		const drawn = assets.filter(
+			(a) => a.current_content_json && a.status === 'drawn',
+		)
+		const face =
+			drawn.find((a) => a.kind === 'cg' && a.home === chapterId) ??
+			drawn.find((a) => a.kind === 'location') ??
+			drawn[0]
 		return {
 			chapter,
 			values: {
@@ -198,7 +202,10 @@ export function chaptersPage(
 				paint,
 				inspect,
 			},
-			pictures,
+			picture: face && {
+				assetId: String(face.asset_id),
+				path: String(face.file_path),
+			},
 		}
 	})
 	return {

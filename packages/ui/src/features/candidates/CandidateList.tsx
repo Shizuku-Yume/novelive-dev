@@ -140,6 +140,7 @@ export function CandidateActions({
 	adopt,
 	redraw,
 	disabled,
+	primary,
 }: {
 	workId: string
 	assetId: string
@@ -149,12 +150,15 @@ export function CandidateActions({
 	adopt?: (c: Candidate) => Promise<void>
 	redraw?: (c: Candidate) => void
 	disabled?: boolean
+	/** 这一页最该点的就是采用。 */
+	primary?: boolean
 }) {
 	const { t } = useTranslation('candidates')
 	const { run, busy } = useJob()
 	return (
 		<>
 			<Button
+				variant={primary ? 'primary' : 'secondary'}
 				disabled={
 					disabled ||
 					busy ||

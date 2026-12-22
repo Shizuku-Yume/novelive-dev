@@ -78,6 +78,8 @@ export type AssetPoolPaintOutcome =
 			invalidImage?: boolean
 			contentPolicyRevisionRequired?: boolean
 			errorMessage?: string
+			/** 画出来了但没过检查的那张，给创作者看。 */
+			versionId?: string
 	  }
 
 export interface AssetPoolInspectInput {

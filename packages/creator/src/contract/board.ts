@@ -76,7 +76,8 @@ const row = obj({
 	publicationId: opt(nonEmptyId),
 	placeholderCount: int(),
 	itemIds: arr(nonEmptyId),
-	thumbnails: arr(obj({ assetId: nonEmptyId, cachePath: nonEmptyId })),
+	/** 最能代表这一章的一张：本章的事件图，其次用到的地点。 */
+	thumbnail: opt(obj({ assetId: nonEmptyId, cachePath: nonEmptyId })),
 })
 export const boardCommands = {
 	'crew.chapters': {

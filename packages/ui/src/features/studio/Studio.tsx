@@ -419,7 +419,10 @@ function BoardPage({
 	// 停在确认点时没有可停的任务，也不能绕过确认重新开始。
 	const awaiting =
 		queued?.state === 'waiting_confirm' && !queued.activeTaskIds.length
-	const showProductionControl = !awaiting && (stop || stopped || preflight.ok)
+	const { total, published } = overview.totals
+	const finished = total > 0 && published === total
+	const showProductionControl =
+		!awaiting && (stop || stopped || (preflight.ok && !finished))
 	return (
 		<WorkbenchPage
 			title={heading}
@@ -684,16 +687,18 @@ function BoardPage({
 										{t('素材出错')}
 									</Button>
 								)}
-								<Button
-									icon={RotateCcw}
-									variant="ghost"
-									disabled={busy || !failed.length}
-									onClick={() =>
-										setDialog({ type: 'retry', title: t('批量重试'), failed })
-									}
-								>
-									{t('批量重试')}
-								</Button>
+								{failed.length > 0 && (
+									<Button
+										icon={RotateCcw}
+										variant="ghost"
+										disabled={busy}
+										onClick={() =>
+											setDialog({ type: 'retry', title: t('批量重试'), failed })
+										}
+									>
+										{t('批量重试')}
+									</Button>
+								)}
 								<SegmentedTabs
 									value={filter}
 									items={tabs}
@@ -735,7 +740,7 @@ function BoardPage({
 									const activity = [actor, actionLabel(step?.action)]
 										.filter(Boolean)
 										.join(' · ')
-									const art = row.thumbnails[0]
+									const art = row.thumbnail
 									return (
 										<span className={s.columns}>
 											<span className={s.flags}>

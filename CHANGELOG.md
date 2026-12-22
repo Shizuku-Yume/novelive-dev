@@ -26,6 +26,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Fewer stops over small things
 
 - The art supervisor only sends back images that are clearly wrong. Minor color or accessory differences are passed on to you as notes. Transparent backgrounds are checked by the app and are no longer misread as leftover background.
+- **Asset errors** now shows every drawing that was made but not used, with the reason beside it. Select **Use this image** to apply it on the spot. A drawing that failed the technical check also appears in the painter's conversation.
 - When a character look or key visual is still sent back after all retries, you get every candidate with the supervisor's notes and can pick one or ask for a redraw. Production used to stop there with nothing to choose.
 - Story bible entries are no longer refused because of how the model names their IDs, and an inspection with the image ID in the wrong field is accepted.
 - If the image service answers without an image, the request is sent once more automatically. Gateway errors and dropped connections are resent up to your **Image retries** setting instead of only once.
@@ -56,6 +57,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Smoother pictures
 
+- Each chapter on the board shows its own event illustration or location instead of the same picture. **Start production** disappears once every chapter is published.
 - Pictures fade in when they finish loading, and move slightly closer when you point at one you can open. Portraits stand on a soft stage light instead of flat gray.
 
 #### Talk to the characters
@@ -82,6 +84,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### 小问题不再叫停制作
 
 - 美术监修只退回明显画错的图，配饰、颜色的小偏差写成意见交给你。背景透不透明由程序检查，不会再被误看成残留背景。
+- **素材出错**页直接摆出画好但没用上的每一张图，旁边写明原因，点**采用这张**当场换上；技术检查没过的图也会出现在画师的会话里。
 - 角色造型或主视觉退满次数后，会把全部候选连同监修意见交给你，可以直接选一张，也可以退回重画。以前会停在那里，没有东西可选。
 - 设定条目不再因为编号写法被拒收；验收时把图片编号填错位置也能识别。
 - 图片服务有响应却没给图时，会自动补发一次；网关错误和断线按**生图失败重试数**补发，不再只试一次就停。
@@ -111,6 +114,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 图片更细腻
 
+- 章节看板的缩略图用本章自己的插画或地点，不再每章同一张。全部章节发布后不再显示**开始制作**。
 - 图片加载完淡入，可点开的图悬停时轻微推近；立绘脚下有一层柔和的台光，不再贴在平板灰底上。
 
 #### 和角色对话

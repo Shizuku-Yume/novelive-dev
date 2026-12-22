@@ -385,6 +385,9 @@ export async function executeImage(
 						title: '资产绘制未通过',
 						summary: `资产「${assetLabel}」第 ${attempt} 次绘制未通过：${errText}`,
 						assetIds: [task.assetId],
+						...(paintOutcome.versionId
+							? { candidateIds: [paintOutcome.versionId] }
+							: {}),
 						fields: [
 							{
 								label: '资产',

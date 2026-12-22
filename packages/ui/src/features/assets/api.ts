@@ -84,6 +84,8 @@ export function useLabels(data: PictureData) {
 		return shape.chapters.find((c) => c.chapterId === id)?.title
 	}
 	function label(id: string) {
+		const given = book.assets.find((a) => a.assetId === id)?.name
+		if (given) return given
 		const target = targets.find((row) => row.targetId === id)
 		const kind = target?.kind ?? book.assets.find((a) => a.assetId === id)?.kind
 		const [base, look, pose] = id.split('/')
