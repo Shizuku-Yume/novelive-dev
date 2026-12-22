@@ -94,7 +94,7 @@ function structural(scenes: Scene[]) {
 function lostStaging(scene: Scene, previous?: Scene) {
 	if (!previous || scene.lines.some((line) => line.type === 'action'))
 		return false
-	const staged = new Map<string, boolean>()
+	const staged = new Map<string | undefined, boolean>()
 	let cue = false
 	for (const line of previous.lines) {
 		if (line.type === 'action') {
