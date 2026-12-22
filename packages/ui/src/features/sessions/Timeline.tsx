@@ -45,6 +45,7 @@ import { useSessions } from './host'
 import { ItemCard, itemEntry, itemProposal, ReviewNotes } from './ItemCard'
 import { MemberCard } from './MemberCard'
 import s from './Sessions.module.css'
+import { Waiting } from './Waiting'
 
 type Run = (action: () => Promise<void>, conflictHint?: string) => void
 type Receipt = CommandOutput<'crew.decision'>
@@ -1326,8 +1327,14 @@ export function Timeline({
 			id: 'stream',
 			sender: 'assistant',
 			role,
-			streaming: true,
+			streaming: !!delta,
 			text: displayReply(delta),
+			slot: !delta && (
+				<Waiting
+					{...{ workId, sessionId }}
+					since={entries.at(-1)?.createdAt ?? session.createdAt}
+				/>
+			),
 		})
 	if (canRetry && !tailFailure)
 		messages.push({

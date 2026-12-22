@@ -135,28 +135,21 @@ test('G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源
 					}),
 				)
 				const crew = page.getByTestId('studio-crew-scroll')
-				await expect(crew).toContainText(painter.detail)
-				await expect(active.getByTestId('queue-action')).toContainText(
-					painter.detail,
-				)
+				await expect(crew).toContainText('定画风')
+				await expect(active.getByTestId('queue-action')).toContainText('定画风')
 				await shot('g4-active')
 				await page.getByRole('link', { name: '书库', exact: true }).click()
 				const book = page
 					.getByTestId('library-book')
 					.filter({ has: button('雾港夜色') })
-				await expect(book).toContainText(painter.detail)
+				await expect(book).toContainText('定画风')
 				await shot('g4-library')
 				const settings = page.getByTestId('settings')
 				for (const [language, locale, openQueue, action] of [
-					[
-						'English',
-						'en',
-						'Open production queue',
-						'Setting the first chapter’s art direction',
-					],
-					['日本語', 'ja', '制作キューを開く', '第1章のビジュアルと画風を決定'],
-					['繁體中文', 'zh-TW', '開啟製作佇列', '首章視覺與畫風定調'],
-					['简体中文', 'zh-CN', '打开制作队列', painter.detail],
+					['English', 'en', 'Open production queue', 'Setting the art style'],
+					['日本語', 'ja', '制作キューを開く', '画風を決めています'],
+					['繁體中文', 'zh-TW', '開啟製作佇列', '定畫風'],
+					['简体中文', 'zh-CN', '打开制作队列', '定画风'],
 				]) {
 					await page
 						.getByRole('link', { name: /^(设置|設定|Settings)$/ })

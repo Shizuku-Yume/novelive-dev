@@ -9,7 +9,7 @@ import {
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { display } from '../../format/display'
+import { actionLabel } from '../../format/action'
 import { humanizeError, localizedMessage } from '../../format/errors'
 import {
 	Button,
@@ -88,7 +88,7 @@ function useBookStatus(
 				return {
 					label: t('制作中'),
 					tone: 'accent',
-					action: action && t(display(action), { ns: 'studio' }),
+					action: action && actionLabel(action),
 				}
 			case 'waiting_confirm':
 			case 'needs_attention':

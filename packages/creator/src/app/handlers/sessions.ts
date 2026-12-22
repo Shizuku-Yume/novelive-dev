@@ -1042,6 +1042,15 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 				retrySessionTail(ctx, input),
 			)
 
+			registry.register('session.resend', async ({ workId, sessionId }) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(workId)
+					return {
+						resent: ctx.getRoleRuntime(workId, project).resend(sessionId),
+					}
+				}),
+			)
+
 			registry.register('session.abort', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)

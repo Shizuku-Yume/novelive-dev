@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { actionLabel } from '../../format/action'
 import { display } from '../../format/display'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import { formatPreflightSummary } from '../../hooks/usePreflight'
@@ -48,7 +49,6 @@ import {
 	thumbnail,
 } from './api'
 import { ChapterChain } from './ChapterChain'
-import { actionLabel } from './Crew'
 import s from './Studio.module.css'
 import { type Destination, StudioDialog } from './StudioDialog'
 

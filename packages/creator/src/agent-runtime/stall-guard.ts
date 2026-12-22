@@ -17,6 +17,8 @@ export interface StallGuardOptions {
 	repetitionMinRepeats?: number
 	onNudge?: (reason: string, message: string) => void
 	onStall?: (error: AgentRuntimeError) => void
+	/** 每次请求发出时交出「不等了，重发」的开关；请求结束后调用无效。 */
+	onRequest?: (resend: () => void) => void
 }
 
 export interface ToolLoopGuard {
@@ -407,6 +409,20 @@ export function wrapStreamWithStallGuard(
 			})
 			stop()
 		}
+
+		options?.onRequest?.(() =>
+			triggerStall(
+				new AgentRuntimeError({
+					code: 'model_stream_idle',
+					title: '已重新发送',
+					message: '你没有继续等，已放弃这次请求。',
+					suggestion: '可以直接继续；重新生成会多用一次额度。',
+					actions: ['retry', 'switch_model'],
+					retryable: true,
+					details: { phase },
+				}),
+			),
+		)
 
 		const resetIdleTimer = () => {
 			clearIdleTimer()

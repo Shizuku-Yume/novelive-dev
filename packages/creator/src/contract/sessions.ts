@@ -348,6 +348,10 @@ export const sessionCommands = {
 			status: sessionStatusSchema,
 		}),
 	},
+	'session.resend': {
+		input: obj({ workId, sessionId: nonEmptyId }),
+		output: obj({ resent: bool() }),
+	},
 	'session.abort': {
 		input: obj({
 			workId,

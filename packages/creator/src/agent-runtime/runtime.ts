@@ -164,6 +164,8 @@ export interface LiveSessionEntry {
 	agent: Agent
 	abortController: AbortController
 	pendingModelSwap?: ModelSwapTarget
+	/** 放弃正在等的这次模型请求，马上重发。 */
+	resend?: () => void
 	runPromise?: Promise<RunRoleSessionResult>
 }
 
@@ -236,6 +238,12 @@ export class LiveSessionRegistry {
 		assertParentSession(sessionId)
 		entry.agent.followUp(message)
 		return true
+	}
+
+	resend(sessionId: string): boolean {
+		const resend = this.entries.get(sessionId)?.resend
+		resend?.()
+		return !!resend
 	}
 
 	abort(sessionId: string): boolean {
@@ -651,7 +659,16 @@ export class RoleSessionRuntime {
 			cacheRetention: options.cacheRetention,
 			headers: options.headers,
 			samplingParams: options.samplingParams,
-			stallGuard: options.stallGuard === false ? false : stallGuardConfig,
+			stallGuard:
+				options.stallGuard === false
+					? false
+					: {
+							...stallGuardConfig,
+							onRequest: (resend) => {
+								const entry = this.registry.get(options.sessionId)
+								if (entry) entry.resend = resend
+							},
+						},
 		})
 
 		let modelFailure: AgentRuntimeError | undefined
@@ -1438,6 +1455,10 @@ export class RoleSessionRuntime {
 
 	swapModel(sessionId: string, target: ModelSwapTarget): void {
 		this.registry.queueModelSwap(sessionId, target)
+	}
+
+	resend(sessionId: string): boolean {
+		return this.registry.resend(sessionId)
 	}
 
 	abort(sessionId: string): boolean {

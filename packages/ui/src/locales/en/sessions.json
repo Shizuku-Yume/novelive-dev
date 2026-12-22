@@ -153,5 +153,7 @@
 	"可以直接继续；重新生成会多用一次额度。": "You can continue right away. Generating again uses one more request.",
 	"没拿到结果": "No result",
 	"去剧本": "Go to script",
-	"正在用": "In use"
+	"正在用": "In use",
+	"等待模型回复": "Waiting for the model",
+	"重新发送": "Send again"
 }

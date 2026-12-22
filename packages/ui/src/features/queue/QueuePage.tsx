@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
+import { actionLabel } from '../../format/action'
 import { display } from '../../format/display'
 import { type HumanizedError, humanizeError } from '../../format/errors'
 import { workCovers } from '../../hooks/coverImage'
@@ -262,7 +263,7 @@ function QueueRow({
 							<RoleAvatar role={member.role} size="sm" />
 							<span>
 								{CREW_ROLE_META[member.role].label} ·{' '}
-								{t(display(member.detail), { ns: 'studio' })}
+								{actionLabel(member.detail)}
 							</span>
 						</div>
 					))}
