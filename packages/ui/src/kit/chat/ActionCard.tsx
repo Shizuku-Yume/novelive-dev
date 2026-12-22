@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { scoped } from '../../i18n'
 import { Card } from '../content/Card'
+import { FadeImage } from '../media/FadeImage'
 import { ImageLightbox } from '../media/ZoomImage'
 import styles from './ActionCard.module.css'
 
@@ -23,7 +24,7 @@ function CardImage({
 				className={styles.imageBox}
 				onClick={() => setOpen(true)}
 			>
-				<img src={src} alt={alt} decoding="async" />
+				<FadeImage src={src} alt={alt} />
 			</button>
 			{label && <figcaption className={styles.caption}>{label}</figcaption>}
 			<ImageLightbox

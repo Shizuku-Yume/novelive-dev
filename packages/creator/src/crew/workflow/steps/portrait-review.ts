@@ -3,7 +3,7 @@ import { prepareLlmImage } from '../../../models'
 
 const background = '#e5e5e5'
 
-async function portraitPreview(bytes: Buffer): Promise<ImageContent> {
+export async function portraitPreview(bytes: Buffer): Promise<ImageContent> {
 	const prepared = await prepareLlmImage(bytes, {
 		flattenAlpha: true,
 		background,

@@ -55,6 +55,12 @@ const directiveItemSchema = obj({
 const plannedAssetItemSchema = obj({
 	characterId: opt(str({ minLength: 1 })),
 	locationId: opt(str({ minLength: 1 })),
+	characters: opt(
+		arr(str({ minLength: 1 }), {
+			description:
+				'CG 必填：画面里露出来的角色编号（只露手也算）；没有人物填空数组。',
+		}),
+	),
 	id: str({ minLength: 1 }),
 	kind: oneOf([
 		'character',
@@ -400,6 +406,16 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					baseAssetId: inferredBase,
 					filePath: defaultAssetFilePath(ctx.volumeId, ctx.workId, asset.id),
 					status: 'pending',
+					...(asset.kind === 'cg' && asset.characters
+						? {
+								depicts: {
+									characters: asset.characters,
+									...(resolvedLocationId
+										? { location: resolvedLocationId }
+										: {}),
+								},
+							}
+						: {}),
 					metadata: {
 						planned: true,
 						...(resolvedCharacterId

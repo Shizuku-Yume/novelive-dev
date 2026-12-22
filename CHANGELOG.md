@@ -29,6 +29,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When a character look or key visual is still sent back after all retries, you get every candidate with the supervisor's notes and can pick one or ask for a redraw. Production used to stop there with nothing to choose.
 - Story bible entries are no longer refused because of how the model names their IDs, and an inspection with the image ID in the wrong field is accepted.
 - If the image service answers without an image, the request is sent once more automatically. Gateway errors and dropped connections are resent up to your **Image retries** setting instead of only once.
+- After you continue, the **Production interrupted** notices from the last session disappear.
 - Images left without a result, for example after you stop production mid-drawing, are redrawn when you select **Continue production**. The step that made you check each request with your provider first is gone.
 - Backgrounds are drawn as empty places for characters to stand in, and are no longer sent back for missing crowds. Expressions are judged only by eyes, brows and mouth.
 - A model that the provider has removed or renamed is now reported as such.
@@ -37,7 +38,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - The archivist now looks at the book's illustrations after saving the story bible, notes who is in each picture, and fills in hair, eyes and clothing from what it sees.
 - Portraits use the character's own artwork from the book as a reference, cropped automatically. Color illustrations set the drawing style. Previously the illustrations were screened but never used for drawing.
-- Event illustrations and the key visual use the approved portrait of everyone who appears in them.
+- Event illustrations and the key visual use the approved portrait of everyone who appears in them, and the art supervisor compares against the same portraits.
 - The story bible shows the book's own illustrations: all of them under **Illustrations**, and the matching ones on each character and location.
 - Story bible characters now include identity, personality and speech, with quotes from the book, and the writer works from them.
 
@@ -52,6 +53,10 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Portraits are no longer rejected because a tail, hair or sleeve touches the edge of the canvas. When a large character or a weapon runs past the edge, it is redrawn once and then used as is.
 - When the image service is rate-limited or temporarily unavailable, the app waits longer between attempts. Those requests were never accepted, so you no longer have to confirm each image before continuing.
 - New characters, places and illustrations carry readable names everywhere, and chapters whose title already has a number are no longer numbered twice.
+
+#### Smoother pictures
+
+- Pictures fade in when they finish loading, and move slightly closer when you point at one you can open. Portraits stand on a soft stage light instead of flat gray.
 
 #### Talk to the characters
 
@@ -88,7 +93,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - 资料员保存设定后会看一遍原书插图，记下每张图画的是谁，并按图补全发型、瞳色和衣着。
 - 画立绘时自动从原书插图裁出这个角色的原画当参考，彩色插图用来定画风。以前插图只筛选，画图时并没有用上。
-- 事件图和主视觉会带上画面里每个人已定稿的立绘。
+- 事件图和主视觉会带上画面里每个人已定稿的立绘；美术监修也对着同一批立绘验收，不再把画对的角色当成画错。
 - 设定集能看到原书插图：**插图**页列出全部，角色和地点页列出画着它的那几张。
 - 设定集里的角色新增身份、性格和说话方式，附原文例句，编剧照着写。
 
@@ -97,11 +102,16 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 审稿最后一轮只剩小意见时不再停下来等你裁决，只有严重问题才会问你。
 - 目录、主视觉、角色造型和首章试玩各确认一次即可，之后再改目录不会要求重新确认。
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
+- 继续制作后，上次留下的“制作中断”提示会一并消失。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
 - 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。
 - 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。体型高大的角色或长武器超出画面时重画一次，仍然如此就直接用上，不再换成灰色占位图。
 - 图片服务限流或暂时不可用时，会拉长每次重试的间隔。这类请求没有被受理，不再要求你逐张确认后才能继续。
 - 新出场的人物、地点和插画都有看得懂的名字；标题自带编号的章节不再重复编号。
+
+#### 图片更细腻
+
+- 图片加载完淡入，可点开的图悬停时轻微推近；立绘脚下有一层柔和的台光，不再贴在平板灰底上。
 
 #### 和角色对话
 

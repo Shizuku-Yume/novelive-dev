@@ -2,6 +2,7 @@ import { Check, ZoomIn } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { scoped } from '../../i18n'
 import { IconButton } from '../controls/IconButton'
+import { FadeImage } from './FadeImage'
 import styles from './Tile.module.css'
 import { TileActions } from './TileActions'
 import { ImageLightbox } from './ZoomImage'
@@ -60,12 +61,7 @@ function Avatar({
 	return unavailable ? (
 		fallback
 	) : (
-		<img
-			src={src}
-			alt={alt ?? ''}
-			decoding="async"
-			onError={() => setUnavailable(true)}
-		/>
+		<FadeImage src={src} alt={alt ?? ''} onError={() => setUnavailable(true)} />
 	)
 }
 
@@ -94,7 +90,7 @@ export function Tile({
 		src && variant === 'avatar' && fallback != null ? (
 			<Avatar key={src} src={src} alt={alt} fallback={fallback} />
 		) : src ? (
-			<img src={src} alt={alt ?? ''} decoding="async" />
+			<FadeImage src={src} alt={alt ?? ''} />
 		) : (
 			(fallback ?? null)
 		)

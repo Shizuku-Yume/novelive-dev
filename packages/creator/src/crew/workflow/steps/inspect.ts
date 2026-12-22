@@ -6,9 +6,11 @@ import {
 	primaryStyle,
 	workAssetLabel,
 } from '../../../domain/assets'
+import { resolveInheritedBible } from '../../../domain/bible'
 import { ExecutionStore } from '../../../domain/execution'
 import { originalFigure, readOriginal } from '../../../domain/illustrations'
 import { defaultSessionTitle } from '../../../domain/session-title'
+import { depictedCharacters, designReference } from '../../tools'
 import type {
 	AssetPoolInspectInput,
 	AssetPoolInspectVerdict,
@@ -30,7 +32,7 @@ import {
 	getLatestEntrySeq,
 	isPlainRecord,
 } from './helpers'
-import { preparePortraitReview } from './portrait-review'
+import { portraitPreview, preparePortraitReview } from './portrait-review'
 import type {
 	StepExecutionContext,
 	StepExecutionInput,
@@ -104,6 +106,27 @@ export async function defaultInspectAsset(
 			}
 		} catch (error) {
 			if (input.task.metadata?.initialVisual === true) throw error
+		}
+		if (input.task.kind === 'cg' && images.length) {
+			// 没有定稿立绘对照，监修只能凭文字猜谁是谁。
+			const { character } = await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId,
+				workId,
+			})
+			const names: string[] = []
+			for (const person of depictedCharacters(
+				character,
+				input.task.depicts?.characters,
+				input.task.promptSummary ?? '',
+			)) {
+				const look = await designReference(project, workId, person)
+				if (!look?.bytes) continue
+				images.push(await portraitPreview(look.bytes))
+				names.push(`图 ${images.length} 为「${person.name}」的参考图`)
+			}
+			if (names.length)
+				portraitNote = `图 1 为本次候选，${names.join('，')}。只核对画面里露出来的部分，动作和取景以画面说明为准。`
 		}
 	}
 

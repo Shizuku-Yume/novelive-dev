@@ -15,6 +15,7 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 }
 
 export { mergeSynonymousExpressions } from './directives'
+export { depictedCharacters, designReference } from './figures'
 export {
 	ART_FINISH_SENTENCE,
 	ART_SPRITE_LIGHTING,

@@ -200,6 +200,8 @@ export function recoveryEntries(
 	AND x.asset_id=json_extract(e.input_ref,'$.assetId') AND x.status='drawn' AND x.updated_at>e.interrupted_at)
 	AND NOT EXISTS (SELECT 1 FROM task_execution later WHERE e.task_kind IS NULL AND later.session_id=e.session_id
 	AND later.status='delivered' AND later.started_at>=e.interrupted_at)
+	AND NOT EXISTS (SELECT 1 FROM task_execution next WHERE e.task_kind IS NULL AND next.work_id=e.work_id
+	AND next.task_kind='production' AND next.status IN ('running','delivered') AND next.started_at>=e.interrupted_at)
 	AND NOT EXISTS (SELECT 1 FROM chapter_publication p WHERE e.task_kind IS NULL AND p.work_id=e.work_id
 	AND p.chapter_id=json_extract(e.input_ref,'$.chapterId') AND p.created_at>e.interrupted_at)
 	AND (e.task_kind IS NOT NULL OR NOT EXISTS (SELECT 1 FROM model_request r

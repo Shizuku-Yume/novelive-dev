@@ -78,6 +78,12 @@
 	--glass-border: rgba(20, 22, 26, 0.08);
 
 	/* 亮色纯白干净画布，仅保留极轻左上微光与暗色黑曜石对称 */
+	--stage-light: radial-gradient(
+		120% 70% at 50% 100%,
+		#dfe3ea 0%,
+		#eceff3 55%,
+		#f3f5f7 100%
+	);
 	--page-texture: radial-gradient(
 		ellipse 70% 50% at 15% -5%,
 		rgba(130, 140, 165, 0.04),
@@ -161,6 +167,12 @@
 
 	/* 黑曜石的冷色反光只留左上方一片；右下角的紫色径向光曾经把
 	   暗色卡片洗得发灰（P0 对比度审计），这里不再铺第二层。 */
+	--stage-light: radial-gradient(
+		120% 70% at 50% 100%,
+		#34343b 0%,
+		#232328 55%,
+		#1a1a1e 100%
+	);
 	--page-texture: radial-gradient(
 		ellipse 70% 50% at 15% -5%,
 		rgba(130, 140, 165, 0.09),

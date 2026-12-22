@@ -168,6 +168,7 @@ export interface DirectiveInputItem {
 export interface PlannedAssetInputItem {
 	characterId?: string
 	locationId?: string
+	characters?: string[]
 	id: string
 	kind: 'character' | 'expression' | 'location' | 'variant' | 'cg'
 	name: string

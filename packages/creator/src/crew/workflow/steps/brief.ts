@@ -74,7 +74,7 @@ const styleText = (bible: ResolvedBible) =>
 export async function assetBrief(
 	project: DomainProject,
 	{ workId, volumeId }: { workId: string; volumeId: string },
-	task: Pick<AssetPoolTask, 'assetId' | 'promptSummary'>,
+	task: Pick<AssetPoolTask, 'assetId' | 'promptSummary' | 'depicts'>,
 ) {
 	const bible = await resolveInheritedBible(project, {
 		level: 'work',
@@ -88,8 +88,13 @@ export async function assetBrief(
 		[entry.id, entry.name, ...(entry.aliases ?? [])].some(
 			(name) => name && text.includes(name),
 		)
-	const people = bible.character.filter(shown)
-	const places = bible.location.filter(shown)
+	const listed = task.depicts?.characters
+	const people = bible.character.filter((c) =>
+		listed ? listed.includes(c.id) : shown(c),
+	)
+	const places = bible.location.filter(
+		(l) => l.id === task.depicts?.location || shown(l),
+	)
 	return join(
 		styleText(bible),
 		people.length + places.length > 0 &&

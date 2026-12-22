@@ -7,7 +7,7 @@ import {
 	type Static,
 	str,
 } from '@earendil-works/pi-schema'
-import type { Character, Style } from '@novelive/format/model'
+import type { Style } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
 	defineCrewTool,
@@ -42,11 +42,12 @@ import {
 	startModelRequest,
 	unverifiedImageRequests,
 } from '../../../domain/execution'
-import { originalFigure, readOriginal } from '../../../domain/illustrations'
+import { readOriginal } from '../../../domain/illustrations'
 import { type AssetKind, DomainProjectError } from '../../../domain/project'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
 import { artError } from './errors'
+import { depictedCharacters, designReference } from './figures'
 import {
 	defaultAssetFilePath,
 	manualPaintBase,
@@ -206,60 +207,6 @@ async function saveStyleSnapshot(
 	ref.path = `${prefix}/${ref.contentId}.json`
 	await savePaintInput(ctx, ref.path, snapshot, signal)
 	return ref
-}
-
-const MAX_DEPICTED = 4
-
-function mentionedCharacters(characters: Character[], text: string) {
-	return characters
-		.filter((c) =>
-			[c.name, ...c.aliases].some((name) => name && text.includes(name)),
-		)
-		.sort((a, b) => Number(b.major ?? false) - Number(a.major ?? false))
-		.slice(0, MAX_DEPICTED)
-}
-
-/** 角色长什么样：已定稿的立绘优先，其次创作者给的参考，最后是原书插图里的原画。 */
-async function designReference(
-	ctx: ArtToolsContext,
-	character: Character,
-	params: ArtPaintArgs,
-): Promise<ArtPaintReference | undefined> {
-	const { project, workId } = ctx
-	const role = 'identity' as const
-	if (params.kind !== 'character') {
-		const looks = project.store
-			.listAssets(workId, { kind: 'character' })
-			.filter(
-				(a) =>
-					!a.baseAssetId &&
-					a.currentContent &&
-					a.assetId.startsWith(`${character.id}/`),
-			)
-		const look =
-			looks.find((a) => a.assetId.split('/')[1] === params.outfitId) ?? looks[0]
-		const path = look?.currentContent?.path
-		const bytes = path && (await readOptionalProjectBytes(project, path))
-		if (path && bytes)
-			return { path, role, label: `${character.name} design reference`, bytes }
-	}
-	const given = character.references?.[0]?.path
-	const bytes = given && (await readOptionalProjectBytes(project, given))
-	if (given && bytes)
-		return {
-			path: given,
-			role,
-			label: `${character.name} design reference`,
-			bytes,
-		}
-	const original = await originalFigure(project, workId, character.id)
-	if (!original) return
-	return {
-		path: original.path,
-		role,
-		label: `${character.name} design reference, cropped from the original book; ignore lettering, background, other people and anything held in the hands${original.color ? '' : '; it is monochrome, so take colors from the description'}`,
-		bytes: await readOriginal(project, original.path, original.box),
-	}
 }
 
 export function createArtPaintTool(ctx: ArtToolsContext) {
@@ -509,12 +456,13 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			const location = resolvedLocationId
 				? bible.location.find((item) => item.id === resolvedLocationId)
 				: undefined
-			// 事件图和主视觉按画面说明认人，每人带一张自己的定稿或原画。
+			// 事件图和主视觉给每个出场角色带一张自己的定稿或原画。
 			const depicted = character
 				? [character]
 				: params.kind === 'cg' || params.kind === 'main-visual'
-					? mentionedCharacters(
+					? depictedCharacters(
 							bible.character,
+							existingAsset?.depicts?.characters,
 							[params.subject, params.pose, params.description].join('\n'),
 						)
 					: []
@@ -669,7 +617,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					}
 				}
 				for (const figure of depicted) {
-					const ref = await designReference(ctx, figure, params)
+					const ref = await designReference(ctx.project, ctx.workId, figure, {
+						outfitId: params.outfitId,
+						redesign: params.kind === 'character',
+					})
 					if (!ref) continue
 					if (assembledRefs.length + requiredCount < limit)
 						assembledRefs.push(ref)
