@@ -14,6 +14,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - The original plays first, told through your character's eyes. When it is your turn, keep the original line or say and do something else. You can also cut in at any moment.
 - Once you leave the original, the model plays everyone else and the world. It keeps track of the time and place, who is present, what each person thinks of you, what you carry and what has happened.
 - Go back to any line and take another path. The storyline you left is kept, and you can return to it later.
+- Select **Paint this moment** to have the current moment drawn with your characters' own portraits. The picture stays with that line in the storyline.
 - It uses the writer's model and your existing artwork, so there is nothing extra to set up.
 - Works you installed from a `.novelive` file can be entered too. Your storylines are kept outside the work, so updating or removing it does not lose them.
 
@@ -51,6 +52,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Original illustrations are screened a page at a time.
 - While one chapter's pictures are being drawn, the writer already starts the next chapter.
 - When scene source ranges overlap or a passage is missing from the first draft, the app aligns the ranges and asks the writer only for the missing passage.
+- When the draft already contains a passage but labels it with the wrong range, only the label is corrected. Previously the passage was written a second time and the reviewer sent the chapter back again and again.
 - A character's expressions are drawn at the same time instead of one after another, and are no longer sent back for tiny differences from the base portrait.
 - Main characters can be approved all at once. Approving one look moves on to the next.
 
@@ -71,6 +73,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - If the image service answers without an image, the request is sent once more automatically. Gateway errors and dropped connections are resent up to your **Image retries** setting instead of only once.
 - After you continue, the **Production interrupted** notices from the last session disappear.
 - When production stops partway, the studio shows one line naming the chapters instead of a card for each interrupted step.
+- While a model is slow to answer, the conversation shows how long you have been waiting. After a while you can select **Send again** without stopping production.
+- Backgrounds of one place at different times of day are drawn from the same picture. A dusk version no longer fails because the daytime one is not ready.
 - A work you stopped has a single **Continue production** button in the studio and the queue, and the sidebar no longer counts finished works as queued.
 - The script page opens on the first adapted chapter instead of failing on a title page. **Enter the story** says so when nothing is published yet.
 - Images left without a result, for example after you stop production mid-drawing, are redrawn when you select **Continue production**. The step that made you check each request with your provider first is gone.
@@ -92,6 +96,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Chapters where a passer-by speaks (a shopkeeper, a thug, a guard) can now be published. Such characters do not need a story bible entry: the script gives them a display name. Previously the chapter finished but could never be played, with no reason shown. When a chapter cannot be published for another reason, the studio now says why.
 - **Continue** picks up the approved script instead of rewriting the chapter, even if settings or the story bible changed in between. It also resends a text reply that was cut off and draws the images that failed last time.
+- A gap in the source range labels no longer keeps a finished chapter from being published.
 - A drawing the art supervisor kept sending back is used for now instead of a gray placeholder, with the supervisor's note attached. You can swap it at any time.
 - Portraits are no longer rejected because a tail, hair or sleeve touches the edge of the canvas. When a large character or a weapon runs past the edge, it is redrawn once and then used as is.
 - When the image service is rate-limited or temporarily unavailable, the app waits longer between attempts. Those requests were never accepted, so you no longer have to confirm each image before continuing.
@@ -115,6 +120,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 先照原作播放，用你扮演的人的眼睛看。轮到你时，可以照原作说，也可以说别的、做别的；中途随时能插话。
 - 和原作岔开后，模型来演其他所有人和这个世界，并记得时间地点、谁在场、每个人怎么看你、你带着什么、发生过什么。
 - 可以回到任意一句，另走一条。原来那条会留着，以后还能接着走。
+- 点**画下这一幕**，照人物已定稿的立绘把眼前这一刻画下来。画会留在这条故事线的那一句上。
 - 用的是编剧的模型和已有的画面，不用另外配置。
 - 导入的 `.novelive` 作品包也能走进去玩。走过的故事线单独保存，更新或移除作品包都不会丢。
 
@@ -152,6 +158,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 原书插图按页成批筛选。
 - 上一章还在画图时，编剧就开始写下一章。
 - 初稿的场次段号有重叠时由程序对齐，漏写一段时只补这一段，不再整章重写。
+- 初稿其实写到了、只是段号标短时，只改段号。以前会把那一段再写一遍，审稿因为重复反复退回。
 - 同一角色的各个表情同时画，不再一张等一张；和基准立绘的细微出入也不再被退回。
 - 主要角色可以一次全部采用；采用一套后自动跳到下一套。
 
@@ -189,9 +196,12 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
 - 继续制作后，上次留下的“制作中断”提示会一并消失。
 - 制作停在半路时，制作台只用一行写明停在哪几章，不再给每个断开的步骤各摆一张卡。
+- 模型迟迟不回时，对话里会显示已经等了多久；等久了可以点**重新发送**，不用停下制作。
+- 同一个地方的不同时段照同一张背景来画，黄昏版不再因为白天那张没画好而失败。
 - 停下的作品在制作台和队列里都只留一个**继续制作**，左下角不再把做完的作品算进队列。
 - 剧本页从第一个改编的章节打开，不再停在书名页报错；还没有章节发布时，**进入故事**会直接说明。
 - 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
+- 段号标签中间有断档时，做完的章节照常发布。
 - 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。
 - 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。体型高大的角色或长武器超出画面时重画一次，仍然如此就直接用上，不再换成灰色占位图。
 - 图片服务限流或暂时不可用时，会拉长每次重试的间隔。这类请求没有被受理，不再要求你逐张确认后才能继续。
