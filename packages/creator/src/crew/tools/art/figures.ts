@@ -6,6 +6,19 @@ import type { ArtPaintReference } from './types'
 
 const MAX_DEPICTED = 4
 
+/** 全名里的任一段也算提到：设定写「莱因哈鲁特·范·阿斯特雷亚」，画面说明常只写前半。 */
+export function mentions(
+	{ name, aliases = [] }: { name: string; aliases?: readonly string[] },
+	text: string,
+) {
+	return [name, ...aliases]
+		.flatMap((full) => [
+			full,
+			...full.split(/[·・\s]+/u).filter((part) => [...part].length > 1),
+		])
+		.some((part) => part && text.includes(part))
+}
+
 /** 画面里有谁：导演列了名单就用名单，没列才按画面说明里的名字认。 */
 export function depictedCharacters(
 	characters: readonly Character[],
@@ -13,11 +26,7 @@ export function depictedCharacters(
 	text: string,
 ) {
 	return characters
-		.filter((c) =>
-			listed
-				? listed.includes(c.id)
-				: [c.name, ...c.aliases].some((name) => name && text.includes(name)),
-		)
+		.filter((c) => (listed ? listed.includes(c.id) : mentions(c, text)))
 		.sort((a, b) => Number(b.major ?? false) - Number(a.major ?? false))
 		.slice(0, MAX_DEPICTED)
 }

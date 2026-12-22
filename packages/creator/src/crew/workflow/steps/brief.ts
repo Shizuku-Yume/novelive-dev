@@ -8,6 +8,7 @@ import {
 import type { DomainProject } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
 import { buildWriterDraftContext } from '../../roles'
+import { mentions } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
 
 // 流程步骤的派发资料：成员要用的原文、剧本和设定由程序备好，不让模型自己逐页去翻。
@@ -84,10 +85,7 @@ export async function assetBrief(
 	const head = task.assetId.split('/')[0]
 	const text = task.promptSummary ?? ''
 	const shown = (entry: { id: string; name: string; aliases?: string[] }) =>
-		entry.id === head ||
-		[entry.id, entry.name, ...(entry.aliases ?? [])].some(
-			(name) => name && text.includes(name),
-		)
+		entry.id === head || text.includes(entry.id) || mentions(entry, text)
 	const listed = task.depicts?.characters
 	const people = bible.character.filter((c) =>
 		listed ? listed.includes(c.id) : shown(c),

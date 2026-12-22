@@ -403,6 +403,8 @@ export class ProductionSlotQueue {
 			const demand = assessTasks(project, workId).runnable[0]
 			if (!demand) break
 			const task = startTask(project, demand)
+			// 接上了，上次留下的中断提示就该消失。
+			indexInterruptions(project, workId)
 			project.store.updateWorkStatus(workId, 'running')
 			this.publish()
 			let result: WorkRunOutcome
