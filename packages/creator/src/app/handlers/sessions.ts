@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { projectFiles } from '@novelive/format/model'
 import {
@@ -910,6 +911,15 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					const images = await loadAttachmentImages(project, attachmentPaths)
 					signal.throwIfAborted()
 					const runtime = ctx.getRoleRuntime(workId, project)
+					// 连着发两句时，上一句可能还在启动：等它开跑，这句接着插进去。
+					for (
+						let waited = 0;
+						waited < 15_000 &&
+						!runtime.registry.isRunning(sessionId) &&
+						ctx.activeSessionTurns.has(sessionId);
+						waited += 50
+					)
+						await delay(50, undefined, { signal })
 					const live = runtime.registry.get(sessionId)
 					const start =
 						!live && ctx.deps.resolveModel
