@@ -336,8 +336,8 @@
 	z-index: 1;
 	background: linear-gradient(
 		180deg,
-		color-mix(in srgb, var(--stage-frame) 30%, transparent),
-		transparent 14% 46%,
+		color-mix(in srgb, var(--stage-frame) 60%, transparent),
+		transparent 16% 46%,
 		color-mix(in srgb, var(--stage-frame) 58%, transparent) 70%,
 		color-mix(in srgb, var(--stage-frame) 94%, transparent)
 	);
@@ -665,6 +665,14 @@
 }
 
 /* ---------- 侧栏 ---------- */
+.views {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	padding: 0 var(--space-3) var(--space-2);
+	background: var(--surface-overlay);
+}
+
 .log,
 .people,
 .runs {

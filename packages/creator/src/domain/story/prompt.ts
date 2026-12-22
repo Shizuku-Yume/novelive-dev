@@ -102,6 +102,7 @@ export function storyMessages(
 	role: StoryRole,
 	beats: readonly StoryBeat[],
 	{ cast, background, facts, items, people }: StoryNow,
+	opening?: string,
 ) {
 	const messages: { role: 'user' | 'assistant'; content: string }[] = []
 	for (const beat of beats) {
@@ -111,11 +112,12 @@ export function storyMessages(
 		if (last?.role === speaker) last.content += `\n${line}`
 		else messages.push({ role: speaker, content: line })
 	}
+	const turn = opening
+		? `（翻到下一章「${opening}」。上一段到此为止，跳过中间的时间，直接从这一章开场的时候和地方写起：换到对应的背景，不该在场的人都离开，先用一两句交代过了多久、我现在在哪、正要做什么，再让这一章的事找上门来。之前做过的都算数。）`
+		: `（${role.name}没有动作，事情继续。）`
 	if (messages.at(-1)?.role !== 'user')
-		messages.push({
-			role: 'user',
-			content: `（${role.name}没有动作，事情继续。）`,
-		})
+		messages.push({ role: 'user', content: turn })
+	else if (opening) messages[messages.length - 1].content += `\n${turn}`
 	const notes = [
 		`台上：${cast.map((c) => `${c.name}（${c.id}）`).join('、') || '没有别人'}`,
 		`背景：${background ?? '无'}`,

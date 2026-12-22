@@ -223,7 +223,7 @@ export function PlayView({
 		(c) => c.chapterId === play?.run.state.chapterId,
 	)
 	const scene = chapter?.scenes.find((x) => x.sceneId === place?.sceneId)
-	const next = play?.nextChapter
+	const next = play?.run.state.ending ? play.nextChapter : undefined
 	const error = play?.error ? humanizeError(play.error) : undefined
 	const cast = seen && !seen.cg ? onStage(seen) : []
 	const toggle = () => {
@@ -504,6 +504,10 @@ export function PlayView({
 					onRemove={(runId) =>
 						void api.remove(workId, runId).then(onRuns, fail)
 					}
+					onNextChapter={() => {
+						openPanel(false)
+						play.enterNextChapter()
+					}}
 					onSwitch={(runId) => {
 						openPanel(false)
 						if (runId !== play.run.runId) {

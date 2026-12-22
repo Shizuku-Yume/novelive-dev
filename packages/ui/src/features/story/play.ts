@@ -97,6 +97,8 @@ export class Play {
 	private passed?: string
 	private closed = false
 	private stepping = false
+	/** 正在翻到的那一章；没写成重试时还是翻这一章。 */
+	private opening?: string
 
 	constructor(private readonly o: PlayOptions) {
 		this.run = o.run
@@ -111,13 +113,12 @@ export class Play {
 	get diverged() {
 		return this.state.anchor !== undefined
 	}
+	/** 后面还有的那一章；本章的大事有了结局时直接摆出来，平时在侧栏里。 */
 	get nextChapter() {
 		const { chapters } = this.o.world
-		return this.state.ending
-			? chapters[
-					chapters.findIndex((c) => c.chapterId === this.state.chapterId) + 1
-				]
-			: undefined
+		return chapters[
+			chapters.findIndex((c) => c.chapterId === this.state.chapterId) + 1
+		]
 	}
 	nameOf = (characterId: string) =>
 		this.state.beats.findLast((b) => b.characterId === characterId && b.name)
@@ -346,7 +347,7 @@ export class Play {
 	// —— 岔开以后 ——
 
 	/** 我说的话或做的事；空着就是先看看。 */
-	say(text: string) {
+	say(text: string, opening?: string) {
 		const { state } = this
 		this.request?.cancel()
 		this.queue = []
@@ -372,7 +373,7 @@ export class Play {
 			})
 			this.draw()
 		}
-		void this.ask()
+		void this.ask(opening)
 	}
 
 	/** 锚在下一句还没播的台词上；整场都播完了就没有。 */
@@ -394,10 +395,11 @@ export class Play {
 		this.state.chapterId = next.chapterId
 		this.state.ending = undefined
 		this.state.memo.facts.push(t('进入{{title}}', { title: next.title }))
-		this.say('')
+		this.say('', next.title)
 	}
 
-	private async ask() {
+	private async ask(opening = this.opening) {
+		this.opening = opening
 		const { state } = this
 		this.busy = true
 		this.waiting = true
@@ -420,6 +422,7 @@ export class Play {
 				anchor: state.anchor,
 				chapterId: state.chapterId,
 				...told(this.run, this.nameOf),
+				...(opening ? { opening } : {}),
 			},
 			(step) => {
 				if (this.request !== call) return
@@ -433,6 +436,7 @@ export class Play {
 		this.request = call
 		try {
 			await call.promise
+			this.opening = undefined
 			if (this.request !== call) return
 			this.request = undefined
 			this.busy = false

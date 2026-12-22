@@ -183,6 +183,8 @@ export const storyCommands = {
 			chapterId: entityId,
 			beats: arr(storyBeat),
 			now: storyNow,
+			/** 翻到这一章：跳过中间的时间，从它的开场写起。 */
+			opening: opt(text),
 		}),
 		output: obj({ steps: count }),
 	},

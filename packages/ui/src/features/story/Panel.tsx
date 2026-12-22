@@ -54,6 +54,7 @@ export function Panel({
 	onBack,
 	onSwitch,
 	onRemove,
+	onNextChapter,
 }: {
 	open: boolean
 	onClose: () => void
@@ -64,6 +65,7 @@ export function Panel({
 	onBack: (index: number) => void
 	onSwitch: (runId: string) => void
 	onRemove: (runId: string) => void
+	onNextChapter: () => void
 }) {
 	const { t } = useTranslation('story')
 	const [tab, setTab] = useState<Tab>('log')
@@ -87,7 +89,8 @@ export function Panel({
 			onClose={onClose}
 			viewportRef={viewport}
 			testId="story-panel"
-			headerExtra={
+		>
+			<div className={s.views}>
 				<SegmentedTabs<Tab>
 					size="sm"
 					ariaLabel={t('回看与现状')}
@@ -100,8 +103,7 @@ export function Panel({
 						{ value: 'runs', label: t('走过的线') },
 					]}
 				/>
-			}
-		>
+			</div>
 			{tab === 'log' && (
 				<ol className={s.log}>
 					{beats.map((beat, i) => (
@@ -169,6 +171,11 @@ export function Panel({
 						))}
 						{!memo.facts.length && <p>{t('还在按原作走，没有不同。')}</p>}
 					</section>
+					{play.diverged && play.nextChapter && (
+						<Button onClick={onNextChapter}>
+							{t('进入下一章')} · {play.nextChapter.title}
+						</Button>
+					)}
 				</div>
 			)}
 			{tab === 'runs' && (

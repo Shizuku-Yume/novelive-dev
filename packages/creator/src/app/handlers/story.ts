@@ -264,13 +264,16 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 
 		registry.register(
 			'story.turn',
-			({ workId, streamId, role, anchor, chapterId, beats, now }, signal) =>
+			(
+				{ workId, streamId, role, anchor, chapterId, beats, now, opening },
+				signal,
+			) =>
 				ctx.runWrapped(async () => {
 					const opened = await open(workId)
 					const { project, ref } = opened
 					const source = await readStory(project, ref)
 					const vocabulary = vocabularyOf(source, role, anchor)
-					const messages = storyMessages(role, beats, now)
+					const messages = storyMessages(role, beats, now, opening)
 					let steps = 0
 					await ask(opened, streamId, {
 						systemPrompt: turnPrompt({
