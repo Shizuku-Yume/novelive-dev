@@ -200,6 +200,31 @@ function rebaseExpressions(
 	}
 }
 
+const TIME_OF_DAY =
+	/\/(?:dawn|morning|day|noon|afternoon|sunset|dusk|evening|night|midnight|rain|snow|fog)$/
+
+/** 同一个地方只换时间或天气，照已有的那张改，免得白天和夜里像两个地方。 */
+function samePlace<
+	T extends { id: string; kind: string; base?: string | undefined },
+>(planned: readonly T[], existing: readonly string[]): T[] {
+	const known = [...existing, ...planned.map((a) => a.id)].filter((id) =>
+		TIME_OF_DAY.test(id),
+	)
+	return planned.map((asset) => {
+		if (asset.kind !== 'location' || asset.base || !TIME_OF_DAY.test(asset.id))
+			return asset
+		const place = asset.id.replace(TIME_OF_DAY, '/')
+		const same = known.filter((id) => id.startsWith(place))
+		const base =
+			existing.find((id) => same.includes(id)) ??
+			same.find((id) => id === `${place}day`) ??
+			same[0]
+		return base === asset.id || existing.includes(asset.id)
+			? asset
+			: { ...asset, kind: 'variant', base }
+	})
+}
+
 async function directScene(
 	ctx: ArtToolsContext,
 	params: SceneArgs,
@@ -449,7 +474,10 @@ async function directScene(
 	}
 
 	const plannedAssetIds: string[] = []
-	for (const asset of merged.newAssets) {
+	for (const asset of samePlace(
+		merged.newAssets,
+		existingCandidates.map((a) => a.id),
+	)) {
 		const [firstSeg, secondSeg] = asset.id.split('/')
 		const resolvedCharacterId =
 			asset.kind === 'character' || asset.kind === 'expression'

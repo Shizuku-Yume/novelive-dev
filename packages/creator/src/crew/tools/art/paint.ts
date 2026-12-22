@@ -395,6 +395,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			) {
 				if (params.kind !== existingAsset.kind)
 					params = { ...params, kind: existingAsset.kind }
+			} else if (
+				existingAsset?.kind === 'location' &&
+				params.kind === 'variant' &&
+				(ctx.paintAssetId || !resolvedBaseAssetId)
+			) {
+				// 计划里它自己就是基准；当成变体去等另一张，两张会互相空等。
+				params = { ...params, kind: 'location' }
+				resolvedBaseAssetId = undefined
 			} else if (params.kind === 'location' && resolvedBaseAssetId) {
 				params = { ...params, kind: 'variant' }
 			}

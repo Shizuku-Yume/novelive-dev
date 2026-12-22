@@ -2071,6 +2071,14 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 								name: '星港夜间泊位',
 								description: '星港夜间泊位',
 							},
+							{
+								// 同一地点只换时间：照白天那张改，不另起一处
+								id: 'starport/dusk',
+								kind: 'location',
+								locationId: 'starport',
+								name: '星港黄昏泊位',
+								description: '星港黄昏泊位',
+							},
 						],
 					},
 				],
@@ -2093,6 +2101,10 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(
 				project.store.getAsset(WORK_ID, 'starport/night')?.baseAssetId,
 			).toBe('starport/day')
+			expect(project.store.getAsset(WORK_ID, 'starport/dusk')).toMatchObject({
+				kind: 'variant',
+				baseAssetId: 'starport/day',
+			})
 
 			const artScene = projectFiles.scene(ch1Ref, '00000001')
 			const addedNvs = await readFile(join(project.root, artScene), 'utf8')
