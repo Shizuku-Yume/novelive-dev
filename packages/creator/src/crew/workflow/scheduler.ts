@@ -11,7 +11,7 @@ import {
 	type ProductionDemand,
 	stopIntent,
 } from '../../domain/execution'
-import { retireStartedProposals } from '../../domain/gates'
+import { currentGate, retireStartedProposals } from '../../domain/gates'
 import {
 	type ChapterRecord,
 	type DomainProject,
@@ -47,7 +47,7 @@ import {
 	requireCapability,
 	verifyDirect,
 } from './plan/dispatch'
-import { beforeSourceEdit } from './plan/review'
+import { beforeSourceEdit, reviewGate } from './plan/review'
 import { executeProjected } from './projection'
 import {
 	type ProductionQueueSnapshot,
@@ -393,7 +393,24 @@ export class CrewWorkflowScheduler {
 				const run = await runRework(stepCtx, task, signal)
 				const next = run?.next
 				const chapter = next && project.store.getChapter(workId, next.chapterId)
-				if (run && !chapter) return run.outcome
+				if (run && !chapter) {
+					// 停在画风或造型确认时重画的候选，直接补进待确认的那张卡。
+					if (
+						currentGate(project, workId, 'first_chapter_visual')?.status ===
+						'waiting'
+					)
+						reviewGate(
+							stepCtx,
+							workId,
+							evaluateWorkflowPlan(project, {
+								workId,
+								volumeId: work.volumeId,
+							}),
+							'first_chapter_visual',
+							'first_chapter_visual',
+						)
+					return run.outcome
+				}
 				if (next && chapter) {
 					const { haltOutcome } = await this.runChapterPhase(
 						stepCtx,

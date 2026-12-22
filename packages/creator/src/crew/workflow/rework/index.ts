@@ -107,6 +107,7 @@ async function redraw(
 				const next = await duringAttempt(p, painting, controller, () =>
 					defaultPaintAsset(ctx, workId, volumeId, {
 						task: { ...task, currentAttemptId: attempt.attemptId },
+						fresh: true,
 						attempt: outputs.length + 1,
 						maxAttempts: plan.count,
 						painterSession,

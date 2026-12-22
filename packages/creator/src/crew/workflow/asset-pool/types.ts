@@ -55,6 +55,8 @@ export interface AssetPoolSessions {
 }
 
 export interface AssetPoolPaintInput {
+	/** 创作者要的是新图，不拿未验收的旧候选顶替。 */
+	fresh?: boolean
 	task: AssetPoolTask
 	attempt: number
 	maxAttempts: number

@@ -89,7 +89,11 @@ export async function defaultPaintAsset(
 
 	const versions = listAssetCandidates(project, workId, input.task.assetId)
 	// 绘制已经落盘、监修尚未完成时，恢复同一候选，不重复发图像请求。
-	if (input.attempt === 1 && input.task.metadata?.initialVisual === true) {
+	if (
+		input.attempt === 1 &&
+		!input.fresh &&
+		input.task.metadata?.initialVisual === true
+	) {
 		const asset = project.store.getAsset(workId, input.task.assetId)
 		const style = primaryStyle(project, workId)?.currentContent
 		const candidate = versions.find(

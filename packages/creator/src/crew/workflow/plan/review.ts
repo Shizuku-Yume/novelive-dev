@@ -64,6 +64,13 @@ function resultForVisual(
 	const style = asset.kind === 'style'
 	const policy = manualChecks(plan)
 	const inspect = plan.stepMap.chapter_inspect.enabled
+	// 创作者点名重画的不必先过监修，直接给他看。
+	const asked = new Set(
+		project.database
+			.prepare('SELECT group_id FROM rework_target WHERE work_id=?')
+			.all(asset.workId)
+			.map((r) => r.group_id),
+	)
 	const candidates = listAssetCandidates(
 		project,
 		asset.workId,
@@ -72,7 +79,7 @@ function resultForVisual(
 		(c) =>
 			c.state === 'pending' &&
 			c.targetRevision === asset.revision &&
-			(!inspect || Boolean(c.inspectionSummary)) &&
+			(!inspect || Boolean(c.inspectionSummary) || asked.has(c.groupId)) &&
 			(style || c.styleRef?.contentId === styleRef?.contentId),
 	)
 	const flagged = candidates.length > 0 && candidates.every(isFlagged)
@@ -112,7 +119,9 @@ function resultForVisual(
 			: flagged
 				? 'failed'
 				: ready
-					? 'passed'
+					? candidates.length && !candidates.some((c) => c.inspectionSummary)
+						? 'skipped'
+						: 'passed'
 					: asset.status === 'needs_attention'
 						? 'failed'
 						: 'pending',
