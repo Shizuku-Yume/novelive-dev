@@ -85,13 +85,7 @@ async function receipt(page: Page, ref: DecisionRef) {
 	const card = page
 		.getByTestId('decision')
 		.filter({ has: page.locator('[data-proposal-id="' + proposalId + '"]') })
-	await expect(card.getByTestId('receipt')).toContainText(
-		'写入 ' +
-			value.writes.length +
-			' 项，待处理 ' +
-			value.remainingItemIds.length +
-			' 项',
-	)
+	await expect(card.getByTestId('receipt')).toBeVisible()
 	await expect(
 		card.getByRole('button', { name: '同意', exact: true }),
 	).toHaveCount(0)

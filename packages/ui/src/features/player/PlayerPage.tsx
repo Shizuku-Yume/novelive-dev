@@ -29,6 +29,7 @@ import {
 	Hourglass,
 } from 'lucide-react'
 import {
+	type CSSProperties,
 	type RefObject,
 	useCallback,
 	useEffect,
@@ -184,6 +185,7 @@ function Playback({
 		paths: Map<string, string>
 		speakerNames: Record<string, string>
 		customMarks: WorkSettings['customMarks']
+		accent?: string
 	}>()
 	const [workTitle, setWorkTitle] = useState<string>()
 
@@ -451,6 +453,7 @@ function Playback({
 					speakers,
 					speakerNames,
 					customMarks,
+					accent,
 					chapters,
 				} = loadedChapter
 				// 被超越的装载（更新的跳章已经开始）在编译前整体丢弃：
@@ -548,6 +551,7 @@ function Playback({
 					),
 					speakerNames,
 					customMarks,
+					accent,
 				})
 				return true
 			} catch (cause) {
@@ -1122,6 +1126,11 @@ function Playback({
 		<main
 			className="nl-player play-root"
 			aria-label={t('播放器')}
+			style={
+				loaded?.accent
+					? ({ '--work-accent': loaded.accent } as CSSProperties)
+					: undefined
+			}
 			data-producer-open={producerOpen || undefined}
 			data-mode={loaded?.mode}
 			data-mainline={JSON.stringify(progress.current.data.mainline)}

@@ -257,6 +257,7 @@ async function prepareSessionTurn(
 			? `${prompt}\n专项讨论范围：${session.scopeRefs.map((ref) => `${ref.kind} ${ref.id}（修订 ${ref.revision}）`).join('、')}`
 			: prompt
 	let refreshSourceReview: (() => void) | undefined
+	const republished = new Set<string>()
 	const wrapTool = (tool: (typeof assembled.tools)[number]) => {
 		const source =
 			tool.name === 'source_edit_volumes' ||
@@ -319,7 +320,8 @@ async function prepareSessionTurn(
 							chapter.revision,
 							toolSignal,
 						)
-						if (changed)
+						if (changed) {
+							republished.add(chapter.chapterId)
 							ctx.publishWorkEvent(workId, {
 								type: 'chapter.changed',
 								payload: {
@@ -331,6 +333,7 @@ async function prepareSessionTurn(
 									reason: 'republish',
 								},
 							})
+						}
 					}
 				}
 				const assetId =
@@ -442,7 +445,10 @@ async function prepareSessionTurn(
 			})
 			.then(() => undefined)
 			// 工具已落盘的修改不依赖最后一句回复是否成功。同一轮只核对一次。
-			.finally(() => refreshSourceReview?.())
+			.finally(() => {
+				refreshSourceReview?.()
+				for (const id of republished) scheduler.reviewPublication(workId, id)
+			})
 			.finally(() => {
 				ctx.activeSessionTurns.delete(session.sessionId)
 				const anyRunning = runtime.registry.listActive(workId).length > 0

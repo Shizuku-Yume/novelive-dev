@@ -1,11 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import { type ChapterRef, projectFiles } from '@novelive/format/model'
+import {
+	type ChapterRef,
+	projectFiles,
+	type Work,
+} from '@novelive/format/model'
 import { snapshot } from '../domain/publication'
 import { isFsError } from '../fs-error'
+import { deriveAccentFromImage } from '../models'
 import { Project } from './document'
 import { chapterStates, isChapterPublished } from './publication'
+import { resolveWorkMainVisualPath } from './series/main-visual'
 import { resolveBible, resolveRegistry } from './series/resolve'
 
 const chapterProgressLabels: Record<string, string> = {
@@ -241,6 +247,21 @@ export async function* loadPlayerCompilation(
 	}
 }
 
+/** 手动主色优先；没有时从主视觉取色，尚无主视觉则由播放器用默认色。 */
+async function workAccent(project: Project, volumeId: string, work: Work) {
+	if (work.settings.accent) return work.settings.accent.toLowerCase()
+	try {
+		return await deriveAccentFromImage(
+			await project.readFile(
+				resolveWorkMainVisualPath(project, volumeId, work.workId),
+			),
+		)
+	} catch (error) {
+		if (isFsError(error, 'ENOENT')) return undefined
+		throw error
+	}
+}
+
 export function loadPlayerChapter(
 	directory: string,
 	workId: string,
@@ -349,6 +370,7 @@ export function loadPlayerChapter(
 			await Promise.allSettled(started)
 			throw error
 		}
+		const accent = await workAccent(project, volumeId, work)
 		return {
 			chapters,
 			script,
@@ -357,6 +379,7 @@ export function loadPlayerChapter(
 			speakers,
 			speakerNames,
 			customMarks: frozen?.scene.customMarks ?? work.settings.customMarks,
+			...(accent ? { accent } : {}),
 			...(frozen ? { publication: frozen.publication } : {}),
 		}
 	})

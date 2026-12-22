@@ -55,12 +55,12 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 				.toLocaleString('zh-CN'),
 		)
 		const missing = requests.filter((row) => row.unreported).length
-		const showValue = (i: number, markPartial = true) => {
+		const showValue = (i: number) => {
 			if (i === 0 || i === 4 || missing === 0) return values[i]
 			if (missing === requests.length) return '未报告'
-			return values[i] + (markPartial ? '（有未报告）' : '')
+			return values[i]
 		}
-		await expect(kpis).toHaveText(metrics.map((_, i) => showValue(i, false)))
+		await expect(kpis).toHaveText(metrics.map((_, i) => showValue(i)))
 		const grid = usage.getByRole('group', { name: '图表指标' })
 		const cards = grid.getByRole('button')
 		const chart = usage.getByTestId('usage-chart')
@@ -177,7 +177,7 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		await expect(chaptersUI.filter({ hasText: '含正文' })).toHaveCount(2)
 		await expect(chaptersUI.filter({ hasText: '仅目录' })).toHaveCount(2)
 		await expect(chaptersUI.filter({ hasText: '未发布' })).toHaveCount(2)
-		await expect(view).toContainText('字节')
+		await expect(view).toContainText(/\d KB|\d MB/)
 		await expect(view).not.toContainText('估算')
 		await view.getByRole('button', { name: '玩家看到的样子' }).click()
 		await expect(view).toContainText('尚不可游玩')
@@ -488,7 +488,7 @@ test('未报告与真零：总计、模型明细和合并柱位不混淆', async
 			'10',
 			'0',
 		])
-		await expect(kpis.getByText('有未报告', { exact: true })).toHaveCount(3)
+		await expect(usage).toContainText('次请求没有返回 Token 数')
 		const row = (name: string) =>
 			table.getByRole('row').filter({ hasText: name })
 		await expect(row('fixture-missing').getByRole('cell')).toHaveText([
@@ -510,14 +510,14 @@ test('未报告与真零：总计、模型明细和合并柱位不混淆', async
 		await expect(row('known-1').getByRole('cell')).toHaveText([
 			'known-1',
 			'2',
-			'11（有未报告）',
-			'3（有未报告）',
-			'2（有未报告）',
+			'11',
+			'3',
+			'2',
 			'0',
 		])
 		const days = chart.getByRole('button')
 		await expect(days.nth(5)).toHaveAccessibleName(/其他 未报告$/)
-		await expect(days.last()).toHaveAccessibleName(/其他 0（有未报告）$/)
+		await expect(days.last()).toHaveAccessibleName(/其他 0$/)
 		await days.last().focus()
 		await expect(chart.locator('[aria-live]')).toContainText(
 			'其他 0（有未报告）',

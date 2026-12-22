@@ -242,7 +242,12 @@ function Nav({
 		...v,
 		chapters: v.chapters.map((ch) => ({
 			...ch,
-			status: ch.published ? t('已发布') : t('等待'),
+			excluded: !ch.participatesInAdaptation,
+			status: ch.participatesInAdaptation
+				? ch.published
+					? t('已发布')
+					: t('等待')
+				: undefined,
 			statusTone: ch.published ? ('success' as const) : ('neutral' as const),
 		})),
 	}))

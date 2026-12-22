@@ -108,16 +108,6 @@ export const libraryCommands = {
 			settings: workSettingsSchema,
 		}),
 	},
-	'work.restoreDerivedAccent': {
-		// 从当前主视觉重新提取默认主色，写入 settings.accent 并标记
-		// accentSource: 'main-visual'；返回最新修订号与整份设置。
-		// 尚未生成主视觉时抛 invalid_state。
-		input: obj({ workId: str({ minLength: 1 }) }),
-		output: obj({
-			revision: str({ minLength: 1 }),
-			settings: workSettingsSchema,
-		}),
-	},
 }
 
 // 书库成员变化（绑定移除/重写、导入为工程注册新作品）：事件本身不携带

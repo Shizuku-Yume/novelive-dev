@@ -9,17 +9,12 @@ import {
 	rm,
 	stat,
 	symlink,
-	utimes,
 	writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import {
-	defaultWorkSettings,
-	formatVersion,
-	projectFiles,
-} from '@novelive/format/model'
+import { formatVersion, projectFiles } from '@novelive/format/model'
 import { afterEach, expect, test } from 'vitest'
 import { createCreatorRuntime } from '../../packages/creator/src/app/host'
 import { Project } from '../../packages/creator/src/project'
@@ -523,89 +518,4 @@ test('listLibrary exposes mainVisual cache path and version, updating when redra
 		/^production\/[a-f0-9]{64}\.webp$/,
 	)
 	expect(second.works[0]?.mainVisual?.src).not.toBe(firstMainVisual.src)
-})
-
-test('listLibrary separates mainVisual cache entries across projects with identical relative path, mtime and size', async () => {
-	const { directory, root: projectA } = await seedLibrary()
-
-	const secondWorkId = '22222222-2222-4222-8222-222222222222'
-	const projectB = join(directory, 'project-b')
-	using createdB = await Project.create(projectB, {
-		formatVersion,
-		seriesId: 'series-b',
-		title: '系列乙',
-		volumeIds: ['v1'],
-	})
-	createdB.registerWork({ workId: secondWorkId, title: '作品乙' })
-	await createdB.write(projectFiles.volume('v1'), {
-		formatVersion,
-		volumeId: 'v1',
-		title: '卷一',
-		workIds: [secondWorkId],
-	})
-	await createdB.write(projectFiles.work('v1', secondWorkId), {
-		formatVersion,
-		workId: secondWorkId,
-		title: '作品乙',
-		version: 0,
-		appVersion: '0.1.0',
-		minReaderVersion: 1,
-		language: 'zh',
-		chapterIds: ['ch0001'],
-		settings: defaultWorkSettings(),
-	})
-	await createdB.write(
-		projectFiles.chapter({
-			volumeId: 'v1',
-			workId: secondWorkId,
-			chapterId: 'ch0001',
-		}),
-		{
-			formatVersion,
-			chapterId: 'ch0001',
-			title: '第一章',
-			sceneIds: [],
-			paragraphIds: ['p0001'],
-			cg: [],
-		},
-	)
-	await createdB.writeFile(projectFiles.chapterText('ch0001'), '雨夜。\n')
-	await createdB.write(projectFiles.style({ level: 'series' }), {
-		formatVersion,
-		entries: [{ id: 'style', status: 'confirmed', description: '厚涂' }],
-	})
-
-	using openedA = await Project.open(projectA)
-	await openedA.write(projectFiles.style({ level: 'series' }), {
-		formatVersion,
-		entries: [{ id: 'style', status: 'confirmed', description: '水彩' }],
-	})
-
-	const sharedRelPath = 'assets/style/main-visual.webp'
-	const bytesA = Buffer.from('visual-project-a')
-	const bytesB = Buffer.from('visual-project-b')
-	expect(bytesA.length).toBe(bytesB.length)
-
-	const pathA = join(projectA, sharedRelPath)
-	const pathB = join(projectB, sharedRelPath)
-	await mkdir(join(pathA, '..'), { recursive: true })
-	await mkdir(join(pathB, '..'), { recursive: true })
-	await writeFile(pathA, bytesA)
-	await writeFile(pathB, bytesB)
-	const fixedTime = new Date(1_700_000_000_000)
-	await utimes(pathA, fixedTime, fixedTime)
-	await utimes(pathB, fixedTime, fixedTime)
-
-	// First listLibrary populates memo for project A before project B is bound
-	const onlyA = await listLibrary(directory)
-	const srcA = onlyA.works[0]?.mainVisual?.src
-	expect(srcA).toMatch(/^production\/[a-f0-9]{64}\.webp$/)
-
-	await writeFile(join(directory, 'projects', secondWorkId), projectB)
-	const both = await listLibrary(directory)
-	const workA = both.works.find((work) => work.workId === playerWorkId)
-	const workB = both.works.find((work) => work.workId === secondWorkId)
-	expect(workA?.mainVisual?.src).toBe(srcA)
-	expect(workB?.mainVisual?.src).toMatch(/^production\/[a-f0-9]{64}\.webp$/)
-	expect(workB?.mainVisual?.src).not.toBe(srcA)
 })

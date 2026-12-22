@@ -213,7 +213,9 @@ function BoardPage({
 		)
 	const { overview, series, stages, rows, needs, preflight } = data
 	const volumes = series.volumes.map((volume) => {
-		const chapters = volume.works.flatMap((w) => w.chapters)
+		const chapters = volume.works
+			.flatMap((w) => w.chapters)
+			.filter((c) => c.participatesInAdaptation)
 		return {
 			...volume,
 			totalCount: chapters.length,
@@ -413,7 +415,11 @@ function BoardPage({
 		overview.preparation.some(({ status }) =>
 			['running', 'failed', 'waiting'].includes(status),
 		) && applicableStages.find((stage) => stage.status === 'current')
-	const showProductionControl = stop || (!unknown && (stopped || preflight.ok))
+	// 停在确认点时没有可停的任务，也不能绕过确认重新开始。
+	const awaiting =
+		queued?.state === 'waiting_confirm' && !queued.activeTaskIds.length
+	const showProductionControl =
+		!awaiting && (stop || (!unknown && (stopped || preflight.ok)))
 	return (
 		<WorkbenchPage
 			title={heading}
@@ -532,7 +538,7 @@ function BoardPage({
 				>
 					<ReadingColumn width="board" className={s.board}>
 						{needs.length > 0 && (
-							<div data-testid="needs">
+							<div className={s.needs} data-testid="needs">
 								{[
 									{
 										heading: t('需要你'),
@@ -740,7 +746,13 @@ function BoardPage({
 													(row.published ||
 														row.status !== 'needs_attention') && (
 														<StatusWord tone="danger">
-															{t('需要处理')}
+															{needs.some(
+																(item) =>
+																	row.itemIds.includes(item.itemId) &&
+																	!item.proposalId,
+															)
+																? t('需要处理')
+																: t('待确认')}
 														</StatusWord>
 													)}
 											</span>

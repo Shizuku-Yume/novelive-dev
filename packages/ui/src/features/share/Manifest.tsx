@@ -2,6 +2,7 @@ import type { Release } from '@novelive/creator/contract'
 import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { formatBytes } from '../../format/bytes'
 import { display } from '../../format/display'
 import { Button, Card, ProgressMeter, StatusWord, WorkCover } from '../../kit'
 import type { Preview, Warning } from './api'
@@ -72,9 +73,10 @@ function Artwork({ books }: { books: Release[] }) {
 							})}
 						</strong>
 						<p>
-							{t('{{n}} 字节', {
-								n: count.format(stats.reduce((sum, v) => sum + v.bytes, 0)),
-							})}
+							{formatBytes(
+								stats.reduce((sum, v) => sum + v.bytes, 0),
+								i18n.language,
+							)}
 						</p>
 					</div>
 				)

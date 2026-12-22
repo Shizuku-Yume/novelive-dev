@@ -15,6 +15,11 @@
 .board {
 	gap: var(--space-5);
 }
+.needs {
+	display: grid;
+	gap: var(--space-6);
+	min-width: 0;
+}
 .chapters {
 	min-width: 0;
 }

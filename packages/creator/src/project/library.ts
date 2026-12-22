@@ -39,7 +39,7 @@ export type LibraryWorkEntry = {
 	imported: boolean
 	lastActivityAt: number
 	/**
-	 * 作品主视觉（`assets/style/main-visual.webp` 已生成时存在）：
+	 * 作品主视觉（已生成时存在）：
 	 * `src` 为缓存相对路径（界面经 `window.novelive.resourceUrl(mainVisual.src)`
 	 * 转为 `novelive://cache/...` URL），`version` 为版本号（文件 mtimeMs / drawnAt），
 	 * 主视觉重画后随之变化以刷新封面缓存。
@@ -238,7 +238,7 @@ async function resolveLibraryMainVisual(
 	volumeId: string,
 	workId: string,
 ): Promise<LibraryWorkEntry['mainVisual']> {
-	const relPath = await resolveWorkMainVisualPath(project, volumeId, workId)
+	const relPath = resolveWorkMainVisualPath(project, volumeId, workId)
 	const absolutePath = join(project.root, relPath)
 	const stats = await existing(() => stat(absolutePath))
 	if (!stats?.isFile()) return undefined

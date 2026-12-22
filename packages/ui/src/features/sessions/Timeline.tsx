@@ -6,6 +6,7 @@ import type {
 	SessionCitation,
 	SessionEntryDto,
 } from '@novelive/creator/contract'
+import { ArrowDown } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -19,6 +20,7 @@ import {
 	DecisionCard,
 	Details,
 	ErrorNotice,
+	IconButton,
 	MessageList,
 	Textarea,
 	ZoomTile,
@@ -41,6 +43,30 @@ import s from './Sessions.module.css'
 type Run = (action: () => Promise<void>, conflictHint?: string) => void
 type Receipt = CommandOutput<'crew.decision'>
 
+type Picture = { id: string; src: string; label: string }
+
+function Pictures({ title, items }: { title: string; items: Picture[] }) {
+	return (
+		<ActionCard
+			title={items.length > 1 ? `${title} · ${items.length}` : title}
+			summary={
+				<div className={s.pictures}>
+					{items.map((item) => (
+						<ZoomTile
+							key={item.id}
+							variant="expression"
+							fit="contain"
+							src={item.src}
+							caption={item.label}
+							ariaLabel={item.label}
+						/>
+					))}
+				</div>
+			}
+		/>
+	)
+}
+
 function DecisionResult({
 	result,
 	proposal,
@@ -51,55 +77,17 @@ function DecisionResult({
 	const { t } = useTranslation('sessions')
 	const go = useNavigate()
 	const { closeWork } = useSessions()
-	const { workId, decisionId, writes, queue, resultRoute } = result
+	const { workId, decisionId, queue, resultRoute } = result
 	const entry = queue.entries.find((row) => row.workId === workId)
-	// order is a persistent tie-breaker, not the current position after priority changes.
-	const waiting = queue.entries.filter(
-		(row) =>
-			row.state === 'queued' &&
-			row.eligible &&
-			row.workId !== queue.activeWorkId,
-	)
-	const position = waiting.findIndex((row) => row.workId === workId) + 1
-	const states = {
-		queued: position ? t('队列第 {{n}} 位', { n: position }) : t('等待调度'),
-		running: t('制作中'),
-		paused: t('已暂停'),
-		waiting_confirm: t('待确认'),
-		needs_attention: t('需要处理'),
-		done: t('制作完成'),
-	}
 	const held =
 		result.status === 'held' ||
 		(result.decision === 'approve' &&
 			result.status !== 'executed' &&
 			entry?.manualStop)
-	const kinds: Record<string, string> = {
-		gate_part: t('审阅决定'),
-		asset: t('素材'),
-		outline: t('目录'),
-		illustrations: t('插图取舍'),
-		work: t('作品'),
-		chapter: t('章节'),
-	}
-	const labels = Array.from(
-		new Set(writes.map((w) => kinds[w.kind]).filter(Boolean)),
-	)
 	return (
 		<div data-testid="receipt">
 			<DecisionHistory result={result} proposal={proposal} />
-			{held ? t('继续制作后执行') : display(result.summary, t('已处理'))} ·{' '}
-			{t('写入 {{count}} 项，待处理 {{left}} 项', {
-				count: writes.length,
-				left: result.remainingItemIds.length,
-			})}
-			{labels.length > 0 && ` · ${labels.join(' / ')}`}
-			{entry && (
-				<div>
-					{t('制作队列')} ·{' '}
-					{entry.manualStop ? t('已停止') : states[entry.state]}
-				</div>
-			)}
+			{held && <div>{t('继续制作后执行')}</div>}
 			{result.status === 'unknown' && (
 				<Button
 					onClick={() => {
@@ -367,9 +355,20 @@ function Proposal({
 			? 'warning'
 			: proposal.status === 'approved' || proposal.status === 'executed'
 				? 'success'
-				: proposal.status === 'conflict' || proposal.status === 'expired'
-					? 'error'
-					: 'neutral'
+				: 'neutral'
+	if (
+		!result &&
+		(proposal.status === 'expired' || proposal.status === 'conflict')
+	)
+		return (
+			<p
+				className={s.expired}
+				data-testid="decision"
+				data-proposal-id={proposalId}
+			>
+				{display(proposal.title, t('提案'))} · {statuses[proposal.status]}
+			</p>
+		)
 	return (
 		<DecisionCard
 			testId="decision"
@@ -629,6 +628,7 @@ export function Timeline({
 			live,
 		})
 	}
+	let strip: Picture[] | undefined
 	const changes = new Map<string, SessionEntryDto[]>()
 	let latestReview: SessionEntryDto | undefined
 	if (role === 'reviewer' && session.anchorKind === 'chapter') {
@@ -768,6 +768,33 @@ export function Timeline({
 					: undefined
 		const proposal = proposals.find((p) => p.entryId === entryId)
 		const change = card?.change
+		// 连续写入的素材并成一排小图，不逐张占满一屏。
+		if (
+			card &&
+			change?.kind === 'image' &&
+			!change.before &&
+			card.status === 'success' &&
+			!proposal &&
+			!hasResults &&
+			!current.some((item) => linked.get(item) === entry)
+		) {
+			flush()
+			const picture = {
+				id: entryId,
+				src: imageUrl(change.after),
+				label: display(card.summary),
+			}
+			if (strip && messages.at(-1)?.id === strip[0].id) strip.push(picture)
+			else strip = [picture]
+			const last = messages.at(-1)
+			if (last?.id === strip[0].id) messages.pop()
+			messages.push({
+				id: strip[0].id,
+				sender: 'system',
+				slot: <Pictures title={display(card.title)} items={strip} />,
+			})
+			continue
+		}
 		const err = card?.error
 		const failure =
 			card?.status === 'error' || err || entry.isError
@@ -1327,7 +1354,12 @@ export function Timeline({
 			onRetry: retrySession,
 		})
 	const lastId = entries.at(-1)?.entryId
+	const ownId = entries.findLast(
+		(e) => e.messageRole === 'user' && e.origin !== 'pipeline',
+	)?.entryId
 	const pinned = useRef(true)
+	const follow = useRef<() => void>(undefined)
+	const [away, setAway] = useState(false)
 	const focusItem = need?.itemId
 	useLayoutEffect(() => {
 		const viewport = document.querySelector<HTMLElement>(
@@ -1368,14 +1400,24 @@ export function Timeline({
 			if (width !== viewport.clientWidth || height !== viewport.clientHeight)
 				return
 			if (anchor) return
-			const bottom = viewport.scrollHeight - viewport.scrollTop - height <= 1
+			const left = viewport.scrollHeight - viewport.scrollTop - height
+			const bottom = left <= 1
 			if (bottom && restore !== undefined && viewport.scrollTop < restore)
 				return
 			restore = undefined
 			pinned.current = bottom
+			setAway(left > height / 2)
 			// 卸载时输入区可能已移除，浏览器会先把靠近底部的位置截短。
 			if (bottom) positions.delete(key)
 			else positions.set(key, viewport.scrollTop)
+		}
+		follow.current = () => {
+			release()
+			restore = undefined
+			pinned.current = true
+			positions.delete(key)
+			setAway(false)
+			viewport.scrollTop = viewport.scrollHeight
 		}
 		const observer = new ResizeObserver(() => {
 			width = viewport.clientWidth
@@ -1416,6 +1458,14 @@ export function Timeline({
 			trackHost?.removeEventListener('pointerdown', onPointer)
 		}
 	}, [target, focusItem, positions, workId, sessionId])
+	// 自己刚发出的话总要看得见回复，不管之前翻到哪里或停在哪张卡片上。
+	const sent = useRef({ sessionId, ownId })
+	useEffect(() => {
+		const before = sent.current
+		sent.current = { sessionId, ownId }
+		if (before.sessionId === sessionId && ownId && before.ownId !== ownId)
+			follow.current?.()
+	}, [sessionId, ownId])
 	useEffect(() => {
 		const viewport = document.querySelector('[data-testid="message-scroll"]')
 		if (viewport && pinned.current && (lastId || delta))
@@ -1426,6 +1476,16 @@ export function Timeline({
 			testId="timeline"
 			messages={messages}
 			viewportTestId="message-scroll"
+			footer={
+				away && (
+					<IconButton
+						icon={ArrowDown}
+						variant="secondary"
+						label={t('回到最新')}
+						onClick={() => follow.current?.()}
+					/>
+				)
+			}
 			empty={
 				<p className={s.greeting}>
 					{role === 'producer'

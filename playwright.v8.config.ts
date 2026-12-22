@@ -15,5 +15,5 @@ export default defineConfig({
 	reporter: 'list',
 	timeout: 180_000,
 	expect: { timeout: 20_000 },
-	use: { screenshot: 'off', trace: 'off', video: 'off' },
+	use: { screenshot: 'only-on-failure', trace: 'off', video: 'off' },
 })

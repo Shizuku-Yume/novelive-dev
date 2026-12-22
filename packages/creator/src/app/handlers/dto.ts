@@ -407,6 +407,7 @@ export function toSessionEntryDto(
 					: undefined
 			return { ...base, messageRole: 'toolResult', isError, activity }
 		}
+		if (entry.content.silent === true) return { ...base, messageRole: 'user' }
 		const dto: SessionEntryDto = {
 			...base,
 			...extractTextFromPiMessage(workId, message),

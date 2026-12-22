@@ -5,7 +5,11 @@ import { computeWorkflowStepHash } from '../../../packages/creator/src/crew/work
 import { snapshot } from '../../../packages/creator/src/domain/publication'
 import { readChapterScripts } from '../../../packages/creator/src/domain/script'
 import { evaluateWorkflowPlan } from '../../../packages/creator/src/domain/settings'
-import { makeProject, volumeId } from '../../fixtures/crew-decisions'
+import {
+	bindDecision,
+	makeProject,
+	volumeId,
+} from '../../fixtures/crew-decisions'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
 import { tempdir } from '../../fixtures/tempdir'
 import { chapterId, ref, sceneId } from '../../fixtures/v8-k6'
@@ -290,3 +294,64 @@ it('87：审稿区分显示名、续接、字幕和停顿；场号、行号、�
 		project.close()
 	}
 })
+
+it('试玩时让制片改台词会换成新版验收卡；通过后再改不重复验收', () =>
+	recorded(
+		async ({ call, configure, start, project }) => {
+			await configure({ gate: true })
+			expect(await start()).toMatchObject({ state: 'waiting_confirm' })
+			const open = async () =>
+				(await call('crew.items', { workId })).items.find(
+					(i) => i.decisionRef?.decisionKind === 'playtest',
+				)?.decisionRef
+			const first = await open()
+			const { session } = await call('session.open', {
+				workId,
+				role: 'producer',
+				anchorKind: 'work',
+				anchorId: workId,
+			})
+			const { sessionId } = session
+			const edit = async () => {
+				await call('session.send', { workId, sessionId, text: '改这一句' })
+				await expect
+					.poll(
+						async () =>
+							(await call('session.get', { workId, sessionId })).session.status,
+						{ timeout: 12000 },
+					)
+					.not.toBe('running')
+			}
+			await edit()
+			await expect
+				.poll(async () => (await open())?.proposalId)
+				.not.toBe(first?.proposalId)
+			const next = await open()
+			if (!next) throw new Error('改稿后没有新的验收')
+			const publicationId = snapshot(project.database, workId, chapterId)
+				?.publication.publicationId
+			await call(
+				'session.proposal.resolve',
+				bindDecision(next, { publicationId: String(publicationId) }),
+			)
+			await expect.poll(open).toBeUndefined()
+			await edit()
+			expect(await open()).toBeUndefined()
+		},
+		(r) => {
+			if (!revising(r)) return writerReply(r)
+			return r.body.messages.at(-1)?.role === 'tool'
+				? textSse('改好了。')
+				: kernelSse('edit_scene', {
+						chapterId,
+						sceneId,
+						mode: 'replace_lines',
+						edits: [
+							{
+								lineId: 'aaaa',
+								newLine: `: 雨落在石桥上，第 ${r.body.messages.length} 版。`,
+							},
+						],
+					})
+		},
+	))

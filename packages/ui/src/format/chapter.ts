@@ -1,4 +1,4 @@
-import { headingNumber, headingOrdinal } from '@novelive/format/model'
+import { headingNumber } from '@novelive/format/model'
 import { scoped } from '../i18n'
 
 const t = scoped('format')
@@ -19,14 +19,6 @@ export const chapterPrefix = new RegExp(
 	`^\\s*(?:第\\s*(${headingNumber})\\s*[章节節回卷话話]|chapter\\s+(\\d+)|序章|楔子|尾声|尾聲|番外)`,
 	'i',
 )
-
-/** 调序不改原题。仅当原题已表达当前序号时，才省略序号列。 */
-export function chapterNumberLabel(title: string, label: string): string {
-	const prefix = chapterPrefix.exec(title)
-	if (!prefix) return label
-	const number = prefix[1] ?? prefix[2]
-	return number && headingOrdinal(number) !== Number(label) ? label : ''
-}
 
 /**
  * 章节标签：`第 N 章 · 标题`。index 为 1 起的序数；

@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { display } from '../../format/display'
 import { type HumanizedError, humanizeError } from '../../format/errors'
+import { workCovers } from '../../hooks/coverImage'
+import { useCachedQuery } from '../../hooks/useCachedQuery'
 import {
 	Button,
 	Card,
@@ -60,8 +62,10 @@ function QueueRow({
 	open,
 	run,
 	busy,
+	cover,
 }: {
 	row: Row
+	cover?: string
 	target: QueueTarget
 	active?: boolean
 	canMoveNext?: boolean
@@ -301,7 +305,13 @@ function QueueRow({
 		return (
 			<Card className={styles.active} padding="none" data-testid="queue-work">
 				<div className={styles.activeCover}>
-					<WorkCover seed={workId} title={title} compact size="fill" />
+					<WorkCover
+						seed={workId}
+						title={title}
+						coverUrl={cover}
+						compact
+						size="fill"
+					/>
 				</div>
 				<div className={styles.activeBody} {...locateWork}>
 					<div className={styles.activeHead}>
@@ -360,7 +370,7 @@ function QueueRow({
 		<Card className={styles.entry} padding="none" data-testid="queue-work">
 			<div className={styles.entryLead} {...locateWork}>
 				{handle}
-				<WorkCover seed={workId} title={title} size="sm" />
+				<WorkCover seed={workId} title={title} coverUrl={cover} size="sm" />
 				<div className={styles.identity}>
 					<Button
 						variant="unstyled"
@@ -539,6 +549,7 @@ export function QueuePage({
 			rows: rest.filter((row) => !row.manualStop && row.state === 'done'),
 		},
 	]
+	const covers = useCachedQuery('work:covers', workCovers)
 	const common = {
 		target: {
 			workId: params.get('workId'),
@@ -589,7 +600,13 @@ export function QueuePage({
 					{error && <ErrorNotice error={{ message: error.message }} />}
 					{active ? (
 						<section aria-label={t('当前占用制作槽的作品')}>
-							<QueueRow row={active} key={active.workId} active {...common} />
+							<QueueRow
+								row={active}
+								key={active.workId}
+								active
+								cover={covers.data?.get(active.workId)}
+								{...common}
+							/>
 						</section>
 					) : queue.slotState === 'idle' ? (
 						<Card className={styles.idle} padding="none">
@@ -624,6 +641,7 @@ export function QueuePage({
 								renderItem={(row, { index, handleProps }) => (
 									<QueueRow
 										row={row}
+										cover={covers.data?.get(row.workId)}
 										canMoveNext={Boolean(active) || index > 0}
 										{...common}
 										handle={
@@ -650,7 +668,12 @@ export function QueuePage({
 										{title} · {rows.length}
 									</h2>
 									{rows.map((row) => (
-										<QueueRow key={row.workId} row={row} {...common} />
+										<QueueRow
+											key={row.workId}
+											row={row}
+											cover={covers.data?.get(row.workId)}
+											{...common}
+										/>
 									))}
 								</section>
 							),

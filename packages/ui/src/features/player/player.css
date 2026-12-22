@@ -3,6 +3,8 @@
 	inset: 0;
 	overflow: hidden;
 	background: var(--stage-frame);
+	/* 作品主色只取色相，明度固定在暗舞台上可读的区间。 */
+	--stage-accent: oklch(from var(--work-accent, #8fb4d4) 0.8 min(c, 0.11) h);
 	--play-chat-edge: calc(var(--chat-width) + 2 * var(--chat-gap));
 	color: var(--color-on-surface);
 	font-family: var(--font-body);

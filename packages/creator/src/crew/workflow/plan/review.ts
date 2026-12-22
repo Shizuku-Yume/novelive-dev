@@ -213,6 +213,12 @@ export function reviewGate(
 				adaptationChapters(project, workId)[0]?.chapterId)
 	)
 		return
+	// 首章只用来定调，通过一次即可；之后改稿不再拦下后续章节。
+	if (
+		playtest &&
+		currentCompletion(project, workId, stepId, chapterNow?.chapterId)
+	)
+		return
 	const scope: ObjectRef = chapterNow
 		? {
 				kind: 'chapter',
@@ -470,6 +476,7 @@ export function gateMatches(project: DomainProject, gate: Gate) {
 	)
 		return false
 	if (gate.stepId === 'ch1_playtest') {
+		if (gate.status === 'completed') return true
 		const id = currentPublicationId(project, gate.workId, gate.scopeId)
 		return Boolean(
 			id &&
