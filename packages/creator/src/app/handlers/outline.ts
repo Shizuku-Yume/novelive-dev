@@ -39,9 +39,10 @@ function stages(
 	})
 	const published = chapters.filter((c) => c.published).map(chapterResult)
 	const hasImages = illustrationSources(project, workId).length > 0
-	const playtest = all.find(
-		(g) => g.stepId === 'ch1_playtest' && g.scopeId === first?.chapterId,
-	)
+	const playtests = all.filter((g) => g.stepId === 'ch1_playtest')
+	const playtest =
+		playtests.find((g) => g.status === 'completed') ??
+		playtests.find((g) => g.scopeId === first?.chapterId)
 	const visual = currentGate(project, workId, 'first_chapter_visual')
 	const options = {
 		import: [],

@@ -525,6 +525,11 @@ export function currentCompletion(
 	stepId: string,
 	scopeId = workId,
 ) {
+	// 试玩是给整部作品定调：前面补进序章或改了章序，也沿用那次通过。
+	if (stepId === 'ch1_playtest')
+		return latestGates(project, workId).some(
+			(g) => g.stepId === stepId && g.status === 'completed',
+		)
 	const gate = currentGate(project, workId, stepId, scopeId)
 	return gate?.status === 'completed' && gateMatches(project, gate)
 }

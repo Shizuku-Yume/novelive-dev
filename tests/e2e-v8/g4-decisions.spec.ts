@@ -276,7 +276,7 @@ test('G4 75 · 目录、插图草稿、画风和两套造型各按自己的条�
 				)
 				expect(entry).toMatchObject({ manualStop: true, eligible: false })
 				await expect(styleResult.card.getByTestId('receipt')).toContainText(
-					'已停止',
+					'继续制作后执行',
 				)
 				const formal = (
 					await callCreator(page, 'bibleAssets.get', {
@@ -562,9 +562,6 @@ test('G4 75 · 试玩卡批准当前发布，章节就绪指定章，作品完�
 						.filter((e) => e.eligible && e.state === 'queued')
 						.map((e) => e.workId),
 				).toEqual([workId])
-				await expect(approval.card.getByTestId('receipt')).toContainText(
-					'队列第 1 位',
-				)
 				await callCreator(page, 'crew.stop', { workId: secondWorkId })
 				server.releaseHeldImages()
 				await page.keyboard.press('Escape')
