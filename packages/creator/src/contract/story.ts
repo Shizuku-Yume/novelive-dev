@@ -16,6 +16,7 @@ import {
 	unknown,
 } from '@earendil-works/pi-schema'
 import { entityId, workId } from '@novelive/format/model'
+import { releasedVersion } from '@novelive/format/package'
 import { nonEmptyId } from './refs'
 
 const sceneId = str({ pattern: '^[0-9a-f]{8}$' })
@@ -148,10 +149,13 @@ export type StoryRun = Static<typeof storyRun>
 const runHeadSchema = obj(runHead)
 export type StoryRunHead = Static<typeof runHeadSchema>
 
+/** 哪一部作品；带 `version` 的是导入的作品包，不带的是自己的工程。 */
+const storyWork = { workId, version: opt(releasedVersion) }
+
 export const storyCommands = {
-	'story.world': { input: obj({ workId }), output: storyWorld },
+	'story.world': { input: obj(storyWork), output: storyWorld },
 	'story.hooks': {
-		input: obj({ workId }),
+		input: obj(storyWork),
 		output: obj({
 			hooks: arr(
 				obj({
@@ -165,7 +169,7 @@ export const storyCommands = {
 	/** 把一场戏的旁白换成玩家的第一人称；逐行经 `story.view` 事件推出。 */
 	'story.view': {
 		input: obj({
-			workId,
+			...storyWork,
 			streamId: nonEmptyId,
 			role: storyRole,
 			chapterId: entityId,
@@ -176,7 +180,7 @@ export const storyCommands = {
 	/** 岔开后的一轮：逐行经 `story.step` 事件推出，返回即本轮写完。 */
 	'story.turn': {
 		input: obj({
-			workId,
+			...storyWork,
 			streamId: nonEmptyId,
 			role: storyRole,
 			anchor: storyAnchor,
@@ -189,19 +193,19 @@ export const storyCommands = {
 		output: obj({ steps: count }),
 	},
 	'story.runs': {
-		input: obj({ workId }),
+		input: obj(storyWork),
 		output: obj({ runs: arr(runHeadSchema) }),
 	},
 	'story.load': {
-		input: obj({ workId, runId: runHead.runId }),
+		input: obj({ ...storyWork, runId: runHead.runId }),
 		output: storyRun,
 	},
 	'story.save': {
-		input: obj({ workId, run: storyRun }),
+		input: obj({ ...storyWork, run: storyRun }),
 		output: obj({}),
 	},
 	'story.remove': {
-		input: obj({ workId, runId: runHead.runId }),
+		input: obj({ ...storyWork, runId: runHead.runId }),
 		output: obj({}),
 	},
 }

@@ -305,8 +305,12 @@ export function BookCard({
 								{t('去制作台')}
 							</Button>
 						)}
-					{!multi && doneCount > 0 && !('version' in book) && (
-						<StoryLink workId={book.workId} onOpen={select} />
+					{!multi && doneCount > 0 && (
+						<StoryLink
+							workId={book.workId}
+							version={'version' in book ? book.version : undefined}
+							onOpen={select}
+						/>
 					)}
 					{!multi && doneCount > 0 && (
 						<Button

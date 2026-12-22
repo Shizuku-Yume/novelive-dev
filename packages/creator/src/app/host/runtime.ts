@@ -16,6 +16,7 @@ import {
 	type EventEnvelope,
 	validatedEvent,
 } from '../../contract'
+import { DomainProject } from '../../domain/project'
 import { sampleWorkId } from '../../domain/usage'
 import {
 	EventReplay,
@@ -26,7 +27,9 @@ import { existing } from '../../fs-error'
 import {
 	createPlayerLoadTracker,
 	formatBinding,
+	installationsDirectory,
 	parseBinding,
+	readInstallations,
 	resolveRegistry,
 } from '../../project'
 import { createRegistry } from '../../registry'
@@ -215,6 +218,19 @@ export function createCreatorRuntime(
 		resolveProjectDir: async (workId) => {
 			const dir = await readBindingDir(workId)
 			return dir || (workId === sampleWorkId ? sampleProject(dataDir) : null)
+		},
+		openInstalled: async (workId, version) => {
+			const work = (await readInstallations(dataDir)).find(
+				(entry) => entry.workId === workId && entry.version === version,
+			)
+			return (
+				work && {
+					project: await DomainProject.open(
+						join(installationsDirectory(dataDir), work.installation),
+					),
+					dataDir,
+				}
+			)
 		},
 		publishEvent: (envelope) => publish(envelope),
 		readCrewConfig: async () => {

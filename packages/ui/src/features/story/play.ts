@@ -11,7 +11,7 @@ import type {
 import type { StageState } from '@novelive/player/contract'
 import { direct } from '@novelive/player/stage'
 import { scoped } from '../../i18n'
-import { api } from './api'
+import { api, type StoryWork } from './api'
 import {
 	type Cursor,
 	enter,
@@ -37,7 +37,7 @@ export interface Gesture {
 }
 
 interface PlayOptions {
-	workId: string
+	work: StoryWork
 	world: StoryWorld
 	run: Run
 	changed: () => void
@@ -163,7 +163,7 @@ export class Play {
 	private load(chapterId: string) {
 		let scenes = this.chapters.get(chapterId)
 		if (!scenes) {
-			scenes = api.chapter(this.o.workId, chapterId)
+			scenes = api.chapter(this.o.work, chapterId)
 			this.chapters.set(chapterId, scenes)
 			scenes.catch(() => this.chapters.delete(chapterId))
 		}
@@ -182,7 +182,7 @@ export class Play {
 		}
 		void api
 			.view(
-				{ workId: this.o.workId, role: this.run.role, chapterId, sceneId },
+				{ ...this.o.work, role: this.run.role, chapterId, sceneId },
 				(lineId, text) => {
 					view.lines[lineId] = text
 					wake()
@@ -417,7 +417,7 @@ export class Play {
 		let first = true
 		const call = api.turn(
 			{
-				workId: this.o.workId,
+				...this.o.work,
 				role: this.run.role,
 				anchor: state.anchor,
 				chapterId: state.chapterId,
@@ -632,7 +632,7 @@ export class Play {
 		const { beats } = this.state
 		if (!beats.length) return
 		void api
-			.save(this.o.workId, {
+			.save(this.o.work, {
 				runId: this.run.runId,
 				role: this.run.role,
 				title:

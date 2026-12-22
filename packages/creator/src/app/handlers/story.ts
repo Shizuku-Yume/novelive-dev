@@ -11,6 +11,7 @@ import {
 	readRun,
 	readStory,
 	removeRun,
+	StoryShelf,
 	type StorySource,
 	saveRun,
 	storyMessages,
@@ -27,18 +28,8 @@ type Views = Record<string, Record<string, string>>
 /** 长篇一次只写这么多章的开局提示，下次打开接着写。 */
 const hookChapters = 12
 
-const hooksFile = (workId: string) => `stories/${workId}/hooks.json`
-const viewsFile = (workId: string) => `stories/${workId}/views.json`
-
-async function readJson<T>(
-	project: DomainProject,
-	path: string,
-	empty: T,
-): Promise<T> {
-	return (await project.exists(path))
-		? JSON.parse((await project.readFile(path)).toString('utf8'))
-		: empty
-}
+const hooksFile = 'hooks.json'
+const viewsFile = 'views.json'
 
 /** 提示词里用的语言名。 */
 async function languageOf(
@@ -61,11 +52,34 @@ const versionOf = (scene: StorySource['world']['scenes'][number]) =>
 export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 	capability: 'story',
 	register(registry, ctx) {
-		const open = async (workId: string) => {
-			const project = await ctx.openProjectForWork(workId)
-			const work = project.store.getWork(workId)
-			if (!work) throw new DomainProjectError('not_found', '找不到作品', workId)
-			return { project, ref: { workId, volumeId: work.volumeId } }
+		const open = async ({
+			workId,
+			version,
+		}: {
+			workId: string
+			version?: number
+		}) => {
+			const installed =
+				version === undefined
+					? undefined
+					: await ctx.deps.openInstalled?.(workId, version)
+			const project =
+				installed?.project ??
+				(version === undefined
+					? await ctx.openProjectForWork(workId)
+					: undefined)
+			const work = project?.store.getWork(workId)
+			if (!project || !work) {
+				installed?.project.close()
+				throw new DomainProjectError('not_found', '找不到作品', workId)
+			}
+			return {
+				project,
+				ref: { workId, volumeId: work.volumeId },
+				shelf: new StoryShelf(installed?.dataDir ?? project.root, workId),
+				// 工程由应用一直开着；作品包用完就关，免得更新和卸载时被占用。
+				[Symbol.dispose]: () => installed?.project.close(),
+			}
 		}
 		const target = async (
 			project: DomainProject,
@@ -99,18 +113,12 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				fetch: ctx.deps.fetch,
 				...request,
 			})
-		const storedHooks = async (
-			project: DomainProject,
-			workId: string,
-			source: StorySource,
-		) => {
+		const storedHooks = async (shelf: StoryShelf, source: StorySource) => {
 			const stored = new Map(
 				Object.entries(
-					await readJson<Record<string, { hook: string; heat: number }>>(
-						project,
-						hooksFile(workId),
-						{},
-					),
+					(await shelf.read<Record<string, { hook: string; heat: number }>>(
+						hooksFile,
+					)) ?? {},
 				),
 			)
 			const hooks: Hooks = new Map()
@@ -121,11 +129,12 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 			return hooks
 		}
 
-		registry.register('story.world', ({ workId }) =>
+		registry.register('story.world', (input) =>
 			ctx.runWrapped(async () => {
-				const { project, ref } = await open(workId)
+				using opened = await open(input)
+				const { project, ref, shelf } = opened
 				const source = await readStory(project, ref)
-				const hooks = await storedHooks(project, workId, source)
+				const hooks = await storedHooks(shelf, source)
 				const assets = await Promise.all(
 					source.assets.map(async ({ filePath, description: _, ...asset }) => {
 						const path = await ctx.copyProjectImageToCache(project, filePath)
@@ -135,7 +144,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				return {
 					...describeStory(
 						source,
-						(id) => project.store.getChapter(workId, id)?.title ?? '',
+						(id) => project.store.getChapter(ref.workId, id)?.title ?? '',
 						hooks,
 					),
 					assets: assets.flat(),
@@ -143,12 +152,12 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 			}),
 		)
 
-		registry.register('story.hooks', ({ workId }, signal) =>
+		registry.register('story.hooks', (input, signal) =>
 			ctx.runWrapped(async () => {
-				const opened = await open(workId)
-				const { project, ref } = opened
+				using opened = await open(input)
+				const { project, ref, shelf } = opened
 				const source = await readStory(project, ref)
-				const hooks = await storedHooks(project, workId, source)
+				const hooks = await storedHooks(shelf, source)
 				const missing = Map.groupBy(
 					source.world.scenes.filter((s) => !hooks.has(s.sceneId)),
 					(s) => s.chapterId,
@@ -157,7 +166,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				const written = await Promise.allSettled(
 					[...missing.values()].slice(0, hookChapters).map(async (scenes) => {
 						let reply = ''
-						await ask(opened, `story-hooks:${workId}`, {
+						await ask(opened, `story-hooks:${ref.workId}`, {
 							systemPrompt: '你为互动小说挑选开局。只输出要求的 JSON。',
 							messages: [
 								{
@@ -186,15 +195,13 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				)
 				signal?.throwIfAborted()
 				if (missing.size)
-					await project.writeFile(
-						hooksFile(workId),
-						JSON.stringify(
-							Object.fromEntries(
-								source.world.scenes.flatMap((s) => {
-									const hook = hooks.get(s.sceneId)
-									return hook ? [[versionOf(s), hook]] : []
-								}),
-							),
+					await shelf.write(
+						hooksFile,
+						Object.fromEntries(
+							source.world.scenes.flatMap((s) => {
+								const hook = hooks.get(s.sceneId)
+								return hook ? [[versionOf(s), hook]] : []
+							}),
 						),
 						signal,
 					)
@@ -209,16 +216,16 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 
 		registry.register(
 			'story.view',
-			({ workId, streamId, role, sceneId }, signal) =>
+			({ workId, version, streamId, role, sceneId }, signal) =>
 				ctx.runWrapped(async () => {
-					const opened = await open(workId)
-					const { project, ref } = opened
+					using opened = await open({ workId, version })
+					const { project, ref, shelf } = opened
 					const { world } = await readStory(project, ref)
 					const scene = world.scenes.find((s) => s.sceneId === sceneId)
 					if (!scene)
 						throw new DomainProjectError('not_found', '找不到这一场。', sceneId)
 					const key = `${versionOf(scene)}:${identity(role)}`
-					const stored = await readJson<Views>(project, viewsFile(workId), {})
+					const stored = (await shelf.read<Views>(viewsFile)) ?? {}
 					if (stored[key]) return { lines: stored[key] }
 					const narration = new Set(
 						scene.lines.filter((l) => l.narration).map((l) => l.id),
@@ -250,12 +257,9 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							},
 							signal,
 						})
-					await project.writeFile(
-						viewsFile(workId),
-						JSON.stringify({
-							...(await readJson<Views>(project, viewsFile(workId), {})),
-							[key]: lines,
-						}),
+					await shelf.write(
+						viewsFile,
+						{ ...(await shelf.read<Views>(viewsFile)), [key]: lines },
 						signal,
 					)
 					return { lines }
@@ -265,12 +269,22 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 		registry.register(
 			'story.turn',
 			(
-				{ workId, streamId, role, anchor, chapterId, beats, now, opening },
+				{
+					workId,
+					version,
+					streamId,
+					role,
+					anchor,
+					chapterId,
+					beats,
+					now,
+					opening,
+				},
 				signal,
 			) =>
 				ctx.runWrapped(async () => {
-					const opened = await open(workId)
-					const { project, ref } = opened
+					using opened = await open({ workId, version })
+					const { project, ref, shelf } = opened
 					const source = await readStory(project, ref)
 					const vocabulary = vocabularyOf(source, role, anchor)
 					const messages = storyMessages(role, beats, now, opening)
@@ -278,7 +292,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					await ask(opened, streamId, {
 						systemPrompt: turnPrompt({
 							world: source.world,
-							hooks: await storedHooks(project, workId, source),
+							hooks: await storedHooks(shelf, source),
 							vocabulary,
 							cgs: new Map(
 								source.assets
@@ -310,29 +324,29 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				}),
 		)
 
-		registry.register('story.runs', ({ workId }) =>
+		registry.register('story.runs', (input) =>
 			ctx.runWrapped(async () => {
-				const { project } = await open(workId)
-				return { runs: await listRuns(project, workId) }
+				using opened = await open(input)
+				return { runs: await listRuns(opened.shelf) }
 			}),
 		)
-		registry.register('story.load', ({ workId, runId }) =>
+		registry.register('story.load', ({ runId, ...input }) =>
 			ctx.runWrapped(async () => {
-				const { project } = await open(workId)
-				return readRun(project, workId, runId)
+				using opened = await open(input)
+				return readRun(opened.shelf, runId)
 			}),
 		)
-		registry.register('story.save', ({ workId, run }) =>
+		registry.register('story.save', ({ run, ...input }) =>
 			ctx.runWrapped(async () => {
-				const { project } = await open(workId)
-				await saveRun(project, workId, run)
+				using opened = await open(input)
+				await saveRun(opened.shelf, run)
 				return {}
 			}),
 		)
-		registry.register('story.remove', ({ workId, runId }) =>
+		registry.register('story.remove', ({ runId, ...input }) =>
 			ctx.runWrapped(async () => {
-				const { project } = await open(workId)
-				await removeRun(project, workId, runId)
+				using opened = await open(input)
+				await removeRun(opened.shelf, runId)
 				return {}
 			}),
 		)

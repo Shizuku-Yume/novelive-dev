@@ -6,6 +6,9 @@ import type {
 import { type CompiledScene, compileScript } from '@novelive/format/script'
 import type { Run, RunState } from './run'
 
+/** 自己的工程，或导入的作品包（带 `version`）。 */
+export type StoryWork = Pick<CommandInput<'story.world'>, 'workId' | 'version'>
+
 /** 事件按 `streamId` 认领：每次请求各收各的。 */
 function streamed<K extends 'story.view' | 'story.turn'>(
 	command: K,
@@ -22,27 +25,30 @@ function streamed<K extends 'story.view' | 'story.turn'>(
 }
 
 export const api = {
-	world: (workId: string) => window.novelive.call('story.world', { workId }),
-	hooks: (workId: string) => window.novelive.call('story.hooks', { workId }),
-	runs: async (workId: string) =>
-		(await window.novelive.call('story.runs', { workId }).promise).runs,
-	async load(workId: string, runId: string): Promise<Run> {
-		const run = await window.novelive.call('story.load', { workId, runId })
+	world: (work: StoryWork) => window.novelive.call('story.world', work),
+	hooks: (work: StoryWork) => window.novelive.call('story.hooks', work),
+	runs: async (work: StoryWork) =>
+		(await window.novelive.call('story.runs', work).promise).runs,
+	async load(work: StoryWork, runId: string): Promise<Run> {
+		const run = await window.novelive.call('story.load', { ...work, runId })
 			.promise
 		return { runId, role: run.role, state: run.state as RunState }
 	},
-	save: (workId: string, run: StoryRun) =>
-		window.novelive.call('story.save', { workId, run }).promise,
-	remove: (workId: string, runId: string) =>
-		window.novelive.call('story.remove', { workId, runId }).promise,
+	save: (work: StoryWork, run: StoryRun) =>
+		window.novelive.call('story.save', { ...work, run }).promise,
+	remove: (work: StoryWork, runId: string) =>
+		window.novelive.call('story.remove', { ...work, runId }).promise,
 
 	/** 一章编译好的剧本；素材另由世界数据提供。 */
-	async chapter(workId: string, chapterId: string): Promise<CompiledScene[]> {
+	async chapter(work: StoryWork, chapterId: string): Promise<CompiledScene[]> {
+		const installed = window.novelive.host.installed
 		const { script, chapter, registry, speakers, customMarks } =
-			await window.novelive.call('production.playerChapter', {
-				workId,
-				chapterId,
-			}).promise
+			await (work.version && installed
+				? installed.chapter(work.workId, work.version, chapterId)
+				: window.novelive.call('production.playerChapter', {
+						workId: work.workId,
+						chapterId,
+					}).promise)
 		let id = 0
 		const result = compileScript(script, {
 			makeId: (bytes) => (++id).toString(16).padStart(bytes * 2, '0'),

@@ -47,6 +47,11 @@ export interface CrewAppDependencies {
 	listBoundWorkIds?: () => Promise<string[]>
 	verifyModelRequest?: VerifyRequest
 	resolveProjectDir: (workId: string) => Promise<string | null>
+	/** 打开一份导入的作品包；用完由调用方关闭。 */
+	openInstalled?: (
+		workId: string,
+		version: number,
+	) => Promise<{ project: DomainProject; dataDir: string } | undefined>
 	publishEvent: (envelope: EventEnvelope) => void
 	loadWorkStyle?: WorkStyleLoader
 	readCrewConfig?: () => Promise<CrewConfigLike>

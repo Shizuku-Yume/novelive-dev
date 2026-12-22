@@ -17,7 +17,7 @@ import { useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
 import { useJob } from '../../hooks/useJob'
 import { Button, IconButton, StageSurface, TextInput } from '../../kit'
-import { api } from './api'
+import { api, type StoryWork } from './api'
 import { Panel, Person } from './Panel'
 import { Portrait } from './Portrait'
 import { type Note, Play } from './play'
@@ -54,7 +54,7 @@ function useTyped(text: string, key: unknown) {
 }
 
 export function PlayView({
-	workId,
+	work,
 	world,
 	run,
 	runs,
@@ -62,7 +62,7 @@ export function PlayView({
 	onSwitch,
 	onExit,
 }: {
-	workId: string
+	work: StoryWork
 	world: StoryWorld
 	run: Run
 	runs: StoryRunHead[]
@@ -116,7 +116,7 @@ export function PlayView({
 			stage.current = controller
 			let last = Promise.resolve()
 			const created: Play = new Play({
-				workId,
+				work,
 				world,
 				run,
 				changed: () => live && redraw((n) => n + 1),
@@ -162,7 +162,7 @@ export function PlayView({
 			engine?.close()
 			void mounted.then((controller) => controller.destroy())
 		}
-	}, [workId, world, run, fail])
+	}, [work, world, run, fail])
 
 	const beat = play?.current
 	const beats = play?.run.state.beats.length ?? 0
@@ -512,9 +512,7 @@ export function PlayView({
 						play.back(index)
 						onRuns()
 					}}
-					onRemove={(runId) =>
-						void api.remove(workId, runId).then(onRuns, fail)
-					}
+					onRemove={(runId) => void api.remove(work, runId).then(onRuns, fail)}
 					onNextChapter={() => {
 						openPanel(false)
 						play.enterNextChapter()

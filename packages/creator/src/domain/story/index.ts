@@ -14,6 +14,7 @@ export {
 	viewPrompt,
 } from './prompt'
 export { listRuns, readRun, removeRun, saveRun } from './runs'
+export { StoryShelf } from './shelf'
 
 type StoryAsset = Omit<StoryWorld['assets'][number], 'path'> & {
 	filePath: string

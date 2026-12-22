@@ -8,6 +8,11 @@ export {
 } from './document'
 export { ProjectError } from './error'
 export {
+	type InstalledWork,
+	installationsDirectory,
+	readInstallations,
+} from './installations'
+export {
 	deleteLibraryProject,
 	listLibrary,
 	relocateLibraryBinding,

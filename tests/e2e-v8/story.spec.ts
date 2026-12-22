@@ -1,13 +1,14 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
+import { dirname, join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { expect, test } from '@playwright/test'
 import { textSse } from '../fixtures/kernel-sse'
-import { callCreator, publishV8Chapter } from './support/project'
+import { callCreator, installV8Work, publishV8Chapter } from './support/project'
 import { configureCrew, onStudio } from './support/studio'
 
-test('走进故事：自己写的人开场，说话后故事接着走，回头另走一条，退出后能接上', async () => {
-	await onStudio(test.info(), async (page, { workId }) => {
+test('走进故事：自己写的人开场，说话后故事接着走，回头另走一条，退出后能接上；导入的作品包也能走进去', async () => {
+	await onStudio(test.info(), async (page, { workId, projectDir }) => {
 		await publishV8Chapter(page, workId)
 		const { bible } = await callCreator(page, 'bibleAssets.list', { workId })
 		const alice = bible.character[0].name
@@ -16,6 +17,7 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			`${alice}：「你是谁？」\n#时地 夜 · 码头\n#记 ${alice}见到了我\n#可以 我叫小林|（后退一步）|你又是谁`,
 			`${alice}：「小林，跟我来。」\n#得 提灯：她递给我的\n#可以 好|不去|（点头）`,
 			`${alice}：「那就算了。」\n#可以 等等|再见|（转身）`,
+			`${alice}：「又是陌生人。」\n#可以 嗯|不是|（沉默）`,
 		]
 		const server = createServer(async (req, res) => {
 			const body = (await buffer(req)).toString()
@@ -79,6 +81,41 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			const { runs } = await callCreator(page, 'story.runs', { workId })
 			expect(runs).toHaveLength(2)
 			expect(turns).toHaveLength(3)
+
+			const { volumeId } = await callCreator(page, 'workflow.get', { workId })
+			const { book } = await installV8Work(
+				page,
+				projectDir,
+				workId,
+				volumeId,
+				join(dirname(projectDir), 'story.novelive'),
+			)
+			await page.goto(page.url().replace(/#.*/, '#/'))
+			await page.getByRole('tab', { name: '导入的作品', exact: true }).click()
+			await page
+				.getByTestId('library-book')
+				.filter({ hasText: book.title })
+				.getByRole('button', { name: '进入故事' })
+				.click()
+			// 工程里的走法不会混进作品包。
+			await expect(page.getByTestId('story-resume')).toBeHidden()
+			await page.getByRole('radio', { name: '自己写一个' }).click()
+			await page.getByTestId('story-scene').first().click()
+			await listen()
+			await input.fill('（走过去）')
+			await input.press('Enter')
+			await expect(line).toContainText('又是陌生人。')
+			await listen()
+			await page.getByRole('button', { name: '换个开局' }).click()
+			await expect(page.getByTestId('story-resume')).toBeVisible()
+			expect(
+				(
+					await callCreator(page, 'story.runs', {
+						workId,
+						version: book.version,
+					})
+				).runs,
+			).toHaveLength(1)
 		} finally {
 			server.close()
 		}
