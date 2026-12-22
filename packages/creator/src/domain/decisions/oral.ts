@@ -194,3 +194,34 @@ export function oralDecision(
 	}
 	return { ...base, decision: 'approve', ...(selection ? { selection } : {}) }
 }
+
+/** 创作者在对话里表了态，制片替他点卡：换成同一套完整指令，走同一条校验。 */
+export function answeredDecision(
+	project: DomainProject,
+	workId: string,
+	{ proposalId, action, pick, reason }: CardAnswer,
+) {
+	const ref = decisionRefFor(project, workId, proposalId)
+	const proposal = project.store.getProposal(proposalId)
+	if (!ref || !proposal || proposal.status !== 'pending') return
+	const kind = ref.decisionKind
+	const text =
+		action === 'return'
+			? `退回：${reason ?? ''}`
+			: ['choose_style', 'choose_outfit', 'choose_asset'].includes(kind)
+				? `第${pick ?? (ref.orderedCandidateIds?.length === 1 ? 1 : 0)}张`
+				: kind === 'execute_batch' || kind === 'downstream_chapter_rework'
+					? '同意执行这批返工'
+					: kind === 'change_visual'
+						? '同意按新方案改画面'
+						: '同意'
+	return oralDecision(project, workId, proposal.sessionId, ref, text)
+}
+
+export interface CardAnswer {
+	proposalId: string
+	action: 'approve' | 'return'
+	/** 选图时是第几张，从 1 数。 */
+	pick?: number
+	reason?: string
+}

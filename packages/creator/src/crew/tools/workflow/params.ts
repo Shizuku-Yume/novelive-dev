@@ -86,9 +86,26 @@ export const updateWorkSettingsSchema = obj({
 export type UpdateWorkSettingsArgs = Static<typeof updateWorkSettingsSchema>
 
 export const workflowControlSchema = obj({
-	action: oneOf(['pause', 'resume', 'set_priority'] as const),
+	action: oneOf([
+		'pause',
+		'resume',
+		'set_priority',
+		'approve',
+		'return',
+	] as const),
 	priority: opt(int({ minimum: 0, maximum: 100 })),
-	reason: opt(str()),
+	proposalId: opt(
+		str({
+			description:
+				'approve、return 必填：crew_show_card 的 list 查到的 proposalId。',
+		}),
+	),
+	pick: opt(
+		int({ minimum: 1, description: 'approve 选图卡时，创作者说的第几张。' }),
+	),
+	reason: opt(
+		str({ description: '说明；return 时必填，照写创作者的修改意见。' }),
+	),
 })
 
 export type WorkflowControlArgs = Static<typeof workflowControlSchema>

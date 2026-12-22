@@ -56,7 +56,7 @@ import {
 import { effectiveWork, preferences } from '../../domain/settings'
 import { refreshAssetPublications } from './assets'
 import { adoptCandidate } from './bible-assets'
-import { tryOralDecision } from './decisions'
+import { answerCard, tryOralDecision } from './decisions'
 import {
 	ANCHOR_KIND_LABELS,
 	IMAGE_EXT_TO_MIME,
@@ -254,6 +254,8 @@ async function prepareSessionTurn(
 				onResume: async (w) => {
 					await scheduler.resumeWork(w)
 				},
+				onAnswer: (w, answer) =>
+					answerCard(ctx, project, w, session.sessionId, answer),
 				onPriorityChange: async (w, priority) => {
 					scheduler.queue.setPriority(w, priority)
 				},

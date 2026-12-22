@@ -683,8 +683,11 @@ export const toolActivities = {
 			pause: '已暂停制作',
 			resume: '已恢复制作',
 			set_priority: '已调整队列优先级',
+			approve: '已替你确认',
+			return: '已替你退回',
 		}[d.action],
 		rows: [
+			...(d.card ? [row('卡片', d.card)] : []),
 			...(d.work ? [row(d.work.title, WORK_STATUS_LABELS[d.work.status])] : []),
 			...(d.priority !== undefined ? [row('优先级', String(d.priority))] : []),
 			...(d.reason ? [row('原因', d.reason)] : []),

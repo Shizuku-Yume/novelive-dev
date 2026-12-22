@@ -11,7 +11,7 @@ import { assetClaimReceipt } from './asset-receipt'
 import { checkBinding, conflict } from './validate'
 
 export { assetClaimReceipt, lateAssetApproval } from './asset-receipt'
-export { oralDecision } from './oral'
+export { answeredDecision, type CardAnswer, oralDecision } from './oral'
 export {
 	checkBinding,
 	conflict,
