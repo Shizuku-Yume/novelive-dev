@@ -330,7 +330,7 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 	)
 })
 
-it('表情差分监修提前声称耗尽：按配置重绘，末次驳回仅由池写入占位并发布首章', async () => {
+it('表情差分监修一直不过：按配置重绘后先用最后一张并发布，不落占位图', async () => {
 	const base = 'rin/coat/neutral'
 	const expression = 'rin/coat/earnest'
 	const feedback = '表情差分未无损保留服装轮廓，必须重绘。'
@@ -375,10 +375,13 @@ it('表情差分监修提前声称耗尽：按配置重绘，末次驳回仅由�
 			await start(h)
 			expect(listAssetCandidates(p, workId, expression)).toMatchObject([
 				{ state: 'rejected', inspectionSummary: feedback },
-				{ state: 'rejected', inspectionSummary: feedback },
+				{
+					state: 'adopted',
+					inspectionSummary: expect.stringContaining(feedback),
+				},
 			])
 			expect(p.store.getAsset(workId, expression)).toMatchObject({
-				status: 'placeholder',
+				status: 'drawn',
 				revision: 2,
 			})
 			await using viewer = await host(p)
@@ -387,7 +390,7 @@ it('表情差分监修提前声称耗尽：按配置重绘，末次驳回仅由�
 				published: true,
 				playable: true,
 				missingRefs: [],
-				placeholderIds: [expression],
+				placeholderIds: [],
 			})
 			compile(published)
 		},

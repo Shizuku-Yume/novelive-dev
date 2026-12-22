@@ -344,6 +344,7 @@ export class CrewWorkflowScheduler {
 
 		project.store.updateWorkStatus(workId, 'running')
 		let anyNeedsAttention = false
+		const problems: string[] = []
 		const stepCtx = this.createStepContext(project, runtime, task)
 		stepCtx.executionId = task?.executionId
 		stepCtx.productionTaskId = task?.taskId
@@ -528,6 +529,7 @@ export class CrewWorkflowScheduler {
 					}
 					if (paintOutcome.needsAttention) {
 						anyNeedsAttention = true
+						if (paintOutcome.detail) problems.push(paintOutcome.detail)
 					}
 				}
 			}
@@ -537,7 +539,8 @@ export class CrewWorkflowScheduler {
 			project.store.updateWorkStatus(workId, finalStatus)
 			if (anyNeedsAttention) {
 				const detail =
-					'所有章节已处理完毕，但存在待处理的占位美术资产或需人工确认项。'
+					problems.join('') ||
+					'章节已做完并可以试玩，还有几张图暂用占位图，等你处理。'
 				this.emit({ type: 'work_needs_attention', workId, detail })
 				return {
 					status: 'needs_attention',
@@ -711,7 +714,11 @@ export class CrewWorkflowScheduler {
 		workId: string,
 		chapter: ChapterRecord,
 		signal?: AbortSignal,
-	): Promise<{ haltOutcome?: WorkRunOutcome; needsAttention: boolean }> {
+	): Promise<{
+		haltOutcome?: WorkRunOutcome
+		needsAttention: boolean
+		detail?: string
+	}> {
 		let chapterNeedsAttention = false
 
 		if (currentPublicationId(ctx.project, workId, chapter.chapterId)) {
@@ -780,7 +787,10 @@ export class CrewWorkflowScheduler {
 			}
 		}
 
-		return { needsAttention: chapterNeedsAttention }
+		return {
+			needsAttention: chapterNeedsAttention,
+			detail: publishResult.detail,
+		}
 	}
 
 	private async runRoleTurn(
@@ -939,6 +949,7 @@ export class CrewWorkflowScheduler {
 							workflowRecoveryKey: recoveryKey,
 						}
 			// 口头宣布完成不算交付。先在原会话补交，不重新派发整章。
+			const { deliverWith } = input
 			let finishTurn = input.finishTurn
 			const chapterId = input.chapterId
 			if (
@@ -983,6 +994,40 @@ export class CrewWorkflowScheduler {
 						timestamp: Date.now(),
 					})
 					return { action: 'continue' }
+				}
+			}
+			if (deliverWith) {
+				const next = finishTurn
+				let reminded = false
+				finishTurn = (turn, turnSignal) => {
+					// 交付时创作者正好插话，就再走一轮把话接住。
+					if (
+						turn.toolResults.some(
+							(r) =>
+								deliverWith.includes(r.toolName) &&
+								// 图已经画出来但没过技术检查，由流程决定重画，不在本轮重发。
+								(!r.isError ||
+									(isPlainRecord(r.details) && r.details.issue !== undefined)),
+						) &&
+						!runtime.registry.get(session.sessionId)?.agent.hasQueuedMessages()
+					)
+						return { action: 'end' }
+					if (
+						!reminded &&
+						deliverWith.includes('art_inspect') &&
+						turn.message.stopReason === 'stop' &&
+						!turn.toolResults.length
+					) {
+						reminded = true
+						runtime.registry.steer(session.sessionId, {
+							role: 'user',
+							content:
+								'还没收到验收结论。请按消息里给出的资产编号和候选编号调用 art_inspect 提交。',
+							timestamp: Date.now(),
+						})
+						return { action: 'continue' }
+					}
+					return next?.(turn, turnSignal)
 				}
 			}
 			const result = await runtime.runSession({

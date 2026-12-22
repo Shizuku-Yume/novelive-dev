@@ -35,7 +35,7 @@ export async function preparePortraitReview(candidate: Buffer, base?: Buffer) {
 	const images = [current.image]
 	const notes = [
 		`图 1 为本次候选，原图实测：${current.facts}。`,
-		`预览统一在透明处铺浅灰底（${background}），不要把预览底色当成原图实底。请核对实际残留背景、轮廓、破损和错位，发现问题仍须退回。`,
+		`背景是否透明已由程序逐像素检查。预览在透明处铺了浅灰底（${background}）只为方便看图，不要评价背景、底色或抠图边缘。`,
 	]
 	if (base) {
 		const original = await portraitPreview(base)

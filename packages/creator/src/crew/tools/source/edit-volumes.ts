@@ -520,26 +520,11 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 									errorMessage: '找不到指定章节，无法执行拆分。',
 								})
 							}
+							const given = params.newChapterId
 							const newChapterId =
-								params.newChapterId ??
-								`${params.chapterId}_split_${Date.now().toString(36)}`
-							if (!ENTITY_ID_RE.test(newChapterId)) {
-								const msg =
-									'新章节编号格式不合法，请使用小写字母、数字、下划线或连字符。'
-								return errorResult(msg, {
-									ok: false,
-									action: params.action,
-									errorMessage: msg,
-								})
-							}
-							if (findChapter(newChapterId)) {
-								const msg = `章节编号「${newChapterId}」已存在，请换一个新章节编号。`
-								return errorResult(msg, {
-									ok: false,
-									action: params.action,
-									errorMessage: '新章节编号已被占用，请更换后重试。',
-								})
-							}
+								given && ENTITY_ID_RE.test(given) && !findChapter(given)
+									? given
+									: `${params.chapterId}_split_${Date.now().toString(36)}`
 
 							const loaded = await loadChapterParagraphsFromDisk(
 								ctx.project,

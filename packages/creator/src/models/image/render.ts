@@ -24,6 +24,7 @@ import {
 	type ImageConfig,
 	imageError,
 	imageHttpStatus,
+	refusedImageStatus,
 	safeImageRequestNumber,
 	temporaryImageFailure,
 } from './error'
@@ -379,6 +380,7 @@ function imageRequest(
 						: 2,
 			})
 			let retries = options.confirmedTransientRetries ?? 0
+			let refusals = 0
 			let retriedUncertain = false
 			let transientRetries =
 				refs.length && !options.requestKey ? transientParameterRetries : 0
@@ -424,13 +426,22 @@ function imageRequest(
 					// APIPromise 在构造时就发出请求，拒绝只在兑现时抛出；必须在循环
 					// 内兑现一次，参数抖动重试才有机会拦截本次失败。成功后外层复用
 					// 同一 promise，不会重复下发。
-					await generation.asResponse()
+					const raw = await generation.asResponse()
+					generationSucceeded = raw.ok
+					stage = 'response'
+					providerRef = raw.headers.get('x-request-id')
+					const body = await generation
+					// 服务答复了却没给图，和断线一样补发一次。
+					if (!body?.data?.some((d) => d.b64_json || d.url || 'error' in d))
+						throw new Error('Empty image response')
+					if (providerRef) options.onAccepted?.(providerRef)
 					break
 				} catch (error) {
 					if (replay.failure || budgetRefusal) throw error
 					const status = imageHttpStatus(error)
 					const failure = imageError(error, capability)
-					const refused = status === 429 && failure.code === 'network'
+					const refused =
+						refusedImageStatus(status) && failure.code === 'network'
 					if (refused) {
 						options.onRefusal?.()
 						receipt?.({ imageCount: 0 })
@@ -440,8 +451,8 @@ function imageRequest(
 						dispatches > beforeDispatch &&
 						!retriedUncertain &&
 						options.onUncertainRetry &&
-						failure.code === 'network' &&
-						temporaryImageFailure(error)
+						(stage === 'response' ||
+							(failure.code === 'network' && temporaryImageFailure(error)))
 					if (retries > 0 && (refused || uncertain)) {
 						retries--
 						const retryAfter =
@@ -451,7 +462,10 @@ function imageRequest(
 						await delay(
 							retryAfter > 0 && Number.isFinite(retryAfter)
 								? retryAfter * 1000
-								: 500,
+								: refused
+									? // 限流和故障多按分钟计，没给等待时间时逐次拉长。
+										5000 * 3 ** refusals++
+									: 500,
 							undefined,
 							{ signal },
 						)
@@ -467,6 +481,8 @@ function imageRequest(
 								diagnose(error, failure, false).message,
 							)
 						}
+						stage = 'request'
+						generationSucceeded = false
 						continue
 					}
 					if (
@@ -480,11 +496,6 @@ function imageRequest(
 					await delay(500, undefined, { signal })
 				}
 			}
-			const raw = await generation.asResponse()
-			generationSucceeded = raw.ok
-			stage = 'response'
-			providerRef = raw.headers.get('x-request-id')
-			if (providerRef) options.onAccepted?.(providerRef)
 			const response = await generation
 			const image = response.data?.[0] as
 				| {
@@ -544,7 +555,7 @@ function imageRequest(
 						(error instanceof OpenAI.APIConnectionError ||
 							status === 408 ||
 							status === 409 ||
-							(status ?? 0) >= 500)))
+							((status ?? 0) >= 500 && !refusedImageStatus(status)))))
 			const referenceModerated =
 				failure.code === 'moderation' &&
 				error instanceof OpenAI.APIError &&
@@ -555,7 +566,7 @@ function imageRequest(
 				error: diagnose(error, failure, doNotRegenerate),
 				...(doNotRegenerate && { doNotRegenerate: true }),
 				...(referenceModerated && { referenceModerated: true }),
-				...(status === 429 &&
+				...(refusedImageStatus(status) &&
 					failure.code === 'network' && { generationRefused: true }),
 			}
 		}

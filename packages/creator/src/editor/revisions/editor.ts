@@ -2,13 +2,20 @@ import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { compileEditorScript } from '@novelive/format/script'
+import {
+	compileEditorScript,
+	parseScript,
+	withExtraSpeakers,
+} from '@novelive/format/script'
 import type {
 	ChapterChangedEvent,
 	CommandInput,
 	CommandOutput,
 } from '../../contract'
-import { resolveInheritedAssetRegistry } from '../../domain/assets'
+import {
+	plannedAssetName,
+	resolveInheritedAssetRegistry,
+} from '../../domain/assets'
 import {
 	chapterResourceLockKey,
 	contentRevision,
@@ -366,7 +373,7 @@ export class ProjectEditor {
 		const ref = this.chapterRef(chapterId)
 		const readSource = () =>
 			project.readFile(projectFiles.chapterText(chapterId))
-		const [chapter, body, { assets, speakerNames }] = await Promise.all([
+		const [chapter, body, { assets, characterNames }] = await Promise.all([
 			project.read(projectFiles.chapter(ref)),
 			work.derivedFrom ? existing(readSource) : readSource(),
 			this.resources(),
@@ -409,10 +416,16 @@ export class ProjectEditor {
 				),
 			})),
 		)
+		const customMarks = Object.keys(work.settings.customMarks)
+		const speakerNames = withExtraSpeakers(
+			characterNames,
+			scripts.flatMap((s) => parseScript(s.nvs, { customMarks }).scenes),
+			(id) => plannedAssetName(project, workId, id),
+		)
 		const options = {
 			assets,
 			speakers: Object.keys(speakerNames),
-			customMarks: Object.keys(work.settings.customMarks),
+			customMarks,
 			paragraphIds: chapter.paragraphIds,
 		}
 		const compiled = scripts.length ? compileEditorScript(scripts, options) : []
@@ -488,7 +501,7 @@ export class ProjectEditor {
 		}
 		return {
 			assets: registry.entries,
-			speakerNames: Object.fromEntries(names),
+			characterNames: Object.fromEntries(names),
 		}
 	}
 }

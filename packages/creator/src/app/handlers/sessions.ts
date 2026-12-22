@@ -220,7 +220,9 @@ async function prepareSessionTurn(
 		context: {
 			...baseToolCtx,
 			manualImagePool:
-				session.role === 'painter' ? scheduler.assetPool : undefined,
+				session.role === 'painter' || session.role === 'producer'
+					? scheduler.assetPool
+					: undefined,
 			project,
 			workId,
 			volumeId,

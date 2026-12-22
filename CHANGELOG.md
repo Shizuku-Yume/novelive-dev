@@ -6,6 +6,66 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ## [Unreleased]
 
+### English
+
+#### A producer that does the work
+
+- The producer can now edit script lines and story bible entries directly instead of passing every request to another crew member. It knows where production is stuck and what is waiting for you.
+- The producer speaks up in the main conversation when production reaches a confirmation, hits a problem or finishes. Line-by-line save records stay in the conversation of the member who made them.
+
+#### Less waiting between crew members
+
+- Each step now receives the source text, script, story bible and asset list it needs up front, so members no longer re-read the same material before starting.
+- The reviewer writes its line fixes straight into the script. Only problems that need new writing go back to the writer, who changes the affected lines instead of rewriting the chapter. If the first draft fails a check, only the broken scenes are rewritten.
+- Original illustrations are screened a page at a time.
+
+#### Fewer stops over small things
+
+- The art supervisor only sends back images that are clearly wrong. Minor color or accessory differences are passed on to you as notes. Transparent backgrounds are checked by the app and are no longer misread as leftover background.
+- When a character look or key visual is still sent back after all retries, you get every candidate with the supervisor's notes and can pick one or ask for a redraw. Production used to stop there with nothing to choose.
+- Story bible entries are no longer refused because of how the model names their IDs, and an inspection with the image ID in the wrong field is accepted.
+- If the image service answers without an image, the request is sent once more automatically.
+- A model that the provider has removed or renamed is now reported as such.
+
+#### Chapters that reach the player
+
+- Chapters where a passer-by speaks (a shopkeeper, a thug, a guard) can now be published. Such characters do not need a story bible entry: the script gives them a display name. Previously the chapter finished but could never be played, with no reason shown. When a chapter cannot be published for another reason, the studio now says why.
+- **Continue** picks up the approved script instead of rewriting the chapter, even if settings or the story bible changed in between. It also resends a text reply that was cut off and draws the images that failed last time.
+- A drawing the art supervisor kept sending back is used for now instead of a gray placeholder, with the supervisor's note attached. You can swap it at any time.
+- Portraits are no longer rejected because a tail, hair or sleeve touches the edge of the canvas.
+- When the image service is rate-limited or temporarily unavailable, the app waits longer between attempts. Those requests were never accepted, so you no longer have to confirm each image before continuing.
+- New characters, places and illustrations carry readable names everywhere, and chapters whose title already has a number are no longer numbered twice.
+
+### 简体中文
+
+#### 制片真的能干活
+
+- 制片可以直接改剧本里的句子和设定集条目，不用再转派给别的成员。它知道制作卡在哪、有哪些事在等你。
+- 制作走到确认点、出问题或全部做完时，制片会在主对话里主动说明。逐条保存记录只留在经手成员的会话里。
+
+#### 成员之间少等待
+
+- 每个步骤开始时就带上需要的原文、剧本、设定和素材清单，成员不用再各自把资料翻一遍。
+- 审稿的逐句改法直接写进剧本，只有需要重新编写的问题才交回编剧。编剧只改有问题的句子，不再重写整章；初稿检查不过时也只重写出错的场次。
+- 原书插图按页成批筛选。
+
+#### 小问题不再叫停制作
+
+- 美术监修只退回明显画错的图，配饰、颜色的小偏差写成意见交给你。背景透不透明由程序检查，不会再被误看成残留背景。
+- 角色造型或主视觉退满次数后，会把全部候选连同监修意见交给你，可以直接选一张，也可以退回重画。以前会停在那里，没有东西可选。
+- 设定条目不再因为编号写法被拒收；验收时把图片编号填错位置也能识别。
+- 图片服务有响应却没给图时，会自动补发一次。
+- 模型被供应商下架或改名时，会直接说明找不到该模型。
+
+#### 做完的章节真的能玩
+
+- 有路人开口（店主、混混、卫兵等）的章节现在可以发布。路人不用建设定条目，剧本里写明显示名即可。以前这类章节做完了却一直不能玩，也不说原因。因为其他原因不能发布时，制作台会写明是哪里的问题。
+- 点**继续制作**会沿用审过的剧本，中途改过设置或设定也不会整章重写；断在半路的文字回复会补发，上次没画成的图会接着画。
+- 美术监修一直退回的图会先用上，并附上监修意见，不再换成灰色占位图，你可以随时更换。
+- 立绘不再因为尾巴、发梢或衣袖碰到画布边缘而作废。
+- 图片服务限流或暂时不可用时，会拉长每次重试的间隔。这类请求没有被受理，不再要求你逐张确认后才能继续。
+- 新出场的人物、地点和插画都有看得懂的名字；标题自带编号的章节不再重复编号。
+
 ## [0.3.4] - 2026-12-18
 
 ### English

@@ -7,6 +7,7 @@ import { defineConfig } from '@playwright/test'
  * 并发跑两轮会互相删掉对方进行中的产物目录。
  */
 export default defineConfig({
+	globalSetup: './tests/headless-display.ts',
 	testDir: './tests/e2e-v8',
 	outputDir: `/tmp/v8-playwright/results-${process.pid}-${Date.now()}`,
 	workers: 1,

@@ -77,6 +77,7 @@ export const gatePartSchema = obj({
 			groupId: nonEmptyId,
 			assetId: nonEmptyId,
 			cachePath: opt(str()),
+			note: opt(str()),
 		}),
 	),
 })

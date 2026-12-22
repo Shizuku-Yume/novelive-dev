@@ -11,7 +11,6 @@ import {
 	type AssetReference,
 	abandonAssetCandidateTarget,
 	adoptFormalAssetCandidate,
-	assetCardLabel,
 	assetUses,
 	biblePage,
 	candidateNumbers,
@@ -28,6 +27,7 @@ import {
 	selectedResolution,
 	uploadAssetReference,
 	validateFailure,
+	workAssetLabel,
 } from '../../domain'
 import { bibleCitations } from '../../domain/source'
 import { receipt, refreshAssetPublications } from './assets'
@@ -370,7 +370,7 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 					if (assetId && !asset)
 						throw new DomainProjectError(
 							'not_found',
-							`找不到美术资产「${assetCardLabel(assetId)}」`,
+							`找不到美术资产「${workAssetLabel(project, workId, assetId)}」`,
 						)
 					const id = objectId ?? asset?.assetId.split('/')[0]
 					if (id === undefined)

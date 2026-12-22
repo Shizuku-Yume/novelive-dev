@@ -203,6 +203,8 @@ export interface StepRunRoleTurnInput {
 	preparation?: boolean
 	stepId?: string
 	allowedTools?: readonly string[]
+	/** 其中任一工具交付后本轮就结束，不再让模型总结。 */
+	deliverWith?: readonly string[]
 	proposalOnly?: boolean
 	project: DomainProject
 	runtime: RoleSessionRuntime
@@ -245,6 +247,8 @@ export interface StepExecutionInput {
 export interface StepExecutionResult {
 	haltOutcome?: WorkRunOutcome
 	needsAttention?: boolean
+	/** 需要处理时给创作者看的具体原因。 */
+	detail?: string
 	ran?: boolean
 	session?: SessionRecord
 }

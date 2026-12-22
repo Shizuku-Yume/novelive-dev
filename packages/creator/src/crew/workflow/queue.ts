@@ -1,6 +1,6 @@
 import { sanitizeUserFacingError } from '../../agent-runtime'
 import type { CrewQueueSnapshotDto } from '../../contract/queue'
-import { assetCardLabel, supersedeAssetTask } from '../../domain/assets'
+import { supersedeAssetTask, workAssetLabel } from '../../domain/assets'
 import {
 	assessTasks,
 	duringProduction,
@@ -20,7 +20,7 @@ import {
 } from '../../domain/execution'
 import { type DomainProject, DomainProjectError } from '../../domain/project'
 import { duringChain } from '../../domain/script'
-import { indexInterruptions } from './recovery/requests'
+import { indexInterruptions, requestExplicitRetry } from './recovery/requests'
 import {
 	carryAppliedReview,
 	openReviewRecovery,
@@ -142,7 +142,9 @@ export class ProductionSlotQueue {
 	}
 	private projectStatus(id: string) {
 		const p = this.project(id)
-		const entry = queueEntry(p, id, this.isActive(id), assetCardLabel)
+		const entry = queueEntry(p, id, this.isActive(id), (assetId) =>
+			workAssetLabel(p, id, assetId),
+		)
 		if (p.store.getWork(id)?.status !== entry.state)
 			p.store.updateWorkStatus(id, entry.state)
 		return entry
@@ -250,6 +252,20 @@ export class ProductionSlotQueue {
 	async resume(workId: string, chapterId?: string, signal?: AbortSignal) {
 		signal?.throwIfAborted()
 		const p = this.project(workId)
+		// 点继续就是同意补完断在半路的文字回复；图片仍要逐张确认。
+		for (const { row, owner, retryable, ref } of pendingRequests(p, workId))
+			if (
+				owner &&
+				retryable &&
+				ref.requestKind === 'text' &&
+				row.state === 'unknown'
+			)
+				await requestExplicitRetry(p, {
+					workId,
+					requestKey: row.requestKey,
+					executionId: row.executionId,
+				})
+		signal?.throwIfAborted()
 		const pending = pendingRequests(p, workId)
 		const blocking = new Set(
 			pending
@@ -338,7 +354,7 @@ export class ProductionSlotQueue {
 			project,
 			workId,
 			this.isActive(workId),
-			assetCardLabel,
+			(assetId) => workAssetLabel(project, workId, assetId),
 		)
 		if (queued || entry.resumeRefs.some((ref) => ref.resultUnknown))
 			return entry

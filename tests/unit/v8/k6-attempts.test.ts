@@ -1268,7 +1268,7 @@ it('G2 B6 追加：原修订未变化，未绑定失败的旧上传不能覆盖�
 	)
 })
 
-it('G2R2 N3：正式画风改变后旧执行终结，旧选择仍回显，缺件交回新失败身份', async () => {
+it('G2R2 N3：正式画风改变后旧执行终结，旧选择仍回显，继续制作按新画风补画缺件', async () => {
 	let images: string[] = []
 	await replayScenario(
 		async (h, p) => {
@@ -1316,7 +1316,7 @@ it('G2R2 N3：正式画风改变后旧执行终结，旧选择仍回显，缺件
 			await h.call('crew.resume', { workId })
 			await h.idle()
 			expect.soft(executions()).toEqual([{ status: 'superseded' }])
-			expect(images).toHaveLength(1)
+			expect(images).toHaveLength(2)
 			expect(
 				(await h.call('workflow.asset.usePlaceholder', binding)).receipt,
 			).toMatchObject({
@@ -1336,7 +1336,7 @@ it('G2R2 N3：正式画风改变后旧执行终结，旧选择仍回显，缺件
 				(await h.call('workflow.asset.usePlaceholder', fresh.binding)).receipt,
 			).toMatchObject({ choice: 'placeholder' })
 			await h.idle()
-			expect(images).toHaveLength(1)
+			expect(images).toHaveLength(2)
 		},
 		(p, _b, mode) => {
 			const transport = artTransport(p, mode)

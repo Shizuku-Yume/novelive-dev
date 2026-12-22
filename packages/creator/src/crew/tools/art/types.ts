@@ -163,6 +163,7 @@ export interface PlannedAssetInputItem {
 	locationId?: string
 	id: string
 	kind: 'character' | 'expression' | 'location' | 'variant' | 'cg'
+	name: string
 	description: string
 	reason?: string
 	base?: string

@@ -3,7 +3,7 @@ import {
 	continuationExecutionIds,
 	type RoleSessionRuntime,
 } from '../../../agent-runtime'
-import { approveImageRetry, assetCardLabel } from '../../../domain/assets'
+import { approveImageRetry, workAssetLabel } from '../../../domain/assets'
 import {
 	ExecutionStore,
 	type ModelRequest,
@@ -141,7 +141,9 @@ export function indexInterruptions(
 			id,
 		)
 	}
-	const pending = pendingRequests(project, workId, assetCardLabel)
+	const pending = pendingRequests(project, workId, (id) =>
+		workAssetLabel(project, workId, id),
+	)
 	const activeKeys = new Set(pending.map(({ row }) => row.requestKey))
 	for (const item of db
 		.prepare(`SELECT source_id FROM crew_item WHERE work_id=? AND status='open'

@@ -1,5 +1,5 @@
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
-import { arr, bool, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
+import { arr, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { projectFiles } from '@novelive/format/model'
 import {
 	defineCrewTool,
@@ -27,6 +27,8 @@ import {
 	scriptChange,
 	validateSceneScript,
 } from '../../domain/script'
+import { takePage } from './page'
+import { applyLineEdits, lineEditFields } from './script-edit'
 
 export interface ScriptToolsContext {
 	project: DomainProject
@@ -34,13 +36,6 @@ export interface ScriptToolsContext {
 	volumeId: string
 	sessionId: string
 	role: CrewRole
-}
-
-export interface EditSceneOperation {
-	lineId: string
-	newLine?: string
-	insertAfter?: string[]
-	remove?: boolean
 }
 
 export interface ScriptReadSceneSummary {
@@ -106,13 +101,9 @@ export interface EditSceneDetails {
 	errorMessage?: string
 }
 
-const MAX_SCENE_LIMIT = 10
-const DEFAULT_SCENE_LIMIT = 5
 const MAX_CONTEXT_LINES = 80
 const DEFAULT_PREV_TAIL_LINES = 20
 const DEFAULT_NEXT_HEAD_LINES = 15
-const LINE_ID_SUFFIX_RE = /\s+#([0-9a-f]{4})$/
-const NORMALIZED_LINE_ID_RE = /^[0-9a-f]{4}$/
 
 const ROLE_LABELS: Record<CrewRole, string> = {
 	producer: '制片人',
@@ -239,92 +230,13 @@ function errorCard(
 	}
 }
 
-function applyTargetedLineEdits(
-	existingSource: string,
-	edits: readonly EditSceneOperation[],
-	sceneId: string,
-): { ok: true; source: string } | { ok: false; message: string } {
-	const rawLines = existingSource.replace(/\r\n/g, '\n').split('\n')
-	if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') {
-		rawLines.pop()
-	}
-
-	const indexByLineId = new Map<string, number>()
-	for (let i = 0; i < rawLines.length; i += 1) {
-		const match = LINE_ID_SUFFIX_RE.exec(rawLines[i])
-		if (match?.[1]) {
-			indexByLineId.set(match[1], i)
-		}
-	}
-
-	const opsByIndex = new Map<number, EditSceneOperation>()
-	for (const op of edits) {
-		const normalizedId = op.lineId.trim().replace(/^#/, '').toLowerCase()
-		if (!NORMALIZED_LINE_ID_RE.test(normalizedId)) {
-			return {
-				ok: false,
-				message: `句子编号「${op.lineId}」格式无效，应为 4 位十六进制编号（例如 a1b2）。`,
-			}
-		}
-		const lineIndex = indexByLineId.get(normalizedId)
-		if (lineIndex === undefined) {
-			return {
-				ok: false,
-				message: `在场景「${sceneId}」中找不到句子编号「#${normalizedId}」，请先读取最新剧本确认编号。`,
-			}
-		}
-		if (opsByIndex.has(lineIndex)) {
-			return {
-				ok: false,
-				message: `同一句「#${normalizedId}」在单次请求中只能修改一次，请合并操作后重试。`,
-			}
-		}
-		opsByIndex.set(lineIndex, { ...op, lineId: normalizedId })
-	}
-
-	const nextLines: string[] = []
-	for (let i = 0; i < rawLines.length; i += 1) {
-		const op = opsByIndex.get(i)
-		if (!op) {
-			nextLines.push(rawLines[i])
-			continue
-		}
-
-		if (op.remove) {
-			// Skip original line when removing
-		} else if (op.newLine !== undefined) {
-			const trimmed = op.newLine.replace(/\r?\n/g, ' ').trimEnd()
-			const existingSuffix = LINE_ID_SUFFIX_RE.exec(trimmed)
-			if (existingSuffix) {
-				const base = trimmed.slice(0, existingSuffix.index).trimEnd()
-				nextLines.push(`${base} #${op.lineId}`)
-			} else {
-				nextLines.push(`${trimmed} #${op.lineId}`)
-			}
-		} else {
-			nextLines.push(rawLines[i])
-		}
-
-		if (op.insertAfter && op.insertAfter.length > 0) {
-			for (const inserted of op.insertAfter) {
-				nextLines.push(inserted.replace(/\r?\n/g, ' ').trimEnd())
-			}
-		}
-	}
-
-	return {
-		ok: true,
-		source: `${nextLines.join('\n')}\n`,
-	}
-}
-
 export function createScriptTools(ctx: ScriptToolsContext) {
 	const resolveDisplayText = createDisplayTextResolver(ctx.project, ctx.workId)
 	const scriptReadChapterParams = obj({
 		chapterId: str({ minLength: 1 }),
 		sceneId: opt(str({ minLength: 1 })),
 		offset: opt(int({ minimum: 0 })),
-		limit: opt(int({ minimum: 1, maximum: MAX_SCENE_LIMIT })),
+		limit: opt(int({ minimum: 1 })),
 	})
 
 	const scriptReadChapterTool = defineCrewTool<
@@ -334,12 +246,11 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		name: 'script_read_chapter',
 		label: '读取章节剧本',
 		description:
-			'读取指定章节的 NVS 场景脚本（支持按场景编号筛选或分页读取，单次最多返回 10 个场景）。',
+			'读取章节的 NVS 剧本，默认返回全章；可用 sceneId 只读一场。超长章节按返回的下一页 offset 续读。',
 		parameters: scriptReadChapterParams,
 		executionMode: 'parallel',
 		replay: 'safe',
 		async execute(_toolCallId, params) {
-			const limit = clampInt(params.limit, DEFAULT_SCENE_LIMIT, MAX_SCENE_LIMIT)
 			const offset = normalizeOffset(params.offset)
 
 			try {
@@ -394,12 +305,15 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					}
 					selected = [found]
 				} else {
-					selected = allScenes.slice(offset, offset + limit)
+					selected = takePage(
+						allScenes.slice(offset, params.limit && offset + params.limit),
+						(s) => s.source.length,
+					)
 					hasMore = offset + selected.length < allScenes.length
 					nextOffset = hasMore ? offset + selected.length : undefined
 				}
 
-				const header = `章节：${loaded.chapter.title}（${params.chapterId}）| 版本 v${revision} | 共 ${allScenes.length} 个场景，本次返回 ${selected.length} 个`
+				const header = `章节：${loaded.chapter.title}（${params.chapterId}）| 版本 v${revision} | 共 ${allScenes.length} 个场景，本次返回 ${selected.length} 个${hasMore ? `｜下一页 offset=${nextOffset}` : ''}`
 				const body =
 					selected.length === 0
 						? '（本章节暂无场景脚本）'
@@ -690,15 +604,12 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 
 	const editOperationSchema = obj({
 		lineId: str({ minLength: 1 }),
-		newLine: opt(str()),
-		insertAfter: opt(arr(str())),
-		remove: opt(bool()),
+		...lineEditFields,
 	})
 
 	const editSceneParams = obj({
 		chapterId: str({ minLength: 1 }),
 		sceneId: str({ minLength: 1 }),
-		expectedRevision: opt(int({ minimum: 0 })),
 		mode: oneOf(['replace_lines', 'replace_scene']),
 		edits: opt(arr(editOperationSchema)),
 		source: opt(str({ minLength: 1 })),
@@ -712,14 +623,13 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		name: 'edit_scene',
 		label: '编辑剧本场景',
 		description:
-			'精确按句（保留 #xxxx 稳定句号）或整场替换修改章节的 .nvs 剧本（严格仅编剧 writer 可用，自动校验语法、递增版本号、检测下游冲突并记录改动前后）。',
+			'精确按句（保留 #xxxx 稳定句号）或整场替换修改章节的 .nvs 剧本。自动校验语法并记录改动前后。',
 		parameters: editSceneParams,
 		executionMode: 'sequential',
 		replay: 'never',
 		async execute(_toolCallId, params, signal) {
-			if (ctx.role !== 'writer') {
-				const msg =
-					'剧本正文仅允许编剧（writer）修改，当前角色无权编辑场景脚本。'
+			if (ctx.role !== 'writer' && ctx.role !== 'producer') {
+				const msg = '剧本正文仅编剧和制片可以修改。'
 				return errorResult(msg, {
 					ok: false,
 					chapterId: params.chapterId,
@@ -740,20 +650,6 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					chapterId: params.chapterId,
 				}
 
-				if (
-					params.expectedRevision !== undefined &&
-					chapterRecord !== undefined &&
-					chapterRecord.revision !== params.expectedRevision
-				) {
-					const msg = `章节版本已变更（期望 v${params.expectedRevision}，当前 v${chapterRecord.revision}），请先重新读取最新剧本后再提交修改。`
-					return errorResult(msg, {
-						ok: false,
-						chapterId: params.chapterId,
-						sceneId: params.sceneId,
-						errorMessage: msg,
-					})
-				}
-
 				let nextSource: string
 				if (params.mode === 'replace_lines') {
 					if (!params.edits || params.edits.length === 0) {
@@ -770,7 +666,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 						ref,
 						params.sceneId,
 					)
-					const applied = applyTargetedLineEdits(
+					const applied = applyLineEdits(
 						existing.source,
 						params.edits,
 						params.sceneId,
@@ -839,7 +735,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					sceneId: params.sceneId,
 					source: nextSource,
 					actor: ctx.role,
-					expectedRevision: params.expectedRevision,
+					expectedRevision: chapterRecord?.revision,
 					customMarks,
 					assignLineIds: true,
 					signal,

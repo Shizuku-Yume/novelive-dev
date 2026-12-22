@@ -10,9 +10,9 @@ import type { ProjectScope } from '@novelive/format/model'
 import { defineCrewTool, sanitizeCardText } from '../../../agent-runtime'
 import {
 	type AssetCandidate,
-	assetCardLabel,
 	listAssetCandidates,
 	resolveInheritedAssetRegistry,
+	workAssetLabel,
 } from '../../../domain/assets'
 import {
 	ASSET_KINDS,
@@ -274,7 +274,9 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 										value: sanitizeCardText(
 											assets
 												.slice(0, 4)
-												.map((item) => assetCardLabel(item.assetId))
+												.map((item) =>
+													workAssetLabel(ctx.project, ctx.workId, item.assetId),
+												)
 												.join('、'),
 										),
 									},

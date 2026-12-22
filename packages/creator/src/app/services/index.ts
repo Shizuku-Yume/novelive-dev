@@ -11,6 +11,7 @@ export {
 	resolveCardDisplayText,
 	stripRawErrorFromCard,
 } from './event-projector'
+export { createProducerVoice } from './producer-voice'
 export {
 	type CrewSchedulerEventService,
 	type CrewSchedulerEventServiceOptions,

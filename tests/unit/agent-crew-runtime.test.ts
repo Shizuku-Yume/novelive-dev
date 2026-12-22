@@ -2999,6 +2999,7 @@ describe('agent-crew runtime layer', () => {
 				status: 'writing',
 			})
 			const producerSession = createSession(project, 'producer')
+			let producerInput = ''
 			let producerSystemPrompt = ''
 			await runtime.runSession({
 				sessionId: producerSession.sessionId,
@@ -3008,13 +3009,15 @@ describe('agent-crew runtime layer', () => {
 				prompt: '汇报作品状态。',
 				streamFn: (m, context) => {
 					producerSystemPrompt = getSystemPromptText(context.messages)
+					producerInput = JSON.stringify(context.messages.at(-1))
 					return emitTextTurn(m as Model<'openai-completions'>, '状态正常。')
 				},
 			})
 
-			expect(producerSystemPrompt).toContain('<current-state>')
-			expect(producerSystemPrompt).toContain('测试作品')
-			expect(producerSystemPrompt).toContain('1 章')
+			expect(producerSystemPrompt).not.toContain('<current-state>')
+			expect(producerInput).toContain('<current-state>')
+			expect(producerInput).toContain('测试作品')
+			expect(producerInput).toContain('编剧中 1 章')
 		})
 
 		it('performs Tier 1 soft stubbing and Tier 2 compaction without splitting toolCall/toolResult pairs', async () => {

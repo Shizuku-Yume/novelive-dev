@@ -1,6 +1,7 @@
 import type { RoleSessionRuntime } from '../../agent-runtime'
 import type { CrewWorkflowSchedulerOptions, SchedulerEvent } from '../../crew'
 import { createDisplayTextResolver, type DomainProject } from '../../domain'
+import { chapterHeading } from '../../domain/assets'
 import { referencedChapters } from '../../domain/publication'
 import type { CrewAssetCache } from './asset-cache'
 import {
@@ -207,7 +208,7 @@ export function createSchedulerEventService(
 					kind: 'chapter_ready',
 					chapterId: event.chapterId,
 					summary: chapter
-						? `第 ${chapter.seq} 章「${chapter.title}」已发布，可以前往游玩。`
+						? `${chapterHeading(chapter)}已发布，可以前往游玩。`
 						: '新章节已发布，可以前往游玩。',
 				})
 				break

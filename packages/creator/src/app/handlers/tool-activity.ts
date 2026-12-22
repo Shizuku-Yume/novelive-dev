@@ -36,11 +36,11 @@ import {
 } from '../../crew/tools'
 import {
 	type AssetCandidate,
-	assetCardLabel,
 	chapterDisplayLabel,
 	getAssetCandidate,
 	paragraphDisplayLabel,
 	sceneDisplayLabel,
+	workAssetLabel,
 } from '../../domain/assets'
 import type {
 	BibleCollectionName,
@@ -67,6 +67,7 @@ type Projection = (
 ) => Activity | undefined
 type Context = {
 	chapter: (id: string) => string
+	asset: (id: string) => string
 	image?: (row: Row, asset: AssetRecord | AssetCandidate) => void
 	candidate: (id: string) => AssetCandidate | undefined
 }
@@ -154,25 +155,23 @@ function illustrations(d: SourceScreenIllustrationsDetails, c: Context): View {
 			),
 		}
 	}
-	const item = d.updatedEntry
+	const updated = d.updated ?? []
 	return {
 		layout: 'changes',
-		title: item?.decision === 'reject' ? '已排除原作插图' : '已保留原作插图',
-		rows: item
-			? [
-					row(
-						labels[item.decision],
-						[
-							item.chapterId && c.chapter(item.chapterId),
-							item.category && categories[item.category],
-							d.targetEntityName,
-							item.note,
-						]
-							.filter(Boolean)
-							.join(' · '),
-					),
+		title: `筛选原作插图 · ${updated.length} 张${d.failedCount ? ` · ${d.failedCount} 张未保存` : ''}`,
+		rows: updated.map(({ entry, targetEntityName }) =>
+			row(
+				labels[entry.decision],
+				[
+					entry.chapterId && c.chapter(entry.chapterId),
+					entry.category && categories[entry.category],
+					targetEntityName,
+					entry.note,
 				]
-			: [],
+					.filter(Boolean)
+					.join(' · '),
+			),
+		),
 	}
 }
 
@@ -271,7 +270,7 @@ function assets(d: Assets, c: Context): View {
 	if (d.action === 'list_candidates') {
 		const rows = (d.candidates ?? []).map((candidate, i) => {
 			const result = row(
-				`候选图 ${i + 1} · ${assetCardLabel(candidate.assetId)}`,
+				`候选图 ${i + 1} · ${c.asset(candidate.assetId)}`,
 				candidate.inspectionSummary ?? '待核对',
 			)
 			c.image?.(result, candidate)
@@ -285,7 +284,7 @@ function assets(d: Assets, c: Context): View {
 	}
 	const rows = d.assets.map((asset) => {
 		const { metadata, kind } = asset
-		const name = assetCardLabel(asset.assetId)
+		const name = c.asset(asset.assetId)
 		const result = row(
 			`${name} · ${ASSET_KIND_LABELS[kind]}`,
 			[
@@ -303,7 +302,7 @@ function assets(d: Assets, c: Context): View {
 		if (!ids.has(match.id))
 			rows.push(
 				row(
-					assetCardLabel(match.id),
+					c.asset(match.id),
 					[
 						SCOPE_LEVEL_LABELS[match.provenance],
 						ASSET_KIND_LABELS[match.type],
@@ -397,7 +396,7 @@ type Inspect = {
 	placeholderGenerated?: boolean
 }
 function picture(d: Paint | Inspect, c: Context) {
-	const result = row(d.assetLabel ?? assetCardLabel(d.assetId))
+	const result = row(d.assetLabel ?? c.asset(d.assetId))
 	const candidate = d.versionId && c.candidate(d.versionId)
 	if (candidate && candidate.assetId === d.assetId) c.image?.(result, candidate)
 	return result
@@ -604,12 +603,9 @@ export const toolActivities = {
 						? `已应用 ${d.directivesApplied} 条调度`
 						: '场景未变化',
 				),
-				...d.plannedAssetIds.map((id) => row('待绘制', assetCardLabel(id))),
+				...d.plannedAssetIds.map((id) => row('待绘制', c.asset(id))),
 				...Object.entries(d.mergedExpressions).map(([from, to]) =>
-					row(
-						'同义表情合并',
-						`${assetCardLabel(from)} → ${assetCardLabel(to)}`,
-					),
+					row('同义表情合并', `${c.asset(from)} → ${c.asset(to)}`),
 				),
 			],
 		}),
@@ -798,6 +794,7 @@ export function toolActivity(
 	if (!Object.hasOwn(toolActivities, name)) return
 	const view = toolActivities[name as keyof typeof toolActivities](details, {
 		chapter: (id) => chapterDisplayLabel(project, workId, id),
+		asset: (id) => workAssetLabel(project, workId, id),
 		candidate: (id) => getAssetCandidate(project, id),
 		image,
 	})

@@ -77,17 +77,20 @@ const AUTH_ERROR_PATTERNS: readonly RegExp[] = [
 	/API\s*Key\s*无效/i,
 ]
 
-const MODEL_UNSUPPORTED_PATTERNS: readonly RegExp[] = [
+const MODEL_MISSING_PATTERNS: readonly RegExp[] = [
 	/model[_ -]?not[_ -]?found/i,
 	/not[_ -]?found[_ -]?error/i,
 	/unknown model/i,
+	/model\s+\S+\s+(?:is\s+)?not\s+found/i,
+	/模型不存在/,
+]
+
+const MODEL_UNSUPPORTED_PATTERNS: readonly RegExp[] = [
 	/invalid model/i,
 	/does not support/i,
 	/not supported/i,
 	/unsupported[_ -](?:model|parameter|feature|capability|tool|image|thinking|reasoning)/i,
-	/model\s+\S+\s+(?:is\s+)?not\s+found/i,
 	/不支持该模型/,
-	/模型不存在/,
 	/不支持工具调用/,
 ]
 
@@ -445,13 +448,25 @@ export function classifyRuntimeError(
 
 	if (
 		primaryStatus === 404 ||
-		MODEL_UNSUPPORTED_PATTERNS.some((pattern) => pattern.test(combined))
+		MODEL_MISSING_PATTERNS.some((pattern) => pattern.test(combined))
 	) {
 		return {
 			code: 'model_unsupported',
-			title: '所选模型不支持当前请求',
+			title: '找不到所选模型',
 			message:
-				'当前模型不存在，或不支持本次任务所需的工具调用、推理或输入格式等能力。',
+				'供应商那边没有这个模型，可能已下架或改名，也可能是接口地址填错。',
+			suggestion: '请在设置中重新拉取模型列表，换一个可用的模型后继续。',
+			actions: ['switch_model', 'open_settings'],
+			retryable: false,
+			...status,
+		}
+	}
+
+	if (MODEL_UNSUPPORTED_PATTERNS.some((pattern) => pattern.test(combined))) {
+		return {
+			code: 'model_unsupported',
+			title: '所选模型不支持当前请求',
+			message: '当前模型不支持本次任务所需的工具调用、推理或输入格式等能力。',
 			suggestion: '请在设置中更换兼容的模型后重新运行。',
 			actions: ['switch_model', 'open_settings'],
 			retryable: false,

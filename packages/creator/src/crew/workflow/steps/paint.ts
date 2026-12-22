@@ -1,6 +1,5 @@
 import { sanitizeUserFacingError } from '../../../agent-runtime'
 import {
-	assetCardLabel,
 	assetInputChanged,
 	attemptForTask,
 	attemptIsCurrent,
@@ -9,6 +8,7 @@ import {
 	getAttempt,
 	listAssetCandidates,
 	primaryStyle,
+	workAssetLabel,
 } from '../../../domain/assets'
 import {
 	ExecutionStore,
@@ -40,6 +40,7 @@ import {
 } from '../plan'
 import type { WorkRunOutcome } from '../queue'
 import { isAbortError } from '../recovery'
+import { assetBrief, mainVisualBrief } from './brief'
 import {
 	assetRecordToPoolTask,
 	availableImageTasks,
@@ -66,6 +67,8 @@ function paintReason(details: Record<string, unknown>) {
 		undefined
 	)
 }
+
+const paintTools = ['art_paint', 'assets_read', 'bible_read'] as const
 
 export async function defaultPaintAsset(
 	ctx: StepExecutionContext,
@@ -130,7 +133,8 @@ export async function defaultPaintAsset(
 		input.retryFeedback
 			? `上次验收/校验反馈（请务必针对性修正）：${input.retryFeedback}`
 			: undefined,
-		'请先确认设定集与参考图信息后执行 art_paint，无需输出冗长解释。',
+		'画风与设定附在下面，参考图由工具自动带上。直接调用 art_paint 画这一张。',
+		await assetBrief(project, { workId, volumeId }, input.task),
 	].filter(Boolean)
 
 	try {
@@ -140,9 +144,11 @@ export async function defaultPaintAsset(
 			workId,
 			volumeId,
 			session: input.painterSession,
+			allowedTools: paintTools,
+			deliverWith: ['art_paint'],
 			prompt: {
 				text: promptLines.join('\n'),
-				displaySummary: `绘制美术资产「${assetCardLabel(input.task.assetId)}」`,
+				displaySummary: `绘制美术资产「${workAssetLabel(ctx.project, workId, input.task.assetId)}」`,
 			},
 			chapterId: input.task.chapterId,
 			isPainterVariant: isVariant,
@@ -241,6 +247,7 @@ export async function defaultPaintAsset(
 			.reverse()
 			.find(
 				(v) =>
+					v.state === 'pending' &&
 					v.sessionId === input.painterSession.sessionId &&
 					!existingVersionsBefore.has(v.candidateId),
 			)
@@ -545,16 +552,19 @@ export async function runStyleVisualPaint(
 		sessionId: painterSession.sessionId,
 		origin: painterSession.origin,
 	})
+	const brief = await mainVisualBrief(ctx.project, { workId, volumeId })
+	signal?.throwIfAborted()
 	const promptText = isRetry
 		? [
 				`请继续完成作品「${workTitle}」的首章视觉定调与主视觉重绘（第 ${attempt}/${maxAttempts} 次尝试）：调用 art_paint 重新绘制主视觉样张（assetId 固定填 "main_visual"，kind 填 "main-visual"）。角色立绘、地点背景与章节 CG 须待画风确认后按正式画风统一绘制，本轮只绘制主视觉。`,
 				input.retryFeedback
 					? `上次美术验收/校验反馈（请务必针对性修正，保留已通过的构图与配色要素）：\n${input.retryFeedback}`
 					: undefined,
+				brief,
 			]
 				.filter(Boolean)
 				.join('\n')
-		: `请完成作品「${workTitle}」的首章视觉定调与主视觉绘制：先查询画风设定与参考图，再调用 art_paint 绘制主视觉样张（assetId 固定填 "main_visual"，kind 填 "main-visual"）。角色立绘、地点背景与章节 CG 须待画风确认后按正式画风统一绘制，本轮只绘制主视觉。`
+		: `请为作品「${workTitle}」完成首章视觉定调，画一张主视觉样张：调用 art_paint（assetId 固定填 "main_visual"，kind 填 "main-visual"）。画风、本卷概要和角色设定附在下面，参考图由工具自动带上。画面以最重要的一到三位角色为主，不要画全员群像。本轮只画这一张，立绘、背景与 CG 等画风确认后再画。\n\n${brief}`
 	const painterResult = await ctx.runRoleTurn({
 		stepId: 'first_chapter_visual',
 		project: ctx.project,
@@ -562,6 +572,8 @@ export async function runStyleVisualPaint(
 		workId,
 		volumeId,
 		session: painterSession,
+		allowedTools: paintTools,
+		deliverWith: ['art_paint'],
 		prompt: {
 			text: promptText,
 			displaySummary: isRetry
@@ -729,7 +741,7 @@ export const paintStepExecutor: StepExecutor = {
 			}
 
 			if (batch.unsupportedAssetIds.length > 0) {
-				const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.map((id) => assetCardLabel(id)).join('、')}。`
+				const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.map((id) => workAssetLabel(ctx.project, workId, id)).join('、')}。`
 				ctx.project.store.updateChapterStatus(
 					workId,
 					chapter.chapterId,

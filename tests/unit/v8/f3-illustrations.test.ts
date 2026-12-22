@@ -195,16 +195,16 @@ it('F3：真实 EPUB 混排的 17 张图按原序分页发到视觉请求，整�
 							name,
 							args: {
 								action: 'assign',
-								illustrationId: id(4),
+								illustrationId: id(8),
 								category: 'character',
 								note: '不应写入',
 							},
 						},
-						{ name, args: { action: 'list', offset: 4 } },
+						{ name, args: { action: 'list', offset: 8 } },
 					])
-				if (n <= 5)
+				if (n <= 3)
 					return kernelSseTurn('继续看下一页。', [
-						{ name, args: { action: 'list', offset: 4 * (n - 1) } },
+						{ name, args: { action: 'list', offset: 8 * (n - 1) } },
 					])
 			},
 		})
@@ -212,7 +212,7 @@ it('F3：真实 EPUB 混排的 17 张图按原序分页发到视觉请求，整�
 			await readyOutline(p, workId)
 			await h.call('crew.start', { workId })
 			await h.idle()
-			expect(h.requests).toHaveLength(6)
+			expect(h.requests).toHaveLength(4)
 			expect(h.requests[2]).toContain('尚未看到这张原图')
 			for (const [page, body] of h.requests.slice(1).entries()) {
 				const messages = (
@@ -228,11 +228,11 @@ it('F3：真实 EPUB 混排的 17 张图按原序分页发到视觉请求，整�
 						? []
 						: m.content.flatMap((b) => (b.image_url ? [b.image_url.url] : [])),
 				)
-				const count = Math.min(4, total - 4 * page)
+				const count = Math.min(8, total - 8 * page)
 				expect(urls.length).toBeGreaterThanOrEqual(count)
 				const latest = urls.slice(-count)
 				for (const [rank, url] of latest.entries()) {
-					const i = page * 4 + rank
+					const i = page * 8 + rank
 					expect(body).toContain(
 						`附图 ${rank + 1}：illustrationId=${id(i)}，${chapters[0].volumeId} / ${expected[i]}`,
 					)
@@ -248,7 +248,7 @@ it('F3：真实 EPUB 混排的 17 张图按原序分页发到视觉请求，整�
 				[id(0), true, 'location'],
 				[id(2), false, 'other'],
 			])
-			expect(choices[4]).toMatchObject({
+			expect(choices[8]).toMatchObject({
 				keep: true,
 				category: '未分类',
 				note: '',

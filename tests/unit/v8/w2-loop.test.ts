@@ -39,8 +39,10 @@ import { visionFor } from '../../fixtures/cassettes/style-library/provider'
 import {
 	bindDecision,
 	type Harness,
+	isProducerUpdate,
 	makeProject,
 	prepareVisualResult,
+	producerUpdateSse,
 	replayScenario,
 } from '../../fixtures/crew-decisions'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
@@ -88,6 +90,7 @@ async function offlineReply(
 	sent: Sent[],
 	upstream: typeof fetch,
 ) {
+	if (isProducerUpdate(await request.clone().text())) return producerUpdateSse()
 	const wire = await capture(request)
 	sent.push(wire)
 	if (wire.kind === 'text') {
@@ -1513,7 +1516,14 @@ it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章
 							directives: [
 								{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
 							],
-							newAssets: [{ id: 'cg-stage', kind: 'cg', description: '夜色' }],
+							newAssets: [
+								{
+									id: 'cg-stage',
+									kind: 'cg',
+									name: '夜色',
+									description: '夜色',
+								},
+							],
 						})
 					return assistant(n, raw)
 				},

@@ -132,7 +132,7 @@ export function createDelegateTool(scope?: DelegateScope) {
 						'只返回简明结论、可追溯出处（章节和段落编号）及未核实范围。不以抽样冒充通读，不输出整章原文。',
 						...(tasks[index].chapterId
 							? [
-									'用 source_read 从 offset=0、limit=50 开始，逐页按返回的下一页 offset 读取指定章直到正文末尾，切勿把目录或末页当作通读。',
+									'用 source_read 读取指定章全文；返回提示有下一页时，按 offset 读到章末。',
 								]
 							: []),
 					].join('\n')

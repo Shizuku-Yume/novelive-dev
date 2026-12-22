@@ -139,7 +139,6 @@ export interface RunRoleSessionOptions {
 	stallGuard?: StallGuardOptions | false
 	chapterId?: string
 	contextWindowTokens?: number
-	getProducerStateSnapshot?: () => string | Promise<string>
 	summarizeOlderMessages?: (
 		olderMessages: AgentMessage[],
 		signal?: AbortSignal,
@@ -732,7 +731,6 @@ export class RoleSessionRuntime {
 			chapterId: options.chapterId,
 			contextWindowTokens: () =>
 				options.contextWindowTokens ?? activeModel.contextWindow ?? 128_000,
-			getProducerStateSnapshot: options.getProducerStateSnapshot,
 			summarizeOlderMessages: options.summarizeOlderMessages,
 			toolDisplayLabel: (name) => toolMap.get(name)?.label,
 		})

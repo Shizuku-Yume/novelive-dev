@@ -390,6 +390,7 @@ function VisualPart({
 	const candidate =
 		draft.content?.visual?.candidateId ??
 		(!revisit && options.length ? options[0].candidateId : undefined)
+	const note = part?.candidates.find((c) => c.candidateId === candidate)?.note
 	const description =
 		visualDraft?.notes ??
 		(style
@@ -913,6 +914,7 @@ function VisualPart({
 													)}
 												</div>
 											</div>
+											{note && <p className={s.note}>{note}</p>}
 										</KvRow>
 									</div>
 									{feedbackOpen && (

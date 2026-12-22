@@ -5,6 +5,8 @@ import {
 } from '../../../agent-runtime'
 import type { ContentRef, DecisionRef, ObjectRef } from '../../../contract/refs'
 import {
+	chapterHeading,
+	isFlagged,
 	listAssetCandidates,
 	primaryStyle,
 	volumeDisplayLabel,
@@ -73,6 +75,7 @@ function resultForVisual(
 			(!inspect || Boolean(c.inspectionSummary)) &&
 			(style || c.styleRef?.contentId === styleRef?.contentId),
 	)
+	const flagged = candidates.length > 0 && candidates.every(isFlagged)
 	const current = asset.currentContent
 	const captured = asset.metadata.styleRef as ContentRef | undefined
 	const manual = style ? policy.style : policy.characters
@@ -91,9 +94,11 @@ function resultForVisual(
 		kind: style ? 'style' : 'outfit',
 		manual,
 		label: style ? '首章视觉与画风定调' : '主要角色造型',
-		summary: style
-			? '画师已交付画风样张，请核对并确认本作画风。'
-			: '画师已交付本造型的立绘，请选择定稿。',
+		summary: flagged
+			? '监修对这些候选仍有意见，已附在图旁。可以直接选用一张，也可以退回重画。'
+			: style
+				? '画师已交付画风样张，请核对并确认本作画风。'
+				: '画师已交付本造型的立绘，请选择定稿。',
 		target: {
 			kind: 'asset',
 			id: asset.assetId,
@@ -104,11 +109,13 @@ function resultForVisual(
 		...(style ? {} : { characterId, outfitId, styleRef }),
 		inspection: !inspect
 			? 'skipped'
-			: ready
-				? 'passed'
-				: asset.status === 'needs_attention'
-					? 'failed'
-					: 'pending',
+			: flagged
+				? 'failed'
+				: ready
+					? 'passed'
+					: asset.status === 'needs_attention'
+						? 'failed'
+						: 'pending',
 		decisionKind: candidates.length
 			? style
 				? 'choose_style'
@@ -280,9 +287,7 @@ export function reviewGate(
 					? [
 							{
 								label: '对应章节',
-								value: sanitizeCardText(
-									`第 ${chapterNow.seq} 章「${chapterNow.title}」`,
-								),
+								value: sanitizeCardText(chapterHeading(chapterNow)),
 							},
 						]
 					: []

@@ -348,7 +348,6 @@ export async function applyManualBibleEdit<C extends BibleCollectionName>(
 									staleAssetIds,
 								},
 								focus: input.focus,
-								alsoNotifyProducer: true,
 							})
 
 				return {

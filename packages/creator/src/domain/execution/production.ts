@@ -403,8 +403,7 @@ export function queueEntry(
 	)
 	const resumeRefs = resumePoints(project, workId, requests)
 	const unknown = requests.some(
-		({ owner, ref, row }) =>
-			row.state === 'unknown' && (owner || ref.requestKind !== 'text'),
+		({ ref, row }) => row.state === 'unknown' && ref.requestKind !== 'text',
 	)
 	const state = s.manualStop
 		? 'paused'

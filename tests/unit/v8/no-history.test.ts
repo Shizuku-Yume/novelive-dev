@@ -307,7 +307,6 @@ it('commits the writer tool file, revision, sync and display card together, even
 			sceneId,
 			mode: 'replace_scene',
 			source: next,
-			expectedRevision: 1,
 		})
 	const initial = await call('session.get', { workId, sessionId })
 	project.database.exec(

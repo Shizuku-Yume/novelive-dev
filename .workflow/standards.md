@@ -10,7 +10,7 @@ Novelive：Electron 桌面应用（Windows/macOS/Linux）。创作者导入小�
 
 环境前提：Node 24（24.22.3）、pnpm 12（12.21.0）、Electron 45.4.1（完整锁定表见 `docs/architecture.md`「版本锁定」）。
 
-Linux 需安装 `patchelf`（支持 `--rename-dynamic-symbols`）和 `binutils`。无图形会话时用 `xvfb-run -a` 运行 Electron。
+Linux 需安装 `patchelf`（支持 `--rename-dynamic-symbols`）和 `binutils`。Playwright 用例会自开虚拟屏幕（`tests/headless-display.ts`），不要在桌面上开有头窗口。
 
 ```sh
 pnpm install --frozen-lockfile

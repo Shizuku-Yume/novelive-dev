@@ -1,11 +1,12 @@
 import { projectFiles } from '@novelive/format/model'
 import {
 	adoptFormalAssetCandidate,
-	assetCardLabel,
 	getAssetCandidate,
 	listAssetCandidates,
+	offerRejectedCandidates,
 	primaryStyle,
 	registerInspectionFailure,
+	workAssetLabel,
 } from '../../../domain/assets'
 import { executionReturn, reviewContent } from '../../../domain/decisions'
 import {
@@ -46,7 +47,7 @@ export function buildOutlinePrompt(
 	volumeId: string,
 	title: string,
 ): string {
-	return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后调用进展汇报工具同步一次并结束本轮；汇报摘要写给创作者，只陈述已整理与未完成的内容，不写给其他角色或系统的指令，不提卡片、步骤或工具。`
+	return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后用一两句话告诉创作者整理了什么、还缺什么，然后结束。`
 }
 
 /** 大纲骨架和分卷摘要均已落盘且非空，才能打开目录确认卡。 */
@@ -188,7 +189,7 @@ async function executeOutlineStep(
 			volumeId,
 			session: archivistSession,
 			prompt: {
-				text: `上一轮整理结束后，设定集中仍没有作品「${workTitle}」本卷（${volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，调用进展汇报工具（摘要写给创作者，只陈述整理结果，不写指令）后结束。`,
+				text: `上一轮整理结束后，设定集中仍没有作品「${workTitle}」本卷（${volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，再用一两句话说明结果后结束。`,
 				displaySummary: `补存「${workTitle}」分卷大纲与核心设定`,
 			},
 			signal,
@@ -421,6 +422,9 @@ async function executeFirstChapterVisualStep(
 		}
 
 		signal?.throwIfAborted()
+		const rejectedStyle = primaryStyle(project, workId)
+		if (!styleReady() && manual.style && !skipFailureRecord && rejectedStyle)
+			offerRejectedCandidates(project, workId, rejectedStyle.assetId)
 		if (!styleReady()) {
 			const failedStyle = primaryStyle(project, workId)
 			const latestRejected = failedStyle
@@ -553,7 +557,7 @@ async function executeFirstChapterVisualStep(
 			}
 		}
 		if (batch.unsupportedAssetIds.length > 0) {
-			const detail = `以下初始视觉资产不受当前出图模型支持：${batch.unsupportedAssetIds.map((id) => assetCardLabel(id)).join('、')}。`
+			const detail = `以下初始视觉资产不受当前出图模型支持：${batch.unsupportedAssetIds.map((id) => workAssetLabel(ctx.project, workId, id)).join('、')}。`
 			ctx.project.store.updateWorkStatus(workId, 'needs_attention')
 			ctx.emit({ type: 'work_needs_attention', workId, detail })
 			return {

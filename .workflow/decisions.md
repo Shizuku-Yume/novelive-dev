@@ -1213,3 +1213,12 @@ User waivers of a `Check` or a review finding are recorded in the task file
 - **Because:** 2026-12-18 实跑中主视觉已付费出图却被启发式丢弃，四轮重试一张图都没给主人看到。
 - **Effort:** visible-results
 - **Decided by:** user
+
+## 2026-12-18 - 制片可直接动手，审稿直接给逐句改法
+
+- **Decided:** 流程步骤由程序备齐资料、模型一次交付；审稿附逐句改法并由程序写入，全部写入即过审，剩下的才交编剧按句改；制片可直接改剧本和设定，并在节点主动说明情况。七位成员的形象与会话保留，只称职务。规格见 `.workflow/specs/lean-crew.md`。
+- **Instead of:** 制片不写剧本只转派；审稿退回后编剧重新备料并重写整章再复审；成员自己翻资料、交付后再汇报。
+- **Because:** 12-17 实跑第一章 62 分钟未过审，42 分钟花在审稿与返修；制片一次都没有主动说话。
+- **Supersedes:** 2026-12-10 制作组相关决定中「制片不直接产文」与审稿退回编剧整章返修的部分。
+- **Effort:** lean-crew
+- **Decided by:** user

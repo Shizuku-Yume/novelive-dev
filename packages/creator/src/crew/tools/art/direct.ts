@@ -15,10 +15,10 @@ import {
 	type UiCardField,
 } from '../../../agent-runtime'
 import {
-	assetCardLabel,
 	chapterDisplayLabel,
 	resolveInheritedAssetRegistry,
 	sceneDisplayLabel,
+	workAssetLabel,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
 import {
@@ -63,6 +63,11 @@ const plannedAssetItemSchema = obj({
 		'variant',
 		'cg',
 	] as const),
+	name: str({
+		minLength: 1,
+		description:
+			'给创作者看的中文短名，如「水果店老板」「王都小巷 · 白天」「昴之死」。',
+	}),
 	description: str({ minLength: 1 }),
 	reason: opt(str()),
 	base: opt(str({ minLength: 1 })),
@@ -402,6 +407,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							: {}),
 						...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
 						...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
+						name: asset.name,
 						description: asset.description,
 						...(asset.reason ? { reason: asset.reason } : {}),
 						chapterId: params.chapterId,
@@ -474,7 +480,9 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							? '无新增资产'
 							: sanitizeCardText(
 									details.plannedAssetIds
-										.map((assetId) => assetCardLabel(assetId))
+										.map((assetId) =>
+											workAssetLabel(ctx.project, ctx.workId, assetId),
+										)
 										.join('、'),
 								),
 				},
@@ -486,7 +494,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 						mergedEntries
 							.map(
 								([from, to]) =>
-									`${assetCardLabel(from)} → ${assetCardLabel(to)}`,
+									`${workAssetLabel(ctx.project, ctx.workId, from)} → ${workAssetLabel(ctx.project, ctx.workId, to)}`,
 							)
 							.join('；'),
 					),

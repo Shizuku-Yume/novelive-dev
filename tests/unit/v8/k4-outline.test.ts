@@ -719,7 +719,7 @@ it('72：两章共图时只列移动场的图片，保留其他使用处及两�
 			await h.idle()
 			await publishedAgain(h, p, receipt.batchIds[0], chapterId, 'p0002')
 			expect(h.requests).toHaveLength(calls + 2)
-			expect(h.requests[calls]).toContain('输出带出处的笔记')
+			expect(h.requests[calls]).toContain('输出带段落出处的工作笔记')
 			expect(h.requests[calls + 1]).toContain('原文段落范围：p0001-p0002')
 			expect(
 				p.database

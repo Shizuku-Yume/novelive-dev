@@ -390,7 +390,7 @@ export function saveSceneScript(
 					actor: input.actor ?? 'user',
 					summary,
 					focus: input.focus,
-					alsoNotifyProducer: true,
+					alsoNotifyProducer: downstreamConflict.requiresProducerDecision,
 				})
 
 				const result = {

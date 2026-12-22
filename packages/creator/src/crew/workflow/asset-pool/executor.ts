@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { UiCard } from '../../../agent-runtime'
 import {
 	assetCandidateDisplayLabel,
+	flaggedInspection,
 	getAttempt,
 	isBaseCostumeSprite,
+	listAssetCandidates,
+	offerRejectedCandidates,
 	withAssetCandidateGroup,
 } from '../../../domain/assets'
 import { retainOutfitCandidate } from '../../../domain/gates'
@@ -97,6 +100,79 @@ export async function executeImage(
 		const maxAttempts = Math.max(1, 1 + maxRetries)
 		const dbKind = toDbAssetKind(task.kind)
 		const isBaseSprite = isBaseCostumeSprite(task.assetId, dbKind)
+
+		const choosingOutfit = () => {
+			const active = task.currentAttemptId
+				? getAttempt(project, workId, task.currentAttemptId)
+				: undefined
+			return active?.input.usage === 'choose_outfit' ? active : undefined
+		}
+
+		// 有画好的图就先用上：监修的意见留给创作者看，总比占位图或停摆好。
+		const useBestDrawing = async (
+			attempts: number,
+		): Promise<AssetPoolTaskResult | undefined> => {
+			if (
+				task.requestedAttemptId ||
+				choosingOutfit() ||
+				(task.failurePolicy ?? 'use_placeholder') !== 'use_placeholder'
+			)
+				return
+			const revision =
+				project.store.getAsset(workId, task.assetId)?.revision ?? 0
+			const best = listAssetCandidates(project, workId, task.assetId).findLast(
+				(c) =>
+					c.state === 'rejected' &&
+					c.targetRevision === revision &&
+					!/^(?:技术检查|用户放弃)/u.test(c.inspectionSummary ?? ''),
+			)
+			if (!best) return
+			const inspectionSummary = flaggedInspection(
+				best.inspectionSummary ?? '没有给出意见。',
+			)
+			const adopted = await adoptApprovedCandidate({
+				groupId,
+				project,
+				workId,
+				volumeId,
+				task,
+				dbKind,
+				versionId: best.candidateId,
+				sourcePath: best.filePath,
+				painterSession,
+				promptSummary: best.promptSummary ?? assetLabel,
+				inspectionSummary,
+				signal,
+			})
+			if (!adopted) return
+			writePainterCard(
+				project,
+				painterSession.sessionId,
+				{
+					kind: 'asset_preview',
+					status: 'warning',
+					title: '先用这张，可以随时更换',
+					summary: `「${assetLabel}」${inspectionSummary}`,
+					assetIds: [task.assetId],
+					candidateIds: [best.candidateId],
+				},
+				task.assetId,
+				assetLabel,
+			)
+			return {
+				assetId: task.assetId,
+				kind: task.kind,
+				status: 'approved',
+				needsAttention: false,
+				attempts,
+				versionId: best.candidateId,
+				filePath: adopted.filePath,
+				lastFeedback: inspectionSummary,
+				baseAssetId: task.baseAssetId,
+				painterSessionId: painterSession.sessionId,
+				supervisorSessionId: supervisorSession.sessionId,
+			}
+		}
 
 		let retryFeedback: string | undefined
 		let lastFailureReason = '出图或视觉验收未通过，请检查并重新生成。'
@@ -201,6 +277,9 @@ export async function executeImage(
 					break
 				}
 				if (paintOutcome.requestUncertain || paintOutcome.retryExhausted) {
+					const settled =
+						!paintOutcome.requestUncertain && (await useBestDrawing(attempt))
+					if (settled) return settled
 					return {
 						assetId: task.assetId,
 						kind: task.kind,
@@ -422,6 +501,17 @@ export async function executeImage(
 					}
 				}
 
+				// 造型本来就由创作者挑：监修没给出结论时直接请他看图，不停在这里。
+				if (
+					!verdict.approved &&
+					verdict.needsReinspection &&
+					!verdict.requestUncertain &&
+					choosingOutfit()
+				)
+					verdict = {
+						approved: true,
+						feedback: flaggedInspection('没有给出结论，请直接看图决定。'),
+					}
 				if (
 					!verdict.approved &&
 					(verdict.requestUncertain || verdict.needsReinspection)
@@ -558,10 +648,8 @@ export async function executeImage(
 			}
 
 			if (approved) {
-				const active = task.currentAttemptId
-					? getAttempt(project, workId, task.currentAttemptId)
-					: undefined
-				if (active?.input.usage === 'choose_outfit') {
+				const active = choosingOutfit()
+				if (active) {
 					const candidate = retainOutfitCandidate(
 						project,
 						active,
@@ -684,6 +772,30 @@ export async function executeImage(
 			}
 		}
 
+		// 几次都没过也把画好的图交给创作者选，不让制作停在造型这一步。
+		const outfit = choosingOutfit()
+		if (outfit && offerRejectedCandidates(project, workId, task.assetId)) {
+			const latest = listAssetCandidates(
+				project,
+				workId,
+				task.assetId,
+			).findLast((candidate) => candidate.state === 'pending')
+			if (latest)
+				return {
+					assetId: task.assetId,
+					kind: task.kind,
+					status: 'approved',
+					needsAttention: false,
+					attempts: attempted,
+					versionId: latest.candidateId,
+					filePath: retainOutfitCandidate(project, outfit, latest.candidateId)
+						.filePath,
+					lastFeedback: lastFailureReason,
+					painterSessionId: painterSession.sessionId,
+					supervisorSessionId: supervisorSession.sessionId,
+				}
+		}
+
 		if (task.requestedAttemptId)
 			return {
 				assetId: task.assetId,
@@ -695,6 +807,8 @@ export async function executeImage(
 				painterSessionId: painterSession.sessionId,
 				supervisorSessionId: supervisorSession.sessionId,
 			}
+		const settled = await useBestDrawing(attempted)
+		if (settled) return settled
 		const placeholderResult = await fallbackToPlaceholder({
 			project,
 			workId,

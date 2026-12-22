@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { DecisionReceipt, ResolutionInput } from '../../contract/decisions'
 import type { CrewQueueSnapshotDto } from '../../contract/queue'
 import type { DecisionRef, ObjectRef } from '../../contract/refs'
-import { assetCardLabel, claimFailure } from '../assets'
+import { claimFailure, workAssetLabel } from '../assets'
 import { intent, type ProductionDemand, requestTask } from '../execution'
 import { finishItem, openItemIds } from '../items'
 import { type DomainProject, DomainProjectError } from '../project'
@@ -354,7 +354,10 @@ export function decisionReceipt(
 		acceptedSelection: selection ?? null,
 		history: {
 			reason: row.input.reason,
-			asset: target.kind === 'asset' ? assetCardLabel(target.id) : undefined,
+			asset:
+				target.kind === 'asset'
+					? workAssetLabel(project, workId, target.id)
+					: undefined,
 			candidateNumber:
 				candidate !== undefined && candidate >= 0 ? candidate + 1 : undefined,
 		},

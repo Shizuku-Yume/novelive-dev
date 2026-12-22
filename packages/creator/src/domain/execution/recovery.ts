@@ -186,6 +186,8 @@ export function recoveryEntries(
 	FROM task_execution e ${productionOwnerJoin}
 	WHERE e.work_id=? AND e.status='interrupted' AND owner.execution_id IS NOT NULL
 	AND e.interrupt_reason IS NOT 'art_paint_terminal'
+	AND NOT EXISTS (SELECT 1 FROM asset x WHERE e.task_kind IS NULL AND x.work_id=e.work_id
+	AND x.asset_id=json_extract(e.input_ref,'$.assetId') AND x.status='drawn' AND x.updated_at>e.interrupted_at)
 	AND (e.task_kind IS NOT NULL OR NOT EXISTS (SELECT 1 FROM model_request r
 	WHERE r.execution_id=e.execution_id AND r.retry_approved_at IS NOT NULL AND r.target_id IS NOT e.session_id))
 	ORDER BY e.interrupted_at,e.rowid`)

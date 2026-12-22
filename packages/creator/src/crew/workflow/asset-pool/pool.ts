@@ -4,13 +4,10 @@ import {
 	createConcurrencyPool,
 } from '../../../agent-runtime'
 import {
-	type AssetCardLabelNames,
-	assetCardLabelNamesFromBible,
-	assetDisplayLabel,
 	createAssetCandidateGroup,
 	DomainAssetError,
+	workAssetLabel,
 } from '../../../domain/assets'
-import { resolveInheritedBible } from '../../../domain/bible'
 import { unverifiedImageRequests } from '../../../domain/execution'
 import { type DomainProject, DomainProjectError } from '../../../domain/project'
 import { executeAssetTask } from './attempts'
@@ -122,15 +119,8 @@ export class ConcurrentAssetPool {
 		const workRecord = project.store.getWork(workId)
 		const volumeId = options.volumeId ?? workRecord?.volumeId ?? 'vol-1'
 
-		const assetNames: AssetCardLabelNames = assetCardLabelNamesFromBible(
-			await resolveInheritedBible(project, {
-				level: 'work',
-				volumeId,
-				workId,
-			}),
-		)
 		const labelAsset = (assetId: string): string =>
-			assetDisplayLabel(assetId, assetNames)
+			workAssetLabel(project, workId, assetId)
 		await this.configure(options.concurrency)
 		const taskByAssetId = new Map(requested.map((task) => [task.assetId, task]))
 		const tasks = [...taskByAssetId.values()]

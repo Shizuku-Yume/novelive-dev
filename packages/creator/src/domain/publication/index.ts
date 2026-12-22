@@ -13,9 +13,15 @@ import {
 	formatScript,
 	parseScript,
 	type Scene,
+	withExtraSpeakers,
 } from '@novelive/format/script'
 import type { Publication } from '../../contract/publication'
-import { contentRefForBytes, resolveInheritedAssetRegistry } from '../assets'
+import {
+	contentRefForBytes,
+	plannedAssetName,
+	resolveInheritedAssetRegistry,
+	workAssetLabel,
+} from '../assets'
 import { resolveInheritedBible } from '../bible'
 import {
 	chapterResourceLockKey,
@@ -180,7 +186,7 @@ function projection(
 type Policy = 'inspect' | 'production' | 'text' | 'draft' | 'asset'
 export type PublishedChapter = Publication & { publicationId: string }
 type PublishResult =
-	| { changed: false; publication: Publication }
+	| { changed: false; publication: Publication; problem?: string }
 	| { changed: true; publication: PublishedChapter }
 export async function publishChapter(
 	project: DomainProject,
@@ -202,8 +208,8 @@ export async function publishChapter(
 			const current = snapshot(db, workId, chapterId)
 			const old = current?.publication
 			const missing = new Set<string>()
-			const unchanged = (): PublishResult => ({
-				changed: false,
+			const unchanged = () => ({
+				changed: false as const,
 				publication: {
 					...(old ?? {
 						publicationId: null,
@@ -295,8 +301,10 @@ export async function publishChapter(
 						return unchanged()
 				}
 			}
-			const speakerNames = Object.fromEntries(
-				bible.character.map((c) => [c.id, c.name]),
+			const speakerNames = withExtraSpeakers(
+				Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
+				scenes,
+				(id) => plannedAssetName(project, workId, id),
 			)
 			const speakers = Object.keys(speakerNames)
 			const compiled = compileScript(script, {
@@ -389,7 +397,13 @@ export async function publishChapter(
 							'needs_attention',
 						)
 					})
-				return unchanged()
+				const error = compiled.diagnostics.find((d) => d.code.startsWith('E_'))
+				const problem = error
+					? `剧本第 ${error.line} 行：${error.message}`
+					: missing.size
+						? `缺少画面：${[...missing].map((id) => workAssetLabel(project, workId, id)).join('、')}`
+						: '剧本没有正文'
+				return { ...unchanged(), problem }
 			}
 			if (policy === 'draft') {
 				// A redraw does not gate text that still uses the exact published

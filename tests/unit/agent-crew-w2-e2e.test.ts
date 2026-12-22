@@ -1554,12 +1554,14 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 										id: 'alice/casual/neutral',
 										kind: 'character',
 										characterId: 'alice',
+										name: '爱丽丝雨夜提灯常服立绘',
 										description: '爱丽丝雨夜提灯常服立绘',
 									},
 									{
 										id: 'bg-corridor/day',
 										kind: 'location',
 										locationId: 'bg-corridor',
+										name: '旧校舍走廊背景',
 										description: '旧校舍走廊背景',
 									},
 								],
@@ -2041,9 +2043,11 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 								.map((c) => c.text)
 								.join('\n')
 						: ''
-				const chId = promptText.includes('ch0002') ? 'ch0002' : 'ch0001'
+				const chId =
+					promptText.match(/（(ch\d+)）/u)?.[1] ??
+					(promptText.includes('ch0002') ? 'ch0002' : 'ch0001')
 
-				if (promptText.includes('备料，输出带出处的笔记'))
+				if (promptText.includes('备料，输出带段落出处的工作笔记'))
 					return emitTextTurn(
 						model as Model<'openai-completions'>,
 						'按原文前两段交代场景与人物。',
@@ -3202,6 +3206,14 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 					} else {
 						await Promise.resolve()
 					}
+					if (
+						task.assetId === 'cg-opening' ||
+						task.assetId === 'villain/dark/neutral'
+					)
+						return {
+							ok: false,
+							errorMessage: `第 ${attempt} 次图片服务没有给出可用的图。`,
+						}
 					const isPortrait =
 						task.kind === 'character_base' ||
 						task.kind === 'character_expression'
@@ -3239,15 +3251,6 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						return {
 							approved: false,
 							feedback: '笑容弧度略僵硬，请调整嘴角并提亮眼神光。',
-						}
-					}
-					if (
-						task.assetId === 'cg-opening' ||
-						task.assetId === 'villain/dark/neutral'
-					) {
-						return {
-							approved: false,
-							feedback: `第 ${attempt} 次画面结构仍有严重崩坏。`,
 						}
 					}
 					return {

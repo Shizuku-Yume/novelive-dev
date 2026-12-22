@@ -350,16 +350,11 @@ it('F1：退回画风把意见交给原画师，重绘验收后再次等候确�
 						pose: '提灯沿桥边缓行',
 						mood: '平静清澈',
 					})
-				if (n === 4)
-					return kernelSse('assets_read', {
-						action: 'list_candidates',
-						assetId: 'main_visual',
-					})
-				if (n === 5) {
+				if (n === 3) {
 					const version = kernelRequestText(JSON.parse(body)).match(
-						/候选图 (\S+)/u,
+						/编号：([^。]+)。/u,
 					)?.[1]
-					if (!version) throw new Error('画风未返回待核对的候选版本')
+					if (!version) throw new Error('验收派发没有带上候选编号')
 					return inspect('main_visual', version, 'pass')
 				}
 			},

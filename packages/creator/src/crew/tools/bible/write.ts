@@ -29,7 +29,6 @@ import {
 	BIBLE_WRITE_DESCRIPTION,
 	BIBLE_WRITE_FIELDS,
 	COLLECTION_LABELS,
-	ENTITY_ID_RE,
 	SCOPE_LABELS,
 } from './constants'
 import {
@@ -41,6 +40,8 @@ import {
 import {
 	buildScope,
 	describeBibleWriteProgress,
+	entryId,
+	findEntry,
 	getCollectionArray,
 	isOutlineReady,
 	normalizeBibleEntryPayload,
@@ -262,22 +263,33 @@ export function createBibleWriteTool(
 
 				const targetScope = buildScope(ctx, params.targetScope)
 				const save = async (rawEntry: Record<string, unknown>) => {
-					const entryId = rawEntry.id
-					if (typeof entryId !== 'string' || !ENTITY_ID_RE.test(entryId)) {
-						return {
-							error:
-								'设定条目未保存：缺少有效编号，请使用小写字母、数字、下划线或连字符命名。',
-						}
-					}
+					const key = [
+						rawEntry.id,
+						rawEntry.name,
+						rawEntry.original,
+						rawEntry.event,
+						rawEntry.description,
+					].find((v): v is string => typeof v === 'string' && !!v.trim())
+					if (!key) return { error: '设定条目未保存：内容为空。' }
 					const resolved = await resolveInheritedBible(ctx.project, workScope)
-					const existing = getCollectionArray(resolved, collection).find(
-						(item) => item.id === entryId,
+					const existing = findEntry(
+						getCollectionArray(resolved, collection),
+						key,
 					)
+					const entry = { ...rawEntry, id: existing?.id ?? entryId(key) }
+					if (collection === 'relation')
+						for (const end of ['from', 'to'] as const) {
+							const value = rawEntry[end]
+							if (typeof value === 'string')
+								Object.assign(entry, {
+									[end]: findEntry(resolved.character, value)?.id ?? value,
+								})
+						}
 					signal?.throwIfAborted()
 					const result = await applyManualBibleEdit(ctx.project, {
 						collection,
 						target: { volumeId: ctx.volumeId, workId: ctx.workId },
-						entry: normalizeBibleEntryPayload(collection, rawEntry, existing),
+						entry: normalizeBibleEntryPayload(collection, entry, existing),
 						targetScope,
 						actor: ctx.role,
 						sessionId: ctx.sessionId,
@@ -295,28 +307,36 @@ export function createBibleWriteTool(
 					let workRevision: number | undefined
 					for (const [index, entry] of entries.entries()) {
 						signal?.throwIfAborted()
-						const entryId = typeof entry.id === 'string' ? entry.id : undefined
-						const position = `第${index + 1}项 ${entryId ?? ''}`
+						const given = typeof entry.id === 'string' ? entry.id : undefined
+						const position = `第${index + 1}项 ${given ?? ''}`
 						try {
 							const { result, error } = await save(entry)
 							if (!result) {
-								items.push({ entryId, ok: false, errorMessage: error })
-								lines.push(`${position}：${error} 请设置 id。`)
+								items.push({ entryId: given, ok: false, errorMessage: error })
+								lines.push(`${position}：${error}`)
 								continue
 							}
 							const { changed: saved, staleAssetIds } = result
 							workRevision = result.workRevision
 							if (saved) changed++
 							for (const id of staleAssetIds) stale.add(id)
-							items.push({ entryId, ok: true, changed: saved, workRevision })
-							lines.push(`${position}：${saved ? '已保存' : '未改动'}`)
+							const { id } = result.entry
+							items.push({
+								entryId: id,
+								ok: true,
+								changed: saved,
+								workRevision,
+							})
+							lines.push(
+								`${position}：${saved ? '已保存' : '未改动'}${id === given ? '' : `，编号 ${id}`}`,
+							)
 						} catch (error) {
 							signal?.throwIfAborted()
 							const validation = error instanceof BibleEntryValidationError
 							const errorMessage = validation
 								? describeBibleValidation(error, false)
 								: translateBibleError(error, '写入设定集条目失败。')
-							items.push({ entryId, ok: false, errorMessage })
+							items.push({ entryId: given, ok: false, errorMessage })
 							lines.push(
 								`${position}：${validation ? describeBibleValidation(error, true) : errorMessage}`,
 							)
@@ -367,8 +387,7 @@ export function createBibleWriteTool(
 					ctx.project.readOptional(projectFiles.digest(ctx.volumeId)),
 				])
 				const { result, existing, resolved, error } = await save(entries[0])
-				if (!result) return reject(error, ' 请设置 entry.id。')
-				const entryId = result.entry.id
+				if (!result) return reject(error)
 				const label = entryDisplayLabel(
 					collection,
 					result.entry,
@@ -390,7 +409,7 @@ export function createBibleWriteTool(
 						content: [
 							{
 								type: 'text',
-								text: `已保存的${COLLECTION_LABELS[collection]}条目（${entryId}）内容完全相同，未重复写入；无需再提交。\n${progress}`,
+								text: `已保存的${COLLECTION_LABELS[collection]}条目（${result.entry.id}）内容完全相同，未重复写入；无需再提交。\n${progress}`,
 							},
 						],
 						details: {
@@ -441,7 +460,7 @@ export function createBibleWriteTool(
 					content: [
 						{
 							type: 'text',
-							text: `已保存${COLLECTION_LABELS[collection]}条目「${label}」（${entryId}），无需再次提交。\n${progress}`,
+							text: `已保存${COLLECTION_LABELS[collection]}条目「${label}」（${result.entry.id}），无需再次提交。\n${progress}`,
 						},
 					],
 					details: {

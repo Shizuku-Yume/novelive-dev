@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 
-export const MAX_EDGE_CONTACT_RATIO = 0.012
+// 只拦明显裁掉头部或半边身子的图；尾巴、发梢、衣角碰边不算。
+export const MAX_EDGE_CONTACT_RATIO = 0.05
 const MIN_TRANSPARENT_RATIO = 0.005
 export interface RasterPixels {
 	width: number

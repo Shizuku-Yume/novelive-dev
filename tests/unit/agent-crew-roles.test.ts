@@ -72,6 +72,7 @@ import {
 	DomainProject,
 	saveSceneScript,
 } from '../../packages/creator/src/domain'
+import { resolveInheritedBible } from '../../packages/creator/src/domain/bible'
 import {
 	indexImportedSource,
 	SourceIndex,
@@ -574,8 +575,9 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(byRole.reviewer.has('edit_scene')).toBe(false)
 			expect(byRole.reviewer.has('crew_propose_downstream')).toBe(true)
 
-			expect(byRole.producer.has('edit_scene')).toBe(false)
-			expect(byRole.producer.has('art_paint')).toBe(false)
+			expect(byRole.producer.has('edit_scene')).toBe(true)
+			expect(byRole.producer.has('art_paint')).toBe(true)
+			expect(byRole.producer.has('bible_write')).toBe(true)
 			expect(byRole.producer.has('art_direct')).toBe(false)
 			expect(byRole.producer.has('art_inspect')).toBe(false)
 			expect(byRole.producer.has('review_submit')).toBe(false)
@@ -1255,6 +1257,52 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			).toBe(true)
 		})
 
+		it('accepts Chinese entry ids and character names, and keeps them stable across writes', async () => {
+			const { project } = await makeTempProject('archivist-chinese-ids')
+			const session = createRoleSession(
+				project,
+				'archivist',
+				'volume',
+				VOLUME_ID,
+			)
+			const toolbox = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const write = async (args: Record<string, unknown>) => {
+				const result = await toolbox.tool('bible_write').execute('w', args)
+				expect(result.isError).not.toBe(true)
+			}
+			await write({
+				collection: 'character',
+				entries: [{ id: 'lin', name: '林晚' }, { name: '韩师父' }],
+			})
+			await write({
+				collection: 'relation',
+				entry: { id: '师徒', from: '韩师父', to: '林晚', description: '授艺' },
+			})
+			for (const event of ['归还徽章', '当众归还徽章'])
+				await write({
+					collection: 'timeline',
+					entry: { id: '徽章归还', chapterId: CHAPTER_1, event },
+				})
+			const bible = await resolveInheritedBible(project, {
+				level: 'work',
+				volumeId: VOLUME_ID,
+				workId: WORK_ID,
+			})
+			const han = bible.character.find((c) => c.name === '韩师父')
+			expect(bible.relation).toMatchObject([{ from: han?.id, to: 'lin' }])
+			expect(bible.timeline.map((t) => t.event)).toEqual(['当众归还徽章'])
+			const read = await toolbox
+				.tool('bible_read')
+				.execute('r', { collection: 'character', id: '林晚' })
+			expect(read.details).toMatchObject({ ok: true, returnedCount: 1 })
+		})
+
 		it('guides the archivist from a malformed timeline write through an identical retry to completion', async () => {
 			const { project } = await makeTempProject('archivist-write-receipt')
 			const session = createRoleSession(
@@ -1356,7 +1404,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						expect(prior.isError).toBe(false)
 						expect(text).toContain('时间线（1 条）')
 						expect(text).toContain('尚缺类别：无')
-						expect(text).toContain('下一步是向制片汇报一次并结束本轮')
+						expect(text).toContain('用一两句话说明结果并结束本轮')
 						expect(text).toContain(
 							turn === 2 ? '已保存时间线条目' : '内容完全相同，未重复写入',
 						)
@@ -1954,6 +2002,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					{
 						id: 'invalid_character_id_without_slash',
 						kind: 'character',
+						name: '错误 ID',
 						description: '错误 ID',
 					},
 				],
@@ -1984,30 +2033,35 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						id: 'lin/default/neutral',
 						kind: 'character',
 						characterId: 'lin',
+						name: '林晚基准立绘',
 						description: '林晚基准立绘',
 					},
 					{
 						id: 'lin/default/smile',
 						kind: 'expression',
 						characterId: 'lin',
+						name: 'gentle smile with bright eyes',
 						description: 'gentle smile with bright eyes',
 					},
 					{
 						id: 'lin/default/warm_smile',
 						kind: 'expression',
 						characterId: 'lin',
+						name: '  Gentle   Smile With Bright Eyes ',
 						description: '  Gentle   Smile With Bright Eyes ',
 					},
 					{
 						id: 'starport/day',
 						kind: 'location',
 						locationId: 'starport',
+						name: '星港清晨泊位',
 						description: '星港清晨泊位',
 					},
 					{
 						id: 'starport/night',
 						kind: 'variant',
 						locationId: 'starport',
+						name: '星港夜间泊位',
 						description: '星港夜间泊位',
 					},
 				],

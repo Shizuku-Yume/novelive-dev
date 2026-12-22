@@ -22,7 +22,7 @@ import {
 	getAssetCandidate,
 	insertAssetCandidate,
 } from './candidates'
-import { assetCardLabel } from './labels'
+import { workAssetLabel } from './display-names'
 import {
 	type AssetRegistryEntry,
 	resolveInheritedAssetRegistry,
@@ -546,7 +546,7 @@ async function writeFormalAssetLocked(
 			if (input.origin !== 'placeholder') {
 				project.database
 					.prepare(
-						`UPDATE crew_item SET status='resolved' WHERE work_id=? AND source_kind IN ('placeholder','missing') AND json_extract(target_ref,'$.id')=? AND status='open'`,
+						`UPDATE crew_item SET status='resolved',blocking_scope='none',blocked_ids='[]' WHERE work_id=? AND source_kind IN ('placeholder','missing','asset_failure') AND json_extract(target_ref,'$.id')=? AND status='open'`,
 					)
 					.run(input.workId, input.assetId)
 				if (claimedFailure) {
@@ -597,7 +597,6 @@ async function writeFormalAssetLocked(
 				anchorId: anchor.anchorId,
 				actor: input.actor ?? 'user',
 				focus: input.focus,
-				alsoNotifyProducer: true,
 				summary: {
 					kind:
 						input.origin === 'candidate'
@@ -618,7 +617,7 @@ async function writeFormalAssetLocked(
 				status: 'success',
 				title:
 					input.origin === 'placeholder' ? '已写入占位图' : '已写入正式素材',
-				summary: assetCardLabel(input.assetId),
+				summary: workAssetLabel(project, input.workId, input.assetId),
 				assetIds: [input.assetId],
 				change: {
 					kind: 'image',

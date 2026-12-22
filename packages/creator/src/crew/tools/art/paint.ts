@@ -19,8 +19,6 @@ import {
 import type { ContentRef } from '../../../contract/refs'
 import {
 	assetCandidateDisplayLabel,
-	assetCardLabel,
-	assetCardLabelNamesFromBible,
 	contentRefForBytes,
 	currentAttempt,
 	type FrozenInput,
@@ -32,6 +30,7 @@ import {
 	rejectAssetCandidate,
 	resolveWorkImageStyle,
 	trackImageRequest,
+	workAssetLabel,
 	workVisualIdea,
 } from '../../../domain/assets'
 import { resolveInheritedBible } from '../../../domain/bible'
@@ -216,14 +215,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 		name: 'art_paint',
 		label: '绘制美术候选图',
 		description:
-			'仅限原画师调用：单次全流程执行参考图组装、设定色锁拼装、调用生图引擎、技术合规校验并写入候选版本。',
+			'画一张候选图，不覆盖正在使用的图。工具自动完成参考图组装、设定色锁拼装、调用生图引擎、技术合规校验并写入候选版本。',
 		parameters: artPaintSchema,
 		executionMode: 'sequential',
 		replay: 'never',
 		async execute(_toolCallId, params: ArtPaintArgs, signal) {
-			if (ctx.role !== 'painter') {
+			if (ctx.role !== 'painter' && ctx.role !== 'producer') {
 				return artError<ArtPaintDetails>(
-					`权限不足：美术出图仅限原画师执行，当前角色为「${roleDisplayName(ctx.role)}」。`,
+					`权限不足：出图仅限画师和制片执行，当前角色为「${roleDisplayName(ctx.role)}」。`,
 					{
 						assetId: params.assetId,
 						checkPassed: false,
@@ -533,7 +532,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							assetId: params.assetId,
 							checkPassed: false,
 							referenceCount: 0,
-							errorMessage: `未找到基准图「${assetCardLabel(baseAssetId, assetCardLabelNamesFromBible(bible))}」的图像文件，请先完成基准图绘制。`,
+							errorMessage: `未找到基准图「${workAssetLabel(ctx.project, ctx.workId, baseAssetId)}」的图像文件，请先完成基准图绘制。`,
 						},
 					)
 				}
@@ -966,7 +965,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								desensitizationRequired: true,
 								issue: '模型内容策略拦截，需要创作者确认降敏方案。',
 								referenceCount: assembledRefs.length,
-								errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」触发内容安全策略拦截，需提交降敏方案并经创作者确认后再调整。`,
+								errorMessage: `资产「${workAssetLabel(ctx.project, ctx.workId, params.assetId)}」触发内容安全策略拦截，需提交降敏方案并经创作者确认后再调整。`,
 							},
 							isError: true,
 						}
@@ -1146,7 +1145,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							issue: checkResult.issue,
 							referenceCount: assembledRefs.length,
 							...(rejected ? { versionId: rejected } : {}),
-							errorMessage: `资产「${assetCardLabel(params.assetId, assetCardLabelNamesFromBible(bible))}」技术校验未通过：${checkResult.issue}`,
+							errorMessage: `资产「${workAssetLabel(ctx.project, ctx.workId, params.assetId)}」技术校验未通过：${checkResult.issue}`,
 						},
 						isError: true,
 					}
@@ -1174,10 +1173,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						assetId: params.assetId,
 						versionId: registered.candidate.candidateId,
 						width: checkResult.width,
-						assetLabel: assetCardLabel(
-							params.assetId,
-							assetCardLabelNamesFromBible(bible),
-						),
+						assetLabel: workAssetLabel(ctx.project, ctx.workId, params.assetId),
 						height: checkResult.height,
 						checkPassed: true,
 						referenceCount: assembledRefs.length,
@@ -1234,7 +1230,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					assetIds: [args.assetId],
 					...(details?.versionId ? { candidateIds: [details.versionId] } : {}),
 					fields: [
-						{ label: '资产', value: assetCardLabel(args.assetId) },
+						{
+							label: '资产',
+							value: workAssetLabel(ctx.project, ctx.workId, args.assetId),
+						},
 						...(details?.unsupported
 							? [{ label: '模型能力', value: '当前模型不支持透明底通道' }]
 							: []),
@@ -1260,7 +1259,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					kind: 'asset_preview',
 					status: 'running',
 					title: '正在绘制美术资产',
-					summary: `正在组装参考图并绘制「${assetCardLabel(args.assetId)}」…`,
+					summary: `正在组装参考图并绘制「${workAssetLabel(ctx.project, ctx.workId, args.assetId)}」…`,
 					assetIds: [args.assetId],
 				}
 			}
@@ -1270,13 +1269,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				kind: 'asset_preview',
 				status: 'success',
 				title: '候选图绘制完成',
-				summary: `资产「${details.assetLabel ?? assetCardLabel(details.assetId)}」已通过技术校验并登记候选版本。`,
+				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」已通过技术校验并登记候选版本。`,
 				assetIds: [details.assetId],
 				candidateIds: details.versionId ? [details.versionId] : [],
 				fields: [
 					{
 						label: '资产',
-						value: details.assetLabel ?? assetCardLabel(details.assetId),
+						value:
+							details.assetLabel ??
+							workAssetLabel(ctx.project, ctx.workId, details.assetId),
 					},
 					{
 						label: '画布尺寸',

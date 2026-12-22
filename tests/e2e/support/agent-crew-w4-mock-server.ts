@@ -737,6 +737,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 											id: 'alice/casual/neutral',
 											kind: 'character',
 											characterId: 'alice',
+											name: '爱丽丝雨夜提灯常服基准立绘',
 											description: '爱丽丝雨夜提灯常服基准立绘',
 										},
 										{
@@ -744,12 +745,14 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 											kind: 'expression',
 											characterId: 'alice',
 											base: 'alice/casual/neutral',
+											name: '爱丽丝微笑表情差分',
 											description: '爱丽丝微笑表情差分',
 										},
 										{
 											id: 'corridor/day',
 											kind: 'location',
 											locationId: 'corridor',
+											name: '旧校舍走廊背景',
 											description: '旧校舍走廊背景',
 										},
 									],
@@ -776,6 +779,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 									{
 										id: 'cg-ch0002-dawn',
 										kind: 'cg',
+										name: '晨光庭院钟楼事件 CG',
 										description: '晨光庭院钟楼事件 CG',
 									},
 								],

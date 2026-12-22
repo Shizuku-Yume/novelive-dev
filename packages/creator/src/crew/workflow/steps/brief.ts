@@ -1,0 +1,145 @@
+import type { ChapterRef, Character, Location } from '@novelive/format/model'
+import { projectFiles } from '@novelive/format/model'
+import { resolveInheritedAssetRegistry } from '../../../domain/assets'
+import {
+	type ResolvedBible,
+	resolveInheritedBible,
+} from '../../../domain/bible'
+import type { DomainProject } from '../../../domain/project'
+import { readChapterScripts } from '../../../domain/script'
+import { buildWriterDraftContext } from '../../roles'
+import type { AssetPoolTask } from '../asset-pool'
+
+// 流程步骤的派发资料：成员要用的原文、剧本和设定由程序备好，不让模型自己逐页去翻。
+
+const join = (...parts: (string | false | undefined)[]) =>
+	parts.filter(Boolean).join('\n\n')
+
+export async function chapterScriptText(
+	project: DomainProject,
+	ref: ChapterRef,
+) {
+	const { scenes } = await readChapterScripts(project, ref)
+	return [
+		'### 现稿（行尾 #xxxx 是定位编号，只在本场内有效）',
+		...scenes.map(
+			({ sceneId, source, parsed }) =>
+				`--- 场景 ${sceneId}：${parsed[0]?.title ?? '未命名'} ---\n${source.trimEnd()}`,
+		),
+	].join('\n')
+}
+
+export async function reviewBrief(project: DomainProject, ref: ChapterRef) {
+	const { bible, context, source } = await buildWriterDraftContext(project, ref)
+	return join(
+		bible,
+		context && `### 上一章末尾\n${context}`,
+		`### 本章原文\n${source}`,
+		await chapterScriptText(project, ref),
+	)
+}
+
+function characterText(c: Character) {
+	const { appearance } = c
+	const colors = appearance?.keyColors
+	return [
+		`- 角色 ${c.id}「${c.name}」${c.identity ? `：${c.identity}` : ''}`,
+		appearance?.description && `  外貌：${appearance.description}`,
+		appearance?.anchorFeatures?.length &&
+			`  视觉锚点：${appearance.anchorFeatures.join('、')}`,
+		colors &&
+			`  主色：发 ${colors.hair}、瞳 ${colors.eyes}、服饰 ${colors.clothing}`,
+		c.costumes?.length &&
+			`  造型：${c.costumes.map((x) => `${x.id}（${x.description}）`).join('；')}`,
+	]
+		.filter(Boolean)
+		.join('\n')
+}
+
+function locationText(l: Location) {
+	return [
+		`- 地点 ${l.id}「${l.name}」：${l.description}`,
+		l.variants?.length &&
+			`  变体：${l.variants.map((x) => `${x.id}（${x.description}）`).join('；')}`,
+	]
+		.filter(Boolean)
+		.join('\n')
+}
+
+const styleText = (bible: ResolvedBible) =>
+	bible.style.length > 0 &&
+	`### 画风\n${bible.style.map((s) => s.description).join('\n')}`
+
+/** 画师与监修共用：画风，加上这张图里会出现的角色和地点。 */
+export async function assetBrief(
+	project: DomainProject,
+	{ workId, volumeId }: { workId: string; volumeId: string },
+	task: Pick<AssetPoolTask, 'assetId' | 'promptSummary'>,
+) {
+	const bible = await resolveInheritedBible(project, {
+		level: 'work',
+		volumeId,
+		workId,
+	})
+	const head = task.assetId.split('/')[0]
+	const text = task.promptSummary ?? ''
+	const shown = (entry: { id: string; name: string; aliases?: string[] }) =>
+		entry.id === head ||
+		[entry.id, entry.name, ...(entry.aliases ?? [])].some(
+			(name) => name && text.includes(name),
+		)
+	const people = bible.character.filter(shown)
+	const places = bible.location.filter(shown)
+	return join(
+		styleText(bible),
+		people.length + places.length > 0 &&
+			`### 相关设定\n${[...people.map(characterText), ...places.map(locationText)].join('\n')}`,
+	)
+}
+
+/** 主视觉：画风、本卷概要、主要角色和地点。 */
+export async function mainVisualBrief(
+	project: DomainProject,
+	{ workId, volumeId }: { workId: string; volumeId: string },
+) {
+	const [bible, skeleton] = await Promise.all([
+		resolveInheritedBible(project, { level: 'work', volumeId, workId }),
+		project.readOptional(projectFiles.skeleton(volumeId)),
+	])
+	const majors = bible.character.filter((c) => c.major)
+	return join(
+		styleText(bible),
+		skeleton?.overview && `### 本卷概要\n${skeleton.overview}`,
+		bible.character.length > 0 &&
+			`### 主要角色\n${(majors.length ? majors : bible.character).map(characterText).join('\n')}`,
+		bible.location.length > 0 &&
+			`### 主要地点\n${bible.location.map(locationText).join('\n')}`,
+	)
+}
+
+/** 导演：现稿、可用素材、角色造型与地点。 */
+export async function directBrief(project: DomainProject, ref: ChapterRef) {
+	const scope = {
+		level: 'work',
+		volumeId: ref.volumeId,
+		workId: ref.workId,
+	} as const
+	const [bible, { registry }, script] = await Promise.all([
+		resolveInheritedBible(project, scope),
+		resolveInheritedAssetRegistry(project, scope),
+		chapterScriptText(project, ref),
+	])
+	const known = new Set(registry.entries.map((e) => e.id))
+	for (const asset of project.store.listAssets(ref.workId))
+		known.add(asset.assetId)
+	return join(
+		bible.character.length > 0 &&
+			`### 角色\n${bible.character.map(characterText).join('\n')}`,
+		bible.location.length > 0 &&
+			`### 地点\n${bible.location.map(locationText).join('\n')}`,
+		known.size > 0
+			? `### 已登记素材（优先复用）\n${[...known].join('\n')}`
+			: '### 已登记素材\n暂无，本章用到的背景、立绘与 CG 都要列进新素材。',
+		script,
+	)
+}

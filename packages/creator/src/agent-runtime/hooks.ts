@@ -10,7 +10,10 @@ import type {
 	UserMessage,
 } from '@earendil-works/pi-ai'
 import { createDisplayTextResolver } from '../domain/assets'
-import type { CrewRole, DomainProject } from '../domain/project'
+import { runningAction } from '../domain/board'
+import { listItems } from '../domain/items'
+import { adaptationChapters } from '../domain/outline'
+import type { ChapterStatus, CrewRole, DomainProject } from '../domain/project'
 import { queuedInputId } from './session'
 import { persistCompactionEntry, storedMessageSeq } from './session-store'
 
@@ -42,7 +45,6 @@ export interface RoleContextTransformOptions {
 	toolStubThresholdChars?: number
 	softCleanupRatio?: number
 	compactionRatio?: number
-	getProducerStateSnapshot?: () => string | Promise<string>
 	summarizeOlderMessages?: (
 		olderMessages: AgentMessage[],
 		signal?: AbortSignal,
@@ -53,12 +55,12 @@ export interface RoleContextTransformOptions {
 
 export interface WriterFinishTurnOptions {
 	trial?: boolean
-	reviewInstruction?: string
 	validateAndSaveNvs: (
 		text: string,
 		signal?: AbortSignal,
 	) => Promise<
-		{ ok: true; savedPath?: string } | { ok: false; errors: string[] }
+		| { ok: true; savedPath?: string }
+		| { ok: false; errors: string[]; scenes?: string[] }
 	>
 	onSteerFix: (fixPrompt: string, signal?: AbortSignal) => void | Promise<void>
 }
@@ -219,58 +221,71 @@ function buildRoleRulesBody(
 	return `当前生效的角色规则：\n${lines.join('\n')}`
 }
 
-function buildDefaultProducerSnapshot(
-	project: DomainProject,
-	workId: string,
-): string {
+const WORK_STATUS: Record<string, string> = {
+	idle: '未开始',
+	running: '制作中',
+	paused: '已暂停',
+	waiting_confirm: '等待创作者确认',
+	needs_attention: '需要处理',
+	done: '已完成',
+}
+const CHAPTER_STATUS: Record<ChapterStatus, string> = {
+	pending: '未开始',
+	writing: '编剧中',
+	reviewing: '审稿中',
+	directing: '编排演出中',
+	illustrating: '出图中',
+	ready: '待发布',
+	published: '已发布',
+	needs_attention: '需要处理',
+}
+
+/** 制片回答“现在到哪了、卡在哪”所需的状态，由程序直接给出。 */
+export function producerState(project: DomainProject, workId: string): string {
 	const work = project.store.getWork(workId)
-	const chapters = project.store.listChapters(workId)
-	const sessions = project.store.listSessions(workId)
-	const pendingProposals = project.store.listProposals(workId, {
-		status: 'pending',
-	})
-
-	const statusCounts = new Map<string, number>()
-	for (const ch of chapters) {
-		statusCounts.set(ch.status, (statusCounts.get(ch.status) ?? 0) + 1)
-	}
-	const chapterSummary =
-		chapters.length === 0
-			? '暂无章节'
-			: `${chapters.length} 章（${Array.from(statusCounts.entries())
-					.map(([k, v]) => `${k}:${v}`)
-					.join('，')}）`
-
-	const activeSessions = sessions.filter(
-		(s) =>
-			s.status === 'running' ||
-			s.status === 'waiting_confirm' ||
-			s.status === 'interrupted' ||
-			s.status === 'error',
-	)
-	const sessionSummary =
-		activeSessions.length === 0
-			? '无进行中或异常会话'
-			: activeSessions
-					.slice(-6)
-					.map((s) => `${s.role}[${s.anchorKind}:${s.anchorId}]=${s.status}`)
-					.join('；')
-
-	const proposalSummary =
-		pendingProposals.length === 0
-			? '0 项待确认提案'
-			: `${pendingProposals.length} 项待确认提案（${pendingProposals
-					.slice(0, 4)
-					.map((p) => p.actionKind)
-					.join('、')}）`
-
-	const lines = [
-		`作品：${work ? `${work.title}（status=${work.status}, rev=${work.revision}）` : workId}`,
-		`章节概览：${chapterSummary}`,
-		`成员状态：${sessionSummary}`,
-		`待处理确认：${proposalSummary}`,
+	const chapters = adaptationChapters(project, workId)
+	const counts = new Map<ChapterStatus, number>()
+	for (const { status } of chapters)
+		counts.set(status, (counts.get(status) ?? 0) + 1)
+	const running = project.store
+		.listSessions(workId)
+		.filter((s) => s.status === 'running' && s.role !== 'producer')
+	const { items, actionableCount } = listItems(project, { workId, limit: 8 })
+	return [
+		work && `作品：${work.title}（${WORK_STATUS[work.status] ?? work.status}）`,
+		`章节：共 ${chapters.length} 章${[...counts].map(([k, n]) => `，${CHAPTER_STATUS[k]} ${n} 章`).join('')}`,
+		`正在进行：${
+			running
+				.slice(-6)
+				.map((s) => {
+					const action = runningAction(project, workId, s.sessionId)
+					return `${s.title}${action ? `（${action}）` : ''}`
+				})
+				.join('；') || '无'
+		}`,
+		actionableCount
+			? `需要创作者处理（${actionableCount} 项）：\n${items.map((i) => `- ${i.reason}${i.impact ? `；影响：${i.impact}` : ''}`).join('\n')}`
+			: '需要创作者处理：无',
 	]
-	return lines.join('\n')
+		.filter(Boolean)
+		.join('\n')
+}
+
+function appendState(
+	messages: AgentMessage[],
+	{ project, workId }: { project: DomainProject; workId: string },
+) {
+	const last = messages.at(-1)
+	if (last?.role !== 'user' && last?.role !== 'toolResult') return
+	const state: TextContent = {
+		type: 'text',
+		text: `<current-state>\n${producerState(project, workId)}\n</current-state>`,
+	}
+	const content =
+		typeof last.content === 'string'
+			? [{ type: 'text' as const, text: last.content }]
+			: last.content
+	messages[messages.length - 1] = { ...last, content: [...content, state] }
 }
 
 function stubOldToolResults(
@@ -484,23 +499,15 @@ export function createRoleContextTransform(
 		const hardTokens = Math.floor(windowTokens * compactionRatio)
 		const llmMessages = messages.filter((msg) => isAllowedLlmRole(msg.role))
 
-		// 2. Dynamic role rules + producer state snapshot in leading system message.
+		// 2. Dynamic role rules in the leading system message.
 		const rulesBody = buildRoleRulesBody(
 			options.project,
 			options.workId,
 			options.role,
 			options.chapterId,
 		)
-		const stateBody =
-			options.role === 'producer'
-				? options.getProducerStateSnapshot
-					? await options.getProducerStateSnapshot()
-					: buildDefaultProducerSnapshot(options.project, options.workId)
-				: null
-
 		const sectionUpdates: Array<{ tag: string; body: string | null }> = [
 			{ tag: 'role-rules', body: rulesBody },
-			{ tag: 'current-state', body: stateBody },
 		]
 
 		let leadingSystemCount = 0
@@ -520,7 +527,7 @@ export function createRoleContextTransform(
 			for (let i = 1; i < leadingSystemCount; i += 1) {
 				leadingSystem.push(llmMessages[i] as SystemMessage)
 			}
-		} else if (rulesBody || stateBody) {
+		} else if (rulesBody) {
 			leadingSystem.push(
 				updateSystemMessageSections(
 					{
@@ -589,6 +596,8 @@ export function createRoleContextTransform(
 			}
 		}
 
+		// 状态每次请求都会变，附在最后一条消息上才不会让前面的提示缓存失效。
+		if (options.role === 'producer') appendState(working, options)
 		return working
 	}
 }
@@ -639,9 +648,9 @@ export function createWriterScriptFinishTurnHook(
 		const errorLines = validation.errors.map(
 			(err, index) => `${index + 1}. ${err}`,
 		)
-		const fixPrompt = options.reviewInstruction
-			? `剧本（.nvs）校验未通过。只在上一份返修候选稿上修正下列校验错误，保留候选稿中已经改对的内容，不要回退到返修前的基准稿。直接输出修正后的完整 .nvs 正文。\n\n${options.reviewInstruction}\n\n校验错误：\n${errorLines.join('\n')}`
-			: `剧本（.nvs）校验未通过，请根据以下错误直接输出修正后的完整 .nvs 脚本内容：\n${errorLines.join('\n')}`
+		const fixPrompt = validation.scenes?.length
+			? `剧本校验未通过，其余场次已保留。请只重新输出下列场次的完整内容（每场从 scene 行开始，source 范围不变），不要输出其他场次：\n${validation.scenes.join('\n')}\n\n校验错误：\n${errorLines.join('\n')}`
+			: `剧本校验未通过，请根据以下错误直接输出修正后的完整 .nvs 剧本：\n${errorLines.join('\n')}`
 		await options.onSteerFix(fixPrompt, signal)
 		return { action: 'continue' }
 	}

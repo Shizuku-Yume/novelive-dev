@@ -28,6 +28,7 @@ export {
 	createWriterScriptFinishTurnHook,
 	estimateMessageChars,
 	estimateTokensFromMessages,
+	producerState,
 	type RoleContextTransformOptions,
 	type WriterFinishTurnOptions,
 } from './hooks'

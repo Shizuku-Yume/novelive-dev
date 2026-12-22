@@ -1,3 +1,4 @@
+import { chapterHeading } from '../../domain/assets'
 import { latestGates } from '../../domain/gates'
 import type {
 	ChapterRecord,
@@ -462,9 +463,7 @@ export function buildGateSummary(input: {
 	chapter?: ChapterRecord
 }): string {
 	const { stepId, workTitle, volumeLabel, stepLabel, chapter } = input
-	const chapterPart = chapter
-		? `第 ${chapter.seq} 章「${chapter.title}」`
-		: '本章'
+	const chapterPart = chapter ? chapterHeading(chapter) : '本章'
 	switch (stepId) {
 		case 'outline':
 			return `资料员已整理好「${workTitle}」${volumeLabel}的分卷与章节大纲，请在画布里核对后继续。`

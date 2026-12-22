@@ -143,7 +143,14 @@ it('返工各角色只认实际成果，按批准目标不自动开下游', () =
 						chapterId,
 						sceneId,
 						directives: [{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' }],
-						newAssets: [{ id: 'cg-bridge', kind: 'cg', description: '石桥' }],
+						newAssets: [
+							{
+								id: 'cg-bridge',
+								kind: 'cg',
+								name: '石桥',
+								description: '石桥',
+							},
+						],
 					})
 				if (prompt.includes('bible_write'))
 					return kernelSse('bible_write', {

@@ -44,7 +44,8 @@ interface WriterPromptOptions {
 	blocks?: readonly WriterBlock[]
 	writerStyle?: string
 	writerConstraints?: string
-	reviewRevision?: boolean
+	/** 按句返修现稿，不输出整章。 */
+	revision?: boolean
 }
 
 export interface BuildWriterDraftContextOptions extends WriterPromptOptions {
@@ -96,7 +97,6 @@ export interface CreateWriterChapterDraftHookOptions {
 	paragraphIds?: readonly string[]
 	sceneId?: string
 	trial?: boolean
-	reviewInstruction?: string
 	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
 	onSaved?: (saved: WriterDraftSaveResult) => void
 	onInvalid?: (errors: string[]) => void
@@ -126,6 +126,33 @@ function stripOuterCodeFences(rawText: string): {
 		}
 	}
 	return { text: normalized, strippedFences: false }
+}
+
+const SCENE_SOURCE_RE = /^source\s+(\S+?)(?:-(\S+))?\s*$/m
+
+/** 把只重写了几场的回复并回上一份草稿，按原文范围替换对应场次。 */
+export function mergeDraftScenes(
+	held: readonly string[],
+	scenes: readonly string[],
+	paragraphIds: readonly string[],
+): string[] {
+	const range = (scene: string) => {
+		const match = SCENE_SOURCE_RE.exec(scene)
+		const from = match ? paragraphIds.indexOf(match[1]) : -1
+		return {
+			scene,
+			from,
+			to: match?.[2] ? paragraphIds.indexOf(match[2]) : from,
+		}
+	}
+	const next = scenes.map(range)
+	if (next.some((row) => row.from < 0 || row.to < row.from)) return [...scenes]
+	const kept = held
+		.map(range)
+		.filter((old) => !next.some((n) => old.from <= n.to && n.from <= old.to))
+	return [...kept, ...next]
+		.sort((a, b) => a.from - b.from)
+		.map((row) => row.scene)
 }
 
 export function parseDraftScenes(rawAssistantText: string): ParsedDraftScenes {
@@ -584,23 +611,24 @@ function formatDraft(
 		]),
 	)
 	const addendumParts = [
-		options.reviewRevision
-			? '## 本次整章返修\n- 本轮不开放工具。按退回意见修改现稿，保留未涉及的内容。若校验未通过，请在返修结果上校正，重新输出完整 .nvs 正文。'
-			: '## 本次整章初稿创作参数',
+		options.revision ? '## 本次返修参数' : '## 本次整章初稿创作参数',
 		`- 目标语言：${targetLanguage}（直接以此语言创作，严禁先写源语言再机翻）`,
 		`- 改编强度：${ADAPTATION_LABELS[adaptation] ?? adaptation}`,
 		`- 演出密度：${DENSITY_LABELS[density] ?? density}`,
 		allCustomMarks.length > 0
 			? `- 已登记自定义文本标记：${allCustomMarks.map((m) => `{${m}}…{/${m}}`).join('、')}`
 			: '- 已登记自定义文本标记：无',
-		!explicit.has('style') && options.writerStyle?.trim()
+		(options.revision || !explicit.has('style')) && options.writerStyle?.trim()
 			? `- 编剧文风偏好：${options.writerStyle.trim()}`
 			: null,
-		!explicit.has('constraints') && options.writerConstraints?.trim()
+		(options.revision || !explicit.has('constraints')) &&
+		options.writerConstraints?.trim()
 			? `- 编剧额外约束：${options.writerConstraints.trim()}`
 			: null,
 		workRequirements ? `- 作品总体改编要求：${workRequirements}` : null,
-		`- 输出方式：直接以纯文本流式输出完整 .nvs 剧本（以 scene <标题> 开头，不要用工具参数包裹，不要加 Markdown 代码围栏，不要手写 #xxxx 行 ID）。`,
+		options.revision
+			? null
+			: '- 输出方式：直接以纯文本流式输出完整 .nvs 剧本（以 scene <标题> 开头，不要用工具参数包裹，不要加 Markdown 代码围栏，不要手写 #xxxx 行 ID）。',
 	].filter((part): part is string => part !== null)
 
 	const paragraphIds = paragraphs.map((p) => p.id)
@@ -612,9 +640,7 @@ function formatDraft(
 		? `章节「${chapterTitle}」（\`${chapterId}\`）`
 		: '试写片段'
 	const promptSections = [
-		options.reviewRevision
-			? `请根据审校意见返修${title}，直接输出修正后的完整 .nvs 剧本。`
-			: `请为${title}编写完整 .nvs 剧本初稿。`,
+		`请为${title}编写完整 .nvs 剧本初稿。`,
 		`### 基本要求\n- 目标语言：${targetLanguage}\n- 原文段落范围：${range}（共 ${paragraphIds.length} 段，须按顺序不重不漏全部覆盖）`,
 		!explicit.has('bible') && bible,
 		!explicit.has('context') &&
@@ -677,10 +703,11 @@ function allocateSceneIds(
 export function createWriterChapterDraftHook(
 	options: CreateWriterChapterDraftHookOptions,
 ): FinishTurn {
+	// 只有个别场次出错时，合格的场次留在这里，等模型补交出错的几场。
+	let held: string[] | undefined
 	return createWriterScriptFinishTurnHook({
 		onSteerFix: options.onSteerFix,
 		trial: options.trial,
-		reviewInstruction: options.reviewInstruction,
 		validateAndSaveNvs: async (rawText, signal) => {
 			const replaced = applyDraftReplacements(rawText, options.replacements)
 			const parsed = parseDraftScenes(replaced)
@@ -689,6 +716,11 @@ export function createWriterChapterDraftHook(
 			if (!parsed.scenes.length)
 				errors.push('第 1 行：请直接输出以 scene <标题> 开头的完整 .nvs 剧本。')
 			let scenes = parsed.scenes
+			if (held && options.paragraphIds?.length)
+				scenes = mergeDraftScenes(held, scenes, options.paragraphIds)
+			held = undefined
+			const failing = new Set<number>()
+			let broken = !scenes.length
 			if (options.sceneId) {
 				const original = await readChapterScripts(options.project, options.ref)
 				const chosen = original.scenes.find(
@@ -716,6 +748,8 @@ export function createWriterChapterDraftHook(
 					customMarks: options.customMarks,
 				})
 
+				const known = errors.length
+				if (!validation.scenes.length) broken = true
 				for (const diag of validation.errors) {
 					const hint = diag.hint ? `（${diag.hint}）` : ''
 					errors.push(`${sceneLabel}第 ${diag.line} 行：${diag.message}${hint}`)
@@ -731,10 +765,12 @@ export function createWriterChapterDraftHook(
 					const ids = options.paragraphIds
 					if (ids?.length) {
 						const end = ids.indexOf(scene.source.to)
-						if (ids[covered] !== scene.source.from || end < covered)
+						if (ids[covered] !== scene.source.from || end < covered) {
+							broken = true
 							errors.push(
 								`${sceneLabel}：原文出处不连续，预期从 ${ids[covered] ?? '章末'} 开始。`,
 							)
+						}
 						covered = end + 1
 					}
 					for (const line of scene.lines) {
@@ -742,10 +778,11 @@ export function createWriterChapterDraftHook(
 							options.knownCharacterIds &&
 							line.type === 'text' &&
 							line.speaker &&
+							!line.alias &&
 							!options.knownCharacterIds.has(line.speaker)
 						) {
 							errors.push(
-								`${sceneLabel}第 ${line.line} 行：未登记的角色说话人「${line.speaker}」，请改用设定集中已有的标准角色 ID。`,
+								`${sceneLabel}第 ${line.line} 行：「${line.speaker}」不在设定集里。已有角色请用标准 ID；路人写成「${line.speaker} as 显示名: 」。`,
 							)
 						}
 						if (
@@ -771,13 +808,16 @@ export function createWriterChapterDraftHook(
 						}
 					}
 				}
+				if (errors.length > known) failing.add(sceneIndex)
 			}
 
 			if (
 				options.paragraphIds?.length &&
 				covered !== options.paragraphIds.length
-			)
+			) {
+				broken = true
 				errors.push('章末：原文没有按顺序完整覆盖。')
+			}
 			if (options.onPreview) {
 				options.onPreview({
 					beforeText: rawText,
@@ -792,14 +832,26 @@ export function createWriterChapterDraftHook(
 			}
 			if (errors.length > 0) {
 				options.onInvalid?.(errors)
-				return { ok: false, errors }
+				if (broken || failing.size === scenes.length)
+					return { ok: false, errors }
+				held = scenes
+				return {
+					ok: false,
+					errors,
+					scenes: [...failing].map((index) =>
+						scenes[index]
+							.split('\n')
+							.filter((line) => /^(?:scene|source)\s/.test(line))
+							.join('｜'),
+					),
+				}
 			}
 
 			const chapterDoc = await options.project.readOptional(
 				projectFiles.chapter(options.ref),
 			)
 			const allocatedSceneIds = allocateSceneIds(
-				parsed.scenes.length,
+				scenes.length,
 				chapterDoc?.sceneIds ?? [],
 			)
 
@@ -810,7 +862,7 @@ export function createWriterChapterDraftHook(
 					options.ref.chapterId,
 				)?.revision ?? 1
 
-			for (const [index, sceneText] of parsed.scenes.entries()) {
+			for (const [index, sceneText] of scenes.entries()) {
 				const sceneId = allocatedSceneIds[index]
 				const saved = await saveSceneScript(options.project, {
 					ref: options.ref,

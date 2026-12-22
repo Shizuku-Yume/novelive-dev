@@ -141,15 +141,23 @@ export interface IllustrationListItem {
 	problem?: string
 }
 
+export interface ScreenedIllustration {
+	entry: IllustrationScreeningEntry
+	targetEntityName?: string
+	summaryText: string
+	proposalId: string
+	workRevision: number
+}
+
 export interface SourceScreenIllustrationsDetails {
 	ok: boolean
 	action: 'list' | 'assign' | 'reject'
-	targetEntityName?: string
 	illustrations?: IllustrationListItem[]
 	total?: number
 	nextOffset?: number
 	vision?: boolean
-	updatedEntry?: IllustrationScreeningEntry
+	updated?: ScreenedIllustration[]
+	failedCount?: number
 	proposalId?: string
 	workRevision?: number
 	errorMessage?: string

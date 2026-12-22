@@ -7,10 +7,13 @@ export {
 	candidatePage,
 	createAssetCandidateGroup,
 	decideAssetCandidateTarget,
+	flaggedInspection,
 	getAssetCandidate,
 	getAssetCandidateGroup,
+	isFlagged,
 	listAssetCandidates,
 	listOpenAssetCandidateGroups,
+	offerRejectedCandidates,
 	rejectAssetCandidate,
 	rejectCandidateByUser,
 	withAssetCandidateGroup,
@@ -19,13 +22,14 @@ export {
 	actionKindDisplayLabel,
 	anchorDisplayLabel,
 	assetCandidateDisplayLabel,
-	assetDisplayLabel,
 	chapterDisplayLabel,
 	createDisplayTextResolver,
 	paragraphDisplayLabel,
+	plannedAssetName,
 	proposalTargetDisplayLabel,
 	sceneDisplayLabel,
 	volumeDisplayLabel,
+	workAssetLabel,
 } from './display-names'
 export {
 	type AssetCardLabelNames,
@@ -33,6 +37,7 @@ export {
 	assetCardLabelNamesFromBible,
 	CARD_SLUG_WORD_LABELS,
 	cardSlugLabel,
+	chapterHeading,
 } from './labels'
 export {
 	type AssetReference,

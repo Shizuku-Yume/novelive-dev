@@ -39,14 +39,7 @@ export function renderRolePrompt(
 	vars?: Record<string, string | undefined>,
 	systemPrompt?: string,
 ): string {
-	let template = systemPrompt || loadRolePromptTemplate(role)
-	// 自动整章返修共用语法和改编纪律，但不用普通会话的改场、同步等工具指令。
-	if (role === 'writer') {
-		template = template.replace(
-			/<!-- writer:standard -->\r?\n([\s\S]*?)<!-- \/writer:standard -->\r?\n/g,
-			vars?.writerMode === 'revision' ? '' : '$1',
-		)
-	}
+	const template = systemPrompt || loadRolePromptTemplate(role)
 	if (!vars) {
 		return template
 	}
@@ -86,7 +79,7 @@ export function delegationPrompt(
 	if (role === 'writer')
 		return (
 			general +
-			'\n备料时分别委派原文、设定与前文核对，合并为有段落出处的笔记；子助手不得落笔。'
+			'\n备料时原文、设定与上一章结尾已经附好，不要委派重读；只有要核对其他多个章节时才委派。子助手不得落笔。'
 		)
 	return general
 }
