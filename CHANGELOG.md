@@ -18,6 +18,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Each step now receives the source text, script, story bible and asset list it needs up front, so members no longer re-read the same material before starting.
 - The reviewer writes its line fixes straight into the script. Only problems that need new writing go back to the writer, who changes the affected lines instead of rewriting the chapter. If the first draft fails a check, only the broken scenes are rewritten.
 - Original illustrations are screened a page at a time.
+- While one chapter's pictures are being drawn, the writer already starts the next chapter.
 
 #### Fewer stops over small things
 
@@ -58,6 +59,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 每个步骤开始时就带上需要的原文、剧本、设定和素材清单，成员不用再各自把资料翻一遍。
 - 审稿的逐句改法直接写进剧本，只有需要重新编写的问题才交回编剧。编剧只改有问题的句子，不再重写整章；初稿检查不过时也只重写出错的场次。
 - 原书插图按页成批筛选。
+- 上一章还在画图时，编剧就开始写下一章。
 
 #### 小问题不再叫停制作
 

@@ -256,7 +256,7 @@ async function designReference(
 	return {
 		path: original.path,
 		role,
-		label: `${character.name} design reference, cropped from the original book; ignore lettering, background and other people in it${original.color ? '' : '; it is monochrome, so take colors from the description'}`,
+		label: `${character.name} design reference, cropped from the original book; ignore lettering, background, other people and anything held in the hands${original.color ? '' : '; it is monochrome, so take colors from the description'}`,
 		bytes: await readOriginal(project, original.path, original.box),
 	}
 }
