@@ -86,8 +86,12 @@ function directorReply(r: Recording) {
 	if (!id) return textSse('夜景已补齐。')
 	return kernelSse('art_direct', {
 		chapterId,
-		sceneId: id,
-		directives: [{ afterLineId: '', op: 'cg', asset: 'cg-bridge' }],
+		scenes: [
+			{
+				sceneId: id,
+				directives: [{ afterLineId: '', op: 'cg', asset: 'cg-bridge' }],
+			},
+		],
 	})
 }
 

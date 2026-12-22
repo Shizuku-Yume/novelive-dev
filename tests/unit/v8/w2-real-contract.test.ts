@@ -839,34 +839,38 @@ describe('Task 48 real-run contract fixes', () => {
 
 		const res = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
-			sceneId: SCENE_ID,
-			directives: [
-				{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+			scenes: [
 				{
-					afterLineId: '#0001',
-					op: 'show',
-					asset: 'jiang_xiaoman/default/neutral',
-					slot: 'center',
-				},
-			],
-			newAssets: [
-				{
-					id: 'cangbo_workshop/day',
-					kind: 'location',
-					name: '纸鸢作坊日景',
-					description: '纸鸢作坊日景',
-				},
-				{
-					id: 'cangbo_workshop/dusk',
-					kind: 'variant',
-					name: '纸鸢作坊暮色',
-					description: '纸鸢作坊暮色',
-				},
-				{
-					id: 'jiang_xiaoman/default/neutral',
-					kind: 'character',
-					name: '江小满常服立绘',
-					description: '江小满常服立绘',
+					sceneId: SCENE_ID,
+					directives: [
+						{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+						{
+							afterLineId: '#0001',
+							op: 'show',
+							asset: 'jiang_xiaoman/default/neutral',
+							slot: 'center',
+						},
+					],
+					newAssets: [
+						{
+							id: 'cangbo_workshop/day',
+							kind: 'location',
+							name: '纸鸢作坊日景',
+							description: '纸鸢作坊日景',
+						},
+						{
+							id: 'cangbo_workshop/dusk',
+							kind: 'variant',
+							name: '纸鸢作坊暮色',
+							description: '纸鸢作坊暮色',
+						},
+						{
+							id: 'jiang_xiaoman/default/neutral',
+							kind: 'character',
+							name: '江小满常服立绘',
+							description: '江小满常服立绘',
+						},
+					],
 				},
 			],
 		})
@@ -915,22 +919,26 @@ describe('Task 48 real-run contract fixes', () => {
 		const director = makeTools(project, 'director', session.sessionId)
 		const planned = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
-			sceneId: SCENE_ID,
-			directives: [],
-			newAssets: [
+			scenes: [
 				{
-					id: gate,
-					kind: 'location',
-					base: day,
-					name: '作坊大门',
-					description: '作坊大门',
-				},
-				{
-					id: day,
-					kind: 'location',
-					base: day,
-					name: '作坊日景',
-					description: '作坊日景',
+					sceneId: SCENE_ID,
+					directives: [],
+					newAssets: [
+						{
+							id: gate,
+							kind: 'location',
+							base: day,
+							name: '作坊大门',
+							description: '作坊大门',
+						},
+						{
+							id: day,
+							kind: 'location',
+							base: day,
+							name: '作坊日景',
+							description: '作坊日景',
+						},
+					],
 				},
 			],
 		})
@@ -1391,13 +1399,17 @@ describe('Task 48 real-run contract fixes', () => {
 		const director = makeTools(project, 'director', directorSession.sessionId)
 		const badAnchor = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
-			sceneId,
-			directives: [
+			scenes: [
 				{
-					afterLineId: '人们把写给远方的信封进竹筒，系在纸鸢的尾巴上。',
-					op: 'show',
-					asset: 'jiang_xiaoman/default/neutral',
-					slot: 'center',
+					sceneId,
+					directives: [
+						{
+							afterLineId: '人们把写给远方的信封进竹筒，系在纸鸢的尾巴上。',
+							op: 'show',
+							asset: 'jiang_xiaoman/default/neutral',
+							slot: 'center',
+						},
+					],
 				},
 			],
 		})
@@ -1410,28 +1422,32 @@ describe('Task 48 real-run contract fixes', () => {
 		// 3. Valid auto-assigned #xxxx anchor succeeds in art_direct
 		const goodDirect = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
-			sceneId,
-			directives: [
-				{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+			scenes: [
 				{
-					afterLineId: `#${lineIds[0]}`,
-					op: 'show',
-					asset: 'jiang_xiaoman/default/neutral',
-					slot: 'center',
-				},
-			],
-			newAssets: [
-				{
-					id: 'cangbo_workshop/day',
-					kind: 'location',
-					name: '纸鸢作坊日景',
-					description: '纸鸢作坊日景',
-				},
-				{
-					id: 'jiang_xiaoman/default/neutral',
-					kind: 'character',
-					name: '江小满常服立绘',
-					description: '江小满常服立绘',
+					sceneId,
+					directives: [
+						{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+						{
+							afterLineId: `#${lineIds[0]}`,
+							op: 'show',
+							asset: 'jiang_xiaoman/default/neutral',
+							slot: 'center',
+						},
+					],
+					newAssets: [
+						{
+							id: 'cangbo_workshop/day',
+							kind: 'location',
+							name: '纸鸢作坊日景',
+							description: '纸鸢作坊日景',
+						},
+						{
+							id: 'jiang_xiaoman/default/neutral',
+							kind: 'character',
+							name: '江小满常服立绘',
+							description: '江小满常服立绘',
+						},
+					],
 				},
 			],
 		})

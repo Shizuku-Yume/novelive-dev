@@ -1996,14 +1996,18 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 			const badIdDirect = await directorBox.exec('art_direct', 'ad_bad', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				directives: [],
-				newAssets: [
+				scenes: [
 					{
-						id: 'invalid_character_id_without_slash',
-						kind: 'character',
-						name: '错误 ID',
-						description: '错误 ID',
+						sceneId: '00000001',
+						directives: [],
+						newAssets: [
+							{
+								id: 'invalid_character_id_without_slash',
+								kind: 'character',
+								name: '错误 ID',
+								description: '错误 ID',
+							},
+						],
 					},
 				],
 			})
@@ -2011,59 +2015,63 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 			const directRes = await directorBox.exec('art_direct', 'ad1', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				directives: [
-					{ afterLineId: 'aaaa', op: 'bg', asset: 'starport/day' },
+				scenes: [
 					{
-						afterLineId: 'aaaa',
-						op: 'show',
-						asset: 'lin/default/smile',
-						slot: 'center',
-					},
-					{
-						afterLineId: 'bbbb',
-						op: 'face',
-						target: 'lin',
-						asset: 'lin/default/happy',
-					},
-				],
-				merges: { 'lin/default/happy': 'lin/default/smile' },
-				newAssets: [
-					{
-						id: 'lin/default/neutral',
-						kind: 'character',
-						characterId: 'lin',
-						name: '林晚基准立绘',
-						description: '林晚基准立绘',
-					},
-					{
-						id: 'lin/default/smile',
-						kind: 'expression',
-						characterId: 'lin',
-						name: 'gentle smile with bright eyes',
-						description: 'gentle smile with bright eyes',
-					},
-					{
-						// 造型编号写错的表情改挂到已有造型
-						id: 'lin/neutral/warm_smile',
-						kind: 'expression',
-						characterId: 'lin',
-						name: '  Gentle   Smile With Bright Eyes ',
-						description: '  Gentle   Smile With Bright Eyes ',
-					},
-					{
-						id: 'starport/day',
-						kind: 'location',
-						locationId: 'starport',
-						name: '星港清晨泊位',
-						description: '星港清晨泊位',
-					},
-					{
-						id: 'starport/night',
-						kind: 'variant',
-						locationId: 'starport',
-						name: '星港夜间泊位',
-						description: '星港夜间泊位',
+						sceneId: '00000001',
+						directives: [
+							{ afterLineId: 'aaaa', op: 'bg', asset: 'starport/day' },
+							{
+								afterLineId: 'aaaa',
+								op: 'show',
+								asset: 'lin/default/smile',
+								slot: 'center',
+							},
+							{
+								afterLineId: 'bbbb',
+								op: 'face',
+								target: 'lin',
+								asset: 'lin/default/happy',
+							},
+						],
+						merges: { 'lin/default/happy': 'lin/default/smile' },
+						newAssets: [
+							{
+								id: 'lin/default/neutral',
+								kind: 'character',
+								characterId: 'lin',
+								name: '林晚基准立绘',
+								description: '林晚基准立绘',
+							},
+							{
+								id: 'lin/default/smile',
+								kind: 'expression',
+								characterId: 'lin',
+								name: 'gentle smile with bright eyes',
+								description: 'gentle smile with bright eyes',
+							},
+							{
+								// 造型编号写错的表情改挂到已有造型
+								id: 'lin/neutral/warm_smile',
+								kind: 'expression',
+								characterId: 'lin',
+								name: '  Gentle   Smile With Bright Eyes ',
+								description: '  Gentle   Smile With Bright Eyes ',
+							},
+							{
+								id: 'starport/day',
+								kind: 'location',
+								locationId: 'starport',
+								name: '星港清晨泊位',
+								description: '星港清晨泊位',
+							},
+							{
+								id: 'starport/night',
+								kind: 'variant',
+								locationId: 'starport',
+								name: '星港夜间泊位',
+								description: '星港夜间泊位',
+							},
+						],
 					},
 				],
 			})
@@ -2093,13 +2101,17 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 			const moved = await directorBox.exec('art_direct', 'ad_move', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				directives: [
+				scenes: [
 					{
-						afterLineId: 'aaaa',
-						op: 'show',
-						asset: 'lin/default/smile',
-						slot: 'left',
+						sceneId: '00000001',
+						directives: [
+							{
+								afterLineId: 'aaaa',
+								op: 'show',
+								asset: 'lin/default/smile',
+								slot: 'left',
+							},
+						],
 					},
 				],
 			})
@@ -2126,9 +2138,15 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			const original = await readFile(join(project.root, artScene), 'utf8')
 			const orphan = await directorBox.exec('art_direct', 'ad_orphan', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				replaceScene: true,
-				directives: [{ afterLineId: '', op: 'bg', asset: 'starport/night' }],
+				scenes: [
+					{
+						sceneId: '00000001',
+						replaceScene: true,
+						directives: [
+							{ afterLineId: '', op: 'bg', asset: 'starport/night' },
+						],
+					},
+				],
 			})
 			expect(orphan.isError).toBe(true)
 			expect(orphan.content).toContainEqual({
@@ -2140,16 +2158,20 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			)
 			const invalidHide = await directorBox.exec('art_direct', 'ad_hide', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				replaceScene: true,
-				directives: [
+				scenes: [
 					{
-						afterLineId: '',
-						op: 'show',
-						asset: 'lin/default/smile',
-						slot: 'left',
+						sceneId: '00000001',
+						replaceScene: true,
+						directives: [
+							{
+								afterLineId: '',
+								op: 'show',
+								asset: 'lin/default/smile',
+								slot: 'left',
+							},
+							{ afterLineId: '', op: 'hide', target: 'left ' },
+						],
 					},
-					{ afterLineId: '', op: 'hide', target: 'left ' },
 				],
 			})
 			expect(invalidHide.isError).toBe(true)
@@ -2158,15 +2180,19 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			)
 			const replaceRes = await directorBox.exec('art_direct', 'ad_replace', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				replaceScene: true,
-				directives: [
-					{ afterLineId: '', op: 'bg', asset: 'starport/night' },
+				scenes: [
 					{
-						afterLineId: '',
-						op: 'show',
-						asset: 'lin/default/neutral',
-						slot: 'left',
+						sceneId: '00000001',
+						replaceScene: true,
+						directives: [
+							{ afterLineId: '', op: 'bg', asset: 'starport/night' },
+							{
+								afterLineId: '',
+								op: 'show',
+								asset: 'lin/default/neutral',
+								slot: 'left',
+							},
+						],
 					},
 				],
 			})
@@ -2222,9 +2248,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			// replaceScene + directives: [] 应能真正清空舞台调度。
 			const clearRes = await directorBox.exec('art_direct', 'ad_clear', {
 				chapterId: CHAPTER_1,
-				sceneId: '00000001',
-				replaceScene: true,
-				directives: [],
+				scenes: [{ sceneId: '00000001', replaceScene: true, directives: [] }],
 			})
 			expect(clearRes.isError).toBeFalsy()
 			const clearedNvs = await readFile(join(project.root, artScene), 'utf8')
@@ -2243,8 +2267,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				(
 					await writerBox.exec('art_direct', 'ad_deny', {
 						chapterId: CHAPTER_1,
-						sceneId: '00000001',
-						directives: [],
+						scenes: [{ sceneId: '00000001', directives: [] }],
 					})
 				).isError,
 			).toBe(true)
@@ -3284,8 +3307,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				assets_adopt: { assetId: 'rin/coat/neutral' },
 				art_direct: {
 					chapterId: CHAPTER_1,
-					sceneId: '00000001',
-					directives: [],
+					scenes: [{ sceneId: '00000001', directives: [] }],
 				},
 				art_paint: {
 					assetId: 'lin/default/neutral',
@@ -3498,7 +3520,13 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				assets_adopt: { assetId: 'rin/coat/neutral', versionId: 'v1' },
 				art_direct: {
 					chapterId: CHAPTER_1,
-					sceneId: '00000001',
+					scenes: [
+						{
+							sceneId: '00000001',
+							directivesApplied: 0,
+							sceneUpdated: false,
+						},
+					],
 					directivesApplied: 0,
 					sceneUpdated: false,
 					plannedAssetIds: [],

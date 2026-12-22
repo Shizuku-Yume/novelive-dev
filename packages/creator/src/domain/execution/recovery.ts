@@ -48,6 +48,7 @@ type RequestRow = {
 	resumeRef: string | null
 	reason: string | null
 	lastResult: string | null
+	settled: number
 }
 
 // 请求身份永远是原执行 + 请求键。可唤醒的制作却可能在已结束的子执行之外，
@@ -98,7 +99,9 @@ export function pendingRequests(
 		 WHERE m.session_id=e.session_id AND m.execution_id=e.execution_id
 		 AND m.kind='card' AND m.actor='system' AND json_extract(m.content_json,'$.card.error') IS NOT NULL
 		 ORDER BY m.seq DESC LIMIT 1) failure,
-		s.title,c.title chapter,a.execution_id attemptOwner
+		s.title,c.title chapter,a.execution_id attemptOwner,
+		EXISTS (SELECT 1 FROM task_execution later WHERE later.session_id=e.session_id AND later.status='delivered'
+		 AND later.started_at>e.started_at) settled
 	FROM model_request r JOIN task_execution e USING(execution_id)
 	LEFT JOIN session s ON s.work_id=e.work_id AND s.session_id=e.session_id
 	LEFT JOIN chapter c ON c.work_id=e.work_id AND c.chapter_id=json_extract(e.input_ref,'$.chapterId')
@@ -110,8 +113,10 @@ export function pendingRequests(
 		(json_extract(e.input_ref,'$.assetId') IS r.target_id OR a.execution_id IS NOT NULL))
 	ORDER BY r.rowid`)
 		.all(workId) as unknown as RequestRow[]
-	return rows.map((row) => {
+	return rows.flatMap((row) => {
 		const owner = ownerOf(project, workId, row)
+		// 同一会话后来已经交付，也没有任务还在等这次回复：早就翻篇了。
+		if (row.settled && !owner && row.targetId === row.sessionId) return []
 		const image = row.assetId === row.targetId
 		const retryable =
 			owner?.status !== 'running' &&

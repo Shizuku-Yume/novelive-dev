@@ -1109,7 +1109,7 @@ export class CrewWorkflowScheduler {
 						if (!doubts.length) return
 						runtime.registry.steer(session.sessionId, {
 							role: 'user',
-							content: `整章排完了，再看一眼这几处。该改的场次用 art_direct 加 replaceScene: true 重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`,
+							content: `整章排完了，再看一眼这几处。该改的场次用一次 art_direct（各场 replaceScene: true）重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`,
 							timestamp: Date.now(),
 						})
 						return { action: 'continue' }

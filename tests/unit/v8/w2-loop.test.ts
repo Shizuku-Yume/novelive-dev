@@ -307,10 +307,7 @@ it('W2 回放：两个场景跨脚本、导演参数与回执双向关联，不�
 						},
 						{
 							role: 'tool',
-							content:
-								'已完成场景「ch0001/' +
-								chosen +
-								'」调度规划：已写入 2 条舞台指令；',
+							content: `场景 ${chosen} 已排好：已写入 2 条舞台指令；`,
 						},
 					],
 				}),
@@ -1512,16 +1509,20 @@ it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章
 					)
 						return kernelSse('art_direct', {
 							chapterId,
-							sceneId,
-							directives: [
-								{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
-							],
-							newAssets: [
+							scenes: [
 								{
-									id: 'cg-stage',
-									kind: 'cg',
-									name: '夜色',
-									description: '夜色',
+									sceneId,
+									directives: [
+										{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
+									],
+									newAssets: [
+										{
+											id: 'cg-stage',
+											kind: 'cg',
+											name: '夜色',
+											description: '夜色',
+										},
+									],
 								},
 							],
 						})

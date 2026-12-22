@@ -159,20 +159,24 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 					const nvs = text(projectFiles.scene(ref, sceneIds[0]))
 					return kernelSse('art_direct', {
 						chapterId,
-						sceneId: sceneIds[0],
-						directives: [
+						scenes: [
 							{
-								afterLineId: /#([0-9a-f]{4})/.exec(nvs)?.[1],
-								op: 'cg',
-								asset: 'cg-bridge',
-							},
-						],
-						newAssets: [
-							{
-								id: 'cg-bridge',
-								kind: 'cg',
-								name: '石桥',
-								description: '石桥',
+								sceneId: sceneIds[0],
+								directives: [
+									{
+										afterLineId: /#([0-9a-f]{4})/.exec(nvs)?.[1],
+										op: 'cg',
+										asset: 'cg-bridge',
+									},
+								],
+								newAssets: [
+									{
+										id: 'cg-bridge',
+										kind: 'cg',
+										name: '石桥',
+										description: '石桥',
+									},
+								],
 							},
 						],
 					})
@@ -224,9 +228,7 @@ it('重排断在半路：任务留着，继续后接着做完，会话里不露�
 					? textSse('完成。')
 					: kernelSse('art_direct', {
 							chapterId,
-							sceneId,
-							replaceScene: true,
-							directives: [],
+							scenes: [{ sceneId, replaceScene: true, directives: [] }],
 						})
 			},
 		}),

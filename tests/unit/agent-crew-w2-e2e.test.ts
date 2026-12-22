@@ -237,10 +237,7 @@ function directFixture(
 				name: 'art_direct',
 				arguments: {
 					chapterId,
-					sceneId,
-					directives: [],
-					newAssets: [],
-					merges: {},
+					scenes: [{ sceneId, directives: [], newAssets: [], merges: {} }],
 				},
 			},
 		])
@@ -1535,46 +1532,54 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						if (chapterId === 'ch0001') {
 							return kernelSse('art_direct', {
 								chapterId,
-								sceneId,
-								directives: [
+								scenes: [
 									{
-										afterLineId: firstLineId,
-										op: 'bg',
-										asset: 'bg-corridor/day',
-									},
-									{
-										afterLineId: firstLineId,
-										op: 'show',
-										asset: 'alice/casual/neutral',
-										slot: 'center',
-									},
-								],
-								newAssets: [
-									{
-										id: 'alice/casual/neutral',
-										kind: 'character',
-										characterId: 'alice',
-										name: '爱丽丝雨夜提灯常服立绘',
-										description: '爱丽丝雨夜提灯常服立绘',
-									},
-									{
-										id: 'bg-corridor/day',
-										kind: 'location',
-										locationId: 'bg-corridor',
-										name: '旧校舍走廊背景',
-										description: '旧校舍走廊背景',
+										sceneId,
+										directives: [
+											{
+												afterLineId: firstLineId,
+												op: 'bg',
+												asset: 'bg-corridor/day',
+											},
+											{
+												afterLineId: firstLineId,
+												op: 'show',
+												asset: 'alice/casual/neutral',
+												slot: 'center',
+											},
+										],
+										newAssets: [
+											{
+												id: 'alice/casual/neutral',
+												kind: 'character',
+												characterId: 'alice',
+												name: '爱丽丝雨夜提灯常服立绘',
+												description: '爱丽丝雨夜提灯常服立绘',
+											},
+											{
+												id: 'bg-corridor/day',
+												kind: 'location',
+												locationId: 'bg-corridor',
+												name: '旧校舍走廊背景',
+												description: '旧校舍走廊背景',
+											},
+										],
 									},
 								],
 							})
 						}
 						return kernelSse('art_direct', {
 							chapterId,
-							sceneId,
-							directives: [
+							scenes: [
 								{
-									afterLineId: firstLineId,
-									op: 'bg',
-									asset: 'bg-corridor/day',
+									sceneId,
+									directives: [
+										{
+											afterLineId: firstLineId,
+											op: 'bg',
+											asset: 'bg-corridor/day',
+										},
+									],
 								},
 							],
 						})

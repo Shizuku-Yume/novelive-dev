@@ -972,8 +972,14 @@ it('81：确实交付过演出才调导演，并把新稿上的演出一并发�
 				if (last.role !== 'tool' && JSON.stringify(last).includes('art_direct'))
 					return kernelSse('art_direct', {
 						chapterId: JSON.stringify(last).includes(other) ? other : chapterId,
-						sceneId,
-						directives: [{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' }],
+						scenes: [
+							{
+								sceneId,
+								directives: [
+									{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' },
+								],
+							},
+						],
 					})
 				return offlineTurn(n, raw)
 			},

@@ -594,20 +594,28 @@ export const toolActivities = {
 				chapterId: string
 				sceneId: string
 				directivesApplied: number
+				sceneUpdated: boolean
+				/** 旧会话里一次只有一场，直接写在外层。 */
+				scenes?: {
+					sceneId: string
+					directivesApplied: number
+					sceneUpdated: boolean
+				}[]
 				plannedAssetIds: string[]
 				mergedExpressions: Record<string, string>
-				sceneUpdated: boolean
 			},
 			c,
 		) => ({
 			layout: 'changes',
 			title: `编排分镜 · ${c.chapter(d.chapterId)}`,
 			rows: [
-				row(
-					sceneDisplayLabel(d.sceneId),
-					d.sceneUpdated
-						? `已应用 ${d.directivesApplied} 条调度`
-						: '场景未变化',
+				...(d.scenes ?? [d]).map((s) =>
+					row(
+						sceneDisplayLabel(s.sceneId),
+						s.sceneUpdated
+							? `已应用 ${s.directivesApplied} 条调度`
+							: '场景未变化',
+					),
 				),
 				...d.plannedAssetIds.map((id) => row('待绘制', c.asset(id))),
 				...Object.entries(d.mergedExpressions).map(([from, to]) =>

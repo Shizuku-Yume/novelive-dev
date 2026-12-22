@@ -85,16 +85,33 @@ const plannedAssetItemSchema = obj({
 	base: opt(str({ minLength: 1 })),
 })
 
-const artDirectSchema = obj({
-	chapterId: str({ minLength: 1 }),
+const sceneSchema = obj({
 	sceneId: str({ minLength: 1 }),
 	directives: arr(directiveItemSchema),
-	replaceScene: opt(bool()),
-	newAssets: opt(arr(plannedAssetItemSchema)),
+	replaceScene: opt(
+		bool({
+			description:
+				'重排已有场景时填 true：先清掉这一场原有的调度再写，directives 为空就是清空；不填则在原有指令后追加。',
+		}),
+	),
+	newAssets: opt(
+		arr(plannedAssetItemSchema, {
+			description: '这一场第一次用到、要新画的素材；登记一次，后面各场直接用。',
+		}),
+	),
 	merges: opt(map(str({ minLength: 1 }))),
 })
 
-type ArtDirectArgs = Static<typeof artDirectSchema>
+const artDirectSchema = obj({
+	chapterId: str({ minLength: 1 }),
+	scenes: arr(sceneSchema, {
+		minItems: 1,
+		description:
+			'按剧情顺序列出要排的各场，整章一次交齐，不要一场一场分开调用。',
+	}),
+})
+
+type SceneArgs = Static<typeof sceneSchema> & { chapterId: string }
 
 // art_direct 只能写回这六种舞台指令；replaceScene 时不能把 @move、镜头、
 // 粒子等既有演出一并删掉——那些动作及其锚点必须原样保留。
@@ -107,7 +124,7 @@ const REPLACEABLE_ACTION_NAMES = new Set([
 	'cg',
 ])
 
-interface ArtDirectDetails {
+interface SceneDetails {
 	chapterId: string
 	sceneId: string
 	directivesApplied: number
@@ -117,9 +134,16 @@ interface ArtDirectDetails {
 	errorMessage?: string
 }
 
+interface ArtDirectDetails extends Omit<SceneDetails, 'sceneId'> {
+	scenes: Pick<
+		SceneDetails,
+		'sceneId' | 'directivesApplied' | 'sceneUpdated' | 'errorMessage'
+	>[]
+}
+
 /** 表情挂在没有立绘的造型上时改挂到已有造型，免得多画出一套不存在的衣服。 */
 function rebaseExpressions(
-	params: ArtDirectArgs,
+	params: SceneArgs,
 	assetIds: string[],
 	characters: readonly Character[],
 ) {
@@ -166,370 +190,416 @@ function rebaseExpressions(
 	}
 }
 
-export function createArtDirectTool(ctx: ArtToolsContext) {
-	const artDirect = defineCrewTool<typeof artDirectSchema, ArtDirectDetails>({
-		name: 'art_direct',
-		label: '舞台调度与资产规划',
-		description:
-			'仅限分镜导演调用：校验并写入场景舞台调度指令，自动合并同义表情并登记待绘制的美术资产清单。默认在原有指令后追加；整场重排或返工时必须传 replaceScene: true 整体替换该场旧指令（此时 directives 为空可清空本场调度），不要在已有指令上重复追加。',
-		parameters: artDirectSchema,
-		executionMode: 'sequential',
-		replay: 'never',
-		async execute(_toolCallId, params: ArtDirectArgs, signal) {
-			if (ctx.role !== 'director') {
-				return artError<ArtDirectDetails>(
-					`权限不足：舞台调度与资产规划仅限分镜导演执行，当前角色为「${roleDisplayName(ctx.role)}」。`,
-					{
-						chapterId: params.chapterId,
-						sceneId: params.sceneId,
-						directivesApplied: 0,
-						sceneUpdated: false,
-						plannedAssetIds: [],
-						mergedExpressions: {},
-					},
-				)
-			}
-
-			const newAssets = params.newAssets ?? []
-			for (const asset of newAssets) {
-				const idError = validatePlannedAssetId(asset.id, asset.kind)
-				if (idError) {
-					return artError<ArtDirectDetails>(idError, {
-						chapterId: params.chapterId,
-						sceneId: params.sceneId,
-						directivesApplied: 0,
-						sceneUpdated: false,
-						plannedAssetIds: [],
-						mergedExpressions: {},
-						errorMessage: '资产编号格式无效，应为有效的资产标识。',
-					})
-				}
-				const head = asset.id.split('/')[0]
-				if (
-					(asset.kind === 'character' || asset.kind === 'expression') &&
-					asset.characterId &&
-					asset.characterId !== head
-				) {
-					return artError<ArtDirectDetails>(
-						`角色编号「${asset.characterId}」与资产编号「${asset.id}」首段「${head}」不一致。`,
-						{
-							chapterId: params.chapterId,
-							sceneId: params.sceneId,
-							directivesApplied: 0,
-							sceneUpdated: false,
-							plannedAssetIds: [],
-							mergedExpressions: {},
-							errorMessage: '角色编号与资产编号首段不一致。',
-						},
-					)
-				}
-				if (
-					(asset.kind === 'location' || asset.kind === 'variant') &&
-					asset.locationId &&
-					asset.locationId !== head
-				) {
-					return artError<ArtDirectDetails>(
-						`地点编号「${asset.locationId}」与资产编号「${asset.id}」首段「${head}」不一致。`,
-						{
-							chapterId: params.chapterId,
-							sceneId: params.sceneId,
-							directivesApplied: 0,
-							sceneUpdated: false,
-							plannedAssetIds: [],
-							mergedExpressions: {},
-							errorMessage: '地点编号与资产编号首段不一致。',
-						},
-					)
-				}
-			}
-
-			for (const directive of params.directives) {
-				if (directive.op === 'hide' && !directive.target && !directive.asset) {
-					return artError<ArtDirectDetails>(
-						'舞台指令 @hide 缺少必填参数 target。',
-						{
-							chapterId: params.chapterId,
-							sceneId: params.sceneId,
-							directivesApplied: 0,
-							sceneUpdated: false,
-							plannedAssetIds: [],
-							mergedExpressions: {},
-							errorMessage: '舞台隐藏指令缺少必填的目标参数。',
-						},
-					)
-				}
-				if (directive.op !== 'hide' && !directive.asset) {
-					return artError<ArtDirectDetails>(
-						`舞台指令 @${directive.op} 缺少必填参数 asset。`,
-						{
-							chapterId: params.chapterId,
-							sceneId: params.sceneId,
-							directivesApplied: 0,
-							sceneUpdated: false,
-							plannedAssetIds: [],
-							mergedExpressions: {},
-							errorMessage: '舞台指令缺少必填的资产参数。',
-						},
-					)
-				}
-			}
-
-			const existingRecords = ctx.project.store.listAssets(ctx.workId)
-			const inheritedRegistry = await resolveInheritedAssetRegistry(
-				ctx.project,
-				workScope(ctx),
-			)
-			const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
-
-			const existingCandidates: ExistingAssetCandidate[] = [
-				...existingRecords.map((record) => ({
-					id: record.assetId,
-					kind: record.kind,
-					description:
-						typeof record.metadata.description === 'string'
-							? record.metadata.description
-							: undefined,
-				})),
-				...inheritedRegistry.registry.entries
-					.filter(
-						(entry) => !existingRecords.some((r) => r.assetId === entry.id),
-					)
-					.map((entry) => ({
-						id: entry.id,
-						kind: entry.type,
-					})),
-			]
-
-			const merged = mergeSynonymousExpressions({
-				...rebaseExpressions(
-					params,
-					existingCandidates.map((a) => a.id),
-					bible.character,
-				),
-				existingAssets: existingCandidates,
-				bibleCharacters: bible.character,
+async function directScene(
+	ctx: ArtToolsContext,
+	params: SceneArgs,
+	signal: AbortSignal | undefined,
+): Promise<{
+	content: { type: 'text'; text: string }[]
+	details: SceneDetails
+	isError?: boolean
+}> {
+	const newAssets = params.newAssets ?? []
+	for (const asset of newAssets) {
+		const idError = validatePlannedAssetId(asset.id, asset.kind)
+		if (idError) {
+			return artError<SceneDetails>(idError, {
+				chapterId: params.chapterId,
+				sceneId: params.sceneId,
+				directivesApplied: 0,
+				sceneUpdated: false,
+				plannedAssetIds: [],
+				mergedExpressions: {},
+				errorMessage: '资产编号格式无效，应为有效的资产标识。',
 			})
-			if (merged.errors.length > 0) {
-				return artError<ArtDirectDetails>(merged.errors.join(' '), {
+		}
+		const head = asset.id.split('/')[0]
+		if (
+			(asset.kind === 'character' || asset.kind === 'expression') &&
+			asset.characterId &&
+			asset.characterId !== head
+		) {
+			return artError<SceneDetails>(
+				`角色编号「${asset.characterId}」与资产编号「${asset.id}」首段「${head}」不一致。`,
+				{
 					chapterId: params.chapterId,
 					sceneId: params.sceneId,
 					directivesApplied: 0,
 					sceneUpdated: false,
 					plannedAssetIds: [],
 					mergedExpressions: {},
-				})
-			}
-
-			let sceneUpdated = false
-			let clearedDirectives = 0
-			let notes: string[] = []
-			if (merged.directives.length > 0 || params.replaceScene === true) {
-				const ref = {
-					volumeId: ctx.volumeId,
-					workId: ctx.workId,
-					chapterId: params.chapterId,
-				}
-				try {
-					const chapter = await readChapterScripts(ctx.project, ref)
-					const index = chapter.scenes.findIndex(
-						(s) => s.sceneId === params.sceneId,
-					)
-					const baseScene = chapter.scenes[index]?.parsed[0]
-					if (baseScene) {
-						const sourceScene =
-							params.replaceScene === true
-								? {
-										...baseScene,
-										lines: baseScene.lines.filter(
-											(line) =>
-												line.type !== 'action' ||
-												!REPLACEABLE_ACTION_NAMES.has(line.name),
-										),
-									}
-								: baseScene
-						if (params.replaceScene === true)
-							clearedDirectives =
-								baseScene.lines.length - sourceScene.lines.length
-						const nextScene = applyDirectivesToScene(
-							sourceScene,
-							merged.directives,
-							params.replaceScene === true,
-						)
-						const assets = new Map(
-							inheritedRegistry.registry.entries.map((entry) => [
-								entry.id,
-								entry,
-							]),
-						)
-						for (const { id, kind } of [
-							...existingCandidates,
-							...merged.newAssets,
-						]) {
-							if (assets.has(id)) continue
-							if (
-								kind === 'character' ||
-								kind === 'expression' ||
-								kind === 'location' ||
-								kind === 'variant' ||
-								kind === 'cg'
-							)
-								assets.set(id, {
-									id,
-									type: kind,
-									path: defaultAssetFilePath(ctx.volumeId, ctx.workId, id),
-									status: 'pending',
-									aliases: [],
-								})
-						}
-						const arranged = prepareStageEdit(
-							chapter.scenes.map((s) => s.parsed[0]),
-							index,
-							nextScene,
-							[...assets.values()],
-						)
-						notes = stagingAdvice(
-							stagingDoubts(
-								arranged,
-								castAfter(
-									[
-										...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
-										arranged,
-									],
-									[...assets.values()],
-								),
-							),
-							bible.character,
-							arranged,
-						)
-						const formatted = formatScript([arranged])
-						signal?.throwIfAborted()
-						await saveSceneScript(ctx.project, {
-							ref,
-							expectedRevision: chapter.chapterRecord?.revision,
-							sceneId: params.sceneId,
-							source: formatted,
-							actor: ctx.role,
-							customMarks: ctx.customMarks,
-							assignLineIds: true,
-							signal,
-						})
-						sceneUpdated = true
-					}
-				} catch (error) {
-					if (
-						error instanceof DomainScriptError &&
-						(error.code === 'scene_not_found' ||
-							error.code === 'chapter_not_found')
-					) {
-						sceneUpdated = false
-					} else {
-						const msg = translateArtError(error, '写入场景调度指令时发生异常。')
-						return artError<ArtDirectDetails>(msg, {
-							chapterId: params.chapterId,
-							sceneId: params.sceneId,
-							directivesApplied: 0,
-							sceneUpdated: false,
-							plannedAssetIds: [],
-							mergedExpressions: merged.appliedMerges,
-							errorMessage:
-								cardSafeMessage(msg) ??
-								'写入场景调度指令时发生异常，请核对指令参数与锚点行号。',
-						})
-					}
-				}
-			}
-
-			const plannedAssetIds: string[] = []
-			for (const asset of merged.newAssets) {
-				const [firstSeg, secondSeg] = asset.id.split('/')
-				const resolvedCharacterId =
-					asset.kind === 'character' || asset.kind === 'expression'
-						? (asset.characterId ?? firstSeg)
-						: asset.characterId
-				const resolvedOutfitId =
-					asset.kind === 'character' || asset.kind === 'expression'
-						? secondSeg
-						: undefined
-				const resolvedLocationId =
-					asset.kind === 'location' || asset.kind === 'variant'
-						? (asset.locationId ?? firstSeg)
-						: asset.locationId
-				const requestedBase =
-					asset.base ??
-					(asset.kind === 'expression'
-						? `${assetPrefixOf(asset.id)}/neutral`
-						: asset.kind === 'variant' && resolvedLocationId
-							? resolveLocationBaseAssetId(
-									ctx.project,
-									ctx.workId,
-									resolvedLocationId,
-								)
-							: undefined)
-				const inferredBase =
-					requestedBase === asset.id ? undefined : requestedBase
-				signal?.throwIfAborted()
-				ctx.project.store.upsertAsset({
-					workId: ctx.workId,
-					assetId: asset.id,
-					kind:
-						asset.kind === 'location' && inferredBase ? 'variant' : asset.kind,
-					scopeLevel: 'work',
-					scopeId: ctx.workId,
-					baseAssetId: inferredBase,
-					filePath: defaultAssetFilePath(ctx.volumeId, ctx.workId, asset.id),
-					status: 'pending',
-					...(asset.kind === 'cg' && asset.characters
-						? {
-								depicts: {
-									characters: asset.characters,
-									...(resolvedLocationId
-										? { location: resolvedLocationId }
-										: {}),
-								},
-							}
-						: {}),
-					metadata: {
-						planned: true,
-						...(resolvedCharacterId
-							? { characterId: resolvedCharacterId }
-							: {}),
-						...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
-						...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
-						name: asset.name,
-						description: asset.description,
-						...(asset.reason ? { reason: asset.reason } : {}),
-						chapterId: params.chapterId,
-						sceneId: params.sceneId,
-					},
-				})
-				plannedAssetIds.push(asset.id)
-			}
-
-			const mergedCount = Object.keys(merged.appliedMerges).length
-			const textSummary = [
-				`已完成场景「${params.chapterId}/${params.sceneId}」调度规划：`,
-				sceneUpdated
-					? params.replaceScene === true
-						? `已清除 ${clearedDirectives} 条旧舞台指令，写入 ${merged.directives.length} 条；`
-						: `已写入 ${merged.directives.length} 条舞台指令；`
-					: `已校验 ${merged.directives.length} 条舞台指令；`,
-				`登记待绘制资产 ${plannedAssetIds.length} 项；`,
-				mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
-				...notes,
-			]
-				.filter(Boolean)
-				.join('')
-
-			return {
-				content: [{ type: 'text', text: textSummary }],
-				details: {
+					errorMessage: '角色编号与资产编号首段不一致。',
+				},
+			)
+		}
+		if (
+			(asset.kind === 'location' || asset.kind === 'variant') &&
+			asset.locationId &&
+			asset.locationId !== head
+		) {
+			return artError<SceneDetails>(
+				`地点编号「${asset.locationId}」与资产编号「${asset.id}」首段「${head}」不一致。`,
+				{
 					chapterId: params.chapterId,
 					sceneId: params.sceneId,
-					directivesApplied: merged.directives.length,
-					sceneUpdated,
-					plannedAssetIds,
-					mergedExpressions: merged.appliedMerges,
+					directivesApplied: 0,
+					sceneUpdated: false,
+					plannedAssetIds: [],
+					mergedExpressions: {},
+					errorMessage: '地点编号与资产编号首段不一致。',
 				},
+			)
+		}
+	}
+
+	for (const directive of params.directives) {
+		if (directive.op === 'hide' && !directive.target && !directive.asset) {
+			return artError<SceneDetails>('舞台指令 @hide 缺少必填参数 target。', {
+				chapterId: params.chapterId,
+				sceneId: params.sceneId,
+				directivesApplied: 0,
+				sceneUpdated: false,
+				plannedAssetIds: [],
+				mergedExpressions: {},
+				errorMessage: '舞台隐藏指令缺少必填的目标参数。',
+			})
+		}
+		if (directive.op !== 'hide' && !directive.asset) {
+			return artError<SceneDetails>(
+				`舞台指令 @${directive.op} 缺少必填参数 asset。`,
+				{
+					chapterId: params.chapterId,
+					sceneId: params.sceneId,
+					directivesApplied: 0,
+					sceneUpdated: false,
+					plannedAssetIds: [],
+					mergedExpressions: {},
+					errorMessage: '舞台指令缺少必填的资产参数。',
+				},
+			)
+		}
+	}
+
+	const existingRecords = ctx.project.store.listAssets(ctx.workId)
+	const inheritedRegistry = await resolveInheritedAssetRegistry(
+		ctx.project,
+		workScope(ctx),
+	)
+	const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
+
+	const existingCandidates: ExistingAssetCandidate[] = [
+		...existingRecords.map((record) => ({
+			id: record.assetId,
+			kind: record.kind,
+			description:
+				typeof record.metadata.description === 'string'
+					? record.metadata.description
+					: undefined,
+		})),
+		...inheritedRegistry.registry.entries
+			.filter((entry) => !existingRecords.some((r) => r.assetId === entry.id))
+			.map((entry) => ({
+				id: entry.id,
+				kind: entry.type,
+			})),
+	]
+
+	const merged = mergeSynonymousExpressions({
+		...rebaseExpressions(
+			params,
+			existingCandidates.map((a) => a.id),
+			bible.character,
+		),
+		existingAssets: existingCandidates,
+		bibleCharacters: bible.character,
+	})
+	if (merged.errors.length > 0) {
+		return artError<SceneDetails>(merged.errors.join(' '), {
+			chapterId: params.chapterId,
+			sceneId: params.sceneId,
+			directivesApplied: 0,
+			sceneUpdated: false,
+			plannedAssetIds: [],
+			mergedExpressions: {},
+		})
+	}
+
+	let sceneUpdated = false
+	let clearedDirectives = 0
+	let notes: string[] = []
+	if (merged.directives.length > 0 || params.replaceScene === true) {
+		const ref = {
+			volumeId: ctx.volumeId,
+			workId: ctx.workId,
+			chapterId: params.chapterId,
+		}
+		try {
+			const chapter = await readChapterScripts(ctx.project, ref)
+			const index = chapter.scenes.findIndex(
+				(s) => s.sceneId === params.sceneId,
+			)
+			const baseScene = chapter.scenes[index]?.parsed[0]
+			if (baseScene) {
+				const sourceScene =
+					params.replaceScene === true
+						? {
+								...baseScene,
+								lines: baseScene.lines.filter(
+									(line) =>
+										line.type !== 'action' ||
+										!REPLACEABLE_ACTION_NAMES.has(line.name),
+								),
+							}
+						: baseScene
+				if (params.replaceScene === true)
+					clearedDirectives = baseScene.lines.length - sourceScene.lines.length
+				const nextScene = applyDirectivesToScene(
+					sourceScene,
+					merged.directives,
+					params.replaceScene === true,
+				)
+				const assets = new Map(
+					inheritedRegistry.registry.entries.map((entry) => [entry.id, entry]),
+				)
+				for (const { id, kind } of [
+					...existingCandidates,
+					...merged.newAssets,
+				]) {
+					if (assets.has(id)) continue
+					if (
+						kind === 'character' ||
+						kind === 'expression' ||
+						kind === 'location' ||
+						kind === 'variant' ||
+						kind === 'cg'
+					)
+						assets.set(id, {
+							id,
+							type: kind,
+							path: defaultAssetFilePath(ctx.volumeId, ctx.workId, id),
+							status: 'pending',
+							aliases: [],
+						})
+				}
+				const arranged = prepareStageEdit(
+					chapter.scenes.map((s) => s.parsed[0]),
+					index,
+					nextScene,
+					[...assets.values()],
+				)
+				notes = stagingAdvice(
+					stagingDoubts(
+						arranged,
+						castAfter(
+							[
+								...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
+								arranged,
+							],
+							[...assets.values()],
+						),
+					),
+					bible.character,
+					arranged,
+				)
+				const formatted = formatScript([arranged])
+				signal?.throwIfAborted()
+				await saveSceneScript(ctx.project, {
+					ref,
+					expectedRevision: chapter.chapterRecord?.revision,
+					sceneId: params.sceneId,
+					source: formatted,
+					actor: ctx.role,
+					customMarks: ctx.customMarks,
+					assignLineIds: true,
+					signal,
+				})
+				sceneUpdated = true
+			}
+		} catch (error) {
+			if (
+				error instanceof DomainScriptError &&
+				(error.code === 'scene_not_found' || error.code === 'chapter_not_found')
+			) {
+				sceneUpdated = false
+			} else {
+				const msg = translateArtError(error, '写入场景调度指令时发生异常。')
+				return artError<SceneDetails>(msg, {
+					chapterId: params.chapterId,
+					sceneId: params.sceneId,
+					directivesApplied: 0,
+					sceneUpdated: false,
+					plannedAssetIds: [],
+					mergedExpressions: merged.appliedMerges,
+					errorMessage:
+						cardSafeMessage(msg) ??
+						'写入场景调度指令时发生异常，请核对指令参数与锚点行号。',
+				})
+			}
+		}
+	}
+
+	const plannedAssetIds: string[] = []
+	for (const asset of merged.newAssets) {
+		const [firstSeg, secondSeg] = asset.id.split('/')
+		const resolvedCharacterId =
+			asset.kind === 'character' || asset.kind === 'expression'
+				? (asset.characterId ?? firstSeg)
+				: asset.characterId
+		const resolvedOutfitId =
+			asset.kind === 'character' || asset.kind === 'expression'
+				? secondSeg
+				: undefined
+		const resolvedLocationId =
+			asset.kind === 'location' || asset.kind === 'variant'
+				? (asset.locationId ?? firstSeg)
+				: asset.locationId
+		const requestedBase =
+			asset.base ??
+			(asset.kind === 'expression'
+				? `${assetPrefixOf(asset.id)}/neutral`
+				: asset.kind === 'variant' && resolvedLocationId
+					? resolveLocationBaseAssetId(
+							ctx.project,
+							ctx.workId,
+							resolvedLocationId,
+						)
+					: undefined)
+		const inferredBase = requestedBase === asset.id ? undefined : requestedBase
+		signal?.throwIfAborted()
+		ctx.project.store.upsertAsset({
+			workId: ctx.workId,
+			assetId: asset.id,
+			kind: asset.kind === 'location' && inferredBase ? 'variant' : asset.kind,
+			scopeLevel: 'work',
+			scopeId: ctx.workId,
+			baseAssetId: inferredBase,
+			filePath: defaultAssetFilePath(ctx.volumeId, ctx.workId, asset.id),
+			status: 'pending',
+			...(asset.kind === 'cg' && asset.characters
+				? {
+						depicts: {
+							characters: asset.characters,
+							...(resolvedLocationId ? { location: resolvedLocationId } : {}),
+						},
+					}
+				: {}),
+			metadata: {
+				planned: true,
+				...(resolvedCharacterId ? { characterId: resolvedCharacterId } : {}),
+				...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
+				...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
+				name: asset.name,
+				description: asset.description,
+				...(asset.reason ? { reason: asset.reason } : {}),
+				chapterId: params.chapterId,
+				sceneId: params.sceneId,
+			},
+		})
+		plannedAssetIds.push(asset.id)
+	}
+
+	const mergedCount = Object.keys(merged.appliedMerges).length
+	const textSummary = [
+		`场景 ${params.sceneId} 已排好：`,
+		sceneUpdated
+			? params.replaceScene === true
+				? `已清除 ${clearedDirectives} 条旧舞台指令，写入 ${merged.directives.length} 条；`
+				: `已写入 ${merged.directives.length} 条舞台指令；`
+			: `已校验 ${merged.directives.length} 条舞台指令；`,
+		`登记待绘制资产 ${plannedAssetIds.length} 项；`,
+		mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
+		...notes,
+	]
+		.filter(Boolean)
+		.join('')
+
+	return {
+		content: [{ type: 'text', text: textSummary }],
+		details: {
+			chapterId: params.chapterId,
+			sceneId: params.sceneId,
+			directivesApplied: merged.directives.length,
+			sceneUpdated,
+			plannedAssetIds,
+			mergedExpressions: merged.appliedMerges,
+		},
+	}
+}
+
+export function createArtDirectTool(ctx: ArtToolsContext) {
+	const artDirect = defineCrewTool<typeof artDirectSchema, ArtDirectDetails>({
+		name: 'art_direct',
+		label: '舞台调度与资产规划',
+		description:
+			'仅限分镜导演调用：校验并写入整章各场的舞台调度，自动合并同义表情并登记待绘制的美术资产。',
+		parameters: artDirectSchema,
+		executionMode: 'sequential',
+		replay: 'never',
+		async execute(_toolCallId, { chapterId, scenes }, signal) {
+			const none = {
+				chapterId,
+				directivesApplied: 0,
+				sceneUpdated: false,
+				plannedAssetIds: [],
+				mergedExpressions: {},
+				scenes: [],
+			}
+			if (ctx.role !== 'director')
+				return artError<ArtDirectDetails>(
+					`权限不足：舞台调度与资产规划仅限分镜导演执行，当前角色为「${roleDisplayName(ctx.role)}」。`,
+					none,
+				)
+			const results: Awaited<ReturnType<typeof directScene>>[] = []
+			// 后一场接着前一场的台面，只能按顺序写。
+			for (const scene of scenes)
+				results.push(await directScene(ctx, { ...scene, chapterId }, signal))
+			const done = results.flatMap((r) => r.details ?? [])
+			const failed = results.filter((r) => r.isError)
+			const details: ArtDirectDetails = {
+				chapterId,
+				directivesApplied: done.reduce((n, d) => n + d.directivesApplied, 0),
+				sceneUpdated: done.some((d) => d.sceneUpdated),
+				plannedAssetIds: [...new Set(done.flatMap((d) => d.plannedAssetIds))],
+				mergedExpressions: Object.assign(
+					{},
+					...done.map((d) => d.mergedExpressions),
+				),
+				scenes: done.map(
+					({ sceneId, directivesApplied, sceneUpdated, errorMessage }, i) => ({
+						sceneId,
+						directivesApplied,
+						sceneUpdated,
+						...(results[i].isError
+							? { errorMessage: errorMessage ?? '这一场没有写入。' }
+							: {}),
+					}),
+				),
+			}
+			const text = results
+				.map((r, i) => {
+					const said = r.content
+						.map((c) => (c.type === 'text' ? c.text : ''))
+						.join('')
+					return r.isError
+						? `场景 ${scenes[i].sceneId} 没有写入：${said}`
+						: said
+				})
+				.join('\n')
+			if (failed.length === results.length)
+				return artError<ArtDirectDetails>(text, {
+					...details,
+					errorMessage: details.scenes[0].errorMessage,
+				})
+			return {
+				content: [
+					{
+						type: 'text',
+						text: failed.length
+							? `${text}\n只需改正并补交没有写入的场景。`
+							: text,
+					},
+				],
+				details,
 			}
 		},
 		present(_args, result, context) {
@@ -556,7 +626,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 			const fields: UiCardField[] = [
 				{
 					label: '目标场景',
-					value: `${chapterDisplayLabel(ctx.project, ctx.workId, details.chapterId)} / ${sceneDisplayLabel(details.sceneId)}`,
+					value: `${chapterDisplayLabel(ctx.project, ctx.workId, details.chapterId)} / ${details.scenes.length > 1 ? `${details.scenes.length} 场` : sceneDisplayLabel(details.scenes[0].sceneId)}`,
 				},
 				{
 					label: '舞台指令',

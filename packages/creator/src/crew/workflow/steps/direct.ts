@@ -37,8 +37,8 @@ export async function directPrompt(
 		: 'standard'
 	return [
 		request
-			? `创作者要求重排章节「${title}」（${chapterId}）的演出：${request}\n台词不动。剧本、角色造型、地点和已有素材都附在下面，直接调用 art_direct：每场用 replaceScene: true 提交一次完整指令，各场尽量在同一轮里一起提交，缺的背景、造型和表情登记成新素材。`
-			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用 art_direct：每场提交一次，各场尽量在同一轮里一起提交，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。重排已有场景时用 replaceScene: true 一次提交完整指令。`,
+			? `创作者要求重排章节「${title}」（${chapterId}）的演出：${request}\n台词不动。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次，每场 replaceScene: true 并给出完整指令；缺的背景、造型和表情登记成新素材。`
+			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。已有调度的场次用 replaceScene: true 给出完整指令。`,
 		`全部提交后用一两句话说明本章的演出重点即可。\n${densityGuide[density]}`,
 		await directBrief(project, { workId, volumeId, chapterId }),
 	].join('\n\n')

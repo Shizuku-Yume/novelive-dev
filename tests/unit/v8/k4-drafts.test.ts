@@ -1060,10 +1060,16 @@ it('S36：导演起步后两次应用，后继画师仍用同一原章和画风�
 				)
 					return kernelSse('art_direct', {
 						chapterId,
-						sceneId,
-						directives: [{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-stage' }],
-						newAssets: [
-							{ id: 'cg-stage', kind: 'cg', name: '雨', description: '雨' },
+						scenes: [
+							{
+								sceneId,
+								directives: [
+									{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
+								],
+								newAssets: [
+									{ id: 'cg-stage', kind: 'cg', name: '雨', description: '雨' },
+								],
+							},
 						],
 					})
 				return assistant(n, raw)

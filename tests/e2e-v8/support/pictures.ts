@@ -167,9 +167,10 @@ export async function pictureServer(page: Page) {
 						if (fn.name !== 'art_direct') continue
 						const direct = JSON.parse(fn.arguments)
 						if (direct.chapterId !== 'ch0002') continue
-						direct.directives = [
+						const [scene] = direct.scenes
+						scene.directives = [
 							{
-								afterLineId: direct.directives[0].afterLineId,
+								afterLineId: scene.directives[0].afterLineId,
 								op: 'cg',
 								asset: 'cg-ch0002-dawn',
 							},
