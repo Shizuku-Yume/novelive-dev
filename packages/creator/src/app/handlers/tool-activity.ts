@@ -463,6 +463,7 @@ export const toolActivities = {
 				split_chapter: '拆分章节',
 				merge_chapters: '合并章节',
 				exclude_chapters: '排除章节',
+				skip_chapters: '不参与改编',
 				reorder_chapters: '调整章节顺序',
 			} as Record<string, string>
 		)[d.action],

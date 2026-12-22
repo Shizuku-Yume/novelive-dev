@@ -86,6 +86,12 @@ export function createWorkflowDispatchTool(
 							value: sanitizeCardText(targetLabel),
 						},
 					]
+					if (params.actionKind === 'redo_chapter')
+						fields.push({
+							label: '同意之后',
+							value:
+								'编剧重写，接着审稿、排演出、配图，做好后自动替换。在那之前旧版照常可玩。',
+						})
 					if (params.affectedCount !== undefined) {
 						fields.push({
 							label: '预计影响数量',

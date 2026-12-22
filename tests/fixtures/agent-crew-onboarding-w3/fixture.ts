@@ -1206,6 +1206,7 @@ function buildWorkState(workId: string, title: string): WorkCrewState {
 				total: 4,
 				published: 1,
 				playable: 1,
+				outdated: 0,
 				needsAttention: 0,
 				placeholderCount: 0,
 			},

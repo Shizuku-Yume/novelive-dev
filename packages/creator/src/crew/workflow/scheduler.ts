@@ -391,7 +391,33 @@ export class CrewWorkflowScheduler {
 			}
 			if (task?.kind === 'batch') {
 				const run = await runRework(stepCtx, task, signal)
-				if (run) return run
+				const next = run?.next
+				const chapter = next && project.store.getChapter(workId, next.chapterId)
+				if (run && !chapter) return run.outcome
+				if (next && chapter) {
+					const { haltOutcome } = await this.runChapterPhase(
+						stepCtx,
+						workId,
+						chapter,
+						'write',
+						signal,
+						next.done,
+					)
+					if (haltOutcome) return haltOutcome
+					const visual = await this.runChapterDirectPaintAndPublish(
+						stepCtx,
+						workId,
+						chapter,
+						signal,
+						next.done,
+					)
+					return (
+						visual.haltOutcome ?? {
+							status: visual.needsAttention ? 'needs_attention' : 'done',
+							detail: visual.detail,
+						}
+					)
+				}
 			}
 			if (task?.kind === 'asset')
 				return await runSingleAsset(
@@ -717,9 +743,10 @@ export class CrewWorkflowScheduler {
 		chapter: ChapterRecord,
 		phase: 'write' | 'visual',
 		signal?: AbortSignal,
+		finished: readonly string[] = [],
 	) {
 		const { volumeId, chapterId } = chapter
-		const done = new Set<string>()
+		const done = new Set(finished)
 		let writerSession: StepExecutionInput['writerSession']
 		let paintStepRan = false
 		let needsAttention = false
@@ -782,6 +809,7 @@ export class CrewWorkflowScheduler {
 		workId: string,
 		chapter: ChapterRecord,
 		signal?: AbortSignal,
+		finished?: readonly string[],
 	): Promise<{
 		haltOutcome?: WorkRunOutcome
 		needsAttention: boolean
@@ -821,6 +849,7 @@ export class CrewWorkflowScheduler {
 			chapter,
 			'visual',
 			signal,
+			finished,
 		)
 		if (visual.haltOutcome) return visual
 		chapterNeedsAttention = visual.needsAttention

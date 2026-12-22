@@ -87,12 +87,12 @@ export function isOutlineReady(
 	)
 	return (
 		covered.size > 0 &&
-		ctx.project.store
-			.listChapters(ctx.workId)
-			.every(
-				({ volumeId, chapterId }) =>
-					volumeId !== ctx.volumeId || covered.has(chapterId),
+		ctx.project.database
+			.prepare(
+				'SELECT chapter_id FROM chapter WHERE work_id=? AND volume_id=? AND participates_in_adaptation=1',
 			)
+			.all(ctx.workId, ctx.volumeId)
+			.every(({ chapter_id }) => covered.has(String(chapter_id)))
 	)
 }
 

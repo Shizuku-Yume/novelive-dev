@@ -17,6 +17,7 @@ export function projectionSeq(project: DomainProject, workId: string) {
 export function totals(project: DomainProject, workId: string) {
 	const [row] = project.database
 		.prepare(`SELECT count(*) AS total,count(p.publication_id) AS published,
+ count(*) FILTER(WHERE p.chapter_revision<c.revision) AS outdated,
  count(*) FILTER(WHERE c.status='needs_attention') AS attention,coalesce(sum(json_array_length(p.placeholder_ids)),0) AS placeholders
  FROM chapter c LEFT JOIN chapter_publication p ON p.publication_id=c.publication_id
  WHERE c.work_id=? AND c.participates_in_adaptation=1`)
@@ -25,6 +26,7 @@ export function totals(project: DomainProject, workId: string) {
 		total: Number(row.total),
 		published: Number(row.published),
 		playable: Number(row.published),
+		outdated: Number(row.outdated),
 		needsAttention: Number(row.attention),
 		placeholderCount: Number(row.placeholders),
 	}

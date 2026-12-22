@@ -421,7 +421,8 @@ function BoardPage({
 	const awaiting =
 		queued?.state === 'waiting_confirm' && !queued.activeTaskIds.length
 	const { total, published } = overview.totals
-	const finished = total > 0 && published === total
+	const finished =
+		total > 0 && published === total && overview.totals.outdated === 0
 	const showProductionControl =
 		!awaiting && (stop || stopped || (preflight.ok && !finished))
 	return (

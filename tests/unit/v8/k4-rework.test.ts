@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { assert, expect, it } from 'vitest'
 import type { CommandInput } from '../../../packages/creator/src/contract'
+import { currentPublicationId } from '../../../packages/creator/src/domain/publication'
 import {
 	bindDecision,
 	type Harness,
@@ -11,6 +14,8 @@ import {
 	assistant,
 	chapterId,
 	failure,
+	inspect,
+	paint,
 	pending,
 	picture,
 	plan,
@@ -76,9 +81,10 @@ import {
 } from '../../../packages/creator/src/domain'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
 
-it('返工各角色只认实际成果，按批准目标不自动开下游', () =>
+it('返工各角色只认实际成果；重写和重排接着做到重新发布', () =>
 	replayScenario(
 		async (h, p) => {
+			await h.call('workflow.applyPreset', { workId, preset: 'full_auto' })
 			for (const actionKind of [
 				're_review_chapter',
 				'restage_chapter',
@@ -123,11 +129,19 @@ it('返工各角色只认实际成果，按批准目标不自动开下游', () =
 			expect(
 				(await p.readFile(projectFiles.scene(ref, doc.sceneIds[0]))).toString(),
 			).toContain('新编剧稿')
+			// 新稿不能停在光秃秃的剧本上。
+			const chapter = p.store.getChapter(workId, chapterId)
+			expect(currentPublicationId(p, workId, chapterId)).toBeTruthy()
+			expect(chapter?.status).toBe('published')
 		},
-		() => ({
+		(p, _, mode) => ({
+			imageEngine: artTransport(p, mode, () => 'draw').imageEngine,
 			offlineTurn: (_, body) => {
 				const last = JSON.parse(body).messages.at(-1)
 				if (last.role === 'tool') return textSse('完成。')
+				if (body.includes('art_paint')) return paint('cg-bridge')
+				if (body.includes('art_inspect'))
+					return inspect('cg-bridge', undefined, 'pass')
 				const prompt = JSON.stringify(last)
 				if (body.includes('# 编剧备料（Writer notes）'))
 					return textSse('第一段交代雨后庭院。')
@@ -138,11 +152,21 @@ it('返工各角色只认实际成果，按批准目标不自动开下游', () =
 						summary: '符合原文。',
 						issues: [],
 					})
-				if (prompt.includes('art_direct'))
+				if (prompt.includes('art_direct')) {
+					const text = (path: string) =>
+						readFileSync(join(p.root, path), 'utf8')
+					const { sceneIds } = JSON.parse(text(projectFiles.chapter(ref).path))
+					const nvs = text(projectFiles.scene(ref, sceneIds[0]))
 					return kernelSse('art_direct', {
 						chapterId,
-						sceneId,
-						directives: [{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' }],
+						sceneId: sceneIds[0],
+						directives: [
+							{
+								afterLineId: /#([0-9a-f]{4})/.exec(nvs)?.[1],
+								op: 'cg',
+								asset: 'cg-bridge',
+							},
+						],
 						newAssets: [
 							{
 								id: 'cg-bridge',
@@ -152,12 +176,13 @@ it('返工各角色只认实际成果，按批准目标不自动开下游', () =
 							},
 						],
 					})
+				}
 				if (prompt.includes('bible_write'))
 					return kernelSse('bible_write', {
 						collection: 'outline',
 						entry: { overview: '雨后的庭院' },
 					})
-				return textSse('scene 黄昏\nsource p0001-p0001\n\n: 新编剧稿。\n')
+				return textSse('scene 黄昏\nsource p0001-p0001\n\n: 新编剧稿。 #bbbb\n')
 			},
 		}),
 	))

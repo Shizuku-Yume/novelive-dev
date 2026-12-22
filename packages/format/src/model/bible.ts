@@ -67,7 +67,7 @@ const characterFields = {
 		obj(
 			{
 				description: str(),
-				anchorFeatures: opt(arr(str(), { minItems: 2, maxItems: 3 })),
+				anchorFeatures: opt(arr(str())),
 				keyColors: opt(
 					obj({ hair: str(), eyes: str(), clothing: str() }, open),
 				),
@@ -109,7 +109,7 @@ const characterFields = {
 	voice: opt(
 		obj(
 			{
-				samples: arr(voiceSample, { minItems: 2, maxItems: 3 }),
+				samples: arr(voiceSample),
 				notes: opt(str()),
 			},
 			open,

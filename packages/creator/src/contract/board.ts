@@ -16,6 +16,8 @@ export const totalsSchema = obj({
 	total: int(),
 	published: int(),
 	playable: int(),
+	/** 改过稿、还没重新发布的章数；游玩的仍是上一版。 */
+	outdated: int(),
 	needsAttention: int(),
 	placeholderCount: int(),
 })
