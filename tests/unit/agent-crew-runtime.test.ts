@@ -553,7 +553,7 @@ describe('agent-crew runtime layer', () => {
 
 			expect(turn).toBe(3)
 			expect(seenToolErrors).toHaveLength(2)
-			expect(seenToolErrors[1]).toBe('标题不能是占位词「待定标题」')
+			expect(seenToolErrors[1]).toContain('标题不能是占位词「待定标题」')
 			expect(result.status).toBe('ok')
 			if (result.status === 'ok') {
 				expect(result.value).toEqual({ title: '最终确认方案', count: 2 })

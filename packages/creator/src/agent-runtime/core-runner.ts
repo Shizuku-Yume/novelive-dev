@@ -16,7 +16,9 @@ import {
 	calculateCost,
 	type ImageContent,
 	type Model,
+	normalizeContext,
 	type SimpleStreamOptions,
+	type TranscriptContext,
 	type Usage,
 } from '@earendil-works/pi-ai'
 import { streamSimple } from '@earendil-works/pi-ai/compat'
@@ -38,6 +40,23 @@ export interface CoreStreamOptions {
 	headers?: Record<string, string | null>
 	samplingParams?: Record<string, unknown>
 	stallGuard?: StallGuardOptions | false
+}
+
+/** 多数接口的工具回执不带出错标记，只看文字，模型会把报错当成做完了。 */
+function markFailures(context: TranscriptContext): TranscriptContext {
+	if (!context.messages.some((m) => m.role === 'toolResult' && m.isError))
+		return context
+	return normalizeContext({
+		...context,
+		messages: context.messages.map((m) =>
+			m.role === 'toolResult' && m.isError
+				? {
+						...m,
+						content: [{ type: 'text', text: '【没有成功】' }, ...m.content],
+					}
+				: m,
+		),
+	})
 }
 
 export function createCoreStreamFn(options?: CoreStreamOptions): StreamFn {
@@ -66,7 +85,7 @@ export function createCoreStreamFn(options?: CoreStreamOptions): StreamFn {
 				? { samplingParams: mergedSamplingParams }
 				: {}),
 		}
-		return rawBase(model, context, mergedOptions)
+		return rawBase(model, markFailures(context), mergedOptions)
 	}
 
 	if (options?.stallGuard === false) {

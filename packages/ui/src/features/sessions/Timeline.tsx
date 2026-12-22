@@ -27,7 +27,12 @@ import {
 	ZoomTile,
 } from '../../kit'
 import { offerQuote } from '../../TextMenu'
-import { Activity, type ActivityPart, cardActivity } from './Activity'
+import {
+	Activity,
+	type ActivityPart,
+	cardActivity,
+	syncActivity,
+} from './Activity'
 import { activityCompanions, type LiveActivity } from './activity-model'
 import { attachmentUrl, call, imageUrl } from './api'
 import { type Approval, readApproval } from './approval'
@@ -773,22 +778,9 @@ export function Timeline({
 			parts.push(cardActivity(entryId, card))
 			continue
 		}
-		if (
-			!hasResults &&
-			entry.kind === 'sync' &&
-			!card &&
-			!entry.isError &&
-			entry.syncSummary &&
-			!/^同步更新$/u.test(entry.syncSummary.trim()) &&
-			entry.syncKind === 'crew_sync_report'
-		) {
-			parts.push({
-				id: entryId,
-				kind: 'sync',
-				layout: 'fields',
-				title: entry.syncTitle || t('同步进展'),
-				rows: [{ label: entry.syncSummary }],
-			})
+		const synced = !hasResults && !card && syncActivity(entry, t('同步进展'))
+		if (synced) {
+			parts.push(synced)
 			continue
 		}
 		const originLabel =

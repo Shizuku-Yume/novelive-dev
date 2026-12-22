@@ -280,7 +280,7 @@ function assets(d: Assets, c: Context): View {
 		})
 		return {
 			layout: rows.length ? 'media' : 'list',
-			title: `待核对候选图 · ${rows.length} 张`,
+			title: `画过的候选图 · ${rows.length} 张`,
 			rows,
 		}
 	}

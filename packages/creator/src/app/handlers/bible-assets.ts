@@ -212,6 +212,7 @@ export async function adoptCandidate(
 			...input,
 			volumeId: work.volumeId,
 			actor: 'user',
+			anyStyle: true,
 		}),
 	)
 }

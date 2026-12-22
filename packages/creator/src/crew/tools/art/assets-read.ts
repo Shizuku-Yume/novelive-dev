@@ -279,8 +279,8 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 					return {
 						kind: 'tool_result',
 						status: 'success',
-						title: '待核对候选图',
-						summary: `共有 ${result.details.candidates?.length ?? 0} 张待核对候选图。`,
+						title: '画过的候选图',
+						summary: `共有 ${result.details.candidates?.length ?? 0} 张候选图。`,
 					}
 				}
 				const { assets, registryMatches } = result.details

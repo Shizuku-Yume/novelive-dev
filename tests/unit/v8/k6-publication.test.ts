@@ -1180,7 +1180,7 @@ it('G2 B7 / S41：旧正式画风下生成的候选仅保留，不得写入', as
 	})
 })
 
-it('G2 B7 追加：新造型尚无正式图时，画风切换也必须拒绝旧方案', async () => {
+it('G2 B7 追加：新造型尚无正式图时，画风换过以后，创作者仍可点名用旧画风的那张', async () => {
 	await replayScenario(async (h, p) => {
 		const role = 'rin/coat/neutral'
 		const style = await h
@@ -1212,26 +1212,19 @@ it('G2 B7 追加：新造型尚无正式图时，画风切换也必须拒绝旧�
 		expect(p.store.getAsset(workId, role)?.revision).toBe(
 			created.asset.revision,
 		)
-		await expect(
-			h.call('bibleAssets.adoptCandidate', {
-				workId,
-				assetId: role,
-				candidateId: created.candidate.candidateId,
-				targetRevision: created.asset.revision,
-			}),
-		).rejects.toThrow()
-		expect(p.store.getAsset(workId, role)?.currentContent).toBeNull()
-		expect(
-			(
-				await h.call('bibleAssets.candidates', {
-					workId,
-					assetId: role,
-					groupId: created.candidate.groupId,
-				})
-			).candidates,
-		).toMatchObject([
-			{ candidateId: created.candidate.candidateId, state: 'pending' },
-		])
+		await h.call('bibleAssets.adoptCandidate', {
+			workId,
+			assetId: role,
+			candidateId: created.candidate.candidateId,
+			targetRevision: created.asset.revision,
+		})
+		// 点名用的就算现在的画风，不会马上又被标成过期重画。
+		expect(p.store.getAsset(workId, role)).toMatchObject({
+			status: 'drawn',
+			metadata: {
+				styleRef: p.store.getAsset(workId, 'main_visual')?.currentContent,
+			},
+		})
 	})
 })
 

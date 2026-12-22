@@ -355,7 +355,10 @@ export function toSessionEntryDto(
 		const syncTitle =
 			typeof entry.content.title === 'string'
 				? resolveDisplay(entry.content.title)
-				: undefined
+				: syncKind === 'review_return_to_writer' &&
+						typeof entry.content.chapterTitle === 'string'
+					? `审稿退回编剧 · ${resolveDisplay(entry.content.chapterTitle)}`
+					: undefined
 		const syncSummary =
 			syncKind === 'review_return_to_writer' &&
 			typeof entry.content.instructions === 'string'
