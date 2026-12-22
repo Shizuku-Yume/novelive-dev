@@ -358,7 +358,7 @@ export async function publishChapter(
 					})
 				const error = compiled.diagnostics.find((d) => d.code.startsWith('E_'))
 				const problem = error
-					? `剧本第 ${error.line} 行：${error.message}`
+					? `剧本第 ${error.line} 行：${error.message.replace(/。$/, '')}`
 					: missing.size
 						? `缺少画面：${[...missing].map((id) => workAssetLabel(project, workId, id)).join('、')}`
 						: '剧本没有正文'

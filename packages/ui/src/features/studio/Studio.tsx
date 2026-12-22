@@ -503,7 +503,7 @@ function BoardPage({
 								? t('立即停止')
 								: reviewRecovery
 									? t('继续复审')
-									: stopped
+									: stopped || published > 0
 										? t('继续制作')
 										: t('开始制作')}
 						</Button>
@@ -700,6 +700,13 @@ function BoardPage({
 								</Banner>
 							)
 						)}
+						{/* 停在需要处理却没有对应的卡：把原因写出来，不只在章节上标红。 */}
+						{!stopped &&
+							!needs.length &&
+							queued?.state === 'needs_attention' &&
+							queued.reason && (
+								<Banner testId="studio-reason">{display(queued.reason)}</Banner>
+							)}
 						{preparing && (
 							<p className={s.preparation}>
 								{t('准备中')} · {stageLabels[preparing.stepId]}
