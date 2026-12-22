@@ -60,8 +60,8 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 					{
 						type: 'text',
 						text: `已采用「${label(assetId)}」的新图，游玩和预览都已换上。${
-							staleDependentAssetIds.length > 6
-								? `\n还有 ${staleDependentAssetIds.length} 张是照旧图画的。创作者已经要求一起换的，直接用 workflow_dispatch 的 repaint 重画；没提到的，问一句要不要重画。`
+							staleDependentAssetIds.length > 2
+								? `\n还有 ${staleDependentAssetIds.length} 张是照旧图画的。创作者已经要求一起换的，直接用 workflow_dispatch 的 repaint 一起重画（只涉及一个角色就填 characterId）；没提到的，问一句要不要重画。`
 								: staleDependentAssetIds.length
 									? `\n还有 ${staleDependentAssetIds.length} 张是照旧图画的：${staleDependentAssetIds
 											.map((id) => `${label(id)}（${id}）`)

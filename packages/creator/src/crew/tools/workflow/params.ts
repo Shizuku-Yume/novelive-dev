@@ -152,7 +152,8 @@ export const workflowDispatchSchema = obj({
 	),
 	characterId: opt(
 		str({
-			description: '只用于 repaint：只重画这个角色的立绘和表情。',
+			description:
+				'只用于 repaint：重画这个角色在全书的立绘和表情；只要某一章的，targetId 填那一章。',
 		}),
 	),
 	reason: str({

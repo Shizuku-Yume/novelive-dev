@@ -144,7 +144,7 @@ export async function defaultInspectAsset(
 	const promptText = [
 		`请验收资产「${input.task.assetId}」的候选版本「${input.versionId}」（第 ${input.attempt}/${input.maxAttempts} 次验收）。`,
 		input.task.promptSummary
-			? `预期画面说明（色调、明暗和笔法以下面的画风为准）：${input.task.promptSummary}`
+			? `预期画面说明（色调和笔法以下面的画风为准，样貌和服装以设定为准）：${input.task.promptSummary}`
 			: undefined,
 		portraitNote,
 		'候选图已附上，画风与设定附在下面。看图后直接调用 art_inspect 提交验收结论：',

@@ -242,6 +242,7 @@ it('重画整章：先换立绘，表情照新立绘画，剧本不动，重新�
 			).toBe(asset(base).currentContent?.contentId)
 			expect(currentPublicationId(p, workId, chapterId)).not.toBe(before)
 			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(revision)
+			expect(h.requests.at(-1)).toContain(req.reason)
 		},
 		(p, _, mode) => ({
 			imageEngine: {

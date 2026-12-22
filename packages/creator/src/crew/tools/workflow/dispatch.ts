@@ -32,8 +32,15 @@ export function createWorkflowDispatchTool(
 			executionMode: 'sequential',
 			replay: 'never',
 			async execute(_toolCallId, args: WorkflowDispatchArgs, signal) {
-				const params =
-					args.targetKind === 'work' ? { ...args, targetId: ctx.workId } : args
+				// 重画一个角色时范围是全书，除非点名了某一章。
+				const whole =
+					args.targetKind === 'work' ||
+					(args.actionKind === 'repaint' &&
+						args.characterId !== undefined &&
+						!ctx.project.store.getChapter(ctx.workId, args.targetId))
+				const params = whole
+					? { ...args, targetKind: 'work' as const, targetId: ctx.workId }
+					: args
 				const blocked = deps.producerGuard<WorkflowDispatchDetails>({
 					mode: 'executed',
 					actionKind: params.actionKind,

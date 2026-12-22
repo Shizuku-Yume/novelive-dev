@@ -215,6 +215,20 @@ export function collectPendingInitialVisualTasks(
 	)
 }
 
+/** 这张图还没照着重画的那次要求。 */
+function repaintRequest(project: DomainProject, asset: AssetRecord) {
+	const row = project.database
+		.prepare(
+			`SELECT json_extract(b.preview,'$.reason') reason FROM rework_batch b, json_each(b.preview,'$.repaintIds') r
+			WHERE b.work_id=? AND r.value=? AND NOT EXISTS (
+				SELECT 1 FROM asset_candidate c WHERE c.work_id=b.work_id AND c.asset_id=r.value
+				AND c.state='adopted' AND c.created_at>b.created_at
+			) ORDER BY b.created_at DESC LIMIT 1`,
+		)
+		.get(asset.workId, asset.assetId)
+	return row && String(row.reason)
+}
+
 export function collectPendingChapterAssets(
 	project: DomainProject,
 	workId: string,
@@ -261,9 +275,25 @@ export function collectPendingChapterAssets(
 	return availableImageTasks(
 		project,
 		workId,
-		Array.from(selected.values()).map((asset) =>
-			assetRecordToPoolTask(asset, chapter.chapterId, skipInspection),
-		),
+		Array.from(selected.values()).map((asset) => {
+			const task = assetRecordToPoolTask(
+				asset,
+				chapter.chapterId,
+				skipInspection,
+			)
+			const request = repaintRequest(project, asset)
+			return request
+				? {
+						...task,
+						promptSummary: [
+							task.promptSummary,
+							`创作者这次重画的要求（和前面冲突时以此为准）：${request}`,
+						]
+							.filter(Boolean)
+							.join('\n'),
+					}
+				: task
+		}),
 	)
 }
 
