@@ -273,14 +273,21 @@ export function createBibleWriteTool(
 						key,
 					)
 					const entry = { ...rawEntry, id: existing?.id ?? entryId(key) }
-					if (collection === 'relation')
-						for (const end of ['from', 'to'] as const) {
-							const value = rawEntry[end]
-							if (typeof value === 'string')
-								Object.assign(entry, {
-									[end]: findEntry(resolved.character, value)?.id ?? value,
-								})
-						}
+					if (collection === 'relation') {
+						const ends = (['from', 'to'] as const).map((end) => {
+							const value = rawEntry[end] ?? existing?.[end as never]
+							return typeof value === 'string'
+								? findEntry(resolved.character, value)?.id
+								: undefined
+						})
+						const [from, to] = ends
+						if (!from || !to || from === to)
+							return {
+								error:
+									'关系未保存：两端必须是两个已保存的角色。对方还没有角色条目时，先建角色再写关系。',
+							}
+						Object.assign(entry, { from, to })
+					}
 					signal?.throwIfAborted()
 					const result = await applyManualBibleEdit(ctx.project, {
 						collection,

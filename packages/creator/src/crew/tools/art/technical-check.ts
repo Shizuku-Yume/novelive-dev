@@ -13,7 +13,13 @@ import type { ArtTechnicalCheckResult } from './types'
 export async function runDeterministicImageChecks(
 	input: Buffer,
 	target: { width: number; height: number },
-	options: { transparent: boolean; base?: Buffer; variant: boolean },
+	options: {
+		transparent: boolean
+		base?: Buffer
+		variant: boolean
+		/** 常人立绘从头画到膝上，画面底边必须切到身体；掌心大小的角色画全身，不算。 */
+		cutAtKnees?: boolean
+	},
 ): Promise<ArtTechnicalCheckResult> {
 	let width: number | undefined
 	let height: number | undefined
@@ -108,6 +114,13 @@ export async function runDeterministicImageChecks(
 				usable: true,
 			}
 		}
+		if (options.cutAtKnees && frame.bottom < raster.height * 0.9)
+			return {
+				ok: false,
+				issue: '人物没有画完整，身体下半截是空的；请从头顶画到膝盖上方。',
+				png,
+				usable: true,
+			}
 		if (base) {
 			const original = measureOpaqueBounds(base)
 			const misaligned = (['left', 'right', 'top', 'bottom'] as const).some(

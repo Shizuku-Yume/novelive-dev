@@ -13,7 +13,6 @@ import {
 	castAfter,
 	formatScript,
 	prepareStageEdit,
-	type Scene,
 } from '@novelive/format/script'
 import {
 	defineCrewTool,
@@ -45,39 +44,8 @@ import {
 	resolveLocationBaseAssetId,
 	workScope,
 } from './helpers'
+import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
-
-/** 从上一场一直站到这场结束，本场却没台词也没指令的人：多半是忘了退场。 */
-function lingering({ lines }: Scene, cast: ReadonlySet<string>) {
-	const active = new Set(
-		lines.flatMap((line) =>
-			line.type === 'text'
-				? (line.speaker ?? [])
-				: line.type === 'action'
-					? Object.values(line.args).map((arg) => String(arg).split('/')[0])
-					: [],
-		),
-	)
-	return [...cast].filter((id) => !active.has(id))
-}
-
-/** 台词不少、却从头到尾没换过表情的说话人。 */
-function expressionless({ lines }: Scene) {
-	const spoken = new Map<string, number>()
-	const expressive = new Set<string>()
-	for (const line of lines) {
-		if (line.type === 'text' && line.speaker)
-			spoken.set(line.speaker, (spoken.get(line.speaker) ?? 0) + 1)
-		if (line.type === 'action')
-			for (const arg of Object.values(line.args)) {
-				const [character, , expression] = String(arg).split('/')
-				if (expression && expression !== 'neutral') expressive.add(character)
-			}
-	}
-	return [...spoken].flatMap(([id, n]) =>
-		n >= 6 && !expressive.has(id) ? id : [],
-	)
-}
 
 const directiveItemSchema = obj({
 	afterLineId: str({
@@ -354,8 +322,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 
 			let sceneUpdated = false
 			let clearedDirectives = 0
-			let flat: string[] = []
-			let idle: string[] = []
+			let notes: string[] = []
 			if (merged.directives.length > 0 || params.replaceScene === true) {
 				const ref = {
 					volumeId: ctx.volumeId,
@@ -420,19 +387,20 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							nextScene,
 							[...assets.values()],
 						)
-						const nameOf = (id: string) =>
-							bible.character.find((c) => c.id === id)?.name ?? id
-						flat = expressionless(arranged).map(nameOf)
-						idle = lingering(
-							arranged,
-							castAfter(
-								[
-									...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
-									arranged,
-								],
-								[...assets.values()],
+						notes = stagingAdvice(
+							stagingDoubts(
+								arranged,
+								castAfter(
+									[
+										...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
+										arranged,
+									],
+									[...assets.values()],
+								),
 							),
-						).map(nameOf)
+							bible.character,
+							arranged,
+						)
 						const formatted = formatScript([arranged])
 						signal?.throwIfAborted()
 						await saveSceneScript(ctx.project, {
@@ -547,12 +515,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					: `已校验 ${merged.directives.length} 条舞台指令；`,
 				`登记待绘制资产 ${plannedAssetIds.length} 项；`,
 				mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
-				flat.length > 0
-					? `${flat.join('、')} 在本场台词不少，却始终是常态。情绪有起伏就重排本场，补上表情；确实平淡可以不改。`
-					: '',
-				idle.length > 0
-					? `${idle.join('、')} 从上一场留在台上，本场没有台词也没有动作。剧情里已经离开的，在本场开头补一条 hide；还在场就不用改。`
-					: '',
+				...notes,
 			]
 				.filter(Boolean)
 				.join('')

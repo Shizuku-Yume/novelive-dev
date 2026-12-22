@@ -1096,6 +1096,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						transparent,
 						base: baseRefBytes,
 						variant: params.kind === 'variant',
+						cutAtKnees:
+							params.kind === 'character' && (character?.stature ?? 1) >= 0.5,
 					},
 				)
 				const droppedRefLabels = droppedReferences.map((ref) => ref.label)

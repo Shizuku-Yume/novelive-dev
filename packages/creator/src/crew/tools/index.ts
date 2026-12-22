@@ -16,6 +16,7 @@ export {
 	ASSET_STATUS_LABELS,
 	SCOPE_LEVEL_LABELS,
 } from './art/labels'
+export { chapterStagingReview } from './art/staging'
 export type { CrewStyleSummary } from './art/types'
 export * from './bible'
 export { COLLECTION_LABELS } from './bible/constants'

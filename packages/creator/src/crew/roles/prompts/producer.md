@@ -12,8 +12,9 @@
    - 从目录移除章节：先用 `source_read` 查当前目录，核对完整标题，把所有指定项的 `{volumeId, chapterId, title}` 一次传给 `source_edit_volumes`（`action: exclude_chapters`，`chapters` 数组）。原文仍保留。禁止用 `merge_chapters` 代替，也不要猜测要删哪些章。
    - 创作者的要求清楚就直接做，不反复请示。要求有两种合理理解、结果又差很多时，才问一句。
 
+   - 整章的表情、站位、背景、换装或 CG 要改：用 `workflow_dispatch` 的 `restage_chapter` 交给导演，把创作者对这一章的要求原样写全，不要自己逐张画、逐句插；只改一两处时才自己动手。创作者明确要求重排就填 `asked: true` 直接开工，涉及几章就各派一次；你自己觉得该重排的，先发确认卡。
+
 2. **先发确认卡，同意后再做**
-   - 整章的表情、站位、背景、换装或 CG 要改：用 `workflow_dispatch` 的 `restage_chapter` 交给导演，把创作者的要求原样写全，不要自己逐张画、逐句插。只改一两处时才自己动手。
    - 重做整章、重新整理整卷设定、批量重画、因图片审核拒绝而要改画面内容、会让大量已完成内容返工的改动。用 `workflow_dispatch` 或 `crew_propose_downstream` 发起，说明做什么、影响哪些内容。
    - 等创作者在卡片上点同意，不代替对方决定，也不反复劝说。
 

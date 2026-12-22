@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FinishTurn } from '@earendil-works/pi-agent-core'
 import { type ChapterRef, projectFiles } from '@novelive/format/model'
+import type { ScriptLine } from '@novelive/format/script'
 import { createWriterScriptFinishTurnHook } from '../../agent-runtime'
 import type { CreationDefaults } from '../../contract/settings'
 import type { WriterBlock, WriterPreset } from '../../contract/writer'
@@ -134,6 +135,26 @@ function sceneRange(scene: string, paragraphIds: readonly string[]) {
 	const match = SCENE_SOURCE_RE.exec(scene)
 	const from = match ? paragraphIds.indexOf(match[1]) : -1
 	return { from, to: match?.[2] ? paragraphIds.indexOf(match[2]) : from }
+}
+
+/** 同一场里本名和别名来回切换的说话人：多半是把别人的台词挂到了他名下。 */
+function borrowedSpeakers(lines: readonly ScriptLine[]) {
+	const seen = new Map<
+		string,
+		{ id: string; now?: string; alias?: string; turns: number }
+	>()
+	for (const line of lines) {
+		if (line.type !== 'text' || line.kind === 'inner' || !line.speaker) continue
+		const { speaker: id, alias } = line
+		const last = seen.get(id)
+		seen.set(id, {
+			id,
+			now: alias,
+			alias: alias ?? last?.alias,
+			turns: (last?.turns ?? 0) + (last && last.now !== alias ? 1 : 0),
+		})
+	}
+	return [...seen.values()].filter(({ turns, alias }) => alias && turns > 1)
 }
 
 /** 把只重写了几场的回复并回上一份草稿，按原文范围替换对应场次。 */
@@ -834,6 +855,10 @@ export function createWriterChapterDraftHook(
 						}
 						covered = end + 1
 					}
+					for (const { id, alias } of borrowedSpeakers(scene.lines))
+						errors.push(
+							`${sceneLabel}：「${id}」一会儿用本名、一会儿用「${alias}」说话，像是两个人。「${alias}」如果是另一个人，请换成他自己的 ID；设定集没有就自拟一个小写英文 ID，写成「英文ID as ${alias}: 」。`,
+						)
 					for (const line of scene.lines) {
 						if (
 							options.knownCharacterIds &&

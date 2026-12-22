@@ -165,6 +165,34 @@ export function createWorkflowDispatchTool(
 						},
 					})
 					freezeLegacy(ctx.project, proposal)
+					if (
+						params.asked &&
+						params.actionKind === 'restage_chapter' &&
+						ctx.controlHooks?.onAnswer
+					) {
+						await ctx.controlHooks.onAnswer(ctx.workId, {
+							proposalId,
+							action: 'approve',
+							asked: true,
+						})
+						return {
+							content: [
+								{
+									type: 'text',
+									text: '已交给导演，正在后台重排；做好后自动替换，之前的版本照常可玩。',
+								},
+							],
+							details: {
+								mode: 'executed',
+								actionKind: params.actionKind,
+								targetId: params.targetId,
+								proposalId: proposal.proposalId,
+								title: `${actionLabel}已开工`,
+								summary,
+								fields,
+							},
+						}
+					}
 					ctx.project.store.updateSessionStatus(
 						ctx.sessionId,
 						'waiting_confirm',

@@ -286,7 +286,7 @@ export async function answerCard(
 			(e) => e.kind === 'message' && e.actor === 'user' && e.origin === 'user',
 		)
 	const card = project.store.getProposal(answer.proposalId)
-	if (!said || !card || card.createdAt > said.createdAt)
+	if (!said || !card || (!answer.asked && card.createdAt > said.createdAt))
 		conflict('这张卡创作者还没看过，等对方表态后再点。')
 	const command = answeredDecision(project, workId, answer)
 	if (!command)
