@@ -37,13 +37,19 @@ import { activityCompanions, type LiveActivity } from './activity-model'
 import { attachmentUrl, call, imageUrl } from './api'
 import { type Approval, readApproval } from './approval'
 import { DecisionHistory } from './DecisionHistory'
-import { CurrentPicture, EntryResults, hasEntryResults } from './EntryResults'
+import {
+	CandidatePicks,
+	CurrentPicture,
+	EntryResults,
+	hasEntryResults,
+} from './EntryResults'
 import { failureDisplay } from './failureDisplay'
 import { Handoff } from './Handoff'
 import type { Decisions, Target } from './host'
 import { useSessions } from './host'
 import { ItemCard, itemEntry, itemProposal, ReviewNotes } from './ItemCard'
 import { MemberCard } from './MemberCard'
+import { OutlineBrief } from './OutlineBrief'
 import s from './Sessions.module.css'
 import { Waiting } from './Waiting'
 
@@ -372,6 +378,11 @@ function Proposal({
 								{display(value)}
 							</KvRow>
 						))}
+					{!result &&
+						proposal.status === 'pending' &&
+						decision?.decisionKind === 'outline' && (
+							<OutlineBrief workId={workId} />
+						)}
 				</>
 			}
 			status={
@@ -408,28 +419,11 @@ function Proposal({
 							<CurrentPicture workId={workId} assetId={decision.target.id} />
 						)}
 						{part && (
-							<div className={s.actions}>
-								{part.candidates.map((candidate, i) => {
-									const label = t('候选 {{n}}', { n: i + 1 })
-									return (
-										<ZoomTile
-											variant="thumb"
-											key={candidate.candidateId}
-											src={
-												candidate.cachePath
-													? imageUrl(candidate.cachePath)
-													: undefined
-											}
-											caption={label}
-											ariaLabel={label}
-											selected={candidate.candidateId === candidateId}
-											onClick={
-												busy ? undefined : () => pick(candidate.candidateId)
-											}
-										/>
-									)
-								})}
-							</div>
+							<CandidatePicks
+								candidates={part.candidates}
+								value={candidateId}
+								pick={busy ? undefined : pick}
+							/>
 						)}
 						<Textarea
 							rows={1}
@@ -440,24 +434,30 @@ function Proposal({
 						/>
 						<div className={s.actions}>
 							{view}
-							{decision.allowedActions.map((action) => (
-								<Button
-									key={action}
-									variant={action === 'approve' ? 'primary' : 'secondary'}
-									disabled={
-										busy ||
-										(action === 'return' && !reason.trim()) ||
-										(action === 'approve' &&
-											(batch || needsChoice) &&
-											!selection)
-									}
-									onClick={() => resolve(action)}
-								>
-									{batch && action === 'approve'
-										? t('同意执行这批返工')
-										: actions[action]}
-								</Button>
-							))}
+							{decision.allowedActions
+								// 「放弃核对」连带丢掉草稿，只放在目录页里。
+								.filter(
+									(action) =>
+										action !== 'reject' || decision.decisionKind !== 'outline',
+								)
+								.map((action) => (
+									<Button
+										key={action}
+										variant={action === 'approve' ? 'primary' : 'secondary'}
+										disabled={
+											busy ||
+											(action === 'return' && !reason.trim()) ||
+											(action === 'approve' &&
+												(batch || needsChoice) &&
+												!selection)
+										}
+										onClick={() => resolve(action)}
+									>
+										{batch && action === 'approve'
+											? t('同意执行这批返工')
+											: actions[action]}
+									</Button>
+								))}
 						</div>
 					</div>
 				) : (

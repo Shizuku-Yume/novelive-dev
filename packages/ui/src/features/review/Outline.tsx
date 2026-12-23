@@ -787,6 +787,12 @@ export function Outline({
 										onChoiceChange={setImpactChoice}
 									/>
 								)}
+								{!source && !edit && chapter.summary && (
+									<div className={s.stack}>
+										<h3>{t('本章剧情')}</h3>
+										<p>{chapter.summary}</p>
+									</div>
+								)}
 								<div className={s.stack}>
 									<div className={s.head}>
 										<h3>

@@ -721,7 +721,13 @@ function VisualPart({
 								)}
 								<TileGrid
 									cell={style ? 'scene' : 'portrait'}
-									className={style ? s.samples : s.candidates}
+									className={
+										style
+											? values.length > 1
+												? s.samples
+												: s.sample
+											: s.candidates
+									}
 								>
 									{values.map(({ id, url }, i) => {
 										const text = id

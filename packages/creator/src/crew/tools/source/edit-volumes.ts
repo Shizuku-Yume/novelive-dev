@@ -48,6 +48,7 @@ import type { SourceEditVolumesDetails, SourceToolsContext } from './types'
 const ENTITY_ID_RE = /^[a-z0-9][a-z0-9_-]*$/
 const VOLUME_ACTION_LABELS: Record<string, string> = {
 	rename_chapter: '重命名章节',
+	rename_chapters: '统一改章名',
 	move_chapter: '移动章节',
 	split_chapter: '拆分章节',
 	merge_chapters: '合并章节',
@@ -67,16 +68,29 @@ const excludedChapters = arr(
 		description: '从 source_read 当前清单逐项复制，包含完整原标题。',
 	},
 )
-const producerParams = obj({
-	action: oneOf(['exclude_chapters']),
-	chapters: excludedChapters,
+const titles = arr(
+	obj({ chapterId: str({ minLength: 1 }), title: str({ minLength: 1 }) }),
+	{ description: 'rename_chapters 用：每章的新标题，一次给全。' },
+)
+const workTitle = str({
+	minLength: 1,
+	description: 'rename_chapters 用：作品的新名字，不改就不填。',
 })
+const producerParams = obj({
+	action: oneOf(['exclude_chapters', 'rename_chapters']),
+	chapters: opt(excludedChapters),
+	titles: opt(titles),
+	workTitle: opt(workTitle),
+})
+const renameDescription =
+	'改章名或作品名用 rename_chapters，要改的一次放进 titles，作品名填 workTitle；正文和已发布内容不受影响。'
 const excludeDescription =
 	'仅当用户明确要求删除或排除目录项时，先用 source_read 核对卷章和标题，用 exclude_chapters 一次传入全部指定章节（chapters）。目录确认前移除目录项，确认后只取消参与改编；保留原始出处，不向邻章拼接段落。禁止用合并代替删除。'
 
 const sourceEditVolumesParams = obj({
 	action: oneOf([
 		'rename_chapter',
+		'rename_chapters',
 		'move_chapter',
 		'split_chapter',
 		'merge_chapters',
@@ -84,6 +98,8 @@ const sourceEditVolumesParams = obj({
 		'skip_chapters',
 		'reorder_chapters',
 	]),
+	titles: opt(titles),
+	workTitle: opt(workTitle),
 	chapterId: opt(str({ minLength: 1 })),
 	title: opt(str({ minLength: 1 })),
 	targetVolumeId: opt(str({ minLength: 1 })),
@@ -192,6 +208,93 @@ async function excludeChapters(
 	}
 }
 
+async function renameChapters(
+	{ project, workId, sessionId }: SourceToolsContext,
+	{ titles = [], workTitle }: Static<typeof sourceEditVolumesParams>,
+	signal?: AbortSignal,
+) {
+	const old = new Map(
+		project.store.listChapters(workId).map((c) => [c.chapterId, c.title]),
+	)
+	const missing = titles.find(({ chapterId }) => !old.has(chapterId))
+	if (missing)
+		throw new DomainProjectError(
+			'not_found',
+			`目录里没有编号为 ${missing.chapterId} 的章节，请核对清单。`,
+		)
+	const changed = titles.filter((c) => old.get(c.chapterId) !== c.title.trim())
+	const previous = project.store.getWork(workId)?.title ?? ''
+	const renamed = workTitle?.trim()
+	const work = renamed && renamed !== previous ? renamed : undefined
+	if (!changed.length && !work)
+		return {
+			content: [{ type: 'text' as const, text: '标题已经是这样，没有改动。' }],
+			details: { ok: true, action: 'rename_chapters' as const },
+		}
+	const layout = await prepareOutline(project, workId, {
+		baseRevisions: [
+			{ workId, outlineRevision: outlineRevision(project, workId) },
+		],
+		renames: [
+			...(work
+				? [{ kind: 'work' as const, id: workId, workId, title: work }]
+				: []),
+			...changed.map(({ chapterId, title }) => ({
+				kind: 'chapter' as const,
+				id: chapterId,
+				workId,
+				title,
+			})),
+		],
+	})
+	const lines = (pick: (id: string, next: string) => string) =>
+		[
+			...(work ? [`《${pick('', work)}》`] : []),
+			...changed.map((c) => pick(c.chapterId, c.title.trim())),
+		].join('\n')
+	const summaryText = [
+		work && `作品名改为《${work}》`,
+		changed.length && `改好 ${changed.length} 个章名`,
+	]
+		.filter(Boolean)
+		.join('，')
+	const { proposal, workRevision } = await commitDomainWrite(project, {
+		files: layout.files,
+		record() {
+			signal?.throwIfAborted()
+			layout.record()
+			const workRevision = project.store.bumpWorkRevision(workId)
+			const { proposal } = recordExecutedAction(project, {
+				workId,
+				sessionId,
+				actionKind: 'source_edit_volumes:rename_chapters',
+				targetKind: 'work',
+				targetId: workId,
+				targetRevision: workRevision,
+				title: VOLUME_ACTION_LABELS.rename_chapters,
+				summary: summaryText,
+				change: {
+					kind: 'text',
+					before: lines((id) => (id ? (old.get(id) ?? '') : previous)),
+					after: lines((_, next) => next),
+				},
+			})
+			return { proposal, workRevision }
+		},
+	})
+	return {
+		content: [{ type: 'text' as const, text: `${summaryText}。` }],
+		details: {
+			ok: true,
+			action: 'rename_chapters' as const,
+			proposalId: proposal.proposalId,
+			workRevision,
+			affectedChapterIds: changed.map((c) => c.chapterId),
+			summaryText,
+		},
+	}
+}
+
 export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 	const sourceEditVolumesTool = defineCrewTool<
 		typeof sourceEditVolumesParams,
@@ -201,8 +304,8 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 		label: '调整分卷与分章结构',
 		description:
 			ctx.role === 'producer'
-				? excludeDescription
-				: `${excludeDescription}初次整理时，书名页、版权页、简介、后记等没有剧情的章节用 skip_chapters（同样传 chapters）标为不参与改编，仍留在目录供创作者改回。资料员还可重命名、跨卷移动、按段落拆分或重排章节；merge_chapters 仅用于将相邻两章正文合为一章。`,
+				? excludeDescription + renameDescription
+				: `${excludeDescription}${renameDescription}初次整理时，书名页、版权页、简介、后记等没有剧情的章节用 skip_chapters（同样传 chapters）标为不参与改编，仍留在目录供创作者改回。资料员还可跨卷移动、按段落拆分或重排章节；merge_chapters 仅用于将相邻两章正文合为一章。`,
 		parameters:
 			ctx.role === 'producer' ? producerParams : sourceEditVolumesParams,
 		executionMode: 'sequential',
@@ -210,9 +313,12 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 		async execute(_toolCallId, params, signal) {
 			if (
 				ctx.role !== 'archivist' &&
-				!(ctx.role === 'producer' && params.action === 'exclude_chapters')
+				!(
+					ctx.role === 'producer' &&
+					['exclude_chapters', 'rename_chapters'].includes(params.action)
+				)
 			) {
-				const msg = '仅资料员可调整分卷与分章结构，制片只能排除章节。'
+				const msg = '仅资料员可调整分卷与分章结构，制片只能排除章节和改名。'
 				return errorResult(msg, {
 					ok: false,
 					action: params.action,
@@ -231,12 +337,16 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 					params.secondaryChapterId,
 					...(params.chapterOrder ?? []),
 					...(params.chapters?.map((c) => c.chapterId) ?? []),
+					...(params.titles?.map((c) => c.chapterId) ?? []),
 				].filter((id): id is string => id !== undefined)
 				return await ctx.project.locks.withLocks(
 					[
 						`source:${ctx.workId}`,
-						...(params.action === 'exclude_chapters' ||
-						params.action === 'skip_chapters'
+						...([
+							'exclude_chapters',
+							'skip_chapters',
+							'rename_chapters',
+						].includes(params.action)
 							? [`decision:${ctx.workId}`, `settings:${ctx.workId}`]
 							: []),
 						...affectedChapterIds.map((chapterId) =>
@@ -245,6 +355,8 @@ export function createSourceEditVolumesTool(ctx: SourceToolsContext) {
 					],
 					async () => {
 						signal?.throwIfAborted()
+						if (params.action === 'rename_chapters')
+							return renameChapters(ctx, params, signal)
 						if (
 							params.action === 'exclude_chapters' ||
 							params.action === 'skip_chapters'

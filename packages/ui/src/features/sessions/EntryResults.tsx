@@ -30,6 +30,36 @@ function useCardAsset(workId: string, assetId: string) {
 }
 
 /** 待确认的就是现用图时，直接摆在确认卡里。 */
+/** 等着选的几张候选；能点开看大图。 */
+export function CandidatePicks({
+	candidates,
+	value,
+	pick,
+}: {
+	candidates: readonly { candidateId: string; cachePath?: string | null }[]
+	value?: string
+	pick?: (candidateId: string) => void
+}) {
+	const { t } = useTranslation('sessions')
+	return (
+		<div className={s.actions}>
+			{candidates.map(({ candidateId, cachePath }, i) => {
+				const label = t('候选 {{n}}', { n: i + 1 })
+				return (
+					<ZoomTile
+						variant="thumb"
+						key={candidateId}
+						src={cachePath ? imageUrl(cachePath) : undefined}
+						caption={label}
+						ariaLabel={label}
+						selected={candidateId === value}
+						onClick={pick && (() => pick(candidateId))}
+					/>
+				)
+			})}
+		</div>
+	)
+}
 export function CurrentPicture({
 	workId,
 	assetId,

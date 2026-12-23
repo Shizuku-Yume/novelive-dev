@@ -155,5 +155,10 @@
 	"去剧本": "Go to script",
 	"正在用": "In use",
 	"等待模型回复": "Waiting for the model",
-	"重新发送": "Send again"
+	"重新发送": "Send again",
+	"一共 {{count}} 章，其余在「查看内容」里。": "{{count}} chapters in total. Select View content to see the rest.",
+	"一共 {{count}} 章，其余在「查看内容」里。_one": "{{count}} chapter in total. Select View content to see the rest.",
+	"一共 {{count}} 章，其余在「查看内容」里。_other": "{{count}} chapters in total. Select View content to see the rest.",
+	"主要人物": "Main characters",
+	"、": ", "
 }

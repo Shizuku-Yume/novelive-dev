@@ -114,8 +114,8 @@ function stages(
 				? 'skipped'
 				: done
 					? 'completed'
-					: matching.some((p) => p.status === 'ready') ||
-							(!active && results.length > 0)
+					: // 前面都做完了，这一步就是现在的位置，哪怕还没有成果。
+						matching.some((p) => p.status === 'ready') || !active
 						? 'current'
 						: 'future'
 			if (status === 'current') active = true

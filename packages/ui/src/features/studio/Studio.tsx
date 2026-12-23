@@ -421,13 +421,6 @@ function BoardPage({
 			? `${overview.title} · ${volume.title}`
 			: overview.title
 	const applicableStages = stages.filter((stage) => stage.applicable)
-	const hasCurrentStage = applicableStages.some(
-		(stage) => stage.status === 'current',
-	)
-	const lastCompletedIndex =
-		!hasCurrentStage && preflight.ok
-			? applicableStages.findLastIndex((stage) => stage.status === 'completed')
-			: -1
 	const rowsById = new Map(rows.map((row) => [row.chapterId, row]))
 	const showAssets = needs.some((item) => item.sourceKind === 'asset_failure')
 	const preparing =
@@ -513,13 +506,10 @@ function BoardPage({
 			rail={
 				<FlowRail
 					ariaLabel={t('制作流程')}
-					items={applicableStages.map((stage, index) => ({
+					items={applicableStages.map((stage) => ({
 						id: stage.stepId,
 						label: stageLabels[stage.stepId],
-						status:
-							index === lastCompletedIndex
-								? 'current'
-								: stageStatus[stage.status],
+						status: stageStatus[stage.status],
 						disabled: !stage.applicable || stage.status === 'future',
 						onClick: () =>
 							[

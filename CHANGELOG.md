@@ -86,6 +86,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Bringing in a new book
 
 - Adding your first provider takes two steps: enter the endpoint and key, then tick the models. The list opens by itself, a missing `/v1` is filled in for you, and the models you tick are put to work right away.
+- The outline confirmation shows what it is asking about: the plot, the main characters and what happens in each chapter. The outline page has the same summary above the source text.
+- For books in another language, the work and chapter titles are translated too. You can also tell the producer to rename them at any time.
+- The stage bar moves on as soon as you confirm a step, and the corner status says which work is waiting for you instead of **Idle**.
 - **Import package** now has **Open project folder**: pick a project, or a folder that holds several, to put works back in the library after moving to a new computer or losing the list.
 - Starting a new project opens its studio right away.
 - A sequel added to an existing series now starts with everything the earlier volumes established: characters, places, translated names, art style, and the portraits and backgrounds in use. The crew also gets a summary of the story so far. Previously a new volume started from scratch and redrew everyone.
@@ -239,6 +242,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 书名页、版权页、简介、后记自动标为仅供参考，仍留在目录里，点一下就能改回。
 - 英文等字母文字的章节不再因为字母多被拆成两章。
 - 接入第一个供应商只要两步：填地址和密钥，再勾选模型。模型列表会自动打开，漏写的 `/v1` 自动补上，勾选的模型直接派给制作组，不用再逐个分配。
+- 目录确认卡直接摆出要确认的内容：全书讲什么、主要人物、每章发生什么；目录页在原文上方也有同样的说明。
+- 外文书的书名和章节名会一起译成目标语言，也可以随时让制片改。
+- 确认完一步，上方的流程条马上走到下一步；左下角会写明哪部作品在等你，不再显示**空闲**。
 - **导入作品包**页可以**打开工程文件夹**：换了电脑或书库列表丢了，选中工程或装着多个工程的文件夹，就能把作品放回书库。
 - 已有同名文件夹时不再拦住导入，新工程自动加序号。
 
