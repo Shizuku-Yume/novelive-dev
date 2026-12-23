@@ -258,6 +258,13 @@ export function applyDirectivesToScene(
 			args,
 		}
 		const list = inserts.get(at) ?? []
+		// 同一句既放 CG 又收起，画面会一闪而过：留着，换场或下一条 @cg 时再收。
+		if (
+			action.name === 'cg' &&
+			args.asset === 'none' &&
+			list.some((a) => a.name === 'cg')
+		)
+			continue
 		list.push(action)
 		inserts.set(at, list)
 	}
