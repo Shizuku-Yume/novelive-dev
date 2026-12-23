@@ -192,7 +192,14 @@ function markDependentAssetsStale(
 	const current = project.store.getAsset(workId, assetId)?.currentContent
 	for (const dependent of dependents) {
 		if (dependent.assetId === assetId) continue
-		if (dependent.status === 'placeholder' || dependent.status === 'pending') {
+		if (dependent.status === 'pending') continue
+		if (dependent.status === 'placeholder') {
+			// 基准图没好才先占位的：基准换上了，就能接着画。
+			if (dependent.baseAssetId !== assetId) continue
+			project.store.updateAssetStatus(workId, dependent.assetId, 'stale', {
+				bumpRevision: true,
+			})
+			staleDependentAssetIds.push(dependent.assetId)
 			continue
 		}
 		// 换回了它原本照着画的那张：重新对得上，不用重画。

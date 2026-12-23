@@ -203,16 +203,42 @@ function rebaseExpressions(
 }
 
 /**
- * 指令用了没登记的素材：同一造型的新表情当场补登记，其余只略过这一条，
- * 不连累整场演出。
+ * 指令用了没登记的素材：设定集里这套造型的常态、同一造型的新表情当场补登记，
+ * 其余只略过这一条，不连累整场演出。
  */
 function registerMissing(
 	merged: ReturnType<typeof mergeSynonymousExpressions>,
 	registered: readonly { id: string; aliases: readonly string[] }[],
+	characters: readonly Character[],
 	nameOf: (characterId: string) => string,
 ) {
 	const known = new Set(registered.flatMap((a) => [a.id, ...a.aliases]))
 	for (const { id } of merged.newAssets) known.add(id)
+	/** 表情都照常态画：漏登记常态时补上，否则整套表情只能用占位图。 */
+	const ensureNeutral = (character: string, outfit: string, needed = false) => {
+		const id = `${character}/${outfit}/neutral`
+		if (known.has(id) || known.has(`${character}/${outfit}`)) return true
+		const costume = characters
+			.find((c) => c.id === character)
+			?.costumes?.find((c) => c.id === outfit)
+		if (!costume && !needed) return false
+		known.add(id)
+		merged.newAssets.unshift({
+			id,
+			kind: 'character',
+			characterId: character,
+			name: `${nameOf(character)}·${costume?.name ?? '常态'}`,
+			description: [costume?.description, '自然站姿，神情平静。']
+				.filter(Boolean)
+				.join(' '),
+		})
+		return true
+	}
+	for (const { id, kind, base } of [...merged.newAssets]) {
+		const [character, outfit, face] = id.split('/')
+		if (kind === 'expression' && face && !base)
+			ensureNeutral(character, outfit, true)
+	}
 	const skipped: string[] = []
 	const directives = merged.directives.filter(({ op, asset }) => {
 		if (op === 'hide' || !asset || asset === 'none' || known.has(asset))
@@ -229,7 +255,8 @@ function registerMissing(
 			})
 		)
 			return true
-		if (face && known.has(`${character}/${outfit}/neutral`)) {
+		if (face && ensureNeutral(character, outfit)) {
+			if (known.has(asset)) return true
 			const feeling = cardSlugLabel(face) ?? face.replace(/[-_]+/g, ' ')
 			known.add(asset)
 			merged.newAssets.push({
@@ -475,6 +502,7 @@ async function directScene(
 			id,
 			aliases: registered.get(id)?.aliases ?? [],
 		})),
+		bible.character,
 		(id) =>
 			bible.character.find((c) => c.id === id)?.name ??
 			workAssetLabel(ctx.project, ctx.workId, id).split('·')[0],

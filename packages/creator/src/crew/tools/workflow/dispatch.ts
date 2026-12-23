@@ -82,7 +82,7 @@ export function createWorkflowDispatchTool(
 						targetKind,
 						targetId: params.targetId,
 						reason,
-						payload: { characterIds },
+						payload: { characterIds, missingOnly: params.missingOnly },
 					})
 					const targetRevision =
 						ctx.project.store.getTargetRevision(
@@ -179,6 +179,7 @@ export function createWorkflowDispatchTool(
 								targetId: params.targetId,
 								...(params.scopeLabel ? { scopeLabel: params.scopeLabel } : {}),
 								...(characterIds ? { characterIds } : {}),
+								...(params.missingOnly ? { missingOnly: true } : {}),
 							},
 						},
 					})

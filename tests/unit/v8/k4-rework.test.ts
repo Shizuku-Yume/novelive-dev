@@ -243,6 +243,15 @@ it('重画整章：先换立绘，表情照新立绘画，剧本不动，重新�
 			expect(currentPublicationId(p, workId, chapterId)).not.toBe(before)
 			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(revision)
 			expect(h.requests.at(-1)).toContain(req.reason)
+			// 只补缺的：画好的立绘不在清单里。
+			p.store.updateAssetStatus(workId, face, 'placeholder')
+			const missing = await h.call('crew.rework.preview', {
+				...req,
+				actionKind: 'repaint',
+				targets: [chapterId],
+				missingOnly: true,
+			})
+			expect(missing.repaintIds).toEqual([face])
 		},
 		(p, _, mode) => ({
 			imageEngine: {

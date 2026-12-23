@@ -26,6 +26,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Fixed a serious bug where changing positions in a scene could delete the whole scene.
 - The writer can now rewrite a whole scene when you ask. Previously the edit failed.
 - The reviewer rereads a chapter that has changed instead of answering from an old version.
+- Characters no longer go missing from a scene because the director forgot to request their portrait.
+- Expressions that were waiting for a portrait are drawn once it is ready, instead of staying as gray placeholders.
+- You can ask to fill in only the missing pictures. Finished ones stay as they are.
 - Ask for one small change to a picture, such as removing a hairpin or adding a lamp, and only that part changes.
 - When you change a character's clothes or hair color, the painter redraws every expression of that outfit.
 - You can ask the producer to add, split or merge scenes.
@@ -158,6 +161,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 修复一个严重问题：只让调整一场戏的站位，却可能把整场戏删掉。
 - 编剧可以按要求整场重写了，以前会保存失败。
 - 剧本改过之后，审稿会先重读再回答，不再照旧稿说。
+- 导演漏要某个人物的立绘时会自动补上，人物不再从画面里消失。
+- 等着立绘的表情，立绘一画好就会接着画，不再一直是灰色占位图。
+- 可以只补缺的图，画好的一张不动。
 - 只想改图上的一处（去掉簪子、桌上加盏灯）时，其余部分原样保留。
 - 改角色的衣服或发色时，画师会把这套造型的所有表情一起重画。
 - 可以让制片加一场、拆成两场或把两场合成一场。

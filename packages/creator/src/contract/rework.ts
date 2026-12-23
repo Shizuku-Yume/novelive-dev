@@ -67,6 +67,8 @@ const selection = {
 	chapterIds: opt(ids),
 	/** repaint：只重画这些角色的立绘和表情。 */
 	characterIds: opt(ids),
+	/** repaint：只画还缺的（占位、没画成、过期），画好的不动。 */
+	missingOnly: opt(bool()),
 }
 export const previewSchema = obj({
 	workId,

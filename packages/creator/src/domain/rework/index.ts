@@ -180,10 +180,17 @@ export function preview(
 	const image = actionKind.includes('redraw')
 	const repaintIds =
 		actionKind === 'repaint'
-			? chapterImages(p, workId, ids, i.characterIds)
+			? chapterImages(p, workId, ids, i.characterIds).filter(
+					(id) =>
+						!i.missingOnly || p.store.getAsset(workId, id)?.status !== 'drawn',
+				)
 			: undefined
 	if (repaintIds && !repaintIds.length)
-		invalid('选中的章节里没有可以重画的图。')
+		invalid(
+			i.missingOnly
+				? '选中的章节里没有缺图，都已经画好了。'
+				: '选中的章节里没有可以重画的图。',
+		)
 	if (image) {
 		const byChapter = actionKind === 'redraw_chapter_assets'
 		const byCharacter = actionKind === 'redraw_character_sprites'
@@ -503,7 +510,11 @@ export function planDispatch(
 		'workId' | 'actionKind' | 'targetKind' | 'targetId'
 	> & {
 		reason: string
-		payload?: { affectedTargets?: string[]; characterIds?: string[] }
+		payload?: {
+			affectedTargets?: string[]
+			characterIds?: string[]
+			missingOnly?: boolean
+		}
 	},
 ) {
 	const kind = actions.find((a) => a === actionKind)
@@ -525,6 +536,7 @@ export function planDispatch(
 		reason,
 		actionKind: kind,
 		...(payload?.characterIds ? { characterIds: payload.characterIds } : {}),
+		...(payload?.missingOnly ? { missingOnly: true } : {}),
 	})
 }
 export function freezeLegacy(p: DomainProject, proposal: ProposalRecord) {
@@ -533,7 +545,11 @@ export function freezeLegacy(p: DomainProject, proposal: ProposalRecord) {
 		...proposal,
 		reason: String(proposal.summary.summary ?? proposal.summary.title),
 		payload: proposal.summary.payload as
-			| { affectedTargets?: string[]; characterIds?: string[] }
+			| {
+					affectedTargets?: string[]
+					characterIds?: string[]
+					missingOnly?: boolean
+			  }
 			| undefined,
 	})
 	if (!plan) return

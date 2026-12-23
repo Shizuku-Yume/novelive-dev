@@ -156,6 +156,12 @@ export const workflowDispatchSchema = obj({
 				'只用于 repaint：重画这个角色在全书的立绘和表情；只要某一章的，targetId 填那一章。',
 		}),
 	),
+	missingOnly: opt(
+		bool({
+			description:
+				'只用于 repaint：创作者只要求补上缺的图、灰色占位图时填 true，画好的图一张不动。',
+		}),
+	),
 	reason: str({
 		minLength: 1,
 		pattern: '\\S',
