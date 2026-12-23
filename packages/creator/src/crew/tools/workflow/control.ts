@@ -85,7 +85,7 @@ export function createWorkflowControlTool(
 							type: 'text',
 							text:
 								action === 'approve'
-									? `已替创作者确认「${card}」，制作接着往下走。`
+									? `已替创作者确认「${card}」，制作接着往下走：后面该写的、该画的由成员自动做，做好会送来确认，不要自己再做一份。`
 									: `已按创作者的意见退回「${card}」重做。`,
 						},
 					],

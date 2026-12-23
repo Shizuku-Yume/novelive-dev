@@ -277,7 +277,13 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					outfitId: undefined,
 					locationId: undefined,
 				}
-			}
+			} else if (params.kind === 'main-visual')
+				// 一部作品只有一张主视觉，编号不由模型起。
+				params = {
+					...params,
+					assetId:
+						primaryStyle(ctx.project, ctx.workId)?.assetId ?? 'main_visual',
+				}
 			if (!ctx.imageEngine) {
 				return artError<ArtPaintDetails>(
 					'当前会话未挂载出图引擎，无法生成美术资产。',
