@@ -718,9 +718,11 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 				}
 				if (toolResultCount === 1) {
 					const sceneMatch = toolMessages[0]?.match(/--- 场景 ([0-9a-f]{8})/)
-					const lineMatch = toolMessages[0]?.match(/#([0-9a-f]{4})/)
+					// 第一句旁白之后才摆台：填第二句。
+					const lineId =
+						[...(toolMessages[0]?.matchAll(/#([0-9a-f]{4})/g) ?? [])][1]?.[1] ??
+						''
 					const sceneId = sceneMatch?.[1] ?? '00000001'
-					const firstLineId = lineMatch?.[1] ?? ''
 					if (chapterId === 'ch0001') {
 						writeSseToolCalls(res, [
 							{
@@ -733,12 +735,12 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 											sceneId,
 											directives: [
 												{
-													atLineId: firstLineId,
+													atLineId: lineId,
 													op: 'bg',
 													asset: 'corridor/day',
 												},
 												{
-													atLineId: firstLineId,
+													atLineId: lineId,
 													op: 'show',
 													asset: 'alice/casual/neutral',
 													slot: 'center',
@@ -786,7 +788,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 										sceneId,
 										directives: [
 											{
-												atLineId: firstLineId,
+												atLineId: lineId,
 												op: 'bg',
 												asset: 'corridor/day',
 											},
