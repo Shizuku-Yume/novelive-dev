@@ -4,6 +4,8 @@ import sharp from 'sharp'
 export const MAX_EDGE_CONTACT_RATIO = 0.05
 /** 实际画出来的表情放回原位后，剪影重合都在 0.96 以上。 */
 export const MIN_BASE_OVERLAP = 0.93
+/** 重画机会用完后还能凑合用的下限：姿势没变，只是描边、毛发粗细有出入。 */
+export const USABLE_BASE_OVERLAP = 0.88
 const MIN_TRANSPARENT_RATIO = 0.005
 export interface RasterPixels {
 	width: number

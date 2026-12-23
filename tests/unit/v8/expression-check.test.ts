@@ -49,5 +49,10 @@ it('表情以基准的轮廓为准：画外杂线清掉，稍微画小画偏放�
 	expect(await check(await figure([40, 100, 120, 200]), base)).toMatchObject({
 		ok: false,
 		issue: expect.stringContaining('对不上'),
+		usable: false,
 	})
+	// 轮廓鼓出来一圈：先要求重画，次数用完还能用。
+	expect(
+		await check(await figure([60, 40, 80, 60], [30, 100, 156, 200]), person),
+	).toMatchObject({ ok: false, usable: true })
 })

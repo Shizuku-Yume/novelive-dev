@@ -11,6 +11,7 @@ import {
 	readRgbaPixels,
 	registerToBase,
 	translucentRatio,
+	USABLE_BASE_OVERLAP,
 } from './raster'
 import type { ArtTechnicalCheckResult } from './types'
 
@@ -78,18 +79,23 @@ export async function runDeterministicImageChecks(
 		if (options.base) {
 			const base = await readRgbaPixels(options.base)
 			const fit = fitToBase(raster, base)
-			if (fit.overlap < MIN_BASE_OVERLAP)
+			const close = fit.overlap >= MIN_BASE_OVERLAP
+			// 差得多说明换了姿势；只差一点的（多是毛茸茸的动物）放回原位，不硬裁轮廓。
+			if (close || fit.overlap >= USABLE_BASE_OVERLAP) {
+				raster = registerToBase(raster, base, fit)
+				if (close) followOutline(raster, base)
+				const { width, height } = raster
+				png = await sharp(raster.data, { raw: { width, height, channels: 4 } })
+					.png()
+					.toBuffer()
+			}
+			if (!close)
 				return {
 					ok: false,
 					issue: '人物的姿势或轮廓和基准图对不上，请保持原样只改表情。',
 					png,
+					usable: fit.overlap >= USABLE_BASE_OVERLAP,
 				}
-			raster = registerToBase(raster, base, fit)
-			followOutline(raster, base)
-			const { width, height } = raster
-			png = await sharp(raster.data, { raw: { width, height, channels: 4 } })
-				.png()
-				.toBuffer()
 		}
 		const frame = measureOpaqueBounds(raster)
 		if (frame.right < 0) {
