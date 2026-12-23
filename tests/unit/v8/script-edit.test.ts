@@ -60,4 +60,21 @@ it('一场删空就并进相邻的场，场次写错时按句子编号找', () =
 		expect(
 			(await edit([{ lineId: '#1111', remove: true }])).details,
 		).toMatchObject({ ok: false })
+
+		// 想删一场却从隔壁抄了几句来顶：抄来的不重复写，这一场就没了。
+		const extra = 'scene 重演\nsource p0002-p0003\n\n: 丙。 #3333\n'
+		for (const change of [
+			{ mode: 'remove_scene' as const },
+			{
+				mode: 'replace_scene' as const,
+				source: 'scene 前\nsource p0002-p0003\n\n: 甲。 #1111\n',
+			},
+		]) {
+			await save('0000000c', extra)
+			expect((await readChapterScripts(p, ref)).scenes).toHaveLength(2)
+			await tool.execute('drop', { chapterId, sceneId: '0000000c', ...change })
+			expect(
+				(await readChapterScripts(p, ref)).scenes.map((s) => s.source),
+			).toEqual(['scene 前\nsource p0001-p0003\n\n: 甲。 #1111\n'])
+		}
 	}))

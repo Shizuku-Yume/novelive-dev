@@ -150,7 +150,16 @@ export interface EditableScene {
 	removed?: string[]
 }
 
-const hasText = (source: string) =>
+/** 句子编号 → 去掉首尾空白的整行。 */
+export const lineIds = (source: string) =>
+	new Map(
+		source.split('\n').flatMap((line): [string, string][] => {
+			const id = LINE_ID_SUFFIX_RE.exec(line.trimEnd())?.[1]
+			return id ? [[id, line.trim()]] : []
+		}),
+	)
+
+export const hasText = (source: string) =>
 	parseScript(source).scenes.some((scene) =>
 		scene.lines.some((line) => line.type === 'text'),
 	)

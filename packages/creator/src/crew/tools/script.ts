@@ -35,7 +35,9 @@ import { takePage } from './page'
 import {
 	type EditableScene,
 	editChapterLines,
+	hasText,
 	lineEditFields,
+	lineIds,
 } from './script-edit'
 
 const assetRefs = (source: string) =>
@@ -623,7 +625,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 	const editSceneParams = obj({
 		chapterId: str({ minLength: 1 }),
 		sceneId: str({ minLength: 1 }),
-		mode: oneOf(['replace_lines', 'replace_scene']),
+		mode: oneOf(['replace_lines', 'replace_scene', 'remove_scene']),
 		edits: opt(arr(editOperationSchema)),
 		source: opt(str({ minLength: 1 })),
 		summary: opt(str()),
@@ -636,7 +638,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		name: 'edit_scene',
 		label: '编辑剧本场景',
 		description:
-			'精确按句（保留 #xxxx 稳定句号）或整场替换修改章节的 .nvs 剧本。自动校验语法并记录改动前后。',
+			'改章节的 .nvs 剧本：replace_lines 按句改（保留 #xxxx 句号），replace_scene 整场换掉，remove_scene 整场删掉（如重复的场次，不用填内容）。自动校验语法并记录改动前后。',
 		parameters: editSceneParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -670,9 +672,40 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				)
 				// 删空的场并进了相邻的场时，写的是相邻那一场。
 				let into: EditableScene | undefined
-				if (params.mode === 'replace_lines') {
+				if (params.mode === 'replace_scene' && params.source) {
+					// 句子编号在一章里是唯一的：从别的场照抄来的句子不再写一遍。
+					const taken = new Map(
+						current.scenes
+							.filter((s) => s.sceneId !== params.sceneId)
+							.flatMap((s) => [...lineIds(s.source)]),
+					)
+					const source = params.source
+						.split('\n')
+						.flatMap((line) => {
+							const [id] = [...lineIds(line).keys()]
+							const other = id && taken.get(id)
+							if (!other) return [line]
+							const text = line.replace(/\s+#[0-9a-f]{4}\s*$/, '')
+							return other.startsWith(text) ? [] : [text]
+						})
+						.join('\n')
+					params = hasText(source)
+						? { ...params, source }
+						: { ...params, mode: 'remove_scene' }
+				}
+				if (params.mode === 'remove_scene')
+					params = {
+						...params,
+						edits: [...lineIds(chapterScene?.source ?? '').keys()].map(
+							(lineId) => ({ lineId, remove: true }),
+						),
+					}
+				if (params.mode !== 'replace_scene') {
 					if (!params.edits || params.edits.length === 0) {
-						const msg = '按句修改模式必须提供至少一条修改指令。'
+						const msg =
+							params.mode === 'remove_scene'
+								? `本章没有场景「${params.sceneId}」，请先读取最新剧本。`
+								: '按句修改模式必须提供至少一条修改指令。'
 						return errorResult(msg, {
 							ok: false,
 							chapterId: params.chapterId,
