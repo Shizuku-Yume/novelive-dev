@@ -31,6 +31,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Background production waits several minutes for a model service to come back instead of stopping after one.
 - A chapter no longer opens on a black screen when the director forgets the first background.
 - Dialogue lines no longer carry an extra pair of quotation marks.
+- Signs, letters and captions now sit on a soft band across the picture instead of in a gray box.
+- Someone who changed clothes no longer opens the next scene in the old outfit; the director is asked to look again.
+- Editing the story bible, the outline or a title while characters are being approved no longer asks you to approve the art style again.
+- Each outfit waiting for approval names the character and look, with a full-length picture.
+- A short book with a single chapter is named after the work. Renaming the work renames the series, volume and chapter that shared its name.
 - Characters no longer go missing from a scene because the director forgot to request their portrait.
 - Expressions that were waiting for a portrait are drawn once it is ready, instead of staying as gray placeholders.
 - You can ask to fill in only the missing pictures. Finished ones stay as they are.
@@ -176,6 +181,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 后台制作遇到模型服务中断，会多等几分钟再接着做，不再断一分钟就停下。
 - 导演漏写开场背景时，章节不再以黑屏开头。
 - 台词外面不再多套一层引号。
+- 招牌、信件和字幕改成横贯画面的柔和暗带，不再是一块灰框。
+- 换过装的人不会在下一场一开场又穿回旧衣服；出现这种情况时会请导演再看一眼。
+- 定人物造型期间改设定、目录或标题，不会再让你重新确认一遍画风。
+- 等待确认的每套造型都写明是谁的哪一套，并配全身图。
+- 只有一章的短篇用作品名当章名；改作品名时，与它同名的系列、卷和章一起改。
 - 导演漏要某个人物的立绘时会自动补上，人物不再从画面里消失。
 - 等着立绘的表情，立绘一画好就会接着画，不再一直是灰色占位图。
 - 可以只补缺的图，画好的一张不动。

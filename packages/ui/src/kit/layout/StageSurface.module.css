@@ -26,9 +26,17 @@
 
 .surface :global(.nl-player-caption) {
 	align-self: center;
-	padding: var(--space-6);
-	border-radius: var(--radius-inset);
-	background: var(--veil-90);
+	width: 100%;
+	padding: var(--space-6) 17%;
+	/* 横贯画面的一道暗带，两端化进画面，不像弹出来的卡片。 */
+	background: linear-gradient(
+		to right,
+		transparent,
+		var(--stage-scrim) 28% 72%,
+		transparent
+	);
+	color: var(--stage-text);
+	text-align: center;
 }
 
 .surface[data-ui-hidden="true"] :global(.nl-player-overlay) {
@@ -110,7 +118,10 @@
 
 /* 字幕卡仍随阅读字号等比缩放。 */
 .surface :global(.nl-player-caption) :global(.nl-text-viewport) {
+	width: 100%;
 	font-size: calc(var(--player-font-size) * 1.2);
+	letter-spacing: 0.06em;
+	text-shadow: 0 1px 3px var(--stage-scrim);
 }
 
 .surface

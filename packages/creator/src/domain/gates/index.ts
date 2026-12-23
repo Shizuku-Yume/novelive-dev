@@ -28,6 +28,10 @@ export type Gate = {
 }
 const selectGate = `SELECT gate_id AS gateId,work_id AS workId,scope_kind AS scopeKind,scope_id AS scopeId,step_id AS stepId,
  execution_id AS executionId,plan_revision AS planRevision,input_ref AS inputRef,status FROM workflow_gate`
+/** 目录与视觉逐项核对各自的内容；作品版本号改个书名、补条设定都会涨，不能拿来作废已定的几项。 */
+export const tracksParts = ({ stepId }: Pick<Gate, 'stepId'>) =>
+	stepId === 'outline' || stepId === 'first_chapter_visual'
+
 export function currentGate(
 	project: DomainProject,
 	workId: string,
@@ -182,7 +186,8 @@ export function ensureGate(
 	if (
 		active &&
 		active.planRevision === planRevision &&
-		isDeepStrictEqual(JSON.parse(active.inputRef), scope)
+		(tracksParts(active) ||
+			isDeepStrictEqual(JSON.parse(active.inputRef), scope))
 	)
 		return active
 	const gateId = randomUUID()

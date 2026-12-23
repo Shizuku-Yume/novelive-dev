@@ -655,6 +655,21 @@ it.each([
 	},
 )
 
+it('画风定下后改设定或目录让作品版本变了，接着审造型，不重新追问画风', async () => {
+	await replayScenario(async (h, p) => {
+		const styleRef = await decideStyle(h, p)
+		p.store.bumpWorkRevision(workId)
+		await outfits(p, styleRef, [
+			'rin/coat/neutral',
+			'rin/skirt/neutral',
+			'yuki/coat/neutral',
+		])
+		await h.call('crew.resume', { workId })
+		await h.idle()
+		expect((await h.item()).decisionRef.decisionKind).toBe('choose_outfit')
+	})
+})
+
 it('B04：等画风时关掉人工确认，继续采用并生产，不沿用旧提案', async () => {
 	await replayScenario(async (h, p) => {
 		const old = await styleGate(h, p)

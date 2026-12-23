@@ -115,6 +115,7 @@ export function create(
 		seriesId: requestId,
 		folder,
 		title: d.ownership === 'new' ? d.series.trim() : d.title.trim(),
+		...(d.title.trim() ? { workTitle: d.title.trim() } : {}),
 		language: d.language,
 		creation: {
 			adaptation: d.adaptation,

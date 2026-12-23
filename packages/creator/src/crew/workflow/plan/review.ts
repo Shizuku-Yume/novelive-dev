@@ -28,6 +28,7 @@ import {
 	retireStartedProposals,
 	supersedeGate,
 	syncGate,
+	tracksParts,
 } from '../../../domain/gates'
 import { illustrationSources } from '../../../domain/illustrations'
 import { adaptationChapters, outlineRevision } from '../../../domain/outline'
@@ -102,7 +103,9 @@ function resultForVisual(
 	return {
 		kind: style ? 'style' : 'outfit',
 		manual,
-		label: style ? '首章视觉与画风定调' : '主要角色造型',
+		label: style
+			? '首章视觉与画风定调'
+			: workAssetLabel(project, asset.workId, `${characterId}/${outfitId}`),
 		summary: flagged
 			? '监修对这些候选仍有意见，已附在图旁。可以直接选用一张，也可以退回重画。'
 			: style
@@ -516,7 +519,7 @@ export function gateMatches(project: DomainProject, gate: Gate) {
 		)
 	}
 	if (gate.scopeKind === 'chapter') return chapter?.revision === scope.revision
-	if (work.revision !== scope.revision) return false
+	if (!tracksParts(gate) && work.revision !== scope.revision) return false
 	const parts = gateParts(project, gate)
 	return parts.every((p) => {
 		if (p.kind === 'outline')

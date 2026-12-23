@@ -421,6 +421,7 @@ function Proposal({
 						{part && (
 							<CandidatePicks
 								candidates={part.candidates}
+								cast={part.kind === 'outfit'}
 								value={candidateId}
 								pick={busy ? undefined : pick}
 							/>

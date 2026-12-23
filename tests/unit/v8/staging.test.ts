@@ -1,6 +1,9 @@
 import { parseScript } from '@novelive/format/script'
 import { expect, it } from 'vitest'
-import { stagingDoubts } from '../../../packages/creator/src/crew/tools/art/staging'
+import {
+	revertedOutfits,
+	stagingDoubts,
+} from '../../../packages/creator/src/crew/tools/art/staging'
 
 const scene = (body: string) =>
 	parseScript(`scene 殿上\nsource p0001-p0002\n${body}\n`).scenes[0]
@@ -28,4 +31,17 @@ it('死人站在台上、说话的人没上台、忘了退场，各有提醒；�
 			new Set(['king', 'elder']),
 		),
 	).toEqual([])
+})
+
+it('换过装的人下一场一开场又穿回旧衣服时提醒，场内换装和接着穿不提醒', () => {
+	const wear = (outfit: string) =>
+		scene(`@show guest/${outfit}/neutral left\nguest: 走吧。`)
+	const undressed = scene(
+		'@show guest/coat/neutral left\nguest: 脱了吧。\n@show guest/shirt/neutral left\nguest: 好了。',
+	)
+	expect(revertedOutfits([undressed, wear('coat')])).toEqual([
+		{ doubt: 'reverted', id: 'guest', title: '殿上' },
+	])
+	expect(revertedOutfits([undressed, wear('shirt')])).toEqual([])
+	expect(revertedOutfits([wear('coat'), undressed])).toEqual([])
 })

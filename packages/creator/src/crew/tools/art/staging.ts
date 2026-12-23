@@ -10,6 +10,8 @@ const advice = {
 	unseen:
 		'有好几句台词，却没有上台。给他登记立绘并 show 出来；只闻其声的不用改。',
 	idle: '从上一场留在台上，没有台词也没有动作。剧情里已经离开的，在开头补一条 hide；还在场就不用改。',
+	reverted:
+		'一开场又换回了先前的衣服，可上一场结尾已经换掉了。剧情里没有换回去的话，这一场接着穿上一场的造型。',
 	mute: '站在台上却一句没说。对照剧本：他此刻已经死了、走了或只是被提到，就不要上台，让在场说话的人上，没有合适的人就只留背景；真的在场就不用改。',
 }
 type Doubt = keyof typeof advice
@@ -56,6 +58,30 @@ export function stagingDoubts(
 			return directed.has(id) ? [] : { doubt: 'idle' as const, id }
 		}),
 	]
+}
+
+/** 换过装的人在后面某场一开场又穿回旧衣服，多半是照默认造型写的。 */
+export function revertedOutfits(scenes: readonly Scene[]) {
+	const worn = new Map<string, string[]>()
+	return scenes.flatMap((scene) => {
+		const seen = new Set<string>()
+		return scene.lines.flatMap((line) => {
+			if (
+				line.type !== 'action' ||
+				(line.name !== 'show' && line.name !== 'face')
+			)
+				return []
+			const [id, outfit] = String(line.args.asset).split('/')
+			const before = worn.get(id) ?? []
+			const opening = !seen.has(id)
+			seen.add(id)
+			if (!outfit || before.at(-1) === outfit) return []
+			worn.set(id, [...before, outfit])
+			return opening && before.includes(outfit)
+				? [{ doubt: 'reverted' as const, id, title: scene.title }]
+				: []
+		})
+	})
 }
 
 const nameIn = (
@@ -113,11 +139,13 @@ export async function chapterStagingReview(
 		),
 	]
 	const heard = new Set(scenes.flatMap(speakersOf))
+	const reverted = revertedOutfits(scenes)
 	const found = scenes.flatMap((scene, i) =>
 		stagingDoubts(scene, castAfter(scenes.slice(0, i + 1), assets), heard).map(
 			(d) => ({ ...d, title: scene.title }),
 		),
 	)
+	found.push(...reverted)
 	return [
 		...Map.groupBy(found, ({ doubt, id }) => `${doubt} ${id}`).values(),
 	].map((same) => {

@@ -35,7 +35,10 @@ export function CandidatePicks({
 	candidates,
 	value,
 	pick,
+	cast,
 }: {
+	/** 立绘竖着摆全身，其余按横幅画面。 */
+	cast: boolean
 	candidates: readonly { candidateId: string; cachePath?: string | null }[]
 	value?: string
 	pick?: (candidateId: string) => void
@@ -47,7 +50,8 @@ export function CandidatePicks({
 				const label = t('候选 {{n}}', { n: i + 1 })
 				return (
 					<ZoomTile
-						variant="thumb"
+						variant={cast ? 'look' : 'scene'}
+						fit={cast ? 'contain' : undefined}
 						key={candidateId}
 						src={cachePath ? imageUrl(cachePath) : undefined}
 						caption={label}

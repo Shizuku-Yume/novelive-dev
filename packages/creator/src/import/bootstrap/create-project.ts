@@ -23,6 +23,7 @@ import {
 	combineStructures,
 	fileStem,
 	folderName,
+	nameLoneParts,
 	parseOneSource,
 } from './sources'
 import {
@@ -151,6 +152,7 @@ async function importProject(
 	const primaryFormat = parsedSources[0].format
 	const { structure, volumeOffsets, chapterOffsets } =
 		combineStructures(parsedSources)
+	nameLoneParts(structure, (options.workTitle ?? options.title).trim())
 	const creation = creationPlan(options)
 	if (options.join) {
 		try {

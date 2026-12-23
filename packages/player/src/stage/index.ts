@@ -366,6 +366,7 @@ export async function mountPlayerStage(
 					millisecondsPerCharacter: textSpeed,
 					auto,
 					continueImmediately: auto && text.kind !== 'caption',
+					minimumLines: text.kind === 'caption' ? 1 : 3,
 					skip,
 					get autoSpeedMultiplier() {
 						return (
