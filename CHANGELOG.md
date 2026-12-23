@@ -16,6 +16,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Characters generated in **Enter the story** now have facial expressions.
 - Small text edits are highlighted inline in the conversation. Completed approvals are shown in a compact form.
 - The library fits more works on screen: single-volume works no longer repeat the series title.
+- Expression thumbnails in the story bible are cropped to the face.
 
 #### Fixed
 
@@ -32,6 +33,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - **进入故事**中临时生成的角色支持表情变化。
 - 对话中的小幅文字修改会直接标出改动位置，已处理的确认卡改为精简显示。
 - 书库每屏显示更多作品，单卷作品不再重复显示系列标题。
+- 设定集的表情缩略图改为显示头部特写。
 
 #### 修复
 
