@@ -611,6 +611,12 @@
 	gap: var(--space-px-6);
 }
 
+.writing span {
+	margin-left: var(--space-px-6);
+	font-size: var(--text-13);
+	font-variant-numeric: tabular-nums;
+}
+
 .writing i {
 	width: var(--space-px-5);
 	height: var(--space-px-5);

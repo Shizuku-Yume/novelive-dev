@@ -13,6 +13,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Any project with published chapters now has **Enter the story**. Pick a character from the book, or write your own, then choose the scene to start from.
 - The original plays first, told through your character's eyes. When it is your turn, keep the original line or say and do something else. You can also cut in at any moment.
 - Once you leave the original, the model plays everyone else and the world. It keeps track of the time and place, who is present, what each person thinks of you, what you carry and what has happened.
+- If the model goes quiet while writing, you can see how long it has been and have it write again from where it stopped.
 - Go back to any line and take another path. The storyline you left is kept, and you can return to it later.
 - Select **Paint this moment** to have the current moment drawn with your characters' own portraits. The picture stays with that line in the storyline.
 - It uses the writer's model and your existing artwork, so there is nothing extra to set up.
@@ -152,6 +153,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 有已发布章节的工程都多了**进入故事**。选一个书里的人物，或者自己写一个，再挑从哪一场开始。
 - 先照原作播放，用你扮演的人的眼睛看。轮到你时，可以照原作说，也可以说别的、做别的；中途随时能插话。
 - 和原作岔开后，模型来演其他所有人和这个世界，并记得时间地点、谁在场、每个人怎么看你、你带着什么、发生过什么。
+- 模型写到一半没了动静时，会显示已经等了多久，也可以让它从停下的地方重新写。
 - 可以回到任意一句，另走一条。原来那条会留着，以后还能接着走。
 - 点**画下这一幕**，照人物已定稿的立绘把眼前这一刻画下来。画会留在这条故事线的那一句上。
 - 用的是编剧的模型和已有的画面，不用另外配置。

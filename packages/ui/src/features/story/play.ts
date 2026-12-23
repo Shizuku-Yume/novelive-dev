@@ -157,7 +157,10 @@ export class Play {
 		}
 	}
 
+	/** 出错了，或者等不下去了：接着已经演出来的重新写。 */
 	retry() {
+		this.request?.cancel()
+		this.request = undefined
 		this.error = undefined
 		if (this.diverged) void this.ask()
 		else void this.advance()

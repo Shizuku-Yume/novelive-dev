@@ -29,6 +29,43 @@ type Stage = Awaited<ReturnType<typeof mountStage>>
 const charsPerSecond = 42
 const selfKey = 'novelive.story.self'
 
+const quietSeconds = 8
+const resendSeconds = 30
+
+/** 模型正在写；久了说清楚等了多久，还可以不等、重新写。 */
+function Writing({ onResend }: { onResend?: () => void }) {
+	const { t } = useTranslation('story')
+	const [seconds, setSeconds] = useState(0)
+	useEffect(() => {
+		const timer = setInterval(() => setSeconds((n) => n + 1), 1000)
+		return () => clearInterval(timer)
+	}, [])
+	return (
+		<div className={s.writing} role="status" aria-label={t('正在写')}>
+			<i />
+			<i />
+			<i />
+			{seconds >= quietSeconds && (
+				<span>
+					{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+				</span>
+			)}
+			{onResend && seconds >= resendSeconds && (
+				<Button
+					size="sm"
+					onClick={(event) => {
+						event.stopPropagation()
+						setSeconds(0)
+						onResend()
+					}}
+				>
+					{t('重新写')}
+				</Button>
+			)}
+		</div>
+	)
+}
+
 /** 打字：逐字显出；点一下先补全。 */
 function useTyped(text: string, key: unknown) {
 	const [shown, show] = useState({ key, count: 0 })
@@ -447,11 +484,9 @@ export function PlayView({
 				>
 					<strong>{!play?.waiting && beat?.name}</strong>
 					{!play || play.waiting ? (
-						<p className={s.writing} role="status" aria-label={t('正在写')}>
-							<i />
-							<i />
-							<i />
-						</p>
+						<Writing
+							onResend={play?.diverged ? () => play.retry() : undefined}
+						/>
 					) : (
 						<p>
 							{typed.visible}
