@@ -185,8 +185,23 @@ export function mergeDraftScenes(
 const sourceSlip = (paragraphs: number) =>
 	Math.min(8, Math.floor(paragraphs / 25))
 
+const lettersOf = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '')
+
+/** 章名由播放器在开章时显示，旁白不再念一遍。 */
+function withoutSpokenTitle(scene: string, title: string) {
+	const lines = scene.split('\n')
+	const spoken = lines.filter(
+		(line, i) => i > 1 && line.trim() && !line.trim().startsWith('@'),
+	)
+	return spoken.length > 1 &&
+		/^\s*[:：]/.test(spoken[0]) &&
+		lettersOf(spoken[0]) === lettersOf(title)
+		? lines.filter((line) => line !== spoken[0]).join('\n')
+		: scene
+}
+
 const letterPairs = (text: string) => {
-	const letters = text.replace(/[^\p{L}\p{N}]/gu, '')
+	const letters = lettersOf(text)
 	return new Set(
 		Array.from(letters.slice(1), (letter, i) => letters[i] + letter),
 	)
@@ -908,6 +923,17 @@ export function createWriterChapterDraftHook(
 						)
 					: undefined
 			if (aligned) scenes = aligned.scenes
+			if (!options.sceneId && scenes.length)
+				scenes = [
+					withoutSpokenTitle(
+						scenes[0],
+						options.project.store.getChapter(
+							options.ref.workId,
+							options.ref.chapterId,
+						)?.title ?? '',
+					),
+					...scenes.slice(1),
+				]
 			const missing = aligned?.missing ?? []
 			errors.push(...missing.map((range) => `原文 ${range} 没有写到。`))
 			const failing = new Set<number>()

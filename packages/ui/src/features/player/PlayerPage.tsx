@@ -40,7 +40,9 @@ import {
 	useState,
 } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { splitChapterTitle } from '../../format/chapter'
 import { useSessions } from '../sessions'
+import { ChapterTitle } from './ChapterTitle'
 import type { PlayerControlsController } from './controls/controller'
 import {
 	minimalControlsController,
@@ -1179,6 +1181,12 @@ function Playback({
 			/>
 			{loading && !loaded && (
 				<span className="play-enter-veil-loading">{t('正在载入章节…')}</span>
+			)}
+			{loaded && currentChapterTitle && !loaded.restore && !loaded.start && (
+				<ChapterTitle
+					key={loaded.chapterId}
+					{...splitChapterTitle(currentChapterTitle)}
+				/>
 			)}
 			{loaded?.mode === 'reread' && !overlayActive && (
 				<div className="play-reread-badge" aria-hidden="true">
