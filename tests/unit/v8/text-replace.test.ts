@@ -63,12 +63,23 @@ it('改名换掉台词、显示名和设定，不碰编号、别名与原名，�
 			role: 'producer',
 			sessionId: session.sessionId,
 		})
-		// 译名并到已有的人身上：旧写法记成别名，编剧对得上原文。
+		// 译名并到已有的人身上：旧写法记成别名和术语，没写的章节也照办。
+		p.database
+			.prepare(
+				'INSERT INTO source_paragraph (work_id,chapter_id,paragraph_id,text) VALUES (?,?,?,?)',
+			)
+			.run(workId, 'later', 'p0001', '蕾姆推开门。')
 		await tool.execute('unify', { find: '蕾姆', replace: '雷姆' })
 		expect((await p.read(file)).entries[0]).toMatchObject({
 			name: '雷姆',
 			aliases: ['Rem', '蕾姆'],
 		})
+		expect(
+			(await p.read(projectFiles.glossary({ level: 'work', workId, volumeId })))
+				.entries,
+		).toContainEqual(
+			expect.objectContaining({ original: '蕾姆', written: '雷姆' }),
+		)
 		const before = { chapterId, sceneId, lineId: '#2222' }
 		await tool.execute('hide', { find: '雷姆', replace: '女仆', before })
 		expect((await p.readFile(path)).toString()).toBe(

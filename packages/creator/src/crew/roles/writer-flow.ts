@@ -100,6 +100,8 @@ export interface CreateWriterChapterDraftHookOptions {
 	paragraphIds?: readonly string[]
 	/** 与 paragraphIds 一一对应，用来核对出处标签和正文是否一致。 */
 	paragraphTexts?: readonly string[]
+	/** 附给编剧看的上一章末尾，开头整场照抄它时丢掉。 */
+	context?: string
 	sceneId?: string
 	trial?: boolean
 	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
@@ -207,6 +209,29 @@ const letterPairs = (text: string) => {
 	)
 }
 
+const alike = (line: ReadonlySet<string>, pairs: ReadonlySet<string>) => {
+	let shared = 0
+	for (const pair of pairs) if (line.has(pair)) shared += 1
+	return shared * 2 >= pairs.size
+}
+
+/** 开头几场把上一章的结尾又演了一遍，丢掉。 */
+export function withoutReplay(scenes: readonly string[], context: string) {
+	const spoken = (text: string) =>
+		text
+			.split('\n')
+			.filter((line) => !/^\s*(?:@|scene\s|source\s)/.test(line))
+			.map(letterPairs)
+			.filter((pairs) => pairs.size >= 4)
+	const played = spoken(context)
+	const fresh = scenes.findIndex((scene) => {
+		const lines = spoken(scene)
+		const again = lines.filter((line) => played.some((old) => alike(old, line)))
+		return lines.length < 3 || again.length * 5 < lines.length * 3
+	})
+	return fresh > 0 ? scenes.slice(fresh) : [...scenes]
+}
+
 /** 出处标少了、正文其实写到了哪一段：逐段找相近的句子，过半都在就算写过。 */
 function writtenUntil(
 	scene: string,
@@ -220,11 +245,7 @@ function writtenUntil(
 		const pairs = letterPairs(texts[i] ?? '')
 		if (pairs.size < 4) continue
 		total += 1
-		const written = lines.some((line) => {
-			let shared = 0
-			for (const pair of pairs) if (line.has(pair)) shared += 1
-			return shared * 2 >= pairs.size
-		})
+		const written = lines.some((line) => alike(line, pairs))
 		if (!written) continue
 		seen += 1
 		if (seen * 2 >= total) until = i
@@ -256,7 +277,9 @@ export function alignDraftSources(
 	const missing: string[] = []
 	const label = (from: number, to: number) =>
 		`${paragraphIds[from]}-${paragraphIds[to]}`
-	if (ranges[0].from > slip) missing.push(label(0, ranges[0].from - 1))
+	const lead = ranges[0].from - 1
+	if (lead >= slip && lead - writtenUntil(scenes[0], texts, 0, lead) > slip)
+		missing.push(label(0, lead))
 	else ranges[0].from = 0
 	for (const [i, row] of ranges.entries()) {
 		const end = (ranges[i + 1]?.from ?? paragraphIds.length) - 1
@@ -633,7 +656,7 @@ export async function buildWriterDraftContext(
 		? await readPreviousTailLines(
 				project,
 				{ workId, volumeId, chapterId: prevChapterId },
-				options.prevTailLines ?? 20,
+				options.prevTailLines ?? 8,
 			)
 		: []
 
@@ -841,7 +864,7 @@ function formatDraft(
 		!explicit.has('bible') && bible,
 		!explicit.has('context') &&
 			context &&
-			`### 上一章（${prevChapterId}）末尾衔接\n${context}`,
+			`### 上一章（${prevChapterId}）末尾\n已经演过，只用来接上语气和状态，不要再写一遍。本章从下面的原文第一段写起。\n${context}`,
 		!explicit.has('source') &&
 			source &&
 			`### 本章原文段落（纯净正文，不含附注）\n${source}`,
@@ -916,6 +939,8 @@ export function createWriterChapterDraftHook(
 			if (held && options.paragraphIds?.length)
 				scenes = mergeDraftScenes(held, scenes, options.paragraphIds)
 			held = undefined
+			if (!options.sceneId && options.context)
+				scenes = withoutReplay(scenes, options.context)
 			const aligned =
 				!options.sceneId && options.paragraphIds?.length
 					? alignDraftSources(

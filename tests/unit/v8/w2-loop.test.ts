@@ -2059,7 +2059,7 @@ it('G3 / 20：调序只列实际使用旧前章的衔接，已发布剧本及章
 			const queue = await start(h)
 			expect(queue.entries.find((e) => e.workId === workId)?.state).toBe('done')
 			expect(
-				h.requests.some((raw) => raw.includes('上一章（ch-1）末尾衔接')),
+				h.requests.some((raw) => raw.includes('上一章（ch-1）末尾')),
 			).toBe(true)
 			const old = await h.call('workflow.outline.get', { workId })
 			const order = [chapterId, 'ch-2']

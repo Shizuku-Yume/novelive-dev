@@ -225,6 +225,7 @@ export async function prepareWriterExecution(
 		sceneId,
 		paragraphIds: draft.chapterParagraphIds ?? draft.paragraphIds,
 		paragraphTexts: draft.paragraphTexts,
+		context: draft.context,
 		trial: request.preview && !request.instruction,
 		onInvalid: (errors) => {
 			issues = errors

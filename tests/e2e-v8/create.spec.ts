@@ -266,7 +266,7 @@ test('C03/C04 S11 · 按卷、顺位、共用角色与工程定位', async () =>
 		await page.getByRole('button', { name: /系列总览 ·/ }).click()
 		await expect(page.getByText('共用角色', { exact: true })).toBeVisible()
 		expect(view.totals).toMatchObject({ works: 2, volumes: 2 })
-		await expect(page.getByText('暂无共用角色')).toBeVisible()
+		await expect(page.getByText('还没有角色设定')).toBeVisible()
 		let workOrder = 0
 		for (const volume of view.volumes) {
 			for (const work of volume.works) {
@@ -285,7 +285,7 @@ test('C03/C04 S11 · 按卷、顺位、共用角色与工程定位', async () =>
 		await page.getByText('加入已有系列', { exact: true }).click()
 		const dialog = page.getByRole('dialog')
 		await expect(dialog).toContainText('第二卷 海港灯影')
-		await expect(dialog).toContainText('暂无共用角色')
+		await expect(dialog).toContainText('还没有角色设定')
 		await expect(dialog.getByRole('button', { name: '搜索' })).toHaveCount(0)
 		await shot('import-series')
 		await pick([root], () => dialog.getByText('选择已有工程').click())

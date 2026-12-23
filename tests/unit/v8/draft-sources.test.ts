@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
 	alignDraftSources,
 	mergeDraftScenes,
+	withoutReplay,
 } from '../../../packages/creator/src/crew/roles/writer-flow'
 
 const ids = Array.from(
@@ -50,4 +51,23 @@ it('出处标短了但正文写到了后面时只改标签，不要求补写重�
 		'source p0001-p0060',
 		'source p0061-p0100',
 	])
+})
+
+it('开头把上一章结尾又演一遍的场丢掉，原文从头算起，不要求补写', () => {
+	const old = [
+		'世界正在火里走向终结。',
+		'我只剩下这个容身之处了。',
+		'此后她每天都在为此赎罪。',
+	]
+	const texts = ids.map((id) => `${id}的旁白，写着${id}。`)
+	const replay = `scene 重复\nsource p0001-p0013\n\n${old.map((t) => `: ${t}`).join('\n')}\n`
+	const opening = `scene 客房\nsource p0014-p0100\n\n${texts.map((t) => `: ${t}`).join('\n')}\n`
+	const kept = withoutReplay(
+		[replay, opening],
+		old.map((t) => `: ${t} #aaaa`).join('\n'),
+	)
+	expect(kept).toEqual([opening])
+	const aligned = alignDraftSources(kept, ids, texts)
+	expect(aligned?.missing).toEqual([])
+	expect(sources(aligned?.scenes ?? [])).toEqual(['source p0001-p0100'])
 })

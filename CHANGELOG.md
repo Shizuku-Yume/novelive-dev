@@ -63,6 +63,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Starting a new project opens its studio right away.
 - A sequel added to an existing series now starts with everything the earlier volumes established: characters, places, translated names, art style, and the portraits and backgrounds in use. The crew also gets a summary of the story so far. Previously a new volume started from scratch and redrew everyone.
+- Unifying a name or term is now remembered: chapters written later use the new spelling too, even when the source text keeps the old one.
 - A book without volumes is named after the work instead of "Main text".
 - Novels in another language get proper names in your target language. The original names are kept as aliases.
 - Title pages, copyright pages, blurbs and afterwords are marked as reference only. They stay in the chapter list, and one click brings them back.
@@ -173,6 +174,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### 导入新书
 
 - 加入已有系列的续作会带上前面各卷的人物、地点、译名、画风，以及正在用的立绘和背景，制作组也会拿到前情摘要。以前新的一卷从零开始，每个人都要重画。
+- 统一过的人名和用词会记进术语表，之后写的章节也照新写法，原文里还是旧写法也不怕。
 - 没有分卷的书，卷名直接用作品名，不再叫“正文”。
 - 新建作品后直接进入它的制作台。
 - 外文小说的人名、地名会按目标语言定好译名，原文名留作别名。

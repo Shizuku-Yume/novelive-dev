@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { arr, bool, obj, opt, str } from '@earendil-works/pi-schema'
 import { type ProjectScope, projectFiles } from '@novelive/format/model'
 import {
@@ -290,6 +291,45 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 						})
 					}
 			}
+			let remembered = false
+			// 原文里还是旧写法：记进术语表，之后写的章节也照新写法。
+			if (
+				params.bible !== false &&
+				!partial &&
+				replace &&
+				project.database
+					.prepare(
+						'SELECT text FROM source_paragraph WHERE work_id=? AND instr(text,?)>0',
+					)
+					.all(workId, find)
+					.some((row) => String(row.text).search(pattern) >= 0)
+			) {
+				const target = { volumeId, workId }
+				const { glossary } = await resolveInheritedBible(project, {
+					level: 'work',
+					...target,
+				})
+				const known = glossary.find((g) => g.original === find)
+				remembered = known?.written !== replace
+				if (remembered)
+					await applyManualBibleEdit(project, {
+						collection: 'glossary',
+						target,
+						entry: known
+							? { ...known, written: replace }
+							: {
+									id: `term_${randomBytes(4).toString('hex')}`,
+									status: 'confirmed',
+									original: find,
+									written: replace,
+									category: '统一写法',
+								},
+						actor: ctx.role,
+						sessionId: ctx.sessionId,
+						keepArt: true,
+						signal,
+					})
+			}
 			const details = {
 				find,
 				replace,
@@ -298,7 +338,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 				chapters,
 				entries,
 			}
-			if (!hits)
+			if (!hits && !entries.length && !remembered)
 				return {
 					content: [
 						{
@@ -311,6 +351,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 			const summary = [
 				...chapters.map((c) => `${c.title} ${c.count} 处`),
 				...(entries.length ? [`设定集 ${entries.length} 条`] : []),
+				...(remembered ? ['之后写的章节也照新写法'] : []),
 			].join('，')
 			const { proposal } = recordExecutedAction(project, {
 				workId,
