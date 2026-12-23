@@ -38,3 +38,7 @@
 - 14:20 第十七轮：新书《出关》8 分钟可玩；导演漏登记常态自动补、基准换上后占位表情转待画、repaint missingOnly 只补缺图。
 - 15:40 第十八轮：Re0 第一卷零点击 42 分钟 7 章；黑屏开场、台词引号、503 无渠道说明与后台耐心重连。实测模型：deepseek-v4.1-flash，不行就 claude-sonnet-5-6 high（所有者 15:35）。
 - 18:50 收尾：故事等待计时与「重新写」（ff22716f）；全量 e2e 在 9589e29e 110 过，之后仅改故事界面并单独复验；测试应用、临时目录、zz-real 已清，实测成书移到 ../Novelive-omp-artifacts/finished-books-2026-12-23。本轮结束，未发版。
+
+# 第二个 24 小时（所有者 2026-12-23 18:50 授权，到 12-24 18:50）
+
+规则同上；文字模型 claude-sonnet-5-6、思考量 medium。实测环境常驻 ../Novelive-omp-artifacts/lab：`. up.sh` 重启应用（服务 lab-xvfb、lab-app，端口 9333），`node do.mjs "<js>"` 驱动页面（page/call/go/shot/text），target 文件写 dev 或 AppImage 路径。

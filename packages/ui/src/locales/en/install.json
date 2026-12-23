@@ -51,6 +51,7 @@
 	"换了电脑，或者书库里少了作品？": "New computer, or works missing from the library?",
 	"打开工程文件夹": "Open project folder",
 	"这些作品已经在书库里": "These works are already in the library",
+	"已把 {{count}} 部作品放回书库": "{{count}} works are back in the library",
 	"已把 {{count}} 部作品放回书库_one": "{{count}} work is back in the library",
 	"已把 {{count}} 部作品放回书库_other": "{{count}} works are back in the library"
 }
