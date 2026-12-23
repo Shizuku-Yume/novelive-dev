@@ -119,6 +119,17 @@ it('改名换掉台词、显示名和设定，不碰编号、别名与原名，�
 		expect((await p.read(file)).entries[0]).toMatchObject({ name: '雷姆' })
 		await tool.execute('show', { find: '女仆', replace: '雷姆', before })
 		expect((await p.readFile(path)).toString()).toContain('\nrem: Remember')
+		// 改名再改回去，不留下只用过一次的名字。
+		await tool.execute('try', { find: '雷姆', replace: '小蓝' })
+		expect((await p.read(file)).entries[0]).toMatchObject({
+			name: '小蓝',
+			aliases: ['Rem', '蕾姆', '雷姆'],
+		})
+		await tool.execute('undo', { find: '小蓝', replace: '雷姆' })
+		expect((await p.read(file)).entries[0]).toMatchObject({
+			name: '雷姆',
+			aliases: ['Rem', '蕾姆'],
+		})
 		const played = await loadPlayerChapter(p.root, workId, p.root)
 		expect(played.speakerNames.rem).toBe('雷姆')
 	}))

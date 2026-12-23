@@ -235,6 +235,12 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					})
 			}
 			const entries: TextReplaceDetails['entries'] = []
+			const inSource = project.database
+				.prepare(
+					'SELECT text FROM source_paragraph WHERE work_id=? AND instr(text,?)>0',
+				)
+				.all(workId, find)
+				.some((row) => String(row.text).search(pattern) >= 0)
 			if (params.bible !== false && !partial) {
 				const target = { volumeId, workId }
 				const bible = await resolveInheritedBible(project, {
@@ -255,14 +261,17 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 							!next.aliases.includes(find)
 						if (same) next.aliases = [...next.aliases, find]
 						if (hits === start && !same) continue
-						// 旧名留作别名：原文里还是那样叫。
+						// 旧名留作别名：原文里还是那样叫。改回从前的名字时，中间用过的名字不留。
 						if (
 							'aliases' in next &&
 							'name' in entry &&
-							next.name !== entry.name &&
-							!next.aliases.includes(entry.name)
-						)
-							next.aliases = [...next.aliases, entry.name]
+							next.name !== entry.name
+						) {
+							const back = next.aliases.includes(next.name) && !inSource
+							next.aliases = next.aliases.filter((a) => a !== next.name)
+							if (!back && !next.aliases.includes(entry.name))
+								next.aliases.push(entry.name)
+						}
 						const level = bible.provenance[collection][entry.id]
 						const targetScope: ProjectScope =
 							level === 'series'
@@ -293,16 +302,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 			}
 			let remembered = false
 			// 原文里还是旧写法：记进术语表，之后写的章节也照新写法。
-			if (
-				!partial &&
-				replace &&
-				project.database
-					.prepare(
-						'SELECT text FROM source_paragraph WHERE work_id=? AND instr(text,?)>0',
-					)
-					.all(workId, find)
-					.some((row) => String(row.text).search(pattern) >= 0)
-			) {
+			if (!partial && replace && inSource) {
 				const target = { volumeId, workId }
 				const { glossary } = await resolveInheritedBible(project, {
 					level: 'work',
@@ -371,7 +371,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 				content: [
 					{
 						type: 'text',
-						text: `「${find}」已换成「${replace}」：${summary}。`,
+						text: `「${find}」已换成「${replace}」。实际改动（向创作者说明时以此为准）：${summary}。`,
 					},
 				],
 				details: { ...details, proposalId: proposal.proposalId },
