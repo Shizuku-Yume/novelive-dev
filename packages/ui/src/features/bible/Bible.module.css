@@ -76,6 +76,7 @@
 	gap: var(--space-6);
 }
 .facts {
+	container-type: inline-size;
 	flex: 1;
 	gap: 0;
 }

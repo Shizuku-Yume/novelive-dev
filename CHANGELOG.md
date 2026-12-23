@@ -48,6 +48,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Selecting a style by its name now works, not only by its picture.
 - A writer preset you select now applies everywhere: asking for a style tweak no longer drops its other settings, and the reviewer no longer changes your replacement rules back.
 - Stepping into the story remembers agreements from far earlier, and follows the style and replacement rules of your writer preset.
+- **Continue this work** no longer fails after the producer has reported something in between.
+- In a short window the studio and crew stay reachable in the sidebar, chapter titles are no longer cut off, and usage cards line up.
 - Ask for one small change to a picture, such as removing a hairpin or adding a lamp, and only that part changes.
 - When you change a character's clothes or hair color, the painter redraws every expression of that outfit.
 - You can ask the producer to add, split or merge scenes.
@@ -207,6 +209,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 新建作品时点画风的名字也能选中。
 - 选用的编剧预设处处生效：口头改一句文风不会丢掉预设里的其他设置，审稿也不会把替换规则换好的写法改回去。
 - 进入故事后，很早以前的约定也记得；文风和替换规则跟着编剧预设走。
+- 出错后制片又主动说过话时，「继续这次工作」照样能接着做。
+- 窗口较矮时侧边栏仍能进入制作台和制作组；章节名不再被截断，用量卡片排列整齐。
 - 只想改图上的一处（去掉簪子、桌上加盏灯）时，其余部分原样保留。
 - 改角色的衣服或发色时，画师会把这套造型的所有表情一起重画。
 - 可以让制片加一场、拆成两场或把两场合成一场。

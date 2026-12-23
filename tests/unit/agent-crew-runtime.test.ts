@@ -1696,6 +1696,18 @@ describe('agent-crew runtime layer', () => {
 			).rejects.toMatchObject({ code: 'auth_failed' })
 			const second = new ExecutionStore(project).interruptedTurn(sessionId)
 			expect(second).toBeDefined()
+			// 停下以后制片主动通报了一句，照样能接着原来那一轮。
+			await persistAgentMessage(
+				project,
+				sessionId,
+				{
+					...makePendingMessage(makeModel(), [
+						{ type: 'text', text: '资料还没核对完。' },
+					]),
+					stopReason: 'stop',
+				},
+				{ actor: 'assistant' },
+			)
 			const reopened = await reopenProject(root)
 			await expect(
 				new RoleSessionRuntime({ project: reopened }).runSession({
