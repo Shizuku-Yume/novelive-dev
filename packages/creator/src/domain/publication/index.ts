@@ -375,10 +375,10 @@ export async function publishChapter(
 						)
 					})
 				const error = compiled.diagnostics.find((d) => d.code.startsWith('E_'))
-				const problem = error
-					? `剧本第 ${error.line} 行：${error.message.replace(/。$/, '')}`
-					: missing.size
-						? `缺少画面：${[...missing].map((id) => workAssetLabel(project, workId, id)).join('、')}`
+				const problem = missing.size
+					? `缺少画面：${[...missing].map((id) => workAssetLabel(project, workId, id)).join('、')}`
+					: error
+						? `剧本第 ${error.line} 行：${error.message.replace(/。$/, '')}`
 						: '剧本没有正文'
 				return { ...unchanged(), problem }
 			}

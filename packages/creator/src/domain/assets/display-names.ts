@@ -202,7 +202,7 @@ export function actionKindDisplayLabel(actionKind: string): string {
 		case 'restage_chapter':
 			return '重排演出'
 		case 'art.desensitize':
-			return '画面降敏调整'
+			return '换画法重画'
 		case 'workflow.gate_approve':
 			return '制作进度确认'
 		case 'workflow.update_plan':

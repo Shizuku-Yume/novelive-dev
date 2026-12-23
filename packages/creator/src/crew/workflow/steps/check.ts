@@ -432,7 +432,7 @@ async function executeFirstChapterVisualStep(
 								? '主视觉结果已保留，请继续本地交付。'
 								: painted.retryExhausted
 									? '主视觉请求未能完成，请核对失败原因后继续。'
-									: '主视觉绘制触发内容安全策略拦截，需要确认降敏方案。')
+									: '主视觉没有通过图片服务的内容审核，新画法等你确认。')
 				if (painted.requestUncertain || painted.localDeliveryPending)
 					skipFailureRecord = true
 				break
@@ -481,7 +481,7 @@ async function executeFirstChapterVisualStep(
 				if (styleReady()) break
 				if (inspected.verdict === 'desensitize_proposal') {
 					lastFailureDetail =
-						inspected.feedback || '主视觉需要创作者确认降敏方案后再继续绘制。'
+						inspected.feedback || '主视觉的新画法等你确认后继续画。'
 					skipFailureRecord = true
 					break
 				}

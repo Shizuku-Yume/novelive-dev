@@ -254,7 +254,7 @@ const ERROR_ACTION_PRESENTATION: Record<
 	retry: { label: '重试', kind: 'primary' },
 	switch_model: { label: '更换模型', kind: 'secondary' },
 	open_settings: { label: '前往设置', kind: 'secondary' },
-	desensitize_confirm: { label: '确认降敏调整', kind: 'danger' },
+	desensitize_confirm: { label: '换画法重画', kind: 'primary' },
 }
 
 function toErrorCardActions(actions: RuntimeErrorAction[]): UiCardAction[] {

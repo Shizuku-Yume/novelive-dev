@@ -22,6 +22,7 @@ import {
 	saveReceipt,
 	scheduleDecision,
 	validateDecision,
+	visualSelection,
 	writeDecision,
 } from '../../domain/decisions'
 import { retireStartedProposals } from '../../domain/gates'
@@ -306,9 +307,20 @@ export const decisionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext>
 		capability: 'decisions',
 		register(registry, ctx) {
 			registry.register('session.proposal.resolve', async (input) =>
-				ctx.runWrapped(async () =>
-					resolve(ctx, await ctx.openProjectForWork(input.workId), input),
-				),
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					const proposal = project.store.getProposal(input.proposalId)
+					return resolve(
+						ctx,
+						project,
+						input.decision === 'approve' &&
+							!input.selection &&
+							proposal?.workId === input.workId &&
+							proposal.actionKind === 'art.desensitize'
+							? { ...input, selection: visualSelection(proposal) }
+							: input,
+					)
+				}),
 			)
 			registry.register('crew.decisions', async ({ workId, proposalIds }) =>
 				ctx.runWrapped(async () => {

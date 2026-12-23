@@ -1166,18 +1166,16 @@ for (const action of ['approve', 'retry', 'placeholder'] as const) {
 				const { item, binding } = await failure(h, assetId)
 				expect(binding.expectedRevision).toBe(0)
 				expect(p.store.getAsset(workId, assetId)).toBeFalsy()
-				const attempt = getAttempt(p, workId, binding.failedAttemptId)
 				if (action === 'approve') {
 					assert(
 						item.decisionRef?.decisionKind === 'change_visual',
 						'无正式图时也应能批准改画面',
 					)
-					const choice = bindDecision(item.decisionRef, {
-						assetId,
-						failedAttemptId: binding.failedAttemptId,
-						planRevision: attempt.input.planRevision,
-					})
-					const approved = await h.call('session.proposal.resolve', choice)
+					// 对话里的「同意」只说同意，针对哪次失败由提案自己记着。
+					const approved = await h.call(
+						'session.proposal.resolve',
+						bindDecision(item.decisionRef),
+					)
 					expect(approved.proposal.status).toBe('approved')
 					expect(p.store.getAsset(workId, assetId)?.metadata.description).toBe(
 						'调整为带灯笼的远景',

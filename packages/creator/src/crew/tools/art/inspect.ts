@@ -422,14 +422,14 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						groupId: version?.groupId,
 					})
 					const proposalId = randomUUID()
-					const title = `确认降敏调整「${workAssetLabel(ctx.project, ctx.workId, params.assetId)}」`
+					const title = `换个画法重画「${workAssetLabel(ctx.project, ctx.workId, params.assetId)}」`
 					const summary = sanitizeCardText(params.desensitizeProposal.reason)
 					const fields: UiCardField[] = [
 						{
 							label: '目标资产',
 							value: workAssetLabel(ctx.project, ctx.workId, params.assetId),
 						},
-						{ label: '降敏原因', value: summary },
+						{ label: '原因', value: summary },
 						{
 							label: '原视觉方案',
 							value: sanitizeCardText(
@@ -455,7 +455,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						actions: [
 							{
 								id: 'desensitize_confirm',
-								label: '确认降敏调整',
+								label: '换画法重画',
 								kind: 'danger',
 								actionType: 'desensitize_confirm',
 								payload: { proposalId, assetId: params.assetId },
@@ -531,7 +531,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						content: [
 							{
 								type: 'text',
-								text: `已生成降敏确认提案「${title}」（编号 ${proposal.proposalId}），等待创作者确认后执行。`,
+								text: `已提交换画法的方案「${title}」（编号 ${proposal.proposalId}），等待创作者确认后执行。`,
 							},
 						],
 						details: {
@@ -578,7 +578,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						status: 'pending_confirm',
 						title: sanitizeCardText(
 							details.proposalTitle ??
-								`确认降敏调整「${workAssetLabel(ctx.project, ctx.workId, details.assetId)}」`,
+								`换个画法重画「${workAssetLabel(ctx.project, ctx.workId, details.assetId)}」`,
 						),
 						summary: sanitizeCardText(
 							details.proposalSummary ?? details.feedback,
@@ -590,7 +590,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 									actions: [
 										{
 											id: 'desensitize_confirm',
-											label: '确认降敏调整',
+											label: '换画法重画',
 											kind: 'danger',
 											actionType: 'desensitize_confirm',
 											payload: {

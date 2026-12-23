@@ -361,8 +361,8 @@ export async function executeImage(
 						{
 							kind: 'asset_preview',
 							status: 'warning',
-							title: '需要降敏确认',
-							summary: `资产「${assetLabel}」触发内容合规拦截，已提交创作者确认提案。`,
+							title: '等你确认新画法',
+							summary: `资产「${assetLabel}」没有通过图片服务的内容审核，新画法等你确认。`,
 							assetIds: [task.assetId],
 						},
 						task.assetId,
@@ -574,8 +574,8 @@ export async function executeImage(
 						const policyCard: UiCard = {
 							kind: 'review',
 							status: 'rejected',
-							title: '需要降敏确认',
-							summary: `资产「${assetLabel}」触发内容合规审核，需创作者确认降敏调整方案：${safeFeedback}`,
+							title: '等你确认新画法',
+							summary: `资产「${assetLabel}」没有通过内容审核，新画法等你确认：${safeFeedback}`,
 							assetIds: [task.assetId],
 							candidateIds: [versionId],
 						}
