@@ -1,10 +1,12 @@
-import type { StoryStep } from '../../contract/story'
+import type { StoryBeat, StoryStep } from '../../contract/story'
 
 /** 台上能用的人：编号、正式名、眼下的称呼、可用表情。 */
 export interface StoryCast {
 	id: string
 	name: string
 	alias?: string
+	/** 设定里记过的其他叫法。 */
+	aliases?: readonly string[]
 	faces: readonly string[]
 	portrait: boolean
 }
@@ -24,7 +26,25 @@ type Motion = 'shake' | 'jump' | 'nod'
 /** 认得正式名、眼下的称呼和编号；都不是就当作没有立绘的路人。 */
 function find({ cast }: StoryVocabulary, label: string) {
 	const name = label.trim()
-	return cast.find((c) => c.id === name || c.name === name || c.alias === name)
+	return (
+		cast.find((c) => c.id === name || c.name === name || c.alias === name) ??
+		cast.find((c) => c.aliases?.includes(name))
+	)
+}
+
+/** 台词里报出名字以后，名牌和旁白都改用它：真名谁说都算，化名要本人说。 */
+export function introduce(v: StoryVocabulary, beat: StoryBeat) {
+	if (!beat.name && !beat.me) return
+	for (const c of v.cast) {
+		if (!c.alias || c.alias === c.name) continue
+		const names = c.name.split(/[\s·・]+/).filter((part) => part.length > 1)
+		if (names.some((name) => beat.text.includes(name))) c.alias = c.name
+		else if (beat.name && find(v, beat.name) === c)
+			c.alias =
+				c.aliases?.find(
+					(name) => name.length > 1 && beat.text.includes(name),
+				) ?? c.alias
+	}
 }
 
 function direction(line: string, v: StoryVocabulary): StoryStep[] {
@@ -151,7 +171,7 @@ export function parseStoryLine(raw: string, v: StoryVocabulary): StoryStep[] {
 		{
 			type: 'say',
 			...(person ? { characterId: person.id } : {}),
-			name: label,
+			name: person ? (person.alias ?? person.name) : label,
 			text: spoken[2].trim().replace(/^「([^」]*)」$/, '$1'),
 		},
 	]

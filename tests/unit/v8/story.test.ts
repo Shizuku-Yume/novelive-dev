@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+	introduce,
 	parseStoryLine,
 	storyMessages,
 } from '../../../packages/creator/src/domain/story'
@@ -42,6 +43,25 @@ describe('互动故事', () => {
 				text: '你是谁？',
 			},
 		])
+	})
+
+	it('报出名字以后改用新名字；没报之前写了真名也只显示称呼', () => {
+		const v = {
+			...vocabulary,
+			cast: vocabulary.cast.map((c) => ({ ...c, aliases: ['莎缇拉', '银发少女'] })),
+		}
+		const shown = (line: string) => {
+			const [step] = parseStoryLine(line, v)
+			return step?.type === 'say' ? step.name : undefined
+		}
+		expect(shown('爱蜜莉雅：等等。')).toBe('银发少女')
+		introduce(v, { text: '莎缇拉是谁？' })
+		introduce(v, { name: '帕克', text: '莎缇拉可不是好名字。' })
+		expect(shown('银发少女：嗯。')).toBe('银发少女')
+		introduce(v, { name: '银发少女', text: '我叫……莎缇拉。' })
+		expect(shown('银发少女：嗯。')).toBe('莎缇拉')
+		introduce(v, { name: '帕克', text: '爱蜜莉雅，该走了。' })
+		expect(shown('莎缇拉：好。')).toBe('爱蜜莉雅')
 	})
 
 	it('旁白里的“你”是我，引号里别人的话不动', () => {

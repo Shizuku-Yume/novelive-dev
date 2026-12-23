@@ -5,7 +5,7 @@ import { lineCounts, readWorld, type World } from '../tavern'
 import type { StoryCast, StoryVocabulary } from './parse'
 import { callings } from './prompt'
 
-export { parseStoryLine, type StoryVocabulary } from './parse'
+export { introduce, parseStoryLine, type StoryVocabulary } from './parse'
 export { type PictureBrief, parsePicture, picturePrompt } from './picture'
 export {
 	hooksPrompt,
@@ -126,14 +126,18 @@ export function vocabularyOf(
 		assets.filter((a) => portraits.has(a.kind)),
 		(a) => a.id.split('/')[0],
 	)
-	const names = new Map(world.bible.character.map((c) => [c.id, c.name]))
-	const ids = new Set([...names.keys(), ...looks.keys(), ...alias.keys()])
+	const known = new Map(world.bible.character.map((c) => [c.id, c]))
+	const ids = new Set([...known.keys(), ...looks.keys(), ...alias.keys()])
 	const cast: StoryCast[] = [...ids].map((id) => {
 		const calling = alias.get(id)
 		return {
 			id,
-			name: names.get(id) ?? calling ?? id,
+			name: known.get(id)?.name ?? calling ?? id,
 			...(calling ? { alias: calling } : {}),
+			aliases: [
+				...(known.get(id)?.aliases ?? []),
+				...(calling ? [calling] : []),
+			],
 			faces: [
 				...new Set(
 					(looks.get(id) ?? []).map((a) => a.id.split('/').at(-1) ?? ''),

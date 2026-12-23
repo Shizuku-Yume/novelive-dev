@@ -9,6 +9,7 @@ import { preferences } from '../../domain/settings'
 import {
 	describeStory,
 	hooksPrompt,
+	introduce,
 	listRuns,
 	parsePicture,
 	parseStoryLine,
@@ -295,9 +296,12 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					const { project, ref, shelf } = opened
 					const source = await readStory(project, ref)
 					const vocabulary = vocabularyOf(source, role, anchor)
+					for (const beat of beats) introduce(vocabulary, beat)
 					const messages = storyMessages(role, beats, now, opening)
 					let steps = 0
-					await ask(opened, streamId, {
+					let closed = false
+					let reply = ''
+					const request = {
 						systemPrompt: turnPrompt({
 							world: source.world,
 							hooks: await storedHooks(shelf, source),
@@ -316,10 +320,12 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 								.join('\n'),
 							language: await languageOf(project, ref),
 						}),
-						messages,
-						onLine(line) {
+						onLine(line: string) {
+							reply += `${line}\n`
 							for (const step of parseStoryLine(line, vocabulary)) {
 								steps++
+								if (step.type === 'say') introduce(vocabulary, step)
+								closed ||= step.type === 'choices' || step.type === 'ending'
 								ctx.publishWorkEvent(workId, {
 									type: 'story.step',
 									payload: { streamId, step },
@@ -327,7 +333,22 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							}
 						},
 						signal,
-					})
+					}
+					await ask(opened, streamId, { ...request, messages })
+					// 有时只写一两句就停：接着写完，别让玩家对着空场。
+					if (!closed && reply.trim())
+						await ask(opened, streamId, {
+							...request,
+							messages: [
+								...messages,
+								{ role: 'assistant', content: reply },
+								{
+									role: 'user',
+									content:
+										'（还没写完。不要重复上面的，接着往下写：把我刚才的话回应了，再写最后几行 # 记录，#可以 一定要有。）',
+								},
+							],
+						})
 					return { steps }
 				}),
 		)
