@@ -48,7 +48,9 @@ describe('互动故事', () => {
 	it('报出名字以后改用新名字；没报之前写了真名也只显示称呼', () => {
 		const v = {
 			...vocabulary,
-			cast: vocabulary.cast.map((c) => ({ ...c, aliases: ['莎缇拉', '银发少女'] })),
+			cast: vocabulary.cast.map((c) =>
+				c.alias ? { ...c, aliases: ['莎缇拉', c.alias] } : { ...c },
+			),
 		}
 		const shown = (line: string) => {
 			const [step] = parseStoryLine(line, v)
