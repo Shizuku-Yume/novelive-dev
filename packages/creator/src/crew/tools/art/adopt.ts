@@ -33,6 +33,27 @@ export interface AssetsAdoptDetails {
 /** 创作者在对话里说“就用这张”，与点「采用这张」走同一条写入。 */
 export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 	const label = (id: string) => workAssetLabel(ctx.project, ctx.workId, id)
+	const list = (ids: readonly string[]) =>
+		ids.map((id) => `${label(id)}（${id}）`).join('、')
+	/** 同一造型的表情必须跟着换，否则游玩时一换表情衣服就变回去；别的图由创作者定。 */
+	const staleNote = (ids: readonly string[]) => {
+		const { faces = [], others = [] } = Object.groupBy(ids, (id) =>
+			ctx.project.store.getAsset(ctx.workId, id)?.kind === 'expression'
+				? 'faces'
+				: 'others',
+		)
+		return [
+			faces.length > 0 &&
+				`这套造型的 ${faces.length} 张表情还是旧样子，游玩时一换表情就会变回去：${list(faces)}。现在就用 art_paint 逐张照新图重画并采用（不填 change），全部换完再回复。`,
+			others.length > 2
+				? `还有 ${others.length} 张是照旧图画的。创作者已经要求一起换的，直接用 workflow_dispatch 的 repaint 一起重画；没提到的，问一句要不要重画。`
+				: others.length > 0 &&
+					`还有 ${others.length} 张是照旧图画的：${list(others)}。创作者已经要求一起换的，直接逐张调用 art_paint 重画；没提到的，问一句要不要按新图重画。`,
+		]
+			.filter(Boolean)
+			.map((line) => `\n${line}`)
+			.join('')
+	}
 	return defineCrewTool<typeof schema, AssetsAdoptDetails>({
 		name: 'assets_adopt',
 		label: '采用候选图',
@@ -93,17 +114,9 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 				content: [
 					{
 						type: 'text',
-						text: `已采用「${label(assetId)}」的新图${usedIn.length ? '，游玩和预览都已换上。' : `。${unused || '还没有场次用到它。'}`}${
-							staleDependentAssetIds.length > 2
-								? `\n还有 ${staleDependentAssetIds.length} 张是照旧图画的。创作者已经要求一起换的，直接用 workflow_dispatch 的 repaint 一起重画（只涉及一个角色就填 characterId）；没提到的，问一句要不要重画。`
-								: staleDependentAssetIds.length
-									? `\n还有 ${staleDependentAssetIds.length} 张是照旧图画的：${staleDependentAssetIds
-											.map((id) => `${label(id)}（${id}）`)
-											.join(
-												'、',
-											)}。创作者已经要求一起换的，直接逐张调用 art_paint 重画；没提到的，问一句要不要按新图重画。`
-									: ''
-						}`,
+						text: `已采用「${label(assetId)}」的新图${usedIn.length ? '，游玩和预览都已换上。' : `。${unused || '还没有场次用到它。'}`}${staleNote(
+							staleDependentAssetIds,
+						)}`,
 					},
 				],
 				details: {
