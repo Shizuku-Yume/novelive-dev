@@ -295,10 +295,6 @@ export function isAnalysisBusy(styleId: string): boolean {
 	return liveRuns.has(styleId)
 }
 
-export function isAnalysisRunning(styleId: string): boolean {
-	const live = liveRuns.get(styleId)
-	return Boolean(live && !live.controller.signal.aborted)
-}
 export function activeAnalysisStep(styleId: string): StyleStepName | undefined {
 	const live = liveRuns.get(styleId)
 	if (!live || live.controller.signal.aborted) return undefined

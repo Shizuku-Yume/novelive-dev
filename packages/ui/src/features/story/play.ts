@@ -17,7 +17,6 @@ import {
 	type Cursor,
 	enter,
 	leave,
-	newRun,
 	onStage,
 	type Run,
 	record,
@@ -841,5 +840,3 @@ export class Play {
 		for (const view of this.views.values()) view.waiting?.()
 	}
 }
-
-export { newRun }

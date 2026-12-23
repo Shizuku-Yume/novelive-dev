@@ -14,7 +14,7 @@ export function projectionSeq(project: DomainProject, workId: string) {
 	if (!row) throw new DomainProjectError('not_found', '找不到作品。')
 	return Number(row.projection_seq)
 }
-export function totals(project: DomainProject, workId: string) {
+function totals(project: DomainProject, workId: string) {
 	const [row] = project.database
 		.prepare(`SELECT count(*) AS total,count(p.publication_id) AS published,
  count(*) FILTER(WHERE p.chapter_revision<c.revision) AS outdated,

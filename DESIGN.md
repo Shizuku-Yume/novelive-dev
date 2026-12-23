@@ -1,6 +1,6 @@
 # Novelive 界面设计指南
 
-说明 Novelive 界面的视觉方向、版面体系、Design Tokens、控件库规格、样式分层与文案规范。产品与交互流程见 [Novelive 产品概述](./docs/product.md) 与 [界面与流程](./docs/ux.md)。
+说明 Novelive 界面的视觉方向、版面体系、Design Tokens、控件库规格、样式分层与文案规范。
 
 界面外观和操作层级以 [v8 交互原型](.workflow/research/prototype-v8/index.html) 为准。真实数据决定哪些操作可用，不照搬演示数据。核对时先匹配操作状态，再比对分栏、标题、首屏可见内容和主操作位置。额外能力放在对应对象旁，不占据待办之前的独立一行。
 
@@ -228,4 +228,4 @@
 
 ## 相关文档
 
-界面交互流程见 [界面与流程](./docs/ux.md)，产品范围与定位见 [Novelive 产品概述](./docs/product.md)，作品格式与播放器自定义样式见 [作品格式与工程](./docs/work-format.md)。
+作品格式与播放器自定义样式见 [作品格式](./docs/work-format.md)。

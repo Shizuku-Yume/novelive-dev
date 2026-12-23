@@ -1,4 +1,3 @@
-import { lookName } from '@novelive/format/model'
 import { msg, scoped } from '../i18n'
 
 const t = scoped('format')
@@ -39,30 +38,6 @@ export interface AssetLabelBible {
 		name?: string
 		variants?: readonly { id: string; name?: string; description?: string }[]
 	}[]
-}
-
-/** 从 `bible.get` 的人物／场景数据构建查找表。 */
-export function assetLabelInfoFromBible(
-	bible: AssetLabelBible,
-): AssetLabelInfo {
-	const characters: Record<string, string> = {}
-	const costumes: Record<string, string> = {}
-	const expressions: Record<string, string> = {}
-	const locations: Record<string, string> = {}
-	const variants: Record<string, string> = {}
-	for (const character of bible.characters ?? []) {
-		if (character.name) characters[character.id] = character.name
-		for (const costume of character.costumes ?? [])
-			costumes[`${character.id}/${costume.id}`] = lookName(costume)
-		for (const expression of character.expressions ?? [])
-			expressions[`${character.id}/${expression.id}`] = lookName(expression)
-	}
-	for (const location of bible.locations ?? []) {
-		if (location.name) locations[location.id] = location.name
-		for (const variant of location.variants ?? [])
-			variants[`${location.id}/${variant.id}`] = lookName(variant)
-	}
-	return { characters, costumes, expressions, locations, variants }
 }
 
 /** slug 的人性化兜底：连字符／下划线变空格，首字母大写。
@@ -120,7 +95,7 @@ const slugWordLabels: Record<string, string> = {
  * 只要有一个词不认识就算未解析，返回 undefined 由调用方给通用词——
  * 半中半英的拼接比通用占位词更难懂。
  */
-export function assetSlugLabel(id: string): string | undefined {
+function assetSlugLabel(id: string): string | undefined {
 	const direct = slugWordLabels[id]
 	if (direct) return t(direct)
 	const words = id.split(/[-_]+/).filter(Boolean)

@@ -410,7 +410,7 @@ function QueueRow({
 	)
 }
 
-export function QueuePage({
+function QueuePage({
 	back,
 	go,
 	onSelectWork,

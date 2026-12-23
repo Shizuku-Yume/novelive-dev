@@ -35,14 +35,7 @@ import { writerHandlerModule } from './writer'
 
 export { recoverPlaceholderPublications } from './assets'
 export { recoverDecisions, refreshQueueReceipts } from './decisions'
-export {
-	CREW_TOOL_DISPLAY_OPTIONS,
-	inferAssetKindFromId,
-	readWorkMemberOverrides,
-	resolveCardDisplayText,
-	stripRawErrorFromCard,
-	toCrewQueueSnapshotDto,
-} from './dto'
+export { toCrewQueueSnapshotDto } from './dto'
 export {
 	recordExternalAssetReplaced,
 	recordManualChapterSave,
@@ -87,7 +80,7 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		sourceHandlerModule,
 	]
 
-export function registerCrewHandlers(
+function registerCrewHandlers(
 	registry: CommandRegistryLike,
 	ctx: CrewHandlerContext,
 ) {

@@ -1,4 +1,5 @@
 import { headingNumber, lookName } from '@novelive/format/model'
+
 /**
  * 创作者可见的美术资产/章节等内部标识的展示名解析。
  * 卡片标题、摘要、字段与时间线文案一律使用这里的中文标签，
@@ -7,7 +8,7 @@ import { headingNumber, lookName } from '@novelive/format/model'
 
 // 常见 slug 词的中文对照：资产键逐段翻译时使用；查不到词的段交给
 // 位置通用的中文占位词，避免把 `main_visual` 这类机器键原样搬上卡片。
-export const CARD_SLUG_WORD_LABELS: Record<string, string> = {
+const CARD_SLUG_WORD_LABELS: Record<string, string> = {
 	calm: '平静',
 	neutral: '常态',
 	happy: '开心',

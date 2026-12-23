@@ -14,7 +14,7 @@ const clip = (text: string, size: number) =>
 	text.length > size ? text.slice(-size) : text
 
 /** 剧本里这句话显示谁的名字。 */
-export const labelOf = (world: World, line: SpokenLine) =>
+const labelOf = (world: World, line: SpokenLine) =>
 	line.alias ??
 	world.bible.character.find((c) => c.id === line.speaker)?.name ??
 	line.speaker ??

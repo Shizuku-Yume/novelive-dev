@@ -99,7 +99,7 @@ function useQueue(enabled: boolean) {
 	}, [enabled])
 	return { entries, error }
 }
-export function Library({
+function Library({
 	selectedWork,
 	onSelectWork,
 	closeWork,

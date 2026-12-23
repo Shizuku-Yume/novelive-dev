@@ -4,11 +4,11 @@
 
 ## Project
 
-Novelive：Electron 桌面应用（Windows/macOS/Linux）。创作者导入小说（TXT、EPUB、Markdown、DOCX、PDF 五种格式），由 Novelive Agent 改编成视觉小说并导出 `.novelive` 作品包；玩家导入作品包游玩。产品与边界见 `docs/`。
+Novelive：Electron 桌面应用（Windows/macOS/Linux）。创作者导入小说（TXT、EPUB、Markdown、DOCX、PDF 五种格式），由 Novelive Agent 改编成视觉小说并导出 `.novelive` 作品包；玩家导入作品包游玩。产品行为以代码和 `CHANGELOG.md` 为准。
 
 ## Commands
 
-环境前提：Node 24（24.22.3）、pnpm 12（12.21.0）、Electron 45.4.1（完整锁定表见 `docs/architecture.md`「版本锁定」）。
+环境前提：Node 24（24.22.3）、pnpm 12（12.21.0）、Electron 45.4.1（版本以 `package.json` 与锁文件为准；不上 vite 8、plugin-react 6 与 TypeScript 7）。
 
 Linux 需安装 `patchelf`（支持 `--rename-dynamic-symbols`）和 `binutils`。Playwright 用例会自开虚拟屏幕（`tests/headless-display.ts`），不要在桌面上开有头窗口。
 
@@ -27,10 +27,18 @@ Design: `DESIGN.md`（Tokens、排版、控件规格）与「Code conventions」
 
 ## Layout
 
-- `docs/`：产品与架构文档；`DESIGN.md`：界面设计指南
+- `docs/work-format.md`：作品包与剧本格式，面向用户，改格式时同步改；`DESIGN.md`：界面设计指南
 - `.workflow/`：决策、术语、进行中的规格与任务（`Docs: tracked`，只提交到开发仓库）；做完就删，历史从 git 取；`secrets/` 是加密的测试 Key 与测试用书
 - `.agents/`：flow-* skill 与 `oracle`、`design-advisor`（只提交到开发仓库）
-- 代码目录见 `docs/architecture.md`「代码组织」
+- 代码（依赖方向由 `scripts/check-boundaries.mjs` 检查）：
+  - `packages/format`：作品格式、剧本解析与编译、作品包读写；不依赖其他包
+  - `packages/player`：播放器；只依赖 `format`
+  - `packages/creator`：创作端；`contract/` 命令与事件类型，`domain/` 工程数据的唯一写入处，`crew/` 职务、工具与流程调度，`agent-runtime/` 对 pi 的封装，`models/` 模型接口，`app/` 命令处理与组装
+  - `packages/ui`：界面；只能引用 `@novelive/creator/contract`，控件一律取自 `kit/`
+  - `apps/desktop`：Electron 宿主
+- 进程：创作端在 utility process 里跑，界面经 MessagePort 直连，不起本地 HTTP 服务；同步代码不得连续阻塞数秒，30 秒无心跳会被看门狗重启。
+- 打包：Linux 的 sharp 要用 `tools/patch-sharp.mjs` 打补丁，否则在 Electron 里一解码就崩；`asarUnpack` 必须包含 `**/*.node` 与 `**/*.so*`。
+- 发版：改 `apps/desktop/package.json` 的 `version`，推 `v<version>` 标签，Release 工作流构建三平台并发布。
 
 ## Development environment
 
