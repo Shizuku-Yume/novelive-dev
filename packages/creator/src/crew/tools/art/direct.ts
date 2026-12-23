@@ -555,6 +555,10 @@ async function directScene(
 					bible.character,
 					arranged,
 				)
+				// 编号只写「某处/白天」，看不出画的是哪间房：把画面摆在场名旁边让导演核对。
+				const pictured = backgroundPictures(ctx, arranged)
+				if (pictured)
+					notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
 				if (misplaced)
 					notes.unshift(
 						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
@@ -691,6 +695,24 @@ async function directScene(
 	}
 }
 
+function backgroundPictures(
+	{ project, workId }: ArtToolsContext,
+	{ lines }: Scene,
+) {
+	const ids = lines.flatMap((line) =>
+		line.type === 'action' && line.name === 'bg' ? String(line.args.asset) : [],
+	)
+	return [...new Set(ids)]
+		.flatMap((id) => {
+			const { name, description } =
+				project.store.getAsset(workId, id)?.metadata ?? {}
+			return name
+				? `${name}${description ? `（${String(description).slice(0, 40)}）` : ''}`
+				: []
+		})
+		.join('、')
+}
+
 export function createArtDirectTool(ctx: ArtToolsContext) {
 	const artDirect = defineCrewTool<typeof artDirectSchema, ArtDirectDetails>({
 		name: 'art_direct',
@@ -779,9 +801,14 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				content: [
 					{
 						type: 'text',
-						text: failed.length
-							? `${text}\n只需改正并补交没有写入的场景。`
-							: text,
+						text: [
+							text,
+							failed.length && '只需改正并补交没有写入的场景。',
+							text.includes('的背景画的是') &&
+								'逐场核对：背景画的不是这场戏发生的地方，就登记新背景，把那一场带 replaceScene 重交；说明里只写真正换了的。',
+						]
+							.filter(Boolean)
+							.join('\n'),
 					},
 				],
 				details,
