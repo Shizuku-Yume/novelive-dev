@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { actionLabel } from '../../format/action'
+import { display } from '../../format/display'
 import { humanizeError, localizedMessage } from '../../format/errors'
 import {
 	Button,
@@ -91,11 +92,16 @@ function useBookStatus(
 					action: action && actionLabel(action),
 				}
 			case 'waiting_confirm':
-			case 'needs_attention':
 				return {
 					label: t('待确认'),
 					tone: 'danger',
 					action: book.reviewPending ? t('等待核对原文') : t('等待确认'),
+				}
+			case 'needs_attention':
+				return {
+					label: t('需要处理'),
+					tone: 'danger',
+					action: display(entry.reason),
 				}
 			case 'queued':
 				return { label: t('排队中'), tone: 'neutral', action: t('排队中') }

@@ -15,6 +15,7 @@ import {
 import { reviewContent } from '../../../domain/decisions'
 import {
 	currentGate,
+	dropOutfitParts,
 	ensureGate,
 	type Gate,
 	type GateIssuer,
@@ -426,6 +427,11 @@ export function reviewGate(
 							style.currentContent ?? undefined,
 						),
 					)
+				dropOutfitParts(
+					project,
+					gate,
+					new Set(outfits.map((asset) => asset.assetId)),
+				)
 			}
 			return syncGate(project, gate)
 		}
@@ -466,8 +472,8 @@ export function reviewGate(
 		return {
 			status: 'needs_attention',
 			detail: waiting.length
-				? `${waiting.join('、')}还没有画好，继续制作会接着画。`
-				: `${buildGateLabel(stepId, chapterNow)}还没有做完，继续制作会接着做。`,
+				? `${waiting.join('、')}还没有画好`
+				: `${buildGateLabel(stepId, chapterNow)}还没有做完`,
 		}
 	}
 	return

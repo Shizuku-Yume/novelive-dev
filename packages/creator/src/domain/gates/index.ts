@@ -217,6 +217,33 @@ export function ensureGate(
 	return readGate(project, workId, gateId)
 }
 
+/** 造型被删掉或不再需要时，把没定下来的那几项从审阅里撤掉，不再等它。 */
+export function dropOutfitParts(
+	project: DomainProject,
+	gate: Gate,
+	keep: ReadonlySet<string>,
+) {
+	for (const part of gateParts(project, gate)) {
+		if (
+			part.kind !== 'outfit' ||
+			part.status === 'accepted' ||
+			keep.has(part.target.id)
+		)
+			continue
+		project.database
+			.prepare(
+				"UPDATE gate_part SET status='superseded' WHERE gate_id=? AND part_id=?",
+			)
+			.run(gate.gateId, part.partId)
+		if (part.proposalId)
+			project.database
+				.prepare(
+					"UPDATE proposal SET status='expired',resolved_at=? WHERE proposal_id=? AND status='pending'",
+				)
+				.run(Date.now(), part.proposalId)
+	}
+}
+
 export type ReviewResult = {
 	kind: string
 	target: ObjectRef
