@@ -1,6 +1,0 @@
-
-Running 2 tests using 1 worker
-(node:474462) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-··
-  2 passed (4.2s)

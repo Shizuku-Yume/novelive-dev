@@ -1,3 +1,0 @@
-Workflow is valid (0 task files).
-[visual-direction/08 524b3939] fix(e2e): openbox 改为按显示号共享单次启动——并发起第二个 openbox 必有一个退 code 1，最后一个 close 才杀实例
- 2 files changed, 85 insertions(+), 51 deletions(-)

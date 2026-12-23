@@ -1,8 +1,0 @@
-npm warn Unknown project config "node-linker". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-npm warn Unknown project config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-Running 1 test using 1 worker
-(node:100065) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-·
-  1 passed (49.8s)

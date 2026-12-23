@@ -1,4 +1,0 @@
-Workflow is valid (0 task files).
-[visual-direction/08 151b837e] fix(visual-workbench): 任务 08 返工第 1 轮——参考描述「插图 N · 全身参考」、空组重试 UI、角色实名、页头让位、浅色输入可见性与磁带重录
- 35 files changed, 909 insertions(+), 265 deletions(-)
- create mode 100644 tests/unit/ui-costume-empty-retry.test.ts

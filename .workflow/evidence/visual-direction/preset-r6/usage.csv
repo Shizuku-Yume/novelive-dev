@@ -1,9 +1,0 @@
-time,model,job,status,input_tokens,output_tokens,total_tokens,images
-2026-12-05T15:47:01.425Z,gpt-image-2.6-sunburst,gen-linxia-1,ok,5788,6240,12028,1
-2026-12-05T15:47:01.435Z,gpt-image-2.6-sunburst,orig-gaoyan-1,ok,4849,6240,11089,1
-2026-12-05T15:47:03.721Z,gpt-image-2.6-sunburst,orig-gaoyan-2,ok,4849,6240,11089,1
-2026-12-05T15:47:05.466Z,gpt-image-2.6-sunburst,gen-gaoyan-1,ok,5782,6240,12022,1
-2026-12-05T15:47:05.818Z,gpt-image-2.6-sunburst,gen-gaoyan-2,ok,5782,6240,12022,1
-2026-12-05T15:47:06.012Z,gpt-image-2.6-sunburst,gen-linxia-2,ok,5788,6240,12028,1
-2026-12-05T15:47:07.991Z,gpt-image-2.6-sunburst,orig-linxia-2,ok,9403,6240,15643,1
-2026-12-05T15:47:10.143Z,gpt-image-2.6-sunburst,orig-linxia-1,ok,9403,6240,15643,1

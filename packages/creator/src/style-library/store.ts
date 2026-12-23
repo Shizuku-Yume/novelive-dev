@@ -60,7 +60,7 @@ function notFound(message: string): never {
  * 画风库存储：`<userData>/styles/<styleId>/` 持久目录（不进 cache，
  * 缓存清理不碰）。`style.json` 是唯一事实来源，原子写（tmp + rename，
  * 同 config/store.ts 的做法）；originals/samples/trials 三个子目录
- * 存图片文件。契约见 `.workflow/evidence/visual-direction/task04/contract.md`。
+ * 存图片文件。
  */
 export function createStyleLibraryStore(stylesDir: string): StyleLibraryStore {
 	// per-style promise 链：update/增删参考在同一张 style.json 上串行。

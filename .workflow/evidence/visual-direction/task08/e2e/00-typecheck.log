@@ -1,3 +1,0 @@
-$ pnpm typecheck
-$ tsc --noEmit
-EXIT:0

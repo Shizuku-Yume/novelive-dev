@@ -1,9 +1,0 @@
-$ NL_REPLAY=strict pnpm check
-# = pnpm typecheck && pnpm lint && pnpm test (vitest 全量)
-Checked 1171 files in 442ms. No fixes applied.
- Test Files  191 passed (191)
-      Tests  2384 passed | 2 skipped (2386)
-   Duration  289.95s (tests 81%, import 18%, transform 1%)
-EXIT:0
-
-# 已知抖动 m1b-art / agent-workflows / m3-upscale 本轮一次通过，无需重跑

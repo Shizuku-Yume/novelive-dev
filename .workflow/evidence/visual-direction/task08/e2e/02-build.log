@@ -1,6 +1,0 @@
-$ pnpm build
-../../apps/desktop/out/renderer/assets/RenderTargetSystem-6sgl_7Ow.js                                127.56 kB
-../../apps/desktop/out/renderer/assets/WebGLRenderer-5tbkGFGY.js                                     152.20 kB
-../../apps/desktop/out/renderer/assets/index-2Atz-Yte.js                                           5,718.53 kB
-✓ built in 9.96s
-EXIT:0

@@ -1,8 +1,0 @@
-
-Running 1 test using 1 worker
-
-(node:691938) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-  ✓  1 tests/e2e-v8/styles.spec.ts:15:1 › 书库与画风库互切：首帧就有正确的正文和新建入口 (1.7s)
-
-  1 passed (3.7s)

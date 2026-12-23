@@ -1,3 +1,4 @@
 # workflow: Docs is tracked, so everything here is committed except local state.
 worktrees/
 HANDOFF.md
+evidence/

@@ -1,8 +1,0 @@
-
-Running 1 test using 1 worker
-
-(node:638136) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-  ✓  1 tests/e2e-v8/styles.spec.ts:15:1 › C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认、排除条件和手动试画 (16.8s)
-
-  1 passed (20.4s)

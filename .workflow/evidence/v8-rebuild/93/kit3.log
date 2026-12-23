@@ -1,9 +1,0 @@
-
-Running 2 tests using 1 worker
-
-(node:657230) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-  ✓  1 tests/e2e-v8/kit.spec.ts:1124:1 › kit data & feedback: directory, M3 notices, M5 NeedGrid, M7 1280 fit, 500-chapter virtualization & overlays (4.5s)
-  ✓  2 tests/e2e-v8/kit.spec.ts:1620:1 › kit compare: B1 aspect ratios, M4 sunken pane, 1440 one-screen 4 cards & impact dispositions (602ms)
-
-  2 passed (7.3s)

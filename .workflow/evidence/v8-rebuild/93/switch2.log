@@ -1,8 +1,0 @@
-
-Running 1 test using 1 worker
-
-(node:642874) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-  ✓  1 tests/e2e-v8/scale.spec.ts:28:1 › 同一窗口切页，空态、设置标题和表单行不跳位 (4.9s)
-
-  1 passed (5.7s)

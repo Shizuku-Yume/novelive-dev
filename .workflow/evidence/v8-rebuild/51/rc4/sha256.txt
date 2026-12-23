@@ -1,1 +1,0 @@
-b8ade95eae8ea39f8cc19a1eec2d3a34916739f6223f606fb2a12e11cb8b599a  ./Novelive-0.2.0-linux-x86_64.AppImage

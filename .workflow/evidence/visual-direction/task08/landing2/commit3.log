@@ -1,3 +1,0 @@
-Workflow is valid (0 task files).
-[visual-direction/08 cffe5985] fix(e2e): openbox 启动等待区分 xprop 探测失败与真空缺——负载下 xprop 失灵不等于没有 WM，撞上已注册的 openbox 退 code 1 即屏幕已被管理
- 1 file changed, 33 insertions(+), 9 deletions(-)

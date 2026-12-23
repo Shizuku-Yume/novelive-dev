@@ -41,6 +41,8 @@ User waivers of a `Check` or a review finding are recorded in the task file
 
 ## Entries
 
+早期条目引用的 `research/`、`evidence/`、`done/`、`archive/` 与旧规格已从仓库移除，从 git 标签 `docs-archive-2026-12-24` 取。
+
 ## 2026-11-23 - 共用文本输出预算和推理耗尽重试
 
 - **Decided:** 使用模型目录的输出上限和各槽位可选的真实输出上限；无目录或设置时，仅按上下文估算安全预算，不将估算冒充供应商上限。不默认发送未经证实的低推理参数。只有无正文或工具输出的推理回复才可用更高预算重试一次。

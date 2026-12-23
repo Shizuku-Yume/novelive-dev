@@ -1,9 +1,0 @@
-
-=== FINAL e2e on merged state ===
-../../apps/desktop/out/renderer/assets/index-DHEkiC67.js                                           5,429.39 kB
-✓ built in 5.62s
-(node:2969443) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node-24 --trace-warnings ...` to show where the warning was created)
-······
-  6 passed (1.1m)
-E2E-EXIT: 0

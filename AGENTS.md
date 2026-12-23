@@ -24,6 +24,5 @@ Precedence: user instruction → `standards.md` and repo conventions → `CONVEN
 ## Project orientation
 - 产品范围与工作流：`docs/product.md`；系统架构、目录与版本锁定：`docs/architecture.md`。
 - 所有界面改动必须遵守 `DESIGN.md`（Tokens、排版、控件规格；全项目禁止系统默认滚动条，统一复用 `<ScrollArea>` / `<OverlayScrollbar>`）。
-- 规格在 `.workflow/specs/`，已归档任务在 `.workflow/done/`；已关闭 effort 的调研与证据在 `.workflow/archive/`，只作溯源。
-- 已定决策查 `.workflow/decisions.md`；付费账本对账与待所有者复核的事项见 `.workflow/owner-review.md`。
+- 进行中的规格在 `.workflow/specs/`，已定决策查 `.workflow/decisions.md`。做完的规格、任务、调研与证据不留在仓库里，2026-12-24 以前的从 git 标签 `docs-archive-2026-12-24` 取。
 - 开发仓库是 `Shizuku-Yume/novelive-dev`（代码与全部开发文档）；开发任务派给 Slack `#shizuku-dots` 里的 Dot，规则见 `.workflow/standards.md`「Repositories and landing」。测试 Key 与样书是密文（`.workflow/secrets/`），解密办法只在 Slack 上。

@@ -18,7 +18,6 @@ import { runSamples } from './samples'
 
 /**
  * 画风库分析编排：classify → describe → samples 三步顺序执行。
- * 契约：`.workflow/evidence/visual-direction/task04/contract.md` §6。
  * - 一步一态（pending/running/done/failed）落在 style.json 的 steps 上；
  *   runner 只写 running 与失败/中断的归零，done 由各步实现自己在
  *   全部产物落盘后写（与 classify/describe 既有做法一致）。

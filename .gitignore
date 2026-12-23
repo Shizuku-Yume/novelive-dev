@@ -36,7 +36,6 @@ __pycache__/
 
 # Logs, OS & editor files
 *.log
-!/.workflow/**/*.log
 .DS_Store
 Thumbs.db
 Desktop.ini

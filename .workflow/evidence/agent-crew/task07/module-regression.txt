@@ -1,9 +1,0 @@
-
- RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/ac-07
-
-
- Test Files  4 passed (4)
-      Tests  77 passed (77)
-   Start at  01:18:12
-   Duration  2.41s (tests 52%, import 42%, transform 5%)
-

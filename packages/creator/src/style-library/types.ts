@@ -15,7 +15,6 @@ import type { RenderImage, TextConnection } from '../models'
 
 /**
  * 画风库数据类型（style.json 的形状）与分析步骤的上下文接口。
- * 契约文档：`.workflow/evidence/visual-direction/task04/contract.md`；
  * 枚举值与任务 01 的 styleReference schema（@novelive/format/model/bible.ts）
  * 同名同值：assetType / tags.gender / tags.age / origin 四处保持一致。
  */

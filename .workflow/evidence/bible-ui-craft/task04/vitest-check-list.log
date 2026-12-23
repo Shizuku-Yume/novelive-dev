@@ -1,9 +1,0 @@
-
- RUN  v5.1.1 /home/shizuku/Project/Novelive-worktrees/bc-04
-
-
- Test Files  7 passed (7)
-      Tests  80 passed (80)
-   Start at  20:01:29
-   Duration  959ms (import 68%, transform 19%, tests 12%, worker 1%)
-

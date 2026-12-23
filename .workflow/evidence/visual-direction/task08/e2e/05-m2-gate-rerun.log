@@ -1,5 +1,0 @@
-$ headless npx playwright test tests/e2e/m2-gate.spec.ts (重录磁带后)
-
-[1/1] tests/e2e/m2-gate.spec.ts:57:1 › M2 revise a work through editor and Agent in real Electron
-  1 passed (27.1s)
-EXIT:0
