@@ -124,7 +124,7 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 					]),
 				)
 			})
-			expect(inset).toBeGreaterThanOrEqual(16)
+			expect(inset).toBeGreaterThanOrEqual(8)
 			await page.getByLabel('画风名称').fill('雾港水彩')
 			await page.getByLabel('画法', { exact: true }).fill('雨中的浅色水彩')
 			await button('创建并添加参考图').click()

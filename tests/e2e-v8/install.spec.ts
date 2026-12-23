@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { installedProgressKey } from '@novelive/creator/contract'
 import { expect, type Page, test } from '@playwright/test'
 import { emptyStage } from '../../packages/player/src/stage/state'
+import { formatBytes } from '../../packages/ui/src/format/bytes'
 import { withLibrary } from './support/library-window'
 import {
 	callCreator,
@@ -162,7 +163,7 @@ test('C41–44 S48 R:595、623 · 实包四种版本关系、勾选、迁移、�
 		if (!visual) throw new Error('缺少第一部作品')
 		for (const [key, stat] of Object.entries(visual.assetStats))
 			await expect(incoming).toContainText(
-				`${({ sprite: '立绘', expression: '表情', background: '背景', cg: '插画' } as Record<string, string>)[key]} ${stat.count} · ${stat.bytes} B`,
+				`${({ sprite: '立绘', expression: '表情', background: '背景', cg: '插画' } as Record<string, string>)[key]} ${stat.count} · ${formatBytes(stat.bytes, 'zh-CN')}`,
 			)
 		await expect(incoming.getByRole('checkbox')).toBeChecked()
 		await form.getByRole('checkbox').last().uncheck()

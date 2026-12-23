@@ -43,7 +43,7 @@ test('G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源
 				await chapter.click()
 				await expect(button('优先制作')).toBeVisible()
 				expect(await priority(secondWorkId)).toBeNull()
-				await studio.getByText('第一卷', { exact: true }).first().click()
+				await studio.getByText('雾港夜色', { exact: true }).first().click()
 				await expect(page.getByTestId('shell-current-work')).toContainText(
 					'雾港夜色',
 				)
