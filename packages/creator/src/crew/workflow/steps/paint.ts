@@ -40,7 +40,7 @@ import {
 } from '../plan'
 import type { WorkRunOutcome } from '../queue'
 import { isAbortError } from '../recovery'
-import { assetBrief, mainVisualBrief } from './brief'
+import { assetBrief, distinctLook, mainVisualBrief } from './brief'
 import {
 	assetRecordToPoolTask,
 	availableImageTasks,
@@ -139,6 +139,8 @@ export async function defaultPaintAsset(
 			: undefined,
 		'画风与设定附在下面，参考图由工具自动带上。直接调用 art_paint 画这一张。',
 		await assetBrief(project, { workId, volumeId }, input.task),
+		(input.task.kind === 'character' || input.task.kind === 'character_base') &&
+			(await distinctLook(project, { workId, volumeId }, input.task.assetId)),
 	].filter(Boolean)
 
 	try {

@@ -1,6 +1,9 @@
 import type { ChapterRef, Character, Location } from '@novelive/format/model'
 import { projectFiles } from '@novelive/format/model'
-import { resolveInheritedAssetRegistry } from '../../../domain/assets'
+import {
+	listAssetCandidates,
+	resolveInheritedAssetRegistry,
+} from '../../../domain/assets'
 import {
 	type ResolvedBible,
 	resolveInheritedBible,
@@ -98,6 +101,49 @@ export async function assetBrief(
 		people.length + places.length > 0 &&
 			`### 相关设定\n${[...people.map(characterText), ...places.map(locationText)].join('\n')}`,
 	)
+}
+
+/**
+ * 画基准立绘时：设定没写到的样子由画师定，并和其他人拉开。
+ * 不说清楚的话，绘图模型会照着画风参考图里的主角画，配角全长成一个人。
+ */
+export async function distinctLook(
+	project: DomainProject,
+	{ workId, volumeId }: { workId: string; volumeId: string },
+	assetId: string,
+) {
+	const head = assetId.split('/')[0]
+	const { character } = await resolveInheritedBible(project, {
+		level: 'work',
+		volumeId,
+		workId,
+	})
+	const looks = new Map(
+		character.map((c) => [
+			c.id,
+			`${c.name}：${c.appearance?.description ?? ''}`,
+		]),
+	)
+	for (const asset of project.store.listAssets(workId, { kind: 'character' })) {
+		const id = asset.assetId.split('/')[0]
+		const drawn = listAssetCandidates(project, workId, asset.assetId).findLast(
+			(c) => c.state === 'adopted',
+		)?.promptSummary
+		if (drawn) looks.set(id, `${looks.get(id)?.split('：')[0] ?? id}：${drawn}`)
+	}
+	looks.delete(head)
+	const others = [...looks.values()]
+		.filter((look) => !look.endsWith('：'))
+		.slice(0, 12)
+		.map((look) => `- ${look.slice(0, 120)}`)
+	return [
+		'### 样貌要具体',
+		'设定没写明的年纪、脸型、发型、发色、瞳色、衣着款式和颜色由你定，全部写进 subject；要符合身份和时代。同一身份的几个人（几名使女、几个随从）也要各有各的脸和发型。',
+		others.length > 0 &&
+			`和下面这些人一眼就能分开，发型和衣着主色都不要相同：\n${others.join('\n')}`,
+	]
+		.filter(Boolean)
+		.join('\n')
 }
 
 /** 主视觉：画风、本卷概要、主要角色和地点。 */
