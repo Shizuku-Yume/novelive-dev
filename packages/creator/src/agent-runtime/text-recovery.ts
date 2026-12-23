@@ -7,7 +7,12 @@ import {
 } from '@earendil-works/pi-ai'
 import type { SessionDeltaEvent } from '../contract/sessions'
 import { usageConnections } from '../usage'
-import { reconnectDelays, waitForNetwork, waitUntil } from './connectivity'
+import {
+	patientDelays,
+	reconnectDelays,
+	waitForNetwork,
+	waitUntil,
+} from './connectivity'
 import {
 	AgentRuntimeError,
 	classifyRuntimeError,
@@ -96,6 +101,8 @@ type TextRecoveryHooks = TextAttemptHooks & {
 	recovery?(progress: Recovery): void
 	failure(error: AgentRuntimeError): void
 	keepToolResult(id: string): boolean
+	/** 没人盯着的后台制作：服务中断时多等一阵。 */
+	background?: boolean
 }
 
 function appendCompletion(message: AssistantMessage, prefix: string) {
@@ -198,10 +205,15 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 					// operation only marks the remaining ambiguous text receipts.
 					if (plan.replayable) result.request?.allowTextReplay()
 					const outage = outages.has(error.code) && result.phase === 'first'
-					limit = outage ? reconnectDelays.length : textRetryLimit
+					// 没有可用渠道时久等没有用，早点告诉创作者换模型。
+					const delays =
+						hooks.background && !error.structured.details?.noChannel
+							? patientDelays
+							: reconnectDelays
+					limit = outage ? delays.length : textRetryLimit
 					const delay = Math.max(
 						result.retryDelay,
-						outage ? reconnectDelays[attempt] : 250 * 2 ** attempt,
+						outage ? (delays[attempt] ?? 0) : 250 * 2 ** attempt,
 					)
 					if (error.code === 'rate_limited')
 						throttleTextProvider(provider, delay)
@@ -215,7 +227,9 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 									? {
 											retryable: true,
 											actions: ['retry', 'switch_model'],
-											suggestion: '已保留此前的成果。',
+											suggestion: error.structured.details?.noChannel
+												? `已保留此前的成果。${error.structured.suggestion}`
+												: '已保留此前的成果。',
 										}
 									: {}),
 								diagnostic: {

@@ -4,7 +4,7 @@ import type {
 	AgentToolUpdateCallback,
 	ToolExecutionMode,
 } from '@earendil-works/pi-agent-core'
-import type { ToolResultMessage } from '@earendil-works/pi-ai'
+import type { Message, ToolResultMessage } from '@earendil-works/pi-ai'
 import type { Schema, Static } from '@earendil-works/pi-schema'
 import type { CardChange, UiCardFieldDto } from '../contract/refs'
 import type { SourceCitation } from '../contract/source'
@@ -389,4 +389,18 @@ export function presentCrewToolCall<
 			sanitized.actions = toErrorCardActions(error.actions)
 	}
 	return sanitized
+}
+
+/** 每次请求前告诉工具：模型能不能看图、它的哪些结果还在上下文里。 */
+export function reportModelInput(
+	tools: Iterable<Pick<CrewTool, 'name' | 'onModelInput'>>,
+	vision: boolean,
+	messages: readonly Message[],
+) {
+	const results = messages.filter((m) => m.role === 'toolResult')
+	for (const tool of tools)
+		tool.onModelInput?.(
+			vision,
+			results.filter((m) => m.toolName === tool.name && !m.isError),
+		)
 }

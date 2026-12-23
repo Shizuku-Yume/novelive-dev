@@ -136,6 +136,17 @@ function stripOuterCodeFences(rawText: string): {
 	return { text: normalized, strippedFences: false }
 }
 
+const QUOTED_LINE_RE =
+	/^([\w-]+(?:[ \t][^:\n]*)?:[ \t]*)(?:「([^「」\n]*)」|『([^『』\n]*)』|“([^“”\n]*)”)([ \t]*(?:#[0-9a-f]{4})?)[ \t]*$/gm
+
+/** 台词已经标了说话人，外面不再套一层引号。 */
+export const unquoteLines = (script: string) =>
+	script.replace(
+		QUOTED_LINE_RE,
+		(_line, speaker: string, a?: string, b?: string, c?: string, id = '') =>
+			`${speaker}${a ?? b ?? c ?? ''}${id}`,
+	)
+
 const SCENE_SOURCE_RE = /^source[ \t]+(\S+?)(?:-(\S+))?[ \t]*$/m
 
 function sceneRange(scene: string, paragraphIds: readonly string[]) {
@@ -922,7 +933,10 @@ export function createWriterChapterDraftHook(
 		onSteerFix: options.onSteerFix,
 		trial: options.trial,
 		validateAndSaveNvs: async (rawText, signal) => {
-			const replaced = applyDraftReplacements(rawText, options.replacements)
+			const replaced = applyDraftReplacements(
+				unquoteLines(rawText),
+				options.replacements,
+			)
 			const parsed = parseDraftScenes(replaced)
 			const errors: string[] = []
 			const warnings: string[] = []

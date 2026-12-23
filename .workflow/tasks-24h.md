@@ -2,7 +2,7 @@
 
 规则：
 - 期间不停、不为汇报停。每完成一块就提交到 dev-main 并推 dev/main；不发版、不推 origin。
-- 自己做，不派 task（所有者 12-18）。不起成员名。实测文字模型只用 gpt-6-luna，图片 gpt-image-2.6-sunburst。
+- 自己做，不派 task（所有者 12-18）。不起成员名。实测文字模型用 deepseek-v4.1-flash（所有者 12-23 15:30：luna 额度用完），图片 gpt-image-2.6-sunburst。
 - 测试不开有头窗口：Playwright 走 `tests/headless-display.ts`；手动起 Electron 也要先开 Xvfb 并去掉 WAYLAND_DISPLAY。
 - 不过度防御、不写垃圾边界测试、不加限制；报错要说清原因并给出能点的下一步。
 - 界面遵守 DESIGN.md，原型 v8 是目标样子。
@@ -36,3 +36,4 @@
 - 13:30 第十五轮：直接和成员对话：编剧整场重写参数改名 script；流程会话里创作者发言也附当前状态与章节版本；改外形整套表情一起换；两段立绘编号归到 neutral。
 - 13:45 第十六轮：art_paint 新增 change：以现用图为底只改一处（立绘、背景、插画）。
 - 14:20 第十七轮：新书《出关》8 分钟可玩；导演漏登记常态自动补、基准换上后占位表情转待画、repaint missingOnly 只补缺图。
+- 15:40 第十八轮：Re0 第一卷零点击 42 分钟 7 章；黑屏开场、台词引号、503 无渠道说明与后台耐心重连。实测模型：deepseek-v4.1-flash，不行就 claude-sonnet-5-6 high（所有者 15:35）。

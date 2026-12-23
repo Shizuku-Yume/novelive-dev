@@ -7,6 +7,11 @@ export const reconnectDelays = (
 	.split(',')
 	.map(Number)
 
+/** 后台制作没人盯着：服务断几分钟也等它回来，不为此停下整本书。 */
+export const patientDelays = process.env.NL_RECONNECT_MS
+	? reconnectDelays
+	: [...reconnectDelays, 60_000, 120_000, 300_000]
+
 let reconnect: ReturnType<typeof Promise.withResolvers<void>> | undefined
 
 export function setNetworkOnline(online: boolean): void {

@@ -55,6 +55,7 @@ import {
 	type CrewTool,
 	presentCrewToolCall,
 	presentRuntimeErrorCard,
+	reportModelInput,
 	sanitizeUserFacingError,
 	toPiAgentTool,
 	type UiCard,
@@ -681,14 +682,13 @@ export class RoleSessionRuntime {
 		}
 		let activeRequest: ActiveModelRequest | undefined
 		const streamFn: StreamFn = (model, originalContext, callOptions) => {
-			for (const tool of toolMap.values())
-				tool.onModelInput?.(
-					model.input.includes('image'),
-					originalContext.messages
-						.filter((m) => m.role === 'toolResult')
-						.filter((m) => m.toolName === tool.name && !m.isError),
-				)
+			reportModelInput(
+				toolMap.values(),
+				model.input.includes('image'),
+				originalContext.messages,
+			)
 			return recoverTextStream({
+				background: existingSession.origin === 'pipeline',
 				send,
 				fetch: options.fetch,
 				custom: !!options.streamFn,

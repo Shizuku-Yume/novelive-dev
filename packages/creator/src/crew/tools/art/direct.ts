@@ -359,6 +359,31 @@ function samePlace<
 	})
 }
 
+/** 第一句台词之前没有交代背景；写明 none 的黑屏不算漏。 */
+function opensBlack({ lines }: Scene) {
+	const first = lines.findIndex((line) => line.type === 'text')
+	return (
+		first >= 0 &&
+		!lines
+			.slice(0, first)
+			.some((line) => line.type === 'action' && line.name === 'bg')
+	)
+}
+
+async function lastBackground(ctx: ArtToolsContext, chapterId: string) {
+	const chapters = ctx.project.store.listChapters(ctx.workId)
+	const previous =
+		chapters[chapters.findIndex((c) => c.chapterId === chapterId) - 1]
+	if (!previous) return
+	const { scenes } = await readChapterScripts(ctx.project, previous)
+	const asset = scenes
+		.flatMap((scene) => scene.parsed.flatMap(({ lines }) => lines))
+		.findLast((line) => line.type === 'action' && line.name === 'bg')
+	return asset?.type === 'action' && asset.args.asset !== 'none'
+		? String(asset.args.asset)
+		: undefined
+}
+
 async function directScene(
 	ctx: ArtToolsContext,
 	params: SceneArgs,
@@ -537,11 +562,31 @@ async function directScene(
 						: baseScene
 				if (params.replaceScene === true)
 					clearedDirectives = baseScene.lines.length - sourceScene.lines.length
-				const { scene: nextScene, misplaced } = applyDirectivesToScene(
+				const { scene: placed, misplaced } = applyDirectivesToScene(
 					sourceScene,
 					merged.directives,
 					params.replaceScene === true,
 				)
+				// 章节开头漏了背景会是黑屏：剧情连着，先接上一章末尾的画面。
+				const opening =
+					index === 0 && opensBlack(placed)
+						? await lastBackground(ctx, params.chapterId)
+						: undefined
+				const nextScene: Scene = opening
+					? {
+							...placed,
+							lines: [
+								{
+									type: 'action',
+									name: 'bg',
+									args: { asset: opening },
+									line: 0,
+									col: 0,
+								},
+								...placed.lines,
+							],
+						}
+					: placed
 				const assets = new Map(registered)
 				for (const { id, kind } of [
 					...existingCandidates,
@@ -587,6 +632,12 @@ async function directScene(
 				const pictured = backgroundPictures(ctx, arranged)
 				if (pictured)
 					notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
+				if (index === 0 && opensBlack(placed))
+					notes.unshift(
+						opening
+							? '本章开头没写背景，已先接上一章末尾的画面；地点不同就补一条 bg。'
+							: '本章开头没有背景，玩家会看到黑屏，请补一条 bg。',
+					)
 				if (misplaced)
 					notes.unshift(
 						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
