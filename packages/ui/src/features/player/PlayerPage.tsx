@@ -474,11 +474,15 @@ function Playback({
 					assets: registry.entries,
 					speakers,
 					customMarks: Object.keys(customMarks),
+					playback: true,
 				})
 				if (!result.ok) {
 					fail?.({
 						message: t('这部作品的内容有问题，无法播放。'),
-						detail: result.diagnostics.map((item) => item.message).join('\n'),
+						detail: result.diagnostics
+							.filter((item) => item.code.startsWith('E_'))
+							.map((item) => item.message)
+							.join('\n'),
 					})
 					return false
 				}

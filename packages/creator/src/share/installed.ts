@@ -417,6 +417,7 @@ export class InstalledPackages {
 						assets: registry.entries,
 						speakers,
 						customMarks: Object.keys(customMarks),
+						playback: true,
 					})
 					if (!result.ok)
 						throw new PackageCodecError(

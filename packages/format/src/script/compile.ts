@@ -44,6 +44,8 @@ export interface CompileOptions extends IdentityOptions {
 	assets: readonly Asset[]
 	speakers: Iterable<string>
 	customMarks?: Iterable<string>
+	/** 播放已发布的章节：缺一张图就跳过那条指令，不拦住整章。 */
+	playback?: boolean
 }
 
 function lookup(entries: readonly Asset[]) {
@@ -162,7 +164,8 @@ function compileAction(
 			'center' as const,
 		]
 		const slot = wanted.find((s) => s && !cast.has(s))
-		if (!slot) return absent(character)
+		// 台上站满了：这次不上台，图仍算用到，发布时一起带上。
+		if (!slot) return { ...absent(character), assets }
 		return compileAction(
 			{ ...line, name: 'show', args: { asset: asset.id, slot } },
 			stage,
@@ -414,7 +417,13 @@ export function compileScript(input: string, options: CompileOptions) {
 	const parsed = parseScript(input, options)
 	const diagnostics = [...parsed.diagnostics]
 	const report: Report = (code, at, message, hint) =>
-		diagnostics.push({ code, line: at.line, col: at.col, message, hint })
+		diagnostics.push({
+			code: options.playback && code === 'E_ASSET' ? 'W_ASSET' : code,
+			line: at.line,
+			col: at.col,
+			message,
+			hint,
+		})
 	const errors = () => diagnostics.some(({ code }) => code.startsWith('E_'))
 	if (errors()) return { ok: false as const, diagnostics }
 	validateSource(parsed.scenes, options.paragraphIds, report)
@@ -433,9 +442,18 @@ export function compileScript(input: string, options: CompileOptions) {
 		const text = scene.lines.filter((line) => line.type !== 'action')
 		return {
 			scene,
-			beats: beats.map((beat, j) =>
-				beat.line ? { ...beat, line: text[j] } : beat,
-			),
+			beats: beats.map((beat, j) => ({
+				...beat,
+				...(beat.line ? { line: text[j] } : {}),
+				...(options.playback
+					? {
+							actions: beat.actions.filter(
+								({ args, assets }) =>
+									assets.length || !args.asset || args.asset === 'none',
+							),
+						}
+					: {}),
+			})),
 		}
 	})
 	return { ok: true as const, scenes, diagnostics }

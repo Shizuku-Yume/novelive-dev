@@ -30,6 +30,7 @@ export const diagnosticCodes = [
 	'E_TAG',
 	'E_SPEAKER',
 	'E_ASSET',
+	'W_ASSET',
 	'W_STAGE',
 	'W_LINE_LONG',
 ] as const

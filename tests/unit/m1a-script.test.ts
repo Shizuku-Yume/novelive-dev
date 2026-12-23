@@ -290,6 +290,32 @@ test('brings an absent character onstage when the script changes their look', ()
 	})
 })
 
+test('keeps every referenced picture in the release and plays on when one is missing', () => {
+	const sprite = (name: string) => ({
+		...context.assets[3],
+		id: `${name}/coat/smile`,
+		aliases: [],
+	})
+	const assets = ['a', 'b', 'c', 'd'].map(sprite)
+	const script = single(
+		'@show a/coat/smile left\n@show b/coat/smile center\n@show c/coat/smile right\n@face d/coat/smile',
+	)
+	const full = compileScript(script, { ...scalarContext, assets })
+	if (!full.ok) throw new Error(JSON.stringify(full.diagnostics))
+	// 台上站满，第四个人没上台，但他的图要跟着发布。
+	expect(full.scenes[0].beats[0].actions.at(-1)?.assets).toEqual([
+		{ id: 'd/coat/smile' },
+	])
+	const partial = { ...scalarContext, assets: assets.slice(0, 2) }
+	expect(compileScript(script, partial).ok).toBe(false)
+	const played = compileScript(script, { ...partial, playback: true })
+	if (!played.ok) throw new Error(JSON.stringify(played.diagnostics))
+	expect(played.scenes[0].beats[0].actions.map((a) => a.args.asset)).toEqual([
+		'a/coat/smile',
+		'b/coat/smile',
+	])
+})
+
 test.each(['duration', 'transition'])(
 	'round-trips a hide target named %s in the canonical grammar',
 	(name) => {

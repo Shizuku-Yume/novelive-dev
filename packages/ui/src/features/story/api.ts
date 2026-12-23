@@ -59,6 +59,7 @@ export const api = {
 			assets: registry.entries,
 			speakers,
 			customMarks: Object.keys(customMarks),
+			playback: true,
 		})
 		if (!result.ok)
 			throw new Error(result.diagnostics.map((d) => d.message).join('\n'))
