@@ -2148,26 +2148,6 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			})
 
 			const original = await readFile(join(project.root, artScene), 'utf8')
-			const orphan = await directorBox.exec('art_direct', 'ad_orphan', {
-				chapterId: CHAPTER_1,
-				scenes: [
-					{
-						sceneId: '00000001',
-						replaceScene: true,
-						directives: [
-							{ afterLineId: '', op: 'bg', asset: 'starport/night' },
-						],
-					},
-				],
-			})
-			expect(orphan.isError).toBe(true)
-			expect(orphan.content).toContainEqual({
-				type: 'text',
-				text: expect.stringMatching(/@move left center.*@show/),
-			})
-			expect(await readFile(join(project.root, artScene), 'utf8')).toBe(
-				original,
-			)
 			const invalidHide = await directorBox.exec('art_direct', 'ad_hide', {
 				chapterId: CHAPTER_1,
 				scenes: [

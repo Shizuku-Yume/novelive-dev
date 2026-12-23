@@ -13,6 +13,7 @@ import {
 	castAfter,
 	formatScript,
 	prepareStageEdit,
+	type Scene,
 } from '@novelive/format/script'
 import {
 	defineCrewTool,
@@ -198,6 +199,66 @@ function rebaseExpressions(
 			return id ? { ...a, id, base: undefined } : a
 		}),
 	}
+}
+
+/** 给路人登记立绘时另起了编号：显示名对得上本章说话人的，换成说话人的编号。 */
+function useSpeakerIds(
+	scenes: readonly Static<typeof sceneSchema>[],
+	script: readonly Scene[],
+	characters: readonly Character[],
+	existing: readonly string[],
+): Static<typeof sceneSchema>[] {
+	const listed = new Set(characters.map((c) => c.id))
+	const extras = new Map<string, string>()
+	const speakers = new Set<string>()
+	for (const line of script.flatMap((scene) => scene.lines)) {
+		if (line.type !== 'text' || !line.speaker) continue
+		speakers.add(line.speaker)
+		if (line.alias && !listed.has(line.speaker))
+			extras.set(line.alias, line.speaker)
+	}
+	const heads = new Map<string, string>()
+	for (const { id, kind, name } of scenes.flatMap((s) => s.newAssets ?? [])) {
+		const head = id.split('/')[0]
+		if (
+			kind !== 'character' ||
+			listed.has(head) ||
+			speakers.has(head) ||
+			existing.some((other) => other.startsWith(`${head}/`))
+		)
+			continue
+		const speaker = extras.get(name.split(/[·・]/)[0].trim())
+		if (speaker) heads.set(head, speaker)
+	}
+	if (!heads.size) return [...scenes]
+	const rename = <T extends string | undefined>(id: T) => {
+		const [head, ...rest] = id?.split('/') ?? []
+		const speaker = heads.get(head)
+		return speaker ? [speaker, ...rest].join('/') : id
+	}
+	return scenes.map((scene) => ({
+		...scene,
+		directives: scene.directives.map((d) => ({
+			...d,
+			asset: rename(d.asset),
+			target: rename(d.target),
+		})),
+		newAssets: scene.newAssets?.map((asset) => ({
+			...asset,
+			id: rename(asset.id) ?? asset.id,
+			base: rename(asset.base),
+			characterId: rename(asset.characterId),
+			characters: asset.characters?.map((id) => rename(id) ?? id),
+		})),
+		merges:
+			scene.merges &&
+			Object.fromEntries(
+				Object.entries(scene.merges).map(([from, to]) => [
+					rename(from) ?? from,
+					rename(to) ?? to,
+				]),
+			),
+	}))
 }
 
 const TIME_OF_DAY =
@@ -573,7 +634,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 		parameters: artDirectSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, { chapterId, scenes }, signal) {
+		async execute(_toolCallId, { chapterId, scenes: input }, signal) {
 			const none = {
 				chapterId,
 				directivesApplied: 0,
@@ -587,6 +648,26 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					`权限不足：舞台调度与资产规划仅限分镜导演执行，当前角色为「${roleDisplayName(ctx.role)}」。`,
 					none,
 				)
+			const [script, bible] = await Promise.all([
+				readChapterScripts(ctx.project, {
+					volumeId: ctx.volumeId,
+					workId: ctx.workId,
+					chapterId,
+				}).then(
+					(chapter) => chapter.scenes.flatMap((s) => s.parsed),
+					(error) => {
+						if (error instanceof DomainScriptError) return []
+						throw error
+					},
+				),
+				resolveInheritedBible(ctx.project, workScope(ctx)),
+			])
+			const scenes = useSpeakerIds(
+				input,
+				script,
+				bible.character,
+				ctx.project.store.listAssets(ctx.workId).map((a) => a.assetId),
+			)
 			const results: Awaited<ReturnType<typeof directScene>>[] = []
 			// 后一场接着前一场的台面，只能按顺序写。
 			for (const scene of scenes)

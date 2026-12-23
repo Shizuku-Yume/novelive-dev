@@ -220,7 +220,7 @@ test('validates asset types, ambiguous aliases, stage presence and speakers sepa
 	expect(result.diagnostics.map(({ code, line }) => [code, line])).toEqual([
 		['E_ASSET', 3],
 		['E_ASSET', 5],
-		['E_STAGE', 6],
+		['W_STAGE', 6],
 		['E_SPEAKER', 7],
 	])
 	const alias = 'room/evening'
@@ -271,19 +271,22 @@ test('accepts digit-leading IDs from the metadata registry and speaker list', ()
 	expect(result).toMatchObject({ ok: true, diagnostics: [] })
 })
 
-test('requires the registered character to be onstage before changing costume or expression', () => {
+test('brings an absent character onstage when the script changes their look', () => {
 	const result = compileScript(
 		single(
-			'@face traveler/coat/sly\n@costume traveler/cloak\n@show traveler/coat/calm left\n@face traveler/coat/sly\n@costume traveler/cloak',
+			'@face traveler/coat/sly\n@costume traveler/cloak\n@move left right\n@hide traveler\n@face stranger/sly',
 		),
 		scalarContext,
 	)
-	expect(result).toMatchObject({
-		ok: false,
-		diagnostics: [
-			{ code: 'E_STAGE', line: 3 },
-			{ code: 'E_STAGE', line: 4 },
-		],
+	if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
+	expect(result.diagnostics.map(({ code, line }) => [code, line])).toEqual([
+		['W_STAGE', 5],
+		['W_STAGE', 7],
+	])
+	expect(result.scenes[0].beats[0].actions[0]).toMatchObject({
+		name: 'show',
+		args: { asset: 'traveler/coat/smile', slot: 'center' },
+		assets: [{ id: 'traveler/coat/smile', slot: 'center' }],
 	})
 })
 
@@ -444,14 +447,14 @@ test('换地点清场边界：首个 @bg 前的动作保留上一场立绘，显
 		'face',
 	])
 
-	// 换地点后未重新 @show，直接 @face 必须报 E_STAGE
-	const missingAfterMove = compileScript(
+	// 换地点后没有重新 @show 就 @face：穿原来的衣服、站原来的位置上台
+	const returned = compileScript(
 		'scene 空屋\nsource p0001\n@bg room/dusk\n@show traveler/coat/smile left\ntraveler: 在。\n\nscene 街口\nsource p0002\n@bg street/day\n@face traveler/calm\ntraveler: 出门了。\n',
 		{ ...withStreet, sceneIds: ['aaaabbbb', 'ccccdddd'] },
 	)
-	expect(missingAfterMove.ok).toBe(false)
-	if (!missingAfterMove.ok)
-		expect(missingAfterMove.diagnostics.map(({ code }) => code)).toContain(
-			'E_STAGE',
-		)
+	if (!returned.ok) throw new Error(JSON.stringify(returned.diagnostics))
+	expect(returned.scenes[1].beats[0].actions.at(-1)).toMatchObject({
+		name: 'show',
+		assets: [{ id: 'traveler/coat/calm', slot: 'left' }],
+	})
 })

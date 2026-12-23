@@ -19,6 +19,8 @@ type Stage = {
 	/** 正盖着一张 CG。 */
 	cg?: boolean
 	cast: Map<Slot, Sprite>
+	/** 每个人最近一次站的位置和穿的衣服，退场后还记得。 */
+	last?: Map<string, { slot: Slot; costume: string }>
 	location?: string
 	relocations?: Map<StageAction, Slot[]>
 }
@@ -142,22 +144,45 @@ function compileAction(
 		assets.push(slot ? { id: asset.id, slot } : { id: asset.id })
 		return asset
 	}
-	const stageError = (target: string) =>
+	const absent = (target: string) => {
 		report(
-			'E_STAGE',
+			'W_STAGE',
 			line,
 			`舞台上找不到 ${target}`,
-			'先用 @show 将对应角色放到舞台。',
+			'这条指令没有效果；先用 @show 让角色上台。',
 		)
+		return { ...line, args, assets: [] }
+	}
+	// 给没上台的人换表情或衣服，就是让他这样上台：换地点清场后常这么写。
+	const enter = (asset: Asset) => {
+		const [character] = asset.id.split('/')
+		const wanted = [
+			stage.last?.get(character)?.slot,
+			...(cast.size ? (['right', 'left', 'center'] as const) : []),
+			'center' as const,
+		]
+		const slot = wanted.find((s) => s && !cast.has(s))
+		if (!slot) return absent(character)
+		return compileAction(
+			{ ...line, name: 'show', args: { asset: asset.id, slot } },
+			stage,
+			find,
+			report,
+		)
+	}
+	const remember = (slot: Slot, character: string, costume: string) => {
+		stage.last ??= new Map()
+		stage.last.set(character, { slot, costume })
+	}
+	const onStage = (character: string) =>
+		[...cast.values()].some((sprite) => sprite.character === character)
 	const changeCostume = (asset: Asset) => {
 		const [character, costume] = asset.id.split('/')
-		let onstage = false
 		for (const [key, sprite] of cast) {
 			if (sprite.character !== character) continue
-			onstage = true
 			cast.set(key, { character, costume, assetId: asset.id })
+			remember(key, character, costume)
 		}
-		if (!onstage) stageError(character)
 	}
 	const input = String(args.asset)
 	const slot = args.slot as Slot
@@ -191,6 +216,7 @@ function compileAction(
 					stage.relocations.set(line, old)
 				for (const s of old) cast.delete(s)
 				cast.set(slot, { character, costume, assetId: asset.id })
+				remember(slot, character, costume)
 			}
 			break
 		}
@@ -203,18 +229,27 @@ function compileAction(
 			break
 		}
 		case 'move':
-			if (!cast.has(slot)) stageError(slot)
+			if (!cast.has(slot)) return absent(slot)
 			break
 		case 'face': {
 			const [character, second, expression] = input.split('/')
 			if (expression) {
 				const asset = resolve(input, ['character', 'expression'])
+				if (asset && !onStage(character)) return enter(asset)
 				if (asset) changeCostume(asset)
 			} else {
 				const matches = [...cast].filter(
 					([, sprite]) => sprite.character === character,
 				)
-				if (!matches.length) stageError(character)
+				if (!matches.length) {
+					const worn = stage.last?.get(character)?.costume
+					if (!worn) return absent(character)
+					const asset = resolve(`${character}/${worn}/${second}`, [
+						'character',
+						'expression',
+					])
+					return asset ? enter(asset) : { ...line, args, assets }
+				}
 				for (const [key, sprite] of matches) {
 					const asset = resolve(
 						`${character}/${sprite.costume}/${second}`,
@@ -228,6 +263,7 @@ function compileAction(
 		}
 		case 'costume': {
 			const asset = resolve(input, ['character'])
+			if (asset && !onStage(asset.id.split('/')[0])) return enter(asset)
 			if (asset) changeCostume(asset)
 			break
 		}
@@ -339,7 +375,8 @@ export function prepareStageEdit(
 	for (const [i, old] of scenes.entries()) {
 		const scene = i === index ? next : old
 		stage.relocations = i === index ? relocations : undefined
-		compileScene(scene, stage, find, undefined, (_, at, message, hint) => {
+		compileScene(scene, stage, find, undefined, (code, at, message, hint) => {
+			if (code.startsWith('W_')) return
 			const action = at as StageAction
 			issues.set(
 				at,

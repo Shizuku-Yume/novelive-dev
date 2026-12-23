@@ -1,0 +1,84 @@
+import { formatVersion, projectFiles } from '@novelive/format/model'
+import { expect, it } from 'vitest'
+import { buildWriterDraftContext } from '../../../packages/creator/src/crew/roles'
+import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
+import { saveSceneScript } from '../../../packages/creator/src/domain/script'
+import { replayScenario } from '../../fixtures/crew-decisions'
+import { chapterId, ref, sceneId, volumeId, workId } from '../../fixtures/v8-k6'
+
+it('路人的立绘编号跟着说话人走，写下一章时把前文的路人告诉编剧', () =>
+	replayScenario(async (h, p) => {
+		const chapter = await p.read(projectFiles.chapter(ref))
+		await p.write(projectFiles.chapter(ref), {
+			...chapter,
+			sceneIds: [sceneId],
+		})
+		await saveSceneScript(p, {
+			ref,
+			sceneId,
+			source: `scene 街口\nsource ${chapter.paragraphIds[0]}\n\nshopkeeper as 水果摊老板: 买不买？ #1111\n`,
+			actor: 'writer',
+		})
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'director',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const result = await createArtDirectTool({
+			project: p,
+			workId,
+			volumeId,
+			role: 'director',
+			sessionId: session.sessionId,
+		}).execute('direct', {
+			chapterId,
+			scenes: [
+				{
+					sceneId,
+					directives: [
+						{
+							afterLineId: '',
+							op: 'face',
+							asset: 'fruit_stall_owner/merchant/neutral',
+						},
+					],
+					newAssets: [
+						{
+							id: 'fruit_stall_owner/merchant/neutral',
+							kind: 'character',
+							name: '水果摊老板·卡德蒙',
+							description: '中年男子',
+						},
+					],
+				},
+			],
+		})
+		expect(result.details?.plannedAssetIds).toEqual([
+			'shopkeeper/merchant/neutral',
+		])
+
+		const next = { ...ref, chapterId: 'ch-next' }
+		await p.write(projectFiles.chapter(next), {
+			formatVersion,
+			chapterId: next.chapterId,
+			title: '下一章',
+			paragraphIds: ['p0001'],
+			sceneIds: [],
+			cg: [],
+		})
+		await p.writeFile(
+			projectFiles.chapterText(next.chapterId),
+			'他又来到水果摊。\n',
+		)
+		p.store.upsertChapter({
+			workId,
+			volumeId,
+			chapterId: next.chapterId,
+			title: '下一章',
+			seq: 99,
+			status: 'pending',
+		})
+		const { bible } = await buildWriterDraftContext(p, next)
+		expect(bible).toContain('`shopkeeper` 水果摊老板')
+	}))

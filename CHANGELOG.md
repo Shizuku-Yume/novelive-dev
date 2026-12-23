@@ -23,6 +23,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Tell the producer "chapter one is fine, carry on", "the second one" or "too gray, redo it", and it confirms or returns the waiting card for you. It can only answer cards that were already there when you spoke.
 - Ask the producer to restage a whole chapter. The lines stay as they are; the director rearranges backgrounds, positions, expressions and outfits, and missing pictures are drawn.
 - The director changes expressions with the mood, uses night versions for night scenes, and switches portraits when someone changes clothes.
+- When the director changes the expression of someone who is not on stage yet, that person walks on with it. Previously all staging in the scene was discarded, which left long stretches without portraits.
+- A passer-by who returns in a later chapter keeps the same portrait. Previously each chapter gave the same shopkeeper a new identity.
 - Pictures drawn during a conversation now appear in it, next to the one in use. Select **Use this image**, or just tell the producer "use this one".
 - When you ask for a change, the conversation shows what changed: old and new lines, character settings field by field, and a link to that scene in the script.
 - The producer knows your chapter titles and character names, so "the second chapter" means the one you see.
@@ -130,6 +132,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 跟制片说“第一章没问题，接着做”“就第二张”“太灰了，重画”，它会替你把等着的那张卡确认或退回。只能点你说这句话之前就有的卡。
 - 可以让制片把整章演出重排一遍。台词不动，由导演重新安排背景、站位、表情和换装，缺的图会补画。
 - 导演会让表情跟着情绪变，夜戏用夜景，换了衣服就换立绘。
+- 导演给还没上台的人换表情时，这个人会带着这副表情上台。以前这一场的演出会整场作废，出现大段没有立绘的剧情。
+- 路人在后面的章节再出场时沿用同一张立绘。以前同一个店主每章都会换一个身份。
 - 对话里画的图直接显示在对话中，旁边放着正在用的那张。点**采用这张**，或者跟制片说一声“就用这张”。
 - 让制片改东西后，对话里直接摆出改了什么：台词新旧对照、设定逐项对照，并能一键去剧本看那一场。
 - 制片认得章节标题和角色名字，“第二章”就是你看到的第二章。
