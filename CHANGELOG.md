@@ -46,6 +46,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Installing a newer version of a book you already have selects the update for you. Exporting asks where to save when you select **Export package**.
 - Without a model, stepping into the story says what is missing and links to the model settings.
 - Selecting a style by its name now works, not only by its picture.
+- A writer preset you select now applies everywhere: asking for a style tweak no longer drops its other settings, and the reviewer no longer changes your replacement rules back.
+- Stepping into the story remembers agreements from far earlier, and follows the style and replacement rules of your writer preset.
 - Ask for one small change to a picture, such as removing a hairpin or adding a lamp, and only that part changes.
 - When you change a character's clothes or hair color, the painter redraws every expression of that outfit.
 - You can ask the producer to add, split or merge scenes.
@@ -203,6 +205,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 安装已有作品的新版本时默认勾选更新；点「导出作品包」时再选保存位置。
 - 没接模型时进入故事，会说明缺什么并直接带你去接入。
 - 新建作品时点画风的名字也能选中。
+- 选用的编剧预设处处生效：口头改一句文风不会丢掉预设里的其他设置，审稿也不会把替换规则换好的写法改回去。
+- 进入故事后，很早以前的约定也记得；文风和替换规则跟着编剧预设走。
 - 只想改图上的一处（去掉簪子、桌上加盏灯）时，其余部分原样保留。
 - 改角色的衣服或发色时，画师会把这套造型的所有表情一起重画。
 - 可以让制片加一场、拆成两场或把两场合成一场。

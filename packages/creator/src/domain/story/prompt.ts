@@ -172,6 +172,8 @@ export interface StoryPromptInput {
 	/** 最近几句，决定带上哪些人物和词条。 */
 	recent: string
 	language: string
+	/** 创作者给编剧定的文风。 */
+	style?: string
 }
 
 export function turnPrompt({
@@ -185,6 +187,7 @@ export function turnPrompt({
 	chapterId,
 	recent,
 	language,
+	style,
 }: StoryPromptInput) {
 	const at = locate(world, anchor)
 	const index = at?.index ?? 0
@@ -275,7 +278,12 @@ ${ahead
 - 每个人只知道自己见过、听过的事，会误会，会拒绝，会有自己的打算，不会顺着玩家。情绪有惯性，不会一句话就转变。
 - 时间连着往前走。要跳到晚上或第二天，先用旁白交代过了多久；没交代之前，说话和背景都还是现在的时段。
 - 没人说话的空当，让世界自己动：有人来了、时间到了、东西坏了。危险是真的，失败和死亡也会发生。
-- 旁白用${name}的第一人称“我”，只写我看见、听见、碰到的，一行一两句，具体，不用套话。台词贴着各人的口吻，短，不解释设定。
+- 旁白用${name}的第一人称“我”，只写我看见、听见、碰到的，一行一两句，具体，不用套话。台词贴着各人的口吻，短，不解释设定。${
+		style?.trim()
+			? `
+- 文风：${style.trim()}`
+			: ''
+	}
 
 # 输出格式（逐行，不用 Markdown）
 旁白：……

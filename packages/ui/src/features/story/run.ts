@@ -250,7 +250,8 @@ export function told(
 			...(state.stage.background
 				? { background: state.stage.background.assetId }
 				: {}),
-			facts: facts.slice(-16),
+			// 台词只带最近几十句，更早的约定和暗号全靠这里记着。
+			facts: facts.slice(-120),
 			items: Object.keys(items),
 			people: Object.entries(people).map(([id, { relation, view }]) => ({
 				name: nameOf(id),

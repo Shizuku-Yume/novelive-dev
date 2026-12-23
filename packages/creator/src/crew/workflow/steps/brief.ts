@@ -11,7 +11,7 @@ import {
 import type { AssetRecord, DomainProject } from '../../../domain/project'
 import { readChapterScripts } from '../../../domain/script'
 import { buildWriterDraftContext } from '../../roles'
-import { mentions } from '../../tools'
+import { mentions, type WriterConfigSnapshot } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
 
 // 流程步骤的派发资料：成员要用的原文、剧本和设定由程序备好，不让模型自己逐页去翻。
@@ -33,9 +33,35 @@ export async function chapterScriptText(
 	].join('\n')
 }
 
-export async function reviewBrief(project: DomainProject, ref: ChapterRef) {
+/** 创作者给编剧定的写法。审稿不知道的话，会把照着写的地方当成毛病改回去。 */
+function writerDemands({
+	style,
+	constraints,
+	replacements,
+}: WriterConfigSnapshot) {
+	const swaps = replacements
+		.filter((r) => r.enabled !== false)
+		.map((r) => `「${r.find}」→「${r.replace}」`)
+	const rows = [
+		style.trim() && `- 文风：${style.trim()}`,
+		constraints.trim() && `- 约束：${constraints.trim()}`,
+		swaps.length > 0 &&
+			`- 成稿时已统一替换：${swaps.join('；')}。替换后的写法就是定稿，与设定、原文或前几章不同也不算问题`,
+	].filter(Boolean)
+	return (
+		rows.length > 0 &&
+		`### 创作者给编剧定的写法（照着写的地方不要改回去）\n${rows.join('\n')}`
+	)
+}
+
+export async function reviewBrief(
+	project: DomainProject,
+	ref: ChapterRef,
+	writer?: WriterConfigSnapshot,
+) {
 	const { bible, context, source } = await buildWriterDraftContext(project, ref)
 	return join(
+		writer && writerDemands(writer),
 		bible,
 		context && `### 上一章末尾\n${context}`,
 		`### 本章原文\n${source}`,

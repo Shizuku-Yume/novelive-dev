@@ -46,7 +46,7 @@ import type {
 	StepExecutionResult,
 	StepExecutor,
 } from './types'
-import { runWriterRevision } from './write'
+import { presetFor, runWriterRevision, writerToolContext } from './write'
 
 export interface ReviewRoundOutcome {
 	verdict: 'pass' | 'revise'
@@ -572,11 +572,21 @@ export const reviewStepExecutor: StepExecutor = {
 					text: reviewPrompt(
 						chapter,
 						chapterPlan.stepMap.chapter_review.options,
-						await reviewBrief(ctx.project, {
-							workId,
-							volumeId: chapter.volumeId,
-							chapterId,
-						}),
+						await reviewBrief(
+							ctx.project,
+							{ workId, volumeId: chapter.volumeId, chapterId },
+							(
+								await presetFor(
+									ctx,
+									workId,
+									await writerToolContext(
+										ctx,
+										{ workId, volumeId: chapter.volumeId, chapterId },
+										reviewerSession.sessionId,
+									),
+								)
+							).writerSettings,
+						),
 					),
 					displaySummary: `审校${chapterHeading(chapter)}剧本${round > 1 ? `（第 ${round} 轮）` : ''}`,
 				},

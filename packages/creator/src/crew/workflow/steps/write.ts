@@ -130,7 +130,7 @@ async function writerInput(
 	}
 }
 
-async function writerToolContext(
+export async function writerToolContext(
 	ctx: StepExecutionContext,
 	{ workId, volumeId }: ChapterRef,
 	sessionId: string,
@@ -147,7 +147,7 @@ async function writerToolContext(
 		: { project, workId, volumeId }
 }
 
-async function presetFor(
+export async function presetFor(
 	ctx: StepExecutionContext,
 	workId: string,
 	baseCtx: Awaited<ReturnType<typeof writerToolContext>>,

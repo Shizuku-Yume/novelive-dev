@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
+import { applyReplacements } from '../../config'
 import type { StoryRole } from '../../contract/story'
 import { alike, letterPairs } from '../../crew'
 import { compileArtPrompt } from '../../crew/tools'
@@ -28,6 +29,7 @@ import {
 } from '../../domain/story'
 import { type StoryRequest, tell } from '../services'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
+import { writerSettingsOf } from './writer'
 
 type Hooks = Map<string, { hook: string; heat: number }>
 type Views = Record<string, Record<string, string>>
@@ -195,7 +197,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						) as { scene: string; hook: string; heat: number }[])
 							if (known.has(row.scene) && row.hook)
 								hooks.set(row.scene, {
-									hook: String(row.hook),
+									hook: String(row.hook).replace(/[。.]$/, ''),
 									heat: Math.max(
 										1,
 										Math.min(5, Math.round(Number(row.heat)) || 3),
@@ -299,6 +301,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					const vocabulary = vocabularyOf(source, role, anchor)
 					for (const beat of beats) introduce(vocabulary, beat)
 					const messages = storyMessages(role, beats, now, opening)
+					const writer = await writerSettingsOf(ctx.deps, project, workId)
 					let steps = 0
 					let closed = false
 					let reply = ''
@@ -324,12 +327,16 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 								.map((m) => m.content)
 								.join('\n'),
 							language: await languageOf(project, ref),
+							style: writer.style,
 						}),
 						onLine(line: string) {
 							if (resumed === 'records' && !line.trim().startsWith('#')) return
 							reply += `${line}\n`
 							for (const step of parseStoryLine(line, vocabulary)) {
 								if (step.type === 'say') {
+									step.text =
+										applyReplacements(step.text, writer.replacements) ||
+										step.text
 									const pairs = letterPairs(step.text)
 									// 模型续写时常从头复述，说过的不再说。
 									if (

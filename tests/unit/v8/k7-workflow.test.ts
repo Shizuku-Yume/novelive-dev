@@ -9,6 +9,7 @@ import type {
 	CommandOutput,
 	EventEnvelope,
 } from '../../../packages/creator/src/contract'
+import { writePreferences } from '../../../packages/creator/src/domain/settings'
 import { createTestCipher } from '../../fixtures/test-cipher'
 
 async function hostTest(run: (ctx: ReturnType<typeof setup>) => Promise<void>) {
@@ -615,10 +616,23 @@ for (const verdict of ['missing', 'revise', 'pass', '补交'] as const)
 						s.stepId === 'chapter_review' ? { ...review, maxRetries: 0 } : s,
 					),
 				)
+				writePreferences(p, workId, {
+					writerOverride: {
+						style: '',
+						constraints: '',
+						replacements: [
+							{ find: '细雨', replace: '雨丝' },
+							{ find: '夜', replace: '晚', enabled: false },
+						],
+					},
+				})
 				await start(h)
 				const input = h.requests.filter((raw) =>
 					lastText(raw).includes('请审校章节'),
 				)
+				// 审稿知道哪些写法是创作者要的，才不会当成错字改回去。
+				expect(lastText(input[0])).toContain('「细雨」→「雨丝」')
+				expect(lastText(input[0])).not.toContain('「夜」')
 				const approved = verdict !== 'missing'
 				expect(input).toHaveLength(approved ? 2 : 1)
 				expect(status(p, 'chapter_review')).toBe(
