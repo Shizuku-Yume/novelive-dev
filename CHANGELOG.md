@@ -6,6 +6,18 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ## [Unreleased]
 
+### English
+
+#### Fixed
+
+- English TXT files import correctly: chapters numbered with Roman numerals or words are recognized, a title on the line below is included, tables of contents are not imported as chapters, and lines broken at a fixed width are joined back into paragraphs.
+
+### 简体中文
+
+#### 修复
+
+- 修复英文 TXT 的导入：可以识别罗马数字和单词编号的章节，并带上写在下一行的标题；目录页不再当成章节；按固定宽度断开的行会接回完整段落。
+
 ## [0.3.6] - 2026-12-24
 
 ### English
