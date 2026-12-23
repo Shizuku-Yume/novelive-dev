@@ -214,7 +214,17 @@ export function Install({
 			try {
 				const next: Pack[] = []
 				for (const path of new Set(paths))
-					if (path) next.push({ ...(await inspect(path)), approved: new Set() })
+					if (path) {
+						const found = await inspect(path)
+						// 特意选了新版来装，默认就更新；不想更的再取消勾选。
+						const updates = found.preview?.works.filter(
+							(w) => w.relation === 'update',
+						)
+						next.push({
+							...found,
+							approved: new Set(updates?.map((w) => w.work.workId)),
+						})
+					}
 				setPacks((prev) =>
 					replace
 						? next

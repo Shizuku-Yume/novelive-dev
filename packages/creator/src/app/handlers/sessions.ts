@@ -215,6 +215,8 @@ async function prepareSessionTurn(
 		projectFiles.work(volumeId, workId),
 	)
 	signal.throwIfAborted()
+	const effective =
+		workDoc && effectiveWork(workDoc, prefs, config?.creationDefaults)
 	const assembled = assembleRoleSession({
 		onChildStarted: childHandoff(project, runtime, session.sessionId),
 		role: session.role,
@@ -264,10 +266,9 @@ async function prepareSessionTurn(
 			},
 		},
 		promptVars: {
-			targetLanguage: workDoc
-				? effectiveWork(workDoc, prefs, config?.creationDefaults).language
-				: 'zh-CN',
+			targetLanguage: effective?.language ?? 'zh-CN',
 		},
+		requirements: effective?.settings.requirements,
 		focus: promptInput?.focus,
 		config,
 	})

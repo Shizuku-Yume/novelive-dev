@@ -126,7 +126,7 @@ test('C02/C03/C44 R:595–596 · 真实制作、目录、指定章、分享与�
 			await page.getByRole('button', { name: '返回书库', exact: true }).click()
 			await first.getByText('简介与目录').click()
 		}
-		await first.getByText('继续游玩', { exact: true }).click()
+		await first.getByText('开始游玩', { exact: true }).click()
 		await expect
 			.poll(() => page.evaluate(() => history.state?.usr?.player?.chapterId))
 			.toBe(published.chapterId)

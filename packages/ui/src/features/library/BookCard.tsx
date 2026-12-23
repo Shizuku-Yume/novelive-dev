@@ -135,6 +135,7 @@ export function BookCard({
 	entry,
 	open,
 	selected,
+	unread,
 	multi,
 	checked,
 	select,
@@ -146,6 +147,7 @@ export function BookCard({
 	entry?: Entry
 	open: boolean
 	selected: boolean
+	unread: boolean
 	multi: boolean
 	checked: boolean
 	select: () => void
@@ -325,7 +327,7 @@ export function BookCard({
 							icon={Play}
 							onClick={() => play()}
 						>
-							{t('继续游玩')}
+							{unread ? t('开始游玩') : t('继续游玩')}
 						</Button>
 					)}
 				</div>

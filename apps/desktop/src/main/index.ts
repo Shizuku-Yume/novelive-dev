@@ -638,9 +638,12 @@ app.whenReady().then(async () => {
 		})
 		return result.filePaths
 	})
-	ipcMain.handle('novelive:pick-package-destination', async () => {
+	ipcMain.handle('novelive:pick-package-destination', async (_, title) => {
+		const name = String(title)
+			.replace(/[\\/:*?"<>|]/g, ' ')
+			.trim()
 		const result = await dialog.showSaveDialog({
-			defaultPath: t('作品.novelive'),
+			defaultPath: name ? `${name}.novelive` : t('作品.novelive'),
 			filters: [{ name: t('Novelive 作品包'), extensions: ['novelive'] }],
 		})
 		if (result.canceled || !result.filePath) return null

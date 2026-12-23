@@ -948,13 +948,14 @@ export class CrewWorkflowScheduler {
 					})
 				: { project, workId, volumeId }
 
-			const targetLanguage = workDoc
-				? effectiveWork(
-						workDoc,
-						preferences(project, workId),
-						baseToolCtx.creationDefaults,
-					).language
-				: 'zh-CN'
+			const work =
+				workDoc &&
+				effectiveWork(
+					workDoc,
+					preferences(project, workId),
+					baseToolCtx.creationDefaults,
+				)
+			const targetLanguage = work?.language ?? 'zh-CN'
 			const mergedControlHooks: WorkflowControlHooks = {
 				...baseToolCtx.controlHooks,
 				onPause: async (targetWorkId, reason) => {
@@ -1011,6 +1012,9 @@ export class CrewWorkflowScheduler {
 					targetLanguage,
 					...input.promptVars,
 				},
+				// 编剧的创作参数里已经带着这份要求。
+				requirements:
+					session.role === 'writer' ? undefined : work?.settings.requirements,
 				focus: input.focus,
 				isPainterVariant,
 			})

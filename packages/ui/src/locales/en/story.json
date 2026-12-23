@@ -58,5 +58,7 @@
 	"正在画这一幕…": "Painting this moment…",
 	"刚才那一幕画好了，在「回看」里": "The picture is ready in History",
 	"这一幕的画": "Picture of this moment",
-	"重新写": "Write again"
+	"重新写": "Write again",
+	"接着演需要先接入一个文字模型。照原作播放不需要。": "Going off script needs a text model. Playing the original does not.",
+	"接入模型": "Connect a model"
 }

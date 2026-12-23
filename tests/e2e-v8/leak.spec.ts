@@ -146,7 +146,13 @@ test('W1 四语 · 真实两步欢迎、书库、制作和已发布作品的正�
 			)
 			await page.keyboard.press('Escape')
 			await visit(page, '/')
-			await namedButton(book, copy('library', '继续游玩')).click()
+			await book
+				.getByRole('button', {
+					name: new RegExp(
+						`${copy('library', '开始游玩')}|${copy('library', '继续游玩')}`,
+					),
+				})
+				.click()
 			await audit.take(
 				locale,
 				'player',

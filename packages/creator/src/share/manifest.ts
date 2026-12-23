@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { posix } from 'node:path'
+import { readdir } from 'node:fs/promises'
+import { join, posix } from 'node:path'
 import {
 	type AssetRegistry,
 	defaultWorkSettings,
@@ -107,6 +108,26 @@ async function source(
 		})
 	}
 	return { path, locations }
+}
+
+/** 设定集与术语表随包走：装包的人能扮演原作人物，导入为工程的人能接着做。 */
+async function freezeBible({ project, files }: State, scope: ProjectScope) {
+	const { path: glossary } = projectFiles.glossary(scope)
+	const base = posix.dirname(glossary)
+	const names =
+		(await optionalFile(() =>
+			readdir(join(project.root, base, 'bible'), { recursive: true }),
+		)) ?? []
+	for (const path of [
+		glossary,
+		...names.map((name) =>
+			posix.join(base, 'bible', name.replaceAll('\\', '/')),
+		),
+	]) {
+		if (!path.endsWith('.json') || !includePackageEntry(path, false)) continue
+		const bytes = await optionalFile(() => project.readFile(path))
+		if (bytes) files.set(path, bytes)
+	}
 }
 
 async function freezeWork(
@@ -371,6 +392,8 @@ export async function previewExport({
 			volumeIds: ids,
 		}),
 	)
+	const state = { project, files, warnings, includeSource }
+	await freezeBible(state, { level: 'series' })
 	for (const [order, volumeId] of ids.entries()) {
 		if (!series.volumeIds.includes(volumeId)) error('所选卷不在本系列。')
 		const doc = projectFiles.volume(volumeId)
@@ -380,6 +403,7 @@ export async function previewExport({
 			doc.path,
 			json({ formatVersion: 1, volumeId, title: volume.title, workIds }),
 		)
+		await freezeBible(state, { level: 'volume', volumeId })
 		const items: Release[] = []
 		for (const [i, workId] of workIds.entries()) {
 			if (
@@ -389,12 +413,8 @@ export async function previewExport({
 				error('所选作品与目录不符。')
 			const work = await project.read(projectFiles.work(volumeId, workId))
 			if (work.workId !== workId) error('作品身份与目录不符。')
-			const result = await freezeWork(
-				{ project, files, warnings, includeSource },
-				volumeId,
-				work,
-				i,
-			)
+			await freezeBible(state, { level: 'work', volumeId, workId })
+			const result = await freezeWork(state, volumeId, work, i)
 			works.push(result)
 			items.push(result.work.release)
 		}

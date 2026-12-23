@@ -59,6 +59,13 @@ export function listRolePromptTemplates(): Record<CrewRole, string> {
 	return Object.fromEntries(entries) as Record<CrewRole, string>
 }
 
+/** 设定、剧本、演出和画面都要照同一份改编要求来，只告诉编剧会让画面停在原作里。 */
+export function requirementsPrompt(requirements?: string) {
+	const text = requirements?.trim()
+	if (!text) return ''
+	return `\n\n## 创作者对本作的改编要求\n\n${text}\n\n你负责的部分按这份要求来做；它改动了原文的时代、地点、身份或外形时，以它为准，没提到的照原文。整理设定时直接写改编后的样子，后面的画面和剧本都以设定为准。`
+}
+
 export function showCardPrompt(tools: readonly { name: string }[]) {
 	if (!tools.some((tool) => tool.name === 'crew_show_card')) return ''
 	return '\n\n普通说明直接回复。创作者明确要求展示重要成果时，用 crew_show_card 的 result，写标题、摘要和逐项内容，不能伪造审批。询问待办或要求重显审阅时先用 list 查本作现状。要求重显时用 reopen 和查到的 itemId、proposalId 定位原卡；指代不清时不传编号列出可选项，不替用户选择。无可用卡就说明实际状态和查看路径。不要猜测或展示编号、原始参数，不要为重显创建提案、重启制作或重发请求。'

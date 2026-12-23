@@ -268,6 +268,8 @@ export function PlayView({
 	const scene = chapter?.scenes.find((x) => x.sceneId === place?.sceneId)
 	const next = play?.run.state.ending ? play.nextChapter : undefined
 	const error = play?.error ? humanizeError(play.error) : undefined
+	const unconfigured =
+		(play?.error as { code?: string } | undefined)?.code === 'invalid_config'
 	const cast = seen && !seen.cg ? onStage(seen) : []
 	const toggle = () => {
 		self.current = !visible
@@ -399,17 +401,25 @@ export function PlayView({
 			<div className={s.talk} data-turn={turn || undefined}>
 				{error ? (
 					<div className={s.options} role="alert">
-						<p>{error.message}</p>
+						<p>
+							{unconfigured
+								? t('接着演需要先接入一个文字模型。照原作播放不需要。')
+								: error.message}
+						</p>
 						<div>
-							<Button size="sm" onClick={() => play?.retry()}>
+							<Button
+								size="sm"
+								variant={unconfigured ? 'secondary' : 'primary'}
+								onClick={() => play?.retry()}
+							>
 								{t('重试')}
 							</Button>
 							<Button
 								size="sm"
-								variant="ghost"
+								variant={unconfigured ? 'primary' : 'secondary'}
 								onClick={() => navigate('/settings/models')}
 							>
-								{t('检查模型设置')}
+								{unconfigured ? t('接入模型') : t('检查模型设置')}
 							</Button>
 						</div>
 					</div>

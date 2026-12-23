@@ -41,6 +41,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Characters no longer go missing from a scene because the director forgot to request their portrait.
 - Expressions that were waiting for a portrait are drawn once it is ready, instead of staying as gray placeholders.
 - You can ask to fill in only the missing pictures. Finished ones stay as they are.
+- Your adaptation requirements now reach everyone on the crew, so characters, places and pictures follow them, not only the script.
+- Exported packages carry the story bible, so whoever installs one can step into the story as any of its characters.
+- Installing a newer version of a book you already have selects the update for you. Exporting asks where to save when you select **Export package**.
+- Without a model, stepping into the story says what is missing and links to the model settings.
+- Selecting a style by its name now works, not only by its picture.
 - Ask for one small change to a picture, such as removing a hairpin or adding a lamp, and only that part changes.
 - When you change a character's clothes or hair color, the painter redraws every expression of that outfit.
 - You can ask the producer to add, split or merge scenes.
@@ -193,6 +198,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 导演漏要某个人物的立绘时会自动补上，人物不再从画面里消失。
 - 等着立绘的表情，立绘一画好就会接着画，不再一直是灰色占位图。
 - 可以只补缺的图，画好的一张不动。
+- 改编要求会告诉制作组每个人，人物、地点和画面都照着来，不再只影响剧本。
+- 导出的作品包带上设定集，装包的人也能扮演书里的人物进入故事。
+- 安装已有作品的新版本时默认勾选更新；点「导出作品包」时再选保存位置。
+- 没接模型时进入故事，会说明缺什么并直接带你去接入。
+- 新建作品时点画风的名字也能选中。
 - 只想改图上的一处（去掉簪子、桌上加盏灯）时，其余部分原样保留。
 - 改角色的衣服或发色时，画师会把这套造型的所有表情一起重画。
 - 可以让制片加一场、拆成两场或把两场合成一场。

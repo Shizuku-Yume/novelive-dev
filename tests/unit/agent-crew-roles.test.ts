@@ -518,6 +518,16 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				},
 			})
 			expect(validWriter.definition.id).toBe('writer')
+			const painter = (requirements?: string) =>
+				assembleRoleSession({
+					role: 'painter',
+					anchorKind: 'chapter',
+					anchorId: CHAPTER_1,
+					context: baseCtx,
+					requirements,
+				}).systemPrompt
+			expect(painter('故事搬到异世界王都')).toContain('故事搬到异世界王都')
+			expect(painter()).not.toContain('改编要求\n')
 			expect(validWriter.focusContext).toContain('[定位焦点]')
 			expect(validWriter.focusContext).toContain('女主初登场台词（a1b2）')
 			expect(validWriter.focusContext).toContain('#a1b2')

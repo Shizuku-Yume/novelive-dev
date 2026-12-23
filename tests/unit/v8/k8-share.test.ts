@@ -547,3 +547,19 @@ it('C41 C43 C45 S47 S48 R:623–626 · A、B 更新仅批准 A，新作 C，同�
 		await rm(root, { recursive: true, force: true })
 	}
 })
+
+it('设定集随作品包走，装包的人能扮演原作人物', () =>
+	replayScenario(async (_, p) => {
+		const file = projectFiles.character({ level: 'work', ...ref }, 'keeper')
+		await p.write(file, {
+			formatVersion: 1,
+			entries: [
+				{ id: 'keeper', name: '守灯人', aliases: [], status: 'confirmed' },
+			],
+		})
+		const { entries } = await previewExport({
+			projectRoot: p.root,
+			scope: { level: 'work', volumeId, workId },
+		})
+		expect(entries.map(({ path }) => path)).toContain(file.path)
+	}))

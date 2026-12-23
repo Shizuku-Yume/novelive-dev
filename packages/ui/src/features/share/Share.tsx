@@ -25,6 +25,7 @@ import {
 	desktop,
 	inspect,
 	type Preview,
+	reveal,
 	type Scope,
 	type Warning,
 	write,
@@ -121,18 +122,22 @@ function Export({
 		else navigate('/studio', { state: { chapterId: w.chapterId } })
 	}
 	async function pick() {
-		const next = await choose()
+		const title = preview?.library.find((b) => b.workId === workId)?.title ?? ''
+		const next = await choose(title)
 		if (next) path(next)
+		return next
 	}
 	async function run() {
-		if (!preview || !destination) return
+		if (!preview) return
+		const target = destination || (await pick())
+		if (!target) return
 		const id = crypto.randomUUID()
 		start(id)
 		setCancelled(false)
 		fail(undefined)
 		update(undefined)
 		try {
-			finish(await write(preview.manifest.manifestId, destination, id, update))
+			finish(await write(preview.manifest.manifestId, target, id, update))
 		} catch (error) {
 			if (typeof error === 'object' && error && 'code' in error) {
 				if (error.code === 'cancelled') return setCancelled(true)
@@ -215,6 +220,13 @@ function Export({
 										</KvRow>
 									))}
 									<p>{destination}</p>
+									<Button
+										variant="primary"
+										icon={FolderOpen}
+										onClick={() => reveal(destination)}
+									>
+										{t('打开所在文件夹')}
+									</Button>
 									<Button onClick={refresh}>{t('再次导出')}</Button>
 								</>
 							) : busy ? (
@@ -273,7 +285,7 @@ function Export({
 											<IconButton
 												icon={FolderOpen}
 												label={destination ? t('更改位置') : t('选择位置')}
-												onClick={pick}
+												onClick={() => void pick()}
 											/>
 										</div>
 									</div>
@@ -287,17 +299,12 @@ function Export({
 													})}
 												</span>
 											</div>
-											<p>
-												{t('清单共 {{n}} 个文件', {
-													n: preview.manifest.entries.length,
-												})}
-											</p>
 										</div>
 									)}
 									<Button
 										variant="primary"
 										icon={Download}
-										disabled={!preview || !destination}
+										disabled={!preview}
 										onClick={run}
 									>
 										{failure ? t('重试导出') : t('导出作品包')}

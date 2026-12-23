@@ -148,7 +148,7 @@ test('C41–44 S48 R:595、623 · 实包四种版本关系、勾选、迁移、�
 		await choose(first, second)
 		await expect(form.getByText('当前版', { exact: true })).toHaveCount(2)
 		await expect(form.getByRole('checkbox')).toHaveCount(2)
-		await expect(button('安装作品包')).toBeDisabled()
+		await expect(button('安装作品包')).toBeEnabled()
 		const incoming = form
 			.locator('section')
 			.filter({
@@ -164,9 +164,8 @@ test('C41–44 S48 R:595、623 · 实包四种版本关系、勾选、迁移、�
 			await expect(incoming).toContainText(
 				`${({ sprite: '立绘', expression: '表情', background: '背景', cg: '插画' } as Record<string, string>)[key]} ${stat.count} · ${stat.bytes} B`,
 			)
-		await incoming.getByRole('checkbox').check()
-		await expect(button('安装作品包')).toBeEnabled()
-		await expect(form.getByRole('checkbox').last()).not.toBeChecked()
+		await expect(incoming.getByRole('checkbox')).toBeChecked()
+		await form.getByRole('checkbox').last().uncheck()
 		await button('安装作品包').click()
 		await expect(page.getByTestId('library-page')).toBeVisible()
 		const versions = await installed(page)
@@ -201,6 +200,7 @@ test('C41–44 S48 R:595、623 · 实包四种版本关系、勾选、迁移、�
 		await expect(form.getByText('旧版', { exact: true })).toHaveCount(1)
 		await expect(form.getByRole('checkbox')).toHaveCount(1)
 		await expect(form.getByText('当前版', { exact: true })).toHaveCount(2)
+		await form.getByRole('checkbox').uncheck()
 		await expect(button('安装作品包')).toBeDisabled()
 		await shot('install')
 		await button('移除').first().click()

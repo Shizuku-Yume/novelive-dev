@@ -1,5 +1,5 @@
 import { Check, ZoomIn } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { scoped } from '../../i18n'
 import { IconButton } from '../controls/IconButton'
 import { FadeImage } from './FadeImage'
@@ -86,6 +86,7 @@ export function Tile({
 	frameClassName,
 	testId,
 }: TileProps) {
+	const hit = useId()
 	const media =
 		src && variant === 'avatar' && fallback != null ? (
 			<Avatar key={src} src={src} alt={alt} fallback={fallback} />
@@ -112,6 +113,7 @@ export function Tile({
 			>
 				{onClick ? (
 					<button
+						id={hit}
 						type="button"
 						className={styles.hit}
 						onClick={onClick}
@@ -130,7 +132,9 @@ export function Tile({
 				) : null}
 			</span>
 			{caption != null ? (
-				<figcaption className={styles.caption}>{caption}</figcaption>
+				<figcaption className={styles.caption}>
+					{onClick ? <label htmlFor={hit}>{caption}</label> : caption}
+				</figcaption>
 			) : null}
 		</figure>
 	)
