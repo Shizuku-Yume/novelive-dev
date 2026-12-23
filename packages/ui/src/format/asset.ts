@@ -182,3 +182,18 @@ export function formatAssetLabel(
 		)
 	return labels.filter(Boolean).join(' · ')
 }
+
+/** 在本人的页面里不重复人名：「艾尔莎·生气」只显示「生气」。 */
+export function withoutOwner(
+	label: string,
+	owner?: { name: string; aliases?: readonly string[] },
+): string {
+	if (!owner) return label
+	const called = [owner.name, ...(owner.aliases ?? [])].filter(Boolean)
+	const cut = label.lastIndexOf('·')
+	const head = label.slice(0, cut).trim()
+	if (cut > 0 && called.some((name) => name.includes(head)))
+		return label.slice(cut + 1).trim()
+	const own = called.find((name) => label.startsWith(name))
+	return (own && label.slice(own.length).trim()) || label
+}
