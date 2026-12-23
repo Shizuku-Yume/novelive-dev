@@ -258,7 +258,7 @@ test('G4-3 · 同场引用不输入即落盘，重开、追加、退回设置和
 				(row: { role: string }) => row.role === 'user',
 			)
 			expect(JSON.stringify(user)).toContain('你终于来了')
-			expect(JSON.stringify(user)).toMatch(/：你终(?:\\n|")/)
+			expect(JSON.stringify(user)).toMatch(/：终于(?:\\n|")/)
 			wire.release()
 			await expect
 				.poll(async () => (await history(writer)).session.status)
@@ -352,7 +352,7 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 			panel.getByRole('heading', { name: '制片', exact: true }),
 		).toBeVisible()
 		await expect(field).toHaveValue(draftText)
-		await expect(composer).toContainText('于来')
+		await expect(composer).toContainText('来了')
 		const appended = await draft(producer)
 		expect(appended).toMatchObject({
 			draftId: first?.draftId,
@@ -362,7 +362,7 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 				text: draftText,
 				page: first?.content.page,
 				focus: first?.content.focus,
-				citations: [first?.content.citations?.[0], citation('于来', 3, 5)],
+				citations: [first?.content.citations?.[0], citation('来了', 3, 5)],
 			},
 		})
 		expect(await draft(writer)).toBeNull()
@@ -415,7 +415,7 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 			panel.getByRole('heading', { name: '编剧', exact: true }),
 		).toBeVisible()
 		await expect(field).toHaveValue('')
-		await expect(composer).toContainText('终于')
+		await expect(composer).toContainText('于来')
 		const otherWriter = await other.session('writer', 'chapter', next.chapterId)
 		const otherDraft = await other.draft(otherWriter)
 		expect(otherDraft).toMatchObject({
@@ -427,7 +427,7 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 					view: 'script',
 					chapterId: next.chapterId,
 				},
-				citations: [citation('终于', 2, 4, next.chapterId)],
+				citations: [citation('于来', 2, 4, next.chapterId)],
 			},
 		})
 		expect(await draft(producer)).toEqual(appended)
@@ -437,14 +437,14 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 		await expect(
 			panel.getByRole('heading', { name: '编剧', exact: true }),
 		).toBeVisible()
-		await expect(composer).toContainText('了')
+		await expect(composer).toContainText('。')
 		const defaultDraft = await other.draft(otherWriter)
 		expect(defaultDraft).toMatchObject({
 			draftId: otherDraft?.draftId,
 			content: {
 				citations: [
 					otherDraft?.content.citations?.[0],
-					citation('了', 5, 6, next.chapterId),
+					citation('。', 5, 6, next.chapterId),
 				],
 			},
 		})
@@ -699,7 +699,7 @@ test('G4-3 · 工程右键问这一句、拖选引用不推进；安装作品只
 			expect(next?.content.citations).toEqual([
 				saved?.content.citations?.[0],
 				expect.objectContaining({
-					excerpt: '来了',
+					excerpt: '了。',
 					startOffset: 4,
 					endOffset: 6,
 				}),
