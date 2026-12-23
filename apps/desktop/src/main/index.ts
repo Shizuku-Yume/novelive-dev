@@ -411,6 +411,20 @@ async function openLibrary() {
 		// the collection; delivering it here means the open is never dropped.
 		deliverPackageOpen(window)
 	})
+	// 界面进程崩溃时窗口只剩空白：重新载入，创作端随之重启、接着做。
+	// 刚载入就又崩说明重载救不回来，停下，不反复闪。
+	let loadedAt = 0
+	window.webContents.on('did-finish-load', () => {
+		loadedAt = Date.now()
+	})
+	window.webContents.on(
+		'render-process-gone',
+		(_event, { reason, exitCode }) => {
+			if (reason === 'clean-exit' || window.isDestroyed()) return
+			console.error(`Renderer gone: ${reason} (${exitCode})`)
+			if (Date.now() - loadedAt > 5000) window.webContents.reload()
+		},
+	)
 	window.once('closed', () => {
 		library = undefined
 		stopCreator()
