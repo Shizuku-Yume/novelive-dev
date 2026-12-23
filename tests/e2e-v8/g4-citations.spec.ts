@@ -240,7 +240,7 @@ test('G4-3 · 同场引用不输入即落盘，重开、追加、退回设置和
 			expect(second?.content.citations).toEqual([
 				first?.content.citations?.[0],
 				expect.objectContaining({
-					excerpt: '你终',
+					excerpt: '终于',
 					startOffset: 1,
 					endOffset: 3,
 					target: expect.objectContaining({ kind: 'sentence', id: '0002' }),
@@ -248,7 +248,7 @@ test('G4-3 · 同场引用不输入即落盘，重开、追加、退回设置和
 			])
 			await button('这个成员的设置').click()
 			await button('返回会话').click()
-			await expect(composer).toContainText('你终')
+			await expect(composer).toContainText('终于')
 			expect(await draft(writer)).toEqual(second)
 			expect(wire.requests).toHaveLength(0)
 			await shot('g4-76-script-draft', composer)
@@ -320,7 +320,7 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 			panel.getByRole('heading', { name: '制片', exact: true }),
 		).toBeVisible()
 		await expect(field).toBeFocused()
-		await expect(composer).toContainText('你终')
+		await expect(composer).toContainText('终于')
 		const producer = await session('producer', 'work', workId)
 		await field.fill(draftText)
 		await expect
@@ -334,7 +334,7 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 				text: draftText,
 				page: { workId, view: 'script', chapterId: 'ch0001' },
 				focus: { kind: 'scene', chapterId: 'ch0001' },
-				citations: [citation('你终', 1, 3)],
+				citations: [citation('终于', 1, 3)],
 			},
 		})
 		const { sessions: writers } = await callCreator(page, 'session.list', {
@@ -453,13 +453,13 @@ test('G4-3 / 82 · 台词选区追加到本作当前草稿，未打开会话时�
 		await expect(
 			panel.getByRole('heading', { name: '制片', exact: true }),
 		).toBeVisible()
-		await expect(composer).toContainText('你终')
+		await expect(composer).toContainText('终于')
 		const otherProducer = await other.session('producer', 'work', secondWorkId)
 		const asked = await other.draft(otherProducer)
 		expect(asked).toMatchObject({
 			workId: secondWorkId,
 			ownerId: otherProducer,
-			content: { citations: [citation('你终', 1, 3, next.chapterId)] },
+			content: { citations: [citation('终于', 1, 3, next.chapterId)] },
 		})
 		expect(await other.draft(otherWriter)).toEqual(defaultDraft)
 		expect(await draft(producer)).toEqual(appended)
@@ -652,7 +652,7 @@ test('G4-3 · 工程右键问这一句、拖选引用不推进；安装作品只
 			await expect(player).toHaveAttribute('data-sentence-id', sentenceId)
 			await shot('g4-76-player-select')
 			await tools.getByRole('button', { name: '引用到对话' }).click()
-			await expect(composer).toContainText('终于来')
+			await expect(composer).toContainText('于来了')
 			const producer = await session('producer', 'work', workId)
 			await close()
 			const saved = await draft(producer)
@@ -677,7 +677,7 @@ test('G4-3 · 工程右键问这一句、拖选引用不推进；安装作品只
 				},
 				citations: [
 					{
-						excerpt: '终于来',
+						excerpt: '于来了',
 						startOffset: 2,
 						endOffset: 5,
 						target: {
