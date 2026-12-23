@@ -455,6 +455,27 @@ describe('agent-crew runtime layer', () => {
 	})
 
 	describe('2. structured submit_* output with pi-schema validation', () => {
+		it('stops when the model keeps calling a tool that does not exist', async () => {
+			let turns = 0
+			await expect(
+				runStructuredOutput({
+					model: makeModel(),
+					systemPrompt: '结构化测试',
+					userMessage: '提交方案',
+					toolName: 'submit_plan',
+					toolDescription: '提交方案',
+					outputSchema: planSchema,
+					streamFn: (m) => {
+						turns += 1
+						if (turns > 20) throw new Error('never stopped')
+						return emitToolCallTurn(m as Model<'openai-completions'>, [
+							{ id: 'call_0', name: 'made_up_tool', arguments: { title: 'x' } },
+						])
+					},
+				}),
+			).rejects.toMatchObject({ code: 'tool_loop_stall' })
+		})
+
 		const planSchema = obj({
 			title: str({ minLength: 2 }),
 			count: int({ minimum: 1 }),

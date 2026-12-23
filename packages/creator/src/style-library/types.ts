@@ -242,8 +242,6 @@ export const styleRecordSchema = obj(
 				),
 			),
 		),
-		// 内部字段：重画仍未通过审核而放弃的样本槽位，续跑跳过（重设样本时清空）。
-		droppedSampleSlots: opt(arr(str({ minLength: 1 }))),
 		trials: arr(styleTrialSchema),
 	},
 	{ open: true },

@@ -283,7 +283,9 @@ function Detail({
 	const { t } = useTranslation('styles')
 	const { busy, run } = useJob()
 	const { removed } = useStyles()
-	const [tab, change] = useState<Tab>('refs')
+	const [tab, change] = useState<Tab>(
+		style.references.some((r) => r.origin === 'sample') ? 'samples' : 'refs',
+	)
 	const draft = useTrialDraft()
 	const [remove, ask] = useState(false)
 	const [name, rename] = useState<string>()

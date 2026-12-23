@@ -72,9 +72,9 @@ import {
 	recoverInterruptedSessions,
 } from './session-store'
 import {
-	createToolLoopGuard,
 	getStreamStallError,
 	type StallGuardOptions,
+	watchToolLoops,
 } from './stall-guard'
 import {
 	CrewStreamBus,
@@ -642,10 +642,23 @@ export class RoleSessionRuntime {
 			options.stallGuard === false
 				? undefined
 				: (options.stallGuard ?? this.defaultStallGuard)
-		const toolLoopGuard =
+		const loops =
 			options.stallGuard === false
 				? undefined
-				: createToolLoopGuard(stallGuardConfig)
+				: watchToolLoops(stallGuardConfig, {
+						nudge: (text) => {
+							stallNudges += 1
+							agent.steer({
+								role: 'user',
+								content: [{ type: 'text', text }],
+								timestamp: Date.now(),
+							})
+						},
+						abort: (error) => {
+							stallAbortError = error
+							agent.abort()
+						},
+					})
 
 		let stallNudges = 0
 		let stallAbortError: AgentRuntimeError | undefined
@@ -814,43 +827,21 @@ export class RoleSessionRuntime {
 						swap.thinkingLevel ?? swap.model.thinkingLevel ?? 'off',
 				}
 			},
-			afterToolCall: toolLoopGuard
-				? async (context) => {
-						if (abortController.signal.aborted) return { terminate: true }
-						if (
-							paintOwner &&
-							terminalPaintResult(context.toolCall.name, context.result.details)
-						)
-							return undefined
-						const resultText = extractTextFromToolContent(
-							context.result.content,
-						)
-						const decision = toolLoopGuard.recordToolCall({
-							toolName: context.toolCall.name,
-							args: context.args,
-							resultText,
-							isError: context.isError,
-							turnKey: context.assistantMessage,
-						})
-						if (decision.action === 'nudge') {
-							stallNudges += 1
-							stallGuardConfig?.onNudge?.(decision.reason, decision.message)
-							agent.steer({
-								role: 'user',
-								content: [{ type: 'text', text: decision.message }],
-								timestamp: Date.now(),
-							})
-							return undefined
-						}
-						if (decision.action === 'abort') {
-							stallAbortError = decision.error
-							stallGuardConfig?.onStall?.(decision.error)
-							agent.abort()
-							return { terminate: true }
-						}
-						return undefined
-					}
-				: undefined,
+			afterToolCall: async (context) => {
+				if (abortController.signal.aborted) return { terminate: true }
+				const { toolCall, result, isError } = context
+				if (paintOwner && terminalPaintResult(toolCall.name, result.details))
+					return
+				if (
+					loops?.record(context.assistantMessage, context.args, {
+						toolCallId: toolCall.id,
+						toolName: toolCall.name,
+						content: result.content,
+						isError,
+					})
+				)
+					return { terminate: true }
+			},
 			// 截断的正文即使能通过剧本校验也不能落稿，工具参数截断也不能触发续轮。
 			finishTurn: (turn, signal) => {
 				paintEnded =
@@ -859,7 +850,7 @@ export class RoleSessionRuntime {
 					turn.toolResults.some((result) =>
 						terminalPaintResult(result.toolName, result.details),
 					)
-				return modelFailure || paintEnded
+				return modelFailure || paintEnded || loops?.finishTurn(turn)
 					? { action: 'end' }
 					: options.finishTurn?.(turn, signal)
 			},

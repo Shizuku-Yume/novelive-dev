@@ -87,6 +87,7 @@ export {
 	getStreamStallError,
 	type StallGuardOptions,
 	type ToolLoopGuard,
+	watchToolLoops,
 	wrapStreamWithStallGuard,
 } from './stall-guard'
 export {

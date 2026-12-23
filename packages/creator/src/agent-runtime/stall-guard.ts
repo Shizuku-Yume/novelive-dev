@@ -589,3 +589,67 @@ export function wrapStreamWithStallGuard(
 		return output
 	}
 }
+
+type LoopToolResult = {
+	toolCallId: string
+	toolName: string
+	content: readonly { type: string; text?: string }[]
+	isError: boolean
+}
+
+/** 盯住一次运行里的重复调用；到第几次提醒、第几次中止由 guard 决定。 */
+export function watchToolLoops(
+	options: StallGuardOptions | undefined,
+	act: { nudge(message: string): void; abort(error: AgentRuntimeError): void },
+) {
+	const guard = createToolLoopGuard(options)
+	const recorded = new Set<string>()
+	/** 返回 true 表示已中止。 */
+	const record = (
+		turn: AssistantMessage,
+		args: unknown,
+		result: LoopToolResult,
+	): boolean => {
+		recorded.add(result.toolCallId)
+		const decision = guard.recordToolCall({
+			toolName: result.toolName,
+			args,
+			resultText: result.content.map(({ text }) => text ?? '').join('\n'),
+			isError: result.isError,
+			turnKey: turn,
+		})
+		if (decision.action === 'nudge') {
+			options?.onNudge?.(decision.reason, decision.message)
+			act.nudge(decision.message)
+		}
+		if (decision.action !== 'abort') return false
+		options?.onStall?.(decision.error)
+		act.abort(decision.error)
+		return true
+	}
+	return {
+		record,
+		/** 工具名不存在或参数不合格式时工具没有执行，afterToolCall 收不到，一轮结束时补记。 */
+		finishTurn(turn: {
+			message: AssistantMessage
+			toolResults: readonly LoopToolResult[]
+		}) {
+			const missed = turn.toolResults.filter(
+				({ toolCallId }) => !recorded.has(toolCallId),
+			)
+			const aborted = missed.some((result) => {
+				const call = turn.message.content.find(
+					(part) => part.type === 'toolCall' && part.id === result.toolCallId,
+				)
+				return record(
+					turn.message,
+					call?.type === 'toolCall' ? call.arguments : undefined,
+					result,
+				)
+			})
+			// 有些中转每轮都从同一个调用编号数起。
+			recorded.clear()
+			return aborted
+		},
+	}
+}

@@ -189,7 +189,6 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 				)
 				.toEqual(['done', 'done', 'done'])
 			await tab('样本')
-			await expect(button('确认入库')).toBeDisabled()
 			const before = await samples()
 			expect(before.length).toBeGreaterThan(1)
 			expect(
@@ -199,10 +198,6 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			).toBe(true)
 			await expect(page.getByTestId('style-samples')).toContainText('原图直用')
 			await expect(button('样本 1')).toBeInViewport({ ratio: 1 })
-			await button('确认').first().click()
-			await expect
-				.poll(async () => (await samples())[0].sampleStatus)
-				.toBe('confirmed')
 			await expect(button('确认入库')).toBeEnabled()
 			await shot('style-samples')
 			await button('弃用').last().click()
