@@ -72,6 +72,7 @@ import {
 	DomainProject,
 	saveSceneScript,
 } from '../../packages/creator/src/domain'
+import { adoptFormalAssetCandidate } from '../../packages/creator/src/domain/assets'
 import { resolveInheritedBible } from '../../packages/creator/src/domain/bible'
 import {
 	indexImportedSource,
@@ -1631,6 +1632,62 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					.get()?.n,
 			).toBe(0)
 			expect(project.store.getSession(session.sessionId)?.status).toBe('idle')
+		})
+		it('只改一处时把正在用的图当底图，不再带画风参考重想一张', async () => {
+			const { project } = await makeTempProject('paint-change')
+			const session = createRoleSession(
+				project,
+				'painter',
+				'chapter',
+				CHAPTER_1,
+			)
+			const sent: { prompt: string; bytes: Buffer[] }[] = []
+			const box = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'painter',
+				imageEngine: {
+					async renderImage(req) {
+						sent.push({
+							prompt: req.prompt,
+							bytes: req.references.map((r) => r.bytes),
+						})
+						return {
+							bytes: await makeOpaquePng(320, 180),
+							mimeType: 'image/png',
+						}
+					},
+				},
+				targetDimensions: {
+					portrait: { width: 256, height: 384 },
+					landscape: { width: 320, height: 180 },
+				},
+			})
+			const draw = (change?: string) =>
+				box.exec('art_paint', 'paint', {
+					assetId: 'cg-change-probe',
+					kind: 'cg',
+					subject: '星港上的航船',
+					pose: '停泊在码头',
+					mood: '宁静',
+					...(change ? { change } : {}),
+				})
+			const first = getDetails<{ versionId: string }>(await draw())
+			await adoptFormalAssetCandidate(project, {
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				assetId: 'cg-change-probe',
+				candidateId: first.versionId,
+			})
+			await draw('船帆改成红色')
+			const path = project.store.getAsset(WORK_ID, 'cg-change-probe')
+				?.currentContent?.path
+			if (!path) throw new Error('采用后没有正式图')
+			expect(sent[1].bytes).toEqual([await project.readFile(path)])
+			expect(sent[1].prompt).toContain('Edit Image 1')
+			expect(sent[1].prompt).toContain('船帆改成红色')
 		})
 		it('script & review tools: targeted edit preserves #xxxx IDs, rejects bad NVS cleanly, detects downstream conflict, and review never modifies .nvs or revision', async () => {
 			const { project } = await makeTempProject('script-review')

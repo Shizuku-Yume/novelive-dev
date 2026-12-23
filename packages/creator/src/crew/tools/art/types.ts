@@ -31,6 +31,8 @@ export interface ArtPromptInput {
 	characterDescriptionFallback?: string
 	keep?: readonly string[]
 	retryNote?: string
+	/** 只改底图的这一处，其余照旧。 */
+	change?: string
 	firstReference?: number
 }
 

@@ -117,6 +117,13 @@ const artPaintSchema = obj({
 				'创作者在对话里附了图、要照着画时必填，附的图会一起交给绘图模型：look 照图里人物或景物的样子；composition 只照构图和姿势；style 照画法和配色。',
 		}),
 	),
+	change: opt(
+		str({
+			minLength: 1,
+			description:
+				'只改正在用的这张图的某一处、其余照旧时必填（换衣服颜色、去掉或加上饰品、改发色、调天色等）：写清改什么、改成什么样。工具会拿现在这张图做底图。要整张重新构思时不填；画表情差分不用填，它照基准图画。',
+		}),
+	),
 	quality: opt(oneOf(['standard', 'hd'] as const)),
 })
 
@@ -594,8 +601,16 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						: '这个对话里没有找到附图，请创作者先把图附上。',
 					{ assetId: params.assetId, checkPassed: false, referenceCount: 0 },
 				)
+			// 只改一处：现在这张图就是底图，画风和人物都已经在图里。
+			const currentPath =
+				params.change && params.kind !== 'expression'
+					? existingAsset?.currentContent?.path
+					: undefined
+			const currentBytes =
+				currentPath &&
+				(await readOptionalProjectBytes(ctx.project, currentPath))
 			const requiredCount =
-				(derived || resolvedBaseAssetId ? 1 : 0) +
+				(currentBytes || derived || resolvedBaseAssetId ? 1 : 0) +
 				(sourceCandidate ? 1 : 0) +
 				designatedRefs.length +
 				attached.length
@@ -613,7 +628,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			// 换装也要冻结实际送绘的身份参考，不能等候选返回后再读取当前版本。
 			let baseImage: ArtPaintReference | undefined
 
-			if (derived || resolvedBaseAssetId) {
+			if (currentPath && currentBytes) {
+				baseImage = {
+					path: currentPath,
+					role: 'base',
+					label: 'picture to edit',
+					bytes: currentBytes,
+				}
+			} else if (derived || resolvedBaseAssetId) {
 				const baseAssetId =
 					resolvedBaseAssetId ??
 					(params.kind === 'expression'
@@ -658,7 +680,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					bytes: baseBytes,
 				}
 			}
-			if (!derived) {
+			if (!derived && !currentBytes) {
 				if (useSnapshot) {
 					const sources = selectStyleRefsForKind(
 						styleEntry,
@@ -812,12 +834,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					: undefined,
 				keep: params.keep,
 				retryNote: params.retryNote,
+				...(currentBytes ? { change: params.change } : {}),
 			})
 
 			const inputDir = `volumes/${ctx.volumeId}/works/${ctx.workId}/inputs`
-			const baseRef = baseImage?.bytes
-				? contentRefForBytes(baseImage.path, baseImage.bytes)
-				: null
+			const baseRef =
+				!currentBytes && baseImage?.bytes
+					? contentRefForBytes(baseImage.path, baseImage.bytes)
+					: null
 			if (baseRef && baseImage?.bytes) {
 				baseRef.path = `${inputDir}/image-base/${baseRef.contentId}.webp`
 				await savePaintInput(ctx, baseRef.path, baseImage.bytes, signal)

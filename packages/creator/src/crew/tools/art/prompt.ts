@@ -96,6 +96,24 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 	const content = slotParts.join(' ')
 	const feedback = input.retryNote?.trim() ?? ''
 
+	if (input.change) {
+		const others = input.references.flatMap(({ role, label }, index) =>
+			role === 'base'
+				? []
+				: [`Image ${index + firstReference} is the ${label}.`],
+		)
+		const base =
+			input.references.findIndex(({ role }) => role === 'base') + firstReference
+		return [
+			`Edit Image ${base}. Change only this: ${input.change.trim()}`,
+			...others,
+			feedback,
+			`Everything else stays exactly as it is in Image ${base}: the same faces, hairstyles, clothing, accessories, pose, position, scale, framing, colors, shading and linework${spriteLight ? ', and the same transparent background' : ''}. Do not add or remove anything else.`,
+		]
+			.filter(Boolean)
+			.join(' ')
+	}
+
 	if (input.kind === 'expression') {
 		const cue =
 			stripNegativePhrasing(input.slots.expressionCue ?? '') ||
