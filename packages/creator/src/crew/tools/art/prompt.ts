@@ -159,7 +159,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 				} ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
 			: input.kind === 'variant'
 				? `Keep everything else aligned to Image ${firstReference}: ${keep.join('；')}.`
-				: `Keep the subject in the central 4:3 safe area of the 16:9 canvas; extend only the surroundings to the left and right.${input.kind === 'location' ? ' Show an empty scene without people.' : ''}`
+				: `Keep the subject in the central 4:3 safe area of the 16:9 canvas; extend only the surroundings to the left and right. The scene fills the canvas to every edge like a film frame; page borders, corner flowers, emblems and lettering on reference pages belong to the print layout and stay out.${input.kind === 'location' ? ' Show an empty scene without people.' : ''}`
 	const suffix = styleIndices.length
 		? ART_FINISH_SENTENCE.replaceAll('Image 1', numbered)
 		: ART_FINISH_SENTENCE.replace(' of Image 1', '').replace(
