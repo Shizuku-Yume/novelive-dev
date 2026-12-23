@@ -6,6 +6,14 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ## [Unreleased]
 
+### English
+
+- Items waiting for you in the studio now show the picture they are about.
+
+### 简体中文
+
+- 制作台里等你处理的事项会直接显示相关的那张图。
+
 ## [0.3.5] - 2026-12-23
 
 ### English

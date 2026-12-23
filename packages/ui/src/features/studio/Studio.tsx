@@ -601,6 +601,10 @@ function BoardPage({
 																	: display(item.ownerRoute.focus?.label),
 															),
 													urgent: review || Boolean(item.failedAttemptId),
+													picture: item.picture && {
+														src: thumbnail(item.picture.cachePath),
+														portrait: item.picture.portrait,
+													},
 												}
 											})}
 											onSelect={(id) => {
