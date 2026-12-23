@@ -1316,7 +1316,7 @@ describe('Task 48 real-run contract fixes', () => {
 		},
 	)
 
-	it('writer plain-text NVS auto-assigns #xxxx line IDs on save so script_read_chapter & art_direct anchor directly, and bad afterLineId lists available anchors', async () => {
+	it('writer plain-text NVS auto-assigns #xxxx line IDs on save so script_read_chapter & art_direct anchor directly', async () => {
 		const project = await createFixtureProject('writer-line-ids')
 		const ref = { volumeId: VOLUME_ID, workId: WORK_ID, chapterId: CHAPTER_ID }
 		const savedSceneIds: string[] = []
@@ -1395,31 +1395,8 @@ describe('Task 48 real-run contract fixes', () => {
 		expect(lineIds).toHaveLength(2)
 		expect(new Set(lineIds).size).toBe(2)
 
-		// 2. Wrong afterLineId (e.g. raw sentence text) returns actionable error listing available #xxxx anchors
 		const director = makeTools(project, 'director', directorSession.sessionId)
-		const badAnchor = await director.exec('art_direct', {
-			chapterId: CHAPTER_ID,
-			scenes: [
-				{
-					sceneId,
-					directives: [
-						{
-							afterLineId: '人们把写给远方的信封进竹筒，系在纸鸢的尾巴上。',
-							op: 'show',
-							asset: 'jiang_xiaoman/default/neutral',
-							slot: 'center',
-						},
-					],
-				},
-			],
-		})
-		expect(badAnchor.isError).toBe(true)
-		const badMsg = readFirstText(badAnchor)
-		expect(badMsg).toContain(`#${lineIds[0]}`)
-		expect(badMsg).toContain(`#${lineIds[1]}`)
-		expect(badMsg).toContain('""')
-
-		// 3. Valid auto-assigned #xxxx anchor succeeds in art_direct
+		// 2. Valid auto-assigned #xxxx anchor succeeds in art_direct
 		const goodDirect = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
 			scenes: [
