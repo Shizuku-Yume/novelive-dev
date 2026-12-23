@@ -169,6 +169,11 @@ test('R602–604 / C26–27,31 / S09–10 · 设置与跨供应商槽位', async
 				await dialog.getByLabel('接口地址').fill(server.baseUrl + '/v1')
 				await dialog.getByLabel('API 密钥').fill('offline-only')
 				await dialog.getByRole('button', { name: '保存' }).click()
+				// 加好供应商就直接摆出它的模型。
+				await expect(
+					dialog.getByRole('checkbox', { name: 'w4-text-model', exact: true }),
+				).toBeVisible()
+				await dialog.getByRole('button', { name: '取消' }).click()
 				await expect(dialog).toHaveCount(0)
 				await expect(form.getByLabel('供应商名称')).toHaveValue(name)
 			}

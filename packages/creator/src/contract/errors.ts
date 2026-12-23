@@ -143,6 +143,7 @@ export type CrewErrorCode = (typeof crewErrorCodes)[number]
 
 export const commandErrorCodes = [
 	'image_delivery_unknown',
+	'model_list_missing',
 	'auth',
 	'not_found',
 	'unsupported',

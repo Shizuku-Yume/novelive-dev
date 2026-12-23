@@ -418,7 +418,8 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 																info.format === 'markdown'
 																	? 'Markdown'
 																	: info.format.toUpperCase(),
-																info.encoding.toUpperCase(),
+																info.encoding !== 'unicode' &&
+																	info.encoding.toUpperCase(),
 																/^[a-z]{2,3}(-[a-zA-Z]{2,4})?$/.test(
 																	info.language,
 																)

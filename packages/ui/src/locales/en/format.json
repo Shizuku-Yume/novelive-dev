@@ -322,5 +322,6 @@
 	"画图": "Painting",
 	"检查画面": "Inspecting artwork",
 	"发布本章": "Publishing this chapter",
-	"章末复核": "Reviewing the chapter ending"
+	"章末复核": "Reviewing the chapter ending",
+	"这个地址没有返回模型列表，请核对接口地址，或手动添加模型。": "This address returned no model list. Check the endpoint, or add models manually."
 }

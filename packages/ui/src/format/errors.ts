@@ -54,6 +54,9 @@ const table: Record<AnyCode, Entry> = {
 	image_delivery_unknown: {
 		message: msg('未收到图片，服务商可能已经生成。再次发送可能重复计费。'),
 	},
+	model_list_missing: {
+		message: msg('这个地址没有返回模型列表，请核对接口地址，或手动添加模型。'),
+	},
 	// 模型错误（issueKinds）
 	network: { message: msg('无法连接模型服务，请检查网络后重试。') },
 	rate_limited: { message: msg('模型请求过于频繁，请稍后再试或降低并发数。') },
