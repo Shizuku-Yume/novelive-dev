@@ -357,11 +357,15 @@
 
 /* 舞台是 960×540，铺满窗口时按较大的一边放大。 */
 .cast {
-	--unit: max(100cqw / 960, 100cqh / 540);
 	position: absolute;
 	inset: 0;
 	z-index: 1;
 	overflow: hidden;
+}
+
+.cast > span,
+.closeup {
+	--unit: max(100cqw / 960, 100cqh / 540);
 }
 
 .cast > span {
@@ -373,9 +377,11 @@
 	transform: translateX(-50%);
 }
 
+/* 浮在台词和选项上面，收在胸口，不挡脸。 */
 .closeup {
 	position: absolute;
-	top: 52%;
+	bottom: 46%;
+	z-index: 3;
 	left: clamp(
 		calc(var(--pane-w-280) / 2 + var(--space-4)),
 		calc(50% + var(--x) * var(--unit)),

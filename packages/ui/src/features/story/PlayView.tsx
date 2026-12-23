@@ -321,34 +321,34 @@ export function PlayView({
 						onMouseLeave={() => hover(undefined)}
 					/>
 				))}
-				{hovered &&
-					memo &&
-					play &&
-					cast.some((c) => c.characterId === hovered) && (
-						<div
-							className={s.closeup}
-							style={
-								{
-									'--x':
-										(cast.find((c) => c.characterId === hovered)?.transform.x ??
-											480) - 480,
-								} as React.CSSProperties
-							}
-						>
-							<Person
-								name={play.nameOf(hovered)}
-								known={memo.people[hovered]}
-								identity={
-									world.roles.find(
-										(r) =>
-											r.characterId === hovered &&
-											r.name === play.nameOf(hovered),
-									)?.identity
-								}
-							/>
-						</div>
-					)}
 			</div>
+			{hovered &&
+				memo &&
+				play &&
+				cast.some((c) => c.characterId === hovered) && (
+					<div
+						className={s.closeup}
+						style={
+							{
+								'--x':
+									(cast.find((c) => c.characterId === hovered)?.transform.x ??
+										480) - 480,
+							} as React.CSSProperties
+						}
+					>
+						<Person
+							name={play.nameOf(hovered)}
+							known={memo.people[hovered]}
+							identity={
+								world.roles.find(
+									(r) =>
+										r.characterId === hovered &&
+										r.name === play.nameOf(hovered),
+								)?.identity
+							}
+						/>
+					</div>
+				)}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: 点过的按钮不留住焦点，接着按空格还是下一句 */}
 			<header className={s.top} onMouseDown={(event) => event.preventDefault()}>
 				<div>
