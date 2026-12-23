@@ -10,6 +10,7 @@ import {
 	listAssetCandidates,
 	primaryStyle,
 	volumeDisplayLabel,
+	workAssetLabel,
 } from '../../../domain/assets'
 import { reviewContent } from '../../../domain/decisions'
 import {
@@ -455,11 +456,20 @@ export function reviewGate(
 				'。',
 		}
 	}
-	if (!state.done)
+	if (!state.done) {
+		const gate = currentGate(project, workId, stepId, scope.id)
+		const waiting = (gate ? gateParts(project, gate) : []).flatMap((p) =>
+			p.status !== 'accepted' && p.target.assetId
+				? [`「${workAssetLabel(project, workId, p.target.assetId)}」`]
+				: [],
+		)
 		return {
 			status: 'needs_attention',
-			detail: '还没有符合当前要求的可审成果，请在对应任务中继续制作。',
+			detail: waiting.length
+				? `${waiting.join('、')}还没有画好，继续制作会接着画。`
+				: `${buildGateLabel(stepId, chapterNow)}还没有做完，继续制作会接着做。`,
 		}
+	}
 	return
 }
 

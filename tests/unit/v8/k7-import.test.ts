@@ -567,7 +567,22 @@ it('续作带上前一卷的人物、译名和正在用的立绘，之后两边�
 		expect(await earlierDigests(project, next)).toContain('灯找到了钥匙')
 		const portrait = project.store.getAsset(next.workId, 'alice/coat/neutral')
 		expect(portrait).toMatchObject({ status: 'drawn' })
-		expect(initialOutfits(project, next.workId).missing).toEqual([])
+		// 带来的造型已经定过：首章造型不重审，造型编号改了也不重画。
+		const settled = { outfits: [], missing: [] }
+		expect(initialOutfits(project, next.workId)).toEqual(settled)
+		await project.write(
+			projectFiles.character({ level: 'work', ...next }, 'alice'),
+			{
+				formatVersion,
+				entries: [
+					{
+						...character[0],
+						costumes: [{ id: 'grey_coat', description: '灰外套' }],
+					},
+				],
+			},
+		)
+		expect(initialOutfits(project, next.workId)).toEqual(settled)
 		const own = portrait?.currentContent?.path ?? ''
 		expect(own).toContain(next.workId)
 		await project.writeFile(own, Buffer.from('重画'))

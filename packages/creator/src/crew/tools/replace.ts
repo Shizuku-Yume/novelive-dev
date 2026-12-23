@@ -246,7 +246,14 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					for (const entry of bible[collection]) {
 						const start = hits
 						const next = replaceInEntry(entry, swap)
-						if (hits === start) continue
+						// 换成了已有的名字：原来的写法就是这个人的另一种叫法。
+						const same =
+							'aliases' in next &&
+							'name' in entry &&
+							entry.name === replace &&
+							!next.aliases.includes(find)
+						if (same) next.aliases = [...next.aliases, find]
+						if (hits === start && !same) continue
 						// 旧名留作别名：原文里还是那样叫。
 						if (
 							'aliases' in next &&
