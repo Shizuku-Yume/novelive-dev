@@ -385,7 +385,10 @@ export interface StepContext {
 	signal: AbortSignal
 	vision: TextConnection | undefined
 	render: RenderImage | undefined
-	commitImageDelivery?(): Promise<void>
+	/** 图已写进样本目录，清掉这张图的付费凭据。 */
+	commitImageDelivery?(bytes: Buffer): Promise<void>
+	/** 同时画几张，跟随图片模型设置。 */
+	imageConcurrency?: number
 	progress: StepProgress
 	recordUsage: UsageRecorder
 }

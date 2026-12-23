@@ -517,6 +517,7 @@ async function referenceHash(key: string): Promise<string> {
 function runnerHarness(
 	options: {
 		scenario?: string
+		concurrency?: number
 		failOn?: readonly number[]
 		holdAt?: number
 		onHoldEntered?: () => void
@@ -540,6 +541,7 @@ function runnerHarness(
 	}
 	const deps: RunnerDeps = {
 		store,
+		imageConcurrency: async () => options.concurrency ?? 1,
 		vision: async () => visionFor(options.scenario ?? 'runner-full'),
 		render: async (signal) => {
 			const handle = renderFor({
@@ -937,7 +939,7 @@ test('runner step failure marks needs_attention with structured details and no i
 	strictReplayEnv()
 	const style = await store.create({ name: 'runner-failure' })
 	await uploadReferences(style.id, runnerReferenceKeys)
-	const harness = runnerHarness({ failOn: [0] })
+	const harness = runnerHarness({ failOn: [0], concurrency: 4 })
 	await startAnalysis(harness.deps, style.id)
 
 	const current = await store.get(style.id)
@@ -952,7 +954,26 @@ test('runner step failure marks needs_attention with structured details and no i
 		expect(detail.unit).toMatch(/^样本·/)
 		expect(detail.message).not.toContain('originals/')
 	}
-	expect(harness.usage.image).toHaveLength(0)
+	expect(current.steps.samples.details).toHaveLength(1)
+	const drawn = harness.usage.image.length
+	expect(drawn).toBeGreaterThan(0)
+
+	// 同时画的其余几张都留着，重试只补失败的那张和它挡住的补画。
+	const slots = () =>
+		store
+			.get(style.id)
+			.then(({ references }) =>
+				references.flatMap(({ origin, slot }) =>
+					origin === 'sample' && slot ? [slot] : [],
+				),
+			)
+	const kept = await slots()
+	const retry = runnerHarness({ concurrency: 4 })
+	await resumeAnalysis(retry.deps, style.id)
+	expect((await store.get(style.id)).steps.samples.state).toBe('done')
+	const all = await slots()
+	expect(all).toEqual(expect.arrayContaining(kept))
+	expect(retry.usage.image.length).toBeLessThan(all.length)
 })
 
 test('deriveStyleStatus: three steps done without confirmed samples is review', async () => {

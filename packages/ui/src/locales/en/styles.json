@@ -4,7 +4,6 @@
 	"场景": "Scene",
 	"剧情插画": "Story art",
 	"不要": "Avoid",
-	"添加需要排除的画面元素，点击标签即可移除。": "Add elements to exclude. Click a tag to remove it.",
 	"排除要求": "Exclusions",
 	"添加要求": "Add exclusion",
 	"画法": "Technique",
@@ -26,7 +25,6 @@
 	"待分析": "Not analyzed",
 	"创建并添加参考图": "Create and add references",
 	"画风名称": "Style name",
-	"描述想要的线条、色调与光影。": "Describe your preferred linework, colors and lighting.",
 	"返回": "Back",
 	"画风已移除": "Style removed",
 	"参考图": "References",
@@ -105,5 +103,7 @@
 	"根据图片写提示词": "Write prompt from image",
 	"未收到图片，服务商可能已经生成。再次发送可能重复计费。": "No image arrived. The provider may already have generated it and could charge again if you resend.",
 	"确认重发": "Resend",
-	"重新发送这次试画？": "Resend this trial request?"
+	"重新发送这次试画？": "Resend this trial request?",
+	"可以留空，看过参考图后会写好": "Optional. Written for you from the reference pictures",
+	"再加一样不想要的": "Add something to avoid"
 }

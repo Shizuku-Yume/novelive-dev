@@ -127,11 +127,8 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			expect(inset).toBeGreaterThanOrEqual(16)
 			await page.getByLabel('画风名称').fill('雾港水彩')
 			await page.getByLabel('画法', { exact: true }).fill('雨中的浅色水彩')
-			await page.getByLabel('排除要求').fill('硬边阴影')
-			await button('添加要求').click()
 			await button('创建并添加参考图').click()
 			await expect(page.getByTestId('style-detail')).toContainText('雾港水彩')
-			expect((await read()).negativePrompts).toEqual(['硬边阴影'])
 			await page
 				.getByTestId('reference-files')
 				.locator('input')
@@ -224,7 +221,7 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			await button('保存描述').click()
 			await expect
 				.poll(async () => (await read()).negativePrompts)
-				.toEqual(['硬边阴影', '粗黑轮廓'])
+				.toEqual(['粗黑轮廓'])
 			await button('确认入库').click()
 			await expect.poll(async () => (await read()).status).toBe('ready')
 			expect((await read()).trials).toHaveLength(0)
@@ -238,7 +235,7 @@ test('C11-13 / B14 / R614–616 · 原图分类、暂停、失败重试、确认
 			const reference = await callCreator(page, 'styleLibrary.workReference', {
 				workId,
 			})
-			expect(reference.negativePrompts).toEqual(['硬边阴影', '粗黑轮廓'])
+			expect(reference.negativePrompts).toEqual(['粗黑轮廓'])
 			expect(reference.samples.map((s) => s.referenceId)).toEqual(
 				(await samples())
 					.filter((r) => r.sampleStatus === 'confirmed')

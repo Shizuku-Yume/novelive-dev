@@ -10,7 +10,7 @@ import {
 } from 'node:fs/promises'
 import { join } from 'node:path'
 import { arr, bool, obj, oneOf, str } from '@earendil-works/pi-schema'
-import { AgentRuntimeError } from '../../agent-runtime'
+import { AgentRuntimeError, createConcurrencyPool } from '../../agent-runtime'
 import type { TextConnection } from '../../models'
 import { SpendBudgetError } from '../../usage'
 import { effectiveDescription } from '../store'
@@ -20,6 +20,7 @@ import {
 	type StyleFillDesign,
 	type StyleReferenceRecord,
 	StyleStepError,
+	type StyleStepFailureDetail,
 } from '../types'
 import { spriteMargins } from './prompt-compiler'
 import { loadPrompt } from './prompts'
@@ -583,6 +584,38 @@ async function persistSample(
 	}
 }
 
+/** 几张同时画。一张失败不耽误其余的，画完一起报，重试时只补没画出来的。 */
+async function drawAll<T>(
+	ctx: StepContext,
+	jobs: readonly T[],
+	draw: (job: T, position: number) => Promise<void>,
+) {
+	const lanes = createConcurrencyPool(ctx.imageConcurrency ?? 1)
+	const failures: StyleStepFailureDetail[] = []
+	let stopped: { error: unknown } | undefined
+	await Promise.all(
+		jobs.map((job, position) =>
+			lanes.run(async () => {
+				if (stopped || ctx.signal.aborted) return
+				try {
+					await draw(job, position)
+				} catch (error) {
+					if (error instanceof StyleStepError && error.details)
+						failures.push(...error.details)
+					else stopped ??= { error }
+				}
+			}),
+		),
+	)
+	ctx.signal.throwIfAborted()
+	if (stopped) throw stopped.error
+	if (failures.length)
+		throw new StyleStepError(
+			`有 ${failures.length} 张样本没有画出来，点重试可以只补没画出来的`,
+			failures.sort((a, b) => a.index - b.index),
+		)
+}
+
 export async function runSamples(ctx: StepContext): Promise<void> {
 	if (!ctx.render) renderUnavailable()
 	const render = ctx.render
@@ -645,7 +678,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 	}
 
 	// 2. 非干净立绘人物转换 + 场景/CG 16:9 转换（先落盘候选字节再审核，最多重画 1 次）。
-	for (const [position, unit] of pendingConversions.entries()) {
+	await drawAll(ctx, pendingConversions, async (unit, position) => {
 		ctx.signal.throwIfAborted()
 		const current = await ctx.store.get(ctx.styleId)
 		const source = current.references.find(
@@ -657,7 +690,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 				imagesDone: done,
 				imagesTotal: total,
 			})
-			continue
+			return
 		}
 
 		const assetType =
@@ -686,7 +719,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 				imagesDone: done,
 				imagesTotal: total,
 			})
-			continue
+			return
 		}
 
 		if (!ctx.vision) throw new Error('视觉模型未配置，无法审核转换样本')
@@ -749,7 +782,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 				}
 				// 已付费画出的候选图先落盘再检查中断，重跑只补审核而不重新付费画图。
 				await writeAtomicFile(pendingFile, renderResult.bytes)
-				await ctx.commitImageDelivery?.()
+				await ctx.commitImageDelivery?.(renderResult.bytes)
 				candidateBytes = renderResult.bytes
 			}
 			ctx.signal.throwIfAborted()
@@ -811,7 +844,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 				imagesDone: done,
 				imagesTotal: total,
 			})
-			continue
+			return
 		}
 
 		await persistSample(ctx, acceptedBytes, metadata)
@@ -823,7 +856,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 			imagesDone: done,
 			imagesTotal: total,
 		})
-	}
+	})
 
 	// 3. 补画：立绘目标总计 ≥ 6 且男女各 ≥ 3。
 	const afterPhaseOne = await ctx.store.get(ctx.styleId)
@@ -916,7 +949,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 
 			const fillJobs = [...reusedFemale, ...reusedMale, ...newlyDesigned]
 			total += fillJobs.length
-			for (const [fillIndex, design] of fillJobs.entries()) {
+			await drawAll(ctx, fillJobs, async (design, fillIndex) => {
 				ctx.signal.throwIfAborted()
 				const current = await ctx.store.get(ctx.styleId)
 				const currentStyleText = effectiveDescription(current)
@@ -930,7 +963,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 						imagesDone: done,
 						imagesTotal: total,
 					})
-					continue
+					return
 				}
 				const refs = await readReferencePngs(ctx, picked)
 				const prompt = compileStylePrompt({
@@ -982,7 +1015,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 						)
 					}
 					await persistSample(ctx, result.bytes, metadata)
-					await ctx.commitImageDelivery?.()
+					await ctx.commitImageDelivery?.(result.bytes)
 				}
 				ctx.signal.throwIfAborted()
 				done += 1
@@ -991,7 +1024,7 @@ export async function runSamples(ctx: StepContext): Promise<void> {
 					imagesDone: done,
 					imagesTotal: total,
 				})
-			}
+			})
 		}
 	}
 

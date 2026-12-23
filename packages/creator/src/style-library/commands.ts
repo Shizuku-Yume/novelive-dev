@@ -318,6 +318,8 @@ export function registerStyleLibraryCommands(
 						? { styleId, delivered, sample: true, confirmResend }
 						: undefined,
 				),
+			imageConcurrency: async () =>
+				(await config.resolveImageModel()).concurrency,
 			publish,
 			recordUsage,
 		}
