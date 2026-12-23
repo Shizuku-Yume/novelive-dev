@@ -40,11 +40,7 @@ import {
 	continuationExecutionIds,
 	loadContinuationTranscript,
 } from './continuation-transcript'
-import {
-	createCoreStreamFn,
-	extractTextFromToolContent,
-	sumUsage,
-} from './core-runner'
+import { createCoreStreamFn, sumUsage } from './core-runner'
 import {
 	AgentRuntimeError,
 	classifyLengthLimit,
