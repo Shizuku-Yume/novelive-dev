@@ -23,6 +23,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Tell the producer "chapter one is fine, carry on", "the second one" or "too gray, redo it", and it confirms or returns the waiting card for you. It can only answer cards that were already there when you spoke.
 - Ask the producer to restage a whole chapter. The lines stay as they are; the director rearranges backgrounds, positions, expressions and outfits, and missing pictures are drawn.
+- Ask how many lines a character has, or how often a word appears, and the producer gives an exact count.
+- Undoing a rename no longer leaves the temporary name behind in the bible.
 - Different rooms in the same building get their own backgrounds, so breakfast no longer takes place in a bedroom.
 - Minor characters the book never describes now get a face, hairstyle and outfit of their own. Previously they often came out looking like the lead.
 - Expressions, entrances and backgrounds now change as the line is spoken. Previously most expressions arrived one line late. For books you have already made, ask the producer to restage the chapters.
@@ -145,6 +147,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - 跟制片说“第一章没问题，接着做”“就第二张”“太灰了，重画”，它会替你把等着的那张卡确认或退回。只能点你说这句话之前就有的卡。
 - 可以让制片把整章演出重排一遍。台词不动，由导演重新安排背景、站位、表情和换装，缺的图会补画。
+- 问某个角色有多少句台词、某个词出现几次，制片会给出准确数字。
+- 改名后再改回来，设定集里不再留下中间用过的名字。
 - 同一座房子里的不同房间各有背景，早餐不会再摆在卧室里。
 - 原文没写样貌的配角会有自己的脸、发型和衣着，不再长得和主角一样。
 - 表情、登场和背景跟着台词同时变化；以前大多数表情会晚一句才换。已经做好的书，让制片重排各章演出即可。
