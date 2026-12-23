@@ -51,6 +51,7 @@ import {
 import { ChapterChain } from './ChapterChain'
 import s from './Studio.module.css'
 import { type Destination, StudioDialog } from './StudioDialog'
+import { useCrewRoles } from './useCrewRoles'
 
 export const studioRoute = {
 	path: '/studio',
@@ -92,6 +93,9 @@ function BoardPage({
 	const { t } = useTranslation('studio')
 	const { open } = useSessions()
 	const go = useNavigate()
+	const reading = useCrewRoles(workId)?.roles?.find(
+		({ role }) => role === 'archivist',
+	)?.reading
 	const [data, setData] = useState<Board>()
 	const [error, setError] = useState<HumanizedError>()
 	const [loadError, setLoadError] = useState<HumanizedError>()
@@ -712,6 +716,8 @@ function BoardPage({
 						{preparing && (
 							<p className={s.preparation}>
 								{t('准备中')} · {stageLabels[preparing.stepId]}
+								{reading &&
+									` · ${t('通读原文 {{done}} / {{total}} 章', reading)}`}
 							</p>
 						)}
 						<div className={s.chapters}>

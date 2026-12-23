@@ -47,7 +47,7 @@ export function Crew({ workId }: { workId: string }) {
 			{
 				<ScrollArea className={styles.list} viewportTestId="studio-crew-scroll">
 					{snapshot?.error && <ErrorNotice error={snapshot.error} />}
-					{working.map(({ role, status, activeSessionId, detail }) => (
+					{working.map(({ role, status, activeSessionId, detail, reading }) => (
 						<Button
 							key={role}
 							className={styles.crewButton}
@@ -64,6 +64,7 @@ export function Crew({ workId }: { workId: string }) {
 								}
 							>
 								{detail ? actionLabel(detail) : state[status]}
+								{reading && ` ${reading.done}/${reading.total}`}
 							</span>
 						</Button>
 					))}
