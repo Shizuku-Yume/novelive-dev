@@ -74,6 +74,12 @@ it('改名换掉台词、显示名和设定，不碰编号、别名与原名，�
 		])
 		expect(await hits('^雷姆走了。$', true)).toHaveLength(1)
 		expect(await hits('没有这句')).toEqual([])
+		const all = await search.execute('count', {
+			query: '^[\\w-]+[^:]*:',
+			regex: true,
+		})
+		expect(all.details?.total).toBe(2)
+		expect(JSON.stringify(all.content)).toContain('按说话人（含独白）：雷姆 2')
 		const wrong = await search.execute('find', {
 			query: '走了',
 			chapterIds: ['ch-none'],

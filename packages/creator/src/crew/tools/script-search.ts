@@ -41,7 +41,7 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 		name: 'script_search',
 		label: '检索剧本',
 		description:
-			'在全书剧本里找一句话、一个词、某人的台词或某张素材的用处，返回章节、场次和句子编号，可以直接拿去给 edit_scene 用。',
+			'在全书剧本里找一句话、一个词、某人的台词或某张素材的用处，返回章节、场次和句子编号，可以直接拿去给 edit_scene 用。回执附总数、按人和按章的合计，问数量时用它，不要自己数；数全书台词用正则 ^[\\w-]+[^:]*: 。',
 		parameters: schema,
 		executionMode: 'parallel',
 		replay: 'safe',
@@ -63,6 +63,11 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 			const only = chapterIds?.length ? new Set(chapterIds) : undefined
 			let hits: ScriptSearchDetails['hits'] = []
 			const others: typeof hits = []
+			// 合计由程序数：模型对着几十行数，经常数错。
+			const speakers = new Map<string, number>()
+			const chapters = new Map<string, number>()
+			const tally = (counts: Map<string, number>, key: string) =>
+				counts.set(key, (counts.get(key) ?? 0) + 1)
 			const label = scriptLabeler(ctx.project, ctx.workId)
 			let total = 0
 			for (const chapter of ctx.project.store.listChapters(ctx.workId)) {
@@ -81,7 +86,12 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 							? text
 							: text.slice(text.indexOf(':') + 1).trim()
 						if (!found(body) && !found(text)) continue
-						if (into === hits) total += 1
+						if (into === hits) {
+							total += 1
+							tally(chapters, chapter.chapterId)
+							const speaker = /^([\w-]+)(?:\s[^:]*)?:/.exec(text)?.[1]
+							if (speaker) tally(speakers, label(speaker))
+						}
 						if (into.length < MAX_HITS)
 							into.push({
 								chapterId: chapter.chapterId,
@@ -99,6 +109,20 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 				hits = others
 				total = others.length
 			}
+			const sums = [
+				speakers.size > 0 &&
+					`按说话人（含独白）：${[...speakers]
+						.sort((a, b) => b[1] - a[1])
+						.map(([name, count]) => `${name} ${count}`)
+						.join('、')}`,
+				chapters.size > 1 &&
+					`按章：${[...chapters]
+						.map(
+							([id, count]) =>
+								`${chapterDisplayLabel(ctx.project, ctx.workId, id)} ${count}`,
+						)
+						.join('、')}`,
+			].filter(Boolean)
 			const rows: string[] = []
 			let at = ''
 			for (const hit of hits) {
@@ -115,6 +139,7 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 							total
 								? `${elsewhere ? '指定的章里没有，在其他章找到了。' : ''}找到 ${total} 处${total > hits.length ? `，先列前 ${hits.length} 处；用 chapterIds 分章查其余的` : ''}：`
 								: '剧本里没有找到。',
+							...sums,
 							...rows,
 						].join('\n'),
 					},
