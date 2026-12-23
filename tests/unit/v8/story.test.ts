@@ -138,7 +138,11 @@ describe('互动故事', () => {
 	})
 
 	it('不存在的素材和表情不上台', () => {
-		expect(parse('@bg castle/night')).toEqual([])
+		// 没画过的地方收起旧背景；只是时段没画过就用同一处的另一张。
+		expect(parse('@bg castle/night')).toEqual([{ type: 'bg', assetId: null }])
+		expect(parse('@bg alley/night')).toEqual([
+			{ type: 'bg', assetId: 'alley/day' },
+		])
 		expect(parse('@face emilia angry')).toEqual([])
 		expect(parse('@face 银发少女 smile')).toEqual([
 			{ type: 'face', characterId: 'emilia', face: 'smile' },

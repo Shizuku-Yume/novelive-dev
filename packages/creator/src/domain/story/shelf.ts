@@ -43,6 +43,15 @@ export class StoryShelf {
 		return `${this.directory}/${id}.webp`
 	}
 
+	/** 玩家走到书里没画过的地方时补的背景：编号 → 时间与地点。 */
+	async places() {
+		return (await this.read<Record<string, string>>('places.json')) ?? {}
+	}
+
+	async addPlace(id: string, where: string) {
+		await this.write('places.json', { ...(await this.places()), [id]: where })
+	}
+
 	async pictures() {
 		return (await this.names()).flatMap((name) =>
 			/^story-[0-9a-f-]{36}\.webp$/.test(name) ? name.slice(0, -5) : [],

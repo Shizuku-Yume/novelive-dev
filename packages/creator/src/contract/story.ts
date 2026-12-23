@@ -85,7 +85,8 @@ export const storyStep = union([
 		name: opt(str()),
 		text,
 	}),
-	obj({ type: lit('bg'), assetId: text }),
+	/** 空的是走到了没有背景图的地方。 */
+	obj({ type: lit('bg'), assetId: nullable(text) }),
 	obj({ type: lit('cg'), assetId: nullable(text) }),
 	obj({ type: lit('show'), characterId: text }),
 	obj({ type: lit('hide'), characterId: text }),
@@ -196,13 +197,15 @@ export const storyCommands = {
 		}),
 		output: obj({ steps: count }),
 	},
-	/** 把眼下这一幕画成插图，留在这部作品的故事里。 */
+	/** 把眼下这一幕画成插图，或把眼前的地方画成背景，留在这部作品的故事里。 */
 	'story.paint': {
 		input: obj({
 			...storyWork,
 			role: storyRole,
 			beats: arr(storyBeat),
 			now: storyNow,
+			/** 画眼前这个地方当背景，不画人。 */
+			place: opt(bool()),
 			/** 台上每个人正穿着的立绘。 */
 			looks: arr(text),
 		}),

@@ -89,7 +89,7 @@ export class Play {
 	/** 模型正在写，而写好的都已经看完。 */
 	waiting = false
 	busy = false
-	painting = false
+	painting: 'place' | 'moment' | false = false
 	error: unknown
 	/** 原作播完了。 */
 	finished = false
@@ -538,10 +538,12 @@ export class Play {
 		const { stage, memo } = this.state
 		switch (step.type) {
 			case 'bg':
-				if (stage.background?.assetId === step.assetId) return
-				stage.background = { assetId: step.assetId, transition: null }
+				if ((stage.background?.assetId ?? null) === step.assetId) return
+				stage.background = step.assetId
+					? { assetId: step.assetId, transition: null }
+					: null
 				stage.cg = null
-				actions.unshift(fade('bg', step.assetId))
+				actions.unshift(fade('bg', step.assetId ?? undefined))
 				return
 			case 'cg':
 				if (stage.cg === step.assetId) return
@@ -624,12 +626,19 @@ export class Play {
 
 	// —— 插图 ——
 
-	/** 画下眼前这一幕；画着的时候照样往下玩。 */
+	/** 走到了没有背景图的地方，先画地方。 */
+	get placeless() {
+		const { background, cg } = this.state.stage
+		return this.diverged && !background && !cg
+	}
+
+	/** 画下眼前这一幕，或眼前这个地方；画着的时候照样往下玩。 */
 	async paint() {
 		const { run } = this
 		const beat = run.state.beats.at(-1)
 		if (!beat || this.painting) return
-		this.painting = true
+		const place = this.placeless
+		this.painting = place ? 'place' : 'moment'
 		this.o.changed()
 		const me = run.role.characterId
 		const portrait = me && this.portraitOf(me)
@@ -637,6 +646,7 @@ export class Play {
 		try {
 			const picture = await api.paint({
 				...this.o.work,
+				...(place ? { place } : {}),
 				role: run.role,
 				beats: run.state.beats.slice(-12).map(({ me, name, text }) => ({
 					...(me ? { me } : {}),
@@ -650,6 +660,17 @@ export class Play {
 						: looks,
 			})
 			this.o.picture(picture)
+			if (place) {
+				// 画着的时候可能已经走去别处，那里有自己的背景。
+				const { stage } = run.state
+				if (!stage.background) {
+					stage.background = { assetId: picture.id, transition: null }
+					if (this.run === run && !this.closed)
+						this.draw([fade('bg', picture.id)])
+				}
+				this.save(run)
+				return
+			}
 			beat.picture = picture.id
 			if (this.run === run && this.current === beat && !this.closed) {
 				run.state.stage.cg = picture.id

@@ -330,7 +330,12 @@
 	position: absolute;
 	inset: 0;
 	overflow: hidden;
-	background: var(--stage-frame);
+	/* 走到没有背景图的地方时露出来，像灯光落在空台上。 */
+	background: radial-gradient(
+		110% 85% at 50% 30%,
+		color-mix(in oklch, var(--stage-accent) 38%, var(--stage-frame)),
+		var(--stage-frame) 78%
+	);
 	color: var(--stage-text);
 	container-type: size;
 }

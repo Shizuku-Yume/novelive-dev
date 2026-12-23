@@ -16,6 +16,7 @@ import {
 	parsePicture,
 	parseStoryLine,
 	picturePrompt,
+	placePrompt,
 	readRun,
 	readStory,
 	removeRun,
@@ -150,9 +151,12 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						return path ? [{ ...asset, path }] : []
 					}),
 				)
-				const pictures = await Promise.all(
-					(await shelf.pictures()).map((id) => pictureOf(shelf, id)),
-				)
+				const pictures = await Promise.all([
+					...(await shelf.pictures()).map((id) => pictureOf(shelf, id)),
+					...Object.keys(await shelf.places()).map((id) =>
+						pictureOf(shelf, id, 'location'),
+					),
+				])
 				return {
 					...describeStory(
 						source,
@@ -298,7 +302,15 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					using opened = await open({ workId, version })
 					const { project, ref, shelf } = opened
 					const source = await readStory(project, ref)
-					const vocabulary = vocabularyOf(source, role, anchor)
+					const places = await shelf.places()
+					const known = vocabularyOf(source, role, anchor)
+					const vocabulary = {
+						...known,
+						backgrounds: new Set([
+							...known.backgrounds,
+							...Object.keys(places),
+						]),
+					}
 					for (const beat of beats) introduce(vocabulary, beat)
 					const messages = storyMessages(role, beats, now, opening)
 					const writer = await writerSettingsOf(ctx.deps, project, workId)
@@ -328,6 +340,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 								.join('\n'),
 							language: await languageOf(project, ref),
 							style: writer.style,
+							places,
 						}),
 						onLine(line: string) {
 							if (resumed === 'records' && !line.trim().startsWith('#')) return
@@ -381,16 +394,20 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				}),
 		)
 
-		const pictureOf = async (shelf: StoryShelf, id: string) => {
+		const pictureOf = async (
+			shelf: StoryShelf,
+			id: string,
+			kind: 'cg' | 'location' = 'cg',
+		) => {
 			const path = await ctx.copyProjectImageToCache(
 				shelf,
 				shelf.pictureFile(id),
 			)
-			return path ? [{ id, kind: 'cg' as const, path }] : []
+			return path ? [{ id, kind, path }] : []
 		}
 		registry.register(
 			'story.paint',
-			({ role, beats, now, looks, ...input }, signal) =>
+			({ role, beats, now, looks, place, ...input }, signal) =>
 				ctx.runWrapped(async () => {
 					if (!ctx.deps.drawPicture)
 						throw new DomainProjectError('not_found', '还没有配置图片模型。')
@@ -409,13 +426,15 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						messages: [
 							{
 								role: 'user',
-								content: picturePrompt(
-									role,
-									beats,
-									now,
-									scenery?.description ?? '',
-									cast,
-								),
+								content: place
+									? placePrompt(role, beats, now)
+									: picturePrompt(
+											role,
+											beats,
+											now,
+											scenery?.description ?? now.where ?? '',
+											cast,
+										),
 							},
 						],
 						onLine: (line) => {
@@ -429,9 +448,14 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							'conflict',
 							'没想好这一幕怎么画，请再试一次。',
 						)
-					const drawn = cast.filter((c) => people.includes(c.id)).slice(0, 3)
-					// 现成的插画最能说明这部作品怎么画；没有就看眼前的场景。
-					const sample = assets.find((a) => a.kind === 'cg') ?? scenery
+					const drawn = place
+						? []
+						: cast.filter((c) => people.includes(c.id)).slice(0, 3)
+					// 现成的插画最能说明这部作品怎么画；没有就看眼前的场景。画地方时看别处的背景。
+					const sample =
+						assets.find((a) => a.kind === (place ? 'location' : 'cg')) ??
+						assets.find((a) => a.kind === (place ? 'variant' : 'cg')) ??
+						scenery
 					const wanted = [
 						{ asset: sample, role: 'style', label: 'style reference' },
 						{
@@ -445,8 +469,20 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							label: `design of ${c.name}`,
 						})),
 					] as const
-					const references = await Promise.all(
-						wanted.flatMap(({ asset, role, label }) =>
+					// 玩家补画过的地方不在作品素材里，从这部作品的故事里取。
+					const visited = !place && !scenery && now.background
+					const references = await Promise.all([
+						...(visited && (await shelf.places())[visited]
+							? [
+									shelf.readFile(shelf.pictureFile(visited)).then((bytes) => ({
+										path: visited,
+										role: 'location' as const,
+										label: 'place where this happens',
+										bytes,
+									})),
+								]
+							: []),
+						...wanted.flatMap(({ asset, role, label }) =>
 							asset
 								? [
 										project.readFile(asset.filePath).then((bytes) => ({
@@ -458,10 +494,10 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 									]
 								: [],
 						),
-					)
+					])
 					const bytes = await ctx.deps.drawPicture(project, ref.workId, {
 						prompt: compileArtPrompt({
-							kind: 'cg',
+							kind: place ? 'location' : 'cg',
 							description: slots.subject,
 							style: world.bible.style.map((x) => x.description).join('\n'),
 							slots,
@@ -471,12 +507,19 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						references: references.map((r) => r.bytes),
 						signal: signal ?? new AbortController().signal,
 					})
-					const id = `story-${randomUUID()}`
+					const id = place
+						? `place-${randomUUID().slice(0, 8)}`
+						: `story-${randomUUID()}`
 					await shelf.savePicture(
 						id,
 						await sharp(bytes).webp({ quality: 90 }).toBuffer(),
 					)
-					const [picture] = await pictureOf(shelf, id)
+					if (place) await shelf.addPlace(id, now.where ?? slots.subject)
+					const [picture] = await pictureOf(
+						shelf,
+						id,
+						place ? 'location' : 'cg',
+					)
 					return picture
 				}),
 		)

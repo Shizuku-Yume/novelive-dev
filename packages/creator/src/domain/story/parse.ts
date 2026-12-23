@@ -49,8 +49,14 @@ export function introduce(v: StoryVocabulary, beat: StoryBeat) {
 
 function direction(line: string, v: StoryVocabulary): StoryStep[] {
 	const [op, target = '', value = ''] = line.slice(1).split(/\s+/)
-	if (op === 'bg')
-		return v.backgrounds.has(target) ? [{ type: 'bg', assetId: target }] : []
+	if (op === 'bg' && target) {
+		// 时段没画过就用同一地点的另一张；地点没画过就收起旧背景，别让人还站在原处。
+		const place = target.split('/')[0]
+		const assetId = v.backgrounds.has(target)
+			? target
+			: ([...v.backgrounds].find((id) => id.split('/')[0] === place) ?? null)
+		return [{ type: 'bg', assetId }]
+	}
 	if (op === 'cg')
 		return target === 'none' || v.cgs.has(target)
 			? [{ type: 'cg', assetId: target === 'none' ? null : target }]

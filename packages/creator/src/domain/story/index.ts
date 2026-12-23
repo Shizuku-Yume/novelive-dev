@@ -7,7 +7,12 @@ import type { StoryCast, StoryVocabulary } from './parse'
 import { callings } from './prompt'
 
 export { introduce, parseStoryLine, type StoryVocabulary } from './parse'
-export { type PictureBrief, parsePicture, picturePrompt } from './picture'
+export {
+	type PictureBrief,
+	parsePicture,
+	picturePrompt,
+	placePrompt,
+} from './picture'
 export {
 	hooksPrompt,
 	type StoryHooks,

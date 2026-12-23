@@ -367,8 +367,8 @@ export function PlayView({
 				<IconButton
 					className={s.tool}
 					icon={Paintbrush}
-					label={t('画下这一幕')}
-					disabled={!beat || play?.waiting || play?.painting}
+					label={play?.placeless ? t('画出这个地方') : t('画下这一幕')}
+					disabled={!beat || play?.waiting || !!play?.painting}
 					onClick={() => void play?.paint()}
 				/>
 				<IconButton
@@ -391,7 +391,11 @@ export function PlayView({
 			<div className={s.notes} aria-live="polite">
 				{play?.painting && (
 					<p>
-						<span className="ink-shimmer">{t('正在画这一幕…')}</span>
+						<span className="ink-shimmer">
+							{play.painting === 'place'
+								? t('正在画这个地方…')
+								: t('正在画这一幕…')}
+						</span>
 					</p>
 				)}
 				{notes.map((note) => (

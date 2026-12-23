@@ -174,6 +174,8 @@ export interface StoryPromptInput {
 	language: string
 	/** 创作者给编剧定的文风。 */
 	style?: string
+	/** 玩家补画过的地方：背景编号 → 时间与地点。 */
+	places?: Readonly<Record<string, string>>
 }
 
 export function turnPrompt({
@@ -188,6 +190,7 @@ export function turnPrompt({
 	recent,
 	language,
 	style,
+	places = {},
 }: StoryPromptInput) {
 	const at = locate(world, anchor)
 	const index = at?.index ?? 0
@@ -289,7 +292,7 @@ ${ahead
 旁白：……
 人物名：……
 演出指令单独一行，写在相应的台词之前。人物编号是上面人物名后面括号里的英文：
-@bg 背景编号    换地点或时间时用，编号里的时段要和此刻对得上；没有对得上的就不换，用旁白带过。可选：${[...vocabulary.backgrounds].join('、')}
+@bg 背景编号    换地点或时间时用，编号里的时段要和此刻对得上。走到了下面都没有的地方就写 @bg none，用旁白把那里写清楚。可选：${[...vocabulary.backgrounds].map((id) => (places[id] ? `${id}（${places[id]}）` : id)).join('、')}
 @show 人物编号    人物进场
 @face 人物编号 表情    情绪变了就换。可选：${faces.map((c) => `${c.id}（${c.faces.join('、')}）`).join('；')}；其他人没有表情差分
 @act 人物编号 shake|jump|nod    发抖或激动、吓一跳或雀跃、低头或点头。偶尔用

@@ -17,7 +17,7 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 		const replies = [
 			`${alice}：「你是谁？」\n#时地 夜 · 码头\n#记 ${alice}见到了我\n#可以 我叫小林|（后退一步）|你又是谁`,
 			`${alice}：「小林，跟我来。」\n#得 提灯：她递给我的\n#可以 好|不去|（点头）`,
-			`${alice}：「那就算了。」\n#可以 等等|再见|（转身）`,
+			`@bg none\n${alice}：「那就算了。」\n#时地 夜 · 灯塔下\n#可以 等等|再见|（转身）`,
 			`${alice}：「又是陌生人。」\n#可以 嗯|不是|（沉默）`,
 		]
 		const server = createServer(async (req, res) => {
@@ -93,6 +93,12 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			await input.press('Enter')
 			await expect(line).toContainText('那就算了。')
 			await listen()
+			// 走到没有背景图的地方，可以当场画出来。
+			await page.getByRole('button', { name: '画出这个地方' }).click()
+			await expect(page.getByText('正在画这个地方…')).toBeHidden()
+			await expect(
+				page.getByRole('button', { name: '画下这一幕' }),
+			).toBeEnabled()
 			// 另走一条时，被退掉的那段不能再影响后面。
 			expect(turns[2]).not.toContain('跟我来')
 			expect(turns[2]).not.toContain('提灯：')

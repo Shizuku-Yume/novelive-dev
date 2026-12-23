@@ -41,6 +41,22 @@ ${beats.map((b) => `${b.me ? role.name : (b.name ?? '旁白')}：${b.text}`).joi
 人物：画面里出现的人物编号，用逗号隔开，最多三个`
 }
 
+/** 请模型把眼前的地方写成一张没有人的背景。 */
+export const placePrompt = (
+	role: StoryRole,
+	beats: readonly StoryBeat[],
+	{ where }: StoryNow,
+) => `故事走到了一个还没有画过的地方，要给它画一张背景。旁白里的“我”是${role.name}。
+
+时间与地点：${where ?? '见旁白'}
+${beats.map((b) => `${b.me ? role.name : (b.name ?? '旁白')}：${b.text}`).join('\n')}
+
+按旁白写过的样子描述这个地方，没写到的按故事的世界合理补上。只写建筑、陈设、天气和光线，不写任何人物、动物，也不写正在发生的事、画风和质量词。严格按下面几行输出，每行一两句：
+主体：这是什么地方，有哪些看得见的东西
+构图：站在哪里看过去，前景和远处各是什么
+光线：此刻的时段，光从哪来，什么颜色
+气氛：几个词`
+
 export function parsePicture(reply: string): PictureBrief {
 	const brief: PictureBrief = {
 		subject: '',
