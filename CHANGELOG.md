@@ -17,6 +17,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Small text edits are highlighted inline in the conversation. Completed approvals are shown in a compact form.
 - The library fits more works on screen: single-volume works no longer repeat the series title.
 - Expression thumbnails in the story bible are cropped to the face.
+- The usage chart tooltip lists only entries with data.
 
 #### Fixed
 
@@ -34,6 +35,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 对话中的小幅文字修改会直接标出改动位置，已处理的确认卡改为精简显示。
 - 书库每屏显示更多作品，单卷作品不再重复显示系列标题。
 - 设定集的表情缩略图改为显示头部特写。
+- 用量图表的提示框只列出有数据的项目。
 
 #### 修复
 
@@ -50,7 +52,6 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Generate illustrations while playing, including places and characters that have no artwork yet.
 - Edit by chatting with the producer: change dialogue or story bible entries, rename a character throughout the book, restage a chapter, or switch the art style.
 - Attach a reference image when asking for a drawing, or ask to change only part of an existing image.
-- Export character cards and a lorebook for SillyTavern.
 - Add existing project folders to the library with **Open project folder**.
 
 #### Improved
@@ -80,7 +81,6 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 游玩时可以生成插图，也可以为没有素材的地点和角色生成图片。
 - 可以通过与制片对话来修改台词和设定、统一更改角色名、重新编排章节演出或更换画风。
 - 绘图时可以附上参考图，也可以只修改图片的局部。
-- 支持导出 SillyTavern 角色卡和世界书。
 - 书库新增**打开工程文件夹**，用于添加已有工程。
 
 #### 改进

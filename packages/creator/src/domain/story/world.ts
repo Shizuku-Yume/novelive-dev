@@ -5,10 +5,8 @@ import { type ResolvedBible, resolveInheritedBible } from '../bible'
 import type { DomainProject } from '../project'
 import { readChapterScripts } from '../script'
 
-/** 世界书的一条：提到 `keys` 里任何一个词时才给模型看；没有触发词的常驻。 */
-export interface WorldEntry {
-	id: string
-	name: string
+/** 地点、术语或往事：提到 `keys` 里任何一个词时才给模型看；没有触发词的一直给。 */
+interface WorldEntry {
 	keys: string[]
 	content: string
 }
@@ -85,35 +83,7 @@ export function characterText(character: Character) {
 function worldEntries({
 	bible,
 	overview,
-	scenes,
-}: Omit<World, 'title' | 'entries'>): WorldEntry[] {
-	const people = new Map(bible.character.map((c) => [c.id, c]))
-	const called = Map.groupBy(
-		scenes
-			.flatMap((scene) => scene.lines)
-			.filter((line) => /\p{L}/u.test(line.alias ?? '')),
-		(line) => line.speaker,
-	)
-	const callings = (c: Character) => [
-		...new Set([
-			...named(c),
-			...(called.get(c.id) ?? []).flatMap((line) => line.alias ?? []),
-		]),
-	]
-	const relations = (id: string) =>
-		bible.relation
-			.filter((r) => r.from === id || r.to === id)
-			.map((r) =>
-				join(
-					[
-						[people.get(r.from)?.name, people.get(r.to)?.name]
-							.filter(Boolean)
-							.join(' → '),
-						r.description,
-					],
-					'：',
-				),
-			)
+}: Pick<World, 'bible' | 'overview'>): WorldEntry[] {
 	// 事件按出现的人名、地名触发；谁都没提到的事件不收，免得永远用不上。
 	const places = [...bible.character, ...bible.location]
 	const events = bible.timeline.flatMap((row) => {
@@ -129,8 +99,6 @@ function worldEntries({
 		return keys.length
 			? [
 					{
-						id: `event:${row.id}`,
-						name: row.event.slice(0, 24),
 						keys,
 						content: join([row.storyTime, row.event], '：'),
 					},
@@ -138,24 +106,12 @@ function worldEntries({
 			: []
 	})
 	return [
-		...(overview
-			? [{ id: 'overview', name: '剧情概要', keys: [], content: overview }]
-			: []),
-		...bible.character.map((c) => ({
-			id: `character:${c.id}`,
-			name: c.name,
-			keys: callings(c),
-			content: join([c.name, characterText(c), ...relations(c.id)]),
-		})),
+		...(overview ? [{ keys: [], content: overview }] : []),
 		...bible.location.map((l) => ({
-			id: `location:${l.id}`,
-			name: l.name,
 			keys: named(l),
 			content: join([l.name, l.description], '：'),
 		})),
 		...bible.glossary.map((g) => ({
-			id: `term:${g.id}`,
-			name: g.written,
 			keys: [...new Set([g.written, g.original].filter((x) => x.trim()))],
 			content: join([g.written, g.note ?? g.category], '：'),
 		})),
@@ -236,53 +192,45 @@ export async function readWorld(
 		title: project.store.getWork(ref.workId)?.title ?? '',
 		bible,
 		overview,
-		entries: worldEntries({ bible, overview, scenes }),
+		entries: worldEntries({ bible, overview }),
 		scenes,
 	}
 }
 
-/** 酒馆的 World Info 文件。 */
-export function worldInfo(entries: readonly WorldEntry[]) {
-	return {
-		entries: Object.fromEntries(
-			entries.map((entry, uid) => [
-				uid,
-				{
-					uid,
-					key: entry.keys,
-					keysecondary: [],
-					comment: entry.name,
-					content: entry.content,
-					constant: entry.keys.length === 0,
-					vectorized: false,
-					selective: false,
-					selectiveLogic: 0,
-					addMemo: true,
-					order: 100,
-					position: 0,
-					disable: false,
-					excludeRecursion: false,
-					preventRecursion: false,
-					delayUntilRecursion: false,
-					probability: 100,
-					useProbability: true,
-					depth: 4,
-					group: '',
-					groupOverride: false,
-					groupWeight: 100,
-					scanDepth: null,
-					caseSensitive: null,
-					// 中文没有词界，整词匹配会漏。
-					matchWholeWords: false,
-					useGroupScoring: null,
-					automationId: '',
-					role: null,
-					sticky: 0,
-					cooldown: 0,
-					delay: 0,
-					displayIndex: uid,
-				},
-			]),
-		),
-	}
+/** 每个人在已发布剧本里有几句台词。 */
+export function lineCounts(world: World) {
+	const counts = new Map<string, number>()
+	for (const { lines } of world.scenes)
+		for (const { speaker, narration } of lines)
+			if (speaker && !narration)
+				counts.set(speaker, (counts.get(speaker) ?? 0) + 1)
+	return counts
+}
+
+const EXAMPLES = 6
+
+const quote = (text: string) =>
+	/^[「『“"‘(（]/u.test(text) ? text : `「${text}」`
+
+const isLine = (line: SpokenLine, id: string) =>
+	!line.narration && line.speaker === id
+
+/** 剧本里别人说一句、他接一句的真实对话，均匀取几组。 */
+export function examples(world: World, id: string, name: string) {
+	const found: string[] = []
+	for (const { lines } of world.scenes)
+		for (let i = 1; i < lines.length; i++) {
+			const before = lines[i - 1]
+			if (!isLine(lines[i], id) || before.narration || before.speaker === id)
+				continue
+			const replies: string[] = []
+			while (i < lines.length && isLine(lines[i], id))
+				replies.push(quote(lines[i++].text))
+			found.push(`对方: ${quote(before.text)}\n${name}: ${replies.join('\n')}`)
+		}
+	const step = Math.max(1, found.length / EXAMPLES)
+	return Array.from(
+		{ length: Math.min(EXAMPLES, found.length) },
+		(_, i) => found[Math.floor(i * step)],
+	).join('\n')
 }

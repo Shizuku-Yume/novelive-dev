@@ -329,8 +329,10 @@ function Proposal({
 				</span>
 			}
 			detail={
-				// 处理过的只留下决定，当时的请示不再重复。
-				!result?.history && (
+				// 确认点的标题已写明对象，处理后只留决定；返工这类标题笼统，留着说明。
+				!(
+					result?.history && proposal.actionKind === 'workflow.gate_approve'
+				) && (
 					<>
 						{display(proposal.summary)}
 						{!result &&
