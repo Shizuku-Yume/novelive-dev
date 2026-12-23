@@ -9,10 +9,20 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 ### English
 
 - Items waiting for you in the studio now show the picture they are about.
+- The crew can look at the book's own illustrations. Say "draw him like the illustration" and the original picture goes to the image model.
+- When you use a new picture for something that is waiting for your approval, that counts as approving it and production carries on. Previously the approval card disappeared and production waited forever. Works that are already stuck continue when you open them.
+- If you redraw a picture that is waiting for approval, the new one appears on the same card and is selected by default.
+- If a change to the story bible makes a waiting picture out of date, or you discard every option, it is redrawn and offered again.
+- The playtest card names the chapter it is about.
 
 ### 简体中文
 
 - 制作台里等你处理的事项会直接显示相关的那张图。
+- 制作组能看原书插图了。说一句“照原书插图画他”，原图会直接交给绘图模型。
+- 正等你确认的图，直接换上新的就算确认，制作接着往下走。以前确认卡会消失，制作却一直停着等；已经卡住的作品打开后会自动接着做。
+- 等确认时重画的图会加进同一张卡，并默认选中最新的一张。
+- 改设定让等确认的图过时，或者候选全部放弃时，会重新画好再来问你。
+- 试玩确认卡写明是哪一章。
 
 ## [0.3.5] - 2026-12-23
 

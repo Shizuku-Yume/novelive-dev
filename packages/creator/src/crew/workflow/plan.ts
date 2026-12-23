@@ -428,11 +428,11 @@ export function buildGateLabel(
 ): string {
 	switch (stepId) {
 		case 'outline':
-			return '卷大纲与资料整理'
+			return '分卷、目录与主要设定'
 		case 'first_chapter_visual':
-			return '首章视觉与画风定调'
+			return '主视觉与画风'
 		case 'ch1_playtest':
-			return '第一章试玩验收'
+			return chapter ? `试玩「${chapter.title}」` : '首章试玩'
 		case 'chapter_write':
 			return chapter ? `章节「${chapter.title}」剧本撰写` : '章节剧本撰写'
 		case 'chapter_review':
