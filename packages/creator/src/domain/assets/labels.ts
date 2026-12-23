@@ -68,7 +68,7 @@ export interface AssetCardLabelNames {
 }
 
 const NUMBERED_TITLE_RE = new RegExp(
-	`^(?:第\\s*${headingNumber}\\s*[章节節回卷话話]|序章|楔子|终章|終章|尾声|尾聲|后记|後記|番外|chapter\\s)`,
+	`^(?:第\\s*${headingNumber}\\s*[章节節回卷话話]|${headingNumber}[\\s、.．]|序章|楔子|终章|終章|尾声|尾聲|后记|後記|番外|chapter\\s)`,
 	'iu',
 )
 

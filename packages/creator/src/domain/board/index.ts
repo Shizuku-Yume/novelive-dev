@@ -224,15 +224,15 @@ export function runningAction(
 	sessionId: string,
 ) {
 	const action = project.database
-		.prepare(`SELECT w.action FROM workflow_step_state w
- JOIN task_execution e USING(work_id,execution_id)
- WHERE w.work_id=? AND w.session_id=? AND w.status='running' AND e.status='running' AND w.action IS NOT NULL
- UNION ALL SELECT CASE a.status WHEN 'painting' THEN '绘制素材' ELSE '检查画面' END FROM asset_attempt a
+		.prepare(`SELECT CASE a.status WHEN 'painting' THEN '绘制素材' ELSE '检查画面' END AS action FROM asset_attempt a
  JOIN task_execution e USING(work_id,execution_id)
  WHERE a.work_id=? AND e.status='running' AND
  ((a.status='painting' AND a.session_id=?) OR (a.status='inspecting' AND a.supervisor_id=?))
+ UNION ALL SELECT w.action FROM workflow_step_state w
+ JOIN task_execution e USING(work_id,execution_id)
+ WHERE w.work_id=? AND w.session_id=? AND w.status='running' AND e.status='running' AND w.action IS NOT NULL
  LIMIT 1`)
-		.get(workId, sessionId, workId, sessionId, sessionId)
+		.get(workId, sessionId, sessionId, workId, sessionId)
 	return action && String(action.action)
 }
 
