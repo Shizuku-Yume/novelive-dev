@@ -576,6 +576,9 @@ export class Play {
 						leave(stage, characterId)
 						actions.push(fade('hide'))
 					}
+				// 刚才被挤下台、其实还在场的人，有空位就回来。
+				for (const characterId of step.characterIds)
+					if (onStage(stage).length < 3) this.arrive(characterId, actions)
 				return
 			}
 			case 'where':

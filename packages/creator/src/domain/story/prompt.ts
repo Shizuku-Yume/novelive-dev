@@ -122,7 +122,7 @@ function entangled(beats: readonly StoryBeat[]) {
 export function storyMessages(
 	role: StoryRole,
 	beats: readonly StoryBeat[],
-	{ cast, background, facts, items, people }: StoryNow,
+	{ where, self, cast, background, facts, items, people }: StoryNow,
 	opening?: string,
 ) {
 	const messages: { role: 'user' | 'assistant'; content: string }[] = []
@@ -144,10 +144,12 @@ export function storyMessages(
 		messages[messages.length - 1].content +=
 			`\n（和${names.join('、')}已经来回了 ${turns} 轮。如果还在追打、对峙、盘问或僵持，这次必须有个了结：得手、落败、受伤、被人打断都行，然后这些人退场，换成新的局面。如果是同行或谈心，就让本章的下一件事现在找上门。）`
 	const notes = [
+		where ? `时地：${where}` : '',
 		`台上：${cast.map((c) => `${c.name}（${c.id}）`).join('、') || '没有别人'}`,
 		`背景：${background ?? '无'}`,
 		facts.length ? `已经发生：${facts.join('；')}` : '',
 		items.length ? `随身：${items.join('、')}` : '',
+		self ? `我的处境：${self}` : '',
 		...people.map((p) => `${p.name}：${p.relation}，${p.view}`),
 	]
 	messages[messages.length - 1].content +=
@@ -157,6 +159,8 @@ export function storyMessages(
 
 export interface StoryPromptInput {
 	world: World
+	/** 同系列前几卷的剧情。 */
+	earlier?: string
 	hooks: StoryHooks
 	vocabulary: StoryVocabulary
 	/** CG 编号 → 画面说明。 */
@@ -172,6 +176,7 @@ export interface StoryPromptInput {
 
 export function turnPrompt({
 	world,
+	earlier,
 	hooks,
 	vocabulary,
 	cgs,
@@ -245,7 +250,7 @@ ${examples(world, c.id)
 # 世界
 ${lore.map((e) => `- ${e.content.replaceAll('\n', ' ').slice(0, 300)}`).join('\n')}
 
-# 之前的场次（依次）
+${earlier ? `# 前几卷（早已发生、已经了结的事，不要当成眼下的事重演）\n${earlier}\n\n` : ''}# 之前的场次（依次）
 ${outline(world.scenes.slice(Math.max(0, index - 14), index)) || '（故事刚开始）'}
 
 # 岔开前的剧本：「${at?.scene.title ?? ''}」
@@ -268,6 +273,7 @@ ${ahead
 - 绝不替${name}说话、做决定、写想法；玩家写出来的动作可以写它造成的结果。
 - 标了“此刻只知道叫……”的人，人物名和旁白都用那个称呼，直到台词里报出别的名字；报出以后就改用新的，不再叫旧称呼。
 - 每个人只知道自己见过、听过的事，会误会，会拒绝，会有自己的打算，不会顺着玩家。情绪有惯性，不会一句话就转变。
+- 时间连着往前走。要跳到晚上或第二天，先用旁白交代过了多久；没交代之前，说话和背景都还是现在的时段。
 - 没人说话的空当，让世界自己动：有人来了、时间到了、东西坏了。危险是真的，失败和死亡也会发生。
 - 旁白用${name}的第一人称“我”，只写我看见、听见、碰到的，一行一两句，具体，不用套话。台词贴着各人的口吻，短，不解释设定。
 
@@ -275,7 +281,7 @@ ${ahead
 旁白：……
 人物名：……
 演出指令单独一行，写在相应的台词之前。人物编号是上面人物名后面括号里的英文：
-@bg 背景编号    换地点或时间时用。可选：${[...vocabulary.backgrounds].join('、')}
+@bg 背景编号    换地点或时间时用，编号里的时段要和此刻对得上；没有对得上的就不换，用旁白带过。可选：${[...vocabulary.backgrounds].join('、')}
 @show 人物编号    人物进场
 @face 人物编号 表情    情绪变了就换。可选：${faces.map((c) => `${c.id}（${c.faces.join('、')}）`).join('；')}；其他人没有表情差分
 @act 人物编号 shake|jump|nod    发抖或激动、吓一跳或雀跃、低头或点头。偶尔用

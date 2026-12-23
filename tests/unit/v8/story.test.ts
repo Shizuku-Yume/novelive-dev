@@ -3,6 +3,7 @@ import {
 	introduce,
 	parseStoryLine,
 	storyMessages,
+	turnPrompt,
 } from '../../../packages/creator/src/domain/story'
 import {
 	newRun,
@@ -88,6 +89,45 @@ describe('互动故事', () => {
 		expect(last(Array(5).fill('大块头'))).toContain('大块头已经来回了 5 轮')
 		expect(last(Array(4).fill('大块头'))).not.toContain('来回')
 		expect(last([...Array(5).fill('大块头'), '老妇'])).not.toContain('来回')
+	})
+
+	it('时地和处境接着交给模型，前卷的事标明早已了结', () => {
+		const role = { name: '菜月昴' }
+		const said = storyMessages(role, [{ me: true, text: '走吧。' }], {
+			where: '清晨 · 庭院',
+			self: '右手刚包扎好',
+			cast: [],
+			facts: [],
+			items: [],
+			people: [],
+		}).at(-1)?.content
+		expect(said).toContain('时地：清晨 · 庭院')
+		expect(said).toContain('我的处境：右手刚包扎好')
+		const prompt = (earlier: string) =>
+			turnPrompt({
+				world: {
+					title: '续作',
+					overview: '',
+					entries: [],
+					scenes: [],
+					bible: { character: [], relation: [] },
+				} as unknown as Parameters<typeof turnPrompt>[0]['world'],
+				earlier,
+				hooks: new Map(),
+				vocabulary: {
+					...vocabulary,
+					cast: [],
+					backgrounds: new Set(),
+				},
+				cgs: new Map(),
+				role,
+				anchor: { chapterId: 'ch1', sceneId: 's1' },
+				chapterId: 'ch1',
+				recent: '',
+				language: '中文',
+			})
+		expect(prompt('- 徽章已经找回。')).toMatch(/# 前几卷.*\n- 徽章已经找回。/)
+		expect(prompt('')).not.toContain('# 前几卷')
 	})
 
 	it('不存在的素材和表情不上台', () => {

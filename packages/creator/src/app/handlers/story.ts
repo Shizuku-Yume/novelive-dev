@@ -304,6 +304,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					const request = {
 						systemPrompt: turnPrompt({
 							world: source.world,
+							earlier: source.earlier,
 							hooks: await storedHooks(shelf, source),
 							vocabulary,
 							cgs: new Map(

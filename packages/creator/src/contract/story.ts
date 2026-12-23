@@ -124,6 +124,10 @@ export type StoryBeat = Static<typeof storyBeat>
 
 /** 眼下台上的样子和记下来的事。 */
 const storyNow = obj({
+	/** 时间 · 地点。 */
+	where: opt(text),
+	/** 我现在的伤、处境或新本事。 */
+	self: opt(text),
 	cast: arr(obj({ id: text, name: text })),
 	background: opt(text),
 	facts: arr(text),

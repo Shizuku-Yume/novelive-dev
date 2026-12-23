@@ -231,7 +231,7 @@ export function told(
 	{ role, state }: Run,
 	nameOf: (characterId: string) => string,
 ) {
-	const { facts, items, people } = state.memo
+	const { where, self, facts, items, people } = state.memo
 	return {
 		beats: state.beats
 			.slice(state.divergedAt ?? state.beats.length)
@@ -242,6 +242,8 @@ export function told(
 				text,
 			})),
 		now: {
+			...(where ? { where } : {}),
+			...(self ? { self } : {}),
 			cast: onStage(state.stage)
 				.filter((c) => c.characterId !== role.characterId)
 				.map((c) => ({ id: c.characterId, name: nameOf(c.characterId) })),

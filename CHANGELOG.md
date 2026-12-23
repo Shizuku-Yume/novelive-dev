@@ -16,6 +16,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Go back to any line and take another path. The storyline you left is kept, and you can return to it later.
 - Select **Paint this moment** to have the current moment drawn with your characters' own portraits. The picture stays with that line in the storyline.
 - It uses the writer's model and your existing artwork, so there is nothing extra to set up.
+- In a sequel, everyone remembers what happened in the earlier volumes. Someone who made room for a newcomer walks back on stage when there is space.
 - Works you installed from a `.novelive` file can be entered too. Your storylines are kept outside the work, so updating or removing it does not lose them.
 
 #### Say it and it's done
@@ -131,6 +132,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 可以回到任意一句，另走一条。原来那条会留着，以后还能接着走。
 - 点**画下这一幕**，照人物已定稿的立绘把眼前这一刻画下来。画会留在这条故事线的那一句上。
 - 用的是编剧的模型和已有的画面，不用另外配置。
+- 续作里的人都记得前几卷发生过的事；被新来的人挤下台、其实还在场的人，有空位时会回到台上。
 - 导入的 `.novelive` 作品包也能走进去玩。走过的故事线单独保存，更新或移除作品包都不会丢。
 
 #### 说一句就办成

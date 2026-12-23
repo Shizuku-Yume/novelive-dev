@@ -1,6 +1,7 @@
 import type { StoryAnchor, StoryRole, StoryWorld } from '../../contract/story'
 import { resolveInheritedAssetRegistry } from '../assets'
 import type { DomainProject } from '../project'
+import { earlierDigests } from '../series'
 import { lineCounts, readWorld, type World } from '../tavern'
 import type { StoryCast, StoryVocabulary } from './parse'
 import { callings } from './prompt'
@@ -24,6 +25,8 @@ type StoryAsset = Omit<StoryWorld['assets'][number], 'path'> & {
 
 export interface StorySource {
 	world: World
+	/** 同系列前几卷的剧情，每卷一行；第一卷为空。 */
+	earlier: string
 	assets: StoryAsset[]
 }
 
@@ -34,9 +37,10 @@ export async function readStory(
 	project: DomainProject,
 	ref: { workId: string; volumeId: string },
 ): Promise<StorySource> {
-	const [world, { registry }] = await Promise.all([
+	const [world, { registry }, earlier] = await Promise.all([
 		readWorld(project, ref),
 		resolveInheritedAssetRegistry(project, { level: 'work', ...ref }),
+		earlierDigests(project, ref),
 	])
 	const statures = new Map(world.bible.character.map((c) => [c.id, c.stature]))
 	const about = new Map(
@@ -63,7 +67,7 @@ export async function readStory(
 			},
 		]
 	})
-	return { world, assets }
+	return { world, earlier, assets }
 }
 
 export function describeStory(
