@@ -89,7 +89,7 @@ function directorReply(r: Recording) {
 		scenes: [
 			{
 				sceneId: id,
-				directives: [{ afterLineId: '', op: 'cg', asset: 'cg-bridge' }],
+				directives: [{ atLineId: '', op: 'cg', asset: 'cg-bridge' }],
 			},
 		],
 	})

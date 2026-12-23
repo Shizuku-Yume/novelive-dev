@@ -1537,12 +1537,12 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 										sceneId,
 										directives: [
 											{
-												afterLineId: firstLineId,
+												atLineId: firstLineId,
 												op: 'bg',
 												asset: 'bg-corridor/day',
 											},
 											{
-												afterLineId: firstLineId,
+												atLineId: firstLineId,
 												op: 'show',
 												asset: 'alice/casual/neutral',
 												slot: 'center',
@@ -1575,7 +1575,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 									sceneId,
 									directives: [
 										{
-											afterLineId: firstLineId,
+											atLineId: firstLineId,
 											op: 'bg',
 											asset: 'bg-corridor/day',
 										},

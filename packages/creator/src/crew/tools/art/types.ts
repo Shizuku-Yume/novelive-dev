@@ -165,7 +165,8 @@ export interface ArtToolsContext {
 }
 
 export interface DirectiveInputItem {
-	afterLineId: string
+	/** 从这一句起生效：写在它前面。空串是场景开头。 */
+	atLineId: string
 	op: 'bg' | 'show' | 'hide' | 'face' | 'costume' | 'cg'
 	asset?: string
 	slot?: 'left' | 'center' | 'right'

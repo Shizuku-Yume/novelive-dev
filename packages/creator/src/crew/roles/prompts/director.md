@@ -18,7 +18,7 @@
 ## 2. 演出指令与跨场清场规则
 
 - **指令类型**：`bg`（`{ asset: "loc/variant" }`）、`show`（`{ asset: "char/costume/expr", slot: "left" | "center" | "right" }`）、`hide`（`{ target: "char-or-prefix" }`）、`face`（`{ asset: "char/costume/expr" }`）、`costume`（`{ asset: "char/costume" }`）、`cg`（`{ asset: "cg-name" }` 或 `"none"` 退出 CG）。
-- **锚点位置**：`art_direct` 的 `sceneId` 填 `script_read_chapter` 返回的真实场景 ID，不填标题或序号。`afterLineId` 只引用该场的行尾 `#xxxx`，跨场同号互不相干；开场即需就位的背景与人物使用 `afterLineId: ""`。
+- **锚点位置**：`art_direct` 的 `sceneId` 填 `script_read_chapter` 返回的真实场景 ID，不填标题或序号。`atLineId` 填**从哪一句开始生效**：那一句显示出来时画面已经换好。角色带着怒气说话，就填他这句话自己的编号；听了别人的话才变脸，填他反应的那一句。编号取该场的行尾 `#xxxx`，跨场同号互不相干；开场即需就位的背景与人物用 `atLineId: ""`。
 - **跨场景舞台继承与自动清场**：
   - 同一章内，舞台状态默认延续到下一场景，切勿重复发送未变化的状态指令。
   - **自动清场规则**：当新场景的第一条 `@bg` 切换到**与上一场景结束时不同的地点**（地点前缀不同）时，系统会自动清退上一场景的所有在场角色——**此时严禁再发 `@hide`**，只需为新地点出场的角色发 `@show`。

@@ -811,7 +811,7 @@ describe('Task 48 real-run contract fixes', () => {
 		expect(prompts[1].images?.length).toBe(1)
 	})
 
-	it('art_direct derives missing characterId/outfitId/locationId for planned assets and normalizes #xxxx afterLineId', async () => {
+	it('art_direct derives missing characterId/outfitId/locationId for planned assets and normalizes #xxxx atLineId', async () => {
 		const project = await createFixtureProject('direct-contract')
 		const ref = { volumeId: VOLUME_ID, workId: WORK_ID, chapterId: CHAPTER_ID }
 		await saveSceneScript(project, {
@@ -843,9 +843,9 @@ describe('Task 48 real-run contract fixes', () => {
 				{
 					sceneId: SCENE_ID,
 					directives: [
-						{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+						{ atLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
 						{
-							afterLineId: '#0001',
+							atLineId: '#0001',
 							op: 'show',
 							asset: 'jiang_xiaoman/default/neutral',
 							slot: 'center',
@@ -1403,9 +1403,9 @@ describe('Task 48 real-run contract fixes', () => {
 				{
 					sceneId,
 					directives: [
-						{ afterLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
+						{ atLineId: '', op: 'bg', asset: 'cangbo_workshop/day' },
 						{
-							afterLineId: `#${lineIds[0]}`,
+							atLineId: `#${lineIds[0]}`,
 							op: 'show',
 							asset: 'jiang_xiaoman/default/neutral',
 							slot: 'center',

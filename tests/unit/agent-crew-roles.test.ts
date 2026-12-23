@@ -2019,15 +2019,15 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					{
 						sceneId: '00000001',
 						directives: [
-							{ afterLineId: 'aaaa', op: 'bg', asset: 'starport/day' },
+							{ atLineId: 'aaaa', op: 'bg', asset: 'starport/day' },
 							{
-								afterLineId: 'aaaa',
+								atLineId: 'aaaa',
 								op: 'show',
 								asset: 'lin/default/smile',
 								slot: 'center',
 							},
 							{
-								afterLineId: 'bbbb',
+								atLineId: 'bbbb',
 								op: 'face',
 								target: 'lin',
 								asset: 'lin/default/happy',
@@ -2118,7 +2118,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						sceneId: '00000001',
 						directives: [
 							{
-								afterLineId: 'aaaa',
+								atLineId: 'aaaa',
 								op: 'show',
 								asset: 'lin/default/smile',
 								slot: 'left',
@@ -2156,12 +2156,12 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						replaceScene: true,
 						directives: [
 							{
-								afterLineId: '',
+								atLineId: '',
 								op: 'show',
 								asset: 'lin/default/smile',
 								slot: 'left',
 							},
-							{ afterLineId: '', op: 'hide', target: 'left ' },
+							{ atLineId: '', op: 'hide', target: 'left ' },
 						],
 					},
 				],
@@ -2177,9 +2177,9 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 						sceneId: '00000001',
 						replaceScene: true,
 						directives: [
-							{ afterLineId: '', op: 'bg', asset: 'starport/night' },
+							{ atLineId: '', op: 'bg', asset: 'starport/night' },
 							{
-								afterLineId: '',
+								atLineId: '',
 								op: 'show',
 								asset: 'lin/default/neutral',
 								slot: 'left',

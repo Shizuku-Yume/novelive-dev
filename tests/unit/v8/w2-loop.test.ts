@@ -1513,7 +1513,7 @@ it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章
 								{
 									sceneId,
 									directives: [
-										{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
+										{ atLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
 									],
 									newAssets: [
 										{

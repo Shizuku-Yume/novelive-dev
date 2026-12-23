@@ -41,16 +41,16 @@ it('路人的立绘编号跟着说话人走，写下一章时把前文的路人�
 					sceneId,
 					directives: [
 						{
-							afterLineId: '',
+							atLineId: '',
 							op: 'face',
 							asset: 'fruit_stall_owner/merchant/neutral',
 						},
 						{
-							afterLineId: '#ffff',
+							atLineId: '#ffff',
 							op: 'face',
 							asset: 'fruit_stall_owner/merchant/angry',
 						},
-						{ afterLineId: '', op: 'bg', asset: 'nowhere/day' },
+						{ atLineId: '', op: 'bg', asset: 'nowhere/day' },
 					],
 					newAssets: [
 						{

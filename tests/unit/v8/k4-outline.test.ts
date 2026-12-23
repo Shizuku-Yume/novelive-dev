@@ -976,7 +976,7 @@ it('81：确实交付过演出才调导演，并把新稿上的演出一并发�
 							{
 								sceneId,
 								directives: [
-									{ afterLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' },
+									{ atLineId: 'aaaa', op: 'cg', asset: 'cg-bridge' },
 								],
 							},
 						],

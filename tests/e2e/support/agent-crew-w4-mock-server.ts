@@ -733,12 +733,12 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 											sceneId,
 											directives: [
 												{
-													afterLineId: firstLineId,
+													atLineId: firstLineId,
 													op: 'bg',
 													asset: 'corridor/day',
 												},
 												{
-													afterLineId: firstLineId,
+													atLineId: firstLineId,
 													op: 'show',
 													asset: 'alice/casual/neutral',
 													slot: 'center',
@@ -786,7 +786,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 										sceneId,
 										directives: [
 											{
-												afterLineId: firstLineId,
+												atLineId: firstLineId,
 												op: 'bg',
 												asset: 'corridor/day',
 											},

@@ -50,9 +50,9 @@ import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
 
 const directiveItemSchema = obj({
-	afterLineId: str({
+	atLineId: str({
 		description:
-			'锚点行号：填 "" 表示场景开头（第一句之前）；否则填 script_read_chapter 返回的剧本行尾 4 位十六进制编号（如 "a1b2" 或 "#a1b2"），不要填台词或旁白正文。',
+			'从哪一句开始生效：这一句显示出来时，画面已经换好。生气地说一句话，就填那句话自己的编号。填该句行尾的 4 位编号（如 "a1b2"），不填正文；填 "" 表示场景开头。',
 	}),
 	op: oneOf(['bg', 'show', 'hide', 'face', 'costume', 'cg'] as const),
 	asset: opt(str()),

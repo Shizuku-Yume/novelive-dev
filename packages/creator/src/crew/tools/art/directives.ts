@@ -219,21 +219,20 @@ export function applyDirectivesToScene(
 	replaceScene: boolean,
 ): { scene: Scene; misplaced: number } {
 	const anchored = new Map<string, number>()
+	// 写在这一句之前，也就是跟在上一句后面。
+	let before = -1
 	scene.lines.forEach((line, index) => {
-		if (line.type !== 'action' && line.id) {
-			anchored.set(line.id.toLowerCase(), index)
-		}
+		if (line.type === 'action') return
+		if (line.id) anchored.set(line.id.toLowerCase(), before)
+		before = index
 	})
 	const inserts = new Map<number, StageAction[]>()
 	// 指令按先后顺序列出。行号对不上时跟在前一条后面，不为一个行号丢掉整场演出。
 	let previous = -1
 	let misplaced = 0
 	for (const directive of directives) {
-		const normalizedAfter = directive.afterLineId
-			.trim()
-			.replace(/^#/, '')
-			.toLowerCase()
-		const found = normalizedAfter === '' ? -1 : anchored.get(normalizedAfter)
+		const lineId = directive.atLineId.trim().replace(/^#/, '').toLowerCase()
+		const found = lineId === '' ? -1 : anchored.get(lineId)
 		if (found === undefined) misplaced += 1
 		const at = found ?? previous
 		previous = at

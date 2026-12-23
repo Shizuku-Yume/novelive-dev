@@ -23,6 +23,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Tell the producer "chapter one is fine, carry on", "the second one" or "too gray, redo it", and it confirms or returns the waiting card for you. It can only answer cards that were already there when you spoke.
 - Ask the producer to restage a whole chapter. The lines stay as they are; the director rearranges backgrounds, positions, expressions and outfits, and missing pictures are drawn.
+- Expressions, entrances and backgrounds now change as the line is spoken. Previously most expressions arrived one line late. For books you have already made, ask the producer to restage the chapters.
 - The director changes expressions with the mood, uses night versions for night scenes, and switches portraits when someone changes clothes.
 - When the director changes the expression of someone who is not on stage yet, that person walks on with it. Previously all staging in the scene was discarded, which left long stretches without portraits.
 - A passer-by who returns in a later chapter keeps the same portrait. Previously each chapter gave the same shopkeeper a new identity.
@@ -142,6 +143,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - 跟制片说“第一章没问题，接着做”“就第二张”“太灰了，重画”，它会替你把等着的那张卡确认或退回。只能点你说这句话之前就有的卡。
 - 可以让制片把整章演出重排一遍。台词不动，由导演重新安排背景、站位、表情和换装，缺的图会补画。
+- 表情、登场和背景跟着台词同时变化；以前大多数表情会晚一句才换。已经做好的书，让制片重排各章演出即可。
 - 导演会让表情跟着情绪变，夜戏用夜景，换了衣服就换立绘。
 - 导演给还没上台的人换表情时，这个人会带着这副表情上台。以前这一场的演出会整场作废，出现大段没有立绘的剧情。
 - 路人在后面的章节再出场时沿用同一张立绘。以前同一个店主每章都会换一个身份。

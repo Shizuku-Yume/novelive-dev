@@ -166,7 +166,7 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 								sceneId: sceneIds[0],
 								directives: [
 									{
-										afterLineId: /#([0-9a-f]{4})/.exec(nvs)?.[1],
+										atLineId: /#([0-9a-f]{4})/.exec(nvs)?.[1],
 										op: 'cg',
 										asset: 'cg-bridge',
 									},

@@ -174,7 +174,7 @@ export async function pictureServer(page: Page) {
 						const [scene] = direct.scenes
 						scene.directives = [
 							{
-								afterLineId: scene.directives[0].afterLineId,
+								atLineId: scene.directives[0].atLineId,
 								op: 'cg',
 								asset: 'cg-ch0002-dawn',
 							},
