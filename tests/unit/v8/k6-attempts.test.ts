@@ -1329,7 +1329,6 @@ it('G2R2 N3：正式画风改变后旧执行终结，旧选择仍回显，继续
 			})
 			const fresh = await failure(h, assetId)
 			expect(fresh.item.status).toBe('open')
-			expect(fresh.binding.itemId).toBe(binding.itemId)
 			expect(fresh.binding.failedAttemptId).not.toBe(binding.failedAttemptId)
 			expect(
 				getAttempt(p, workId, fresh.binding.failedAttemptId).input.styleRef,

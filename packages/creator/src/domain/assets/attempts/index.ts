@@ -350,7 +350,7 @@ export function attemptIsCurrent(project: DomainProject, attempt: Attempt) {
 	)
 }
 
-// 旧选择的回执始终指向原尝试。仍缺件时，用当前正式依据给同一事项一个新的处理身份。
+// 旧选择的回执始终指向原尝试。仍缺件时，用当前正式依据接着画，不要人再点一次。
 export const assetInputChanged = '创作依据已经更新，请重新处理这张图。'
 export function supersedeAssetTask(
 	project: DomainProject,
@@ -380,6 +380,13 @@ export function supersedeAssetTask(
 				)
 				.get(workId, input.chapterId)
 		: undefined
+	// 这一章还没发布：配图步骤会照新稿画，不用人处理。
+	if (chapter && !chapter.publication_id) {
+		if (asset.status !== 'stale')
+			project.store.updateAssetStatus(workId, assetId, 'pending')
+		finishItem(project, workId, itemId, 'resolved')
+		return
+	}
 	const baseAssetId = asset.baseAssetId ?? input.baseAssetId
 	const next = createAttempt(project, {
 		workId,
@@ -408,7 +415,20 @@ export function supersedeAssetTask(
 			styleSnapshotRef: undefined,
 		},
 	})
-	failAttempt(project, next, assetInputChanged)
+	project.database
+		.prepare(
+			"UPDATE crew_item SET status='in_progress' WHERE work_id=? AND item_id=? AND status='open'",
+		)
+		.run(workId, itemId)
+	transition(project, next, 'queued', {
+		executionId: requestTask(project, {
+			...productionDemand(workId),
+			kind: 'asset',
+			targetId: assetId,
+			taskId: next.taskId,
+			inputRef: next.input,
+		}),
+	})
 }
 
 export function requireCurrentAttempt(

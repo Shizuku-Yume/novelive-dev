@@ -294,7 +294,6 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 			let remembered = false
 			// 原文里还是旧写法：记进术语表，之后写的章节也照新写法。
 			if (
-				params.bible !== false &&
 				!partial &&
 				replace &&
 				project.database
