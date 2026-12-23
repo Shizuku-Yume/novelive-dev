@@ -28,6 +28,7 @@ const readOnly = new Set([
 	'bible_search',
 	'script_read_chapter',
 	'script_read_context',
+	'script_search',
 	'rules_list',
 	'assets_read',
 	'workflow_read_plan',

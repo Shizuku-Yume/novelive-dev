@@ -44,6 +44,7 @@ const toolDescriptions: Record<string, string> = {
 	bible_resolve_conflict: '合并或裁定冲突的设定条目。',
 	script_read_chapter: '查看当前章已交付的剧本。',
 	script_read_context: '读取上一章结尾与下一章开头。',
+	script_search: '在全书剧本里查找台词、角色或素材。',
 	assets_read: '查看已生成的立绘与场景素材。',
 	art_direct: '安排分镜、构图与演出调度。',
 	assets_adopt: '把候选图换成正在使用的图。',

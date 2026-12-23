@@ -7,6 +7,7 @@ import { createTextReplaceTool } from './replace'
 import { createReviewTools, type ReviewToolsContext } from './review'
 import { createRulesTools, type RulesToolsContext } from './rules'
 import { createScriptTools, type ScriptToolsContext } from './script'
+import { createScriptSearchTool } from './script-search'
 import { createShowCardTool } from './show-card'
 import { createSourceTools, type SourceToolsContext } from './source'
 import { createWorkflowTools, type WorkflowToolsContext } from './workflow'
@@ -29,6 +30,7 @@ export * from './review'
 export * from './rules'
 export * from './script'
 export { type SceneLineFix, saveLineFixes } from './script-edit'
+export type { ScriptSearchDetails } from './script-search'
 export * from './source'
 export * from './workflow'
 export { stepLabel, WORK_STATUS_LABELS } from './workflow/helpers'
@@ -64,6 +66,7 @@ export const ALL_CREW_TOOL_NAMES = [
 	'bible_resolve_conflict',
 	'script_read_chapter',
 	'script_read_context',
+	'script_search',
 	'edit_scene',
 	'text_replace',
 	'review_submit',
@@ -96,6 +99,7 @@ export function createAllCrewTools(
 		...createSourceTools(ctx),
 		...createBibleTools(ctx),
 		...createScriptTools(ctx),
+		createScriptSearchTool(ctx),
 		createTextReplaceTool(ctx),
 		...createReviewTools(ctx),
 		...createArtTools(ctx),

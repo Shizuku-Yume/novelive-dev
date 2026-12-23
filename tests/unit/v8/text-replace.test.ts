@@ -1,6 +1,7 @@
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import { createTextReplaceTool } from '../../../packages/creator/src/crew/tools/replace'
+import { createScriptSearchTool } from '../../../packages/creator/src/crew/tools/script-search'
 import { publishChapter } from '../../../packages/creator/src/domain/publication'
 import { loadPlayerChapter } from '../../../packages/creator/src/project/player'
 import { replayScenario } from '../../fixtures/crew-decisions'
@@ -55,6 +56,24 @@ it('改名换掉台词、显示名和设定，不碰编号、别名与原名，�
 			aliases: ['Rem'],
 			identity: '雷姆 is a maid.',
 		})
+		// 换完可以全书检索：按词找、按整行正则找，编号能直接拿去改。
+		const search = createScriptSearchTool({
+			project: p,
+			workId,
+			volumeId,
+			role: 'producer',
+			sessionId: session.sessionId,
+		})
+		const hits = async (query: string, regex = false) =>
+			(await search.execute('find', { query, regex })).details?.hits.map(
+				({ lineId, shown }) => [lineId, shown],
+			)
+		expect(await hits('走了')).toEqual([['3333', '雷姆走了。']])
+		expect(await hits('^rem\\b.*我是', true)).toEqual([
+			['2222', '雷姆 的影子（独白）：我是 雷姆。'],
+		])
+		expect(await hits('^雷姆走了。$', true)).toHaveLength(1)
+		expect(await hits('没有这句')).toEqual([])
 		// 只换某一句之前的叫法：没写显示名的台词补上名牌，换回去时去掉。
 		const tool = createTextReplaceTool({
 			project: p,

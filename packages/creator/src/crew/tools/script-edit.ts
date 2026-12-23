@@ -88,7 +88,7 @@ export function applyLineEdits(
 		if (lineIndex === undefined) {
 			return {
 				ok: false,
-				message: `在场景「${sceneId}」中找不到句子编号「#${normalizedId}」。这一场现有：\n${[
+				message: `在场景「${sceneId}」中找不到句子编号「#${normalizedId}」，可能刚才已经删掉或改过，不要重复改。这一场现有：\n${[
 					...indexByLineId,
 				]
 					.map(([id, i]) => `#${id} ${rawLines[i].slice(0, 24)}`)

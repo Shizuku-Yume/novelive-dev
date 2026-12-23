@@ -210,7 +210,7 @@ function lineEditErrorCardMessage(message: string): string {
 	if (message.includes('格式无效')) {
 		return '句子编号格式无效，请按剧本中标注的 4 位编号填写。'
 	}
-	return '未在场景中找到对应的句子编号，请先读取最新剧本确认。'
+	return '场景里没有这个句子编号，可能刚才已经删掉或改过。'
 }
 
 function errorResult<TDetails extends { ok: false; errorMessage?: string }>(

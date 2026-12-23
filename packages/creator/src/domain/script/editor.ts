@@ -75,7 +75,7 @@ const STAGE_LABEL: Record<string, string> = {
 
 type Labeler = (id: string) => string
 
-function readableLine(line: string, label: Labeler) {
+export function readableLine(line: string, label: Labeler) {
 	const text = line.replace(/\s*#[\da-f]{4}\s*$/i, '').trim()
 	const [, action, target] = /^@([\w-]+)\s*(\S*)/.exec(text) ?? []
 	if (action) {

@@ -22,6 +22,7 @@ import {
 	SCOPE_LEVEL_LABELS,
 	type ScriptReadChapterDetails,
 	type ScriptReadContextDetails,
+	type ScriptSearchDetails,
 	type SourceEditVolumesDetails,
 	type SourceReadDetails,
 	type SourceReadNotesDetails,
@@ -547,6 +548,11 @@ export const toolActivities = {
 					]
 				: [],
 		),
+	})),
+	script_search: adapt('read', (d: ScriptSearchDetails, c) => ({
+		layout: 'list',
+		title: scope('搜索剧本', d.total),
+		rows: d.hits.map((h) => row(c.chapter(h.chapterId), h.shown)),
 	})),
 	edit_scene: adapt('write', (d: EditSceneDetails, c) => ({
 		layout: 'changes',

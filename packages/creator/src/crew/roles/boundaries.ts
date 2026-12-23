@@ -29,6 +29,7 @@ export const ROLE_TOOL_NAMES: Readonly<Record<CrewRole, readonly string[]>> = {
 		'bible_resolve_conflict',
 		'script_read_chapter',
 		'script_read_context',
+		'script_search',
 		'edit_scene',
 		'text_replace',
 		'assets_read',

@@ -3290,6 +3290,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				},
 				script_read_chapter: { chapterId: CHAPTER_1 },
 				script_read_context: { chapterId: CHAPTER_1 },
+				script_search: { query: '星港' },
 				edit_scene: {
 					chapterId: CHAPTER_1,
 					sceneId: '00000001',
@@ -3475,6 +3476,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 					returnedCount: 0,
 					hasMore: false,
 				},
+				script_search: { query: '星港', total: 0, hits: [] },
 				script_read_context: {
 					ok: true,
 					chapterId: CHAPTER_1,
