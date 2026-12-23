@@ -3,6 +3,7 @@ import {
 	alignDraftSources,
 	mergeDraftScenes,
 	withoutReplay,
+	withoutSectionMarks,
 } from '../../../packages/creator/src/crew/roles/writer-flow'
 
 const ids = Array.from(
@@ -70,4 +71,13 @@ it('开头把上一章结尾又演一遍的场丢掉，原文从头算起，不�
 	const aligned = alignDraftSources(kept, ids, texts)
 	expect(aligned?.missing).toEqual([])
 	expect(sources(aligned?.scenes ?? [])).toEqual(['source p0001-p0100'])
+})
+
+it('小节号和分隔花纹不当旁白，带说话人的数字和正文留下', () => {
+	const head = 'scene 清晨\nsource p0001-p0009\n\n'
+	expect(
+		withoutSectionMarks(
+			`${head}: 1\n: 昴醒了。\n: ◇ ◇ ◇\nsubaru: 3\n: 12 点的钟响了。\n: ２`,
+		),
+	).toBe(`${head}: 昴醒了。\nsubaru: 3\n: 12 点的钟响了。\n`)
 })

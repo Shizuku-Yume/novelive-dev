@@ -215,6 +215,13 @@ const alike = (line: ReadonlySet<string>, pairs: ReadonlySet<string>) => {
 	return shared * 2 >= pairs.size
 }
 
+/** 原文单独成行的小节号和分隔花纹不是正文，不念出来。 */
+export const withoutSectionMarks = (scene: string) =>
+	scene.replace(
+		/^[ \t]*[:：][ \t]*(?:[\d０-９]{1,3}|[*＊※◇◆☆★○●□■\s]+)$\n?/gmu,
+		'',
+	)
+
 /** 开头几场把上一章的结尾又演了一遍，丢掉。 */
 export function withoutReplay(scenes: readonly string[], context: string) {
 	const spoken = (text: string) =>
@@ -935,7 +942,7 @@ export function createWriterChapterDraftHook(
 			const warnings: string[] = []
 			if (!parsed.scenes.length)
 				errors.push('第 1 行：请直接输出以 scene <标题> 开头的完整 .nvs 剧本。')
-			let scenes = parsed.scenes
+			let scenes = parsed.scenes.map(withoutSectionMarks)
 			if (held && options.paragraphIds?.length)
 				scenes = mergeDraftScenes(held, scenes, options.paragraphIds)
 			held = undefined
@@ -980,9 +987,7 @@ export function createWriterChapterDraftHook(
 				)
 					errors.push('改写场次的原文出处必须与原场一致。')
 				scenes = original.scenes.map((scene) =>
-					scene.sceneId === options.sceneId
-						? (parsed.scenes[0] ?? '')
-						: scene.source,
+					scene.sceneId === options.sceneId ? (scenes[0] ?? '') : scene.source,
 				)
 			}
 			let covered = 0

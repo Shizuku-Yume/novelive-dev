@@ -1188,7 +1188,7 @@ function Playback({
 			)}
 			{loaded && currentChapterTitle && !loaded.restore && !loaded.start && (
 				<ChapterTitle
-					key={loaded.chapterId}
+					key={`title:${loaded.chapterId}`}
 					{...splitChapterTitle(currentChapterTitle)}
 				/>
 			)}

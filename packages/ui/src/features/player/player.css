@@ -87,16 +87,14 @@
 /* ---------- 开章的章名 ---------- */
 .play-chapter-title {
 	position: absolute;
-	inset: 0 auto auto 0;
+	inset: 0 0 auto;
 	z-index: 3;
 	display: grid;
 	gap: var(--space-2);
-	padding: var(--space-8) calc(var(--space-8) * 3) calc(var(--space-8) * 2)
-		var(--space-8);
-	background: radial-gradient(
-		ellipse at 0 0,
-		var(--stage-scrim),
-		transparent 70%
+	padding: var(--space-8) var(--space-8) calc(var(--space-8) * 2);
+	background: linear-gradient(
+		color-mix(in srgb, var(--stage-scrim) 72%, transparent),
+		transparent
 	);
 	color: var(--stage-text);
 	font-family: var(--font-display);
@@ -115,7 +113,9 @@
 	font-size: var(--text-32);
 	font-weight: 700;
 	letter-spacing: 0.06em;
-	text-shadow: 0 1px 12px var(--stage-scrim);
+	text-shadow:
+		0 1px 2px var(--stage-scrim),
+		0 2px 16px var(--stage-scrim);
 }
 
 @keyframes play-chapter-title {
