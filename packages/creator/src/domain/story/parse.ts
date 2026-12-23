@@ -153,8 +153,15 @@ const asMe = (text: string) =>
 		part === '你' ? '我' : part,
 	)
 
+// 模型偶尔忘了换行，把记录粘在台词后面。
+const glued = /(?=#(?:时地|可以|[在记心得失身标完]) )/
+
 /** 模型写的一行 → 界面能直接执行的步骤；认不出的编号丢掉，不拖住演出。 */
 export function parseStoryLine(raw: string, v: StoryVocabulary): StoryStep[] {
+	return raw.split(glued).flatMap((line) => parseLine(line, v))
+}
+
+function parseLine(raw: string, v: StoryVocabulary): StoryStep[] {
 	const line = raw.trim().replace(/^[-*]\s+/, '')
 	if (!line) return []
 	if (line[0] === '@') return direction(line, v)

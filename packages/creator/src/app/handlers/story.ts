@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import type { StoryRole } from '../../contract/story'
+import { alike, letterPairs } from '../../crew'
 import { compileArtPrompt } from '../../crew/tools'
 import type { DomainProject } from '../../domain/project'
 import { DomainProjectError } from '../../domain/project'
@@ -301,6 +302,9 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					let steps = 0
 					let closed = false
 					let reply = ''
+					const said: ReturnType<typeof letterPairs>[] = []
+					// 续写时：正文已经够了就只收记录行，不够才接着收正文。
+					let resumed: 'records' | 'more' | undefined
 					const request = {
 						systemPrompt: turnPrompt({
 							world: source.world,
@@ -322,8 +326,20 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							language: await languageOf(project, ref),
 						}),
 						onLine(line: string) {
+							if (resumed === 'records' && !line.trim().startsWith('#')) return
 							reply += `${line}\n`
 							for (const step of parseStoryLine(line, vocabulary)) {
+								if (step.type === 'say') {
+									const pairs = letterPairs(step.text)
+									// 模型续写时常从头复述，说过的不再说。
+									if (
+										resumed &&
+										pairs.size > 3 &&
+										said.some((old) => alike(old, pairs))
+									)
+										continue
+									said.push(pairs)
+								}
 								steps++
 								if (step.type === 'say') introduce(vocabulary, step)
 								closed ||= step.type === 'choices' || step.type === 'ending'
@@ -337,7 +353,8 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					}
 					await ask(opened, streamId, { ...request, messages })
 					// 有时只写一两句就停：接着写完，别让玩家对着空场。
-					if (!closed && reply.trim())
+					if (!closed && reply.trim()) {
+						resumed = said.length > 4 ? 'records' : 'more'
 						await ask(opened, streamId, {
 							...request,
 							messages: [
@@ -346,10 +363,13 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 								{
 									role: 'user',
 									content:
-										'（还没写完。不要重复上面的，接着往下写：把我刚才的话回应了，再写最后几行 # 记录，#可以 一定要有。）',
+										resumed === 'records'
+											? '（剧情写到这里就好。只补写最后几行 # 记录，#在 和 #可以 一定要有。）'
+											: '（还没写完。不要重复上面的，接着往下写：把我刚才的话回应了，再写最后几行 # 记录，#可以 一定要有。）',
 								},
 							],
 						})
+					}
 					return { steps }
 				}),
 		)

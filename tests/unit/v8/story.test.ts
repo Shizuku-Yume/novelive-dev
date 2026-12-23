@@ -130,6 +130,13 @@ describe('互动故事', () => {
 		expect(prompt('')).not.toContain('# 前几卷')
 	})
 
+	it('记录粘在旁白后面也拆得开', () => {
+		expect(parse('旁白：她逼近一步。#时地 夜晚 · 仓库')).toEqual([
+			{ type: 'say', text: '她逼近一步。' },
+			{ type: 'where', text: '夜晚 · 仓库' },
+		])
+	})
+
 	it('不存在的素材和表情不上台', () => {
 		expect(parse('@bg castle/night')).toEqual([])
 		expect(parse('@face emilia angry')).toEqual([])
