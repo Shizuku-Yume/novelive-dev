@@ -6,6 +6,8 @@ export const MAX_EDGE_CONTACT_RATIO = 0.05
 export const MIN_BASE_OVERLAP = 0.93
 /** 重画机会用完后还能凑合用的下限：姿势没变，只是描边、毛发粗细有出入。 */
 export const USABLE_BASE_OVERLAP = 0.88
+/** 图片模型常把表情图整体画大一两成；再多就是换了取景。 */
+const MAX_FIT_SCALE = 0.3
 const MIN_TRANSPARENT_RATIO = 0.005
 export interface RasterPixels {
 	width: number
@@ -120,34 +122,68 @@ export function fitToBase(
 	}
 	const from = mask(raster)
 	const to = mask(base)
-	let best: Fit = { scale: 1, x: 0, y: 0 }
-	let score = overlap(from, to, FIT_WIDTH, best)
-	for (let size = 1; size >= 0.125; size /= 2)
-		for (let moved = true; moved; ) {
-			moved = false
-			for (const [ds, dx, dy] of [
-				[1, 0, 0],
-				[-1, 0, 0],
-				[0, 1, 0],
-				[0, -1, 0],
-				[0, 0, 1],
-				[0, 0, -1],
-			]) {
-				// 缩放绕着画面中线，横向不会跟着跑。
-				const scale = best.scale + ds * size * 0.01
-				const next = {
-					scale,
-					x: best.x + dx * size - (ds * size * 0.01 * FIT_WIDTH) / 2,
-					y: best.y + dy * size,
-				}
-				if (Math.abs(scale - 1) > 0.08) continue
-				const value = overlap(from, to, FIT_WIDTH, next)
-				if (value <= score) continue
-				best = next
-				score = value
-				moved = true
-			}
+	const box = (mask: Uint8Array) => {
+		let [left, top, right, bottom] = [FIT_WIDTH, height, -1, -1]
+		for (let i = 0; i < mask.length; i++) {
+			if (!mask[i]) continue
+			const x = i % FIT_WIDTH
+			const y = Math.floor(i / FIT_WIDTH)
+			left = Math.min(left, x)
+			right = Math.max(right, x)
+			top = Math.min(top, y)
+			bottom = Math.max(bottom, y)
 		}
+		return { left, top, width: right - left + 1, height: bottom - top + 1 }
+	}
+	const drawn = box(from)
+	const wanted = box(to)
+	const guess = wanted.height / drawn.height
+	let best: Fit = { scale: 1, x: 0, y: 0 }
+	let score = 0
+	// 从原样和「外框对齐」两处起步：整体画大一两成时，只从原样起步会停在半路。
+	for (const start of [
+		best,
+		{
+			scale: guess,
+			x:
+				wanted.left + wanted.width / 2 - (drawn.left + drawn.width / 2) * guess,
+			y: wanted.top - drawn.top * guess,
+		},
+	]) {
+		if (Math.abs(start.scale - 1) > MAX_FIT_SCALE) continue
+		let here = start
+		let value = overlap(from, to, FIT_WIDTH, here)
+		for (let size = 1; size >= 0.125; size /= 2)
+			for (let moved = true; moved; ) {
+				moved = false
+				for (const [ds, dx, dy] of [
+					[1, 0, 0],
+					[-1, 0, 0],
+					[0, 1, 0],
+					[0, -1, 0],
+					[0, 0, 1],
+					[0, 0, -1],
+				]) {
+					// 缩放绕着画面中线，横向不会跟着跑。
+					const scale = here.scale + ds * size * 0.01
+					if (Math.abs(scale - 1) > MAX_FIT_SCALE) continue
+					const next = {
+						scale,
+						x: here.x + dx * size - (ds * size * 0.01 * FIT_WIDTH) / 2,
+						y: here.y + dy * size,
+					}
+					const nextValue = overlap(from, to, FIT_WIDTH, next)
+					if (nextValue <= value) continue
+					here = next
+					value = nextValue
+					moved = true
+				}
+			}
+		if (value > score) {
+			best = here
+			score = value
+		}
+	}
 	return {
 		scale: best.scale,
 		x: best.x * step,
