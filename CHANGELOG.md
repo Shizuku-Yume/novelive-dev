@@ -15,6 +15,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - If a change to the story bible makes a waiting picture out of date, or you discard every option, it is redrawn and offered again.
 - The playtest card names the chapter it is about.
 - In **Enter the story**, people drawn on the spot now change expression. A missing expression is drawn in the background and appears when it is ready.
+- Cards for small text changes mark just the words that changed instead of repeating the whole passage. Approvals you have already handled shrink to your decision, the time and a link to the result.
 - Changing expression no longer shifts or resizes the character, and stray edges around the figure are gone. This applies to newly drawn expressions.
 
 ### 简体中文
@@ -26,6 +27,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 改设定让等确认的图过时，或者候选全部放弃时，会重新画好再来问你。
 - 试玩确认卡写明是哪一章。
 - **进入故事**里当场画出来的人也会换表情了：缺的表情在后台画，画好自动换上。
+- 只改几个字的卡片会在原文里标出改了哪里，不再整段划掉重写。处理过的确认卡只留你的决定、时间和结果入口。
 - 换表情时人物不再忽大忽小或挪位，身边的脏边也没了。对新画的表情生效。
 
 ## [0.3.5] - 2026-12-23

@@ -36,7 +36,7 @@ import {
 import { activityCompanions, type LiveActivity } from './activity-model'
 import { attachmentUrl, call, imageUrl } from './api'
 import { type Approval, readApproval } from './approval'
-import { DecisionHistory } from './DecisionHistory'
+import { DecisionResult } from './DecisionHistory'
 import {
 	CandidatePicks,
 	CurrentPicture,
@@ -77,46 +77,6 @@ function Pictures({ title, items }: { title: string; items: Picture[] }) {
 				</div>
 			}
 		/>
-	)
-}
-
-function DecisionResult({
-	result,
-	proposal,
-}: {
-	result: Receipt
-	proposal: CrewProposalDto
-}) {
-	const { t } = useTranslation('sessions')
-	const go = useNavigate()
-	const { closeWork } = useSessions()
-	const { workId, decisionId, queue, resultRoute } = result
-	const entry = queue.entries.find((row) => row.workId === workId)
-	const held =
-		result.status === 'held' ||
-		(result.decision === 'approve' &&
-			result.status !== 'executed' &&
-			entry?.manualStop)
-	return (
-		<div data-testid="receipt">
-			<DecisionHistory result={result} proposal={proposal} />
-			{held && <div>{t('继续制作后执行')}</div>}
-			<Button
-				variant="ghost"
-				onClick={() => {
-					closeWork(workId)
-					go(
-						'/notification?' +
-							new URLSearchParams({
-								workId: resultRoute.workId,
-								decision: decisionId,
-							}),
-					)
-				}}
-			>
-				{t('查看结果')}
-			</Button>
-		</div>
 	)
 }
 
@@ -369,21 +329,24 @@ function Proposal({
 				</span>
 			}
 			detail={
-				<>
-					{display(proposal.summary)}
-					{!result &&
-						proposal.status === 'pending' &&
-						proposal.fields?.map(({ label, value }) => (
-							<KvRow key={label} label={display(label)}>
-								{display(value)}
-							</KvRow>
-						))}
-					{!result &&
-						proposal.status === 'pending' &&
-						decision?.decisionKind === 'outline' && (
-							<OutlineBrief workId={workId} />
-						)}
-				</>
+				// 处理过的只留下决定，当时的请示不再重复。
+				!result?.history && (
+					<>
+						{display(proposal.summary)}
+						{!result &&
+							proposal.status === 'pending' &&
+							proposal.fields?.map(({ label, value }) => (
+								<KvRow key={label} label={display(label)}>
+									{display(value)}
+								</KvRow>
+							))}
+						{!result &&
+							proposal.status === 'pending' &&
+							decision?.decisionKind === 'outline' && (
+								<OutlineBrief workId={workId} />
+							)}
+					</>
+				)
 			}
 			status={
 				result?.status === 'unknown'
