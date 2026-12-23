@@ -217,14 +217,6 @@ async function freezeWork(
 			const path = `${root}/assets/published/${entry.contentId}.webp`
 			refs.push({ ...entry, path })
 			contents.set(path, bytes)
-			if (publication.placeholderIds.includes(entry.id))
-				warnings.push({
-					workId,
-					chapterId,
-					title: chapterTitle,
-					assetId: entry.id,
-					reason: 'placeholder',
-				})
 			if (project.store.getAsset(workId, entry.id)?.status === 'stale')
 				warnings.push({
 					workId,
@@ -235,6 +227,14 @@ async function freezeWork(
 				})
 		}
 		if (refs.length !== assets.length) continue
+		for (const assetId of publication.placeholderIds)
+			warnings.push({
+				workId,
+				chapterId,
+				title: chapterTitle,
+				assetId,
+				reason: 'placeholder',
+			})
 		for (const entry of refs) {
 			const bytes = contents.get(entry.path)
 			if (!bytes) stale()

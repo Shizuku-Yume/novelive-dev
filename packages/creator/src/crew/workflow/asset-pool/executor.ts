@@ -34,6 +34,9 @@ import type {
 	AssetPoolTaskResult,
 } from './types'
 
+const SOFTER_DRAWING =
+	'图片服务的内容审核没有通过上一张。人物和这一刻的剧情不变，换含蓄的画法：背影、剪影、远景、光影，或者事发前一瞬、事后的安静画面；坠落、伤口、血、暴露和危险动作都不写进描述。'
+
 export interface AssetPoolConcurrencyTracker {
 	inFlight: number
 	peakConcurrency: number
@@ -174,6 +177,10 @@ export async function executeImage(
 			}
 		}
 
+		// 默认自己换画法重画；作品设成「失败时停下」或不许重画时，才请创作者定画面。
+		const askBeforeSoftening =
+			maxAttempts === 1 ||
+			(task.failurePolicy ?? 'use_placeholder') !== 'use_placeholder'
 		let retryFeedback: string | undefined
 		let lastFailureReason = '出图或视觉验收未通过，请检查并重新生成。'
 
@@ -333,7 +340,7 @@ export async function executeImage(
 					}
 				}
 
-				if (paintOutcome.contentPolicyRevisionRequired) {
+				if (paintOutcome.contentPolicyRevisionRequired && askBeforeSoftening) {
 					const proposalId = createContentPolicyProposal({
 						project,
 						workId,
@@ -399,7 +406,9 @@ export async function executeImage(
 					task.assetId,
 					assetLabel,
 				)
-				retryFeedback = errText
+				retryFeedback = paintOutcome.contentPolicyRevisionRequired
+					? SOFTER_DRAWING
+					: errText
 				continue
 			}
 
@@ -553,7 +562,7 @@ export async function executeImage(
 					})
 					signal?.throwIfAborted()
 
-					if (verdict.contentPolicyRevisionRequired) {
+					if (verdict.contentPolicyRevisionRequired && askBeforeSoftening) {
 						const proposalId = createContentPolicyProposal({
 							project,
 							workId,

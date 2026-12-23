@@ -219,18 +219,36 @@ export async function publishChapter(
 					.all(workId, chapterId, revision, workId, chapterId)
 					.map((x) => String(x.asset_id)),
 			)
-			const scenes = parsed.scenes.map((scene) => ({
+			// 没画成的插画不拿灰图顶替：这一刻照常演背景和立绘，画好后再放回来。
+			const undrawn = new Set(
+				db
+					.prepare(
+						"SELECT asset_id FROM asset WHERE work_id=? AND kind='cg' AND json_extract(placeholder_ref,'$.contentId')=json_extract(current_content_json,'$.contentId')",
+					)
+					.all(workId)
+					.map((x) => String(x.asset_id)),
+			)
+			const held: Use[] = []
+			const scenes = parsed.scenes.map((scene, i) => ({
 				...scene,
-				lines: scene.lines.filter(
-					(line) =>
-						!(
-							line.type === 'action' &&
-							line.name === 'fg' &&
-							skipped.has(String(line.args.asset))
-						),
-				),
+				lines: scene.lines.filter((line) => {
+					if (line.type !== 'action') return true
+					const assetId = String(line.args.asset)
+					if (line.name === 'fg') return !skipped.has(assetId)
+					if (line.name !== 'cg' || !undrawn.has(assetId)) return true
+					held.push({
+						assetId,
+						sceneId: chapter.sceneIds[i],
+						usage: 'cg',
+						required: false,
+					})
+					return false
+				}),
 			}))
-			const script = skipped.size ? formatScript(scenes) : sources.join('\n\n')
+			const script =
+				skipped.size || held.length
+					? formatScript(scenes)
+					: sources.join('\n\n')
 			let textOnly = false
 			if (policy === 'text' || policy === 'draft') {
 				if (!current) return unchanged()
@@ -290,7 +308,7 @@ export async function publishChapter(
 			const entries = new Map(registry.entries.map((e) => [e.id, e]))
 			const files = new Map<string, Uint8Array>()
 			const assets: FrozenAsset[] = []
-			const placeholderIds: string[] = []
+			const placeholderIds = [...new Set(held.map((use) => use.assetId))]
 			for (const assetId of new Set(uses.map((u) => u.assetId))) {
 				const entry = entries.get(assetId)
 				const asset = project.store.getAsset(workId, assetId)
@@ -349,7 +367,7 @@ export async function publishChapter(
 			) {
 				if (policy !== 'text' && policy !== 'draft')
 					project.store.runInTransaction(() => {
-						projection(project, ref, revision, uses)
+						projection(project, ref, revision, [...uses, ...held])
 						project.store.updateChapterStatus(
 							workId,
 							chapterId,
@@ -418,7 +436,7 @@ export async function publishChapter(
 						JSON.stringify(placeholderIds),
 						Date.now(),
 					)
-					projection(project, ref, revision, uses)
+					projection(project, ref, revision, [...uses, ...held])
 					db.prepare(
 						'UPDATE chapter SET publication_id=?,published=1,status=?,updated_at=? WHERE work_id=? AND chapter_id=?',
 					).run(

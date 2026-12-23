@@ -1057,16 +1057,16 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							content: [
 								{
 									type: 'text',
-									text: `资产「${params.assetId}」触发内容安全策略拦截，需由美术总监提交降敏方案并经创作者确认后再调整，严禁静默修改画面内容。`,
+									text: `资产「${params.assetId}」触发内容安全策略拦截，可以换含蓄的画法（背影、剪影、远景、光影，或事发前后的安静画面）再画一次，并告诉创作者改了什么。`,
 								},
 							],
 							details: {
 								assetId: params.assetId,
 								checkPassed: false,
 								desensitizationRequired: true,
-								issue: '模型内容策略拦截，需要创作者确认降敏方案。',
+								issue: '没有通过图片服务的内容审核。',
 								referenceCount: assembledRefs.length,
-								errorMessage: `资产「${workAssetLabel(ctx.project, ctx.workId, params.assetId)}」触发内容安全策略拦截，需提交降敏方案并经创作者确认后再调整。`,
+								errorMessage: `资产「${workAssetLabel(ctx.project, ctx.workId, params.assetId)}」没有通过图片服务的内容审核，换个含蓄的画法可以再试。`,
 							},
 							isError: true,
 						}
@@ -1128,14 +1128,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						'图片触发内容审核拒绝。',
 					)
 					return artError<ArtPaintDetails>(
-						`${cause}需由美术总监提交降敏方案并经创作者确认后再重绘。`,
+						`${cause}可以换含蓄的画法（背影、剪影、远景、光影，或事发前后的安静画面）再画一次，并告诉创作者改了什么。`,
 						{
 							assetId: params.assetId,
 							checkPassed: false,
 							desensitizationRequired: true,
 							issue: cause,
 							referenceCount: assembledRefs.length,
-							errorMessage: `${cause}需提交降敏方案并经创作者确认后再重绘。`,
+							errorMessage: `${cause}换个含蓄的画法可以再试。`,
 						},
 					)
 				}
@@ -1356,7 +1356,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					kind: 'asset_preview',
 					status: details?.desensitizationRequired ? 'warning' : 'error',
 					title: details?.desensitizationRequired
-						? '需要降敏确认'
+						? '内容审核没有通过'
 						: details?.requestUncertain
 							? '未收到绘图结果'
 							: details?.localDeliveryPending
@@ -1376,19 +1376,6 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							? [{ label: '模型能力', value: '当前模型不支持透明底通道' }]
 							: []),
 					],
-					...(details?.desensitizationRequired
-						? {
-								actions: [
-									{
-										id: 'desensitize_confirm',
-										label: '确认降敏调整',
-										kind: 'danger',
-										actionType: 'desensitize_confirm',
-										payload: { assetId },
-									},
-								],
-							}
-						: {}),
 				}
 			}
 

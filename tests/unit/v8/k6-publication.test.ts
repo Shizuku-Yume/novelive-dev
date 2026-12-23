@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { compileScript } from '@novelive/format/script'
@@ -224,26 +224,9 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 			const placeholder = await viewer.player()
 			expect(placeholder.publication).toEqual(result.publication)
 			compile(placeholder)
-			const entry = placeholder.registry.entries.find((e) => e.id === assetId)
-			assert(entry, '播放器注册表应包含占位图')
-			const bytes = await readFile(join(viewer.runtime.cacheDir, entry.path))
-			expect(await sharp(bytes).metadata()).toMatchObject({
-				format: 'webp',
-				width: 1920,
-				height: 1080,
-			})
-			const hash = createHash('sha256').update(bytes).digest('hex')
-			expect(
-				JSON.parse(
-					String(
-						p.database
-							.prepare(
-								'SELECT placeholder_ref FROM asset WHERE work_id=? AND asset_id=?',
-							)
-							.get(workId, assetId)?.placeholder_ref,
-					),
-				).contentId,
-			).toBe(hash)
+			// 没画成的插画先不放，这一刻照常演，不拿灰图顶替。
+			expect(placeholder.script).not.toContain('@cg')
+			expect(placeholder.script).toContain('石桥灯火。')
 			const ref1 = await playtest()
 			assert(ref1?.decisionKind === 'playtest', '占位发布应可试玩')
 			await expect(
@@ -308,16 +291,6 @@ it('B15 / S41：真实占位可编译、可解码、可以试玩；确认必须�
 				status: 'accepted',
 				publication_id: current.publicationId,
 			})
-			const previous = p.database
-				.prepare(
-					'SELECT asset_refs FROM chapter_publication WHERE publication_id=?',
-				)
-				.get(old)
-			assert(
-				typeof previous?.asset_refs === 'string',
-				'旧发布应保留冻结的占位图引用',
-			)
-			expect(JSON.parse(previous.asset_refs)[0].contentId).toBe(hash)
 			expect(() =>
 				p.database
 					.prepare(
@@ -919,6 +892,44 @@ it('S41：画风变更标记依赖造型过期但保留既有可玩发布；新�
 	})
 })
 
+it('插画被内容审核拒绝：自动换含蓄的画法重画并发布；一直不过就先不放，不拦章节', async () => {
+	for (const outcome of ['draw', 'refuse'] as const)
+		await replayScenario(
+			async (h, p) => {
+				pending(p, 'cg-stone')
+				await scene(p, '@cg cg-stone\n: 石桥灯火。 #1111')
+				const configured = await plan(h, p)
+				await h.call('workflow.update', {
+					workId,
+					scopeKind: 'work',
+					steps: configured.steps.map(({ stepId, role, enabled, gate }) => ({
+						stepId,
+						role,
+						enabled,
+						gate,
+						maxRetries: stepId === 'chapter_paint' ? 1 : undefined,
+					})),
+				})
+				await start(h)
+				const publication = await h.call('workflow.publication', target)
+				expect(publication).toMatchObject({
+					playable: true,
+					placeholderIds: outcome === 'draw' ? [] : ['cg-stone'],
+				})
+				expect(h.requests.some((raw) => raw.includes('换含蓄的画法'))).toBe(
+					true,
+				)
+			},
+			(p, _b, mode) => {
+				let n = 0
+				return {
+					...artTransport(p, mode, () => (++n === 1 ? 'refuse' : outcome)),
+					offlineTurn: assistant,
+				}
+			},
+		)
+})
+
 it('G2 B2：人工试玩之前，次章优先不能改变首章资格', async () => {
 	await replayScenario(async (h, p) => {
 		await plan(h, p, { gate: true })
@@ -961,7 +972,7 @@ it('G2 B2：首章有必需缺图时，人工试玩不能被跳过', async () =>
 })
 
 for (const action of ['placeholder', 'upload', 'retry', 'stopped'] as const) {
-	it('G2R2 N2 / G2 B3：首章补齐后的门禁及生产需求 ' + action, async () => {
+	it(`G2R2 N2 / G2 B3：首章补齐后的门禁及生产需求 ${action}`, async () => {
 		await replayScenario(
 			async (h, p) => {
 				const assetId = 'cg-stone'
