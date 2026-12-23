@@ -15,8 +15,10 @@ export {
 export {
 	deleteLibraryProject,
 	listLibrary,
+	openLibraryProjects,
 	relocateLibraryBinding,
 	removeLibraryBinding,
+	writeBinding,
 } from './library'
 export {
 	createPlayerLoadTracker,

@@ -85,6 +85,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Bringing in a new book
 
+- **Import package** now has **Open project folder**: pick a project, or a folder that holds several, to put works back in the library after moving to a new computer or losing the list.
 - Starting a new project opens its studio right away.
 - A sequel added to an existing series now starts with everything the earlier volumes established: characters, places, translated names, art style, and the portraits and backgrounds in use. The crew also gets a summary of the story so far. Previously a new volume started from scratch and redrew everyone.
 - If the window crashes, the app reloads it on the same page.
@@ -236,6 +237,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 外文小说的人名、地名会按目标语言定好译名，原文名留作别名。
 - 书名页、版权页、简介、后记自动标为仅供参考，仍留在目录里，点一下就能改回。
 - 英文等字母文字的章节不再因为字母多被拆成两章。
+- **导入作品包**页可以**打开工程文件夹**：换了电脑或书库列表丢了，选中工程或装着多个工程的文件夹，就能把作品放回书库。
 - 已有同名文件夹时不再拦住导入，新工程自动加序号。
 
 #### 小问题不再叫停制作

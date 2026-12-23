@@ -1,14 +1,7 @@
 /** Host runtime assembly: wires process-level services, transport event publishing, host capability handler modules, and embeds the crew app assembly (`../runtime.ts`). */
 import assert from 'node:assert/strict'
-import {
-	mkdir,
-	readdir,
-	readFile,
-	rename,
-	rm,
-	writeFile,
-} from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { readdir, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { sweepCacheDir } from '../../cache-sweep'
 import { createConfigStore } from '../../config'
 import {
@@ -26,11 +19,11 @@ import {
 import { existing } from '../../fs-error'
 import {
 	createPlayerLoadTracker,
-	formatBinding,
 	installationsDirectory,
 	parseBinding,
 	readInstallations,
 	resolveRegistry,
+	writeBinding,
 } from '../../project'
 import { createRegistry } from '../../registry'
 import { createReplayFetch, type ReplayOptions } from '../../replay'
@@ -107,14 +100,7 @@ export function createCreatorRuntime(
 		directory: string,
 		title?: string,
 	) {
-		const file = join(dataDir, 'projects', workId)
-		await mkdir(dirname(file), { recursive: true })
-		const tmp = join(
-			dataDir,
-			`.binding-${workId}-${Math.random().toString(36).slice(2)}.tmp`,
-		)
-		await writeFile(tmp, formatBinding(directory, title))
-		await rename(tmp, file)
+		await writeBinding(dataDir, workId, directory, title)
 	}
 
 	async function forgetBinding(workId: string) {

@@ -77,6 +77,11 @@ export const libraryCommands = {
 		// 只在显式确认时永久删除工程，返回该次清掉的全部绑定。
 		output: obj({ removed: lit(true), removedWorkIds: arr(str()) }),
 	},
+	// 把已有工程文件夹（或装着多个工程的上级文件夹）放回书库。
+	'library.open': {
+		input: obj({ directory: str({ minLength: 1 }) }),
+		output: obj({ added: int(), found: int() }),
+	},
 	'library.relocate': {
 		input: obj({
 			workId: str({ minLength: 1 }),

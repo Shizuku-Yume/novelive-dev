@@ -519,3 +519,24 @@ test('listLibrary exposes mainVisual cache path and version, updating when redra
 	)
 	expect(second.works[0]?.mainVisual?.src).not.toBe(firstMainVisual.src)
 })
+
+test('书库记录丢了，选工程或它的上级文件夹都能放回来', async () => {
+	const { directory, root } = await seedLibrary()
+	const { runtime, events, signal } = libraryHost(directory)
+	const open = (path: string) =>
+		runtime.registry.run('library.open', { directory: path }, signal)
+	try {
+		expect(await open(root)).toEqual({ added: 0, found: 1 })
+		for (const path of [root, directory]) {
+			await removeLibraryBinding(directory, playerWorkId)
+			expect(await open(path)).toEqual({ added: 1, found: 1 })
+			expect((await listLibrary(directory)).works[0]?.workId).toBe(playerWorkId)
+		}
+		expect(events).toHaveLength(2)
+		await expect(open(join(directory, 'projects'))).rejects.toMatchObject({
+			code: 'not-a-project',
+		})
+	} finally {
+		await runtime.shutdown()
+	}
+})
