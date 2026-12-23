@@ -11,12 +11,22 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Fixed
 
 - English TXT files import correctly: chapters numbered with Roman numerals or words are recognized, a title on the line below is included, tables of contents are not imported as chapters, and lines broken at a fixed width are joined back into paragraphs.
+- Expressions drawn slightly larger or smaller than the character's base image are realigned instead of being rejected.
+- A work no longer stays marked as needing attention after its missing images have been added.
+- The producer no longer draws a second key visual after the outline is approved.
+- **Enter the story**: advancing the dialogue quickly could skip your turn.
+- **Enter the story**: characters could go back to being called by their first description after their name was known.
 
 ### 简体中文
 
 #### 修复
 
 - 修复英文 TXT 的导入：可以识别罗马数字和单词编号的章节，并带上写在下一行的标题；目录页不再当成章节；按固定宽度断开的行会接回完整段落。
+- 修复表情图比基准立绘略大或略小时被判为不合格的问题，现在会自动对齐。
+- 修复缺少的图片补齐后，作品仍显示「需要处理」的问题。
+- 修复确认目录后制片重复绘制主视觉的问题。
+- 修复**进入故事**中快速推进对话时可能跳过自己回合的问题。
+- 修复**进入故事**中角色报过名字后，又变回最初称呼的问题。
 
 ## [0.3.6] - 2026-12-24
 

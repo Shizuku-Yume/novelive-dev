@@ -215,9 +215,10 @@ export function V8Shell({
 								<span className={styles.workName}>
 									<strong>{currentWork.title}</strong>
 									<span className={styles.workMeta}>
-										{currentWork.volumeTitle && (
-											<>{currentWork.volumeTitle} · </>
-										)}
+										{currentWork.volumeTitle &&
+											currentWork.volumeTitle !== currentWork.title && (
+												<>{currentWork.volumeTitle} · </>
+											)}
 										{t('{{published}} / {{chapters}} 章', {
 											published: currentWork.published,
 											chapters: currentWork.chapters,

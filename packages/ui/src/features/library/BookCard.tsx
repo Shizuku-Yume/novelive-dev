@@ -307,7 +307,9 @@ export function BookCard({
 					{!multi &&
 						!('version' in book) &&
 						!book.reviewPending &&
-						doneCount < book.chapters && (
+						(doneCount < book.chapters ||
+							entry?.state === 'needs_attention' ||
+							entry?.state === 'waiting_confirm') && (
 							<Button
 								variant="ghost"
 								size="sm"
