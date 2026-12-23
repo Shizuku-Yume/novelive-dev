@@ -293,7 +293,7 @@ function Contents({
 						</div>
 					</Card>
 				) : (
-					<EmptyState icon={Users} text={t('暂无共用角色')} />
+					<EmptyState icon={Users} text={t('还没有角色设定')} />
 				)}
 			</section>
 		</div>
@@ -344,7 +344,7 @@ function PickerPreview({ view }: { view: View }) {
 				))}
 			</div>
 			<div className={s.previewCharacters}>
-				<h3>{t('沿用角色')}</h3>
+				<h3>{t('共用角色')}</h3>
 				{characters.length ? (
 					<div className={s.previewCharGrid}>
 						{characters.map((c) => (

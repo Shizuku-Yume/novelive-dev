@@ -63,6 +63,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Starting a new project opens its studio right away.
 - A sequel added to an existing series now starts with everything the earlier volumes established: characters, places, translated names, art style, and the portraits and backgrounds in use. The crew also gets a summary of the story so far. Previously a new volume started from scratch and redrew everyone.
+- A published chapter no longer refuses to play when one picture is missing; that one stage direction is skipped.
+- Section numbers and divider ornaments standing alone in the source are no longer read out as narration.
 - When the image service's content filter refuses a picture, the painter redraws it in a gentler way by itself. If it still cannot be drawn, that moment plays without the illustration instead of stopping the chapter or showing a grey placeholder.
 - Unifying a name or term is now remembered: chapters written later use the new spelling too, even when the source text keeps the old one.
 - A book without volumes is named after the work instead of "Main text".
@@ -175,6 +177,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### 导入新书
 
 - 加入已有系列的续作会带上前面各卷的人物、地点、译名、画风，以及正在用的立绘和背景，制作组也会拿到前情摘要。以前新的一卷从零开始，每个人都要重画。
+- 已发布的章节缺一张图时照常播放，只跳过那一处演出，不再整章打不开。
+- 原文里单独成行的小节号和分隔花纹不再当旁白念出来。
 - 图片服务的内容审核拒绝某张图时，画师会自己换含蓄的画法重画；仍画不成就先不放这张插画，章节照常发布，不再停下或用灰图顶替。
 - 统一过的人名和用词会记进术语表，之后写的章节也照新写法，原文里还是旧写法也不怕。
 - 没有分卷的书，卷名直接用作品名，不再叫“正文”。
