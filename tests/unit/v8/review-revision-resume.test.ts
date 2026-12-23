@@ -23,7 +23,7 @@ const edit = (title: string) => (raw: string) =>
 		chapterId,
 		sceneId: raw.match(/--- 场景 ([0-9a-f]{8})/u)?.[1],
 		mode: 'replace_scene',
-		source: draft(title),
+		script: draft(title),
 	})
 function revise(summary: string) {
 	return kernelSseTurn('需要返修。', [

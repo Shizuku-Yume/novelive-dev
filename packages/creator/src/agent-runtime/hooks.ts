@@ -232,6 +232,14 @@ function currentRequest(messages: readonly AgentMessage[]) {
 	return text && `正在办的要求（之前的都已经答过）：${text.slice(0, 400)}`
 }
 
+/** 流程建的会话里创作者也会来说话：看这一轮是谁说的，不看会话是谁建的。 */
+const askedByCreator = (project: DomainProject, sessionId: string) =>
+	project.database
+		.prepare(
+			"SELECT origin FROM session_entry WHERE session_id=? AND kind='message' AND actor='user' ORDER BY seq DESC LIMIT 1",
+		)
+		.get(sessionId)?.origin !== 'pipeline'
+
 function appendState(
 	messages: AgentMessage[],
 	{ project, workId, role, sessionId }: RoleContextTransformOptions,
@@ -240,8 +248,7 @@ function appendState(
 	// 编剧会话固定在一章，上下文版式由创作者的预设决定，不往里加。
 	const producer = role === 'producer'
 	if (role === 'writer') return
-	if (!producer && project.store.getSession(sessionId)?.origin === 'pipeline')
-		return
+	if (!producer && !askedByCreator(project, sessionId)) return
 	const last = messages.at(-1)
 	if (last?.role !== 'user' && last?.role !== 'toolResult') return
 	const text = [

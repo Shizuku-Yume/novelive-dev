@@ -24,6 +24,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Tell the producer "chapter one is fine, carry on", "the second one" or "too gray, redo it", and it confirms or returns the waiting card for you. It can only answer cards that were already there when you spoke.
 - Ask the producer to restage a whole chapter. The lines stay as they are; the director rearranges backgrounds, positions, expressions and outfits, and missing pictures are drawn.
 - Fixed a serious bug where changing positions in a scene could delete the whole scene.
+- The writer can now rewrite a whole scene when you ask. Previously the edit failed.
+- The reviewer rereads a chapter that has changed instead of answering from an old version.
+- When you change a character's clothes or hair color, the painter redraws every expression of that outfit.
 - You can ask the producer to add, split or merge scenes.
 - After reading a long chapter, the producer no longer goes back to an earlier request.
 - Searching the original text works when it is written in a different script or language than your question, such as Traditional Chinese.
@@ -152,6 +155,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 跟制片说“第一章没问题，接着做”“就第二张”“太灰了，重画”，它会替你把等着的那张卡确认或退回。只能点你说这句话之前就有的卡。
 - 可以让制片把整章演出重排一遍。台词不动，由导演重新安排背景、站位、表情和换装，缺的图会补画。
 - 修复一个严重问题：只让调整一场戏的站位，却可能把整场戏删掉。
+- 编剧可以按要求整场重写了，以前会保存失败。
+- 剧本改过之后，审稿会先重读再回答，不再照旧稿说。
+- 改角色的衣服或发色时，画师会把这套造型的所有表情一起重画。
 - 可以让制片加一场、拆成两场或把两场合成一场。
 - 制片读完很长的一章后，不会再回头去办之前的要求。
 - 原文是繁体或外文时，用简体中文提问也能查到对应的句子。

@@ -133,7 +133,7 @@ export async function hotPlayback(
 									chapterId: at.chapterId,
 									sceneId: request.sceneId,
 									mode: 'replace_scene',
-									source: request.source,
+									script: request.source,
 								}),
 							},
 						},

@@ -70,9 +70,12 @@ export function workIndex(project: DomainProject, workId: string): string {
 			.join('；')
 	return [
 		chapters.length > 0 &&
-			`章节目录（编号 标题 · 状态；创作者说「第二章」指标题，不是编号里的数字）：\n${chapters
+			`章节目录（编号 标题 · 状态；创作者说「第二章」指标题，不是编号里的数字；vN 是剧本现在的版本，和你读过的不同就先用 script_read_chapter 重读再说）：\n${chapters
 				.slice(0, MAX_LISTED_CHAPTERS)
-				.map((c) => `${c.chapterId} ${c.title} · ${CHAPTER_STATUS[c.status]}`)
+				.map(
+					(c) =>
+						`${c.chapterId} ${c.title} · ${CHAPTER_STATUS[c.status]} · v${c.revision}`,
+				)
 				.join('\n')}`,
 		chapters.length > MAX_LISTED_CHAPTERS &&
 			`其余 ${chapters.length - MAX_LISTED_CHAPTERS} 章用 source_read 查目录。`,

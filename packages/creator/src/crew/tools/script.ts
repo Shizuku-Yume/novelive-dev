@@ -628,7 +628,14 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		sceneId: str({ minLength: 1 }),
 		mode: oneOf(['replace_lines', 'replace_scene', 'remove_scene']),
 		edits: opt(arr(editOperationSchema)),
-		source: opt(str({ minLength: 1 })),
+		// 不叫 source：剧本里那一行也叫 source，模型会只填段落范围。
+		script: opt(
+			str({
+				minLength: 1,
+				description:
+					'replace_scene 时必填：这一场的完整剧本，从 scene 行、source 行一直到最后一句。',
+			}),
+		),
 		summary: opt(str()),
 	})
 
@@ -673,14 +680,14 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 				)
 				// 删空的场并进了相邻的场时，写的是相邻那一场。
 				let into: EditableScene | undefined
-				if (params.mode === 'replace_scene' && params.source) {
+				if (params.mode === 'replace_scene' && params.script) {
 					// 句子编号在一章里是唯一的：从别的场照抄来的句子不再写一遍。
 					const taken = new Map(
 						current.scenes
 							.filter((s) => s.sceneId !== params.sceneId)
 							.flatMap((s) => [...lineIds(s.source)]),
 					)
-					const source = params.source
+					const script = params.script
 						.split('\n')
 						.flatMap((line) => {
 							const [id] = [...lineIds(line).keys()]
@@ -690,8 +697,8 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							return other.startsWith(text) ? [] : [text]
 						})
 						.join('\n')
-					params = hasText(source)
-						? { ...params, source }
+					params = hasText(script)
+						? { ...params, script }
 						: { ...params, mode: 'remove_scene' }
 				}
 				if (params.mode === 'remove_scene')
@@ -734,7 +741,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					params = { ...params, sceneId: edited }
 					chapterScene = current.scenes.find((s) => s.sceneId === edited)
 				} else {
-					if (!params.source || params.source.trim().length === 0) {
+					if (!params.script?.trim()) {
 						const msg = '整场替换模式必须提供完整的剧本内容。'
 						return errorResult(msg, {
 							ok: false,
@@ -743,9 +750,9 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							errorMessage: msg,
 						})
 					}
-					nextSource = params.source.endsWith('\n')
-						? params.source
-						: `${params.source}\n`
+					nextSource = params.script.endsWith('\n')
+						? params.script
+						: `${params.script}\n`
 					// 标题或出处漏写、写错就沿用这一场原来的，不为它退稿。
 					const ids = current.chapter.paragraphIds
 					const kept = chapterScene?.parsed[0]?.source

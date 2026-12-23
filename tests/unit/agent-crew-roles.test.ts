@@ -1756,7 +1756,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				chapterId: CHAPTER_1,
 				sceneId: '00000001',
 				mode: 'replace_scene',
-				source: 'not a valid scene header',
+				script: 'not a valid scene header',
 			})
 			expect(badEditRes.isError).toBe(true)
 			const nvsAfterBadEdit = await readFile(

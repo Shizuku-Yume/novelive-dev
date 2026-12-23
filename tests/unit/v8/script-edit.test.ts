@@ -71,7 +71,7 @@ it('一场删空就并进相邻的场，场次写错时按句子编号找', () =
 			chapterId,
 			sceneId: '0000000c',
 			mode: 'replace_scene',
-			source: ': 丁丁。 #4444\n',
+			script: ': 丁丁。 #4444\n',
 		})
 		expect(bare.details).toMatchObject({ ok: true })
 		const kept = await readChapterScripts(p, ref)
@@ -84,7 +84,7 @@ it('一场删空就并进相邻的场，场次写错时按句子编号找', () =
 			chapterId,
 			sceneId,
 			mode: 'replace_scene',
-			source:
+			script:
 				'scene 前\nsource p0001-p0001\n\n: 甲。 #1111\nscene 中\nsource p0002-p0002\n\n: 戊。 #5555\n',
 		})
 		const split = await readChapterScripts(p, ref)
@@ -106,7 +106,7 @@ it('一场删空就并进相邻的场，场次写错时按句子编号找', () =
 			{ mode: 'remove_scene' as const },
 			{
 				mode: 'replace_scene' as const,
-				source: 'scene 前\nsource p0002-p0003\n\n: 甲。 #1111\n',
+				script: 'scene 前\nsource p0002-p0003\n\n: 甲。 #1111\n',
 			},
 		]) {
 			await save('0000000c', extra)

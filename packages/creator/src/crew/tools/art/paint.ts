@@ -350,6 +350,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				mood: strippedSlots[4].text,
 				expressionCue: strippedSlots[5].text || undefined,
 			}
+			// 漏写表情的立绘编号指的就是常态，不另画一张没人用的。
+			const plain = `${params.assetId}/neutral`
+			if (
+				params.assetId.split('/').length === 2 &&
+				(params.kind === 'character' || params.kind === 'expression') &&
+				!ctx.project.store.getAsset(ctx.workId, params.assetId) &&
+				ctx.project.store.getAsset(ctx.workId, plain)
+			)
+				params = { ...params, assetId: plain }
 			const existingAsset = ctx.project.store.getAsset(
 				ctx.workId,
 				params.assetId,
