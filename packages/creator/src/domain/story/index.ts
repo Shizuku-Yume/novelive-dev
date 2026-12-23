@@ -5,11 +5,13 @@ import { earlierDigests } from '../series'
 import { lineCounts, readWorld, type World } from '../tavern'
 import type { StoryCast, StoryVocabulary } from './parse'
 import { callings } from './prompt'
+import type { StoryExtras } from './shelf'
 
 export { introduce, parseStoryLine, type StoryVocabulary } from './parse'
 export {
 	type PictureBrief,
 	parsePicture,
+	personPrompt,
 	picturePrompt,
 	placePrompt,
 } from './picture'
@@ -21,7 +23,7 @@ export {
 	viewPrompt,
 } from './prompt'
 export { listRuns, readRun, removeRun, saveRun } from './runs'
-export { StoryShelf } from './shelf'
+export { type StoryExtras, StoryShelf } from './shelf'
 
 type StoryAsset = Omit<StoryWorld['assets'][number], 'path'> & {
 	filePath: string
@@ -129,6 +131,7 @@ export function vocabularyOf(
 	{ world, assets }: StorySource,
 	role: StoryRole,
 	anchor: StoryAnchor,
+	extras: StoryExtras,
 ): StoryVocabulary {
 	const alias = callings(world, anchor)
 	const looks = Map.groupBy(
@@ -136,12 +139,18 @@ export function vocabularyOf(
 		(a) => a.id.split('/')[0],
 	)
 	const known = new Map(world.bible.character.map((c) => [c.id, c]))
-	const ids = new Set([...known.keys(), ...looks.keys(), ...alias.keys()])
+	const { people, places } = extras
+	const ids = new Set([
+		...known.keys(),
+		...looks.keys(),
+		...alias.keys(),
+		...Object.keys(people),
+	])
 	const cast: StoryCast[] = [...ids].map((id) => {
 		const calling = alias.get(id)
 		return {
 			id,
-			name: known.get(id)?.name ?? calling ?? id,
+			name: known.get(id)?.name ?? calling ?? people[id]?.name ?? id,
 			...(calling ? { alias: calling } : {}),
 			aliases: [
 				...(known.get(id)?.aliases ?? []),
@@ -152,17 +161,18 @@ export function vocabularyOf(
 					(looks.get(id) ?? []).map((a) => a.id.split('/').at(-1) ?? ''),
 				),
 			],
-			portrait: looks.has(id),
+			portrait: looks.has(id) || id in people,
 		}
 	})
 	return {
 		me: { id: role.characterId, name: role.name },
 		cast,
-		backgrounds: new Set(
-			assets
+		backgrounds: new Set([
+			...assets
 				.filter((a) => a.kind === 'location' || a.kind === 'variant')
 				.map((a) => a.id),
-		),
+			...Object.keys(places),
+		]),
 		cgs: new Set(assets.filter((a) => a.kind === 'cg').map((a) => a.id)),
 	}
 }

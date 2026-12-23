@@ -17,17 +17,25 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 		const replies = [
 			`${alice}：「你是谁？」\n#时地 夜 · 码头\n#记 ${alice}见到了我\n#可以 我叫小林|（后退一步）|你又是谁`,
 			`${alice}：「小林，跟我来。」\n#得 提灯：她递给我的\n#可以 好|不去|（点头）`,
-			`@bg none\n${alice}：「那就算了。」\n#时地 夜 · 灯塔下\n#可以 等等|再见|（转身）`,
+			`@bg none\n${alice}：「那就算了。」\n守塔人：「站住。」\n#时地 夜 · 灯塔下\n#可以 等等|再见|（转身）`,
 			`${alice}：「又是陌生人。」\n#可以 嗯|不是|（沉默）`,
 		]
 		const server = createServer(async (req, res) => {
 			const body = (await buffer(req)).toString()
 			if (req.url?.includes('/images/')) {
-				const image = await sharp({
-					create: { width: 320, height: 180, channels: 3, background: '#357' },
-				})
-					.png()
-					.toBuffer()
+				const figure = `<svg width="320" height="480"><rect x="90" y="60" width="140" height="420" fill="#753"/></svg>`
+				const image = body.includes('transparent background')
+					? await sharp(Buffer.from(figure)).png().toBuffer()
+					: await sharp({
+							create: {
+								width: 320,
+								height: 180,
+								channels: 3,
+								background: '#357',
+							},
+						})
+							.png()
+							.toBuffer()
 				res
 					.writeHead(200, { 'content-type': 'application/json' })
 					.end(
@@ -99,13 +107,23 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			await expect(
 				page.getByRole('button', { name: '画下这一幕' }),
 			).toBeEnabled()
+			// 没有立绘的人开口，也可以当场画出来，画好就上台。
+			await page.getByRole('button', { name: '画出守塔人' }).click()
+			await expect(page.getByText('正在画守塔人…')).toBeHidden()
+			await expect(
+				page.getByRole('button', { name: '画出守塔人' }),
+			).toHaveCount(0)
+			await expect(page.getByRole('alert')).toHaveCount(0)
 			// 另走一条时，被退掉的那段不能再影响后面。
 			expect(turns[2]).not.toContain('跟我来')
 			expect(turns[2]).not.toContain('提灯：')
 
 			await page.getByRole('button', { name: '换个开局' }).click()
 			await page.getByTestId('story-resume').click()
-			await expect(line).toContainText('那就算了。')
+			await expect(line).toContainText('站住。')
+			await expect(
+				page.getByRole('button', { name: '画出守塔人' }),
+			).toHaveCount(0)
 			const { runs } = await callCreator(page, 'story.runs', { workId })
 			expect(runs).toHaveLength(2)
 			expect(turns).toHaveLength(3)

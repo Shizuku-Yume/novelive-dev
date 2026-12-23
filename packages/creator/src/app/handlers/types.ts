@@ -53,11 +53,16 @@ export interface CrewAppDependencies {
 		version: number,
 	) => Promise<{ project: DomainProject; dataDir: string } | undefined>
 	publishEvent: (envelope: EventEnvelope) => void
-	/** 画一张横幅插图，不登记成作品素材。 */
+	/** 画一张横幅图或透明底立绘，不登记成作品素材。 */
 	drawPicture?: (
 		project: DomainProject,
 		workId: string,
-		request: { prompt: string; references: Buffer[]; signal: AbortSignal },
+		request: {
+			prompt: string
+			references: Buffer[]
+			transparent?: boolean
+			signal: AbortSignal
+		},
 	) => Promise<Buffer>
 	loadWorkStyle?: WorkStyleLoader
 	readCrewConfig?: () => Promise<CrewConfigLike>

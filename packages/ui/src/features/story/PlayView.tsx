@@ -208,6 +208,7 @@ export function PlayView({
 	}, [work, world, run, fail])
 
 	const beat = play?.current
+	const faceless = play?.faceless
 	const beats = play?.run.state.beats.length ?? 0
 	const line = play?.waiting ? '' : (beat?.text ?? '')
 	const typed = useTyped(line, `${play?.run.runId}:${beats}:${play?.waiting}`)
@@ -369,7 +370,9 @@ export function PlayView({
 					icon={Paintbrush}
 					label={play?.placeless ? t('画出这个地方') : t('画下这一幕')}
 					disabled={!beat || play?.waiting || !!play?.painting}
-					onClick={() => void play?.paint()}
+					onClick={() =>
+						void play?.paint(play.placeless ? { kind: 'place' } : undefined)
+					}
 				/>
 				<IconButton
 					className={s.tool}
@@ -391,11 +394,7 @@ export function PlayView({
 			<div className={s.notes} aria-live="polite">
 				{play?.painting && (
 					<p>
-						<span className="ink-shimmer">
-							{play.painting === 'place'
-								? t('正在画这个地方…')
-								: t('正在画这一幕…')}
-						</span>
+						<span className="ink-shimmer">{play.painting}</span>
 					</p>
 				)}
 				{notes.map((note) => (
@@ -496,7 +495,21 @@ export function PlayView({
 					data-testid="story-line"
 					onClick={forward}
 				>
-					<strong>{!play?.waiting && beat?.name}</strong>
+					<strong>
+						{!play?.waiting && beat?.name}
+						{faceless && !play?.waiting && !play?.painting && (
+							<IconButton
+								className={`${s.tool} ${s.portray}`}
+								icon={Paintbrush}
+								size="sm"
+								label={t('画出{{name}}', { name: faceless.name })}
+								onClick={(event) => {
+									event.stopPropagation()
+									void play?.paint(faceless)
+								}}
+							/>
+						)}
+					</strong>
 					{!play || play.waiting ? (
 						<Writing
 							onResend={play?.diverged ? () => play.retry() : undefined}

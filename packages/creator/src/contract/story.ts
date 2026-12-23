@@ -197,15 +197,24 @@ export const storyCommands = {
 		}),
 		output: obj({ steps: count }),
 	},
-	/** 把眼下这一幕画成插图，或把眼前的地方画成背景，留在这部作品的故事里。 */
+	/** 把眼下这一幕画成插图，或补画一个地方、一个人，留在这部作品的故事里。 */
 	'story.paint': {
 		input: obj({
 			...storyWork,
 			role: storyRole,
 			beats: arr(storyBeat),
 			now: storyNow,
-			/** 画眼前这个地方当背景，不画人。 */
-			place: opt(bool()),
+			/** 不画这一幕，改画眼前这个地方当背景，或给还没有立绘的人画一张。 */
+			target: opt(
+				union([
+					obj({ kind: lit('place') }),
+					obj({
+						kind: lit('person'),
+						name: text,
+						characterId: opt(entityId),
+					}),
+				]),
+			),
 			/** 台上每个人正穿着的立绘。 */
 			looks: arr(text),
 		}),

@@ -3,6 +3,13 @@ import { join } from 'node:path'
 import { existing } from '../../fs-error'
 import { writeProjectFileAtomic } from '../project'
 
+export interface StoryExtras {
+	/** 背景编号 → 时间与地点。 */
+	places: Record<string, string>
+	/** 人物编号 → 称呼和身高比例。 */
+	people: Record<string, { name: string; stature?: number }>
+}
+
 /**
  * 一部作品的走法和改写缓存。工程的放在工程里；作品包的放在应用数据里，
  * 更新或卸载作品包都不会丢。
@@ -43,13 +50,18 @@ export class StoryShelf {
 		return `${this.directory}/${id}.webp`
 	}
 
-	/** 玩家走到书里没画过的地方时补的背景：编号 → 时间与地点。 */
-	async places() {
-		return (await this.read<Record<string, string>>('places.json')) ?? {}
+	/** 玩家在故事里补画的地方和人；编号就是图片的文件名。 */
+	async extras(): Promise<StoryExtras> {
+		return (
+			(await this.read<StoryExtras>('extras.json')) ?? {
+				places: {},
+				people: {},
+			}
+		)
 	}
 
-	async addPlace(id: string, where: string) {
-		await this.write('places.json', { ...(await this.places()), [id]: where })
+	addExtras(extras: StoryExtras) {
+		return this.write('extras.json', extras)
 	}
 
 	async pictures() {

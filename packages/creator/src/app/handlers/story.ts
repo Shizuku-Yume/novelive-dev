@@ -1,10 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import { projectFiles } from '@novelive/format/model'
-import sharp from 'sharp'
 import { applyReplacements } from '../../config'
 import type { StoryRole } from '../../contract/story'
 import { alike, letterPairs } from '../../crew'
-import { compileArtPrompt } from '../../crew/tools'
 import type { DomainProject } from '../../domain/project'
 import { DomainProjectError } from '../../domain/project'
 import { preferences } from '../../domain/settings'
@@ -13,10 +10,7 @@ import {
 	hooksPrompt,
 	introduce,
 	listRuns,
-	parsePicture,
 	parseStoryLine,
-	picturePrompt,
-	placePrompt,
 	readRun,
 	readStory,
 	removeRun,
@@ -28,7 +22,7 @@ import {
 	viewPrompt,
 	vocabularyOf,
 } from '../../domain/story'
-import { type StoryRequest, tell } from '../services'
+import { paintStory, type StoryRequest, tell } from '../services'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 import { writerSettingsOf } from './writer'
 
@@ -151,12 +145,23 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						return path ? [{ ...asset, path }] : []
 					}),
 				)
-				const pictures = await Promise.all([
-					...(await shelf.pictures()).map((id) => pictureOf(shelf, id)),
-					...Object.keys(await shelf.places()).map((id) =>
-						pictureOf(shelf, id, 'location'),
-					),
-				])
+				const extras = await shelf.extras()
+				const pictures = await Promise.all(
+					[
+						...(await shelf.pictures()).map((id) => ({
+							id,
+							kind: 'cg' as const,
+						})),
+						...Object.keys(extras.places).map((id) => ({
+							id,
+							kind: 'location' as const,
+						})),
+						...Object.keys(extras.people).map((id) => ({
+							id,
+							kind: 'character' as const,
+						})),
+					].map((picture) => pictureOf(shelf, picture)),
+				)
 				return {
 					...describeStory(
 						source,
@@ -302,15 +307,8 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					using opened = await open({ workId, version })
 					const { project, ref, shelf } = opened
 					const source = await readStory(project, ref)
-					const places = await shelf.places()
-					const known = vocabularyOf(source, role, anchor)
-					const vocabulary = {
-						...known,
-						backgrounds: new Set([
-							...known.backgrounds,
-							...Object.keys(places),
-						]),
-					}
+					const extras = await shelf.extras()
+					const vocabulary = vocabularyOf(source, role, anchor, extras)
 					for (const beat of beats) introduce(vocabulary, beat)
 					const messages = storyMessages(role, beats, now, opening)
 					const writer = await writerSettingsOf(ctx.deps, project, workId)
@@ -340,7 +338,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 								.join('\n'),
 							language: await languageOf(project, ref),
 							style: writer.style,
-							places,
+							places: extras.places,
 						}),
 						onLine(line: string) {
 							if (resumed === 'records' && !line.trim().startsWith('#')) return
@@ -394,134 +392,59 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				}),
 		)
 
+		/** 补画的图：插图、地方和人，各按自己的编号上台。 */
 		const pictureOf = async (
 			shelf: StoryShelf,
-			id: string,
-			kind: 'cg' | 'location' = 'cg',
+			{ id, kind }: { id: string; kind: 'cg' | 'location' | 'character' },
 		) => {
 			const path = await ctx.copyProjectImageToCache(
 				shelf,
 				shelf.pictureFile(id),
 			)
-			return path ? [{ id, kind, path }] : []
+			if (!path) return []
+			if (kind !== 'character') return [{ id, kind, path }]
+			const { stature } = (await shelf.extras()).people[id] ?? {}
+			return [
+				{
+					id: `${id}/story/neutral`,
+					kind,
+					path,
+					...(stature ? { stature } : {}),
+				},
+			]
 		}
-		registry.register(
-			'story.paint',
-			({ role, beats, now, looks, place, ...input }, signal) =>
-				ctx.runWrapped(async () => {
-					if (!ctx.deps.drawPicture)
-						throw new DomainProjectError('not_found', '还没有配置图片模型。')
-					using opened = await open(input)
-					const { project, ref, shelf } = opened
-					const { world, assets } = await readStory(project, ref)
-					const byId = new Map(assets.map((a) => [a.id, a]))
-					const cast = world.bible.character.flatMap((c) => {
-						const look = looks.find((id) => id.split('/')[0] === c.id)
-						return look ? [{ id: c.id, name: c.name, look, card: c }] : []
-					})
-					const scenery = byId.get(now.background ?? '')
-					let reply = ''
-					await ask(opened, `story-paint:${ref.workId}`, {
-						systemPrompt: '你为视觉小说构思插图，只输出要求的几行。',
-						messages: [
-							{
-								role: 'user',
-								content: place
-									? placePrompt(role, beats, now)
-									: picturePrompt(
-											role,
-											beats,
-											now,
-											scenery?.description ?? now.where ?? '',
-											cast,
-										),
-							},
-						],
-						onLine: (line) => {
-							reply += `${line}\n`
-						},
-						signal,
-					})
-					const { people, ...slots } = parsePicture(reply)
-					if (!slots.subject)
-						throw new DomainProjectError(
-							'conflict',
-							'没想好这一幕怎么画，请再试一次。',
-						)
-					const drawn = place
-						? []
-						: cast.filter((c) => people.includes(c.id)).slice(0, 3)
-					// 现成的插画最能说明这部作品怎么画；没有就看眼前的场景。画地方时看别处的背景。
-					const sample =
-						assets.find((a) => a.kind === (place ? 'location' : 'cg')) ??
-						assets.find((a) => a.kind === (place ? 'variant' : 'cg')) ??
-						scenery
-					const wanted = [
-						{ asset: sample, role: 'style', label: 'style reference' },
-						{
-							asset: scenery === sample ? undefined : scenery,
-							role: 'location',
-							label: 'place where this happens',
-						},
-						...drawn.map((c) => ({
-							asset: byId.get(c.look),
-							role: 'identity' as const,
-							label: `design of ${c.name}`,
-						})),
-					] as const
-					// 玩家补画过的地方不在作品素材里，从这部作品的故事里取。
-					const visited = !place && !scenery && now.background
-					const references = await Promise.all([
-						...(visited && (await shelf.places())[visited]
-							? [
-									shelf.readFile(shelf.pictureFile(visited)).then((bytes) => ({
-										path: visited,
-										role: 'location' as const,
-										label: 'place where this happens',
-										bytes,
-									})),
-								]
-							: []),
-						...wanted.flatMap(({ asset, role, label }) =>
-							asset
-								? [
-										project.readFile(asset.filePath).then((bytes) => ({
-											path: asset.filePath,
-											role,
-											label,
-											bytes,
-										})),
-									]
-								: [],
-						),
-					])
-					const bytes = await ctx.deps.drawPicture(project, ref.workId, {
-						prompt: compileArtPrompt({
-							kind: place ? 'location' : 'cg',
-							description: slots.subject,
-							style: world.bible.style.map((x) => x.description).join('\n'),
-							slots,
-							references,
-							characters: drawn.map((c) => c.card),
-						}),
-						references: references.map((r) => r.bytes),
-						signal: signal ?? new AbortController().signal,
-					})
-					const id = place
-						? `place-${randomUUID().slice(0, 8)}`
-						: `story-${randomUUID()}`
-					await shelf.savePicture(
-						id,
-						await sharp(bytes).webp({ quality: 90 }).toBuffer(),
-					)
-					if (place) await shelf.addPlace(id, now.where ?? slots.subject)
-					const [picture] = await pictureOf(
+		registry.register('story.paint', (input, signal) =>
+			ctx.runWrapped(async () => {
+				const { drawPicture } = ctx.deps
+				if (!drawPicture)
+					throw new DomainProjectError('not_found', '还没有配置图片模型。')
+				using opened = await open(input)
+				const { project, ref, shelf } = opened
+				const painted = await paintStory(
+					{
+						source: await readStory(project, ref),
 						shelf,
-						id,
-						place ? 'location' : 'cg',
-					)
-					return picture
-				}),
+						read: (path) => project.readFile(path),
+						async ask(prompt) {
+							let reply = ''
+							await ask(opened, `story-paint:${ref.workId}`, {
+								systemPrompt: '你为视觉小说构思画面，只输出要求的几行。',
+								messages: [{ role: 'user', content: prompt }],
+								onLine: (line) => {
+									reply += `${line}\n`
+								},
+								signal,
+							})
+							return reply
+						},
+						draw: (request) =>
+							drawPicture(project, ref.workId, { ...request, signal }),
+					},
+					input,
+				)
+				const [picture] = await pictureOf(shelf, painted)
+				return picture
+			}),
 		)
 
 		registry.register('story.runs', (input) =>

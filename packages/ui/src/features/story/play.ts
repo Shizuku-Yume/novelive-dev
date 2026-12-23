@@ -1,4 +1,5 @@
 import type {
+	CommandInput,
 	StoryRun,
 	StoryStep,
 	StoryWorld,
@@ -89,7 +90,8 @@ export class Play {
 	/** 模型正在写，而写好的都已经看完。 */
 	waiting = false
 	busy = false
-	painting: 'place' | 'moment' | false = false
+	/** 正在画什么；没在画时是空的。 */
+	painting = ''
 	error: unknown
 	/** 原作播完了。 */
 	finished = false
@@ -632,27 +634,48 @@ export class Play {
 		return this.diverged && !background && !cg
 	}
 
-	/** 画下眼前这一幕，或眼前这个地方；画着的时候照样往下玩。 */
-	async paint() {
+	/** 正在说话、却还没有立绘的人。 */
+	get faceless() {
+		const beat = this.current
+		if (!this.diverged || !beat?.name || beat.me) return undefined
+		const { name, characterId } = beat
+		return characterId && this.portraitOf(characterId)
+			? undefined
+			: {
+					kind: 'person' as const,
+					name,
+					...(characterId ? { characterId } : {}),
+				}
+	}
+
+	/** 画下眼前这一幕、这个地方，或给一个人画立绘；画着的时候照样往下玩。 */
+	async paint(target?: CommandInput<'story.paint'>['target']) {
 		const { run } = this
-		const beat = run.state.beats.at(-1)
+		const { state } = run
+		const beat = state.beats.at(-1)
 		if (!beat || this.painting) return
-		const place = this.placeless
-		this.painting = place ? 'place' : 'moment'
+		this.painting =
+			target?.kind === 'person'
+				? t('正在画{{name}}…', { name: target.name })
+				: target
+					? t('正在画这个地方…')
+					: t('正在画这一幕…')
 		this.o.changed()
 		const me = run.role.characterId
 		const portrait = me && this.portraitOf(me)
-		const looks = onStage(run.state.stage).map((c) => c.assetId)
+		const looks = onStage(state.stage).map((c) => c.assetId)
 		try {
 			const picture = await api.paint({
 				...this.o.work,
-				...(place ? { place } : {}),
+				...(target ? { target } : {}),
 				role: run.role,
-				beats: run.state.beats.slice(-12).map(({ me, name, text }) => ({
-					...(me ? { me } : {}),
-					...(name ? { name } : {}),
-					text,
-				})),
+				beats: state.beats
+					.slice(target?.kind === 'person' ? -40 : -12)
+					.map(({ me, name, text }) => ({
+						...(me ? { me } : {}),
+						...(name ? { name } : {}),
+						text,
+					})),
 				now: told(run, this.nameOf).now,
 				looks:
 					portrait && !looks.some((id) => id.startsWith(`${me}/`))
@@ -660,27 +683,35 @@ export class Play {
 						: looks,
 			})
 			this.o.picture(picture)
-			if (place) {
+			const here = this.run === run && !this.closed
+			if (target?.kind === 'person') {
+				this.o.world.assets.push(picture)
+				const characterId = picture.id.split('/')[0]
+				for (const b of state.beats)
+					if (!b.me && b.name === target.name) b.characterId = characterId
+				const actions: CompiledAction[] = []
+				// 画着的时候人可能已经走了，刚说过话的才上台。
+				if (state.beats.slice(-8).some((b) => b.characterId === characterId))
+					this.arrive(characterId, actions)
+				if (here) this.draw(actions)
+			} else if (target) {
 				// 画着的时候可能已经走去别处，那里有自己的背景。
-				const { stage } = run.state
-				if (!stage.background) {
-					stage.background = { assetId: picture.id, transition: null }
-					if (this.run === run && !this.closed)
-						this.draw([fade('bg', picture.id)])
+				if (!state.stage.background) {
+					state.stage.background = { assetId: picture.id, transition: null }
+					if (here) this.draw([fade('bg', picture.id)])
 				}
-				this.save(run)
-				return
+			} else {
+				beat.picture = picture.id
+				if (here && this.current === beat) {
+					state.stage.cg = picture.id
+					this.draw([fade('bg')])
+				} else this.o.note({ kind: 'picture' })
 			}
-			beat.picture = picture.id
-			if (this.run === run && this.current === beat && !this.closed) {
-				run.state.stage.cg = picture.id
-				this.draw([fade('bg')])
-			} else this.o.note({ kind: 'picture' })
 			this.save(run)
 		} catch (error) {
 			if (!this.closed) this.o.failed(error)
 		} finally {
-			this.painting = false
+			this.painting = ''
 			this.o.changed()
 		}
 	}
