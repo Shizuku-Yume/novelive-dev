@@ -7,6 +7,7 @@ import {
 	saveSceneScript,
 	validateSceneScript,
 } from '../../domain/script'
+import { alike, letterPairs, lettersOf } from '../alike'
 
 const LINE_ID_SUFFIX_RE = /\s+#([0-9a-f]{4})$/
 const NORMALIZED_LINE_ID_RE = /^[0-9a-f]{4}$/
@@ -217,6 +218,43 @@ export interface SceneLineFix extends EditSceneOperation {
 	sceneId: string
 }
 
+const speakerOf = (line: string) => /^([\w-]*)[^:]*:/.exec(line)?.[1]
+const NEARBY = 5
+
+/** 审稿照原文补写一句时，常忘了删掉附近已有的那句近似的旧稿：留新的。 */
+export function dropSuperseded(before: string, after: string) {
+	const old = new Set(before.split('\n'))
+	const lines = after.split('\n')
+	const spoken = lines.flatMap((line, at) => {
+		const speaker = line.startsWith('@') ? undefined : speakerOf(line)
+		if (speaker === undefined) return []
+		const text = line
+			.slice(line.indexOf(':') + 1)
+			.replace(LINE_ID_SUFFIX_RE, '')
+		// 太短的句子可能本来就要重复。
+		return lettersOf(text).length < 10
+			? []
+			: [{ at, speaker, pairs: letterPairs(text), fresh: !old.has(line) }]
+	})
+	const gone = new Set(
+		spoken
+			.filter(
+				(prior) =>
+					!prior.fresh &&
+					spoken.some(
+						(next) =>
+							next.fresh &&
+							next.speaker === prior.speaker &&
+							Math.abs(next.at - prior.at) <= NEARBY &&
+							alike(next.pairs, prior.pairs) &&
+							alike(prior.pairs, next.pairs),
+					),
+			)
+			.map(({ at }) => at),
+	)
+	return gone.size ? lines.filter((_, at) => !gone.has(at)).join('\n') : after
+}
+
 /**
  * 把逐句改法套到现稿并校验，返回有变化的场次。提交时先跑一遍，
  * 有错当场退给审稿改；写入时再跑一遍，以当时的现稿为准。
@@ -243,6 +281,9 @@ async function applyFixes(
 			errors.push(next.message)
 			continue
 		}
+		const original = scenes.find((s) => s.sceneId === next.scene.sceneId)
+		if (original)
+			next.scene.source = dropSuperseded(original.source, next.scene.source)
 		const checked = validateSceneScript(next.scene.source, { customMarks })
 		if (!checked.ok)
 			errors.push(

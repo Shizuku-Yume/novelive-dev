@@ -28,6 +28,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - A passer-by who returns in a later chapter keeps the same portrait. Previously each chapter gave the same shopkeeper a new identity.
 - Pictures drawn during a conversation now appear in it, next to the one in use. Select **Use this image**, or just tell the producer "use this one".
 - When you ask for a change, the conversation shows what changed: old and new lines, character settings field by field, and a link to that scene in the script.
+- The producer and the painter can look at finished pictures, so you can ask whether two outfits match or what went wrong in a drawing.
 - The producer can search the whole script at once and tells you when a line is in a different chapter from the one you named. Replies link only to the source passages they quote.
 - The producer knows your chapter titles and character names, so "the second chapter" means the one you see.
 - Expressions can be switched before a line is spoken, and several edits to the same line are combined instead of refused.
@@ -146,6 +147,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 路人在后面的章节再出场时沿用同一张立绘。以前同一个店主每章都会换一个身份。
 - 对话里画的图直接显示在对话中，旁边放着正在用的那张。点**采用这张**，或者跟制片说一声“就用这张”。
 - 让制片改东西后，对话里直接摆出改了什么：台词新旧对照、设定逐项对照，并能一键去剧本看那一场。
+- 制片和画师能直接看画好的图，可以问他们两套衣服是否一致、哪里画错了。
 - 制片能一次搜遍全书剧本；你记错章节时会告诉你那句话其实在哪一章。回复只附上真正引到的原文。
 - 制片认得章节标题和角色名字，“第二章”就是你看到的第二章。
 - 表情可以在开口之前换好；同一句的几处修改会合在一起，不再整单退回。

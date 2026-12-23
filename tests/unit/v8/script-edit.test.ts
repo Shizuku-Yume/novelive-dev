@@ -1,6 +1,7 @@
 import { projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import { createScriptTools } from '../../../packages/creator/src/crew/tools/script'
+import { dropSuperseded } from '../../../packages/creator/src/crew/tools/script-edit'
 import {
 	readChapterScripts,
 	saveSceneScript,
@@ -78,3 +79,23 @@ it('一场删空就并进相邻的场，场次写错时按句子编号找', () =
 			).toEqual(['scene 前\nsource p0001-p0003\n\n: 甲。 #1111\n'])
 		}
 	}))
+
+it('审稿补写的句子顶掉附近那句近似的旧稿，别人的话和短句不动', () => {
+	const old = 'subaru: 大清早一碰面就瞎说什么啊，你这个萝莉！ #a4ed'
+	const others = [
+		'beatrice: 大清早一碰面就瞎说什么啊，你这个萝莉！ #0001',
+		'subaru: 快跑！ #0002',
+		'subaru: 我说的是“年下的非攻略对象”。 #99de',
+	]
+	const fix = [
+		'subaru: 大清早的一碰面净瞎说点啥啊，你这个萝莉！ #35b8',
+		'subaru: 快跑！ #0003',
+	]
+	const text = (...lines: string[]) => lines.join('\n')
+	expect(
+		dropSuperseded(text(old, ...others), text(...fix, old, ...others)),
+	).toBe(text(...fix, ...others))
+	// 原稿自己就有的近似句不是补写出来的，不碰。
+	const twice = text(old, old.replace('a4ed', '0004'), ...others)
+	expect(dropSuperseded(twice, twice)).toBe(twice)
+})

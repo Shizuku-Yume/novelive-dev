@@ -244,7 +244,7 @@ function readBible(d: BibleReadDetails, c: Context): View {
 }
 
 type Assets = {
-	action: 'list' | 'search' | 'list_candidates' | 'list_styles'
+	action: 'list' | 'search' | 'look' | 'list_candidates' | 'list_styles'
 	styles?: CrewStyleSummary[]
 	assets: AssetRecord[]
 	candidates?: AssetCandidate[]
@@ -316,6 +316,13 @@ function assets(d: Assets, c: Context): View {
 				),
 			)
 	}
+	for (const candidate of d.action === 'look' ? (d.candidates ?? []) : []) {
+		const result = row(`候选图 · ${c.asset(candidate.assetId)}`)
+		c.image?.(result, candidate)
+		rows.push(result)
+	}
+	if (d.action === 'look')
+		return { layout: 'media', title: `看图 · ${rows.length} 张`, rows }
 	return {
 		layout: d.assets.some((a) => a.currentContent) ? 'media' : 'list',
 		title: scope(

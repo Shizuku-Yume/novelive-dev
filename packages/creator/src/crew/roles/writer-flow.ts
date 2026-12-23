@@ -34,6 +34,7 @@ const DENSITY_LABELS: Record<string, string> = {
 	aggressive: '高密度（可在适当时机辅以节奏与演出提示）',
 }
 
+import { alike, letterPairs, lettersOf } from '../alike'
 import { replaceDraft as applyDraftReplacements } from '../writer'
 import { earlierExtras, earlierStory } from './extras'
 
@@ -187,8 +188,6 @@ export function mergeDraftScenes(
 const sourceSlip = (paragraphs: number) =>
 	Math.min(8, Math.floor(paragraphs / 25))
 
-const lettersOf = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '')
-
 /** 章名由播放器在开章时显示，旁白不再念一遍。 */
 function withoutSpokenTitle(scene: string, title: string) {
 	const lines = scene.split('\n')
@@ -200,19 +199,6 @@ function withoutSpokenTitle(scene: string, title: string) {
 		lettersOf(spoken[0]) === lettersOf(title)
 		? lines.filter((line) => line !== spoken[0]).join('\n')
 		: scene
-}
-
-const letterPairs = (text: string) => {
-	const letters = lettersOf(text)
-	return new Set(
-		Array.from(letters.slice(1), (letter, i) => letters[i] + letter),
-	)
-}
-
-const alike = (line: ReadonlySet<string>, pairs: ReadonlySet<string>) => {
-	let shared = 0
-	for (const pair of pairs) if (line.has(pair)) shared += 1
-	return shared * 2 >= pairs.size
 }
 
 /** 原文单独成行的小节号和分隔花纹不是正文，不念出来。 */
