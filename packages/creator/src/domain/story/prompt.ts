@@ -230,6 +230,13 @@ export function turnPrompt({
 	const lore = world.entries.filter(
 		(e) => !e.keys.length || e.keys.some((k) => scan.includes(k)),
 	)
+	// 玩家和别人的关系跟着这一局走，这里只给其他人彼此的。
+	const here = new Map(people.map((c) => [c.id, c.name]))
+	const bonds = world.bible.relation.flatMap(({ from, to, description }) =>
+		here.has(from) && here.has(to)
+			? [`- ${here.get(from)}、${here.get(to)}：${description}`]
+			: [],
+	)
 	const name = role.name
 	const faces = vocabulary.cast.filter((c) => c.faces.length > 1)
 	return `你是一部互动视觉小说的叙述者。玩家扮演「${name}」，你演其他所有人和整个世界。故事刚从原作的某一刻岔开，由玩家的言行决定接下来怎么走。
@@ -247,7 +254,7 @@ ${examples(world, c.id, c.name).slice(0, 500)}`
 	})
 	.join('\n\n')}
 
-# 世界
+${bonds.length ? `# 他们彼此的关系（按整本书写的，此刻还没发生的不要当成已经发生）\n${bonds.join('\n')}\n\n` : ''}# 世界
 ${lore.map((e) => `- ${e.content.replaceAll('\n', ' ').slice(0, 300)}`).join('\n')}
 
 ${earlier ? `# 前几卷（早已发生、已经了结的事，不要当成眼下的事重演）\n${earlier}\n\n` : ''}# 之前的场次（依次）
