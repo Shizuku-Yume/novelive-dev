@@ -26,7 +26,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Fixed a serious bug where changing positions in a scene could delete the whole scene.
 - The writer can now rewrite a whole scene when you ask. Previously the edit failed.
 - The reviewer rereads a chapter that has changed instead of answering from an old version.
-- When a relay has no account left for a model, the error now says so and suggests switching models.
+- When a relay has no account left for a text or image model, the error now says so and suggests switching models.
 - Background production waits several minutes for a model service to come back instead of stopping after one.
 - A chapter no longer opens on a black screen when the director forgets the first background.
 - Dialogue lines no longer carry an extra pair of quotation marks.
@@ -165,7 +165,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 修复一个严重问题：只让调整一场戏的站位，却可能把整场戏删掉。
 - 编剧可以按要求整场重写了，以前会保存失败。
 - 剧本改过之后，审稿会先重读再回答，不再照旧稿说。
-- 中转站上某个模型没有可用账号或额度用完时，会直接说明，并建议换模型。
+- 中转站上某个文字或图片模型没有可用账号或额度用完时，会直接说明，并建议换模型。
 - 后台制作遇到模型服务中断，会多等几分钟再接着做，不再断一分钟就停下。
 - 导演漏写开场背景时，章节不再以黑屏开头。
 - 台词外面不再多套一层引号。

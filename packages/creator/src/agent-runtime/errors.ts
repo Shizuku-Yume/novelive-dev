@@ -1,5 +1,6 @@
 import { getOverflowPatterns, type Usage } from '@earendil-works/pi-ai'
 import type { StructuredRuntimeErrorDto } from '../contract/refs'
+import { NO_CHANNEL } from '../models'
 
 export type RuntimeErrorCode = StructuredRuntimeErrorDto['code']
 export type RuntimeErrorAction = StructuredRuntimeErrorDto['actions'][number]
@@ -115,9 +116,6 @@ const NETWORK_ERROR_CODES: Record<string, string> = {
 }
 
 const RATE_LIMIT = /rate[_ -]?limit|too many requests|限流|请求过于频繁/i
-/** 中转还在，但这个模型背后没有能用的账号或渠道。 */
-const NO_CHANNEL =
-	/\b(?:auth_unavailable|model_unavailable)\b|no (?:auth|available (?:channels?|accounts?|keys?|providers?)|(?:channels?|accounts?) available)|无可用(?:渠道|账号|通道)/i
 const SERVICE_FAILURE =
 	/service[_ -]?unavailable|bad gateway|gateway timeout|overload|服务不可用|服务过载/i
 

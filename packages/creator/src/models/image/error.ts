@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import type { MaskedConfig } from '../../config'
 import type { CommandError } from '../../contract'
+import { NO_CHANNEL } from '../no-channel'
 
 export type ImageConfig = Omit<
 	MaskedConfig['models']['image'],
@@ -132,6 +133,12 @@ export function imageError(
 			}
 		if (error.status === 429 || /rate.?limit/i.test(detail))
 			return { code: 'network', message: '图片服务限流，未受理本次绘制。' }
+		if (error.status === 503 && NO_CHANNEL.test(detail))
+			return {
+				code: 'network',
+				message:
+					'供应商那边，这个图片模型没有可用的账号或渠道，多半是额度用完了或暂时停用。换一个图片模型，或等额度恢复后再继续。',
+			}
 		if (error.status === 503)
 			return {
 				code: 'network',

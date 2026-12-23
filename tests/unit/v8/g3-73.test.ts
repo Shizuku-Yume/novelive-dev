@@ -467,6 +467,7 @@ it('73 · 429 限流、503 服务故障和断网不可混为一类，额度不�
 	for (const message of [
 		'auth_unavailable: no auth available (providers=codex)',
 		'当前分组 default 下对于模型 x 无可用渠道',
+		'The gateway found no eligible account for this request.',
 	]) {
 		const info = classifyRuntimeError({ status: 503, message })
 		expect(info).toMatchObject({
