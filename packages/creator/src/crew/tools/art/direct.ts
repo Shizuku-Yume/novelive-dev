@@ -21,6 +21,7 @@ import {
 	type UiCardField,
 } from '../../../agent-runtime'
 import {
+	cardSlugLabel,
 	chapterDisplayLabel,
 	resolveInheritedAssetRegistry,
 	sceneDisplayLabel,
@@ -199,6 +200,51 @@ function rebaseExpressions(
 			return id ? { ...a, id, base: undefined } : a
 		}),
 	}
+}
+
+/**
+ * 指令用了没登记的素材：同一造型的新表情当场补登记，其余只略过这一条，
+ * 不连累整场演出。
+ */
+function registerMissing(
+	merged: ReturnType<typeof mergeSynonymousExpressions>,
+	registered: readonly { id: string; aliases: readonly string[] }[],
+	nameOf: (characterId: string) => string,
+) {
+	const known = new Set(registered.flatMap((a) => [a.id, ...a.aliases]))
+	for (const { id } of merged.newAssets) known.add(id)
+	const skipped: string[] = []
+	const directives = merged.directives.filter(({ op, asset }) => {
+		if (op === 'hide' || !asset || asset === 'none' || known.has(asset))
+			return true
+		const [character, outfit, face] = asset.split('/')
+		// 两段写法（角色/造型、角色/表情）按当时穿的那套解析。
+		if (
+			outfit &&
+			!face &&
+			(op === 'show' || op === 'face' || op === 'costume') &&
+			[...known].some((id) => {
+				const [head, middle, last] = id.split('/')
+				return head === character && last && [middle, last].includes(outfit)
+			})
+		)
+			return true
+		if (face && known.has(`${character}/${outfit}/neutral`)) {
+			const feeling = cardSlugLabel(face) ?? face.replace(/[-_]+/g, ' ')
+			known.add(asset)
+			merged.newAssets.push({
+				id: asset,
+				kind: 'expression',
+				characterId: character,
+				name: `${nameOf(character)}·${cardSlugLabel(face) ?? '新表情'}`,
+				description: `${feeling}的表情`,
+			})
+			return true
+		}
+		skipped.push(`@${op} ${asset}`)
+		return false
+	})
+	return { ...merged, directives, skipped }
 }
 
 /** 给路人登记立绘时另起了编号：显示名对得上本章说话人的，换成说话人的编号。 */
@@ -400,7 +446,7 @@ async function directScene(
 			})),
 	]
 
-	const merged = mergeSynonymousExpressions({
+	const combined = mergeSynonymousExpressions({
 		...rebaseExpressions(
 			params,
 			existingCandidates.map((a) => a.id),
@@ -409,8 +455,8 @@ async function directScene(
 		existingAssets: existingCandidates,
 		bibleCharacters: bible.character,
 	})
-	if (merged.errors.length > 0) {
-		return artError<SceneDetails>(merged.errors.join(' '), {
+	if (combined.errors.length > 0) {
+		return artError<SceneDetails>(combined.errors.join(' '), {
 			chapterId: params.chapterId,
 			sceneId: params.sceneId,
 			directivesApplied: 0,
@@ -419,6 +465,20 @@ async function directScene(
 			mergedExpressions: {},
 		})
 	}
+
+	const registered = new Map(
+		inheritedRegistry.registry.entries.map((entry) => [entry.id, entry]),
+	)
+	const merged = registerMissing(
+		combined,
+		existingCandidates.map(({ id }) => ({
+			id,
+			aliases: registered.get(id)?.aliases ?? [],
+		})),
+		(id) =>
+			bible.character.find((c) => c.id === id)?.name ??
+			workAssetLabel(ctx.project, ctx.workId, id).split('·')[0],
+	)
 
 	let sceneUpdated = false
 	let clearedDirectives = 0
@@ -449,14 +509,12 @@ async function directScene(
 						: baseScene
 				if (params.replaceScene === true)
 					clearedDirectives = baseScene.lines.length - sourceScene.lines.length
-				const nextScene = applyDirectivesToScene(
+				const { scene: nextScene, misplaced } = applyDirectivesToScene(
 					sourceScene,
 					merged.directives,
 					params.replaceScene === true,
 				)
-				const assets = new Map(
-					inheritedRegistry.registry.entries.map((entry) => [entry.id, entry]),
-				)
+				const assets = new Map(registered)
 				for (const { id, kind } of [
 					...existingCandidates,
 					...merged.newAssets,
@@ -497,6 +555,14 @@ async function directScene(
 					bible.character,
 					arranged,
 				)
+				if (misplaced)
+					notes.unshift(
+						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
+					)
+				if (merged.skipped.length)
+					notes.unshift(
+						`素材没有登记，略过了 ${merged.skipped.join('、')}；确实要用就登记后补交。`,
+					)
 				const formatted = formatScript([arranged])
 				signal?.throwIfAborted()
 				await saveSceneScript(ctx.project, {

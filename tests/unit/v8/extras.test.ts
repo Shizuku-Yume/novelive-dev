@@ -2,7 +2,10 @@ import { formatVersion, projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import { buildWriterDraftContext } from '../../../packages/creator/src/crew/roles'
 import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
-import { saveSceneScript } from '../../../packages/creator/src/domain/script'
+import {
+	readSceneScript,
+	saveSceneScript,
+} from '../../../packages/creator/src/domain/script'
 import { replayScenario } from '../../fixtures/crew-decisions'
 import { chapterId, ref, sceneId, volumeId, workId } from '../../fixtures/v8-k6'
 
@@ -42,6 +45,12 @@ it('路人的立绘编号跟着说话人走，写下一章时把前文的路人�
 							op: 'face',
 							asset: 'fruit_stall_owner/merchant/neutral',
 						},
+						{
+							afterLineId: '#ffff',
+							op: 'face',
+							asset: 'fruit_stall_owner/merchant/angry',
+						},
+						{ afterLineId: '', op: 'bg', asset: 'nowhere/day' },
 					],
 					newAssets: [
 						{
@@ -56,7 +65,14 @@ it('路人的立绘编号跟着说话人走，写下一章时把前文的路人�
 		})
 		expect(result.details?.plannedAssetIds).toEqual([
 			'shopkeeper/merchant/neutral',
+			'shopkeeper/merchant/angry',
 		])
+		// 行号不对、素材没登记都只影响那一条，其余演出照常写入。
+		const { source } = await readSceneScript(p, ref, sceneId)
+		expect(source).toContain(
+			'@face shopkeeper/merchant/neutral\n@face shopkeeper/merchant/angry\nshopkeeper as',
+		)
+		expect(source).not.toContain('nowhere')
 
 		const next = { ...ref, chapterId: 'ch-next' }
 		await p.write(projectFiles.chapter(next), {

@@ -457,8 +457,12 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						: undefined) ??
 					firstSeg
 			} else if (params.kind === 'cg') {
+				// 章节编号乱填时按这张图登记的章节算。
 				resolvedChapterId =
-					params.chapterId ??
+					(params.chapterId &&
+					ctx.project.store.getChapter(ctx.workId, params.chapterId)
+						? params.chapterId
+						: undefined) ??
 					(typeof existingAsset?.metadata.chapterId === 'string'
 						? existingAsset.metadata.chapterId
 						: undefined) ??
