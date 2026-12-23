@@ -299,7 +299,15 @@ export function toSessionEntryDto(
 		requested === 'follow_up'
 			? { requestedMode: requested }
 			: {}),
-		...(context?.citations ? { citations: context.citations } : {}),
+		// 旧记录的回复会带上通读过的整章，只留前几条。
+		...(context?.citations
+			? {
+					citations:
+						entry.actor === 'user'
+							? context.citations
+							: context.citations.slice(0, 6),
+				}
+			: {}),
 		...(context?.page ? { page: context.page } : {}),
 		...(entry.decisionRef ? { decisionRef: entry.decisionRef } : {}),
 		...(entry.replyToEntryId ? { replyToEntryId: entry.replyToEntryId } : {}),

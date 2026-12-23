@@ -76,13 +76,19 @@ export function createSourceSearchTool(ctx: SourceToolsContext) {
 			try {
 				let hits: SourceSearchHitItem[] = []
 				let nextCursor: string | undefined
+				// 记错章节很常见：限定的章里没有，就到全书找，并说明不在那几章。
+				let elsewhere = false
 
 				if (ctx.sourceIndex) {
-					const page = ctx.sourceIndex.search(ctx.workId, params.query, {
+					let page = ctx.sourceIndex.search(ctx.workId, params.query, {
 						chapterIds: chapterFilter,
 						limit,
 						cursor: params.cursor,
 					})
+					if (chapterFilter && !params.cursor && !page.hits.length) {
+						page = ctx.sourceIndex.search(ctx.workId, params.query, { limit })
+						elsewhere = page.hits.length > 0
+					}
 					hits = page.hits
 					nextCursor = page.cursor
 				} else {
@@ -140,7 +146,7 @@ export function createSourceSearchTool(ctx: SourceToolsContext) {
 					hits.length === 0
 						? `未检索到包含「${params.query}」的原作段落。`
 						: [
-								`检索「${params.query}」命中 ${hits.length} 条${nextCursor ? `（下一页 cursor=${nextCursor}）` : ''}：`,
+								`${elsewhere ? '指定的章里没有，在其他章找到了。' : ''}检索「${params.query}」命中 ${hits.length} 条${nextCursor ? `（下一页 cursor=${nextCursor}）` : ''}：`,
 								...hits.map(
 									(hit, idx) =>
 										`${idx + 1}. [${hit.chapterId}/${hit.paragraphId}] ${hit.snippet}`,
@@ -155,6 +161,8 @@ export function createSourceSearchTool(ctx: SourceToolsContext) {
 						hits: hasSource(ctx.project.database, ctx.workId)
 							? hits.map((hit) => ({
 									...hit,
+									title: ctx.project.store.getChapter(ctx.workId, hit.chapterId)
+										?.title,
 									citation: paragraphCitation(
 										ctx.project.database,
 										ctx.workId,

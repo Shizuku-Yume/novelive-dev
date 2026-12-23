@@ -83,6 +83,7 @@ export interface SourceReadNotesDetails {
 }
 
 export interface SourceSearchHitItem {
+	title?: string
 	citation?: SourceCitation
 	chapterId: string
 	paragraphId: string

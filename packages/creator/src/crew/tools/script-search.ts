@@ -60,12 +60,13 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 			const needle = query.toLocaleLowerCase()
 			const found = (text: string) =>
 				pattern ? pattern.test(text) : text.toLocaleLowerCase().includes(needle)
-			const hits: ScriptSearchDetails['hits'] = []
+			const only = chapterIds?.length ? new Set(chapterIds) : undefined
+			let hits: ScriptSearchDetails['hits'] = []
+			const others: typeof hits = []
 			const label = scriptLabeler(ctx.project, ctx.workId)
 			let total = 0
 			for (const chapter of ctx.project.store.listChapters(ctx.workId)) {
-				if (chapterIds?.length && !chapterIds.includes(chapter.chapterId))
-					continue
+				const into = !only || only.has(chapter.chapterId) ? hits : others
 				const { scenes } = await readChapterScripts(ctx.project, {
 					volumeId: chapter.volumeId,
 					workId: ctx.workId,
@@ -80,9 +81,9 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 							? text
 							: text.slice(text.indexOf(':') + 1).trim()
 						if (!found(body) && !found(text)) continue
-						total += 1
-						if (hits.length < MAX_HITS)
-							hits.push({
+						if (into === hits) total += 1
+						if (into.length < MAX_HITS)
+							into.push({
 								chapterId: chapter.chapterId,
 								sceneId,
 								lineId,
@@ -91,6 +92,12 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 									readableLine(text, label) || text.replace(/^scene\s+/, ''),
 							})
 					}
+			}
+			// 记错章节很常见：指定的章里没有，就给出其他章的。
+			const elsewhere = !total && others.length > 0
+			if (elsewhere) {
+				hits = others
+				total = others.length
 			}
 			const rows: string[] = []
 			let at = ''
@@ -106,7 +113,7 @@ export function createScriptSearchTool(ctx: ScriptToolsContext) {
 						type: 'text',
 						text: [
 							total
-								? `找到 ${total} 处${total > hits.length ? `，先列前 ${hits.length} 处；用 chapterIds 分章查其余的` : ''}：`
+								? `${elsewhere ? '指定的章里没有，在其他章找到了。' : ''}找到 ${total} 处${total > hits.length ? `，先列前 ${hits.length} 处；用 chapterIds 分章查其余的` : ''}：`
 								: '剧本里没有找到。',
 							...rows,
 						].join('\n'),

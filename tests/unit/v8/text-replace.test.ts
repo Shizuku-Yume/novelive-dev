@@ -74,6 +74,12 @@ it('改名换掉台词、显示名和设定，不碰编号、别名与原名，�
 		])
 		expect(await hits('^雷姆走了。$', true)).toHaveLength(1)
 		expect(await hits('没有这句')).toEqual([])
+		const wrong = await search.execute('find', {
+			query: '走了',
+			chapterIds: ['ch-none'],
+		})
+		expect(wrong.details?.hits).toHaveLength(1)
+		expect(JSON.stringify(wrong.content)).toContain('在其他章找到了')
 		// 只换某一句之前的叫法：没写显示名的台词补上名牌，换回去时去掉。
 		const tool = createTextReplaceTool({
 			project: p,
