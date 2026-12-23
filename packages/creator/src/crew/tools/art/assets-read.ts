@@ -199,6 +199,13 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 					}
 				}
 				const needle = params.query?.trim().toLowerCase() ?? ''
+				// 同一地点的其他时段登记为 variant，查背景时要一起列出。
+				const ofKind = ({ kind, assetId }: AssetRecord) =>
+					!params.kind ||
+					kind === params.kind ||
+					(params.kind === 'location' &&
+						kind === 'variant' &&
+						assetId.split('/').length === 2)
 				const matches = ({
 					assetId,
 					metadata: { name, description },
@@ -214,10 +221,8 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 								.toReversed()
 								.slice(0, limit)
 						: ctx.project.store
-								.listAssets(ctx.workId, {
-									...(params.kind ? { kind: params.kind } : {}),
-								})
-								.filter(matches)
+								.listAssets(ctx.workId)
+								.filter((asset) => ofKind(asset) && matches(asset))
 								.flatMap((asset) =>
 									listAssetCandidates(
 										ctx.project,
@@ -259,14 +264,14 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 				}
 				const allAssets = ctx.project.store
 					.listAssets(ctx.workId, {
-						...(params.kind ? { kind: params.kind } : {}),
 						...(params.status ? { status: params.status } : {}),
 					})
 					.filter(
-						({ assetId, baseAssetId }) =>
-							!params.assetId ||
-							assetId === params.assetId ||
-							baseAssetId === params.assetId,
+						(asset) =>
+							ofKind(asset) &&
+							(!params.assetId ||
+								asset.assetId === params.assetId ||
+								asset.baseAssetId === params.assetId),
 					)
 				const filtered =
 					needle.length > 0

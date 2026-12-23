@@ -1,7 +1,10 @@
 import { projectFiles } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import { createScriptTools } from '../../../packages/creator/src/crew/tools/script'
-import { dropSuperseded } from '../../../packages/creator/src/crew/tools/script-edit'
+import {
+	applyLineEdits,
+	dropSuperseded,
+} from '../../../packages/creator/src/crew/tools/script-edit'
 import {
 	readChapterScripts,
 	saveSceneScript,
@@ -62,6 +65,41 @@ it('一场删空就并进相邻的场，场次写错时按句子编号找', () =
 			(await edit([{ lineId: '#1111', remove: true }])).details,
 		).toMatchObject({ ok: false })
 
+		// 整场重写时漏了标题和出处：沿用原来的，不能当成空场删掉。
+		await save('0000000c', 'scene 夜\nsource p0002-p0003\n\n: 丁。 #4444\n')
+		const bare = await tool.execute('bare', {
+			chapterId,
+			sceneId: '0000000c',
+			mode: 'replace_scene',
+			source: ': 丁丁。 #4444\n',
+		})
+		expect(bare.details).toMatchObject({ ok: true })
+		const kept = await readChapterScripts(p, ref)
+		expect(kept.scenes.map((s) => s.source)).toEqual([
+			'scene 前\nsource p0001-p0003\n\n: 甲。 #1111\n',
+			'scene 夜\nsource p0002-p0003\n\n: 丁丁。 #4444\n',
+		])
+		// 一次写了两场：多出来的那场成为新场次，紧跟在后。
+		await tool.execute('split', {
+			chapterId,
+			sceneId,
+			mode: 'replace_scene',
+			source:
+				'scene 前\nsource p0001-p0001\n\n: 甲。 #1111\nscene 中\nsource p0002-p0002\n\n: 戊。 #5555\n',
+		})
+		const split = await readChapterScripts(p, ref)
+		expect(split.scenes.map((s) => s.parsed.map((x) => x.title))).toEqual([
+			['前'],
+			['中'],
+			['夜'],
+		])
+		for (const id of [split.scenes[1].sceneId, '0000000c'])
+			await tool.execute('drop', {
+				chapterId,
+				sceneId: id,
+				mode: 'remove_scene',
+			})
+
 		// 想删一场却从隔壁抄了几句来顶：抄来的不重复写，这一场就没了。
 		const extra = 'scene 重演\nsource p0002-p0003\n\n: 丙。 #3333\n'
 		for (const change of [
@@ -98,4 +136,25 @@ it('审稿补写的句子顶掉附近那句近似的旧稿，别人的话和短�
 	// 原稿自己就有的近似句不是补写出来的，不碰。
 	const twice = text(old, old.replace('a4ed', '0004'), ...others)
 	expect(dropSuperseded(twice, twice)).toBe(twice)
+})
+
+it('给一句重写舞台指令时取代同一处的旧指令，别人和别句的不动', () => {
+	const source =
+		'scene 夜\nsource p0001-p0001\n\n@bg room/night\n@show yi/daily/neutral left\n@show chang/daily/neutral right\n@face chang/daily/cold\n: 二更。 #0001\n@face yi/daily/sad\nyi: 唉。 #0002\n'
+	const applied = applyLineEdits(
+		source,
+		[
+			{
+				lineId: '0001',
+				newLine:
+					'@show chang/daily/neutral left\n@show yi/daily/neutral right\n: 二更。',
+			},
+		],
+		'0000000a',
+	)
+	expect(applied).toEqual({
+		ok: true,
+		source:
+			'scene 夜\nsource p0001-p0001\n\n@bg room/night\n@show chang/daily/neutral left\n@show yi/daily/neutral right\n: 二更。 #0001\n@face yi/daily/sad\nyi: 唉。 #0002\n',
+	})
 })

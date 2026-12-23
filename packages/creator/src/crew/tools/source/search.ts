@@ -43,6 +43,19 @@ function decodeSearchCursor(cursor: string | undefined): number {
 	return offset
 }
 
+/** 没找到多半是繁简或语言和原文不一样：给一句原文，让模型照着换写法。 */
+function sample({ project, workId }: SourceToolsContext) {
+	if (!hasSource(project.database, workId)) return ''
+	const row = project.database
+		.prepare(
+			'SELECT text FROM source_paragraph WHERE work_id=? AND length(text)>=20 LIMIT 1',
+		)
+		.get(workId)
+	return row
+		? `原文的写法如「${String(row.text).slice(0, 40)}」；繁简或语言不同时，换成原文的写法再搜。`
+		: ''
+}
+
 const sourceSearchParams = obj({
 	query: str({ minLength: 1 }),
 	chapterIds: opt(arr(str({ minLength: 1 }))),
@@ -144,7 +157,7 @@ export function createSourceSearchTool(ctx: SourceToolsContext) {
 
 				const text =
 					hits.length === 0
-						? `未检索到包含「${params.query}」的原作段落。`
+						? `未检索到包含「${params.query}」的原作段落。${sample(ctx)}`
 						: [
 								`${elsewhere ? '指定的章里没有，在其他章找到了。' : ''}检索「${params.query}」命中 ${hits.length} 条${nextCursor ? `（下一页 cursor=${nextCursor}）` : ''}：`,
 								...hits.map(

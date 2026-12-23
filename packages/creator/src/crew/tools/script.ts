@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import { arr, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { projectFiles } from '@novelive/format/model'
@@ -638,7 +639,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 		name: 'edit_scene',
 		label: '编辑剧本场景',
 		description:
-			'改章节的 .nvs 剧本：replace_lines 按句改（保留 #xxxx 句号），replace_scene 整场换掉，remove_scene 整场删掉（如重复的场次，不用填内容）。自动校验语法并记录改动前后。',
+			'改章节的 .nvs 剧本：replace_lines 按句改（保留 #xxxx 句号），replace_scene 整场换掉，remove_scene 整场删掉（如重复的场次，不用填内容）。要加一场，就在 replace_scene 里把新的一场（带 scene 和 source）写在相邻那场后面。自动校验语法并记录改动前后。',
 		parameters: editSceneParams,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -745,10 +746,19 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					nextSource = params.source.endsWith('\n')
 						? params.source
 						: `${params.source}\n`
-					// 出处标签写错就沿用这一场原来的，不为它退稿。
+					// 标题或出处漏写、写错就沿用这一场原来的，不为它退稿。
 					const ids = current.chapter.paragraphIds
-					const next = parseScript(nextSource).scenes[0]?.source
 					const kept = chapterScene?.parsed[0]?.source
+					if (chapterScene && kept) {
+						if (!/^scene\s/m.test(nextSource))
+							nextSource = `scene ${chapterScene.parsed[0].title}\n${nextSource}`
+						if (!/^source\s/m.test(nextSource))
+							nextSource = nextSource.replace(
+								/^scene\s.*$/m,
+								(title) => `${title}\nsource ${kept.from}-${kept.to}\n`,
+							)
+					}
+					const next = parseScript(nextSource).scenes[0]?.source
 					if (
 						next &&
 						kept &&
@@ -839,6 +849,13 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					}
 				}
 
+				// 一个场次只放一场：一次写了几场时，多出来的作为新场次接在后面。
+				const written = nextSource
+				const extra =
+					params.mode === 'replace_scene'
+						? nextSource.split(/^(?=scene\s)/m).filter((s) => s.trim())
+						: []
+				if (extra.length) nextSource = extra.shift() ?? nextSource
 				let proposalId: string | undefined
 				let change: ReturnType<typeof scriptChange> | undefined
 				let sceneLabel = '对应场景'
@@ -873,7 +890,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							into
 								? (chapterScene?.source ?? '')
 								: (saved.previousSource ?? ''),
-							into ? '' : nextSource,
+							into ? '' : written,
 							scriptLabeler(ctx.project, ctx.workId),
 						)
 						proposalId = recordExecutedAction(ctx.project, {
@@ -898,6 +915,23 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 					},
 				})
 				if (!proposalId) throw new Error('剧本改动未写入会话。')
+				let after = into?.sceneId ?? params.sceneId
+				let revision = saveResult.revision
+				for (const source of extra) {
+					const sceneId = randomBytes(4).toString('hex')
+					const added = await saveSceneScript(ctx.project, {
+						ref,
+						sceneId,
+						after,
+						source,
+						actor: ctx.role,
+						customMarks,
+						assignLineIds: true,
+						signal,
+					})
+					after = sceneId
+					revision = added.revision
+				}
 				const warningMessages = saveResult.warnings.map((w) =>
 					formatDiagnosticChinese(w),
 				)
@@ -931,7 +965,7 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 							? { chapterTitle: chapterRecord.title }
 							: {}),
 						sceneLabel,
-						revision: saveResult.revision,
+						revision,
 						...(warningMessages.length > 0 ? { warningMessages } : {}),
 						downstreamConflict: {
 							...saveResult.downstreamConflict,

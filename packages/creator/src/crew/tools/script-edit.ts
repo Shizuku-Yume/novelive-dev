@@ -58,6 +58,31 @@ function joinNewLines(prior?: string, next?: string) {
 	].join('\n')
 }
 
+/** 出场会重设这个人的位置和表情，所以盖掉同一句之前对他的出场与表情。 */
+const COVERS: Record<string, readonly string[]> = {
+	bg: ['bg'],
+	show: ['show', 'face'],
+	face: ['face'],
+}
+const directive = (line: string) => {
+	const [, name = '', asset = ''] = /^@(\w+)\s+(\S+)/.exec(line) ?? []
+	return { name, who: name === 'bg' ? '' : asset.split('/')[0] }
+}
+
+/** 给一句新写的舞台指令取代它前面同一处的旧指令，不叠成两套。 */
+function dropCovered(lines: string[], fresh: readonly string[]) {
+	const next = fresh.filter((line) => line.startsWith('@')).map(directive)
+	for (let i = lines.length - 1; lines[i]?.startsWith('@'); i -= 1) {
+		const old = directive(lines[i])
+		if (
+			next.some(
+				({ name, who }) => who === old.who && COVERS[name]?.includes(old.name),
+			)
+		)
+			lines.splice(i, 1)
+	}
+}
+
 export function applyLineEdits(
 	existingSource: string,
 	edits: readonly EditSceneOperation[],
@@ -117,19 +142,24 @@ export function applyLineEdits(
 			continue
 		}
 
-		for (const inserted of op.insertBefore ?? [])
-			nextLines.push(...splitLines(inserted))
+		const ahead = (op.insertBefore ?? []).flatMap(splitLines)
+		const own = op.newLine === undefined ? [] : splitLines(op.newLine)
+		const text = own.findIndex((line) => !line.startsWith('@'))
+		dropCovered(nextLines, [
+			...ahead,
+			...own.slice(0, text < 0 ? undefined : text),
+		])
+		nextLines.push(...ahead)
 
 		if (op.remove) {
 			// Skip original line when removing
 		} else if (op.newLine !== undefined) {
 			// 一句可以连着写演出指令和正文；编号留给最后一行正文。
-			const lines = splitLines(op.newLine)
-			const own = lines.findLastIndex((line) => !line.startsWith('@'))
-			for (const [index, line] of lines.entries())
-				nextLines.push(index === own ? `${line} #${op.lineId}` : line)
+			const last = own.findLastIndex((line) => !line.startsWith('@'))
+			for (const [index, line] of own.entries())
+				nextLines.push(index === last ? `${line} #${op.lineId}` : line)
 			// 只写了演出指令：放在本句之前，原句不丢。
-			if (own < 0) nextLines.push(rawLines[i])
+			if (last < 0) nextLines.push(rawLines[i])
 		} else {
 			nextLines.push(rawLines[i])
 		}
@@ -160,10 +190,9 @@ export const lineIds = (source: string) =>
 		}),
 	)
 
+/** 只看有没有正文行，不看能否解析：格式写坏的场不是空场，不能当空场删掉。 */
 export const hasText = (source: string) =>
-	parseScript(source).scenes.some((scene) =>
-		scene.lines.some((line) => line.type === 'text'),
-	)
+	source.split('\n').some((line) => /^(?!@|scene\s|source\s)\s*\S/.test(line))
 
 /**
  * 在本章里改几句，直接更新 `scenes`，返回落笔的那一场。

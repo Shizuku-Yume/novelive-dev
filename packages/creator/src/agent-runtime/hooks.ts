@@ -219,6 +219,19 @@ function buildRoleRulesBody(
 	return `当前生效的角色规则：\n${lines.join('\n')}`
 }
 
+/** 读完一大段剧本后，模型容易接着办更早的要求：把这一轮的原话放回末尾。 */
+function currentRequest(messages: readonly AgentMessage[]) {
+	const asked = messages.findLast((m) => m.role === 'user')?.content
+	const text = (
+		typeof asked === 'string'
+			? asked
+			: (asked ?? [])
+					.map((block) => (block.type === 'text' ? block.text : ''))
+					.join('\n')
+	).trim()
+	return text && `正在办的要求（之前的都已经答过）：${text.slice(0, 400)}`
+}
+
 function appendState(
 	messages: AgentMessage[],
 	{ project, workId, role, sessionId }: RoleContextTransformOptions,
@@ -234,6 +247,7 @@ function appendState(
 	const text = [
 		producer && producerState(project, workId),
 		workIndex(project, workId),
+		last.role === 'toolResult' && currentRequest(messages),
 	]
 		.filter(Boolean)
 		.join('\n')
