@@ -1,10 +1,8 @@
 import { execFile } from 'node:child_process'
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, type Page, type TestInfo } from '@playwright/test'
-import sharp from 'sharp'
-import { V8_THEMES, V8_VIEWPORTS } from './shoot'
 
 const execute = promisify(execFile)
 
