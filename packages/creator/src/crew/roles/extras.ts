@@ -1,8 +1,17 @@
 import type { ResolvedBible } from '../../domain/bible'
 import type { DomainProject } from '../../domain/project'
 import { DomainScriptError, readChapterScripts } from '../../domain/script'
+import { earlierDigests } from '../../domain/series'
 
 const RECENT_CHAPTERS = 12
+
+export async function earlierStory(
+	project: DomainProject,
+	ref: { workId: string; volumeId: string },
+) {
+	const story = await earlierDigests(project, ref)
+	return story && `\n\n#### 前几卷剧情（只作背景，不写进本章）\n${story}`
+}
 
 /** 前几章开过口、设定集里没有的人。再出场时沿用原编号，立绘才接得上。 */
 export async function earlierExtras(

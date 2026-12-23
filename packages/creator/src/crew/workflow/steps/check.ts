@@ -17,6 +17,7 @@ import {
 } from '../../../domain/illustrations'
 import { outlineEntries, outlineRevision } from '../../../domain/outline'
 import type { DomainProject } from '../../../domain/project'
+import { carryEarlierVolumes, earlierDigests } from '../../../domain/series'
 import { defaultSessionTitle } from '../../../domain/session-title'
 import { sourceImportId } from '../../../domain/source'
 import {
@@ -49,6 +50,22 @@ export function buildOutlinePrompt(
 	title: string,
 ): string {
 	return `请对作品「${title}」（${workId}，卷 ${volumeId}）执行卷大纲与资料整理。按初次导入流程读取本卷正文，先保存分卷大纲，再保存后续制作所需的核心设定。保存后用一两句话告诉创作者整理了什么、还缺什么，然后结束。`
+}
+
+/** 续作：告诉资料员哪些人已经有了，免得同一个人换个编号再建一遍。 */
+async function sequelNotes(
+	project: DomainProject,
+	ref: { workId: string; volumeId: string },
+) {
+	const story = await earlierDigests(project, ref)
+	const bible = await resolveInheritedBible(project, { level: 'work', ...ref })
+	const known = [...bible.character, ...bible.location]
+	if (!story || !known.length) return
+	return [
+		'这是同一系列的后一卷。前面各卷的人物、地点、译名和画风已经带进设定集：同一个人、同一个地方沿用原编号，只在本卷里有变化时更新（换装就加一套造型），新出现的才新建；本卷不出场的不用动。',
+		`已有编号：${known.map((e) => `${e.id}（${e.name}）`).join('、')}`,
+		`前情：\n${story}`,
+	].join('\n')
 }
 
 async function screeningPrompt(
@@ -128,6 +145,8 @@ async function executeOutlineStep(
 		const haltOutcome = checkStepGate(ctx, workId, plan, 'outline', 'outline')
 		return { ran: false, haltOutcome }
 	}
+	if (!back)
+		await carryEarlierVolumes(ctx.project, { workId, volumeId }, signal)
 	const archivistSession = findOrCreateAnchoredSession(ctx.project, {
 		workId,
 		role: 'archivist',
@@ -179,7 +198,12 @@ async function executeOutlineStep(
 				displaySummary: `返修${target}：${back.input.reason}`,
 			}
 		: {
-				text: buildOutlinePrompt(workId, volumeId, workTitle),
+				text: [
+					buildOutlinePrompt(workId, volumeId, workTitle),
+					await sequelNotes(ctx.project, { workId, volumeId }),
+				]
+					.filter(Boolean)
+					.join('\n\n'),
 				displaySummary: `整理「${workTitle}」原文，保存分卷大纲与核心设定`,
 			}
 	const outlineResult = await ctx.runRoleTurn({

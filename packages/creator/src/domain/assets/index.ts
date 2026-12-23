@@ -75,6 +75,7 @@ export {
 	type WorkStyleLoader,
 	workVisualIdea,
 } from './style'
+export { activeAssetPath } from './targets'
 export {
 	convertToStandardWebp,
 	DomainAssetError,

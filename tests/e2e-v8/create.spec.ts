@@ -384,9 +384,7 @@ test('C04 · 只有真实出场的系列角色计入统计，两个视图显示�
 			)
 		}
 		const view = await callCreator(page, 'crew.series', { workId })
-		expect(view.sharedCharacters).toMatchObject([
-			{ name: '提灯人', workCount: 2 },
-		])
+		expect(view.characters).toMatchObject([{ name: '提灯人', workCount: 2 }])
 		await page.getByRole('button', { name: /系列总览 ·/ }).click()
 		await expect(page.getByText('提灯人', { exact: true })).toBeVisible()
 		await expect(page.getByText('出场 2 部')).toBeVisible()

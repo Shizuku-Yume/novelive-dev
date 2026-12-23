@@ -178,6 +178,17 @@ export async function parseOneSource(
 	}
 }
 
+/** 整本只有一卷、卷名又是解析时随手起的，就用作品名。 */
+export const volumeTitleOr = (
+	volume: { title: string },
+	count: number,
+	workTitle: string,
+) =>
+	!volume.title.trim() ||
+	(count === 1 && genericVolumeTitles[volume.title.trim().toLowerCase()])
+		? workTitle
+		: volume.title
+
 export function combineStructures(sources: readonly ParsedSource[]): {
 	structure: TxtStructure
 	volumeOffsets: number[]

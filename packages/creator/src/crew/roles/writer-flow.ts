@@ -35,7 +35,7 @@ const DENSITY_LABELS: Record<string, string> = {
 }
 
 import { replaceDraft as applyDraftReplacements } from '../writer'
-import { earlierExtras } from './extras'
+import { earlierExtras, earlierStory } from './extras'
 
 export { applyDraftReplacements }
 export type WriterReplacementRule =
@@ -654,7 +654,9 @@ export async function buildWriterDraftContext(
 								bible,
 								chapterSeqMap,
 							),
-						) + (await earlierExtras(project, ref, rawBible)),
+						) +
+						(await earlierStory(project, ref)) +
+						(await earlierExtras(project, ref, rawBible)),
 			context: prevTailLines.join('\n'),
 			chapterTitle,
 			chapterId: workId === sampleWorkId ? undefined : chapterId,
