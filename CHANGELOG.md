@@ -8,8 +8,23 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
+#### Added
+
+- Ask the producer to stop after a given chapter. Production pauses once that chapter is published and waits for you.
+- The bible lists a character's planned outfits before they are drawn.
+
+#### Changed
+
+- Illustrations now match the portraits of everyone in the scene, in the outfits they are wearing at that moment.
+- Characters, places, and outfits in the bible appear in story order.
+- On narrow windows, side columns shrink so that chapter titles, the script, and illustrations keep enough room.
+
 #### Fixed
 
+- A power failure while images are being saved no longer leaves empty image files. If an image is already damaged, you can replace it, and conversations that included it keep working.
+- After an interruption, images that were drawn but not yet reviewed are reviewed instead of being drawn again.
+- Portraits holding swords or silver objects are no longer rejected for having a checkerboard background.
+- Changing the production steps in a conversation no longer leaves an old confirmation card that cannot be approved.
 - English TXT files import correctly: chapters numbered with Roman numerals or words are recognized, a title on the line below is included, tables of contents are not imported as chapters, and lines broken at a fixed width are joined back into paragraphs.
 - Portraits follow the outfit being drawn. Clothing from another point in the story, mentioned in the character's general description, no longer appears.
 - Portraits cut off at the legs are aligned to the bottom edge instead of floating.
@@ -23,8 +38,23 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### 简体中文
 
+#### 新增
+
+- 可以让制片做完某一章就停：那一章发布后暂停，等你看过再继续。
+- 设定集会列出角色还没画的造型。
+
+#### 改进
+
+- 剧情插图里的每个人都和自己的立绘一致，穿的也是当时那一身。
+- 设定集的角色、地点和造型按故事里出现的先后排列。
+- 窗口较窄时先收窄侧栏，章节名、剧本正文和插图不再被挤掉。
+
 #### 修复
 
+- 修复保存图片时断电会留下空图片的问题。已经损坏的图可以直接换新，用过它的对话也能继续。
+- 修复制作中断后，已经画好、只差验收的图又被重画一遍的问题。
+- 修复拿着刀剑或银饰的立绘被误判为画了棋盘格背景的问题。
+- 修复在对话里调整制作步骤后，旧的确认卡点不动的问题。
 - 修复英文 TXT 的导入：可以识别罗马数字和单词编号的章节，并带上写在下一行的标题；目录页不再当成章节；按固定宽度断开的行会接回完整段落。
 - 修复表情图比基准立绘略大或略小时被判为不合格的问题，现在会自动对齐。
 - 修复缺少的图片补齐后，作品仍显示「需要处理」的问题。
