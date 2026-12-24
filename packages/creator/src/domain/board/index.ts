@@ -245,7 +245,7 @@ export function readingProgress(
 	const row = project.database
 		.prepare(`SELECT count(*) AS started,
  count(*) FILTER (WHERE json_extract(c.progress_json,'$.delegateTaskId')=e.task_id) AS done,
- (SELECT count(*) FROM chapter WHERE work_id=e.work_id) AS total
+ (SELECT count(*) FROM chapter WHERE work_id=e.work_id AND participates_in_adaptation=1) AS total
  FROM task_execution e JOIN session p ON p.session_id=e.session_id AND p.anchor_kind='import'
  JOIN session c ON c.linked_session_id=e.session_id
  WHERE e.work_id=? AND e.session_id=? AND e.status='running'`)

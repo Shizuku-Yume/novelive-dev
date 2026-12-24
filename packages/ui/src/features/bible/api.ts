@@ -38,7 +38,20 @@ export async function readArchive(scope: Scope) {
 		data.citations = [...(data.citations ?? []), ...(page.citations ?? [])]
 		data.nextCursor = page.nextCursor
 	}
+	// 接口按编号翻页；看的人要按书里出现的先后。
+	const { character, location, timeline, foreshadowing } = data.bible
+	character.sort(inOrder((c) => c.firstSeenChapter))
+	location.sort(inOrder((l) => l.firstSeenChapter))
+	timeline.sort(inOrder((e) => e.chapterId))
+	foreshadowing.sort(inOrder((f) => f.plantedChapter))
 	return { ...data, revision }
+}
+
+function inOrder<T>(chapter: (entry: T) => string | undefined) {
+	return (a: T, b: T) =>
+		(chapter(a) ?? '~').localeCompare(chapter(b) ?? '~', 'en', {
+			numeric: true,
+		})
 }
 
 export type Original = NonNullable<
