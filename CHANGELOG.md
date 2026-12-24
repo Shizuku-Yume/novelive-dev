@@ -12,11 +12,27 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Updated Electron and other bundled components with their latest security fixes.
 
+#### Fixed
+
+- With some models, drawing failed with "no attached picture was found in this conversation" even though none was needed, and production stopped at the key visual.
+- When only part of a scene variation was changed after a rejection, the corrected image could not be used and the work stopped with nothing to act on.
+- If the folder of one work in the library was moved or deleted, no other work could be opened in the studio.
+- A reply cut off while the model was thinking is now requested again automatically. If the archivist finishes the reading another way, the old error no longer stays on the to-do list.
+- The director no longer plans lying or crouching portraits, which could not pass the image check. Illustrations are used instead.
+
 ### 简体中文
 
 #### 改进
 
 - 更新 Electron 等内置组件，包含最新的安全修复。
+
+#### 修复
+
+- 修复使用部分模型时，画师提示「这个对话里没有找到附图」，制作停在主视觉的问题。
+- 修复场景变体被退回后只改一处时，改好的图换不上，作品停下却没有可处理事项的问题。
+- 修复书库里有一部作品的文件夹被移走或删除后，其他作品的制作台也打不开的问题。
+- 修复模型思考到一半断开时不会自动重试的问题；资料员已经补完的内容，也不再留下过时的报错待办。
+- 修复导演安排趴着、躺着的立绘，导致图片一直通不过检查的问题。这类画面现在改用插画。
 
 ## [0.3.7] - 2026-12-24
 
