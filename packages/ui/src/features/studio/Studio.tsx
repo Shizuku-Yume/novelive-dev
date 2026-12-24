@@ -113,29 +113,6 @@ function BoardPage({
 	const [filter, setFilter] = useState('all')
 	const [dialog, setDialog] = useState<Destination>()
 	const refresh = useCallback(() => setVersion((n) => n + 1), [])
-	useEffect(() => {
-		if (!data) return
-		const { overview, series } = data
-		// 新作的主视觉是进来以后才画好的，侧栏跟着换上。
-		const cover =
-			!work.coverUrl &&
-			series.volumes
-				.flatMap((v) => v.works)
-				.find((w) => w.workId === work.workId)?.cover
-		if (
-			cover ||
-			work.published !== overview.totals.published ||
-			work.chapters !== overview.totals.total ||
-			work.title !== overview.title
-		)
-			onSelectWork({
-				...work,
-				published: overview.totals.published,
-				chapters: overview.totals.total,
-				title: overview.title,
-				...(cover ? { coverUrl: thumbnail(cover.src) } : {}),
-			})
-	}, [data, work, onSelectWork])
 	const producer = useCallback(
 		() => open({ workId, role: 'producer', page: { workId, view: 'studio' } }),
 		[workId, open],

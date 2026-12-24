@@ -10,11 +10,21 @@ import {
 	RoleAvatar,
 	ScrollArea,
 } from '../../kit'
+import type { LibrarySelection as CurrentWork } from '../library'
 import { useSessions } from '../sessions'
 import styles from './Crew.module.css'
 import { useCrewRoles } from './useCrewRoles'
+import { useLiveWork } from './useLiveWork'
 
-export function Crew({ workId }: { workId: string }) {
+export function Crew({
+	work,
+	onChange,
+}: {
+	work: CurrentWork
+	onChange: (work: CurrentWork) => void
+}) {
+	const { workId } = work
+	useLiveWork(work, onChange)
 	const { t } = useTranslation('studio')
 	const snapshot = useCrewRoles(workId)
 	const { pathname } = useLocation()

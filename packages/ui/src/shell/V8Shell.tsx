@@ -67,6 +67,7 @@ export function V8Shell({
 	renderWork?: (
 		work: CurrentWork,
 		openSession: (session: SessionHost) => void,
+		onChange: (work: CurrentWork) => void,
 	) => ReactNode
 	slot: (go: (to: string) => void) => ReactNode
 	notifications?: ReactNode | ((close: () => void) => ReactNode)
@@ -230,10 +231,14 @@ export function V8Shell({
 									aria-hidden="true"
 								/>
 							</ButtonLink>
-							{renderWork?.(currentWork, (target) => {
-								setMaximized(false)
-								setSession(target)
-							})}
+							{renderWork?.(
+								currentWork,
+								(target) => {
+									setMaximized(false)
+									setSession(target)
+								},
+								setCurrentWork,
+							)}
 						</section>
 					)}
 				</nav>
