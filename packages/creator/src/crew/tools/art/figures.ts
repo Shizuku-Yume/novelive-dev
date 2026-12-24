@@ -31,6 +31,12 @@ export function depictedCharacters(
 		.slice(0, MAX_DEPICTED)
 }
 
+/** 事件图登记时记下的造型：画的那一刻这个人穿的是哪套。 */
+export const wornOutfit = (
+	metadata: Readonly<Record<string, unknown>> | undefined,
+	characterId: string,
+) => (metadata?.outfits as Record<string, string> | undefined)?.[characterId]
+
 /** 角色长什么样：已定稿的立绘优先，其次创作者给的参考，最后是原书插图里的原画。 */
 export async function designReference(
 	project: DomainProject,

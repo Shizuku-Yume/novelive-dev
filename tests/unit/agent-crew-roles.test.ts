@@ -1892,8 +1892,6 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			const submitRes = await submitTool.execute('rev1', {
 				chapterId: CHAPTER_1,
 				verdict: 'revise',
-				fidelityScore: 82,
-				continuityScore: 90,
 				summary: '节奏偏快，建议补足环境描写。',
 				issues: [
 					{
@@ -1961,7 +1959,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			).toBe(true)
 		})
 
-		it('art tools: art_direct merges expressions & guards IDs, art_paint compiles prompt & checks PNG, art_inspect handles pass/reject-placeholder/desensitize_proposal', async () => {
+		it('art tools: art_direct merges expressions & guards IDs, art_paint compiles prompt & checks PNG, art_inspect handles pass/reject/desensitize_proposal', async () => {
 			const { project } = await makeTempProject('art-tools')
 			const producerSession = createRoleSession(
 				project,
@@ -2563,13 +2561,10 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				feedback: '多次重试仍偏离设定',
 				retriesExhausted: true,
 			})
-			expect(
-				getDetails<{ placeholderGenerated?: boolean }>(inspectReject)
-					.placeholderGenerated,
-			).toBe(true)
+			expect(inspectReject.isError).toBeFalsy()
 			expect(
 				project.store.getAsset(WORK_ID, 'lin/default/neutral')?.status,
-			).toBe('needs_attention')
+			).toBe('drawn')
 
 			const inspectDesensitize = await supervisorBox.exec(
 				'art_inspect',

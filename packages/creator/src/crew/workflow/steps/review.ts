@@ -297,6 +297,7 @@ const reviewTools = [
 	'bible_search',
 	'script_read_chapter',
 	'script_read_context',
+	'script_search',
 	'rules_list',
 ] as const
 
@@ -314,7 +315,7 @@ function reviewPrompt(
 	].filter(Boolean)
 	return [
 		`请审校章节「${chapter.title}」（${chapter.chapterId}）。原文、设定、上一章末尾和现稿都附在下面，不用重读；对照后核对${checks.join('、')}，一次列全问题。`,
-		'能改到句子的问题都在 review_submit 的对应条目里附上 fix，程序会直接写入，不再退给编剧；只有要重新编写的问题才不附。本章已有演出或画面要返工时，先提交下游提案和退回单，review_submit 放在最后；提交后本轮结束。',
+		'能改到句子的问题都在 review_submit 的对应条目里附上 fix，程序会直接写入，不再退给编剧；只有要重新编写的问题才不附。本章已有演出或画面要返工时，先提交下游提案（文字也要编剧改的再加退回单），review_submit 放在最后；提交后本轮结束。',
 		brief,
 	].join('\n\n')
 }

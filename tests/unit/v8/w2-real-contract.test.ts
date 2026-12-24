@@ -1122,7 +1122,6 @@ describe('Task 48 real-run contract fixes', () => {
 									failedChecks: ['anchors'],
 									feedback:
 										'江小满设定为齐耳短发扎靛蓝布带，候选图画成长辫，请改为齐耳短发并体现十指青黛色。',
-									retriesExhausted: false,
 								})
 							: await supervisor.exec('art_inspect', {
 									assetId: 'main_visual',
@@ -1266,7 +1265,6 @@ describe('Task 48 real-run contract fixes', () => {
 								styleItems: PASS_STYLE_ITEMS,
 								failedChecks: ['anchors'],
 								feedback: `第 ${supervisorCall} 轮仍缺少齐耳短发与青黛色手指锚点。`,
-								retriesExhausted: false,
 							})
 							project.store.appendSessionEntry({
 								sessionId: input.session.sessionId,
@@ -1576,7 +1574,6 @@ describe('71 首章主要角色造型', () => {
 								styleItems: PASS_STYLE_ITEMS,
 								failedChecks: ['anchors'],
 								feedback: '发色偏浅，请加深。',
-								retriesExhausted: false,
 							})
 						: offlineOutfitTurn(n, raw)
 				},

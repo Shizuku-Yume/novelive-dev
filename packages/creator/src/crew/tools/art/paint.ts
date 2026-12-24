@@ -24,6 +24,7 @@ import {
 	type FrozenInput,
 	getAssetCandidate,
 	getAttempt,
+	listAssetCandidates,
 	listAssetReferences,
 	primaryStyle,
 	registerPainterCandidate,
@@ -49,7 +50,7 @@ import { prepareLlmImage } from '../../../models'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
 import { artError } from './errors'
-import { depictedCharacters, designReference } from './figures'
+import { depictedCharacters, designReference, wornOutfit } from './figures'
 import {
 	defaultAssetFilePath,
 	manualPaintBase,
@@ -108,7 +109,12 @@ const artPaintSchema = obj({
 	locationId: opt(str({ minLength: 1 })),
 	chapterId: opt(str({ minLength: 1 })),
 	keep: opt(arr(str())),
-	retryNote: opt(str()),
+	retryNote: opt(
+		str({
+			description:
+				'退回重画时，一句话写明这次要改掉什么。会原样写进绘图提示，槽位里不用重复。',
+		}),
+	),
 	originals: opt(
 		arr(str({ minLength: 1 }), {
 			maxItems: 3,
@@ -126,7 +132,13 @@ const artPaintSchema = obj({
 		str({
 			minLength: 1,
 			description:
-				'只改正在用的这张图的某一处、其余照旧时必填（换衣服颜色、去掉或加上饰品、改发色、调天色等）：写清改什么、改成什么样。工具会拿现在这张图做底图。要整张重新构思时不填；画表情差分不用填，它照基准图画。',
+				'只改一处、其余照旧时必填（换衣服颜色、去掉或加上饰品、改发色、调天色等）：写清改什么、改成什么样。底图是正在用的那张，还没定稿时是最近画的那张；要在别的候选上改就填 candidateId。要整张重新构思时不填；画表情差分不用填，它照基准图画。',
+		}),
+	),
+	candidateId: opt(
+		str({
+			minLength: 1,
+			description: '配合 change：以这张候选为底图，编号在画完的回执里。',
 		}),
 	),
 	quality: opt(oneOf(['standard', 'hd'] as const)),
@@ -578,9 +590,18 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					{ assetId: params.assetId, checkPassed: false, referenceCount: 0 },
 				)
 			// 只改一处：现在这张图就是底图，画风和人物都已经在图里。
+			const candidates = listAssetCandidates(
+				ctx.project,
+				ctx.workId,
+				params.assetId,
+			)
 			const currentPath =
 				params.change && params.kind !== 'expression'
-					? existingAsset?.currentContent?.path
+					? params.candidateId
+						? candidates.find((c) => c.candidateId === params.candidateId)
+								?.filePath
+						: (existingAsset?.currentContent?.path ??
+							candidates.at(-1)?.filePath)
 					: undefined
 			const currentBytes =
 				currentPath &&
@@ -720,7 +741,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				}
 				for (const figure of depicted) {
 					const ref = await designReference(ctx.project, ctx.workId, figure, {
-						outfitId: params.outfitId,
+						outfitId:
+							params.outfitId ?? wornOutfit(existingAsset?.metadata, figure.id),
 						redesign: params.kind === 'character',
 					})
 					if (!ref) continue
@@ -1286,7 +1308,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						{
 							type: 'text',
 							text:
-								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。` +
+								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。${ctx.adoptCandidate ? '图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。' : '接下来由美术监修看图验收，要改会带着意见回来。'}` +
+								(assembledRefs.length
+									? `\n带上的参考图：${assembledRefs.map((r) => r.label).join('、')}。`
+									: '') +
 								(usedIn.length
 									? `\n采用后这些章节里的同一张图会一起换：${usedIn.join('、')}。创作者只想改其中一场时，另起变体编号重画。`
 									: unused && ctx.adoptCandidate

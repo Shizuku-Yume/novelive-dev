@@ -23,7 +23,12 @@ export function createArtTools(ctx: ArtToolsContext): CrewTool[] {
 
 export type { AssetsAdoptDetails } from './adopt'
 
-export { depictedCharacters, designReference, mentions } from './figures'
+export {
+	depictedCharacters,
+	designReference,
+	mentions,
+	wornOutfit,
+} from './figures'
 export {
 	buildAppearanceLock,
 	buildColorLock,
