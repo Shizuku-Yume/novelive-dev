@@ -83,6 +83,7 @@
 .identity {
 	display: grid;
 	gap: var(--space-1);
+	margin-block-end: var(--space-2);
 }
 .archive {
 	display: grid;

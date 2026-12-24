@@ -97,5 +97,7 @@
 	"老年": "Older adult",
 	"画风描述": "Style description",
 	"不想要的写法": "Avoid",
-	"、": ", "
+	"、": ", ",
+	"还没画的造型": "Outfits not drawn yet",
+	"{{chapter}}起": "From {{chapter}}"
 }
