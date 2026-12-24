@@ -131,7 +131,17 @@ export function createWorkflowControlTool(
 					volumeId: chapter.volumeId,
 					chapterId: chapter.chapterId,
 				})
-				const { stepId, role, enabled, label } = stepMap.chapter_publish
+				// 默认流程发布后不停，没有单列这一步。
+				const {
+					stepId,
+					role,
+					enabled,
+					label = '章末复核',
+				} = stepMap.chapter_publish ?? {
+					stepId: 'chapter_publish',
+					role: 'producer',
+					enabled: true,
+				}
 				signal?.throwIfAborted()
 				ctx.project.store.upsertWorkflowPlan({
 					...scope,
@@ -156,6 +166,7 @@ export function createWorkflowControlTool(
 				ctx.onPreferenceChange?.(ctx.workId, planRevision, planRevision, [
 					'workflow',
 				])
+				ctx.controlHooks?.onPlanChange?.(ctx.workId)
 				const place = chapterDisplayLabel(
 					ctx.project,
 					ctx.workId,

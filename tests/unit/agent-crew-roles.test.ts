@@ -74,6 +74,7 @@ import {
 } from '../../packages/creator/src/domain'
 import { adoptFormalAssetCandidate } from '../../packages/creator/src/domain/assets'
 import { resolveInheritedBible } from '../../packages/creator/src/domain/bible'
+import { evaluateWorkflowPlan } from '../../packages/creator/src/domain/settings'
 import {
 	indexImportedSource,
 	SourceIndex,
@@ -2749,6 +2750,24 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(workAfter.settings.adaptation).toBe('faithful')
 			expect(workAfter.language).toBe('繁體中文')
 			expect(workAfter.settings.outputResolution).toBe('4K')
+
+			const pauses = () =>
+				evaluateWorkflowPlan(project, {
+					workId: WORK_ID,
+					volumeId: VOLUME_ID,
+					chapterId: CHAPTER_2,
+				}).stepMap.chapter_publish?.pauseAfter
+			for (const [action, expected] of [
+				['stop_after', true],
+				['cancel_stop_after', false],
+			] as const) {
+				const set = await producerBox.exec('workflow_control', action, {
+					action,
+					chapterId: CHAPTER_2,
+				})
+				expect(set.isError).toBeFalsy()
+				expect(pauses()).toBe(expected)
+			}
 
 			await producerBox.exec('workflow_control', 'wf5', {
 				action: 'pause',

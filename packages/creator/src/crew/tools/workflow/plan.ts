@@ -300,6 +300,7 @@ export function createWorkflowUpdatePlanTool(
 				updated.planRevision,
 				['workflow'],
 			)
+			ctx.controlHooks?.onPlanChange?.(ctx.workId)
 			const title = params.preset
 				? `应用「${params.preset === 'full_auto' ? '全自动' : params.preset === 'default' ? '默认' : params.preset === 'refined' ? '精修' : params.preset}」工作流预设`
 				: `更新${SCOPE_KIND_LABELS[scopeKind]}工作流步骤`
