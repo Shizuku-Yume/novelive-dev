@@ -53,6 +53,7 @@ import { artError } from './errors'
 import {
 	depictedCharacters,
 	designReference,
+	locationReference,
 	withDrawnGuests,
 	wornLooks,
 	wornOutfit,
@@ -628,6 +629,19 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				Math.max(0, limit - requiredCount),
 			)
 
+			const addFigures = async () => {
+				for (const figure of depicted) {
+					const ref = await designReference(ctx.project, ctx.workId, figure, {
+						outfitId:
+							params.outfitId ?? wornOutfit(existingAsset?.metadata, figure.id),
+						redesign: params.kind === 'character',
+					})
+					if (!ref) continue
+					if (assembledRefs.length + requiredCount < limit)
+						assembledRefs.push(ref)
+					else droppedReferences.push({ path: ref.path, label: ref.label })
+				}
+			}
 			// 换装也要冻结实际送绘的身份参考，不能等候选返回后再读取当前版本。
 			let baseImage: ArtPaintReference | undefined
 
@@ -638,6 +652,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					label: 'picture to edit',
 					bytes: currentBytes,
 				}
+				if (params.kind === 'cg') await addFigures()
 			} else if (derived || resolvedBaseAssetId) {
 				const baseAssetId =
 					resolvedBaseAssetId ??
@@ -745,52 +760,19 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							)
 					}
 				}
-				for (const figure of depicted) {
-					const ref = await designReference(ctx.project, ctx.workId, figure, {
-						outfitId:
-							params.outfitId ?? wornOutfit(existingAsset?.metadata, figure.id),
-						redesign: params.kind === 'character',
-					})
-					if (!ref) continue
-					if (assembledRefs.length + requiredCount < limit)
-						assembledRefs.push(ref)
-					else droppedReferences.push({ path: ref.path, label: ref.label })
-				}
+				await addFigures()
 				if (params.kind === 'cg' && location) {
-					const baseLocationId = resolveLocationBaseAssetId(
-						ctx.project,
-						ctx.workId,
-						location.id,
-					)
-					const baseLocationRecord = ctx.project.store.getAsset(
-						ctx.workId,
-						baseLocationId,
-					)
-					const locPath =
-						location.references?.[0]?.path ??
-						baseLocationRecord?.filePath ??
-						defaultAssetFilePath(ctx.volumeId, ctx.workId, baseLocationId)
-					if (assembledRefs.length + requiredCount < limit) {
-						const bytes = await readOptionalProjectBytes(ctx.project, locPath)
-						if (bytes) {
-							assembledRefs.push({
-								path: locPath,
-								role: 'location',
-								label: `${location.name} location reference`,
-								bytes,
-							})
-						}
-					} else {
-						droppedReferences.push({
-							path: locPath,
-							label: `${location.name} location reference`,
-						})
-					}
+					const ref = await locationReference(ctx, location)
+					if (assembledRefs.length + requiredCount >= limit)
+						droppedReferences.push({ path: ref.path, label: ref.label })
+					else if (ref.bytes) assembledRefs.push({ ...ref, bytes: ref.bytes })
 				}
 			}
 
 			// 画风等可选参考保持在前，基准、选定候选与参考附件等必选参考排在末尾。
-			if (baseImage) assembledRefs.push(baseImage)
+			// 图片接口把第一张当作要改的图。
+			if (currentBytes && baseImage) assembledRefs.unshift(baseImage)
+			else if (baseImage) assembledRefs.push(baseImage)
 			if (sourceCandidate) {
 				assembledRefs.push({
 					role: 'identity',

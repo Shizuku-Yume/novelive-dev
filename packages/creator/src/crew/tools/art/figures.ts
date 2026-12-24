@@ -1,7 +1,11 @@
-import type { Character } from '@novelive/format/model'
+import type { Character, Location } from '@novelive/format/model'
 import { originalFigure, readOriginal } from '../../../domain/illustrations'
 import type { DomainProject } from '../../../domain/project'
-import { readOptionalProjectBytes } from './helpers'
+import {
+	defaultAssetFilePath,
+	readOptionalProjectBytes,
+	resolveLocationBaseAssetId,
+} from './helpers'
 import type { ArtPaintReference } from './types'
 
 const MAX_DEPICTED = 4
@@ -116,5 +120,27 @@ export async function designReference(
 		role,
 		label: `${character.name} design reference, cropped from the original book; ignore lettering, background, other people and anything held in the hands${original.color ? '' : '; it is monochrome, so take colors from the description'}`,
 		bytes: await readOriginal(project, original.path, original.box),
+	}
+}
+
+/** 地点长什么样：设定里给的参考优先，其次是已画的基准背景。 */
+export async function locationReference(
+	{
+		project,
+		workId,
+		volumeId,
+	}: { project: DomainProject; workId: string; volumeId: string },
+	location: Location,
+) {
+	const baseId = resolveLocationBaseAssetId(project, workId, location.id)
+	const path =
+		location.references?.[0]?.path ??
+		project.store.getAsset(workId, baseId)?.filePath ??
+		defaultAssetFilePath(volumeId, workId, baseId)
+	return {
+		path,
+		role: 'location' as const,
+		label: `${location.name} location reference`,
+		bytes: await readOptionalProjectBytes(project, path),
 	}
 }

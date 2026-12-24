@@ -749,7 +749,9 @@ function BoardPage({
 													? t('已中断')
 													: redrawing && row.status === 'needs_attention'
 														? t('制作中')
-														: states[row.status],
+														: row.status === 'illustrating' && row.paint.total
+															? `${states.illustrating} ${row.paint.done} / ${row.paint.total}`
+															: states[row.status],
 											statusTone:
 												stopped && cut.has(row.chapterId)
 													? 'danger'

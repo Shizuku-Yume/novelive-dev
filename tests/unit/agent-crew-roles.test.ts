@@ -2619,6 +2619,60 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(capturedRefs[0]?.role).toBe('base')
 			expect(capturedRefs[0]?.label).toContain('starport/day')
 
+			// 阿诺只画过立绘、没有设定条目；插图也得照他的立绘画，改图时同样带上。
+			const guestPath = `volumes/${VOLUME_ID}/works/${WORK_ID}/assets/arno/war/neutral.webp`
+			await project.writeFile(guestPath, validSprite)
+			project.store.upsertAsset({
+				workId: WORK_ID,
+				assetId: 'arno/war/neutral',
+				kind: 'character',
+				scopeLevel: 'work',
+				scopeId: WORK_ID,
+				filePath: guestPath,
+				status: 'drawn',
+				currentContent: { contentId: 'a'.repeat(64), path: guestPath },
+				metadata: { name: '阿诺' },
+			})
+			const scenePath = `volumes/${VOLUME_ID}/works/${WORK_ID}/assets/cg-duel.webp`
+			await project.writeFile(scenePath, nextBytes)
+			project.store.upsertAsset({
+				workId: WORK_ID,
+				assetId: 'cg-duel',
+				kind: 'cg',
+				scopeLevel: 'work',
+				scopeId: WORK_ID,
+				filePath: scenePath,
+				status: 'drawn',
+				currentContent: { contentId: 'b'.repeat(64), path: scenePath },
+				depicts: { characters: ['lin', 'arno'] },
+				metadata: { characterId: 'lin', chapterId: CHAPTER_ID },
+			})
+			const duel = {
+				assetId: 'cg-duel',
+				kind: 'cg',
+				subject: '两人对峙',
+				pose: '拔剑相向',
+				mood: '紧张',
+			}
+			expect(
+				(await painterBox.exec('art_paint', 'cg1', duel)).isError,
+			).toBeFalsy()
+			expect(capturedRefs.map((r) => r.label)).toContain(
+				'阿诺 design reference',
+			)
+			expect(
+				(
+					await painterBox.exec('art_paint', 'cg2', {
+						...duel,
+						change: '阿诺的衣服改成和立绘一样',
+					})
+				).isError,
+			).toBeFalsy()
+			expect(capturedRefs[0]?.role).toBe('base')
+			expect(capturedRefs.map((r) => r.label)).toContain(
+				'阿诺 design reference',
+			)
+
 			const inspectDesensitizeNoVersion = await supervisorBox.exec(
 				'art_inspect',
 				'ai_no_ver',

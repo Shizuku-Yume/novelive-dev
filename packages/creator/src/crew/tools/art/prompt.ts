@@ -112,6 +112,8 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		return [
 			`Edit Image ${base}. Change only this: ${input.change.trim()}`,
 			...others,
+			input.references.some(({ role }) => role === 'identity') &&
+				'The design references only show how each person looks, for the change above; take nothing else from them.',
 			feedback,
 			`Everything else stays exactly as it is in Image ${base}: the same faces, hairstyles, clothing, accessories, pose, position, scale, framing, colors, shading and linework${spriteLight ? ', and the same transparent background' : ''}. Do not add or remove anything else.`,
 		]
