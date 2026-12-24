@@ -3208,7 +3208,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(draftCtx.userPrompt).not.toContain('绝密批注')
 			expect(draftCtx.userPrompt).toContain('林晚')
 			expect(draftCtx.revealedCharacterIds).toContain('lin')
-			expect(draftCtx.userPrompt).toMatch(/沈砚｜称呼：读者此时还不知道/)
+			expect(draftCtx.userPrompt).toMatch(/沈砚｜称呼：本章原文还没出现/)
 			expect(draftCtx.userPrompt).not.toMatch(/林晚｜称呼/)
 			expect(draftCtx.userPrompt).toContain('港口归于寂静')
 			expect(draftCtx.revealedCharacterIds).not.toContain('secret_boss')

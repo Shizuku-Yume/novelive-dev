@@ -243,10 +243,16 @@
 	width: var(--tile-look-w);
 }
 /* 侧列里的大图跟着列宽走。 */
-.pictureDetail [data-tile-variant="scene"] {
-	inline-size: 100%;
-	block-size: auto;
-	aspect-ratio: 16 / 9;
+@media (max-width: 1100px) {
+	.pictureDetail {
+		--tile-scene-w: calc(
+			var(--pane-w-240) -
+			var(--space-6) -
+			var(--space-5) *
+			2
+		);
+		--tile-scene-h: calc(var(--tile-scene-w) * 9 / 16);
+	}
 }
 .placeHero {
 	display: grid;

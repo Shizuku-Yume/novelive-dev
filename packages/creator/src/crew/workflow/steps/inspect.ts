@@ -10,7 +10,12 @@ import { resolveInheritedBible } from '../../../domain/bible'
 import { ExecutionStore } from '../../../domain/execution'
 import { originalFigure, readOriginal } from '../../../domain/illustrations'
 import { defaultSessionTitle } from '../../../domain/session-title'
-import { depictedCharacters, designReference, wornOutfit } from '../../tools'
+import {
+	depictedCharacters,
+	designReference,
+	withDrawnGuests,
+	wornOutfit,
+} from '../../tools'
 import type {
 	AssetPoolInspectInput,
 	AssetPoolInspectVerdict,
@@ -116,7 +121,7 @@ export async function defaultInspectAsset(
 			})
 			const names: string[] = []
 			for (const person of depictedCharacters(
-				character,
+				withDrawnGuests(project, workId, character),
 				input.task.depicts?.characters,
 				input.task.promptSummary ?? '',
 			)) {

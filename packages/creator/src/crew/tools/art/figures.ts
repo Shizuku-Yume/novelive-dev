@@ -19,6 +19,32 @@ export function mentions(
 		.some((part) => part && text.includes(part))
 }
 
+/** 导演随手登记的配角没有设定条目，但立绘画过、定过稿：样子以立绘为准。 */
+export function withDrawnGuests(
+	project: DomainProject,
+	workId: string,
+	characters: readonly Character[],
+): Character[] {
+	const known = new Set(characters.map((c) => c.id))
+	const guests: Character[] = []
+	for (const asset of project.store.listAssets(workId, { kind: 'character' })) {
+		const id = asset.assetId.split('/')[0]
+		if (known.has(id) || asset.baseAssetId || !asset.currentContent) continue
+		known.add(id)
+		const { name, description } = asset.metadata ?? {}
+		guests.push({
+			id,
+			name: String(name ?? id),
+			aliases: [],
+			status: 'confirmed',
+			...(description
+				? { appearance: { description: String(description) } }
+				: {}),
+		})
+	}
+	return [...characters, ...guests]
+}
+
 /** 画面里有谁：导演列了名单就用名单，没列才按画面说明里的名字认。 */
 export function depictedCharacters(
 	characters: readonly Character[],
@@ -36,6 +62,16 @@ export const wornOutfit = (
 	metadata: Readonly<Record<string, unknown>> | undefined,
 	characterId: string,
 ) => (metadata?.outfits as Record<string, string> | undefined)?.[characterId]
+
+export const wornLooks = (
+	metadata: Readonly<Record<string, unknown>> | undefined,
+	characters: readonly Character[],
+) =>
+	characters.flatMap(({ id, name, costumes }) => {
+		const worn = wornOutfit(metadata, id)
+		const look = costumes?.find((x) => x.id === worn)?.description
+		return look ? [{ name, look }] : []
+	})
 
 /** 角色长什么样：已定稿的立绘优先，其次创作者给的参考，最后是原书插图里的原画。 */
 export async function designReference(

@@ -50,7 +50,13 @@ import { prepareLlmImage } from '../../../models'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
 import { artError } from './errors'
-import { depictedCharacters, designReference, wornOutfit } from './figures'
+import {
+	depictedCharacters,
+	designReference,
+	withDrawnGuests,
+	wornLooks,
+	wornOutfit,
+} from './figures'
 import {
 	defaultAssetFilePath,
 	manualPaintBase,
@@ -540,15 +546,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				? bible.location.find((item) => item.id === resolvedLocationId)
 				: undefined
 			// 事件图和主视觉给每个出场角色带一张自己的定稿或原画。
-			const depicted = character
-				? [character]
-				: params.kind === 'cg' || params.kind === 'main-visual'
+			const everyone =
+				params.kind === 'cg' || params.kind === 'main-visual'
 					? depictedCharacters(
-							bible.character,
+							withDrawnGuests(ctx.project, ctx.workId, bible.character),
 							existingAsset?.depicts?.characters,
 							[params.subject, params.pose, params.description].join('\n'),
 						)
 					: []
+			const depicted = everyone.length ? everyone : character ? [character] : []
 			const assembledRefs: ArtPaintReference[] = []
 			const limit = (await ctx.imageEngine.getReferenceLimit?.()) ?? Infinity
 			// 推断或指定的基准、用户选定的原候选与指定参考附件是必选参考，先占模型上限；
@@ -827,6 +833,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				},
 				references: assembledRefs,
 				characters: depicted,
+				worn:
+					params.kind === 'cg'
+						? wornLooks(existingAsset?.metadata, depicted)
+						: [],
 				characterDescriptionFallback: character
 					? buildAppearanceLock(character)
 					: undefined,

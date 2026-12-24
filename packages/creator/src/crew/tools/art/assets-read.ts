@@ -83,13 +83,15 @@ interface AssetsReadDetails {
 
 /** 换下来的图没有验收意见：它是以前用过的那张，随时能换回。 */
 function candidateNote({ state, inspectionSummary }: AssetCandidate) {
-	return state === 'pending'
-		? '待选'
-		: !inspectionSummary
-			? '以前用过'
-			: inspectionSummary.startsWith('用户放弃')
-				? '已放弃'
-				: `监修退回：${inspectionSummary}`
+	return state === 'adopted'
+		? '正在用'
+		: state === 'pending'
+			? '待选'
+			: !inspectionSummary
+				? '以前用过'
+				: inspectionSummary.startsWith('用户放弃')
+					? '已放弃'
+					: `监修退回：${inspectionSummary}`
 }
 
 export function createAssetsReadTool(ctx: ArtToolsContext) {
@@ -295,7 +297,6 @@ export function createAssetsReadTool(ctx: ArtToolsContext) {
 				if (params.action === 'list_candidates') {
 					const candidates = params.assetId
 						? listAssetCandidates(ctx.project, ctx.workId, params.assetId)
-								.filter((candidate) => candidate.state !== 'adopted')
 								.toReversed()
 								.slice(0, limit)
 						: ctx.project.store

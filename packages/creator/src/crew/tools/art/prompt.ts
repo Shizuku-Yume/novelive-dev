@@ -162,6 +162,10 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		const locked = buildAppearanceLock(character)
 		return locked ? [`${character.name}: ${locked}`] : []
 	})
+	for (const { name, look } of input.worn ?? [])
+		appearance.push(
+			`In this scene ${name} wears: ${look}. Garments, headwear and accessories mentioned elsewhere that are not part of this look belong to another time and are absent here.`,
+		)
 	// 外貌里常混着别的时期的穿戴（成佛前的石猴也写着金箍），要说清听谁的。
 	if (outfit && input.kind === 'character')
 		appearance.push(
@@ -174,7 +178,10 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 	const colors =
 		input.kind === 'character' || input.kind === 'cg'
 			? characters.flatMap((character) => {
-					const locked = buildColorLock(character, !outfit)
+					const locked = buildColorLock(
+						character,
+						!outfit && !input.worn?.some((w) => w.name === character.name),
+					)
 					return locked
 						? [
 								`${character.name}: ${locked}. These colors come from the description, not from the style references; in a monochrome style, show them as tones.`,

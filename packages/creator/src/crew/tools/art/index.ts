@@ -27,6 +27,7 @@ export {
 	depictedCharacters,
 	designReference,
 	mentions,
+	withDrawnGuests,
 	wornOutfit,
 } from './figures'
 export {

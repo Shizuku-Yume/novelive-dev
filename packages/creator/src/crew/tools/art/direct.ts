@@ -644,7 +644,7 @@ async function directScene(
 					arranged,
 				)
 				// 编号只写「某处/白天」，看不出画的是哪间房：把画面摆在场名旁边让导演核对。
-				const pictured = backgroundPictures(ctx, arranged)
+				const pictured = backgroundPictures(ctx, arranged, merged.newAssets)
 				if (pictured)
 					notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
 				if (index === 0 && opensBlack(placed))
@@ -804,6 +804,7 @@ async function directScene(
 function backgroundPictures(
 	{ project, workId }: ArtToolsContext,
 	{ lines }: Scene,
+	fresh: readonly { id: string; name?: string; description?: string }[],
 ) {
 	const ids = lines.flatMap((line) =>
 		line.type === 'action' && line.name === 'bg' ? String(line.args.asset) : [],
@@ -811,9 +812,11 @@ function backgroundPictures(
 	return [...new Set(ids)]
 		.flatMap((id) => {
 			const { name, description } =
-				project.store.getAsset(workId, id)?.metadata ?? {}
+				fresh.find((asset) => asset.id === id) ??
+				project.store.getAsset(workId, id)?.metadata ??
+				{}
 			return name
-				? `${name}${description ? `（${String(description).slice(0, 40)}）` : ''}`
+				? `${name}${description ? `（${String(description).slice(0, 90)}）` : ''}`
 				: []
 		})
 		.join('、')
