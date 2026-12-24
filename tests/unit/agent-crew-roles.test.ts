@@ -2645,7 +2645,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				status: 'drawn',
 				currentContent: { contentId: 'b'.repeat(64), path: scenePath },
 				depicts: { characters: ['lin', 'arno'] },
-				metadata: { characterId: 'lin', chapterId: CHAPTER_ID },
+				metadata: { characterId: 'lin', chapterId: CHAPTER_1 },
 			})
 			const duel = {
 				assetId: 'cg-duel',
