@@ -188,7 +188,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 					(characters[0]?.stature ?? 1) < 0.5
 						? 'Center the whole body of this small character, from the top of the head to the feet or tail; nothing is cut by any edge.'
 						: 'Center the character from the top of the head to above the knees, with the legs cut by the bottom edge above the knees.'
-				} ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
+				} The face and eyes are turned to the viewer and the body at most slightly to one side, so the same picture works on either side of the stage. ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
 			: input.kind === 'variant'
 				? `Keep everything else aligned to Image ${firstReference}: ${keep.join('；')}.`
 				: `Keep the subject in the central 4:3 safe area of the 16:9 canvas; extend only the surroundings to the left and right. The scene fills the canvas to every edge like a film frame; page borders, corner flowers, emblems and lettering on reference pages belong to the print layout and stay out.${input.kind === 'location' ? ' Show an empty scene without people.' : ''}`
