@@ -17,6 +17,8 @@ import {
 	chapterDisplayLabel,
 	createDisplayTextResolver,
 	getAssetCandidate,
+	listAssetCandidates,
+	workAssetLabel,
 } from '../../domain/assets'
 import { decisionRefFor, listItems } from '../../domain/items'
 import type { DomainProject } from '../../domain/project'
@@ -133,8 +135,12 @@ function lookup({ project, workId }: Context, args: Args) {
 					}
 				: undefined
 		const reason = resolve(item.reason)
+		const picture =
+			item.sourceKind === 'asset_failure' &&
+			workAssetLabel(project, workId, target.id)
 		const label = [
 			item.chapterId && chapterDisplayLabel(project, workId, item.chapterId),
+			picture && !reason.includes(picture) && picture,
 			readable(reason) ? reason : '待处理事项',
 		]
 			.filter(Boolean)
@@ -162,6 +168,17 @@ function lookup({ project, workId }: Context, args: Args) {
 		options.push(
 			`${label}：${value} itemId=${itemId}${proposalId ? ` proposalId=${proposalId}` : ''}`,
 			...shown,
+			...(item.sourceKind === 'interruption' || item.sourceKind === 'request'
+				? ['  创作者说继续时，用 workflow_control 的 resume 接上。']
+				: []),
+			...(picture
+				? listAssetCandidates(project, workId, target.id)
+						.filter((c) => c.state === 'pending')
+						.map(
+							(c) =>
+								`  有一张画好没验完的图 candidateId=${c.candidateId}：创作者看过认可就用 assets_adopt 换上；要监修再验就 resume。`,
+						)
+				: []),
 		)
 	}
 	const status = `查询时的制作状态：${WORK_STATUS_LABELS[work.status]}。`
