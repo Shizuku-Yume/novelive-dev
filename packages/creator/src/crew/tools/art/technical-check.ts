@@ -2,6 +2,7 @@ import sharp from 'sharp'
 import {
 	edgeContactCount,
 	fitToBase,
+	floatingCut,
 	followOutline,
 	hasCheckerboardBackground,
 	hasEnoughTransparency,
@@ -135,6 +136,18 @@ export async function runDeterministicImageChecks(
 				png,
 				usable: true,
 			}
+		const gap = options.base ? 0 : floatingCut(raster, frame.bottom)
+		if (gap)
+			png = await sharp(png)
+				.extract({
+					left: 0,
+					top: 0,
+					width: raster.width,
+					height: raster.height - gap,
+				})
+				.extend({ top: gap, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+				.png()
+				.toBuffer()
 	}
 
 	return {

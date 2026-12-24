@@ -808,6 +808,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				characterDescriptionFallback: character
 					? buildAppearanceLock(character)
 					: undefined,
+				outfit: character?.costumes?.find((c) => c.id === resolvedOutfitId)
+					?.description,
 				keep: params.keep,
 				retryNote: params.retryNote,
 				...(currentBytes ? { change: params.change } : {}),

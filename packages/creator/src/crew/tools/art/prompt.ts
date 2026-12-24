@@ -67,12 +67,16 @@ export function buildAppearanceLock(character: Character): string {
 	return [base, anchors].filter(Boolean).join(' ')
 }
 
-export function buildColorLock(character: Character): string {
+export function buildColorLock(
+	character: Character,
+	/** 有单独的造型时，衣服颜色听造型的。 */
+	withClothing = true,
+): string {
 	const color = character.appearance?.keyColors
 	if (!color) {
 		return ''
 	}
-	return [color.hair, color.eyes, color.clothing]
+	return [color.hair, color.eyes, ...(withClothing ? [color.clothing] : [])]
 		.filter((value) => value && !/未明确|未知|不明|未提及/.test(value))
 		.join(', ')
 }
@@ -81,6 +85,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 	const firstReference = input.firstReference ?? 1
 	const characters = input.characters ?? []
 	const keep = input.keep ?? []
+	const outfit = input.outfit?.trim()
 	const spriteLight = input.kind === 'character' || input.kind === 'expression'
 	const slotParts = [
 		stripNegativePhrasing(input.slots.subject),
@@ -118,7 +123,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		const cue =
 			stripNegativePhrasing(input.slots.expressionCue ?? '') ||
 			input.description
-		const preservation = [input.characterDescriptionFallback, ...keep]
+		const preservation = [outfit || input.characterDescriptionFallback, ...keep]
 			.filter(Boolean)
 			.join('；')
 		return [
@@ -157,10 +162,19 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		const locked = buildAppearanceLock(character)
 		return locked ? [`${character.name}: ${locked}`] : []
 	})
+	// 外貌里常混着别的时期的穿戴（成佛前的石猴也写着金箍），要说清听谁的。
+	if (outfit && input.kind === 'character')
+		appearance.push(
+			`This drawing shows one specific look: ${outfit}. It decides everything worn; garments, headwear and accessories mentioned elsewhere that are not part of this look belong to another time and are absent here. Face, hair, fur and build stay as described.`,
+		)
+	else if (identity && appearance.length)
+		appearance.push(
+			'Clothing and accessories follow each design reference wherever these words differ.',
+		)
 	const colors =
 		input.kind === 'character' || input.kind === 'cg'
 			? characters.flatMap((character) => {
-					const locked = buildColorLock(character)
+					const locked = buildColorLock(character, !outfit)
 					return locked
 						? [
 								`${character.name}: ${locked}. These colors come from the description, not from the style references; in a monochrome style, show them as tones.`,
@@ -194,7 +208,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			content,
 			...(input.kind === 'character' ? [ART_SPRITE_LIGHTING] : []),
 			feedback,
-			input.characterDescriptionFallback,
+			characters.length ? undefined : input.characterDescriptionFallback,
 			...appearance,
 			framing,
 		]

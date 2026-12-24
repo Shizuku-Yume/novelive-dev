@@ -59,6 +59,18 @@ export function measureOpaqueBounds({ data, width, height }: RasterPixels) {
 	return { left, right, top, bottom }
 }
 
+/** 腿被平着裁断却没画到底边时，离底边还差几行；带脚的全身像不算。 */
+export function floatingCut(raster: RasterPixels, bottom: number) {
+	const { data, width, height } = raster
+	const gap = height - 1 - bottom
+	if (gap <= 0) return 0
+	// 最后一行常是毛边，往上几行才是切口。
+	const row = Math.max(0, bottom - 3) * width
+	let cut = 0
+	for (let x = 0; x < width; x++) if (data[(row + x) * 4 + 3] >= 128) cut++
+	return cut > width * 0.15 ? gap : 0
+}
+
 /** 主体里半透明像素的占比。描边抗锯齿只有百分之几，抠坏的身体会成片透光。 */
 export function translucentRatio({ data }: RasterPixels) {
 	let subject = 0

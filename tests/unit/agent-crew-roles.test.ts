@@ -2355,6 +2355,17 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				],
 				characters: [character],
 			})
+			const lookOnly = compileArtPrompt({
+				kind: 'character',
+				description: '林晚睡衣',
+				style: '赛璐璐平涂',
+				slots: { subject: '银白短发少女', pose: '站姿', mood: '安静' },
+				references: [],
+				characters: [character],
+				outfit: '白色棉睡衣',
+			})
+			expect(lookOnly).toContain('one specific look: 白色棉睡衣')
+			expect(lookOnly).not.toContain('navy coat')
 			expect(compiled).toContain('Image 1 is a style reference only')
 			expect(compiled).toContain('silver-white hair, amber eyes, navy coat')
 			expect(compiled).toContain('Leave clear empty space above the head')

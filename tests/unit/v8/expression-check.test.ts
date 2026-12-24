@@ -59,3 +59,20 @@ it('表情以基准的轮廓为准：画外杂线清掉，稍微画小画偏放�
 		),
 	).toMatchObject({ ok: false, usable: true })
 })
+
+it('腿平切在半空的立绘落到底边；带脚的全身像原样保留', async () => {
+	const bottomGap = async (...boxes: [number, number, number, number][]) => {
+		const checked = await runDeterministicImageChecks(
+			await figure(...boxes),
+			size,
+			{ transparent: true },
+		)
+		if (!checked.ok) throw new Error(checked.issue)
+		const { info } = await sharp(checked.png).trim().toBuffer({
+			resolveWithObject: true,
+		})
+		return size.height + (info.trimOffsetTop ?? 0) - info.height
+	}
+	expect(await bottomGap([60, 40, 80, 230])).toBe(0)
+	expect(await bottomGap([60, 40, 80, 200], [90, 240, 20, 30])).toBe(30)
+})

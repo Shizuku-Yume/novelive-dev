@@ -11,6 +11,10 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Fixed
 
 - English TXT files import correctly: chapters numbered with Roman numerals or words are recognized, a title on the line below is included, tables of contents are not imported as chapters, and lines broken at a fixed width are joined back into paragraphs.
+- Portraits follow the outfit being drawn. Clothing from another point in the story, mentioned in the character's general description, no longer appears.
+- Portraits cut off at the legs are aligned to the bottom edge instead of floating.
+- Long books are read in batches, with progress shown in the studio. Production no longer stops because the model runs out of context.
+- The sidebar updates when a work is renamed, published, or gets its cover.
 - Expressions drawn slightly larger or smaller than the character's base image are realigned instead of being rejected.
 - A work no longer stays marked as needing attention after its missing images have been added.
 - The producer no longer draws a second key visual after the outline is approved.
@@ -27,6 +31,10 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 修复确认目录后制片重复绘制主视觉的问题。
 - 修复**进入故事**中快速推进对话时可能跳过自己回合的问题。
 - 修复**进入故事**中角色报过名字后，又变回最初称呼的问题。
+- 立绘按正在画的那套造型来画，外貌描述里提到的其他时期的穿戴不再混进来。
+- 腿部裁断的立绘会对齐到画面底边，不再悬空。
+- 长篇原文分批通读，制作台显示进度，不再因为模型上下文用尽而停下。
+- 作品改名、发布或有了封面后，侧栏会立即更新。
 
 ## [0.3.6] - 2026-12-24
 

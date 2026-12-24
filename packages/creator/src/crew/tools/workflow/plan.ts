@@ -120,7 +120,7 @@ export function createWorkflowReadPlanTool(
 					: steps
 							.map(
 								(step, index) =>
-									`${index + 1}. ${stepLabel(step)}（${roleDisplayName(step.role)}｜${step.enabled ? '启用' : '跳过'}｜${step.gate === 'manual' ? '需人工确认' : '自动推进'}）`,
+									`${index + 1}. ${stepLabel(step)}（${roleDisplayName(step.role)}｜${step.enabled ? '启用' : '跳过'}｜${step.gate === 'manual' ? '需人工确认' : '自动推进'}）${step.stepId === 'first_chapter_visual' ? '：先定主视觉，再定第一章主要角色的每套立绘' : ''}`,
 							)
 							.join('\n')
 
