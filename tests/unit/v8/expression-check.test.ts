@@ -76,3 +76,25 @@ it('腿平切在半空的立绘落到底边；带脚的全身像原样保留', a
 	expect(await bottomGap([60, 40, 80, 230])).toBe(0)
 	expect(await bottomGap([60, 40, 80, 200], [90, 240, 20, 30])).toBe(30)
 })
+
+it('画上去的棋盘格要退回，刀剑反光那样的细纹不算', async () => {
+	const board = async (cell: number) => {
+		const data = Buffer.alloc(size.width * size.height * 4)
+		for (let y = 0; y < size.height; y++)
+			for (let x = 0; x < 120; x++) {
+				const at = (y * size.width + x) * 4
+				const light = (Math.floor(x / cell) + Math.floor(y / cell)) % 2
+				data.fill(light ? 255 : 200, at, at + 3)
+				data[at + 3] = 255
+			}
+		const input = await sharp(data, { raw: { ...size, channels: 4 } })
+			.png()
+			.toBuffer()
+		const result = await runDeterministicImageChecks(input, size, {
+			transparent: true,
+		})
+		return result.ok ? '' : result.issue
+	}
+	expect(await board(12)).toContain('棋盘格')
+	expect(await board(4)).not.toContain('棋盘格')
+})

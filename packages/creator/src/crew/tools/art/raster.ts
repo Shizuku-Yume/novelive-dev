@@ -297,6 +297,7 @@ export function edgeContactCount(
 	return count
 }
 
+/** 假透明的棋盘格每格十几像素起；更细的黑白相间是刀剑、银饰的反光。 */
 export function hasCheckerboardBackground({
 	data,
 	width,
@@ -323,7 +324,7 @@ export function hasCheckerboardBackground({
 				}
 				if (
 					lengths.length === 6 &&
-					Math.min(...lengths) >= 3 &&
+					Math.min(...lengths) >= 8 &&
 					Math.max(...lengths) - Math.min(...lengths) <= 2
 				) {
 					return true
