@@ -1456,7 +1456,7 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 				</Pane>
 				{profile && split && hasAside && <Pane width={300}>{aside}</Pane>}
 				{tab === 'gallery' && art && (
-					<Pane width={300} contentClassName={s.main}>
+					<Pane width={300} contentClassName={`${s.main} ${s.pictureDetail}`}>
 						<h2>{artName(art)}</h2>
 						{art.cachePath && (
 							<ZoomTile
