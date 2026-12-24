@@ -8,7 +8,7 @@ Novelive：Electron 桌面应用（Windows/macOS/Linux）。创作者导入小�
 
 ## Commands
 
-环境前提：Node 24（24.22.3）、pnpm 12（12.21.0）、Electron 45.4.1（版本以 `package.json` 与锁文件为准；不上 vite 8、plugin-react 6 与 TypeScript 7）。
+环境前提：Node 24（24.22.3）、pnpm 12（12.21.0）、Electron 45.8.2（版本以 `package.json` 与锁文件为准；不上 vite 8、plugin-react 6 与 TypeScript 7）。
 
 Linux 需安装 `patchelf`（支持 `--rename-dynamic-symbols`）和 `binutils`。Playwright 用例会自开虚拟屏幕（`tests/headless-display.ts`），不要在桌面上开有头窗口。
 
