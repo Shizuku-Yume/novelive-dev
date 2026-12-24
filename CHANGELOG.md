@@ -6,6 +6,18 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ## [Unreleased]
 
+### English
+
+#### Changed
+
+- Updated Electron and other bundled components with their latest security fixes.
+
+### 简体中文
+
+#### 改进
+
+- 更新 Electron 等内置组件，包含最新的安全修复。
+
 ## [0.3.7] - 2026-12-24
 
 ### English

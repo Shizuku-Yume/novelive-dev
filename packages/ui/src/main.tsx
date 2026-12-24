@@ -206,7 +206,8 @@ if (root)
 		<StrictMode>
 			<ToastProvider>
 				<TextMenu />
-				<HashRouter>
+				{/* 换页立即生效；延后切换时，紧接着按的快捷键会落在旧页上。 */}
+				<HashRouter useTransitions={false}>
 					<App />
 				</HashRouter>
 			</ToastProvider>
