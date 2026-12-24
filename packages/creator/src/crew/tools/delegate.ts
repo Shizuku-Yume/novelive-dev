@@ -14,6 +14,13 @@ const parameters = obj({
 			task: str({ minLength: 1 }),
 			summary: str({ minLength: 1 }),
 			chapterId: opt(str({ minLength: 1 })),
+			chapterIds: opt(
+				arr(str({ minLength: 1 }), {
+					minItems: 1,
+					description:
+						'同一件事要逐章核读时填：每章各派一个子助手，task 只写一遍，不用逐章抄。',
+				}),
+			),
 		}),
 		{ minItems: 1 },
 	),
@@ -88,7 +95,7 @@ export function createDelegateTool(scope?: DelegateScope) {
 		name: 'crew_delegate',
 		label: '委派子助手',
 		description:
-			'将独立查阅任务一次交给同职务的只读子助手。tasks 每项必填 task（完整任务及范围）和 summary（给创作者看的简短中文概述），整章核读另填 chapterId。按输入顺序返回结论与出处，由你核对并写入。',
+			'将独立查阅任务一次交给同职务的只读子助手。tasks 每项必填 task（完整任务及范围）和 summary（给创作者看的简短中文概述），核读一章另填 chapterId，逐章核读多章填 chapterIds。按输入顺序返回结论与出处，由你核对并写入。',
 		parameters,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -99,7 +106,25 @@ export function createDelegateTool(scope?: DelegateScope) {
 				scope.project.store.getSession(scope.sessionId)?.status !== 'running'
 			)
 				throw new Error('当前会话不允许委派子助手。')
-			const requested = args.tasks.map((item) => {
+			const titles = new Map(
+				scope.project.store
+					.listChapters(
+						scope.project.store.getSession(scope.sessionId)?.workId ?? '',
+					)
+					.map((c) => [c.chapterId, c.title]),
+			)
+			const items = args.tasks.flatMap(({ chapterIds, ...item }) =>
+				chapterIds
+					? [...new Set(chapterIds)].map((chapterId) => ({
+							...item,
+							chapterId,
+							summary: sanitizeCardText(
+								`核读「${titles.get(chapterId) ?? chapterId}」`,
+							),
+						}))
+					: item,
+			)
+			const requested = items.map((item) => {
 				const task = item.task?.trim()
 				const summary = item.summary?.trim()
 				const chapterId = item.chapterId?.trim()
