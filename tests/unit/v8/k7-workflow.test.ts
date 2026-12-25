@@ -587,6 +587,47 @@ it('S18/S19 · C29 单章跳步及两个同职务检查依次读取真实成果�
 		}),
 	))
 
+it('一章的分镜出错不拖住后面的章，重试只补这一章', () => {
+	const broken = true
+	return replayScenario(
+		async (h, p) => {
+			await configure(h, p, [...off])
+			const direct = (
+				await h.call('workflow.get', { workId, chapterId })
+			).steps.find((s) => s.stepId === 'chapter_direct')
+			assert(direct)
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'chapter',
+				scopeId: chapterId,
+				steps: [
+					{
+						stepId: direct.stepId,
+						role: direct.role,
+						enabled: true,
+						gate: direct.gate,
+					},
+				],
+			})
+			const published = (id: string) =>
+				p.store.getChapter(workId, id)?.published
+			const queue = await start(h)
+			expect(queue.entries[0].state).toBe('needs_attention')
+			expect(p.store.getWork(workId)?.status).toBe('needs_attention')
+			expect([published(chapterId), published('ch-2')]).toEqual([false, true])
+		},
+		() => ({
+			offlineTurn(_n, raw) {
+				if (broken && lastText(raw).includes('舞台分镜调度'))
+					return new Response('{"error":{"message":"odd request"}}', {
+						status: 400,
+						headers: { 'content-type': 'application/json' },
+					})
+			},
+		}),
+	)
+})
+
 it('S19 自定义检查未明确给出结论则按本步重试，上限后不发布', () =>
 	replayScenario(async (h, p) => {
 		await configure(h, p, [...off, { ...first, maxRetries: 1 }])

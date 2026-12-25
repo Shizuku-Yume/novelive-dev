@@ -1,5 +1,6 @@
 import {
 	AgentRuntimeError,
+	classifyRuntimeError,
 	isAbortError,
 	type RecoveredSessionInfo,
 	type RoleSessionRuntime,
@@ -79,9 +80,10 @@ export function handleWorkRunFailure(input: {
 	if (isAbortError(error, signal)) {
 		return { status: 'paused', detail: '制作流程已中止。' }
 	}
+	console.error('Work run failed', { workId, error })
 	const detail = sanitizeUserFacingError(
 		error,
-		'制作流程执行过程中发生异常，请核对作品状态后重试。',
+		classifyRuntimeError(error).message,
 	)
 	if (project.store.getWork(workId)) {
 		project.store.updateWorkStatus(workId, 'needs_attention')

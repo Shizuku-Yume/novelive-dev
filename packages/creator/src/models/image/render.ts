@@ -445,8 +445,10 @@ function imageRequest(
 					if (replay.failure || budgetRefusal) throw error
 					const status = imageHttpStatus(error)
 					const failure = imageError(error, capability)
+					// 中转站背后有多个账号，一个没钱了，再发一次常常就换到别的账号。
 					const refused =
-						refusedImageStatus(status) && failure.code === 'network'
+						(refusedImageStatus(status) && failure.code === 'network') ||
+						(failure.code === 'insufficient_balance' && refusals < 2)
 					if (refused) {
 						options.onRefusal?.()
 						receipt?.({ imageCount: 0 })

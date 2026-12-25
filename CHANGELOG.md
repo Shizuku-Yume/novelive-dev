@@ -11,6 +11,12 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Fixed
 
 - When one model ran out of quota, production showed as running but did nothing for hours, even after switching models. It now stops right away, shows when the quota comes back, and continues as soon as you switch to another model.
+- When a provider dropped the connection partway through a long reply, production stopped with "unknown error". It now reconnects and carries on by itself.
+- Error messages now say what went wrong, including the provider's own words, instead of asking you to "check the delivery status".
+- If the visuals of one chapter fail, the other chapters still get made. Retrying only redoes that chapter.
+- When an image provider runs out of quota, the message says so and shows when it comes back, instead of blaming access permissions. Scripts and staging for later chapters keep going in the meantime.
+- Changing a model no longer throws away reviews and staging that are already finished.
+- Good expression images are no longer rejected and redrawn because of a slightly different outline or trousers cut out with the background. Missing parts are filled in from the base portrait.
 - Stopping production while images were being reviewed marked them as rejected, so they would be drawn again. They now stay in place and are reviewed when you continue.
 
 ### 简体中文
@@ -18,6 +24,12 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### 修复
 
 - 修复一个模型额度用完后，制作一直显示进行中却几小时没有动静、换了模型也没用的问题。现在会立刻停下并写明额度几点恢复，换一个模型就能接着做。
+- 修复供应商中途断开长回复时，制作直接停在「未知错误」的问题。现在会自动重连接着做。
+- 报错会写明到底出了什么事，并附上供应商的原话，不再让你去「核对交付状态」。
+- 一章的画面出错时，其他章照常制作；重试只补这一章。
+- 图片额度用完时，会写明是额度问题和大约几点恢复，不再误报成「没有调用权限」；等额度的时候，后面几章的剧本和分镜照常制作。
+- 更换模型后，已经审完的稿和排好的分镜不再作废重做。
+- 修复画得好好的表情图因为轮廓略有出入、或裤子连背景一起被抠掉而被退回重画的问题。缺的部分会用基准立绘补上。
 - 修复验收图片时停止制作，画好的图被记成「驳回」而要重画的问题。现在这些图会保留，继续制作时接着验收。
 
 ## [0.3.8] - 2026-12-25

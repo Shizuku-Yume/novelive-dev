@@ -357,15 +357,13 @@ export async function computeWorkflowStepHash(
 					maxRetries: stepSpec.maxRetries,
 					maxReviewRounds: stepSpec.maxReviewRounds,
 					batchingMode: stepSpec.batchingMode,
-					options: stepSpec.options ?? null,
+					// 换模型只影响后面的活，做完的不作废。
+					options: stepSpec.options
+						? { ...stepSpec.options, modelBinding: undefined }
+						: null,
 				}
 			: null,
 		rolePreference: roleSettings,
-		modelBinding:
-			stepSpec?.options?.modelBinding ??
-			prefs.memberModelOverrides?.[role] ??
-			baseCtx?.roleModelId ??
-			null,
 		workSettings: effective
 			? {
 					language: effective.language,

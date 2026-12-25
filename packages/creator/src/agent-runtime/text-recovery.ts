@@ -146,7 +146,15 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 			reason: 'error' | 'aborted',
 			error?: AgentRuntimeError,
 		) => {
-			if (error) hooks.failure(error)
+			if (error) {
+				hooks.failure(error)
+				console.warn('Text request failed', {
+					model: model.id,
+					code: error.code,
+					status: error.structured.statusCode,
+					message: error.message,
+				})
+			}
 			output.push({
 				type: 'error',
 				reason,

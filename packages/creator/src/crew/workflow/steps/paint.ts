@@ -793,6 +793,7 @@ export const paintStepExecutor: StepExecutor = {
 						haltOutcome: {
 							status: 'needs_attention',
 							detail,
+							chapterOnly: failurePolicy !== 'stop_and_wait',
 							...(alreadyBlocked
 								? { disposition: 'awaiting_assets' as const }
 								: {}),

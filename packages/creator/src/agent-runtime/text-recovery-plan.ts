@@ -13,6 +13,8 @@ const transient = new Set<RuntimeErrorCode>([
 	'request_timeout',
 	'service_unavailable',
 	'rate_limited',
+	// 认不出的错误多半是一时的，先自己重来，不急着停下。
+	'unknown',
 ])
 
 function correction(context: TranscriptContext, content: string) {

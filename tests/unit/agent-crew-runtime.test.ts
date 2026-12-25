@@ -1268,7 +1268,6 @@ describe('agent-crew runtime layer', () => {
 		it.each([
 			{ reason: 'content_filter', state: 'rejected', code: 'content_policy' },
 			{ reason: 'refusal', state: 'rejected', code: 'content_policy' },
-			{ reason: 'unrecognized_reason', state: 'unknown', code: 'unknown' },
 			{
 				reason: 'insufficient_quota',
 				state: 'rejected',

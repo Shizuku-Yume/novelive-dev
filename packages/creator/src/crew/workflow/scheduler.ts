@@ -1,9 +1,12 @@
 import { projectFiles } from '@novelive/format/model'
 import {
+	classifyRuntimeError,
+	isAbortError,
 	isContentPolicyMessage,
 	type RecoveredSessionInfo,
 	RoleSessionRuntime,
 	type RunRoleSessionResult,
+	type RuntimeErrorCode,
 } from '../../agent-runtime'
 import { executionReturn } from '../../domain/decisions'
 import {
@@ -121,6 +124,16 @@ function pausesBeforeNext(
 		'chapter_publish',
 	].some((stepId) => shouldPauseAfterStep(plan, stepId))
 }
+
+/** 换哪一章都一样会失败，只能先停下。 */
+const blocksEveryChapter = new Set<RuntimeErrorCode>([
+	'auth_failed',
+	'insufficient_balance',
+	'rate_limited',
+	'model_unsupported',
+	'network_error',
+	'service_unavailable',
+])
 
 export class CrewWorkflowScheduler {
 	readonly project: DomainProject
@@ -361,6 +374,7 @@ export class CrewWorkflowScheduler {
 
 		project.store.updateWorkStatus(workId, 'running')
 		let anyNeedsAttention = false
+		let unfinished = false
 		const problems: string[] = []
 		const stepCtx = this.createStepContext(project, runtime, task)
 		stepCtx.executionId = task?.executionId
@@ -548,17 +562,19 @@ export class CrewWorkflowScheduler {
 						) {
 							continue
 						}
-						const paintOutcome = await this.runChapterDirectPaintAndPublish(
+						const paintOutcome = await this.runChapterVisuals(
 							stepCtx,
 							workId,
 							chapter,
 							signal,
 						)
+						unfinished ||= Boolean(paintOutcome.unfinished)
 						if (paintOutcome.haltOutcome) {
 							return paintOutcome.haltOutcome
 						}
 						if (paintOutcome.needsAttention) {
 							anyNeedsAttention = true
+							if (paintOutcome.detail) problems.push(paintOutcome.detail)
 						}
 					}
 				}
@@ -622,12 +638,13 @@ export class CrewWorkflowScheduler {
 										),
 									}
 								: undefined
-						const paintOutcome = await this.runChapterDirectPaintAndPublish(
+						const paintOutcome = await this.runChapterVisuals(
 							stepCtx,
 							workId,
 							chapter,
 							signal,
 						)
+						unfinished ||= Boolean(paintOutcome.unfinished)
 						if (paintOutcome.haltOutcome) {
 							return paintOutcome.haltOutcome
 						}
@@ -653,7 +670,7 @@ export class CrewWorkflowScheduler {
 				return {
 					status: 'needs_attention',
 					detail,
-					disposition: 'awaiting_assets',
+					...(unfinished ? {} : { disposition: 'awaiting_assets' as const }),
 				}
 			}
 			this.emit({
@@ -818,6 +835,46 @@ export class CrewWorkflowScheduler {
 		}
 	}
 
+	/** 后面的章只需要这一章的剧本；画面出错就记下来，先做别的章。 */
+	private async runChapterVisuals(
+		ctx: StepExecutionContext,
+		workId: string,
+		chapter: ChapterRecord,
+		signal?: AbortSignal,
+	): ReturnType<CrewWorkflowScheduler['runChapterDirectPaintAndPublish']> {
+		try {
+			const outcome = await this.runChapterDirectPaintAndPublish(
+				ctx,
+				workId,
+				chapter,
+				signal,
+			)
+			const halt = outcome.haltOutcome
+			if (!halt?.chapterOnly) return outcome
+			ctx.project.store.updateWorkStatus(workId, 'running')
+			return {
+				needsAttention: true,
+				unfinished: halt.disposition !== 'awaiting_assets',
+				detail: halt.detail,
+			}
+		} catch (error) {
+			const { code, message } = classifyRuntimeError(error)
+			if (isAbortError(error, signal) || blocksEveryChapter.has(code))
+				throw error
+			console.error('Chapter visuals failed', { chapter, error })
+			ctx.project.store.updateChapterStatus(
+				workId,
+				chapter.chapterId,
+				'needs_attention',
+			)
+			return {
+				needsAttention: true,
+				unfinished: true,
+				detail: `「${chapter.title}」的画面没做完：${message}`,
+			}
+		}
+	}
+
 	private async runChapterDirectPaintAndPublish(
 		ctx: StepExecutionContext,
 		workId: string,
@@ -828,6 +885,7 @@ export class CrewWorkflowScheduler {
 		haltOutcome?: WorkRunOutcome
 		needsAttention: boolean
 		detail?: string
+		unfinished?: boolean
 	}> {
 		let chapterNeedsAttention = false
 

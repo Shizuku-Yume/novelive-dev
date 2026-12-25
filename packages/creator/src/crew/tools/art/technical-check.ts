@@ -1,5 +1,6 @@
 import sharp from 'sharp'
 import {
+	baseCoverage,
 	edgeContactCount,
 	fitToBase,
 	floatingCut,
@@ -7,12 +8,13 @@ import {
 	hasCheckerboardBackground,
 	hasEnoughTransparency,
 	MAX_EDGE_CONTACT_RATIO,
-	MIN_BASE_OVERLAP,
+	MIN_BASE_COVER,
+	MIN_INSIDE_BASE,
 	measureOpaqueBounds,
 	readRgbaPixels,
 	registerToBase,
 	translucentRatio,
-	USABLE_BASE_OVERLAP,
+	USABLE_INSIDE_BASE,
 } from './raster'
 import type { ArtTechnicalCheckResult } from './types'
 
@@ -80,10 +82,17 @@ export async function runDeterministicImageChecks(
 		if (options.base) {
 			const base = await readRgbaPixels(options.base)
 			const fit = fitToBase(raster, base)
-			const close = fit.overlap >= MIN_BASE_OVERLAP
+			const placed = registerToBase(raster, base, fit)
+			const { inside, cover } = baseCoverage(placed, base)
+			// 连大小都变了还缺一大块，就不是被抠掉，是另画了一张。
+			const resized = Math.abs(fit.scale - 1) > 0.05
+			const near =
+				inside >= USABLE_INSIDE_BASE &&
+				cover >= (resized ? 0.9 : MIN_BASE_COVER)
+			const close = near && inside >= MIN_INSIDE_BASE
 			// 差得多说明换了姿势；只差一点的（多是毛茸茸的动物）放回原位，不硬裁轮廓。
-			if (close || fit.overlap >= USABLE_BASE_OVERLAP) {
-				raster = registerToBase(raster, base, fit)
+			if (near) {
+				raster = placed
 				if (close) followOutline(raster, base)
 				const { width, height } = raster
 				png = await sharp(raster.data, { raw: { width, height, channels: 4 } })
@@ -95,7 +104,7 @@ export async function runDeterministicImageChecks(
 					ok: false,
 					issue: '人物的姿势或轮廓和基准图对不上，请保持原样只改表情。',
 					png,
-					usable: fit.overlap >= USABLE_BASE_OVERLAP,
+					usable: near,
 				}
 		}
 		const frame = measureOpaqueBounds(raster)

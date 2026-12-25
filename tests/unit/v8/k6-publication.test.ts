@@ -759,16 +759,12 @@ it('S36 / B11：两次实际改稿期间旧链保持冻结输入；落后的交�
 			await expect
 				.poll(() => p.store.getChapter(workId, chapterId)?.revision)
 				.toBe(4)
-			// 这一章还有中断的制作没续完：改稿等它一起交付，不先换掉当前可玩的版本。
-			expect((await viewer.player()).publication?.publicationId).toBe(latest)
-			const switched = await publishChapter(p, ref, 'production', 4)
-			expect(switched.changed).toBe(true)
-			expect(switched.publication.publicationId).not.toBe(latest)
-			expect(switched.publication.chapterRevision).toBe(4)
+			// 旧稿的绘制已经作废，这一章没有别的活在等：改稿马上能玩到。
+			await expect
+				.poll(async () => (await viewer.player()).publication?.chapterRevision)
+				.toBe(4)
 			const afterSwitch = await viewer.player()
-			expect(afterSwitch.publication?.publicationId).toBe(
-				switched.publication.publicationId,
-			)
+			expect(afterSwitch.publication?.publicationId).not.toBe(latest)
 			expect(afterSwitch.script).toContain('桥下水声渐缓。')
 			compile(afterSwitch)
 		},

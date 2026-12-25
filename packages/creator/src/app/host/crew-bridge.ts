@@ -426,7 +426,7 @@ export function createCrewToolContextFactory(deps: {
 							code: 'network_error',
 							title: '图片请求未完成交付',
 							message: error.message,
-							suggestion: '请先核对这一次请求是否已经交付。',
+							suggestion: '已保留此前的成果，点重试会重新画这一张。',
 							actions: ['none'],
 							retryable: false,
 						})
@@ -532,10 +532,6 @@ export function createCrewToolContextFactory(deps: {
 					throw { code: 'invalid_config', message: '配置不可读。' }
 				return current.production.roleSettings
 			},
-			roleModelId: JSON.stringify([
-				cfg.production.roleModels?.[ctx.role],
-				cfg.assignments,
-			]),
 			creationDefaults: cfg.creationDefaults,
 			workflowPresets: cfg.workflowPresets,
 			onPreferenceChange: deps.onPreferenceChange,

@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import type { MaskedConfig } from '../../config'
 import type { CommandError } from '../../contract'
+import { providerWords } from '../../infra/provider-words'
 import { recoveryTime, retryAfterMs } from '../../infra/retry-after'
 import { NO_CHANNEL } from '../no-channel'
 
@@ -76,6 +77,9 @@ export function imageError(
 	if (error instanceof OpenAI.APIError) {
 		const code = error.code ?? ''
 		const detail = `${code} ${error.message}`
+		const recovery = recoveryTime(retryAfterMs(error.headers))
+		const words = providerWords([error.message.replace(/^\d{3}\s*/, '')])
+		const said = words ? `原话：${words}。` : ''
 		if (
 			/content[_ -]?(?:policy|filter)|moderation|SensitiveContentDetected|RiskDetection|safety|sensitive|审核|敏感/i.test(
 				detail,
@@ -84,6 +88,19 @@ export function imageError(
 			return {
 				code: 'moderation',
 				message: `${labels[capability]}被内容审核拒绝。`,
+			}
+		// 有的中转站用 403 报余额不足，要先认出来，不能当成没有权限。
+		if (
+			error.status === 402 ||
+			/insufficient[_ -]?(?:balance|quota|funds|credits?)|exceeded your current quota|billing[_ -]?hard[_ -]?limit|余额不足|额度不足/i.test(
+				detail,
+			)
+		)
+			return {
+				code: 'insufficient_balance',
+				message: recovery
+					? `图片额度用完了，约 ${recovery} 恢复。到时重试，或换一个图片模型接着画。`
+					: '图片服务拒绝请求：余额或额度不足，请检查供应方账户。',
 			}
 		if (
 			error.status === 401 ||
@@ -95,17 +112,7 @@ export function imageError(
 				message:
 					error.status !== 403
 						? '生图密钥无效，请检查图片模型设置。'
-						: '图片服务拒绝访问，请检查模型调用权限。',
-			}
-		if (
-			error.status === 402 ||
-			/insufficient[_ -]?(?:balance|quota|funds|credits?)|exceeded your current quota|billing[_ -]?hard[_ -]?limit|余额不足|额度不足/i.test(
-				detail,
-			)
-		)
-			return {
-				code: 'insufficient_balance',
-				message: '图片服务拒绝请求：余额或额度不足，请检查供应方账户。',
+						: `图片服务拒绝访问，请检查模型调用权限。${said}`,
 			}
 		if (code === 'invalid_image' || code === 'invalid_image_format')
 			return {
@@ -133,7 +140,6 @@ export function imageError(
 				message: '图片接口或模型不存在，请检查地址和模型名。',
 			}
 		if (error.status === 429 || /rate.?limit/i.test(detail)) {
-			const recovery = recoveryTime(retryAfterMs(error.headers))
 			return {
 				code: 'network',
 				message: recovery
@@ -170,12 +176,12 @@ export function imageError(
 		)
 			return {
 				code: 'network',
-				message: '图片服务未返回成功响应。',
+				message: `图片服务出错了。${said}`,
 			}
 		if (error.status === 400)
 			return {
 				code: 'invalid_config',
-				message: '图片请求参数无效，请检查配置。',
+				message: `图片服务不接受这次请求。${said}`,
 			}
 	}
 	return {
