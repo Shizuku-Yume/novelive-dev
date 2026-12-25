@@ -1,4 +1,4 @@
-import { sanitizeUserFacingError } from '../../../agent-runtime'
+import { isAbortError, sanitizeUserFacingError } from '../../../agent-runtime'
 import {
 	assetInputChanged,
 	attemptForTask,
@@ -39,7 +39,7 @@ import {
 	isStepEnabled,
 } from '../plan'
 import type { WorkRunOutcome } from '../queue'
-import { isAbortError } from '../recovery'
+import { createAbortedRuntimeError } from '../recovery'
 import { assetBrief, distinctLook, mainVisualBrief } from './brief'
 import {
 	assetRecordToPoolTask,
@@ -78,7 +78,7 @@ export async function defaultPaintAsset(
 ): Promise<AssetPoolPaintOutcome> {
 	const { project, runtime } = ctx
 	if (input.signal?.aborted) {
-		return { ok: false, errorMessage: '资产绘制已取消。' }
+		throw createAbortedRuntimeError()
 	}
 
 	const isVariant =
@@ -170,7 +170,7 @@ export async function defaultPaintAsset(
 		})
 
 		if (input.signal?.aborted) {
-			return { ok: false, errorMessage: '资产绘制已取消。' }
+			throw createAbortedRuntimeError()
 		}
 
 		// Inspect newly created session entries for art_paint tool results
@@ -293,7 +293,7 @@ export async function defaultPaintAsset(
 		}
 	} catch (error) {
 		if (isAbortError(error, input.signal)) {
-			return { ok: false, errorMessage: '资产绘制已取消。' }
+			throw createAbortedRuntimeError()
 		}
 		if (turnNeedsReconciliation()) {
 			return {

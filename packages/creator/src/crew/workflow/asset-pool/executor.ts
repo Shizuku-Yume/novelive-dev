@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { UiCard } from '../../../agent-runtime'
+import { isAbortError, type UiCard } from '../../../agent-runtime'
 import {
 	assetCandidateDisplayLabel,
 	flaggedInspection,
@@ -241,7 +241,8 @@ export async function executeImage(
 						}),
 				)
 			} catch (error) {
-				if (signal?.aborted) {
+				// 画师或监修被叫停，不算这张图没通过。
+				if (isAbortError(error, signal)) {
 					return {
 						assetId: task.assetId,
 						kind: task.kind,
@@ -477,7 +478,7 @@ export async function executeImage(
 						signal,
 					})
 				} catch (error) {
-					if (signal?.aborted) {
+					if (isAbortError(error, signal)) {
 						return {
 							assetId: task.assetId,
 							kind: task.kind,

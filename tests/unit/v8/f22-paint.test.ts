@@ -7,6 +7,7 @@ import {
 	ConcurrentAssetPool,
 } from '../../../packages/creator/src/crew'
 import { createArtPaintTool } from '../../../packages/creator/src/crew/tools/art/paint'
+import { createAbortedRuntimeError } from '../../../packages/creator/src/crew/workflow/recovery'
 import {
 	getAssetCandidate,
 	listAssetCandidates,
@@ -471,6 +472,60 @@ it('F22：手动与生产争用同一个槽；批内重复、跨批重复和手�
 		expect(listAssetCandidates(project, workId, 'cg-moon')).toMatchObject([
 			{ state: 'pending' },
 		])
+	})
+})
+
+it('验收途中叫停监修：画好的图留着待验收，不记成驳回，也不重画', async () => {
+	await replayScenario(async (_h, project, _, mode) => {
+		const task = { assetId: 'cg-shore', kind: 'cg' as const, chapterId }
+		pending(project, task.assetId)
+		const { imageEngine, requests } = artTransport(project, mode, () => 'draw')
+		const batch = await new ConcurrentAssetPool(1).runBatch([task], {
+			project,
+			workId,
+			maxRetries: 1,
+			paintAsset: async ({ painterSession, signal }) => {
+				const result = await createArtPaintTool({
+					project,
+					workId,
+					volumeId,
+					imageEngine,
+					role: 'painter',
+					sessionId: painterSession.sessionId,
+				}).execute(
+					'pipeline',
+					{
+						assetId: task.assetId,
+						kind: 'cg',
+						subject: '河岸',
+						pose: '静止',
+						mood: '平静',
+					},
+					signal,
+				)
+				const id = result.details?.versionId
+				const candidate = id && getAssetCandidate(project, id)
+				assert(candidate)
+				return {
+					ok: true,
+					versionId: candidate.candidateId,
+					filePath: candidate.filePath,
+				}
+			},
+			inspectAsset: async () => {
+				throw createAbortedRuntimeError()
+			},
+		})
+		expect(batch.orderedResults).toMatchObject([
+			{ status: 'needs_attention', attempts: 1 },
+		])
+		expect(requests).toHaveLength(1)
+		expect(listAssetCandidates(project, workId, task.assetId)).toMatchObject([
+			{ state: 'pending' },
+		])
+		expect(
+			project.database.prepare('SELECT status FROM asset_attempt').all(),
+		).toEqual([{ status: 'interrupted' }])
 	})
 })
 

@@ -16,6 +16,7 @@ export {
 export {
 	AgentRuntimeError,
 	classifyRuntimeError,
+	isAbortError,
 	isContentPolicyMessage,
 	type RuntimeErrorAction,
 	type RuntimeErrorCode,

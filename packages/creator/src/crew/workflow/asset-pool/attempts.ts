@@ -309,7 +309,7 @@ export async function executeAssetTask(
 			error: '依据已变更，保留候选。',
 		})
 	} else {
-		const interrupted = controller.signal.aborted || signal.aborted
+		const interrupted = signal.aborted || result.status === 'aborted'
 		const uncertain =
 			unknown ||
 			Boolean(
@@ -327,7 +327,7 @@ export async function executeAssetTask(
 				(interrupted ? '已单独中止这张图。' : '未获得可用画面。'),
 			uncertain ? 'unknown' : interrupted ? 'interrupted' : 'failed',
 		)
-		if (controller.signal.aborted)
+		if (interrupted)
 			result = {
 				...result,
 				status: 'needs_attention',

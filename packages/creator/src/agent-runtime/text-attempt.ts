@@ -7,6 +7,7 @@ import type {
 	Usage,
 } from '@earendil-works/pi-ai'
 import type { ActiveModelRequest } from '../domain/execution'
+import { retryAfterMs } from '../infra/retry-after'
 import { isResponsesTerminal, object, validTokenCount } from '../infra/usage'
 import type { UsageReceipt } from '../usage'
 import {
@@ -101,16 +102,6 @@ function observeSseErrors(
 		status: response.status,
 		headers: response.headers,
 	})
-}
-
-function retryAfterMs(response: Response) {
-	const value = response.headers.get('retry-after')
-	if (!value) return 0
-	const seconds = Number(value)
-	const delay = Number.isFinite(seconds)
-		? seconds * 1000
-		: Date.parse(value) - Date.now()
-	return Number.isFinite(delay) ? Math.max(0, delay) : 0
 }
 
 function completeTextReply(message: AssistantMessage) {
@@ -218,7 +209,7 @@ export async function sendAttempt(
 			})
 			if (!response.ok) {
 				status = response.status
-				retryDelay = retryAfterMs(response)
+				retryDelay = retryAfterMs(response.headers)
 				if (status >= 400 && status < 500 && status !== 408) request?.reject()
 			}
 			if (

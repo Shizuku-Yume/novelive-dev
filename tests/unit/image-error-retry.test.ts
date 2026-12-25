@@ -294,3 +294,22 @@ it('keeps resending through gateway failures within the retry setting', async ()
 		vi.useRealTimers()
 	}
 })
+
+it('does not hold a drawing for hours when the image quota is spent', async () => {
+	const fetch = vi.fn(async () =>
+		Response.json(
+			{ error: { message: 'usage limit reached' } },
+			{ status: 429, headers: { 'retry-after': '10087' } },
+		),
+	)
+	const render = imageRenderer(base, {
+		requestKey: 'spent',
+		confirmedTransientRetries: 4,
+		onRefusedRetry: () => 'next',
+		replay: { fetch },
+	})
+	await expect(render('draw once', [], size, false)).resolves.toMatchObject({
+		error: { message: expect.stringMatching(/等到 .*\d{2}:\d{2} 再用/u) },
+	})
+	expect(fetch).toHaveBeenCalledOnce()
+})

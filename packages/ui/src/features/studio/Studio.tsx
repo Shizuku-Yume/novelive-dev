@@ -704,6 +704,9 @@ function BoardPage({
 								>
 									{lostImages || halted.length
 										? [
+												// 因报错停下时先说原因，再说会接着做。
+												queued?.state === 'needs_attention' &&
+													display(queued.reason),
 												halted.length &&
 													(errors
 														? t('{{chapters}}停在半路，重试会接着做。', {

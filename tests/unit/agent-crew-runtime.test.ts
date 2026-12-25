@@ -1227,6 +1227,44 @@ describe('agent-crew runtime layer', () => {
 			},
 		)
 
+		it('reports a long quota wait at once and lets another model on the same connection run', async () => {
+			const { project } = await createProject('text-quota')
+			const session = createSession(project, 'archivist')
+			const runtime = new RoleSessionRuntime({ project })
+			const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+				const body = (await new Request(input, init).json()) as {
+					model: string
+				}
+				return body.model === 'spent'
+					? Response.json(
+							{ error: { code: 'usage_limit_reached' } },
+							{ status: 429, headers: { 'retry-after': '10087' } },
+						)
+					: textSse('读完了。')
+			})
+			const run = (id: string) =>
+				runtime.runSession({
+					sessionId: session.sessionId,
+					model: makeModel(id),
+					apiKey: 'fixture',
+					systemPrompt: '资料员。',
+					tools: [],
+					prompt: '核读。',
+					fetch,
+				})
+			await expect(run('spent')).rejects.toMatchObject({
+				code: 'rate_limited',
+				structured: {
+					title: '这个模型的额度用完了',
+					message: expect.stringMatching(/等到 .*\d{2}:\d{2} 再用/u),
+					actions: ['retry', 'switch_model'],
+				},
+			})
+			await run('other')
+			await expect(run('spent')).rejects.toMatchObject({ code: 'rate_limited' })
+			expect(fetch).toHaveBeenCalledTimes(3)
+		})
+
 		it.each([
 			{ reason: 'content_filter', state: 'rejected', code: 'content_policy' },
 			{ reason: 'refusal', state: 'rejected', code: 'content_policy' },

@@ -6,7 +6,7 @@ import {
 	setChapterPriority,
 	stopIntent,
 } from '../../domain/execution'
-import { DomainProjectError } from '../../domain/project'
+import { type DomainProject, DomainProjectError } from '../../domain/project'
 import { requestFailedRetries } from './assets'
 import { toCrewQueueSnapshotDto } from './dto'
 import { readPreflight, requireProductionReady } from './preflight'
@@ -66,12 +66,23 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				const existingRuntime = ctx.runtimes.get(workId)
 				const activeRuns = existingRuntime?.registry.listActive(workId) ?? []
 				const stop = (async () => {
-					const project = await ctx.openProjectForWork(workId)
-					stopIntent(project, workId, reason)
+					let halted: Promise<boolean>
+					let project: DomainProject
+					try {
+						project = await ctx.openProjectForWork(workId)
+						stopIntent(project, workId, reason)
+						// 先停制作流程，再停各成员：流程要知道是整部停下，不是某一步没做成。
+						halted = ctx
+							.ensureScheduler(workId, project)
+							.hardStopWork(workId, reason)
+					} finally {
+						for (const turn of turns) turn.controller.abort()
+						existingRuntime?.abortWork(workId)
+					}
 					const scheduler = ctx.ensureScheduler(workId, project)
 					const runtime = ctx.getRoleRuntime(workId, project)
 					const [stoppedQueue] = await Promise.all([
-						scheduler.hardStopWork(workId, reason),
+						halted,
 						Promise.allSettled([
 							...turns.map((turn) => turn.settled),
 							...activeRuns.map((entry) => entry.runPromise),
@@ -92,8 +103,6 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					} satisfies CommandOutput<'crew.stop'>
 				})()
 				ctx.workStops.set(workId, stop)
-				for (const turn of turns) turn.controller.abort()
-				existingRuntime?.abortWork(workId)
 				try {
 					return await stop
 				} finally {

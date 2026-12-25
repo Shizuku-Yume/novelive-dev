@@ -1,5 +1,6 @@
 import {
 	AgentRuntimeError,
+	isAbortError,
 	type RecoveredSessionInfo,
 	type RoleSessionRuntime,
 	sanitizeUserFacingError,
@@ -7,13 +8,6 @@ import {
 import type { DomainProject, SessionRecord } from '../../domain/project'
 import type { ProductionSlotQueue, WorkRunOutcome } from './queue'
 import type { SchedulerEvent } from './steps/types'
-
-export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
-	return Boolean(
-		signal?.aborted ||
-			(error instanceof AgentRuntimeError && error.code === 'aborted'),
-	)
-}
 
 export function createAbortedRuntimeError(): AgentRuntimeError {
 	return new AgentRuntimeError({

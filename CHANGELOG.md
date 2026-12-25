@@ -4,6 +4,22 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 每个新版本先列出英文说明，再列出简体中文说明。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### English
+
+#### Fixed
+
+- When one model ran out of quota, production showed as running but did nothing for hours, even after switching models. It now stops right away, shows when the quota comes back, and continues as soon as you switch to another model.
+- Stopping production while images were being reviewed marked them as rejected, so they would be drawn again. They now stay in place and are reviewed when you continue.
+
+### 简体中文
+
+#### 修复
+
+- 修复一个模型额度用完后，制作一直显示进行中却几小时没有动静、换了模型也没用的问题。现在会立刻停下并写明额度几点恢复，换一个模型就能接着做。
+- 修复验收图片时停止制作，画好的图被记成「驳回」而要重画的问题。现在这些图会保留，继续制作时接着验收。
+
 ## [0.3.8] - 2026-12-25
 
 ### English

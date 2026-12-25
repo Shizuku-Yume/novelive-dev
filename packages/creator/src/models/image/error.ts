@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import type { MaskedConfig } from '../../config'
 import type { CommandError } from '../../contract'
+import { recoveryTime, retryAfterMs } from '../../infra/retry-after'
 import { NO_CHANNEL } from '../no-channel'
 
 export type ImageConfig = Omit<
@@ -131,8 +132,15 @@ export function imageError(
 				code: 'not_found',
 				message: '图片接口或模型不存在，请检查地址和模型名。',
 			}
-		if (error.status === 429 || /rate.?limit/i.test(detail))
-			return { code: 'network', message: '图片服务限流，未受理本次绘制。' }
+		if (error.status === 429 || /rate.?limit/i.test(detail)) {
+			const recovery = recoveryTime(retryAfterMs(error.headers))
+			return {
+				code: 'network',
+				message: recovery
+					? `图片模型的额度用完了，供应商要求等到 ${recovery} 再用。换一个图片模型就能接着画。`
+					: '图片服务限流，未受理本次绘制。',
+			}
+		}
 		if (error.status === 503 && NO_CHANNEL.test(detail))
 			return {
 				code: 'network',

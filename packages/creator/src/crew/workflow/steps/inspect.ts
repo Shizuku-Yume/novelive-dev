@@ -1,5 +1,5 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
-import { sanitizeUserFacingError } from '../../../agent-runtime'
+import { isAbortError, sanitizeUserFacingError } from '../../../agent-runtime'
 import {
 	getAssetCandidate,
 	listAssetCandidates,
@@ -26,7 +26,7 @@ import {
 	isStepEnabled,
 } from '../plan'
 import type { WorkRunOutcome } from '../queue'
-import { isAbortError } from '../recovery'
+import { createAbortedRuntimeError } from '../recovery'
 import { assetBrief, mainVisualBrief } from './brief'
 import {
 	checkStepGate,
@@ -55,7 +55,7 @@ export async function defaultInspectAsset(
 ): Promise<AssetPoolInspectVerdict> {
 	const { project, runtime } = ctx
 	if (input.signal?.aborted) {
-		return { approved: false, feedback: '美术验收已取消。' }
+		throw createAbortedRuntimeError()
 	}
 
 	const expression =
@@ -182,7 +182,7 @@ export async function defaultInspectAsset(
 		})
 
 		if (input.signal?.aborted) {
-			return { approved: false, feedback: '美术验收已取消。' }
+			throw createAbortedRuntimeError()
 		}
 
 		const newEntries = project.store
@@ -244,7 +244,7 @@ export async function defaultInspectAsset(
 		}
 	} catch (error) {
 		if (isAbortError(error, input.signal)) {
-			return { approved: false, feedback: '美术验收已取消。' }
+			throw createAbortedRuntimeError()
 		}
 		if (turnNeedsReconciliation()) {
 			return {

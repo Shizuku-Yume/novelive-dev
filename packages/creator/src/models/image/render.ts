@@ -7,6 +7,7 @@ import {
 import OpenAI, { type APIPromise, toFile } from 'openai'
 import type { ImagesResponse } from 'openai/resources/images.mjs'
 import type { CommandError } from '../../contract'
+import { recoveryTime, retryAfterMs } from '../../infra/retry-after'
 import {
 	beginContextUsage,
 	SpendBudgetError,
@@ -458,15 +459,19 @@ function imageRequest(
 						(stage === 'response'
 							? !resent || !(error instanceof EmptyImageResponse)
 							: failure.code === 'network' && temporaryImageFailure(error))
-					if (retries > 0 && (refused || uncertain)) {
+					const retryAfter =
+						refused && error instanceof OpenAI.APIError
+							? retryAfterMs(error.headers)
+							: 0
+					if (
+						retries > 0 &&
+						(refused || uncertain) &&
+						!recoveryTime(retryAfter)
+					) {
 						retries--
-						const retryAfter =
-							refused && error instanceof OpenAI.APIError
-								? Number(error.headers?.get('retry-after'))
-								: 0
 						await delay(
-							retryAfter > 0 && Number.isFinite(retryAfter)
-								? retryAfter * 1000
+							retryAfter > 0
+								? retryAfter
 								: refused || resent
 									? // 限流和故障多按分钟计，没给等待时间时逐次拉长。
 										5000 * 3 ** refusals++
