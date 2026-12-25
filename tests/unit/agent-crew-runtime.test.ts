@@ -1227,6 +1227,54 @@ describe('agent-crew runtime layer', () => {
 			},
 		)
 
+		it.each([
+			{
+				name: '回复途中被对方掐断',
+				fail: () =>
+					new Response(
+						new ReadableStream({
+							start: (stream) => stream.error(new TypeError('terminated')),
+						}),
+						{ headers: { 'content-type': 'text/event-stream' } },
+					),
+				code: 'network_error',
+				message: /连接就断了/u,
+			},
+			{
+				name: '没见过的错误',
+				fail: () =>
+					new Response(
+						`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'odd_reason sk-abc123' }] })}\n\ndata: [DONE]\n\n`,
+						{ headers: { 'content-type': 'text/event-stream' } },
+					),
+				code: 'unknown',
+				message: /原话：(?!.*abc123).*odd reason/u,
+			},
+		])(
+			'$name时自动重来，一直不行就写明原因',
+			async ({ fail, code, message }) => {
+				const { project } = await createProject('text-cut')
+				const runtime = new RoleSessionRuntime({ project })
+				const run = (fetch: typeof globalThis.fetch) =>
+					runtime.runSession({
+						sessionId: createSession(project, 'archivist').sessionId,
+						model: makeModel(),
+						apiKey: 'fixture',
+						systemPrompt: '资料员。',
+						tools: [],
+						prompt: '核读。',
+						fetch,
+					})
+				let sent = 0
+				await run(async () => (sent++ ? textSse('读完了。') : fail()))
+				expect(sent).toBe(2)
+				await expect(run(async () => fail())).rejects.toMatchObject({
+					code,
+					structured: { message: expect.stringMatching(message) },
+				})
+			},
+		)
+
 		it('reports a long quota wait at once and lets another model on the same connection run', async () => {
 			const { project } = await createProject('text-quota')
 			const session = createSession(project, 'archivist')

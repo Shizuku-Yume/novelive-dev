@@ -51,10 +51,27 @@ it('表情以基准的轮廓为准：画外杂线清掉，稍微画小画偏放�
 		issue: expect.stringContaining('对不上'),
 		usable: false,
 	})
+	// 裤子连背景一起被抠掉：用基准补回来，不重画。
+	const legless = await check(
+		await figure(
+			[60, 40, 80, 60],
+			[30, 100, 140, 120],
+			[30, 220, 30, 80],
+			[140, 220, 30, 80],
+		),
+		person,
+	)
+	if (!legless.ok) throw new Error(legless.issue)
+	expect(await alpha(legless.png)).toBe(await alpha(person))
 	// 轮廓鼓出来一圈：先要求重画，次数用完还能用。
 	expect(
 		await check(
-			await figure([60, 40, 80, 60], [30, 100, 140, 200], [170, 180, 28, 120]),
+			await figure(
+				[60, 40, 80, 60],
+				[30, 100, 140, 200],
+				[0, 40, 60, 40],
+				[140, 40, 60, 40],
+			),
 			person,
 		),
 	).toMatchObject({ ok: false, usable: true })

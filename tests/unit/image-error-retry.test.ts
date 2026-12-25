@@ -313,3 +313,26 @@ it('does not hold a drawing for hours when the image quota is spent', async () =
 	})
 	expect(fetch).toHaveBeenCalledOnce()
 })
+
+it('says when a spent image quota comes back even if the relay answers 403 or 503', async () => {
+	for (const status of [403, 503]) {
+		const fetch = vi.fn(async () =>
+			Response.json(
+				{ error: { message: 'insufficient balance', type: 'billing_error' } },
+				{ status, headers: { 'retry-after': '1166' } },
+			),
+		)
+		const render = imageRenderer(base, {
+			requestKey: 'spent',
+			confirmedTransientRetries: 4,
+			onRefusedRetry: () => 'next',
+			replay: { fetch },
+		})
+		await expect(render('draw once', [], size, false)).resolves.toMatchObject({
+			error: {
+				message: expect.stringMatching(/额度用完了，约 .*\d{2}:\d{2} 恢复/u),
+			},
+		})
+		expect(fetch).toHaveBeenCalledOnce()
+	}
+})
