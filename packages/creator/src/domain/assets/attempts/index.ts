@@ -17,6 +17,7 @@ import {
 import { finishItem, upsertItem } from '../../items'
 import {
 	type AnchorKind,
+	type AssetRecord,
 	type DomainProject,
 	DomainProjectError,
 } from '../../project'
@@ -352,6 +353,53 @@ export function attemptIsCurrent(project: DomainProject, attempt: Attempt) {
 
 // 旧选择的回执始终指向原尝试。仍缺件时，用当前正式依据接着画，不要人再点一次。
 export const assetInputChanged = '创作依据已经更新，请重新处理这张图。'
+/** 重新画时按现在的剧本、画风和基准图来，不拿第一次的旧依据去比。 */
+function currentInput(
+	project: DomainProject,
+	asset: Pick<
+		AssetRecord,
+		'workId' | 'kind' | 'revision' | 'currentContent'
+	> & { baseAssetId?: AssetRecord['baseAssetId'] },
+	input: Attempt['input'],
+): Attempt['input'] {
+	const { workId } = asset
+	const chapter = input.chapterId
+		? project.database
+				.prepare(
+					'SELECT revision,publication_id FROM chapter WHERE work_id=? AND chapter_id=?',
+				)
+				.get(workId, input.chapterId)
+		: undefined
+	const baseAssetId = asset.baseAssetId ?? input.baseAssetId
+	const latest = (
+		frozen: ContentRef | undefined,
+		now: ContentRef | null | undefined,
+	) =>
+		frozen && frozen.contentId === now?.contentId ? frozen : (now ?? undefined)
+	const styleRef =
+		asset.kind === 'style'
+			? undefined
+			: latest(input.styleRef, primaryStyle(project, workId)?.currentContent)
+	return {
+		...input,
+		assetRevision: asset.revision,
+		inputChapterRevision: chapter ? Number(chapter.revision) : undefined,
+		publicationId: chapter?.publication_id
+			? String(chapter.publication_id)
+			: undefined,
+		contentRef: asset.currentContent ?? undefined,
+		baseAssetId,
+		baseRef: baseAssetId
+			? latest(
+					input.baseRef,
+					project.store.getAsset(workId, baseAssetId)?.currentContent,
+				)
+			: undefined,
+		styleRef,
+		styleSnapshotRef:
+			styleRef === input.styleRef ? input.styleSnapshotRef : undefined,
+	}
+}
 export function supersedeAssetTask(
 	project: DomainProject,
 	task: ProductionDemand,
@@ -369,7 +417,10 @@ export function supersedeAssetTask(
 		executionId,
 	})
 	const asset = project.store.getAsset(workId, assetId)
-	if (!asset || (asset.currentContent && asset.status !== 'stale')) {
+	// 拿别的图顶着的不算有图。
+	const missing =
+		!asset?.currentContent || ['stale', 'placeholder'].includes(asset.status)
+	if (!asset || !missing) {
 		finishItem(project, workId, itemId, 'resolved')
 		return
 	}
@@ -387,7 +438,6 @@ export function supersedeAssetTask(
 		finishItem(project, workId, itemId, 'resolved')
 		return
 	}
-	const baseAssetId = asset.baseAssetId ?? input.baseAssetId
 	const next = createAttempt(project, {
 		workId,
 		assetId,
@@ -395,25 +445,7 @@ export function supersedeAssetTask(
 		sessionId,
 		groupId,
 		executionId,
-		input: {
-			...input,
-			assetRevision: asset.revision,
-			inputChapterRevision: chapter ? Number(chapter.revision) : undefined,
-			publicationId: chapter?.publication_id
-				? String(chapter.publication_id)
-				: undefined,
-			contentRef: asset.currentContent ?? undefined,
-			baseAssetId,
-			baseRef: baseAssetId
-				? (project.store.getAsset(workId, baseAssetId)?.currentContent ??
-					undefined)
-				: undefined,
-			styleRef:
-				asset.kind === 'style'
-					? undefined
-					: (primaryStyle(project, workId)?.currentContent ?? undefined),
-			styleSnapshotRef: undefined,
-		},
+		input: currentInput(project, asset, input),
 	})
 	project.database
 		.prepare(
@@ -752,12 +784,7 @@ export function retryDemand(
 			: target
 	const description =
 		mode === 'change_visual' ? instruction : a.input.description
-	const input = {
-		...a.input,
-		assetRevision: asset.revision,
-		description,
-		contentRef: asset.currentContent ?? undefined,
-	}
+	const input = { ...currentInput(project, asset, a.input), description }
 	const demand: ProductionDemand = {
 		...productionDemand(workId),
 		kind: 'asset',

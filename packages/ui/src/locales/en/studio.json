@@ -80,5 +80,6 @@
 	"{{count}} 张图没拿到结果，继续制作会重新画。": "Images without a result: {{count}}. Continue production to redraw them.",
 	"{{chapters}}停在半路，继续制作会接着做。": "{{chapters}} stopped partway. Continue production to pick up from there.",
 	"「{{title}}」": "“{{title}}” ",
-	"通读原文 {{done}} / {{total}} 章": "Read {{done}} of {{total}} chapters"
+	"通读原文 {{done}} / {{total}} 章": "Read {{done}} of {{total}} chapters",
+	"{{chapters}}里有图没画成，先用别的图顶着，重试会重新画。": "Some images in {{chapters}} could not be drawn, so other images are standing in. Retry redraws them."
 }

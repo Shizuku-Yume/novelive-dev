@@ -327,6 +327,8 @@ function BoardPage({
 	const stop = overview.controls.requested && !stopped
 	// 没有要人处理的事、流程又在跑：缺的图正在补，不是出了错。
 	const redrawing = stop && !needs.length && queued?.state === 'running'
+	// 没画成、先用别的图顶着的章节：能玩，但还欠着图。
+	const substituted = rows.filter((row) => row.placeholderCount > 0)
 	// 报错停下的图和章节：一次全部重来，不用一张张点。
 	const errors =
 		!reviewRecovery &&
@@ -336,7 +338,8 @@ function BoardPage({
 				item.sourceKind === 'asset_failure' && item.actions.includes('same'),
 		) ||
 			(stopped && roles?.some(({ status }) => status === 'error')) ||
-			failed.length > 0)
+			failed.length > 0 ||
+			(!stop && substituted.length > 0))
 	const resume = async (retryFailed = false) => {
 		const result = await call('crew.resume', {
 			workId,
@@ -727,6 +730,15 @@ function BoardPage({
 											: display(queued?.reason, t('已停止'))}
 								</Banner>
 							)
+						)}
+						{errors && substituted.length > 0 && (
+							<Banner testId="studio-substituted">
+								{t('{{chapters}}里有图没画成，先用别的图顶着，重试会重新画。', {
+									chapters: substituted
+										.map(({ title }) => t('「{{title}}」', { title }))
+										.join(''),
+								})}
+							</Banner>
 						)}
 						{/* 停在需要处理却没有对应的卡：把原因写出来，不只在章节上标红。 */}
 						{!stopped &&

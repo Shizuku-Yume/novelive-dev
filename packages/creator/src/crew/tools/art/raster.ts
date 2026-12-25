@@ -5,7 +5,7 @@ export const MAX_EDGE_CONTACT_RATIO = 0.05
 /** 表情图落在基准轮廓以内的比例。换了姿势的会伸到外面去。 */
 export const MIN_INSIDE_BASE = 0.92
 /** 裤子、衣摆常被连背景一起抠掉，用基准补得回来；缺得再多就不是同一张了。 */
-export const MIN_BASE_COVER = 0.75
+export const MIN_BASE_COVER = 0.6
 /** 重画机会用完后还能凑合用的下限：姿势没变，只是描边、毛发粗细有出入。 */
 export const USABLE_INSIDE_BASE = 0.85
 /** 图片模型常把表情图整体画大一两成；再多就是换了取景。 */

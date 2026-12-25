@@ -14,6 +14,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When a provider dropped the connection partway through a long reply, production stopped with "unknown error". It now reconnects and carries on by itself.
 - Error messages now say what went wrong, including the provider's own words, instead of asking you to "check the delivery status".
 - If the visuals of one chapter fail, the other chapters still get made. Retrying only redoes that chapter.
+- The studio now says when a chapter is using stand-in images, and **Retry all** redraws them and updates the published chapter.
 - When an image provider runs out of quota, the message says so and shows when it comes back, instead of blaming access permissions. Scripts and staging for later chapters keep going in the meantime.
 - Changing a model no longer throws away reviews and staging that are already finished.
 - Good expression images are no longer rejected and redrawn because of a slightly different outline or trousers cut out with the background. Missing parts are filled in from the base portrait.
@@ -27,6 +28,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 修复供应商中途断开长回复时，制作直接停在「未知错误」的问题。现在会自动重连接着做。
 - 报错会写明到底出了什么事，并附上供应商的原话，不再让你去「核对交付状态」。
 - 一章的画面出错时，其他章照常制作；重试只补这一章。
+- 有图没画成、先用别的图顶着时，制作台会写明是哪几章；点「全部重试」会重画，并换进已发布的章节。
 - 图片额度用完时，会写明是额度问题和大约几点恢复，不再误报成「没有调用权限」；等额度的时候，后面几章的剧本和分镜照常制作。
 - 更换模型后，已经审完的稿和排好的分镜不再作废重做。
 - 修复画得好好的表情图因为轮廓略有出入、或裤子连背景一起被抠掉而被退回重画的问题。缺的部分会用基准立绘补上。

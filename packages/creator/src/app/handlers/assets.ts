@@ -196,6 +196,16 @@ export function requestFailedRetries(
 	project: DomainProject,
 	workId: string,
 ) {
+	// 没画成、先拿别的图顶着的，也算没做完：重新打开那次失败，一起重画。
+	project.database
+		.prepare(`UPDATE crew_item SET status='open',target_ref=json_set(target_ref,'$.revision',
+				(SELECT a.revision FROM asset_attempt t JOIN asset a USING(work_id,asset_id) WHERE t.attempt_id=crew_item.failed_attempt_id))
+			WHERE work_id=? AND source_kind='asset_failure' AND status='resolved' AND failed_attempt_id IN (
+				SELECT t.attempt_id FROM asset a JOIN asset_attempt t ON t.rowid=(SELECT rowid FROM asset_attempt
+					WHERE work_id=a.work_id AND asset_id=a.asset_id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+				WHERE a.work_id=crew_item.work_id AND a.status='placeholder' AND t.status='failed'
+				AND NOT EXISTS(SELECT 1 FROM asset_resolution WHERE failed_attempt_id=t.attempt_id))`)
+		.run(workId)
 	const rows = project.database
 		.prepare(`SELECT i.item_id,i.failed_attempt_id,json_extract(i.target_ref,'$.revision') revision,a.asset_id,a.request_key,
 			c.chapter_id IS NOT NULL AND c.publication_id IS NULL unfinished
