@@ -313,8 +313,6 @@ export class CrewAppRuntime {
 			return this.deps.resolveModel(role, {
 				...context,
 				workOverrides: current.memberModelOverrides,
-				workFastOverrides: current.memberFastModelOverrides,
-				fast: context.isPainterVariant,
 			})
 		}
 		this.scheduler = new CrewWorkflowScheduler({

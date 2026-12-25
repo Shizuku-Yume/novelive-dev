@@ -8,8 +8,21 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
+#### Added
+
+- Each work now has its own page with the synopsis, chapter list, reading progress, and the buttons to play or enter the story. Click the work in the sidebar to open it.
+- **Retry all** in the studio picks up every image and chapter that stopped on an error, such as when the model quota ran out.
+- **Live preview** on the script page shows the scene on top and the lines below. Edits appear in the picture right away, and clicking a line jumps to it. Go full screen to playtest with your unapplied changes.
+
 #### Changed
 
+- The sidebar now separates reading from editing. Playtesting starts from the script page, and the source text is found in the story bible.
+- Playing from the work page no longer shows crew buttons. Playtesting keeps them and does not change the reader's progress.
+- Inner thoughts are shown in translucent italics instead of an "(inner)" label, and dialogue sits a little lower in its box.
+- Idle crew members are shown as a single row of avatars. Click to expand it.
+- Each crew member now has one model setting. A member that follows a shared model also follows its thinking level.
+- Adaptation notes open in a full editor, like system prompts.
+- Images that stopped for the same reason are grouped into one card in the studio.
 - Updated Electron and other bundled components with their latest security fixes.
 
 #### Fixed
@@ -22,8 +35,21 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### 简体中文
 
+#### 新增
+
+- 每部作品有了自己的作品页，可以看简介、章节和阅读进度，也从这里开始游玩或进入故事。点侧栏的作品卡就能打开。
+- 制作台新增「全部重试」。模型额度用完等报错让图片和章节停下后，一次就能全部接着做。
+- 剧本页新增「预览编辑」：上面看画面，下面改台词。改完画面马上更新，点哪一句就放到哪一句；点全屏就能带着还没应用的修改试玩。
+
 #### 改进
 
+- 侧栏把看作品和编辑分开：试玩改从剧本页进入，原文在设定集里查看。
+- 从作品页游玩时，不再出现「问制作组」等制作按钮；试玩时仍然保留，也不会改动阅读进度。
+- 心里话改用半透明斜体，不再显示「(inner)」；台词在对话框里的位置稍微下移。
+- 空闲的制作组成员收成一排头像，点击展开。
+- 每位成员只需设置一个模型；跟随公用模型时，思考量也一起跟随。
+- 改编要求改用大窗口编辑，和系统提示词一样。
+- 因为同一个原因停下的图片，在制作台合并成一张卡。
 - 更新 Electron 等内置组件，包含最新的安全修复。
 
 #### 修复
