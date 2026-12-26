@@ -1,4 +1,9 @@
 {
+	"供应商未记录": "Provider not recorded",
+	"加载更多": "Load more",
+	"缓存写入": "Cache writes",
+	"缓存读取": "Cache reads",
+	"请求明细": "Request details",
 	"来源": "Source",
 	"作品制作": "Production",
 	"对话": "Chat",

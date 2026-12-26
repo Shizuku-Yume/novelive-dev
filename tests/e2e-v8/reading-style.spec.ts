@@ -153,6 +153,56 @@ test('阅读风格 · 纸笺随作品取色，读完首章可直接确认并继�
 				player.getByTestId('chapter-title').locator('span'),
 			).toHaveCSS('color', await underline())
 			await shot('reading-soft', name)
+			const line = surface.locator('[data-text-finished]')
+			const sentence = await player.getAttribute('data-sentence-id')
+			const frame = surface.locator('[data-kind="dialogue"]')
+			const backdrop = () =>
+				frame.evaluate((node) => getComputedStyle(node).backgroundImage)
+			const plain = await backdrop()
+			const title = page.getByRole('dialog', { name: '雾港夜色', exact: true })
+			for (const [theme, label] of [
+				['ink', '墨青'],
+				['brass', '铜版'],
+				['prism', '星辉'],
+			] as const) {
+				await button('设置').click()
+				await page.getByRole('tab', { name: label, exact: true }).click()
+				await expect(surface).toHaveAttribute('data-reading-theme', theme)
+				await expect(title).toHaveCount(0)
+				await button('预览标题').click()
+				await expect(title).toHaveText('雾港夜色')
+				await expect(frame).toHaveCSS('opacity', '0')
+				await shot(`reading-${theme}-title`, title)
+				if (theme === 'ink') await page.keyboard.press('Escape')
+				else if (theme === 'brass') await page.keyboard.press('Enter')
+				else await button('返回游玩设置').click()
+				await expect(button('预览标题')).toBeFocused()
+				await button('返回游戏').click()
+				await expect(frame).toHaveCSS('opacity', '1')
+				expect(await player.getAttribute('data-sentence-id')).toBe(sentence)
+				expect(await backdrop()).not.toBe(plain)
+				await expect(line).toHaveCSS('font-size', '28px')
+				await expect(line).toHaveCSS(
+					'font-weight',
+					theme === 'brass' ? '400' : '500',
+				)
+				await expect(surface).toHaveCSS('--player-dialogue-opacity', '0.85')
+				await shot(`reading-${theme}`, name)
+			}
+			await button('自动').click()
+			await button('设置').click()
+			await expect(button('预览标题')).toBeDisabled()
+			await button('返回游戏').click()
+			await button('自动').click()
+			await selectFrame('浅色纸笺')
+			await expect(surface).toHaveAttribute('data-dialogue-style', 'paper')
+			expect(await backdrop()).toBe(plain)
+			await expect(line).toHaveCSS('font-weight', '400')
+			await selectFrame('柔边通栏')
+			await expect(line).toHaveCSS('font-weight', '500')
+			await selectFrame('默认')
+			await expect(surface).not.toHaveAttribute('data-reading-theme')
+			expect(await backdrop()).toBe(plain)
 			await expect
 				.poll(async () => {
 					const config = await callCreator(page, 'config.get', {})

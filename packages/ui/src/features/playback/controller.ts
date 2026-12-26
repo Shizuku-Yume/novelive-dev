@@ -13,7 +13,21 @@ export const defaultPlayerSettings: PlayerSettings = {
 	dialogueOpacity: 0.9,
 	dialogueStyle: 'soft',
 	skipRead: false,
+	characterLighting: true,
 	fullscreen: false,
+}
+
+export function mergePlayerPreferences(
+	saved: Partial<PlayerSettings>,
+	changes: Partial<PlayerSettings>,
+	fullscreen: boolean,
+) {
+	return {
+		...saved,
+		dialogueStyle: saved.dialogueStyle === 'paper' ? 'paper' : 'soft',
+		...changes,
+		fullscreen,
+	}
 }
 
 /**

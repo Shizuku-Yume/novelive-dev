@@ -426,6 +426,7 @@ export function defaultConfig(): Config {
 			dialogueOpacity: 0.9,
 			dialogueStyle: 'default',
 			skipRead: false,
+			characterLighting: true,
 			fullscreen: false,
 		},
 		models: {

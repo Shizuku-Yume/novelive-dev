@@ -221,7 +221,7 @@ function Playback({
 	useEffect(() => {
 		let active = true
 		setWorkTitle(undefined)
-		// 作品标题只是菜单里的修饰：读取失败不阻断播放，但原因必须可见。
+		// 菜单和标题预览需要作品名；读取失败不阻断播放。
 		// 取消与创作端断开不算失败——断开已有醒目的 shell 中断横幅。
 		const titleFailure = (error: unknown) => {
 			if (!active) return
@@ -1160,6 +1160,7 @@ function Playback({
 		>
 			<StageSurface
 				className="play-player-surface"
+				data-character-lighting="false"
 				data-chat-open={producerOpen || undefined}
 				hidden={!loaded}
 				ref={host}
@@ -1193,6 +1194,7 @@ function Playback({
 			)}
 			{loaded && (
 				<PlayerControls
+					key={progressId}
 					controller={control}
 					surface={host.current}
 					chapters={chapters}

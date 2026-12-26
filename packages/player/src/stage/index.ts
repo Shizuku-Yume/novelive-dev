@@ -44,6 +44,8 @@ export async function mountStage(
 	onAssetFailure: (error: unknown, id: string) => void,
 ) {
 	const renderer = new PixiStage()
+	// 互动故事由自己的引擎控制角色动作，不自动套用播放器的光照与说话人效果。
+	renderer.characterLighting = false
 	const assets = new AssetWindow(resources, onAssetFailure)
 	await renderer.mount(host)
 	let state = emptyStage()
@@ -184,7 +186,12 @@ export async function mountPlayerStage(
 	let state = emptyStage()
 	let generation = 0
 	let current:
-		| { playback: PlayerPlayback; stop(): void; upcoming(): readonly string[] }
+		| {
+				playback: PlayerPlayback
+				stop(): void
+				upcoming(): readonly string[]
+				actions(): readonly CompiledAction[]
+		  }
 		| undefined
 	let destroyed = false
 
@@ -201,7 +208,14 @@ export async function mountPlayerStage(
 			renderer.complete()
 			await assets.sync([...stageAssets(state), ...stageAssets(next)], upcoming)
 			if (destroyed || gen !== generation) return
-			const animation = renderer.commit(next, assets, actions, instant)
+			// 读档只重放可恢复的动作，人物明暗仍要避让原句的手动调度。
+			const animation = renderer.commit(
+				next,
+				assets,
+				actions,
+				instant,
+				current?.actions(),
+			)
 			state = structuredClone(next)
 			onReady?.()
 			await animation
@@ -485,6 +499,7 @@ export async function mountPlayerStage(
 				void advance()
 		}
 		const settingsChanged = () => {
+			renderer.characterLighting = host.dataset.characterLighting !== 'false'
 			if (
 				displayedText &&
 				textSpeed !==
@@ -499,6 +514,7 @@ export async function mountPlayerStage(
 			if (displayedText && displayedAuto && !displayedSkip)
 				renderText(displayedText, true, true)
 		}
+		settingsChanged()
 		host.addEventListener('click', click)
 		host.addEventListener('novelive:player-settings', settingsChanged)
 		host.addEventListener('novelive:player-skip', skip)
@@ -580,6 +596,7 @@ export async function mountPlayerStage(
 			playback,
 			stop: () => playback.stop(),
 			upcoming: () => lookahead(beats, (index >= 0 ? index : startIndex) + 1),
+			actions: () => beats[index]?.actions ?? [],
 		}
 		await advance()
 		return playback
@@ -595,7 +612,7 @@ export async function mountPlayerStage(
 		if (destroyed || gen !== generation) return
 		if (!current || !renderer.app.canvas.isConnected) return
 		renderer.complete()
-		await renderer.commit(state, assets, [], true)
+		await renderer.commit(state, assets, [], true, current.actions())
 	}
 	return {
 		play,

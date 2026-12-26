@@ -1,12 +1,24 @@
 import type { PlayerSettings, SaveSlot } from '@novelive/player/contract'
 import { Check, CircleAlert } from 'lucide-react'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from 'react'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
 import { useToast } from '../../../kit'
-import { defaultPlayerSettings, schedulePlayback } from '../../playback'
+import {
+	defaultPlayerSettings,
+	mergePlayerPreferences,
+	schedulePlayback,
+} from '../../playback'
 import type { ControlScreen, PlayerControlsProps } from './control-types'
 import { useDialogue } from './Dialogue'
+import { waitingForReadingClick } from './reading-title'
 
 // Chromium（Electron）支持 focus({ focusVisible: false })，lib.dom 尚未收录，
 // 在此补齐类型，避免程序化聚焦把 :focus-visible 焦点环画进系统菜单。
@@ -20,6 +32,7 @@ const t = scoped('player')
 
 export function usePlayerControlState({
 	workId,
+	workTitle,
 	currentChapter,
 	progress,
 	onSave,
@@ -47,7 +60,27 @@ export function usePlayerControlState({
 		document.getSelection()?.removeAllRanges()
 		setDialogue(undefined)
 	}, [setDialogue])
-	const [settings, setSettings] = useState(defaultPlayerSettings)
+	// 配置尚未读完时只记下实际改过的字段，不能用整份默认值覆盖已保存的偏好。
+	const [overrides, setSettings] = useState<Partial<PlayerSettings>>({})
+	const settings = useMemo(
+		() => ({ ...defaultPlayerSettings, ...overrides }),
+		[overrides],
+	)
+	const [settingsReady, setSettingsReady] = useState(false)
+	const themeKey = `novelive.reading-theme.${workId}`
+	const [readingTheme, setReadingTheme] = useState<
+		'default' | 'ink' | 'brass' | 'prism'
+	>(() => {
+		const saved = localStorage.getItem(themeKey)
+		return saved === 'ink' || saved === 'brass' || saved === 'prism'
+			? saved
+			: 'default'
+	})
+	function chooseReadingTheme(theme: typeof readingTheme) {
+		if (theme === 'default') localStorage.removeItem(themeKey)
+		else localStorage.setItem(themeKey, theme)
+		setReadingTheme(theme)
+	}
 	const [auto, setAuto] = useState(false)
 	const canGoBack = Boolean(history.cursor) && !awaitingClick
 	const canAdvance = Boolean(controller) && !awaitingClick && !ended
@@ -67,6 +100,32 @@ export function usePlayerControlState({
 		controller?.advance(false)
 	}
 	const [revision, setRevision] = useState(0)
+	const showTitlePreview =
+		screen === 'settings' && Boolean(workTitle) && readingTheme !== 'default'
+	useEffect(() => {
+		if (!showTitlePreview || !surface) return
+		// 字可能先于演出结束；舞台收尾时没有新的一拍通知。
+		const observer = new MutationObserver(() =>
+			setRevision((value) => value + 1),
+		)
+		observer.observe(surface, { subtree: true, attributeFilter: ['aria-busy'] })
+		return () => observer.disconnect()
+	}, [showTitlePreview, surface])
+	function canPreviewTitle() {
+		return (
+			showTitlePreview &&
+			canAdvance &&
+			waitingForReadingClick(
+				controller?.frame(),
+				currentChapter.chapterId,
+				surface?.querySelector('.nl-player-stage')?.ariaBusy !== 'false',
+				auto || settings.skipRead,
+			)
+		)
+	}
+	function previewTitle() {
+		if (canPreviewTitle()) setScreen('title')
+	}
 	const toast = useToast()
 	const toastError = useCallback(
 		(message: string) => toast(message, CircleAlert),
@@ -75,25 +134,25 @@ export function usePlayerControlState({
 	const writes = useRef(Promise.resolve())
 	useEffect(() => {
 		let live = true
-		const initial = writes.current
 		void window.novelive.call('config.get', {}).promise.then(
 			(config) => {
+				if (!live) return
+				setSettingsReady(true)
 				if ('configError' in config) {
 					toastError(t('无法读取游玩设置'))
 					return
 				}
 				const { playerDefaults } = config
-				if (!live || !playerDefaults || writes.current !== initial) return
-				const { dialogueStyle, ...rest } = playerDefaults
-				setSettings((old) => ({
-					...old,
-					...rest,
-					dialogueStyle: dialogueStyle === 'paper' ? 'paper' : 'soft',
-					fullscreen: !!document.fullscreenElement,
-				}))
+				if (!playerDefaults) return
+				const fullscreen = !!document.fullscreenElement
+				setSettings((changes) =>
+					mergePlayerPreferences(playerDefaults, changes, fullscreen),
+				)
 			},
 			(cause) => {
-				if (live) toastError(humanizeError(cause).message)
+				if (!live) return
+				setSettingsReady(true)
+				toastError(humanizeError(cause).message)
 			},
 		)
 		return () => {
@@ -117,11 +176,17 @@ export function usePlayerControlState({
 	)
 	const [chapterThumbs, setChapterThumbs] = useState<Record<string, string>>({})
 	const panel = useRef<HTMLElement>(null)
+	const previousScreen = useRef<ControlScreen>(null)
 	useEffect(() => {
+		const fromTitle = previousScreen.current === 'title'
+		previousScreen.current = screen
 		if (!screen) return
-		// 所有浮层从同一个返回锚点开始键盘导航。
 		const target = panel.current?.querySelector<HTMLElement>(
-			'.play-focus-initial',
+			screen === 'title'
+				? '.play-reading-title'
+				: fromTitle
+					? '.play-preview-title'
+					: '.play-focus-initial',
 		)
 		// 程序化聚焦不能触发 :focus-visible 的焦点卡片，
 		// 键盘导航仍由浏览器正常绘制焦点环。
@@ -135,8 +200,22 @@ export function usePlayerControlState({
 		[controller],
 	)
 	useEffect(() => {
-		controller?.applySettings(settings)
-	}, [settings, controller])
+		if (settingsReady) controller?.applySettings(settings)
+	}, [settings, settingsReady, controller])
+	useEffect(() => {
+		if (!surface) return
+		const theme =
+			settings.dialogueStyle === 'soft' && readingTheme !== 'default'
+				? readingTheme
+				: undefined
+		if (surface.dataset.readingTheme === theme) return
+		if (theme) surface.dataset.readingTheme = theme
+		else delete surface.dataset.readingTheme
+		// 字体改变后即便总行数不变，分页断点也可能移动。
+		surface
+			.querySelector('[data-text-finished]')
+			?.dispatchEvent(new Event('novelive:player-settings'))
+	}, [readingTheme, settings.dialogueStyle, surface])
 	useEffect(() => {
 		if (!controller) return
 		void revision
@@ -230,7 +309,9 @@ export function usePlayerControlState({
 				)
 					return
 				event.preventDefault()
-				setScreen((value) => (value ? null : 'menu'))
+				setScreen((value) =>
+					value === 'title' ? 'settings' : value ? null : 'menu',
+				)
 			} else shortcut(event)
 		}
 		const context = (event: MouseEvent) => {
@@ -349,6 +430,11 @@ export function usePlayerControlState({
 		setScreen,
 		hidden,
 		setHidden,
+		readingTheme,
+		chooseReadingTheme,
+		showTitlePreview,
+		canPreviewTitle: canPreviewTitle(),
+		previewTitle,
 		settings,
 		auto,
 		setAuto,

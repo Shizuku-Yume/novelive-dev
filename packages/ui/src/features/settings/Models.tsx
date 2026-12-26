@@ -1121,12 +1121,16 @@ export function Models({
 }) {
 	const [selected, select] = useState(() => {
 		if (!initialProvider) return undefined
-		const matches = config.providers.filter(
-			(provider) =>
-				provider.id === initialProvider || provider.name === initialProvider,
-		)
+		if (config.providers.some((p) => p.id === initialProvider))
+			return initialProvider
+		const matches = config.providers.filter((p) => p.name === initialProvider)
 		return matches.length === 1 ? matches[0]?.id : undefined
 	})
+	const providerTitle = useRef<HTMLElement>(null)
+	useEffect(() => {
+		if (initialProvider)
+			providerTitle.current?.closest<HTMLElement>('[role="button"]')?.focus()
+	}, [initialProvider])
 	const [remove, ask] = useState(false)
 	const [added, setAdded] = useState<string>()
 	const { run, busy } = useOperation()
@@ -1168,7 +1172,11 @@ export function Models({
 											key={p.id}
 											title={
 												<span className={s.providerName}>
-													<strong className={s.providerTitle} title={p.name}>
+													<strong
+														ref={active.id === p.id ? providerTitle : undefined}
+														className={s.providerTitle}
+														title={p.name}
+													>
 														{p.name}
 													</strong>
 													{(p.apiKeyLength === 0 || hasUrlIssue) && (

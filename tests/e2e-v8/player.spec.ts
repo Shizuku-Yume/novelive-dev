@@ -155,6 +155,14 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 				.toEqual([{ kind: 'manual', slot: 61 }])
 			await page.keyboard.press('Escape')
 			await button('设置').click()
+			const lighting = page.getByRole('switch', { name: '角色光照' })
+			await expect(lighting).toBeChecked()
+			await lighting.press('Space')
+			await expect(lighting).not.toBeChecked()
+			await expect(page.locator('.play-player-surface')).toHaveAttribute(
+				'data-character-lighting',
+				'false',
+			)
 			await page
 				.getByRole('slider', { name: '自动播放倍率' })
 				.press('ArrowRight')
@@ -173,7 +181,18 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			const alpha = Number(await opacity.inputValue())
 			await font.press('ArrowRight')
 			await opacity.press('ArrowLeft')
+			const reading = page.getByRole('tablist', { name: '本作阅读风格' })
+			await reading.getByRole('tab', { name: '墨青' }).click()
+			await expect(button('预览标题')).toBeEnabled()
+			await shot('player-reading-options', button('预览标题'))
+			await button('预览标题').press('Enter')
+			await expect(button('返回游玩设置')).toBeFocused()
+			await page.keyboard.press('PageDown')
+			await page.keyboard.press('Space')
+			await expect(button('预览标题')).toBeFocused()
+			await expect(player).toHaveAttribute('data-sentence-id', '0002')
 			await page.getByRole('tab', { name: '浅色纸笺' }).click()
+			await expect(reading).toHaveCount(0)
 			await expect
 				.poll(async () => {
 					const cfg = await callCreator(page, 'config.get', {})
@@ -184,6 +203,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 					fontSize: size + 1,
 					dialogueOpacity: Math.round((alpha - 0.05) * 100) / 100,
 					dialogueStyle: 'paper',
+					characterLighting: false,
 				})
 			await shot('player-options')
 			await button('进入全屏').click()
@@ -215,6 +235,21 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await button('返回作品页').click()
 			await openPlaytest(page)
 			await expect(player).toHaveAttribute('data-sentence-id', '0001')
+			await expect(button('返回游玩设置')).toHaveCount(0)
+			await button('设置').click()
+			await page.getByRole('tab', { name: '柔边通栏' }).click()
+			await expect(reading.getByRole('tab', { name: '墨青' })).toHaveAttribute(
+				'aria-selected',
+				'true',
+			)
+			await button('返回游戏').click()
+			await expect(stage.locator('.nl-player-text')).toHaveCSS(
+				'font-family',
+				/Noto Serif/,
+			)
+			await button('设置').click()
+			await page.getByRole('tab', { name: '浅色纸笺' }).click()
+			await button('返回游戏').click()
 			await secondLine()
 			const rect = await stage.boundingBox()
 			await button('问制作组').click()
@@ -276,6 +311,10 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect(player).toHaveAttribute('data-sentence-id', '0002')
 			await openFollowingProjectChapter(page, fixture.workId, shot)
 			await shot('player-hover', undefined, async () => {
+				await expect(player.locator('.play-player-surface')).toHaveAttribute(
+					'data-dialogue-style',
+					'paper',
+				)
 				await expect(player).toHaveCSS('background-color', 'rgb(10, 14, 19)')
 				await button('问制作组').hover()
 				await expect(button('问制作组')).toHaveCSS(
@@ -311,6 +350,15 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect(player).toHaveAttribute('data-mode', 'reread')
 			expect((await saved())?.mainline?.chapterId).toBe('ch0002')
 			await openInstalledSecondChapter(page, fixture, shot)
+			await button('设置').click()
+			await page.getByRole('tab', { name: '柔边通栏' }).click()
+			await expect(reading.getByRole('tab', { name: '默认' })).toHaveAttribute(
+				'aria-selected',
+				'true',
+			)
+			await expect(button('预览标题')).toHaveCount(0)
+			await page.getByRole('tab', { name: '浅色纸笺' }).click()
+			await button('返回游戏').click()
 			await button('章节').click()
 			await expect(
 				directory.getByText('雾港夜色', { exact: true }),

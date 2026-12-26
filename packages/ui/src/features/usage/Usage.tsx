@@ -4,7 +4,7 @@ import {
 	SlidersHorizontal,
 	X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	formatUnreadableProjectReason,
@@ -17,6 +17,7 @@ import {
 	CREW_ROLE_IDS,
 	CREW_ROLE_META,
 	DataTable,
+	Drawer,
 	EmptyState,
 	ErrorNotice,
 	IconButton,
@@ -109,6 +110,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 	const [filters, show] = useState(false)
 	const [workId, work] = useState('')
 	const [model, pick] = useState('')
+	const [detail, setDetail] = useState<Group>()
 	const custom = range === 'custom'
 	const since = midnight(custom ? start : dateKey(1 - Number(range)))
 	const until = midnight(custom ? end : dateKey(0), true)
@@ -272,6 +274,12 @@ function Usage({ go }: { go: (path: string) => void }) {
 	// 第六色同时表示合并的「其他」；表头排序不改变系列与用色的对应关系。
 	const colors = new Map(rows.map((row, i) => [row, Math.min(i + 1, 6)]))
 	const error = index.error ?? data.error ?? titles.error
+	function openGroup(row: Group) {
+		if (groupBy === 'work' && row.groupKey) {
+			work(row.groupKey)
+			group('chapter')
+		} else setDetail(row)
+	}
 	return (
 		<StandardPage
 			title={t('用量')}
@@ -465,16 +473,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 									testId="usage-detail"
 									getRowId={key}
 									rows={rows}
-									onRowClick={
-										groupBy === 'work'
-											? (g) => {
-													if (g.groupKey) {
-														work(g.groupKey)
-														group('chapter')
-													}
-												}
-											: undefined
-									}
+									onRowClick={openGroup}
 									columns={[
 										{
 											id: 'dimension',
@@ -487,13 +486,11 @@ function Usage({ go }: { go: (path: string) => void }) {
 														data-c={colors.get(row)}
 													/>
 													{label(row)}
-													{groupBy === 'work' && row.groupKey && (
-														<ChevronRight
-															aria-hidden="true"
-															size={14}
-															strokeWidth={1.8}
-														/>
-													)}
+													<ChevronRight
+														aria-hidden="true"
+														size={14}
+														strokeWidth={1.8}
+													/>
 												</span>
 											),
 											sortValue: label,
@@ -526,6 +523,22 @@ function Usage({ go }: { go: (path: string) => void }) {
 								}
 							/>
 						)}
+						<Drawer
+							open={!!detail}
+							testId="usage-requests"
+							title={t('请求明细')}
+							subtitle={detail && label(detail)}
+							onClose={() => setDetail(undefined)}
+						>
+							{detail && (
+								<Requests
+									records={result.records}
+									group={detail}
+									groupBy={groupBy}
+									origins={origins}
+								/>
+							)}
+						</Drawer>
 						{result.unreadableProjects.map((p) => (
 							<p className={s.note} key={p.projectId}>
 								{p.title ?? t('未命名工程')} ·{' '}
@@ -536,5 +549,134 @@ function Usage({ go }: { go: (path: string) => void }) {
 				)}
 			</div>
 		</StandardPage>
+	)
+}
+
+function Requests({
+	records,
+	group,
+	groupBy,
+	origins,
+}: {
+	records: Report['records']
+	group: Group
+	groupBy: GroupBy
+	origins: Record<string, string>
+}) {
+	const { t, i18n } = useTranslation('usage')
+	const [limit, setLimit] = useState(30)
+	const list = useRef<HTMLElement>(null)
+	useEffect(() => {
+		const trigger = document.activeElement
+		const dialog = list.current?.closest<HTMLElement>('[role="dialog"]')
+		function cycle(event: KeyboardEvent) {
+			if (event.key !== 'Tab' || !dialog) return
+			const controls = dialog.querySelectorAll<HTMLElement>(
+				'button:not(:disabled), [tabindex="0"]',
+			)
+			const first = controls[0]
+			const last = controls[controls.length - 1]
+			if (event.target === list.current) {
+				event.preventDefault()
+				const next = event.shiftKey ? first : last
+				next.focus()
+			} else if (event.target === (event.shiftKey ? first : last)) {
+				event.preventDefault()
+				const next = event.shiftKey ? last : first
+				next.focus()
+			}
+		}
+		dialog?.addEventListener('keydown', cycle)
+		list.current?.focus()
+		return () => {
+			dialog?.removeEventListener('keydown', cycle)
+			if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true })
+		}
+	}, [])
+	const requests = useMemo(
+		() =>
+			records.filter(({ usage }) => {
+				if (groupBy === 'chapter')
+					return (
+						usage.link?.workId === group.workId &&
+						usage.chapterId === group.groupKey
+					)
+				if (groupBy === 'work') return !usage.link
+				return usage[groupBy] === group.groupKey
+			}),
+		[records, group, groupBy],
+	)
+	const date = new Intl.DateTimeFormat(i18n.language, {
+		dateStyle: 'short',
+		timeStyle: 'medium',
+	})
+	const number = new Intl.NumberFormat(i18n.language)
+	return (
+		<section
+			ref={list}
+			tabIndex={-1}
+			aria-label={t('请求明细')}
+			className={s.requests}
+		>
+			{requests.slice(0, limit).map(({ usage: u, id }) => (
+				<article key={JSON.stringify([u.link, id])} className={s.request}>
+					<div className={s.note}>
+						{date.format(u.at)} ·{' '}
+						{u.origin ? origins[u.origin] : t('来源未记录')} ·{' '}
+						{CREW_ROLE_META[u.role].label}
+					</div>
+					<strong>
+						{u.provider &&
+						u.connection &&
+						u.connection.indexOf(' / ') !== u.connection.lastIndexOf(' / ')
+							? u.connection
+							: u.provider || t('供应商未记录')}{' '}
+						· {u.model}
+					</strong>
+					{u.kind === 'image' && (
+						<div>
+							{t('图片')}{' '}
+							{u.unreported ? t('未报告') : number.format(u.imageCount)}
+						</div>
+					)}
+					{u.unreported && u.kind === 'text' && (
+						<StatusWord>{t('未报告')}</StatusWord>
+					)}
+					{!u.unreported &&
+					(u.kind === 'text' ||
+						u.inputTokens ||
+						u.outputTokens ||
+						u.cacheReadTokens ||
+						u.cacheWriteTokens) ? (
+						<>
+							<div>
+								{t('普通输入 {{value}}', {
+									value: number.format(u.inputTokens),
+								})}{' '}
+								· {t('输出 Token')} {number.format(u.outputTokens)}
+							</div>
+							<div className={s.note}>
+								{t('缓存读取')} {number.format(u.cacheReadTokens)} ·{' '}
+								{t('缓存写入')}{' '}
+								{u.cacheWriteTokens === null
+									? t('未报告')
+									: number.format(u.cacheWriteTokens)}
+							</div>
+						</>
+					) : null}
+				</article>
+			))}
+			{requests.length > limit && (
+				<Button
+					onClick={() => {
+						if (requests.length <= limit + 30)
+							list.current?.focus({ preventScroll: true })
+						setLimit(limit + 30)
+					}}
+				>
+					{t('加载更多')}
+				</Button>
+			)}
+		</section>
 	)
 }

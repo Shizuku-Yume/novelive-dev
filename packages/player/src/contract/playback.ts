@@ -13,6 +13,7 @@ export interface PlayerSettings {
 	dialogueOpacity: number
 	dialogueStyle: string
 	skipRead: boolean
+	characterLighting: boolean
 	fullscreen: boolean
 }
 

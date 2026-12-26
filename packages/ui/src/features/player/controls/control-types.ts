@@ -18,6 +18,7 @@ export type ControlScreen =
 	| 'menu'
 	| 'layers'
 	| 'settings'
+	| 'title'
 	| 'chapters'
 	| 'save'
 	| 'history'

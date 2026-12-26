@@ -1,8 +1,16 @@
 import { direct, emptyStage } from '@novelive/format/playback'
 import type { CompiledAction } from '@novelive/format/script'
-import { type Container, type Sprite, Texture } from 'pixi.js'
-import { expect, it } from 'vitest'
-import type { AssetWindow } from './assets'
+import {
+	type Container,
+	DOMAdapter,
+	type ICanvas,
+	type Sprite,
+	Texture,
+	TextureSource,
+} from 'pixi.js'
+import { afterEach, expect, it, vi } from 'vitest'
+import { AssetWindow } from './assets'
+import { mountStage } from './index'
 import { figure, PixiStage } from './renderer'
 
 const action = (
@@ -18,8 +26,9 @@ const action = (
 	col: 1,
 })
 const statures: Record<string, number> = { spirit: 0.2, giant: 1.4, adult: 1 }
+const drawn = new Texture()
 const assets = {
-	get: () => Texture.EMPTY,
+	get: () => drawn,
 	stature: (id: string) => statures[id.split('/')[0]],
 } as unknown as AssetWindow
 const internals = (stage: PixiStage) =>
@@ -29,12 +38,164 @@ const internals = (stage: PixiStage) =>
 		tick(seconds: number): void
 	}
 
+function recordComposite(stage: PixiStage) {
+	const render = vi.fn<({ container }: { container: Container }) => void>()
+	Object.defineProperty(stage.app, 'renderer', { value: { render } })
+	return () => render.mock.lastCall?.[0].container.children
+}
+
 function createStage() {
 	const stage = new PixiStage()
 	const { world, pictures } = internals(stage)
 	world.addChild(pictures)
 	return stage
 }
+
+afterEach(() => {
+	vi.restoreAllMocks()
+	vi.unstubAllGlobals()
+})
+
+it('keeps interactive story portraits unlit without reading the background', async () => {
+	const mounted = vi
+		.spyOn(PixiStage.prototype, 'mount')
+		.mockImplementation(async function (this: PixiStage) {
+			const { world, pictures } = internals(this)
+			world.addChild(pictures)
+			vi.spyOn(this.app, 'destroy').mockImplementation(() => {})
+		})
+	const room = new Texture({
+		source: new TextureSource({
+			resource: new Uint8ClampedArray(4),
+			width: 32,
+			height: 18,
+		}),
+	})
+	vi.spyOn(AssetWindow.prototype, 'sync').mockResolvedValue(undefined)
+	vi.spyOn(AssetWindow.prototype, 'get').mockImplementation((id) =>
+		id === 'room' ? room : drawn,
+	)
+	const sample = vi.spyOn(DOMAdapter.get(), 'createCanvas')
+	const story = await mountStage(
+		{} as HTMLElement,
+		{ resolveAsset: (id) => id },
+		undefined,
+		vi.fn(),
+	)
+	const state = [
+		action('bg', { transition: 'none' }, 'room'),
+		action('show', { slot: 'left' }, 'hero/coat/calm'),
+		action('show', { slot: 'right' }, 'guest/coat/calm'),
+	].reduce(direct, emptyStage())
+	state.text = { kind: 'dialogue', speaker: 'hero', content: [] }
+	await story.setState(state)
+	const [, hero, guest] = internals(mounted.mock.contexts[0] as PixiStage)
+		.pictures.children
+	expect([hero.tint, guest.tint]).toEqual([0xffffff, 0xffffff])
+	expect(sample).not.toHaveBeenCalled()
+	await story.destroy()
+})
+
+it('repaints the stationary beat from the original tone without sampling while disabled', async () => {
+	const stage = createStage()
+	const sample = vi.fn(() => ({
+		data: new Uint8ClampedArray([20, 40, 100, 255]),
+	}))
+	vi.spyOn(DOMAdapter.get(), 'createCanvas').mockReturnValue({
+		getContext: () => ({ drawImage() {}, getImageData: sample }),
+	} as unknown as ICanvas)
+	const room = new Texture({
+		source: new TextureSource({
+			resource: new Uint8ClampedArray(4),
+			width: 32,
+			height: 18,
+		}),
+	})
+	const actor = new Texture()
+	const window = {
+		get: (id: string) => (id === 'room' ? room : actor),
+		stature: () => undefined,
+	} as unknown as AssetWindow
+	const state = [
+		action('bg', { transition: 'none' }, 'room'),
+		action('show', { slot: 'left' }, 'hero/coat/calm'),
+		action('show', { slot: 'right' }, 'guest/coat/calm'),
+	].reduce(direct, emptyStage())
+	state.text = { kind: 'dialogue', speaker: 'hero', content: [] }
+	stage.characterLighting = false
+	await stage.commit(state, window, [], true)
+	const [bg, hero, guest] = internals(stage).pictures.children
+	expect(sample).not.toHaveBeenCalled()
+	expect([hero.tint, guest.tint]).toEqual([0xffffff, 0xffffff])
+	stage.characterLighting = true
+	const lit = [hero.tint, guest.tint]
+	expect(bg.tint).toBe(0xffffff)
+	expect(guest.tint).toBeLessThan(hero.tint)
+	expect(hero.tint).toBeLessThan(0xffffff)
+	stage.characterLighting = false
+	internals(stage).tick(1)
+	expect([hero.tint, guest.tint]).toEqual([0xffffff, 0xffffff])
+	stage.characterLighting = true
+	expect([hero.tint, guest.tint]).toEqual(lit)
+	expect(sample).toHaveBeenCalledOnce()
+	state.text.speaker = 'guest'
+	await stage.commit(state, window)
+	internals(stage).tick(0.22)
+	const [, left, right] = internals(stage).pictures.children
+	expect([left.tint, right.tint]).toEqual([lit[1], lit[0]])
+	await stage.commit(state, window, [], true, [action('shake', {})])
+	stage.characterLighting = false
+	stage.characterLighting = true
+	expect(
+		internals(stage)
+			.pictures.children.slice(1)
+			.map((p) => p.tint),
+	).toEqual([lit[0], lit[0]])
+})
+
+it.each(['calm', 'smile'])(
+	'skips the dissolve when %s is missing and lights only a visible speaker',
+	async (missing) => {
+		const stage = createStage()
+		const pair = recordComposite(stage)
+		const portraits = {
+			get: (id: string) =>
+				id === `hero/coat/${missing}` ? Texture.EMPTY : drawn,
+			stature: () => undefined,
+		} as unknown as AssetWindow
+		const first = [
+			action('show', { slot: 'left' }, 'hero/coat/calm'),
+			action('show', { slot: 'right' }, 'guest/coat/calm'),
+		].reduce(direct, emptyStage())
+		first.text = { kind: 'dialogue', speaker: 'hero', content: [] }
+		await stage.commit(first, portraits, [], true)
+		const face = action('face', { duration: 0.4 }, 'hero/coat/smile')
+		const changing = stage.commit(direct(first, face), portraits, [face])
+		internals(stage).tick(0.5)
+		await changing
+		const [hero, guest] = internals(stage).pictures.children
+		expect(pair()).toBeUndefined()
+		expect((hero.children[0] as Sprite).texture).toBe(
+			portraits.get('hero/coat/smile'),
+		)
+		expect(guest.tint).toBe(missing === 'smile' ? 0xffffff : 0xdedede)
+	},
+)
+
+it('snaps expression changes under reduced motion without allocating a composite', async () => {
+	vi.stubGlobal('matchMedia', () => ({ matches: true }))
+	const stage = createStage()
+	const pair = recordComposite(stage)
+	const first = direct(
+		emptyStage(),
+		action('show', { slot: 'left' }, 'hero/coat/calm'),
+	)
+	await stage.commit(first, assets, [], true)
+	const face = action('face', { duration: 0.4 }, 'hero/coat/smile')
+	await stage.commit(direct(first, face), assets, [face])
+	expect(pair()).toBeUndefined()
+	expect(internals(stage).pictures.children[0].children[0].alpha).toBe(1)
+})
 
 it('composites incoming dissolves above the opaque outgoing background', async () => {
 	const stage = createStage()
@@ -58,6 +219,7 @@ it('composites incoming dissolves above the opaque outgoing background', async (
 
 it('crossfades only the changed portrait while leaving background and other portraits opaque', async () => {
 	const stage = createStage()
+	const pair = recordComposite(stage)
 	const first = direct(
 		direct(emptyStage(), action('bg', { transition: 'none' }, 'room')),
 		action('show', { slot: 'center' }, 'hero/coat/calm'),
@@ -69,15 +231,17 @@ it('crossfades only the changed portrait while leaving background and other port
 	const { pictures } = internals(stage)
 	expect(pictures.alpha).toBe(1)
 	expect(pictures.children[0].alpha).toBe(1)
-	expect(
-		(pictures.children[1] as Container).children.map((child) => child.alpha),
-	).toEqual([0.5, 0.5])
+	expect(pictures.children[1].alpha).toBe(1)
+	expect(pair()?.map((child) => Math.round(child.alpha * 255))).toEqual([
+		127, 128,
+	])
 	stage.complete()
 	await finished
 })
 
 it('keeps both expressions together throughout concurrent face and move animations', async () => {
 	const stage = createStage()
+	const pair = recordComposite(stage)
 	const first = direct(
 		emptyStage(),
 		action('show', { slot: 'center' }, 'hero/coat/calm'),
@@ -98,12 +262,11 @@ it('keeps both expressions together throughout concurrent face and move animatio
 	expect(portrait.x).toBe(480)
 	internals(stage).tick(0.2)
 	expect(portrait.x).toBe(432)
-	expect(
-		portrait.children.map((child) => [child.x, child.y, child.alpha]),
-	).toEqual([
-		[0, 0, 0.5],
-		[0, 0, 0.5],
+	expect(pair()?.map((child) => [child.x, child.y])).toEqual([
+		[0, 0],
+		[0, 0],
 	])
+	expect(portrait.children).toHaveLength(1)
 	stage.complete()
 	await finished
 	expect(portrait.x).toBe(240)

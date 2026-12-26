@@ -22,6 +22,43 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 			root,
 		)
 		await publishV8Chapter(page, workId)
+		await page.reload()
+		await page.getByRole('link', { name: '设置', exact: true }).click()
+		await page.getByTestId('nav-role-writer').click()
+		const form = page.getByTestId('settings-content')
+		const { effectiveBinding } = await callCreator(
+			page,
+			'crew.roleSettings.get',
+			{
+				role: 'writer',
+			},
+		)
+		expect(effectiveBinding).toMatchObject({
+			providerId: 'v8-offline',
+			actualModel: 'w4-text-model',
+		})
+		await expect(form).toContainText('离线模型 · w4-text-model')
+		const binding = form.getByRole('combobox', {
+			name: '使用的模型',
+			exact: true,
+		})
+		await binding.selectOption({ label: '跟随主模型' })
+		await button('查看供应商').press('Enter')
+		await expect(form.getByLabel('供应商名称')).toHaveValue('离线模型')
+		await expect(
+			page
+				.getByTestId('provider-list')
+				.getByRole('button', { name: /离线模型/ }),
+		).toBeFocused()
+		await button('通知').press('Enter')
+		await expect(page.getByTestId('shell-notifications')).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(page.getByTestId('shell-notifications')).toHaveCount(0)
+		await expect(form.getByLabel('供应商名称')).toHaveValue('离线模型')
+		await page.keyboard.press('Escape')
+		await expect(button('查看供应商')).toBeFocused()
+		await expect(binding.locator('option:checked')).toHaveText('跟随主模型')
+		await shot('settings-provider-return')
 		await page.getByRole('link', { name: '用量' }).click()
 		const usage = page.getByTestId('usage')
 		const table = usage.getByTestId('usage-detail')
@@ -125,6 +162,21 @@ test('C38–40 / R621–622 / S44 · 真实请求、两卷清单与实际版本'
 		await tab('模型')
 		const models = Array.from(new Set(requests.map((x) => x.model)))
 		for (const model of models) await expect(table).toContainText(model)
+		const dispatched = requests.find(
+			(r) => r.role === 'writer' && r.kind === 'text',
+		)
+		expect(dispatched).toMatchObject({
+			provider: '离线模型',
+			model: effectiveBinding.actualModel,
+		})
+		await table
+			.getByRole('row')
+			.filter({ hasText: 'w4-text-model' })
+			.press('Enter')
+		const detail = page.getByTestId('usage-requests')
+		await expect(detail).toContainText('离线模型 · w4-text-model')
+		await page.keyboard.press('Escape')
+		await expect(detail).toHaveCount(0)
 		await tab('职务')
 		const roles = await callCreator(page, 'usage.list', {
 			workId,
@@ -528,6 +580,10 @@ test('未报告与真零：总计、模型明细和合并柱位不混淆', async
 				+yesterday,
 				'story',
 			)
+			db.exec(`UPDATE usage SET origin = 'sample', connection = '青空 / 文字'
+				WHERE request_key = 'known-1';
+				UPDATE usage SET connection = 'Acme / East / 文字'
+				WHERE request_key = 'one-known-missing'`)
 		}
 		await page.getByRole('link', { name: '用量' }).click()
 		const usage = page.getByTestId('usage')
@@ -550,6 +606,13 @@ test('未报告与真零：总计、模型明细和合并柱位不混淆', async
 		for (const origin of ['作品制作', '对话', '制片主动播报', '故事互动'])
 			await expect(table).toContainText(origin)
 		await shot('usage-origins')
+		const detail = page.getByTestId('usage-requests')
+		const dispatches = detail.getByRole('article')
+		await table.getByRole('row').filter({ hasText: '编剧试写' }).press('Enter')
+		await expect(dispatches).toHaveCount(1)
+		await expect(dispatches).toContainText('青空 · known-1')
+		await page.keyboard.press('Escape')
+		await expect(detail).toHaveCount(0)
 		await usage.getByRole('tab', { name: '模型', exact: true }).click()
 		const row = (name: string) =>
 			table.getByRole('row').filter({ hasText: name })
@@ -580,6 +643,32 @@ test('未报告与真零：总计、模型明细和合并柱位不混淆', async
 			'2',
 			'0',
 		])
+		await row('known-1').press('Enter')
+		await expect(dispatches).toHaveCount(2)
+		const sample = dispatches.filter({ hasText: '青空 · known-1' })
+		await expect(sample).toContainText('编剧试写')
+		await expect(sample).toContainText('缓存写入 9,000,000')
+		const production = dispatches.filter({
+			hasText: 'Acme / East / 文字 · known-1',
+		})
+		await expect(production).toContainText('作品制作')
+		await expect(production).toContainText('未报告')
+		await expect(production).not.toContainText('输出 Token 0')
+		const requestList = detail.getByRole('region', { name: '请求明细' })
+		await expect(requestList).toBeFocused()
+		await page.keyboard.press('Tab')
+		await expect(detail.getByRole('button', { name: '关闭' })).toBeFocused()
+		await page.keyboard.press('Shift+Tab')
+		await expect(detail.getByRole('button', { name: '关闭' })).toBeFocused()
+		await shot('usage-model-requests')
+		await page.keyboard.press('Escape')
+		await expect(row('known-1')).toBeFocused()
+		await row('fixture-zero').press('Space')
+		await expect(dispatches).toHaveCount(1)
+		await expect(dispatches).toContainText('供应商未记录 · fixture-zero')
+		await expect(dispatches).toContainText('输出 Token 0')
+		await page.keyboard.press('Escape')
+		await expect(detail).toHaveCount(0)
 		const days = chart.getByRole('button')
 		await expect(days.nth(5)).toHaveAccessibleName(/其他 未报告$/)
 		await expect(days.last()).toHaveAccessibleName(/其他 0$/)

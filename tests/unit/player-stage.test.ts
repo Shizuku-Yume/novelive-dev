@@ -1,4 +1,5 @@
 import { compileScript } from '@novelive/format/script'
+import { PlaybackProgress } from '@novelive/player/progress'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StageSnapshot } from '../../packages/player/src/contract'
 import { AssetWindow } from '../../packages/player/src/stage/assets'
@@ -8,6 +9,8 @@ import {
 } from '../../packages/player/src/stage/index'
 import { PixiStage } from '../../packages/player/src/stage/renderer'
 import { mountText } from '../../packages/player/src/text'
+import { minimalControlsController } from '../../packages/ui/src/features/playback/minimal-controller'
+import { waitingForReadingClick } from '../../packages/ui/src/features/player/controls/reading-title'
 import { context } from '../fixtures/script/context'
 
 vi.mock('../../packages/player/src/stage/renderer', () => ({
@@ -445,6 +448,49 @@ it('reconstructs carried CG, cast and prior zoom on seek and restore without rep
 		),
 	).toEqual(['zoom'])
 	await stage.destroy()
+})
+
+it('only admits title preview at a settled, manually advanced reading beat', () => {
+	const compiled = compileScript(
+		'scene 夜\nsource p0001\n: First cont #0001\n@wait 2 #0002\n@caption Night #0003\n: Last #0004',
+		{ ...context, paragraphIds: ['p0001'], sceneIds: [position.sceneId] },
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const abort = new AbortController()
+	const controls = minimalControlsController(
+		new Element() as unknown as HTMLElement,
+		position.chapterId,
+		compiled.scenes,
+		'main',
+		new PlaybackProgress(() => 0),
+		abort.signal,
+	)
+	const available = compiled.scenes[0].beats.map((beat) => {
+		controls.rendered(beat)
+		return waitingForReadingClick(
+			controls.frame(),
+			position.chapterId,
+			false,
+			false,
+		)
+	})
+	expect(available).toEqual([false, false, false, true])
+	const last = controls.frame()
+	expect(waitingForReadingClick(last, position.chapterId, true, false)).toBe(
+		false,
+	)
+	expect(waitingForReadingClick(last, position.chapterId, false, true)).toBe(
+		false,
+	)
+	expect(
+		waitingForReadingClick(
+			{ ...last, pageReady: false },
+			position.chapterId,
+			false,
+			false,
+		),
+	).toBe(false)
+	abort.abort()
 })
 
 it('includes waits only for segment replay, not inspection or saved progress', async () => {

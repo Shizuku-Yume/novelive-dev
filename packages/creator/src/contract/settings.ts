@@ -159,6 +159,7 @@ export const appPreferences = {
 			dialogueOpacity: opt(num({ minimum: 0, maximum: 1 })),
 			dialogueStyle: opt(nonEmptyId),
 			skipRead: opt(bool()),
+			characterLighting: opt(bool()),
 			fullscreen: opt(bool()),
 		}),
 	),

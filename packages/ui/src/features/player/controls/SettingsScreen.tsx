@@ -1,7 +1,7 @@
 import type { PlayerSettings } from '@novelive/player/contract'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { scoped } from '../../../i18n'
-import { Button, SegmentedTabs, Slider } from '../../../kit'
+import { Button, SegmentedTabs, Slider, Toggle } from '../../../kit'
 import {
 	textSpeedFromSlider,
 	textSpeedSliderMax,
@@ -101,6 +101,32 @@ export function SettingsScreen({
 					onChange={(value) => state.update('dialogueStyle', value)}
 				/>
 			</div>
+			{settings.dialogueStyle === 'soft' && (
+				<div className="play-setting-row play-reading-options">
+					<span>{t('本作阅读风格')}</span>
+					<SegmentedTabs<typeof state.readingTheme>
+						className="play-setting-choice"
+						ariaLabel={t('本作阅读风格')}
+						value={state.readingTheme}
+						items={[
+							{ value: 'default', label: t('默认') },
+							{ value: 'ink', label: t('墨青') },
+							{ value: 'brass', label: t('铜版') },
+							{ value: 'prism', label: t('星辉') },
+						]}
+						onChange={state.chooseReadingTheme}
+					/>
+					{state.showTitlePreview && (
+						<Button
+							className="play-preview-title"
+							disabled={!state.canPreviewTitle}
+							onClick={state.previewTitle}
+						>
+							{t('预览标题')}
+						</Button>
+					)}
+				</div>
+			)}
 			<div className="play-setting-row">
 				<span>{t('跳过已读')}</span>
 				<SegmentedTabs
@@ -112,6 +138,14 @@ export function SettingsScreen({
 						{ value: 'on', label: t('开') },
 					]}
 					onChange={(value) => state.update('skipRead', value === 'on')}
+				/>
+			</div>
+			<div className="play-setting-row">
+				<span>{t('角色光照')}</span>
+				<Toggle
+					aria-label={t('角色光照')}
+					on={settings.characterLighting}
+					onChange={(on) => state.update('characterLighting', on)}
 				/>
 			</div>
 			<div className="play-setting-row">

@@ -1,5 +1,7 @@
 import type { StageSnapshot } from '@novelive/format/playback'
 import type { Beat } from '@novelive/format/script'
+import { mountPlayerStage } from '@novelive/player'
+import type { PlayerStage } from '@novelive/player/stage'
 import { Maximize, Play, Square, X } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,10 +14,6 @@ import {
 } from '../playback'
 import { assetUrl, compile, type Editor, plain, type Scene } from './document'
 import s from './Script.module.css'
-
-type Stage = Awaited<
-	ReturnType<typeof import('@novelive/player')['mountPlayerStage']>
->
 
 /** 空行还没写完，先不上台，免得整章编译不过。 */
 function staged(scenes: Scene[]) {
@@ -64,7 +62,7 @@ export function Preview({
 	close: () => void
 }) {
 	const { t } = useTranslation('script')
-	const [stage, setStage] = useState<Stage>()
+	const [stage, setStage] = useState<PlayerStage>()
 	const [note, setNote] = useState<string>()
 	const [finished, finish] = useState(false)
 	const [atEnd, setAtEnd] = useState(false)
@@ -76,16 +74,23 @@ export function Preview({
 		let live = true
 		const find = (id: string) =>
 			editor.registry.entries.find((entry) => entry.id === id)
-		const mounted = import('@novelive/player').then(({ mountPlayerStage }) =>
-			mountPlayerStage(surface, {
-				resolveAsset(id) {
-					const entry = find(id)
-					if (!entry) throw new Error('Missing asset')
-					return assetUrl(entry.path)
-				},
-				stature: (id) => find(id)?.stature,
-			}),
-		)
+		const mounted = window.novelive
+			.call('config.get', {})
+			.promise.then((config) => {
+				if (live)
+					surface.dataset.characterLighting = String(
+						'configError' in config ||
+							config.playerDefaults?.characterLighting !== false,
+					)
+				return mountPlayerStage(surface, {
+					resolveAsset(id) {
+						const entry = find(id)
+						if (!entry) throw new Error('Missing asset')
+						return assetUrl(entry.path)
+					},
+					stature: (id) => find(id)?.stature,
+				})
+			})
 		mounted.then(
 			(value) => {
 				if (live) setStage(value)
@@ -128,7 +133,7 @@ export function Preview({
 		const fail = (cause: unknown) => {
 			if (!signal.aborted) setNote(humanizeError(cause).message)
 		}
-		async function start(surface: HTMLDivElement, stage: Stage) {
+		async function start(surface: HTMLDivElement, stage: PlayerStage) {
 			const compiled = compile(editor, staged(source))
 			const through = replay?.through
 			const end =

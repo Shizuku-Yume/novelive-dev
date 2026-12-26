@@ -1,5 +1,6 @@
 import type { ScreeningFinding } from '@novelive/creator/contract'
 import type { Beat } from '@novelive/format/script'
+import { mountPlayerStage } from '@novelive/player'
 import { stageCaptureRect } from '../playback'
 import { assetUrl, compile, type Editor, type Scene } from './document'
 
@@ -37,8 +38,12 @@ export async function screeningFrames(
 		.slice(start, next < 0 ? at + 1 : next + 1)
 		.map((beat) => ({ ...beat, advance: { kind: 'click' } as const }))
 	const assets = new Map(editor.registry.entries.map((e) => [e.id, e]))
-	const { mountPlayerStage } = await import('@novelive/player')
+	const config = await window.novelive.call('config.get', {}).promise
 	signal.throwIfAborted()
+	host.dataset.characterLighting = String(
+		'configError' in config ||
+			config.playerDefaults?.characterLighting !== false,
+	)
 	const stage = await mountPlayerStage(host, {
 		resolveAsset(id) {
 			const entry = assets.get(id)

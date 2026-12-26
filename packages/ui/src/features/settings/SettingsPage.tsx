@@ -1,4 +1,8 @@
-import type { CommandOutput, MaskedConfig } from '@novelive/creator/contract'
+import type {
+	CommandOutput,
+	MaskedConfig,
+	ProductionRole,
+} from '@novelive/creator/contract'
 import {
 	ArrowRight,
 	Feather,
@@ -15,7 +19,7 @@ import {
 	Settings2,
 	SlidersHorizontal,
 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import {
@@ -138,6 +142,26 @@ function EditorBody({
 		params.get('tab') === 'roles' ? 'slots' : 'providers',
 	)
 	const [addingProvider, setAddingProvider] = useState(false)
+	const [roleProvider, setRoleProvider] = useState<string>()
+	const returnBinding = useRef<ProductionRole | null>(null)
+	const showingModels = section === 'models' || !!roleProvider
+	useEffect(() => {
+		if (!roleProvider) return
+		function returnToRole(event: KeyboardEvent) {
+			if (
+				event.key !== 'Escape' ||
+				event.defaultPrevented ||
+				document.querySelector(
+					'[role="dialog"]:not([data-state="exit"]), [data-testid="shell-session"]',
+				)
+			)
+				return
+			event.preventDefault()
+			setRoleProvider(undefined)
+		}
+		document.addEventListener('keydown', returnToRole)
+		return () => document.removeEventListener('keydown', returnToRole)
+	}, [roleProvider])
 	const [query, search] = useState('')
 	const [writerDraft, setWriterDraft] = useSettingsDraft('writer')
 	const props: PreferencesProps = {
@@ -297,19 +321,35 @@ function EditorBody({
 	return (
 		<WorkbenchPage
 			testId="settings"
-			title={creating ? t('模型与供应商') : local ? t('作品设置') : t('设置')}
-			context={
-				section === 'models' && !creating
+			title={
+				creating || roleProvider
 					? t('模型与供应商')
 					: local
-						? work?.title
-						: undefined
+						? t('作品设置')
+						: t('设置')
+			}
+			context={
+				roleProvider
+					? current?.label
+					: section === 'models' && !creating
+						? t('模型与供应商')
+						: local
+							? work?.title
+							: undefined
 			}
 			rail={creatingBanner}
-			onBack={pathname === '/settings/models' || local ? back : undefined}
-			backLabel={creating ? t('新建作品') : undefined}
+			onBack={
+				roleProvider
+					? () => setRoleProvider(undefined)
+					: pathname === '/settings/models' || local
+						? back
+						: undefined
+			}
+			backLabel={
+				roleProvider ? current?.label : creating ? t('新建作品') : undefined
+			}
 			tabs={
-				section === 'models' ? (
+				showingModels ? (
 					<SegmentedTabs
 						ariaLabel={t('模型与供应商')}
 						value={modelsTab}
@@ -345,7 +385,7 @@ function EditorBody({
 						value={query}
 						onChange={search}
 					/>
-					{section === 'models' &&
+					{showingModels &&
 					modelsTab === 'providers' &&
 					config.providers.length > 0 ? (
 						<Button
@@ -356,9 +396,7 @@ function EditorBody({
 							{t('添加供应商')}
 						</Button>
 					) : (
-						<HeaderSaveActions
-							key={section === 'models' ? modelsTab : section}
-						/>
+						<HeaderSaveActions key={showingModels ? modelsTab : section} />
 					)}
 				</>
 			}
@@ -401,6 +439,8 @@ function EditorBody({
 										selected={section === item.id}
 										onClick={() => {
 											search('')
+											returnBinding.current = null
+											setRoleProvider(undefined)
 											select(item.id)
 										}}
 									/>
@@ -413,11 +453,11 @@ function EditorBody({
 					<Banner>{t('没有匹配的设置，请换个关键词。')}</Banner>
 				)}
 			</Pane>
-			{section === 'models' ? (
+			{showingModels ? (
 				<Models
 					{...props}
 					tab={modelsTab}
-					initialProvider={params.get('provider') ?? undefined}
+					initialProvider={roleProvider ?? params.get('provider') ?? undefined}
 					adding={addingProvider}
 					onAddingChange={setAddingProvider}
 					onTabChange={setModelsTab}
@@ -452,6 +492,12 @@ function EditorBody({
 										workId={local ? work?.workId : undefined}
 										local={local}
 										onManagePresets={() => select('writer')}
+										returnBinding={returnBinding}
+										onProvider={(id, key) => {
+											returnBinding.current = key
+											setModelsTab('providers')
+											setRoleProvider(id)
+										}}
 									/>
 								)}
 								{section === 'writer' && (

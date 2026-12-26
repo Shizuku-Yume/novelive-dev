@@ -165,6 +165,7 @@ it('C27 · R:602/604/624 配置重开、播放器倍率与关闭三态，损坏�
 				dialogueOpacity: 0.6,
 				dialogueStyle: 'glass',
 				skipRead: true,
+				characterLighting: false,
 				fullscreen: true,
 			},
 			production: { textConcurrency: 7 },
@@ -193,7 +194,7 @@ it('C27 · R:602/604/624 配置重开、播放器倍率与关闭三态，损坏�
 			expect(await readFile(join(dataDir, 'config.json'), 'utf8')).toBe('{')
 			expect(await reopened.call('config.reset', {})).toMatchObject({
 				closeAction: 'ask',
-				playerDefaults: { autoPlaySpeedMultiplier: 1 },
+				playerDefaults: { autoPlaySpeedMultiplier: 1, characterLighting: true },
 			})
 		} finally {
 			await reopened.host.shutdown()

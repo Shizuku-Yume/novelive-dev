@@ -105,6 +105,7 @@ export function minimalControlsController(
 				`${settings.textMillisecondsPerCharacter}ms`,
 			)
 			host.dataset.dialogueStyle = settings.dialogueStyle
+			host.dataset.characterLighting = String(settings.characterLighting)
 			host.style.setProperty(
 				'--player-auto-multiplier',
 				String(settings.autoPlaySpeedMultiplier),

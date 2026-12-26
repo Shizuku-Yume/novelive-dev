@@ -280,6 +280,7 @@ export function mountText(
 		)
 		schedule()
 	}
+	host.addEventListener('novelive:player-settings', measure)
 	const observer = new ResizeObserver(measure)
 	observer.observe(layout)
 	if (styledMetrics && options.viewport)
@@ -318,6 +319,7 @@ export function mountText(
 			disposed = true
 			clearTimeout(timer)
 			observer.disconnect()
+			host.removeEventListener('novelive:player-settings', measure)
 			layout.remove()
 			window.remove()
 			resolveDone()

@@ -218,6 +218,11 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 					onChange={(skipRead) => edit({ skipRead })}
 				/>
 				<Switch
+					label={t('角色光照')}
+					on={v?.characterLighting ?? true}
+					onChange={(characterLighting) => edit({ characterLighting })}
+				/>
+				<Switch
 					label={t('全屏')}
 					on={v?.fullscreen ?? false}
 					onChange={(fullscreen) => edit({ fullscreen })}
