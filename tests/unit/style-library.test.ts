@@ -1289,7 +1289,10 @@ test('drawTrial and deleteTrial select refs by referenceMode, attach identity re
 			},
 		},
 	})
-	const style = await store.create({ name: 'manual-trial' })
+	const style = await store.create({
+		name: 'manual-trial',
+		negativePrompts: ['粗黑轮廓', '光晕', ' 粗黑轮廓 '],
+	})
 	const origBytes = await referencePng('heroine')
 	const sampleBytes = await sampleWebp('sample-sprite')
 	const sceneSampleBytes = await sampleWebp('sample-scene')
@@ -1428,6 +1431,8 @@ test('drawTrial and deleteTrial select refs by referenceMode, attach identity re
 	expect(requests[0].prompt).toContain('character identity reference')
 	expect(requests[0].prompt).toContain('蓝发、琥珀眼、白色校服')
 	expect(requests[0].prompt).toContain('一名少年站在原地')
+	expect(requests[0].prompt).toContain('画面排除要求：粗黑轮廓；光晕')
+	expect(requests[0].prompt.match(/粗黑轮廓/g)).toHaveLength(1)
 
 	// 2) originals mode for scene (no scene originals -> 0 refs, 16:9 scene prompt).
 	await registry.run(

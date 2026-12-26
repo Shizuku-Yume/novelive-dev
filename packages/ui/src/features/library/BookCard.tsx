@@ -7,7 +7,7 @@ import {
 	Play,
 	Share2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type Ref, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { actionLabel } from '../../format/action'
@@ -136,6 +136,7 @@ export function BookCard({
 	part,
 	entry,
 	open,
+	disclosureRef,
 	selected,
 	unread,
 	multi,
@@ -149,6 +150,7 @@ export function BookCard({
 	part?: number
 	entry?: Entry
 	open: boolean
+	disclosureRef?: Ref<HTMLButtonElement>
 	selected: boolean
 	unread: boolean
 	multi: boolean
@@ -302,6 +304,7 @@ export function BookCard({
 					) : (
 						<Button
 							variant="unstyled"
+							ref={disclosureRef}
 							className={s.disclosure}
 							size="sm"
 							icon={open ? ChevronUp : ChevronDown}

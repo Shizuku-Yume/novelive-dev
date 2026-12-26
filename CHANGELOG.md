@@ -11,7 +11,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Added
 
 - You can try a short passage before starting production. The sample uses your writing model without generating images. You can keep it as a reference for the full chapter.
-- At the end of the last chapter in Enter the story, you can close that storyline or keep playing. Rewinding opens a separate branch.
+- In Enter the story, select a previous line to start a separate branch. You can see where each route split, review public choices and outcomes, and return to completed routes.
 - In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
 - Check a scene or chapter locally for characters who linger or expressions that change a line late. To review scenery, actions or props with a vision model, choose which frames to send.
 - Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
@@ -25,8 +25,12 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
 - The director can briefly move in on a character’s reaction and restore the framing on the next line. Pauses and impacts are reserved for requested staging changes.
+- Characters pick up a little color from the scene, and listeners are slightly dimmer during dialogue. Turn off Character lighting to use the original colors. Switching expressions no longer makes the background show through.
+- Choose a reading style for each work and preview its title from the play settings. Resuming a story still takes you straight to your place.
+- Jump from a crew role to its active provider. Request details show the recorded connection, model and cache usage when available.
 - At the end of a first-chapter playtest, you can approve the published version directly. If you played a draft, you can return to the script instead.
 - You can choose your source file and review the import before setting up a model.
+- Recent works now distinguish the editable project from an installed copy, even when their titles match. You can open the first conversations in a long list while the rest load.
 - The studio shows how to start or resume production and hides actions that need finished artwork or a playable chapter.
 - Long conversations keep the current request and references while sending fewer duplicate copies of material the crew has already read.
 - If a drawing request was sent but its outcome is unknown, the queue now asks which image to regenerate. Resuming production no longer resends those requests.
@@ -36,8 +40,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Fixed
 
+- The writer now checks for passages accidentally adapted in two scenes. Intentional quotations and repetitions can stay.
 - Fixed an issue where reconnecting mid-scene could splice two different versions of the story together.
 - Fixed a problem where a correction sent as the writer finished a chapter could be left unanswered.
+- Undo in a request to the writer or director now edits that request, not the script.
+- After changing a style description, save it before asking AI for help or generating a test image. This prevents using the previous description by mistake.
 - Total input tokens and the cache read percentage now include cache writes reported on new requests.
 - Fixed a problem where only the first image was kept when the image service returned several options for the same asset.
 - When one model ran out of quota, production showed as running but did nothing for hours, even after switching models. It now stops right away, shows when the quota comes back, and continues as soon as you switch to another model.
@@ -55,7 +62,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### 新增
 
 - 开工前，可以选一段原文试玩。样片只调用编剧模型，不生成图片。满意的样片可以留给编剧，作为改编整章时的参考。
-- 在「进入故事」中读到末章结局后，可以结束这条路线，也可以继续游玩。回到之前的选择会另开一条路线。
+- 在「进入故事」的回看里，选中一句再决定是否另走一条线。可以查看分叉位置、回顾公开选择和已知结果，也能回到已结束的路线。
 - 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
 - 成片检查可以在本地找出角色长时间留在场上、表情晚一句才切换的位置。要让视觉模型核对场景、动作或道具，可以先选要发送的画面。
 - 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
@@ -69,8 +76,12 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。
 - 导演可以在人物反应时推近镜头，下一句恢复原景。不再规定每场换几次表情，停顿和冲击留给主动要求的演出调整。
+- 人物会略微融入背景光色，对话时听者稍暗。关闭「角色光照」即可显示原色。切换表情时，背景不再从脸和衣服上透出来。
+- 可以在游玩设置里为每部作品选择阅读风格、预览标题。继续游玩仍直接回到上次的位置。
+- 从职务设置可以直接查看生效的供应商。用量页可逐次核对请求的连接、模型和已报告的缓存用量。
 - 试玩首章正式版本后，可以直接在章末确认本章。试玩未应用的草稿时，章末会提供返回剧本的入口，避免误确认旧版本。
 - 还没配置模型时，也可以先选书，查看导入结果。
+- 书库「最近打开」会区分同名的创作工程和安装版。会话很多时，首批会话载入后就能打开，不必等整张列表。
 - 制作台会提示如何开始或继续制作。还没有画面或可玩章节时，相关操作暂不显示。
 - 长会话会保留当前要求和参考依据，减少重复发送读过的同一份资料。
 - 已发出却没拿到结果的绘图请求，可以在制作队列逐张决定是否重画。继续制作不会自动重发这些请求。
@@ -80,8 +91,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 修复
 
+- 编剧补写遗漏段落时，会先检查前一场是否已经演过，避免两场重复。有意引用或复现的内容可以保留。
 - 修复「进入故事」断线续写时，可能把两次不同的剧情拼到一起的问题。
 - 修复编剧快写完一章时可能漏掉创作者插话的问题。
+- 在编剧或导演的要求框里撤销时，只改框里的文字，不再误撤销剧本改动。
+- 改过画风描述后，需要先保存才能使用 AI 或生成试画，避免按旧描述出图。
 - 修复总输入 Token 和缓存读取占比漏算新报告的缓存写入量的问题。
 - 修复图片服务为同一素材返回多张候选图时只保留第一张的问题。
 - 修复一个模型额度用完后，制作一直显示进行中却几小时没有动静、换了模型也没用的问题。现在会立刻停下并写明额度几点恢复，换一个模型就能接着做。
