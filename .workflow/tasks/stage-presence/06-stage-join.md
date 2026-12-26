@@ -1,7 +1,7 @@
 # 06: 接入胜出的舞台效果与关闭选项
 
 **Effort:** stage-presence
-**Blocked by:** 01, 02, 03, 04, 05, 07
+**Blocked by:** 02, 03, 04, 05, 07
 **Covers:** W1, W2
 **Files:** packages/player/src/stage/renderer.ts, packages/player/src/stage/index.ts, packages/player/src/contract/stage.ts, packages/ui/src/features/playback/, packages/ui/src/features/player/controls/
 **Read first:** .workflow/specs/stage-presence.md，.workflow/standards.md

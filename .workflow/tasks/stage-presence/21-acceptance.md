@@ -1,7 +1,7 @@
 # 21: 集成和成片复核
 
 **Effort:** stage-presence
-**Blocked by:** 06, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+**Blocked by:** 06, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 26
 **Covers:** W1, W2, W3, W4, W5, W6
 **Files:** packages/ui/src/locales/, packages/creator/src/infra/config/prompts-embedded.ts, CHANGELOG.md
 **Read first:** .workflow/specs/stage-presence.md，.workflow/standards.md
