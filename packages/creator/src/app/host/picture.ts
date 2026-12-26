@@ -20,7 +20,7 @@ export function createPictureRenderer(
 	return async (
 		project,
 		workId,
-		{ prompt, references, transparent = false, signal },
+		{ prompt, references, transparent = false, signal, sample },
 	) => {
 		const image = await config.resolveImageModel()
 		if (!image.apiKey || !image.model.trim())
@@ -33,15 +33,28 @@ export function createPictureRenderer(
 		const usage = scopedUsage(
 			project.database,
 			workId,
-			randomUUID(),
+			sample?.taskId ?? randomUUID(),
 			'draw',
-			'story',
+			sample ? 'sample' : 'story',
 		)
 		const result = await imageRenderer(image, {
-			signal,
+			signal: sample ? undefined : signal,
+			dispatchSignal: sample ? signal : undefined,
 			replay: strictReplayOptions(),
-			confirmedTransientRetries: image.retries,
-			onDispatch: () => usage.begin('draw', image.model, 'image', image),
+			requestKey: sample?.requestKey,
+			onAccepted: sample?.onAccepted,
+			confirmedTransientRetries: sample ? 0 : image.retries,
+			onDispatch: () => {
+				const receipt = usage.begin(
+					'draw',
+					image.model,
+					'image',
+					image,
+					sample?.requestKey,
+				)
+				sample?.onDispatch()
+				return receipt
+			},
 		})(
 			prompt,
 			await Promise.all(
@@ -52,9 +65,12 @@ export function createPictureRenderer(
 			imageSize(caps, image.nativeMaxEdge, transparent),
 			transparent,
 		)
-		if ('error' in result) throw result.error
+		if ('error' in result) {
+			if (!result.doNotRegenerate) sample?.onRefusal()
+			throw result.error
+		}
 		if (!transparent || (await hasTransparency(result.bytes)))
 			return result.bytes
-		return removeBackground(result.bytes, signal)
+		return removeBackground(result.bytes, sample ? undefined : signal)
 	}
 }

@@ -8,6 +8,7 @@ import type { SampleResult } from '../../contract/sample'
 import { plannedAssetName, resolveInheritedAssetRegistry } from '../assets'
 import { resolveInheritedBible } from '../bible'
 import type { DomainProject } from '../project'
+import type { ArtPlan } from './art'
 import type { SampleSource } from './source'
 
 export async function playback(
@@ -15,6 +16,7 @@ export async function playback(
 	source: SampleSource,
 	script: string,
 	paragraphIds: string[],
+	plan?: ArtPlan,
 ): Promise<SampleResult['playback'] | undefined> {
 	const { workId, volumeId, chapterId, title } = source.chapter
 	const scope = { level: 'work' as const, workId, volumeId }
@@ -22,6 +24,61 @@ export async function playback(
 		resolveInheritedAssetRegistry(project, scope),
 		resolveInheritedBible(project, scope),
 	])
+	if (plan) {
+		const ready = plan.targets.filter((t) => t.path)
+		for (const { target, path, subject } of ready) {
+			if (!path) continue
+			registry.entries = registry.entries.filter((e) => e.id !== target.assetId)
+			registry.entries.push({
+				id: target.assetId,
+				type: target.kind === 'background' ? 'location' : 'character',
+				path,
+				aliases: [],
+				status: 'drawn',
+				stature: subject.character?.stature,
+			})
+		}
+		const lines = script.split('\n')
+		const bg = ready.find((t) => t.target.kind === 'background')
+		let previous: string[] = []
+		for (const scene of plan.scenes) {
+			const actions: string[] = []
+			if (
+				bg &&
+				scene === plan.scenes[0] &&
+				!scene.lines.some((l) => l.type === 'action' && l.name === 'bg')
+			)
+				actions.push(`@bg ${bg.target.assetId}`)
+			if (
+				!scene.lines.some(
+					(l) =>
+						l.type === 'action' &&
+						['show', 'face', 'hide', 'costume'].includes(l.name),
+				)
+			) {
+				const cast = ready.filter(
+					({ subject }) =>
+						subject.kind === 'character' &&
+						scene.lines.some(
+							(l) =>
+								l.type === 'text' &&
+								l.kind === 'dialogue' &&
+								l.speaker &&
+								subject.speakerIds?.includes(l.speaker),
+						),
+				)
+				for (const actor of previous) actions.push(`@hide ${actor}`)
+				previous = cast.map(({ target }) => target.assetId.split('/')[0])
+				for (const [i, { target }] of cast.entries())
+					actions.push(
+						`@show ${target.assetId} ${cast.length === 1 ? 'center' : i ? 'right' : 'left'}`,
+					)
+			}
+			if (actions.length)
+				lines[scene.source.line - 1] += `\n${actions.join('\n')}`
+		}
+		script = lines.join('\n')
+	}
 	const customMarks = Object.keys(source.customMarks)
 	const { scenes } = parseScript(script, { customMarks })
 	const speakerNames = withExtraSpeakers(

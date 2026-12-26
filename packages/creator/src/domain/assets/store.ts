@@ -417,6 +417,7 @@ async function writeFormalAssetLocked(
 		needsAttention?: boolean
 		note?: string
 		candidate?: AssetCandidate
+		sampleLook?: string
 	},
 ): Promise<FormalAssetWriteResult> {
 	const existing = project.store.getAsset(input.workId, input.assetId)
@@ -474,6 +475,9 @@ async function writeFormalAssetLocked(
 		? project.store.getAsset(input.workId, existing.baseAssetId)
 		: undefined
 	const metadata = { ...existing?.metadata, ...input.metadata }
+	// 流水线可能把旧素材的整份 metadata 交回来。只有此次样片采用才绑定造型身份。
+	if (input.sampleLook) metadata.sampleLook = input.sampleLook
+	else delete metadata.sampleLook
 	const owningDomain =
 		input.kind === 'character' || input.kind === 'expression'
 			? 'character'
@@ -625,6 +629,7 @@ async function writeFormalAssetLocked(
 					input.assetId,
 					'adopted',
 					input.candidate.candidateId,
+					input.sampleLook ? 'sample' : 'formal',
 				)
 			}
 			const staleDependentAssetIds =
@@ -755,6 +760,8 @@ export async function writeAssetPlaceholder(
 	)
 }
 
+type SamplePromotion = { kind: 'location' | 'character'; look: string }
+
 export async function adoptFormalAssetCandidate(
 	project: DomainProject,
 	input: Omit<AssetTarget, 'kind'> & {
@@ -764,10 +771,11 @@ export async function adoptFormalAssetCandidate(
 		inspectionSummary?: string
 		anyStyle?: boolean
 	},
+	sample?: SamplePromotion,
 ): Promise<FormalAssetWriteResult> {
 	return project.locks.withLock(`asset:${input.workId}:${input.assetId}`, () =>
 		withWorkAssetRegistryLock(project, input.workId, () =>
-			adoptFormalAssetCandidateLocked(project, input),
+			adoptFormalAssetCandidateLocked(project, input, sample),
 		),
 	)
 }
@@ -780,12 +788,19 @@ async function adoptFormalAssetCandidateLocked(
 		inspectionSummary?: string
 		anyStyle?: boolean
 	},
+	sample?: SamplePromotion,
 ): Promise<FormalAssetWriteResult> {
 	{
-		const candidate = getAssetCandidate(project, input.candidateId)
+		const candidate = getAssetCandidate(
+			project,
+			input.candidateId,
+			sample ? 'sample' : 'formal',
+		)
 		const asset = project.store.getAsset(input.workId, input.assetId)
+		// 未采用的样片不登记正式素材，也不能被制作中的自动验收提前选中。
+		const kind = asset?.kind ?? sample?.kind
 		if (
-			!asset ||
+			!kind ||
 			!candidate ||
 			candidate.workId !== input.workId ||
 			candidate.assetId !== input.assetId
@@ -821,7 +836,8 @@ async function adoptFormalAssetCandidateLocked(
 			candidate,
 			bytes,
 			origin: 'candidate',
-			kind: asset.kind,
+			kind,
+			sampleLook: sample?.look,
 			targetRevision: input.targetRevision,
 			baseAssetId: candidate.baseAssetId ?? undefined,
 			metadata: {

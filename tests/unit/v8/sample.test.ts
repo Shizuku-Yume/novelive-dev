@@ -4,13 +4,31 @@ import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
 import { compileScript } from '@novelive/format/script'
 import { assert, expect, it } from 'vitest'
+import { directBrief } from '../../../packages/creator/src/crew/workflow/steps/brief'
+import {
+	collectPendingChapterAssets,
+	collectPendingInitialVisualTasks,
+} from '../../../packages/creator/src/crew/workflow/steps/helpers'
+import {
+	adoptFormalAssetCandidate,
+	candidateNumbers,
+	contentRefForBytes,
+	getAssetCandidate,
+	listAssetCandidates,
+	registerPainterCandidate,
+	replaceAssetWithLocalUpload,
+} from '../../../packages/creator/src/domain/assets'
+import { initialOutfits } from '../../../packages/creator/src/domain/gates'
 import type { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
 	adoptedSamplePrompt,
+	adoptedVisuals,
 	changeSample,
+	illustrateSample,
 	openSample,
 	runSample,
 } from '../../../packages/creator/src/domain/sample'
+import type { SampleDrawing } from '../../../packages/creator/src/domain/sample/delivery'
 import { playback } from '../../../packages/creator/src/domain/sample/playback'
 import {
 	excerpt,
@@ -19,7 +37,14 @@ import {
 import { indexImportedSource } from '../../../packages/creator/src/domain/source'
 import { makeProject } from '../../fixtures/crew-decisions'
 import { textSse } from '../../fixtures/kernel-sse'
-import { chapterId, ref, sceneId, volumeId, workId } from '../../fixtures/v8-k6'
+import {
+	chapterId,
+	picture,
+	ref,
+	sceneId,
+	volumeId,
+	workId,
+} from '../../fixtures/v8-k6'
 import { recorded } from '../../fixtures/writer-runtime'
 
 const selected = ['p0002', 'p0003']
@@ -256,6 +281,469 @@ it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤�
 					? '笔记 p0002-p0003：阿凛问话。'
 					: script,
 			),
+	))
+
+it('单图确认不发文字请求，孤立候选可回看；采用后正式登记同一内容并交给导演，制作不再出图', () =>
+	recorded(
+		async ({ call, project, requests, events, mode }) => {
+			await replaceSource(project)
+			const { revision } = await call('sample.open', { workId })
+			const { sampleId } = await call('sample.run', {
+				workId,
+				chapterId,
+				revision,
+				sourceIds: selected,
+			})
+			const id = { workId, chapterId, sampleId }
+			const { art } = await call('sample.planArt', id)
+			assert(art)
+			expect(art).toMatchObject({
+				textTurns: 0,
+				imageRequests: 2,
+				painter: { model: { id: 'offline-image' } },
+			})
+			expect(art.targets.map((t) => t.name)).toEqual([
+				'不要把场名当指令',
+				'阿凛',
+			])
+			const assetId = art.targets[0].assetId
+			const confirm = {
+				...id,
+				revision: art.revision,
+				assetIds: [assetId],
+				imageRequests: 1,
+			}
+			await expect(
+				call('sample.drawArt', { ...confirm, imageRequests: 2 }),
+			).rejects.toBeDefined()
+			await expect(
+				call('sample.drawArt', { ...confirm, assetIds: ['elsewhere/day'] }),
+			).rejects.toBeDefined()
+			await expect(
+				call('sample.drawArt', confirm, AbortSignal.abort()),
+			).rejects.toBeDefined()
+			if (mode === 'record') expect(requests).toHaveLength(2)
+			const partial = await call('sample.drawArt', confirm)
+			assert(partial.art)
+			expect(partial.art.targets[0]).toMatchObject({
+				status: 'ready',
+				drawn: true,
+				cachePath: expect.any(String),
+			})
+			expect(partial.playback.script).toContain(`@bg ${assetId}`)
+			expect(partial.art.imageRequests).toBe(1)
+			expect(project.store.getAsset(workId, assetId)).toBeFalsy()
+			expect(listAssetCandidates(project, workId, assetId)).toEqual([])
+			const path = partial.playback.registry.entries[0].path
+			const bytes = await project.readFile(path)
+			const reopened = await call('sample.open', { workId })
+			expect(reopened.latest?.art?.revision).toBe(partial.art.revision)
+			await expect(call('sample.drawArt', confirm)).rejects.toBeDefined()
+			await expect(
+				call('sample.adopt', { ...id, artRevision: art.revision }),
+			).rejects.toBeDefined()
+			await call('sample.adopt', { ...id, artRevision: partial.art.revision })
+			const formal = project.store.getAsset(workId, assetId)
+			assert(formal?.currentContent)
+			expect(formal.currentContent.contentId).toBe(
+				contentRefForBytes(path, bytes).contentId,
+			)
+			expect(await project.readFile(formal.filePath)).toEqual(bytes)
+			expect(listAssetCandidates(project, workId, assetId)[0].state).toBe(
+				'adopted',
+			)
+			expect(project.store.getAsset(workId, art.targets[1].assetId)).toBeFalsy()
+			expect(
+				events.some(
+					(e) => e.type === 'asset.changed' && e.payload.assetId === assetId,
+				),
+			).toBe(true)
+			expect(await directBrief(project, ref)).toContain(assetId)
+			const chapter = project.store.getChapter(workId, chapterId)
+			assert(chapter)
+			expect(
+				collectPendingChapterAssets(project, workId, chapter, true),
+			).toEqual([])
+			expect(
+				(await call('sample.open', { workId })).latest?.art?.targets[0],
+			).toMatchObject({ status: 'ready', drawn: false })
+			expect(
+				project.database
+					.prepare(
+						`SELECT r.state,u.image_count FROM model_request r JOIN usage u USING(request_key) WHERE u.origin='sample' AND u.kind='image'`,
+					)
+					.all(),
+			).toEqual([{ state: 'delivered', image_count: 1 }])
+			expect(requests.filter((r) => r.path.includes('/images/'))).toHaveLength(
+				1,
+			)
+		},
+		async (request) =>
+			request.path.includes('/images/')
+				? Response.json({
+						data: [{ b64_json: (await picture('#9988cc')).toString('base64') }],
+					})
+				: textSse(
+						JSON.stringify(request.body.messages[0]).includes('Writer notes')
+							? '笔记 p0002：雨声。'
+							: script,
+					),
+	))
+
+it('正式候选的分组、翻页、计数与所有决定均隔离未采用的样片；采用后可作为历史候选查看', () =>
+	recorded(
+		async ({ call, project, requests }) => {
+			const { revision } = await call('sample.open', { workId })
+			const { sampleId } = await call('sample.run', {
+				workId,
+				chapterId,
+				revision,
+				sourceIds: ['p0001'],
+			})
+			const id = { workId, chapterId, sampleId }
+			const initial = await call('sample.planArt', id)
+			assert(initial.art)
+			const assetId = initial.art.targets[0].assetId
+			const asset = { workId, assetId }
+			const first = await registerPainterCandidate(project, {
+				...asset,
+				volumeId,
+				kind: 'location',
+				imageData: await picture('#559966'),
+			})
+			const { art } = await call('sample.planArt', id)
+			assert(art)
+			const paid = await call('sample.drawArt', {
+				...id,
+				revision: art.revision,
+				assetIds: [assetId],
+				imageRequests: 1,
+			})
+			assert(paid.art)
+			const hidden = project.database
+				.prepare(
+					`SELECT candidate_id,group_id FROM asset_candidate WHERE work_id=? AND asset_id=? AND candidate_id<>?`,
+				)
+				.get(workId, assetId, first.candidate.candidateId)
+			assert(hidden)
+			const candidateId = String(hidden.candidate_id)
+			const groupId = String(hidden.group_id)
+			expect(getAssetCandidate(project, candidateId)).toBeUndefined()
+			expect(candidateNumbers(project, workId, assetId).has(candidateId)).toBe(
+				false,
+			)
+			expect(
+				(await call('bibleAssets.list', { workId, domain: 'assets' })).assets,
+			).toMatchObject([{ assetId, pendingCount: 1 }])
+			expect(
+				await call('bibleAssets.get', { ...asset, limit: 1 }),
+			).toMatchObject({
+				candidateGroupIds: [first.candidate.groupId],
+				nextCursor: null,
+			})
+			await expect(
+				call('bibleAssets.candidateGroup', { workId, groupId }),
+			).rejects.toBeDefined()
+			await expect(
+				call('bibleAssets.candidates', { ...asset, groupId }),
+			).rejects.toBeDefined()
+			await expect(
+				call('bibleAssets.rejectCandidate', { ...asset, candidateId }),
+			).rejects.toBeDefined()
+			await expect(
+				call('bibleAssets.abandonCandidate', { ...asset, groupId }),
+			).rejects.toBeDefined()
+			await expect(
+				call('bibleAssets.adoptCandidate', {
+					...asset,
+					candidateId,
+					targetRevision: first.asset.revision,
+				}),
+			).rejects.toBeDefined()
+			const restored = await call('sample.open', { workId })
+			expect(restored.latest?.art?.targets[0]).toMatchObject({
+				drawn: true,
+				status: 'ready',
+			})
+			await call('sample.adopt', { ...id, artRevision: paid.art.revision })
+			expect(
+				(await call('bibleAssets.candidates', { ...asset, groupId }))
+					.candidates,
+			).toMatchObject([{ candidateId, state: 'adopted' }])
+			expect(requests.filter((r) => r.path.includes('/images/'))).toHaveLength(
+				1,
+			)
+		},
+		async (request) =>
+			request.path.includes('/images/')
+				? Response.json({
+						data: [{ b64_json: (await picture('#712350')).toString('base64') }],
+					})
+				: textSse(
+						JSON.stringify(request.body.messages[0]).includes('Writer notes')
+							? '笔记 p0001：雨。'
+							: 'scene 庭院\nsource p0001\n\n: 雨声。 #aaaa',
+					),
+	))
+
+it('取消保留在途回图，单项失败可补画，断线未知不重发；换段、造型、画风须重新确认', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'nl-sample-art-'))
+	try {
+		using project = await makeProject(join(dir, 'book'), workId, 1)
+		await replaceSource(project)
+		const cache = async (path: string) => path
+		const defaults = async () => undefined
+		const signal = new AbortController().signal
+		const open = () => openSample(project, { workId }, undefined, cache)
+		const { revision } = await open()
+		const scope = { level: 'work' as const, workId, volumeId }
+		await project.write(projectFiles.character(scope, 'lin'), {
+			formatVersion: 1,
+			entries: [
+				{ id: 'lin', name: '林凛', aliases: ['阿凛'], status: 'confirmed' },
+			],
+		})
+		const afterText =
+			script.replace('lin as', 'visitor as') +
+			'\nmei as 梅: 是。 #cccc\nli as 李: 真的？ #dddd\nvisitor as 阿凛: 嗯。 #eeee'
+		const run = () =>
+			runSample(
+				project,
+				{ workId, chapterId, revision, sourceIds: selected },
+				signal,
+				defaults,
+				cache,
+				async () => ({
+					beforeText: '',
+					afterText,
+					diff: '',
+					validation: { ok: true, issues: [] },
+				}),
+			)
+		const id = { workId, chapterId, sampleId: (await run()).sampleId }
+		const planned = await illustrateSample(project, id, signal, defaults, cache)
+		assert(planned.art)
+		expect(planned.art.targets.map((t) => t.name)).toEqual([
+			'不要把场名当指令',
+			'林凛',
+			'梅',
+		])
+		const assetIds = planned.art.targets.map((t) => t.assetId)
+		const [bg, lin, mei] = assetIds
+		const bytes = await picture('#d4e3a1')
+		const sent: string[] = []
+		const stop = new AbortController()
+		const drawing: SampleDrawing = {
+			inPool: (_, run) => run(),
+			async draw(plan, subject, receipt) {
+				sent.push(subject.assetId)
+				receipt.onDispatch()
+				if (subject.assetId === bg) stop.abort()
+				if (subject.assetId === mei) throw new Error('断线')
+				if (subject.assetId === lin && sent.length === 2) {
+					receipt.onRefusal()
+					throw new Error('拒绝')
+				}
+				expect(plan.text).toBe(texts.slice(1, 3).join('\n\n'))
+				return bytes
+			},
+		}
+		const draw = (revision: string, ids: string[], s = signal) =>
+			illustrateSample(
+				project,
+				{ ...id, revision, assetIds: ids, imageRequests: ids.length },
+				s,
+				defaults,
+				cache,
+				drawing,
+			)
+		await expect(
+			draw(planned.art.revision, assetIds, stop.signal),
+		).rejects.toMatchObject({ name: 'AbortError' })
+		expect(sent).toEqual([bg])
+		const partial = (await open()).latest?.art
+		assert(partial)
+		expect(partial.targets.map((t) => t.status)).toEqual([
+			'ready',
+			'missing',
+			'missing',
+		])
+		const { art: failed } = await draw(partial.revision, [lin, mei])
+		assert(failed)
+		expect(failed.targets.map((t) => t.status)).toEqual([
+			'ready',
+			'failed',
+			'unknown',
+		])
+		await expect(draw(failed.revision, [mei])).rejects.toMatchObject({
+			code: 'conflict',
+		})
+		const success = await draw(failed.revision, [lin])
+		assert(success.art)
+		expect(sent).toEqual([bg, lin, mei, lin])
+		expect(success.playback.script).toContain(
+			'@show lin/default/neutral center',
+		)
+		expect(success.playback.registry.entries.map((e) => e.id)).toContain(lin)
+		await changeSample(
+			project,
+			{ ...id, artRevision: success.art.revision },
+			'adopt',
+			undefined,
+			signal,
+		)
+		expect(collectPendingInitialVisualTasks(project, workId, true)).toEqual([])
+		expect(project.store.getAsset(workId, lin)?.status).toBe('drawn')
+		expect(project.store.getAsset(workId, mei)).toBeFalsy()
+		expect(
+			(await adoptedVisuals(project, workId))?.items.map(
+				(item) => item.assetId,
+			),
+		).toEqual([bg, lin])
+		const next = await run()
+		const nextId = { ...id, sampleId: next.sampleId }
+		const again = await illustrateSample(
+			project,
+			nextId,
+			signal,
+			defaults,
+			cache,
+		)
+		assert(again.art)
+		expect(again.art.targets.map((t) => t.status)).toEqual([
+			'ready',
+			'ready',
+			'unknown',
+		])
+		const original = project.store.getAsset(workId, lin)
+		assert(original)
+		const candidate = await registerPainterCandidate(project, {
+			workId,
+			volumeId,
+			assetId: lin,
+			kind: 'character',
+			imageData: await picture('#841941'),
+		})
+		const renewed = await adoptFormalAssetCandidate(project, {
+			workId,
+			volumeId,
+			assetId: lin,
+			candidateId: candidate.candidate.candidateId,
+			targetRevision: original.revision,
+			metadata: original.metadata,
+		})
+		expect(renewed.asset.metadata).toMatchObject({
+			characterId: 'lin',
+			outfitId: 'default',
+		})
+		expect(renewed.asset.metadata.sampleLook).toBeUndefined()
+		await project.write(projectFiles.character(scope, 'lin'), {
+			formatVersion: 1,
+			entries: [
+				{
+					id: 'lin',
+					name: '林凛',
+					aliases: ['阿凛'],
+					status: 'confirmed',
+					major: true,
+					firstSeenChapter: chapterId,
+					costumes: [{ id: 'coat', description: '新外衣' }],
+				},
+			],
+		})
+		expect(initialOutfits(project, workId).missing).toMatchObject([
+			{ characterId: 'lin', outfitId: 'coat' },
+		])
+		const changed = (await open()).latest?.art
+		assert(changed)
+		expect(changed.targets[1]).toMatchObject({
+			status: 'changed',
+			assetId: 'lin/coat/neutral',
+		})
+		const retry = {
+			...nextId,
+			revision: changed.revision,
+			assetIds: [changed.targets[1].assetId],
+			imageRequests: 1,
+		}
+		await project.write(projectFiles.style(scope), {
+			formatVersion: 1,
+			entries: [{ id: 'ink', status: 'confirmed', description: '水墨' }],
+		})
+		await expect(
+			illustrateSample(project, retry, signal, defaults, cache, drawing),
+		).rejects.toMatchObject({ code: 'conflict' })
+		expect((await open()).latest?.art?.targets[0].status).toBe('changed')
+		const background = project.store.getAsset(workId, bg)
+		assert(background)
+		await replaceAssetWithLocalUpload(project, {
+			workId,
+			volumeId,
+			assetId: bg,
+			kind: 'location',
+			targetRevision: background.revision,
+			imageData: await picture('#3d4871'),
+		})
+		expect((await open()).latest?.art?.targets[0]).toMatchObject({
+			status: 'ready',
+			drawn: false,
+		})
+		await replaceSource(project)
+		await expect(
+			illustrateSample(project, nextId, signal, defaults, cache),
+		).rejects.toMatchObject({ code: 'conflict' })
+		expect(await adoptedVisuals(project, workId)).toBeUndefined()
+		expect(sent).toEqual([bg, lin, mei, lin])
+	} finally {
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+it('从配图样片开始制作：资料员收到已采用的编号，正式流程不重复请求同一张图', () =>
+	recorded(
+		async ({ call, configure, start, project, requests }) => {
+			await configure({ paint: true })
+			const { revision } = await call('sample.open', { workId })
+			const { sampleId } = await call('sample.run', {
+				workId,
+				chapterId,
+				revision,
+				sourceIds: ['p0001'],
+			})
+			const id = { workId, chapterId, sampleId }
+			const { art } = await call('sample.planArt', id)
+			assert(art)
+			const assetId = art.targets[0].assetId
+			const result = await call('sample.drawArt', {
+				...id,
+				revision: art.revision,
+				assetIds: [assetId],
+				imageRequests: 1,
+			})
+			await call('sample.adopt', { ...id, artRevision: result.art?.revision })
+			const before = project.store.getAsset(workId, assetId)?.currentContent
+			assert(before)
+			expect(await start()).toMatchObject({ state: 'done' })
+			const setup = requests.find((r) =>
+				JSON.stringify(r.body.messages).includes('Archivist'),
+			)
+			expect(JSON.stringify(setup?.body.messages)).toContain(assetId)
+			expect(requests.filter((r) => r.path.includes('/images/'))).toHaveLength(
+				1,
+			)
+			expect(project.store.getAsset(workId, assetId)?.currentContent).toEqual(
+				before,
+			)
+		},
+		async (request) => {
+			if (request.path.includes('/images/'))
+				return Response.json({
+					data: [{ b64_json: (await picture('#96b3d2')).toString('base64') }],
+				})
+			const system = JSON.stringify(request.body.messages[0])
+			if (system.includes('Writer notes')) return textSse('笔记 p0001：下雨。')
+			if (system.includes('Archivist')) return textSse('核对完毕。')
+			return textSse('scene 雨夜\nsource p0001-p0001\n\n: 雨声。 #aaaa')
+		},
 	))
 
 it('采用样片后，整章落笔能看到选段措辞，而不是把样片直接当作正式章', () =>

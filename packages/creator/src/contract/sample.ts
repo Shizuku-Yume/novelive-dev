@@ -5,6 +5,7 @@ import {
 	lit,
 	nullable,
 	obj,
+	oneOf,
 	opt,
 	type Static,
 	str,
@@ -28,6 +29,32 @@ export const sampleUsage = obj({
 	inputTokens: int({ minimum: 0 }),
 	outputTokens: int({ minimum: 0 }),
 })
+const art = obj({
+	revision: token,
+	painter: opt(preflightRoleSchema),
+	targets: arr(
+		obj({
+			assetId: token,
+			kind: oneOf(['background', 'character']),
+			name: token,
+			status: oneOf([
+				'missing',
+				'ready',
+				'failed',
+				'unknown',
+				'changed',
+				'drawing',
+			]),
+			drawn: bool(),
+			message: opt(str()),
+			cachePath: opt(token),
+		}),
+		{ maxItems: 3 },
+	),
+	imageRequests: int({ minimum: 0, maximum: 3 }),
+	textTurns: lit(0),
+})
+export type SampleArt = Static<typeof art>
 const result = obj({
 	sampleId,
 	sourceIds,
@@ -35,6 +62,7 @@ const result = obj({
 	usage: sampleUsage,
 	playback: productionCommands['production.playerChapter'].output,
 	artworkPath: opt(token),
+	art: opt(art),
 })
 export type SampleResult = Static<typeof result>
 export const sampleCommands = {
@@ -59,6 +87,21 @@ export const sampleCommands = {
 		input: obj({ workId, chapterId, revision: token, sourceIds }),
 		output: result,
 	},
-	'sample.adopt': { input: saved, output: obj({ adopted: lit(true) }) },
+	'sample.planArt': { input: saved, output: result },
+	'sample.drawArt': {
+		input: obj({
+			workId,
+			chapterId,
+			sampleId,
+			revision: token,
+			assetIds: arr(token, { minItems: 1, maxItems: 3, uniqueItems: true }),
+			imageRequests: int({ minimum: 1, maximum: 3 }),
+		}),
+		output: result,
+	},
+	'sample.adopt': {
+		input: obj({ workId, chapterId, sampleId, artRevision: opt(token) }),
+		output: obj({ adopted: lit(true) }),
+	},
 	'sample.discard': { input: saved, output: obj({ discarded: lit(true) }) },
 }

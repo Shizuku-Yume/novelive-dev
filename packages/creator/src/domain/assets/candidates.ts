@@ -64,6 +64,37 @@ export interface AssetCandidateGroup {
 	}>
 }
 
+// 每张样片配图有自己的候选组。采用之前整组只属于样片；空的正式组仍可接收新候选。
+const privateSample = `(state = 'pending' AND candidate_id GLOB 'sample-*')`
+const formalTarget = `NOT EXISTS (SELECT 1 FROM asset_candidate s
+	WHERE s.work_id=t.work_id AND s.group_id=t.group_id AND s.asset_id=t.asset_id AND ${privateSample})`
+
+export function candidateGroupPage(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+	cursor: string,
+	limit: number,
+) {
+	return project.database
+		.prepare(`SELECT group_id FROM asset_candidate_target t
+		WHERE work_id=? AND asset_id=? AND group_id>? AND ${formalTarget} ORDER BY group_id LIMIT ?`)
+		.all(workId, assetId, cursor, limit)
+}
+
+export function pendingCandidateCount(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+) {
+	return Number(
+		project.database
+			.prepare(`SELECT count(*) n FROM asset_candidate c JOIN asset_candidate_target t USING(work_id,asset_id,group_id)
+		WHERE c.work_id=? AND c.asset_id=? AND t.decision='pending' AND c.state='pending' AND NOT ${privateSample}`)
+			.get(workId, assetId)?.n,
+	)
+}
+
 const candidateFields = `
 	candidate_id AS candidateId, work_id AS workId, group_id AS groupId,
 	asset_id AS assetId, file_path AS filePath, target_revision AS targetRevision, base_asset_id AS baseAssetId, style_ref_json AS styleRef,
@@ -113,7 +144,7 @@ export function candidatePage(
 		)
 	const rows = project.database
 		.prepare(`SELECT ${candidateFields} FROM asset_candidate c WHERE work_id=? AND asset_id=? AND group_id=?
- AND (created_at,candidate_id)>(?,?) ORDER BY created_at,candidate_id LIMIT ?`)
+ AND NOT ${privateSample} AND (created_at,candidate_id)>(?,?) ORDER BY created_at,candidate_id LIMIT ?`)
 		.all(
 			workId,
 			assetId,
@@ -137,7 +168,7 @@ export function candidateNumbers(
 ): Map<string, number> {
 	const rows = project.database
 		.prepare(
-			'SELECT candidate_id AS candidateId FROM asset_candidate WHERE work_id=? AND asset_id=? ORDER BY created_at,candidate_id',
+			`SELECT candidate_id AS candidateId FROM asset_candidate WHERE work_id=? AND asset_id=? AND NOT ${privateSample} ORDER BY created_at,candidate_id`,
 		)
 		.all(workId, assetId) as Array<{ candidateId: string }>
 	return new Map(rows.map((row, index) => [row.candidateId, index + 1]))
@@ -165,10 +196,11 @@ export function createAssetCandidateGroup(
 export function getAssetCandidate(
 	project: DomainProject,
 	candidateId: string,
+	owner: 'formal' | 'sample' = 'formal',
 ): AssetCandidate | undefined {
 	const row = project.database
 		.prepare(
-			`SELECT ${candidateFields} FROM asset_candidate WHERE candidate_id = ?`,
+			`SELECT ${candidateFields} FROM asset_candidate WHERE candidate_id = ? AND ${owner === 'formal' ? 'NOT' : ''} ${privateSample}`,
 		)
 		.get(candidateId) as CandidateRow | undefined
 	return row && fromRow(row)
@@ -183,6 +215,7 @@ export function listAssetCandidates(
 		project.database
 			.prepare(
 				`SELECT ${candidateFields} FROM asset_candidate WHERE work_id = ? AND asset_id = ?
+		 AND NOT ${privateSample}
 		 ORDER BY created_at, rowid`,
 			)
 			.all(workId, assetId) as unknown as CandidateRow[]
@@ -196,7 +229,7 @@ export function getAssetCandidateGroup(
 ): AssetCandidateGroup {
 	const targets = project.database
 		.prepare(
-			'SELECT asset_id AS assetId, decision FROM asset_candidate_target WHERE work_id = ? AND group_id = ? ORDER BY rowid',
+			`SELECT asset_id AS assetId, decision FROM asset_candidate_target t WHERE work_id = ? AND group_id = ? AND ${formalTarget} ORDER BY rowid`,
 		)
 		.all(workId, groupId) as Array<{
 		assetId: string
@@ -212,7 +245,7 @@ export function getAssetCandidateGroup(
 	const candidates = (
 		project.database
 			.prepare(
-				`SELECT ${candidateFields} FROM asset_candidate WHERE work_id = ? AND group_id = ?
+				`SELECT ${candidateFields} FROM asset_candidate WHERE work_id = ? AND group_id = ? AND NOT ${privateSample}
 		 ORDER BY created_at, rowid`,
 			)
 			.all(workId, groupId) as unknown as CandidateRow[]
@@ -237,10 +270,11 @@ function requireCandidateTarget(
 	workId: string,
 	groupId: string,
 	assetId: string,
+	owner: 'formal' | 'sample' = 'formal',
 ): void {
 	const target = project.database
 		.prepare(
-			'SELECT decision FROM asset_candidate_target WHERE work_id = ? AND group_id = ? AND asset_id = ?',
+			`SELECT decision FROM asset_candidate_target t WHERE work_id = ? AND group_id = ? AND asset_id = ? AND ${owner === 'sample' ? 'NOT' : ''} (${formalTarget})`,
 		)
 		.get(workId, groupId, assetId)
 	if (!target) {
@@ -256,7 +290,7 @@ function requireOpenCandidateTarget(
 ): void {
 	const target = project.database
 		.prepare(
-			'SELECT decision FROM asset_candidate_target WHERE work_id = ? AND group_id = ? AND asset_id = ?',
+			`SELECT decision FROM asset_candidate_target t WHERE work_id = ? AND group_id = ? AND asset_id = ? AND ${formalTarget}`,
 		)
 		.get(workId, groupId, assetId)
 	if (target?.decision !== 'pending') {
@@ -310,9 +344,10 @@ export function decideAssetCandidateTarget(
 	assetId: string,
 	decision: 'adopted' | 'abandoned',
 	candidateId?: string,
+	owner: 'formal' | 'sample' = 'formal',
 ): void {
 	if (decision === 'adopted')
-		requireCandidateTarget(project, workId, groupId, assetId)
+		requireCandidateTarget(project, workId, groupId, assetId, owner)
 	else requireOpenCandidateTarget(project, workId, groupId, assetId)
 	project.database
 		.prepare(
@@ -342,7 +377,7 @@ export function rejectAssetCandidate(
 	project.database
 		.prepare(
 			`UPDATE asset_candidate SET state = 'rejected', inspection_summary = ?
-		 WHERE candidate_id = ? AND state = 'pending'`,
+		 WHERE candidate_id = ? AND state = 'pending' AND NOT ${privateSample}`,
 		)
 		.run(feedback, candidateId)
 }

@@ -88,6 +88,12 @@ export function initialOutfits(
 	for (const asset of assets) {
 		if (asset.metadata.initialVisual !== false || asset.baseAssetId) continue
 		const { characterId, outfitId } = outfitOwner(asset)
+		if (asset.metadata.chapterId) {
+			// 样片只定了被采用的那一套，不能让另一套新造型也免画。
+			if (asset.status === 'drawn' && asset.currentContent)
+				needed.delete(`${characterId}/${outfitId}`)
+			continue
+		}
 		carried.set(
 			characterId,
 			(carried.get(characterId) ?? new Set()).add(outfitId),

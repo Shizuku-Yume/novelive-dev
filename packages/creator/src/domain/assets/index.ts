@@ -3,6 +3,7 @@ export {
 	type AssetCandidate,
 	type AssetCandidateGroup,
 	abandonAssetCandidateTarget,
+	candidateGroupPage,
 	candidateNumbers,
 	candidatePage,
 	createAssetCandidateGroup,
@@ -10,9 +11,11 @@ export {
 	flaggedInspection,
 	getAssetCandidate,
 	getAssetCandidateGroup,
+	insertAssetCandidate,
 	isFlagged,
 	listAssetCandidates,
 	offerRejectedCandidates,
+	pendingCandidateCount,
 	rejectAssetCandidate,
 	rejectCandidateByUser,
 	withAssetCandidateGroup,
@@ -70,6 +73,7 @@ export {
 } from './style'
 export { activeAssetPath } from './targets'
 export {
+	convertToStandardWebp,
 	DomainAssetError,
 	type DomainAssetErrorCode,
 	type WebpConversionResult,

@@ -62,6 +62,13 @@ export interface CrewAppDependencies {
 			references: Buffer[]
 			transparent?: boolean
 			signal: AbortSignal
+			sample?: {
+				taskId: string
+				requestKey: string
+				onAccepted(providerRef: string): void
+				onRefusal(): void
+				onDispatch(): void
+			}
 		},
 	) => Promise<Buffer>
 	loadWorkStyle?: WorkStyleLoader

@@ -13,6 +13,7 @@ import {
 	adoptFormalAssetCandidate,
 	assetUses,
 	biblePage,
+	candidateGroupPage,
 	candidateNumbers,
 	candidatePage,
 	claimFailure,
@@ -384,7 +385,6 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 						throughChapterId,
 					} = input
 					const project = await ctx.openProjectForWork(workId)
-					const db = project.database
 					const asset = assetId
 						? project.store.getAsset(workId, assetId)
 						: undefined
@@ -417,11 +417,13 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 							'当前阅读范围没有该设定。',
 						)
 					const groups = assetId
-						? db
-								.prepare(
-									'SELECT group_id FROM asset_candidate_target WHERE work_id=? AND asset_id=? AND group_id>? ORDER BY group_id LIMIT ?',
-								)
-								.all(workId, assetId, cursor ?? '', limit + 1)
+						? candidateGroupPage(
+								project,
+								workId,
+								assetId,
+								cursor ?? '',
+								limit + 1,
+							)
 						: []
 					const more = groups.length > limit
 					if (more) groups.pop()

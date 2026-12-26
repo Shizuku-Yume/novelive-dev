@@ -2,6 +2,7 @@ import type { SQLInputValue } from 'node:sqlite'
 import { type AssetRegistry, formatVersion } from '@novelive/format/model'
 import type { BibleAssetsListOutput } from '../../contract/assets'
 import type { CommandInput } from '../../contract/commands'
+import { pendingCandidateCount } from '../assets'
 import { type DomainProject, DomainProjectError } from '../project'
 import type { BibleCollectionName, ResolvedBible } from './resolve'
 
@@ -189,13 +190,7 @@ export function biblePage(project: DomainProject, input: List) {
 			registry.entries.push(JSON.parse(String(reg.body)))
 			registryProvenance[assetId] = scopeName(String(reg.scope))
 		}
-		const pendingCount = Number(
-			db
-				.prepare(
-					`SELECT count(*) n FROM asset_candidate c JOIN asset_candidate_target t USING(work_id,asset_id,group_id) WHERE c.work_id=? AND c.asset_id=? AND t.decision='pending' AND c.state='pending'`,
-				)
-				.get(workId, assetId)?.n,
-		)
+		const pendingCount = pendingCandidateCount(project, workId, assetId)
 		assets.push({ asset, pendingCount })
 	}
 	for (const row of page.filter((entry) => entry.domain !== 'asset')) {
