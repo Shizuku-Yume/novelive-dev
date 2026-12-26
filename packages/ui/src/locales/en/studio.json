@@ -1,4 +1,7 @@
 {
+	"停在「{{stage}}」，已完成的内容会保留。": "Stopped at “{{stage}}”. Completed work will be preserved.",
+	"先看样片": "Preview Sample",
+	"还没有可玩的章节。": "No playable chapters yet.",
 	"{{chapters}}停在半路，重试会接着做。": "{{chapters}} stopped partway. Retry picks up where it left off.",
 	"{{count}} 个职务尚未完成模型配置": "{{count}} crew roles need model setup",
 	"{{count}} 张图因此停下": "{{count}} images stopped for this reason",

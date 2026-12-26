@@ -51,7 +51,11 @@ import { type ControlChapter, PlayerControls } from './controls/PlayerControls'
 import { containsSentence, restoredChapterMode } from './controls/position'
 import { useChapterWait } from './controls/useChapterWait'
 import { LoadSerializer } from './load-serializer'
-import { PlayActions, type PlaybackProject } from './PlayActions'
+import {
+	PlayActions,
+	type PlaybackProject,
+	usePlaytestApproval,
+} from './PlayActions'
 import { nearby, stageLayers } from './position'
 import './player.css'
 import {
@@ -138,6 +142,7 @@ function Playback({
 	const [loaded, setLoaded] = useState<{
 		workId: string
 		publicationId?: string | null
+		draft: boolean
 		restore?: StageSnapshot
 		start?: SentenceRef
 		chapterId: string
@@ -513,6 +518,7 @@ function Playback({
 						anchor ??
 						(resume && containsSentence(scenes, resume) ? resume : undefined),
 					publicationId: publication?.publicationId,
+					draft: !!draft,
 					chapterId: chapter.chapterId,
 					mode: validatedMode,
 					scenes,
@@ -703,7 +709,7 @@ function Playback({
 				speakerNames: loaded.speakerNames,
 				onBeat: controls.rendered,
 				customMarks: loaded.customMarks,
-				endText: t('本章结束'),
+				endText: '',
 				chapterId: loaded.chapterId,
 				restore: loaded.restore,
 				start: loaded.start,
@@ -845,10 +851,15 @@ function Playback({
 	const nextChapter = version
 		? remaining.find((chapter) => chapter.published)
 		: remaining[0]
+	const approval = usePlaytestApproval(
+		id,
+		playtest && !loaded?.draft ? loaded?.chapterId : undefined,
+		loaded?.publicationId,
+	)
 	useChapterWait({
 		workId: id,
 		current: loaded,
-		ended,
+		ended: ended && !approval && !loaded?.draft,
 		nextChapterId: nextChapter?.chapterId,
 		nextChapterPublished: nextChapter?.published ?? false,
 		nextChapterRead: nextChapter?.read ?? false,
@@ -1077,6 +1088,7 @@ function Playback({
 					workId: id,
 					chapterId: loaded.chapterId,
 					publicationId: loaded.publicationId,
+					approval,
 					ask,
 					layers: stageLayers(currentSnapshot),
 					image: (assetId) => {
@@ -1227,6 +1239,7 @@ function Playback({
 						)
 					}
 					onEditor={edit}
+					onDraftEnd={loaded.draft ? () => edit(currentPosition) : undefined}
 					waiting={
 						!version && ended && !nextChapter?.published
 							? nextChapter
@@ -1364,6 +1377,7 @@ function Playback({
 				<PlayActions
 					key={project.chapterId}
 					project={project}
+					ended={ended}
 					open={producerOpen}
 					close={() => closeWork(id)}
 					edit={() => edit(currentPosition)}

@@ -47,6 +47,7 @@ import {
 	resolveLocationBaseAssetId,
 	workScope,
 } from './helpers'
+import { performanceSchema, performScene } from './performances'
 import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
 
@@ -91,6 +92,12 @@ const plannedAssetItemSchema = obj({
 const sceneSchema = obj({
 	sceneId: str({ minLength: 1 }),
 	directives: arr(directiveItemSchema),
+	performances: opt(
+		arr(performanceSchema, {
+			maxItems: 16,
+			description: '仅在要求编排动作时填写。静止就省略，不为动作登记新图。',
+		}),
+	),
 	replaceScene: opt(
 		bool({
 			description:
@@ -119,17 +126,6 @@ const artDirectSchema = obj({
 })
 
 type SceneArgs = Static<typeof sceneSchema> & { chapterId: string }
-
-// art_direct 只能写回这六种舞台指令；replaceScene 时不能把 @move、镜头、
-// 粒子等既有演出一并删掉——那些动作及其锚点必须原样保留。
-const REPLACEABLE_ACTION_NAMES = new Set([
-	'bg',
-	'show',
-	'hide',
-	'face',
-	'costume',
-	'cg',
-])
 
 interface SceneDetails {
 	chapterId: string
@@ -339,6 +335,9 @@ function useSpeakerIds(
 			asset: rename(d.asset),
 			target: rename(d.target),
 		})),
+		performances: scene.performances?.map((op) =>
+			op.target ? { ...op, target: rename(op.target) } : op,
+		),
 		newAssets: scene.newAssets?.map((asset) => ({
 			...asset,
 			id: rename(asset.id) ?? asset.id,
@@ -565,10 +564,13 @@ async function directScene(
 	const plannedAssetIds: string[] = []
 	let saved: SceneDetails | undefined
 	let clearedDirectives = 0
+	let appliedDirectives = 0
 	let notes: string[] = []
 	/** 演到这一场为止的各场，用来查当时穿的是哪套。 */
 	let staged: Scene[] = []
-	if (merged.directives.length > 0 || params.replaceScene === true) {
+	let performed = 0
+	const arrange = merged.directives.length > 0 || params.replaceScene === true
+	if (arrange || params.performances?.length) {
 		const ref = {
 			volumeId: ctx.volumeId,
 			workId: ctx.workId,
@@ -581,27 +583,17 @@ async function directScene(
 			)
 			const baseScene = chapter.scenes[index]?.parsed[0]
 			if (baseScene) {
-				const sourceScene =
-					params.replaceScene === true
-						? {
-								...baseScene,
-								lines: baseScene.lines.filter(
-									(line) =>
-										line.type !== 'action' ||
-										!REPLACEABLE_ACTION_NAMES.has(line.name),
-								),
-							}
-						: baseScene
-				if (params.replaceScene === true)
-					clearedDirectives = baseScene.lines.length - sourceScene.lines.length
-				const { scene: placed, misplaced } = applyDirectivesToScene(
-					sourceScene,
+				const placement = applyDirectivesToScene(
+					baseScene,
 					merged.directives,
 					params.replaceScene === true,
 				)
+				const { scene: placed, misplaced } = placement
+				appliedDirectives = placement.applied
+				clearedDirectives = placement.cleared
 				// 章节开头漏了背景会是黑屏：剧情连着，先接上一章末尾的画面。
 				const opening =
-					index === 0 && opensBlack(placed)
+					arrange && index === 0 && opensBlack(placed)
 						? await lastBackground(ctx, params.chapterId)
 						: undefined
 				const nextScene: Scene = opening
@@ -640,18 +632,22 @@ async function directScene(
 							aliases: [],
 						})
 				}
-				const arranged = prepareStageEdit(
-					chapter.scenes.map((s) => s.parsed[0]),
-					index,
-					nextScene,
-					[...assets.values()],
-				)
+				const known = [...assets.values()]
+				const changed =
+					appliedDirectives > 0 || clearedDirectives > 0 || !!opening
+				const arranged = changed
+					? prepareStageEdit(
+							chapter.scenes.map((s) => s.parsed[0]),
+							index,
+							nextScene,
+							known,
+						)
+					: baseScene
 				const played = [
 					...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
 					arranged,
 				]
 				staged = played
-				const known = [...assets.values()]
 				notes = stagingAdvice(
 					stagingDoubts(
 						arranged,
@@ -666,7 +662,7 @@ async function directScene(
 				const pictured = backgroundPictures(ctx, arranged, merged.newAssets)
 				if (pictured)
 					notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
-				if (index === 0 && opensBlack(placed))
+				if (arrange && index === 0 && opensBlack(placed))
 					warnings.unshift(
 						opening
 							? '本章开头没写背景，已先接上一章末尾的画面；地点不同就补一条 bg。'
@@ -676,23 +672,43 @@ async function directScene(
 					warnings.unshift(
 						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
 					)
-				const formatted = formatScript([arranged])
+				const original = chapter.scenes[index].source
+				let formatted = changed ? formatScript([arranged]) : original
+				if (params.performances?.length) {
+					const result = await performScene(
+						ctx,
+						chapter,
+						index,
+						arranged,
+						formatted,
+						assets,
+						existingRecords,
+						params.performances,
+						warnings,
+					)
+					if (result) {
+						formatted = result.source
+						performed = result.count
+					}
+				}
 				signal?.throwIfAborted()
-				await saveSceneScript(ctx.project, {
-					ref,
-					expectedRevision: chapter.chapterRecord?.revision,
-					sceneId: params.sceneId,
-					source: formatted,
-					actor: ctx.role,
-					customMarks: ctx.customMarks,
-					assignLineIds: true,
-					signal,
-					onRecord: ({ revision }) => {
-						saved = record(true, revision)
-					},
-				})
-				// 沿用原章的分离稿只写快照，不走正式稿的 onRecord。
-				saved ??= ctx.project.store.runInTransaction(() => record(true))
+				if (formatted !== original) {
+					await saveSceneScript(ctx.project, {
+						ref,
+						expectedRevision: chapter.chapterRecord?.revision,
+						sceneId: params.sceneId,
+						source: formatted,
+						actor: ctx.role,
+						customMarks: ctx.customMarks,
+						assignLineIds: true,
+						signal,
+						onRecord: ({ revision }) => {
+							saved = record(true, revision)
+						},
+					})
+					// 沿用原章的分离稿只写快照，不走正式稿的 onRecord。
+					saved ??= ctx.project.store.runInTransaction(() => record(true))
+				}
 			}
 		} catch (error) {
 			if (
@@ -803,7 +819,7 @@ async function directScene(
 		const details: SceneDetails = {
 			chapterId: params.chapterId,
 			sceneId: params.sceneId,
-			directivesApplied: merged.directives.length,
+			directivesApplied: sceneUpdated ? appliedDirectives + performed : 0,
 			sceneUpdated,
 			plannedAssetIds,
 			mergedExpressions: merged.appliedMerges,
@@ -818,11 +834,12 @@ async function directScene(
 	const mergedCount = Object.keys(merged.appliedMerges).length
 	const textSummary = [
 		`场景 ${params.sceneId} 已排好：`,
-		saved.sceneUpdated
+		saved.sceneUpdated && (appliedDirectives || clearedDirectives)
 			? params.replaceScene === true
-				? `已清除 ${clearedDirectives} 条旧舞台指令，写入 ${merged.directives.length} 条；`
-				: `已写入 ${merged.directives.length} 条舞台指令；`
+				? `已清除 ${clearedDirectives} 条旧舞台指令，写入 ${appliedDirectives} 条；`
+				: `已写入 ${appliedDirectives} 条舞台指令；`
 			: `已校验 ${merged.directives.length} 条舞台指令；`,
+		performed ? `添加 ${performed} 处动作；` : '',
 		`登记待绘制资产 ${plannedAssetIds.length} 项；`,
 		mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
 		...warnings,
@@ -1080,7 +1097,9 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				},
 				{
 					label: '舞台指令',
-					value: `${details.directivesApplied} 条（${details.sceneUpdated ? '已写入脚本' : '已校验'}）`,
+					value: details.sceneUpdated
+						? `${details.directivesApplied} 条（已写入脚本）`
+						: '已校验，未写入新指令',
 				},
 				{
 					label: '待绘新资产',

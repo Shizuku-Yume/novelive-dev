@@ -179,8 +179,10 @@ export const crewCoreCommands = {
 }
 
 // 聚合各能力分片的命令表——键位与拆分前内联定义完全一致。
+import { sampleCommands } from './sample'
 import { writerCommands } from './writer'
 export const crewCommands = {
+	...sampleCommands,
 	...writerCommands,
 	...alertCommands,
 	...settingsCommands,

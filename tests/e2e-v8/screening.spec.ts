@@ -19,6 +19,92 @@ function difference(a: Buffer, b: Buffer) {
 	return sum / a.length
 }
 
+test('W6：成片检查在没有视觉模型时也能定位并保留跨场重复段落', async () => {
+	await onStudio(test.info(), async (page, { workId }, shot) => {
+		await publishV8Chapter(page, workId, { artwork: true })
+		const at = { workId, chapterId: 'ch0001' }
+		const { chapter } = await callCreator(page, 'editor.snapshot', at)
+		const lines = [
+			'钥匙挂在门框上，门却从里面反锁了。',
+			'她踮起脚，试着从玻璃上看清里面的动静。',
+			'屋里连一盏灯都没有开，只有风在吹。',
+			'半开的窗下落着一张发黄的旧车票。',
+			'车票背面还留着一行铅笔写成的小字。',
+			'最后一班车已经开走，不用再等我了。',
+		]
+		const { draft } = await callCreator(page, 'crew.draft.put', {
+			workId,
+			kind: 'script',
+			ownerId: at.chapterId,
+			baseRevision: (await callCreator(page, 'crew.chapters', { workId }))
+				.rows[0].revision,
+			content: {
+				scenes: [chapter.scenes[0].sceneId, 'eef5f501'].map((sceneId, i) => {
+					const source = `p000${i + 1}`
+					const opening = i
+						? ': 再次回到门口。 #0200'
+						: '@bg corridor/day none\n@show alice/casual/neutral center'
+					const dialogue = lines.map(
+						(line, j) => `${i ? 'alice' : ''}: ${line} #0${i + 1}0${j + 1}`,
+					)
+					return {
+						sceneId,
+						sourceIds: [source],
+						nvs: `scene 走廊\nsource ${source}-${source}\n\n${opening}\n${dialogue.join('\n')}\n`,
+					}
+				}),
+			},
+		})
+		const key = { workId, draftId: draft.draftId }
+		const { impactRef } = await callCreator(page, 'editor.previewImpact', key)
+		await callCreator(page, 'editor.applyDraft', { ...key, impactRef })
+		const before = await callCreator(page, 'production.playerChapter', at)
+		await callCreator(page, 'config.update', {
+			providers: [],
+			assignments: {
+				fast: null,
+				main: null,
+				writing: null,
+				visual: null,
+				image: null,
+			},
+		})
+		await page
+			.getByTestId('chapter-board')
+			.getByRole('button', { name: /旧校舍走廊/ })
+			.click()
+		await page
+			.getByTestId('chapter-chain')
+			.getByRole('button', { name: '成片检查' })
+			.click()
+		const panel = page.getByTestId('screening')
+		const clue = panel.getByTestId('screening-replay')
+		await expect(panel).toContainText('没有可用的视觉模型')
+		const earlier = '前一处：第 1 场 · 走廊 · 第 1–6 行'
+		const later = '后一处：第 2 场 · 走廊 · 第 2–7 行'
+		await expect(clue).toContainText(earlier)
+		await expect(clue).toContainText(later)
+		await expect(clue).not.toContainText('eef5f501')
+		await clue.click()
+		await expect(panel).toContainText(earlier)
+		await expect(panel).toContainText(later)
+		await expect(page.getByTestId('draft-stage')).toContainText(
+			'再次回到门口。',
+		)
+		await shot('screening-replay', panel)
+		await panel.getByRole('button', { name: '保留原演出' }).click()
+		await panel.getByRole('button', { name: '重新检查' }).click()
+		const restore = panel.getByRole('button', { name: '恢复已保留的线索' })
+		await expect(restore).toBeVisible()
+		await expect(clue).toHaveCount(0)
+		await restore.click()
+		await expect(clue).toContainText(later)
+		expect(
+			(await callCreator(page, 'production.playerChapter', at)).publication,
+		).toEqual(before.publication)
+	})
+})
+
 test('W2：成片检查保留画外音，实拍转场，仅发送选中画面，断线仍可编辑和应用', async () => {
 	test.setTimeout(180000)
 	await onStudio(test.info(), async (page, { workId }, shot) => {
@@ -156,7 +242,7 @@ alice: 走吧。 #0006
 				'aria-selected',
 				'true',
 			)
-			await expect(panel).toContainText('只核过舞台状态')
+			await expect(panel).toContainText('已核对舞台状态与重复段落')
 			const placeholder = panel.getByTestId('screening-placeholder').first()
 			await expect(placeholder).toContainText('需要核对的代用图')
 			await expect(placeholder).not.toContainText('cg-ch0002-dawn')
@@ -234,7 +320,7 @@ alice: 走吧。 #0006
 			).toEqual(before.publication)
 			await button('复查这段').click()
 			await expect(panel).toContainText('选段及前后衔接')
-			await expect(panel).toContainText('只核过舞台状态 · 3 句')
+			await expect(panel).toContainText('已核对舞台状态与重复段落 · 3 句')
 			await page
 				.getByTestId('scene')
 				.first()

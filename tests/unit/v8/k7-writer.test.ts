@@ -10,6 +10,7 @@ import type {
 	WriterBlock,
 	WriterPreset,
 } from '../../../packages/creator/src/contract/writer'
+import { directPrompt } from '../../../packages/creator/src/crew/workflow/steps/direct'
 import { ExecutionStore } from '../../../packages/creator/src/domain/execution'
 import type { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
@@ -548,6 +549,38 @@ it('S22 · 多次不同的校验错误持续修正；整章交付后才记录复
 			n <= 2
 				? writerReply(r)
 				: textSse(n <= 7 ? '未交付，正在修正 ' + n : draft),
+	))
+
+it('只把当前稿有出处的表演提示交给导演，改稿后不再沿用', () =>
+	recorded(
+		async ({ project, configure, start }) => {
+			await configure()
+			expect(await start()).toMatchObject({ state: 'done' })
+			const chapter = project.store.getChapter(workId, chapterId)
+			assert(chapter)
+			const brief = await directPrompt(project, chapter)
+			expect(brief).toContain('p0001：让观众先听雨。')
+			expect(brief).not.toMatch(/无关备忘|不是这一章/)
+			expect(
+				(await project.readFile(projectFiles.scene(ref, sceneId)))
+					.toString()
+					.trim(),
+			).toBe(draft)
+			await saveSceneScript(project, {
+				ref,
+				sceneId,
+				source: draft.replace('雨中，雨声。', '天晴了。'),
+			})
+			expect(await directPrompt(project, chapter)).not.toContain(
+				'让观众先听雨。',
+			)
+		},
+		(r) =>
+			JSON.stringify(r.body.messages[0]).includes('Writer notes')
+				? textSse(
+						'无关备忘\n[演出 p0001] 让观众先听雨。\n[演出 p9999] 不是这一章。',
+					)
+				: writerReply(r),
 	))
 
 it('C37 · 试写校验问题保留位置，选场改写验证出处和角色，不伪造有效稿', () =>

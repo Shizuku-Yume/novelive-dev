@@ -1,3 +1,4 @@
+import type { ProposedMarkDto } from '@novelive/creator/contract'
 import {
 	ArrowRightLeft,
 	Check,
@@ -22,6 +23,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
+	Checkbox,
 	IconButton,
 	Popover,
 	SegmentedTabs,
@@ -56,6 +58,7 @@ type Range = { id: string; from: number; to: number; x: number; y: number }
 type Props = {
 	compact: boolean
 	editor: Editor
+	proposeMark?: (mark: ProposedMarkDto) => void
 	scene: Scene
 	scenes: Scene[]
 	change: (lines: Line[]) => void
@@ -89,6 +92,7 @@ function useCueLabels(): CueLabels {
 export function Rows({
 	compact,
 	editor,
+	proposeMark,
 	scene,
 	scenes,
 	change,
@@ -368,6 +372,7 @@ export function Rows({
 							{active && (
 								<Inspector
 									preview={!!direct}
+									proposeMark={proposeMark}
 									line={line}
 									editor={editor}
 									range={range?.id === line.id ? range : undefined}
@@ -656,8 +661,72 @@ function Materials({
 	)
 }
 
+function MarkProposal({
+	submit,
+}: {
+	submit: NonNullable<Props['proposeMark']>
+}) {
+	const { t } = useTranslation('script')
+	const [open, setOpen] = useState(false)
+	const [name, setName] = useState('')
+	const [css, setCss] = useState('')
+	const [perChar, setPerChar] = useState(false)
+	const nameId = useId()
+	const cssId = useId()
+	return (
+		<>
+			<Button
+				size="sm"
+				variant="ghost"
+				icon={Plus}
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				{t('新建标记提案')}
+			</Button>
+			{open && (
+				<div className={s.tools} data-testid="propose-mark">
+					<div className={s.inlineField}>
+						<label htmlFor={nameId}>{t('标记名')}</label>
+						<TextInput
+							id={nameId}
+							className={s.detailField}
+							value={name}
+							onChange={setName}
+						/>
+					</div>
+					<div className={s.inlineField}>
+						<label htmlFor={cssId}>{t('标记样式')}</label>
+						<TextInput
+							id={cssId}
+							className={s.detailField}
+							value={css}
+							onChange={setCss}
+						/>
+					</div>
+					<Checkbox
+						checked={perChar}
+						onChange={setPerChar}
+						label={t('逐字生效')}
+					/>
+					<Button
+						size="sm"
+						disabled={!/^[a-z][a-z0-9_-]*$/.test(name.trim()) || !css.trim()}
+						onClick={() =>
+							submit({ name: name.trim(), css: css.trim(), perChar })
+						}
+					>
+						{t('提交标记提案')}
+					</Button>
+				</div>
+			)}
+		</>
+	)
+}
+
 function Inspector({
 	preview,
+	proposeMark,
 	line,
 	editor,
 	range,
@@ -667,6 +736,7 @@ function Inspector({
 }: {
 	preview: boolean
 	line: Line
+	proposeMark: Props['proposeMark']
 	editor: Editor
 	range?: Range
 	update: (patch: Partial<Line>) => void
@@ -794,6 +864,7 @@ function Inspector({
 								{name}
 							</Button>
 						))}
+						{proposeMark && <MarkProposal submit={proposeMark} />}
 						{marks.length > 0 && (
 							<Button
 								size="sm"

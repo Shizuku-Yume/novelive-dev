@@ -386,9 +386,7 @@ function Library({
 		<Button
 			icon={Plus}
 			variant={empty && play ? 'secondary' : 'primary'}
-			onClick={() =>
-				go(hasModel ? '/create' : '/settings/models?returnTo=/create')
-			}
+			onClick={() => go('/create')}
 		>
 			{t('新建作品')}
 		</Button>
@@ -457,18 +455,17 @@ function Library({
 					}
 					actions={
 						<>
-							{hasModel ? (
-								createButton
-							) : (
+							{createButton}
+							{importButton}
+							{!hasModel && !play && (
 								<Button
 									icon={Settings}
-									variant={play ? 'secondary' : 'primary'}
+									variant="ghost"
 									onClick={() => go('/settings/models')}
 								>
 									{t('前往模型设置')}
 								</Button>
 							)}
-							{importButton}
 						</>
 					}
 				/>

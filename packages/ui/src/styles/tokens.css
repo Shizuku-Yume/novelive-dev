@@ -571,4 +571,8 @@
 /* 作品主色只取色相，明度固定在暗舞台上可读的区间。 */
 .play-root {
 	--stage-accent: oklch(from var(--work-accent, #8fb4d4) 0.8 min(c, 0.11) h);
+	--stage-accent-ink: light-dark(
+		oklch(from var(--stage-accent) 0.45 c h),
+		var(--stage-accent)
+	);
 }

@@ -8,6 +8,7 @@ import type {
 	StoryStep,
 } from '../../../packages/creator/src/contract/story'
 import {
+	listRuns,
 	parseStoryLine,
 	performTurn,
 	perspective,
@@ -86,6 +87,35 @@ function performance(
 }
 
 describe('一条线上的证据', () => {
+	it('列出旧走法时丢弃私密预览，不改写存档或回放', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'story-preview-'))
+		try {
+			const shelf = new StoryShelf(root, 'book')
+			const { run, state } = scene()
+			record(state, { text: '去渡口。', me: true })
+			record(state, { text: '到了。' })
+			record(state, { text: '密语', me: true, private: true })
+			record(state, { text: '私下回复', private: true })
+			record(state, { text: '没说出口', inner: true })
+			const saved = {
+				...run,
+				title: '渡口',
+				last: '密语',
+				diverged: true,
+				updatedAt: 1,
+			}
+			await saveRun(shelf, saved)
+			expect((await listRuns(shelf))[0].last).toBe('去渡口。')
+			expect(await readRun(shelf, run.runId)).toEqual(saved)
+			await saveRun(shelf, { ...saved, diverged: false, last: '没说出口' })
+			expect((await listRuns(shelf))[0].last).toBe('到了。')
+			state.beats.splice(0, 2)
+			await saveRun(shelf, saved)
+			expect((await listRuns(shelf))[0].last).toBe('')
+		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
 	it('同一开局，公开的谎话与沉默不会得到相同的依据；目击反证后可以改口', async () => {
 		const { run, state, apply } = scene()
 		const play = async (reply: string) => {

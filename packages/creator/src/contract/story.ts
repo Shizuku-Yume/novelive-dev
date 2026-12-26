@@ -206,6 +206,21 @@ export type StoryRun = Static<typeof storyRun>
 const runHeadSchema = obj(runHead)
 export type StoryRunHead = Static<typeof runHeadSchema>
 
+/** 走法预览只取公开的句子；岔开后优先显示玩家的发言。 */
+export function storyRunPreview(
+	beats: readonly (StoryBeat & { inner?: true })[],
+	diverged: boolean,
+) {
+	let last = ''
+	for (let i = beats.length - 1; i >= 0; i--) {
+		const beat = beats[i]
+		if (beat.private || beat.inner) continue
+		if (!diverged || beat.me) return beat.text.slice(0, 80)
+		last ||= beat.text
+	}
+	return last.slice(0, 80)
+}
+
 /** 哪一部作品；带 `version` 的是导入的作品包，不带的是自己的工程。 */
 const storyWork = { workId, version: opt(releasedVersion) }
 

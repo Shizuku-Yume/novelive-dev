@@ -156,6 +156,7 @@ export interface ArtToolsContext {
 		chapterId: string
 		remaining: Set<string>
 		revising: boolean
+		reactionOnly?: boolean
 	}
 	/** 仅创作者的对话提供：把候选图登记为正在使用，并更新受影响的章节。 */
 	adoptCandidate?(

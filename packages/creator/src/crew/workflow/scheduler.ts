@@ -998,7 +998,11 @@ export class CrewWorkflowScheduler {
 				const chapter =
 					detached(project, ref)?.snapshot?.chapter ??
 					(await project.read(projectFiles.chapter(ref)))
-				direction = new DirectDelivery(chapterId, chapter.sceneIds)
+				direction = new DirectDelivery(
+					chapterId,
+					chapter.sceneIds,
+					input.stepId === 'chapter_direct',
+				)
 			}
 
 			const baseToolCtx = this.options.toolContextFactory

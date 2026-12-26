@@ -1,6 +1,7 @@
 import { formatVersion } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import type { CommandInput } from '../../../packages/creator/src/contract'
+import { repeatedPassages } from '../../../packages/creator/src/crew/tools/art/repeated-passages'
 import { screenDraft } from '../../../packages/creator/src/crew/tools/art/screening'
 import { replayScenario } from '../../fixtures/crew-decisions'
 import { textSse } from '../../fixtures/kernel-sse'
@@ -114,6 +115,117 @@ function draft(...bodies: string[]): CommandInput<'screening.check'> {
 const first = `@bg hall/day none
 @show ada/coat/neutral center
 ada: 等天亮。 #0011`
+const passage = Array.from(
+	{ length: 43 },
+	(_, i) => `等到第${i + 1}趟末班车离开，站台上只剩下一只旧皮箱。`,
+)
+function script(lines: string[], speaker = '', base = 1000) {
+	return lines.map((line, i) => `${speaker}: ${line} #${base + i}`).join('\n')
+}
+
+it('identifies both exact runs across unrelated scenes without sending a request', async () => {
+	const changed = [...passage]
+	changed[8] = '列车进站。'
+	changed[13] = changed[13].replace('，', '…… ')
+	const input = draft(
+		`@bg hall/day none\n${script(passage, 'ada')}`,
+		first,
+		script(changed, '', 2000).replace('#2010', '#2010\n@wait 1 #00ff'),
+	)
+	await replayScenario(async (h) => {
+		const result = await h.call('screening.check', {
+			...input,
+			workId,
+			chapterId,
+		})
+		expect(result.findings.filter((f) => f.kind === 'replay')).toMatchObject([
+			{
+				sceneId: '00000003',
+				from: '2000',
+				through: '2007',
+				count: 8,
+				earlier: { sceneId: '00000001', from: '1000', through: '1007' },
+			},
+			{
+				sceneId: '00000003',
+				from: '2009',
+				through: '2042',
+				count: 34,
+				earlier: { sceneId: '00000001', from: '1009', through: '1042' },
+			},
+		])
+		expect(h.requests).toEqual([])
+	})
+})
+
+it('projects both ends of a replay but ties dismissal to both complete renditions', () => {
+	const input = draft(script(passage), first, script(passage, 'ada', 2000))
+	const replay = () =>
+		screenDraft(input).findings.find((f) => f.kind === 'replay')
+	const original = replay()
+	expect(original?.count).toBe(43)
+	input.sceneId = '00000001'
+	expect(replay()).toBeUndefined()
+	input.sceneId = '00000003'
+	expect(replay()).toEqual(original)
+	input.range = { sceneId: input.sceneId, from: '2010', through: '2011' }
+	expect(replay()).toMatchObject({
+		key: original?.key,
+		from: '2009',
+		through: '2012',
+		count: 4,
+		earlier: { sceneId: '00000001', from: '1009', through: '1012' },
+	})
+	for (const i of [0, 2]) {
+		const before = input.scenes[i].nvs
+		input.scenes[i].nvs = before.replace('第40趟', '第 40 趟')
+		const changed = replay()
+		expect(changed?.count).toBe(4)
+		expect(changed?.key).not.toBe(original?.key)
+		input.scenes[i].nvs = before
+	}
+})
+
+it('ignores short exchanges, empty lines, chants, in-scene repeats and matches straddling a cut', () => {
+	const short = passage.slice(0, 5)
+	const singles = ['好', '走', '嗯', '行', '啊', '哦']
+	const separated = [...short, '……', ...short]
+	const chant = Array(20).fill(passage[0])
+	for (const scenes of [
+		[[...passage, ...passage], singles],
+		[short, short],
+		[singles, singles],
+		[separated, separated],
+		[chant, chant],
+		[passage.slice(0, 7), passage.slice(7, 14), passage.slice(4, 10)],
+	]) {
+		const result = screenDraft(draft(...scenes.map((lines) => script(lines))))
+		expect(result.findings.some((f) => f.kind === 'replay')).toBe(false)
+	}
+})
+
+it('keeps the longest prior occurrence even with thousands of shared prefixes', () => {
+	const refrain = Array.from({ length: 5000 }, (_, i) => passage[i % 3])
+	const later = [...refrain, passage[3]]
+	const bodies = [refrain, later, later]
+	const indexes = new Map<string, number[]>()
+	let offset = 0
+	const timeline = bodies.flatMap((lines, i) => {
+		indexes.set(
+			String(i),
+			lines.map(() => offset++),
+		)
+		return lines.map((text) => ({ evidence: { text } }))
+	})
+	const runs = Array.from(repeatedPassages(timeline, indexes))
+	expect(
+		runs.map(({ lines, earlier }) => [lines[0], lines.length, earlier]),
+	).toEqual([
+		[5000, 5000, 0],
+		[10001, 5001, 5000],
+	])
+})
+
 it('checks the selected scene with inherited cast, grouping a voice-over after the implicit location clear', () => {
 	const input = draft(
 		first,

@@ -1,5 +1,6 @@
 import {
 	BookOpen,
+	Check,
 	FastForward,
 	LibraryBig,
 	LogOut,
@@ -9,6 +10,7 @@ import {
 import { msg, scoped } from '../../../i18n'
 import { Button, ProgressMeter } from '../../../kit'
 import { chapterPhaseFraction } from '../../playback'
+import type { PlaytestApproval } from '../PlayActions'
 import type { ControlChapter, PlayerControlsProps } from './control-types'
 import { renderIcon } from './QuickBar'
 
@@ -33,6 +35,8 @@ export function progressText(progress?: string) {
 }
 
 export function EndOverlays({
+	approval,
+	onDraftEnd,
 	waiting,
 	awaitingClick,
 	nextChapter,
@@ -46,6 +50,8 @@ export function EndOverlays({
 	onLibrary,
 	onReplayChapter,
 }: {
+	approval?: PlaytestApproval
+	onDraftEnd?: () => void
 	waiting?: ControlChapter
 	awaitingClick: boolean
 	nextChapter?: ControlChapter
@@ -59,6 +65,64 @@ export function EndOverlays({
 	onLibrary?: () => void
 	onReplayChapter?: () => void
 }) {
+	if (ended && onDraftEnd) {
+		if (screen) return null
+		return (
+			<div className="play-end-overlay" role="status">
+				<div className="play-end-card play-end-card-center">
+					<h3 className="play-end-headline">{t('草稿试玩结束')}</h3>
+					<p className="play-end-note">
+						{t('修改尚未应用。请回到剧本处理草稿后，再试玩正式版本。')}
+					</p>
+					<div className="play-end-actions">
+						<Button variant="primary" onClick={onDraftEnd}>
+							{t('去剧本修改')}
+						</Button>
+						<Button icon={RotateCcw} onClick={onReplayChapter}>
+							{t('重新播放')}
+						</Button>
+					</div>
+				</div>
+			</div>
+		)
+	}
+	if (ended && approval) {
+		if (screen) return null
+		return (
+			<div className="play-end-overlay" role="status">
+				<div className="play-end-card play-end-card-center">
+					{waiting && <span className="play-end-label">{t('本章结束')}</span>}
+					<h3 className="play-end-headline">
+						{waiting
+							? t('下一章 · {{title}}', { title: waiting.title })
+							: t('本章结束')}
+					</h3>
+					{waiting && (
+						<p className="play-end-note">
+							{t('确认本章后，制作组会继续制作下一章。')}
+						</p>
+					)}
+					<div className="play-end-actions">
+						<Button
+							variant="primary"
+							icon={Check}
+							loading={approval.saving}
+							onClick={approval.approve}
+						>
+							{t('确认本章')}
+						</Button>
+						<Button
+							variant="secondary"
+							icon={RotateCcw}
+							onClick={onReplayChapter}
+						>
+							{t('重新播放')}
+						</Button>
+					</div>
+				</div>
+			</div>
+		)
+	}
 	const waitProgress = waiting
 		? chapterPhaseFraction(waiting.progress.split(' · '))
 		: undefined

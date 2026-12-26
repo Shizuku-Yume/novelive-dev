@@ -1641,7 +1641,8 @@ it.each(['补交前查剧本', '交齐后复查'] as const)(
 			expect(
 				(await p.readFile(projectFiles.scene(ref, sceneId))).toString(),
 			).toContain('@bg yard/night')
-			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(3)
+			// 清空原本就没有调度的场次不会制造新的稿本版本。
+			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(2)
 			expect(p.store.getSession(director.sessionId)?.status).toBe('done')
 		} finally {
 			release.resolve()
@@ -1755,7 +1756,7 @@ it.each(['complete', 'repair', 'resume', 'warning', 'interrupted'] as const)(
 					expect(content).not.toContain(sceneId)
 				}
 				expect(p.store.getChapter(workId, chapterId)?.revision).toBe(
-					mode === 'interrupted' || mode === 'warning' ? 3 : 2,
+					mode === 'warning' ? 3 : 2,
 				)
 				const director = p.store
 					.listSessions(workId)

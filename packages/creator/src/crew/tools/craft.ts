@@ -4,6 +4,7 @@ import { defineCrewTool } from '../../agent-runtime'
 const topics = [
 	'foreshadowing',
 	'viewpoint',
+	'adaptation',
 	'continuity',
 	'combat',
 	'emotion',
@@ -38,6 +39,15 @@ const methods: Record<(typeof topics)[number], CraftReadDetails> = {
 			'门内，阿澈听到三声轻响，以为姐姐回来了。切到门外，第三颗松果从空枝上落下，滚过姐姐留在阶前的鞋。',
 		check:
 			'把每句内心话归到具体的人。拿掉姓名后，能否从所在位置和感官辨认是谁？有没有人提前知道另一场的秘密？',
+	},
+	adaptation: {
+		title: '转述与点击节奏',
+		method:
+			'先理清事件、因果和视角。转述中的引语仍由讲述者说，只有原作切回过去才换场。长段按意思分行，让反应接住上一句；相邻回答或已有画面能传达的意思不重复解释，演不出的动作和线索留在文字里。',
+		example:
+			'船娘说「他们都说桥断了」。客人答「我刚从桥上过来」。让玩家点过传闻再听到反驳，不另写桥塌的旁白，也不让传话的人上台。',
+		check:
+			'暂时关掉画面，关键动作和因果还清楚吗？谁亲历、谁转述、谁猜测？有没有让读者在同一拍既点一下又强制等待？',
 	},
 	continuity: {
 		title: '长篇一致性',

@@ -39,6 +39,7 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	onRelocate?: () => void
 	relocating?: boolean
 	onEditor(position: SentenceRef): void
+	onDraftEnd?: () => void
 	project?: PlaybackProject
 	waiting?: ControlChapter
 	awaitingClick: boolean

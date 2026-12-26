@@ -345,9 +345,11 @@ it('重排写完一场后断线，重开只补遗漏的场次，再复查整章�
 				...(await p.read(file)),
 				sceneIds: [sceneId, second],
 			})
+			// 两场都实际清除旧调度；空场重交不应产生新版本。
+			await scene(p, '@hide left\n: 灯下，雨声渐远。 #aaaa')
 			await p.writeFile(
 				projectFiles.scene(ref, second),
-				'scene 门外\nsource p0001-p0001\n\nrin: 等等。 #aaaa\nrin: 别走。 #bbbb\nrin: 好吗？ #cccc\nrin: 求你。 #dddd\n',
+				'scene 门外\nsource p0001-p0001\n\n@hide right\nrin: 等等。 #aaaa\nrin: 别走。 #bbbb\nrin: 好吗？ #cccc\nrin: 求你。 #dddd\n',
 			)
 			const key = await start(h, {
 				...req,
@@ -356,9 +358,14 @@ it('重排写完一场后断线，重开只补遗漏的场次，再复查整章�
 			})
 			await h.idle()
 			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(2)
+			const source = async (id: string) =>
+				(await p.readFile(projectFiles.scene(ref, id))).toString()
+			expect(await source(sceneId)).not.toContain('@hide')
+			expect(await source(second)).toContain('@hide right')
 			await h.restart()
 			await h.call('crew.resume', { workId })
 			await h.idle()
+			expect(await source(second)).not.toContain('@hide')
 			const result = await h.call('crew.rework.get', key)
 			expect(result, JSON.stringify(result)).toMatchObject({
 				status: 'success',

@@ -18,6 +18,7 @@ import { outlineHandlerModule } from './outline'
 import { publicationHandlerModule } from './publication'
 import { queueHandlerModule } from './queue'
 import { reworkHandlerModule } from './rework'
+import { sampleHandlerModule } from './sample'
 import { screeningHandlerModule } from './screening'
 import { seriesHandlerModule } from './series'
 import { sessionsHandlerModule } from './sessions'
@@ -77,6 +78,7 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		sessionsHandlerModule,
 		workflowHandlerModule,
 		writerHandlerModule,
+		sampleHandlerModule,
 		canvasHandlerModule,
 		workSettingsHandlerModule,
 		bibleAssetsHandlerModule,

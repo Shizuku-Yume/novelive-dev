@@ -4,6 +4,7 @@ import {
 	type ScreeningDraft,
 	screeningTimeline,
 } from '../../../domain/screening'
+import { repeatedPassages } from './repeated-passages'
 import { revertedOutfits, stagingDoubts } from './staging'
 
 type Kind = ScreeningFinding['kind']
@@ -42,6 +43,7 @@ export function screenDraft(input: ScreeningDraft) {
 		kind: Kind
 		subject: string
 		lines: number[]
+		earlier?: number
 	}
 	const groups: Group[] = []
 	const open = new Map<string, Group>()
@@ -128,6 +130,10 @@ export function screenDraft(input: ScreeningDraft) {
 				add(i, 'costume', person)
 		}
 	}
+	for (const replay of repeatedPassages(timeline, indexes)) {
+		groups.push({ kind: 'replay', subject: '', ...replay })
+		for (const line of replay.lines) hit.add(line)
+	}
 	for (const scene of scenes) {
 		const rows = indexes.get(scene.id)
 		const cast = endCast.get(scene.id)
@@ -172,7 +178,7 @@ export function screenDraft(input: ScreeningDraft) {
 	}
 	const findings: ScreeningFinding[] = groups
 		.sort((a, b) => a.lines[0] - b.lines[0])
-		.flatMap(({ lines, kind, subject }) => {
+		.flatMap(({ lines, kind, subject, earlier }) => {
 			const projected = lines.filter(inScope)
 			if (!projected.length) return []
 			const at = projected[0]
@@ -180,9 +186,18 @@ export function screenDraft(input: ScreeningDraft) {
 			const context = timeline
 				.slice(Math.max(0, at - 1), at + 2)
 				.map((row) => row.evidence)
+			const last = projected[projected.length - 1]
+			const offset = earlier === undefined ? undefined : earlier - lines[0]
 			const key = contentRevision([
 				kind,
 				subject,
+				...(earlier === undefined
+					? []
+					: [
+							timeline
+								.slice(earlier, earlier + lines.length)
+								.map((row) => row.basis),
+						]),
 				...timeline
 					.slice(Math.max(0, lines[0] - 1), lines[lines.length - 1] + 2)
 					.map((row) => row.basis),
@@ -193,7 +208,15 @@ export function screenDraft(input: ScreeningDraft) {
 				subject,
 				sceneId,
 				from: lineId,
-				through: timeline[projected[projected.length - 1]].evidence.lineId,
+				through: timeline[last].evidence.lineId,
+				earlier:
+					offset === undefined
+						? undefined
+						: {
+								sceneId: timeline[at + offset].evidence.sceneId,
+								from: timeline[at + offset].evidence.lineId,
+								through: timeline[last + offset].evidence.lineId,
+							},
 				count: projected.length,
 				context,
 			}

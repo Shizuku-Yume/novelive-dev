@@ -1,0 +1,500 @@
+import { type CommandOutput, commandError } from '@novelive/creator/contract'
+import { Check, Clapperboard, Play, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
+import {
+	formatParagraphLabel,
+	formatParagraphRange,
+} from '../../format/chapter'
+import { formatErrorText, humanizeError } from '../../format/errors'
+import {
+	Button,
+	Card,
+	ConfirmDialog,
+	LoadingState,
+	ReadingColumn,
+	ScrollArea,
+	Select,
+	StandardPage,
+} from '../../kit'
+import type { LibrarySelection } from '../library'
+import { importedWork } from './api'
+import s from './Sample.module.css'
+import { SampleStage } from './SampleStage'
+
+export const sampleReturnKey = 'novelive.create.sampleReturn'
+type Source = CommandOutput<'sample.open'>
+type Choice = { first: number; last: number }
+
+function ends(source: Source, first: number) {
+	let characters = 0
+	const indices = []
+	for (let i = first; i < first + source.maxParagraphs; i++) {
+		const p = source.paragraphs[i]
+		if (!p?.eligible || characters + p.text.length > source.maxCharacters) break
+		characters += p.text.length
+		indices.push(i)
+	}
+	return indices
+}
+
+function suggested(
+	source: Source,
+	first = source.paragraphs.findIndex(
+		(p) => p.eligible && p.text.length <= source.maxCharacters,
+	),
+): Choice {
+	let last = first
+	let characters = 0
+	for (const i of ends(source, first)) {
+		characters += source.paragraphs[i].text.length
+		last = i
+		if (characters >= 500 || i - first >= 5) break
+	}
+	return { first, last }
+}
+
+function fromSample(source: Source, ids: string[]): Choice {
+	const first = source.paragraphs.findIndex((p) => p.id === ids[0])
+	return { first, last: first + ids.length - 1 }
+}
+
+export function Sample({
+	workId,
+	fromLibrary,
+	go,
+	onSelectWork,
+}: {
+	workId: string
+	fromLibrary: boolean
+	go: (path: string) => void
+	onSelectWork: (work: LibrarySelection) => void
+}) {
+	const { t } = useTranslation('create')
+	const [source, setSource] = useState<Source>()
+	const [model, setModel] = useState('')
+	const [choice, choose] = useState<Choice>({ first: -1, last: -1 })
+	const [playing, play] = useState(false)
+	const [busy, setBusy] = useState<
+		'loading' | 'writing' | 'saving' | 'starting'
+	>()
+	const [issue, fail] = useState('')
+	const [cancelled, setCancelled] = useState(false)
+	const [discarding, setDiscarding] = useState(false)
+	const cancel = useRef<(() => void) | undefined>(undefined)
+	const active = useRef(false)
+	const [query] = useSearchParams()
+	const [request, open] = useState<{
+		chapterId?: string
+		pick?: boolean
+		selected?: Choice
+	}>(() => {
+		const chapterId = query.get('chapter')
+		if (!chapterId) return {}
+		return {
+			chapterId,
+			pick: true,
+			selected: {
+				first: Number(query.get('first')),
+				last: Number(query.get('last')),
+			},
+		}
+	})
+	useEffect(() => {
+		active.current = true
+		sessionStorage.removeItem(sampleReturnKey)
+		const back = (event: KeyboardEvent) => {
+			if (
+				fromLibrary ||
+				event.key !== 'Escape' ||
+				event.defaultPrevented ||
+				document.querySelector(
+					'[aria-modal="true"], [data-testid="shell-session"]',
+				)
+			)
+				return
+			event.preventDefault()
+			go('/studio')
+		}
+		document.addEventListener('keydown', back)
+		return () => {
+			document.removeEventListener('keydown', back)
+			active.current = false
+			cancel.current?.()
+		}
+	}, [fromLibrary, go])
+	useEffect(() => {
+		let live = true
+		setBusy('loading')
+		fail('')
+		setCancelled(false)
+		const { chapterId, pick, selected } = request
+		void window.novelive
+			.call('sample.open', { workId, chapterId })
+			.promise.then(
+				(data) => {
+					if (!live) return
+					const { writer } = data
+					setModel(
+						writer?.problems.length
+							? ''
+							: [
+									writer?.provider?.name,
+									writer?.model?.label || writer?.model?.id,
+								]
+									.filter(Boolean)
+									.join(' / '),
+					)
+					setSource(data)
+					if (selected && ends(data, selected.first).includes(selected.last))
+						choose(selected)
+					else
+						choose(
+							data.latest
+								? fromSample(data, data.latest.sourceIds)
+								: suggested(data),
+						)
+					play(!!data.latest && !pick)
+				},
+				(error) => {
+					if (live) fail(formatErrorText(humanizeError(error)))
+				},
+			)
+			.finally(() => {
+				if (live) setBusy(undefined)
+			})
+		return () => {
+			live = false
+		}
+	}, [request, workId])
+
+	const settings = () => {
+		const params = new URLSearchParams({ sample: workId })
+		if (fromLibrary) params.set('from', 'library')
+		if (source && !playing) {
+			params.set('chapter', source.chapterId)
+			params.set('first', String(choice.first))
+			params.set('last', String(choice.last))
+		}
+		sessionStorage.setItem(sampleReturnKey, `/create?${params}`)
+		go('/settings/models?returnTo=/create&resume=1')
+	}
+	const latest = source?.latest
+	const current = playing ? latest : undefined
+	const { first, last } = choice
+	const selection =
+		first < 0 ? [] : (source?.paragraphs.slice(first, last + 1) ?? [])
+	const chapter = source?.chapters.find(
+		(ch) => ch.chapterId === source.chapterId,
+	)
+	const adopted = source?.adopted
+	const reference = source?.chapters.find(
+		(ch) => ch.chapterId === adopted?.chapterId,
+	)
+	const act = async (action: 'run' | 'adopt' | 'discard' | 'start') => {
+		if (busy || !source) return
+		setBusy(
+			action === 'run' ? 'writing' : action === 'start' ? 'starting' : 'saving',
+		)
+		fail('')
+		setCancelled(false)
+		const { chapterId, revision } = source
+		try {
+			if (action === 'start') {
+				const check = await window.novelive.call('config.preflight', { workId })
+					.promise
+				if (!active.current) return
+				if (!check.ok) return settings()
+				const work = await importedWork(workId, '')
+				if (!active.current) return
+				await window.novelive.call('crew.start', { workId }).promise
+				if (active.current) {
+					onSelectWork(work)
+					go('/studio')
+				}
+			} else if (action === 'run') {
+				const run = window.novelive.call('sample.run', {
+					workId,
+					chapterId,
+					revision,
+					sourceIds: selection.map((p) => p.id),
+				})
+				cancel.current = () => run.cancel()
+				const result = await run.promise
+				setSource({ ...source, latest: result })
+				play(true)
+			} else if (latest) {
+				const input = { workId, chapterId, sampleId: latest.sampleId }
+				if (action === 'adopt') {
+					await window.novelive.call('sample.adopt', input).promise
+					setSource({
+						...source,
+						latest: { ...latest, adopted: true },
+						adopted: { ...input, sourceIds: latest.sourceIds },
+					})
+				} else {
+					await window.novelive.call('sample.discard', input).promise
+					setSource(undefined)
+					open({ pick: true })
+				}
+			}
+		} catch (error) {
+			if (commandError.check(error) && error.code === 'cancelled')
+				setCancelled(true)
+			else fail(formatErrorText(humanizeError(error)))
+		} finally {
+			cancel.current = undefined
+			setBusy(undefined)
+		}
+	}
+	return (
+		<StandardPage
+			title={t('先看样片')}
+			testId="sample-page"
+			parentLabel={fromLibrary ? t('书库') : t('制作台')}
+			onBack={() => go(fromLibrary ? '/' : '/studio')}
+			actions={
+				source && (
+					<Button
+						icon={Play}
+						variant={current?.adopted ? 'primary' : 'secondary'}
+						loading={busy === 'starting'}
+						disabled={!!busy}
+						onClick={() => act('start')}
+					>
+						{t('开始制作')}
+					</Button>
+				)
+			}
+		>
+			<ReadingColumn width={880} className={s.column}>
+				{issue && (
+					<div role="alert" className={s.lineup}>
+						<span>{issue}</span>
+						<Button disabled={!!busy} onClick={() => open({})}>
+							{t('重新载入')}
+						</Button>
+					</div>
+				)}
+				{!source && busy && <LoadingState text={t('正在读取')} />}
+				{source && (
+					<>
+						<div className={s.lineup}>
+							<h2 className={s.title}>{source.title}</h2>
+							{current ? (
+								<span>
+									{chapter?.title} ·{' '}
+									{first === last
+										? formatParagraphLabel(first + 1)
+										: formatParagraphRange(first + 1, last + 1)}
+								</span>
+							) : (
+								<div className={s.chapter}>
+									<Select
+										aria-label={t('章节')}
+										value={source.chapterId}
+										disabled={!!busy}
+										options={source.chapters.map((ch, index) => ({
+											label: `${index + 1} · ${ch.title}`,
+											value: ch.chapterId,
+										}))}
+										onChange={(chapterId) => open({ chapterId, pick: true })}
+									/>
+								</div>
+							)}
+						</div>
+						{current ? (
+							<>
+								<SampleStage workId={workId} result={current} />
+								<div className={s.lineup}>
+									<span>
+										{t('本次试写：输入 {{input}} · 输出 {{output}} Token', {
+											input: current.usage.inputTokens,
+											output: current.usage.outputTokens,
+										})}
+									</span>
+									<Button disabled={!!busy} onClick={() => play(false)}>
+										{t('重新选段')}
+									</Button>
+									<Button
+										variant="ghost"
+										icon={Trash2}
+										disabled={!!busy}
+										onClick={() => setDiscarding(true)}
+									>
+										{t('丢弃样片')}
+									</Button>
+									{!current.adopted && (
+										<Button
+											variant="primary"
+											icon={Check}
+											disabled={!!busy}
+											onClick={() => act('adopt')}
+										>
+											{t('采用这版')}
+										</Button>
+									)}
+								</div>
+								{!current.adopted && (
+									<p>
+										{t('采用后，编剧会在正式制作时参考这几段，台词可能调整。')}
+									</p>
+								)}
+								<ConfirmDialog
+									open={discarding}
+									danger
+									title={t('丢弃样片')}
+									confirmLabel={t('丢弃')}
+									message={
+										current.adopted
+											? t(
+													'正式制作将不再参考这几段。重新生成样片会再次使用模型额度。',
+												)
+											: t('重新生成样片会再次使用模型额度。')
+									}
+									onCancel={() => setDiscarding(false)}
+									onConfirm={() => {
+										setDiscarding(false)
+										void act('discard')
+									}}
+								/>
+							</>
+						) : (
+							<>
+								{selection.length ? (
+									<>
+										<div className={s.range}>
+											<label htmlFor="sample-first">
+												{t('起始段落')}
+												<Select
+													id="sample-first"
+													disabled={!!busy}
+													value={String(first)}
+													options={source.paragraphs.map((p, i) => ({
+														label: `${i + 1} · ${p.text.slice(0, 30)}`,
+														value: String(i),
+														disabled:
+															!p.eligible ||
+															p.text.length > source.maxCharacters,
+													}))}
+													onChange={(v) => choose(suggested(source, Number(v)))}
+												/>
+											</label>
+											<label htmlFor="sample-last">
+												{t('结束段落')}
+												<Select
+													id="sample-last"
+													disabled={!!busy}
+													value={String(last)}
+													options={ends(source, first).map((i) => ({
+														label: `${i + 1} · ${source.paragraphs[i].text.slice(0, 30)}`,
+														value: String(i),
+													}))}
+													onChange={(v) => choose({ first, last: Number(v) })}
+												/>
+											</label>
+										</div>
+										<Card padding="none">
+											<ScrollArea
+												key={first}
+												className={s.excerpt}
+												viewportTestId="sample-source"
+											>
+												<div className={s.original}>
+													{selection.map((p) => (
+														<p key={p.id}>{p.text}</p>
+													))}
+												</div>
+											</ScrollArea>
+										</Card>
+										<p>
+											{t(
+												'已选 {{paragraphs}} 段 · {{characters}} 字，最多连续 {{maxParagraphs}} 段、{{maxCharacters}} 字。',
+												{
+													paragraphs: selection.length,
+													characters: selection.reduce(
+														(sum, p) => sum + p.text.length,
+														0,
+													),
+													maxParagraphs: source.maxParagraphs,
+													maxCharacters: source.maxCharacters,
+												},
+											)}
+										</p>
+									</>
+								) : (
+									<p>{t('本章没有符合长度限制的段落，请换一章。')}</p>
+								)}
+								<p>
+									{t(
+										'只用选中的原文试写。预计请求文字模型 {{turns}} 次（备料、写稿），图片 {{images}} 次。提示词和回复也计入用量，费用以供应商为准。',
+										{ turns: source.textTurns, images: source.imageRequests },
+									)}
+								</p>
+								{cancelled && <p role="status">{t('已取消')}</p>}
+								<div className={s.lineup}>
+									<span>
+										{model
+											? t('编剧 · {{model}}', { model })
+											: t('请先为编剧配置文字模型')}
+									</span>
+									{latest && (
+										<Button
+											disabled={!!busy}
+											onClick={() => {
+												choose(fromSample(source, latest.sourceIds))
+												play(true)
+											}}
+										>
+											{t('回看样片')}
+										</Button>
+									)}
+									{busy === 'writing' ? (
+										<>
+											<span className="ink-shimmer" role="status">
+												{t('正在试写')}
+											</span>
+											<Button onClick={() => cancel.current?.()}>
+												{t('取消')}
+											</Button>
+										</>
+									) : model ? (
+										<Button
+											variant="primary"
+											icon={Clapperboard}
+											disabled={!!busy || !selection.length}
+											onClick={() => act('run')}
+										>
+											{t('生成样片')}
+										</Button>
+									) : (
+										<Button
+											variant="primary"
+											disabled={!!busy}
+											onClick={settings}
+										>
+											{t('前往模型设置')}
+										</Button>
+									)}
+								</div>
+							</>
+						)}
+						{adopted && (
+							<p role="status">
+								{t(
+									'正式制作会参考《{{chapter}}》已采用的 {{paragraphs}} 段。',
+									{
+										chapter: reference?.title,
+										paragraphs: adopted.sourceIds.length,
+									},
+								)}
+							</p>
+						)}
+						<p>{t('正式制作会另行使用模型额度。')}</p>
+					</>
+				)}
+			</ReadingColumn>
+		</StandardPage>
+	)
+}

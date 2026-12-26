@@ -1,0 +1,342 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { formatVersion, projectFiles } from '@novelive/format/model'
+import { direct, emptyStage, toPlaybackBeats } from '@novelive/format/playback'
+import { compileEditorScript } from '@novelive/format/script'
+import { afterEach, expect, it } from 'vitest'
+import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
+import {
+	readChapterScripts,
+	readSceneScript,
+} from '../../../packages/creator/src/domain/script'
+import { makeProject } from '../../fixtures/crew-decisions'
+import {
+	chapterId,
+	ref,
+	scene,
+	sceneId,
+	volumeId,
+	workId,
+} from '../../fixtures/v8-k6'
+
+const neutral = 'ada/dress/neutral'
+const focus = {
+	op: 'focus',
+	atLineId: 'b002',
+	untilLineId: 'b003',
+	target: 'ada',
+} as const
+const impact = { op: 'impact', atLineId: 'b004' } as const
+const pause = { op: 'pause', atLineId: 'b005', pace: 'fast' } as const
+const delivery = [focus, impact, pause]
+const directives = [
+	{ op: 'bg', atLineId: '', asset: 'hall/day' },
+	{ op: 'show', atLineId: '', asset: neutral, slot: 'left' },
+] as const
+const lines =
+	': 还早。 #b001\n: 她没点头。 #b002\n: 我改了口。 #b003\n: 杯子落了地。 #b004\n: 对不起。 #b005'
+const cleanup: (() => Promise<void>)[] = []
+afterEach(async () => {
+	for (const close of cleanup.splice(0)) await close()
+})
+async function fixture(body: string, previous?: string, reactionOnly = false) {
+	const root = await mkdtemp(join(tmpdir(), 'nl-art-direct-'))
+	const project = await makeProject(join(root, 'work'), workId, 1)
+	cleanup.push(async () => {
+		project.close()
+		await rm(root, { recursive: true, force: true })
+	})
+	const chapter = await project.read(projectFiles.chapter(ref))
+	const prior = '11111111'
+	await project.write(projectFiles.chapter(ref), {
+		...chapter,
+		sceneIds: previous ? [prior, sceneId] : [sceneId],
+	})
+	if (previous)
+		await project.writeFile(
+			projectFiles.scene(ref, prior),
+			`scene 前场\nsource p0001-p0001\n${previous}\n`,
+		)
+	await scene(project, body)
+	const entries = [
+		neutral,
+		'hall/day',
+		'road/day',
+		'cg-hall',
+		'ada/dress/smile',
+	].map((id, i) => ({
+		id,
+		status: 'drawn' as const,
+		aliases: [],
+		path: `media/${i}.png`,
+		type: (['character', 'location', 'location', 'cg', 'expression'] as const)[
+			i
+		],
+	}))
+	await project.write(
+		projectFiles.assetRegistry({ level: 'work', volumeId, workId }),
+		{ formatVersion, entries },
+	)
+	for (const entry of entries.slice(0, -1))
+		await project.writeFile(entry.path, Buffer.from(entry.id))
+	const tool = createArtDirectTool({
+		project,
+		volumeId,
+		workId,
+		role: 'director',
+		sessionId: 'stage-test',
+		direction: {
+			chapterId,
+			remaining: new Set([sceneId]),
+			revising: true,
+			reactionOnly,
+		},
+	})
+	type Input = Parameters<typeof tool.execute>[1]['scenes'][number]
+	const submit = (
+		performances?: Input['performances'],
+		options: Partial<Input> = {},
+	) =>
+		tool.execute('direct', {
+			chapterId,
+			summary: '看她的反应。',
+			scenes: [{ sceneId, directives: [], performances, ...options }],
+		})
+	const source = async () =>
+		(await readSceneScript(project, ref, sceneId)).source
+	const revision = () => project.store.getChapter(workId, chapterId)?.revision
+	async function play() {
+		const draft = await readChapterScripts(project, ref)
+		const compiled = compileEditorScript(
+			draft.scenes.map((s) => ({ sceneId: s.sceneId, nvs: s.source })),
+			{
+				assets: entries,
+				paragraphIds: chapter.paragraphIds,
+				speakers: [],
+			},
+		)
+		let stage = emptyStage()
+		return toPlaybackBeats(chapterId, compiled, {}).map((beat) => {
+			for (const action of beat.actions) stage = direct(stage, action)
+			return { ...beat, stage }
+		})
+	}
+	return { project, submit, source, revision, play }
+}
+
+it('plays the current draft, restores original framing at the boundary and does not accumulate cues on redelivery', async () => {
+	const { project, submit, source, revision, play } = await fixture(
+		`@move left right\n@zoom 1.35 target left\n${lines}`,
+	)
+	const options = { replaceScene: true, directives: [...directives] }
+	const result = await submit(delivery, options)
+	expect(result.details).toMatchObject({
+		sceneUpdated: true,
+		plannedAssetIds: [],
+		directivesApplied: 5,
+	})
+	const beats = await play()
+	expect(beats[1].stage.camera.zoom).toEqual({ scale: 1.18, target: 'right' })
+	expect(beats[2].stage.camera.zoom).toEqual({ scale: 1.35, target: 'left' })
+	expect(beats[3].actions).toMatchObject([
+		{ name: 'shake', args: { strength: 0.35, duration: 0.25 } },
+	])
+	expect(beats[4]).toMatchObject({
+		cue: { kind: 'wait' },
+		advance: { kind: 'delay', seconds: 0.2 },
+	})
+	expect(beats[5].cue).toMatchObject({
+		kind: 'text',
+		position: { sentenceId: 'b005' },
+	})
+	const before = await source(),
+		version = revision()
+	for (const retry of [await submit(delivery), await submit(delivery, options)])
+		expect(retry.details).toMatchObject({
+			sceneUpdated: false,
+			directivesApplied: 0,
+		})
+	expect(await source()).toBe(before)
+	expect(revision()).toBe(version)
+	expect(project.store.listAssets(workId)).toEqual([])
+})
+
+it.each([false, true])(
+	'opening and first line remain one group across a timed wait (replaceScene: %s)',
+	async (replaceScene) => {
+		const { submit, source, revision, play } = await fixture(
+			lines,
+			'@bg road/day\n: 街上。 #a001',
+		)
+		const options = {
+			replaceScene,
+			directives: [directives[0], { ...directives[1], atLineId: 'b001' }],
+		}
+		const opening = [{ ...pause, atLineId: 'b001' }]
+		await submit(opening, options)
+		const original = await source()
+		const version = revision()
+		const retry = await submit(opening, options)
+		expect(retry.details).toMatchObject({
+			sceneUpdated: false,
+			directivesApplied: 0,
+		})
+		expect(await source()).toBe(original)
+		expect(revision()).toBe(version)
+		const beat = (await play()).find((b) => b.cue.kind === 'wait')
+		expect(beat?.stage.background?.assetId).toBe('hall/day')
+		expect(beat?.stage.sprites.left?.assetId).toBe(neutral)
+	},
+)
+
+it('自动制作只用单拍反应镜头，不能借补交延长、停顿或震屏', async () => {
+	const { submit, source, play } = await fixture(lines, undefined, true)
+	const result = await submit(
+		[{ ...focus, untilLineId: 'b004' }, focus, impact, pause],
+		{ directives: [...directives] },
+	)
+	expect(result.details?.directivesApplied).toBe(3)
+	expect(await source()).not.toMatch(/@(wait|shake)/)
+	const beats = await play()
+	expect(beats.map((b) => b.stage.camera.zoom.scale)).toEqual([
+		1, 1.18, 1, 1, 1,
+	])
+})
+
+const exit = { op: 'hide', atLineId: 'b005', target: 'ada' } as const
+
+it.each([false, true])(
+	'keeps the exit before its pause on redelivery (replaceScene: %s)',
+	async (replaceScene) => {
+		const { submit, source, revision, play } = await fixture(lines)
+		const options = { replaceScene, directives: [...directives, exit] }
+		await submit(delivery, options)
+		const first = await source()
+		const version = revision()
+		expect(first).toContain('@hide ada\n@wait 0.2')
+		const retry = await submit(delivery, options)
+		expect(retry.details).toMatchObject({
+			sceneUpdated: false,
+			directivesApplied: 0,
+			scenes: [{ directivesApplied: 0 }],
+		})
+		expect(await source()).toBe(first)
+		expect(revision()).toBe(version)
+		const beats = await play()
+		expect(beats[4].cue.kind).toBe('wait')
+		expect(beats[4].stage.sprites).toEqual({})
+	},
+)
+
+it('keeps a manual wait before the exit even when replacing the scene', async () => {
+	const { submit, source, revision, play } = await fixture(
+		lines.replace(': 对', '@wait 2 #cafe\n: 对'),
+	)
+	const options = { replaceScene: true, directives: [...directives, exit] }
+	await submit([pause], options)
+	const first = await source()
+	const version = revision()
+	expect(first).toContain('@wait 2 #cafe\n@hide ada')
+	await submit([pause], options)
+	expect(await source()).toBe(first)
+	expect(revision()).toBe(version)
+	const beats = await play()
+	expect(beats[4].cue.kind).toBe('wait')
+	expect(beats[4].stage.sprites).not.toEqual({})
+	expect(beats[5].stage.sprites).toEqual({})
+})
+
+it.each([false, true])(
+	'counts only new writes alongside repeated static cues (replaceScene: %s)',
+	async (replaceScene) => {
+		const { submit, source, revision } = await fixture(lines)
+		const options = { replaceScene, directives: [...directives] }
+		await submit(undefined, options)
+		const first = await source()
+		const version = revision()
+		const retry = await submit(undefined, options)
+		expect(retry.details).toMatchObject({
+			sceneUpdated: false,
+			directivesApplied: 0,
+		})
+		expect(revision()).toBe(version)
+		const added = await submit([impact], options)
+		expect(added.details).toMatchObject({
+			sceneUpdated: true,
+			directivesApplied: 1,
+			scenes: [{ directivesApplied: 1 }],
+		})
+		expect(added.content[0]).toMatchObject({
+			text: expect.stringContaining('已校验 2 条舞台指令；添加 1 处动作'),
+		})
+		expect(await source()).toBe(
+			first.replace(': 杯子', '@shake strength 0.35 duration 0.25\n: 杯子'),
+		)
+	},
+)
+
+it('leaves a manual shot and wait intact, rejects malformed boundaries and corrects only new conflicts', async () => {
+	const body = `@show ${neutral} left\n${lines.replace(': 我', '@zoom 1.6 target left\n: 我').replace(': 对', '@wait 2 #cafe\n: 对')}`
+	const { submit, source, revision } = await fixture(body)
+	const original = await source(),
+		version = revision()
+	await submit()
+	const skipped = await submit([
+		focus,
+		{ ...focus, untilLineId: 'b004' },
+		{ ...focus, untilLineId: 'b001' },
+		{ op: 'focus', target: 'ada', atLineId: 'b004' },
+		{ ...focus, atLineId: 'cafe', untilLineId: 'b005' },
+		{ ...pause, atLineId: 'dead' },
+		{ ...impact, target: 'ada' },
+		pause,
+	])
+	expect(skipped.details).toMatchObject({
+		sceneUpdated: false,
+		directivesApplied: 0,
+	})
+	expect(await source()).toBe(original)
+	expect(revision()).toBe(version)
+	const result = await submit([focus, pause, impact, impact])
+	expect(result.details?.scenes[0].warning).toContain('#b002')
+	expect(await source()).toBe(
+		original.replace(': 杯子', '@shake strength 0.35 duration 0.25\n: 杯子'),
+	)
+})
+
+it('checks inherited cast and synthetic exits against playback without serializing compiler actions', async () => {
+	const { submit, source, play } = await fixture(
+		lines,
+		`@bg hall/day\n@show ${neutral} left\n@cg cg-hall\n: 等着。 #b002`,
+	)
+	await submit([focus, impact], {
+		directives: [{ op: 'bg', asset: 'road/day', atLineId: '' }],
+	})
+	const draft = await source()
+	expect(draft).not.toMatch(/@(hide|zoom|cg)/)
+	const beats = await play()
+	expect(beats[1].stage).toMatchObject({ cg: null, sprites: {} })
+	expect(beats[1].actions.map((a) => a.name)).toEqual(['bg', 'cg', 'hide'])
+	expect(beats[4].actions[0].name).toBe('shake')
+})
+
+it.each([
+	'@face ada/dress/smile',
+	'@hide ada',
+	'@cg cg-hall',
+	'@move left right',
+])(
+	'skips focus when the target becomes unavailable before restoration: %s',
+	async (action) => {
+		const { submit, source } = await fixture(
+			`@show ${neutral} left\n${lines.replace(': 我', `${action}\n: 我`)}`,
+		)
+		const original = await source()
+		await submit([{ ...focus, untilLineId: 'b004' }, pause])
+		expect(await source()).toMatch(/@wait 0.2 #[a-f0-9]{4}/)
+		expect((await source()).replace(/@wait 0\.2 #[a-f0-9]{4}\n/, '')).toBe(
+			original,
+		)
+	},
+)

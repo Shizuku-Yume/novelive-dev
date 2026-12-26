@@ -3,7 +3,7 @@ import type {
 	CommandOutput,
 	ScreeningFinding,
 } from '@novelive/creator/contract'
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
@@ -120,8 +120,8 @@ export function Screening(props: Props) {
 			clearTimeout(timer)
 		}
 	}, [editor, scenes, scope, focus, range, workId, chapterId, run])
-	const visible =
-		current?.value?.findings.filter((f) => !ignored.includes(f.key)) ?? []
+	const held = useMemo(() => new Set(ignored), [ignored])
+	const visible = current?.value?.findings.filter((f) => !held.has(f.key)) ?? []
 	const active = visible.find((f) => f.key === chosen)
 	const labels = {
 		away: t('说话人不在场，可能是画外音'),
@@ -136,6 +136,7 @@ export function Screening(props: Props) {
 		transition: t('淡入淡出的黑场衔接'),
 		expression: t('表情可能还没显示就已切换'),
 		pause: t('停顿，可能是有意留白'),
+		replay: t('这段台词或旁白可能重复了'),
 		sample: t('抽看台词与情绪衔接'),
 	}
 	function recheck(span: Span) {
@@ -143,13 +144,46 @@ export function Screening(props: Props) {
 		choose(undefined)
 		setRange(span)
 	}
-	const location = (f: ScreeningFinding) => {
-		const scene = scenes.find((a) => a.sceneId === f.sceneId)
+	const positions = useMemo(
+		() =>
+			new Map(
+				scenes.map((scene, index) => [
+					scene.sceneId,
+					{
+						number: index + 1,
+						title: scene.title,
+						lines: new Map(scene.lines.map((line, i) => [line.id, i + 1])),
+					},
+				]),
+			),
+		[scenes],
+	)
+	const location = (span: Span, numbered = false) => {
+		const scene = positions.get(span.sceneId)
 		if (!scene) return ''
-		const start = scene.lines.findIndex((l) => l.id === f.from) + 1
-		const end = scene.lines.findIndex((l) => l.id === f.through) + 1
-		return `${scene.title} · ${t('第 {{n}} 行', { n: start === end ? start : `${start}–${end}` })}`
+		const start = scene.lines.get(span.from)
+		const end = scene.lines.get(span.through)
+		return [
+			numbered && t('第 {{n}} 场', { n: scene.number }),
+			scene.title,
+			t('第 {{n}} 行', { n: start === end ? start : `${start}–${end}` }),
+		]
+			.filter(Boolean)
+			.join(' · ')
 	}
+	const locations = (f: ScreeningFinding) =>
+		f.earlier ? (
+			<>
+				<span className={s.note}>
+					{t('前一处：{{location}}', { location: location(f.earlier, true) })}
+				</span>
+				<span className={s.note}>
+					{t('后一处：{{location}}', { location: location(f, true) })}
+				</span>
+			</>
+		) : (
+			<span className={s.note}>{location(f)}</span>
+		)
 	const subject = (f: ScreeningFinding) =>
 		f.subject
 			? (editor.speakerNames[f.subject] ?? props.assetName(f.subject))
@@ -218,7 +252,7 @@ export function Screening(props: Props) {
 					)}
 			</div>
 			{!current ? (
-				<p role="status">{t('正在检查舞台状态')}</p>
+				<p role="status">{t('正在检查舞台状态与重复段落')}</p>
 			) : current.error ? (
 				<p role="alert">
 					{t('未检查')} · {current.error}
@@ -228,7 +262,9 @@ export function Screening(props: Props) {
 					<>
 						<p className={s.note}>
 							{current.value.checked
-								? t('只核过舞台状态 · {{n}} 句', { n: current.value.checked })
+								? t('已核对舞台状态与重复段落 · {{n}} 句', {
+										n: current.value.checked,
+									})
 								: t('未检查')}
 						</p>
 						{!current.value.model && (
@@ -249,7 +285,7 @@ export function Screening(props: Props) {
 									</Button>
 								</div>
 								<strong>{describe(active)}</strong>
-								<div className={s.note}>{location(active)}</div>
+								{locations(active)}
 								<Evidence
 									{...props}
 									key={active.key}
@@ -276,9 +312,7 @@ export function Screening(props: Props) {
 						) : (
 							<>
 								{!visible.some((f) => f.kind !== 'sample') &&
-									current.value.checked > 0 && (
-										<p>{t('没有待核对的舞台线索')}</p>
-									)}
+									current.value.checked > 0 && <p>{t('没有待核对的线索')}</p>}
 								{visible.map((f) => (
 									<Button
 										variant="unstyled"
@@ -291,20 +325,18 @@ export function Screening(props: Props) {
 										}}
 									>
 										<span>{describe(f)}</span>
-										<span className={s.note}>{location(f)}</span>
+										{locations(f)}
 									</Button>
 								))}
-								{ignored.some((key) =>
-									current.value?.findings.some((f) => f.key === key),
-								) && (
+								{visible.length < current.value.findings.length && (
 									<Button
 										size="sm"
 										variant="ghost"
 										onClick={() => {
-											const next = ignored.filter(
-												(key) =>
-													!current.value?.findings.some((f) => f.key === key),
+											const keys = new Set(
+												current.value?.findings.map((f) => f.key),
 											)
+											const next = ignored.filter((key) => !keys.has(key))
 											localStorage.setItem(storage, JSON.stringify(next))
 											ignore(next)
 										}}

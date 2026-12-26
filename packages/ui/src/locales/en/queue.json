@@ -1,4 +1,5 @@
 {
+	"{{count}} 部作品已停止": "Production stopped for {{count}} works",
 	"重新生成可能重复计费。": "Generating again may incur a second charge.",
 	"允许后，请回原会话重新发起绘制。": "After allowing, return to the original conversation to request the image again.",
 	"允许后，继续制作才会重画。": "Once allowed, the image will be redrawn when you resume production.",

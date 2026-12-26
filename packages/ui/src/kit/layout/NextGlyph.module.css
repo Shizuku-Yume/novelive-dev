@@ -20,7 +20,7 @@
 		[data-kind="narration"]
 	)
 	~ .glyph {
-	color: var(--stage-frame);
+	color: var(--stage-accent-ink, var(--stage-frame));
 }
 
 @keyframes bob {

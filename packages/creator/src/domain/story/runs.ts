@@ -1,4 +1,8 @@
-import type { StoryRun, StoryRunHead } from '../../contract/story'
+import {
+	type StoryRun,
+	type StoryRunHead,
+	storyRunPreview,
+} from '../../contract/story'
 import { DomainProjectError } from '../project'
 import type { StoryShelf } from './shelf'
 
@@ -21,7 +25,16 @@ export async function listRuns(shelf: StoryShelf): Promise<StoryRunHead[]> {
 			.map((name) => readRun(shelf, name.slice(0, -5))),
 	)
 	return runs
-		.map(({ state: _, ...head }) => head)
+		.map(({ state, ...head }) => {
+			// 旧存档的 last 可能是私语。只重算列表，不回写回放记录。
+			const saved = state as {
+				beats?: Parameters<typeof storyRunPreview>[0]
+				routeFinished?: true
+			}
+			if (Array.isArray(saved?.beats) && !saved.routeFinished)
+				head.last = storyRunPreview(saved.beats, head.diverged)
+			return head
+		})
 		.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 

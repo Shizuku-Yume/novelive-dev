@@ -96,6 +96,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 			)}
 			{!hidden && (
 				<EndOverlays
+					approval={project?.approval}
+					onDraftEnd={props.onDraftEnd}
 					waiting={waiting}
 					awaitingClick={awaitingClick}
 					nextChapter={nextChapter}

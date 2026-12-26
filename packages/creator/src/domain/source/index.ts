@@ -15,6 +15,7 @@ export {
 	remap,
 	remapChapters,
 	SourceError,
+	type SourceImage,
 	type SourcePlacement,
 	type SourceVolume,
 	sourceImportId,

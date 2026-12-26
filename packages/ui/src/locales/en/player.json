@@ -1,4 +1,7 @@
 {
+	"修改尚未应用。请回到剧本处理草稿后，再试玩正式版本。": "Your edits haven’t been applied. Return to the script to apply or discard them, then playtest the published version.",
+	"草稿试玩结束": "End of draft preview",
+	"确认本章后，制作组会继续制作下一章。": "Once you confirm this chapter, the crew will start working on the next one.",
 	"返回剧本": "Back to script",
 	"重试此素材": "Retry this asset",
 	"存档已损坏。重建前会备份原文件，新存档从空白开始。": "The save data is damaged. Rebuilding backs up the original file and starts with empty progress.",

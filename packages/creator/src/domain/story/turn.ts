@@ -269,12 +269,6 @@ export async function performTurn({
 					)
 						continue
 					if (history.some((e) => e.id === step.id)) continue
-					if (
-						step.kind === 'resolved' &&
-						step.witnesses.includes('me') &&
-						!pending.some((s) => s.type === 'ending')
-					)
-						pending.push({ type: 'ending', text: step.text })
 				}
 				if (step.type === 'ending' && pending.some((s) => s.type === 'ending'))
 					continue
@@ -294,7 +288,14 @@ export async function performTurn({
 	await ask(system, messages, onLine)
 	if (
 		reply.trim() &&
-		!pending.some((s) => s.type === 'choices' || s.type === 'ending')
+		!pending.some(
+			(s) =>
+				s.type === 'choices' ||
+				s.type === 'ending' ||
+				(s.type === 'event' &&
+					s.kind === 'resolved' &&
+					s.witnesses.includes('me')),
+		)
 	) {
 		await ask(
 			system,

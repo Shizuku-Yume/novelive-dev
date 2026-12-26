@@ -223,6 +223,8 @@ export function PlayView({
 	const line = play?.waiting ? '' : (beat?.text ?? '')
 	const typed = useTyped(line, `${play?.run.runId}:${beats}:${play?.waiting}`)
 	const turn = !!play?.turn && typed.done
+	const routeFinished = play?.run.state.routeFinished
+	const canFinish = turn && play?.canFinishRoute
 
 	useEffect(() => {
 		setOriginal(undefined)
@@ -484,9 +486,18 @@ export function PlayView({
 									<span>{play.publicText(next.title)}</span>
 								</Button>
 							)}
+							{canFinish && (
+								<Button
+									variant="unstyled"
+									className={s.option}
+									onClick={() => play.finishRoute()}
+								>
+									<span>{t('在这里结束这条线')}</span>
+								</Button>
+							)}
 							{(play.diverged || play.finished) &&
 								!next &&
-								!play.run.state.choices.length && (
+								(canFinish || !play.run.state.choices.length) && (
 									<Button
 										variant="unstyled"
 										className={s.option}
@@ -554,88 +565,114 @@ export function PlayView({
 							{typed.visible}
 							<span className={s.unseen}>{typed.rest}</span>
 
-							{typed.done && !play.turn && !play.interrupted && !error && (
-								<ChevronDown
-									className={s.more}
-									size={16}
-									strokeWidth={1.8}
-									aria-hidden="true"
-								/>
-							)}
+							{typed.done &&
+								!routeFinished &&
+								!play.turn &&
+								!play.interrupted &&
+								!error && (
+									<ChevronDown
+										className={s.more}
+										size={16}
+										strokeWidth={1.8}
+										aria-hidden="true"
+									/>
+								)}
 						</p>
 					)}
 				</div>
-				<form
-					className={s.say}
-					onSubmit={(event) => {
-						event.preventDefault()
-						const text = draft.trim()
-						if (text) say(text)
-					}}
-				>
-					{me.characterId && <Portrait asset={portraitOf(me.characterId)} />}
-					<CompactSelect
-						aria-label={t('说给谁听')}
-						value={recipient}
-						onChange={setRecipient}
-						disabled={!present.length && !recipient}
-						options={[
-							{ value: '', label: t('公开说') },
-							...present.map((id) => ({
-								value: id,
-								label: t('私下告诉{{name}}', { name: play?.nameOf(id) }),
-							})),
-							...(absent
-								? [{ value: recipient, label: t('对方已离开'), disabled: true }]
-								: []),
-						]}
-					/>
-					<TextInput
-						ref={input}
-						className={s.words}
-						value={draft}
-						maxLength={2000}
-						autoComplete="off"
-						aria-label={t('说话或行动')}
-						placeholder={
-							play?.finished
-								? t('原作到这里结束了，你可以接着往下')
-								: turn
-									? t('轮到你了。直接说话，动作写在（）里')
-									: t('随时可以插话或行动')
-						}
-						onChange={setDraft}
-						onKeyDown={(event) => {
-							// 还没轮到我、也没写东西时，空格和回车照样是下一句。
-							if (turn || draft || ![' ', 'Enter'].includes(event.key)) return
+				{routeFinished ? (
+					<div className={s.say}>
+						<strong role="status">{t('这条线已结束')}</strong>
+						<Button
+							size="sm"
+							onClick={() => {
+								refresh()
+								openPanel(true)
+							}}
+						>
+							{t('回看，另走一条线')}
+						</Button>
+					</div>
+				) : (
+					<form
+						className={s.say}
+						onSubmit={(event) => {
 							event.preventDefault()
-							forward()
+							const text = draft.trim()
+							if (text) say(text)
 						}}
-					/>
-					<IconButton
-						className={s.tool}
-						icon={ChevronsRight}
-						label={t('先看看，让事情继续')}
-						onClick={() => {
-							if (!play) return
-							// 最后一句还在出字时，点一下只是把它显示完，不算跳过我的回合。
-							if (!turn) forward()
-							else if (play.diverged || play.finished) say('')
-							else play.keepOriginal()
-						}}
-					/>
-					<IconButton
-						type="submit"
-						className={s.send}
-						variant="primary"
-						icon={ArrowUp}
-						label={t('发送')}
-						disabled={!draft.trim() || !play || absent}
-					/>
-				</form>
+					>
+						{me.characterId && <Portrait asset={portraitOf(me.characterId)} />}
+						<CompactSelect
+							aria-label={t('说给谁听')}
+							value={recipient}
+							onChange={setRecipient}
+							disabled={!present.length && !recipient}
+							options={[
+								{ value: '', label: t('公开说') },
+								...present.map((id) => ({
+									value: id,
+									label: t('私下告诉{{name}}', { name: play?.nameOf(id) }),
+								})),
+								...(absent
+									? [
+											{
+												value: recipient,
+												label: t('对方已离开'),
+												disabled: true,
+											},
+										]
+									: []),
+							]}
+						/>
+						<TextInput
+							ref={input}
+							className={s.words}
+							value={draft}
+							maxLength={2000}
+							autoComplete="off"
+							aria-label={t('说话或行动')}
+							placeholder={
+								play?.finished
+									? t('原作到这里结束了，你可以接着往下')
+									: turn
+										? t('轮到你了。直接说话，动作写在（）里')
+										: t('随时可以插话或行动')
+							}
+							onChange={setDraft}
+							onKeyDown={(event) => {
+								// 还没轮到我、也没写东西时，空格和回车照样是下一句。
+								if (turn || draft || ![' ', 'Enter'].includes(event.key)) return
+								event.preventDefault()
+								forward()
+							}}
+						/>
+						<IconButton
+							className={s.tool}
+							icon={ChevronsRight}
+							label={t('先看看，让事情继续')}
+							onClick={() => {
+								if (!play) return
+								// 最后一句还在出字时，点一下只是把它显示完，不算跳过我的回合。
+								if (!turn) forward()
+								else if (play.diverged || play.finished) say('')
+								else play.keepOriginal()
+							}}
+						/>
+						<IconButton
+							type="submit"
+							className={s.send}
+							variant="primary"
+							icon={ArrowUp}
+							label={t('发送')}
+							disabled={!draft.trim() || !play || absent}
+						/>
+					</form>
+				)}
 			</div>
 			{play && (
 				<Panel
+					key={routeFinished ? 'finished' : 'playing'}
 					open={panel}
 					onClose={() => openPanel(false)}
 					play={play}

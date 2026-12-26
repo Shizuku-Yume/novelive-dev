@@ -159,7 +159,8 @@ test('走进故事：私下赴约，流中断后从眼前这一句接上，回�
 			await review.click()
 			await panel.getByText('走过的线', { exact: true }).click()
 			await shot('story-branches', panel)
-			await panel.getByRole('button', { name: /今晚按约赴会/ }).click()
+			await expect(panel).not.toContainText('今晚按约赴会。')
+			await panel.getByRole('button', { name: /我们约个时间吧/ }).click()
 			await expect(line).toContainText('我看见一张写着时辰的纸条。')
 			await review.click()
 			await panel.getByText('我', { exact: true }).click()
@@ -181,7 +182,7 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 			promise:
 				'@show P1\nP1：明早在楼下碰头。\n#在 P1\n#事 deal|promise|P1|me,P1|-|-|明早在楼下交票\n#标 按约下楼\n#可以 好|等一等',
 			resume: `P1：${prefix}\nP1：船票给你，我先走了。\n@hide P1\n旁白：门关上了。\n#在 无\n#事 done|kept|P1|me,P1|-|deal|准时抵达楼下\n#事 give|transfer|me|me,P1|P1|-|船票\n#心 P1|1|同伴|相信我会守约\n#标 去港口乘船\n#完 密约如期兑现`,
-			opening: '@show P1\nP1：下一班船靠岸了。\n#在 P1\n#可以 登船|等等',
+			opening: '@show P1\nP1：下一班船靠岸了。\n#在 P1\n#完 船已靠岸',
 			branch:
 				'P1：那我先回去了。\n#在 无\n#事 missed|missed|P1|me,P1|-|deal|没能当面交票\n#可以 道歉|回家',
 		}
@@ -228,6 +229,8 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 			const panel = page.getByTestId('story-panel')
 			const review = page.getByRole('button', { name: '回看与现状' })
 			const resume = page.getByTestId('story-resume')
+			const finish = options.getByRole('button', { name: '在这里结束这条线' })
+			const finished = page.getByText('这条线已结束', { exact: true })
 			const send = async (text: string) => {
 				await page.getByRole('textbox', { name: '说话或行动' }).fill(text)
 				await page.getByRole('button', { name: '发送', exact: true }).click()
@@ -325,6 +328,8 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 				])
 				await resume.click()
 				phase = 'opening'
+				await expect(options).toBeVisible()
+				await expect(finish).toBeHidden()
 				await options.getByRole('button', { name: /进入下一章/ }).click()
 				await readThrough('下一班船靠岸了。')
 				expect(requests[3]).toContain('翻到下一章')
@@ -332,8 +337,24 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 					expect(requests[3]).not.toContain(hidden)
 				await expect(audience).toBeEnabled()
 				await expect(audience).toHaveValue('')
+				await expect(
+					options.getByRole('button', { name: '先看看，让事情继续' }),
+				).toBeEnabled()
+				await expect(finish).toBeEnabled()
+				if (version === undefined) await shot('story-finish-choice', options)
+				await finish.click()
+				await expect(finished).toBeVisible()
+				await expect(
+					page.getByRole('textbox', { name: '说话或行动' }),
+				).toBeHidden()
+				await expect(
+					page.getByRole('button', { name: '先看看，让事情继续' }),
+				).toBeHidden()
 				await exit()
+				await expect(resume).toContainText('这条线已结束')
+				await expect(resume).not.toContainText(secret)
 				const opened = await load(old.runId)
+				expect(opened.routeFinished).toBe(true)
 				expect(opened.chapterId).toBe(second.chapterId)
 				expect(opened.memo.items).toEqual({ 船票: '' })
 				expect(opened.memo.goal).toBe('去港口乘船')
@@ -348,7 +369,11 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 				expect(opened.beats.at(-1)?.private).not.toBe(true)
 				await resume.click()
 				await expect(line).toContainText('下一班船靠岸了。')
-				await review.click()
+				await expect(finished).toBeVisible()
+				if (version === undefined)
+					await shot('story-finished-reopened', finished)
+				expect(requests).toHaveLength(4)
+				await page.getByRole('button', { name: '回看，另走一条线' }).click()
 				await panel.getByText('我', { exact: true }).click()
 				await expect(panel).toContainText('船票')
 				await shot(
@@ -367,6 +392,7 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 				const runs = await exit()
 				expect(runs).toHaveLength(2)
 				const branch = await load(runs[0].runId)
+				expect(branch.routeFinished).toBeUndefined()
 				expect(branch.chapterId).toBe(first.chapterId)
 				expect(branch.memo.items).toEqual({})
 				expect(branch.memo.people[actor]).toBeUndefined()
@@ -378,15 +404,25 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 				await expect(line).toContainText('那我先回去了。')
 				await review.click()
 				await panel.getByText('走过的线', { exact: true }).click()
-				await panel.getByRole('button', { name: /暗号是纸鹤七号/ }).click()
+				await expect(panel).not.toContainText(secret)
+				await panel.getByRole('button', { name: /这条线已结束/ }).click()
 				await expect(line).toContainText('下一班船靠岸了。')
+				await expect(finished).toBeVisible()
 				expect(requests).toHaveLength(5)
 				await review.click()
 				await panel.getByText('回看', { exact: true }).click()
 				await panel.getByRole('button', { name: /船票给你，我先走了/ }).click()
 				await expect(line).toContainText('船票给你，我先走了。')
 				const [atExchange] = await exit()
+				expect(atExchange.last).toBe('明早在哪儿交票？')
+				await expect(resume).toContainText(atExchange.last)
+				await expect(resume).not.toContainText(secret)
+				await expect(resume).not.toContainText('船票给你，我先走了。')
 				const exchanged = await load(atExchange.runId)
+				expect(exchanged.beats.find((b) => b.text === secret)?.private).toBe(
+					true,
+				)
+				expect(exchanged.beats.at(-1)?.private).toBe(true)
 				expect(exchanged.beats.at(-1)?.text).toBe('船票给你，我先走了。')
 				expect(exchanged.memo).toMatchObject({
 					items: { 船票: '' },
@@ -398,6 +434,16 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 						?.filter((e) => !e.id.startsWith('@'))
 						.map((e) => e.id),
 				).toEqual(['deal', 'done', 'give'])
+				await resume.click()
+				await expect(line).toContainText('船票给你，我先走了。')
+				await review.click()
+				await panel.getByText('走过的线', { exact: true }).click()
+				await expect(panel).toContainText(atExchange.last)
+				await expect(panel).not.toContainText(secret)
+				await expect(panel).not.toContainText('船票给你，我先走了。')
+				await page.keyboard.press('Escape')
+				await exit()
+				expect(await load(atExchange.runId)).toEqual(exchanged)
 				expect(await load(old.runId)).toEqual(opened)
 			}
 			await page

@@ -18,6 +18,7 @@ import {
 	wornOutfit,
 } from '../../tools'
 import type { AssetPoolTask } from '../asset-pool'
+import { readExpressionInput } from '../asset-pool/shared'
 
 // 流程步骤的派发资料：成员要用的原文、剧本和设定由程序备好，不让模型自己逐页去翻。
 
@@ -109,20 +110,30 @@ const styleText = (bible: ResolvedBible) =>
 	bible.style.length > 0 &&
 	`### 画风（以这段为准，之前对话里的别的画风已作废）\n${bible.style.map((s) => s.description).join('\n')}`
 
+export interface ExpressionPreparation {
+	reads: Map<string, Promise<ResolvedBible>>
+	base: AssetRecord
+	styleId?: string
+}
+
 /** 画师与监修共用：画风，加上这张图里会出现的角色和地点。 */
 export async function assetBrief(
 	project: DomainProject,
 	{ workId, volumeId }: { workId: string; volumeId: string },
-	task: Pick<
-		AssetPoolTask,
-		'assetId' | 'promptSummary' | 'depicts' | 'metadata'
-	>,
+	task: AssetPoolTask,
+	preparation?: ExpressionPreparation,
 ) {
-	const bible = await resolveInheritedBible(project, {
-		level: 'work',
-		volumeId,
-		workId,
-	})
+	const read = () =>
+		resolveInheritedBible(project, { level: 'work', volumeId, workId })
+	const bible = await (preparation
+		? readExpressionInput(
+				preparation.reads,
+				task,
+				preparation.base,
+				read,
+				preparation.styleId,
+			)
+		: read())
 	const [head, look] = task.assetId.split('/')
 	const text = task.promptSummary ?? ''
 	const shown = (entry: { id: string; name: string; aliases?: string[] }) =>

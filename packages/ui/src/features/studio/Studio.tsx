@@ -240,8 +240,8 @@ function BoardPage({
 		}
 	})
 	const volume = volumes.find((v) => v.volumeId === overview.volumeId)
-	const chapters =
-		volume?.works.find((w) => w.workId === workId)?.chapters ?? []
+	const currentWork = volume?.works.find((w) => w.workId === workId)
+	const chapters = currentWork?.chapters ?? []
 	function select(id: string) {
 		const vol = volumes.find((v) => v.works.some((w) => w.workId === id))
 		const next = vol?.works.find((w) => w.workId === id)
@@ -282,17 +282,24 @@ function BoardPage({
 		{ value: 'issues', label: t('需要处理') },
 		{ value: 'waiting', label: t('等待') },
 	]
-	const filtered = rows.filter(
+	const showFilters = rows.some(
 		(row) =>
-			filter === 'all' ||
-			(filter === 'published'
-				? row.published
-				: filter === 'issues'
-					? row.itemIds.length || row.status === 'needs_attention'
-					: filter === 'working'
-						? row.steps.some((s) => s.status === 'running')
-						: row.status === 'pending'),
+			row.status !== rows[0].status ||
+			row.published !== rows[0].published ||
+			Boolean(row.itemIds.length) !== Boolean(rows[0].itemIds.length),
 	)
+	const filtered =
+		!showFilters || filter === 'all'
+			? rows
+			: rows.filter((row) =>
+					filter === 'published'
+						? row.published
+						: filter === 'issues'
+							? row.itemIds.length || row.status === 'needs_attention'
+							: filter === 'working'
+								? row.steps.some((s) => s.status === 'running')
+								: row.status === 'pending',
+				)
 	const queued = overview.queue.entries.find((row) => row.workId === workId)
 	const onlyText =
 		unknownRefs.length > 0 &&
@@ -438,10 +445,15 @@ function BoardPage({
 	const applicableStages = stages.filter((stage) => stage.applicable)
 	const rowsById = new Map(rows.map((row) => [row.chapterId, row]))
 	const showAssets = needs.some((item) => item.sourceKind === 'asset_failure')
+	const currentStage = applicableStages.find(
+		(stage) => stage.status === 'current',
+	)
 	const preparing =
+		!stopped &&
 		overview.preparation.some(({ status }) =>
 			['running', 'failed', 'waiting'].includes(status),
-		) && applicableStages.find((stage) => stage.status === 'current')
+		) &&
+		currentStage
 	// 停在确认点时没有可停的任务，也不能绕过确认重新开始。
 	const awaiting =
 		queued?.state === 'waiting_confirm' && !queued.activeTaskIds.length
@@ -450,6 +462,44 @@ function BoardPage({
 		total > 0 && published === total && overview.totals.outdated === 0
 	const showProductionControl =
 		!awaiting && (stop || stopped || (preflight.ok && !finished))
+	const firstSteps =
+		!stop &&
+		!stopped &&
+		!awaiting &&
+		!errors &&
+		!needs.length &&
+		!published &&
+		chapters.some((chapter) => chapter.participatesInAdaptation) &&
+		(preflight.ok || (issue && !brokenRoles.has('writer')))
+	const hasPictures =
+		currentWork?.cover || currentWork?.hasArtwork || showAssets
+	const stoppedBanner = stopped && !lostImages
+	const productionControl = showProductionControl && (stop || !errors) && (
+		<Button
+			variant={stop || firstSteps ? 'secondary' : 'primary'}
+			icon={stop ? CircleStop : Play}
+			disabled={busy || (!stop && !preflight.ok)}
+			size="sm"
+			data-testid="production-control"
+			onClick={() =>
+				void run(() =>
+					stop
+						? call('crew.stop', { workId })
+						: stopped
+							? resume()
+							: call('crew.start', { workId, autoStart: true }),
+				)
+			}
+		>
+			{stop
+				? t('立即停止')
+				: reviewRecovery
+					? t('继续复审')
+					: stopped || published > 0
+						? t('继续制作')
+						: t('开始制作')}
+		</Button>
+	)
 	return (
 		<WorkbenchPage
 			title={heading}
@@ -477,17 +527,21 @@ function BoardPage({
 					>
 						{t('作品设置')}
 					</Button>
-					<Button
-						variant="ghost"
-						icon={Share2}
-						size="sm"
-						onClick={() => go('/export', { state: { from: '/studio' } })}
-					>
-						{t('导出与分享')}
-					</Button>
-					<Button icon={Brush} size="sm" onClick={() => go('/redraw')}>
-						{t('重画')}
-					</Button>
+					{overview.totals.playable > 0 && (
+						<Button
+							variant="ghost"
+							icon={Share2}
+							size="sm"
+							onClick={() => go('/export', { state: { from: '/studio' } })}
+						>
+							{t('导出与分享')}
+						</Button>
+					)}
+					{hasPictures && (
+						<Button icon={Brush} size="sm" onClick={() => go('/redraw')}>
+							{t('重画')}
+						</Button>
+					)}
 					{errors && !awaiting && (
 						<Button
 							variant="primary"
@@ -500,32 +554,7 @@ function BoardPage({
 							{t('全部重试')}
 						</Button>
 					)}
-					{showProductionControl && (stop || !errors) && (
-						<Button
-							variant={stop ? 'secondary' : 'primary'}
-							icon={stop ? CircleStop : Play}
-							disabled={busy || (!stop && !preflight.ok)}
-							size="sm"
-							data-testid="production-control"
-							onClick={() =>
-								void run(() =>
-									stop
-										? call('crew.stop', { workId })
-										: stopped
-											? resume()
-											: call('crew.start', { workId, autoStart: true }),
-								)
-							}
-						>
-							{stop
-								? t('立即停止')
-								: reviewRecovery
-									? t('继续复审')
-									: stopped || published > 0
-										? t('继续制作')
-										: t('开始制作')}
-						</Button>
-					)}
+					{!firstSteps && !stoppedBanner && productionControl}
 				</div>
 			}
 			rail={
@@ -654,6 +683,28 @@ function BoardPage({
 								error={{ message: (loadError ?? error)?.message ?? '' }}
 							/>
 						)}
+						{firstSteps && (
+							<Banner
+								testId="studio-first-steps"
+								action={
+									<div className={s.actions}>
+										{productionControl}
+										<Button
+											size="sm"
+											variant="primary"
+											disabled={busy}
+											onClick={() =>
+												go(`/create?sample=${encodeURIComponent(workId)}`)
+											}
+										>
+											{t('先看样片')}
+										</Button>
+									</div>
+								}
+							>
+								{t('还没有可玩的章节。')}
+							</Banner>
+						)}
 						{!preflight.ok && (
 							<ModelPreflightBanner
 								testId="preflight"
@@ -663,7 +714,7 @@ function BoardPage({
 								action={
 									<Button
 										size="sm"
-										variant={stopped ? 'secondary' : 'primary'}
+										variant={firstSteps ? 'secondary' : 'primary'}
 										icon={Settings}
 										onClick={() => {
 											if (issue?.code === 'tool_disabled') go('/work-settings')
@@ -724,9 +775,8 @@ function BoardPage({
 								{t('有一条回复中断了，已完成的内容会保留。')}
 							</Banner>
 						) : (
-							stopped &&
-							!lostImages && (
-								<Banner testId="studio-stopped">
+							stoppedBanner && (
+								<Banner testId="studio-stopped" action={productionControl}>
 									{halted.length
 										? [
 												// 因报错停下时先说原因，再说会接着做。
@@ -745,7 +795,11 @@ function BoardPage({
 												.join(' ')
 										: reviewRecovery
 											? `${reviewReason} · ${reviewImpact}`
-											: display(queued?.reason, t('已停止'))}
+											: queued?.manualStop && currentStage
+												? t('停在「{{stage}}」，已完成的内容会保留。', {
+														stage: stageLabels[currentStage.stepId],
+													})
+												: display(queued?.reason, t('已停止'))}
 								</Banner>
 							)
 						)}
@@ -784,11 +838,13 @@ function BoardPage({
 										{t('素材出错')}
 									</Button>
 								)}
-								<SegmentedTabs
-									value={filter}
-									items={tabs}
-									onChange={setFilter}
-								/>
+								{showFilters && (
+									<SegmentedTabs
+										value={filter}
+										items={tabs}
+										onChange={setFilter}
+									/>
+								)}
 							</div>
 							<ChapterNav
 								height="auto"

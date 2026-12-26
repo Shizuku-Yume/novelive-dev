@@ -186,6 +186,8 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 				)
 				.toBe(true)
 			await candidates.getByRole('button', { name: /画面 1/ }).click()
+			await expect(page.getByTestId('propose-mark')).toHaveCount(0)
+			await expect(page.getByText('新建标记提案')).toHaveCount(0)
 			await shot('script-images')
 			await button('采用所选').click()
 			await expect(candidates).toHaveCount(0)
@@ -267,20 +269,40 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 				(await callCreator(page, 'editor.pendingResults', at)).results,
 			).toHaveLength(0)
 
-			// R619 标记提案：界面提交 editor.proposeMarks、采用与拒绝并回读 customMarks
-			await ui.getByRole('button', { name: /待选结果/ }).click()
+			// R619 标记提案：从文字标记提交，不丢失正在编辑的台词和撤销记录。
 			const markForm = page.getByTestId('propose-mark')
+			async function openMarkForm() {
+				await button('编辑第 2 行细节').press('Enter')
+				await button('新建标记提案').press('Space')
+				await page.keyboard.press('Tab')
+				await expect(markForm.getByLabel('标记名')).toBeFocused()
+			}
+			const beforeMark = await line(2).inputValue()
+			await line(2).fill('灯还亮着。')
+			await openMarkForm()
 			await markForm.getByLabel('标记名', { exact: true }).fill('glow')
+			const markName = markForm.getByLabel('标记名', { exact: true })
+			await markName.press('End')
+			await markName.pressSequentially('x')
+			await markName.press('ControlOrMeta+z')
+			await expect(markName).toHaveValue('glow')
+			await expect(line(2)).toHaveValue('灯还亮着。')
 			await markForm
 				.getByLabel('标记样式', { exact: true })
 				.fill('color: #ffa;')
 			await markForm.getByLabel('逐字生效', { exact: true }).check()
+			await shot('script-mark-proposal', markForm)
 			await markForm
 				.getByRole('button', { name: '提交标记提案', exact: true })
 				.click()
 			await expect(
 				ui.getByRole('button', { name: '待选结果 · 1', exact: true }),
 			).toBeVisible()
+			await expect(line(2)).toHaveValue('灯还亮着。')
+			await expect(button('新建标记提案')).toHaveCount(0)
+			await button('撤销').click()
+			await expect(line(2)).toHaveValue(beforeMark)
+			await line(2).fill('别熄灯。')
 			await ui.getByRole('button', { name: /待选结果/ }).click()
 			const suggestion = page.getByTestId('mark-suggestion')
 			await expect(suggestion).toContainText('标记提案 · glow')
@@ -296,7 +318,11 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 				)
 				.toEqual({ css: 'color: #ffa;', perChar: true })
 			expect((await board()).markSuggestions).toEqual([])
-			await ui.getByRole('button', { name: /待选结果/ }).click()
+			await expect(line(2)).toHaveValue('别熄灯。')
+			await button('撤销').click()
+			await expect(line(2)).toHaveValue(beforeMark)
+			await openMarkForm()
+			await expect(button('glow')).toBeVisible()
 			await markForm.getByLabel('标记名', { exact: true }).fill('fade')
 			await markForm
 				.getByLabel('标记样式', { exact: true })

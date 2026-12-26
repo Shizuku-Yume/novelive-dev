@@ -21,6 +21,7 @@ import { workA as workId } from '../../fixtures/work-packages/series'
 const examples = {
 	foreshadowing: '钟锤已拆',
 	viewpoint: '第三颗松果',
+	adaptation: '我刚从桥上过来',
 	continuity: '铜钥匙',
 	combat: '第三块木板',
 	emotion: '两副筷子',
@@ -29,7 +30,7 @@ const examples = {
 	expressions: '一侧眉梢微抬',
 }
 
-it('八种创作方法各有独立的示例与自检；无效选择不泄漏参数，查阅不改作品', async () => {
+it('创作方法各有独立的示例与自检；无效选择不泄漏参数，查阅不改作品', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'nl-craft-'))
 	const project = await makeProject(join(root, 'book'), workId, 1)
 	try {

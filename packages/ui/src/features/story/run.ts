@@ -69,6 +69,8 @@ export interface RunState {
 	stage: StageState
 	memo: Memo
 	ending?: string
+	/** 玩家在终章选择停在这里；从回看另走的线不继承。 */
+	routeFinished?: true
 	choices: string[]
 }
 
@@ -198,7 +200,7 @@ export function applyStoryEvent(
 	state: RunState,
 	step: StoryStep | { type: 'chapter'; text: string },
 	role: StoryRole,
-): boolean {
+): boolean | Extract<StoryStep, { type: 'ending' }> {
 	const { memo, beats, chapterId } = state
 	const here = present(state).filter((id) => id !== role.characterId)
 	// 记录行可以写在退场之后。只在本轮已演出的句子里，找双方真正同场的最后一拍。
@@ -437,6 +439,13 @@ export function applyStoryEvent(
 					else if (change.source === 'me') delete saved.items[change.text]
 				}
 			})
+			// 只有结算成功且玩家亲见的解决事件，才可代替本轮缺少的 #完。
+			if (
+				change.kind === 'resolved' &&
+				change.witnesses.includes('me') &&
+				witnesses.includes('me')
+			)
+				return { type: 'ending', text: change.text }
 			return true
 		}
 		default:

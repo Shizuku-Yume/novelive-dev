@@ -10,6 +10,7 @@ import {
 	primaryStyle,
 	workAssetLabel,
 } from '../../../domain/assets'
+import type { ResolvedBible } from '../../../domain/bible'
 import {
 	ExecutionStore,
 	hasPendingDemand,
@@ -40,7 +41,12 @@ import {
 } from '../plan'
 import type { WorkRunOutcome } from '../queue'
 import { createAbortedRuntimeError } from '../recovery'
-import { assetBrief, distinctLook, mainVisualBrief } from './brief'
+import {
+	assetBrief,
+	distinctLook,
+	type ExpressionPreparation,
+	mainVisualBrief,
+} from './brief'
 import {
 	assetRecordToPoolTask,
 	availableImageTasks,
@@ -80,6 +86,7 @@ export async function defaultPaintAsset(
 	workId: string,
 	volumeId: string,
 	input: AssetPoolPaintInput,
+	expressionBibles?: Map<string, Promise<ResolvedBible>>,
 ): Promise<AssetPoolPaintOutcome> {
 	const { project, runtime } = ctx
 	if (input.signal?.aborted) {
@@ -93,13 +100,15 @@ export async function defaultPaintAsset(
 		input.task.kind === 'location_variant'
 
 	const versions = listAssetCandidates(project, workId, input.task.assetId)
+	let preparation: ExpressionPreparation | undefined
 	// 绘制已经落盘、监修尚未完成时，恢复同一候选，不重复发图像请求。
 	if (input.attempt === 1 && !input.fresh) {
 		const asset = project.store.getAsset(workId, input.task.assetId)
 		const style = primaryStyle(project, workId)?.currentContent
-		const base =
-			input.task.baseAssetId &&
-			project.store.getAsset(workId, input.task.baseAssetId)?.currentContent
+		const baseAsset = input.task.baseAssetId
+			? project.store.getAsset(workId, input.task.baseAssetId)
+			: undefined
+		const base = baseAsset?.currentContent
 		// 只认流程为同一画面要求画的那张；对话里另画的由创作者定，点了重试的就真的重画。
 		const asked = project.database.prepare(
 			"SELECT 1 FROM asset_attempt WHERE work_id=? AND candidate_id=? AND json_extract(input_ref,'$.description')=?",
@@ -121,6 +130,17 @@ export async function defaultPaintAsset(
 				versionId: candidate.candidateId,
 				filePath: candidate.filePath,
 				promptSummary: candidate.promptSummary ?? input.task.promptSummary,
+			}
+		if (
+			expressionBibles &&
+			baseAsset &&
+			!input.retryFeedback &&
+			!input.task.requestedAttemptId
+		)
+			preparation = {
+				reads: expressionBibles,
+				base: baseAsset,
+				styleId: style?.contentId,
 			}
 	}
 	const existingVersionsBefore = new Set(versions.map((c) => c.candidateId))
@@ -150,7 +170,7 @@ export async function defaultPaintAsset(
 			? `上次验收/校验反馈（请务必针对性修正）：${input.retryFeedback}`
 			: undefined,
 		'画风与设定附在下面，参考图由工具自动带上。直接调用 art_paint 画这一张。',
-		await assetBrief(project, { workId, volumeId }, input.task),
+		await assetBrief(project, { workId, volumeId }, input.task, preparation),
 		(input.task.kind === 'character' || input.task.kind === 'character_base') &&
 			(await distinctLook(project, { workId, volumeId }, input.task.assetId)),
 	].filter(Boolean)
@@ -326,10 +346,22 @@ export async function executeAssetBatch(
 		signal?: AbortSignal
 	},
 ): Promise<AssetPoolBatchResult> {
+	// 自定义收集器与单图也使用相同的目标校验。
+	const tasks = availableImageTasks(ctx.project, input.workId, input.tasks)
+	const expressionBibles =
+		tasks.length > 1 && !ctx.options.paintAsset
+			? new Map<string, Promise<ResolvedBible>>()
+			: undefined
 	const paintAsset =
 		ctx.options.paintAsset ??
 		((paintInput: AssetPoolPaintInput) =>
-			defaultPaintAsset(ctx, input.workId, input.volumeId, paintInput))
+			defaultPaintAsset(
+				ctx,
+				input.workId,
+				input.volumeId,
+				paintInput,
+				expressionBibles,
+			))
 
 	const inspectAsset = !input.inspectEnabled
 		? undefined
@@ -337,8 +369,6 @@ export async function executeAssetBatch(
 			((inspectInput: AssetPoolInspectInput) =>
 				defaultInspectAsset(ctx, input.workId, input.volumeId, inspectInput)))
 
-	// 自定义收集器与单图也使用相同的目标校验。
-	const tasks = availableImageTasks(ctx.project, input.workId, input.tasks)
 	return ctx.assetPool.runBatch(tasks, {
 		project: ctx.project,
 		workId: input.workId,

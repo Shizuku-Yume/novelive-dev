@@ -100,6 +100,7 @@ export class DirectDelivery {
 	constructor(
 		readonly chapterId: string,
 		targets: readonly string[],
+		readonly reactionOnly = false,
 	) {
 		this.targets = targets
 		this.remaining = new Set(targets)

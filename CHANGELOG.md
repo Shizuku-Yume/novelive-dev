@@ -10,8 +10,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Added
 
+- You can try a short passage before starting production. The sample uses your writing model without generating images. You can keep it as a reference for the full chapter.
+- At the end of the last chapter in Enter the story, you can close that storyline or keep playing. Rewinding opens a separate branch.
 - In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
 - You can check staging across a scene or chapter without a model. For a visual review, choose which frames to send.
+- Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
 - In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
 - Turn a selection from one storyline into a separate, editable side story without changing the original work or your saves.
 - Crew members can look up the source, script and story notes up to a particular chapter. They can also consult examples of techniques such as planting clues, pacing a scene and composing an illustration.
@@ -20,6 +23,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Changed
 
+- The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
+- The director can briefly move in on a character’s reaction and restore the framing on the next line. Pauses and impacts are reserved for requested staging changes.
+- At the end of a first-chapter playtest, you can approve the published version directly. If you played a draft, you can return to the script instead.
+- You can choose your source file and review the import before setting up a model.
+- The studio shows how to start or resume production and hides actions that need finished artwork or a playable chapter.
 - Long conversations keep the current request and references while sending fewer duplicate copies of material the crew has already read.
 - If a drawing request was sent but its outcome is unknown, the queue now asks which image to regenerate. Resuming production no longer resends those requests.
 - The usage page groups requests by source, including production, conversations, producer updates and interactive stories. Opening a project upgrades its usage records. Back it up first if you need to keep using an older version of Novelive.
@@ -46,8 +54,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 新增
 
+- 开工前，可以选一段原文试玩。样片只调用编剧模型，不生成图片。满意的样片可以留给编剧，作为改编整章时的参考。
+- 在「进入故事」中读到末章结局后，可以结束这条路线，也可以继续游玩。回到之前的选择会另开一条路线。
 - 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
 - 制作台和预览编辑支持检查整章或单场的演出衔接。本地检查不调用模型，需要视觉复核时可以先选要发送的画面。
+- 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
 - 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
 - 可以从一条故事线选取片段，整理成可编辑的独立番外，不修改原作和存档。
 - 制作组可以按「截至哪一章」查原文、剧本和设定，也能按需查阅伏笔、情感节奏、构图等创作方法和示例。
@@ -56,6 +67,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 改进
 
+- 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。
+- 导演可以在人物反应时推近镜头，下一句恢复原景。不再规定每场换几次表情，停顿和冲击留给主动要求的演出调整。
+- 试玩首章正式版本后，可以直接在章末确认本章。试玩未应用的草稿时，章末会提供返回剧本的入口，避免误确认旧版本。
+- 还没配置模型时，也可以先选书，查看导入结果。
+- 制作台会提示如何开始或继续制作。还没有画面或可玩章节时，相关操作暂不显示。
 - 长会话会保留当前要求和参考依据，减少重复发送读过的同一份资料。
 - 已发出却没拿到结果的绘图请求，可以在制作队列逐张决定是否重画。继续制作不会自动重发这些请求。
 - 用量页可以按来源查看请求，区分制作、对话、制片通报和进入故事等活动。打开工程时会升级用量记录，如需继续使用旧版，请先备份工程。

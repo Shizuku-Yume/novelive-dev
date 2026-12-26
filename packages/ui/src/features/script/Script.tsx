@@ -2,6 +2,7 @@ import {
 	chapterChangedEvent,
 	commandError,
 	type DraftContent,
+	type ProposedMarkDto,
 } from '@novelive/creator/contract'
 import type { StageSnapshot } from '@novelive/format/playback'
 import {
@@ -533,7 +534,9 @@ function Page({
 	latestRevision: number
 }) {
 	const { t } = useTranslation('script')
-	const { editor, key, initial, base } = doc
+	const { key, initial, base } = doc
+	const [editor, setEditor] = useState(doc.editor)
+	const { markSuggestions } = editor.chapter
 	const { workId, chapterId } = at
 	const { open, active: session } = useSessions()
 	const go = useNavigate()
@@ -740,6 +743,7 @@ function Page({
 				!conflict &&
 				!list &&
 				!review &&
+				!(event.target instanceof HTMLInputElement) &&
 				(event.ctrlKey || event.metaKey) &&
 				event.key.toLowerCase() === 'z'
 			) {
@@ -757,6 +761,17 @@ function Page({
 		void task()
 			.catch(fail)
 			.finally(() => wait(false))
+	}
+	// 待选标记也计入章节版本。只刷新正式稿快照，保留草稿基准、台词和撤销栈。
+	async function refreshEditor() {
+		const snapshot = await call('editor.snapshot', at)
+		setEditor({ ...editor, ...snapshot })
+	}
+	function proposeMark(mark: ProposedMarkDto) {
+		run(async () => {
+			await call('editor.proposeMarks', { ...at, marks: [mark] })
+			await refreshEditor()
+		})
 	}
 	function jump(scene: Scene) {
 		select(undefined)
@@ -1006,18 +1021,8 @@ function Page({
 							suggestionId,
 							decision,
 						})
+						await refreshEditor()
 						showList(false)
-						reload()
-					})
-				}
-				onProposeMark={(mark) =>
-					run(async () => {
-						await call('editor.proposeMarks', {
-							...at,
-							marks: [mark],
-						})
-						showList(false)
-						reload()
 					})
 				}
 				onDone={() => {
@@ -1146,8 +1151,8 @@ function Page({
 						}
 					>
 						{t('待选结果')}
-						{items.length + editor.chapter.markSuggestions.length
-							? ` · ${items.length + editor.chapter.markSuggestions.length}`
+						{items.length + markSuggestions.length
+							? ` · ${items.length + markSuggestions.length}`
 							: ''}
 					</Button>
 					<StatusWord tone={state === 'failed' ? 'danger' : 'neutral'}>
@@ -1311,6 +1316,10 @@ function Page({
 										)}
 										<Rows
 											compact={Boolean(session)}
+											// 同章新提案会替换旧提案，先在待选结果中处理已有标记。
+											proposeMark={
+												markSuggestions.length ? undefined : proposeMark
+											}
 											editor={editor}
 											scene={scene}
 											scenes={scenes}

@@ -1,8 +1,9 @@
-import type {
-	CommandInput,
-	StoryRun,
-	StoryStep,
-	StoryWorld,
+import {
+	type CommandInput,
+	type StoryRun,
+	type StoryStep,
+	type StoryWorld,
+	storyRunPreview,
 } from '@novelive/creator/contract'
 import { direct } from '@novelive/format/playback'
 import type {
@@ -127,11 +128,41 @@ export class Play {
 	}
 	/** 后面还有的那一章；本章的大事有了结局时直接摆出来，平时在侧栏里。 */
 	get nextChapter() {
+		if (this.state.routeFinished) return undefined
 		const { chapters } = this.o.world
 		return chapters[
 			chapters.findIndex((c) => c.chapterId === this.state.chapterId) + 1
 		]
 	}
+	get canFinishRoute() {
+		const { chapterId, ending, events, beats, pending, routeFinished } =
+			this.state
+		if (
+			this.closed ||
+			!this.turn ||
+			pending ||
+			routeFinished ||
+			!ending ||
+			chapterId !== this.o.world.chapters.at(-1)?.chapterId
+		)
+			return false
+		const event = events?.findLast((e) => e.kind === 'ending')
+		return (
+			event?.chapterId === chapterId &&
+			event.beat === beats.length - 1 &&
+			event.text === ending &&
+			event.witnesses.includes('me')
+		)
+	}
+
+	finishRoute() {
+		if (!this.canFinishRoute) return
+		this.state.routeFinished = true
+		this.turn = false
+		this.checkpoint()
+		this.o.changed()
+	}
+
 	nameOf = (characterId: string) =>
 		publicName(this.run, this.o.world.roles, characterId)
 	publicText = (text: string) => publicText(this.o.world.roles, text, this.run)
@@ -156,7 +187,10 @@ export class Play {
 	async start() {
 		if (this.state.beats.length || this.state.pending) {
 			this.interrupted = !!this.state.pending
-			this.turn = !this.interrupted && (this.diverged || !!this.current?.me)
+			this.turn =
+				!this.state.routeFinished &&
+				!this.interrupted &&
+				(this.diverged || !!this.current?.me)
 			this.draw()
 			if (!this.turn) this.o.changed()
 			return
@@ -168,6 +202,7 @@ export class Play {
 	async advance() {
 		if (
 			this.turn ||
+			this.state.routeFinished ||
 			this.closed ||
 			this.stepping ||
 			this.error ||
@@ -412,8 +447,9 @@ export class Play {
 
 	/** 我说的话或做的事；空着就是先看看。 */
 	say(text: string, recipient?: string, opening?: string) {
-		if (this.closed || (recipient && !this.present.includes(recipient))) return
 		const { state } = this
+		if (this.closed || state.routeFinished) return
+		if (recipient && !this.present.includes(recipient)) return
 		this.stop()
 		state.pending = {
 			input: text,
@@ -534,6 +570,7 @@ export class Play {
 			this.o.changed()
 			return
 		}
+		let ending: Extract<StoryStep, { type: 'ending' }> | undefined
 		for (;;) {
 			const step = this.queue.shift()
 			if (!step) break
@@ -553,8 +590,13 @@ export class Play {
 				this.checkpoint()
 				return
 			}
-			this.apply(step, actions, gestures)
+			if (step.type === 'ending') ending = step
+			else {
+				const inferred = this.apply(step, actions, gestures)
+				ending ??= inferred
+			}
 		}
+		if (ending) this.apply(ending, actions, gestures)
 		this.waiting = false
 		delete state.pending
 		this.dirty = true
@@ -658,7 +700,9 @@ export class Play {
 		const held =
 			(step.type === 'gain' || step.type === 'lose') &&
 			Object.hasOwn(memo.items, step.name)
-		if (applyStoryEvent(this.state, step, this.run.role)) {
+		const applied = applyStoryEvent(this.state, step, this.run.role)
+		if (typeof applied !== 'boolean') return applied
+		if (applied) {
 			if (step.type === 'attitude') {
 				const { characterId } = step
 				const change = (memo.people[characterId]?.score ?? 0) - score
@@ -869,11 +913,9 @@ export class Play {
 					.find((c) => c.chapterId === start.chapterId)
 					?.scenes.find((s) => s.sceneId === start.sceneId)?.title ?? '',
 			),
-			last: (
-				(anchor && beats.findLast((b) => b.me)?.text) ||
-				beats.at(-1)?.text ||
-				''
-			).slice(0, 80),
+			last: run.state.routeFinished
+				? t('这条线已结束')
+				: storyRunPreview(beats, !!anchor),
 			diverged: !!anchor,
 			updatedAt: Date.now(),
 			state: structuredClone(run.state),

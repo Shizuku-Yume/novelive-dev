@@ -5,6 +5,7 @@ import {
 	CheckCircle,
 	ChevronDown,
 	ChevronRight,
+	Clapperboard,
 	FileText,
 	FileUp,
 	FolderOpen,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { formatErrorText, humanizeError } from '../../format/errors'
 import { localeNames, locales } from '../../i18n'
 import {
@@ -50,6 +51,7 @@ import {
 	folder,
 	forget,
 	type Inspection,
+	importedWork,
 	inspect,
 	pathFor,
 	preflight,
@@ -57,14 +59,15 @@ import {
 	type Stage,
 	series,
 	settings,
-	start,
 } from './api'
 import s from './Create.module.css'
+import { Sample, sampleReturnKey } from './Sample'
 
 const draftKey = 'novelive.create.return'
 type ImportProgress = {
 	draft: Draft
 	id: string
+	sample: boolean
 	directory?: string
 	workId?: string
 }
@@ -80,7 +83,24 @@ function initial(restore: boolean): Draft {
 	const saved = restore && sessionStorage.getItem(draftKey)
 	return saved ? JSON.parse(saved) : blank
 }
-export function Create({ go, back, onSelectWork }: Navigation) {
+export function Create(props: Navigation) {
+	const [query] = useSearchParams()
+	const workId = query.get('sample')
+	if (workId)
+		return (
+			<Sample
+				key={workId}
+				workId={workId}
+				fromLibrary={query.get('from') === 'library'}
+				go={props.go}
+				onSelectWork={props.onSelectWork}
+			/>
+		)
+	const sample = query.has('resume') && sessionStorage.getItem(sampleReturnKey)
+	return sample ? <Navigate to={sample} replace /> : <ImportForm {...props} />
+}
+
+function ImportForm({ go, back, onSelectWork }: Navigation) {
 	const { t, i18n } = useTranslation('create')
 	const languageNames = new Intl.DisplayNames([i18n.language], {
 		type: 'language',
@@ -138,6 +158,7 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 		copy: t('正在复制原文'),
 	}
 	const pathForSettings = () => {
+		sessionStorage.removeItem(sampleReturnKey)
 		sessionStorage.setItem(draftKey, JSON.stringify(d))
 		go('/settings/models?returnTo=/create&resume=1')
 	}
@@ -237,17 +258,20 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 		})
 		pick(false)
 	}
-	const submit = async () => {
+	const submit = async (sample: boolean) => {
 		if ((!parsed && !progress) || !project || busy) return
 		lock(true)
 		fail('')
 		pause(false)
 		let draft = pending
 		let id = created
-		const attempt = progress ?? { draft: d, id: crypto.randomUUID() }
+		const attempt = {
+			...(progress ?? { draft: d, id: crypto.randomUUID() }),
+			sample,
+		}
 		try {
 			if (!id && !draft) {
-				if (!progress && !(await preflight()).ok) {
+				if (!sample && !progress && !(await preflight()).ok) {
 					pathForSettings()
 					return
 				}
@@ -294,15 +318,20 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 			}
 			if (!id) return
 			remember({ ...attempt, workId: id })
-			const work = await start(id, d.title.trim())
+			const work = await importedWork(id, d.title.trim())
+			if (!sample)
+				await window.novelive.call('crew.start', { workId: id }).promise
 			remember(undefined)
 			sessionStorage.removeItem(draftKey)
 			if (parsed)
 				void forget(parsed.parseRef).catch((error: unknown) => {
 					console.warn('Unable to release the import preview', error)
 				})
-			onSelectWork(work)
-			go('/studio')
+			if (sample) go(`/create?sample=${encodeURIComponent(id)}&from=library`)
+			else {
+				onSelectWork(work)
+				go('/studio')
+			}
 		} catch (error) {
 			if (commandError.check(error) && error.code === 'cancelled') pause(true)
 			else
@@ -359,6 +388,12 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 						: value,
 	}))
 	const fieldDisabled = busy || done
+	const cannotImport =
+		(!config && !progress) ||
+		(!parsed && !progress) ||
+		!d.title.trim() ||
+		!project?.trim() ||
+		(d.ownership === 'new' && !d.series.trim())
 	return (
 		<StandardPage
 			title={t('新建作品')}
@@ -520,7 +555,7 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 										disabled={busy}
 										onClick={() =>
 											parsed || progress
-												? void submit()
+												? void submit(progress?.sample ?? false)
 												: update({ paths: [...d.paths] })
 										}
 									>
@@ -765,22 +800,32 @@ export function Create({ go, back, onSelectWork }: Navigation) {
 						</div>
 					</Card>
 					{issue && <p role="alert">{issue}</p>}
+					{(parsed || progress) && (
+						<p>
+							{t(
+								'先看样片会将作品存入书库，选好原文后再试写。直接开始制作会使用模型额度。',
+							)}
+						</p>
+					)}
 					<div className={s.submit}>
+						{(parsed || progress) && (
+							<Button
+								icon={Clapperboard}
+								variant="primary"
+								disabled={cannotImport || busy}
+								onClick={() => submit(true)}
+							>
+								{t('先看样片')}
+							</Button>
+						)}
 						<Button
 							icon={Play}
-							variant="primary"
+							variant={parsed || progress ? 'secondary' : 'primary'}
 							loading={busy}
-							disabled={
-								(!config && !progress) ||
-								(d.paths.length > 0 &&
-									((!parsed && !progress) ||
-										!d.title.trim() ||
-										!project?.trim() ||
-										(d.ownership === 'new' && !d.series.trim())))
-							}
-							onClick={d.paths.length ? submit : add}
+							disabled={d.paths.length ? cannotImport : !config}
+							onClick={d.paths.length ? () => submit(false) : add}
 						>
-							{created ? t('重试') : t('开始制作')}
+							{created && !progress?.sample ? t('重试') : t('开始制作')}
 						</Button>
 					</div>
 				</section>

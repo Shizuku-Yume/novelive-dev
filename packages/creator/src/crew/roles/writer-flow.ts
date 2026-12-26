@@ -16,6 +16,9 @@ import {
 import { effectiveWork, preferences } from '../../domain/settings'
 import { SourceIndex } from '../../domain/source'
 import { sampleWorkId } from '../../domain/usage'
+import { alike, letterPairs, lettersOf } from '../alike'
+import { replaceDraft as applyDraftReplacements } from '../writer'
+import { earlierExtras, earlierStory } from './extras'
 
 const SCENE_ID_RE = /^[0-9a-f]{8}$/
 const SCENE_HEADER_RE = /^scene(?:\s|$)/
@@ -29,14 +32,10 @@ const ADAPTATION_LABELS: Record<string, string> = {
 }
 
 const DENSITY_LABELS: Record<string, string> = {
-	loose: '宽松（编剧仅写关键转场，常规舞台由导演补充）',
-	standard: '标准（按常规场景切换保留必要舞台提示）',
-	aggressive: '高密度（可在适当时机辅以节奏与演出提示）',
+	loose: '宽松',
+	standard: '标准',
+	aggressive: '高密度',
 }
-
-import { alike, letterPairs, lettersOf } from '../alike'
-import { replaceDraft as applyDraftReplacements } from '../writer'
-import { earlierExtras, earlierStory } from './extras'
 
 export type WriterReplacementRule =
 	import('../../contract/config-schema').WriterReplacement
@@ -54,6 +53,8 @@ export interface BuildWriterDraftContextOptions extends WriterPromptOptions {
 	creationDefaults?: CreationDefaults
 	sampleText?: string
 	sourceIds?: readonly string[]
+	/** 独立试制：只用指定段落，不带设定、现稿和前文。 */
+	excerpt?: boolean
 	workId: string
 	volumeId: string
 	chapterId: string
@@ -104,6 +105,7 @@ export interface CreateWriterChapterDraftHookOptions {
 	context?: string
 	sceneId?: string
 	trial?: boolean
+	excerpt?: boolean
 	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
 	expectedRevision?: number
 	hasCorrection?: () => boolean
@@ -594,21 +596,23 @@ export async function buildWriterDraftContext(
 	const { workId, volumeId, chapterId } = options
 	const ref: ChapterRef = { workId, volumeId, chapterId }
 
+	const { excerpt, sampleText } = options
+	if (excerpt && !options.sourceIds?.length)
+		throw new Error('请先选择试制段落。')
 	const [storedWork, chapterDoc, rawChapterBytes, rawBible] = await Promise.all(
 		[
 			project.readOptional(projectFiles.work(volumeId, workId)),
 			project.readOptional(projectFiles.chapter(ref)),
-			options.sampleText !== undefined
-				? Buffer.from(options.sampleText)
+			sampleText !== undefined
+				? Buffer.from(sampleText)
 				: (await project.exists(projectFiles.chapterText(chapterId)))
 					? project.readFile(projectFiles.chapterText(chapterId))
 					: undefined,
-			resolveInheritedBible(project, { level: 'work', volumeId, workId }),
+			excerpt
+				? undefined
+				: resolveInheritedBible(project, { level: 'work', volumeId, workId }),
 		],
 	)
-
-	const chapterRecord = project.store.getChapter(workId, chapterId)
-	const chapterTitle = chapterDoc?.title ?? chapterRecord?.title ?? chapterId
 
 	const workDoc = storedWork
 		? effectiveWork(
@@ -617,23 +621,10 @@ export async function buildWriterDraftContext(
 				options.creationDefaults,
 			)
 		: undefined
-	const chapterSeqMap = new Map<string, number>()
-	if (workDoc?.chapterIds) {
-		workDoc.chapterIds.forEach((id, index) => {
-			chapterSeqMap.set(id, index + 1)
-		})
-	}
-	for (const ch of project.store.listChapters(workId)) {
-		chapterSeqMap.set(ch.chapterId, ch.seq)
-	}
-	const targetSeq = chapterSeqMap.get(chapterId) ?? chapterRecord?.seq
-	const bible = filterBibleForChapter(rawBible, chapterSeqMap, targetSeq)
-
-	const scripts = options.sceneId
-		? await readChapterScripts(project, ref)
-		: undefined
-	const original = scripts?.scenes.find((s) => s.sceneId === options.sceneId)
-	if (options.sceneId && !original) throw new Error('所选场次不存在。')
+	const sceneId = excerpt ? undefined : options.sceneId
+	const scripts = sceneId ? await readChapterScripts(project, ref) : undefined
+	const original = scripts?.scenes.find((s) => s.sceneId === sceneId)
+	if (sceneId && !original) throw new Error('所选场次不存在。')
 	const ids = scripts?.chapter.paragraphIds ?? []
 	const range = original?.parsed[0]?.source
 	const sourceIds =
@@ -642,7 +633,11 @@ export async function buildWriterDraftContext(
 			? ids.slice(ids.indexOf(range.from), ids.indexOf(range.to) + 1)
 			: undefined)
 	const docParagraphIds =
-		options.sampleText !== undefined ? [] : (chapterDoc?.paragraphIds ?? [])
+		sampleText === undefined
+			? (chapterDoc?.paragraphIds ?? [])
+			: excerpt
+				? (sourceIds ?? [])
+				: []
 	const all = rawChapterBytes
 		? textParagraphs(rawChapterBytes.toString('utf8'), docParagraphIds)
 		: new SourceIndex(project.database)
@@ -660,6 +655,35 @@ export async function buildWriterDraftContext(
 		(p): p is NonNullable<typeof p> =>
 			p !== undefined && (!sourceIds || sourceIds.includes(p.id)),
 	)
+	if (!rawBible) {
+		if (selected.length !== sourceIds?.length)
+			throw new Error('所选试制段落与本章原文不对应。')
+		return {
+			...formatDraft(options, {
+				settings: workDoc?.settings,
+				targetLanguage: workDoc?.language ?? 'zh-CN',
+				paragraphs: selected,
+				bible: '',
+				context: '',
+				chapterTitle: '试制片段',
+			}),
+			revealedCharacterIds: [],
+		}
+	}
+
+	const chapterRecord = project.store.getChapter(workId, chapterId)
+	const chapterTitle = chapterDoc?.title ?? chapterRecord?.title ?? chapterId
+	const chapterSeqMap = new Map<string, number>()
+	if (workDoc?.chapterIds) {
+		workDoc.chapterIds.forEach((id, index) => {
+			chapterSeqMap.set(id, index + 1)
+		})
+	}
+	for (const ch of project.store.listChapters(workId)) {
+		chapterSeqMap.set(ch.chapterId, ch.seq)
+	}
+	const targetSeq = chapterSeqMap.get(chapterId) ?? chapterRecord?.seq
+	const bible = filterBibleForChapter(rawBible, chapterSeqMap, targetSeq)
 	const prevChapterId = await resolvePreviousChapterId(
 		project,
 		workId,
@@ -811,7 +835,7 @@ export function sampleWriterDraft(
 }
 
 function formatDraft(
-	options: WriterPromptOptions,
+	options: WriterPromptOptions & { excerpt?: boolean },
 	{
 		settings,
 		targetLanguage,
@@ -846,10 +870,13 @@ function formatDraft(
 		]),
 	)
 	const addendumParts = [
-		options.revision ? '## 本次返修参数' : '## 本次整章初稿创作参数',
+		options.revision ? '## 本次返修参数' : '## 本次初稿创作参数',
+		options.excerpt
+			? '- 只改编所选片段，不补前情、不续写。说话人自拟小写英文 ID，每句用「ID as 显示名: 」标明原文当时的称呼，未知身份不猜名。'
+			: null,
 		`- 目标语言：${targetLanguage}（直接以此语言创作，严禁先写源语言再机翻）`,
 		`- 改编强度：${ADAPTATION_LABELS[adaptation] ?? adaptation}`,
-		`- 演出密度：${DENSITY_LABELS[density] ?? density}`,
+		`- 演出密度：${DENSITY_LABELS[density] ?? density}（由导演编排，正文不写舞台指令）`,
 		allCustomMarks.length > 0
 			? `- 已登记自定义文本标记：${allCustomMarks.map((m) => `{${m}}…{/${m}}`).join('、')}`
 			: '- 已登记自定义文本标记：无',
@@ -1094,13 +1121,14 @@ export function createWriterChapterDraftHook(
 				return
 			}
 			if (options.onPreview) {
+				const afterText = options.excerpt ? scenes.join('\n') : replaced
 				options.onPreview({
 					beforeText: rawText,
-					afterText: replaced,
+					afterText,
 					diff:
-						rawText === replaced
+						rawText === afterText
 							? '无变化'
-							: `- ${rawText.split('\n').join('\n- ')}\n+ ${replaced.split('\n').join('\n+ ')}`,
+							: `- ${rawText.split('\n').join('\n- ')}\n+ ${afterText.split('\n').join('\n+ ')}`,
 					validation: { ok: errors.length === 0, issues: errors },
 				})
 				return errors.length ? { ok: false, errors } : { ok: true }

@@ -140,14 +140,19 @@ export async function readSeries(
 				entry.works.add(workId)
 				roles.set(person.id, entry)
 			}
-			for (const asset of project.store.listAssets(workId))
-				if (asset.currentContent) images.add(asset.currentContent.contentId)
+			let hasArtwork = false
+			for (const asset of project.store.listAssets(workId)) {
+				if (!asset.currentContent) continue
+				hasArtwork = true
+				images.add(asset.currentContent.contentId)
+			}
 			result.totals.chapters += chapters.length
 			volume.works.push({
 				workId,
 				title: workDoc.title,
 				readingOrder: volume.works.length + 1,
 				outlineRevision: outlineRevision(project, workId),
+				hasArtwork,
 				chapters,
 				characterIds: bible.character
 					.filter((c) => cast.has(c.id))

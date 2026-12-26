@@ -4,18 +4,47 @@ import { projectFiles } from '@novelive/format/model'
 import { formatLine, withExtraSpeakers } from '@novelive/format/script'
 import type { DirectionRequest } from '../../contract/direction'
 import {
+	type AssetRegistryEntry,
 	plannedAssetName,
 	resolveInheritedAssetRegistry,
 	withStature,
 } from '../assets'
 import { resolveInheritedBible } from '../bible'
-import { type DomainProject, isFsError } from '../project'
+import { type AssetRecord, type DomainProject, isFsError } from '../project'
 import { digest, invalid } from '../rework'
 import { readChapterScripts } from '../script'
 import { effectiveWork, preferences } from '../settings'
 import { select, snapshot } from './timeline'
 
+export { spriteAt } from './operations'
 export { applyDirection } from './patch'
+export { select as selectDirection } from './timeline'
+
+export async function directionMedia(
+	project: DomainProject,
+	entry: AssetRegistryEntry,
+	record?: AssetRecord,
+) {
+	if (
+		entry.status !== 'drawn' ||
+		(record && (!record.currentContent || record.status !== 'drawn')) ||
+		!(await project.exists(entry.path))
+	)
+		return null
+	try {
+		const file = await stat(join(project.root, entry.path))
+		if (!file.isFile() || !file.size) return null
+		return [
+			record?.revision,
+			record?.currentContent?.contentId,
+			file.size,
+			file.mtimeMs,
+		]
+	} catch (error) {
+		if (isFsError(error, 'ENOENT')) return null
+		throw error
+	}
+}
 
 export async function directionContext(
 	project: DomainProject,
@@ -57,30 +86,9 @@ export async function directionContext(
 	)
 	const media = await Promise.all(
 		assets.map(async (entry, i) => {
-			const record = records.get(entry.id)
-			const missing = () => {
-				assets[i] = { ...entry, status: 'pending' }
-				return null
-			}
-			if (
-				entry.status !== 'drawn' ||
-				(record && (!record.currentContent || record.status !== 'drawn')) ||
-				!(await project.exists(entry.path))
-			)
-				return missing()
-			try {
-				const file = await stat(join(project.root, entry.path))
-				if (!file.isFile() || !file.size) return missing()
-				return [
-					record?.revision,
-					record?.currentContent?.contentId,
-					file.size,
-					file.mtimeMs,
-				]
-			} catch (error) {
-				if (isFsError(error, 'ENOENT')) return missing()
-				throw error
-			}
+			const media = await directionMedia(project, entry, records.get(entry.id))
+			if (!media) assets[i] = { ...entry, status: 'pending' }
+			return media
 		}),
 	)
 	if (project.store.getChapter(workId, chapterId)?.revision !== baseRevision)

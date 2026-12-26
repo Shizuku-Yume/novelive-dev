@@ -1,6 +1,7 @@
 import type { Character } from '@novelive/format/model'
 import {
 	actionSpec,
+	formatLine,
 	type Scene,
 	type ScriptLine,
 	type StageAction,
@@ -208,26 +209,35 @@ export function validatePaintAssetId(
 	}
 	return validatePlannedAssetId(id, kind)
 }
+// 重排只清这六种调度；保留原有运镜、移动和停顿，不能假定它们来自自动编排。
+const REPLACEABLE: Record<string, true> = {
+	bg: true,
+	show: true,
+	hide: true,
+	face: true,
+	costume: true,
+	cg: true,
+}
+
 export function applyDirectivesToScene(
 	scene: Scene,
 	directives: readonly DirectiveInputItem[],
 	replaceScene: boolean,
-): { scene: Scene; misplaced: number } {
+) {
 	const anchored = new Map<string, number>()
-	// 写在这一句之前，也就是跟在上一句后面。
-	let before = -1
+	let start = scene.lines.length
 	scene.lines.forEach((line, index) => {
 		if (line.type === 'action') return
-		if (line.id) anchored.set(line.id.toLowerCase(), before)
-		before = index
+		if (start === scene.lines.length) start = index
+		if (line.id) anchored.set(line.id.toLowerCase(), index)
 	})
 	const inserts = new Map<number, StageAction[]>()
 	// 指令按先后顺序列出。行号对不上时跟在前一条后面，不为一个行号丢掉整场演出。
-	let previous = -1
+	let previous = start
 	let misplaced = 0
 	for (const directive of directives) {
 		const lineId = directive.atLineId.trim().replace(/^#/, '').toLowerCase()
-		const found = lineId === '' ? -1 : anchored.get(lineId)
+		const found = lineId === '' ? start : anchored.get(lineId)
 		if (found === undefined) misplaced += 1
 		const at = found ?? previous
 		previous = at
@@ -263,22 +273,76 @@ export function applyDirectivesToScene(
 		list.push(action)
 		inserts.set(at, list)
 	}
-	const lines: ScriptLine[] = []
-	let anchor = -1
-	function flush() {
-		const actions = inserts.get(anchor)
-		if (actions) lines.push(...actions)
-	}
-	// 追加跟在同一锚点原有动作之后；替换则先让角色就位，再执行保留的移动等动作。
-	if (replaceScene) flush()
-	scene.lines.forEach((line, index) => {
-		if (line.type !== 'action') {
-			if (!replaceScene) flush()
-			anchor = index
+	// 同一句的停顿可能是上次调度之后才加的。先在原稿中认出整组调度，
+	// 命中就原位保留；不能把新调度一律移到手写停顿之前。
+	const retained = new Set<StageAction>()
+	function matches(at: number, actions: StageAction[]) {
+		let next = actions.length - 1
+		for (let i = at - 1; i >= 0; i--) {
+			const line = scene.lines[i]
+			if (line.type === 'wait' && line.seconds !== undefined) continue
+			if (line.type !== 'action' || retained.has(line)) break
+			if (
+				replaceScene
+					? !REPLACEABLE[line.name]
+					: line.name === 'zoom' || line.name === 'shake'
+			)
+				continue
+			const action = actions[next]
+			if (line.name !== action.name || formatLine(line) !== formatLine(action))
+				break
+			if (--next < 0) {
+				if (replaceScene)
+					for (let j = i; j < at; j++) {
+						const old = scene.lines[j]
+						if (old.type === 'action') retained.add(old)
+					}
+				return true
+			}
 		}
-		lines.push(line)
-		if (line.type !== 'action' && replaceScene) flush()
-	})
-	if (!replaceScene) flush()
-	return { scene: { ...scene, lines }, misplaced }
+		return false
+	}
+	// 交付时开场和首句共用锚点。若后来插入了定时停顿，先匹配整个原组，
+	// 否则单独找背景会被首句的登场挡住，重排时甚至会倒置背景和人物。
+	const opening = inserts.get(start)
+	if (opening && scene.lines[start]?.type === 'wait') {
+		const firstText = scene.lines.findIndex((line) => line.type === 'text')
+		const firstActions = inserts.get(firstText)
+		if (firstActions && matches(firstText, [...opening, ...firstActions])) {
+			inserts.delete(start)
+			inserts.delete(firstText)
+		}
+	}
+	for (const [at, actions] of inserts) {
+		if (matches(at, actions)) inserts.delete(at)
+	}
+	if (!replaceScene && !inserts.size)
+		return { scene, misplaced, applied: 0, cleared: 0 }
+	const lines: ScriptLine[] = []
+	let applied = 0
+	let cleared = 0
+	let first = 0
+	for (let at = 0; at <= scene.lines.length; at++) {
+		const line = scene.lines[at]
+		if (line?.type === 'action') continue
+		const actions = inserts.get(at)
+		if (actions) applied += actions.length
+		// 追加跟在原有动作之后；替换则先让角色就位，再执行保留的移动等动作。
+		if (replaceScene && actions) lines.push(...actions)
+		for (let i = first; i < at; i++) {
+			const old = scene.lines[i]
+			if (
+				replaceScene &&
+				old.type === 'action' &&
+				REPLACEABLE[old.name] &&
+				!retained.has(old)
+			)
+				cleared++
+			else lines.push(old)
+		}
+		if (!replaceScene && actions) lines.push(...actions)
+		if (line) lines.push(line)
+		first = at + 1
+	}
+	return { scene: { ...scene, lines }, misplaced, applied, cleared }
 }

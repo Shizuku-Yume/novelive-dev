@@ -36,7 +36,7 @@ test('S06–08 · 四语即时切换、两种用途、三种空态与免模型�
 		await expect(
 			page.getByRole('heading', { name: '接上模型，制作组就能开工' }),
 		).toBeVisible()
-		await expect(button('前往模型设置')).toHaveClass(/primary/)
+		await expect(button('新建作品')).toHaveClass(/primary/)
 		await expect(button('导入作品包')).toHaveClass(/secondary/)
 		await expect(
 			page.getByText('只想游玩？导入作品包就能开始，无需模型。'),
@@ -46,6 +46,8 @@ test('S06–08 · 四语即时切换、两种用途、三种空态与免模型�
 			language: 'zh-CN',
 		})
 		await shot('library-empty')
+		await button('新建作品').click()
+		await expect(page.getByTestId('create-page')).toBeVisible()
 		await page.evaluate(() => {
 			location.hash = '/welcome'
 		})
@@ -254,8 +256,6 @@ test('书库与系列各自超过 20 条才启用搜索，批量移除不删原�
 		await page.getByTestId('library-search-input').fill('春日物语 21')
 		await expect(page.getByTestId('library-book')).toHaveCount(1)
 		await page.getByText('新建作品', { exact: true }).click()
-		await expect(page).toHaveURL(/#\/settings\/models\?returnTo=\/create$/)
-		await page.getByRole('button', { name: '返回新建作品' }).click()
 		await expect(page).toHaveURL(/#\/create$/)
 		await page.getByText('加入已有系列', { exact: true }).click()
 		const dialog = page.getByRole('dialog')

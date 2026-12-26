@@ -131,6 +131,8 @@ export class ConcurrentAssetPool {
 		const getSessions = (task: AssetPoolTask) =>
 			findOrCreateAssetSessions(project, workId, task, signal)
 
+		const expressionLabels =
+			tasks.length > 1 ? new Map<string, Promise<string>>() : undefined
 		const tracker: AssetPoolConcurrencyTracker = {
 			inFlight: 0,
 			peakConcurrency: 0,
@@ -315,6 +317,7 @@ export class ConcurrentAssetPool {
 							task,
 							signal,
 							this.busyPainters,
+							expressionLabels,
 						)
 						return executeAssetTask(
 							executionContext,

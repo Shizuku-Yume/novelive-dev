@@ -167,7 +167,7 @@
 }
 
 .surface[data-dialogue-style="paper"] :global(.nl-player-name) {
-	border-bottom-color: var(--hairline-strong);
+	border-bottom-color: var(--stage-accent-ink, var(--hairline-strong));
 }
 
 .surface[data-dialogue-style="paper"]

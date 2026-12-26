@@ -1,5 +1,6 @@
 import type { StoryStep, StoryWorld } from '@novelive/creator/contract'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
+import { performTurn } from '../../../packages/creator/src/domain/story/turn'
 import { api } from '../../../packages/ui/src/features/story/api'
 import { Play } from '../../../packages/ui/src/features/story/play'
 import {
@@ -218,6 +219,176 @@ describe('每条走法只记亲历过的变化', () => {
 		await vi.waitFor(() => expect(streams).toHaveLength(5))
 		expect(streams[4].input.opening).toBeUndefined()
 		expect(streams[4].input.prefix).toEqual([{ text: '山边泛白。' }])
+	})
+	it.each([
+		['#事 r|resolved|me|me|-|missing|事件结束', undefined],
+		['#事 r|resolved|P1|P1|-|-|私下解决\n#可以 等', undefined],
+		['#事 r|resolved|me|me|-|-|事件结束', '事件结束'],
+		['#事 r|resolved|me|me|-|-|事件结束\n#完 平安回家', '平安回家'],
+		['#事 r|resolved|me|me|-|missing|事件结束\n#完 另有结局', '另有结局'],
+	] as const)(
+		'终章只认亲历且有效的解决事件，明写的结局优先：%s',
+		async (reply, ending) => {
+			const { play, streams } = setup()
+			play.run.state.chapterId = 'two'
+			play.say('船呢？')
+			await vi.waitFor(() => expect(streams).toHaveLength(1))
+			const { input, emit, finish } = streams[0]
+			await performTurn({
+				...input,
+				vocabulary: {
+					me: input.role,
+					cast: [
+						{
+							id: 'guard',
+							handle: 'P1',
+							name: '林舟',
+							alias: '守夜人',
+							faces: [],
+							portrait: true,
+						},
+					],
+					backgrounds: new Set(),
+					cgs: new Set(),
+				},
+				language: '中文',
+				replace: (text) => text,
+				emit,
+				async ask(_system, _messages, onLine) {
+					onLine('P1：船已靠岸。')
+					for (const line of reply.split('\n')) onLine(line)
+				},
+			})
+			finish()
+			await vi.waitFor(() => expect(play.busy).toBe(false))
+			await play.advance()
+			expect(play.run.state.ending).toBe(ending)
+			expect(
+				play.run.state.events?.filter((e) => e.kind === 'ending'),
+			).toHaveLength(ending ? 1 : 0)
+			expect(play.canFinishRoute).toBe(!!ending)
+			play.finishRoute()
+			expect(!!play.run.state.routeFinished).toBe(!!ending)
+		},
+	)
+	it('私语和答复只留在回放中，回退后也不拿独白当预览', async () => {
+		const { play, streams } = setup()
+		record(play.run.state, { text: '我不能告诉他们。', inner: true, me: true })
+		play.say('暗号是蓝船。', 'guard')
+		await vi.waitFor(() => expect(streams).toHaveLength(1))
+		streams[0].emit({
+			type: 'say',
+			characterId: 'guard',
+			audience: ['me', 'guard'],
+			text: '我记住暗号了。',
+		})
+		streams[0].finish()
+		await vi.waitFor(() => expect(play.busy).toBe(false))
+		play.back(play.run.state.beats.length - 1)
+		await play.pause()
+		const snapshot = vi.mocked(api.save).mock.calls.at(-1)?.[1]
+		expect(snapshot?.last).toBe('你来做什么？')
+		expect(snapshot?.runId).toBe(play.run.runId)
+		expect(play.run.state.beats.slice(-2)).toMatchObject([
+			{ text: '暗号是蓝船。', private: true },
+			{ text: '我记住暗号了。', private: true },
+		])
+	})
+	it('只有终章亲历的结局能收束这条线；保留未履行的约定，重开只能从回看另走', async () => {
+		const { play, streams, saves, create } = setup()
+		play.say('等我回来。')
+		await vi.waitFor(() => expect(streams).toHaveLength(1))
+		streams[0].emit({ type: 'say', text: '我一定回来。' })
+		streams[0].emit({
+			type: 'event',
+			id: 'return',
+			kind: 'promise',
+			actor: 'me',
+			witnesses: ['me', 'guard'],
+			text: '回渡口',
+		})
+		streams[0].emit({ type: 'ending', text: '船离岸了' })
+		streams[0].finish()
+		await vi.waitFor(() => expect(play.busy).toBe(false))
+		await play.advance()
+		play.finishRoute()
+		expect(play.run.state.routeFinished).toBeUndefined()
+		play.enterNextChapter()
+		await vi.waitFor(() => expect(streams).toHaveLength(2))
+		expect(play.run.state.ending).toBeUndefined()
+		streams[1].emit({ type: 'say', text: '天亮了。' })
+		streams[1].emit({ type: 'ending', text: '远方的灯熄灭了' })
+		streams[1].finish()
+		await vi.waitFor(() => expect(play.busy).toBe(false))
+		expect(play.canFinishRoute).toBe(false)
+		await play.advance()
+		expect(play.canFinishRoute).toBe(true)
+		const { runId, state } = play.run
+		const before = structuredClone(state)
+		expect(before.events).toContainEqual(
+			expect.objectContaining({ id: 'return' }),
+		)
+		play.finishRoute()
+		await play.save()
+		const saved = saves.get(runId)
+		assert(saved)
+		expect(saved.state).toEqual({ ...before, routeFinished: true })
+		const reopened = create(saved)
+		await reopened.start()
+		await reopened.advance()
+		reopened.say('再等一下。')
+		await reopened.save()
+		expect(reopened.turn).toBe(false)
+		expect(reopened.run.state.pending).toBeUndefined()
+		expect(streams).toHaveLength(2)
+		reopened.back(before.beats.length - 2)
+		expect(reopened.run.runId).not.toBe(runId)
+		expect(reopened.run.state.routeFinished).toBeUndefined()
+		expect(reopened.run.state.chapterId).toBe('one')
+		reopened.say('我留下来。')
+		await vi.waitFor(() => expect(streams).toHaveLength(3))
+		expect(streams[2].input.now.events).toContainEqual(
+			expect.objectContaining({ id: 'return' }),
+		)
+		expect(streams[2].input.now.events).not.toContainEqual(
+			expect.objectContaining({ chapterId: 'two' }),
+		)
+		expect(saves.get(runId)?.state).toEqual({ ...before, routeFinished: true })
+	})
+	it('终章可以继续，旧结局、未亲见的结局和暂停的回合都不能收束', async () => {
+		const { play, streams, saves, create } = setup()
+		play.enterNextChapter()
+		await vi.waitFor(() => expect(streams).toHaveLength(1))
+		streams[0].emit({ type: 'say', text: '天亮了。' })
+		streams[0].emit({ type: 'ending', text: '船靠岸了' })
+		streams[0].finish()
+		await vi.waitFor(() => expect(play.busy).toBe(false))
+		await play.advance()
+		await play.pause()
+		const saved = saves.get(play.run.runId)
+		assert(saved)
+		const hidden = structuredClone(saved)
+		const ending = hidden.state.events?.at(-1)
+		assert(ending)
+		ending.witnesses = ['guard']
+		const unseen = create(hidden)
+		await unseen.start()
+		expect(unseen.canFinishRoute).toBe(false)
+		const continued = create(saved)
+		await continued.start()
+		expect(continued.canFinishRoute).toBe(true)
+		continued.say('')
+		await vi.waitFor(() => expect(streams).toHaveLength(2))
+		await continued.pause()
+		continued.finishRoute()
+		expect(continued.run.state.routeFinished).toBeUndefined()
+		expect(continued.interrupted).toBe(true)
+		continued.retry()
+		await vi.waitFor(() => expect(streams).toHaveLength(3))
+		streams[2].emit({ type: 'say', text: '码头上又传来脚步声。' })
+		streams[2].finish()
+		await vi.waitFor(() => expect(continued.turn).toBe(true))
+		expect(continued.canFinishRoute).toBe(false)
 	})
 	it('回退到还没报姓名时，名牌、关系与建议都不借用未来的真名', async () => {
 		const { play, chapter } = setup()

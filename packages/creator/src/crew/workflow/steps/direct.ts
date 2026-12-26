@@ -11,6 +11,7 @@ import {
 	computeWorkflowStepHash,
 	emitStepResult,
 	findOrCreateAnchoredSession,
+	isPlainRecord,
 } from './helpers'
 import type {
 	StepExecutionContext,
@@ -21,8 +22,10 @@ import type {
 
 const densityGuide = {
 	loose: '演出从简：表情只在情绪转折处换，不画新 CG。',
-	standard: '演出适中：在场的主要角色每场换两三次表情，全章一张 CG 左右。',
-	aggressive: '演出饱满：表情每隔几句就跟着情绪换，全章两到三张 CG。',
+	standard:
+		'演出适中：先用现有表情接住人物反应。只有立绘表现不了的关键画面才安排 CG。',
+	aggressive:
+		'演出饱满：突出对话双方的反应和动作转折，重要场面可用 CG，给安静的段落留白。',
 }
 
 /** 首次编排与返工重排用同一份资料，返工时再附上创作者的要求。 */
@@ -35,13 +38,34 @@ export async function directPrompt(
 	const density = work
 		? effectiveWork(work, preferences(project, workId)).settings.stagingDensity
 		: 'standard'
+	const progress = project.store.findSessionByAnchor(
+		workId,
+		'writer',
+		'chapter',
+		chapterId,
+	)?.progress
+	const output = progress?.validatedOutputRef
+	const notes = progress?.stageNotes
+	const current =
+		Array.isArray(notes) &&
+		notes.length > 0 &&
+		isPlainRecord(output) &&
+		output.chapterId === chapterId &&
+		output.revision === project.store.getChapter(workId, chapterId)?.revision
 	return [
 		request
 			? `创作者要求重排章节「${title}」（${chapterId}）的演出：${request}\n台词不动。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次，每场 replaceScene: true 并给出完整指令；缺的背景、造型和表情登记成新素材。`
-			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。已有调度的场次用 replaceScene: true 给出完整指令。`,
+			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。已有调度保留，只补缺少的指令，不要重复或整场替换。`,
 		`在 art_direct 的 summary 里用一两句话说明本章的演出重点，不另发总结。沿用舞台、不加指令的场次也要列出，填 directives: []。补交时只提交缺少或失败的场次。\n${densityGuide[density]}`,
+		request
+			? '按创作者的要求编排动作，不为动作补图。'
+			: '先看不动是否更好。只在当事人反应值得单独看一拍、且已绘立绘确实演得出来时，才用 performances 的 focus 推近，下一句恢复。对准反应本身，不要落在事后解释上；转向物件或环境前收回。不要用停顿或冲击，不添图。',
+		current &&
+			`### 编剧留给导演的提示（原文段号，仅供参考，以现稿和创作者要求为准）\n${notes.join('\n')}`,
 		await directBrief(project, { workId, volumeId, chapterId }),
-	].join('\n\n')
+	]
+		.filter(Boolean)
+		.join('\n\n')
 }
 
 const directionTools = [
@@ -132,6 +156,7 @@ export const directStepExecutor: StepExecutor = {
 			workId,
 			volumeId: chapter.volumeId,
 			session: directorSession,
+			stepId: 'chapter_direct',
 			allowedTools: directionTools,
 			prompt: {
 				text: await directPrompt(ctx.project, chapter),
