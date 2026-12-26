@@ -256,6 +256,7 @@ export function Rows({
 										else fields.current.delete(line.id)
 									}}
 									rows={1}
+									data-script-body=""
 									aria-label={t('第 {{n}} 行', { n: index + 1 })}
 									placeholder={
 										line.kind === 'wait' ? t('秒数') : t('输入台词，@ 选择人物')

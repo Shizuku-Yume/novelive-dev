@@ -720,6 +720,7 @@ function Page({
 	useEffect(() => {
 		function keydown(event: KeyboardEvent) {
 			if (
+				event.isComposing ||
 				session ||
 				refs.current.get(active?.sceneId)?.closest('[hidden]') ||
 				document.querySelector('[aria-modal="true"]')
@@ -743,12 +744,20 @@ function Page({
 				!conflict &&
 				!list &&
 				!review &&
-				!(event.target instanceof HTMLInputElement) &&
 				(event.ctrlKey || event.metaKey) &&
+				!event.altKey &&
 				event.key.toLowerCase() === 'z'
 			) {
+				// 只有台词框使用整章撤销栈，给编剧和导演的要求保留原生撤销与重做。
+				const target = event.target
+				if (
+					target instanceof HTMLElement &&
+					(target.isContentEditable ||
+						target.matches('input, textarea:not([data-script-body])'))
+				)
+					return
 				event.preventDefault()
-				undo()
+				if (!event.shiftKey) undo()
 			}
 		}
 		window.addEventListener('keydown', keydown, true)

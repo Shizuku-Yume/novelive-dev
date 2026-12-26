@@ -68,6 +68,45 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 			// 边看边改：下面改一个字，上面的画面跟着换。
 			await line(2).fill('去看看灯吧，快点。')
 			await expect(stage).toContainText('去看看灯吧，快点。')
+			const key = {
+				workId,
+				ownerId: at.chapterId,
+				kind: 'script' as const,
+				baseRevision: (await callCreator(page, 'crew.chapters', { workId }))
+					.rows[0].revision,
+			}
+			const draft = async () =>
+				(await callCreator(page, 'crew.draft.get', key)).draft?.content
+			await expect(ui.getByText('已暂存', { exact: true })).toBeVisible()
+			const saved = await draft()
+			expect(saved).toBeDefined()
+			const instruction = ui.getByRole('textbox', { name: '给导演的要求' })
+			const prompt = '视线移向走廊尽头的灯。\n停一下，再回头看向门口。'
+			await instruction.fill(prompt)
+			await instruction.press('ControlOrMeta+End')
+			await instruction.pressSequentially('x')
+			await instruction.press('ControlOrMeta+z')
+			await expect(instruction).toHaveValue(prompt)
+			await expect(line(2)).toHaveValue('去看看灯吧，快点。')
+			await instruction.press('ControlOrMeta+Shift+z')
+			await expect(instruction).toHaveValue(prompt + 'x')
+			await instruction.press('ControlOrMeta+z')
+			await shot('script-preview-undo', instruction, async () => {
+				await expect(instruction).toHaveValue(prompt)
+				await expect(line(2)).toBeInViewport()
+				await expect(stage).toContainText('去看看灯吧，快点。')
+			})
+			await line(2).dispatchEvent('keydown', {
+				key: 'z',
+				ctrlKey: true,
+				isComposing: true,
+			})
+			await line(2).press('ControlOrMeta+Shift+z')
+			await expect(line(2)).toHaveValue('去看看灯吧，快点。')
+			expect(await draft()).toEqual(saved)
+			await line(2).press('ControlOrMeta+z')
+			await expect(line(2)).toHaveValue('去看看灯吧。')
+			await expect(stage).toContainText('去看看灯吧。')
 			await line(1).click()
 			await expect(stage).toContainText('夜色沉沉')
 			await button('退出预览').click()
@@ -75,6 +114,7 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 			expect((await board()).revision).toEqual(original.revision)
 			while (await button('撤销').isEnabled()) await button('撤销').click()
 			await expect(button('应用修改')).toBeDisabled()
+			await expect.poll(draft).toBeUndefined()
 			async function rewrite() {
 				await button('改写本场').click()
 				await page

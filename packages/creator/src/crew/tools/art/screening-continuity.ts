@@ -1,5 +1,5 @@
 import type { AssetRegistry } from '@novelive/format/model'
-import { slotX, type StageState } from '@novelive/format/playback'
+import { type StageState, slotX } from '@novelive/format/playback'
 import type { CompiledAction, TextLine } from '@novelive/format/script'
 
 type Row = {
