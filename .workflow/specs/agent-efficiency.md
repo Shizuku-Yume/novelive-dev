@@ -1,6 +1,6 @@
 # Agent 第一、二阶段：算清投入，按成果结束工作
 
-**Status:** in progress
+**Status:** done
 **Priority:** high
 
 ## What this is for
