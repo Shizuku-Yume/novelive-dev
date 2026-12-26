@@ -63,6 +63,7 @@ import { paintDelivery, savePaintInput } from './paint-delivery'
 import { type ArtPaintArgs, artPaintSchema } from './paint-schema'
 import {
 	buildAppearanceLock,
+	buildPortraitNote,
 	compileArtPrompt,
 	stripNegativePhrasingDetailed,
 } from './prompt'
@@ -799,6 +800,26 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						bytes: await ctx.project.readFile(ref.filePath),
 					})
 				}
+				// 重试可能沿用旧快照，改图也可能选了另一张候选。只标注与现用图一致的内容。
+				const annotated =
+					transparent &&
+					character?.costumeFacings?.length &&
+					(baseImage || !sourceCandidate)
+						? character
+						: undefined
+				const imageRef =
+					baseImage?.bytes && (!currentBytes || annotated)
+						? contentRefForBytes(baseImage.path, baseImage.bytes)
+						: null
+				const portraitNote = annotated
+					? buildPortraitNote(
+							annotated,
+							!currentBytes && resolvedBaseAssetId
+								? ctx.project.store.getAsset(ctx.workId, resolvedBaseAssetId)
+								: existingAsset,
+							imageRef?.contentId,
+						)
+					: undefined
 				const compiledPrompt = compileArtPrompt({
 					kind: params.kind,
 					description: params.description ?? params.subject,
@@ -813,6 +834,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					},
 					references: assembledRefs,
 					characters: depicted,
+					portraitNote,
 					worn:
 						params.kind === 'cg'
 							? wornLooks(existingAsset?.metadata, depicted)
@@ -842,9 +864,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								ctx.project.store.getAsset(ctx.workId, resolvedBaseAssetId)
 									?.currentContent)
 							: undefined) ?? null)
-					: baseImage?.bytes
-						? contentRefForBytes(baseImage.path, baseImage.bytes)
-						: null
+					: imageRef
 				if (!currentBytes && baseRef && baseImage?.bytes) {
 					baseRef.path = `${inputDir}/image-base/${baseRef.contentId}.webp`
 					await savePaintInput(ctx, baseRef.path, baseImage.bytes, signal)

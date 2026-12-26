@@ -28,6 +28,7 @@ import {
 	requireCurrentAttempt,
 	workAssetLabel,
 } from '../../../domain/assets'
+import { recordPortraitReview } from '../../../domain/bible'
 import type { ProposalRecord } from '../../../domain/project'
 import { withAssetWriteLock } from '../../../domain/script'
 import { findOrCreateProducerSession, roleDisplayName } from '../crew-sync'
@@ -44,6 +45,12 @@ const artInspectSchema = obj({
 	assetId: str({ minLength: 1 }),
 	versionId: opt(str({ minLength: 1 })),
 	verdict: oneOf(['pass', 'reject', 'desensitize_proposal'] as const),
+	portrait: opt(
+		obj({
+			direction: oneOf(['unknown', 'left', 'front', 'right']),
+			asymmetric: opt(bool()),
+		}),
+	),
 	scores: obj({
 		identity: num({ minimum: 0, maximum: 1 }),
 		anchors: num({ minimum: 0, maximum: 1 }),
@@ -85,6 +92,7 @@ interface ArtInspectDetails {
 	verdict: ArtInspectArgs['verdict']
 	feedback: string
 	awaitingChoice?: boolean
+	portrait?: ArtInspectArgs['portrait']
 	proposal?: ProposalRecord
 	proposalTitle?: string
 	proposalSummary?: string
@@ -186,6 +194,20 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						}
 					}
 
+					const review = ctx.portraitReview
+					if (
+						review &&
+						(review.assetId !== params.assetId ||
+							(params.versionId && review.candidateId !== params.versionId))
+					) {
+						return artError<ArtInspectDetails>('请验收本轮附图中的立绘候选。', {
+							assetId: params.assetId,
+							versionId: params.versionId,
+							verdict: params.verdict,
+							feedback: params.feedback,
+						})
+					}
+
 					if (params.verdict === 'pass') {
 						const scoreValues = Object.values(params.scores)
 						const allStylePass = Object.values(params.styleItems).every(
@@ -213,6 +235,10 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							ctx.workId,
 							params.assetId,
 						)
+						const portrait =
+							review && existingAsset?.kind === 'character'
+								? params.portrait
+								: undefined
 						if (attempt?.input.usage === 'choose_outfit') {
 							requireCurrentAttempt(ctx.project, ctx.workId, attempt.attemptId)
 							if (
@@ -229,6 +255,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 									},
 								)
 							}
+							if (review) recordPortraitReview(ctx.project, review, portrait)
 							return {
 								content: [
 									{
@@ -242,11 +269,14 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 									verdict: 'pass',
 									feedback: params.feedback,
 									awaitingChoice: true,
+									...(portrait ? { portrait } : {}),
 								},
 							}
 						}
 						try {
 							await adoptFormalAssetCandidate(ctx.project, {
+								portraitReview:
+									review && portrait ? { ...review, ...portrait } : undefined,
 								beforeRecord: () =>
 									requireCurrentAttempt(
 										ctx.project,
@@ -299,6 +329,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 								versionId: params.versionId,
 								verdict: 'pass',
 								feedback: params.feedback,
+								...(portrait ? { portrait } : {}),
 							},
 						}
 					}

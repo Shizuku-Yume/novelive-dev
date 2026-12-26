@@ -3,7 +3,16 @@ import type {
 	CommandOutput,
 	ScreeningFinding,
 } from '@novelive/creator/contract'
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { Play } from 'lucide-react'
+import {
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
@@ -18,8 +27,10 @@ import {
 } from '../../kit'
 import { call } from '../source'
 import { type Editor, encode, type Scene } from './document'
+import type { Replay } from './Preview'
 import s from './Screening.module.css'
 import { type Frame, screeningFrames } from './screening-frames'
+import { swapEntrance } from './screening-gaze'
 
 type Props = {
 	editor: Editor
@@ -29,10 +40,16 @@ type Props = {
 	stageHost: RefObject<HTMLDivElement | null>
 	chapterScope?: boolean
 	assetName: (id: string) => string
+	replay?: Replay
+	busy: boolean
+	stale: boolean
+	update: (next: Scene[]) => void
+	onStop: () => void
 	onPlay: (
 		sceneId: string,
 		lineId: string,
 		through: { sceneId: string; lineId: string },
+		source?: Scene[],
 	) => void
 	onEdit: (
 		sceneId: string,
@@ -77,6 +94,7 @@ export function Screening(props: Props) {
 	const current =
 		report?.editor === editor && report.scenes === scenes ? report : undefined
 	const refresh = () => {
+		props.onStop()
 		setReport(undefined)
 		setRange(undefined)
 		setFocus(sceneId)
@@ -86,24 +104,28 @@ export function Screening(props: Props) {
 	useEffect(() => {
 		sessionStorage.removeItem(resumeKey)
 	}, [resumeKey])
+	const request = useCallback(
+		() => ({
+			workId,
+			chapterId,
+			sceneId: scope === 'chapter' || range ? undefined : focus,
+			range,
+			scenes: scenes.map((scene) => ({
+				sceneId: scene.sceneId,
+				nvs: encode(scene).nvs,
+			})),
+			registry: editor.registry,
+			paragraphIds: editor.chapter.paragraphs.map((p) => p.id),
+			speakerNames: editor.speakerNames,
+			customMarks: Object.keys(editor.settings.customMarks),
+		}),
+		[editor, scenes, scope, focus, range, workId, chapterId],
+	)
 	useEffect(() => {
 		let live = true
 		const timer = setTimeout(
 			() => {
-				void call('screening.check', {
-					workId,
-					chapterId,
-					sceneId: scope === 'chapter' || range ? undefined : focus,
-					range,
-					scenes: scenes.map((scene) => ({
-						sceneId: scene.sceneId,
-						nvs: encode(scene).nvs,
-					})),
-					registry: editor.registry,
-					paragraphIds: editor.chapter.paragraphs.map((p) => p.id),
-					speakerNames: editor.speakerNames,
-					customMarks: Object.keys(editor.settings.customMarks),
-				}).then(
+				void call('screening.check', request()).then(
 					(value) => {
 						if (live) setReport({ editor, scenes, value })
 					},
@@ -119,12 +141,13 @@ export function Screening(props: Props) {
 			live = false
 			clearTimeout(timer)
 		}
-	}, [editor, scenes, scope, focus, range, workId, chapterId, run])
+	}, [editor, scenes, request, run])
 	const held = useMemo(() => new Set(ignored), [ignored])
 	const visible = current?.value?.findings.filter((f) => !held.has(f.key)) ?? []
 	const active = visible.find((f) => f.key === chosen)
 	const labels = {
 		away: t('说话人不在场，可能是画外音'),
+		gaze: t('两人交谈时背对彼此'),
 		flat: t('多句沿用常态表情'),
 		idle: t('上场人物仍在场'),
 		mute: t('人物在场但没有台词'),
@@ -142,6 +165,7 @@ export function Screening(props: Props) {
 		sample: t('抽看台词与情绪衔接'),
 	}
 	function recheck(span: Span) {
+		props.onStop()
 		setReport(undefined)
 		choose(undefined)
 		setRange(span)
@@ -197,14 +221,26 @@ export function Screening(props: Props) {
 				: f.probe === 'action'
 					? t('抽看动作与道具')
 					: labels[f.kind]
+		if (f.gaze)
+			return [
+				label,
+				editor.speakerNames[f.gaze.left],
+				editor.speakerNames[f.gaze.right],
+			].join(' · ')
 		return [label, subject(f)].filter(Boolean).join(' · ')
 	}
 	function play(f: ScreeningFinding) {
+		if (f.gaze)
+			return props.onPlay(f.sceneId, f.from, {
+				sceneId: f.sceneId,
+				lineId: f.through,
+			})
 		const first = f.context[0]
 		const { sceneId, lineId } = f.context[f.context.length - 1]
 		props.onPlay(first.sceneId, first.lineId, { sceneId, lineId })
 	}
 	function keep(f: ScreeningFinding) {
+		props.onStop()
 		const next = [...ignored, f.key]
 		localStorage.setItem(storage, JSON.stringify(next))
 		ignore(next)
@@ -285,19 +321,44 @@ export function Screening(props: Props) {
 									<Button
 										size="sm"
 										variant="ghost"
-										onClick={() => choose(undefined)}
+										onClick={() => {
+											props.onStop()
+											choose(undefined)
+										}}
 									>
 										{t('全部线索')}
 									</Button>
-									<Button size="sm" onClick={() => play(active)}>
-										{t('从前一句播放')}
-									</Button>
+									{!active.gaze?.swap && (
+										<Button size="sm" onClick={() => play(active)}>
+											{active.gaze ? t('原版') : t('从前一句播放')}
+										</Button>
+									)}
 								</div>
 								<strong>{describe(active)}</strong>
 								{locations(active)}
+								{active.gaze?.swap && (
+									<GazeCompare
+										{...props}
+										key={`compare-${active.key}`}
+										finding={active}
+										request={request}
+										onKeep={() => keep(active)}
+									/>
+								)}
 								<Evidence
 									{...props}
-									key={active.key}
+									scenes={
+										active.gaze?.swap && props.replay
+											? props.replay.scenes
+											: scenes
+									}
+									key={
+										active.gaze?.swap &&
+										props.replay &&
+										props.replay.scenes !== scenes
+											? `swap-${active.key}`
+											: active.key
+									}
 									finding={active}
 									model={current.value.model}
 									instruction={describe(active)}
@@ -359,6 +420,102 @@ export function Screening(props: Props) {
 				)
 			)}
 		</section>
+	)
+}
+
+function GazeCompare({
+	scenes,
+	finding,
+	request,
+	onPlay,
+	onKeep,
+	update,
+	replay,
+	stale,
+	busy,
+}: Props & {
+	finding: ScreeningFinding
+	request: () => CommandInput<'screening.check'>
+	onKeep: () => void
+}) {
+	const { t } = useTranslation('script')
+	const changed = useMemo(
+		() => swapEntrance(scenes, finding),
+		[scenes, finding],
+	)
+	const [checking, setChecking] = useState(false)
+	const [error, setError] = useState<string>()
+	const pending = useRef<AbortController | undefined>(undefined)
+	useLayoutEffect(() => {
+		if (stale || busy || !changed || replay?.scenes !== changed) return
+		return () => pending.current?.abort()
+	}, [changed, stale, busy, replay])
+	const outdated = t('要求、选段或草稿已变化，请重新预览。')
+	async function adopt(next: Scene[]) {
+		const controller = new AbortController()
+		pending.current = controller
+		setError(undefined)
+		setChecking(true)
+		try {
+			const result = await call('screening.check', request())
+			if (controller.signal.aborted) return
+			if (
+				result.findings.some(
+					(item) => item.key === finding.key && item.gaze?.swap,
+				)
+			)
+				update(next)
+			else setError(t('立绘或朝向已变化，请重新检查。'))
+		} catch (cause) {
+			if (!controller.signal.aborted) setError(humanizeError(cause).message)
+		} finally {
+			setChecking(false)
+		}
+	}
+	const { sceneId, from, through } = finding
+	const version = (source: Scene[], label: string) => (
+		<Button
+			size="sm"
+			icon={Play}
+			variant={replay?.scenes === source ? 'secondary' : 'ghost'}
+			aria-pressed={replay?.scenes === source}
+			disabled={checking || busy}
+			onClick={() =>
+				onPlay(sceneId, from, { sceneId, lineId: through }, source)
+			}
+		>
+			{label}
+		</Button>
+	)
+	return (
+		<>
+			<div className={s.reviewActions}>
+				{version(scenes, t('原版'))}
+				{changed && version(changed, t('互换站位'))}
+			</div>
+			<div className={s.reviewActions}>
+				<Button size="sm" onClick={onKeep}>
+					{t('保留原演出')}
+				</Button>
+				{changed && (
+					<Button
+						size="sm"
+						loading={checking}
+						disabled={stale || busy || replay?.scenes !== changed}
+						onClick={() => adopt(changed)}
+					>
+						{t('采用到草稿')}
+					</Button>
+				)}
+			</div>
+			{(stale || !changed || error) && (
+				<p role="alert">
+					{stale
+						? t('正式稿已变化，请重新打开本章再调整演出。')
+						: (error ?? outdated)}
+				</p>
+			)}
+		</>
 	)
 }
 
@@ -528,6 +685,13 @@ function Evidence({
 					{e.text}
 				</div>
 			))}
+			{finding.gaze && !finding.gaze.swap && (
+				<p className={s.note}>
+					{t(
+						'这段涉及其他调度，请逐句核对站位和退场。若是刻意背对，可保留原演出。',
+					)}
+				</p>
+			)}
 			{advice && <p className={s.note}>{advice}</p>}
 			{alternatives.length > 0 && (
 				<p className={s.note}>{[t('背景'), ...alternatives].join(' · ')}</p>
@@ -539,37 +703,40 @@ function Evidence({
 					))}
 				</Details>
 			)}
-			<div className={s.reviewActions}>
-				<Button size="sm" onClick={onKeep}>
-					{t('保留原演出')}
-				</Button>
-				<Button size="sm" onClick={() => onEdit(sceneId, from, through, '')}>
-					{t('亲自改')}
-				</Button>
-				<Button
-					size="sm"
-					onClick={() =>
-						onEdit(
-							sceneId,
-							from,
-							through,
-							result?.issues
-								.map((issue) => {
-									const frame = selected[issue.frame - 1]
-									return [label(frame), frame.dialogue, issue.suggestion]
-										.filter(Boolean)
-										.join(' · ')
-								})
-								.join('\n') || [instruction, advice].filter(Boolean).join('\n'),
-						)
-					}
-				>
-					{t('请导演改这段')}
-				</Button>
-				<Button size="sm" variant="ghost" onClick={onCheck}>
-					{t('复查这段')}
-				</Button>
-			</div>
+			{!finding.gaze?.swap && (
+				<div className={s.reviewActions}>
+					<Button size="sm" onClick={onKeep}>
+						{t('保留原演出')}
+					</Button>
+					<Button size="sm" onClick={() => onEdit(sceneId, from, through, '')}>
+						{t('亲自改')}
+					</Button>
+					<Button
+						size="sm"
+						onClick={() =>
+							onEdit(
+								sceneId,
+								from,
+								through,
+								result?.issues
+									.map((issue) => {
+										const frame = selected[issue.frame - 1]
+										return [label(frame), frame.dialogue, issue.suggestion]
+											.filter(Boolean)
+											.join(' · ')
+									})
+									.join('\n') ||
+									[instruction, advice].filter(Boolean).join('\n'),
+							)
+						}
+					>
+						{t('请导演改这段')}
+					</Button>
+					<Button size="sm" variant="ghost" onClick={onCheck}>
+						{t('复查这段')}
+					</Button>
+				</div>
+			)}
 			{busy === 'capture' &&
 				portal &&
 				createPortal(

@@ -10,7 +10,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Added
 
-- You can try a short passage before starting production. The sample uses your writing model without generating images. You can keep it as a reference for the full chapter.
+- Try a passage as text first, then optionally add a background and up to two characters. See which images can be reused and confirm how many to generate. You can adopt the dialogue and available images even if some are missing.
+- When you check a source in the story bible, returning brings you back to the same entry and search results.
+- Review or correct a portrait’s facing direction and asymmetric details in the story bible. The director can use these notes when planning a conversation. If two characters face away, compare a position swap in screening before applying it to the draft. No image is flipped.
 - In Enter the story, select a previous line to start a separate branch. You can see where each route split, review public choices and outcomes, and return to completed routes.
 - In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
 - Check a scene or chapter locally for characters who linger or expressions that change a line late. To review scenery, actions or props with a vision model, choose which frames to send.
@@ -61,7 +63,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 新增
 
-- 开工前，可以选一段原文试玩。样片只调用编剧模型，不生成图片。满意的样片可以留给编剧，作为改编整章时的参考。
+- 开工前可以先试写一段，再决定是否配上背景和最多两名人物。先看可复用的图，确认新画张数后才发送请求。图没画全也能采用，正式制作会沿用已采用的图、参考这段台词。
+- 从设定集查阅原文后，返回会回到原来的档案、搜索结果和阅读位置。
+- 可以在设定集核对立绘的朝向和非对称细节。导演首次安排双人对话时会参考这些信息。成片检查发现人物背对彼此时，可以对比原版和互换站位的效果，再决定是否采用到草稿。不会翻转图片。
 - 在「进入故事」的回看里，选中一句再决定是否另走一条线。可以查看分叉位置、回顾公开选择和已知结果，也能回到已结束的路线。
 - 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
 - 成片检查可以在本地找出角色长时间留在场上、表情晚一句才切换的位置。要让视觉模型核对场景、动作或道具，可以先选要发送的画面。

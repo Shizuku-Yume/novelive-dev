@@ -1,4 +1,8 @@
 {
+	"两人交谈时背对彼此": "Speakers facing apart",
+	"互换站位": "Swap positions",
+	"立绘或朝向已变化，请重新检查。": "The portrait or facing direction changed. Check again.",
+	"这段涉及其他调度，请逐句核对站位和退场。若是刻意背对，可保留原演出。": "Other staging affects this passage. Check positions and exits line by line. Keep the original if they intentionally turned away.",
 	"先调整站位或撤下挡住动作的人物。若现有画面无法表现关键动作和道具，只为本句申请剧情插图。": "Move or hide anyone blocking the action. If the available art can’t show a key action or prop, request an illustration for this line only.",
 	"对照本句的地点和时段。若光线不符，优先换用同一地点已有的合适背景。": "Check where and when this line takes place. If the lighting doesn’t match, try another existing background for the same location first.",
 	"抽看动作与道具": "Check the action and props",

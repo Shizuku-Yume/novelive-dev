@@ -46,6 +46,7 @@ export interface BibleWriteOptions {
 	emitSync?: boolean
 	signal?: AbortSignal
 	skipUnchanged?: boolean
+	expectedWorkRevision?: number
 	/** 只换了称呼，长相没变：已有的图照用。 */
 	keepArt?: boolean
 	fileWriter?: Pick<DomainProject, 'write'>
@@ -198,6 +199,12 @@ export async function applyManualBibleEdit<C extends BibleCollectionName>(
 			const isSharedCollectionFile =
 				input.collection !== 'character' && input.collection !== 'location'
 			const runEdit = async (): Promise<ManualBibleEditResult<C>> => {
+				if (
+					input.expectedWorkRevision !== undefined &&
+					project.store.getWork(input.target.workId)?.revision !==
+						input.expectedWorkRevision
+				)
+					throw new DomainProjectError('conflict', '作品已变更，请刷新后重试。')
 				const validatedEntry = bindBibleCitations(
 					project.database,
 					input.target.workId,

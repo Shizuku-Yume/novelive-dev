@@ -93,7 +93,6 @@ export function SampleArt({
 						missing.length > 1 ? (
 							<Button
 								size="sm"
-								variant="ghost"
 								disabled={busy}
 								aria-label={t('新画「{{name}}」', { name: item.name })}
 								onClick={() => propose([item])}

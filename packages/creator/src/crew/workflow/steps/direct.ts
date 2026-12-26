@@ -62,7 +62,7 @@ export async function directPrompt(
 			: '先看不动是否更好。只在当事人反应值得单独看一拍、且已绘立绘确实演得出来时，才用 performances 的 focus 推近，下一句恢复。对准反应本身，不要落在事后解释上；转向物件或环境前收回。不要用停顿或冲击，不添图。',
 		current &&
 			`### 编剧留给导演的提示（原文段号，仅供参考，以现稿和创作者要求为准）\n${notes.join('\n')}`,
-		await directBrief(project, { workId, volumeId, chapterId }),
+		await directBrief(project, { workId, volumeId, chapterId }, !request),
 	]
 		.filter(Boolean)
 		.join('\n\n')

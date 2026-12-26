@@ -1,6 +1,7 @@
 import type { ScreeningFinding } from '../../../contract'
-import { contentRevision } from '../../../domain/project'
+import { contentRevision, type DomainProject } from '../../../domain/project'
 import {
+	gazeExchanges,
 	type ScreeningDraft,
 	screeningTimeline,
 } from '../../../domain/screening'
@@ -10,7 +11,7 @@ import { revertedOutfits, stagingDoubts } from './staging'
 
 type Kind = ScreeningFinding['kind']
 
-export function screenDraft(input: ScreeningDraft) {
+export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 	const { timeline, compiled, endCast, present } = screeningTimeline(input)
 	const { range } = input
 	const indexOf = (id: string) =>
@@ -47,6 +48,8 @@ export function screenDraft(input: ScreeningDraft) {
 		earlier?: number
 		tail?: ScreeningFinding['tail']
 		probe?: ScreeningFinding['probe']
+		gaze?: ScreeningFinding['gaze']
+		lookIds?: string[]
 	}
 	const groups: Group[] = []
 	const open = new Map<string, Group>()
@@ -133,6 +136,13 @@ export function screenDraft(input: ScreeningDraft) {
 			)
 			if (name === 'face' && old && old.assetId.split('/')[1] !== look)
 				add(i, 'costume', person)
+		}
+	}
+	if (project) {
+		for (const exchange of gazeExchanges(project, input, timeline, compiled)) {
+			if (!exchange.lines.some(inScope)) continue
+			groups.push({ kind: 'gaze', subject: '', ...exchange })
+			for (const line of exchange.lines) hit.add(line)
 		}
 	}
 	for (const replay of repeatedPassages(timeline, indexes)) {
@@ -238,60 +248,66 @@ export function screenDraft(input: ScreeningDraft) {
 	}
 	const findings: ScreeningFinding[] = groups
 		.sort((a, b) => a.lines[0] - b.lines[0])
-		.flatMap(({ lines, kind, subject, earlier, tail, probe }) => {
-			// Keep the cue and the following beat together, even at a range edge.
-			const paired = tail || kind === 'reaction'
-			const projected = paired
-				? inScope(lines[0])
+		.flatMap(
+			({ lines, kind, subject, earlier, tail, probe, gaze, lookIds }) => {
+				// Keep the cue and the following beat together, even at a range edge.
+				const paired = tail || kind === 'reaction'
+				const projected = gaze
 					? lines
-					: []
-				: lines.filter(inScope)
-			if (!projected.length) return []
-			const at = projected[0]
-			const { sceneId, lineId } = timeline[at].evidence
-			const context = timeline
-				.slice(Math.max(0, at - 1), at + 2)
-				.map((row) => row.evidence)
-			const last = projected[projected.length - 1]
-			const offset = earlier === undefined ? undefined : earlier - lines[0]
-			const key = contentRevision([
-				kind,
-				subject,
-				...(earlier === undefined
-					? []
-					: [
-							timeline
-								.slice(earlier, earlier + lines.length)
-								.map((row) => row.basis),
-						]),
-				...(tail ? [tail] : []),
-				...timeline
-					.slice(
-						Math.max(0, lines[0] - 1),
-						(tail ? lines[0] + tail.beats : lines[lines.length - 1]) + 2,
-					)
-					.map((row) => row.basis),
-			])
-			return {
-				key,
-				kind,
-				subject,
-				tail,
-				probe,
-				sceneId,
-				from: lineId,
-				through: timeline[last].evidence.lineId,
-				earlier:
-					offset === undefined
-						? undefined
-						: {
-								sceneId: timeline[at + offset].evidence.sceneId,
-								from: timeline[at + offset].evidence.lineId,
-								through: timeline[last + offset].evidence.lineId,
-							},
-				count: projected.length,
-				context,
-			}
-		})
+					: paired
+						? inScope(lines[0])
+							? lines
+							: []
+						: lines.filter(inScope)
+				if (!projected.length) return []
+				const at = projected[0]
+				const { sceneId, lineId } = timeline[at].evidence
+				const context = timeline
+					.slice(Math.max(0, at - 1), at + 2)
+					.map((row) => row.evidence)
+				const last = projected[projected.length - 1]
+				const offset = earlier === undefined ? undefined : earlier - lines[0]
+				const key = contentRevision([
+					kind,
+					subject,
+					...(earlier === undefined
+						? []
+						: [
+								timeline
+									.slice(earlier, earlier + lines.length)
+									.map((row) => row.basis),
+							]),
+					...(tail ? [tail] : []),
+					...(gaze ? [gaze, lookIds] : []),
+					...timeline
+						.slice(
+							Math.max(0, lines[0] - 1),
+							(tail ? lines[0] + tail.beats : lines[lines.length - 1]) + 2,
+						)
+						.map((row) => row.basis),
+				])
+				return {
+					key,
+					kind,
+					subject,
+					tail,
+					probe,
+					gaze,
+					sceneId,
+					from: lineId,
+					through: timeline[last].evidence.lineId,
+					earlier:
+						offset === undefined
+							? undefined
+							: {
+									sceneId: timeline[at + offset].evidence.sceneId,
+									from: timeline[at + offset].evidence.lineId,
+									through: timeline[last + offset].evidence.lineId,
+								},
+					count: projected.length,
+					context,
+				}
+			},
+		)
 	return { findings, checked }
 }

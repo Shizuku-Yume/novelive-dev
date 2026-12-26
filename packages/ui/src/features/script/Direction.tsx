@@ -448,9 +448,14 @@ export function Direction({
 						stageHost={stageHost}
 						chapterScope={chapterScope}
 						assetName={labels.asset}
-						onPlay={(sceneId, lineId, through) => {
+						replay={replay}
+						busy={busy}
+						stale={stale}
+						update={update}
+						onStop={() => onPlay()}
+						onPlay={(sceneId, lineId, through, source = scenes) => {
 							onSelect(sceneId, lineId)
-							onPlay({ sceneId, lineId, scenes, through })
+							onPlay({ sceneId, lineId, scenes: source, through })
 						}}
 						onEdit={(sceneId, from, through, instruction) => {
 							onSelect(sceneId, from, through, instruction)

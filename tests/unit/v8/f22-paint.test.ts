@@ -24,6 +24,7 @@ import { noChapterModel, replayScenario } from '../../fixtures/crew-decisions'
 import { kernelSse, kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
 import { createTestCipher } from '../../fixtures/test-cipher'
 import {
+	adoptStyledCharacter,
 	artTransport,
 	assistant,
 	chapterId,
@@ -291,6 +292,8 @@ it('F22：同一人物的两套首章造型并发，分开持久化候选，等�
 				expect(p.store.getAsset(workId, id)?.currentContent).toBeFalsy()
 			}
 			expect(images).toHaveLength(2)
+			for (const prompt of images)
+				expect(prompt).toContain('front-facing or slight three-quarter view')
 		},
 		(p, _, mode) => {
 			release = Promise.withResolvers<void>()
@@ -306,6 +309,100 @@ it('F22：同一人物的两套首章造型并发，分开持久化候选，等�
 		},
 	)
 })
+
+it('立绘听从指定转身，改图与表情只标注实际底图，事件图不带站姿要求', () =>
+	replayScenario(async (h, p, _, mode) => {
+		const person = firstChapterCast(true).find((c) => c.id === 'xiaoman')
+		assert(person)
+		const assetId = 'xiaoman/coat/neutral'
+		const { currentContent } = await adoptStyledCharacter(
+			h,
+			p,
+			assetId,
+			'blue',
+			person.id,
+		)
+		assert(currentContent)
+		const { contentId } = currentContent
+		person.costumeFacings = [
+			{ assetId, contentId: 'old', direction: 'right' },
+			{ assetId, contentId, direction: 'left', asymmetric: true },
+		]
+		await p.write(
+			projectFiles.character({ level: 'work', volumeId, workId }, person.id),
+			{ formatVersion, entries: [person] },
+		)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'painter',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const { requests, imageEngine } = artTransport(p, mode)
+		const tool = createArtPaintTool({
+			project: p,
+			workId,
+			volumeId,
+			sessionId: session.sessionId,
+			role: 'painter',
+			imageEngine,
+		})
+		const args = {
+			assetId,
+			kind: 'character' as const,
+			subject: '小满',
+			pose: '站在右侧，转身背对观众',
+			mood: '平静',
+		}
+		await tool.execute('turn', {
+			...args,
+			assetId: 'xiaoman/shirt/neutral',
+			baseAssetId: assetId,
+			retryNote: '按要求露出衣背',
+		})
+		await tool.execute('edit', { ...args, change: '把领口改成白色' })
+		await tool.execute('smile', {
+			...args,
+			assetId: 'xiaoman/coat/smile',
+			kind: 'expression',
+			pose: 'fixed',
+			expressionCue: '嘴角上扬',
+		})
+		pending(p, 'cg-storm')
+		await tool.execute('scene', { ...args, assetId: 'cg-storm', kind: 'cg' })
+		person.costumeFacings = [{ assetId, contentId, direction: 'front' }]
+		await p.write(
+			projectFiles.character({ level: 'work', volumeId, workId }, person.id),
+			{ formatVersion, entries: [person] },
+		)
+		const sad = {
+			...args,
+			assetId: 'xiaoman/coat/sad',
+			kind: 'expression' as const,
+			pose: 'fixed',
+			expressionCue: '眉头紧锁',
+		}
+		await tool.execute('legacy', sad)
+		await adoptStyledCharacter(h, p, assetId, 'red', person.id)
+		await tool.execute('replaced', { ...sad, assetId: 'xiaoman/coat/angry' })
+		expect(requests).toHaveLength(6)
+		const [turn, edit, smile, scene, legacy, replaced] = requests
+		expect(turn).toContain(args.pose)
+		expect(turn).toContain('按要求露出衣背')
+		expect(turn).toContain('Follow explicit blocking, turns and gaze')
+		expect(legacy).toContain('面向观众')
+		expect(legacy).not.toContain('不对称')
+		expect(replaced).not.toContain('现用立绘')
+		for (const prompt of [turn, edit, smile]) {
+			expect(prompt).toContain('朝画面左侧；有左右不对称的细节')
+			expect(prompt).not.toContain('朝画面右侧')
+		}
+		expect(edit).toContain('把领口改成白色')
+		expect(smile).toContain('pixel-aligned')
+		expect(scene).not.toContain('现用立绘')
+		for (const prompt of [edit, smile, scene])
+			expect(prompt).not.toContain('three-quarter view')
+	}))
 
 it('绘图尚未返回时收窄为只读，首张留作候选，接续不能再画第二张', async () => {
 	let images: string[]
@@ -1319,6 +1416,16 @@ it('W4：主视觉排队等槽时接到纠正，只有新方案发给图片服�
 				release.resolve()
 			}
 			await h.idle()
+			// 队列空闲不代表手动启动的八图会话已经收完工具结果。
+			await expect
+				.poll(async () => {
+					const { session: manual } = await h.call('session.get', {
+						workId,
+						sessionId: session.sessionId,
+					})
+					return manual.status
+				})
+				.toBe('done')
 			expect(images).toHaveLength(9)
 			expect(images[8]).toContain('清晨江面')
 			expect(images[8]).not.toContain('夜半月色')

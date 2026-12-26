@@ -31,6 +31,7 @@ const problem = obj({
 	key: text,
 	kind: oneOf([
 		'away',
+		'gaze',
 		'flat',
 		'idle',
 		'mute',
@@ -48,6 +49,13 @@ const problem = obj({
 		'sample',
 	]),
 	subject: str(),
+	gaze: opt(
+		obj({
+			left: text,
+			right: text,
+			swap: opt(obj({ left: text, right: text })),
+		}),
+	),
 	tail: opt(
 		obj({
 			slot: oneOf(['left', 'center', 'right']),

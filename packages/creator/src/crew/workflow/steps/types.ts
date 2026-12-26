@@ -215,6 +215,7 @@ export interface StepRunRoleTurnInput {
 	deliverWith?: readonly string[]
 	/** 本轮只画这一张：由程序锁定，不看模型填的编号。 */
 	paintAssetId?: string
+	portraitReview?: CrewToolsetContext['portraitReview']
 	proposalOnly?: boolean
 	project: DomainProject
 	runtime: RoleSessionRuntime

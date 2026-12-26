@@ -13,6 +13,7 @@ import {
 	type AssetKind,
 	type DomainProject,
 	isFsError,
+	withWorkAssetRegistryLock,
 } from '../project'
 
 export type AssetRegistryReader = {
@@ -177,14 +178,6 @@ export async function resolveWorkAsset(
 		assetRow,
 		targetRevision: assetRow?.revision ?? 0,
 	}
-}
-
-export function withWorkAssetRegistryLock<T>(
-	project: DomainProject,
-	workId: string,
-	apply: () => Promise<T>,
-): Promise<T> {
-	return project.locks.withLock(`asset-registry:${workId}`, apply)
 }
 
 export async function upsertWorkAssetRegistryEntry(

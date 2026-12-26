@@ -4,10 +4,11 @@ import {
 	compileEditorScript,
 	type ScriptLine,
 } from '@novelive/format/script'
-import type { CommandInput, ScreeningFinding } from '../../contract'
+import type { ScreeningFinding } from '../../contract'
 import { contentRevision } from '../project'
+import type { ScreeningDraft } from './gaze'
 
-export type ScreeningDraft = CommandInput<'screening.check'>
+export { gazeExchanges, type ScreeningDraft } from './gaze'
 
 /** Keep one timeline across scene boundaries. Includes compiler-inserted clear/exit actions. */
 export function screeningTimeline(input: ScreeningDraft) {

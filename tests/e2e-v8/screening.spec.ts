@@ -3,6 +3,8 @@ import { createServer } from 'node:http'
 import { text } from 'node:stream/consumers'
 import { expect, test } from '@playwright/test'
 import sharp from 'sharp'
+import { withArchivist } from './support/archivist'
+import { picture } from './support/pictures'
 import { callCreator, publishV8Chapter } from './support/project'
 import { configureCrew, onStudio } from './support/studio'
 
@@ -18,6 +20,164 @@ function difference(a: Buffer, b: Buffer) {
 	for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i])
 	return sum / a.length
 }
+
+test('W2：成片检查对照双人站位，保留原演出或明确采用到草稿', async () => {
+	await onStudio(test.info(), async (page, { workId }, shot) => {
+		await publishV8Chapter(page, workId, { artwork: true })
+		const at = { workId, chapterId: 'ch0001' }
+		const { items } = await callCreator(page, 'bibleAssets.sourcePage', {
+			workId,
+		})
+		await withArchivist(
+			page,
+			workId,
+			items[0].anchor.importId,
+			async (write) => {
+				await write('character', {
+					id: 'shen',
+					name: '沈默',
+					aliases: [],
+					firstSeenChapter: at.chapterId,
+					status: 'confirmed',
+				})
+			},
+		)
+		await callCreator(page, 'config.update', {
+			providers: [],
+			assignments: {
+				fast: null,
+				main: null,
+				writing: null,
+				visual: null,
+				image: null,
+			},
+		})
+		const left = 'shen/coat/neutral',
+			right = 'alice/casual/neutral'
+		await callCreator(page, 'bibleAssets.replaceUpload', {
+			workId,
+			assetId: left,
+			anchorId: 'shen',
+			targetRevision: 0,
+			kind: 'character',
+			dataBase64: (await picture('shenmo-standing')).toString('base64'),
+		})
+		const { chapter } = await callCreator(page, 'editor.snapshot', at)
+		const nvs = `scene 门口
+source p0001-p0001
+
+@bg corridor/day none
+@show ${left} left
+@show ${right} right
+shen: 你带钥匙了吗？ #0001
+alice: 在我这里。 #0002
+`
+		const revision = async () =>
+			(await callCreator(page, 'crew.chapters', { workId })).rows[0].revision
+		const owner = { workId, kind: 'script' as const, ownerId: at.chapterId }
+		const { draft } = await callCreator(page, 'crew.draft.put', {
+			...owner,
+			baseRevision: await revision(),
+			content: {
+				scenes: [
+					{ sceneId: chapter.scenes[0].sceneId, sourceIds: ['p0001'], nvs },
+				],
+			},
+		})
+		const key = { workId, draftId: draft.draftId }
+		const { impactRef } = await callCreator(page, 'editor.previewImpact', key)
+		await callCreator(page, 'editor.applyDraft', { ...key, impactRef })
+		// Register the existing drawings after publication, as for an old work.
+		const { volumeId } = await callCreator(page, 'bibleAssets.list', { workId })
+		for (const [assetId, direction] of [
+			[left, 'left'],
+			[right, 'right'],
+		] as const) {
+			const { asset } = await callCreator(page, 'bibleAssets.get', {
+				workId,
+				assetId,
+			})
+			if (!asset?.currentContent) throw new Error('Missing portrait')
+			await callCreator(page, 'bibleAssets.setCostumeFacing', {
+				workId,
+				volumeId,
+				facing: {
+					assetId,
+					direction,
+					contentId: asset.currentContent.contentId,
+				},
+			})
+		}
+		const before = await callCreator(page, 'production.playerChapter', at)
+		const draftKey = { ...owner, baseRevision: await revision() }
+		const saved = async () =>
+			(await callCreator(page, 'crew.draft.get', draftKey)).draft?.content
+				.scenes?.[0].nvs
+		await page
+			.getByTestId('chapter-board')
+			.getByRole('button', { name: /旧校舍走廊/ })
+			.click()
+		await page
+			.getByTestId('chapter-chain')
+			.getByRole('button', { name: '成片检查' })
+			.click()
+		const panel = page.getByTestId('screening')
+		const clue = panel.getByTestId('screening-gaze')
+		const button = (name: string) =>
+			page.getByRole('button', { name, exact: true })
+		await clue.click()
+		await expect(page.getByTestId('draft-stage')).toContainText(
+			'你带钥匙了吗？',
+		)
+		await expect(button('采用到草稿')).toBeDisabled()
+		await shot('screening-gaze-original', panel)
+		const capture = async () => {
+			await button('在舞台取帧').click()
+			const frame = panel.getByTestId('frame-after').locator('img')
+			await expect(frame).toBeVisible({ timeout: 20000 })
+			return pixels(
+				await frame.evaluate((image: HTMLImageElement) => image.src),
+			)
+		}
+		const original = await capture()
+		await button('互换站位').click()
+		await expect(button('互换站位')).toHaveAttribute('aria-pressed', 'true')
+		await expect(button('应用修改')).toBeDisabled()
+		await shot('screening-gaze-swap', panel)
+		expect(difference(original, await capture())).toBeGreaterThan(1)
+		await button('原版').click()
+		await expect(button('采用到草稿')).toBeDisabled()
+		await button('互换站位').click()
+		await button('保留原演出').click()
+		await button('重新检查').click()
+		await expect(button('恢复已保留的线索')).toBeVisible()
+		await expect(clue).toHaveCount(0)
+		expect(await saved()).toBeUndefined()
+		await button('恢复已保留的线索').click()
+		await clue.click()
+		await button('互换站位').click()
+		await button('采用到草稿').click()
+		await expect
+			.poll(saved)
+			.toBe(
+				nvs
+					.replace(`${left} left`, `${left} right`)
+					.replace(`${right} right`, `${right} left`),
+			)
+		await expect(clue).toHaveCount(0)
+		expect(
+			(await callCreator(page, 'production.playerChapter', at)).publication,
+		).toEqual(before.publication)
+		await button('应用修改').click()
+		await button('确认应用').click()
+		await expect
+			.poll(
+				async () =>
+					(await callCreator(page, 'production.playerChapter', at)).script,
+			)
+			.toContain(`@show ${left} right`)
+	})
+})
 
 test('W6：成片检查在没有视觉模型时也能定位并保留跨场重复段落', async () => {
 	await onStudio(test.info(), async (page, { workId }, shot) => {

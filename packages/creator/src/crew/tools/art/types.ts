@@ -29,6 +29,8 @@ export interface ArtPromptInput {
 	references: readonly ArtPaintReference[]
 	characters?: readonly Character[]
 	characterDescriptionFallback?: string
+	/** 仅描述当前采用的立绘，不是对新图的姿态要求。 */
+	portraitNote?: string
 	/** 这张立绘画的是哪一套造型；与外貌里写的衣着不一致时以它为准。 */
 	outfit?: string
 	/** 事件图里每个人这一刻穿的造型。 */
@@ -151,6 +153,8 @@ export interface ArtToolsContext {
 	imageEngine?: ArtImageEngine
 	/** 流程派的活只画这一张，忽略模型填的编号。 */
 	paintAssetId?: string
+	/** Only the base portrait actually attached to this review turn. */
+	portraitReview?: { assetId: string; candidateId: string; contentId: string }
 	/** 仅限流程交付；自由对话可按创作者要求单独重排。 */
 	direction?: {
 		chapterId: string

@@ -167,9 +167,26 @@ it('同造型并发读设定，逐张保留表情和验收；不等最后一张�
 
 it('换造型与下一批改画风时，表情只引用对应的常态和当前设定', () =>
 	replayScenario(async (h, project) => {
-		await adoptStyledCharacter(h, project, coat, 'blue', 'rin')
+		const { currentContent } = await adoptStyledCharacter(
+			h,
+			project,
+			coat,
+			'blue',
+			'rin',
+		)
+		assert(currentContent)
 		await adoptStyledCharacter(h, project, dress, 'white', 'rin')
 		const { task, prompts, run } = await batchFixture(project)
+		await h.call('bibleAssets.setCostumeFacing', {
+			workId,
+			volumeId,
+			facing: {
+				assetId: coat,
+				contentId: currentContent.contentId,
+				direction: 'right',
+				asymmetric: true,
+			},
+		})
 		const left = task(coat, 'smile', '微笑')
 		const right = task(dress, 'smile', '微笑')
 		const missing = task('rin/hat/neutral', 'smile', '微笑')
@@ -181,6 +198,10 @@ it('换造型与下一批改画风时，表情只引用对应的常态和当前�
 		expect(result.placeholderAssetIds).toEqual([missing.assetId])
 		expect(prompts.has(missing.assetId)).toBe(false)
 		expect(prompts.get(left.assetId)).toContain('黑风衣')
+		expect(prompts.get(left.assetId)).toContain(
+			'朝画面右侧；有左右不对称的细节',
+		)
+		expect(prompts.get(right.assetId)).not.toContain('现用立绘')
 		expect(prompts.get(right.assetId)).toContain('白裙')
 		expect(prompts.get(right.assetId)).not.toContain('黑风衣')
 		await setStyle(project, '厚涂')

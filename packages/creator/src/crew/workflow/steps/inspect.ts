@@ -1,6 +1,7 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
 import { isAbortError, sanitizeUserFacingError } from '../../../agent-runtime'
 import {
+	contentRefForBytes,
 	getAssetCandidate,
 	listAssetCandidates,
 	primaryStyle,
@@ -43,6 +44,7 @@ import type {
 	StepExecutionInput,
 	StepExecutionResult,
 	StepExecutor,
+	StepRunRoleTurnInput,
 } from './types'
 
 const inspectTools = [
@@ -68,6 +70,7 @@ export async function defaultInspectAsset(
 		input.task.kind === 'character_expression'
 	let images: ImageContent[] = []
 	let portraitNote: string | undefined
+	let portraitReview: StepRunRoleTurnInput['portraitReview']
 	if (
 		expression ||
 		input.task.kind === 'character' ||
@@ -76,12 +79,22 @@ export async function defaultInspectAsset(
 		const base = expression
 			? getAssetCandidate(project, input.versionId)?.baseRef
 			: undefined
+		const bytes = await project.readFile(input.filePath)
 		const review = await preparePortraitReview(
-			await project.readFile(input.filePath),
+			bytes,
 			base ? await project.readFile(base.path) : undefined,
 		)
 		images = review.images
 		portraitNote = review.note
+		if (!expression) {
+			portraitReview = {
+				assetId: input.task.assetId,
+				candidateId: input.versionId,
+				contentId: contentRefForBytes(input.filePath, bytes).contentId,
+			}
+			portraitNote +=
+				'\n只看图 1 的实际立绘，不要根据描述或参考图推断。请在 art_inspect 的 portrait 中填写 direction：脸朝画面左侧 left、正面 front、画面右侧 right，看不清用 unknown。单侧伤疤、武器、饰边、文字等左右不对称细节记 asymmetric: true，确定没有记 false，看不清省略该项。朝向和非对称本身不作为驳回理由。'
+		}
 		// 首张立绘对着原书插图验收，换脸换发色当场能看出来。
 		const original =
 			!base &&
@@ -174,6 +187,7 @@ export async function defaultInspectAsset(
 			workId,
 			volumeId,
 			session: input.supervisorSession,
+			portraitReview,
 			allowedTools: inspectTools,
 			deliverWith: ['art_inspect'],
 			handoffFrom: input.painterSession.sessionId,
@@ -209,7 +223,10 @@ export async function defaultInspectAsset(
 				continue
 			}
 			const details = rawMsg.details
-			if (details.assetId !== input.task.assetId) {
+			if (
+				details.assetId !== input.task.assetId ||
+				(details.versionId && details.versionId !== input.versionId)
+			) {
 				continue
 			}
 			const feedback =

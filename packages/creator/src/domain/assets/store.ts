@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { type ProjectScope, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import type { ContentRef } from '../../contract'
-
+import { type PortraitReview, withPortraitReview } from '../bible'
 import {
 	type AssetDepicts,
 	type AssetKind,
@@ -12,6 +12,7 @@ import {
 	DomainProjectError,
 	isProjectRelativePath,
 	type MessageFocus,
+	withWorkAssetRegistryLock,
 } from '../project'
 import { resolveAssetAnchor } from '../sessions'
 import {
@@ -27,7 +28,6 @@ import {
 	type AssetRegistryEntry,
 	resolveInheritedAssetRegistry,
 	upsertWorkAssetRegistryEntry,
-	withWorkAssetRegistryLock,
 } from './registry'
 import { primaryStyle } from './style'
 import { activeAssetPath } from './targets'
@@ -418,6 +418,7 @@ async function writeFormalAssetLocked(
 		note?: string
 		candidate?: AssetCandidate
 		sampleLook?: string
+		portraitReview?: PortraitReview
 	},
 ): Promise<FormalAssetWriteResult> {
 	const existing = project.store.getAsset(input.workId, input.assetId)
@@ -530,7 +531,7 @@ async function writeFormalAssetLocked(
 			},
 		},
 	})
-	return commitDomainWrite(project, {
+	const write = {
 		files,
 		record() {
 			input.signal?.throwIfAborted()
@@ -724,7 +725,24 @@ async function writeFormalAssetLocked(
 				...(claimedFailure ? { claimedFailure } : {}),
 			}
 		},
-	})
+	}
+	// Another costume can be the identity reference for a new base portrait.
+	if (input.kind === 'character' && input.candidate) {
+		return withPortraitReview(
+			project,
+			{
+				workId: input.workId,
+				volumeId: input.volumeId,
+				assetId: input.assetId,
+				candidateId: input.candidate.candidateId,
+				contentId: currentContent.contentId,
+				portraitReview: input.portraitReview,
+			},
+			files,
+			() => commitDomainWrite(project, write),
+		)
+	}
+	return commitDomainWrite(project, write)
 }
 
 export async function replaceAssetWithLocalUpload(
@@ -762,15 +780,18 @@ export async function writeAssetPlaceholder(
 
 type SamplePromotion = { kind: 'location' | 'character'; look: string }
 
+type AdoptCandidateInput = Omit<AssetTarget, 'kind'> & {
+	onRecord?: () => void
+	candidateId: string
+	targetRevision?: number
+	inspectionSummary?: string
+	portraitReview?: PortraitReview
+	anyStyle?: boolean
+}
+
 export async function adoptFormalAssetCandidate(
 	project: DomainProject,
-	input: Omit<AssetTarget, 'kind'> & {
-		onRecord?: () => void
-		candidateId: string
-		targetRevision?: number
-		inspectionSummary?: string
-		anyStyle?: boolean
-	},
+	input: AdoptCandidateInput,
 	sample?: SamplePromotion,
 ): Promise<FormalAssetWriteResult> {
 	return project.locks.withLock(`asset:${input.workId}:${input.assetId}`, () =>
@@ -782,12 +803,7 @@ export async function adoptFormalAssetCandidate(
 
 async function adoptFormalAssetCandidateLocked(
 	project: DomainProject,
-	input: Omit<AssetTarget, 'kind'> & {
-		candidateId: string
-		targetRevision?: number
-		inspectionSummary?: string
-		anyStyle?: boolean
-	},
+	input: AdoptCandidateInput,
 	sample?: SamplePromotion,
 ): Promise<FormalAssetWriteResult> {
 	{

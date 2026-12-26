@@ -26,6 +26,7 @@ import {
 	relatedPeople,
 	replaceAssetWithLocalUpload,
 	selectedResolution,
+	setCostumeFacing,
 	uploadAssetReference,
 	validateFailure,
 	workAssetLabel,
@@ -352,6 +353,22 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 	{
 		capability: 'bibleAssets',
 		register(registry, ctx) {
+			registry.register('bibleAssets.setCostumeFacing', async (input) =>
+				ctx.runWrapped(async () => {
+					const project = await ctx.openProjectForWork(input.workId)
+					const result = await setCostumeFacing(project, input)
+					if (result.changed)
+						ctx.publishWorkEvent(input.workId, {
+							type: 'bible.changed',
+							payload: {
+								workId: input.workId,
+								volumeId: input.volumeId,
+								reason: 'asset',
+							},
+						})
+					return result
+				}),
+			)
 			registry.register('bibleAssets.list', async (input) =>
 				ctx.runWrapped(async () =>
 					listPage(ctx, await ctx.openProjectForWork(input.workId), input),

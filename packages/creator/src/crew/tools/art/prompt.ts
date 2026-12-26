@@ -1,4 +1,6 @@
 import type { Character } from '@novelive/format/model'
+import { getCostumeFacing } from '../../../domain/bible'
+import type { AssetRecord } from '../../../domain/project'
 import type { ArtPromptInput } from './types'
 
 const ART_FINISH_SENTENCE =
@@ -50,6 +52,35 @@ export function stripNegativePhrasingDetailed(text: string): {
 
 function stripNegativePhrasing(text: string): string {
 	return stripNegativePhrasingDetailed(text).text
+}
+
+export function buildPortraitNote(
+	character: Character,
+	asset: AssetRecord | undefined,
+	contentId = asset?.currentContent?.contentId,
+) {
+	if (
+		asset?.kind !== 'character' ||
+		asset.status !== 'drawn' ||
+		!contentId ||
+		asset.currentContent?.contentId !== contentId
+	)
+		return
+	const facing = getCostumeFacing(character, asset.assetId, contentId)
+	if (!facing) return
+	const direction = {
+		left: '朝画面左侧',
+		front: '面向观众',
+		right: '朝画面右侧',
+		unknown: '',
+	}[facing.direction]
+	const details = [
+		direction,
+		facing.asymmetric === true && '有左右不对称的细节，保持在原来一侧',
+		facing.asymmetric === false && '未见左右不对称的细节',
+	].filter(Boolean)
+	if (details.length)
+		return `现用立绘「${asset.assetId}」：${details.join('；')}。`
 }
 
 export function buildAppearanceLock(character: Character): string {
@@ -111,6 +142,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			input.references.findIndex(({ role }) => role === 'base') + firstReference
 		return [
 			`Edit Image ${base}. Change only this: ${input.change.trim()}`,
+			input.portraitNote,
 			...others,
 			input.references.some(({ role }) => role === 'identity') &&
 				'The design references only show how each person looks, for the change above; take nothing else from them.',
@@ -130,6 +162,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			.join('；')
 		return [
 			`Edit only the brows, eyes and mouth of Image ${firstReference}. Expression cue: ${cue}`,
+			input.portraitNote,
 			content,
 			ART_SPRITE_LIGHTING,
 			feedback,
@@ -197,7 +230,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 					(characters[0]?.stature ?? 1) < 0.5
 						? 'Center the whole body of this small character, from the top of the head to the feet or tail; nothing is cut by any edge.'
 						: 'Center the character from the top of the head to above the knees, with the legs cut by the bottom edge above the knees.'
-				} The face and eyes are turned to the viewer and the body at most slightly to one side, so the same picture works on either side of the stage. ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
+				} Follow explicit blocking, turns and gaze in the brief. Otherwise preserve the angle of the existing sprite or supplied composition. Only when neither specifies a view, use a front-facing or slight three-quarter view suitable for either side of the stage. Keep asymmetric details on their original side; never mirror the design. ${ART_SPRITE_MARGINS} Use a transparent background without a floor or shadow. Match semitransparent edges to adjacent clothing or skin.`
 			: input.kind === 'variant'
 				? `Keep everything else aligned to Image ${firstReference}: ${keep.join('；')}.`
 				: `Keep the subject in the central 4:3 safe area of the 16:9 canvas; extend only the surroundings to the left and right. The scene fills the canvas to every edge like a film frame; page borders, corner flowers, emblems and lettering on reference pages belong to the print layout and stay out.${input.kind === 'location' ? ' Show an empty scene without people.' : ''}`
@@ -219,6 +252,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			feedback,
 			characters.length ? undefined : input.characterDescriptionFallback,
 			...appearance,
+			input.portraitNote,
 			framing,
 		]
 			.filter(Boolean)

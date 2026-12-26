@@ -1064,6 +1064,7 @@ export class CrewWorkflowScheduler {
 				context: {
 					...baseToolCtx,
 					paintAssetId: input.paintAssetId,
+					portraitReview: input.portraitReview,
 					direction,
 					imageTurnSignal: () =>
 						runtime.registry.get(session.sessionId)?.imageTurn?.signal,

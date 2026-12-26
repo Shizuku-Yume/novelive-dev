@@ -45,8 +45,8 @@ export const screeningHandlerModule: CapabilityHandlerModule<CrewHandlerContext>
 			}
 			registry.register('screening.check', (input) =>
 				ctx.runWrapped(async () => {
-					const result = screenDraft(input)
 					const project = await ctx.openProjectForWork(input.workId)
+					const result = screenDraft(input, project)
 					const resolved = await target(project, input.workId).catch(
 						(error: unknown) => {
 							if (

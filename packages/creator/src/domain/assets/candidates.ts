@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { ContentRef } from '../../contract'
-import { assetResourceLockKey, type DomainProject } from '../project'
+import {
+	assetResourceLockKey,
+	type DomainProject,
+	privateSample,
+} from '../project'
 import { DomainAssetError } from './webp'
 
 const activeCandidateGroup = new AsyncLocalStorage<{
@@ -65,7 +69,6 @@ export interface AssetCandidateGroup {
 }
 
 // 每张样片配图有自己的候选组。采用之前整组只属于样片；空的正式组仍可接收新候选。
-const privateSample = `(state = 'pending' AND candidate_id GLOB 'sample-*')`
 const formalTarget = `NOT EXISTS (SELECT 1 FROM asset_candidate s
 	WHERE s.work_id=t.work_id AND s.group_id=t.group_id AND s.asset_id=t.asset_id AND ${privateSample})`
 
@@ -80,19 +83,6 @@ export function candidateGroupPage(
 		.prepare(`SELECT group_id FROM asset_candidate_target t
 		WHERE work_id=? AND asset_id=? AND group_id>? AND ${formalTarget} ORDER BY group_id LIMIT ?`)
 		.all(workId, assetId, cursor, limit)
-}
-
-export function pendingCandidateCount(
-	project: DomainProject,
-	workId: string,
-	assetId: string,
-) {
-	return Number(
-		project.database
-			.prepare(`SELECT count(*) n FROM asset_candidate c JOIN asset_candidate_target t USING(work_id,asset_id,group_id)
-		WHERE c.work_id=? AND c.asset_id=? AND t.decision='pending' AND c.state='pending' AND NOT ${privateSample}`)
-			.get(workId, assetId)?.n,
-	)
 }
 
 const candidateFields = `

@@ -33,6 +33,7 @@ export {
 export {
 	buildAppearanceLock,
 	buildColorLock,
+	buildPortraitNote,
 	compileArtPrompt,
 } from './prompt'
 export {

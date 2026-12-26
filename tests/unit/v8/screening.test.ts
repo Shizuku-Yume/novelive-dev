@@ -3,9 +3,21 @@ import { expect, it } from 'vitest'
 import type { CommandInput } from '../../../packages/creator/src/contract'
 import { repeatedPassages } from '../../../packages/creator/src/crew/tools/art/repeated-passages'
 import { screenDraft } from '../../../packages/creator/src/crew/tools/art/screening'
+import { saveCharacterOverride } from '../../../packages/creator/src/domain/bible'
+import {
+	encode,
+	readScene,
+} from '../../../packages/ui/src/features/script/document'
+import { swapEntrance } from '../../../packages/ui/src/features/script/screening-gaze'
 import { replayScenario } from '../../fixtures/crew-decisions'
 import { textSse } from '../../fixtures/kernel-sse'
-import { chapterId, picture, workId } from '../../fixtures/v8-k6'
+import {
+	chapterId,
+	picture,
+	upload,
+	volumeId,
+	workId,
+} from '../../fixtures/v8-k6'
 
 it('checks locally without a vision model, never reporting an unseen frame as reviewed', async () => {
 	await replayScenario(async (h) => {
@@ -115,6 +127,199 @@ function draft(...bodies: string[]): CommandInput<'screening.check'> {
 const first = `@bg hall/day none
 @show ada/coat/neutral center
 ada: 等天亮。 #0011`
+
+it('compares only verified two-way dialogue and changes just the two concrete entrances', async () => {
+	await replayScenario(async (h, project) => {
+		const ada = 'ada/coat/neutral',
+			bob = 'bob/coat/neutral',
+			smile = 'ada/coat/smile'
+		const entries: CommandInput<'screening.check'>['registry']['entries'] = []
+		for (const [id, color, direction] of [
+			[ada, 'red', 'left'],
+			[bob, 'blue', 'right'],
+			[smile, 'green', null],
+		] as const) {
+			const person = id.split('/')[0]
+			if (direction)
+				await saveCharacterOverride(
+					project,
+					{ workId, volumeId },
+					{
+						id: person,
+						name: person,
+						aliases: [],
+						status: 'confirmed',
+						firstSeenChapter: chapterId,
+					},
+				)
+			const type = direction ? 'character' : 'expression'
+			const {
+				currentContent: { contentId },
+			} = await upload(h, id, color, 0, type)
+			entries.push({
+				id,
+				path: `editor/${contentId}.webp`,
+				status: 'drawn',
+				type,
+				aliases: [],
+			})
+			if (direction)
+				await h.call('bibleAssets.setCostumeFacing', {
+					workId,
+					volumeId,
+					facing: { assetId: id, contentId, direction },
+				})
+		}
+		entries.push({
+			id: 'cg-dock',
+			type: 'cg',
+			path: 'editor/dock.webp',
+			status: 'drawn',
+			aliases: [],
+		})
+		const opening = `  @show ${bob}  right none 0\n@show ${ada} left`
+		const dialogue = `ada: 在吗？ #0001\n@face ada/smile\nbob: 在。 #0002`
+		const script = `${opening}\n${dialogue}`
+		function input(...body: string[]) {
+			const data = draft(...body)
+			data.workId = workId
+			data.chapterId = chapterId
+			data.speakerNames.bob = '鲍勃'
+			data.speakerNames.eve = '伊芙'
+			data.registry.entries = entries
+			return data
+		}
+		const check = async (...body: string[]) =>
+			(await h.call('screening.check', input(...body))).findings.find(
+				(f) => f.kind === 'gaze',
+			)
+		const clue = await check(script)
+		expect(clue).toMatchObject({
+			from: '0001',
+			through: '0002',
+			gaze: { left: 'ada', right: 'bob', swap: { left: ada, right: bob } },
+		})
+		if (!clue) throw new Error('Missing gaze exchange')
+		const source = input(script).scenes[0]
+		const scenes = [readScene({ ...source, sourceIds: ['p0001'] })]
+		const swapped = swapEntrance(scenes, clue)
+		if (!swapped) throw new Error('Missing swap')
+		expect(encode(scenes[0]).nvs).toBe(source.nvs)
+		expect(encode(swapped[0]).nvs).toBe(
+			source.nvs
+				.replace(`${bob}  right`, `${bob}  left`)
+				.replace(`${ada} left`, `${ada} right`),
+		)
+		expect((await check(script))?.key).toBe(clue.key)
+		expect(
+			await check(`${opening}\nada: 谁？ #0001\nada: 出来！ #0002`),
+		).toBeUndefined()
+		expect(await check(script.replace('bob:', 'bob (inner):'))).toBeUndefined()
+		expect(
+			await check(
+				script.replace(
+					`@show ${ada} left`,
+					`@show ${ada} center\n@move center right`,
+				),
+			),
+		).toBeUndefined()
+		expect(await check(`@cg cg-dock\n${script}`)).toBeUndefined()
+		expect(await check(script.replace('bob:', 'eve:'))).toBeUndefined()
+		expect(
+			await check(
+				script
+					.replace(`${bob}  right`, `${bob}  left`)
+					.replace(`${ada} left`, `${ada} right`),
+			),
+		).toBeUndefined()
+		const scoped = input(': 开门。 #0003', script)
+		scoped.sceneId = scoped.scenes[0].sceneId
+		expect(
+			(await h.call('screening.check', scoped)).findings.some(
+				(f) => f.kind === 'gaze',
+			),
+		).toBe(false)
+		scoped.sceneId = scoped.scenes[1].sceneId
+		expect(
+			(await h.call('screening.check', scoped)).findings.find(
+				(f) => f.kind === 'gaze',
+			)?.gaze?.swap,
+		).toEqual({ left: ada, right: bob })
+		const implicit = await check(
+			script.replace(
+				`@show ${bob}  right none 0\n@show ${ada} left`,
+				`@show ${ada} left\n@face ${bob}`,
+			),
+		)
+		expect(implicit?.gaze?.left).toBe('ada')
+		expect(implicit?.gaze?.swap).toBeUndefined()
+		const exits = `${script}\n@hide ada\n@hide bob`
+		const reenter = `@show ${ada} left\n@face ada/smile\n: 她笑了。 #0004`
+		expect(
+			(await check(`${exits}\n: 安静。 #0003\n${reenter}`))?.gaze?.swap,
+		).toEqual({ left: ada, right: bob })
+		for (const body of [
+			script.replace('right none', 'right fade'),
+			script.replace('@face', '@wait 1 #0004\n@face'),
+			script.replace('@face', '@zoom 1.1 left\n@face'),
+			`${script}\n@hide left\n: 安静。 #0003`,
+			`${exits}\n${reenter}`,
+			`${exits} fade 1\n: 安静。 #0003`,
+			`${script}\n@hide ada\n@hide bob\n: 安静。 #0003\n@face ada/smile\nada: 等等。 #0004`,
+		]) {
+			const complex = await check(body)
+			expect(complex?.gaze).toMatchObject({ left: 'ada', right: 'bob' })
+			expect(complex?.gaze?.swap).toBeUndefined()
+		}
+		const inherited = await check(`${opening}\n: 门开了。 #0003`, dialogue)
+		expect(inherited?.gaze?.left).toBe('ada')
+		expect(inherited?.gaze?.swap).toBeUndefined()
+		const changed = project.store.getAsset(workId, ada)
+		if (!changed?.currentContent) throw new Error('Missing portrait')
+		await h.call('bibleAssets.setCostumeFacing', {
+			workId,
+			volumeId,
+			facing: {
+				assetId: ada,
+				contentId: changed.currentContent.contentId,
+				direction: 'front',
+			},
+		})
+		expect(await check(script)).toBeUndefined()
+		await h.call('bibleAssets.setCostumeFacing', {
+			workId,
+			volumeId,
+			facing: {
+				assetId: ada,
+				contentId: changed.currentContent.contentId,
+				direction: 'left',
+			},
+		})
+		const redrawn = await upload(
+			h,
+			ada,
+			'purple',
+			changed.revision,
+			'character',
+		)
+		const plain = `${opening}\nada: 是你？ #0001\nbob: 是我。 #0002`
+		expect(await check(plain)).toBeUndefined()
+		await h.call('bibleAssets.setCostumeFacing', {
+			workId,
+			volumeId,
+			facing: {
+				assetId: ada,
+				contentId: redrawn.currentContent.contentId,
+				direction: 'left',
+			},
+		})
+		expect(await check(plain)).toBeUndefined()
+		entries[0].path = `editor/${redrawn.currentContent.contentId}.webp`
+		expect((await check(plain))?.gaze?.left).toBe('ada')
+		expect(await check(script)).toBeUndefined()
+		expect(h.requests).toEqual([])
+	})
+})
 
 function handoff(beats: number) {
 	const input = draft(

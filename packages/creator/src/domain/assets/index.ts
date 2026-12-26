@@ -15,7 +15,6 @@ export {
 	isFlagged,
 	listAssetCandidates,
 	offerRejectedCandidates,
-	pendingCandidateCount,
 	rejectAssetCandidate,
 	rejectCandidateByUser,
 	withAssetCandidateGroup,

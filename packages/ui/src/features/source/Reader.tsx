@@ -183,8 +183,10 @@ export function Reader({
 	}, [atWorkId, atChapterId, fail])
 	useEffect(() => {
 		if (!rows) return
-		const target = body.current?.querySelector('mark') ?? body.current
+		const mark = body.current?.querySelector<HTMLElement>('mark')
+		const target = mark ?? body.current
 		target?.scrollIntoView({ block: hits.length ? 'center' : 'start' })
+		mark?.focus({ preventScroll: true })
 	}, [rows, hits])
 	useEffect(() => {
 		const clear = (event: Event) => {
@@ -578,7 +580,7 @@ export function Reader({
 														{hit ? (
 															<>
 																{row.text.slice(0, hit.startOffset)}
-																<mark>
+																<mark tabIndex={-1}>
 																	{row.text.slice(
 																		hit.startOffset,
 																		hit.endOffset,
