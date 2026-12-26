@@ -2,7 +2,13 @@ import type { CommandOutput } from '@novelive/creator/contract'
 import { type Beat, compileScript } from '@novelive/format/script'
 import type { PlayerStage } from '@novelive/player/stage'
 import { ChevronRight, Pause, Play, RotateCcw } from 'lucide-react'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatErrorText, humanizeError } from '../../format/errors'
 import { Button, NextGlyph, StageSurface } from '../../kit'
@@ -17,9 +23,11 @@ import s from './Sample.module.css'
 export function SampleStage({
 	workId,
 	result,
+	children,
 }: {
 	workId: string
 	result: CommandOutput<'sample.run'>
+	children: ReactNode
 }) {
 	const { t } = useTranslation('create')
 	const host = useRef<HTMLDivElement>(null)
@@ -31,11 +39,14 @@ export function SampleStage({
 	const [issue, fail] = useState('')
 	const [round, replay] = useState(0)
 	const [settings, setSettings] = useState(defaultPlayerSettings)
+	const [settingsReady, setSettingsReady] = useState(false)
 	useEffect(() => {
 		let live = true
 		void window.novelive.call('config.get', {}).promise.then(
 			(config) => {
-				if (!live || 'configError' in config || !config.playerDefaults) return
+				if (!live) return
+				setSettingsReady(true)
+				if ('configError' in config || !config.playerDefaults) return
 				const { dialogueStyle, ...defaults } = config.playerDefaults
 				setSettings({
 					...defaultPlayerSettings,
@@ -45,7 +56,9 @@ export function SampleStage({
 				})
 			},
 			(error) => {
-				if (live) fail(formatErrorText(humanizeError(error)))
+				if (!live) return
+				setSettingsReady(true)
+				fail(formatErrorText(humanizeError(error)))
 			},
 		)
 		return () => {
@@ -53,9 +66,14 @@ export function SampleStage({
 		}
 	}, [])
 	useEffect(() => {
-		controls?.applySettings(settings)
-	}, [controls, settings])
-	const { playback, artworkPath } = result
+		if (settingsReady) controls?.applySettings(settings)
+		host.current?.style.setProperty(
+			'--player-font-size',
+			`max(var(--text-16), ${settings.fontSize / 14.4}cqw)`,
+		)
+	}, [controls, settings, settingsReady])
+	const { playback, artworkPath, art } = result
+	const illustrated = art?.targets.some((target) => target.status === 'ready')
 	const { registry, chapter, accent } = playback
 	useEffect(() => {
 		const surface = host.current
@@ -64,6 +82,9 @@ export function SampleStage({
 		const mounting = import('@novelive/player').then(({ mountPlayerStage }) =>
 			mountPlayerStage(surface, {
 				async resolveAsset(assetId) {
+					const target = art?.targets.find((item) => item.assetId === assetId)
+					if (target?.cachePath)
+						return window.novelive.resourceUrl(target.cachePath)
 					const asset = await window.novelive.call('production.resolveAsset', {
 						workId,
 						assetId,
@@ -90,7 +111,7 @@ export function SampleStage({
 				() => {},
 			)
 		}
-	}, [registry, workId, t])
+	}, [registry, workId, t, art])
 
 	// Each replay uses the stage's private progress, never a published chapter's save slots.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: round restarts the same checked script.
@@ -190,20 +211,25 @@ export function SampleStage({
 					accent ? ({ '--work-accent': accent } as CSSProperties) : undefined
 				}
 			>
-				{artworkPath ? (
-					<img
-						className={s.artwork}
-						src={window.novelive.resourceUrl(artworkPath)}
-						alt=""
-					/>
-				) : (
-					!ended && (
-						<div className={s.imprint} aria-hidden="true">
-							{chapter.title}
-						</div>
-					)
-				)}
-				<StageSurface ref={host} data-contained="" />
+				{!illustrated &&
+					(artworkPath ? (
+						<img
+							className={s.artwork}
+							src={window.novelive.resourceUrl(artworkPath)}
+							alt=""
+						/>
+					) : (
+						!ended && (
+							<div className={s.imprint} aria-hidden="true">
+								{chapter.title}
+							</div>
+						)
+					))}
+				<StageSurface
+					ref={host}
+					data-contained=""
+					data-character-lighting={settingsReady && settings.characterLighting}
+				/>
 				{ready && !ended && <NextGlyph host={host} />}
 				{ended && (
 					<div className={s.end} role="status">
@@ -212,31 +238,37 @@ export function SampleStage({
 				)}
 			</div>
 			{issue && <p role="alert">{issue}</p>}
-			<div className={s.transport}>
-				<Button
-					variant="ghost"
-					icon={RotateCcw}
-					disabled={!stage}
-					onClick={() => replay((n) => n + 1)}
-				>
-					{t('重新播放')}
-				</Button>
-				<Button
-					variant="ghost"
-					icon={auto ? Pause : Play}
-					disabled={!controls || ended}
-					onClick={() => setAuto(!auto)}
-				>
-					{auto ? t('暂停') : t('自动播放')}
-				</Button>
-				<Button
-					variant="ghost"
-					icon={ChevronRight}
-					disabled={!controls || ended}
-					onClick={() => controls?.advance(false)}
-				>
-					{t('下一句')}
-				</Button>
+			<div className={s.lineup}>
+				<div className={s.transport}>
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={RotateCcw}
+						disabled={!stage}
+						onClick={() => replay((n) => n + 1)}
+					>
+						{t('重新播放')}
+					</Button>
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={auto ? Pause : Play}
+						disabled={!controls || ended}
+						onClick={() => setAuto(!auto)}
+					>
+						{auto ? t('暂停') : t('自动播放')}
+					</Button>
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={ChevronRight}
+						disabled={!controls || ended}
+						onClick={() => controls?.advance(false)}
+					>
+						{t('下一句')}
+					</Button>
+				</div>
+				{children}
 			</div>
 		</>
 	)

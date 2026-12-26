@@ -71,7 +71,7 @@
 	position: relative;
 	align-self: center;
 	container-type: size;
-	width: var(--script-stage-w);
+	width: var(--sample-stage-w);
 	aspect-ratio: var(--scene-ratio);
 	overflow: hidden;
 	border-radius: var(--radius-media-hero);
@@ -120,8 +120,41 @@
 	background: var(--stage-scrim);
 }
 
-.transport {
-	justify-content: center;
+.preview {
+	gap: var(--space-3);
+	font-size: var(--text-13);
+}
+
+.transport,
+.targets,
+.target {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.targets {
+	flex-wrap: wrap;
+	gap: var(--space-3);
+	min-height: var(--control-h);
+}
+
+.target {
+	flex: 1 1 var(--tile-portrait-w);
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.name {
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--color-on-surface);
+}
+
+.model {
+	flex: 0 1 var(--tile-portrait-w);
 }
 
 @media (max-height: 850px) {

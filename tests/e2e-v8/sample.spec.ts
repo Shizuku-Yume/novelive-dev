@@ -1,13 +1,15 @@
 import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { expect, type Page, test } from '@playwright/test'
+import sharp from 'sharp'
 import { textSse } from '../fixtures/kernel-sse'
 import { type LibraryWindow, withLibrary } from './support/library-window'
+import { picture } from './support/pictures'
 import { callCreator } from './support/project'
-import { localCrew } from './support/studio'
+import { configureCrew, localCrew } from './support/studio'
 
 const story = `第一章 序曲
 
@@ -27,15 +29,274 @@ ${'那一晚，他写下了每一盏熄灭的灯。'.repeat(90)}`
 
 const button = (page: Page, name: string) =>
 	page.getByRole('button', { name, exact: true })
-async function chooseBook({ root, page, pick }: LibraryWindow) {
-	const path = join(root, '雨巷来信.txt')
-	await writeFile(path, story)
+async function chooseBook(
+	{ root, page, pick }: LibraryWindow,
+	format: 'txt' | 'md' = 'txt',
+) {
+	const path = join(root, `雨巷来信.${format}`)
+	await writeFile(
+		path,
+		format === 'txt'
+			? story
+			: `---\ntitle: 雨巷来信\n---\n${story
+					.replace(/^(第.章 .+)$/gm, '# $1')
+					.replaceAll('。\n', '。\n\n')
+					.replaceAll('”\n', '”\n\n')}`,
+	)
 	await button(page, '新建作品').first().click()
 	await pick([path], () => page.getByText('拖入原文，或点击选择文件').click())
 	await expect(page.getByRole('textbox', { name: '作品名称' })).toHaveValue(
 		'雨巷来信',
 	)
+	await pick([join(root, '作品')], () => button(page, '选择文件夹').click())
 	await expect(button(page, '先看样片')).toBeEnabled()
+}
+
+for (const format of ['txt', 'md'] as const) {
+	test(`样片 · ${format} 选段、确认配图、采用并带入正式制作`, async () => {
+		await withLibrary(async (ctx) => {
+			const { page, shot } = ctx
+			const release = Promise.withResolvers<void>()
+			const images: string[] = []
+			let turns = 0
+			const [background, portrait, second] = await Promise.all(
+				['harbor-pier', 'awu-standing', 'shenmo-standing'].map(
+					async (name, index) => {
+						const image = sharp(await picture(name))
+						// Simulate the provider's transparent PNG output, not a local background-removal job.
+						if (index)
+							image
+								.resize(708, 1280, {
+									fit: 'contain',
+									position: 'bottom',
+									background: '#00000000',
+								})
+								.extend({
+									top: 256,
+									bottom: 0,
+									left: 158,
+									right: 158,
+									background: '#00000000',
+								})
+						return (await image.png().toBuffer()).toString('base64')
+					},
+				),
+			)
+			const server = createServer(async (req, res) => {
+				const body = await text(req)
+				if (req.url?.includes('/images/')) {
+					const index = images.push(body)
+					if (index === 1) await release.promise
+					if (format === 'txt' && index === 2) {
+						res
+							.writeHead(429, { 'content-type': 'application/json' })
+							.end(JSON.stringify({ error: { message: 'rate limit' } }))
+						return
+					}
+					if (format === 'txt' && index === 3) {
+						res.destroy()
+						return
+					}
+					const png = index === 1 ? background : index === 3 ? second : portrait
+					res
+						.writeHead(200, { 'content-type': 'application/json' })
+						.end(JSON.stringify({ data: [{ b64_json: png }] }))
+					return
+				}
+				turns++
+				const notes = JSON.stringify(JSON.parse(body).messages[0]).includes(
+					'Writer notes',
+				)
+				const response = textSse(
+					notes
+						? '备料笔记：阿凛听见钟声。'
+						: [
+								'scene 雨巷',
+								'source p0002-p0003',
+								'',
+								'lin as 阿凛: 你听见钟声了吗？ #aaaa',
+								'mei as 梅: 听见了。 #bbbb',
+								': 雨里传来一声钟响。 #cccc',
+							].join('\n'),
+				)
+				res
+					.writeHead(200, { 'content-type': 'text/event-stream' })
+					.end(await response.text())
+			})
+			server.listen(0, '127.0.0.1')
+			await once(server, 'listening')
+			try {
+				const address = server.address()
+				if (!address || typeof address === 'string')
+					throw new Error('无法打开本地样片服务')
+				await configureCrew(page, `http://127.0.0.1:${address.port}`)
+				await chooseBook(ctx, format)
+				const click = (name: string) => button(page, name).click()
+				await click('先看样片')
+				const sample = page.getByTestId('sample-page')
+				const stage = sample.getByTestId('sample-stage')
+				const art = sample.getByTestId('sample-art')
+				const combo = (name: string) => sample.getByRole('combobox', { name })
+				await combo('章节').selectOption({ index: 1 })
+				await expect(sample.getByTestId('sample-source')).toContainText(
+					'门后的日历',
+				)
+				await combo('起始段落').selectOption('1')
+				await combo('结束段落').selectOption('2')
+				await click('生成样片')
+				await expect(stage.locator('.nl-player-name')).toHaveText('阿凛')
+				const { workId } = (await callCreator(page, 'library.list', {}))
+					.works[0]
+				const saved = () => callCreator(page, 'sample.open', { workId })
+				await click('重新选段')
+				await combo('结束段落').selectOption('1')
+				await click('回看样片')
+				await click('采用这版')
+				await expect(sample).toContainText('正式制作会参考')
+				const first = (await saved()).adopted
+				expect(first?.sourceIds).toEqual(['p0002', 'p0003'])
+				await click('配上画面')
+				await expect(art).toContainText('本地离线模型 / 离线画面')
+				const planned = await saved()
+				expect(planned.adopted).toEqual(first)
+				expect(planned.latest?.sampleId).not.toBe(first?.sampleId)
+				await expect(button(page, '新画 3 张')).toBeInViewport({ ratio: 1 })
+				await shot(`sample-${format}-planned`)
+				await click('新画 3 张')
+				const dialog = page.getByRole('dialog')
+				await expect(dialog).toContainText('请求图片 3 次')
+				await expect(dialog).toContainText('离线画面')
+				await shot(`sample-${format}-confirm`)
+				await click('取消')
+				expect(images).toEqual([])
+				await click('新画 3 张')
+				await click('确认绘制')
+				await expect(art).toContainText('绘制中')
+				await expect(button(page, '采用这版')).toBeDisabled()
+				await expect(button(page, '开始制作')).toBeDisabled()
+				await shot(`sample-${format}-drawing`)
+				if (format === 'txt') {
+					await art.getByRole('button', { name: '停止' }).click()
+					await expect(sample).toContainText('已停止发送')
+				}
+				release.resolve()
+				if (format === 'txt') {
+					await expect(art).toContainText('已画好')
+					expect(images).toHaveLength(1)
+					await click('开始制作')
+					await expect(dialog).toContainText('未采用的图片')
+					await click('取消')
+					await click('新画 2 张')
+					await expect(dialog).toContainText('直接使用：背景「雨巷」')
+					await click('取消')
+					await click('新画「阿凛」')
+					await expect(dialog).toContainText('请求图片 1 次')
+					await expect(dialog).toContainText('新画：人物「阿凛」')
+					await expect(dialog).not.toContainText('人物「梅」')
+					await click('确认绘制')
+					await expect(art).toContainText('未画成')
+					expect(images).toHaveLength(2)
+					await click('新画 1 张')
+					await expect(dialog).toContainText('新画：人物「梅」')
+					await click('确认绘制')
+					await expect(art).toContainText('结果待核实')
+					await expect(button(page, '重画「梅」')).toHaveCount(0)
+					await expect(stage.locator('.nl-player-name')).toHaveText('阿凛')
+					await shot('sample-txt-partial')
+					await click('采用这版')
+					await expect(button(page, '继续配图')).toBeEnabled()
+					const partial = await saved()
+					expect(partial.adopted?.sampleId).toBe(planned.latest?.sampleId)
+					await click('继续配图')
+					await click('重画「阿凛」')
+					await expect(dialog).toContainText('请求图片 1 次')
+					await expect(dialog).not.toContainText('人物「梅」')
+					expect(images).toHaveLength(3)
+					await click('确认绘制')
+				}
+				const count = format === 'txt' ? 2 : 3
+				await expect(button(page, '采用这版')).toBeEnabled()
+				expect(images).toHaveLength(format === 'txt' ? 4 : 3)
+				expect(
+					(await saved()).latest?.art?.targets.map((item) => item.status),
+				).toEqual(['ready', 'ready', format === 'txt' ? 'unknown' : 'ready'])
+				await expect(art.locator('img')).toHaveCount(count)
+				await expect(stage.locator('.nl-player-text')).toHaveAttribute(
+					'data-text-finished',
+					'true',
+				)
+				await expect(sample.getByRole('alert')).toHaveCount(0)
+				await shot(`sample-${format}-illustrated`)
+				if (format === 'txt') {
+					const supplemented = await saved()
+					await click('丢弃样片')
+					await click('丢弃')
+					await click('回看样片')
+					await expect(art).toContainText('待采用')
+					const reopened = await saved()
+					expect(reopened.latest?.sampleId).toBe(supplemented.adopted?.sampleId)
+					expect(reopened.latest?.art?.targets[1]).toMatchObject({
+						status: 'ready',
+						drawn: true,
+					})
+					await click('继续配图')
+					await expect(button(page, '采用这版')).toBeEnabled()
+					const fork = await saved()
+					expect(fork.adopted).toEqual(supplemented.adopted)
+					expect(fork.latest?.sampleId).not.toBe(fork.adopted?.sampleId)
+					expect(fork.latest?.art?.targets[1].cachePath).toBe(
+						supplemented.latest?.art?.targets[1].cachePath,
+					)
+					expect(images).toHaveLength(4)
+				}
+				const draft = (await saved()).latest
+				const ready =
+					draft?.art?.targets.filter((item) => item.status === 'ready') ?? []
+				expect(ready).toHaveLength(count)
+				await click('采用这版')
+				await expect(button(page, '开始制作')).toHaveClass(/primary/)
+				await expect(button(page, '开始制作')).toBeEnabled()
+				await sample.getByRole('button', { name: '书库', exact: true }).click()
+				await button(page, '雨巷来信').first().click()
+				await page.getByTestId('open-studio').click()
+				await click('先看样片')
+				await expect(art.getByText('可复用', { exact: true })).toHaveCount(
+					count,
+				)
+				await expect(
+					art.getByRole('button', { name: /新画|重画/ }),
+				).toHaveCount(0)
+				expect((await saved()).adopted?.sampleId).toBe(draft?.sampleId)
+				await shot(`sample-${format}-adopted`)
+				expect(turns).toBe(2)
+				expect(images).toHaveLength(format === 'txt' ? 4 : 3)
+				const crew = await localCrew(page)
+				try {
+					await click('开始制作')
+					await expect(page).toHaveURL(/#\/studio$/)
+					await callCreator(page, 'crew.stop', { workId })
+					for (const item of ready) {
+						const formal = await callCreator(page, 'production.resolveAsset', {
+							workId,
+							assetId: item.assetId,
+						})
+						expect(formal?.cachePath && basename(formal.cachePath)).toBe(
+							basename(item.cachePath ?? ''),
+						)
+					}
+					expect(
+						crew.requests.filter((request) => request.roleHint === 'image'),
+					).toEqual([])
+				} finally {
+					await crew.close()
+				}
+			} finally {
+				release.resolve()
+				server.closeAllConnections()
+				await server[Symbol.asyncDispose]()
+			}
+		})
+	})
 }
 
 test('样片 · 仍能直接导入并开始制作', async () => {

@@ -1,4 +1,8 @@
-import { type CommandOutput, commandError } from '@novelive/creator/contract'
+import {
+	type CommandInput,
+	type CommandOutput,
+	commandError,
+} from '@novelive/creator/contract'
 import { Check, Clapperboard, Play, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +16,7 @@ import {
 	Button,
 	Card,
 	ConfirmDialog,
+	IconButton,
 	LoadingState,
 	ReadingColumn,
 	ScrollArea,
@@ -21,6 +26,7 @@ import {
 import type { LibrarySelection } from '../library'
 import { importedWork } from './api'
 import s from './Sample.module.css'
+import { SampleArt } from './SampleArt'
 import { SampleStage } from './SampleStage'
 
 export const sampleReturnKey = 'novelive.create.sampleReturn'
@@ -77,11 +83,15 @@ export function Sample({
 	const [choice, choose] = useState<Choice>({ first: -1, last: -1 })
 	const [playing, play] = useState(false)
 	const [busy, setBusy] = useState<
-		'loading' | 'writing' | 'saving' | 'starting'
+		'loading' | 'writing' | 'saving' | 'starting' | 'drawing'
 	>()
 	const [issue, fail] = useState('')
 	const [cancelled, setCancelled] = useState(false)
-	const [discarding, setDiscarding] = useState(false)
+	const [confirm, setConfirm] = useState<'discard' | 'start' | 'run'>()
+	const [stopped, setStopped] = useState(false)
+	const [pendingArt, setPendingArt] = useState(false)
+	const [progress, setProgress] = useState<CommandOutput<'sample.run'>['art']>()
+	const dispatch = useRef<(() => void) | undefined>(undefined)
 	const cancel = useRef<(() => void) | undefined>(undefined)
 	const active = useRef(false)
 	const [query] = useSearchParams()
@@ -89,6 +99,7 @@ export function Sample({
 		chapterId?: string
 		pick?: boolean
 		selected?: Choice
+		notice?: string
 	}>(() => {
 		const chapterId = query.get('chapter')
 		if (!chapterId) return {}
@@ -127,7 +138,8 @@ export function Sample({
 	useEffect(() => {
 		let live = true
 		setBusy('loading')
-		fail('')
+		fail(request.notice ?? '')
+		setProgress(undefined)
 		setCancelled(false)
 		const { chapterId, pick, selected } = request
 		void window.novelive
@@ -147,6 +159,10 @@ export function Sample({
 									.join(' / '),
 					)
 					setSource(data)
+					if (!chapterId || (data.latest && !data.latest.adopted))
+						setPendingArt(
+							!!data.latest?.art?.targets.some((item) => item.drawn),
+						)
 					if (selected && ends(data, selected.first).includes(selected.last))
 						choose(selected)
 					else
@@ -182,6 +198,47 @@ export function Sample({
 	}
 	const latest = source?.latest
 	const current = playing ? latest : undefined
+	const drawing =
+		busy === 'drawing' ||
+		!!current?.art?.targets.some((item) => item.status === 'drawing')
+	const art = drawing && progress ? progress : current?.art
+	const locked = !!busy || drawing
+	const chapterId = source?.chapterId
+	const sampleId = current?.sampleId
+	// Poll only the strip during a batch. Replacing playback on every tick would restart the dialogue.
+	useEffect(() => {
+		if (!drawing || !sampleId || busy === 'loading') return
+		let live = true
+		let timer: number
+		const poll = async () => {
+			try {
+				const data = await window.novelive.call('sample.open', {
+					workId,
+					chapterId,
+				}).promise
+				if (!live || (busy === 'drawing' && !dispatch.current)) return
+				const next = data.latest?.art
+				if (
+					busy !== 'drawing' &&
+					!next?.targets.some((item) => item.status === 'drawing')
+				) {
+					setProgress(undefined)
+					setSource(data)
+					setPendingArt(!!next?.targets.some((item) => item.drawn))
+					return
+				}
+				if (data.latest?.sampleId === sampleId) setProgress(next)
+				timer = window.setTimeout(poll, 1200)
+			} catch (error) {
+				if (live) fail(formatErrorText(humanizeError(error)))
+			}
+		}
+		timer = window.setTimeout(poll, 800)
+		return () => {
+			live = false
+			clearTimeout(timer)
+		}
+	}, [workId, chapterId, sampleId, drawing, busy])
 	const { first, last } = choice
 	const selection =
 		first < 0 ? [] : (source?.paragraphs.slice(first, last + 1) ?? [])
@@ -192,11 +249,27 @@ export function Sample({
 	const reference = source?.chapters.find(
 		(ch) => ch.chapterId === adopted?.chapterId,
 	)
-	const act = async (action: 'run' | 'adopt' | 'discard' | 'start') => {
-		if (busy || !source) return
+	const act = async (
+		action:
+			| 'run'
+			| 'adopt'
+			| 'discard'
+			| 'start'
+			| 'plan'
+			| CommandInput<'sample.drawArt'>,
+	) => {
+		if (locked || !source || dispatch.current) return
+		const drawingOrder = typeof action !== 'string'
 		setBusy(
-			action === 'run' ? 'writing' : action === 'start' ? 'starting' : 'saving',
+			drawingOrder
+				? 'drawing'
+				: action === 'run'
+					? 'writing'
+					: action === 'start'
+						? 'starting'
+						: 'saving',
 		)
+		setStopped(false)
 		fail('')
 		setCancelled(false)
 		const { chapterId, revision } = source
@@ -223,16 +296,26 @@ export function Sample({
 				cancel.current = () => run.cancel()
 				const result = await run.promise
 				setSource({ ...source, latest: result })
+				setPendingArt(false)
 				play(true)
 			} else if (latest) {
 				const input = { workId, chapterId, sampleId: latest.sampleId }
-				if (action === 'adopt') {
-					await window.novelive.call('sample.adopt', input).promise
-					setSource({
-						...source,
-						latest: { ...latest, adopted: true },
-						adopted: { ...input, sourceIds: latest.sourceIds },
-					})
+				if (drawingOrder || action === 'plan') {
+					const call = drawingOrder
+						? window.novelive.call('sample.drawArt', action)
+						: window.novelive.call('sample.planArt', input)
+					// Unlike the writer, an accepted image request must survive navigation.
+					if (drawingOrder) dispatch.current = () => call.cancel()
+					const result = await call.promise
+					setSource({ ...source, latest: result })
+					setPendingArt(!!result.art?.targets.some((item) => item.drawn))
+				} else if (action === 'adopt') {
+					await window.novelive.call('sample.adopt', {
+						...input,
+						artRevision: latest.art?.revision,
+					}).promise
+					setPendingArt(false)
+					open({})
 				} else {
 					await window.novelive.call('sample.discard', input).promise
 					setSource(undefined)
@@ -240,10 +323,19 @@ export function Sample({
 				}
 			}
 		} catch (error) {
-			if (commandError.check(error) && error.code === 'cancelled')
-				setCancelled(true)
+			const code = commandError.check(error) ? error.code : undefined
+			if (drawingOrder || code === 'proposal_conflict') {
+				open({
+					notice:
+						code === 'cancelled'
+							? undefined
+							: formatErrorText(humanizeError(error)),
+				})
+			} else if (code === 'cancelled') setCancelled(true)
 			else fail(formatErrorText(humanizeError(error)))
 		} finally {
+			dispatch.current = undefined
+			setProgress(undefined)
 			cancel.current = undefined
 			setBusy(undefined)
 		}
@@ -260,15 +352,18 @@ export function Sample({
 						icon={Play}
 						variant={current?.adopted ? 'primary' : 'secondary'}
 						loading={busy === 'starting'}
-						disabled={!!busy}
-						onClick={() => act('start')}
+						disabled={locked}
+						onClick={() => (pendingArt ? setConfirm('start') : act('start'))}
 					>
 						{t('开始制作')}
 					</Button>
 				)
 			}
 		>
-			<ReadingColumn width={880} className={s.column}>
+			<ReadingColumn
+				width={current ? 'board' : 880}
+				className={current ? `${s.column} ${s.preview}` : s.column}
+			>
 				{issue && (
 					<div role="alert" className={s.lineup}>
 						<span>{issue}</span>
@@ -306,59 +401,78 @@ export function Sample({
 						</div>
 						{current ? (
 							<>
-								<SampleStage workId={workId} result={current} />
-								<div className={s.lineup}>
-									<span>
-										{t('本次试写：输入 {{input}} · 输出 {{output}} Token', {
-											input: current.usage.inputTokens,
-											output: current.usage.outputTokens,
-										})}
-									</span>
-									<Button disabled={!!busy} onClick={() => play(false)}>
+								<SampleStage
+									key={`${current.sampleId}:${current.adopted}:${current.art?.revision ?? ''}`}
+									workId={workId}
+									result={current}
+								>
+									<Button
+										size="sm"
+										disabled={locked}
+										onClick={() => play(false)}
+									>
 										{t('重新选段')}
 									</Button>
-									<Button
-										variant="ghost"
+									<IconButton
+										size="sm"
 										icon={Trash2}
-										disabled={!!busy}
-										onClick={() => setDiscarding(true)}
-									>
-										{t('丢弃样片')}
-									</Button>
+										label={t('丢弃样片')}
+										disabled={locked}
+										onClick={() => setConfirm('discard')}
+									/>
+									{(!art ||
+										(current.adopted &&
+											art.targets.some(
+												(item) =>
+													item.drawn ||
+													(item.status !== 'ready' &&
+														item.status !== 'unknown'),
+											))) && (
+										<Button
+											size="sm"
+											disabled={locked}
+											onClick={() => act('plan')}
+										>
+											{art ? t('继续配图') : t('配上画面')}
+										</Button>
+									)}
 									{!current.adopted && (
 										<Button
 											variant="primary"
 											icon={Check}
-											disabled={!!busy}
+											disabled={locked}
 											onClick={() => act('adopt')}
 										>
 											{t('采用这版')}
 										</Button>
 									)}
-								</div>
-								{!current.adopted && (
-									<p>
-										{t('采用后，编剧会在正式制作时参考这几段，台词可能调整。')}
+								</SampleStage>
+								{art && (
+									<SampleArt
+										workId={workId}
+										chapterId={source.chapterId}
+										sampleId={current.sampleId}
+										art={art}
+										adopted={current.adopted}
+										busy={locked}
+										drawing={drawing}
+										settings={settings}
+										draw={act}
+										stop={
+											busy === 'drawing' && !stopped
+												? () => {
+														setStopped(true)
+														dispatch.current?.()
+													}
+												: undefined
+										}
+									/>
+								)}
+								{stopped && (
+									<p role="status">
+										{t('已停止发送。已发出的请求仍会收图，也可能计费。')}
 									</p>
 								)}
-								<ConfirmDialog
-									open={discarding}
-									danger
-									title={t('丢弃样片')}
-									confirmLabel={t('丢弃')}
-									message={
-										current.adopted
-											? t(
-													'正式制作将不再参考这几段。重新生成样片会再次使用模型额度。',
-												)
-											: t('重新生成样片会再次使用模型额度。')
-									}
-									onCancel={() => setDiscarding(false)}
-									onConfirm={() => {
-										setDiscarding(false)
-										void act('discard')
-									}}
-								/>
 							</>
 						) : (
 							<>
@@ -431,6 +545,7 @@ export function Sample({
 										'只用选中的原文试写。预计请求文字模型 {{turns}} 次（备料、写稿），图片 {{images}} 次。提示词和回复也计入用量，费用以供应商为准。',
 										{ turns: source.textTurns, images: source.imageRequests },
 									)}
+									{t('试写后可再决定是否配图。')}
 								</p>
 								{cancelled && <p role="status">{t('已取消')}</p>}
 								<div className={s.lineup}>
@@ -464,7 +579,9 @@ export function Sample({
 											variant="primary"
 											icon={Clapperboard}
 											disabled={!!busy || !selection.length}
-											onClick={() => act('run')}
+											onClick={() =>
+												pendingArt ? setConfirm('run') : act('run')
+											}
 										>
 											{t('生成样片')}
 										</Button>
@@ -480,18 +597,71 @@ export function Sample({
 								</div>
 							</>
 						)}
-						{adopted && (
-							<p role="status">
-								{t(
-									'正式制作会参考《{{chapter}}》已采用的 {{paragraphs}} 段。',
-									{
-										chapter: reference?.title,
-										paragraphs: adopted.sourceIds.length,
-									},
-								)}
-							</p>
+						<p role={adopted ? 'status' : undefined}>
+							{current && (
+								<>
+									{t('本次试写：输入 {{input}} · 输出 {{output}} Token', {
+										input: current.usage.inputTokens,
+										output: current.usage.outputTokens,
+									})}{' '}
+									·{' '}
+								</>
+							)}
+							{current &&
+								!current.adopted &&
+								(art
+									? t('采用时带入台词参考和 {{images}} 张可用图片。', {
+											images: art.targets.filter(
+												(item) => item.status === 'ready',
+											).length,
+										})
+									: t('采用后，编剧会在正式制作时参考这几段，台词可能调整。'))}
+							{adopted &&
+								(current && !current.adopted
+									? t('此前已采用《{{chapter}}》的 {{paragraphs}} 段。', {
+											chapter: reference?.title,
+											paragraphs: adopted.sourceIds.length,
+										})
+									: t(
+											'正式制作会参考《{{chapter}}》已采用的 {{paragraphs}} 段。',
+											{
+												chapter: reference?.title,
+												paragraphs: adopted.sourceIds.length,
+											},
+										))}
+							{t('正式制作会另行使用模型额度。')}
+						</p>
+						{confirm && (
+							<ConfirmDialog
+								open
+								danger={confirm === 'discard'}
+								title={
+									confirm === 'discard'
+										? t('丢弃样片')
+										: confirm === 'run'
+											? t('生成样片')
+											: t('开始制作')
+								}
+								confirmLabel={confirm === 'discard' ? t('丢弃') : t('继续')}
+								message={
+									<>
+										{confirm === 'discard' &&
+											(current?.adopted
+												? t(
+														'正式制作将不再参考这几段。重新生成样片会再次使用模型额度。',
+													)
+												: t('重新生成样片会再次使用模型额度。'))}
+										{pendingArt &&
+											t('未采用的图片不会带入正式制作，之后可能需要重新绘制。')}
+									</>
+								}
+								onCancel={() => setConfirm(undefined)}
+								onConfirm={() => {
+									setConfirm(undefined)
+									void act(confirm)
+								}}
+							/>
 						)}
-						<p>{t('正式制作会另行使用模型额度。')}</p>
 					</>
 				)}
 			</ReadingColumn>
