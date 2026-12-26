@@ -427,9 +427,10 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 				const activeRoute = panel.locator('button[aria-current="true"]')
 				await expect(activeRoute).toContainText('今天来不及赴约')
 				const parentLabel = (await activeRoute.textContent())?.split(' · ')[0]
+				if (!parentLabel) throw new Error('未显示当前路线')
 				await panel.getByText('现状', { exact: true }).click()
 				await panel.getByRole('button', { name: /今天来不及赴约/ }).click()
-				await panel.getByRole('button', { name: '换一句说' }).click()
+				await panel.getByRole('button', { name: '另走一条，换一句说' }).click()
 				await expect(line).toContainText('明早在楼下碰头。')
 				const [grandchild] = await exit()
 				expect(grandchild.from?.runId).toBe(runs[0].runId)
@@ -445,6 +446,54 @@ test('走进故事：跨章履约，工程与安装包都保留断线前的私�
 				if (version === undefined) await shot('story-branch-tree', panel)
 				expect(await load(runs[0].runId)).toEqual(branch)
 				await expect(panel).not.toContainText(secret)
+				const savedGrandchild = await load(grandchild.runId)
+				// 连续两条非当前路线：焦点不能穿过确认框，转到下一条的删除按钮。
+				const firstDrop = panel
+					.getByRole('button', { name: '删除这条线' })
+					.first()
+				await firstDrop.focus()
+				await page.keyboard.press('Enter')
+				const firstDialog = page.getByRole('dialog', { name: /^删除路线 / })
+				await expect(
+					firstDialog.getByRole('button', { name: '取消' }),
+				).toBeFocused()
+				const prompt = await firstDialog.getByRole('heading').textContent()
+				await page.keyboard.press('Tab')
+				await page.keyboard.press('Tab')
+				await expect(
+					firstDialog.getByRole('button', { name: '关闭' }),
+				).toBeFocused()
+				await expect(firstDialog.getByRole('heading')).toHaveText(prompt ?? '')
+				await page.keyboard.press('Enter')
+				await expect(firstDialog).toBeHidden()
+				await expect(firstDrop).toBeFocused()
+				expect(await load(old.runId)).toEqual(opened)
+				const parentRow = panel.getByRole('listitem').filter({
+					has: page.getByText(parentLabel, { exact: true }),
+				})
+				const drop = parentRow.getByRole('button', { name: '删除这条线' })
+				const confirm = page.getByRole('dialog', {
+					name: `删除${parentLabel}？`,
+				})
+				await parentRow.hover()
+				await drop.click()
+				await expect(confirm).toContainText('删除后无法恢复。其他路线会保留。')
+				await confirm.getByRole('button', { name: '取消' }).click()
+				await expect(confirm).toBeHidden()
+				expect(await load(runs[0].runId)).toEqual(branch)
+				await parentRow.hover()
+				await drop.click()
+				await confirm.getByRole('button', { name: '删除这条线' }).click()
+				await expect(confirm).toBeHidden()
+				await expect(parentRow).toHaveCount(0)
+				await expect(activeRoute).toContainText('原路线已删除')
+				expect(
+					(await callCreator(page, 'story.runs', target)).runs.map(
+						(run) => run.runId,
+					),
+				).toEqual([grandchild.runId, old.runId])
+				expect(await load(grandchild.runId)).toEqual(savedGrandchild)
+				expect(await load(old.runId)).toEqual(opened)
 				await panel.getByRole('button', { name: /这条线已结束/ }).click()
 				await expect(line).toContainText('下一班船靠岸了。')
 				await expect(finished).toBeVisible()

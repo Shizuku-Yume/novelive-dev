@@ -858,10 +858,18 @@
 	position: relative;
 }
 
-.runs li[data-child="true"] {
+.runs li:not([data-depth="0"]) {
 	margin-inline-start: var(--space-3);
 	border-inline-start: 1px solid var(--hairline-strong);
 	padding-inline-start: var(--space-1);
+}
+
+.runs li[data-depth="2"] {
+	margin-inline-start: var(--space-5);
+}
+
+.runs li[data-depth="3"] {
+	margin-inline-start: calc(3 * var(--space-3));
 }
 
 .drop.drop {

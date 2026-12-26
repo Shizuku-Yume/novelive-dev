@@ -1,4 +1,7 @@
 {
+	"删除后无法恢复。其他路线会保留。": "This can’t be undone. Other routes will be kept.",
+	"删除路线 {{number}}？": "Delete route {{number}}?",
+	"另走一条，换一句说": "Branch and say something else",
 	"从开头分出": "From the beginning",
 	"从路线 {{number}} 分出": "Branched from route {{number}}",
 	"从这句之后另走": "Branch after this line",
@@ -10,7 +13,6 @@
 	"当前路线": "Current route",
 	"心声": "Thought",
 	"我的选择": "My choices",
-	"换一句说": "Say something else",
 	"未履约": "Not kept",
 	"现状": "Status",
 	"私下": "Private",

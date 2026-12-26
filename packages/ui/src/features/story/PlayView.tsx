@@ -692,7 +692,7 @@ export function PlayView({
 						play.back(index)
 						refresh()
 					}}
-					onRemove={(runId) => void api.remove(work, runId).then(onRuns, fail)}
+					onRemove={(runId) => api.remove(work, runId).then(onRuns, fail)}
 					onNextChapter={() => {
 						openPanel(false)
 						play.enterNextChapter()

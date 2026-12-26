@@ -23,16 +23,22 @@ export function routeTree(runs: StoryRunHead[]) {
 			else children.set(parent, [run])
 		}
 	}
-	const rows: { run: StoryRunHead; label: string; parent?: string }[] = []
-	function visit(run: StoryRunHead, parent?: string) {
+	const rows: {
+		run: StoryRunHead
+		label: string
+		depth: number
+		parent?: string
+	}[] = []
+	function visit(run: StoryRunHead, depth: number, parent?: string) {
 		// 列表按最近游玩排序；短号只取决于存档身份，不随新增、换线或删除而改变。
 		const label = Number.parseInt(run.runId.slice(0, 8), 16)
 			.toString(36)
 			.toUpperCase()
-		rows.push({ run, label, parent })
-		for (const child of children.get(run.runId) ?? []) visit(child, label)
+		rows.push({ run, label, depth, parent })
+		for (const child of children.get(run.runId) ?? [])
+			visit(child, depth + 1, label)
 	}
-	for (const run of roots) visit(run)
+	for (const run of roots) visit(run, 0)
 	return rows
 }
 

@@ -1,11 +1,12 @@
 import type { StoryRunHead, StoryWorld } from '@novelive/creator/contract'
 import { Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
 	Drawer,
 	IconButton,
+	Modal,
 	ProgressMeter,
 	SegmentedTabs,
 	ZoomTile,
@@ -70,17 +71,58 @@ export function Panel({
 	pictureOf: (id: string) => StoryWorld['assets'][number] | undefined
 	onBack: (index: number) => void
 	onSwitch: (runId: string) => void
-	onRemove: (runId: string) => void
+	onRemove: (runId: string) => Promise<void>
 	onNextChapter: () => void
 }) {
-	const { t } = useTranslation('story')
+	const { t, i18n } = useTranslation('story')
 	const [tab, setTab] = useState<Tab>('log')
+	const [deletion, setDeletion] = useState<{
+		runId: string
+		label: string
+		trigger: HTMLButtonElement
+	}>()
+	const cancel = useRef<HTMLButtonElement>(null)
+	const activeRoute = useRef<HTMLButtonElement>(null)
+	const [removing, setRemoving] = useState(false)
 	const [selecting, select] = useState(false)
 	const viewport = useRef<HTMLDivElement>(null)
 	const [picked, pick] = useState<number>()
 	const selected = useRef<HTMLButtonElement>(null)
 	const { beats, divergedAt, memo, from } = play.run.state
 	const me = play.run.role.characterId
+	useLayoutEffect(() => {
+		if (!deletion) return
+		const { trigger } = deletion
+		const drawer = trigger.closest<HTMLElement>('[role="dialog"]')
+		const dialog = cancel.current?.closest<HTMLElement>('[role="dialog"]')
+		if (!drawer || !dialog) return
+		drawer.inert = true
+		dialog.inert = false
+		cancel.current?.focus()
+		const keepFocus = (event: KeyboardEvent) => {
+			if (event.key !== 'Tab') return
+			const controls =
+				dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+			const first = controls[0]
+			const last = controls[controls.length - 1]
+			if (
+				!first ||
+				document.activeElement === (event.shiftKey ? first : last)
+			) {
+				event.preventDefault()
+				if (first) (event.shiftKey ? last : first).focus()
+			}
+		}
+		window.addEventListener('keydown', keepFocus)
+		return () => {
+			window.removeEventListener('keydown', keepFocus)
+			// 退场期间弹窗仍在 DOM 中，不能再次提交。
+			dialog.inert = true
+			drawer.inert = false
+			const target = trigger.isConnected ? trigger : activeRoute.current
+			target?.focus({ preventScroll: true })
+		}
+	}, [deletion])
 	useEffect(() => {
 		if (!open) {
 			select(false)
@@ -116,7 +158,9 @@ export function Panel({
 		<Drawer
 			open={open}
 			title={t('回看与现状')}
-			onClose={onClose}
+			onClose={() => {
+				if (!deletion) onClose()
+			}}
 			viewportRef={viewport}
 			testId="story-panel"
 			footer={
@@ -176,7 +220,7 @@ export function Panel({
 							{picked === i && (
 								<div className={s.rewind}>
 									<Button size="sm" onClick={() => onBack(i)}>
-										{beat.me ? t('换一句说') : t('从这句之后另走')}
+										{beat.me ? t('另走一条，换一句说') : t('从这句之后另走')}
 									</Button>
 								</div>
 							)}
@@ -258,11 +302,12 @@ export function Panel({
 			)}
 			{tab === 'runs' && (
 				<ul className={s.runs}>
-					{routeTree(runs).map(({ run, label, parent }) => (
-						<li key={run.runId} data-child={!!parent}>
+					{routeTree(runs).map(({ run, label, parent, depth }) => (
+						<li key={run.runId} data-depth={Math.min(depth, 3)}>
 							<Button
 								variant="unstyled"
 								className={s.entry}
+								ref={run.runId === play.run.runId ? activeRoute : undefined}
 								aria-current={run.runId === play.run.runId || undefined}
 								onClick={() => onSwitch(run.runId)}
 							>
@@ -292,7 +337,7 @@ export function Panel({
 										play.publicText(run.role.name),
 										run.runId === play.run.runId
 											? play.publicText(run.last)
-											: new Date(run.updatedAt).toLocaleString(),
+											: new Date(run.updatedAt).toLocaleString(i18n.language),
 									]
 										.filter(Boolean)
 										.join(' · ')}
@@ -304,13 +349,53 @@ export function Panel({
 									icon={Trash2}
 									size="sm"
 									label={t('删除这条线')}
-									onClick={() => onRemove(run.runId)}
+									onClick={(event) =>
+										setDeletion({
+											runId: run.runId,
+											label,
+											trigger: event.currentTarget,
+										})
+									}
 								/>
 							)}
 						</li>
 					))}
 				</ul>
 			)}
+			<Modal
+				open={!!deletion}
+				size="confirm"
+				title={t('删除路线 {{number}}？', { number: deletion?.label })}
+				closeDisabled={removing}
+				onClose={() => setDeletion(undefined)}
+				footer={
+					<>
+						<Button
+							ref={cancel}
+							variant="ghost"
+							disabled={removing}
+							onClick={() => setDeletion(undefined)}
+						>
+							{t('取消')}
+						</Button>
+						<Button
+							variant="danger"
+							loading={removing}
+							onClick={async () => {
+								if (!deletion) return
+								setRemoving(true)
+								await onRemove(deletion.runId)
+								setRemoving(false)
+								setDeletion(undefined)
+							}}
+						>
+							{t('删除这条线')}
+						</Button>
+					</>
+				}
+			>
+				<p>{t('删除后无法恢复。其他路线会保留。')}</p>
+			</Modal>
 		</Drawer>
 	)
 }

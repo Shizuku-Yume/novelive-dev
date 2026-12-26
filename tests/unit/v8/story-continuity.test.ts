@@ -133,7 +133,7 @@ describe('每条走法只记亲历过的变化', () => {
 			const reopened = new StoryShelf(root, 'port')
 			expect((await readRun(reopened, child.runId)).state).toEqual(child.state)
 			expect(routeTree(await listRuns(reopened))).toEqual([
-				{ run: heads[0], label: childLabel, parent: undefined },
+				{ run: heads[0], label: childLabel, depth: 0, parent: undefined },
 			])
 		} finally {
 			await rm(root, { recursive: true, force: true })
@@ -188,12 +188,13 @@ describe('每条走法只记亲历过的变化', () => {
 		const sibling = { ...b, runId: 'eee00000-0000-4000-8000-000000000000' }
 		const expanded = routeTree([sibling, c, d, b, a])
 		expect(expanded.map((row) => row.run)).toEqual([d, a, sibling, b, c])
+		expect(expanded.map((row) => row.depth)).toEqual([0, 0, 1, 1, 2])
 		expect(expanded[0].parent).toBeUndefined()
 		expect(expanded[2].parent).toBe(original.label)
 		expect(expanded[2].label).not.toBe(branch.label)
 		expect(expanded.slice(3)).toEqual([branch, nested])
 		expect(routeTree([c, a])).toEqual([
-			{ ...nested, parent: undefined },
+			{ ...nested, depth: 0, parent: undefined },
 			original,
 		])
 	})
