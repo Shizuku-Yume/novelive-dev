@@ -186,16 +186,25 @@ export function mergeDraftScenes(
 	held: readonly string[],
 	scenes: readonly string[],
 	paragraphIds: readonly string[],
-): string[] {
+): string[] | undefined {
 	const range = (scene: string) => ({
 		scene,
 		...sceneRange(scene, paragraphIds),
 	})
-	const next = scenes.map(range)
-	if (next.some((row) => row.from < 0 || row.to < row.from)) return [...scenes]
-	const kept = held
-		.map(range)
-		.filter((old) => !next.some((n) => old.from <= n.to && n.from <= old.to))
+	const next = scenes.map(range).sort((a, b) => a.from - b.from)
+	if (next.some((row) => row.from < 0 || row.to < row.from)) return
+	const kept = []
+	for (const old of held.map(range)) {
+		// 补交可能仍用对齐前的段号。不能拿一小段覆盖整场，也不能把它追加到场尾。
+		let cursor = old.from
+		for (const row of next) {
+			if (row.to < cursor || row.from > old.to) continue
+			if (row.from > cursor) return
+			cursor = row.to + 1
+		}
+		if (cursor === old.from) kept.push(old)
+		else if (cursor <= old.to) return
+	}
 	return [...kept, ...next]
 		.sort((a, b) => a.from - b.from)
 		.map((row) => row.scene)
@@ -307,6 +316,144 @@ export function alignDraftSources(
 			),
 		),
 	}
+}
+
+/** 只用本章唯一的整段原文作锚点。说话人可能被改错，不能把人名算进正文。 */
+function paragraphAnchors(texts: readonly string[]) {
+	const index = new Map<string, number>()
+	for (const [i, text] of texts.entries()) {
+		const key = lettersOf(text)
+		if (key.length >= 6) index.set(key, index.has(key) ? -1 : i)
+	}
+	return (lines: readonly ScriptLine[]) => {
+		const anchors = new Set<number>()
+		for (const line of lines) {
+			if (line.type !== 'text') continue
+			let body = ''
+			for (const part of line.content)
+				if (part.type === 'text') body += part.text
+			const at = index.get(lettersOf(body))
+			if (at !== undefined && at >= 0) anchors.add(at)
+		}
+		return anchors
+	}
+}
+
+/** 用两场正文中同序出现的原文锚点核对重演，不以可修改的 source 分界判断。 */
+function checkDraftOverlap(
+	scenes: readonly string[],
+	ids: readonly string[],
+	anchors: readonly Set<number>[],
+	failing: Set<number>,
+	errors: string[],
+	reply: string,
+	confirmed: Map<string, string>,
+) {
+	const ranges = scenes.map((scene) => sceneRange(scene, ids))
+	const repairs = new Map<number, number>()
+	const played = new Map<number, { scene: number; position: number }[]>()
+	// 落笔只交纯文本。确认单独写在首个 scene 前，随会话保存，不进入剧本。
+	const preamble = reply.slice(
+		0,
+		Math.max(0, reply.search(/^\s*scene(?:\s|$)/m)),
+	)
+	const reasons = new Map<string, string>()
+	for (const line of preamble.split('\n')) {
+		const match = /^确认复现 (\d+\/\d+ \S+)[:：]\s*(.+)$/.exec(line.trim())
+		if (match?.[2].trim()) reasons.set(match[1], match[2].trim())
+	}
+	const retained = new Set<string>()
+	for (const [j, current] of anchors.entries()) {
+		const shared = new Map<
+			number,
+			{ at: number; left: number; right: number }[]
+		>()
+		let position = 0
+		for (const at of current) {
+			const prior = played.get(at) ?? []
+			for (const left of prior) {
+				const matches = shared.get(left.scene) ?? []
+				matches.push({ at, left: left.position, right: position })
+				shared.set(left.scene, matches)
+			}
+			prior.push({ scene: j, position: position++ })
+			played.set(at, prior)
+		}
+		for (const [i, matches] of shared) {
+			let start = 0
+			for (let end = 1; end <= matches.length; end++) {
+				const next = matches[end]
+				const last = matches[end - 1]
+				if (
+					next &&
+					next.left === last.left + 1 &&
+					next.right === last.right + 1
+				)
+					continue
+				const from = matches[start].at
+				const to = last.at
+				start = end
+				if (from === to) continue
+				const range = `${ids[from]}-${ids[to]}`
+				const key = `${i + 1}/${j + 1} ${range}`
+				// 确认只适用于这两场的这一版正文，改分界不影响；改词、换人须重新核对。
+				if (reasons.has(key) || confirmed.size) {
+					const identity = `${key}\n${scenes[i].replace(SCENE_SOURCE_RE, '')}\n${scenes[j].replace(SCENE_SOURCE_RE, '')}`
+					const reason = reasons.get(key) ?? confirmed.get(identity)
+					if (reason) {
+						confirmed.set(identity, reason)
+						retained.add(identity)
+						continue
+					}
+				}
+				errors.push(
+					`第 ${i + 1} 场与第 ${j + 1} 场重复演出了原文 ${range}。请核对分界和说话人，不能只改出处。若是有意的回忆、引用或不同视角，请保留原句和说话人，在首个 scene 前单独写一行「确认复现 ${key}：」并在冒号后写明具体理由。`,
+				)
+				repairs.set(i, j)
+			}
+		}
+	}
+	for (const key of confirmed.keys())
+		if (!retained.has(key)) confirmed.delete(key)
+	// 后场尚未补交，但前场已经写到它的出处，须在补交之前一起核对。
+	for (const [i, prior] of anchors.entries()) {
+		for (const j of failing) {
+			if (j <= (repairs.get(i) ?? i)) continue
+			let start: number | undefined
+			for (const at of prior) {
+				if (at < ranges[j].from || at > ranges[j].to || anchors[j].has(at))
+					continue
+				if (start === undefined || start > at) {
+					start = at
+					continue
+				}
+				errors.push(
+					`第 ${i + 1} 场已写到第 ${j + 1} 场出处内的 ${ids[start]}、${ids[at]}。请对照原文核对两场的分界和说话人，避免重演；有意的回忆、引用和不同视角要保留。`,
+				)
+				repairs.set(i, j)
+				break
+			}
+		}
+	}
+	// 把跨界的几场作为一组退回，否则“保持每场出处不变”会逼编剧照旧段号重写。
+	const groups = []
+	let end = -1
+	for (const [i, j] of [...repairs].sort(([a], [b]) => a - b)) {
+		if (i <= end) continue
+		end = j
+		for (let k = i; k <= end; k++) {
+			end = Math.max(end, repairs.get(k) ?? end)
+			failing.delete(k)
+		}
+		const from = ranges[i].from
+		const to = ranges[end].to
+		groups.push({
+			from,
+			to,
+			prompt: `第 ${i + 1}–${end + 1} 场｜source ${ids[from]}-${ids[to]}（整组范围不变，组内可修正分界，交回这组完整场次）`,
+		})
+	}
+	return groups
 }
 
 function parseDraftScenes(rawAssistantText: string): ParsedDraftScenes {
@@ -968,6 +1115,8 @@ export function createWriterChapterDraftHook(
 ): FinishTurn {
 	// 只有个别场次出错时，合格的场次留在这里，等模型补交出错的几场。
 	let held: string[] | undefined
+	let locate: ((lines: readonly ScriptLine[]) => Set<number>) | undefined
+	const confirmed = new Map<string, string>()
 	let expectedRevision =
 		options.expectedRevision ??
 		options.project.store.getChapter(options.ref.workId, options.ref.chapterId)
@@ -987,8 +1136,18 @@ export function createWriterChapterDraftHook(
 			if (!parsed.scenes.length)
 				errors.push('第 1 行：请直接输出以 scene <标题> 开头的完整 .nvs 剧本。')
 			let scenes = parsed.scenes.map(withoutSectionMarks)
-			if (held && options.paragraphIds?.length)
-				scenes = mergeDraftScenes(held, scenes, options.paragraphIds)
+			if (held && options.paragraphIds?.length) {
+				const merged = mergeDraftScenes(held, scenes, options.paragraphIds)
+				if (!merged) {
+					if (options.rebuilding?.()) return
+					errors.push(
+						'补交的出处无效或只覆盖了已保留场次的一部分。请核对原文分界，完整交回受影响的场次，不要重复已写内容。',
+					)
+					options.onInvalid?.(errors, true)
+					return { ok: false, errors }
+				}
+				scenes = merged
+			}
 			if (!options.sceneId && options.context)
 				scenes = withoutReplay(scenes, options.context)
 			const aligned =
@@ -1012,8 +1171,16 @@ export function createWriterChapterDraftHook(
 					...scenes.slice(1),
 				]
 			const missing = aligned?.missing ?? []
-			errors.push(...missing.map((range) => `原文 ${range} 没有写到。`))
+			errors.push(
+				...missing.map(
+					(range) =>
+						`出处未覆盖原文 ${range}。先核对前后各场正文，已写到的只修正出处，确实未写才补写。`,
+				),
+			)
 			const failing = new Set<number>()
+			if (aligned && scenes.length > 1 && options.paragraphTexts?.length)
+				locate ??= paragraphAnchors(options.paragraphTexts)
+			const anchors: Set<number>[] = []
 			let broken = !scenes.length
 			if (options.sceneId) {
 				const original = await readChapterScripts(options.project, options.ref)
@@ -1040,6 +1207,8 @@ export function createWriterChapterDraftHook(
 					customMarks: options.customMarks,
 				})
 
+				if (aligned && locate && validation.scenes.length === 1)
+					anchors.push(locate(validation.scenes[0].lines))
 				const known = errors.length
 				if (!validation.scenes.length) broken = true
 				for (const diag of validation.errors) {
@@ -1115,9 +1284,22 @@ export function createWriterChapterDraftHook(
 				broken = true
 				errors.push('章末：原文没有按顺序完整覆盖。')
 			}
+			const groups =
+				options.paragraphIds && anchors.length === scenes.length && !broken
+					? checkDraftOverlap(
+							scenes,
+							options.paragraphIds,
+							anchors,
+							failing,
+							errors,
+							rawText,
+							confirmed,
+						)
+					: []
 			const keepScenes = !broken && failing.size !== scenes.length
 			if (options.rebuilding?.()) {
-				held = errors.length && keepScenes ? scenes : undefined
+				// 旧版本曾要求补场的回复，现在可能只需对齐出处。它仍是接续链的底稿。
+				held = keepScenes ? scenes : undefined
 				return
 			}
 			if (options.onPreview) {
@@ -1141,13 +1323,23 @@ export function createWriterChapterDraftHook(
 					ok: false,
 					errors,
 					scenes: [
+						...groups.map((group) => group.prompt),
 						...[...failing].map((index) =>
 							scenes[index]
 								.split('\n')
 								.filter((line) => /^(?:scene|source)\s/.test(line))
 								.join('｜'),
 						),
-						...missing.map((range) => `补写原文 ${range}，按需要分场`),
+						...missing.flatMap((range) => {
+							// 组内缺口一起核对，不能再单独索要一份补场。
+							const start =
+								options.paragraphIds?.indexOf(range.split('-')[0]) ?? -1
+							return groups.some(({ from, to }) => from <= start && start <= to)
+								? []
+								: [
+										`核对原文 ${range}，交回需修正出处的完整场次或确实缺写的部分`,
+									]
+						}),
 					],
 				}
 			}
@@ -1191,6 +1383,7 @@ export function createWriterChapterDraftHook(
 			signal?.throwIfAborted()
 			// 等章节锁时仍可能收到纠正。只有真正写回，补场底稿才算用完。
 			held = undefined
+			confirmed.clear()
 			options.onSaved?.({
 				chapterId: options.ref.chapterId,
 				sceneIds: allocatedSceneIds,
