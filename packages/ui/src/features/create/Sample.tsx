@@ -598,15 +598,9 @@ export function Sample({
 							</>
 						)}
 						<p role={adopted ? 'status' : undefined}>
-							{current && (
-								<>
-									{t('本次试写：输入 {{input}} · 输出 {{output}} Token', {
-										input: current.usage.inputTokens,
-										output: current.usage.outputTokens,
-									})}{' '}
-									·{' '}
-								</>
-							)}
+							{art &&
+								!current?.adopted &&
+								t('配图可选，确认新画才使用图片模型额度。')}
 							{current &&
 								!current.adopted &&
 								(art
@@ -630,6 +624,11 @@ export function Sample({
 											},
 										))}
 							{t('正式制作会另行使用模型额度。')}
+							{current &&
+								t('本次试写：输入 {{input}} · 输出 {{output}} Token', {
+									input: current.usage.inputTokens,
+									output: current.usage.outputTokens,
+								})}
 						</p>
 						{confirm && (
 							<ConfirmDialog

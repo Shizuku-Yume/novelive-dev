@@ -1,7 +1,8 @@
 {
+	"新建作品后，可以先选一段看样片，也可以直接制作整章。配图可选。": "Once you create a work, try a short sample or start producing a chapter directly. Artwork for the sample is optional.",
+	"选书无需模型。选好后可以先看样片，试写时再配置。": "Choose a book without a model. You can set one up when you try a sample.",
 	"先选一本要改编的书": "Choose a book to adapt",
 	"导入作品包，开始游玩": "Import a package to play",
-	"选书无需模型，试写或制作时再配置。": "You can choose a book now. Set up a model when you’re ready to try a sample or start production.",
 	"选择 .novelive 文件，无需配置模型。": "Choose a .novelive file. No model setup needed.",
 	"存档已损坏。进入播放器后可备份并重建。": "The save is corrupted. Open the player to back it up and rebuild it.",
 	"已读": "Read",

@@ -41,7 +41,7 @@ test('S06–08 · 四语即时切换、两种用途、三种空态与免模型�
 		await expect(button('新建作品')).toHaveClass(/primary/)
 		await expect(button('导入作品包')).toHaveClass(/secondary/)
 		await expect(
-			page.getByText('选书无需模型，试写或制作时再配置。'),
+			page.getByText('选书无需模型。选好后可以先看样片，试写时再配置。'),
 		).toBeVisible()
 		expect(await callCreator(page, 'config.get', {})).toMatchObject({
 			purpose: 'create',

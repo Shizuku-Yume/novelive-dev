@@ -803,7 +803,7 @@ function ImportForm({ go, back, onSelectWork }: Navigation) {
 					{(parsed || progress) && (
 						<p>
 							{t(
-								'先看样片会将作品存入书库，选好原文后再试写。直接开始制作会使用模型额度。',
+								'建议先看样片：作品会存入书库，你可以选一段试写，再决定是否配图。试写、配图和正式制作分别使用模型额度。',
 							)}
 						</p>
 					)}
