@@ -15,7 +15,11 @@ import {
 	getAssetCandidate,
 	listAssetCandidates,
 } from '../../../packages/creator/src/domain'
-import { unverifiedImageRequests } from '../../../packages/creator/src/domain/execution'
+import {
+	readModelRequest,
+	resolveModelRequest,
+	unverifiedImageRequests,
+} from '../../../packages/creator/src/domain/execution'
 import { noChapterModel, replayScenario } from '../../fixtures/crew-decisions'
 import { kernelSse, kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
 import { createTestCipher } from '../../fixtures/test-cipher'
@@ -299,6 +303,152 @@ it('F22：同一人物的两套首章造型并发，分开持久化候选，等�
 			)
 			images = transport.requests
 			return { ...transport, offlineTurn: offlineOutfitTurn }
+		},
+	)
+})
+
+it('绘图尚未返回时收窄为只读，首张留作候选，接续不能再画第二张', async () => {
+	let images: string[]
+	let release: PromiseWithResolvers<void>
+	await replayScenario(
+		async (h, project) => {
+			for (const id of ['cg-river', 'cg-bridge']) pending(project, id)
+			const {
+				session: { sessionId },
+			} = await h.call('session.create', { workId, role: 'painter' })
+			const target = { workId, sessionId }
+			const { entry } = await h.call('session.send', {
+				...target,
+				text: '先画河面',
+			})
+			try {
+				await expect.poll(() => images.length).toBe(1)
+				const correction = await h.call('session.send', {
+					...target,
+					mode: 'steer',
+					text: '后面只核对，不再出图',
+					authority: 'read_only',
+					expectedExecutionId: entry.executionId,
+				})
+				expect(correction.entry.executionId).toBe(entry.executionId)
+				expect(correction.entry.taskId).toBe(entry.taskId)
+			} finally {
+				release.resolve()
+			}
+			await h.settled()
+			const { session } = await h.call('session.get', target)
+			expect(session.status).toBe('error')
+			assert(session.tailEntryId)
+			await h.restart()
+			await h.call('session.retry', {
+				...target,
+				tailEntryId: session.tailEntryId,
+				interruptedExecutionId: session.executionId,
+			})
+			await h.settled()
+			expect(h.requests.at(-1)).toContain('本轮未授权此操作')
+			expect(images).toHaveLength(1)
+			expect(listAssetCandidates(project, workId, 'cg-river')).toMatchObject([
+				{ state: 'pending' },
+			])
+			expect(listAssetCandidates(project, workId, 'cg-bridge')).toEqual([])
+		},
+		(p, _, mode) => {
+			release = Promise.withResolvers<void>()
+			const transport = artTransport(
+				p,
+				mode,
+				() => 'draw',
+				() => release.promise,
+			)
+			images = transport.requests
+			return {
+				...transport,
+				statuses: [200, 200, 401, 200, 200],
+				offlineTurn: (n) => {
+					if (n === 1) return paint('cg-river')
+					if (n === 2)
+						return kernelSse('bible_read', { collection: 'character' })
+					if (n === 4) return paint('cg-bridge')
+					return textSse('未再绘制。')
+				},
+			}
+		},
+	)
+})
+
+it('手动画图断线只允许创作者核对原请求，不派整部作品，也不在重启时重画', async () => {
+	let images: string[]
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-board'
+			pending(p, assetId)
+			const {
+				session: { sessionId },
+			} = await h.call('session.open', {
+				workId,
+				role: 'painter',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+			})
+			await h.call('session.send', { workId, sessionId, text: '请画木桥。' })
+			await h.settled()
+			const queue = await h.call('crew.queue', {})
+			const ref = queue.entries
+				.find((e) => e.workId === workId)
+				?.resumeRefs.find((r) => r.requestKind === 'image')
+			assert(ref?.requestKey, '未生成待确认入口')
+			expect(ref).toMatchObject({
+				manualImage: true,
+				resultUnknown: true,
+				sessionId,
+			})
+			expect(images).toHaveLength(1)
+			const key = {
+				workId,
+				requestKey: ref.requestKey,
+				executionId: ref.executionId,
+			}
+			const reopened = await h.restart()
+			expect(
+				reopened.entries.some((e) =>
+					e.resumeRefs.some((r) => r.requestKey === key.requestKey),
+				),
+			).toBe(true)
+			await h.call('crew.request.retry', key)
+			await expect(h.call('crew.request.retry', key)).rejects.toThrow()
+			expect(images).toHaveLength(1)
+			expect((await h.call('crew.queue', {})).activeWorkId).toBeNull()
+			await h.call('session.send', {
+				workId,
+				sessionId,
+				text: '请重新画木桥。',
+			})
+			await h.settled()
+			expect(images).toHaveLength(2)
+			expect(listAssetCandidates(p, workId, assetId)).toMatchObject([
+				{ state: 'pending' },
+			])
+		},
+		(p, _, mode) => {
+			let attempt = 0
+			const transport = artTransport(p, mode, () =>
+				++attempt === 1 ? 'unknown' : 'draw',
+			)
+			images = transport.requests
+			return {
+				...transport,
+				offlineTurn: (n) =>
+					n === 1 || n === 3
+						? kernelSse('art_paint', {
+								assetId: 'cg-board',
+								kind: 'cg',
+								subject: '木桥',
+								pose: '静止',
+								mood: '安静',
+							})
+						: textSse('已核对结果。'),
+			}
 		},
 	)
 })
@@ -611,6 +761,367 @@ it('F22：手动与生产争用同一个槽；批内重复、跨批重复和手�
 	})
 })
 
+it('W4：同一手动目标的不同写法共用一把锁；插话只撤下等待的画面', async () => {
+	await replayScenario(async (h, project, _, mode) => {
+		const pool = new ConcurrentAssetPool(1)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'painter',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const turn = new AbortController()
+		const release = Promise.withResolvers<void>()
+		const { requests, imageEngine } = artTransport(
+			project,
+			mode,
+			() => 'draw',
+			() => release.promise,
+		)
+		const tool = createArtPaintTool({
+			project,
+			workId,
+			volumeId,
+			sessionId: session.sessionId,
+			role: 'painter',
+			manualImagePool: pool,
+			imageEngine,
+			imageTurnSignal: () => turn.signal,
+		})
+		const args = {
+			kind: 'main-visual' as const,
+			assetId: 'my-poster',
+			subject: '河岸',
+			pose: '静止',
+			mood: '平静',
+		}
+		pending(project, 'cg-other')
+		project.store.upsertAsset({
+			workId,
+			assetId: 'xiaoman/coat/neutral',
+			kind: 'character',
+			scopeId: workId,
+			scopeLevel: 'work',
+			status: 'pending',
+			filePath: 'assets/xiaoman/coat/neutral.webp',
+			metadata: { characterId: 'xiaoman' },
+		})
+		const first = tool.execute('poster', args)
+		try {
+			await expect.poll(() => requests.length).toBe(1)
+			await expect(
+				tool.execute('alias', { ...args, assetId: 'another-name' }),
+			).rejects.toThrow('这张画面已在绘制中')
+			const short = {
+				...args,
+				assetId: 'xiaoman/coat',
+				kind: 'character' as const,
+			}
+			expect(tool.prepareArguments(short)).toMatchObject({
+				assetId: 'xiaoman/coat/neutral',
+			})
+			const waiting = tool.execute('short', short)
+			await expect(
+				tool.execute('neutral', { ...short, assetId: 'xiaoman/coat/neutral' }),
+			).rejects.toThrow('这张画面已在绘制中')
+			turn.abort()
+			expect((await waiting).details).toMatchObject({
+				assetId: 'xiaoman/coat/neutral',
+				errorMessage: expect.stringContaining('尚未发送'),
+			})
+		} finally {
+			release.resolve()
+		}
+		expect((await first).details).toMatchObject({
+			assetId: 'main_visual',
+			checkPassed: true,
+		})
+		expect(requests).toHaveLength(1)
+		expect(
+			project.database
+				.prepare(`SELECT target_id,state FROM model_request`)
+				.all(),
+		).toEqual([{ target_id: 'main_visual', state: 'delivered' }])
+	})
+})
+
+it('W4：手动画图下载中断，重启后原会话按原请求取回，期间不再生成', async () => {
+	await replayScenario(async (h, project, _, mode) => {
+		const assetId = 'cg-bridge'
+		pending(project, assetId)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'painter',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const config = createConfigStore(project.root, createTestCipher(), true)
+		await config.update({
+			models: {
+				image: {
+					baseUrl: 'https://relay.invalid/v1',
+					apiKey: 'offline',
+					model: 'seedream-4.5',
+				},
+			},
+		})
+		const methods: string[] = []
+		const draw = async (reopened: boolean) => {
+			const factory = createCrewToolContextFactory({
+				config,
+				strictReplayOptions: () => ({
+					mode,
+					directory: join(
+						project.root,
+						'..',
+						'..',
+						reopened ? 'reopen' : 'images',
+					),
+					onReplay: async (req) => {
+						methods.push(req.method)
+					},
+					fetch: async (input, init) => {
+						const request = new Request(input, init)
+						methods.push(request.method)
+						if (request.method === 'POST')
+							return Response.json({
+								data: [{ url: 'https://relay.invalid/paid.png' }],
+							})
+						if (!reopened) return new Response(null, { status: 404 })
+						const bytes = await sharp({
+							create: {
+								width: 64,
+								height: 36,
+								channels: 3,
+								background: '#3377aa',
+							},
+						})
+							.png()
+							.toBuffer()
+						return new Response(new Uint8Array(bytes), {
+							headers: { 'content-type': 'image/png' },
+						})
+					},
+				}),
+			})
+			const context = {
+				project,
+				workId,
+				volumeId,
+				role: 'painter' as const,
+				sessionId: session.sessionId,
+			}
+			const { imageEngine } = await factory(context)
+			return createArtPaintTool({
+				...context,
+				imageEngine,
+				manualImagePool: new ConcurrentAssetPool(1),
+				targetDimensions: { landscape: { width: 64, height: 36 } },
+			}).execute(reopened ? 'resume' : 'draw', {
+				assetId,
+				kind: 'cg',
+				subject: '河岸',
+				pose: '静止',
+				mood: '平静',
+			})
+		}
+		expect((await draw(false)).details?.localDeliveryPending).toBe(true)
+		const request = project.database
+			.prepare('SELECT request_key FROM model_request WHERE target_id=?')
+			.get(assetId)
+		assert(request?.request_key)
+		await h.restart()
+		const result = await draw(true)
+		expect(methods).toEqual(['POST', 'GET', 'GET'])
+		expect(result.details?.checkPassed, result.details?.errorMessage).toBe(true)
+		expect(
+			readModelRequest(project, String(request.request_key)),
+		).toMatchObject({
+			state: 'delivered',
+			resultRef: result.details?.versionId,
+		})
+		expect(listAssetCandidates(project, workId, assetId)).toHaveLength(1)
+	})
+})
+
+it('W4：Seedream 在受理后明确拒绝，不能当成结果未知', async () => {
+	await replayScenario(async (h, project, _, mode) => {
+		const assetId = 'cg-shore'
+		pending(project, assetId)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'painter',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const config = createConfigStore(project.root, createTestCipher(), true)
+		await config.update({
+			models: {
+				image: {
+					baseUrl: 'https://relay.invalid/v1',
+					apiKey: 'offline',
+					model: 'seedream-4.5',
+				},
+			},
+		})
+		const factory = createCrewToolContextFactory({
+			config,
+			strictReplayOptions: () => ({
+				mode,
+				directory: join(project.root, '..', '..', 'images'),
+				onReplay: async (_, response) => {
+					response.headers.set('x-request-id', 'req_refused')
+				},
+				fetch: async () =>
+					Response.json(
+						{
+							data: [
+								{
+									error: {
+										code: 'invalid_image',
+										message: 'Image not accepted',
+									},
+								},
+							],
+						},
+						{ headers: { 'x-request-id': 'req_refused' } },
+					),
+			}),
+		})
+		const context = {
+			project,
+			workId,
+			volumeId,
+			role: 'painter' as const,
+			sessionId: session.sessionId,
+		}
+		const { imageEngine } = await factory(context)
+		const result = await createArtPaintTool({
+			...context,
+			imageEngine,
+		}).execute('draw', {
+			assetId,
+			kind: 'cg',
+			subject: '河岸',
+			pose: '静止',
+			mood: '平静',
+		})
+		expect(result.details?.invalidImage).toBe(true)
+		expect(
+			project.database
+				.prepare(
+					'SELECT state,provider_ref FROM model_request WHERE target_id=?',
+				)
+				.all(assetId),
+		).toEqual([{ state: 'rejected', provider_ref: 'req_refused' }])
+		await h.restart()
+		expect(unverifiedImageRequests(project, workId).has(assetId)).toBe(false)
+	})
+})
+
+it('W4：手动画图空回执不补发，只有原会话获准再画一次，迟到的旧结果不改新图', async () => {
+	await replayScenario(async (h, project, _, mode) => {
+		const assetId = 'cg-shore'
+		pending(project, assetId)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'painter',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const { session: other } = await h.call('session.open', {
+			workId,
+			role: 'producer',
+			anchorKind: 'work',
+			anchorId: workId,
+		})
+		const config = createConfigStore(project.root, createTestCipher(), true)
+		await config.update({
+			models: {
+				image: {
+					baseUrl: 'https://relay.invalid/v1',
+					apiKey: 'offline',
+					model: 'seedream-4.5',
+					retries: 3,
+				},
+			},
+		})
+		let calls = 0
+		// 盒带只保留 content-type 和 retry-after，回放也提供同一个模拟受理编号。
+		const factory = createCrewToolContextFactory({
+			config,
+			strictReplayOptions: () => ({
+				mode,
+				directory: join(project.root, '..', '..', 'images'),
+				onReplay: async (_, response) => {
+					calls++
+					response.headers.set('x-request-id', 'req_paid')
+				},
+				fetch: async () => {
+					calls++
+					return Response.json(
+						{ data: [] },
+						{ headers: { 'x-request-id': 'req_paid' } },
+					)
+				},
+			}),
+		})
+		const args = {
+			assetId,
+			kind: 'cg' as const,
+			subject: '河岸',
+			pose: '静止',
+			mood: '平静',
+		}
+		const draw = async (sessionId: string) => {
+			const context = {
+				project,
+				workId,
+				volumeId,
+				role: 'painter' as const,
+				sessionId,
+			}
+			const { imageEngine } = await factory(context)
+			return createArtPaintTool({
+				...context,
+				imageEngine,
+				manualImagePool: new ConcurrentAssetPool(1),
+			}).execute('manual', args)
+		}
+		expect((await draw(session.sessionId)).details).toMatchObject({
+			requestUncertain: true,
+		})
+		expect(calls).toBe(1)
+		const [point] = (await h.restart()).entries[0].resumeRefs
+		assert(point.requestKey && point.manualImage)
+		const exact = {
+			workId,
+			executionId: point.executionId,
+			requestKey: point.requestKey,
+		}
+		expect((await draw(session.sessionId)).details?.requestUncertain).toBe(true)
+		await h.call('crew.request.retry', exact)
+		await expect(h.call('crew.request.retry', exact)).rejects.toThrow()
+		expect((await draw(other.sessionId)).details?.requestUncertain).toBe(true)
+		expect(calls).toBe(1)
+		expect((await draw(session.sessionId)).details?.requestUncertain).toBe(true)
+		expect(calls).toBe(2)
+		const next = unverifiedImageRequests(project, workId).get(assetId)
+		assert(next && next !== point.requestKey)
+		await resolveModelRequest(
+			project,
+			point.requestKey,
+			async () => 'late-result',
+		)
+		expect(readModelRequest(project, point.requestKey)?.resultRef).toBe(
+			'late-result',
+		)
+		expect(unverifiedImageRequests(project, workId).get(assetId)).toBe(next)
+		expect((await draw(session.sessionId)).details?.requestUncertain).toBe(true)
+		expect(calls).toBe(2)
+	})
+})
+
 it('验收途中叫停监修：画好的图留着待验收，不记成驳回，也不重画', async () => {
 	await replayScenario(async (_h, project, _, mode) => {
 		const task = { assetId: 'cg-shore', kind: 'cg' as const, chapterId }
@@ -741,6 +1252,120 @@ it('W1：立绘技术检查未过也登记为候选并保留文件，创作者�
 		).toContainEqual([2, true])
 	})
 })
+it('W4：主视觉排队等槽时接到纠正，只有新方案发给图片服务', async () => {
+	let images: string[], release: PromiseWithResolvers<void>
+	const ids = Array.from({ length: 8 }, (_, i) => `cg-wait-${i}`)
+	await replayScenario(
+		async (h, p) => {
+			for (const id of ids) pending(p, id)
+			const { session } = await h.call('session.open', {
+				workId,
+				role: 'painter',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+			})
+			await h.call('workflow.applyPreset', { workId, preset: 'full_auto' })
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: [
+					...noChapterModel,
+					{ stepId: 'outline', role: 'archivist', enabled: true, gate: 'auto' },
+					{
+						stepId: 'first_chapter_visual',
+						role: 'painter',
+						enabled: true,
+						gate: 'auto',
+					},
+					{
+						stepId: 'chapter_inspect',
+						role: 'art_supervisor',
+						enabled: false,
+						gate: 'auto',
+					},
+				],
+			})
+			await h.call('session.send', {
+				workId,
+				sessionId: session.sessionId,
+				text: '并行绘制八幅画。',
+			})
+			try {
+				await expect.poll(() => images.length).toBe(8)
+				await h.call('crew.start', { workId })
+				await expect
+					.poll(() => p.locks.isLocked(`image-asset:${workId}:main_visual`))
+					.toBe(true)
+				const painter = p.store.findSessionByAnchor(
+					workId,
+					'painter',
+					'style',
+					workId,
+				)
+				assert(painter)
+				await h.call('session.send', {
+					workId,
+					sessionId: painter.sessionId,
+					mode: 'steer',
+					text: '改用清晨江面。',
+				})
+				await expect
+					.poll(() =>
+						h.requests.some((body) => body.includes('改用清晨江面。')),
+					)
+					.toBe(true)
+				expect(images).toHaveLength(8)
+			} finally {
+				release.resolve()
+			}
+			await h.idle()
+			expect(images).toHaveLength(9)
+			expect(images[8]).toContain('清晨江面')
+			expect(images[8]).not.toContain('夜半月色')
+		},
+		(p, _, mode) => {
+			release = Promise.withResolvers<void>()
+			const transport = artTransport(
+				p,
+				mode,
+				() => 'draw',
+				() => release.promise,
+			)
+			images = transport.requests
+			return {
+				...transport,
+				offlineTurn: (n, body) => {
+					if (n === 1)
+						return kernelSseTurn(
+							'绘制插画',
+							ids.map((assetId) => ({
+								name: 'art_paint',
+								args: {
+									assetId,
+									kind: 'cg',
+									subject: assetId,
+									pose: '远景',
+									mood: '安静',
+								},
+							})),
+						)
+					if (body.includes('本轮只画这一张'))
+						return kernelSse('art_paint', {
+							assetId: 'main_visual',
+							kind: 'main-visual',
+							subject: body.includes('改用清晨江面。')
+								? '清晨江面'
+								: '夜半月色',
+							pose: '远景',
+							mood: '平静',
+						})
+					return textSse('已核对。')
+				},
+			}
+		},
+	)
+})
+
 it('F28：手动 CG 占用唯一槽时，首章主视觉先锁定目标、等空槽再出图', async () => {
 	const release = Promise.withResolvers<void>()
 	let active = 0

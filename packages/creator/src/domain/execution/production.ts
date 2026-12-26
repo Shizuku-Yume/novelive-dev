@@ -221,7 +221,10 @@ export function assessTasks(
 		if (unknown.length || image) {
 			if (image) blockingItemIds.add(image)
 			for (const r of unknown) blockingItemIds.add(r.row.requestKey)
-			reason = '有请求没拿到结果，继续制作会重新发送。'
+			reason =
+				image || unknown.some(({ ref }) => ref.requestKind === 'image')
+					? '画面还没收到结果，重试可能再次收费。'
+					: '有请求没拿到结果，继续制作会重新发送。'
 			continue
 		}
 		const deps = JSON.parse(row.dependencies) as string[]
@@ -342,7 +345,23 @@ export function approvedPaint(
 	assetId: string,
 ) {
 	const executionId = currentProductionExecutionId(project, workId)
-	if (!executionId) return
+	if (!executionId) {
+		const manual = project.database
+			.prepare(`SELECT r.request_key,e.input_ref FROM task_execution e JOIN model_request r USING(execution_id)
+			WHERE e.work_id=? AND e.session_id=? AND r.target_id=? AND json_extract(e.input_ref,'$.assetId')=r.target_id
+			AND json_extract(e.input_ref,'$.productionExecutionId') IS NULL AND e.status='interrupted'
+			AND r.state='unknown' AND r.retry_approved_at IS NOT NULL AND r.result_ref IS NULL
+			AND NOT EXISTS (SELECT 1 FROM asset_attempt a WHERE a.request_key=r.request_key)
+			AND EXISTS (SELECT 1 FROM crew_item i WHERE i.work_id=e.work_id AND i.source_kind='request' AND i.source_id=r.request_key AND i.result_route IS NULL AND i.status='resolved')
+			ORDER BY r.rowid DESC LIMIT 1`)
+			.get(workId, sessionId, assetId)
+		if (manual)
+			return {
+				requestKey: String(manual.request_key),
+				input: JSON.parse(String(manual.input_ref)) as InputRef,
+			}
+		return
+	}
 	const row = project.database
 		.prepare(`SELECT r.request_key,e.input_ref
 	FROM task_execution p JOIN crew_item i ON p.work_id=i.work_id AND p.resumes_execution_id=json_extract(i.result_route,'$.resultRef.id')
@@ -417,7 +436,7 @@ export function queueEntry(
 	const detail = s.manualStop
 		? (s.reason ?? '已停止')
 		: unknown
-			? '有画面没拿到结果，继续制作会重新画。'
+			? '有画面还没收到结果，请单独核对，重试可能再次收费。'
 			: s.resumeRequired
 				? (s.reason ?? '制作中断，请继续制作。')
 				: s.status === 'needs_attention' && !attention
@@ -434,7 +453,7 @@ export function queueEntry(
 		state,
 		revision: s.revision,
 		resumeRequired: Boolean(s.resumeRequired),
-		canResume: Boolean(s.manualStop || s.resumeRequired || unknown),
+		canResume: Boolean(s.manualStop || s.resumeRequired),
 		productionRequested: Boolean(s.productionRequested),
 		activeTaskIds,
 		blockingItemIds,

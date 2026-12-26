@@ -576,6 +576,74 @@ it('S38 / R:613：只中止所选单图，下一张意见绑定另一尝试；�
 	)
 })
 
+it('W4：单图已受理后叫停，继续制作和重启都不自动生成，明确重试只发一次', async () => {
+	let accepted = Promise.withResolvers<void>()
+	let images: string[] = []
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-storm'
+			pending(p, assetId)
+			await scene(p, '@cg cg-storm\n: 从远处传来雷声。 #aaaa')
+			await plan(h, p)
+			await h.call('crew.start', { workId })
+			await accepted.promise
+			const painting = h.events.flatMap((e) =>
+				e.type === 'workflow.assetChanged' && e.payload.status === 'painting'
+					? [e.payload]
+					: [],
+			)[0]
+			assert(painting.sessionId)
+			await h.call('session.send', {
+				workId,
+				sessionId: painting.sessionId,
+				assetAttemptId: painting.attemptId,
+				imageTiming: 'interrupt_one',
+				text: '请停下这张图。',
+			})
+			await h.idle()
+			const { binding } = await failure(h, assetId)
+			const attempt = getAttempt(p, workId, binding.failedAttemptId)
+			expect(attempt).toMatchObject({
+				status: 'unknown',
+				providerRef: 'received',
+			})
+			expect(images).toHaveLength(1)
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(images).toHaveLength(1)
+			await h.call('workflow.asset.retry', { ...binding, mode: 'same' })
+			await h.idle()
+			expect(images).toHaveLength(2)
+			expect(p.store.getAsset(workId, assetId)?.status).toBe('drawn')
+		},
+		(p, _, mode) => {
+			accepted = Promise.withResolvers<void>()
+			images = []
+			const transport = artTransport(p, mode, () => 'draw')
+			return {
+				offlineTurn: assistant,
+				imageEngine: {
+					async renderImage(req) {
+						images.push(req.prompt)
+						if (images.length === 1) {
+							req.onAccepted('received')
+							accepted.resolve()
+							await new Promise<void>((resolve) =>
+								req.signal?.addEventListener('abort', () => resolve(), {
+									once: true,
+								}),
+							)
+							req.signal?.throwIfAborted()
+						}
+						return transport.imageEngine.renderImage(req)
+					},
+				},
+			}
+		},
+	)
+})
+
 it('C21 / R:610 / S43：直聊只发候选，在监修方保存新旧方案，按组预览、采用后才发正式变更', async () => {
 	await replayScenario(
 		async (h, p) => {
@@ -817,7 +885,7 @@ it('S39：通用 bibleAssets.adoptCandidate 认领同一失败并使旧改画面
 	)
 })
 
-it('G2 B1：画师复用手动会话，停止后点继续会重画没有结果的图', async () => {
+it('G2 B1：画师复用手动会话，停止后点继续不会重画没有结果的图', async () => {
 	let entered = Promise.withResolvers<void>(),
 		release = Promise.withResolvers<void>()
 	let images: string[] = []
@@ -853,6 +921,17 @@ it('G2 B1：画师复用手动会话，停止后点继续会重画没有结果�
 			await h.restart()
 			expect(images).toHaveLength(1)
 			await h.call('crew.resume', { workId })
+			const queue = await h.idle()
+			expect(images).toHaveLength(1)
+			const ref = queue.entries[0].resumeRefs.find(
+				(r) => r.requestKind === 'image',
+			)
+			assert(ref?.requestKey)
+			await h.call('crew.request.retry', {
+				workId,
+				requestKey: ref.requestKey,
+				executionId: ref.executionId,
+			})
 			await h.idle()
 			expect(images).toHaveLength(2)
 			expect(

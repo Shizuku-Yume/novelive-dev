@@ -5,6 +5,7 @@ import {
 	continuationEntries,
 	loadSessionMessages,
 	looksLikeScriptText,
+	queuedInputId,
 } from '../../../agent-runtime'
 import {
 	type WriterComparison,
@@ -212,12 +213,55 @@ export async function prepareWriterExecution(
 				])
 			: undefined
 
-	let saved: WriterDraftSaveResult | undefined
+	const { sessionId } = writerSession
+	const isCorrection = (message: AgentMessage | undefined) => {
+		const id = message?.role === 'user' && queuedInputId(message)
+		return Boolean(
+			id &&
+				project.database
+					.prepare('SELECT effective_at FROM session_entry WHERE entry_id=?')
+					.get(id)?.effective_at === 'next_turn',
+		)
+	}
+	const hasCorrection = () =>
+		isCorrection(runtime.registry.get(sessionId)?.agent.peekQueuedMessages()[0])
+	const lastReplyId = () =>
+		project.database
+			.prepare(`SELECT entry_id FROM session_entry
+		WHERE session_id=? AND task_id=? AND actor='assistant' AND kind='message'
+		AND json_extract(content_json,'$.message.stopReason')='stop' ORDER BY seq DESC LIMIT 1`)
+			.get(sessionId, taskId)?.entry_id
+	const superseded = new Error('落笔时收到本轮纠正')
+	let recovering: AgentMessage[] | undefined
+	let rebuilding = false
+	let saved:
+		| Pick<WriterDraftSaveResult, 'chapterId' | 'sceneIds' | 'revision'>
+		| undefined
 	let comparison: WriterComparison | undefined
 	let issues: string[] = []
-	const finishTurn = createWriterChapterDraftHook({
+	const validate = createWriterChapterDraftHook({
 		project,
 		ref,
+		expectedRevision: chapter.revision,
+		hasCorrection,
+		rebuilding: () => rebuilding,
+		onRecord: (writingRevision, sceneIds) => {
+			// 与剧本同一事务记下写回版本。还有插话时，这只是现稿，不是最终交付。
+			// 等章节锁时才到的纠正也先处理。抛出后本场的文件和版本一起回滚。
+			if (hasCorrection()) throw superseded
+			progress.writingRevision = writingRevision
+			if (sceneIds) progress.heldReplyIds = []
+			const session = project.store.getSession(sessionId) ?? writerSession
+			project.store.updateSessionStatus(sessionId, session.status, {
+				progress: {
+					...progress,
+					phase: 'writing',
+					notesRef,
+					writingRevision,
+					...(sceneIds ? { savedReplyId: lastReplyId(), sceneIds } : {}),
+				},
+			})
+		},
 		customMarks: baseCtx.customMarks,
 		knownCharacterIds,
 		knownAssetIds,
@@ -227,8 +271,21 @@ export async function prepareWriterExecution(
 		paragraphTexts: draft.paragraphTexts,
 		context: draft.context,
 		trial: request.preview && !request.instruction,
-		onInvalid: (errors) => {
+		onInvalid: (errors, keepScenes) => {
 			issues = errors
+			// Record only replies that actually contributed to the partial draft. A
+			// correction can arrive before, during, or after validation of a reply.
+			const reply = lastReplyId()
+			if (!keepScenes) progress.heldReplyIds = []
+			else if (
+				typeof reply === 'string' &&
+				progress.heldReplyIds.at(-1) !== reply
+			)
+				progress.heldReplyIds.push(reply)
+			const session = project.store.getSession(sessionId) ?? writerSession
+			project.store.updateSessionStatus(sessionId, session.status, {
+				progress: { ...progress, phase: 'writing', notesRef },
+			})
 		},
 		onPreview: request.preview
 			? (value) => {
@@ -244,14 +301,14 @@ export async function prepareWriterExecution(
 				content: [{ type: 'text', text: fixPrompt }],
 				timestamp: Date.now(),
 			}
-			runtime.registry.steer(writerSession.sessionId, msg)
+			if (recovering) recovering.push(msg)
+			else runtime.registry.steer(sessionId, msg)
 		},
 		onSaved: (value) => {
 			saved = value
 		},
 	})
 
-	const { sessionId } = writerSession
 	const semanticInput = {
 		preset,
 		systemAddendum: draft.systemAddendum,
@@ -279,6 +336,15 @@ export async function prepareWriterExecution(
 		resume || (matching && point?.phase === 'preparing')
 			? (knownTask ?? randomUUID())
 			: randomUUID()
+	if (
+		resume &&
+		typeof point.writingRevision === 'number' &&
+		point.writingRevision !== chapter.revision
+	)
+		throw new DomainProjectError(
+			'conflict',
+			'本章剧本已变化，请核对现稿后再继续落笔。',
+		)
 	let prior = resume ? String(point.notesRef) : undefined
 	let prepared: Awaited<ReturnType<typeof writerInput>>
 	if (matching && point?.phase === 'preparing' && knownTask) {
@@ -303,8 +369,13 @@ export async function prepareWriterExecution(
 	}
 	const progress = {
 		taskId,
+		heldReplyIds:
+			resume && Array.isArray(point.heldReplyIds)
+				? (point.heldReplyIds as string[])
+				: [],
 		inputKey: key,
 		semanticKey,
+		writingRevision: chapter.revision,
 	}
 	if (!prior && !prepared) {
 		signal?.throwIfAborted()
@@ -359,7 +430,49 @@ export async function prepareWriterExecution(
 			progress: { ...progress, phase: 'writing', notesRef },
 		})
 	signal?.throwIfAborted()
-	const writing = composeWriting(preset, draft, notes)
+	const writing = {
+		...composeWriting(preset, draft, notes),
+		async recover(
+			turn: Parameters<typeof validate>[0],
+			correctionPending: boolean,
+		) {
+			if (
+				point?.savedReplyId &&
+				point.savedReplyId === lastReplyId() &&
+				Array.isArray(point.sceneIds)
+			) {
+				saved = {
+					chapterId: chapter.chapterId,
+					sceneIds: point.sceneIds,
+					revision: chapter.revision,
+				}
+				return
+			}
+			// 末条回复可能只是补场。沿接续链重做本地校验，先还原保留场次，
+			// 再按原文范围合并末条回复，避免把补场当成整章自动扩展出处。
+			recovering = turn.context.messages
+			try {
+				if (progress.heldReplyIds.length) {
+					const held = new Set(progress.heldReplyIds)
+					// A pending correction skips the last response as a final submission,
+					// but that response may itself be the last validated partial draft.
+					if (!correctionPending) held.delete(String(lastReplyId()))
+					const entries = project.store.sessions
+						.listTaskMessages(sessionId, taskId)
+						.filter((entry) => held.has(entry.entryId))
+					rebuilding = true
+					for (const message of await loadSessionMessages(project, entries)) {
+						if (message.role === 'assistant')
+							await validate({ ...turn, message }, signal)
+					}
+					rebuilding = false
+				}
+				if (!correctionPending) await validate(turn, signal)
+			} finally {
+				recovering = undefined
+			}
+		},
+	}
 	// 旧预设默认带一次笔记；显式来源（含关闭）完全交给预设编排。
 	const initialMessages = steers
 	if (!preset.blocks.some((b) => b.source === 'notes'))
@@ -373,7 +486,19 @@ export async function prepareWriterExecution(
 		initialMessages,
 		allowedTools: [],
 		writing,
-		finishTurn,
+		async finishTurn(turn, turnSignal) {
+			// 当前纠正先交给模型；之后再做的要求先保留本轮合格稿。即使在
+			// 保存时才收到插话，也让 Pi 自行排空两条队列，不能以 end 截断。
+			saved = undefined
+			comparison = undefined
+			if (hasCorrection()) return
+			try {
+				const decision = await validate(turn, turnSignal)
+				if (decision?.action === 'continue') return decision
+			} catch (error) {
+				if (error !== superseded) throw error
+			}
+		},
 		prompt: {
 			text: userPrompt,
 			displaySummary: request.preview
@@ -383,30 +508,39 @@ export async function prepareWriterExecution(
 				: `创作${chapterHeading(chapter)}剧本`,
 		},
 		systemAddendum: draft.systemAddendum,
-		checkpoint: () => ({
-			status: saved || comparison ? 'done' : 'error',
-			progress: {
-				...progress,
-				notesRef,
-				phase: saved ? 'validated' : comparison ? 'preview' : 'writing',
-				...(!saved && !comparison && issues.length
-					? { validationIssues: issues }
-					: {}),
-				...(saved
-					? {
-							...(draft.context && draft.prevChapterId
-								? { contextChapterId: draft.prevChapterId }
-								: {}),
-							validatedOutputRef: {
-								chapterId: saved.chapterId,
-								sceneIds: saved.sceneIds,
-								revision: saved.revision,
-							},
-						}
-					: {}),
-			},
-			inputHash: saved ? (request.inputHash ?? null) : null,
-		}),
+		checkpoint: () => {
+			if (saved) {
+				requireReviewVersion(
+					project.store.getChapter(workId, chapter.chapterId),
+					saved.revision,
+				)
+				project.store.markSessionSteered(sessionId, false)
+			}
+			return {
+				status: saved || comparison ? 'done' : 'error',
+				progress: {
+					...progress,
+					notesRef,
+					phase: saved ? 'validated' : comparison ? 'preview' : 'writing',
+					...(!saved && !comparison && issues.length
+						? { validationIssues: issues }
+						: {}),
+					...(saved
+						? {
+								...(draft.context && draft.prevChapterId
+									? { contextChapterId: draft.prevChapterId }
+									: {}),
+								validatedOutputRef: {
+									chapterId: saved.chapterId,
+									sceneIds: saved.sceneIds,
+									revision: saved.revision,
+								},
+							}
+						: {}),
+				},
+				inputHash: saved ? (request.inputHash ?? null) : null,
+			}
+		},
 	})
 	request.onUsage?.(2, result.usage.input, result.usage.output)
 	signal?.throwIfAborted()

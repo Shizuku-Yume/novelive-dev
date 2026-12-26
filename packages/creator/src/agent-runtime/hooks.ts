@@ -68,6 +68,7 @@ export interface WriterFinishTurnOptions {
 		text: string,
 		signal?: AbortSignal,
 	) => Promise<
+		| undefined // 校验期间收到本轮纠正，交回 Pi 调度。
 		| { ok: true; savedPath?: string }
 		| { ok: false; errors: string[]; scenes?: string[] }
 	>
@@ -658,6 +659,7 @@ export function createWriterScriptFinishTurnHook(
 
 		const validation = await options.validateAndSaveNvs(text, signal)
 		signal?.throwIfAborted()
+		if (!validation) return
 		if (validation.ok) {
 			invalidOutputs.clear()
 			return { action: 'end' }

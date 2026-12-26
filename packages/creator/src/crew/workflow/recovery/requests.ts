@@ -10,7 +10,6 @@ import {
 	pendingRequests,
 	readModelRequest,
 	recoveryEntries,
-	releaseStrayImages,
 	resolveModelRequest,
 } from '../../../domain/execution'
 import { finishItem, upsertItem } from '../../../domain/items'
@@ -59,6 +58,14 @@ function applyDelivery(
 	).run(workId, requestKey)
 	const execution = new ExecutionStore(project).get(executionId)
 	if (execution.sessionId === targetId) {
+		// 落笔回复已经付费，但可能还在等章节锁、校验或写回。交给编剧接续本地提交。
+		const session = project.store.getSession(targetId)
+		if (
+			session?.role === 'writer' &&
+			session.progress?.phase === 'writing' &&
+			session.progress.taskId === execution.taskId
+		)
+			return
 		const scope = continuationExecutionIds(project, targetId, executionId)
 		const { unconsumed } = continuationEntries(
 			project.store.listSessionEntries(targetId),
@@ -121,7 +128,6 @@ export function indexInterruptions(
 	running: ReadonlySet<string> = new Set(),
 ) {
 	const db = project.database
-	releaseStrayImages(project, workId)
 	for (const id of running) {
 		db.prepare(`UPDATE work SET resume_required=1,status=CASE WHEN manual_stop THEN 'paused' ELSE 'needs_attention' END
 		WHERE work_id=? AND EXISTS(SELECT 1 FROM task_execution WHERE work_id=? AND execution_id=? AND status='interrupted' AND task_kind IS NOT NULL)`).run(
@@ -188,7 +194,9 @@ export function indexInterruptions(
 			? '从本次执行继续。'
 			: ref.requestKind === 'text'
 				? '继续时保留之前的成果，只补未完成的回复。'
-				: '继续制作会重新画这一张。'
+				: ref.manualImage
+					? '这张图可能已计费。确认后请回原对话重新画，可能再次收费。'
+					: '这张图可能已计费，单独重试可能再次收费。'
 		upsertItem(project, {
 			workId,
 			itemId: id,

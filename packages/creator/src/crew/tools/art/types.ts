@@ -77,7 +77,7 @@ export interface ArtImageRenderRequest {
 	onAccepted(providerRef: string): void
 	onRefusal?(): void
 	onRefusedRetry?(message: string): string
-	onUncertainRetry?(message: string): string
+	dispatchSignal?: AbortSignal
 	resumeImage?: never
 	checkpoint?(
 		image: { url: string } | { bytes: Buffer },
@@ -103,13 +103,13 @@ type ArtImageResumeRequest = Omit<
 	| 'onAccepted'
 	| 'onRefusal'
 	| 'onRefusedRetry'
-	| 'onUncertainRetry'
+	| 'dispatchSignal'
 > & {
 	resumeImage: { url: string } | { bytes: Buffer }
 	onAccepted?: never
 	onRefusal?: never
 	onRefusedRetry?: never
-	onUncertainRetry?: never
+	dispatchSignal?: never
 }
 
 export interface ArtImageRenderResult {
@@ -141,6 +141,7 @@ export interface CrewStyleSummary {
 	thumbnailKey?: string
 }
 export interface ArtToolsContext {
+	imageTurnSignal?: () => AbortSignal | undefined
 	listStyles?: (query: string, limit: number) => Promise<CrewStyleSummary[]>
 	project: DomainProject
 	workId: string

@@ -71,6 +71,8 @@ const activityFields = {
 }
 
 export const sessionSummarySchema = obj({
+	manualTurn: opt(bool()),
+	authority: messageContext.authority,
 	...activityFields,
 	lastEntryId: opt(nonEmptyId),
 	tailEntryId: opt(nonEmptyId),
@@ -319,6 +321,7 @@ export const sessionCommands = {
 			workId,
 			sessionId: nonEmptyId,
 			...messageContent,
+			expectedExecutionId: opt(nonEmptyId),
 			assetAttemptId: opt(nonEmptyId),
 			imageTiming: opt(oneOf(['interrupt_one', 'next_image'])),
 			draft: opt(sessionDraftRefSchema),

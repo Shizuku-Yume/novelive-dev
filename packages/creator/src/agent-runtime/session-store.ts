@@ -489,6 +489,59 @@ function findDanglingToolCalls(
 	return Array.from(pending.values())
 }
 
+// Tool call IDs may repeat across replies. A candidate for the same asset from
+// an earlier turn is not evidence that this particular call finished.
+function interruptedPaint(
+	project: DomainProject,
+	sessionId: string,
+	assistantEntryId: string,
+	toolCallId: string,
+):
+	| { text: string; isError: boolean; details: ToolResultMessage['details'] }
+	| undefined {
+	const row = project.database
+		.prepare(`SELECT r.state, r.result_ref, r.target_id, c.state AS candidate
+		FROM task_execution e JOIN model_request r USING(execution_id)
+		LEFT JOIN asset_candidate c ON c.work_id=e.work_id AND c.asset_id=r.target_id AND c.candidate_id=r.result_ref
+		WHERE e.session_id=? AND json_extract(e.input_ref,'$.assistantEntryId')=?
+		AND json_extract(e.input_ref,'$.toolCallId')=? AND json_extract(e.input_ref,'$.assetId')=r.target_id
+		ORDER BY r.rowid DESC LIMIT 1`)
+		.get(sessionId, assistantEntryId, toolCallId)
+	if (!row) return
+	const assetId = String(row.target_id)
+	if (row.candidate) {
+		const checkPassed = row.candidate !== 'rejected'
+		return {
+			text: `已保存 ${assetId} 的候选图 ${row.result_ref}（${row.candidate === 'adopted' ? '已采用' : checkPassed ? '待选择' : '已退回'}）。不要重复生成。`,
+			isError: !checkPassed,
+			details: { assetId, versionId: String(row.result_ref), checkPassed },
+		}
+	}
+	if (row.result_ref === 'local-image-delivery')
+		return {
+			text: `${assetId} 已有图片或下载地址，只需继续处理，不要重新生成。`,
+			isError: true,
+			details: { assetId, localDeliveryPending: true },
+		}
+	if (row.state === 'rejected' || row.result_ref === 'refused')
+		return {
+			text: `${assetId} 的绘制请求已被拒绝，没有交付候选。`,
+			isError: true,
+			details: { assetId },
+		}
+	if (row.state === 'delivered')
+		return {
+			text: `${assetId} 已返回，但没有可用的候选。请先核对成品再决定是否重画。`,
+			isError: true,
+			details: { assetId, checkPassed: false },
+		}
+	return {
+		text: `${assetId} 已发出，无法确认是否已生成。请等创作者确认，不要重复请求。`,
+		isError: true,
+		details: { assetId, requestUncertain: true },
+	}
+}
+
 export async function recoverInterruptedSession(
 	project: DomainProject,
 	sessionId: string,
@@ -531,6 +584,10 @@ export async function recoverInterruptedSession(
 			typeof saved.text === 'string'
 				? saved
 				: undefined
+		const paint =
+			tc.name === 'art_paint' && typeof original?.entry_id === 'string'
+				? interruptedPaint(project, sessionId, original.entry_id, tc.id)
+				: undefined
 		const syntheticResult: ToolResultMessage = {
 			role: 'toolResult',
 			toolCallId: tc.id,
@@ -538,13 +595,16 @@ export async function recoverInterruptedSession(
 			content: [
 				{
 					type: 'text',
-					text: partial
-						? String(partial.text)
-						: '该工具调用因应用意外中断而未完成，请先核对当前状态，再决定重试或继续。',
+					text:
+						paint?.text ??
+						(partial
+							? String(partial.text)
+							: '该工具调用因应用意外中断而未完成，请先核对当前状态，再决定重试或继续。'),
 				},
 			],
-			isError: !partial,
-			details: partial?.details as ToolResultMessage['details'],
+			isError: paint?.isError ?? !partial,
+			details:
+				paint?.details ?? (partial?.details as ToolResultMessage['details']),
 			timestamp,
 		}
 		await persistAgentMessage(
@@ -570,7 +630,7 @@ export async function recoverInterruptedSession(
 		signal?.throwIfAborted()
 		const summary =
 			synthesizedToolCallIds.length > 0
-				? `会话在执行过程中意外中断，已为 ${synthesizedToolCallIds.length} 个未完成的工具调用补充中断结果。`
+				? `会话意外中断，已根据执行记录补齐 ${synthesizedToolCallIds.length} 条工具回执。`
 				: '会话在执行过程中意外中断，请核对当前状态后继续执行。'
 		const recoveryCard: UiCard = {
 			kind: 'sync_notice',

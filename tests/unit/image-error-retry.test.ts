@@ -1,5 +1,6 @@
 import sharp from 'sharp'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { quoteSpend } from '../../packages/creator/src/infra/usage'
 import type { ImageConfig } from '../../packages/creator/src/models/image'
 import { imageRenderer } from '../../packages/creator/src/models/image'
 
@@ -210,13 +211,9 @@ it('continues a known image download after reopening without sending another gen
 	expect([generated, downloaded]).toEqual([1, 4])
 })
 
-it.each([
-	[429, false],
-	[503, false],
-	[503, true],
-] as const)(
-	'HTTP %s: retries confirmed refusal with a fresh key (unknown handler: %s)',
-	async (refusal, both) => {
+it.each([429, 503])(
+	'HTTP %s: retries confirmed refusal with a fresh key, then stops on disconnect',
+	async (refusal) => {
 		const seen: (string | null)[] = []
 		const fetch: typeof globalThis.fetch = async (input, init) => {
 			const request = new Request(input, init)
@@ -224,15 +221,14 @@ it.each([
 			if (seen.length === 1)
 				return Response.json(
 					{ error: { message: 'Rate limit' } },
-					{ status: refusal },
+					{ status: refusal, headers: { 'retry-after': '0.01' } },
 				)
 			throw new Error('Transport ended before delivery was known')
 		}
 		let refusals = 0
 		const render = imageRenderer(base, {
 			requestKey: 'refused',
-			confirmedTransientRetries: both ? 1 : 4,
-			onUncertainRetry: both ? () => 'unknown' : undefined,
+			confirmedTransientRetries: 4,
 			onRefusal: () => {
 				refusals++
 			},
@@ -248,12 +244,12 @@ it.each([
 	},
 )
 
-it('retries a timed out request only within the configured unknown-result budget', async () => {
+it('does not retry a sent request on timeout', async () => {
 	const seen: (string | null)[] = []
 	const render = imageRenderer(base, {
 		requestKey: 'timeout',
 		confirmedTransientRetries: 1,
-		onUncertainRetry: () => 'second',
+		onRefusedRetry: () => 'second',
 		replay: {
 			fetch: async (input, init) => {
 				seen.push(new Request(input, init).headers.get('x-client-request-id'))
@@ -265,59 +261,69 @@ it('retries a timed out request only within the configured unknown-result budget
 		error: { code: 'network' },
 		doNotRegenerate: true,
 	})
-	expect(seen).toEqual(['timeout', 'second'])
+	expect(seen).toEqual(['timeout'])
 })
 
-it('resends once when the service answers without an image', async () => {
-	const seen: (string | null)[] = []
-	const fetch: typeof globalThis.fetch = async (input, init) => {
-		seen.push(new Request(input, init).headers.get('x-client-request-id'))
-		return Response.json({ data: [] })
-	}
-	const reasons: string[] = []
+it.each([200, 408, 409, 500, 502, 504, 529])(
+	'HTTP %s: an ambiguous response never authorizes a second generation',
+	async (status) => {
+		for (const requestKey of ['first', undefined]) {
+			const fetch = vi.fn(async () =>
+				Response.json(
+					status === 200 ? { data: [] } : { error: { message: 'bad gateway' } },
+					{ status },
+				),
+			)
+			const render = imageRenderer(base, {
+				...(requestKey && { requestKey, confirmedTransientRetries: 4 }),
+				replay: { fetch },
+			})
+			await expect(render('draw', [], size, false)).resolves.toMatchObject({
+				doNotRegenerate: true,
+				error: { message: expect.stringContaining('再次收费') },
+			})
+			expect(fetch).toHaveBeenCalledOnce()
+		}
+	},
+)
+
+it('retains an image already received when processing is stopped', async () => {
+	const stop = new AbortController()
+	const bytes = Buffer.from('paid')
+	const checkpointImage = vi.fn(async () => {})
 	const render = imageRenderer(base, {
-		requestKey: 'first',
-		confirmedTransientRetries: 4,
-		onUncertainRetry: (reason) => {
-			reasons.push(reason)
-			return 'second'
+		signal: stop.signal,
+		onImageReturned: () => stop.abort(),
+		checkpointImage,
+		replay: {
+			fetch: async () =>
+				Response.json({ data: [{ b64_json: bytes.toString('base64') }] }),
 		},
-		replay: { fetch },
 	})
-	await expect(render('draw once', [], size, false)).resolves.toMatchObject({
-		doNotRegenerate: true,
+	await expect(render('draw', [], size, false)).resolves.toMatchObject({
+		error: { code: 'cancelled' },
 	})
-	expect(seen).toEqual(['first', 'second'])
-	expect(reasons).toEqual([expect.stringContaining('没有给出图片')])
+	expect(checkpointImage).toHaveBeenCalledWith({ bytes }, 0)
 })
 
-it('keeps resending through gateway failures within the retry setting', async () => {
-	const answer = await sharp({
-		create: { width: 8, height: 8, channels: 3, background: '#335577' },
+it('checks steering after budget admission, not before the wait', async () => {
+	const turn = new AbortController()
+	const fetch = vi.fn(async () => Response.json({ data: [] }))
+	const onDispatch = vi.fn(() => vi.fn())
+	const render = imageRenderer(base, {
+		dispatchSignal: turn.signal,
+		onDispatch,
+		replay: {
+			fetch,
+			spend: async (request, send) => {
+				turn.abort()
+				return send(request, await quoteSpend(request))
+			},
+		},
 	})
-		.png()
-		.toBuffer()
-	const seen: (string | null)[] = []
-	const fetch: typeof globalThis.fetch = async (input, init) => {
-		seen.push(new Request(input, init).headers.get('x-client-request-id'))
-		return seen.length < 3
-			? new Response('bad gateway', { status: 502 })
-			: Response.json({ data: [{ b64_json: answer.toString('base64') }] })
-	}
-	vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
-	try {
-		let n = 0
-		const render = imageRenderer(base, {
-			requestKey: 'k0',
-			confirmedTransientRetries: 2,
-			onUncertainRetry: () => `k${++n}`,
-			replay: { fetch },
-		})
-		await render('draw once', [], size, false)
-		expect(seen).toEqual(['k0', 'k1', 'k2'])
-	} finally {
-		vi.useRealTimers()
-	}
+	await render('draw', [], size, false)
+	expect(fetch).not.toHaveBeenCalled()
+	expect(onDispatch).not.toHaveBeenCalled()
 })
 
 it('does not hold a drawing for hours when the image quota is spent', async () => {

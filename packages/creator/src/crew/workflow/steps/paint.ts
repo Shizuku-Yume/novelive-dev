@@ -373,11 +373,11 @@ export async function runSingleAsset(
 	const { assetId, input } = a
 	const asset = project.store.getAsset(workId, assetId)
 	const resume =
-		a.status === 'interrupted' &&
+		['interrupted', 'painting', 'inspecting'].includes(a.status) &&
 		project.database
 			.prepare(`SELECT 1 FROM task_execution e
  WHERE e.execution_id=? AND e.work_id=? AND e.task_id=? AND e.resumes_execution_id=? AND e.status='running'
- AND (? IS NULL OR EXISTS(SELECT 1 FROM model_request WHERE request_key=? AND (state='rejected' OR retry_approved_at IS NOT NULL OR result_ref='local-image-delivery')))`)
+ AND (? IS NULL OR EXISTS(SELECT 1 FROM model_request WHERE request_key=? AND (state='rejected' OR retry_approved_at IS NOT NULL OR result_ref='local-image-delivery' OR (state='delivered' AND EXISTS(SELECT 1 FROM asset_candidate WHERE candidate_id=? AND state='pending')))))`)
 			.get(
 				demand.executionId,
 				workId,
@@ -385,6 +385,7 @@ export async function runSingleAsset(
 				a.executionId,
 				a.requestKey,
 				a.requestKey,
+				a.candidateId,
 			)
 	if (!asset || !attemptIsCurrent(project, a) || a.status === 'superseded') {
 		return {
@@ -667,7 +668,7 @@ export async function runStyleVisualPaint(
 
 	if (unverifiedImageRequests(ctx.project, workId).has(styleId)) {
 		requestUncertain = true
-		errorMessage ??= '主视觉没有拿到结果，继续制作会重新画。'
+		errorMessage ??= '主视觉还没收到结果，请单独核对，重试可能再次收费。'
 	}
 
 	return {

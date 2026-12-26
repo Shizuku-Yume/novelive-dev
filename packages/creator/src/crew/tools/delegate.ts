@@ -27,7 +27,7 @@ const parameters = obj({
 })
 
 // 明确许可只读工具。新工具、提案、同步和委派本身不会自动传给子助手。
-const readOnly = new Set([
+export const readOnly: ReadonlySet<string> = new Set([
 	'source_read',
 	'source_read_notes',
 	'source_search',

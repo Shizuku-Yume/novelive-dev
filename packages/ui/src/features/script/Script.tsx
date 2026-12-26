@@ -1,4 +1,8 @@
-import { commandError, type DraftContent } from '@novelive/creator/contract'
+import {
+	chapterChangedEvent,
+	commandError,
+	type DraftContent,
+} from '@novelive/creator/contract'
 import {
 	Check,
 	Columns2,
@@ -10,7 +14,13 @@ import {
 	Sparkles,
 	Undo2,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
@@ -64,6 +74,7 @@ import {
 	plain,
 	type Scene,
 	type SceneGroup,
+	savedSentence,
 	sceneCandidates,
 	withSource,
 } from './document'
@@ -115,7 +126,12 @@ function Book({ workId, back }: { workId: string; back: () => void }) {
 					chapters.find((c) => c.chapterId === target) ??
 					chapters.find((c) => c.published) ??
 					chapters[0]
-				if (first) choose({ workId, chapterId: first.chapterId })
+				if (first)
+					choose((current) =>
+						current?.workId === workId && current.chapterId === first.chapterId
+							? current
+							: { workId, chapterId: first.chapterId },
+					)
 			},
 			(reason) => {
 				if (live) setError(humanizeError(reason).message)
@@ -159,6 +175,8 @@ type Place = {
 	back: () => void
 }
 
+type ReadingPosition = { sceneId?: string; scrollTop: number }
+
 function Chapter(props: Place) {
 	const { t } = useTranslation('script')
 	const { at, series, back, choose } = props
@@ -166,11 +184,33 @@ function Chapter(props: Place) {
 	const [version, refresh] = useState(0)
 	const [error, setError] = useState<string>()
 	const toast = useToast()
-	const reload = () => {
+	const [restore, setRestore] = useState<ReadingPosition>()
+	const [latestRevision, setLatestRevision] = useState(0)
+	const reload = useCallback((position?: ReadingPosition) => {
+		setRestore(position)
 		setError(undefined)
 		setDoc(undefined)
 		refresh((n) => n + 1)
-	}
+	}, [])
+	useEffect(
+		() =>
+			window.novelive.on('event', ({ scope, scopeId, event }) => {
+				if (
+					scope !== 'work' ||
+					scopeId !== at.workId ||
+					!chapterChangedEvent.check(event)
+				)
+					return
+				const { workId, chapterId, chapterRevision } = event.payload
+				if (
+					workId === at.workId &&
+					chapterId === at.chapterId &&
+					chapterRevision !== undefined
+				)
+					setLatestRevision((revision) => Math.max(revision, chapterRevision))
+			}),
+		[at],
+	)
 	useEffect(() => {
 		let live = true
 		let editorId: string | undefined
@@ -199,7 +239,17 @@ function Chapter(props: Place) {
 			if (editorId) close(editorId)
 		}
 	}, [at, toast, version])
-	if (doc) return <Page {...props} doc={doc} reload={reload} />
+	if (doc)
+		return (
+			<Page
+				key={doc.editor.editorId}
+				{...props}
+				doc={doc}
+				reload={reload}
+				restore={restore}
+				latestRevision={latestRevision}
+			/>
+		)
 	return (
 		<WorkbenchPage title={t('剧本')}>
 			<Nav series={series} at={at} choose={choose} />
@@ -208,7 +258,7 @@ function Chapter(props: Place) {
 					<div className={s.stack}>
 						<ErrorNotice error={{ message: error }} />
 						<div className={s.tools}>
-							<Button onClick={reload}>{t('重试')}</Button>
+							<Button onClick={() => reload()}>{t('重试')}</Button>
 							<Button onClick={back}>{t('返回制作台')}</Button>
 						</div>
 					</div>
@@ -467,7 +517,14 @@ function Page({
 	back,
 	doc,
 	reload,
-}: Place & { doc: Document; reload: () => void }) {
+	restore,
+	latestRevision,
+}: Place & {
+	doc: Document
+	reload: (position?: ReadingPosition) => void
+	restore?: ReadingPosition
+	latestRevision: number
+}) {
 	const { t } = useTranslation('script')
 	const { editor, key, initial, base } = doc
 	const { workId, chapterId } = at
@@ -484,7 +541,7 @@ function Page({
 	const target = locationState?.position
 	const arrival = target?.chapterId === chapterId ? target : undefined
 	const [sceneId, current] = useState<string>(
-		arrival?.sceneId ?? initial[0]?.sceneId,
+		restore?.sceneId ?? arrival?.sceneId ?? initial[0]?.sceneId,
 	)
 	const [lineId, focus] = useState<string | undefined>(arrival?.sentenceId)
 	const [busy, wait] = useState(false)
@@ -499,7 +556,12 @@ function Page({
 	const [groups, setGroups] = useState<SceneGroup[]>([])
 	const ticket = useRef(0)
 	const refs = useRef(new Map<string, HTMLElement>())
-	const arriving = useRef(preview)
+	const viewport = useRef<HTMLDivElement>(null)
+	useLayoutEffect(() => {
+		if (restore && viewport.current)
+			viewport.current.scrollTop = restore.scrollTop
+	}, [restore])
+	const arriving = useRef(preview || !!restore)
 	useEffect(() => {
 		// 预览会自己滚到正放的那一句。
 		if (arrival?.sceneId && !arriving.current)
@@ -508,6 +570,38 @@ function Page({
 	}, [arrival?.sceneId])
 	const active = scenes.find((scene) => scene.sceneId === sceneId) ?? scenes[0]
 	const dirty = different(content(base, scenes))
+	// 保留本地修改的原始基准；应用时由 prepare 合并或对照冲突。
+	useLayoutEffect(() => {
+		if (
+			latestRevision <= Number(key.baseRevision) ||
+			dirty ||
+			state !== 'saved' ||
+			busy ||
+			review ||
+			conflict ||
+			rewrite ||
+			list ||
+			uncertainSave !== undefined
+		)
+			return
+		reload({
+			sceneId: active?.sceneId,
+			scrollTop: viewport.current?.scrollTop ?? 0,
+		})
+	}, [
+		latestRevision,
+		key.baseRevision,
+		dirty,
+		state,
+		busy,
+		review,
+		conflict,
+		rewrite,
+		list,
+		uncertainSave,
+		active?.sceneId,
+		reload,
+	])
 	const fail = useCallback(
 		(cause: unknown) => setError(humanizeError(cause).message),
 		[],
@@ -632,9 +726,11 @@ function Page({
 	function discuss(
 		scene: Scene,
 		quotes?: DraftContent['citations'],
-		ask = false,
+		action: 'quote' | 'ask' | 'edit' = 'quote',
 	) {
+		const ask = action === 'ask'
 		open({
+			authority: action === 'edit' ? 'selected_lines' : undefined,
 			workId,
 			role: ask ? 'producer' : 'writer',
 			anchorKind: ask ? 'work' : 'chapter',
@@ -670,9 +766,14 @@ function Page({
 	function ask(
 		scene: Scene,
 		lines: Line[],
-		quote: boolean,
+		action: 'quote' | 'ask' | 'edit',
 		range?: { from: number; to: number },
 	) {
+		if (action === 'edit') {
+			if (dirty) return toast(t('请先应用当前修改，再按正式稿改写。'))
+			if (!lines.every(savedSentence))
+				return toast(t('请选择正式稿中的台词、旁白或字幕。'))
+		}
 		const citations = lines.flatMap((line) => {
 			const clean = plain(line.body)
 			const startOffset = range?.from ?? 0,
@@ -696,8 +797,9 @@ function Page({
 					]
 				: []
 		})
-		if (quote && session?.workId === workId) open({ ...session, citations })
-		else discuss(scene, citations, !quote)
+		if (action === 'quote' && session?.workId === workId)
+			open({ ...session, citations })
+		else discuss(scene, citations, action)
 	}
 	async function check() {
 		const invalid = scenes.find(
@@ -1042,6 +1144,7 @@ function Page({
 					<ScrollArea
 						className={s.workspaceBody}
 						viewportClassName={s.editor}
+						viewportRef={viewport}
 						viewportTestId="script-viewport"
 					>
 						{!active && (
@@ -1099,6 +1202,7 @@ function Page({
 										</header>
 										<SceneSource {...aside} scene={scene} compact />
 										<Rows
+											compact={Boolean(session)}
 											editor={editor}
 											scene={scene}
 											scenes={scenes}
@@ -1134,8 +1238,8 @@ function Page({
 													),
 												)
 											}
-											talk={(rows, quote, range) =>
-												ask(scene, rows, quote, range)
+											talk={(rows, action, range) =>
+												ask(scene, rows, action, range)
 											}
 										/>
 									</section>

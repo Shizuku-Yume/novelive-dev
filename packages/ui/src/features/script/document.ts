@@ -28,6 +28,14 @@ export type Scene = {
 // Keep the original scene text byte-for-byte wherever possible. A stage cue travels with
 // its sentence, not with the gap left behind when a block is moved.
 const idPattern = /\s+#([\da-f]{4})\s*$/
+export function savedSentence(line: Line) {
+	return (
+		line.kind !== 'wait' &&
+		line.original &&
+		idPattern.exec(line.original)?.[1] === line.id &&
+		plain(line.body).trim().length > 0
+	)
+}
 export function readLine(raw: string, actions: string[], id: string): Line {
 	const text = raw.trim().replace(idPattern, '')
 	const [, speaker = '', before, alias = '', after] =

@@ -105,8 +105,13 @@ export interface CreateWriterChapterDraftHookOptions {
 	sceneId?: string
 	trial?: boolean
 	onPreview?: (result: import('../../contract/writer').WriterComparison) => void
+	expectedRevision?: number
+	hasCorrection?: () => boolean
+	/** 从同一次落笔的历史回复还原补场底稿，不写回、不再要求模型修正。 */
+	rebuilding?: () => boolean
+	onRecord?: (revision: number, completedSceneIds?: string[]) => void
 	onSaved?: (saved: WriterDraftSaveResult) => void
-	onInvalid?: (errors: string[]) => void
+	onInvalid?: (errors: string[], keepScenes: boolean) => void
 }
 
 function formatParagraphId(index: number): string {
@@ -936,6 +941,11 @@ export function createWriterChapterDraftHook(
 ): FinishTurn {
 	// 只有个别场次出错时，合格的场次留在这里，等模型补交出错的几场。
 	let held: string[] | undefined
+	let expectedRevision =
+		options.expectedRevision ??
+		options.project.store.getChapter(options.ref.workId, options.ref.chapterId)
+			?.revision ??
+		0
 	return createWriterScriptFinishTurnHook({
 		onSteerFix: options.onSteerFix,
 		trial: options.trial,
@@ -952,7 +962,6 @@ export function createWriterChapterDraftHook(
 			let scenes = parsed.scenes.map(withoutSectionMarks)
 			if (held && options.paragraphIds?.length)
 				scenes = mergeDraftScenes(held, scenes, options.paragraphIds)
-			held = undefined
 			if (!options.sceneId && options.context)
 				scenes = withoutReplay(scenes, options.context)
 			const aligned =
@@ -1079,6 +1088,11 @@ export function createWriterChapterDraftHook(
 				broken = true
 				errors.push('章末：原文没有按顺序完整覆盖。')
 			}
+			const keepScenes = !broken && failing.size !== scenes.length
+			if (options.rebuilding?.()) {
+				held = errors.length && keepScenes ? scenes : undefined
+				return
+			}
 			if (options.onPreview) {
 				options.onPreview({
 					beforeText: rawText,
@@ -1092,10 +1106,9 @@ export function createWriterChapterDraftHook(
 				return errors.length ? { ok: false, errors } : { ok: true }
 			}
 			if (errors.length > 0) {
-				options.onInvalid?.(errors)
-				if (broken || failing.size === scenes.length)
-					return { ok: false, errors }
-				held = scenes
+				held = keepScenes ? scenes : undefined
+				options.onInvalid?.(errors, keepScenes)
+				if (!keepScenes) return { ok: false, errors }
 				return {
 					ok: false,
 					errors,
@@ -1114,17 +1127,16 @@ export function createWriterChapterDraftHook(
 			const chapterDoc = await options.project.readOptional(
 				projectFiles.chapter(options.ref),
 			)
+			if (options.hasCorrection?.()) return
 			const allocatedSceneIds = allocateSceneIds(
 				scenes.length,
 				chapterDoc?.sceneIds ?? [],
 			)
 
 			const savedPaths: string[] = []
-			let latestRevision =
-				options.project.store.getChapter(
-					options.ref.workId,
-					options.ref.chapterId,
-				)?.revision ?? 1
+			const removed = chapterDoc?.sceneIds.filter(
+				(id) => !allocatedSceneIds.includes(id),
+			)
 
 			for (const [index, sceneText] of scenes.entries()) {
 				const sceneId = allocatedSceneIds[index]
@@ -1135,40 +1147,27 @@ export function createWriterChapterDraftHook(
 					actor: 'writer',
 					customMarks: options.customMarks,
 					assignLineIds: true,
+					expectedRevision,
+					removed: index === scenes.length - 1 ? removed : undefined,
+					onRecord: ({ revision }) =>
+						options.onRecord?.(
+							revision,
+							index === scenes.length - 1 ? allocatedSceneIds : undefined,
+						),
 					signal,
 				})
 				savedPaths.push(saved.path)
-				latestRevision = saved.revision
-			}
-
-			if (chapterDoc) {
-				const latestChapterDoc = await options.project.readOptional(
-					projectFiles.chapter(options.ref),
-				)
-				if (
-					latestChapterDoc &&
-					(latestChapterDoc.sceneIds.length !== allocatedSceneIds.length ||
-						latestChapterDoc.sceneIds.some(
-							(id, idx) => id !== allocatedSceneIds[idx],
-						))
-				) {
-					await options.project.write(
-						projectFiles.chapter(options.ref),
-						{
-							...latestChapterDoc,
-							sceneIds: allocatedSceneIds,
-						},
-						signal,
-					)
-				}
+				expectedRevision = saved.revision
 			}
 
 			signal?.throwIfAborted()
+			// 等章节锁时仍可能收到纠正。只有真正写回，补场底稿才算用完。
+			held = undefined
 			options.onSaved?.({
 				chapterId: options.ref.chapterId,
 				sceneIds: allocatedSceneIds,
 				savedPaths,
-				revision: latestRevision,
+				revision: expectedRevision,
 				warnings,
 			})
 

@@ -100,13 +100,11 @@ export function ItemCard({
 	item,
 	attached,
 	resumeText,
-	resumeWork,
 	busy,
 }: {
 	item: CrewItem
 	attached?: boolean
 	resumeText?: () => void
-	resumeWork?: () => void
 	busy?: boolean
 }) {
 	const { t } = useTranslation('sessions')
@@ -120,10 +118,9 @@ export function ItemCard({
 		openItemAction(go, item)
 	}
 	if (attached && sourceKind === 'review_recovery') return null
-	const resume = resumeText ?? resumeWork
-	const action = resume ? (
-		<Button variant="primary" disabled={busy} onClick={resume}>
-			{resumeText ? t('继续这次工作') : t('继续制作', { ns: 'studio' })}
+	const action = resumeText ? (
+		<Button variant="primary" disabled={busy} onClick={resumeText}>
+			{t('继续这次工作')}
 		</Button>
 	) : (
 		<>

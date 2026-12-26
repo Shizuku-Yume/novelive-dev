@@ -43,30 +43,6 @@ export function safeImageRequestNumber(value: string | null | undefined) {
 export const refusedImageStatus = (status?: number) =>
 	status === 429 || status === 503
 
-export function temporaryImageFailure(error: unknown) {
-	if (error instanceof OpenAI.APIConnectionTimeoutError) return true
-	if (error instanceof OpenAI.APIConnectionError) {
-		const cause = error.cause instanceof Error ? error.cause : undefined
-		const code = cause && 'code' in cause ? cause.code : undefined
-		const nested = cause?.cause
-		const networkCode =
-			code ??
-			(nested instanceof Error && 'code' in nested ? nested.code : undefined)
-		return (
-			networkCode === undefined ||
-			/^(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EPIPE|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ENETDOWN|UND_ERR_(?:SOCKET|CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT))$/.test(
-				String(networkCode),
-			)
-		)
-	}
-	const status = imageHttpStatus(error)
-	return (
-		status !== undefined &&
-		([408, 500, 502, 503, 504, 529].includes(status) ||
-			(status >= 520 && status <= 524))
-	)
-}
-
 export function imageError(
 	error: unknown,
 	capability: ImageCapability,

@@ -278,6 +278,8 @@ export const objectRefSchema = obj({
 export type ObjectRef = Static<typeof objectRefSchema>
 
 export const inputRefSchema = obj({
+	assistantEntryId: opt(nonEmptyId),
+	toolCallId: opt(nonEmptyId),
 	chapterId: opt(nonEmptyId),
 	inputChapterRevision: opt(revision),
 	chapterSnapshotRef: opt(contentRefSchema),

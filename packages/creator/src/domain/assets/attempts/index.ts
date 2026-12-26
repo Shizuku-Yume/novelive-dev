@@ -290,6 +290,22 @@ export function trackImageRequest(
 		.run(JSON.stringify(captured), attempt.executionId, attempt.taskId)
 }
 
+// 和候选、请求回执一起提交。即使画师在返回工具结果前退出，也知道该验收哪一张。
+export function recordAttemptCandidate(
+	project: DomainProject,
+	workId: string,
+	attemptId: string,
+	requestKey: string,
+	candidateId: string,
+	groupId: string,
+) {
+	project.database
+		.prepare(
+			`UPDATE asset_attempt SET candidate_id=?,batch_id=? WHERE work_id=? AND attempt_id=? AND request_key=? AND status='painting'`,
+		)
+		.run(candidateId, groupId, workId, attemptId, requestKey)
+}
+
 // 只恢复本次请求绑定的绘制；普通批次已经交付时，单独排回这张图，不重开整批。
 export function approveImageRetry(
 	project: DomainProject,
@@ -516,9 +532,12 @@ export function failAttempt(
 			priority: 0,
 			createdAt: Date.now(),
 			reason,
-			impact: placeholder
-				? '已使用占位，仍可继续游玩。'
-				: '只处理这张图，保留本场其他成果。',
+			impact:
+				status === 'unknown'
+					? '这张图可能已计费，重试可能再次收费。'
+					: placeholder
+						? '已使用占位，仍可继续游玩。'
+						: '只处理这张图，保留本场其他成果。',
 			blockingScope: placeholder ? 'none' : 'asset',
 			blockedIds: placeholder ? [] : [assetId],
 			target: {

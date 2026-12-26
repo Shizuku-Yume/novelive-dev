@@ -1,4 +1,6 @@
 {
+	"只改选段": "Edit selected lines only",
+	"请选择正式稿中的台词、旁白或字幕。": "Select dialogue, narration, or captions in the applied script.",
 	"{{count}} 场需核对演出，涉及 {{assets}} 张图。": "Review staging for {{count}} scenes and {{assets}} images.",
 	"{{count}} 张候选": "{{count}} candidates",
 	"本章发布后可以全屏试玩": "Available once this chapter is published",

@@ -18,9 +18,11 @@ import {
 	assembleRoleSession,
 	childHandoff,
 	getRoleDefinition,
+	indexInterruptions,
 	isAnchorAllowedForRole,
 	RoleBoundaryError,
 } from '../../crew'
+import { bindTurnAuthority } from '../../crew/roles'
 import {
 	assetSessions,
 	type DomainProject,
@@ -48,11 +50,14 @@ import {
 	assertParentSession,
 	hasMessage,
 	isManualSession,
+	type ManualTurn,
+	manualTurn,
 	readAnchorRedirect,
 	requireSession,
 	resolveSessionAnchor,
 	retryableTail,
 	successorChapterId,
+	type TurnAuthority,
 	validateContext,
 } from '../../domain/sessions'
 import { effectiveWork, preferences } from '../../domain/settings'
@@ -69,12 +74,15 @@ import {
 	toSessionSummaryDto,
 } from './dto'
 import { activityImages } from './tool-activity'
+import { checkNarrowing, requestedAuthority } from './turn-authority'
 import type {
 	CapabilityHandlerModule,
 	CrewHandlerContext,
 	WorkTurn,
 } from './types'
 import { continueMovedPictures, refreshReview } from './workflow'
+
+const manualTurns = new WeakMap<AbortController, ManualTurn>()
 
 async function loadAttachmentImages(
 	project: DomainProject,
@@ -128,6 +136,7 @@ export async function retrySessionTail(
 				focus,
 				instruction: input.instruction,
 				resumeExecutionId: previous.executionId,
+				manual: manualTurn(project, sessionId, previous.taskId) ?? {},
 			},
 		)
 		turn.controller.signal.throwIfAborted()
@@ -165,12 +174,14 @@ async function prepareSessionTurn(
 	session: SessionRecord,
 	turn: WorkTurn,
 	promptInput: {
+		manual: ManualTurn
 		focus?: MessageFocus | null
 		instruction?: string
 		resumeExecutionId?: string
 	},
 ): Promise<(executionId: string) => Promise<void>> {
 	const { signal } = turn.controller
+	const { manual } = promptInput
 	const resolveModel = ctx.deps.resolveModel
 	if (!resolveModel) {
 		throw new AgentRuntimeError({
@@ -222,6 +233,7 @@ async function prepareSessionTurn(
 		anchorId: session.anchorId,
 		context: {
 			...baseToolCtx,
+			manualTurn: manual,
 			async adoptCandidate(assetId: string, candidateId: string) {
 				const written = await adoptCandidate(ctx, project, {
 					workId,
@@ -237,6 +249,8 @@ async function prepareSessionTurn(
 							: [],
 				}
 			},
+			imageTurnSignal: () =>
+				runtime.registry.get(session.sessionId)?.imageTurn?.signal,
 			manualImagePool:
 				session.role === 'painter' || session.role === 'producer'
 					? scheduler.assetPool
@@ -277,8 +291,9 @@ async function prepareSessionTurn(
 			? `${prompt}\n专项讨论范围：${session.scopeRefs.map((ref) => `${ref.kind} ${ref.id}（修订 ${ref.revision}）`).join('、')}`
 			: prompt
 	let refreshSourceReview: (() => void) | undefined
+	let drawing = false
 	const republished = new Set<string>()
-	const wrapTool = (tool: (typeof assembled.tools)[number]) => {
+	const withEffects = (tool: (typeof assembled.tools)[number]) => {
 		const source =
 			tool.name === 'source_edit_volumes' ||
 			tool.name === 'source_screen_illustrations'
@@ -303,6 +318,7 @@ async function prepareSessionTurn(
 				toolSignal?.throwIfAborted()
 				const review =
 					source &&
+					!manual.current &&
 					!refreshSourceReview &&
 					isPlainRecord(params) &&
 					params.action !== 'list'
@@ -312,6 +328,7 @@ async function prepareSessionTurn(
 					isPlainRecord(params) && typeof params.assetId === 'string'
 						? project.store.getAsset(workId, params.assetId)
 						: undefined
+				if (tool.name === 'art_paint') drawing = true
 				const result = await tool.execute(
 					toolCallId,
 					params,
@@ -355,6 +372,17 @@ async function prepareSessionTurn(
 						toolSignal,
 					)
 					const { publication, changed } = outcome
+					if (!publication.published || !changed) {
+						ctx.publishWorkEvent(workId, {
+							type: 'chapter.changed',
+							payload: {
+								workId,
+								chapterId: id,
+								chapterRevision: chapter.revision,
+								reason: 'edit',
+							},
+						})
+					}
 					if (!publication.published) continue
 					if (!changed) {
 						behind.push(
@@ -456,10 +484,14 @@ async function prepareSessionTurn(
 		}
 	}
 
+	const wrapTool = (tool: (typeof assembled.tools)[number]) =>
+		bindTurnAuthority(withEffects(tool), manual)
+
 	return async (executionId) => {
 		const started = Promise.withResolvers<void>()
 		signal.throwIfAborted()
 		ctx.activeSessionTurns.set(session.sessionId, turn.controller)
+		manualTurns.set(turn.controller, manual)
 		ctx.deps.onActiveChange?.(workId, true)
 		turn.run = runtime
 			.runSession({
@@ -498,6 +530,7 @@ async function prepareSessionTurn(
 			.then(() => undefined)
 			// 工具已落盘的修改不依赖最后一句回复是否成功。同一轮只核对一次。
 			.finally(() => {
+				if (manual.current) return
 				refreshSourceReview?.()
 				for (const id of republished) scheduler.reviewPublication(workId, id)
 			})
@@ -505,8 +538,14 @@ async function prepareSessionTurn(
 				ctx.activeSessionTurns.delete(session.sessionId)
 				const anyRunning = runtime.registry.listActive(workId).length > 0
 				if (!anyRunning) ctx.deps.onActiveChange?.(workId, false)
+				if (drawing && !ctx.isClosed() && project.database.isOpen) {
+					indexInterruptions(project, workId)
+					scheduler.queue.restore(workId)
+					scheduler.queue.publish()
+				}
 				// 作品正在释放时库已经关了，下次打开再接。
-				if (!signal.aborted) continueMovedPictures(ctx, project, workId)
+				if (!signal.aborted && !manual.current)
+					continueMovedPictures(ctx, project, workId)
 			})
 		await Promise.race([turn.run, started.promise])
 	}
@@ -551,6 +590,7 @@ export async function recoverUndispatchedSessionTurns(
 					turn,
 					{
 						focus: entry.focus,
+						manual: manualTurn(project, sessionId, entry.entryId) ?? {},
 					},
 				)
 				await start(executionId)
@@ -589,11 +629,14 @@ function assertScope(input: CommandInput<'session.open'>) {
 function contentForStorage(
 	input: DraftContent,
 	requestedMode: CommandInput<'session.send'>['mode'] = 'auto',
+	turnAuthority?: TurnAuthority,
 ) {
 	return {
 		format: 'pi-message-v1',
 		requestedMode,
+		turnAuthority,
 		context: {
+			authority: input.authority,
 			page: input.page,
 			citations: input.citations,
 			attachmentPaths: input.attachmentPaths,
@@ -828,6 +871,11 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						? sessionDraft(project, { workId, sessionId, ref: input.draft })
 						: undefined
 					const content = draft?.content ?? input
+					if (draft && input.authority && input.authority !== content.authority)
+						throw new DomainProjectError(
+							'conflict',
+							'请先保存本次委托范围再发送。',
+						)
 					if (!hasMessage(content))
 						throw new DomainProjectError(
 							'invalid_document',
@@ -836,17 +884,58 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					validateContext(project, workId, sessionId, content)
 					const { text, focus, attachmentPaths, replyToEntryId } = content
 					const decisionRef = content.decisionRef ?? focus?.decisionRef
-					const recordContent = () => {
+					const entryId = randomUUID()
+					const runtime = ctx.getRoleRuntime(workId, project)
+					const active = ctx.activeSessionTurns.get(sessionId)
+					const checkExpectedTurn = () => {
+						if (!input.expectedExecutionId) return
+						if (
+							runtime.registry.get(sessionId)?.executionId !==
+							input.expectedExecutionId
+						)
+							throw new DomainProjectError(
+								'conflict',
+								'原来的委托已结束，请检查范围后重新发送。',
+							)
+					}
+					checkExpectedTurn()
+					if (
+						content.authority &&
+						!active &&
+						runtime.registry.isRunning(sessionId)
+					)
+						throw new DomainProjectError(
+							'conflict',
+							'自动制作期间不能改变委托范围，请在本轮结束后发送。',
+						)
+					const requested = content.authority
+						? await requestedAuthority(project, session, content, entryId)
+						: undefined
+					signal.throwIfAborted()
+					const recordContent = (inherited?: DraftContent['authority']) => {
+						checkExpectedTurn()
 						if (draft) consumeDraft(project, draft)
 						if (!session.lastEntryId && isManualSession(sessionId))
 							project.store.sessions.nameFromFirstMessage(
 								sessionId,
 								manualSessionTitle(content),
 							)
-						return contentForStorage(content, input.mode)
+						return contentForStorage(
+							inherited && !requested
+								? { ...content, authority: inherited }
+								: content,
+							input.mode,
+							requested,
+						)
 					}
 					if (input.assetAttemptId || input.imageTiming) {
-						if (!input.assetAttemptId || !input.imageTiming || decisionRef)
+						if (
+							!input.assetAttemptId ||
+							!input.imageTiming ||
+							decisionRef ||
+							requested ||
+							(active && manualTurns.get(active)?.current)
+						)
 							throw new DomainProjectError(
 								'invalid_document',
 								'请选择这次绘制和生效时机。',
@@ -894,7 +983,11 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							affectedAttemptId: id,
 						}
 					}
-					if (decisionRef) {
+					if (
+						decisionRef &&
+						!requested &&
+						!(active && manualTurns.get(active)?.current)
+					) {
 						const local = await tryOralDecision(
 							ctx,
 							project,
@@ -911,7 +1004,6 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 					}
 					const images = await loadAttachmentImages(project, attachmentPaths)
 					signal.throwIfAborted()
-					const runtime = ctx.getRoleRuntime(workId, project)
 					// 连着发两句时，上一句可能还在启动：等它开跑，这句接着插进去。
 					for (
 						let waited = 0;
@@ -921,11 +1013,27 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						waited += 50
 					)
 						await delay(50, undefined, { signal })
+					checkExpectedTurn()
 					const live = runtime.registry.get(sessionId)
+					const controller = ctx.activeSessionTurns.get(sessionId)
+					if (active && active !== controller)
+						throw new DomainProjectError('conflict', '本轮已结束，请重新发送。')
+					const manual = controller && manualTurns.get(controller)
+					if (live && requested && !manual)
+						throw new DomainProjectError(
+							'conflict',
+							'自动制作期间不能改变委托范围，请在本轮结束后发送。',
+						)
+					if (live && requested && input.mode === 'follow_up')
+						throw new DomainProjectError(
+							'conflict',
+							'之后再做会沿用本轮范围。要收窄范围，请改用本轮纠正。',
+						)
 					const start =
 						!live && ctx.deps.resolveModel
 							? await prepareSessionTurn(ctx, project, workId, session, turn, {
 									focus,
+									manual: { current: requested },
 								})
 							: undefined
 					signal.throwIfAborted()
@@ -953,89 +1061,91 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 						: start
 							? 'now'
 							: 'queued'
-					const entryId = randomUUID()
 					const executionId = start ? randomUUID() : undefined
 					const chapterId =
 						focus?.chapterId ??
 						(session.anchorKind === 'chapter' ? session.anchorId : undefined)
-					const entry = await commitDomainWrite(project, {
-						files: [],
-						executions: executionId
-							? [
-									{
-										executionId,
-										workId,
-										sessionId,
-										tailEntryId: entryId,
-										taskId: entryId,
-										inputRef: {
-											chapterId,
-											inputChapterRevision: chapterId
-												? project.store.getChapter(workId, chapterId)?.revision
-												: undefined,
-											assetId: focus?.assetId,
-											upstreamResultRefs: focus?.contentRef
-												? [focus.contentRef]
-												: [],
-										},
-									},
-								]
-							: undefined,
-						record() {
-							if (live) project.store.markSessionSteered(sessionId, true)
-							return project.store.appendSessionEntry({
-								entryId,
-								sessionId,
-								kind: 'message',
-								actor: 'user',
-								origin: 'user',
-								focus,
-								decisionRef,
-								replyToEntryId,
-								effectiveAt,
-								executionId,
-								taskId: live ? undefined : entryId,
-								content: recordContent(),
+					const record = () => {
+						checkNarrowing(project, workId, manual?.current, requested)
+						if (live) project.store.markSessionSteered(sessionId, true)
+						return project.store.appendSessionEntry({
+							entryId,
+							sessionId,
+							kind: 'message',
+							actor: 'user',
+							origin: 'user',
+							focus,
+							decisionRef,
+							replyToEntryId,
+							effectiveAt,
+							executionId: live?.executionId ?? executionId,
+							taskId: live?.taskId ?? entryId,
+							content: recordContent(manual?.current?.authority),
+						})
+					}
+					// 插话没有文件或新任务。提交成功后同步入队，中间不让另一个回合接手。
+					const entry = live
+						? project.store.runInTransaction(record)
+						: await commitDomainWrite(project, {
+								files: [],
+								executions: executionId
+									? [
+											{
+												executionId,
+												workId,
+												sessionId,
+												tailEntryId: entryId,
+												taskId: entryId,
+												inputRef: {
+													chapterId,
+													inputChapterRevision: chapterId
+														? project.store.getChapter(workId, chapterId)
+																?.revision
+														: undefined,
+													assetId: focus?.assetId,
+													upstreamResultRefs: focus?.contentRef
+														? [focus.contentRef]
+														: [],
+												},
+											},
+										]
+									: undefined,
+								record,
+								dispatch: start,
 							})
-						},
-						dispatch: start,
-						emit: (saved) => {
-							if (live) {
-								const message = forSessionModel(
-									{
-										role: 'user',
-										timestamp: saved.createdAt,
-										content: [
-											...(text?.trim()
-												? [{ type: 'text' as const, text }]
-												: []),
-											...images,
-										],
-									},
-									content,
-								)
-								bindQueuedInput(message, saved.entryId)
-								const delivered =
-									runtime.registry.get(sessionId) === live &&
-									(mode === 'follow_up'
-										? runtime.registry.followUp(sessionId, message)
-										: runtime.registry.steer(sessionId, message))
-								if (!delivered)
-									throw new DomainProjectError(
-										'conflict',
-										'本轮已结束，请重新发送。',
-									)
-								runtime.streamBus.publishSessionDelta({
-									sessionId,
-									workId,
-									role: session.role,
-									entrySeq: saved.seq,
-									updatedAt: saved.createdAt,
-								})
-							}
-							runtime.publishWorkRoleSummary(workId)
-						},
-					})
+					if (live) {
+						const message = forSessionModel(
+							{
+								role: 'user',
+								timestamp: entry.createdAt,
+								content: [
+									...(text?.trim() ? [{ type: 'text' as const, text }] : []),
+									...images,
+								],
+							},
+							content,
+						)
+						bindQueuedInput(message, entry.entryId)
+						const delivered =
+							runtime.registry.get(sessionId) === live &&
+							(mode === 'follow_up'
+								? runtime.registry.followUp(sessionId, message)
+								: runtime.registry.steer(sessionId, message))
+						if (delivered && requested && manual) manual.current = requested
+						if (!delivered)
+							throw new DomainProjectError(
+								'conflict',
+								'本轮已结束，请重新发送。',
+							)
+						runtime.streamBus.publishSessionDelta({
+							sessionId,
+							workId,
+							role: session.role,
+							entrySeq: entry.seq,
+							updatedAt: entry.createdAt,
+						})
+					}
+					runtime.publishWorkRoleSummary(workId)
 					return {
 						sessionId,
 						mode,

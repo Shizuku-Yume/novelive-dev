@@ -403,7 +403,7 @@ export class ConcurrentAssetPool {
 					attempts: 0,
 					baseAssetId: task.baseAssetId,
 					lastFeedback:
-						'画面还在绘制，或上一次绘制没有结果；继续制作时会重新画。',
+						'画面还在绘制，或上一次绘制没有结果。请先核对，重试可能再次收费。',
 				})
 			}
 

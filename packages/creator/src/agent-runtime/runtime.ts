@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
 	Agent,
 	type AgentMessage,
+	type AgentTool,
 	type FinishTurn,
 	type StreamFn,
 	type ThinkingLevel,
@@ -48,6 +49,12 @@ import {
 } from './errors'
 import { createRoleContextTransform } from './hooks'
 import {
+	type LiveSessionEntry,
+	LiveSessionRegistry,
+	type ModelSwapTarget,
+	type RunRoleSessionResult,
+} from './live'
+import {
 	type CrewTool,
 	presentCrewToolCall,
 	presentRuntimeErrorCard,
@@ -80,12 +87,6 @@ import {
 } from './stream-bus'
 
 import { recoverTextStream } from './text-recovery'
-
-export interface ModelSwapTarget {
-	model: BoundTextModel
-	apiKey?: string
-	thinkingLevel?: ThinkingLevel
-}
 
 interface SessionCheckpoint {
 	status: 'idle' | 'done' | 'error'
@@ -145,124 +146,6 @@ export interface RunRoleSessionOptions {
 	finishTurn?: FinishTurn
 	inputHash?: string
 	signal?: AbortSignal
-}
-
-export interface RunRoleSessionResult {
-	session: SessionRecord
-	messages: AgentMessage[]
-	lastAssistantMessage?: AssistantMessage
-	usage: Usage
-	reused: boolean
-	stallNudges: number
-}
-
-export interface LiveSessionEntry {
-	sessionId: string
-	workId: string
-	role: CrewRole
-	agent: Agent
-	abortController: AbortController
-	pendingModelSwap?: ModelSwapTarget
-	/** 放弃正在等的这次模型请求，马上重发。 */
-	resend?: () => void
-	runPromise?: Promise<RunRoleSessionResult>
-}
-
-export class LiveSessionRegistry {
-	private readonly entries = new Map<string, LiveSessionEntry>()
-	private readonly generations = new Map<string, number>()
-
-	nextGeneration(sessionId: string): number {
-		const generation = (this.generations.get(sessionId) ?? 0) + 1
-		this.generations.set(sessionId, generation)
-		return generation
-	}
-
-	isCurrent(sessionId: string, generation: number): boolean {
-		return this.generations.get(sessionId) === generation
-	}
-
-	register(sessionId: string, entry: LiveSessionEntry): void {
-		this.entries.set(sessionId, entry)
-	}
-
-	unregister(sessionId: string, agent?: Agent): void {
-		const entry = this.entries.get(sessionId)
-		if (entry && (agent === undefined || entry.agent === agent)) {
-			this.entries.delete(sessionId)
-		}
-	}
-
-	get(sessionId: string): LiveSessionEntry | undefined {
-		return this.entries.get(sessionId)
-	}
-
-	isRunning(sessionId: string): boolean {
-		return this.entries.has(sessionId)
-	}
-
-	listActive(workId?: string): LiveSessionEntry[] {
-		const list = Array.from(this.entries.values())
-		return workId === undefined
-			? list
-			: list.filter((entry) => entry.workId === workId)
-	}
-
-	queueModelSwap(sessionId: string, target: ModelSwapTarget): void {
-		const entry = this.entries.get(sessionId)
-		if (entry) {
-			entry.pendingModelSwap = target
-		}
-	}
-
-	consumeModelSwap(sessionId: string): ModelSwapTarget | undefined {
-		const entry = this.entries.get(sessionId)
-		if (!entry?.pendingModelSwap) return undefined
-		const swap = entry.pendingModelSwap
-		entry.pendingModelSwap = undefined
-		return swap
-	}
-
-	steer(sessionId: string, message: AgentMessage): boolean {
-		const entry = this.entries.get(sessionId)
-		if (!entry) return false
-		assertParentSession(sessionId)
-		entry.agent.steer(message)
-		return true
-	}
-
-	followUp(sessionId: string, message: AgentMessage): boolean {
-		const entry = this.entries.get(sessionId)
-		if (!entry) return false
-		assertParentSession(sessionId)
-		entry.agent.followUp(message)
-		return true
-	}
-
-	resend(sessionId: string): boolean {
-		const resend = this.entries.get(sessionId)?.resend
-		resend?.()
-		return !!resend
-	}
-
-	abort(sessionId: string): boolean {
-		const entry = this.entries.get(sessionId)
-		if (!entry) return false
-		entry.abortController.abort()
-		entry.agent.abort()
-		return true
-	}
-
-	abortWork(workId: string): string[] {
-		const abortedIds: string[] = []
-		for (const entry of this.entries.values()) {
-			if (entry.workId !== workId) continue
-			entry.abortController.abort()
-			entry.agent.abort()
-			abortedIds.push(entry.sessionId)
-		}
-		return abortedIds
-	}
 }
 
 function createEmptyUsage(): Usage {
@@ -607,9 +490,10 @@ export class RoleSessionRuntime {
 		this.publishWorkRoleSummary(existingSession.workId)
 
 		const toolMap = new Map<string, CrewTool>()
+		let parallelPaint: AgentTool | undefined
 		const mapTool = (tool: CrewTool) => {
 			toolMap.set(tool.name, tool)
-			return toPiAgentTool(
+			const mapped = toPiAgentTool(
 				tool,
 				tool.name === 'crew_delegate' && !isChildSession(options.sessionId)
 					? childRunner(
@@ -632,6 +516,9 @@ export class RoleSessionRuntime {
 						)
 					: undefined,
 			)
+			if (tool.name === 'art_paint' && mapped.executionMode === 'parallel')
+				parallelPaint = mapped
+			return mapped
 		}
 
 		let activeApiKey = options.apiKey
@@ -768,7 +655,7 @@ export class RoleSessionRuntime {
 			for (const { mode, message } of pendingInput) {
 				if (message === replayFirst) continue
 				if (mode === 'after_turn') agent.followUp(message)
-				else agent.steer(message)
+				else this.registry.steer(options.sessionId, message)
 			}
 		}
 		let paintEnded = false
@@ -808,6 +695,7 @@ export class RoleSessionRuntime {
 					if (first.role === 'system')
 						context.messages[0] = { ...first, content: role.systemPrompt }
 					toolMap.clear()
+					parallelPaint = undefined
 					context.tools = role.tools.map(mapTool)
 				}
 				if (!swap) return role ? { context } : undefined
@@ -825,6 +713,24 @@ export class RoleSessionRuntime {
 					thinkingLevel:
 						swap.thinkingLevel ?? swap.model.thinkingLevel ?? 'off',
 				}
+			},
+			beforeToolCall: async ({ toolCall, args }) => {
+				if (!liveEntry.latestSteer) return
+				const action =
+					args && typeof args === 'object' && 'action' in args
+						? args.action
+						: undefined
+				if (
+					toolCall.name === 'art_paint' ||
+					toolCall.name === 'workflow_dispatch' ||
+					(toolCall.name === 'workflow_control' &&
+						action !== 'pause' &&
+						action !== 'stop_after')
+				)
+					return {
+						block: true,
+						reason: '尚未执行。创作者刚刚补充了要求，请先阅读再决定是否继续。',
+					}
 			},
 			afterToolCall: async (context) => {
 				if (abortController.signal.aborted) return { terminate: true }
@@ -928,8 +834,30 @@ export class RoleSessionRuntime {
 			}
 
 			if (event.type === 'message_end') {
+				if (event.message === liveEntry.latestSteer) {
+					liveEntry.latestSteer = undefined
+					liveEntry.imageTurn = undefined
+				}
 				if (event.message.role === 'assistant') {
 					lastAssistantMessage = event.message
+					// Pi runs read-only batches in parallel and serializes any batch with a
+					// writer. Manual draws share the pool only when nothing else observes it.
+					if (parallelPaint)
+						parallelPaint.executionMode = event.message.content.some(
+							(part) => part.type === 'toolCall' && part.name !== 'art_paint',
+						)
+							? 'sequential'
+							: 'parallel'
+					for (const part of event.message.content) {
+						if (part.type !== 'toolCall') continue
+						if (part.name === 'art_paint' && !liveEntry.latestSteer)
+							liveEntry.imageTurn ??= new AbortController()
+						const tool = toolMap.get(part.name)
+						if (tool?.prepareArguments)
+							part.arguments = tool.prepareArguments(
+								part.arguments,
+							) as typeof part.arguments
+					}
 					if (event.message.stopReason === 'length') {
 						modelFailure = new AgentRuntimeError(
 							classifyLengthLimit(
@@ -1269,13 +1197,15 @@ export class RoleSessionRuntime {
 
 		const liveEntry: LiveSessionEntry = {
 			sessionId: options.sessionId,
+			executionId: execution.executionId,
+			taskId: execution.taskId,
 			workId: existingSession.workId,
 			role: existingSession.role,
 			agent,
 			abortController,
 		}
 		this.registry.register(options.sessionId, liveEntry)
-		if (replayFirst) agent.steer(replayFirst)
+		if (replayFirst) this.registry.steer(options.sessionId, replayFirst)
 		else enqueuePending()
 		options.onStarted?.()
 		const runPromise = executeRun().catch((error: unknown) => {
@@ -1360,12 +1290,15 @@ export class RoleSessionRuntime {
 		signal?.throwIfAborted()
 		this.project.store.markSessionSteered(sessionId, true)
 		const { message, focus } = buildUserMessageFromInput(input)
+		const owner = this.registry.get(sessionId)
 		const entry = await persistAgentMessage(
 			this.project,
 			sessionId,
 			message,
 			{
 				actor: 'user',
+				executionId: owner?.executionId,
+				taskId: owner?.taskId,
 				effectiveAt: 'next_turn',
 				focus,
 				...(typeof input === 'object' && input.displaySummary !== undefined
@@ -1414,12 +1347,15 @@ export class RoleSessionRuntime {
 			})
 		}
 		const { message, focus } = buildUserMessageFromInput(input)
+		const owner = this.registry.get(sessionId)
 		const entry = await persistAgentMessage(
 			this.project,
 			sessionId,
 			message,
 			{
 				actor: 'user',
+				executionId: owner?.executionId,
+				taskId: owner?.taskId,
 				effectiveAt: 'after_turn',
 				focus,
 				...(typeof input === 'object' && input.displaySummary !== undefined

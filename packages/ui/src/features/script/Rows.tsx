@@ -1,14 +1,23 @@
 import {
+	ArrowRightLeft,
 	Check,
 	ChevronDown,
+	type LucideIcon,
 	MessageCircle,
 	Plus,
 	Quote,
 	Settings2,
 	Trash2,
+	UserRound,
 	X,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import {
+	type MouseEventHandler,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
@@ -44,6 +53,7 @@ import s from './Script.module.css'
 
 type Range = { id: string; from: number; to: number; x: number; y: number }
 type Props = {
+	compact: boolean
 	editor: Editor
 	scene: Scene
 	scenes: Scene[]
@@ -52,7 +62,7 @@ type Props = {
 	/** 预览里正放到的那一句。 */
 	playing?: string
 	moveTo: (picked: Line[], target: Scene) => void
-	talk: (rows: Line[], quote: boolean, range?: Range) => void
+	talk: (rows: Line[], action: 'quote' | 'ask' | 'edit', range?: Range) => void
 }
 type Action = 'insert' | 'speaker' | 'batch' | 'move' | 'stage'
 
@@ -74,6 +84,7 @@ function useCueLabels(): CueLabels {
 }
 
 export function Rows({
+	compact,
 	editor,
 	scene,
 	scenes,
@@ -152,9 +163,22 @@ export function Rows({
 				requestAnimationFrame(() => fields.current.get(current.id)?.focus())
 		}
 	}
+	function batchAction(
+		label: string,
+		icon: LucideIcon,
+		onClick: MouseEventHandler<HTMLButtonElement>,
+	) {
+		return compact ? (
+			<IconButton size="sm" label={label} icon={icon} onClick={onClick} />
+		) : (
+			<Button size="sm" variant="ghost" onClick={onClick}>
+				{label}
+			</Button>
+		)
+	}
 	function quote(row: Line, ask: boolean) {
 		if (!range) return
-		talk([row], !ask, range)
+		talk([row], ask ? 'ask' : 'quote', range)
 		highlight(undefined)
 	}
 	const text = lines.find((l) => l.id === range?.id)
@@ -351,25 +375,17 @@ export function Rows({
 				testId="batch-lines"
 				onClear={() => select(new Set())}
 			>
-				<Button
-					size="sm"
-					variant="ghost"
-					onClick={(e) => menu('batch', undefined, e.currentTarget)}
-				>
-					{t('改说话人')}
-				</Button>
-				{scenes.length > 1 && (
-					<Button
-						size="sm"
-						variant="ghost"
-						onClick={(e) => menu('move', undefined, e.currentTarget)}
-					>
-						{t('移至场次')}
-					</Button>
+				{batchAction(t('改说话人'), UserRound, (e) =>
+					menu('batch', undefined, e.currentTarget),
 				)}
-				<Button size="sm" variant="ghost" onClick={() => talk(picked, false)}>
-					{t('问制作组')}
+				{scenes.length > 1 &&
+					batchAction(t('移至场次'), ArrowRightLeft, (e) =>
+						menu('move', undefined, e.currentTarget),
+					)}
+				<Button size="sm" variant="ghost" onClick={() => talk(picked, 'edit')}>
+					{t('只改选段')}
 				</Button>
+				{batchAction(t('问制作组'), MessageCircle, () => talk(picked, 'ask'))}
 				<IconButton
 					size="sm"
 					label={t('删除选中行')}
@@ -412,6 +428,21 @@ export function Rows({
 				>
 					{t('引用到对话')}
 				</Button>
+				{text &&
+					range?.from === 0 &&
+					range.to === plain(text.body).length &&
+					text.kind !== 'wait' && (
+						<Button
+							size="sm"
+							variant="ghost"
+							onClick={() => {
+								talk([text], 'edit')
+								highlight(undefined)
+							}}
+						>
+							{t('只改选段')}
+						</Button>
+					)}
 				<Button
 					size="sm"
 					variant="ghost"

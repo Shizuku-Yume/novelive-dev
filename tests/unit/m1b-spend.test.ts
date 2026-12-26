@@ -1207,15 +1207,11 @@ test.each([false, true])(
 			expect(deadline).toHaveBeenCalledExactlyOnceWith(300_000)
 			await vi.advanceTimersByTimeAsync(300_000)
 			if (timesOut) {
-				// The first timed-out attempt's reservation never settles (the
-				// provider may still bill it), so the SDK's automatic retry hits
-				// the budget check on admission: at this tight cap the chain
-				// cannot afford a second generation reservation, the refusal is
-				// surfaced as the spend error itself rather than the SDK's
-				// connection-error wrap, and no further dispatch happens.
-				for (let attempt = 0; attempt < 3; attempt++)
-					await vi.advanceTimersByTimeAsync(91_000)
-				await expect(result).rejects.toThrow('超出工程预算')
+				// A timeout leaves the original reservation outstanding without a second admission.
+				await expect(result).resolves.toMatchObject({
+					doNotRegenerate: true,
+					error: { code: 'network' },
+				})
 				expect(send).toHaveBeenCalledTimes(1)
 			} else {
 				expect(await result).toEqual({ bytes: Buffer.from('fixture') })

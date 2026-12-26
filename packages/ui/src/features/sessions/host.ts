@@ -11,7 +11,12 @@ import { type ComponentType, createContext, useContext } from 'react'
 import { call } from './api'
 export type Target = Pick<
 	DraftContent,
-	'focus' | 'page' | 'decisionRef' | 'citations' | 'replyToEntryId'
+	| 'focus'
+	| 'page'
+	| 'decisionRef'
+	| 'citations'
+	| 'replyToEntryId'
+	| 'authority'
 > & {
 	workId: string
 	role: CrewRoleDto

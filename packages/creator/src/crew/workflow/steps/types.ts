@@ -199,7 +199,15 @@ export interface StepRunRoleTurnInput {
 	handoffFrom?: string
 	taskId?: string
 	checkpoint?: RunRoleSessionOptions['checkpoint']
-	writing?: ReturnType<typeof import('../../writer').composeWriting>
+	writing?: {
+		prefix: string
+		inject: NonNullable<RunRoleSessionOptions['injectMessages']>
+		/** 已收到完整落笔回复，接续时只补本地校验、保存或修正提示。 */
+		recover: (
+			turn: Parameters<FinishTurn>[0],
+			correctionPending: boolean,
+		) => Promise<void>
+	}
 	preparation?: boolean
 	stepId?: string
 	allowedTools?: readonly string[]

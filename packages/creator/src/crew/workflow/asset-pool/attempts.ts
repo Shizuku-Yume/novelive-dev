@@ -86,9 +86,31 @@ export async function executeAssetTask(
 	const { project, workId, groupId, options } = context
 	const { assetId } = source
 	const task = { ...source }
-	const retry = source.requestedAttemptId
-		? getAttempt(project, workId, source.requestedAttemptId)
+	// 整批停止后，接续同一执行里的这张图；不能仅凭素材编号捡起别次对话的文件。
+	if (!task.requestedAttemptId && options.executionId) {
+		const prior = project.database
+			.prepare(`SELECT a.attempt_id FROM task_execution n
+			JOIN asset_attempt a ON a.execution_id=n.resumes_execution_id AND a.work_id=n.work_id
+			JOIN model_request r ON r.request_key=a.request_key AND r.target_id=a.asset_id
+			WHERE n.execution_id=? AND n.work_id=? AND a.asset_id=? AND a.chapter_id IS ?
+			AND a.status IN ('painting','interrupted','failed','inspecting') AND r.retry_approved_at IS NULL
+			AND (r.result_ref='local-image-delivery' OR (r.state='delivered' AND EXISTS (SELECT 1 FROM asset_candidate c WHERE c.candidate_id=a.candidate_id AND c.state='pending')))
+			AND NOT EXISTS(SELECT 1 FROM asset_attempt later WHERE later.work_id=a.work_id AND later.asset_id=a.asset_id AND later.rowid>a.rowid)`)
+			.get(options.executionId, workId, assetId, task.chapterId ?? null)
+		if (prior) task.requestedAttemptId = String(prior.attempt_id)
+	}
+	const retry = task.requestedAttemptId
+		? getAttempt(project, workId, task.requestedAttemptId)
 		: undefined
+	if (retry && !attemptIsCurrent(project, retry))
+		return {
+			assetId,
+			kind: task.kind,
+			status: 'needs_attention',
+			attempts: 0,
+			needsAttention: true,
+			lastFeedback: '画面依据已变更，原结果已保留，请核对后再画。',
+		}
 	const frozen = retry?.input ?? freeze(context, task, assetLabel)
 	const controller = new AbortController()
 	const signal = context.signal

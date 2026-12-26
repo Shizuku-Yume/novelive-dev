@@ -36,6 +36,7 @@ import {
 import { activityCompanions, type LiveActivity } from './activity-model'
 import { attachmentUrl, call, imageUrl } from './api'
 import { type Approval, readApproval } from './approval'
+import { turnLabel } from './authority'
 import { DecisionResult } from './DecisionHistory'
 import {
 	CandidatePicks,
@@ -830,16 +831,20 @@ export function Timeline({
 			(production && session.anchorKind === 'chapter'
 				? session.anchorId
 				: undefined)
-		const continueWork = textRequest
-			? () =>
-					run(async () => {
-						await call('crew.request.retry', { workId, ...textRequest })
-					})
-			: production
-				? () => run(() => resumeProduction(resumeChapter))
-				: canRetry
-					? retrySession
-					: undefined
+		const imageRequest =
+			queueRef?.resultUnknown && queueRef.requestKind === 'image'
+		const continueWork = imageRequest
+			? undefined
+			: textRequest
+				? () =>
+						run(async () => {
+							await call('crew.request.retry', { workId, ...textRequest })
+						})
+				: production
+					? () => run(() => resumeProduction(resumeChapter))
+					: canRetry
+						? retrySession
+						: undefined
 		const canContinue =
 			live && continueWork && (production || textRequest || failure?.retry)
 
@@ -1156,6 +1161,10 @@ export function Timeline({
 			kind: isToolProgress ? 'tool' : undefined,
 			role: sender === 'assistant' ? role : undefined,
 			text: failure ? undefined : text,
+			authorLabel:
+				sender === 'user' && origin !== 'producer'
+					? turnLabel(entry)
+					: undefined,
 			originLabel: sender === 'system' && slot ? undefined : originLabel,
 			onTextMenu:
 				!session.delegation &&
@@ -1256,11 +1265,6 @@ export function Timeline({
 												requestKey: item.sourceId,
 											})
 										})
-								: undefined
-						}
-						resumeWork={
-							item.sourceKind === 'request' && !pendingText
-								? () => run(() => resumeProduction(item.chapterId))
 								: undefined
 						}
 						busy={busy}

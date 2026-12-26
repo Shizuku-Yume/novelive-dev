@@ -32,6 +32,7 @@ export const resumeRefSchema = obj({
 	chapterId: opt(str()),
 	requestKey: opt(str()),
 	requestKind: opt(oneOf(['text', 'image'])),
+	manualImage: opt(bool()),
 	requestLabel: opt(str()),
 	requestDetail: opt(str()),
 	resultUnknown: opt(bool()),

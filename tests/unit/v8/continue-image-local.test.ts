@@ -319,7 +319,61 @@ it('original-image retry sends a pending candidate back to inspection without a 
 	)
 })
 
-it('a manual redraw does not consume an earlier local checkpoint for the same asset', async () => {
+it('W4: resuming a stopped batch works from its saved bytes, without another generation', async () => {
+	let checkpoint = Promise.withResolvers<void>()
+	let sends = 0
+	let resumes = 0
+	await replayScenario(
+		async (h, p) => {
+			const assetId = 'cg-bridge'
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await h.call('crew.start', { workId })
+			await checkpoint.promise
+			await h.call('crew.stop', { workId })
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			expect(sends).toBe(1)
+			expect(resumes).toBe(1)
+			expect(listAssetCandidates(p, workId, assetId)).toMatchObject([
+				{ state: 'adopted' },
+			])
+		},
+		(p, _, mode) => {
+			checkpoint = Promise.withResolvers<void>()
+			sends = 0
+			resumes = 0
+			const transport = artTransport(p, mode, () => 'draw')
+			return {
+				offlineTurn: assistant,
+				imageEngine: {
+					async renderImage(req) {
+						sends++
+						const result = await transport.imageEngine.renderImage(req)
+						await req.checkpoint?.({ bytes: result.bytes })
+						checkpoint.resolve()
+						if (sends === 1)
+							await new Promise<void>((resolve) =>
+								req.signal?.addEventListener('abort', () => resolve(), {
+									once: true,
+								}),
+							)
+						return result
+					},
+					async resumeImage(req) {
+						resumes++
+						assert('bytes' in req.resumeImage)
+						return { bytes: req.resumeImage.bytes }
+					},
+				},
+			}
+		},
+	)
+})
+
+it('a manual redraw does not consume another session or revision’s checkpoint for the same asset', async () => {
 	const assetId = 'cg-bridge'
 	let images: string[] = []
 	await replayScenario(
@@ -327,30 +381,41 @@ it('a manual redraw does not consume an earlier local checkpoint for the same as
 			const asset = pending(p, assetId)
 			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
 			await plan(h, p)
-			const old = startModelRequest(p, {
-				workId,
-				targetId: assetId,
-				inputRef: {
-					assetId,
-					assetRevision: asset.revision,
-					upstreamResultRefs: [],
-				},
-			})
-			old.accept('older-response')
-			imageDeliveryCheckpoint(
-				p,
-				workId,
-				assetId,
-				asset.revision,
-				old.requestKey,
-			)?.save()
-			old.interrupt('an older process failed after receiving a response')
 			const { session } = await h.call('session.open', {
 				workId,
 				role: 'painter',
 				anchorKind: 'chapter',
 				anchorId: 'ch-1',
 			})
+			const { session: other } = await h.call('session.open', {
+				workId,
+				role: 'producer',
+				anchorKind: 'work',
+				anchorId: workId,
+			})
+			const oldKeys = []
+			for (const [sessionId, assetRevision] of [
+				[other.sessionId, asset.revision],
+				[session.sessionId, asset.revision - 1],
+			] as const) {
+				const old = startModelRequest(p, {
+					workId,
+					sessionId,
+					targetId: assetId,
+					inputRef: { assetId, assetRevision, upstreamResultRefs: [] },
+				})
+				old.accept('older-response')
+				imageDeliveryCheckpoint(
+					p,
+					workId,
+					assetId,
+					assetRevision,
+					old.requestKey,
+				)?.save()
+				old.interrupt('an older process failed after receiving a response')
+				oldKeys.push(old.requestKey)
+			}
+			await h.restart()
 			await h.call('session.send', {
 				workId,
 				sessionId: session.sessionId,
@@ -359,10 +424,11 @@ it('a manual redraw does not consume an earlier local checkpoint for the same as
 			await h.settled()
 			expect(listAssetCandidates(p, workId, assetId)).toHaveLength(1)
 			expect(images).toHaveLength(1)
-			expect(readModelRequest(p, old.requestKey)).toMatchObject({
-				state: 'unknown',
-				resultRef: 'local-image-delivery',
-			})
+			for (const key of oldKeys)
+				expect(readModelRequest(p, key)).toMatchObject({
+					state: 'unknown',
+					resultRef: 'local-image-delivery',
+				})
 		},
 		(p, _b, recording) => {
 			const transport = artTransport(p, recording, () => 'draw')

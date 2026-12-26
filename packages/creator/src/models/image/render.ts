@@ -27,7 +27,6 @@ import {
 	imageHttpStatus,
 	refusedImageStatus,
 	safeImageRequestNumber,
-	temporaryImageFailure,
 } from './error'
 import { imageSize, resolveImageCapabilities } from './size'
 
@@ -49,7 +48,7 @@ export type ModelOptions = {
 	confirmedTransientRetries?: number
 	onRefusal?: () => void
 	onRefusedRetry?: (message: string) => string
-	onUncertainRetry?: (message: string) => string
+	dispatchSignal?: AbortSignal
 	onImageReturned?: () => void
 }
 export type RenderImage = ReturnType<typeof imageRenderer>
@@ -185,25 +184,28 @@ function imageRequest(
 	const seedream = caps.family === 'seedream'
 	const quality = caps.family === 'openai' ? { quality: config.quality } : {}
 	const upstream = generationReplay?.fetch ?? globalThis.fetch
-	// One render invocation's metered dispatch accounting: the SDK retries
-	// transient failures behind its own backoff, so a refusal surfacing here
-	// lets the catch below rethrow the budget error itself instead of the
-	// SDK's connection-error wrap.
-	let budgetRefusal: SpendBudgetError | undefined
+	let dispatches = 0
+	let receipt: UsageReceipt | undefined
+	function dispatch() {
+		options.signal?.throwIfAborted()
+		options.dispatchSignal?.throwIfAborted()
+		receipt =
+			options.onDispatch?.() ?? beginContextUsage(config.model, 'image', config)
+		dispatches++
+	}
 	const replay = checkedReplay(
 		createReplayFetch(
 			{
 				...generationReplay,
+				onReplay: async (request, response) => {
+					dispatch()
+					return generationReplay?.onReplay?.(request, response)
+				},
 				fetch: inheritSpendGuard(upstream, (input, init) => {
+					// 预算排队和录制准备均可异步等待。只在真正发送时检查插话并记账。
+					dispatch()
 					if (!metered) return upstream(input, init)
 					const request = new Request(input, init)
-					// An SDK retry re-dispatches through this wrapper as a fresh
-					// request; budget admission then runs per attempt, so a retry
-					// can itself be refused when the budget is exhausted. Refusals
-					// are recorded here because the SDK's retry backoff treats
-					// every fetch rejection as a retryable connection failure —
-					// including the SpendBudgetError, whose message would otherwise
-					// be swallowed behind two paid-backoff retries.
 					return upstream(
 						new Request(request, {
 							signal: AbortSignal.any(
@@ -215,17 +217,13 @@ function imageRequest(
 								),
 							),
 						}),
-					).catch((error) => {
-						if (error instanceof SpendBudgetError) budgetRefusal = error
-						throw error
-					})
+					)
 				}),
 			},
 			generationPositions,
 		),
 	)
 	const metered = isSpendGuardedFetch(replay.fetch)
-	let receipt: UsageReceipt | undefined
 	return async (
 		prompt: string,
 		references: readonly Buffer[],
@@ -273,7 +271,6 @@ function imageRequest(
 					}
 				: {}),
 		})
-		let dispatches = 0
 		let stage: 'request' | 'response' | 'checkpoint' | 'download' =
 			options.resumeUrl === undefined ? 'request' : 'download'
 		let downloadStatus: number | undefined
@@ -294,7 +291,7 @@ function imageRequest(
 			const attempt = dispatches ? `已发送 ${dispatches} 次。` : ''
 			const next =
 				resultUnknown && (stage === 'request' || stage === 'response')
-					? '重新画会再发一次请求。'
+					? '本次可能已计费，重新画可能再次收费。'
 					: ''
 			const message =
 				stage === 'download'
@@ -383,32 +380,22 @@ function imageRequest(
 			const client = new OpenAI({
 				baseURL: config.baseUrl,
 				apiKey: config.apiKey,
-				fetch: Object.assign(
-					inheritSpendGuard(replay.fetch, (input, init) => {
-						receipt =
-							options.onDispatch?.() ??
-							beginContextUsage(config.model, 'image', config)
-						dispatches++
-						return replay.fetch(input, init)
-					}),
-					{ Response },
-				),
+				fetch: Object.assign(replay.fetch, { Response }),
 				timeout: imageRequestTimeoutMs,
-				maxRetries:
-					options.requestKey || options.confirmedTransientRetries !== undefined
-						? 0
-						: 2,
+				// SDK 还会重试超时、断线和网关错误。付费请求只能在明确拒绝后重发。
+				maxRetries: 0,
 			})
-			let retries = options.confirmedTransientRetries ?? 0
+			let retries =
+				options.confirmedTransientRetries ??
+				(options.requestKey ? 0 : config.retries)
 			let refusals = 0
-			let resent = false
 			let transientRetries =
 				refs.length && !options.requestKey ? transientParameterRetries : 0
 			// 下发语句从不携带流式参数，重载解析恒落在非流式的
 			// APIPromise<ImagesResponse> 上。
 			let generation!: APIPromise<ImagesResponse>
 			for (;;) {
-				const beforeDispatch = dispatches
+				options.dispatchSignal?.throwIfAborted()
 				try {
 					generation = seedream
 						? client.images.generate(parameters, {
@@ -450,8 +437,8 @@ function imageRequest(
 					generationSucceeded = raw.ok
 					stage = 'response'
 					providerRef = raw.headers.get('x-request-id')
+					if (providerRef) options.onAccepted?.(providerRef)
 					const body = await generation
-					// 服务答复了却没给图，和断线一样补发一次。
 					if (
 						!body?.data?.some(
 							(d) =>
@@ -461,53 +448,38 @@ function imageRequest(
 						throw new EmptyImageResponse()
 					break
 				} catch (error) {
-					if (replay.failure || budgetRefusal) throw error
+					if (replay.failure) throw error
 					const status = imageHttpStatus(error)
 					const failure = imageError(error, capability)
 					// 中转站背后有多个账号，一个没钱了，再发一次常常就换到别的账号。
 					const refused =
 						(refusedImageStatus(status) && failure.code === 'network') ||
-						(failure.code === 'insufficient_balance' && refusals < 2)
+						(failure.code === 'insufficient_balance' &&
+							(status === 402 ||
+								status === 403 ||
+								refusedImageStatus(status)) &&
+							refusals < 2)
 					if (refused) {
 						options.onRefusal?.()
 						receipt?.({ imageCount: 0 })
 					}
 					signal?.throwIfAborted()
-					const uncertain =
-						!refused &&
-						dispatches > beforeDispatch &&
-						options.onUncertainRetry &&
-						// 答复了却没有图，多半再发也一样，只补一次；传到一半断了照常重发。
-						(stage === 'response'
-							? !resent || !(error instanceof EmptyImageResponse)
-							: failure.code === 'network' && temporaryImageFailure(error))
 					const retryAfter =
 						refused && error instanceof OpenAI.APIError
 							? retryAfterMs(error.headers)
 							: 0
-					if (
-						retries > 0 &&
-						(refused || uncertain) &&
-						!recoveryTime(retryAfter)
-					) {
+					if (retries > 0 && refused && !recoveryTime(retryAfter)) {
 						retries--
-						await delay(
-							retryAfter > 0
-								? retryAfter
-								: refused || resent
-									? // 限流和故障多按分钟计，没给等待时间时逐次拉长。
-										5000 * 3 ** refusals++
-									: 500,
-							undefined,
-							{ signal },
-						)
-						signal?.throwIfAborted()
-						if (uncertain && options.onUncertainRetry) {
-							resent = true
-							requestKey = options.onUncertainRetry(
-								diagnose(error, failure, false).message + '已自动补发。',
-							)
-						} else if (options.onRefusedRetry) {
+						const waitSignal =
+							options.dispatchSignal && signal
+								? AbortSignal.any([options.dispatchSignal, signal])
+								: (options.dispatchSignal ?? signal)
+						await delay(retryAfter || 5000 * 3 ** refusals, undefined, {
+							signal: waitSignal,
+						})
+						refusals++
+						waitSignal?.throwIfAborted()
+						if (options.onRefusedRetry) {
 							requestKey = options.onRefusedRetry(
 								diagnose(error, failure, false).message,
 							)
@@ -555,7 +527,6 @@ function imageRequest(
 					inputTokens: response.usage?.input_tokens,
 					outputTokens: response.usage?.output_tokens,
 				})
-			if (providerRef) options.onAccepted?.(providerRef)
 			if (!images.length) throw new EmptyImageResponse()
 			options.onImageReturned?.()
 
@@ -568,7 +539,6 @@ function imageRequest(
 			let failure: unknown
 			stage = 'checkpoint'
 			for (const [index, item] of images.entries()) {
-				signal?.throwIfAborted()
 				const image =
 					typeof item === 'string'
 						? { bytes: Buffer.from(item, 'base64') }
@@ -609,23 +579,16 @@ function imageRequest(
 				error.message.startsWith('Missing strict replay cassette:')
 			)
 				throw error
-			// A budget refusal wrapped by the SDK's retry machinery surfaces as
-			// an APIConnectionError after the backoff retries exhaust — rethrow
-			// the SpendBudgetError itself so callers keep the budget semantics
-			// (hard stop, not a retryable network failure).
-			if (budgetRefusal) throw budgetRefusal
 			const failure = imageError(error, capability, signal)
 			const status = imageHttpStatus(error)
 			const doNotRegenerate =
-				(metered ||
-					options.requestKey !== undefined ||
-					options.confirmedTransientRetries !== undefined) &&
-				(generationSucceeded ||
-					(failure.code === 'network' &&
-						(error instanceof OpenAI.APIConnectionError ||
-							status === 408 ||
-							status === 409 ||
-							((status ?? 0) >= 500 && !refusedImageStatus(status)))))
+				generationSucceeded ||
+				(dispatches > 0 &&
+					!refusedImageStatus(status) &&
+					(status === undefined ||
+						status === 408 ||
+						status === 409 ||
+						status >= 500))
 			const referenceModerated =
 				failure.code === 'moderation' &&
 				error instanceof OpenAI.APIError &&

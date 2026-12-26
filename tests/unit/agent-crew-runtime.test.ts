@@ -1,6 +1,8 @@
+import { once } from 'node:events'
 import { access, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate as nextTick } from 'node:timers/promises'
 import type { AgentMessage, StreamFn } from '@earendil-works/pi-agent-core'
 import {
 	type AssistantMessage,
@@ -54,7 +56,11 @@ import {
 	type CrewRole,
 	DomainProject,
 } from '../../packages/creator/src/domain'
-import { ExecutionStore } from '../../packages/creator/src/domain/execution'
+import { registerPainterCandidate } from '../../packages/creator/src/domain/assets'
+import {
+	ExecutionStore,
+	startModelRequest,
+} from '../../packages/creator/src/domain/execution'
 import { createReplayFetch } from '../../packages/creator/src/replay'
 import { runClassify } from '../../packages/creator/src/style-library/analysis/classify'
 import { runDescribe } from '../../packages/creator/src/style-library/analysis/describe'
@@ -1846,6 +1852,235 @@ describe('agent-crew runtime layer', () => {
 	})
 
 	describe('6. project-bound RoleSessionRuntime + LiveSessionRegistry', () => {
+		it('independent reads finish out of order, while reads after a draw observe its new candidate', async () => {
+			const { project } = await createProject('tool-order')
+			const { sessionId } = createSession(project, 'producer')
+			const runtime = new RoleSessionRuntime({ project })
+			const model = makeModel()
+			const readSecond = Promise.withResolvers<void>()
+			const painted = new Set<string>()
+			const completed: string[] = []
+			const tool = (name: string) =>
+				defineCrewTool({
+					name,
+					label: name,
+					description: name,
+					parameters: obj({ assetId: str() }),
+					executionMode: 'parallel',
+					prepareArguments:
+						name === 'art_paint' ? () => ({ assetId: 'actual' }) : undefined,
+					async execute(id, { assetId }) {
+						if (id === 'first') await readSecond.promise
+						if (id === 'second') readSecond.resolve()
+						if (name === 'art_paint') {
+							await nextTick()
+							painted.add(assetId)
+						}
+						completed.push(id)
+						return {
+							content: [
+								{ type: 'text', text: painted.has(assetId) ? '已交付' : '空' },
+							],
+							details: { assetId },
+						}
+					},
+					present: () => ({
+						kind: 'tool_result',
+						status: 'success',
+						title: '素材',
+						summary: '读取完成',
+					}),
+				})
+			const call = (id: string, name = 'assets_read', assetId = 'actual') => ({
+				id,
+				name,
+				arguments: { assetId },
+			})
+			let step = 0
+			const result = await runtime.runSession({
+				sessionId,
+				model,
+				systemPrompt: '核对',
+				prompt: '先查、再画、再核对。',
+				tools: [tool('assets_read'), tool('art_paint')],
+				streamFn: () => {
+					switch (++step) {
+						case 1:
+							return emitToolCallTurn(model, [call('first'), call('second')])
+						case 2:
+							return emitToolCallTurn(model, [
+								call('draw', 'art_paint', 'alias'),
+								call('check'),
+							])
+						default:
+							return emitTextTurn(model, '完成')
+					}
+				},
+			})
+			expect(completed).toEqual(['second', 'first', 'draw', 'check'])
+			expect(
+				result.messages
+					.filter((m) => m.role === 'toolResult')
+					.map((m) => [m.toolCallId, m.content[0]]),
+			).toEqual(
+				['first', 'second', 'draw', 'check'].map((id, i) => [
+					id,
+					{ type: 'text', text: i < 2 ? '空' : '已交付' },
+				]),
+			)
+			const saved = await loadSessionMessages(project, sessionId)
+			expect(
+				saved.filter((m) => m.role === 'assistant')[1].content[0],
+			).toMatchObject({ id: 'draw', arguments: { assetId: 'actual' } })
+		})
+
+		it('pauses production despite a pending correction but does not start another image', async () => {
+			const { project } = await createProject('pause-on-steer')
+			const { sessionId } = createSession(project, 'producer')
+			const runtime = new RoleSessionRuntime({ project })
+			const model = makeModel()
+			const actions: string[] = []
+			const tool = (name: string) =>
+				defineCrewTool({
+					name,
+					label: name,
+					description: name,
+					parameters: obj({ action: str() }),
+					executionMode: 'sequential',
+					async execute(_id, { action }) {
+						actions.push(action)
+						return { content: [{ type: 'text', text: action }], details: {} }
+					},
+					present: () => ({
+						kind: 'tool_result',
+						status: 'success',
+						title: '执行',
+						summary: '完成',
+					}),
+				})
+			let turn = 0
+			const result = await runtime.runSession({
+				sessionId,
+				model,
+				systemPrompt: '制片',
+				prompt: '暂停制作，单独画一张。',
+				tools: [tool('workflow_control'), tool('art_paint')],
+				streamFn: () => {
+					if (turn++) return emitTextTurn(model, '已暂停')
+					runtime.registry.steer(sessionId, {
+						role: 'user',
+						content: '新图也等一等。',
+						timestamp: Date.now(),
+					})
+					return emitToolCallTurn(model, [
+						{
+							id: 'stop',
+							name: 'workflow_control',
+							arguments: { action: 'pause' },
+						},
+						{ id: 'new', name: 'art_paint', arguments: { action: 'draw' } },
+					])
+				},
+			})
+			expect(actions).toEqual(['pause'])
+			expect(
+				result.messages
+					.filter((m) => m.role === 'toolResult')
+					.map((m) => [m.toolCallId, m.isError]),
+			).toEqual([
+				['stop', false],
+				['new', true],
+			])
+		})
+
+		it('a correction stops unsent draws, not an accepted sibling; follow-up waits for delivery', async () => {
+			const { project } = await createProject('manual-steering')
+			const { sessionId } = createSession(project, 'producer')
+			const runtime = new RoleSessionRuntime({ project })
+			const model = makeModel()
+			const sent: string[] = []
+			const started = Promise.withResolvers<void>()
+			const waiting = Promise.withResolvers<void>()
+			const finish = Promise.withResolvers<void>()
+			const draw = defineCrewTool({
+				name: 'art_paint',
+				label: '绘图',
+				description: '绘图',
+				parameters: obj({}),
+				executionMode: 'parallel',
+				async execute(id, _args, signal) {
+					const cutoff = runtime.registry.get(sessionId)?.imageTurn?.signal
+					if (id === 'waiting') {
+						waiting.resolve()
+						if (!cutoff) throw new Error('missing dispatch cutoff')
+						await once(cutoff, 'abort')
+						cutoff.throwIfAborted()
+					}
+					sent.push(id)
+					if (id === 'accepted') {
+						started.resolve()
+						await finish.promise
+						signal?.throwIfAborted()
+					}
+					return { content: [{ type: 'text', text: '已收图' }], details: {} }
+				},
+				present: () => ({
+					kind: 'tool_result',
+					status: 'success',
+					title: '候选',
+					summary: '图片已交付',
+				}),
+			})
+			const requests: string[] = []
+			const paint = (id: string) => ({ id, name: 'art_paint', arguments: {} })
+			const run = runtime.runSession({
+				sessionId,
+				model,
+				tools: [draw],
+				systemPrompt: '核对',
+				prompt: '画两张',
+				streamFn: (_, context) => {
+					requests.push(JSON.stringify(context.messages))
+					switch (requests.length) {
+						case 1:
+							return emitToolCallTurn(model, [
+								paint('accepted'),
+								paint('waiting'),
+							])
+						case 2:
+							return emitToolCallTurn(model, [paint('stale')])
+						case 3:
+							return emitToolCallTurn(model, [paint('revised')])
+						default:
+							return emitTextTurn(model, '完成')
+					}
+				},
+			})
+			await Promise.all([started.promise, waiting.promise])
+			await runtime.followUp(sessionId, '完成后再说原因')
+			expect(runtime.registry.get(sessionId)?.imageTurn?.signal.aborted).toBe(
+				false,
+			)
+			await runtime.steer(sessionId, '第二张换成黄昏')
+			await runtime.steer(sessionId, '加上路灯')
+			finish.resolve()
+			const result = await run
+			expect(sent).toEqual(['accepted', 'revised'])
+			expect(
+				result.messages
+					.filter((m) => m.role === 'toolResult')
+					.map((m) => [m.toolCallId, m.isError]),
+			).toEqual([
+				['accepted', false],
+				['waiting', true],
+				['stale', true],
+				['revised', false],
+			])
+			expect(requests[1]).toContain('第二张换成黄昏')
+			expect(requests[2]).toContain('加上路灯')
+			expect(requests[2]).not.toContain('完成后再说原因')
+			expect(requests.at(-1)).toContain('完成后再说原因')
+		})
 		it('retries a manual tail after two failures without forwarding either failed assistant message', async () => {
 			const { project, root } = await createProject('repeat-manual-tail')
 			const { sessionId } = createSession(project, 'archivist')
@@ -3024,6 +3259,94 @@ describe('agent-crew runtime layer', () => {
 	})
 
 	describe('9. crash recovery with dangling toolCall + Agent.continue()', () => {
+		it('uses the exact candidate from an interrupted tool delivery, not a prior reply with the same tool ID', async () => {
+			const { project, root } = await createProject('image-receipts')
+			const { sessionId } = createSession(project, 'painter', {
+				status: 'running',
+			})
+			const assetId = 'cg-bridge'
+			const reply = () =>
+				persistAgentMessage(project, sessionId, {
+					...makePendingMessage(makeModel(), [
+						{
+							type: 'toolCall',
+							name: 'art_paint',
+							id: 'paint',
+							arguments: { assetId },
+						},
+					]),
+					stopReason: 'toolUse',
+				})
+			const request = (assistantEntryId: string) =>
+				startModelRequest(project, {
+					workId: WORK_ID,
+					sessionId,
+					targetId: assetId,
+					inputRef: {
+						assetId,
+						assetRevision: 0,
+						upstreamResultRefs: [],
+						toolCallId: 'paint',
+						assistantEntryId,
+					},
+				})
+			const first = request((await reply()).entryId)
+			await registerPainterCandidate(project, {
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				assetId,
+				sessionId,
+				kind: 'cg',
+				imageData: await createPngBuffer(140, 213, 45),
+				onRecord(c) {
+					first.deliver(c.candidateId)
+				},
+			})
+			const reopened = await reopenProject(root)
+			await new RoleSessionRuntime({ project: reopened }).recoverOnStartup(
+				WORK_ID,
+			)
+			const stored = (await loadSessionMessages(reopened, sessionId)).at(-1)
+			expect(stored).toMatchObject({
+				role: 'toolResult',
+				isError: false,
+				details: { assetId, versionId: expect.any(String), checkPassed: true },
+			})
+			reopened.store.updateSessionStatus(sessionId, 'running')
+			const second = await persistAgentMessage(reopened, sessionId, {
+				...makePendingMessage(makeModel(), [
+					{
+						type: 'toolCall',
+						name: 'art_paint',
+						id: 'paint',
+						arguments: { assetId },
+					},
+				]),
+				stopReason: 'toolUse',
+			})
+			const outstanding = startModelRequest(reopened, {
+				workId: WORK_ID,
+				sessionId,
+				targetId: assetId,
+				inputRef: {
+					assetId,
+					upstreamResultRefs: [],
+					toolCallId: 'paint',
+					assistantEntryId: second.entryId,
+				},
+			})
+			outstanding.accept('provider-accepted')
+			await new RoleSessionRuntime({ project: reopened }).recoverOnStartup(
+				WORK_ID,
+			)
+			expect(
+				(await loadSessionMessages(reopened, sessionId)).at(-1),
+			).toMatchObject({
+				role: 'toolResult',
+				isError: true,
+				details: { assetId, requestUncertain: true },
+			})
+		})
 		it('recovers running session with dangling toolCall and resumes with the tool receipt', async () => {
 			const { project } = await createProject('crash-recovery')
 			const session = createSession(project, 'writer', { status: 'running' })

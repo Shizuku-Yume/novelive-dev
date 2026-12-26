@@ -303,6 +303,7 @@ export function toSessionEntryDto(
 				}
 			: {}),
 		...(context?.page ? { page: context.page } : {}),
+		...(context?.authority ? { authority: context.authority } : {}),
 		...(entry.decisionRef ? { decisionRef: entry.decisionRef } : {}),
 		...(entry.replyToEntryId ? { replyToEntryId: entry.replyToEntryId } : {}),
 		origin: entry.origin,

@@ -1061,6 +1061,8 @@ export class CrewWorkflowScheduler {
 					...baseToolCtx,
 					paintAssetId: input.paintAssetId,
 					direction,
+					imageTurnSignal: () =>
+						runtime.registry.get(session.sessionId)?.imageTurn?.signal,
 					// 只给直调的主视觉领槽。无章节的批内造型也会推断出定调步骤，但已由 runBatch 持槽。
 					manualImagePool:
 						input.stepId === 'first_chapter_visual'
@@ -1150,6 +1152,26 @@ export class CrewWorkflowScheduler {
 			let finishTurn = input.finishTurn
 			let prompt = continuation ? undefined : input.prompt
 			let completeOnResume = false
+			if (
+				continuation &&
+				((input.preparation && !continuation.pending.length) || input.writing)
+			) {
+				const { messages } = continuation
+				const message = messages.at(-1)
+				if (message?.role === 'assistant' && message.stopReason === 'stop') {
+					await input.writing?.recover(
+						{
+							message,
+							toolResults: [],
+							context: { messages },
+							newMessages: [],
+						},
+						continuation.pending.some(({ mode }) => mode === 'next_turn'),
+					)
+					completeOnResume =
+						!continuation.pending.length && messages.at(-1) === message
+				}
+			}
 			const steer = (content: string) =>
 				runtime.registry.steer(session.sessionId, {
 					role: 'user',

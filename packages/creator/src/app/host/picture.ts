@@ -41,7 +41,6 @@ export function createPictureRenderer(
 			signal,
 			replay: strictReplayOptions(),
 			confirmedTransientRetries: image.retries,
-			onUncertainRetry: () => randomUUID(),
 			onDispatch: () => usage.begin('draw', image.model, 'image', image),
 		})(
 			prompt,

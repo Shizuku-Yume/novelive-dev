@@ -89,7 +89,8 @@ export class ProductionSlotQueue {
 			s.order === null &&
 			!s.productionRequested &&
 			!s.manualStop &&
-			!s.resumeRequired
+			!s.resumeRequired &&
+			!pendingRequests(p, workId).some(({ ref }) => ref.requestKind === 'image')
 		)
 			return
 		this.works.add(workId)
@@ -247,11 +248,12 @@ export class ProductionSlotQueue {
 	async resume(workId: string, chapterId?: string, signal?: AbortSignal) {
 		signal?.throwIfAborted()
 		const p = this.project(workId)
-		// 点继续就是同意把没拿到结果的请求重发一次。
+		// 文字回复可随制作继续；结果不明的付费绘图必须逐张确认。
 		for (const { row, owner, retryable, ref } of pendingRequests(p, workId))
 			if (
 				retryable &&
 				row.state === 'unknown' &&
+				ref.requestKind !== 'image' &&
 				(owner || ref.requestKind !== 'text')
 			)
 				await requestExplicitRetry(p, {
@@ -286,7 +288,8 @@ export class ProductionSlotQueue {
 		if (
 			!remaining.runnable.length &&
 			!remaining.activeTaskIds.length &&
-			!remaining.blockingItemIds.length
+			!remaining.blockingItemIds.length &&
+			!pendingRequests(p, workId).some(({ ref }) => ref.requestKind === 'image')
 		)
 			requestTask(p, productionDemand(workId, chapterId))
 		this.projectStatus(workId)

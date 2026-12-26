@@ -22,7 +22,6 @@ export async function paintDelivery(
 	assetId: string,
 	targetRevision: number,
 	resumeKey?: string,
-	signal?: AbortSignal,
 ) {
 	const deliveryDir = `${inputDir}/image-delivery`
 	const checkpointName = (key: string) =>
@@ -61,10 +60,9 @@ export async function paintDelivery(
 					ctx,
 					path,
 					'bytes' in image ? image.bytes : Buffer.from(image.url),
-					signal,
 				)
 			} catch (error) {
-				if (signal?.aborted || !isStorageError(error)) throw error
+				if (!isStorageError(error)) throw error
 				// Don't discard bytes already in memory when only their temporary copy failed.
 				// The actual candidate and receipt still have to commit together.
 				console.warn('Could not stage image checkpoint', { code: error.code })

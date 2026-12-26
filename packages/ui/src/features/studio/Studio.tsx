@@ -299,7 +299,10 @@ function BoardPage({
 		unknownRefs.every((ref) => ref.requestKind === 'text')
 			? unknownRefs[0]
 			: undefined
-	const lostImages = onlyText ? 0 : unknownRefs.length
+	const picturesToReview = unknownRefs.filter(
+		(ref) => ref.requestKind === 'image',
+	)
+	const lostImages = picturesToReview.length
 	const reviewRecovery = needs.find(
 		(item) => item.sourceKind === 'review_recovery',
 	)
@@ -322,7 +325,6 @@ function BoardPage({
 	const stopped =
 		overview.controls.stopped ||
 		overview.controls.resumeRequired ||
-		lostImages > 0 ||
 		Boolean(reviewRecovery)
 	const stop = overview.controls.requested && !stopped
 	// 没有要人处理的事、流程又在跑：缺的图正在补，不是出了错。
@@ -675,6 +677,27 @@ function BoardPage({
 								}
 							/>
 						)}
+						{lostImages > 0 && (
+							<Banner
+								testId="studio-unknown"
+								action={
+									<Button
+										size="sm"
+										onClick={() =>
+											go(
+												`/queue?${new URLSearchParams({ workId, requestKey: picturesToReview[0].requestKey ?? '' })}`,
+											)
+										}
+									>
+										{t('去制作队列')}
+									</Button>
+								}
+							>
+								{t('{{count}} 张图没拿到结果，请逐张确认是否重画。', {
+									count: lostImages,
+								})}
+							</Banner>
+						)}
 						{onlyText?.requestKey && !stopped ? (
 							<Banner
 								testId="studio-unknown"
@@ -701,11 +724,10 @@ function BoardPage({
 								{t('有一条回复中断了，已完成的内容会保留。')}
 							</Banner>
 						) : (
-							stopped && (
-								<Banner
-									testId={lostImages ? 'studio-unknown' : 'studio-stopped'}
-								>
-									{lostImages || halted.length
+							stopped &&
+							!lostImages && (
+								<Banner testId="studio-stopped">
+									{halted.length
 										? [
 												// 因报错停下时先说原因，再说会接着做。
 												queued?.state === 'needs_attention' &&
@@ -718,10 +740,6 @@ function BoardPage({
 														: t('{{chapters}}停在半路，继续制作会接着做。', {
 																chapters: haltedNames,
 															})),
-												lostImages &&
-													t('{{count}} 张图没拿到结果，继续制作会重新画。', {
-														count: lostImages,
-													}),
 											]
 												.filter(Boolean)
 												.join(' ')

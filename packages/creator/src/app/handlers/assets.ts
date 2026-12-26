@@ -207,23 +207,17 @@ export function requestFailedRetries(
 				AND NOT EXISTS(SELECT 1 FROM asset_resolution WHERE failed_attempt_id=t.attempt_id))`)
 		.run(workId)
 	const rows = project.database
-		.prepare(`SELECT i.item_id,i.failed_attempt_id,json_extract(i.target_ref,'$.revision') revision,a.asset_id,a.request_key,
+		.prepare(`SELECT i.item_id,i.failed_attempt_id,json_extract(i.target_ref,'$.revision') revision,a.asset_id,
 			c.chapter_id IS NOT NULL AND c.publication_id IS NULL unfinished
 			FROM crew_item i JOIN asset_attempt a ON a.work_id=i.work_id AND a.attempt_id=i.failed_attempt_id
 			LEFT JOIN chapter c ON c.work_id=a.work_id AND c.chapter_id=json_extract(a.input_ref,'$.chapterId')
 			WHERE i.work_id=? AND i.source_kind='asset_failure' AND i.status='open'
+			AND NOT EXISTS(SELECT 1 FROM model_request r WHERE r.request_key=a.request_key AND r.state IN ('requested','accepted','unknown'))
 			AND EXISTS(SELECT 1 FROM json_each(i.actions) WHERE value='same')`)
 		.all(workId)
 	for (const row of rows) {
 		if (row.unfinished) {
-			project.store.runInTransaction(() => {
-				project.database
-					.prepare(
-						"UPDATE model_request SET retry_approved_at=? WHERE request_key=? AND state='unknown'",
-					)
-					.run(Date.now(), row.request_key)
-				finishItem(project, workId, String(row.item_id), 'resolved')
-			})
+			finishItem(project, workId, String(row.item_id), 'resolved')
 			continue
 		}
 		try {
@@ -241,7 +235,7 @@ export function requestFailedRetries(
 				throw error
 		}
 	}
-	requestTask(project, productionDemand(workId))
+	if (rows.length) requestTask(project, productionDemand(workId))
 }
 async function local(
 	ctx: CrewHandlerContext,

@@ -294,6 +294,7 @@ type Options = {
 	offlineTurn?: (requestNumber: number, body: string) => Response | undefined
 	imageEngine?: import('../../packages/creator/src/crew').ArtImageEngine
 	beforeModel?: (workId: string, role: string) => Promise<void>
+	modelId?: (role: string) => string
 	verify?: CrewAppDependencies['verifyModelRequest']
 }
 /** 制片主动说明是旁路请求，不计入流程请求，也不进录制。 */
@@ -367,10 +368,11 @@ export function crewHarness(
 			},
 			resolveModel: async (_role, context) => {
 				await options.beforeModel?.(context.workId, _role)
+				const id = options.modelId?.(_role) ?? 'decision-replay'
 				return {
 					model: {
-						id: 'decision-replay',
-						name: 'decision-replay',
+						id,
+						name: id,
 						api: 'openai-completions',
 						provider: 'custom',
 						baseUrl: 'https://offline.invalid/v1',

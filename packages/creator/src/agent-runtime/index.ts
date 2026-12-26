@@ -29,6 +29,12 @@ export {
 	type WriterFinishTurnOptions,
 } from './hooks'
 export {
+	type LiveSessionEntry,
+	LiveSessionRegistry,
+	type ModelSwapTarget,
+	type RunRoleSessionResult,
+} from './live'
+export {
 	type CrewTool,
 	type CrewToolPresentationContext,
 	crewToolDisplayLabel,
@@ -52,14 +58,7 @@ export {
 	recordExecutedAction,
 	rejectPendingProposal,
 } from './proposals'
-export {
-	type LiveSessionEntry,
-	LiveSessionRegistry,
-	type ModelSwapTarget,
-	RoleSessionRuntime,
-	type RunRoleSessionOptions,
-	type RunRoleSessionResult,
-} from './runtime'
+export { RoleSessionRuntime, type RunRoleSessionOptions } from './runtime'
 export { bindQueuedInput, forSessionModel, queuedInputId } from './session'
 export {
 	LARGE_TEXT_REF_THRESHOLD,
