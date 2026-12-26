@@ -96,7 +96,14 @@ export class PixiStage {
 			this.speaker.reset()
 			return
 		}
-		if (!this.lighting) {
+		const { text } = this.state
+		if (
+			!this.lighting ||
+			this.portraits.size < 2 ||
+			text?.kind !== 'dialogue' ||
+			!text.speaker ||
+			!this.portraits.has(text.speaker)
+		) {
 			this.speaker.reset()
 			this.tintPortraits(this.pictures, 0xffffff)
 			return

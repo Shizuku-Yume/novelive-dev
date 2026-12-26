@@ -131,6 +131,8 @@ it('repaints the stationary beat from the original tone without sampling while d
 	const lit = [hero.tint, guest.tint]
 	expect(bg.tint).toBe(0xffffff)
 	expect(guest.tint).toBeLessThan(hero.tint)
+	for (const shift of [16, 8, 0])
+		expect((guest.tint >> shift) & 255).toBeGreaterThanOrEqual(209)
 	expect(hero.tint).toBeLessThan(0xffffff)
 	stage.characterLighting = false
 	internals(stage).tick(1)
@@ -151,6 +153,22 @@ it('repaints the stationary beat from the original tone without sampling while d
 			.pictures.children.slice(1)
 			.map((p) => p.tint),
 	).toEqual([lit[0], lit[0]])
+
+	for (const text of [
+		{ kind: 'narration', content: [] },
+		{ kind: 'dialogue', speaker: 'offstage', content: [] },
+	] as const) {
+		await stage.commit({ ...state, text: { ...text, content: [] } }, window)
+		internals(stage).tick(1)
+		expect(
+			internals(stage)
+				.pictures.children.slice(1)
+				.map((p) => p.tint),
+		).toEqual([0xffffff, 0xffffff])
+	}
+	delete state.sprites.left
+	await stage.commit(state, window)
+	expect(internals(stage).pictures.children[1].tint).toBe(0xffffff)
 })
 
 it.each(['calm', 'smile'])(

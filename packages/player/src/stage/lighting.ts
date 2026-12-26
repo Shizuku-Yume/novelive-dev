@@ -34,13 +34,13 @@ function sampleTone(texture: Texture) {
 	r /= weight
 	g /= weight
 	b /= weight
-	// Preserve facial contrast: at most 15% exposure loss and 8% colour separation.
-	// A bright neutral scene leaves the illustration exactly as drawn.
+	// Keep every channel at least 240 so even a fully dimmed listener
+	// retains 240 × 222 / 255 ≈ 209 (82%) of the original drawing.
 	const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
-	const exposure = 255 - 38 * Math.max(0, 1 - luma / 160)
+	const exposure = 255 - 9 * Math.max(0, 1 - luma / 160)
 	const peak = Math.max(r, g, b)
 	const channel = (value: number) =>
-		Math.round(exposure - Math.min(20, (peak - value) * 0.32))
+		Math.round(exposure - Math.min(6, (peak - value) * 0.09))
 	return (channel(r) << 16) | (channel(g) << 8) | channel(b)
 }
 
