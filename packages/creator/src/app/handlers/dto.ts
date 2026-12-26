@@ -499,7 +499,12 @@ export function toProposalDto(
 						typeof f.label === 'string' &&
 						typeof f.value === 'string',
 				)
-				.map((f) => ({ ...f, value: resolveDisplay(f.value) }))
+				// 建议卡里的正文就是采纳时写入的内容，不把词语替换成工具或章节名称。
+				.map((f) =>
+					proposal.actionKind === 'rules.write'
+						? f
+						: { ...f, value: resolveDisplay(f.value) },
+				)
 		: undefined
 	const payload = isPlainRecord(proposal.summary.payload)
 		? proposal.summary.payload

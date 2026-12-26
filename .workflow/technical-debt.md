@@ -20,4 +20,12 @@ Add `## <Concrete symptom>` headings under `## Entries`:
 
 ## Entries
 
+## 已处理的多行规则在会话历史中折成一段
+
+- **Where:** `packages/ui/src/features/sessions/DecisionHistory.tsx`
+- **Added:** 2026-12-26
+- **Priority:** only-if-grows
+- **Problem:** 待确认卡保留规则换行，确认后的历史卡以普通文本显示，同一条多行规则在前后两处排版不同。规则原文未改动。
+- **Solution:** 历史卡的规则正文和示例复用待确认卡的换行样式，补一例多行规则确认后的界面核对。
+
 <!-- Add yours below. Delete this comment. -->

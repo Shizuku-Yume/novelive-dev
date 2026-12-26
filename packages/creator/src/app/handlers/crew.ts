@@ -180,41 +180,19 @@ export const crewHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				if (!existing) {
 					throw new DomainProjectError('not_found', '找不到规则', input.ruleId)
 				}
-				if (
-					input.role === undefined &&
-					input.scopeChapterId === undefined &&
-					input.text === undefined &&
-					input.enabled !== undefined
-				) {
-					const toggled = project.store.toggleRoleRule(
-						input.ruleId,
-						input.enabled,
-					)
-					return { rule: toRoleRuleDto(toggled) }
-				}
-				project.store.deleteRoleRule(existing.ruleId)
-				const next = project.store.addRoleRule({
-					ruleId: existing.ruleId,
-					workId: existing.workId,
-					role: input.role ?? existing.role,
-					scopeChapterId:
-						input.scopeChapterId !== undefined
-							? (input.scopeChapterId ?? undefined)
-							: (existing.scopeChapterId ?? undefined),
-					text: input.text ?? existing.text,
-					enabled: input.enabled ?? existing.enabled,
-					sourceSessionId: existing.sourceSessionId ?? undefined,
-					firstChapterEdit: existing.firstChapterEdit,
-					now: existing.createdAt,
-				})
-				return { rule: toRoleRuleDto(next) }
+				const rule = project.store.updateRoleRule(input.ruleId, input)
+				return { rule: toRoleRuleDto(rule) }
 			}),
 		)
 
 		registry.register('crew.rules.remove', async (input) =>
 			ctx.runWrapped(async () => {
 				const project = await ctx.openProjectForWork(input.workId)
-				const removed = project.store.deleteRoleRule(input.ruleId)
+				const removed =
+					project.store
+						.listRoleRules(input.workId)
+						.some((r) => r.ruleId === input.ruleId) &&
+					project.store.deleteRoleRule(input.ruleId)
 				return { removed }
 			}),
 		)

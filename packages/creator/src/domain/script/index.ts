@@ -10,6 +10,7 @@ export {
 	editChapterScripts,
 	readableLine,
 	scriptChange,
+	spokenLine,
 } from './editor'
 export { applyHunks } from './hunks'
 export {

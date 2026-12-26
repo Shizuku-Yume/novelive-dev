@@ -21,13 +21,14 @@ import { finishItem } from '../items'
 import { outlineEntries, prepareOutline } from '../outline'
 import {
 	commitDomainWrite,
+	contentRevision,
 	type DomainProject,
 	type ProposalRecord,
 	validateDomainDocument,
 } from '../project'
 import { approveBatch } from '../rework'
 import { discardAcceptedMarks, discardMark, type ProposedMark } from '../script'
-import type { Decision, QueueEffect } from './types'
+import type { Decision, QueueEffect, RuleChange } from './types'
 import { conflict, payloadFor, proposalFor } from './validate'
 
 type Prepared = Awaited<ReturnType<typeof prepareOutline>>
@@ -85,6 +86,25 @@ function recordOrdinary(
 	effect: QueueEffect,
 ) {
 	const { workId, targetId, actionKind } = p
+	if (actionKind === 'rules.write') {
+		const { after, before } = payloadFor(p) as RuleChange
+		if (!after) project.store.deleteRoleRule(targetId)
+		else if (before) project.store.updateRoleRule(targetId, after)
+		else
+			project.store.addRoleRule({
+				...after,
+				ruleId: targetId,
+				workId,
+				scopeChapterId: after.scopeChapterId ?? undefined,
+				sourceSessionId: p.sessionId,
+			})
+		writes.push({
+			kind: 'rule',
+			id: targetId,
+			revision: contentRevision(after),
+		})
+		return
+	}
 	const demands = approveBatch(project, p)
 	if (demands) {
 		effect.demand = demands[0]

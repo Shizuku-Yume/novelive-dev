@@ -75,6 +75,12 @@ const STAGE_LABEL: Record<string, string> = {
 
 type Labeler = (id: string) => string
 
+export function spokenLine(text: string) {
+	return /^([\w-]*)(\s+\(inner\))?(?:\s+as\s+([^:]+?))?(\s+\(inner\))?:\s*(.*)$/.exec(
+		text,
+	)
+}
+
 export function readableLine(line: string, label: Labeler) {
 	const text = line.replace(/\s*#[\da-f]{4}\s*$/i, '').trim()
 	const [, action, target] = /^@([\w-]+)\s*(\S*)/.exec(text) ?? []
@@ -86,10 +92,7 @@ export function readableLine(line: string, label: Labeler) {
 			: `〔${kind}〕`
 	}
 	if (/^(?:scene|source)\s/.test(text)) return ''
-	const spoken =
-		/^([\w-]*)(\s+\(inner\))?(?:\s+as\s+([^:]+?))?(\s+\(inner\))?:\s*(.*)$/.exec(
-			text,
-		)
+	const spoken = spokenLine(text)
 	if (!spoken) return text
 	const [, id, before, alias, after, body] = spoken
 	const inner = before ?? after

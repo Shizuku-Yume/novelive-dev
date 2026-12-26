@@ -101,7 +101,6 @@ type Recovery = NonNullable<SessionDeltaEvent['payload']['recovery']>
 type TextRecoveryHooks = TextAttemptHooks & {
 	recovery?(progress: Recovery): void
 	failure(error: AgentRuntimeError): void
-	keepToolResult(id: string): boolean
 	/** 没人盯着的后台制作：服务中断时多等一阵。 */
 	background?: boolean
 }
@@ -204,13 +203,7 @@ export function recoverTextStream(hooks: TextRecoveryHooks): StreamFn {
 						return
 					}
 
-					const plan = planRecovery(
-						error,
-						context,
-						message,
-						result.empty,
-						hooks.keepToolResult,
-					)
+					const plan = planRecovery(error, context, message, result.empty)
 					// Explicit HTTP refusals are settled at the transport. This
 					// operation only marks the remaining ambiguous text receipts.
 					if (plan.replayable) result.request?.allowTextReplay()

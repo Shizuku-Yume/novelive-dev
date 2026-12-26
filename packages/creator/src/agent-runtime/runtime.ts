@@ -551,7 +551,6 @@ export class RoleSessionRuntime {
 		let lastAssistantMessage: AssistantMessage | undefined
 		const usages: Usage[] = []
 		const toolArgsByCallId = new Map<string, unknown>()
-		const completedToolCalls = new Set<string>()
 
 		const send = createCoreStreamFn({
 			streamFn: options.streamFn,
@@ -592,7 +591,6 @@ export class RoleSessionRuntime {
 				fetch: options.fetch,
 				custom: !!options.streamFn,
 				keepSystemDepth: !!options.injectMessages,
-				keepToolResult: (id) => completedToolCalls.has(id),
 				contextWindow: () =>
 					options.contextWindowTokens ?? activeModel.contextWindow,
 				start: () => {
@@ -644,7 +642,9 @@ export class RoleSessionRuntime {
 			workId: existingSession.workId,
 			role: existingSession.role,
 			sessionId: options.sessionId,
-			chapterId: options.chapterId,
+			get chapterId() {
+				return options.chapterId
+			},
 			contextWindowTokens: () =>
 				options.contextWindowTokens ?? activeModel.contextWindow ?? 128_000,
 			summarizeOlderMessages: options.summarizeOlderMessages,
@@ -963,7 +963,6 @@ export class RoleSessionRuntime {
 			}
 
 			if (event.type === 'tool_execution_end') {
-				completedToolCalls.add(event.toolCallId)
 				const args = toolArgsByCallId.get(event.toolCallId)
 				toolArgsByCallId.delete(event.toolCallId)
 				const crewTool = toolMap.get(event.toolName)

@@ -23,6 +23,7 @@ import {
 import { recordAnchorRedirect } from '../../../packages/creator/src/domain/sessions'
 import { createRegistry } from '../../../packages/creator/src/registry'
 import { createReplayFetch } from '../../../packages/creator/src/replay'
+import { bindDecision } from '../../fixtures/crew-decisions'
 import { kernelSse, kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
 import {
 	scope,
@@ -733,10 +734,109 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 			expect(project.store.getProposal('rain-batch')?.status).toBe('pending')
 		})
 	})
+	it.each(['approve', 'reject'] as const)(
+		'规则建议 %s 不是新委托，处理后仍能重试被中断的尾轮',
+		async (decision) => {
+			await exercise(
+				async ({ call, settled, project, requests }) => {
+					const {
+						session: { sessionId },
+					} = await call('session.create', { workId, role: 'writer' })
+					const address = { workId, sessionId }
+					await call('session.send', {
+						...address,
+						text: '先建议一条规则，再核对庭院。',
+					})
+					await settled()
+					const { session } = await call('session.get', address)
+					const [p] = project.store.listProposals(workId, {
+						sessionId,
+						status: 'pending',
+					})
+					const { decisionRef } = await call('crew.item', {
+						workId,
+						itemId: p.proposalId,
+					})
+					if (!decisionRef) throw new Error('找不到建议')
+					await call('session.proposal.resolve', {
+						...bindDecision(decisionRef),
+						decision,
+						...(decision === 'reject' ? { reason: '仅限这一场。' } : {}),
+					})
+					await call('session.retry', {
+						...address,
+						tailEntryId: session.tailEntryId ?? '',
+						instruction: '接着核对庭院。',
+					})
+					await settled()
+					expect(requests.at(-1)).toContain('接着核对庭院。')
+					expect((await call('session.get', address)).session.status).toBe(
+						'done',
+					)
+				},
+				[
+					[
+						{
+							name: 'rules_write',
+							args: { action: 'add', text: '沿用师父的称谓。' },
+						},
+					],
+					401,
+				],
+			)
+		},
+	)
+	it('插话改成只改选段时，下一轮才带上选中章的规则', async () => {
+		await exercise(
+			async ({ call, project, settled, requests, entering, release }) => {
+				await seedScene(project)
+				project.store.addRoleRule({
+					workId,
+					role: 'writer',
+					scopeChapterId: chapterId,
+					text: '只在庭院用敬称。',
+				})
+				const {
+					session: { sessionId },
+				} = await call('session.create', { workId, role: 'writer' })
+				await call('session.send', {
+					workId,
+					sessionId,
+					text: '先核对这句话。',
+				})
+				await entering.promise
+				await call('session.send', {
+					workId,
+					sessionId,
+					text: '只改这句。',
+					authority: 'selected_lines',
+					citations: [selected],
+				})
+				release.resolve()
+				await settled()
+				expect(requests[0]).not.toContain('只在庭院用敬称。')
+				expect(requests[1]).toContain('只在庭院用敬称。')
+			},
+			[[{ name: 'script_read_chapter', args: { chapterId } }]],
+			1,
+		)
+	})
 	it('选段委托重试只接续自己保存的修订，不允许改邻句', async () => {
 		await exercise(
 			async ({ call, project, settled, requests }) => {
 				await seedScene(project)
+				project.store.addRoleRule({
+					workId,
+					role: 'writer',
+					scopeChapterId: chapterId,
+					text: '庭院只用敬称。',
+				})
+				project.store.addRoleRule({
+					workId,
+					role: 'writer',
+					scopeChapterId: 'ch-2',
+					text: '码头只用昵称。',
+				})
 				const {
 					session: { sessionId },
 				} = await call('session.create', { workId, role: 'writer' })
@@ -756,6 +856,10 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 					instruction: '继续改完',
 				})
 				await settled()
+				for (const sent of [requests[0], requests[2]]) {
+					expect(sent).toContain('庭院只用敬称。')
+					expect(sent).not.toContain('码头只用昵称。')
+				}
 				expect(requests[3]).toContain('只能替换选中的句子')
 				expect((await project.readFile(sceneFile)).toString()).toBe(
 					original.replace('雨落下。', '雨歇了。'),

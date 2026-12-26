@@ -117,7 +117,7 @@ function Proposal({
 		conflict: t('已变化'),
 	}
 	const actions = {
-		approve: t('同意'),
+		approve: proposal.actionKind === 'rules.write' ? t('采纳建议') : t('同意'),
 		reject: t('拒绝'),
 		return:
 			decision?.decisionKind === 'playtest' ||
@@ -336,15 +336,27 @@ function Proposal({
 			detail={
 				// 确认点的标题已写明对象，处理后只留决定；返工这类标题笼统，留着说明。
 				!(
-					result?.history && proposal.actionKind === 'workflow.gate_approve'
+					result?.history &&
+					(proposal.actionKind === 'workflow.gate_approve' ||
+						proposal.actionKind === 'rules.write')
 				) && (
 					<>
 						{display(proposal.summary)}
 						{!result &&
 							proposal.status === 'pending' &&
 							proposal.fields?.map(({ label, value }) => (
-								<KvRow key={label} label={display(label)}>
-									{display(value)}
+								<KvRow
+									key={label}
+									label={display(label)}
+									align={
+										proposal.actionKind === 'rules.write' ? 'start' : 'center'
+									}
+								>
+									{proposal.actionKind === 'rules.write' ? (
+										<span className={s.ruleValue}>{value}</span>
+									) : (
+										display(value)
+									)}
 								</KvRow>
 							))}
 						{!result &&

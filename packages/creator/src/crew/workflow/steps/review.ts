@@ -301,6 +301,7 @@ const reviewTools = [
 	'script_read_chapter',
 	'script_read_context',
 	'script_search',
+	'craft_read',
 	'rules_list',
 ] as const
 

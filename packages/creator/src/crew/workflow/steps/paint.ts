@@ -68,7 +68,12 @@ function paintReason(details: Record<string, unknown>) {
 	)
 }
 
-const paintTools = ['art_paint', 'assets_read', 'bible_read'] as const
+const paintTools = [
+	'art_paint',
+	'assets_read',
+	'bible_read',
+	'craft_read',
+] as const
 
 export async function defaultPaintAsset(
 	ctx: StepExecutionContext,

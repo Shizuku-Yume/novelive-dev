@@ -149,6 +149,11 @@
 	cursor: pointer;
 }
 
+.ruleValue {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
 .scriptDraft {
 	margin: 0;
 	padding: var(--space-2);

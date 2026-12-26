@@ -167,6 +167,17 @@ export async function retrySessionTail(
 	})
 }
 
+function turnChapter(
+	session: SessionRecord,
+	authority?: TurnAuthority,
+	focus?: MessageFocus | null,
+) {
+	return authority?.authority === 'selected_lines'
+		? authority.chapterId
+		: (focus?.chapterId ??
+				(session.anchorKind === 'chapter' ? session.anchorId : undefined))
+}
+
 async function prepareSessionTurn(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
@@ -522,9 +533,9 @@ async function prepareSessionTurn(
 					: {}),
 				streamFn: ctx.deps.streamFn,
 				fetch: ctx.deps.fetch,
-				chapterId:
-					promptInput?.focus?.chapterId ??
-					(session.anchorKind === 'chapter' ? session.anchorId : undefined),
+				get chapterId() {
+					return turnChapter(session, manual.current, promptInput.focus)
+				},
 				signal,
 			})
 			.then(() => undefined)
@@ -1062,9 +1073,7 @@ export const sessionsHandlerModule: CapabilityHandlerModule<CrewHandlerContext> 
 							? 'now'
 							: 'queued'
 					const executionId = start ? randomUUID() : undefined
-					const chapterId =
-						focus?.chapterId ??
-						(session.anchorKind === 'chapter' ? session.anchorId : undefined)
+					const chapterId = turnChapter(session, requested, focus)
 					const record = () => {
 						checkNarrowing(project, workId, manual?.current, requested)
 						if (live) project.store.markSessionSteered(sessionId, true)

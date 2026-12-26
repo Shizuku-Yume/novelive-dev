@@ -22,6 +22,7 @@
 - 所有写给人看的内容都用作品目标语言。原文是别的语言时，人名、地名先定译名：`name` 填目标语言的译名（有通行译名就用通行的），原文名放进 `aliases`；台词里的称呼也用译名。
 - `character`：新建角色时写明 `name`、`aliases`（原文里对他的其他称呼：名、昵称、化名、外号，没有就填空数组）、`major`（主要角色填 `true`，配角填 `false`）、`firstSeenChapter`（正文里首次登场的章节编号，简介、人物介绍和后记不算）。`identity` 写身份来历，`stature` 写身高相对普通成年人的比例（成年人 `1`，孩子约 `0.75`，巨汉约 `1.3`，掌心大小的精灵 `0.1`），`personality` 写性格与行事方式，`speech` 写说话方式（语气、自称、口头禅、对谁怎么称呼），各一两句。有明确造型时填 `costumes: [{id, name, description, fromChapter}]`，`name` 是 2–6 字的短名（如「运动服」「白袍」），每套从实际穿着的章节开始生效。登场那一章穿的必须有一套，原文没写就按身份、年代补一套日常衣着；后来换装、远行、受封另算一套。造型和外貌只写长在身上、穿在身上的，中途才得到或会易手的剑、信物、行李不写进去。外貌写成 `appearance: {description, anchorFeatures, keyColors: {hair, eyes, clothing}}`，`description` 依次写年龄体型、脸、发型发色、瞳色和一直不离身的配饰（如眼镜、胎记），会换的衣服鞋帽不写在这里，逐件连颜色款式写进它所属那套造型的 `description`；两处都不写某一刻的姿势、动作和地点。`anchorFeatures` 只放换了衣服也认得出的特征，原文没写的颜色填「未明确」；语态样本写成 `voice: {samples: [{paragraphId, quote}, …]}`，有两到三条真实引文时才填，`paragraphId` 使用原文工具返回的段号字符串，不是数字。
 - `location`：`name`、`description`。`relation`：`from`、`to`、`description`，前两项用已保存的角色编号，不填人名；对方还没有角色条目就先建角色。
+- 影响后文的秘密按本人获知时间记进角色 `knows: [{chapterId, fact}]`，原文依据记 `evidence: [{chapterId, paragraphId}]`；人物或关系的转变写进 `changes: [{chapterId, field, value}]`，不要把结局倒写成初始状态。只记原文有据的变化。
 - `timeline`：每项用 `chapterId` 和 `event` 记录一件事。`foreshadowing`：`description`、`plantedChapter`，已揭示时再填 `resolvedChapter`。章节字段一律用目录中的编号。
 - `glossary`：`original`、`written`、`category`，可另填 `pronunciation`、`note`。`style`：`description`，三到五句写怎么画：线条粗细、上色方式、明暗层次、整体配色和细节密度，选一种与故事气质相称的插画画法；不写剧情、人物和场景内容。
 

@@ -548,6 +548,7 @@ export async function prepareWriterExecution(
 }
 
 const revisionTools = [
+	'craft_read',
 	'edit_scene',
 	'source_read',
 	'source_search',

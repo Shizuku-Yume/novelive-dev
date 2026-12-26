@@ -52,6 +52,7 @@ const directionTools = [
 	'bible_read',
 	'bible_search',
 	'assets_read',
+	'craft_read',
 	'rules_list',
 ] as const
 

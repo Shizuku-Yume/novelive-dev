@@ -10,10 +10,13 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Added
 
+- Crew members can look up the source, script and story notes up to a particular chapter. They can also consult examples of techniques such as planting clues, pacing a scene and composing an illustration.
+- Changes the crew suggests to a work’s rules take effect only after you approve them. You can edit a rule’s wording, role and chapter in work settings.
 - Conversations now offer read-only, no-image and selected-line editing modes for a single task.
 
 #### Changed
 
+- Long conversations keep the current request and references while sending fewer duplicate copies of material the crew has already read.
 - If a drawing request was sent but its outcome is unknown, the queue now asks which image to regenerate. Resuming production no longer resends those requests.
 - The usage page groups requests by source, including production, conversations, producer updates and interactive stories. Opening a project upgrades its usage records. Back it up first if you need to keep using an older version of Novelive.
 - Chapter readers receive the source text with their assignment and can look up more when needed.
@@ -38,10 +41,13 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 新增
 
+- 制作组可以按「截至哪一章」查原文、剧本和设定，也能按需查阅伏笔、情感节奏、构图等创作方法和示例。
+- 制作组提议的规则经你确认才生效。在作品设置里可以修改规则内容、适用职务和章节。
 - 和制作组对话时，可以把本次委托限定为只读、不出图或只改选中的剧本台词。
 
 #### 改进
 
+- 长会话会保留当前要求和参考依据，减少重复发送读过的同一份资料。
 - 已发出却没拿到结果的绘图请求，可以在制作队列逐张决定是否重画。继续制作不会自动重发这些请求。
 - 用量页可以按来源查看请求，区分制作、对话、制片通报和进入故事等活动。打开工程时会升级用量记录，如需继续使用旧版，请先备份工程。
 - 资料员派出的核读助手接到任务时就能看到章节原文，需要时仍可继续查阅。

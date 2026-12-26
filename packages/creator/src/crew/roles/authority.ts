@@ -30,7 +30,7 @@ export function authorityPrompt(scope?: TurnAuthority) {
 
 /** 在参数校验之后、进入任何写入及其附带动作之前检查，已交给模型的旧工具也会读到新限制。 */
 export function bindTurnAuthority(tool: CrewTool, turn: ManualTurn): CrewTool {
-	if (readOnly.has(tool.name)) return tool
+	if (tool.name === 'craft_read' || readOnly.has(tool.name)) return tool
 	return {
 		...tool,
 		async execute(...args) {

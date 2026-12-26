@@ -62,6 +62,7 @@
 	"发给{{role}}": "To {{role}}",
 	"只打断这张": "Interrupt this image only",
 	"同意": "Approve",
+	"采纳建议": "Apply suggestion",
 	"同意执行这批返工": "Approve this batch",
 	"和{{role}}说…": "Message {{role}}…",
 	"图片附件": "Attached image",

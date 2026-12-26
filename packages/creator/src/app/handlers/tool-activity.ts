@@ -11,6 +11,7 @@ import {
 	type BibleWriteDetails,
 	type ChildInfo,
 	COLLECTION_LABELS,
+	type CraftReadDetails,
 	type CrewStyleSummary,
 	type EditSceneDetails,
 	entryDisplayLabel,
@@ -18,6 +19,7 @@ import {
 	type ReadPlanDetails,
 	type ReviewReturnToWriterDetails,
 	type ReviewSubmitDetails,
+	ruleRoleLabel as role,
 	roleDisplayName,
 	SCOPE_LEVEL_LABELS,
 	type ScriptReadChapterDetails,
@@ -85,7 +87,6 @@ const row = (
 	citation?: Row['citation'],
 ): Row => ({ label, value, citation })
 const scope = (label: string, count: number) => `${label} · ${count} 项`
-const role = (id: RuleRole) => (id === 'all' ? '全部成员' : roleDisplayName(id))
 const verdict = {
 	pending: '待确认',
 	approved: '已批准',
@@ -464,6 +465,15 @@ export const toolActivities = {
 			rows: [row(summary), ...fields.map((f) => row(f.label, f.value))],
 		}
 	},
+	craft_read: adapt('read', (d: CraftReadDetails) => ({
+		layout: 'list',
+		title: `查阅创作方法 · ${d.title}`,
+		rows: [
+			row('方法', d.method),
+			row('虚构示例', d.example),
+			row('自检', d.check),
+		],
+	})),
 	source_read: adapt('read', readSource),
 	source_read_notes: adapt('read', (d: SourceReadNotesDetails) => {
 		const notes = d.notes ?? []
@@ -791,10 +801,10 @@ export const toolActivities = {
 		}) => ({
 			layout: 'changes',
 			title: {
-				add: '新增长期规则',
-				update: '修改长期规则',
-				toggle: d.enabled ? '启用长期规则' : '停用长期规则',
-				remove: '移除长期规则',
+				add: '提议新增规则',
+				update: '提议修改规则',
+				toggle: d.enabled ? '提议启用规则' : '提议停用规则',
+				remove: '提议移除规则',
 			}[d.action],
 			rows: [row(role(d.targetRole), d.summaryText)],
 		}),

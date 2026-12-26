@@ -15,6 +15,7 @@ import {
 	type SessionEntryRecord,
 	saveAttachment,
 } from '../domain/project'
+import { deliveredPipelineResults, openPipelineReplies } from './context-reads'
 import type { UiCard } from './presentation'
 import { bindQueuedInput, hydrateSessionContext } from './session'
 
@@ -283,6 +284,40 @@ function defaultActorForMessage(message: AgentMessage): string {
 // 消息在模型里的顺序与会话时间线不同，尤其是工具执行期间的插话。
 export const storedMessageSeq = new WeakMap<AgentMessage, number>()
 
+// Pi uses the user role for source material and summaries too. Keep their
+// provenance local rather than inferring authorship from model-visible text.
+export const pipelineInputs = new WeakMap<AgentMessage, string>()
+export const historySummaries = new WeakMap<AgentMessage, string>()
+
+function rememberEntry(message: AgentMessage, entry: SessionEntryRecord) {
+	storedMessageSeq.set(message, entry.seq)
+	if (
+		message.role === 'user' &&
+		entry.origin === 'pipeline' &&
+		entry.effectiveAt !== 'next_turn' &&
+		entry.effectiveAt !== 'after_turn'
+	) {
+		const label = entry.content.displaySummary
+		pipelineInputs.set(
+			message,
+			typeof label === 'string' ? label : '流程派发的任务与参考材料',
+		)
+	}
+}
+
+export function historySummary(
+	summary: string,
+	timestamp: number,
+): UserMessage {
+	const message: UserMessage = {
+		role: 'user',
+		content: [{ type: 'text', text: `[早期对话摘要]\n${summary}` }],
+		timestamp,
+	}
+	historySummaries.set(message, summary)
+	return message
+}
+
 export async function persistAgentMessage(
 	project: DomainProject,
 	sessionId: string,
@@ -327,7 +362,14 @@ export async function persistAgentMessage(
 			...(options?.now !== undefined ? { now: options.now } : {}),
 		})
 		options?.request?.deliver(entry.entryId)
-		storedMessageSeq.set(message, entry.seq)
+		rememberEntry(message, entry)
+		if (
+			message.role === 'assistant' &&
+			message.stopReason === 'stop' &&
+			entry.origin === 'pipeline' &&
+			entry.executionId
+		)
+			openPipelineReplies.add(message)
 		return entry
 	})
 }
@@ -425,19 +467,12 @@ export async function loadSessionMessages(
 
 	const messages: AgentMessage[] = []
 	if (latestCompaction) {
-		const summaryMessage: UserMessage = {
-			role: 'user',
-			content: [
-				{
-					type: 'text',
-					text: `[早期对话摘要]\n${latestCompaction.summary}`,
-				},
-			],
-			timestamp: latestCompaction.createdAt,
-		}
-		messages.push(summaryMessage)
+		messages.push(
+			historySummary(latestCompaction.summary, latestCompaction.createdAt),
+		)
 	}
 
+	let delivered: Set<string> | undefined
 	const minSeq = latestCompaction ? latestCompaction.compactedUpToSeq : 0
 	for (const entry of entries) {
 		if (entry.seq <= minSeq && !latestCompaction?.retainedSeqs?.has(entry.seq))
@@ -451,7 +486,29 @@ export async function loadSessionMessages(
 			await hydrateAgentMessage(project, rawMessage),
 			entry,
 		)
-		storedMessageSeq.set(message, entry.seq)
+		rememberEntry(message, entry)
+		if (
+			(message.role === 'toolResult' ||
+				(message.role === 'assistant' && message.stopReason === 'stop')) &&
+			entry.origin === 'pipeline' &&
+			entry.executionId
+		) {
+			delivered ??= new Set(
+				project.database
+					.prepare(
+						`WITH RECURSIVE done(execution_id) AS (
+							SELECT execution_id FROM task_execution WHERE session_id=? AND status='delivered'
+							UNION SELECT e.resumes_execution_id FROM task_execution e JOIN done USING(execution_id)
+							WHERE e.resumes_execution_id IS NOT NULL
+						) SELECT execution_id FROM done`,
+					)
+					.all(entry.sessionId)
+					.map((row) => String(row.execution_id)),
+			)
+			if (delivered.has(entry.executionId)) {
+				if (message.role === 'toolResult') deliveredPipelineResults.add(message)
+			} else if (message.role === 'assistant') openPipelineReplies.add(message)
+		}
 		messages.push(
 			entry.actor === 'user' &&
 				(entry.effectiveAt === 'next_turn' ||

@@ -483,7 +483,7 @@ describe('agent-crew domain layer', () => {
 				rWriterCh1.ruleId,
 			])
 
-			project.store.toggleRoleRule(rWriterCh1.ruleId, false)
+			project.store.updateRoleRule(rWriterCh1.ruleId, { enabled: false })
 			const enabledAfterToggle = project.store.listRoleRules(WORK_ID, {
 				role: 'writer',
 				chapterId: CHAPTER_ID,

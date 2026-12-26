@@ -318,7 +318,7 @@ export async function computeWorkflowStepHash(
 	const rules = project.store
 		.listRoleRules(workId, {
 			role,
-			chapterId,
+			chapterId: chapterId ?? null,
 			enabledOnly: true,
 		})
 		.map((r) => ({

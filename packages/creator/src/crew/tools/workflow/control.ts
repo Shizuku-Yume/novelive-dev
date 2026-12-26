@@ -63,8 +63,15 @@ export function createWorkflowControlTool(
 
 			if (params.action === 'approve' || params.action === 'return') {
 				const { action, proposalId, pick, reason } = params
-				const card =
-					proposalId && ctx.project.store.getProposal(proposalId)?.summary.title
+				const proposal = proposalId
+					? ctx.project.store.getProposal(proposalId)
+					: undefined
+				if (proposal?.actionKind === 'rules.write')
+					return workflowError<WorkflowControlDetails>(
+						'规则建议只能由创作者在卡片上决定，无须暂停制作。',
+						{ action },
+					)
+				const card = proposal?.summary.title
 				if (
 					!proposalId ||
 					typeof card !== 'string' ||
@@ -195,7 +202,12 @@ export function createWorkflowControlTool(
 				const waiting = listItems(ctx.project, {
 					workId: ctx.workId,
 					status: 'open',
-				}).items.filter((i) => i.proposalId && i.actions.includes('approve'))
+				}).items.filter(
+					(i) =>
+						i.proposalId &&
+						i.decisionRef?.decisionKind !== 'rules.write' &&
+						i.actions.includes('approve'),
+				)
 				return {
 					content: [
 						{

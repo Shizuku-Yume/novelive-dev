@@ -273,7 +273,6 @@ export async function runCoreAgent(
 	let stallAbortError: AgentRuntimeError | undefined
 	let lastAssistantMessage: AssistantMessage | undefined
 	const usages: Usage[] = []
-	const completedToolCalls = new Set<string>()
 	const trackUsage = options.beginUsage || options.onRequestUsage
 	let streamFailure: AgentRuntimeError | undefined
 	const streamFn = trackUsage
@@ -283,7 +282,6 @@ export async function runCoreAgent(
 				custom: !!options.streamFn,
 				keepSystemDepth: false,
 				contextWindow: () => options.model.contextWindow,
-				keepToolResult: (id) => completedToolCalls.has(id),
 				beginUsage: options.beginUsage,
 				recordUsage: (usage) => {
 					usages.push(usage)
@@ -335,9 +333,6 @@ export async function runCoreAgent(
 	})
 
 	const unsubscribe = agent.subscribe(async (event) => {
-		if (trackUsage && event.type === 'tool_execution_end') {
-			completedToolCalls.add(event.toolCallId)
-		}
 		if (event.type === 'message_end' && event.message.role === 'assistant') {
 			lastAssistantMessage = event.message
 			if (!trackUsage && event.message.usage) {

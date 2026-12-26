@@ -45,7 +45,12 @@ import type {
 	StepExecutor,
 } from './types'
 
-const inspectTools = ['art_inspect', 'assets_read', 'bible_read'] as const
+const inspectTools = [
+	'art_inspect',
+	'assets_read',
+	'bible_read',
+	'craft_read',
+] as const
 
 export async function defaultInspectAsset(
 	ctx: StepExecutionContext,

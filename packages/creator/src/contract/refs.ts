@@ -71,6 +71,16 @@ export const crewRoles = [
 export const crewRoleSchema = oneOf(crewRoles)
 export type CrewRoleDto = Static<typeof crewRoleSchema>
 
+export const crewRoleTitles: Record<CrewRoleDto, string> = {
+	producer: '制片',
+	archivist: '资料员',
+	writer: '编剧',
+	reviewer: '审稿',
+	director: '导演',
+	painter: '画师',
+	art_supervisor: '美术监修',
+}
+
 export const ruleRoles = [...crewRoles, 'all'] as const
 export const ruleRoleSchema = oneOf(ruleRoles)
 export type RuleRoleDto = Static<typeof ruleRoleSchema>
