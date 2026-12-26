@@ -1,6 +1,6 @@
 # 在成片里发现问题，选中一段就能改演出
 
-**Status:** proposed
+**Status:** in progress
 **Priority:** high
 
 ## What this is for

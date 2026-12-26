@@ -1,6 +1,6 @@
 # 第四阶段：上下文工程与创作能力
 
-**Status:** in progress
+**Status:** done
 **Priority:** high
 
 ## What this is for
