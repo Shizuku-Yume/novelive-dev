@@ -730,11 +730,13 @@
 	font-size: var(--text-14);
 	line-height: 1.6;
 	text-align: left;
+	overflow-wrap: anywhere;
 	cursor: pointer;
 	transition: background-color var(--dur-fast);
 }
 
 .entry:hover,
+.entry[aria-expanded="true"],
 .entry[aria-current] {
 	background: var(--accent-wash);
 }
@@ -742,6 +744,10 @@
 .entry strong {
 	color: var(--color-on-surface);
 	font-size: var(--text-13);
+}
+
+.runs .entry {
+	padding-inline-end: var(--space-7);
 }
 
 .log li[data-me] .entry {
@@ -834,8 +840,28 @@
 	font-style: italic;
 }
 
+.rewind {
+	padding: var(--space-1) var(--space-3);
+	text-align: right;
+}
+
+.moments + .moments {
+	border-top: 1px solid var(--hairline);
+	padding-top: var(--space-2);
+}
+
+.runs {
+	grid-template-columns: minmax(0, 1fr);
+}
+
 .runs li {
 	position: relative;
+}
+
+.runs li[data-child="true"] {
+	margin-inline-start: var(--space-3);
+	border-inline-start: 1px solid var(--hairline-strong);
+	padding-inline-start: var(--space-1);
 }
 
 .drop.drop {

@@ -677,6 +677,7 @@ export function PlayView({
 					onClose={() => openPanel(false)}
 					play={play}
 					work={work}
+					world={world}
 					runs={runs}
 					portraitOf={portraitOf}
 					pictureOf={(id) =>

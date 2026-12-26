@@ -29,11 +29,15 @@ export async function listRuns(shelf: StoryShelf): Promise<StoryRunHead[]> {
 			// 旧存档的 last 可能是私语。只重算列表，不回写回放记录。
 			const saved = state as {
 				beats?: Parameters<typeof storyRunPreview>[0]
+				from?: StoryRunHead['from']
 				routeFinished?: true
 			}
-			if (Array.isArray(saved?.beats) && !saved.routeFinished)
-				head.last = storyRunPreview(saved.beats, head.diverged)
-			return head
+			return {
+				...head,
+				last: storyRunPreview(saved?.beats ?? [], head.diverged),
+				from: saved?.from,
+				finished: saved?.routeFinished,
+			}
 		})
 		.sort((a, b) => b.updatedAt - a.updatedAt)
 }

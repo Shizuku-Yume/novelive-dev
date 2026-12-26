@@ -11,6 +11,7 @@ import {
 	ZoomTile,
 } from '../../kit'
 import type { StoryWork } from './api'
+import { recap, routeTree } from './history'
 import { Portrait } from './Portrait'
 import type { Play } from './play'
 import type { Memo } from './run'
@@ -50,6 +51,7 @@ export function Panel({
 	onClose,
 	play,
 	work,
+	world,
 	runs,
 	portraitOf,
 	pictureOf,
@@ -62,6 +64,7 @@ export function Panel({
 	onClose: () => void
 	play: Play
 	work: StoryWork
+	world: StoryWorld
 	runs: StoryRunHead[]
 	portraitOf: (id: string) => StoryWorld['assets'][number] | undefined
 	pictureOf: (id: string) => StoryWorld['assets'][number] | undefined
@@ -74,15 +77,27 @@ export function Panel({
 	const [tab, setTab] = useState<Tab>('log')
 	const [selecting, select] = useState(false)
 	const viewport = useRef<HTMLDivElement>(null)
-	const { beats, divergedAt, memo } = play.run.state
+	const [picked, pick] = useState<number>()
+	const selected = useRef<HTMLButtonElement>(null)
+	const { beats, divergedAt, memo, from } = play.run.state
 	const me = play.run.role.characterId
 	useEffect(() => {
-		if (open && tab === 'log' && !selecting)
-			requestAnimationFrame(() => {
-				if (viewport.current)
-					viewport.current.scrollTop = viewport.current.scrollHeight
-			})
-		if (!open) select(false)
+		if (!open) {
+			select(false)
+			pick(undefined)
+			return
+		}
+		if (selecting) return
+		const frame = requestAnimationFrame(() => {
+			if (selected.current) {
+				selected.current.focus({ preventScroll: true })
+				selected.current.scrollIntoView({ block: 'center' })
+			} else if (viewport.current) {
+				viewport.current.scrollTop =
+					tab === 'log' ? viewport.current.scrollHeight : 0
+			}
+		})
+		return () => cancelAnimationFrame(frame)
 	}, [open, tab, selecting])
 	if (selecting && open)
 		return (
@@ -93,6 +108,7 @@ export function Panel({
 				onBack={() => select(false)}
 			/>
 		)
+	const groups = open && tab === 'self' ? recap(play.run, world.roles) : []
 	const people = [
 		...new Set(beats.flatMap((b) => b.characterId ?? []).reverse()),
 	].filter((id) => id !== me && (portraitOf(id) || memo.people[id]))
@@ -115,11 +131,14 @@ export function Panel({
 					size="sm"
 					ariaLabel={t('回看与现状')}
 					value={tab}
-					onChange={setTab}
+					onChange={(value) => {
+						pick(undefined)
+						setTab(value)
+					}}
 					items={[
 						{ value: 'log', label: t('回看') },
 						{ value: 'people', label: t('人物') },
-						{ value: 'self', label: t('我') },
+						{ value: 'self', label: t('现状') },
 						{ value: 'runs', label: t('走过的线') },
 					]}
 				/>
@@ -132,15 +151,35 @@ export function Panel({
 							{divergedAt === i && (
 								<p className={s.fork}>{t('从这里开始和原作不同')}</p>
 							)}
+							{from?.beats === i && divergedAt !== i && (
+								<p className={s.fork}>{t('从这里另走')}</p>
+							)}
 							<Button
+								ref={picked === i ? selected : undefined}
 								variant="unstyled"
 								className={s.entry}
-								title={t('回到这里')}
-								onClick={() => onBack(i)}
+								aria-expanded={picked === i}
+								onClick={() => pick(picked === i ? undefined : i)}
 							>
-								{beat.name && <strong>{beat.name}</strong>}
+								{(beat.name || beat.inner || beat.private) && (
+									<strong>
+										{[
+											beat.name,
+											beat.inner ? t('心声') : beat.private ? t('私下') : null,
+										]
+											.filter(Boolean)
+											.join(' · ')}
+									</strong>
+								)}
 								<span>{beat.text}</span>
 							</Button>
+							{picked === i && (
+								<div className={s.rewind}>
+									<Button size="sm" onClick={() => onBack(i)}>
+										{beat.me ? t('换一句说') : t('从这句之后另走')}
+									</Button>
+								</div>
+							)}
 							{beat.picture && pictureOf(beat.picture) && (
 								<ZoomTile
 									variant="scene"
@@ -188,11 +227,27 @@ export function Panel({
 						</section>
 					)}
 					<section>
-						<h3>{t('已经发生')}</h3>
-						{memo.facts.toReversed().map((fact) => (
-							<p key={fact}>{play.publicText(fact)}</p>
+						<h3>{t('公开回顾')}</h3>
+						{groups.map((group) => (
+							<div key={group[0].id} className={s.moments}>
+								{group.map((item) => (
+									<Button
+										key={item.id}
+										variant="unstyled"
+										className={s.entry}
+										onClick={() => {
+											pick(item.beat)
+											setTab('log')
+										}}
+									>
+										{item.label && <strong>{item.label}</strong>}
+										<span>{item.text}</span>
+										{item.pending && <small>{t('还没听说结果')}</small>}
+									</Button>
+								))}
+							</div>
 						))}
-						{!memo.facts.length && <p>{t('还在按原作走，没有不同。')}</p>}
+						{!groups.length && <p>{t('还没有可回顾的公开记录。')}</p>}
 					</section>
 					{play.diverged && play.nextChapter && (
 						<Button onClick={onNextChapter}>
@@ -203,16 +258,45 @@ export function Panel({
 			)}
 			{tab === 'runs' && (
 				<ul className={s.runs}>
-					{runs.map((run) => (
-						<li key={run.runId}>
+					{routeTree(runs).map(({ run, label, parent }) => (
+						<li key={run.runId} data-child={!!parent}>
 							<Button
 								variant="unstyled"
 								className={s.entry}
 								aria-current={run.runId === play.run.runId || undefined}
 								onClick={() => onSwitch(run.runId)}
 							>
-								<strong>{[run.role.name, run.title].join(' · ')}</strong>
-								<small>{run.diverged ? run.last : t('照着原作')}</small>
+								<strong>
+									{[
+										t('路线 {{number}}', { number: label }),
+										run.runId === play.run.runId && t('当前路线'),
+										run.finished && t('这条线已结束'),
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								</strong>
+								{run.from && (
+									<span>
+										{[
+											parent
+												? t('从路线 {{number}} 分出', { number: parent })
+												: t('原路线已删除'),
+											run.from.beats
+												? t('第 {{number}} 句之后', { number: run.from.beats })
+												: t('从开头分出'),
+										].join(' · ')}
+									</span>
+								)}
+								<small>
+									{[
+										play.publicText(run.role.name),
+										run.runId === play.run.runId
+											? play.publicText(run.last)
+											: new Date(run.updatedAt).toLocaleString(),
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								</small>
 							</Button>
 							{run.runId !== play.run.runId && (
 								<IconButton

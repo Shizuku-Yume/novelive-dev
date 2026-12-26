@@ -88,6 +88,7 @@ test('W4 · 工程和安装包选段，改稿后手动发布并在离线播放�
 				.getByTestId('story-panel')
 				.getByRole('button', { name: /小船靠了岸/ })
 				.click()
+			await b('从这句之后另走').click()
 			await listen()
 			const input = page.getByRole('textbox', { name: '说话或行动' })
 			await input.fill('向西走')

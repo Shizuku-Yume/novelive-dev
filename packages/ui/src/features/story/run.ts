@@ -3,6 +3,7 @@ import type {
 	StoryBeat,
 	StoryOccurrence,
 	StoryRole,
+	StoryRunHead,
 	StoryStep,
 } from '@novelive/creator/contract'
 import { emptyStage, slotX } from '@novelive/format/playback'
@@ -52,6 +53,7 @@ export interface Beat {
 }
 
 export interface RunState {
+	from?: StoryRunHead['from']
 	events?: StoryOccurrence[]
 	pending?: {
 		prefix: StoryBeat[]
@@ -143,7 +145,7 @@ export function record(state: RunState, beat: Omit<Beat, 'chapterId'>) {
 }
 
 /** 回到某一句，从那里另走一条；原来那条由调用方留着。 */
-export function rewind({ role, state }: Run, index: number): Run {
+export function rewind({ runId, role, state }: Run, index: number): Run {
 	const picked = state.beats[index]
 	// 点自己说过的话，是想换一句说；点别人的话，是从他说完接着来。
 	const beats = structuredClone(
@@ -156,6 +158,7 @@ export function rewind({ role, state }: Run, index: number): Run {
 		role,
 		state: {
 			start: state.start,
+			from: { runId, beats: beats.length },
 			beats,
 			events: state.events?.slice(0, beats.at(-1)?.eventCount ?? 0),
 			cursor: beats.findLast((b) => b.cursor)?.cursor ?? {
@@ -194,6 +197,21 @@ export function knownName(
 
 const present = (state: RunState) =>
 	state.memo.present ?? onStage(state.stage).map((c) => c.characterId)
+
+export function factText(
+	{ kind, text, source, actor }: StoryOccurrence,
+	name: (id: string) => string,
+) {
+	if (kind === 'transfer')
+		return t('{{from}}把{{item}}交给{{to}}', {
+			from: name(source ?? ''),
+			item: text,
+			to: name(actor),
+		})
+	if (kind === 'rumor') return t('听说：{{text}}', { text })
+	if (kind === 'denial') return t('否认：{{text}}', { text })
+	return text
+}
 
 /** 只结算已演到的步骤。回退只截断事件表，避免每句都复制整条线。 */
 export function applyStoryEvent(
@@ -418,18 +436,9 @@ export function applyStoryEvent(
 				witnesses.includes('me') &&
 				!['plan', 'inference'].includes(change.kind)
 			) {
-				const text = change.text
-				if (change.kind === 'transfer') {
-					const name = (id: string) =>
-						id === 'me' ? t('我') : (knownName(state, id, beat) ?? t('对方'))
-					fact = t('{{from}}把{{item}}交给{{to}}', {
-						from: name(change.source ?? ''),
-						item: text,
-						to: name(change.actor),
-					})
-				} else if (change.kind === 'rumor') fact = t('听说：{{text}}', { text })
-				else if (change.kind === 'denial') fact = t('否认：{{text}}', { text })
-				else fact = text
+				fact = factText(entry, (id) =>
+					id === 'me' ? t('我') : (knownName(state, id, beat) ?? t('对方')),
+				)
 				remember(memo.facts, fact)
 			}
 			commit(entry, (saved) => {

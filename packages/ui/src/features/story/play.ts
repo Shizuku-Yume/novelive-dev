@@ -185,12 +185,13 @@ export class Play {
 	interrupted = false
 
 	async start() {
-		if (this.state.beats.length || this.state.pending) {
+		const atFork = this.state.from?.beats === this.state.beats.length
+		if (atFork || this.state.beats.length || this.state.pending) {
 			this.interrupted = !!this.state.pending
 			this.turn =
 				!this.state.routeFinished &&
 				!this.interrupted &&
-				(this.diverged || !!this.current?.me)
+				(atFork || this.diverged || !!this.current?.me)
 			this.draw()
 			if (!this.turn) this.o.changed()
 			return
@@ -902,8 +903,8 @@ export class Play {
 	/** 同一条线按演出顺序落盘，回看与摘录可等待最近一次写入。 */
 	save(): Promise<void> {
 		const { run } = this
-		const { beats, start, anchor, pending } = run.state
-		if (!this.dirty || (!beats.length && !pending)) return this.saving
+		const { beats, start, anchor, pending, from } = run.state
+		if (!this.dirty || (!beats.length && !pending && !from)) return this.saving
 		this.dirty = false
 		const snapshot = {
 			runId: run.runId,
@@ -913,9 +914,7 @@ export class Play {
 					.find((c) => c.chapterId === start.chapterId)
 					?.scenes.find((s) => s.sceneId === start.sceneId)?.title ?? '',
 			),
-			last: run.state.routeFinished
-				? t('这条线已结束')
-				: storyRunPreview(beats, !!anchor),
+			last: storyRunPreview(beats, !!anchor),
 			diverged: !!anchor,
 			updatedAt: Date.now(),
 			state: structuredClone(run.state),
@@ -939,7 +938,7 @@ export class Play {
 		this.sketched.clear()
 		this.painting = ''
 		this.checkpoint()
-		this.turn = this.diverged || !!this.state.beats.length
+		this.turn = true
 		this.quiet = 0
 		this.finished = false
 		this.passed = undefined

@@ -225,7 +225,13 @@ export function Choose({
 						<span>
 							<strong>{t('接着上次')}</strong>
 							<small>
-								{[last.role.name, last.title, last.last].join(' · ')}
+								{[
+									last.role.name,
+									last.title,
+									last.finished ? t('这条线已结束') : last.last,
+								]
+									.filter(Boolean)
+									.join(' · ')}
 							</small>
 						</span>
 						<ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />

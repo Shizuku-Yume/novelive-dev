@@ -203,7 +203,12 @@ export const storyRun = obj({
 	state: unknown(),
 })
 export type StoryRun = Static<typeof storyRun>
-const runHeadSchema = obj(runHead)
+const runHeadSchema = obj({
+	...runHead,
+	/** 从父线保留的句数，和离开原作的位置无关。 */
+	from: opt(obj({ runId: runHead.runId, beats: count })),
+	finished: opt(lit(true)),
+})
 export type StoryRunHead = Static<typeof runHeadSchema>
 
 /** 走法预览只取公开的句子；岔开后优先显示玩家的发言。 */

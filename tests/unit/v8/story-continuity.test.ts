@@ -1,12 +1,27 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { StoryStep, StoryWorld } from '@novelive/creator/contract'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
+import {
+	listRuns,
+	readRun,
+	removeRun,
+	saveRun,
+} from '../../../packages/creator/src/domain/story/runs'
+import { StoryShelf } from '../../../packages/creator/src/domain/story/shelf'
 import { performTurn } from '../../../packages/creator/src/domain/story/turn'
 import { api } from '../../../packages/ui/src/features/story/api'
+import {
+	recap,
+	routeTree,
+} from '../../../packages/ui/src/features/story/history'
 import { Play } from '../../../packages/ui/src/features/story/play'
 import {
 	newRun,
 	type Run,
 	record,
+	rewind,
 } from '../../../packages/ui/src/features/story/run'
 
 const start = { chapterId: 'one', sceneId: 'pier' }
@@ -86,6 +101,146 @@ function setup() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('每条走法只记亲历过的变化', () => {
+	it('真实落盘后仅列公开预览，删除父线仍可打开分支，旧结局保持原样', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'story-routes-'))
+		try {
+			const shelf = new StoryShelf(root, 'port')
+			const { play } = setup()
+			const run = play.run
+			record(run.state, { me: true, text: '告诉大家' })
+			record(run.state, { text: '只有你知道', private: true })
+			run.state.routeFinished = true
+			const legacy = {
+				...run,
+				title: '渡口',
+				last: '只有你知道',
+				diverged: true,
+				updatedAt: 1,
+			}
+			await saveRun(shelf, legacy)
+			const child = rewind(run, 2)
+			await saveRun(shelf, { ...legacy, ...child, updatedAt: 2 })
+			const heads = await listRuns(shelf)
+			expect(heads[0]).toMatchObject({
+				from: { runId: run.runId, beats: 3 },
+				last: '告诉大家',
+			})
+			expect(heads[1]).toMatchObject({ finished: true, last: '告诉大家' })
+			expect(JSON.stringify(heads)).not.toContain('只有你知道')
+			expect(await readRun(shelf, run.runId)).toEqual(legacy)
+			const childLabel = routeTree(heads)[1].label
+			await removeRun(shelf, run.runId)
+			const reopened = new StoryShelf(root, 'port')
+			expect((await readRun(reopened, child.runId)).state).toEqual(child.state)
+			expect(routeTree(await listRuns(reopened))).toEqual([
+				{ run: heads[0], label: childLabel, parent: undefined },
+			])
+		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+	it('首句改口也保存分叉点，重开和再分叉都不自动续写', async () => {
+		const { play, saves, create, streams, chapter } = setup()
+		const base = play.run
+		base.state.beats[0].me = true
+		play.back(0)
+		await play.save()
+		const saved = saves.get(play.run.runId)
+		assert(saved)
+		expect(saved.state.from).toEqual({ runId: base.runId, beats: 0 })
+		const reopened = create(structuredClone(saved))
+		await reopened.start()
+		expect(reopened.turn).toBe(true)
+		expect(reopened.run.state.beats).toEqual([])
+		record(reopened.run.state, { text: '指向对岸。' })
+		reopened.back(0)
+		await reopened.save()
+		expect(reopened.run.state.from).toEqual({ runId: saved.runId, beats: 1 })
+		expect(reopened.run.runId).not.toBe(saved.runId)
+		expect(base.state.beats[0].text).toBe('你来做什么？')
+		expect(streams).toEqual([])
+		expect(chapter).not.toHaveBeenCalled()
+	})
+	it('旧存档同开局同文本也独立列出，删掉中间路线不会改认祖先', () => {
+		const { play } = setup()
+		const root = { ...play.run, runId: 'aaa00000-0000-4000-8000-000000000000' }
+		const child = {
+			...rewind(root, 0),
+			runId: 'bbb00000-0000-4000-8000-000000000000',
+		}
+		const leaf = {
+			...rewind(child, 0),
+			runId: 'ccc00000-0000-4000-8000-000000000000',
+		}
+		const other = { ...root, runId: 'ddd00000-0000-4000-8000-000000000000' }
+		const [a, b, c, d] = [root, child, leaf, other].map((run) => ({
+			runId: run.runId,
+			role: run.role,
+			title: '渡口',
+			last: '你来做什么？',
+			diverged: false,
+			updatedAt: 0,
+			from: run.state.from,
+		}))
+		const [original, branch, nested] = routeTree([c, b, a])
+		expect(branch.parent).toBe(original.label)
+		expect(nested.parent).toBe(branch.label)
+		const sibling = { ...b, runId: 'eee00000-0000-4000-8000-000000000000' }
+		const expanded = routeTree([sibling, c, d, b, a])
+		expect(expanded.map((row) => row.run)).toEqual([d, a, sibling, b, c])
+		expect(expanded[0].parent).toBeUndefined()
+		expect(expanded[2].parent).toBe(original.label)
+		expect(expanded[2].label).not.toBe(branch.label)
+		expect(expanded.slice(3)).toEqual([branch, nested])
+		expect(routeTree([c, a])).toEqual([
+			{ ...nested, parent: undefined },
+			original,
+		])
+	})
+	it('不从旧记事、私语、心声、人物推测或场外结果推断公开后果', () => {
+		const { play } = setup()
+		const { state } = play.run
+		state.memo.facts.push('旧记事里的秘密')
+		expect(recap(play.run, world.roles)).toEqual([])
+		state.divergedAt = 1
+		record(state, { me: true, text: '我会赴约。' })
+		record(state, {
+			me: true,
+			text: '悄悄告诉你',
+			private: true,
+			name: '林舟',
+			characterId: 'guard',
+		})
+		record(state, { me: true, inner: true, text: '我该走了' })
+		record(state, { text: '夜色渐深。' })
+		const event = {
+			chapterId: 'one',
+			actor: 'guard',
+			witnesses: ['me'],
+			beat: 4,
+			text: '秘密',
+		}
+		state.events = [
+			{ ...event, beat: 1, id: 'p', kind: 'promise', text: '明日再会' },
+			{ ...event, beat: 2, id: 'a', kind: 'gain' },
+			{ ...event, beat: 3, id: 'b', kind: 'witness' },
+			{ ...event, id: 'c', kind: 'attitude' },
+			{ ...event, id: 'd', kind: 'inference' },
+			{ ...event, id: 'e', kind: 'kept', replaces: 'p', witnesses: ['guard'] },
+			{ ...event, id: 'f', kind: 'ending', private: true },
+			{ ...event, id: 'g', kind: 'rumor', text: '林舟到了' },
+		]
+		const moments = recap(play.run, world.roles).flat()
+		expect(moments.map((item) => item.text)).toEqual([
+			'听说：守夜人到了',
+			'我会赴约。',
+			'明日再会',
+		])
+		expect(moments.at(-1)?.pending).toBe(true)
+		expect(moments.map((item) => item.beat)).toEqual([4, 1, 1])
+		state.events[5].witnesses = ['me', 'guard']
+		expect(recap(play.run, world.roles).flat().at(-1)?.pending).toBe(false)
+	})
 	it('一句也没收到时仍能恢复原来的私语，重复打开回看不会改写存档', async () => {
 		const { play, streams, saves, create } = setup()
 		play.say('暗号是蓝船。', 'guard')
@@ -335,6 +490,9 @@ describe('每条走法只记亲历过的变化', () => {
 		expect(saved.state).toEqual({ ...before, routeFinished: true })
 		const reopened = create(saved)
 		await reopened.start()
+		const moments = recap(reopened.run, world.roles).flat()
+		expect(moments[0]).toMatchObject({ label: '结局', text: '远方的灯熄灭了' })
+		expect(moments.find((item) => item.id === 'return')?.pending).toBe(true)
 		await reopened.advance()
 		reopened.say('再等一下。')
 		await reopened.save()
