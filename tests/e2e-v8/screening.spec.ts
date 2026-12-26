@@ -79,6 +79,11 @@ test('W6：成片检查在没有视觉模型时也能定位并保留跨场重复
 			.click()
 		const panel = page.getByTestId('screening')
 		const clue = panel.getByTestId('screening-replay')
+		await panel.getByRole('button', { name: /抽看地点与时段/ }).click()
+		await expect(panel).toContainText('优先换用同一地点已有的合适背景')
+		await panel.getByRole('button', { name: '复查这段' }).click()
+		await expect(panel).toContainText('选段及前后衔接')
+		await panel.getByRole('button', { name: '重新检查' }).click()
 		await expect(panel).toContainText('没有可用的视觉模型')
 		const earlier = '前一处：第 1 场 · 走廊 · 第 1–6 行'
 		const later = '后一处：第 2 场 · 走廊 · 第 2–7 行'

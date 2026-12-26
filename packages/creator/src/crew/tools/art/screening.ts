@@ -5,6 +5,7 @@ import {
 	screeningTimeline,
 } from '../../../domain/screening'
 import { repeatedPassages } from './repeated-passages'
+import { actionCut, reactionAsset, silentTails } from './screening-continuity'
 import { revertedOutfits, stagingDoubts } from './staging'
 
 type Kind = ScreeningFinding['kind']
@@ -44,6 +45,8 @@ export function screenDraft(input: ScreeningDraft) {
 		subject: string
 		lines: number[]
 		earlier?: number
+		tail?: ScreeningFinding['tail']
+		probe?: ScreeningFinding['probe']
 	}
 	const groups: Group[] = []
 	const open = new Map<string, Group>()
@@ -108,7 +111,9 @@ export function screenDraft(input: ScreeningDraft) {
 			)
 				add(i, 'placeholder', asset.id)
 		const changed = new Set<string>()
-		for (const action of actions) {
+		for (const [index, action] of actions.entries()) {
+			if (row.waits.some((w) => w.afterActions === index && w.seconds !== 0))
+				changed.clear()
 			const { name, assets, args } = action
 			if (
 				name === 'bg' &&
@@ -161,6 +166,61 @@ export function screenDraft(input: ScreeningDraft) {
 			)
 			if (i !== undefined) add(i, 'reverted', id)
 		}
+		for (const { anchor, end, person, slot } of silentTails(timeline, rows)) {
+			groups.push({
+				kind: 'lingering',
+				subject: person,
+				lines: [anchor, anchor + 1],
+				tail: { slot, beats: end - anchor },
+			})
+			hit.add(anchor)
+		}
+		let event: number | undefined
+		for (const i of rows) {
+			if (i === rows[rows.length - 1]) break
+			const face = reactionAsset(timeline[i], timeline[i + 1])
+			if (face) {
+				groups.push({ kind: 'reaction', subject: face, lines: [i, i + 1] })
+				hit.add(i)
+			} else if (
+				i !== rows[0] &&
+				inScope(i) &&
+				(event === undefined || timeline[i + 1].state.cg) &&
+				actionCut(timeline[i], timeline[i + 1])
+			)
+				event = i
+		}
+		const openingRow = timeline[rows[0]]
+		const setting =
+			inScope(rows[0]) &&
+			openingRow.line.kind === 'narration' &&
+			!openingRow.dark &&
+			!openingRow.state.cg &&
+			openingRow.actions.some((a) => a.name === 'bg') &&
+			openingRow.state.background
+		if (setting) {
+			groups.push({
+				kind: 'sample',
+				subject: setting.assetId,
+				lines: [rows[0]],
+				probe: 'setting',
+			})
+			hit.add(rows[0])
+		}
+		if (event !== undefined) {
+			groups.push({
+				kind: 'sample',
+				subject: '',
+				lines: [event],
+				probe: 'action',
+			})
+			hit.add(event)
+		}
+		if (range && range.sceneId === scene.id && range.from === range.through) {
+			if (!hit.has(from)) add(from, 'sample')
+			continue
+		}
+		if (event !== undefined || setting) continue
 		// A change of speaker or delivery is also worth watching when no rule fired.
 		const clean = rows.filter((i) => inScope(i) && !hit.has(i))
 		const sample =
@@ -178,8 +238,14 @@ export function screenDraft(input: ScreeningDraft) {
 	}
 	const findings: ScreeningFinding[] = groups
 		.sort((a, b) => a.lines[0] - b.lines[0])
-		.flatMap(({ lines, kind, subject, earlier }) => {
-			const projected = lines.filter(inScope)
+		.flatMap(({ lines, kind, subject, earlier, tail, probe }) => {
+			// Keep the cue and the following beat together, even at a range edge.
+			const paired = tail || kind === 'reaction'
+			const projected = paired
+				? inScope(lines[0])
+					? lines
+					: []
+				: lines.filter(inScope)
 			if (!projected.length) return []
 			const at = projected[0]
 			const { sceneId, lineId } = timeline[at].evidence
@@ -198,14 +264,20 @@ export function screenDraft(input: ScreeningDraft) {
 								.slice(earlier, earlier + lines.length)
 								.map((row) => row.basis),
 						]),
+				...(tail ? [tail] : []),
 				...timeline
-					.slice(Math.max(0, lines[0] - 1), lines[lines.length - 1] + 2)
+					.slice(
+						Math.max(0, lines[0] - 1),
+						(tail ? lines[0] + tail.beats : lines[lines.length - 1]) + 2,
+					)
 					.map((row) => row.basis),
 			])
 			return {
 				key,
 				kind,
 				subject,
+				tail,
+				probe,
 				sceneId,
 				from: lineId,
 				through: timeline[last].evidence.lineId,

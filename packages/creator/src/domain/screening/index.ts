@@ -89,6 +89,7 @@ export function screeningTimeline(input: ScreeningDraft) {
 				used,
 				evidence,
 				actions: pending,
+				waits,
 				paused: waits.some(
 					({ seconds }) => seconds === undefined || seconds >= 2,
 				),

@@ -1,4 +1,12 @@
 {
+	"先调整站位或撤下挡住动作的人物。若现有画面无法表现关键动作和道具，只为本句申请剧情插图。": "Move or hide anyone blocking the action. If the available art can’t show a key action or prop, request an illustration for this line only.",
+	"对照本句的地点和时段。若光线不符，优先换用同一地点已有的合适背景。": "Check where and when this line takes place. If the lighting doesn’t match, try another existing background for the same location first.",
+	"抽看动作与道具": "Check the action and props",
+	"抽看地点与时段": "Check the location and time of day",
+	"核对退场时机": "Check the exit timing",
+	"此后仍在{{slot}}停留 {{n}} 句。若已离场，在下一句前撤下此人；若仍在听，保留原演出。": "Still visible at {{slot}} for {{n}} more lines. If they’ve left, hide them before the next line. If they’re listening, keep the scene as is.",
+	"若旁白中已经有这个表情，把下一句的表情提前到本句，不换造型。": "If the narration already describes this expression, move it up one line without changing the outfit.",
+	"表情在下一句才切换": "Expression changes on the next line",
 	"前一处：{{location}}": "First occurrence: {{location}}",
 	"后一处：{{location}}": "Later occurrence: {{location}}",
 	"已核对舞台状态与重复段落 · {{n}} 句": "Checked staging and repeated passages · {{n}} lines",

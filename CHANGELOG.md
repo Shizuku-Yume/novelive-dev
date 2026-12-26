@@ -13,7 +13,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - You can try a short passage before starting production. The sample uses your writing model without generating images. You can keep it as a reference for the full chapter.
 - At the end of the last chapter in Enter the story, you can close that storyline or keep playing. Rewinding opens a separate branch.
 - In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
-- You can check staging across a scene or chapter without a model. For a visual review, choose which frames to send.
+- Check a scene or chapter locally for characters who linger or expressions that change a line late. To review scenery, actions or props with a vision model, choose which frames to send.
 - Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
 - In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
 - Turn a selection from one storyline into a separate, editable side story without changing the original work or your saves.
@@ -57,7 +57,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 开工前，可以选一段原文试玩。样片只调用编剧模型，不生成图片。满意的样片可以留给编剧，作为改编整章时的参考。
 - 在「进入故事」中读到末章结局后，可以结束这条路线，也可以继续游玩。回到之前的选择会另开一条路线。
 - 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
-- 制作台和预览编辑支持检查整章或单场的演出衔接。本地检查不调用模型，需要视觉复核时可以先选要发送的画面。
+- 成片检查可以在本地找出角色长时间留在场上、表情晚一句才切换的位置。要让视觉模型核对场景、动作或道具，可以先选要发送的画面。
 - 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
 - 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
 - 可以从一条故事线选取片段，整理成可编辑的独立番外，不修改原作和存档。

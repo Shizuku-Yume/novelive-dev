@@ -115,6 +115,131 @@ function draft(...bodies: string[]): CommandInput<'screening.check'> {
 const first = `@bg hall/day none
 @show ada/coat/neutral center
 ada: 等天亮。 #0011`
+
+function handoff(beats: number) {
+	const input = draft(
+		first,
+		`ada: 有人敲门。 #0001
+bob: 收到了。 #0002
+: 门响了一声。 #0003
+${script(
+	Array.from({ length: beats }, (_, i) => `第${i}份。`),
+	'bob',
+)}
+@hide center
+: 一地纸箱。 #0004`,
+	)
+	input.speakerNames.bob = '鲍勃'
+	input.sceneId = input.scenes[1].sceneId
+	return input
+}
+
+it.each([6, 22])(
+	'anchors the two-beat handoff, not all %i silent beats in the inherited slot',
+	(beats) => {
+		const input = handoff(beats)
+		const clue = () =>
+			screenDraft(input).findings.find((f) => f.kind === 'lingering')
+		const original = clue()
+		expect(original).toMatchObject({
+			from: '0003',
+			through: '1000',
+			subject: 'ada',
+			tail: { beats, slot: 'center' },
+			context: [{ lineId: '0002' }, { lineId: '0003' }, { lineId: '1000' }],
+		})
+		input.range = {
+			sceneId: input.scenes[1].sceneId,
+			from: '0003',
+			through: '0003',
+		}
+		expect(clue()?.key).toBe(original?.key)
+		input.scenes[1].nvs = input.scenes[1].nvs.replace('第4份', '换一份')
+		expect(clue()?.key).not.toBe(original?.key)
+	},
+)
+
+it('describes the visible side after a move but tracks the original slot until hide', () => {
+	const input = handoff(6)
+	input.scenes[0].nvs = input.scenes[0].nvs.replace(
+		'neutral center',
+		'neutral center\n@move center right',
+	)
+	expect(
+		screenDraft(input).findings.find((f) => f.kind === 'lingering')?.tail,
+	).toEqual({ beats: 6, slot: 'right' })
+})
+it('does not turn a departure phrase, a return, deliberate direction or CG coverage into a silent tail', () => {
+	for (const cue of [
+		'@hide ada',
+		'@cg cg-waves',
+		'@hide ada\n@show ada/coat/neutral center',
+		'ada: 回来了。 #0022',
+	]) {
+		const input = handoff(6)
+		input.scenes[1].nvs = input.scenes[1].nvs.replace(
+			'门响了一声。 #0003',
+			`她离开又走回来。 #0003\n${cue}`,
+		)
+		expect(
+			screenDraft(input).findings.some((f) => f.kind === 'lingering'),
+		).toBe(false)
+	}
+})
+
+it('moves only an available face across an uninterrupted narrative handoff', () => {
+	const input = draft(`${first}
+: 她轻轻点头。 #0012
+@face ada/coat/cry
+ada: 没事。 #0013`)
+	const reaction = () =>
+		screenDraft(input).findings.find((f) => f.kind === 'reaction')
+	expect(reaction()).toBeUndefined()
+	input.registry.entries[5].status = 'drawn'
+	expect(reaction()).toMatchObject({
+		subject: 'ada/coat/cry',
+		from: '0012',
+		through: '0013',
+	})
+	const nvs = input.scenes[0].nvs
+	for (const cue of [
+		'@wait 1 #0014',
+		'@cg cg-waves',
+		'@hide ada',
+		'@show ada/dress/neutral center',
+	]) {
+		input.scenes[0].nvs = nvs.replace('@face', `${cue}\n@face`)
+		expect(reaction()).toBeUndefined()
+	}
+})
+
+it('distinguishes a held face from two changes before the same sentence', () => {
+	const issues = (seconds: number) =>
+		screenDraft(
+			draft(`${first}
+@face ada/cry
+@wait ${seconds} #0012
+@face ada/neutral
+: 门开了。 #0013`),
+		).findings.filter((f) => f.kind === 'expression')
+	expect(issues(0)).toMatchObject([{ from: '0013' }])
+	expect(issues(1)).toEqual([])
+})
+
+it('offers a visual sample on the setting and the action before a CG, not a verdict about unseen art', () => {
+	const input = draft(`@bg hall/night none
+@show ada/coat/neutral center
+: 晨会。 #0011
+@face ada/cry
+: 她举起奖杯。 #0012
+@cg cg-waves
+: 台下欢呼。 #0013`)
+	expect(screenDraft(input).findings.filter((f) => f.probe)).toMatchObject([
+		{ kind: 'sample', probe: 'setting', from: '0011', subject: 'hall/night' },
+		{ kind: 'sample', probe: 'action', from: '0012' },
+	])
+})
+
 const passage = Array.from(
 	{ length: 43 },
 	(_, i) => `等到第${i + 1}趟末班车离开，站台上只剩下一只旧皮箱。`,

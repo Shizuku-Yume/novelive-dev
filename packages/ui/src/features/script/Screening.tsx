@@ -135,6 +135,8 @@ export function Screening(props: Props) {
 		dark: t('黑场，可能是有意留白'),
 		transition: t('淡入淡出的黑场衔接'),
 		expression: t('表情可能还没显示就已切换'),
+		lingering: t('核对退场时机'),
+		reaction: t('表情在下一句才切换'),
 		pause: t('停顿，可能是有意留白'),
 		replay: t('这段台词或旁白可能重复了'),
 		sample: t('抽看台词与情绪衔接'),
@@ -188,8 +190,15 @@ export function Screening(props: Props) {
 		f.subject
 			? (editor.speakerNames[f.subject] ?? props.assetName(f.subject))
 			: ''
-	const describe = (f: ScreeningFinding) =>
-		[labels[f.kind], subject(f)].filter(Boolean).join(' · ')
+	const describe = (f: ScreeningFinding) => {
+		const label =
+			f.probe === 'setting'
+				? t('抽看地点与时段')
+				: f.probe === 'action'
+					? t('抽看动作与道具')
+					: labels[f.kind]
+		return [label, subject(f)].filter(Boolean).join(' · ')
+	}
 	function play(f: ScreeningFinding) {
 		const first = f.context[0]
 		const { sceneId, lineId } = f.context[f.context.length - 1]
@@ -356,6 +365,7 @@ export function Screening(props: Props) {
 function Evidence({
 	editor,
 	scenes,
+	assetName,
 	stageHost,
 	finding,
 	model,
@@ -382,6 +392,41 @@ function Evidence({
 		if (result || error) outcome.current?.scrollIntoView({ block: 'nearest' })
 	}, [result, error])
 	const { sceneId, from, through } = finding
+	const { tail, probe } = finding
+	const alternatives =
+		probe === 'setting'
+			? editor.registry.entries
+					.filter(
+						(entry) =>
+							(entry.type === 'location' || entry.type === 'variant') &&
+							entry.status === 'drawn' &&
+							!entry.path.startsWith('editor/unavailable/') &&
+							entry.id !== finding.subject &&
+							entry.id.split('/')[0] === finding.subject.split('/')[0],
+					)
+					.map((entry) => assetName(entry.id))
+			: []
+	const advice = tail
+		? t(
+				'此后仍在{{slot}}停留 {{n}} 句。若已离场，在下一句前撤下此人；若仍在听，保留原演出。',
+				{
+					slot: { left: t('左侧'), center: t('中央'), right: t('右侧') }[
+						tail.slot
+					],
+					n: tail.beats,
+				},
+			)
+		: finding.kind === 'reaction'
+			? t('若旁白中已经有这个表情，把下一句的表情提前到本句，不换造型。')
+			: probe === 'setting'
+				? t(
+						'对照本句的地点和时段。若光线不符，优先换用同一地点已有的合适背景。',
+					)
+				: probe === 'action'
+					? t(
+							'先调整站位或撤下挡住动作的人物。若现有画面无法表现关键动作和道具，只为本句申请剧情插图。',
+						)
+					: undefined
 	const scene = scenes.find((a) => a.sceneId === sceneId)
 	const source = editor.chapter.paragraphs.filter(
 		(p) => scene?.sourceIds.includes(p.id) && p.text,
@@ -483,6 +528,10 @@ function Evidence({
 					{e.text}
 				</div>
 			))}
+			{advice && <p className={s.note}>{advice}</p>}
+			{alternatives.length > 0 && (
+				<p className={s.note}>{[t('背景'), ...alternatives].join(' · ')}</p>
+			)}
 			{source.length > 0 && (
 				<Details summary={t('本场原文')} size="compact">
 					{source.map((p) => (
@@ -504,8 +553,14 @@ function Evidence({
 							sceneId,
 							from,
 							through,
-							result?.issues.map((issue) => issue.suggestion).join('\n') ||
-								instruction,
+							result?.issues
+								.map((issue) => {
+									const frame = selected[issue.frame - 1]
+									return [label(frame), frame.dialogue, issue.suggestion]
+										.filter(Boolean)
+										.join(' · ')
+								})
+								.join('\n') || [instruction, advice].filter(Boolean).join('\n'),
 						)
 					}
 				>
