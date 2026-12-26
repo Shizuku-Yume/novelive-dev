@@ -185,7 +185,10 @@ export async function executeAssetTask(
 				paint({ ...input, retryFeedback: retryFeedback || undefined }),
 			)
 			if (!result.ok) unknown = Boolean(result.requestUncertain)
-			if (result.ok && result.versionId) {
+			if (
+				result.versionId &&
+				(result.ok || a.input.usage === 'choose_outfit')
+			) {
 				const candidate = getAssetCandidate(project, result.versionId)
 				if (
 					candidate &&

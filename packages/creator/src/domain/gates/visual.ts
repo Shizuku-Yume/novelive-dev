@@ -9,6 +9,22 @@ import { biblePage } from '../bible'
 import { adaptationChapters } from '../outline'
 import type { AssetRecord, DomainProject } from '../project'
 
+// 同一个批次可以画好几轮；监修只看每次回执的首图。
+export function outfitPrimaryIds(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+) {
+	const rows = project.database
+		.prepare(`SELECT s.candidate_id,s.primary_id
+		FROM asset_candidate c JOIN asset_candidate_sibling s USING(candidate_id)
+		WHERE c.work_id=? AND c.asset_id=?`)
+		.all(workId, assetId)
+	return new Map(
+		rows.map((row) => [String(row.candidate_id), String(row.primary_id)]),
+	)
+}
+
 export function outfitOwner(asset: AssetRecord) {
 	const [character, outfit] = asset.assetId.split('/')
 	return {

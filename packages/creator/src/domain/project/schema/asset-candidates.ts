@@ -8,6 +8,12 @@ export const assetCandidatesSchema: SchemaFragment = {
 		'asset_candidate',
 		'asset_reference',
 	],
+	auxiliaryStatements: [
+		`CREATE TABLE IF NOT EXISTS asset_candidate_sibling (
+			candidate_id TEXT PRIMARY KEY REFERENCES asset_candidate ON DELETE CASCADE,
+			primary_id TEXT NOT NULL REFERENCES asset_candidate ON DELETE CASCADE
+		) STRICT`,
+	],
 	statements: [
 		`CREATE TABLE asset_candidate_group (
 			work_id TEXT NOT NULL REFERENCES work(work_id) ON DELETE CASCADE,

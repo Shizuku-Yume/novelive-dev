@@ -25,6 +25,7 @@ import {
 } from '../../../domain/rework'
 import { freezeChain } from '../../../domain/script'
 import { findOrCreateAssetSessions } from '../asset-pool'
+import { latestDirectionEntries } from '../plan/dispatch'
 import { executeProjected } from '../projection'
 import type { WorkRunOutcome } from '../queue'
 import {
@@ -73,15 +74,18 @@ async function redraw(
 	p.database
 		.prepare('UPDATE rework_target SET group_id=? WHERE task_id=?')
 		.run(groupId, taskId)
-	const prior = p.database
-		.prepare(
-			"SELECT candidate_id FROM asset_candidate WHERE group_id=? AND asset_id=? AND work_id=? AND state='pending'",
-		)
-		.all(groupId, assetId, workId)
-	const outputs = prior.map((c) => String(c.candidate_id))
+	// A user declining an option does not authorize an extra generation.
+	const delivered = p.database.prepare(
+		`SELECT candidate_id FROM asset_candidate WHERE group_id=? AND asset_id=? AND work_id=?
+		 AND (state <> 'rejected' OR inspection_summary LIKE '用户放弃%') ORDER BY rowid`,
+	)
+	const outputs = new Set<string>()
 	const { sessionId } = painterSession
-	await withAssetCandidateGroup(p, workId, groupId, async () => {
-		while (outputs.length < plan.count) {
+	return withAssetCandidateGroup(p, workId, groupId, async () => {
+		for (;;) {
+			for (const row of delivered.all(groupId, assetId, workId))
+				outputs.add(String(row.candidate_id))
+			if (outputs.size >= plan.count) return JSON.stringify([...outputs])
 			signal.throwIfAborted()
 			if (unverifiedImageRequests(p, workId).has(assetId))
 				invalid('这张图还有一次绘制没有结果，请先继续制作。')
@@ -110,7 +114,7 @@ async function redraw(
 					defaultPaintAsset(ctx, workId, volumeId, {
 						task: { ...task, currentAttemptId: attempt.attemptId },
 						fresh: true,
-						attempt: outputs.length + 1,
+						attempt: outputs.size + 1,
 						maxAttempts: plan.count,
 						painterSession,
 						signal: AbortSignal.any([signal, controller.signal]),
@@ -126,14 +130,15 @@ async function redraw(
 					candidate.groupId !== groupId ||
 					candidate.assetId !== assetId ||
 					candidate.workId !== workId ||
-					outputs.includes(candidate.candidateId)
+					candidate.state !== 'pending' ||
+					outputs.has(candidate.candidateId)
 				)
 					invalid('未收到本轮的新候选。')
 				transition(p, get(), 'candidate', {
 					candidateId: candidate.candidateId,
 					groupId,
 				})
-				outputs.push(candidate.candidateId)
+				outputs.add(candidate.candidateId)
 			} catch (e) {
 				const why = e instanceof Error ? e.message : String(e)
 				if (unverifiedImageRequests(p, workId).has(assetId))
@@ -146,7 +151,6 @@ async function redraw(
 			}
 		}
 	})
-	return JSON.stringify(outputs)
 }
 
 async function roleWork(
@@ -182,7 +186,10 @@ async function roleWork(
 				"UPDATE task_execution SET session_id=? WHERE execution_id=? AND status='running'",
 			)
 			.run(session.sessionId, ctx.executionId)
-	const before = p.store.listSessionEntries(session.sessionId).at(-1)?.seq ?? 0
+	const before =
+		role === 'director'
+			? 0
+			: (p.store.listSessionEntries(session.sessionId).at(-1)?.seq ?? 0)
 	if (role === 'writer') {
 		if (!chapter) invalid('找不到返工章节。')
 		const writer = await prepareWriterExecution(ctx, workId, chapter, session, {
@@ -224,7 +231,11 @@ async function roleWork(
 		inputRef: t.inputRef,
 	})
 	signal.throwIfAborted()
-	for (const entry of p.store.listSessionEntries(session.sessionId)) {
+	const entries =
+		role === 'director'
+			? latestDirectionEntries(p, session.sessionId)
+			: p.store.listSessionEntries(session.sessionId)
+	for (const entry of entries) {
 		if (entry.seq <= before || entry.kind !== 'tool') continue
 		const msg = entry.content.message as {
 			toolName: string
@@ -360,6 +371,13 @@ export async function runRework(
 		: controller.signal
 	try {
 		emit()
+		// 已写回的场次会推进这次返工的冻结版本；外部修改仍由 stillCurrent 拦下。
+		if (
+			plan.actionKind === 'restage_chapter' &&
+			d.inputRef.chapterSnapshotRef &&
+			d.inputRef.chapterId === t.inputRef.chapterId
+		)
+			t.inputRef = d.inputRef
 		if (!stillCurrent(p, plan, t)) {
 			finish.run('stale', null, '依据已变更，请重新预览。', taskId)
 			return {

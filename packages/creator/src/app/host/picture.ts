@@ -30,7 +30,13 @@ export function createPictureRenderer(
 			image.model,
 			image.resolution,
 		)
-		const usage = scopedUsage(project.database, workId, randomUUID(), 'draw')
+		const usage = scopedUsage(
+			project.database,
+			workId,
+			randomUUID(),
+			'draw',
+			'story',
+		)
 		const result = await imageRenderer(image, {
 			signal,
 			replay: strictReplayOptions(),

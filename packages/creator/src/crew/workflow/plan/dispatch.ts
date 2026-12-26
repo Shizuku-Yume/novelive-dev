@@ -1,3 +1,4 @@
+import { continuationExecutionIds } from '../../../agent-runtime'
 import type { RoleModelBinding } from '../../../contract/settings'
 import {
 	type ChapterRecord,
@@ -89,32 +90,131 @@ export function requireCapability(
 			'该步骤无法交付：请在职务设置中启用 ' + missing + '。',
 		)
 }
-export function verifyDirect(
+/** 只承认当前执行链交付的场次。沿用上场的空指令也是显式交付。 */
+export class DirectDelivery {
+	readonly remaining: Set<string>
+	readonly warnings = new Map<string, string>()
+	revising = false
+	private readonly targets: readonly string[]
+
+	constructor(
+		readonly chapterId: string,
+		targets: readonly string[],
+	) {
+		this.targets = targets
+		this.remaining = new Set(targets)
+	}
+
+	restore(messages: readonly unknown[]) {
+		for (const message of messages) {
+			const receipt = directReceipt(message, this.chapterId)
+			if (!receipt) continue
+			if (receipt.revising && Array.isArray(receipt.unfinished)) {
+				for (const id of receipt.unfinished)
+					if (this.targets.includes(id)) this.remaining.add(id)
+			}
+			for (const scene of receipt.scenes) {
+				if (!isPlainRecord(scene) || typeof scene.sceneId !== 'string') continue
+				if (!receipt.failed && !scene.errorMessage) {
+					this.remaining.delete(scene.sceneId)
+					if (typeof scene.warning === 'string')
+						this.warnings.set(scene.sceneId, scene.warning)
+					else this.warnings.delete(scene.sceneId)
+				} else if (receipt.revising && this.targets.includes(scene.sceneId))
+					this.remaining.add(scene.sceneId)
+			}
+		}
+	}
+
+	get reminder() {
+		return `本章（${this.chapterId}）只缺这些场次：${[...this.remaining].join('、')}。请用 art_direct 只补交这些场次，不要重复已完成的操作。沿用原舞台也要列出该场，填 directives: []。`
+	}
+
+	verify() {
+		if (!this.targets.length || this.remaining.size)
+			throw new DomainProjectError(
+				'invalid_document',
+				`分镜导演没有交齐本章演出和资产清单。${this.reminder}`,
+			)
+	}
+}
+
+function directReceipt(message: unknown, chapterId: string) {
+	if (
+		!isPlainRecord(message) ||
+		message.role !== 'toolResult' ||
+		message.toolName !== 'art_direct'
+	)
+		return
+	const details = message.details
+	if (
+		!isPlainRecord(details) ||
+		details.chapterId !== chapterId ||
+		!Array.isArray(details.plannedAssetIds) ||
+		!Array.isArray(details.scenes)
+	)
+		return
+	if ((message.isError || details.errorMessage) && !details.revising) return
+	return {
+		chapterRevision: details.chapterRevision,
+		failed: Boolean(message.isError || details.errorMessage),
+		revising: details.revising,
+		unfinished: details.unfinished,
+		scenes: details.scenes as unknown[],
+	}
+}
+
+export function latestDirectionEntries(
 	project: DomainProject,
 	sessionId: string,
-	chapterId: string,
-	sinceSeq: number,
+	key?: string,
 ) {
-	const receipt = project.store.listSessionEntries(sessionId).some((e) => {
-		const m = e.content.message
-		return (
-			e.seq > sinceSeq &&
-			e.kind === 'tool' &&
-			isPlainRecord(m) &&
-			m.role === 'toolResult' &&
-			m.toolName === 'art_direct' &&
-			m.isError !== true &&
-			isPlainRecord(m.details) &&
-			m.details.chapterId === chapterId &&
-			!m.details.errorMessage &&
-			Array.isArray(m.details.plannedAssetIds)
+	const latest = project.database
+		.prepare(`SELECT execution_id id, status, json_extract(input_ref,'$.workflowRecoveryKey') key
+		FROM task_execution WHERE session_id=? AND task_kind IS NULL ORDER BY rowid DESC LIMIT 1`)
+		.get(sessionId)
+	if (latest?.status !== 'delivered' || (key && latest.key !== key)) return []
+	const scope = continuationExecutionIds(project, sessionId, String(latest.id))
+	return project.store
+		.listSessionEntries(sessionId)
+		.filter(
+			(entry) =>
+				entry.kind === 'tool' &&
+				entry.executionId &&
+				scope.has(entry.executionId),
 		)
-	})
-	if (!receipt) {
-		project.store.setSessionInputHash(sessionId, null)
-		throw new DomainProjectError(
-			'invalid_document',
-			'分镜导演没有提交本章演出和资产清单。',
-		)
+}
+
+/** 输入哈希不含导演自己写入的舞台指令；复用时还须核对最后一次执行和交付后的版本。 */
+export function canReuseDirection(
+	input: StepRunRoleTurnInput,
+	key: string,
+	delivery: DirectDelivery,
+) {
+	const {
+		project,
+		workId,
+		session: { sessionId },
+	} = input
+	const messages = latestDirectionEntries(project, sessionId, key).map(
+		(entry) => entry.content.message,
+	)
+	if (
+		lastDirectRevision(messages, delivery.chapterId) !==
+		project.store.getChapter(workId, delivery.chapterId)?.revision
+	)
+		return false
+	const prior = new DirectDelivery(delivery.chapterId, [...delivery.remaining])
+	prior.restore(messages)
+	return !prior.remaining.size
+}
+
+export function lastDirectRevision(
+	messages: readonly unknown[],
+	chapterId: string,
+) {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const receipt = directReceipt(messages[i], chapterId)
+		if (receipt) return receipt.chapterRevision
 	}
 }

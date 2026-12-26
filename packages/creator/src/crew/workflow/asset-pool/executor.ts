@@ -788,21 +788,16 @@ export async function executeImage(
 		// 几次都没过也把画好的图交给创作者选，不让制作停在造型这一步。
 		const outfit = choosingOutfit()
 		if (outfit && offerRejectedCandidates(project, workId, task.assetId)) {
-			const latest = listAssetCandidates(
-				project,
-				workId,
-				task.assetId,
-			).findLast((candidate) => candidate.state === 'pending')
-			if (latest)
+			const primary = outfit.candidateId
+			if (primary)
 				return {
 					assetId: task.assetId,
 					kind: task.kind,
 					status: 'approved',
 					needsAttention: false,
 					attempts: attempted,
-					versionId: latest.candidateId,
-					filePath: retainOutfitCandidate(project, outfit, latest.candidateId)
-						.filePath,
+					versionId: primary,
+					filePath: retainOutfitCandidate(project, outfit, primary).filePath,
 					lastFeedback: lastFailureReason,
 					painterSessionId: painterSession.sessionId,
 					supervisorSessionId: supervisorSession.sessionId,

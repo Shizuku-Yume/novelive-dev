@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { isStorageError } from '../../../fs-error'
 import {
 	baseCoverage,
 	edgeContactCount,
@@ -16,7 +17,61 @@ import {
 	translucentRatio,
 	USABLE_INSIDE_BASE,
 } from './raster'
-import type { ArtTechnicalCheckResult } from './types'
+import type {
+	ArtImageEngine,
+	ArtImageRenderResult,
+	ArtTechnicalCheckResult,
+} from './types'
+
+export async function preparePaintCandidates(
+	engine: ArtImageEngine,
+	rendered: ArtImageRenderResult,
+	target: { width: number; height: number },
+	options: Parameters<typeof runDeterministicImageChecks>[2],
+	signal?: AbortSignal,
+) {
+	const prepared: { imageData: Buffer; issue?: string }[] = []
+	let primary: Extract<ArtTechnicalCheckResult, { ok: true }> | undefined
+	let failed: Extract<ArtTechnicalCheckResult, { ok: false }> | undefined
+	let failure: unknown
+	for (let bytes of [rendered.bytes, ...(rendered.additionalImages ?? [])]) {
+		signal?.throwIfAborted()
+		try {
+			if (engine.postprocessEnabled && engine.upscaleImage) {
+				bytes = await engine.upscaleImage({
+					bytes,
+					targetWidth: target.width,
+					targetHeight: target.height,
+					transparent: options.transparent,
+					signal,
+				})
+			}
+			signal?.throwIfAborted()
+			const check = await runDeterministicImageChecks(bytes, target, options)
+			if (check.ok) {
+				primary ??= check
+				prepared.push({ imageData: check.png })
+			} else {
+				if (!failed?.png) failed = check
+				if (check.png)
+					prepared.push({
+						imageData: check.png,
+						issue: `${check.usable ? '构图' : '技术检查'}：${check.issue}`,
+					})
+			}
+		} catch (error) {
+			if (signal?.aborted || isStorageError(error)) throw error
+			failure = error
+		}
+	}
+	if (!primary && failure) throw failure
+	const checkResult = primary ?? failed
+	if (!checkResult) throw failure
+	// The primary receipt and review always refer to the first passing candidate.
+	const first = prepared.findIndex((image) => !image.issue)
+	if (first > 0) prepared.unshift(...prepared.splice(first, 1))
+	return { prepared, checkResult }
+}
 
 export async function runDeterministicImageChecks(
 	input: Buffer,

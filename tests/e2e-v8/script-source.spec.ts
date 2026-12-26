@@ -137,6 +137,7 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 				'crew.rework.preview',
 				args,
 			)
+			gate.returnTwoImages()
 			const { batchId } = await callCreator(page, 'crew.rework.propose', {
 				...args,
 				previewRef,
@@ -208,12 +209,13 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 				workId,
 				assetId: 'corridor/day',
 			})
+			gate.returnTwoImages()
 			const bgRegen = await callCreator(page, 'editor.regenerateImage', {
 				workId,
 				assetId: 'corridor/day',
 				expectedRevision: bgRev.revision,
 				instruction: '夜雨灯影',
-				count: 2,
+				count: 1,
 			})
 			expect(bgRegen.status).toBe('candidates')
 			const charRev = await callCreator(page, 'editor.imageRevision', {
@@ -245,7 +247,7 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 						),
 				)
 				.toBe(true)
-			await editorBg.getByRole('button', { name: /画面 1/ }).click()
+			await editorBg.getByRole('button', { name: /画面 2/ }).click()
 			await button('采用所选').click()
 			await expect(editorBg).toHaveCount(0)
 			expect(

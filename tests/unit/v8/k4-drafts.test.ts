@@ -1057,6 +1057,7 @@ it('S36：导演起步后两次应用，后继画师仍用同一原章和画风�
 				)
 					return kernelSse('art_direct', {
 						chapterId,
+						summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 						scenes: [
 							{
 								sceneId,

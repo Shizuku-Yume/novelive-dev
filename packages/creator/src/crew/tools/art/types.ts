@@ -79,7 +79,10 @@ export interface ArtImageRenderRequest {
 	onRefusedRetry?(message: string): string
 	onUncertainRetry?(message: string): string
 	resumeImage?: never
-	checkpoint?(image: { url: string } | { bytes: Buffer }): Promise<void>
+	checkpoint?(
+		image: { url: string } | { bytes: Buffer },
+		index?: number,
+	): Promise<void>
 	prompt: string
 	references: readonly {
 		path: string
@@ -111,6 +114,7 @@ type ArtImageResumeRequest = Omit<
 
 export interface ArtImageRenderResult {
 	bytes: Buffer
+	additionalImages?: Buffer[]
 	mimeType?: string
 	refusal?: boolean
 	refusalReason?: string
@@ -146,6 +150,12 @@ export interface ArtToolsContext {
 	imageEngine?: ArtImageEngine
 	/** 流程派的活只画这一张，忽略模型填的编号。 */
 	paintAssetId?: string
+	/** 仅限流程交付；自由对话可按创作者要求单独重排。 */
+	direction?: {
+		chapterId: string
+		remaining: Set<string>
+		revising: boolean
+	}
 	/** 仅创作者的对话提供：把候选图登记为正在使用，并更新受影响的章节。 */
 	adoptCandidate?(
 		assetId: string,

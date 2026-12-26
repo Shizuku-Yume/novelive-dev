@@ -516,12 +516,21 @@ export async function recoverInterruptedSession(
 
 	for (const tc of dangling) {
 		const original = project.database
-			.prepare(`SELECT e.execution_id,e.task_id FROM session_entry e
+			.prepare(`SELECT e.entry_id,e.execution_id,e.task_id FROM session_entry e
 			JOIN json_each(e.content_json,'$.message.content') p
 			WHERE e.session_id=? AND e.actor='assistant' AND p.type='object'
 			AND json_extract(p.value,'$.type')='toolCall' AND json_extract(p.value,'$.id')=?
 			ORDER BY e.seq DESC LIMIT 1`)
 			.get(sessionId, tc.id)
+		// 有些写工具逐项提交。调用编号会跨轮重复，只恢复原助手消息已落盘的部分。
+		const saved = session.progress?.partialTool
+		const partial =
+			isPlainRecord(saved) &&
+			saved.entryId === original?.entry_id &&
+			saved.toolCallId === tc.id &&
+			typeof saved.text === 'string'
+				? saved
+				: undefined
 		const syntheticResult: ToolResultMessage = {
 			role: 'toolResult',
 			toolCallId: tc.id,
@@ -529,10 +538,13 @@ export async function recoverInterruptedSession(
 			content: [
 				{
 					type: 'text',
-					text: '该工具调用因应用意外中断而未完成，请先核对当前状态，再决定重试或继续。',
+					text: partial
+						? String(partial.text)
+						: '该工具调用因应用意外中断而未完成，请先核对当前状态，再决定重试或继续。',
 				},
 			],
-			isError: true,
+			isError: !partial,
+			details: partial?.details as ToolResultMessage['details'],
 			timestamp,
 		}
 		await persistAgentMessage(

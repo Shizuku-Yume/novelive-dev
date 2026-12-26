@@ -107,6 +107,10 @@ const sceneSchema = obj({
 
 const artDirectSchema = obj({
 	chapterId: str({ minLength: 1 }),
+	summary: str({
+		minLength: 1,
+		description: '给创作者的一两句话，说明本次演出的重点和安排理由。',
+	}),
 	scenes: arr(sceneSchema, {
 		minItems: 1,
 		description:
@@ -135,12 +139,20 @@ interface SceneDetails {
 	plannedAssetIds: string[]
 	mergedExpressions: Record<string, string>
 	errorMessage?: string
+	warning?: string
 }
 
 interface ArtDirectDetails extends Omit<SceneDetails, 'sceneId'> {
+	summary: string
+	chapterRevision?: number
+	revising?: boolean
 	scenes: Pick<
 		SceneDetails,
-		'sceneId' | 'directivesApplied' | 'sceneUpdated' | 'errorMessage'
+		| 'sceneId'
+		| 'directivesApplied'
+		| 'sceneUpdated'
+		| 'errorMessage'
+		| 'warning'
 	>[]
 }
 
@@ -399,6 +411,7 @@ async function directScene(
 	ctx: ArtToolsContext,
 	params: SceneArgs,
 	signal: AbortSignal | undefined,
+	onSaved?: (details: SceneDetails, revision?: number) => void,
 ): Promise<{
 	content: { type: 'text'; text: string }[]
 	details: SceneDetails
@@ -544,7 +557,13 @@ async function directScene(
 			workAssetLabel(ctx.project, ctx.workId, id).split('·')[0],
 	)
 
-	let sceneUpdated = false
+	const warnings: string[] = []
+	if (merged.skipped.length)
+		warnings.push(
+			`素材没有登记，略过了 ${merged.skipped.join('、')}；确实要用就登记后补交。`,
+		)
+	const plannedAssetIds: string[] = []
+	let saved: SceneDetails | undefined
 	let clearedDirectives = 0
 	let notes: string[] = []
 	/** 演到这一场为止的各场，用来查当时穿的是哪套。 */
@@ -648,18 +667,14 @@ async function directScene(
 				if (pictured)
 					notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
 				if (index === 0 && opensBlack(placed))
-					notes.unshift(
+					warnings.unshift(
 						opening
 							? '本章开头没写背景，已先接上一章末尾的画面；地点不同就补一条 bg。'
 							: '本章开头没有背景，玩家会看到黑屏，请补一条 bg。',
 					)
 				if (misplaced)
-					notes.unshift(
+					warnings.unshift(
 						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
-					)
-				if (merged.skipped.length)
-					notes.unshift(
-						`素材没有登记，略过了 ${merged.skipped.join('、')}；确实要用就登记后补交。`,
 					)
 				const formatted = formatScript([arranged])
 				signal?.throwIfAborted()
@@ -672,15 +687,19 @@ async function directScene(
 					customMarks: ctx.customMarks,
 					assignLineIds: true,
 					signal,
+					onRecord: ({ revision }) => {
+						saved = record(true, revision)
+					},
 				})
-				sceneUpdated = true
+				// 沿用原章的分离稿只写快照，不走正式稿的 onRecord。
+				saved ??= ctx.project.store.runInTransaction(() => record(true))
 			}
 		} catch (error) {
 			if (
 				error instanceof DomainScriptError &&
 				(error.code === 'scene_not_found' || error.code === 'chapter_not_found')
 			) {
-				sceneUpdated = false
+				if (ctx.direction) throw error
 			} else {
 				const msg = translateArtError(error, '写入场景调度指令时发生异常。')
 				return artError<SceneDetails>(msg, {
@@ -698,91 +717,115 @@ async function directScene(
 		}
 	}
 
-	const wornAt = (cg: string) => {
-		const worn: Record<string, string> = {}
-		for (const line of staged.flatMap((scene) => scene.lines)) {
-			if (line.type !== 'action') continue
-			const [id, outfit, face] = String(line.args.asset ?? '').split('/')
-			if (line.name === 'cg' && id === cg) break
-			if (line.name === 'show' && outfit) worn[id] = outfit
-			else if (outfit && (face || line.name === 'costume')) worn[id] = outfit
+	// 舞台、待绘素材及这场的执行回执必须同时提交；空指令也留下显式交付。
+	function record(
+		sceneUpdated: boolean,
+		revision = ctx.project.store.getChapter(
+			ctx.workId,
+			params.chapterId,
+		)?.revision,
+	) {
+		const wornAt = (cg: string) => {
+			const worn: Record<string, string> = {}
+			for (const line of staged.flatMap((scene) => scene.lines)) {
+				if (line.type !== 'action') continue
+				const [id, outfit, face] = String(line.args.asset ?? '').split('/')
+				if (line.name === 'cg' && id === cg) break
+				if (line.name === 'show' && outfit) worn[id] = outfit
+				else if (outfit && (face || line.name === 'costume')) worn[id] = outfit
+			}
+			return worn
 		}
-		return worn
-	}
-	const plannedAssetIds: string[] = []
-	for (const asset of samePlace(
-		merged.newAssets,
-		existingCandidates.map((a) => a.id),
-	)) {
-		const [firstSeg, secondSeg] = asset.id.split('/')
-		const resolvedCharacterId =
-			asset.kind === 'character' || asset.kind === 'expression'
-				? (asset.characterId ?? firstSeg)
-				: asset.characterId
-		const resolvedOutfitId =
-			asset.kind === 'character' || asset.kind === 'expression'
-				? secondSeg
-				: undefined
-		const resolvedLocationId =
-			asset.kind === 'location' || asset.kind === 'variant'
-				? (asset.locationId ?? firstSeg)
-				: asset.locationId
-		const requestedBase =
-			asset.base ??
-			(asset.kind === 'expression'
-				? `${assetPrefixOf(asset.id)}/neutral`
-				: asset.kind === 'variant' && resolvedLocationId
-					? resolveLocationBaseAssetId(
-							ctx.project,
-							ctx.workId,
-							resolvedLocationId,
-						)
-					: undefined)
-		const inferredBase = requestedBase === asset.id ? undefined : requestedBase
-		signal?.throwIfAborted()
-		ctx.project.store.upsertAsset({
-			workId: ctx.workId,
-			assetId: asset.id,
-			kind: asset.kind === 'location' && inferredBase ? 'variant' : asset.kind,
-			scopeLevel: 'work',
-			scopeId: ctx.workId,
-			baseAssetId: inferredBase,
-			filePath: defaultAssetFilePath(ctx.volumeId, ctx.workId, asset.id),
-			status: 'pending',
-			...(asset.kind === 'cg' && asset.characters
-				? {
-						depicts: {
-							characters: asset.characters,
-							...(resolvedLocationId ? { location: resolvedLocationId } : {}),
-						},
-					}
+		for (const asset of samePlace(
+			merged.newAssets,
+			existingCandidates.map((a) => a.id),
+		)) {
+			const [firstSeg, secondSeg] = asset.id.split('/')
+			const resolvedCharacterId =
+				asset.kind === 'character' || asset.kind === 'expression'
+					? (asset.characterId ?? firstSeg)
+					: asset.characterId
+			const resolvedOutfitId =
+				asset.kind === 'character' || asset.kind === 'expression'
+					? secondSeg
+					: undefined
+			const resolvedLocationId =
+				asset.kind === 'location' || asset.kind === 'variant'
+					? (asset.locationId ?? firstSeg)
+					: asset.locationId
+			const requestedBase =
+				asset.base ??
+				(asset.kind === 'expression'
+					? `${assetPrefixOf(asset.id)}/neutral`
+					: asset.kind === 'variant' && resolvedLocationId
+						? resolveLocationBaseAssetId(
+								ctx.project,
+								ctx.workId,
+								resolvedLocationId,
+							)
+						: undefined)
+			const inferredBase =
+				requestedBase === asset.id ? undefined : requestedBase
+			signal?.throwIfAborted()
+			ctx.project.store.upsertAsset({
+				workId: ctx.workId,
+				assetId: asset.id,
+				kind:
+					asset.kind === 'location' && inferredBase ? 'variant' : asset.kind,
+				scopeLevel: 'work',
+				scopeId: ctx.workId,
+				baseAssetId: inferredBase,
+				filePath: defaultAssetFilePath(ctx.volumeId, ctx.workId, asset.id),
+				status: 'pending',
+				...(asset.kind === 'cg' && asset.characters
+					? {
+							depicts: {
+								characters: asset.characters,
+								...(resolvedLocationId ? { location: resolvedLocationId } : {}),
+							},
+						}
+					: {}),
+				metadata: {
+					planned: true,
+					...(resolvedCharacterId ? { characterId: resolvedCharacterId } : {}),
+					...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
+					...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
+					name: asset.name,
+					description: asset.description,
+					...(asset.kind === 'cg' ? { outfits: wornAt(asset.id) } : {}),
+					...(asset.reason ? { reason: asset.reason } : {}),
+					chapterId: params.chapterId,
+					sceneId: params.sceneId,
+				},
+			})
+			plannedAssetIds.push(asset.id)
+		}
+		const details: SceneDetails = {
+			chapterId: params.chapterId,
+			sceneId: params.sceneId,
+			directivesApplied: merged.directives.length,
+			sceneUpdated,
+			plannedAssetIds,
+			mergedExpressions: merged.appliedMerges,
+			...(warnings.length
+				? { warning: `场景 ${params.sceneId}：${warnings.join('')}` }
 				: {}),
-			metadata: {
-				planned: true,
-				...(resolvedCharacterId ? { characterId: resolvedCharacterId } : {}),
-				...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
-				...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
-				name: asset.name,
-				description: asset.description,
-				...(asset.kind === 'cg' ? { outfits: wornAt(asset.id) } : {}),
-				...(asset.reason ? { reason: asset.reason } : {}),
-				chapterId: params.chapterId,
-				sceneId: params.sceneId,
-			},
-		})
-		plannedAssetIds.push(asset.id)
+		}
+		onSaved?.(details, revision)
+		return details
 	}
-
+	saved ??= ctx.project.store.runInTransaction(() => record(false))
 	const mergedCount = Object.keys(merged.appliedMerges).length
 	const textSummary = [
 		`场景 ${params.sceneId} 已排好：`,
-		sceneUpdated
+		saved.sceneUpdated
 			? params.replaceScene === true
 				? `已清除 ${clearedDirectives} 条旧舞台指令，写入 ${merged.directives.length} 条；`
 				: `已写入 ${merged.directives.length} 条舞台指令；`
 			: `已校验 ${merged.directives.length} 条舞台指令；`,
 		`登记待绘制资产 ${plannedAssetIds.length} 项；`,
 		mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
+		...warnings,
 		...notes,
 	]
 		.filter(Boolean)
@@ -790,14 +833,7 @@ async function directScene(
 
 	return {
 		content: [{ type: 'text', text: textSummary }],
-		details: {
-			chapterId: params.chapterId,
-			sceneId: params.sceneId,
-			directivesApplied: merged.directives.length,
-			sceneUpdated,
-			plannedAssetIds,
-			mergedExpressions: merged.appliedMerges,
-		},
+		details: saved,
 	}
 }
 
@@ -831,9 +867,10 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 		parameters: artDirectSchema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, { chapterId, scenes: input }, signal) {
+		async execute(toolCallId, { chapterId, scenes: input, summary }, signal) {
 			const none = {
 				chapterId,
+				summary,
 				directivesApplied: 0,
 				sceneUpdated: false,
 				plannedAssetIds: [],
@@ -845,13 +882,21 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					`权限不足：舞台调度与资产规划仅限分镜导演执行，当前角色为「${roleDisplayName(ctx.role)}」。`,
 					none,
 				)
+			const { direction } = ctx
+			if (!summary.trim())
+				return artError<ArtDirectDetails>(
+					'请用一两句话说明本次的演出重点。',
+					none,
+				)
+			if (direction && direction.chapterId !== chapterId)
+				return artError<ArtDirectDetails>('请只提交本次交办的章节。', none)
 			const [script, bible] = await Promise.all([
 				readChapterScripts(ctx.project, {
 					volumeId: ctx.volumeId,
 					workId: ctx.workId,
 					chapterId,
 				}).then(
-					(chapter) => chapter.scenes.flatMap((s) => s.parsed),
+					(chapter) => chapter.scenes,
 					(error) => {
 						if (error instanceof DomainScriptError) return []
 						throw error
@@ -859,20 +904,37 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				),
 				resolveInheritedBible(ctx.project, workScope(ctx)),
 			])
+			const requested =
+				direction && !direction.revising
+					? input.filter(({ sceneId }) => direction.remaining.has(sceneId))
+					: input
+			if (!requested.length)
+				return artError<ArtDirectDetails>(
+					'没有待交付的目标场次，请核对场景编号。',
+					none,
+				)
 			const scenes = useSpeakerIds(
-				input,
-				script,
+				requested,
+				script.flatMap((s) => s.parsed),
 				bible.character,
 				ctx.project.store.listAssets(ctx.workId).map((a) => a.assetId),
 			)
 			const results: Awaited<ReturnType<typeof directScene>>[] = []
-			// 后一场接着前一场的台面，只能按顺序写。
-			for (const scene of scenes)
-				results.push(await directScene(ctx, { ...scene, chapterId }, signal))
-			const done = results.flatMap((r) => r.details ?? [])
-			const failed = results.filter((r) => r.isError)
-			const details: ArtDirectDetails = {
+			const entryId =
+				direction &&
+				ctx.project.database
+					.prepare(
+						`SELECT tail_entry_id FROM task_execution WHERE session_id=? AND status='running' AND task_kind IS NULL ORDER BY rowid DESC LIMIT 1`,
+					)
+					.get(ctx.sessionId)?.tail_entry_id
+			const batch = (
+				done: SceneDetails[],
+				chapterRevision?: number,
+			): ArtDirectDetails => ({
 				chapterId,
+				summary,
+				chapterRevision,
+				revising: direction?.revising,
 				directivesApplied: done.reduce((n, d) => n + d.directivesApplied, 0),
 				sceneUpdated: done.some((d) => d.sceneUpdated),
 				plannedAssetIds: [...new Set(done.flatMap((d) => d.plannedAssetIds))],
@@ -881,16 +943,83 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					...done.map((d) => d.mergedExpressions),
 				),
 				scenes: done.map(
-					({ sceneId, directivesApplied, sceneUpdated, errorMessage }, i) => ({
+					(
+						{ sceneId, directivesApplied, sceneUpdated, warning, errorMessage },
+						i,
+					) => ({
 						sceneId,
 						directivesApplied,
 						sceneUpdated,
-						...(results[i].isError
+						warning,
+						...(results[i]?.isError
 							? { errorMessage: errorMessage ?? '这一场没有写入。' }
 							: {}),
 					}),
 				),
+			})
+			const checkpoint = entryId
+				? (scene: SceneDetails, revision?: number) => {
+						const details = batch(
+							[...results.map((r) => r.details), scene],
+							revision,
+						)
+						const unfinished = scenes
+							.slice(results.length + 1)
+							.map((s) => s.sceneId)
+						ctx.project.store.updateSessionStatus(ctx.sessionId, 'running', {
+							progress: {
+								partialTool: {
+									entryId,
+									toolCallId,
+									text: `中断前已交付：${details.scenes
+										.filter((s) => !s.errorMessage)
+										.map((s) => s.sceneId)
+										.join('、')}。`,
+									details: { ...details, unfinished },
+								},
+							},
+						})
+					}
+				: undefined
+			// 补交时即使模型重发整批，也不再写已交付场次。创作者插话和整章复查可重排。
+			const targets = new Set(
+				script.filter((s) => s.parsed.length).map((s) => s.sceneId),
+			)
+			for (const scene of scenes) {
+				const { sceneId } = scene
+				if (
+					direction &&
+					(!targets.has(sceneId) ||
+						(!direction.revising && !direction.remaining.has(sceneId)))
+				) {
+					const errorMessage = targets.has(sceneId)
+						? '此场已交付，不重复写入。'
+						: '本章没有这个场景。'
+					results.push(
+						artError<SceneDetails>(errorMessage, {
+							...none,
+							sceneId,
+							errorMessage,
+						}),
+					)
+					continue
+				}
+				signal?.throwIfAborted()
+				const result = await directScene(
+					ctx,
+					{ ...scene, chapterId },
+					signal,
+					checkpoint,
+				)
+				results.push(result)
+				if (result.isError) direction?.remaining.add(sceneId)
+				else direction?.remaining.delete(sceneId)
 			}
+			const failed = results.filter((r) => r.isError)
+			const details = batch(
+				results.map((r) => r.details),
+				ctx.project.store.getChapter(ctx.workId, chapterId)?.revision,
+			)
 			const text = results
 				.map((r, i) => {
 					const said = r.content
@@ -983,8 +1112,10 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 			return {
 				kind: 'tool_result',
 				status: 'success',
-				title: '舞台调度规划完成',
-				summary: `已处理 ${details.directivesApplied} 条舞台指令，登记 ${details.plannedAssetIds.length} 项待绘资产${mergedEntries.length > 0 ? `，合并 ${mergedEntries.length} 处同义表情` : ''}。`,
+				title: details.scenes.some((scene) => scene.errorMessage)
+					? '舞台调度部分写入'
+					: '舞台调度规划完成',
+				summary: sanitizeCardText(details.summary),
 				fields,
 			}
 		},

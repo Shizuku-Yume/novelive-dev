@@ -1,7 +1,10 @@
+import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
-import { assert, expect, it } from 'vitest'
+import { assert, expect, it, vi } from 'vitest'
 import { persistUiCard } from '../../../packages/creator/src/agent-runtime'
+import { createCrewToolContextFactory } from '../../../packages/creator/src/app/host/crew-bridge'
+import { createConfigStore } from '../../../packages/creator/src/config'
 import {
 	type AssetPoolRunOptions,
 	ConcurrentAssetPool,
@@ -15,6 +18,7 @@ import {
 import { unverifiedImageRequests } from '../../../packages/creator/src/domain/execution'
 import { noChapterModel, replayScenario } from '../../fixtures/crew-decisions'
 import { kernelSse, kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
+import { createTestCipher } from '../../fixtures/test-cipher'
 import {
 	artTransport,
 	assistant,
@@ -31,6 +35,138 @@ import {
 	offlineOutfitTurn,
 } from '../../fixtures/v8-w2/outfits'
 import { draft, recorded, writerReply } from '../../fixtures/writer-runtime'
+
+it('同一回执的 URL、内嵌图分别成候选，坏图不补发、不重复记账', async () => {
+	await replayScenario(async (h, project, _, mode) => {
+		const assetId = 'cg-shore'
+		pending(project, assetId)
+		const { session } = await h.call('session.open', {
+			workId,
+			role: 'painter',
+			anchorKind: 'chapter',
+			anchorId: chapterId,
+		})
+		const config = createConfigStore(project.root, createTestCipher(), true)
+		await config.update({
+			models: {
+				image: {
+					baseUrl: 'https://relay.invalid/v1',
+					apiKey: 'offline',
+					model: 'seedream-4.5',
+				},
+			},
+		})
+		const png = (background: string) =>
+			sharp({
+				create: { width: 16, height: 9, channels: 3, background },
+			})
+				.png()
+				.toBuffer()
+		const calls: string[] = []
+		const context = {
+			project,
+			workId,
+			volumeId,
+			role: 'painter' as const,
+			sessionId: session.sessionId,
+		}
+		const factory = createCrewToolContextFactory({
+			config,
+			strictReplayOptions: () => ({
+				mode,
+				directory: join(project.root, '..', '..', 'images'),
+				onReplay: async (request) => {
+					calls.push(request.method)
+				},
+				fetch: async (input, init) => {
+					const request = new Request(input, init)
+					calls.push(request.method)
+					if (request.method === 'POST')
+						return Response.json({
+							data: [
+								null,
+								{ error: { code: 'failed', message: 'bad' } },
+								{ url: 'https://relay.invalid/missing.png' },
+								{ b64_json: Buffer.from('not an image').toString('base64') },
+								{ url: 'https://relay.invalid/first.png' },
+								{ b64_json: (await png('#0000ff')).toString('base64') },
+							],
+							usage: { input_tokens: 12, output_tokens: 34 },
+						})
+					return request.url.endsWith('first.png')
+						? new Response(new Uint8Array(await png('#ff0000')), {
+								headers: { 'content-type': 'image/png' },
+							})
+						: new Response(null, { status: 404 })
+				},
+			}),
+		})
+		const { imageEngine } = await factory(context)
+		const tool = createArtPaintTool({
+			...context,
+			imageEngine,
+			targetDimensions: { landscape: { width: 64, height: 36 } },
+		})
+		const write = project.writeFile.bind(project)
+		using staging = vi
+			.spyOn(project, 'writeFile')
+			.mockImplementation(async (path, bytes, signal) => {
+				if (path.endsWith('.3.bytes'))
+					throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+				await write(path, bytes, signal)
+			})
+		const result = await tool.execute('batch', {
+			assetId,
+			kind: 'cg',
+			subject: '河岸',
+			pose: '静止',
+			mood: '平静',
+		})
+		expect(staging.mock.calls.some(([path]) => path.endsWith('.3.bytes'))).toBe(
+			true,
+		)
+		expect(result.details?.checkPassed, result.details?.errorMessage).toBe(true)
+		expect(calls).toEqual(['POST', 'GET', 'GET'])
+		const candidates = listAssetCandidates(project, workId, assetId)
+		expect(candidates).toHaveLength(2)
+		const [first, second] = candidates
+		expect(first.groupId).toBe(second.groupId)
+		expect(result.details?.versionId).toBe(first.candidateId)
+		expect(result.details?.candidateIds).toEqual([
+			first.candidateId,
+			second.candidateId,
+		])
+		const pixels = await Promise.all(
+			candidates.map(async (candidate) => {
+				expect(candidate.state).toBe('pending')
+				return sharp(await project.readFile(candidate.filePath))
+					.raw()
+					.toBuffer()
+			}),
+		)
+		expect(pixels[0][0]).toBeGreaterThan(240)
+		expect(pixels[1][2]).toBeGreaterThan(240)
+		expect(
+			project.database
+				.prepare(`SELECT r.state,r.result_ref,u.image_count,u.input_tokens,u.output_tokens
+			FROM model_request r JOIN usage u USING(request_key) WHERE r.target_id=?`)
+				.all(assetId),
+		).toEqual([
+			{
+				state: 'delivered',
+				result_ref: first.candidateId,
+				image_count: 4,
+				input_tokens: 12,
+				output_tokens: 34,
+			},
+		])
+		expect(
+			await project.listDirectory(
+				`volumes/${volumeId}/works/${workId}/inputs/image-delivery`,
+			),
+		).toEqual([])
+	})
+})
 
 // 屏障放在离线图片传输入口，而不是 painting 事件或领取池槽处。
 it('F22：同章三张插画真正同时进入出图；拒绝、未知与成功分开结算', async () => {

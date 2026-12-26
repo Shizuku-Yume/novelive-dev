@@ -47,6 +47,8 @@ import {
 import { wrapStreamWithStallGuard } from '../../packages/creator/src/agent-runtime/stall-guard'
 import { createCrewAppRuntime } from '../../packages/creator/src/app'
 import { toCrewCommandError } from '../../packages/creator/src/app/command-errors'
+import { createProducerVoice } from '../../packages/creator/src/app/services/producer-voice'
+import { tell } from '../../packages/creator/src/app/services/story-teller'
 import {
 	type AnchorKind,
 	type CrewRole,
@@ -972,6 +974,66 @@ describe('agent-crew runtime layer', () => {
 		})
 	})
 
+	it('records story and proactive bulletin dispatches independently of the producer role', async () => {
+		const { project } = await createProject('usage-origins')
+		const target = { model: makeModel(), apiKey: 'fixture' }
+		const fetch = async () => {
+			const response = textSse('这一步完成了。')
+			return new Response(
+				(await response.text()).replace(
+					'"total_tokens":27',
+					'"total_tokens":27,"prompt_tokens_details":{"cache_write_tokens":9}',
+				),
+				{ headers: response.headers },
+			)
+		}
+		await tell({
+			project,
+			workId: WORK_ID,
+			target,
+			fetch,
+			systemPrompt: '讲故事',
+			messages: [{ role: 'user', content: '继续' }],
+			onLine: vi.fn(),
+			signal: new AbortController().signal,
+		})
+		const voice = createProducerVoice({
+			resolveModel: async () => target,
+			fetch,
+		})
+		try {
+			voice.handle(new RoleSessionRuntime({ project }), {
+				type: 'work_completed',
+				workId: WORK_ID,
+				needsAttention: false,
+			})
+			await expect
+				.poll(() =>
+					project.database
+						.prepare(
+							'SELECT origin, role, input_tokens, cache_write_tokens FROM usage WHERE settled = 1 AND elapsed_ms IS NOT NULL ORDER BY rowid',
+						)
+						.all(),
+				)
+				.toEqual([
+					{
+						origin: 'story',
+						role: 'producer',
+						input_tokens: 11,
+						cache_write_tokens: 9,
+					},
+					{
+						origin: 'bulletin',
+						role: 'producer',
+						input_tokens: 11,
+						cache_write_tokens: 9,
+					},
+				])
+		} finally {
+			await voice.clear()
+		}
+	})
+
 	describe('text request continuation', () => {
 		function attempts(project: DomainProject, id: string) {
 			return project.database
@@ -982,22 +1044,23 @@ describe('agent-crew runtime layer', () => {
 		}
 
 		it.each([
-			[undefined, 0, 0, 0, 0],
-			[{ total_tokens: 0 }, 1, 0, 0, 0],
+			[undefined, 0, 0, 0, 0, null],
+			[{ total_tokens: 0 }, 1, 0, 0, 0, 0],
 			[
 				{
 					input_tokens: 12,
 					output_tokens: 2,
-					input_tokens_details: { cached_tokens: 5 },
+					input_tokens_details: { cached_tokens: 5, cache_write_tokens: 4 },
 				},
 				1,
-				7,
+				3,
 				2,
 				5,
+				4,
 			],
 		] as const)(
 			'preserves usage on failed Responses events: %j',
-			async (usage, settled, input, output, cached) => {
+			async (usage, settled, input, output, cached, written) => {
 				const { project } = await createProject('responses-failed-usage')
 				const { sessionId } = createSession(project, 'archivist')
 				const frame = {
@@ -1025,7 +1088,7 @@ describe('agent-crew runtime layer', () => {
 				expect(
 					project.database
 						.prepare(
-							'SELECT settled, input_tokens, output_tokens, cache_read_tokens FROM usage WHERE session_id=?',
+							'SELECT settled, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM usage WHERE session_id=?',
 						)
 						.all(sessionId),
 				).toEqual([
@@ -1034,6 +1097,7 @@ describe('agent-crew runtime layer', () => {
 						input_tokens: input,
 						output_tokens: output,
 						cache_read_tokens: cached,
+						cache_write_tokens: written,
 					},
 				])
 			},
@@ -4115,11 +4179,16 @@ describe('agent-crew runtime layer', () => {
 				vision,
 				render: undefined,
 				progress: () => {},
-				recordUsage: {
-					text: (model, usage) => {
-						recordedTextUsage.push({ model, tokens: usage.totalTokens })
-					},
-					image: () => {},
+				recordUsage: (kind, model) => (counts) => {
+					if (kind === 'text')
+						recordedTextUsage.push({
+							model,
+							tokens:
+								(counts.inputTokens ?? 0) +
+								(counts.outputTokens ?? 0) +
+								(counts.cacheReadTokens ?? 0) +
+								(counts.cacheWriteTokens ?? 0),
+						})
 				},
 			}
 

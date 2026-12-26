@@ -8,7 +8,7 @@ import type {
 } from '@earendil-works/pi-ai'
 import type { ActiveModelRequest } from '../domain/execution'
 import { retryAfterMs } from '../infra/retry-after'
-import { isResponsesTerminal, object, validTokenCount } from '../infra/usage'
+import { TextReceipt, textCounters } from '../infra/usage'
 import type { UsageReceipt } from '../usage'
 import {
 	AgentRuntimeError,
@@ -25,6 +25,7 @@ export type TextAttemptHooks = {
 	contextWindow(): number
 	start?(): ActiveModelRequest
 	dispatch?(request: ActiveModelRequest): UsageReceipt
+	beginUsage?(requestKey: string): UsageReceipt
 	recordUsage(usage: Usage): void
 }
 
@@ -123,16 +124,6 @@ function emptyTextReply() {
 	})
 }
 
-function reportsZeroTokens(usage: unknown) {
-	if (!usage) return false
-	const fields = object(usage)
-	return (
-		fields.total_tokens === 0 ||
-		((fields.prompt_tokens ?? fields.input_tokens) === 0 &&
-			(fields.completion_tokens ?? fields.output_tokens) === 0)
-	)
-}
-
 export async function sendAttempt(
 	hooks: TextAttemptHooks,
 	model: Parameters<StreamFn>[0],
@@ -142,7 +133,8 @@ export async function sendAttempt(
 ) {
 	const request = hooks.start?.()
 	const requestKey = request?.requestKey ?? randomUUID()
-	const dispatch = () => (request ? hooks.dispatch?.(request) : undefined)
+	const dispatch = () =>
+		request ? hooks.dispatch?.(request) : hooks.beginUsage?.(requestKey)
 	let receipt = hooks.custom ? dispatch() : undefined
 	let transportCause: unknown
 	let rejection: AgentRuntimeError | undefined
@@ -163,40 +155,7 @@ export async function sendAttempt(
 					compat: { supportsMidConvoSystemMessages: true, ...model.compat },
 				}
 			: model
-	let failedUsage: Record<string, unknown> | undefined
-	let reportedZero = false
-	let zeroAnthropicInput = false
-	// Pi normalizes missing usage to zeros. Only raw provider fields can prove zero.
-	const observeUsage = (payload: unknown) => {
-		const frame = object(payload)
-		if (model.api === 'anthropic-messages') {
-			if (frame.type === 'message_start')
-				zeroAnthropicInput =
-					object(object(frame.message).usage).input_tokens === 0
-			else if (frame.type === 'message_delta') {
-				const usage = object(frame.usage)
-				reportedZero ||=
-					usage.output_tokens === 0 &&
-					(usage.input_tokens === 0 ||
-						(usage.input_tokens == null && zeroAnthropicInput))
-			} else if (frame.type === 'message')
-				reportedZero ||= reportsZeroTokens(frame.usage)
-		} else if (model.api === 'openai-responses') {
-			if (isResponsesTerminal(frame.type)) {
-				const usage = object(frame.response).usage
-				reportedZero ||= reportsZeroTokens(usage)
-				// Pi throws on response.failed before copying the provider's counters.
-				if (frame.type === 'response.failed' && usage)
-					failedUsage = object(usage)
-			} else if (frame.object === 'response')
-				reportedZero ||= reportsZeroTokens(frame.usage)
-		} else if (model.api === 'openai-completions') {
-			reportedZero ||= reportsZeroTokens(
-				frame.usage ??
-					(Array.isArray(frame.choices) && frame.choices[0]?.usage),
-			)
-		}
-	}
+	const evidence = new TextReceipt()
 	const stream = await hooks.send(target, context, {
 		...options,
 		maxRetries: 0,
@@ -218,7 +177,7 @@ export async function sendAttempt(
 			) {
 				try {
 					const payload: unknown = await response.clone().json()
-					observeUsage(payload)
+					evidence.observe(payload)
 					rejection = providerRejection(payload, status)
 				} catch (error) {
 					if (!(error instanceof SyntaxError)) throw error
@@ -238,7 +197,7 @@ export async function sendAttempt(
 			return response
 		},
 		onProviderStreamEvent: async (event, target) => {
-			observeUsage(event)
+			evidence.observe(event)
 			rejection ??= providerRejection(event, status)
 			await options?.onProviderStreamEvent?.(event, target)
 		},
@@ -300,43 +259,10 @@ export async function sendAttempt(
 					: undefined)
 	const refused = !!error && isExplicitRefusal(error.code)
 	if (refused) request?.rejectText()
-	let usage = message.usage
-	if (failedUsage) {
-		const { input_tokens: input, output_tokens: output } = failedUsage
-		const details = object(failedUsage.input_tokens_details)
-		const cacheRead = details.cached_tokens ?? 0
-		const cacheWrite = details.cache_write_tokens ?? 0
-		if (
-			validTokenCount(input) &&
-			validTokenCount(output) &&
-			validTokenCount(cacheRead) &&
-			validTokenCount(cacheWrite)
-		) {
-			usage = {
-				...usage,
-				input: Math.max(0, input - cacheRead - cacheWrite),
-				output,
-				cacheRead,
-				cacheWrite,
-				totalTokens: input + output,
-			}
-		}
-	}
-	if (
-		(!request || receipt) &&
-		(reportedZero ||
-			usage.totalTokens > 0 ||
-			usage.input > 0 ||
-			usage.output > 0 ||
-			usage.cacheRead > 0 ||
-			usage.cacheWrite > 0)
-	) {
+	const usage = evidence.reported(message.usage)
+	if ((!request || receipt) && usage) {
 		hooks.recordUsage(usage)
-		receipt?.({
-			inputTokens: usage.input,
-			outputTokens: usage.output,
-			cacheReadTokens: usage.cacheRead,
-		})
+		if (receipt) receipt(textCounters(usage))
 	}
 	return {
 		request,

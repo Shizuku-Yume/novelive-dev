@@ -1,6 +1,13 @@
 import { crewRoles } from '../../../contract/refs'
+import { usageOrigins } from '../../../contract/usage'
 import { sqlList } from './sql'
 import type { SchemaFragment } from './types'
+
+export const usageColumnsV2 = [
+	'cache_write_tokens INTEGER CHECK (cache_write_tokens >= 0)',
+	`origin TEXT CHECK (origin IN (${sqlList(usageOrigins)}))`,
+	'elapsed_ms INTEGER CHECK (elapsed_ms >= 0)',
+]
 
 export const usageSchema: SchemaFragment = {
 	id: 'usage',
@@ -21,7 +28,8 @@ export const usageSchema: SchemaFragment = {
 		output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
 		cache_read_tokens INTEGER NOT NULL DEFAULT 0 CHECK (cache_read_tokens >= 0),
 		image_count INTEGER NOT NULL DEFAULT 0 CHECK (image_count >= 0),
-		created_at INTEGER NOT NULL
+		created_at INTEGER NOT NULL,
+		${usageColumnsV2.join(',\n')}
 	) STRICT`,
 		'CREATE INDEX idx_usage_work_created ON usage(work_id, created_at)',
 		'CREATE INDEX idx_usage_created ON usage(created_at)',

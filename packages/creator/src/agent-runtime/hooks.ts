@@ -11,6 +11,7 @@ import type {
 } from '@earendil-works/pi-ai'
 import { createDisplayTextResolver } from '../domain/assets'
 import type { CrewRole, DomainProject } from '../domain/project'
+import { isChildSession } from '../domain/sessions'
 import { queuedInputId, rewriteMessage } from './session'
 import { persistCompactionEntry, storedMessageSeq } from './session-store'
 import { producerState, workIndex } from './work-state'
@@ -255,7 +256,10 @@ function appendState(
 	const text = [
 		producer && producerState(project, workId),
 		workIndex(project, workId),
-		last.role === 'toolResult' && currentRequest(messages),
+		// 子助手的委托里可能附有原文，不能把它当成创作者的要求重述。
+		last.role === 'toolResult' &&
+			!isChildSession(sessionId) &&
+			currentRequest(messages),
 	]
 		.filter(Boolean)
 		.join('\n')

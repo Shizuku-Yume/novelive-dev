@@ -3,6 +3,7 @@ import {
 	classifyRuntimeError,
 	isAbortError,
 	isContentPolicyMessage,
+	queuedInputId,
 	type RecoveredSessionInfo,
 	RoleSessionRuntime,
 	type RunRoleSessionResult,
@@ -21,7 +22,7 @@ import {
 	DomainProjectError,
 } from '../../domain/project'
 import { currentPublicationId } from '../../domain/publication'
-import { besideChain } from '../../domain/script'
+import { besideChain, detached } from '../../domain/script'
 import { titleForAnchor } from '../../domain/session-title'
 import { effectiveWork, preferences } from '../../domain/settings'
 import {
@@ -34,7 +35,7 @@ import {
 } from '../roles'
 import { chapterStagingReview, type WorkflowControlHooks } from '../tools'
 import { ConcurrentAssetPool } from './asset-pool'
-import { continuationFor, retainedDirectReceipt } from './continue-turn'
+import { continuationFor } from './continue-turn'
 import { childHandoff, workflowHandoffs } from './handoff'
 import {
 	DEFAULT_ASSET_CONCURRENCY,
@@ -44,10 +45,11 @@ import {
 	shouldPauseAfterStep,
 } from './plan'
 import {
+	canReuseDirection,
+	DirectDelivery,
 	dispatchRole,
 	phaseSteps,
 	requireCapability,
-	verifyDirect,
 } from './plan/dispatch'
 import { beforeSourceEdit, reviewGate } from './plan/review'
 import { executeProjected } from './projection'
@@ -92,7 +94,7 @@ import {
 	type StepRunRoleTurnInput,
 } from './steps'
 import { customCheckExecutor } from './steps/check/custom'
-import { getLatestEntrySeq, isPlainRecord } from './steps/helpers'
+import { isPlainRecord } from './steps/helpers'
 import { previewWriting, type WriterRequest } from './steps/write'
 
 export type {
@@ -989,6 +991,15 @@ export class CrewWorkflowScheduler {
 				projectFiles.work(volumeId, workId),
 			)
 			const { step, stepId, stepBinding } = dispatchRole(input)
+			const chapterId = input.chapterId
+			let direction: DirectDelivery | undefined
+			if (stepId === 'chapter_direct' && chapterId) {
+				const ref = { workId, volumeId, chapterId }
+				const chapter =
+					detached(project, ref)?.snapshot?.chapter ??
+					(await project.read(projectFiles.chapter(ref)))
+				direction = new DirectDelivery(chapterId, chapter.sceneIds)
+			}
 
 			const baseToolCtx = this.options.toolContextFactory
 				? await this.options.toolContextFactory({
@@ -1049,6 +1060,7 @@ export class CrewWorkflowScheduler {
 				context: {
 					...baseToolCtx,
 					paintAssetId: input.paintAssetId,
+					direction,
 					// 只给直调的主视觉领槽。无章节的批内造型也会推断出定调步骤，但已由 runBatch 持槽。
 					manualImagePool:
 						input.stepId === 'first_chapter_visual'
@@ -1102,17 +1114,24 @@ export class CrewWorkflowScheduler {
 			}
 			const { model, apiKey } = await resolveNextModel()
 
-			const since =
-				stepId === 'chapter_direct'
-					? getLatestEntrySeq(project, session.sessionId)
-					: 0
 			input.verifyInput?.()
 			const recoveryKey = computeStepInputHash({
 				stepId,
-				prompt: input.prompt,
+				prompt:
+					direction && typeof input.prompt !== 'string'
+						? [input.inputHash, input.prompt.displaySummary]
+						: input.prompt,
 				systemPrompt: promptFor(assembled.systemPrompt, assembled.tools),
 				tools: assembled.tools.map((tool) => tool.name),
 			})
+			if (
+				direction &&
+				input.inputHash &&
+				project.store.canReuseSessionStep(session.sessionId, input.inputHash) &&
+				!canReuseDirection(input, recoveryKey, direction)
+			) {
+				project.store.setSessionInputHash(session.sessionId, null)
+			}
 			const continuation = await continuationFor(input, recoveryKey)
 			const inputRef =
 				session.role === 'painter' || session.role === 'art_supervisor'
@@ -1129,52 +1148,130 @@ export class CrewWorkflowScheduler {
 			// 口头宣布完成不算交付。先在原会话补交，不重新派发整章。
 			const { deliverWith } = input
 			let finishTurn = input.finishTurn
-			const chapterId = input.chapterId
-			if (
-				chapterId &&
-				(stepId === 'chapter_direct' || stepId === 'chapter_review')
-			) {
-				const directing = stepId === 'chapter_direct'
-				const tool = directing ? 'art_direct' : 'review_submit'
-				let reminded = false
+			let prompt = continuation ? undefined : input.prompt
+			let completeOnResume = false
+			const steer = (content: string) =>
+				runtime.registry.steer(session.sessionId, {
+					role: 'user',
+					content,
+					timestamp: Date.now(),
+				})
+			if (direction) {
 				let reviewed = false
-				finishTurn = async ({ message, toolResults, newMessages }) => {
+				let reminded = false
+				const hasSteering = () => {
+					if (
+						!runtime.registry.get(session.sessionId)?.agent.hasQueuedMessages()
+					)
+						return false
+					direction.revising = true
+					reviewed = false
+					reminded = false
+					return true
+				}
+				const review = async () => {
+					if (reviewed) return
+					reviewed = true
+					const doubts = [
+						...direction.warnings.values(),
+						...(await chapterStagingReview(project, {
+							workId,
+							volumeId,
+							chapterId: direction.chapterId,
+						})),
+					]
+					if (!doubts.length) return
+					direction.revising = true
+					return `整章排完了，再看一眼这几处。该改的场次用一次 art_direct（各场 replaceScene: true）重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`
+				}
+				if (continuation) {
+					direction.restore(continuation.messages)
+					// 插话送达模型后，查资料不代表已经答复。只在明确答复或成功重排后结算。
+					for (const message of continuation.messages) {
+						if (queuedInputId(message)) direction.revising = true
+						else if (
+							message.role === 'assistant' &&
+							message.stopReason === 'stop'
+						)
+							direction.revising = false
+						else if (
+							message.role === 'toolResult' &&
+							message.toolName === 'art_direct'
+						) {
+							direction.revising = message.isError && !direction.remaining.size
+						}
+					}
+					if (continuation.pending.length) direction.revising = true
+					if (direction.remaining.size) {
+						prompt = {
+							text: direction.reminder,
+							displaySummary: '继续编排尚未交付的场次',
+						}
+					} else if (!direction.revising) {
+						const doubts = await review()
+						if (doubts)
+							prompt = { text: doubts, displaySummary: '复查整章演出' }
+						else completeOnResume = true
+					}
+				}
+				finishTurn = async ({ message, toolResults }) => {
+					direction.restore(toolResults)
+					// 查阅资料和复查舞台时都可能收到插话。保留交付，等导演处理后再检查新版。
+					if (hasSteering()) return
+					if (
+						toolResults.length &&
+						!toolResults.some((r) => r.toolName === 'art_direct')
+					)
+						return
+					if (!toolResults.length && message.stopReason !== 'stop') return
+					// 参数校验失败时工具根本没执行，不能用修改前的交付替它结算。
+					if (
+						direction.revising &&
+						!direction.remaining.size &&
+						toolResults.some(
+							(result) => result.toolName === 'art_direct' && result.isError,
+						)
+					)
+						return
+					const doubts = direction.remaining.size ? undefined : await review()
+					if (hasSteering()) return
+					if (doubts) steer(doubts)
+					else if (!direction.remaining.size) return { action: 'end' }
+					else {
+						if (
+							!toolResults.length &&
+							(reminded ||
+								message.content.some(
+									(part) =>
+										part.type === 'text' && isContentPolicyMessage(part.text),
+								))
+						)
+							return
+						reminded = !toolResults.length
+						direction.revising = false
+						steer(direction.reminder)
+					}
+					return { action: 'continue' }
+				}
+			} else if (chapterId && stepId === 'chapter_review') {
+				let reminded = false
+				finishTurn = ({ message, toolResults, newMessages }) => {
 					if (reminded || message.stopReason !== 'stop' || toolResults.length)
 						return
 					const submitted = (messages: typeof newMessages) =>
-						directing
-							? retainedDirectReceipt(messages, chapterId)
-							: messages.some(
-									(m) =>
-										m.role === 'toolResult' &&
-										!m.isError &&
-										(m.toolName === tool ||
-											m.toolName === 'review_return_to_writer') &&
-										isPlainRecord(m.details) &&
-										m.details.chapterId === chapterId &&
-										m.details.ok === true,
-								)
+						messages.some(
+							(m) =>
+								m.role === 'toolResult' &&
+								!m.isError &&
+								(m.toolName === 'review_submit' ||
+									m.toolName === 'review_return_to_writer') &&
+								isPlainRecord(m.details) &&
+								m.details.chapterId === chapterId &&
+								m.details.ok === true,
+						)
 					if (
 						submitted(newMessages) ||
-						(continuation && submitted(continuation.messages))
-					) {
-						// 各场是并行提交的，排完整章才看得出谁不该在台上；只请导演回看一次。
-						if (!directing || reviewed) return
-						reviewed = true
-						const doubts = await chapterStagingReview(project, {
-							volumeId: input.volumeId,
-							workId,
-							chapterId,
-						})
-						if (!doubts.length) return
-						runtime.registry.steer(session.sessionId, {
-							role: 'user',
-							content: `整章排完了，再看一眼这几处。该改的场次用一次 art_direct（各场 replaceScene: true）重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`,
-							timestamp: Date.now(),
-						})
-						return { action: 'continue' }
-					}
-					if (
+						(continuation && submitted(continuation.messages)) ||
 						message.content.some(
 							(part) =>
 								part.type === 'text' && isContentPolicyMessage(part.text),
@@ -1182,11 +1279,9 @@ export class CrewWorkflowScheduler {
 					)
 						return
 					reminded = true
-					runtime.registry.steer(session.sessionId, {
-						role: 'user',
-						content: `还没收到本章（${chapterId}）的提交结果。请调用 ${tool} 补交，不要重复已完成的操作。`,
-						timestamp: Date.now(),
-					})
+					steer(
+						`还没收到本章（${chapterId}）的提交结果。请调用 review_submit 补交，不要重复已完成的操作。`,
+					)
 					return { action: 'continue' }
 				}
 			}
@@ -1232,7 +1327,16 @@ export class CrewWorkflowScheduler {
 						}
 					: onStarted,
 				taskId: input.taskId,
-				checkpoint: input.checkpoint,
+				checkpoint: direction
+					? () => {
+							direction.verify()
+							return {
+								status: 'done',
+								progress: {},
+								inputHash: input.inputHash ?? null,
+							}
+						}
+					: input.checkpoint,
 				initialMessages: continuation?.messages ?? input.initialMessages,
 				pendingInput: continuation?.pending,
 				replayFirst: continuation?.replayFirst,
@@ -1255,7 +1359,8 @@ export class CrewWorkflowScheduler {
 					}
 				},
 				tools: assembled.tools,
-				prompt: continuation ? undefined : input.prompt,
+				prompt,
+				completeOnResume,
 				apiKey,
 				streamFn: this.options.streamFn,
 				fetch: this.options.fetch,
@@ -1268,18 +1373,6 @@ export class CrewWorkflowScheduler {
 			})
 			if (session.role === 'producer' || session.role === 'archivist')
 				retireStartedProposals(project, workId)
-			if (
-				stepId === 'chapter_direct' &&
-				input.chapterId &&
-				!signal?.aborted &&
-				!retainedDirectReceipt(continuation?.messages ?? [], input.chapterId)
-			)
-				verifyDirect(
-					project,
-					session.sessionId,
-					input.chapterId,
-					result.reused ? 0 : since,
-				)
 			return result
 		})
 	}

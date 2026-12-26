@@ -1,12 +1,3 @@
-import { createHash } from 'node:crypto'
-import {
-	arr,
-	obj,
-	oneOf,
-	opt,
-	type Static,
-	str,
-} from '@earendil-works/pi-schema'
 import type { Style } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
@@ -46,6 +37,7 @@ import {
 import { addWaitingCandidate } from '../../../domain/gates'
 import { readOriginal } from '../../../domain/illustrations'
 import { type AssetKind, DomainProjectError } from '../../../domain/project'
+import { isStorageError } from '../../../fs-error'
 import { prepareLlmImage } from '../../../models'
 import { roleDisplayName } from '../crew-sync'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
@@ -66,13 +58,15 @@ import {
 	resolveLocationBaseAssetId,
 	workScope,
 } from './helpers'
+import { paintDelivery, savePaintInput } from './paint-delivery'
+import { type ArtPaintArgs, artPaintSchema } from './paint-schema'
 import {
 	buildAppearanceLock,
 	compileArtPrompt,
 	stripNegativePhrasingDetailed,
 } from './prompt'
 import { attachedReferences, originalReferences } from './shown-references'
-import { runDeterministicImageChecks } from './technical-check'
+import { preparePaintCandidates } from './technical-check'
 import type {
 	ArtImageRenderRequest,
 	ArtImageRenderResult,
@@ -85,80 +79,11 @@ import { usageNote } from './usage-note'
 const DEFAULT_PORTRAIT_DIMENSIONS = { width: 1024, height: 1536 } as const
 const DEFAULT_LANDSCAPE_DIMENSIONS = { width: 1920, height: 1080 } as const
 
-const artPaintSchema = obj({
-	assetId: str({
-		minLength: 1,
-		description:
-			'素材编号：立绘「角色/造型/表情」，地点「地点/变体」，事件图「cg-名字」。重画已有编号，采用后所有用到它的场次一起换；只想给某一场换图时另起变体编号（如 loot_house/gloomy），采用后再用 edit_scene 在那一场写 @bg loot_house/gloomy。',
-	}),
-	name: opt(
-		str({
-			description: '新编号必填：给创作者看的中文短名，如「赃物库·杀机」。',
-		}),
-	),
-	kind: oneOf([
-		'character',
-		'expression',
-		'location',
-		'variant',
-		'cg',
-		'main-visual',
-	] as const),
-	subject: str({ minLength: 1 }),
-	pose: str({ minLength: 1 }),
-	camera: opt(str()),
-	lighting: opt(str()),
-	mood: str({ minLength: 1 }),
-	expressionCue: opt(str()),
-	description: opt(str()),
-	baseAssetId: opt(str({ minLength: 1 })),
-	characterId: opt(str({ minLength: 1 })),
-	outfitId: opt(str({ minLength: 1 })),
-	locationId: opt(str({ minLength: 1 })),
-	chapterId: opt(str({ minLength: 1 })),
-	keep: opt(arr(str())),
-	retryNote: opt(
-		str({
-			description:
-				'退回重画时，一句话写明这次要改掉什么。会原样写进绘图提示，槽位里不用重复。',
-		}),
-	),
-	originals: opt(
-		arr(str({ minLength: 1 }), {
-			maxItems: 3,
-			description:
-				'照原书插图画时填它的编号（如「原图3」，从 assets_read 的 originals 里看到），这些图会交给绘图模型。默认照图里的样子画，只照构图或画法时另填 attachedAs。',
-		}),
-	),
-	attachedAs: opt(
-		oneOf(['look', 'composition', 'style'] as const, {
-			description:
-				'创作者在对话里附了图、要照着画时必填，附的图会一起交给绘图模型；没有附图就不填。look 照图里人物或景物的样子；composition 只照构图和姿势；style 照画法和配色。',
-		}),
-	),
-	change: opt(
-		str({
-			minLength: 1,
-			description:
-				'只改一处、其余照旧时必填（换衣服颜色、去掉或加上饰品、改发色、调天色等）：写清改什么、改成什么样。底图是正在用的那张，还没定稿时是最近画的那张；要在别的候选上改就填 candidateId。要整张重新构思时不填；画表情差分不用填，它照基准图画。',
-		}),
-	),
-	candidateId: opt(
-		str({
-			minLength: 1,
-			description:
-				'只配合 change 用：以这张候选为底图，编号在画完的回执里；不知道编号就不填。',
-		}),
-	),
-	quality: opt(oneOf(['standard', 'hd'] as const)),
-})
-
-type ArtPaintArgs = Static<typeof artPaintSchema>
-
 interface ArtPaintDetails {
 	assetId: string
 	assetLabel?: string
 	versionId?: string
+	candidateIds?: string[]
 	width?: number
 	height?: number
 	checkPassed: boolean
@@ -226,20 +151,6 @@ async function readFrozenBytes(ctx: ArtToolsContext, ref: ContentRef) {
 			'原绘制的参考资料与快照不一致。',
 		)
 	return bytes
-}
-
-// 并行绘制可能共用同一份快照。只锁定该文件的检查与写入，避免重复替换。
-function savePaintInput(
-	ctx: ArtToolsContext,
-	path: string,
-	bytes: Buffer,
-	signal?: AbortSignal,
-) {
-	return ctx.project.locks.withLock(`paint-input:${path}`, async () => {
-		signal?.throwIfAborted()
-		if (!(await ctx.project.exists(path)))
-			await ctx.project.writeFile(path, bytes, signal)
-	})
 }
 
 async function saveStyleSnapshot(
@@ -904,18 +815,16 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					)
 				: undefined
 			const resumeKey = priorDelivery?.available ? priorKey : undefined
-			const checkpointPath = (requestKey: string) =>
-				`${inputDir}/image-delivery/${createHash('sha256').update(requestKey).digest('hex')}`
-			let resumeImage: { bytes: Buffer } | { url: string } | undefined
+			const delivery = await paintDelivery(
+				ctx,
+				inputDir,
+				params.assetId,
+				targetRevision,
+				resumeKey,
+				signal,
+			)
 			if (resumeKey) {
-				const path = checkpointPath(resumeKey)
-				if (await ctx.project.exists(path + '.bytes'))
-					resumeImage = { bytes: await ctx.project.readFile(path + '.bytes') }
-				else if (await ctx.project.exists(path + '.url'))
-					resumeImage = {
-						url: (await ctx.project.readFile(path + '.url')).toString('utf8'),
-					}
-				else
+				if (!delivery.resumeFiles.size)
 					return artError<ArtPaintDetails>(
 						'这张图下载好的文件不见了，请重新画。',
 						{
@@ -985,36 +894,14 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				)
 			let activeRequest = request
 			track(activeRequest.requestKey)
-			let checkpointWritten = Boolean(resumeKey)
 			try {
 				signal?.throwIfAborted()
 				let rendered: ArtImageRenderResult
 				try {
-					const imageInput: Omit<
-						ArtImageRenderRequest,
-						'onAccepted' | 'onRefusal' | 'onRefusedRetry' | 'onUncertainRetry'
-					> = {
+					const imageInput = {
 						requestKey: activeRequest.requestKey,
-						checkpoint: async (image) => {
-							const path = checkpointPath(activeRequest.requestKey)
-							if ('bytes' in image)
-								await savePaintInput(ctx, path + '.bytes', image.bytes, signal)
-							else
-								await savePaintInput(
-									ctx,
-									path + '.url',
-									Buffer.from(image.url),
-									signal,
-								)
-							imageDeliveryCheckpoint(
-								ctx.project,
-								ctx.workId,
-								params.assetId,
-								targetRevision,
-								activeRequest.requestKey,
-							)?.save()
-							checkpointWritten = true
-						},
+						checkpoint: (image, index = 0) =>
+							delivery.save(activeRequest.requestKey, image, index),
 						prompt: compiledPrompt,
 						references: assembledRefs
 							.filter(
@@ -1035,17 +922,39 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						transparent,
 						quality: params.quality,
 						signal,
-					}
-					if (resumeImage) {
+					} satisfies Omit<
+						ArtImageRenderRequest,
+						'onAccepted' | 'onRefusal' | 'onRefusedRetry' | 'onUncertainRetry'
+					>
+					if (resumeKey) {
 						if (!ctx.imageEngine.resumeImage)
 							throw new DomainProjectError(
 								'conflict',
 								'当前绘图服务无法处理本地交付。',
 							)
-						rendered = await ctx.imageEngine.resumeImage({
-							...imageInput,
-							resumeImage,
-						})
+						const results: Buffer[] = []
+						let failure: unknown
+						for (const [index, path] of [...delivery.resumeFiles].sort(
+							([a], [b]) => a - b,
+						)) {
+							signal?.throwIfAborted()
+							const bytes = await ctx.project.readFile(path)
+							try {
+								const result = await ctx.imageEngine.resumeImage({
+									...imageInput,
+									checkpoint: (image) => imageInput.checkpoint(image, index),
+									resumeImage: path.endsWith('.bytes')
+										? { bytes }
+										: { url: bytes.toString('utf8') },
+								})
+								results.push(result.bytes)
+							} catch (error) {
+								if (signal?.aborted || isStorageError(error)) throw error
+								failure = error
+							}
+						}
+						if (!results.length) throw failure
+						rendered = { bytes: results[0], additionalImages: results.slice(1) }
 					} else {
 						if (!fresh)
 							throw new DomainProjectError('conflict', '缺少本次绘图请求。')
@@ -1179,38 +1088,26 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					)
 				}
 
-				let workingBytes = rendered.bytes
-				if (
-					ctx.imageEngine.postprocessEnabled &&
-					ctx.imageEngine.upscaleImage
-				) {
-					workingBytes = await ctx.imageEngine.upscaleImage({
-						bytes: workingBytes,
-						targetWidth: target.width,
-						targetHeight: target.height,
-						transparent,
-						signal,
-					})
-				}
-
-				signal?.throwIfAborted()
-				const baseRefBytes = derived ? assembledRefs[0]?.bytes : undefined
-				const checkResult = await runDeterministicImageChecks(
-					workingBytes,
+				const { prepared, checkResult } = await preparePaintCandidates(
+					ctx.imageEngine,
+					rendered,
 					target,
 					{
 						transparent,
-						base: baseRefBytes,
+						base: derived ? assembledRefs[0]?.bytes : undefined,
 						cutAtKnees:
 							params.kind === 'character' && (character?.stature ?? 1) >= 0.5,
 					},
+					signal,
 				)
+				const candidateIds: string[] = []
 				const droppedRefLabels = droppedReferences.map((ref) => ref.label)
 
 				const dbKind: AssetKind =
 					params.kind === 'main-visual' ? 'style' : params.kind
-				const registerCandidate = (imageData: Buffer) =>
-					registerPainterCandidate(ctx.project, {
+				let rejected: string | undefined
+				if (prepared.length) {
+					await registerPainterCandidate(ctx.project, {
 						workId: ctx.workId,
 						volumeId: ctx.volumeId,
 						assetId: params.assetId,
@@ -1224,7 +1121,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
 							...(resolvedChapterId ? { chapterId: resolvedChapterId } : {}),
 						},
-						imageData,
+						imageData: prepared[0].imageData,
+						additionalImages: prepared.slice(1).map((image) => image.imageData),
 						baseAssetId: resolvedBaseAssetId,
 						sessionId: ctx.sessionId,
 						promptSummary: sanitizeCardText(
@@ -1233,44 +1131,29 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						baseRef,
 						styleRef,
 						targetRevision,
-						onRecord: (candidate) =>
-							activeRequest.deliver(candidate.candidateId),
+						onRecord: (candidate, siblings) => {
+							for (const [index, image] of [candidate, ...siblings].entries()) {
+								const issue = prepared[index].issue
+								if (issue) {
+									rejected ??= image.candidateId
+									rejectAssetCandidate(ctx.project, image.candidateId, issue)
+								} else {
+									candidateIds.push(image.candidateId)
+									addWaitingCandidate(ctx.project, image)
+								}
+							}
+							activeRequest.deliver(candidate.candidateId)
+						},
 						actor: ctx.role,
 						signal,
 					})
-				const dropCheckpoint = async () => {
-					if (!checkpointWritten) return
-					for (const suffix of ['.bytes', '.url']) {
-						try {
-							await ctx.project.removeFile(
-								checkpointPath(activeRequest.requestKey) + suffix,
-							)
-						} catch (error) {
-							console.warn('Could not remove settled image checkpoint', {
-								suffix,
-								code:
-									error instanceof Error && 'code' in error
-										? error.code
-										: undefined,
-							})
-						}
-					}
+					await delivery.clear()
 				}
 
 				if (!checkResult.ok) {
-					const rejected = checkResult.png
-						? (await registerCandidate(checkResult.png)).candidate.candidateId
-						: undefined
-					if (rejected) {
-						rejectAssetCandidate(
-							ctx.project,
-							rejected,
-							`${checkResult.usable ? '构图' : '技术检查'}：${checkResult.issue}`,
-						)
-						await dropCheckpoint()
-					} else if (resumeKey) {
+					if (!rejected && resumeKey) {
 						activeRequest.interrupt('本地图片内容未通过技术校验。')
-					} else {
+					} else if (!rejected) {
 						activeRequest.deliver('technical_check_failed')
 					}
 					return {
@@ -1293,10 +1176,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					}
 				}
 
-				signal?.throwIfAborted()
-				const registered = await registerCandidate(checkResult.png)
-				addWaitingCandidate(ctx.project, registered.candidate)
-				await dropCheckpoint()
+				const candidateId = candidateIds[0]
 				const { usedIn, unused } = usageNote(ctx, params.assetId)
 
 				// 只在创作者的对话里带图：流程里的图另有监修验收。垫中灰底，抠坏的地方才看得出来。
@@ -1314,7 +1194,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						{
 							type: 'text',
 							text:
-								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${registered.candidate.candidateId}（${checkResult.width}×${checkResult.height}）。${ctx.adoptCandidate ? '图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。' : '接下来由美术监修看图验收，要改会带着意见回来。'}` +
+								`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${candidateId}（${checkResult.width}×${checkResult.height}）。${ctx.adoptCandidate ? '图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。' : '接下来由美术监修看图验收，要改会带着意见回来。'}` +
+								(candidateIds.length > 1
+									? `同次绘制另有候选：${candidateIds.slice(1).join('、')}。`
+									: '') +
 								(assembledRefs.length
 									? `\n带上的参考图：${assembledRefs.map((r) => r.label).join('、')}。`
 									: '') +
@@ -1348,7 +1231,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					],
 					details: {
 						assetId: params.assetId,
-						versionId: registered.candidate.candidateId,
+						versionId: candidateId,
+						candidateIds,
 						width: checkResult.width,
 						assetLabel: workAssetLabel(ctx.project, ctx.workId, params.assetId),
 						height: checkResult.height,
@@ -1435,13 +1319,16 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			}
 
 			const { details } = result
+			const ids =
+				details.candidateIds ?? (details.versionId ? [details.versionId] : [])
+			const count = ids.length > 1 ? `${ids.length} 张` : '一张'
 			return {
 				kind: 'asset_preview',
 				status: 'success',
-				title: '画好一张候选',
-				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」新画了一张。${details.usedIn?.length ? `采用后会一起换掉${details.usedIn.join('、')}里的这张图。` : ''}`,
+				title: `画好${count}候选`,
+				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」新画了${count}。${details.usedIn?.length ? `采用后会一起换掉${details.usedIn.join('、')}里的这张图。` : ''}`,
 				assetIds: [details.assetId],
-				candidateIds: details.versionId ? [details.versionId] : [],
+				candidateIds: ids,
 				fields: [
 					{
 						label: '资产',

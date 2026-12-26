@@ -83,6 +83,44 @@ import {
 } from '../../../packages/creator/src/domain'
 import { kernelSse, textSse } from '../../fixtures/kernel-sse'
 
+it('第二张生成期间放弃已返回的第一张，不能因此多请求一张', async () => {
+	let edits = 0
+	let decline: () => Promise<void>
+	await replayScenario(
+		async (h, p) => {
+			edits = 0
+			const assetId = req.targets[0]
+			pending(p, assetId)
+			decline = async () => {
+				const [first] = listAssetCandidates(p, workId, assetId)
+				await h.call('bibleAssets.rejectCandidate', {
+					workId,
+					assetId,
+					candidateId: first.candidateId,
+				})
+			}
+			const key = await start(h, { ...req, count: 2 })
+			await h.idle()
+			expect(edits).toBe(2)
+			expect((await h.call('crew.rework.get', key)).status).toBe('success')
+			expect(
+				listAssetCandidates(p, workId, assetId).map((c) => c.state),
+			).toEqual(['rejected', 'pending'])
+		},
+		(p, _, mode) => ({
+			imageEngine: artTransport(
+				p,
+				mode,
+				() => 'draw',
+				async () => {
+					if (++edits === 2) await decline()
+				},
+			).imageEngine,
+			offlineTurn: assistant,
+		}),
+	)
+})
+
 it('返工各角色只认实际成果；重写和重排接着做到重新发布', () =>
 	replayScenario(
 		async (h, p) => {
@@ -161,6 +199,7 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 					const nvs = text(projectFiles.scene(ref, sceneIds[0]))
 					return kernelSse('art_direct', {
 						chapterId,
+						summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 						scenes: [
 							{
 								sceneId: sceneIds[0],
@@ -295,6 +334,131 @@ it('重画整章：先换立绘，表情照新立绘画，剧本不动，重新�
 	)
 })
 
+it('重排写完一场后断线，重开只补遗漏的场次，再复查整章疑点', () => {
+	const second = 'abcd1234'
+	let turns = 0
+	return replayScenario(
+		async (h, p) => {
+			await h.call('workflow.applyPreset', { workId, preset: 'full_auto' })
+			const file = projectFiles.chapter(ref)
+			await p.write(file, {
+				...(await p.read(file)),
+				sceneIds: [sceneId, second],
+			})
+			await p.writeFile(
+				projectFiles.scene(ref, second),
+				'scene 门外\nsource p0001-p0001\n\nrin: 等等。 #aaaa\nrin: 别走。 #bbbb\nrin: 好吗？ #cccc\nrin: 求你。 #dddd\n',
+			)
+			const key = await start(h, {
+				...req,
+				actionKind: 'restage_chapter',
+				targets: [chapterId],
+			})
+			await h.idle()
+			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(2)
+			await h.restart()
+			await h.call('crew.resume', { workId })
+			await h.idle()
+			const result = await h.call('crew.rework.get', key)
+			expect(result, JSON.stringify(result)).toMatchObject({
+				status: 'success',
+			})
+			const requests = h.requests
+				.filter((raw) => raw.includes('# 导演（Director）'))
+				.map((raw) => JSON.stringify(JSON.parse(raw).messages.at(-1).content))
+			expect(requests).toHaveLength(4)
+			expect(requests[2]).toContain(second)
+			expect(requests[2]).not.toContain(sceneId)
+			expect(requests[3]).toContain('没有上台')
+			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(3)
+		},
+		() => ({
+			offlineTurn: (n, body) => {
+				if (!body.includes('# 导演（Director）')) return assistant(n, body)
+				turns++
+				if (turns === 2) return new Response(null, { status: 401 })
+				if (turns === 4) return textSse('门外只传来声音，不必上台。')
+				return kernelSse('art_direct', {
+					chapterId,
+					summary: '门外的呼喊只闻其声。',
+					scenes: [
+						{
+							sceneId: turns === 1 ? sceneId : second,
+							replaceScene: true,
+							directives: [],
+						},
+					],
+				})
+			},
+		}),
+	)
+})
+
+it('同一导演会话上次已交齐，本次只交一场不能沿用旧回执通过', () => {
+	const other = 'abcd1234'
+	let turns = 0
+	return replayScenario(
+		async (h, p) => {
+			await h.call('workflow.applyPreset', { workId, preset: 'full_auto' })
+			const file = projectFiles.chapter(ref)
+			await p.write(file, {
+				...(await p.read(file)),
+				sceneIds: [sceneId, other],
+			})
+			await p.writeFile(
+				projectFiles.scene(ref, other),
+				'scene 门外\nsource p0001-p0001\n\n: 门外下着雨。 #bbbb\n',
+			)
+			const input = {
+				...req,
+				actionKind: 'restage_chapter' as const,
+				targets: [chapterId],
+			}
+			const first = await start(h, input)
+			await h.idle()
+			expect((await h.call('crew.rework.get', first)).status).toBe('success')
+			const second = await start(h, { ...input, reason: '改用人物近景' })
+			const [after] = (await h.idle()).entries
+			expect(after.state).toBe('needs_attention')
+			expect((await h.call('crew.rework.get', second)).status).not.toBe(
+				'success',
+			)
+			const requests = h.requests.filter((raw) =>
+				raw.includes('# 导演（Director）'),
+			)
+			const last = JSON.stringify(
+				JSON.parse(requests.at(-1) ?? '{}').messages.at(-1).content,
+			)
+			expect(last).toContain(other)
+			expect(last).not.toContain(sceneId)
+		},
+		() => ({
+			offlineTurn: (n, raw) => {
+				if (!raw.includes('# 导演（Director）')) return assistant(n, raw)
+				turns++
+				if (turns > 2) return textSse('整章排好了。')
+				return kernelSse('art_direct', {
+					chapterId,
+					summary: '庭院转入门外的雨景。',
+					scenes: (turns === 1 ? [sceneId, other] : [sceneId]).map((id) => ({
+						sceneId: id,
+						replaceScene: true,
+						directives: [{ op: 'bg', asset: 'yard/night', atLineId: '' }],
+						newAssets: [
+							{
+								kind: 'location',
+								id: 'yard/night',
+								name: '庭院',
+								description: '夜色中的庭院',
+							},
+						],
+					})),
+				})
+			},
+		}),
+	)
+})
+
 it('重排断在半路：任务留着，继续后接着做完，会话里不露给模型的指令', () => {
 	let down = true
 	return replayScenario(
@@ -333,7 +497,22 @@ it('重排断在半路：任务留着，继续后接着做完，会话里不露�
 					? textSse('完成。')
 					: kernelSse('art_direct', {
 							chapterId,
-							scenes: [{ sceneId, replaceScene: true, directives: [] }],
+							summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
+							scenes: [
+								{
+									sceneId,
+									replaceScene: true,
+									directives: [{ op: 'bg', asset: 'yard/night', atLineId: '' }],
+									newAssets: [
+										{
+											kind: 'location',
+											id: 'yard/night',
+											name: '庭院',
+											description: '夜色中的庭院',
+										},
+									],
+								},
+							],
 						})
 			},
 		}),

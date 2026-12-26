@@ -9,7 +9,7 @@ import type { EventEnvelope } from '../../contract'
 import { resolveWorkAsset } from '../../domain/assets'
 import type { CreativeRevisions, ProjectEditor } from '../../editor'
 import { isFsError } from '../../fs-error'
-import { imageRenderer, postprocess } from '../../models'
+import { imageRenderer } from '../../models'
 import { Project } from '../../project'
 import { withUsage } from '../../usage'
 import type { CrewAppRuntime } from '../runtime'
@@ -184,14 +184,21 @@ export function createEditorSessionManager(deps: {
 			session.editor,
 			{
 				rewriteScene: async (chapterId, scene, signal, events) => {
-					const result = await crewApp.rewriteScene(workId, chapterId, {
-						sceneId: scene.sceneId,
-						sourceIds: scene.sourceIds,
-						instruction: scene.instruction,
-						signal,
-						onUsage: (turn, input, output) =>
-							events?.({ kind: 'request', turn, input, output }),
-					})
+					const result = await withUsage(
+						project,
+						workId,
+						'write',
+						() =>
+							crewApp.rewriteScene(workId, chapterId, {
+								sceneId: scene.sceneId,
+								sourceIds: scene.sourceIds,
+								instruction: scene.instruction,
+								signal,
+								onUsage: (turn, input, output) =>
+									events?.({ kind: 'request', turn, input, output }),
+							}),
+						'editor',
+					)
 					signal.throwIfAborted()
 					if (!result.validation.ok)
 						throw {
@@ -244,19 +251,27 @@ export function createEditorSessionManager(deps: {
 					if ('error' in rendered) {
 						throw rendered.error
 					}
-					const processed = await postprocess(
-						rendered.bytes,
-						{
-							mode: 'off',
-							tier: 'anime',
-							target: targetSize,
-							fit: 'cover',
-						},
-						{ signal },
-					)
-					const webp = await sharp(processed).webp({ quality: 92 }).toBuffer()
-					await project.writeFile(target.path, webp)
-					return { status: 'drawn' as const, path: target.path }
+					let saved = false
+					let decodeFailure: unknown
+					async function save(bytes: Buffer) {
+						signal.throwIfAborted()
+						let image: Buffer
+						try {
+							image = await sharp(bytes)
+								.resize({ ...targetSize, fit: 'cover' })
+								.webp({ quality: 92 })
+								.toBuffer()
+						} catch (error) {
+							decodeFailure = error
+							return
+						}
+						signal.throwIfAborted()
+						await target.save(image)
+						saved = true
+					}
+					await save(rendered.bytes)
+					for (const bytes of rendered.additionalImages ?? []) await save(bytes)
+					if (!saved) throw decodeFailure
 				},
 				redo: async (chapterId) =>
 					crewApp

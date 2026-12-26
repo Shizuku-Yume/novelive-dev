@@ -57,6 +57,7 @@ export async function pictureServer(page: Page) {
 		hold: false,
 		inspect: false,
 		requiredCG: false,
+		portraitPair: false,
 		requests: [] as string[],
 		release: () => {},
 	}
@@ -94,7 +95,13 @@ export async function pictureServer(page: Page) {
 				res.writeHead(200, { 'content-type': 'application/json' }).end(
 					JSON.stringify({
 						created: Math.floor(Date.now() / 1000),
-						data: [{ b64_json: png }],
+						data:
+							portrait && config.portraitPair
+								? [
+										{ b64_json: png },
+										{ b64_json: portraits[person++ % portraits.length] },
+									]
+								: [{ b64_json: png }],
 					}),
 				)
 				return

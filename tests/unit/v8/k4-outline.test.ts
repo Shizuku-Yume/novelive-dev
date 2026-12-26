@@ -972,6 +972,7 @@ it('81：确实交付过演出才调导演，并把新稿上的演出一并发�
 				if (last.role !== 'tool' && JSON.stringify(last).includes('art_direct'))
 					return kernelSse('art_direct', {
 						chapterId: JSON.stringify(last).includes(other) ? other : chapterId,
+						summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 						scenes: [
 							{
 								sceneId,

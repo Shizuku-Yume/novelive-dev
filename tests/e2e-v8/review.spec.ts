@@ -4,6 +4,91 @@ import { draw, picture, pictureServer } from './support/pictures'
 import { callCreator } from './support/project'
 import { onStudio } from './support/studio'
 
+test('同次返回两套候选，不把首图的监修结论套在另一张上', async () => {
+	await onStudio(test.info(), async (page, { workId }, shot) => {
+		const server = await pictureServer(page)
+		server.portraitPair = true
+		try {
+			const button = (name: string) =>
+				page.getByRole('button', { name, exact: true })
+			const stage = async (kind: string, name: string) => {
+				await expect
+					.poll(
+						async () =>
+							(
+								await callCreator(page, 'crew.items', {
+									workId,
+									status: 'open',
+								})
+							).items.map((i) => i.decisionRef?.decisionKind),
+						{ timeout: 45000 },
+					)
+					.toContain(kind)
+				await page
+					.getByRole('navigation', { name: '制作流程' })
+					.getByRole('button', { name, exact: true })
+					.click()
+			}
+			await callCreator(page, 'workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: [
+					{
+						stepId: 'first_chapter_visual',
+						role: 'painter',
+						enabled: true,
+						gate: 'manual',
+						confirmCharacters: true,
+					},
+					{
+						stepId: 'chapter_inspect',
+						role: 'art_supervisor',
+						enabled: true,
+						gate: 'auto',
+					},
+				],
+			})
+			await button('开始制作').click()
+			await stage('outline', '目录')
+			await button('确认目录').click()
+			await stage('accept_style', '画风')
+			await button('确认画风').click()
+			await stage('choose_outfit', '主要角色')
+			const visual = page.getByTestId('visual')
+			await expect(button('候选 2')).toBeVisible()
+			await button('候选 1').click()
+			await expect(visual.getByText('已通过', { exact: true })).toBeVisible()
+			await button('候选 2').click()
+			await expect(visual.getByText('待确认', { exact: true })).toBeVisible()
+			await expect(visual.getByText('已通过', { exact: true })).toHaveCount(0)
+			await shot('outfit-alternate')
+			await callCreator(page, 'crew.stop', { workId })
+			const parts = (
+				await callCreator(page, 'canvas.get', {
+					workId,
+					kind: 'visual_finalize',
+				})
+			).requiredParts
+			const choice = parts?.find((p) => p.kind === 'outfit')?.candidates[1]
+			if (!choice) throw new Error('缺少同次返回的第二张候选')
+			await button('采用造型').click()
+			await expect
+				.poll(async () => {
+					const group = await callCreator(page, 'bibleAssets.candidateGroup', {
+						workId,
+						groupId: choice.groupId,
+					})
+					return group.targets
+						.flatMap((t) => t.candidates)
+						.find((c) => c.candidateId === choice.candidateId)?.state
+				})
+				.toBe('adopted')
+		} finally {
+			await server.close()
+		}
+	})
+})
+
 test('审阅与回看：目录、插图、画风、造型', async () => {
 	test.setTimeout(420000)
 	await onStudio(

@@ -33,6 +33,7 @@ import {
 	stepFailureSummary,
 	type UsageRecorder,
 } from '../../packages/creator/src/style-library/types'
+import { listUsage } from '../../packages/creator/src/usage'
 import {
 	connection,
 	imageModel,
@@ -373,7 +374,7 @@ function stepContext(
 		vision: visionFor(scenario),
 		render: undefined,
 		progress: () => {},
-		recordUsage: { text() {}, image() {} },
+		recordUsage: () => () => {},
 		...overrides,
 	}
 }
@@ -531,14 +532,12 @@ function runnerHarness(
 		text: [] as { model: string }[],
 		image: [] as { model: string; imageCount: number }[],
 	}
-	const recordUsage: UsageRecorder = {
-		text(model) {
-			usage.text.push({ model })
-		},
-		image(model, imageCount) {
-			usage.image.push({ model, imageCount })
-		},
-	}
+	const recordUsage: UsageRecorder =
+		(kind, model) =>
+		({ imageCount }) => {
+			if (kind === 'text') usage.text.push({ model })
+			else if (imageCount) usage.image.push({ model, imageCount })
+		}
 	const deps: RunnerDeps = {
 		store,
 		imageConcurrency: async () => options.concurrency ?? 1,
@@ -555,7 +554,8 @@ function runnerHarness(
 			})
 			return async (prompt, refs, size, transparent) => {
 				const result = await handle(prompt, refs, size, transparent)
-				if ('bytes' in result) recordUsage.image(imageModel, 1)
+				if ('bytes' in result)
+					recordUsage('image', imageModel, handle)({ imageCount: 1 })
 				return result
 			}
 		},
@@ -1124,6 +1124,110 @@ test('styleLibrary.confirm succeeds without any trials and enforces 3-step + sam
 	const wire = creatorCommandError(caught)
 	expect(wire.code).toBe('invalid_state')
 	expect(wire.message).toBe('分析还没有跑完，等三步全部完成后再确认入库')
+})
+
+test('画风提示词没有回执时保留下发，再次调用只结算新请求的缓存写入', async () => {
+	const { registry, config, signal, events } = await setupCommandRegistry()
+	await config.update({
+		models: { visual: { ...connection, inheritFast: false } },
+	})
+	const style = await store.create({ name: '画风文本记账' })
+	const compose = () =>
+		registry.run(
+			'styleLibrary.composeTrialPrompt',
+			{ styleId: style.id, assetType: 'scene', mode: 'suggest' },
+			signal,
+		)
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(
+			Response.json({ error: { code: 'content_filter', message: 'blocked' } }),
+		)
+		.mockImplementationOnce(async () => {
+			const reply = kernelSse('submit_trial_prompt', { prompt: '雨中的庭院' })
+			return new Response(
+				(await reply.text()).replace(
+					'"total_tokens":27',
+					'"total_tokens":27,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":9}',
+				),
+				{ headers: reply.headers },
+			)
+		})
+	vi.stubGlobal('fetch', fetch)
+	await expect(compose()).rejects.toThrow('内容策略')
+	await expect(compose()).resolves.toMatchObject({ prompt: '雨中的庭院' })
+	expect(fetch).toHaveBeenCalledTimes(2)
+	await expect
+		.poll(() => events.filter((e) => e.event.type === 'usage.recorded').length)
+		.toBe(3)
+	const { records, totals } = await listUsage(directory)
+	expect(totals).toMatchObject({
+		requestCount: 2,
+		unreportedRequestCount: 1,
+		totalInputTokens: 20,
+		inputTokens: 8,
+		cacheReadTokens: 3,
+		cacheWriteTokens: 9,
+	})
+	expect(records.find((r) => r.usage.unreported)?.usage).toMatchObject({
+		origin: 'style',
+		kind: 'text',
+		cacheWriteTokens: null,
+	})
+})
+
+test('画风试画重试按下发逐笔记账，多图回执保留张数和 Token', async () => {
+	const { registry, config, signal, events } = await setupCommandRegistry()
+	await config.update({
+		models: {
+			image: {
+				baseUrl: connection.baseUrl,
+				apiKey: 'fixture',
+				model: imageModel,
+				retries: 1,
+			},
+		},
+	})
+	const style = await store.create({ name: '画风试画记账' })
+	const image = { b64_json: (await sampleWebp('trial-out')).toString('base64') }
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(
+			Response.json(
+				{ error: { message: 'retry' } },
+				{ status: 429, headers: { 'retry-after': '0.01' } },
+			),
+		)
+		.mockResolvedValueOnce(
+			Response.json({
+				data: [image, image],
+				usage: { input_tokens: 13, output_tokens: 27, total_tokens: 40 },
+			}),
+		)
+	vi.stubGlobal('fetch', fetch)
+	await registry.run(
+		'styleLibrary.drawTrial',
+		{ styleId: style.id, assetType: 'scene', prompt: '山间小屋' },
+		signal,
+	)
+	expect(fetch).toHaveBeenCalledTimes(2)
+	await expect
+		.poll(() => events.filter((e) => e.event.type === 'usage.recorded').length)
+		.toBe(4)
+	const { records, totals } = await listUsage(directory)
+	expect(totals).toMatchObject({
+		requestCount: 2,
+		imageCount: 2,
+		totalInputTokens: 13,
+		outputTokens: 27,
+	})
+	expect(records.find((r) => r.usage.imageCount)?.usage).toMatchObject({
+		origin: 'style',
+		kind: 'image',
+		imageCount: 2,
+		inputTokens: 13,
+		outputTokens: 27,
+	})
 })
 
 test('试画生成成功后下载失败，刷新书库和重开后只补下载', async () => {

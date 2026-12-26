@@ -11,6 +11,20 @@ export function isFsError(
 	)
 }
 
+export function isStorageError(error: unknown): error is NodeJS.ErrnoException {
+	return isFsError(
+		error,
+		'ENOSPC',
+		'EIO',
+		'EDQUOT',
+		'EACCES',
+		'EROFS',
+		'EPERM',
+		'EMFILE',
+		'ENFILE',
+	)
+}
+
 export async function existing<T>(
 	read: () => Promise<T>,
 ): Promise<T | undefined> {

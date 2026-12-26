@@ -233,6 +233,7 @@ function directFixture(
 				name: 'art_direct',
 				arguments: {
 					chapterId,
+					summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 					scenes: [{ sceneId, directives: [], newAssets: [], merges: {} }],
 				},
 			},
@@ -1450,6 +1451,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						if (chapterId === 'ch0001') {
 							return kernelSse('art_direct', {
 								chapterId,
+								summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 								scenes: [
 									{
 										sceneId,
@@ -1488,6 +1490,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 						}
 						return kernelSse('art_direct', {
 							chapterId,
+							summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 							scenes: [
 								{
 									sceneId,
@@ -3881,7 +3884,7 @@ describe('agent-crew W2 end-to-end integration suite', () => {
 				vision: visionFor('runner-full'),
 				render: undefined,
 				progress: () => {},
-				recordUsage: { text() {}, image() {} },
+				recordUsage: () => () => {},
 			}
 
 			await runClassify(stepCtx)

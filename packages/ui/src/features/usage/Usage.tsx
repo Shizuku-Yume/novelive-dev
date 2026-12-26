@@ -65,30 +65,35 @@ function midnight(day: string, after = false) {
 	return date.getTime()
 }
 type GroupBy = NonNullable<Filter['groupBy']>
-type Metric = Exclude<keyof Report['totals'], 'unreportedRequestCount'>
+type Metric = Exclude<
+	keyof Report['totals'],
+	| 'unreportedRequestCount'
+	| 'missingCacheWriteRequestCount'
+	| 'totalInputTokens'
+>
 
 function metricValue(counts: Report['totals'], metric: Metric) {
-	return metric === 'inputTokens'
-		? counts.inputTokens + counts.cacheReadTokens
-		: counts[metric]
+	return metric === 'inputTokens' ? counts.totalInputTokens : counts[metric]
 }
 
 type Point = {
 	value: number
 	requestCount: number
 	unreportedRequestCount?: number
+	missingCacheWriteRequestCount?: number
 }
 
 /** 这组请求全都没有返回 Token 数，不能当作 0。 */
-function unreported(
-	counts: Pick<Point, 'requestCount' | 'unreportedRequestCount'>,
-	metric: Metric,
-) {
+function unreported(counts: Omit<Point, 'value'>, metric: Metric) {
 	return (
 		metric !== 'requestCount' &&
 		metric !== 'imageCount' &&
-		Boolean(counts.unreportedRequestCount) &&
-		counts.unreportedRequestCount === counts.requestCount
+		counts.requestCount > 0 &&
+		(counts.unreportedRequestCount ?? 0) +
+			(metric === 'cacheWriteTokens'
+				? (counts.missingCacheWriteRequestCount ?? 0)
+				: 0) ===
+			counts.requestCount
 	)
 }
 
@@ -159,11 +164,22 @@ function Usage({ go }: { go: (path: string) => void }) {
 		chapter: t('章节'),
 		model: t('模型'),
 		role: t('职务'),
+		origin: t('来源'),
+	}
+	const origins: Record<string, string> = {
+		production: t('作品制作'),
+		chat: t('对话'),
+		bulletin: t('制片主动播报'),
+		story: t('故事互动'),
+		style: t('画风库'),
+		editor: t('手动编辑'),
+		sample: t('编剧试写'),
 	}
 	const metrics = {
 		requestCount: t('调用次数'),
 		inputTokens: t('总输入 Token'),
 		cacheReadTokens: t('其中缓存读取'),
+		cacheWriteTokens: t('其中缓存写入'),
 		outputTokens: t('输出 Token'),
 		imageCount: t('图片'),
 	}
@@ -179,7 +195,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 		unreported(counts, id) ? -1 : metricValue(counts, id)
 	const totalInput = result && metricValue(result.totals, 'inputTokens')
 	const cacheShare =
-		result && totalInput
+		result && totalInput && !result.totals.missingCacheWriteRequestCount
 			? (result.totals.cacheReadTokens / totalInput).toLocaleString(
 					i18n.language,
 					{
@@ -197,6 +213,8 @@ function Usage({ go }: { go: (path: string) => void }) {
 	const title = (id?: string | null) =>
 		works.find((w) => w.workId === id)?.title ?? t('独立请求')
 	function label(g: Group) {
+		if (groupBy === 'origin')
+			return g.groupKey ? origins[g.groupKey] : t('来源未记录')
 		if (groupBy === 'work') return title(g.groupKey)
 		if (groupBy === 'model') return g.groupKey ?? t('未指定')
 		if (groupBy === 'role') {
@@ -242,6 +260,10 @@ function Usage({ go }: { go: (path: string) => void }) {
 			const point = series.points[i]
 			point.value += metricValue(bucket, metric)
 			point.requestCount += bucket.requestCount
+			if (bucket.missingCacheWriteRequestCount)
+				point.missingCacheWriteRequestCount =
+					(point.missingCacheWriteRequestCount ?? 0) +
+					bucket.missingCacheWriteRequestCount
 			if (bucket.unreportedRequestCount)
 				point.unreportedRequestCount =
 					(point.unreportedRequestCount ?? 0) + bucket.unreportedRequestCount
@@ -336,6 +358,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 						<div className={s.controls}>
 							<KpiGrid
 								testId="usage-kpis"
+								className={s.metrics}
 								selection={{
 									label: t('图表指标'),
 									value: metric,
@@ -343,15 +366,28 @@ function Usage({ go }: { go: (path: string) => void }) {
 								}}
 								items={names.map((id) => ({
 									id,
-									label:
+									label: metrics[id],
+									value: countLabel(result.totals, id),
+									detail:
 										id === 'cacheReadTokens' && cacheShare
-											? `${metrics[id]} · ${cacheShare}`
-											: metrics[id],
-									value: unreported(result.totals, id)
-										? t('未报告')
-										: number.format(metricValue(result.totals, id)),
+											? t('占总输入 {{value}}', { value: cacheShare })
+											: id === 'inputTokens' && !unreported(result.totals, id)
+												? t('普通输入 {{value}}', {
+														value: number.format(result.totals.inputTokens),
+													})
+												: undefined,
 								}))}
 							/>
+							{result.totals.missingCacheWriteRequestCount && (
+								<StatusWord>
+									{t(
+										'有 {{count}} 次请求未记录缓存写入。总输入和缓存写入只统计已知部分。',
+										{
+											count: result.totals.missingCacheWriteRequestCount,
+										},
+									)}
+								</StatusWord>
+							)}
 							{result.totals.unreportedRequestCount && (
 								<StatusWord>
 									{t('有 {{count}} 次请求没有返回 Token 数。', {
@@ -413,11 +449,13 @@ function Usage({ go }: { go: (path: string) => void }) {
 										id,
 										label,
 										values: points.map(({ value }) => value),
-										valueLabels: result.totals.unreportedRequestCount
-											? points.map((point) =>
-													pointLabel(unreported(point, metric), point.value),
-												)
-											: undefined,
+										valueLabels:
+											result.totals.unreportedRequestCount ||
+											result.totals.missingCacheWriteRequestCount
+												? points.map((point) =>
+														pointLabel(unreported(point, metric), point.value),
+													)
+												: undefined,
 									}))}
 									kind="stacked-bar"
 									valueFormatter={number.format}

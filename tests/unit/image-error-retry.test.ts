@@ -210,9 +210,13 @@ it('continues a known image download after reopening without sending another gen
 	expect([generated, downloaded]).toEqual([1, 4])
 })
 
-it.each([429, 503])(
-	'HTTP %s: uses configured recovery only for a confirmed refusal and changes the request key',
-	async (refusal) => {
+it.each([
+	[429, false],
+	[503, false],
+	[503, true],
+] as const)(
+	'HTTP %s: retries confirmed refusal with a fresh key (unknown handler: %s)',
+	async (refusal, both) => {
 		const seen: (string | null)[] = []
 		const fetch: typeof globalThis.fetch = async (input, init) => {
 			const request = new Request(input, init)
@@ -227,7 +231,8 @@ it.each([429, 503])(
 		let refusals = 0
 		const render = imageRenderer(base, {
 			requestKey: 'refused',
-			confirmedTransientRetries: 4,
+			confirmedTransientRetries: both ? 1 : 4,
+			onUncertainRetry: both ? () => 'unknown' : undefined,
 			onRefusal: () => {
 				refusals++
 			},
@@ -242,6 +247,26 @@ it.each([429, 503])(
 		expect(refusals).toBe(1)
 	},
 )
+
+it('retries a timed out request only within the configured unknown-result budget', async () => {
+	const seen: (string | null)[] = []
+	const render = imageRenderer(base, {
+		requestKey: 'timeout',
+		confirmedTransientRetries: 1,
+		onUncertainRetry: () => 'second',
+		replay: {
+			fetch: async (input, init) => {
+				seen.push(new Request(input, init).headers.get('x-client-request-id'))
+				throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })
+			},
+		},
+	})
+	await expect(render('draw', [], size, false)).resolves.toMatchObject({
+		error: { code: 'network' },
+		doNotRegenerate: true,
+	})
+	expect(seen).toEqual(['timeout', 'second'])
+})
 
 it('resends once when the service answers without an image', async () => {
 	const seen: (string | null)[] = []

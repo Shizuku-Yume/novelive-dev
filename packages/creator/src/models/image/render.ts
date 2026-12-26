@@ -41,6 +41,10 @@ export type ModelOptions = {
 	onAccepted?: (providerRef: string) => void
 	onDispatch?: () => UsageReceipt
 	checkpointUrl?: (url: string) => Promise<void>
+	checkpointImage?: (
+		image: { url: string } | { bytes: Buffer },
+		index: number,
+	) => Promise<void>
 	resumeUrl?: string
 	confirmedTransientRetries?: number
 	onRefusal?: () => void
@@ -112,6 +116,11 @@ export function imageBatchCost(
 }
 
 class EmptyImageResponse extends Error {}
+
+function imageSource(item: { b64_json?: string; url?: string }) {
+	if (typeof item?.b64_json === 'string' && item.b64_json) return item.b64_json
+	if (typeof item?.url === 'string' && item.url) return { url: item.url }
+}
 
 export function imageRenderer(
 	config: ImageConfig,
@@ -223,7 +232,7 @@ function imageRequest(
 		target: ImageDimensions,
 		transparent: boolean,
 	): Promise<
-		| { bytes: Buffer }
+		| { bytes: Buffer; additionalImages?: Buffer[] }
 		| {
 				error: CommandError
 				referenceModerated?: true
@@ -303,7 +312,13 @@ function imageRequest(
 					message + attempt + (number ? `请求编号：${number}。` : '') + next,
 			}
 		}
-		async function downloadImage(value: string) {
+		async function downloadImage(value: string, index = 0) {
+			const result = await fetchImage(value)
+			stage = 'checkpoint'
+			await options.checkpointImage?.(result, index)
+			return result
+		}
+		async function fetchImage(value: string) {
 			stage = 'download'
 			const url = new URL(value)
 			if (url.origin === 'https://relay.invalid') {
@@ -437,9 +452,13 @@ function imageRequest(
 					providerRef = raw.headers.get('x-request-id')
 					const body = await generation
 					// 服务答复了却没给图，和断线一样补发一次。
-					if (!body?.data?.some((d) => d.b64_json || d.url || 'error' in d))
+					if (
+						!body?.data?.some(
+							(d) =>
+								imageSource(d) || (d && typeof d === 'object' && 'error' in d),
+						)
+					)
 						throw new EmptyImageResponse()
-					if (providerRef) options.onAccepted?.(providerRef)
 					break
 				} catch (error) {
 					if (replay.failure || budgetRefusal) throw error
@@ -455,6 +474,7 @@ function imageRequest(
 					}
 					signal?.throwIfAborted()
 					const uncertain =
+						!refused &&
 						dispatches > beforeDispatch &&
 						options.onUncertainRetry &&
 						// 答复了却没有图，多半再发也一样，只补一次；传到一半断了照常重发。
@@ -508,41 +528,80 @@ function imageRequest(
 				}
 			}
 			const response = await generation
-			const image = response.data?.[0] as
-				| {
-						b64_json?: string
-						url?: string
-						error?: { code: string; message: string }
-				  }
-				| undefined
-			if (seedream && image?.error && !image.b64_json && !image.url) {
-				generationSucceeded = false
-				throw new OpenAI.APIError(
-					400,
-					image.error,
-					image.error.message,
-					new Headers(),
-				)
+			const data = response.data ?? []
+			const images: (string | { url: string })[] = []
+			for (const item of data) {
+				const source = imageSource(item)
+				if (source) images.push(source)
 			}
-			const imageCount = response.data?.filter(
-				(image) => image.b64_json || image.url,
-			).length
-			if (imageCount || response.usage)
+			if (seedream && !images.length) {
+				const refusal = data.find(
+					(item) => item && typeof item === 'object' && 'error' in item,
+				) as { error: { code: string; message: string } } | undefined
+				if (refusal?.error) {
+					generationSucceeded = false
+					throw new OpenAI.APIError(
+						400,
+						refusal.error,
+						refusal.error.message,
+						new Headers(),
+					)
+				}
+			}
+			// Count the provider's returned items once, independent of local delivery.
+			if (images.length || response.usage)
 				receipt?.({
-					imageCount: imageCount || undefined,
+					imageCount: images.length || undefined,
 					inputTokens: response.usage?.input_tokens,
 					outputTokens: response.usage?.output_tokens,
 				})
-			if (image?.b64_json || image?.url) options.onImageReturned?.()
-			if (image?.b64_json) {
-				return { bytes: Buffer.from(image.b64_json, 'base64') }
+			if (providerRef) options.onAccepted?.(providerRef)
+			if (!images.length) throw new EmptyImageResponse()
+			options.onImageReturned?.()
+
+			// Freeze the whole response before a slow download. A saved URL and its
+			// downloaded bytes share a slot, never another image's checkpoint.
+			const saved: {
+				image: { url: string } | { bytes: Buffer }
+				index: number
+			}[] = []
+			let failure: unknown
+			stage = 'checkpoint'
+			for (const [index, item] of images.entries()) {
+				signal?.throwIfAborted()
+				const image =
+					typeof item === 'string'
+						? { bytes: Buffer.from(item, 'base64') }
+						: item
+				try {
+					await options.checkpointImage?.(image, index)
+					if ('url' in image && !index) await options.checkpointUrl?.(image.url)
+					saved.push({ image, index })
+				} catch (error) {
+					failure = error
+				}
 			}
-			if (image?.url) {
-				stage = 'checkpoint'
-				await options.checkpointUrl?.(image.url)
-				return await downloadImage(image.url)
+			const results: Buffer[] = []
+			for (const { image, index } of saved) {
+				signal?.throwIfAborted()
+				try {
+					if ('bytes' in image) results.push(image.bytes)
+					else results.push((await downloadImage(image.url, index)).bytes)
+				} catch (error) {
+					if (
+						error instanceof Error &&
+						error.message.startsWith('Missing strict replay cassette:')
+					)
+						throw error
+					failure = error
+				}
 			}
-			throw new EmptyImageResponse()
+			signal?.throwIfAborted()
+			if (!results.length) throw failure
+			return {
+				bytes: results[0],
+				...(results.length > 1 && { additionalImages: results.slice(1) }),
+			}
 		} catch (error) {
 			if (replay.failure) throw replay.failure
 			if (

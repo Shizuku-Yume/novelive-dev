@@ -108,6 +108,8 @@ export interface RunRoleSessionOptions {
 	sessionId: string
 	executionId?: string
 	resumeExecutionId?: string
+	/** 中断前已交齐，接续执行只需结算，不再请求模型。 */
+	completeOnResume?: boolean
 	onStarted?: () => void
 	inputRef?: InputRef
 	model: BoundTextModel
@@ -543,6 +545,7 @@ export class RoleSessionRuntime {
 		let deferPending = replayFirst !== undefined
 		if (
 			previous &&
+			!options.completeOnResume &&
 			options.prompt === undefined &&
 			((options.initialMessages === undefined &&
 				previous.interruptReason === 'aborted' &&
@@ -1130,7 +1133,7 @@ export class RoleSessionRuntime {
 					)
 					signal.throwIfAborted()
 					await agent.prompt(message)
-				} else {
+				} else if (!options.completeOnResume || agent.hasQueuedMessages()) {
 					await agent.continue()
 				}
 			}

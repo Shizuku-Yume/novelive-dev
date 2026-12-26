@@ -123,6 +123,10 @@ it.each(['same', 'rephrase', 'change_visual'] as const)(
 				const old = getAttempt(p, workId, binding.failedAttemptId)
 				assert(old.requestKey)
 				expect(images).toHaveLength(1)
+				if (mode === 'same') {
+					expect(listAssetCandidates(p, workId, assetId)).toEqual([])
+					p.database.exec('DROP TRIGGER full_on_second_candidate')
+				}
 				expect(readModelRequest(p, old.requestKey)).toMatchObject({
 					state: 'unknown',
 					resultRef: 'local-image-delivery',
@@ -192,10 +196,12 @@ it.each(['same', 'rephrase', 'change_visual'] as const)(
 								.attemptId
 				await h.idle()
 				expect(images).toHaveLength(mode === 'same' ? 1 : 2)
-				expect(resumed).toBe(mode === 'same' ? 1 : 0)
+				expect(resumed).toBe(mode === 'same' ? 3 : 0)
 				const result = getAttempt(p, workId, attemptId)
 				expect(result.status).toBe('adopted')
-				expect(listAssetCandidates(p, workId, assetId)).toHaveLength(1)
+				expect(listAssetCandidates(p, workId, assetId)).toHaveLength(
+					mode === 'same' ? 2 : 1,
+				)
 				expect(readModelRequest(p, other.requestKey)).toMatchObject({
 					state: 'unknown',
 					resultRef: 'local-image-delivery',
@@ -208,6 +214,8 @@ it.each(['same', 'rephrase', 'change_visual'] as const)(
 					})
 					expect(await p.exists(checkpoint + '.bytes')).toBe(false)
 					expect(await p.exists(checkpoint + '.url')).toBe(false)
+					expect(await p.exists(checkpoint + '.1.url')).toBe(false)
+					expect(await p.exists(checkpoint + '.2.bytes')).toBe(false)
 				} else {
 					expect(result.requestKey).not.toBe(old.requestKey)
 					expect(readModelRequest(p, old.requestKey)?.state).toBe('unknown')
@@ -225,7 +233,7 @@ it.each(['same', 'rephrase', 'change_visual'] as const)(
 							resumed++
 							expect(req.onAccepted).toBeUndefined()
 							expect(req.onRefusal).toBeUndefined()
-							assert('bytes' in req.resumeImage)
+							if ('url' in req.resumeImage) throw new Error('Expired download')
 							return { bytes: req.resumeImage.bytes }
 						},
 						async renderImage(req) {
@@ -233,6 +241,21 @@ it.each(['same', 'rephrase', 'change_visual'] as const)(
 							if (images.length === 1) {
 								req.onAccepted('recorded-image')
 								await req.checkpoint?.({ bytes: result.bytes })
+								await req.checkpoint?.(
+									{ url: 'https://offline.invalid/expired' },
+									1,
+								)
+								const sibling = await sharp(result.bytes)
+									.negate()
+									.png()
+									.toBuffer()
+								await req.checkpoint?.({ bytes: sibling }, 2)
+								if (mode === 'same') {
+									p.database.exec(`CREATE TRIGGER full_on_second_candidate BEFORE INSERT ON asset_candidate
+										WHEN EXISTS (SELECT 1 FROM asset_candidate WHERE asset_id=NEW.asset_id)
+										BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+									return { ...result, additionalImages: [sibling] }
+								}
 								throw new Error(
 									'Local conversion was interrupted after the provider response.',
 								)

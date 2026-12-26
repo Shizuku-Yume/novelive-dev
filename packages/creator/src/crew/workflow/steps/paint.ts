@@ -260,14 +260,12 @@ export async function defaultPaintAsset(
 			workId,
 			input.task.assetId,
 		)
-		const createdVersion = [...latestVersions]
-			.reverse()
-			.find(
-				(v) =>
-					v.state === 'pending' &&
-					v.sessionId === input.painterSession.sessionId &&
-					!existingVersionsBefore.has(v.candidateId),
-			)
+		const createdVersion = latestVersions.find(
+			(v) =>
+				v.state === 'pending' &&
+				v.sessionId === input.painterSession.sessionId &&
+				!existingVersionsBefore.has(v.candidateId),
+		)
 		if (createdVersion) {
 			return {
 				ok: true,

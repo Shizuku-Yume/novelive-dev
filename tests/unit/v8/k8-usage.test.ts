@@ -2,12 +2,12 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { assert, expect, it } from 'vitest'
-import { textSse } from '../../fixtures/kernel-sse'
+import { kernelRequest, kernelSse, textSse } from '../../fixtures/kernel-sse'
 import { assistant, chapterId, pending, workId } from '../../fixtures/v8-k6'
 import { workB } from '../../fixtures/work-packages/series'
 import { draft, recorded, writerReply } from '../../fixtures/writer-runtime'
 
-it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录缓存读取，时间边界与汇总使用同一批事实', () =>
+it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、分列缓存读写，时间边界与汇总使用同一批事实', () =>
 	recorded(
 		async ({ configure, start, call, project, requests, dataDir, mode }) => {
 			await configure()
@@ -23,6 +23,8 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 				inputTokens: 8,
 				outputTokens: 7,
 				cacheReadTokens: 3,
+				cacheWriteTokens: 9,
+				totalInputTokens: 20,
 				imageCount: 0,
 			})
 			const rows = raw.records.map((r) => r.usage)
@@ -63,7 +65,7 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 				expect.arrayContaining(['request_key', 'task_id', 'chapter_id']),
 			)
 			expect(JSON.stringify([raw, columns])).not.toMatch(
-				/price|cost|billing|cache.?write|金额|计价/iu,
+				/price|cost|billing|金额|计价/iu,
 			)
 			expect(
 				db
@@ -86,6 +88,7 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 				workId,
 				connection: settled.connection ?? '',
 				inputTokens: 8000,
+				cacheWriteTokens: 9000,
 			})
 			expect((await call('usage.workSpend', { workId })).totals).toEqual(
 				raw.totals,
@@ -99,7 +102,13 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 			update.run(since, writer[0].requestKey)
 			update.run(until - 1, writer[1].requestKey)
 			update.run(until, archivist.requestKey)
-			for (const groupBy of ['work', 'model', 'chapter', 'role'] as const) {
+			for (const groupBy of [
+				'work',
+				'model',
+				'chapter',
+				'role',
+				'origin',
+			] as const) {
 				const filter = {
 					workId,
 					since,
@@ -114,6 +123,8 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 					inputTokens: 8,
 					outputTokens: 7,
 					cacheReadTokens: 3,
+					cacheWriteTokens: 9,
+					totalInputTokens: 20,
 					imageCount: 0,
 				})
 				const groupKey = {
@@ -121,6 +132,7 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 					model: 'offline-text',
 					chapter: chapterId,
 					role: 'writer',
+					origin: 'production',
 				}[groupBy]
 				expect(list.groups).toMatchObject([{ groupKey, ...list.totals }])
 				expect(list.buckets).toMatchObject([
@@ -181,6 +193,8 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 				inputTokens: 0,
 				outputTokens: 0,
 				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				totalInputTokens: 0,
 				imageCount: 0,
 			})
 			expect((await call('usage.list', { model: 'absent' })).records).toEqual(
@@ -209,6 +223,37 @@ it('C38 S44 R:621 · 核对所有实际文本下发、跨章单列、只记录�
 		},
 	))
 
+it('C38 · 制作中的只读子助手跟随发起任务，不算作独立对话', () =>
+	recorded(
+		async ({ configure, start, call }) => {
+			await configure()
+			expect(await start()).toMatchObject({ state: 'done' })
+			const { records } = await call('usage.list', { workId })
+			const child = records.find(({ usage }) =>
+				usage.sessionId?.startsWith('child:'),
+			)?.usage
+			assert(child)
+			expect(child).toMatchObject({ origin: 'production', chapterId })
+			expect(
+				records.some(
+					({ usage }) =>
+						usage.sessionId !== child.sessionId &&
+						usage.taskId === child.taskId &&
+						usage.origin === 'production',
+				),
+			).toBe(true)
+		},
+		(r) => {
+			const { text, toolResults } = kernelRequest(r.body)
+			if (text.includes('Writer notes') && !toolResults)
+				return kernelSse('crew_delegate', {
+					tasks: [{ task: '查对地点', summary: '核对场景原文' }],
+				})
+			if (text.includes('只读子助手')) return textSse('石桥出处 p0001')
+			return writerReply(r)
+		},
+	))
+
 it('C38 · 原画模型发送与收到张数分开，真实工具产生的图片请求属于同一章制作任务', () =>
 	recorded(
 		async ({ configure, start, call, project, requests }) => {
@@ -230,6 +275,7 @@ it('C38 · 原画模型发送与收到张数分开，真实工具产生的图片
 				chapterId,
 				role: 'painter',
 				model: 'offline-image',
+				origin: 'production',
 				imageCount: 1,
 				inputTokens: 18,
 				outputTokens: 31,
@@ -318,7 +364,10 @@ it('真实鉴权失败下发仍计一次，显式重试生成新请求；已交�
 			expect(new Set(rows.records.map((r) => r.id)).size).toBe(2)
 			expect(
 				rows.records.every(
-					(r) => r.usage.taskId === entry.entryId && r.usage.chapterId === null,
+					(r) =>
+						r.usage.origin === 'chat' &&
+						r.usage.taskId === entry.entryId &&
+						r.usage.chapterId === null,
 				),
 			).toBe(true)
 			expect(requests).toHaveLength(2)

@@ -64,7 +64,11 @@ export type RegisterPainterCandidateInput = AssetTarget & {
 	baseRef?: ContentRef | null
 	promptSummary?: string
 	inspectionSummary?: string
-	onRecord?: (candidate: AssetCandidate) => void
+	additionalImages?: readonly Uint8Array[]
+	onRecord?: (
+		candidate: AssetCandidate,
+		siblings: readonly AssetCandidate[],
+	) => void
 } & (
 		| { imageData: Uint8Array; filePath?: never }
 		| { filePath: string; imageData?: never }
@@ -283,6 +287,15 @@ export async function registerPainterCandidate(
 				files.set(candidatePath, await project.readFile(filePath))
 				filePath = candidatePath
 			}
+			// All file intents and candidates share one transaction with the request receipt.
+			const alternatives: { candidateId: string; filePath: string }[] = []
+			for (const bytes of input.additionalImages ?? []) {
+				input.signal?.throwIfAborted()
+				const id = randomUUID()
+				const path = `volumes/${input.volumeId}/works/${input.workId}/candidates/${id}.webp`
+				files.set(path, (await convertToStandardWebp(bytes)).buffer)
+				alternatives.push({ candidateId: id, filePath: path })
+			}
 			const baseRef =
 				input.baseRef === undefined
 					? await captureBaseContent(project, input.workId, input.baseAssetId)
@@ -359,7 +372,17 @@ export async function registerPainterCandidate(
 						createdAt: Date.now(),
 					}
 					insertAssetCandidate(project, candidate)
-					input.onRecord?.(candidate)
+					const siblings = alternatives.map((file) => {
+						const sibling = { ...candidate, ...file, inspectionSummary: null }
+						insertAssetCandidate(project, sibling)
+						project.database
+							.prepare(
+								'INSERT INTO asset_candidate_sibling(candidate_id,primary_id) VALUES (?,?)',
+							)
+							.run(sibling.candidateId, candidateId)
+						return sibling
+					})
+					input.onRecord?.(candidate, siblings)
 					return { asset, candidate }
 				},
 			})

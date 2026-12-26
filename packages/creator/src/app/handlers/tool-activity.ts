@@ -641,6 +641,8 @@ export const toolActivities = {
 		(
 			d: {
 				chapterId: string
+				summary?: string
+				errorMessage?: string
 				sceneId: string
 				directivesApplied: number
 				sceneUpdated: boolean
@@ -649,6 +651,7 @@ export const toolActivities = {
 					sceneId: string
 					directivesApplied: number
 					sceneUpdated: boolean
+					errorMessage?: string
 				}[]
 				plannedAssetIds: string[]
 				mergedExpressions: Record<string, string>
@@ -658,12 +661,14 @@ export const toolActivities = {
 			layout: 'changes',
 			title: `编排分镜 · ${c.chapter(d.chapterId)}`,
 			rows: [
+				...(d.summary ? [row('演出重点', d.summary)] : []),
 				...(d.scenes ?? [d]).map((s) =>
 					row(
 						sceneDisplayLabel(s.sceneId),
-						s.sceneUpdated
-							? `已应用 ${s.directivesApplied} 条调度`
-							: '场景未变化',
+						s.errorMessage ??
+							(s.sceneUpdated
+								? `已应用 ${s.directivesApplied} 条调度`
+								: '场景未变化'),
 					),
 				),
 				...d.plannedAssetIds.map((id) => row('待绘制', c.asset(id))),

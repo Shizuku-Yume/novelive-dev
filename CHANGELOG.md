@@ -8,8 +8,16 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
+#### Changed
+
+- The usage page groups requests by source, including production, conversations, producer updates and interactive stories. Opening a project upgrades its usage records. Back it up first if you need to keep using an older version of Novelive.
+- Chapter readers receive the source text with their assignment and can look up more when needed.
+- The director submits staging notes with the scene and only needs to finish missing scenes after a partial delivery.
+
 #### Fixed
 
+- Total input tokens and the cache read percentage now include cache writes reported on new requests.
+- Fixed a problem where only the first image was kept when the image service returned several options for the same asset.
 - When one model ran out of quota, production showed as running but did nothing for hours, even after switching models. It now stops right away, shows when the quota comes back, and continues as soon as you switch to another model.
 - When a provider dropped the connection partway through a long reply, production stopped with "unknown error". It now reconnects and carries on by itself.
 - Error messages now say what went wrong, including the provider's own words, instead of asking you to "check the delivery status".
@@ -22,8 +30,16 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### 简体中文
 
+#### 改进
+
+- 用量页可以按来源查看请求，区分制作、对话、制片通报和进入故事等活动。打开工程时会升级用量记录，如需继续使用旧版，请先备份工程。
+- 资料员派出的核读助手接到任务时就能看到章节原文，需要时仍可继续查阅。
+- 导演随演出一起交付说明，部分场次未完成时只需补齐缺少的场次。
+
 #### 修复
 
+- 修复总输入 Token 和缓存读取占比漏算新报告的缓存写入量的问题。
+- 修复图片服务为同一素材返回多张候选图时只保留第一张的问题。
 - 修复一个模型额度用完后，制作一直显示进行中却几小时没有动静、换了模型也没用的问题。现在会立刻停下并写明额度几点恢复，换一个模型就能接着做。
 - 修复供应商中途断开长回复时，制作直接停在「未知错误」的问题。现在会自动重连接着做。
 - 报错会写明到底出了什么事，并附上供应商的原话，不再让你去「核对交付状态」。

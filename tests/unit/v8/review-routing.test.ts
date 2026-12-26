@@ -86,6 +86,7 @@ function directorReply(r: Recording) {
 	if (!id) return textSse('夜景已补齐。')
 	return kernelSse('art_direct', {
 		chapterId,
+		summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 		scenes: [
 			{
 				sceneId: id,

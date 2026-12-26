@@ -2065,6 +2065,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 			const badIdDirect = await directorBox.exec('art_direct', 'ad_bad', {
 				chapterId: CHAPTER_1,
+				summary: '星港以晨雾开场，突出林晚出发时的表情。',
 				scenes: [
 					{
 						sceneId: '00000001',
@@ -2084,6 +2085,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 			const directRes = await directorBox.exec('art_direct', 'ad1', {
 				chapterId: CHAPTER_1,
+				summary: '星港以晨雾开场，突出林晚出发时的表情。',
 				scenes: [
 					{
 						sceneId: '00000001',
@@ -2182,6 +2184,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 
 			const moved = await directorBox.exec('art_direct', 'ad_move', {
 				chapterId: CHAPTER_1,
+				summary: '星港以晨雾开场，突出林晚出发时的表情。',
 				scenes: [
 					{
 						sceneId: '00000001',
@@ -2219,6 +2222,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			const original = await readFile(join(project.root, artScene), 'utf8')
 			const invalidHide = await directorBox.exec('art_direct', 'ad_hide', {
 				chapterId: CHAPTER_1,
+				summary: '星港以晨雾开场，突出林晚出发时的表情。',
 				scenes: [
 					{
 						sceneId: '00000001',
@@ -2241,6 +2245,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			)
 			const replaceRes = await directorBox.exec('art_direct', 'ad_replace', {
 				chapterId: CHAPTER_1,
+				summary: '星港以晨雾开场，突出林晚出发时的表情。',
 				scenes: [
 					{
 						sceneId: '00000001',
@@ -2309,6 +2314,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			// replaceScene + directives: [] 应能真正清空舞台调度。
 			const clearRes = await directorBox.exec('art_direct', 'ad_clear', {
 				chapterId: CHAPTER_1,
+				summary: '星港以晨雾开场，突出林晚出发时的表情。',
 				scenes: [{ sceneId: '00000001', replaceScene: true, directives: [] }],
 			})
 			expect(clearRes.isError).toBeFalsy()
@@ -2328,6 +2334,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				(
 					await writerBox.exec('art_direct', 'ad_deny', {
 						chapterId: CHAPTER_1,
+						summary: '星港以晨雾开场，突出林晚出发时的表情。',
 						scenes: [{ sceneId: '00000001', directives: [] }],
 					})
 				).isError,
@@ -3527,6 +3534,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				text_replace: { find: '凛', replace: '铃' },
 				art_direct: {
 					chapterId: CHAPTER_1,
+					summary: '星港以晨雾开场，突出林晚出发时的表情。',
 					scenes: [{ sceneId: '00000001', directives: [] }],
 				},
 				art_paint: {
@@ -3749,6 +3757,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				},
 				art_direct: {
 					chapterId: CHAPTER_1,
+					summary: '星港以晨雾开场，突出林晚出发时的表情。',
 					scenes: [
 						{
 							sceneId: '00000001',

@@ -19,6 +19,7 @@ import {
 	writePreferences,
 } from '../../domain/settings'
 import { SourceIndex } from '../../domain/source'
+import { isStorageError } from '../../fs-error'
 import {
 	buildTextModel,
 	catalogCapabilities,
@@ -361,9 +362,7 @@ export function createCrewToolContextFactory(deps: {
 							requestKey = onUncertainRetry(message)
 							return requestKey
 						}),
-					checkpointUrl:
-						req.checkpoint &&
-						((url) => req.checkpoint?.({ url }) ?? Promise.resolve()),
+					checkpointImage: req.checkpoint,
 					resumeUrl:
 						req.resumeImage && 'url' in req.resumeImage
 							? req.resumeImage.url
@@ -456,12 +455,8 @@ export function createCrewToolContextFactory(deps: {
 					})
 				}
 
-				let stage = '保存本地绘图结果'
-				try {
-					req.signal?.throwIfAborted()
-					await req.checkpoint?.({ bytes: rendered.bytes })
-					stage = '处理本地绘图结果'
-					let workingBytes = rendered.bytes
+				const processImage = async (input: Buffer) => {
+					let workingBytes = input
 					if (req.transparent && !(await hasTransparency(workingBytes))) {
 						try {
 							workingBytes = await removeBackground(workingBytes, req.signal)
@@ -492,24 +487,38 @@ export function createCrewToolContextFactory(deps: {
 						{ signal: req.signal },
 					)
 					req.signal?.throwIfAborted()
-					const webp = await sharp(processed).webp({ quality: 92 }).toBuffer()
-					return {
-						bytes: webp,
-						mimeType: 'image/webp',
+					return sharp(processed).webp({ quality: 92 }).toBuffer()
+				}
+				const images: Buffer[] = []
+				let failure: unknown
+				for (const image of [
+					rendered.bytes,
+					...(rendered.additionalImages ?? []),
+				]) {
+					req.signal?.throwIfAborted()
+					try {
+						images.push(await processImage(image))
+					} catch (error) {
+						if (req.signal?.aborted || isStorageError(error)) throw error
+						failure = error
 					}
-				} catch (error) {
-					if (req.signal?.aborted) throw error
+				}
+				if (!images.length)
 					throw new AgentRuntimeError(
 						{
 							code: 'network_error',
 							title: '图片请求未完成交付',
-							message: `图片已返回，但${stage}失败。`,
+							message: '图片已返回，但处理本地绘图结果失败。',
 							suggestion: '请继续处理已有结果，不要重新绘制。',
 							actions: ['none'],
 							retryable: false,
 						},
-						error,
+						failure,
 					)
+				return {
+					bytes: images[0],
+					...(images.length > 1 && { additionalImages: images.slice(1) }),
+					mimeType: 'image/webp',
 				}
 			},
 		} satisfies ArtImageEngine

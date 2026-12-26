@@ -14,6 +14,7 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 		const { bible } = await callCreator(page, 'bibleAssets.list', { workId })
 		const alice = bible.character[0].name
 		const turns: string[] = []
+		const textRequests: string[] = []
 		const replies = [
 			`${alice}：「你是谁？」\n#时地 夜 · 码头\n#记 ${alice}见到了我\n#可以 我叫小林|（后退一步）|你又是谁`,
 			`${alice}：「小林，跟我来。」\n#得 提灯：她递给我的\n#可以 好|不去|（点头）`,
@@ -22,6 +23,8 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 		]
 		const server = createServer(async (req, res) => {
 			const body = (await buffer(req)).toString()
+			if (req.url?.includes('/chat/completions'))
+				textRequests.push(String(req.headers['idempotency-key']))
 			if (req.url?.includes('/images/')) {
 				const figure = `<svg width="320" height="480"><rect x="90" y="60" width="140" height="420" fill="#753"/></svg>`
 				const image = body.includes('transparent background')
@@ -131,6 +134,18 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			const { runs } = await callCreator(page, 'story.runs', { workId })
 			expect(runs).toHaveLength(2)
 			expect(turns).toHaveLength(3)
+			const storyRequests = (
+				await callCreator(page, 'usage.list', { workId })
+			).records
+				.map((r) => r.usage)
+				.filter((r) => r.origin === 'story')
+			expect(storyRequests.filter((r) => r.kind === 'image')).toHaveLength(3)
+			expect(
+				storyRequests
+					.filter((r) => r.kind === 'text')
+					.map((r) => r.requestKey)
+					.sort(),
+			).toEqual(textRequests.toSorted())
 
 			const { volumeId } = await callCreator(page, 'workflow.get', { workId })
 			const { book } = await installV8Work(
@@ -166,6 +181,13 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 					})
 				).runs,
 			).toHaveLength(1)
+			const all = (await callCreator(page, 'usage.list', { workId })).records
+			expect(
+				all
+					.filter((r) => r.usage.origin === 'story' && r.usage.kind === 'text')
+					.map((r) => r.id)
+					.sort(),
+			).toEqual(textRequests.toSorted())
 		} finally {
 			server.close()
 		}

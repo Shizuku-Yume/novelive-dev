@@ -24,6 +24,7 @@ import {
 	latestGates,
 	offerResult,
 	outfitOwner,
+	outfitPrimaryIds,
 	type ReviewResult,
 	retireStartedProposals,
 	supersedeGate,
@@ -74,7 +75,7 @@ function resultForVisual(
 			.all(asset.workId)
 			.map((r) => r.group_id),
 	)
-	const candidates = listAssetCandidates(
+	const currentCandidates = listAssetCandidates(
 		project,
 		asset.workId,
 		asset.assetId,
@@ -82,10 +83,25 @@ function resultForVisual(
 		(c) =>
 			c.state === 'pending' &&
 			c.targetRevision === asset.revision &&
-			(!inspect || Boolean(c.inspectionSummary) || asked.has(c.groupId)) &&
 			(style || c.styleRef?.contentId === styleRef?.contentId),
 	)
-	const flagged = candidates.length > 0 && candidates.every(isFlagged)
+	const reviewed = new Set(
+		currentCandidates
+			.filter((c) => c.inspectionSummary)
+			.map((c) => c.candidateId),
+	)
+	const siblings =
+		inspect && currentCandidates.length > 1
+			? outfitPrimaryIds(project, asset.workId, asset.assetId)
+			: undefined
+	const candidates = currentCandidates.filter((c) => {
+		if (!inspect || c.inspectionSummary || asked.has(c.groupId)) return true
+		const primary = siblings?.get(c.candidateId)
+		return primary && reviewed.has(primary)
+	})
+	const flagged =
+		reviewed.size > 0 &&
+		candidates.every((c) => !c.inspectionSummary || isFlagged(c))
 	const current = asset.currentContent
 	const captured = asset.metadata.styleRef as ContentRef | undefined
 	const manual = style ? policy.style : policy.characters
@@ -107,7 +123,7 @@ function resultForVisual(
 			? '主视觉与画风'
 			: workAssetLabel(project, asset.workId, `${characterId}/${outfitId}`),
 		summary: flagged
-			? '监修对这些候选仍有意见，已附在图旁。可以直接选用一张，也可以退回重画。'
+			? '监修意见已附在对应的候选图旁。可以直接选用一张，也可以退回重画。'
 			: style
 				? '画师已交付画风样张，请核对并确认本作画风。'
 				: '画师已交付本造型的立绘，请选择定稿。',

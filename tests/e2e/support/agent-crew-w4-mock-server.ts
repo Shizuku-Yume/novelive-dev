@@ -728,6 +728,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 								name: 'art_direct',
 								args: {
 									chapterId,
+									summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 									scenes: [
 										{
 											sceneId,
@@ -781,6 +782,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 							name: 'art_direct',
 							args: {
 								chapterId,
+								summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 								scenes: [
 									{
 										sceneId,

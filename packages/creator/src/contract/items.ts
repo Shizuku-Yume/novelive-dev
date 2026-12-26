@@ -79,6 +79,7 @@ export const gatePartSchema = obj({
 			groupId: nonEmptyId,
 			assetId: nonEmptyId,
 			cachePath: opt(str()),
+			inspection: opt(oneOf(['pending', 'passed', 'failed'])),
 			note: opt(str()),
 		}),
 	),

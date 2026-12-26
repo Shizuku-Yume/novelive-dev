@@ -935,6 +935,38 @@ test('each dispatch reserves again, failed attempts stay reserved, and terminal 
 	).toEqual([{ actual_tokens: 50 }, { actual_tokens: null }])
 })
 
+test.each([
+	{
+		input_tokens: 8,
+		cache_creation_input_tokens: 9,
+		cache_read_input_tokens: 3,
+		output_tokens: 7,
+	},
+	{
+		prompt_tokens: 20,
+		prompt_tokens_details: { cached_tokens: 3, cache_write_tokens: 9 },
+		completion_tokens: 7,
+	},
+])(
+	'budget counts cache traffic once when the provider omits total_tokens: %j',
+	async (usage) => {
+		using database = new DatabaseSync(':memory:')
+		await projectSpend(database, caps(2000, 0))(
+			new Request('https://example.invalid/v1/chat/completions', {
+				method: 'POST',
+				body: JSON.stringify({
+					max_tokens: 300,
+					messages: [{ role: 'user', content: 'hi' }],
+				}),
+			}),
+			async () => Response.json({ usage }),
+		)
+		expect(
+			database.prepare('SELECT actual_tokens FROM spend_reservation').get(),
+		).toEqual({ actual_tokens: 27 })
+	},
+)
+
 test('a corrupt SSE data line is skipped: the stream continues and no usage is recorded for it', async () => {
 	// Usage observation is a side-channel over the response bytes; a non-JSON
 	// data line carries no usage sample and must not kill the stream the

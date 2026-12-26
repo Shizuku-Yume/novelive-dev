@@ -851,6 +851,7 @@ describe('Task 48 real-run contract fixes', () => {
 
 		const res = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
+			summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 			scenes: [
 				{
 					sceneId: SCENE_ID,
@@ -931,6 +932,7 @@ describe('Task 48 real-run contract fixes', () => {
 		const director = makeTools(project, 'director', session.sessionId)
 		const planned = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
+			summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 			scenes: [
 				{
 					sceneId: SCENE_ID,
@@ -1409,6 +1411,7 @@ describe('Task 48 real-run contract fixes', () => {
 		// 2. Valid auto-assigned #xxxx anchor succeeds in art_direct
 		const goodDirect = await director.exec('art_direct', {
 			chapterId: CHAPTER_ID,
+			summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 			scenes: [
 				{
 					sceneId,
@@ -1507,79 +1510,121 @@ describe('71 首章主要角色造型', () => {
 		)
 	})
 
-	it('监修退满次数后，造型仍能带着意见交给创作者选定', async () => {
-		await replayScenario(
-			async (h, p) => {
-				await plan(h, p, { paint: false, inspect: true })
-				await h.call('workflow.update', {
-					workId,
-					scopeKind: 'work',
-					steps: [
-						...noChapterModel,
-						{
-							stepId: 'outline',
-							role: 'archivist',
-							enabled: true,
-							gate: 'auto',
-						},
-						{
-							stepId: 'first_chapter_visual',
-							role: 'painter',
-							enabled: true,
-							gate: 'auto',
-							maxRetries: 1,
-							confirmCharacters: true,
-						},
-					],
-				})
-				await p.write(projectFiles.character({ level: 'series' }, 'bo'), {
-					formatVersion,
-					entries: [bo],
-				})
-				await start(h)
-				const item = await h.item()
-				const view = await h.call('canvas.get', { workId, itemId: item.itemId })
-				const part = view.requiredParts?.find((p) => p.partId === item.partId)
-				expect(part).toMatchObject({ status: 'ready', inspection: 'failed' })
-				expect(part?.candidates).toHaveLength(2)
-				const pick = part?.candidates[0]
-				assert(pick && item.decisionRef)
-				expect(pick.note).toContain('发色偏浅')
-				await h.call(
-					'session.proposal.resolve',
-					bindDecision(item.decisionRef, {
-						assetId: pick.assetId,
-						candidateId: pick.candidateId,
-						styleRef: part?.styleRef,
-					}),
-				)
-				await h.idle()
-				expect(
-					listAssetCandidates(p, workId, pick.assetId).map((c) => c.state),
-				).toEqual(['adopted', 'rejected'])
-			},
-			(p, _, mode) => ({
-				imageEngine: artTransport(p, mode, () => 'draw', undefined, true)
-					.imageEngine,
-				offlineTurn(n, raw) {
-					const check = JSON.stringify(JSON.parse(raw).messages.at(-1)).match(
-						/验收资产「([^」]+)」的候选版本「([^」]+)」/,
+	it.each([false, true])(
+		'造型同次多图：只验收首图，创作者仍能选用同次未验收候选（监修退满：%s）',
+		async (reject) => {
+			await replayScenario(
+				async (h, p) => {
+					await plan(h, p, { paint: false, inspect: true })
+					await h.call('workflow.update', {
+						workId,
+						scopeKind: 'work',
+						steps: [
+							...noChapterModel,
+							{
+								stepId: 'outline',
+								role: 'archivist',
+								enabled: true,
+								gate: 'auto',
+							},
+							{
+								stepId: 'first_chapter_visual',
+								role: 'painter',
+								enabled: true,
+								gate: 'auto',
+								maxRetries: 1,
+								confirmCharacters: true,
+							},
+						],
+					})
+					await p.write(projectFiles.character({ level: 'series' }, 'bo'), {
+						formatVersion,
+						entries: [bo],
+					})
+					await start(h)
+					const item = await h.item()
+					const view = await h.call('canvas.get', {
+						workId,
+						itemId: item.itemId,
+					})
+					const part = view.requiredParts?.find((p) => p.partId === item.partId)
+					const inspection = reject ? 'failed' : 'passed'
+					expect(part).toMatchObject({ status: 'ready', inspection })
+					expect(part?.candidates).toHaveLength(reject ? 4 : 2)
+					const pick = part?.candidates.at(-1)
+					const primary = part?.candidates.at(-2)
+					assert(pick && primary && item.decisionRef)
+					expect(primary.inspection).toBe(inspection)
+					if (reject) expect(primary.note).toContain('发色偏浅')
+					expect(pick.inspection).toBe('pending')
+					expect(pick.note).toBeUndefined()
+					expect(pick.cachePath).toBeTruthy()
+					await h.call(
+						'session.proposal.resolve',
+						bindDecision(item.decisionRef, {
+							assetId: pick.assetId,
+							candidateId: pick.candidateId,
+							styleRef: part?.styleRef,
+						}),
 					)
-					return check
-						? kernelSse('art_inspect', {
-								assetId: check[1],
-								versionId: check[2],
-								verdict: 'reject',
-								scores: { ...PASS_SCORES, anchors: 0.3 },
-								styleItems: PASS_STYLE_ITEMS,
-								failedChecks: ['anchors'],
-								feedback: '发色偏浅，请加深。',
-							})
-						: offlineOutfitTurn(n, raw)
+					await h.idle()
+					const candidates = listAssetCandidates(p, workId, pick.assetId)
+					expect(candidates.filter((c) => c.state === 'adopted')).toMatchObject(
+						[{ candidateId: pick.candidateId, inspectionSummary: null }],
+					)
+					expect(
+						p.database
+							.prepare(
+								"SELECT candidate_id FROM asset_attempt WHERE asset_id=? AND status='adopted'",
+							)
+							.all(pick.assetId),
+					).toEqual([{ candidate_id: primary.candidateId }])
 				},
-			}),
-		)
-	})
+				(p, _, mode) => {
+					const { imageEngine } = artTransport(
+						p,
+						mode,
+						() => 'draw',
+						undefined,
+						true,
+					)
+					return {
+						imageEngine: {
+							...imageEngine,
+							async renderImage(req) {
+								const result = await imageEngine.renderImage(req)
+								return {
+									...result,
+									additionalImages: [
+										await sharp(result.bytes)
+											.negate({ alpha: false })
+											.png()
+											.toBuffer(),
+									],
+								}
+							},
+						},
+						offlineTurn(n, raw) {
+							const check = JSON.stringify(
+								JSON.parse(raw).messages.at(-1),
+							).match(/验收资产「([^」]+)」的候选版本「([^」]+)」/)
+							return reject && check
+								? kernelSse('art_inspect', {
+										assetId: check[1],
+										versionId: check[2],
+										verdict: 'reject',
+										scores: { ...PASS_SCORES, anchors: 0.3 },
+										styleItems: PASS_STYLE_ITEMS,
+										failedChecks: ['anchors'],
+										feedback: '发色偏浅，请加深。',
+									})
+								: offlineOutfitTurn(n, raw)
+						},
+					}
+				},
+			)
+		},
+	)
 
 	it.each([
 		{ scenario: '技术检查退过的图不送监修，自动重画一张', always: false },

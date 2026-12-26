@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import type { UsageOrigin } from '../contract/usage'
 import { productionOwnerJoin } from '../domain/execution'
 import {
 	type CrewRole,
@@ -7,11 +8,13 @@ import {
 	type RecordUsageInput,
 	UsageStore,
 } from '../domain/project'
+
 import {
 	type UsagePhase,
 	type UsageReceipt,
 	type UsageScope,
 	usageConnections,
+	usageContext,
 } from '../infra/usage'
 
 const PHASE_TO_ROLE: Record<string, CrewRole> = {
@@ -43,7 +46,7 @@ export function beginCrewUsage(
 	input: RecordUsageInput,
 ) {
 	const owner = project.database
-		.prepare(`SELECT coalesce(owner.task_id,e.task_id) AS task_id,
+		.prepare(`SELECT owner.execution_id AS production_id, coalesce(owner.task_id,e.task_id) AS task_id,
 		coalesce(json_extract(e.input_ref,'$.chapterId'),json_extract(owner.input_ref,'$.chapterId')) AS chapter_id
 		FROM model_request r JOIN task_execution e ON e.execution_id=r.execution_id
 		${productionOwnerJoin} WHERE r.request_key=? AND e.work_id=?`)
@@ -51,6 +54,9 @@ export function beginCrewUsage(
 	if (!owner) throw new Error('模型请求未关联到当前作品的执行。')
 	return begin(project.store, {
 		...input,
+		origin: owner.production_id
+			? 'production'
+			: (usageContext.getStore()?.origin ?? 'chat'),
 		taskId: String(owner.task_id),
 		chapterId: owner.chapter_id === null ? null : String(owner.chapter_id),
 	})
@@ -61,6 +67,7 @@ export function scopedUsage(
 	workId: string,
 	taskId: string,
 	phase: UsagePhase,
+	origin: UsageOrigin,
 ): UsageScope {
 	const store = new UsageStore(database)
 	function identity(
@@ -68,9 +75,11 @@ export function scopedUsage(
 		model: string,
 		kind: RecordUsageInput['kind'],
 		source?: object,
+		requestKey: string = randomUUID(),
 	): RecordUsageInput {
 		return {
-			requestKey: randomUUID(),
+			requestKey,
+			origin,
 			taskId,
 			workId,
 			kind,
@@ -82,8 +91,12 @@ export function scopedUsage(
 
 	return {
 		phase,
-		begin(currentPhase, model, kind, source) {
-			return begin(store, identity(currentPhase, model, kind, source))
+		origin,
+		begin(currentPhase, model, kind, source, requestKey) {
+			return begin(
+				store,
+				identity(currentPhase, model, kind, source, requestKey),
+			)
 		},
 		recordImage(currentPhase, model, imageCount, source) {
 			const row = store.recordUsage({

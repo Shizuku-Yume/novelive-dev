@@ -240,7 +240,9 @@ it('C33 C34 C35 C36 C37 S21 S22 S23 · JSON 交换、选择、真实备料与试
 		expect(line.match(/创作者专属文风/g)).toHaveLength(1)
 		expect(line.match(/限制句长/g)).toHaveLength(1)
 		expect(await project.readFile(scene)).toEqual(before)
-		expect((await call('usage.list', { workId })).totals.requestCount).toBe(2)
+		expect(
+			(await call('usage.list', { workId, groupBy: 'origin' })).groups,
+		).toMatchObject([{ groupKey: 'sample', requestCount: 2 }])
 		expect(
 			project.store
 				.listSessions(workId, { role: 'writer' })
@@ -624,7 +626,9 @@ it('C37 · 不指定作品的片段试写独立记账，沿用供应商默认', 
 		expect(result.beforeText).toBe(draft)
 		expect(JSON.stringify(requests[1].body.messages)).toContain('独立片段')
 		expect(requests[1].body.top_p).toBeUndefined()
-		expect((await call('usage.list', {})).totals.requestCount).toBe(2)
+		expect(
+			(await call('usage.list', { groupBy: 'origin' })).groups,
+		).toMatchObject([{ groupKey: 'sample', requestCount: 2 }])
 		expect((await call('usage.list', { workId })).totals.requestCount).toBe(0)
 	}))
 
@@ -674,6 +678,9 @@ it('编辑器选场改写走备料和相同预设落笔，生成差异供确认�
 		expect(proposal.sceneId).toBe(sceneId)
 		expect(JSON.stringify(proposal.hunks)).toContain('雨音中')
 		expect(requests).toHaveLength(2)
+		expect(
+			(await call('usage.list', { workId })).records.map((r) => r.usage.origin),
+		).toEqual(['editor', 'editor'])
 		expect(requests[0].body.tools?.length).toBeGreaterThan(0)
 		expect(requests[1].body).not.toHaveProperty('tools')
 		expect(requests[1].body.temperature).toBeUndefined()

@@ -11,6 +11,8 @@ function empty(): Counts {
 		inputTokens: 0,
 		outputTokens: 0,
 		cacheReadTokens: 0,
+		cacheWriteTokens: 0,
+		totalInputTokens: 0,
 		imageCount: 0,
 	}
 }
@@ -24,6 +26,12 @@ function add(total: Counts, usage: ProductionUsage) {
 		total.inputTokens += usage.inputTokens
 		total.outputTokens += usage.outputTokens
 		total.cacheReadTokens += usage.cacheReadTokens
+		total.cacheWriteTokens += usage.cacheWriteTokens ?? 0
+		total.totalInputTokens +=
+			usage.inputTokens + usage.cacheReadTokens + (usage.cacheWriteTokens ?? 0)
+		if (usage.cacheWriteTokens === null && usage.kind === 'text')
+			total.missingCacheWriteRequestCount =
+				(total.missingCacheWriteRequestCount ?? 0) + usage.requestCount
 	}
 }
 
@@ -51,7 +59,7 @@ export function aggregateUsage(
 	const groups = new Map<string, Report['groups'][number]>()
 	const buckets = new Map<string, Report['buckets'][number]>()
 	for (const { usage } of records) {
-		const { workId } = usage.link
+		const workId = usage.link?.workId
 		const dimension =
 			filter.groupBy === 'chapter'
 				? { workId, groupKey: usage.chapterId }
@@ -61,7 +69,9 @@ export function aggregateUsage(
 								? usage.model
 								: filter.groupBy === 'role'
 									? usage.role
-									: workId,
+									: filter.groupBy === 'origin'
+										? usage.origin
+										: (workId ?? null),
 					}
 		const key = JSON.stringify(dimension)
 		const group = groups.get(key) ?? { ...dimension, ...empty() }
