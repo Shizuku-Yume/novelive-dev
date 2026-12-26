@@ -17,6 +17,7 @@ import { attemptCommands, bibleAssetsCommands, canvasCommands } from './assets'
 import { boardChangedSchema, boardCommands, boardSummary } from './board'
 import { roleModelBindingSchema } from './config-schema'
 import { decisionCommands } from './decisions'
+import { directionCommands } from './direction'
 import { draftCommands } from './drafts'
 import { markProposalCommands } from './editor'
 import { itemCommands } from './items'
@@ -25,9 +26,11 @@ import { publicationCommands } from './publication'
 import { crewQueueSnapshotSchema, queueCommands } from './queue'
 import { crewRoleSchema, crewRoles, workStatusSchema } from './refs'
 import { impactCommands, reworkChangedSchema, reworkCommands } from './rework'
+import { screeningCommands } from './screening'
 import { seriesCommands } from './series'
 import { sessionCommands, sessionSummarySchema } from './sessions'
 import { settingsChangedSchema, settingsCommands } from './settings'
+import { sideStoryCommands } from './side-story'
 import { sourceCommands } from './source-commands'
 import { storyCommands } from './story'
 import {
@@ -201,5 +204,8 @@ export const crewCommands = {
 	...bibleAssetsCommands,
 	...attemptCommands,
 	...sourceCommands,
+	...directionCommands,
+	...screeningCommands,
+	...sideStoryCommands,
 	...storyCommands,
 }

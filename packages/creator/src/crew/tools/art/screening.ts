@@ -1,0 +1,202 @@
+import type { ScreeningFinding } from '../../../contract'
+import { contentRevision } from '../../../domain/project'
+import {
+	type ScreeningDraft,
+	screeningTimeline,
+} from '../../../domain/screening'
+import { revertedOutfits, stagingDoubts } from './staging'
+
+type Kind = ScreeningFinding['kind']
+
+export function screenDraft(input: ScreeningDraft) {
+	const { timeline, compiled, endCast, present } = screeningTimeline(input)
+	const { range } = input
+	const indexOf = (id: string) =>
+		timeline.findIndex(
+			({ evidence: e }) => e.sceneId === range?.sceneId && e.lineId === id,
+		)
+	const from = range ? indexOf(range.from) : 0
+	const through = range ? indexOf(range.through) : timeline.length - 1
+	if (range && (from < 0 || through < from))
+		throw { code: 'stale_revision', message: '选段已改变，请重新选择。' }
+	const scenes = compiled.map(({ scene }, index) => ({
+		...scene,
+		id: input.scenes[index].sceneId,
+	}))
+	const heard = new Set(timeline.flatMap(({ line }) => line.speaker ?? []))
+	// Use the compiled assets, including resolved aliases, and keep duplicate scene titles distinct.
+	const reverted = revertedOutfits(
+		compiled.map(({ scene, beats }, index) => ({
+			...scene,
+			title: scenes[index].id,
+			lines: beats.flatMap((b) =>
+				b.actions.map((a) => ({
+					...a,
+					name: a.name === 'costume' ? ('show' as const) : a.name,
+					args: { ...a.args, asset: a.assets[0]?.id ?? a.args.asset },
+				})),
+			),
+		})),
+	)
+	type Group = {
+		kind: Kind
+		subject: string
+		lines: number[]
+	}
+	const groups: Group[] = []
+	const open = new Map<string, Group>()
+	const indexes = new Map<string, number[]>()
+	const hit = new Set<number>()
+	const add = (at: number, kind: Kind, subject = '') => {
+		const key = [timeline[at].evidence.sceneId, kind, subject].join(':')
+		const group = open.get(key)
+		const last = group?.lines.at(-1)
+		if (last === at) return
+		if (group && (last === at - 1 || kind === 'flat')) {
+			group.lines.push(at)
+		} else {
+			const next = { kind, subject, lines: [at] }
+			groups.push(next)
+			open.set(key, next)
+		}
+		hit.add(at)
+	}
+	// A range limits the reported lines, never the identity of a continuing issue.
+	const inScope = (i: number) =>
+		range
+			? i >= from - 1 && i <= through + 1
+			: !input.sceneId || timeline[i].evidence.sceneId === input.sceneId
+	const scopedScenes = new Set<string>()
+	const opening = compiled[0]?.beats[0]
+	let covered: string | null = null
+	let checked = 0
+	for (const [i, row] of timeline.entries()) {
+		const {
+			line,
+			state,
+			actions,
+			evidence: { sceneId },
+			used,
+		} = row
+		const previous = timeline[i - 1]
+		if (!state.cg || actions.some((a) => a.name === 'cg')) covered = null
+		if (
+			state.cg &&
+			previous?.state.cg === state.cg &&
+			(previous.evidence.sceneId !== sceneId ||
+				actions.some((a) => ['bg', 'show', 'face', 'costume'].includes(a.name)))
+		)
+			covered = state.cg
+		if (inScope(i)) {
+			checked++
+			scopedScenes.add(sceneId)
+		}
+		const indexesHere = indexes.get(sceneId) ?? []
+		indexesHere.push(i)
+		indexes.set(sceneId, indexesHere)
+		if (line.speaker && present.get(line) === false)
+			add(i, 'away', line.speaker)
+		if (covered) add(i, 'covered', covered)
+		if (row.dark) add(i, 'dark')
+		if (row.paused) add(i, 'pause')
+		for (const asset of used)
+			if (
+				asset.status !== 'drawn' ||
+				asset.path.startsWith('editor/unavailable/')
+			)
+				add(i, 'placeholder', asset.id)
+		const changed = new Set<string>()
+		for (const action of actions) {
+			const { name, assets, args } = action
+			if (
+				name === 'bg' &&
+				!opening?.actions.includes(action) &&
+				args.transition === 'fade' &&
+				Number(args.duration) > 0
+			)
+				add(i, 'transition', assets[0].id)
+			if (name !== 'face' && name !== 'show' && name !== 'costume') continue
+			const id = assets[0]?.id
+			if (!id) continue
+			const [person, look] = id.split('/')
+			if (name === 'face' && changed.has(person)) add(i, 'expression', person)
+			changed.add(person)
+			const old = Object.values(previous?.state.sprites ?? {}).find(
+				(sprite) => sprite.assetId.split('/')[0] === person,
+			)
+			if (name === 'face' && old && old.assetId.split('/')[1] !== look)
+				add(i, 'costume', person)
+		}
+	}
+	for (const scene of scenes) {
+		const rows = indexes.get(scene.id)
+		const cast = endCast.get(scene.id)
+		if (!rows || !cast || !scopedScenes.has(scene.id)) continue
+		const doubts = stagingDoubts(scene, cast, heard, present)
+		for (const { doubt, id } of doubts) {
+			// The per-beat absence check above also covers a single line of voice-over.
+			if (doubt === 'away' || doubt === 'unseen') continue
+			for (const i of rows) {
+				const row = timeline[i]
+				if (
+					doubt === 'flat'
+						? row.line.speaker === id
+						: Object.values(row.state.sprites).some(
+								(s) => s.assetId.split('/')[0] === id,
+							)
+				)
+					add(i, doubt, id)
+			}
+		}
+		for (const { id, title } of reverted) {
+			if (title !== scene.id) continue
+			const i = rows.find((i) =>
+				timeline[i].actions.some((a) => a.assets[0]?.id.startsWith(`${id}/`)),
+			)
+			if (i !== undefined) add(i, 'reverted', id)
+		}
+		// A change of speaker or delivery is also worth watching when no rule fired.
+		const clean = rows.filter((i) => inScope(i) && !hit.has(i))
+		const sample =
+			clean.find((i) => {
+				const a = timeline[i - 1]?.line,
+					b = timeline[i].line
+				return (
+					a &&
+					(a.speaker !== b.speaker ||
+						a.kind !== b.kind ||
+						b.content.some((p) => p.type === 'open' || p.type === 'pause'))
+				)
+			}) ?? clean[Math.floor(clean.length / 2)]
+		if (sample !== undefined) add(sample, 'sample')
+	}
+	const findings: ScreeningFinding[] = groups
+		.sort((a, b) => a.lines[0] - b.lines[0])
+		.flatMap(({ lines, kind, subject }) => {
+			const projected = lines.filter(inScope)
+			if (!projected.length) return []
+			const at = projected[0]
+			const { sceneId, lineId } = timeline[at].evidence
+			const context = timeline
+				.slice(Math.max(0, at - 1), at + 2)
+				.map((row) => row.evidence)
+			const key = contentRevision([
+				kind,
+				subject,
+				...timeline
+					.slice(Math.max(0, lines[0] - 1), lines[lines.length - 1] + 2)
+					.map((row) => row.basis),
+			])
+			return {
+				key,
+				kind,
+				subject,
+				sceneId,
+				from: lineId,
+				through: timeline[projected[projected.length - 1]].evidence.lineId,
+				count: projected.length,
+				context,
+			}
+		})
+	return { findings, checked }
+}

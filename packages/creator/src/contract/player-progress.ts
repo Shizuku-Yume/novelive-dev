@@ -148,8 +148,15 @@ export const workProgress = compile(workProgressSchema)
 export const legacySaveGroups = compile(
 	arr(obj({ version: int({ minimum: 1 }), saves: arr(entry) })),
 )
+const captureRect = obj({
+	x: int({ minimum: 0 }),
+	y: int({ minimum: 0 }),
+	width: int({ minimum: 1 }),
+	height: int({ minimum: 1 }),
+})
 export const playerProgressRequest = compile(
 	union([
+		obj({ operation: lit('captureStage'), rect: captureRect }),
 		obj({ operation: lit('load'), workId: id }),
 		obj({ operation: lit('rebuild'), workId: id }),
 		obj({ operation: lit('save'), workId: id, progress: workProgressSchema }),
@@ -166,12 +173,7 @@ export const playerProgressRequest = compile(
 			workId: id,
 			slot,
 			snapshot,
-			rect: obj({
-				x: int({ minimum: 0 }),
-				y: int({ minimum: 0 }),
-				width: int({ minimum: 1 }),
-				height: int({ minimum: 1 }),
-			}),
+			rect: captureRect,
 		}),
 		obj({ operation: lit('deleteSlot'), workId: id, slot }),
 		obj({

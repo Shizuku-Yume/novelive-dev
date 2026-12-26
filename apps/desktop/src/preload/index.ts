@@ -272,6 +272,11 @@ const api: Novelive = {
 			open: (kind) => ipcRenderer.invoke('novelive:about-open', kind),
 			checkUpdates: () => ipcRenderer.invoke('novelive:check-updates'),
 		},
+		captureStage: (rect) =>
+			ipcRenderer.invoke('novelive:progress', {
+				operation: 'captureStage',
+				rect,
+			}),
 		progress: {
 			listLegacy: (workId) =>
 				ipcRenderer.invoke('novelive:progress', {

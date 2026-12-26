@@ -1,8 +1,8 @@
 import type { Publication } from '@novelive/creator/contract'
 import type { CompiledScene } from '@novelive/format/script'
 import type { SentenceRef } from '@novelive/player/contract'
+import type { PlayerControlsController } from '../../playback'
 import type { PlaybackProject } from '../PlayActions'
-import type { PlayerControlsController } from './controller'
 import type { ProgressControlsProps } from './ProgressPanel'
 
 export interface ControlChapter {

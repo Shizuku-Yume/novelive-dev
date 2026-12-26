@@ -7,6 +7,8 @@ import type {
 	TextLine,
 } from '../script'
 
+export { direct, emptyStage, slotX } from './stage'
+
 export interface SentenceRef {
 	chapterId: string
 	sceneId: string

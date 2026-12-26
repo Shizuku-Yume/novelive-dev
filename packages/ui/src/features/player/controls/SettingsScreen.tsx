@@ -7,7 +7,7 @@ import {
 	textSpeedSliderMax,
 	textSpeedSliderMin,
 	textSpeedToSlider,
-} from './controller'
+} from '../../playback'
 import type { PlayerControlState } from './usePlayerControlState'
 
 const t = scoped('player')

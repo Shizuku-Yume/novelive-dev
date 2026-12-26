@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { projectFiles } from '@novelive/format/model'
 import { openPackage } from '@novelive/format/package/codec'
+import { emptyStage } from '@novelive/format/playback'
 import { expect, it } from 'vitest'
 import { FileProgressStore } from '../../../apps/desktop/src/save-data'
 import { packageProgressId } from '../../../apps/desktop/src/save-data/package-writes'
@@ -28,7 +29,6 @@ import type {
 	SentenceRef,
 	StageSnapshot,
 } from '../../../packages/player/src/contract'
-import { emptyStage } from '../../../packages/player/src/stage/state'
 import { makeProject, replayScenario } from '../../fixtures/crew-decisions'
 import { tempdir } from '../../fixtures/tempdir'
 import {

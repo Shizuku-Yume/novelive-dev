@@ -1,9 +1,9 @@
+import { direct, emptyStage } from '@novelive/format/playback'
 import type { CompiledAction } from '@novelive/format/script'
 import { type Container, type Sprite, Texture } from 'pixi.js'
 import { expect, it } from 'vitest'
 import type { AssetWindow } from './assets'
 import { figure, PixiStage } from './renderer'
-import { direct, emptyStage } from './state'
 
 const action = (
 	name: CompiledAction['name'],
@@ -110,6 +110,36 @@ it('keeps both expressions together throughout concurrent face and move animatio
 	expect(portrait.children).toHaveLength(1)
 })
 
+it('picks the top visible portrait in canvas coordinates after zoom and movement', async () => {
+	const stage = createStage()
+	Object.defineProperties(stage.app, {
+		screen: { value: { width: 960, height: 540 } },
+		canvas: {
+			value: {
+				getBoundingClientRect: () => ({
+					left: 100,
+					top: 50,
+					right: 580,
+					bottom: 320,
+					width: 480,
+					height: 270,
+				}),
+			},
+		},
+	})
+	const state = [
+		action('show', { slot: 'left' }, 'guest/coat/calm'),
+		action('show', { slot: 'right' }, 'host/coat/calm'),
+		action('move', { slot: 'right', target: 'left' }),
+		action('zoom', { scale: 1.5, target: 'center' }),
+	].reduce(direct, emptyStage())
+	await stage.commit(state, assets, [], true)
+	expect(stage.characterAt(160, 185)).toBe('host')
+	expect(stage.characterAt(420, 185)).toBeUndefined()
+	expect(stage.characterAt(90, 185)).toBeUndefined()
+	await stage.commit({ ...state, cg: 'cg-window' }, assets, [], true)
+	expect(stage.characterAt(160, 185)).toBeUndefined()
+})
 it('finishes concurrent shake and zoom at the focused camera position', async () => {
 	const stage = createStage()
 	await stage.commit(emptyStage(), assets, [], true)

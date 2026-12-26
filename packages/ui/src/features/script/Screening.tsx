@@ -1,0 +1,614 @@
+import type {
+	CommandInput,
+	CommandOutput,
+	ScreeningFinding,
+} from '@novelive/creator/contract'
+import { type RefObject, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { humanizeError } from '../../format/errors'
+import {
+	Button,
+	Checkbox,
+	Details,
+	SectionLabel,
+	SegmentedTabs,
+	StageSurface,
+	Tile,
+} from '../../kit'
+import { call } from '../source'
+import { type Editor, encode, type Scene } from './document'
+import s from './Screening.module.css'
+import { type Frame, screeningFrames } from './screening-frames'
+
+type Props = {
+	editor: Editor
+	scenes: Scene[]
+	sceneId: string
+	lineId: string | undefined
+	stageHost: RefObject<HTMLDivElement | null>
+	chapterScope?: boolean
+	assetName: (id: string) => string
+	onPlay: (
+		sceneId: string,
+		lineId: string,
+		through: { sceneId: string; lineId: string },
+	) => void
+	onEdit: (
+		sceneId: string,
+		fromLineId: string,
+		throughLineId: string,
+		instruction: string,
+	) => void
+}
+type Result = CommandOutput<'screening.check'>
+type Span = NonNullable<CommandInput<'screening.check'>['range']>
+
+export function Screening(props: Props) {
+	const { editor, scenes, sceneId, lineId, chapterScope } = props
+	const { t } = useTranslation('script')
+	const { workId, chapterId } = editor.chapter
+	const storage = `novelive.screening.${workId}.${chapterId}`
+	const [scope, setScope] = useState<'chapter' | 'scene'>(
+		chapterScope ? 'chapter' : 'scene',
+	)
+	const [focus, setFocus] = useState(sceneId)
+	const resumeKey = `${storage}.edit`
+	const [range, setRange] = useState<Span | undefined>(() => {
+		const saved = sessionStorage.getItem(resumeKey)
+		if (!saved) return
+		const span: Span = JSON.parse(saved)
+		const lines = scenes.find((scene) => scene.sceneId === span.sceneId)?.lines
+		return lines?.some((l) => l.id === span.from) &&
+			lines.some((l) => l.id === span.through)
+			? span
+			: undefined
+	})
+	const [chosen, choose] = useState<string>()
+	const [ignored, ignore] = useState<string[]>(() =>
+		JSON.parse(localStorage.getItem(storage) ?? '[]'),
+	)
+	const [report, setReport] = useState<{
+		editor: Editor
+		scenes: Scene[]
+		value?: Result
+		error?: string
+	}>()
+	const current =
+		report?.editor === editor && report.scenes === scenes ? report : undefined
+	const refresh = () => {
+		setReport(undefined)
+		setRange(undefined)
+		setFocus(sceneId)
+		choose(undefined)
+	}
+	const [run, rerun] = useState(0)
+	useEffect(() => {
+		sessionStorage.removeItem(resumeKey)
+	}, [resumeKey])
+	useEffect(() => {
+		let live = true
+		const timer = setTimeout(
+			() => {
+				void call('screening.check', {
+					workId,
+					chapterId,
+					sceneId: scope === 'chapter' || range ? undefined : focus,
+					range,
+					scenes: scenes.map((scene) => ({
+						sceneId: scene.sceneId,
+						nvs: encode(scene).nvs,
+					})),
+					registry: editor.registry,
+					paragraphIds: editor.chapter.paragraphs.map((p) => p.id),
+					speakerNames: editor.speakerNames,
+					customMarks: Object.keys(editor.settings.customMarks),
+				}).then(
+					(value) => {
+						if (live) setReport({ editor, scenes, value })
+					},
+					(cause) => {
+						if (live)
+							setReport({ editor, scenes, error: humanizeError(cause).message })
+					},
+				)
+			},
+			run ? 0 : 150,
+		)
+		return () => {
+			live = false
+			clearTimeout(timer)
+		}
+	}, [editor, scenes, scope, focus, range, workId, chapterId, run])
+	const visible =
+		current?.value?.findings.filter((f) => !ignored.includes(f.key)) ?? []
+	const active = visible.find((f) => f.key === chosen)
+	const labels = {
+		away: t('说话人不在场，可能是画外音'),
+		flat: t('多句沿用常态表情'),
+		idle: t('上场人物仍在场'),
+		mute: t('人物在场但没有台词'),
+		reverted: t('开场换回了旧造型'),
+		costume: t('换表情时也换了衣服'),
+		covered: t('插图可能遮住了新画面'),
+		placeholder: t('需要核对的代用图'),
+		dark: t('黑场，可能是有意留白'),
+		transition: t('淡入淡出的黑场衔接'),
+		expression: t('表情可能还没显示就已切换'),
+		pause: t('停顿，可能是有意留白'),
+		sample: t('抽看台词与情绪衔接'),
+	}
+	function recheck(span: Span) {
+		setReport(undefined)
+		choose(undefined)
+		setRange(span)
+	}
+	const location = (f: ScreeningFinding) => {
+		const scene = scenes.find((a) => a.sceneId === f.sceneId)
+		if (!scene) return ''
+		const start = scene.lines.findIndex((l) => l.id === f.from) + 1
+		const end = scene.lines.findIndex((l) => l.id === f.through) + 1
+		return `${scene.title} · ${t('第 {{n}} 行', { n: start === end ? start : `${start}–${end}` })}`
+	}
+	const subject = (f: ScreeningFinding) =>
+		f.subject
+			? (editor.speakerNames[f.subject] ?? props.assetName(f.subject))
+			: ''
+	const describe = (f: ScreeningFinding) =>
+		[labels[f.kind], subject(f)].filter(Boolean).join(' · ')
+	function play(f: ScreeningFinding) {
+		const first = f.context[0]
+		const { sceneId, lineId } = f.context[f.context.length - 1]
+		props.onPlay(first.sceneId, first.lineId, { sceneId, lineId })
+	}
+	function keep(f: ScreeningFinding) {
+		const next = [...ignored, f.key]
+		localStorage.setItem(storage, JSON.stringify(next))
+		ignore(next)
+		choose(undefined)
+	}
+	return (
+		<section data-testid="screening" className={s.stack}>
+			<SegmentedTabs
+				ariaLabel={t('检查范围')}
+				size="sm"
+				fullWidth
+				value={scope}
+				items={[
+					{ label: t('本场'), value: 'scene' },
+					{ label: t('本章'), value: 'chapter' },
+				]}
+				onChange={(value) => {
+					refresh()
+					setScope(value)
+					rerun((n) => n + 1)
+				}}
+			/>
+			<div className={s.reviewActions}>
+				<SectionLabel>
+					{range
+						? t('选段及前后衔接')
+						: scope === 'chapter'
+							? editor.chapter.title
+							: scenes.find((a) => a.sceneId === focus)?.title}
+				</SectionLabel>
+				<Button
+					size="sm"
+					variant="ghost"
+					onClick={() => {
+						refresh()
+						rerun((n) => n + 1)
+					}}
+				>
+					{t('重新检查')}
+				</Button>
+				{lineId &&
+					scenes
+						.find((a) => a.sceneId === sceneId)
+						?.lines.some((l) => l.kind !== 'wait' && l.id === lineId) && (
+						<Button
+							size="sm"
+							variant="ghost"
+							onClick={() =>
+								recheck({ sceneId, from: lineId, through: lineId })
+							}
+						>
+							{t('复查本句')}
+						</Button>
+					)}
+			</div>
+			{!current ? (
+				<p role="status">{t('正在检查舞台状态')}</p>
+			) : current.error ? (
+				<p role="alert">
+					{t('未检查')} · {current.error}
+				</p>
+			) : (
+				current.value && (
+					<>
+						<p className={s.note}>
+							{current.value.checked
+								? t('只核过舞台状态 · {{n}} 句', { n: current.value.checked })
+								: t('未检查')}
+						</p>
+						{!current.value.model && (
+							<p className={s.note}>{t('没有可用的视觉模型，画面未检查。')}</p>
+						)}
+						{active ? (
+							<>
+								<div className={s.reviewActions}>
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={() => choose(undefined)}
+									>
+										{t('全部线索')}
+									</Button>
+									<Button size="sm" onClick={() => play(active)}>
+										{t('从前一句播放')}
+									</Button>
+								</div>
+								<strong>{describe(active)}</strong>
+								<div className={s.note}>{location(active)}</div>
+								<Evidence
+									{...props}
+									key={active.key}
+									finding={active}
+									model={current.value.model}
+									instruction={describe(active)}
+									onKeep={() => keep(active)}
+									onCheck={() =>
+										recheck({
+											sceneId: active.sceneId,
+											from: active.from,
+											through: active.through,
+										})
+									}
+									onEdit={(id, from, through, request) => {
+										sessionStorage.setItem(
+											resumeKey,
+											JSON.stringify({ sceneId: id, from, through }),
+										)
+										props.onEdit(id, from, through, request)
+									}}
+								/>
+							</>
+						) : (
+							<>
+								{!visible.some((f) => f.kind !== 'sample') &&
+									current.value.checked > 0 && (
+										<p>{t('没有待核对的舞台线索')}</p>
+									)}
+								{visible.map((f) => (
+									<Button
+										variant="unstyled"
+										data-testid={`screening-${f.kind}`}
+										key={f.key}
+										className={s.finding}
+										onClick={() => {
+											choose(f.key)
+											play(f)
+										}}
+									>
+										<span>{describe(f)}</span>
+										<span className={s.note}>{location(f)}</span>
+									</Button>
+								))}
+								{ignored.some((key) =>
+									current.value?.findings.some((f) => f.key === key),
+								) && (
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={() => {
+											const next = ignored.filter(
+												(key) =>
+													!current.value?.findings.some((f) => f.key === key),
+											)
+											localStorage.setItem(storage, JSON.stringify(next))
+											ignore(next)
+										}}
+									>
+										{t('恢复已保留的线索')}
+									</Button>
+								)}
+							</>
+						)}
+					</>
+				)
+			)}
+		</section>
+	)
+}
+
+function Evidence({
+	editor,
+	scenes,
+	stageHost,
+	finding,
+	model,
+	onKeep,
+	onEdit,
+	onCheck,
+	instruction,
+}: Props & {
+	finding: ScreeningFinding
+	model: Result['model']
+	onKeep: () => void
+	onCheck: () => void
+	instruction: string
+}) {
+	const { t, i18n } = useTranslation('script')
+	const host = useRef<HTMLDivElement>(null)
+	const [busy, setBusy] = useState<'capture' | 'review'>()
+	const [frames, setFrames] = useState<Frame[]>([])
+	const [selected, select] = useState<Frame[]>([])
+	const [result, setResult] = useState<CommandOutput<'screening.review'>>()
+	const [error, setError] = useState<string>()
+	const outcome = useRef<HTMLDivElement>(null)
+	useEffect(() => {
+		if (result || error) outcome.current?.scrollIntoView({ block: 'nearest' })
+	}, [result, error])
+	const { sceneId, from, through } = finding
+	const scene = scenes.find((a) => a.sceneId === sceneId)
+	const source = editor.chapter.paragraphs.filter(
+		(p) => scene?.sourceIds.includes(p.id) && p.text,
+	)
+	const changes: Record<string, string> = {
+		bg: t('换景'),
+		show: t('登场'),
+		hide: t('退场'),
+		face: t('表情'),
+		costume: t('换装'),
+		cg: t('插图'),
+		fg: t('前景'),
+		move: t('移动'),
+		shake: t('震动'),
+		zoom: t('缩放'),
+		camera: t('运镜'),
+		particle: t('粒子'),
+		filter: t('滤镜'),
+		mask: t('遮罩'),
+	}
+	const phase = {
+		before: t('切换前'),
+		during: t('切换中'),
+		after: t('本句完成'),
+		next: t('后一句'),
+	}
+	const label = (frame: Frame) =>
+		frame.phase === 'wait'
+			? t('停顿 {{n}}', { n: frame.ordinal })
+			: phase[frame.phase]
+	const tooMany = selected.length > 6
+	const portal = stageHost.current?.parentElement
+	useEffect(() => {
+		if (busy !== 'capture' || !host.current) return
+		const controller = new AbortController()
+		void screeningFrames(
+			host.current,
+			editor,
+			scenes,
+			finding,
+			controller.signal,
+		).then(
+			(value) => {
+				if (controller.signal.aborted) return
+				setFrames(value)
+				select(value)
+				setBusy(undefined)
+			},
+			() => {
+				if (!controller.signal.aborted) {
+					setError(t('取帧失败，画面未检查。'))
+					setBusy(undefined)
+				}
+			},
+		)
+		return () => controller.abort()
+	}, [busy, editor, scenes, finding, t])
+	async function review() {
+		if (!model) return
+		setError(undefined)
+		setBusy('review')
+		setResult(undefined)
+		try {
+			const { workId, chapterId } = editor.chapter
+			setResult(
+				await call('screening.review', {
+					workId,
+					chapterId,
+					binding: model.binding,
+					language: i18n.language,
+					frames: selected.map((frame) => ({
+						png: frame.png,
+						dialogue: frame.dialogue,
+						phase: label(frame),
+					})),
+				}),
+			)
+		} catch (cause) {
+			setError(`${t('画面未检查')} · ${humanizeError(cause).message}`)
+		} finally {
+			setBusy(undefined)
+		}
+	}
+	return (
+		<>
+			{finding.context.map((e) => (
+				<div
+					className={s.line}
+					data-current={e.lineId === from && e.sceneId === sceneId}
+					key={e.sceneId + e.lineId}
+				>
+					<div className={s.note}>
+						{[
+							t('第 {{n}} 行', { n: e.number }),
+							...new Set(e.changes.map((name) => changes[name])),
+						].join(' · ')}
+					</div>
+					{e.speaker && <strong>{e.speaker} </strong>}
+					{e.text}
+				</div>
+			))}
+			{source.length > 0 && (
+				<Details summary={t('本场原文')} size="compact">
+					{source.map((p) => (
+						<p key={p.id}>{p.text}</p>
+					))}
+				</Details>
+			)}
+			<div className={s.reviewActions}>
+				<Button size="sm" onClick={onKeep}>
+					{t('保留原演出')}
+				</Button>
+				<Button size="sm" onClick={() => onEdit(sceneId, from, through, '')}>
+					{t('亲自改')}
+				</Button>
+				<Button
+					size="sm"
+					onClick={() =>
+						onEdit(
+							sceneId,
+							from,
+							through,
+							result?.issues.map((issue) => issue.suggestion).join('\n') ||
+								instruction,
+						)
+					}
+				>
+					{t('请导演改这段')}
+				</Button>
+				<Button size="sm" variant="ghost" onClick={onCheck}>
+					{t('复查这段')}
+				</Button>
+			</div>
+			{busy === 'capture' &&
+				portal &&
+				createPortal(
+					<div
+						className={s.captureLayer}
+						onClickCapture={(event) => {
+							if (event.isTrusted) event.stopPropagation()
+						}}
+					>
+						<StageSurface
+							ref={host}
+							data-contained=""
+							data-testid="screening-stage"
+						/>
+					</div>,
+					portal,
+				)}
+			{window.novelive.host.captureStage && portal ? (
+				<Button
+					size="sm"
+					loading={busy === 'capture'}
+					disabled={!!busy}
+					onClick={() => {
+						setError(undefined)
+						setFrames([])
+						select([])
+						setResult(undefined)
+						setBusy('capture')
+					}}
+				>
+					{t('在舞台取帧')}
+				</Button>
+			) : (
+				<p className={s.note}>{t('无法取帧，画面未检查。')}</p>
+			)}
+			{busy === 'capture' && (
+				<Button variant="ghost" size="sm" onClick={() => setBusy(undefined)}>
+					{t('取消取帧')}
+				</Button>
+			)}
+			{error && (
+				<div ref={outcome} className={s.outcome} role="alert">
+					{error}
+				</div>
+			)}
+			{frames.length > 0 && (
+				<>
+					<div className={s.frames}>
+						{frames.map((frame) => (
+							<div
+								key={frame.ordinal}
+								className={s.frameChoice}
+								data-testid={`frame-${frame.phase}`}
+							>
+								<Tile
+									variant="strip"
+									stripAspect="scene"
+									fit="contain"
+									src={frame.png}
+									alt={label(frame)}
+									selected={selected.includes(frame)}
+								/>
+								{model ? (
+									<Checkbox
+										checked={selected.includes(frame)}
+										disabled={!!busy}
+										label={label(frame)}
+										onChange={(checked) => {
+											setResult(undefined)
+											select(
+												frames.filter((f) =>
+													f === frame ? checked : selected.includes(f),
+												),
+											)
+										}}
+									/>
+								) : (
+									<span>{label(frame)}</span>
+								)}
+							</div>
+						))}
+					</div>
+					{model && (
+						<>
+							<p className={s.note}>
+								{t(
+									'仅向 {{model}} 发送勾选的 {{n}} 张画面及对应台词，会使用模型额度。',
+									{ model: model.name, n: selected.length },
+								)}
+							</p>
+							{tooMany && (
+								<p role="alert">{t('最多选择 6 张画面，请取消部分勾选。')}</p>
+							)}
+							<Button
+								size="sm"
+								disabled={!!busy || !selected.length || tooMany}
+								loading={busy === 'review'}
+								onClick={review}
+							>
+								{t('发送给美术监修')}
+							</Button>
+						</>
+					)}
+					{result && (
+						<div
+							ref={outcome}
+							className={s.outcome}
+							data-testid="screening-opinion"
+							role="status"
+						>
+							{result.issues.length ? (
+								result.issues.map((issue) => (
+									<div key={issue.frame + issue.seen} className={s.line}>
+										<strong>{label(selected[issue.frame - 1])}</strong>
+										<p>{issue.seen}</p>
+										<p>{issue.reason}</p>
+										<p>{issue.suggestion}</p>
+									</div>
+								))
+							) : (
+								<p>{t('所选画面看过未发现问题')}</p>
+							)}
+						</div>
+					)}
+				</>
+			)}
+		</>
+	)
+}

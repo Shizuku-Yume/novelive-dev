@@ -4,8 +4,8 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { formatErrorText, humanizeError } from '../../../format/errors'
 import { scoped } from '../../../i18n'
 import { useToast } from '../../../kit'
+import { defaultPlayerSettings, schedulePlayback } from '../../playback'
 import type { ControlScreen, PlayerControlsProps } from './control-types'
-import { defaultPlayerSettings, schedulePlayback } from './controller'
 import { useDialogue } from './Dialogue'
 
 // Chromium（Electron）支持 focus({ focusVisible: false })，lib.dom 尚未收录，

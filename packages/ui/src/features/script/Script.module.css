@@ -230,6 +230,12 @@
 	border-radius: var(--radius-control);
 	min-width: 0;
 }
+.speechRow[data-preview="true"] {
+	grid-template-columns: var(--space-8) minmax(var(--space-7), var(--space-8)) minmax(
+			0,
+			1fr
+		) calc(3 * var(--control-h-sm));
+}
 @media (max-width: 1100px) {
 	.speechRow {
 		position: relative;
@@ -465,6 +471,15 @@
 	justify-content: center;
 	padding: var(--space-5) var(--space-5) 0;
 }
+.discussingPreview .editor,
+.discussingPreview .previewArea {
+	padding-inline-end: calc(
+		var(--space-5) +
+		var(--chat-width) +
+		var(--chat-gap) -
+		var(--pane-w-300)
+	);
+}
 .previewStage {
 	--scene-ratio: 16 / 9;
 	container-type: size;
@@ -503,6 +518,9 @@
 .stageTool:hover:not(:disabled) {
 	background: color-mix(in srgb, var(--stage-text) 16%, transparent);
 	opacity: 1;
+}
+.previewStage:has([data-capturing]) .stageTools {
+	visibility: hidden;
 }
 .stageTool:disabled {
 	cursor: default;

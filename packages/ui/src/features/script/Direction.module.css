@@ -1,0 +1,54 @@
+.stack,
+.group,
+.cue,
+.range,
+.field,
+.asset,
+.range label {
+	display: grid;
+	min-width: 0;
+	gap: var(--space-2);
+	grid-template-columns: minmax(0, 1fr);
+}
+.stack {
+	gap: var(--space-3);
+	overflow-wrap: anywhere;
+	font-size: var(--text-14);
+	line-height: 1.5;
+}
+.group {
+	border-block-start: 1px solid var(--hairline);
+	padding-block-start: var(--space-3);
+}
+.cue,
+.range label {
+	gap: var(--space-1);
+}
+.cueActions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	flex-wrap: wrap;
+	justify-content: space-between;
+	min-width: 0;
+}
+.range {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.range label,
+.meta {
+	color: var(--color-on-surface-variant);
+	font-size: var(--text-13);
+}
+.field,
+.asset {
+	grid-template-columns: var(--kv-label-w) minmax(0, 1fr);
+	align-items: center;
+}
+.asset img {
+	width: 100%;
+	height: var(--tile-strip-h);
+	object-fit: contain;
+	border-radius: var(--radius-media-thumb);
+	background: var(--stage-light);
+}

@@ -77,12 +77,57 @@ const storyWorld = obj({
 })
 export type StoryWorld = Static<typeof storyWorld>
 
+/** 一条线内的事件编号永不复用。me 指玩家；传闻的来源和被推翻的消息不是一回事。 */
+export const storyEventKinds = [
+	'witness',
+	'rumor',
+	'denial',
+	'inference',
+	'plan',
+	'promise',
+	'kept',
+	'missed',
+	'refused',
+	'resolved',
+	'time',
+	'transfer',
+] as const
+const eventChange = {
+	id: text,
+	kind: oneOf(storyEventKinds),
+	actor: text,
+	witnesses: arr(text),
+	text,
+	source: opt(text),
+	replaces: opt(text),
+}
+const occurrence = obj({
+	...eventChange,
+	private: opt(lit(true)),
+	kind: oneOf([
+		...storyEventKinds,
+		'gain',
+		'lose',
+		'goal',
+		'self',
+		'attitude',
+		'where',
+		'chapter',
+		'ending',
+	]),
+	beat: count,
+	chapterId: entityId,
+})
+export type StoryOccurrence = Static<typeof occurrence>
+
 /** 模型写出的一行，解析后逐条推给界面。 */
 export const storyStep = union([
+	obj({ type: lit('event'), ...eventChange }),
 	obj({
 		type: lit('say'),
 		characterId: opt(str()),
 		name: opt(str()),
+		audience: opt(arr(text)),
 		text,
 	}),
 	/** 空的是走到了没有背景图的地方。 */
@@ -117,6 +162,9 @@ export type StoryStep = Static<typeof storyStep>
 
 /** 岔开以来的一句：我说的，或别人演的；没有名字的是旁白。 */
 const storyBeat = obj({
+	private: opt(lit(true)),
+	characterId: opt(text),
+	audience: opt(arr(text)),
 	me: opt(lit(true)),
 	name: opt(text),
 	text,
@@ -125,6 +173,8 @@ export type StoryBeat = Static<typeof storyBeat>
 
 /** 眼下台上的样子和记下来的事。 */
 const storyNow = obj({
+	goal: opt(text),
+	events: opt(arr(occurrence)),
 	/** 时间 · 地点。 */
 	where: opt(text),
 	/** 我现在的伤、处境或新本事。 */
@@ -133,7 +183,7 @@ const storyNow = obj({
 	background: opt(text),
 	facts: arr(text),
 	items: arr(text),
-	people: arr(obj({ name: text, relation: str(), view: text })),
+	people: arr(obj({ id: opt(text), name: text, relation: str(), view: text })),
 	/** 名牌上最后用的称呼：台词只带最近的，名字不能跟着忘。 */
 	called: arr(text),
 })
@@ -191,6 +241,8 @@ export const storyCommands = {
 			streamId: nonEmptyId,
 			role: storyRole,
 			anchor: storyAnchor,
+			action: opt(obj({ input: str(), recipient: opt(text) })),
+			prefix: opt(arr(storyBeat)),
 			chapterId: entityId,
 			beats: arr(storyBeat),
 			now: storyNow,

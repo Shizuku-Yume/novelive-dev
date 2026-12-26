@@ -1,3 +1,4 @@
+import { slotX } from '@novelive/format/playback'
 import type { CompiledAction } from '@novelive/format/script'
 import {
 	Application,
@@ -14,7 +15,6 @@ import {
 import { AdjustmentFilter, GlitchFilter } from 'pixi-filters'
 import type { SpriteState, StageState } from '../contract/stage'
 import type { AssetWindow } from './assets'
-import { slotX } from './state'
 import { captureThumbnail } from './thumbnail'
 
 type Tween = {
@@ -128,6 +128,7 @@ export class PixiStage {
 		const pictures = new Container()
 		this.world.addChildAt(pictures, 0)
 		this.pictures.destroy({ children: true })
+		this.portraits.clear()
 		this.pictures = pictures
 		this.weather.removeParticles()
 		this.particles = []
@@ -334,6 +335,32 @@ export class PixiStage {
 		)
 	}
 
+	/** 立绘按绘制顺序叠放，重叠时命中最上层。全屏插画遮住的人物从列表选。 */
+	characterAt(clientX: number, clientY: number) {
+		if (this.state?.cg || this.state?.foreground || !this.portraits.size) return
+		const rect = this.app.canvas.getBoundingClientRect()
+		if (
+			clientX < rect.left ||
+			clientX >= rect.right ||
+			clientY < rect.top ||
+			clientY >= rect.bottom
+		)
+			return
+		const x = ((clientX - rect.left) / rect.width) * this.app.screen.width
+		const y = ((clientY - rect.top) / rect.height) * this.app.screen.height
+		let hit: string | undefined
+		for (const [character, portrait] of this.portraits) {
+			const bounds = portrait.getBounds()
+			if (
+				x >= bounds.minX &&
+				x <= bounds.maxX &&
+				y >= bounds.minY &&
+				y <= bounds.maxY
+			)
+				hit = character
+		}
+		return hit
+	}
 	/** 台上某个人的小动作：发抖、吓一跳、点头。 */
 	gesture(character: string, motion: 'shake' | 'jump' | 'nod') {
 		const portrait = this.portraits.get(character)

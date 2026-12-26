@@ -8,8 +8,8 @@ import {
 } from 'lucide-react'
 import { msg, scoped } from '../../../i18n'
 import { Button, ProgressMeter } from '../../../kit'
+import { chapterPhaseFraction } from '../../playback'
 import type { ControlChapter, PlayerControlsProps } from './control-types'
-import { chapterPhaseFraction } from './controller'
 import { renderIcon } from './QuickBar'
 
 const t = scoped('player')

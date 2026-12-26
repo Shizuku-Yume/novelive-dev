@@ -1,6 +1,7 @@
+import { direct, emptyStage } from '@novelive/format/playback'
 import type { CompiledAction } from '@novelive/format/script'
 import { describe, expect, it } from 'vitest'
-import { direct, emptyStage, previewOpening, stageAssets } from './state'
+import { previewOpening, stageAssets } from './state'
 
 const action = (
 	name: CompiledAction['name'],

@@ -40,6 +40,10 @@ export interface Novelive {
 	/** title 作为默认文件名。 */
 	pickPackageDestination?(title: string): Promise<string | null>
 	host: {
+		/** 只截取当前窗口的可见舞台，不接触读档进度和缩略图。 */
+		captureStage?(
+			rect: Parameters<DesktopProgressApi['saveSlot']>[3],
+		): Promise<string>
 		progress?: DesktopProgressApi
 		share?: DesktopShareApi
 		installed?: {

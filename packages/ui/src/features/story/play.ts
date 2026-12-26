@@ -4,23 +4,25 @@ import type {
 	StoryStep,
 	StoryWorld,
 } from '@novelive/creator/contract'
+import { direct } from '@novelive/format/playback'
 import type {
 	CompiledAction,
 	CompiledScene,
 	TextLine,
 } from '@novelive/format/script'
 import type { StageState } from '@novelive/player/contract'
-import { direct } from '@novelive/player/stage'
 import { scoped } from '../../i18n'
 import { api, type StoryWork } from './api'
+import { disclosed, publicName, publicText } from './disclosure'
 import {
+	applyStoryEvent,
 	type Cursor,
 	enter,
+	knownName,
 	leave,
 	onStage,
 	type Run,
 	record,
-	remember,
 	rewind,
 	told,
 } from './run'
@@ -106,8 +108,9 @@ export class Play {
 	private passed?: string
 	private closed = false
 	private stepping = false
-	/** 正在翻到的那一章；没写成重试时还是翻这一章。 */
-	private opening?: string
+	private generation = 0
+	private dirty = false
+	private saving: Promise<void> = Promise.resolve()
 
 	constructor(private readonly o: PlayOptions) {
 		this.run = o.run
@@ -130,14 +133,30 @@ export class Play {
 		]
 	}
 	nameOf = (characterId: string) =>
-		this.state.beats.findLast((b) => b.characterId === characterId && b.name)
-			?.name ??
-		this.o.world.roles.find((r) => r.characterId === characterId)?.name ??
-		characterId
+		publicName(this.run, this.o.world.roles, characterId)
+	publicText = (text: string) => publicText(this.o.world.roles, text, this.run)
+	get present() {
+		return (
+			this.state.memo.present ??
+			onStage(this.state.stage).map((c) => c.characterId)
+		).filter((id) => id !== this.run.role.characterId && id !== 'me')
+	}
+	relationOf(id: string) {
+		const person = this.state.memo.people[id]
+		return (
+			person && {
+				...person,
+				relation: this.publicText(person.relation),
+				view: this.publicText(person.view),
+			}
+		)
+	}
+	interrupted = false
 
 	async start() {
-		if (this.state.beats.length) {
-			this.turn = this.diverged || !!this.current?.me
+		if (this.state.beats.length || this.state.pending) {
+			this.interrupted = !!this.state.pending
+			this.turn = !this.interrupted && (this.diverged || !!this.current?.me)
 			this.draw()
 			if (!this.turn) this.o.changed()
 			return
@@ -147,27 +166,33 @@ export class Play {
 
 	/** 点一下：下一句。 */
 	async advance() {
-		if (this.turn || this.closed || this.stepping || this.error) return
+		if (
+			this.turn ||
+			this.closed ||
+			this.stepping ||
+			this.error ||
+			this.interrupted
+		)
+			return
+		const generation = this.generation
 		this.putAway()
 		this.stepping = true
 		try {
 			if (this.diverged) this.perform()
-			else await this.follow()
+			else await this.follow(generation)
 		} catch (error) {
-			if (this.closed) return
+			if (generation !== this.generation) return
 			this.error = error
 			this.o.changed()
 		} finally {
-			this.stepping = false
+			if (generation === this.generation) this.stepping = false
 		}
 	}
 
 	/** 出错了，或者等不下去了：接着已经演出来的重新写。 */
 	retry() {
-		this.request?.cancel()
-		this.request = undefined
-		this.error = undefined
-		if (this.diverged) void this.ask()
+		this.stop()
+		if (this.state.pending) void this.ask()
 		else void this.advance()
 	}
 
@@ -184,10 +209,11 @@ export class Play {
 	}
 
 	private view(chapterId: string, sceneId: string) {
-		const known = this.views.get(sceneId)
+		const key = `${chapterId}:${sceneId}`
+		const known = this.views.get(key)
 		if (known) return known
 		const view: View = { lines: {}, done: false }
-		this.views.set(sceneId, view)
+		this.views.set(key, view)
 		const wake = () => {
 			const { waiting } = view
 			view.waiting = undefined
@@ -228,21 +254,23 @@ export class Play {
 		]
 	}
 
-	private async follow() {
+	private async follow(generation: number) {
 		const { state } = this
+		let stage = state.stage
+		let position = state.cursor
 		const actions: CompiledAction[] = []
 		for (;;) {
-			const { chapterId, sceneId, beat: index } = state.cursor
+			const { chapterId, sceneId, beat: index } = position
 			const scenes = await this.load(chapterId)
-			if (this.closed) return
+			if (generation !== this.generation) return
 			const at = scenes.findIndex((s) => s.scene.id === sceneId)
 			const scene = scenes[at]
 			if (!state.beats.length && !index)
 				// 从半路开始时，先把前面的舞台布置好。
-				state.stage = scenes
+				stage = scenes
 					.slice(0, at)
 					.flatMap((s) => s.beats.flatMap((b) => b.actions))
-					.reduce(direct, state.stage)
+					.reduce(direct, stage)
 			const beat = scene?.beats[index]
 			if (!beat) {
 				const next = this.following(chapterId, sceneId)
@@ -251,9 +279,8 @@ export class Play {
 					this.listen()
 					return
 				}
-				state.cursor = { ...next, beat: 0 }
-				state.chapterId = next.chapterId
-				if (next.chapterId !== chapterId) state.stage.cg = null
+				position = { ...next, beat: 0 }
+				if (next.chapterId !== chapterId) stage = { ...stage, cg: null }
 				continue
 			}
 			const cursor: Cursor = { chapterId, sceneId, beat: index + 1 }
@@ -262,14 +289,17 @@ export class Play {
 			const { characterId } = this.run.role
 			const mine = !!line?.speaker && line.speaker === characterId
 			if (line && text && !mine && line.kind === 'inner') {
-				for (const action of beat.actions)
-					state.stage = direct(state.stage, action)
+				for (const action of beat.actions) stage = direct(stage, action)
 				actions.push(...beat.actions)
-				state.cursor = cursor
+				position = cursor
 				continue
 			}
-			if (line && text && this.shouldStop(line, text)) {
-				this.listen()
+			if (line && text && this.shouldStop(line, position)) {
+				state.stage = stage
+				state.chapterId = chapterId
+				state.cursor = position
+				this.dirty = true
+				this.listen(actions)
 				return
 			}
 			let spoken = text
@@ -277,38 +307,60 @@ export class Play {
 				line && (line.kind === 'narration' || line.kind === 'caption')
 			if (narration && line.id) {
 				const view = this.view(chapterId, sceneId)
-				while (!view.lines[line.id] && !view.done && !this.closed) {
+				while (
+					!view.lines[line.id] &&
+					!view.done &&
+					generation === this.generation
+				) {
 					this.waiting = true
 					this.o.changed()
 					await new Promise<void>((resolve) => {
 						view.waiting = resolve
 					})
 				}
+				if (generation !== this.generation) return
 				this.waiting = false
-				if (this.closed) return
 				spoken = view.lines[line.id] ?? text
 				if (index > scene.beats.length / 2) {
 					const next = this.following(chapterId, sceneId)
 					if (next) this.view(next.chapterId, next.sceneId)
 				}
 			}
-			for (const action of beat.actions)
-				state.stage = direct(state.stage, action)
+			for (const action of beat.actions) stage = direct(stage, action)
 			actions.push(...beat.actions)
-			state.cursor = cursor
+			position = cursor
 			if (!spoken || !line) continue
+			state.stage = stage
+			state.chapterId = chapterId
+			state.cursor = cursor
+			state.memo.present = onStage(stage)
+				.map((c) => c.characterId)
+				.filter((id) => id !== characterId)
+			if (!mine && line.speaker && !state.memo.present.includes(line.speaker))
+				state.memo.present.push(line.speaker)
 			this.quiet++
+			const roles = this.o.world.roles
+			const revealed = disclosed(
+				roles,
+				this.run,
+				narration ? undefined : line.speaker,
+				spoken,
+			)
+			const id = line.speaker
+			const alias =
+				line.alias && publicText(roles, line.alias, this.run, revealed)
 			record(state, {
-				text: spoken,
+				text: publicText(roles, spoken, this.run, revealed),
+				...(revealed ? { revealed } : {}),
 				...(narration
 					? {}
 					: {
 							characterId: line.speaker,
-							name:
-								line.alias ??
-								this.o.world.roles.find((r) => r.characterId === line.speaker)
-									?.name ??
-								line.speaker,
+							name: id
+								? (revealed?.[id] ??
+									knownName(state, id) ??
+									(mine ? this.run.role.name : alias || this.nameOf(id)))
+								: alias,
 							...(line.kind === 'inner' ? { inner: true as const } : {}),
 							...(mine ? { me: true as const } : {}),
 						}),
@@ -316,24 +368,21 @@ export class Play {
 				...(line.id ? { lineId: line.id } : {}),
 			})
 			this.draw(actions)
+			this.checkpoint()
 			return
 		}
 	}
 
-	/** 轮到我：有人刚问了我，或话头递到我这里；看了太久没我的事，也停一下。 */
-	private shouldStop(line: TextLine, text: string) {
+	/** 每一句自己的对白都先交给玩家决定。 */
+	private shouldStop(line: TextLine, cursor: Cursor) {
 		const last = this.current
-		const { cursor } = this.state
-		if (!last || last.me || this.passed === `${cursor.sceneId}:${cursor.beat}`)
+		if (this.passed === `${cursor.chapterId}:${cursor.sceneId}:${cursor.beat}`)
 			return false
 		const { characterId } = this.run.role
+		if (characterId && line.speaker === characterId && line.kind !== 'inner')
+			return true
+		if (!last || last.me) return false
 		const asked = !!last.name && /[？?]$/.test(last.text)
-		const mine =
-			!!characterId &&
-			line.speaker === characterId &&
-			line.kind !== 'inner' &&
-			!!text
-		if (mine) return asked || /(——|……?)$/.test(last.text) || this.quiet > 7
 		return asked ? this.quiet > (characterId ? 14 : 5) : this.quiet > 20
 	}
 
@@ -344,14 +393,16 @@ export class Play {
 			(s) => s.scene.id === sceneId,
 		)
 		const line = scene?.beats[beat]?.line
-		return line?.type === 'text' && line.speaker === this.run.role.characterId
-			? textOf(line)
+		return line?.type === 'text' &&
+			line.speaker &&
+			line.speaker === this.run.role.characterId
+			? this.publicText(textOf(line))
 			: undefined
 	}
 
 	keepOriginal() {
 		const { cursor } = this.state
-		this.passed = `${cursor.sceneId}:${cursor.beat}`
+		this.passed = `${cursor.chapterId}:${cursor.sceneId}:${cursor.beat}`
 		this.quiet = 0
 		this.turn = false
 		void this.advance()
@@ -360,11 +411,16 @@ export class Play {
 	// —— 岔开以后 ——
 
 	/** 我说的话或做的事；空着就是先看看。 */
-	say(text: string, opening?: string) {
+	say(text: string, recipient?: string, opening?: string) {
+		if (this.closed || (recipient && !this.present.includes(recipient))) return
 		const { state } = this
-		this.request?.cancel()
-		this.queue = []
-		this.error = undefined
+		this.stop()
+		state.pending = {
+			input: text,
+			prefix: [],
+			...(recipient ? { recipient } : {}),
+			...(opening ? { opening } : {}),
+		}
 		this.putAway()
 		if (!state.anchor) {
 			state.anchor = {
@@ -384,14 +440,18 @@ export class Play {
 					: {}),
 				name: this.run.role.name,
 				text,
+				...(recipient
+					? { audience: ['me', recipient], private: true as const }
+					: {}),
 			})
 			this.draw()
 		}
-		void this.ask(opening)
+		this.checkpoint()
+		void this.ask()
 	}
 
 	/** 锚在下一句还没播的台词上；整场都播完了就没有。 */
-	private async anchorLine() {
+	private async anchorLine(generation: number) {
 		const { anchor, cursor } = this.state
 		if (!anchor || anchor.lineId) return
 		const scene = (await this.load(cursor.chapterId)).find(
@@ -400,7 +460,7 @@ export class Play {
 		const next = scene?.beats
 			.slice(cursor.beat)
 			.find((b) => b.line?.type === 'text')?.line
-		if (next?.id) anchor.lineId = next.id
+		if (next?.id && generation === this.generation) anchor.lineId = next.id
 	}
 
 	enterNextChapter() {
@@ -408,59 +468,56 @@ export class Play {
 		if (!next) return
 		this.state.chapterId = next.chapterId
 		this.state.ending = undefined
-		this.state.memo.facts.push(t('进入{{title}}', { title: next.title }))
-		this.say('', next.title)
+		const title = this.publicText(next.title)
+		applyStoryEvent(this.state, { type: 'chapter', text: title }, this.run.role)
+		this.say('', undefined, title)
 	}
 
-	private async ask(opening = this.opening) {
-		this.opening = opening
-		const { state } = this
-		this.busy = true
-		this.waiting = true
-		this.error = undefined
+	private async ask() {
+		const { state, generation } = this
+		const { pending, anchor } = state
+		if (!pending || !anchor) return
+		this.busy = this.waiting = true
 		this.o.changed()
 		try {
-			await this.anchorLine()
-		} catch (error) {
-			this.busy = this.waiting = false
-			this.error = error
-			this.o.changed()
-			return
-		}
-		if (this.closed || !state.anchor) return
-		let first = true
-		const call = api.turn(
-			{
-				...this.o.work,
-				role: this.run.role,
-				anchor: state.anchor,
-				chapterId: state.chapterId,
-				...told(this.run, this.nameOf),
-				...(opening ? { opening } : {}),
-			},
-			(step) => {
-				if (this.request !== call) return
-				this.queue.push(step)
-				if (first && step.type === 'say') {
-					first = false
-					this.perform()
-				}
-			},
-		)
-		this.request = call
-		try {
+			await this.anchorLine(generation)
+			if (generation !== this.generation) return
+			const { prefix, opening } = pending
+			let first = true
+			const call = api.turn(
+				{
+					...this.o.work,
+					role: this.run.role,
+					anchor,
+					chapterId: state.chapterId,
+					...told(this.run, this.nameOf),
+					action: { input: pending.input, recipient: pending.recipient },
+					...(prefix.length
+						? { prefix: [...prefix] }
+						: opening
+							? { opening }
+							: {}),
+				},
+				(step) => {
+					if (generation !== this.generation) return
+					this.queue.push(step)
+					if (step.type === 'say' && (first || this.waiting)) {
+						first = false
+						this.perform()
+					}
+				},
+			)
+			this.request = call
 			await call.promise
-			this.opening = undefined
-			if (this.request !== call) return
+			if (generation !== this.generation) return
 			this.request = undefined
 			this.busy = false
 			if (first || !this.queue.length || this.waiting) this.perform()
 			else this.o.changed()
 		} catch (error) {
-			if (this.request !== call || this.closed) return
-			this.request = undefined
-			this.busy = false
-			this.waiting = false
+			if (generation !== this.generation) return
+			this.stop()
+			this.interrupted = true
 			this.error = error
 			this.o.changed()
 		}
@@ -471,34 +528,42 @@ export class Play {
 		const { state } = this
 		const actions: CompiledAction[] = []
 		const gestures: Gesture[] = []
+		// 没等到下一句或整轮收尾，舞台与记事都留在刚读过的那一句。
+		if (this.busy && !this.queue.some((step) => step.type === 'say')) {
+			this.waiting = true
+			this.o.changed()
+			return
+		}
 		for (;;) {
 			const step = this.queue.shift()
 			if (!step) break
 			if (step.type === 'say') {
 				this.waiting = false
 				if (step.characterId) this.arrive(step.characterId, actions)
-				record(state, {
+				applyStoryEvent(state, step, this.run.role)
+				const beat = {
 					text: step.text,
 					...(step.characterId ? { characterId: step.characterId } : {}),
 					...(step.name ? { name: step.name } : {}),
-				})
+					...(step.audience ? { audience: step.audience } : {}),
+				}
+				record(state, beat)
+				state.pending?.prefix.push(beat)
 				this.draw(actions, gestures)
+				this.checkpoint()
 				return
 			}
 			this.apply(step, actions, gestures)
 		}
-		if (this.busy) {
-			this.waiting = true
-			if (actions.length) this.draw(actions, gestures)
-			else this.o.changed()
-			return
-		}
 		this.waiting = false
+		delete state.pending
+		this.dirty = true
 		// 轮到我之前的变化记在最后一句上，回头时才接得上。
 		const last = this.current
 		if (last) {
 			last.stage = structuredClone(state.stage)
 			last.memo = structuredClone(state.memo)
+			last.eventCount = state.events?.length ?? 0
 		}
 		this.listen(actions)
 	}
@@ -546,9 +611,10 @@ export class Play {
 		if (assets.some((a) => a.id === id)) return id
 		if (!this.sketched.has(id)) {
 			this.sketched.add(id)
-			this.sketching = this.sketching.then(() =>
-				this.sketchFace(characterId, face),
-			)
+			const run = this.run
+			this.sketching = this.sketching.then(() => {
+				if (this.run === run) return this.sketchFace(characterId, face)
+			})
 		}
 		return neutral
 	}
@@ -565,6 +631,7 @@ export class Play {
 				now: told(run, this.nameOf).now,
 				looks: [],
 			})
+			if (this.closed || this.run !== run) return
 			this.o.world.assets.push(picture)
 			this.o.picture(picture)
 			const { stage } = this.state
@@ -573,7 +640,7 @@ export class Play {
 			if (this.closed || !sprite || this.moods.get(characterId) !== face) return
 			sprite.assetId = picture.id
 			this.draw([fade('face', picture.id)])
-			this.save()
+			this.checkpoint()
 		} catch (error) {
 			// 少一副表情不影响往下玩，常态立绘照用，这次不再重画。
 			console.warn('Story expression was not drawn', error)
@@ -586,6 +653,25 @@ export class Play {
 		gestures: Gesture[],
 	) {
 		const { stage, memo } = this.state
+		const score =
+			step.type === 'attitude' ? (memo.people[step.characterId]?.score ?? 0) : 0
+		const held =
+			(step.type === 'gain' || step.type === 'lose') &&
+			Object.hasOwn(memo.items, step.name)
+		if (applyStoryEvent(this.state, step, this.run.role)) {
+			if (step.type === 'attitude') {
+				const { characterId } = step
+				const change = (memo.people[characterId]?.score ?? 0) - score
+				if (change)
+					this.o.note({ kind: change > 0 ? 'warmer' : 'colder', characterId })
+			} else if (
+				(step.type === 'gain' || step.type === 'lose') &&
+				held !== Object.hasOwn(memo.items, step.name)
+			) {
+				this.o.note({ kind: step.type, name: this.publicText(step.name) })
+			}
+			return
+		}
 		switch (step.type) {
 			case 'bg':
 				if ((stage.background?.assetId ?? null) === step.assetId) return
@@ -636,41 +722,11 @@ export class Play {
 					if (onStage(stage).length < 3) this.arrive(characterId, actions)
 				return
 			}
-			case 'where':
-				memo.where = step.text
-				return
-			case 'goal':
-				memo.goal = step.text
-				return
-			case 'self':
-				memo.self = step.text
-				return
-			case 'fact':
-				remember(memo.facts, step.text)
-				return
-			case 'gain':
-				if (step.name in memo.items) return
-				memo.items[step.name] = step.note
-				this.o.note({ kind: 'gain', name: step.name })
-				return
-			case 'lose':
-				if (!(step.name in memo.items)) return
-				delete memo.items[step.name]
-				this.o.note({ kind: 'lose', name: step.name })
-				return
-			case 'attitude': {
-				const { characterId, change, relation, view } = step
-				const score = (memo.people[characterId]?.score ?? 0) + change
-				memo.people[characterId] = { score, relation, view }
-				if (change)
-					this.o.note({ kind: change > 0 ? 'warmer' : 'colder', characterId })
-				return
-			}
 			case 'ending':
 				this.state.ending = step.text
 				return
 			case 'choices':
-				this.state.choices = step.choices
+				this.state.choices = [...new Set(step.choices.map(this.publicText))]
 		}
 	}
 
@@ -730,37 +786,40 @@ export class Play {
 						? [...looks, portrait]
 						: looks,
 			})
+			if (this.run !== run || this.closed) return
 			this.o.picture(picture)
-			const here = this.run === run && !this.closed
+			this.o.world.assets.push(picture)
 			if (target?.kind === 'person') {
-				this.o.world.assets.push(picture)
 				const characterId = picture.id.split('/')[0]
 				for (const b of state.beats)
-					if (!b.me && b.name === target.name) b.characterId = characterId
+					if (!b.me && !b.characterId && b.name === target.name)
+						b.characterId = characterId
 				const actions: CompiledAction[] = []
 				// 画着的时候人可能已经走了，刚说过话的才上台。
 				if (state.beats.slice(-8).some((b) => b.characterId === characterId))
 					this.arrive(characterId, actions)
-				if (here) this.draw(actions)
+				this.draw(actions)
 			} else if (target) {
 				// 画着的时候可能已经走去别处，那里有自己的背景。
 				if (!state.stage.background) {
 					state.stage.background = { assetId: picture.id, transition: null }
-					if (here) this.draw([fade('bg', picture.id)])
+					this.draw([fade('bg', picture.id)])
 				}
 			} else {
 				beat.picture = picture.id
-				if (here && this.current === beat) {
+				if (this.current === beat) {
 					state.stage.cg = picture.id
 					this.draw([fade('bg')])
 				} else this.o.note({ kind: 'picture' })
 			}
-			this.save(run)
+			this.checkpoint()
 		} catch (error) {
-			if (!this.closed) this.o.failed(error)
+			if (!this.closed && this.run === run) this.o.failed(error)
 		} finally {
-			this.painting = ''
-			this.o.changed()
+			if (!this.closed && this.run === run) {
+				this.painting = ''
+				this.o.changed()
+			}
 		}
 	}
 
@@ -769,6 +828,7 @@ export class Play {
 		const { stage } = this.state
 		if (!stage.cg?.startsWith('story-')) return
 		stage.cg = null
+		this.dirty = true
 		this.o.show(stage, [fade('bg')], [])
 	}
 
@@ -778,7 +838,7 @@ export class Play {
 		this.turn = true
 		this.quiet = 0
 		this.draw(actions)
-		this.save()
+		void this.save().catch(this.o.failed)
 	}
 
 	private draw(actions: CompiledAction[] = [], gestures: Gesture[] = []) {
@@ -790,33 +850,53 @@ export class Play {
 		this.o.show(this.state.stage, [], [])
 	}
 
-	save(run = this.run) {
-		const { beats, start, anchor } = run.state
-		if (!beats.length) return
-		void api
-			.save(this.o.work, {
-				runId: run.runId,
-				role: run.role,
-				title:
-					this.o.world.chapters
-						.flatMap((c) => c.scenes)
-						.find((s) => s.sceneId === start.sceneId)?.title ?? '',
-				last: (
-					(anchor && beats.findLast((b) => b.me)?.text) ||
-					beats[beats.length - 1].text
-				).slice(0, 80),
-				diverged: !!anchor,
-				updatedAt: Date.now(),
-				state: run.state,
-			} satisfies StoryRun)
-			.catch(this.o.failed)
+	private checkpoint() {
+		this.dirty = true
+		void this.save().catch(this.o.failed)
+	}
+
+	/** 同一条线按演出顺序落盘，回看与摘录可等待最近一次写入。 */
+	save(): Promise<void> {
+		const { run } = this
+		const { beats, start, anchor, pending } = run.state
+		if (!this.dirty || (!beats.length && !pending)) return this.saving
+		this.dirty = false
+		const snapshot = {
+			runId: run.runId,
+			role: run.role,
+			title: this.publicText(
+				this.o.world.chapters
+					.find((c) => c.chapterId === start.chapterId)
+					?.scenes.find((s) => s.sceneId === start.sceneId)?.title ?? '',
+			),
+			last: (
+				(anchor && beats.findLast((b) => b.me)?.text) ||
+				beats.at(-1)?.text ||
+				''
+			).slice(0, 80),
+			diverged: !!anchor,
+			updatedAt: Date.now(),
+			state: structuredClone(run.state),
+		} satisfies StoryRun
+		const write = async () => {
+			await api.save(this.o.work, snapshot)
+		}
+		this.saving = this.saving.then(write, write).catch((error) => {
+			if (this.run === run) this.dirty = true
+			throw error
+		})
+		return this.saving
 	}
 
 	/** 从某一句另走一条。原来那条已经存着。 */
 	back(index: number) {
-		this.save()
+		void this.save().catch(this.o.failed)
 		this.stop()
 		this.run = rewind(this.run, index)
+		this.moods.clear()
+		this.sketched.clear()
+		this.painting = ''
+		this.checkpoint()
 		this.turn = this.diverged || !!this.state.beats.length
 		this.quiet = 0
 		this.finished = false
@@ -824,7 +904,18 @@ export class Play {
 		this.draw()
 	}
 
+	/** 换线前先冻结画面，不能让旧请求在读取另一个存档时继续写。 */
+	pause() {
+		this.stop()
+		this.interrupted = !!this.state.pending
+		this.o.changed()
+		return this.save()
+	}
+
 	private stop() {
+		this.generation++
+		this.stepping = false
+		this.interrupted = false
 		this.request?.cancel()
 		this.request = undefined
 		this.queue = []
@@ -834,7 +925,7 @@ export class Play {
 	}
 
 	close() {
-		this.save()
+		void this.save().catch(this.o.failed)
 		this.stop()
 		this.closed = true
 		for (const view of this.views.values()) view.waiting?.()

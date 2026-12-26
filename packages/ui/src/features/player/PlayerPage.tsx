@@ -38,14 +38,15 @@ import {
 } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { splitChapterTitle } from '../../format/chapter'
+import {
+	minimalControlsController,
+	type PlayerControlsController,
+	sentenceKey,
+	stageCaptureRect,
+} from '../playback'
 import { readDraft } from '../script'
 import { useSessions } from '../sessions'
 import { ChapterTitle } from './ChapterTitle'
-import type { PlayerControlsController } from './controls/controller'
-import {
-	minimalControlsController,
-	sentenceKey,
-} from './controls/minimal-controller'
 import { type ControlChapter, PlayerControls } from './controls/PlayerControls'
 import { containsSentence, restoredChapterMode } from './controls/position'
 import { useChapterWait } from './controls/useChapterWait'
@@ -70,7 +71,6 @@ import {
 	StageSurface,
 	useToast,
 } from '../../kit'
-import { stageCaptureRect } from './stage-capture'
 
 const t = scoped('player')
 

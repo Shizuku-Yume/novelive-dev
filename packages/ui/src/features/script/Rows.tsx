@@ -4,6 +4,7 @@ import {
 	ChevronDown,
 	type LucideIcon,
 	MessageCircle,
+	Play,
 	Plus,
 	Quote,
 	Settings2,
@@ -61,6 +62,8 @@ type Props = {
 	focus: (line?: Line) => void
 	/** 预览里正放到的那一句。 */
 	playing?: string
+	direct?: (from: string, to: string) => void
+	replay?: (id: string) => void
 	moveTo: (picked: Line[], target: Scene) => void
 	talk: (rows: Line[], action: 'quote' | 'ask' | 'edit', range?: Range) => void
 }
@@ -91,6 +94,8 @@ export function Rows({
 	change,
 	focus,
 	playing,
+	direct,
+	replay,
 	moveTo,
 	talk,
 }: Props) {
@@ -106,6 +111,10 @@ export function Rows({
 	const last = useRef<string>('')
 	const current = lines.find((l) => l.id === id)
 	const picked = lines.filter((l) => selection.has(l.id))
+	const hasGaps =
+		picked.length > 1 &&
+		lines.indexOf(picked[picked.length - 1]) - lines.indexOf(picked[0]) + 1 !==
+			picked.length
 	function menu(next: Action, row?: Line, anchor?: HTMLElement | null) {
 		if (anchor) anchorRef.current = anchor
 		setId(row?.id)
@@ -209,6 +218,7 @@ export function Rows({
 						<div
 							className={s.speechRow}
 							data-selected={selection.has(line.id)}
+							data-preview={!!direct}
 							data-narration={line.kind === 'say' && !line.speaker}
 							data-inner={line.inner || undefined}
 							data-playing={playing === line.id || undefined}
@@ -330,6 +340,14 @@ export function Rows({
 								/>
 							</div>
 							<div className={s.rowActions} data-expanded={active || undefined}>
+								{replay && (
+									<IconButton
+										size="sm"
+										icon={Play}
+										label={t('从第 {{n}} 行播放', { n: index + 1 })}
+										onClick={() => replay(line.id)}
+									/>
+								)}
 								<IconButton
 									icon={Plus}
 									size="sm"
@@ -349,6 +367,7 @@ export function Rows({
 							</div>
 							{active && (
 								<Inspector
+									preview={!!direct}
 									line={line}
 									editor={editor}
 									range={range?.id === line.id ? range : undefined}
@@ -375,6 +394,20 @@ export function Rows({
 				testId="batch-lines"
 				onClear={() => select(new Set())}
 			>
+				{direct && (
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={hasGaps}
+						title={hasGaps ? t('请连续选择要调整的台词。') : undefined}
+						onClick={() => {
+							direct(picked[0].id, picked[picked.length - 1].id)
+							select(new Set())
+						}}
+					>
+						{t('调整选段演出')}
+					</Button>
+				)}
 				{batchAction(t('改说话人'), UserRound, (e) =>
 					menu('batch', undefined, e.currentTarget),
 				)}
@@ -523,19 +556,21 @@ export function Rows({
 							{action === 'insert' && current && (
 								<>
 									<div className={s.menuDivider} />
-									<Button
-										size="sm"
-										variant="ghost"
-										className={s.menuOption}
-										onClick={() =>
-											menu(
-												'stage',
-												lines[lines.indexOf(current) + 1] ?? current,
-											)
-										}
-									>
-										{t('演出与表情')}
-									</Button>
+									{!direct && (
+										<Button
+											size="sm"
+											variant="ghost"
+											className={s.menuOption}
+											onClick={() =>
+												menu(
+													'stage',
+													lines[lines.indexOf(current) + 1] ?? current,
+												)
+											}
+										>
+											{t('演出与表情')}
+										</Button>
+									)}
 									<Button
 										size="sm"
 										variant="ghost"
@@ -622,6 +657,7 @@ function Materials({
 }
 
 function Inspector({
+	preview,
 	line,
 	editor,
 	range,
@@ -629,6 +665,7 @@ function Inspector({
 	remove,
 	close,
 }: {
+	preview: boolean
 	line: Line
 	editor: Editor
 	range?: Range
@@ -834,49 +871,51 @@ function Inspector({
 					)}
 				</>
 			)}
-			<details>
-				<summary>
-					<ChevronDown className={s.chevron} size={14} />
-					{t('演出与表情')}
-				</summary>
-				<div className={s.chipRow}>
-					{line.actions.map((cue, i) =>
-						cue.startsWith('@') ? (
-							<Button
-								size="sm"
-								key={line.actions.slice(0, i + 1).join(' ')}
-								variant="secondary"
-								icon={X}
-								className={s.markChip}
-								onClick={() =>
-									update({ actions: line.actions.filter((_, j) => j !== i) })
-								}
-							>
-								{formatCue(cue, editor, cueLabels)}
-							</Button>
-						) : null,
-					)}
-				</div>
-				<Materials
-					editor={editor}
-					line={line}
-					add={(cue) =>
-						update({
-							actions: [
-								...line.actions.filter((a) =>
-									cue.startsWith('@show')
-										? !(
-												a.startsWith('@show') &&
-												a.split(' ')[2] === cue.split(' ')[2]
-											)
-										: !a.startsWith('@bg'),
-								),
-								cue,
-							],
-						})
-					}
-				/>
-			</details>
+			{!preview && (
+				<details>
+					<summary>
+						<ChevronDown className={s.chevron} size={14} />
+						{t('演出与表情')}
+					</summary>
+					<div className={s.chipRow}>
+						{line.actions.map((cue, i) =>
+							cue.startsWith('@') ? (
+								<Button
+									size="sm"
+									key={line.actions.slice(0, i + 1).join(' ')}
+									variant="secondary"
+									icon={X}
+									className={s.markChip}
+									onClick={() =>
+										update({ actions: line.actions.filter((_, j) => j !== i) })
+									}
+								>
+									{formatCue(cue, editor, cueLabels)}
+								</Button>
+							) : null,
+						)}
+					</div>
+					<Materials
+						editor={editor}
+						line={line}
+						add={(cue) =>
+							update({
+								actions: [
+									...line.actions.filter((a) =>
+										cue.startsWith('@show')
+											? !(
+													a.startsWith('@show') &&
+													a.split(' ')[2] === cue.split(' ')[2]
+												)
+											: !a.startsWith('@bg'),
+									),
+									cue,
+								],
+							})
+						}
+					/>
+				</details>
+			)}
 		</div>
 	)
 }

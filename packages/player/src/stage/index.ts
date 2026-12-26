@@ -1,4 +1,5 @@
 import type { WorkSettings } from '@novelive/format/model'
+import { direct, emptyStage } from '@novelive/format/playback'
 import type {
 	Beat,
 	CompiledAction,
@@ -19,17 +20,11 @@ import {
 import { mountText } from '../text'
 import { AssetWindow, lookahead } from './assets'
 import { PixiStage } from './renderer'
-import {
-	activePerformances,
-	direct,
-	emptyStage,
-	previewOpening,
-	stageAssets,
-} from './state'
+import { activePerformances, previewOpening, stageAssets } from './state'
 
 export { AssetWindow, lookahead } from './assets'
 export { PixiStage } from './renderer'
-export { direct, emptyStage, slotX, stageAssets } from './state'
+export { stageAssets } from './state'
 
 function samePosition(
 	a: StageSnapshot['position'],
@@ -116,6 +111,10 @@ export interface PlaybackParams {
 	chapterId?: string
 	restore?: StageSnapshot
 	start?: StageSnapshot['position']
+	/** 选段重播从本场紧挨起句的等待开始；读档始终直接回到原句。 */
+	includeLeadingWaits?: boolean
+	/** 静态查看起句：直接显示最终画面，不自动推进或响应翻页。 */
+	inspect?: boolean
 	onSnapshot?(snapshot: StageSnapshot): void
 	endText?: string
 	progress?: PlaybackProgress
@@ -145,6 +144,7 @@ export interface PlayerStage {
 	 * 渲染器、画布与未变化素材的纹理保留；资源地址变化的素材重新加载。
 	 */
 	play(params: PlaybackParams): Promise<PlayerPlayback>
+	characterAt(clientX: number, clientY: number): string | undefined
 	reloadAssets(assetIds?: readonly string[]): Promise<void>
 	thumbnail(visibleHeight?: number): Promise<Uint8Array>
 	destroy(): Promise<void>
@@ -241,7 +241,7 @@ export async function mountPlayerStage(
 		)
 		const sourceBeats = params.scenes.flatMap((scene) => scene.beats)
 		const start = params.restore?.position ?? params.start
-		const startIndex = start
+		let startIndex = start
 			? beats.findIndex(
 					(beat) =>
 						beat.cue.kind === 'text' &&
@@ -252,6 +252,14 @@ export async function mountPlayerStage(
 		if (startIndex < 0) {
 			assetFailure = () => {}
 			throw new Error('存档中的句子已不存在')
+		}
+		if (params.includeLeadingWaits && !params.restore && !params.inspect) {
+			while (
+				startIndex > 0 &&
+				beats[startIndex - 1].sceneId === beats[startIndex].sceneId &&
+				beats[startIndex - 1].cue.kind === 'wait'
+			)
+				startIndex--
 		}
 		const initialActions =
 			params.initialActions ??
@@ -265,7 +273,8 @@ export async function mountPlayerStage(
 		const order = (position: StageSnapshot['position']) =>
 			positions.findIndex((entry) => samePosition(entry, position))
 		const progress =
-			params.progress ?? new PlaybackProgress((a, b) => order(a) - order(b))
+			(!params.inspect && params.progress) ||
+			new PlaybackProgress((a, b) => order(a) - order(b))
 		progress.openChapter(chapterId)
 		let snapshot: StageSnapshot | null = null
 		let index = startIndex - 1
@@ -295,6 +304,7 @@ export async function mountPlayerStage(
 			return Number.isFinite(value) ? value : fallback
 		}
 		async function schedule(beat: (typeof beats)[number]) {
+			if (params.inspect) return
 			const id = ++scheduleId
 			clearTimeout(timer)
 			if (beat.advance.kind !== 'click' && !signal.aborted) {
@@ -436,8 +446,10 @@ export async function mountPlayerStage(
 					let next = structuredClone(state)
 					if (index === startIndex && initialActions?.length) {
 						for (const action of initialActions) next = direct(next, action)
-						next = previewOpening(next, beat.actions)
-						await commit(gen, next, lookahead(beats, index + 1), [], true)
+						if (!params.inspect) {
+							next = previewOpening(next, beat.actions)
+							await commit(gen, next, lookahead(beats, index + 1), [], true)
+						}
 					}
 					for (const action of beat.actions) next = direct(next, action)
 					next.text = beat.cue.kind === 'text' ? beat.cue.text : null
@@ -446,7 +458,7 @@ export async function mountPlayerStage(
 						next,
 						lookahead(beats, index + 1),
 						beat.actions,
-						false,
+						params.inspect,
 						() => {
 							renderText(next.text)
 							report()
@@ -462,6 +474,7 @@ export async function mountPlayerStage(
 			}
 		}
 		const click = () => {
+			if (params.inspect) return
 			if (busy) {
 				rearmOnIdle = true
 				renderer.complete()
@@ -586,6 +599,7 @@ export async function mountPlayerStage(
 	}
 	return {
 		play,
+		characterAt: (x, y) => renderer.characterAt(x, y),
 		reloadAssets,
 		thumbnail: (visibleHeight = 1) => renderer.thumbnail(visibleHeight),
 		async destroy() {

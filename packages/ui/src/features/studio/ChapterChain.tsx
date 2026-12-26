@@ -1,7 +1,8 @@
 import type { CommandOutput } from '@novelive/creator/contract'
-import { ArrowUp, Brush, RotateCcw } from 'lucide-react'
+import { ArrowUp, Brush, RotateCcw, ScanEye } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { actionLabel } from '../../format/action'
 import { display } from '../../format/display'
 import { humanizeError } from '../../format/errors'
@@ -35,6 +36,7 @@ export function ChapterChain({
 }) {
 	const { workId, chapterId, revision, title, priorityOrder } = row
 	const { open } = useSessions()
+	const go = useNavigate()
 	const { t } = useTranslation('studio')
 	const [chain, setChain] = useState<CommandOutput<'workflow.chapter.chain'>>()
 	const [error, setError] = useState<string>()
@@ -207,6 +209,23 @@ export function ChapterChain({
 						</div>
 					)}
 					<div className={s.actions}>
+						{chain.scenes.length > 0 && (
+							<Button
+								icon={ScanEye}
+								size="sm"
+								onClick={() =>
+									go('/script', {
+										state: {
+											preview: true,
+											screening: true,
+											position: { chapterId },
+										},
+									})
+								}
+							>
+								{t('成片检查')}
+							</Button>
+						)}
 						{canRetry && (
 							<Button
 								icon={RotateCcw}

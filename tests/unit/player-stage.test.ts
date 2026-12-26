@@ -346,6 +346,146 @@ it('prefers restored position over start, replays saved state, and does not reru
 	abort.abort()
 })
 
+it('reconstructs carried CG, cast and prior zoom on seek and restore without replaying the impact', async () => {
+	const compiled = compileScript(
+		[
+			'scene 入夜',
+			'source p0001',
+			'@bg room/dusk transition none',
+			'@show traveler/coat/calm left',
+			'@zoom 1.12 target center',
+			': 你来了。 #0001',
+			'@zoom 1.4 target left',
+			'@shake strength 0.5 duration 0.2',
+			': 别动。 #0002',
+			'@zoom 1.12 target center',
+			'@cg cg-window',
+			': 窗边有影子。 #0003',
+			'scene 窗边',
+			'source p0002',
+			': 是风。 #0004',
+			'@bg room/night transition none',
+			': 天黑了。 #0005',
+			'scene 街口',
+			'source p0003',
+			'@bg street/day transition none',
+			': 天亮了。 #0006',
+		].join('\n'),
+		{
+			...context,
+			paragraphIds: ['p0001', 'p0002', 'p0003'],
+			sceneIds: ['aaaabbbb', 'ccccdddd', 'eeeeffff'],
+			assets: [
+				...context.assets,
+				{
+					...context.assets[0],
+					id: 'street/day',
+					path: 'assets/street/day.webp',
+				},
+			],
+		},
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const host = new Element()
+	const stage = await mountPlayerStage(
+		host as unknown as HTMLElement,
+		resources,
+	)
+	const params = {
+		scenes: compiled.scenes,
+		chapterId: 'chapter',
+		onAssetFailure: vi.fn(),
+		onError: vi.fn(),
+	}
+	const player = await stage.play(params)
+	const advance = async (sentenceId: string) => {
+		host.dispatchEvent(new Event('click'))
+		await vi.waitFor(() =>
+			expect(player.snapshot?.position.sentenceId).toBe(sentenceId),
+		)
+	}
+	const prior = player.state.camera.zoom
+	expect(prior).toEqual({ scale: 1.12, target: 'center' })
+	await advance('0002')
+	const saved = player.snapshot
+	if (!saved) throw new Error('Missing save')
+	expect(saved.stage.camera.zoom).toEqual({ scale: 1.4, target: 'left' })
+	await advance('0003')
+	await advance('0004')
+	expect(player.state.cg).toBe('cg-window')
+	expect(player.state.camera.zoom).toEqual(prior)
+	await advance('0005')
+	expect(player.state.cg).toBeNull()
+	expect(player.state.sprites.left?.assetId).toBe('traveler/coat/calm')
+	await advance('0006')
+	expect(player.state.sprites).toEqual({})
+	expect(player.state.background?.assetId).toBe('street/day')
+	const history = player.progress.history.entries
+	const commit = vi.spyOn(PixiStage.prototype, 'commit')
+	for (const entry of history.slice(1)) {
+		const inspection = await stage.play({
+			...params,
+			inspect: true,
+			start: entry.position,
+			progress: player.progress,
+		})
+		expect(inspection.state).toEqual(entry.stage)
+		expect(commit.mock.calls.at(-1)?.[3]).toBe(true)
+	}
+	expect(player.progress.history.entries).toEqual(history)
+	commit.mockClear()
+	const restored = await stage.play({
+		...params,
+		restore: JSON.parse(JSON.stringify(saved)),
+	})
+	expect(restored.state).toEqual(saved.stage)
+	expect(
+		commit.mock.calls.flatMap(
+			([, , actions]) => actions?.map((a) => a.name) ?? [],
+		),
+	).toEqual(['zoom'])
+	await stage.destroy()
+})
+
+it('includes waits only for segment replay, not inspection or saved progress', async () => {
+	const compiled = compileScript(
+		'scene 夜\nsource p0001\n@zoom 1.2 target left\n: First #0001\n@wait 0.2 #0003\n@shake\n: Second #0002\n: Third #0004',
+		{ ...context, paragraphIds: ['p0001'], sceneIds: [position.sceneId] },
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const host = new Element()
+	const stage = await mountPlayerStage(
+		host as unknown as HTMLElement,
+		resources,
+	)
+	const params = {
+		scenes: compiled.scenes,
+		start: position,
+		includeLeadingWaits: true,
+		onAssetFailure: vi.fn(),
+		onError: vi.fn(),
+	}
+	vi.useFakeTimers()
+	try {
+		const replay = await stage.play(params)
+		expect(replay.state.camera.zoom.scale).toBe(1.2)
+		expect(replay.snapshot).toBeNull()
+		await vi.advanceTimersByTimeAsync(200)
+		const saved = replay.snapshot
+		expect(saved?.position).toEqual(position)
+		if (!saved) throw new Error('Missing save')
+		const inspect = await stage.play({ ...params, inspect: true })
+		host.dispatchEvent(new Event('click'))
+		await vi.advanceTimersByTimeAsync(500)
+		expect(inspect.snapshot?.position).toEqual(position)
+		const restored = await stage.play({ ...params, restore: saved })
+		expect(restored.snapshot?.position).toEqual(position)
+	} finally {
+		vi.useRealTimers()
+		await stage.destroy()
+	}
+})
+
 it('reports empty playback, missing start positions and stage loading errors without publishing snapshots', async () => {
 	const abort = new AbortController()
 	const rendered = vi.fn()

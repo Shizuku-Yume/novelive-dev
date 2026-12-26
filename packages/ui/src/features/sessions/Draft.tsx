@@ -90,6 +90,22 @@ async function saveDraft(
 	return draft
 }
 
+function uploadImage(
+	saved: DraftRecord,
+	filename: string,
+	mimeType: string,
+	url: string,
+) {
+	const { workId, ownerId: sessionId, draftId, baseRevision } = saved
+	return call('session.attachment.upload', {
+		workId,
+		filename,
+		mimeType,
+		dataBase64: url.split(',')[1],
+		draft: { workId, sessionId, ref: { draftId, baseRevision } },
+	})
+}
+
 // 在选区动作里写入，不等面板挂载。和文字、附件、发送共用同一条草稿队列。
 export async function appendCitations(
 	target: Target,
@@ -113,11 +129,12 @@ export async function appendCitations(
 				return toast(t('草稿中有普通引用。请先移除引用，再选择要修改的句子。'))
 			if (!selecting && content.authority === 'selected_lines')
 				return toast(t('只改选段时不能添加普通引用。请先切换本轮范围。'))
-			await saveDraft(
+			const retarget = selecting || Boolean(target.stageFrame)
+			const saved = await saveDraft(
 				key,
 				{
 					...content,
-					...(selecting && {
+					...(retarget && {
 						page: target.page,
 						focus: target.focus,
 						decisionRef: undefined,
@@ -129,8 +146,10 @@ export async function appendCitations(
 						: [...(content.citations ?? []), ...citations],
 				},
 				draft,
-				selecting,
+				retarget,
 			)
+			if (target.stageFrame)
+				await uploadImage(saved, 'preview.png', 'image/png', target.stageFrame)
 		},
 		(reason) => toast(humanizeError(reason).message),
 	)
@@ -289,17 +308,7 @@ export function Draft({
 				record.current = saved
 				for (const file of files) {
 					const url = await readImage(file)
-					const result = await call('session.attachment.upload', {
-						workId,
-						filename: file.name,
-						mimeType: file.type,
-						dataBase64: url.split(',')[1],
-						draft: {
-							workId,
-							sessionId,
-							ref: { draftId: saved.draftId, baseRevision: saved.baseRevision },
-						},
-					})
+					const result = await uploadImage(saved, file.name, file.type, url)
 					setImages((old) => new Map(old).set(result.relativePath, url))
 					const after = await call('crew.draft.get', key)
 					if (after.draft?.draftId !== saved.draftId)

@@ -101,7 +101,7 @@ describe('互动故事', () => {
 		expect(last([...Array(5).fill('大块头'), '老妇'])).not.toContain('来回')
 	})
 
-	it('时地和处境接着交给模型，前卷的事标明早已了结', () => {
+	it('时地和处境接着交给模型，演员不能收到作者资料和角色真名', () => {
 		const role = { name: '菜月昴' }
 		const said = storyMessages(role, [{ me: true, text: '走吧。' }], {
 			where: '清晨 · 庭院',
@@ -114,31 +114,13 @@ describe('互动故事', () => {
 		}).at(-1)?.content
 		expect(said).toContain('时地：清晨 · 庭院')
 		expect(said).toContain('我的处境：右手刚包扎好')
-		const prompt = (earlier: string) =>
-			turnPrompt({
-				world: {
-					title: '续作',
-					overview: '',
-					entries: [],
-					scenes: [],
-					bible: { character: [], relation: [] },
-				} as unknown as Parameters<typeof turnPrompt>[0]['world'],
-				earlier,
-				hooks: new Map(),
-				vocabulary: {
-					...vocabulary,
-					cast: [],
-					backgrounds: new Set(),
-				},
-				cgs: new Map(),
-				role,
-				anchor: { chapterId: 'ch1', sceneId: 's1' },
-				chapterId: 'ch1',
-				recent: '',
-				language: '中文',
-			})
-		expect(prompt('- 徽章已经找回。')).toMatch(/# 前几卷.*\n- 徽章已经找回。/)
-		expect(prompt('')).not.toContain('# 前几卷')
+		const prompt = turnPrompt({
+			vocabulary,
+			actors: ['emilia'],
+			language: '中文',
+		})
+		expect(prompt).toContain('银发少女')
+		expect(prompt).not.toMatch(/爱蜜莉雅|emilia|前几卷|subaru/)
 	})
 
 	it('记录粘在旁白后面也拆得开', () => {
@@ -160,13 +142,14 @@ describe('互动故事', () => {
 		])
 	})
 
-	it('换个说法重提旧事只留一条，不同的事都留下', () => {
+	it('没有事件编号的记事不能按文字相似度合并', () => {
 		const facts = ['塑料袋及部分食物散落', '昴把徽章交给菲鲁特']
 		remember(facts, '我的塑料袋及部分食物散落在地')
 		remember(facts, '昴把徽章交给爱蜜莉雅')
 		expect(facts).toEqual([
-			'我的塑料袋及部分食物散落在地',
+			'塑料袋及部分食物散落',
 			'昴把徽章交给菲鲁特',
+			'我的塑料袋及部分食物散落在地',
 			'昴把徽章交给爱蜜莉雅',
 		])
 	})

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { openPackage } from '@novelive/format/package/codec'
+import { emptyStage } from '@novelive/format/playback'
 import { assert, expect, it, vi } from 'vitest'
 import { FileProgressStore } from '../../../apps/desktop/src/save-data'
 import { packageProgressId } from '../../../apps/desktop/src/save-data/package-writes'
@@ -24,7 +25,6 @@ import {
 	exportProject,
 	previewExport,
 } from '../../../packages/creator/src/share/project'
-import { emptyStage } from '../../../packages/player/src/stage/state'
 import { startW4OfflineModelServer } from '../../e2e/support/agent-crew-w4-mock-server'
 import {
 	connection,

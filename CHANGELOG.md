@@ -10,6 +10,10 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Added
 
+- In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
+- You can check staging across a scene or chapter without a model. For a visual review, choose which frames to send.
+- In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
+- Turn a selection from one storyline into a separate, editable side story without changing the original work or your saves.
 - Crew members can look up the source, script and story notes up to a particular chapter. They can also consult examples of techniques such as planting clues, pacing a scene and composing an illustration.
 - Changes the crew suggests to a work’s rules take effect only after you approve them. You can edit a rule’s wording, role and chapter in work settings.
 - Conversations now offer read-only, no-image and selected-line editing modes for a single task.
@@ -24,6 +28,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Fixed
 
+- Fixed an issue where reconnecting mid-scene could splice two different versions of the story together.
 - Fixed a problem where a correction sent as the writer finished a chapter could be left unanswered.
 - Total input tokens and the cache read percentage now include cache writes reported on new requests.
 - Fixed a problem where only the first image was kept when the image service returned several options for the same asset.
@@ -41,6 +46,10 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 新增
 
+- 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
+- 制作台和预览编辑支持检查整章或单场的演出衔接。本地检查不调用模型，需要视觉复核时可以先选要发送的画面。
+- 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
+- 可以从一条故事线选取片段，整理成可编辑的独立番外，不修改原作和存档。
 - 制作组可以按「截至哪一章」查原文、剧本和设定，也能按需查阅伏笔、情感节奏、构图等创作方法和示例。
 - 制作组提议的规则经你确认才生效。在作品设置里可以修改规则内容、适用职务和章节。
 - 和制作组对话时，可以把本次委托限定为只读、不出图或只改选中的剧本台词。
@@ -55,6 +64,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 修复
 
+- 修复「进入故事」断线续写时，可能把两次不同的剧情拼到一起的问题。
 - 修复编剧快写完一章时可能漏掉创作者插话的问题。
 - 修复总输入 Token 和缓存读取占比漏算新报告的缓存写入量的问题。
 - 修复图片服务为同一素材返回多张候选图时只保留第一张的问题。

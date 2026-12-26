@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { installedProgressKey } from '@novelive/creator/contract'
+import { emptyStage } from '@novelive/format/playback'
 import { expect, type Page, test } from '@playwright/test'
 import { packageProgressId } from '../../apps/desktop/src/save-data/package-writes'
-import { emptyStage } from '../../packages/player/src/stage/state'
 import { hotPlayback } from './support/hot-playback'
 import { pictureServer } from './support/pictures'
 import {
@@ -214,6 +214,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await page.keyboard.press('Escape')
 			await button('返回作品页').click()
 			await openPlaytest(page)
+			await expect(player).toHaveAttribute('data-sentence-id', '0001')
 			await secondLine()
 			const rect = await stage.boundingBox()
 			await button('问制作组').click()

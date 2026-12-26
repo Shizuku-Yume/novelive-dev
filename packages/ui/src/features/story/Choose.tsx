@@ -3,7 +3,7 @@ import type {
 	StoryRunHead,
 	StoryWorld,
 } from '@novelive/creator/contract'
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -16,10 +16,12 @@ import {
 	Textarea,
 	TextInput,
 } from '../../kit'
+import { publicText } from './disclosure'
 import { Portrait } from './Portrait'
 import s from './story.module.css'
 
 const recommended = 6
+const pageSize = 9
 
 export function Choose({
 	world,
@@ -39,6 +41,7 @@ export function Choose({
 }) {
 	const { t } = useTranslation('story')
 	const [picked, pick] = useState<string>()
+	const [page, setPage] = useState(0)
 	const [all, showAll] = useState(false)
 	const [name, setName] = useState('')
 	const [about, setAbout] = useState('')
@@ -50,8 +53,7 @@ export function Choose({
 		world?.assets.find(
 			(a) => a.id.startsWith(`${id}/`) && a.id.endsWith('/neutral'),
 		)
-	const roles =
-		world?.roles.filter((r) => portraitOf(r.characterId)).slice(0, 9) ?? []
+	const roles = world?.roles ?? []
 	const own = picked === ''
 	const role = own
 		? undefined
@@ -60,7 +62,7 @@ export function Choose({
 		c.scenes
 			.filter((scene) =>
 				role
-					? (scene.cast[role.characterId] ?? 0) > 1
+					? (scene.cast[role.characterId] ?? 0) > 0
 					: Object.keys(scene.cast).length,
 			)
 			.map((scene) => ({
@@ -137,10 +139,22 @@ export function Choose({
 							/>
 						</div>
 					) : (
-						<p>{role?.identity}</p>
+						<p>
+							{role?.identity && publicText(world?.roles ?? [], role.identity)}
+						</p>
 					)}
 					<div className={s.faces} role="radiogroup" aria-label={t('你是谁')}>
-						{roles.map((r) => (
+						{page > 0 && (
+							<Button
+								variant="unstyled"
+								className={s.face}
+								aria-label={t('上一组人物')}
+								onClick={() => setPage(page - 1)}
+							>
+								<ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />
+							</Button>
+						)}
+						{roles.slice(page * pageSize, (page + 1) * pageSize).map((r) => (
 							<Button
 								key={r.characterId}
 								variant="unstyled"
@@ -154,9 +168,23 @@ export function Choose({
 									showAll(false)
 								}}
 							>
-								<Portrait asset={portraitOf(r.characterId)} />
+								{portraitOf(r.characterId) ? (
+									<Portrait asset={portraitOf(r.characterId)} />
+								) : (
+									r.name.slice(0, 1)
+								)}
 							</Button>
 						))}
+						{(page + 1) * pageSize < roles.length && (
+							<Button
+								variant="unstyled"
+								className={s.face}
+								aria-label={t('下一组人物')}
+								onClick={() => setPage(page + 1)}
+							>
+								<ChevronRight size={18} strokeWidth={1.8} aria-hidden="true" />
+							</Button>
+						)}
 						{world && (
 							<Button
 								variant="unstyled"
@@ -187,7 +215,7 @@ export function Choose({
 							: t('你会直接站在这一场里，原作的人都不认识你。')}
 					</p>
 				</header>
-				{last && (
+				{world && last && (
 					<Button
 						variant="unstyled"
 						className={s.resume}
@@ -215,7 +243,7 @@ export function Choose({
 						<div className={s.scenes}>
 							{groups.map(([chapter, list]) => (
 								<section key={chapter.chapterId}>
-									<h3>{chapter.title}</h3>
+									<h3>{publicText(world.roles, chapter.title)}</h3>
 									{list.map((scene) => (
 										<Button
 											key={scene.sceneId}
@@ -251,8 +279,10 @@ export function Choose({
 												})}
 											</span>
 											<span className={s.about}>
-												<strong>{scene.title}</strong>
-												<small>{scene.hook}</small>
+												<strong>{publicText(world.roles, scene.title)}</strong>
+												<small>
+													{scene.hook && publicText(world.roles, scene.hook)}
+												</small>
 											</span>
 											<span className={s.go}>{t('从这里开始')}</span>
 										</Button>
