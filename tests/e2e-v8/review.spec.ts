@@ -1,8 +1,73 @@
+import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { illustrated } from './support/illustrated'
 import { draw, picture, pictureServer } from './support/pictures'
 import { callCreator } from './support/project'
-import { onStudio } from './support/studio'
+import { localCrew, onStudio } from './support/studio'
+
+test('单章目录：直接确认，保留原文、拆分和键盘操作', async () => {
+	test.setTimeout(90000)
+	await onStudio(test.info(), async (page, { projectDir }, shot) => {
+		const server = await localCrew(page)
+		try {
+			const title = '提灯短篇'
+			const sourcePath = test.info().outputPath('studio', `${title}.txt`)
+			await writeFile(
+				sourcePath,
+				'第一章 旧校舍走廊\n\n爱丽丝提着灯，踏进旧校舍走廊。\n\n她在门边发现了一把钥匙。',
+			)
+			const book = await callCreator(page, 'import.file', {
+				sourcePath,
+				folder: projectDir,
+				title,
+				encoding: 'utf-8',
+			})
+			if (book.status !== 'ready') throw new Error('未生成待核对作品。')
+			const { workId } = book
+			const snapshot = () =>
+				callCreator(page, 'workflow.outline.get', { workId })
+			expect((await snapshot()).chapters).toHaveLength(1)
+			await page.getByText('书库', { exact: true }).click()
+			await page
+				.getByTestId('library-book')
+				.filter({ hasText: title })
+				.getByRole('button', { name: '继续核对' })
+				.click()
+			const outline = page.getByTestId('outline')
+			const button = (name: string) =>
+				outline.getByRole('button', { name, exact: true })
+			await button('继续核对').click()
+			await expect(button('确认目录')).toBeEnabled({ timeout: 40000 })
+			await callCreator(page, 'crew.stop', { workId })
+			await shot('review-outline-single', undefined, async () => {
+				await expect(button('确认目录')).toBeInViewport()
+				await expect(button('查看原文')).toBeInViewport()
+			})
+			for (const name of ['与下章合并', '上移', '下移', '批量选择', '整理建议'])
+				await expect(button(name)).toBeHidden()
+			await expect(button('不参与改编')).toBeEnabled()
+			await button('查看原文').press('Enter')
+			await expect(outline).toContainText('发现了一把钥匙')
+			await button('返回目录').press('Enter')
+			await button('更多操作').press('Space')
+			await expect(button('整理建议')).toBeVisible()
+			await button('批量选择').press('Enter')
+			await expect(button('全选本卷')).toBeEnabled()
+			await button('取消批量').click()
+			await button('更多操作').click()
+			await button('拆分').click()
+			await button('从这里拆分').first().click()
+			await outline.getByLabel('新标题').fill('钥匙')
+			await expect(button('保存')).toBeEnabled()
+			await button('取消').click()
+			await button('确认目录').press('Enter')
+			await expect(page.getByTestId('studio')).toBeVisible()
+			expect((await snapshot()).chapters).toHaveLength(1)
+		} finally {
+			await server.close()
+		}
+	})
+})
 
 test('同次返回两套候选，不把首图的监修结论套在另一张上', async () => {
 	await onStudio(test.info(), async (page, { workId }, shot) => {

@@ -320,6 +320,58 @@ test('样片 · 仍能直接导入并开始制作', async () => {
 	})
 })
 
+test('样片 · 模型拒绝时显示安全的原因，可前往设置并保留选段', async () => {
+	await withLibrary(async (ctx) => {
+		const { page } = ctx
+		const server = createServer((req, res) => {
+			req.resume()
+			res.writeHead(400, { 'content-type': 'application/json' }).end(
+				JSON.stringify({
+					error: {
+						message:
+							'Unknown model: w4-text-model; access_token=opaque123 https://private.test/sk-private',
+						request: 'hidden-prompt',
+					},
+				}),
+			)
+		})
+		server.listen(0, '127.0.0.1')
+		await once(server, 'listening')
+		try {
+			const address = server.address()
+			if (!address || typeof address === 'string')
+				throw new Error('无法打开本地样片服务')
+			await configureCrew(page, `http://127.0.0.1:${address.port}`)
+			await chooseBook(ctx)
+			await button(page, '先看样片').click()
+			const sample = page.getByTestId('sample-page')
+			await sample
+				.getByRole('combobox', { name: '章节' })
+				.selectOption({ index: 1 })
+			await sample.getByRole('combobox', { name: '起始段落' }).selectOption('2')
+			await sample.getByRole('combobox', { name: '结束段落' }).selectOption('2')
+			await button(page, '生成样片').click()
+			const alert = sample.getByRole('alert')
+			await expect(alert).toContainText('Unknown model: w4-text-model')
+			await expect(alert).toContainText('核对模型 ID')
+			await expect(alert).not.toContainText(
+				/private|hidden-prompt|https|access_token|opaque123/,
+			)
+			await alert.getByRole('button', { name: '前往模型设置' }).click()
+			await expect(
+				page.getByRole('heading', { name: '模型与供应商' }),
+			).toBeVisible()
+			await button(page, '新建作品').click()
+			await expect(sample.getByTestId('sample-source')).toHaveText(
+				'雨里传来一声钟响。',
+			)
+		} finally {
+			server.closeAllConnections()
+			server.close()
+		}
+	})
+})
+
 test('样片 · 无模型也能看原文，设置返回后保留选段', async () => {
 	await withLibrary(async (ctx) => {
 		const { page, shot } = ctx

@@ -1,6 +1,6 @@
 import { getOverflowPatterns, type Usage } from '@earendil-works/pi-ai'
 import type { StructuredRuntimeErrorDto } from '../contract/refs'
-import { providerWords } from '../infra/provider-words'
+import { providerMessage, providerWords } from '../infra/provider-words'
 import { NO_CHANNEL } from '../models'
 
 export type RuntimeErrorCode = StructuredRuntimeErrorDto['code']
@@ -81,7 +81,6 @@ const AUTH_ERROR_PATTERNS: readonly RegExp[] = [
 
 const MODEL_MISSING_PATTERNS: readonly RegExp[] = [
 	/model[_ -]?not[_ -]?found/i,
-	/not[_ -]?found[_ -]?error/i,
 	/unknown model/i,
 	/model\s+\S+\s+(?:is\s+)?not\s+found/i,
 	/模型不存在/,
@@ -330,7 +329,17 @@ export function classifyRuntimeError(
 	const primaryStatus = info.statuses[0]
 	const status =
 		primaryStatus === undefined ? {} : { statusCode: primaryStatus }
-	const words = providerWords(info.messages)
+	// 不把 SDK 合成的错误文本、code/type 或日志里碰巧出现的 400 当作原话。
+	const badRequest =
+		typeof error === 'object' &&
+		error !== null &&
+		'status' in error &&
+		error.status === 400
+	const words = badRequest
+		? 'message' in error && typeof error.message === 'string'
+			? providerMessage(error.message)
+			: undefined
+		: providerWords(info.messages)
 	// 程序自己的读写或代码错误，原文对创作者没有用，只进日志。
 	const internal =
 		/\b(?:ENOENT|EACCES|EPERM|EISDIR|EEXIST|SQLITE \w+|(?:Type|Reference|Syntax|Range)Error)\b/.test(
@@ -341,6 +350,10 @@ export function classifyRuntimeError(
 		: words
 			? `原话：${words}`
 			: '没有说明原因。'
+	const refusal = (kind: 'model' | 'parameter' | 'request') =>
+		badRequest
+			? { refusal: kind, ...(!internal && words ? { words } : {}) }
+			: undefined
 	const networkCode = info.codes.find((code) =>
 		Object.hasOwn(NETWORK_ERROR_CODES, code),
 	)
@@ -453,7 +466,11 @@ export function classifyRuntimeError(
 			suggestion: '请检查模型选项或更换兼容的模型后重试。',
 			actions: ['switch_model', 'open_settings'],
 			retryable: false,
-			...(parameter ? { details: { parameter } } : {}),
+			details: parameter
+				? { parameter, ...refusal('parameter') }
+				: badRequest
+					? { refusal: 'parameter' }
+					: undefined,
 			...status,
 		}
 	}
@@ -478,11 +495,13 @@ export function classifyRuntimeError(
 
 	if (
 		primaryStatus === 404 ||
+		(primaryStatus !== 400 && /not[_ -]?found[_ -]?error/i.test(combined)) ||
 		MODEL_MISSING_PATTERNS.some((pattern) => pattern.test(combined))
 	) {
 		return {
 			code: 'model_unsupported',
 			title: '找不到所选模型',
+			details: refusal('model'),
 			message:
 				'供应商那边没有这个模型，可能已下架或改名，也可能是接口地址填错。',
 			suggestion: '请在设置中重新拉取模型列表，换一个可用的模型后继续。',
@@ -496,6 +515,7 @@ export function classifyRuntimeError(
 		return {
 			code: 'model_unsupported',
 			title: '所选模型不支持当前请求',
+			details: refusal('request'),
 			message: '当前模型不支持本次任务所需的工具调用、推理或输入格式等能力。',
 			suggestion: '请在设置中更换兼容的模型后重新运行。',
 			actions: ['switch_model', 'open_settings'],
@@ -563,6 +583,7 @@ export function classifyRuntimeError(
 		return {
 			code: 'http_error',
 			title: '模型服务拒绝了请求',
+			details: refusal('request'),
 			message: `供应商拒绝了这次请求，${said}`,
 			suggestion: '请检查接口地址和模型设置，或换一个模型。',
 			actions: [],

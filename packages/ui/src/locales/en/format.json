@@ -1,4 +1,10 @@
 {
+	"所选模型不支持这次请求的参数（HTTP 400）。": "The selected model doesn’t support a request parameter (HTTP 400).",
+	"服务返回：{{words}}": "Provider response: {{words}}",
+	"模型服务找不到所选模型（HTTP 400）。": "The provider couldn’t find the selected model (HTTP 400).",
+	"模型服务拒绝了请求（HTTP 400）。": "The provider rejected the request (HTTP 400).",
+	"请在模型设置中核对模型 ID 和接口地址，或换一个模型。": "Check the model ID and endpoint in model settings, or choose another model.",
+	"请检查模型选项，或换用支持该参数的模型。": "Check the model options or use a model that supports this parameter.",
 	"Agent 主模型": "Agent main model",
 	"Agent 审稿": "Agent reviewer",
 	"Agent 导演": "Agent director",

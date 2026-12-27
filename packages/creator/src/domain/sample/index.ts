@@ -27,6 +27,8 @@ import {
 	stale,
 } from './source'
 
+export type { SampleDrawingReceipt } from './delivery'
+
 const draft = obj({
 	...sampleSelection,
 	revision: str(),
@@ -49,6 +51,13 @@ const file = (workId: string) => ({
 
 type CacheImage = (path: string) => Promise<string | undefined>
 
+function matchesSource(sample: Draft, source: SampleSource) {
+	return (
+		sample.revision === source.revision &&
+		Boolean(excerpt(source, sample.sourceIds))
+	)
+}
+
 async function resultFor(
 	project: DomainProject,
 	source: SampleSource,
@@ -58,7 +67,7 @@ async function resultFor(
 	prepared?: ArtPlan,
 ): Promise<SampleResult | undefined> {
 	const { sampleId, sourceIds, usage, script } = sample
-	if (sample.revision !== source.revision || !excerpt(source, sourceIds)) return
+	if (!matchesSource(sample, source)) return
 	const plan =
 		prepared ??
 		(sample.art ? await planArt(project, source, sample) : undefined)
@@ -111,9 +120,7 @@ export async function openSample(
 			: adopted &&
 				(await readSampleSource(project, workId, adopted.chapterId, defaults))
 	const current =
-		adopted &&
-		adopted.revision === adoptedSource?.revision &&
-		excerpt(adoptedSource, adopted.sourceIds)
+		adopted && adoptedSource && matchesSource(adopted, adoptedSource)
 			? adopted
 			: undefined
 	const selected =
@@ -233,11 +240,7 @@ export async function illustrateSample(
 					chapterId,
 					await defaults(),
 				)) ?? stale()
-			if (
-				source.revision !== saved.revision ||
-				!excerpt(source, saved.sourceIds)
-			)
-				stale()
+			if (!matchesSource(saved, source)) stale()
 			return source
 		}
 		const source = await currentSource()
@@ -324,8 +327,7 @@ export async function changeSample(
 				(await readSampleSource(project, workId, chapterId, defaults)) ??
 				stale()
 			if (
-				saved.revision !== source.revision ||
-				!excerpt(source, saved.sourceIds) ||
+				!matchesSource(saved, source) ||
 				!(await playback(project, source, saved.script, saved.sourceIds))
 			)
 				stale()
@@ -374,12 +376,7 @@ export async function adoptedVisuals(
 		saved.chapterId,
 		await defaults?.(),
 	)
-	if (
-		!source ||
-		source.revision !== saved.revision ||
-		!excerpt(source, saved.sourceIds)
-	)
-		return
+	if (!source || !matchesSource(saved, source)) return
 	const items = saved.visuals.filter(({ assetId, contentId }) => {
 		const asset = project.store.getAsset(workId, assetId)
 		return (
@@ -403,12 +400,7 @@ export async function adoptedSamplePrompt(
 	const saved = (await project.readOptional(file(workId)))?.adopted
 	if (!saved || saved.chapterId !== chapterId) return
 	const source = await readSampleSource(project, workId, chapterId, defaults)
-	if (
-		!source ||
-		source.revision !== saved.revision ||
-		!excerpt(source, saved.sourceIds)
-	)
-		return
+	if (!source || !matchesSource(saved, source)) return
 	// 仅传达观众读到的句子；备料、场名、动作和模型回复中的其他文字都不是指令。
 	const { scenes, diagnostics } = parseScript(saved.script, {
 		customMarks: Object.keys(source.customMarks),

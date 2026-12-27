@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { persistUiCard } from '../../../packages/creator/src/agent-runtime'
+import {
+	persistUiCard,
+	RoleSessionRuntime,
+} from '../../../packages/creator/src/agent-runtime'
 import { createCrewAppRuntime } from '../../../packages/creator/src/app'
 import type {
 	Command,
@@ -15,6 +18,10 @@ import type {
 } from '../../../packages/creator/src/contract'
 import { findOrCreateAssetSessions } from '../../../packages/creator/src/crew/workflow/asset-pool/sessions'
 import { ExecutionStore } from '../../../packages/creator/src/domain/execution'
+import {
+	finishItem,
+	upsertItem,
+} from '../../../packages/creator/src/domain/items'
 import {
 	CREW_ROLES,
 	DomainProject,
@@ -265,7 +272,178 @@ async function exercise(
 	}
 }
 
+function deliverPreview(
+	project: DomainProject,
+	sessionId: string,
+	taskId: string,
+) {
+	const executions = new ExecutionStore(project)
+	executions.create({
+		workId,
+		sessionId,
+		executionId: taskId,
+		taskId,
+		inputRef: { chapterId, upstreamResultRefs: [] },
+	})
+	executions.start(taskId)
+	executions.deliver(taskId)
+}
+
 describe('K2 | 注册表、真实工程、会话运行时与模型严格回放', () => {
+	it('同章同输入的试写恢复后，侧栏和推送不再报错，历史仍能打开', async () => {
+		await exercise(async ({ project, call, settled }) => {
+			const writer = async () =>
+				(await call('crew.overview', { workId })).roles.find(
+					(row) => row.role === 'writer',
+				)
+			const preview = (id: string, status: 'error' | 'done', now: number) => {
+				const session = project.store.createSession({
+					workId,
+					role: 'writer',
+					anchorKind: 'chapter',
+					anchorId: `preview:${chapterId}:${id}`,
+					title: '编剧试写',
+					origin: 'user',
+					status,
+					progress: {
+						taskId: id,
+						semanticKey: 'same-input',
+						phase: status === 'done' ? 'preview' : 'preparing',
+					},
+					now,
+				})
+				if (status === 'done') deliverPreview(project, session.sessionId, id)
+				return session
+			}
+			const failed = preview('first', 'error', 1)
+			expect(await writer()).toMatchObject({
+				status: 'error',
+				activeSessionId: failed.sessionId,
+			})
+			const retry = preview('retry', 'done', 2)
+			expect(await writer()).toMatchObject({
+				status: 'idle',
+				activeSessionId: null,
+				activities: [{ sessionId: retry.sessionId, status: 'done' }],
+			})
+			const runtime = new RoleSessionRuntime({ project })
+			const updates: string[] = []
+			runtime.streamBus.subscribeSummary(({ roles }) =>
+				updates.push(roles.writer.status),
+			)
+			runtime.publishWorkRoleSummary(workId)
+			runtime.streamBus.flushNow()
+			runtime.streamBus.dispose()
+			expect(updates).toEqual(['idle'])
+			const history = await call('session.get', {
+				workId,
+				sessionId: failed.sessionId,
+			})
+			expect(history.session.status).toBe('error')
+			upsertItem(project, {
+				workId,
+				itemId: 'retry',
+				sourceKind: 'execution',
+				sourceId: 'first',
+				sessionId: failed.sessionId,
+				status: 'open',
+				priority: 1,
+				createdAt: 2,
+				blockingScope: 'task',
+				blockedIds: ['first'],
+				target: { kind: 'chapter', id: chapterId, revision: 7 },
+				ownerRoute: { workId, view: 'studio' },
+				reason: '需要核对',
+				impact: '',
+				actions: [],
+			})
+			expect((await writer())?.activeSessionId).toBe(failed.sessionId)
+			finishItem(project, workId, 'retry', 'resolved')
+			expect((await writer())?.status).toBe('idle')
+			await call('session.send', {
+				workId,
+				sessionId: retry.sessionId,
+				text: '说说这段的处理。',
+			})
+			await settled()
+			expect(project.store.getSession(retry.sessionId)?.status).toBe('done')
+			expect((await writer())?.status).toBe('idle')
+			const later = preview('later', 'error', Date.now() + 1)
+			project.store.appendSessionEntry({
+				sessionId: retry.sessionId,
+				taskId: 'new-question',
+				kind: 'message',
+				actor: 'user',
+				content: { text: '还有哪些细节？' },
+				now: later.updatedAt + 1,
+			})
+			expect(await writer()).toMatchObject({
+				status: 'error',
+				activeSessionId: later.sessionId,
+			})
+			project.store.appendSessionEntry({
+				sessionId: later.sessionId,
+				taskId: 'follow-up',
+				kind: 'message',
+				actor: 'user',
+				content: { text: '请解释这里的处理。' },
+				now: 4,
+			})
+			preview('another', 'done', 5)
+			expect((await writer())?.activeSessionId).toBe(later.sessionId)
+		})
+	})
+
+	it('试写成功不覆盖其他章节、不同任务或未完成对话，侧栏仍定位待处理会话', async () => {
+		await exercise(async ({ project, call }) => {
+			const base = {
+				workId,
+				role: 'writer',
+				anchorKind: 'chapter',
+				origin: 'user',
+				title: '编剧试写',
+			} as const
+			const progress = { semanticKey: 'excerpt', phase: 'writing' }
+			const other = project.store.createSession({
+				...base,
+				anchorId: 'preview:ch-2:first',
+				progress,
+				status: 'error',
+				now: 1,
+			})
+			const scene = project.store.createSession({
+				...base,
+				anchorId: `preview:${chapterId}:scene`,
+				progress: { ...progress, semanticKey: 'rewrite-scene' },
+				status: 'error',
+				now: 2,
+			})
+			const chat = project.store.createSession({
+				...base,
+				anchorId: chapterId,
+				status: 'interrupted',
+				now: 3,
+			})
+			const retry = project.store.createSession({
+				...base,
+				anchorId: `preview:${chapterId}:retry`,
+				progress: { ...progress, phase: 'preview', taskId: 'sample' },
+				status: 'done',
+				now: 4,
+			})
+			deliverPreview(project, retry.sessionId, 'sample')
+			const active = async () =>
+				(await call('crew.overview', { workId })).roles.find(
+					(row) => row.role === 'writer',
+				)?.activeSessionId
+			expect(await active()).toBe(scene.sessionId)
+			project.store.updateSessionStatus(scene.sessionId, 'done')
+			expect(await active()).toBe(other.sessionId)
+			project.store.updateSessionStatus(other.sessionId, 'done')
+			expect(await active()).toBe(chat.sessionId)
+		})
+	})
+
 	it('只改选段：按实际句号、章节、场次和修订校验，保留邻句；本轮能接着改自己写的句子', async () => {
 		const allowed = edit(': 雨停了。')
 		const invalid = [

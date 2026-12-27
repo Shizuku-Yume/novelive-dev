@@ -1,4 +1,8 @@
 {
+	"使用建议名称": "Use suggested name",
+	"供应商未列出": "Not listed by provider",
+	"供应商返回的列表中没有此模型名。自定义模型仍可保存。": "This name isn’t in the provider’s model list. You can still save it as a custom model.",
+	"建议名称：{{name}}": "Suggested name: {{name}}",
 	"角色光照": "Character lighting",
 	"查看供应商": "View provider",
 	"编辑改编要求": "Edit adaptation notes",

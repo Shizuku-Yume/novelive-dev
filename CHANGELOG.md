@@ -25,6 +25,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Changed
 
+- When a provider lists its models, settings flag unlisted IDs and suggest a correction for a unique spelling match. Custom IDs still work.
+- For a single chapter, review the original and confirm the outline directly. Splitting and bulk edits are still available.
 - The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
 - The director can briefly move in on a character’s reaction and restore the framing on the next line. Pauses and impacts are reserved for requested staging changes.
 - Characters pick up a little color from the scene, and listeners are slightly dimmer during dialogue. Turn off Character lighting to use the original colors. Switching expressions no longer makes the background show through.
@@ -42,6 +44,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Fixed
 
+- Fixed an issue where a rejected sample request showed only a generic error. You can now see the service’s explanation when available and open model settings without losing your selection.
+- A successful retry clears the writer’s old sample error in the studio. The original failure remains in session history.
 - The writer now checks for passages accidentally adapted in two scenes. Intentional quotations and repetitions can stay.
 - Fixed an issue where reconnecting mid-scene could splice two different versions of the story together.
 - Fixed a problem where a correction sent as the writer finished a chapter could be left unanswered.
@@ -78,6 +82,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 改进
 
+- 取到供应商的模型列表后，设置会提示未列出的模型名。只有一个近似拼写时可直接改用，仍能保存自定义名称。
+- 只有一章时，可直接看原文、确认目录。仍可拆分章节，在「更多操作」里批量编辑。
 - 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。
 - 导演可以在人物反应时推近镜头，下一句恢复原景。不再规定每场换几次表情，停顿和冲击留给主动要求的演出调整。
 - 人物会略微融入背景光色，对话时听者稍暗。关闭「角色光照」即可显示原色。切换表情时，背景不再从脸和衣服上透出来。
@@ -95,6 +101,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 修复
 
+- 修复模型服务拒绝试写样片时只显示笼统错误的问题。现在可查看服务返回的原因，并保留选段前往模型设置。
+- 同一选段重试成功后，制作台不再把编剧标成「出错」。原来的错误仍可在会话历史中查看。
 - 编剧补写遗漏段落时，会先检查前一场是否已经演过，避免两场重复。有意引用或复现的内容可以保留。
 - 修复「进入故事」断线续写时，可能把两次不同的剧情拼到一起的问题。
 - 修复编剧快写完一章时可能漏掉创作者插话的问题。

@@ -85,7 +85,7 @@ export function Sample({
 	const [busy, setBusy] = useState<
 		'loading' | 'writing' | 'saving' | 'starting' | 'drawing'
 	>()
-	const [issue, fail] = useState('')
+	const [issue, fail] = useState<string | { refusal: string }>('')
 	const [cancelled, setCancelled] = useState(false)
 	const [confirm, setConfirm] = useState<'discard' | 'start' | 'run'>()
 	const [stopped, setStopped] = useState(false)
@@ -332,6 +332,8 @@ export function Sample({
 							: formatErrorText(humanizeError(error)),
 				})
 			} else if (code === 'cancelled') setCancelled(true)
+			else if (commandError.check(error) && error.refusal)
+				fail({ refusal: formatErrorText(humanizeError(error)) })
 			else fail(formatErrorText(humanizeError(error)))
 		} finally {
 			dispatch.current = undefined
@@ -366,10 +368,16 @@ export function Sample({
 			>
 				{issue && (
 					<div role="alert" className={s.lineup}>
-						<span>{issue}</span>
-						<Button disabled={!!busy} onClick={() => open({})}>
-							{t('重新载入')}
-						</Button>
+						<span>{typeof issue === 'string' ? issue : issue.refusal}</span>
+						{typeof issue === 'string' ? (
+							<Button disabled={!!busy} onClick={() => open({})}>
+								{t('重新载入')}
+							</Button>
+						) : (
+							<Button disabled={!!busy} onClick={settings}>
+								{t('前往模型设置')}
+							</Button>
+						)}
 					</div>
 				)}
 				{!source && busy && <LoadingState text={t('正在读取')} />}

@@ -68,6 +68,7 @@ import { crewRoles } from '../../../packages/creator/src/contract/refs'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
 import { createRegistry } from '../../../packages/creator/src/registry'
 import { createReplayFetch } from '../../../packages/creator/src/replay'
+import { providerCatalog } from '../../../packages/ui/src/features/settings/providerCatalog'
 import {
 	authorChapters,
 	isProducerUpdate,
@@ -78,6 +79,31 @@ import {
 } from '../../fixtures/crew-decisions'
 import { kernelSseTurn, textSse } from '../../fixtures/kernel-sse'
 import { workA, workB } from '../../fixtures/work-packages/series'
+
+it('供应商目录按接口 ID 精确比对，能力别名和显示名称不算命中', () => {
+	const models = [
+		{ id: 'claude-sonnet-5-6', label: 'claude-sonnet-5.6' },
+		{ id: 'studio/art.v2' },
+	]
+	const check = providerCatalog(models)
+	assert(check)
+	expect(check(' claude-sonnet-5-6 ')).toBeUndefined()
+	expect(check('claude-sonnet-5.6')).toEqual({
+		suggestion: 'claude-sonnet-5-6',
+	})
+	expect(check('Studio/art_v2')).toEqual({ suggestion: 'studio/art.v2' })
+	expect(check('studio/art.v3')).toEqual({ suggestion: undefined })
+	expect(check('art.v2')).toEqual({ suggestion: undefined })
+})
+
+it('空目录或空输入不告警，多种近似拼法不代选', () => {
+	expect(providerCatalog([])).toBeUndefined()
+	const check = providerCatalog([{ id: 'my-1.2' }, { id: 'my-1-2' }])
+	assert(check)
+	expect(check('   ')).toBeUndefined()
+	expect(check('my-1.2')).toBeUndefined()
+	expect(check('my-1_2')).toEqual({ suggestion: undefined })
+})
 
 const own = '只使用已确认的角色名。'
 const main = { providerId: 'alpha', modelId: 'dialogue' }

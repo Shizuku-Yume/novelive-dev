@@ -242,28 +242,72 @@ export class RoleSessionRuntime {
 	}
 
 	publishWorkRoleSummary(workId: string): void {
-		const sessions = this.project.store.listSessions(workId)
-		const pendingProposals = this.project.store.listProposals(workId, {
-			status: 'pending',
-		})
+		this.streamBus.publishRoleSummary(workId, this.readRoleSummaries(workId))
+	}
+
+	readRoleSummaries(workId: string) {
+		const db = this.project.database
 		const liveActive = this.registry.listActive(workId)
-
-		const sessionById = new Map<string, SessionRecord>()
-		for (const session of sessions) {
-			sessionById.set(session.sessionId, session)
-		}
-
-		const pendingCountByRole = new Map<CrewRole, number>()
-		for (const proposal of pendingProposals) {
-			const ownerSession = sessionById.get(proposal.sessionId)
-			if (!ownerSession) continue
-			pendingCountByRole.set(
-				ownerSession.role,
-				(pendingCountByRole.get(ownerSession.role) ?? 0) + 1,
-			)
-		}
-
 		const roles = createEmptyRoleSummaries()
+		const pending = db
+			.prepare(`SELECT s.role, count(*) n FROM proposal p JOIN session s USING(session_id)
+				WHERE p.work_id=? AND p.status='pending' AND s.session_id NOT GLOB 'child:*'
+				GROUP BY s.role`)
+			.all(workId)
+		for (const row of pending)
+			roles[row.role as CrewRole].pendingConfirmCount = Number(row.n)
+
+		// 每次试写都会新建会话。只有同章、同一份输入的后续交付才解决旧错误；
+		// 选场、原文、预设等差异已经包含在编剧的 semanticKey 中。
+		const rows = db
+			.prepare(`SELECT role,status,session_id AS sessionId,anchor_id AS anchorId,updated_at AS updatedAt,
+				CASE WHEN status='error' AND role='writer' AND origin='user' AND anchor_kind='chapter'
+					AND anchor_id GLOB 'preview:*:*' AND steered=0
+					AND json_extract(progress_json,'$.phase') IN ('preparing','writing')
+					AND NOT EXISTS (SELECT 1 FROM session_entry e WHERE e.entry_id=s.last_entry_id
+						AND e.task_id IS NOT json_extract(s.progress_json,'$.taskId'))
+					AND NOT EXISTS (SELECT 1 FROM crew_item i WHERE i.work_id=s.work_id
+						AND i.status IN ('open','in_progress') AND i.session_id=s.session_id)
+					THEN json_extract(progress_json,'$.semanticKey') END AS previewKey
+				FROM session s WHERE work_id=? AND session_id NOT GLOB 'child:*'
+					AND status NOT IN ('idle','done')
+				ORDER BY updated_at DESC,rowid DESC`)
+			.all(workId) as {
+			role: CrewRole
+			status: SessionRecord['status']
+			sessionId: string
+			anchorId: string
+			updatedAt: number
+			previewKey: string | null
+		}[]
+		const scope = (anchor: string, key: string) =>
+			anchor.slice(0, anchor.lastIndexOf(':') + 1) + key
+		// 追问会改变会话的尾条、状态和更新时间，但不会改变原试写的交付时刻。
+		let sessions = rows
+		if (rows.some((row) => row.previewKey)) {
+			const delivered = new Map<string, number>()
+			const previews = db
+				.prepare(`SELECT s.anchor_id, json_extract(s.progress_json,'$.semanticKey') AS input,
+					max(t.finished_at) AS finished FROM session s JOIN task_execution t
+					ON t.session_id=s.session_id AND t.task_id=json_extract(s.progress_json,'$.taskId')
+					WHERE s.work_id=? AND s.role='writer' AND s.origin='user' AND s.anchor_kind='chapter'
+					AND s.anchor_id GLOB 'preview:*:*' AND s.session_id NOT GLOB 'child:*'
+					AND json_extract(s.progress_json,'$.phase')='preview' AND t.status='delivered'
+					GROUP BY s.session_id`)
+				.all(workId)
+			for (const preview of previews) {
+				const key = scope(String(preview.anchor_id), String(preview.input))
+				delivered.set(
+					key,
+					Math.max(delivered.get(key) ?? 0, Number(preview.finished)),
+				)
+			}
+			sessions = rows.filter((row) => {
+				if (!row.previewKey) return true
+				const finished = delivered.get(scope(row.anchorId, row.previewKey))
+				return finished === undefined || finished <= row.updatedAt
+			})
+		}
 		for (const role of CREW_ROLES) {
 			const roleSessions = sessions.filter((s) => s.role === role)
 			const liveForRole = liveActive.filter(
@@ -273,11 +317,9 @@ export class RoleSessionRuntime {
 			const waitingDb = roleSessions.filter(
 				(s) => s.status === 'waiting_confirm',
 			)
-			const errorDb = roleSessions.filter((s) => s.status === 'error')
-			const interruptedDb = roleSessions.filter(
-				(s) => s.status === 'interrupted',
-			)
-			const pendingConfirmCount = pendingCountByRole.get(role) ?? 0
+			const error = roleSessions.find((s) => s.status === 'error')
+			const interrupted = roleSessions.find((s) => s.status === 'interrupted')
+			const { pendingConfirmCount } = roles[role]
 
 			let status: RoleSummaryStatus = 'idle'
 			let activeSessionId: string | null = null
@@ -285,19 +327,18 @@ export class RoleSessionRuntime {
 
 			if (liveForRole.length > 0 || runningDb.length > 0) {
 				status = 'running'
-				activeSessionId =
-					liveForRole[0]?.sessionId ?? runningDb.at(-1)?.sessionId ?? null
+				activeSessionId = liveForRole[0]?.sessionId ?? runningDb[0].sessionId
 				activeCount = Math.max(liveForRole.length, runningDb.length)
 			} else if (pendingConfirmCount > 0 || waitingDb.length > 0) {
 				status = 'waiting_confirm'
-				activeSessionId = waitingDb.at(-1)?.sessionId ?? null
+				activeSessionId = waitingDb[0]?.sessionId ?? null
 				activeCount = waitingDb.length
-			} else if (errorDb.length > 0) {
+			} else if (error) {
 				status = 'error'
-				activeSessionId = errorDb.at(-1)?.sessionId ?? null
-			} else if (interruptedDb.length > 0) {
+				activeSessionId = error.sessionId
+			} else if (interrupted) {
 				status = 'interrupted'
-				activeSessionId = interruptedDb.at(-1)?.sessionId ?? null
+				activeSessionId = interrupted.sessionId
 			}
 
 			const snapshot: RoleSummarySnapshot = {
@@ -310,7 +351,7 @@ export class RoleSessionRuntime {
 			roles[role] = snapshot
 		}
 
-		this.streamBus.publishRoleSummary(workId, roles)
+		return roles
 	}
 
 	async runSession(

@@ -59,6 +59,7 @@ import {
 	SegmentedTabs,
 	Select,
 	StatusTag,
+	StatusWord,
 	TextInput,
 	useToast,
 } from '../../kit'
@@ -76,6 +77,7 @@ import {
 	useOperation,
 } from './Preferences'
 import s from './Preferences.module.css'
+import { type Catalog, providerCatalog } from './providerCatalog'
 
 const t = scoped('settings')
 const wireFormats = {
@@ -471,10 +473,14 @@ function Connection({
 	provider,
 	save,
 	close,
+	test,
+	busy,
 }: {
 	provider: ModelProvider
 	save: (next: ModelProvider) => Promise<void>
 	close?: () => void
+	test?: { run: () => void; passed: boolean; loading: boolean }
+	busy?: boolean
 }) {
 	const [stored, store] = useSettingsDraft('connection', undefined, provider.id)
 	const [adding, change] = useState<Partial<ModelProvider>>()
@@ -482,8 +488,6 @@ function Connection({
 	const set = close ? change : store
 	const v = { ...provider, ...draft }
 	const edit = (patch: Partial<ModelProvider>) => set({ ...draft, ...patch })
-	const { busy, run } = useOperation()
-	const [tested, mark] = useState(false)
 	const dirty = ['name', 'baseUrl', 'apiKey', 'format'].some(
 		(k) => v[k as keyof ModelProvider] !== provider[k as keyof ModelProvider],
 	)
@@ -534,29 +538,20 @@ function Connection({
 				</span>
 			)}
 			<div className={s.connectionActions}>
-				{!close && (
+				{test && (
 					<Button
 						variant="ghost"
-						icon={tested && !dirty ? Check : Plug}
-						loading={busy}
-						disabled={dirty}
-						onClick={() =>
-							void run(async () => {
-								mark(false)
-								const { baseUrl } = await call('model.fetchProviderModels', {
-									providerId: provider.id,
-								})
-								if (baseUrl) await save({ ...provider, baseUrl })
-								mark(true)
-							})
-						}
+						icon={test.passed && !dirty ? Check : Plug}
+						loading={test.loading}
+						disabled={dirty || busy}
+						onClick={test.run}
 					>
-						{tested && !dirty ? t('连接正常') : t('测试连接')}
+						{test.passed && !dirty ? t('连接正常') : t('测试连接')}
 					</Button>
 				)}
 				<Save
 					dirty={dirty}
-					valid={validUrl}
+					valid={validUrl && !busy}
 					reset={() => set(undefined)}
 					save={async () => {
 						await save({
@@ -565,7 +560,6 @@ function Connection({
 							baseUrl: v.baseUrl.trim(),
 						})
 						set(undefined)
-						mark(false)
 						close?.()
 					}}
 				/>
@@ -717,11 +711,13 @@ function Fetch({
 function ModelEditor({
 	provider,
 	model,
+	catalog,
 	save,
 	close,
 }: {
 	provider: MaskedModelProvider
 	model?: ProviderModel
+	catalog?: Catalog
 	save: (m: ProviderModel) => Promise<void>
 	close: () => void
 }) {
@@ -729,8 +725,14 @@ function ModelEditor({
 	const [draft, set] = useState<Partial<ProviderModel>>({})
 	const { run, busy } = useOperation()
 	const name = draft.name ?? model?.name ?? ''
+	const missing = catalog?.(name)
+	const suggestion = missing?.suggestion
+	const sameModel =
+		model &&
+		(model.name === name.trim() ||
+			catalog?.(model.name)?.suggestion === name.trim())
 	const v = modelEntry({
-		...(model?.name === name.trim() ? model : undefined),
+		...(sameModel ? model : undefined),
 		...draft,
 		id,
 		name,
@@ -781,6 +783,25 @@ function ModelEditor({
 						/>
 					</Field>
 				</div>
+				{missing && (
+					<Banner
+						kind="warning"
+						action={
+							suggestion && (
+								<Button size="sm" onClick={() => edit({ name: suggestion })}>
+									{t('使用建议名称')}
+								</Button>
+							)
+						}
+					>
+						<div role="status" className={s.grow}>
+							{t('供应商返回的列表中没有此模型名。自定义模型仍可保存。')}
+							{suggestion && (
+								<div>{t('建议名称：{{name}}', { name: suggestion })}</div>
+							)}
+						</div>
+					</Banner>
+				)}
 				<Row label={t('模型类型')}>
 					<Choice
 						label={t('模型类型')}
@@ -840,8 +861,12 @@ function ProviderDetails({
 	remove,
 	fresh,
 	onFetched,
+	catalog,
+	setCatalog,
 }: {
 	config: MaskedConfig
+	catalog?: Catalog
+	setCatalog: (catalog: Catalog | undefined) => void
 	/** 刚添加的供应商：直接去拿它的模型列表。 */
 	fresh: boolean
 	onFetched: () => void
@@ -851,6 +876,8 @@ function ProviderDetails({
 	remove: () => void
 }) {
 	const [fetched, show] = useState<ModelList>()
+	const [tested, mark] = useState(false)
+	const test = useOperation()
 	const [edit, select] = useState<ProviderModel | 'add'>()
 	const [deleting, ask] = useState<ProviderModel>()
 	const { run, busy } = useOperation()
@@ -920,14 +947,17 @@ function ProviderDetails({
 			assignments,
 		})
 	}
-	const openList = () =>
-		run(async () => {
-			const { models, baseUrl } = await call('model.fetchProviderModels', {
-				providerId: p.id,
-			})
-			if (baseUrl) await update({ ...provider, baseUrl })
-			show(models)
+	async function fetchCatalog() {
+		mark(false)
+		setCatalog(undefined)
+		const { models, baseUrl } = await call('model.fetchProviderModels', {
+			providerId: p.id,
 		})
+		if (baseUrl) await update({ ...provider, baseUrl })
+		setCatalog(providerCatalog(models))
+		return models
+	}
+	const openList = () => run(async () => show(await fetchCatalog()))
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在刚添加时自动拿一次
 	useEffect(() => {
 		if (!fresh) return
@@ -941,7 +971,30 @@ function ProviderDetails({
 					<h3 className={s.heading}>{t('连接设置')}</h3>
 					<IconButton icon={Trash2} label={t('删除供应商')} onClick={remove} />
 				</header>
-				<Connection provider={provider} save={update} />
+				<Connection
+					provider={provider}
+					busy={busy || test.busy}
+					test={{
+						passed: tested,
+						loading: test.busy,
+						run: () =>
+							void test.run(async () => {
+								await fetchCatalog()
+								mark(true)
+							}),
+					}}
+					save={async (next) => {
+						await update(next)
+						if (
+							next.baseUrl !== provider.baseUrl ||
+							next.format !== provider.format ||
+							next.apiKey !== provider.apiKey
+						) {
+							setCatalog(undefined)
+							mark(false)
+						}
+					}}
+				/>
 			</section>
 			<section className={s.fields}>
 				<header className={s.providerHeading}>
@@ -967,7 +1020,7 @@ function ProviderDetails({
 						)}
 						<Button
 							icon={Download}
-							disabled={busy}
+							disabled={busy || test.busy}
 							loading={busy}
 							onClick={() => void openList()}
 						>
@@ -1003,6 +1056,9 @@ function ProviderDetails({
 											<Eye size={12} aria-hidden="true" />
 											{t('识图')}
 										</StatusTag>
+									)}
+									{catalog?.(m.name) && (
+										<StatusWord tone="warning">{t('供应商未列出')}</StatusWord>
 									)}
 									{assigned.map((slot) => (
 										<StatusTag key={slot}>{slots()[slot]}</StatusTag>
@@ -1068,6 +1124,7 @@ function ProviderDetails({
 			{edit && (
 				<ModelEditor
 					provider={p}
+					catalog={catalog}
 					model={edit === 'add' ? undefined : edit}
 					close={() => select(undefined)}
 					save={async (m) => {
@@ -1133,6 +1190,9 @@ export function Models({
 	}, [initialProvider])
 	const [remove, ask] = useState(false)
 	const [added, setAdded] = useState<string>()
+	const [catalogs, setCatalogs] = useState(
+		() => new Map<string, Catalog | undefined>(),
+	)
 	const { run, busy } = useOperation()
 	const active =
 		config.providers.find((p) => p.id === selected) ?? config.providers[0]
@@ -1207,6 +1267,10 @@ export function Models({
 							<ProviderDetails
 								config={config}
 								p={active}
+								catalog={catalogs.get(active.id)}
+								setCatalog={(catalog) =>
+									setCatalogs((prev) => new Map(prev).set(active.id, catalog))
+								}
 								fresh={added === active.id}
 								onFetched={() => setAdded(undefined)}
 								save={save}

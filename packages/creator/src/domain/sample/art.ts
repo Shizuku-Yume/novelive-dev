@@ -11,7 +11,7 @@ import {
 	resolveWorkImageStyle,
 	workVisualIdea,
 } from '../assets'
-import { resolveInheritedBible } from '../bible'
+import { eventOnlyLook, resolveInheritedBible } from '../bible'
 import { unverifiedImageRequests } from '../execution'
 import { contentRevision, type DomainProject } from '../project'
 import { excerpt, type SampleSource, stale } from './source'
@@ -27,7 +27,7 @@ interface Subject {
 	description: string
 }
 
-export interface ArtDraft {
+interface ArtDraft {
 	sampleId: string
 	script: string
 	sourceIds: string[]
@@ -125,12 +125,19 @@ export async function planArt(
 			continue
 		}
 		if (subjects.length === 3) continue
-		const outfit = character?.costumes?.findLast(
-			(c) =>
-				!c.fromChapter ||
-				(project.store.getChapter(workId, c.fromChapter)?.seq ?? Infinity) <=
-					source.chapter.seq,
-		)
+		let eventOnly = false
+		const outfit = character?.costumes?.findLast((look) => {
+			if (
+				look.fromChapter &&
+				(project.store.getChapter(workId, look.fromChapter)?.seq ?? Infinity) >
+					source.chapter.seq
+			)
+				return false
+			if (!look.eventOnly) return true
+			eventOnly = true
+			return false
+		})
+		if (!outfit && eventOnly) continue
 		const prefix = `${owner}/${outfit?.id ?? 'default'}/`
 		const shown = lines.find(
 			(l) =>
@@ -138,6 +145,12 @@ export async function planArt(
 				l.name === 'show' &&
 				String(l.args.asset).startsWith(`${owner}/`),
 		)
+		if (
+			character &&
+			shown?.type === 'action' &&
+			eventOnlyLook(character, String(shown.args.asset).split('/')[1])
+		)
+			continue
 		const reusable = registry.entries.find(
 			(e) =>
 				e.type === 'character' &&
@@ -197,12 +210,10 @@ export async function planArt(
 				prior?.state === 'delivered' && prior.result_ref
 					? getAssetCandidate(project, String(prior.result_ref), 'sample')
 					: undefined
+			const pending =
+				saved?.state === 'pending' && saved.targetRevision === revision
 			const formalPath = formal ? formal.currentContent?.path : registered?.path
-			if (
-				saved?.state === 'pending' &&
-				saved.targetRevision === revision &&
-				(await project.exists(saved.filePath))
-			) {
+			if (pending && (await project.exists(saved.filePath))) {
 				candidate = saved
 				target.drawn = true
 				path = saved.filePath
@@ -220,12 +231,7 @@ export async function planArt(
 				project.locks.isLocked(`image-asset:${workId}:${assetId}`)
 			)
 				target.status = 'drawing'
-			else if (
-				blocked.has(assetId) ||
-				(prior?.state === 'delivered' &&
-					saved?.state === 'pending' &&
-					saved.targetRevision === revision)
-			) {
+			else if (blocked.has(assetId) || pending) {
 				target.status = 'unknown'
 				target.message = '上次请求的交付结果尚未核实，不会重复发送。'
 			} else if (prior?.state === 'rejected') {
@@ -268,7 +274,6 @@ export async function planArt(
 		styleRef,
 		referenceRef,
 		referenceBytes,
-		chapterId,
 		scenes,
 	}
 }
@@ -297,6 +302,5 @@ export interface ArtPlan {
 	styleRef?: ContentRef
 	referenceRef?: ContentRef
 	referenceBytes?: Buffer
-	chapterId: string
 	scenes: Scene[]
 }

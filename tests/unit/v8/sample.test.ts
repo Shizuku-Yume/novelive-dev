@@ -35,6 +35,10 @@ import {
 	readSampleSource,
 } from '../../../packages/creator/src/domain/sample/source'
 import { indexImportedSource } from '../../../packages/creator/src/domain/source'
+import {
+	formatErrorText,
+	humanizeError,
+} from '../../../packages/ui/src/format/errors'
 import { makeProject } from '../../fixtures/crew-decisions'
 import { textSse } from '../../fixtures/kernel-sse'
 import {
@@ -205,6 +209,69 @@ it('原段身份随导入批次变化，试制只接收连续、有效、限长�
 		await rm(dir, { recursive: true, force: true })
 	}
 })
+
+it.each([
+	[
+		'Unknown model: offline-text-5.6',
+		/找不到所选模型.*Unknown model: offline-text-5\.6.*核对模型 ID/,
+	],
+	[
+		'Unsupported parameter: temperature',
+		/不支持.*Unsupported parameter: temperature.*模型选项/,
+	],
+	['relay: upstream-400', /拒绝了请求.*relay: upstream-400.*核对模型 ID/],
+	[
+		'Route not found',
+		/拒绝了请求.*Route not found.*接口地址/,
+		'not_found_error',
+	],
+	[
+		'Unknown model: demo; access_token=opaque123',
+		/找不到所选模型.*Unknown model: demo/,
+	],
+	['Bad input; client_secret=opaque456', /拒绝了请求.*Bad input/],
+	[
+		'Bad input https://user:private@fake.test/?token=private',
+		/Bad input.*核对模型 ID/,
+	],
+	['Bad input Authorization: Bearer private', /Bad input.*核对模型 ID/],
+	['Bad input offline-only sk-private', /Bad input.*核对模型 ID/],
+	['Bad input {"prompt":"private"}', /Bad input.*核对模型 ID/],
+	['Bad input prompt: private', /Bad input.*核对模型 ID/],
+	['Bad input key=private', /Bad input.*核对模型 ID/],
+	['Bad input\n    at private (/tmp/private)', /Bad input.*核对模型 ID/],
+	['Unsupported parameter: private', /不支持.*模型选项/],
+	['', /拒绝了请求（HTTP 400）。 请在模型设置/],
+])('样片显示模型服务拒绝的原因：%s', (message, expected, type?: string) =>
+	recorded(
+		async ({ call, project }) => {
+			await replaceSource(project)
+			const { revision } = await call('sample.open', { workId })
+			const error = await call('sample.run', {
+				workId,
+				chapterId,
+				sourceIds: selected,
+				revision,
+			}).catch((failure: unknown) => failure)
+			const notice = formatErrorText(humanizeError(error))
+			expect(notice).toMatch(expected)
+			const sensitive =
+				/private|offline-only|https|fake\.test|Bearer|opaque|access_token|client_secret/
+			expect(JSON.stringify(error)).not.toMatch(sensitive)
+			expect(notice).not.toMatch(sensitive)
+			if (type === 'not_found_error')
+				expect(notice).not.toMatch(/找不到所选模型/)
+			if (!message) expect(notice).not.toMatch(/服务返回|不支持|找不到/)
+		},
+		() =>
+			message
+				? Response.json(
+						{ error: { message, type, request: 'private' } },
+						{ status: 400 },
+					)
+				: new Response(null, { status: 400 }),
+	),
+)
 
 it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤销均不改正式剧本或发布状态', () =>
 	recorded(

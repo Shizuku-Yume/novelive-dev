@@ -13,18 +13,20 @@ import {
 } from '../project'
 import type { ArtPlan } from './art'
 
+export interface SampleDrawingReceipt {
+	taskId: string
+	requestKey: string
+	onAccepted(providerRef: string): void
+	onRefusal(): void
+	onDispatch(): void
+}
+
 export interface SampleDrawing {
 	inPool(assetId: string, run: () => Promise<void>): Promise<void>
 	draw(
 		plan: ArtPlan,
 		subject: ArtPlan['targets'][number]['subject'],
-		receipt: {
-			taskId: string
-			requestKey: string
-			onAccepted(providerRef: string): void
-			onRefusal(): void
-			onDispatch(): void
-		},
+		receipt: SampleDrawingReceipt,
 	): Promise<Buffer>
 }
 

@@ -172,6 +172,7 @@ interface AgentRuntimeErrorLike {
 	structured?: {
 		code?: unknown
 		message?: unknown
+		details?: { refusal?: unknown; words?: unknown }
 	}
 }
 
@@ -247,6 +248,8 @@ export function toCrewCommandError(error: unknown): CommandError {
 						? candidate.code
 						: 'unknown'
 			const mappedCode = mapAgentRuntimeCode(rawCode)
+			const kind = candidate.structured?.details?.refusal
+			const words = candidate.structured?.details?.words
 			const rawMsg =
 				typeof candidate.structured?.message === 'string'
 					? candidate.structured.message
@@ -256,6 +259,14 @@ export function toCrewCommandError(error: unknown): CommandError {
 			return {
 				code: mappedCode,
 				message: sanitizeCrewErrorMessage(rawMsg, fallbackForCode(mappedCode)),
+				...(kind === 'model' || kind === 'parameter' || kind === 'request'
+					? {
+							refusal: {
+								kind,
+								...(typeof words === 'string' ? { words } : {}),
+							},
+						}
+					: {}),
 			}
 		}
 

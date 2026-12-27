@@ -25,9 +25,10 @@ export async function playback(
 		resolveInheritedBible(project, scope),
 	])
 	if (plan) {
-		const ready = plan.targets.filter((t) => t.path)
+		const ready = plan.targets.filter((t): t is typeof t & { path: string } =>
+			Boolean(t.path),
+		)
 		for (const { target, path, subject } of ready) {
-			if (!path) continue
 			registry.entries = registry.entries.filter((e) => e.id !== target.assetId)
 			registry.entries.push({
 				id: target.assetId,

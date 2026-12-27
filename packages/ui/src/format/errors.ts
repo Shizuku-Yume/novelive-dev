@@ -9,6 +9,7 @@ import type {
 	UnreadableProjectReason,
 } from '@novelive/creator/contract'
 import {
+	commandError,
 	parseInvalidConfigMessage,
 	stateErrorCodes,
 } from '@novelive/creator/contract'
@@ -425,6 +426,24 @@ export function humanizeError(input: unknown): HumanizedError {
 			if (entry) return render(entry, detail, count)
 		}
 		if (typeof record.code === 'string') {
+			if ('refusal' in input && commandError.check(input) && input.refusal) {
+				const { kind, words } = input.refusal
+				const message =
+					kind === 'model'
+						? t('模型服务找不到所选模型（HTTP 400）。')
+						: kind === 'parameter'
+							? t('所选模型不支持这次请求的参数（HTTP 400）。')
+							: t('模型服务拒绝了请求（HTTP 400）。')
+				return {
+					message: words
+						? `${message} ${t('服务返回：{{words}}', { words })}`
+						: message,
+					hint:
+						kind === 'parameter'
+							? t('请检查模型选项，或换用支持该参数的模型。')
+							: t('请在模型设置中核对模型 ID 和接口地址，或换一个模型。'),
+				}
+			}
 			// 结构化 invalid_config/vision_unsupported 的机器串优先于通用码映射：
 			// 它指明角色与具体问题，是创作者能直接行动的文案。机器串本身
 			// 是英文枚举拼接，不再落入 detail（detail 只放真正的技术细节）。

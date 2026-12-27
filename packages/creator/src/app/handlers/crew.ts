@@ -1,6 +1,5 @@
 import { projectFiles } from '@novelive/format/model'
-import { createEmptyRoleSummaries } from '../../agent-runtime'
-import type { CommandInput, RoleSummaryDto } from '../../contract'
+import type { RoleSummaryDto } from '../../contract'
 import {
 	CREW_ROLES,
 	createDisplayTextResolver,
@@ -13,7 +12,6 @@ import {
 	runningAction,
 } from '../../domain/board'
 import { expireStalePendingProposals } from '../../domain/items'
-import { isChildSession } from '../../domain/sessions'
 import { writePreferences } from '../../domain/settings'
 import {
 	ALL_MEMBER_MODEL_ROLES,
@@ -33,59 +31,17 @@ function computeRoleSummaries(
 	project: DomainProject,
 	workId: string,
 ): RoleSummaryDto[] {
-	const runtime = ctx.getRoleRuntime(workId, project)
-	const liveActive = runtime.registry.listActive(workId)
-	const db = project.database
-	const empty = createEmptyRoleSummaries()
+	const roles = ctx.getRoleRuntime(workId, project).readRoleSummaries(workId)
 	const resolve = createDisplayTextResolver(
 		project,
 		workId,
 		CREW_TOOL_DISPLAY_OPTIONS,
 	)
 	return CREW_ROLES.map((role) => {
-		const liveForRole = liveActive.filter(
-			(e) => e.role === role && !isChildSession(e.sessionId),
-		)
-		const totals = db
-			.prepare(
-				"SELECT status,count(*) n FROM session WHERE work_id=? AND role=? AND session_id NOT GLOB 'child:*' GROUP BY status",
-			)
-			.all(workId, role)
-		const count = (s: string) =>
-			Number(totals.find((r) => r.status === s)?.n ?? 0)
-		const current = (status?: CommandInput<'session.list'>['status']) =>
-			project.store.sessions.page({
-				workId,
-				role,
-				limit: 1,
-				...(status ? { status } : {}),
-			}).sessions[0]
-		const pendingConfirmCount = Number(
-			db
-				.prepare(
-					"SELECT count(*) n FROM proposal p JOIN session s ON s.session_id=p.session_id WHERE p.work_id=? AND p.status='pending' AND s.role=?",
-				)
-				.get(workId, role)?.n,
-		)
-		let status = empty[role].status
-		let activeSessionId: string | null = null
-		let activeCount = 0
-		if (liveForRole.length || count('running')) {
-			status = 'running'
-			activeSessionId =
-				liveForRole[0]?.sessionId ?? current('running')?.sessionId ?? null
-			activeCount = Math.max(liveForRole.length, count('running'))
-		} else if (pendingConfirmCount || count('waiting_confirm')) {
-			status = 'waiting_confirm'
-			activeCount = count('waiting_confirm')
-			activeSessionId = current('waiting_confirm')?.sessionId ?? null
-		} else if (count('error') || count('interrupted')) {
-			status = count('error') ? 'error' : 'interrupted'
-			activeSessionId = current(status)?.sessionId ?? null
-		}
+		const { status, activeSessionId } = roles[role]
 		const latest = activeSessionId
 			? project.store.getSession(activeSessionId)
-			: current()
+			: project.store.sessions.page({ workId, role, limit: 1 }).sessions[0]
 		const action =
 			status === 'running' &&
 			activeSessionId &&
@@ -95,14 +51,10 @@ function computeRoleSummaries(
 				? readingProgress(project, workId, activeSessionId)
 				: undefined
 		return {
-			role,
-			status,
-			activeSessionId,
+			...roles[role],
 			...(action ? { detail: resolve(action) } : {}),
 			...(reading ? { reading } : {}),
 			activities: latest ? [toSessionSummaryDto(project, latest)] : [],
-			activeCount,
-			pendingConfirmCount,
 		}
 	})
 }

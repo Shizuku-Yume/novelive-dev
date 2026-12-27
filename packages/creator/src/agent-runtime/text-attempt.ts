@@ -29,6 +29,39 @@ export type TextAttemptHooks = {
 	recordUsage(usage: Usage): void
 }
 
+// SDK 的错误字符串可能包含整个响应，也可能只是合成的状态描述。
+// 400 只从服务端明确给出的错误字段取诊断，不转发其他字段或请求正文。
+async function badRequest(response: Response, apiKey?: string) {
+	const type = response.headers.get('content-type')?.toLowerCase() ?? ''
+	let body: unknown
+	if (type.includes('json')) {
+		try {
+			body = await response.clone().json()
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error
+		}
+	} else if (type.includes('text/plain')) {
+		body = await response.clone().text()
+	}
+	const cause =
+		body && typeof body === 'object' && 'error' in body ? body.error : body
+	const fields =
+		cause && typeof cause === 'object' ? (cause as Record<string, unknown>) : {}
+	const message = typeof cause === 'string' ? cause : fields.message
+	return new AgentRuntimeError(
+		classifyRuntimeError({
+			status: response.status,
+			message:
+				typeof message === 'string' && apiKey
+					? message.split(apiKey, 1)[0]
+					: message,
+			code: fields.code,
+			type: fields.type,
+			param: fields.param,
+		}),
+	)
+}
+
 function isExplicitRefusal(code: AgentRuntimeError['code']) {
 	return (
 		code === 'content_policy' ||
@@ -170,6 +203,8 @@ export async function sendAttempt(
 				status = response.status
 				retryDelay = retryAfterMs(response.headers)
 				if (status >= 400 && status < 500 && status !== 408) request?.reject()
+				if (status === 400)
+					rejection = await badRequest(response, options?.apiKey)
 			}
 			if (
 				response.ok &&

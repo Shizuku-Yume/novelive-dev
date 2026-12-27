@@ -19,6 +19,7 @@ import type {
 	WriterConfigSnapshot,
 } from '../../crew'
 import type { CrewRole, DomainProject, WorkStyleLoader } from '../../domain'
+import type { SampleDrawingReceipt } from '../../domain/sample'
 
 import type {
 	CapabilityHandlerModule,
@@ -62,13 +63,7 @@ export interface CrewAppDependencies {
 			references: Buffer[]
 			transparent?: boolean
 			signal: AbortSignal
-			sample?: {
-				taskId: string
-				requestKey: string
-				onAccepted(providerRef: string): void
-				onRefusal(): void
-				onDispatch(): void
-			}
+			sample?: SampleDrawingReceipt
 		},
 	) => Promise<Buffer>
 	loadWorkStyle?: WorkStyleLoader
