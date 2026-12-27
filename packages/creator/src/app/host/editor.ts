@@ -7,10 +7,11 @@ import sharp from 'sharp'
 import type { ConfigStore } from '../../config'
 import type { EventEnvelope } from '../../contract'
 import { resolveWorkAsset } from '../../domain/assets'
+import { readMusicCatalogue } from '../../domain/music'
 import type { CreativeRevisions, ProjectEditor } from '../../editor'
 import { isFsError } from '../../fs-error'
 import { imageRenderer } from '../../models'
-import { Project } from '../../project'
+import { cacheMusic, Project } from '../../project'
 import { withUsage } from '../../usage'
 import type { CrewAppRuntime } from '../runtime'
 import type {
@@ -467,7 +468,9 @@ export const editorHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 		)
 
 		registry.register('editor.open', async (input) => {
-			const { project, editor } = await sessions.editorWork(input.workId)
+			const { project, editor, volumeId } = await sessions.editorWork(
+				input.workId,
+			)
 			const result = await editor.open(input)
 			try {
 				const entries = await Promise.all(
@@ -491,7 +494,30 @@ export const editorHostModule: CapabilityHandlerModule<HostHandlerContext> = {
 						return { ...entry, path }
 					}),
 				)
-				return { ...result, registry: { ...result.registry, entries } }
+				const catalogue = await readMusicCatalogue(
+					project,
+					volumeId,
+					input.workId,
+				)
+				const music = await cacheMusic(
+					project,
+					ctx.cacheDir,
+					volumeId,
+					input.workId,
+					catalogue,
+				)
+				return {
+					...result,
+					registry: { ...result.registry, entries },
+					...(music
+						? {
+								music,
+								musicTitles: Object.fromEntries(
+									catalogue.map((track) => [track.id, track.title]),
+								),
+							}
+						: {}),
+				}
 			} catch (error) {
 				await editor.close({ ...input, editorId: result.editorId })
 				throw error

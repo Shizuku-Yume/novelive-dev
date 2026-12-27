@@ -1,6 +1,14 @@
 import { assetPathId, cgId, idPattern } from '../model/metadata'
 
 export const slots = ['left', 'center', 'right'] as const
+export const ambientSounds = [
+	'rain',
+	'wind',
+	'crowd',
+	'fire',
+	'insects',
+] as const
+export type AmbientSound = (typeof ambientSounds)[number]
 const easings = [
 	'linear',
 	'ease',
@@ -92,6 +100,8 @@ const sceneTarget = choice(['stage', ...slots])
 const cg = matching(new RegExp(`^(?:${cgId}|none)$`))
 
 export const actions = {
+	sound: { required: [arg('preset', choice([...ambientSounds, 'none']))] },
+	music: { required: [arg('track', id)] },
 	bg: {
 		required: [arg('asset', typedAsset(2))],
 		optional: [transition('fade'), duration(0.4)],

@@ -63,6 +63,7 @@ export async function screeningFrames(
 	try {
 		guard()
 		await stage.play({
+			silent: true,
 			scenes: [{ scene: compiled[0].scene, beats: clip }],
 			chapterId: editor.chapter.chapterId,
 			initialActions: beats.slice(0, start).flatMap((b) => b.actions),

@@ -244,15 +244,20 @@ it.each([
 	['', /拒绝了请求（HTTP 400）。 请在模型设置/],
 ])('样片显示模型服务拒绝的原因：%s', (message, expected, type?: string) =>
 	recorded(
-		async ({ call, project }) => {
+		async ({ call, project, events }) => {
 			await replaceSource(project)
 			const { revision } = await call('sample.open', { workId })
 			const error = await call('sample.run', {
+				actionId: 'failed-sample',
 				workId,
 				chapterId,
 				sourceIds: selected,
 				revision,
 			}).catch((failure: unknown) => failure)
+			expect(events.filter((e) => e.type === 'action.progress')).toMatchObject([
+				{ payload: { phase: 'preparing', done: false } },
+				{ payload: { phase: 'preparing', done: true } },
+			])
 			const notice = formatErrorText(humanizeError(error))
 			expect(notice).toMatch(expected)
 			const sensitive =
@@ -275,7 +280,7 @@ it.each([
 
 it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤销均不改正式剧本或发布状态', () =>
 	recorded(
-		async ({ call, project, requests }) => {
+		async ({ call, project, requests, events, mode }) => {
 			await replaceSource(project)
 			const file = projectFiles.scene(ref, sceneId)
 			const original = await project.readFile(file)
@@ -288,6 +293,7 @@ it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤�
 				chapterId,
 				sourceIds: selected,
 				revision: opened.revision,
+				actionId: 'first-sample',
 			}
 			await expect(
 				call('sample.run', { ...input, sourceIds: ['p0001', 'p0003'] }),
@@ -296,7 +302,19 @@ it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤�
 				call('sample.run', input, AbortSignal.abort()),
 			).rejects.toBeDefined()
 			expect((await call('sample.open', { workId })).latest).toBeNull()
+			const progress = () =>
+				events.flatMap((e) => (e.type === 'action.progress' ? [e.payload] : []))
+			expect(progress()).toEqual([])
+			if (mode === 'record') expect(requests).toHaveLength(0)
 			const result = await call('sample.run', input)
+			if (mode === 'record') expect(requests).toHaveLength(2)
+			const run = { workId, actionId: input.actionId, kind: 'sample' }
+			expect(progress()).toMatchObject([
+				{ ...run, phase: 'preparing', turns: 0, tokens: 0, done: false },
+				{ ...run, phase: 'writing', turns: 1, tokens: 27, done: false },
+				{ ...run, phase: 'writing', turns: 2, tokens: 54, done: true },
+			])
+			expect(JSON.stringify(requests[1].body.messages)).toContain('无疑点')
 			expect(result.usage).toEqual({ inputTokens: 40, outputTokens: 14 })
 			expect(result.playback.chapter.paragraphIds).toEqual(selected)
 			expect(result.playback.speakerNames.lin).toBe('阿凛')
@@ -321,7 +339,11 @@ it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤�
 			expect(
 				await adoptedSamplePrompt(project, chapter, { language: 'fr' }),
 			).toBeUndefined()
-			const next = await call('sample.run', input)
+			const next = await call('sample.run', { ...input, actionId: 'second' })
+			expect(progress().at(-1)).toMatchObject({
+				actionId: 'second',
+				done: true,
+			})
 			expect((await call('sample.open', { workId })).adopted?.sampleId).toBe(
 				id.sampleId,
 			)
@@ -345,7 +367,7 @@ it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤�
 		(request) =>
 			textSse(
 				JSON.stringify(request.body.messages[0]).includes('Writer notes')
-					? '笔记 p0002-p0003：阿凛问话。'
+					? '无疑点'
 					: script,
 			),
 	))
@@ -831,7 +853,7 @@ it('从配图样片开始制作：资料员收到已采用的编号，正式流�
 
 it('采用样片后，整章落笔能看到选段措辞，而不是把样片直接当作正式章', () =>
 	recorded(
-		async ({ call, configure, start, requests, project }) => {
+		async ({ call, configure, start, requests, project, events }) => {
 			await configure()
 			const { revision } = await call('sample.open', { workId })
 			const { sampleId } = await call('sample.run', {
@@ -842,6 +864,15 @@ it('采用样片后，整章落笔能看到选段措辞，而不是把样片直�
 			})
 			await call('sample.adopt', { workId, chapterId, sampleId })
 			expect(await start()).toMatchObject({ state: 'done' })
+			expect(events.some((e) => e.type === 'action.progress')).toBe(false)
+			const notes = requests
+				.map(({ body }) => JSON.stringify(body.messages))
+				.filter((text) => text.includes('Writer notes'))
+			expect(notes).toHaveLength(2)
+			expect(notes[0]).toContain('无疑点')
+			expect(notes[0]).not.toContain('查阅本章原文')
+			expect(notes[1]).not.toContain('无疑点')
+			expect(notes[1]).toContain('伏笔和跨章呼应')
 			const writing = requests.filter(({ body }) =>
 				JSON.stringify(body.messages[0]).includes('# 编剧（Writer）'),
 			)

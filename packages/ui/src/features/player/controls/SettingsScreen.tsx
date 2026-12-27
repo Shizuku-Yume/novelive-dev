@@ -148,6 +148,24 @@ export function SettingsScreen({
 					onChange={(on) => state.update('characterLighting', on)}
 				/>
 			</div>
+			{(['muted', 'ambienceEnabled', 'musicEnabled'] as const).map((key) => {
+				const label =
+					key === 'muted'
+						? t('静音')
+						: key === 'ambienceEnabled'
+							? t('环境声')
+							: t('配乐')
+				return (
+					<div className="play-setting-row" key={key}>
+						<span>{label}</span>
+						<Toggle
+							aria-label={label}
+							on={settings[key]}
+							onChange={(on) => state.update(key, on)}
+						/>
+					</div>
+				)
+			})}
 			<div className="play-setting-row">
 				<span>{t('全屏')}</span>
 				<Button

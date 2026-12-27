@@ -721,6 +721,129 @@ it('includes waits only for segment replay, not inspection or saved progress', a
 	}
 })
 
+it('starts audio at the leading wait, seeks directly to saved scenes and never voices inspection or cancelled playback', async () => {
+	const compiled = compileScript(
+		'scene 夜\nsource p0001\n: First #0001\nscene 晨\nsource p0002\n@wait 0.2 #0003\n: Second #0002',
+		{
+			...context,
+			paragraphIds: ['p0001', 'p0002'],
+			sceneIds: ['ccccdddd', position.sceneId],
+		},
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const host = new Element()
+	const stage = await mountPlayerStage(
+		host as unknown as HTMLElement,
+		resources,
+	)
+	const opened: string[] = []
+	const released: string[] = []
+	vi.useFakeTimers()
+	vi.stubGlobal(
+		'window',
+		Object.assign(new EventTarget(), {
+			setTimeout,
+			clearTimeout,
+			setInterval,
+			clearInterval,
+		}),
+	)
+	vi.stubGlobal(
+		'document',
+		Object.assign(new EventTarget(), {
+			createElement: () => new Element(),
+			hasFocus: () => true,
+		}),
+	)
+	vi.stubGlobal(
+		'Audio',
+		class {
+			src = ''
+			async play() {
+				opened.push(this.src)
+			}
+			pause() {}
+			removeAttribute() {
+				released.push(this.src)
+			}
+			load() {}
+		},
+	)
+	const music = {
+		night: 'novelive://cache/night.wav',
+		morning: 'novelive://cache/morning.wav',
+	}
+	const params = {
+		scenes: compiled.scenes.map((scene, index) => ({
+			...scene,
+			audio: { music: index ? 'morning' : 'night' },
+		})),
+		music,
+		chapterId: position.chapterId,
+		onAssetFailure: vi.fn(),
+		onError: vi.fn(),
+	}
+	try {
+		const replay = await stage.play({
+			...params,
+			start: position,
+			includeLeadingWaits: true,
+		})
+		await vi.advanceTimersByTimeAsync(50)
+		expect(replay.snapshot).toBeNull()
+		expect(opened).toEqual([music.morning])
+		await vi.advanceTimersByTimeAsync(200)
+		const saved = replay.snapshot
+		if (!saved) throw new Error('Missing save')
+		expect(opened).toEqual([music.morning])
+		await stage.play({ ...params, inspect: true })
+		await vi.advanceTimersByTimeAsync(50)
+		await stage.play({ ...params, silent: true })
+		await vi.advanceTimersByTimeAsync(50)
+		expect(released).toEqual([music.morning])
+		expect(opened).toEqual([music.morning])
+		const restart = await stage.play(params)
+		await vi.advanceTimersByTimeAsync(50)
+		const load = Promise.withResolvers<void>()
+		const animation = Promise.withResolvers<void>()
+		vi.spyOn(AssetWindow.prototype, 'sync').mockReturnValueOnce(load.promise)
+		vi.spyOn(PixiStage.prototype, 'commit').mockReturnValueOnce(
+			animation.promise,
+		)
+		const restoring = restart.restore(saved)
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(released).toEqual([music.morning, music.night])
+		expect(opened).toEqual(released)
+		load.resolve()
+		await vi.advanceTimersByTimeAsync(50)
+		expect(opened).toEqual([music.morning, music.night, music.morning])
+		animation.resolve()
+		await restoring
+		vi.spyOn(AssetWindow.prototype, 'sync').mockRejectedValueOnce(
+			new Error('restore failed'),
+		)
+		await expect(restart.restore(saved)).rejects.toThrow('restore failed')
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(released).toEqual(opened)
+		await stage.play({ ...params, restore: saved })
+		await vi.advanceTimersByTimeAsync(50)
+		expect(opened).toEqual([
+			music.morning,
+			music.night,
+			music.morning,
+			music.morning,
+		])
+		const abort = new AbortController()
+		await stage.play({ ...params, signal: abort.signal })
+		abort.abort()
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(opened).toHaveLength(4)
+		expect(released).toEqual(opened)
+	} finally {
+		await stage.destroy()
+		vi.useRealTimers()
+	}
+})
 it('reports empty playback, missing start positions and stage loading errors without publishing snapshots', async () => {
 	const abort = new AbortController()
 	const rendered = vi.fn()
@@ -782,6 +905,72 @@ it('restarts restored text using the destination sentence advancement mode', asy
 	)
 	abort.abort()
 })
+
+it('reveals only the first sample line, after a leading wait, without advancing it', async () => {
+	const compiled = compileScript(
+		'scene 夜\nsource p0001\n@wait #0001\n: First #0002\n: Second #0003',
+		{ ...context, paragraphIds: ['p0001'], sceneIds: [position.sceneId] },
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const host = new Element()
+	host.style.getPropertyValue = () => '90'
+	const abort = new AbortController()
+	try {
+		const player = await mount(
+			host as unknown as HTMLElement,
+			compiled.scenes,
+			abort.signal,
+			{ instantFirstLine: true },
+		)
+		expect(mountText).not.toHaveBeenCalled()
+		host.dispatchEvent(new Event('click'))
+		await vi.waitFor(() =>
+			expect(player.snapshot?.position.sentenceId).toBe('0002'),
+		)
+		expect(vi.mocked(mountText).mock.lastCall?.[2]).toMatchObject({
+			millisecondsPerCharacter: 0,
+			skip: false,
+		})
+		host.dispatchEvent(new Event('click'))
+		await vi.waitFor(() =>
+			expect(player.snapshot?.position.sentenceId).toBe('0003'),
+		)
+		expect(
+			vi.mocked(mountText).mock.lastCall?.[2]?.millisecondsPerCharacter,
+		).toBe(90)
+	} finally {
+		abort.abort()
+	}
+})
+
+it.each(['{wait 0.4}灯亮了', '{speed 0.5}灯亮了{/speed}', '灯亮了 cont'])(
+	'preserves authored first-line timing in a sample: %s',
+	async (line) => {
+		const compiled = compileScript(
+			`scene 夜\nsource p0001\n: ${line} #0001\n: Second #0002`,
+			{ ...context, paragraphIds: ['p0001'], sceneIds: [position.sceneId] },
+		)
+		if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+		const host = new Element()
+		host.style.getPropertyValue = () => '90'
+		const abort = new AbortController()
+		try {
+			await mount(
+				host as unknown as HTMLElement,
+				compiled.scenes,
+				abort.signal,
+				{
+					instantFirstLine: true,
+				},
+			)
+			expect(
+				vi.mocked(mountText).mock.calls[0][2]?.millisecondsPerCharacter,
+			).toBe(90)
+		} finally {
+			abort.abort()
+		}
+	},
+)
 
 it('holds scripted delay until text finishes and responds to text-setting and skip events', async () => {
 	vi.useFakeTimers()

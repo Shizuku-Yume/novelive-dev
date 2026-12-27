@@ -2,14 +2,17 @@ import type { StageSnapshot } from '@novelive/format/playback'
 import type { Beat } from '@novelive/format/script'
 import { mountPlayerStage } from '@novelive/player'
 import type { PlayerStage } from '@novelive/player/stage'
-import { Maximize, Play, Square, X } from 'lucide-react'
+import { Maximize, Play, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import { Button, NextGlyph, StageSurface } from '../../kit'
 import {
+	applyAudioSettings,
 	defaultPlayerSettings,
 	minimalControlsController,
+	musicUrls,
+	pauseAudio,
 	schedulePlayback,
 } from '../playback'
 import { assetUrl, compile, type Editor, plain, type Scene } from './document'
@@ -41,6 +44,7 @@ export function Preview({
 	sceneId,
 	lineId,
 	host,
+	paused,
 	replay,
 	onPlay,
 	onPick,
@@ -53,6 +57,7 @@ export function Preview({
 	sceneId: string
 	lineId?: string
 	host: RefObject<HTMLDivElement | null>
+	paused: boolean
 	replay?: Replay
 	onPlay: (replay?: Replay) => void
 	onPick: (id: string) => void
@@ -66,6 +71,27 @@ export function Preview({
 	const [note, setNote] = useState<string>()
 	const [finished, finish] = useState(false)
 	const [atEnd, setAtEnd] = useState(false)
+	const [muted, setMuted] = useState(false)
+	const [hasAudio, setHasAudio] = useState(false)
+	const writes = useRef(Promise.resolve())
+	function toggleMute() {
+		const surface = host.current
+		if (!surface) return
+		const next = !muted
+		setMuted(next)
+		surface.dataset.muted = String(next)
+		surface.dispatchEvent(new Event('novelive:player-settings'))
+		writes.current = writes.current
+			.then(async () => {
+				await window.novelive.call('config.update', {
+					playerDefaults: { muted: next },
+				}).promise
+			})
+			.catch((error) => setNote(humanizeError(error).message))
+	}
+	useEffect(() => {
+		if (host.current) pauseAudio(host.current, paused)
+	}, [host, paused])
 	const callbacks = useRef({ onPlay, onSnapshot })
 	callbacks.current = { onPlay, onSnapshot }
 	useEffect(() => {
@@ -77,11 +103,17 @@ export function Preview({
 		const mounted = window.novelive
 			.call('config.get', {})
 			.promise.then((config) => {
-				if (live)
+				if (live) {
+					const prefs =
+						'configError' in config
+							? { muted: true }
+							: (config.playerDefaults ?? {})
 					surface.dataset.characterLighting = String(
-						'configError' in config ||
-							config.playerDefaults?.characterLighting !== false,
+						prefs.characterLighting !== false,
 					)
+					applyAudioSettings(surface, prefs)
+					setMuted(prefs.muted ?? false)
+				}
 				return mountPlayerStage(surface, {
 					resolveAsset(id) {
 						const entry = find(id)
@@ -135,6 +167,7 @@ export function Preview({
 		}
 		async function start(surface: HTMLDivElement, stage: PlayerStage) {
 			const compiled = compile(editor, staged(source))
+			setHasAudio(compiled.some(({ audio }) => audio?.sound || audio?.music))
 			const through = replay?.through
 			const end =
 				through &&
@@ -187,6 +220,11 @@ export function Preview({
 				)
 			const playback = await stage.play({
 				scenes: compiled,
+				signal,
+				music: replay ? musicUrls(editor.music) : undefined,
+				onAudioFailure: () => {
+					if (!signal.aborted) setNote(t('部分声音无法播放。'))
+				},
 				chapterId,
 				speakerNames: editor.speakerNames,
 				customMarks: editor.settings.customMarks,
@@ -279,6 +317,12 @@ export function Preview({
 					</p>
 				)}
 				<div className={s.stageTools}>
+					{hasAudio &&
+						tool(
+							muted ? t('取消静音') : t('静音'),
+							muted ? VolumeX : Volume2,
+							toggleMute,
+						)}
 					{replay
 						? tool(t('停止播放'), Square, () => onPlay())
 						: tool(t('从这句播放'), Play, () =>

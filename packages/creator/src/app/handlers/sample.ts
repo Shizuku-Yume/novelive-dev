@@ -85,8 +85,28 @@ export const sampleHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 			)
 			registry.register('sample.run', (input, signal) =>
 				ctx.runWrapped(async () => {
-					const { workId, sourceIds } = input
+					const { workId, sourceIds, actionId } = input
 					const project = await ctx.openProjectForWork(workId)
+					const startedAt = new Date().toISOString()
+					let turns = 0
+					let tokens = 0
+					let phase: 'preparing' | 'writing' | undefined
+					const publish = (done = false) => {
+						if (!actionId || !phase) return
+						ctx.publishWorkEvent(workId, {
+							type: 'action.progress',
+							payload: {
+								workId,
+								actionId,
+								kind: 'sample',
+								phase,
+								startedAt,
+								turns,
+								tokens,
+								done,
+							},
+						})
+					}
 					return runSample(
 						project,
 						input,
@@ -104,14 +124,20 @@ export const sampleHandlerModule: CapabilityHandlerModule<CrewHandlerContext> =
 										signal,
 										sourceIds,
 										sampleText,
-										onUsage: (_turn, input, output) => {
+										onPhase: (next) => {
+											phase = next
+											publish()
+										},
+										onUsage: (turn, input, output) => {
 											usage.inputTokens += input
 											usage.outputTokens += output
+											turns = turn
+											tokens = usage.inputTokens + usage.outputTokens
 										},
 									}),
 								'sample',
 							),
-					)
+					).finally(() => publish(true))
 				}),
 			)
 			registry.register('sample.planArt', (input, signal) =>

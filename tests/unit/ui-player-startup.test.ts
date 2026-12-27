@@ -100,6 +100,7 @@ it.each([
 					)
 				: h(SampleStage, {
 						workId: 'work',
+						firstPreview: true,
 						result: {
 							sampleId: 'test',
 							sourceIds: ['p0001'],

@@ -19,6 +19,7 @@ import {
 } from '../progress'
 import { mountText } from '../text'
 import { AssetWindow, lookahead } from './assets'
+import { SceneAudio } from './audio'
 import { PixiStage } from './renderer'
 import { activePerformances, previewOpening, stageAssets } from './state'
 
@@ -115,8 +116,16 @@ export interface PlaybackParams {
 	start?: StageSnapshot['position']
 	/** 选段重播从本场紧挨起句的等待开始；读档始终直接回到原句。 */
 	includeLeadingWaits?: boolean
+	/** 样片初览时直显首句，保留剧本指定的速度、停顿和自动推进。 */
+	instantFirstLine?: boolean
 	/** 静态查看起句：直接显示最终画面，不自动推进或响应翻页。 */
 	inspect?: boolean
+	/** 样片与画面采集不播放声音。 */
+	silent?: boolean
+	/** 本章曲目 ID 到宿主本地资源地址的映射。 */
+	music?: Record<string, string>
+	signal?: AbortSignal
+	onAudioFailure?(error: unknown): void
 	onSnapshot?(snapshot: StageSnapshot): void
 	/** null keeps the final page on stage beneath the host's ending controls. */
 	endText?: string | null
@@ -256,6 +265,9 @@ export async function mountPlayerStage(
 		)
 		const sourceBeats = params.scenes.flatMap((scene) => scene.beats)
 		const lastText = beats.findLastIndex((beat) => beat.cue.kind === 'text')
+		const instantLine = params.instantFirstLine
+			? beats.findIndex((beat) => beat.cue.kind === 'text')
+			: -1
 		const start = params.restore?.position ?? params.start
 		let startIndex = start
 			? beats.findIndex(
@@ -283,6 +295,15 @@ export async function mountPlayerStage(
 				? sourceBeats.slice(0, startIndex).flatMap((beat) => beat.actions)
 				: undefined)
 		let restoring = params.restore
+		const audio =
+			params.inspect || params.silent || !params.scenes.some((s) => s.audio)
+				? undefined
+				: new SceneAudio(
+						host,
+						params.scenes,
+						params.music,
+						params.onAudioFailure,
+					)
 		const positions = beats.flatMap((beat) =>
 			beat.cue.kind === 'text' ? [beat.cue.position] : [],
 		)
@@ -408,7 +429,16 @@ export async function mountPlayerStage(
 							)
 						},
 					},
-					millisecondsPerCharacter: textSpeed,
+					millisecondsPerCharacter:
+						index === instantLine &&
+						!auto &&
+						!text.content.some(
+							(part) =>
+								part.type === 'pause' ||
+								(part.type === 'open' && part.name === 'speed'),
+						)
+							? 0
+							: textSpeed,
 					auto,
 					continueImmediately: auto && text.kind !== 'caption',
 					minimumLines: text.kind === 'caption' || box.dataset.form ? 1 : 3,
@@ -436,8 +466,12 @@ export async function mountPlayerStage(
 			saved: StageSnapshot,
 			upcoming: readonly string[],
 		): Promise<void> {
+			audio?.stop()
 			await restoreSnapshot(saved, {
-				setState: (next) => commit(gen, next, upcoming, [], true),
+				setState: (next) =>
+					commit(gen, next, upcoming, [], true, () => {
+						if (!signal.aborted) audio?.enter(saved.position.sceneId)
+					}),
 				replayState: (action) =>
 					commit(gen, direct(state, action), upcoming, [action]),
 				restartText,
@@ -449,6 +483,7 @@ export async function mountPlayerStage(
 			try {
 				const beat = beats[++index]
 				if (!beat) {
+					audio?.stop()
 					const endText = params.endText
 					if (endText === null) parkPage(false)
 					else {
@@ -461,6 +496,8 @@ export async function mountPlayerStage(
 				const report = () => {
 					if (signal.aborted) return
 					params.onBeat?.(sourceBeats[index])
+					if (signal.aborted) return
+					audio?.enter(beat.sceneId)
 					if (beat.cue.kind === 'text') {
 						snapshot = captureSnapshot(
 							beat.cue.position,
@@ -505,7 +542,10 @@ export async function mountPlayerStage(
 				if (signal.aborted) return
 				void schedule(beat)
 			} catch (error) {
-				if (!signal.aborted) params.onError(error)
+				if (!signal.aborted) {
+					audio?.stop()
+					params.onError(error)
+				}
 			} finally {
 				setBusy(false)
 			}
@@ -522,6 +562,7 @@ export async function mountPlayerStage(
 				void advance()
 		}
 		const settingsChanged = () => {
+			audio?.settingsChanged()
 			renderer.characterLighting = host.dataset.characterLighting !== 'false'
 			if (
 				!overlay.inert &&
@@ -548,6 +589,7 @@ export async function mountPlayerStage(
 			() => {
 				++scheduleId
 				clearTimeout(timer)
+				audio?.stop()
 				textRenderer?.dispose()
 				host.removeEventListener('click', click)
 				host.removeEventListener('novelive:player-settings', settingsChanged)
@@ -591,15 +633,18 @@ export async function mountPlayerStage(
 				index = restoredIndex
 				try {
 					await restoreStage(saved, lookahead(beats, restoredIndex + 1))
+					if (signal.aborted) return
 					snapshot = captureSnapshot(
 						saved.position,
 						{ ...structuredClone(state), text: saved.stage.text },
 						[{ restore: 'restart-text' }],
 					)
 					params.onBeat?.(sourceBeats[index])
+					if (signal.aborted) return
 					params.onSnapshot?.(structuredClone(snapshot))
 					void schedule(beats[index])
 				} catch (error) {
+					audio?.stop()
 					index = previousIndex
 					throw error
 				} finally {
@@ -623,7 +668,11 @@ export async function mountPlayerStage(
 			upcoming: () => lookahead(beats, (index >= 0 ? index : startIndex) + 1),
 			actions: () => beats[index]?.actions ?? [],
 		}
-		await advance()
+		if (params.signal?.aborted) playback.stop()
+		else {
+			params.signal?.addEventListener('abort', playback.stop, { signal })
+			await advance()
+		}
 		return playback
 	}
 

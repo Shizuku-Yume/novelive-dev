@@ -5,14 +5,17 @@ import {
 	type AssetRegistry,
 	type Chapter,
 	type ChapterRef,
+	type MusicTrack,
 	projectFiles,
 	type WorkSettings,
 } from '@novelive/format/model'
 import {
 	compileScript,
 	formatScript,
+	isAudioAction,
 	parseScript,
 	type Scene,
+	sceneAudio,
 	withExtraSpeakers,
 } from '@novelive/format/script'
 import type { Publication } from '../../contract/publication'
@@ -23,6 +26,7 @@ import {
 	workAssetLabel,
 } from '../assets'
 import { resolveInheritedBible } from '../bible'
+import { readMusicCatalogue, readPublishedMusic, workMusicPath } from '../music'
 import {
 	chapterResourceLockKey,
 	commitDomainWrite,
@@ -35,6 +39,7 @@ import { replaceSceneRefs, sceneRefs, type Use } from './refs'
 export { referencedChapters, replaceSceneRefs, sceneRefs } from './refs'
 
 export type FrozenChapter = {
+	music?: MusicTrack[]
 	chapter: Chapter
 	script: string
 	speakers: string[]
@@ -90,22 +95,24 @@ function structural(scenes: Scene[]) {
 		),
 	}))
 }
+function isStaging(line: Scene['lines'][number]) {
+	return line.type === 'action' && !isAudioAction(line)
+}
 // 删掉带演出的句子是创作者的意思；新句子或原本带演出的句子没了演出，才算丢。
 function lostStaging(scene: Scene, previous?: Scene) {
-	if (!previous || scene.lines.some((line) => line.type === 'action'))
-		return false
+	if (!previous || scene.lines.some(isStaging)) return false
 	const staged = new Map<string | undefined, boolean>()
 	let cue = false
 	for (const line of previous.lines) {
 		if (line.type === 'action') {
-			cue = true
+			if (isStaging(line)) cue = true
 			continue
 		}
 		staged.set(line.id, cue)
 		cue = false
 	}
 	return (
-		previous.lines.some((line) => line.type === 'action') &&
+		previous.lines.some(isStaging) &&
 		scene.lines.some(
 			(line) => line.type !== 'action' && staged.get(line.id) !== false,
 		)
@@ -161,7 +168,11 @@ export async function publishChapter(
 	const { volumeId, workId, chapterId } = ref
 	return withResourceLock(
 		project,
-		[chapterResourceLockKey(workId, chapterId), `asset-registry:${workId}`],
+		[
+			chapterResourceLockKey(workId, chapterId),
+			`asset-registry:${workId}`,
+			`music:${workId}`,
+		],
 		async () => {
 			signal?.throwIfAborted()
 			const row = project.store.getChapter(workId, chapterId)
@@ -284,13 +295,31 @@ export async function publishChapter(
 				(id) => plannedAssetName(project, workId, id),
 			)
 			const speakers = Object.keys(speakerNames)
+			const catalogue = scenes.some((scene) => sceneAudio(scene)?.music)
+				? await readMusicCatalogue(project, volumeId, workId)
+				: []
 			const compiled = compileScript(script, {
+				musicIds: new Set(catalogue.map((track) => track.id)),
 				paragraphIds: chapter.paragraphIds,
 				sceneIds: chapter.sceneIds,
 				assets: registry.entries,
 				speakers,
 				customMarks: marks,
 			})
+			const music: MusicTrack[] = []
+			let musicProblem: string | undefined
+			if (compiled.ok && catalogue.length) {
+				const referenced = new Set(compiled.scenes.map((s) => s.audio?.music))
+				for (const track of catalogue) {
+					if (!referenced.has(track.id)) continue
+					const path = workMusicPath(volumeId, workId, track)
+					if (!(await readPublishedMusic(project, path, track))) {
+						musicProblem = `配乐「${track.title}」缺失或损坏，请重新导入。`
+						break
+					}
+					music.push(track)
+				}
+			}
 			const uses: Use[] = compiled.ok
 				? compiled.scenes.flatMap((scene, i) =>
 						scene.beats.flatMap((beat) =>
@@ -318,7 +347,7 @@ export async function publishChapter(
 					)
 					.get(workId, assetId)?.placeholder_ref
 				if (
-					!entry ||
+					!entry?.path.endsWith('.webp') ||
 					entry.status === 'pending' ||
 					(asset && (!asset.currentContent || asset.status === 'stale')) ||
 					!(await project.exists(entry.path))
@@ -362,6 +391,7 @@ export async function publishChapter(
 			if (policy === 'inspect') return unchanged()
 			if (
 				!compiled.ok ||
+				musicProblem ||
 				!compiled.scenes.some((s) => s.beats.some((b) => b.line)) ||
 				missing.size
 			) {
@@ -380,7 +410,7 @@ export async function publishChapter(
 					: error
 						? `剧本第 ${error.line} 行：${error.message.replace(/。$/, '')}`
 						: '剧本没有正文'
-				return { ...unchanged(), problem }
+				return { ...unchanged(), problem: musicProblem ?? problem }
 			}
 			if (policy === 'draft' || (policy === 'text' && !textOnly)) {
 				// 画面齐全的改稿直接上线；这一章还有在途制作或用到的图正在重画时，等它们一起交付。
@@ -388,6 +418,7 @@ export async function publishChapter(
 				if (hasDownstream(db, ref, frozen ? [] : assets)) return unchanged()
 			}
 			const scene: FrozenChapter = {
+				...(music.length ? { music } : {}),
 				chapter,
 				script,
 				speakers,

@@ -88,6 +88,7 @@ import { PendingView } from './PendingImages'
 import { Preview, type Replay } from './Preview'
 import { Rewrite } from './Rewrite'
 import { Rows } from './Rows'
+import { SceneAudio } from './SceneAudio'
 import { SceneSource } from './SceneSource'
 import s from './Script.module.css'
 
@@ -725,7 +726,7 @@ function Page({
 				event.isComposing ||
 				session ||
 				refs.current.get(active?.sceneId)?.closest('[hidden]') ||
-				document.querySelector('[aria-modal="true"]')
+				document.querySelector('[role="dialog"], [aria-modal="true"]')
 			)
 				return
 			if (
@@ -1238,6 +1239,7 @@ function Page({
 							sceneId={active.sceneId}
 							lineId={lineId}
 							host={stageHost}
+							paused={busy || !!session}
 							replay={replay}
 							onPlay={(next) => {
 								if (!next && !proposing && snapshot)
@@ -1307,6 +1309,18 @@ function Page({
 											<h2 className={s.title}>
 												{t('第 {{n}} 场', { n: index + 1 })} · {scene.title}
 											</h2>
+											<SceneAudio
+												scene={scene}
+												editor={editor}
+												onChange={(changed) => {
+													current(scene.sceneId)
+													update(
+														scenes.map((item) =>
+															item === scene ? changed : item,
+														),
+													)
+												}}
+											/>
 											<Button
 												icon={Sparkles}
 												variant="ghost"

@@ -4,6 +4,7 @@ import { join, posix } from 'node:path'
 import {
 	type AssetRegistry,
 	defaultWorkSettings,
+	type MusicTrack,
 	type ProjectScope,
 	projectFiles,
 	type Work,
@@ -19,11 +20,12 @@ import {
 	type PackageExportOptions,
 	type PackageWork,
 } from '@novelive/format/package/codec'
-import { parseScript } from '@novelive/format/script'
+import { parseScript, sceneAudio } from '@novelive/format/script'
 import type { ExportPreview, Release } from '../contract/share'
 import { DomainProject, primaryStyle } from '../domain'
 import { withNames, withStature } from '../domain/assets'
 import { resolveInheritedBible } from '../domain/bible'
+import { readPublishedMusic, workMusicPath } from '../domain/music'
 import { type FrozenChapter, snapshot } from '../domain/publication'
 import { optionalFile } from '../project'
 
@@ -133,12 +135,13 @@ async function freezeBible({ project, files }: State, scope: ProjectScope) {
 
 // Only the frozen, playable script counts. Escaped braces, ordinary custom
 // marks named form and dialogue mentioning @shadow still work on reader 1.
-function needsReader2({ script, customMarks }: FrozenChapter) {
-	if (!script.includes('@shadow') && !script.includes('{form')) return false
+function requiredReader({ script, customMarks }: FrozenChapter) {
+	if (!/@(?:shadow|sound|music)|\{form/.test(script)) return 1
 	const { scenes } = parseScript(script, {
 		customMarks: Object.keys(customMarks),
 	})
-	return scenes.some((scene) =>
+	if (scenes.some((scene) => sceneAudio(scene) !== undefined)) return 3
+	const needsReader2 = scenes.some((scene) =>
 		scene.lines.some((line) => {
 			if (line.type === 'action') return line.name === 'shadow'
 			if (line.type !== 'text' || line.kind !== 'narration') return false
@@ -146,6 +149,7 @@ function needsReader2({ script, customMarks }: FrozenChapter) {
 			return first?.type === 'open' && first.name === 'form' && !!first.argument
 		}),
 	)
+	return needsReader2 ? 2 : 1
 }
 
 async function freezeWork(
@@ -157,7 +161,9 @@ async function freezeWork(
 	const { project, files, warnings } = state
 	const { workId, title } = work
 	const version = nextExportVersion(work.version)
-	let { minReaderVersion } = work
+	// A fork can drop the last cue from a reader-3 release.
+	let minReaderVersion = work.minReaderVersion === 3 ? 1 : work.minReaderVersion
+	const music = new Map<string, MusicTrack>()
 	const scope = { level: 'work' as const, volumeId, workId }
 	const file = projectFiles.work(volumeId, workId)
 	const root = posix.dirname(file.path)
@@ -267,7 +273,22 @@ async function freezeWork(
 				})
 		}
 		if (refs.length !== assets.length) continue
-		if (minReaderVersion < 2 && needsReader2(scene)) minReaderVersion = 2
+		if (minReaderVersion < 3)
+			minReaderVersion = Math.max(minReaderVersion, requiredReader(scene))
+		for (const track of scene.music ?? []) {
+			const path = workMusicPath(volumeId, workId, track)
+			const previous = music.get(track.id)
+			if (previous && workMusicPath(volumeId, workId, previous) !== path)
+				error('已发布章节中的配乐编号冲突，请重新发布。')
+			music.set(track.id, track)
+			if (files.has(path)) continue
+			const bytes = await readPublishedMusic(project, path, track)
+			if (!bytes) error(`配乐「${track.title}」缺失或损坏，请重新导入。`)
+			files.set(path, bytes)
+			release.assetStats.music ??= { count: 0, bytes: 0 }
+			release.assetStats.music.count++
+			release.assetStats.music.bytes += bytes.length
+		}
 		for (const assetId of publication.placeholderIds)
 			warnings.push({
 				workId,
@@ -314,6 +335,7 @@ async function freezeWork(
 					chapterRevision: item.chapterRevision,
 					placeholderIds: item.placeholderIds,
 					assets: refs,
+					music: scene.music,
 					speakers,
 					speakerNames: withNames(speakerNames, characters),
 					customMarks,
@@ -330,6 +352,7 @@ async function freezeWork(
 			active.scopeLevel !== 'work' ||
 			entry.path !== active.currentContent.path ||
 			!entry.path.startsWith(`${root}/assets/`) ||
+			!entry.path.endsWith('.webp') ||
 			!includePackageEntry(entry.path, false)
 		)
 			continue
@@ -377,6 +400,7 @@ async function freezeWork(
 		version,
 		chapterIds: work.chapterIds,
 		minReaderVersion,
+		...(music.size ? { music: [...music.values()] } : {}),
 		appVersion: work.appVersion,
 		language: work.language,
 		settings: {
@@ -479,16 +503,18 @@ export async function exportProject(
 		const file = projectFiles.work(volumeId, work.workId)
 		const current = await project.readOptional(file)
 		if (!current || current.version !== work.version - 1) stale()
-		writes.push({ file, version: work.version })
+		writes.push({ file, workId: work.workId, version: work.version })
 	}
 	await exportPackage({
 		...options,
 		entries: frozen.entries,
 		works: frozen.works,
 	})
-	for (const { file, version } of writes) {
-		const current = await project.read(file)
-		await project.write(file, { ...current, version })
+	for (const { file, workId, version } of writes) {
+		await project.locks.withLock(`settings:${workId}`, async () => {
+			const current = await project.read(file)
+			await project.write(file, { ...current, version })
+		})
 	}
 	for (const [id, preview] of pending) {
 		if (

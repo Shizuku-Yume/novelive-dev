@@ -2,6 +2,7 @@ import type { Character } from '@novelive/format/model'
 import {
 	actionSpec,
 	formatLine,
+	isAudioAction,
 	type Scene,
 	type ScriptLine,
 	type StageAction,
@@ -353,6 +354,7 @@ export function applyDirectivesToScene(
 		for (let i = at - 1; i >= 0; i--) {
 			const line = scene.lines[i]
 			if (line.type === 'wait' && line.seconds !== undefined) continue
+			if (isAudioAction(line)) continue
 			if (line.type !== 'action' || retained.has(line)) break
 			if (
 				replaceScene

@@ -40,6 +40,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { splitChapterTitle } from '../../format/chapter'
 import {
 	minimalControlsController,
+	musicUrls,
 	type PlayerControlsController,
 	sentenceKey,
 	stageCaptureRect,
@@ -232,6 +233,7 @@ function Playback({
 		chapterId: string
 		mode: PlaybackMode
 		scenes: CompiledScene[]
+		music?: Record<string, string>
 		paths: Map<string, string>
 		statures: Map<string, number | undefined>
 		speakerNames: Record<string, string>
@@ -569,6 +571,7 @@ function Playback({
 						(resume && containsSentence(scenes, resume) ? resume : undefined),
 					publicationId: publication?.publicationId,
 					draft: !!draft,
+					music: musicUrls(draft ? draft.music : loadedChapter.music),
 					chapterId: chapter.chapterId,
 					mode: validatedMode,
 					scenes,
@@ -761,6 +764,11 @@ function Playback({
 			if (controller.signal.aborted) return
 			const started = await stage.play({
 				scenes: loaded.scenes,
+				music: loaded.music,
+				signal: controller.signal,
+				onAudioFailure: () => {
+					if (!controller.signal.aborted) toastError(t('部分声音无法播放。'))
+				},
 				onError: stageFail,
 				speakerNames: loaded.speakerNames,
 				onBeat: controls.rendered,

@@ -5,7 +5,11 @@ import type {
 	SentenceRef,
 } from '@novelive/player/contract'
 import type { PlaybackProgress } from '@novelive/player/progress'
-import type { ControlFrame, PlayerControlsController } from './controller'
+import {
+	applyAudioSettings,
+	type ControlFrame,
+	type PlayerControlsController,
+} from './controller'
 import { textPage } from './text-page'
 
 export function sentenceKey(position: SentenceRef) {
@@ -39,6 +43,7 @@ export function minimalControlsController(
 		ended: false,
 	}
 	const listeners = new Set<() => void>()
+	let skipRead = false
 	function rendered(beat: Beat | undefined) {
 		if (signal.aborted) return
 		const index = beats.findIndex((item) => item.beat === beat)
@@ -56,6 +61,11 @@ export function minimalControlsController(
 			ready: line?.type === 'text',
 			scripted: item?.beat.advance.kind !== 'click',
 			ended: !item,
+		}
+		const skipping = String(skipRead && read)
+		if (host.dataset.skipping !== skipping) {
+			host.dataset.skipping = skipping
+			host.dispatchEvent(new Event('novelive:player-settings'))
 		}
 		for (const listener of listeners) listener()
 	}
@@ -112,6 +122,9 @@ export function minimalControlsController(
 			)
 			host.dataset.dialogueStyle = settings.dialogueStyle
 			host.dataset.characterLighting = String(settings.characterLighting)
+			applyAudioSettings(host, settings)
+			skipRead = settings.skipRead
+			host.dataset.skipping = String(skipRead && current.read)
 			host.style.setProperty(
 				'--player-auto-multiplier',
 				String(settings.autoPlaySpeedMultiplier),

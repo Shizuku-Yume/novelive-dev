@@ -208,7 +208,7 @@ export interface StepRunRoleTurnInput {
 			correctionPending: boolean,
 		) => Promise<void>
 	}
-	preparation?: boolean
+	preparation?: 'chapter' | 'excerpt'
 	stepId?: string
 	allowedTools?: readonly string[]
 	/** 其中任一工具交付后本轮就结束，不再让模型总结。 */

@@ -14,6 +14,8 @@ import {
 	SkipBack,
 	SkipForward,
 	SlidersHorizontal,
+	Volume2,
+	VolumeX,
 	X,
 	Zap,
 } from 'lucide-react'
@@ -136,6 +138,13 @@ export function QuickBar({
 				{quick(List, t('章节'), () => setScreen('chapters'), {
 					tip: t('章节选择'),
 				})}
+				{state.hasAudio &&
+					quick(
+						settings.muted ? VolumeX : Volume2,
+						settings.muted ? t('取消静音') : t('静音'),
+						() => state.update('muted', !settings.muted),
+						{ pressed: settings.muted },
+					)}
 				{quick(SlidersHorizontal, t('设置'), () => setScreen('settings'), {
 					tip: t('游玩设置'),
 				})}

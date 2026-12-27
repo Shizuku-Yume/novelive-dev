@@ -38,8 +38,12 @@ export type Scene = {
 	title: string
 	lines: Line[]
 	prefix: string[]
+	// Opening audio stays with the scene. Preserve its original position among visual cues.
+	audio?: { cue: string; at: number }[]
 	suffix: string[]
 	newline: string
+	// Physical separators for mixed-ending files; new rows use the first ending.
+	separators?: string[]
 }
 
 // Keep the original scene text byte-for-byte wherever possible. A stage cue travels with
@@ -82,8 +86,9 @@ export function readLine(raw: string, actions: string[], id: string): Line {
 	}
 }
 export function readScene({ sceneId, sourceIds, nvs }: Raw): Scene {
-	const newline = nvs.includes('\r\n') ? '\r\n' : '\n'
-	const raw = nvs.split(newline)
+	const raw = nvs.split(/\r\n?|\n/)
+	const endings = nvs.includes('\r') ? nvs.match(/\r\n?|\n/g) : undefined
+	const newline = endings?.[0] ?? '\n'
 	const source = raw.findIndex((s) => /^\s*source\s/.test(s))
 	const title =
 		raw
@@ -94,9 +99,15 @@ export function readScene({ sceneId, sourceIds, nvs }: Raw): Scene {
 	let first = source + 1
 	while (first < raw.length && !raw[first].trim()) first++
 	const prefix = raw.slice(0, first)
+	let audio: Scene['audio']
 	const lines: Line[] = []
 	let actions: string[] = []
 	for (const row of raw.slice(first)) {
+		if (!lines.length && /^\s*@(sound|music)\s/.test(row)) {
+			audio ??= []
+			audio.push({ cue: row, at: actions.length + audio.length })
+			continue
+		}
 		if (
 			!/^\s*(?:@(?:wait|caption)\b|(?:[a-z0-9_-]+(?:\s+\(inner\))?(?:\s+as\s+[^:]+)?)?:)/.test(
 				row,
@@ -109,8 +120,54 @@ export function readScene({ sceneId, sourceIds, nvs }: Raw): Scene {
 		lines.push(readLine(row, actions, id))
 		actions = []
 	}
-	return { sceneId, sourceIds, title, lines, prefix, suffix: actions, newline }
+	return {
+		sceneId,
+		sourceIds,
+		title,
+		lines,
+		prefix,
+		audio,
+		suffix: actions,
+		newline,
+		separators: endings?.some((ending) => ending !== newline)
+			? endings
+			: undefined,
+	}
 }
+export function setSceneAudio(
+	scene: Scene,
+	channel: 'sound' | 'music',
+	value: string,
+): Scene {
+	const current = scene.audio ?? []
+	const previous = current.find(({ cue }) =>
+		cue.trimStart().startsWith(`@${channel}`),
+	)
+	if (previous) {
+		const cue = previous.cue.replace(
+			/^(\s*@\w+\s+)\S+/,
+			(_, start) => start + value,
+		)
+		return {
+			...scene,
+			audio: current.map((item) =>
+				item === previous ? { ...item, cue } : item,
+			),
+		}
+	}
+	const at = (current.at(-1)?.at ?? -1) + 1
+	const index = scene.prefix.length + at
+	return {
+		...scene,
+		audio: [...current, { cue: `@${channel} ${value}`, at }],
+		separators: scene.separators?.toSpliced(
+			index,
+			0,
+			scene.separators[index - 1] ?? scene.newline,
+		),
+	}
+}
+
 export function allocate(lines: Line[]) {
 	const ids = new Set(lines.map((l) => l.id))
 	for (let i = 0; i <= 65535; i++) {
@@ -159,15 +216,26 @@ export function lineText(line: Line) {
 	)
 }
 export function encode(scene: Scene): Raw {
-	const { sceneId, sourceIds } = scene
+	const { sceneId, sourceIds, prefix, lines, suffix, audio } = scene
+	const rows = [...prefix]
+	if (audio) {
+		const opening = lines[0]?.actions ?? suffix
+		rows.push(...opening)
+		for (const { cue, at } of audio) rows.splice(prefix.length + at, 0, cue)
+	}
+	for (const [i, line] of lines.entries()) {
+		if (!audio || i > 0) rows.push(...line.actions)
+		rows.push(lineText(line))
+	}
+	if (!audio || lines.length) rows.push(...suffix)
+	if (scene.separators) {
+		for (let i = 0; i < rows.length - 1; i++)
+			rows[i] += scene.separators[i] ?? scene.newline
+	}
 	return {
 		sceneId,
 		sourceIds,
-		nvs: [
-			...scene.prefix,
-			...scene.lines.flatMap((line) => [...line.actions, lineText(line)]),
-			...scene.suffix,
-		].join(scene.newline),
+		nvs: rows.join(scene.separators ? '' : scene.newline),
 	}
 }
 export function withSource(scene: Scene, sourceIds: string[]) {
@@ -208,6 +276,7 @@ export function cut(scene: Scene, index: number, title: string) {
 				{
 					...scene,
 					sceneId: crypto.randomUUID().slice(0, 8),
+					audio: undefined,
 					lines: scene.lines.slice(index),
 				},
 				title,
@@ -387,6 +456,7 @@ export function removeMark(body: string, index: number): string {
 }
 
 export type CueLabels = {
+	audio: (channel: 'sound' | 'music', value: string) => string
 	bg: string
 	action: string
 	hide: string
@@ -432,6 +502,8 @@ export function formatCue(
 ): string {
 	const parts = cue.trim().split(/\s+/)
 	const head = parts[0]
+	if (head === '@sound') return labels.audio('sound', parts[1])
+	if (head === '@music') return labels.audio('music', parts[1])
 	if (head === '@bg' && parts[1])
 		return assetDisplayName(editor, parts[1], labels)
 	if (head === '@show' && parts[1]) {

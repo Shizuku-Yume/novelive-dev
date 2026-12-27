@@ -14,7 +14,41 @@ export const defaultPlayerSettings: PlayerSettings = {
 	dialogueStyle: 'soft',
 	skipRead: false,
 	characterLighting: true,
+	muted: playerPlaybackDefaults.muted,
+	ambienceEnabled: playerPlaybackDefaults.ambienceEnabled,
+	musicEnabled: playerPlaybackDefaults.musicEnabled,
 	fullscreen: false,
+}
+
+export function pauseAudio(host: HTMLElement, paused: boolean) {
+	if (host.dataset.paused === String(paused)) return
+	host.dataset.paused = String(paused)
+	host.dispatchEvent(new Event('novelive:player-settings'))
+}
+
+export function musicUrls(keys?: Record<string, string>) {
+	if (!keys) return
+	return Object.fromEntries(
+		Object.entries(keys).map(([id, key]) => [
+			id,
+			window.novelive.resourceUrl(key),
+		]),
+	)
+}
+
+export function applyAudioSettings(
+	host: HTMLElement,
+	settings: Partial<
+		Pick<PlayerSettings, 'muted' | 'ambienceEnabled' | 'musicEnabled'>
+	>,
+) {
+	host.dataset.muted = String(settings.muted ?? defaultPlayerSettings.muted)
+	host.dataset.ambienceEnabled = String(
+		settings.ambienceEnabled ?? defaultPlayerSettings.ambienceEnabled,
+	)
+	host.dataset.musicEnabled = String(
+		settings.musicEnabled ?? defaultPlayerSettings.musicEnabled,
+	)
 }
 
 export function mergePlayerPreferences(

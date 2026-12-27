@@ -81,6 +81,7 @@ export async function readDraft(at: Position) {
 		if (!different(content(base, initial))) return
 		return {
 			scenes: compile(editor, initial),
+			music: editor.music,
 			entries: editor.registry.entries,
 		}
 	} finally {

@@ -81,7 +81,8 @@ export function Sample({
 	const [source, setSource] = useState<Source>()
 	const [model, setModel] = useState('')
 	const [choice, choose] = useState<Choice>({ first: -1, last: -1 })
-	const [playing, play] = useState(false)
+	const [playing, play] = useState<'generated' | 'replay'>()
+	const [phase, setPhase] = useState<'preparing' | 'writing'>()
 	const [busy, setBusy] = useState<
 		'loading' | 'writing' | 'saving' | 'starting' | 'drawing'
 	>()
@@ -171,7 +172,7 @@ export function Sample({
 								? fromSample(data, data.latest.sourceIds)
 								: suggested(data),
 						)
-					play(!!data.latest && !pick)
+					play(data.latest && !pick ? 'replay' : undefined)
 				},
 				(error) => {
 					if (live) fail(formatErrorText(humanizeError(error)))
@@ -194,7 +195,7 @@ export function Sample({
 			params.set('last', String(choice.last))
 		}
 		sessionStorage.setItem(sampleReturnKey, `/create?${params}`)
-		go('/settings/models?returnTo=/create&resume=1')
+		go('/settings/models?returnTo=/create&resume=sample')
 	}
 	const latest = source?.latest
 	const current = playing ? latest : undefined
@@ -287,17 +288,30 @@ export function Sample({
 					go('/studio')
 				}
 			} else if (action === 'run') {
+				const actionId = crypto.randomUUID()
+				const off = window.novelive.on('event', ({ scope, scopeId, event }) => {
+					if (
+						scope === 'work' &&
+						scopeId === workId &&
+						event.type === 'action.progress' &&
+						event.payload.kind === 'sample' &&
+						event.payload.workId === workId &&
+						event.payload.actionId === actionId
+					)
+						setPhase(event.payload.phase)
+				})
 				const run = window.novelive.call('sample.run', {
+					actionId,
 					workId,
 					chapterId,
 					revision,
 					sourceIds: selection.map((p) => p.id),
 				})
 				cancel.current = () => run.cancel()
-				const result = await run.promise
+				const result = await run.promise.finally(off)
 				setSource({ ...source, latest: result })
 				setPendingArt(false)
-				play(true)
+				play('generated')
 			} else if (latest) {
 				const input = { workId, chapterId, sampleId: latest.sampleId }
 				if (drawingOrder || action === 'plan') {
@@ -338,6 +352,7 @@ export function Sample({
 		} finally {
 			dispatch.current = undefined
 			setProgress(undefined)
+			setPhase(undefined)
 			cancel.current = undefined
 			setBusy(undefined)
 		}
@@ -413,11 +428,12 @@ export function Sample({
 									key={`${current.sampleId}:${current.adopted}:${current.art?.revision ?? ''}`}
 									workId={workId}
 									result={current}
+									firstPreview={playing === 'generated' && !current.art}
 								>
 									<Button
 										size="sm"
 										disabled={locked}
-										onClick={() => play(false)}
+										onClick={() => play(undefined)}
 									>
 										{t('重新选段')}
 									</Button>
@@ -567,7 +583,7 @@ export function Sample({
 											disabled={!!busy}
 											onClick={() => {
 												choose(fromSample(source, latest.sourceIds))
-												play(true)
+												play('replay')
 											}}
 										>
 											{t('回看样片')}
@@ -576,7 +592,11 @@ export function Sample({
 									{busy === 'writing' ? (
 										<>
 											<span className="ink-shimmer" role="status">
-												{t('正在试写')}
+												{phase === 'preparing'
+													? t('1/2 · 正在备料')
+													: phase === 'writing'
+														? t('2/2 · 正在写稿')
+														: t('正在试写')}
 											</span>
 											<Button onClick={() => cancel.current?.()}>
 												{t('取消')}

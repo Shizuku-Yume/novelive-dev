@@ -67,6 +67,7 @@ export interface WriterRequest {
 	inputHash?: string
 	inputRef?: import('../../../contract/refs').InputRef
 	signal?: AbortSignal
+	onPhase?: (phase: 'preparing' | 'writing') => void
 	onUsage?: (turn: number, input: number, output: number) => void
 }
 export type PreparedWriterExecution = Awaited<
@@ -409,7 +410,7 @@ export async function prepareWriterExecution(
 		})
 		const preparationPrompt = [
 			excerpt
-				? '请只为下面的试写片段备料，输出带段落出处的工作笔记。只记容易弄错的说话人、称呼和事件先后，不扩写前后文。'
+				? '试写片段原文：'
 				: `请为「${chapter.title}」（${chapter.chapterId}）备料，输出带段落出处的工作笔记，供你接着写剧本用。本章原文、已揭示设定与上一章结尾都已附在下面，不用重读；角色规则和文风配置也已经生效，不用查。只在需要核对其他章节时才调用工具：前文某句话、某个词当时怎么写的，用 script_search 查，不必读整章。笔记只记写作时容易出错的地方：分场思路、说话人与称呼、伏笔和跨章呼应、容易误译的术语，不要复述剧情。`,
 			!request.preview &&
 				'遇到需要导演留意的反应、视角或刻意留白时，单独写一行「[演出 p0003] 这里先让观众看听者的反应，别抢在他开口前揭底」。用实际段号，每条不超过 120 字，只说观众此刻应该注意什么，不写技术参数。没有就省略。',
@@ -421,9 +422,10 @@ export async function prepareWriterExecution(
 		]
 			.filter(Boolean)
 			.join('\n\n')
+		request.onPhase?.('preparing')
 		const prep = await ctx.runRoleTurn({
 			...common,
-			preparation: true,
+			preparation: excerpt ? 'excerpt' : 'chapter',
 			initialMessages: [],
 			allowedTools: excerpt
 				? []
@@ -510,6 +512,7 @@ export async function prepareWriterExecution(
 			content: `### 本轮备料笔记\n${notes}`,
 			timestamp: Date.now(),
 		})
+	request.onPhase?.('writing')
 	const result = await ctx.runRoleTurn({
 		...common,
 		initialMessages,

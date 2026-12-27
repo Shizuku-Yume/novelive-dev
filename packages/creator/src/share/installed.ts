@@ -366,7 +366,9 @@ export class InstalledPackages {
 						],
 			)
 			if (!selected.length) return { installed: [], skipped }
+			const selectedWorkIds = new Set(selected.map((e) => e.work.workId))
 			await extractPackageContained(archive, root, {
+				selectedWorkIds,
 				onProgress: options?.onProgress,
 				signal: options?.signal,
 			})
@@ -374,7 +376,7 @@ export class InstalledPackages {
 			{
 				using project = await Project.open(root)
 				for (const { volumeId, work } of archive.works) {
-					if (selected.some((e) => e.work.workId === work.workId))
+					if (selectedWorkIds.has(work.workId))
 						await indexRelease(project, volumeId, work, work.workId)
 				}
 			}

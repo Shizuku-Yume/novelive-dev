@@ -1,4 +1,5 @@
 import { idToken, paragraphIdPattern } from '../model/metadata'
+import { isAudioAction } from './audio'
 import {
 	type ActionName,
 	actionNames,
@@ -337,7 +338,10 @@ function parseLine(
 
 export function parseScript(
 	input: string,
-	options: { customMarks?: Iterable<string> } = {},
+	options: {
+		customMarks?: Iterable<string>
+		musicIds?: ReadonlySet<string>
+	} = {},
 ) {
 	const scenes: Scene[] = []
 	const diagnostics: Diagnostic[] = []
@@ -421,8 +425,50 @@ export function parseScript(
 			)
 			continue
 		}
+		const before = diagnostics.length
 		const parsed = parseLine(line, at, body, marks, report)
-		if (parsed) body.scene.lines.push(parsed)
+		if (!parsed) continue
+		if (isAudioAction(parsed)) {
+			if (diagnostics.length !== before) continue
+			const previous = body.scene.lines
+			if (previous.some((item) => item.type !== 'action')) {
+				report(
+					'E_COMMAND',
+					at,
+					`@${parsed.name} 只能写在场景开头。`,
+					'移到本场第一句文字、字幕或等待之前。',
+				)
+				continue
+			}
+			if (
+				previous.some(
+					(item) => isAudioAction(item) && item.name === parsed.name,
+				)
+			) {
+				report(
+					'E_COMMAND',
+					at,
+					`本场重复设置 @${parsed.name}。`,
+					'每场每种声音指令只保留一条。',
+				)
+				continue
+			}
+			if (
+				parsed.name === 'music' &&
+				parsed.args.track !== 'none' &&
+				options.musicIds &&
+				!options.musicIds.has(parsed.args.track)
+			) {
+				report(
+					'E_ARGUMENT',
+					at,
+					`本作没有配乐：${parsed.args.track}`,
+					'选用本作已导入的曲目，或写 @music none。',
+				)
+				continue
+			}
+		}
+		body.scene.lines.push(parsed)
 	}
 	if (pending)
 		report(

@@ -14,6 +14,7 @@ import { useToast } from '../../../kit'
 import {
 	defaultPlayerSettings,
 	mergePlayerPreferences,
+	pauseAudio,
 	schedulePlayback,
 } from '../../playback'
 import type { ControlScreen, PlayerControlsProps } from './control-types'
@@ -67,6 +68,15 @@ export function usePlayerControlState({
 		[overrides],
 	)
 	const [settingsReady, setSettingsReady] = useState(false)
+	const hasAudio = useMemo(
+		() =>
+			currentChapter.scenes.some(
+				({ audio }) =>
+					(audio?.sound && settings.ambienceEnabled) ||
+					(audio?.music && settings.musicEnabled),
+			),
+		[currentChapter.scenes, settings.ambienceEnabled, settings.musicEnabled],
+	)
 	const themeKey = `novelive.reading-theme.${workId}`
 	const [readingTheme, setReadingTheme] = useState<
 		'default' | 'ink' | 'brass' | 'prism'
@@ -139,6 +149,7 @@ export function usePlayerControlState({
 				if (!live) return
 				setSettingsReady(true)
 				if ('configError' in config) {
+					setSettings((changes) => ({ muted: true, ...changes }))
 					toastError(t('无法读取游玩设置'))
 					return
 				}
@@ -152,6 +163,7 @@ export function usePlayerControlState({
 			(cause) => {
 				if (!live) return
 				setSettingsReady(true)
+				setSettings((changes) => ({ muted: true, ...changes }))
 				toastError(humanizeError(cause).message)
 			},
 		)
@@ -216,26 +228,16 @@ export function usePlayerControlState({
 			.querySelector('[data-text-finished]')
 			?.dispatchEvent(new Event('novelive:player-settings'))
 	}, [readingTheme, settings.dialogueStyle, surface])
+	const paused =
+		!!screen || hidden || awaitingClick || producerOpen || !!dialogue
+	useEffect(() => {
+		if (surface) pauseAudio(surface, paused)
+	}, [surface, paused])
 	useEffect(() => {
 		if (!controller) return
 		void revision
-		return schedulePlayback(
-			controller,
-			settings,
-			auto,
-			!!screen || hidden || awaitingClick || producerOpen || !!dialogue,
-		)
-	}, [
-		controller,
-		settings,
-		auto,
-		screen,
-		hidden,
-		revision,
-		awaitingClick,
-		producerOpen,
-		dialogue,
-	])
+		return schedulePlayback(controller, settings, auto, paused)
+	}, [controller, settings, auto, paused, revision])
 	useEffect(() => {
 		if (surface) surface.dataset.uiHidden = String(hidden)
 	}, [hidden, surface])
@@ -434,6 +436,7 @@ export function usePlayerControlState({
 		chooseReadingTheme,
 		showTitlePreview,
 		canPreviewTitle: canPreviewTitle(),
+		hasAudio,
 		previewTitle,
 		settings,
 		auto,

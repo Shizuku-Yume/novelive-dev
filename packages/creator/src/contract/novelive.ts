@@ -37,6 +37,9 @@ export interface Novelive {
 	filePathForFile?(file: File): string
 	pickFolder(): Promise<string | null>
 	pickFiles(kind: 'source' | 'txt' | 'image' | 'package'): Promise<string[]>
+	pickMusic?(
+		authorized: true,
+	): Promise<{ path: string; contentId: string } | null>
 	/** title 作为默认文件名。 */
 	pickPackageDestination?(title: string): Promise<string | null>
 	host: {

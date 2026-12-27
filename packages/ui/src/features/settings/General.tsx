@@ -228,6 +228,23 @@ export function PlayPreferences({ config, save }: PreferencesProps) {
 					onChange={(fullscreen) => edit({ fullscreen })}
 				/>
 			</Group>
+			<Group title={t('声音')}>
+				<Switch
+					label={t('静音')}
+					on={v?.muted ?? false}
+					onChange={(muted) => edit({ muted })}
+				/>
+				<Switch
+					label={t('环境声')}
+					on={v?.ambienceEnabled ?? false}
+					onChange={(ambienceEnabled) => edit({ ambienceEnabled })}
+				/>
+				<Switch
+					label={t('配乐')}
+					on={v?.musicEnabled ?? true}
+					onChange={(musicEnabled) => edit({ musicEnabled })}
+				/>
+			</Group>
 			<Group title={t('画面')}>
 				<RangeCount
 					label={t('字号')}

@@ -10,8 +10,10 @@ import {
 } from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
 import {
+	ambientSounds,
 	castAfter,
 	formatScript,
+	isAudioAction,
 	prepareStageEdit,
 	type Scene,
 	speakersOnStage,
@@ -29,10 +31,12 @@ import {
 	workAssetLabel,
 } from '../../../domain/assets'
 import { eventOnlyLook, resolveInheritedBible } from '../../../domain/bible'
+import { readMusicCatalogue } from '../../../domain/music'
 import {
 	DomainScriptError,
 	readChapterScripts,
 	saveSceneScript,
+	validateSceneScript,
 } from '../../../domain/script'
 import { roleDisplayName } from '../crew-sync'
 import {
@@ -112,6 +116,19 @@ const plannedAssetItemSchema = obj({
 const sceneSchema = obj({
 	sceneId: str({ minLength: 1 }),
 	directives: arr(directiveItemSchema),
+	sound: opt(
+		oneOf([...ambientSounds, 'none'] as const, {
+			description:
+				'本场开头的环境声：雨、风、人群、炉火、夜虫，或 none 停止。省略则不改。',
+		}),
+	),
+	music: opt(
+		str({
+			minLength: 1,
+			description:
+				'只填本作配乐清单里的曲目编号，或 none 停止。没有清单不选曲，省略则不改。',
+		}),
+	),
 	performances: opt(
 		arr(performanceSchema, {
 			maxItems: 16,
@@ -121,7 +138,7 @@ const sceneSchema = obj({
 	replaceScene: opt(
 		bool({
 			description:
-				'重排已有场景时填 true：先清掉这一场原有的调度再写，directives 为空就是清空；不填则在原有指令后追加。',
+				'重排画面时填 true：先清掉这一场原有的画面调度再写，directives 为空就是清空；不填则追加。只改声音时不要填。',
 		}),
 	),
 	newAssets: opt(
@@ -440,6 +457,43 @@ async function lastBackground(ctx: ArtToolsContext, chapterId: string) {
 		: undefined
 }
 
+/** 每路只改本场明确提交的值；未指定的声音和画面都保留。 */
+function setSceneAudio(scene: Scene, { sound, music }: SceneArgs): Scene {
+	if (sound === undefined && music === undefined) return scene
+	for (const line of scene.lines) {
+		if (line.type !== 'action') break
+		if (line.name === 'sound' && line.args.preset === sound) sound = undefined
+		if (line.name === 'music' && line.args.track === music) music = undefined
+		if (sound === undefined && music === undefined) return scene
+	}
+	const lines: Scene['lines'] = []
+	if (sound !== undefined)
+		lines.push({
+			type: 'action',
+			name: 'sound',
+			args: { preset: sound },
+			line: 0,
+			col: 0,
+		})
+	if (music !== undefined)
+		lines.push({
+			type: 'action',
+			name: 'music',
+			args: { track: music },
+			line: 0,
+			col: 0,
+		})
+	for (const line of scene.lines) {
+		if (
+			isAudioAction(line) &&
+			(line.name === 'sound' ? sound : music) !== undefined
+		)
+			continue
+		lines.push(line)
+	}
+	return { ...scene, lines }
+}
+
 async function directScene(
 	ctx: ArtToolsContext,
 	params: SceneArgs,
@@ -693,7 +747,9 @@ async function directScene(
 	let staged: Scene[] = []
 	let performed = 0
 	const arrange = merged.directives.length > 0 || params.replaceScene === true
-	if (arrange || params.performances?.length) {
+	const visual = arrange || !!params.performances?.length
+	let audioChanged = false
+	if (visual || params.sound !== undefined || params.music !== undefined) {
 		const ref = {
 			volumeId: ctx.volumeId,
 			workId: ctx.workId,
@@ -704,8 +760,16 @@ async function directScene(
 			const index = chapter.scenes.findIndex(
 				(s) => s.sceneId === params.sceneId,
 			)
-			const baseScene = chapter.scenes[index]?.parsed[0]
-			if (baseScene) {
+			const target = chapter.scenes[index]
+			if (target) {
+				// 章节通读不带作品的自定义标签。不能拿有解析错误的残稿覆盖原文。
+				const parsed = target.diagnostics.some((d) => d.code.startsWith('E_'))
+					? validateSceneScript(target.source, { customMarks: ctx.customMarks })
+					: undefined
+				const scenes = parsed?.scenes ?? target.parsed
+				if (parsed?.errors.length || scenes.length !== 1)
+					throw new Error('本场剧本无法完整读取，请先检查正文和自定义标签。')
+				const baseScene = scenes[0]
 				const placement = applyDirectivesToScene(
 					baseScene,
 					merged.directives,
@@ -758,7 +822,7 @@ async function directScene(
 				const known = [...assets.values()]
 				const changed =
 					appliedDirectives > 0 || clearedDirectives > 0 || !!opening
-				const arranged = changed
+				const picture = changed
 					? prepareStageEdit(
 							chapter.scenes.map((s) => s.parsed[0]),
 							index,
@@ -766,25 +830,28 @@ async function directScene(
 							known,
 						)
 					: baseScene
-				const played = [
-					...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
-					arranged,
-				]
-				staged = played
-				notes = stagingAdvice(
-					stagingDoubts(
+				const arranged = setSceneAudio(picture, params)
+				audioChanged = arranged !== picture
+				if (visual) {
+					staged = [
+						...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
 						arranged,
-						castAfter(played, known),
-						undefined,
-						speakersOnStage(played, known),
-					),
-					bible.character,
-					arranged,
-				)
-				// 编号只写「某处/白天」，看不出画的是哪间房：把画面摆在场名旁边让导演核对。
-				const pictured = backgroundPictures(ctx, arranged, merged.newAssets)
-				if (pictured)
-					notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
+					]
+					notes = stagingAdvice(
+						stagingDoubts(
+							arranged,
+							castAfter(staged, known),
+							undefined,
+							speakersOnStage(staged, known),
+						),
+						bible.character,
+						arranged,
+					)
+					// 编号只写「某处/白天」，看不出画的是哪间房：把画面摆在场名旁边让导演核对。
+					const pictured = backgroundPictures(ctx, arranged, merged.newAssets)
+					if (pictured)
+						notes.unshift(`「${arranged.title}」的背景画的是${pictured}。`)
+				}
 				if (arrange && index === 0 && opensBlack(placed))
 					warnings.unshift(
 						opening
@@ -795,8 +862,9 @@ async function directScene(
 					warnings.unshift(
 						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
 					)
-				const original = chapter.scenes[index].source
-				let formatted = changed ? formatScript([arranged]) : original
+				const original = target.source
+				let formatted =
+					changed || audioChanged ? formatScript([arranged]) : original
 				if (params.performances?.length) {
 					const result = await performScene(
 						ctx,
@@ -967,6 +1035,7 @@ async function directScene(
 				: `已写入 ${appliedDirectives} 条舞台指令；`
 			: `已校验 ${merged.directives.length} 条舞台指令；`,
 		performed ? `添加 ${performed} 处动作；` : '',
+		audioChanged ? '已更新场景声音；' : '',
 		`登记待绘制资产 ${plannedAssetIds.length} 项；`,
 		mergedCount > 0 ? `自动/显式合并同义表情 ${mergedCount} 处。` : '',
 		...warnings,
@@ -1034,7 +1103,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				)
 			if (direction && direction.chapterId !== chapterId)
 				return artError<ArtDirectDetails>('请只提交本次交办的章节。', none)
-			const [script, bible] = await Promise.all([
+			const [script, bible, tracks] = await Promise.all([
 				readChapterScripts(ctx.project, {
 					volumeId: ctx.volumeId,
 					workId: ctx.workId,
@@ -1047,6 +1116,9 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					},
 				),
 				resolveInheritedBible(ctx.project, workScope(ctx)),
+				input.some(({ music }) => music !== undefined && music !== 'none')
+					? readMusicCatalogue(ctx.project, ctx.volumeId, ctx.workId)
+					: undefined,
 			])
 			const requested =
 				direction && !direction.revising
@@ -1130,15 +1202,32 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				script.filter((s) => s.parsed.length).map((s) => s.sceneId),
 			)
 			for (const scene of scenes) {
-				const { sceneId } = scene
+				const { sceneId, sound, music } = scene
+				let errorMessage: string | undefined
 				if (
+					(direction || sound !== undefined || music !== undefined) &&
+					!targets.has(sceneId)
+				)
+					errorMessage = '本章没有这个场景。'
+				else if (
 					direction &&
-					(!targets.has(sceneId) ||
-						(!direction.revising && !direction.remaining.has(sceneId)))
-				) {
-					const errorMessage = targets.has(sceneId)
-						? '此场已交付，不重复写入。'
-						: '本章没有这个场景。'
+					!direction.revising &&
+					!direction.remaining.has(sceneId)
+				)
+					errorMessage = '此场已交付，不重复写入。'
+				else if (
+					sound !== undefined &&
+					sound !== 'none' &&
+					!ambientSounds.includes(sound)
+				)
+					errorMessage = '请从环境声清单中选择，或填 none 停止。'
+				else if (
+					music !== undefined &&
+					music !== 'none' &&
+					!tracks?.some((track) => track.id === music)
+				)
+					errorMessage = '本作配乐清单里没有这首曲目，请核对编号或省略配乐。'
+				if (errorMessage) {
 					results.push(
 						artError<SceneDetails>(errorMessage, {
 							...none,
@@ -1224,9 +1313,11 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				},
 				{
 					label: '舞台指令',
-					value: details.sceneUpdated
-						? `${details.directivesApplied} 条（已写入脚本）`
-						: '已校验，未写入新指令',
+					value: !details.sceneUpdated
+						? '已校验，未写入新指令'
+						: details.directivesApplied
+							? `${details.directivesApplied} 条（已写入脚本）`
+							: '场景已更新',
 				},
 				{
 					label: '待绘新资产',

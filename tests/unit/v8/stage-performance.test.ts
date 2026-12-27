@@ -6,7 +6,11 @@ import { direct, emptyStage, toPlaybackBeats } from '@novelive/format/playback'
 import { compileEditorScript } from '@novelive/format/script'
 import { afterEach, expect, it } from 'vitest'
 import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
-import { assetBrief } from '../../../packages/creator/src/crew/workflow/steps/brief'
+import {
+	assetBrief,
+	directBrief,
+} from '../../../packages/creator/src/crew/workflow/steps/brief'
+import { musicCatalogueFile } from '../../../packages/creator/src/domain/music'
 import {
 	readChapterScripts,
 	readSceneScript,
@@ -87,6 +91,7 @@ async function fixture(body: string, previous?: string, reactionOnly = false) {
 		workId,
 		role: 'director',
 		sessionId: 'stage-test',
+		customMarks: ['glow'],
 		direction: {
 			chapterId,
 			remaining: new Set([sceneId]),
@@ -125,6 +130,125 @@ async function fixture(body: string, previous?: string, reactionOnly = false) {
 	}
 	return { project, submit, source, revision, play }
 }
+
+it('只改本场指定的声音，不重排画面、不登记图片，重交不增加版本', async () => {
+	const visual = `@bg hall/day\n@show ${neutral} left\n@wait 1 #cafe\n${lines}`
+	const { project, submit, source, revision } = await fixture(visual)
+	const file = musicCatalogueFile(volumeId, workId)
+	const track = {
+		id: `music_${'a'.repeat(24)}`,
+		title: '私人文件名',
+		mood: '迟疑、克制',
+		contentId: 'a'.repeat(64),
+		extension: 'wav' as const,
+		bytes: 16044,
+	}
+	await project.write(file, { music: [track] })
+	const brief = await directBrief(project, ref)
+	expect(brief).toContain(track.id)
+	expect(brief).toContain(track.mood)
+	expect(brief).not.toContain(track.title)
+	expect(brief).not.toContain(track.contentId)
+	const cues = { sound: 'rain', music: track.id } as const
+	const result = await submit(undefined, cues)
+	expect(result.details).toMatchObject({
+		sceneUpdated: true,
+		directivesApplied: 0,
+		plannedAssetIds: [],
+	})
+	const first = await source()
+	expect(first).toContain(`@sound rain\n@music ${track.id}\n${visual}`)
+	const version = revision()
+	expect((await submit(undefined, cues)).details?.sceneUpdated).toBe(false)
+	expect(revision()).toBe(version)
+	expect(await source()).toBe(first)
+	await submit(undefined, { sound: 'none' })
+	expect(await source()).toBe(first.replace('@sound rain', '@sound none'))
+	await submit(undefined, {
+		replaceScene: true,
+		directives: [{ ...directives[0], asset: 'road/day' }],
+	})
+	const restaged = await source()
+	expect(restaged).toContain('@bg road/day')
+	expect(restaged).not.toContain('@show')
+	expect(restaged).toContain(`@sound none\n@music ${track.id}`)
+	await project.write(file, { music: [] })
+	expect((await submit(undefined, cues)).isError).toBe(true)
+	expect(await source()).toBe(restaged)
+	await submit(undefined, { music: 'none' })
+	expect(await source()).toContain('@music none')
+	expect(await source()).not.toContain(track.id)
+	expect(project.store.listAssets(workId)).toEqual([])
+})
+
+it('修改声音和画面时保留自定义标签、手动运镜和停顿', async () => {
+	const body =
+		'@zoom 1.35 target left\n@wait 1 #cafe\n: {glow}灯{/glow}亮了。 #abcd'
+	const { submit, source } = await fixture(body)
+	const before = await source()
+	await submit(undefined, { sound: 'rain' })
+	expect(await source()).toBe(before.replace('@zoom', '@sound rain\n@zoom'))
+	await submit(undefined, { sound: 'wind', directives: [...directives] })
+	const updated = await source()
+	expect(updated).toContain('@sound wind')
+	expect(updated).toContain('@bg hall/day')
+	expect(updated).toContain(': {glow}灯{/glow}亮了。 #abcd')
+	expect(updated).toContain('@zoom 1.35 target left')
+	expect(updated).toContain('@wait 1 #cafe')
+})
+
+it('未能识别的标签不随调度写入而丢失', async () => {
+	const { submit, source } = await fixture(
+		': {unknown}灯{/unknown}亮了。 #abcd',
+	)
+	const before = await source()
+	expect((await submit(undefined, { sound: 'wind' })).isError).toBe(true)
+	expect(await source()).toBe(before)
+})
+
+it('无曲库时不选曲；无效声音拒绝整场，不提前写入画面或登记素材', async () => {
+	const { project, submit, source, revision } = await fixture(lines)
+	expect(await directBrief(project, ref)).toContain('本作没有导入配乐')
+	const before = await source()
+	const version = revision()
+	for (const cues of [
+		{ music: 'https://example.invalid/song.ogg' },
+		{ music: 'not_imported' },
+		{ sound: 'thunder' as never },
+	]) {
+		const result = await submit(undefined, {
+			...cues,
+			directives: [...directives],
+			newAssets: [
+				{
+					id: 'yard/night',
+					kind: 'location',
+					name: '小院',
+					description: '夜色中的小院',
+				},
+			],
+		})
+		expect(result.isError).toBe(true)
+	}
+	expect(await source()).toBe(before)
+	expect(revision()).toBe(version)
+	expect(project.store.listAssets(workId)).toEqual([])
+})
+
+it('开场声音夹在画面指令间时也能识别原调度，重交不重复登场', async () => {
+	const { submit, source, revision } = await fixture(
+		`@bg hall/day\n@sound wind\n@show ${neutral} left\n${lines}`,
+	)
+	const before = await source()
+	const version = revision()
+	const result = await submit(undefined, {
+		sound: 'wind',
+		directives: [...directives],
+	})
+	expect(result.details?.sceneUpdated).toBe(false)
+	expect(await source()).toBe(before)
+	expect(revision()).toBe(version)
+})
 
 it('同一群人两次出场只登记一张立绘，不带入同名画外人或被看者的造型', async () => {
 	const { project, submit, source } = await fixture(

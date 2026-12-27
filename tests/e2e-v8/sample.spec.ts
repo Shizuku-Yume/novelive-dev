@@ -325,6 +325,10 @@ test('样片 · 模型拒绝时显示安全的原因，可前往设置并保留�
 		const { page } = ctx
 		const server = createServer((req, res) => {
 			req.resume()
+			if (req.url === '/v1/models') {
+				res.writeHead(403).end()
+				return
+			}
 			res.writeHead(400, { 'content-type': 'application/json' }).end(
 				JSON.stringify({
 					error: {
@@ -361,7 +365,13 @@ test('样片 · 模型拒绝时显示安全的原因，可前往设置并保留�
 			await expect(
 				page.getByRole('heading', { name: '模型与供应商' }),
 			).toBeVisible()
-			await button(page, '新建作品').click()
+			await button(page, '从接口获取').click()
+			await expect(
+				page.getByText('未能获取模型列表，可手动添加模型。'),
+			).toBeVisible()
+			await expect(button(page, '手动添加模型')).toBeEnabled()
+			await expect(button(page, '连接正常')).toHaveCount(0)
+			await button(page, '先看样片').click()
 			await expect(sample.getByTestId('sample-source')).toHaveText(
 				'雨里传来一声钟响。',
 			)
@@ -399,9 +409,11 @@ test('样片 · 无模型也能看原文，设置返回后保留选段', async (
 		await expect(
 			page.getByRole('heading', { name: '模型与供应商' }),
 		).toBeVisible()
+		await expect(button(page, '返回样片')).toBeVisible()
+		await shot('sample-model-return')
 		const crew = await localCrew(page)
 		try {
-			await button(page, '新建作品').click()
+			await button(page, '返回样片').press('Enter')
 			await expect(original).toHaveText('雨里传来一声钟响。')
 			await expect(button(page, '生成样片')).toBeEnabled()
 			const { works } = await callCreator(page, 'library.list', {})
@@ -423,6 +435,7 @@ test('样片 · 先选段再请求，取消、换段、回看、丢弃与明确�
 		const requests: string[] = []
 		const reached = Promise.withResolvers<void>()
 		const release = Promise.withResolvers<void>()
+		const finishWriting = Promise.withResolvers<void>()
 		const server = createServer(async (req, res) => {
 			const body = await text(req)
 			requests.push(body)
@@ -433,6 +446,7 @@ test('样片 · 先选段再请求，取消、换段、回看、丢弃与明确�
 			const notes = JSON.stringify(JSON.parse(body).messages?.[0]).includes(
 				'Writer notes',
 			)
+			if (!notes) await finishWriting.promise
 			const short = !body.includes('雨里传来一声钟响')
 			const response = textSse(
 				notes
@@ -537,12 +551,16 @@ test('样片 · 先选段再请求，取消、换段、回看、丢弃与明确�
 			expect(requests).toEqual([])
 			await click('生成样片')
 			await reached.promise
-			await shot('sample-writing')
+			await expect(sample.getByRole('status')).toContainText('正在备料')
+			await shot('sample-preparing')
 			await click('取消')
 			await expect(sample).toContainText('已取消')
 			release.resolve()
 			expect((await saved()).latest).toBeNull()
 			await click('生成样片')
+			await expect(sample.getByRole('status')).toContainText('正在写稿')
+			await shot('sample-writing')
+			finishWriting.resolve()
 			const stage = sample.getByTestId('sample-stage')
 			const alias = stage.locator('.nl-player-name')
 			await expect(alias).toHaveText('阿凛')
@@ -635,6 +653,7 @@ test('样片 · 先选段再请求，取消、换段、回看、丢弃与明确�
 			}
 		} finally {
 			release.resolve()
+			finishWriting.resolve()
 			server.closeAllConnections()
 			await server[Symbol.asyncDispose]()
 		}

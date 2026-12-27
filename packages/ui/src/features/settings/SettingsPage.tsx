@@ -127,6 +127,7 @@ function EditorBody({
 	const { pathname } = useLocation()
 	const [params] = useSearchParams()
 	const creating = params.get('returnTo') === '/create'
+	const sample = creating && params.get('resume') === 'sample'
 	const local = pathname === '/work-settings'
 	const work = selectedWork && !selectedWork.imported ? selectedWork : undefined
 	const [section, select] = useState(
@@ -192,7 +193,11 @@ function EditorBody({
 							id: 'work',
 							label: t('作品设置'),
 							icon: <Folder size={16} />,
-							keywords: t('名称 改编要求 输出分辨率'),
+							keywords: [
+								t('名称 改编要求 输出分辨率'),
+								t('配乐'),
+								t('情绪'),
+							].join(' '),
 						},
 						{
 							id: 'appearance',
@@ -288,7 +293,12 @@ function EditorBody({
 								id: 'playback',
 								label: t('游玩'),
 								icon: <Gamepad2 size={17} />,
-								keywords: t('自动播放倍率 字号 全屏'),
+								keywords: [
+									t('自动播放倍率 字号 全屏'),
+									t('静音'),
+									t('环境声'),
+									t('配乐'),
+								].join(' '),
 							},
 							{
 								id: 'about',
@@ -311,11 +321,11 @@ function EditorBody({
 		<Banner
 			action={
 				<Button icon={ArrowRight} onClick={back}>
-					{t('返回新建作品')}
+					{sample ? t('返回样片') : t('返回新建作品')}
 				</Button>
 			}
 		>
-			{t('配好模型后回到新建作品')}
+			{sample ? t('配置好模型后可继续看样片') : t('配好模型后回到新建作品')}
 		</Banner>
 	) : undefined
 	return (
@@ -346,7 +356,13 @@ function EditorBody({
 						: undefined
 			}
 			backLabel={
-				roleProvider ? current?.label : creating ? t('新建作品') : undefined
+				roleProvider
+					? current?.label
+					: sample
+						? t('先看样片')
+						: creating
+							? t('新建作品')
+							: undefined
 			}
 			tabs={
 				showingModels ? (

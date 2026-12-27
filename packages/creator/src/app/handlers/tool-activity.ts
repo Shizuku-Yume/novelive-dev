@@ -676,9 +676,11 @@ export const toolActivities = {
 					row(
 						sceneDisplayLabel(s.sceneId),
 						s.errorMessage ??
-							(s.sceneUpdated
-								? `已应用 ${s.directivesApplied} 条调度`
-								: '场景未变化'),
+							(!s.sceneUpdated
+								? '场景未变化'
+								: s.directivesApplied
+									? `已应用 ${s.directivesApplied} 条调度`
+									: '场景已更新'),
 					),
 				),
 				...d.plannedAssetIds.map((id) => row('待绘制', c.asset(id))),

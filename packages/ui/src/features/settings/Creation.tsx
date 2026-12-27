@@ -39,6 +39,7 @@ import { AutoImageReview } from './AutoImageReview'
 import { call } from './api'
 import { finishWorkSave, useSettingsDraft } from './drafts'
 import { presetName, writerPresetOptions } from './labels'
+import { MusicLibrary } from './MusicLibrary'
 import {
 	Choice,
 	Group,
@@ -478,6 +479,7 @@ export function WorkPreferences({
 					</KvRow>
 				)}
 			</Group>
+			<MusicLibrary key={entry.workId} workId={entry.workId} />
 			<Fields
 				workId={entry.workId}
 				config={config}

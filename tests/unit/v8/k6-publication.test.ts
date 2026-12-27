@@ -22,8 +22,13 @@ import {
 	publishChapter,
 	snapshot,
 } from '../../../packages/creator/src/domain/publication'
-import { bindDecision, replayScenario } from '../../fixtures/crew-decisions'
+import {
+	bindDecision,
+	makeProject,
+	replayScenario,
+} from '../../fixtures/crew-decisions'
 import { kernelSse } from '../../fixtures/kernel-sse'
+import { tempdir } from '../../fixtures/tempdir'
 import { createTestCipher } from '../../fixtures/test-cipher'
 import {
 	adoptStyledCharacter,
@@ -93,6 +98,20 @@ function compile(result: CommandOutput<'production.playerChapter'>) {
 	})
 	expect(compiled.ok, JSON.stringify(compiled.diagnostics)).toBe(true)
 }
+
+it('audio alone neither hides lost visual staging nor requires replacement visuals', async () => {
+	using p = await makeProject(join(await tempdir('scene-staging-'), 'book'))
+	await scene(p, '@sound rain\n@shake\n: 灯下。 #cafe')
+	expect((await publishChapter(p, ref, 'production')).changed).toBe(true)
+	await scene(p, '@sound wind\n: 灯下。 #cafe')
+	expect(await publishChapter(p, ref, 'draft')).toMatchObject({
+		changed: false,
+		problem: expect.stringContaining('重排演出'),
+	})
+	expect((await publishChapter(p, ref, 'production')).changed).toBe(true)
+	await scene(p, ': 灯下。 #cafe')
+	expect((await publishChapter(p, ref, 'draft')).changed).toBe(true)
+})
 
 it('C24 / B15 / S40：跳过前景删除可选指令，跳过必需插图仍明确返回缺件；R:596 可指定可玩章', async () => {
 	await replayScenario(

@@ -84,7 +84,13 @@ export const sampleCommands = {
 		}),
 	},
 	'sample.run': {
-		input: obj({ workId, chapterId, revision: token, sourceIds }),
+		input: obj({
+			workId,
+			chapterId,
+			revision: token,
+			sourceIds,
+			actionId: opt(token),
+		}),
 		output: result,
 	},
 	'sample.planArt': { input: saved, output: result },

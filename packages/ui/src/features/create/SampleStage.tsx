@@ -23,10 +23,12 @@ import s from './Sample.module.css'
 export function SampleStage({
 	workId,
 	result,
+	firstPreview,
 	children,
 }: {
 	workId: string
 	result: CommandOutput<'sample.run'>
+	firstPreview: boolean
 	children: ReactNode
 }) {
 	const { t } = useTranslation('create')
@@ -115,7 +117,6 @@ export function SampleStage({
 	}, [registry, workId, t, art])
 
 	// Each replay uses the stage's private progress, never a published chapter's save slots.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: round restarts the same checked script.
 	useEffect(() => {
 		const surface = host.current
 		if (!stage || !surface || !settingsReady) return
@@ -146,11 +147,13 @@ export function SampleStage({
 		}
 		void stage
 			.play({
+				silent: true,
 				scenes: compiled.scenes,
 				chapterId: chapter.chapterId,
 				speakerNames,
 				customMarks,
 				endText: '',
+				instantFirstLine: firstPreview && round === 0,
 				onBeat(beat) {
 					if (signal.aborted) return
 					current = beat
@@ -184,7 +187,16 @@ export function SampleStage({
 			controller.abort()
 			setControls(undefined)
 		}
-	}, [stage, settingsReady, playback, registry, chapter, round, t])
+	}, [
+		stage,
+		settingsReady,
+		playback,
+		registry,
+		chapter,
+		round,
+		firstPreview,
+		t,
+	])
 
 	useEffect(() => {
 		if (!controls) return

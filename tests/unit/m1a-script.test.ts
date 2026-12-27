@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { compile } from '@earendil-works/pi-schema'
 import { expect, test } from 'vitest'
-import { chapterSchema } from '../../packages/format/src/model'
+import { chapterSchema, musicTrack } from '../../packages/format/src/model'
 import {
+	compileEditorScript,
 	compileScript,
+	editScriptLine,
 	formatScript,
 	parseScript,
 	readNarrationForm,
+	sceneAudio,
 	sceneSchema,
 } from '../../packages/format/src/script'
 import { context } from '../fixtures/script/context'
@@ -94,7 +97,184 @@ test.each([
 	expect(compileScript(single(line), scalarContext).ok).toBe(false)
 })
 
-test('compiles every command to beats, resolves defaults and carries cast across scenes', () => {
+test.each(['rain', 'wind', 'crowd', 'fire', 'insects'])(
+	'round-trips %s and music around stage setup without extra actions or beats',
+	(sound) => {
+		const body = `@sound ${sound}\n@bg room/dusk\n@music night_1\n@wait #aaaa`
+		const parsed = parseScript(single(body))
+		expect(parsed.diagnostics).toEqual([])
+		expect(compile(sceneSchema).check(parsed.scenes[0])).toBe(true)
+		const nvs = formatScript(parsed.scenes)
+		expect(nvs).toContain(body)
+		const [scene] = compileEditorScript([{ sceneId: storedIds[0], nvs }], {
+			...scalarContext,
+			musicIds: new Set(['night_1']),
+		})
+		expect(scene.audio).toEqual({ sound, music: 'night_1' })
+		expect(scene.beats).toMatchObject([
+			{ actions: [{ name: 'bg' }], line: { type: 'wait', id: 'aaaa' } },
+		])
+	},
+)
+
+test('explicit stops remain in source but neither silence nor audio creates a beat', () => {
+	const result = compileScript(
+		`${single('@music night\n@sound wind')}scene 二\nsource p0002\n@music none\n@sound none\n: 静。\nscene 三\nsource p0003\n: 还是静。`,
+		{ ...scalarContext, paragraphIds: ['p0001', 'p0002', 'p0003'], assets: [] },
+	)
+	if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
+	const [first, stopped, legacy] = result.scenes
+	expect(first.beats).toEqual([])
+	expect(first.audio).toEqual({ sound: 'wind', music: 'night' })
+	expect(stopped.audio).toBeUndefined()
+	expect(legacy.audio).toBeUndefined()
+	expect(sceneAudio(stopped.scene)).toEqual({})
+	expect(sceneAudio(legacy.scene)).toBeUndefined()
+	expect(formatScript([stopped.scene])).toContain('@music none\n@sound none')
+})
+
+test.each([
+	'@sound',
+	'@sound waves',
+	'@sound fire fade 1',
+	'@music',
+	'@music ../night.wav',
+	'@music https://example.invalid/track',
+	'@music night #1234',
+	'@music none\n@bg room/dusk\n@music night',
+	'@sound rain\n@sound none',
+	'@wait 1\n@sound rain',
+	'@caption 序章\n@music none',
+	': 清晨。\n@bg room/dusk\n@sound wind',
+])('rejects malformed, duplicate or late audio: %s', (body) => {
+	const result = compileScript(single(body), scalarContext)
+	expect(result.ok).toBe(false)
+	expect(result.diagnostics[0]).toMatchObject({
+		line: body.split('\n').length + 2,
+		code: expect.stringMatching(/^E_(ARGUMENT|COMMAND)$/),
+	})
+})
+
+test('publication checks music against the work catalogue, not the image registry', () => {
+	const options = { ...scalarContext, musicIds: new Set<string>() }
+	const result = compileScript(single('@music night\n: 夜。'), options)
+	expect(result.ok).toBe(false)
+	expect(result.diagnostics).toMatchObject([{ code: 'E_ARGUMENT', line: 3 }])
+	expect(compileScript(single('@music none\n: 夜。'), options).ok).toBe(true)
+})
+
+test('changing sound preserves existing sentence IDs and scene-top edits stay below cues', () => {
+	const prior = parseScript(single(': 一。 #aaaa\n: 二。 #bbbb')).scenes
+	const nvs = single('@music night\n@sound rain\n: 一。\n: 二。')
+	const result = compileScript(nvs, { ...scalarContext, previous: prior })
+	if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
+	const scene = result.scenes[0]
+	expect(scene.beats.map(({ line }) => line?.id)).toEqual(['aaaa', 'bbbb'])
+	const sceneId = storedIds[0]
+	const files = [{ sceneId, nvs: formatScript([scene.scene]) }]
+	const moved = editScriptLine(
+		files,
+		sceneId,
+		{
+			kind: 'move',
+			lineId: 'bbbb',
+			afterLineId: null,
+			block: ['bbbb'],
+		},
+		scalarContext,
+	)
+	expect(moved.nvs).toContain('@sound rain\n: 二。 #bbbb\n: 一。 #aaaa')
+	const inserted = editScriptLine(
+		files,
+		sceneId,
+		{
+			kind: 'insert',
+			lineId: 'cccc',
+			afterLineId: null,
+			text: ': 零。 #cccc',
+		},
+		scalarContext,
+	)
+	expect(inserted.nvs).toContain('@sound rain\n: 零。 #cccc\n: 一。 #aaaa')
+})
+
+test.each([
+	{ lineId: 'a002', afterLineId: 'a001' },
+	{ lineId: 'a001', afterLineId: null },
+])(
+	'adjacent moves preserve mixed line endings without an edit: $lineId',
+	({ lineId, afterLineId }) => {
+		const sceneId = storedIds[0]
+		const nvs = single('@sound rain\n: A #a001\r\n: B #a002\n: C #a003')
+		const result = editScriptLine(
+			[{ sceneId, nvs }],
+			sceneId,
+			{
+				kind: 'move',
+				lineId,
+				afterLineId,
+				block: [lineId],
+			},
+			scalarContext,
+		)
+		expect(result).toMatchObject({ nvs, previous: '', next: '' })
+	},
+)
+
+test('moving to the top keeps interleaved opening directions on their original beat', () => {
+	const sceneId = storedIds[0]
+	const nvs = single(
+		'@bg room/dusk\n@sound rain\n@shake\n@music night\n: 一。 #aaaa\n: 二。 #bbbb',
+	)
+		.trimEnd()
+		.replaceAll('\n', '\r\n')
+	const moved = editScriptLine(
+		[{ sceneId, nvs }],
+		sceneId,
+		{
+			kind: 'move',
+			lineId: 'bbbb',
+			afterLineId: null,
+			block: ['bbbb'],
+		},
+		scalarContext,
+	)
+	expect(moved.nvs.endsWith('#aaaa')).toBe(true)
+	const [scene] = compileEditorScript(
+		[{ sceneId, nvs: moved.nvs }],
+		scalarContext,
+	)
+	expect(scene.audio).toEqual({ sound: 'rain', music: 'night' })
+	expect(scene.beats).toMatchObject([
+		{ line: { id: 'bbbb' }, actions: [] },
+		{ line: { id: 'aaaa' }, actions: [{ name: 'bg' }, { name: 'shake' }] },
+	])
+})
+
+test('music metadata excludes paths, invalid content addresses and reserved IDs', () => {
+	const schema = compile(musicTrack)
+	const track = {
+		id: 'night',
+		title: '夜',
+		mood: '',
+		contentId: 'a'.repeat(64),
+		extension: 'wav',
+		bytes: 48,
+	}
+	expect(schema.check(track)).toBe(true)
+	for (const invalid of [
+		{ path: 'track.wav' },
+		{ contentId: '../track' },
+		{ extension: 'exe' },
+		{ id: 'none' },
+		{ id: 'a/b' },
+		{ bytes: 0 },
+		{ mood: 'a\nb' },
+	])
+		expect(schema.check({ ...track, ...invalid })).toBe(false)
+})
+
+test('compiles visual commands to beats, resolves defaults and carries cast across scenes', () => {
 	const result = compileScript(fixture, { ...context, sceneIds: storedIds })
 	if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
 	const first = result.scenes[0].beats

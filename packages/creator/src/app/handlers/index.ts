@@ -14,6 +14,7 @@ import { decisionsHandlerModule } from './decisions'
 import { directionHandlerModule } from './direction'
 import { impactHandlerModule } from './editor'
 import { itemsHandlerModule } from './items'
+import { musicHandlerModule } from './music'
 import { outlineHandlerModule } from './outline'
 import { publicationHandlerModule } from './publication'
 import { queueHandlerModule } from './queue'
@@ -70,6 +71,7 @@ export const CREW_HANDLER_MODULES: readonly CapabilityHandlerModule<CrewHandlerC
 		reworkHandlerModule,
 		impactHandlerModule,
 		itemsHandlerModule,
+		musicHandlerModule,
 		alertsHandlerModule,
 		decisionsHandlerModule,
 		outlineHandlerModule,

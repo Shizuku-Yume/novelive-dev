@@ -171,6 +171,12 @@
 	border-top: 1px solid var(--hairline);
 	padding-block-start: var(--space-6);
 }
+.audioFields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	padding: var(--space-2) var(--space-4) var(--space-4);
+}
 .sceneHeader {
 	display: flex;
 	align-items: center;

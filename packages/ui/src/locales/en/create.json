@@ -1,4 +1,6 @@
 {
+	"1/2 · 正在备料": "1/2 · Preparing notes",
+	"2/2 · 正在写稿": "2/2 · Writing",
 	"配图可选，确认新画才使用图片模型额度。": "Artwork is optional. Only confirmed new images use image credits. ",
 	"建议先看样片：作品会存入书库，你可以选一段试写，再决定是否配图。试写、配图和正式制作分别使用模型额度。": "Try a sample first. We’ll save the work to your library. Pick a passage, then decide whether to add artwork. Writing, artwork and full production each use model credits.",
 	"{{names}}未收到图片，服务商可能已计费。核实前不会重发，也不影响采用其他图片。": "No image received for {{names}}. You may have been charged. We won’t resend until confirmed. You can adopt other images.",

@@ -16,8 +16,8 @@ import {
 	StatusWord,
 	WorkbenchPage,
 } from '../../kit'
+import { useCueLabels } from './cueLabels'
 import {
-	type CueLabels,
 	type Editor,
 	formatCue,
 	formLabel,
@@ -31,31 +31,13 @@ export type Impact = CommandOutput<'editor.previewImpact'>
 export type Decision = 'restart_new' | 'finish_old'
 export type Review = { impact: Impact; draftId: string }
 
-function useCueLabels(): CueLabels {
-	const { t } = useTranslation('script')
-	return {
-		bg: t('背景'),
-		action: t('演出指令'),
-		hide: t('退场'),
-		shadow: (mode) => (mode === 'on' ? t('隐藏面容') : t('恢复面容')),
-		wait: (sec) => t('停顿 {{sec}} 秒', { sec }),
-		picture: (n) => t('画面 {{n}}', { n }),
-		expression: (n) => t('表情 {{n}}', { n }),
-		slots: {
-			left: t('左侧'),
-			center: t('中央'),
-			right: t('右侧'),
-		},
-	}
-}
-
 export function RenderText({ text, editor }: { text: string; editor: Editor }) {
 	const { t } = useTranslation('script')
-	const cueLabels = useCueLabels()
+	const cueLabels = useCueLabels(editor)
 	if (!text.trim()) return <span className={s.muted}>{t('无')}</span>
 	const seen = new Map<string, number>()
 	return text
-		.split(/\r?\n/)
+		.split(/\r\n?|\n/)
 		.filter((row) => row.trim().length > 0)
 		.map((raw) => {
 			const seenCount = (seen.get(raw) ?? 0) + 1
@@ -114,11 +96,11 @@ const LINE_ID_RE = /\s+#([\da-f]{4})\s*$/
 
 function pairDiffLines(beforeText: string, afterText: string): DiffEntry[] {
 	const beforeLines = beforeText
-		.split(/\r?\n/)
+		.split(/\r\n?|\n/)
 		.map((l) => l.trim())
 		.filter(Boolean)
 	const afterLines = afterText
-		.split(/\r?\n/)
+		.split(/\r\n?|\n/)
 		.map((l) => l.trim())
 		.filter(Boolean)
 	const entries: DiffEntry[] = []

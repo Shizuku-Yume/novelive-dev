@@ -70,6 +70,25 @@ describe('M5 package contract', () => {
 		).toBe(false)
 	})
 
+	it('stores only content-addressed work music, never arbitrary audio paths', () => {
+		const root = `volumes/vol_1/works/${work.workId}/assets/music`
+		const hash = 'a'.repeat(64)
+		for (const extension of ['mp3', 'wav', 'ogg'])
+			expect(packageEntry(`${root}/${hash}.${extension}`)).toEqual({
+				kind: 'content',
+				compression: 'store',
+			})
+		for (const path of [
+			`assets/music/${hash}.wav`,
+			`volumes/vol_1/assets/music/${hash}.wav`,
+			`${root}/file.mp3`,
+			`${root}/${hash}.webp`,
+			`${root}/../${hash}.ogg`,
+			`${root}/extra/${hash}.wav`,
+		])
+			expect(packageEntry(path)).toBeUndefined()
+	})
+
 	it('defines a first stored MIME marker, stored WebP, and deflated text', () => {
 		expect(packageMimetype).toEqual({
 			path: 'mimetype',

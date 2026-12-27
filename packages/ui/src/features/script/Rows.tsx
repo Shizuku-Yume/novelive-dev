@@ -33,13 +33,13 @@ import {
 	Textarea,
 	TextInput,
 } from '../../kit'
+import { useCueLabels } from './cueLabels'
 import {
 	addMark,
 	allocate,
 	amend,
 	assetDisplayName,
 	assetUrl,
-	type CueLabels,
 	changeSpeaker,
 	type Editor,
 	formatCue,
@@ -72,24 +72,6 @@ type Props = {
 	talk: (rows: Line[], action: 'quote' | 'ask' | 'edit', range?: Range) => void
 }
 type Action = 'insert' | 'speaker' | 'batch' | 'move' | 'stage'
-
-function useCueLabels(): CueLabels {
-	const { t } = useTranslation('script')
-	return {
-		bg: t('背景'),
-		action: t('演出指令'),
-		hide: t('退场'),
-		shadow: (mode) => (mode === 'on' ? t('隐藏面容') : t('恢复面容')),
-		wait: (sec) => t('停顿 {{sec}} 秒', { sec }),
-		picture: (n) => t('画面 {{n}}', { n }),
-		expression: (n) => t('表情 {{n}}', { n }),
-		slots: {
-			left: t('左侧'),
-			center: t('中央'),
-			right: t('右侧'),
-		},
-	}
-}
 
 export function Rows({
 	compact,
@@ -618,7 +600,7 @@ function Materials({
 	add: (cue: string) => void
 }) {
 	const { t } = useTranslation('script')
-	const cueLabels = useCueLabels()
+	const cueLabels = useCueLabels(editor)
 	const [slot, setSlot] = useState('center')
 	const assets = editor.registry.entries.filter(
 		(a) =>
@@ -749,7 +731,7 @@ function Inspector({
 	close: () => void
 }) {
 	const { t } = useTranslation('script')
-	const cueLabels = useCueLabels()
+	const cueLabels = useCueLabels(editor)
 	const [ruby, setRuby] = useState('')
 	const [amount, setAmount] = useState('1')
 	const aliasId = useId()

@@ -1093,10 +1093,12 @@ export class CrewWorkflowScheduler {
 			const promptFor = (rolePrompt: string, tools: typeof assembled.tools) =>
 				[
 					input.writing?.prefix,
-					input.preparation
-						? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。' +
-							delegationPrompt(session.role, tools)
-						: rolePrompt,
+					input.preparation === 'excerpt'
+						? '# 编剧备料（Writer notes）\n只核对所选原文中谁说了什么、称呼与指代、谁做了什么及事件先后。仅记确有歧义或易弄错之处，每处用段号和一个短语标明，不确定就保留歧义。不要逐段复述、重复同一提醒、补前后文或写剧本。没有疑点只答「无疑点」。'
+						: input.preparation === 'chapter'
+							? '# 编剧备料（Writer notes）\n查阅本章原文、适用设定、规则和前文。仅输出有段落出处的工作笔记，不要撰写剧本。' +
+								delegationPrompt(session.role, tools)
+							: rolePrompt,
 					input.systemAddendum,
 				]
 					.filter(Boolean)

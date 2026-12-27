@@ -5,10 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { humanizeError } from '../../format/errors'
 import { useToast } from '../../kit'
 import { bible } from '../review'
+import { useAudioLabels } from './cueLabels'
 import type { Editor } from './document'
 
 export function useDirectionLabels(workId: string, editor: Editor) {
 	const { t } = useTranslation('script')
+	const { audio } = useAudioLabels(editor)
 	const [book, setBook] = useState<CommandOutput<'bibleAssets.list'>>()
 	const toast = useToast()
 	useEffect(() => {
@@ -101,6 +103,7 @@ export function useDirectionLabels(workId: string, editor: Editor) {
 	function cue(raw: string) {
 		const [head, first, second, ...rest] = raw.trim().split(/\s+/)
 		const kind = head.slice(1)
+		if (kind === 'music' || kind === 'sound') return audio(kind, first)
 		const args = [first, second, ...rest]
 		const option = (key: string) =>
 			args.includes(key) ? args[args.indexOf(key) + 1] : undefined

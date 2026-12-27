@@ -89,6 +89,8 @@ it('gives the director optional opposite slots from the actual base portraits on
 		'场景 12345678：ada/coat/neutral 朝右，左右不对称，可先站 left；ben/coat/neutral 朝左，左右对称，可先站 right',
 	)
 	expect(await prompt()).toBe(first)
+	await write(`@sound rain\n@music none\n${dialogue}`)
+	expect(await prompt()).toContain(heading)
 	expect(await prompt('两人背对')).not.toContain(heading)
 	await write(
 		`@show ada/coat/smile right\n@show ben/coat/neutral left\n${dialogue}`,

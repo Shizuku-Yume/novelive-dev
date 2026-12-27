@@ -21,6 +21,7 @@ import { directionCommands } from './direction'
 import { draftCommands } from './drafts'
 import { markProposalCommands } from './editor'
 import { itemCommands } from './items'
+import { musicCommands } from './music'
 import { outlineCommands } from './outline'
 import { publicationCommands } from './publication'
 import { crewQueueSnapshotSchema, queueCommands } from './queue'
@@ -194,6 +195,7 @@ export const crewCommands = {
 	...reworkCommands,
 	...decisionCommands,
 	...itemCommands,
+	...musicCommands,
 	...outlineCommands,
 	...publicationCommands,
 	...queueCommands,

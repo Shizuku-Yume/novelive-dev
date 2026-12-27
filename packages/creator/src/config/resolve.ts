@@ -427,6 +427,9 @@ export function defaultConfig(): Config {
 			dialogueStyle: 'default',
 			skipRead: false,
 			characterLighting: true,
+			muted: false,
+			ambienceEnabled: false,
+			musicEnabled: true,
 			fullscreen: false,
 		},
 		models: {

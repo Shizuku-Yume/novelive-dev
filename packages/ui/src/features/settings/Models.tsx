@@ -9,7 +9,7 @@ import type {
 	RoleModelBinding,
 	TextSlot,
 } from '@novelive/creator/contract'
-import { roleModelDefaults } from '@novelive/creator/contract'
+import { commandError, roleModelDefaults } from '@novelive/creator/contract'
 import {
 	ArrowRight,
 	Bot,
@@ -950,9 +950,15 @@ function ProviderDetails({
 	async function fetchCatalog() {
 		mark(false)
 		setCatalog(undefined)
-		const { models, baseUrl } = await call('model.fetchProviderModels', {
+		const catalog = await call('model.fetchProviderModels', {
 			providerId: p.id,
+		}).catch((error) => {
+			if (!commandError.check(error) || error.code !== 'auth') throw error
+			// 列表权限与实际调用权限可能不同。
+			toast(t('未能获取模型列表，可手动添加模型。'), CircleAlert)
 		})
+		if (!catalog) return
+		const { models, baseUrl } = catalog
 		if (baseUrl) await update({ ...provider, baseUrl })
 		setCatalog(providerCatalog(models))
 		return models
@@ -979,8 +985,7 @@ function ProviderDetails({
 						loading: test.busy,
 						run: () =>
 							void test.run(async () => {
-								await fetchCatalog()
-								mark(true)
+								if (await fetchCatalog()) mark(true)
 							}),
 					}}
 					save={async (next) => {
@@ -1286,7 +1291,7 @@ export function Models({
 						placement="page"
 						icon={Server}
 						title={t('接入第一个供应商')}
-						text={t('先填写接口与密钥，再从多个供应商中为制作组分配模型。')}
+						text={t('添加文字模型后，会自动分配给尚未配置的角色。')}
 						actions={
 							<Button
 								variant="primary"

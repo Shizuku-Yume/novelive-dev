@@ -10,6 +10,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Added
 
+- Add music you have permission to use in work settings and describe its mood. Choose a track for a scene or let the director choose. Exported books play it offline.
+- Set rain, wind, crowd, fire or night insects for a scene. Turn ambience on in playback settings to hear it. Mute both channels from the player.
 - The director can plan a key gesture for a lead, reuse a group portrait for bystanders, and keep a face in shadow until the reveal. Event-only outfits no longer need a standing portrait.
 - For a change to one prop, the director can select part of an approved background. The new version preserves everything outside the selection.
 - In the script editor, distinguish letters, signatures and intertitles from ordinary narration. The writer can also carry a short action straight into the next line of dialogue.
@@ -29,6 +31,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Changed
 
+- Sample previews show when the writer is preparing notes or writing. The first ordinary line appears at once. If a provider can’t list its models, you can still enter a model ID and return to the same passage.
 - When a provider lists its models, settings flag unlisted IDs and suggest a correction for a unique spelling match. Custom IDs still work.
 - For a single chapter, review the original and confirm the outline directly. Splitting and bulk edits are still available.
 - The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
@@ -71,6 +74,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 新增
 
+- 在作品设置中导入有权使用的本地配乐，标明情绪。在剧本里为每场选曲，或交给导演选择。导出的作品包可以离线播放。
+- 每场可选雨声、风声、人群、炉火或虫鸣。在游玩设置里开启环境声，播放时可一键静音。
 - 导演可以为主要角色安排关键手势，让在场的围观者共用一张群像，或把面容留到剧情揭晓时再照亮。只在事件插画中出现的造型不再单画站姿。
 - 道具变化时，导演可以选取定稿背景的一部分来改。新版本保留选区外的原画。
 - 在剧本里可以将整句旁白改为书信、署名或报幕。编剧也可以让短动作直接接入下一句对白。
@@ -90,6 +95,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 改进
 
+- 样片会显示编剧正在备料还是写稿，普通首句初次播放时直接显示。取不到模型列表时，可手动填入模型名并回到原选段。
 - 取到供应商的模型列表后，设置会提示未列出的模型名。只有一个近似拼写时可直接改用，仍能保存自定义名称。
 - 只有一章时，可直接看原文、确认目录。仍可拆分章节，在「更多操作」里批量编辑。
 - 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。

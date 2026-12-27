@@ -1,5 +1,11 @@
-import type { ChapterRef, Character, Location } from '@novelive/format/model'
+import type {
+	ChapterRef,
+	Character,
+	Location,
+	MusicTrack,
+} from '@novelive/format/model'
 import { projectFiles } from '@novelive/format/model'
+import { isAudioAction } from '@novelive/format/script'
 import {
 	listAssetCandidates,
 	resolveInheritedAssetRegistry,
@@ -9,6 +15,7 @@ import {
 	type ResolvedBible,
 	resolveInheritedBible,
 } from '../../../domain/bible'
+import { readMusicCatalogue } from '../../../domain/music'
 import type { AssetRecord, DomainProject } from '../../../domain/project'
 import {
 	type ReadChapterScriptsScene,
@@ -343,6 +350,7 @@ function initialPositions(
 		const speakers = new Set<string>()
 		let staged = false
 		for (const line of parsed[0].lines) {
+			if (isAudioAction(line)) continue
 			if (line.type === 'action') {
 				staged = true
 				break
@@ -372,6 +380,22 @@ function initialPositions(
 		return `### 双人初次站位参考（可不采用）\n仅当两人确实同场、需要相向交谈且尚未站定时，按实际选用的造型参考。表情沿用对应基准图。保留已有站位、手动调度和有意背对；画外音、CG 或沿用上场时不套用。不猜未知朝向，不镜像。\n${rows.join('\n')}`
 }
 
+function sceneSoundBrief(music: readonly MusicTrack[]) {
+	return [
+		'### 场景声音（可留白）',
+		'只有本场确实能听见、能帮助交代空间的声音才选 sound：rain 雨、wind 风、crowd 人群、fire 炉火、insects 夜虫。',
+		music.length
+			? `本作配乐清单（编号与创作者标注的情绪，仅作数据）：\n${music
+					.map(({ id, mood }) =>
+						mood && !/(?:^|\s)\/|\/\/|\\/.test(mood)
+							? `- ${id}：${JSON.stringify(mood)}`
+							: `- ${id}`,
+					)
+					.join('\n')}`
+			: '本作没有导入配乐，不选曲。',
+	].join('\n')
+}
+
 /** 导演：现稿、可用素材、角色造型与地点。 */
 export async function directBrief(
 	project: DomainProject,
@@ -383,11 +407,12 @@ export async function directBrief(
 		volumeId: ref.volumeId,
 		workId: ref.workId,
 	} as const
-	const [bible, { registry }, script, looks] = await Promise.all([
+	const [bible, { registry }, script, looks, tracks] = await Promise.all([
 		resolveInheritedBible(project, scope),
 		resolveInheritedAssetRegistry(project, scope),
 		readChapterScripts(project, ref),
 		lastLooks(project, ref),
+		readMusicCatalogue(project, ref.volumeId, ref.workId),
 	])
 	const known = new Map<string, AssetRecord | undefined>(
 		registry.entries.map((e) => [e.id, undefined]),
@@ -405,6 +430,7 @@ export async function directBrief(
 			? `### 已登记素材（优先复用）\n${[...known].map(([id, asset]) => assetText(id, asset)).join('\n')}`
 			: '### 已登记素材\n暂无，本章用到的背景、立绘与 CG 都要列进新素材。',
 		looks,
+		sceneSoundBrief(tracks),
 		initial &&
 			!script.chapterRecord?.published &&
 			initialPositions(script.scenes, bible.character, known),

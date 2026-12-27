@@ -3,14 +3,17 @@ import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import {
 	type ChapterRef,
+	type MusicTrack,
 	projectFiles,
 	type Work,
 } from '@novelive/format/model'
 import { withNames, withStature } from '../domain/assets'
+import { readPublishedMusic, workMusicPath } from '../domain/music'
 import { snapshot } from '../domain/publication'
-import { isFsError } from '../fs-error'
+import { isFsError, isStorageError } from '../fs-error'
 import { deriveAccentFromImage } from '../models'
 import { Project } from './document'
+import { ProjectError } from './error'
 import { chapterStates, isChapterPublished } from './publication'
 import { resolveWorkMainVisualPath } from './series/main-visual'
 import { resolveBible, resolveRegistry } from './series/resolve'
@@ -107,6 +110,7 @@ async function cacheAsset(
 	relative: string,
 	extension: string,
 	signal?: AbortSignal,
+	track?: MusicTrack,
 ) {
 	// IPC-12：被超越/被取消的装载在读大文件之前就退出——一份 4K 作品的
 	// 首次播放要读数百 MB，取消后还闷头跑完就是纯浪费。
@@ -123,6 +127,9 @@ async function cacheAsset(
 	const memoized = assetMemo.get(key)
 	if (
 		memoized &&
+		(!track ||
+			(memoized.hash === track.contentId &&
+				track.bytes === identity.sizeBytes)) &&
 		memoized.dev === identity.dev &&
 		memoized.ino === identity.ino &&
 		memoized.ctimeNs === identity.ctimeNs &&
@@ -136,8 +143,13 @@ async function cacheAsset(
 		if (cached && Number(cached.size) === memoized.sizeBytes) return path
 	}
 	if (signal?.aborted) throw { code: 'cancelled', message: '已取消' }
-	const bytes = await project.readFile(relative)
-	const hash = createHash('sha256').update(bytes).digest('hex')
+	const bytes = track
+		? await readPublishedMusic(project, relative, track)
+		: await project.readFile(relative)
+	if (!bytes)
+		throw new ProjectError('invalid_document', relative, '配乐文件损坏。')
+	const hash =
+		track?.contentId ?? createHash('sha256').update(bytes).digest('hex')
 	const path = `player/${hash}${extension}`
 	const destination = join(cacheDir, path)
 	await mkdir(dirname(destination), { recursive: true })
@@ -146,6 +158,42 @@ async function cacheAsset(
 	await rename(temporary, destination)
 	assetMemo.set(key, { ...identity, hash })
 	return path
+}
+
+export async function cacheMusic(
+	project: Project,
+	cacheDir: string,
+	volumeId: string,
+	workId: string,
+	tracks?: MusicTrack[],
+	signal?: AbortSignal,
+) {
+	if (!tracks?.length) return
+	const entries: [string, string][] = []
+	// A single track can be 32 MiB. Keep at most one in flight and let text
+	// continue when the local audio is unavailable, but never swallow cancellation.
+	for (const track of tracks) {
+		try {
+			const path = await cacheAsset(
+				project,
+				cacheDir,
+				workMusicPath(volumeId, workId, track),
+				`.${track.extension}`,
+				signal,
+				track,
+			)
+			entries.push([track.id, path])
+		} catch (error) {
+			if (
+				!(error instanceof ProjectError) &&
+				!isFsError(error, 'ENOENT', 'ENOTDIR', 'EISDIR') &&
+				!isStorageError(error)
+			)
+				throw error
+		}
+		if (signal?.aborted) throw { code: 'cancelled', message: '已取消' }
+	}
+	return Object.fromEntries(entries)
 }
 
 // 工程文件（work.json、chapter.json、场景、卷文件）读到 ENOENT 意味着
@@ -379,6 +427,14 @@ export function loadPlayerChapter(
 			await Promise.allSettled(started)
 			throw error
 		}
+		const music = await cacheMusic(
+			project,
+			cacheDir,
+			volumeId,
+			workId,
+			frozen?.scene.music,
+			signal,
+		)
 		const accent = await workAccent(project, volumeId, work)
 		return {
 			chapters,
@@ -388,6 +444,7 @@ export function loadPlayerChapter(
 			speakers,
 			speakerNames,
 			customMarks: frozen?.scene.customMarks ?? work.settings.customMarks,
+			...(music ? { music } : {}),
 			...(accent ? { accent } : {}),
 			...(frozen ? { publication: frozen.publication } : {}),
 		}
