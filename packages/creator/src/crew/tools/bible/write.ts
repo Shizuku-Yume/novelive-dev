@@ -194,12 +194,10 @@ export function createBibleWriteTool(
 						digest && !isDeepStrictEqual(previousDigest, digest)
 							? digest
 							: undefined
-					const progress = describeBibleWriteProgress(
-						resolved,
-						outlineGap(ctx, skeleton, digest),
-					)
+					const gap = outlineGap(ctx, skeleton, digest)
+					const progress = describeBibleWriteProgress(resolved, gap)
 					if (!changedSkeleton && !changedDigest) {
-						const summaryText = `${volumeDisplayLabel(ctx.volumeId)}的大纲已保存且内容完全相同，未重复写入。`
+						const summaryText = `${volumeDisplayLabel(ctx.volumeId)}本次提交的大纲内容与原记录相同，未重复写入。`
 						return {
 							content: [
 								{
@@ -267,7 +265,7 @@ export function createBibleWriteTool(
 						content: [
 							{
 								type: 'text',
-								text: `已保存分卷大纲，不要重写已保存的内容。\n${progress}`,
+								text: `${gap.ready ? '已保存分卷大纲，不要重写已保存的内容。' : '已保存本次提交的部分大纲。'}\n${progress}`,
 							},
 						],
 						details: {

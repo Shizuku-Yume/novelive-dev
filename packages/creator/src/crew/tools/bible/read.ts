@@ -136,9 +136,11 @@ export function createBibleReadTool(ctx: BibleToolsContext) {
 					} else {
 						lines.push('（暂无分卷骨架文件 skeleton.json）')
 					}
-					if (digest) {
-						lines.push(`分卷摘要：${digest.summary}`)
-					}
+					lines.push(
+						digest?.summary.trim()
+							? `分卷摘要：${digest.summary}`
+							: '分卷摘要尚未保存（entry.summary）。',
+					)
 					return {
 						content: [{ type: 'text', text: lines.join('\n') }],
 						details: {

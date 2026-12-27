@@ -1427,6 +1427,67 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			expect(read.details).toMatchObject({ ok: true, returnedCount: 1 })
 		})
 
+		it('keeps a change note out of the volume digest and lets the archivist fill only the missing summary', async () => {
+			const { project } = await makeTempProject('outline-gap')
+			const session = createRoleSession(
+				project,
+				'archivist',
+				'volume',
+				VOLUME_ID,
+			)
+			const box = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId: session.sessionId,
+				role: 'archivist',
+			})
+			const entry = {
+				overview: '师徒启航',
+				chapters: [
+					{ chapterId: CHAPTER_1, progress: '师徒初遇' },
+					{ chapterId: CHAPTER_2, progress: '从星港启航' },
+				],
+			}
+			for (const id of ['initial', 'retry']) {
+				const result = await box.exec('bible_write', id, {
+					collection: 'outline',
+					entry,
+					summary: '更新大纲',
+				})
+				expect(result.content).toContainEqual({
+					type: 'text',
+					text: expect.stringContaining('entry.summary'),
+				})
+			}
+			const read = await box.exec('bible_read', 'read-gap', {
+				collection: 'outline',
+			})
+			expect(read.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('分卷摘要尚未保存'),
+			})
+			expect(
+				await project.readOptional(projectFiles.digest(VOLUME_ID)),
+			).toBeUndefined()
+			const before = await project.read(projectFiles.skeleton(VOLUME_ID))
+			const summary = '师徒二人从星港启航。'
+			const saved = await box.exec('bible_write', 'digest', {
+				collection: 'outline',
+				entry: { summary },
+			})
+			expect(saved.content).toContainEqual({
+				type: 'text',
+				text: expect.stringContaining('已保存分卷大纲'),
+			})
+			expect(await project.read(projectFiles.digest(VOLUME_ID))).toMatchObject({
+				summary,
+			})
+			expect(await project.read(projectFiles.skeleton(VOLUME_ID))).toEqual(
+				before,
+			)
+		})
+
 		it('guides the archivist from a malformed timeline write through an identical retry to completion', async () => {
 			const { project } = await makeTempProject('archivist-write-receipt')
 			const session = createRoleSession(

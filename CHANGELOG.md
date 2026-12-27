@@ -65,6 +65,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Fixed
 
+- If a volume outline is missing its summary, the archivist now sees what to fill in instead of being told the outline is complete.
 - Fixed an issue where a rejected sample request showed only a generic error. You can now see the service’s explanation when available and open model settings without losing your selection.
 - A successful retry clears the writer’s old sample error in the studio. The original failure remains in session history.
 - The writer now checks for passages accidentally adapted in two scenes. Intentional quotations and repetitions can stay.
@@ -145,6 +146,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 修复
 
+- 大纲缺少分卷摘要时，资料员会看到具体缺项，不再把部分保存误当成整理完成。
 - 修复模型服务拒绝试写样片时只显示笼统错误的问题。现在可查看服务返回的原因，并保留选段前往模型设置。
 - 同一选段重试成功后，制作台不再把编剧标成「出错」。原来的错误仍可在会话历史中查看。
 - 编剧补写遗漏段落时，会先检查前一场是否已经演过，避免两场重复。有意引用或复现的内容可以保留。

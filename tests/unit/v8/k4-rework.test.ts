@@ -197,15 +197,18 @@ it('返工各角色只认实际成果；重写和重排接着做到重新发布'
 						readFileSync(join(p.root, path), 'utf8')
 					const { sceneIds } = JSON.parse(text(projectFiles.chapter(ref).path))
 					const nvs = text(projectFiles.scene(ref, sceneIds[0]))
+					const lineId = /#([0-9a-f]{4})/.exec(nvs)?.[1]
+					assert(lineId)
 					return kernelSse('art_direct', {
 						chapterId,
 						summary: '雨夜用远景交代环境，让人物的动作成为画面重点。',
 						scenes: [
 							{
 								sceneId: sceneIds[0],
+								aftermath: [{ lineId, mode: 'end' }],
 								directives: [
 									{
-										atLineId: /#([0-9a-f]{4})/.exec(nvs)?.[1],
+										atLineId: lineId,
 										op: 'cg',
 										asset: 'cg-bridge',
 									},

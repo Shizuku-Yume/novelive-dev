@@ -106,11 +106,17 @@ async function persistedOutline(project: DomainProject, volumeId: string) {
 		project.readOptional(projectFiles.skeleton(volumeId)),
 		project.readOptional(projectFiles.digest(volumeId)),
 	])
-	return skeleton &&
-		digest?.summary.trim() &&
-		(skeleton.overview.trim() || skeleton.chapters.length > 0)
-		? skeleton
-		: undefined
+	const hasSkeleton =
+		skeleton && (skeleton.overview.trim() || skeleton.chapters.length > 0)
+	const hasDigest = digest?.summary.trim()
+	if (hasSkeleton && hasDigest) return { skeleton }
+	return {
+		missing: hasSkeleton
+			? '分卷摘要'
+			: hasDigest
+				? '大纲骨架'
+				: '大纲骨架和分卷摘要',
+	}
 }
 
 async function executeOutlineStep(
@@ -135,7 +141,7 @@ async function executeOutlineStep(
 		gateParts(ctx.project, prior).some(
 			(p) => p.kind === 'outline' && p.status === 'accepted',
 		) &&
-		(await persistedOutline(ctx.project, volumeId))
+		(await persistedOutline(ctx.project, volumeId)).skeleton
 	) {
 		signal?.throwIfAborted()
 		await importArchivistScreening(ctx.project, workId, volumeId, signal)
@@ -247,7 +253,7 @@ async function executeOutlineStep(
 	let outlineReused = outlineResult.reused
 	let outlinePersisted = await persistedOutline(ctx.project, volumeId)
 	signal?.throwIfAborted()
-	if (!back && !outlinePersisted) {
+	if (!back && outlinePersisted.missing) {
 		ctx.emit({
 			type: 'step_started',
 			workId,
@@ -263,7 +269,7 @@ async function executeOutlineStep(
 			volumeId,
 			session: archivistSession,
 			prompt: {
-				text: `上一轮整理结束后，设定集中仍没有作品「${workTitle}」本卷（${volumeId}）的分卷大纲。请立即调用大纲写入工具一次性补齐本卷大纲（overview、chapters 与 summary），随后按初次导入职责写入后续制作所需的核心设定，再用一两句话说明结果后结束。`,
+				text: `作品「${workTitle}」本卷（${volumeId}）还缺${outlinePersisted.missing}。请用 bible_write（collection=outline）只补缺项，保留已有内容。骨架是 entry.overview、entry.chapters，分卷摘要必须写在 entry.summary，顶层 summary 只说明本次改动。再补必要的核心设定，简述结果后结束。`,
 				displaySummary: `补存「${workTitle}」分卷大纲与核心设定`,
 			},
 			signal,
@@ -280,9 +286,8 @@ async function executeOutlineStep(
 	}
 	outlinePersisted = await persistedOutline(ctx.project, volumeId)
 	signal?.throwIfAborted()
-	if (!outlinePersisted) {
-		const detail =
-			'资料员整理已结束，但设定集中仍没有本卷分卷大纲；请打开资料员会话核对工具报错后继续制作。'
+	if (!outlinePersisted.skeleton) {
+		const detail = `本卷还缺${outlinePersisted.missing}，请在资料员会话中补齐后继续制作。`
 		ctx.project.store.updateWorkStatus(workId, 'needs_attention')
 		ctx.emit({ type: 'work_needs_attention', workId, detail })
 		return {
@@ -346,7 +351,7 @@ async function executeOutlineStep(
 		outlineReused,
 	)
 	const gateOutcome = reviewGate(
-		{ ...ctx, skeleton: outlinePersisted },
+		{ ...ctx, skeleton: outlinePersisted.skeleton },
 		workId,
 		plan,
 		'outline',

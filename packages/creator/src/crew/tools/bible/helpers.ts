@@ -92,14 +92,16 @@ export function outlineGap(
 		.all(ctx.workId, ctx.volumeId)
 		.filter(({ chapter_id }) => !covered.has(String(chapter_id)))
 		.map(({ title }) => String(title))
+	const missing: string[] = []
+	if (!skeleton?.overview.trim()) missing.push('总览（entry.overview）')
+	if (!digest?.summary.trim())
+		missing.push('分卷摘要（entry.summary，顶层 summary 只说明本次改动）')
+	if (!covered.size || left.length) missing.push('分章进展（entry.chapters）')
 	return {
-		started: covered.size > 0,
+		started: !!(skeleton || digest),
 		left,
-		ready:
-			covered.size > 0 &&
-			!left.length &&
-			!!skeleton?.overview.trim() &&
-			!!digest?.summary.trim(),
+		missing,
+		ready: !missing.length,
 	}
 }
 
@@ -144,9 +146,11 @@ export function describeBibleWriteProgress(
 	const next =
 		outline.started && outline.left.length
 			? `大纲还差 ${outline.left.length} 章，从「${outline.left[0]}」起；接着读这些章，补大纲和新出现的设定，已写进大纲的章不用重读。`
-			: missing.length > 0
-				? '初次导入时，只补本轮计划中尚未保存、原文有依据的必要条目；没有适用条目就如实汇报，不必凑齐类别。'
-				: '核心设定类别已齐，不要重写已保存的条目。初次导入的必要条目完成后，用一两句话说明结果并结束本轮。'
+			: outline.started && !outline.ready
+				? `请用 bible_write 补齐${outline.missing.join('、')}，保留已写的其余内容。`
+				: missing.length > 0
+					? '初次导入时，只补本轮计划中尚未保存、原文有依据的必要条目；没有适用条目就如实汇报，不必凑齐类别。'
+					: '核心设定类别已齐，不要重写已保存的条目。初次导入的必要条目完成后，用一两句话说明结果并结束本轮。'
 	return `已保存的核心设定：${saved.join('、') || '无'}。尚缺类别：${missing.join('、') || '无'}。${next}`
 }
 
