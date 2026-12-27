@@ -386,7 +386,9 @@ export async function collectPendingChapterAssets(
 		if (
 			used.has(asset.assetId) ||
 			requested.has(asset.assetId) ||
+			// 自动登记的定调图由首章门禁派发；设定改过后不能靠旧登记重新派单。
 			(!asset.metadata.planned &&
+				!asset.metadata.initialVisual &&
 				(metaChapterId === chapter.chapterId || metaChapterId === undefined))
 		) {
 			includeWithBase(asset)

@@ -878,6 +878,31 @@ it('续作带上前一卷的人物、译名和正在用的立绘，之后两边�
 			},
 		)
 		expect(initialOutfits(project, next.workId)).toEqual(settled)
+		// 雨衣推迟到分镜再画，不代表前卷的灰外套可以当作本卷的战甲。
+		await replaceAssetWithLocalUpload(project, {
+			...next,
+			assetId: 'main_visual',
+			kind: 'style',
+			imageData: await picture('#345678'),
+			targetRevision: 0,
+		})
+		const forecast = await call('crew.pictureForecast', { workId: next.workId })
+		const costumes = [
+			{ id: 'raincoat', description: '临时雨衣', reuse: 'one-off' },
+			{ id: 'armor', description: '战甲', reuse: 'reusable' },
+		]
+		await project.write(
+			projectFiles.character({ level: 'work', ...next }, 'alice'),
+			{ formatVersion, entries: [{ ...character[0], costumes }] },
+		)
+		expect(initialOutfits(project, next.workId).missing).toMatchObject([
+			{ characterId: 'alice', outfitId: 'armor' },
+		])
+		expect(
+			await call('crew.pictureForecast', { workId: next.workId }),
+		).toMatchObject({
+			min: forecast.min + 1,
+		})
 		const own = portrait?.currentContent?.path ?? ''
 		expect(own).toContain(next.workId)
 		await project.writeFile(own, Buffer.from('重画'))

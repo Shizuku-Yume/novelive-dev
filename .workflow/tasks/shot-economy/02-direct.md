@@ -6,6 +6,8 @@
 **Files:** packages/creator/src/crew/, packages/creator/src/domain/gates/, tests/unit/v8/
 **Read first:** .workflow/specs/shot-economy.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/v8/screening.test.ts` → 专项通过 (on base: passes)
+**Base commit:** 7e9bfcff4ec0f7d1a0a8a9926c376f5a6bbe2a57
+**Status:** active
 
 - [ ] 按画面是否提供关键信息决定新画或复用，不以出现一两拍为删除阈值。默认制作不提前画出所有一次性形态，保留揭示、关系、身份和物件变化；一拍的偷伞失手、破腹现身不能省。
 - [ ] 未通过独立对照不实画。通过后从原工程复用已有图，单列最多 25 张补完，导出、安装、读至最后一拍，复核另一种题材不误删。

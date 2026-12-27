@@ -116,6 +116,7 @@ export function pictureForecast(
 				WHERE r.work_id=:work AND r.chapter_revision=c.revision AND r.chapter_id IN painting
 			UNION SELECT asset_id FROM asset WHERE work_id=:work AND kind NOT IN ('style','illustration')
 				AND NOT coalesce(json_extract(metadata_json,'$.planned'),0) AND EXISTS(SELECT 1 FROM painting)
+				AND NOT coalesce(json_extract(metadata_json,'$.initialVisual'),0)
 				AND (json_extract(metadata_json,'$.chapterId') IS NULL OR json_extract(metadata_json,'$.chapterId') IN painting)
 			UNION SELECT a.asset_id FROM crew_item i JOIN asset_attempt a ON a.attempt_id=i.failed_attempt_id
 				WHERE i.work_id=:work AND i.source_kind='asset_failure' AND i.status='open' AND i.chapter_id IN painting
