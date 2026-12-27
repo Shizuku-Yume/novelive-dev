@@ -94,8 +94,15 @@
 	--series-lightness: 0.58;
 }
 
+/* 存读档会先关闭菜单再提示，通知栈在舞台外；两处都从本层重新计算文字和焦点色。 */
+:where(.play-controls-backdrop, body:has(.play-root) [data-toast-stack]) {
+	color: var(--color-on-surface);
+	--focus-ring-color: var(--color-outline);
+}
+
 /* 暗色：黑曜石——近黑底色，带一点冷色反光 */
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:where(.play-controls-backdrop, body:has(.play-root) [data-toast-stack]) {
 	color-scheme: dark;
 
 	--color-background: #111114;

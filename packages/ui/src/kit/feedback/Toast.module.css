@@ -43,6 +43,10 @@
 	pointer-events: auto;
 }
 
+:global(body:has(.play-root)) button.toast:hover:not(:disabled) {
+	background: var(--surface-overlay);
+}
+
 .toast[data-state="enter"] {
 	animation: fade-up var(--dur-base) var(--ease-out);
 }
