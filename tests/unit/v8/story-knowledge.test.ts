@@ -373,10 +373,16 @@ describe('一条线上的证据', () => {
 		})
 		expect(introduced.steps[1]).toMatchObject({ text: '白鹭摘下兜帽。' })
 	})
-	it.each([true, false])(
-		'先前自报的别名不向同轮后来登场的人公开，私下自报：%s',
-		async (privateName) => {
+	it.each([
+		[true, false],
+		[false, false],
+		[true, true],
+		[false, true],
+	])(
+		'先前自报的别名不向同轮后来登场的人公开，私下自报：%s，退场后记录：%s',
+		async (privateName, departed) => {
 			const { run, state, apply } = scene()
+			record(state, { me: true, text: '我约了爱丽丝。' })
 			apply({ type: 'hide', characterId: 'bob' })
 			if (privateName)
 				record(state, {
@@ -387,6 +393,8 @@ describe('一条线上的证据', () => {
 					audience: ['me', 'alice'],
 				})
 			record(state, { me: true, text: '进来吧。' })
+			const prefix: StoryBeat[] = []
+			state.pending = { input: '进来吧。', prefix }
 			const v = vocabulary()
 			v.cast[0].aliases = ['白鹭', '少女']
 			const steps: StoryStep[] = []
@@ -397,13 +405,28 @@ describe('一条线上的证据', () => {
 				vocabulary: v,
 				incoming: ['bob'],
 				language: '中文',
-				emit: (s) => steps.push(s),
+				emit(step) {
+					steps.push(step)
+					apply(step)
+					if (step.type === 'say') {
+						const { type: _, ...beat } = step
+						record(state, beat)
+						prefix.push(beat)
+					}
+				},
 				async ask(system, messages, onLine) {
 					if (++requests === 1) {
 						if (!privateName) onLine('P1：叫我白鹭。')
 						onLine('@show P2')
 						onLine('旁白：少女就是白鹭。')
+						if (departed) {
+							onLine('@hide P1')
+							onLine('@hide P2')
+							onLine('旁白：两人离开了。')
+						}
 						onLine('#事 r|rumor|P1|me,P1,P2|me|-|少女叫白鹭')
+						onLine('#事 date|rumor|P1|me,P1,P2|me|-|我约了爱丽丝。')
+						onLine('#事 own|rumor|P1|me,P1|me|-|少女叫白鹭')
 						onLine('#可以 等待')
 					} else {
 						expect(system).not.toContain('[保留原句]')
@@ -412,17 +435,29 @@ describe('一条线上的证据', () => {
 					}
 				},
 			})
+			delete state.pending
 			expect(requests).toBe(3)
-			expect(steps.slice(-4)).toEqual([
-				{ type: 'show', characterId: 'bob' },
-				{ type: 'say', text: '少女站在门边。' },
-				expect.objectContaining({
-					type: 'event',
-					text: '我说少女有一个别名。',
-					witnesses: ['me', 'alice', 'bob'],
-				}),
-				{ type: 'choices', choices: ['等待'] },
-			])
+			expect(steps.at(-1)).toEqual({ type: 'choices', choices: ['等待'] })
+			expect(state.events?.find((e) => e.id === 'r')).toMatchObject({
+				beat: state.beats.findIndex((b) => b.text === '少女站在门边。'),
+				text: '我说少女有一个别名。',
+				witnesses: ['me', 'alice', 'bob'],
+			})
+			expect(state.events?.find((e) => e.id === 'own')).toMatchObject({
+				text: '少女叫白鹭',
+				witnesses: ['me', 'alice'],
+			})
+			if (departed) expect(state.memo.present).toEqual([])
+			apply({ type: 'present', characterIds: ['bob'] })
+			record(state, { me: true, text: '你听到了什么？' })
+			const { beats, now } = told(run, (id) => id)
+			const next = performance(beats, now, 'P2：听到了。\n#可以 等待')
+			await next.done
+			expect(next.requests[0]).toContain(
+				'r rumor P1 ← me：我说少女有一个别名。',
+			)
+			expect(next.requests[0]).toContain('date rumor P1 ← me：我约了爱丽丝。')
+			expect(next.requests[0]).not.toContain('白鹭')
 		},
 	)
 	it('独处仍能核对自己公开的承诺，履行其一不结清另一条', async () => {

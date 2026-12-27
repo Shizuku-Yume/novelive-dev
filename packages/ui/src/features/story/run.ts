@@ -222,12 +222,20 @@ export function factText(
 	return text
 }
 
+// 由解决事件推得的结局仍显示在最后一句，但不让后来入场的人补听。
+export type StoryEnding = Extract<StoryStep, { type: 'ending' }> & {
+	witnesses?: string[]
+}
+
 /** 只结算已演到的步骤。回退只截断事件表，避免每句都复制整条线。 */
 export function applyStoryEvent(
 	state: RunState,
-	step: StoryStep | { type: 'chapter'; text: string },
+	step:
+		| Exclude<StoryStep, { type: 'ending' }>
+		| StoryEnding
+		| { type: 'chapter'; text: string },
 	role: StoryRole,
-): boolean | Extract<StoryStep, { type: 'ending' }> {
+): boolean | StoryEnding {
 	const { memo, beats, chapterId } = state
 	const here = present(state).filter((id) => id !== role.characterId)
 	// 记录行可以写在退场之后。只在本轮已演出的句子里，找双方真正同场的最后一拍。
@@ -324,7 +332,7 @@ export function applyStoryEvent(
 			memo.present = []
 			return true
 		case 'ending':
-			append('ending', step.text)
+			append('ending', step.text, 'me', step.witnesses)
 			return false
 		case 'where':
 		case 'self':
@@ -463,7 +471,7 @@ export function applyStoryEvent(
 				change.witnesses.includes('me') &&
 				witnesses.includes('me')
 			)
-				return { type: 'ending', text: change.text }
+				return { type: 'ending', text: change.text, witnesses }
 			return true
 		}
 		default:

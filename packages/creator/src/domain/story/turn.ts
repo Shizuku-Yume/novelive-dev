@@ -12,7 +12,7 @@ import {
 } from './parse'
 import { dueActors, perspective, replayPrefix } from './perspective'
 import { storyMessages, turnPrompt } from './prompt'
-import { checkedStream, checkStep, type StoryAsk } from './review'
+import { checkedStream, checkStep, checkText, type StoryAsk } from './review'
 
 interface Turn {
 	role: StoryRole
@@ -130,7 +130,7 @@ export async function performTurn({
 	const v = forAudience(actors, whisper ? [] : incoming)
 	const history = now.events ?? []
 	const staged: StoryStep[] = []
-	const said: StoryBeat[] = []
+	const said: (StoryBeat & { audience: string[] })[] = []
 	const records = new Set<string>()
 	const pending: StoryStep[] = []
 	const offstage: StoryStep[] = []
@@ -162,6 +162,44 @@ export async function performTurn({
 			),
 		}
 	}
+	// 记录可能晚于退场。与结算一样，从本轮（含断线前缀）倒找当事人同场的最后一句。
+	function eventReview(step: Extract<StoryStep, { type: 'event' }>) {
+		const { actor, source, witnesses, kind } = step
+		let audience = live.ids
+		for (let i = said.length - 1; i >= -prefix.length; i--) {
+			const ids = i < 0 ? beats.at(i)?.audience : said[i].audience
+			if (
+				ids &&
+				(actor === 'me' || ids.includes(actor)) &&
+				(!source || source === 'me' || ids.includes(source))
+			) {
+				audience = ids
+				break
+			}
+		}
+		const readers = new Set([actor])
+		if (kind !== 'plan' && kind !== 'inference') {
+			if (source) readers.add(source)
+			for (const id of witnesses) if (audience.includes(id)) readers.add(id)
+		}
+		readers.delete('me')
+		if (
+			readers.size === live.ids.length &&
+			live.ids.every((id) => readers.has(id)) &&
+			actors.every((id) => readers.has(id))
+		)
+			return live.review
+		const ids = [...readers]
+		const next = forAudience(ids, [...actors, ...(incoming ?? [])])
+		const review = reviewOf(
+			next,
+			perspective(next, beats, now, ids, false, prefix.length),
+		)
+		// 自报新称呼不会让原本公开的称呼变成秘密。
+		for (const c of vocabulary.cast)
+			if (c.alias && next.available?.has(c.id)) review.known.add(c.alias)
+		return review
+	}
 	function publish(step: StoryStep) {
 		if (step.type === 'say') {
 			// The first accepted line is the save boundary. A later disconnect
@@ -176,7 +214,8 @@ export async function performTurn({
 					name: speaker.alias,
 					audience: live.ids,
 				})
-			said.push(step)
+			// 只在本轮内部保留听众；发给客户端的显式 audience 表示私语。
+			said.push({ ...step, audience: live.ids })
 		} else if (step.type === 'event' && history.some((e) => e.id === step.id))
 			return
 		emit(step)
@@ -369,20 +408,17 @@ export async function performTurn({
 						: JSON.stringify(step)
 			if (!records.has(key)) {
 				records.add(key)
-				// 选项和意向只给玩家。事件若有后来入场的听众，不能沿用先前的私下称呼。
-				let review = live.review
-				if (review !== original) {
-					const initial = (id: string) => id === 'me' || actors.includes(id)
-					if (
-						step.type === 'choices' ||
-						step.type === 'goal' ||
-						step.type === 'self' ||
-						(step.type === 'event' &&
-							initial(step.actor) &&
-							step.witnesses.every(initial))
-					)
-						review = original
+				// 事件要等正文演完才知道最终落在哪一句。选项和意向只给玩家。
+				if (step.type === 'event') {
+					pending.push(step)
+					return
 				}
+				const review =
+					step.type === 'choices' ||
+					step.type === 'goal' ||
+					step.type === 'self'
+						? original
+						: live.review
 				return checkStep(review, step, () => pending.push(step))
 			}
 		}
@@ -452,6 +488,11 @@ export async function performTurn({
 		)
 	}
 	if (!said.length && !prefix.length) throw new Error('没有收到可演出的正文。')
+	for (const step of pending) {
+		if (step.type !== 'event') continue
+		const fix = checkText(eventReview(step), step.text, step)
+		if (fix) step.text = await fix()
+	}
 	for (const step of pending) publish(step)
 	for (const step of staged) publish(step)
 	if (finalCast) publish(finalCast)

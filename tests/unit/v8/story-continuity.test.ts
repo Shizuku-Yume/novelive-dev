@@ -47,9 +47,9 @@ const world: StoryWorld = {
 	],
 }
 
-function setup() {
+function setup(present = ['guard', 'visitor']) {
 	const run = newRun({ name: '旅客' }, start)
-	run.state.memo.present = ['guard', 'visitor']
+	run.state.memo.present = present
 	record(run.state, {
 		characterId: 'guard',
 		name: '守夜人',
@@ -377,6 +377,85 @@ describe('每条走法只记亲历过的变化', () => {
 		await vi.waitFor(() => expect(streams).toHaveLength(5))
 		expect(streams[4].input.opening).toBeUndefined()
 		expect(streams[4].input.prefix).toEqual([{ text: '山边泛白。' }])
+	})
+	it('解决事件推得的结局留在末句，下一轮只有原听众知道别名', async () => {
+		const { play, streams, create } = setup(['guard'])
+		const { state, role } = play.run
+		state.chapterId = 'two'
+		play.say('怎么称呼你？')
+		await vi.waitFor(() => expect(streams).toHaveLength(1))
+		const { input, emit, finish } = streams[0]
+		const vocabulary = {
+			me: role,
+			cast: [
+				{
+					id: 'guard',
+					handle: 'P1',
+					name: '林舟',
+					alias: '守夜人',
+					aliases: ['白鹭', '守夜人'],
+					faces: [],
+					portrait: true,
+				},
+				{
+					id: 'visitor',
+					handle: 'P2',
+					name: '叶雨',
+					alias: '旅人',
+					faces: [],
+					portrait: true,
+				},
+			],
+			backgrounds: new Set<string>(),
+			cgs: new Set<string>(),
+		}
+		await performTurn({
+			...input,
+			vocabulary,
+			incoming: ['visitor'],
+			language: '中文',
+			emit,
+			async ask(_system, _messages, onLine) {
+				onLine('P1：叫我白鹭。')
+				onLine('@show P2')
+				onLine('旁白：旅人走上了码头。')
+				onLine('#事 r|resolved|P1|me,P1|-|-|守夜人就是白鹭')
+			},
+		})
+		finish()
+		await vi.waitFor(() => expect(play.busy).toBe(false))
+		await play.advance()
+		await play.advance()
+		expect(state.beats.at(-1)?.audience).toContain('visitor')
+		expect(state.events?.at(-1)).toMatchObject({
+			kind: 'ending',
+			beat: state.beats.length - 1,
+			witnesses: ['me', 'guard'],
+		})
+		expect(play.canFinishRoute).toBe(true)
+		expect(rewind(play.run, state.beats.length - 2).state.events).toEqual([])
+		for (const recipient of ['visitor', 'guard']) {
+			const next = create(rewind(play.run, state.beats.length - 1))
+			const index = streams.length
+			next.say('你知道些什么？', recipient)
+			await vi.waitFor(() => expect(streams[index]).toBeDefined())
+			let prompt = ''
+			await performTurn({
+				...streams[index].input,
+				vocabulary,
+				language: '中文',
+				emit: streams[index].emit,
+				async ask(system, messages, onLine) {
+					prompt += JSON.stringify([system, messages])
+					onLine('旁白：风停了。')
+					onLine('#可以 等待')
+				},
+			})
+			streams[index].finish()
+			expect(prompt).toContain('你知道些什么？')
+			if (recipient === 'visitor') expect(prompt).not.toContain('白鹭')
+			else expect(prompt).toContain('ending me：守夜人就是白鹭')
+		}
 	})
 	it.each([
 		['#事 r|resolved|me|me|-|missing|事件结束', undefined],

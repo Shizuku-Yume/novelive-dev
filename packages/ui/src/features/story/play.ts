@@ -26,6 +26,7 @@ import {
 	type Run,
 	record,
 	rewind,
+	type StoryEnding,
 	told,
 } from './run'
 
@@ -593,7 +594,7 @@ export class Play {
 			this.o.changed()
 			return
 		}
-		let ending: Extract<StoryStep, { type: 'ending' }> | undefined
+		let ending: StoryEnding | undefined
 		for (;;) {
 			const step = this.queue.shift()
 			if (!step) break
