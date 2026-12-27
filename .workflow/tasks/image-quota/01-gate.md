@@ -6,6 +6,8 @@
 **Files:** packages/creator/src/models/image/, packages/creator/src/app/host/, tests/unit/
 **Read first:** .workflow/specs/image-quota.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/image-error-retry.test.ts` → 专项通过 (on base: passes)
+**Base commit:** dac08bddd39699d365977030ae870a922fbaad88
+**Status:** active
 
 - [ ] 无需 Retry-After 也能在第一次额度类拒绝后阻止同通道新请求；并发的已发请求不算未发。换接入、换模型和短时限速有对照。
 - [ ] 覆盖无头、短头、长头、绝对日期与过期、切换接入和恢复，按发送而非任务数核对用量，不记录密钥。
