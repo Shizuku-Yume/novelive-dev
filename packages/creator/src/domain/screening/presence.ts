@@ -1,0 +1,185 @@
+import {
+	type SpriteState,
+	type StageState,
+	slotX,
+} from '@novelive/format/playback'
+import type { TextLine } from '@novelive/format/script'
+import type { DomainProject } from '../project'
+import type { ScreeningDraft } from './gaze'
+
+type Depicted = {
+	(assetId: string): readonly string[] | undefined
+	/** 导演排的是待画素材；只有成片检查才按编辑器实际能加载的图片过滤。 */
+	available?: (assetId: string) => boolean
+}
+
+/** 以草稿里那一版图为准。旧登记表没带名单时，也不能用重画后的阵容替代。 */
+export function screeningDepicted(
+	project: DomainProject | undefined,
+	input: ScreeningDraft,
+) {
+	const entries = new Map(
+		input.registry.entries.map((entry) => [entry.id, entry]),
+	)
+	const cache = new Map<string, readonly string[] | undefined>()
+	function available(id: string) {
+		const entry = entries.get(id)
+		return (
+			entry?.status === 'drawn' && !entry.path.startsWith('editor/unavailable/')
+		)
+	}
+	function depicted(id: string) {
+		const entry = entries.get(id)
+		if (!entry || !available(id)) return
+		if (entry.depicts) return entry.depicts.characters
+		if (!project || entry.type !== 'cg') return
+		if (!cache.has(id)) {
+			const asset = project.store.getAsset(input.workId, id)
+			const current = asset?.currentContent
+			cache.set(
+				id,
+				current && entry.path.startsWith(`editor/${current.contentId}.`)
+					? asset.depicts?.characters
+					: undefined,
+			)
+		}
+		return cache.get(id)
+	}
+	return Object.assign(depicted, {
+		available,
+		image: (id: string) => (available(id) ? entries.get(id)?.path : undefined),
+	})
+}
+
+function overlay(state: StageState, depicted: Depicted) {
+	for (const id of [state.foreground, state.cg]) {
+		if (id && depicted.available?.(id) !== false) return id
+	}
+}
+
+/** 取定格时的画面，不看指令里曾出现过谁。遮脸保留了人物轮廓，不等于离场。 */
+export function visibleCast(state: StageState, depicted: Depicted): string[] {
+	if (state.filter?.effect === 'brightness' && state.filter.value === 0)
+		return []
+	const cover = overlay(state, depicted)
+	if (cover) {
+		// 前景也允许直接使用一张角色图。插画则只认明确登记的人物，不从描述猜。
+		const parts = cover.split('/')
+		if (parts.length === 3) return [parts[0]]
+		return [...new Set(depicted(cover)?.map((id) => id.split('/')[0]))]
+	}
+	// 与播放器的世界坐标变换一致：人物中心已出画，或同位置被上层人像盖住时，
+	// 不把它当作读者能认出的脸。
+	const { motion, zoom } = state.camera
+	const focus = zoom.target === 'stage' ? slotX.center : slotX[zoom.target]
+	const scale =
+		zoom.scale * (motion === 'push-in' ? 1.12 : motion === 'sway' ? 1.03 : 1)
+	const front = new Map<number, SpriteState>()
+	for (const sprite of Object.values(state.sprites)) {
+		const x = focus + (sprite.transform.x - focus) * scale
+		if (
+			x < 0 ||
+			x > slotX.center * 2 ||
+			depicted.available?.(sprite.assetId) === false
+		)
+			continue
+		if ((front.get(x)?.layer ?? -1) < sprite.layer) front.set(x, sprite)
+	}
+	const cast: string[] = []
+	for (const sprite of front.values()) cast.push(sprite.assetId.split('/')[0])
+	return cast
+}
+
+type Cue = { sceneId: string; lineId: string }
+type Row = { evidence: Cue; line: TextLine; state: StageState }
+type Presence = Cue & {
+	index: number
+	characterId: string
+	entrant: boolean
+	subject: string
+	visibleNames: string[]
+	kind: 'misattributed' | 'away' | 'solo'
+}
+
+/** 上游按改稿后的句子核过收据；这里按场、句、身份逐人核对。别名只管显示。 */
+export function checkPresence(
+	rows: readonly Row[],
+	{
+		speakerNames,
+		depicted,
+		changes = [],
+		offscreen = [],
+	}: {
+		speakerNames: Readonly<Record<string, string>>
+		depicted: Depicted
+		changes?: readonly (Cue & { entrants?: readonly string[] })[]
+		offscreen?: readonly (Cue & { characterId: string })[]
+	},
+) {
+	const arrivals = new Map<string, readonly string[]>()
+	for (const { sceneId, lineId, entrants } of changes)
+		if (entrants?.length) arrivals.set(`${sceneId}:${lineId}`, entrants)
+	const voices = new Set(
+		offscreen.map(
+			({ sceneId, lineId, characterId }) =>
+				`${sceneId}:${lineId}:${characterId}`,
+		),
+	)
+	// 旁白先写登场时，沿用此人第一次开口时的称呼；之后才随名字条更新。
+	const names = new Map<string, string>()
+	const name = (id: string) => names.get(id) ?? speakerNames[id] ?? id
+	for (const { line } of rows) {
+		if (line.speaker && !names.has(line.speaker))
+			names.set(line.speaker, line.alias ?? name(line.speaker))
+	}
+	const issues: Presence[] = []
+	let previous: string[] = []
+	for (const [
+		index,
+		{
+			line,
+			state,
+			evidence: { sceneId, lineId },
+		},
+	] of rows.entries()) {
+		const key = `${sceneId}:${lineId}`
+		const entrants = arrivals.get(key)
+		const speaker = line.speaker
+		if (speaker)
+			names.set(speaker, line.alias ?? speakerNames[speaker] ?? speaker)
+		const cast = visibleCast(state, depicted)
+		function report(characterId: string, kind: Presence['kind']) {
+			if (voices.has(`${key}:${characterId}`)) return
+			issues.push({
+				index,
+				sceneId,
+				lineId,
+				kind,
+				characterId,
+				entrant: entrants?.includes(characterId) ?? false,
+				subject: name(characterId),
+				visibleNames: cast.map(name),
+			})
+		}
+		if (speaker && !cast.includes(speaker))
+			report(speaker, cast.length ? 'misattributed' : 'away')
+		if (entrants) {
+			for (const entrant of entrants)
+				if (entrant !== speaker && !cast.includes(entrant))
+					report(entrant, cast.length ? 'misattributed' : 'away')
+		}
+		// 只提示多人站位直接换人；同时登场、回到群像或插画切换都不要求拆拍。
+		if (
+			previous.length > 1 &&
+			cast.length > 1 &&
+			!overlay(state, depicted) &&
+			!overlay(rows[index - 1].state, depicted) &&
+			previous.some((id) => !cast.includes(id)) &&
+			previous.some((id) => cast.includes(id))
+		) {
+			for (const id of cast) if (!previous.includes(id)) report(id, 'solo')
+		}
+		previous = cast
+	}
+	return issues
+}
