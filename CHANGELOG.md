@@ -77,6 +77,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - If the visuals of one chapter fail, the other chapters still get made. Retrying only redoes that chapter.
 - The studio now says when a chapter is using stand-in images, and **Retry all** redraws them and updates the published chapter.
 - Fixed an issue where queued images kept retrying after the provider ran out of quota. Drawing pauses for that model and account, but writing and staging can continue. If the provider gives a reset time, you’ll see it with the reason for the pause.
+- Fixed an issue where resuming production could generate pictures that a revised scene no longer used.
+- Fixed an issue where an interrupted illustration brief could be sent with a different drawing request.
 - Changing a model no longer throws away reviews and staging that are already finished.
 - Good expression images are no longer rejected and redrawn because of a slightly different outline or trousers cut out with the background. Missing parts are filled in from the base portrait.
 - Stopping production while images were being reviewed marked them as rejected, so they would be drawn again. They now stay in place and are reviewed when you continue.
@@ -152,6 +154,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 一章的画面出错时，其他章照常制作；重试只补这一章。
 - 有图没画成、先用别的图顶着时，制作台会写明是哪几章；点「全部重试」会重画，并换进已发布的章节。
 - 修复图片额度用完后，排队的图片仍在反复重试的问题。同一账号和模型会暂停出图，编剧和分镜仍可继续。服务商提供了恢复时间时，界面会随暂停原因一并显示。
+- 修复修改分镜后继续制作，仍会绘制旧分镜中已不再使用的图片的问题。
+- 修复绘图中断后，画师可能把上一张图的要求带到下一张图里的问题。
 - 更换模型后，已经审完的稿和排好的分镜不再作废重做。
 - 修复画得好好的表情图因为轮廓略有出入、或裤子连背景一起被抠掉而被退回重画的问题。缺的部分会用基准立绘补上。
 - 修复验收图片时停止制作，画好的图被记成「驳回」而要重画的问题。现在这些图会保留，继续制作时接着验收。

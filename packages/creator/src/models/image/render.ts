@@ -32,6 +32,7 @@ import {
 	imageDiagnostics,
 	imageRetryDelay,
 	isImageQueueTimeout,
+	quotaMessage,
 	seedreamRefusal,
 } from './refusal'
 import { imageSize, resolveImageCapabilities } from './size'
@@ -460,11 +461,17 @@ function imageRequest(
 				const body = await generation
 				if (seedream) {
 					const refusal = seedreamRefusal(body, raw.headers)
+					// 已受理后才发现的单图错误仍有可核对的服务商回执。
+					if (
+						providerRef &&
+						(!refusal ||
+							(!isImageQueueTimeout(refusal) && !quotaMessage(refusal)))
+					)
+						options.onAccepted?.(providerRef)
 					if (refusal) {
 						generationSucceeded = false
 						throw refusal
 					}
-					if (providerRef) options.onAccepted?.(providerRef)
 				}
 				if (
 					!body?.data?.some(
