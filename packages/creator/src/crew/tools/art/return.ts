@@ -121,6 +121,7 @@ export function verifyReturns(
 			)
 		aftermath.push({ ...item, sceneId, asset })
 	}
+	const declared = aftermath.length ? new Set(aftermath) : undefined
 	const seen = new Set<string>()
 	for (const [lineId, ids] of starts)
 		for (const asset of ids) {
@@ -163,6 +164,7 @@ export function verifyReturns(
 		isPose,
 		{
 			complete: last === chapter.scenes.length - 1,
+			declared,
 			bind(plan, landing) {
 				if (plan.sceneId === sceneId) plan.landing = landing
 				else if (

@@ -101,24 +101,32 @@ async function fixture(
 			},
 		})
 	const sessionId = session('director')
-	const direction = new DirectDelivery(chapterId, ids, true)
-	const tool = createArtDirectTool({
-		project,
-		workId,
-		volumeId,
-		role: 'director',
-		sessionId,
-		direction,
-	})
+	let direction = new DirectDelivery(chapterId, ids, true)
+	const director = () =>
+		createArtDirectTool({
+			project,
+			workId,
+			volumeId,
+			role: 'director',
+			sessionId,
+			direction,
+		})
+	let tool = director()
 	const source = async (id = sceneId) =>
 		(await project.readFile(projectFiles.scene(ref, id))).toString()
 	return {
-		project,
-		direction,
+		get project() {
+			return project
+		},
+		get direction() {
+			return direction
+		},
 		source,
 		async reopen() {
 			project.close()
 			project = await DomainProject.open(join(root, 'project'))
+			direction = this.resume()
+			tool = director()
 			return project
 		},
 		resume() {
@@ -241,8 +249,87 @@ it('自动交付先查事件去向，再核对被遮住的旧人和切回后第�
 		).findings.filter((f) => f.kind === 'state')
 	const source = await h.source()
 	expect(check(source)).toEqual([])
-	expect(check(source.replace('他又回来了', '仍旧空无一人'))).toMatchObject([
-		{ from: 'dddd' },
+	const changed = source.replace('他又回来了', '仍旧空无一人')
+	expect(check(changed)).toMatchObject([{ from: 'dddd' }])
+	await h.project.writeFile(projectFiles.scene(ref, sceneId), changed)
+	h.direction.revising = true
+	const empty = { sceneId, directives: [] }
+	const rejected = await h.submit(empty)
+	expect(rejected.content[0]).toMatchObject({
+		text: expect.stringMatching(/#dddd.*ada/),
+	})
+	await h.reopen()
+	expect(h.direction.remaining).toEqual(new Set([sceneId]))
+	expect((await h.submit(empty)).isError).toBe(true)
+	expect(check(await h.source())).toMatchObject([{ from: 'dddd' }])
+	const revised = source.replace('他又回来了', '他折返门内')
+	await h.project.writeFile(projectFiles.scene(ref, sceneId), revised)
+	const replacement = await h.submit({
+		...empty,
+		aftermath: [{ ...leave, resumeLineId: 'dddd' }],
+	})
+	expect(
+		replacement.isError,
+		JSON.stringify(replacement.content),
+	).not.toBeTruthy()
+	await h.reopen()
+	expect(check(await h.source())).toEqual([])
+	expect(check(source)).toMatchObject([{ from: 'dddd' }])
+})
+
+it('切回后的下一句跨场首次绑定，重开后同编号换说话人不得续用许可', async () => {
+	const h = await fixture({
+		[sceneId]: ': 他还在。 #aaaa\n: 他出了门。 #bbbb\n: 门关着。 #cccc',
+		[next]: 'ada: 我回来了。 #dddd',
+	})
+	const first = await h.submit({
+		sceneId,
+		directives: [bg, show, open, close, hide],
+		newAssets: [departing],
+		aftermath: [{ ...leave, resumeLineId: 'dddd' }],
+	})
+	expect(first.isError, JSON.stringify(first.content)).not.toBeTruthy()
+	await h.reopen()
+	const second = await h.submit({
+		sceneId: next,
+		directives: [show, { ...show, asset: ben, slot: 'right' }],
+	})
+	expect(second.isError, JSON.stringify(second.content)).not.toBeTruthy()
+	await h.reopen()
+	const original = await h.source(next)
+	const revised = original.replace('ada:', 'ben:')
+	const registry = await drawnRegistry(h.project)
+	const prior = await h.source()
+	const check = (nvs: string) =>
+		screenDraft(
+			{
+				workId,
+				chapterId,
+				paragraphIds: ['p0001'],
+				speakerNames: { ada: '来客', ben: '主人' },
+				customMarks: [],
+				registry,
+				scenes: [
+					{ sceneId, nvs: prior },
+					{ sceneId: next, nvs },
+				],
+			},
+			h.project,
+		).findings.filter((f) => f.kind === 'state')
+	expect(check(original)).toEqual([])
+	await h.project.writeFile(projectFiles.scene(ref, next), revised)
+	h.direction.revising = true
+	const rejected = await h.submit({ sceneId: next, directives: [] })
+	expect(rejected.content[0]).toMatchObject({
+		text: expect.stringMatching(/#dddd.*ada/),
+	})
+	const partial = await h.submit({ sceneId, directives: [] })
+	expect(partial.isError, JSON.stringify(partial.content)).not.toBeTruthy()
+	await h.reopen()
+	expect(check(original)).toEqual([])
+	expect((await h.submit({ sceneId: next, directives: [] })).isError).toBe(true)
+	expect(check(await h.source(next))).toMatchObject([
+		{ sceneId: next, from: 'dddd' },
 	])
 })
 

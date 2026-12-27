@@ -70,10 +70,12 @@ export function* returnFindings(
 	{
 		image = (id: string) => id,
 		complete = true,
+		declared,
 		bind,
 	}: {
 		image?: (id: string) => string | undefined
 		complete?: boolean
+		declared?: ReadonlySet<Aftermath>
 		bind?: (plan: Aftermath, landing: Landing) => void
 	} = {},
 ) {
@@ -190,16 +192,24 @@ export function* returnFindings(
 			continue
 		}
 		const next = rows[end + 1]
-		let resumeKey: string | undefined
+		// 补交可能只读到切回句。保留原许可，不能用改写后的下一句刷新它。
+		let resumeKey = landing?.resumeKey
+		let mayResume = false
 		if (next && next.evidence.lineId === resumeLineId) {
 			const { kind, speaker, alias, content } = next.line
-			resumeKey = contentRevision([
+			const current = contentRevision([
 				next.evidence.sceneId,
 				kind,
 				speaker,
 				alias,
 				content,
 			])
+			if (
+				declared?.has(plan) ||
+				(bind && !resumeKey && next.evidence.sceneId !== plan.sceneId)
+			)
+				resumeKey = current
+			mayResume = current === resumeKey
 		}
 		const invalid = new Set(retired.map(image).filter(Boolean))
 		let valid = true
@@ -214,12 +224,7 @@ export function* returnFindings(
 		for (let i = end; i < rows.length; i++) {
 			const row = rows[i]
 			if (i > end + 1 && !hidden?.size) break
-			if (
-				i === end + 1 &&
-				resumeKey &&
-				(bind || resumeKey === landing?.resumeKey)
-			)
-				break
+			if (i === end + 1 && mayResume) break
 			const covered = overlay(row.state, depicted)
 			const exposed = layers(row.state, depicted)
 			if (i > end + 1 && hidden) {
