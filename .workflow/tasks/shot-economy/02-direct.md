@@ -1,7 +1,7 @@
 # 02: 将通过对照的规则接入默认导演流程
 
 **Effort:** shot-economy
-**Blocked by:** 01
+**Blocked by:** 01, 03
 **Covers:** W2
 **Files:** packages/creator/src/crew/, packages/creator/src/domain/gates/, tests/unit/v8/
 **Read first:** .workflow/specs/shot-economy.md，.workflow/standards.md
