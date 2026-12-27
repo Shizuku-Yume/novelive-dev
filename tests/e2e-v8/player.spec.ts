@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { installedProgressKey } from '@novelive/creator/contract'
 import { emptyStage } from '@novelive/format/playback'
 import { expect, type Page, test } from '@playwright/test'
 import { packageProgressId } from '../../apps/desktop/src/save-data/package-writes'
 import { hotPlayback } from './support/hot-playback'
+import { withLibrary } from './support/library-window'
 import { pictureServer } from './support/pictures'
 import {
 	openFollowingProjectChapter,
@@ -14,7 +15,12 @@ import {
 	openPlaytest,
 	publishProjectThroughGate,
 } from './support/player-paths'
-import { callCreator, installV8Work, publishV8Chapter } from './support/project'
+import {
+	callCreator,
+	createV8Project,
+	installV8Work,
+	publishV8Chapter,
+} from './support/project'
 import { onStudio } from './support/studio'
 
 async function checkSlots(page: Page) {
@@ -35,6 +41,87 @@ async function checkSlots(page: Page) {
 		page.getByRole('button', { name: '返回菜单', exact: true }),
 	).toHaveCount(0)
 }
+
+test('从目录首章读完后进入故事，返回末句；未绑定工程只播放不入库', async () => {
+	test.setTimeout(300_000)
+	await withLibrary(async ({ page, root, pick, shot }) => {
+		const { workId, projectDir } = await createV8Project(page, root)
+		await publishV8Chapter(page, workId)
+		const button = (name: string) =>
+			page.getByRole('button', { name, exact: true })
+		await button('雾港夜色').first().click()
+		await page
+			.getByTestId('shell-current-work')
+			.getByRole('link', { name: /作品页/ })
+			.click()
+		await page.getByRole('button', { name: /^游玩「第一章/ }).click()
+		const player = page.locator('.nl-player')
+		await expect(player).toHaveAttribute('data-chapter-id', 'ch0001')
+		await button('自动').click()
+		const next = button('下一章已就绪，点击开始')
+		await expect(next).toBeVisible({ timeout: 45_000 })
+		await next.click()
+		await expect(player).toHaveAttribute('data-chapter-id', 'ch0002')
+		const ending = page.getByRole('heading', { name: '全书完' })
+		await expect(ending).toBeVisible({ timeout: 45_000 })
+		const line = page.locator('.nl-text-display')
+		await expect(line).toBeVisible()
+		const last = await line.textContent()
+		if (!last) throw new Error('末句丢失')
+		await expect(button('进入故事')).toBeVisible()
+		await shot('player-complete-story')
+		const resume = async () => {
+			await expect(player).toHaveAttribute('data-chapter-id', 'ch0002')
+			await expect(player).toHaveAttribute('data-mode', 'main')
+			await expect(line).toHaveText(last)
+			await expect(page.locator('.nl-player-text')).toHaveAttribute(
+				'data-text-finished',
+				'true',
+			)
+		}
+		const finish = async () => {
+			await expect(page.getByRole('dialog')).toHaveCount(0)
+			await expect(page.locator('.nl-player-stage')).toHaveAttribute(
+				'aria-busy',
+				'false',
+			)
+			await page.locator('.nl-player-stage canvas').click()
+			await expect(ending).toBeVisible()
+		}
+		await button('进入故事').click()
+		await expect(page.getByRole('radio', { name: '自己写一个' })).toBeVisible()
+		await button('返回').click()
+		await resume()
+		// 目录在章末前被外部移动，不会发出书库变更事件。菜单中过去读到的书名不代表仍可打开。
+		await button('菜单').click()
+		await expect(page.getByRole('dialog')).toContainText('雾港夜色')
+		await button('返回游戏').click()
+		const moved = join(root, '移走的工程')
+		await rename(projectDir, moved)
+		await finish()
+		expect(
+			(await callCreator(page, 'library.list', {})).unreadable,
+		).toContainEqual(expect.objectContaining({ workId }))
+		await expect(button('进入故事')).toHaveCount(0)
+		await rename(moved, projectDir)
+		await button('菜单').click()
+		await button('返回游戏').click()
+		await expect(button('进入故事')).toBeVisible()
+		await callCreator(page, 'library.remove', { workId })
+		await expect(button('进入故事')).toHaveCount(0)
+		await page.reload()
+		await pick([projectDir], () => button('打开本地工程').click())
+		await resume()
+		await finish()
+		await expect(button('进入故事')).toHaveCount(0)
+		await expect(button('重新播放')).toBeVisible()
+		await button('回到书库').click()
+		await expect(page.getByTestId('library-page')).toBeVisible()
+		expect(
+			(await callCreator(page, 'library.list', {})).works,
+		).not.toContainEqual(expect.objectContaining({ workId }))
+	})
+})
 
 test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 	test.setTimeout(300000)

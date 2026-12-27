@@ -46,6 +46,7 @@ import {
 } from '../playback'
 import { readDraft } from '../script'
 import { useSessions } from '../sessions'
+import { StoryLink } from '../story'
 import { ChapterTitle } from './ChapterTitle'
 import { type ControlChapter, PlayerControls } from './controls/PlayerControls'
 import {
@@ -81,6 +82,85 @@ import {
 } from '../../kit'
 
 const t = scoped('player')
+
+function useLibraryWork(
+	id: string,
+	version: number | undefined,
+	active: boolean,
+) {
+	const [work, setWork] = useState<{ title: string }>()
+	const toast = useToast()
+	useEffect(() => {
+		if (!active) return
+		let revision = 0
+		async function refresh() {
+			const current = ++revision
+			setWork(undefined)
+			try {
+				const match =
+					version === undefined
+						? (
+								await window.novelive.call('library.list', {}).promise
+							).works.find((item) => item.workId === id)
+						: (await window.novelive.host.installed?.list())?.find(
+								(item) => item.workId === id && item.version === version,
+							)
+				if (current === revision && match) setWork({ title: match.title })
+			} catch (error) {
+				if (current !== revision) return
+				if (
+					commandError.check(error) &&
+					(error.code === 'cancelled' || error.code === 'creator_down')
+				)
+					return
+				toast(
+					`${t('无法读取作品信息，请重试。')} ${formatErrorText(humanizeError(error))}`,
+					CircleAlert,
+				)
+			}
+		}
+		const off = window.novelive.on('event', ({ event }) => {
+			if (
+				event.type === 'library.changed' &&
+				(!event.payload.workId || event.payload.workId === id)
+			)
+				void refresh()
+		})
+		void refresh()
+		return () => {
+			revision++
+			off()
+		}
+	}, [active, id, version, toast])
+	return work
+}
+
+// 每次结尾实际出现才核对来源。离开时撤下整个入口，不能沿用菜单或上次的结果。
+function FinaleStoryLink({
+	workId,
+	version,
+}: {
+	workId: string
+	version?: number
+}) {
+	const work = useLibraryWork(workId, version, true)
+	const navigate = useNavigate()
+	if (!work) return null
+	return (
+		<StoryLink
+			workId={workId}
+			version={version}
+			size="md"
+			onOpen={() => {
+				// 返回时续读主线，不重放最初从目录点选的章节。
+				navigate('/player', {
+					replace: true,
+					state: { player: { workId, version } },
+				})
+			}}
+		/>
+	)
+}
 
 export function PlayerPage() {
 	const place = useLocation().state?.player
@@ -158,11 +238,11 @@ function Playback({
 		customMarks: WorkSettings['customMarks']
 		accent?: string
 	}>()
-	const [workTitle, setWorkTitle] = useState<string>()
 
 	const loadedRef = useRef(loaded)
 	loadedRef.current = loaded
 	const [overlayActive, setOverlayActive] = useState(false)
+	const menuWork = useLibraryWork(id, version, overlayActive)
 
 	const [textFinished, setTextFinished] = useState(false)
 	const wheelAt = useRef(0)
@@ -222,40 +302,6 @@ function Playback({
 				)
 		}
 	}, [progressId, compare, toastError])
-	useEffect(() => {
-		let active = true
-		setWorkTitle(undefined)
-		// 菜单和标题预览需要作品名；读取失败不阻断播放。
-		// 取消与创作端断开不算失败——断开已有醒目的 shell 中断横幅。
-		const titleFailure = (error: unknown) => {
-			if (!active) return
-			if (
-				commandError.check(error) &&
-				(error.code === 'cancelled' || error.code === 'creator_down')
-			)
-				return
-			toastError(
-				`${t('无法读取作品信息，请重试。')} ${formatErrorText(humanizeError(error))}`,
-			)
-		}
-		if (version && window.novelive.host.installed)
-			window.novelive.host.installed.list().then((works) => {
-				if (!active) return
-				setWorkTitle(
-					works.find(
-						(item) => item.workId === id && item.version === Number(version),
-					)?.title,
-				)
-			}, titleFailure)
-		else if (id)
-			void window.novelive.call('library.list', {}).promise.then((result) => {
-				if (!active) return
-				setWorkTitle(result.works.find((item) => item.workId === id)?.title)
-			}, titleFailure)
-		return () => {
-			active = false
-		}
-	}, [id, version, toastError])
 	const loadProject = useCallback(
 		async (
 			directory?: string,
@@ -1264,7 +1310,7 @@ function Playback({
 					}
 					awaitingClick={awaitingClick}
 					onResume={() => setAwaitingClick(false)}
-					workTitle={workTitle}
+					workTitle={menuWork?.title}
 					exit={exit}
 					ended={ended}
 					reread={loaded.mode === 'reread'}
@@ -1274,6 +1320,9 @@ function Playback({
 							: nextChapter
 					}
 					complete={complete}
+					storyLink={
+						complete && <FinaleStoryLink workId={id} version={version} />
+					}
 					onReplay={replay}
 					onOverlayChange={setOverlayActive}
 					onCloseProducer={

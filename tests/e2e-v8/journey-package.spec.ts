@@ -208,6 +208,7 @@ test('W4 / S08 S25 S47 C44 · 跨过仅目录的中间章，无模型安装、�
 			timeout: 30_000,
 		})
 		await expect(player.getByText('全书完')).toHaveCount(0)
+		await expect(button('进入故事')).toHaveCount(0)
 		const key = installedProgressKey(workId, installed.row.version)
 		const progress = () =>
 			page.evaluate((id) => window.novelive.host.progress?.load(id), key)

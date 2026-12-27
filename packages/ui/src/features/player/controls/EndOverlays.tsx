@@ -54,6 +54,7 @@ export function EndOverlays({
 	exit,
 	onLibrary,
 	complete,
+	storyLink,
 	onReplay,
 }: {
 	approval?: PlaytestApproval
@@ -70,6 +71,7 @@ export function EndOverlays({
 	exit?: PlayerControlsProps['exit']
 	onLibrary(): void
 	complete: boolean
+	storyLink?: PlayerControlsProps['storyLink']
 	onReplay(): void
 }) {
 	if (ended && onDraftEnd) {
@@ -145,6 +147,7 @@ export function EndOverlays({
 					<Button variant="ghost" icon={LibraryBig} onClick={onLibrary}>
 						{t('回到书库')}
 					</Button>
+					{storyLink}
 				</div>
 			</div>
 		)

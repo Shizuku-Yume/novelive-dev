@@ -13,7 +13,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - The director can plan a key gesture for a lead, reuse a group portrait for bystanders, and keep a face in shadow until the reveal. Event-only outfits no longer need a standing portrait.
 - For a change to one prop, the director can select part of an approved background. The new version preserves everything outside the selection.
 - In the script editor, distinguish letters, signatures and intertitles from ordinary narration. The writer can also carry a short action straight into the next line of dialogue.
-- Finished books keep the last page visible and offer replay or a return to the library. Ongoing works still show the latest-progress notice.
+- Finished books keep the last page visible. Replay, return to the library, or enter the story if the project or installed edition is available in your library. Ongoing works still show the latest-progress notice.
 - Try a passage as text first, then optionally add a background and up to two characters. See which images can be reused and confirm how many to generate. You can adopt the dialogue and available images even if some are missing.
 - When you check a source in the story bible, returning brings you back to the same entry and search results.
 - Review or correct a portrait’s facing direction and asymmetric details in the story bible. The director can use these notes when planning a conversation. If two characters face away, compare a position swap in screening before applying it to the draft. No image is flipped.
@@ -74,7 +74,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 导演可以为主要角色安排关键手势，让在场的围观者共用一张群像，或把面容留到剧情揭晓时再照亮。只在事件插画中出现的造型不再单画站姿。
 - 道具变化时，导演可以选取定稿背景的一部分来改。新版本保留选区外的原画。
 - 在剧本里可以将整句旁白改为书信、署名或报幕。编剧也可以让短动作直接接入下一句对白。
-- 全书读完后保留末页，可重新播放或回到书库。未完作品仍提示已读到最新进度。
+- 全书读完后保留末页，可重新播放或回到书库。书库中有可用的工程或对应安装版本时，还能「进入故事」。未完作品仍提示已读到最新进度。
 - 开工前可以先试写一段，再决定是否配上背景和最多两名人物。先看可复用的图，确认新画张数后才发送请求。图没画全也能采用，正式制作会沿用已采用的图、参考这段台词。
 - 从设定集查阅原文后，返回会回到原来的档案、搜索结果和阅读位置。
 - 可以在设定集核对立绘的朝向和非对称细节。导演首次安排双人对话时会参考这些信息。成片检查发现人物背对彼此时，可以对比原版和互换站位的效果，再决定是否采用到草稿。不会翻转图片。

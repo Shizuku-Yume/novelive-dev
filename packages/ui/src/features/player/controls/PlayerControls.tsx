@@ -136,6 +136,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 					exit={exit}
 					onLibrary={onLibrary}
 					complete={complete}
+					storyLink={props.storyLink}
 					onReplay={() => {
 						if (complete) state.stopPlayback()
 						onReplay()

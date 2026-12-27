@@ -154,7 +154,7 @@ test('W4 · 工程和安装包选段，改稿后手动发布并在离线播放�
 			const sidePlan = await callCreator(page, 'workflow.get', {
 				workId: side.workId,
 			})
-			await installV8Work(
+			const { book: sideBook } = await installV8Work(
 				page,
 				side.project.directory,
 				side.workId,
@@ -208,6 +208,16 @@ test('W4 · 工程和安装包选段，改稿后手动发布并在离线播放�
 			expect(
 				(await callCreator(page, 'production.playerChapter', at)).script,
 			).toBe(before.script)
+			await b('进入故事').click()
+			await expect(
+				page.getByRole('radio', { name: '自己写一个' }),
+			).toBeVisible()
+			expect(await page.evaluate(() => history.state.usr.story)).toEqual({
+				workId: side.workId,
+				version: sideBook.version,
+			})
+			await b('返回').click()
+			await finish()
 			await b('回到书库').click()
 			await page.getByRole('tab', { name: '我的工程', exact: true }).click()
 			await card.getByRole('button', { name: '开始游玩' }).click()
@@ -221,6 +231,7 @@ test('W4 · 工程和安装包选段，改稿后手动发布并在离线播放�
 			await advance(firstLine)
 			await advance(lastLine)
 			await expect(page.getByText('重看结束')).toBeVisible()
+			await expect(b('进入故事')).toHaveCount(0)
 			await b('菜单').click()
 			await b('返回书库').click()
 			await installed.click()

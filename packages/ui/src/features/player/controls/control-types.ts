@@ -1,6 +1,7 @@
 import type { Publication } from '@novelive/creator/contract'
 import type { CompiledScene } from '@novelive/format/script'
 import type { SentenceRef } from '@novelive/player/contract'
+import type { ReactNode } from 'react'
 import type { PlayerControlsController } from '../../playback'
 import type { PlaybackProject } from '../PlayActions'
 import type { ProgressControlsProps } from './ProgressPanel'
@@ -52,6 +53,7 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	reread?: boolean
 	nextChapter?: ControlChapter
 	complete: boolean
+	storyLink?: ReactNode
 	onReplay(): void
 	onOverlayChange?: (active: boolean) => void
 	onCloseProducer?: () => void
