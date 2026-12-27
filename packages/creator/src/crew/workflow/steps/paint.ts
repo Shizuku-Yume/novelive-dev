@@ -15,6 +15,7 @@ import {
 	ExecutionStore,
 	hasPendingDemand,
 	type ProductionDemand,
+	pendingSessionImage,
 	unverifiedImageRequests,
 } from '../../../domain/execution'
 import { adaptationChapters } from '../../../domain/outline'
@@ -72,6 +73,25 @@ function paintReason(details: Record<string, unknown>) {
 		sanitizeUserFacingError(details.issue, '') ||
 		undefined
 	)
+}
+
+function pausedDetails(details: Record<string, unknown>) {
+	return details.imagePause === 'quota' || details.imagePause === 'rate_limit'
+}
+
+function pausedImage(detail: string): WorkRunOutcome {
+	return {
+		status: 'needs_attention',
+		detail,
+		imagePause: true,
+		chapterOnly: true,
+	}
+}
+
+export function batchPause(batch: AssetPoolBatchResult) {
+	const blocked = batch.orderedResults.find((result) => result.imagePause)
+	if (blocked)
+		return pausedImage(blocked.lastFeedback ?? '出图已暂停，请稍后继续。')
 }
 
 const paintTools = [
@@ -142,6 +162,11 @@ export async function defaultPaintAsset(
 				base: baseAsset,
 				styleId: style?.contentId,
 			}
+	}
+	// 返工批次直接调用画师，不经过素材池。
+	if (input.fresh) {
+		const pause = await ctx.options.readImagePause?.()
+		if (pause) return { ok: false, imagePause: true, errorMessage: pause }
 	}
 	const existingVersionsBefore = new Set(versions.map((c) => c.candidateId))
 	const executions = new ExecutionStore(project)
@@ -251,6 +276,7 @@ export async function defaultPaintAsset(
 				return {
 					ok: false,
 					retryExhausted: true,
+					imagePause: pausedDetails(details),
 					invalidImage: details.invalidImage === true,
 					errorMessage: paintReason(details),
 				}
@@ -370,6 +396,7 @@ export async function executeAssetBatch(
 				defaultInspectAsset(ctx, input.workId, input.volumeId, inspectInput)))
 
 	return ctx.assetPool.runBatch(tasks, {
+		readImagePause: ctx.options.readImagePause,
 		project: ctx.project,
 		workId: input.workId,
 		volumeId: input.volumeId,
@@ -634,6 +661,24 @@ export async function runStyleVisualPaint(
 			painterInputHash: painterHash,
 		}
 	}
+	if (
+		ctx.options.readImagePause &&
+		!pendingSessionImage(
+			ctx.project,
+			workId,
+			painterSession.sessionId,
+			style?.assetId ?? 'main_visual',
+			style?.revision ?? 0,
+		)
+	) {
+		const pause = await ctx.options.readImagePause()
+		if (pause)
+			return {
+				painterSessionId: painterSession.sessionId,
+				painterInputHash: painterHash,
+				haltOutcome: pausedImage(pause),
+			}
+	}
 	const sinceSeq = getLatestEntrySeq(ctx.project, painterSession.sessionId)
 	ctx.emit({
 		type: 'step_started',
@@ -676,16 +721,6 @@ export async function runStyleVisualPaint(
 		signal,
 	})
 	signal?.throwIfAborted()
-	if (painterResult.session.status !== 'error')
-		emitStepResult(
-			ctx,
-			workId,
-			'first_chapter_visual',
-			'painter',
-			painterSession.sessionId,
-			undefined,
-			painterResult.reused,
-		)
 	if (signal?.aborted) {
 		return {
 			painterSessionId: painterSession.sessionId,
@@ -719,6 +754,17 @@ export async function runStyleVisualPaint(
 			const details = rawMsg.details
 			if (details.assetId !== styleId) continue
 			if (rawMsg.isError !== true && details.checkPassed === true) break
+			if (pausedDetails(details)) {
+				// 失败的画师回合不是主视觉交付，下次必须能从原要求再次绘制。
+				ctx.project.store.setSessionInputHash(painterSession.sessionId, null)
+				return {
+					painterSessionId: painterSession.sessionId,
+					painterInputHash: painterHash,
+					haltOutcome: pausedImage(
+						paintReason(details) ?? '出图已暂停，请稍后继续。',
+					),
+				}
+			}
 			const uncertain = details.requestUncertain === true
 			const exhausted =
 				details.retryExhausted === true || details.localDeliveryPending === true
@@ -740,6 +786,16 @@ export async function runStyleVisualPaint(
 		}
 	}
 
+	if (painterResult.session.status !== 'error')
+		emitStepResult(
+			ctx,
+			workId,
+			'first_chapter_visual',
+			'painter',
+			painterSession.sessionId,
+			undefined,
+			painterResult.reused,
+		)
 	if (unverifiedImageRequests(ctx.project, workId).has(styleId)) {
 		requestUncertain = true
 		errorMessage ??= '主视觉还没收到结果，请单独核对，重试可能再次收费。'
@@ -773,6 +829,16 @@ export const paintStepExecutor: StepExecutor = {
 			return { ran: false }
 		}
 
+		const pauseChapter = (haltOutcome: WorkRunOutcome) => {
+			ctx.project.store.updateChapterStatus(
+				workId,
+				chapter.chapterId,
+				'needs_attention',
+			)
+			return { haltOutcome, needsAttention: true, ran: true }
+		}
+		if (ctx.initialImagePause)
+			return pauseChapter(pausedImage(ctx.initialImagePause))
 		let chapterNeedsAttention = false
 		let chapterPlan = evaluateChapterPlan(ctx.project, workId, chapter)
 		if (!isStepEnabled(chapterPlan, 'chapter_paint')) {
@@ -788,7 +854,7 @@ export const paintStepExecutor: StepExecutor = {
 					chapter,
 					plan: chapterPlan,
 				})
-			: collectPendingChapterAssets(
+			: await collectPendingChapterAssets(
 					ctx.project,
 					workId,
 					chapter,
@@ -833,6 +899,8 @@ export const paintStepExecutor: StepExecutor = {
 			}
 
 			await refreshSharedPictures(ctx, chapter, batch.approvedAssetIds, signal)
+			const pause = batchPause(batch)
+			if (pause) return pauseChapter(pause)
 
 			if (batch.unsupportedAssetIds.length > 0) {
 				const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.map((id) => workAssetLabel(ctx.project, workId, id)).join('、')}。`

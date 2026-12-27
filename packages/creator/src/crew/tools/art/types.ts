@@ -1,8 +1,34 @@
 import type { Static } from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
+import type { ImageFailureInfo } from '../../../agent-runtime'
 import type { LocalEdit } from '../../../domain/assets'
 import type { CrewRole, DomainProject } from '../../../domain/project'
 import type { continuitySchema } from './continuity'
+
+export interface ArtPaintDetails {
+	assetId: string
+	assetLabel?: string
+	versionId?: string
+	candidateIds?: string[]
+	width?: number
+	height?: number
+	checkPassed: boolean
+	desensitizationRequired?: boolean
+	unsupported?: boolean
+	requestUncertain?: boolean
+	retryExhausted?: boolean
+	imagePause?: 'quota' | 'rate_limit'
+	retryAt?: number
+	invalidImage?: boolean
+	localDeliveryPending?: boolean
+	issue?: string
+	droppedReferences?: string[]
+	referenceCount: number
+	/** 正在用这张图的章节；采用新图后一起换。 */
+	usedIn?: string[]
+	errorMessage?: string
+	imageFailure?: ImageFailureInfo
+}
 
 export interface ArtPaintReference {
 	path: string
@@ -128,6 +154,7 @@ export interface ArtImageRenderResult {
 	mimeType?: string
 	refusal?: boolean
 	refusalReason?: string
+	refusalInfo?: ImageFailureInfo
 }
 
 export interface ArtImageEngine {

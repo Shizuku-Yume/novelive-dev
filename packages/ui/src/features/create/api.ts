@@ -79,7 +79,7 @@ export async function settings() {
 	return {
 		projectDir: config.projectDir,
 		defaults,
-		presets: presets.presets.map((p) => p.name),
+		presets: presets.presets,
 		styles,
 	}
 }

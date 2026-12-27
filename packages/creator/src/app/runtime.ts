@@ -321,6 +321,7 @@ export class CrewAppRuntime {
 					(await this.deps.readCrewConfig?.())?.models?.image?.concurrency,
 			}),
 			readWriterCatalog: this.deps.writerCatalog?.readWriterCatalog,
+			readImagePause: this.deps.readImagePause,
 			project,
 			resolveProject: (targetWorkId) => this.resolveProject(targetWorkId),
 			resolveRuntime: (targetWorkId, targetProject) =>

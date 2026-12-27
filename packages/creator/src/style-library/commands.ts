@@ -306,7 +306,7 @@ export function registerStyleLibraryCommands(
 				if ('bytes' in result) {
 					if (key) await save(key + '.bytes', result.bytes)
 				} else if (key && !hasUrl) {
-					if (result.doNotRegenerate || signal.aborted) {
+					if (result.doNotRegenerate) {
 						signal.throwIfAborted()
 						throw uncertain
 					}

@@ -155,6 +155,9 @@ export const structuredRuntimeErrorSchema = obj({
 		obj({
 			provider: opt(str()),
 			providerId: opt(str()),
+			providerCode: opt(str()),
+			providerType: opt(str()),
+			providerMessage: opt(str()),
 			model: opt(str()),
 			phase: opt(str()),
 			attempts: opt(int({ minimum: 1 })),

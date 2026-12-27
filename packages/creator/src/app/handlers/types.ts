@@ -68,6 +68,8 @@ export interface CrewAppDependencies {
 	) => Promise<Buffer>
 	loadWorkStyle?: WorkStyleLoader
 	readCrewConfig?: () => Promise<CrewConfigLike>
+	readImagePause?: CrewWorkflowSchedulerOptions['readImagePause']
+	resumeImageQuota?: () => Promise<void>
 	resolveModel?: ((
 		role: CrewRole,
 		context: {

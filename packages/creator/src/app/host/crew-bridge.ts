@@ -1,6 +1,6 @@
 import { migrateWorkSettings, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
-import { AgentRuntimeError } from '../../agent-runtime'
+import { AgentRuntimeError, imageFailureInfo } from '../../agent-runtime'
 import { contentCopy } from '../../cache-copy'
 import type { ConfigStore, ModelRef } from '../../config'
 import {
@@ -276,6 +276,12 @@ export function createCrewToolContextFactory(deps: {
 					| Parameters<NonNullable<ArtImageEngine['resumeImage']>>[0],
 			): Promise<ArtImageRenderResult> {
 				let sent = false
+				let refused = false
+				const refuse = () => {
+					if (refused || req.resumeImage) return
+					refused = true
+					req.onRefusal?.()
+				}
 				try {
 					req.signal?.throwIfAborted()
 					const baseImageConfig = await config.resolveImageModel()
@@ -353,7 +359,7 @@ export function createCrewToolContextFactory(deps: {
 						onAccepted: req.onAccepted,
 						onRefusal: () => {
 							sent = false
-							req.onRefusal?.()
+							refuse()
 						},
 						confirmedTransientRetries: onRefusedRetry
 							? effectiveImageConfig.retries
@@ -362,7 +368,8 @@ export function createCrewToolContextFactory(deps: {
 							onRefusedRetry &&
 							((message) => {
 								sent = false
-								requestKey = onRefusedRetry(message)
+								requestKey = onRefusedRetry(message.split('原话：', 1)[0])
+								refused = false
 								return requestKey
 							}),
 						dispatchSignal: req.dispatchSignal,
@@ -408,7 +415,7 @@ export function createCrewToolContextFactory(deps: {
 							? { bytes: req.resumeImage.bytes }
 							: await render(req.prompt, refPngs, requestSize, req.transparent)
 					if ('error' in rendered) {
-						const { error } = rendered
+						const { error, statusCode, details } = rendered
 						if (error.code === 'cancelled' || req.signal?.aborted) {
 							throw (
 								req.signal?.reason ??
@@ -418,6 +425,8 @@ export function createCrewToolContextFactory(deps: {
 						if (rendered.doNotRegenerate) {
 							throw new AgentRuntimeError({
 								code: 'network_error',
+								statusCode,
+								details,
 								title: '图片请求未完成交付',
 								message: error.message,
 								suggestion: '请先核对这张图的结果，重新生成可能再次收费。',
@@ -430,12 +439,15 @@ export function createCrewToolContextFactory(deps: {
 								bytes: Buffer.alloc(0),
 								refusal: true,
 								refusalReason: error.message,
+								refusalInfo: imageFailureInfo(rendered),
 							}
 						}
-						req.onRefusal?.()
+						refuse()
 						if (error.code === 'auth') {
 							throw new AgentRuntimeError({
 								code: 'auth_failed',
+								statusCode,
+								details,
 								title: '图片模型鉴权失败',
 								message: error.message,
 								suggestion: '请检查图片接口地址、API Key 和模型名。',
@@ -443,9 +455,24 @@ export function createCrewToolContextFactory(deps: {
 								retryable: false,
 							})
 						}
+						if (details?.imagePause) {
+							const quota = details.imagePause === 'quota'
+							throw new AgentRuntimeError({
+								code: quota ? 'insufficient_balance' : 'rate_limited',
+								statusCode,
+								details,
+								title: quota ? '图片额度不足' : '图片服务连续限流',
+								message: error.message,
+								suggestion: '等服务恢复后继续，或换一个图片模型。',
+								actions: ['switch_model', 'retry'],
+								retryable: false,
+							})
+						}
 						if (rendered.generationRefused) {
 							throw new AgentRuntimeError({
 								code: 'rate_limited',
+								statusCode,
+								details,
 								title: '图片服务未受理绘制',
 								message: `${error.message}请等服务恢复后再继续这张图。`,
 								suggestion: '等待服务恢复后再继续这张图。',
@@ -456,6 +483,8 @@ export function createCrewToolContextFactory(deps: {
 						if (error.code === 'not_found' || error.code === 'unsupported') {
 							throw new AgentRuntimeError({
 								code: 'model_unsupported',
+								statusCode,
+								details,
 								title: '图片模型不可用',
 								message: error.message,
 								suggestion: '请检查图片模型名称或更换支持当前能力的模型。',
@@ -470,6 +499,8 @@ export function createCrewToolContextFactory(deps: {
 									: error.code === 'validation'
 										? 'invalid_output'
 										: 'invalid_state',
+							statusCode,
+							details,
 							title: '图片生成失败',
 							message: error.message,
 							suggestion: '请检查图片模型配置后重试。',
@@ -547,7 +578,7 @@ export function createCrewToolContextFactory(deps: {
 					}
 				} catch (error) {
 					if (!sent && !req.resumeImage) {
-						req.onRefusal?.()
+						refuse()
 						req.dispatchSignal?.throwIfAborted()
 					}
 					throw error

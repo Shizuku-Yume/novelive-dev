@@ -344,7 +344,7 @@ alice: 你终于来了。 #0002
 test('W2：成片检查保留画外音，实拍转场，仅发送选中画面，断线仍可编辑和应用', async () => {
 	test.setTimeout(180000)
 	await onStudio(test.info(), async (page, { workId }, shot) => {
-		await publishV8Chapter(page, workId, { artwork: true })
+		await publishV8Chapter(page, workId, { artwork: true, failCG: true })
 		const at = { workId, chapterId: 'ch0001' }
 		const progress = () =>
 			page.evaluate((id) => window.novelive.host.progress?.load(id), workId)

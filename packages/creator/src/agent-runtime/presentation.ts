@@ -298,7 +298,7 @@ export function presentRuntimeErrorCard(
 	}
 }
 
-function toolFailure(
+export function toolFailure(
 	operation: string,
 	card: UiCard,
 	args: unknown,

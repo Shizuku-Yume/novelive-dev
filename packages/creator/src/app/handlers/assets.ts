@@ -450,11 +450,14 @@ export const assetHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				const scheduler = ctx.ensureScheduler(workId, project)
 				signal.throwIfAborted()
 				const selected = selectedResolution(project, input)
-				if (!selected)
+				if (!selected) {
+					const demand = requestRetry(ctx, project, input)
+					await ctx.deps.resumeImageQuota?.()
 					scheduler.queue.enqueue(workId, {
-						demand: requestRetry(ctx, project, input),
+						demand,
 						autoStart: Boolean(ctx.deps.resolveModel),
 					})
+				}
 				const chosen = receipt(project, input, selected)
 				return {
 					...chosen,

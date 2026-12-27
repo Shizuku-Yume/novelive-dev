@@ -37,7 +37,7 @@ import {
 	findOrCreateAnchoredSession,
 } from './helpers'
 import { runStyleVisualInspection } from './inspect'
-import { executeAssetBatch, runStyleVisualPaint } from './paint'
+import { batchPause, executeAssetBatch, runStyleVisualPaint } from './paint'
 import type {
 	StepExecutionContext,
 	StepExecutionInput,
@@ -657,6 +657,8 @@ async function executeFirstChapterVisualStep(
 				ran: true,
 			}
 		}
+		const pause = batchPause(batch)
+		if (pause) return { haltOutcome: pause, needsAttention: true, ran: true }
 		if (batch.unsupportedAssetIds.length > 0) {
 			const detail = `以下初始视觉资产不受当前出图模型支持：${batch.unsupportedAssetIds.map((id) => workAssetLabel(ctx.project, workId, id)).join('、')}。`
 			ctx.project.store.updateWorkStatus(workId, 'needs_attention')

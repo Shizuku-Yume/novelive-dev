@@ -526,6 +526,7 @@ test('35b · 回看造型提交真实派生范围重画，产出派生表情候�
 		test.info(),
 		async (page, { workId }) => {
 			const server = await pictureServer(page)
+			server.smileChapter = 'ch0001'
 			page.setDefaultTimeout(30000)
 			page.on('console', (m) => {
 				if (m.type() === 'error') console.log(m.text().slice(0, 230))
@@ -681,6 +682,7 @@ test('35b · 采用出错立绘候选，过期筛选只续画派生表情', asyn
 		test.info(),
 		async (page, { workId }) => {
 			const server = await pictureServer(page)
+			server.smileChapter = 'ch0001'
 			page.setDefaultTimeout(12000)
 			page.on('console', (m) => {
 				if (m.type() === 'error') console.log(m.text().slice(0, 230))

@@ -122,6 +122,9 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				// 指定章节只决定优先顺序，不限制这轮制作的其他章节。
 				await requireProductionReady(ctx, project, input, { wholeWork: true })
 				controller.signal.throwIfAborted()
+				// 只在创作者点继续时放行；调度器内部接续、切换作品都不解除暂停。
+				await ctx.deps.resumeImageQuota?.()
+				controller.signal.throwIfAborted()
 				const scheduler = ctx.ensureScheduler(input.workId, project)
 				if (input.retryFailed) requestFailedRetries(ctx, project, input.workId)
 				const resumed = await scheduler.resumeWork(
@@ -222,6 +225,13 @@ export const queueHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					ctx.deps.verifyModelRequest,
 				)
 				if (result === 'retry') {
+					if (
+						project.database
+							.prepare(`SELECT 1 FROM model_request r JOIN task_execution e USING(execution_id)
+								WHERE r.request_key=? AND json_extract(e.input_ref,'$.assetId')=r.target_id`)
+							.get(input.requestKey)
+					)
+						await ctx.deps.resumeImageQuota?.()
 					scheduler.queue.restore(workId)
 					if (!intent(project, workId).manualStop) scheduler.queue.advance()
 				}

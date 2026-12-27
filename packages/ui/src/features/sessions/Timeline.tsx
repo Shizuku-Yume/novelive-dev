@@ -51,6 +51,7 @@ import { useSessions } from './host'
 import { ItemCard, itemEntry, itemProposal, ReviewNotes } from './ItemCard'
 import { MemberCard } from './MemberCard'
 import { OutlineBrief } from './OutlineBrief'
+import { RecoveryDetails } from './RecoveryDetails'
 import s from './Sessions.module.css'
 import { Waiting } from './Waiting'
 
@@ -807,6 +808,29 @@ export function Timeline({
 			card?.status === 'error' || err || entry.isError
 				? failureDisplay(entry)
 				: undefined
+		const http =
+			failure?.statusCode &&
+			!failure.message.includes(`HTTP ${failure.statusCode}`)
+				? `HTTP ${failure.statusCode}`
+				: undefined
+		const reply = failure?.details
+		const providerReply = (reply?.providerCode ||
+			reply?.providerType ||
+			reply?.providerMessage) && (
+			<div className={s.providerReply}>
+				{reply.providerCode && (
+					<div>{t('错误代码：{{code}}', { code: reply.providerCode })}</div>
+				)}
+				{reply.providerType && (
+					<div>{t('错误类型：{{type}}', { type: reply.providerType })}</div>
+				)}
+				{reply.providerMessage && (
+					<div>
+						{t('服务原文：{{message}}', { message: reply.providerMessage })}
+					</div>
+				)}
+			</div>
+		)
 		const executionId = err?.execution?.executionId ?? entry.executionId
 		const attached = current.filter((item) => linked.get(item) === entry)
 		const impact = attached.find((item) => item.impact)
@@ -925,9 +949,13 @@ export function Timeline({
 				summary={t('历史失败：{{name}}', {
 					name: failure.title || t('执行失败'),
 				})}
-				size="compact"
+				size={providerReply ? 'default' : 'compact'}
 			>
-				{failure.message || failure.suggestion}
+				<div className={s.failureReason}>
+					{failure.message || failure.suggestion}
+				</div>
+				{providerReply && http && <div>{http}</div>}
+				{providerReply}
 			</Details>
 		) : failure ? (
 			<ActionCard
@@ -940,7 +968,7 @@ export function Timeline({
 								t('操作：{{name}}', { name: failure.operation }),
 							failure.target && t('目标：{{name}}', { name: failure.target }),
 							failure.step && t('制作步骤：{{name}}', { name: failure.step }),
-							failure.statusCode && 'HTTP ' + failure.statusCode,
+							http,
 						]
 							.filter(Boolean)
 							.join(' · ')}
@@ -960,66 +988,17 @@ export function Timeline({
 						{textRequest && (
 							<div>{t('只补中断的回复，已完成的内容会保留。')}</div>
 						)}
-						{failure.details && (
-							<Details summary={t('恢复详情')} size="compact">
-								{err?.code === 'network_error' && <div>{failure.message}</div>}
-								{failure.details.provider && (
-									<div>
-										{t('供应商：{{name}}', {
-											name: display(failure.details.provider),
-										})}
-									</div>
-								)}
-								{failure.details.model && (
-									<div>
-										{t('模型：{{name}}', {
-											name: display(failure.details.model),
-										})}
-									</div>
-								)}
-								{failure.details.phase && (
-									<div>
-										{t('中断阶段：{{phase}}', {
-											phase:
-												new Map([
-													['first', t('等待首个输出')],
-													['thinking', t('思考')],
-													['text', t('正文')],
-													['tool', t('工具参数')],
-												]).get(failure.details.phase) ?? t('模型请求'),
-										})}
-									</div>
-								)}
-								{failure.details.attempts !== undefined && (
-									<div>
-										{t('请求次数：{{count}}', {
-											count: failure.details.attempts,
-										})}
-									</div>
-								)}
-								{failure.details.elapsedMs !== undefined && (
-									<div>
-										{t('用时：{{seconds}} 秒', {
-											seconds: new Intl.NumberFormat().format(
-												failure.details.elapsedMs / 1000,
-											),
-										})}
-									</div>
-								)}
-								{failure.details.requestId && (
-									<div>
-										{t('安全请求编号：{{id}}', {
-											id: display(failure.details.requestId),
-										})}
-									</div>
-								)}
-								{failure.details.draft && (
-									<>
-										<strong>{t('已保留的未完成草稿')}</strong>
-										<div>{display(failure.details.draft)}</div>
-									</>
-								)}
-							</Details>
+						{providerReply ? (
+							<Details summary={t('图片服务详情')}>{providerReply}</Details>
+						) : (
+							failure.details && (
+								<RecoveryDetails
+									details={failure.details}
+									networkMessage={
+										err?.code === 'network_error' ? failure.message : undefined
+									}
+								/>
+							)
 						)}
 
 						<div className={s.actions}>

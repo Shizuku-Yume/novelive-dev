@@ -1,9 +1,9 @@
 import OpenAI from 'openai'
 import type { MaskedConfig } from '../../config'
 import type { CommandError } from '../../contract'
-import { providerWords } from '../../infra/provider-words'
 import { recoveryTime, retryAfterMs } from '../../infra/retry-after'
 import { NO_CHANNEL } from '../no-channel'
+import { ImagePaused, isImageQueueTimeout, quotaMessage } from './refusal'
 
 export type ImageConfig = Omit<
 	MaskedConfig['models']['image'],
@@ -47,14 +47,21 @@ export function imageError(
 	error: unknown,
 	capability: ImageCapability,
 	signal?: AbortSignal,
+	words?: string,
 ): CommandError {
 	if (signal?.aborted || error instanceof OpenAI.APIUserAbortError)
 		return { code: 'cancelled', message: '图片测试已取消。' }
+	if (error instanceof ImagePaused)
+		return {
+			code: error.pause.reason === 'quota' ? 'insufficient_balance' : 'network',
+			message: error.message,
+		}
 	if (error instanceof OpenAI.APIError) {
+		if (isImageQueueTimeout(error))
+			return { code: 'network', message: '图片服务排队超时，未受理本次绘制。' }
 		const code = error.code ?? ''
 		const detail = `${code} ${error.message}`
 		const recovery = recoveryTime(retryAfterMs(error.headers))
-		const words = providerWords([error.message.replace(/^\d{3}\s*/, '')])
 		const said = words ? `原话：${words}。` : ''
 		if (
 			/content[_ -]?(?:policy|filter)|moderation|SensitiveContentDetected|RiskDetection|safety|sensitive|审核|敏感/i.test(
@@ -66,18 +73,8 @@ export function imageError(
 				message: `${labels[capability]}被内容审核拒绝。`,
 			}
 		// 有的中转站用 403 报余额不足，要先认出来，不能当成没有权限。
-		if (
-			error.status === 402 ||
-			/insufficient[_ -]?(?:balance|quota|funds|credits?)|exceeded your current quota|billing[_ -]?hard[_ -]?limit|余额不足|额度不足/i.test(
-				detail,
-			)
-		)
-			return {
-				code: 'insufficient_balance',
-				message: recovery
-					? `图片额度用完了，约 ${recovery} 恢复。到时重试，或换一个图片模型接着画。`
-					: '图片服务拒绝请求：余额或额度不足，请检查供应方账户。',
-			}
+		const quota = quotaMessage(error)
+		if (quota) return { code: 'insufficient_balance', message: quota.message }
 		if (
 			error.status === 401 ||
 			error.status === 403 ||
@@ -119,7 +116,7 @@ export function imageError(
 			return {
 				code: 'network',
 				message: recovery
-					? `图片模型的额度用完了，供应商要求等到 ${recovery} 再用。换一个图片模型就能接着画。`
+					? `图片服务限流，供应商要求等到 ${recovery} 再用。`
 					: '图片服务限流，未受理本次绘制。',
 			}
 		}

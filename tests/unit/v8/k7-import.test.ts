@@ -62,6 +62,7 @@ import { replaceAssetWithLocalUpload } from '../../../packages/creator/src/domai
 import { resolveInheritedBible } from '../../../packages/creator/src/domain/bible'
 import { initialOutfits } from '../../../packages/creator/src/domain/gates'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
+import { replaceSceneRefs } from '../../../packages/creator/src/domain/publication'
 import {
 	carryEarlierVolumes,
 	earlierDigests,
@@ -81,6 +82,300 @@ const pdf = (name: string) =>
 		new URL('../../fixtures/source/pdf/' + name + '.pdf', import.meta.url),
 	)
 const body = '第一章 雨夜\n\n灯下，雨声渐远。'
+it('图量基线取实际正文；目录相同但篇幅不同、换书及重开后不混用', () =>
+	hostTest(async ({ root, call, create }) => {
+		const sourcePath = join(root, '微光.txt')
+		const inspect = async (text: string) => {
+			await writeFile(sourcePath, text)
+			const result = await call('import.inspect', {
+				sourcePath,
+				encoding: 'utf-8',
+			})
+			if (result.status !== 'ready') throw new Error(result.status)
+			return result
+		}
+		const short = await inspect(body)
+		expect(short.imageCount).toBe(0)
+		expect(short.pictures.min).toBeGreaterThan(0)
+		const long = await inspect(body + '灯下雨声。'.repeat(1200))
+		expect(long.pictures.min).toBeGreaterThan(short.pictures.min)
+		expect(long.pictures.max).toBeGreaterThan(short.pictures.max)
+		const dense = await inspect(body + '“进门。”'.repeat(1200))
+		expect(dense.pictures.max).toBeGreaterThan(long.pictures.max)
+		const plain = await inspect(body + '人静'.repeat(1200))
+		const punctuation = await inspect(body + '人静。'.repeat(1200))
+		expect(punctuation.pictures).toEqual(plain.pictures)
+		const book = await call('import.file', {
+			parseRef: short.parseRef,
+			title: '微光',
+			folder: root,
+		})
+		if (book.status !== 'ready') throw new Error(book.status)
+		const { workId, projectDir } = book
+		const forecast = () => call('crew.pictureForecast', { workId })
+		expect(await forecast()).toMatchObject({
+			...short.pictures,
+			initial: short.pictures,
+			drawn: 0,
+		})
+		const other = await create()
+		const input = {
+			workId,
+			role: 'painter',
+			kind: 'image',
+			model: 'offline',
+			connection: 'local',
+		} as const
+		{
+			using project = await DomainProject.open(projectDir)
+			project.store.recordUsage({ ...input, requestKey: 'lost', pending: true })
+			project.store.recordUsage({
+				...input,
+				requestKey: 'batch',
+				imageCount: short.pictures.max + 1,
+			})
+			project.store.recordUsage({
+				...input,
+				requestKey: 'batch',
+				imageCount: 100,
+			})
+		}
+		expect(await forecast()).toMatchObject({
+			initial: short.pictures,
+			drawn: short.pictures.max + 1,
+			overrun: false,
+		})
+		{
+			using project = await DomainProject.open(projectDir)
+			project.store.recordUsage({ ...input, requestKey: 'more', imageCount: 5 })
+		}
+		const actual = (await call('usage.workSpend', { workId })).totals.imageCount
+		expect(actual).toBe(short.pictures.max + 6)
+		expect(await forecast()).toMatchObject({
+			drawn: actual,
+			initial: short.pictures,
+			overrun: true,
+		})
+		expect(
+			await call('crew.pictureForecast', { workId: other.workId }),
+		).toMatchObject({ drawn: 0, overrun: false })
+	}))
+
+it('图量：多卷只估启动的首作，改变顺序会切换预估', () =>
+	hostTest(async ({ root, call }) => {
+		const short = join(root, '上卷.txt')
+		const long = join(root, '下卷.txt')
+		await writeFile(short, body)
+		await writeFile(long, body + '灯下雨声。'.repeat(1500))
+		const inspect = async (...sourcePaths: string[]) => {
+			const book = await call('import.inspect', {
+				sourcePath: sourcePaths[0],
+				sourcePaths,
+				encoding: 'utf-8',
+			})
+			if (book.status !== 'ready') throw new Error(book.status)
+			return book
+		}
+		const first = await inspect(short, long)
+		const reordered = await inspect(long, short)
+		expect(first.pictures).toEqual((await inspect(short)).pictures)
+		expect(reordered.pictures).toEqual((await inspect(long)).pictures)
+		expect(first.pictures.max).toBeLessThan(reordered.pictures.max)
+		const made = await call('import.file', {
+			parseRef: first.parseRef,
+			title: '上下卷',
+			folder: root,
+		})
+		if (made.status !== 'ready') throw new Error(made.status)
+		expect(
+			(await call('crew.pictureForecast', { workId: made.workId })).initial,
+		).toEqual(first.pictures)
+		expect(
+			(await call('crew.pictureForecast', { workId: made.workIds[1] })).initial,
+		).toEqual(reordered.pictures)
+	}))
+
+it('图量：章节覆写按有效正文和分镜计数，关闭登记章不丢共用图，工作流反向开启也生效', () =>
+	hostTest(async ({ root, call }) => {
+		const sourcePath = join(root, '长短章.txt')
+		await writeFile(sourcePath, body)
+		const short = await call('import.inspect', {
+			sourcePath,
+			encoding: 'utf-8',
+		})
+		if (short.status !== 'ready') throw new Error(short.status)
+		await writeFile(
+			sourcePath,
+			body + '\n\n第二章 归去\n\n' + '雨停了。'.repeat(2000),
+		)
+		const made = await call('import.file', {
+			sourcePath,
+			encoding: 'utf-8',
+			title: '长短章',
+			folder: root,
+		})
+		if (made.status !== 'ready') throw new Error(made.status)
+		const { workId, projectDir } = made
+		const [a, b] = (await call('crew.chapters', { workId })).rows
+		const forecast = () => call('crew.pictureForecast', { workId })
+		const paint = (enabled: boolean, chapterId?: string) =>
+			call('workflow.update', {
+				workId,
+				scopeKind: chapterId ? 'chapter' : 'work',
+				scopeId: chapterId ?? workId,
+				steps: [
+					{ stepId: 'chapter_paint', role: 'painter', gate: 'auto', enabled },
+				],
+			})
+		const before = await forecast()
+		await paint(false, b.chapterId)
+		expect(await forecast()).toMatchObject({
+			...short.pictures,
+			initial: before.initial,
+		})
+		await paint(false)
+		const setup = await forecast()
+		expect(setup.max).toBeLessThan(short.pictures.max)
+		await paint(true, a.chapterId)
+		expect(await forecast()).toMatchObject(short.pictures)
+		using project = await DomainProject.open(projectDir)
+		for (const id of ['shared', 'other'])
+			project.store.upsertAsset({
+				workId,
+				assetId: id,
+				kind: 'location',
+				scopeLevel: 'work',
+				scopeId: workId,
+				filePath: `assets/${id}.webp`,
+				metadata: { chapterId: b.chapterId, planned: true },
+			})
+		for (const chapter of [a, b]) {
+			const ids = chapter === a ? ['shared'] : ['shared', 'other']
+			replaceSceneRefs(
+				project.database,
+				chapter,
+				chapter.revision,
+				'scene',
+				ids.map((assetId) => ({
+					sceneId: 'scene',
+					assetId,
+					usage: 'bg',
+					required: true,
+				})),
+			)
+		}
+		expect(await forecast()).toMatchObject({
+			min: setup.min + 1,
+			initial: before.initial,
+		})
+		await paint(true, b.chapterId)
+		expect(await forecast()).toMatchObject({ min: setup.min + 2 })
+		await paint(false, b.chapterId)
+		await paint(false, a.chapterId)
+		expect(await forecast()).toEqual(setup)
+	}))
+
+it('图量：仅定调的预设不计章节绘制，切回全自动保留初估', () =>
+	hostTest(async ({ root, call, create }) => {
+		const seed = await create()
+		const { presets } = await call('workflow.presets.list', {})
+		const name = '只定调'
+		await call('workflow.presets.save', {
+			workId: seed.workId,
+			name,
+			steps: presets[0].steps.map((s) =>
+				s.stepId === 'chapter_paint' ? { ...s, enabled: false } : s,
+			),
+		})
+		const sourcePath = join(root, '河边.txt')
+		await writeFile(sourcePath, body + '河边的风。'.repeat(1000))
+		const parsed = await call('import.inspect', {
+			sourcePath,
+			encoding: 'utf-8',
+		})
+		if (parsed.status !== 'ready') throw new Error(parsed.status)
+		const imported = await call('import.file', {
+			parseRef: parsed.parseRef,
+			title: '河边',
+			folder: root,
+			creation: { workflowPreset: name },
+		})
+		if (imported.status !== 'ready') throw new Error(imported.status)
+		const { workId } = imported
+		const initial = await call('crew.pictureForecast', { workId })
+		expect(initial.max).toBeLessThan(parsed.pictures.min)
+		expect(initial.min).toBeGreaterThan(0)
+		await call('workflow.applyPreset', { workId, preset: 'full_auto' })
+		expect(await call('crew.pictureForecast', { workId })).toMatchObject({
+			...parsed.pictures,
+			initial: initial.initial,
+		})
+	}))
+
+it('图量按分镜的新素材和造型调整，跨场复用、现成图片不增加已画', () =>
+	hostTest(async ({ create, call }) => {
+		const { projectDir, workId } = await create()
+		using project = await DomainProject.open(projectDir)
+		const forecast = () => call('crew.pictureForecast', { workId })
+		const first = (await call('crew.chapters', { workId })).rows[0]
+		const ref = { workId, volumeId: first.volumeId, chapterId: first.chapterId }
+		await replaceAssetWithLocalUpload(project, {
+			...ref,
+			assetId: 'main_visual',
+			kind: 'style',
+			imageData: await picture('#345678'),
+			targetRevision: 0,
+		})
+		const scene = (sceneId: string, assetId: string) =>
+			replaceSceneRefs(project.database, ref, first.revision, sceneId, [
+				{ sceneId, assetId, usage: 'bg', required: true },
+			])
+		scene('gate', 'garden')
+		const before = await forecast()
+		scene('return', 'garden')
+		expect(await forecast()).toEqual(before)
+		scene('bridge', 'river')
+		const added = await forecast()
+		expect(added.min).toBe(before.min + 1)
+		project.store.upsertAsset({
+			workId,
+			assetId: 'river',
+			kind: 'location',
+			scopeLevel: 'work',
+			scopeId: workId,
+			filePath: 'assets/river.webp',
+			status: 'drawn',
+			currentContent: { contentId: 'a'.repeat(64), path: 'assets/river.webp' },
+		})
+		expect(await forecast()).toEqual(before)
+		await project.write(
+			projectFiles.character(
+				{ level: 'work', workId, volumeId: first.volumeId },
+				'rin',
+			),
+			{
+				formatVersion,
+				entries: [
+					{
+						id: 'rin',
+						name: '小凛',
+						aliases: [],
+						status: 'confirmed',
+						major: true,
+						costumes: [
+							{ id: 'coat', description: '风衣' },
+							{ id: 'dress', description: '白裙' },
+						],
+					},
+				],
+			},
+		)
+		expect(await forecast()).toMatchObject({
+			drawn: 0,
+			min: before.min + 2,
+			initial: before.initial,
+		})
+	}))
 async function epub() {
 	return syntheticDocx({
 		'META-INF/container.xml':

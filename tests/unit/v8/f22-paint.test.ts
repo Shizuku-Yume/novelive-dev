@@ -2,7 +2,10 @@ import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import sharp from 'sharp'
 import { assert, expect, it, vi } from 'vitest'
-import { persistUiCard } from '../../../packages/creator/src/agent-runtime'
+import {
+	persistAgentMessage,
+	persistUiCard,
+} from '../../../packages/creator/src/agent-runtime'
 import { createCrewToolContextFactory } from '../../../packages/creator/src/app/host/crew-bridge'
 import { createConfigStore } from '../../../packages/creator/src/config'
 import {
@@ -931,6 +934,76 @@ it('手动画图断线只允许创作者核对原请求，不派整部作品，�
 								mood: '安静',
 							})
 						: textSse('已核对结果。'),
+			}
+		},
+	)
+})
+
+it('F22：同章画师中断后只收到新简报，误报旧编号也只为新图付费', async () => {
+	const old = 'cg-black-wind'
+	const target = 'cg-prisoners'
+	let images: string[]
+	await replayScenario(
+		async (h, p) => {
+			await upload(h, old, 'black')
+			pending(p, target)
+			await scene(p, `@cg ${target}\n: 三名俘虏。 #aaaa`)
+			await plan(h, p)
+			const { sessionId } = p.store.createSession({
+				workId,
+				role: 'painter',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+				title: '本章插画',
+				origin: 'pipeline',
+			})
+			await persistAgentMessage(p, sessionId, {
+				role: 'user',
+				content: `请绘制 ${old}：黑风中撑伞持剑。`,
+				timestamp: Date.now(),
+			})
+			await h.call('crew.start', { workId })
+			await h.idle()
+			const sent = h.requests.find(
+				(raw) => raw.includes(target) && raw.includes('art_paint'),
+			)
+			assert(sent)
+			expect(sent).not.toContain('撑伞持剑')
+			const history = JSON.stringify(p.store.listSessionEntries(sessionId))
+			expect(history).toContain('撑伞持剑')
+			expect(history).toContain(target)
+			expect(images).toHaveLength(1)
+			expect(images[0]).toContain('三名俘虏')
+			expect(images[0]).not.toContain('撑伞持剑')
+			expect(
+				p.database
+					.prepare(
+						'SELECT target_id FROM model_request WHERE target_id IN (?, ?)',
+					)
+					.all(old, target),
+			).toEqual([{ target_id: target }])
+		},
+		(p, _, mode) => {
+			const transport = artTransport(p, mode, () => 'draw')
+			images = transport.requests
+			return {
+				...transport,
+				offlineTurn: (n, raw) =>
+					raw.includes(target) && raw.includes('art_paint')
+						? kernelSseTurn(
+								'分别绘制。',
+								[old, 'prisoners'].map((assetId) => ({
+									name: 'art_paint',
+									args: {
+										assetId,
+										kind: 'cg',
+										subject: assetId === old ? '撑伞持剑' : '三名俘虏',
+										pose: '站立',
+										mood: '肃穆',
+									},
+								})),
+							)
+						: assistant(n, raw),
 			}
 		},
 	)

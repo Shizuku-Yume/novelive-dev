@@ -33,6 +33,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Changed
 
+- Before you start, you can see roughly how many images the book may need. The studio shows how many have been drawn and updates the estimate as scenes take shape. If production runs well over the initial estimate, it lets you know once without stopping.
+- Books using the same image model and account share up to four simultaneous requests. If the provider’s queue fills up, Novelive sends fewer at a time.
+- You can expand a failed drawing’s details to see the provider’s error code, type and message, even after reopening the book.
 - Sample previews show when the writer is preparing notes or writing. The first ordinary line appears at once. If a provider can’t list its models, you can still enter a model ID and return to the same passage.
 - When setting up your first sample, enter the endpoint, API key and text model ID together. Save to return to the selected passage, or leave the ID blank to fetch the provider’s list.
 - When a provider lists its models, settings flag unlisted IDs and suggest a correction for a unique spelling match. Custom IDs still work.
@@ -73,7 +76,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Error messages now say what went wrong, including the provider's own words, instead of asking you to "check the delivery status".
 - If the visuals of one chapter fail, the other chapters still get made. Retrying only redoes that chapter.
 - The studio now says when a chapter is using stand-in images, and **Retry all** redraws them and updates the published chapter.
-- When an image provider runs out of quota, the message says so and shows when it comes back, instead of blaming access permissions. Scripts and staging for later chapters keep going in the meantime.
+- Fixed an issue where queued images kept retrying after the provider ran out of quota. Drawing pauses for that model and account, but writing and staging can continue. If the provider gives a reset time, you’ll see it with the reason for the pause.
 - Changing a model no longer throws away reviews and staging that are already finished.
 - Good expression images are no longer rejected and redrawn because of a slightly different outline or trousers cut out with the background. Missing parts are filled in from the base portrait.
 - Stopping production while images were being reviewed marked them as rejected, so they would be drawn again. They now stay in place and are reviewed when you continue.
@@ -105,6 +108,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 改进
 
+- 开始制作前可以看到预计出图范围。制作台显示已画张数，并随分镜更新预计总量。明显超出最初预估时，制作台只提醒一次，不中断制作。
+- 多本作品共用同一账号和图片模型时，最多同时画四张图。服务商队列拥堵时会减少同时绘制的张数。
+- 图片绘制失败后，可以展开详情查看服务商返回的错误代码、类型和原文。重新打开作品后仍可查看。
 - 样片会显示编剧正在备料还是写稿，普通首句初次播放时直接显示。取不到模型列表时，可手动填入模型名并回到原选段。
 - 首次看样片时，在同一处填好接口地址、密钥和文字模型 ID，保存后就回到原选段。也可以留空模型 ID，先获取列表。
 - 取到供应商的模型列表后，设置会提示未列出的模型名。只有一个近似拼写时可直接改用，仍能保存自定义名称。
@@ -145,7 +151,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 报错会写明到底出了什么事，并附上供应商的原话，不再让你去「核对交付状态」。
 - 一章的画面出错时，其他章照常制作；重试只补这一章。
 - 有图没画成、先用别的图顶着时，制作台会写明是哪几章；点「全部重试」会重画，并换进已发布的章节。
-- 图片额度用完时，会写明是额度问题和大约几点恢复，不再误报成「没有调用权限」；等额度的时候，后面几章的剧本和分镜照常制作。
+- 修复图片额度用完后，排队的图片仍在反复重试的问题。同一账号和模型会暂停出图，编剧和分镜仍可继续。服务商提供了恢复时间时，界面会随暂停原因一并显示。
 - 更换模型后，已经审完的稿和排好的分镜不再作废重做。
 - 修复画得好好的表情图因为轮廓略有出入、或裤子连背景一起被抠掉而被退回重画的问题。缺的部分会用基准立绘补上。
 - 修复验收图片时停止制作，画好的图被记成「驳回」而要重画的问题。现在这些图会保留，继续制作时接着验收。

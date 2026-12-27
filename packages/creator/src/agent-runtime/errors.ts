@@ -1,5 +1,6 @@
 import { getOverflowPatterns, type Usage } from '@earendil-works/pi-ai'
 import type { StructuredRuntimeErrorDto } from '../contract/refs'
+import { providerDiagnostics } from '../infra/provider-diagnostics'
 import { providerMessage, providerWords } from '../infra/provider-words'
 import { NO_CHANNEL } from '../models'
 
@@ -19,6 +20,37 @@ export class AgentRuntimeError extends Error {
 		this.name = 'AgentRuntimeError'
 		this.code = structured.code
 		this.structured = structured
+	}
+}
+
+export type ImageFailureInfo = Pick<
+	StructuredRuntimeErrorDto,
+	'statusCode' | 'diagnostic'
+>
+
+/** 工具结果也会写入会话。只在这里挑出服务实际返回的字段，不复制整个 details。 */
+export function imageFailureInfo({
+	details,
+	statusCode,
+}: Pick<StructuredRuntimeError, 'details' | 'statusCode'>):
+	| ImageFailureInfo
+	| undefined {
+	const diagnostic =
+		details &&
+		providerDiagnostics({
+			providerCode: details.providerCode,
+			providerType: details.providerType,
+			providerMessage: details.providerMessage,
+		})
+	const hasReply =
+		diagnostic &&
+		(diagnostic.providerCode ||
+			diagnostic.providerType ||
+			diagnostic.providerMessage)
+	if (!hasReply && !statusCode) return
+	return {
+		...(statusCode ? { statusCode } : {}),
+		...(hasReply ? { diagnostic } : {}),
 	}
 }
 

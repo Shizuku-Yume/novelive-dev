@@ -372,6 +372,59 @@ it('真实编剧只收选段，取消不留稿；重开、采用、替换、撤�
 			),
 	))
 
+it('图量：丢弃配图样片仍计实际返回，不能抵扣未开始的正式定调', () =>
+	recorded(
+		async ({ call }) => {
+			await call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: [
+					{
+						stepId: 'chapter_paint',
+						role: 'painter',
+						gate: 'auto',
+						enabled: false,
+					},
+				],
+			})
+			const initial = await call('crew.pictureForecast', { workId })
+			expect(initial.min).toBeGreaterThan(0)
+			const { revision } = await call('sample.open', { workId })
+			const { sampleId } = await call('sample.run', {
+				workId,
+				chapterId,
+				revision,
+				sourceIds: ['p0001'],
+			})
+			const id = { workId, chapterId, sampleId }
+			const { art } = await call('sample.planArt', id)
+			assert(art)
+			await call('sample.drawArt', {
+				...id,
+				revision: art.revision,
+				assetIds: [art.targets[0].assetId],
+				imageRequests: 1,
+			})
+			await call('sample.discard', id)
+			expect(await call('crew.pictureForecast', { workId })).toMatchObject({
+				drawn: 1,
+				min: initial.min + 1,
+				max: initial.max + 1,
+				initial: initial.initial,
+			})
+		},
+		async (request) =>
+			request.path.includes('/images/')
+				? Response.json({
+						data: [{ b64_json: (await picture('#9988cc')).toString('base64') }],
+					})
+				: textSse(
+						JSON.stringify(request.body.messages[0]).includes('Writer notes')
+							? '笔记 p0001：雨。'
+							: 'scene 庭院\nsource p0001\n\n: 雨声。 #aaaa',
+					),
+	))
+
 it('单图确认不发文字请求，孤立候选可回看；采用后正式登记同一内容并交给导演，制作不再出图', () =>
 	recorded(
 		async ({ call, project, requests, events, mode }) => {
@@ -451,7 +504,7 @@ it('单图确认不发文字请求，孤立候选可回看；采用后正式登�
 			const chapter = project.store.getChapter(workId, chapterId)
 			assert(chapter)
 			expect(
-				collectPendingChapterAssets(project, workId, chapter, true),
+				await collectPendingChapterAssets(project, workId, chapter, true),
 			).toEqual([])
 			expect(
 				(await call('sample.open', { workId })).latest?.art?.targets[0],

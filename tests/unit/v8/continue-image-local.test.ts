@@ -114,11 +114,23 @@ it('原样重试后已有可续下载的结果，旧占位不能盖住本次诊�
 	await replayScenario(
 		async (h, p) => {
 			pending(p, assetId)
-			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			pending(p, 'cg-tree')
+			await scene(
+				p,
+				'@cg cg-bridge\n: 雨落。 #aaaa\n@cg cg-tree\n: 风停。 #bbbb',
+			)
 			await plan(h, p)
 			await start(h)
 			const first = await failure(h, assetId)
 			expect(first.item.issueKind).toBe('placeholder')
+			expect(p.store.getAsset(workId, 'cg-tree')?.status).toBe('drawn')
+			const chain = await h.call('workflow.chapter.chain', {
+				workId,
+				chapterId,
+			})
+			expect(
+				chain.steps.find((step) => step.stepId === 'chapter_paint'),
+			).toMatchObject({ status: 'failed', issueKind: 'placeholder' })
 			const retry = await h.call('workflow.asset.retry', {
 				...first.binding,
 				mode: 'same',
@@ -147,12 +159,15 @@ it('原样重试后已有可续下载的结果，旧占位不能盖住本次诊�
 				steps.find((step) => step.stepId === 'chapter_paint')?.issueKind,
 			).toBeUndefined()
 		},
-		() => {
+		(p, _b, mode) => {
 			let first = true
+			const tree = artTransport(p, mode, () => 'draw')
 			return {
 				offlineTurn: assistant,
 				imageEngine: {
 					async renderImage(req) {
+						if (req.prompt.includes('cg-tree'))
+							return tree.imageEngine.renderImage(req)
 						if (first) {
 							first = false
 							req.onRefusal?.()
@@ -387,59 +402,65 @@ it('original-image retry sends a pending candidate back to inspection without a 
 	)
 })
 
-it('W4: resuming a stopped batch works from its saved bytes, without another generation', async () => {
-	let checkpoint = Promise.withResolvers<void>()
-	let sends = 0
-	let resumes = 0
-	await replayScenario(
-		async (h, p) => {
-			const assetId = 'cg-bridge'
-			pending(p, assetId)
-			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
-			await plan(h, p)
-			await h.call('crew.start', { workId })
-			await checkpoint.promise
-			await h.call('crew.stop', { workId })
-			await h.restart()
-			await h.call('crew.resume', { workId })
-			await h.idle()
-			expect(sends).toBe(1)
-			expect(resumes).toBe(1)
-			expect(listAssetCandidates(p, workId, assetId)).toMatchObject([
-				{ state: 'adopted' },
-			])
-		},
-		(p, _, mode) => {
-			checkpoint = Promise.withResolvers<void>()
-			sends = 0
-			resumes = 0
-			const transport = artTransport(p, mode, () => 'draw')
-			return {
-				offlineTurn: assistant,
-				imageEngine: {
-					async renderImage(req) {
-						sends++
-						const result = await transport.imageEngine.renderImage(req)
-						await req.checkpoint?.({ bytes: result.bytes })
-						checkpoint.resolve()
-						if (sends === 1)
-							await new Promise<void>((resolve) =>
-								req.signal?.addEventListener('abort', () => resolve(), {
-									once: true,
-								}),
-							)
-						return result
+it.each([false, true])(
+	'W4: resuming a stopped batch works from its saved bytes, without another generation (channel paused: %s)',
+	async (paused) => {
+		let checkpoint = Promise.withResolvers<void>()
+		let sends = 0
+		let resumes = 0
+		await replayScenario(
+			async (h, p) => {
+				const assetId = 'cg-bridge'
+				pending(p, assetId)
+				await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+				await plan(h, p)
+				await h.call('crew.start', { workId })
+				await checkpoint.promise
+				await h.call('crew.stop', { workId })
+				await h.restart()
+				await h.call('crew.resume', { workId })
+				await h.idle()
+				expect(sends).toBe(1)
+				expect(resumes).toBe(1)
+				expect(listAssetCandidates(p, workId, assetId)).toMatchObject([
+					{ state: 'adopted' },
+				])
+			},
+			(p, _, mode) => {
+				checkpoint = Promise.withResolvers<void>()
+				sends = 0
+				resumes = 0
+				const transport = artTransport(p, mode, () => 'draw')
+				return {
+					offlineTurn: assistant,
+					// 接续前另一部作品触发了同一通道的额度暂停，已保存的结果仍能交付。
+					readImagePause: async () =>
+						paused && sends ? '图片额度已用完。' : undefined,
+					imageEngine: {
+						async renderImage(req) {
+							sends++
+							const result = await transport.imageEngine.renderImage(req)
+							await req.checkpoint?.({ bytes: result.bytes })
+							checkpoint.resolve()
+							if (sends === 1)
+								await new Promise<void>((resolve) =>
+									req.signal?.addEventListener('abort', () => resolve(), {
+										once: true,
+									}),
+								)
+							return result
+						},
+						async resumeImage(req) {
+							resumes++
+							assert('bytes' in req.resumeImage)
+							return { bytes: req.resumeImage.bytes }
+						},
 					},
-					async resumeImage(req) {
-						resumes++
-						assert('bytes' in req.resumeImage)
-						return { bytes: req.resumeImage.bytes }
-					},
-				},
-			}
-		},
-	)
-})
+				}
+			},
+		)
+	},
+)
 
 it('a manual redraw does not consume another session or revision’s checkpoint for the same asset', async () => {
 	const assetId = 'cg-bridge'

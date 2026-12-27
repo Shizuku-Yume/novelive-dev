@@ -128,6 +128,7 @@ export type DirectRoleChatResult =
 	  }
 
 export interface CrewWorkflowSchedulerOptions {
+	readImagePause?: () => Promise<string | undefined>
 	readWriterCatalog?: () => Promise<
 		import('../../../contract/writer').WriterCatalog
 	>
@@ -265,6 +266,7 @@ export interface StepExecutionResult {
 }
 
 export interface StepExecutionContext {
+	initialImagePause?: string
 	executionId?: string
 	productionTaskId?: string
 	appliedReview?: AppliedReview

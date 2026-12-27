@@ -5,17 +5,25 @@ const longestWait = 5 * 60_000
 export function retryAfterMs(headers: Headers | undefined) {
 	const value = headers?.get('retry-after')
 	if (!value) return 0
-	const seconds = Number(value)
-	const delay = Number.isFinite(seconds)
-		? seconds * 1000
-		: Date.parse(value) - Date.now()
-	return Number.isFinite(delay) ? Math.max(0, delay) : 0
+	const now = Date.now()
+	const delay = /^\d+(?:\.\d+)?$/.test(value)
+		? Number(value) * 1000
+		: value.includes(':')
+			? Date.parse(value) - now
+			: 0
+	return delay > 0 && Number.isFinite(new Date(now + delay).getTime())
+		? delay
+		: 0
 }
 
 /** 等得太久时给出恢复时间；值得等一等时没有。 */
 export function recoveryTime(delay: number) {
 	if (delay <= longestWait) return undefined
-	const at = new Date(Date.now() + delay)
+	return formatRecoveryTime(Date.now() + delay)
+}
+
+export function formatRecoveryTime(timestamp: number) {
+	const at = new Date(timestamp)
 	return at.toLocaleString('zh-CN', {
 		...(at.toDateString() === new Date().toDateString()
 			? {}

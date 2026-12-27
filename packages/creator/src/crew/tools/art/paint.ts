@@ -2,13 +2,12 @@ import {
 	AgentRuntimeError,
 	type CrewTool,
 	defineCrewTool,
+	imageFailureInfo,
 	sanitizeCardText,
 	sanitizeUserFacingError,
-	type UiCard,
 } from '../../../agent-runtime'
 import type { ContentRef } from '../../../contract/refs'
 import {
-	assetCandidateDisplayLabel,
 	contentRefForBytes,
 	currentAttempt,
 	type FrozenInput,
@@ -60,6 +59,7 @@ import {
 	resolveLocationBaseAssetId,
 	workScope,
 } from './helpers'
+import { paintPresenter } from './paint-card'
 import { paintDelivery, savePaintInput } from './paint-delivery'
 import {
 	readFrozenBytes,
@@ -79,6 +79,7 @@ import { preparePaintCandidates } from './technical-check'
 import type {
 	ArtImageRenderRequest,
 	ArtImageRenderResult,
+	ArtPaintDetails,
 	ArtPaintReference,
 	ArtToolsContext,
 	PlannedAssetInputItem,
@@ -88,41 +89,24 @@ import { usageNote } from './usage-note'
 const DEFAULT_PORTRAIT_DIMENSIONS = { width: 1024, height: 1536 } as const
 const DEFAULT_LANDSCAPE_DIMENSIONS = { width: 1920, height: 1080 } as const
 
-interface ArtPaintDetails {
-	assetId: string
-	assetLabel?: string
-	versionId?: string
-	candidateIds?: string[]
-	width?: number
-	height?: number
-	checkPassed: boolean
-	desensitizationRequired?: boolean
-	unsupported?: boolean
-	requestUncertain?: boolean
-	retryExhausted?: boolean
-	invalidImage?: boolean
-	localDeliveryPending?: boolean
-	issue?: string
-	droppedReferences?: string[]
-	referenceCount: number
-	/** 正在用这张图的章节；采用新图后一起换。 */
-	usedIn?: string[]
-	errorMessage?: string
-}
-
 export function createArtPaintTool(ctx: ArtToolsContext) {
 	let vision = false
 	function normalize<T extends { assetId: string; kind: string }>(params: T) {
-		if (ctx.paintAssetId)
-			return params.assetId === ctx.paintAssetId
-				? params
-				: {
-						...params,
-						assetId: ctx.paintAssetId,
-						characterId: undefined,
-						outfitId: undefined,
-						locationId: undefined,
-					}
+		if (ctx.paintAssetId) {
+			// 已登记的另一张图不是当前任务的简写，保留原编号交给执行入口拒绝。
+			if (
+				params.assetId === ctx.paintAssetId ||
+				ctx.project.store.getAsset(ctx.workId, params.assetId)
+			)
+				return params
+			return {
+				...params,
+				assetId: ctx.paintAssetId,
+				characterId: undefined,
+				outfitId: undefined,
+				locationId: undefined,
+			}
+		}
 		if (params.kind === 'main-visual')
 			return {
 				...params,
@@ -152,9 +136,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 			return args
 		return normalize({ ...args, assetId: args.assetId, kind: args.kind })
 	}
+	const label = '绘制美术候选图'
 	const artPaint = defineCrewTool<typeof artPaintSchema, ArtPaintDetails>({
 		name: 'art_paint',
-		label: '绘制美术候选图',
+		label,
 		description:
 			'画一张候选图，不覆盖正在使用的图。工具自动完成参考图组装、设定色锁拼装、调用生图引擎、技术合规校验并写入候选版本。',
 		parameters: artPaintSchema,
@@ -178,6 +163,11 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 
 			params = normalize(params)
 			const { assetId } = params
+			if (ctx.paintAssetId && assetId !== ctx.paintAssetId)
+				return artError<ArtPaintDetails>(
+					`本次只绘制「${ctx.paintAssetId}」，不要提交其他画面的绘制要求。`,
+					{ assetId, checkPassed: false, referenceCount: 0 },
+				)
 			const pool = ctx.manualImagePool
 			const waiting =
 				turn && signal ? AbortSignal.any([turn, signal]) : (turn ?? signal)
@@ -1097,9 +1087,16 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							activeRequest.interrupt('创作者补充了要求，未发送绘图请求。')
 							throw error
 						}
+						const imageFailure =
+							error instanceof AgentRuntimeError
+								? imageFailureInfo(error.structured)
+								: undefined
 						const diagnostic =
 							error instanceof AgentRuntimeError
-								? sanitizeUserFacingError(error, '图片请求未交付。')
+								? sanitizeUserFacingError(
+										error.structured.message.split('原话：', 1)[0],
+										'图片请求未交付。',
+									)
 								: undefined
 						activeRequest.interrupt(
 							diagnostic ? `绘图：${diagnostic}` : '图片请求未交付。',
@@ -1121,6 +1118,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								checkPassed: false,
 								localDeliveryPending: true,
 								errorMessage: message,
+								imageFailure,
 								referenceCount: assembledRefs.length,
 							})
 						}
@@ -1136,15 +1134,30 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 									checkPassed: false,
 									requestUncertain: true,
 									errorMessage: diagnostic,
+									imageFailure,
 									referenceCount: assembledRefs.length,
 								},
 							)
 						}
 						const errMsg = diagnostic ?? '调用生图模型失败。'
+						const pause =
+							error instanceof AgentRuntimeError
+								? error.structured.details
+								: undefined
 						return artError<ArtPaintDetails>(errMsg, {
 							assetId: params.assetId,
 							checkPassed: false,
 							issue: errMsg,
+							imageFailure,
+							...(pause?.imagePause === 'quota' ||
+							pause?.imagePause === 'rate_limit'
+								? {
+										imagePause: pause.imagePause,
+										...(typeof pause.retryAt === 'number'
+											? { retryAt: pause.retryAt }
+											: {}),
+									}
+								: {}),
 							errorMessage: diagnostic,
 							invalidImage:
 								error instanceof AgentRuntimeError &&
@@ -1171,6 +1184,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 								checkPassed: false,
 								desensitizationRequired: true,
 								issue: cause,
+								imageFailure: rendered.refusalInfo,
 								referenceCount: assembledRefs.length,
 								errorMessage: `${cause}换个含蓄的画法可以再试。`,
 							},
@@ -1401,94 +1415,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				}
 			}
 		},
-		present(args, result, context): UiCard {
-			const assetId =
-				result?.details?.assetId ?? ctx.paintAssetId ?? args.assetId
-			if (context.status === 'error' || result?.isError) {
-				const details = result?.details
-				return {
-					kind: 'asset_preview',
-					status: details?.desensitizationRequired ? 'warning' : 'error',
-					title: details?.desensitizationRequired
-						? '内容审核没有通过'
-						: details?.requestUncertain
-							? '未收到绘图结果'
-							: details?.localDeliveryPending
-								? '绘图结果待处理'
-								: '资产绘制未通过',
-					summary: sanitizeCardText(
-						details?.errorMessage ?? '出图或技术校验未能完成。',
-					),
-					assetIds: [assetId],
-					...(details?.versionId ? { candidateIds: [details.versionId] } : {}),
-					fields: [
-						{
-							label: '资产',
-							value: workAssetLabel(ctx.project, ctx.workId, assetId),
-						},
-						...(details?.unsupported
-							? [{ label: '模型能力', value: '当前模型不支持透明底通道' }]
-							: []),
-					],
-				}
-			}
-
-			if (!result?.details) {
-				return {
-					kind: 'asset_preview',
-					status: 'running',
-					title: '正在绘制美术资产',
-					summary: `正在组装参考图并绘制「${workAssetLabel(ctx.project, ctx.workId, assetId)}」…`,
-					assetIds: [assetId],
-				}
-			}
-
-			const { details } = result
-			const ids =
-				details.candidateIds ?? (details.versionId ? [details.versionId] : [])
-			const count = ids.length > 1 ? `${ids.length} 张` : '一张'
-			return {
-				kind: 'asset_preview',
-				status: 'success',
-				title: `画好${count}候选`,
-				summary: `资产「${details.assetLabel ?? workAssetLabel(ctx.project, ctx.workId, details.assetId)}」新画了${count}。${details.usedIn?.length ? `采用后会一起换掉${details.usedIn.join('、')}里的这张图。` : ''}`,
-				assetIds: [details.assetId],
-				candidateIds: ids,
-				fields: [
-					{
-						label: '资产',
-						value:
-							details.assetLabel ??
-							workAssetLabel(ctx.project, ctx.workId, details.assetId),
-					},
-					{
-						label: '画布尺寸',
-						value:
-							details.width && details.height
-								? `${details.width} × ${details.height}`
-								: '默认尺寸',
-					},
-					{ label: '技术校验', value: '通过' },
-					{
-						label: '候选版本',
-						value: assetCandidateDisplayLabel(
-							ctx.project,
-							ctx.workId,
-							details.assetId,
-							details.versionId,
-						),
-					},
-					...(details.droppedReferences?.length
-						? [
-								{
-									label: '省略的参考图',
-									value: details.droppedReferences.join('、'),
-								},
-							]
-						: []),
-				],
-			}
-		},
+		present: paintPresenter(ctx, label),
 	})
 	return { ...artPaint, prepareArguments }
 }

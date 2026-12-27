@@ -11,6 +11,7 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { entityId, workId } from '@novelive/format/model'
+import { pictureRangeSchema } from './import'
 import { crewRoleSchema, nonEmptyId } from './refs'
 export const totalsSchema = obj({
 	total: int(),
@@ -83,6 +84,16 @@ const row = obj({
 	thumbnail: opt(obj({ assetId: nonEmptyId, cachePath: nonEmptyId })),
 })
 export const boardCommands = {
+	'crew.pictureForecast': {
+		input: obj({ workId }),
+		output: obj({
+			drawn: int({ minimum: 0 }),
+			initial: pictureRangeSchema,
+			min: int({ minimum: 0 }),
+			max: int({ minimum: 0 }),
+			overrun: bool(),
+		}),
+	},
 	'crew.chapters': {
 		input: obj({
 			workId,

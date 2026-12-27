@@ -145,7 +145,12 @@ it.each([true, false])('姿势退回后照原图重画，复审通过：%s', (ap
 		).toBe(true)
 		const record = project.store.getChapter(workId, chapterId)
 		assert(record)
-		const tasks = collectPendingChapterAssets(project, workId, record, false)
+		const tasks = await collectPendingChapterAssets(
+			project,
+			workId,
+			record,
+			false,
+		)
 		expect(tasks.map((task) => task.assetId)).toEqual([raised])
 		const size = { width: 100, height: 150 }
 		const bytes = await sharp({
@@ -404,7 +409,7 @@ it('别章待绘的常态立绘须在本章实际安排，不能只靠一张已�
 			JSON.stringify(linked.content),
 		).toEqual(['rin/dress/raised'])
 		expect(
-			collectPendingChapterAssets(project, workId, record, false).map(
+			(await collectPendingChapterAssets(project, workId, record, false)).map(
 				(a) => a.assetId,
 			),
 		).toContain('rin/dress/neutral')

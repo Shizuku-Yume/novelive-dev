@@ -136,6 +136,15 @@ export function indexInterruptions(
 			id,
 		)
 	}
+	// 核对后已批准重画的旧请求仍保留凭据，但其「结果未知」卡已不能操作，也不能挡住新版。
+	db.prepare(`UPDATE crew_item SET status='resolved'
+		WHERE work_id=? AND source_kind='asset_failure' AND status='open'
+		AND EXISTS (SELECT 1 FROM asset_attempt a
+			JOIN model_request r ON r.request_key=a.request_key
+			WHERE a.work_id=crew_item.work_id AND a.attempt_id=crew_item.failed_attempt_id
+			AND a.status='unknown'
+			AND r.state='unknown' AND r.retry_approved_at IS NOT NULL
+			AND r.result_ref IS NOT 'local-image-delivery')`).run(workId)
 	const pending = pendingRequests(project, workId, (id) =>
 		workAssetLabel(project, workId, id),
 	)

@@ -146,6 +146,11 @@
 	inline-size: var(--tile-strip-h);
 }
 
+.pictures {
+	display: inline-flex;
+	align-items: center;
+	min-width: 0;
+}
 .preparation {
 	margin: 0;
 	font-size: var(--text-13);

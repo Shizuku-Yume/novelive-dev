@@ -181,7 +181,7 @@ test('W1 四语 · 真生图失败与缺模型卡，不泄漏内部原因对象'
 		async (page, { workId, secondWorkId }) => {
 			page.setDefaultTimeout(12000)
 			const audit = renderAudit(page, test.info())
-			const failed = await publishV8Chapter(page, workId)
+			const failed = await publishV8Chapter(page, workId, { failCG: true })
 			const open = () =>
 				callCreator(page, 'crew.items', { workId, status: 'open' })
 			expect((await open()).items).toContainEqual(

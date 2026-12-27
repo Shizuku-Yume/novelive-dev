@@ -287,9 +287,15 @@ export async function executeImage(
 						paintOutcome.errorMessage ?? '图片服务未接受这张图。'
 					break
 				}
-				if (paintOutcome.requestUncertain || paintOutcome.retryExhausted) {
+				if (
+					paintOutcome.requestUncertain ||
+					paintOutcome.retryExhausted ||
+					paintOutcome.imagePause
+				) {
 					const settled =
-						!paintOutcome.requestUncertain && (await useBestDrawing(attempt))
+						!paintOutcome.requestUncertain &&
+						!paintOutcome.imagePause &&
+						(await useBestDrawing(attempt))
 					if (settled) return settled
 					return {
 						assetId: task.assetId,
@@ -299,6 +305,7 @@ export async function executeImage(
 						attempts: attempt,
 						baseAssetId: task.baseAssetId,
 						lastFeedback: paintOutcome.errorMessage,
+						imagePause: paintOutcome.imagePause,
 						painterSessionId: painterSession.sessionId,
 						supervisorSessionId: supervisorSession.sessionId,
 					}

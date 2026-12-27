@@ -135,11 +135,11 @@ function chapterImages(
 	p: DomainProject,
 	workId: string,
 	chapterIds: readonly string[],
-	characterIds?: readonly string[],
+	{ characterIds, missingOnly }: CommandInput<'crew.rework.preview'>,
 ) {
 	const assets = new Map(p.store.listAssets(workId).map((a) => [a.assetId, a]))
-	const found = new Set<string>()
-	const add = (id: string) => {
+	const byChapter = new Map(chapterIds.map((id) => [id, new Set<string>()]))
+	const add = (found: Set<string>, id: string) => {
 		const asset = assets.get(id)
 		if (!asset || asset.kind === 'style' || found.has(id)) return
 		if (
@@ -151,15 +151,25 @@ function chapterImages(
 		)
 			return
 		found.add(id)
-		if (asset.baseAssetId) add(asset.baseAssetId)
+		if (asset.baseAssetId) add(found, asset.baseAssetId)
 	}
 	for (const row of p.database
 		.prepare(
-			'SELECT DISTINCT asset_id FROM chapter_asset_ref WHERE work_id=? AND chapter_id IN (SELECT value FROM json_each(?))',
+			`SELECT DISTINCT chapter_id,asset_id FROM chapter_asset_ref JOIN chapter USING(work_id,chapter_id)
+			WHERE work_id=? AND chapter_revision=revision AND chapter_id IN (SELECT value FROM json_each(?))`,
 		)
-		.all(workId, JSON.stringify(chapterIds)))
-		add(String(row.asset_id))
-	return [...found]
+		.all(workId, JSON.stringify(chapterIds))) {
+		const found = byChapter.get(String(row.chapter_id))
+		if (found) add(found, String(row.asset_id))
+	}
+	const all = new Set<string>()
+	for (const found of byChapter.values()) {
+		for (const id of found) {
+			if (missingOnly && assets.get(id)?.status === 'drawn') found.delete(id)
+			else all.add(id)
+		}
+	}
+	return { byChapter, ids: [...all] }
 }
 export function preview(
 	p: DomainProject,
@@ -178,13 +188,9 @@ export function preview(
 	if (!reason.trim() || !ids.length) invalid('请选择返工对象并说明原因。')
 	const frozenTargets: ReworkTarget[] = []
 	const image = actionKind.includes('redraw')
-	const repaintIds =
-		actionKind === 'repaint'
-			? chapterImages(p, workId, ids, i.characterIds).filter(
-					(id) =>
-						!i.missingOnly || p.store.getAsset(workId, id)?.status !== 'drawn',
-				)
-			: undefined
+	const repaint =
+		actionKind === 'repaint' ? chapterImages(p, workId, ids, i) : undefined
+	const repaintIds = repaint?.ids
 	if (repaintIds && !repaintIds.length)
 		invalid(
 			i.missingOnly
@@ -265,6 +271,9 @@ export function preview(
 				targetId: id,
 				kind: volume ? 'volume' : 'chapter',
 				inputRef,
+				...(repaint
+					? { repaintIds: [...(repaint.byChapter.get(id) ?? [])] }
+					: {}),
 				uses: [],
 				sharedUses: [],
 				characterIds: [],

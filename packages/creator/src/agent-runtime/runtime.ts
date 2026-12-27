@@ -70,6 +70,7 @@ import {
 	loadSessionMessages,
 	persistAgentMessage,
 	persistUiCard,
+	pipelineInputs,
 	type RecoveredSessionInfo,
 	recoverInterruptedSession,
 	recoverInterruptedSessions,
@@ -464,6 +465,23 @@ export class RoleSessionRuntime {
 				: undefined
 		const historyMessages =
 			options.initialMessages ?? transcript?.messages ?? []
+		// 同锚点的单图委托共用会话。中断的助手消息已被移除，不能让未获回复的
+		// 旧派单和新派单连在一起。只改本次送模历史，保留创作者插话和接续输入。
+		if (
+			paintOwner &&
+			!resumeId &&
+			options.prompt !== undefined &&
+			transcript &&
+			options.tools.some((tool) => tool.name === 'art_paint')
+		) {
+			for (let i = historyMessages.length - 1; i >= 0; i--) {
+				if (
+					pipelineInputs.has(historyMessages[i]) &&
+					historyMessages[i + 1]?.role !== 'assistant'
+				)
+					historyMessages.splice(i, 1)
+			}
+		}
 		const pendingInput = options.pendingInput ?? transcript?.pending ?? []
 		const replayFirst = options.replayFirst ?? transcript?.replayFirst
 		let deferPending = replayFirst !== undefined

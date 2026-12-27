@@ -6,6 +6,7 @@ import {
 import {
 	Brush,
 	CircleStop,
+	Info,
 	Play,
 	RotateCcw,
 	Settings,
@@ -29,6 +30,7 @@ import {
 	CREW_ROLE_META,
 	ErrorNotice,
 	FlowRail,
+	IconButton,
 	ModelPreflightBanner,
 	NeedGrid,
 	Pane,
@@ -39,6 +41,8 @@ import {
 	Skeleton,
 	StatusWord,
 	Tile,
+	Tooltip,
+	useToast,
 	VolumeList,
 	WorkbenchPage,
 } from '../../kit'
@@ -78,9 +82,31 @@ function Studio({
 	onSelectWork: (value: CurrentWork) => void
 }) {
 	return work && !work.imported ? (
-		<BoardPage work={work} back={back} onSelectWork={onSelectWork} />
+		<BoardPage
+			key={work.workId}
+			work={work}
+			back={back}
+			onSelectWork={onSelectWork}
+		/>
 	) : (
 		<Navigate to="/" replace />
+	)
+}
+
+function PictureCount({ pictures }: { pictures: Board['pictures'] }) {
+	const { t } = useTranslation('studio')
+	const { drawn, initial, min, max } = pictures
+	const hint = t('含未采用和重画的图片，不含原文插图和复用的图片。')
+	const parts = [t('已画 {{drawn}} 张', { drawn })]
+	if (drawn > initial.max) parts.push(t('最初预计 {{min}}–{{max}} 张', initial))
+	if (max > drawn) parts.push(t('预计共 {{min}}–{{max}} 张', { min, max }))
+	return (
+		<span className={`${s.pictures} ${s.preparation} tabular-nums`}>
+			<span data-testid="studio-pictures">{parts.join(' · ')}</span>
+			<Tooltip text={hint}>
+				<IconButton icon={Info} size="sm" label={hint} title={undefined} />
+			</Tooltip>
+		</span>
 	)
 }
 
@@ -100,6 +126,20 @@ function BoardPage({
 	const roles = useCrewRoles(workId)?.roles
 	const reading = roles?.find(({ role }) => role === 'archivist')?.reading
 	const [data, setData] = useState<Board>()
+	const toast = useToast()
+	const pictures = data?.pictures
+	useEffect(() => {
+		if (!pictures?.overrun) return
+		const key = `novelive.pictureOverrun.${workId}`
+		if (localStorage.getItem(key)) return
+		toast(
+			t('已画 {{drawn}} 张，超过最初预计的 {{min}}–{{max}} 张。制作会继续。', {
+				drawn: pictures.drawn,
+				...pictures.initial,
+			}),
+		)
+		localStorage.setItem(key, '1')
+	}, [pictures, workId, toast, t])
 	const [error, setError] = useState<HumanizedError>()
 	const [loadError, setLoadError] = useState<HumanizedError>()
 	const [version, setVersion] = useState(0)
@@ -136,10 +176,15 @@ function BoardPage({
 			if (
 				event.type === 'config.changed' ||
 				event.type === 'crew.queueChanged' ||
+				(event.type === 'usage.recorded' &&
+					(!event.payload.workId || event.payload.workId === workId)) ||
 				((event.type === 'crew.boardChanged' ||
 					event.type === 'crew.itemsChanged' ||
 					event.type === 'workflow.assetChanged' ||
 					event.type === 'asset.changed' ||
+					event.type === 'asset.candidatesChanged' ||
+					event.type === 'bible.changed' ||
+					event.type === 'chapter.changed' ||
 					event.type === 'crew.decisionChanged' ||
 					event.type === 'crew.settingsChanged' ||
 					event.type === 'crew.reworkChanged') &&
@@ -848,6 +893,7 @@ function BoardPage({
 						<div className={s.chapters}>
 							<div className={s.title}>
 								<h2>{t('章节看板')}</h2>
+								<PictureCount pictures={data.pictures} />
 								{showAssets && (
 									<Button
 										icon={Brush}

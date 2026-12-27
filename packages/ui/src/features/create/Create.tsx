@@ -1,4 +1,4 @@
-import { commandError } from '@novelive/creator/contract'
+import { commandError, plannedPictureRange } from '@novelive/creator/contract'
 import {
 	Book,
 	BookPlus,
@@ -139,6 +139,12 @@ function ImportForm({ go, back, onSelectWork }: Navigation) {
 	const owned = d.ownership === 'join'
 	const project = owned ? d.target?.projectDir : d.folder
 	const parsed = result?.status === 'ready' ? result : undefined
+	const pictures =
+		parsed &&
+		plannedPictureRange(
+			parsed.pictures,
+			config?.presets.find((p) => p.name === d.preset)?.steps,
+		)
 	const done = !!(pending || created)
 	const errorText = (error: unknown) =>
 		error &&
@@ -375,7 +381,11 @@ function ImportForm({ go, back, onSelectWork }: Navigation) {
 		},
 	] as const
 	const presets = [
-		...new Set(['default', 'full_auto', ...(config?.presets ?? [])]),
+		...new Set([
+			'default',
+			'full_auto',
+			...(config?.presets.map((p) => p.name) ?? []),
+		]),
 	].map((value) => ({
 		value,
 		label:
@@ -504,6 +514,19 @@ function ImportForm({ go, back, onSelectWork }: Navigation) {
 									))}
 								</div>
 							)}
+							{pictures && (
+								<p
+									className="tabular-nums"
+									data-testid="import-pictures"
+									role="status"
+								>
+									{!pictures.max
+										? t('此预设不生成图片')
+										: parsed && parsed.volumes.length > 1
+											? t('首卷预计生成 {{min}}–{{max}} 张图', pictures)
+											: t('预计生成 {{min}}–{{max}} 张图', pictures)}
+								</p>
+							)}
 							<div className={s.fileActions}>
 								{parsed && (
 									<Button
@@ -514,11 +537,14 @@ function ImportForm({ go, back, onSelectWork }: Navigation) {
 										aria-expanded={preview}
 										onClick={() => expand(!preview)}
 									>
-										{t('{{volumes}} 卷 · {{chapters}} 章 · {{images}} 张插图', {
-											volumes: parsed.volumes.length,
-											chapters: parsed.chapterCount,
-											images: parsed.imageCount,
-										})}
+										{t(
+											'{{volumes}} 卷 · {{chapters}} 章 · 原文含 {{images}} 张插图',
+											{
+												volumes: parsed.volumes.length,
+												chapters: parsed.chapterCount,
+												images: parsed.imageCount,
+											},
+										)}
 									</Button>
 								)}
 								<Button

@@ -351,7 +351,7 @@ test('C25 / S45 · 铃铛已读不销项，系统深链按真实事项重新定�
 				'\n\n爱丽丝用钥匙推开门，把提灯举到一幅旧画前。\n画框背后写着一个陌生的地址。\n',
 		)
 		const { workId } = await createV8Project(page, root, source)
-		await publishV8Chapter(page, workId)
+		await publishV8Chapter(page, workId, { failCG: true })
 		const read = () => callCreator(page, 'crew.alerts', { workId })
 		const original = await read()
 		const group = original.groups[0]

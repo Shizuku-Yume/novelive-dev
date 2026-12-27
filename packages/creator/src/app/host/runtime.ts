@@ -17,6 +17,7 @@ import {
 	publishChapterChanged,
 } from '../../events'
 import { existing } from '../../fs-error'
+import { imageQuotaPause, resumeImageQuota } from '../../models'
 import {
 	createPlayerLoadTracker,
 	installationsDirectory,
@@ -230,6 +231,10 @@ export function createCreatorRuntime(
 		writerCatalog: config,
 		readWriterConfig: () => config.resolveWriterDefaults(),
 		resolveModel: createCrewModelResolver(config),
+		readImagePause: async () =>
+			imageQuotaPause(await config.resolveImageModel())?.message,
+		resumeImageQuota: async () =>
+			resumeImageQuota(await config.resolveImageModel()),
 		drawPicture: createPictureRenderer(config, strictReplayOptions),
 		...(replayFetch ? { fetch: replayFetch } : {}),
 		toolContextFactory: createCrewToolContextFactory({

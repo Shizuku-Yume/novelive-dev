@@ -51,7 +51,7 @@ import {
 	phaseSteps,
 	requireCapability,
 } from './plan/dispatch'
-import { beforeSourceEdit, reviewGate } from './plan/review'
+import { beforeSourceEdit, currentCompletion, reviewGate } from './plan/review'
 import { executeProjected } from './projection'
 import {
 	type ProductionQueueSnapshot,
@@ -124,7 +124,11 @@ function pausesBeforeNext(
 	return [
 		...phaseSteps(plan, 'visual').map((s) => s.stepId),
 		'chapter_publish',
-	].some((stepId) => shouldPauseAfterStep(plan, stepId))
+	].some(
+		(stepId) =>
+			shouldPauseAfterStep(plan, stepId) &&
+			!currentCompletion(project, workId, stepId, chapter.chapterId),
+	)
 }
 
 /** 换哪一章都一样会失败，只能先停下。 */
@@ -377,7 +381,7 @@ export class CrewWorkflowScheduler {
 		project.store.updateWorkStatus(workId, 'running')
 		let anyNeedsAttention = false
 		let unfinished = false
-		const problems: string[] = []
+		const problems = new Set<string>()
 		const stepCtx = this.createStepContext(project, runtime, task)
 		stepCtx.executionId = task?.executionId
 		stepCtx.productionTaskId = task?.taskId
@@ -493,8 +497,19 @@ export class CrewWorkflowScheduler {
 				if (visualResult.needsAttention) {
 					anyNeedsAttention = true
 				}
-				if (visualResult.haltOutcome) {
-					return visualResult.haltOutcome
+				const halt = visualResult.haltOutcome
+				if (halt) {
+					if (
+						!halt.imagePause ||
+						task?.kind === 'visual' ||
+						task?.kind === 'batch'
+					)
+						return halt
+					// 未交付的定调不能视为确认；只推进原计划已放行的文字和分镜。
+					stepCtx.initialImagePause = halt.detail
+					anyNeedsAttention = true
+					unfinished = true
+					if (halt.detail) problems.add(halt.detail)
 				}
 
 				if (task?.kind === 'visual' || task?.kind === 'batch')
@@ -513,7 +528,7 @@ export class CrewWorkflowScheduler {
 					)
 				chapters.unshift(...chapters.splice(index, 1))
 			}
-			if (chapters.length === 0) {
+			if (chapters.length === 0 && !stepCtx.initialImagePause) {
 				project.store.updateWorkStatus(workId, 'done')
 				this.emit({
 					type: 'work_completed',
@@ -582,7 +597,7 @@ export class CrewWorkflowScheduler {
 						}
 						if (paintOutcome.needsAttention) {
 							anyNeedsAttention = true
-							if (paintOutcome.detail) problems.push(paintOutcome.detail)
+							if (paintOutcome.detail) problems.add(paintOutcome.detail)
 						}
 					}
 				}
@@ -658,7 +673,7 @@ export class CrewWorkflowScheduler {
 						}
 						if (paintOutcome.needsAttention) {
 							anyNeedsAttention = true
-							if (paintOutcome.detail) problems.push(paintOutcome.detail)
+							if (paintOutcome.detail) problems.add(paintOutcome.detail)
 						}
 					}
 				} finally {
@@ -672,7 +687,7 @@ export class CrewWorkflowScheduler {
 			project.store.updateWorkStatus(workId, finalStatus)
 			if (anyNeedsAttention) {
 				const detail =
-					problems.join('') ||
+					[...problems].join('') ||
 					'章节已做完并可以试玩，还有几张图暂用占位图，等你处理。'
 				this.emit(
 					{ type: 'work_needs_attention', workId, detail },
@@ -885,6 +900,18 @@ export class CrewWorkflowScheduler {
 			)
 			const halt = outcome.haltOutcome
 			if (!halt?.chapterOnly) return outcome
+			// 未完成的画面不能代替本章确认。除预写外，正常章循环也要在这里停下。
+			if (pausesBeforeNext(ctx.project, workId, chapter)) {
+				if (halt.imagePause && halt.detail) {
+					ctx.project.store.updateWorkStatus(workId, 'needs_attention')
+					ctx.emit({
+						type: 'work_needs_attention',
+						workId,
+						detail: halt.detail,
+					})
+				}
+				return outcome
+			}
 			ctx.project.store.updateWorkStatus(workId, 'running')
 			return {
 				needsAttention: true,

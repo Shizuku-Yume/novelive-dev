@@ -46,6 +46,7 @@ export interface WorkRunOutcome {
 	disposition?: 'awaiting_assets' | 'not_dispatched' | 'superseded'
 	/** 只有这一章没做完，不妨碍做别的章。 */
 	chapterOnly?: boolean
+	imagePause?: boolean
 }
 export type WorkRunnerFn = (
 	workId: string,

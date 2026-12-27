@@ -141,7 +141,7 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 		await page.getByTestId('open-studio').click()
 		await expect(page.getByTestId('studio-stopped')).toBeVisible()
 		await shot('studio-stopped')
-		await publishV8Chapter(page, workId)
+		await publishV8Chapter(page, workId, { failCG: true })
 		const issue = (
 			await callCreator(page, 'crew.items', { workId, status: 'open' })
 		).items.find((item) => item.failedAttemptId)
@@ -181,8 +181,11 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 			chapterId: 'ch0002',
 		})
 		expect(
-			chain.steps.find((step) => step.status === 'failed')?.issueKind,
-		).toBe('placeholder')
+			chain.steps.find((step) => step.stepId === 'chapter_paint'),
+		).toMatchObject({
+			status: 'failed',
+			issueKind: 'placeholder',
+		})
 		await expect(page.getByTestId('chapter-chain')).toContainText(placeholder)
 		await expect(button('重试本章')).toBeEnabled()
 		await expect(button('全部重试')).toBeEnabled()

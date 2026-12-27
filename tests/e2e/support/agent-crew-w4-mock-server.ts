@@ -232,7 +232,9 @@ function writeSseToolCalls(
 	res.end()
 }
 
-export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer> {
+export async function startW4OfflineModelServer(
+	staging: { requiredCG?: boolean; smileChapter?: 'ch0001' | 'ch0002' } = {},
+): Promise<W4OfflineModelServer> {
 	let callSeq = 0
 	let holdImages = false
 	let abortedCount = 0
@@ -716,11 +718,22 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 				}
 				if (toolResultCount === 1) {
 					const sceneMatch = toolMessages[0]?.match(/--- 场景 ([0-9a-f]{8})/)
-					// 第一句旁白之后才摆台：填第二句。
+					// 通常从第二句摆台；派生表情用例让爱丽丝在首句先微笑，再恢复常态。
 					const lineId =
 						[...(toolMessages[0]?.matchAll(/#([0-9a-f]{4})/g) ?? [])][1]?.[1] ??
 						''
 					const sceneId = sceneMatch?.[1] ?? '00000001'
+					const smile =
+						staging.smileChapter === chapterId
+							? [
+									{
+										atLineId: chapterId === 'ch0001' ? '' : lineId,
+										op: 'show',
+										asset: 'alice/casual/smile',
+										slot: 'center',
+									},
+								]
+							: []
 					if (chapterId === 'ch0001') {
 						writeSseToolCalls(res, [
 							{
@@ -733,6 +746,7 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 										{
 											sceneId,
 											directives: [
+												...smile,
 												{
 													atLineId: lineId,
 													op: 'bg',
@@ -792,6 +806,16 @@ export async function startW4OfflineModelServer(): Promise<W4OfflineModelServer>
 												op: 'bg',
 												asset: 'corridor/day',
 											},
+											...smile,
+											...(staging.requiredCG
+												? [
+														{
+															atLineId: lineId,
+															op: 'cg',
+															asset: 'cg-ch0002-dawn',
+														},
+													]
+												: []),
 										],
 										newAssets: [
 											{

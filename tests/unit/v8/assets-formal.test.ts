@@ -283,7 +283,9 @@ it('只在事件里披盖的衣物不排立绘，旧候选和前卷的图也不�
 	register('default', true)
 	expect(initialOutfits(project, workA)).toEqual({ outfits: [], missing: [] })
 	expect(collectPendingInitialVisualTasks(project, workA, true)).toEqual([])
-	expect(collectPendingChapterAssets(project, workA, chapter, true)).toEqual([])
+	expect(
+		await collectPendingChapterAssets(project, workA, chapter, true),
+	).toEqual([])
 	await project.write(file, {
 		formatVersion,
 		entries: [{ ...person, costumes: [wrap, coat] }],
@@ -383,7 +385,7 @@ it('事件图可以改穿事件造型，不借舞台换装或另画一套立绘'
 	expect(result.isError).toBeFalsy()
 	const chapter = project.store.getChapter(workA, chapterId)
 	if (!chapter) throw new Error('缺少首章')
-	const tasks = collectPendingChapterAssets(project, workA, chapter, true)
+	const tasks = await collectPendingChapterAssets(project, workA, chapter, true)
 	expect(tasks.map((task) => task.assetId).sort()).toEqual([
 		'cg-rest',
 		'rin/coat/neutral',

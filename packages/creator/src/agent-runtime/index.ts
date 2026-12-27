@@ -16,6 +16,8 @@ export {
 export {
 	AgentRuntimeError,
 	classifyRuntimeError,
+	type ImageFailureInfo,
+	imageFailureInfo,
 	isAbortError,
 	isContentPolicyMessage,
 	type RuntimeErrorAction,
@@ -44,6 +46,7 @@ export {
 	presentRuntimeErrorCard,
 	sanitizeCardText,
 	sanitizeUserFacingError,
+	toolFailure,
 	type UiCard,
 	type UiCardAction,
 	type UiCardField,
