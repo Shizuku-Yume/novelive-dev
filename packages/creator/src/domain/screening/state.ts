@@ -1,6 +1,6 @@
 import type { StageState } from '@novelive/format/playback'
 import { overlay, visibleCast } from './presence'
-import type { VisibleChange, VisibleDecision, VoiceOff } from './visible'
+import type { VisibleChange, VisibleDecision } from './visible'
 
 type Depicted = (id: string) => readonly string[] | undefined
 type Image = (id: string) => string | undefined
@@ -22,13 +22,12 @@ function lit(state: StageState, depicted: Depicted, image: Image) {
 	)
 }
 
-// 导演交付时可以用规划中的素材编号；成片检查则比较草稿实际使用的图片内容。
-export function provesDecision(
+function provesDecision(
 	before: StageState | undefined,
 	after: StageState,
 	{ mode, target, reason }: Decision,
 	depicted: Depicted,
-	image: Image = (id) => id,
+	image: Image,
 ): boolean {
 	if (mode === 'text') return Boolean(reason?.trim())
 	if (mode === 'light')
@@ -89,6 +88,37 @@ export function provesDecision(
 	})
 }
 
+// 导演按规划编号比较，成片按实际图片比较。主变化与逐人的登场时间互不替代。
+export function observeChange(
+	before: StageState | undefined,
+	after: StageState,
+	decision: Decision | undefined,
+	entrants: readonly string[] | undefined,
+	depicted: Depicted,
+	image: Image = (id) => id,
+) {
+	const proves = (d: Decision) =>
+		provesDecision(before, after, d, depicted, image)
+	const missing: string[] = []
+	const early: string[] = []
+	if (entrants?.length) {
+		const cast = visibleCast(after, depicted)
+		for (const target of entrants) {
+			if (!cast.includes(target)) missing.push(target)
+			else if (!proves({ mode: 'enter', target })) early.push(target)
+		}
+	}
+	// 未指定方式时，有登场交接就按人核对，否则接受任一可见变化。
+	const changed = decision
+		? proves(decision)
+		: entrants?.length
+			? !missing.length && !early.length
+			: (['background', 'cg', 'pose', 'enter', 'exit', 'light'] as const).some(
+					(mode) => proves({ mode }),
+				)
+	return { changed, missing, early }
+}
+
 type Row = { state: StageState; evidence: { sceneId: string; lineId: string } }
 const key = ({ sceneId, lineId }: Row['evidence']) => `${sceneId}:${lineId}`
 
@@ -97,7 +127,6 @@ export function* stateFindings(
 	plan: {
 		changes: VisibleChange[]
 		decisions: VisibleDecision[]
-		offscreen: VoiceOff[]
 	},
 	depicted: Depicted,
 	image: Image,
@@ -105,43 +134,26 @@ export function* stateFindings(
 	if (!plan.changes.length) return
 	const changes = new Map(plan.changes.map((item) => [key(item), item]))
 	const decisions = new Map(plan.decisions.map((item) => [key(item), item]))
-	const offscreen = new Set(
-		plan.offscreen.map((item) => `${key(item)}:${item.characterId}`),
-	)
 	for (const [index, row] of timeline.entries()) {
 		const cue = key(row.evidence)
 		const fact = changes.get(cue)
 		if (!fact) continue
 		const decision = decisions.get(cue)
-		const proves = (d: Decision) =>
-			provesDecision(timeline[index - 1]?.state, row.state, d, depicted, image)
-		const entrants = fact.entrants
-		// 缺席由在场检查区分空景、错认和画外，不重复升级为画面未变。
-		// 已经站在画面里却没有进场，或同句另有演出约定，仍须核对。
-		if (
-			entrants?.length &&
+		const { changed, early } = observeChange(
+			timeline[index - 1]?.state,
+			row.state,
+			decision,
+			fact.entrants,
+			depicted,
+			image,
+		)
+		// 登场本身的缺席由在场检查区分空景、错认和画外。另约定的变化仍须兑现。
+		const entryOnly =
+			fact.entrants?.length &&
 			(!decision ||
 				(decision.mode === 'enter' &&
-					(!decision.target || entrants.includes(decision.target))))
-		) {
-			const cast = visibleCast(row.state, depicted)
-			if (
-				entrants.some(
-					(target) =>
-						cast.includes(target) &&
-						!offscreen.has(`${cue}:${target}`) &&
-						!proves({ mode: 'enter', target }),
-				)
-			)
-				yield { index, subject: fact.change }
-			continue
-		}
-		// 尚未分镜或手动编排时，没有指定方式；只认能独立成立的可见变化。
-		const changed = decision
-			? proves(decision)
-			: (['background', 'cg', 'pose', 'enter', 'exit', 'light'] as const).some(
-					(mode) => proves({ mode }),
-				)
-		if (!changed) yield { index, subject: fact.change }
+					(!decision.target || fact.entrants.includes(decision.target))))
+		if ((!changed && !entryOnly) || early.length > 0)
+			yield { index, subject: fact.change }
 	}
 }

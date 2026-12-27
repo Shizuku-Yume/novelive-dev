@@ -203,6 +203,80 @@ it('只认对应的姿势、校色、插画、离场和有理由的留白，不�
 		expect(states()).toEqual(['0002', '0003', '0004', '0005'])
 	}))
 
+it('换景与两人登场逐项核对，一人提前或两项都失败只提醒一次', () =>
+	replayScenario(async (h, project) => {
+		const input = draft(`@bg hall/day none
+: 厅中无人。 #0001
+@bg hall/night none
+@show ada/coat/neutral left
+@show bob/coat/neutral right
+: 入夜，两人走进大厅。 #0002`)
+		const cue = { sceneId, lineId: '0002' }
+		const change = '入夜，两人进门'
+		record(
+			project,
+			input,
+			[{ ...cue, change, entrants: ['ada', 'bob'] }],
+			[{ ...cue, mode: 'background' }],
+		)
+		const scene = input.scenes[0]
+		const original = scene.nvs
+		const issues = async (nvs: string) => {
+			scene.nvs = nvs
+			return (await h.call('screening.check', input)).findings.filter((f) =>
+				['state', 'away', 'misattributed'].includes(f.kind),
+			)
+		}
+		expect(await issues(original)).toEqual([])
+		const show = '@show bob/coat/neutral right\n'
+		const missing = original.replace(show, '')
+		expect(await issues(missing)).toMatchObject([
+			{ kind: 'misattributed', subject: '鲍勃', from: cue.lineId },
+		])
+		const early = missing.replace(': 厅中', `${show}: 厅中`)
+		for (const nvs of [early, early.replace('hall/night', 'hall/day')])
+			expect(await issues(nvs)).toMatchObject([
+				{ kind: 'state', subject: change, from: cue.lineId },
+			])
+	}))
+
+it('只豁免确实在画外的人，改稿后任一登场者提前入画都要提醒', () =>
+	replayScenario(async (_h, project) => {
+		const input = draft(`@bg hall/day none
+: 厅中无人。 #0001
+@bg hall/night none
+@show ada/coat/neutral left
+: 入夜，阿妲进门，门外传来鲍勃的声音。 #0002`)
+		const cue = { sceneId, lineId: '0002' }
+		const change = '入夜，两人到达'
+		record(
+			project,
+			input,
+			[{ ...cue, change, entrants: ['ada', 'bob'] }],
+			[{ ...cue, mode: 'background' }],
+			[{ ...cue, characterId: 'bob' }],
+		)
+		const issues = () =>
+			screenDraft(input, project).findings.filter((f) =>
+				['state', 'away', 'misattributed'].includes(f.kind),
+			)
+		expect(issues()).toEqual([])
+		const scene = input.scenes[0]
+		const original = scene.nvs
+		scene.nvs = original.replace(
+			': 厅中',
+			'@show bob/coat/neutral right\n: 厅中',
+		)
+		expect(issues()).toMatchObject([
+			{ kind: 'state', subject: change, from: cue.lineId },
+		])
+		const show = '@show ada/coat/neutral left\n'
+		scene.nvs = original.replace(show, '').replace(': 厅中', `${show}: 厅中`)
+		expect(issues()).toMatchObject([
+			{ kind: 'state', subject: change, from: cue.lineId },
+		])
+	}))
+
 it('已清场的登场只留缺席线索，但同句另约定的换景仍要兑现', () =>
 	replayScenario(async (_h, project) => {
 		const input = draft(`@bg hall/day none

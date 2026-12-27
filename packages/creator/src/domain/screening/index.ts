@@ -18,7 +18,7 @@ export {
 	type Landing,
 	returnFindings,
 } from './return'
-export { provesDecision, stateFindings } from './state'
+export { observeChange, stateFindings } from './state'
 export {
 	readVisiblePlan,
 	type VisibleChange,

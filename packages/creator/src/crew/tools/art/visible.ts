@@ -8,7 +8,7 @@ import {
 	checkPresence,
 	type Landing,
 	type Narration,
-	provesDecision,
+	observeChange,
 	type VisibleChange,
 	type VisibleDecision,
 	type VoiceOff,
@@ -294,24 +294,32 @@ export function verifyShots(
 			errors.add(`#${lineId}「${change}」缺少本场 decisions。`)
 			continue
 		}
-		const before = rows[index - 1]?.state
-		const after = rows[index].state
+		const { changed, missing, early } = observeChange(
+			rows[index - 1]?.state,
+			rows[index].state,
+			decision,
+			entrants,
+			depicted,
+		)
+		const voiced = (id: string) =>
+			voices.some((v) => v.lineId === lineId && v.characterId === id)
+		// 缺席由 checkPresence 报告；明确选择 enter 时，画外不能证明入场。
+		const entryIssue = (id: string) =>
+			(!decision.target || decision.target === id) && !voiced(id)
 		if (decision.mode === 'text' && !decision.reason?.trim())
 			errors.add(`#${lineId} 保留文字请填写 reason，说明画面为什么可以不变。`)
-		else if (!provesDecision(before, after, decision, depicted))
+		else if (
+			!changed &&
+			!(
+				decision.mode === 'enter' &&
+				(missing.some(entryIssue) || early.some(entryIssue))
+			)
+		)
 			errors.add(
 				`#${lineId}「${change}」画面未体现 ${decision.mode}，请核对生效句、人物 target 和插画遮挡，或选 text 并说明理由。`,
 			)
-		for (const entrant of entrants ?? [])
-			if (
-				!voices.some((v) => v.lineId === lineId && v.characterId === entrant) &&
-				!provesDecision(
-					before,
-					after,
-					{ mode: 'enter', target: entrant },
-					depicted,
-				)
-			)
+		for (const entrant of early)
+			if (!voiced(entrant))
 				errors.add(
 					`#${lineId} 请让 ${entrant} 在登场当句首次入画，或明确标为 offscreen。`,
 				)
